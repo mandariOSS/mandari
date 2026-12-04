@@ -259,12 +259,11 @@ class DecisionTrackingView(ActiveBodyRequiredMixin, TemplateView):
         if year.isdigit():
             qs = qs.filter(meeting__start__year=int(year))
         if query:
-            # Beschlusstext und Statusmeldung sind verschlüsselt (#1695): im Speicher gesucht, unter den
+            # Betreff, Beschlusstext und Statusmeldung sind verschlüsselt (#1695): im Speicher gesucht, unter den
             # veröffentlichten Beschlüssen der Kommune
             qs = qs.filter(
-                Q(name__icontains=query)
-                | Q(resolution_number__icontains=query)
-                | Q(pk__in=treffer_im_speicher(qs, query, "resolution_text", "implementation_public_note"))
+                Q(resolution_number__icontains=query)
+                | Q(pk__in=treffer_im_speicher(qs, query, "name", "resolution_text", "implementation_public_note"))
             )
 
         from apps.session.models import SessionOrganization

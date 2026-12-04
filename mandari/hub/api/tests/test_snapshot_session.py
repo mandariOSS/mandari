@@ -16,6 +16,7 @@ from django.test import Client, override_settings
 from django.utils import timezone
 from mandari_oparl.ids import canonical_id
 
+from apps.common.feldverschluesselung import verschluesseln
 from apps.common.models import IdentifierBase
 from apps.session.models import (
     SessionAgendaItem,
@@ -159,7 +160,9 @@ def test_abnehmer_kommt_ueber_snapshot_und_feed_zum_stand_der_schnittstelle(welt
     sitzung, vorlage = welt["meeting"], welt["paper"]
 
     # Nach dem Snapshot: eine Vorlage ändert sich, die Sitzung wird nichtöffentlich
-    SessionPaper.objects.filter(pk=vorlage.pk).update(name="Radweg (Neufassung)")
+    SessionPaper.objects.filter(pk=vorlage.pk).update(
+        name=verschluesseln(vorlage.tenant, "session.SessionPaper.name", "Radweg (Neufassung)")
+    )
     ereignis("ris.paper.changed", welt["body"], canonical_id(f"{BASIS}paper/{vorlage.pk}/"), mandant=MANDANT)
     sitzung.is_public = False
     sitzung.save()

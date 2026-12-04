@@ -403,9 +403,9 @@ def test_merkmal_geheimhaltungspflichtig_beim_anlegen() -> None:
     assert 'name="requires_secrecy"' in anlage.get(url).content.decode()
 
     anlage.post(url, {"name": "Öffentlich und geheim", "is_public": "on", "requires_secrecy": "on"})
-    assert not SessionAgendaItem.objects.filter(meeting=w.sitzung, name="Öffentlich und geheim").exists()
+    assert not filtern(SessionAgendaItem.objects, meeting=w.sitzung, name="Öffentlich und geheim").exists()
     anlage.post(url, {"name": "Geheimhaltungspflichtig", "requires_secrecy": "on"})
-    neu = SessionAgendaItem.objects.get(meeting=w.sitzung, name="Geheimhaltungspflichtig")
+    neu = filtern(SessionAgendaItem.objects, meeting=w.sitzung, name="Geheimhaltungspflichtig").get()
     assert neu.requires_secrecy and not neu.is_public
 
 

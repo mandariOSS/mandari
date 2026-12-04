@@ -347,12 +347,12 @@ eingespielt werden soll:
    Spaltentyp von Zeichen- zu Textspalten; der ältere Stand arbeitet mit Textspalten.
    Ausnahmen mit eigener Sperre: `accounts.0016` (Konto), `session.0078` (Session-Person), `tenants.0036` und
    `session.0079` (Adressen von Einladungen), `tenants.0037` (Organisation, Rollen, Themen, Ratsfraktionen,
-   Verwaltungskontakte), `session.0080` (Session-Mandant, Protokolldienst) und `session.0081` (Inhalte in Session)
-   lassen sich erst zurücknehmen, wenn
+   Verwaltungskontakte), `session.0080` (Session-Mandant, Protokolldienst), `session.0081` (Inhalte in Session) und
+   `session.0082` (Titel in Session) lassen sich erst zurücknehmen, wenn
    Schritt 2 gelaufen ist. `tenants.0037` legt beim Zurücknehmen die Eindeutigkeit von Rollen- und Themennamen und
    Kurznamen der Ratsfraktionen je Organisation wieder als `unique_together` an; die Sperre bricht vorher ab, wenn ein
-   Wert doppelt vorkommt (dann zusammenführen oder umbenennen). `session.0081` bricht außerdem ab, solange ein
-   einzeiliger Wert länger ist als seine frühere Spalte: Der Typwechsel zurück auf `varchar(n)` kürzte ihn still.
+   Wert doppelt vorkommt (dann zusammenführen oder umbenennen). `session.0081` und `session.0082` brechen außerdem ab,
+   solange ein einzeiliger Wert länger ist als seine frühere Spalte: Der Typwechsel zurück auf `varchar(n)` kürzte ihn still.
    `session.0078` legt neue Spalten für Kontakt- und Bankdaten an, die das
    Zurücknehmen löscht, und der Typwechsel zurück auf `varchar` würde Geheimtext kürzen; beide brechen deshalb ab,
    solange noch verschlüsselte Werte stehen. Bei `FELDVERSCHLUESSELUNG=aus` schreibt die Session-Person Kontakt- und
@@ -443,7 +443,14 @@ entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext u
   auch für öffentliche Vorlagen und Sitzungen: Öffentlich oder nicht entscheidet in Session ein Schalter je Zeile,
   nicht die Spalte, und die öffentliche Kopie liegt ohnehin im RIS-Bestand (bewusst Klartext, Abschnitt 1). Gesucht
   wird mit `treffer_im_speicher` unter den schon eingegrenzten Zeilen (Mandant, Rechte, Filter); Aktenzeichen und
-  Beschlussnummer bleiben Kennungen im Klartext, die Titel folgen im nächsten Schritt.
+  Beschlussnummer bleiben Kennungen im Klartext.
+- **Titel in Session** (`session.0082`): Name der Sitzung, Betreff von Tagesordnungspunkt, Vorlage und Fassung. Ein
+  nichtöffentlicher Betreff verrät oft schon den Inhalt (Personal-, Grundstücks- und Vergabesachen). Listen
+  sortieren nach Datum, Nummer und Position, nie nach dem Titel; gesucht wird im Speicher. Wo eine Suche über
+  viele Mandanten läuft (Leitstelle), entschlüsselt `treffer_im_speicher(…, grenze=…)` in der Reihenfolge der
+  Liste und hört nach so vielen Treffern auf, wie die Liste zeigt. Ohne serverseitige Cursor (hinter PgBouncer)
+  überträgt die Datenbank die eingegrenzten Kandidaten trotzdem vollständig. Die Vorlagenart von Fassung und Mitzeichnungsregel ist
+  kein Inhalt, sondern ein Schlüssel aus denselben festen Auswahlwerten wie bei der Vorlage (`VORLAGENARTEN`).
 - **Suche im Speicher:** `treffer_im_speicher(queryset, suchtext, *felder)` liefert die Kennungen der Zeilen eines
   schon eingegrenzten Querysets, deren entschlüsselte Felder den Suchtext enthalten.
 - **Nach einem Wechsel des Mandantenschlüssels** sind Blind-Indizes und abgeleitete Indizes mit dem alten

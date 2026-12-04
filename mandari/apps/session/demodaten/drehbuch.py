@@ -27,7 +27,7 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.common.demo_daten import DEMO_SESSION_SLUG, DEMO_START_DATE, DEMO_USERS
-from apps.common.feldverschluesselung import filtern, pks_mit
+from apps.common.feldverschluesselung import aktualisieren_oder_anlegen, filtern, pks_mit
 from apps.session.models import (
     SessionAgendaItem,
     SessionAllowance,
@@ -299,7 +299,7 @@ def profil_anwenden(mandant: SessionTenant, profil: Profil, hinweise: list[str])
     numbering_service.apply_preset(mandant, profil.preset)
     nachher = sorted(mandant.number_ranges.filter(is_active=True).values_list("pattern", flat=True))
     drehbuch = [v.name for v in (*VORLAGEN_A, *VORLAGEN_B)]
-    if vorher != nachher and mandant.papers.filter(name__in=drehbuch).exists():
+    if vorher != nachher and filtern(mandant.papers, name__in=drehbuch).exists():
         hinweise.append(
             f"{mandant.name}: Nummernkreis gewechselt – bereits vergebene Nummern bleiben. "
             "Für durchgängig neue Nummern vorher mit --reset aufräumen."
@@ -370,7 +370,7 @@ def gruppe_einrichten(
     """
     if not mit_gruppe:
         SessionTenantGroup.objects.filter(slug=GRUPPE_SLUG).delete()
-        SessionPaper.objects.filter(tenant__in=mandanten, name=VORLAGE_LEITSTELLE.name).delete()
+        filtern(SessionPaper.objects.filter(tenant__in=mandanten), name=VORLAGE_LEITSTELLE.name).delete()
         return None
     gruppe, _ = SessionTenantGroup.objects.update_or_create(
         slug=GRUPPE_SLUG,
@@ -400,9 +400,11 @@ def gruppe_einrichten(
     # Arbeitsvorrat in B: eine Vorlage in Prüfung mit Frist (noch nicht freigegeben)
     mandant_b = mandanten[-1]
     v = VORLAGE_LEITSTELLE
-    SessionPaper.objects.update_or_create(
+    aktualisieren_oder_anlegen(
+        SessionPaper.objects,
+        "name",
+        v.name,
         tenant=mandant_b,
-        name=v.name,
         defaults={
             "paper_type": "proposal",
             "status": v.status,
@@ -488,9 +490,11 @@ def _vorlage(
 ) -> SessionPaper:
     """Vorlage ohne Nummer anlegen – die Nummer vergibt der Nummernkreis beim ersten Speichern."""
     datum = timezone.localdate() - timedelta(days=vorlage.alter_tage)
-    paper, _ = SessionPaper.objects.update_or_create(
+    paper, _ = aktualisieren_oder_anlegen(
+        SessionPaper.objects,
+        "name",
+        vorlage.name,
         tenant=mandant,
-        name=vorlage.name,
         defaults={
             "paper_type": "proposal",
             "status": vorlage.status,
@@ -521,10 +525,12 @@ def _sitzung(
     ort, strasse = ("Rathaus Musterstadt", "Rathausplatz 1")
     if mandant.slug != DEMO_SESSION_SLUG:
         ort, strasse = ("Bezirksamt Süd", "Marktplatz 5")
-    sitzung, _ = SessionMeeting.objects.update_or_create(
+    sitzung, _ = aktualisieren_oder_anlegen(
+        SessionMeeting.objects,
+        "name",
+        name,
         tenant=mandant,
         organization=gremium,
-        name=name,
         defaults={
             "start": beginn,
             "end": beginn + timedelta(hours=3),
@@ -547,9 +553,11 @@ def _tagesordnung(sitzung: SessionMeeting, tops: list[Top]) -> dict[str, Session
     """TOPs in der angegebenen Reihenfolge; Nummern (Ö 1..n, NÖ N1..) vergibt renumber_agenda."""
     punkte: dict[str, SessionAgendaItem] = {}
     for reihenfolge, top in enumerate(tops, start=1):
-        punkte[top.name], _ = SessionAgendaItem.objects.update_or_create(
+        punkte[top.name], _ = aktualisieren_oder_anlegen(
+            SessionAgendaItem.objects,
+            "name",
+            top.name,
             meeting=sitzung,
-            name=top.name,
             parent=None,
             defaults={
                 "order": reihenfolge,
@@ -884,7 +892,7 @@ def _gemeinsame_sitzung(
     Hakan Heller sitzt in beiden Ausschüssen: Die Ladung nennt ihn einmal, er hat eine Stimme.
     """
     if not mit_gruppe:
-        SessionMeeting.objects.filter(tenant=mandant, name=SITZUNG_GEMEINSAM).delete()
+        filtern(SessionMeeting.objects.filter(tenant=mandant), name=SITZUNG_GEMEINSAM).delete()
         return None
     sitzung = _sitzung(mandant, ha, SITZUNG_GEMEINSAM, termin(14), "scheduled", verwaltung)
     sitzung.joint_organizations.set([bau])
@@ -917,14 +925,16 @@ def drehbuch_entfernen(mandant_a: SessionTenant) -> tuple[int, int, int]:
     token, _ = SessionAPIToken.objects.filter(
         pk__in=pks_mit(SessionAPIToken.objects.filter(tenant=mandant_a), "name", [TOKEN_NAME])
     ).delete()
-    sitzungen = SessionMeeting.objects.filter(tenant=mandant_a, name__in=DREHBUCH_SITZUNGEN)
+    sitzungen = filtern(SessionMeeting.objects.filter(tenant=mandant_a), name__in=DREHBUCH_SITZUNGEN)
     # Die Drehbuch-Niederschrift ist genehmigt (Issue #318); das Aufräumen der Präsentation ist
     # Datenpflege und löscht die Sitzung ausdrücklich mit (Sperre bei Sammel-Löschen, Issue #427).
     with ExitStack() as erlaubt:
         for pk in sitzungen.values_list("pk", flat=True):
             erlaubt.enter_context(protocol_lock.permit(pk))
         anzahl_sitzungen, _ = sitzungen.delete()
-    anzahl_vorlagen, _ = SessionPaper.objects.filter(tenant=mandant_a, name__in=[v.name for v in VORLAGEN_A]).delete()
+    anzahl_vorlagen, _ = filtern(
+        SessionPaper.objects.filter(tenant=mandant_a), name__in=[v.name for v in VORLAGEN_A]
+    ).delete()
     SessionAllowanceRate.objects.filter(
         organization__tenant=mandant_a, organization__name=GREMIUM_HA, role__in=list(SAETZE_HA)
     ).delete()

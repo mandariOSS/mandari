@@ -24,7 +24,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.management.commands import setup_demo_environment as basisdemo
 from apps.common.management.commands import setup_demo_praesentation as drehbuch
 from apps.common.management.commands.setup_demo_environment import DEMO_ORG_SLUG, DEMO_SESSION_SLUG, DEMO_USERS
@@ -100,11 +100,9 @@ def mandant(slug: str = DEMO_SESSION_SLUG) -> SessionTenant:
 
 
 def top_jugendzentrum() -> SessionAgendaItem:
-    return SessionAgendaItem.objects.get(
-        meeting__tenant__slug=DEMO_SESSION_SLUG,
-        meeting__name=drehbuch.SITZUNG_KOMMEND,
-        name=drehbuch.TOP_JUGENDZENTRUM,
-    )
+    sitzung = filtern(SessionMeeting.objects, tenant__slug=DEMO_SESSION_SLUG, name=drehbuch.SITZUNG_KOMMEND).get()
+    top: SessionAgendaItem = filtern(SessionAgendaItem.objects, meeting=sitzung, name=drehbuch.TOP_JUGENDZENTRUM).get()
+    return top
 
 
 def gespiegelt(item: SessionAgendaItem) -> OParlAgendaItem:
@@ -120,7 +118,7 @@ def zaehlstand() -> dict[str, int]:
 def drehbuch_nummern(slug: str, vorlagen: tuple[drehbuch.Vorlage, ...]) -> list[str]:
     return sorted(
         str(ref)
-        for ref in SessionPaper.objects.filter(tenant__slug=slug, name__in=[v.name for v in vorlagen]).values_list(
+        for ref in filtern(SessionPaper.objects, tenant__slug=slug, name__in=[v.name for v in vorlagen]).values_list(
             "reference", flat=True
         )
     )
@@ -137,13 +135,13 @@ class TestIdempotenz:
         ausfuehren("--profil", "stadtstaat")
         vorher = zaehlstand()
         nummern = drehbuch_nummern(DEMO_SESSION_SLUG, drehbuch.VORLAGEN_A)
-        beschluss = SessionAgendaItem.objects.get(name=drehbuch.BESCHLUSS_LASTENRAD)
+        beschluss = filtern(SessionAgendaItem.objects, name=drehbuch.BESCHLUSS_LASTENRAD).get()
 
         ausfuehren("--profil", "stadtstaat")
 
         assert zaehlstand() == vorher
         assert drehbuch_nummern(DEMO_SESSION_SLUG, drehbuch.VORLAGEN_A) == nummern
-        beschluss_neu = SessionAgendaItem.objects.get(name=drehbuch.BESCHLUSS_LASTENRAD)
+        beschluss_neu = filtern(SessionAgendaItem.objects, name=drehbuch.BESCHLUSS_LASTENRAD).get()
         assert beschluss_neu.resolution_number == beschluss.resolution_number != ""
 
     def test_basisdemo_wird_nur_bei_fehlendem_mandanten_angelegt(self) -> None:
@@ -255,7 +253,7 @@ class TestDrehbuchDaten:
 
     def test_sitzungen_beratungsfolge_und_beschlusskontrolle(self) -> None:
         ausfuehren("--profil", "stadtstaat")
-        kommend = SessionMeeting.objects.get(tenant__slug=DEMO_SESSION_SLUG, name=drehbuch.SITZUNG_KOMMEND)
+        kommend = filtern(SessionMeeting.objects, tenant__slug=DEMO_SESSION_SLUG, name=drehbuch.SITZUNG_KOMMEND).get()
         assert kommend.meeting_state == "invitation_sent" and kommend.invitation_sent_at is not None
         assert kommend.invitation_sent_at.date() <= kommend.invitation_deadline
         tops = {t.name: t for t in kommend.agenda_items.all()}
@@ -268,19 +266,25 @@ class TestDrehbuchDaten:
         assert grundstueck.number == "N1" and not grundstueck.is_public
         assert grundstueck.paper is not None and not grundstueck.paper.is_public
 
-        folge = list(SessionConsultation.objects.filter(paper__name=drehbuch.TOP_JUGENDZENTRUM).order_by("order"))
+        folge = list(
+            SessionConsultation.objects.filter(
+                paper__in=filtern(SessionPaper.objects, name=drehbuch.TOP_JUGENDZENTRUM)
+            ).order_by("order")
+        )
         assert [(c.organization.name, c.role, c.result) for c in folge] == [
             (drehbuch.GREMIUM_BAU, "preliminary", "approved"),
             (drehbuch.GREMIUM_HA, "decision", "pending"),
         ]
         assert folge[1].agenda_item_id == tops[drehbuch.TOP_JUGENDZENTRUM].id
 
-        vergangen = SessionMeeting.objects.get(tenant__slug=DEMO_SESSION_SLUG, name=drehbuch.SITZUNG_VERGANGEN)
-        lastenrad = vergangen.agenda_items.get(name=drehbuch.BESCHLUSS_LASTENRAD)
+        vergangen = filtern(
+            SessionMeeting.objects, tenant__slug=DEMO_SESSION_SLUG, name=drehbuch.SITZUNG_VERGANGEN
+        ).get()
+        lastenrad = filtern(vergangen.agenda_items, name=drehbuch.BESCHLUSS_LASTENRAD).get()
         assert (lastenrad.votes_yes, lastenrad.votes_no, lastenrad.votes_abstain) == (3, 1, 1)
         assert lastenrad.resolution_number.startswith("B/")
         assert lastenrad.implementation_status == "in_progress" and not lastenrad.implementation_overdue
-        haltestelle = vergangen.agenda_items.get(name=drehbuch.BESCHLUSS_HALTESTELLE)
+        haltestelle = filtern(vergangen.agenda_items, name=drehbuch.BESCHLUSS_HALTESTELLE).get()
         assert haltestelle.implementation_overdue
         protokoll = SessionProtocol.objects.get(meeting=vergangen)
         assert protokoll.status == "approved" and protokoll.content
@@ -290,9 +294,9 @@ class TestDrehbuchDaten:
     def test_sitzungsgeld_im_vier_augen_prinzip(self) -> None:
         ausfuehren("--profil", "stadtstaat")
         positionen = list(
-            SessionAllowance.objects.filter(attendance__meeting__name=drehbuch.SITZUNG_VERGANGEN).select_related(
-                "created_by__user"
-            )
+            SessionAllowance.objects.filter(
+                attendance__meeting__in=filtern(SessionMeeting.objects, name=drehbuch.SITZUNG_VERGANGEN)
+            ).select_related("created_by__user")
         )
         # Fünf Anwesende, die entschuldigte Person bekommt nichts
         assert len(positionen) == 5
@@ -313,9 +317,9 @@ class TestDrehbuchDaten:
         # Ein erneuter Lauf setzt die Probe zurück
         ausfuehren("--profil", "stadtstaat")
         assert set(
-            SessionAllowance.objects.filter(attendance__meeting__name=drehbuch.SITZUNG_VERGANGEN).values_list(
-                "status", flat=True
-            )
+            SessionAllowance.objects.filter(
+                attendance__meeting__in=filtern(SessionMeeting.objects, name=drehbuch.SITZUNG_VERGANGEN)
+            ).values_list("status", flat=True)
         ) == {"pending"}
 
 
@@ -329,7 +333,7 @@ class TestLeitstellenGruppeUndGemeinsameSitzung:
         leitstelle = User.objects.mit_email(drehbuch.LEITSTELLE["email"]).get()
         assert gruppe.memberships.get(user=leitstelle).role == SessionTenantGroupMembership.ROLE_LEITSTELLE
 
-        sitzung = SessionMeeting.objects.get(tenant__slug=DEMO_SESSION_SLUG, name=drehbuch.SITZUNG_GEMEINSAM)
+        sitzung = filtern(SessionMeeting.objects, tenant__slug=DEMO_SESSION_SLUG, name=drehbuch.SITZUNG_GEMEINSAM).get()
         assert sitzung.organization.name == drehbuch.GREMIUM_HA
         assert [o.name for o in sitzung.joint_organizations.all()] == [drehbuch.GREMIUM_BAU]
         empfaenger = [r["person"].family_name for r in invitation_service.get_recipients(sitzung)]
@@ -347,8 +351,8 @@ class TestLeitstellenGruppeUndGemeinsameSitzung:
         ausfuehren("--profil", "stadtstaat")
         ausfuehren("--profil", "nrw")
         assert not SessionTenantGroup.objects.filter(slug=drehbuch.GRUPPE_SLUG).exists()
-        assert not SessionMeeting.objects.filter(name=drehbuch.SITZUNG_GEMEINSAM).exists()
-        assert not SessionPaper.objects.filter(name=drehbuch.VORLAGE_LEITSTELLE.name).exists()
+        assert not filtern(SessionMeeting.objects, name=drehbuch.SITZUNG_GEMEINSAM).exists()
+        assert not filtern(SessionPaper.objects, name=drehbuch.VORLAGE_LEITSTELLE.name).exists()
         ausfuehren("--profil", "stadtstaat")
         ausfuehren("--reset")
         assert not SessionTenantGroup.objects.exists()
@@ -421,8 +425,8 @@ class TestReset:
         assert not SessionAPIToken.objects.filter(
             pk__in=pks_wo(SessionAPIToken.objects.filter(), "name", lambda w: w == (drehbuch.TOKEN_NAME))
         ).exists()
-        assert not SessionMeeting.objects.filter(name__in=drehbuch.DREHBUCH_SITZUNGEN).exists()
-        assert not SessionPaper.objects.filter(name__in=[v.name for v in drehbuch.VORLAGEN_A]).exists()
+        assert not filtern(SessionMeeting.objects, name__in=drehbuch.DREHBUCH_SITZUNGEN).exists()
+        assert not filtern(SessionPaper.objects, name__in=[v.name for v in drehbuch.VORLAGEN_A]).exists()
         assert not OParlSource.objects.filter(url__contains=f"/session/{DEMO_SESSION_SLUG}/").exists()
         a = mandant()
         assert not a.insight_publish and not a.implementation_publish

@@ -20,11 +20,10 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 from django.db import transaction
-from django.db.models import Q
 from django.template.loader import render_to_string
 from django.utils import timezone
 
-from apps.common.feldverschluesselung import sortiert
+from apps.common.feldverschluesselung import pks_wo, sortiert
 from apps.common.params import uuid_param
 from apps.common.pdf import html_to_pdf
 from apps.session import audit
@@ -202,15 +201,12 @@ def approval_candidates(meeting: SessionMeeting, *, permissions: Collection[str]
         .order_by("start")
         .values_list("pk", flat=True)[:APPROVAL_MEETINGS_LIMIT]
     )
-    keywords = Q()
-    for word in APPROVAL_ITEM_KEYWORDS:
-        keywords |= Q(name__icontains=word)
-    qs = (
-        SessionAgendaItem.objects.filter(meeting_id__in=meeting_ids, is_withdrawn=False)
-        .filter(keywords)
-        .select_related("meeting")
-        .order_by("meeting__start", "order", "number")
+    kandidaten = SessionAgendaItem.objects.filter(meeting_id__in=meeting_ids, is_withdrawn=False)
+    # Betreff verschlüsselt (#1695): Stichwörter nach dem Entschlüsseln, unter den TOPs der wenigen Folgesitzungen
+    treffer = pks_wo(
+        kandidaten, "name", lambda name: any(wort in str(name or "").casefold() for wort in APPROVAL_ITEM_KEYWORDS)
     )
+    qs = kandidaten.filter(pk__in=treffer).select_related("meeting").order_by("meeting__start", "order", "number")
     return qs.visible_to(permissions)
 
 

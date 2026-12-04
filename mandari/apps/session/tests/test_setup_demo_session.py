@@ -22,7 +22,7 @@ from django.utils import timezone
 
 from apps.common.demo_daten import DEMO_ANTRAG_TRINKBRUNNEN, DEMO_ORG_SLUG, DEMO_SESSION_SLUG, ist_sitzungstag
 from apps.common.demo_stadt import BASIS_SITZUNG_SESSION, BUERGERMEISTERIN, GREMIEN, PERSON, PERSONEN, stadtplan
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.management.commands import setup_demo_environment as basisdemo
 from apps.session.models import (
     SessionAgendaItem,
@@ -56,7 +56,7 @@ def demo(settings: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
 
 
 def _bestand_sitzungen() -> Any:
-    return SessionMeeting.objects.filter(tenant__slug=DEMO_SESSION_SLUG, name__regex=BESTAND_SITZUNG)
+    return filtern(SessionMeeting.objects.filter(tenant__slug=DEMO_SESSION_SLUG), name__regex=BESTAND_SITZUNG)
 
 
 @pytest.mark.django_db
@@ -153,7 +153,9 @@ class TestSessionBestand:
         ).count() == len(mit_kosten)
 
     def test_basisdemo_bleibt_unberuehrt(self, demo: Any) -> None:
-        ratssitzung = SessionMeeting.objects.get(tenant__slug=DEMO_SESSION_SLUG, name=BASIS_SITZUNG_SESSION["rat-3"])
+        ratssitzung = filtern(
+            SessionMeeting.objects, tenant__slug=DEMO_SESSION_SLUG, name=BASIS_SITZUNG_SESSION["rat-3"]
+        ).get()
         tops = list(ratssitzung.agenda_items.order_by("order").values_list("number", "name"))
         assert tops[3] == ("4", "Antrag: Öffentliche Trinkwasserbrunnen in der Innenstadt")
         nummern = [int(n) for n, _name in tops]

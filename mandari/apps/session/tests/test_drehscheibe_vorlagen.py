@@ -30,7 +30,7 @@ from django.test import Client
 from django.utils import timezone
 from mandari_oparl.ids import canonical_id
 
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.models import IdentifierBase
 from apps.common.tests.factories import UserFactory
 from apps.events.models import Event
@@ -174,7 +174,7 @@ class TestVorlagen:
             {"name": "Neubau Kita", "paper_type": "proposal", "is_public": "on", "main_organization": str(welt.rat.pk)},
         )
         assert antwort.status_code == 302
-        vorlage = SessionPaper.objects.get(tenant=welt.tenant, name="Neubau Kita")
+        vorlage = filtern(SessionPaper.objects, tenant=welt.tenant, name="Neubau Kita").get()
         events = _neu(seit)
         assert _kurz(events) == [("ris.paper.created", "nichtoeffentlich", "upsert")]
         assert events[0].payload == {"paper": kennung("paper", vorlage.pk)}

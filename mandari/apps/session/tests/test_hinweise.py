@@ -28,7 +28,7 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.common import audit_chain, hilfe
-from apps.common.feldverschluesselung import fuer_update
+from apps.common.feldverschluesselung import filtern, fuer_update
 from apps.common.models import AuditChainHead
 from apps.common.tests.factories import UserFactory
 from apps.events.schedule import autodiscover, registry
@@ -293,7 +293,7 @@ def _fristen(tenant: SessionTenant) -> None:
             is_public=True,
         )
     SessionAgendaItem.objects.create(
-        meeting=SessionMeeting.objects.get(tenant=tenant, name="Sitzung spaeter"),
+        meeting=filtern(SessionMeeting.objects, tenant=tenant, name="Sitzung spaeter").get(),
         number="1",
         name="Spielplatz",
         vote_result="approved",

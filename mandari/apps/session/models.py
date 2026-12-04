@@ -2414,7 +2414,7 @@ class SessionMeeting(EncryptionMixin, models.Model):
     )
 
     # Basic info
-    name = models.CharField(max_length=500, verbose_name="Name")
+    name = VerschluesseltesTextfeld(max_length=500, verbose_name="Name", einzeilig=True)
     organization = models.ForeignKey(
         SessionOrganization,
         on_delete=models.CASCADE,
@@ -2982,7 +2982,7 @@ class SessionAgendaItem(EncryptionMixin, models.Model):
 
     # Basic info
     number = models.CharField(max_length=20, verbose_name="TOP-Nr.")
-    name = models.CharField(max_length=500, verbose_name="Betreff")
+    name = VerschluesseltesTextfeld(max_length=500, verbose_name="Betreff", einzeilig=True)
     order = models.PositiveIntegerField(default=0, verbose_name="Reihenfolge")
 
     # Hierarchie: Unterpunkte (z. B. 5.1, 5.2)
@@ -3396,6 +3396,24 @@ class SessionNumberCounter(models.Model):
         return f"{self.number_range.name} [{self.scope or '–'}]: {self.value}"
 
 
+#: Feste Vorlagenarten (Schlüssel, Bezeichnung). Auch Fassung und Mitzeichnungsregel speichern nur diese
+#: Schlüssel; als Auswahlwerte gelten sie im Kryptoinventar als Schalter, nicht als Inhalt (#1695)
+VORLAGENARTEN: list[tuple[str, str]] = [
+    ("proposal", "Beschlussvorlage"),
+    ("report", "Mitteilungsvorlage"),
+    ("motion", "Antrag"),
+    ("inquiry", "Anfrage"),
+    ("major_inquiry", "Große Anfrage"),
+    ("answer", "Antwort/Stellungnahme"),
+    ("recommendation", "Beschlussempfehlung"),
+    ("amendment", "Änderungsantrag"),
+    ("resolution", "Resolution"),
+    ("bylaw", "Satzung"),
+    ("budget", "Haushalt"),
+    ("other", "Sonstiges"),
+]
+
+
 class SessionPaper(EncryptionMixin, models.Model):
     """
     Paper/Vorlage within Session RIS.
@@ -3464,23 +3482,10 @@ class SessionPaper(EncryptionMixin, models.Model):
     sub_number = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="Unternummer")
 
     # Basic info
-    name = models.CharField(max_length=500, verbose_name="Betreff")
+    name = VerschluesseltesTextfeld(max_length=500, verbose_name="Betreff", einzeilig=True)
     paper_type = models.CharField(
         max_length=100,
-        choices=[
-            ("proposal", "Beschlussvorlage"),
-            ("report", "Mitteilungsvorlage"),
-            ("motion", "Antrag"),
-            ("inquiry", "Anfrage"),
-            ("major_inquiry", "Große Anfrage"),
-            ("answer", "Antwort/Stellungnahme"),
-            ("recommendation", "Beschlussempfehlung"),
-            ("amendment", "Änderungsantrag"),
-            ("resolution", "Resolution"),
-            ("bylaw", "Satzung"),
-            ("budget", "Haushalt"),
-            ("other", "Sonstiges"),
-        ],
+        choices=VORLAGENARTEN,
         default="proposal",
         verbose_name="Vorlagenart",
     )
@@ -5325,9 +5330,9 @@ class SessionPaperVersion(Mandantenbezug, ImmutableRecord):
     fingerprint = models.CharField(max_length=64, verbose_name="Fingerabdruck")
 
     # Stand der Vorlage
-    name = models.CharField(max_length=500, verbose_name="Betreff")
+    name = VerschluesseltesTextfeld(max_length=500, verbose_name="Betreff", einzeilig=True)
     reference = models.CharField(max_length=100, blank=True, verbose_name="Vorlagennummer")
-    paper_type = models.CharField(max_length=100, verbose_name="Vorlagenart")
+    paper_type = models.CharField(max_length=100, choices=VORLAGENARTEN, verbose_name="Vorlagenart")
     is_public = models.BooleanField(verbose_name="Öffentlich")
     date = models.DateField(null=True, blank=True, verbose_name="Datum")
     deadline = models.DateField(null=True, blank=True, verbose_name="Frist")
@@ -6334,6 +6339,7 @@ class SessionCosignatureRule(models.Model):
     paper_type = models.CharField(
         max_length=100,
         blank=True,
+        choices=VORLAGENARTEN,
         verbose_name="Vorlagenart",
         help_text="Leer = gilt für alle Vorlagenarten",
     )
@@ -6364,7 +6370,7 @@ class SessionCosignatureRule(models.Model):
     def get_paper_type_label(self) -> str:
         if not self.paper_type:
             return "alle Vorlagenarten"
-        return dict(SessionPaper._meta.get_field("paper_type").choices).get(self.paper_type, self.paper_type)
+        return dict(VORLAGENARTEN).get(self.paper_type, self.paper_type)
 
 
 class SessionCosignature(Mandantenbezug, models.Model):

@@ -17,6 +17,7 @@ import pytest
 from django.test import Client
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -140,7 +141,7 @@ def test_mit_noe_recht_bleibt_alles_erreichbar(welt: dict[str, Any], noe_bearbei
 
 
 def test_tops_einer_noe_sitzung_nicht_anlegbar_ohne_noe_recht(welt: dict[str, Any], bearbeiter: Client) -> None:
-    sitzung = SessionMeeting.objects.get(name="Klausur HA")
+    sitzung = filtern(SessionMeeting.objects, name="Klausur HA").get()
     antwort = bearbeiter.post(f"/session/west/meetings/{sitzung.id}/agenda/add/", {"name": "Neu", "is_public": "on"})
     assert antwort.status_code == 404
-    assert not SessionAgendaItem.objects.filter(meeting=sitzung, name="Neu").exists()
+    assert not filtern(SessionAgendaItem.objects, meeting=sitzung, name="Neu").exists()

@@ -25,6 +25,7 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import Client
 
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAuditLog,
@@ -344,7 +345,7 @@ def test_formular_verhindert_hybriden_hauptausschuss_und_speichert_begruendete_n
     antwort = welt.client.post("/session/muster/meetings/create/", _formular(welt, format="hybrid"))
     assert antwort.status_code == 200
     assert "§ 58a GO NRW" in antwort.content.decode()
-    assert not SessionMeeting.objects.filter(name="Sitzung").exists()
+    assert not filtern(SessionMeeting.objects, name="Sitzung").exists()
 
     antwort = welt.client.post(
         "/session/muster/meetings/create/",
@@ -357,7 +358,7 @@ def test_formular_verhindert_hybriden_hauptausschuss_und_speichert_begruendete_n
         ),
     )
     assert antwort.status_code == 302
-    sitzung = SessionMeeting.objects.get(name="Sitzung")
+    sitzung = filtern(SessionMeeting.objects, name="Sitzung").get()
     assert sitzung.format == "hybrid"
     assert sitzung.public_access_url == "https://stream.example.org/rat"
     # Zugangsweg nur verschlüsselt gespeichert
@@ -376,7 +377,7 @@ def test_formular_sperrt_nicht_eingeordneten_haupt_und_finanzausschuss_und_warnt
     )
     assert antwort.status_code == 200
     assert "keiner gesetzlichen Ausschussart zugeordnet" in antwort.content.decode()
-    assert not SessionMeeting.objects.filter(name="Sitzung").exists()
+    assert not filtern(SessionMeeting.objects, name="Sitzung").exists()
 
     antwort = welt.client.post(
         "/session/muster/meetings/create/", _formular(welt, organization=str(welt.bau.pk), format="hybrid")
@@ -416,7 +417,7 @@ def test_formular_ohne_format_bleibt_praesenz_und_verwirft_zugangsweg(welt: Welt
         "/session/muster/meetings/create/", _formular(welt, organization=str(welt.rat.pk), remote_access="geheim")
     )
     assert antwort.status_code == 302
-    sitzung = SessionMeeting.objects.get(name="Sitzung")
+    sitzung = filtern(SessionMeeting.objects, name="Sitzung").get()
     assert sitzung.format == "presence"
     assert not sitzung.remote_access_encrypted
 

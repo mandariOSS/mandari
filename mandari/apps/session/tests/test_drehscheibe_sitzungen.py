@@ -30,7 +30,7 @@ from django.test import Client
 from django.utils import timezone
 from mandari_oparl.ids import canonical_id
 
-from apps.common.feldverschluesselung import verschluesseln
+from apps.common.feldverschluesselung import filtern, verschluesseln
 from apps.common.models import IdentifierBase
 from apps.common.tests.factories import UserFactory
 from apps.events.models import Event
@@ -223,7 +223,7 @@ class TestSitzungen:
             {"name": "Ratssitzung", "organization": str(welt.rat.pk), "start": "2031-03-01T17:00", "is_public": "on"},
         )
         assert antwort.status_code == 302
-        sitzung = SessionMeeting.objects.get(tenant=welt.tenant, name="Ratssitzung")
+        sitzung = filtern(SessionMeeting.objects, tenant=welt.tenant, name="Ratssitzung").get()
         events = _neu(seit)
         assert _kurz(events) == [
             ("ris.meeting.scheduled", "Meeting", "oeffentlich", "upsert"),
@@ -342,7 +342,7 @@ class TestTagesordnung:
             welt.url(f"/meetings/{sitzung.id}/agenda/add/"), {"name": "Radweg", "is_public": "on"}
         )
         assert antwort.status_code == 302
-        neu = SessionAgendaItem.objects.get(meeting=sitzung, name="Radweg")
+        neu = filtern(SessionAgendaItem.objects, meeting=sitzung, name="Radweg").get()
         events = _neu(seit)
         # Neuer Punkt vor dem Ende-TOP, der dadurch Nummer und Platz wechselt – in der Reihenfolge der Tagesordnung
         assert [(e.payload["agenda_item"], e.payload["change"]) for e in events] == [
@@ -539,7 +539,9 @@ def test_rueckruf_nach_dem_commit_meldet_seine_eigene_aenderung(welt: Welt) -> N
     def rueckruf() -> None:
         with hub_events.track(welt.tenant) as tracked:
             tracked.meeting(sitzung)
-            SessionMeeting.objects.filter(pk=sitzung.pk).update(name="Ratssitzung (verlegt)")
+            SessionMeeting.objects.filter(pk=sitzung.pk).update(
+                name=verschluesseln(sitzung.tenant, "session.SessionMeeting.name", "Ratssitzung (verlegt)")
+            )
         gelaufen.append(True)
 
     seit = _start()
@@ -613,7 +615,9 @@ def test_objekte_eines_anderen_mandanten_werden_nicht_gemeldet(welt: Welt) -> No
         tracked.meeting(sitzung)
         tracked.agenda(sitzung)
         welt.top(sitzung, 1)
-        SessionMeeting.objects.filter(pk=sitzung.pk).update(name="Fremd (verlegt)")
+        SessionMeeting.objects.filter(pk=sitzung.pk).update(
+            name=verschluesseln(sitzung.tenant, "session.SessionMeeting.name", "Fremd (verlegt)")
+        )
     assert _neu(seit) == []
 
 

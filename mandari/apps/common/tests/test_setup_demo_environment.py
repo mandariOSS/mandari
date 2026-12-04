@@ -24,7 +24,7 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.common.demo_daten import ist_sitzungstag
 from apps.common.demo_daten import ostersonntag as _ostersonntag
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.management.commands import setup_demo_environment as basisdemo
 from apps.common.management.commands.setup_demo_environment import (
     DEMO_ANKUENDIGUNG,
@@ -128,7 +128,7 @@ class TestBasisdemo:
         for name, start in termine:
             assert ist_sitzungstag(_lokal(start).date()), f"{name}: {_lokal(start):%a %d.%m.%Y}"
 
-        ratssitzung = SessionMeeting.objects.get(tenant__slug=DEMO_SESSION_SLUG, name=DEMO_RATSSITZUNG)
+        ratssitzung = filtern(SessionMeeting.objects, tenant__slug=DEMO_SESSION_SLUG, name=DEMO_RATSSITZUNG).get()
         assert ratssitzung.organization.name == "Rat der Stadt Musterstadt"
         beginn = _lokal(ratssitzung.start)
         assert (beginn.date(), beginn.hour) == (date(2026, 10, 19), 17)

@@ -446,7 +446,10 @@ class TestBeschlosseneFassung:
         )
         top = SessionAgendaItem.objects.create(meeting=sitzung, number="3", name="Radweg", paper=welt.paper)
         # Das Objekt am TOP ist veraltet; gesichert wird der Stand aus der Datenbank
-        SessionPaper.objects.filter(pk=welt.paper.pk).update(status="scheduled", name="Aktueller Betreff")
+        SessionPaper.objects.filter(pk=welt.paper.pk).update(
+            status="scheduled",
+            name=verschluesseln(welt.paper.tenant, "session.SessionPaper.name", "Aktueller Betreff"),
+        )
         top.vote_result = "approved"
         top.save()
         version = Version.objects.get(paper=welt.paper)

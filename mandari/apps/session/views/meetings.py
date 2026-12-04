@@ -27,7 +27,7 @@ from django.views.generic import (
 )
 
 from apps.common import local_time
-from apps.common.feldverschluesselung import sortiert
+from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
 from apps.common.params import date_param, uuid_param
 
 from ..befehle import ausfuehren
@@ -269,8 +269,9 @@ class MeetingListView(BodyFilterMixin, SessionViewMixin, ListView):
         # Search
         search = self.request.GET.get("q")
         if search:
+            # Name verschlüsselt (#1695): im Speicher gesucht, unter den schon gefilterten Sitzungen
             qs = qs.filter(
-                Q(name__icontains=search)
+                Q(pk__in=treffer_im_speicher(qs, search, "name"))
                 | Q(organization__name__icontains=search)
                 | Q(joint_organizations__name__icontains=search)
             ).distinct()

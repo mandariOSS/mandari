@@ -63,11 +63,16 @@ FAELLE: list[tuple[str, str, str, Any]] = [
     ("0081_verschluesselte_inhaltstexte", "SessionPaperVersion", "main_text", "Sachverhalt V"),
     ("0081_verschluesselte_inhaltstexte", "SessionPaperVersion", "note", "V" * 300),
     ("0081_verschluesselte_inhaltstexte", "SessionPaperVersion", "resolution_text", "Vorschlag V"),
+    ("0082_verschluesselte_titel", "SessionAgendaItem", "name", "Personalangelegenheit"),
+    ("0082_verschluesselte_titel", "SessionMeeting", "name", "T" * 500),
+    ("0082_verschluesselte_titel", "SessionPaper", "name", "Grundstücksverkauf"),
+    ("0082_verschluesselte_titel", "SessionPaperVersion", "name", "Grundstücksverkauf, Fassung 1"),
 ]
 
 #: (Migration, Modell, einzeiliges Feld, frühere Länge): je Migration ein Beispiel
 ZU_LANG: list[tuple[str, str, str, int]] = [
     ("0081_verschluesselte_inhaltstexte", "SessionMeeting", "room", 100),
+    ("0082_verschluesselte_titel", "SessionPaper", "name", 500),
 ]
 
 
@@ -162,3 +167,27 @@ def test_filtern_ueber_fremdschluessel_auf_geheimtext_ist_ein_fehler(welt: dict[
 
     gremien = filtern(SessionOrganization.objects.all(), default_meeting_location="Ratssaal")
     assert list(filtern(SessionMeeting.objects.all(), organization__in=gremien)) == [welt["SessionMeeting"]]
+
+
+@pytest.mark.parametrize(
+    ("migration", "modell", "feld"),
+    [
+        ("0080_verschluesselte_mandantendaten", "SessionTenant", "settings"),
+        ("0081_verschluesselte_inhaltstexte", "SessionBody", "local_rules"),
+        ("0081_verschluesselte_inhaltstexte", "SessionPaperVersion", "details"),
+    ],
+)
+def test_klartext_json_mit_praefix_im_inhalt_sperrt_nicht(
+    welt: dict[str, models.Model], migration: str, modell: str, feld: str
+) -> None:
+    """Nur ein verschlüsselter JSON-String an der Wurzel hält auf, nicht ``enc:v1:`` irgendwo im Klartext-Objekt."""
+    objekt = welt[modell]
+    klartext = {"hinweis": f"Format {PRAEFIX} …", PRAEFIX: [PRAEFIX]}
+    with override_settings(FELDVERSCHLUESSELUNG=False):
+        type(objekt)._base_manager.filter(pk=objekt.pk).update(**{feld: klartext})
+    assert PRAEFIX in str(_roh(type(objekt), objekt.pk, feld))
+    _rueckweg(migration)(django_apps, None)
+
+    type(objekt)._base_manager.filter(pk=objekt.pk).update(**fuer_update(objekt, {feld: klartext}))
+    with pytest.raises(RuntimeError, match=modell):
+        _rueckweg(migration)(django_apps, None)

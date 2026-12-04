@@ -670,7 +670,9 @@ def test_beratungsfolge_nennt_sitzungen_ungekuerzt() -> None:
     tenant = _mandant("lang2a", neu=True)
     welt = _welt_2a(tenant)
     lang = "Sondersitzung des Rates zum Haushalt und zur Mobilität, Teil zwei"
-    SessionMeeting.objects.filter(pk=welt["sitzung_obj"].pk).update(name=lang)
+    SessionMeeting.objects.filter(pk=welt["sitzung_obj"].pk).update(
+        name=verschluesseln(tenant, "session.SessionMeeting.name", lang)
+    )
     html = _client(tenant, "Administrator").get(welt["vorlage"]).content.decode()
     # Hinzufügen und je Station der Beratungsfolge im Rat, die noch keinen TOP hat
     assert html.count(f"{lang}</option>") >= 2

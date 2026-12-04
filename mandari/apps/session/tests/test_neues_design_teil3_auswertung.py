@@ -26,6 +26,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.session.models import (
     SessionAgendaItem,
     SessionAllowance,
@@ -427,7 +428,7 @@ def test_anlegen_aus_der_neuen_vorschau() -> None:
     assert 'name="action" value="create"' in html and "4 Termine als Entwurf anlegen" in " ".join(html.split())
     antwort = client.post(welt["seiten"]["jahresplanung"], {**welt["serie"], "action": "create"})
     assert antwort.status_code == 302 and antwort["Location"] == _adresse(tenant, "meeting_calendar")
-    angelegt = SessionMeeting.objects.filter(tenant=tenant, name="Sitzung des Rates")
+    angelegt = filtern(SessionMeeting.objects, tenant=tenant, name="Sitzung des Rates")
     assert angelegt.count() == 4 and set(angelegt.values_list("meeting_state", flat=True)) == {"draft"}
 
 

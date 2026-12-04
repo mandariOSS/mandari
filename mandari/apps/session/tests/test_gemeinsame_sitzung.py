@@ -19,7 +19,7 @@ from django.db import transaction
 from django.test import Client
 from django.utils import timezone
 
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -245,7 +245,7 @@ def test_formular_legt_gemeinsame_sitzung_an_und_prueft(welt: Welt) -> None:
     }
     antwort = welt.client.post("/session/nord/meetings/create/", daten)
     assert antwort.status_code == 302
-    neu = SessionMeeting.objects.get(name="Neue gemeinsame Sitzung")
+    neu = filtern(SessionMeeting.objects, name="Neue gemeinsame Sitzung").get()
     assert list(neu.joint_organizations.all()) == [welt.bau]
 
     # Federführendes Gremium zugleich als weiteres Gremium: Fehler im Formular
@@ -255,7 +255,7 @@ def test_formular_legt_gemeinsame_sitzung_an_und_prueft(welt: Welt) -> None:
     # Gremium eines anderen Mandanten ist nicht wählbar
     fremd_post = welt.client.post("/session/nord/meetings/create/", {**daten, "joint_organizations": [str(fremd.pk)]})
     assert fremd_post.status_code == 200
-    assert SessionMeeting.objects.filter(name="Neue gemeinsame Sitzung").count() == 1
+    assert filtern(SessionMeeting.objects, name="Neue gemeinsame Sitzung").count() == 1
 
 
 def test_anzeige_filter_und_kalender_kennen_alle_gremien(welt: Welt) -> None:

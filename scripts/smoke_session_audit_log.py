@@ -156,8 +156,8 @@ check("Meeting-Edit-View -> Redirect", resp.status_code == 302, f"got {resp.stat
 update_entry = entries(meeting, "update").order_by("-created_at").first()
 check("Audit: update-Eintrag für Sitzung", update_entry is not None)
 check(
-    "Audit: Namensänderung im Diff",
-    update_entry is not None and update_entry.changes.get("name", {}).get("neu") == "Umbenannte Sitzung",
+    "Audit: Namensänderung im Diff (maskiert, der Name ist verschlüsselt)",
+    update_entry is not None and update_entry.changes.get("name", {}).get("neu") == "[verschlüsselt geändert]",
     f"changes={update_entry.changes if update_entry else None}",
 )
 
