@@ -2,9 +2,10 @@
 
 import django.core.validators
 from django.db import migrations, models
-from django.db.models.functions import Cast, Length
+from django.db.models.functions import Length
 
 import apps.common.feldverschluesselung
+from apps.common.migration_rueckweg import json_verschluesselt
 
 #: Verschlüsselte Textfelder je Modell (session.0081)
 TEXTFELDER = {
@@ -55,8 +56,7 @@ def rueckweg_pruefen(apps, schema_editor):
         for feld in TEXTFELDER.get(modell, ()):
             bedingung |= models.Q(**{f"{feld}__startswith": "enc:v1:"})
         for feld in JSONFELDER.get(modell, ()):
-            manager_json = manager.annotate(**{f"_roh_{feld}": Cast(feld, output_field=models.TextField())})
-            if manager_json.filter(**{f"_roh_{feld}__contains": "enc:v1:"}).exists():
+            if json_verschluesselt(manager, feld):
                 verschluesselt.append(modell)
                 break
         else:
