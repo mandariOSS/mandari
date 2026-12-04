@@ -26,7 +26,7 @@ eingeblendet ist (Sichtschutz, Issue #1201).
 {% else %}
 <form class="fs-ris-form" hx-post="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}" hx-target="#agenda-container" hx-swap="innerHTML" hx-include="#fs-offen"
       x-data="{ n: 0 }" @change="n = $el.querySelectorAll('input[name=punkt]:checked:not(:disabled)').length"
-      @htmx:after-request="if ($event.detail.successful) $el.closest('dialog').close()">
+      @htmx:after-request="$event.detail.successful && $el.closest('dialog').close()">
     <input type="hidden" name="action" value="ris_uebernehmen">
     {% idempotenzschluessel %}
     <input type="hidden" name="ris_meeting_id" value="{{ angebot.gewaehlt.pk }}">

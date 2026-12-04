@@ -27,6 +27,11 @@ NO_ACCESS_MEETING = "[Sitzung, die nicht mehr sichtbar ist]"
 E2E_HINWEIS = "[Ende-zu-Ende verschlüsselt, lesbar nur in mandari auf den eigenen Geräten]"
 
 
+def _kommentartext(kommentar: Any) -> str:
+    """Text eines Kommentars für die Auskunft; Ende-zu-Ende verschlüsselte nennt sie nur als solche (Issue #1697)."""
+    return E2E_HINWEIS if getattr(kommentar, "e2e_inhalt", None) else str(kommentar.content or "")
+
+
 # =============================================================================
 # Einordnung aller Personenbezüge in Work
 # =============================================================================
@@ -369,6 +374,7 @@ IM_EXPORT: dict[str, str] = {
     "MotionComment.author": "motions / document_involvement",
     "Motion.responsible": "document_involvement",
     "Motion.contributors": "document_involvement",
+    "RemoteSubmission.eingereicht_von": "document_involvement",
     "FactionAttendance.membership": "faction_attendance",
     "FactionAgendaItem.proposed_by": "faction.proposals",
     "FactionProtocolEntry.speaker": "faction.protocol_entries",
@@ -398,6 +404,7 @@ IM_EXPORT: dict[str, str] = {
     "DataExport.membership": "account_extras.data_exports",
     "CalendarFeedToken.user": "account_extras.calendar_feed",
     "ArticleFeedback.user": "account_extras.knowledge_base_feedback",
+    "EingegangeneAnfrage.weitergeleitet_von": "account_extras.forwarded_inquiries",
     **{vermerk.ref: "vermerke" for vermerk in VERMERKE},
 }
 
@@ -574,8 +581,12 @@ class DsgvoExportService:
         ]
 
     def _collect_account_extras(self, user, membership) -> dict:
-        """Kalender-Abo (ohne Zugangsschlüssel), eigene Datenexporte, Rückmeldungen zur Wissensdatenbank."""
+        """
+        Kalender-Abo (ohne Zugangsschlüssel), eigene Datenexporte, Rückmeldungen zur Wissensdatenbank und
+        weitergeleitete Anfragen, die noch auf einen Entwurf warten (Issue #1488, Schritt 5).
+        """
         from apps.work.faction.models import CalendarFeedToken
+        from apps.work.models import EingegangeneAnfrage
         from apps.work.organization.models import DataExport
         from apps.work.support.models import ArticleFeedback
 
@@ -601,6 +612,16 @@ class DsgvoExportService:
                     "created_at": _dt(f.created_at),
                 }
                 for f in ArticleFeedback.objects.filter(user=user).select_related("article").order_by("-created_at")
+            ],
+            "forwarded_inquiries": [
+                {
+                    "subject": _safe_decrypt(a, "betreff"),
+                    "text": _safe_decrypt(a, "text"),
+                    "received_at": _dt(a.eingegangen_am),
+                }
+                for a in EingegangeneAnfrage.objects.filter(weitergeleitet_von=membership).select_related(
+                    "organization"
+                )
             ],
         }
 
@@ -743,7 +764,7 @@ class DsgvoExportService:
                             }
                             for r in MotionRevision.objects.filter(motion=m, changed_by=membership).order_by("version")
                         ],
-                        "comments": [{"content": c.content, "created_at": _dt(c.created_at)} for c in comments],
+                        "comments": [{"content": _kommentartext(c), "created_at": _dt(c.created_at)} for c in comments],
                         "approvals": [],
                         "shares": [],
                         "documents": [],
@@ -780,7 +801,7 @@ class DsgvoExportService:
                     ],
                     "comments": [
                         {
-                            "content": c.content,
+                            "content": _kommentartext(c),
                             "created_at": _dt(c.created_at),
                         }
                         for c in comments
@@ -821,12 +842,18 @@ class DsgvoExportService:
     def _collect_document_involvement(self, membership, organization) -> list:
         """
         Dokumente anderer, an denen die Person beteiligt ist: Federführung, Mitarbeit, eigene
-        Kommentare und Freigabe-Entscheidungen. Den Dokumentinhalt enthält nur der Abschnitt
-        der eigenen Dokumente.
+        Kommentare und Freigabe-Entscheidungen, Einreichung bei einer Verwaltung in einer anderen
+        Installation. Den Dokumentinhalt enthält nur der Abschnitt der eigenen Dokumente.
         """
         from django.db.models import Q
 
-        from apps.work.motions.models import Motion, MotionApproval, MotionComment, exclude_sworn_in_only
+        from apps.work.motions.models import (
+            Motion,
+            MotionApproval,
+            MotionComment,
+            RemoteSubmission,
+            exclude_sworn_in_only,
+        )
 
         # Nichtöffentliche Unterlagen nur, solange die Person vereidigt ist (Issue #873)
         comments = exclude_sworn_in_only(
@@ -847,7 +874,7 @@ class DsgvoExportService:
         for c in comments:
             comments_by_motion.setdefault(c.motion_id, []).append(
                 {
-                    "content": c.content,
+                    "content": _kommentartext(c),
                     "selected_text": c.selected_text or "",
                     "is_resolved": c.is_resolved,
                     "created_at": _dt(c.created_at),
@@ -865,6 +892,11 @@ class DsgvoExportService:
                 }
             )
 
+        eingereicht = set(
+            RemoteSubmission.objects.filter(eingereicht_von=membership, motion__organization=organization).values_list(
+                "motion_id", flat=True
+            )
+        )
         motions = (
             exclude_sworn_in_only(Motion.objects.filter(organization=organization), membership)
             .exclude(author=membership)
@@ -873,6 +905,7 @@ class DsgvoExportService:
                 | Q(contributors=membership)
                 | Q(id__in=list(comments_by_motion))
                 | Q(id__in=list(approvals_by_motion))
+                | Q(id__in=list(eingereicht))
             )
             .distinct()
             .order_by("-created_at")
@@ -885,6 +918,8 @@ class DsgvoExportService:
                 roles.append("Federführung")
             if m.id in contributor_ids:
                 roles.append("Mitarbeit")
+            if m.id in eingereicht:
+                roles.append("Eingereicht bei einer Verwaltung")
             # Eigene Kommentare und Entscheidungen gehören zur Auskunft; Titel und Status nur, solange die Person
             # das Dokument noch sehen darf (Freigabe entzogen oder Dokument inzwischen privat)
             zugriff = m.can_access(membership)
@@ -1063,7 +1098,7 @@ class DsgvoExportService:
         agenda_notes = [
             {
                 "agenda_item": str(n.agenda_item),
-                "content": _safe_decrypt(n, "content"),
+                "content": E2E_HINWEIS if n.e2e_inhalt else _safe_decrypt(n, "content"),
                 "visibility": n.visibility,
                 "is_decision": n.is_decision,
                 "created_at": _dt(n.created_at),
@@ -1100,7 +1135,7 @@ class DsgvoExportService:
         paper_comments = [
             {
                 "paper": str(c.paper),
-                "content": _safe_decrypt(c, "content"),
+                "content": E2E_HINWEIS if c.e2e_inhalt else _safe_decrypt(c, "content"),
                 "visibility": c.visibility,
                 "is_recommendation": c.is_recommendation,
                 "created_at": _dt(c.created_at),

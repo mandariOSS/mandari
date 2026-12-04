@@ -685,7 +685,7 @@ def _ensure_admin(tenant: SessionTenant, email: str, result: ProvisioningResult)
     admin_role = tenant.roles.filter(is_admin=True).order_by("-priority").first()
     if admin_role is None:  # pragma: no cover - ensure_default_roles legt die Rolle an
         raise ProvisioningError(["Der Mandant hat keine Administrator-Rolle."])
-    konto = get_user_model().objects.filter(email__iexact=email).first()
+    konto = get_user_model().objects.mit_email(email).first()
     if konto is not None and not can_adopt_by_email(konto):
         konto = None
     if konto is not None:

@@ -50,7 +50,7 @@ def attendance_stats(tenant, year, organization=None, *, include_non_public):
             excused=Count("id", filter=Q(status__in=("excused", "declined"))),
             absent=Count("id", filter=Q(status="absent")),
         )
-        .order_by("person__family_name", "person__given_name")
+        .order_by("person_id")
     )
     result = []
     for row in rows:
@@ -58,6 +58,7 @@ def attendance_stats(tenant, year, organization=None, *, include_non_public):
         result.append(
             {
                 "name": f"{row['person__given_name']} {row['person__family_name']}".strip(),
+                "_sortierung": (str(row["person__family_name"]).casefold(), str(row["person__given_name"]).casefold()),
                 "invited": row["invited"],
                 "present": row["present"],
                 "excused": row["excused"],
@@ -65,6 +66,7 @@ def attendance_stats(tenant, year, organization=None, *, include_non_public):
                 "rate": rate,
             }
         )
+    result.sort(key=lambda zeile: zeile.pop("_sortierung"))  # Namen verschlüsselt (#1696): nach Nachnamen
     return result
 
 

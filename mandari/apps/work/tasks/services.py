@@ -697,7 +697,7 @@ def add_attachment(
 @transaction.atomic
 def remove_attachment(task: Task, membership: Membership, attachment: TaskAttachment) -> str:
     """Anhang samt Datei löschen; liefert den Dateinamen für die Rückmeldung."""
-    filename = attachment.filename
+    filename = str(attachment.filename)
     attachment.file.delete(save=False)
     attachment.delete()
     log_activity(task, membership, "attachment_removed", details={"filename": filename})

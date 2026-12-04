@@ -179,7 +179,7 @@ class TestOhneFreigabeliste:
 
     def test_chatseite_und_schnittstelle(self, besucher: Client, anfragen: list[httpx.Request]) -> None:
         inhalt = besucher.get(reverse("insight_core:insight:chat")).content.decode()
-        assert "nicht eingerichtet" in inhalt and "chatApp()" not in inhalt
+        assert "nicht eingerichtet" in inhalt and 'x-data="chatApp"' not in inhalt
         api = reverse("insight_core:insight:chat_message")
         assert besucher.post(api, {"consent": True}, content_type="application/json").status_code == 503
         assert besucher.post(api, {"message": "Hallo"}, content_type="application/json").status_code == 503
@@ -190,7 +190,7 @@ class TestEinwilligung:
     def test_ohne_endpunkt_kein_chat(self, besucher: Client) -> None:
         inhalt = besucher.get(reverse("insight_core:insight:chat")).content.decode()
         assert "nicht eingerichtet" in inhalt
-        assert "chatApp()" not in inhalt and "Nebius" not in inhalt
+        assert 'x-data="chatApp"' not in inhalt and "Nebius" not in inhalt
 
     def test_anbieter_und_ort_aus_der_konfiguration(self, besucher: Client) -> None:
         _einrichten(anzeigename="Testanbieter Europa", verarbeitungsort="Rechenzentrum in Testhausen (EU)")

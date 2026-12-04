@@ -19,6 +19,7 @@ from typing import Any, cast
 import pytest
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.motions.models import Motion, MotionApproval, MotionComment
 from tests_e2e.conftest import login_via_form, wait_for_bundle
 from tests_e2e.test_editor import ALPINE_EDITOR, PASSWORD, PERMISSIONS, PROSEMIRROR
@@ -134,7 +135,9 @@ class TestNeuerEditor:
         karte.locator("textarea").fill("Ich frage nach.")
         karte.get_by_role("button", name="Antworten").click()
         expect(karte).to_contain_text("Ich frage nach.")
-        assert MotionComment.objects.filter(motion=antrag, parent__isnull=False, content="Ich frage nach.").exists()
+        # Der Kommentar ist verschlüsselt (#1695): Vergleich nach dem Laden
+        antworten = MotionComment.objects.filter(motion=antrag, parent__isnull=False)
+        assert "Ich frage nach." in [k.content for k in antworten]
 
         # Schreiben und speichern (Strg+S)
         page.locator(f"{PROSEMIRROR} p", has_text="Tempo 30 anzuordnen").click()
@@ -387,7 +390,12 @@ class TestVorschlagen:
         oeffnen(page, f"{live_server.url}/work/{org.slug}/documents/{antrag.id}/")
         page.locator(".ke-karte[data-vorschlag]").get_by_role("button", name="Vorschlag annehmen").click()
         expect(page.get_by_text("Die Stelle wurde inzwischen geändert.", exact=False)).to_be_visible()
-        assert MotionComment.objects.get(motion=antrag, vorschlag="Schulkinder").is_resolved is False
+        assert (
+            MotionComment.objects.get(
+                pk__in=pks_wo(MotionComment.objects.filter(motion=antrag), "vorschlag", lambda w: w == ("Schulkinder"))
+            ).is_resolved
+            is False
+        )
         expect(page.locator(PROSEMIRROR)).to_contain_text("Der Musterweg ist der Schulweg vieler Kinder.")
 
     def test_schon_abgelehnter_vorschlag_kommt_nicht_in_den_text(

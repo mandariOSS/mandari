@@ -29,6 +29,7 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo, verschluesseln
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAuditLog,
@@ -244,7 +245,11 @@ def test_versand_gesperrt_fuer_nicht_eingeordneten_haupt_und_finanzausschuss(wel
     """Die Ladung nennt keine Rechtsgrundlage des Regelbetriebs für einen nicht eingeordneten Hauptausschuss."""
     hfa = SessionOrganization.objects.create(tenant=welt.tenant, name="Haupt- und Finanzausschuss")
     SessionOrganizationMembership.objects.create(
-        organization=hfa, person=SessionPerson.objects.get(email="mitglied@example.org"), role="member"
+        organization=hfa,
+        person=SessionPerson.objects.get(
+            pk__in=pks_wo(SessionPerson.objects.filter(), "email", lambda w: w == ("mitglied@example.org"))
+        ),
+        role="member",
     )
     SessionMeeting.objects.filter(pk=welt.meeting.pk).update(organization=hfa)
     inhalt = welt.client.get(f"/session/muster/meetings/{welt.meeting.pk}/").content.decode()
@@ -335,7 +340,10 @@ def test_oparl_sitzungsliste_ohne_abfrage_je_hybrider_sitzung(welt: Welt) -> Non
 
 def test_oparl_digital_nrw_mit_anmeldung_und_praesenz_unveraendert(welt: Welt) -> None:
     SessionMeeting.objects.filter(pk=welt.meeting.pk).update(
-        format="digital", format_reason="Unwetter", public_access_url="", public_access_note=""
+        format="digital",
+        format_reason=verschluesseln(welt.meeting.tenant, "session.SessionMeeting.format_reason", "Unwetter"),
+        public_access_url="",
+        public_access_note="",
     )
     daten = Client().get(f"/session/muster/api/oparl/meeting/{welt.meeting.pk}/").json()
     zugang = daten["mandari:publicAccess"]

@@ -24,6 +24,7 @@ from channels.testing import WebsocketCommunicator
 from django.test import Client
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern, verschluesseln
 from apps.session.consumers import CockpitConsumer
 from apps.session.models import (
     SessionAgendaItem,
@@ -154,7 +155,8 @@ def test_sitzungsablauf_fuellt_alle_top_zeiten(s: Sitzung, uhr: list[time]) -> N
 
 
 def test_naechster_top_ueberspringt_abgesetzte_und_behandelte(s: Sitzung, uhr: list[time]) -> None:
-    SessionAgendaItem.objects.filter(pk=s.tops["2"].pk).update(is_withdrawn=True, withdrawn_reason="vertagt")
+    grund = verschluesseln(s.tops["2"].meeting.tenant, "session.SessionAgendaItem.withdrawn_reason", "vertagt")
+    SessionAgendaItem.objects.filter(pk=s.tops["2"].pk).update(is_withdrawn=True, withdrawn_reason=grund)
     _tun(s, "top_aufrufen", item=s.tops["1"].pk)
     _tun(s, "naechster_top")
     assert s.top("3").start_time == time(18, 0) and s.top("2").start_time is None
@@ -459,7 +461,10 @@ def test_interner_vermerk_nur_fuer_steuernde(s: Sitzung, uhr: list[time]) -> Non
 
 
 def _anwesend(s: Sitzung, *namen: str) -> None:
-    SessionAttendance.objects.filter(meeting=s.meeting, person__family_name__in=namen).update(status="present")
+    # Namen verschlüsselt (#1696): Personen nach dem Laden auswählen
+    personen = filtern(SessionPerson.objects.filter(tenant=s.meeting.tenant), family_name__in=namen)
+    assert personen.count() == len(namen)
+    SessionAttendance.objects.filter(meeting=s.meeting, person__in=personen).update(status="present")
 
 
 def test_abstimmung_oeffnen_und_schliessen(s: Sitzung, uhr: list[time]) -> None:

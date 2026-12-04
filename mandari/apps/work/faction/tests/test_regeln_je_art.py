@@ -20,6 +20,7 @@ from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import OrganizationFactory
 from apps.work.faction import agenda, internal_documents, sitzung
 from apps.work.faction.generation import create_occurrence
@@ -367,7 +368,13 @@ def test_standard_tagesordnung_pflegen_je_art(
     assert [i.title for i in agenda.standard_items(org, ag)][-1] == "Personal"
 
     # Verschieben bleibt in der Art des Punkts
-    termine = FactionStandardAgendaItem.objects.get(organization=org, meeting_type=standardart, title="Termine")
+    termine = FactionStandardAgendaItem.objects.get(
+        pk__in=pks_wo(
+            FactionStandardAgendaItem.objects.filter(organization=org, meeting_type=standardart),
+            "title",
+            lambda w: w == ("Termine"),
+        )
+    )
     org_services.move_standard_agenda_item(org, {"item_id": str(termine.pk), "direction": "up"}, may_view_internal=True)
     assert [i.title for i in agenda.standard_items(org)] == ["Termine", "Beschlüsse"]
     assert [i.title for i in agenda.standard_items(org, ag)][0] == org_services.STANDARD_AGENDA_SUGGESTION[0]
@@ -475,7 +482,9 @@ def test_art_ohne_noe_in_oberflaeche_und_aktionen(
         _sitzungsaktion(org, meeting), {"action": "top_neu", "title": "Personal", "visibility": "internal"}, **htmx
     )
     assert antwort.status_code == 400
-    assert not FactionAgendaItem.objects.filter(meeting=meeting, title="Personal").exists()
+    assert not FactionAgendaItem.objects.filter(
+        pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=meeting), "title", lambda w: w == ("Personal"))
+    ).exists()
 
 
 def test_art_ohne_noe_uebernimmt_keine_nichtoeffentlichen_ratspunkte(

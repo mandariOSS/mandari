@@ -67,6 +67,7 @@ from unittest import mock  # noqa: E402
 
 from apps.accounts.models import User  # noqa: E402
 from apps.common import audit_chain  # noqa: E402
+from apps.common.feldverschluesselung import pks_wo
 from apps.session.models import (  # noqa: E402
     SessionAuditLog,
     SessionMeeting,
@@ -192,7 +193,13 @@ check(
 )
 check(
     "Einstellungs-Änderung auditiert",
-    SessionAuditLog.objects.filter(tenant=tenant, changes__has_key="dsgvo_einstellungen").exists(),
+    SessionAuditLog.objects.filter(
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(tenant=tenant),
+            "changes",
+            lambda w: isinstance(w, dict) and ("dsgvo_einstellungen") in w,
+        )
+    ).exists(),
 )
 
 # =============================================================================
@@ -240,11 +247,23 @@ check("Archivpaket vor der Löschung abgelegt", any(_archive_root.rglob("*.zip")
 check("Hash-Kette nach der Löschung prüfbar", audit_chain.verify(audit_chain.SESSION, tenant.pk).ok)
 check(
     "Anonymisierung je Person auditiert (ohne Klartext)",
-    SessionAuditLog.objects.filter(tenant=tenant, changes__has_key="dsgvo_anonymisiert").exists(),
+    SessionAuditLog.objects.filter(
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(tenant=tenant),
+            "changes",
+            lambda w: isinstance(w, dict) and ("dsgvo_anonymisiert") in w,
+        )
+    ).exists(),
 )
 check(
     "Löschlauf selbst nachweisbar im Audit-Log",
-    SessionAuditLog.objects.filter(tenant=tenant, changes__has_key="dsgvo_loeschlauf").exists(),
+    SessionAuditLog.objects.filter(
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(tenant=tenant),
+            "changes",
+            lambda w: isinstance(w, dict) and ("dsgvo_loeschlauf") in w,
+        )
+    ).exists(),
 )
 
 # Zweiter Lauf: idempotent
@@ -272,7 +291,13 @@ check(
 )
 check(
     "Auskunfts-Export auditiert",
-    SessionAuditLog.objects.filter(tenant=tenant, action="download", changes__has_key="dsgvo_auskunft").exists(),
+    SessionAuditLog.objects.filter(
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(tenant=tenant, action="download"),
+            "changes",
+            lambda w: isinstance(w, dict) and ("dsgvo_auskunft") in w,
+        )
+    ).exists(),
 )
 
 resp = clerk.get(f"{base}/persons/{active_person.id}/auskunft.json")

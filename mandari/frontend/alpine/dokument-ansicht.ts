@@ -8,7 +8,7 @@
  */
 
 import { defineComponent } from '../js/alpine/component'
-import { gemerktLesen, gemerktSchreiben } from '../js/alpine/csp-helfer'
+import { gemerktLesen, gemerktSchreiben, iframeSteuerung } from '../js/alpine/csp-helfer'
 
 /** Nach dieser Zeit ohne Ladeereignis zeigt die Dokumentansicht einen Fehler statt eines Ladekreises. */
 export const DOC_TIMEOUT_MS = 30_000
@@ -67,22 +67,11 @@ export function dokumentAnsichtZustand({ quelle: mitQuelle = true }: { quelle?: 
  */
 export const dokumentRahmen = defineComponent(() => ({
   init() {
-    const behaelter = this.$el as HTMLElement
     const ansicht = this as unknown as DokumentAnsicht
-    const zeigen = (url: string) => {
-      behaelter.replaceChildren()
-      if (!url) return
-      const rahmen = document.createElement('iframe')
-      rahmen.title = 'Dokumentvorschau'
-      rahmen.className = 'w-full h-full border-0'
-      rahmen.loading = 'eager'
-      rahmen.addEventListener('load', () => {
-        ansicht.docViewerLoading = false
-        clearTimeout(ansicht._docTimeout)
-      })
-      rahmen.src = url
-      behaelter.append(rahmen)
-    }
+    const zeigen = iframeSteuerung(this.$el as HTMLElement, 'Dokumentvorschau', () => {
+      ansicht.docViewerLoading = false
+      clearTimeout(ansicht._docTimeout)
+    })
     this.$watch('docViewerUrl', zeigen)
     zeigen(ansicht.docViewerUrl)
   },

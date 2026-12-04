@@ -142,10 +142,10 @@ def role_permissions(session_user: Any) -> set[str]:
 
 
 def is_admin_user(session_user: Any) -> bool:
-    """Hat die Person eine Administrator-Rolle? (nutzt vorgeladene Rollen)"""
-    if not session_user:
-        return False
-    return any(role.is_admin for role in session_user.roles.all())
+    """Hat die Person eine Administrator-Rolle? (nutzt vorgeladene Rollen; ``rechte.rollen.ist_administration``)"""
+    from apps.session.rechte.rollen import ist_administration
+
+    return ist_administration(session_user)
 
 
 def grantable_permissions(session_user: Any) -> set[str]:

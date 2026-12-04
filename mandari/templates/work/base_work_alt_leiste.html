@@ -59,6 +59,15 @@
             <i data-lucide="layout-dashboard"></i>
             <span class="nav-label">Dashboard</span>
         </a>
+        {% if work_suche_eigene %}
+        {# Suche über eigene Inhalte und Ratsdaten (Issue #1698) #}
+        <a href="{% url 'work:suche' org_slug=organization.slug %}"
+           class="work-nav-item {% if active_nav == 'suche' %}active{% endif %}" {% if active_nav == 'suche' %}aria-current="page"{% endif %}
+           :title="sidebarCollapsed ? 'Suche' : ''">
+            <i data-lucide="search"></i>
+            <span class="nav-label">Suche</span>
+        </a>
+        {% endif %}
 
         <div class="work-nav-section"><span class="nav-label">Arbeit</span></div>
 

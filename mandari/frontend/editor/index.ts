@@ -8,13 +8,13 @@
  * Sitzungsansicht (frontend/alpine/faction-session.ts, frontend/alpine/session-notes.ts).
  */
 
+import Alpine from '@alpinejs/csp'
 import { Editor } from '@tiptap/core'
 import { isChangeOrigin } from '@tiptap/extension-collaboration'
 import Link from '@tiptap/extension-link'
 import Underline from '@tiptap/extension-underline'
 import { Placeholder } from '@tiptap/extensions'
 import StarterKit from '@tiptap/starter-kit'
-import Alpine from 'alpinejs'
 import { documentEditor } from '../alpine/document-editor'
 import {
   anwesenheitsListe,

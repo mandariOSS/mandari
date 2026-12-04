@@ -403,4 +403,9 @@ __all__ = [
 ]
 
 from .anwendungen import OidcApplicationsView  # noqa: E402,F401
-from .api_tokens import APITokenCreateView, APITokenListView, APITokenRevokeView  # noqa: E402,F401
+from .api_tokens import (  # noqa: E402,F401
+    APITokenCreateView,
+    APITokenListView,
+    APITokenRenewView,
+    APITokenRevokeView,
+)

@@ -589,7 +589,7 @@ def teilnahme_hinzufuegen(kontext: Kontext) -> HandlerResult:
         name = str(inhalt.get("guest_name", "")).strip()
         if not name:
             raise CommandError.rule(GAST_NAME_FEHLT, "guest_name")
-        werte |= {"is_guest": True, "guest_name": name}
+        werte |= {"is_guest": True, "guest_name": name[:200]}  # Höchstlänge wie bisher die Spalte
     else:
         if not inhalt.get("membership"):
             raise CommandError.rule(MITGLIED_FEHLT, "membership")

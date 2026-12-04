@@ -37,7 +37,7 @@ Anmerkung folgt der sichtbaren Seite der Blattansicht; „Seite n“ springt dor
             <input type="number" min="1" :max="seitenzahl || null" x-model.number="newAnnotationPage" class="wf-eingabe">
         </label>
         <textarea rows="2" x-model="newAnnotationText" class="wf-eingabe" aria-label="Neue Anmerkung"
-                  @keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); addAnnotation(); }"
+                  @keydown.enter="anmerkungTaste"
                   placeholder="Anmerkung (Enter speichert)"></textarea>
         <button type="button" class="wf-knopf" @click="addAnnotation()" :disabled="!newAnnotationText.trim()">Speichern</button>
     </div>

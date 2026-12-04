@@ -19,6 +19,7 @@ from django.db import transaction
 from django.test import Client
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -211,7 +212,11 @@ def test_zuordnung_steht_im_protokoll_und_aendert_updated_at(welt: Welt) -> None
     assert _frisch(welt.meeting).updated_at >= vorher
     welt.meeting.joint_organizations.clear()
     entfernt = SessionAuditLog.objects.filter(
-        tenant=welt.tenant, model_name="SessionMeeting", changes__weitere_gremien__has_key="entfernt"
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(tenant=welt.tenant, model_name="SessionMeeting"),
+            "changes",
+            lambda w: "entfernt" in ((w or {}).get("weitere_gremien") or {}),
+        )
     )
     assert entfernt.exists()
 
@@ -267,11 +272,15 @@ def test_anzeige_filter_und_kalender_kennen_alle_gremien(welt: Welt) -> None:
     assert "Gemeinsame Sitzung Bau und Umwelt" in suche
 
     start = timezone.localtime(welt.meeting.start)
-    wochen, anzahl = calendar_service.month_grid(welt.tenant, start.year, start.month, include_non_public=True)
+    wochen, anzahl = calendar_service.month_grid(
+        welt.tenant, start.year, start.month, permissions={"view_non_public_meetings"}
+    )
     assert anzahl == 1
     termine = [m for woche in wochen for tag in woche for m in tag["meetings"]]
     assert termine[0].organizations_label == "Bauausschuss und Umweltausschuss"
-    jahr = calendar_service.year_meetings(welt.tenant, start.year, organization=welt.umwelt, include_non_public=True)
+    jahr = calendar_service.year_meetings(
+        welt.tenant, start.year, organization=welt.umwelt, permissions={"view_non_public_meetings"}
+    )
     assert [m.pk for monat in jahr for m in monat["meetings"]] == [welt.meeting.pk]
     feed = calendar_service.build_organization_feed(welt.umwelt).decode()
     assert "Gemeinsame Sitzung der Gremien Bauausschuss und Umweltausschuss" in feed

@@ -13,6 +13,7 @@ from django.shortcuts import redirect
 from django.utils import timezone
 from django.views.generic import TemplateView
 
+from apps.common.feldverschluesselung import sortiert
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, profil
 from apps.work.notifications.models import PREFERENCE_CATEGORIES, NotificationType, preference_hint
@@ -76,7 +77,9 @@ class ProfileAbsenceView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["active_nav"] = None
         context["active_tab"] = "absence"
         context.update(selectors.absence_context(self.organization, self.membership, timezone.now().date()))
-        context["available_deputies"] = selectors.available_deputies(self.organization, self.membership)
+        context["available_deputies"] = sortiert(
+            selectors.available_deputies(self.organization, self.membership), "user__first_name", "user__last_name"
+        )
         return context
 
     def post(self, request, *args, **kwargs):

@@ -46,6 +46,7 @@ from apps.session.models import (
     SessionPerson,
     SessionUser,
 )
+from apps.session.rechte.pruefung import als_zugriff, darf
 from apps.session.services import file_service, file_version_service
 from apps.session.services.agenda_service import RELEASED_PAPER_STATUSES
 
@@ -152,7 +153,7 @@ def _fields(paper: SessionPaper) -> dict[str, Any]:
 
 def _entries(paper: SessionPaper) -> list[dict[str, Any]]:
     """Anlagen der Vorlage mit ihrem aktuellen Inhalt (Bestand wird dabei nachträglich erfasst)."""
-    files = paper.files.order_by("created_at", "name").prefetch_related(
+    files = paper.files.order_by("created_at", "pk").prefetch_related(
         Prefetch("versions", queryset=SessionFileVersion.objects.select_related("blob").order_by("-number"))
     )
     entries = []
@@ -320,17 +321,20 @@ def record_consultation(
 
 
 def paper_visible(permissions: Set[str], paper: SessionPaper) -> bool:
-    """Vorlage sichtbar? Dieselbe Regel wie Liste und Detailseite."""
-    if "view_papers" not in permissions:
-        return False
-    return bool(paper.is_public) or "view_non_public_papers" in permissions
+    """Vorlage sichtbar? Dieselbe Regel wie Liste und Detailseite (zentrale Prüfung, #773)."""
+    return darf(permissions, "vorlage.sehen", paper)
+
+
+def _noe(permissions: Set[str], paper: SessionPaper) -> bool:
+    """Sieht die Person das Nichtöffentliche dieser Vorlage (auch frühere nichtöffentliche Fassungen)?"""
+    return als_zugriff(permissions).sieht_noe_vorlage(paper)
 
 
 def version_visible(permissions: Set[str], paper: SessionPaper, version: SessionPaperVersion) -> bool:
     """Fassung sichtbar? Wie die Vorlage heute und wie zum Zeitpunkt der Fassung."""
     if not paper_visible(permissions, paper):
         return False
-    return bool(version.is_public) or "view_non_public_papers" in permissions
+    return bool(version.is_public) or _noe(permissions, paper)
 
 
 def current_attachments(paper: SessionPaper, entries: list[SessionPaperVersionFile]) -> dict[Any, SessionFile]:
@@ -355,7 +359,7 @@ def entry_visible(
     """
     if not version_visible(permissions, paper, version):
         return False
-    non_public = "view_non_public_papers" in permissions
+    non_public = _noe(permissions, paper)
     session_file = attachments.get(entry.attachment_id)
     if session_file is None:
         return non_public
@@ -369,7 +373,7 @@ def visible_versions(permissions: Set[str], paper: SessionPaper) -> list[Session
     if not paper_visible(permissions, paper):
         return []
     qs = Version.objects.filter(paper=paper).select_related("created_by__user", "restored_from")
-    if "view_non_public_papers" not in permissions:
+    if not _noe(permissions, paper):
         qs = qs.filter(is_public=True)
     return list(qs.order_by("-number"))
 
@@ -394,7 +398,7 @@ def visible_entries(permissions: Set[str], paper: SessionPaper, version: Session
 def detail_context(paper: SessionPaper, permissions: Set[str]) -> dict[str, Any]:
     """Kurzüberblick für die Seitenleiste der Vorlage: Anzahl, neueste und beschlossene Fassung."""
     qs = Version.objects.filter(paper=paper)
-    if "view_non_public_papers" not in permissions:
+    if not _noe(permissions, paper):
         qs = qs.filter(is_public=True)
     latest = qs.order_by("-number").first()
     return {

@@ -21,6 +21,8 @@ from django.views.generic import (
     UpdateView,
 )
 
+from apps.common.feldverschluesselung import treffer_im_speicher
+
 from ..befehle import antraege as befehle
 from ..befehle import ausfuehren
 from ..models import (
@@ -73,8 +75,9 @@ class ApplicationListView(SessionViewMixin, ListView):
         # Search
         search = self.request.GET.get("q")
         if search:
+            # Titel und Einreicher sind verschlüsselt (#1695): im Speicher suchen, das Aktenzeichen in der Datenbank
             qs = qs.filter(
-                Q(title__icontains=search) | Q(reference__icontains=search) | Q(submitter_name__icontains=search)
+                Q(pk__in=treffer_im_speicher(qs, search, "title", "submitter_name")) | Q(reference__icontains=search)
             )
 
         return qs

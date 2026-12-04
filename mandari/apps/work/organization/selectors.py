@@ -19,6 +19,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from apps.accounts.models import EmailVerificationToken, TwoFactorDevice, User, UserSession
+from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
 from apps.tenants.models import (
     AdministrationContact,
     CouncilParty,
@@ -42,9 +43,7 @@ if TYPE_CHECKING:
         FolderGuestShare,
         Motion,
         MotionShare,
-        MotionTemplate,
         MotionType,
-        OrganizationLetterhead,
     )
     from insight_core.models import OParlBody, OParlOrganization, OParlPerson
 
@@ -140,7 +139,7 @@ def letterhead_overview(organization: Organization) -> dict[str, Any]:
 
     primary_letterhead = (
         OrganizationLetterhead.objects.filter(organization=organization, is_active=True)
-        .order_by("-is_default", "name")
+        .order_by("-is_default", "created_at")
         .first()
     )
     if primary_letterhead is None:
@@ -236,7 +235,7 @@ def active_members(organization: Organization) -> QuerySet[Membership]:
         Membership.objects.filter(organization=organization, is_active=True, is_guest=False)
         .select_related("user")
         .prefetch_related("roles")
-        .order_by("user__first_name", "user__last_name")
+        .order_by("user__date_joined")  # Namen sind verschlüsselt (#1696): Anzeigen sortieren nach dem Laden
     )
 
 
@@ -267,10 +266,10 @@ def guests_with_share_counts(organization: Organization) -> list[Membership]:
     """Aktive Gäste mit Anzahl freigegebener Dokumente und Ordner (``shared_document_count`` u. a.)."""
     from apps.work.motions.models import FolderGuestShare, MotionShare
 
-    guests = list(
-        Membership.objects.filter(organization=organization, is_active=True, is_guest=True)
-        .select_related("user")
-        .order_by("user__first_name", "user__last_name")
+    guests = sortiert(
+        Membership.objects.filter(organization=organization, is_active=True, is_guest=True).select_related("user"),
+        "user__first_name",
+        "user__last_name",
     )
     user_ids = [g.user_id for g in guests]
     doc_counts = dict(
@@ -377,8 +376,8 @@ def find_user_by_email(email: str) -> User | None:
     So findet eine Einladung an ``otto.gross@…`` auch das Konto ``Otto.Gross@…`` und legt kein zweites
     an. Gibt es (aus der Zeit vor dieser Regel) mehrere Schreibweisen, gilt die exakte, sonst die älteste.
     """
-    konten = User.objects.filter(email__iexact=email)
-    return konten.filter(email=email).first() or konten.order_by("date_joined").first()
+    # Über den Blind-Index der Adresse (#1696); Schreibvarianten ohne Index wie bei der Anmeldung
+    return cast(User | None, User.objects.find_by_email(email))
 
 
 def admin_members(organization: Organization, *, exclude: Membership) -> list[Membership]:
@@ -392,7 +391,7 @@ def available_deputies(organization: Organization, membership: Membership) -> Qu
         Membership.objects.filter(organization=organization, is_active=True, is_guest=False)
         .exclude(id=membership.id)
         .select_related("user")
-        .order_by("user__first_name", "user__last_name")
+        .order_by("user__date_joined")  # Namen sind verschlüsselt (#1696)
     )
 
 
@@ -407,16 +406,15 @@ def team_members(organization: Organization, search_query: str) -> QuerySet[Memb
         Membership.objects.filter(organization=organization, is_active=True)
         .select_related("user")
         .prefetch_related("roles", "oparl_committees")
-        .order_by("user__last_name", "user__first_name")
+        .order_by("user__date_joined")
     )
     if search_query:
-        # Ohne gespeicherte Angabe gilt der Standard „zeigen“; ein verneinter Vergleich träfe diese Konten nicht
+        # Namen und Adresse sind verschlüsselt (#1696): im Speicher suchen. Ohne gespeicherte Angabe gilt der Standard
+        # „zeigen“; ein verneinter Vergleich träfe diese Konten nicht
         shows_email = Q(user__settings__profile__show_email__isnull=True) | Q(user__settings__profile__show_email=True)
-        members = members.filter(
-            Q(user__first_name__icontains=search_query)
-            | Q(user__last_name__icontains=search_query)
-            | (Q(user__email__icontains=search_query) & shows_email)
-        )
+        nach_namen = treffer_im_speicher(members, search_query, "user__first_name", "user__last_name")
+        nach_adresse = treffer_im_speicher(members.filter(shows_email), search_query, "user__email")
+        members = members.filter(pk__in=[*nach_namen, *nach_adresse])
     return members
 
 
@@ -1102,21 +1100,18 @@ def document_settings_context(organization: Organization) -> dict[str, Any]:
     from apps.work.motions.models import MotionTemplate, MotionType, OrganizationLetterhead
 
     motion_types: QuerySet[MotionType] = MotionType.objects.filter(organization=organization).order_by(
-        "sort_order", "name"
+        "sort_order", "created_at"
     )
-    templates: QuerySet[MotionTemplate] = (
-        MotionTemplate.objects.filter(organization=organization).select_related("motion_type").order_by("name")
-    )
-    letterheads: QuerySet[OrganizationLetterhead] = OrganizationLetterhead.objects.filter(
-        organization=organization
-    ).order_by("name")
+    # Namen sind verschlüsselt (#1695): sortiert wird nach dem Laden
+    templates = sortiert(MotionTemplate.objects.filter(organization=organization).select_related("motion_type"), "name")
+    letterheads = sortiert(OrganizationLetterhead.objects.filter(organization=organization), "name")
     return {
         "motion_types": motion_types,
         "templates": templates,
         "letterheads": letterheads,
         "type_count": motion_types.count(),
-        "template_count": templates.count(),
-        "letterhead_count": letterheads.count(),
+        "template_count": len(templates),
+        "letterhead_count": len(letterheads),
     }
 
 
@@ -1127,6 +1122,17 @@ def submitted_applications(organization: Organization) -> QuerySet[SessionApplic
     return (
         SessionApplication.objects.filter(submitting_organization=organization)
         .select_related("tenant", "work_motion")
+        .order_by("-submitted_at")[:20]
+    )
+
+
+def remote_submissions(organization: Organization) -> QuerySet[Any]:
+    """Einreichungen bei einer Verwaltung in einer anderen Installation (Issue #542), neueste zuerst, max. 20."""
+    from apps.work.motions.models import RemoteSubmission
+
+    return (
+        RemoteSubmission.objects.filter(motion__organization=organization)
+        .select_related("motion__organization")
         .order_by("-submitted_at")[:20]
     )
 

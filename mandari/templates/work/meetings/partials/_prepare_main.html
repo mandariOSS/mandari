@@ -37,7 +37,7 @@
                                                         ? 'bg-primary-50 dark:bg-primary-900/30 border-primary-200 dark:border-primary-800 text-primary-700 dark:text-primary-300 font-medium'
                                                         : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300'">
                                                     <template x-if="c.meetingId && !c.isCurrent">
-                                                        <a :href="`/work/${orgSlug}/meetings/${c.meetingId}/prepare/`" class="hover:underline"
+                                                        <a :href="vorbereitungUrl(c.meetingId)" class="hover:underline"
                                                            x-text="(c.organization || c.meetingName || 'Sitzung') + (c.meetingStart ? ' · ' + c.meetingStart : '')"></a>
                                                     </template>
                                                     <template x-if="!c.meetingId || c.isCurrent">

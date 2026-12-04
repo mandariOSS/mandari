@@ -67,7 +67,7 @@ def auto_close_resolved_tickets(days: int = 7) -> dict[str, Any]:
         closed_tickets.append(str(ticket.id))
         closed_count += 1
 
-        logger.info(f"Auto-closed ticket {ticket.id}: {ticket.subject}")
+        logger.info(f"Auto-closed ticket {ticket.id}")
 
     result = {
         "closed_count": closed_count,

@@ -22,6 +22,7 @@ from django.utils import timezone
 
 from apps.common.demo_daten import DEMO_ANTRAG_TRINKBRUNNEN, DEMO_ORG_SLUG, DEMO_SESSION_SLUG, ist_sitzungstag
 from apps.common.demo_stadt import BASIS_SITZUNG_SESSION, BUERGERMEISTERIN, GREMIEN, PERSON, PERSONEN, stadtplan
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.management.commands import setup_demo_environment as basisdemo
 from apps.session.models import (
     SessionAgendaItem,
@@ -120,7 +121,13 @@ class TestSessionBestand:
         assert (
             SessionOrganization.objects.filter(tenant__slug=DEMO_SESSION_SLUG, organization_type="faction").count() == 5
         )
-        sachkundig = SessionPerson.objects.get(tenant__slug=DEMO_SESSION_SLUG, email=PERSON["sofia-sachkundig"].email)
+        sachkundig = SessionPerson.objects.get(
+            pk__in=pks_wo(
+                SessionPerson.objects.filter(tenant__slug=DEMO_SESSION_SLUG),
+                "email",
+                lambda w: w == (PERSON["sofia-sachkundig"].email),
+            )
+        )
         assert set(
             sachkundig.memberships.exclude(organization__organization_type="faction").values_list("role", flat=True)
         ) == {"expert_citizen"}
@@ -151,7 +158,13 @@ class TestSessionBestand:
         assert tops[3] == ("4", "Antrag: Öffentliche Trinkwasserbrunnen in der Innenstadt")
         nummern = [int(n) for n, _name in tops]
         assert nummern == sorted(nummern) and len(set(nummern)) == len(nummern)
-        antrag = SessionApplication.objects.get(tenant__slug=DEMO_SESSION_SLUG, title=DEMO_ANTRAG_TRINKBRUNNEN)
+        antrag = SessionApplication.objects.get(
+            pk__in=pks_wo(
+                SessionApplication.objects.filter(tenant__slug=DEMO_SESSION_SLUG),
+                "title",
+                lambda w: w == (DEMO_ANTRAG_TRINKBRUNNEN),
+            )
+        )
         assert SessionAgendaItem.objects.get(paper__source_application=antrag).meeting == ratssitzung
 
     def test_zweiter_lauf_verdoppelt_nichts(self, demo: Any) -> None:
