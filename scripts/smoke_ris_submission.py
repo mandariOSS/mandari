@@ -55,7 +55,7 @@ from _smoke_db import prepare_database  # noqa: E402
 prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import pks_wo, sortiert
 from apps.session.models import (  # noqa: E402
     SessionAPIToken,
     SessionApplication,
@@ -113,7 +113,7 @@ m_member = Membership.objects.create(user=u_member, organization=org)
 # Rolle mit Dokumentzugriff, aber ohne „Anträge ans RIS übermitteln“
 member_role = next(
     r
-    for r in Role.objects.filter(organization=org, is_admin=False).order_by("name")
+    for r in sortiert(Role.objects.filter(organization=org, is_admin=False), "name")
     if r.permissions.filter(codename="motions.view").exists()
     and not r.permissions.filter(codename="motions.submit_to_ris").exists()
 )
