@@ -70,3 +70,24 @@ def test_erster_mit_nimmt_bei_gleichen_namen_immer_das_aelteste(tenant: SessionT
 
     assert erster_mit(SessionOrganization.objects.filter(tenant=tenant), "name", "Rat") == aeltestes
     assert erster_mit(SessionOrganization.objects.filter(tenant=tenant), "name", "Kreistag") is None
+
+
+def test_geltungsbereiche_der_zuweisungen_nach_dem_entschluesselten_namen(tenant: SessionTenant) -> None:
+    """Auswahl der Geltungsbereiche (#775) je Art nach dem Namen, nicht nach dem Geheimtext."""
+    from apps.session.models import SessionBody
+    from apps.session.rechte import zuweisungen
+    from apps.session.rechte.bereiche import AMT, GREMIUM, KOERPERSCHAFT
+
+    for name in ("Rat", "ausschuss", "Bauausschuss"):
+        SessionOrganization.objects.create(tenant=tenant, name=name)
+    for name in ("Stadtkasse", "bauamt"):
+        SessionOrganization.objects.create(tenant=tenant, name=name, organization_type="department")
+    for name, slug in (("Stadt", "stadt"), ("Bezirk Nord", "nord")):
+        SessionBody.objects.create(tenant=tenant, name=name, slug=slug)
+
+    auswahl = zuweisungen.bereichsauswahl(tenant)
+
+    assert [name for _kennung, name in auswahl[GREMIUM]] == ["ausschuss", "Bauausschuss", "Rat"]
+    assert [name for _kennung, name in auswahl[AMT]] == ["bauamt", "Stadtkasse"]
+    # Die Körperschaft des Mandanten selbst („Stadt Sortiert“) legt das Anlegen des Mandanten an
+    assert [name for _kennung, name in auswahl[KOERPERSCHAFT]] == ["Bezirk Nord", "Stadt", "Stadt Sortiert"]
