@@ -37,6 +37,8 @@ ERWARTET = {
     "session.role.create",
     "session.role.delete",
     "session.role.update",
+    "session.role_assignment.create",
+    "session.role_assignment.revoke",
     "session.scoped_permissions.save",
     "session.sepa_debtor.save",
     "session.sso.configure",

@@ -30,9 +30,11 @@ from apps.common.params import uuid_param
 from hub.commands import ausfuehren as befehl_ausfuehren
 
 from ..befehle import BEREICH, ausfuehren, benutzer, einstellungen
+from ..befehle import zuweisungen as zuweisungs_befehle
 from ..models import (
     SessionInvitation,
     SessionRole,
+    SessionRoleAssignment,
     SessionUser,
 )
 from ..permissions import SessionViewMixin
@@ -489,6 +491,91 @@ class UserRolesUpdateView(SessionViewMixin, View):
         else:
             messages.error(request, ergebnis.meldung)
         return redirect("session:users", tenant_slug=tenant_slug)
+
+
+class UserAssignmentsView(SessionViewMixin, TemplateView):
+    """
+    Rollen mit Geltungsbereich oder Frist einer Person (Issue #775): Liste der aktiven Zuweisungen, Zuweisen und
+    Aufheben über die Befehle ``session.role_assignment.create``/``.revoke``. Ohne Schalter „Rechte mit
+    Geltungsbereich“ nur ein Hinweis.
+    """
+
+    template_name = "session/settings/user_assignments.html"
+    permission_required = "manage_users"
+
+    def get_template_names(self):
+        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt erhalten
+        if neues_design(self.session_tenant):
+            return ["session/neu/einstellungen/zuweisungen.html"]
+        return [self.template_name]
+
+    def _ziel(self):
+        return get_object_or_404(
+            SessionUser.objects.select_related("user", "tenant"),
+            pk=self.kwargs["session_user_id"],
+            tenant=self.session_tenant,
+        )
+
+    def get_context_data(self, **kwargs):
+        from ..rechte import zuweisungen
+
+        context = super().get_context_data(**kwargs)
+        ziel = self._ziel()
+        context["ziel"] = ziel
+        context["eingeschaltet"] = self.session_tenant.scoped_permissions_enabled
+        context["zuweisungen"] = zuweisungen.aktive_zuweisungen(ziel)
+        context["bereiche"] = zuweisungen.bereichsauswahl(self.session_tenant)
+        # Administrator-Rollen gibt es nur mandantenweit und unbefristet („Rollen“). Der Name ist verschlüsselt
+        # (#1695): nach dem Laden sortieren statt in der Datenbank
+        context["available_roles"] = sorted(
+            SessionRole.objects.filter(tenant=self.session_tenant, is_admin=False),
+            key=lambda rolle: (-rolle.priority, rolle.name.casefold()),
+        )
+        return context
+
+    def post(self, request, tenant_slug, session_user_id):
+        ziel = self._ziel()
+        bereich = request.POST.get("bereich", "")
+        art, _, kennung = bereich.partition(":")
+        inhalt = {
+            "user": str(ziel.pk),
+            "role": request.POST.get("role", ""),
+            "scope_type": art or "mandant",
+            "note": request.POST.get("note", ""),
+        }
+        if kennung:
+            inhalt["scope_id"] = kennung
+        for feld, name in (("valid_from", "gueltig_von"), ("valid_until", "gueltig_bis")):
+            if request.POST.get(name):
+                inhalt[feld] = request.POST[name]
+        ergebnis = ausfuehren(request, zuweisungs_befehle.ANLEGEN, inhalt)
+        if ergebnis.ok:
+            messages.success(request, f"Rolle für {ziel.user.email} zugewiesen.")
+        else:
+            messages.error(request, ergebnis.meldung)
+        return redirect("session:user_assignments", tenant_slug=tenant_slug, session_user_id=ziel.pk)
+
+
+class UserAssignmentRevokeView(SessionViewMixin, View):
+    """Zuweisung mit Geltungsbereich oder Frist aufheben (Befehl ``session.role_assignment.revoke``, Issue #775)."""
+
+    permission_required = "manage_users"
+    http_method_names = ["post"]
+
+    def post(self, request, tenant_slug, session_user_id, assignment_id):
+        # Zuweisung genau dieser Person in diesem Mandanten (sonst 404 statt Aufhebung über eine fremde Adresse)
+        zuweisung = get_object_or_404(
+            SessionRoleAssignment, pk=assignment_id, user_id=session_user_id, tenant=self.session_tenant
+        )
+        inhalt = {"assignment": str(zuweisung.pk)}
+        if request.POST.get("note", "").strip():
+            inhalt["note"] = request.POST["note"]
+        ergebnis = ausfuehren(request, zuweisungs_befehle.AUFHEBEN, inhalt)
+        if ergebnis.ok:
+            messages.success(request, "Zuweisung aufgehoben.")
+        else:
+            messages.error(request, ergebnis.meldung)
+        return redirect("session:user_assignments", tenant_slug=tenant_slug, session_user_id=session_user_id)
 
 
 class UserDeactivateView(SessionViewMixin, View):
