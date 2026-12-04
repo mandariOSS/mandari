@@ -9,6 +9,8 @@ Stammdaten der Organisation als Befehle (Issue #1590): Einstellungen › Allgeme
   (mandari-Admin, Bereitstellung aus dem ERP); der Befehl lehnt jeden Aufruf, der die Rechteprüfung besteht, mit 403
   ab. Das Schema ``v1`` bleibt für das Journal bestehen.
 - ``work.organization.update_security``: Zwei-Faktor-Pflicht für alle Mitglieder (Anmeldesicherheit, Issue #1230).
+- ``work.organization.update_discoverability``: in der Suche der eigenen Partei auffindbar oder ausgetragen (Teilen mit
+  anderen Organisationen, Issue #582); über den Kurznamen bleibt die Organisation erreichbar.
 
 Rechte wie auf der Seite: Sie zu öffnen braucht „Organisation ansehen“, jede Änderung „Organisationseinstellungen
 bearbeiten“; fehlt es, kommt 403 mit dem Satz der Seite. Die Regeln stehen unverändert in den Diensten
@@ -31,6 +33,7 @@ KONTAKT: Final = "work.organization.update_contact"
 PARTEIEN: Final = "work.organization.assign_parties"
 SICHERHEIT: Final = "work.organization.update_security"
 VERSCHLUESSELUNG: Final = "work.organization.configure_encryption"
+AUFFINDBAR: Final = "work.organization.update_discoverability"
 
 #: Recht, die Seite zu öffnen; jede Änderung prüft dazu „Organisationseinstellungen bearbeiten“
 SEITE: Final = "organization.view"
@@ -122,3 +125,14 @@ def verschluesselung(kontext: Kontext) -> HandlerResult:
     raum = e2e_dienste.setze_aktiv(kontext.organization, an)
     kontext.protokoll("update", kontext.organization, bereich="verschluesselung", ende_zu_ende=an)
     return kontext.quittung(kontext.organization, e2e_comments=raum.aktiv)
+
+
+@befehl(AUFFINDBAR, recht=SEITE, nur_person=True)
+def auffindbar(kontext: Kontext) -> HandlerResult:
+    """In der Suche der eigenen Partei (Teilen mit anderen Organisationen) auffindbar sein oder nicht."""
+    _darf_bearbeiten(kontext)
+    organisation = kontext.organization
+    gelistet = bool(kontext.inhalt["discoverable"])
+    services.update_party_search(organisation, listed=gelistet)
+    kontext.protokoll("update", organisation, bereich="parteisuche", auffindbar=gelistet)
+    return kontext.quittung(organisation, discoverable=gelistet)
