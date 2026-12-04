@@ -66,7 +66,8 @@ def test_neue_mandanten_erhalten_die_rollen(tenant: SessionTenant) -> None:
 def test_bestandsmandanten_werden_ergaenzt_ohne_vorhandene_zu_aendern(tenant: SessionTenant) -> None:
     for werte in {**SessionRole.BASE_ROLES, **SessionRole.CONTROL_ROLES}.values():
         SessionRole.objects.create(tenant=tenant, is_system_role=True, **werte)
-    sachbearbeiter = SessionRole.objects.get(tenant=tenant, name="Sachbearbeiter")
+    # Der Name ist verschlüsselt (#1695): in Python vergleichen statt in der Datenbank
+    (sachbearbeiter,) = [r for r in SessionRole.objects.filter(tenant=tenant) if r.name == "Sachbearbeiter"]
     sachbearbeiter.can_manage_allowances = True
     sachbearbeiter.save()
 
