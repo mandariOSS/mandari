@@ -52,6 +52,7 @@ from _smoke_db import prepare_database  # noqa: E402
 prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import filtern  # noqa: E402
 from apps.session.models import (  # noqa: E402
     SessionAgendaItem,
     SessionMeeting,
@@ -225,7 +226,8 @@ print()
 print("=== 4. Abo mit Double-Opt-In ===")
 mail.outbox.clear()
 resp = anon.post(f"/insight/beschluesse/{radweg.id}/", {"email": "buergerin@example.org", "privacy": "on"}, follow=True)
-sub = DecisionSubscription.objects.filter(agenda_item=radweg, email="buergerin@example.org").first()
+# Die Adresse ist mit dem Personenschlüssel verschlüsselt (#1696): im Speicher suchen
+sub = filtern(DecisionSubscription.objects, agenda_item=radweg, email="buergerin@example.org").first()
 check(
     "Abo angelegt, unbestätigt, Bestätigungsmail",
     sub is not None and not sub.confirmed and len(mail.outbox) == 1 and "bestätigen" in mail.outbox[0].subject.lower(),
