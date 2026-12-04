@@ -35,16 +35,27 @@ def _text(abstand: timedelta) -> str:
         (timedelta(days=7), "vor 1 Woche"),
         (timedelta(days=17), "vor 2 Wochen, 3 Tagen"),
         (timedelta(days=8, minutes=5), "vor 1 Woche, 1 Tag"),
-        (timedelta(days=30), "vor 1 Monat"),
+        (timedelta(days=30), "vor 4 Wochen, 2 Tagen"),
+        (timedelta(days=31), "vor 1 Monat"),
         (timedelta(days=75), "vor 2 Monaten, 2 Wochen"),
+        (timedelta(days=364), "vor 11 Monaten, 4 Wochen"),
         (timedelta(days=365), "vor 1 Jahr"),
         (timedelta(days=365 + 5), "vor 1 Jahr"),
+        (timedelta(days=727), "vor 1 Jahr, 11 Monaten"),
         (timedelta(days=2 * 365 + 61), "vor 2 Jahren, 2 Monaten"),
     ],
 )
 def test_vergangenheit_im_dativ(abstand: timedelta, erwartet: str) -> None:
     """Nach „vor“ immer Dativ, Singular bei 1; nie „her“, nie „1 Tage“, nur benachbarte Einheiten."""
     assert _text(abstand) == erwartet
+
+
+def test_zweite_einheit_erreicht_nie_die_erste() -> None:
+    """Nie „1 Jahr, 12 Monaten“ oder „1 Tag, 24 Stunden“: Der Rest bleibt unter der größeren Einheit."""
+    for tage in range(1, 4 * 365):
+        for stunden in (0, 23):
+            text = _text(timedelta(days=tage, hours=stunden))
+            assert "12 Monaten" not in text and "24 Stunden" not in text and "7 Tagen" not in text, text
 
 
 @pytest.mark.parametrize(

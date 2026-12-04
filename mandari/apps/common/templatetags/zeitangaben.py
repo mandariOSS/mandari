@@ -19,11 +19,14 @@ register = template.Library()
 MINUTE = 60
 STUNDE = 60 * MINUTE
 TAG = 24 * STUNDE
+JAHR = 365 * TAG
+#: Ein Zwölftel des Jahres, damit der Rest nach vollen Jahren nie „12 Monate“ ergibt
+MONAT = JAHR // 12
 
-#: Einheiten der Angaben ab einem Tag: Sekunden, Singular, Plural im Dativ (Monat und Jahr gerundet wie bei Django)
+#: Einheiten der Angaben ab einem Tag: Sekunden, Singular, Plural im Dativ
 EINHEITEN: tuple[tuple[int, str, str], ...] = (
-    (365 * TAG, "Jahr", "Jahren"),
-    (30 * TAG, "Monat", "Monaten"),
+    (JAHR, "Jahr", "Jahren"),
+    (MONAT, "Monat", "Monaten"),
     (7 * TAG, "Woche", "Wochen"),
     (TAG, "Tag", "Tagen"),
     (STUNDE, "Stunde", "Stunden"),
