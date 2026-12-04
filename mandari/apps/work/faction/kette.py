@@ -223,6 +223,11 @@ def top_nachziehen(sitzung: FactionMeeting, *, unbearbeitet: bool) -> None:
     if felder:
         # Der Titel ist verschlüsselt (#1695): update() ruft pre_save nicht auf
         FactionAgendaItem.objects.filter(pk=top.pk).update(**fuer_update(top, felder))
+        if "title" in felder:
+            # Ohne save() auch kein Signal: Suchindex der eigenen Inhalte selbst benachrichtigen (Issue #1698)
+            from apps.work.suche import ereignisse as suche_ereignisse
+
+            suche_ereignisse.melden(top, geloescht=False)
 
 
 def _zur_genehmigung(sitzungen: list[FactionMeeting], soll: dict[Any, Any]) -> None:

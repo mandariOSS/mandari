@@ -40,6 +40,7 @@ DOPPELZUSTELLUNG = {
         "apps/session/tests/test_ris_projektor.py::test_doppelte_zustellung_aendert_die_schatten_quelle_nicht"
     ),
     "suchindex": "insight_search/tests/test_suchindex_abonnement.py::test_wiederholung_und_veralteter_stand_schaden_nicht",
+    "work.suche": "apps/work/tests/test_suche_eigene_inhalte.py::test_doppelte_zustellung_schreibt_einen_eintrag",
 }
 #: Schalter, unter denen sich Abonnements registrieren (alle eingeschaltet, damit keines fehlt)
 SCHALTER = {
@@ -51,6 +52,7 @@ SCHALTER = {
     "GEOREF_SUBSCRIPTION": "aktiv",
     "SUMMARY_SUBSCRIPTION": "aktiv",
     "URHEBER_SUBSCRIPTION": "aktiv",
+    "WORK_SUCHE": "aktiv",
 }
 
 

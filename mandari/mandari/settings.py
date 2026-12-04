@@ -943,6 +943,26 @@ if WORK_NOTIFICATION_SUBSCRIPTION not in ("aus", "schatten", "aktiv"):
     from django.core.exceptions import ImproperlyConfigured
 
     raise ImproperlyConfigured("WORK_NOTIFICATION_SUBSCRIPTION muss aus, schatten oder aktiv sein.")
+# Suche über die eigenen Inhalte einer Organisation (Issue #1698, apps/work/suche): "aus" (Standard) schreibt keine
+# Ereignisse und baut keinen Index, Strg K öffnet wie bisher die Recherche. "aktiv" meldet Änderungen als
+# work.content.changed, das Abonnement work.suche pflegt den verschlüsselten Index (Texterkennung der Dateien als
+# Aufträge in ocr), die Suche in Work zeigt eigene Inhalte und Ratsdaten zusammen. Einbettung (Bedeutung) nur aus dem
+# eigenen Betrieb.
+WORK_SUCHE = os.environ.get("WORK_SUCHE", "aus").strip().lower() or "aus"
+if WORK_SUCHE not in ("aus", "aktiv"):
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured("WORK_SUCHE muss aus oder aktiv sein.")
+# Einbettung für die Bedeutung: Standard ist der lokale Dienst aus #1694 (VEKTOR_LOKAL_URL), "aus" schaltet sie ab
+WORK_SUCHE_EINBETTUNG = (
+    os.environ.get("WORK_SUCHE_EINBETTUNG", "apps.work.suche.bedeutung.lokale_einbettung").strip()
+    or "apps.work.suche.bedeutung.lokale_einbettung"
+)
+# Mindest-Kosinus eines Treffers nach Bedeutung (bge-m3, normierte Vektoren)
+WORK_SUCHE_SCHWELLE = float(os.environ.get("WORK_SUCHE_SCHWELLE", "0.5"))
+WORK_SUCHE_SPEICHER_MB = int(os.environ.get("WORK_SUCHE_SPEICHER_MB", "512"))
+WORK_SUCHE_LEERLAUF_MINUTEN = int(os.environ.get("WORK_SUCHE_LEERLAUF_MINUTEN", "30"))
+WORK_SUCHE_OCR_SEITEN = int(os.environ.get("WORK_SUCHE_OCR_SEITEN", "50"))
 # Work-Daten folgen Tagesordnungspunkten und Vorlagen über Neuveröffentlichungen des RIS (Issue #547,
 # apps/work/ris/verknuepfungen.py): "aus" (Standard) schaltet den Abgleich ab, "probe" pflegt nur die Anker und
 # meldet im Protokoll, was geschähe, "aktiv" hängt Notizen, Positionen und Kommentare an den Nachfolger um.
