@@ -109,7 +109,7 @@ def test_bestehendes_konto_bleibt_unberuehrt_und_erfaehrt_es_per_mail(offen: Any
 
     konto.refresh_from_db()
     assert konto.check_password(PASSWORT), "das Passwort aus der Registrierung gilt nicht"
-    assert User.objects.filter(email__iexact="aktiv@example.org").count() == 1
+    assert User.objects.mit_email("aktiv@example.org").count() == 1
     assert not Membership.objects.filter(user=konto, organization=offen).exists()
     [nachricht] = mail.outbox
     assert nachricht.to == ["aktiv@example.org"]
@@ -133,7 +133,7 @@ def test_drossel_zaehlt_vor_dem_nachschlagen_der_adresse(offen: Any) -> None:
     assert "zu viele Registrierungen" in bestand.content.decode()
     assert "zu viele Registrierungen" in neu.content.decode()
     assert mail.outbox == []
-    assert not User.objects.filter(email="neu@example.org").exists()
+    assert not User.objects.mit_email("neu@example.org").exists()
 
 
 def test_hinweis_geht_nie_ueber_das_smtp_der_organisation(offen: Any) -> None:

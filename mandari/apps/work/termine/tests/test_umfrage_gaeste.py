@@ -128,7 +128,8 @@ def test_link_signiert_ohne_token_spalte(org: Any, vera: Any) -> None:
     assert Client().get(pfad).status_code == 200
     # Gefälschte oder veränderte Signatur: ungültig
     assert Client().get(pfad[:-3] + "xx/").status_code == 404
-    assert FactionAuditLog.objects.filter(organization=org, changes__gast_link="neu").exists()
+    # Die Änderungen im Prüfprotokoll sind verschlüsselt (#1695): nach dem Laden verglichen
+    assert any(e.changes.get("gast_link") == "neu" for e in FactionAuditLog.objects.filter(organization=org))
 
 
 def test_link_bleibt_fuer_verwaltende_sichtbar(org: Any, vera: Any, karim: Any) -> None:
@@ -197,7 +198,8 @@ def test_gast_antwortet_und_aendert(org: Any, vera: Any, karim: Any) -> None:
     _antworten(anderes_geraet, eigen, fertig, "Bea G.", wahl="notfalls")
     assert UmfrageGast.objects.count() == 1
     assert UmfrageGastAntwort.objects.filter(wahl="notfalls").count() == 2
-    assert FactionAuditLog.objects.filter(organization=org, action="participation", changes__gast=str(gast.pk)).exists()
+    teilnahmen = FactionAuditLog.objects.filter(organization=org, action="participation")
+    assert any(e.changes.get("gast") == str(gast.pk) for e in teilnahmen)
 
 
 def test_gast_in_der_uebersicht_der_mitglieder(org: Any, vera: Any) -> None:

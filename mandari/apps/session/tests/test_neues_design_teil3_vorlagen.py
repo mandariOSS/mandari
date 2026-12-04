@@ -25,6 +25,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -106,7 +107,11 @@ def _welt_3(tenant: SessionTenant) -> dict[str, Any]:
 
     ordnungsamt = SessionOrganization.objects.create(tenant=tenant, name="Ordnungsamt", organization_type="department")
     leitung = SessionUser.objects.create(user=cast(Any, UserFactory)(email="leitung@example.org"), tenant=tenant)
-    leitung.roles.add(SessionRole.objects.get(tenant=tenant, name="Administrator"))
+    leitung.roles.add(
+        SessionRole.objects.get(
+            pk__in=pks_wo(SessionRole.objects.filter(tenant=tenant), "name", lambda w: w == ("Administrator"))
+        )
+    )
     leitung.departments.add(ordnungsamt)
 
     eigene = SessionPaper.objects.create(
@@ -251,7 +256,11 @@ def _konten(
     def client_fuer(raum: SessionTenant, rolle: str) -> Client:
         user = cast(Any, UserFactory)()
         konto = SessionUser.objects.create(user=user, tenant=raum)
-        konto.roles.add(SessionRole.objects.get(tenant=raum, name=rolle))
+        konto.roles.add(
+            SessionRole.objects.get(
+                pk__in=pks_wo(SessionRole.objects.filter(tenant=raum), "name", lambda w: w == (rolle))
+            )
+        )
         konto.departments.add(*aemter)
         SessionDelegation.objects.create(
             tenant=raum,

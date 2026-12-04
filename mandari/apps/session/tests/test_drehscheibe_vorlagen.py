@@ -30,6 +30,7 @@ from django.test import Client
 from django.utils import timezone
 from mandari_oparl.ids import canonical_id
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.models import IdentifierBase
 from apps.common.tests.factories import UserFactory
 from apps.events.models import Event
@@ -103,7 +104,9 @@ class Welt:
             daten["is_public"] = "on"
         antwort = self.client.post(self.url("/files/upload/"), daten)
         assert antwort.status_code == 302
-        return SessionFile.objects.filter(tenant=self.tenant, name=name).latest("created_at")
+        return SessionFile.objects.filter(
+            pk__in=pks_wo(SessionFile.objects.filter(tenant=self.tenant), "name", lambda w: w == (name))
+        ).latest("created_at")
 
 
 @pytest.fixture

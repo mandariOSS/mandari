@@ -15,12 +15,17 @@ from typing import Any
 
 from django.db import models
 
+from apps.common.dateiverschluesselung import VerschluesseltesDateifeld
+from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesJSONFeld, VerschluesseltesTextfeld
 from apps.common.formatting import member_name
 from apps.work.files import AttachmentDisplayMixin, task_attachment_path
 
 
-class TaskLabel(models.Model):
+class TaskLabel(Mandantenbezug, models.Model):
     """Farbiges Label für Aufgaben, pro Organisation."""
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
 
     COLOR_CHOICES = [
         ("red", "Rot"),
@@ -42,21 +47,21 @@ class TaskLabel(models.Model):
         related_name="task_labels",
         verbose_name="Organisation",
     )
-    name = models.CharField(max_length=50, verbose_name="Name")
+    name = VerschluesseltesTextfeld(max_length=50, verbose_name="Name", einzeilig=True)
     color = models.CharField(max_length=20, choices=COLOR_CHOICES, default="blue", verbose_name="Farbe")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         verbose_name = "Aufgaben-Label"
         verbose_name_plural = "Aufgaben-Labels"
-        unique_together = ["organization", "name"]
-        ordering = ["name"]
+        # Eindeutige Namen prüft der Befehl label_anlegen unter einer Sperre: Der Name ist verschlüsselt (#1695)
+        ordering = ["created_at"]
 
     def __str__(self):
         return self.name
 
 
-class Task(models.Model):
+class Task(Mandantenbezug, models.Model):
     """
     Task or to-do item.
 
@@ -68,6 +73,9 @@ class Task(models.Model):
     - shared: Specific people (via TaskShare) can see it
     - organization: Everyone in the organization can see it
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
 
     VISIBILITY_CHOICES = [
         ("private", "Privat"),
@@ -98,8 +106,8 @@ class Task(models.Model):
     )
 
     # Task info
-    title = models.CharField(max_length=200, verbose_name="Titel")
-    description = models.TextField(blank=True, max_length=2000, verbose_name="Beschreibung")
+    title = VerschluesseltesTextfeld(max_length=200, verbose_name="Titel", einzeilig=True)
+    description = VerschluesseltesTextfeld(blank=True, max_length=2000, verbose_name="Beschreibung")
 
     # Visibility
     visibility = models.CharField(
@@ -203,7 +211,7 @@ class Task(models.Model):
     labels = models.ManyToManyField(TaskLabel, blank=True, related_name="tasks", verbose_name="Labels")
 
     # Tags (legacy, will be migrated to labels)
-    tags = models.JSONField(default=list, blank=True, verbose_name="Tags")
+    tags = VerschluesseltesJSONFeld(default=list, blank=True, verbose_name="Tags")
 
     # Timestamps
     created_at = models.DateTimeField(auto_now_add=True)
@@ -425,16 +433,19 @@ class TaskShare(models.Model):
         return f"{self.task.title} → {self.membership.user.email}"
 
 
-class TaskComment(models.Model):
+class TaskComment(Mandantenbezug, models.Model):
     """
     Comment on a task (legacy, replaced by TaskActivity).
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "task__organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
     task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="comments", verbose_name="Aufgabe")
 
-    content = models.TextField(verbose_name="Kommentar")
+    content = VerschluesseltesTextfeld(verbose_name="Kommentar")
 
     author = models.ForeignKey(
         "tenants.Membership",
@@ -458,12 +469,15 @@ class TaskComment(models.Model):
         return f"{member_name(self.author)}: {preview}"
 
 
-class TaskChecklistItem(models.Model):
+class TaskChecklistItem(Mandantenbezug, models.Model):
     """Checklisten-Punkt einer Aufgabe."""
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "task__organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="checklist_items", verbose_name="Aufgabe")
-    title = models.CharField(max_length=300, verbose_name="Titel")
+    title = VerschluesseltesTextfeld(max_length=300, verbose_name="Titel", einzeilig=True)
     is_completed = models.BooleanField(default=False, verbose_name="Erledigt")
     position = models.PositiveIntegerField(default=0, verbose_name="Position")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -478,13 +492,18 @@ class TaskChecklistItem(models.Model):
         return f"{check} {self.title}"
 
 
-class TaskAttachment(AttachmentDisplayMixin, models.Model):
+class TaskAttachment(Mandantenbezug, AttachmentDisplayMixin, models.Model):
     """Datei-Anhang einer Aufgabe."""
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "task__organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="attachments", verbose_name="Aufgabe")
-    file = models.FileField(upload_to=task_attachment_path, verbose_name="Datei")
-    filename = models.CharField(max_length=255, verbose_name="Dateiname")
+    file = VerschluesseltesDateifeld(upload_to=task_attachment_path, verbose_name="Datei")
+    # Eingepackter Datenschlüssel der Datei (Issue #1695, apps/common/dateiverschluesselung.py)
+    file_schluessel = models.BinaryField(null=True, blank=True, editable=False)
+    filename = VerschluesseltesTextfeld(max_length=255, verbose_name="Dateiname", einzeilig=True)
     mime_type = models.CharField(max_length=100, verbose_name="MIME-Typ")
     file_size = models.PositiveIntegerField(default=0, verbose_name="Dateigröße (Bytes)")
     uploaded_by = models.ForeignKey(
@@ -506,8 +525,11 @@ class TaskAttachment(AttachmentDisplayMixin, models.Model):
         return self.filename
 
 
-class TaskActivity(models.Model):
+class TaskActivity(Mandantenbezug, models.Model):
     """Aktivitätseintrag für eine Aufgabe (ersetzt TaskComment)."""
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "task__organization"
 
     ACTIVITY_TYPES = [
         ("created", "Erstellt"),
@@ -539,8 +561,8 @@ class TaskActivity(models.Model):
         verbose_name="Akteur",
     )
     activity_type = models.CharField(max_length=30, choices=ACTIVITY_TYPES, verbose_name="Typ")
-    content = models.TextField(blank=True, verbose_name="Inhalt")
-    details = models.JSONField(default=dict, blank=True, verbose_name="Details")
+    content = VerschluesseltesTextfeld(blank=True, verbose_name="Inhalt")
+    details = VerschluesseltesJSONFeld(default=dict, blank=True, verbose_name="Details")
     # Ende-zu-Ende verschlüsselter Kommentar (Issue #1697): Megolm-Chiffrat und Absender im Matrix-Format
     # (``{"absender": "@…:e2e.mandari", "inhalt": {…}}``); ``content`` bleibt dann leer. Den Schlüssel hat nur der Browser.
     e2e_inhalt = models.JSONField(null=True, blank=True, default=None, verbose_name="Ende-zu-Ende-Chiffrat")

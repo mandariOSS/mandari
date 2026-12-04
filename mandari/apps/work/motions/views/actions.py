@@ -117,10 +117,13 @@ class MotionAIAssistantView(WorkViewMixin, View):
         „Fragen an die Ratsdaten“ (``apps.work.ris.fragen``), mit Fußnoten, offenen Punkten und Belegprüfung. An den
         KI-Dienst geht nur die Frage, weder das Dokument noch die Markierung; mitgeschickter Text wird nicht gelesen.
 
-        Antwort: ``html`` (Darstellung im KI-Bereich, vom Server maskiert wie jede Seite), ``einfuegen`` (Absätze mit
-        ``[1]`` und Quellenverzeichnis mit öffentlichen Adressen, für den Editor bereinigt) und ``text`` (dasselbe als
-        Text zum Kopieren). Ist keine Antwort möglich, steht der Grund in ``hinweis``.
+        Antwort: ``html`` (Darstellung im KI-Bereich, vom Server maskiert wie jede Seite), ``vorschlag`` (dieselbe
+        Antwort in einem Absatz mit Quellen, für einen Änderungsvorschlag der KI an der markierten Stelle, mit
+        ``notiz``: Zeile „Belegprüfung“), ``einfuegen`` (Absätze mit ``[1]`` und Quellenverzeichnis mit öffentlichen
+        Adressen, für den Editor bereinigt, „Direkt übernehmen“) und ``text`` (dasselbe als Text zum Kopieren). Ist
+        keine Antwort möglich, steht der Grund in ``hinweis``.
         """
+        from apps.work.motions import vorschlaege
         from apps.work.ris import fragen, selectors
 
         if not self.membership.has_permission("ris.view"):
@@ -141,8 +144,17 @@ class MotionAIAssistantView(WorkViewMixin, View):
             request=request,
         )
         if not antwort.absaetze:  # nur offene Punkte: nichts einzufügen
-            return JsonResponse({**inhalt, "html": html, "einfuegen": "", "text": ""})
-        return JsonResponse({**inhalt, "html": html, "einfuegen": antwort.editor_html(), "text": antwort.kopiertext()})
+            return JsonResponse({**inhalt, "html": html, "vorschlag": "", "notiz": "", "einfuegen": "", "text": ""})
+        return JsonResponse(
+            {
+                **inhalt,
+                "html": html,
+                "vorschlag": antwort.vorschlagstext(vorschlaege.VORSCHLAG_MAX),
+                "notiz": f"Recherche in den Ratsdaten. {antwort.belegpruefung_text}",
+                "einfuegen": antwort.editor_html(),
+                "text": antwort.kopiertext(),
+            }
+        )
 
 
 class MotionCommentView(WorkViewMixin, View):
@@ -174,7 +186,15 @@ class MotionCommentView(WorkViewMixin, View):
             if post.get("ki") == "1":
                 inhalt["ai_generated"] = True
 
-        ergebnis = ausfuehren(request, antrag_details.KOMMENTIEREN, inhalt)
+        # Ende-zu-Ende verschlüsselt (Issue #1697): Chiffrat und Kennung kommen aus dem Browser, kein Klartext
+        befehl = antrag_details.KOMMENTIEREN
+        if post.get("e2e") == "1":
+            befehl = antrag_details.VERSCHLUESSELT_KOMMENTIEREN
+            inhalt.pop("content", None)
+            inhalt["comment"] = post.get("comment", "")
+            if post.get("ciphertext"):
+                inhalt["ciphertext"] = post["ciphertext"]
+        ergebnis = ausfuehren(request, befehl, inhalt)
         if not ergebnis.ok:
             return befehl_fehler(ergebnis)
         comment = MotionComment.objects.select_related("author__user").get(pk=ergebnis.quittung.reference)
@@ -569,7 +589,7 @@ class MotionImportView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         context["active_nav"] = "documents"
         context["document_types"] = MotionType.objects.filter(organization=self.organization, is_active=True).order_by(
-            "sort_order", "name"
+            "sort_order", "created_at"
         )
         context["import_max_mb"] = IMPORT_MAX_BYTES // MB
         context["import_ocr_max_pages"] = import_ocr_max_pages()

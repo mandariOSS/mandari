@@ -1,4 +1,4 @@
-{% load humanize %}
+{% load humanize zeitangaben %}
 {% comment %}
 Tabellenansicht der Dokumente (Issue #951, documentManager.viewMode === 'list'): Linien zwischen den Zeilen statt
 Kasten, Status als Punkt mit Text. Vor dem Titel das Symbol des Dokumenttyps (Issue #1492), an der Federführung das
@@ -57,7 +57,7 @@ Kontext: motion_rows, spalten, current_folder, folder_entries.
                 <td class="px-3 py-2 align-top max-md:hidden whitespace-nowrap">
                     {% include "work/motions/neu/_status.html" %}
                     {% if motion.administration_reference %}
-                    <p class="mt-0.5 text-[0.8125rem] text-gray-700 dark:text-gray-300" title="{{ motion.session_application.tenant.reference_label }} bei {{ motion.session_application.tenant.name }}" data-testid="liste-drucksachennummer">{{ motion.administration_reference }}</p>
+                    <p class="mt-0.5 text-[0.8125rem] text-gray-700 dark:text-gray-300" title="{% firstof motion.session_application.tenant.reference_label motion.remote_submission.feedback.paper.reference_label %} bei {% firstof motion.session_application.tenant.name motion.remote_submission.tenant_name %}" data-testid="liste-drucksachennummer">{{ motion.administration_reference }}</p>
                     {% endif %}
                 </td>
                 {% if spalten.federfuehrung %}
@@ -83,7 +83,7 @@ Kontext: motion_rows, spalten, current_folder, folder_entries.
                 </td>
                 {% endif %}
                 <td class="px-3 py-2 align-top max-lg:hidden whitespace-nowrap text-gray-700 dark:text-gray-300">
-                    <time datetime="{{ motion.updated_at|date:'c' }}" title="{{ motion.updated_at|date:"d.m.Y H:i" }} Uhr, vor {{ motion.updated_at|timesince }}">{{ motion.updated_at|naturalday:"d.m.Y" }}</time>
+                    <time datetime="{{ motion.updated_at|date:'c' }}" title="{{ motion.updated_at|date:"d.m.Y H:i" }} Uhr, {{ motion.updated_at|relativzeit }}">{{ motion.updated_at|naturalday:"d.m.Y" }}</time>
                 </td>
                 <td class="px-2 py-1 align-top">{% include "work/motions/neu/_ordner_menue.html" %}</td>
             </tr>

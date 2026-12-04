@@ -196,6 +196,10 @@ class E2ETresor(models.Model):
     organization = models.ForeignKey("tenants.Organization", on_delete=models.CASCADE, related_name="+")
     membership = models.OneToOneField("tenants.Membership", on_delete=models.CASCADE, related_name="e2e_tresor")
     inhalt = models.JSONField()
+    #: Der Tresor vor dem letzten Neueinrichten (mit der früheren Passphrase), bis ``vorher_bis`` oder bis die Person
+    #: ihn verwirft: Mit ihm liest sie die frühere Schlüsselsicherung ein, falls das Neueinrichten ein Versehen war
+    vorher = models.JSONField(null=True, blank=True, default=None)
+    vorher_bis = models.DateTimeField(null=True, blank=True)
     geaendert_am = models.DateTimeField(auto_now=True)
 
     class Meta:

@@ -1,0 +1,21 @@
+{# djlint:off H026 – leere Vorgabewerte in <c-vars> sind Komponentenparameter #}
+{% comment %}
+Treffer aus den eigenen Inhalten einer Organisation (Suche in Work, Issue #1698).
+  <ol><c-suche.treffer-eigen :treffer="t" /></ol>
+Parameter: treffer (apps.work.suche.dienst.Treffer): art_label, url, titel und ausschnitt als Teile [(text, markiert)],
+bezug (Dokument, Sitzung oder TOP, zu dem der Treffer gehört), datum, noe (Nichtöffentliches: mit Sichtschutz wie
+überall in Work, sichtschutz.py), quelle („bedeutung“: gefunden über die Bedeutung, nicht über die Wörter).
+Eine Ebene, Linie nur zwischen Listeneinträgen; Kontextzeile klein über dem Titel.
+{% endcomment %}
+<c-vars treffer="" />
+<li class="py-3 border-t border-gray-200 dark:border-gray-700 first:border-t-0">
+    <p class="text-xs text-gray-600 dark:text-gray-400">
+        <span class="font-medium text-gray-800 dark:text-gray-200">{{ treffer.art_label }}</span>{% if treffer.bezug %}<span aria-hidden="true"> · </span>{% if treffer.noe %}<span class="fs-noe" aria-hidden="{{ noe_sichtbar|yesno:'false,true' }}" :aria-hidden="!$store.noe.sichtbar">{{ treffer.bezug }}</span>{% else %}{{ treffer.bezug }}{% endif %}{% endif %}{% if treffer.datum %}<span aria-hidden="true"> · </span>{{ treffer.datum|date:"d.m.Y" }}{% endif %}{% if treffer.quelle == "bedeutung" %}<span aria-hidden="true"> · </span>ähnliches Thema{% endif %}
+    </p>
+    <h3 class="mt-0.5 text-[0.9375rem] font-semibold leading-snug text-gray-900 dark:text-white wrap-break-word">
+        <a href="{{ treffer.url }}" class="hover:underline underline-offset-4 decoration-primary-600">{% if treffer.noe %}<span class="fs-noe" aria-hidden="{{ noe_sichtbar|yesno:'false,true' }}" :aria-hidden="!$store.noe.sichtbar">{% for teil in treffer.titel %}{% if teil.1 %}<mark class="rounded-sm bg-amber-100 text-gray-900 dark:bg-amber-400/25 dark:text-white">{{ teil.0 }}</mark>{% else %}{{ teil.0 }}{% endif %}{% endfor %}</span><span class="sr-only fs-noe-ersatz">Nichtöffentlicher Inhalt, ausgeblendet</span>{% else %}{% for teil in treffer.titel %}{% if teil.1 %}<mark class="rounded-sm bg-amber-100 text-gray-900 dark:bg-amber-400/25 dark:text-white">{{ teil.0 }}</mark>{% else %}{{ teil.0 }}{% endif %}{% endfor %}{% endif %}</a>
+    </h3>
+    {% if treffer.ausschnitt %}
+    <p class="mt-1 max-w-3xl text-sm leading-relaxed text-gray-700 dark:text-gray-300 wrap-break-word{% if treffer.noe %} fs-noe{% endif %}"{% if treffer.noe %} aria-hidden="{{ noe_sichtbar|yesno:'false,true' }}" :aria-hidden="!$store.noe.sichtbar"{% endif %}>{% for teil in treffer.ausschnitt %}{% if teil.1 %}<mark class="rounded-sm bg-amber-100 text-gray-900 dark:bg-amber-400/25 dark:text-white">{{ teil.0 }}</mark>{% else %}{{ teil.0 }}{% endif %}{% endfor %}</p>
+    {% endif %}
+</li>

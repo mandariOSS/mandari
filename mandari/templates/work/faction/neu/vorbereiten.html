@@ -41,7 +41,7 @@ Die bisherige Seite bleibt unter ?ansicht=bisher (work/faction/detail.html).
             {{ to_config|json_script:"fs-to-config" }}
             <p class="sr-only" role="status" aria-live="polite" x-text="ansage"></p>
             <div class="fs-hinweis fs-sicherung" role="alert" x-show="angebote.length" x-cloak data-testid="fs-sicherung">
-                <p>Nicht gespeicherte Eingaben aus Ihrem letzten Besuch: <span x-text="angebote.map(a => a.text).join('; ')"></span>. Inzwischen kann sich der Stand geändert haben; Übernehmen ersetzt ihn.</p>
+                <p>Nicht gespeicherte Eingaben aus Ihrem letzten Besuch: <span x-text="angeboteText"></span>. Inzwischen kann sich der Stand geändert haben; Übernehmen ersetzt ihn.</p>
                 <p class="fs-hinweis-knopf"><button type="button" class="wf-knopf wf-klein" @click="angebotUebernehmen()">Übernehmen</button><button type="button" class="wf-knopf wf-klein wf-leise" @click="angebotVerwerfen()">Verwerfen</button></p>
             </div>
             {% endif %}

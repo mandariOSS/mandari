@@ -38,6 +38,7 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.common.demo_daten import (
     DEMO_EMAIL_DOMAIN,
     DEMO_ORG_SLUG,
@@ -67,6 +68,7 @@ from apps.common.demo_stadt import (
     stabil,
     stadtplan,
 )
+from apps.common.feldverschluesselung import filtern, pks_mit
 from hub.ris import selectors as ris
 
 if TYPE_CHECKING:
@@ -210,7 +212,9 @@ class Command(BaseCommand):
 
         self.nutzer: dict[str, SessionUser] = {}
         for key in ("verwaltung", "sachbearbeitung", "protokoll"):
-            zugang = SessionUser.objects.filter(tenant=self.mandant, user__email=DEMO_USERS[key]["email"]).first()
+            zugang = SessionUser.objects.filter(
+                tenant=self.mandant, user__email_index=User.objects.email_index(DEMO_USERS[key]["email"])
+            ).first()
             if zugang is None:
                 raise CommandError(
                     f"Demo-Nutzer {DEMO_USERS[key]['email']} fehlt im Mandanten {DEMO_SESSION_SLUG} – "
@@ -239,9 +243,8 @@ class Command(BaseCommand):
         # Angehängte TOPs in den Sitzungen der Basisdemo (kommend, nicht gesperrt)
         SessionAgendaItem.objects.filter(meeting__tenant=self.mandant, paper__in=vorlagen).delete()
         vorlagen.delete()
-        SessionApplication.objects.filter(
-            tenant=self.mandant, title__in=titel, reference__regex=BESTAND_NUMMER_RE
-        ).delete()
+        antraege = SessionApplication.objects.filter(tenant=self.mandant, reference__regex=BESTAND_NUMMER_RE)
+        SessionApplication.objects.filter(pk__in=pks_mit(antraege, "title", titel)).delete()
 
     def _organisation(self, name: str, **felder: Any) -> SessionOrganization:
         """Gremium, Fraktion oder Amt über den Namen holen oder anlegen; bestehende bleiben unverändert."""
@@ -301,7 +304,8 @@ class Command(BaseCommand):
             )
         )
         self.personen: dict[str, SessionPerson] = {
-            p.email: p for p in SessionPerson.objects.filter(tenant=self.mandant, email__in=[k.email for k in PERSONEN])
+            p.email: p
+            for p in filtern(SessionPerson.objects.filter(tenant=self.mandant), email__in=[k.email for k in PERSONEN])
         }
         for idx, person in enumerate(PERSONEN):
             if person.basis and person.email in self.personen:

@@ -14,6 +14,7 @@ from django.http import QueryDict
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.faction.models import FactionAttendance, FactionMeeting, FactionMeetingType
 from apps.work.notifications.models import Notification, NotificationType
 from apps.work.termine import umfrage
@@ -87,7 +88,9 @@ def test_ergebnis_wird_interne_sitzung(org: Any, vera: Any, karim: Any, lea: Any
         _url("terminumfrage_festlegen", org, umfrage_id=neue.pk),
         {"vorschlag": str(erster.pk), "als": "sitzung", "meeting_type": str(arbeitskreis.pk)},
     )
-    sitzung: Any = FactionMeeting.objects.get(title="Klausur im Frühjahr")
+    sitzung: Any = FactionMeeting.objects.get(
+        pk__in=pks_wo(FactionMeeting.objects.filter(), "title", lambda w: w == "Klausur im Frühjahr")
+    )
     assert antwort.status_code == 302 and antwort.url == _url("faction_detail", org, meeting_id=sitzung.pk)
     assert not Termin.objects.exists()
     assert (sitzung.meeting_type, sitzung.start, sitzung.end, sitzung.location) == (
@@ -109,7 +112,12 @@ def test_ergebnis_wird_interne_sitzung(org: Any, vera: Any, karim: Any, lea: Any
     assert FactionAttendance.objects.get(meeting=sitzung, membership=karim).responded_at == beantwortet
     assert FactionAttendance.objects.get(meeting=sitzung, membership=vera).responded_at is None
     meldungen = Notification.objects.filter(
-        title="Sitzung steht fest", notification_type=NotificationType.TERMIN_EINLADUNG
+        notification_type=NotificationType.TERMIN_EINLADUNG,
+        pk__in=pks_wo(
+            Notification.objects.filter(notification_type=NotificationType.TERMIN_EINLADUNG),
+            "title",
+            lambda w: w == "Sitzung steht fest",
+        ),
     )
     assert set(meldungen.values_list("recipient_id", flat=True)) == {karim.pk, lea.pk}
 

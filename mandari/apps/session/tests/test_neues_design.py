@@ -26,6 +26,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.common.api.idempotency import FORM_FIELD
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session import rahmen
 from apps.session.models import (
@@ -77,7 +78,11 @@ def _client(
     for raum in (tenant, *auch):
         session_user = SessionUser.objects.create(user=user, tenant=raum)
         if rolle:
-            session_user.roles.add(SessionRole.objects.get(tenant=raum, name=rolle))
+            session_user.roles.add(
+                SessionRole.objects.get(
+                    pk__in=pks_wo(SessionRole.objects.filter(tenant=raum), "name", lambda w: w == (rolle))
+                )
+            )
     if leitstelle is not None:
         SessionTenantGroupMembership.objects.create(group=leitstelle, user=user)
     client = Client()

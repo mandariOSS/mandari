@@ -44,7 +44,7 @@ def bestand(demo: dict[str, str]) -> dict[str, Any]:  # noqa: F811
     from apps.session.models import SessionMeeting, SessionTenant, SessionUser
 
     tenant = SessionTenant.objects.get(slug=MANDANT)
-    nutzer = User.objects.get(email=DEMO_USERS["verwaltung"]["email"])
+    nutzer = User.objects.mit_email(DEMO_USERS["verwaltung"]["email"]).get()
     sitzungen = SessionMeeting.objects.filter(tenant=tenant)
     vergangen = sitzungen.filter(protocol__status="approved").first()
     kommend = sitzungen.filter(protocol__isnull=True).order_by("-start").first()

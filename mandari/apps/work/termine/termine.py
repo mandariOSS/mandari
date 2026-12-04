@@ -28,6 +28,8 @@ from django.db.models import Q, QuerySet
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import sortiert
+
 from .meldungen import melden
 from .models import Termin, TerminTeilnahme
 
@@ -122,7 +124,7 @@ def mitglieder(organization_id: Any) -> QuerySet[Any]:
     return (
         Membership.objects.filter(organization_id=organization_id, is_active=True, is_guest=False)
         .select_related("user")
-        .order_by("user__first_name", "user__last_name", "user__email")
+        .order_by("user__date_joined")  # Namen sind verschlüsselt (#1696)
     )
 
 
@@ -159,10 +161,10 @@ def sitzung_fuer(termin: Termin, membership: Any) -> Any | None:
 
 def teilnahmen(termin: Termin) -> list[TerminTeilnahme]:
     """Einladungen eines Termins mit Namen, nach Namen sortiert."""
-    return list(
-        termin.teilnahmen.select_related("membership__user").order_by(
-            "membership__user__first_name", "membership__user__last_name"
-        )
+    return sortiert(
+        termin.teilnahmen.select_related("membership__user"),
+        "membership__user__first_name",
+        "membership__user__last_name",
     )
 
 
@@ -294,7 +296,9 @@ class TerminForm(forms.Form):
         sitzung_id = bestehend.faction_meeting_id if bestehend and sitzung_fuer(bestehend, membership) else None
         #: Sitzung am Termin, die die bearbeitende Person nicht sehen darf: Sie steht nicht zur Wahl und bleibt stehen
         self.sitzung_verborgen = bool(bestehend and bestehend.faction_meeting_id and sitzung_id is None)
-        arten = FactionMeetingType.objects.filter(Q(pk__in=eigene_arten) | Q(pk=art_id)).order_by("position", "name")
+        arten = FactionMeetingType.objects.filter(Q(pk__in=eigene_arten) | Q(pk=art_id)).order_by(
+            "position", "created_at"
+        )
         felder["meeting_type"].queryset = arten
         felder["faction_meeting"].queryset = FactionMeeting.objects.filter(
             Q(pk__in=sitzungen) | Q(pk=sitzung_id)

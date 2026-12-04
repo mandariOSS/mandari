@@ -17,6 +17,7 @@ from apps.work.motions import views as motions_views
 from apps.work.notifications import views as notifications_views
 from apps.work.organization import views as organization_views
 from apps.work.ris import views as ris_views
+from apps.work.suche import views as suche_views
 from apps.work.support import views as support_views
 from apps.work.tasks import views as tasks_views
 from apps.work.termine import abgleich_views, gast_views, umfrage_views
@@ -772,10 +773,23 @@ urlpatterns = [
         name="team_profile",
     ),
     # RIS (wrapped insight_core views)
+    # Suche über eigene Inhalte und Ratsdaten (Issue #1698)
+    path("<slug:org_slug>/suche/", suche_views.SucheView.as_view(), name="suche"),
     path("<slug:org_slug>/ris/", ris_views.RISOverviewView.as_view(), name="ris_overview"),
     path("<slug:org_slug>/ris/search/", ris_views.RISSearchView.as_view(), name="ris_search"),
     path("<slug:org_slug>/ris/search/frage/", ris_views.RISFrageView.as_view(), name="ris_frage"),
     path("<slug:org_slug>/ris/anfrage/", ris_views.RISAnfrageView.as_view(), name="ris_anfrage"),
+    path(
+        "<slug:org_slug>/ris/anfrage/auswertung/",
+        ris_views.RISAnfrageAuswertungView.as_view(),
+        name="ris_anfrage_auswertung",
+    ),
+    path("<slug:org_slug>/ris/anfrage/eingang/", ris_views.RISAnfrageEingangView.as_view(), name="ris_anfrage_eingang"),
+    path(
+        "<slug:org_slug>/ris/anfrage/eingang/verwerfen/",
+        ris_views.RISAnfrageEingangVerwerfenView.as_view(),
+        name="ris_anfrage_eingang_verwerfen",
+    ),
     path(
         "<slug:org_slug>/ris/anfrage/dokument/",
         ris_views.RISAnfrageDokumentView.as_view(),

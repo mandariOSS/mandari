@@ -32,6 +32,7 @@ from apps.accounts.models import User
 from apps.accounts.oidc import catalog
 from apps.accounts.tests import oidc_hilfen as h
 from apps.accounts.tests.test_login_2fa import enable_2fa
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session import befehle
 from apps.session.befehle import benutzer as b
@@ -221,7 +222,13 @@ class TestErneutSendenUndZurueckziehen:
         assert len(mail.outbox) == 2
         zweite.refresh_from_db()
         assert zweite.invited_by_id == verwaltung.pk
-        eintrag = SessionAuditLog.objects.get(tenant=tenant, object_id=zweite.pk, changes__erneut_gesendet=True)
+        eintrag = SessionAuditLog.objects.get(
+            pk__in=pks_wo(
+                SessionAuditLog.objects.filter(tenant=tenant, object_id=zweite.pk),
+                "changes",
+                lambda w: (w or {}).get("erneut_gesendet") is True,
+            )
+        )
         assert eintrag.changes["weg"] == "oberflaeche"
 
     def test_abgelaufene_einladung(self, tenant: SessionTenant, verwaltung: SessionUser) -> None:
@@ -245,7 +252,13 @@ class TestErneutSendenUndZurueckziehen:
         assert meldungen == ["Einladung an erste@example.org wurde zurückgezogen."]
         assert antwort.status_code == 201, antwort.content
         assert not SessionInvitation.objects.filter(tenant=tenant).exists()
-        geloescht = SessionAuditLog.objects.filter(tenant=tenant, action="delete", changes__zurueckgezogen=True)
+        geloescht = SessionAuditLog.objects.filter(
+            pk__in=pks_wo(
+                SessionAuditLog.objects.filter(tenant=tenant, action="delete"),
+                "changes",
+                lambda w: (w or {}).get("zurueckgezogen") is True,
+            )
+        )
         assert set(geloescht.values_list("object_id", flat=True)) == {erste.pk, zweite.pk}
 
     def test_einladung_eines_anderen_mandanten(
@@ -334,7 +347,7 @@ class TestAnnehmen:
         antwort = Client().post(url, {"password": PASSWORT, "password_confirm": PASSWORT, "first_name": "Erika"})
 
         assert antwort.status_code == 302
-        person = User.objects.get(email="frisch@example.org")
+        person = User.objects.mit_email("frisch@example.org").get()
         assert person.email_verified and person.first_name == "Erika"
         assert SessionUser.objects.filter(tenant=tenant, user=person, is_active=True).exists()
 

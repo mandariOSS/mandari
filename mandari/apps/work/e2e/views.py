@@ -36,9 +36,10 @@ def _kontext(ansicht: Any) -> tuple[Any, Any]:
 
 
 class _E2EAbfrage(WorkViewMixin, View):
-    """Grundlage: angemeldet, Mitglied, „Aufgaben anzeigen“ (wie die Gruppe)."""
+    """Grundlage: angemeldet, Mitglied (kein Gast), eines der Rechte der Gruppe."""
 
-    permission_required = dienste.RECHT
+    permission_required = list(dienste.RECHTE_GRUPPE)
+    permission_require_all = False
     http_method_names = ["get"]
 
 
@@ -65,6 +66,7 @@ class E2EStatusView(_E2EAbfrage):
                 "raum": raum_kennung(organization.pk),
                 "geraete": geraete,
                 "tresor": dienste.tresor_lesen(membership) is not None,
+                "vorherige": (dienste.vorherige_sicherung(membership) or {}).get("bis"),
                 "sicherung": sicherung["version"] if sicherung else None,
             }
         )
@@ -145,7 +147,8 @@ class E2ETresorView(_E2EAbfrage):
         tresor = dienste.tresor_lesen(self.membership)
         if tresor is None:
             return _json({"errcode": "M_NOT_FOUND"}, status=404)
-        return _json({"vault": tresor})
+        # Nach einem Neueinrichten: der frühere Tresor samt Version der früheren Sicherung (30 Tage)
+        return _json({"vault": tresor, "vorher": dienste.vorherige_sicherung(self.membership)})
 
 
 class E2ESeiteView(WorkViewMixin, TemplateView):
@@ -155,7 +158,8 @@ class E2ESeiteView(WorkViewMixin, TemplateView):
     """
 
     template_name = "work/e2e/seite.html"
-    permission_required = dienste.RECHT
+    permission_required = list(dienste.RECHTE_GRUPPE)
+    permission_require_all = False
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         oben: Any = super()

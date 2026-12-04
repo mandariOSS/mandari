@@ -112,7 +112,8 @@ def sicherheit(kontext: Kontext) -> HandlerResult:
 def verschluesselung(kontext: Kontext) -> HandlerResult:
     """
     Ende-zu-Ende-Verschlüsselung der Kommentare ein- oder ausschalten (Issue #1697). Eingeschaltet nimmt mandari
-    Kommentare an Aufgaben nur noch als Chiffrat aus dem Browser an; schon gespeicherte bleiben, wie sie sind.
+    Kommentare an Aufgaben und Dokumenten sowie Beiträge der Diskussion in der Sitzungsvorbereitung nur noch als
+    Chiffrat aus dem Browser an; schon gespeicherte bleiben, wie sie sind.
     """
     from ..e2e import dienste as e2e_dienste
 

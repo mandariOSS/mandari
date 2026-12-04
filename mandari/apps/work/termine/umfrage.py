@@ -27,6 +27,8 @@ from django.db.models import F, Q, QuerySet
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import sortiert
+
 from . import termine
 from .meldungen import melden
 from .models import (
@@ -238,10 +240,10 @@ def uebersicht(umfrage: Terminumfrage, membership: Any) -> dict[str, Any]:
     Zusagen (bei Gleichstand den mit den wenigsten Absagen), sobald jemand geantwortet hat.
     """
     vorschlaege = list(umfrage.vorschlaege.order_by("start"))
-    gefragte = list(
-        umfrage.teilnahmen.select_related("membership__user").order_by(
-            "membership__user__first_name", "membership__user__last_name"
-        )
+    gefragte = sortiert(
+        umfrage.teilnahmen.select_related("membership__user"),
+        "membership__user__first_name",
+        "membership__user__last_name",
     )
     namen = {teilnahme.membership_id: teilnahme.membership.user.get_display_name() for teilnahme in gefragte}
     antworten: dict[Any, dict[Any, str]] = defaultdict(dict)
@@ -397,7 +399,7 @@ def sitzungsarten_zur_wahl(membership: Any) -> list[Any]:
     """Sitzungsarten, in denen die Sitzung entstehen kann: aktive, die das Mitglied sieht, die Standardart zuerst."""
     from apps.work.faction.sitzungsarten import sichtbare_arten
 
-    return list(sichtbare_arten(membership).filter(is_active=True).order_by("-is_default", "position", "name"))
+    return list(sichtbare_arten(membership).filter(is_active=True).order_by("-is_default", "position", "created_at"))
 
 
 @transaction.atomic
@@ -652,7 +654,7 @@ class UmfrageForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.membership = membership
         felder: Any = self.fields
-        arten = arten_mit_teilnahme(membership).filter(is_active=True).order_by("position", "name")
+        arten = arten_mit_teilnahme(membership).filter(is_active=True).order_by("position", "created_at")
         felder["meeting_type"].queryset = arten
         felder["gefragte"].queryset = termine.mitglieder(membership.organization_id).exclude(pk=membership.pk)
         self.arten = list(arten)

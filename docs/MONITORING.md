@@ -146,7 +146,7 @@ Admin einen User-Agent je Quelle.
 
 ## CSP-Verstoßmeldungen
 
-Die Report-Only-Policy (#172) meldet Verstöße an `/csp-report/`. Der Endpunkt gehört zur
+Die Policy (#172, Report-Only bzw. mit `CSP_ERZWINGEN=1` erzwungen) meldet Verstöße an `/csp-report/`. Der Endpunkt gehört zur
 Anwendung, nicht zur Website: In der Caddy-Konfiguration muss der Pfad in der App-Pfadliste
 stehen (`Caddyfile`, Matcher `@mandari`), sonst landen die Meldungen auf der Marketing-
 Website (403). Auswertung: `journalctl CONTAINER_NAME=mandari | grep CSP-Verstoß` und die

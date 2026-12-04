@@ -45,6 +45,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts import demokonten
+from apps.accounts.models import User
 from apps.common.demo_daten import DEMO_ORG_SLUG, DEMO_USERS, demo_ext
 from apps.common.demo_stadt import (
     BESTAND,
@@ -60,6 +61,7 @@ from apps.common.demo_stadt import (
     stadtplan,
     top_kennung,
 )
+from apps.common.feldverschluesselung import aktualisieren_oder_anlegen, pks_mit
 from apps.tenants import schreiben
 from apps.tenants.models import Membership, Organization, Role
 from apps.work.meetings.models import (
@@ -1008,6 +1010,16 @@ class Command(BaseCommand):
             titel.add(_aenderungstitel(vorgang))
         return titel
 
+    @staticmethod
+    def _demo_abwesenheiten(org: Any) -> list[Any]:
+        """Abwesenheiten mit einem Grund aus den Demodaten; der Grund ist verschlüsselt, verglichen wird im Speicher."""
+        gruende = {a[3] for a in ABWESENHEITEN}
+        return [
+            pk
+            for pk, grund in MemberAbsence.objects.filter(organization=org).values_list("pk", "reason")
+            if grund in gruende
+        ]
+
     def _alle_aufgabentitel(self) -> set[str]:
         titel = {a[0] for a in AUFGABEN}
         for vorgang in self.voll.vorgaenge:
@@ -1037,9 +1049,15 @@ class Command(BaseCommand):
             FileAnnotation.objects.filter(organization=org, oparl_file__external_id__startswith=datei),
             PaperComment.objects.filter(organization=org, paper__external_id__startswith=papier),
             MeetingPreparation.objects.filter(organization=org, meeting__external_id__startswith=sitzung),
-            Task.objects.filter(organization=org, title__in=self._alle_aufgabentitel()),
-            Motion.objects.filter(organization=org, title__in=self._alle_dokumenttitel()),
-            MemberAbsence.objects.filter(organization=org, reason__in=[a[3] for a in ABWESENHEITEN]),
+            Task.objects.filter(
+                organization=org,
+                pk__in=pks_mit(Task.objects.filter(organization=org), "title", self._alle_aufgabentitel()),
+            ),
+            Motion.objects.filter(
+                organization=org,
+                pk__in=pks_mit(Motion.objects.filter(organization=org), "title", self._alle_dokumenttitel()),
+            ),
+            MemberAbsence.objects.filter(organization=org, pk__in=self._demo_abwesenheiten(org)),
             Notification.objects.filter(recipient__organization=org, **{f"metadata__{MARKE}": True}),
         ):
             geloescht, _ = queryset.delete()
@@ -1053,11 +1071,15 @@ class Command(BaseCommand):
     def _mitglieder(self, welt: Welt) -> None:
         org = welt.org
         for person_key, rolle in BASIS_KONTEN.items():
-            ms = Membership.objects.filter(organization=org, user__email=DEMO_USERS[rolle]["email"]).first()
+            ms = Membership.objects.filter(
+                organization=org, user__email_index=User.objects.email_index(DEMO_USERS[rolle]["email"])
+            ).first()
             if ms is None:
                 raise CommandError(f"Demo-Mitgliedschaft {rolle} fehlt – setup_demo_environment ausführen.")
             welt.m[person_key] = welt.m[rolle] = ms
-        gast = Membership.objects.filter(organization=org, user__email=DEMO_USERS["gast"]["email"]).first()
+        gast = Membership.objects.filter(
+            organization=org, user__email_index=User.objects.email_index(DEMO_USERS["gast"]["email"])
+        ).first()
         if gast is not None:
             welt.m["gast"] = gast
         # Die Demo-Nutzerin „sachkundig“ ist Sofia Sachkundig, deren Person im RIS erst der Bestand anlegt
@@ -1159,15 +1181,17 @@ class Command(BaseCommand):
                 },
             )
         for position, (key, name, farbe, eltern) in enumerate(ORDNER):
-            welt.ordner[key], _ = DocumentFolder.objects.update_or_create(
+            welt.ordner[key], _ = aktualisieren_oder_anlegen(
+                DocumentFolder.objects,
+                "name",
+                name,
                 organization=org,
                 parent=welt.ordner[eltern] if eltern else None,
-                name=name,
                 defaults={"color": farbe, "position": position, "created_by": welt.m["vorsitz"]},
             )
         welt.ordner["noe"] = DocumentFolder.non_public_folder(org, created_by=welt.m["vorsitz"])
         for name, farbe in LABELS:
-            TaskLabel.objects.update_or_create(organization=org, name=name, defaults={"color": farbe})
+            aktualisieren_oder_anlegen(TaskLabel.objects, "name", name, organization=org, defaults={"color": farbe})
         self._zaehlen("Dokumenttypen", len(DOKUMENTTYPEN))
         self._zaehlen("Ordner", len(ORDNER))
 
@@ -1788,9 +1812,13 @@ class Command(BaseCommand):
                 gelesen=i > 0,
             )
         kommentiert = Motion.objects.filter(
-            organization=org, title__in=[d.titel for d in EIGENE_DOKUMENTE if d.kommentare]
+            organization=org,
+            pk__in=pks_mit(
+                Motion.objects.filter(organization=org), "title", [d.titel for d in EIGENE_DOKUMENTE if d.kommentare]
+            ),
         )
-        for i, motion in enumerate(kommentiert.order_by("title")[:3]):
+        # Titel verschlüsselt (#1695): nach dem Laden sortieren
+        for i, motion in enumerate(sorted(kommentiert, key=lambda m: m.title)[:3]):
             neu(
                 "vorsitz",
                 NotificationType.MOTION_COMMENT,

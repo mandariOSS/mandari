@@ -28,6 +28,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -102,7 +103,9 @@ class Welt:
             payload["is_public"] = "on"
         response = client.post(f"{self.base}/files/upload/", payload)
         assert response.status_code == 302
-        return SessionFile.objects.filter(tenant=self.tenant, name=name).latest("created_at")
+        return SessionFile.objects.filter(
+            pk__in=pks_wo(SessionFile.objects.filter(tenant=self.tenant), "name", lambda w: w == (name))
+        ).latest("created_at")
 
     def replace(self, client: Client, session_file: SessionFile, name: str, data: bytes) -> Any:
         return client.post(f"{self.base}/files/{session_file.pk}/replace/", {"file": _upload(name, data)})
