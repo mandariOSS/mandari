@@ -3,6 +3,7 @@ Sicherheit › Aktive Sitzungen (Issue #951): Liste mit Linien, die aktuelle Sit
 (action=revoke_session, session_key) und aller anderen (action=revoke_all_sessions) mit Rückfrage wie bisher.
 Kontext: sessions (mit is_current).
 {% endcomment %}
+{% load zeitangaben %}
 <c-rahmen.abschnitt titel="Aktive Sitzungen" titel_id="sicherheit-sitzungen">
     {% if sessions|length > 1 %}
     <c-slot name="link">
@@ -21,7 +22,7 @@ Kontext: sessions (mit is_current).
         <li class="flex items-center gap-x-4 py-2.5">
             <div class="flex-1 min-w-0">
                 <p class="text-sm font-medium text-gray-900 dark:text-white truncate">{{ session.device_name|default:"Unbekanntes Gerät" }}{% if session.is_current %}<span class="font-normal text-gray-600 dark:text-gray-400"> · dieses Gerät</span>{% endif %}</p>
-                <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{% if session.ip_address %}{{ session.ip_address }} · {% endif %}{% if session.is_current %}jetzt aktiv{% else %}zuletzt vor {{ session.last_activity|timesince }}{% endif %}</p>
+                <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{% if session.ip_address %}{{ session.ip_address }} · {% endif %}{% if session.is_current %}jetzt aktiv{% else %}zuletzt {{ session.last_activity|relativzeit }}{% endif %}</p>
             </div>
             {% if not session.is_current %}
             <form method="post" x-data
