@@ -153,7 +153,10 @@ KLARTEXT_BEGRUENDET: dict[str, str] = {
     "work.MotionType.icon": DARSTELLUNG,
     "work.MotionType.color": DARSTELLUNG,
     "work.Notification.event_key": TECHNIK,
-    # Nur Kennungen, Status, Zähler und Schalter; Abfragen filtern per JSON darauf (Entscheidung 03.12.2026)
+    # Kennungen, Status, Zähler und Schalter, Abfragen filtern per JSON darauf; bei Ankündigungen (#857) dazu der
+    # Linktext des Betreibers (``manage.py work_ankuendigung``): ein Plattformtext, für alle Empfänger gleich, kein
+    # Inhalt von Organisationen oder Personen (Entscheidung 03.12.2026, Linktext 05.12.2026). Deren Texte stehen in
+    # ``title`` und ``message`` (verschlüsselt), nie hier.
     "work.Notification.metadata": TECHNIK,
     "work.NotificationPreference.type_settings": SCHALTER,
     "work.RisAnker.kennung": KENNUNG,

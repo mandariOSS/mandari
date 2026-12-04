@@ -98,9 +98,12 @@ Symbol), Technik (vom Programm erzeugt: MIME-Typ, Fehlerklasse, Auftrag), Schalt
 jeder Anfrage auswertet), Protokollkette (Hash-Kette des Prüfprotokolls), Betreiber (Abrechnung, Bereitstellung),
 der Kundenname (für Betrieb, Abrechnung und Unterstützung nötig) und Öffentlich (wird auch ohne Anmeldung
 ausgeliefert: das Logo des Session-Mandanten im Bürgerportal und auf den Anmeldeseiten). Die Metadaten der
-Benachrichtigungen in Work (`work.Notification.metadata`) bleiben Klartext: Sie enthalten nur Kennungen, Status,
-Zähler und Schalter, und Abfragen filtern per JSON darauf (Entscheidung 03.12.2026). Das Logo einer Organisation in
-Work wird dagegen verschlüsselt, weil es nur intern erscheint.
+Benachrichtigungen in Work (`work.Notification.metadata`) bleiben Klartext: Sie enthalten Kennungen, Status, Zähler
+und Schalter, und Abfragen filtern per JSON darauf (Entscheidung 03.12.2026). Bei Ankündigungen (#857) steht dort
+zudem der Linktext des Betreibers (`manage.py work_ankuendigung`), ein Plattformtext für alle Empfänger und kein
+Inhalt von Organisationen oder Personen (Entscheidung 05.12.2026); deren Texte stehen verschlüsselt in Titel und
+Nachricht der Benachrichtigung. Das Logo einer Organisation in Work (`tenants.Organization.logo`) ist dagegen
+verschlüsselt, weil es nur intern erscheint.
 
 **Stand 02.12.2026** (vor Schritt 2; mit der ersten Feldgruppe aus Schritt 2 sind 95 Felder verschlüsselt und 221
 offen):
