@@ -184,3 +184,27 @@ def test_filtern_ueber_fremdschluessel_auf_geheimtext_ist_ein_fehler(welt: dict[
 
     gremien = filtern(SessionOrganization.objects.all(), default_meeting_location="Ratssaal")
     assert list(filtern(SessionMeeting.objects.all(), organization__in=gremien)) == [welt["SessionMeeting"]]
+
+
+@pytest.mark.parametrize(
+    ("migration", "modell", "feld"),
+    [
+        ("0080_verschluesselte_mandantendaten", "SessionTenant", "settings"),
+        ("0081_verschluesselte_inhaltstexte", "SessionBody", "local_rules"),
+        ("0081_verschluesselte_inhaltstexte", "SessionPaperVersion", "details"),
+    ],
+)
+def test_klartext_json_mit_praefix_im_inhalt_sperrt_nicht(
+    welt: dict[str, models.Model], migration: str, modell: str, feld: str
+) -> None:
+    """Nur ein verschlüsselter JSON-String an der Wurzel hält auf, nicht ``enc:v1:`` irgendwo im Klartext-Objekt."""
+    objekt = welt[modell]
+    klartext = {"hinweis": f"Format {PRAEFIX} …", PRAEFIX: [PRAEFIX]}
+    with override_settings(FELDVERSCHLUESSELUNG=False):
+        type(objekt)._base_manager.filter(pk=objekt.pk).update(**{feld: klartext})
+    assert PRAEFIX in str(_roh(type(objekt), objekt.pk, feld))
+    _rueckweg(migration)(django_apps, None)
+
+    type(objekt)._base_manager.filter(pk=objekt.pk).update(**fuer_update(objekt, {feld: klartext}))
+    with pytest.raises(RuntimeError, match=modell):
+        _rueckweg(migration)(django_apps, None)

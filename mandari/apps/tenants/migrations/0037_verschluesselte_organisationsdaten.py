@@ -4,9 +4,9 @@ from collections import Counter
 
 import django.core.validators
 from django.db import migrations, models
-from django.db.models.functions import Cast
 
 import apps.common.feldverschluesselung
+from apps.common.migration_rueckweg import json_verschluesselt
 
 #: Verschlüsselte Textfelder je Modell (tenants.0037)
 TEXTFELDER = {
@@ -49,8 +49,7 @@ def rueckweg_pruefen(apps, schema_editor):
         if klasse._base_manager.filter(bedingung).exists():
             verschluesselt.append(modell)
     Organization = apps.get_model("tenants", "Organization")
-    einstellungen = Organization._base_manager.annotate(_roh=Cast("settings", output_field=models.TextField()))
-    if einstellungen.filter(_roh__contains="enc:v1:").exists() and "Organization" not in verschluesselt:
+    if json_verschluesselt(Organization._base_manager, "settings") and "Organization" not in verschluesselt:
         verschluesselt.append("Organization")
     if verschluesselt:
         raise RuntimeError(
