@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mandari:command:work.organization_share.decline:v1",
   "title": "Eingehende Freigabe entfernen",
-  "description": "Entfernt eine Freigabe, die eine andere Organisation mit dieser Organisation geteilt hat (Issue #582): Das Dokument oder der Ordner erscheint nicht mehr unter „Mit uns geteilt“. Die teilende Organisation sieht im Prüfprotokoll, dass die Freigabe von hier entfernt wurde. Recht in der Organisation: Gastzugänge und Freigaben verwalten. Handler: apps.work.",
+  "description": "Entfernt eine Freigabe, die eine andere Organisation mit dieser Organisation geteilt hat (Issue #582): Das Dokument oder der Ordner erscheint nicht mehr unter „Mit uns geteilt“. Die teilende Organisation sieht im Prüfprotokoll, dass die Freigabe von hier entfernt wurde. Recht in der Organisation: Dokumente teilen und Gastzugänge und Freigaben verwalten (eines allein reicht nicht). Handler: apps.work.",
   "x-kind": "command",
   "x-owner": "apps.work",
   "x-visibility": "intern",

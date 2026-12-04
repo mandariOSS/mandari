@@ -453,6 +453,7 @@ BEFEHLE = [
     "work.organization.update",
     "work.organization.update_contact",
     "work.organization.assign_parties",
+    "work.organization.update_discoverability",
     "work.organization.update_security",
     "work.organization.rename_coalition",
     "work.administration_contact.create",

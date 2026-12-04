@@ -45,6 +45,7 @@ LOESCHLAUF: Final = "session.privacy_purge.run"
 ZUGANG_ANLEGEN: Final = "session.api_token.create"
 ZUGANG_ZURUECKZIEHEN: Final = "session.api_token.revoke"
 ZUGANG_ERNEUERN: Final = "session.api_token.renew"
+GELTUNGSBEREICH: Final = "session.scoped_permissions.save"
 RECHT: Final = "manage_settings"
 
 #: Stand in der Quittung
@@ -353,3 +354,29 @@ def _protokoll_zugang(kontext: Kontext, aktion: str, zugang: SessionAPIToken, **
             **_weg(),
         },
     )
+
+
+#: Meldung, wenn jemand ohne Administrator-Rolle den Schalter „Rechte mit Geltungsbereich“ umlegen will
+NUR_ADMINISTRATION: Final = "Rechte mit Geltungsbereich schaltet nur die Administration des Mandanten ein oder aus."
+
+
+@befehl(GELTUNGSBEREICH, recht="manage_users", nur_person=True)
+def geltungsbereich(kontext: Kontext) -> HandlerResult:
+    """
+    Schalter „Rechte mit Geltungsbereich“ (Issue #775): nur die Administration des Mandanten, mit Prüfprotokoll.
+
+    Ausgeschaltet bleiben die Zuweisungen gespeichert und wirken nicht (``rechte.aufloesung``).
+    """
+    from ..permissions import SessionPermissionChecker
+
+    if not SessionPermissionChecker(kontext.session_user).schaltet_geltungsbereich:
+        raise CommandError.of(403, "keine-berechtigung", NUR_ADMINISTRATION)
+    tenant = _mandant(kontext)
+    an = bool(kontext.inhalt["enabled"])
+    if tenant.scoped_permissions_enabled == an:
+        return kontext.quittung(tenant, status=UNVERAENDERT)
+    alt = tenant.scoped_permissions_enabled
+    tenant.scoped_permissions_enabled = an
+    tenant.save(update_fields=["scoped_permissions_enabled", "updated_at"])
+    kontext.protokoll("update", tenant, rechte_mit_geltungsbereich={"alt": alt, "neu": an})
+    return kontext.quittung(tenant, status="eingeschaltet" if an else "ausgeschaltet")
