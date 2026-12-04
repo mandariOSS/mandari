@@ -162,6 +162,15 @@ text = """Suchen Sie nach „Radwege an Schulen“, findet die Recherche auch Vo
 
 [[eintrag]]
 datum = 2026-12-02
+version = ""
+bereich = "ueberall"
+titel = "Die Suche findet Ihre eigenen Inhalte zusammen mit den Ratsdaten."
+text = """Strg K oder „/“ durchsucht Dokumente samt hochgeladener Dateien, Aufgaben, interne Sitzungen mit Protokollen, \
+Notizen, Positionen, Kommentare und Termine, zusammen mit den Ratsdaten und nach Bereichen geordnet. Sie sehen nur, was \
+Sie auch öffnen dürfen. Die Suche versteht Wortformen und Tippfehler, genaue Wortfolgen stehen in Anführungszeichen."""
+
+[[eintrag]]
+datum = 2026-12-02
 version = "0.14.3"
 bereich = "sitzungen"
 titel = "Ihre Position zu einem Tagesordnungspunkt tippen Sie auch frei ein."
