@@ -407,14 +407,15 @@ def bereichsauswahl(tenant: Any) -> dict[str, list[tuple[str, str]]]:
     """Wählbare Geltungsbereiche des Mandanten je Art: (Kennung, Name), nach Namen sortiert."""
     from apps.session.models import SessionBody, SessionOrganization
 
-    koerperschaften = SessionBody.objects.filter(tenant=tenant).order_by("name").values_list("pk", "name")
-    gremien = SessionOrganization.objects.filter(tenant=tenant).order_by("name")
+    def nach_namen(zeilen: Iterable[tuple[Any, Any]]) -> list[tuple[str, str]]:
+        # Die Namen sind verschlüsselt (#1695): sortiert wird nach dem Entschlüsseln, nicht in der Datenbank
+        return sorted(((str(pk), str(name or "")) for pk, name in zeilen), key=lambda eintrag: eintrag[1].casefold())
+
+    gremien = SessionOrganization.objects.filter(tenant=tenant)
     return {
-        KOERPERSCHAFT: [(str(pk), name) for pk, name in koerperschaften],
-        GREMIUM: [
-            (str(pk), name) for pk, name in gremien.exclude(organization_type="department").values_list("pk", "name")
-        ],
-        AMT: [(str(pk), name) for pk, name in gremien.filter(organization_type="department").values_list("pk", "name")],
+        KOERPERSCHAFT: nach_namen(SessionBody.objects.filter(tenant=tenant).values_list("pk", "name")),
+        GREMIUM: nach_namen(gremien.exclude(organization_type="department").values_list("pk", "name")),
+        AMT: nach_namen(gremien.filter(organization_type="department").values_list("pk", "name")),
     }
 
 

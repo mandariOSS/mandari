@@ -34,6 +34,19 @@ from apps.common.feldverschluesselung import PRAEFIX, VerschluesseltesJSONFeld, 
 #: Endung der Spalte mit dem Datenschlüssel einer Datei (``dateiverschluesselung.SCHLUESSEL_ENDUNG``)
 SCHLUESSEL_ENDUNG = "_schluessel"
 
+#: Anfang eines verschlüsselten JSON-Felds als Text gelesen: An der Wurzel steht ein JSON-String mit dem Geheimtext
+JSON_PRAEFIX = '"' + PRAEFIX
+
+
+def json_verschluesselt(zeilen: Any, feld: str) -> bool:
+    """
+    Steht in ``feld`` (JSON) noch Geheimtext? Nur der verschlüsselte Wurzelwert zählt, nicht ``enc:v1:`` irgendwo in
+    einem Klartext-Objekt (das gültig ist und keinen Rückweg der Daten braucht). Auch für die eigenen Prüfungen der
+    Migrationen (``session.0080``, ``session.0081``, ``tenants.0037``).
+    """
+    roh = zeilen.annotate(_roh=Cast(feld, output_field=models.TextField()))
+    return bool(roh.filter(_roh__startswith=JSON_PRAEFIX).exists())
+
 
 def _ist_dateifeld(feld: models.Field[Any, Any]) -> bool:
     """``VerschluesseltesDateifeld``, erkannt an ``schluessel_attname``, ohne dessen Modul zu importieren."""
@@ -69,8 +82,7 @@ def befunde(app_label: str, operationen: Sequence[Operation], apps: Any) -> list
                 if zeilen.annotate(_laenge=Length(feld)).filter(_laenge__gt=laenge).exists():
                     gefunden.append(f"{name} länger als {laenge} Zeichen")
         elif isinstance(neu, VerschluesseltesJSONFeld):
-            roh = zeilen.annotate(_roh=Cast(feld, output_field=models.TextField()))
-            if roh.filter(_roh__contains=PRAEFIX).exists():
+            if json_verschluesselt(zeilen, feld):
                 gefunden.append(f"{name} noch verschlüsselt")
         elif _ist_dateifeld(neu):
             # Ein Datenschlüssel ohne Datei (Name geleert) ist wertlos und hält den Rückweg nicht auf

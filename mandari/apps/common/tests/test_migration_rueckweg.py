@@ -5,6 +5,7 @@ jeder einzeilige Wert in seine alte Spalte passt.
 
 from __future__ import annotations
 
+import importlib
 import io
 from typing import Any, cast
 
@@ -114,3 +115,23 @@ def test_umstellung_im_modellstand_zaehlt_mit() -> None:
     )
 
     assert befunde("work", [eigener_wechsel], django_apps) == ["Task.description noch verschlüsselt"]
+
+
+def test_klartext_json_mit_praefix_im_inhalt_haelt_nicht_auf() -> None:
+    """Nur ein verschlüsselter JSON-String an der Wurzel zählt, nicht ``enc:v1:`` irgendwo in einem Klartext-Objekt."""
+    from apps.common.feldverschluesselung import PRAEFIX, fuer_update
+    from apps.tenants.models import Organization
+
+    klartext = {"hinweis": f"Format {PRAEFIX} …", PRAEFIX: [PRAEFIX]}
+    with override_settings(FELDVERSCHLUESSELUNG=False):
+        org = fabrik.OrganizationFactory(settings=klartext)
+    umstellung = migrations.AlterField("organization", "settings", VerschluesseltesJSONFeld(default=dict, blank=True))
+    rueckweg = importlib.import_module("apps.tenants.migrations.0037_verschluesselte_organisationsdaten")
+
+    assert befunde("tenants", [umstellung], django_apps) == []
+    rueckweg.rueckweg_pruefen(django_apps, None)
+
+    Organization._base_manager.filter(pk=org.pk).update(**fuer_update(org, {"settings": klartext}))
+    assert befunde("tenants", [umstellung], django_apps) == ["Organization.settings noch verschlüsselt"]
+    with pytest.raises(RuntimeError, match="Organization"):
+        rueckweg.rueckweg_pruefen(django_apps, None)
