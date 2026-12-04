@@ -18,12 +18,15 @@ from django.utils import timezone
 
 from apps.accounts import orphaned_accounts
 from apps.common.feldverschluesselung import PRAEFIX, mit_adresse
-from apps.common.tests.factories import UserFactory
+from apps.common.tests import factories
 from apps.session import konten
 from apps.session.models import SessionInvitation, SessionTenant
 from apps.tenants import schreiben
 from apps.tenants.models import Organization, UserInvitation
 from apps.work.organization import selectors
+
+#: Fabrik ohne Typangaben (factory_boy): als Any, wie in den übrigen Tests
+UserFactory: Any = factories.UserFactory
 
 pytestmark = pytest.mark.django_db
 
