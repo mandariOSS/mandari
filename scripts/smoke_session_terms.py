@@ -59,7 +59,7 @@ prepare_database(PROJECT_DIR)
 from datetime import date  # noqa: E402
 
 from apps.accounts.models import User  # noqa: E402
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.session.models import (  # noqa: E402
     SessionAuditLog,
     SessionLegislativeTerm,
@@ -190,7 +190,7 @@ resp = admin.post(
         "is_public": "on",
     },
 )
-meeting_old = SessionMeeting.objects.filter(tenant=tenant, name="Ratssitzung Juni").first()
+meeting_old = filtern(SessionMeeting.objects, tenant=tenant, name="Ratssitzung Juni").first()
 check(
     "Sitzung erhält Wahlperiode automatisch",
     meeting_old is not None and meeting_old.legislative_term_id == term_old.id,
@@ -262,7 +262,7 @@ resp = admin.post(
         "is_public": "on",
     },
 )
-meeting_new = SessionMeeting.objects.filter(tenant=tenant, name="Konstituierende Sitzung").first()
+meeting_new = filtern(SessionMeeting.objects, tenant=tenant, name="Konstituierende Sitzung").first()
 check(
     "Neue Sitzung in neuer Periode",
     meeting_new is not None and meeting_new.legislative_term_id == term_new.id,
