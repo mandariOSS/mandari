@@ -17,7 +17,7 @@ import pytest
 from django.core import mail
 from django.core.cache import cache
 
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import pks_wo, verschluesseln
 from apps.session.befehle import vorlagen as vo
 from apps.session.models import (
     SessionAuditLog,
@@ -359,7 +359,9 @@ def test_fassung_sichern_und_wiederherstellen_ueber_beide_wege(tenant: SessionTe
     erste = SessionPaperVersion.objects.get(paper=paper, number=1)
     assert (erste.note, erste.created_by_id) == ("Stand A", session_user.pk)
 
-    SessionPaper.objects.filter(pk=paper.pk).update(main_text="<p>Zweite Fassung</p>")
+    SessionPaper.objects.filter(pk=paper.pk).update(
+        main_text=verschluesseln(paper.tenant, "session.SessionPaper.main_text", "<p>Zweite Fassung</p>")
+    )
     antwort = api(user, tenant, vo.FASSUNG_SICHERN, {"paper": str(paper.pk)})
     assert antwort.status_code == 201, antwort.content
     assert antwort.json()["data"] == {"number": 2}

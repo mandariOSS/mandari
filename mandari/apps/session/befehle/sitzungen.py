@@ -28,6 +28,7 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from apps.common import local_time
+from apps.common.feldverschluesselung import fuer_update
 from hub.commands import CommandError, HandlerResult
 
 from .. import hub_events
@@ -398,8 +399,12 @@ def ortsrecht_speichern(kontext: Kontext) -> HandlerResult:
         # Ohne Speichersignal: Der Eintrag unten nennt die geänderten Regeln einzeln; das Signal des Prüfprotokolls
         # schriebe sonst einen zweiten Eintrag für dieselbe Änderung
         jetzt = timezone.now()
-        SessionBody.objects.filter(pk=koerperschaft.pk).update(local_rules=nachher, updated_at=jetzt)
-        koerperschaft.local_rules, koerperschaft.updated_at = nachher, jetzt
+        # Ortsrecht verschlüsselt (#1695): ``fuer_update`` schreibt den Geheimtext und setzt das Ortsrecht an der
+        # Instanz, den Änderungszeitpunkt setzen wir selbst
+        SessionBody.objects.filter(pk=koerperschaft.pk).update(
+            **fuer_update(koerperschaft, {"local_rules": nachher, "updated_at": jetzt})
+        )
+        koerperschaft.updated_at = jetzt
         aenderungen = {
             name: {"alt": vorher.get(name, ""), "neu": nachher.get(name, "")}
             for name in sorted(set(vorher) | set(nachher))

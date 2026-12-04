@@ -347,10 +347,12 @@ eingespielt werden soll:
    Spaltentyp von Zeichen- zu Textspalten; der ältere Stand arbeitet mit Textspalten.
    Ausnahmen mit eigener Sperre: `accounts.0016` (Konto), `session.0078` (Session-Person), `tenants.0036` und
    `session.0079` (Adressen von Einladungen), `tenants.0037` (Organisation, Rollen, Themen, Ratsfraktionen,
-   Verwaltungskontakte) und `session.0080` (Session-Mandant, Protokolldienst) lassen sich erst zurücknehmen, wenn
+   Verwaltungskontakte), `session.0080` (Session-Mandant, Protokolldienst) und `session.0081` (Inhalte in Session)
+   lassen sich erst zurücknehmen, wenn
    Schritt 2 gelaufen ist. `tenants.0037` legt beim Zurücknehmen die Eindeutigkeit von Rollen- und Themennamen und
    Kurznamen der Ratsfraktionen je Organisation wieder als `unique_together` an; die Sperre bricht vorher ab, wenn ein
-   Wert doppelt vorkommt (dann zusammenführen oder umbenennen).
+   Wert doppelt vorkommt (dann zusammenführen oder umbenennen). `session.0081` bricht außerdem ab, solange ein
+   einzeiliger Wert länger ist als seine frühere Spalte: Der Typwechsel zurück auf `varchar(n)` kürzte ihn still.
    `session.0078` legt neue Spalten für Kontakt- und Bankdaten an, die das
    Zurücknehmen löscht, und der Typwechsel zurück auf `varchar` würde Geheimtext kürzen; beide brechen deshalb ab,
    solange noch verschlüsselte Werte stehen. Bei `FELDVERSCHLUESSELUNG=aus` schreibt die Session-Person Kontakt- und
@@ -435,6 +437,13 @@ entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext u
   der Hybridregel und Einstellungen; Name und Slug bleiben Klartext (Kennung in Adressen und OParl). Mit dem
   Mandantenschlüssel verschlüsselt sind auch die Adresse des Protokolldienstes und die Nutzdaten seiner Meldungen,
   solange sie auf die Zustellung warten.
+- **Inhalte in Session** (`session.0081`): Sachverhalt, Beschlussvorschlag und finanzielle Auswirkungen der
+  Vorlagen und ihrer Fassungen, Beschlusstexte, Protokollvermerke und Umsetzungsangaben der Tagesordnungspunkte,
+  Ort, Anschrift und Zugang der Sitzungen, Standardort und Turnus der Gremien, Ortsrecht der Körperschaft. Das gilt
+  auch für öffentliche Vorlagen und Sitzungen: Öffentlich oder nicht entscheidet in Session ein Schalter je Zeile,
+  nicht die Spalte, und die öffentliche Kopie liegt ohnehin im RIS-Bestand (bewusst Klartext, Abschnitt 1). Gesucht
+  wird mit `treffer_im_speicher` unter den schon eingegrenzten Zeilen (Mandant, Rechte, Filter); Aktenzeichen und
+  Beschlussnummer bleiben Kennungen im Klartext, die Titel folgen im nächsten Schritt.
 - **Suche im Speicher:** `treffer_im_speicher(queryset, suchtext, *felder)` liefert die Kennungen der Zeilen eines
   schon eingegrenzten Querysets, deren entschlüsselte Felder den Suchtext enthalten.
 - **Nach einem Wechsel des Mandantenschlüssels** sind Blind-Indizes und abgeleitete Indizes mit dem alten

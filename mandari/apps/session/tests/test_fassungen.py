@@ -28,7 +28,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import pks_wo, verschluesseln
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -729,7 +729,10 @@ class TestGespeicherterStand:
         fassung = paper_version_service.snapshot(welt.paper, trigger=Version.TRIGGER_MANUAL)
         gelesen = SessionPaper.objects.select_related("tenant").get(pk=welt.paper.pk)
         # Nach dem Laden stellt jemand die Vorlage auf nichtöffentlich und ändert den Text
-        SessionPaper.objects.filter(pk=welt.paper.pk).update(is_public=False, resolution_text="Anderer Text")
+        SessionPaper.objects.filter(pk=welt.paper.pk).update(
+            is_public=False,
+            resolution_text=verschluesseln(welt.paper.tenant, "session.SessionPaper.resolution_text", "Anderer Text"),
+        )
 
         paper_version_service.restore(gelesen, fassung, user=None)
 
@@ -740,7 +743,12 @@ class TestGespeicherterStand:
     def test_wiederherstellen_nach_vorlegen_wird_abgewiesen(self, welt: Welt) -> None:
         fassung = paper_version_service.snapshot(welt.paper, trigger=Version.TRIGGER_MANUAL)
         gelesen = SessionPaper.objects.select_related("tenant").get(pk=welt.paper.pk)
-        SessionPaper.objects.filter(pk=welt.paper.pk).update(status="review", resolution_text="Vorgelegter Text")
+        SessionPaper.objects.filter(pk=welt.paper.pk).update(
+            status="review",
+            resolution_text=verschluesseln(
+                welt.paper.tenant, "session.SessionPaper.resolution_text", "Vorgelegter Text"
+            ),
+        )
 
         with pytest.raises(paper_version_service.RestoreRefusedError):
             paper_version_service.restore(gelesen, fassung, user=None)
