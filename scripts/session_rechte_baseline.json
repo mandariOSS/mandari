@@ -46,7 +46,6 @@
     "apps/session/services/protocol_service.py": 5,
     "apps/session/services/report_service.py": 1,
     "apps/session/services/resolution_service.py": 6,
-    "apps/session/services/tenant_provisioning.py": 1,
     "apps/session/services/textblock_service.py": 4,
     "apps/session/signals.py": 2,
     "apps/session/views/agenda.py": 6,
