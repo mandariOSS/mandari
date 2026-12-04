@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from django.urls import reverse
 
+from apps.common.feldverschluesselung import filtern
 from apps.tenants.models import UserInvitation
 from apps.work.organization import services
 from apps.work.organization.services import ServiceError
@@ -48,7 +49,7 @@ def test_mitglied_einladen_kuerzt_die_nachricht(org: Any, admin: Any, client_for
         {"email": "neu@example.org", "message": NACHRICHT},
     )
 
-    einladung = UserInvitation.objects.get(email="neu@example.org")
+    einladung = filtern(UserInvitation.objects, email="neu@example.org").get()
     assert einladung.message == NACHRICHT.strip()[:MAX_INVITATION_MESSAGE_LENGTH]
 
 
@@ -58,7 +59,7 @@ def test_mitglied_einladen_laesst_kurze_nachricht_unveraendert(org: Any, admin: 
         {"email": "kurz@example.org", "message": "  Willkommen!  "},
     )
 
-    assert UserInvitation.objects.get(email="kurz@example.org").message == "Willkommen!"
+    assert filtern(UserInvitation.objects, email="kurz@example.org").get().message == "Willkommen!"
 
 
 def test_gast_einladen_kuerzt_die_nachricht(

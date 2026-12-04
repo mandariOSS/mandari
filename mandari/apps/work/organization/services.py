@@ -381,7 +381,7 @@ def resend_invitation(organization: Organization, invitation: UserInvitation) ->
 
 def cancel_invitation(invitation: UserInvitation) -> str:
     """Offene Einladung löschen; liefert die betroffene E-Mail-Adresse."""
-    email = invitation.email
+    email = str(invitation.email)  # verschlüsseltes Feld, im Typ Any
     invitation.delete()
     return email
 
@@ -1448,7 +1448,7 @@ def update_party(organization: Organization, party: CouncilParty, data: PartyInp
 
 def delete_party(party: CouncilParty) -> str:
     """Ratsfraktion löschen; liefert den Namen für die Meldung."""
-    name = party.name
+    name = str(party.name)  # verschlüsseltes Feld, im Typ Any
     schreiben.ratsfraktion_loeschen(party)
     return name
 
@@ -2189,7 +2189,7 @@ def delete_role(role: Role) -> str:
             f"Die Rolle '{role.name}' ist noch {member_count} Mitglied(ern) zugewiesen. "
             "Entfernen Sie zuerst die Zuweisungen."
         )
-    name = role.name
+    name = str(role.name)  # verschlüsseltes Feld, im Typ Any
     audit.log_role("delete", role, audit.role_state(role), None)
     role.delete()
     return name

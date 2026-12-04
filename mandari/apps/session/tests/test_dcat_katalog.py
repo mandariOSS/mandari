@@ -23,6 +23,7 @@ from django.test import Client, override_settings
 from rdflib import Graph, Literal, Namespace, URIRef
 from rdflib.namespace import DCAT, DCTERMS, FOAF, RDF, XSD
 
+from apps.common.feldverschluesselung import fuer_update
 from apps.session.models import SessionMeeting, SessionOrganization, SessionPaper, SessionPerson, SessionTenant
 from apps.session.tests._niederschrift import client as angemeldet
 from apps.session.tests._niederschrift import nutzer
@@ -150,9 +151,8 @@ def test_ungueltige_angaben_des_mandanten_brechen_den_katalog_nicht(tenant: Sess
     Webseite und Kontaktadresse prüft derselbe Helfer wie im Aggregator: Was keine gültige IRI ergibt (etwa ein am
     Formular vorbei gespeicherter Wert), fällt weg; alle drei Formen bleiben lesbar. Ohne beides kein Kontakt.
     """
-    SessionTenant.objects.filter(pk=tenant.pk).update(
-        website="https://www.musterstadt.example/rat haus", contact_email="rats buero@musterstadt.example"
-    )
+    werte = {"website": "https://www.musterstadt.example/rat haus", "contact_email": "rats buero@musterstadt.example"}
+    SessionTenant.objects.filter(pk=tenant.pk).update(**fuer_update(tenant, werte))
     for endung in ("ttl", "rdf", "jsonld"):
         g = _graph(endung)
         sitzungen = URIRef(f"{SITE}{KATALOG}#sitzungen")

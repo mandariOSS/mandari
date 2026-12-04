@@ -55,6 +55,7 @@ from django.utils import timezone
 
 import apps.work.urls as work_urls
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import filtern
 from apps.common.models import AISettings, SiteSettings
 from apps.common.tests.factories import DEFAULT_PASSWORD, MembershipFactory, OrganizationFactory, UserFactory
 from apps.common.tests.festgeschriebene_testdaten import sicherheitsprotokoll_zuruecksetzen
@@ -1469,7 +1470,7 @@ class _Builder:
             organization=org, email=f"eingeladen-{tag}@matrix.example.org", invited_by=admin_user
         )
         role = Role.objects.create(organization=org, name="Matrix Sonderrolle")
-        role_std = Role.objects.filter(organization=org, name="Parteimitglied").first()
+        role_std = filtern(Role.objects, organization=org, name="Parteimitglied").first()
         assert role_std is not None, "Standardrolle 'Parteimitglied' fehlt"
         role_std.description = "angepasst"
         role_std.save(update_fields=["description"])
@@ -1646,7 +1647,7 @@ def world(django_db_setup: None, django_db_blocker: Any, tmp_path_factory: pytes
         ohne_rechte = _membership(
             builder.user("ohne-rechte@matrix.example.org"), org_a, [builder.role(org_a, "Matrix ohne Rechte", [])]
         )
-        basis_role = Role.objects.get(organization=org_a, name="Matrix Basis")
+        basis_role = filtern(Role.objects, organization=org_a, name="Matrix Basis").get()
         basis = _membership(builder.user("basis@matrix.example.org"), org_a, [basis_role])
         admin_b = Membership.objects.get(pk=ids_b["admin"])
 

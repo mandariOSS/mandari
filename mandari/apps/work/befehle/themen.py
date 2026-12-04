@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import Any, Final
 
+from apps.common.feldverschluesselung import erster_mit
 from apps.tenants import schreiben
 from hub.commands import CommandError, HandlerResult
 
@@ -41,10 +42,11 @@ def _name(kontext: Kontext, *, bisher: Any = None) -> str:
     name = str(kontext.inhalt.get("name", getattr(bisher, "name", ""))).strip()
     if not name:
         raise CommandError.rule(NAME_FEHLT, "name")
-    gleichnamig = Topic.objects.filter(organization=kontext.organization, name=name)
+    andere = Topic.objects.filter(organization=kontext.organization)
     if bisher is not None:
-        gleichnamig = gleichnamig.exclude(pk=bisher.pk)
-    if gleichnamig.exists():
+        andere = andere.exclude(pk=bisher.pk)
+    # Namen verschlüsselt (#1695): Vergleich nach dem Laden
+    if erster_mit(andere, "name", name) is not None:
         raise CommandError.rule(f"Das Thema '{name}' existiert bereits.", "name")
     return name
 

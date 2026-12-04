@@ -17,6 +17,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import UserFactory
 from apps.common.tokens import hash_token
 from apps.session.models import SessionInvitation, SessionRole, SessionTenant, SessionUser
@@ -56,7 +57,7 @@ def test_einladung_kommt_als_html_mit_text_im_layout(
 
     assert len(mail.outbox) == 1
     nachricht = cast(Any, mail.outbox[0])
-    einladung = SessionInvitation.objects.get(email="neu@example.org")
+    einladung = filtern(SessionInvitation.objects, email="neu@example.org").get()
     assert nachricht.to == ["neu@example.org"]
     assert "Musterstadt" in nachricht.subject
     assert nachricht.alternatives, "HTML-Fassung fehlt"

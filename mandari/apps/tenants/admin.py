@@ -18,6 +18,7 @@ from unfold.admin import ModelAdmin
 
 from apps.accounts.models import User
 from apps.common.admin import anbieter_auswahl_mit_freigabe, pruefe_ki_endpunkt, pruefe_ki_schluessel
+from apps.common.admin_mixins import GeheimtextNichtSortierbarMixin
 
 from .models import (
     Membership,
@@ -334,7 +335,7 @@ class PermissionAdmin(ModelAdmin):
 
 
 @admin.register(Role)
-class RoleAdmin(ModelAdmin):
+class RoleAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
     """Admin for Work roles."""
 
     list_display = [
@@ -346,7 +347,8 @@ class RoleAdmin(ModelAdmin):
         "permission_count",
     ]
     list_filter = ["is_admin", "is_system_role", "organization"]
-    search_fields = ["name", "organization__name"]
+    # Rollennamen verschlüsselt (#1695): gesucht wird nach der Organisation
+    search_fields = ["organization__name"]
     filter_horizontal = ["permissions"]
 
     fieldsets = (

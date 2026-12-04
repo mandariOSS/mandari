@@ -38,6 +38,7 @@ from django.utils import timezone
 from apps.accounts import security_audit
 from apps.accounts.models import SecurityAuditLog, User
 from apps.common import audit_chain
+from apps.common.feldverschluesselung import fuer_update
 from apps.common.models import AuditChainHead
 from apps.common.tests.factories import DEFAULT_PASSWORD, UserFactory
 from apps.session import audit
@@ -561,7 +562,9 @@ class TestKetteUndArchiv:
     def test_archivpaket_vor_der_loeschung_und_kette_bleibt_pruefbar(self, archiv: Path) -> None:
         tenant = _tenant()
         alt, jung = self._alt_und_jung(tenant)
-        SessionTenant.objects.filter(pk=tenant.pk).update(settings={"privacy": {"audit_years": 1}})
+        SessionTenant.objects.filter(pk=tenant.pk).update(
+            **fuer_update(tenant, {"settings": {"privacy": {"audit_years": 1}}})
+        )
         tenant.refresh_from_db()
 
         out = io.StringIO()
@@ -598,7 +601,9 @@ class TestKetteUndArchiv:
     def test_manipulierte_kette_wird_nicht_geloescht(self, archiv: Path) -> None:
         tenant = _tenant()
         alt, _jung = self._alt_und_jung(tenant)
-        SessionTenant.objects.filter(pk=tenant.pk).update(settings={"privacy": {"audit_years": 1}})
+        SessionTenant.objects.filter(pk=tenant.pk).update(
+            **fuer_update(tenant, {"settings": {"privacy": {"audit_years": 1}}})
+        )
         tenant.refresh_from_db()
         with connection.cursor() as cursor:
             cursor.execute(
@@ -616,7 +621,9 @@ class TestKetteUndArchiv:
     def test_probelauf_zaehlt_nur(self, archiv: Path) -> None:
         tenant = _tenant()
         alt, _jung = self._alt_und_jung(tenant)
-        SessionTenant.objects.filter(pk=tenant.pk).update(settings={"privacy": {"audit_years": 1}})
+        SessionTenant.objects.filter(pk=tenant.pk).update(
+            **fuer_update(tenant, {"settings": {"privacy": {"audit_years": 1}}})
+        )
         tenant.refresh_from_db()
         from apps.session.services import privacy_service
 

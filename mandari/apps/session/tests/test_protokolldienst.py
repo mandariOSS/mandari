@@ -24,6 +24,7 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from apps.common.feldverschluesselung import fuer_update
 from apps.events.models import Task as TaskRow
 from apps.events.models import TaskStatus
 from apps.events.task_runner import run_pending
@@ -144,7 +145,11 @@ def test_http_nur_mit_ausdruecklicher_freigabe(settings: Any) -> None:
 
 def test_client_sendet_den_schluessel_nur_ueber_https(w: Welt, settings: Any) -> None:
     settings.PROTOKOLLDIENST_ERLAUBTE_HOSTS = ["protokolldienst"]
-    SessionProtokolldienst.objects.filter(tenant=w.tenant).update(base_url="http://protokolldienst:8000")
+    dienst = SessionProtokolldienst.objects.get(tenant=w.tenant)
+    # Adresse verschlüsselt (#1695): am Formular vorbei über fuer_update
+    SessionProtokolldienst.objects.filter(pk=dienst.pk).update(
+        **fuer_update(dienst, {"base_url": "http://protokolldienst:8000"})
+    )
     konfiguration = einstellungen.aktiv(w.tenant)
     assert konfiguration is not None
     with pytest.raises(client.ProtokolldienstError) as fehler:

@@ -13,6 +13,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import fuer_update
 from apps.tenants.models import Organization
 from apps.work.faction import liste
 from apps.work.faction.models import (
@@ -35,7 +36,7 @@ def welt(org: Organization, make_member: Any) -> dict[str, Any]:
         "protocol_dispatch": "after_approval",
         "protocol_dispatch_delay_hours": 0,
     }
-    Organization.objects.filter(pk=org.pk).update(settings=settings)
+    Organization.objects.filter(pk=org.pk).update(**fuer_update(org, {"settings": settings}))
     org.refresh_from_db()
     vorsitz = make_member(org, [], email="vera@example.org", is_admin=True)
     vorsitz.is_sworn_in = True

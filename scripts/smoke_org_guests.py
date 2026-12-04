@@ -62,6 +62,7 @@ from _smoke_db import prepare_database  # noqa: E402
 prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import filtern  # noqa: E402
 from apps.common.permissions import DEFAULT_ROLES  # noqa: E402
 from apps.tenants.models import Membership, Organization, PartyGroup, Permission, Role  # noqa: E402
 from apps.work.motions.models import Motion, MotionShare  # noqa: E402
@@ -319,7 +320,7 @@ resp = c_plain.get(f"{BASE_A}/organization/members/")
 check("Individuelle Berechtigung greift -> 200", resp.status_code == 200, f"got {resp.status_code}")
 
 print("=== C. Verweigerte Berechtigung schlägt Rolle ===")
-member_role = Role.objects.get(organization=org_a, name="Fraktionsmitglied")
+member_role = filtern(Role.objects, organization=org_a, name="Fraktionsmitglied").get()
 user_roled = User.objects.create_user(email="rolle@example.org", password="test1234!")
 m_roled = Membership.objects.create(user=user_roled, organization=org_a)
 m_roled.roles.add(member_role)
@@ -391,15 +392,15 @@ check(
 )
 
 # Fehlende Standard-Rolle wiederherstellen (bestehende bleiben unverändert)
-ag_role = Role.objects.get(organization=org_a, name="AG-Sprecher/in")
+ag_role = filtern(Role.objects, organization=org_a, name="AG-Sprecher/in").get()
 ag_role.delete()
-chair_role = Role.objects.get(organization=org_a, name="Fraktionsvorsitz")
+chair_role = filtern(Role.objects, organization=org_a, name="Fraktionsvorsitz").get()
 chair_role.permissions.clear()  # angepasste Rolle darf NICHT überschrieben werden
 
 resp = c_admin.post(f"{BASE_A}/organization/roles/restore-defaults/")
 check("Restore-Defaults: Redirect", resp.status_code == 302, f"got {resp.status_code}")
 check(
-    "Fehlende Standard-Rolle wieder angelegt", Role.objects.filter(organization=org_a, name="AG-Sprecher/in").exists()
+    "Fehlende Standard-Rolle wieder angelegt", filtern(Role.objects, organization=org_a, name="AG-Sprecher/in").exists()
 )
 chair_role.refresh_from_db()
 check("Bestehende (angepasste) Rolle unverändert", chair_role.permissions.count() == 0)

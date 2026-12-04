@@ -29,6 +29,7 @@ from typing import Any, Final
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern, mit_adresse
 from hub.commands import Command, CommandError, HandlerResult, command_handler
 from hub.commands.channel import SCHNITTSTELLE, current_channel
 
@@ -97,8 +98,11 @@ def einladen(kontext: Kontext) -> HandlerResult:
         tenant=kontext.tenant, is_active=True, user__email_index=User.objects.email_index(email)
     ).exists():
         raise CommandError.of(409, "bereits-mitglied", f"{email} ist bereits Mitglied dieses Mandanten.")
-    offen = SessionInvitation.objects.filter(
-        tenant=kontext.tenant, email=email, accepted_at__isnull=True, expires_at__gt=timezone.now()
+    offen = filtern(
+        SessionInvitation.objects.filter(
+            tenant=kontext.tenant, accepted_at__isnull=True, expires_at__gt=timezone.now()
+        ),
+        email=email,
     )
     if offen.exists():
         raise CommandError.of(409, "einladung-offen", f"Für {email} ist bereits eine Einladung offen.")
@@ -284,9 +288,9 @@ def deaktivieren(kontext: Kontext) -> HandlerResult:
         raise CommandError.of(409, "letzter-administrator", LETZTER_AKTIVER_ADMIN)
     ziel.is_active = False
     ziel.save()
-    offene = SessionInvitation.objects.filter(tenant=kontext.tenant, accepted_at__isnull=True).filter(
-        Q(email__iexact=ziel.user.email) | Q(invited_by=ziel)
-    )
+    offene_des_mandanten = SessionInvitation.objects.filter(tenant=kontext.tenant, accepted_at__isnull=True)
+    an_die_person = mit_adresse(offene_des_mandanten, ziel.user.email).values_list("pk", flat=True)
+    offene = offene_des_mandanten.filter(Q(pk__in=list(an_die_person)) | Q(invited_by=ziel))
     zurueckgezogen = []
     for einladung in offene.select_related("invited_by__user").prefetch_related("roles"):
         _protokoll_einladung(kontext, "delete", einladung, zurueckgezogen=True, grund=GRUND_DEAKTIVIERT)

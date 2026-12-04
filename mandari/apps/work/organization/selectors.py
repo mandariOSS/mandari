@@ -19,7 +19,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from apps.accounts.models import EmailVerificationToken, TwoFactorDevice, User, UserSession
-from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
+from apps.common.feldverschluesselung import erster_mit, filtern, sortiert, treffer_im_speicher
 from apps.tenants.models import (
     AdministrationContact,
     CouncilParty,
@@ -84,19 +84,20 @@ def attach(obj: object, **attrs: Any) -> None:
 # ---------------------------------------------------------------------------
 
 
-def roles_for_organization(organization: Organization) -> QuerySet[Role]:
-    """Rollen der Organisation alphabetisch."""
-    return Role.objects.filter(organization=organization).order_by("name")
+def roles_for_organization(organization: Organization) -> list[Role]:
+    """Rollen der Organisation alphabetisch (Namen verschlüsselt, #1695: sortiert im Speicher)."""
+    return sortiert(Role.objects.filter(organization=organization), "name")
 
 
-def roles_with_member_count(organization: Organization) -> QuerySet[Role]:
-    """Rollen mit Berechtigungen und Mitgliederzahl für die Rollenverwaltung."""
-    return (
+def roles_with_member_count(organization: Organization) -> list[Role]:
+    """Rollen mit Berechtigungen und Mitgliederzahl für die Rollenverwaltung, nach Priorität und Name."""
+    rollen = (
         Role.objects.filter(organization=organization)
         .prefetch_related("permissions")
         .annotate(member_count=Count("memberships"))
-        .order_by("-priority", "name")
     )
+    # Namen verschlüsselt (#1695): sortiert im Speicher
+    return sorted(rollen, key=lambda rolle: (-rolle.priority, str(rolle.name).casefold()))
 
 
 @dataclass(frozen=True)
@@ -158,10 +159,11 @@ def get_role_or_404(organization: Organization, role_id: Any) -> Role:
 
 def role_name_exists(organization: Organization, name: str, *, exclude_id: Any = None) -> bool:
     """Gibt es bereits eine Rolle mit diesem Namen (optional ohne eine bestimmte Rolle)?"""
-    queryset = Role.objects.filter(organization=organization, name=name)
+    queryset = Role.objects.filter(organization=organization)
     if exclude_id is not None:
         queryset = queryset.exclude(id=exclude_id)
-    return queryset.exists()
+    # Namen verschlüsselt (#1695): Vergleich nach dem Laden
+    return erster_mit(queryset, "name", name) is not None
 
 
 def roles_by_ids(organization: Organization, role_ids: list[str]) -> QuerySet[Role]:
@@ -696,8 +698,12 @@ def pending_invitations(organization: Organization) -> QuerySet[UserInvitation]:
 
 def find_pending_invitation(organization: Organization, email: str) -> UserInvitation | None:
     """Offene, nicht abgelaufene Einladung für eine E-Mail-Adresse."""
-    return UserInvitation.objects.filter(
-        organization=organization, email=email, accepted_at__isnull=True, expires_at__gt=timezone.now()
+    # Adresse verschlüsselt (#1695): Vergleich nach dem Laden
+    return filtern(
+        UserInvitation.objects.filter(
+            organization=organization, accepted_at__isnull=True, expires_at__gt=timezone.now()
+        ),
+        email=email,
     ).first()
 
 
@@ -766,9 +772,10 @@ def change_request_form_context(organization: Organization, membership: Membersh
 # ---------------------------------------------------------------------------
 
 
-def council_parties(organization: Organization) -> QuerySet[CouncilParty]:
-    """Ratsfraktionen der Organisation in Koalitionsreihenfolge."""
-    return CouncilParty.objects.filter(organization=organization).order_by("coalition_order", "name")
+def council_parties(organization: Organization) -> list[CouncilParty]:
+    """Ratsfraktionen der Organisation in Koalitionsreihenfolge, dann nach Name (verschlüsselt, #1695: im Speicher)."""
+    parteien = CouncilParty.objects.filter(organization=organization)
+    return sorted(parteien, key=lambda partei: (partei.coalition_order, str(partei.name).casefold()))
 
 
 def admin_contacts(organization: Organization) -> QuerySet[AdministrationContact]:
@@ -783,10 +790,11 @@ def find_party(organization: Organization, party_id: Any) -> CouncilParty | None
 
 def party_short_name_exists(organization: Organization, short_name: str, *, exclude_id: Any = None) -> bool:
     """Ist der Kurzname in der Organisation bereits vergeben?"""
-    queryset = CouncilParty.objects.filter(organization=organization, short_name=short_name)
+    queryset = CouncilParty.objects.filter(organization=organization)
     if exclude_id is not None:
         queryset = queryset.exclude(id=exclude_id)
-    return queryset.exists()
+    # Kurznamen verschlüsselt (#1695): Vergleich nach dem Laden
+    return erster_mit(queryset, "short_name", short_name) is not None
 
 
 # ---------------------------------------------------------------------------
@@ -1137,9 +1145,11 @@ def remote_submissions(organization: Organization) -> QuerySet[Any]:
     )
 
 
-def registration_roles(organization: Organization) -> QuerySet[Role]:
+def registration_roles(organization: Organization) -> list[Role]:
     """Rollen für das Standardrollen-Dropdown der Selbstregistrierung (nie Administrator-Rollen)."""
-    return organization.roles.exclude(is_admin=True).order_by("priority", "name")
+    rollen = organization.roles.exclude(is_admin=True)
+    # Namen verschlüsselt (#1695): sortiert im Speicher
+    return sorted(rollen, key=lambda rolle: (rolle.priority, str(rolle.name).casefold()))
 
 
 def find_role(organization: Organization, role_id: Any) -> Role | None:

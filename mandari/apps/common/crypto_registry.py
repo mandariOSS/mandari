@@ -455,6 +455,58 @@ ENCRYPTED_FIELDS += (
     *_text("session.SessionPerson", "title", "given_name", "family_name", "form_of_address", paths=_SESSION),
 )
 
+# --- Verwaltung: Einladungen (Issue #1695, Schritt 2f); gesucht wird unter den offenen nach dem Laden ---------------
+ENCRYPTED_FIELDS += (
+    *_text("tenants.UserInvitation", "email", paths=_ORG),
+    *_text("session.SessionInvitation", "email", paths=_SESSION),
+)
+
+# --- Verwaltung: Organisationsdaten (Issue #1695, Schritt 2f); die Organisation mit ihrem eigenen Schlüssel ----------
+ENCRYPTED_FIELDS += (
+    *_text(
+        "tenants.Organization",
+        "address",
+        "administration_email",
+        "ai_anzeigename",
+        "ai_base_url",
+        "ai_model",
+        "ai_verarbeitungsort",
+        "coalition_name",
+        "contact_email",
+        "contact_phone",
+        "description",
+        "smtp_from_email",
+        "smtp_from_name",
+        "smtp_host",
+        "smtp_username",
+        "website",
+        paths=(SELF,),
+    ),
+    *_text("tenants.Organization", "settings", paths=(SELF,), form=Speicherform.JSON),
+    *_text("tenants.Role", "name", "description", paths=_ORG),
+    *_text("tenants.Topic", "name", paths=_ORG),
+    *_text("tenants.AdministrationContact", "label", "email", paths=_ORG),
+    *_text("tenants.CouncilParty", "name", "short_name", "email", "contact_name", "contact_phone", paths=_ORG),
+    # Der Session-Mandant mit seinem eigenen Schlüssel; Name und Slug bleiben Klartext (Kennung)
+    *_text(
+        "session.SessionTenant",
+        "address",
+        "contact_email",
+        "contact_phone",
+        "description",
+        "hybrid_basis_reference",
+        "oparl_license",
+        "reference_label",
+        "short_name",
+        "website",
+        paths=(SELF,),
+    ),
+    *_text("session.SessionTenant", "settings", paths=(SELF,), form=Speicherform.JSON),
+    # Protokolldienst: Adresse des Dienstes und Nutzdaten der Meldungen bis zur Zustellung
+    *_text("session.SessionProtokolldienst", "base_url", paths=_SESSION),
+    *_text("session.SessionProtokolldienstMeldung", "payload", paths=("meeting__tenant",), form=Speicherform.JSON),
+)
+
 #: Binärfelder ohne verschlüsselten Inhalt – jeweils mit Begründung
 UNENCRYPTED_BINARY_FIELDS: dict[str, str] = {
     "insight_core.TileCache.tile_data": "Kartenkacheln aus öffentlichen Geodaten",

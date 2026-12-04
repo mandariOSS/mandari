@@ -24,7 +24,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import fuer_update, pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAPIToken,
@@ -83,12 +83,13 @@ def _seiten(tenant: SessionTenant, body: SessionBody) -> dict[str, str]:
 
 def _profil(tenant: SessionTenant, code: str) -> None:
     """Landesprofil setzen (NI: Fassungen, Nachweis mit Zweidrittelhinweis; NW: ausgenommene Ausschussarten)."""
-    SessionTenant.objects.filter(pk=tenant.pk).update(
-        state_profile=SessionStateProfile.objects.get(code=code),
-        hybrid_basis_kind=SessionStateProfile.BASIS_HAUPTSATZUNG,
-        hybrid_basis_date=date(2024, 3, 12),
-        hybrid_basis_reference="§ 7 Hauptsatzung",
-    )
+    werte = {
+        "state_profile": SessionStateProfile.objects.get(code=code),
+        "hybrid_basis_kind": SessionStateProfile.BASIS_HAUPTSATZUNG,
+        "hybrid_basis_date": date(2024, 3, 12),
+        "hybrid_basis_reference": "§ 7 Hauptsatzung",  # verschlüsselt (#1695)
+    }
+    SessionTenant.objects.filter(pk=tenant.pk).update(**fuer_update(tenant, werte))
 
 
 def _welt(tenant: SessionTenant) -> dict[str, Any]:

@@ -282,9 +282,9 @@ def test_fraktionsformular_als_ganzes_schreibt_nur_die_sitzungseinstellungen(org
     leitung = make_member(org, ["faction.manage"], email="leitung@example.org")
     geladen = _vertrag_geaendert(org)
     # Eine zweite Person hat inzwischen eine andere Einstellung der Organisation gespeichert
-    einstellungen = dict(Organization.objects.get(pk=org.pk).settings or {})
-    einstellungen["anderes"] = {"wert": 1}
-    Organization.objects.filter(pk=org.pk).update(settings=einstellungen)
+    zweite = Organization.objects.get(pk=org.pk)
+    zweite.settings = {**(zweite.settings or {}), "anderes": {"wert": 1}}
+    zweite.save(update_fields=["settings"])
 
     services.save_faction_settings(geladen, leitung, {"quorum_rule": "simple_majority"})
 

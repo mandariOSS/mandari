@@ -18,6 +18,7 @@ import pytest
 from django.urls import reverse
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import MembershipFactory, PermissionFactory, RoleFactory, UserFactory
 from apps.tenants.models import Membership, Role, UserInvitation
 from apps.work.organization import services
@@ -57,7 +58,7 @@ def _konto(email: str) -> User:
 @pytest.fixture
 def rollen(org: Any) -> dict[str, Role]:
     # Die Standardrollen legt ein Signal beim Anlegen der Organisation an
-    admin_rolle = Role.objects.get(organization=org, name="Administrator")
+    admin_rolle = filtern(Role.objects, organization=org, name="Administrator").get()
     assert admin_rolle.is_admin
     return {
         "admin": admin_rolle,
@@ -108,7 +109,7 @@ def test_einladung_nur_mit_rollen_im_eigenen_rahmen(
     with pytest.raises(ServiceError):
         services.invite_member(org, vorsitz.user, "neu@example.org", [str(rollen[rolle].id)], "")
 
-    assert not UserInvitation.objects.filter(organization=org, email="neu@example.org").exists()
+    assert not filtern(UserInvitation.objects, organization=org, email="neu@example.org").exists()
 
 
 @pytest.mark.django_db
@@ -118,8 +119,8 @@ def test_einladung_mit_rolle_im_eigenen_rahmen_und_durch_admin(
     services.invite_member(org, vorsitz.user, "neu@example.org", [str(rollen["beisitz"].id)], "")
     services.invite_member(org, admin.user, "admin2@example.org", [str(rollen["admin"].id)], "")
 
-    assert UserInvitation.objects.get(email="neu@example.org").roles.get() == rollen["beisitz"]
-    assert UserInvitation.objects.get(email="admin2@example.org").roles.get() == rollen["admin"]
+    assert filtern(UserInvitation.objects, email="neu@example.org").get().roles.get() == rollen["beisitz"]
+    assert filtern(UserInvitation.objects, email="admin2@example.org").get().roles.get() == rollen["admin"]
 
 
 @pytest.mark.django_db
@@ -221,7 +222,7 @@ def test_rollenverwaltung_ohne_admin_setzt_kein_is_admin(org: Any, gf: Membershi
         {"name": "Kasse", "is_admin": "on", "permissions": ["dashboard.view"]},
     )
 
-    assert not Role.objects.filter(organization=org, name="Neu", is_admin=True).exists()
+    assert not filtern(Role.objects, organization=org, name="Neu", is_admin=True).exists()
     beisitz.refresh_from_db()
     assert beisitz.is_admin is False
 
@@ -250,7 +251,7 @@ def test_rollenverwaltung_nur_mit_eigenen_rechten_und_nicht_an_der_eigenen_rolle
 
     assert set(beisitz.permissions.values_list("codename", flat=True)) == {"dashboard.view"}
     assert "faction.view_non_public" not in set(eigene.permissions.values_list("codename", flat=True))
-    assert not Role.objects.filter(organization=org, name="Hintertür").exists()
+    assert not filtern(Role.objects, organization=org, name="Hintertür").exists()
 
     # Im eigenen Rahmen bleibt die Rollenverwaltung möglich
     client.post(

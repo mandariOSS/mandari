@@ -18,7 +18,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionDelegation,
@@ -218,7 +218,7 @@ def test_einladung_nicht_mit_admin_rolle(tenant: SessionTenant, verwaltung: Sess
         f"/session/{tenant.slug}/settings/users/invite/",
         {"email": "zweitkonto@example.org", "roles": [str(admin_rolle.id)]},
     )
-    einladung = SessionInvitation.objects.filter(tenant=tenant, email="zweitkonto@example.org").first()
+    einladung = filtern(SessionInvitation.objects, tenant=tenant, email="zweitkonto@example.org").first()
     assert einladung is None or admin_rolle not in einladung.roles.all()
 
 

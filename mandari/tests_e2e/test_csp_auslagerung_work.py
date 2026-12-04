@@ -23,6 +23,7 @@ from typing import Any
 from django.utils import timezone
 from playwright.sync_api import expect
 
+from apps.common.feldverschluesselung import filtern
 from apps.common.permissions import get_permissions_by_category
 from apps.common.tests.factories import RoleFactory
 from apps.tenants.models import CouncilParty
@@ -153,7 +154,7 @@ class TestOrganisation:
         formular = page.locator("form", has=page.locator("#fraktion-neu-farbe"))
         formular.get_by_role("button", name="Hinzufügen", exact=True).click()
         expect(page.get_by_test_id("ratsfraktionen-liste")).to_contain_text("FDP-Fraktion")
-        assert CouncilParty.objects.get(organization=org, short_name="FDP").color == "#FFED00"
+        assert filtern(CouncilParty.objects, organization=org, short_name="FDP").get().color == "#FFED00"
         problems.assert_clean("Ratsfraktionen")
 
 

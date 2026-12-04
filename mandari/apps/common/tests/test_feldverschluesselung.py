@@ -15,9 +15,10 @@ from typing import Any, cast
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.db import models, transaction
+from django.db import DataError, IntegrityError, models, transaction
 from django.db.models import Value
 from django.db.models.functions import Cast
+from django.forms import modelform_factory
 from django.test import override_settings
 
 from apps.common.encryption import DecryptionError
@@ -28,11 +29,13 @@ from apps.common.feldverschluesselung import (
     cache_leeren,
     entschluesseln,
     fuer_massenschreiben,
+    fuer_update,
     treffer_im_speicher,
     verschluesseln,
 )
 from apps.common.key_rotation import KeyRotation, Status
 from apps.common.tests import factories
+from apps.tenants.models import CouncilParty, Role, Topic
 from apps.work.organization.models import MemberChangeRequest
 from apps.work.tasks.models import Task, TaskComment
 
@@ -98,6 +101,45 @@ def test_update_mit_klartext_wird_abgewiesen(aufgabe: Task) -> None:
         Task.objects.filter(pk=aufgabe.pk).update(description="Klartext am Modell vorbei")
     Task.objects.filter(pk=aufgabe.pk).update(description="")  # Leeren bleibt möglich
     assert Task.objects.get(pk=aufgabe.pk).description == ""
+
+
+def test_einzeilige_felder_behalten_die_laenge_der_frueheren_spalte(aufgabe: Task) -> None:
+    """Wie zuvor ``varchar(200)``: Der Rückweg kürzte sonst still, was beim Speichern länger war."""
+    aufgabe.title = "x" * 201
+    with pytest.raises(DataError, match="201 Zeichen"), transaction.atomic():
+        aufgabe.save()
+    with pytest.raises(DataError), transaction.atomic():
+        Task.objects.filter(pk=aufgabe.pk).update(**fuer_update(aufgabe, {"title": "y" * 201}))
+    with override_settings(FELDVERSCHLUESSELUNG=False), pytest.raises(DataError), transaction.atomic():
+        aufgabe.save()  # auch ohne Verschlüsselung (Rückweg): die Spalte ist bis zum Zurückmigrieren ``text``
+    aufgabe.title = "x" * 200
+    aufgabe.description = "z" * 2001  # früher ``TextField``: ``max_length`` gilt nur im Formular
+    aufgabe.save()
+    assert Task.objects.get(pk=aufgabe.pk).title == "x" * 200
+
+
+def test_eindeutig_je_organisation_nach_dem_entschluesseln(org: Any) -> None:
+    """Ersatz für ``unique_together`` auf verschlüsselten Namen: in ``save()`` und in Formularen."""
+    rolle = Role.objects.create(organization=org, name="Eigene Rolle")
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Role.objects.create(organization=org, name="Eigene Rolle")
+    rolle.description = "Neu"
+    rolle.save()  # die eigene Zeile zählt nicht
+    rolle.save(update_fields=["description"])
+    Role.objects.create(organization=fabrik.OrganizationFactory(), name="Eigene Rolle")  # andere Organisation
+
+    formular = modelform_factory(Role, fields=["organization", "name"])
+    doppelt = formular(data={"organization": org.pk, "name": "Eigene Rolle"})
+    assert not doppelt.is_valid()
+    assert "name" in doppelt.errors
+    assert formular(data={"organization": org.pk, "name": "Andere Rolle"}).is_valid()
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        CouncilParty.objects.create(organization=org, name="A", short_name="X")
+        CouncilParty.objects.create(organization=org, name="B", short_name="X")
+    Topic.objects.create(organization=org, name="Haushalt")
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Topic.objects.create(organization=org, name="Haushalt")
 
 
 def test_bulk_update_nach_fuer_massenschreiben(aufgabe: Task) -> None:
@@ -286,7 +328,9 @@ def test_in_transaktionen_einmal_geladen(org: Any, django_assert_max_num_queries
 
 def test_zurueckgerollter_schluessel_wird_nicht_weiterverwendet() -> None:
     """Entsteht ein Mandantenschlüssel in einem Sicherungspunkt, der zurückrollt, liest der Rest neu."""
-    neue = fabrik.OrganizationFactory()
+    # Organisation aus der Zeit vor dem Schlüssel beim Anlegen: eigene Felder noch Klartext, kein Schlüssel (#1695)
+    with override_settings(FELDVERSCHLUESSELUNG=False):
+        neue = fabrik.OrganizationFactory()
     type(neue).objects.filter(pk=neue.pk).update(encryption_key=None)
     neue.refresh_from_db()
     cache_leeren()

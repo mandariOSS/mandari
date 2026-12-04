@@ -29,7 +29,12 @@ from unfold.admin import ModelAdmin, TabularInline
 from unfold.decorators import action
 from unfold.widgets import UnfoldAdminTextInputWidget
 
-from apps.common.admin_mixins import ImmutableAdminMixin, confirm_before_change, status_pill
+from apps.common.admin_mixins import (
+    GeheimtextNichtSortierbarMixin,
+    ImmutableAdminMixin,
+    confirm_before_change,
+    status_pill,
+)
 
 from . import audit
 from .models import (
@@ -290,7 +295,7 @@ class SessionBodyInline(TabularInline):
 
 
 @admin.register(SessionTenant)
-class SessionTenantAdmin(ModelAdmin):
+class SessionTenantAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
     """Admin for Session tenants."""
 
     inlines = [SessionBodyInline]
@@ -305,7 +310,8 @@ class SessionTenantAdmin(ModelAdmin):
         "created_at",
     ]
     list_filter = ["is_active", "session_new_design", "created_at"]
-    search_fields = ["name", "slug", "contact_email"]
+    # Kontaktadresse verschlüsselt (#1695): gesucht wird nach Name und Slug
+    search_fields = ["name", "slug"]
     prepopulated_fields = {"slug": ("name",)}
     # Freischaltung und Lizenz der OParl-Schnittstelle nur über die Einstellungen des Mandanten (Audit-Log, Issue #319)
     readonly_fields = [
@@ -560,7 +566,7 @@ class _BefehlOhneAdminTransaktion(admin.ModelAdmin):
 
 
 @admin.register(SessionRole)
-class SessionRoleAdmin(ModelAdmin, _BefehlOhneAdminTransaktion):
+class SessionRoleAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin, _BefehlOhneAdminTransaktion):
     """
     Rollen der Session-Mandanten (nur Rollen, keine Zuweisungen an Personen).
 
@@ -1244,7 +1250,7 @@ class SessionConsultationAdmin(EreignisseImAdminMixin, ModelAdmin):
 
 
 @admin.register(SessionApplication)
-class SessionApplicationAdmin(ModelAdmin):
+class SessionApplicationAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
     """
     Admin for Session applications.
 
@@ -1457,7 +1463,7 @@ class SessionProtocolAdmin(EreignisseImAdminMixin, ModelAdmin):
 
 
 @admin.register(SessionAuditLog)
-class SessionAuditLogAdmin(ImmutableAdminMixin, ModelAdmin):
+class SessionAuditLogAdmin(GeheimtextNichtSortierbarMixin, ImmutableAdminMixin, ModelAdmin):
     """
     Admin for Session audit logs.
 
@@ -1517,7 +1523,7 @@ TOKEN_ADD_HINT = (
 
 
 @admin.register(SessionAPIToken)
-class SessionAPITokenAdmin(ModelAdmin):
+class SessionAPITokenAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
     """
     Admin for Session API tokens.
 

@@ -310,6 +310,17 @@ mit `mandanten_pfad`. Eintrag im Verzeichnis mit `_text(…)`. `QuerySet.update(
 Klartext an (`KlartextSchreibError`); `bulk_update` nach `fuer_massenschreiben()`. Suche im Speicher mit
 `treffer_im_speicher()`.
 
+- **Länge:** Ein früheres `CharField` (`einzeilig=True`) nimmt beim Speichern wie zuvor `varchar(n)` höchstens
+  `max_length` Zeichen auf (`DataError`, ohne den Wert zu nennen), auch bei `FELDVERSCHLUESSELUNG=aus`. Sonst stünde
+  ein längerer Wert in der Textspalte, den der Rückweg auf `varchar(n)` still kürzte.
+- **Eindeutigkeit:** `unique_together` auf einem verschlüsselten Feld greift nicht (der Geheimtext ist jedes Mal
+  anders). Die Klasse `EindeutigVerschluesselt` mit `eindeutig_verschluesselt = (("organization", "name"),)` ersetzt
+  sie: `save()` sperrt die Zeile der Organisation bis zum Ende der Transaktion und weist einen gleichen
+  entschlüsselten Wert ab (`IntegrityError` wie zuvor die Datenbank), `validate_unique()` meldet ihn im Formular.
+  `bulk_create()` und `update()` prüfen nicht. So bei Rolle, Thema und Ratsfraktion (`tenants.0037`).
+- **Admin:** Listen sortieren nicht nach verschlüsselten Spalten (`GeheimtextNichtSortierbarMixin`); der Test
+  `test_admin_geheimtext.py` prüft alle Admin-Klassen.
+
 #### Bestand umstellen (Betrieb)
 
 Nach dem Deploy, im Anwendungscontainer:
@@ -334,8 +345,13 @@ eingespielt werden soll:
    mit eingeschaltetem Schalter; ihn umstellen und Schritt 2 wiederholen.
 4. Älteren Stand einspielen. Die Schema-Migrationen (`work.0110`, `session.0074`, `tenants.0035`) ändern nur den
    Spaltentyp von Zeichen- zu Textspalten; der ältere Stand arbeitet mit Textspalten.
-   Ausnahmen mit eigener Sperre: `accounts.0016` (Konto) und `session.0078` (Session-Person) lassen sich erst
-   zurücknehmen, wenn Schritt 2 gelaufen ist. `session.0078` legt neue Spalten für Kontakt- und Bankdaten an, die das
+   Ausnahmen mit eigener Sperre: `accounts.0016` (Konto), `session.0078` (Session-Person), `tenants.0036` und
+   `session.0079` (Adressen von Einladungen), `tenants.0037` (Organisation, Rollen, Themen, Ratsfraktionen,
+   Verwaltungskontakte) und `session.0080` (Session-Mandant, Protokolldienst) lassen sich erst zurücknehmen, wenn
+   Schritt 2 gelaufen ist. `tenants.0037` legt beim Zurücknehmen die Eindeutigkeit von Rollen- und Themennamen und
+   Kurznamen der Ratsfraktionen je Organisation wieder als `unique_together` an; die Sperre bricht vorher ab, wenn ein
+   Wert doppelt vorkommt (dann zusammenführen oder umbenennen).
+   `session.0078` legt neue Spalten für Kontakt- und Bankdaten an, die das
    Zurücknehmen löscht, und der Typwechsel zurück auf `varchar` würde Geheimtext kürzen; beide brechen deshalb ab,
    solange noch verschlüsselte Werte stehen. Bei `FELDVERSCHLUESSELUNG=aus` schreibt die Session-Person Kontakt- und
    Bankdaten wieder mit dem Mandantenschlüssel in die bisherige Ablage, nie im Klartext.
@@ -404,6 +420,21 @@ entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext u
   (`telefon`, `anschrift`, `kontoinhaber`, `iban`, `bic`; die binäre Altablage `*_encrypted` zieht
   `inhalte_verschluesseln` um). Namen, Titel und Anrede mit dem Mandantenschlüssel: Sie bleiben nach dem
   Löschlauf für ausgeschiedene Personen lesbar, weil Niederschriften und Abrechnungen sie aufbewahren.
+- **Einladungen** (Work und Session): Die Adresse ist mit dem Mandantenschlüssel verschlüsselt. Gesucht wird nur
+  unter den offenen Einladungen, und das nach dem Entschlüsseln (`mit_adresse(queryset, adresse)`, ohne Rand und
+  Schreibweise). Es sind wenige Zeilen, deshalb gibt es keinen zusätzlichen Index; ein nicht lesbarer
+  Mandantenschlüssel bricht die Suche ab, statt eine Einladung zu übergehen (verwaiste Konten bleiben dann stehen).
+- **Die Organisation selbst** (`tenants.Organization`) verschlüsselt ihre Inhalte mit dem eigenen Schlüssel
+  (`paths=(SELF,)`): Beschreibung, Kontakt, Anschrift, Website, Absender und Zugang des eigenen Mailservers, eigene
+  KI-Anbindung, Einstellungen. Der Name bleibt Klartext (Kundenname für Betrieb und Abrechnung). Eine neue
+  Organisation bekommt ihren Schlüssel schon beim Anlegen (`Organization.save()`), damit diese Felder beim ersten
+  Speichern verschlüsselt werden können. Folge für das Löschen per Schlüssel (#1697): Wer den Schlüssel einer
+  Organisation vernichtet, muss auch ihre Zeile löschen oder leeren. Sonst scheitert jedes Laden der Organisation
+  an ihren eigenen Feldern. Dasselbe gilt für den **Session-Mandanten** (`session.SessionTenant`): Kurzname,
+  Beschreibung, Kontakt, Anschrift, Website, Lizenz der offenen Daten, Bezeichnung der Vorlagennummer, Fundstelle
+  der Hybridregel und Einstellungen; Name und Slug bleiben Klartext (Kennung in Adressen und OParl). Mit dem
+  Mandantenschlüssel verschlüsselt sind auch die Adresse des Protokolldienstes und die Nutzdaten seiner Meldungen,
+  solange sie auf die Zustellung warten.
 - **Suche im Speicher:** `treffer_im_speicher(queryset, suchtext, *felder)` liefert die Kennungen der Zeilen eines
   schon eingegrenzten Querysets, deren entschlüsselte Felder den Suchtext enthalten.
 - **Nach einem Wechsel des Mandantenschlüssels** sind Blind-Indizes und abgeleitete Indizes mit dem alten
