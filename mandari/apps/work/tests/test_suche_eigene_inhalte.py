@@ -507,7 +507,7 @@ def test_melden_fuer_nach_queryset_update(org: Any, make_member: Any, settings: 
     person = make_member(org, ["tasks.view"])
     aufgabe = Task.objects.create(organization=org, title="Alt", created_by=person, visibility="organization")
     Event.objects.filter(type="work.content.changed").delete()
-    Task.objects.filter(pk=aufgabe.pk).update(title="Neu")
+    Task.objects.filter(pk=aufgabe.pk).update(status="done")  # verschlüsselte Felder nur über save()
     assert ereignisse.melden_fuer(Task, [aufgabe.pk]) == 1
     assert Event.objects.filter(type="work.content.changed", payload__object=str(aufgabe.pk)).count() == 1
     assert ereignisse.melden_fuer(SuchStand, [1]) == 0  # keine Quelle der Suche
