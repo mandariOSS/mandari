@@ -24,6 +24,7 @@ from apps.work.befehle._dienste import angabe
 from apps.work.faction import deletion, reihe
 from apps.work.faction.models import FactionMeetingSchedule
 from apps.work.faction.visibility import can_view_internal
+from apps.work.motions import organisationsfreigaben
 from apps.work.rahmen import NeueVorlageMixin
 from hub.commands import Ergebnis
 
@@ -109,6 +110,8 @@ class OrganizationSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         # Weitere Parteien (read-only wie die Kommunen: Die Zuordnung pflegt die Plattform über mandari-Admin und ERP;
         # andere Parteien der Plattform sieht die Organisation nicht)
         context["linked_parties"] = selectors.linked_parties(self.organization)
+        # Teilen mit anderen Organisationen (Issue #582): in der Suche der eigenen Partei auffindbar (Standard: ja)
+        context["in_parteisuche"] = organisationsfreigaben.in_parteisuche(self.organization)
         # Anmeldesicherheit (Issue #1230): alle Rollen mit ihrer Zwei-Faktor-Pflicht
         if einstellungen.ist_sicherheit(self.request):
             context["rollen_zweiter_faktor"] = selectors.roles_two_factor(self.organization)
@@ -121,6 +124,7 @@ class OrganizationSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
             "update_general": self._update_general,
             "update_contact": self._update_contact,
             "update_security": self._update_security,
+            "update_discoverability": self._update_discoverability,
         }.get(request.POST.get("action"))
         if aktion is not None:
             name, inhalt, erfolg, anlagen = aktion(request)
@@ -160,6 +164,16 @@ class OrganizationSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         # Ungesetzte Checkboxen fehlen im POST ganz; die Anwesenheit des Feldes genügt
         inhalt = {"require_2fa": "require_2fa" in request.POST}
         return stammdaten.SICHERHEIT, inhalt, "Anmeldesicherheit gespeichert.", {}
+
+    @staticmethod
+    def _update_discoverability(request) -> tuple[str, dict[str, Any], str, dict[str, Any]]:
+        inhalt = {"discoverable": "discoverable" in request.POST}
+        erfolg = (
+            "Ihre Organisation ist in der Suche der Partei auffindbar."
+            if inhalt["discoverable"]
+            else ("Ihre Organisation ist aus der Suche der Partei ausgetragen.")
+        )
+        return stammdaten.AUFFINDBAR, inhalt, erfolg, {}
 
 
 def _kennung(request, feld: str) -> str | None:
