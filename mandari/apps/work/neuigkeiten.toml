@@ -33,6 +33,13 @@
 [[eintrag]]
 datum = 2026-12-03
 version = ""
+bereich = "einstellungen"
+titel = "Sie entscheiden, ob Organisationen Ihrer Partei Sie beim Teilen finden."
+text = """Unter Einstellungen, Organisation, finden Sie bei „Kommune und Partei“ den Haken „In der Suche der Partei auffindbar“. Ohne ihn erscheint Ihre Organisation nicht mehr in der Suche anderer Organisationen Ihrer Partei; wer Ihren genauen Kurznamen kennt, kann weiter mit Ihnen teilen."""
+
+[[eintrag]]
+datum = 2026-12-03
+version = ""
 bereich = "kalender"
 titel = "Termine gleichen sich mit Ihrem Kalenderprogramm ab, in beide Richtungen."
 text = """Unter „Kalenderprogramme verbinden“ legen Sie für Ihr Handy oder Thunderbird einen Zugang an. Danach erscheinen Ihre Termine dort, und was Sie im Kalenderprogramm anlegen oder ändern, steht auch in mandari. Den Weg finden Sie im Profil beim Kalender-Abruf."""
