@@ -19,7 +19,7 @@ from django.apps import apps as django_apps
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.test import Client
+from django.test import Client, override_settings
 from django.urls import reverse
 
 from apps.accounts.admin import GDPRUserCreationForm
@@ -37,9 +37,13 @@ def _cache_leeren() -> Iterator[None]:
 
 
 def _altbestand(email: str) -> User:
-    """Konto mit gemischter Schreibweise, wie es vor dieser Regel gespeichert wurde (an ``save`` vorbei)."""
+    """
+    Konto mit gemischter Schreibweise, wie es vor dieser Regel gespeichert wurde (an ``save`` vorbei): Klartext ohne
+    Blind-Index, wie vor ``inhalte_verschluesseln`` (Issue #1696).
+    """
     konto = make_user(f"platzhalter-{User.objects.count()}@example.org")
-    User.objects.filter(pk=konto.pk).update(email=email)
+    with override_settings(FELDVERSCHLUESSELUNG=False):
+        User.objects.filter(pk=konto.pk).update(email=email, email_index=None)
     konto.refresh_from_db()
     return konto
 
@@ -181,7 +185,9 @@ def test_migration_stellt_den_bestand_um_und_laesst_paare_stehen(capsys: pytest.
     doppelt_b = _altbestand("DOPPELT@example.org")
 
     migration = importlib.import_module("apps.accounts.migrations.0012_email_kleinschreibung")
-    migration.lowercase_emails(django_apps, None)
+    # Die Migration lief vor der Verschlüsselung (#1696); mit den heutigen Modellen schreibt sie Klartext
+    with override_settings(FELDVERSCHLUESSELUNG=False):
+        migration.lowercase_emails(django_apps, None)
 
     adressen = dict(User.objects.values_list("pk", "email"))
     assert adressen[einzeln.pk] == "einzeln.konto@example.org"

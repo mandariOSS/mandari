@@ -12,9 +12,12 @@ Org-weite Sitzungsvorbereitung mit 5 Sektionen:
 
 import uuid
 
+from django.core.validators import URLValidator
 from django.db import models
 
+from apps.common.dateiverschluesselung import VerschluesseltesDateifeld
 from apps.common.encryption import EncryptedTextField, EncryptionMixin
+from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesTextfeld
 from apps.work.files import meeting_document_path
 
 
@@ -428,8 +431,8 @@ class AgendaSpeechNote(EncryptionMixin, models.Model):
     )
 
     # Phase 1: alte Felder behalten, werden in Phase 3 entfernt
-    title = models.CharField(max_length=200, blank=True, verbose_name="Titel")
-    content = models.TextField(blank=True, verbose_name="Redetext (alt)")
+    title = VerschluesseltesTextfeld(max_length=200, blank=True, verbose_name="Titel", einzeilig=True)
+    content = VerschluesseltesTextfeld(blank=True, verbose_name="Redetext (alt)")
     estimated_duration = models.PositiveIntegerField(default=0, verbose_name="Geschätzte Dauer (Sekunden)")
 
     # Neues verschlüsseltes Feld. Enthält seit dem Sitzungsvorbereitungs-Umbau
@@ -649,7 +652,7 @@ class AgendaItemNote(EncryptionMixin, models.Model):
 # =============================================================================
 
 
-class AgendaSupplementaryDocument(models.Model):
+class AgendaSupplementaryDocument(Mandantenbezug, models.Model):
     """
     Ergänzendes Dokument zu einem TOP (org-weit).
 
@@ -658,6 +661,9 @@ class AgendaSupplementaryDocument(models.Model):
     - file: Hochgeladene Datei (PDF, DOCX etc.)
     - oparl: Referenz auf ein OParl-Dokument aus dem RIS
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
 
     DOCUMENT_TYPE_CHOICES = [
         ("link", "Externer Link"),
@@ -715,15 +721,19 @@ class AgendaSupplementaryDocument(models.Model):
     )
 
     # Gemeinsame Felder
-    title = models.CharField(max_length=255, verbose_name="Titel")
-    description = models.TextField(blank=True, verbose_name="Beschreibung")
+    title = VerschluesseltesTextfeld(max_length=255, verbose_name="Titel", einzeilig=True)
+    description = VerschluesseltesTextfeld(blank=True, verbose_name="Beschreibung")
 
     # Für Links
-    url = models.URLField(blank=True, verbose_name="URL")
+    url = VerschluesseltesTextfeld(
+        max_length=200, blank=True, verbose_name="URL", einzeilig=True, validators=[URLValidator()]
+    )
 
     # Für Datei-Uploads
-    file = models.FileField(upload_to=meeting_document_path, blank=True, verbose_name="Datei")
-    filename = models.CharField(max_length=255, blank=True, verbose_name="Dateiname")
+    file = VerschluesseltesDateifeld(upload_to=meeting_document_path, blank=True, verbose_name="Datei")
+    # Eingepackter Datenschlüssel der Datei (Issue #1695, apps/common/dateiverschluesselung.py)
+    file_schluessel = models.BinaryField(null=True, blank=True, editable=False)
+    filename = VerschluesseltesTextfeld(max_length=255, blank=True, verbose_name="Dateiname", einzeilig=True)
     mime_type = models.CharField(max_length=100, blank=True, verbose_name="MIME-Typ")
     file_size = models.PositiveIntegerField(default=0, verbose_name="Dateigröße (Bytes)")
 

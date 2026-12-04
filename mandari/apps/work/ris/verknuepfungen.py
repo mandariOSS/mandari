@@ -55,6 +55,7 @@ from django.db import DatabaseError, IntegrityError, models, transaction
 from django.db.models.signals import post_save
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import fuer_update
 from hub.ris import neuveroeffentlichung as ris_neu
 from hub.ris.neuveroeffentlichung import (
     DateiKennung,
@@ -343,7 +344,7 @@ def _reste_pruefen(art: str, anker: RisAnker) -> None:
         felder: dict[str, Any] = {"zurueckgelassen": bleiben}
         if not bleiben:
             felder["frueherer_titel"] = ""
-        RisAnker.objects.filter(pk=anker.pk).update(**felder)
+        RisAnker.objects.filter(pk=anker.pk).update(**fuer_update(anker, felder))
 
 
 def _anker_pflegen(art: str, bericht: Bericht, jetzt: datetime) -> None:
@@ -628,7 +629,7 @@ def _bewerten(
         elif status == RisAnker.MEHRDEUTIG:
             bericht.mehrdeutig += 1
     _status_setzen(felder, anker, status, jetzt)
-    RisAnker.objects.filter(pk=anker.pk).update(**felder)
+    RisAnker.objects.filter(pk=anker.pk).update(**fuer_update(anker, felder))
 
 
 def _nach_umzug(anker: RisAnker, umhaengung: _Umhaengung, zuzug: Any, heute: Any, jetzt: datetime) -> None:
@@ -649,7 +650,7 @@ def _nach_umzug(anker: RisAnker, umhaengung: _Umhaengung, zuzug: Any, heute: Any
     else:
         # Gelöscht bzw. nicht mehr auf der Tagesordnung: Es hängt nur noch Zurückgelassenes daran.
         _status_setzen(felder, anker, RisAnker.ENTFALLEN, jetzt)
-    RisAnker.objects.filter(pk=anker.pk).update(**felder)
+    RisAnker.objects.filter(pk=anker.pk).update(**fuer_update(anker, felder))
 
 
 def _mit_zuzug(anker: RisAnker, zuordnung: Zuordnung, zuzug: Any, hier: Datensaetze, jetzt: datetime) -> None:
@@ -662,7 +663,7 @@ def _mit_zuzug(anker: RisAnker, zuordnung: Zuordnung, zuzug: Any, hier: Datensae
         reste = _vereinen(anker.zurueckgelassen, hier)
         felder.update(zurueckgelassen=reste, frueherer_titel=_titel(anker) if reste else anker.frueherer_titel)
     _status_setzen(felder, anker, RisAnker.AKTUELL, jetzt)
-    RisAnker.objects.filter(pk=anker.pk).update(**felder)
+    RisAnker.objects.filter(pk=anker.pk).update(**fuer_update(anker, felder))
 
 
 def _anwenden(
@@ -779,7 +780,7 @@ def _bestaetigen(entscheidungen: list[tuple[RisAnker, Zuordnung]], jetzt: dateti
         felder: dict[str, Any] = {"geprueft_am": jetzt, "bestaetigt_am": jetzt}
         if zuordnung.kennung is not None:
             felder["kennung"] = zuordnung.kennung.as_dict()
-        RisAnker.objects.filter(pk=anker.pk).update(**felder)
+        RisAnker.objects.filter(pk=anker.pk).update(**fuer_update(anker, felder))
 
 
 def _teil_anwenden(
@@ -1087,11 +1088,12 @@ def _festhalten(eintrag: RisNeuzuordnung, datensaetze: Datensaetze) -> None:
         organization_id=eintrag.organization_id, art=eintrag.art, objekt=eintrag.von
     ).first()
     if anker is not None:
-        RisAnker.objects.filter(pk=anker.pk).update(
-            zurueckgelassen=_vereinen(anker.zurueckgelassen, datensaetze),
-            frueherer_titel=anker.frueherer_titel or _titel(anker),
-            geprueft_am=None,
-        )
+        felder = {
+            "zurueckgelassen": _vereinen(anker.zurueckgelassen, datensaetze),
+            "frueherer_titel": anker.frueherer_titel or _titel(anker),
+            "geprueft_am": None,
+        }
+        RisAnker.objects.filter(pk=anker.pk).update(**fuer_update(anker, felder))
         return
     kennung = _kennungen(eintrag.art, [eintrag.von]).get(eintrag.von)
     RisAnker.objects.create(

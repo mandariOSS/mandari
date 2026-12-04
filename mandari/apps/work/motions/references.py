@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any, cast
 from django.db.models import QuerySet
 from django.urls import reverse
 
+from apps.common.feldverschluesselung import treffer_im_speicher
 from hub.ris import selectors as ris
 
 if TYPE_CHECKING:
@@ -122,13 +123,9 @@ def search_documents(motion: Motion, membership: Membership, query: str) -> list
     query = query.strip()
     if len(query) < MIN_QUERY_LENGTH:
         return []
-    candidates = (
-        _selectable(membership)
-        .exclude(pk=motion.pk)
-        .exclude(parent_motion=motion)
-        .filter(title__icontains=query)
-        .order_by("-updated_at")
-    )
+    candidates = _selectable(membership).exclude(pk=motion.pk).exclude(parent_motion=motion).order_by("-updated_at")
+    # Der Titel ist verschlüsselt (#1695): im Speicher suchen
+    candidates = candidates.filter(pk__in=treffer_im_speicher(candidates, query, "title", grenze=RESULT_LIMIT))
     return list(candidates[:RESULT_LIMIT])
 
 

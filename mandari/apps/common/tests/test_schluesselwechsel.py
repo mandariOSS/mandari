@@ -24,19 +24,29 @@ from cryptography.exceptions import InvalidTag
 from django.apps import apps
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import models
+from django.db.models.functions import Cast
 from django.test import override_settings
 from django.utils import timezone
 
 from apps.accounts.models import TwoFactorDevice, User
 from apps.accounts.services import TwoFactorService
-from apps.common import key_rotation
-from apps.common.crypto_registry import ENCRYPTED_FIELDS, EncryptedField, KeyKind
+from apps.common import feldverschluesselung, key_rotation
+from apps.common.crypto_registry import ENCRYPTED_FIELDS, EncryptedField, KeyKind, Speicherform
 from apps.common.encryption import TenantEncryption, aes_open, decode_master_key
 from apps.common.key_rotation import FieldReport, KeyRotation, RotationError, ScanResult, Status
-from apps.common.models import AISettings, SiteSettings, _decrypt_platform_secret, _encrypt_platform_secret
+from apps.common.models import (
+    AISettings,
+    Indexschluessel,
+    SiteSettings,
+    _decrypt_platform_secret,
+    _encrypt_platform_secret,
+)
 from apps.common.tests.factories import MembershipFactory, OrganizationFactory, UserFactory
 from apps.session.models import SessionMeeting, SessionOrganization, SessionPerson, SessionProtocol, SessionTenant
 from apps.tenants.models import Organization
+from apps.tresor.models import Personenschluessel
+from apps.tresor.router import tresor_datenbank
 from apps.work.faction.models import FactionMeeting, FactionProtocolEntry
 from apps.work.motions.models import Motion
 from apps.work.support.models import SupportTicket, SupportTicketMessage
@@ -180,7 +190,13 @@ def _roh() -> dict[str, list[tuple[str, bytes | None]]]:
     """Gespeicherte Bytes aller eingetragenen Felder (zum Vergleich vorher/nachher)."""
     ergebnis = {}
     for entry in ENCRYPTED_FIELDS:
-        zeilen = apps.get_model(entry.model)._base_manager.values_list("pk", entry.field)
+        manager = apps.get_model(entry.model)._base_manager
+        if entry.form is Speicherform.BINAER:
+            zeilen = list(manager.values_list("pk", entry.field))
+        else:
+            # Transparent verschlüsselte Felder: den gespeicherten Text, nicht den beim Laden entschlüsselten Wert
+            roh = manager.annotate(_roh=Cast(entry.field, output_field=models.TextField()))
+            zeilen = [(pk, wert.encode() if wert is not None else None) for pk, wert in roh.values_list("pk", "_roh")]
         ergebnis[entry.label] = sorted((str(pk), bytes(wert) if wert is not None else None) for pk, wert in zeilen)
     return ergebnis
 
@@ -197,6 +213,14 @@ def _befehl(*args: str) -> str:
 
 @pytest.fixture
 def bestand() -> Iterator[tuple[Bestand, dict[str, str]]]:
+    # Indexschlüssel der Konto-Adressen (#1696) unter dem Hauptschlüssel des Tests neu anlegen: Die Migration packt ihn
+    # mit dem Schlüssel der Testumgebung ein, und ein im Prozess gemerkter stammte aus einem anderen Test
+    Indexschluessel.objects.all().delete()
+    feldverschluesselung._indexschluessel.clear()
+    # Tresor-Schlüssel, die ein anderer Test im selben Prozess außerhalb seiner Testtransaktion hinterlassen hat, sind
+    # mit dem Hauptschlüssel der Testumgebung eingepackt und unter ALT unlesbar; der Wechsel bräche zu Recht ab. Die
+    # Löschung gilt nur in der Transaktion dieses Tests (#1696).
+    Personenschluessel.objects.using(tresor_datenbank()).all().delete()
     with _nur(ALT):
         b = _anlegen()
         erwartet = _lesen(b)
@@ -233,7 +257,17 @@ def test_wechsel_erfasst_jede_schluesselart(bestand: tuple[Bestand, dict[str, st
     assert not Organization.objects.get(pk=b.org.pk).encryption_key_previous
     assert not SessionTenant.objects.get(pk=b.mandant.pk).encryption_key_previous
     assert scan.count(Status.PREVIOUS, Status.PLAINTEXT, Status.UNREADABLE) == 0
-    assert scan.count(Status.CURRENT) == len(erwartet) + 2  # dazu die beiden Mandantenschlüssel
+    # Jeder gespeicherte Geheimtext ist erfasst: der Bestand, die beiden Mandantenschlüssel und alles, was beim Anlegen
+    # sonst verschlüsselt entsteht (Titel, Namen, Rollen …, #1695). Personenschlüssel wechseln hier nicht mit.
+    roh = _roh()
+    gespeichert = sum(
+        1
+        for entry in ENCRYPTED_FIELDS
+        if entry.kind is not KeyKind.PERSON and entry.form is not Speicherform.DATEI
+        for _pk, wert in roh[entry.label]
+        if wert and (entry.form is Speicherform.BINAER or b"enc:v1:" in wert)
+    )
+    assert scan.count(Status.CURRENT) == gespeichert >= len(erwartet) + 2
 
     # Weder alter Hauptschlüssel noch alte Mandantenschlüssel öffnen noch irgendetwas
     alt_master = decode_master_key(ALT)

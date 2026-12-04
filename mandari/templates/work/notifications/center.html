@@ -1,5 +1,5 @@
 {% extends "work/base_work.html" %}
-{% load humanize %}
+{% load zeitangaben %}
 
 {% block page_title %}Benachrichtigungen{% endblock %}
 
@@ -75,7 +75,7 @@
                                     {{ notification.message }}
                                 </p>
                                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-xs text-gray-500 dark:text-gray-400">
-                                    <span>{{ notification.created_at|naturaltime }}</span>
+                                    <span>{{ notification.created_at|relativzeit }}</span>
                                     {% if notification.actor %}
                                     <span class="max-sm:hidden">&middot;</span>
                                     <span class="min-w-0 wrap-break-word">Von {{ notification.actor.user.display_name|default:notification.actor.user.email }}</span>

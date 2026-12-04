@@ -164,7 +164,9 @@ class MotionTypeListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["active_nav"] = "organization"
         context["settings_tab"] = "types"
 
-        context["types"] = MotionType.objects.filter(organization=self.organization).order_by("sort_order", "name")
+        context["types"] = MotionType.objects.filter(organization=self.organization).order_by(
+            "sort_order", "created_at"
+        )
 
         return context
 
@@ -259,7 +261,7 @@ class TopicListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
     def get_context_data(self, **kwargs):
         from apps.tenants.models import Topic
         from apps.work.tasks.models import TaskLabel
-        from apps.work.tasks.selectors import labels_for_organization
+        from apps.work.tasks.selectors import labels_nach_name
 
         darf_themen = self._darf("organization.edit")
         if not darf_themen and not self.neue_ansicht():
@@ -272,7 +274,7 @@ class TopicListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["topics"] = Topic.objects.filter(organization=self.organization) if darf_themen else []
         context["color_choices"] = Topic.COLOR_CHOICES
         if context["darf_labels"]:
-            context["labels"] = labels_for_organization(self.organization)
+            context["labels"] = labels_nach_name(self.organization)
             context["label_farben"] = TaskLabel.COLOR_CHOICES
         return context
 
@@ -397,7 +399,7 @@ class MotionTemplateListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["templates"] = (
             MotionTemplate.objects.filter(organization=self.organization)
             .select_related("motion_type", "letterhead")
-            .order_by("-is_default", "name")
+            .order_by("-is_default", "created_at")
         )
 
         return context
@@ -506,7 +508,7 @@ class LetterheadListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["settings_tab"] = "letterheads"
 
         context["letterheads"] = OrganizationLetterhead.objects.filter(organization=self.organization).order_by(
-            "-is_default", "name"
+            "-is_default", "created_at"
         )
 
         return context

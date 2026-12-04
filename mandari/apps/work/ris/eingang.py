@@ -21,9 +21,9 @@ Grenzen:
   ist: DMARC für die Absenderdomain bestanden oder eine gültige DKIM-Signatur der Absenderdomain. Alles andere fällt
   weg, ohne Antwort. Höchstens ``MAX_JE_TAG`` Anfragen je
   Organisation und ``MAX_JE_PERSON`` je Person und Tag, Nachrichten bis ``MAX_GROESSE`` Bytes.
-* **Nur die Person, die weitergeleitet hat**, sieht die Anfrage. Nach dem Entwurf oder auf „Verwerfen“ ist sie gelöscht,
-  sonst nach ``AUFBEWAHRUNG_TAGE`` Tagen. Im Postfach löscht der Abruf jede bearbeitete Nachricht; das Postfach muss
-  deshalb allein diesem Zweck dienen.
+* **Nur die Person, die weitergeleitet hat**, sieht die Anfrage. Nach dem Entwurf oder auf „Verwerfen“ ist sie gelöscht.
+  Nach ``AUFBEWAHRUNG_TAGE`` Tagen zeigt die Seite sie nicht mehr, gelöscht wird sie beim nächsten Lauf des Zeitplans.
+  Im Postfach löscht der Abruf jede bearbeitete Nachricht; das Postfach muss deshalb allein diesem Zweck dienen.
 """
 
 from __future__ import annotations
@@ -118,10 +118,13 @@ def adresse(eingang: Any) -> str:
 
 
 def kennung_aus(empfaenger: str) -> uuid.UUID | None:
-    """Kennung aus einer Empfängeradresse, wenn sie zum Eingang gehört; sonst ``None``."""
+    """
+    Kennung aus einer Empfängeradresse, wenn sie zum Eingang gehört; sonst ``None``. Getrennt wird am letzten
+    Pluszeichen: Die Adresse des Postfachs darf selbst eins enthalten (``anfragen+work@…``).
+    """
     lokal, domain = _basis()
     name, _at, ziel = empfaenger.strip().lower().partition("@")
-    basis, plus, kennung = name.partition("+")
+    basis, plus, kennung = name.rpartition("+")
     if ziel != domain or basis != lokal or not plus or not re.fullmatch(r"[0-9a-f]{32}", kennung):
         return None
     return uuid.UUID(hex=kennung)
@@ -295,13 +298,15 @@ def bereinigen(text: str) -> str:
 
 def _mitglied(organization: Any, absender: str) -> Any:
     """Aktive Mitgliedschaft (kein Gast) mit dieser Adresse, sonst ``None``."""
+    from apps.accounts.models import User
     from apps.tenants.models import Membership
 
     if not absender:
         return None
+    # Die Adresse des Kontos ist mit dem Personenschlüssel verschlüsselt (#1696): über ihren Blind-Index gesucht
     return (
         Membership.objects.filter(
-            organization=organization, user__email__iexact=absender, is_active=True, is_guest=False
+            organization=organization, user__in=User.objects.mit_email(absender), is_active=True, is_guest=False
         )
         .select_related("user")
         .first()
@@ -346,14 +351,16 @@ def verarbeiten(nachricht: EmailMessage, bericht: Bericht, *, now: datetime | No
     if not text:
         bericht.ablehnen("ohne Text")
         return
-    kennung = str(nachricht.get("Message-ID") or "").strip() or f"{absender}|{text[:500]}"
+    betreff = bereinigen(_BETREFF_VORSATZ.sub("", " ".join(str(nachricht.get("Subject") or "").split()))[:MAX_BETREFF])
+    # Ohne Message-ID: Absender, Betreff und ganzer Text. Dieselbe Nachricht noch einmal bleibt ein Duplikat, zwei
+    # Anfragen mit gleichem Anfang nicht.
+    kennung = str(nachricht.get("Message-ID") or "").strip() or f"{absender}|{betreff}|{text}"
     anfrage: Any = EingegangeneAnfrage(
         organization=eingang.organization,
         weitergeleitet_von=mitglied,
         nachricht=uuid.UUID(bytes=hashlib.sha256(kennung.encode("utf-8", "replace")).digest()[:16]),
     )
-    betreff = _BETREFF_VORSATZ.sub("", " ".join(str(nachricht.get("Subject") or "").split()))[:MAX_BETREFF]
-    anfrage.set_betreff_encrypted(bereinigen(betreff) or "Ohne Betreff")
+    anfrage.set_betreff_encrypted(betreff or "Ohne Betreff")
     anfrage.set_text_encrypted(text)
     try:
         with transaction.atomic():
@@ -387,12 +394,19 @@ def _benachrichtigen(anfrage: Any) -> None:
 # --- Abruf und Aufräumen -----------------------------------------------------------------------------------
 
 
+def _frist(now: datetime | None = None) -> datetime:
+    """Was vor diesem Zeitpunkt einging, ist abgelaufen."""
+    return (now or timezone.now()) - timedelta(days=AUFBEWAHRUNG_TAGE)
+
+
 def aufraeumen(now: datetime | None = None) -> int:
-    """Eingegangene Anfragen nach ``AUFBEWAHRUNG_TAGE`` löschen; liefert ihre Zahl."""
+    """
+    Eingegangene Anfragen nach ``AUFBEWAHRUNG_TAGE`` löschen; liefert ihre Zahl. Das geschieht beim nächsten Lauf von
+    ``befehl:anfragen_abholen`` nach Ablauf der Frist; schon ab Ablauf zeigt und übernimmt die Seite sie nicht mehr.
+    """
     from .models import EingegangeneAnfrage
 
-    grenze = (now or timezone.now()) - timedelta(days=AUFBEWAHRUNG_TAGE)
-    geloescht, _arten = EingegangeneAnfrage.objects.filter(eingegangen_am__lt=grenze).delete()
+    geloescht, _arten = EingegangeneAnfrage.objects.filter(eingegangen_am__lt=_frist(now)).delete()
     return geloescht
 
 
@@ -493,33 +507,51 @@ class Eintrag:
     eingegangen_am: datetime
 
 
+def _eigene(membership: Any) -> Any:
+    """Eigene weitergeleitete Anfragen der Person, die noch nicht abgelaufen sind."""
+    from .models import EingegangeneAnfrage
+
+    return EingegangeneAnfrage.objects.filter(
+        organization=membership.organization, weitergeleitet_von=membership, eingegangen_am__gte=_frist()
+    ).select_related("organization")
+
+
+def _betreff(anfrage: Any) -> str:
+    """Betreff für die Liste; ein nicht entschlüsselbarer verhindert die Seite nicht (verwerfen lässt er sich)."""
+    from apps.common.encryption import DecryptionError
+
+    try:
+        return cast(str, anfrage.get_betreff_decrypted()) or "Ohne Betreff"
+    except DecryptionError:
+        logger.warning("Eingang für Anfragen: Betreff von %s nicht lesbar", anfrage.pk)
+        return "Betreff nicht lesbar"
+
+
 def offene(membership: Any) -> list[Eintrag]:
     """
     Weitergeleitete Anfragen der Person, neueste zuerst (nur Betreff und Zeitpunkt). Alle: Mehr als ``MAX_JE_PERSON``
     je Tag über ``AUFBEWAHRUNG_TAGE`` Tage kann es nicht geben, und jede muss sich verwerfen lassen.
     """
-    from .models import EingegangeneAnfrage
-
     return [
-        Eintrag(
-            id=str(a.pk),
-            betreff=cast(Any, a).get_betreff_decrypted() or "Ohne Betreff",
-            eingegangen_am=a.eingegangen_am,
-        )
-        for a in EingegangeneAnfrage.objects.filter(
-            organization=membership.organization, weitergeleitet_von=membership
-        ).select_related("organization")[: MAX_JE_PERSON * AUFBEWAHRUNG_TAGE]
+        Eintrag(id=str(a.pk), betreff=_betreff(a), eingegangen_am=a.eingegangen_am)
+        for a in _eigene(membership)[: MAX_JE_PERSON * AUFBEWAHRUNG_TAGE]
     ]
 
 
 def zum_uebernehmen(membership: Any, kennung: str) -> tuple[str, str] | None:
-    """Text einer eigenen weitergeleiteten Anfrage für das Formular: (Kennung, Text). Fremde, Unbekannte: ``None``."""
+    """
+    Text einer eigenen weitergeleiteten Anfrage für das Formular: (Kennung, Text). Fremde, unbekannte, abgelaufene
+    und nicht entschlüsselbare: ``None``.
+    """
+    from apps.common.encryption import DecryptionError
+
     from .models import EingegangeneAnfrage
 
     try:
-        anfrage = EingegangeneAnfrage.objects.select_related("organization").get(
-            pk=kennung, organization=membership.organization, weitergeleitet_von=membership
-        )
+        anfrage = _eigene(membership).get(pk=kennung)
+        return str(anfrage.pk), cast(Any, anfrage).get_text_decrypted() or ""
     except (EingegangeneAnfrage.DoesNotExist, ValueError, ValidationError):
         return None
-    return str(anfrage.pk), cast(Any, anfrage).get_text_decrypted() or ""
+    except DecryptionError:
+        logger.warning("Eingang für Anfragen: Text von %s nicht lesbar", kennung)
+        return None

@@ -34,6 +34,7 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.common.api.idempotency import FORM_FIELD
+from apps.common.feldverschluesselung import aktualisieren_oder_anlegen
 from apps.common.tests.factories import UserFactory
 from apps.events.models import Event
 from apps.session import befehle
@@ -114,8 +115,12 @@ class Kasse:
         return SessionAttendance.objects.create(meeting=sitzung, person=person, status="present")
 
     def pauschale(self, name: str, *, iban: str = IBAN) -> SessionPersonMonthlyRate:
-        rate = SessionMonthlyRate.objects.get_or_create(
-            tenant=self.tenant, name="Fraktionsvorsitz", defaults={"amount": Decimal("150.00")}
+        rate = aktualisieren_oder_anlegen(
+            SessionMonthlyRate.objects,
+            "name",
+            "Fraktionsvorsitz",
+            tenant=self.tenant,
+            defaults={"amount": Decimal("150.00")},
         )[0]
         person = SessionPerson.objects.create(tenant=self.tenant, given_name="P", family_name=name)
         if iban:

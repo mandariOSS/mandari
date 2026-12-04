@@ -1807,7 +1807,7 @@ from .models import Bookmark
 class BookmarkAdmin(NoAddAdminMixin, ModelAdmin):
     list_display = ["user", "entity_type", "entity_id", "created_at"]
     list_filter = ["entity_type", "created_at"]
-    search_fields = ["user__email", "entity_id"]
+    search_fields = ["entity_id"]  # Adresse verschlüsselt (#1696)
     readonly_fields = ["id", "created_at"]
     ordering = ["-created_at"]
     list_per_page = 50

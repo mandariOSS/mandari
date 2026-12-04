@@ -14,7 +14,7 @@
       "layers": [
         "apps.session : apps.work : (apps.portal)",
         "hub : insight_core : insight_ai : insight_search : insight_sync",
-        "apps.events : apps.common : apps.accounts : apps.tenants : apps.provisioning"
+        "apps.events : apps.common : apps.accounts : apps.tenants : apps.provisioning : apps.tresor"
       ]
     },
     "module-unabhaengig": {

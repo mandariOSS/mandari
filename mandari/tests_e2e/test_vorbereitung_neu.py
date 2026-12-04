@@ -19,6 +19,7 @@ from typing import Any
 import pytest
 from playwright.sync_api import expect
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.management.commands.setup_demo_environment import _minimal_pdf
 from apps.work.meetings.models import AgendaItemPosition, AgendaPrivateNote
 from apps.work.tasks.models import Task
@@ -333,7 +334,9 @@ class TestVorbereitungNeu:
         expect(eintrag).to_contain_text("fällig 19.10.2026")
         expect(page.get_by_role("tab", name="Aufgaben")).to_contain_text("1")
 
-        task = Task.objects.get(title="Rückfrage an die Verwaltung stellen")
+        task = Task.objects.get(
+            pk__in=pks_wo(Task.objects.filter(), "title", lambda w: w == "Rückfrage an die Verwaltung stellen")
+        )
         assert task.related_agenda_item_id == top.id
         assert task.related_meeting_id == meeting.id
         assert task.assigned_to_id == admin.id

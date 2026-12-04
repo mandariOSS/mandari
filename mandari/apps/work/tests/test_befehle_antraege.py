@@ -29,6 +29,7 @@ from django.utils import timezone
 from apps.accounts.oidc import catalog
 from apps.accounts.tests import oidc_hilfen as h
 from apps.accounts.tests.test_login_2fa import enable_2fa
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.tests.factories import MembershipFactory, OrganizationFactory, UserFactory
 from apps.tenants.models import Topic
 from apps.work import befehle
@@ -215,7 +216,8 @@ class Fall:
 
 
 def _neu(modell: Any, **filter: Any) -> Callable[[Welt], bool]:
-    return lambda w: modell.objects.filter(**filter).exists()
+    # filtern(): verschlüsselte Felder (#1695) werden nach dem Laden verglichen
+    return lambda w: filtern(modell.objects, **filter).exists()
 
 
 def _weg(name: str) -> Callable[[Welt], bool]:
@@ -238,7 +240,13 @@ FAELLE = [
         antraege.ANLEGEN,
         lambda w: {"title": "Neuer Antrag", "folder": w.k("ordner")},
         lambda w: (_url(w, "document_create"), {"title": "Neuer Antrag", "folder": w.k("ordner")}),
-        lambda w: Motion.objects.filter(title="Neuer Antrag", folder=w.ordner, author=w.vorstand).exists(),
+        lambda w: Motion.objects.filter(
+            folder=w.ordner,
+            author=w.vorstand,
+            pk__in=pks_wo(
+                Motion.objects.filter(folder=w.ordner, author=w.vorstand), "title", lambda w: w == "Neuer Antrag"
+            ),
+        ).exists(),
         status=302,
     ),
     Fall(
@@ -369,7 +377,7 @@ FAELLE = [
             _url(w, "document_checklist", motion_id=w.dokument.pk),
             {"action": "add", "title": "Deckung prüfen"},
         ),
-        lambda w: w.dokument.checklist_items.filter(title="Deckung prüfen", position=1).exists(),
+        lambda w: filtern(w.dokument.checklist_items, title="Deckung prüfen", position=1).exists(),
     ),
     Fall(
         antrag_details.PUNKT_UMSCHALTEN,
@@ -480,7 +488,11 @@ FAELLE = [
             _url(w, "document_folder_update", folder_id=w.ordner2.pk),
             {"name": "Umbenannt", "parent": w.k("ordner")},
         ),
-        lambda w: DocumentFolder.objects.filter(pk=w.ordner2.pk, name="Umbenannt", parent=w.ordner).exists(),
+        lambda w: DocumentFolder.objects.filter(
+            pk__in=pks_wo(
+                DocumentFolder.objects.filter(pk=w.ordner2.pk, parent=w.ordner), "name", lambda w: w == ("Umbenannt")
+            )
+        ).exists(),
         status=302,
     ),
     Fall(
@@ -570,7 +582,11 @@ FAELLE = [
             {"name": "Antrag an den Rat", "letterhead": w.k("briefkopf"), "is_active": "on"},
         ),
         lambda w: MotionTemplate.objects.filter(
-            pk=w.vorlage.pk, name="Antrag an den Rat", letterhead=w.briefkopf
+            pk__in=pks_wo(
+                MotionTemplate.objects.filter(pk=w.vorlage.pk, letterhead=w.briefkopf),
+                "name",
+                lambda w: w == ("Antrag an den Rat"),
+            )
         ).exists(),
         status=302,
     ),
@@ -858,7 +874,7 @@ def test_access_token_und_pruefprotokoll(welt: Welt) -> None:
 
 def test_oberflaeche_im_pruefprotokoll(welt: Welt, client_for: Any) -> None:
     client_for(welt.vorstand.user).post(_url(welt, "document_folder_create"), {"name": "Neu"})
-    ordner = DocumentFolder.objects.get(name="Neu")
+    ordner = DocumentFolder.objects.get(pk__in=pks_wo(DocumentFolder.objects.filter(), "name", lambda w: w == ("Neu")))
     eintrag = FactionAuditLog.objects.get(organization=welt.org, object_id=ordner.pk, action="create")
     assert eintrag.changes == {"weg": "oberflaeche"}
 

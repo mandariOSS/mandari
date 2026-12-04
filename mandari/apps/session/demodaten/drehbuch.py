@@ -26,7 +26,9 @@ from django.core.management.base import CommandError
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.common.demo_daten import DEMO_SESSION_SLUG, DEMO_START_DATE, DEMO_USERS
+from apps.common.feldverschluesselung import pks_mit
 from apps.session.models import (
     SessionAgendaItem,
     SessionAllowance,
@@ -274,7 +276,9 @@ def demo_mandant() -> SessionTenant | None:
 
 def zugang(mandant: SessionTenant, key: str) -> SessionUser:
     """Zugang des Demo-Kontos ``key`` (``DEMO_USERS``) im Mandanten; fehlt er, ist die Basisdemo unvollständig."""
-    gefunden = SessionUser.objects.filter(tenant=mandant, user__email=DEMO_USERS[key]["email"]).first()
+    gefunden = SessionUser.objects.filter(
+        tenant=mandant, user__email_index=User.objects.email_index(DEMO_USERS[key]["email"])
+    ).first()
     if gefunden is None:
         raise CommandError(
             f"Demo-Nutzer {DEMO_USERS[key]['email']} fehlt im Mandanten {mandant.slug} – "
@@ -426,7 +430,9 @@ def gruppe_einrichten(
 
 def einreichungs_token(mandant: SessionTenant, verwaltung: SessionUser) -> str:
     """Einreichungs-Token für den Mandanten neu ausstellen (ein früheres entfällt); liefert den Klartext."""
-    SessionAPIToken.objects.filter(tenant=mandant, name=TOKEN_NAME).delete()
+    SessionAPIToken.objects.filter(
+        pk__in=pks_mit(SessionAPIToken.objects.filter(tenant=mandant), "name", [TOKEN_NAME])
+    ).delete()
     _token, roh = SessionAPIToken.create_token(
         mandant,
         TOKEN_NAME,
@@ -909,7 +915,9 @@ def drehbuch_entfernen(mandant_a: SessionTenant) -> tuple[int, int, int]:
     Veröffentlichung). Liefert die Zahl der gelöschten Token, Sitzungen (mit abhängigen) und Vorlagen (mit
     Beratungsfolge).
     """
-    token, _ = SessionAPIToken.objects.filter(tenant=mandant_a, name=TOKEN_NAME).delete()
+    token, _ = SessionAPIToken.objects.filter(
+        pk__in=pks_mit(SessionAPIToken.objects.filter(tenant=mandant_a), "name", [TOKEN_NAME])
+    ).delete()
     sitzungen = SessionMeeting.objects.filter(tenant=mandant_a, name__in=DREHBUCH_SITZUNGEN)
     # Die Drehbuch-Niederschrift ist genehmigt (Issue #318); das Aufräumen der Präsentation ist
     # Datenpflege und löscht die Sitzung ausdrücklich mit (Sperre bei Sammel-Löschen, Issue #427).

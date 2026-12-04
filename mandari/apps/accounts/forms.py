@@ -142,17 +142,19 @@ class PasswordResetForm(DjangoPasswordResetForm):
     def get_users(self, email: str) -> Any:
         """
         Wie Django (aktive Konten mit Passwort), dazu Konten ohne Passwort, für die ein Fachmodul es erlaubt: etwa
-        Konten eines Anmeldedienstes, nachdem der Mandant ihn abgeschaltet hat (Issue #95).
+        Konten eines Anmeldedienstes, nachdem der Mandant ihn abgeschaltet hat (Issue #95). Gesucht wird über den
+        Blind-Index der Adresse: Sie ist mit dem Personenschlüssel verschlüsselt (#1696), ``email__iexact`` in der
+        Datenbank fände nichts.
         """
+        from django.contrib.auth import get_user_model
+        from django.contrib.auth.forms import _unicode_ci_compare
+
         from . import anbindungen
 
-        yield from super().get_users(email)
-        for user in User.objects.filter(email__iexact=email, is_active=True):
-            if (
-                not user.has_usable_password()
-                and user.email.lower() == email.lower()
-                and anbindungen.passwort_setzen_erlaubt(user)
-            ):
+        for user in get_user_model()._default_manager.mit_email(email).filter(is_active=True):
+            if not _unicode_ci_compare(email, user.email):
+                continue
+            if user.has_usable_password() or anbindungen.passwort_setzen_erlaubt(user):
                 yield user
 
     def send_mail(

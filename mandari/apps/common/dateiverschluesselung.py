@@ -1,0 +1,174 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Verschlüsselte Dateien einer Organisation (Issue #1695, Schritt 3).
+
+Jede Datei bekommt einen eigenen Datenschlüssel (Umschlag): Der Inhalt liegt im Datei- bzw. Objektspeicher als
+``MAGIE ‖ AES-256-GCM(Datenschlüssel, Inhalt)``; der Datenschlüssel steht, eingepackt mit dem Mandantenschlüssel, in
+einer Binärspalte neben dem Dateifeld (``<feld>_schluessel``). Damit
+
+- ist ein entwendeter Datei- oder Objektspeicher ohne Datenbank und Hauptschlüssel wertlos,
+- erfasst der Schlüsselwechsel (``rotate_encryption``) die Dateien, ohne sie neu zu schreiben: Nur die eingepackten
+  Datenschlüssel in der Datenbank wechseln (die Spalte steht im Verzeichnis wie jedes Binärfeld),
+- bleibt eine Datei an ihr Feld gebunden (Feld als zusätzliche authentifizierte Daten).
+
+Lesen über das Feld (``instanz.datei.open("rb")``, ``.read()``, ``.chunks()``) liefert Klartext, auch für Dateien aus
+der Zeit vor der Umstellung (ohne ``MAGIE``). Schreiben über das Feld (Upload, ``FieldFile.save``) verschlüsselt. Wer
+am Feld vorbei direkt in den Speicher schreibt (``storage.save``), schreibt Klartext; den stellt
+``manage.py dateien_verschluesseln`` um.
+"""
+
+from __future__ import annotations
+
+import io
+import logging
+import os
+from typing import Any, cast
+
+from django.conf import settings
+from django.core.files.base import ContentFile, File
+from django.db import models
+from django.db.models.fields.files import FieldFile
+
+from apps.common.encryption import DecryptionError, TenantEncryption, aes_open, aes_seal
+
+logger = logging.getLogger(__name__)
+
+#: Kennzeichen einer verschlüsselten Datei
+MAGIE = b"MANDARI-ENC1\n"
+
+#: Endung der Spalte mit dem eingepackten Datenschlüssel
+SCHLUESSEL_ENDUNG = "_schluessel"
+
+
+def _zusatzdaten(feld: str) -> bytes:
+    return f"mandari-datei-v1|{feld}".encode()
+
+
+def ist_verschluesselt(daten: bytes) -> bool:
+    return daten.startswith(MAGIE)
+
+
+def inhalt_verschluesseln(datenschluessel: bytes, feld: str, daten: bytes) -> bytes:
+    return MAGIE + aes_seal(datenschluessel, daten, _zusatzdaten(feld))
+
+
+class DateiNichtLesbarError(OSError):
+    """
+    Verschlüsselte Datei nicht lesbar (Schlüssel fehlt oder passt nicht, Inhalt verändert oder ersetzt). Eine
+    ``OSError``: Auslieferung und Verarbeitung behandeln sie wie eine fehlende Datei (404 statt 500).
+    """
+
+
+def inhalt_entschluesseln(datenschluessel: bytes, feld: str, daten: bytes) -> bytes:
+    from cryptography.exceptions import InvalidTag
+
+    if not ist_verschluesselt(daten):
+        raise DateiNichtLesbarError(f"{feld}: Datei ohne Kennzeichen, obwohl ein Datenschlüssel gesetzt ist")
+    try:
+        return aes_open(datenschluessel, memoryview(daten)[len(MAGIE) :].tobytes(), _zusatzdaten(feld))
+    except (InvalidTag, ValueError):
+        raise DateiNichtLesbarError(
+            f"{feld}: Datei nicht lesbar (Schlüssel passt nicht oder Inhalt verändert)"
+        ) from None
+
+
+class VerschluesselteDatei(FieldFile):
+    """``FieldFile``, das beim Speichern verschlüsselt und beim Lesen entschlüsselt."""
+
+    field: VerschluesseltesDateifeld
+
+    # --- Schreiben -------------------------------------------------------------------------------------------------
+
+    def save(self, name: str, content: Any, save: bool = True) -> None:
+        if getattr(settings, "FELDVERSCHLUESSELUNG", True):
+            if hasattr(content, "seek"):
+                content.seek(0)
+            daten = content.read()
+            if isinstance(daten, str):
+                daten = daten.encode("utf-8")
+            datenschluessel = os.urandom(32)
+            eingepackt = self.field.einpacken(self.instance, datenschluessel)
+            content = ContentFile(inhalt_verschluesseln(datenschluessel, self.field.feldname, daten), name=name)
+            setattr(self.instance, self.field.schluessel_attname, eingepackt)
+        else:
+            setattr(self.instance, self.field.schluessel_attname, None)
+        super().save(name, content, save)
+
+    # --- Lesen -----------------------------------------------------------------------------------------------------
+
+    def _klartext(self) -> File[bytes]:
+        """
+        Ob entschlüsselt wird, entscheidet die Schlüsselspalte, nicht der Dateianfang: Ist ein Datenschlüssel gesetzt,
+        muss die Datei verschlüsselt und unverändert sein. Wer im Speicher eine Datei durch Klartext ersetzt, bekommt
+        keine Auslieferung. Ohne Datenschlüssel ist die Datei Altbestand im Klartext.
+        """
+        cast(Any, self)._require_file()  # FieldFile: Fehler ohne Datei
+        with self.storage.open(cast(str, self.name), "rb") as roh:
+            daten = roh.read()
+        eingepackt = getattr(self.instance, self.field.schluessel_attname, None)
+        if eingepackt:
+            try:
+                datenschluessel = self.field.auspacken(self.instance, bytes(eingepackt))
+            except DecryptionError:
+                logger.error("Datenschlüssel einer Datei nicht lesbar", extra={"feld": self.field.feldname})
+                raise DateiNichtLesbarError(f"{self.field.feldname}: Datenschlüssel nicht lesbar") from None
+            daten = inhalt_entschluesseln(datenschluessel, self.field.feldname, daten)
+        return File(io.BytesIO(daten), name=self.name)
+
+    def _get_file(self) -> Any:
+        if getattr(self, "_file", None) is None:
+            self._file = self._klartext()
+        return self._file
+
+    def _set_file(self, file: Any) -> None:
+        self._file = file
+
+    def _del_file(self) -> None:
+        del self._file
+
+    file = property(_get_file, _set_file, _del_file)
+
+    def open(self, mode: str | None = "rb", *args: Any, **kwargs: Any) -> VerschluesselteDatei:
+        mode = mode or "rb"
+        if "w" in mode or "a" in mode or "+" in mode:
+            raise ValueError("Verschlüsselte Dateien werden über save() geschrieben, nicht über open().")
+        if getattr(self, "_file", None) is None or getattr(self._file, "closed", False):
+            self._file = self._klartext()
+        else:
+            self._file.seek(0)
+        return self
+
+
+class VerschluesseltesDateifeld(models.FileField):
+    """
+    Dateifeld mit Umschlag je Datei. Braucht im selben Modell die Spalte ``<name>_schluessel`` (``BinaryField``,
+    nullbar) **nach** dem Dateifeld und den Mandanten über ``get_encryption_organization()``.
+    """
+
+    attr_class = VerschluesselteDatei
+    description = "Datei, verschlüsselt mit einem Datenschlüssel je Datei"
+
+    model: type[models.Model]
+    name: str
+
+    @property
+    def feldname(self) -> str:
+        return f"{self.model._meta.label}.{self.name}"
+
+    @property
+    def schluessel_attname(self) -> str:
+        return f"{self.attname}{SCHLUESSEL_ENDUNG}"
+
+    def _verschluesselung(self, instance: models.Model) -> TenantEncryption:
+        hole = getattr(instance, "get_encryption_organization", None)
+        mandant = hole() if callable(hole) else None
+        if mandant is None:
+            raise ValueError(f"{self.feldname}: kein Mandant – get_encryption_organization() fehlt oder ist leer.")
+        return TenantEncryption(mandant)
+
+    def einpacken(self, instance: models.Model, datenschluessel: bytes) -> bytes:
+        """Datenschlüssel mit dem Mandantenschlüssel einpacken (Format der Binärfelder, ``rotate_encryption``)."""
+        return self._verschluesselung(instance).encrypt_bytes(datenschluessel)
+
+    def auspacken(self, instance: models.Model, eingepackt: bytes) -> bytes:
+        return self._verschluesselung(instance).decrypt_bytes(eingepackt)

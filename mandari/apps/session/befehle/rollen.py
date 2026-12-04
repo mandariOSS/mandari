@@ -18,6 +18,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from typing import Any, Final
 
+from apps.common.feldverschluesselung import filtern
 from hub.commands import CommandError, HandlerResult
 
 from ..models import SessionRole, SessionUser
@@ -92,10 +93,11 @@ def _speichern(kontext: Kontext, rolle: SessionRole | None) -> HandlerResult:
     if not name:
         raise CommandError.rule("Bitte einen Rollennamen angeben.", "name")
     # Rollennamen sind je Mandant eindeutig, beim Anlegen wie beim Umbenennen
-    gleichnamig = SessionRole.objects.filter(tenant=kontext.tenant, name=name)
+    # Der Name ist verschlüsselt (#1695): verglichen wird nach dem Laden
+    gleichnamig = SessionRole.objects.filter(tenant=kontext.tenant)
     if rolle is not None:
         gleichnamig = gleichnamig.exclude(pk=rolle.pk)
-    if gleichnamig.exists():
+    if filtern(gleichnamig, name=name).exists():
         raise CommandError.rule(f"Eine Rolle „{name}“ existiert bereits.", "name")
 
     labels = {feld: label for _gruppe, eintraege in role_service.permission_fields() for feld, label in eintraege}

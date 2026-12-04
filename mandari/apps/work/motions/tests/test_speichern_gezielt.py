@@ -22,6 +22,7 @@ import pytest
 from channels.testing import WebsocketCommunicator
 from django.urls import reverse
 
+from apps.common.feldverschluesselung import verschluesseln
 from apps.common.tests.factories import MembershipFactory, UserFactory
 from apps.work.befehle import antraege, dokument_live
 from apps.work.motions import neuladen
@@ -183,7 +184,11 @@ def test_wiederherstellen_aus_dem_papierkorb_schreibt_nur_status_und_loeschzeit(
 
     def inzwischen_geaendert(kontext: Any) -> Motion:
         geladen = echt(kontext)
-        Motion.objects.filter(pk=geladen.pk).update(visibility="private", folder=ordner, title="Umbenannt")
+        Motion.objects.filter(pk=geladen.pk).update(
+            visibility="private",
+            folder=ordner,
+            title=verschluesseln(geladen.organization, "work.Motion.title", "Umbenannt"),
+        )
         return cast(Motion, geladen)
 
     monkeypatch.setattr(antraege, "geloeschtes_dokument", inzwischen_geaendert)

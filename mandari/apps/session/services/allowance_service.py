@@ -468,7 +468,9 @@ def generate_allowances(tenant, period_start, period_end, *, organization=None, 
     existing_ids = set(existing.values_list("attendance_id", flat=True))
     revivable = {
         allowance.attendance_id: allowance
-        for allowance in existing.filter(status="cancelled", notes=AUTO_CANCEL_NOTE, export_reference="")
+        for allowance in existing.filter(status="cancelled", export_reference="")
+        # Die Notiz ist verschlüsselt (#1695): Vergleich nach dem Laden
+        if allowance.notes == AUTO_CANCEL_NOTE
     }
 
     new: list[Any] = []
@@ -996,7 +998,7 @@ def exported_positions(tenant: Any, reference: str, *, kind: str) -> QuerySet[An
         return (
             SessionMonthlyAllowance.objects.filter(tenant=tenant, export_reference=reference)
             .select_related("person", "rate")
-            .order_by("person__family_name", "rate__name")
+            .order_by("person__created_at", "rate__created_at")  # Namen verschlüsselt (#1695)
         )
     return (
         SessionAllowance.objects.filter(attendance__meeting__tenant=tenant, export_reference=reference)
@@ -1327,7 +1329,7 @@ def period_monthly_allowances(tenant: Any, period: date) -> QuerySet[Any]:
     return (
         SessionMonthlyAllowance.objects.filter(tenant=tenant, period=period)
         .select_related("person", "rate", "approved_by__user")
-        .order_by("person__family_name", "rate__name")
+        .order_by("person__created_at", "rate__created_at")  # Namen verschlüsselt (#1695)
     )
 
 

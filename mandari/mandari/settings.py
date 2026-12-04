@@ -139,6 +139,8 @@ INSTALLED_APPS = [
     "apps.common",
     "apps.accounts",
     "apps.tenants",
+    # Schlüsseltresor für Personenschlüssel (Issue #1696, docs/adr/20261202-personenschluessel-tresor.md)
+    "apps.tresor",
     # Ereignistechnik der Datendrehscheibe: Journal, Folgenummer, Abonnements, Aufträge (docs/adr/20260929-*)
     "apps.events",
     # Datendrehscheibe: Vertragsregister für Ereignisse und Befehle, ohne Modelle (docs/adr/20260929-ereignisvertraege.md)
@@ -597,6 +599,21 @@ if DB_POOL_ENABLED and DATABASES["default"]["ENGINE"].endswith("postgresql"):
 if DB_PGBOUNCER and DATABASES["default"]["ENGINE"].endswith("postgresql"):
     DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = True
     DATABASES["default"].setdefault("OPTIONS", {})["prepare_threshold"] = None
+
+# Schlüsseltresor (Issue #1696, docs/adr/20261202-personenschluessel-tresor.md): Personenschlüssel in einem eigenen
+# PostgreSQL-Server ohne WAL-Archiv und mit eigener, kurzer Sicherung, damit ein vernichteter Schlüssel nicht in den
+# Sicherungen der Hauptdatenbank weiterlebt. Leer: Die Schlüssel liegen in der Hauptdatenbank; dann wirkt eine Löschung
+# in den Sicherungen erst nach deren Frist. TRESOR_PFLICHT=an (eigener Betrieb) macht das zum Fehler (doctor).
+TRESOR_DATABASE_URL = os.environ.get("TRESOR_DATABASE_URL", "").strip()
+TRESOR_PFLICHT = os.environ.get("TRESOR_PFLICHT", "aus").strip().lower() in ("an", "1", "true", "ja")
+TRESOR_DATENBANK = "tresor" if TRESOR_DATABASE_URL else "default"
+if TRESOR_DATABASE_URL:
+    DATABASES["tresor"] = dj_database_url.parse(
+        TRESOR_DATABASE_URL,
+        conn_max_age=int(os.environ.get("DB_CONN_MAX_AGE", "60")),
+        conn_health_checks=True,
+    )
+DATABASE_ROUTERS = ["apps.tresor.router.TresorRouter"]
 
 # Ereignistechnik (apps.events, Issue #505): Direktverbindung zu PostgreSQL für den Weckruf per
 # LISTEN. Nötig, wenn DATABASE_URL auf PgBouncer im Transaktionsmodus zeigt; dort kommen
@@ -1240,6 +1257,11 @@ ENCRYPTION_MASTER_KEY = os.environ.get("ENCRYPTION_MASTER_KEY", "")
 # Nur während eines Schlüsselwechsels: der bisherige Hauptschlüssel (mehrere durch Komma getrennt).
 # Wird ausschließlich zum Lesen verwendet; Ablauf in docs/KRYPTOKONZEPT.md, danach wieder leeren.
 ENCRYPTION_MASTER_KEY_PREVIOUS = os.environ.get("ENCRYPTION_MASTER_KEY_PREVIOUS", "")
+# Verschlüsselte Inhaltsfelder (Issue #1695): Schreiben verschlüsselt mit dem Mandantenschlüssel, Lesen versteht
+# Geheimtext und Klartext. "aus" nur als Rückweg vor dem Einspielen eines älteren Stands (docs/KRYPTOKONZEPT.md,
+# Abschnitt 1.2): Dann wird wieder Klartext geschrieben; "manage.py inhalte_verschluesseln --rueckwaerts" entschlüsselt
+# den Bestand.
+FELDVERSCHLUESSELUNG = os.environ.get("FELDVERSCHLUESSELUNG", "an").strip().lower() not in ("aus", "0", "false", "nein")
 
 # OParl
 OPARL_REQUEST_TIMEOUT = int(os.environ.get("OPARL_REQUEST_TIMEOUT", "300"))

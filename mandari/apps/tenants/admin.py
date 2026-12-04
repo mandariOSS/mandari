@@ -77,7 +77,8 @@ class OrganizationAdminForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         # Allow selecting any active user as owner
         # This enables initial setup before members are added
-        self.fields["owner"].queryset = User.objects.filter(is_active=True).order_by("email")
+        # Adresse verschlüsselt (#1696): nicht danach sortieren; die Auswahl rendert der Admin als Kennungsfeld
+        self.fields["owner"].queryset = User.objects.filter(is_active=True).order_by("-date_joined")
         self.fields["owner"].required = False
 
         if self.instance and self.instance.pk and self.instance.ai_api_key_encrypted:
@@ -389,7 +390,8 @@ class MembershipAdmin(ModelAdmin):
         "joined_at",
     ]
     list_filter = ["is_active", "is_guest", "organization", "roles"]
-    search_fields = ["user__email", "user__first_name", "user__last_name", "organization__name"]
+    # Adresse und Namen des Kontos sind verschlüsselt (#1696): Suche über die Organisation
+    search_fields = ["organization__name"]
     autocomplete_fields = ["user", "organization", "oparl_person", "invited_by"]
     filter_horizontal = [
         "roles",

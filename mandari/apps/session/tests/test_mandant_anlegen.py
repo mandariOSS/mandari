@@ -22,6 +22,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import UserFactory
 from apps.session.middleware import RESERVED_SLUGS
 from apps.session.models import (
@@ -128,7 +129,7 @@ class TestBefehl:
     def test_zweiter_lauf_ergaenzt_nur(self) -> None:
         _stadtstaat()
         tenant = SessionTenant.objects.get(slug="musterbezirk")
-        tenant.roles.filter(name="Datenschutz").delete()
+        filtern(tenant.roles, name="Datenschutz").delete()
 
         ausgabe = _stadtstaat("--ags", "05999001")
 

@@ -15,6 +15,8 @@ Dieses Admin dient nur zur:
 4. Staff/Superuser-Verwaltung für System-Admins
 """
 
+from typing import Any
+
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.forms import UserChangeForm, UserCreationForm
@@ -79,8 +81,15 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
         "date_joined",
     )
     list_filter = ("is_staff", "is_superuser", "is_active")
-    search_fields = ("email", "first_name", "last_name")
-    ordering = ("email",)
+    # Adresse und Namen sind verschlüsselt (#1696): gesucht wird nach der genauen Adresse über den Blind-Index
+    search_fields = ("email",)
+    ordering = ("-date_joined",)
+
+    def get_search_results(self, request: Any, queryset: Any, search_term: str) -> tuple[Any, bool]:
+        begriff = search_term.strip()
+        if not begriff:
+            return queryset, False
+        return queryset.filter(email_index=User.objects.email_index(begriff)), False
 
     # Kein Zugriff auf sensible Felder
     readonly_fields = ("date_joined", "last_login_info", "membership_info")

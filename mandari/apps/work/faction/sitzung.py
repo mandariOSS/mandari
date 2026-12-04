@@ -29,6 +29,7 @@ from django.db import transaction
 from django.db.models import Count
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
 from apps.work.rahmen import neues_design
 from apps.work.sanitize import sanitize_editor_html
 
@@ -407,7 +408,9 @@ def unterlagen(item: FactionAgendaItem, membership: Membership) -> list[Unterlag
             ist_haupt = len(dateien) == 1 or bool(haupt and datei.external_id == haupt)
             titel = (paper.reference or paper.name or "Vorlage") if ist_haupt else (datei.name or datei.file_name)
             liste.append(Unterlage(f"r-{datei.pk}", "ris_datei", titel or "Datei", datei, paper))
-    for motion in cast(Any, faction_services).visible_linked_motions(item, membership).order_by("title"):
+    # Der Titel ist verschlüsselt (#1695): nach dem Laden sortieren
+    verknuepft = cast(Any, faction_services).visible_linked_motions(item, membership)
+    for motion in sorted(verknuepft, key=lambda m: (m.title or "").casefold()):
         liste.append(Unterlage(f"d-{motion.pk}", "dokument", motion.title or "Dokument", motion))
     for anlage in item.attachments.order_by("created_at"):
         liste.append(Unterlage(f"a-{anlage.pk}", "anlage", anlage.filename or "Anlage", anlage))
@@ -705,9 +708,13 @@ def _mitglieder(organization: Organization, *, nur_vereidigte: bool) -> list[Mem
         Membership.objects.filter(organization=organization, is_active=True, is_guest=False)
         .select_related("user")
         .prefetch_related("roles", "expertise_topics", *(RECHTE_VORLADEN if nur_vereidigte else ()))
-        .order_by("user__last_name", "user__first_name", "user__email")
     )
-    return [m for m in qs if not nur_vereidigte or is_sworn_member(m)]
+    # Namen sind verschlüsselt (#1696): sortiert wird nach dem Laden
+    return [
+        m
+        for m in sortiert(qs, "user__last_name", "user__first_name", "user__email")
+        if not nur_vereidigte or is_sworn_member(m)
+    ]
 
 
 def erwaehnbare_personen(personen: list[Membership]) -> list[dict[str, str]]:
@@ -1210,10 +1217,15 @@ def anwesenheit(meeting: FactionMeeting, *, mit_uebrigen: bool = False) -> Anwes
     teilnahmen = list(
         meeting.attendances.select_related("membership__user")
         .prefetch_related(*(f"membership__{feld}" for feld in RECHTE_VORLADEN))
-        .order_by("is_guest", "membership__user__last_name", "membership__user__first_name", "guest_name")
+        .order_by("is_guest", "created_at")
     )
-    mitglieder = [a for a in teilnahmen if not a.is_guest]
-    gaeste = [a for a in teilnahmen if a.is_guest]
+    mitglieder = sortiert(
+        [a for a in teilnahmen if not a.is_guest], "membership__user__last_name", "membership__user__first_name"
+    )
+    # Gästenamen sind verschlüsselt (#1695): sortiert wird nach dem Laden
+    gaeste = sortiert([a for a in teilnahmen if a.is_guest], "guest_name")
+    # Namen verschlüsselt (#1696): die Niederschrift nennt Mitglieder nach Nachnamen, dann die Gäste
+    teilnahmen = [*mitglieder, *gaeste]
     aufteilung: list[tuple[str, str, list[Any]]]
     if meeting.abstimmungen_erlaubt:
         stimme = {a.pk: stimmberechtigt(a.membership) for a in mitglieder}
@@ -1378,10 +1390,16 @@ def dokumente_suchen(item: FactionAgendaItem, membership: Membership, text: str)
     """Eigene Dokumente, die das Mitglied sehen darf, ohne die schon verknüpften; zuletzt geänderte zuerst."""
     from apps.work.motions.models import Motion
 
-    qs = cast(Any, Motion).visible_to(membership).exclude(id__in=item.related_motions.values("id"))
+    qs = (
+        cast(Any, Motion)
+        .visible_to(membership)
+        .exclude(id__in=item.related_motions.values("id"))
+        .order_by("-updated_at")
+    )
     if text:
-        qs = qs.filter(title__icontains=text)
+        # Der Titel ist verschlüsselt (#1695): im Speicher suchen, nur bis zur Zahl der angezeigten Treffer
+        qs = qs.filter(pk__in=treffer_im_speicher(qs, text, "title", grenze=SUCHE_TREFFER))
     return [
         {"id": str(m.pk), "titel": m.title or "Dokument", "datum": m.updated_at.strftime("%d.%m.%Y")}
-        for m in qs.order_by("-updated_at")[:SUCHE_TREFFER]
+        for m in qs[:SUCHE_TREFFER]
     ]

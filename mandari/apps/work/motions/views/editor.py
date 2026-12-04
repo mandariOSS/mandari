@@ -17,6 +17,7 @@ from django.views.generic import TemplateView
 logger = logging.getLogger("apps.work.motions")
 
 
+from apps.common.feldverschluesselung import sortiert
 from apps.common.formatting import member_initials, member_name
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import antraege, ausfuehren
@@ -125,14 +126,14 @@ class MotionCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
         # Get custom document types for this organization
         context["document_types"] = MotionType.objects.filter(organization=self.organization, is_active=True).order_by(
-            "sort_order", "name"
+            "sort_order", "created_at"
         )
 
         # Get templates
         context["templates"] = (
             MotionTemplate.objects.filter(organization=self.organization, is_active=True)
             .select_related("motion_type", "letterhead")
-            .order_by("-is_default", "name")
+            .order_by("-is_default", "created_at")
         )
         # Für die Alpine-Komponente createMotion (json_script statt Inline-Skript, #172)
         context["template_options"] = [_template_option(template) for template in context["templates"]]
@@ -142,7 +143,7 @@ class MotionCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         # Get letterheads
         context["letterheads"] = OrganizationLetterhead.objects.filter(
             organization=self.organization, is_active=True
-        ).order_by("-is_default", "name")
+        ).order_by("-is_default", "created_at")
         # Standard-Briefkopf der Auswahl, solange keine Vorlage einen eigenen mitbringt (createMotion)
         default_letterhead = next((lh for lh in context["letterheads"] if lh.is_default), None)
         context["default_letterhead"] = str(default_letterhead.id) if default_letterhead else ""
@@ -322,10 +323,10 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         from apps.tenants.models import Membership, Topic
         from apps.work.tasks import selectors as task_selectors
 
-        context["org_members"] = (
-            Membership.objects.filter(organization=self.organization, is_active=True)
-            .select_related("user")
-            .order_by("user__first_name", "user__last_name")
+        context["org_members"] = sortiert(
+            Membership.objects.filter(organization=self.organization, is_active=True).select_related("user"),
+            "user__first_name",
+            "user__last_name",
         )
         context["org_topics"] = Topic.objects.filter(organization=self.organization)
         context["motion_topic_ids"] = set(motion.topics.values_list("id", flat=True))
@@ -341,7 +342,6 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
             )
             .select_related("user")
             .distinct()
-            .order_by("user__first_name", "user__last_name")
         )
 
         # Ordner-Feld (Details-Sidebar): alle Ordner der Org, eingerückt
@@ -780,8 +780,11 @@ class GuestSharedDocumentsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
                 Motion.visible_to(self.membership)
                 .filter(folder=current_folder)
                 .select_related("author__user")
-                .order_by("title" if sort == "name" else "-updated_at")
+                .order_by("-updated_at")
             )
+            if sort == "name":
+                # Der Titel ist verschlüsselt (#1695): nach dem Laden sortieren
+                folder_documents.sort(key=lambda d: (d.title or "").casefold())
             for doc in folder_documents:
                 doc.is_new, doc.is_updated = _flags(doc, doc.created_at)
         else:

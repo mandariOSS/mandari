@@ -27,6 +27,7 @@ from django.views.generic import ListView
 
 from apps.common import audit_chain
 from apps.common.demo import ist_demo
+from apps.common.feldverschluesselung import sortiert
 
 from .. import audit
 from ..models import SessionAuditLog, SessionUser
@@ -149,8 +150,8 @@ class AuditLogListView(SessionViewMixin, ListView):
             .distinct()
             .order_by("model_name")
         )
-        context["tenant_users"] = (
-            SessionUser.objects.filter(tenant=self.session_tenant).select_related("user").order_by("user__email")
+        context["tenant_users"] = sortiert(
+            SessionUser.objects.filter(tenant=self.session_tenant).select_related("user"), "user__email"
         )
         can_export = SessionPermissionChecker(self.session_user).has_permission("export_audit_log")
         context["can_export"] = can_export

@@ -269,6 +269,8 @@ def test_ohne_schalter_bleibt_die_bisherige_seite(
 @pytest.mark.django_db
 def test_demo_findet_trinkwasser_auch_ohne_suchdienst(client_for: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     """Die Demo hat keinen Suchdienst; nach dem nächtlichen Neuaufbau (setup_demo_environment) findet sie trotzdem."""
+    from apps.accounts.models import User
+    from apps.common.feldverschluesselung import filtern
     from apps.common.management.commands.setup_demo_environment import DEMO_ORG_SLUG
     from apps.tenants.models import Membership
 
@@ -278,7 +280,9 @@ def test_demo_findet_trinkwasser_auch_ohne_suchdienst(client_for: Any, monkeypat
 
     monkeypatch.setattr(search_service, "get_search_service", lambda: Kaputt())
     call_command("setup_demo_environment", stdout=io.StringIO())
-    vorsitz = Membership.objects.get(organization__slug=DEMO_ORG_SLUG, user__email__startswith="demo-vorsitz@")
+    vorsitz = Membership.objects.get(
+        organization__slug=DEMO_ORG_SLUG, user__in=filtern(User.objects, email__startswith="demo-vorsitz@")
+    )
 
     html = client_for(vorsitz.user).get(
         reverse("work:ris_search", kwargs={"org_slug": DEMO_ORG_SLUG}), {"q": "Trinkwasser"}

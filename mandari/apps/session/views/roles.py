@@ -52,7 +52,11 @@ class RoleListView(SessionViewMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        roles = list(SessionRole.objects.filter(tenant=self.session_tenant).order_by("-is_admin", "name"))
+        # Der Name ist verschlüsselt (#1695): sortiert wird nach dem Laden
+        roles = sorted(
+            SessionRole.objects.filter(tenant=self.session_tenant),
+            key=lambda rolle: (not rolle.is_admin, (rolle.name or "").casefold()),
+        )
         member_counts = {
             role.pk: SessionUser.objects.filter(tenant=self.session_tenant, roles=role).count() for role in roles
         }

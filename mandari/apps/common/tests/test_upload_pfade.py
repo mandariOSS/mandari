@@ -13,6 +13,7 @@ from typing import Any, cast
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.motions.models import Motion, MotionDocument, OrganizationLetterhead
 
 pytestmark = pytest.mark.django_db
@@ -39,11 +40,15 @@ def test_briefkopf_nimmt_pdf_und_lehnt_html_ab(org: Any, make_member: Any, clien
     abgelehnt = client.post(url, {"name": "Böse", "kind": "pdf", "pdf_file": datei("kopf.html", b"<script>")})
     assert abgelehnt.status_code == 200
     assert "erlaubt" in _seitentext(abgelehnt)
-    assert not OrganizationLetterhead.objects.filter(organization=org, name="Böse").exists()
+    assert not OrganizationLetterhead.objects.filter(
+        pk__in=pks_wo(OrganizationLetterhead.objects.filter(organization=org), "name", lambda w: w == ("Böse"))
+    ).exists()
 
     angenommen = client.post(url, {"name": "Standard", "kind": "pdf", "pdf_file": datei("kopf.pdf")}, follow=True)
     assert angenommen.status_code == 200
-    assert OrganizationLetterhead.objects.filter(organization=org, name="Standard").exists()
+    assert OrganizationLetterhead.objects.filter(
+        pk__in=pks_wo(OrganizationLetterhead.objects.filter(organization=org), "name", lambda w: w == ("Standard"))
+    ).exists()
 
 
 # ---------------------------------------------------------------- Profilbild (IMAGES, 5 MB)
@@ -109,7 +114,14 @@ def test_antrags_import_ueberspringt_nicht_erlaubte_dateien(org: Any, make_membe
     response = client.post(url, {"import_files": [datei("antrag.exe", b"MZ")]}, follow=True)
     text = _seitentext(response)
     assert "übersprungen" in text or "Keine gültigen Dateien" in text
-    assert not Motion.objects.filter(organization=org, title__icontains="antrag.exe").exists()
+    assert not Motion.objects.filter(
+        organization=org,
+        pk__in=pks_wo(
+            Motion.objects.filter(organization=org),
+            "title",
+            lambda w: ("antrag.exe").casefold() in (w or "").casefold(),
+        ),
+    ).exists()
 
 
 # ---------------------------------------------------------------- Antragsdokument (DOCUMENTS, 50 MB)

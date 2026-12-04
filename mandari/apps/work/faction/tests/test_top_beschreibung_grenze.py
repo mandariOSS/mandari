@@ -20,6 +20,7 @@ from django.template import Context, Template
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.faction import agenda, sitzung
 from apps.work.faction.models import FactionAgendaItem, FactionAttendance, FactionMeeting
 
@@ -170,7 +171,9 @@ def test_dialog_anlegen_und_bearbeiten_lehnen_zu_lang_ab(
         HTTP_HX_REQUEST="true",
     )
     assert antwort.status_code == 400 and "Anhang" in antwort.content.decode()
-    assert not FactionAgendaItem.objects.filter(meeting=top.meeting, title="Neuer TOP").exists()
+    assert not FactionAgendaItem.objects.filter(
+        pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=top.meeting), "title", lambda w: w == ("Neuer TOP"))
+    ).exists()
 
     antwort = client.post(
         url,
@@ -192,7 +195,11 @@ def test_vorschlag_lehnt_zu_lang_ab(
         {"action": "propose", "title": "Antragsvorschlag", "visibility": "public", "description": ZU_LANG},
     )
     assert antwort.status_code == 302
-    assert not FactionAgendaItem.objects.filter(meeting=sitzung_geplant, title="Antragsvorschlag").exists()
+    assert not FactionAgendaItem.objects.filter(
+        pk__in=pks_wo(
+            FactionAgendaItem.objects.filter(meeting=sitzung_geplant), "title", lambda w: w == ("Antragsvorschlag")
+        )
+    ).exists()
 
 
 def test_laufende_sitzung_top_neu_lehnt_zu_lang_ab(org: Any, vorsitz: Any, client_for: Any) -> None:
@@ -209,7 +216,9 @@ def test_laufende_sitzung_top_neu_lehnt_zu_lang_ab(org: Any, vorsitz: Any, clien
     with pytest.raises(sitzung.TopNeuError) as abgelehnt:
         sitzung.top_hinzufuegen(meeting, vorsitz, titel="Zoo", teil="public", beschreibung=ZU_LANG)
     assert "Anhang" in abgelehnt.value.meldung
-    assert not FactionAgendaItem.objects.filter(meeting=meeting, title="Zoo").exists()
+    assert not FactionAgendaItem.objects.filter(
+        pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=meeting), "title", lambda w: w == ("Zoo"))
+    ).exists()
 
     antwort = client_for(vorsitz.user).post(
         reverse("work:faction_session_action", kwargs={"org_slug": org.slug, "meeting_id": meeting.pk}),
