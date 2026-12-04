@@ -104,7 +104,7 @@ pruefen() {
 
     schritt "Admin-Konto ($1)"
     docker exec mandari python manage.py shell -c \
-        "from django.contrib.auth import get_user_model; import sys; sys.exit(0 if get_user_model().objects.filter(email='$ADMIN_EMAIL', is_superuser=True).exists() else 1)" \
+        "from django.contrib.auth import get_user_model; import sys; sys.exit(0 if get_user_model().objects.mit_email('$ADMIN_EMAIL').filter(is_superuser=True).exists() else 1)" \
         || fehler "Admin-Konto fehlt"
     echo "vorhanden"
 

@@ -17,6 +17,7 @@ from apps.work.motions import views as motions_views
 from apps.work.notifications import views as notifications_views
 from apps.work.organization import views as organization_views
 from apps.work.ris import views as ris_views
+from apps.work.suche import views as suche_views
 from apps.work.support import views as support_views
 from apps.work.tasks import views as tasks_views
 from apps.work.termine import abgleich_views, gast_views, umfrage_views
@@ -772,6 +773,8 @@ urlpatterns = [
         name="team_profile",
     ),
     # RIS (wrapped insight_core views)
+    # Suche über eigene Inhalte und Ratsdaten (Issue #1698)
+    path("<slug:org_slug>/suche/", suche_views.SucheView.as_view(), name="suche"),
     path("<slug:org_slug>/ris/", ris_views.RISOverviewView.as_view(), name="ris_overview"),
     path("<slug:org_slug>/ris/search/", ris_views.RISSearchView.as_view(), name="ris_search"),
     path("<slug:org_slug>/ris/search/frage/", ris_views.RISFrageView.as_view(), name="ris_frage"),
