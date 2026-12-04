@@ -27,7 +27,7 @@ Ein Aufruf macht einen Mandanten arbeitsfähig:
 | Schritt | Ergebnis |
 |---|---|
 | Stammdaten | Name, URL-Kürzel (Slug), optional Kurzname, Körperschaftstyp und Amtlicher Gemeindeschlüssel (AGS) |
-| Standardrollen | Administrator, Sachbearbeiter, Protokollant, Lesezugriff sowie die Kontrollrollen Revision und Datenschutz (#221) |
+| Standardrollen | Administrator, Sachbearbeiter, Protokollant, Lesezugriff, die Rollen der Verwaltung Sitzungsdienst, Dezernat, Büro der Verwaltungsleitung, Amtsleitung und Kämmerei (#775) sowie die Kontrollrollen Revision und Datenschutz (#221); Bestandsmandanten ergänzt `manage.py session_standardrollen --alle` (mit `--dry-run` zur Probe) |
 | Nummernkreis | Preset aus [SESSION.md, Abschnitt 1](SESSION.md#1-nummernkreise-für-vorlagen-und-drucksachen), z. B. `stadtstaat_bezirk` (Drucksache `22-0001`) oder `nrw_verwaltung_politik` |
 | Wahlperiode | aktuelle Wahlperiode mit Name, Beginn, Ende und – für Nummern je Wahlperiode – ihrer Nummer |
 | Landesprofil | aus dem Profil, wenn der Mandant noch keines hat (z. B. `NI`, Issue #757) |

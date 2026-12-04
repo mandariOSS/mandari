@@ -1039,8 +1039,8 @@ class SessionRole(Mandantenbezug, models.Model):
 
     @classmethod
     def default_role_definitions(cls) -> dict[str, dict[str, Any]]:
-        """Alle Standardrollen in Anlagereihenfolge: Fachrollen, danach die Kontrollrollen."""
-        return {**cls.BASE_ROLES, **cls.CONTROL_ROLES}
+        """Alle Standardrollen in Anlagereihenfolge: Fachrollen, Rollen der Verwaltung, danach die Kontrollrollen."""
+        return {**cls.BASE_ROLES, **cls.VERWALTUNG_ROLES, **cls.CONTROL_ROLES}
 
     #: Fachliche Standardrollen jedes Mandanten
     BASE_ROLES: dict[str, dict[str, Any]] = {
@@ -1099,6 +1099,97 @@ class SessionRole(Mandantenbezug, models.Model):
         },
     }
 
+    #: Mitgelieferte Rollen für Verwaltungen (Issue #775, Landesprofil Niedersachsen): Mischungen derselben Häkchen wie die
+    #: Fachrollen, alle ausdrücklich gesetzt (die Vorgabewerte des Modells schalten Sichtrechte an). Neue Mandanten
+    #: erhalten sie mit den übrigen Standardrollen, Bestandsmandanten mit ``manage.py session_standardrollen``.
+    VERWALTUNG_ROLES: dict[str, dict[str, Any]] = {
+        "session_office": {
+            "name": "Sitzungsdienst",
+            "description": "Sitzungen planen, laden, leiten, nachbereiten und löschen; Gremien und Besetzungen pflegen",
+            "priority": 80,
+            "color": "#9333ea",
+            "can_view_dashboard": True,
+            "can_access_oparl_api": False,
+            "can_view_meetings": True,
+            "can_create_meetings": True,
+            "can_edit_meetings": True,
+            "can_delete_meetings": True,
+            "can_view_non_public_meetings": True,
+            "can_view_papers": True,
+            "can_view_non_public_papers": True,
+            "can_view_applications": True,
+            "can_process_applications": True,
+            "can_view_protocols": True,
+            "can_create_protocols": True,
+            "can_edit_protocols": True,
+            "can_manage_attendance": True,
+            "can_conduct_meetings": True,
+            "can_manage_organizations": True,
+        },
+        "division": {
+            "name": "Dezernat",
+            "description": "Vorlagen lesen und freigeben; auf die Ämter des Dezernats begrenzt über Rechte mit Geltungsbereich",
+            "priority": 75,
+            "color": "#b45309",
+            "can_view_dashboard": True,
+            "can_access_oparl_api": False,
+            "can_view_meetings": True,
+            "can_view_non_public_meetings": True,
+            "can_view_papers": True,
+            "can_view_non_public_papers": True,
+            "can_approve_papers": True,
+            "can_view_applications": True,
+            "can_view_protocols": True,
+        },
+        "executive_office": {
+            "name": "Büro der Verwaltungsleitung",
+            "description": "Büro der Hauptverwaltungsbeamtin oder des Hauptverwaltungsbeamten: Vorlagen freigeben, "
+            "Anträge entgegennehmen",
+            "priority": 75,
+            "color": "#be123c",
+            "can_view_dashboard": True,
+            "can_access_oparl_api": False,
+            "can_view_meetings": True,
+            "can_view_non_public_meetings": True,
+            "can_view_papers": True,
+            "can_view_non_public_papers": True,
+            "can_approve_papers": True,
+            "can_view_applications": True,
+            "can_process_applications": True,
+            "can_view_protocols": True,
+        },
+        "dept_head": {
+            "name": "Amtsleitung",
+            "description": "Vorlagen erstellen, bearbeiten und freigeben; auf das Amt begrenzt über Rechte mit Geltungsbereich",
+            "priority": 65,
+            "color": "#0e7490",
+            "can_view_dashboard": True,
+            "can_access_oparl_api": False,
+            "can_view_meetings": True,
+            "can_view_non_public_meetings": True,
+            "can_view_papers": True,
+            "can_create_papers": True,
+            "can_edit_papers": True,
+            "can_view_non_public_papers": True,
+            "can_approve_papers": True,
+            "can_view_applications": True,
+            "can_view_protocols": True,
+        },
+        "treasury": {
+            "name": "Kämmerei",
+            "description": "Sitzungsgeld und Pauschalen erfassen, prüfen, anordnen und exportieren; Sätze, Zahlungsempfänger "
+            "und Bankdaten pflegen",
+            "priority": 50,
+            "color": "#15803d",
+            "can_view_dashboard": True,
+            "can_access_oparl_api": False,
+            "can_view_meetings": True,
+            "can_view_papers": True,
+            "can_view_applications": False,
+            "can_view_protocols": False,
+            "can_manage_allowances": True,
+        },
+    }
     #: Standardrollen für die Protokollkontrolle (Issue #221). Nur das Protokoll, keine Fachrechte:
     #: Wer prüft, braucht keinen Zugriff auf Sitzungs- oder Vorlageninhalte.
     CONTROL_ROLES: dict[str, dict[str, Any]] = {

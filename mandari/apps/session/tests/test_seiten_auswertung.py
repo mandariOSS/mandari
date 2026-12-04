@@ -234,7 +234,8 @@ def welt() -> Welt:
     # Nur Sitzungsgeld, ohne die voreingestellten Lese-Rechte
     kaemmerei = SessionRole.objects.create(
         tenant=a,
-        name="Kämmerei",
+        # Nicht „Kämmerei“: so heißt eine mitgelieferte Rolle (Issue #775)
+        name="Nur Sitzungsgeld",
         can_view_dashboard=True,
         can_manage_allowances=True,
         can_view_meetings=False,

@@ -38,7 +38,19 @@ from apps.session.services import numbering_service, tenant_provisioning
 
 pytestmark = pytest.mark.django_db
 
-STANDARDROLLEN = {"Administrator", "Sachbearbeiter", "Protokollant", "Lesezugriff", "Revision", "Datenschutz"}
+STANDARDROLLEN = {
+    "Administrator",
+    "Sitzungsdienst",
+    "Dezernat",
+    "Büro der Verwaltungsleitung",
+    "Amtsleitung",
+    "Sachbearbeiter",
+    "Protokollant",
+    "Kämmerei",
+    "Lesezugriff",
+    "Revision",
+    "Datenschutz",
+}
 
 
 def _anlegen(*args: str) -> str:
@@ -280,7 +292,9 @@ class TestService:
 
         neu = cast(Any, SessionRole).ensure_default_roles(tenant)
 
-        assert {rolle.name for rolle in neu.values()} == {"Revision", "Datenschutz"}
+        # Kontrollrollen (#221) und die mitgelieferten Rollen der Verwaltung (#775)
+        verwaltung = {werte["name"] for werte in SessionRole.VERWALTUNG_ROLES.values()}
+        assert {rolle.name for rolle in neu.values()} == {"Revision", "Datenschutz"} | verwaltung
         assert set(tenant.roles.values_list("name", flat=True)) == STANDARDROLLEN
 
     def test_oparl_body_nennt_koerperschaftstyp_und_ags(self) -> None:
