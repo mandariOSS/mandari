@@ -56,7 +56,7 @@ from _smoke_db import prepare_database  # noqa: E402
 prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.session.models import (  # noqa: E402
     SessionAuditLog,
     SessionMeeting,
@@ -247,11 +247,11 @@ resp = admin.post(f"{base}/meetings/plan/", {**plan_data, "action": "preview"})
 html = resp.content.decode("utf-8")
 check("Vorschau -> 200", resp.status_code == 200, f"got {resp.status_code}")
 check("Vorschau: 3 Termine", "3 Termine" in html)
-check("Vorschau: keine Sitzungen angelegt", not SessionMeeting.objects.filter(name="SERIE-BAUAUSSCHUSS").exists())
+check("Vorschau: keine Sitzungen angelegt", not filtern(SessionMeeting.objects, name="SERIE-BAUAUSSCHUSS").exists())
 
 before = SessionMeeting.objects.filter(tenant=tenant).count()
 resp = admin.post(f"{base}/meetings/plan/", {**plan_data, "action": "create"})
-created = SessionMeeting.objects.filter(name="SERIE-BAUAUSSCHUSS")
+created = filtern(SessionMeeting.objects, name="SERIE-BAUAUSSCHUSS")
 check("Anlage -> Redirect", resp.status_code == 302, f"got {resp.status_code}")
 check("3 Entwürfe angelegt", created.count() == 3, f"got {created.count()}")
 check("Serien-Termine als Entwurf", all(m.meeting_state == "draft" for m in created))
