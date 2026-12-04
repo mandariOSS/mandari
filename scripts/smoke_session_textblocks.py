@@ -134,7 +134,7 @@ resp = admin.post(
 check("4 Standard-TOPs angelegt", SessionStandardAgendaItem.objects.filter(tenant=tenant).count() == 4)
 check(
     "NÖ-Flag gespeichert",
-    SessionStandardAgendaItem.objects.get(name="STD-NUR-RAT-NOE").is_public is False,
+    filtern(SessionStandardAgendaItem.objects, name="STD-NUR-RAT-NOE").get().is_public is False,
 )
 check(
     "Audit: Standard-TOP angelegt",
@@ -276,7 +276,7 @@ resp = admin.post(
     {"block_id": str(block.id), "action": "delete"},
 )
 check("Textbaustein gelöscht", not SessionTextBlock.objects.filter(pk=block.id).exists())
-std = SessionStandardAgendaItem.objects.get(name="STD-ANFRAGEN")
+std = filtern(SessionStandardAgendaItem.objects, name="STD-ANFRAGEN").get()
 resp = admin.post(
     f"{base}/settings/textblocks/standard/",
     {"item_id": str(std.id), "action": "delete"},
