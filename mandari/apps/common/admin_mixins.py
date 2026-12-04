@@ -69,6 +69,48 @@ class GeheimtextNichtSortierbarMixin:
         return erlaubt
 
 
+#: Höchstens so viele Zeilen der (schon gefilterten) Admin-Liste liest die Suche in verschlüsselten Feldern
+GEHEIMTEXT_SUCHE_ZEILEN = 5000
+
+
+class GeheimtextSucheMixin:
+    """
+    Suche der Admin-Liste auch in verschlüsselten Feldern (``geheimtext_suchfelder``, auch über Beziehungen wie
+    ``organization__name``). Die Datenbank sucht nur in ``search_fields`` (Klartext); danach vergleicht die Liste die
+    entschlüsselten Werte im Speicher, ohne Groß- und Kleinschreibung, und nimmt diese Treffer dazu.
+
+    Gelesen werden höchstens ``GEHEIMTEXT_SUCHE_ZEILEN`` Zeilen der Liste mit ihren Filtern und in ihrer Sortierung;
+    liegen mehr vor, bittet ein Hinweis, nach Mandant oder Gremium zu filtern.
+    """
+
+    geheimtext_suchfelder: tuple[str, ...] = ()
+
+    def get_search_results(self, request: HttpRequest, queryset: Any, search_term: str) -> tuple[Any, bool]:
+        ergebnis, doppelte = super().get_search_results(request, queryset, search_term)  # type: ignore[misc]
+        nadel = (search_term or "").strip().casefold()
+        if not nadel or not self.geheimtext_suchfelder:
+            return ergebnis, doppelte
+        if not self.get_search_fields(request):  # type: ignore[attr-defined]
+            ergebnis = queryset.none()  # ohne Suche in der Datenbank gäbe Django die ganze Liste zurück
+        treffer: list[Any] = []
+        zeilen = queryset.values_list("pk", *self.geheimtext_suchfelder)[: GEHEIMTEXT_SUCHE_ZEILEN + 1]
+        for gelesen, (kennung, *werte) in enumerate(zeilen.iterator(chunk_size=500), start=1):
+            if gelesen > GEHEIMTEXT_SUCHE_ZEILEN:
+                from django.contrib import messages
+
+                messages.info(
+                    request,
+                    f"Verschlüsselte Felder durchsucht nur in den ersten {GEHEIMTEXT_SUCHE_ZEILEN} Einträgen; "
+                    "für eine vollständige Suche nach Mandant oder Gremium filtern.",
+                )
+                break
+            if any(nadel in str(wert or "").casefold() for wert in werte):
+                treffer.append(kennung)
+        if not treffer:
+            return ergebnis, doppelte
+        return ergebnis | queryset.filter(pk__in=treffer), doppelte
+
+
 class SingletonAdminMixin:
     """Genau ein Datensatz: anlegen nur, solange keiner existiert; löschen nie."""
 
