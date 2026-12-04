@@ -2,9 +2,9 @@
 
 import django.core.validators
 from django.db import migrations, models
-from django.db.models.functions import Cast
 
 import apps.common.feldverschluesselung
+from apps.common.migration_rueckweg import json_verschluesselt
 
 #: Verschlüsselte Textfelder des Session-Mandanten (session.0080)
 TEXTFELDER = (
@@ -30,18 +30,15 @@ def rueckweg_pruefen(apps, schema_editor):
     for feld in TEXTFELDER:
         bedingung |= models.Q(**{f"{feld}__startswith": "enc:v1:"})
     verschluesselt = []
-    einstellungen = SessionTenant._base_manager.annotate(_roh=Cast("settings", output_field=models.TextField()))
-    if (
-        SessionTenant._base_manager.filter(bedingung).exists()
-        or einstellungen.filter(_roh__contains="enc:v1:").exists()
+    if SessionTenant._base_manager.filter(bedingung).exists() or json_verschluesselt(
+        SessionTenant._base_manager, "settings"
     ):
         verschluesselt.append("SessionTenant")
     Dienst = apps.get_model("session", "SessionProtokolldienst")
     if Dienst._base_manager.filter(base_url__startswith="enc:v1:").exists():
         verschluesselt.append("SessionProtokolldienst")
     Meldung = apps.get_model("session", "SessionProtokolldienstMeldung")
-    nutzdaten = Meldung._base_manager.annotate(_roh=Cast("payload", output_field=models.TextField()))
-    if nutzdaten.filter(_roh__contains="enc:v1:").exists():
+    if json_verschluesselt(Meldung._base_manager, "payload"):
         verschluesselt.append("SessionProtokolldienstMeldung")
     if verschluesselt:
         raise RuntimeError(
