@@ -1,5 +1,5 @@
 {% extends "work/base_work.html" %}
-{% load member_tags %}
+{% load member_tags zeitangaben %}
 {% comment %}
 Papierkorb im neuen Erscheinungsbild (Issue #951): gelöschte Dokumente als Liste mit Linien, je Eintrag
 „Wiederherstellen“ und, wo erlaubt, „Endgültig löschen“; „Papierkorb leeren“ als Hauptaktion. Aktionen, Rückfragen
@@ -36,7 +36,7 @@ und Rechte wie bisher (work/motions/trash.html, data-post mit data-confirm-*). K
     <li class="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
         <div class="flex-1 min-w-[16rem]">
             <p class="text-sm font-medium text-gray-900 dark:text-white wrap-break-word">{{ motion.title }}</p>
-            <p class="mt-0.5 text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ motion.get_motion_type_display }} · {{ motion.author|member_name }} · gelöscht vor {{ motion.deleted_at|timesince }}</p>
+            <p class="mt-0.5 text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ motion.get_motion_type_display }} · {{ motion.author|member_name }} · gelöscht {{ motion.deleted_at|relativzeit }}</p>
         </div>
         <div class="flex items-center gap-2">
             <c-ui.button variant="secondary" size="sm" icon="rotate-ccw"

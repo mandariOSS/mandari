@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Relative Zeitangaben auf Deutsch (#1789): Ersatz für ``naturaltime`` mit „1 Tage, 4 Stunden her“."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime, timedelta
+
+import pytest
+from django.template import Context, Template
+
+from apps.common.templatetags.zeitangaben import relativzeit, relativzeit_text
+
+JETZT = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
+
+
+def _text(abstand: timedelta) -> str:
+    """Text für einen Zeitpunkt ``abstand`` vor ``JETZT``, mit normalen Leerzeichen zum Vergleichen."""
+    return relativzeit_text(JETZT - abstand, JETZT).replace("\xa0", " ")
+
+
+@pytest.mark.parametrize(
+    ("abstand", "erwartet"),
+    [
+        (timedelta(seconds=0), "gerade eben"),
+        (timedelta(seconds=59), "gerade eben"),
+        (timedelta(minutes=1), "vor 1 Minute"),
+        (timedelta(minutes=5, seconds=30), "vor 5 Minuten"),
+        (timedelta(hours=1), "vor 1 Stunde"),
+        (timedelta(hours=4, minutes=59), "vor 4 Stunden"),
+        (timedelta(hours=23, minutes=59), "vor 23 Stunden"),
+        (timedelta(days=1), "vor 1 Tag"),
+        (timedelta(days=1, hours=4), "vor 1 Tag, 4 Stunden"),
+        (timedelta(days=1, hours=1), "vor 1 Tag, 1 Stunde"),
+        (timedelta(days=2, hours=4, minutes=30), "vor 2 Tagen, 4 Stunden"),
+        (timedelta(days=7), "vor 1 Woche"),
+        (timedelta(days=17), "vor 2 Wochen, 3 Tagen"),
+        (timedelta(days=8, minutes=5), "vor 1 Woche, 1 Tag"),
+        (timedelta(days=30), "vor 1 Monat"),
+        (timedelta(days=75), "vor 2 Monaten, 2 Wochen"),
+        (timedelta(days=365), "vor 1 Jahr"),
+        (timedelta(days=365 + 5), "vor 1 Jahr"),
+        (timedelta(days=2 * 365 + 61), "vor 2 Jahren, 2 Monaten"),
+    ],
+)
+def test_vergangenheit_im_dativ(abstand: timedelta, erwartet: str) -> None:
+    """Nach „vor“ immer Dativ, Singular bei 1; nie „her“, nie „1 Tage“, nur benachbarte Einheiten."""
+    assert _text(abstand) == erwartet
+
+
+@pytest.mark.parametrize(
+    ("abstand", "erwartet"),
+    [
+        (timedelta(seconds=30), "gleich"),
+        (timedelta(minutes=10), "in 10 Minuten"),
+        (timedelta(hours=1), "in 1 Stunde"),
+        (timedelta(days=2, hours=3), "in 2 Tagen, 3 Stunden"),
+    ],
+)
+def test_zukunft(abstand: timedelta, erwartet: str) -> None:
+    """Zeitpunkte nach ``jetzt`` stehen mit „in“."""
+    assert relativzeit_text(JETZT + abstand, JETZT).replace("\xa0", " ") == erwartet
+
+
+def test_zahl_und_einheit_brechen_nicht_um() -> None:
+    """Zwischen Zahl und Einheit steht ein geschütztes Leerzeichen wie bei Djangos ``timesince``."""
+    assert relativzeit_text(JETZT - timedelta(days=1, hours=4), JETZT) == "vor 1\xa0Tag, 4\xa0Stunden"
+
+
+def test_naive_und_zeitzonenbewusste_werte_ohne_jetzt() -> None:
+    """Ohne ``jetzt`` vergleicht der Filter mit der passenden Uhr, naive Werte also ohne Zeitzone."""
+    assert relativzeit(datetime.now(UTC) - timedelta(hours=3)) == "vor 3\xa0Stunden"
+    assert relativzeit(datetime.now() - timedelta(minutes=10)) == "vor 10\xa0Minuten"  # noqa: DTZ005
+
+
+def test_andere_werte_bleiben() -> None:
+    """Reine Daten gibt der Filter unverändert zurück, leere Werte als leeren Text."""
+    tag = date(2026, 12, 3)
+    assert relativzeit(tag) is tag
+    assert relativzeit(None) == ""
+    assert relativzeit("") == ""
+
+
+def test_filter_in_vorlage() -> None:
+    """``{% load zeitangaben %}`` stellt den Filter bereit."""
+    vorlage = Template("{% load zeitangaben %}{{ wert|relativzeit }}")
+    gerendert = vorlage.render(Context({"wert": datetime.now(UTC) - timedelta(days=1, hours=4, minutes=5)}))
+    assert gerendert.replace("\xa0", " ") == "vor 1 Tag, 4 Stunden"
