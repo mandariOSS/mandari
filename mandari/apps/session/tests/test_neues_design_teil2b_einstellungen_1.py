@@ -141,13 +141,18 @@ def _mandant_2b(slug: str) -> SessionTenant:
 def _welt(tenant: SessionTenant) -> dict[str, Any]:
     """
     Bestand, der alle Aktionen der sieben Seiten zeigt: eigene Rollen (nur Benutzer bzw. nur Einstellungen verwalten,
-    „Kämmerei“ zum Löschen und Bearbeiten), weitere Benutzer (mit Namen, ohne Rolle, deaktiviert), eine offene
-    Einladung, aktive, geplante und aufgehobene Vertretungen und eine zweite Körperschaft (Kachel „Körperschaften“).
+    „Nur Sitzungsgeld“ zum Löschen und Bearbeiten; nicht „Kämmerei“, so heißt eine mitgelieferte Rolle), weitere
+    Benutzer (mit Namen, ohne Rolle, deaktiviert), eine offene Einladung, aktive, geplante und aufgehobene Vertretungen
+    und eine zweite Körperschaft (Kachel „Körperschaften“).
     """
     SessionRole.objects.create(tenant=tenant, name=NUR_BENUTZER, can_manage_users=True)
     SessionRole.objects.create(tenant=tenant, name=NUR_EINSTELLUNGEN, can_manage_settings=True)
     kaemmerei = SessionRole.objects.create(
-        tenant=tenant, name="Kämmerei", description="Nur Sitzungsgelder", can_manage_allowances=True, color="#0f766e"
+        tenant=tenant,
+        name="Nur Sitzungsgeld",
+        description="Nur Sitzungsgelder",
+        can_manage_allowances=True,
+        color="#0f766e",
     )
     sachbearbeitung = SessionRole.objects.get(
         pk__in=pks_wo(SessionRole.objects.filter(tenant=tenant), "name", lambda w: w == ("Sachbearbeiter"))
