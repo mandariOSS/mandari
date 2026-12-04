@@ -91,3 +91,22 @@ def test_geltungsbereiche_der_zuweisungen_nach_dem_entschluesselten_namen(tenant
     assert [name for _kennung, name in auswahl[AMT]] == ["bauamt", "Stadtkasse"]
     # Die Körperschaft des Mandanten selbst („Stadt Sortiert“) legt das Anlegen des Mandanten an
     assert [name for _kennung, name in auswahl[KOERPERSCHAFT]] == ["Bezirk Nord", "Stadt", "Stadt Sortiert"]
+
+
+def test_zielgremien_der_einreichung_nach_dem_entschluesselten_namen(tenant: SessionTenant) -> None:
+    """Auswahl „Zielgremium“ beim Einreichen aus Work: alphabetisch, nicht nach Anlage oder Geheimtext."""
+    from apps.session.services.application_service import ApplicationService
+
+    for name, art in (
+        ("Zentrale", "committee"),
+        ("Rat", "council"),
+        ("ausschuss", "committee"),
+        ("Beirat", "advisory"),
+    ):
+        SessionOrganization.objects.create(tenant=tenant, name=name, organization_type=art)
+    SessionOrganization.objects.create(tenant=tenant, name="Amt", organization_type="department")
+    SessionOrganization.objects.create(tenant=tenant, name="Alt", organization_type="committee", is_active=False)
+
+    gremien = ApplicationService.get_target_organizations(tenant)
+
+    assert [gremium.name for gremium in gremien] == ["ausschuss", "Beirat", "Rat", "Zentrale"]
