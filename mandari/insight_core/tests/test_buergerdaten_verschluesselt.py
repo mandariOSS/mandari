@@ -153,7 +153,8 @@ def test_nur_gueltige_ip_adressen(weitergeleitet: str, erwartet: str | None) -> 
     """Die Spalte nimmt jetzt jeden Text an; der Rückweg wandelt sie wieder in ``inet``, das nur Adressen kennt."""
     from insight_core.api import _get_client_ip
 
-    assert _get_client_ip(RequestFactory().get("/", HTTP_X_FORWARDED_FOR=weitergeleitet)) == erwartet
+    ip_ermitteln: Any = _get_client_ip  # ohne Typangaben in insight_core.api
+    assert ip_ermitteln(RequestFactory().get("/", HTTP_X_FORWARDED_FOR=weitergeleitet)) == erwartet
 
 
 def test_unlesbare_adresse_behaelt_ihren_index(punkt: SessionAgendaItem) -> None:
