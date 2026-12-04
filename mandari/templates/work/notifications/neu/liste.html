@@ -1,5 +1,5 @@
 {% extends "work/base_work.html" %}
-{% load humanize %}
+{% load zeitangaben %}
 {% comment %}
 Benachrichtigungen im neuen Erscheinungsbild (Issue #951, Teilpaket 4): Kopfband mit dem Stand im Satz, „Alle als
 gelesen markieren“ als Hauptaktion, Einstellungen als Textlink. Reiter „Alle · Ungelesen“ (c-rahmen.reiter, Zahl statt
@@ -40,7 +40,7 @@ die Glocke work/notifications/partials/dropdown_list.html.
             <h2 class="text-sm font-semibold text-gray-900 dark:text-white wrap-break-word">{{ notification.title }}{% if not notification.is_read %}<span data-ungelesen-punkt class="sr-only"> (ungelesen)</span>{% endif %}</h2>
             {% if notification.message %}<p class="mt-0.5 text-sm text-gray-700 dark:text-gray-300 wrap-break-word">{{ notification.message }}</p>{% endif %}
             <p class="mt-1 text-[0.8125rem] text-gray-600 dark:text-gray-400">
-                {{ notification.created_at|naturaltime }}{% if notification.actor %} · Von {{ notification.actor.user.display_name|default:notification.actor.user.email }}{% endif %} · {{ notification.get_notification_type_display }}
+                {{ notification.created_at|relativzeit }}{% if notification.actor %} · Von {{ notification.actor.user.display_name|default:notification.actor.user.email }}{% endif %} · {{ notification.get_notification_type_display }}
             </p>
         </div>
         <div class="col-start-2 sm:col-start-3 sm:row-start-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
