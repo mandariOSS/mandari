@@ -157,6 +157,9 @@
                                         class="text-primary-600 dark:text-primary-400 hover:underline text-xs font-medium">
                                     Rollen
                                 </button>
+                                {% if session_tenant.scoped_permissions_enabled %}
+                                <a href="{% url 'session:user_assignments' tenant_slug=tenant_slug session_user_id=su.id %}" class="text-primary-600 dark:text-primary-400 hover:underline text-xs font-medium">Geltungsbereich</a>
+                                {% endif %}
                                 <form method="post" action="{% url 'session:user_deactivate' tenant_slug=tenant_slug session_user_id=su.id %}">
                                     {% csrf_token %}
                                     <button type="submit" class="text-xs {% if su.is_active %}text-red-600 dark:text-red-400{% else %}text-green-600 dark:text-green-400{% endif %} hover:underline">

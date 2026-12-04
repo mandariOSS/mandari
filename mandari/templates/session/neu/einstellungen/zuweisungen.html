@@ -1,0 +1,63 @@
+{% extends "session/base_session.html" %}
+{% load befehle %}
+{% comment %}
+Einstellungen › Benutzer und Rechte › Benutzer › Rechte mit Geltungsbereich im neuen Rahmen (Issue #775): aktive
+Zuweisungen einer Person mit Rolle, Geltungsbereich, Zeitraum und Anlass, je mit „Aufheben“; darunter das Formular
+„Rolle zuweisen“. Schreibwege über die Befehle session.role_assignment.create/.revoke (UserAssignmentsView,
+UserAssignmentRevokeView). Ohne Schalter des Mandanten nur ein Satz statt Formular.
+Kontext: ziel, eingeschaltet, zuweisungen [(zuweisung, bereichsname)], bereiche {art: [(kennung, name)]},
+available_roles.
+{% endcomment %}
+
+{% block page_title %}Rechte mit Geltungsbereich{% endblock %}
+{% block gestaltung %}neu{% endblock %}
+{% block brotkrumen_aktuell %}<c-rahmen.brotkrume href="{% url 'session:users' tenant_slug=tenant_slug %}">Benutzer</c-rahmen.brotkrume><c-rahmen.brotkrume>Rechte mit Geltungsbereich</c-rahmen.brotkrume>{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="Rechte mit Geltungsbereich" text="Rollen von {{ ziel.user.email }} für eine Körperschaft, ein Gremium oder ein Amt mit den Sachgebieten darunter, wahlweise befristet. Rollen im ganzen Mandanten stehen unter „Benutzer“." dicht>
+    <c-slot name="oben"><c-insight.zurueck href="{% url 'session:users' tenant_slug=tenant_slug %}">Benutzer</c-insight.zurueck></c-slot>
+</c-rahmen.kopfband>
+{% include "session/neu/einstellungen/_reiter.html" %}
+{% endblock %}
+
+{% block page_content %}
+<div class="lg:flex lg:gap-10">
+    {% include "session/neu/einstellungen/_unterpunkte.html" %}
+    <div class="min-w-0 flex-1 max-w-3xl space-y-10">
+        {% if not eingeschaltet %}
+        <c-rahmen.satz>Rechte mit Geltungsbereich sind in diesem Mandanten nicht eingeschaltet. Bis dahin gelten nur die Rollen unter „Benutzer“.</c-rahmen.satz>
+        {% endif %}
+
+        <c-rahmen.abschnitt titel="Zuweisungen" titel_id="zuweisungen-titel">
+            {% if zuweisungen %}
+            <c-rahmen.liste>
+                {% for zuweisung, bereichsname in zuweisungen %}
+                <li class="py-2.5 flex flex-wrap items-start gap-x-6 gap-y-1">
+                    <p class="min-w-0 basis-full sm:basis-48 sm:shrink-0 text-sm font-medium text-gray-900 dark:text-white">
+                        <span class="inline-flex items-center gap-1.5"><svg class="w-2.5 h-2.5 shrink-0" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><circle cx="5" cy="5" r="5" fill="{{ zuweisung.role.color|default:'#6b7280' }}"/></svg>{{ zuweisung.role.name }}</span>
+                    </p>
+                    <div class="min-w-0 flex-1 text-[0.8125rem] text-gray-800 dark:text-gray-200">
+                        <p>{{ zuweisung.get_scope_type_display }}{% if bereichsname %}: {{ bereichsname }}{% endif %}</p>
+                        <p class="liste-angaben tabular-nums">{% if zuweisung.valid_from and zuweisung.valid_until %}{{ zuweisung.valid_from|date:"d.m.Y" }} bis {{ zuweisung.valid_until|date:"d.m.Y" }}{% elif zuweisung.valid_until %}bis {{ zuweisung.valid_until|date:"d.m.Y" }}{% elif zuweisung.valid_from %}ab {{ zuweisung.valid_from|date:"d.m.Y" }}{% else %}unbefristet{% endif %}{% if zuweisung.note %}, {{ zuweisung.note }}{% endif %}</p>
+                    </div>
+                    <form method="post" action="{% url 'session:user_assignment_revoke' tenant_slug=tenant_slug session_user_id=ziel.id assignment_id=zuweisung.id %}" class="sm:ml-auto">
+                        {% csrf_token %}
+                        {% idempotenzschluessel %}
+                        <c-ui.text-button dicht type="submit" variant="danger">Aufheben<span class="sr-only">: {{ zuweisung.role.name }}</span></c-ui.text-button>
+                    </form>
+                </li>
+                {% endfor %}
+            </c-rahmen.liste>
+            {% else %}
+            <c-rahmen.satz eng>Keine Zuweisungen mit Geltungsbereich oder Frist.</c-rahmen.satz>
+            {% endif %}
+        </c-rahmen.abschnitt>
+
+        {% if eingeschaltet %}
+        <c-rahmen.abschnitt titel="Rolle zuweisen" titel_id="zuweisen-titel">
+            {% include "session/settings/_zuweisen_formular.html" %}
+        </c-rahmen.abschnitt>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
