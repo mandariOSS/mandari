@@ -1,6 +1,6 @@
 {% extends "unfold/layouts/base_simple.html" %}
 
-{% load i18n unfold %}
+{% load i18n unfold zeitangaben %}
 
 {% block breadcrumbs %}{% endblock %}
 
@@ -67,7 +67,7 @@
                                 </td>
                                 <td class="mon-bodies">{{ item.bodies|join:", "|default:"–" }}</td>
                                 <td class="mon-nowrap">
-                                    {% if item.source.last_sync %}{{ item.source.last_sync|date:"d.m.Y H:i" }}<div class="mon-muted">vor {{ item.source.last_sync|timesince }}</div>{% else %}–{% endif %}
+                                    {% if item.source.last_sync %}{{ item.source.last_sync|date:"d.m.Y H:i" }}<div class="mon-muted">{{ item.source.last_sync|relativzeit }}</div>{% else %}–{% endif %}
                                 </td>
                                 <td class="{% if item.consecutive_failures >= 3 %}mon-count-critical{% elif item.consecutive_failures %}mon-count-warning{% else %}mon-count-zero{% endif %}">{{ item.consecutive_failures }}</td>
                             </tr>
