@@ -396,3 +396,44 @@ def aufheben(zuweisung: Any, *, von: Any = None) -> bool:
     if zuweisung.is_mirror:
         zuweisung.user.roles.remove(zuweisung.role)
     return True
+
+
+# =============================================================================
+# Lesen für die Verwaltung der Zuweisungen (Oberfläche, Issue #775)
+# =============================================================================
+
+
+def bereichsauswahl(tenant: Any) -> dict[str, list[tuple[str, str]]]:
+    """Wählbare Geltungsbereiche des Mandanten je Art: (Kennung, Name), nach Namen sortiert."""
+    from apps.session.models import SessionBody, SessionOrganization
+
+    koerperschaften = SessionBody.objects.filter(tenant=tenant).order_by("name").values_list("pk", "name")
+    gremien = SessionOrganization.objects.filter(tenant=tenant).order_by("name")
+    return {
+        KOERPERSCHAFT: [(str(pk), name) for pk, name in koerperschaften],
+        GREMIUM: [
+            (str(pk), name) for pk, name in gremien.exclude(organization_type="department").values_list("pk", "name")
+        ],
+        AMT: [(str(pk), name) for pk, name in gremien.filter(organization_type="department").values_list("pk", "name")],
+    }
+
+
+def aktive_zuweisungen(session_user: Any) -> list[tuple[Any, str]]:
+    """
+    Nicht aufgehobene Zuweisungen mit Geltungsbereich oder Frist eines Zugangs, mit dem Namen des Bereichs (ältere
+    zuerst). Die Rollen ohne Geltungsbereich und Frist stehen in ``SessionUser.roles``.
+    """
+    from apps.session.models import SessionRoleAssignment
+
+    zeilen = list(
+        SessionRoleAssignment.objects.filter(user=session_user, revoked_at__isnull=True)
+        .exclude(spiegel_q())
+        .select_related("role")
+        .order_by("created_at")
+    )
+    namen = {
+        (art, kennung): name
+        for art, eintraege in bereichsauswahl(session_user.tenant).items()
+        for kennung, name in eintraege
+    }
+    return [(zeile, namen.get((zeile.scope_type, str(zeile.scope_id)), "")) for zeile in zeilen]
