@@ -301,6 +301,22 @@
             {% endfor %}
         </ul>
         {% endif %}
+        {% if primary_party or linked_parties %}
+        {% if can_edit %}
+        <form method="post" class="mt-4 space-y-3" data-testid="parteisuche">
+            {% csrf_token %}
+            {% idempotenzschluessel %}
+            <input type="hidden" name="action" value="update_discoverability">
+            <div>
+                <c-form.checkbox name="discoverable" label="In der Suche der Partei auffindbar" :checked="in_parteisuche" />
+                <p class="ml-6 text-xs text-gray-500 dark:text-gray-400">Organisationen Ihrer Partei finden Sie beim Teilen von Dokumenten über den Namen. Ausgetragen erreichen andere Sie nur über Ihren genauen Kurznamen.</p>
+            </div>
+            <c-ui.button type="submit" size="sm" variant="secondary">Speichern</c-ui.button>
+        </form>
+        {% else %}
+        <p class="mt-4 text-sm text-gray-600 dark:text-gray-400" data-testid="parteisuche">{% if in_parteisuche %}In der Suche der Partei auffindbar.{% else %}Aus der Suche der Partei ausgetragen.{% endif %}</p>
+        {% endif %}
+        {% endif %}
         <p class="mt-3 text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
             <i data-lucide="info" class="w-3.5 h-3.5"></i>
             Heimat-Kommune, Parteien und weitere Kommunen (Zugriff auf andere
