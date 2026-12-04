@@ -34,7 +34,7 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.common.api.idempotency import FORM_FIELD
-from apps.common.feldverschluesselung import aktualisieren_oder_anlegen
+from apps.common.feldverschluesselung import aktualisieren_oder_anlegen, filtern, pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.events.models import Event
 from apps.session import befehle
@@ -242,8 +242,12 @@ class TestOberflaeche:
         datei = antwort.content.decode()
         assert f"<MsgId>{referenz}</MsgId>" in datei and IBAN in datei and "<NbOfTxs>1</NbOfTxs>" in datei
         assert meldungen == ["Ohne IBAN übersprungen (Positionen bleiben genehmigt): P Buchfink"]
-        bezahlt = SessionAllowance.objects.get(attendance__person__family_name="Amsel")
-        offen = SessionAllowance.objects.get(attendance__person__family_name="Buchfink")
+        bezahlt = SessionAllowance.objects.get(
+            attendance__person__in=filtern(SessionPerson.objects, family_name="Amsel")
+        )
+        offen = SessionAllowance.objects.get(
+            attendance__person__in=filtern(SessionPerson.objects, family_name="Buchfink")
+        )
         assert (bezahlt.status, bezahlt.export_reference) == ("paid", referenz)
         assert (offen.status, offen.export_reference) == ("approved", "")
         export = _eintrag(kasse.tenant, "download").changes
@@ -360,10 +364,10 @@ class TestOberflaeche:
         ]
         assert _eintrag(kasse.tenant, "download").changes["referenz"] == referenz
 
-        offen = SessionMonthlyAllowance.objects.get(person__family_name="Buchfink")
+        offen = SessionMonthlyAllowance.objects.get(person__in=filtern(SessionPerson.objects, family_name="Buchfink"))
         _, meldungen = _formular(pruefung, kasse.tenant, "monthly_cancel", {"allowance_id": str(offen.pk), **monat()})
         assert meldungen == [f"Posten „Fraktionsvorsitz“ für {offen.person.display_name} ({heute():%m/%Y}) storniert."]
-        bezahlt = SessionMonthlyAllowance.objects.get(person__family_name="Amsel")
+        bezahlt = SessionMonthlyAllowance.objects.get(person__in=filtern(SessionPerson.objects, family_name="Amsel"))
         _, meldungen = _formular(pruefung, kasse.tenant, "monthly_cancel", {"allowance_id": str(bezahlt.pk), **monat()})
         assert meldungen == [a.POSTEN_NICHT_STORNIERBAR]
         assert SessionMonthlyAllowance.objects.get(pk=bezahlt.pk).status == "paid"
@@ -403,7 +407,9 @@ class TestSchnittstelle:
 
         export = api(pruefung, kasse.tenant, a.SEPA_EXPORT, kasse.inhalt)
         assert export.status_code == 201, export.content
-        buchfink = SessionPerson.objects.get(family_name="Buchfink")
+        buchfink = SessionPerson.objects.get(
+            pk__in=pks_wo(SessionPerson.objects.filter(), "family_name", lambda w: w == ("Buchfink"))
+        )
         assert export.json()["data"] == {
             "referenz": f"SG-{heute().year}-0001",
             "transaktionen": 1,

@@ -22,6 +22,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -212,8 +213,18 @@ def test_zustellweg_im_personenformular(welt: Welt) -> None:
     )
 
     assert ohne.status_code == 302 and brief.status_code == 302
-    assert SessionPerson.objects.get(family_name="Angabe").delivery_channel == "email"
-    assert SessionPerson.objects.get(family_name="Post").delivery_channel == "letter"
+    assert (
+        SessionPerson.objects.get(
+            pk__in=pks_wo(SessionPerson.objects.filter(), "family_name", lambda w: w == ("Angabe"))
+        ).delivery_channel
+        == "email"
+    )
+    assert (
+        SessionPerson.objects.get(
+            pk__in=pks_wo(SessionPerson.objects.filter(), "family_name", lambda w: w == ("Post"))
+        ).delivery_channel
+        == "letter"
+    )
 
 
 # =============================================================================

@@ -143,12 +143,13 @@ def musterstadt_anlegen(
     person_keys = list(personen.keys())
     for idx, key in enumerate(person_keys):
         oparl_person = personen[key]
+        # Namen verschlüsselt (#1696): gefunden wird über die OParl-Person
         person, _ = SessionPerson.objects.update_or_create(
             tenant=tenant,
-            given_name=oparl_person.given_name,
-            family_name=oparl_person.family_name,
+            oparl_person=oparl_person,
             defaults={
-                "oparl_person": oparl_person,
+                "given_name": oparl_person.given_name,
+                "family_name": oparl_person.family_name,
                 "email": f"{key}@{DEMO_EMAIL_DOMAIN}",
                 "is_active": True,
                 "start_date": DEMO_START_DATE,

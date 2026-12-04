@@ -27,6 +27,7 @@ from django.views.generic import (
 )
 
 from apps.common import local_time
+from apps.common.feldverschluesselung import sortiert
 from apps.common.params import date_param, uuid_param
 
 from ..befehle import ausfuehren
@@ -389,10 +390,10 @@ class MeetingDetailView(SessionViewMixin, DetailView):
         context["disruption_causes"] = SessionAttendanceDisruption.CAUSE_CHOICES
         if context["attendance_can_manage"]:
             present_ids = meeting.attendances.values_list("person_id", flat=True)
-            context["addable_persons"] = (
-                SessionPerson.objects.filter(tenant=self.session_tenant, is_active=True)
-                .exclude(pk__in=present_ids)
-                .order_by("family_name", "given_name")
+            context["addable_persons"] = sortiert(
+                SessionPerson.objects.filter(tenant=self.session_tenant, is_active=True).exclude(pk__in=present_ids),
+                "family_name",
+                "given_name",
             )
             context["attendance_roles"] = SessionAttendance._meta.get_field("role").choices
 

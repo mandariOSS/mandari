@@ -328,6 +328,11 @@ eingespielt werden soll:
    mit eingeschaltetem Schalter; ihn umstellen und Schritt 2 wiederholen.
 4. Älteren Stand einspielen. Die Schema-Migrationen (`work.0110`, `session.0074`, `tenants.0035`) ändern nur den
    Spaltentyp von Zeichen- zu Textspalten; der ältere Stand arbeitet mit Textspalten.
+   Ausnahmen mit eigener Sperre: `accounts.0016` (Konto) und `session.0078` (Session-Person) lassen sich erst
+   zurücknehmen, wenn Schritt 2 gelaufen ist. `session.0078` legt neue Spalten für Kontakt- und Bankdaten an, die das
+   Zurücknehmen löscht, und der Typwechsel zurück auf `varchar` würde Geheimtext kürzen; beide brechen deshalb ab,
+   solange noch verschlüsselte Werte stehen. Bei `FELDVERSCHLUESSELUNG=aus` schreibt die Session-Person Kontakt- und
+   Bankdaten wieder mit dem Mandantenschlüssel in die bisherige Ablage, nie im Klartext.
 
 Wer die Migrationen selbst zurücknimmt (`migrate <app> <ältere Nummer>`), macht aus den Textspalten wieder
 `varchar(n)`. PostgreSQL kürzt dabei Geheimtext und zu lange Klartexte ohne Fehler. Deshalb endet jede
@@ -389,6 +394,10 @@ entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext u
   Grenze: Nach dem Löschen eines Kontos bleiben `email_index` (in den Sicherungen bis zu deren Frist) und der
   Indexschlüssel bestehen. Die Adresse ist dann nicht mehr lesbar; wer Hauptschlüssel und Sicherung hat, könnte
   aber eine vermutete Adresse daran prüfen.
+- **Session-Person** (Issue #1696): Adresse, Telefon, Anschrift und Bankverbindung mit dem Personenschlüssel
+  (`telefon`, `anschrift`, `kontoinhaber`, `iban`, `bic`; die binäre Altablage `*_encrypted` zieht
+  `inhalte_verschluesseln` um). Namen, Titel und Anrede mit dem Mandantenschlüssel: Sie bleiben nach dem
+  Löschlauf für ausgeschiedene Personen lesbar, weil Niederschriften und Abrechnungen sie aufbewahren.
 - **Suche im Speicher:** `treffer_im_speicher(queryset, suchtext, *felder)` liefert die Kennungen der Zeilen eines
   schon eingegrenzten Querysets, deren entschlüsselte Felder den Suchtext enthalten.
 - **Nach einem Wechsel des Mandantenschlüssels** sind Blind-Indizes und abgeleitete Indizes mit dem alten

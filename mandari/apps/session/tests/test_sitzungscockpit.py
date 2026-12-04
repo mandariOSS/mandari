@@ -24,7 +24,7 @@ from channels.testing import WebsocketCommunicator
 from django.test import Client
 from django.utils import timezone
 
-from apps.common.feldverschluesselung import verschluesseln
+from apps.common.feldverschluesselung import filtern, verschluesseln
 from apps.session.consumers import CockpitConsumer
 from apps.session.models import (
     SessionAgendaItem,
@@ -461,7 +461,10 @@ def test_interner_vermerk_nur_fuer_steuernde(s: Sitzung, uhr: list[time]) -> Non
 
 
 def _anwesend(s: Sitzung, *namen: str) -> None:
-    SessionAttendance.objects.filter(meeting=s.meeting, person__family_name__in=namen).update(status="present")
+    # Namen verschlüsselt (#1696): Personen nach dem Laden auswählen
+    personen = filtern(SessionPerson.objects.filter(tenant=s.meeting.tenant), family_name__in=namen)
+    assert personen.count() == len(namen)
+    SessionAttendance.objects.filter(meeting=s.meeting, person__in=personen).update(status="present")
 
 
 def test_abstimmung_oeffnen_und_schliessen(s: Sitzung, uhr: list[time]) -> None:

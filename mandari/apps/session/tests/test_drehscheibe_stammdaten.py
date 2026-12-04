@@ -28,6 +28,7 @@ from django.test import Client, RequestFactory
 from django.utils import timezone
 from mandari_oparl.ids import canonical_id
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.models import IdentifierBase
 from apps.common.tests.factories import UserFactory
 from apps.events.models import Event
@@ -141,7 +142,9 @@ def test_gremium_anlegen_bearbeiten_deaktivieren(welt: Welt) -> None:
 def test_person_ohne_geschuetzte_daten(welt: Welt) -> None:
     seit = _start()
     welt.post("/persons/create/", {"given_name": "Karl", "family_name": "Neu", "is_active": "on"})
-    karl = SessionPerson.objects.get(family_name="Neu")
+    karl = SessionPerson.objects.get(
+        pk__in=pks_wo(SessionPerson.objects.filter(), "family_name", lambda w: w == ("Neu"))
+    )
     assert [(e.type, e.payload) for e in _neu(seit)] == [
         ("ris.person.changed", {"person": kennung("person", karl.pk), "change": "added"})
     ]

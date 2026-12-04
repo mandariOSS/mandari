@@ -139,7 +139,8 @@ def test_kontaktangaben_ueberstehen_den_loeschlauf_nicht_im_diff() -> None:
     ).latest("seq")
     assert eintrag.changes["email"] == GEAENDERT
     assert eintrag.changes["contact_consent_evidence"] == GEAENDERT
-    assert eintrag.changes["family_name"] == {"alt": "Ausgeschieden", "neu": "Ausgeschieden-Neu"}
+    # Der Name ist verschlüsselt (#1696): Das Protokoll vermerkt die Änderung ohne Werte
+    assert eintrag.changes["family_name"] == {"alt": MASKED, "neu": MASKED}
     assert _letzter(w, "SessionAttendanceDisruption").changes["note"] == GEAENDERT
     # Über alle Einträge des Mandanten, nicht nur die seit dem Lauf
     werte = _protokollwerte(w)

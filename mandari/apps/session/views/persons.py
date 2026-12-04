@@ -8,7 +8,6 @@ Zurücksetzen von Genehmigungen nach einem neuen Empfängerkonto liegen beim Bef
 """
 
 from django.contrib import messages
-from django.db.models import Q
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.views import View
@@ -18,6 +17,8 @@ from django.views.generic import (
     ListView,
     UpdateView,
 )
+
+from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
 
 from ..befehle import ausfuehren
 from ..befehle import personen as befehle
@@ -47,18 +48,17 @@ class PersonListView(SessionViewMixin, ListView):
 
     def get_queryset(self):
         qs = super().get_queryset()
-        qs = qs.order_by("family_name", "given_name")
 
         # Filter by active status
         if self.request.GET.get("active") != "0":
             qs = qs.filter(is_active=True)
 
         # Suche wortweise: „Anna Amberg“ und „Amberg, Anna“ finden dieselbe Person – jedes Wort muss in
-        # Vorname, Nachname oder E-Mail vorkommen
+        # Vorname, Nachname oder E-Mail vorkommen. Namen und Adresse sind verschlüsselt (#1695): im Speicher
         for word in (self.request.GET.get("q") or "").replace(",", " ").split():
-            qs = qs.filter(Q(given_name__icontains=word) | Q(family_name__icontains=word) | Q(email__icontains=word))
+            qs = qs.filter(pk__in=treffer_im_speicher(qs, word, "given_name", "family_name", "email"))
 
-        return qs
+        return sortiert(qs, "family_name", "given_name")
 
 
 class PersonDetailView(SessionViewMixin, DetailView):

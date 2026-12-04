@@ -22,6 +22,7 @@ from typing import Any
 
 from django.db.models import QuerySet
 
+from apps.common.feldverschluesselung import sortiert
 from apps.session.models import SessionAttendance, SessionMeeting, SessionOrganizationMembership, SessionPerson
 from apps.session.services import joint_meeting_service, participation_service
 
@@ -287,8 +288,10 @@ def attendance_panel(meeting: SessionMeeting) -> dict[str, Any]:
     zur Teilnahmeart (Issue #139). Lädt Personen und Störungsvermerke in je einer Abfrage.
     """
     attendances = list(
-        participation_service.with_disruptions(meeting.attendances.select_related("person"), meeting).order_by(
-            "person__family_name"
+        sortiert(  # Namen verschlüsselt (#1696)
+            participation_service.with_disruptions(meeting.attendances.select_related("person"), meeting),
+            "person__family_name",
+            "person__given_name",
         )
     )
     show_mode = participation_service.show_mode(meeting, attendances)

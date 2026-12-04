@@ -351,17 +351,28 @@ def mitwirkungsverbote(session_user: Any) -> frozenset[str]:
     Session verknüpft Konten und Personen noch nicht fest (#761). Als Person des Kontos gilt deshalb jede Person des
     Mandanten mit derselben E-Mail-Adresse (ohne Groß- und Kleinschreibung) und die über ``SessionUser.oparl_person``
     verknüpfte. Die Sperre schränkt nur ein: Mehr Treffer sperren mehr, sie geben nie Zugriff.
+
+    Die Adressen sind verschlüsselt (#1696): Verglichen wird nach dem Entschlüsseln, nur unter den Personen mit einem
+    vermerkten Mitwirkungsverbot. Ist eine Adresse gerade nicht lesbar (Schlüsseltresor), zählt sie als Treffer.
     """
+    from apps.common.feldverschluesselung import Unlesbar
+
     from .models import SessionPerson, SessionVote
 
-    email = str(getattr(session_user.user, "email", "") or "").strip()
-    personen = Q(email__iexact=email) if email else Q(pk__in=[])
+    befangen = SessionVote.objects.filter(vote="excluded", person__tenant_id=session_user.tenant_id)
+    personen = SessionPerson.objects.filter(pk__in=befangen.values("person_id"))
+    konto = getattr(session_user.user, "email", "") or ""
+    email = str(konto).strip().casefold()
+    kandidaten: set[Any] = set()
+    if email or isinstance(konto, Unlesbar):
+        for pk, wert in personen.order_by().values_list("pk", "email"):
+            if isinstance(konto, Unlesbar) or isinstance(wert, Unlesbar) or str(wert or "").strip().casefold() == email:
+                kandidaten.add(pk)
     if session_user.oparl_person_id is not None:
-        personen |= Q(oparl_person_id=session_user.oparl_person_id)
-    kandidaten = SessionPerson.objects.filter(personen, tenant_id=session_user.tenant_id).values("pk")
-    tops = SessionVote.objects.filter(vote="excluded", person_id__in=kandidaten).values_list(
-        "agenda_item_id", flat=True
-    )
+        kandidaten.update(personen.filter(oparl_person_id=session_user.oparl_person_id).values_list("pk", flat=True))
+    if not kandidaten:
+        return frozenset()
+    tops = befangen.filter(person_id__in=kandidaten).values_list("agenda_item_id", flat=True)
     return frozenset(str(pk) for pk in tops)
 
 
