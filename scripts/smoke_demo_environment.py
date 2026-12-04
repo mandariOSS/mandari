@@ -304,9 +304,9 @@ if verwaltung:
     check("Session-Sitzungsliste rendert", resp.status_code == 200)
     resp = verwaltung.get("/session/stadtverwaltung-musterstadt-demo/papers/")
     check("Session-Vorlagenliste rendert", resp.status_code == 200)
-    past = SessionMeeting.objects.get(
-        tenant__slug="stadtverwaltung-musterstadt-demo", name="Hauptausschuss (Demo, vergangen)"
-    )
+    past = filtern(
+        SessionMeeting.objects, tenant__slug="stadtverwaltung-musterstadt-demo", name="Hauptausschuss (Demo, vergangen)"
+    ).get()
     resp = verwaltung.get(f"/session/stadtverwaltung-musterstadt-demo/meetings/{past.id}/protocol/")
     check("Session-Protokoll (genehmigt) rendert", resp.status_code == 200)
 
