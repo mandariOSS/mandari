@@ -188,7 +188,7 @@ def test_anmelden_legt_konto_und_zugang_an(tenant: SessionTenant, dienst: Sessio
     client = Client()
     antwort, _daten = _anmelden(client, idp, tenant)
     assert antwort.status_code == 302 and antwort["Location"] == f"/session/{tenant.slug}/meetings/", antwort.content
-    user = User.objects.get(email=f"paula.probe@{DOMAIN}")
+    user = User.objects.mit_email(f"paula.probe@{DOMAIN}").get()
     assert (user.first_name, user.last_name) == ("Paula", "Probe")
     assert [r.name for r in SessionUser.objects.get(user=user, tenant=tenant).roles.all()] == ["Sachbearbeiter"]
     konto = SessionSsoKonto.objects.get(user=user)
