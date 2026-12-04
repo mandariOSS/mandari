@@ -20,8 +20,10 @@ und per SHA-256 geprüft. Neue Fassungen übernimmt man bewusst: Commit und Prü
 **Kontrollierte Vokabulare:** Die Regeln prüfen, ob ein Wert im vorgeschriebenen Vokabular steht
 (``skos:inScheme``). Das Skript lädt die Vokabulare, die der Katalog verwendet, von ihren offiziellen Adressen – wie
 der Validator auch. Sie ändern sich mit neuen Fassungen und tragen deshalb keine Prüfsumme; so fällt auch auf, wenn
-ein verwendeter Wert aus einem Vokabular verschwindet. Ist eine Quelle nicht erreichbar, gilt die Kopie aus der
-Ablage (in der CI ein Zwischenspeicher) mit einem Hinweis; ohne Kopie scheitert der Lauf.
+ein verwendeter Wert aus einem Vokabular verschwindet. Eine Kopie in der Ablage (in der CI ein Zwischenspeicher)
+gilt ``FRISCH_TAGE`` Tage, danach lädt das Skript neu, alle Quellen gleichzeitig: Die Server der EU antworten
+zeitweise erst nach einer Minute je Abruf, nacheinander mit Wiederholungen lief der Job dann ins Zeitlimit. Ist eine
+Quelle nicht erreichbar, gilt die ältere Kopie mit einem Hinweis; ohne Kopie scheitert der Lauf.
 
 **Ergebnis:** Exit-Code 1 bei einem Verstoß (``sh:Violation``) in irgendeiner Ausgabe. Warnungen werden gemeldet,
 scheitern den Lauf aber nicht. Nötig ist ``pyshacl`` (Version wie in ``mandari/pyproject.toml``, Extra ``dev``).
@@ -82,11 +84,16 @@ VOKABULARE: dict[str, str] = {
     "geoebenen": "https://www.dcat-ap.de/def/politicalGeocoding/Level/1_0.rdf",
 }
 
+#: So lange gilt eine Kopie der Vokabulare in der Ablage, bevor das Skript sie neu lädt
+FRISCH_TAGE = 7
+#: Zeitlimit je Abruf eines Vokabulars (die Server der EU antworten zeitweise erst nach rund 50 Sekunden)
+VOKABULAR_ZEITLIMIT = 90
+
 #: Ausgabeformen: Endung -> Name in rdflib
 FORMEN = {"ttl": "turtle", "rdf": "xml", "jsonld": "json-ld"}
 
 
-def laden(adresse: str, *, versuche: int = 3) -> bytes:
+def laden(adresse: str, *, versuche: int = 3, zeitlimit: int = 60) -> bytes:
     """Adresse abrufen (RDF/XML bevorzugt), mit Wiederholung bei vorübergehenden Fehlern."""
     letzter: Exception | None = None
     for versuch in range(versuche):
@@ -95,7 +102,7 @@ def laden(adresse: str, *, versuche: int = 3) -> bytes:
             headers={"Accept": "application/rdf+xml, text/turtle;q=0.9", "User-Agent": "mandari-dcat-shacl"},
         )
         try:
-            with urllib.request.urlopen(anfrage, timeout=60) as antwort:  # noqa: S310
+            with urllib.request.urlopen(anfrage, timeout=zeitlimit) as antwort:  # noqa: S310
                 return bytes(antwort.read())
         except (urllib.error.URLError, TimeoutError) as fehler:
             letzter = fehler
@@ -121,24 +128,46 @@ def regeln(ablage: Path) -> Any:
     return g
 
 
-def vokabulare(ablage: Path) -> Any:
-    """Die kontrollierten Vokabulare von ihren offiziellen Adressen, ersatzweise aus der Ablage."""
+def _vokabular_abrufen(name: str) -> bytes | Exception:
+    """Ein Vokabular von seiner offiziellen Adresse, nur wenn es sich lesen lässt; sonst der Fehler."""
     from rdflib import Graph
 
-    g = Graph()
+    try:
+        inhalt = laden(VOKABULARE[name], versuche=2, zeitlimit=VOKABULAR_ZEITLIMIT)
+        Graph().parse(data=inhalt, format="xml")  # nur Gültiges in die Ablage
+    except Exception as fehler:  # noqa: BLE001 – jede Störung der Quelle: Kopie aus der Ablage
+        return fehler
+    return inhalt
+
+
+def vokabulare(ablage: Path) -> Any:
+    """
+    Die kontrollierten Vokabulare: aus der Ablage, solange die Kopie jünger als ``FRISCH_TAGE`` ist, sonst von ihren
+    offiziellen Adressen (alle gleichzeitig), ersatzweise die ältere Kopie aus der Ablage.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    from rdflib import Graph
+
     (ablage / "vokabulare").mkdir(parents=True, exist_ok=True)
-    for name, adresse in VOKABULARE.items():
-        datei = ablage / "vokabulare" / f"{name}.rdf"
-        try:
-            inhalt = laden(adresse)
-            Graph().parse(data=inhalt, format="xml")  # nur Gültiges in die Ablage
-            datei.write_bytes(inhalt)
-        except Exception as fehler:  # noqa: BLE001 – jede Störung der Quelle: Kopie aus der Ablage
+    dateien = {name: ablage / "vokabulare" / f"{name}.rdf" for name in VOKABULARE}
+    grenze = time.time() - FRISCH_TAGE * 24 * 3600
+    veraltet = [name for name, datei in dateien.items() if not datei.is_file() or datei.stat().st_mtime < grenze]
+    abgerufen: dict[str, bytes | Exception] = {}
+    if veraltet:
+        with ThreadPoolExecutor(max_workers=len(veraltet)) as pool:
+            abgerufen = dict(zip(veraltet, pool.map(_vokabular_abrufen, veraltet), strict=True))
+
+    g = Graph()
+    for name, datei in dateien.items():
+        ergebnis = abgerufen.get(name)
+        if isinstance(ergebnis, bytes):
+            datei.write_bytes(ergebnis)
+        elif ergebnis is not None:
             if not datei.is_file():
-                raise SystemExit(f"Vokabular {name} nicht erreichbar und nicht in der Ablage: {fehler}") from None
-            print(f"Hinweis: Vokabular {name} nicht erreichbar ({fehler}); Kopie aus der Ablage.")
-            inhalt = datei.read_bytes()
-        g.parse(data=inhalt, format="xml")
+                raise SystemExit(f"Vokabular {name} nicht erreichbar und nicht in der Ablage: {ergebnis}")
+            print(f"Hinweis: Vokabular {name} nicht erreichbar ({ergebnis}); ältere Kopie aus der Ablage.")
+        g.parse(data=datei.read_bytes(), format="xml")
     return g
 
 
