@@ -25,6 +25,7 @@ import pytest
 from django.core.cache import cache
 from django.test import override_settings
 
+from apps.accounts.models import User
 from apps.session.models import SessionAnmeldedienst, SessionRole, SessionSsoKonto, SessionTenant, SessionUser
 
 KEYCLOAK = os.environ.get("KEYCLOAK_URL", "").rstrip("/")
@@ -138,7 +139,7 @@ def test_openid_connect(mandari: str) -> None:
         zurueck = browser.get(antwort.headers["location"])
         assert zurueck.status_code == 302 and zurueck.headers["location"] == f"/session/{tenant.slug}/"
         assert _angemeldet(browser, mandari, tenant.slug)
-    zugang = SessionUser.objects.get(tenant=tenant, user__email=f"paula.probe@{DOMAIN}")
+    zugang = SessionUser.objects.get(tenant=tenant, user__in=User.objects.mit_email(f"paula.probe@{DOMAIN}"))
     assert [rolle.name for rolle in zugang.roles.all()] == ["Sachbearbeiter"]
     assert SessionSsoKonto.objects.get(user=zugang.user).issuer == REALM
 
@@ -146,7 +147,7 @@ def test_openid_connect(mandari: str) -> None:
     with _Browser(timeout=20) as browser:
         antwort = _keycloak_anmelden(browser, start, "karl", "rauchtest-karl")
         assert browser.get(antwort.headers["location"]).status_code == 403
-    assert not SessionSsoKonto.objects.filter(user__email=f"karl.kantine@{DOMAIN}").exists()
+    assert not SessionSsoKonto.objects.filter(user__in=User.objects.mit_email(f"karl.kantine@{DOMAIN}")).exists()
 
     # Im Keycloak gesperrt: keine Anmeldung mehr (Keycloak leitet nicht zurück)
     _sperren("paula")
@@ -179,5 +180,5 @@ def test_saml(mandari: str) -> None:
             :500
         ]
         assert _angemeldet(browser, mandari, tenant.slug)
-    zugang = SessionUser.objects.get(tenant=tenant, user__email=f"sara.saml@{DOMAIN}")
+    zugang = SessionUser.objects.get(tenant=tenant, user__in=User.objects.mit_email(f"sara.saml@{DOMAIN}"))
     assert [rolle.name for rolle in zugang.roles.all()] == ["Sachbearbeiter"]
