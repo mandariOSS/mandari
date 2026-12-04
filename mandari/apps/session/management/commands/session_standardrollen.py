@@ -23,7 +23,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser: CommandParser) -> None:
         ziel = parser.add_mutually_exclusive_group(required=True)
-        ziel.add_argument("--mandant", help="Kurzname des Mandanten")
+        ziel.add_argument("--mandant", help="Slug des Mandanten (wie in der Adresse), nicht der Kurzname")
         ziel.add_argument("--alle", action="store_true", help="alle aktiven Mandanten")
         parser.add_argument("--dry-run", action="store_true", help="nur anzeigen, nichts anlegen")
 
