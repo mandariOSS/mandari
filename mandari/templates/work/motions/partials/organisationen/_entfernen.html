@@ -1,4 +1,4 @@
-{# Eingehende Freigabe entfernen (Befehl work.organization_share.decline), nur mit „Gastzugänge und Freigaben verwalten“ #}
+{# Eingehende Freigabe entfernen (Befehl work.organization_share.decline), nur wer Freigaben verwaltet („Dokumente teilen“ und „Gastzugänge und Freigaben verwalten“) #}
 {% if darf_verwalten %}
 <form method="post">
     {% csrf_token %}

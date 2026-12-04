@@ -95,8 +95,19 @@ ist.
 - Anlegen, Ändern, Entziehen und Entfernen stehen im Prüfprotokoll von A (Hash-Kette) und als Spiegel ohne Titel im
   Prüfprotokoll von B. Einträge über die Mandantengrenze tragen keine IP-Adresse und keine Browserkennung der
   handelnden Person. Je Organisation entstehen höchstens 50 neue Freigaben in 24 Stunden (gegen Massenversand von
-  Mitteilungen über Kurznamen). Die Mitglieder von B mit „Gastzugänge und Freigaben verwalten“ werden benachrichtigt; die
+  Mitteilungen über Kurznamen). Die Mitglieder von B, die Freigaben verwalten (siehe 6), werden benachrichtigt; die
   Mitteilung nennt Titel, Organisation und Stufe, nie den Inhalt.
+
+### 6. Rechte und Auffindbarkeit (Nachtrag 03.12.2026, Entscheidung Sven)
+
+- **Kein eigenes Recht, kein Schalter:** Teilen nach außen ist ein Dokumentrecht. Teilen und eigene Freigaben
+  entziehen braucht „Dokumente teilen“ (`motions.share`) und das Freigaberecht am Dokument oder Ordner. Alle Freigaben
+  der Organisation verwalten (fremde entziehen, eingehende ablehnen, „Von uns geteilt“ sehen, benachrichtigt werden)
+  braucht dazu „Gastzugänge und Freigaben verwalten“ (`guests.manage`). Dieses Recht allein reicht für nichts davon.
+- **Austragen aus der Suche:** Eine Organisation kann sich in den Einstellungen (Organisation › Kommune und Partei) aus
+  der Suche ihrer Partei austragen (Befehl `work.organization.update_discoverability`, Prüfprotokoll; gespeichert in
+  `Organization.settings`, Standard: auffindbar). Über ihren genauen Kurznamen bleibt sie erreichbar, bestehende
+  Freigaben bleiben.
 
 ### 5. Eine Zugriffsregel
 
@@ -115,5 +126,4 @@ ist Sache von #1697). B hat nach dem Entzug oder dem Ende von A nichts mehr; ein
 spätere Kopie.
 
 **Offen (eigene Schritte):** Kommentieren und Bearbeiten über Organisationsgrenzen, Freigaben an Koalitionen (#581) und
-Parteigruppen, Kopie in die eigene Organisation, eigenes Recht und Schalter für das Teilen nach außen, Austragen aus
-dem Verzeichnis, Zusammenführung mit `MotionShare` und `FolderGuestShare` (#583).
+Parteigruppen, Kopie in die eigene Organisation, Zusammenführung mit `MotionShare` und `FolderGuestShare` (#583).
