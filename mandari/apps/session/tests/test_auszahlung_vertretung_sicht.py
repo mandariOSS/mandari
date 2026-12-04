@@ -764,7 +764,9 @@ def test_einladung_gilt_nur_solange_der_zugang_der_einladenden_person_besteht() 
         {"password": "Sehr-Langes-Passwort-2026!", "password_confirm": "Sehr-Langes-Passwort-2026!"},
     )
     assert antwort.status_code == 404
-    assert not SessionUser.objects.filter(tenant=tenant, user__email="neu@example.org").exists()
+    assert not SessionUser.objects.filter(
+        tenant=tenant, user__email_index=User.objects.email_index("neu@example.org")
+    ).exists()
     # Einladungen der Mandanteneinrichtung haben keine einladende Person und bleiben gültig
     assert annahme(einrichtung) == 200
 
@@ -787,8 +789,10 @@ def test_annahme_prueft_den_zugang_der_einladenden_person_beim_vergeben(monkeypa
     )
 
     assert antwort.status_code == 404
-    assert not SessionUser.objects.filter(tenant=tenant, user__email="neu@example.org").exists()
-    assert not User.objects.filter(email="neu@example.org").exists()
+    assert not SessionUser.objects.filter(
+        tenant=tenant, user__email_index=User.objects.email_index("neu@example.org")
+    ).exists()
+    assert not User.objects.mit_email("neu@example.org").exists()
 
 
 def test_annahme_mit_inzwischen_ersetztem_link_vergibt_keinen_zugang(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -817,7 +821,9 @@ def test_annahme_mit_inzwischen_ersetztem_link_vergibt_keinen_zugang(monkeypatch
     )
 
     assert antwort.status_code == 404 and len(aufrufe) == 2
-    assert not SessionUser.objects.filter(tenant=tenant, user__email="neu@example.org").exists()
+    assert not SessionUser.objects.filter(
+        tenant=tenant, user__email_index=User.objects.email_index("neu@example.org")
+    ).exists()
 
 
 def test_einladung_laesst_sich_nur_einmal_annehmen() -> None:
@@ -828,5 +834,10 @@ def test_einladung_laesst_sich_nur_einmal_annehmen() -> None:
     daten = {"password": "Sehr-Langes-Passwort-2026!", "password_confirm": "Sehr-Langes-Passwort-2026!"}
 
     assert Client().post(url, daten).status_code == 302
-    assert SessionUser.objects.filter(tenant=tenant, user__email="neu@example.org", is_active=True).count() == 1
+    assert (
+        SessionUser.objects.filter(
+            tenant=tenant, user__email_index=User.objects.email_index("neu@example.org"), is_active=True
+        ).count()
+        == 1
+    )
     assert Client().post(url, daten).status_code == 404

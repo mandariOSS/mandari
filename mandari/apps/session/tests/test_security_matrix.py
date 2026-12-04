@@ -548,8 +548,12 @@ def _build_world() -> World:
     world.clients["admin_b"] = _make_user(world, tenant_b, "admin-b", set(), is_admin=True)
     world.clients["anon"] = Client()
     # Vertretungen (Issue #222): Nutzer-IDs für die Mutations-Prüfung
-    world.ids["admin_a"] = SessionUser.objects.get(tenant=tenant_a, user__email="admin-a@example.org").id
-    world.ids["person_user_a"] = SessionUser.objects.get(tenant=tenant_a, user__email="nichts@example.org").id
+    world.ids["admin_a"] = SessionUser.objects.get(
+        tenant=tenant_a, user__email_index=User.objects.email_index("admin-a@example.org")
+    ).id
+    world.ids["person_user_a"] = SessionUser.objects.get(
+        tenant=tenant_a, user__email_index=User.objects.email_index("nichts@example.org")
+    ).id
     world.ids["role_admin_a"] = SessionRole.objects.get(
         pk__in=pks_wo(SessionRole.objects.filter(tenant=tenant_a), "name", lambda w: w == ("rolle_admin-a"))
     ).id
@@ -874,6 +878,8 @@ def test_role_escalation_without_admin_is_refused(world: World) -> None:
             SessionRole.objects.filter(tenant=world.tenant_a), "name", lambda w: w in (["Hintertuer", "Revision"])
         )
     ).exists()
-    target = SessionUser.objects.get(tenant=world.tenant_a, user__email="nur-manage-users@example.org")
+    target = SessionUser.objects.get(
+        tenant=world.tenant_a, user__email_index=User.objects.email_index("nur-manage-users@example.org")
+    )
     client.post(world.url(f"/settings/users/{target.id}/roles/"), {"roles": [str(world.ids["role_admin_a"])]})
     assert not target.roles.filter(is_admin=True).exists(), "Admin-Rolle selbst zugewiesen"

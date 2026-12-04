@@ -381,7 +381,7 @@ resp = anon.post(
     },
 )
 check("Annahme -> Redirect ins Dashboard", resp.status_code == 302, f"got {resp.status_code}")
-new_user = User.objects.filter(email="neu@example.org").first()
+new_user = User.objects.mit_email("neu@example.org").first()
 check("Konto angelegt", new_user is not None)
 su_new = SessionUser.objects.filter(user=new_user, tenant=tenant).first()
 check("SessionUser angelegt", su_new is not None and su_new.is_active)

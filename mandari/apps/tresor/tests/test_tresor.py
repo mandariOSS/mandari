@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 from django.conf import settings
 from django.core.management import call_command
-from django.db import models
+from django.db import models, transaction
 from django.db.models.functions import Cast
 from django.test import override_settings
 
@@ -141,10 +141,17 @@ def test_fehlender_schluessel_ohne_vernichtung_ueberschreibt_nichts() -> None:
     dienst.cache_leeren()
     wert = entschluesseln("accounts.User.phone", roh)
     assert isinstance(wert, Unlesbar) and wert == ""
+    name_roh = _roh(User, nutzer.pk, "first_name")
     geladen = User.objects.get(pk=nutzer.pk)  # kein Fehler beim Laden
-    geladen.first_name = "Neu"
+    geladen.email_verified = not geladen.email_verified
     geladen.save()
     assert _roh(User, nutzer.pk, "phone") == roh
+    assert _roh(User, nutzer.pk, "first_name") == name_roh
+    # Einen neuen Wert kann es ohne Schlüssel nicht verschlüsseln: lieber ein Fehler als ein stiller Verlust
+    geladen.first_name = "Neu"
+    with pytest.raises(ValueError, match="fehlt im Tresor"), transaction.atomic():
+        geladen.save()
+    assert _roh(User, nutzer.pk, "first_name") == name_roh
 
 
 def test_veraltetes_objekt_ueberschreibt_die_kennung_nicht() -> None:

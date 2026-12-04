@@ -235,6 +235,7 @@ def cache_leeren() -> None:
     """Zwischengespeicherte Mandantenschlüssel verwerfen (Tests, nach einem Schlüsselwechsel)."""
     with _sperre:
         _cache.clear()
+        _indexschluessel.clear()
     _transaktion.leeren()
 
 
@@ -389,6 +390,43 @@ def verschluesseln_person(kennung: uuid.UUID, feld: str, klartext: str) -> str:
     ref = kennung.hex
     daten = aes_seal(schluessel, klartext.encode("utf-8"), zusatzdaten(feld, ART_PERSON, ref))
     return Geheimtext(ART_PERSON, ref, daten).text()
+
+
+#: Entpackte Indexschlüssel ohne Mandanten je Zweck (ändern sich nie, auch nicht beim Wechsel des Hauptschlüssels)
+_indexschluessel: dict[str, bytes] = {}
+
+
+def blind_index_plattform(wert: str, *, zweck: str) -> str:
+    """
+    Blind-Index ohne Mandanten (Issue #1696), etwa für die Anmeldung mit der Adresse eines Kontos: HMAC-SHA-256 mit
+    einem zufälligen Schlüssel je Zweck (``common.Indexschluessel``, eingepackt mit dem Hauptschlüssel). Normalisieren
+    ist Sache des Aufrufers.
+    """
+    from django.db import IntegrityError, transaction
+
+    from apps.common.encryption import encrypt_key, generate_key
+    from apps.common.models import Indexschluessel
+
+    schluessel = _indexschluessel.get(zweck) or _transaktion.holen(("index", zweck))
+    if schluessel is None:
+        zeile = Indexschluessel.objects.filter(zweck=zweck).first()
+        neu_angelegt = zeile is None
+        if zeile is None:
+            try:
+                with transaction.atomic():
+                    zeile = Indexschluessel.objects.create(zweck=zweck, eingepackt=encrypt_key(generate_key()))
+            except IntegrityError:
+                zeile = Indexschluessel.objects.get(zweck=zweck)  # gleichzeitig angelegt
+                neu_angelegt = False
+        schluessel = decrypt_key(bytes(zeile.eingepackt))
+        if neu_angelegt and transaction.get_connection().in_atomic_block:
+            # Erst mit dem Commit gilt er: Rollt die äußere Transaktion zurück, verschwindet die Zeile, und ein
+            # prozessweit gemerkter Schlüssel passte zu keinem anderen Prozess mehr
+            _transaktion.ablegen(("index", zweck), schluessel)
+        else:
+            with _sperre:
+                _indexschluessel[zweck] = schluessel
+    return hmac.new(schluessel, wert.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 def blind_index(mandant: models.Model, wert: str, *, zweck: str) -> str:

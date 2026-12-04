@@ -61,7 +61,7 @@ def demo(settings: Any, tmp_path: Path) -> Organization:
     settings.MEDIA_ROOT = str(tmp_path / "media")
     call_command("setup_demo_environment", stdout=StringIO())
     for rolle in skript.ROLLEN:
-        nutzer = User.objects.get(email=DEMO_USERS[rolle]["email"])
+        nutzer = User.objects.mit_email(DEMO_USERS[rolle]["email"]).get()
         nutzer.set_password(PASSWORT)
         nutzer.save(update_fields=["password"])
     return Organization.objects.get(slug=DEMO_ORG_SLUG)

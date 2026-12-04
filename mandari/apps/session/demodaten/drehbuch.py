@@ -26,6 +26,7 @@ from django.core.management.base import CommandError
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.common.demo_daten import DEMO_SESSION_SLUG, DEMO_START_DATE, DEMO_USERS
 from apps.common.feldverschluesselung import pks_mit
 from apps.session.models import (
@@ -275,7 +276,9 @@ def demo_mandant() -> SessionTenant | None:
 
 def zugang(mandant: SessionTenant, key: str) -> SessionUser:
     """Zugang des Demo-Kontos ``key`` (``DEMO_USERS``) im Mandanten; fehlt er, ist die Basisdemo unvollständig."""
-    gefunden = SessionUser.objects.filter(tenant=mandant, user__email=DEMO_USERS[key]["email"]).first()
+    gefunden = SessionUser.objects.filter(
+        tenant=mandant, user__email_index=User.objects.email_index(DEMO_USERS[key]["email"])
+    ).first()
     if gefunden is None:
         raise CommandError(
             f"Demo-Nutzer {DEMO_USERS[key]['email']} fehlt im Mandanten {mandant.slug} – "

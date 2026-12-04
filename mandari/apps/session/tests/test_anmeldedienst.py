@@ -148,7 +148,7 @@ class TestErsterLogin:
         self, tenant: SessionTenant, dienst: SessionAnmeldedienst, anbieter: Any, rollen: dict[str, SessionRole]
     ) -> None:
         _anmelden(Client(), anbieter, tenant)
-        user = User.objects.get(email=f"paula.probe@{DOMAIN}")
+        user = User.objects.mit_email(f"paula.probe@{DOMAIN}").get()
         zugang = SessionUser.objects.get(user=user, tenant=tenant)
         zugang.roles.add(rollen["recorder"])  # von Hand vergeben
         # Neue Adresse und andere Gruppe beim Anbieter: dasselbe Konto, Rolle aus der Gruppe getauscht
@@ -166,7 +166,7 @@ class TestErsterLogin:
         client = Client()
         antwort = _anmelden(client, anbieter, tenant)
         assert antwort.status_code == 403 and _angemeldet(client) is None
-        assert not User.objects.filter(email=f"paula.probe@{DOMAIN}").exists()
+        assert not User.objects.mit_email(f"paula.probe@{DOMAIN}").exists()
         assert not SessionSsoKonto.objects.exists()
         assert SessionAuditLog.objects.filter(tenant=tenant, action="login_failed").exists()
 
@@ -177,7 +177,7 @@ class TestErsterLogin:
         dienst.save()
         anbieter.angaben["groups"] = []
         assert _anmelden(Client(), anbieter, tenant).status_code == 302
-        zugang = SessionUser.objects.get(tenant=tenant, user__email=f"paula.probe@{DOMAIN}")
+        zugang = SessionUser.objects.get(tenant=tenant, user__in=User.objects.mit_email(f"paula.probe@{DOMAIN}"))
         assert [rolle.name for rolle in zugang.roles.all()] == ["Protokollant"]
 
     @pytest.mark.parametrize(
@@ -198,7 +198,7 @@ class TestErsterLogin:
         dienst.create_accounts = False
         dienst.save()
         assert _anmelden(Client(), anbieter, tenant).status_code == 403
-        assert not User.objects.filter(email=f"paula.probe@{DOMAIN}").exists()
+        assert not User.objects.mit_email(f"paula.probe@{DOMAIN}").exists()
 
 
 class TestVorhandenesKonto:
@@ -223,14 +223,14 @@ class TestVorhandenesKonto:
         dienst.confirmed_domains = []
         dienst.save()
         assert _anmelden(Client(), anbieter, tenant).status_code == 403
-        assert not User.objects.filter(email=f"paula.probe@{DOMAIN}").exists()
+        assert not User.objects.mit_email(f"paula.probe@{DOMAIN}").exists()
 
     def test_ohne_email_verified_unbestaetigt(
         self, tenant: SessionTenant, dienst: SessionAnmeldedienst, anbieter: Any
     ) -> None:
         anbieter.angaben.pop("email_verified")
         assert _anmelden(Client(), anbieter, tenant).status_code == 302
-        assert User.objects.get(email=f"paula.probe@{DOMAIN}").email_verified is False
+        assert User.objects.mit_email(f"paula.probe@{DOMAIN}").get().email_verified is False
 
     def test_konto_des_dienstes_ohne_passwort_und_ohne_uebernahme(
         self, tenant: SessionTenant, dienst: SessionAnmeldedienst, anbieter: Any
@@ -238,7 +238,7 @@ class TestVorhandenesKonto:
         from apps.accounts.adoption import can_adopt_by_email
 
         _anmelden(Client(), anbieter, tenant)
-        user = User.objects.get(email=f"paula.probe@{DOMAIN}")
+        user = User.objects.mit_email(f"paula.probe@{DOMAIN}").get()
         # Selbst wenn das Konto ein Passwort bekommt (Link einer Gast-Einladung): kein Login damit
         user.set_password("neues-passwort-123")
         user.save()
@@ -382,7 +382,7 @@ class TestZweiterFaktor:
         self, tenant: SessionTenant, dienst: SessionAnmeldedienst, anbieter: Any
     ) -> None:
         _anmelden(Client(), anbieter, tenant)
-        user = User.objects.get(email=f"paula.probe@{DOMAIN}")
+        user = User.objects.mit_email(f"paula.probe@{DOMAIN}").get()
         geheim = enable_2fa(user)
         client = Client()
         antwort = _anmelden(client, anbieter, tenant)
@@ -402,7 +402,7 @@ class TestZweiterFaktor:
         dienst.save()
         anbieter.angaben["amr"] = ["mfa"]
         _anmelden(Client(), anbieter, tenant)
-        enable_2fa(User.objects.get(email=f"paula.probe@{DOMAIN}"))
+        enable_2fa(User.objects.mit_email(f"paula.probe@{DOMAIN}").get())
         client = Client()
         antwort = _anmelden(client, anbieter, tenant)
         assert antwort["Location"] == f"/session/{tenant.slug}/meetings/" and _angemeldet(client) is not None

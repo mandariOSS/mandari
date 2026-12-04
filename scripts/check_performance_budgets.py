@@ -274,7 +274,7 @@ def _leitstelle_anlegen() -> None:
 
     gruppe, _ = SessionTenantGroup.objects.get_or_create(slug=LEITSTELLE_SLUG, defaults={"name": "Lasttest-Leitstelle"})
     gruppe.tenant_links.get_or_create(tenant=SessionTenant.objects.get(slug=SESSION_SLUG))
-    nutzer = User.objects.get(email=f"last-klein-stadt-sachbearbeitung-1@{DOMAENE}")
+    nutzer = User.objects.mit_email(f"last-klein-stadt-sachbearbeitung-1@{DOMAENE}").get()
     SessionTenantGroupMembership.objects.get_or_create(group=gruppe, user=nutzer)
 
 
@@ -312,7 +312,7 @@ def _client(konto: str | None, body_id: Any) -> Any:
 
     client = Client()
     if konto:
-        client.force_login(User.objects.get(email=konto))
+        client.force_login(User.objects.mit_email(konto).get())
     # Aktive Kommune wählen, sonst zeigt Insight die Auswahlseite
     client.get(f"/insight/kommune/{body_id}/")
     return client

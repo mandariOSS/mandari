@@ -105,9 +105,9 @@ def anmelden(dienst: SessionAnmeldedienst, angaben: Angaben) -> Ergebnis:
                 raise AnmeldeError(UNBESTAETIGT, protokoll="E-Mail-Adresse unbestätigt")
             if not domain_erlaubt(dienst, email):
                 raise AnmeldeError(DOMAIN, protokoll="Domain nicht erlaubt")
-            # Gleiche Adresse, auch in anderer Schreibweise (zusätzlich nach Kleinschreibung verglichen: Die Datenbank
-            # vergleicht über UPPER, dort passt etwa „ı“ zu „i“)
-            if User.objects.filter(email__iexact=email).exists() or User.objects.filter(email=email.lower()).exists():
+            # Gleiche Adresse, auch in anderer Schreibweise: über den Blind-Index der klein geschriebenen Adresse, die
+            # Adresse selbst ist mit dem Personenschlüssel verschlüsselt (#1696); ``email__iexact`` fände nichts
+            if User.objects.mit_email(email).exists():
                 raise AnmeldeError(KONTO_VORHANDEN, protokoll="Konto mit dieser Adresse vorhanden")
             if not dienst.create_accounts:
                 raise AnmeldeError(KEIN_KONTO, protokoll="Konten anlegen ausgeschaltet")

@@ -861,7 +861,7 @@ class RegisterView(View):
         """Gibt es schon ein Konto zur eingeladenen Adresse, ohne Beachtung der Groß-/Kleinschreibung?"""
         from .models import User
 
-        return User.objects.filter(email__iexact=invitation.email).exists()
+        return User.objects.mit_email(invitation.email).exists()
 
     def get_invitation(self, token):
         """Get and validate the invitation."""
@@ -992,7 +992,7 @@ class SelfRegisterView(View):
 
         if request.user.is_authenticated:
             mail_sent = organization_services.start_self_registration(self.org, request.user)
-        elif User.objects.filter(email__iexact=email).exists():
+        elif User.objects.mit_email(email).exists():
             # Ein bestehendes Konto wird nie ohne Anmeldung übernommen (sonst Kontoübernahme per E-Mail-Adresse).
             # Die Antwort ist dieselbe wie für eine neue Adresse, auch in der Rechenzeit für das Passwort: Dass es
             # das Konto gibt, steht nur in der Mail an die Adresse.

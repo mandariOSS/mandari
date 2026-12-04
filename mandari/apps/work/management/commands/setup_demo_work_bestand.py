@@ -45,6 +45,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts import demokonten
+from apps.accounts.models import User
 from apps.common.demo_daten import DEMO_ORG_SLUG, DEMO_USERS, demo_ext
 from apps.common.demo_stadt import (
     BESTAND,
@@ -1070,11 +1071,15 @@ class Command(BaseCommand):
     def _mitglieder(self, welt: Welt) -> None:
         org = welt.org
         for person_key, rolle in BASIS_KONTEN.items():
-            ms = Membership.objects.filter(organization=org, user__email=DEMO_USERS[rolle]["email"]).first()
+            ms = Membership.objects.filter(
+                organization=org, user__email_index=User.objects.email_index(DEMO_USERS[rolle]["email"])
+            ).first()
             if ms is None:
                 raise CommandError(f"Demo-Mitgliedschaft {rolle} fehlt – setup_demo_environment ausführen.")
             welt.m[person_key] = welt.m[rolle] = ms
-        gast = Membership.objects.filter(organization=org, user__email=DEMO_USERS["gast"]["email"]).first()
+        gast = Membership.objects.filter(
+            organization=org, user__email_index=User.objects.email_index(DEMO_USERS["gast"]["email"])
+        ).first()
         if gast is not None:
             welt.m["gast"] = gast
         # Die Demo-Nutzerin „sachkundig“ ist Sofia Sachkundig, deren Person im RIS erst der Bestand anlegt

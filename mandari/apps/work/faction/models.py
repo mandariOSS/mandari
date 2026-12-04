@@ -1440,7 +1440,7 @@ class FactionAttendance(Mandantenbezug, MemberNameSnapshotMixin):
     class Meta:
         verbose_name = "Anwesenheit"
         verbose_name_plural = "Anwesenheiten"
-        ordering = ["is_guest", "membership__user__last_name", "created_at"]
+        ordering = ["is_guest", "created_at"]
 
     def __str__(self):
         if self.is_guest:

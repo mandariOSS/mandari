@@ -298,13 +298,15 @@ def bereinigen(text: str) -> str:
 
 def _mitglied(organization: Any, absender: str) -> Any:
     """Aktive Mitgliedschaft (kein Gast) mit dieser Adresse, sonst ``None``."""
+    from apps.accounts.models import User
     from apps.tenants.models import Membership
 
     if not absender:
         return None
+    # Die Adresse des Kontos ist mit dem Personenschlüssel verschlüsselt (#1696): über ihren Blind-Index gesucht
     return (
         Membership.objects.filter(
-            organization=organization, user__email__iexact=absender, is_active=True, is_guest=False
+            organization=organization, user__in=User.objects.mit_email(absender), is_active=True, is_guest=False
         )
         .select_related("user")
         .first()

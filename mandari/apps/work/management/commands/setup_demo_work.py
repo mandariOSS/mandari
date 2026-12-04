@@ -35,6 +35,7 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.common.demo_daten import (
     DEMO_ANTRAG_SITZBAENKE,
     DEMO_ANTRAG_TRINKBRUNNEN,
@@ -165,7 +166,9 @@ class Command(BaseCommand):
 
     def _mitglieder(self, org: Organization) -> dict[str, Membership]:
         mitglieder = {
-            key: Membership.objects.filter(organization=org, user__email=DEMO_USERS[key]["email"]).first()
+            key: Membership.objects.filter(
+                organization=org, user__email_index=User.objects.email_index(DEMO_USERS[key]["email"])
+            ).first()
             for key in MITGLIEDER
         }
         fehlend = [key for key, ms in mitglieder.items() if ms is None]

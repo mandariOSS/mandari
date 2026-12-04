@@ -24,6 +24,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.accounts.oidc import catalog
 from apps.accounts.tests import oidc_hilfen as h
 from apps.accounts.tests.test_login_2fa import enable_2fa
@@ -531,13 +532,13 @@ class TestGaeste:
         antwort = _seite(verwaltung.user, "guest_invite", org, {"email": "gast@example.org", "share_level": "egal"})
 
         assert ("success", "Gastzugang für gast@example.org wurde eingerichtet.") in _meldungen(antwort)
-        gast = Membership.objects.get(organization=org, user__email="gast@example.org")
+        gast = Membership.objects.get(organization=org, user__email_index=User.objects.email_index("gast@example.org"))
         assert gast.is_guest is True
         assert [nachricht.to for nachricht in mail.outbox] == [["gast@example.org"]]
 
     def test_gast_ueber_die_schnittstelle(self, org: Any, verwaltung: Any) -> None:
         quittung = _ok(_api(verwaltung.user, org, einladungen.GAST_EINLADEN, {"email": "gast@example.org"}))
-        gast = Membership.objects.get(organization=org, user__email="gast@example.org")
+        gast = Membership.objects.get(organization=org, user__email_index=User.objects.email_index("gast@example.org"))
         assert quittung["reference"] == str(gast.pk)
         assert quittung["data"] == {"documents": 0, "folders": 0}
 

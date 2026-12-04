@@ -41,7 +41,7 @@ def demo(settings: Any, tmp_path: Path) -> dict[str, str]:
     tenant = SessionTenant.objects.get(slug=MANDANT)
     tenant.session_new_design = True
     tenant.save(update_fields=["session_new_design"])
-    nutzer = User.objects.get(email=DEMO_USERS["verwaltung"]["email"])
+    nutzer = User.objects.mit_email(DEMO_USERS["verwaltung"]["email"]).get()
     nutzer.set_password(PASSWORT)
     nutzer.save(update_fields=["password"])
     sitzung = SessionMeeting.objects.filter(tenant=tenant).order_by("-start").first()

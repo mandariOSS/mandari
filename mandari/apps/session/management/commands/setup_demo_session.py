@@ -38,6 +38,7 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.common.demo_daten import (
     DEMO_EMAIL_DOMAIN,
     DEMO_ORG_SLUG,
@@ -211,7 +212,9 @@ class Command(BaseCommand):
 
         self.nutzer: dict[str, SessionUser] = {}
         for key in ("verwaltung", "sachbearbeitung", "protokoll"):
-            zugang = SessionUser.objects.filter(tenant=self.mandant, user__email=DEMO_USERS[key]["email"]).first()
+            zugang = SessionUser.objects.filter(
+                tenant=self.mandant, user__email_index=User.objects.email_index(DEMO_USERS[key]["email"])
+            ).first()
             if zugang is None:
                 raise CommandError(
                     f"Demo-Nutzer {DEMO_USERS[key]['email']} fehlt im Mandanten {DEMO_SESSION_SLUG} – "

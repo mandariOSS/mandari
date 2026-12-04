@@ -90,8 +90,12 @@ def einladen(kontext: Kontext) -> HandlerResult:
     rollen = _rollen(kontext, kontext.inhalt.get("roles", ()))
     if not _im_umfang(kontext.session_user, rollen):
         raise CommandError.of(403, "keine-berechtigung", AUSSERHALB)
+    from apps.accounts.models import User
+
     # Bereits aktives Mitglied dieses Mandanten (steht ohnehin in der Benutzerliste)?
-    if SessionUser.objects.filter(tenant=kontext.tenant, is_active=True, user__email__iexact=email).exists():
+    if SessionUser.objects.filter(
+        tenant=kontext.tenant, is_active=True, user__email_index=User.objects.email_index(email)
+    ).exists():
         raise CommandError.of(409, "bereits-mitglied", f"{email} ist bereits Mitglied dieses Mandanten.")
     offen = SessionInvitation.objects.filter(
         tenant=kontext.tenant, email=email, accepted_at__isnull=True, expires_at__gt=timezone.now()

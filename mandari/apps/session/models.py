@@ -1671,7 +1671,7 @@ class SessionTenantGroupMembership(models.Model):
         db_table = "session_tenant_group_memberships"
         verbose_name = "Leitstellen-Mitgliedschaft"
         verbose_name_plural = "Leitstellen-Mitgliedschaften"
-        ordering = ["group__name", "user__email"]
+        ordering = ["group__name", "created_at"]
         constraints = [
             models.UniqueConstraint(fields=["group", "user"], name="uniq_session_tenant_group_member"),
         ]

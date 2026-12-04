@@ -168,7 +168,7 @@ def login_per_cookie(page: Any, base_url: str, email: str, password: str) -> Non
     from django.contrib.auth import get_user_model
     from django.test import Client
 
-    nutzer = get_user_model().objects.get(email=email)
+    nutzer = get_user_model().objects.mit_email(email).get()
     assert nutzer.check_password(password), f"Falsches Passwort für {email}"
     client = Client()
     client.force_login(nutzer)

@@ -704,9 +704,13 @@ def _mitglieder(organization: Organization, *, nur_vereidigte: bool) -> list[Mem
         Membership.objects.filter(organization=organization, is_active=True, is_guest=False)
         .select_related("user")
         .prefetch_related("roles", "expertise_topics", *(RECHTE_VORLADEN if nur_vereidigte else ()))
-        .order_by("user__last_name", "user__first_name", "user__email")
     )
-    return [m for m in qs if not nur_vereidigte or is_sworn_member(m)]
+    # Namen sind verschlüsselt (#1696): sortiert wird nach dem Laden
+    return [
+        m
+        for m in sortiert(qs, "user__last_name", "user__first_name", "user__email")
+        if not nur_vereidigte or is_sworn_member(m)
+    ]
 
 
 def erwaehnbare_personen(personen: list[Membership]) -> list[dict[str, str]]:
@@ -1209,11 +1213,15 @@ def anwesenheit(meeting: FactionMeeting, *, mit_uebrigen: bool = False) -> Anwes
     teilnahmen = list(
         meeting.attendances.select_related("membership__user")
         .prefetch_related(*(f"membership__{feld}" for feld in RECHTE_VORLADEN))
-        .order_by("is_guest", "membership__user__last_name", "membership__user__first_name", "created_at")
+        .order_by("is_guest", "created_at")
     )
-    mitglieder = [a for a in teilnahmen if not a.is_guest]
+    mitglieder = sortiert(
+        [a for a in teilnahmen if not a.is_guest], "membership__user__last_name", "membership__user__first_name"
+    )
     # Gästenamen sind verschlüsselt (#1695): sortiert wird nach dem Laden
     gaeste = sortiert([a for a in teilnahmen if a.is_guest], "guest_name")
+    # Namen verschlüsselt (#1696): die Niederschrift nennt Mitglieder nach Nachnamen, dann die Gäste
+    teilnahmen = [*mitglieder, *gaeste]
     aufteilung: list[tuple[str, str, list[Any]]]
     if meeting.abstimmungen_erlaubt:
         stimme = {a.pk: stimmberechtigt(a.membership) for a in mitglieder}
