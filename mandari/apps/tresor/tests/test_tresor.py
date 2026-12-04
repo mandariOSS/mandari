@@ -83,7 +83,8 @@ def test_sicherung_bestaetigen_markiert_bis_zum_zeitpunkt() -> None:
     vorher = set(Personenschluessel.objects.values_list("pk", flat=True))
     call_command("tresor_sicherung_bestaetigen", "--bis", "2999-01-01T00:00:00+00:00", stdout=ausgabe)
     assert set(Personenschluessel.objects.filter(gesichert=True).values_list("pk", flat=True)) == vorher
-    assert "Gesichert markiert: 2" in ausgabe.getvalue()
+    # Andere Tests im selben Prozess können Schlüssel im Tresor hinterlassen haben: markiert werden alle vorhandenen
+    assert f"Gesichert markiert: {len(vorher)}" in ausgabe.getvalue()
     # Danach ist der Vorrat wieder aufgefüllt; die neuen sind noch nicht gesichert
     assert Personenschluessel.objects.filter(vergeben_am__isnull=True).count() == dienst.VORRAT_ZIEL
 
