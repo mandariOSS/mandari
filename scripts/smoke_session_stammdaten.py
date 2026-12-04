@@ -62,7 +62,7 @@ from _smoke_db import prepare_database  # noqa: E402
 prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.session.models import (  # noqa: E402
     SessionAuditLog,
     SessionInvitation,
@@ -347,7 +347,7 @@ check(
     not SessionUser.objects.filter(user=existing, tenant=tenant).exists(),
 )
 check("Einheitliche Meldung", "Einladung an bestand@example.org wurde versendet" in resp.content.decode("utf-8"))
-invitation_existing = SessionInvitation.objects.get(tenant=tenant, email="bestand@example.org")
+invitation_existing = filtern(SessionInvitation.objects, tenant=tenant, email="bestand@example.org").get()
 # In der Datenbank steht nur der Hash; das Token gibt es nur im Link der Mail
 token_existing = _invite_token_aus_mail("bestand@example.org")
 check("Einladung: nur der Hash gespeichert", bool(token_existing) and invitation_existing.token != token_existing)
@@ -364,7 +364,7 @@ resp = admin.post(
     f"{base}/settings/users/invite/",
     {"email": "neu@example.org", "roles": [str(roles["recorder"].id)]},
 )
-invitation = SessionInvitation.objects.get(tenant=tenant, email="neu@example.org")
+invitation = filtern(SessionInvitation.objects, tenant=tenant, email="neu@example.org").get()
 check("Einladung angelegt", invitation.is_valid)
 check("Einladungs-E-Mail versendet", len(mail.outbox) == 1 and "neu@example.org" in mail.outbox[0].to)
 token_neu = _invite_token_aus_mail("neu@example.org")
@@ -425,7 +425,7 @@ resp = viewer.get(f"{base}/settings/users/")
 check("Benutzerliste ohne manage_users -> 403", resp.status_code == 403, f"got {resp.status_code}")
 resp = viewer.post(f"{base}/settings/users/invite/", {"email": "boese@example.org"})
 check("Einladen ohne Berechtigung -> 403", resp.status_code == 403, f"got {resp.status_code}")
-check("Keine Einladung angelegt", not SessionInvitation.objects.filter(email="boese@example.org").exists())
+check("Keine Einladung angelegt", not filtern(SessionInvitation.objects, email="boese@example.org").exists())
 
 # =============================================================================
 # Phase E: Lebenszyklus komplett ohne Django-Admin (Akzeptanzkriterium)

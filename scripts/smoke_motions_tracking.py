@@ -54,8 +54,8 @@ from _smoke_db import prepare_database  # noqa: E402
 
 prepare_database(PROJECT_DIR)
 
-from apps.common.feldverschluesselung import pks_wo  # noqa: E402
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import filtern, pks_wo  # noqa: E402
 from apps.tenants.models import Membership, Organization, Role, Topic  # noqa: E402
 from apps.work.motions.models import Motion, MotionApproval, MotionType  # noqa: E402
 from apps.work.notifications.models import Notification, NotificationType  # noqa: E402
@@ -457,8 +457,8 @@ check(
 
 # Topics-Verwaltung (Dokument-Einstellungen)
 resp = c_author.post(f"/work/{org_a.slug}/organization/documents/topics/", {"name": "Bildung", "color": "green"})
-check("Topic-CRUD: anlegen", Topic.objects.filter(organization=org_a, name="Bildung").exists())
-new_topic = Topic.objects.get(organization=org_a, name="Bildung")
+check("Topic-CRUD: anlegen", filtern(Topic.objects, organization=org_a, name="Bildung").exists())
+new_topic = filtern(Topic.objects, organization=org_a, name="Bildung").get()
 c_author.post(
     f"/work/{org_a.slug}/organization/documents/topics/{new_topic.id}/update/",
     {"name": "Bildung & Schule", "color": "purple", "sort_order": "5"},
