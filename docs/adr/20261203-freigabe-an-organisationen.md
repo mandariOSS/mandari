@@ -125,6 +125,9 @@ Arbeitsbereich (`/work/<b>/mit-uns-geteilt/…`), ohne Zugriff mit 404.
 - **Die Rolle in B deckelt** (`external_role_cap`): Bearbeiten nur mit „Anträge bearbeiten“, Kommentieren nur mit
   „Anträge kommentieren“, sonst Lesen. Jede Organisation bestimmt selbst, wer bei ihr was darf; eine Freigabe von
   außen gibt niemandem mehr Rechte, als die eigene Organisation ihm gibt.
+- **Ordner deckeln wie bei Gästen:** Eine Ordner-Freigabe gibt an einem Dokument höchstens, was die freigebende Person
+  daran selbst darf (`_folder_share_level`); ist sie kein aktives Mitglied mehr, Lesen. Sonst gäbe „Bearbeiten“ am
+  eigenen Ordner Schreibrechte an organisationsweiten Dokumenten anderer, die die Person selbst nur kommentieren darf.
 - **Bearbeiten heißt Titel und Text**, im Editor und gemeinsam live. Status, Angaben (Zusammenfassung, Dokumenttyp,
   Briefpapier), Anhänge, Checkliste, Versionen, Papierkorb und Freigaben bleiben bei A: `can_edit`, `can_manage`,
   `can_delete` und `can_share` sind für Mitglieder anderer Organisationen immer falsch. Nur vier Befehle holen
@@ -139,8 +142,10 @@ Arbeitsbereich (`/work/<b>/mit-uns-geteilt/…`), ohne Zugriff mit 404.
   sichert im Namen dieser Organisation.
 - **Welche Kommentare B sieht** (`Motion.comments_for`): ab dem Beginn der frühesten wirksamen Freigabe, nur die von
   Mitgliedern (und Gästen) von A und von B, nie Ende-zu-Ende verschlüsselte. Was eine dritte Organisation C am
-  selben Dokument schreibt, sehen nur A und C. Antworten gehen nur auf sichtbare Kommentare. Erledigen darf B nur
-  eigene Kommentare; Änderungsvorschläge entscheidet, wer den Text bearbeiten darf. In A tragen Kommentare von B den
+  selben Dokument schreibt, sehen nur A und C; Antworten nur unter Kommentaren, die B selbst sieht. Nach einer
+  Herabstufung auf Lesen sieht B keine Kommentare mehr, auch nicht in Benachrichtigungen. Antworten gehen nur auf
+  sichtbare Kommentare. Erledigen darf B nur eigene Kommentare; Änderungsvorschläge entscheidet, wer den Text
+  bearbeiten darf („Alle Anträge bearbeiten“ in B zählt dafür nicht). In A tragen Kommentare von B den
   Vermerk „Extern · <Organisation>“. Benachrichtigungen über Kommentare erreichen Mitglieder von B nur zu Kommentaren,
   die sie sehen, mit einem Link in ihren eigenen Arbeitsbereich.
 - **Ende-zu-Ende-Verschlüsselung der Kommentare bei A** (#1697, #1741): Mitglieder von B gehören nicht zur Gruppe von
@@ -148,7 +153,8 @@ Arbeitsbereich (`/work/<b>/mit-uns-geteilt/…`), ohne Zugriff mit 404.
   [Ende-zu-Ende-Verschlüsselung](20261202-ende-zu-ende-verschluesselung.md) für Gäste und andere Organisationen
   festlegt. Ihre Kommentare sind in A als „nicht Ende-zu-Ende verschlüsselt“ gekennzeichnet; B erfährt es im Editor
   und A im Teilen-Dialog. Die verschlüsselten Kommentare von A sieht B nicht. Die Gruppe von A schreibt weiter nur
-  verschlüsselt, auch Antworten auf Kommentare von B (409 für Klartext). Begründung: Die Zusage betrifft die
+  verschlüsselt, auch Antworten auf Kommentare von B (409 für Klartext), und zwar auch, wenn jemand aus der Gruppe von
+  A zugleich Mitglied von B ist und über B kommentiert. Begründung: Die Zusage betrifft die
   Kommentare der Gruppe von A, und die bleiben unverändert verschlüsselt. Verworfen: (a) Kommentieren für B
   sperren, weil dann die Stufe „Kommentieren“ samt Änderungsvorschlägen bei A wertlos würde, obwohl Vorschläge
   ohnehin Dokumenttext sind; (b) Mitglieder von B in die Gruppe von A aufnehmen, weil sie dann alle Kommentare von A

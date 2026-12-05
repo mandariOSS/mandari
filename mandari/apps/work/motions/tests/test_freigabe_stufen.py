@@ -801,3 +801,102 @@ def test_live_ohne_freigabe_keine_verbindung(welt: Welt) -> None:
             await communicator.disconnect()
 
     asyncio.run(lauf())
+
+
+# =============================================================================
+# Befunde der Prüfung vor dem Pull Request
+# =============================================================================
+
+
+def test_ordnerfreigabe_gibt_hoechstens_was_die_freigebende_person_darf(welt: Welt) -> None:
+    """Wie bei Gästen (_folder_share_level): „Bearbeiten“ am Ordner gibt an fremden Dokumenten nicht mehr."""
+    from apps.work.motions.models import DocumentFolder
+
+    ordner = DocumentFolder.objects.create(organization=welt.a, name="Koalition", created_by=welt.autor)
+    # Kein Entwurf: Entwürfe anderer gehen über einen Ordner ohnehin nicht nach außen
+    fremd = _dokument(welt.a, welt.vorsitz_a, "Vom Vorsitz", status="internal_review")
+    fremd.visibility = "organization"
+    fremd.folder = ordner
+    fremd.save()
+    eigen = welt.dokument
+    eigen.folder = ordner
+    eigen.save()
+    antwort = _api(
+        welt.autor,
+        "work.organization_share.create",
+        {"folder": str(ordner.pk), "short_name": welt.b.slug, "level": "edit"},
+    )
+    assert _ok(antwort), antwort.content
+    eigene_stufe = fremd.access_level(welt.autor, status_lock=False)
+    assert eigene_stufe not in ("edit", "admin")
+    assert eigen.access_level(welt.bearbeiter_b) == "edit"
+    assert fremd.access_level(welt.bearbeiter_b) == (eigene_stufe if eigene_stufe != "none" else "view")
+    # Ist die freigebende Person kein Mitglied mehr, gilt die Ordner-Freigabe nur noch zum Lesen
+    welt.autor.is_active = False
+    welt.autor.save()
+    assert eigen.access_level(welt.bearbeiter_b) == "view"
+
+
+def test_vorschlaege_von_a_lehnt_b_nicht_ueber_alle_bearbeiten_ab(welt: Welt) -> None:
+    _teilen(welt, "comment")
+    vorschlag = MotionComment.objects.create(
+        motion=welt.dokument,
+        author=welt.autor,
+        content="Vorschlag",
+        mark_id=uuid.uuid4(),
+        selected_text="Text",
+        vorschlag="Neuer Text",
+    )
+    antwort = _api(welt.alles_b, "work.comment.resolve", {"comment": str(vorschlag.pk), "decision": "reject"})
+    assert antwort.status_code == 403
+    vorschlag.refresh_from_db()
+    assert not vorschlag.is_resolved and vorschlag.vorschlag_angenommen is None
+
+
+def test_nach_herabstufung_keine_kommentare_mehr(welt: Welt) -> None:
+    freigabe = _teilen(welt, "comment")
+    motion = welt.dokument
+    assert _ok(_kommentar(welt.kommentierer_b, motion, "Aus B"))
+    eigener = MotionComment.objects.get(author=welt.kommentierer_b)
+    freigabe.level = "view"
+    freigabe.save()
+    assert not motion.comments_for(welt.kommentierer_b).exists()
+    Notification.objects.all().delete()
+    assert _ok(_kommentar(welt.autor, motion, "Weiter in A"))
+    assert not Notification.objects.filter(recipient=welt.kommentierer_b).exists()
+    # Auch der eigene Kommentar lässt sich mit Lesen nicht mehr erledigen
+    assert _api(welt.kommentierer_b, "work.comment.resolve", {"comment": str(eigener.pk)}).status_code == 404
+
+
+def test_antworten_unter_unsichtbaren_kommentaren_bleiben_unsichtbar(welt: Welt) -> None:
+    _teilen(welt, "comment")
+    _teilen(welt, "comment", empfaengerin=welt.c)
+    motion = welt.dokument
+    von_c = MotionComment.objects.create(motion=motion, author=welt.mitglied_c, content="Von C")
+    antwort_a = MotionComment.objects.create(motion=motion, author=welt.autor, content="A an C", parent=von_c)
+    verschluesselt = MotionComment.objects.create(
+        motion=motion, author=welt.autor, content="", e2e_inhalt={"chiffrat": "x"}
+    )
+    gast_a = _mitglied(welt.a, gast=True)
+    antwort_gast = MotionComment.objects.create(
+        motion=motion, author=gast_a, content="Gast unter Verschlüsseltem", parent=verschluesselt
+    )
+    sichtbar_b = set(motion.comments_for(welt.kommentierer_b).values_list("id", flat=True))
+    assert not sichtbar_b & {von_c.pk, antwort_a.pk, verschluesselt.pk, antwort_gast.pk}
+    assert antwort_a.pk in set(motion.comments_for(welt.mitglied_c).values_list("id", flat=True))
+    # Keine Antwort unter eine Antwort, die B nicht sieht
+    assert _kommentar(welt.kommentierer_b, motion, parent=str(antwort_a.pk)).status_code == 422
+
+
+def test_gruppe_von_a_schreibt_auch_ueber_b_keinen_klartext(welt: Welt) -> None:
+    """Wer in A zur Ende-zu-Ende-Gruppe gehört, kommentiert auch über eine Mitgliedschaft in B nur verschlüsselt."""
+    _teilen(welt, "comment")
+    e2e_dienste.setze_aktiv(welt.a, True)
+    doppelt = cast(Any, MembershipFactory)(
+        user=welt.autor.user,
+        organization=welt.b,
+        roles=[cast(Any, RoleFactory)(organization=welt.b, permissions=BEARBEITEN)],
+    )
+    antwort = _kommentar(doppelt, welt.dokument, "Klartext über B")
+    assert antwort.status_code == 409
+    assert not MotionComment.objects.exists()

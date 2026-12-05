@@ -1683,10 +1683,20 @@ class Motion(EncryptionMixin, models.Model):
         if not shares:
             return "none"
         rank = self.ACCESS_RANK
-        level = max((share.level for share in shares), key=lambda stufe: rank.get(stufe, 0))
+        level = max((self._organization_share_level(share) for share in shares), key=lambda stufe: rank.get(stufe, 0))
         if level not in OrganizationShare.LEVELS:
             return "none"
         return min(level, external_role_cap(membership), key=rank.__getitem__)
+
+    def _organization_share_level(self, share: "OrganizationShare") -> str:
+        """
+        Stufe einer Freigabe an eine Organisation an diesem Dokument. Eine Ordner-Freigabe gibt an einem Dokument
+        höchstens, was die freigebende Person daran selbst darf (``_folder_share_level``, wie bei Gästen); ist sie kein
+        aktives Mitglied mehr, Lesen. Eine Dokument-Freigabe hat die freigebende Person mit ``can_share`` vergeben.
+        """
+        if share.motion_id:
+            return share.level
+        return self._folder_share_level(share.level, share.created_by.user_id if share.created_by else None)
 
     def external_share_since(self, membership: Any) -> datetime | None:
         """Beginn der frühesten wirksamen Freigabe an die Organisation von ``membership`` (oder ``None``)."""
@@ -1719,13 +1729,27 @@ class Motion(EncryptionMixin, models.Model):
         qs = self.comments.all()
         if not self.is_external_for(membership):
             return qs
+        # Kommentare erst ab der Stufe „Kommentieren“ (auch nach einer Herabstufung oder ohne das Recht dazu in der
+        # eigenen Organisation: keine Auszüge per Benachrichtigung)
+        if self.access_level(membership, status_lock=False) not in ("comment", "edit"):
+            return qs.none()
         since = self.external_share_since(membership)
         if since is None:
             return qs.none()
+        organisationen = [self.organization_id, membership.organization_id]
+        # Antworten nur unter Kommentaren, die die Person selbst sieht (nie unter verschlüsselten oder unter denen einer
+        # dritten Organisation)
         return qs.filter(
             created_at__gte=since,
             e2e_inhalt__isnull=True,
-            author__organization_id__in=[self.organization_id, membership.organization_id],
+            author__organization_id__in=organisationen,
+        ).filter(
+            models.Q(parent__isnull=True)
+            | models.Q(
+                parent__created_at__gte=since,
+                parent__e2e_inhalt__isnull=True,
+                parent__author__organization_id__in=organisationen,
+            )
         )
 
     def is_external_for(self, membership: Any) -> bool:

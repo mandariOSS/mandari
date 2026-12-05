@@ -305,13 +305,26 @@ def kommentieren(kontext: Kontext) -> HandlerResult:
     # Wer zur Gruppe der Ende-zu-Ende-Verschlüsselung gehört, schreibt nur verschlüsselt (Issue #1697); Gäste und
     # Mitglieder anderer Organisationen gehören nicht dazu und kommentieren wie bisher, gekennzeichnet als nicht
     # Ende-zu-Ende verschlüsselt (ADR 2026-12-02, ADR 2026-12-03 Nachtrag 05.12.)
-    if (
-        motion.organization_id == kontext.organization.pk
-        and e2e_dienste.ist_aktiv(motion.organization)
-        and e2e_dienste.darf_teilnehmen(kontext.membership)
+    if e2e_dienste.ist_aktiv(motion.organization) and e2e_dienste.darf_teilnehmen(
+        _gruppenmitgliedschaft(kontext, motion)
     ):
         raise CommandError.of(409, "ende-zu-ende", NUR_VERSCHLUESSELT)
     return _kommentar_anlegen(kontext, motion, None, None)
+
+
+def _gruppenmitgliedschaft(kontext: Kontext, motion: Motion) -> Any:
+    """
+    Mitgliedschaft der Person in der Eigentümerin des Dokuments, für die Prüfung der Ende-zu-Ende-Gruppe: die eigene
+    oder, wer über eine andere Organisation kommt (Issue #582), eine aktive in der Eigentümerin. Wer dort zur Gruppe
+    gehört, schreibt auch über die andere Organisation keinen Klartext. ``None`` ohne Mitgliedschaft dort.
+    """
+    if motion.organization_id == kontext.organization.pk:
+        return kontext.membership
+    from apps.tenants.models import Membership
+
+    return Membership.objects.filter(
+        user_id=kontext.membership.user_id, organization_id=motion.organization_id, is_active=True
+    ).first()
 
 
 def _kommentar_anlegen(

@@ -426,7 +426,7 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
 
         from apps.tenants.models import Membership
 
-        from .models import Motion
+        from .models import Motion, OrganizationShare
 
         try:
             motion = Motion.objects.defer(*Motion.YJS_FIELDS).get(id=self.document_id)
@@ -439,9 +439,15 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
             user=self.user, is_active=True, user__is_active=True, organization__is_active=True
         ).select_related("organization")
         eigene = aktive.filter(organization_id=motion.organization_id).first()
-        # Andere Organisationen nur ohne Gast-Zugang (Gäste erreichen über Freigaben an ihre Organisation nichts)
+        # Andere Organisationen nur ohne Gast-Zugang (Gäste erreichen über Freigaben an ihre Organisation nichts) und
+        # nur, wenn die Eigentümerin dorthin gerade etwas freigibt; welche Freigabe das Dokument erfasst, prüft die Regel
         kandidaten = [eigene] if eigene is not None else []
-        kandidaten += list(aktive.exclude(organization_id=motion.organization_id).filter(is_guest=False))
+        empfaenger = OrganizationShare.objects.active().filter(organization_id=motion.organization_id)
+        kandidaten += list(
+            aktive.exclude(organization_id=motion.organization_id).filter(
+                is_guest=False, organization_id__in=empfaenger.values("recipient_id")
+            )
+        )
         if not kandidaten:
             return None, None
 
@@ -561,12 +567,12 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
 
         from .models import Motion
 
-        if not Motion.objects.filter(id=self.document_id).exists():
+        eigentuemerin = Motion.objects.filter(id=self.document_id).values_list("organization_id", flat=True).first()
+        if eigentuemerin is None:
             return None
-        # Im Namen der Organisation, mit deren Mitgliedschaft die Person bearbeitet (auch über eine Freigabe, #582)
-        organisation = self.organisation_id
-        if organisation is None:
-            return None
+        # Im Namen der Organisation, mit deren Mitgliedschaft die Person bearbeitet (auch über eine Freigabe, #582);
+        # vor der ersten Zugriffsprüfung die Eigentümerin. Der Befehl prüft Mitgliedschaft und Stufe in jedem Fall selbst.
+        organisation = self.organisation_id or eigentuemerin
         ergebnis = befehle.ausfuehren_fuer(
             self.user, organisation, LIVE_SICHERN, {"document": str(self.document_id), **inhalt}
         )

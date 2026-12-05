@@ -36,7 +36,7 @@
     },
     "level": {
       "title": "Stufe",
-      "description": "view (Lesen), comment (Kommentieren: Kommentare und Änderungsvorschläge; nicht, solange die eigene Organisation Kommentare Ende-zu-Ende verschlüsselt) oder edit (Bearbeiten: Titel und Text, auch gemeinsam live). Mitglieder der empfangenden Organisation erhalten höchstens, was ihre Rolle dort für Dokumente erlaubt. Ohne Angabe: neu Lesen, bestehend unverändert.",
+      "description": "view (Lesen), comment (Kommentieren: Kommentare und Änderungsvorschläge; verschlüsselt die eigene Organisation Kommentare Ende-zu-Ende, sind die Kommentare der empfangenden Organisation es nicht und so gekennzeichnet, die verschlüsselten sieht sie nicht) oder edit (Bearbeiten: Titel und Text, auch gemeinsam live). Mitglieder der empfangenden Organisation erhalten höchstens, was ihre Rolle dort für Dokumente erlaubt; über einen Ordner an einem Dokument höchstens, was die freigebende Person daran selbst darf. Ohne Angabe: neu Lesen, bestehend unverändert.",
       "type": "string",
       "enum": [
         "view",
