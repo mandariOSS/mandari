@@ -66,6 +66,9 @@ RECHT_SITZUNGEN: Final = "faction.view_public"
 RECHT_TERMINE: Final = "meetings.view"
 DEFAULT_LIMIT: Final = 50
 MAX_LIMIT: Final = 200
+#: Datumsgrenzen der Termine: außerhalb ließe sich die Ortszeit nicht in UTC umrechnen (422 statt 500)
+FRUEHESTENS: Final = date(1900, 1, 1)
+SPAETESTENS: Final = date(2999, 12, 31)
 
 #: Aufgaben, die zum Nichtöffentlichen gehören (auch für Vereidigte nie über die Schnittstelle)
 NICHTOEFFENTLICH: Final = (
@@ -410,13 +413,18 @@ def _aufgabe(aufgabe: Any, meine: bool) -> dict[str, Any]:
         "status": aufgabe.status,
         "prioritaet": aufgabe.priority,
         "erledigt": aufgabe.is_completed,
-        "erledigt_am": aufgabe.completed_at,
+        "erledigt_am": _ortszeit(aufgabe.completed_at),
         "faellig_am": aufgabe.due_date,
         "sichtbarkeit": aufgabe.visibility,
         "zustaendig": zustaendig,
         "meine": meine,
-        "geaendert_am": aufgabe.updated_at,
+        "geaendert_am": _ortszeit(aufgabe.updated_at),
     }
+
+
+def _ortszeit(wert: datetime | None) -> datetime | None:
+    """Zeitpunkt in der Zeitzone der Installation, wie die Oberfläche ihn zeigt (sonst käme UTC mit „Z“ heraus)."""
+    return timezone.localtime(wert) if wert is not None else None
 
 
 def _seite(zugriff: oidc_access.OAuthAccess, zeilen: Any, limit: int, offset: int) -> tuple[list[Any], dict[str, int]]:
@@ -442,7 +450,8 @@ def _sichtbare_antraege(mitgliedschaft: Any) -> Any:
     """Dokumente, die die Person sehen darf, ohne „Nichtöffentliche Vorgänge“ (auch nicht für Vereidigte)."""
     from apps.work.motions.models import Motion, sworn_in_only_q
 
-    return Motion.visible_to(mitgliedschaft).exclude(sworn_in_only_q())
+    # visible_to ist (noch) nicht typisiert; cast hält dieses Modul außerhalb der mypy-Allowlist
+    return cast(Any, Motion).visible_to(mitgliedschaft).exclude(sworn_in_only_q())
 
 
 def _antrag(request: HttpRequest, motion: Any, mitgliedschaft: Any, sichtbare_bezuege: set[Any]) -> dict[str, Any]:
@@ -461,9 +470,9 @@ def _antrag(request: HttpRequest, motion: Any, mitgliedschaft: Any, sichtbare_be
         "meine": motion.author_id == mitgliedschaft.pk,
         "frist": motion.due_date,
         "aenderungsantrag_zu": motion.parent_motion_id if motion.parent_motion_id in sichtbare_bezuege else None,
-        "eingereicht_am": motion.submitted_at,
-        "erstellt_am": motion.created_at,
-        "geaendert_am": motion.updated_at,
+        "eingereicht_am": _ortszeit(motion.submitted_at),
+        "erstellt_am": _ortszeit(motion.created_at),
+        "geaendert_am": _ortszeit(motion.updated_at),
     }
 
 
@@ -545,8 +554,8 @@ def _sitzung(request: HttpRequest, sitzung: Any, organisation: Any) -> dict[str,
         "nummer": sitzung.meeting_number or None,
         "art": str(sitzung.meeting_type.name) if sitzung.meeting_type_id else "",
         "status": sitzung.status,
-        "beginn": sitzung.start,
-        "ende": sitzung.end,
+        "beginn": _ortszeit(sitzung.start),
+        "ende": _ortszeit(sitzung.end),
         "ort": sitzung.location or "",
         "online": sitzung.is_virtual,
         "abgesagt": sitzung.status == "cancelled",
@@ -568,7 +577,9 @@ def oeffentliche_tops(sitzung: Any) -> list[tuple[Any, list[Any]]]:
 
     tops = list(oeffentlich(sitzung.agenda_items.filter(parent__isnull=True)).order_by("order", "number"))
     kinder: dict[Any, list[Any]] = {}
-    for kind in oeffentlich(FactionAgendaItem.objects.filter(parent__in=tops)).order_by("order", "number"):
+    # Die Beschreibung entschlüsselt über meeting.organization; vorladen statt zwei Abfragen je Unterpunkt
+    unterpunkte = FactionAgendaItem.objects.filter(parent__in=tops).select_related("meeting__organization")
+    for kind in oeffentlich(unterpunkte).order_by("order", "number"):
         kinder.setdefault(kind.parent_id, []).append(kind)
     return [(top, kinder.get(top.pk, [])) for top in tops]
 
@@ -650,8 +661,8 @@ def _termin(request: HttpRequest, termin: Any, mitgliedschaft: Any, antworten: d
         "id": termin.pk,
         "adresse": _adresse(request, mitgliedschaft.organization, "termine", termin.pk),
         "titel": termin.title,
-        "beginn": termin.start,
-        "ende": termin.end,
+        "beginn": _ortszeit(termin.start),
+        "ende": _ortszeit(termin.end),
         "ganztaegig": termin.all_day,
         "ort": termin.location or "",
         "videolink": termin.video_url or "",
@@ -674,9 +685,17 @@ def termine(
     request: HttpRequest,
     organisation: str,
     von: Annotated[
-        date | None, Query(description="Termine, die an diesem Tag oder später enden (ohne Angabe: heute)")
+        date | None,
+        Query(
+            ge=FRUEHESTENS,
+            le=SPAETESTENS,
+            description="Termine, die an diesem Tag oder später enden (ohne Angabe: heute)",
+        ),
     ] = None,
-    bis: Annotated[date | None, Query(description="Termine, die spätestens an diesem Tag beginnen")] = None,
+    bis: Annotated[
+        date | None,
+        Query(ge=FRUEHESTENS, le=SPAETESTENS, description="Termine, die spätestens an diesem Tag beginnen"),
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> dict[str, Any]:
@@ -687,8 +706,11 @@ def termine(
     beginn = timezone.make_aware(datetime.combine(von or timezone.localdate(), time.min))
     auswahl = termin_logik.sichtbare(mitgliedschaft).filter(Q(start__gte=beginn) | Q(end__gt=beginn))
     if bis is not None:
+        # bis einschließlich: vor Mitternacht des Folgetags
         auswahl = auswahl.filter(start__lt=timezone.make_aware(datetime.combine(bis + timedelta(days=1), time.min)))
-    zeilen, meta = _seite(zugriff, auswahl.select_related("faction_meeting").order_by("start", "pk"), limit, offset)
+    # Organisation für die Entschlüsselung der Beschreibung vorladen (sonst eine Abfrage je Termin)
+    auswahl = auswahl.select_related("faction_meeting", "organization").order_by("start", "pk")
+    zeilen, meta = _seite(zugriff, auswahl, limit, offset)
     antworten = _antworten(mitgliedschaft, zeilen)
     return {"data": [_termin(request, termin, mitgliedschaft, antworten) for termin in zeilen], "meta": meta}
 

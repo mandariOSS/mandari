@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, cast
 
 import pytest
@@ -554,6 +554,37 @@ class TestTermine:
     def test_gast_403(self, org: Any, mitglied: Any) -> None:
         type(mitglied).objects.filter(pk=mitglied.pk).update(is_guest=True)
         assert _get(_token(mitglied.user, catalog.WORK_LESEN), f"{org.slug}/termine/").status_code == 403
+
+    @pytest.mark.parametrize(
+        ("parameter", "wert", "status"),
+        [
+            ("von", abfragen.FRUEHESTENS, 200),
+            ("bis", abfragen.SPAETESTENS, 200),
+            ("von", date.min, 422),
+            ("bis", date.max, 422),
+        ],
+    )
+    def test_datumsgrenzen_ohne_serverfehler(
+        self, org: Any, mitglied: Any, parameter: str, wert: date, status: int
+    ) -> None:
+        # Am Rand des darstellbaren Bereichs ließe sich die Ortszeit nicht in UTC umrechnen: 422 statt 500
+        token = _token(mitglied.user, catalog.WORK_LESEN)
+        antwort = _get(token, f"{org.slug}/termine/", **{parameter: wert.isoformat()})
+        assert antwort.status_code == status, antwort.content
+
+
+class TestOrtszeit:
+    def test_zeitpunkte_in_der_zeitzone_der_installation(self, org: Any, mitglied: Any, andere: Any) -> None:
+        # 17:00 UTC ist im Dezember 18:00 in Berlin; die Schnittstelle liefert es so, wie die Oberfläche es zeigt
+        beginn = datetime(2026, 12, 14, 17, 0, tzinfo=UTC)
+        sitzung = FactionMeeting.objects.create(organization=org, title="Dezember", start=beginn, status="planned")
+        Termin.objects.create(organization=org, title="Vorgespräch", start=beginn, created_by=andere)
+        token = _token(mitglied.user, catalog.WORK_LESEN)
+
+        daten = _get(token, f"{org.slug}/fraktionssitzungen/{sitzung.pk}/").json()
+        assert daten["beginn"] == "2026-12-14T18:00:00+01:00"
+        termine = _get(token, f"{org.slug}/termine/", von="2026-12-14", bis="2026-12-14").json()["data"]
+        assert [termin["beginn"] for termin in termine] == ["2026-12-14T18:00:00+01:00"]
 
 
 class TestGemeinsam:

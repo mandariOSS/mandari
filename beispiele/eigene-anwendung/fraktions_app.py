@@ -351,7 +351,10 @@ def _e(text: Any) -> str:
 
 
 def _zeit(wert: str) -> str:
-    """Zeitpunkt der Schnittstelle (ISO 8601 mit Zeitzone) als „14.12.2026 18:00“ in der Zeitzone der Installation."""
+    """
+    Zeitpunkt der Schnittstelle als „14.12.2026 18:00“. Die Schnittstelle liefert Zeitpunkte in der Zeitzone der
+    Installation (ISO 8601 mit Versatz, etwa ``+01:00``); die App zeigt sie so, ohne selbst umzurechnen.
+    """
     try:
         return datetime.fromisoformat(wert).strftime("%d.%m.%Y %H:%M")
     except (TypeError, ValueError):
