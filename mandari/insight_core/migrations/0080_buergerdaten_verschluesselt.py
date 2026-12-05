@@ -43,9 +43,10 @@ def ip_als_inet(apps, schema_editor) -> None:
 
 
 class Migration(migrations.Migration):
+    # Keine Abhängigkeit auf Session (Installationsprofil Stufe 2): Der Tagesordnungspunkt der Beschluss-Abos hängt
+    # seit 0026 an Session, hier ändert sich nur die eigene Tabelle
     dependencies = [
         ("insight_core", "0079_modified_mit_ereignis"),
-        ("session", "0083_verschluesselte_stammnamen"),
     ]
 
     operations = [
