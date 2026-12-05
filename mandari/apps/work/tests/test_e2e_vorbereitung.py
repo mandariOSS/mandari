@@ -233,7 +233,7 @@ def test_thread_meldet_umgehaengte_beitraege(
         url = reverse(
             "work:meeting_notes_api", kwargs={"org_slug": aktiv.slug, "meeting_id": sitzung.id, "item_id": item.id}
         )
-        return angemeldet(mitglied.user).get(url).json()["notes"]
+        return cast(list[dict[str, Any]], angemeldet(mitglied.user).get(url).json()["notes"])
 
     angaben = thread(nachfolger)[0]["e2e"]
     assert angaben["ort"] == str(nachfolger.id)
