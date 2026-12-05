@@ -56,6 +56,11 @@ BATCH: Final = 100
 QUEUE: Final = "default"
 #: Im Schatten zählt eine Benachrichtigung des bisherigen Weges, die so kurz vor dem Ereignis entstand
 SCHATTEN_FENSTER: Final = timedelta(minutes=5)
+#: Beitritte und Support-Tickets: Der bisherige Weg legt seine Benachrichtigungen in derselben Anfrage nach dem Ereignis
+#: an, auch bei mehreren Empfängern mit Mail nacheinander binnen Sekunden. Nur so kurz davor zählt eine Benachrichtigung
+#: als die des bisherigen Weges; mit fünf Minuten unterdrückte im Übergang die Benachrichtigung eines früheren,
+#: gleichartigen Vorgangs (Ticket geschlossen, wieder geöffnet, wieder geschlossen) die spätere.
+NUR_DIESE_ANFRAGE: Final = timedelta(seconds=60)
 
 ERGEBNIS = Counter(
     "mandari_notification_subscription_total",
@@ -357,6 +362,16 @@ REGELN: Final[Mapping[str, Regel]] = {
 }
 TYPES: Final = tuple(REGELN)
 
+#: Ereignistypen mit dem engen Fenster ``NUR_DIESE_ANFRAGE`` statt ``SCHATTEN_FENSTER``
+ENGES_FENSTER: Final = frozenset(
+    {"work.membership.joined", "work.support_ticket.status_changed", "work.support_ticket.replied"}
+)
+
+
+def _seit(event: Event) -> Any:
+    """Ab wann eine Benachrichtigung ohne Ereignis als die des bisherigen Weges zu diesem Ereignis zählt."""
+    return event.occurred_at - (NUR_DIESE_ANFRAGE if event.type in ENGES_FENSTER else SCHATTEN_FENSTER)
+
 
 def _vergleichen(event: Event, regel: Regel) -> None:
     """Schatten: Regel ohne Mail im Sicherungspunkt, zurückrollen, mit dem bisherigen Weg vergleichen."""
@@ -365,7 +380,7 @@ def _vergleichen(event: Event, regel: Regel) -> None:
         geplant = [(n.recipient_id, n.notification_type, n.metadata) for n in regel(event, send_email=False)]
     finally:
         transaction.savepoint_rollback(punkt)
-    seit = event.occurred_at - SCHATTEN_FENSTER
+    seit = _seit(event)
     for empfaenger, art, metadata in geplant:
         vorhanden = _hub().already_direct(empfaenger, art, metadata, seit)
         ERGEBNIS.labels(type=event.type, result="gleich" if vorhanden else "fehlt").inc()
@@ -384,5 +399,5 @@ def benachrichtigung(events: list[Event], delivery: Delivery) -> None:
         if delivery.shadow and not _schalter_aktiv():
             _vergleichen(event, regel)
             continue
-        angelegt = regel(event, direct_since=event.occurred_at - SCHATTEN_FENSTER)
+        angelegt = regel(event, direct_since=_seit(event))
         ERGEBNIS.labels(type=event.type, result="angelegt" if angelegt else "keine").inc()
