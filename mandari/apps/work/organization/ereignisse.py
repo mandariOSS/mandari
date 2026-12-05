@@ -27,7 +27,8 @@ def beigetreten(member: Any, inviter: Any = None) -> bool:
 
     ``inviter`` ist die Mitgliedschaft, die freigeschaltet hat (Auslöser); bei der Selbstregistrierung ``None``.
     """
-    # Eigene Transaktion bzw. Sicherungspunkt: Freischalten und Selbstregistrierung melden nach ihrem Commit
+    # Sicherungspunkt in der Transaktion, die die Mitgliedschaft aktiviert (``services``): beides oder nichts.
+    # Ohne äußere Transaktion eine eigene, wie ``publish`` sie verlangt.
     with transaction.atomic():
         return benachrichtigung.melden(
             BEIGETRETEN,

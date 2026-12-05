@@ -336,8 +336,9 @@ def invite_member_result(
                 raise ServiceError(f"{email} ist bereits Mitglied dieser Organisation.", message_levels.WARNING)
             variant = _access_variant(existing_membership)
             _restore_membership(organization, existing_membership, actor)
+            gemeldet = _beitritt_melden(existing_membership, variant, actor)
             erledigt = "freigeschaltet" if variant == "approved" else "reaktiviert"
-            sent = _announce_access(existing_membership, variant, actor)
+            sent = _announce_access(existing_membership, variant, actor, beitritt_gemeldet=gemeldet)
             return InviteResult(erledigt, existing_membership, sent, invite_message(email, erledigt, sent))
 
     if selectors.find_pending_invitation(organization, email):
@@ -927,16 +928,27 @@ def _access_variant(member: Membership) -> emails.AccessVariant:
     return "approved" if member.registration_requested_at else "reactivated"
 
 
-def _announce_access(member: Membership, variant: emails.AccessVariant, actor: Membership | None) -> bool:
+def _beitritt_melden(member: Membership, variant: emails.AccessVariant, actor: Membership | None) -> bool:
+    """
+    Beitritt einer freigeschalteten Anfrage als Ereignis melden (Issue #529), in der Transaktion, die die Mitgliedschaft
+    aktiviert: Mitgliedschaft und Ereignis werden zusammen festgeschrieben oder gar nicht. ``True``, wenn das Abonnement
+    ``benachrichtigung`` die Hinweise an die Freigebenden übernimmt (``aktiv``).
+    """
+    return variant == "approved" and mitglieder_ereignisse.beigetreten(member, actor)
+
+
+def _announce_access(
+    member: Membership, variant: emails.AccessVariant, actor: Membership | None, *, beitritt_gemeldet: bool
+) -> bool:
     """
     Benachrichtigen, dass ein Zugang (wieder) aktiv ist – einziger Weg für Freischalten, Reaktivieren
     und „Mitglied einladen“, damit dasselbe Ereignis überall dieselben Nachrichten auslöst.
 
-    Die Person erhält die Zugangs-Mail. Ist sie neu dabei (freigeschaltete Anfrage), erfahren es
-    auch die übrigen Freigebenden in der App. Liefert, ob die Mail rausging.
+    Die Person erhält die Zugangs-Mail, unabhängig vom Worker. Ist sie neu dabei (freigeschaltete Anfrage), erfahren es
+    auch die übrigen Freigebenden in der App: über das Abonnement, wenn :func:`_beitritt_melden` das übernommen hat
+    (``beitritt_gemeldet``), sonst hier. Liefert, ob die Mail rausging.
     """
-    # Mit dem Abonnement benachrichtigung (aktiv) übernimmt der Worker die Hinweise an die Freigebenden (Issue #529)
-    if variant == "approved" and not mitglieder_ereignisse.beigetreten(member, actor):
+    if variant == "approved" and not beitritt_gemeldet:
         _hub().notify_member_joined(member.organization, member, inviter=actor)
     return emails.send_access_granted(member, variant)
 
@@ -944,8 +956,10 @@ def _announce_access(member: Membership, variant: emails.AccessVariant, actor: M
 def reactivate_member(organization: Organization, member: Membership, actor: Membership) -> bool:
     """Mitglied reaktivieren (:func:`_restore_membership`) und benachrichtigen; liefert, ob die Mail rausging."""
     variant = _access_variant(member)
-    _restore_membership(organization, member, actor)
-    return _announce_access(member, variant, actor)
+    with transaction.atomic():
+        _restore_membership(organization, member, actor)
+        gemeldet = _beitritt_melden(member, variant, actor)
+    return _announce_access(member, variant, actor, beitritt_gemeldet=gemeldet)
 
 
 @transaction.atomic
@@ -1093,8 +1107,10 @@ def join_by_self_registration(organization: Organization, user: User) -> Members
                 audit.log_member_roles(
                     membership, [], [default_role.name], actor=membership, reason="Selbstregistrierung (Standardrolle)"
                 )
+        # Sofortiger Zugang: Beitritt als Ereignis in derselben Transaktion (Issue #529)
+        gemeldet = created and membership.is_active and mitglieder_ereignisse.beigetreten(membership)
     if created:
-        announce_self_registration(membership)
+        announce_self_registration(membership, beitritt_gemeldet=gemeldet)
     return membership
 
 
@@ -1120,12 +1136,17 @@ def confirm_self_registration(organization: Organization, token: EmailVerificati
     return join_by_self_registration(organization, user)
 
 
-def announce_self_registration(membership: Membership) -> None:
-    """Nach dem Beitritt per Selbstregistrierung: Mail an die Person, bei offener Anfrage auch an die Freigebenden."""
+def announce_self_registration(membership: Membership, *, beitritt_gemeldet: bool) -> None:
+    """
+    Nach dem Beitritt per Selbstregistrierung: Mail an die Person, bei offener Anfrage auch an die Freigebenden.
+
+    ``beitritt_gemeldet``: Das Ereignis des Beitritts (sofortiger Zugang) steht schon mit der Mitgliedschaft fest, und
+    das Abonnement ``benachrichtigung`` benachrichtigt die Freigebenden (Issue #529); sonst geschieht das hier.
+    """
     organization = membership.organization
     if membership.is_active:
         emails.send_access_granted(membership, "welcome")
-        if not mitglieder_ereignisse.beigetreten(membership):
+        if not beitritt_gemeldet:
             _hub().notify_member_joined(organization, membership)
         return
 
@@ -1174,7 +1195,8 @@ def approve_registration(membership: Membership, actor: Membership | None = None
         audit.log_member_access(
             membership, before, "aktiv", roles_after=roles, actor=actor, reason="Registrierungsanfrage freigeschaltet"
         )
-    return _announce_access(membership, "approved", actor)
+        gemeldet = _beitritt_melden(membership, "approved", actor)
+    return _announce_access(membership, "approved", actor, beitritt_gemeldet=gemeldet)
 
 
 def reject_registration(membership: Membership, reason: str = "") -> tuple[str, bool]:

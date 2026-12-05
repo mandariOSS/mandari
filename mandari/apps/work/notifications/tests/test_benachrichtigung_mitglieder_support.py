@@ -157,22 +157,81 @@ def test_freischalten_wird_ereignis_und_erst_das_abonnement_benachrichtigt(
     assert not _benachrichtigungen(anfrage, NotificationType.MEMBER_JOINED)
 
 
+def _registrierung_offen(org: Any) -> None:
+    org.registration_enabled = True
+    org.registration_auto_approve = True
+    org.registration_email_domains = []
+    org.save()
+
+
+def _neues_konto(email: str = "selbst@example.org") -> User:
+    return cast(User, cast(Any, User.objects).create_user(email=email, password="Pw-123456789!", first_name="Sina"))
+
+
 def test_selbstregistrierung_mit_sofortigem_zugang(
-    settings: Any, leeres_register: dict[str, Subscriber], org: Any, freigebende: Any, anfrage: Membership
+    settings: Any, leeres_register: dict[str, Subscriber], org: Any, freigebende: Any
 ) -> None:
     spec = _abonnement(settings)
-    anfrage.is_active = True
-    anfrage.registration_requested_at = None
-    anfrage.save(update_fields=["is_active", "registration_requested_at"])
-    services.announce_self_registration(anfrage)
+    _registrierung_offen(org)
+    mitglied = services.join_by_self_registration(org, _neues_konto())
 
     [ereignis] = Event.objects.filter(type="work.membership.joined")
+    assert ereignis.payload["membership"] == str(mitglied.pk)
     assert "inviter" not in ereignis.payload and ereignis.actor_ref in (None, "")
     assert not Notification.objects.exists()
+    # Die Willkommens-Mail geht weiter aus der Anfrage, unabhängig vom Worker
+    assert [m.to for m in mail.outbox] == [["selbst@example.org"]]
 
     _zustellen(spec)
     [benachrichtigung] = _benachrichtigungen(freigebende, NotificationType.MEMBER_JOINED)
     assert benachrichtigung.actor is None
+
+
+def _ereignis_scheitert(monkeypatch: pytest.MonkeyPatch) -> None:
+    from apps.work.notifications import ereignisse as benachrichtigungs_ereignisse
+
+    def scheitern(*args: Any, **kwargs: Any) -> bool:
+        raise RuntimeError("Journal nicht erreichbar")
+
+    monkeypatch.setattr(benachrichtigungs_ereignisse, "melden", scheitern)
+
+
+@pytest.mark.parametrize("weg", ["freischalten", "reaktivieren"])
+def test_ohne_ereignis_bleibt_die_anfrage_offen(
+    settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    org: Any,
+    freigebende: Any,
+    anfrage: Membership,
+    weg: str,
+) -> None:
+    """Ereignis und Mitgliedschaft in einer Transaktion: Scheitert das Ereignis, ist niemand freigeschaltet und keine
+    Zugangs-Mail unterwegs; ein neuer Versuch holt alles nach (CodeRabbit zu #1743)."""
+    settings.WORK_NOTIFICATION_SUBSCRIPTION = "aktiv"
+    _ereignis_scheitert(monkeypatch)
+    with pytest.raises(RuntimeError):
+        if weg == "freischalten":
+            services.approve_registration(anfrage, actor=freigebende)
+        else:
+            services.reactivate_member(org, anfrage, freigebende)
+
+    anfrage.refresh_from_db()
+    assert not anfrage.is_active and anfrage.registration_requested_at is not None
+    assert not mail.outbox and not Notification.objects.exists()
+
+
+def test_ohne_ereignis_legt_die_selbstregistrierung_nichts_an(
+    settings: Any, monkeypatch: pytest.MonkeyPatch, org: Any, freigebende: Any
+) -> None:
+    settings.WORK_NOTIFICATION_SUBSCRIPTION = "aktiv"
+    _registrierung_offen(org)
+    _ereignis_scheitert(monkeypatch)
+    konto = _neues_konto()
+    with pytest.raises(RuntimeError):
+        services.join_by_self_registration(org, konto)
+
+    assert not Membership.objects.filter(user=konto, organization=org).exists()
+    assert not mail.outbox
 
 
 def test_wieder_inaktive_mitgliedschaft_ergibt_nichts(
@@ -255,6 +314,50 @@ def test_schatten_vergleicht_mit_dem_bisherigen_weg(
     _zustellen(spec)
     assert len(_benachrichtigungen(mitglied, NotificationType.SUPPORT_TICKET_STATUS)) == 1, "Schatten legt nichts an"
     assert _zaehler("work.support_ticket.status_changed", "gleich") == gleich + 1
+
+
+def test_zweiter_gleicher_abschluss_im_uebergang_wird_benachrichtigt(
+    settings: Any, leeres_register: dict[str, Subscriber], org: Any, mitglied: Any, ticket: SupportTicket
+) -> None:
+    """Geschlossen im Schatten, nach dem Umschalten wieder geöffnet und erneut geschlossen: Die Benachrichtigung des
+    ersten Abschlusses (bisheriger Weg, gleiche Metadaten) unterdrückt die des zweiten nicht (CodeRabbit zu #1743)."""
+    from datetime import timedelta
+
+    SupportTicket.objects.filter(pk=ticket.pk).update(status="open")
+    kennung = {"support_ticket": str(ticket.pk)}
+    spec = _abonnement(settings, "schatten")
+    api(mitglied.user, org, support.SCHLIESSEN, kennung)
+    _zustellen(spec)
+    [erster] = _benachrichtigungen(mitglied, NotificationType.SUPPORT_TICKET_STATUS)
+    # Zwei Minuten später: innerhalb der früheren fünf Minuten, außerhalb der Anfrage des ersten Abschlusses
+    Notification.objects.filter(pk=erster.pk).update(created_at=timezone.now() - timedelta(minutes=2))
+
+    settings.WORK_NOTIFICATION_SUBSCRIPTION = "aktiv"
+    api(mitglied.user, org, support.WIEDER_OEFFNEN, kennung)
+    api(mitglied.user, org, support.SCHLIESSEN, kennung)
+    _zustellen(spec)
+
+    geschlossen = [
+        n
+        for n in _benachrichtigungen(mitglied, NotificationType.SUPPORT_TICKET_STATUS)
+        if n.metadata.get("new_status") == "closed"
+    ]
+    assert len(geschlossen) == 2
+    assert {n.metadata["old_status"] for n in geschlossen} == {"open"}
+
+
+def test_umschalten_ohne_doppelte_ticketbenachrichtigung(
+    settings: Any, leeres_register: dict[str, Subscriber], org: Any, mitglied: Any, ticket: SupportTicket
+) -> None:
+    """Abonnement schon aktiv, Anwendung noch im Schatten: Der bisherige Weg hat in derselben Anfrage benachrichtigt,
+    das Abonnement legt nichts dazu (das enge Fenster reicht dafür)."""
+    spec = _abonnement(settings, "aktiv")
+    settings.WORK_NOTIFICATION_SUBSCRIPTION = "schatten"
+    api(mitglied.user, org, support.SCHLIESSEN, {"support_ticket": str(ticket.pk)})
+    assert len(_benachrichtigungen(mitglied, NotificationType.SUPPORT_TICKET_STATUS)) == 1
+
+    _zustellen(spec)
+    assert len(_benachrichtigungen(mitglied, NotificationType.SUPPORT_TICKET_STATUS)) == 1
 
 
 def test_doppelte_zustellung_benachrichtigt_einmal(
