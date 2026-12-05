@@ -24,7 +24,10 @@ zeigt, ob die Ereignisse alles abdecken (``manage.py suchindex_schatten vergleic
 1. Aus den Ereignissen die betroffenen Dokumente bestimmen (``affected``): Sitzung, Vorgang, Datei,
    Person, Gremium über ``aggregate_type``. Dazu die abhängigen Dokumente (Issue #821):
 
-   - Datei oder Beratung → ihr Vorgang (Textvorschau, Dateinamen, Gremien), wie heute die Signale;
+   - Datei oder Beratung → ihr Vorgang (Textvorschau, Dateinamen, Gremien), wie heute die Signale; bei einer
+     Datei auch die übrigen Dateien des Vorgangs laut Bestand (Angaben zu Privatpersonen in einem Dokument nehmen
+     allen den Volltext, Issue #1560), auch wenn das Ereignis den Vorgang nicht nennt (Texterkennung,
+     Löschabgleich: ``ris.file.changed`` mit ``enriched`` in der Transaktion der Sperre, Issue #527);
    - Vorgang bzw. Sitzung → die Dateien, die direkt an ihm bzw. ihr hängen (Name und Aktenzeichen des
      Vorgangs, Name und Datum der Sitzung);
    - **Dateikontext** (``meeting_name``, ``meeting_date``, ``organization_names``, ``agenda_number``):
@@ -383,10 +386,14 @@ def affected(events: Iterable[Event], bodies: frozenset[str] | None = None) -> t
             nennende[gremium] = max(nennende.get(gremium, -1), seq)
     for vorgang, gremium in papers_of_organizations(nennende):
         merken(Target("papers", vorgang), nennende[gremium])
-    # Der Vorgang laut Bestand (die Nutzlast nennt ihn nicht immer, etwa bei einer Rücknahme)
+    # Der Vorgang laut Bestand (die Nutzlast nennt ihn nicht immer, etwa bei einer Rücknahme, bei erkanntem Text oder
+    # beim Löschabgleich). Bei einer Datei auch seine übrigen Dateien (Issue #1560, wie oben): Ein neuer Text kann
+    # Angaben zu Privatpersonen bringen, ein gesperrter oder verworfener sie mitnehmen (Issue #527)
     for art, objekte in abhaengige.items():
         for objekt, vorgang in related_paper_ids(art, objekte).items():
             merken(Target("papers", vorgang), objekte[objekt])
+            if art == "File":
+                vormerken(besitzer, "Paper", vorgang, objekte[objekt])
     # Die Dateien eines Vorgangs bzw. einer Sitzung
     for art, objekte in besitzer.items():
         for datei, objekt in related_file_ids(art, objekte).items():
