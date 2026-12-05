@@ -19,6 +19,7 @@ from playwright.sync_api import expect
 
 from apps.work.e2e import dienste
 from apps.work.meetings.models import AgendaItemNote, PaperComment
+from apps.work.meetings.serializers import sitzungsbezeichnung
 from insight_core.models import OParlAgendaItem
 from tests_e2e.conftest import ADMIN_PASSWORD, login_per_cookie, wait_for_bundle, wait_for_component
 from tests_e2e.test_e2e_kommentare import PASSWORT, _einrichten
@@ -102,8 +103,10 @@ def test_umgehaengter_beitrag_nennt_seine_herkunft(
     _diskussion_oeffnen(seite, live_server, org, meeting, nachfolger)
     feld = seite.locator("#feld-diskussion")
     expect(feld).to_contain_text(BEITRAG, timeout=60000)
+    # Bezeichnung aus dem Klartext mit Gremium und Datum der Sitzung, der Grund als Angabe des Servers
     expect(feld.locator("[data-e2e-vermerk]")).to_contain_text(
-        "Geschrieben zu „TOP 1: Tagesordnungspunkt 1“, nach einer Neuveröffentlichung im RIS hierher umgehängt"
+        f"Geschrieben zu „{sitzungsbezeichnung(meeting)} – TOP 1: Tagesordnungspunkt 1“. Laut mandari nach einer "
+        "Neuveröffentlichung im RIS hierher umgehängt."
     )
 
     # Der Server verschweigt die Herkunft bzw. nennt eine andere: nicht anzeigen

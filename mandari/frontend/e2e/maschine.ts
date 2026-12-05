@@ -75,7 +75,8 @@ export interface Ort {
   /**
    * Nur beim Entschlüsseln (`notiz`, `vorgang`): Stelle, an der der Beitrag laut Server verschlüsselt wurde, bevor das
    * Umhängen nach einer Neuveröffentlichung im RIS ihn an `ort` setzte. Gilt nur, wenn der Klartext genau diese Stelle
-   * nennt; das Ergebnis trägt dann `herkunft`, und die Oberfläche zeigt sie an (ADR-Nachtrag vom 05.12.2026).
+   * und ihre Bezeichnung nennt; das Ergebnis trägt dann `herkunft`, und die Oberfläche zeigt sie an (ADR-Nachtrag vom
+   * 05.12.2026).
    */
   frueher?: string
 }
@@ -97,7 +98,7 @@ export interface Entschluesselt {
   code: number | undefined
   /**
    * Nach einer Neuveröffentlichung im RIS umgehängt: Stelle beim Verschlüsseln und ihre Bezeichnung, beides aus dem
-   * Klartext (leer bei Beiträgen ohne Bezeichnung). Fehlt, wenn der Beitrag an der erwarteten Stelle steht.
+   * Klartext. Fehlt, wenn der Beitrag an der erwarteten Stelle steht.
    */
   herkunft?: { ort: string; titel: string }
 }
@@ -813,13 +814,16 @@ export class E2EMaschine {
       // Erstes Format der Kommentare an Aufgaben: {"aufgabe", "kommentar", "text"}
       const art = inhalt.art ?? (typeof inhalt.aufgabe === 'string' ? 'aufgabe' : undefined)
       const stelle = inhalt.ort ?? inhalt.aufgabe
-      // Umgehängt: nur von genau der Stelle, die der Server meldet, und nur bei Beiträgen am TOP bzw. an der Vorlage
+      const titel = typeof inhalt.ort_titel === 'string' ? inhalt.ort_titel.slice(0, MAX_TITEL).trim() : ''
+      // Umgehängt: nur von genau der Stelle, die der Server meldet, nur bei Beiträgen am TOP bzw. an der Vorlage und
+      // nur mit Bezeichnung im Klartext (sonst könnte die Leserin nicht prüfen, wozu der Beitrag geschrieben wurde)
       const umgehaengt =
         UMHAENGBAR.has(ort.art) &&
         typeof ort.frueher === 'string' &&
         ort.frueher !== '' &&
         ort.frueher !== ort.ort &&
-        stelle === ort.frueher
+        stelle === ort.frueher &&
+        titel !== ''
       if (
         klar.type !== KOMMENTAR_ART ||
         art !== ort.art ||
@@ -836,7 +840,6 @@ export class E2EMaschine {
         throw new E2EHinweis('form', 'Der Kommentar hat nicht das erwartete Format.')
       }
       const schild = ergebnis.shieldState(false)
-      const titel = typeof inhalt.ort_titel === 'string' ? inhalt.ort_titel.slice(0, MAX_TITEL) : ''
       return {
         text: inhalt.text,
         absender: ergebnis.sender.toString(),

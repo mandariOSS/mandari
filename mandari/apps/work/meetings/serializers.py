@@ -502,6 +502,18 @@ def _e2e_aktiv(organization: Organization, membership: Membership | None) -> boo
     return bool(membership is not None and dienste.ist_aktiv(organization) and dienste.darf_teilnehmen(membership))
 
 
+def sitzungsbezeichnung(meeting: OParlMeeting) -> str:
+    """
+    „Rat, 12.03.2026“: Gremium bzw. Name der Sitzung und Datum. Der Browser verschlüsselt sie mit jedem Beitrag am TOP
+    (Issue #1697): Nach einem Umhängen im RIS nennt die Herkunftszeile so auch die Sitzung, denn Punkte wie
+    „Mitteilungen der Verwaltung“ heißen in jeder Sitzung gleich.
+    """
+    name = meeting.get_display_name()
+    if meeting.start is None:
+        return name
+    return f"{name}, {timezone.localdate(meeting.start):%d.%m.%Y}"
+
+
 def build_prepare_config(
     *,
     organization: Organization,
@@ -529,6 +541,8 @@ def build_prepare_config(
         # Ende-zu-Ende-Verschlüsselung der Diskussion (Issue #1697): aktiv = diese Person schreibt nur verschlüsselt
         "e2e": {"aktiv": _e2e_aktiv(organization, membership), "org": organization.slug},
         "meetingId": str(meeting.id),
+        # Für den Klartext verschlüsselter Beiträge am TOP: Gremium und Datum („Rat, 12.03.2026“, Issue #1697)
+        "sitzung": sitzungsbezeichnung(meeting),
         "orgId": str(organization.id),
         "accountId": account_id,
         "currentUser": current_user_name,

@@ -73,12 +73,11 @@ export async function bezugFuer(angaben: Bezugsangaben): Promise<Record<string, 
 
 /**
  * Satz zur Herkunft eines umgehängten Beitrags. Die Bezeichnung stammt aus dem Klartext, also vom Gerät der Person, die
- * ihn geschrieben hat, nicht vom Server; so sieht jede Leserin, wozu der Beitrag ursprünglich geschrieben wurde.
+ * ihn geschrieben hat; so sieht jede Leserin, wozu der Beitrag ursprünglich geschrieben wurde. Den Grund des Umhängens
+ * nennt nur der Server, deshalb „laut mandari“.
  */
 export function herkunftText(herkunft: { titel: string }): string {
-  return herkunft.titel
-    ? `Geschrieben zu „${herkunft.titel}“, nach einer Neuveröffentlichung im RIS hierher umgehängt`
-    : 'Geschrieben zu einer früheren Fassung im RIS, nach der Neuveröffentlichung hierher umgehängt'
+  return `Geschrieben zu „${herkunft.titel}“. Laut mandari nach einer Neuveröffentlichung im RIS hierher umgehängt.`
 }
 
 /** Codes des Schutzstatus der Bibliothek (`ShieldStateCode`) */

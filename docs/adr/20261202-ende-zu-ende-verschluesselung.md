@@ -44,7 +44,7 @@ Gegenstand dieser Entscheidung.
 |---|---|---|
 | A1 Betreiber, Datenbank- oder Server-Administration (passiv) | liest Datenbank, Sicherungen, Protokolle, Arbeitsspeicher, kennt `ENCRYPTION_MASTER_KEY` | **geschützt**: Auf dem Server liegen nur Chiffrat und öffentliche Schlüssel. Die Schlüsselsicherung ist mit einem Schlüssel aus der Wiederherstellungs-Passphrase verschlüsselt, die der Server nie sieht. |
 | A2 Dritte mit einer Kopie der Datenbank oder Sicherung | offline, beliebig viel Zeit | **geschützt** wie A1. Die Passphrase wird erzeugt, nicht gewählt (160 Bit), ein Durchprobieren ist aussichtslos. |
-| A3 Betreiber, der aktiv eingreift (bösartiger Server) | ändert Antworten der Schnittstelle, legt Identitäten, Geräte oder Mitglieder an, hält Nachrichten zurück, verschiebt oder verdoppelt Chiffrat, **liefert anderen Code an den Browser aus** | **nur gegenüber bestätigten Identitäten geschützt.** Schlüssel gehen nur an Geräte, die ihre Eigentümerin mit ihrer Identität signiert hat (`identityBasedStrategy`). Eine Identität, die niemand bestätigt hat, übernimmt der Browser beim ersten Kontakt ungeprüft (Vertrauen beim ersten Kontakt); der Server kann für ein Mitglied ohne eingerichtete Identität eine eigene anlegen oder eine unbestätigte austauschen und dann mitlesen. Dagegen hilft nur die Bestätigung (Sicherheitsnummer vergleichen); deshalb gehört sie zur Einrichtung, und die Oberfläche zeigt je Mitglied, ob es bestätigt ist. Eine ausgetauschte Identität zeigt der Browser deutlich an und sendet erst weiter, wenn die Person das quittiert. Ein vom Server untergeschobenes *Mitglied* bekommt Schlüssel; der Browser merkt sich die Liste „Wer mitlesen kann“ und zeigt, wer neu hinzukam. Verschieben oder Verdoppeln fällt auf, weil der Klartext Aufgabe und Kennung des Kommentars enthält (Umhängen nach einer Neuveröffentlichung im RIS: Nachtrag vom 05.12.2026). Nicht geschützt: Eine Web-Anwendung ist nur so vertrauenswürdig wie der Code, den der Server ausliefert; ein Betreiber, der Code ändert, kann Klartext im Browser abgreifen. Abhilfe schaffen nur außerhalb des Servers geprüfter Code (quelloffen, reproduzierbar gebaut) und auf Dauer ein eigener Client (Desktop, App, Browser-Erweiterung mit fester Prüfsumme). |
+| A3 Betreiber, der aktiv eingreift (bösartiger Server) | ändert Antworten der Schnittstelle, legt Identitäten, Geräte oder Mitglieder an, hält Nachrichten zurück, verschiebt oder verdoppelt Chiffrat, **liefert anderen Code an den Browser aus** | **nur gegenüber bestätigten Identitäten geschützt.** Schlüssel gehen nur an Geräte, die ihre Eigentümerin mit ihrer Identität signiert hat (`identityBasedStrategy`). Eine Identität, die niemand bestätigt hat, übernimmt der Browser beim ersten Kontakt ungeprüft (Vertrauen beim ersten Kontakt); der Server kann für ein Mitglied ohne eingerichtete Identität eine eigene anlegen oder eine unbestätigte austauschen und dann mitlesen. Dagegen hilft nur die Bestätigung (Sicherheitsnummer vergleichen); deshalb gehört sie zur Einrichtung, und die Oberfläche zeigt je Mitglied, ob es bestätigt ist. Eine ausgetauschte Identität zeigt der Browser deutlich an und sendet erst weiter, wenn die Person das quittiert. Ein vom Server untergeschobenes *Mitglied* bekommt Schlüssel; der Browser merkt sich die Liste „Wer mitlesen kann“ und zeigt, wer neu hinzukam. Verschieben oder Verdoppeln fällt auf, weil der Klartext Aufgabe und Kennung des Kommentars enthält (Umhängen nach einer Neuveröffentlichung im RIS und Grenzen beim Verdoppeln: Nachtrag vom 05.12.2026). Nicht geschützt: Eine Web-Anwendung ist nur so vertrauenswürdig wie der Code, den der Server ausliefert; ein Betreiber, der Code ändert, kann Klartext im Browser abgreifen. Abhilfe schaffen nur außerhalb des Servers geprüfter Code (quelloffen, reproduzierbar gebaut) und auf Dauer ein eigener Client (Desktop, App, Browser-Erweiterung mit fester Prüfsumme). |
 | A4 ausgetretenes Mitglied, entferntes Gerät | hatte früher Schlüssel | **geschützt für Künftiges:** Wer nicht mehr zur Gruppe gehört, bekommt keine Nachrichten und Schlüssel mehr, die übrigen Geräte wechseln vor der nächsten Nachricht den Gruppenschlüssel. Was das Gerät vorher empfangen hat, bleibt lesbar (unvermeidbar). |
 | A5 neues Mitglied | | erhält Schlüssel ab seinem Beitritt, Früheres nicht (`historyVisibility = Joined`, keine Bündel früherer Raumschlüssel). |
 | A6 gestohlenes oder verlorenes Gerät, gemeinsam genutzter Rechner | Zugriff auf den Browser-Speicher | **nicht geschützt** für Gespeichertes: Der Schlüssel des Speichers liegt auf derselben Herkunft und verschleiert nur. Gerät über ein anderes Gerät entfernen, danach geschützt wie A4. Wer beim Einrichten „gemeinsam genutztes Gerät“ wählt, dessen Schlüssel löscht der Browser beim Abmelden und entfernt das Gerät. Schutz des Geräts selbst (Anmeldung, Plattenverschlüsselung) liegt bei den Mitgliedern. |
@@ -358,8 +358,10 @@ Beiträge verschiebt (A3).
 
 **Entscheidung: Option 3.**
 
-- Beim Verschlüsseln nimmt der Browser die Bezeichnung der Stelle in den Klartext auf (`ort_titel`, etwa „TOP 3:
-  Haushalt“ oder „V/2026/0001: Radweg“, höchstens 300 Zeichen).
+- Beim Verschlüsseln nimmt der Browser die Bezeichnung der Stelle in den Klartext auf (`ort_titel`, höchstens 300
+  Zeichen). Beim TOP mit Gremium und Datum der Sitzung („Rat, 12.03.2026 – TOP 3: Haushalt“), denn Punkte wie
+  „Mitteilungen der Verwaltung“ heißen in jeder Sitzung gleich; bei der Vorlage mit Aktenzeichen („V/2026/0001:
+  Radweg“).
 - Der Server speichert bei `AgendaItemNote` und `PaperComment` die Kennung von TOP bzw. Vorlage beim Verschlüsseln
   (`e2e_ort`, Migration `work.0117`). Der Abgleich ändert nur den Fremdschlüssel, nie `e2e_ort` und nie das Chiffrat.
   Der Rückweg (`work.risreassignment.revert`, `ris_neuzuordnung_zurueckdrehen`) setzt den Fremdschlüssel zurück, die
@@ -367,9 +369,11 @@ Beiträge verschiebt (A3).
 - Weicht der Fremdschlüssel von `e2e_ort` ab, liefert der Thread `e2e.umgehaengt = {"von": <e2e_ort>}`.
 - Der Browser nimmt eine andere Stelle als die angezeigte nur an, wenn (a) die Art `notiz` oder `vorgang` ist
   (Aufgaben und Dokumente ziehen nie um), (b) der Server ein Umhängen meldet und (c) dessen `von` gleich der Stelle im
-  Klartext ist. Alle übrigen Prüfungen bleiben: Art, Kennung des Beitrags, genaue Stelle (`bezug`), Absender. Am
-  Beitrag steht dann „Geschrieben zu „<Bezeichnung>“, nach einer Neuveröffentlichung im RIS hierher umgehängt“. Fehlt
-  die Bezeichnung im Klartext (frühe Beiträge aus Testinstallationen), heißt es „zu einer früheren Fassung im RIS“.
+  Klartext ist und (d) der Klartext eine Bezeichnung nennt. Alle übrigen Prüfungen bleiben: Art, Kennung des
+  Beitrags, genaue Stelle (`bezug`), Absender. Am Beitrag steht dann „Geschrieben zu „<Bezeichnung>“. Laut mandari nach
+  einer Neuveröffentlichung im RIS hierher umgehängt.“ Der erste Satz stammt aus dem Klartext, der zweite ist die
+  Angabe des Servers und so formuliert. Ohne Bezeichnung (Beiträge aus Testinstallationen vor diesem Nachtrag; in
+  Produktion kommt die verschlüsselte Vorbereitung erst mit ihm) nimmt der Browser einen umgehängten Beitrag nicht an.
 
 **Was der Schutz gegen Verschieben jetzt leistet.** Unbemerkt verschieben kann der Server weiterhin nicht: Ohne
 Meldung oder mit einer Meldung, die nicht zum Klartext passt, zeigt der Browser „gehört nicht an diese Stelle“. Mit
@@ -377,7 +381,9 @@ passender Meldung kann ein bösartiger Server (A3) einen Beitrag an einen andere
 aber nur sichtbar: Jede Leserin sieht, wozu der Beitrag geschrieben wurde, und diese Angabe stammt vom Gerät der
 Autorin, nicht vom Server. Das ist schwächer als vorher, wo der Beitrag gar nicht erschien, und bewusst so gewählt:
 Eine Verschiebung bleibt erkennbar und belegbar, und bei einer Neuveröffentlichung geht nichts verloren. Verdoppeln
-bleibt ausgeschlossen (Kennung des Beitrags im Klartext, eindeutige Kennung beim Speichern).
+verhindert der Klartext gegen einen bösartigen Server nicht: Er kann dasselbe Chiffrat schon bisher mehrfach
+ausliefern, und jetzt kann derselbe Beitrag zusätzlich an einer anderen Stelle erscheinen, dort aber immer mit
+Herkunftszeile.
 
 **Nicht umgesetzt:** eine Bestätigung durch die Autorin („gehört hierher“), die die Herkunftszeile ersetzen würde.
 Sie bräuchte einen eigenen Befehl und ersetzte den Beleg der ursprünglichen Stelle. Neu bewertet, falls die

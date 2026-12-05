@@ -87,7 +87,7 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
 
 - Der Klartext ist `{"text", "art", "ort", "ort_titel", "kommentar", "bezug"}`: Art des Inhalts (`aufgabe`,
   `dokument`, `vorgang`, `notiz`), Kennung des Objekts, in der Sitzungsvorbereitung dessen Bezeichnung (`ort_titel`,
-  etwa „TOP 3: Haushalt“), Kennung des Kommentars und die genaue Stelle darin (`bezugFuer` in
+  etwa „Rat, 12.03.2026 – TOP 3: Haushalt“ oder „V/2026/0001: Radweg“), Kennung des Kommentars und die genaue Stelle darin (`bezugFuer` in
   `kommentare.ts`): `antwort_auf` (Kommentar, unter dem eine Antwort steht), `stelle` (Marke im Dokument, vergibt bei
   Verschlüsselung der Browser), `markiert` und `vorschlag` (SHA-256 des markierten Texts bzw. des Vorschlags, Leerraum
   zusammengefasst), `entscheidung` (Position der Fraktion). Der Browser vergleicht alles mit dem, was die Oberfläche
@@ -120,9 +120,10 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
   (`E2EMaschine.klartextFuerKi`, noch ohne Aufrufer).
 - Umhängen nach einer Neuveröffentlichung im RIS (`WORK_RIS_RELINK`): Verschlüsselte Beiträge am TOP bzw. an der
   Vorlage ziehen mit, Chiffrat und `e2e_ort` bleiben. Der Thread meldet `e2e.umgehaengt = {"von": <e2e_ort>}`; der
-  Browser zeigt den Beitrag nur, wenn `von` der Stelle im Klartext entspricht, und schreibt dazu „Geschrieben zu
-  „<ort_titel>“, nach einer Neuveröffentlichung im RIS hierher umgehängt“. Ohne Meldung oder mit einer anderen Stelle
-  bleibt es bei „gehört nicht an diese Stelle“. Der Rückweg (`work.risreassignment.revert`) nimmt die Meldung wieder
+  Browser zeigt den Beitrag nur, wenn `von` der Stelle im Klartext entspricht und der Klartext eine Bezeichnung
+  nennt, und schreibt dazu „Geschrieben zu „<ort_titel>“. Laut mandari nach einer Neuveröffentlichung im RIS hierher
+  umgehängt.“ Ohne Meldung, mit einer anderen Stelle oder ohne Bezeichnung bleibt es bei „gehört nicht an diese
+  Stelle“. Der Rückweg (`work.risreassignment.revert`) nimmt die Meldung wieder
   weg. Begründung: ADR, Nachtrag vom 05.12.2026.
 
 ## Betrieb

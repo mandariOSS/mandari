@@ -105,6 +105,8 @@ export interface PrepareConfig {
   /** Ende-zu-Ende-Verschlüsselung der Diskussion (Issue #1697): aktiv = diese Person schreibt nur verschlüsselt */
   e2e?: { aktiv: boolean; org: string }
   meetingId: string
+  /** Gremium und Datum der Sitzung („Rat, 12.03.2026“) für den Klartext verschlüsselter Beiträge am TOP */
+  sitzung?: string
   /** Kennung des Kontos für die Sicherung im Browser (nie der Name) */
   accountId: string
   /** Kennung der Organisation: Die Sicherung im Browser gilt je Organisation wie die Vorbereitung selbst */
@@ -1243,10 +1245,15 @@ export const preparationApp = defineComponent(() => {
       return { art: 'notiz', ort: item.id }
     },
 
-    /** Bezeichnung der Stelle für den Klartext: „V/2026/0001: Radweg“ bzw. „TOP 3: Haushalt“ */
+    /**
+     * Bezeichnung der Stelle für den Klartext: „V/2026/0001: Radweg“ bzw. „Rat, 12.03.2026 – TOP 3: Haushalt“. Beim TOP
+     * mit Gremium und Datum, denn Punkte wie „Mitteilungen“ heißen in jeder Sitzung gleich; eine Vorlage nennt ihr
+     * Aktenzeichen (ihre Kommentare gelten über die Sitzung hinaus).
+     */
     _e2eTitel(item: PreparedItem): string {
       if (item.paper) return [item.paper.reference, item.paper.name].filter(Boolean).join(': ')
-      return [item.number ? `TOP ${item.number}` : '', item.name].filter(Boolean).join(': ')
+      const top = [item.number ? `TOP ${item.number}` : '', item.name].filter(Boolean).join(': ')
+      return [config.sitzung || '', top].filter(Boolean).join(' – ')
     },
 
     /**
