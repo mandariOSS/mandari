@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
 from django.test import Client
@@ -78,6 +79,14 @@ def _download(client: Client, url: str) -> tuple[int, bytes, Any]:
 
 def _upload(name: str, data: bytes) -> SimpleUploadedFile:
     return SimpleUploadedFile(name, data, content_type="text/plain")
+
+
+def _klartexte(media: Path) -> set[bytes]:
+    """Klartext aller Dateien im Speicher; Inhalte liegen verschlüsselt (#1695) und werden über ihr Feld gelesen."""
+    namen = [p.relative_to(media).as_posix() for p in media.rglob("*") if p.is_file()]
+    inhalte = {str(blob.file.name): blob for blob in SessionFileBlob.objects.filter(file__in=namen)}
+    assert set(namen) == set(inhalte), "Datei im Speicher ohne Inhaltseintrag"
+    return {bytes(blob.file.read()) for blob in inhalte.values()}
 
 
 @dataclass
@@ -224,14 +233,14 @@ class TestSpeicher:
 
     def test_bestand_wird_nachtraeglich_erfasst_und_zusammengefuehrt(self, welt: Welt, media: Path) -> None:
         vorhanden = welt.upload(welt.clerk, "neu.txt", b"INHALT")
-        alt = SessionFile.objects.create(
-            tenant=welt.tenant,
-            paper=welt.paper,
-            name="altbestand.txt",
-            file=_upload("altbestand.txt", b"INHALT"),
-            version=3,
+        # Anlage aus der Zeit vor der Versionierung: Datei im Speicher ohne Inhaltseintrag (über das Feld
+        # gespeichert, ginge sie schon über den Inhalt, #1695)
+        alter_name = SessionFile._meta.get_field("file").storage.save(
+            "session/files/2025/01/altbestand.txt", ContentFile(b"INHALT")
         )
-        alter_name = alt.file.name
+        alt = SessionFile.objects.create(
+            tenant=welt.tenant, paper=welt.paper, name="altbestand.txt", file=alter_name, version=3
+        )
         assert alter_name != vorhanden.file.name
         with transaction.atomic():
             version = file_version_service.ensure_current_version(alt)
@@ -256,8 +265,9 @@ class TestSpeicher:
             welt.clerk.post(f"{welt.base}/files/{gesichert.pk}/delete/")
             welt.clerk.post(f"{welt.base}/files/{fluechtig.pk}/delete/")
 
-        inhalte = {p.read_bytes() for p in media.rglob("*") if p.is_file()}
-        assert inhalte == {b"IN DER FASSUNG"}, "Inhalt der Fassung gelöscht oder Ungesichertes liegen geblieben"
+        assert _klartexte(media) == {b"IN DER FASSUNG"}, (
+            "Inhalt der Fassung gelöscht oder Ungesichertes liegen geblieben"
+        )
         assert SessionFileVersion.objects.count() == 0
         # Die Fassung bleibt vollständig: nur mit NÖ-Recht, weil die Anlage nicht mehr existiert
         url = f"{welt.base}/papers/{welt.paper.pk}/fassungen/1/anlagen/{entry.pk}/"

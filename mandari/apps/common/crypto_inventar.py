@@ -5,7 +5,8 @@ Inventar der Daten, die eine Organisation (Work) oder ein Session-Mandant erstel
 Ziel ist, dass alle Inhalte einer Organisation verschlüsselt gespeichert sind. Jedes Inhaltsfeld eines
 Mandantenmodells steht deshalb an genau einer von drei Stellen:
 
-1. **verschlüsselt** – im Verzeichnis ``apps/common/crypto_registry.py`` (``ENCRYPTED_FIELDS``),
+1. **verschlüsselt** – im Verzeichnis ``apps/common/crypto_registry.py`` (``ENCRYPTED_FIELDS``; Dateifelder, die nur
+   den Speichernamen eines verschlüsselten Dateifelds nennen und über dieses lesen, in ``DATEI_VERWEISE``),
 2. **bewusst Klartext** – hier in ``KLARTEXT_BEGRUENDET``, mit Grund (Kennung, Prüfwert, Darstellung,
    technischer Zustand, Einstellung, öffentlich bestimmt …),
 3. **noch zu verschlüsseln** – in ``apps/common/klartext_offen.json``. Diese Liste darf nur kürzer werden:
@@ -315,7 +316,7 @@ class Modellstand:
 
 def uebersicht() -> dict[str, Modellstand]:
     """Stand je Modell (``app.Modell``): Grundlage für ``manage.py krypto_inventar`` und das Kryptokonzept."""
-    from apps.common.crypto_registry import ENCRYPTED_FIELDS, KeyKind
+    from apps.common.crypto_registry import DATEI_VERWEISE, ENCRYPTED_FIELDS, KeyKind
 
     stand: dict[str, Modellstand] = defaultdict(Modellstand)
     verschluesselt = set()
@@ -323,6 +324,10 @@ def uebersicht() -> dict[str, Modellstand]:
         if entry.kind is KeyKind.TENANT:
             stand[entry.model].verschluesselt.append(entry.field)
             verschluesselt.add(entry.label)
+    for label in DATEI_VERWEISE:
+        model, name = label.rsplit(".", 1)
+        stand[model].verschluesselt.append(name)
+        verschluesselt.add(label)
     for label, _feld in inhaltsfelder():
         model, name = label.rsplit(".", 1)
         if label in verschluesselt:

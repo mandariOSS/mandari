@@ -653,9 +653,13 @@ def file_download_view(request: HttpRequest, zugang: Zugang, pk: Any) -> HttpRes
         abgelehnt = _protokollieren(request, zugang, "Datei", [kennung], action="download")
         if abgelehnt is not None:
             return abgelehnt
+    try:
+        handle = file_obj.file.open("rb")
+    except (OSError, ValueError):  # fehlt im Speicher oder nicht lesbar (verschlüsselt, Issue #1695)
+        return problem(request, 404, "Datei nicht gefunden.", kind="nicht-gefunden")
     # Im Browser nur PDF und Rasterbilder; HTML, SVG und alles andere als Download (file_service)
     response = file_service.file_response(
-        file_obj.file.open("rb"), file_service.download_name(file_obj), inline="download" not in request.GET
+        handle, file_service.download_name(file_obj), inline="download" not in request.GET
     )
     return _privat(response)
 

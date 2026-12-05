@@ -671,9 +671,13 @@ def file_download_view(request, tenant_slug, pk):
     file_obj = pub.visible_files(tenant).filter(pk=pk).first()
     if file_obj is None or not file_obj.file:
         return error_response(404, "Datei nicht gefunden.")
+    try:
+        handle = file_obj.file.open("rb")
+    except (OSError, ValueError):  # fehlt im Speicher oder nicht lesbar (verschlüsselt, Issue #1695)
+        return error_response(404, "Datei nicht gefunden.")
     # Im Browser nur PDF und Rasterbilder; HTML, SVG und alles andere als Download (file_service)
     response = file_service.file_response(
-        file_obj.file.open("rb"),
+        handle,
         file_service.download_name(file_obj),
         inline="download" not in request.GET,
     )

@@ -50,6 +50,7 @@ from pypdf.generic import (
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from apps.common.pdf import html_to_pdf
+from apps.session.dateiverweis import InhaltsverweisDatei
 from apps.session.models import SessionFile
 from apps.session.services import invitation_service
 from apps.session.services.meeting_package_plan import (
@@ -284,7 +285,8 @@ class PackagePdfBuilder:
         if not (name.endswith(".pdf") or session_file.mime_type == "application/pdf"):
             return "format"
         try:
-            handle = self._stack.enter_context(session_file.file.storage.open(str(session_file.file.name), "rb"))
+            # Über das Feld (entschlüsselt, abschnittsweise); ein eigener Handle je Anlage für den PDF-Leser
+            handle = self._stack.enter_context(cast(InhaltsverweisDatei, session_file.file).lesen())
             size = int(handle.size or 0)
         except (OSError, ValueError):
             return "missing"

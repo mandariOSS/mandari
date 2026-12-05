@@ -28,6 +28,7 @@ from django.db import models
 from django.utils import timezone
 from django.utils.text import slugify
 
+from apps.common.dateiverschluesselung import VerschluesseltesDateifeld, Zufallsname
 from apps.common.encryption import (
     EncryptedTextField,
     EncryptionMixin,
@@ -45,6 +46,7 @@ from apps.common.feldverschluesselung import (
 )
 from apps.common.formatting import human_size
 from apps.common.tokens import HashedTokenMixin, unusable_token_hash
+from apps.session.dateiverweis import InhaltsverweisFeld
 
 from .visibility import AgendaItemQuerySet, FileQuerySet, MeetingQuerySet, PaperQuerySet
 
@@ -3956,7 +3958,9 @@ class SessionSubmissionUpload(Mandantenbezug, models.Model):
     mime_type = models.CharField(max_length=100, verbose_name="MIME-Typ")
     size = models.PositiveBigIntegerField(verbose_name="Größe (Bytes)")
     sha256 = models.CharField(max_length=64, verbose_name="SHA-256")
-    file = models.FileField(upload_to="session/files/einreichungen/%Y/%m/", blank=True, verbose_name="Datei")
+    # Verschlüsselt mit einem Datenschlüssel je Datei (Issue #1695)
+    file = VerschluesseltesDateifeld(upload_to="session/files/einreichungen/%Y/%m/", blank=True, verbose_name="Datei")
+    file_schluessel = models.BinaryField(null=True, blank=True, editable=False, verbose_name="Datenschlüssel (Datei)")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Hochgeladen am")
     expires_at = models.DateTimeField(verbose_name="Verwendbar bis")
     used_at = models.DateTimeField(null=True, blank=True, verbose_name="Verwendet am")
@@ -5007,7 +5011,9 @@ class SessionFile(Mandantenbezug, models.Model):
 
     # File info
     name = VerschluesseltesTextfeld(max_length=500, verbose_name="Name", einzeilig=True)
-    file = models.FileField(
+    # Nur der Speichername des aktuellen Inhalts (SessionFileBlob, verschlüsselt); gelesen und geschrieben wird über ihn
+    # (apps/session/dateiverweis.py, Issue #1695)
+    file = InhaltsverweisFeld(
         upload_to="session/files/%Y/%m/",
         verbose_name="Datei",
     )
@@ -5166,7 +5172,9 @@ class SessionFileBlob(Mandantenbezug, models.Model):
     )
     sha256 = models.CharField(max_length=64, verbose_name="SHA-256")
     size = models.PositiveBigIntegerField(default=0, verbose_name="Größe (Bytes)")
-    file = models.FileField(upload_to="session/files/%Y/%m/", blank=True, verbose_name="Datei")
+    # Verschlüsselt mit einem Datenschlüssel je Datei, unter einem Zufallsnamen (der Dateiname ist selbst Inhalt)
+    file = VerschluesseltesDateifeld(upload_to=Zufallsname("session/files/%Y/%m/"), blank=True, verbose_name="Datei")
+    file_schluessel = models.BinaryField(null=True, blank=True, editable=False, verbose_name="Datenschlüssel (Datei)")
     created_at = models.DateTimeField(auto_now_add=True)
 
     purged_at = models.DateTimeField(null=True, blank=True, verbose_name="Inhalt gelöscht am")
@@ -5454,7 +5462,7 @@ class SessionPaperVersionFile(Mandantenbezug, ImmutableRecord):
 # =============================================================================
 
 
-class SessionMeetingPackage(models.Model):
+class SessionMeetingPackage(Mandantenbezug, models.Model):
     """
     Sitzungsmappe einer Sitzung in einer Fassung (Issue #218).
 
@@ -5472,6 +5480,9 @@ class SessionMeetingPackage(models.Model):
     Die Dateien liegen unter ``session/files/`` und sind damit nie direkt über /media/
     abrufbar (PROTECTED_MEDIA_PREFIXES), nur über die zugriffsgeprüfte Download-View.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Dateien (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
 
     VARIANT_PUBLIC = "public"
     VARIANT_INTERNAL = "internal"
@@ -5517,8 +5528,15 @@ class SessionMeetingPackage(models.Model):
     content_as_of = models.DateTimeField(null=True, blank=True, verbose_name="Stand")
     contents = models.JSONField(default=dict, blank=True, verbose_name="Enthaltene Objekte")
 
-    pdf_file = models.FileField(upload_to="session/files/mappen/%Y/%m/", blank=True, verbose_name="Gesamt-PDF")
-    zip_file = models.FileField(upload_to="session/files/mappen/%Y/%m/", blank=True, verbose_name="ZIP-Paket")
+    # Verschlüsselt mit einem Datenschlüssel je Datei (Issue #1695); die Mappe enthält ggf. nichtöffentliche Inhalte
+    pdf_file = VerschluesseltesDateifeld(upload_to="session/files/mappen/%Y/%m/", blank=True, verbose_name="Gesamt-PDF")
+    pdf_file_schluessel = models.BinaryField(
+        null=True, blank=True, editable=False, verbose_name="Datenschlüssel (Gesamt-PDF)"
+    )
+    zip_file = VerschluesseltesDateifeld(upload_to="session/files/mappen/%Y/%m/", blank=True, verbose_name="ZIP-Paket")
+    zip_file_schluessel = models.BinaryField(
+        null=True, blank=True, editable=False, verbose_name="Datenschlüssel (ZIP-Paket)"
+    )
     pdf_size = models.PositiveBigIntegerField(default=0, verbose_name="Größe PDF (Bytes)")
     zip_size = models.PositiveBigIntegerField(default=0, verbose_name="Größe ZIP (Bytes)")
     page_count = models.PositiveIntegerField(default=0, verbose_name="Seiten")

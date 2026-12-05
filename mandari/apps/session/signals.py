@@ -525,10 +525,20 @@ post_save.connect(
 
 
 def file_storage_post_delete(sender, instance, **kwargs):
-    """Anlage gelöscht: ihre Datei verschwindet, sofern kein Inhalt und keine andere Anlage darauf zeigt."""
+    """
+    Anlage gelöscht: ihre Datei verschwindet, sofern kein Inhalt und keine andere Anlage darauf zeigt. Ihr Inhalt
+    (samt Datenschlüssel) verschwindet, wenn ihn auch keine Fassung mehr braucht – etwa bei einer Anlage, die über
+    ``SessionFile(file=…)`` ohne Fassung entstand (öffentliche Niederschrift, #1695).
+    """
+    from apps.session.models import SessionFileBlob
     from apps.session.services import file_version_service
 
-    file_version_service.release_storage_names([instance.file.name] if instance.file else [])
+    name = str(instance.file.name or "") if instance.file else ""
+    file_version_service.release_storage_names([name] if name else [])
+    if name:
+        file_version_service.collect_garbage(
+            SessionFileBlob.objects.filter(tenant_id=instance.tenant_id, file=name).values_list("pk", flat=True)
+        )
 
 
 def blob_reference_post_delete(sender, instance, **kwargs):

@@ -22,9 +22,10 @@ from apps.common.crypto_inventar import (
     inhaltsfelder,
     noch_offen,
 )
-from apps.common.crypto_registry import ENCRYPTED_FIELDS
+from apps.common.crypto_registry import DATEI_VERWEISE, ENCRYPTED_FIELDS, Speicherform
 
-VERSCHLUESSELT = {entry.label for entry in ENCRYPTED_FIELDS}
+# Ein Dateiverweis liest über ein verschlüsseltes Dateifeld und gilt als verschlüsselt
+VERSCHLUESSELT = {entry.label for entry in ENCRYPTED_FIELDS} | DATEI_VERWEISE.keys()
 
 
 def test_jedes_inhaltsfeld_ist_verschluesselt_begruendet_oder_offen() -> None:
@@ -62,6 +63,17 @@ def test_begruendungen_passen_zu_den_modellen() -> None:
     assert not verschluesselt, f"Verschlüsselt und zugleich als Klartext begründet: {verschluesselt}"
     for label, grund in KLARTEXT_BEGRUENDET.items():
         assert grund.strip(), f"{label}: Grund fehlt"
+
+
+def test_dateiverweise_zeigen_auf_verschluesselte_dateien() -> None:
+    """Ein Verweis liest über sein Ziel: Das muss ein verschlüsseltes Dateifeld sein, der Verweis kann Altbestand erfassen."""
+    dateien = {entry.label for entry in ENCRYPTED_FIELDS if entry.form is Speicherform.DATEI}
+    for verweis, ziel in DATEI_VERWEISE.items():
+        assert ziel in dateien, f"{verweis}: Ziel {ziel} ist kein verschlüsseltes Dateifeld"
+        model, name = verweis.rsplit(".", 1)
+        feld = apps.get_model(model)._meta.get_field(name)
+        assert getattr(feld, "verweis_ziel", None) == ziel, f"{verweis}: Feld liest nicht über {ziel}"
+        assert callable(getattr(feld, "inhalte_erfassen", None)), f"{verweis}: inhalte_erfassen fehlt"
 
 
 def test_plattformmodelle_gibt_es() -> None:
