@@ -129,6 +129,22 @@ def test_admin_sucht_im_speicher() -> None:
     assert "name" not in model_admin.get_sortable_by(RequestFactory().get("/"))
 
 
+def test_admin_sucht_jedes_wort_in_irgendeinem_feld() -> None:
+    """Wie die Suche von Django: Wörter mit UND, je Wort die Felder mit ODER; Anführungszeichen halten zusammen."""
+    gesucht = _anfrage()  # Name „Frieda Bürger“, Organisation „Bürgerverein“
+    ContactRequest.objects.create(name="Frieda Anders", email="x@example.org", subject="demo", message="Hallo")
+    model_admin = admin.site._registry[ContactRequest]
+
+    def suche(begriff: str) -> list[ContactRequest]:
+        treffer, _ = model_admin.get_search_results(RequestFactory().get("/"), ContactRequest.objects.all(), begriff)
+        return list(treffer)
+
+    assert suche("Frieda Bürgerverein") == [gesucht]
+    assert suche("bürgerverein FRIEDA") == [gesucht]
+    assert suche('"Frieda Bürger"') == [gesucht]
+    assert suche("Frieda Kegelclub") == []
+
+
 def test_admin_findet_anfrage_ueber_die_adresse() -> None:
     gesucht = _anfrage()
     ContactRequest.objects.create(name="Jemand anders", email="x@example.org", subject="demo", message="Hallo")
