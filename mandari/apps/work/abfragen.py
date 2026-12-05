@@ -66,6 +66,8 @@ RECHT_SITZUNGEN: Final = "faction.view_public"
 RECHT_TERMINE: Final = "meetings.view"
 DEFAULT_LIMIT: Final = 50
 MAX_LIMIT: Final = 200
+#: Höchster ``offset``: PostgreSQL nimmt OFFSET als bigint, größere Zahlen gäben einen Serverfehler statt 422
+MAX_OFFSET: Final = 1_000_000_000
 #: Datumsgrenzen der Termine: außerhalb ließe sich die Ortszeit nicht in UTC umrechnen (422 statt 500)
 FRUEHESTENS: Final = date(1900, 1, 1)
 SPAETESTENS: Final = date(2999, 12, 31)
@@ -376,7 +378,7 @@ def aufgaben(
     meine: Annotated[bool, Query(description="Nur eigene, zugewiesene und geteilte Aufgaben")] = False,
     erledigte: Annotated[bool, Query(description="Auch erledigte Aufgaben")] = False,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
 ) -> dict[str, Any]:
     from apps.work.tasks import selectors
 
@@ -499,7 +501,7 @@ def antraege(
     status: Annotated[str | None, Query(description="Nur Dokumente mit diesem Status")] = None,
     meine: Annotated[bool, Query(description="Nur Dokumente, die die Person angelegt hat")] = False,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
 ) -> dict[str, Any]:
     zugriff = _zugriff(request)
     mitgliedschaft = _mitgliedschaft(zugriff, organisation, RECHT_ANTRAEGE)
@@ -610,7 +612,7 @@ def fraktionssitzungen(
     ] = "kommende",
     status: Annotated[str | None, Query(description="Nur Sitzungen mit diesem Status")] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
 ) -> dict[str, Any]:
     zugriff = _zugriff(request)
     mitgliedschaft = _mitgliedschaft(zugriff, organisation, RECHT_SITZUNGEN)
@@ -697,7 +699,7 @@ def termine(
         Query(ge=FRUEHESTENS, le=SPAETESTENS, description="Termine, die spätestens an diesem Tag beginnen"),
     ] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
 ) -> dict[str, Any]:
     from apps.work.termine import termine as termin_logik
 
@@ -708,8 +710,8 @@ def termine(
     if bis is not None:
         # bis einschließlich: vor Mitternacht des Folgetags
         auswahl = auswahl.filter(start__lt=timezone.make_aware(datetime.combine(bis + timedelta(days=1), time.min)))
-    # Organisation für die Entschlüsselung der Beschreibung vorladen (sonst eine Abfrage je Termin)
-    auswahl = auswahl.select_related("faction_meeting", "organization").order_by("start", "pk")
+    # Organisation (Entschlüsselung der Beschreibung) und Art der Sitzung (sitzung_fuer) vorladen, sonst je Termin
+    auswahl = auswahl.select_related("faction_meeting__meeting_type", "organization").order_by("start", "pk")
     zeilen, meta = _seite(zugriff, auswahl, limit, offset)
     antworten = _antworten(mitgliedschaft, zeilen)
     return {"data": [_termin(request, termin, mitgliedschaft, antworten) for termin in zeilen], "meta": meta}

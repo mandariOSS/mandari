@@ -22,7 +22,9 @@ from typing import Any, cast
 
 import pytest
 from django.core.cache import cache
+from django.db import connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from apps.accounts.oidc import bindings, catalog
@@ -459,6 +461,9 @@ class TestFraktionssitzungen:
         FactionAgendaItem.objects.create(
             meeting=sitzung, parent=haushalt, number="1.2", title="Vorschlag", order=2, proposal_status="proposed"
         )
+        FactionAgendaItem.objects.create(
+            meeting=sitzung, parent=haushalt, number="1.3", title="Interner Unterpunkt", order=3, visibility="internal"
+        )
         noe = FactionAgendaItem.objects.create(
             meeting=sitzung, number="N1", title="Vergabe", visibility="internal", order=2
         )
@@ -479,7 +484,16 @@ class TestFraktionssitzungen:
         assert [(top["nummer"], top["titel"]) for top in tagesordnung] == [("1", "Haushalt"), ("3", "Radweg")]
         assert tagesordnung[0]["beschreibung"] == "Entwurf 2027"
         assert [kind["titel"] for kind in tagesordnung[0]["unterpunkte"]] == ["Kita"]
-        assert "Vergabe" not in antwort.content.decode() and "Angebot" not in antwort.content.decode()
+        inhalt = json.dumps(daten, ensure_ascii=False)
+        for geheim in ("Vergabe", "Angebot", "Interner Unterpunkt", "Vorschlag", "Aus dem NÖ-Teil"):
+            assert geheim not in inhalt
+
+    def test_sitzung_einer_anderen_organisation_404(self, org: Any, mitglied: Any) -> None:
+        fremd = FactionMeeting.objects.create(
+            organization=OrganizationFactory(slug="fremd"), title="Fremd", start=timezone.now(), status="planned"
+        )
+        antwort = _get(_token(mitglied.user, catalog.WORK_LESEN), f"{org.slug}/fraktionssitzungen/{fremd.pk}/")
+        assert antwort.status_code == 404 and "Fremd" not in antwort.content.decode()
 
     def test_unsichtbare_sitzung_404(self, org: Any, mitglied: Any) -> None:
         art = FactionMeetingType.objects.create(
@@ -555,6 +569,29 @@ class TestTermine:
         type(mitglied).objects.filter(pk=mitglied.pk).update(is_guest=True)
         assert _get(_token(mitglied.user, catalog.WORK_LESEN), f"{org.slug}/termine/").status_code == 403
 
+    def test_liste_ohne_abfrage_je_termin(self, org: Any, mitglied: Any, andere: Any) -> None:
+        token = _token(mitglied.user, catalog.WORK_LESEN)
+
+        def termin_mit_sitzung(nummer: int) -> None:
+            start = timezone.now() + timedelta(days=nummer + 1)
+            sitzung = FactionMeeting.objects.create(
+                organization=org, title=f"Sitzung {nummer}", start=start, status="planned"
+            )
+            self._termin(org, andere, f"Termin {nummer}", nummer + 1, faction_meeting=sitzung)
+
+        def abfragen_der_liste() -> int:
+            with CaptureQueriesContext(connection) as erfasst:
+                antwort = _get(token, f"{org.slug}/termine/")
+            assert antwort.status_code == 200, antwort.content
+            return len(erfasst)
+
+        termin_mit_sitzung(0)
+        abfragen_der_liste()  # der erste Aufruf eines Tokens legt mehr an
+        einer = abfragen_der_liste()
+        for nummer in range(1, 4):
+            termin_mit_sitzung(nummer)
+        assert abfragen_der_liste() == einer
+
     @pytest.mark.parametrize(
         ("parameter", "wert", "status"),
         [
@@ -615,6 +652,14 @@ class TestGemeinsam:
         zweite = _get(token, f"{org.slug}/{liste}/", limit=2, offset=2).json()
         assert len(zweite["data"]) == 1
         assert not {e["id"] for e in erste["data"]} & {e["id"] for e in zweite["data"]}
+
+    @pytest.mark.parametrize("liste", ["aufgaben", "antraege", "fraktionssitzungen", "termine"])
+    def test_offset_mit_grenze(self, org: Any, mitglied: Any, liste: str) -> None:
+        # PostgreSQL nimmt OFFSET als bigint: darüber 422 statt eines Serverfehlers
+        token = _token(mitglied.user, catalog.WORK_LESEN)
+        assert _get(token, f"{org.slug}/{liste}/", offset=abfragen.MAX_OFFSET).status_code == 200
+        antwort = _get(token, f"{org.slug}/{liste}/", offset=2**63)
+        assert antwort.status_code == 422, antwort.content
 
     @pytest.mark.parametrize("art", ["antraege", "fraktionssitzungen", "termine"])
     def test_im_pruefprotokoll_je_token(self, org: Any, mitglied: Any, art: str) -> None:
