@@ -1,7 +1,8 @@
 {% comment %}
 Bestätigungsdialog beider Rahmen (Komponente: frontend/js/alpine/confirm-dialog.ts), aus c-ui.alpine-modal (Issue #951).
 Escape und Hintergrund rufen dismiss(), damit confirmAction() mit „nein“ endet. Über Seitenblatt (z-55) und Dialogen
-(z-50). Ohne Fokusfalle: Die Komponente setzt den Fokus selbst auf die Bestätigung und danach zurück auf den Auslöser.
+(z-50). Ohne Fokusfalle und deshalb ohne aria-modal: Die Komponente setzt den Fokus selbst auf die Bestätigung und
+danach zurück auf den Auslöser; eine Falle holte den Fokus beim Zurückgeben wieder in den Dialog.
 data-ueberlagerung: Solange die Fläche sichtbar ist, ruhen die Tastaturkürzel des Rahmens (Issue #1492).
 Die Bestätigung bleibt ein eigener Knopf: Ihre Farbe (variant) wechselt im Browser, c-ui.button legt sie im Server fest.
 {% endcomment %}

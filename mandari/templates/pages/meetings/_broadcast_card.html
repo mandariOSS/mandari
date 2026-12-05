@@ -2,8 +2,8 @@
 Mit ``dicht`` (Work, Issue #853) ein Abschnitt ohne Rahmen und Trennlinie wie c-rahmen.abschnitt, „Zur Übertragung“
 als Textlink neben der einen Hauptaktion der Seite: {% include "pages/meetings/_broadcast_card.html" with dicht=True %}.
 ``live`` (hub.live.selectors.live_verweis, Issue #951): Verweis auf die Live-Seite von Insight, solange die Sitzung
-übertragen wird, wurde oder werden kann; in Insight dann die Hauptaktion, die Übertragung der Kommune ein Textlink.
-Aus Work öffnet die Live-Seite in neuem Fenster.{% endcomment %}
+übertragen wird, wurde oder werden kann; in Insight dann die Hauptaktion (``nofollow``: die Seite ist ``noindex``), die
+Übertragung der Kommune ein Textlink. Aus Work öffnet die Live-Seite in neuem Fenster.{% endcomment %}
 {% if broadcast or live %}
 {% if dicht %}
 <c-rahmen.abschnitt titel="Teilnahme der Öffentlichkeit" titel_id="sitzungsformat-titel" data-testid="sitzungsformat">
@@ -22,7 +22,7 @@ Aus Work öffnet die Live-Seite in neuem Fenster.{% endcomment %}
     {% if broadcast.hint %}<p class="mt-2 text-sm text-gray-600 dark:text-gray-400">{{ broadcast.hint }}</p>{% endif %}
     {% if live %}
     <div class="{% if broadcast %}mt-3 {% endif %}flex flex-wrap items-center gap-x-4 gap-y-2">
-        <c-ui.button size="sm" icon="radio" href="{{ live.url }}" data-testid="live-verweis">{% if live.laeuft %}Live-Übertragung, läuft jetzt{% else %}Live-Übertragung{% endif %}</c-ui.button>
+        <c-ui.button size="sm" icon="radio" href="{{ live.url }}" rel="nofollow" data-testid="live-verweis">{% if live.laeuft %}Live-Übertragung, läuft jetzt{% else %}Live-Übertragung{% endif %}</c-ui.button>
         {% if broadcast.url %}<c-ui.textlink href="{{ broadcast.url }}" extern class="text-sm">Übertragung der Kommune</c-ui.textlink>{% endif %}
     </div>
     {% elif broadcast.url %}

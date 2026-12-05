@@ -45,6 +45,7 @@ def test_laufende_uebertragung(client: Client, welt: Welt, laufend: Broadcast) -
     link = re.search(r'<a [^>]*href="' + re.escape(_live(welt.sitzung)) + r'"[^>]*>(.*?)</a>', karte, re.DOTALL)
     assert link is not None and "Live-Übertragung, läuft jetzt" in link.group(1)
     assert 'target="_blank"' not in link.group(0), "Seite von Insight: kein neues Fenster"
+    assert 'rel="nofollow"' in link.group(0), "die Live-Seite ist noindex"
 
 
 def test_geplant_und_beendet(client: Client, welt: Welt, laufend: Broadcast) -> None:
@@ -92,6 +93,50 @@ def test_sitzung_ohne_quelle_ohne_verweis(client: Client, welt: Welt) -> None:
     assert selectors.live_verweis(sitzung) is None
     html = _sitzungsseite(client, sitzung)
     assert _live(sitzung) not in html and 'data-testid="sitzungsformat"' not in html
+
+
+def test_abgesagt_oder_ohne_beginn_ohne_verweis(client: Client, welt: Welt) -> None:
+    """Abgesagte Sitzungen und solche ohne Beginn fragt der Zeitplan nie ab: kein „geplant“ ohne Übertragung."""
+    OParlMeeting.objects.filter(pk=welt.sitzung.pk).update(cancelled=True)
+    welt.sitzung.refresh_from_db()
+    assert selectors.live_verweis(welt.sitzung) is None
+    assert _live(welt.sitzung) not in _sitzungsseite(client, welt.sitzung)
+    OParlMeeting.objects.filter(pk=welt.sitzung.pk).update(cancelled=False, start=None)
+    welt.sitzung.refresh_from_db()
+    assert selectors.live_verweis(welt.sitzung) is None
+
+
+def test_veralteter_stand_wirbt_nicht(welt: Welt, laufend: Broadcast, settings: Any) -> None:
+    """„Läuft“, aber niemand schreibt den Stand fort (Quelle ruht, Schalter aus) oder abgesagt: kein Verweis."""
+    welt.quelle.active = False
+    welt.quelle.save(update_fields=["active"])
+    assert selectors.live_verweis(welt.sitzung) is None
+    laufend.status = BroadcastStatus.BEENDET
+    laufend.save(update_fields=["status"])
+    verweis = selectors.live_verweis(welt.sitzung)
+    assert verweis is not None and verweis.status == BroadcastStatus.BEENDET, "Beendetes bleibt nachzulesen"
+
+    welt.quelle.active = True
+    welt.quelle.save(update_fields=["active"])
+    laufend.status = BroadcastStatus.LIVE
+    laufend.save(update_fields=["status"])
+    settings.LIVE_UEBERTRAGUNG_AKTIV = False
+    assert selectors.live_verweis(welt.sitzung) is None
+    settings.LIVE_UEBERTRAGUNG_AKTIV = True
+    OParlMeeting.objects.filter(pk=welt.sitzung.pk).update(cancelled=True)
+    welt.sitzung.refresh_from_db()
+    assert selectors.live_verweis(welt.sitzung) is None
+
+
+def test_ohne_buergerportal_kein_verweis(welt: Welt, laufend: Broadcast, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``MODUL_PORTAL=aus``: Es gibt die Live-Seite nicht, die Sitzungsseite von Work bricht nicht ab."""
+    from django.urls import NoReverseMatch
+
+    def ohne_portal(*args: Any, **kwargs: Any) -> str:
+        raise NoReverseMatch("meeting_live")
+
+    monkeypatch.setattr(selectors, "reverse", ohne_portal)
+    assert selectors.live_verweis(welt.sitzung) is None
 
 
 def test_geloeschte_sitzung_ohne_verweis(welt: Welt, laufend: Broadcast) -> None:

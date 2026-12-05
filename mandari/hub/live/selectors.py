@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from django.conf import settings
-from django.urls import reverse
+from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
 from hub.ris.selectors import consultation_agenda_item_in_source
@@ -165,9 +165,14 @@ class LiveVerweis:
 def live_verweis(meeting: OParlMeeting) -> LiveVerweis | None:
     """
     Verweis auf die Live-Seite der Sitzung (Issue #951), wenn es sie gibt (dieselben Bedingungen wie ``live_stand``
-    und die Seite selbst) und die Sitzung übertragen wird, wurde oder werden kann. ``None`` ohne Quelle, ohne
-    Übertragung bei ausgeschalteter oder ruhender Quelle, bei unbekanntem Anbieter, für gelöschte oder zurückgenommene
-    Sitzungen und für Sitzungen, die nicht übertragen wurden.
+    und die Seite selbst) und die Sitzung übertragen wird, wurde oder werden kann. ``None``:
+
+    - ohne Quelle, bei unbekanntem Anbieter und ohne Bürgerportal (``MODUL_PORTAL=aus``: keine Live-Seite);
+    - für gelöschte oder zurückgenommene Sitzungen und für Sitzungen, die nicht übertragen wurden;
+    - ohne Übertragung, solange keine kommen kann: Quelle ruht, Schalter ``LIVE_UEBERTRAGUNG_AKTIV`` aus, Sitzung
+      abgesagt oder ohne Beginn (der Zeitplan fragt sie nie ab);
+    - bei „geplant“ oder „läuft“, wenn niemand den Stand mehr fortschreibt (Quelle ruht, Schalter aus) bzw. die Sitzung
+      abgesagt ist: Ein veralteter Stand soll nicht als laufende Übertragung werben.
     """
     if meeting.deleted or meeting.withdrawn_by_publisher:
         return None
@@ -178,14 +183,21 @@ def live_verweis(meeting: OParlMeeting) -> LiveVerweis | None:
         anbieter(quelle.provider)
     except KeyError:
         return None
+    abgefragt = quelle.active and getattr(settings, "LIVE_UEBERTRAGUNG_AKTIV", False)
     status = Broadcast.objects.filter(source=quelle, meeting=meeting).values_list("status", flat=True).first()
     if status is None:
-        if not (quelle.active and getattr(settings, "LIVE_UEBERTRAGUNG_AKTIV", False)):
+        if not abgefragt or meeting.cancelled or meeting.start is None:
             return None
         status = _ohne_uebertragung(meeting)
+    elif status in (BroadcastStatus.GEPLANT, BroadcastStatus.LIVE) and (not abgefragt or meeting.cancelled):
+        return None
     if status == BroadcastStatus.NICHT_UEBERTRAGEN:
         return None
-    return LiveVerweis(url=reverse("insight_core:insight:meeting_live", kwargs={"pk": meeting.pk}), status=status)
+    try:
+        url = reverse("insight_core:insight:meeting_live", kwargs={"pk": meeting.pk})
+    except NoReverseMatch:
+        return None
+    return LiveVerweis(url=url, status=status)
 
 
 def _ohne_uebertragung(meeting: OParlMeeting) -> str:

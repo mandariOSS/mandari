@@ -14,7 +14,7 @@ mit role=dialog (nicht am Wrapper, sonst fehlt dem Dialog der zugängliche Name)
 Für Dialoge mit eigener Logik (Issue #951, etwa der Bestätigungsdialog): `schliessen` ist der Alpine-Ausdruck für
 Escape und Hintergrund (Standard: `<show> = false`), `ebene` der z-Index (Standard z-50), `rolle` die Rolle
 (Standard dialog, für Rückfragen alertdialog), `falle` die Modifikatoren der Fokusfalle (leer: ohne Fokusfalle, wenn
-die Komponente den Fokus selbst führt).
+die Komponente den Fokus selbst führt; dann auch ohne aria-modal, das sonst Inhalt verbärge, den Tab erreicht).
 {% endcomment %}
 <c-vars show="open" size="sm" panel_class="" class="" labelledby="" describedby="" schliessen="" ebene="z-50" rolle="dialog" falle="inert.noscroll" />
 <div x-show="{{ show }}" x-cloak class="fixed inset-0 {{ ebene }} overflow-y-auto" x-transition
@@ -22,7 +22,7 @@ die Komponente den Fokus selbst führt).
     <div class="flex items-center justify-center min-h-screen px-4 {{ class }}">
         <div class="fixed inset-0 bg-black/50" @click="{% if schliessen %}{{ schliessen }}{% else %}{{ show }} = false{% endif %}"></div>
         {# Fokusfalle, Hintergrund inert, kein Scrollen (BITV, #176): x-trap gibt den Fokus beim Schließen zurück #}
-        <div role="{{ rolle }}" aria-modal="true"{% if labelledby %} aria-labelledby="{{ labelledby }}"{% endif %}{% if describedby %} aria-describedby="{{ describedby }}"{% endif %}{% if falle %} x-trap.{{ falle }}="{{ show }}"{% endif %}
+        <div role="{{ rolle }}"{% if falle %} aria-modal="true"{% endif %}{% if labelledby %} aria-labelledby="{{ labelledby }}"{% endif %}{% if describedby %} aria-describedby="{{ describedby }}"{% endif %}{% if falle %} x-trap.{{ falle }}="{{ show }}"{% endif %}
              class="relative bg-white dark:bg-gray-800 rounded-xl shadow-xl w-full {% if size == 'lg' %}max-w-2xl{% elif size == 'md' %}max-w-xl{% elif size == 'xs' %}max-w-sm{% else %}max-w-md{% endif %} {{ panel_class }}" @click.stop>
             {{ slot }}
         </div>

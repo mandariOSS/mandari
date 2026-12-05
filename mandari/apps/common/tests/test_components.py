@@ -525,7 +525,8 @@ class TestPanelComponents:
         assert '@keydown.escape.window="dismiss()"' in html and '@click="dismiss()"' in html
         assert "open = false" not in html and "x-trap" not in html
         assert "fixed inset-0 z-60 overflow-y-auto" in html and "max-w-sm" in html
-        assert 'role="alertdialog" aria-modal="true" aria-labelledby="t" aria-describedby="b"' in html
+        # Ohne Fokusfalle auch ohne aria-modal: Tab erreicht die Seite dahinter
+        assert 'role="alertdialog" aria-labelledby="t" aria-describedby="b"' in html and "aria-modal" not in html
         assert "data-ueberlagerung" in html
         # Ohne die neuen Angaben wie bisher
         bisher = render('<c-ui.alpine-modal show="open">x</c-ui.alpine-modal>')
