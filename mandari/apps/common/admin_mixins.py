@@ -94,8 +94,12 @@ class GeheimtextSucheMixin:
     Suche der Admin-Liste auch in verschlüsselten Feldern, auch über Beziehungen wie ``organization__name``: in
     ``geheimtext_suchfelder`` und in den verschlüsselten Einträgen von ``search_fields`` (etwa ``user__email`` aus
     einer Bibliothek). Die Datenbank sucht nur in den Klartext-Einträgen von ``search_fields``, im Geheimtext träfe sie
-    nie den Klartext, aber zufällig Zeichenfolgen der Verschlüsselung. Danach vergleicht die Liste die entschlüsselten
-    Werte im Speicher, ohne Groß- und Kleinschreibung, und nimmt diese Treffer dazu.
+    nie den Klartext, aber zufällig Zeichenfolgen der Verschlüsselung. Die verschlüsselten Felder vergleicht die Liste
+    nach dem Entschlüsseln im Speicher, ohne Groß- und Kleinschreibung.
+
+    Wie die Suche von Django gilt das je Wort (``smart_split``, Anführungszeichen halten zusammen): Jedes Wort muss in
+    mindestens einem Feld stehen, gleich ob im Klartext oder verschlüsselt („Frieda Bürgerverein“ trifft Name „Frieda
+    Bürger“ mit Organisation „Bürgerverein“).
 
     Gelesen werden höchstens ``GEHEIMTEXT_SUCHE_ZEILEN`` Zeilen der Liste mit ihren Filtern und in ihrer Sortierung;
     liegen mehr vor, bittet ein Hinweis, nach Mandant oder Gremium zu filtern.
@@ -104,28 +108,24 @@ class GeheimtextSucheMixin:
     geheimtext_suchfelder: tuple[str, ...] = ()
 
     def get_search_results(self, request: HttpRequest, queryset: Any, search_term: str) -> tuple[Any, bool]:
+        from django.db.models import Q
+        from django.utils.text import smart_split
+
+        from apps.common.feldverschluesselung import suchwoerter
+
         eintraege = list(self.get_search_fields(request) or ())  # type: ignore[attr-defined]
         geheim = {eintrag: geheimer_suchpfad(self.model, eintrag) for eintrag in eintraege}  # type: ignore[attr-defined]
         klartext = [eintrag for eintrag, pfad in geheim.items() if pfad is None]
         im_speicher = tuple(dict.fromkeys([*self.geheimtext_suchfelder, *(pfad for pfad in geheim.values() if pfad)]))
-        if len(klartext) == len(eintraege):
-            ergebnis, doppelte = super().get_search_results(request, queryset, search_term)  # type: ignore[misc]
-        elif klartext:
-            # Die Datenbank sucht nur im Klartext: eine Kopie der Admin-Klasse für diese Anfrage, die geteilte
-            # Instanz bleibt unverändert
-            nur_klartext = copy.copy(self)
-            nur_klartext.search_fields = klartext  # type: ignore[attr-defined]
-            ergebnis, doppelte = super(GeheimtextSucheMixin, nur_klartext).get_search_results(  # type: ignore[misc]
-                request, queryset, search_term
-            )
-        else:
-            ergebnis, doppelte = queryset, False
-        nadel = (search_term or "").strip().casefold()
-        if not nadel or not im_speicher:
-            return ergebnis, doppelte
-        if not klartext:
-            ergebnis = queryset.none()  # ohne Suche in der Datenbank gäbe Django die ganze Liste zurück
-        treffer: list[Any] = []
+        if not im_speicher:
+            ohne: tuple[Any, bool] = super().get_search_results(request, queryset, search_term)  # type: ignore[misc]
+            return ohne
+        # Je Wort: so, wie Django es zerlegt (für die Datenbank), und klein geschrieben (für den Speicher)
+        woerter = [(roh, nadeln[0]) for roh in smart_split(search_term or "") if (nadeln := suchwoerter(roh))]
+        if not woerter:
+            return queryset, False
+
+        treffer: dict[str, list[Any]] = {nadel: [] for _roh, nadel in woerter}
         zeilen = queryset.values_list("pk", *im_speicher)[: GEHEIMTEXT_SUCHE_ZEILEN + 1]
         for gelesen, (kennung, *werte) in enumerate(zeilen.iterator(chunk_size=500), start=1):
             if gelesen > GEHEIMTEXT_SUCHE_ZEILEN:
@@ -137,11 +137,27 @@ class GeheimtextSucheMixin:
                     "für eine vollständige Suche nach Mandant oder Gremium filtern.",
                 )
                 break
-            if any(nadel in str(wert or "").casefold() for wert in werte):
-                treffer.append(kennung)
-        if not treffer:
-            return ergebnis, doppelte
-        return ergebnis | queryset.filter(pk__in=treffer), doppelte
+            texte = [str(wert or "").casefold() for wert in werte]
+            for nadel, kennungen in treffer.items():
+                if any(nadel in text for text in texte):
+                    kennungen.append(kennung)
+
+        ergebnis = queryset
+        for roh, nadel in woerter:
+            bedingung = Q(pk__in=treffer[nadel])
+            if klartext:
+                bedingung |= Q(pk__in=self._datenbanksuche(request, queryset, roh, klartext).values("pk"))
+            ergebnis = ergebnis.filter(bedingung)
+        return ergebnis, False
+
+    def _datenbanksuche(self, request: HttpRequest, queryset: Any, wort: str, klartext: list[str]) -> Any:
+        """Suche von Django nach einem Wort, nur in den Klartext-Einträgen von ``search_fields``."""
+        if len(klartext) == len(self.get_search_fields(request) or ()):  # type: ignore[attr-defined]
+            return super().get_search_results(request, queryset, wort)[0]  # type: ignore[misc]
+        # Eine Kopie der Admin-Klasse für diese Anfrage, die geteilte Instanz bleibt unverändert
+        nur_klartext = copy.copy(self)
+        nur_klartext.search_fields = klartext  # type: ignore[attr-defined]
+        return super(GeheimtextSucheMixin, nur_klartext).get_search_results(request, queryset, wort)[0]  # type: ignore[misc]
 
 
 class SingletonAdminMixin:

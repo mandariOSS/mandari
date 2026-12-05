@@ -61,6 +61,14 @@ def test_sitzungen_ueber_entschluesselten_titel_und_gremium(client: Client, welt
     assert _treffer(client, "sessionmeeting", "Kreistag") == set()
 
 
+def test_mehrere_woerter_ueber_klartext_und_geheimtext(client: Client, welt: dict[str, Any]) -> None:
+    """Wie die Suche von Django: jedes Wort in irgendeinem Feld, gleich ob Datenbank (Mandant) oder Speicher (Titel)."""
+    assert _treffer(client, "sessionmeeting", "Haushalt Suchfeld") == {welt["haushalt"].pk}
+    assert _treffer(client, "sessionmeeting", "ortstermin bauausschuss") == {welt["bau"].pk}
+    assert _treffer(client, "sessionmeeting", '"Stadt Suchfeld" Haushalt') == {welt["haushalt"].pk}
+    assert _treffer(client, "sessionmeeting", "Haushalt Bauausschuss") == set()
+
+
 def test_vorlagen_ueber_betreff_und_aktenzeichen(client: Client, welt: dict[str, Any]) -> None:
     assert _treffer(client, "sessionpaper", "radweg") == {welt["vorlage"].pk}
     assert _treffer(client, "sessionpaper", "V/2026/0816") == {welt["andere"].pk}
