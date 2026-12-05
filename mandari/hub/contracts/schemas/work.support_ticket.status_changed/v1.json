@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:event:work.support_ticket.status_changed:v1",
+  "title": "Status eines Support-Tickets geändert",
+  "description": "Der Status eines Support-Tickets einer Organisation hat sich geändert, durch die Person, die es angelegt hat, oder durch den Support. Aggregat: SupportTicket.",
+  "x-kind": "event",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ticket",
+    "organization",
+    "old_status",
+    "new_status"
+  ],
+  "properties": {
+    "ticket": {
+      "description": "Kennung des Tickets.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "organization": {
+      "description": "Organisation, zu der das Ticket gehört.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "old_status": {
+      "description": "Status vor der Änderung.",
+      "type": "string",
+      "enum": [
+        "open",
+        "in_progress",
+        "waiting",
+        "escalated",
+        "on_hold",
+        "resolved",
+        "closed"
+      ]
+    },
+    "new_status": {
+      "description": "Status nach der Änderung.",
+      "type": "string",
+      "enum": [
+        "open",
+        "in_progress",
+        "waiting",
+        "escalated",
+        "on_hold",
+        "resolved",
+        "closed"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "ticket": "5d6e7f80-91a2-4b3c-8d4e-5f6a7b8c9d0e",
+      "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "old_status": "open",
+      "new_status": "resolved"
+    }
+  ]
+}

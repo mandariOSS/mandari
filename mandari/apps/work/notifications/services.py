@@ -1042,8 +1042,12 @@ class NotificationHub:
         organization,
         new_member,  # Membership
         inviter=None,  # Membership (optional)
+        **optionen: Any,
     ):
-        """Mitglieder benachrichtigen, die Zugänge verwalten dürfen (members.invite), wenn jemand beitritt."""
+        """Mitglieder benachrichtigen, die Zugänge verwalten dürfen (members.invite), wenn jemand beitritt.
+
+        ``optionen`` (``event_key``, ``send_email``, ``direct_since``) gibt das Abonnement ``benachrichtigung`` mit.
+        """
         from apps.work.organization.selectors import registration_reviewers
 
         excluded = {new_member.id, inviter.id if inviter else None}
@@ -1057,6 +1061,7 @@ class NotificationHub:
             link=f"/work/{organization.slug}/organization/members/",
             actor=inviter,
             metadata={"member_id": str(new_member.id)},
+            **optionen,
         )
 
     # =========================================================================
@@ -1084,6 +1089,7 @@ class NotificationHub:
         message,
         replier=None,  # Membership or None for staff
         is_staff_reply: bool = False,
+        **optionen: Any,
     ):
         """
         Notify the ticket creator when staff replies.
@@ -1096,6 +1102,7 @@ class NotificationHub:
                 message=f'Ihr Ticket "{ticket.subject}" hat eine neue Antwort erhalten.',
                 link=f"/work/{ticket.organization.slug}/support/{ticket.id}/",
                 metadata={"ticket_id": str(ticket.id), "message_id": str(message.id)},
+                **optionen,
             )
         return None
 
@@ -1105,6 +1112,7 @@ class NotificationHub:
         ticket,
         old_status: str,
         new_status: str,
+        **optionen: Any,
     ):
         """
         Notify the ticket creator when status changes.
@@ -1140,6 +1148,7 @@ class NotificationHub:
                 "old_status": old_status,
                 "new_status": new_status,
             },
+            **optionen,
         )
 
     # =========================================================================

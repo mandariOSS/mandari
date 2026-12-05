@@ -1492,8 +1492,12 @@ Dump); nach einer Wiederherstellung Schritt 4. Der Backup-Stack braucht dann das
 
 Benachrichtigungen entstehen künftig aus Ereignissen der Datendrehscheibe statt in der Anfrage
 (Issue #529). Umgestellt sind Aufgaben (`work.task.assigned`, `work.task.completed`,
-`work.task.commented`) und Dokumente (`work.document.commented`, `work.document.assigned`,
-`work.document.approval_requested`, `work.document.approval_decided`, `work.document.shared`). Das
+`work.task.commented`), Dokumente (`work.document.commented`, `work.document.assigned`,
+`work.document.approval_requested`, `work.document.approval_decided`, `work.document.shared`), Beitritte
+(`work.membership.joined`: Hinweis an die Freigebenden) und Support-Tickets
+(`work.support_ticket.status_changed`, `work.support_ticket.replied`, auch aus dem Admin). Die Zugangs-Mail an
+die neue Person geht weiter aus der Anfrage, ebenso der automatische Abschluss gelöster Tickets (ohnehin ein
+Auftrag). Das
 Abonnement `benachrichtigung` (Worker, Rolle `dispatch`, Warteschlange `default`) legt daraus die
 Benachrichtigungen an – eine je Ereignis und Empfänger – und reiht die Mail mit demselben
 Idempotenzschlüssel als Auftrag ein (Warteschlange `mail`). Passt `work.benachrichtigung` zu `MAIL_QUEUE`,
