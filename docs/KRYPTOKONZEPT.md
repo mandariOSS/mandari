@@ -82,7 +82,7 @@ Jedes steht an genau einer von drei Stellen:
 
 | Stelle | Datei | Bedeutung |
 |---|---|---|
-| verschlüsselt | `mandari/apps/common/crypto_registry.py` | Feld mit Schlüsselart; der Schlüsselwechsel arbeitet nur damit |
+| verschlüsselt | `mandari/apps/common/crypto_registry.py` | Feld mit Schlüsselart; der Schlüsselwechsel arbeitet nur damit. Dazu `DATEI_VERWEISE`: Dateifelder ohne eigenen Inhalt, die nur den Speichernamen einer verschlüsselten Datei nennen und über sie lesen (Anlagen in Session) |
 | Klartext mit Grund | `mandari/apps/common/crypto_inventar.py` (`KLARTEXT_BEGRUENDET`) | technisch zwingende Metadaten (siehe Gründe unten); **wächst nur mit Freigabe der Projektleitung** (Label `klartext-freigabe`) |
 | noch offen | `mandari/apps/common/klartext_offen.json` | Inhalte, die noch verschlüsselt werden; **die Liste darf nur kürzer werden** |
 
@@ -120,7 +120,7 @@ Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste)
 
 | Abgeleitete Daten | Stand |
 |---|---|
-| Dateien im Datei- und Objektspeicher (Anhänge, Dokumente, Briefköpfe, Sitzungspakete, Exporte) | Work-Anhänge, Unterlagen und Briefköpfe mit Umschlag je Datei (Schritt 3); Session-Dateien, Sitzungspakete, Exporte und Profilbilder folgen |
+| Dateien im Datei- und Objektspeicher (Anhänge, Dokumente, Briefköpfe, Sitzungspakete, Exporte) | Work-Anhänge, Unterlagen, Briefköpfe und Logos sowie in Session die Inhalte der Anlagen samt Fassungen, Sitzungsmappen und Einreichungs-Uploads mit Umschlag je Datei (Schritt 3); Exporte und Profilbilder folgen |
 | Extrahierter Text von Dateien (`text_content`) | verschlüsselt (`MotionDocument`, `SessionFile`) |
 | Dokumente samt Fassungen und gemeinsamer Bearbeitung (Editor-Zustand) | verschlüsselt (`Motion`, `MotionRevision`, `FactionNotesState`), auch Titel, Zusammenfassung, Kommentare und Schlagwörter |
 | Postausgang (Mails mit Anhängen bis zum Versand) | verschlüsselt |
@@ -380,13 +380,20 @@ Erste Gruppe: Anhänge von Aufgaben, Fraktions-TOPs, Support-Tickets und Dokumen
 Sitzungsvorbereitung und Briefköpfe.
 
 - Je Datei ein zufälliger Datenschlüssel (256 Bit). Im Datei- bzw. Objektspeicher liegt
-  `MANDARI-ENC1\n ‖ AES-256-GCM(Datenschlüssel, Inhalt)`, das Feld (`app.Modell.feld`) als zusätzliche
-  authentifizierte Daten. Der Datenschlüssel steht, eingepackt mit dem Mandantenschlüssel, in der Spalte
-  `<feld>_schluessel` neben dem Dateifeld (Migration `work.0112`).
+  `MANDARI-ENC2\n ‖ Abschnittsgröße ‖ Abschnitte`: der Inhalt in Abschnitten zu 1 MiB, jeder für sich mit
+  AES-256-GCM versiegelt (eigene Nonce und Tag); Feld (`app.Modell.feld`), Abschnittsgröße, Nummer und „letzter
+  Abschnitt“ sind zusätzliche authentifizierte Daten. Vertauschte, fehlende, angehängte oder veränderte Abschnitte
+  fallen beim Lesen auf, ein abgeschnittenes Ende schon beim Öffnen (der letzte Abschnitt ist immer kürzer als ein
+  voller, notfalls leer, und wird beim Öffnen gleich geprüft). Der Datenschlüssel steht, eingepackt mit dem Mandantenschlüssel, in der Spalte
+  `<feld>_schluessel` neben dem Dateifeld (Migration `work.0112`). Dateien im ersten Format
+  (`MANDARI-ENC1\n ‖ AES-256-GCM(Datenschlüssel, Inhalt)`, bis Dezember 2026) bleiben lesbar.
 - Ein Wechsel des Mandantenschlüssels packt nur diese Spalte neu ein (sie steht im Verzeichnis wie jedes Binärfeld);
   die Dateien bleiben unverändert.
-- Lesen über das Feld (`open("rb")`, `read()`, `chunks()`, Auslieferung über `attachment_response`) liefert Klartext,
-  auch für Dateien aus der Zeit davor (ohne Kennzeichen). Die Datei wird zum Lesen ganz in den Speicher geladen.
+- Lesen über das Feld (`open("rb")`, `read()`, `chunks()`, `lesen()` für einen eigenen Handle, Auslieferung über
+  `attachment_response`) liefert Klartext, auch für Dateien aus der Zeit davor (ohne Kennzeichen). Gelesen wird
+  abschnittsweise und mit Sprüngen (`seek`, etwa für den PDF-Leser): Im Speicher liegt höchstens ein Abschnitt, auch
+  bei einer großen Sitzungsmappe. Geschrieben wird über eine temporäre Datei (bis 8 MiB im Speicher, darüber auf der
+  Platte); `size` ist die Größe des Klartexts.
 - Wer am Feld vorbei direkt in den Speicher schreibt (`storage.save`), schreibt Klartext.
 
 Bestand umstellen, nach dem Deploy im Anwendungscontainer: `python manage.py dateien_verschluesseln --dry-run`, dann
@@ -399,8 +406,22 @@ steht). Eine Sicherung des Dateispeichers vor dem Lauf gehört dazu.
 
 Ob eine Datei verschlüsselt ist, entscheidet die Schlüsselspalte, nicht der Dateianfang: Ist ein Datenschlüssel
 gesetzt, muss die Datei dazu passen, sonst wird sie nicht ausgeliefert (404) und der Befehl meldet sie als Fehler. Wer
-im Speicher eine Datei durch eigenen Klartext ersetzt, kann sie so nicht als echt ausliefern lassen. Grenze: Zum Lesen
-wird die Datei ganz in den Speicher geladen; ein abschnittsweises Format für sehr große Dateien folgt bei Bedarf.
+im Speicher eine Datei durch eigenen Klartext ersetzt, kann sie so nicht als echt ausliefern lassen. Dateien im ersten
+Format werden zum Lesen noch ganz in den Speicher geladen; `dateien_verschluesseln` schreibt nur das neue Format.
+
+**Dateien in Session** (`session.0084`, Entscheidung 4 vom 05.12.2026): Verschlüsselt wird der Inhalt
+(`SessionFileBlob.file`), den das Speicherkonzept (#226) je Mandant nur einmal ablegt, unter einem Zufallsnamen
+(der Dateiname einer Anlage ist selbst Inhalt und steht verschlüsselt in der Datenbank). Die Anlage
+(`SessionFile.file`) nennt nur den Speichernamen ihres aktuellen Inhalts und liest und schreibt über ihn
+(`InhaltsverweisFeld`, `mandari/apps/session/dateiverweis.py`): Download, OParl, Fassungen, Suche und Sitzungsmappe
+bekommen Klartext, ohne den Inhalt zu kennen; `SessionFile(file=…)` legt den Inhalt dedupliziert und verschlüsselt ab.
+Die Prüfsumme (`sha256`) gilt dem Klartext; dedupliziert wird wie bisher je Mandant. Eigene verschlüsselte Dateien
+haben die Sitzungsmappen (`pdf_file`, `zip_file`; sie enthalten ggf. nichtöffentliche Inhalte) und die vorab
+hochgeladenen Anlagen der Einreichung. Die Datenschutz-Löschung eines Inhalts löscht Datei und Datenschlüssel.
+`dateien_verschluesseln` erfasst vorher Anlagen aus der Zeit vor der Versionierung (Datei ohne Inhalt) als Fassung
+und zieht die Anlagen mit, wenn ihr Inhalt einen neuen Namen bekommt; ebenso auf dem Rückweg, damit ein älterer
+Programmstand die Datei der Anlage direkt lesen kann. Die Migration `session.0084` geht erst zurück, wenn kein
+Datenschlüssel mehr gesetzt ist (Rückweg-Sperre). Damit steht kein Inhaltsfeld mehr in der offenen Liste.
 
 **Logos der Work-Organisationen** (`tenants.0038`): Sie erscheinen nur in Work, also nur für Mitglieder, und liegen
 deshalb verschlüsselt wie die Anhänge (`VerschluesseltesBildfeld`, Spalte `logo_schluessel`). Ausgeliefert werden

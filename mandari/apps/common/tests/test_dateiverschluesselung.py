@@ -19,7 +19,8 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import override_settings
 
-from apps.common.dateiverschluesselung import MAGIE
+from apps.common import dateiverschluesselung
+from apps.common.dateiverschluesselung import MAGIE, MAGIE_V1
 from apps.common.feldverschluesselung import cache_leeren
 from apps.common.key_rotation import KeyRotation
 from apps.common.tests import factories
@@ -161,3 +162,78 @@ def test_ersetzte_klartextdatei_wird_nicht_ausgeliefert(anhang: TaskAttachment) 
     with pytest.raises(CommandError):
         call_command("dateien_verschluesseln", "--feld", "work.TaskAttachment.file", stdout=ausgabe)
     assert "Fehler" in ausgabe.getvalue()
+
+
+# --- Format in Abschnitten ---------------------------------------------------------------------------------------
+
+FELD = "work.TaskAttachment.file"
+SCHLUESSEL = bytes(range(32))
+
+
+@pytest.fixture
+def kleine_abschnitte(monkeypatch: pytest.MonkeyPatch) -> int:
+    """16 Byte je Abschnitt: Grenzen, Sprünge und Manipulationen mit kleinen Inhalten."""
+    monkeypatch.setattr(dateiverschluesselung, "ABSCHNITT", 16)
+    return 16
+
+
+def _lesen(daten: bytes) -> Any:
+    return dateiverschluesselung.entschluesselt_lesen(io.BytesIO(daten), SCHLUESSEL, FELD)
+
+
+@pytest.mark.parametrize("laenge", [0, 1, 15, 16, 17, 32, 47, 100])
+def test_abschnitte_lesen_auch_mit_spruengen(kleine_abschnitte: int, laenge: int) -> None:
+    klartext = bytes(range(256))[:laenge]
+    geheim = dateiverschluesselung.inhalt_verschluesseln(SCHLUESSEL, FELD, klartext)
+    # Ganz kurze Inhalte kommen im Geheimtext auch zufällig vor (Kopf, Nonce); geprüft wird ab 8 Byte
+    assert geheim.startswith(MAGIE) and (laenge < 8 or klartext not in geheim)
+    with _lesen(geheim) as datei:
+        assert datei.size == laenge and datei.read() == klartext
+        for versatz in (0, 5, 16, 31, laenge):
+            datei.seek(versatz)
+            assert datei.read(10) == klartext[versatz : versatz + 10]
+        datei.seek(0, io.SEEK_END)
+        assert datei.tell() == laenge
+
+
+def test_abschnitte_bemerken_manipulation(kleine_abschnitte: int) -> None:
+    """Abgeschnitten, angehängt, vertauscht oder verändert: Lesen scheitert, statt falschen Inhalt zu liefern."""
+    from apps.common.dateiverschluesselung import DateiNichtLesbarError
+
+    klartext = b"A" * 16 + b"B" * 16 + b"C" * 5
+    geheim = dateiverschluesselung.inhalt_verschluesseln(SCHLUESSEL, FELD, klartext)
+    kopf, voll = len(MAGIE) + 4, 16 + 28
+    erster, zweiter = geheim[kopf : kopf + voll], geheim[kopf + voll : kopf + 2 * voll]
+    varianten = {
+        "letzter Abschnitt fehlt": geheim[: kopf + 2 * voll],
+        "an der Grenze abgeschnitten, leerer Rest angehängt": geheim[: kopf + 2 * voll] + bytes(28),
+        "nur der Kopf und ein leerer Rest": geheim[:kopf] + bytes(28),
+        "Ende abgeschnitten": geheim[:-3],
+        "Abschnitt angehängt": geheim + erster,
+        "vertauscht": geheim[:kopf] + zweiter + erster + geheim[kopf + 2 * voll :],
+        "verändert": geheim[:-1] + bytes([geheim[-1] ^ 1]),
+        "anderes Feld": dateiverschluesselung.inhalt_verschluesseln(SCHLUESSEL, "work.MotionDocument.file", klartext),
+    }
+    durchgegangen = []
+    for fall, daten in varianten.items():
+        try:
+            with _lesen(daten) as datei:  # Öffnen oder Lesen scheitert
+                datei.read()
+        except DateiNichtLesbarError:
+            continue
+        durchgegangen.append(fall)
+    assert not durchgegangen, f"Nicht bemerkt: {durchgegangen}"
+
+
+def test_erstes_format_bleibt_lesbar(anhang: TaskAttachment) -> None:
+    """Dateien aus dem ersten Format (ein Block) liest die Anwendung weiter."""
+    from apps.common.encryption import aes_seal
+
+    geladen = TaskAttachment.objects.get(pk=anhang.pk)
+    feld = cast(Any, TaskAttachment._meta.get_field("file"))
+    datenschluessel = bytes(32)
+    alt = MAGIE_V1 + aes_seal(datenschluessel, INHALT, f"mandari-datei-v1|{feld.feldname}".encode())
+    pfad = Path(geladen.file.storage.path(str(geladen.file.name)))
+    pfad.write_bytes(alt)
+    TaskAttachment.objects.filter(pk=anhang.pk).update(file_schluessel=feld.einpacken(geladen, datenschluessel))
+    assert TaskAttachment.objects.get(pk=anhang.pk).file.read() == INHALT

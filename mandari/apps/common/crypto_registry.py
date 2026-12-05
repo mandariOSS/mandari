@@ -340,7 +340,22 @@ ENCRYPTED_FIELDS += (
     *_datei("work.OrganizationLetterhead", "pdf_file", paths=_ORG),
     # Logo einer Work-Organisation: nur intern gezeigt (Entscheidung der Projektleitung, 03.12.2026)
     *_datei("tenants.Organization", "logo", paths=(SELF,)),
+    # Dateien in Session (Entscheidung 4, 05.12.2026): verschlüsselt wird der Inhalt (je Mandant einmal abgelegt),
+    # Anlagen und Fassungen lesen über ihn; dazu Sitzungsmappen und vorab hochgeladene Anlagen der Einreichung
+    *_datei("session.SessionFileBlob", "file", paths=_SESSION),
+    *_datei("session.SessionMeetingPackage", "pdf_file", paths=_SESSION),
+    *_datei("session.SessionMeetingPackage", "zip_file", paths=_SESSION),
+    *_datei("session.SessionSubmissionUpload", "file", paths=_SESSION),
 )
+
+#: Dateifelder ohne eigenen Inhalt: Sie nennen nur den Speichernamen eines verschlüsselten Dateifelds (Ziel) und lesen
+#: und schreiben über dessen Datensatz. Für das Inventar gelten sie als verschlüsselt; ``dateien_verschluesseln`` stellt
+#: sie mit um, wenn eine Datei des Ziels einen neuen Namen bekommt, und erfasst vorher Altbestand ohne Ziel
+#: (``inhalte_erfassen`` des Felds).
+DATEI_VERWEISE: dict[str, str] = {
+    # Anlage → ihr aktueller Inhalt (Speicherkonzept #226: Anlage und Inhalt teilen den Speichernamen)
+    "session.SessionFile.file": "session.SessionFileBlob.file",
+}
 
 # --- Titel, Orte und Links in Work (Issue #1695, Schritt 2b) -------------------------------------------------------
 ENCRYPTED_FIELDS += (

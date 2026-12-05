@@ -125,8 +125,14 @@ def _build(meeting: SessionMeeting, variant: str) -> Package:
     return package
 
 
+def _gelesen(datei: Any) -> bytes:
+    """Inhalt über das Feld: Im Speicher liegen Mappen und Anlagen verschlüsselt (Issue #1695)."""
+    with datei.lesen() as handle:
+        return bytes(handle.read())
+
+
 def _pdf_of(package: Package) -> PdfReader:
-    return PdfReader(io.BytesIO(Path(package.pdf_file.path).read_bytes()))
+    return PdfReader(io.BytesIO(_gelesen(package.pdf_file)))
 
 
 def _texts(reader: PdfReader) -> list[str]:
@@ -150,7 +156,7 @@ def _outline(reader: PdfReader) -> list[tuple[str, int]]:
 
 
 def _zip_of(package: Package) -> zipfile.ZipFile:
-    return zipfile.ZipFile(io.BytesIO(Path(package.zip_file.path).read_bytes()))
+    return zipfile.ZipFile(io.BytesIO(_gelesen(package.zip_file)))
 
 
 def _client(tenant: SessionTenant, name: str, perms: set[str], *, admin: bool = False) -> Client:
@@ -566,7 +572,7 @@ class TestZip:
             assert ".." not in info.filename.split("/"), info.filename
             if not info.filename.isascii():
                 assert info.flag_bits & 0x800, f"UTF-8-Flag fehlt: {info.filename}"
-        assert archive.read(f"{ordner}/Plan (2).pdf") == Path(welt.plan_pdf.file.path).read_bytes()
+        assert archive.read(f"{ordner}/Plan (2).pdf") == _gelesen(welt.plan_pdf.file)
         assert archive.testzip() is None
 
     @pytest.mark.parametrize(

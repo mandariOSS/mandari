@@ -14,6 +14,11 @@ Speicherkonzept
   (``ensure_current_version``): Die Prüfsumme entsteht aus der gespeicherten Datei, gleiche
   Inhalte werden dabei zusammengeführt.
 
+Verschlüsselung (Issue #1695, Entscheidung 4)
+- Der Inhalt (``SessionFileBlob.file``) liegt verschlüsselt im Speicher, mit einem Datenschlüssel je Datei und unter
+  einem Zufallsnamen. Anlage und Fassungen lesen über ihn (``SessionFile.file`` ist ein ``InhaltsverweisFeld``,
+  ``apps/session/dateiverweis.py``). Die Prüfsumme gilt dem Klartext, dedupliziert wird wie bisher je Mandant.
+
 Löschen
 - Eine Anlage zu löschen entfernt sie samt ihrem Verlauf. Inhalte, die in einer Fassung der
   Vorlage stecken, bleiben dort erhalten; alles Übrige räumt ``collect_garbage`` nach dem
@@ -27,13 +32,14 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from typing import IO, Any, cast
 
 from django.core.files.base import File
 from django.core.files.uploadedfile import UploadedFile
 from django.db import IntegrityError, transaction
-from django.db.models import ProtectedError, RestrictedError
+from django.db.models import Exists, OuterRef, ProtectedError, RestrictedError
 from django.utils import timezone
 
 from apps.session import audit
@@ -102,11 +108,13 @@ class PurgeRefusedError(Exception):
 # =============================================================================
 
 
-def _sha256_of_upload(uploaded: UploadedFile[bytes]) -> tuple[str, int]:
+def _sha256_of_upload(uploaded: Any) -> tuple[str, int]:
     digest = hashlib.sha256()
     size = 0
     uploaded.seek(0)
-    for chunk in uploaded.chunks():
+    chunks = uploaded.chunks() if hasattr(uploaded, "chunks") else iter(lambda: uploaded.read(_CHUNK), b"")
+    for chunk in chunks:
+        chunk = chunk.encode("utf-8") if isinstance(chunk, str) else chunk
         digest.update(chunk)
         size += len(chunk)
     uploaded.seek(0)
@@ -130,12 +138,13 @@ def _storage() -> Any:
     return _file_field().storage
 
 
-def _store(uploaded: UploadedFile[bytes]) -> str:
-    """Upload unter ``session/files/<Jahr>/<Monat>/`` ablegen; liefert den Speichernamen."""
-    field = _file_field()
-    name = field.generate_filename(None, uploaded.name or "anlage")
+def _store(blob: SessionFileBlob, uploaded: Any, name: str) -> None:
+    """
+    Upload verschlüsselt ablegen (unter ``session/files/<Jahr>/<Monat>/`` mit Zufallsnamen) und Speichername samt
+    Datenschlüssel am Inhalt setzen; gespeichert wird der Inhalt vom Aufrufer.
+    """
     uploaded.seek(0)
-    return str(field.storage.save(name, uploaded, max_length=field.max_length))
+    blob.file.save(name or "anlage", uploaded, save=False)
 
 
 def _exists(name: str) -> bool:
@@ -149,25 +158,43 @@ def _find_blob(tenant_id: Any, sha256: str) -> SessionFileBlob | None:
     return SessionFileBlob.objects.filter(tenant_id=tenant_id, sha256=sha256, purged_at__isnull=True).first()
 
 
-def _blob_for_upload(tenant: SessionTenant, uploaded: UploadedFile[bytes], sha256: str, size: int) -> SessionFileBlob:
+def _blob_for_upload(
+    tenant: SessionTenant, uploaded: Any, sha256: str, size: int, name: str | None = None
+) -> SessionFileBlob:
     """Vorhandenen Inhalt wiederverwenden, sonst ablegen – keine Datei doppelt im Speicher."""
+    name = name or getattr(uploaded, "name", None) or "anlage"
     blob = _find_blob(tenant.pk, sha256)
     if blob is not None and _exists(str(blob.file.name)):
         return blob
-    stored = _store(uploaded)
     if blob is not None:
-        # Eintrag ohne Datei im Speicher (etwa nach einer Rücksicherung): mit dem neuen Upload heilen
-        blob.file.name = stored
+        # Eintrag ohne Datei im Speicher (etwa nach einer Rücksicherung): mit dem neuen Upload heilen. Er bekommt einen
+        # neuen Namen und Datenschlüssel; die Anlagen mit dem alten Namen ziehen mit.
+        alt = str(blob.file.name or "")
+        _store(blob, uploaded, name)
         blob.size = size
-        blob.save(update_fields=["file", "size"])
+        with transaction.atomic():
+            blob.save(update_fields=["file", "file_schluessel", "size"])
+            _move_file_references(tenant.pk, alt, str(blob.file.name))
         return blob
+    neu = SessionFileBlob(tenant=tenant, sha256=sha256, size=size)
+    _store(neu, uploaded, name)
     try:
         with transaction.atomic():
-            return SessionFileBlob.objects.create(tenant=tenant, sha256=sha256, size=size, file=stored)
+            neu.save(force_insert=True)
+            return neu
     except IntegrityError:
         # Denselben Inhalt hat gerade jemand anderes abgelegt: dessen Eintrag nutzen, eigene Kopie freigeben
-        release_storage_names([stored])
+        release_storage_names([str(neu.file.name)])
         return SessionFileBlob.objects.get(tenant=tenant, sha256=sha256, purged_at__isnull=True)
+
+
+def store_content(tenant: SessionTenant, content: Any, name: str) -> SessionFileBlob:
+    """
+    Inhalt ablegen oder einen gleichen wiederverwenden (``SessionFile.file.save``, ``SessionFile(file=…)``); die
+    Fassung erfasst ``ensure_current_version`` beim ersten Bedarf.
+    """
+    sha256, size = _sha256_of_upload(content)
+    return _blob_for_upload(tenant, content, sha256, size, name)
 
 
 def open_blob(blob: SessionFileBlob | None) -> File[Any] | None:
@@ -175,7 +202,8 @@ def open_blob(blob: SessionFileBlob | None) -> File[Any] | None:
     if blob is None or not blob.is_available:
         return None
     try:
-        return cast("File[Any]", _storage().open(str(blob.file.name), "rb"))
+        # Über das Feld: entschlüsselt, abschnittsweise (apps/common/dateiverschluesselung.py)
+        return cast("File[Any]", blob.file.lesen())  # type: ignore[attr-defined]
     except (OSError, ValueError):
         return None
 
@@ -245,7 +273,8 @@ def ensure_current_version(
     if not name:
         return None
     try:
-        with _storage().open(name, "rb") as handle:
+        # Über das Feld der Anlage: Klartext des Inhalts mit diesem Namen, sonst Altbestand im Klartext
+        with session_file.file.lesen() as handle:  # type: ignore[attr-defined]
             sha256, size = _sha256_of_handle(handle)
     except (OSError, ValueError):
         logger.warning("Anlage %s: Inhalt im Speicher nicht lesbar – Fassung ohne Inhalt.", session_file.pk)
@@ -268,8 +297,13 @@ def ensure_current_version(
                 session_file.file.name = str(blob.file.name)
                 release_storage_names([name])
             else:
+                # Die Datei der Anlage ist Altbestand im Klartext (sonst gehörte sie zu einem Inhalt): ohne Datenschlüssel;
+                # die übrigen Anlagen mit dem alten Namen des Inhalts ziehen mit
+                alt = str(blob.file.name or "")
                 blob.file.name = name
-                blob.save(update_fields=["file"])
+                blob.file_schluessel = None
+                blob.save(update_fields=["file", "file_schluessel"])
+                _move_file_references(session_file.tenant_id, alt, name)
 
         number = session_file.version if latest is None else max(session_file.version, latest.number + 1)
         if number != session_file.version:
@@ -424,15 +458,30 @@ def release_storage_names(names: Iterable[str]) -> None:
     transaction.on_commit(run)
 
 
+def _named_by_file(blob: SessionFileBlob) -> bool:
+    """Nennt eine Anlage des Mandanten den Inhalt als aktuelle Datei (auch ohne Fassung, etwa über ``SessionFile(file=…)``)?"""
+    return bool(blob.file) and SessionFile._base_manager.filter(tenant_id=blob.tenant_id, file=blob.file.name).exists()
+
+
+def _move_file_references(tenant_id: Any, old: str, new: str) -> None:
+    """Anlagen von einem Speichernamen auf einen anderen umstellen (der Inhalt hat einen neuen Namen bekommen)."""
+    if old and old != new:
+        SessionFile._base_manager.filter(tenant_id=tenant_id, file=old).update(file=new)
+        release_storage_names([old])
+
+
 def collect_garbage(blob_ids: Iterable[Any]) -> None:
-    """Inhalte ohne Verweis (keine Anlagen-Fassung, keine Vorlagen-Fassung) nach dem Commit entfernen."""
+    """
+    Inhalte ohne Verweis (keine Anlagen-Fassung, keine Vorlagen-Fassung, keine Anlage mit diesem Speichernamen) nach
+    dem Commit entfernen. Mit dem Inhalt geht sein Datenschlüssel: Solange eine Anlage ihn nennt, bleibt er.
+    """
     pending = {blob_id for blob_id in blob_ids if blob_id}
     if not pending:
         return
 
     def run() -> None:
         for blob in SessionFileBlob.objects.filter(pk__in=pending):
-            if blob.file_versions.exists() or blob.paper_version_files.exists():
+            if blob.file_versions.exists() or blob.paper_version_files.exists() or _named_by_file(blob):
                 continue
             try:
                 with transaction.atomic():
@@ -489,7 +538,8 @@ def purge_content(blob: SessionFileBlob, *, user: SessionUser | None, reason: st
         locked.purged_by = user
         locked.purge_reason = reason
         locked.file.name = ""
-        locked.save(update_fields=["purged_at", "purged_by", "purge_reason", "file"])
+        locked.file_schluessel = None
+        locked.save(update_fields=["purged_at", "purged_by", "purge_reason", "file", "file_schluessel"])
         _log_event(
             "delete",
             locked,
@@ -497,3 +547,34 @@ def purge_content(blob: SessionFileBlob, *, user: SessionUser | None, reason: st
             changes={"inhalt": "endgültig gelöscht (Datenschutz)", "sha256": locked.sha256, "grund": reason},
         )
         release_storage_names([name])
+
+
+# =============================================================================
+# Altbestand erfassen (dateien_verschluesseln, Issue #1695)
+# =============================================================================
+
+
+def unversioned_files() -> Any:
+    """Anlagen, deren Datei zu keinem Inhalt gehört: Altbestand aus der Zeit vor der Versionierung, im Klartext."""
+    inhalt = SessionFileBlob.objects.filter(
+        tenant_id=OuterRef("tenant_id"), file=OuterRef("file"), purged_at__isnull=True
+    )
+    return SessionFile._base_manager.exclude(file="").exclude(file__isnull=True).exclude(Exists(inhalt))
+
+
+def capture_unversioned(*, trocken: bool) -> Counter[str]:
+    """
+    Altbestand erfassen: je Anlage ohne Inhalt die aktuelle Fassung (``ensure_current_version``), damit ihre Datei
+    zu einem Inhalt gehört und ``dateien_verschluesseln`` sie verschlüsselt. Zähler: ``ohne_inhalt``, ``erfasst``,
+    ``nicht_lesbar`` (Datei fehlt im Speicher).
+    """
+    zaehler: Counter[str] = Counter()
+    for pk in list(unversioned_files().order_by("pk").values_list("pk", flat=True)):
+        zaehler["ohne_inhalt"] += 1
+        if trocken:
+            continue
+        session_file = SessionFile._base_manager.select_related("tenant").filter(pk=pk).first()
+        if session_file is None:
+            continue
+        zaehler["erfasst" if ensure_current_version(session_file) is not None else "nicht_lesbar"] += 1
+    return zaehler

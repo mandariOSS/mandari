@@ -9,7 +9,12 @@ Einspielen eines älteren Programmstands, mit ``FELDVERSCHLUESSELUNG=aus``).
 Je Datei: Inhalt lesen, unter einem **neuen** Namen schreiben, den Datensatz nur umstellen, wenn er noch auf die alte
 Datei zeigt (eine zwischenzeitliche Änderung gewinnt), dann die alte Datei löschen – aber nur, wenn kein anderer
 Datensatz eines verschlüsselten Dateifelds sie noch nennt. Scheitert etwas, bleibt die alte Datei, und die neue wird
-wieder entfernt. Abbrechen und Wiederholen ist jederzeit möglich.
+wieder entfernt. Abbrechen und Wiederholen ist jederzeit möglich. Gelesen und geschrieben wird in Stücken über eine
+temporäre Datei, auch große Dateien (Sitzungsmappen) liegen nie ganz im Speicher.
+
+Dateiverweise (``crypto_registry.DATEI_VERWEISE``, etwa die Anlagen in Session) nennen den Speichernamen einer Datei
+eines verschlüsselten Felds: Sie ziehen mit, wenn deren Name wechselt. Altbestand eines Verweises ohne Ziel (Anlagen
+aus der Zeit vor der Versionierung) wird vorher erfasst, damit auch seine Datei umgestellt wird.
 
     python manage.py dateien_verschluesseln --dry-run
     python manage.py dateien_verschluesseln
@@ -22,22 +27,26 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
+import tempfile
 from collections import Counter
-from typing import Any
+from typing import IO, Any, cast
 
 from django.conf import settings
 from django.core.exceptions import SuspiciousFileOperation
-from django.core.files.base import ContentFile
+from django.core.files.base import File
 from django.core.management.base import BaseCommand, CommandError
 from django.db import DatabaseError, models, transaction
 
-from apps.common.crypto_registry import ENCRYPTED_FIELDS, EncryptedField, Speicherform
+from apps.common.crypto_registry import DATEI_VERWEISE, ENCRYPTED_FIELDS, EncryptedField, Speicherform
 from apps.common.dateiverschluesselung import (
     MAGIE,
+    SPEICHER_GRENZE,
     VerschluesseltesDateifeld,
-    inhalt_entschluesseln,
-    inhalt_verschluesseln,
+    entschluesselt_lesen,
     ist_verschluesselt,
+    pruefsumme,
+    verschluesseln,
 )
 from apps.common.encryption import DecryptionError
 from apps.common.key_rotation import _model
@@ -51,9 +60,25 @@ def dateifelder() -> list[EncryptedField]:
     return [e for e in ENCRYPTED_FIELDS if e.form is Speicherform.DATEI]
 
 
+def _verweise(ziel: str) -> list[tuple[type[models.Model], str]]:
+    """(Modell, Feld) der Dateiverweise auf das Dateifeld ``ziel`` (``app.Modell.feld``)."""
+    gefunden = []
+    for verweis, verweis_ziel in DATEI_VERWEISE.items():
+        if verweis_ziel == ziel:
+            modell, feld = verweis.rsplit(".", 1)
+            gefunden.append((_model(modell), feld))
+    return gefunden
+
+
+def _hat_feld(modell: type[models.Model], attname: str) -> bool:
+    return any(getattr(feld, "attname", None) == attname for feld in modell._meta.concrete_fields)
+
+
 def _noch_genannt(name: str) -> bool:
-    """Nennt irgendein Datensatz eines verschlüsselten Dateifelds diesen Namen (geteilte Dateien)?"""
-    return any(_model(entry.model)._base_manager.filter(**{entry.field: name}).exists() for entry in dateifelder())
+    """Nennt irgendein Datensatz eines verschlüsselten Dateifelds oder Verweises diesen Namen (geteilte Dateien)?"""
+    felder = [(_model(entry.model), entry.field) for entry in dateifelder()]
+    felder += [(_model(verweis.rsplit(".", 1)[0]), verweis.rsplit(".", 1)[1]) for verweis in DATEI_VERWEISE]
+    return any(modell._base_manager.filter(**{feld: name}).exists() for modell, feld in felder)
 
 
 class Command(BaseCommand):
@@ -79,6 +104,8 @@ class Command(BaseCommand):
             raise CommandError("FELDVERSCHLUESSELUNG=aus: erst wieder einschalten.")
 
         gesamt: Counter[str] = Counter()
+        if not rueckwaerts:
+            self._erfassen(felder, trocken, gesamt)
         self.stdout.write(f"{'Feld':<48}{'Klartext':>10}{'verschl.':>10}{'fehlt':>8}{'Fehler':>8}{'geändert':>10}")
         for entry in felder:
             zaehler, kennungen = self._feld(entry, rueckwaerts, trocken)
@@ -98,12 +125,28 @@ class Command(BaseCommand):
         if gesamt["fehler"]:
             raise CommandError("Dateien mit Fehlern (Kennungen oben); sie sind unverändert.")
 
+    def _erfassen(self, felder: list[EncryptedField], trocken: bool, gesamt: Counter[str]) -> None:
+        """Altbestand der Verweise ohne Ziel erfassen, bevor die Dateien des Ziels umgestellt werden."""
+        ziele = {entry.label for entry in felder}
+        for verweis, ziel in DATEI_VERWEISE.items():
+            if ziel not in ziele:
+                continue
+            modell, name = verweis.rsplit(".", 1)
+            feld = _model(modell)._meta.get_field(name)
+            zaehler: Counter[str] = cast(Any, feld).inhalte_erfassen(trocken=trocken)
+            gesamt["fehlt"] += zaehler["nicht_lesbar"]
+            self.stdout.write(
+                f"{verweis}: {zaehler['ohne_inhalt']} ohne Eintrag in {ziel}"
+                + ("" if trocken else f", {zaehler['erfasst']} erfasst, {zaehler['nicht_lesbar']} fehlen im Speicher")
+            )
+
     def _feld(
         self, entry: EncryptedField, rueckwaerts: bool, trocken: bool
     ) -> tuple[Counter[str], dict[str, list[str]]]:
         model = _model(entry.model)
         feld = model._meta.get_field(entry.field)
         assert isinstance(feld, VerschluesseltesDateifeld)
+        verweise = _verweise(entry.label)
         zaehler: Counter[str] = Counter()
         kennungen: dict[str, list[str]] = {}
 
@@ -124,18 +167,18 @@ class Command(BaseCommand):
             verschluesselt = bool(getattr(instanz, feld.schluessel_attname, None))
             try:
                 with datei.storage.open(name, "rb") as roh:
-                    daten = roh.read() if not trocken else roh.read(len(MAGIE))
+                    kopf = roh.read(len(MAGIE))
             except (FileNotFoundError, OSError):
                 merken("fehlt", pk)
                 continue
-            if verschluesselt != ist_verschluesselt(daten):
+            if verschluesselt != ist_verschluesselt(kopf):
                 merken("fehler", pk)  # Datei passt nicht zur Schlüsselspalte (ersetzt oder beschädigt)
                 continue
             zaehler["geheim" if verschluesselt else "klartext"] += 1
             if trocken or verschluesselt != rueckwaerts:
                 continue
             try:
-                self._umstellen(model, feld, instanz, name, daten, rueckwaerts)
+                self._umstellen(model, feld, instanz, name, rueckwaerts, verweise)
             except (DecryptionError, OSError, ValueError, SuspiciousFileOperation):
                 merken("fehler", pk)
                 continue
@@ -148,29 +191,39 @@ class Command(BaseCommand):
         feld: VerschluesseltesDateifeld,
         instanz: models.Model,
         name: str,
-        daten: bytes,
         rueckwaerts: bool,
+        verweise: list[tuple[type[models.Model], str]],
     ) -> None:
         schluessel_feld = feld.schluessel_attname
-        if rueckwaerts:
-            eingepackt = getattr(instanz, schluessel_feld, None)
-            if not eingepackt:
-                raise DecryptionError("Datenschlüssel fehlt")
-            neu_inhalt = inhalt_entschluesseln(feld.auspacken(instanz, bytes(eingepackt)), feld.feldname, daten)
-            neu_schluessel: bytes | None = None
-        else:
-            datenschluessel = os.urandom(32)
-            neu_inhalt = inhalt_verschluesseln(datenschluessel, feld.feldname, daten)
-            neu_schluessel = feld.einpacken(instanz, datenschluessel)
         storage = getattr(instanz, feld.attname).storage
-        # Mit der Länge der Spalte: Der neue Name ist der alte mit Zusatz und wüchse sonst mit jedem Lauf darüber hinaus
-        neuer_name = storage.save(
-            feld.generate_filename(instanz, os.path.basename(name)), ContentFile(neu_inhalt), max_length=feld.max_length
-        )
-        # Probe: Die neue Datei muss sich lesen lassen und den alten Inhalt ergeben, bevor etwas umgestellt wird
+        with cast(IO[bytes], tempfile.SpooledTemporaryFile(max_size=SPEICHER_GRENZE)) as neu_inhalt:
+            if rueckwaerts:
+                eingepackt = getattr(instanz, schluessel_feld, None)
+                if not eingepackt:
+                    raise DecryptionError("Datenschlüssel fehlt")
+                datenschluessel = feld.auspacken(instanz, bytes(eingepackt))
+                # Ganz gelesen und damit geprüft (jeder Abschnitt), bevor etwas umgestellt wird
+                with entschluesselt_lesen(storage.open(name, "rb"), datenschluessel, feld.feldname) as klartext:
+                    shutil.copyfileobj(klartext, neu_inhalt, 1024 * 1024)
+                neu_schluessel: bytes | None = None
+            else:
+                datenschluessel = os.urandom(32)
+                with storage.open(name, "rb") as quelle:
+                    verschluesseln(datenschluessel, feld.feldname, quelle, neu_inhalt)
+                neu_schluessel = feld.einpacken(instanz, datenschluessel)
+            erwartet = pruefsumme(neu_inhalt)
+            neu_inhalt.seek(0)
+            # Mit der Länge der Spalte: Der neue Name ist der alte mit Zusatz und wüchse sonst mit jedem Lauf darüber
+            # hinaus (Felder mit Zufallsnamen bekommen einen neuen Zufallsnamen)
+            neuer_name = storage.save(
+                feld.generate_filename(instanz, os.path.basename(name)),
+                File(neu_inhalt),
+                max_length=feld.max_length,
+            )
+        # Probe: Die neue Datei muss sich lesen lassen und den neuen Inhalt ergeben, bevor etwas umgestellt wird
         with storage.open(neuer_name, "rb") as probe:
-            gelesen = probe.read()
-        if gelesen != neu_inhalt:
+            gelesen = pruefsumme(probe)
+        if gelesen != erwartet:
             storage.delete(neuer_name)
             raise OSError("Probe der neuen Datei fehlgeschlagen")
         try:
@@ -178,6 +231,14 @@ class Command(BaseCommand):
                 geaendert = model._base_manager.filter(
                     pk=instanz.pk, **{feld.attname: name, f"{schluessel_feld}__isnull": not rueckwaerts}
                 ).update(**{feld.attname: neuer_name, schluessel_feld: neu_schluessel})
+                if geaendert:
+                    # Verweise auf die alte Datei (etwa Anlagen in Session) ziehen mit, nur beim selben Mandanten: Die
+                    # neue Datei ist mit dessen Schlüssel verschlüsselt (Verweise anderer behalten die alte Datei)
+                    for verweis_modell, verweis_feld in verweise:
+                        bedingung: dict[str, Any] = {verweis_feld: name}
+                        if hasattr(instanz, "tenant_id") and _hat_feld(verweis_modell, "tenant_id"):
+                            bedingung["tenant_id"] = instanz.tenant_id
+                        verweis_modell._base_manager.filter(**bedingung).update(**{verweis_feld: neuer_name})
         except DatabaseError as fehler:
             storage.delete(neuer_name)  # Zeile unverändert, die alte Datei gilt weiter; die übrigen laufen weiter
             raise ValueError("Datenbank hat die Umstellung abgewiesen") from fehler

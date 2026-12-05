@@ -208,7 +208,7 @@ class FileDownloadView(SessionMixin, View):
 
         try:
             handle = session_file.file.open("rb")
-        except (FileNotFoundError, ValueError):
+        except (OSError, ValueError):  # fehlt im Speicher oder nicht lesbar (DateiNichtLesbarError)
             raise Http404("Datei nicht gefunden") from None
 
         return protected_download(handle, file_service.download_name(session_file))

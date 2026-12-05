@@ -1,7 +1,1 @@
-[
-  "session.SessionFile.file",
-  "session.SessionFileBlob.file",
-  "session.SessionMeetingPackage.pdf_file",
-  "session.SessionMeetingPackage.zip_file",
-  "session.SessionSubmissionUpload.file"
-]
+[]

@@ -23,6 +23,8 @@ from django.http import FileResponse, Http404, HttpRequest, HttpResponse, HttpRe
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
 
+from apps.common.dateiverschluesselung import VerschluesselteDatei
+
 from ..befehle import ausfuehren
 from ..befehle import sitzungsmappe as mappe
 from ..models import SessionMeeting, SessionMeetingPackage, SessionTenant, SessionUser
@@ -150,7 +152,8 @@ class MeetingPackageDownloadView(_MeetingPackageView):
         if not field:
             raise Http404("Datei nicht gefunden")
         try:
-            handle = field.storage.open(str(field.name), "rb")
+            # Über das Feld: entschlüsselt, abschnittsweise ausgeliefert (Issue #1695)
+            handle = cast(VerschluesselteDatei, field).lesen()
         except (OSError, ValueError):
             raise Http404("Datei nicht gefunden") from None
 

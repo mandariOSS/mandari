@@ -273,7 +273,7 @@ check("Download über fremden Tenant-Slug -> 404", resp.status_code == 404, f"go
 
 # Media-URL-Leak: direkter /media/-Zugriff blockiert (auch anonym)
 anon = Client()
-media_path = np_file.file.name  # z. B. session/files/2026/07/personalie.txt
+media_path = np_file.file.name  # z. B. session/files/2026/07/<Zufallsname>.txt (Inhalt verschlüsselt)
 resp = anon.get(f"/media/{media_path}")
 check("Direkter /media/-Zugriff auf Session-Anlage -> 404", resp.status_code == 404, f"got {resp.status_code}")
 

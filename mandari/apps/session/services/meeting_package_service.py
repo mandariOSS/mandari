@@ -38,6 +38,7 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 from apps.session import audit
+from apps.session.dateiverweis import InhaltsverweisDatei
 from apps.session.models import (
     SessionAgendaItem,
     SessionFile,
@@ -356,8 +357,11 @@ def _build(package: Package) -> bool:
         fingerprint=plan.fingerprint(),
         contents=plan.contents(),
         content_as_of=as_of,
+        # Mit den Datenschlüsseln der beiden Dateien (verschlüsselt abgelegt, Issue #1695)
         pdf_file=names[0],
+        pdf_file_schluessel=package.pdf_file_schluessel,
         zip_file=names[1],
+        zip_file_schluessel=package.zip_file_schluessel,
         pdf_size=pdf_size,
         zip_size=zip_size,
         page_count=result.page_count,
@@ -397,7 +401,8 @@ def write_zip(plan: MeetingPackagePlan, generated: dict[str, bytes], target: Pat
         suffix = Path(planned.zip_path).suffix.lower()
         info.compress_type = zipfile.ZIP_STORED if suffix in _STORED_EXTENSIONS else zipfile.ZIP_DEFLATED
         try:
-            source = session_file.file.storage.open(str(session_file.file.name), "rb")
+            # Über das Feld: entschlüsselt und in Abschnitten, nie die ganze Anlage im Speicher
+            source = cast(InhaltsverweisDatei, session_file.file).lesen()
         except (OSError, ValueError):
             logger.warning("Sitzungsmappe: Anlage %s fehlt im Speicher.", session_file.pk)
             return
