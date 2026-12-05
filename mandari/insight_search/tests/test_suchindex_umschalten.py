@@ -418,6 +418,34 @@ def test_neuer_text_mit_angaben_nimmt_den_uebrigen_dateien_den_volltext(
 
 
 @pytest.mark.django_db
+def test_geschwister_nur_bei_angaben_oder_verlorenem_text(settings: Any, kommune: Kommune) -> None:
+    """
+    Die übrigen Dateien des Vorgangs baut das Abonnement nur neu, wenn die gemeldete Datei jetzt Angaben zu
+    Privatpersonen nennt oder keinen Text mehr trägt. Ein erkannter Text ohne Angaben kostet keinen Neubau des ganzen
+    Vorgangs.
+    """
+    settings.INGESTOR_EVENTS_ENABLED = True
+    body = kommune("Beispielstadt")
+    vorgang = _vorgang(body, "Bebauungsplan")
+    lageplan = _datei(body, vorgang, "Lageplan Hafenweg")
+    einwendung = _datei(body, vorgang, "Einwendung, wohnhaft Hafenweg 3")
+    verworfen = _datei(body, vorgang, None)
+    _nummerieren()
+
+    def dateien(datei: OParlFile) -> set[uuid.UUID]:
+        with transaction.atomic():
+            assert anreicherung.files([datei.pk]) == 1
+        ziele, _ = abonnement.affected(_nummerieren())
+        assert abonnement.Target("papers", vorgang.pk) in ziele
+        return {ziel.id for ziel in ziele if ziel.index == "files"}
+
+    assert dateien(lageplan) == {lageplan.pk}
+    # Geschwister: die indexierbaren Dateien des Vorgangs (die verworfene hat keinen Text)
+    assert dateien(einwendung) == {einwendung.pk, lageplan.pk}
+    assert dateien(verworfen) == {verworfen.pk, lageplan.pk, einwendung.pk}
+
+
+@pytest.mark.django_db
 def test_loeschabgleich_im_vektorindex(settings: Any, monkeypatch: pytest.MonkeyPatch, kommune: Kommune) -> None:
     """Das Abonnement ``vektorindex`` wertet dieselbe Meldung aus: Die gesperrte Datei verliert ihre Abschnitte."""
     settings.INGESTOR_EVENTS_ENABLED = True

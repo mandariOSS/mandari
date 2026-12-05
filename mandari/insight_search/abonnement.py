@@ -90,6 +90,7 @@ from apps.events.models import Event, Visibility
 from hub.ris import anreicherung
 from insight_core.services.search_projection import (
     context_file_ids,
+    files_affecting_siblings,
     iter_all_documents,
     iter_documents,
     meetings_of_organizations,
@@ -387,12 +388,15 @@ def affected(events: Iterable[Event], bodies: frozenset[str] | None = None) -> t
     for vorgang, gremium in papers_of_organizations(nennende):
         merken(Target("papers", vorgang), nennende[gremium])
     # Der Vorgang laut Bestand (die Nutzlast nennt ihn nicht immer, etwa bei einer Rücknahme, bei erkanntem Text oder
-    # beim Löschabgleich). Bei einer Datei auch seine übrigen Dateien (Issue #1560, wie oben): Ein neuer Text kann
-    # Angaben zu Privatpersonen bringen, ein gesperrter oder verworfener sie mitnehmen (Issue #527)
+    # beim Löschabgleich). Bei einer Datei auch seine übrigen Dateien (Issue #1560, wie oben), aber nur, wenn ihr Text
+    # jetzt Angaben zu Privatpersonen nennt oder sie keinen Text mehr trägt (verworfen oder nach Frist gelöscht, Issue
+    # #527); ein erkannter Text ohne Angaben ändert die Geschwister nicht
+    dateien = abhaengige.get("File", {})
+    aendern_geschwister = files_affecting_siblings(dateien) if dateien else set()
     for art, objekte in abhaengige.items():
         for objekt, vorgang in related_paper_ids(art, objekte).items():
             merken(Target("papers", vorgang), objekte[objekt])
-            if art == "File":
+            if art == "File" and objekt in aendern_geschwister:
                 vormerken(besitzer, "Paper", vorgang, objekte[objekt])
     # Die Dateien eines Vorgangs bzw. einer Sitzung
     for art, objekte in besitzer.items():
