@@ -83,6 +83,8 @@ class Command(BaseCommand):
 
         if not rueckwaerts and (not options["feld"] or "accounts.User.email" in options["feld"]):
             self._email_indizes(bool(options["dry_run"]))
+        if not rueckwaerts and (not options["feld"] or "insight_core.DecisionSubscription.email" in options["feld"]):
+            self._abo_indizes(bool(options["dry_run"]))
         if not options["feld"]:
             self._session_person_umzug(rueckwaerts, bool(options["dry_run"]))
 
@@ -166,6 +168,44 @@ class Command(BaseCommand):
             raise CommandError(
                 f"{len(unlesbar)} Werte nicht lesbar (Schlüsseltresor?), z. B. Personen {', '.join(sorted(set(unlesbar))[:5])}"
             )
+
+    def _abo_indizes(self, dry_run: bool) -> None:
+        """
+        Blind-Index der Adressen von Beschluss-Abos nachtragen (Issue #1696): Das Eintragen findet ein Abo darüber.
+        Zwei Abos desselben Tagesordnungspunkts, die sich nur in der Schreibweise unterscheiden, bekommen nicht beide
+        einen Index; das zweite bleibt ohne und wird gemeldet (nur Anzahl).
+        """
+        from django.apps import apps
+        from django.db import IntegrityError
+
+        # Über die App-Registry: Die Plattform importiert keine Fachmodule (import-linter)
+        DecisionSubscription: Any = apps.get_model("insight_core", "DecisionSubscription")
+        abo_email_index = cast(Any, apps.get_app_config("insight_core").models_module).abo_email_index
+
+        ohne = nachgetragen = uebersprungen = 0
+        for pk, item_id, email in DecisionSubscription._base_manager.filter(email_index__isnull=True).values_list(
+            "pk", "agenda_item_id", "email"
+        ):
+            ohne += 1
+            index = abo_email_index(str(email))
+            if not index:
+                continue
+            if DecisionSubscription._base_manager.filter(agenda_item_id=item_id, email_index=index).exists():
+                uebersprungen += 1
+                continue
+            nachgetragen += 1
+            if dry_run:
+                continue
+            try:
+                with transaction.atomic():
+                    DecisionSubscription._base_manager.filter(pk=pk, email_index__isnull=True).update(email_index=index)
+            except IntegrityError:  # inzwischen eingetragen
+                nachgetragen -= 1
+                uebersprungen += 1
+        self.stdout.write(
+            f"Beschluss-Abos ohne Index: {ohne}, {'nachzutragen' if dry_run else 'nachgetragen'}: {nachgetragen}, "
+            f"ohne Index geblieben (gleiche Adresse in anderer Schreibweise): {uebersprungen}"
+        )
 
     def _email_indizes(self, dry_run: bool) -> None:
         """

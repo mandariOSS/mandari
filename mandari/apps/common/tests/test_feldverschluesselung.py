@@ -30,6 +30,7 @@ from apps.common.feldverschluesselung import (
     entschluesseln,
     fuer_massenschreiben,
     fuer_update,
+    suchwoerter,
     treffer_im_speicher,
     verschluesseln,
 )
@@ -199,6 +200,21 @@ def test_json_feld(org: Any) -> None:
 def test_treffer_im_speicher(org: Any, aufgabe: Task) -> None:
     Task.objects.create(organization=org, title="Andere", description="nichts")
     assert treffer_im_speicher(Task.objects.filter(organization=org), "GEHEIME", "description") == [aufgabe.pk]
+
+
+def test_suchwoerter_wie_die_admin_suche() -> None:
+    assert suchwoerter("  Frieda   Bürgerverein ") == ["frieda", "bürgerverein"]
+    assert suchwoerter('"Frieda Bürger" Münster') == ["frieda bürger", "münster"]
+    assert suchwoerter("   ") == []
+
+
+def test_treffer_im_speicher_je_wort_ueber_alle_felder(org: Any, aufgabe: Task) -> None:
+    andere = Task.objects.create(organization=org, title="Radweg", description="Anfrage Bürgerverein")
+    alle = Task.objects.filter(organization=org)
+
+    assert treffer_im_speicher(alle, "radweg bürgerverein", "title", "description", je_wort=True) == [andere.pk]
+    assert treffer_im_speicher(alle, "radweg bürgerverein", "title", "description") == []
+    assert treffer_im_speicher(alle, "radweg kegelclub", "title", "description", je_wort=True) == []
 
 
 def test_blind_index(org: Any) -> None:

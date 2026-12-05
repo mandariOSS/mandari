@@ -104,6 +104,8 @@ KLARTEXT_BEGRUENDET: dict[str, str] = {
     "tenants.Organization.provisioning_ref": BETREIBER,
     "tenants.Role.color": DARSTELLUNG,
     "tenants.UserInvitation.token": PRUEFWERT,
+    # Blind-Index (HMAC) der verschlüsselten Adresse eines Beschluss-Abos: Wiederfinden und Eindeutigkeit (#1696)
+    "insight_core.DecisionSubscription.email_index": PRUEFWERT,
     # --- work -------------------------------------------------------------------------------------------------
     # Ende-zu-Ende-Verschlüsselung (Issue #1697, docs/ENDE_ZU_ENDE.md): Der Server speichert und verteilt nur
     # Chiffrat und öffentliche Schlüssel; serverseitig zu verschlüsseln brächte keinen Schutz.

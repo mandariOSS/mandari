@@ -16,13 +16,9 @@ from django.apps import apps
 from django.db.models.signals import post_delete
 
 from apps.tresor import dienst
-from apps.tresor.models import Vernichtung
 
-#: Inhaber eines Personenschlüssels → Anlass der Vernichtung beim Löschen
-INHABER: dict[str, str] = {
-    "accounts.User": Vernichtung.Anlass.KONTO_GELOESCHT,
-    "session.SessionPerson": Vernichtung.Anlass.PERSON_GELOESCHT,
-}
+#: Inhaber eines Personenschlüssels → Anlass der Vernichtung beim Löschen (eine Liste mit ``tresor_abgleich``)
+INHABER = dienst.INHABER
 
 
 def schluessel_beim_loeschen_vernichten(sender: Any, instance: Any, using: str, **kwargs: Any) -> None:

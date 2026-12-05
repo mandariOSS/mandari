@@ -40,8 +40,19 @@ CACHE_SEKUNDEN = 60
 #: Sicherheitsabstand: als gesichert gilt nur, was so lange vor dem Beginn des Dumps erzeugt wurde (Commit-Verzug)
 SICHERUNG_ABSTAND = timedelta(minutes=5)
 
-#: Inhaber eines Personenschlüssels in der Hauptdatenbank (Spalte ``personenschluessel``)
-INHABER_MODELLE: tuple[str, ...] = ("accounts.User", "session.SessionPerson")
+#: Inhaber eines Personenschlüssels in der Hauptdatenbank (Spalte ``personenschluessel``) → Anlass der Vernichtung,
+#: wenn er gelöscht wird (``signals.py``). Wer hier fehlt, dessen Schlüssel würde beim Löschen nicht vernichtet, und
+#: nach einer Wiederherstellung des Tresors erkennten weder ``schluessel_vergeben`` noch ``tresor_abgleich`` ihn als
+#: vergeben (er ginge ein zweites Mal hinaus). Der Test ``test_jeder_inhaber_eines_personenschluessels_ist_dem_tresor_bekannt``
+#: prüft alle Modelle mit ``PersonenschluesselFeld``.
+INHABER: dict[str, str] = {
+    "accounts.User": Vernichtung.Anlass.KONTO_GELOESCHT,
+    "session.SessionPerson": Vernichtung.Anlass.PERSON_GELOESCHT,
+    # Bürgerdaten in Insight: Schlüssel je Anfrage bzw. Abo (Issue #1696)
+    "insight_core.ContactRequest": Vernichtung.Anlass.BUERGERDATEN_GELOESCHT,
+    "insight_core.DecisionSubscription": Vernichtung.Anlass.BUERGERDATEN_GELOESCHT,
+}
+INHABER_MODELLE: tuple[str, ...] = tuple(INHABER)
 
 _cache: dict[uuid.UUID, tuple[float, bytes | None]] = {}
 _sperre = threading.Lock()

@@ -307,6 +307,18 @@ ENCRYPTED_FIELDS += (
     *_person("work.MemberAbsence", "reason"),
     *_person("work.MemberChangeRequest", "reason", "decision_comment"),
     *_person("work.MemberChangeRequest", "request_data", form=Speicherform.JSON),
+    # Bürgerdaten in Insight mit einem Schlüssel je Anfrage bzw. Abo: Löschen vernichtet ihn (Issue #1696)
+    *_person(
+        "insight_core.ContactRequest",
+        "name",
+        "email",
+        "organization_name",
+        "message",
+        "admin_notes",
+        "ip_address",
+        "user_agent",
+    ),
+    *_person("insight_core.DecisionSubscription", "email"),
 )
 
 
