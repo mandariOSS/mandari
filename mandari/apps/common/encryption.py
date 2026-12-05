@@ -25,8 +25,8 @@ import binascii
 import contextlib
 import hashlib
 import os
-from collections.abc import Iterator
-from typing import Any
+from collections.abc import Iterable, Iterator
+from typing import Any, TypeVar
 
 from cryptography.exceptions import InvalidTag
 from cryptography.fernet import Fernet, MultiFernet
@@ -202,6 +202,41 @@ def exclude_key_fields_from_save(instance: models.Model, kwargs: dict[str, Any])
         if not field.primary_key and field.name not in TENANT_KEY_FIELDS and field.attname not in deferred
     ]
     return {**kwargs, "update_fields": names}
+
+
+_Mandant = TypeVar("_Mandant", bound=models.Model)
+
+
+class MandantenQuerySet(models.QuerySet[_Mandant]):
+    """
+    ``bulk_create`` für Mandantenmodelle (Organisation, Session-Mandant): Jede neue Zeile bringt wie in ``save()``
+    ihren eigenen Schlüssel mit, sonst scheiterte das Verschlüsseln ihrer eigenen Felder (#1695).
+    """
+
+    def bulk_create(
+        self,
+        objs: Iterable[_Mandant],
+        batch_size: int | None = None,
+        ignore_conflicts: bool = False,
+        update_conflicts: bool = False,
+        update_fields: Any = None,
+        unique_fields: Any = None,
+    ) -> list[_Mandant]:
+        if update_conflicts or ignore_conflicts:
+            # Bei einem Konflikt bliebe der Schlüssel der bestehenden Zeile: update_conflicts schriebe ihre Felder unter
+            # dem neuen Schlüssel (unlesbar), ignore_conflicts ließe das zurückgegebene Objekt mit einem Schlüssel
+            # zurück, den die Datenbank nie bekam – was danach damit verschlüsselt wird, wäre unlesbar
+            raise ValueError("Mandanten nicht über bulk_create mit Konfliktbehandlung schreiben, sondern über save().")
+        neue = list(objs)
+        for obj in neue:
+            if not getattr(obj, "encryption_key", None):
+                obj.encryption_key = encrypt_key(generate_key())  # type: ignore[attr-defined]
+        return super().bulk_create(
+            neue, batch_size=batch_size, update_fields=update_fields, unique_fields=unique_fields
+        )
+
+
+MandantenManager = models.Manager.from_queryset(MandantenQuerySet)
 
 
 class TenantEncryption:

@@ -24,7 +24,7 @@ from django.db import models
 from django.utils.text import slugify
 
 from apps.common.dateiverschluesselung import VerschluesseltesBildfeld
-from apps.common.encryption import encrypt_key, exclude_key_fields_from_save, generate_key
+from apps.common.encryption import MandantenManager, encrypt_key, exclude_key_fields_from_save, generate_key
 from apps.common.feldverschluesselung import (
     EindeutigVerschluesselt,
     Mandantenbezug,
@@ -555,6 +555,9 @@ class Organization(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    #: bulk_create legt wie save() den eigenen Schlüssel an
+    objects = MandantenManager()
 
     class Meta:
         verbose_name = "Organisation"

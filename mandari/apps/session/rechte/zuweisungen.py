@@ -83,7 +83,8 @@ def modi(mandanten: Iterable[Any], *, bekannt: Iterable[Any] = (), registry: Any
     if fehlend:
         from django.apps import apps as global_apps
 
-        modell = (registry or global_apps).get_model("session", "SessionTenant")
+        # Any: auch das historische Modell einer Migration; der Mandanten-Manager ist generisch (#1695)
+        modell: Any = (registry or global_apps).get_model("session", "SessionTenant")
         for kennung, wert in modell.objects.filter(pk__in=fehlend).values_list("pk", "hub_events"):
             ergebnis[kennung] = hub_events.mode(SimpleNamespace(hub_events=wert))
     return ergebnis

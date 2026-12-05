@@ -146,7 +146,9 @@
             Keine Protokolle gefunden
         </h3>
         <p class="text-gray-600 dark:text-gray-400">
-            {% if search_query %}
+            {% if suche_gedrosselt %}
+                Viele Suchen in kurzer Zeit. Bitte in einer Minute erneut suchen.
+            {% elif search_query %}
                 Keine Protokolle entsprechen Ihrer Suche.
             {% else %}
                 Es wurden noch keine Protokolle veröffentlicht.

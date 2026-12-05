@@ -13,6 +13,7 @@ from django.views.generic import TemplateView
 from apps.common.feldverschluesselung import treffer_im_speicher
 from hub.ris import selectors as ris_selectors
 
+from .. import throttle
 from ._helpers import get_active_body
 
 # =============================================================================
@@ -112,8 +113,13 @@ class PublicProtocolListView(TemplateView):
         # Filter and search
         search = self.request.GET.get("q", "").strip()
         if search:
-            # Die Beschreibung ist verschlüsselt (#1695): im Speicher suchen
-            protocols = protocols.filter(pk__in=treffer_im_speicher(protocols, search, "title", "description"))
+            if throttle.suche_ip_exceeded(self.request):
+                # Titel und Beschreibung sind verschlüsselt: ohne Suche im Speicher kein Treffer
+                context["suche_gedrosselt"] = True
+                protocols = protocols.none()
+            else:
+                # Titel und Beschreibung sind verschlüsselt (#1695): im Speicher suchen (ohne Anmeldung, gedrosselt)
+                protocols = protocols.filter(pk__in=treffer_im_speicher(protocols, search, "title", "description"))
 
         # Pagination
         paginator = Paginator(protocols, 20)
