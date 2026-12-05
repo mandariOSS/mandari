@@ -26,6 +26,7 @@ from django.db.models import F, QuerySet
 from django.http import HttpRequest
 from django.http.response import HttpResponseBase
 from django.utils import timezone
+from django.utils.cache import patch_vary_headers
 
 from apps.common.api.deprecation import Deprecation
 
@@ -89,15 +90,25 @@ def oeffentliche_sitzung(access: FactionPublicApiAccess, meeting_id: Any) -> Fac
     ).first()
 
 
-def oeffentliche_tagesordnung(meeting: FactionMeeting) -> list[tuple[FactionAgendaItem, list[FactionAgendaItem]]]:
-    """Öffentliche, angenommene TOPs mit ihren öffentlichen, angenommenen Unterpunkten, in der Reihenfolge der Sitzung."""
-    items = meeting.agenda_items.filter(visibility="public", proposal_status="active", parent__isnull=True).order_by(
-        "order", "number"
+def _oeffentliche_punkte(punkte: QuerySet[FactionAgendaItem]) -> QuerySet[FactionAgendaItem]:
+    """
+    Öffentliche, angenommene Punkte in der Reihenfolge der Sitzung. Punkte mit Bezug zu einem nichtöffentlichen TOP
+    des RIS fehlen, auch wenn die Fraktion sie öffentlich gestellt hat (wie ``apps.work.abfragen.oeffentliche_tops``).
+    """
+    return (
+        punkte.filter(visibility="public", proposal_status="active")
+        .exclude(related_agenda_item__public=False)
+        .order_by("order", "number")
     )
-    return [
-        (item, list(item.children.filter(visibility="public", proposal_status="active").order_by("order", "number")))
-        for item in items
-    ]
+
+
+def oeffentliche_tagesordnung(meeting: FactionMeeting) -> list[tuple[FactionAgendaItem, list[FactionAgendaItem]]]:
+    """Öffentliche TOPs mit ihren öffentlichen Unterpunkten; Unterpunkte nichtöffentlicher TOPs fehlen ganz."""
+    items = list(_oeffentliche_punkte(meeting.agenda_items.filter(parent__isnull=True)))
+    kinder: dict[Any, list[FactionAgendaItem]] = {}
+    for kind in _oeffentliche_punkte(FactionAgendaItem.objects.filter(parent__in=items)):
+        kinder.setdefault(kind.parent_id, []).append(kind)
+    return [(item, kinder.get(item.pk, [])) for item in items]
 
 
 def ort(meeting: FactionMeeting, access: FactionPublicApiAccess | None) -> str:
@@ -122,10 +133,11 @@ def cors(
     if not allowed:
         response["Access-Control-Allow-Origin"] = "*"
     else:
+        # Die Antwort hängt vom Origin ab, auch ohne passenden: Caches dürfen sie nicht für andere Origins verwenden
+        patch_vary_headers(response, ["Origin"])
         origin = (request.headers.get("Origin", "") if request else "").rstrip("/")
         if origin in allowed:
             response["Access-Control-Allow-Origin"] = origin
-            response["Vary"] = "Origin"
     response["Access-Control-Allow-Methods"] = "GET, OPTIONS"
     response["Access-Control-Allow-Headers"] = "Content-Type"
     response["Access-Control-Max-Age"] = "86400"

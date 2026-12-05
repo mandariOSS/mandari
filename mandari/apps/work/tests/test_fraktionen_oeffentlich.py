@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from django.urls import reverse
@@ -20,6 +21,7 @@ from django.utils import timezone
 from apps.common.tests.factories import OrganizationFactory
 from apps.work.faction.models import FactionAgendaItem, FactionMeeting, FactionMeetingType, FactionPublicApiAccess
 from apps.work.faction.public_api import ABKUENDIGUNG
+from insight_core.models import OParlAgendaItem, OParlBody, OParlMeeting, OParlSource
 
 ALT = "/api/public/v1/fraktionen"
 NEU = "/api/mandari/v1/fraktionen"
@@ -54,6 +56,21 @@ def _sitzung(org: Any, art: FactionMeetingType, titel: str, tage: int, **felder:
 def _top(sitzung: FactionMeeting, nummer: str, titel: str, **felder: Any) -> FactionAgendaItem:
     felder.setdefault("order", int(nummer.split(".")[-1]) if nummer else 0)
     return FactionAgendaItem.objects.create(meeting=sitzung, number=nummer, title=titel, **felder)
+
+
+def _ris_top(public: bool) -> OParlAgendaItem:
+    """TOP im Ratsinformationssystem, auf den sich ein TOP der Fraktion bezieht."""
+    quelle, _ = OParlSource.objects.get_or_create(name="RIS", url="https://ris.example.org/system")
+    body, _ = OParlBody.objects.get_or_create(
+        external_id="https://ris.example.org/body", defaults={"source": quelle, "name": "Stadt"}
+    )
+    rat, _ = OParlMeeting.objects.get_or_create(
+        external_id="https://ris.example.org/m/1", defaults={"body": body, "name": "Rat"}
+    )
+    nummer = OParlAgendaItem.objects.count() + 1
+    return OParlAgendaItem.objects.create(
+        external_id=f"https://ris.example.org/a/{nummer}", meeting=rat, number=str(nummer), name="TOP", public=public
+    )
 
 
 @pytest.fixture
@@ -92,16 +109,18 @@ def _alt_auf_neu(sitzung: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _neu_vergleichbar(sitzung: dict[str, Any]) -> dict[str, Any]:
-    def zeit(wert: str | None) -> str | None:
-        return datetime.fromisoformat(wert.replace("Z", "+00:00")).isoformat() if wert else None
+def _zeitpunkt(wert: str | None) -> str | None:
+    """Zeitpunkt in UTC: v1 liefert UTC, der Nachfolger die Zeitzone der Installation."""
+    return datetime.fromisoformat(wert.replace("Z", "+00:00")).astimezone(UTC).isoformat() if wert else None
 
+
+def _neu_vergleichbar(sitzung: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": sitzung["id"],
         "titel": sitzung["titel"],
         "nummer": sitzung["nummer"],
-        "beginn": zeit(sitzung["beginn"]),
-        "ende": zeit(sitzung["ende"]),
+        "beginn": _zeitpunkt(sitzung["beginn"]),
+        "ende": _zeitpunkt(sitzung["ende"]),
         "ort": sitzung["ort"],
         "online": sitzung["online"],
         "status": sitzung["status"],
@@ -112,7 +131,7 @@ def _neu_vergleichbar(sitzung: dict[str, Any]) -> dict[str, Any]:
 def _alt_vergleichbar(sitzung: dict[str, Any]) -> dict[str, Any]:
     werte = _alt_auf_neu(sitzung)
     for feld in ("beginn", "ende"):
-        werte[feld] = datetime.fromisoformat(werte[feld]).isoformat() if werte[feld] else None
+        werte[feld] = _zeitpunkt(werte[feld])
     return werte
 
 
@@ -192,6 +211,46 @@ class TestGleichwertigkeit:
         fern = bestand["fern"]
         assert client.get(f"{ALT}/{zugang.token}/sitzungen/{fern.pk}/").status_code == 200
         assert client.get(f"{NEU}/{zugang.token}/sitzungen/{fern.pk}/").status_code == 200
+
+    def test_punkte_aus_dem_nichtoeffentlichen_teil_des_rates_in_keinem_weg(
+        self, client: Any, zugang: FactionPublicApiAccess, bestand: dict[str, FactionMeeting]
+    ) -> None:
+        # Auch wenn die Fraktion sie in den öffentlichen Teil verschoben hat (wie bei work:lesen)
+        sitzung = bestand["kommend"]
+        begruessung = sitzung.agenda_items.get(number="1")
+        _top(
+            sitzung,
+            "1.3",
+            "Unterpunkt aus dem NÖ-Teil",
+            parent=begruessung,
+            order=3,
+            related_agenda_item=_ris_top(False),
+        )
+        _top(sitzung, "5", "Vergabe aus dem NÖ-Teil", related_agenda_item=_ris_top(False))
+        _top(sitzung, "6", "Radweg", related_agenda_item=_ris_top(True))
+        alt = client.get(f"{ALT}/{zugang.token}/sitzungen/{sitzung.pk}/").json()
+        neu = client.get(f"{NEU}/{zugang.token}/sitzungen/{sitzung.pk}/").json()
+
+        assert [top["nummer"] for top in neu["tagesordnung"]] == ["1", "4", "6"]
+        assert neu["tagesordnung"][0]["unterpunkte"] == [{"nummer": "1.1", "titel": "Protokoll"}]
+        assert _flach(neu["tagesordnung"]) == alt["agenda"]
+        assert "NÖ-Teil" not in str(alt) + str(neu)
+
+    def test_zeitraum_und_seiten(
+        self, client: Any, zugang: FactionPublicApiAccess, bestand: dict[str, FactionMeeting]
+    ) -> None:
+        def titel(**parameter: Any) -> list[str]:
+            return [s["titel"] for s in client.get(f"{NEU}/{zugang.token}/sitzungen/", parameter).json()["data"]]
+
+        assert titel(zeitraum="kommende") == ["Fraktionssitzung Dezember", "Online-Sitzung", "Abgesagte Sitzung"]
+        assert titel(zeitraum="vergangene") == ["Fraktionssitzung November"]
+        seite = client.get(f"{NEU}/{zugang.token}/sitzungen/", {"limit": 1, "offset": 1}).json()
+        assert [s["titel"] for s in seite["data"]] == ["Fraktionssitzung Dezember"]
+        assert seite["meta"] == {"total": 4, "limit": 1, "offset": 1}
+        zu_weit = client.get(f"{NEU}/{zugang.token}/sitzungen/", {"offset": 2**63})
+        assert zu_weit.status_code == 422
+        assert zu_weit["Content-Type"].startswith("application/problem+json")
+        assert zu_weit["Access-Control-Allow-Origin"] == "*"
 
     @pytest.mark.parametrize("sitzung", ["entwurf", "intern"])
     def test_nicht_oeffentliche_sitzungen_in_keinem_weg(
@@ -273,6 +332,9 @@ class TestKopfzeilen:
             assert "Origin" in erlaubt["Vary"]
             fremd = client.get(f"{basis}/{zugang.token}/sitzungen/", HTTP_ORIGIN="https://fremd.example.org")
             assert "Access-Control-Allow-Origin" not in fremd
+            # Auch ohne passenden Origin hängt die Antwort vom Origin ab: kein Cache darf sie weitergeben
+            ohne = client.get(f"{basis}/{zugang.token}/sitzungen/")
+            assert "Origin" in fremd["Vary"] and "Origin" in ohne["Vary"]
 
     def test_ohne_cache(self, client: Any, zugang: FactionPublicApiAccess) -> None:
         zugang.cache_seconds = 0
@@ -285,6 +347,19 @@ class TestKopfzeilen:
             assert antwort.status_code == 204
             assert antwort["Access-Control-Allow-Origin"] == "*"
             assert antwort["Access-Control-Allow-Methods"] == "GET, OPTIONS"
+            alt = client.options(f"{ALT}/{zugang.token}/{pfad}")
+            assert alt.status_code == 204 and alt["Access-Control-Allow-Origin"] == "*"
+            assert alt["Deprecation"] == "@1797292800"
+            assert alt["Link"] == f'<{NEU}/{zugang.token}/{pfad}>; rel="successor-version"'
+
+    def test_ungueltige_adressen_als_problem(self, client: Any, zugang: FactionPublicApiAccess) -> None:
+        # Auch eine falsche Sitzungskennung oder ein Token mit fremden Zeichen bleibt im Browser lesbar
+        for pfad, status in ((f"{zugang.token}/sitzungen/keine-kennung/", 422), ("kein%20token/", 404)):
+            antwort = client.get(f"{NEU}/{pfad}")
+            assert antwort.status_code == status, pfad
+            assert antwort["Content-Type"].startswith("application/problem+json"), pfad
+            assert antwort["Access-Control-Allow-Origin"] == "*", pfad
+            assert antwort["Cache-Control"] == "no-store", pfad
 
     def test_zeitpunkte_in_ortszeit(self, client: Any, org: Any, oeffentlich: FactionMeetingType, zugang: Any) -> None:
         beginn = datetime(2027, 12, 14, 17, 0, tzinfo=UTC)  # 18:00 in Berlin
@@ -304,23 +379,25 @@ class TestAbkuendigung:
         self, client: Any, zugang: FactionPublicApiAccess, bestand: dict[str, FactionMeeting]
     ) -> None:
         sitzung = bestand["kommend"].pk
+        unbekannt = uuid4()
         token = zugang.token
         erwartet = {
-            f"{ALT}/{token}/": f"{NEU}/{token}/",
-            f"{ALT}/{token}/sitzungen/": f"{NEU}/{token}/sitzungen/",
-            f"{ALT}/{token}/sitzungen/{sitzung}/": f"{NEU}/{token}/sitzungen/{sitzung}/",
-            "/api/public/v1/openapi.json": "/api/openapi.json",
-            f"{ALT}/gibt-es-nicht/sitzungen/": f"{NEU}/",
+            f"{ALT}/{token}/": (f"{NEU}/{token}/", 200),
+            f"{ALT}/{token}/sitzungen/": (f"{NEU}/{token}/sitzungen/", 200),
+            f"{ALT}/{token}/sitzungen/{sitzung}/": (f"{NEU}/{token}/sitzungen/{sitzung}/", 200),
+            "/api/public/v1/openapi.json": ("/api/openapi.json", 200),
+            f"{ALT}/gibt-es-nicht/sitzungen/": (f"{NEU}/gibt-es-nicht/sitzungen/", 404),
+            f"{ALT}/{token}/sitzungen/{unbekannt}/": (f"{NEU}/{token}/sitzungen/{unbekannt}/", 404),
         }
-        for alt, nachfolger in erwartet.items():
+        for alt, (nachfolger, status) in erwartet.items():
             antwort = client.get(alt)
+            assert antwort.status_code == status, alt
             assert antwort["Deprecation"] == "@1797292800", alt
             assert antwort["Sunset"] == "Wed, 30 Jun 2027 00:00:00 GMT", alt
             assert antwort["Link"] == f'<{nachfolger}>; rel="successor-version"', alt
             assert antwort["Access-Control-Expose-Headers"] == "Deprecation, Sunset, Link", alt
-            # Der Nachfolger antwortet unter der Adresse aus dem Link
-            if "gibt-es-nicht" not in alt:
-                assert client.get(nachfolger).status_code == 200, nachfolger
+            # Der Nachfolger antwortet unter der Adresse aus dem Link genauso
+            assert client.get(nachfolger).status_code == status, nachfolger
 
     def test_frist_nach_release_politik(self) -> None:
         # Abschnitt 6: Die Fraktions-API v1 kündigt Brüche sechs Monate vorher an

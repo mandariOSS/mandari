@@ -62,6 +62,19 @@ ABKUENDIGUNG = ABKUENDIGUNG_V1
 #: Adresse des Nachfolgers (gemeinsame Schnittstelle, ``apps.work.abfragen_oeffentlich``)
 NACHFOLGER = f"{ADRESSE}/"
 
+#: Präfix der Fraktions-API v1; Pfade darunter stehen beim Nachfolger 1:1 unter ``NACHFOLGER``
+ALTE_ADRESSE = "/api/public/v1/fraktionen/"
+
+
+def _nachfolger_von(pfad: str) -> str:
+    """
+    Adresse des Nachfolgers zu einer Adresse der v1: derselbe Pfad unter ``NACHFOLGER``, die Beschreibung unter
+    ``/api/openapi.json``. Die Routen lassen im Token nur Slug-Zeichen und als Sitzung nur UUIDs zu.
+    """
+    if pfad.startswith(ALTE_ADRESSE):
+        return f"{NACHFOLGER}{pfad.removeprefix(ALTE_ADRESSE)}"
+    return "/api/openapi.json"
+
 
 # =============================================================================
 # Antwort-Helfer (JSON + CORS + Caching)
@@ -90,12 +103,13 @@ def _json_response(
     return _apply_cors(response, access=access, request=request)
 
 
-def _not_found() -> JsonResponse:
+def _not_found(request) -> JsonResponse:
     """Einheitliche 404-Antwort — verrät nicht, ob ein Token existiert."""
     return _json_response(
         {"error": "not_found", "detail": "Unbekannter oder deaktivierter API-Zugang."},
         status=404,
         cache_seconds=0,
+        successor=_nachfolger_von(request.path_info),
     )
 
 
@@ -142,10 +156,10 @@ def _serialize_meeting(meeting, *, include_agenda: bool = False, access=None) ->
 
 
 class PublicApiBaseView(View):
-    """Basis: OPTIONS-Preflight für CORS."""
+    """Basis: OPTIONS-Preflight für CORS, auch er trägt die Abkündigung."""
 
     def options(self, request, *args, **kwargs):
-        return _apply_cors(HttpResponse(status=204))
+        return _apply_cors(_abkuendigen(HttpResponse(status=204), _nachfolger_von(request.path_info)))
 
 
 class PublicApiRootView(PublicApiBaseView):
@@ -154,7 +168,7 @@ class PublicApiRootView(PublicApiBaseView):
     def get(self, request, *args, **kwargs):
         access = _resolve_access(kwargs.get("token", ""))
         if access is None:
-            return _not_found()
+            return _not_found(request)
         base = f"/api/public/v1/fraktionen/{access.token}"
         return _json_response(
             {
@@ -178,7 +192,7 @@ class PublicMeetingListView(PublicApiBaseView):
     def get(self, request, *args, **kwargs):
         access = _resolve_access(kwargs.get("token", ""))
         if access is None:
-            return _not_found()
+            return _not_found(request)
 
         meetings = oeffentliche_sitzungen(access)
         return _json_response(
@@ -200,11 +214,16 @@ class PublicMeetingDetailView(PublicApiBaseView):
     def get(self, request, *args, **kwargs):
         access = _resolve_access(kwargs.get("token", ""))
         if access is None:
-            return _not_found()
+            return _not_found(request)
 
         meeting = oeffentliche_sitzung(access, kwargs.get("meeting_id"))
         if meeting is None:
-            return _json_response({"error": "not_found", "detail": "Unbekannte Sitzung."}, status=404, cache_seconds=0)
+            return _json_response(
+                {"error": "not_found", "detail": "Unbekannte Sitzung."},
+                status=404,
+                cache_seconds=0,
+                successor=_nachfolger_von(request.path_info),
+            )
 
         data = _serialize_meeting(meeting, include_agenda=True, access=access)
         data["api_version"] = API_VERSION

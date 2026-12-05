@@ -200,7 +200,7 @@ def _preflight(request: HttpRequest) -> HttpResponse:
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{slug:zugang}/", response=OeffentlicherZugang, url_name="zugang", summary="Zugang einer Fraktion")
+@router.get("/{zugang}/", response=OeffentlicherZugang, url_name="zugang", summary="Zugang einer Fraktion")
 def zugang(request: HttpRequest, response: HttpResponse, zugang: str) -> dict[str, Any]:
     access = _zugang(zugang)
     _kopf(response, request, access)
@@ -214,7 +214,7 @@ def zugang(request: HttpRequest, response: HttpResponse, zugang: str) -> dict[st
 
 
 @router.get(
-    "/{slug:zugang}/sitzungen/",
+    "/{zugang}/sitzungen/",
     response=OeffentlicheSitzungen,
     url_name="sitzungen",
     summary="Öffentliche Sitzungen einer Fraktion",
@@ -253,7 +253,7 @@ def sitzungen(
 
 
 @router.get(
-    "/{slug:zugang}/sitzungen/{uuid:sitzung}/",
+    "/{zugang}/sitzungen/{sitzung}/",
     response=OeffentlicheSitzungMitTagesordnung,
     url_name="sitzung",
     summary="Eine öffentliche Sitzung mit Tagesordnung",
@@ -274,17 +274,17 @@ def sitzung(request: HttpRequest, response: HttpResponse, zugang: str, sitzung: 
 # CORS-Preflight der Browser (nicht Teil der Beschreibung)
 
 
-@router.api_operation(["OPTIONS"], "/{slug:zugang}/", include_in_schema=False)
+@router.api_operation(["OPTIONS"], "/{zugang}/", include_in_schema=False)
 def zugang_preflight(request: HttpRequest, zugang: str) -> HttpResponse:
     return _preflight(request)
 
 
-@router.api_operation(["OPTIONS"], "/{slug:zugang}/sitzungen/", include_in_schema=False)
+@router.api_operation(["OPTIONS"], "/{zugang}/sitzungen/", include_in_schema=False)
 def sitzungen_preflight(request: HttpRequest, zugang: str) -> HttpResponse:
     return _preflight(request)
 
 
-@router.api_operation(["OPTIONS"], "/{slug:zugang}/sitzungen/{uuid:sitzung}/", include_in_schema=False)
+@router.api_operation(["OPTIONS"], "/{zugang}/sitzungen/{sitzung}/", include_in_schema=False)
 def sitzung_preflight(request: HttpRequest, zugang: str, sitzung: str) -> HttpResponse:
     return _preflight(request)
 
