@@ -719,8 +719,28 @@ class VerschluesseltesJSONFeld(_VerschluesseltMixin, models.JSONField):
         return super().get_db_prep_save(value, connection)
 
 
+def suchwoerter(suchtext: str) -> list[str]:
+    """
+    Wörter einer Suche wie in der Admin-Suche von Django (``smart_split``): getrennt an Leerzeichen, in
+    Anführungszeichen zusammen; klein geschrieben (``casefold``) für den Vergleich im Speicher.
+    """
+    from django.utils.text import smart_split, unescape_string_literal
+
+    woerter = []
+    for wort in smart_split(suchtext):
+        if len(wort) > 1 and wort[0] in "\"'" and wort[-1] == wort[0]:
+            wort = unescape_string_literal(wort)
+        if wort.strip():
+            woerter.append(wort.casefold())
+    return woerter
+
+
 def treffer_im_speicher(
-    queryset: models.QuerySet[Any], suchtext: str, *felder: str, grenze: int | None = None
+    queryset: models.QuerySet[Any],
+    suchtext: str,
+    *felder: str,
+    grenze: int | None = None,
+    je_wort: bool = False,
 ) -> list[Any]:
     """
     Kennungen der Zeilen, deren (entschlüsselte) Felder ``suchtext`` enthalten, ohne Groß- und Kleinschreibung.
@@ -728,12 +748,18 @@ def treffer_im_speicher(
     Ersatz für ``filter(feld__icontains=…)`` auf verschlüsselten Feldern: gelesen wird nur ``pk`` und die genannten
     Felder des schon eingegrenzten Querysets (etwa einer Organisation), verglichen im Speicher. Mit ``grenze`` (Suche
     beim Tippen) endet das Lesen nach so vielen Treffern, in der Reihenfolge des Querysets.
+
+    Mit ``je_wort`` wie die Admin-Suche von Django: Jedes Wort (:func:`suchwoerter`) muss in mindestens einem der Felder
+    stehen („Frieda Bürgerverein“ trifft Name „Frieda Bürger“ mit Organisation „Bürgerverein“).
     """
-    nadel = suchtext.casefold()
+    nadeln = suchwoerter(suchtext) if je_wort else [suchtext.casefold()]
+    if not nadeln:
+        return []
     zeilen = queryset if grenze else queryset.order_by()
     treffer: list[Any] = []
     for zeile in zeilen.values_list("pk", *felder).iterator(chunk_size=500):
-        if any(nadel in str(wert or "").casefold() for wert in zeile[1:]):
+        werte = [str(wert or "").casefold() for wert in zeile[1:]]
+        if all(any(nadel in wert for wert in werte) for nadel in nadeln):
             treffer.append(zeile[0])
             if grenze and len(treffer) >= grenze:
                 break

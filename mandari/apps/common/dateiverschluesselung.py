@@ -30,7 +30,7 @@ from django.conf import settings
 from django.core.files.base import ContentFile, File
 from django.db import models
 from django.db.models.fields.files import FieldFile
-from django.db.models.signals import pre_save
+from django.db.models.signals import post_save, pre_save
 
 from apps.common.encryption import DecryptionError, TenantEncryption, aes_open, aes_seal
 
@@ -95,6 +95,9 @@ class VerschluesselteDatei(FieldFile):
             setattr(self.instance, self.field.schluessel_attname, eingepackt)
         else:
             setattr(self.instance, self.field.schluessel_attname, None)
+        # Django führt die Datei danach als abgelegt (``_committed``); dass ihr Datenschlüssel noch nicht in der
+        # Datenbank steht, merkt sich die Instanz bis zum nächsten Speichern
+        _offene_schluessel(self.instance).add(self.field.name)
         super().save(name, content, save)
 
     # --- Lesen -----------------------------------------------------------------------------------------------------
@@ -209,23 +212,36 @@ def _dateischluessel(modell: type[models.Model]) -> dict[str, str]:
     }
 
 
+#: Attribut der Instanz: Dateifelder, deren neuer Datenschlüssel noch nicht in der Datenbank steht
+OFFENE_SCHLUESSEL = "_dateischluessel_offen"
+
+
+def _offene_schluessel(instance: models.Model) -> set[str]:
+    offen: set[str] | None = instance.__dict__.get(OFFENE_SCHLUESSEL)
+    if offen is None:
+        offen = instance.__dict__[OFFENE_SCHLUESSEL] = set()
+    return offen
+
+
 def _schluessel_mitspeichern(
     sender: type[models.Model], instance: models.Model, update_fields: Any = None, **kwargs: Any
 ) -> None:
     """
     ``save(update_fields=[…])`` mit einer **neuen** Datei in einem verschlüsselten Dateifeld, aber ohne seine
     Schlüsselspalte, schriebe die neue Datei ohne ihren Datenschlüssel: Sie wäre nicht mehr lesbar. Deshalb ein Fehler,
-    bevor etwas geschrieben wird. Ein unverändertes Feld in der Liste (etwa aus ``update_or_create``, das jedes Feld
-    mit eigenem ``pre_save`` mitschreibt) ist harmlos.
+    bevor etwas geschrieben wird. Neu ist eine Datei, die noch nicht abgelegt ist, und eine, die schon abgelegt ist,
+    deren Schlüssel aber noch nicht gespeichert wurde (``feld.save(name, inhalt, save=False)``). Ein unverändertes Feld
+    in der Liste (etwa aus ``update_or_create``, das jedes Feld mit eigenem ``pre_save`` mitschreibt) ist harmlos.
     """
     if not update_fields:
         return
+    offen = instance.__dict__.get(OFFENE_SCHLUESSEL) or set()
     fehlend = [
         spalte
         for feld, spalte in _dateischluessel(sender).items()
         if feld in update_fields
         and spalte not in update_fields
-        and not getattr(getattr(instance, feld, None), "_committed", True)
+        and (feld in offen or not getattr(getattr(instance, feld, None), "_committed", True))
     ]
     if fehlend:
         raise ValueError(
@@ -233,4 +249,16 @@ def _schluessel_mitspeichern(
         )
 
 
+def _schluessel_gespeichert(
+    sender: type[models.Model], instance: models.Model, update_fields: Any = None, **kwargs: Any
+) -> None:
+    """Nach dem Speichern steht der Datenschlüssel in der Datenbank, sofern seine Spalte mitgeschrieben wurde."""
+    offen = instance.__dict__.get(OFFENE_SCHLUESSEL)
+    if not offen:
+        return
+    spalten = _dateischluessel(sender)
+    offen.difference_update({feld for feld in offen if update_fields is None or spalten.get(feld) in update_fields})
+
+
 pre_save.connect(_schluessel_mitspeichern, dispatch_uid="dateiverschluesselung-schluessel-mitspeichern")
+post_save.connect(_schluessel_gespeichert, dispatch_uid="dateiverschluesselung-schluessel-gespeichert")

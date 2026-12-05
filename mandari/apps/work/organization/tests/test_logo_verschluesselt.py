@@ -87,6 +87,40 @@ def test_speichern_ohne_schluesselspalte_ist_ein_fehler(org: Organization) -> No
         org.save(update_fields=["logo"])
 
 
+def test_abgelegte_datei_ohne_gespeicherten_schluessel_braucht_die_schluesselspalte(org: Organization) -> None:
+    """
+    ``logo.save(…, save=False)`` legt die Datei schon ab (Django führt sie als ``_committed``); ihr neuer
+    Datenschlüssel steht aber erst nach dem Speichern der Instanz in der Datenbank.
+    """
+    gespeichert = _logo_hochladen(org)
+    blau = _png("blue")
+    gespeichert.logo.save("neu.png", ContentFile(blau), save=False)
+
+    roh = _roh(gespeichert)
+    assert roh.startswith(MAGIE) and b"PNG" not in roh
+    with pytest.raises(ValueError, match="logo_schluessel"):
+        gespeichert.save(update_fields=["logo"])
+    assert Organization.objects.get(pk=org.pk).logo.read() == PNG  # nichts geschrieben
+
+    gespeichert.save(update_fields=["logo", "logo_schluessel"])
+    danach = Organization.objects.get(pk=org.pk)
+    assert danach.logo.read() == blau and _roh(danach).startswith(MAGIE)
+    # Danach ist nichts mehr offen: das unveränderte Feld darf wieder allein in der Liste stehen
+    gespeichert.save(update_fields=["logo"])
+
+
+def test_abgelegte_datei_mit_ganzem_speichern(org: Organization) -> None:
+    gespeichert = _logo_hochladen(org)
+    gruen = _png("green")
+    gespeichert.logo.save("neu.png", ContentFile(gruen), save=False)
+    gespeichert.save()
+
+    danach = Organization.objects.get(pk=org.pk)
+    assert danach.logo.read() == gruen
+    roh = _roh(danach)
+    assert roh.startswith(MAGIE) and b"PNG" not in roh
+
+
 def test_auslieferung_nur_an_mitglieder(org: Organization, make_member: Any, client_for: Any) -> None:
     gespeichert = _logo_hochladen(org)
     adresse = gespeichert.logo_url

@@ -1522,8 +1522,9 @@ class ContactRequestAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
         begriff = search_term.strip()
         if not begriff:
             return queryset, False
+        # Wie die Suche von Django: jedes Wort in mindestens einem Feld
         treffer = treffer_im_speicher(
-            queryset.order_by("-created_at"), begriff, *self.search_fields, grenze=self.SUCHE_GRENZE
+            queryset.order_by("-created_at"), begriff, *self.search_fields, grenze=self.SUCHE_GRENZE, je_wort=True
         )
         return queryset.filter(pk__in=treffer), False
 
