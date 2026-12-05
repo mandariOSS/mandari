@@ -165,7 +165,7 @@ datum = 2026-12-02
 version = ""
 bereich = "recherche"
 titel = "Die Recherche findet Vorgänge auch über ihre Bedeutung."
-text = """Suchen Sie nach „Radwege an Schulen“, findet die Recherche auch Vorlagen, die es anders sagen, etwa „Sichere Schulwege für den Fahrradverkehr“, und liest dafür auch den Text der Dokumente. Ihre Suchanfrage verlässt dabei den Betrieb nicht. An jedem Vorgang stehen ähnliche Vorgänge. Die Suche nach Bedeutung wird schrittweise eingeschaltet."""
+text = """Suchen Sie nach „Radwege an Schulen“, findet die Recherche auch Vorlagen, die es anders sagen, etwa „Sichere Schulwege für den Fahrradverkehr“, und liest dafür auch den Text der Dokumente. Auch einzelne Tagesordnungspunkte findet sie und springt in der Sitzung direkt zu ihnen. Ihre Suchanfrage verlässt dabei den Betrieb nicht. An jedem Vorgang stehen ähnliche Vorgänge und ähnliche Tagesordnungspunkte ohne Vorlage. Die Suche nach Bedeutung wird schrittweise eingeschaltet."""
 
 [[eintrag]]
 datum = 2026-12-02

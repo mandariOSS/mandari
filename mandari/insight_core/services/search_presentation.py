@@ -328,9 +328,14 @@ def _ohne_nr(text: Any) -> str:
 
 
 def _ohne_hausnummer(group: dict[str, Any], entry: dict[str, Any]) -> None:
-    """Treffer eines Vorgangs aus der Einwohnerschaft oder der Bauordnung ohne Hausnummer (Issue #1269)."""
+    """
+    Treffer eines Vorgangs aus der Einwohnerschaft oder der Bauordnung ohne Hausnummer (Issue #1269); ebenso der
+    Ausschnitt einer Sitzung, die ein solcher Tagesordnungspunkt gefunden hat (``bedeutung_ortsschutz``).
+    """
     from .ortsschutz import grund_nach_art, hausnummern_auslassen
 
+    if group.get("bedeutung_ortsschutz") and entry.get("snippet"):
+        entry["snippet"] = escape(_ohne_nr(entry["snippet"]))
     paper = group.get("paper")
     if not paper or not grund_nach_art(paper.get("paper_type"), paper.get("name")):
         return
@@ -448,11 +453,13 @@ def _present_entry(group: dict[str, Any], statuses: Mapping[str, Any], body_slug
         datum = german_date(meeting.get("start") or (main_file or {}).get("meeting_date"))
         name = str(meeting.get("name") or (main_file or {}).get("meeting_name") or "Sitzung")
         title = _title(meeting, name) if meeting.get("_formatted") else escape(f"{name} am {datum}" if datum else name)
+        # Gefunden über einen Tagesordnungspunkt (Suche nach Bedeutung): zu ihm springen
+        sprung = f"#top-{group['bedeutung_top']}" if group.get("bedeutung_top") else ""
         return {
             "kind": "sitzung",
             "pk": str(meeting.get("id") or group.get("meeting_id") or ""),
             "gremien": _gremien(meeting, main_file),
-            "url": links("sitzung", meeting.get("id") or group.get("meeting_id")),
+            "url": links("sitzung", meeting.get("id") or group.get("meeting_id")) + sprung,
             "title": title,
             "context": [
                 part for part in ("Sitzung" if not main_file else "Sitzungsunterlagen", gremium, datum) if part

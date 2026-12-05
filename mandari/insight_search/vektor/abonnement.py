@@ -7,6 +7,11 @@ Ein Ereignis ist nur Auslöser, jedes Objekt entsteht neu aus dem Bestand. Neu, 
 nicht mehr öffentlich: Die Abschnitte folgen dem Suchdokument (``projektion.quelle``), unveränderte behalten ihren
 Vektor. Personen und Gremien bekommen keine Abschnitte.
 
+**Tagesordnungspunkte** haben kein Dokument im Suchindex, aber eigene Abschnitte (``tagesordnungspunkte``): Ihr
+Abschnitt nennt die Sitzung und die Vorlagen, die unter dem Punkt beraten werden. Er folgt deshalb Ereignissen des
+Punkts selbst (auch nichtöffentlichen: Ein Punkt, der nichtöffentlich wird, verliert seinen Abschnitt), seiner Sitzung,
+seiner Vorlagen und der Beratungen, die ihn mit einer Vorlage verbinden.
+
 **Ablauf je Batch:** erst alle betroffenen Objekte abgleichen (Abschnitte schreiben und löschen), dann einbetten. So
 verschwinden Abschnitte gelöschter, zurückgenommener oder nicht mehr öffentlicher Objekte auch dann sofort, wenn der
 Einbettungsdienst gerade fehlt.
@@ -27,6 +32,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Iterable
 from typing import Final
 
 from apps.events import Delivery, TargetUnavailableError
@@ -42,23 +48,49 @@ TYPES: Final = suchindex.TYPES
 #: Ereignisse je Batch: Ein Batch kann ebenso viele Dateitexte zerlegen und einbetten
 BATCH: Final = 50
 QUEUE: Final = "index"
-#: Suchindizes mit Abschnitten, in dieser Reihenfolge
-INDEXE: Final = ("papers", "meetings", "files")
+#: Arten mit Abschnitten (Suchindizes und Tagesordnungspunkte), in dieser Reihenfolge
+INDEXE: Final = ("papers", "meetings", "tops", "files")
 
 
-def sitzungen_der_tagesordnung(events: list[Event]) -> set[uuid.UUID]:
-    """Sitzungen, deren Tagesordnung sich ändert (auch die frühere Sitzung eines verschobenen Punkts)."""
-    sitzungen: set[uuid.UUID] = set()
+def _uuid(wert: object) -> uuid.UUID | None:
+    try:
+        return uuid.UUID(str(wert)) if wert else None
+    except (TypeError, ValueError):
+        return None
+
+
+def tagesordnungspunkte(
+    events: list[Event], sitzungen: Iterable[uuid.UUID], vorgaenge: Iterable[uuid.UUID]
+) -> list[uuid.UUID]:
+    """
+    Tagesordnungspunkte, deren Abschnitt sich ändern kann: die Punkte der Ereignisse, alle Punkte der betroffenen
+    ``sitzungen`` (Name, Datum und Gremien stehen im Abschnitt) und die Punkte, unter denen die ``vorgaenge`` beraten
+    werden (Aktenzeichen und Titel). Eine Beratung nennt ihren Punkt und ihre Sitzung: Wird eine Vorlage einem anderen
+    Punkt derselben Sitzung zugeordnet, verliert auch der bisherige sie. Dazu die Punkte, deren gespeicherter Abschnitt
+    einen der ``vorgaenge`` nennt (die Verbindung kann im Bestand schon fehlen). Eine Obermenge; jeder Abschnitt
+    entsteht aus dem Bestand, Unverändertes behält seinen Vektor.
+    """
+    from insight_core.services.search_projection import agenda_item_ids
+
+    punkte: set[uuid.UUID] = set()
+    sitzungen = set(sitzungen)
+    vorgaenge = list(vorgaenge)
     for ereignis in events:
-        if ereignis.aggregate_type != "AgendaItem" or not suchindex.relevant(ereignis):
+        if not suchindex.relevant(ereignis):
             continue
         nutzlast = ereignis.payload if isinstance(ereignis.payload, dict) else {}
-        for feld in ("meeting", "previous_meeting"):
-            try:
-                sitzungen.add(uuid.UUID(str(nutzlast[feld])))
-            except (KeyError, TypeError, ValueError):
-                continue
-    return sitzungen
+        if ereignis.aggregate_type == "AgendaItem":
+            punkte.add(ereignis.aggregate_id)
+        elif ereignis.aggregate_type == "Consultation":
+            punkt, sitzung = _uuid(nutzlast.get("agenda_item")), _uuid(nutzlast.get("meeting"))
+            if punkt is not None:
+                punkte.add(punkt)
+            if sitzung is not None:
+                sitzungen.add(sitzung)
+    punkte |= agenda_item_ids(meetings=sitzungen, papers=vorgaenge)
+    if vorgaenge:
+        punkte |= projektion.objekte_mit_vorgang("tops", vorgaenge)
+    return sorted(punkte)
 
 
 def vektorindex(events: list[Event], delivery: Delivery) -> None:
@@ -66,8 +98,7 @@ def vektorindex(events: list[Event], delivery: Delivery) -> None:
     ziele, _ = suchindex.affected(events)
     delivery.alive()
     je_index = {index: [ziel.id for ziel in ziele if ziel.index == index] for index in INDEXE}
-    # Tagesordnungspunkte stehen in den Abschnitten ihrer Sitzung
-    je_index["meetings"] = list(dict.fromkeys([*je_index["meetings"], *sitzungen_der_tagesordnung(events)]))
+    je_index["tops"] = tagesordnungspunkte(events, je_index["meetings"], je_index["papers"])
     if not any(je_index.values()):
         return
     if not speicher.verfuegbar():

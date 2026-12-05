@@ -668,16 +668,25 @@ def test_reiter_aus_der_adresse_nur_aus_der_festen_liste(
 def test_aehnliche_vorgaenge_in_beiden_erscheinungsbildern(
     welt: Welt, client_for: Any, monkeypatch: pytest.MonkeyPatch, neu: bool
 ) -> None:
-    """Issue #1694: inhaltlich verwandte Vorgänge der Kommunen der Fraktion, nur die, die es dort gibt."""
+    """
+    Issue #1694: inhaltlich verwandte Vorgänge der Kommunen der Fraktion, nur die, die es dort gibt; dazu ähnliche
+    öffentliche Tagesordnungspunkte ohne Vorlage mit Sprung zum Punkt in seiner Sitzung.
+    """
     from insight_search.vektor import suche as vektorsuche
 
     aufrufe: list[list[str] | None] = []
+    geheim = OParlAgendaItem.objects.create(
+        external_id=_kennung("items"), meeting=welt.sitzung, number="9", name="Personalangelegenheit", public=False
+    )
 
-    def aehnliche(vorgang_id: Any, body_ids: list[str] | None, limit: int = 5) -> list[str]:
+    def aehnliche(vorgang_id: Any, body_ids: list[str] | None, limit: int = 5) -> vektorsuche.Aehnliche:
         aufrufe.append(body_ids)
-        return [str(welt.zweite.pk), str(uuid.uuid4())]
+        return vektorsuche.Aehnliche(
+            vorgaenge=[str(welt.zweite.pk), str(uuid.uuid4())],
+            tagesordnungspunkte=[str(welt.top_b.pk), str(geheim.pk), str(uuid.uuid4())],
+        )
 
-    monkeypatch.setattr(vektorsuche, "aehnliche_vorgaenge", aehnliche)
+    monkeypatch.setattr(vektorsuche, "aehnliche", aehnliche)
     welt.org.work_new_design = neu
     welt.org.save(update_fields=["work_new_design"])
 
@@ -686,4 +695,20 @@ def test_aehnliche_vorgaenge_in_beiden_erscheinungsbildern(
     assert 'data-testid="aehnliche-vorgaenge"' in html
     ziel = reverse("work:ris_paper_detail", kwargs={"org_slug": welt.org.slug, "paper_id": welt.zweite.pk})
     assert ziel in html
+    sitzung = reverse("work:ris_meeting_detail", kwargs={"org_slug": welt.org.slug, "meeting_id": welt.sitzung.pk})
+    assert f"{sitzung}#top-{welt.top_b.pk}" in html and "TOP 2: Radwege" in html
+    assert html.count('data-testid="aehnlicher-top"') == 1 and "Personalangelegenheit" not in html
     assert aufrufe and str(welt.vorlage.body_id) in (aufrufe[0] or [])
+
+
+@pytest.mark.parametrize("neu", [True, False], ids=["neu", "bisher"])
+def test_sprungmarke_je_tagesordnungspunkt_in_beiden_erscheinungsbildern(
+    welt: Welt, client_for: Any, neu: bool
+) -> None:
+    """Treffer eines Tagesordnungspunkts (Suche, „Ähnliche Vorgänge“) springen zu ihm: Anker top-<Kennung>."""
+    welt.org.work_new_design = neu
+    welt.org.save(update_fields=["work_new_design"])
+
+    html = _seite(client_for, welt.leser, "work:ris_meeting_detail", meeting_id=welt.sitzung.pk).content.decode()
+
+    assert f'id="top-{welt.top_a.pk}"' in html and f'id="top-{welt.top_b.pk}"' in html
