@@ -25,13 +25,16 @@ from django.views.generic import (
 )
 
 from apps.accounts.services import SessionService
+from apps.common.feldverschluesselung import mit_adresse, sortiert
 from apps.common.params import uuid_param
 from hub.commands import ausfuehren as befehl_ausfuehren
 
 from ..befehle import BEREICH, ausfuehren, benutzer, einstellungen
+from ..befehle import zuweisungen as zuweisungs_befehle
 from ..models import (
     SessionInvitation,
     SessionRole,
+    SessionRoleAssignment,
     SessionUser,
 )
 from ..permissions import SessionViewMixin
@@ -396,7 +399,8 @@ class UserListView(SessionViewMixin, ListView):
 
     def get_queryset(self):
         qs = super().get_queryset()
-        return qs.select_related("user").prefetch_related("roles").order_by("user__email")
+        # Adresse ist verschlüsselt (#1696): sortiert wird nach dem Laden
+        return sortiert(qs.select_related("user").prefetch_related("roles"), "user__email")
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -407,6 +411,29 @@ class UserListView(SessionViewMixin, ListView):
             expires_at__gt=timezone.now(),
         ).order_by("-created_at")
         return context
+
+
+class ScopedPermissionsView(SessionViewMixin, View):
+    """
+    Schalter „Rechte mit Geltungsbereich“ (Issue #775): Befehl ``session.scoped_permissions.save``, nur für die
+    Administration des Mandanten (prüft der Befehl).
+    """
+
+    permission_required = "manage_users"
+    http_method_names = ["post"]
+
+    def post(self, request, tenant_slug):
+        an = request.POST.get("enabled") == "1"
+        ergebnis = ausfuehren(request, einstellungen.GELTUNGSBEREICH, {"enabled": an})
+        if not ergebnis.ok:
+            messages.error(request, ergebnis.meldung)
+        elif an:
+            messages.success(request, "Rechte mit Geltungsbereich sind eingeschaltet.")
+        else:
+            messages.success(
+                request, "Rechte mit Geltungsbereich sind ausgeschaltet; es gelten nur die Rollen im ganzen Mandanten."
+            )
+        return redirect("session:users", tenant_slug=tenant_slug)
 
 
 class UserInviteView(SessionViewMixin, TemplateView):
@@ -466,6 +493,91 @@ class UserRolesUpdateView(SessionViewMixin, View):
         return redirect("session:users", tenant_slug=tenant_slug)
 
 
+class UserAssignmentsView(SessionViewMixin, TemplateView):
+    """
+    Rollen mit Geltungsbereich oder Frist einer Person (Issue #775): Liste der aktiven Zuweisungen, Zuweisen und
+    Aufheben über die Befehle ``session.role_assignment.create``/``.revoke``. Ohne Schalter „Rechte mit
+    Geltungsbereich“ nur ein Hinweis.
+    """
+
+    template_name = "session/settings/user_assignments.html"
+    permission_required = "manage_users"
+
+    def get_template_names(self):
+        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt erhalten
+        if neues_design(self.session_tenant):
+            return ["session/neu/einstellungen/zuweisungen.html"]
+        return [self.template_name]
+
+    def _ziel(self):
+        return get_object_or_404(
+            SessionUser.objects.select_related("user", "tenant"),
+            pk=self.kwargs["session_user_id"],
+            tenant=self.session_tenant,
+        )
+
+    def get_context_data(self, **kwargs):
+        from ..rechte import zuweisungen
+
+        context = super().get_context_data(**kwargs)
+        ziel = self._ziel()
+        context["ziel"] = ziel
+        context["eingeschaltet"] = self.session_tenant.scoped_permissions_enabled
+        context["zuweisungen"] = zuweisungen.aktive_zuweisungen(ziel)
+        context["bereiche"] = zuweisungen.bereichsauswahl(self.session_tenant)
+        # Administrator-Rollen gibt es nur mandantenweit und unbefristet („Rollen“). Der Name ist verschlüsselt
+        # (#1695): nach dem Laden sortieren statt in der Datenbank
+        context["available_roles"] = sorted(
+            SessionRole.objects.filter(tenant=self.session_tenant, is_admin=False),
+            key=lambda rolle: (-rolle.priority, rolle.name.casefold()),
+        )
+        return context
+
+    def post(self, request, tenant_slug, session_user_id):
+        ziel = self._ziel()
+        bereich = request.POST.get("bereich", "")
+        art, _, kennung = bereich.partition(":")
+        inhalt = {
+            "user": str(ziel.pk),
+            "role": request.POST.get("role", ""),
+            "scope_type": art or "mandant",
+            "note": request.POST.get("note", ""),
+        }
+        if kennung:
+            inhalt["scope_id"] = kennung
+        for feld, name in (("valid_from", "gueltig_von"), ("valid_until", "gueltig_bis")):
+            if request.POST.get(name):
+                inhalt[feld] = request.POST[name]
+        ergebnis = ausfuehren(request, zuweisungs_befehle.ANLEGEN, inhalt)
+        if ergebnis.ok:
+            messages.success(request, f"Rolle für {ziel.user.email} zugewiesen.")
+        else:
+            messages.error(request, ergebnis.meldung)
+        return redirect("session:user_assignments", tenant_slug=tenant_slug, session_user_id=ziel.pk)
+
+
+class UserAssignmentRevokeView(SessionViewMixin, View):
+    """Zuweisung mit Geltungsbereich oder Frist aufheben (Befehl ``session.role_assignment.revoke``, Issue #775)."""
+
+    permission_required = "manage_users"
+    http_method_names = ["post"]
+
+    def post(self, request, tenant_slug, session_user_id, assignment_id):
+        # Zuweisung genau dieser Person in diesem Mandanten (sonst 404 statt Aufhebung über eine fremde Adresse)
+        zuweisung = get_object_or_404(
+            SessionRoleAssignment, pk=assignment_id, user_id=session_user_id, tenant=self.session_tenant
+        )
+        inhalt = {"assignment": str(zuweisung.pk)}
+        if request.POST.get("note", "").strip():
+            inhalt["note"] = request.POST["note"]
+        ergebnis = ausfuehren(request, zuweisungs_befehle.AUFHEBEN, inhalt)
+        if ergebnis.ok:
+            messages.success(request, "Zuweisung aufgehoben.")
+        else:
+            messages.error(request, ergebnis.meldung)
+        return redirect("session:user_assignments", tenant_slug=tenant_slug, session_user_id=session_user_id)
+
+
 class UserDeactivateView(SessionViewMixin, View):
     """Benutzer deaktivieren/reaktivieren."""
 
@@ -485,11 +597,13 @@ class UserDeactivateView(SessionViewMixin, View):
             return redirect("session:users", tenant_slug=tenant_slug)
 
         # Adressen der Einladungen, die mit der Deaktivierung verfallen (die Quittung nennt nur Kennungen)
+        offene_des_mandanten = SessionInvitation.objects.filter(tenant=self.session_tenant, accepted_at__isnull=True)
+        an_die_person = list(mit_adresse(offene_des_mandanten, target.user.email).values_list("pk", flat=True))
         offene = {
             str(kennung): email
-            for kennung, email in SessionInvitation.objects.filter(tenant=self.session_tenant, accepted_at__isnull=True)
-            .filter(Q(email__iexact=target.user.email) | Q(invited_by=target))
-            .values_list("pk", "email")
+            for kennung, email in offene_des_mandanten.filter(
+                Q(pk__in=an_die_person) | Q(invited_by=target)
+            ).values_list("pk", "email")
         }
         ergebnis = ausfuehren(request, benutzer.DEAKTIVIEREN, {"user": str(target.pk)})
         if not ergebnis.ok or ergebnis.quittung is None:
@@ -615,7 +729,7 @@ class InvitationAcceptView(View):
         from apps.accounts.models import User
 
         # Groß-/Kleinschreibung zählt nicht (wie beim Einladen): kein zweites Konto für dieselbe Adresse
-        if User.objects.filter(email__iexact=invitation.email).exists():
+        if User.objects.mit_email(invitation.email).exists():
             messages.info(request, "Für diese E-Mail existiert bereits ein Konto. Bitte zuerst anmelden.")
             return redirect("session:invitation_accept", token=token)
 

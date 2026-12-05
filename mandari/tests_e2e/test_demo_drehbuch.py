@@ -34,6 +34,7 @@ from django.core.management import call_command
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.management.commands import setup_demo_praesentation as drehbuch
 from apps.common.management.commands.setup_demo_environment import DEMO_ORG_SLUG, DEMO_SESSION_SLUG, DEMO_USERS
 from apps.session.models import (
@@ -82,7 +83,7 @@ def praesentation(settings: Any, tmp_path: Path) -> None:
     settings.OPARL_API_RATE_LIMIT = 0
     call_command("setup_demo_praesentation", "--profil", "stadtstaat", stdout=StringIO())
     for email in (DEMO_USERS["vorsitz"]["email"], DEMO_USERS["verwaltung"]["email"], drehbuch.LEITSTELLE["email"]):
-        nutzer = User.objects.get(email=email)
+        nutzer = User.objects.mit_email(email).get()
         nutzer.set_password(PASSWORT)
         nutzer.save(update_fields=["password"])
 
@@ -116,7 +117,11 @@ def test_drehbuch(live_server: Any, praesentation: None, neue_seite: Any) -> Non
     # --- 1. Work: Der Vorsitz reicht den Antrag bei der Verwaltung ein ------------------------
     vorsitz = oeffnen("Vorsitz")
     login_via_form(vorsitz, basis, DEMO_USERS["vorsitz"]["email"], PASSWORT)
-    antrag = Motion.objects.get(organization__slug=DEMO_ORG_SLUG, title=drehbuch.ANTRAG_TITEL)
+    antrag = Motion.objects.get(
+        pk__in=pks_wo(
+            Motion.objects.filter(organization__slug=DEMO_ORG_SLUG), "title", lambda w: w == drehbuch.ANTRAG_TITEL
+        )
+    )
     vorsitz.goto(f"{basis}/work/{DEMO_ORG_SLUG}/documents/{antrag.id}/")
     wait_for_bundle(vorsitz)
     # Die Demo zeigt Work im neuen Erscheinungsbild (#852): Einreichen steht im Menü „Ablauf“ des Editors (#856)
@@ -132,7 +137,11 @@ def test_drehbuch(live_server: Any, praesentation: None, neue_seite: Any) -> Non
     vorsitz.click("button:has-text('Jetzt einreichen')")
     vorsitz.wait_for_url(re.compile(rf"/documents/{antrag.id}/$"))
     wait_for_bundle(vorsitz)
-    eingang = SessionApplication.objects.get(tenant__slug=A, title=drehbuch.ANTRAG_TITEL)
+    eingang = SessionApplication.objects.get(
+        pk__in=pks_wo(
+            SessionApplication.objects.filter(tenant__slug=A), "title", lambda w: w == (drehbuch.ANTRAG_TITEL)
+        )
+    )
     assert re.fullmatch(r"A/\d{4}/\d{4}", eingang.reference)
     expect(vorsitz.locator("a[title='Status bei der Verwaltung']")).to_contain_text(eingang.reference)
     bildschirmfoto(vorsitz, "1-eingangsnummer")
@@ -149,7 +158,7 @@ def test_drehbuch(live_server: Any, praesentation: None, neue_seite: Any) -> Non
     verwaltung.click("a:has-text('In Vorlage umwandeln')")
     verwaltung.wait_for_url(re.compile(r"/convert/$"))
     wait_for_bundle(verwaltung)
-    hauptausschuss = SessionOrganization.objects.get(tenant__slug=A, name=drehbuch.GREMIUM_HA)
+    hauptausschuss = filtern(SessionOrganization.objects, tenant__slug=A, name=drehbuch.GREMIUM_HA).get()
     # Das Zielgremium aus der Einreichung ist als federführendes Gremium vorausgewählt
     expect(verwaltung.locator("#id_main_organization")).to_have_value(str(hauptausschuss.id))
     # Die Vorlagenart folgt der Antragsart und bestimmt den Nummernkreis
@@ -163,9 +172,8 @@ def test_drehbuch(live_server: Any, praesentation: None, neue_seite: Any) -> Non
     bildschirmfoto(verwaltung, "2-drucksache")
 
     # --- 3. Ö → NÖ: Der TOP verschwindet sofort aus dem Bürgerportal --------------------------
-    top = SessionAgendaItem.objects.get(
-        meeting__tenant__slug=A, meeting__name=drehbuch.SITZUNG_KOMMEND, name=drehbuch.TOP_JUGENDZENTRUM
-    )
+    sitzung = filtern(SessionMeeting.objects, tenant__slug=A, name=drehbuch.SITZUNG_KOMMEND).get()
+    top = filtern(SessionAgendaItem.objects, meeting=sitzung, name=drehbuch.TOP_JUGENDZENTRUM).get()
     portal_sitzung = OParlMeeting.objects.get(external_id__endswith=f"/session/{A}/api/oparl/meeting/{top.meeting_id}/")
     buerger = oeffnen("Bürgerportal")
     # Einstieg wie in der Vorführung: direkter Link auf die (nicht gelistete) Kommune
@@ -214,7 +222,7 @@ def test_drehbuch(live_server: Any, praesentation: None, neue_seite: Any) -> Non
     wait_for_bundle(verwaltung)
     expect(verwaltung.locator("main")).to_contain_text(drehbuch.BESCHLUSS_HALTESTELLE)
     expect(verwaltung.locator("main")).not_to_contain_text(drehbuch.BESCHLUSS_LASTENRAD)
-    beschluss = SessionAgendaItem.objects.get(meeting__tenant__slug=A, name=drehbuch.BESCHLUSS_LASTENRAD)
+    beschluss = filtern(SessionAgendaItem.objects, meeting__tenant__slug=A, name=drehbuch.BESCHLUSS_LASTENRAD).get()
     verwaltung.goto(f"{basis}/session/{A}/meetings/{beschluss.meeting_id}/protocol/")
     wait_for_bundle(verwaltung)
     # Niederschrift: öffentlicher Teil und – für die Verwaltung – der verschlüsselte NÖ-Teil
@@ -261,7 +269,7 @@ def test_drehbuch(live_server: Any, praesentation: None, neue_seite: Any) -> Non
     expect(leitstelle.get_by_test_id("leitstelle-vorlagen")).to_contain_text(drehbuch.VORLAGE_LEITSTELLE.name)
     expect(leitstelle.get_by_test_id("leitstelle-tabelle")).to_contain_text(drehbuch.MANDANT_B_NAME)
     bildschirmfoto(leitstelle, "6-leitstelle")
-    gemeinsam = SessionMeeting.objects.get(tenant__slug=A, name=drehbuch.SITZUNG_GEMEINSAM)
+    gemeinsam = filtern(SessionMeeting.objects, tenant__slug=A, name=drehbuch.SITZUNG_GEMEINSAM).get()
     leitstelle.goto(f"{basis}/session/{A}/meetings/{gemeinsam.id}/")
     wait_for_bundle(leitstelle)
     expect(leitstelle.locator("main")).to_contain_text("Gemeinsame Sitzung")

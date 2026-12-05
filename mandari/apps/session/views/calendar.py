@@ -20,6 +20,7 @@ from django.views import View
 from django.views.generic import TemplateView
 
 from apps.common import local_time
+from apps.common.feldverschluesselung import sortiert
 from apps.common.formatting import MONTH_NAMES, WEEKDAY_CHOICES
 from apps.common.params import int_param
 
@@ -51,10 +52,9 @@ class MeetingCalendarView(BodyFilterMixin, SessionViewMixin, TemplateView):
         if not 1 <= month <= 12:
             year, month = today.year, today.month
 
-        include_np = self.has_permission("view_non_public_meetings")
         body_filter = self.body_choice.q("organization__") if self.body_choice.selected else None
         weeks, count = calendar_service.month_grid(
-            self.session_tenant, year, month, include_non_public=include_np, only=body_filter
+            self.session_tenant, year, month, permissions=self.session_permissions, only=body_filter
         )
         organizations = SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True)
         if self.body_choice.selected:
@@ -75,7 +75,7 @@ class MeetingCalendarView(BodyFilterMixin, SessionViewMixin, TemplateView):
                 "next_year": next_year,
                 "next_month": next_month,
                 "today": today,
-                "organizations": organizations.order_by("name"),
+                "organizations": sortiert(organizations, "name"),
                 "can_plan": self.has_permission("edit_meetings"),
                 "weekday_labels": ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
             }
@@ -98,10 +98,11 @@ class MeetingPlanView(SessionViewMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        organizations = (
-            SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True)
-            .exclude(organization_type="department")
-            .order_by("name")
+        organizations = sortiert(
+            SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True).exclude(
+                organization_type="department"
+            ),
+            "name",
         )
         context.update(
             {
@@ -263,9 +264,8 @@ class YearPlanPdfView(SessionViewMixin, View):
             except (ValueError, DjangoValidationError):
                 organization = None
 
-        include_np = self.has_permission("view_non_public_meetings")
         pdf_bytes = calendar_service.build_year_plan_pdf(
-            self.session_tenant, year, organization=organization, include_non_public=include_np
+            self.session_tenant, year, organization=organization, permissions=self.session_permissions
         )
         response = HttpResponse(pdf_bytes, content_type="application/pdf")
         response["Content-Disposition"] = f'attachment; filename="sitzungsplan-{year}.pdf"'

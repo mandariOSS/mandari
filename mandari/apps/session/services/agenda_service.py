@@ -150,11 +150,11 @@ def sync_paper_item_names(paper: Any) -> int:
     name = paper_item_name(paper)
     ohne_nummer = {str(paper.name)[:500], f": {paper.name}"[:500]}
     anzahl = 0
-    items = (
-        SessionAgendaItem.objects.filter(paper=paper, name__in=ohne_nummer)
-        .exclude(name=name)
-        .exclude(meeting__protocol__status__in=protocol_lock.LOCKED_STATUSES)
+    # Betreff verschlüsselt (#1695): verglichen nach dem Laden, unter den wenigen TOPs der Vorlage
+    kandidaten = SessionAgendaItem.objects.filter(paper=paper).exclude(
+        meeting__protocol__status__in=protocol_lock.LOCKED_STATUSES
     )
+    items = [item for item in kandidaten if item.name in ohne_nummer and item.name != name]
     # Einzeln gespeichert: Audit-Eintrag je TOP wie bei jeder anderen Änderung des Betreffs
     for item in items:
         item.name = name

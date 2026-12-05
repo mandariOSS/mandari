@@ -1,5 +1,5 @@
 {% extends "session/base_session.html" %}
-{% load befehle %}
+{% load befehle verschluesselung %}
 
 {% block page_title %}Mitzeichnung & Ämter{% endblock %}
 
@@ -127,7 +127,7 @@
                 <div class="min-w-0">
                     <p class="text-sm font-medium text-gray-900 dark:text-white truncate">{{ su.user.email }}</p>
                     <div class="flex items-center gap-1.5 flex-wrap mt-1">
-                        {% for dep in su.departments.all %}
+                        {% for dep in su.departments.all|sortiert %}
                         {% if can_assign_departments %}
                         <form method="post" action="{% url 'session:department_assignment' tenant_slug=tenant_slug %}" class="inline">
                             {% csrf_token %}

@@ -42,7 +42,7 @@ from insight_core.models import (
     OParlSource,
     PublicQuestion,
 )
-from insight_core.seo import kuerzen
+from insight_core.seo import TITEL_MAX, kuerzen
 from insight_core.services import summary_store
 
 pytestmark = pytest.mark.django_db
@@ -138,10 +138,19 @@ def _seite(client: Client, url: str) -> str:
     return antwort.content.decode()
 
 
-def _titel(seite: str) -> str:
+#: Marke hinter dem Titel von Detail- und Stadtseiten, wo sie in die 70 Zeichen passt (Issue #1309)
+MARKE = " | mandari"
+
+
+def _voller_titel(seite: str) -> str:
     treffer = re.search(r"<title>(.*?)</title>", seite, re.S)
     assert treffer
     return html_lib.unescape(" ".join(treffer.group(1).split()))
+
+
+def _titel(seite: str) -> str:
+    """Titel ohne die Marke dahinter (``MARKE``, eigener Test ``TestMarke``)."""
+    return _voller_titel(seite).removesuffix(MARKE)
 
 
 def _meta(seite: str, attribut: str, name: str) -> str:
@@ -163,7 +172,21 @@ def _fuss(seite: str) -> str:
 # =============================================================================
 
 
-class TestVorgang:
+class TestMarke:
+    """Issue #1309: Detail- und Stadtseiten nennen „mandari“ im Titel, wo die Länge es zulässt."""
+
+    def test_marke_hinter_dem_titel_wenn_sie_passt(self, muenster: OParlBody) -> None:
+        paper = _vorgang(muenster)
+        titel = _voller_titel(_seite(Client(), f"/insight/vorgaenge/{paper.id}/"))
+        assert titel == "Neubau der Feuerwache Süd – Vorlage V/0881/2011, Münster | mandari"
+        assert len(titel) <= TITEL_MAX
+
+    def test_ohne_platz_keine_marke(self, muenster: OParlBody) -> None:
+        # Der Titel mit Kommune braucht 66 Zeichen: Für die Marke ist kein Platz, sie fällt weg
+        paper = _vorgang(muenster, name="Erweiterung der Gewerbeflächen am Kanal im Südviertel-Ost")
+        titel = _voller_titel(_seite(Client(), f"/insight/vorgaenge/{paper.id}/"))
+        assert titel == "Erweiterung der Gewerbeflächen am Kanal im Südviertel-Ost, Münster"
+
     def test_titel_mit_betreff_art_nummer_und_kommune(self, muenster: OParlBody) -> None:
         paper = _vorgang(muenster)
         seite = _seite(Client(), f"/insight/vorgaenge/{paper.id}/")

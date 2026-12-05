@@ -151,6 +151,24 @@ erst danach wird der Schlüssel vernichtet. Die Löschfristen führt das Löschk
   bekommt den Tresor als weitere Ebene); die Personenschlüssel selbst wechseln nicht.
 - Die Zeitpunkt-Wiederherstellung (#1303) braucht keine Ausnahme: Der Tresor ist ein eigener Server.
 
+## Ergänzungen aus der Umsetzung (03.12.2026)
+
+- **Vernichtung vormerken, dann ausführen:** Die Löschung schreibt den Auftrag in derselben Transaktion ins
+  Sicherheitsprotokoll; nach dem Commit vernichtet der Tresor den Schlüssel. Scheitert das, holt
+  `tresor_abgleich --nur-vernichten --apply` (stündlich als Zeitplan im Worker) es nach.
+- **Kennung nur einmal schreibbar:** `save()` schreibt die Kennung am Inhaber nur beim Anlegen; eine veraltete Instanz
+  kann sie weder leeren noch eine vernichtete zurückschreiben.
+- **Keine Doppelvergabe:** Vor der Vergabe prüft der Tresor, dass kein Inhaber die Kennung schon trägt (nach dem
+  Zurückspielen einer älteren Tresor-Sicherung stehen vergebene Schlüssel wieder im Vorrat); der Abgleich trägt sie
+  als vergeben nach.
+- **Ausfall des Tresors:** Felder mit Personenschlüssel liefern einen leeren Platzhalter statt eines Fehlers; Speichern
+  behält den gespeicherten Geheimtext. Anmeldung und Listen laufen weiter.
+- **Mandantenschlüssel wechseln:** Verweigert, solange Felder mit Personenschlüssel noch Werte unter dem
+  Mandantenschlüssel enthalten (vor `inhalte_verschluesseln`).
+- **Hauptschlüssel wechseln:** Der Tresor wird als letzte Datenbank in einer eigenen Transaktion umgestellt.
+- **Später eigener Tresor:** `tresor_umzug` zieht die Schlüssel aus der Hauptdatenbank um; `doctor` meldet
+  zurückgebliebene.
+
 ## Umsetzung
 
 1. Dieses ADR, Inventar und Fahrplan im Kryptokonzept (Abschnitt 1).

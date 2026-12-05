@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.notifications.models import Notification
 from apps.work.support.models import SupportTicket, SupportTicketMessage
 from apps.work.tasks.models import Task, TaskLabel
@@ -288,7 +289,10 @@ def test_neue_aufgabe_zuweisen(
     page.get_by_label("Titel").fill("Haushaltsrede")
     page.get_by_role("button", name="Aufgabe erstellen").click()
     page.wait_for_load_state("networkidle")
-    assert Task.objects.get(title="Haushaltsrede").assigned_to_id == kollegin.id
+    assert (
+        Task.objects.get(pk__in=pks_wo(Task.objects.filter(), "title", lambda w: w == "Haushaltsrede")).assigned_to_id
+        == kollegin.id
+    )
 
     # Sichtbarkeit: Vorauswahl vom Server, in der bisherigen Seite färbt Alpine die Wahl und zeigt den Hinweis
     _oeffnen(page, f"{basis}/tasks/create/")

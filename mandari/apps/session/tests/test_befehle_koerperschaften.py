@@ -19,6 +19,7 @@ import pytest
 from django.core.cache import cache
 
 from apps.common.api.idempotency import FORM_FIELD
+from apps.common.feldverschluesselung import filtern
 from apps.session.befehle import koerperschaften as k
 from apps.session.models import SessionAuditLog, SessionBody, SessionOrganization, SessionTenant
 from apps.session.services import body_service
@@ -126,7 +127,7 @@ def test_anlegen_mit_vorlage_auf_beiden_wegen(tenant: SessionTenant, standard: S
         {"name": "Gemeinde Beispielhausen", "short_name": "BH", "is_active": "on", "template": "ni_mitgliedsgemeinde"},
     )
     assert seite.status_code == 302
-    zweite = SessionBody.objects.get(tenant=tenant, name="Gemeinde Beispielhausen")
+    zweite = filtern(SessionBody.objects, tenant=tenant, name="Gemeinde Beispielhausen").get()
     assert SessionOrganization.objects.filter(tenant=tenant, body=zweite).exists()
     assert meldungen[0] == "Körperschaft „Gemeinde Beispielhausen“ wurde angelegt."
     assert any("Gremien aus der Vorlage" in meldung for meldung in meldungen[1:])
@@ -149,7 +150,7 @@ def test_anlegen_regeln_wie_auf_der_seite(
 
     schluessel = api(verwaltung, tenant, k.ANLEGEN, {"name": "Falscher Schlüssel", "ags": "1234"})
     regelverstoss(schluessel, "ags", "2, 3, 5 oder 8 Ziffern.")
-    assert not SessionBody.objects.filter(name__in=["Doppelt", "Untergeschoben", "Ohne Vorlage"]).exists()
+    assert not filtern(SessionBody.objects, name__in=["Doppelt", "Untergeschoben", "Ohne Vorlage"]).exists()
 
 
 def test_doppelt_abgeschicktes_formular_legt_einmal_an(tenant: SessionTenant, verwaltung: Any) -> None:
@@ -158,7 +159,7 @@ def test_doppelt_abgeschicktes_formular_legt_einmal_an(tenant: SessionTenant, ve
     zweite, meldungen = formular(verwaltung, url(tenant, "neu/"), daten)
 
     assert (erste.status_code, zweite.status_code) == (302, 302)
-    assert SessionBody.objects.filter(tenant=tenant, name="Gemeinde Einmal").count() == 1
+    assert filtern(SessionBody.objects, tenant=tenant, name="Gemeinde Einmal").count() == 1
     assert meldungen == ["Körperschaft „Gemeinde Einmal“ wurde angelegt."]
 
 

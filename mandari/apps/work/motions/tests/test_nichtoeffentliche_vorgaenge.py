@@ -19,6 +19,7 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import MembershipFactory, UserFactory
 from apps.work.faction.models import FactionAuditLog
 from apps.work.motions import non_public
@@ -455,8 +456,10 @@ def test_neues_dokument_im_ordner_nur_fuer_vereidigte(
     client_for(nicht_vereidigt.user).post(anlegen, {"title": "Versuch", "folder": str(ordner.id)})
     client_for(vereidigt.user).post(anlegen, {"title": GEHEIM, "folder": str(ordner.id)})
 
-    assert not Motion.objects.filter(title="Versuch", folder=ordner).exists()
-    neu = Motion.objects.get(title=GEHEIM)
+    assert not Motion.objects.filter(
+        folder=ordner, pk__in=pks_wo(Motion.objects.filter(folder=ordner), "title", lambda w: w == "Versuch")
+    ).exists()
+    neu = Motion.objects.get(pk__in=pks_wo(Motion.objects.filter(), "title", lambda w: w == GEHEIM))
     assert neu.folder_id == ordner.id and neu.visibility == "private"
     # Alle Vereidigten sehen es über den Ordner, niemand sonst
     assert neu.can_access(vereidigt2) and cast(Any, Motion).visible_to(vereidigt2).filter(pk=neu.pk).exists()

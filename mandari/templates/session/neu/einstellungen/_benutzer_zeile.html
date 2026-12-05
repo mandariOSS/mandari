@@ -3,7 +3,8 @@
 Ein Benutzer in der Liste der Einstellungen › Benutzer und Rechte › Benutzer (Issue #944, Teil 2b): E-Mail und Name,
 Rollen als Text mit Farbpunkt statt Pillen, Stand als Punkt mit Text, Beitritt und letzter Zugriff. „Rollen ändern“
 klappt unter der Zeile die Rollen zum Ankreuzen auf (Alpine wie bisher: x-data open), daneben Deaktivieren bzw.
-Reaktivieren. Formulare wie session/settings/users.html (user_roles_update, user_deactivate).
+Reaktivieren; bei eingeschalteten Rechten mit Geltungsbereich der Weg zu deren Seite (Issue #775). Formulare wie
+session/settings/users.html (user_roles_update, user_deactivate).
 Kontext: su, available_roles, tenant_slug.
 {% endcomment %}
 <li class="py-2.5" x-data="{ open: false }">
@@ -24,6 +25,7 @@ Kontext: su, available_roles, tenant_slug.
             <c-ui.text-button dicht @click="open = !open" ::aria-expanded="open.toString()" aria-expanded="false" aria-controls="benutzer-rollen-{{ su.id }}">
                 Rollen ändern<span class="sr-only">: {{ su.user.email }}</span>
             </c-ui.text-button>
+            {% if session_tenant.scoped_permissions_enabled %}<c-ui.textlink href="{% url 'session:user_assignments' tenant_slug=tenant_slug session_user_id=su.id %}">Geltungsbereich<span class="sr-only">: {{ su.user.email }}</span></c-ui.textlink>{% endif %}
             <form method="post" action="{% url 'session:user_deactivate' tenant_slug=tenant_slug session_user_id=su.id %}">
                 {% csrf_token %}
                 <c-ui.text-button dicht type="submit" variant="{% if su.is_active %}danger{% else %}primary{% endif %}">

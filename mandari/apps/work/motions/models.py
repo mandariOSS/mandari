@@ -14,23 +14,28 @@ Provides motion management with:
 """
 
 import hashlib
+import json
 import logging
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import datetime, timedelta
+from typing import Any
 
+from django.core.validators import validate_email
 from django.db import models
 from django.db.models import F
 from django.utils import timezone
 
+from apps.common.dateiverschluesselung import VerschluesseltesDateifeld
 from apps.common.encryption import DecryptionError, EncryptedTextField, EncryptionMixin, TenantEncryption
+from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesJSONFeld, VerschluesseltesTextfeld
 from apps.common.formatting import member_name
 from apps.work.files import AttachmentDisplayMixin, letterhead_path, motion_document_path
 
 logger = logging.getLogger(__name__)
 
 
-class MotionType(models.Model):
+class MotionType(Mandantenbezug, models.Model):
     """
     Customizable motion/document type per organization.
 
@@ -43,6 +48,9 @@ class MotionType(models.Model):
     - etc.
     """
 
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
     organization = models.ForeignKey(
@@ -52,9 +60,9 @@ class MotionType(models.Model):
         verbose_name="Organisation",
     )
 
-    name = models.CharField(max_length=100, verbose_name="Name")
+    name = VerschluesseltesTextfeld(max_length=100, verbose_name="Name", einzeilig=True)
     slug = models.SlugField(max_length=100, verbose_name="Kurzname")
-    description = models.TextField(blank=True, verbose_name="Beschreibung")
+    description = VerschluesseltesTextfeld(blank=True, verbose_name="Beschreibung")
 
     # Icon and color for UI
     icon = models.CharField(max_length=50, default="file-text", verbose_name="Icon (Lucide)")
@@ -72,7 +80,7 @@ class MotionType(models.Model):
 
     # Standard-Checkliste: Liste von Strings, wird beim Anlegen eines
     # Dokuments dieses Typs automatisch als Checklisten-Punkte erzeugt.
-    default_checklist = models.JSONField(
+    default_checklist = VerschluesseltesJSONFeld(
         default=list,
         blank=True,
         verbose_name="Standard-Checkliste",
@@ -90,7 +98,7 @@ class MotionType(models.Model):
     class Meta:
         verbose_name = "Dokumenttyp"
         verbose_name_plural = "Dokumenttypen"
-        ordering = ["sort_order", "name"]
+        ordering = ["sort_order", "created_at"]
         unique_together = [["organization", "slug"]]
 
     def __str__(self):
@@ -104,7 +112,7 @@ class OrganisationsBriefkoepfe(models.Manager["OrganizationLetterhead"]):
         return super().get_queryset().filter(dokument__isnull=True)
 
 
-class OrganizationLetterhead(models.Model):
+class OrganizationLetterhead(Mandantenbezug, models.Model):
     """
     Letterhead for document exports.
 
@@ -113,6 +121,9 @@ class OrganizationLetterhead(models.Model):
     - generated: The letterhead is rendered from the organization's
       corporate design (logo, colors) plus the fields below.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
 
     KIND_CHOICES = [
         ("pdf", "PDF-Datei"),
@@ -128,8 +139,8 @@ class OrganizationLetterhead(models.Model):
         verbose_name="Organisation",
     )
 
-    name = models.CharField(max_length=200, verbose_name="Name")
-    description = models.TextField(blank=True, verbose_name="Beschreibung")
+    name = VerschluesseltesTextfeld(max_length=200, verbose_name="Name", einzeilig=True)
+    description = VerschluesseltesTextfeld(blank=True, verbose_name="Beschreibung")
 
     kind = models.CharField(
         max_length=20,
@@ -140,7 +151,9 @@ class OrganizationLetterhead(models.Model):
     )
 
     # The PDF file (only for kind=pdf)
-    pdf_file = models.FileField(upload_to=letterhead_path, blank=True, null=True, verbose_name="PDF-Datei")
+    pdf_file = VerschluesseltesDateifeld(upload_to=letterhead_path, blank=True, null=True, verbose_name="PDF-Datei")
+    # Eingepackter Datenschlüssel der Datei (Issue #1695, apps/common/dateiverschluesselung.py)
+    pdf_file_schluessel = models.BinaryField(null=True, blank=True, editable=False)
 
     # === Generated letterhead (kind=generated) ===
     header_logo_enabled = models.BooleanField(
@@ -148,18 +161,19 @@ class OrganizationLetterhead(models.Model):
         verbose_name="Logo anzeigen",
         help_text="Nutzt das Logo der Organisation (bzw. der Parteigruppe)",
     )
-    sender_line = models.CharField(
+    sender_line = VerschluesseltesTextfeld(
         max_length=300,
         blank=True,
         verbose_name="Absenderzeile",
         help_text="Einzeilige Absenderzeile über dem Adressfeld, z. B. „Fraktion XYZ · Rathausplatz 1 · 12345 Stadt“",
+        einzeilig=True,
     )
-    address_block = models.TextField(
+    address_block = VerschluesseltesTextfeld(
         blank=True,
         verbose_name="Absenderblock",
         help_text="Absenderblock rechts oben (mehrzeilig)",
     )
-    footer_text = models.TextField(
+    footer_text = VerschluesseltesTextfeld(
         blank=True,
         verbose_name="Fußzeile",
         help_text="Fußzeile auf jeder Seite, z. B. Kontakt/Bank/Web; Angaben je Zeile mit · trennbar",
@@ -181,7 +195,7 @@ class OrganizationLetterhead(models.Model):
     content_margin_bottom = models.PositiveIntegerField(default=30, verbose_name="Abstand unten (mm)")
 
     # Font settings
-    font_family = models.CharField(max_length=100, default="Arial", verbose_name="Schriftart")
+    font_family = VerschluesseltesTextfeld(max_length=100, default="Arial", verbose_name="Schriftart", einzeilig=True)
     font_size = models.PositiveIntegerField(default=11, verbose_name="Schriftgröße (pt)")
 
     # Status
@@ -200,7 +214,7 @@ class OrganizationLetterhead(models.Model):
     )
     #: Genaue Maße des übernommenen Satzes (Ränder in mm als Gleitkomma, Seitengröße, Grundschrift, Seitenzahl,
     #: Hintergrundseite je Seite); leer bei Briefköpfen der Organisation (``satz.py``)
-    satz = models.JSONField(default=dict, blank=True, null=True, verbose_name="Satz")
+    satz = VerschluesseltesJSONFeld(default=dict, blank=True, null=True, verbose_name="Satz")
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -212,7 +226,7 @@ class OrganizationLetterhead(models.Model):
     class Meta:
         verbose_name = "Briefkopf"
         verbose_name_plural = "Briefköpfe"
-        ordering = ["-is_default", "name"]
+        ordering = ["-is_default", "created_at"]
 
     def __str__(self):
         return f"{self.name} ({self.organization.name})"
@@ -223,12 +237,15 @@ class OrganizationLetterhead(models.Model):
         return self.kind == "generated"
 
 
-class MotionTemplate(models.Model):
+class MotionTemplate(Mandantenbezug, models.Model):
     """
     Template for motions (e.g., official letter format).
 
     Templates can be linked to specific types and letterheads.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
@@ -260,25 +277,25 @@ class MotionTemplate(models.Model):
         verbose_name="Briefkopf",
     )
 
-    name = models.CharField(max_length=200, verbose_name="Name")
-    description = models.TextField(blank=True, verbose_name="Beschreibung")
+    name = VerschluesseltesTextfeld(max_length=200, verbose_name="Name", einzeilig=True)
+    description = VerschluesseltesTextfeld(blank=True, verbose_name="Beschreibung")
 
     # Initial content template (HTML/Markdown)
-    content_template = models.TextField(
+    content_template = VerschluesseltesTextfeld(
         blank=True,
         verbose_name="Inhaltsvorlage",
         help_text="Vorausgefüllter Inhalt für neue Dokumente",
     )
 
     # Structure hints for AI
-    structure_hints = models.TextField(
+    structure_hints = VerschluesseltesTextfeld(
         blank=True,
         verbose_name="Strukturhinweise",
         help_text="Hinweise für die KI-Unterstützung (z.B. Abschnitte, Formatierung)",
     )
 
     # Signature block
-    signature_block = models.TextField(blank=True, verbose_name="Signaturblock")
+    signature_block = VerschluesseltesTextfeld(blank=True, verbose_name="Signaturblock")
 
     # Sharing
     is_shared_party = models.BooleanField(default=False, verbose_name="Partei-weit teilen")
@@ -293,14 +310,14 @@ class MotionTemplate(models.Model):
     class Meta:
         verbose_name = "Dokumentvorlage"
         verbose_name_plural = "Dokumentvorlagen"
-        ordering = ["-is_default", "name"]
+        ordering = ["-is_default", "created_at"]
 
     def __str__(self):
         type_suffix = f" ({self.motion_type.name})" if self.motion_type else ""
         return f"{self.name}{type_suffix}"
 
 
-class DocumentFolder(models.Model):
+class DocumentFolder(Mandantenbezug, models.Model):
     """
     Ordner für die Dokument-Ablage (Baumstruktur, max. Tiefe 4).
 
@@ -322,6 +339,9 @@ class DocumentFolder(models.Model):
     Federführung und Mitarbeit. Der Ordner wird von Work angelegt, liegt auf der Wurzelebene und lässt sich
     weder umbenennen, verschieben, löschen noch freigeben.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
 
     MAX_DEPTH = 4
 
@@ -351,7 +371,7 @@ class DocumentFolder(models.Model):
         verbose_name="Organisation",
     )
 
-    name = models.CharField(max_length=100, verbose_name="Name")
+    name = VerschluesseltesTextfeld(max_length=100, verbose_name="Name", einzeilig=True)
 
     # Baum: parent=None ist die Wurzelebene ("Alle Dokumente").
     # on_delete=SET_NULL nur als Fallback bei Queryset-Löschungen —
@@ -377,6 +397,15 @@ class DocumentFolder(models.Model):
         verbose_name="Nur für vereidigte Mitglieder",
     )
 
+    # Wissensbasis der Fraktion (Issue #1488, Schritt 4): Abschnitte der Dokumente in diesem Ordner und darunter dürfen
+    # in KI-Entwürfe einfließen (apps.work.ris.wissensbasis). Voreinstellung aus; Datenbank-Standardwert für den Rückfall.
+    ki_quelle = models.BooleanField(
+        default=False,
+        db_default=False,
+        editable=False,
+        verbose_name="Als Quelle für Entwürfe freigegeben",
+    )
+
     created_by = models.ForeignKey(
         "tenants.Membership",
         on_delete=models.SET_NULL,
@@ -390,18 +419,10 @@ class DocumentFolder(models.Model):
     class Meta:
         verbose_name = "Dokumentordner"
         verbose_name_plural = "Dokumentordner"
-        ordering = ["position", "name"]
+        ordering = ["position", "created_at"]
         constraints = [
-            models.UniqueConstraint(
-                fields=["organization", "parent", "name"],
-                name="uniq_document_folder_name_per_parent",
-            ),
-            # unique_together greift bei parent=NULL nicht — Wurzelebene separat absichern
-            models.UniqueConstraint(
-                fields=["organization", "name"],
-                condition=models.Q(parent__isnull=True),
-                name="uniq_document_folder_name_root",
-            ),
+            # Eindeutige Namen je Ebene prüft clean(): Der Name ist verschlüsselt (#1695), die Datenbank sähe nur
+            # Geheimtext mit zufälliger Nonce
             # Höchstens ein Ordner „Nichtöffentliche Vorgänge“ je Organisation
             models.UniqueConstraint(
                 fields=["organization"],
@@ -493,10 +514,20 @@ class DocumentFolder(models.Model):
         ancestors.reverse()
         return ancestors
 
+    def is_ki_source(self) -> bool:
+        """Ist dieser Ordner (direkt oder über einen übergeordneten) als Quelle für KI-Entwürfe freigegeben?"""
+        return self.ki_quelle or any(ancestor.ki_quelle for ancestor in self.get_ancestors())
+
     def is_shared_with_guests(self) -> bool:
-        """Ist dieser Ordner (direkt oder über einen übergeordneten Ordner) für Gäste freigegeben?"""
+        """
+        Ist dieser Ordner (direkt oder über einen übergeordneten Ordner) für Gäste oder andere Organisationen
+        freigegeben (Issue #582)? Verschieben dorthin ist dann eine Freigabe.
+        """
         folder_ids = [self.id, *(ancestor.id for ancestor in self.get_ancestors())]
-        return FolderGuestShare.objects.filter(folder_id__in=folder_ids).exists()
+        return (
+            FolderGuestShare.objects.filter(folder_id__in=folder_ids).exists()
+            or OrganizationShare.objects.filter(folder_id__in=folder_ids).exists()
+        )
 
     def guest_move_denied(self, new_parent: "DocumentFolder | None", membership) -> str:
         """
@@ -517,6 +548,9 @@ class DocumentFolder(models.Model):
             .exclude(folder_id__in=old_ids)
             .values_list("created_by_id", flat=True)
         )
+        # Ordner-Freigaben an andere Organisationen (Issue #582): Person der Freigabe über ihre Mitgliedschaft
+        organisationen = OrganizationShare.objects.filter(folder_id__in=new_ids).exclude(folder_id__in=old_ids)
+        creators |= set(organisationen.values_list("created_by__user_id", flat=True))
         if not creators:
             return ""
         folder_ids = [self.id, *(folder.id for folder in self.get_descendants())]
@@ -557,12 +591,14 @@ class DocumentFolder(models.Model):
         from django.db import transaction
 
         with transaction.atomic():
+            # Die Ordner der Organisation sperren: auch für die oberste Ebene, weil eindeutige Namen je Ebene nur
+            # clean() prüft (der Name ist verschlüsselt, #1695), zwei gleichzeitige Anlagen sonst beide durchkämen
+            list(
+                DocumentFolder.objects.select_for_update()
+                .filter(organization_id=self.organization_id)
+                .values_list("pk", flat=True)
+            )
             if self.parent_id is not None:
-                list(
-                    DocumentFolder.objects.select_for_update()
-                    .filter(organization_id=self.organization_id)
-                    .values_list("pk", flat=True)
-                )
                 self.parent = DocumentFolder.objects.get(pk=self.parent_id)
                 if mover is not None and not self._state.adding:
                     # Am gespeicherten Ordner prüfen: Dieser hier trägt schon den Zielordner, seine Vorfahren wären
@@ -616,6 +652,13 @@ class DocumentFolder(models.Model):
                     )
                 seen.add(node.pk)
                 node = node.parent
+
+        # Ein Name je Ebene, wie früher der Datenbank-Constraint (genauer Vergleich); der Name ist verschlüsselt (#1695)
+        geschwister = DocumentFolder.objects.filter(organization_id=self.organization_id, parent_id=self.parent_id)
+        if self.pk:
+            geschwister = geschwister.exclude(pk=self.pk)
+        if self.name and self.name in set(geschwister.values_list("name", flat=True)):
+            raise ValidationError({"name": "Einen Ordner dieses Namens gibt es hier schon."})
 
         # Maximale Verschachtelungstiefe (inkl. eigenem Teilbaum beim Verschieben)
         parent_depth = self.parent.get_depth() if self.parent is not None else 0
@@ -817,12 +860,19 @@ NON_PUBLIC_MOVE_IN = (
     "Neue Unterlagen dort anlegen oder in der Fraktionssitzung einlesen."
 )
 
+#: Verschieben in einen Ordner, der als Quelle für KI-Entwürfe freigegeben ist (Wissensbasis, Issue #1488)
+KI_FOLDER_MOVE_DENIED = (
+    "Dieser Ordner ist als Quelle für Entwürfe freigegeben. Dorthin verschiebt nur, wer das Dokument freigeben darf."
+)
+
 #: Feste Meldungen zu Ordnern, die für Gäste freigegeben sind (Issue #582)
 GUEST_FOLDER_MOVE_DENIED = (
-    "Dieser Ordner ist für Gäste freigegeben. Dorthin verschiebt nur, wer das Dokument freigeben darf."
+    "Dieser Ordner ist für Gäste oder andere Organisationen freigegeben. Dorthin verschiebt nur, wer das Dokument "
+    "freigeben darf."
 )
 GUEST_FOLDER_SUBTREE_DENIED = (
-    "Der Zielordner ist für Gäste freigegeben, und dieser Ordner enthält Dokumente, die Sie nicht freigeben dürfen."
+    "Der Zielordner ist für Gäste oder andere Organisationen freigegeben, und dieser Ordner enthält Dokumente, die "
+    "Sie nicht freigeben dürfen."
 )
 
 
@@ -990,8 +1040,8 @@ class Motion(EncryptionMixin, models.Model):
         verbose_name="Ordner",
     )
 
-    title = models.CharField(max_length=500, verbose_name="Titel")
-    summary = models.TextField(blank=True, verbose_name="Zusammenfassung", help_text="Öffentliche Kurzfassung")
+    title = VerschluesseltesTextfeld(max_length=500, verbose_name="Titel", einzeilig=True)
+    summary = VerschluesseltesTextfeld(blank=True, verbose_name="Zusammenfassung", help_text="Öffentliche Kurzfassung")
 
     # Content (encrypted, stored as HTML from WYSIWYG editor)
     content_encrypted = EncryptedTextField(verbose_name="Inhalt")
@@ -1113,7 +1163,7 @@ class Motion(EncryptionMixin, models.Model):
     )
     # Deprecated: JSON-Tags, ersetzt durch topics (M2M auf tenants.Topic).
     # Wird nur noch für die Datenmigration behalten.
-    tags = models.JSONField(default=list, blank=True, verbose_name="Tags")
+    tags = VerschluesseltesJSONFeld(default=list, blank=True, verbose_name="Tags")
 
     # Zuständigkeiten
     responsible = models.ForeignKey(
@@ -1416,6 +1466,9 @@ class Motion(EncryptionMixin, models.Model):
         """
         if self.access_level(membership, status_lock=False) == "none":
             return False
+        if self.is_external_for(membership):
+            # Mitglieder anderer Organisationen: wie Gäste nach dem Schalter ihrer Freigaben (Issue #582)
+            return any(share.allow_download for share in self._external_shares(membership))
         if not getattr(membership, "is_guest", False):
             return True
         return any(allow_download for _level, _created_at, allow_download in self._guest_shares(membership))
@@ -1428,6 +1481,12 @@ class Motion(EncryptionMixin, models.Model):
         Beginn ihrer Freigabe (guest_share_since).
         """
         qs = self.revisions.all()
+        if self.is_external_for(membership):
+            # Andere Organisationen: erst ab der frühesten wirksamen Freigabe (wie Gäste, Issue #582)
+            shares = self._external_shares(membership)
+            if not shares:
+                return qs.none()
+            return qs.filter(created_at__gte=min(share.created_at for share in shares))
         if getattr(membership, "is_guest", False):
             since = self.guest_share_since(membership)
             if since is None:
@@ -1494,9 +1553,13 @@ class Motion(EncryptionMixin, models.Model):
           Regeln, auch vor Freigaben, Federführung und Mitarbeit. Für Vereidigte gelten sie unabhängig von
           ihrer gespeicherten Sichtbarkeit wie organisationsweite Dokumente (Issue #873).
         - ``status_lock``: danach greift die Status-Sperre für den Inhalt (apply_status_lock).
+        - Mitglieder anderer Organisationen: nur über eine Freigabe an ihre Organisation (``OrganizationShare``),
+          höchstens Lesen und nie mehr, als ihre Rolle dort erlaubt (``_external_access_level``, Issue #582).
         """
-        if membership is None or membership.organization_id != self.organization_id:
+        if membership is None:
             return "none"
+        if membership.organization_id != self.organization_id:
+            return self._external_access_level(membership)
         sworn_in_only = self.is_sworn_in_only()
         if sworn_in_only:
             from apps.work.faction.visibility import is_sworn_member
@@ -1560,6 +1623,71 @@ class Motion(EncryptionMixin, models.Model):
             level = "edit" if (edit_all or can_edit_own) else base
         return self.apply_status_lock(level, membership) if status_lock else level
 
+    def _external_shares(self, membership: Any) -> list["OrganizationShare"]:
+        """
+        Wirksame Freigaben dieses Dokuments an die Organisation von ``membership`` (Issue #582).
+
+        Leer für Gäste, Mitglieder ohne „Anträge anzeigen“, Dokumente im Papierkorb, in „Nichtöffentliche Vorgänge“
+        und für Eigentümerinnen, die gesperrt oder beendet sind. Ein direkt freigegebenes Dokument wirkt, solange es
+        nicht privat ist; eine Ordner-Freigabe auf dem Ordner des Dokuments oder einem übergeordneten wirkt für
+        organisationsweite Dokumente und die geteilten Dokumente der freigebenden Person (``_folder_share_applies``).
+        Gegenstück für Listen: ``Motion.shared_with``.
+        """
+        if (
+            membership is None
+            or membership.organization_id == self.organization_id
+            or not external_reader(membership)
+            or self.status == "deleted"
+            or self.is_sworn_in_only()
+        ):
+            return []
+        folder_ids = [self.folder_id, *(f.id for f in self.folder.iter_ancestors())] if self.folder_id else []
+        shares = (
+            OrganizationShare.objects.active()
+            .filter(recipient_id=membership.organization_id, organization_id=self.organization_id)
+            .filter(models.Q(motion_id=self.pk) | models.Q(folder_id__in=folder_ids))
+            .select_related("created_by")
+        )
+        result = []
+        for share in shares:
+            if share.motion_id:
+                if self.visibility != "private":
+                    result.append(share)
+            else:
+                freigebend = share.created_by.user_id if share.created_by else None
+                # Entwürfe gehen über einen Ordner nur nach außen, wenn die freigebende Person sie selbst schreibt
+                entwurf_anderer = self.status == "draft" and (
+                    freigebend is None or self.author is None or self.author.user_id != freigebend
+                )
+                if self._folder_share_applies(freigebend) and not entwurf_anderer:
+                    result.append(share)
+        return result
+
+    def _external_access_level(self, membership: Any) -> str:
+        """Stufe für Mitglieder anderer Organisationen: ``view`` mit wirksamer Freigabe, sonst ``none``."""
+        return "view" if self._external_shares(membership) else "none"
+
+    def is_external_for(self, membership: Any) -> bool:
+        """Öffnet ``membership`` dieses Dokument aus einer anderen Organisation (über eine Freigabe)?"""
+        return membership is not None and membership.organization_id != self.organization_id
+
+    @classmethod
+    def shared_with(cls, membership: Any) -> "models.QuerySet[Motion]":
+        """
+        Queryset der Dokumente anderer Organisationen, die ``membership`` über Freigaben an ihre Organisation lesen
+        darf („Mit uns geteilt“, Issue #582) – Gegenstück zu ``access_level`` für Mitglieder anderer Organisationen.
+        """
+        condition = shared_with_q(membership)
+        if condition is None:
+            return cls.objects.none()
+        return (
+            cls.objects.filter(condition, organization__is_active=True)
+            .exclude(organization_id=membership.organization_id)
+            .exclude(status="deleted")
+            .exclude(sworn_in_only_q())
+            .distinct()
+        )
+
     def _is_assigned(self, membership) -> bool:
         """Federführung oder Mitarbeit? (Zugang und – mit ``motions.edit`` – Bearbeiten)"""
         return self.responsible_id == membership.id or self.contributors.filter(pk=membership.pk).exists()
@@ -1594,7 +1722,8 @@ class Motion(EncryptionMixin, models.Model):
         Verwaltungsrecht: Autor:in (Stufe ``admin``) oder ``motions.edit_all`` mit Zugang, nie Gäste.
         Grundlage für Teilen und Versionen wiederherstellen.
         """
-        if getattr(membership, "is_guest", False):
+        # Gäste und Mitglieder anderer Organisationen verwalten nie (Freigabe an Organisationen, Issue #582)
+        if membership is None or getattr(membership, "is_guest", False) or self.is_external_for(membership):
             return False
         level = self.access_level(membership, status_lock=False)
         return level == "admin" or (level != "none" and membership.has_permission("motions.edit_all"))
@@ -1605,7 +1734,7 @@ class Motion(EncryptionMixin, models.Model):
         Dokumente anderer nur mit ``motions.delete`` und Bearbeiten-Stufe; nie Gäste. Stufe ohne
         Status-Sperre; der Editor verlangt fürs Verschieben zusätzlich seine Schreibstufe.
         """
-        if getattr(membership, "is_guest", False):
+        if membership is None or getattr(membership, "is_guest", False) or self.is_external_for(membership):
             return False
         level = self.access_level(membership, status_lock=False)
         return level == "admin" or (level == "edit" and membership.has_permission("motions.delete"))
@@ -1653,6 +1782,16 @@ class Motion(EncryptionMixin, models.Model):
         if target is None or not target.is_shared_with_guests() or self.can_share(membership):
             return ""
         return GUEST_FOLDER_MOVE_DENIED
+
+    def ki_folder_move_denied(self, target, membership) -> str:
+        """
+        Feste Meldung, wenn ``membership`` das Dokument nicht nach ``target`` verschieben darf, weil der Ordner als
+        Quelle für KI-Entwürfe freigegeben ist (Wissensbasis, Issue #1488), sonst ``""``. Dort geht ein Dokument der
+        ganzen Organisation an den KI-Dienst; das Verschieben ist deshalb eine Freigabe und braucht ``can_share``.
+        """
+        if target is None or self.visibility != "organization" or not target.is_ki_source():
+            return ""
+        return "" if self.can_share(membership) else KI_FOLDER_MOVE_DENIED
 
     def _folder_share_applies(self, created_by_id) -> bool:
         """
@@ -1878,7 +2017,7 @@ class Motion(EncryptionMixin, models.Model):
         }
 
 
-class MotionShare(models.Model):
+class MotionShare(Mandantenbezug, models.Model):
     """
     Sharing configuration for a motion.
 
@@ -1889,6 +2028,10 @@ class MotionShare(models.Model):
     - Party: Share with all organizations in party hierarchy
     - Regional: Share with all organizations in same OParl Body
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py): die Organisation des
+    #: Dokuments, nicht ``organization`` (Ziel der Freigabe, bei Freigaben an Personen, Rollen und Gruppen leer)
+    mandanten_pfad = "motion__organization"
 
     SCOPE_CHOICES = [
         ("user", "Einzelner Benutzer"),
@@ -1963,7 +2106,9 @@ class MotionShare(models.Model):
         verbose_name="Erstellt von",
     )
     created_at = models.DateTimeField(auto_now_add=True)
-    message = models.TextField(blank=True, verbose_name="Nachricht", help_text="Optionale Nachricht an den Empfänger")
+    message = VerschluesseltesTextfeld(
+        blank=True, verbose_name="Nachricht", help_text="Optionale Nachricht an den Empfänger"
+    )
     # Export (PDF/DOCX) und Anhänge für Gäste (Issue #582); für Mitglieder ohne Wirkung. Datenbank-Standardwert:
     # Bestehende Freigaben und eine ältere Version (Rückfall) behalten das bisherige Verhalten.
     allow_download = models.BooleanField(
@@ -1989,7 +2134,213 @@ class MotionShare(models.Model):
         super().save(*args, **kwargs)
 
 
-class MotionDocument(AttachmentDisplayMixin, models.Model):
+class OrganizationShareQuerySet(models.QuerySet["OrganizationShare"]):
+    def active(self, now: datetime | None = None) -> "OrganizationShareQuerySet":
+        """Nicht abgelaufene Freigaben (``expires_at`` leer oder in der Zukunft) an aktive Organisationen."""
+        now = now or timezone.now()
+        return self.filter(
+            models.Q(expires_at__isnull=True) | models.Q(expires_at__gt=now),
+            organization__is_active=True,
+            recipient__is_active=True,
+        )
+
+
+class OrganizationShare(models.Model):
+    """
+    Freigabe eines Dokuments oder Ordners an eine andere Organisation (Issue #582, ADR 2026-12-03).
+
+    Die Organisation, der Dokument oder Ordner gehört (``organization``), gibt es einer anderen Organisation
+    (``recipient``) zum Lesen frei. Mitglieder der empfangenden Organisation mit „Anträge anzeigen“ öffnen es dort
+    unter „Mit uns geteilt“; Gäste der empfangenden Organisation erreichen nichts. Eigentum, Verwaltung und
+    Verschlüsselung bleiben bei der Eigentümerin: Der Server entschlüsselt mit deren Mandantenschlüssel, nachdem
+    ``Motion.access_level`` den Zugriff geprüft hat. Es gibt weder Schlüsselweitergabe noch Kopie.
+
+    - Dokument: wirkt, solange das Dokument nicht privat ist (privat heißt privat).
+    - Ordner: wirkt rekursiv für Unterordner und für die organisationsweiten Dokumente darin sowie die geteilten
+      Dokumente der freigebenden Person, nie für private (wie Ordner-Freigaben an Gäste, ``Motion._folder_share_applies``).
+    - Nie für „Nichtöffentliche Vorgänge“ und nie für Dokumente im Papierkorb.
+    - Ablauf (``expires_at``) wirkt sofort in jeder Abfrage; Widerruf löscht die Zeile.
+
+    Stufen: vorerst nur Lesen. Kommentieren und Bearbeiten über Organisationsgrenzen folgen in einem späteren Schritt.
+    """
+
+    LEVEL_CHOICES = [
+        ("view", "Lesen"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    #: Eigentümerin des Dokuments bzw. Ordners (Mandant der Freigabe)
+    organization = models.ForeignKey(
+        "tenants.Organization",
+        on_delete=models.CASCADE,
+        related_name="outgoing_shares",
+        verbose_name="Organisation",
+    )
+    motion = models.ForeignKey(
+        Motion,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="organization_shares",
+        verbose_name="Dokument",
+    )
+    folder = models.ForeignKey(
+        DocumentFolder,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="organization_shares",
+        verbose_name="Ordner",
+    )
+    #: Organisation, die lesen darf
+    recipient = models.ForeignKey(
+        "tenants.Organization",
+        on_delete=models.CASCADE,
+        related_name="incoming_shares",
+        verbose_name="Empfangende Organisation",
+    )
+    level = models.CharField(max_length=20, choices=LEVEL_CHOICES, default="view", verbose_name="Stufe")
+    allow_download = models.BooleanField(
+        default=True,
+        verbose_name="Herunterladen erlauben",
+        help_text="Mitglieder der empfangenden Organisation dürfen exportieren (PDF, Word) und Anhänge herunterladen.",
+    )
+    expires_at = models.DateTimeField(null=True, blank=True, verbose_name="Gilt bis")
+    created_by = models.ForeignKey(
+        "tenants.Membership",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_organization_shares",
+        verbose_name="Freigegeben von",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Freigegeben am")
+
+    objects = OrganizationShareQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = "Freigabe an eine Organisation"
+        verbose_name_plural = "Freigaben an Organisationen"
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(models.Q(motion__isnull=False, folder__isnull=True))
+                | (models.Q(motion__isnull=True, folder__isnull=False)),
+                name="organization_share_motion_xor_folder",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(recipient=models.F("organization")),
+                name="organization_share_other_recipient",
+            ),
+            models.UniqueConstraint(
+                fields=["motion", "recipient"],
+                condition=models.Q(motion__isnull=False),
+                name="uniq_organization_share_motion",
+            ),
+            models.UniqueConstraint(
+                fields=["folder", "recipient"],
+                condition=models.Q(folder__isnull=False),
+                name="uniq_organization_share_folder",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["recipient", "expires_at"], name="org_share_recipient_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Freigabe an {self.recipient_id}"
+
+    @property
+    def audit_repr(self) -> str:
+        """Beschreibung im Prüfprotokoll: ohne Titel (die Hash-Kette lässt sich nicht bereinigen)."""
+        return (
+            "Freigabe eines Ordners an eine Organisation"
+            if self.folder_id
+            else "Freigabe eines Dokuments an eine Organisation"
+        )
+
+    @property
+    def is_expired(self) -> bool:
+        return self.expires_at is not None and self.expires_at <= timezone.now()
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Nur eigene Dokumente und Ordner, nie „Nichtöffentliche Vorgänge“ (Issue #873), nie an sich selbst."""
+        target = self.motion if self.motion_id else self.folder
+        if target is None or target.organization_id != self.organization_id:
+            raise ValueError("Freigaben gelten nur für Dokumente und Ordner der eigenen Organisation.")
+        if target.is_sworn_in_only():
+            raise ValueError("Nichtöffentliche Unterlagen können nicht freigegeben werden.")
+        if self.recipient_id == self.organization_id:
+            raise ValueError("Eine Organisation gibt nichts an sich selbst frei.")
+        super().save(*args, **kwargs)
+
+
+def _folder_subtrees(organization_id: Any, roots: Iterable[Any]) -> dict[Any, set]:
+    """Je Ordner aus ``roots``: seine Kennung und die aller Unterordner (ein Ladevorgang je Organisation)."""
+    children: dict = {}
+    for folder_id, parent_id in DocumentFolder.objects.filter(organization_id=organization_id).values_list(
+        "id", "parent_id"
+    ):
+        children.setdefault(parent_id, []).append(folder_id)
+    result: dict[Any, set] = {}
+    for root in roots:
+        subtree: set = set()
+        stack = [root]
+        while stack:
+            folder_id = stack.pop()
+            if folder_id in subtree:
+                continue
+            subtree.add(folder_id)
+            stack.extend(children.get(folder_id, []))
+        result[root] = subtree
+    return result
+
+
+def external_reader(membership: Any) -> bool:
+    """Darf ``membership`` überhaupt fremde Dokumente lesen? Aktives Mitglied (kein Gast) mit „Anträge anzeigen“."""
+    return bool(
+        membership is not None
+        and getattr(membership, "is_active", True)
+        and not getattr(membership, "is_guest", False)
+        and membership.has_permission("motions.view")
+    )
+
+
+def shared_with_q(membership: Any) -> models.Q | None:
+    """
+    Bedingung über ``Motion`` für alle Dokumente anderer Organisationen, die ``membership`` über Freigaben an ihre
+    Organisation lesen darf (Gegenstück zu ``Motion._external_shares``), oder ``None`` ohne Zugriff.
+    """
+    if not external_reader(membership):
+        return None
+    shares = list(
+        OrganizationShare.objects.active()
+        .filter(recipient_id=membership.organization_id)
+        .values_list("organization_id", "motion_id", "folder_id", "created_by__user_id")
+    )
+    if not shares:
+        return None
+    condition = models.Q(pk__in=[motion_id for _org, motion_id, _folder, _user in shares if motion_id]) & ~models.Q(
+        visibility="private"
+    )
+    folder_roots: dict[Any, list[tuple[Any, Any]]] = {}
+    for org_id, motion_id, folder_id, user_id in shares:
+        if folder_id and not motion_id:
+            folder_roots.setdefault(org_id, []).append((folder_id, user_id))
+    for org_id, entries in folder_roots.items():
+        subtrees = _folder_subtrees(org_id, [folder_id for folder_id, _user in entries])
+        for folder_id, user_id in entries:
+            applies = models.Q(visibility="organization")
+            if user_id is not None:
+                applies |= models.Q(visibility="shared", author__user_id=user_id)
+            # Entwürfe nur, wenn die freigebende Person sie selbst schreibt (wie Motion._external_shares)
+            eigene_entwuerfe = models.Q(author__user_id=user_id) if user_id is not None else models.Q(pk__in=[])
+            applies &= ~models.Q(status="draft") | eigene_entwuerfe
+            condition |= models.Q(organization_id=org_id, folder_id__in=subtrees[folder_id]) & applies
+    return condition
+
+
+class MotionDocument(Mandantenbezug, AttachmentDisplayMixin, models.Model):
     """
     Anhang eines Dokuments (Import oder eigener Upload, #584).
 
@@ -1998,17 +2349,22 @@ class MotionDocument(AttachmentDisplayMixin, models.Model):
     Download-View. Bei der Einreichung gehen die Anhänge an die Verwaltung mit.
     """
 
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "motion__organization"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
     motion = models.ForeignKey(Motion, on_delete=models.CASCADE, related_name="documents", verbose_name="Antrag")
 
-    file = models.FileField(upload_to=motion_document_path, verbose_name="Datei")
-    filename = models.CharField(max_length=255, verbose_name="Dateiname")
+    file = VerschluesseltesDateifeld(upload_to=motion_document_path, verbose_name="Datei")
+    # Eingepackter Datenschlüssel der Datei (Issue #1695, apps/common/dateiverschluesselung.py)
+    file_schluessel = models.BinaryField(null=True, blank=True, editable=False)
+    filename = VerschluesseltesTextfeld(max_length=255, verbose_name="Dateiname", einzeilig=True)
     mime_type = models.CharField(max_length=100, verbose_name="MIME-Typ")
     file_size = models.PositiveIntegerField(default=0, verbose_name="Dateigröße (Bytes)")
 
     # Extracted text for search
-    text_content = models.TextField(blank=True, verbose_name="Extrahierter Text")
+    text_content = VerschluesseltesTextfeld(blank=True, verbose_name="Extrahierter Text")
 
     # Metadata
     uploaded_by = models.ForeignKey(
@@ -2055,7 +2411,9 @@ class MotionRevision(EncryptionMixin, models.Model):
         related_name="motion_revisions",
         verbose_name="Geändert von",
     )
-    change_summary = models.CharField(max_length=500, blank=True, verbose_name="Änderungszusammenfassung")
+    change_summary = VerschluesseltesTextfeld(
+        max_length=500, blank=True, verbose_name="Änderungszusammenfassung", einzeilig=True
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -2076,12 +2434,15 @@ class MotionRevision(EncryptionMixin, models.Model):
         return self.motion.organization
 
 
-class MotionComment(models.Model):
+class MotionComment(Mandantenbezug, models.Model):
     """
     Inline comment on a motion (like Google Docs).
 
     Comments can be threaded (replies).
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "motion__organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
@@ -2100,21 +2461,24 @@ class MotionComment(models.Model):
     # Position in document (for inline comments)
     selection_start = models.PositiveIntegerField(null=True, blank=True, verbose_name="Auswahl Start")
     selection_end = models.PositiveIntegerField(null=True, blank=True, verbose_name="Auswahl Ende")
-    selected_text = models.TextField(blank=True, verbose_name="Ausgewählter Text")
+    selected_text = VerschluesseltesTextfeld(blank=True, verbose_name="Ausgewählter Text")
 
     # TipTap mark ID for inline comment highlighting
     mark_id = models.UUIDField(null=True, blank=True, verbose_name="Editor Mark ID")
 
     # Änderungsvorschlag (Teil von #856, Modus „Vorschlagen“, apps/work/motions/vorschlaege.py): vorgeschlagener
     # Ersatz für ``selected_text``; ``None`` = gewöhnlicher Kommentar, leer = Stelle streichen
-    vorschlag = models.TextField(null=True, blank=True, default=None, verbose_name="Vorgeschlagener Text")
+    vorschlag = VerschluesseltesTextfeld(null=True, blank=True, default=None, verbose_name="Vorgeschlagener Text")
     # Entscheidung über den Vorschlag: ``None`` = offen, ``True`` = angenommen, ``False`` = abgelehnt
     vorschlag_angenommen = models.BooleanField(null=True, blank=True, default=None, verbose_name="Vorschlag angenommen")
     # Den Vorschlag hat der KI-Assistent formuliert (Issue #1584); angelegt hat ihn ``author``, entscheiden tun Menschen
     ki_erzeugt = models.BooleanField(default=False, verbose_name="Von der KI vorgeschlagen")
 
     # Content
-    content = models.TextField(verbose_name="Kommentar")
+    content = VerschluesseltesTextfeld(verbose_name="Kommentar")
+    # Ende-zu-Ende verschlüsselter Kommentar (Issue #1697): Megolm-Chiffrat und Absender; ``content`` bleibt dann leer
+    # (bei einem Änderungsvorschlag ohne Notiz steht dort die Beschreibung aus dem Dokumenttext)
+    e2e_inhalt = models.JSONField(null=True, blank=True, default=None, verbose_name="Ende-zu-Ende-Chiffrat")
 
     # Metadata
     author = models.ForeignKey(
@@ -2139,6 +2503,11 @@ class MotionComment(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    @property
+    def ist_verschluesselt(self) -> bool:
+        """Ende-zu-Ende verschlüsselt: lesbar nur im Browser der Mitglieder (Issue #1697)."""
+        return bool(self.e2e_inhalt)
+
     class Meta:
         verbose_name = "Antragskommentar"
         verbose_name_plural = "Antragskommentare"
@@ -2149,12 +2518,15 @@ class MotionComment(models.Model):
         return f"{member_name(self.author)}: {preview}"
 
 
-class MotionApproval(models.Model):
+class MotionApproval(Mandantenbezug, models.Model):
     """
     Approval workflow for motions.
 
     Tracks who needs to approve a motion and their decisions.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "motion__organization"
 
     APPROVAL_TYPE_CHOICES = [
         ("chair", "Vorsitzende:r"),
@@ -2178,7 +2550,7 @@ class MotionApproval(models.Model):
 
     # Decision: None=pending, True=approved, False=rejected
     approved = models.BooleanField(null=True, default=None, verbose_name="Genehmigt")
-    comment = models.TextField(blank=True, verbose_name="Kommentar")
+    comment = VerschluesseltesTextfeld(blank=True, verbose_name="Kommentar")
 
     # Timestamps
     created_at = models.DateTimeField(auto_now_add=True)
@@ -2204,14 +2576,17 @@ class MotionApproval(models.Model):
         return self.approved is None
 
 
-class MotionChecklistItem(models.Model):
+class MotionChecklistItem(Mandantenbezug, models.Model):
     """Checklisten-Punkt eines Dokuments (Muster: tasks.TaskChecklistItem)."""
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "motion__organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     motion = models.ForeignKey(
         Motion, on_delete=models.CASCADE, related_name="checklist_items", verbose_name="Dokument"
     )
-    title = models.CharField(max_length=300, verbose_name="Titel")
+    title = VerschluesseltesTextfeld(max_length=300, verbose_name="Titel", einzeilig=True)
     is_completed = models.BooleanField(default=False, verbose_name="Erledigt")
     completed_by = models.ForeignKey(
         "tenants.Membership",
@@ -2394,12 +2769,40 @@ class KiGuthabenBuchung(models.Model):
         return f"{self.organization.name} {self.get_art_display()} {self.credits} ({self.referenz})"
 
 
+#: Codes einer Störung bei einer anderen Installation (Issue #542); Texte in ``verwaltung_entfernt.MELDUNGEN``
+REMOTE_FEHLER_CHOICES = [
+    ("adresse", "Adresse ungültig"),
+    ("nur_https", "Nur über https"),
+    ("internes_netz", "Adresse im internen Netz"),
+    ("token", "Token ungültig"),
+    ("anmeldung", "Token abgelehnt"),
+    ("kein_recht", "Token ohne Einreichungsrecht"),
+    ("ueberlastet", "Gegenstelle ausgelastet"),
+    ("nicht_erreichbar", "Gegenstelle nicht erreichbar"),
+    ("antwort", "Unerwartete Antwort"),
+    ("nicht_gefunden", "Einreichung dort unbekannt"),
+    ("demo", "In der Demo abgeschaltet"),
+    ("getrennt", "Verbindung getrennt oder umgestellt"),
+    ("fehler", "Fehler beim Abruf"),
+]
+
+
 class AdministrationConnection(models.Model):
     """
     Verbindung einer Organisation zu einer Verwaltung (Session-Mandant) für die
     digitale Antragseinreichung (Issue #40). Die Verwaltung stellt einen
-    Einreichungs-Token (SessionAPIToken) aus; hier liegt nur dessen Hash.
+    Einreichungs-Token (SessionAPIToken) aus.
+
+    Betriebsart (Issue #542): ``lokal`` – die Verwaltung arbeitet in dieser Installation, hier liegt nur der Hash des
+    Tokens. ``entfernt`` – die Verwaltung arbeitet in einer anderen mandari-Installation. Adresse, Mandant und Name der
+    Gegenstelle, die Adresse des Rückmeldestands und das Token liegen mit dem Mandantenschlüssel der Organisation
+    verschlüsselt (Issue #1695); gelesen über ``remote_url``, ``remote_tenant``, ``remote_tenant_name``,
+    ``remote_feedback_url`` und ``get_remote_token``. ``tenant`` ist dann leer.
     """
+
+    LOKAL = "lokal"
+    ENTFERNT = "entfernt"
+    MODE_CHOICES = [(LOKAL, "Diese Installation"), (ENTFERNT, "Andere mandari-Installation")]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     organization = models.OneToOneField(
@@ -2411,6 +2814,8 @@ class AdministrationConnection(models.Model):
     tenant = models.ForeignKey(
         "session.SessionTenant",
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name="work_connections",
         verbose_name="Verwaltung",
     )
@@ -2427,19 +2832,162 @@ class AdministrationConnection(models.Model):
     connected_at = models.DateTimeField(default=timezone.now, verbose_name="Verbunden am")
     last_used_at = models.DateTimeField(blank=True, null=True, verbose_name="Letzte Einreichung")
     is_active = models.BooleanField(default=True, verbose_name="Aktiv")
+    # -- Andere Installation (Issue #542) --------------------------------------------------------------------------
+    mode = models.CharField(
+        max_length=12, choices=MODE_CHOICES, default=LOKAL, db_default=LOKAL, verbose_name="Betriebsart"
+    )
+    remote_url_encrypted = EncryptedTextField(verbose_name="Adresse der Installation (verschlüsselt)")
+    remote_tenant_encrypted = EncryptedTextField(verbose_name="Mandant der Gegenstelle (verschlüsselt)")
+    remote_tenant_name_encrypted = EncryptedTextField(verbose_name="Name der Verwaltung (verschlüsselt)")
+    remote_feedback_url_encrypted = EncryptedTextField(verbose_name="Adresse des Rückmeldestands (verschlüsselt)")
+    token_encrypted = models.BinaryField(blank=True, null=True, verbose_name="Token (verschlüsselt)")
+    remote_error = models.CharField(
+        max_length=40,
+        choices=REMOTE_FEHLER_CHOICES,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Letzte Störung",
+    )
+    remote_error_at = models.DateTimeField(blank=True, null=True, verbose_name="Störung seit")
+    remote_checked_at = models.DateTimeField(blank=True, null=True, verbose_name="Zuletzt erreicht")
 
     class Meta:
         verbose_name = "Verbindung zur Verwaltung"
         verbose_name_plural = "Verbindungen zur Verwaltung"
 
     def __str__(self):
-        return f"{self.organization} → {self.tenant}"
+        return f"{self.organization} → {self.tenant_name}"
+
+    @property
+    def is_remote(self) -> bool:
+        return self.mode == self.ENTFERNT
+
+    @property
+    def remote_url(self) -> str:
+        return self.get_remote_url_decrypted() if self.is_remote else ""
+
+    @property
+    def remote_tenant(self) -> str:
+        return self.get_remote_tenant_decrypted() if self.is_remote else ""
+
+    @property
+    def remote_tenant_name(self) -> str:
+        return self.get_remote_tenant_name_decrypted() if self.is_remote else ""
+
+    @property
+    def remote_feedback_url(self) -> str:
+        return self.get_remote_feedback_url_decrypted() if self.is_remote else ""
+
+    @property
+    def tenant_name(self) -> str:
+        """Name der Verwaltung, in beiden Betriebsarten."""
+        if self.is_remote:
+            return self.remote_tenant_name
+        return self.tenant.name if self.tenant is not None else ""
+
+    def get_encryption_organization(self):
+        return self.organization
 
     def get_token(self):
-        """Zugehöriger SessionAPIToken (None, wenn von der Verwaltung gelöscht)."""
+        """Zugehöriger SessionAPIToken (None, wenn von der Verwaltung gelöscht oder in einer anderen Installation)."""
         from apps.session.models import SessionAPIToken
 
+        if self.is_remote:
+            return None
         return SessionAPIToken.objects.filter(token=self.token_hash, tenant_id=self.tenant_id).first()
+
+    def get_remote_token(self) -> str:
+        """Token der anderen Installation im Klartext; leer ohne Token."""
+        if not self.token_encrypted:
+            return ""
+        return TenantEncryption(self.organization).decrypt(bytes(self.token_encrypted))
+
+
+class RemoteSubmission(models.Model):
+    """
+    Einreichung bei einer Verwaltung in einer anderen mandari-Installation (Issue #542).
+
+    Gegenstück zu ``Motion.session_application`` in derselben Installation: die Kennung des Antrags dort, Eingangsnummer
+    und der zuletzt abgerufene, öffentlich zulässige Rückmeldestand (Form der Session-API v1). Inhalte liegen mit dem
+    Mandantenschlüssel der Organisation verschlüsselt (Issue #1695): Adresse, Eingangsnummer, Name der Verwaltung und
+    Stand, gelesen über ``remote_url``, ``reference``, ``tenant_name`` und ``feedback``. ``abgeschlossen`` hält fest,
+    dass der Stand endgültig ist (Beschluss, zurückgenommen, abgelehnt); der Zeitplan
+    ``verwaltung_rueckmeldungen_abrufen`` fragt dann nicht mehr. ``next_sync_at`` hält eine Wartezeit der Gegenstelle
+    (``Retry-After``) ein.
+
+    Ohne Stand (``feedback_at`` leer) ist sie eine Vormerkung: angenommen, aber noch nicht festgehalten. Dafür steht fest,
+    wer eingereicht hat (``eingereicht_von``) und über welche Fassung der Verbindung (``verbunden_am``, Zeitpunkt des
+    Verbindens); nur diese Person hält über dieselbe Fassung fest (``ris_submission``).
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    motion = models.OneToOneField(
+        Motion, on_delete=models.CASCADE, related_name="remote_submission", verbose_name="Dokument"
+    )
+    remote_url_encrypted = EncryptedTextField(verbose_name="Adresse der Installation (verschlüsselt)")
+    application_id = models.UUIDField(unique=True, verbose_name="Antrag in der anderen Installation")
+    reference_encrypted = EncryptedTextField(verbose_name="Eingangsnummer (verschlüsselt)")
+    tenant_name_encrypted = EncryptedTextField(verbose_name="Name der Verwaltung (verschlüsselt)")
+    submitted_at = models.DateTimeField(null=True, blank=True, verbose_name="Eingereicht am")
+    feedback_encrypted = EncryptedTextField(verbose_name="Rückmeldestand (verschlüsselt, JSON)")
+    abgeschlossen = models.BooleanField(default=False, db_default=False, verbose_name="Stand endgültig")
+    feedback_at = models.DateTimeField(null=True, blank=True, verbose_name="Stand abgerufen")
+    next_sync_at = models.DateTimeField(null=True, blank=True, verbose_name="Nächster Abruf frühestens")
+    sync_error = models.CharField(
+        max_length=40, choices=REMOTE_FEHLER_CHOICES, blank=True, verbose_name="Letzte Störung beim Abruf"
+    )
+    eingereicht_von = models.ForeignKey(
+        "tenants.Membership",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Eingereicht von",
+    )
+    verbunden_am = models.DateTimeField(null=True, blank=True, verbose_name="Verbindung beim Einreichen vom")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Einreichung bei einer anderen Installation"
+        verbose_name_plural = "Einreichungen bei anderen Installationen"
+
+    def __str__(self):
+        return f"Einreichung {self.application_id}"
+
+    def get_encryption_organization(self):
+        return self.motion.organization
+
+    @property
+    def remote_url(self) -> str:
+        return self.get_remote_url_decrypted()
+
+    @property
+    def reference(self) -> str:
+        return self.get_reference_decrypted()
+
+    @property
+    def tenant_name(self) -> str:
+        return self.get_tenant_name_decrypted()
+
+    @property
+    def feedback(self) -> dict:
+        """Zuletzt abgerufener Stand (bereinigte Form der Session-API v1); leer, solange es keinen gibt."""
+        roh = self.get_feedback_decrypted()
+        if not roh:
+            return {}
+        daten = json.loads(roh)
+        return daten if isinstance(daten, dict) else {}
+
+    @property
+    def paper_reference(self) -> str:
+        """Drucksachennummer aus dem Stand (nur bei veröffentlichter Vorlage); leer ohne."""
+        paper = self.feedback.get("paper")
+        return str(paper.get("reference") or "") if isinstance(paper, dict) else ""
+
+    def set_feedback(self, daten: dict) -> None:
+        """Stand verschlüsselt setzen (``abgeschlossen`` setzt der Aufrufer)."""
+        self.set_feedback_encrypted(json.dumps(daten, ensure_ascii=False, sort_keys=True) if daten else "")
 
 
 class MotionAdministrationEvent(models.Model):
@@ -2492,7 +3040,7 @@ def _confirmation_nonce() -> str:
     return secrets.token_hex(16)
 
 
-class MotionEmailSubmission(models.Model):
+class MotionEmailSubmission(Mandantenbezug, models.Model):
     """
     Einreichung eines Dokuments per E-Mail an die Verwaltungskontakte (Issue #580).
 
@@ -2500,6 +3048,9 @@ class MotionEmailSubmission(models.Model):
     Mailweg der Organisation an die gewählten Verwaltungskontakte. Festgehalten wird, wer wann
     an wen eingereicht hat; je Empfänger lässt sich der Eingang über einen Link bestätigen.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "motion__organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     motion = models.ForeignKey(
@@ -2514,10 +3065,18 @@ class MotionEmailSubmission(models.Model):
         verbose_name="Eingereicht von",
     )
     # Name und Adresse zum Zeitpunkt der Einreichung (bleiben nach Austritt nachvollziehbar)
-    submitted_by_name = models.CharField(max_length=255, verbose_name="Name der einreichenden Person")
-    submitted_by_email = models.EmailField(blank=True, verbose_name="E-Mail der einreichenden Person")
-    subject = models.CharField(max_length=300, verbose_name="Betreff")
-    attachment_names = models.JSONField(default=list, blank=True, verbose_name="Anhänge")
+    submitted_by_name = VerschluesseltesTextfeld(
+        max_length=255, verbose_name="Name der einreichenden Person", einzeilig=True
+    )
+    submitted_by_email = VerschluesseltesTextfeld(
+        max_length=254,
+        blank=True,
+        verbose_name="E-Mail der einreichenden Person",
+        einzeilig=True,
+        validators=[validate_email],
+    )
+    subject = VerschluesseltesTextfeld(max_length=300, verbose_name="Betreff", einzeilig=True)
+    attachment_names = VerschluesseltesJSONFeld(default=list, blank=True, verbose_name="Anhänge")
     sent_at = models.DateTimeField(default=timezone.now, verbose_name="Versendet am")
 
     class Meta:
@@ -2533,15 +3092,18 @@ class MotionEmailSubmission(models.Model):
         return f"{self.subject} ({self.sent_at:%d.%m.%Y})"
 
 
-class MotionEmailRecipient(models.Model):
+class MotionEmailRecipient(Mandantenbezug, models.Model):
     """Empfänger einer Einreichung per E-Mail – mit Zustellung und Eingangsbestätigung (Issue #580)."""
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "submission__motion__organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     submission = models.ForeignKey(
         MotionEmailSubmission, on_delete=models.CASCADE, related_name="recipients", verbose_name="Einreichung"
     )
-    label = models.CharField(max_length=200, verbose_name="Bezeichnung")
-    email = models.EmailField(verbose_name="E-Mail")
+    label = VerschluesseltesTextfeld(max_length=200, verbose_name="Bezeichnung", einzeilig=True)
+    email = VerschluesseltesTextfeld(max_length=254, verbose_name="E-Mail", einzeilig=True, validators=[validate_email])
     delivered = models.BooleanField(default=False, verbose_name="Versendet")
     # Nur in der Datenbank: Neu setzen macht den Bestätigungslink ungültig
     confirmation_nonce = models.CharField(max_length=32, default=_confirmation_nonce, editable=False)
@@ -2550,7 +3112,8 @@ class MotionEmailRecipient(models.Model):
     class Meta:
         verbose_name = "Empfänger der Einreichung"
         verbose_name_plural = "Empfänger der Einreichung"
-        ordering = ["label", "email"]
+        # Bezeichnung und Adresse sind verschlüsselt (#1695): Listen sortieren nach dem Laden (sortiert())
+        ordering = ["id"]
 
     def __str__(self):
         return f"{self.label} <{self.email}>"

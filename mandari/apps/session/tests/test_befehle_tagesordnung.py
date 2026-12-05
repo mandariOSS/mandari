@@ -26,6 +26,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session import befehle
 from apps.session.befehle import tagesordnung as t
@@ -157,7 +158,13 @@ class TestVorlage:
         assert antwort.status_code == 302
         anzahl = SessionAgendaItem.objects.filter(meeting=welt.sitzung).count() - 2
         assert anzahl > 0 and meldungen[0].startswith(f"{anzahl} Tagesordnungspunkte aus „")
-        eintrag = SessionAuditLog.objects.get(object_id=welt.sitzung.pk, changes__has_key="tagesordnungsvorlage")
+        eintrag = SessionAuditLog.objects.get(
+            pk__in=pks_wo(
+                SessionAuditLog.objects.filter(object_id=welt.sitzung.pk),
+                "changes",
+                lambda w: isinstance(w, dict) and ("tagesordnungsvorlage") in w,
+            )
+        )
         assert eintrag.changes["tops"] == anzahl and eintrag.changes["weg"] == "oberflaeche"
 
     def test_schnittstelle_unbekannte_vorlage_und_sperre(self, welt: Welt) -> None:
@@ -195,7 +202,7 @@ class TestAnlegen:
         )
 
         assert antwort.status_code == 204 and antwort["HX-Refresh"] == "true"
-        neu = SessionAgendaItem.objects.get(meeting=welt.sitzung, name="Verschiedenes")
+        neu = filtern(SessionAgendaItem.objects, meeting=welt.sitzung, name="Verschiedenes").get()
         assert neu.number == "3"
 
     def test_schnittstelle_mit_nachtrag(self, welt: Welt) -> None:
@@ -243,7 +250,7 @@ class TestAnlegen:
             welt.verwaltung, f"{welt.basis}/meetings/{welt.sitzung.pk}/agenda/add/", {"name": "Neu", "is_public": "on"}
         )
         assert antwort.status_code == 302 and meldungen == [protocol_lock.MESSAGE_AGENDA]
-        assert not SessionAgendaItem.objects.filter(name="Neu").exists()
+        assert not filtern(SessionAgendaItem.objects, name="Neu").exists()
 
 
 class TestAendern:

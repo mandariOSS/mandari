@@ -33,6 +33,7 @@ from django.views.generic import (
     UpdateView,
 )
 
+from apps.common.feldverschluesselung import auswahl_sortieren, sortiert, treffer_im_speicher
 from apps.common.params import uuid_param
 from hub.commands.problems import RULE_KIND
 
@@ -179,6 +180,7 @@ class PaperBodyFormMixin:
         field.queryset = body_service.selectable(self.session_tenant, paper.body_id)
         field.required = False
         field.empty_label = "Wie das federführende Gremium"
+        body_service.auswahl_sortieren(field)
         if paper.pk and paper.reference:
             field.disabled = True
             field.help_text = "Fest, seit die Vorlage ihre Nummer hat."
@@ -189,7 +191,7 @@ class PaperBodyFormMixin:
         form = context.get("form")
         if self.body_choice.active and form is not None:
             context["main_organization_groups"] = body_service.group_organizations(
-                form.fields["main_organization"].queryset, self.body_choice
+                sortiert(form.fields["main_organization"].queryset, "name"), self.body_choice
             )
         return context
 
@@ -221,8 +223,7 @@ class PaperListView(BodyFilterMixin, SessionViewMixin, ListView):
         )
 
         # Ö/NÖ: Nichtöffentliche Vorlagen nur für Berechtigte
-        if not self.has_permission("view_non_public_papers"):
-            qs = qs.filter(is_public=True)
+        qs = qs.visible_to(self.session_permissions)
 
         # Körperschaft (Issue #756): Filter und Anzeige erst ab der zweiten aktiven Körperschaft
         if self.body_choice.active:
@@ -262,15 +263,18 @@ class PaperListView(BodyFilterMixin, SessionViewMixin, ListView):
         # Search
         search = self.request.GET.get("q")
         if search:
-            qs = qs.filter(Q(name__icontains=search) | Q(reference__icontains=search) | Q(main_text__icontains=search))
+            # Betreff und Sachverhalt verschlüsselt (#1695): im Speicher gesucht, unter den schon gefilterten Vorlagen
+            qs = qs.filter(
+                Q(reference__icontains=search) | Q(pk__in=treffer_im_speicher(qs, search, "name", "main_text"))
+            )
 
         return qs
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["organizations"] = SessionOrganization.objects.filter(
-            tenant=self.session_tenant, is_active=True
-        ).order_by("name")
+        context["organizations"] = sortiert(
+            SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True), "name"
+        )
         context["paper_types"] = SessionPaper._meta.get_field("paper_type").choices
         context["paper_statuses"] = SessionPaper._meta.get_field("status").choices
 
@@ -298,8 +302,7 @@ class PaperDetailView(SessionViewMixin, DetailView):
     def get_queryset(self):
         qs = super().get_queryset()
         # Ö/NÖ: Nichtöffentliche Vorlagen nur für Berechtigte
-        if not self.has_permission("view_non_public_papers"):
-            qs = qs.filter(is_public=True)
+        qs = qs.visible_to(self.session_permissions)
         return qs.select_related(
             "main_organization",
             "originator_organization",
@@ -328,13 +331,10 @@ class PaperDetailView(SessionViewMixin, DetailView):
                 changes={"umfang": "nichtöffentliche Vorlage"},
             )
 
-        # Files — NÖ-Anlagen nur für Berechtigte sichtbar
+        # Files — NÖ-Anlagen nur für Berechtigte sichtbar (zentrale Prüfung, #773)
         permissions = self.session_permissions
         # Ohne erkannten Text: Die Liste zeigt Name, Art und Größe
-        files = paper.files.defer("text_content").order_by("name")
-        if not self.has_permission("view_non_public_papers"):
-            files = files.filter(is_public=True)
-        context["files"] = list(files)
+        context["files"] = list(paper.files.visible_to(permissions).defer("text_content").order_by("created_at"))
         context["file_can_edit"] = self.has_permission("edit_papers")
         # Festgeschriebener Inhalt: nur noch Ö/NÖ umstellbar – Hochladen, Ersetzen und Löschen lehnen die
         # Datei-Views ab und werden deshalb gar nicht erst angeboten
@@ -384,9 +384,9 @@ class PaperDetailView(SessionViewMixin, DetailView):
         context["consultation_roles"] = SessionConsultation.ROLE_CHOICES
         context["consultation_results"] = SessionConsultation.RESULT_CHOICES
         if context["consultation_can_edit"] or context["consultation_can_schedule"]:
-            context["consultation_organizations"] = SessionOrganization.objects.filter(
-                tenant=self.session_tenant, is_active=True
-            ).order_by("name")
+            context["consultation_organizations"] = sortiert(
+                SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True), "name"
+            )
             # Zielsitzungen: kommende (und kürzlich vergangene) Sitzungen;
             # Ö/NÖ: NÖ-Sitzungen nur für Berechtigte wählbar/sichtbar
             from datetime import timedelta
@@ -396,8 +396,7 @@ class PaperDetailView(SessionViewMixin, DetailView):
                 cancelled=False,
                 start__gte=timezone.now() - timedelta(days=14),
             )
-            if not self.has_permission("view_non_public_meetings"):
-                meetings = meetings.filter(is_public=True)
+            meetings = meetings.visible_to(self.session_permissions)
             # Gemeinsame Sitzungen (Issue #317): auch Stationen weiterer beteiligter Gremien
             context["consultation_meetings"] = (
                 meetings.select_related("organization").prefetch_related("joint_organizations").order_by("start")[:200]
@@ -415,7 +414,7 @@ class PaperDetailView(SessionViewMixin, DetailView):
             context["freigabe"] = four_eyes_service.evaluate(four_eyes_service.PROCESS_PAPER, paper, self.session_user)
 
         # Fassungen (Issue #226): neueste und beschlossene Fassung für die Seitenleiste
-        context.update(paper_version_service.detail_context(paper, context["permission_checker"].permissions))
+        context.update(paper_version_service.detail_context(paper, permissions))
         return context
 
 
@@ -431,8 +430,7 @@ class PaperChildCreateView(SessionViewMixin, View):
 
     def post(self, request, tenant_slug, paper_id):
         qs = SessionPaper.objects.filter(tenant=self.session_tenant)
-        if not self.has_permission("view_non_public_papers"):
-            qs = qs.filter(is_public=True)
+        qs = qs.visible_to(self.session_permissions)
         parent = get_object_or_404(qs, pk=paper_id)
         relation = request.POST.get("relation_type", "")
         ergebnis = ausfuehren(request, vorlagen.UNTERNUMMER, {"paper": str(parent.pk), "relation_type": relation})
@@ -447,6 +445,19 @@ class PaperChildCreateView(SessionViewMixin, View):
             request, f"{label} angelegt – {self.session_tenant.reference_label} {child.display_reference}."
         )
         return redirect("session:paper_edit", tenant_slug=tenant_slug, paper_id=child.id)
+
+
+def _auswahl_des_mandanten(form: Any, tenant: Any) -> None:
+    """Gremien, Urheber und federführendes Amt der Vorlage: nur aktive Einträge des Mandanten (Anlegen, Bearbeiten)."""
+    gremien = SessionOrganization.objects.filter(tenant=tenant, is_active=True)
+    form.fields["main_organization"].queryset = gremien
+    form.fields["originator_organization"].queryset = gremien
+    form.fields["originator_person"].queryset = SessionPerson.objects.filter(tenant=tenant, is_active=True)
+    auswahl_sortieren(form.fields["originator_person"], "family_name", "given_name")  # Namen verschlüsselt
+    form.fields["lead_department"].queryset = gremien.filter(organization_type="department")
+    # Namen verschlüsselt (#1695): Auswahl nach dem Laden sortiert
+    for feld in ("main_organization", "originator_organization", "lead_department"):
+        auswahl_sortieren(form.fields[feld], "name")
 
 
 class PaperCreateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMixin, CreateView):
@@ -484,18 +495,7 @@ class PaperCreateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
 
     def get_form(self, form_class=None):
         form = super().get_form(form_class)
-        form.fields["main_organization"].queryset = SessionOrganization.objects.filter(
-            tenant=self.session_tenant, is_active=True
-        )
-        form.fields["originator_organization"].queryset = SessionOrganization.objects.filter(
-            tenant=self.session_tenant, is_active=True
-        )
-        form.fields["originator_person"].queryset = SessionPerson.objects.filter(
-            tenant=self.session_tenant, is_active=True
-        )
-        form.fields["lead_department"].queryset = SessionOrganization.objects.filter(
-            tenant=self.session_tenant, is_active=True, organization_type="department"
-        )
+        _auswahl_des_mandanten(form, self.session_tenant)
         return self._prepare_body(self._prepare_numbering(form))
 
     def form_valid(self, form):
@@ -527,8 +527,7 @@ class PaperReviewListView(BodyFilterMixin, SessionViewMixin, ListView):
 
     def get_queryset(self):
         qs = super().get_queryset().filter(status="review")
-        if not self.has_permission("view_non_public_papers"):
-            qs = qs.filter(is_public=True)
+        qs = qs.visible_to(self.session_permissions)
         # Körperschaft (Issue #756): Filter und Anzeige erst ab der zweiten aktiven Körperschaft
         if self.body_choice.active:
             qs = self.filter_body(qs).select_related("body")
@@ -580,8 +579,7 @@ class PaperWorkflowView(SessionViewMixin, View):
     def post(self, request, tenant_slug, paper_id, action):
         # Prüfen, Statuswechsel samt Mitzeichnungskette und E-Mails nach dem Festschreiben übernimmt der Befehl
         qs = SessionPaper.objects.filter(tenant=self.session_tenant)
-        if not self.has_permission("view_non_public_papers"):
-            qs = qs.filter(is_public=True)
+        qs = qs.visible_to(self.session_permissions)
         paper = get_object_or_404(qs, pk=paper_id)
         inhalt = {"paper": str(paper.pk)}
         if action == "reject":
@@ -688,26 +686,13 @@ class PaperUpdateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
     def get_queryset(self):
         qs = super().get_queryset()
         # Ö/NÖ: Nichtöffentliche Vorlagen nur für Berechtigte bearbeitbar
-        if not self.has_permission("view_non_public_papers"):
-            qs = qs.filter(is_public=True)
-        return qs
+        return qs.visible_to(self.session_permissions)
 
     def get_form(self, form_class=None):
         form = super().get_form(form_class)
         # Stand vor dem Binden: Das Formular schreibt beim Prüfen in form.instance
         self.content_locked = paper_version_service.content_locked(form.instance)
-        form.fields["main_organization"].queryset = SessionOrganization.objects.filter(
-            tenant=self.session_tenant, is_active=True
-        )
-        form.fields["originator_organization"].queryset = SessionOrganization.objects.filter(
-            tenant=self.session_tenant, is_active=True
-        )
-        form.fields["originator_person"].queryset = SessionPerson.objects.filter(
-            tenant=self.session_tenant, is_active=True
-        )
-        form.fields["lead_department"].queryset = SessionOrganization.objects.filter(
-            tenant=self.session_tenant, is_active=True, organization_type="department"
-        )
+        _auswahl_des_mandanten(form, self.session_tenant)
         return self._prepare_body(self._prepare_numbering(form))
 
     def form_valid(self, form):

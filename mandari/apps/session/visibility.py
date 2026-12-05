@@ -19,14 +19,17 @@ statt über eigene ``is_public``-Bedingungen:
 Für Beziehungen liefern ``meeting_q``, ``agenda_item_q``, ``paper_q`` und ``file_q`` dieselbe
 Bedingung mit Präfix, z. B. ``SessionCosignature.objects.filter(paper_q(permissions, "paper__"))``.
 
-``permissions`` ist die Menge der Rechte einer Person (``SessionPermissionChecker.permissions``).
-Die Basis-Sichtrechte für Sitzungen und Vorlagen prüfen die Views selbst; nur bei Anlagen, deren
-Elternobjekte verschiedene Rechte verlangen, gehören sie zur Regel.
+``permissions`` ist der ``Zugriff`` einer Person (``SessionMixin.session_permissions``, in Befehlen
+``kontext.rechte``) oder eine Menge bisheriger Rechtenamen. Die Regel selbst steht in der zentralen Prüfung
+(``apps.session.rechte.pruefung``, Issue #773); die Bausteine hier reichen nur weiter. Mit einem ``Zugriff`` wirken auch
+Rechte mit Geltungsbereich, mit einer bloßen Menge nur die bisherigen Rechtenamen. Die Basis-Sichtrechte für Sitzungen
+und Vorlagen prüfen die Views selbst, solange sie mandantenweit gelten; nur bei Anlagen, deren Elternobjekte
+verschiedene Rechte verlangen, gehören sie zur Regel.
 
 ``Sicht`` (Issue #565) baut darauf auf: dieselbe Regel für die nichtöffentliche Ausgabe der Schnittstelle (Profil
-Nichtöffentliches von kommParl), erweitert um Rechte mit Geltungsbereich, befristete Zuweisungen und das
+Nichtöffentliches von kommParl) mit denselben Geltungsbereichen wie die Oberfläche, erweitert um das
 Mitwirkungsverbot (``sicht_fuer_person``), und für Dienste, die an einen Mandanten gebunden sind
-(``sicht_fuer_dienst``). Die Oberfläche stellt mit #773 auf dieselbe zentrale Prüfung um.
+(``sicht_fuer_dienst``).
 """
 
 from __future__ import annotations
@@ -40,6 +43,8 @@ from typing import TYPE_CHECKING, Any
 from django.db import models
 from django.db.models import Q
 
+from .rechte.pruefung import als_zugriff, sitzungen_der_gremien_q, vorlagen_der_bereiche_q
+
 if TYPE_CHECKING:
     # Nur für die Typparameter der QuerySets unten (als Zeichenkette, sonst zirkulärer Import)
     from .models import SessionAgendaItem, SessionFile, SessionMeeting, SessionPaper  # noqa: F401
@@ -49,24 +54,23 @@ NON_PUBLIC_PAPERS = "view_non_public_papers"
 
 
 def meeting_q(permissions: Collection[str], prefix: str = "") -> Q:
-    """Sitzungen: nichtöffentliche nur mit dem NÖ-Sichtrecht für Sitzungen."""
-    if NON_PUBLIC_MEETINGS in permissions:
-        return Q()
-    return Q(**{f"{prefix}is_public": True})
+    """Sitzungen: nichtöffentliche nur mit dem NÖ-Sichtrecht für Sitzungen (oder dessen Geltungsbereich)."""
+    return als_zugriff(permissions).sitzung_q(prefix)
 
 
 def agenda_item_q(permissions: Collection[str], prefix: str = "") -> Q:
     """TOPs: nichtöffentliche TOPs und TOPs nichtöffentlicher Sitzungen nur mit dem NÖ-Sichtrecht."""
-    if NON_PUBLIC_MEETINGS in permissions:
-        return Q()
-    return Q(**{f"{prefix}is_public": True, f"{prefix}meeting__is_public": True})
+    return als_zugriff(permissions).top_q(prefix)
 
 
 def paper_q(permissions: Collection[str], prefix: str = "") -> Q:
-    """Vorlagen: nichtöffentliche nur mit dem NÖ-Sichtrecht für Vorlagen."""
-    if NON_PUBLIC_PAPERS in permissions:
-        return Q()
-    return Q(**{f"{prefix}is_public": True})
+    """Vorlagen: nichtöffentliche nur mit dem NÖ-Sichtrecht für Vorlagen (oder dessen Geltungsbereich)."""
+    return als_zugriff(permissions).vorlage_q(prefix)
+
+
+def circular_q(permissions: Collection[str], prefix: str = "") -> Q:
+    """Umlaufverfahren: nichtöffentliche nur mit dem NÖ-Sichtrecht für Sitzungen (oder dessen Geltungsbereich)."""
+    return als_zugriff(permissions).umlauf_q(prefix)
 
 
 def optional(condition: Q, relation: str) -> Q:
@@ -80,58 +84,23 @@ def optional(condition: Q, relation: str) -> Q:
 
 
 def file_q(permissions: Collection[str], prefix: str = "") -> Q:
-    """
-    Anlagen nach der Regel von ``file_service.file_visible``.
-
-    Das Elternobjekt bestimmt das Recht in derselben Reihenfolge wie ``file_service.file_parent``:
-    Vorlage vor TOP vor Sitzung vor eingereichtem Antrag; Anlagen ohne Elternobjekt zählen wie
-    Vorlagen-Anlagen. Anhänge eines Antrags (noch ohne Vorlage) sind intern und nur mit
-    ``view_applications`` sichtbar – unabhängig von ``is_public`` (#584).
-    """
-
-    def cond(**lookups: Any) -> Q:
-        return Q(**{f"{prefix}{key}": value for key, value in lookups.items()})
-
-    parts: list[Q] = []
-    if "view_papers" in permissions:
-        at_paper = cond(paper__isnull=False)
-        orphan = cond(paper__isnull=True, agenda_item__isnull=True, meeting__isnull=True, application__isnull=True)
-        if NON_PUBLIC_PAPERS not in permissions:
-            at_paper &= cond(is_public=True, paper__is_public=True)
-            orphan &= cond(is_public=True)
-        parts += [at_paper, orphan]
-    if "view_meetings" in permissions:
-        at_item = cond(paper__isnull=True, agenda_item__isnull=False)
-        at_meeting = cond(paper__isnull=True, agenda_item__isnull=True, meeting__isnull=False)
-        if NON_PUBLIC_MEETINGS not in permissions:
-            at_item &= cond(is_public=True, agenda_item__is_public=True, agenda_item__meeting__is_public=True)
-            at_meeting &= cond(is_public=True, meeting__is_public=True)
-        parts += [at_item, at_meeting]
-    if "view_applications" in permissions:
-        parts.append(
-            cond(paper__isnull=True, agenda_item__isnull=True, meeting__isnull=True, application__isnull=False)
-        )
-    if not parts:
-        return cond(pk__in=[])
-    result = parts[0]
-    for part in parts[1:]:
-        result |= part
-    return result
+    """Anlagen nach der Regel von ``file_service.file_visible`` (``Zugriff.anlage_q``)."""
+    return als_zugriff(permissions).anlage_q(prefix)
 
 
 def meeting_visible(permissions: Collection[str], meeting: Any) -> bool:
     """Einzelne Sitzung nach :func:`meeting_q` (für bereits geladene Objekte)."""
-    return NON_PUBLIC_MEETINGS in permissions or bool(meeting.is_public)
+    return als_zugriff(permissions).sieht_sitzung(meeting)
 
 
 def agenda_item_visible(permissions: Collection[str], item: Any) -> bool:
     """Einzelner TOP nach :func:`agenda_item_q` (für bereits geladene Objekte)."""
-    return NON_PUBLIC_MEETINGS in permissions or bool(item.is_public and item.meeting.is_public)
+    return als_zugriff(permissions).sieht_top(item)
 
 
 def paper_visible(permissions: Collection[str], paper: Any) -> bool:
     """Einzelne Vorlage nach :func:`paper_q` (für bereits geladene Objekte)."""
-    return NON_PUBLIC_PAPERS in permissions or bool(paper.is_public)
+    return als_zugriff(permissions).sieht_vorlage(paper)
 
 
 def consultation_hidden(permissions: Collection[str], station: Any) -> bool:
@@ -142,9 +111,10 @@ def consultation_hidden(permissions: Collection[str], station: Any) -> bool:
     Von einer solchen Station zeigt die Beratungsfolge ohne NÖ-Sichtrecht nur, dass es sie gibt: weder Sitzung und
     TOP noch Gremium, Rolle und Ergebnis – wie die OParl-Ausgabe und die Rückmeldung an Fraktionen.
     """
+    zugriff = als_zugriff(permissions)
     return bool(
-        (station.agenda_item_id and not agenda_item_visible(permissions, station.agenda_item))
-        or (station.meeting_id and not meeting_visible(permissions, station.meeting))
+        (station.agenda_item_id and not zugriff.sieht_top(station.agenda_item))
+        or (station.meeting_id and not zugriff.sieht_sitzung(station.meeting))
     )
 
 
@@ -228,15 +198,7 @@ class Sicht:
         """Sitzungen, deren nichtöffentliche Inhalte die Sicht zeigt (gleich, ob die Sitzung öffentlich ist)."""
         if self.alle_sitzungen:
             return Q()
-        if not self.sitzung_gremien:
-            return Q(**{f"{prefix}pk__in": []})
-        from .models import SessionMeeting
-
-        gremien = sorted(self.sitzung_gremien)
-        gemeinsam = SessionMeeting.joint_organizations.through.objects.filter(sessionorganization_id__in=gremien)
-        return Q(**{f"{prefix}organization_id__in": gremien}) | Q(
-            **{f"{prefix}pk__in": gemeinsam.values("sessionmeeting_id")}
-        )
+        return sitzungen_der_gremien_q(self.sitzung_gremien, prefix) or Q(**{f"{prefix}pk__in": []})
 
     def meeting_q(self, prefix: str = "") -> Q:
         """Sitzungen der Sicht: öffentliche, nichtöffentliche mit veröffentlichtem Termin und die der NÖ-Rechte."""
@@ -263,21 +225,11 @@ class Sicht:
             kein_arbeitsstand &= ~Q(**{f"{prefix}pk__in": sorted(self.gesperrte_vorlagen)})
         if self.alle_vorlagen:
             return kein_arbeitsstand
-        teile: list[Q] = []
-        if self.vorlage_koerperschaften:
-            teile.append(Q(**{f"{prefix}body_id__in": sorted(self.vorlage_koerperschaften)}))
-        if self.vorlage_aemter:
-            teile.append(Q(**{f"{prefix}lead_department_id__in": sorted(self.vorlage_aemter)}))
-        if self.vorlage_gremien:
-            from .models import SessionConsultation
-
-            beratungen = SessionConsultation.objects.filter(organization_id__in=sorted(self.vorlage_gremien))
-            teile.append(Q(**{f"{prefix}pk__in": beratungen.values("paper_id")}))
-        if not teile:
+        bedingung = vorlagen_der_bereiche_q(
+            self.vorlage_koerperschaften, self.vorlage_aemter, self.vorlage_gremien, prefix
+        )
+        if bedingung is None:
             return Q(**{f"{prefix}pk__in": []})
-        bedingung = teile[0]
-        for teil in teile[1:]:
-            bedingung |= teil
         return bedingung & kein_arbeitsstand
 
     def paper_q(self, prefix: str = "") -> Q:
@@ -373,26 +325,19 @@ def sicht_fuer_person(session_user: Any, *, tag: date | None = None) -> Sicht:
       abgelaufene Zuweisungen wirken nicht)
     - Mitwirkungsverbot: :func:`mitwirkungsverbote` und die dort beratenen Vorlagen (:func:`vorlagen_an_tops`)
     """
-    from .permissions import SessionPermissionChecker
-    from .rechte import aufloesung, katalog
-    from .rechte.bereiche import AMT, GREMIUM, KOERPERSCHAFT, bereich
+    from .rechte import katalog
+    from .rechte.pruefung import zugriff_fuer
 
-    permissions = set(SessionPermissionChecker(session_user).permissions)
-    kontext = aufloesung.zugriffskontext(session_user, tag=tag)
-    permissions |= katalog.haekchen_aus_rechten(kontext.mandantenweit)
-
-    def bereiche(recht: str, grundrecht: str, art: str) -> frozenset[str]:
-        return frozenset(
-            kennung for kennung in kontext.kennungen(recht, art) if kontext.gilt_in(grundrecht, [bereich(art, kennung)])
-        )
-
+    # Dieselben Rechte und Geltungsbereiche wie die zentrale Prüfung der Oberfläche (#773)
+    zugriff = zugriff_fuer(session_user, tag=tag)
+    permissions = set(zugriff) | katalog.haekchen_aus_rechten(zugriff.kontext.mandantenweit)
     gesperrte_tops = mitwirkungsverbote(session_user)
     return Sicht(
         permissions=frozenset(permissions),
-        sitzung_gremien=bereiche("sitzung.noe_sehen", "sitzung.sehen", GREMIUM),
-        vorlage_koerperschaften=bereiche("vorlage.noe_sehen", "vorlage.sehen", KOERPERSCHAFT),
-        vorlage_aemter=bereiche("vorlage.noe_sehen", "vorlage.sehen", AMT),
-        vorlage_gremien=bereiche("vorlage.noe_sehen", "vorlage.sehen", GREMIUM),
+        sitzung_gremien=zugriff.sitzung_gremien,
+        vorlage_koerperschaften=zugriff.vorlage_koerperschaften,
+        vorlage_aemter=zugriff.vorlage_aemter,
+        vorlage_gremien=zugriff.vorlage_gremien,
         gesperrte_tops=gesperrte_tops,
         gesperrte_vorlagen=vorlagen_an_tops(gesperrte_tops),
     )
@@ -406,17 +351,28 @@ def mitwirkungsverbote(session_user: Any) -> frozenset[str]:
     Session verknüpft Konten und Personen noch nicht fest (#761). Als Person des Kontos gilt deshalb jede Person des
     Mandanten mit derselben E-Mail-Adresse (ohne Groß- und Kleinschreibung) und die über ``SessionUser.oparl_person``
     verknüpfte. Die Sperre schränkt nur ein: Mehr Treffer sperren mehr, sie geben nie Zugriff.
+
+    Die Adressen sind verschlüsselt (#1696): Verglichen wird nach dem Entschlüsseln, nur unter den Personen mit einem
+    vermerkten Mitwirkungsverbot. Ist eine Adresse gerade nicht lesbar (Schlüsseltresor), zählt sie als Treffer.
     """
+    from apps.common.feldverschluesselung import Unlesbar
+
     from .models import SessionPerson, SessionVote
 
-    email = str(getattr(session_user.user, "email", "") or "").strip()
-    personen = Q(email__iexact=email) if email else Q(pk__in=[])
+    befangen = SessionVote.objects.filter(vote="excluded", person__tenant_id=session_user.tenant_id)
+    personen = SessionPerson.objects.filter(pk__in=befangen.values("person_id"))
+    konto = getattr(session_user.user, "email", "") or ""
+    email = str(konto).strip().casefold()
+    kandidaten: set[Any] = set()
+    if email or isinstance(konto, Unlesbar):
+        for pk, wert in personen.order_by().values_list("pk", "email"):
+            if isinstance(konto, Unlesbar) or isinstance(wert, Unlesbar) or str(wert or "").strip().casefold() == email:
+                kandidaten.add(pk)
     if session_user.oparl_person_id is not None:
-        personen |= Q(oparl_person_id=session_user.oparl_person_id)
-    kandidaten = SessionPerson.objects.filter(personen, tenant_id=session_user.tenant_id).values("pk")
-    tops = SessionVote.objects.filter(vote="excluded", person_id__in=kandidaten).values_list(
-        "agenda_item_id", flat=True
-    )
+        kandidaten.update(personen.filter(oparl_person_id=session_user.oparl_person_id).values_list("pk", flat=True))
+    if not kandidaten:
+        return frozenset()
+    tops = befangen.filter(person_id__in=kandidaten).values_list("agenda_item_id", flat=True)
     return frozenset(str(pk) for pk in tops)
 
 

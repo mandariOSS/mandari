@@ -41,7 +41,11 @@ def create_organization_with_admin_invitation(
 
     Muss in einer Transaktion laufen; die Mail verschickt erst :func:`send_admin_invitation` nach dem
     Commit. Die Standard-Rollen entstehen per post_save-Signal (``tenants/signals.py``).
+
+    Neue Organisationen starten im neuen Erscheinungsbild von Work (#1773), wie alle bestehenden seit dem 06.10.2026.
+    Der Standard des Modellfelds bleibt „aus“, bis der bisherige Rahmen entfernt ist.
     """
+    organization_fields.setdefault("work_new_design", True)
     organization = Organization.objects.create(**organization_fields)
     admin_role = Role.objects.filter(organization=organization, is_admin=True).order_by("priority").first()
     invitation = UserInvitation.create_for_organization(

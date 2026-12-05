@@ -11,7 +11,7 @@
 {% block work_content %}
 {% include "work/profile/_tabs.html" with active_tab="profile" %}
 
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6" x-data="{ avatarPreview: null }">
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6" x-data="profilBild">
     <!-- Left Column: Avatar & Quick Info -->
     <div class="space-y-4">
         <!-- Avatar Card -->
@@ -22,16 +22,16 @@
                     {% if request.user.avatar %}
                     <img src="{{ request.user.avatar.url }}" alt="Profilbild"
                          class="w-20 h-20 rounded-full object-cover border-2 border-gray-200 dark:border-gray-600"
-                         x-show="!avatarPreview">
+                         x-show="!vorschau">
                     {% else %}
                     <div class="w-20 h-20 rounded-full bg-primary-100 dark:bg-primary-900/40 flex items-center justify-center text-primary-600 dark:text-primary-400 font-bold text-xl border-2 border-primary-200 dark:border-primary-800"
-                         x-show="!avatarPreview">
+                         x-show="!vorschau">
                         {% if request.user.get_initials %}{{ request.user.get_initials }}{% else %}{{ request.user.email|slice:":2"|upper }}{% endif %}
                     </div>
                     {% endif %}
-                    <img :src="avatarPreview" alt="Vorschau"
+                    <img :src="vorschau" alt="Vorschau"
                          class="w-20 h-20 rounded-full object-cover border-2 border-primary-400"
-                         x-show="avatarPreview" x-cloak>
+                         x-show="vorschau" x-cloak>
                 </div>
 
                 <h3 class="text-base font-semibold text-gray-900 dark:text-white leading-tight">
@@ -50,15 +50,7 @@
                         <input type="hidden" name="phone" value="{{ request.user.phone }}">
                         <input type="file" name="avatar" accept="image/jpeg,image/png,image/webp"
                                class="hidden" id="avatar-input"
-                               @change="
-                                   const file = $event.target.files[0];
-                                   if (file) {
-                                       const reader = new FileReader();
-                                       reader.onload = e => avatarPreview = e.target.result;
-                                       reader.readAsDataURL(file);
-                                       $nextTick(() => document.getElementById('avatar-form').submit());
-                                   }
-                               ">
+                               @change="gewaehlt">
                         <button type="button" data-action="click-target" data-target="#avatar-input"
                                 class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-sm font-medium text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors">
                             <i data-lucide="camera" class="w-3.5 h-3.5"></i>
@@ -232,8 +224,8 @@
                     <div class="px-6 py-4 flex items-center justify-between">
                         <dt class="text-sm text-gray-500 dark:text-gray-400">Organisation</dt>
                         <dd class="text-sm font-medium text-gray-900 dark:text-white flex items-center gap-2">
-                            {% if organization.effective_logo %}
-                            <img src="{{ organization.effective_logo.url }}" alt="" class="w-5 h-5 rounded-sm object-contain">
+                            {% if organization.effective_logo_url %}
+                            <img src="{{ organization.effective_logo_url }}" alt="" class="w-5 h-5 rounded-sm object-contain">
                             {% endif %}
                             {{ organization.name }}
                         </dd>

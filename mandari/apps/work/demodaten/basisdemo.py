@@ -17,6 +17,7 @@ from typing import Any, cast
 from django.utils import timezone
 
 from apps.common.demo_daten import DEMO_ANTRAG_SITZBAENKE, DEMO_ANTRAG_TRINKBRUNNEN, demo_ext
+from apps.common.feldverschluesselung import aktualisieren_oder_anlegen
 from apps.tenants.models import Membership, Organization
 from apps.work.meetings.models import AgendaItemNote, AgendaItemPosition, MeetingPreparation
 from apps.work.motions.models import DocumentFolder, FolderGuestShare, Motion
@@ -48,10 +49,12 @@ def musterfraktion_inhalte(
     today = now.date()
 
     # --- Ordner + Gast-Freigabe -----------------------------------
-    folder, _ = DocumentFolder.objects.update_or_create(
+    folder, _ = aktualisieren_oder_anlegen(
+        DocumentFolder.objects,
+        "name",
+        "Öffentliche Unterlagen (Demo)",
         organization=org,
         parent=None,
-        name="Öffentliche Unterlagen (Demo)",
         defaults={"color": "blue", "created_by": vorsitz},
     )
     FolderGuestShare.objects.update_or_create(
@@ -62,9 +65,11 @@ def musterfraktion_inhalte(
     zaehlen("Work: Ordner mit Gast-Freigabe", 1)
 
     # --- Dokumente / Anträge --------------------------------------
-    motion_draft, _ = Motion.objects.update_or_create(
+    motion_draft, _ = aktualisieren_oder_anlegen(
+        Motion.objects,
+        "title",
+        DEMO_ANTRAG_SITZBAENKE,
         organization=org,
-        title=DEMO_ANTRAG_SITZBAENKE,
         defaults={
             "motion_type": "motion",
             "status": "draft",
@@ -84,9 +89,11 @@ def musterfraktion_inhalte(
     )
     motion_draft.save()
 
-    motion_submitted, _ = Motion.objects.update_or_create(
+    motion_submitted, _ = aktualisieren_oder_anlegen(
+        Motion.objects,
+        "title",
+        DEMO_ANTRAG_TRINKBRUNNEN,
         organization=org,
-        title=DEMO_ANTRAG_TRINKBRUNNEN,
         defaults={
             "motion_type": "motion",
             "status": "submitted",
@@ -145,9 +152,11 @@ def musterfraktion_inhalte(
         ),
     ]
     for title, description, status, priority, created_by, assigned_to, due_in in tasks_def:
-        Task.objects.update_or_create(
+        aktualisieren_oder_anlegen(
+            Task.objects,
+            "title",
+            title,
             organization=org,
-            title=title,
             defaults={
                 "description": description,
                 "visibility": "organization",

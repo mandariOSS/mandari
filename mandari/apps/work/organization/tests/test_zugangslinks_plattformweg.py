@@ -167,7 +167,7 @@ def test_einladung_in_kleinschreibung_legt_kein_zweites_konto_an(org: Any, einla
     assert antwort.status_code == 302
     assert antwort["Location"].startswith(reverse("accounts:login"))
 
-    assert list(User.objects.filter(email__iexact="otto.gross@example.org")) == [bestand]
+    assert list(User.objects.mit_email("otto.gross@example.org")) == [bestand]
     bestand.refresh_from_db()
     assert bestand.check_password(BESTANDSPASSWORT)
     assert "_auth_user_id" not in client.session
@@ -192,4 +192,4 @@ def test_registrierung_per_einladung_weist_konto_gleicher_schreibweise_ab(org: A
     assert antwort["Location"].startswith(reverse("accounts:login"))
     bestand.refresh_from_db()
     assert bestand.check_password(BESTANDSPASSWORT)
-    assert User.objects.filter(email__iexact="otto.gross@example.org").count() == 1
+    assert User.objects.mit_email("otto.gross@example.org").count() == 1

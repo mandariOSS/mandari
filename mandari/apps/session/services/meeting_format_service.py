@@ -486,6 +486,7 @@ def committee_kind_overview(tenant: Any) -> CommitteeKindOverview | None:
     ausnimmt. Grundlage der Warnung in den Einstellungen: Ohne Einordnung behandelt die Prüfung einen
     Hauptausschuss mit unauffälligem Namen wie einen gewöhnlichen Fachausschuss.
     """
+    from apps.common.feldverschluesselung import sortiert
     from apps.session.models import SessionOrganization
 
     profile = tenant.state_profile
@@ -497,10 +498,11 @@ def committee_kind_overview(tenant: Any) -> CommitteeKindOverview | None:
         kind_labels=committee_kind_labels(kinds),
         rule_label=profile.get_excluded_committee_rule_display(),
     )
-    organizations = (
-        SessionOrganization.objects.filter(tenant=tenant, is_active=True)
-        .exclude(organization_type__in=[*UNREGULATED_TYPES, "council"])
-        .order_by("name")
+    organizations = sortiert(
+        SessionOrganization.objects.filter(tenant=tenant, is_active=True).exclude(
+            organization_type__in=[*UNREGULATED_TYPES, "council"]
+        ),
+        "name",
     )
     for organization in organizations:
         if organization.committee_kind in kinds:

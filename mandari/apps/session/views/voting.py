@@ -24,6 +24,7 @@ from django.utils import timezone
 from django.views import View
 from django.views.generic import TemplateView
 
+from apps.common.feldverschluesselung import sortiert
 from apps.common.formatting import parse_iso_date
 from apps.common.params import uuid_param
 
@@ -40,7 +41,7 @@ from ..models import (
 from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
 from ..services import attendance_service, participation_service, voting_service
-from ..visibility import meeting_q, paper_visible
+from ..visibility import circular_q, paper_visible
 from .nexturl import safe_next_url
 
 #: Formularfelder der Einzelstimmen (``vote_<Person>``) und der ausdrücklich entfernten Stimmen
@@ -53,7 +54,7 @@ def _circulars(view):
     Umlaufbeschlüsse des Mandanten; nichtöffentliche nur mit dem NÖ-Sichtrecht für Sitzungen –
     für Liste, Detail, Rücklauf und Abschluss gleichermaßen.
     """
-    return SessionCircularResolution.objects.filter(meeting_q(view.session_permissions), tenant=view.session_tenant)
+    return SessionCircularResolution.objects.filter(circular_q(view.session_permissions), tenant=view.session_tenant)
 
 
 def _papers_for_circulars(view):
@@ -68,8 +69,7 @@ def _get_item(view, item_id):
     qs = SessionAgendaItem.objects.filter(meeting__tenant=view.session_tenant).select_related(
         "meeting__organization", "meeting__tenant", "meeting__protocol"
     )
-    if not view.has_permission("view_non_public_meetings"):
-        qs = qs.filter(is_public=True, meeting__is_public=True)
+    qs = qs.visible_to(view.session_permissions)
     return get_object_or_404(qs, pk=item_id)
 
 
@@ -237,9 +237,12 @@ class CircularListView(SessionViewMixin, TemplateView):
             {
                 "circulars": qs[:200],
                 "can_manage": self.has_permission("edit_meetings"),
-                "organizations": SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True)
-                .exclude(organization_type="department")
-                .order_by("name"),
+                "organizations": sortiert(
+                    SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True).exclude(
+                        organization_type="department"
+                    ),
+                    "name",
+                ),
                 "papers": _papers_for_circulars(self).order_by("-created_at")[:100],
                 "today": timezone.localdate(),
             }

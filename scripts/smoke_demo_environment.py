@@ -49,6 +49,7 @@ sys.argv = ["manage.py", "smoke_demo_environment"]
 django.setup()
 
 from apps.common.demo_stadt import FRAKTIONEN, GREMIEN, PERSONEN, demo_umfang, stadtplan  # noqa: E402
+from apps.common.feldverschluesselung import filtern  # noqa: E402
 from apps.common.management.commands.setup_demo_environment import DEMO_USERS, aufbautag  # noqa: E402
 from django.core.management import call_command  # noqa: E402
 from django.test import Client, override_settings  # noqa: E402
@@ -121,8 +122,8 @@ def demo_counts() -> dict:
         "oparl_memberships": OParlMembership.objects.filter(person__body=body).count() if body else 0,
         "work_orgs": Organization.objects.filter(slug="musterfraktion-demo").count(),
         "party_groups": PartyGroup.objects.filter(slug="musterpartei-demo").count(),
-        "users": User.objects.filter(email__endswith="@demo.mandari.de").count(),
-        "demo_users": User.objects.filter(email__in=[u["email"] for u in DEMO_USERS.values()]).count(),
+        "users": filtern(User.objects, email__endswith="@demo.mandari.de").count(),
+        "demo_users": filtern(User.objects, email__in=[u["email"] for u in DEMO_USERS.values()]).count(),
         "memberships": Membership.objects.filter(organization__slug="musterfraktion-demo").count(),
         "folders": DocumentFolder.objects.filter(organization__slug="musterfraktion-demo").count(),
         "guest_shares": FolderGuestShare.objects.filter(folder__organization__slug="musterfraktion-demo").count(),
@@ -289,7 +290,8 @@ if gast:
     check("Gast erreicht Dokumentbereich", resp.status_code == 200, detail=f"status={resp.status_code}")
     shared_motion = Motion.objects.get(organization__slug="musterfraktion-demo", status="submitted")
     gast_membership = Membership.objects.get(
-        organization__slug="musterfraktion-demo", user__email="demo-gast@demo.mandari.de"
+        organization__slug="musterfraktion-demo",
+        user__email_index=User.objects.email_index("demo-gast@demo.mandari.de"),
     )
     check("Gast sieht Dokument über Ordner-Freigabe", shared_motion.get_guest_share_level(gast_membership) == "view")
 
@@ -302,9 +304,9 @@ if verwaltung:
     check("Session-Sitzungsliste rendert", resp.status_code == 200)
     resp = verwaltung.get("/session/stadtverwaltung-musterstadt-demo/papers/")
     check("Session-Vorlagenliste rendert", resp.status_code == 200)
-    past = SessionMeeting.objects.get(
-        tenant__slug="stadtverwaltung-musterstadt-demo", name="Hauptausschuss (Demo, vergangen)"
-    )
+    past = filtern(
+        SessionMeeting.objects, tenant__slug="stadtverwaltung-musterstadt-demo", name="Hauptausschuss (Demo, vergangen)"
+    ).get()
     resp = verwaltung.get(f"/session/stadtverwaltung-musterstadt-demo/meetings/{past.id}/protocol/")
     check("Session-Protokoll (genehmigt) rendert", resp.status_code == 200)
 

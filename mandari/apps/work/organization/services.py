@@ -382,7 +382,7 @@ def resend_invitation(organization: Organization, invitation: UserInvitation) ->
 
 def cancel_invitation(invitation: UserInvitation) -> str:
     """Offene Einladung löschen; liefert die betroffene E-Mail-Adresse."""
-    email = invitation.email
+    email = str(invitation.email)  # verschlüsseltes Feld, im Typ Any
     invitation.delete()
     return email
 
@@ -1451,7 +1451,7 @@ def update_party(organization: Organization, party: CouncilParty, data: PartyInp
 
 def delete_party(party: CouncilParty) -> str:
     """Ratsfraktion löschen; liefert den Namen für die Meldung."""
-    name = party.name
+    name = str(party.name)  # verschlüsseltes Feld, im Typ Any
     schreiben.ratsfraktion_loeschen(party)
     return name
 
@@ -1739,6 +1739,24 @@ def update_two_factor_requirement(organization: Organization, *, required: bool)
         _save_organization(organization, update_fields=["require_2fa"])
 
 
+def update_party_search(organization: Organization, *, listed: bool) -> None:
+    """
+    In der Suche der eigenen Partei auffindbar sein oder nicht (Teilen mit anderen Organisationen, Issue #582).
+
+    Liegt in ``Organization.settings``; gelesen und geschrieben unter Sperre, damit andere Schlüssel der Einstellungen
+    nicht aus einem älteren Stand zurückgeschrieben werden.
+    """
+    from apps.work.motions.organisationsfreigaben import IN_PARTEISUCHE
+
+    with transaction.atomic():
+        frisch = Organization.objects.select_for_update().get(pk=organization.pk)
+        einstellungen = dict(frisch.settings or {})
+        einstellungen[IN_PARTEISUCHE] = bool(listed)
+        frisch.settings = einstellungen
+        _save_organization(frisch, update_fields=["settings"])
+    organization.settings = einstellungen
+
+
 def disconnect_ris(organization: Organization) -> bool:
     """Verbindung zur Verwaltung trennen; ``False``, wenn keine besteht."""
     from apps.work.motions import ris_submission
@@ -1747,7 +1765,9 @@ def disconnect_ris(organization: Organization) -> bool:
     if connection is None:
         return False
     connection.is_active = False
-    connection.save(update_fields=["is_active"])
+    # Der Token einer anderen Installation (Issue #542) wird nicht mehr gebraucht und nicht aufbewahrt
+    connection.token_encrypted = None
+    connection.save(update_fields=["is_active", "token_encrypted"])
     return True
 
 
@@ -2172,7 +2192,7 @@ def delete_role(role: Role) -> str:
             f"Die Rolle '{role.name}' ist noch {member_count} Mitglied(ern) zugewiesen. "
             "Entfernen Sie zuerst die Zuweisungen."
         )
-    name = role.name
+    name = str(role.name)  # verschlüsseltes Feld, im Typ Any
     audit.log_role("delete", role, audit.role_state(role), None)
     role.delete()
     return name
@@ -2238,17 +2258,20 @@ def update_general_settings(
     if secondary_color and HEX_COLOR_RE.match(secondary_color):
         organization.secondary_color = secondary_color
         felder.append("secondary_color")
+    altes_logo = str(organization.logo.name or "")
+    speicher = organization.logo.storage
     if logo is not None:
         _pruefe_bild(logo, "Logo")
-        if organization.logo:
-            organization.logo.delete(save=False)
         organization.logo = logo
-        felder.append("logo")
+        felder += ["logo", "logo_schluessel"]  # das Logo liegt verschlüsselt, sein Datenschlüssel gehört dazu
     if remove_logo and organization.logo:
-        organization.logo.delete(save=False)
-        organization.logo = None
-        felder.append("logo")
+        organization.logo = None  # leert beim Speichern auch den Datenschlüssel
+        felder += ["logo", "logo_schluessel"]
     _save_organization(organization, update_fields=felder)
+    if altes_logo and altes_logo != str(organization.logo.name or ""):
+        # Erst wenn das neue Logo samt Schlüssel gespeichert ist: Scheitert das Verschlüsseln oder die Datenbank,
+        # zeigt die Organisation weiter auf ihr bisheriges Logo
+        transaction.on_commit(lambda: speicher.delete(altes_logo))
 
 
 def update_contact_settings(
@@ -2809,7 +2832,7 @@ def delete_schedule(organization: Organization, membership: Membership, form: Ma
     if not deletion.can_delete(membership):
         raise PermissionDenied(deletion.NOT_ALLOWED)
     schedule = _schedule(organization, form.get("schedule_id"))
-    name = schedule.name
+    name = str(schedule.name)
     try:
         deletion.delete_schedule(schedule, membership, form.get("confirmation", ""))
     except deletion.DeletionNotConfirmedError as exc:

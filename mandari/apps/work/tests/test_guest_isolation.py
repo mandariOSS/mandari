@@ -34,6 +34,7 @@ from django.urls import reverse
 
 import apps.work.urls as work_urls
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import MembershipFactory, OrganizationFactory, UserFactory
 from apps.tenants.models import Membership, Organization, Role, UserInvitation
 from apps.work.meetings.consumers import PreparationConsumer
@@ -547,7 +548,7 @@ def test_guest_invitation_creates_folder_share(guests: Guests) -> None:
         {"email": "ordnergast@example.org", "share_level": "comment", "folders": [str(guests.folder_root.id)]},
     )
     assert response.status_code == 302, f"Einladung: erhalten {response.status_code}"
-    folder_guest = User.objects.filter(email="ordnergast@example.org").first()
+    folder_guest = User.objects.mit_email("ordnergast@example.org").first()
     assert folder_guest is not None, "Gast-User nicht angelegt"
     share = FolderGuestShare.objects.filter(folder=guests.folder_root, user=folder_guest).first()
     assert share is not None and share.level == "comment", "Ordner-Freigabe aus Einladung fehlt oder falsches Level"
@@ -721,7 +722,7 @@ def test_existing_user_can_be_invited_as_guest_elsewhere(guests: Guests) -> None
 @pytest.mark.django_db
 def test_existing_guest_can_accept_regular_invitation(guests: Guests) -> None:
     org_d = _create_org("Fraktion D", "fraktion-d", body=guests.body)
-    member_role_d = Role.objects.filter(organization=org_d, name="Fraktionsmitglied").first()
+    member_role_d = filtern(Role.objects, organization=org_d, name="Fraktionsmitglied").first()
     assert member_role_d is not None
     invitation = UserInvitation.create_for_organization(
         organization=org_d,

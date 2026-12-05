@@ -27,6 +27,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import Resolver404, resolve, reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import verschluesseln
 from apps.common.tests.factories import UserFactory
 from apps.session import rahmen
 from apps.session.models import (
@@ -172,9 +173,10 @@ def _welt_2a(tenant: SessionTenant) -> dict[str, Any]:
     SessionApplication.objects.filter(pk=antrag.pk).update(
         target_organization=rat,
         is_urgent=True,
-        urgency_reason="Frist",
-        co_signers="Fraktion B",
-        processing_notes="Rückfrage",
+        # update() schreibt keinen Klartext in verschlüsselte Felder (#1695)
+        urgency_reason=verschluesseln(tenant, "session.SessionApplication.urgency_reason", "Frist"),
+        co_signers=verschluesseln(tenant, "session.SessionApplication.co_signers", "Fraktion B"),
+        processing_notes=verschluesseln(tenant, "session.SessionApplication.processing_notes", "Rückfrage"),
     )
     _anlage(tenant, "antrag.txt", application=antrag)
     umgewandelt = SessionApplication.objects.create(
@@ -492,7 +494,8 @@ def test_keine_funktion_der_bisherigen_seiten_entfaellt_teil2a() -> None:
     schwaecher: list[str] = []
     gesehen: set[Aktion] = set()
     abgesichert: set[tuple[str, str]] = set()
-    for rolle in [definition["name"] for definition in SessionRole.default_role_definitions().values()]:
+    # Fach- und Kontrollrollen; die Rollen der Verwaltung (#775) mischen nur dieselben Häkchen
+    for rolle in [d["name"] for d in {**SessionRole.BASE_ROLES, **SessionRole.CONTROL_ROLES}.values()]:
         client = _client(tenant, rolle)
         for status in ("draft", "review", "approved"):
             SessionPaper.objects.filter(pk=welt["vorlage_obj"].pk).update(status=status)
@@ -667,7 +670,9 @@ def test_beratungsfolge_nennt_sitzungen_ungekuerzt() -> None:
     tenant = _mandant("lang2a", neu=True)
     welt = _welt_2a(tenant)
     lang = "Sondersitzung des Rates zum Haushalt und zur Mobilität, Teil zwei"
-    SessionMeeting.objects.filter(pk=welt["sitzung_obj"].pk).update(name=lang)
+    SessionMeeting.objects.filter(pk=welt["sitzung_obj"].pk).update(
+        name=verschluesseln(tenant, "session.SessionMeeting.name", lang)
+    )
     html = _client(tenant, "Administrator").get(welt["vorlage"]).content.decode()
     # Hinzufügen und je Station der Beratungsfolge im Rat, die noch keinen TOP hat
     assert html.count(f"{lang}</option>") >= 2

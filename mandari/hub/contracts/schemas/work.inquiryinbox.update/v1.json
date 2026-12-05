@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.inquiryinbox.update:v1",
+  "title": "Eingang für Anfragen einstellen",
+  "description": "Schaltet den Eingang per Weiterleitung für „Anfrage beantworten“ ein oder aus. Beim ersten Einschalten entsteht eine Adresse mit zufälliger Kennung; renew ersetzt sie durch eine neue, die alte gilt dann nicht mehr. Angenommen werden nur Weiterleitungen von Adressen aktiver Mitglieder der Organisation; abgeholt wird per Zeitplan, ohne KI-Aufruf. Ohne eingerichteten Eingang der Installation 422. Die Quittung nennt die Adresse. Recht in der Organisation: Organisationseinstellungen bearbeiten. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "active"
+  ],
+  "properties": {
+    "active": {
+      "title": "Eingeschaltet",
+      "description": "true nimmt Weiterleitungen an, false nicht.",
+      "type": "boolean"
+    },
+    "renew": {
+      "title": "Adresse erneuern",
+      "description": "true vergibt eine neue Kennung; die bisherige Adresse gilt nicht mehr.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "active": true
+    },
+    {
+      "active": true,
+      "renew": true
+    }
+  ]
+}

@@ -7,8 +7,11 @@
  */
 
 import collapse from '@alpinejs/collapse'
+// CSP-Build: wertet Ausdrücke ohne eval aus, damit die Policy ohne 'unsafe-eval' auskommt (#172). Was er nicht
+// ausführen kann, meldet npm run test:alpine-csp; Muster in docs/ENGINEERING_STANDARDS.md, Abschnitt 5.2.
+import Alpine from '@alpinejs/csp'
 import focus from '@alpinejs/focus'
-import Alpine from 'alpinejs'
+import { dokumentRahmen } from '../alpine/dokument-ansicht'
 import {
   documentText,
   kiBewertung,
@@ -25,6 +28,7 @@ import { nachAbmeldungVerdecken } from '../alpine/noe-sichtschutz'
 import { workGruppe, workPerson, workRahmen } from '../alpine/work-rahmen'
 import { installActions } from './actions'
 import { confirmAction, confirmDialog } from './alpine/confirm-dialog'
+import { registriereCspHelfer } from './alpine/csp-helfer'
 import { showToast, toastManager } from './alpine/toast'
 import { alleLoeschen, aufraeumen } from './eingaben-sicherung'
 import { installFormBehaviors } from './form-behaviors'
@@ -70,7 +74,12 @@ window.kiMarkdownHtml = kiMarkdownHtml
 Alpine.plugin(collapse)
 Alpine.plugin(focus)
 
+// Bausteine für Ausdrücke ohne globale Namen und Anweisungsfolgen (CSP-Build, #172)
+registriereCspHelfer(Alpine)
+
 Alpine.data('toastManager', toastManager)
+// Vorschau der Dokumentansicht (Insight, Work): iframe ohne Alpine-Ausdrücke (#172)
+Alpine.data('dokumentRahmen', dokumentRahmen)
 Alpine.data('confirmDialog', confirmDialog)
 // Session RIS: Sitzungscockpit (Issue #140) – das Session-Layout lädt nur dieses Bundle
 Alpine.data('meetingCockpit', meetingCockpit)

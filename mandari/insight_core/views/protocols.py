@@ -6,13 +6,14 @@ Server-Side Rendering mit Django Templates + HTMX.
 """
 
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.views.generic import TemplateView
 
-from ..models import (
-    OParlBody,
-)
+from apps.common.feldverschluesselung import treffer_im_speicher
+from hub.ris import selectors as ris_selectors
+
+from .. import throttle
 from ._helpers import get_active_body
 
 # =============================================================================
@@ -68,7 +69,9 @@ class PublicProtocolListView(TemplateView):
 
         # Get body from URL slug
         body_slug = kwargs.get("body_slug")
-        body = get_object_or_404(OParlBody, slug=body_slug) if body_slug else get_active_body(self.request)
+        body = ris_selectors.body_by_slug(body_slug) if body_slug else get_active_body(self.request)
+        if body_slug and body is None:
+            raise Http404("Kommune nicht gefunden")
 
         if not body:
             context["protocols"] = []
@@ -102,15 +105,21 @@ class PublicProtocolListView(TemplateView):
             .order_by("-start")
         )
 
-        # Filter and search
-        search = self.request.GET.get("q", "").strip()
-        if search:
-            protocols = protocols.filter(Q(title__icontains=search) | Q(description__icontains=search))
-
-        # Year filter
+        # Year filter (vor der Suche: sie entschlüsselt jede verbleibende Zeile)
         year = self.request.GET.get("year")
         if year:
             protocols = protocols.filter(start__year=year)
+
+        # Filter and search
+        search = self.request.GET.get("q", "").strip()
+        if search:
+            if throttle.suche_ip_exceeded(self.request):
+                # Titel und Beschreibung sind verschlüsselt: ohne Suche im Speicher kein Treffer
+                context["suche_gedrosselt"] = True
+                protocols = protocols.none()
+            else:
+                # Titel und Beschreibung sind verschlüsselt (#1695): im Speicher suchen (ohne Anmeldung, gedrosselt)
+                protocols = protocols.filter(pk__in=treffer_im_speicher(protocols, search, "title", "description"))
 
         # Pagination
         paginator = Paginator(protocols, 20)

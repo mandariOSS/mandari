@@ -52,6 +52,10 @@ case "$1" in
     fi
     if [ "$2" = pull ] && [ -n "${FAKE_PULL_SCHEITERT:-}" ]; then exit 1; fi
     ;;
+  exec)
+    # FAKE_DOCTOR_FEHLER: manage.py doctor meldet Fehler (Exit 1)
+    case "$*" in *"manage.py doctor"*) if [ -n "${FAKE_DOCTOR_FEHLER:-}" ]; then echo "FEHLER  Mailversand" ; exit 1; fi ;; esac
+    ;;
   rm)
     # FAKE_RM_FEHLT: Den Container gibt es nicht (wie Docker: Fehler)
     if [ -n "${FAKE_RM_FEHLT:-}" ]; then echo "Error response from daemon: No such container" >&2; exit 1; fi
@@ -313,6 +317,41 @@ def test_rueckfall_setzt_auch_den_worker_zurueck(tmp_path: Path) -> None:
     assert any("compose up -d --no-deps ingestor worker" in z for z in aufrufe)
 
 
+MIT_WEB_PUBLIC = "postgres redis elasticsearch mandari website ingestor caddy web-public"
+
+
+def test_prozessrolle_web_public_tauscht_nach_der_anwendung(tmp_path: Path) -> None:
+    """Issue #1593: web-public (Profil aktiv) wechselt nach der geprüften Anwendung das Image, ohne Profil nie."""
+    rc, aufrufe = _lauf(tmp_path, env_zusatz={"FAKE_SERVICES": MIT_WEB_PUBLIC})
+
+    assert rc == 0, "\n".join(aufrufe)
+    anwendung = _index(aufrufe, "compose up -d --no-deps mandari")
+    portal = _index(aufrufe, "compose up -d --no-deps web-public")
+    website = _index(aufrufe, "compose up -d --no-deps website")
+    assert anwendung < portal < website
+    assert any("inspect" in z and "mandari-web-public" in z for z in aufrufe), "wartet auf seine Gesundheit"
+
+    (tmp_path / "ohne").mkdir()
+    rc, aufrufe = _lauf(tmp_path / "ohne")
+    assert rc == 0
+    assert not any("web-public" in z for z in aufrufe)
+
+
+def test_rueckfall_setzt_auch_web_public_zurueck(tmp_path: Path) -> None:
+    rc, aufrufe = _lauf(tmp_path, args=("--rollback",), env_zusatz={"FAKE_SERVICES": MIT_WEB_PUBLIC})
+
+    assert rc == 0, "\n".join(aufrufe)
+    assert _index(aufrufe, "compose up -d --no-deps mandari") < _index(aufrufe, "compose up -d --no-deps web-public")
+
+
+def test_scheitert_die_anwendung_bleibt_web_public_unberuehrt(tmp_path: Path) -> None:
+    """Wird mandari nicht gesund, bricht das Update ab, bevor web-public das neue Image bekommt."""
+    rc, aufrufe = _lauf(tmp_path, env_zusatz={"FAKE_SERVICES": MIT_WEB_PUBLIC, "FAKE_UNHEALTHY": "1"})
+
+    assert rc != 0
+    assert not any("up -d --no-deps web-public" in z for z in aufrufe), "\n".join(aufrufe)
+
+
 # --- Hinweis auf Zeilen der .env, die nach dem Update gelten (Issue #962) -----------------------------------------
 
 FAKE_DOCKER_UMGEBUNG = """#!/usr/bin/env bash
@@ -370,3 +409,15 @@ def test_ohne_laufende_anwendung_kein_hinweis(tmp_path: Path) -> None:
 
     assert ergebnis.returncode == 0, ergebnis.stderr
     assert ergebnis.stdout.strip() == "fertig"
+
+
+@pytest.mark.parametrize("doctor_fehler", [False, True])
+def test_doctor_am_ende_ein_fehler_kippt_das_update_nicht(tmp_path: Path, doctor_fehler: bool) -> None:
+    """Issue #964: Nach der Verifikation prüft manage.py doctor Konfiguration und Integrationen samt .env-Abgleich."""
+    lauf = _lauf_voll(tmp_path, env_zusatz={"FAKE_DOCTOR_FEHLER": "1"} if doctor_fehler else {})
+
+    assert lauf.rc == 0, lauf.ausgabe
+    doctor = _index(lauf.aufrufe, "manage.py doctor")
+    assert "--env-datei -" in lauf.aufrufe[doctor] and lauf.aufrufe[doctor].startswith("exec -i ")
+    assert doctor > _index(lauf.aufrufe, "migrate --noinput")
+    assert ("doctor meldet Fehler" in lauf.ausgabe) is doctor_fehler

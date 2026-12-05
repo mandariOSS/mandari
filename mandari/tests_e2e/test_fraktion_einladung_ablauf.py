@@ -28,6 +28,7 @@ from django.utils import timezone
 from playwright.sync_api import expect
 from pypdf import PdfReader
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.mail import delivery
 from apps.common.tests.factories import MembershipFactory, UserFactory
 from apps.events.schedule import registry
@@ -147,7 +148,9 @@ def _sitzung_planen(page: Any, goto: Any, fraktion: Fraktion) -> FactionMeeting:
     dialog.get_by_role("button", name="Planen", exact=True).click()
     expect(page.get_by_test_id("fs-vorbereiten")).to_have_attribute("data-modus", "planung")
     wait_for_component(page, "factionDetail")
-    return FactionMeeting.objects.get(organization=fraktion.org, title=TITEL)
+    return FactionMeeting.objects.get(
+        pk__in=pks_wo(FactionMeeting.objects.filter(organization=fraktion.org), "title", lambda w: w == TITEL)
+    )
 
 
 def _top_eintragen(page: Any, feld: str, titel: str) -> None:
@@ -333,7 +336,9 @@ def test_von_der_einladung_bis_zum_protokoll(
     page.wait_for_selector(NOTIZ, timeout=15000)
     meeting.refresh_from_db()
     assert meeting.status == "ongoing"
-    haushalt = FactionAgendaItem.objects.get(meeting=meeting, title=TOP_HAUSHALT)
+    haushalt = FactionAgendaItem.objects.get(
+        pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=meeting), "title", lambda w: w == (TOP_HAUSHALT))
+    )
     oeffnen(page, live_server, fraktion.org, meeting, haushalt)
     page.locator(NOTIZ).click()
     page.keyboard.type(NOTIZTEXT)
@@ -600,7 +605,12 @@ def test_vorschlag_nach_dem_versand(
     _neu_laden(seite)
     wait_for_component(seite, "fsTopEntwurf")
     expect(titel).to_have_value("")
-    assert FactionAgendaItem.objects.get(meeting=meeting, title=TOP_RADWEG).proposal_status == "proposed"
+    assert (
+        FactionAgendaItem.objects.get(
+            pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=meeting), "title", lambda w: w == (TOP_RADWEG))
+        ).proposal_status
+        == "proposed"
+    )
 
     # Verwaltung: auf der ersten Seite der Sitzung, ohne „Bearbeiten“
     page.set_viewport_size(BREIT)
@@ -615,7 +625,12 @@ def test_vorschlag_nach_dem_versand(
     expect(page.get_by_test_id("fs-to-kompakt")).to_contain_text(TOP_RADWEG)
     expect(page.get_by_test_id("fs-info")).to_contain_text("Tagesordnung geändert.")
     expect(page.get_by_test_id("fs-info").get_by_role("button", name="Aktualisierung senden")).to_be_visible()
-    assert FactionAgendaItem.objects.get(meeting=meeting, title=TOP_RADWEG).proposal_status == "active"
+    assert (
+        FactionAgendaItem.objects.get(
+            pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=meeting), "title", lambda w: w == (TOP_RADWEG))
+        ).proposal_status
+        == "active"
+    )
     problems.assert_clean("Vorschlag nach dem Versand")
 
 
@@ -654,7 +669,12 @@ def test_vereidigte_schlagen_nichtoeffentlich_vor(
 
     formular.get_by_role("button", name="Vorschlagen").click()
     expect(seite.get_by_test_id("fs-meine-vorschlaege")).to_contain_text(TOP_RADWEG)
-    assert FactionAgendaItem.objects.get(meeting=meeting, title=TOP_RADWEG).visibility == "internal"
+    assert (
+        FactionAgendaItem.objects.get(
+            pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=meeting), "title", lambda w: w == (TOP_RADWEG))
+        ).visibility
+        == "internal"
+    )
 
     page.set_viewport_size(BREIT)
     login(fraktion.vorsitz.user.email, PASSWORT)

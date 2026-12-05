@@ -482,7 +482,9 @@ def dokumente(org: Any, mitglied: Any, kollegin: Any) -> dict[str, Any]:
 
 def admin_user(org: Any) -> User:
     """Freigaben legt im Szenario die Verwaltung an (sonst bände die Freigabe das Konto der Person)."""
-    return Membership.objects.get(organization=org, user__email="admin@example.org").user
+    return Membership.objects.get(
+        organization=org, user__email_index=User.objects.email_index("admin@example.org")
+    ).user
 
 
 def test_private_dokumente_und_entwuerfe_sind_abgegrenzt(

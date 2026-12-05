@@ -23,6 +23,7 @@ from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import MembershipFactory, RoleFactory, UserFactory
 from apps.tenants.models import Membership, Role
 from apps.work.faction import sitzungsarten
@@ -504,7 +505,7 @@ def test_protokollversand_und_freigabehinweis(
 
     # Freigabe-Hinweis: Vorsitz ohne Rolle „Kernteam“ und ohne faction.manage erfährt nichts von der Sitzung
     vorsitz = make_member(org, ANSICHT, email="vorsitz@example.org")
-    vorsitz_rolle = Role.objects.get(organization=org, name="Fraktionsvorsitz")
+    vorsitz_rolle = filtern(Role.objects, organization=org, name="Fraktionsvorsitz").get()
     vorsitz_rolle.permissions.clear()
     vorsitz.roles.add(vorsitz_rolle)
     mail.outbox.clear()

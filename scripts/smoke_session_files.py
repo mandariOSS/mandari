@@ -64,6 +64,7 @@ from _smoke_db import prepare_database  # noqa: E402
 prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.session.models import (  # noqa: E402
     SessionAuditLog,
     SessionFile,
@@ -142,7 +143,7 @@ resp = clerk.post(
 check("Mehrfach-Upload an Vorlage -> Redirect", resp.status_code == 302, f"got {resp.status_code}")
 check("Zwei Anlagen angelegt", paper.files.count() == 2, f"count={paper.files.count()}")
 
-public_file = paper.files.get(name="gutachten.txt")
+public_file = filtern(paper.files, name="gutachten.txt").get()
 check("Anlage öffentlich gekennzeichnet", public_file.is_public)
 check("Größe erfasst", public_file.size > 0)
 check("MIME-Typ erfasst", public_file.mime_type.startswith("text/"), public_file.mime_type)
@@ -168,7 +169,7 @@ resp = clerk.post(
     },
 )
 check("NÖ-Upload an Sitzung -> Redirect", resp.status_code == 302, f"got {resp.status_code}")
-np_file = meeting.files.get(name="personalie.txt")
+np_file = filtern(meeting.files, name="personalie.txt").get()
 check("Anlage nichtöffentlich gekennzeichnet", not np_file.is_public)
 
 # Validierung: verbotener Typ
@@ -181,7 +182,7 @@ resp = clerk.post(
         "files": [SimpleUploadedFile("malware.exe", b"MZ...", content_type="application/octet-stream")],
     },
 )
-check("Verbotener Dateityp wird abgelehnt", not paper.files.filter(name="malware.exe").exists())
+check("Verbotener Dateityp wird abgelehnt", not filtern(paper.files, name="malware.exe").exists())
 
 # Validierung: zu groß (Limit temporär senken)
 from apps.session.services import file_service  # noqa: E402
@@ -198,7 +199,7 @@ resp = clerk.post(
     },
 )
 file_service.MAX_FILE_SIZE_MB = _orig_max
-check("Zu große Datei wird abgelehnt", not paper.files.filter(name="riesig.txt").exists())
+check("Zu große Datei wird abgelehnt", not filtern(paper.files, name="riesig.txt").exists())
 
 # Virenscan-Hook wird aufgerufen
 scan_calls = []
@@ -237,7 +238,7 @@ resp = viewer.post(
     },
 )
 check("Upload ohne Berechtigung -> 403", resp.status_code == 403, f"got {resp.status_code}")
-check("Upload ohne Berechtigung: keine Anlage angelegt", not paper.files.filter(name="verboten.txt").exists())
+check("Upload ohne Berechtigung: keine Anlage angelegt", not filtern(paper.files, name="verboten.txt").exists())
 
 # =============================================================================
 # Phase B: Zugriffskontrolle Download + Media-Leak
@@ -293,7 +294,13 @@ public_file.refresh_from_db()
 check("Ö -> NÖ umschaltbar", not public_file.is_public)
 check(
     "Audit: Eintrag für Ö/NÖ-Wechsel",
-    SessionAuditLog.objects.filter(object_id=public_file.id, action="update", changes__has_key="is_public").exists(),
+    SessionAuditLog.objects.filter(
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(object_id=public_file.id, action="update"),
+            "changes",
+            lambda w: isinstance(w, dict) and ("is_public") in w,
+        )
+    ).exists(),
 )
 
 resp = clerk.post(f"/session/{tenant.slug}/files/{public_file.id}/update/", {"is_public": "on"})

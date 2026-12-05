@@ -156,8 +156,8 @@ check("Meeting-Edit-View -> Redirect", resp.status_code == 302, f"got {resp.stat
 update_entry = entries(meeting, "update").order_by("-created_at").first()
 check("Audit: update-Eintrag für Sitzung", update_entry is not None)
 check(
-    "Audit: Namensänderung im Diff",
-    update_entry is not None and update_entry.changes.get("name", {}).get("neu") == "Umbenannte Sitzung",
+    "Audit: Namensänderung im Diff (maskiert, der Name ist verschlüsselt)",
+    update_entry is not None and update_entry.changes.get("name", {}).get("neu") == "[verschlüsselt geändert]",
     f"changes={update_entry.changes if update_entry else None}",
 )
 
@@ -169,8 +169,7 @@ paper.resolution_text = "Der Rat möge beschließen."
 paper.save()
 check(
     "Audit: Beschlusstext-Änderung erzeugt Eintrag",
-    entries(paper, "update").filter(changes__has_key="resolution_text").exists()
-    or any("resolution_text" in e.changes for e in entries(paper, "update")),
+    any("resolution_text" in e.changes for e in entries(paper, "update")),
 )
 
 paper.status = "approved"
@@ -204,13 +203,14 @@ person = SessionPerson.objects.create(tenant=tenant, given_name="Erika", family_
 person.set_bank_iban_encrypted("DE89370400440532013000")
 person.save()
 
-iban_entries = [e for e in entries(person) if "bank_iban_encrypted" in e.changes]
+# Seit #1696 im Feld ``iban`` (Personenschlüssel)
+iban_entries = [e for e in entries(person) if "iban" in e.changes]
 check("Audit: IBAN-Änderung erzeugt Eintrag", bool(iban_entries))
 all_changes_text = " ".join(str(e.changes) for e in entries(person))
 check("Audit: IBAN erscheint nirgends im Klartext", "DE89370400440532013000" not in all_changes_text)
 check(
     "Audit: verschlüsselte Felder als maskiert markiert",
-    bool(iban_entries) and iban_entries[0].changes["bank_iban_encrypted"]["neu"] == "[verschlüsselt geändert]",
+    bool(iban_entries) and iban_entries[0].changes["iban"]["neu"] == "[verschlüsselt geändert]",
 )
 
 # =============================================================================

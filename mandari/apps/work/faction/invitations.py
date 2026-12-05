@@ -177,6 +177,11 @@ def dispatches_automatically(meeting, settings: dict | None = None) -> bool:
     return settings["invitation_dispatch"] == "automatic" or meeting.invitation_released_at is not None
 
 
+def _vorstandsrollen(organization) -> list:
+    """Kennungen der Rollen Vorstand/Vorsitz der Organisation (Namen verschlüsselt, #1695: Vergleich nach dem Laden)."""
+    return [rolle.pk for rolle in organization.roles.all() if str(rolle.name) in BOARD_ROLE_NAMES]
+
+
 def get_board_members(organization):
     """
     Aktive Mitglieder der Rollen Vorstand/Vorsitz (Freigabe-Empfänger).
@@ -185,7 +190,7 @@ def get_board_members(organization):
     Mitglieder mit faction.invite als Freigabe-Berechtigte.
     """
     memberships = list(
-        organization.memberships.filter(is_active=True, roles__name__in=BOARD_ROLE_NAMES)
+        organization.memberships.filter(is_active=True, roles__in=_vorstandsrollen(organization))
         .select_related("user")
         .distinct()
     )
@@ -205,7 +210,8 @@ def is_board_member(membership) -> bool:
     """Gehört das Mitglied zu Vorstand/Vorsitz (inkl. stellv. Vorsitz)?"""
     if membership is None or not membership.is_active:
         return False
-    return membership.roles.filter(name__in=BOARD_ROLE_NAMES).exists()
+    # Rollennamen verschlüsselt (#1695): Vergleich nach dem Laden
+    return any(str(rolle.name) in BOARD_ROLE_NAMES for rolle in membership.roles.all())
 
 
 def can_release_invitations(membership) -> bool:
@@ -232,7 +238,9 @@ def can_confirm_attendance(membership) -> bool:
         return False
     if is_board_member(membership):
         return True
-    has_board = membership.organization.memberships.filter(is_active=True, roles__name__in=BOARD_ROLE_NAMES).exists()
+    has_board = membership.organization.memberships.filter(
+        is_active=True, roles__in=_vorstandsrollen(membership.organization)
+    ).exists()
     return not has_board and membership.has_permission("faction.manage")
 
 

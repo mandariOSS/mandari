@@ -28,6 +28,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import pks_wo, verschluesseln
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -102,7 +103,9 @@ class Welt:
             payload["is_public"] = "on"
         response = client.post(f"{self.base}/files/upload/", payload)
         assert response.status_code == 302
-        return SessionFile.objects.filter(tenant=self.tenant, name=name).latest("created_at")
+        return SessionFile.objects.filter(
+            pk__in=pks_wo(SessionFile.objects.filter(tenant=self.tenant), "name", lambda w: w == (name))
+        ).latest("created_at")
 
     def replace(self, client: Client, session_file: SessionFile, name: str, data: bytes) -> Any:
         return client.post(f"{self.base}/files/{session_file.pk}/replace/", {"file": _upload(name, data)})
@@ -443,7 +446,10 @@ class TestBeschlosseneFassung:
         )
         top = SessionAgendaItem.objects.create(meeting=sitzung, number="3", name="Radweg", paper=welt.paper)
         # Das Objekt am TOP ist veraltet; gesichert wird der Stand aus der Datenbank
-        SessionPaper.objects.filter(pk=welt.paper.pk).update(status="scheduled", name="Aktueller Betreff")
+        SessionPaper.objects.filter(pk=welt.paper.pk).update(
+            status="scheduled",
+            name=verschluesseln(welt.paper.tenant, "session.SessionPaper.name", "Aktueller Betreff"),
+        )
         top.vote_result = "approved"
         top.save()
         version = Version.objects.get(paper=welt.paper)
@@ -726,7 +732,10 @@ class TestGespeicherterStand:
         fassung = paper_version_service.snapshot(welt.paper, trigger=Version.TRIGGER_MANUAL)
         gelesen = SessionPaper.objects.select_related("tenant").get(pk=welt.paper.pk)
         # Nach dem Laden stellt jemand die Vorlage auf nichtöffentlich und ändert den Text
-        SessionPaper.objects.filter(pk=welt.paper.pk).update(is_public=False, resolution_text="Anderer Text")
+        SessionPaper.objects.filter(pk=welt.paper.pk).update(
+            is_public=False,
+            resolution_text=verschluesseln(welt.paper.tenant, "session.SessionPaper.resolution_text", "Anderer Text"),
+        )
 
         paper_version_service.restore(gelesen, fassung, user=None)
 
@@ -737,7 +746,12 @@ class TestGespeicherterStand:
     def test_wiederherstellen_nach_vorlegen_wird_abgewiesen(self, welt: Welt) -> None:
         fassung = paper_version_service.snapshot(welt.paper, trigger=Version.TRIGGER_MANUAL)
         gelesen = SessionPaper.objects.select_related("tenant").get(pk=welt.paper.pk)
-        SessionPaper.objects.filter(pk=welt.paper.pk).update(status="review", resolution_text="Vorgelegter Text")
+        SessionPaper.objects.filter(pk=welt.paper.pk).update(
+            status="review",
+            resolution_text=verschluesseln(
+                welt.paper.tenant, "session.SessionPaper.resolution_text", "Vorgelegter Text"
+            ),
+        )
 
         with pytest.raises(paper_version_service.RestoreRefusedError):
             paper_version_service.restore(gelesen, fassung, user=None)

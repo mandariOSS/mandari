@@ -21,6 +21,7 @@ import pytest
 from django.core.cache import cache
 from django.urls import reverse
 
+from apps.common.feldverschluesselung import fuer_update
 from apps.common.ki_anbieter import KiEndpunkt
 from apps.common.models import AISettings
 from apps.common.tests.verbindungsprobe import pool_erschoepft
@@ -273,6 +274,8 @@ def test_ohne_javascript_eigene_seite_get_fuehrt_zur_suche(
 
     seite = client.post(adresse, {"frage": "Welche Sitzungen finden diese Woche statt?"}).content.decode()
     assert "<html" in seite and "Frage an die Ratsdaten" in seite and "Zur Suche" in seite
+    # Im neuen Erscheinungsbild wie die übrigen Seiten (Kopfband, Zahl der Seiten ohne Umstellung: 0, Issue #951)
+    assert 'data-gestaltung="neu"' in seite
 
     zurueck = client.get(adresse)
     assert zurueck.status_code == 302 and zurueck["Location"] == reverse(
@@ -388,11 +391,16 @@ def test_adresse_ausserhalb_der_positivliste_ohne_fragefeld_und_ohne_aufruf(
     org.set_ai_api_key("org-testschluessel-geheim")
     org.save()
     Organization.objects.filter(pk=org.pk).update(
-        ai_provider="eigener",
-        ai_base_url="https://ki.nicht-freigegeben.example/v1",
-        ai_anzeigename="Fremd",
-        ai_verarbeitungsort="unbekannt",
-        ai_model="modell",
+        **fuer_update(
+            org,
+            {
+                "ai_provider": "eigener",
+                "ai_base_url": "https://ki.nicht-freigegeben.example/v1",
+                "ai_anzeigename": "Fremd",
+                "ai_verarbeitungsort": "unbekannt",
+                "ai_model": "modell",
+            },
+        )
     )
     org.refresh_from_db()
     client = client_for(mitglied.user)

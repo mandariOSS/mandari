@@ -1,5 +1,5 @@
 {% extends "session/base_session.html" %}
-{% load befehle %}
+{% load befehle verschluesselung %}
 {% comment %}
 Antrag bearbeiten im neuen Rahmen (Issue #944): Kopfband mit dem Antrag (Eingangsnummer, Titel, Stand als Punkt mit
 Text, Einreicher, Art, Eingang) statt Karte mit Symbolkachel, darunter das Formular in einer ruhigen Spalte: Status mit
@@ -46,7 +46,7 @@ bisherige Seite); Kontext wie ApplicationProcessView (GET und POST mit Fehlern).
         <select name="target_organization" id="id_target_organization"
                 class="w-full h-9 pl-3 pr-8 rounded-md border bg-band-hell text-sm text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600 {% if feld.errors %}border-red-600 dark:border-red-400{% else %}border-gray-300 dark:border-gray-700{% endif %}"{% if feld.errors %} aria-invalid="true" aria-describedby="id_target_organization-error"{% endif %}>
             <option value="">Kein Gremium zugewiesen</option>
-            {% for org in feld.field.queryset %}<option value="{{ org.id }}" {% if feld.value|stringformat:"s" == org.id|stringformat:"s" %}selected{% endif %}>{{ org.name }}</option>{% endfor %}
+            {% for org in feld.field.queryset|sortiert %}<option value="{{ org.id }}" {% if feld.value|stringformat:"s" == org.id|stringformat:"s" %}selected{% endif %}>{{ org.name }}</option>{% endfor %}
         </select>
         {% if feld.errors %}<p id="id_target_organization-error" class="mt-1 text-sm font-medium text-red-700 dark:text-red-400">{{ feld.errors.0 }}</p>{% endif %}
     </div>

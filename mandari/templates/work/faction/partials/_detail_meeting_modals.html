@@ -12,7 +12,7 @@
 <c-ui.alpine-modal show="showProposalModal">
     <form hx-post="{% url 'work:faction_action' org_slug=organization.slug meeting_id=meeting.id %}"
           hx-vals='{"action": "propose"}'
-          @htmx:after-request="if ($event.detail.successful) { showProposalModal = false; }">
+          @htmx:after-request="$event.detail.successful && (showProposalModal = false)">
         {% csrf_token %}
 
         <div class="p-4 border-b border-gray-200 dark:border-gray-700">
@@ -44,7 +44,7 @@
     <form hx-post="{% url 'work:faction_action' org_slug=organization.slug meeting_id=meeting.id %}"
           hx-vals='{"action": "add_attendee"}'
           hx-target="#sidebar-container" hx-swap="innerHTML"
-          @htmx:after-request="if ($event.detail.successful) { showAddAttendeeModal = false; }">
+          @htmx:after-request="$event.detail.successful && (showAddAttendeeModal = false)">
         {% csrf_token %}
 
         <div class="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">

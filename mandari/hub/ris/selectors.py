@@ -44,6 +44,7 @@ from insight_core.models import (
     OParlBodyQuerySet,
     OParlConsultation,
     OParlFile,
+    OParlLegislativeTerm,
     OParlLocation,
     OParlMeeting,
     OParlMembership,
@@ -51,6 +52,7 @@ from insight_core.models import (
     OParlPaper,
     OParlPerson,
     OParlSource,
+    VorgangUrheber,
     withdrawn_q,
 )
 
@@ -73,6 +75,11 @@ def _uuid(value: object) -> uuid.UUID | None:
 # =============================================================================
 # Quellen
 # =============================================================================
+
+
+def anzahl_aktiver_quellen() -> int:
+    """Zahl der aktiven Quellen, die der Ingestor abruft (``manage.py doctor``, Prüfung „Ingestor“)."""
+    return OParlSource.objects.filter(is_active=True).count()
 
 
 def active_source(source_id: object) -> OParlSource | None:
@@ -1539,6 +1546,24 @@ def search_public_papers(
     return vorlagennummer.suchen(found, text, bedingung=woerter)
 
 
+def public_papers_of_originators(
+    bodies: Bodies, organization_ids: Iterable[object], text: str = "", *, limit: int = 8
+) -> list[OParlPaper]:
+    """
+    Nicht gelöschte Vorlagen der Kommunen, die eine der Fraktionen beantragt hat (antragstellende Fraktionen,
+    ``VorgangUrheber``, Issue #1138), neueste zuerst. Mit ``text`` nur solche, deren Name oder Drucksachennummer jedes
+    Wort enthält (Datenbank, wie ``search_public_papers``). Ohne bekannte Fraktion leer.
+    """
+    ids = [pk for pk in (_uuid(value) for value in organization_ids) if pk is not None]
+    if not ids:
+        return []
+    beantragt = VorgangUrheber.objects.filter(paper_id=OuterRef("pk"), organisation_id__in=ids)
+    found = public_papers(bodies).filter(Exists(beantragt))
+    for word in text.split()[:8]:
+        found = found.filter(Q(name__icontains=word) | Q(reference__icontains=word))
+    return list(found.order_by(F("date").desc(nulls_last=True), "-oparl_created")[:limit])
+
+
 @dataclass(frozen=True)
 class ConsultationStep:
     """
@@ -2128,6 +2153,371 @@ def public_person(bodies: Bodies, person_id: object) -> OParlPerson | None:
 
 
 # =============================================================================
+# Bürgerportal: Dienste und Befehle (Issue #1593)
+# =============================================================================
+#
+# Zweiter Schritt der Etappe 7: Auch die Dienste und Befehle des Bürgerportals (Zahlen, Liste der Entscheidungen,
+# Feeds, Sitemaps, Indexierung, Abos, Ratsfragen) lesen nur über die Fassade; K5b ist damit null. Die Abfragen sind
+# unverändert aus den Diensten übernommen. Was das Portal zeigt (Formalien, Gremiengruppen, Abo-Treffer), entscheidet
+# weiter das Portal; hier steht nur, welche Zeilen des Bestands dazu gehören. Ausdrücke für ``annotate`` und
+# ``filter`` beziehen sich über ``OuterRef`` auf die Zeile der äußeren Abfrage.
+
+
+def public_persons(bodies: Bodies | None = None) -> QuerySet[OParlPerson]:
+    """Personen mit laufendem Amt (Issue #1560), die das Portal zeigt; ohne ``bodies`` die aller Kommunen."""
+    from insight_core.services.personen_sichtbarkeit import nur_oeffentliche
+
+    return nur_oeffentliche(OParlPerson.objects.all() if bodies is None else persons(bodies))
+
+
+def existing_persons(bodies: Bodies) -> QuerySet[OParlPerson]:
+    """Nicht gelöschte Personen der Kommunen, auch ohne laufendes Amt (Ratsfragen prüfen das Mandat selbst)."""
+    return persons(bodies).filter(deleted=False)
+
+
+def existing_persons_by_ids(person_ids: Iterable[object]) -> QuerySet[OParlPerson]:
+    """Nicht gelöschte Personen zu den Kennungen, ungültige Kennungen fallen weg."""
+    ids = [pk for pk in (_uuid(value) for value in person_ids) if pk is not None]
+    return OParlPerson.objects.filter(id__in=ids, deleted=False)
+
+
+def person_by_id(person_id: object) -> OParlPerson | None:
+    """Eine Person in jedem Zustand (die Personenseite zeigt Zurückgenommenes selbst als solches an); sonst ``None``."""
+    pk = _uuid(person_id)
+    return OParlPerson.objects.filter(pk=pk).first() if pk else None
+
+
+def body_by_slug(slug: str) -> OParlBody | None:
+    """Eine Kommune in jedem Zustand mit genau diesem Kurznamen (``slug``); sonst ``None``."""
+    return OParlBody.objects.filter(slug=slug).first() if slug else None
+
+
+def existing_meetings_by_ids(meeting_ids: Iterable[object]) -> QuerySet[OParlMeeting]:
+    """Nicht gelöschte Sitzungen zu den Kennungen, ungültige Kennungen fallen weg."""
+    ids = [pk for pk in (_uuid(value) for value in meeting_ids) if pk is not None]
+    return OParlMeeting.objects.filter(id__in=ids, deleted=False)
+
+
+def papers_by_ids(paper_ids: Iterable[object]) -> QuerySet[OParlPaper]:
+    """Vorlagen in jedem Zustand zu den Kennungen (auch gelöschte, zum Prüfen gespeicherter Hinweise)."""
+    ids = [pk for pk in (_uuid(value) for value in paper_ids) if pk is not None]
+    return OParlPaper.objects.filter(pk__in=ids)
+
+
+def papers_with_summary(paper_ids: Iterable[object]) -> QuerySet[OParlPaper]:
+    """Vorlagen zu den Kennungen, die eine gespeicherte Zusammenfassung haben (Vorschau in Listen und Suche)."""
+    ids = [pk for pk in (_uuid(value) for value in paper_ids) if pk is not None]
+    return OParlPaper.objects.filter(pk__in=ids, summary__isnull=False)
+
+
+def public_papers_named_since(bodies: Bodies, text: str, *, since: datetime) -> QuerySet[OParlPaper]:
+    """
+    Nicht gelöschte Vorlagen der Kommunen, die seit ``since`` im Bestand angekommen sind und ``text`` im Namen oder in
+    der Nummer tragen (Stichwort-Abos, wenn der Suchindex nicht erreichbar ist).
+    """
+    return (
+        public_papers(bodies)
+        .filter(created_at__gte=since)
+        .filter(Q(name__icontains=text) | Q(reference__icontains=text))
+    )
+
+
+def listed_body_ids() -> list[uuid.UUID]:
+    """Kennungen der gelisteten Kommunen, nach Kennung sortiert (Sitemaps, IndexNow)."""
+    return list(OParlBody.objects.listed().order_by("id").values_list("id", flat=True))
+
+
+def listed_bodies_with_slug() -> OParlBodyQuerySet:
+    """Gelistete Kommunen mit Kurznamen (``slug``), also mit eigener Stadtseite ``/insight/k/<slug>/``; unsortiert."""
+    return OParlBody.objects.listed().exclude(slug__isnull=True).exclude(slug="")
+
+
+def location_address(external_id: str) -> OParlLocation | None:
+    """Anschrift eines nicht gelöschten Orts zur OParl-Kennung (nur Anschrift, Raum und Beschreibung); sonst ``None``."""
+    if not external_id:
+        return None
+    return (
+        OParlLocation.objects.filter(external_id=external_id, deleted=False)
+        .only("street_address", "postal_code", "locality", "room", "description")
+        .first()
+    )
+
+
+def current_legislative_term_start(body: OParlBody | uuid.UUID, on: date) -> date | None:
+    """
+    Beginn der am Stichtag laufenden Wahlperiode der Kommune: die jüngste nicht gelöschte Wahlperiode mit Beginn
+    spätestens ``on``, eigene und geteilte (``OParlLegislativeTerm.of_body``); ``None`` ohne Angabe. Eine Abfrage.
+    """
+    body_id = body.pk if isinstance(body, OParlBody) else body
+    return (
+        OParlLegislativeTerm.objects.filter(
+            OParlLegislativeTerm.of_body(body_id), deleted=False, start_date__isnull=False, start_date__lte=on
+        )
+        .order_by("-start_date")
+        .values_list("start_date", flat=True)
+        .first()
+    )
+
+
+# -----------------------------------------------------------------------------
+# Zahlen der Startseite und der offenen Zahlen (``/api/stats/``)
+# -----------------------------------------------------------------------------
+
+
+def public_counts_by_body(kind: str) -> dict[str, int]:
+    """
+    Nicht gelöschte Vorlagen (``papers``), Gremien (``organizations``) oder Sitzungen (``meetings``) bzw. Personen mit
+    laufendem Amt (``persons``) je Kommune; Schlüssel ist die Kennung der Kommune als Text. Eine Abfrage über die
+    ganze Tabelle.
+    """
+    bestand: QuerySet[Any]
+    if kind == "persons":
+        bestand = public_persons()
+    elif kind == "papers":
+        bestand = OParlPaper.objects.filter(deleted=False)
+    elif kind == "organizations":
+        bestand = OParlOrganization.objects.filter(deleted=False)
+    elif kind == "meetings":
+        bestand = OParlMeeting.objects.filter(deleted=False)
+    else:
+        raise ValueError(f"Unbekannte Art: {kind}")
+    rows = bestand.values("body").annotate(n=Count("id"))
+    return {str(row["body"]): int(row["n"]) for row in rows}
+
+
+def listed_totals() -> dict[str, int]:
+    """
+    Gremien, Personen mit laufendem Amt, Sitzungen, Vorlagen und Dateien ohne gelöschte, über die Kommunen der
+    Kommunenauswahl: Nicht gelistete (etwa die Demo-Kommune) zählen nicht mit, sonst wiche die Summe von der
+    angezeigten Liste ab.
+    """
+    return {
+        "organizations": OParlOrganization.objects.filter(deleted=False).exclude(body__is_listed=False).count(),
+        "persons": public_persons().exclude(body__is_listed=False).count(),
+        "meetings": OParlMeeting.objects.filter(deleted=False).exclude(body__is_listed=False).count(),
+        "papers": OParlPaper.objects.filter(deleted=False).exclude(body__is_listed=False).count(),
+        "files": OParlFile.objects.filter(deleted=False).exclude(body__is_listed=False).count(),
+    }
+
+
+def body_totals(body: OParlBody) -> dict[str, int]:
+    """Gremien, Personen mit laufendem Amt, Sitzungen, Vorlagen und Dateien einer Kommune, ohne gelöschte."""
+    return {
+        "organizations": OParlOrganization.objects.filter(body=body, deleted=False).count(),
+        "persons": public_persons([body]).count(),
+        "meetings": OParlMeeting.objects.filter(body=body, deleted=False).count(),
+        "papers": OParlPaper.objects.filter(body=body, deleted=False).count(),
+        "files": OParlFile.objects.filter(paper__body=body, deleted=False).count(),
+    }
+
+
+# -----------------------------------------------------------------------------
+# Sitemaps und Indexierung (Issues #914, #1145)
+# -----------------------------------------------------------------------------
+
+
+def has_extracted_text() -> Exists:
+    """Ausdruck je Vorlage: Hat sie eine nicht gelöschte Datei mit ausgelesenem Text?"""
+    return Exists(OParlFile.objects.filter(paper=OuterRef("pk"), deleted=False, text_extraction_status="completed"))
+
+
+def has_current_membership(on: date, *, exclude: Q | None = None) -> Exists:
+    """
+    Ausdruck je Person: Hat sie am Stichtag eine laufende Mitgliedschaft (nicht gelöscht, in einem nicht gelöschten
+    Gremium, ohne Ende oder mit Ende ab ``on``)? ``exclude`` lässt Mitgliedschaften aus, etwa Zugänge zum RIS.
+    """
+    laufende = OParlMembership.objects.filter(
+        Q(end_date__isnull=True) | Q(end_date__gte=on),
+        person=OuterRef("pk"),
+        deleted=False,
+        organization__deleted=False,
+    )
+    if exclude is not None:
+        laufende = laufende.exclude(exclude)
+    return Exists(laufende)
+
+
+# -----------------------------------------------------------------------------
+# Ratsfragen: Mitgliedschaften, die das Portal zeigt
+# -----------------------------------------------------------------------------
+
+
+def visible_memberships() -> QuerySet[OParlMembership]:
+    """
+    Sichtbare Mitgliedschaften: ohne gelöschte Mitgliedschaften und Gremien und ohne von mandari Session
+    zurückgenommene Gremien (Issue #841). Laufzeit und Art des Gremiums prüft der Aufrufer.
+    """
+    return OParlMembership.objects.filter(deleted=False, organization__deleted=False).exclude(
+        withdrawn_q("organization")
+    )
+
+
+def visible_memberships_of(person: OParlPerson | uuid.UUID | OuterRef | None) -> QuerySet[OParlMembership]:
+    """Sichtbare Mitgliedschaften einer Person (Objekt, Kennung oder ``OuterRef("pk")``); ohne Person keine."""
+    return visible_memberships().filter(person=person)
+
+
+def not_withdrawn_entries(kind: str) -> QuerySet[Any]:
+    """
+    Vorlagen (``paper``), Sitzungen (``meeting``), Gremien (``organization``) oder Personen (``person``) ohne das, was
+    mandari Session zurückgenommen hat; in der Quelle gelöschte bleiben (Merkliste des Bürgerportals).
+    """
+    modelle: dict[str, Any] = {
+        "paper": OParlPaper,
+        "meeting": OParlMeeting,
+        "organization": OParlOrganization,
+        "person": OParlPerson,
+    }
+    if kind not in modelle:
+        raise ValueError(f"Unbekannte Art: {kind}")
+    return cast("QuerySet[Any]", modelle[kind].objects.exclude(withdrawn_q()))
+
+
+# -----------------------------------------------------------------------------
+# Beschlüsse: Liste der Entscheidungen (Issue #1270) und Beschluss-Feeds
+# -----------------------------------------------------------------------------
+
+_MEETING_ORGANIZATION = OParlMeeting.organizations.through
+
+
+def public_results_between(body: OParlBody, *, start: datetime, end: datetime) -> QuerySet[OParlAgendaItem]:
+    """
+    Öffentliche, nicht gelöschte Tagesordnungspunkte mit Ergebnis aus nicht gelöschten, nicht abgesagten Sitzungen
+    der Kommune mit Beginn zwischen ``start`` und ``end`` (beide einschließlich), unsortiert. Grundlage der Liste der
+    Entscheidungen; Formalien und Auswahl filtert das Portal.
+    """
+    return (
+        OParlAgendaItem.objects.filter(
+            meeting__body=body,
+            meeting__deleted=False,
+            meeting__cancelled=False,
+            meeting__start__gte=start,
+            meeting__start__lte=end,
+            public=True,
+            deleted=False,
+        )
+        .exclude(result__isnull=True)
+        .exclude(result="")
+    )
+
+
+def public_results_for_feed(
+    body: OParlBody, *, start: datetime, end: datetime, organization: OParlOrganization | None = None
+) -> QuerySet[OParlAgendaItem]:
+    """
+    Öffentliche Tagesordnungspunkte mit Ergebnis in Sitzungen der Kommune mit Beginn zwischen ``start`` und ``end``
+    (beide einschließlich), neueste Sitzung zuerst; ohne gelöschte (und damit ohne von Session zurückgenommene) Punkte
+    und Sitzungen, mit ``organization`` nur dessen Sitzungen. Sitzung und Gremien vorgeladen, ohne Rohdaten.
+    """
+    punkte = OParlAgendaItem.objects.filter(
+        meeting__body=body,
+        meeting__deleted=False,
+        meeting__start__lte=end,
+        meeting__start__gte=start,
+        deleted=False,
+        public=True,
+        result__gt="",
+    )
+    if organization is not None:
+        punkte = punkte.filter(meeting__organizations=organization)
+    return (
+        punkte.select_related("meeting")
+        .prefetch_related("meeting__organizations")
+        .defer("raw_json", "roll_call")
+        .order_by("-meeting__start", "order", "number")
+    )
+
+
+def consults_paper(
+    *, paper_type_regex: str | None = None, paper_ids: QuerySet[Any] | Iterable[object] | None = None
+) -> Exists:
+    """
+    Ausdruck je Tagesordnungspunkt (``OuterRef("external_id")``): Wird dort eine Vorlage beraten, deren Art auf
+    ``paper_type_regex`` passt (ohne Groß-/Kleinschreibung) bzw. die unter ``paper_ids`` ist (Kennungen oder eine
+    Unterabfrage)?
+    """
+    bedingungen: dict[str, Any] = {}
+    if paper_type_regex is not None:
+        bedingungen["paper__paper_type__iregex"] = paper_type_regex
+    if paper_ids is not None:
+        bedingungen["paper_id__in"] = paper_ids
+    return Exists(OParlConsultation.objects.filter(agenda_item_external_id=OuterRef("external_id"), **bedingungen))
+
+
+def meeting_ids_of_organizations(organization_ids: Iterable[object]) -> QuerySet[Any]:
+    """Unterabfrage: Kennungen der Sitzungen, an denen eines der Gremien beteiligt ist (für ``meeting_id__in``)."""
+    return _MEETING_ORGANIZATION.objects.filter(oparlorganization_id__in=list(organization_ids)).values(
+        "oparlmeeting_id"
+    )
+
+
+def organization_ids_meeting_between(body: OParlBody, *, start: datetime, end: datetime) -> set[uuid.UUID]:
+    """Kennungen der Gremien mit einer nicht gelöschten Sitzung der Kommune zwischen ``start`` und ``end``. Eine Abfrage."""
+    return set(
+        _MEETING_ORGANIZATION.objects.filter(
+            oparlmeeting__body=body,
+            oparlmeeting__deleted=False,
+            oparlmeeting__start__gte=start,
+            oparlmeeting__start__lte=end,
+        )
+        .values_list("oparlorganization_id", flat=True)
+        .distinct()
+    )
+
+
+def organization_ids_of_meetings(meeting_ids: Iterable[object]) -> list[tuple[uuid.UUID, uuid.UUID]]:
+    """Paare (Sitzung, Gremium) für die Sitzungen, in der Reihenfolge der Datenbank. Eine Abfrage."""
+    return list(
+        _MEETING_ORGANIZATION.objects.filter(oparlmeeting_id__in=list(meeting_ids)).values_list(
+            "oparlmeeting_id", "oparlorganization_id"
+        )
+    )
+
+
+def meetings_of_agenda_items(agenda_items: QuerySet[OParlAgendaItem]) -> QuerySet[OParlMeeting]:
+    """Sitzungen der Punkte, neueste zuerst, nur mit Kennung, Beginn und Name (zum Blättern nach Sitzungen)."""
+    return (
+        OParlMeeting.objects.filter(pk__in=agenda_items.values("meeting_id"))
+        .order_by("-start", "pk")
+        .only("id", "start", "name")
+    )
+
+
+def paper_rows_of_agenda_items(external_ids: Iterable[str]) -> dict[str, list[dict[str, Any]]]:
+    """
+    Beratene Vorlagen je Tagesordnungspunkt (OParl-Kennung) als Zeilen mit ``paper_id``, Name, Nummer, Art, Kennung
+    der Quelle und übergeordneter Vorlage (``paper__raw_json__superordinatedPaper``): wie die Sitzungsseite
+    (``papers_of_agenda_items``) ohne zurückgenommene Beratungen und Vorlagen, Bezug nur innerhalb der Quelle, je
+    Punkt nach Nummer und jede Vorlage einmal. Eine Abfrage; Punkte ohne Vorlage fehlen.
+    """
+    kennungen = [kennung for kennung in external_ids if kennung]
+    if not kennungen:
+        return {}
+    zeilen = (
+        OParlConsultation.objects.filter(agenda_item_external_id__in=kennungen, paper__isnull=False)
+        .filter(consultation_agenda_item_in_source())
+        .exclude(withdrawn_q())
+        .exclude(withdrawn_q("paper"))
+        .order_by("paper__reference", "paper__name", "paper_id")
+        .values(
+            "agenda_item_external_id",
+            "paper_id",
+            "paper__name",
+            "paper__reference",
+            "paper__paper_type",
+            "paper__external_id",
+            "paper__raw_json__superordinatedPaper",
+        )
+    )
+    je_punkt: dict[str, list[dict[str, Any]]] = {}
+    for zeile in zeilen:
+        liste = je_punkt.setdefault(zeile["agenda_item_external_id"] or "", [])
+        if all(v["paper_id"] != zeile["paper_id"] for v in liste):
+            liste.append(dict(zeile))
+    return je_punkt
+
+
+# =============================================================================
 # Work: Recherche, Sitzungsvorbereitung und Gremien der Mitglieder (Issue #1590)
 # =============================================================================
 #
@@ -2172,6 +2562,15 @@ def consultations_of_agenda_items(external_ids: Iterable[str]) -> QuerySet[OParl
     return OParlConsultation.objects.filter(agenda_item_external_id__in=list(external_ids), paper__isnull=False).filter(
         consultation_agenda_item_in_source()
     )
+
+
+def first_consultation_of_agenda_item(external_id: str) -> OParlConsultation | None:
+    """
+    Erste Beratung mit Vorlage unter einem Tagesordnungspunkt (kleinste Kennung), Vorlage mitgeladen. Dieselbe
+    Reihenfolge wie ``preparation_papers_of_agenda_items``: Die Diskussion eines TOPs hängt an der Vorlage, die die Seite
+    zuerst zeigt (Issue #1697).
+    """
+    return consultations_of_agenda_items([external_id]).select_related("paper").order_by("pk").first()
 
 
 def consultations_at_other_agenda_items(
@@ -2358,7 +2757,9 @@ def preparation_papers_of_agenda_items(agenda_items: list[OParlAgendaItem]) -> d
     counts = consultation_counts(paper_ids)
 
     papers_by_ext_id: dict[str, list[OParlPaper]] = {}
-    for consultation in consultations:
+    # Feste Reihenfolge wie ``get_primary_paper_for_item`` (work.meetings.selectors): zuerst Beratungen unter dem
+    # Punkt, je nach Kennung. Die erste Vorlage ist dann dieselbe, an die die Diskussion des TOPs hängt (Issue #1697)
+    for consultation in sorted(consultations, key=lambda c: (not c.agenda_item_external_id, c.pk)):
         if not consultation.paper:
             continue
         if consultation.agenda_item_external_id:

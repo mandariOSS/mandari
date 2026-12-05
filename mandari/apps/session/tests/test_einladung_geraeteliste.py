@@ -48,7 +48,7 @@ def _annehmen(einladung: SessionInvitation) -> Client:
 def test_sitzung_aus_der_einladung_steht_in_der_geraeteliste(einladung: SessionInvitation) -> None:
     client = _annehmen(einladung)
 
-    konto = User.objects.get(email="neu@example.org")
+    konto = User.objects.mit_email("neu@example.org").get()
     assert list(UserSession.objects.filter(user=konto).values_list("session_key", flat=True)) == [
         client.session.session_key
     ]
@@ -56,7 +56,7 @@ def test_sitzung_aus_der_einladung_steht_in_der_geraeteliste(einladung: SessionI
 
 def test_sitzung_aus_der_einladung_laesst_sich_beenden(einladung: SessionInvitation) -> None:
     client = _annehmen(einladung)
-    konto = User.objects.get(email="neu@example.org")
+    konto = User.objects.mit_email("neu@example.org").get()
 
     assert SessionService.revoke_session(konto, str(client.session.session_key))
 

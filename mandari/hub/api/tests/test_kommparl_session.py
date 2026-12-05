@@ -12,7 +12,7 @@ Objekte aus Session – nur Öffentliches.
 from __future__ import annotations
 
 import json
-from datetime import date, timedelta
+from datetime import UTC, date, timedelta
 from typing import Any, cast
 
 import pytest
@@ -21,7 +21,10 @@ from django.test import Client, override_settings
 from django.utils import timezone
 from mandari_oparl.ids import canonical_id
 
+from apps.common.feldverschluesselung import verschluesseln
 from apps.common.models import IdentifierBase
+from apps.events.models import Event
+from apps.session import hub_events
 from apps.session.models import (
     SessionAgendaItem,
     SessionMeeting,
@@ -176,3 +179,126 @@ def test_aeltere_form_abgekuendigt(welt: dict[str, Any]) -> None:
         assert antwort["Link"] == f'<{BASIS}body/{neu}/>; rel="successor-version"'
     # Inhalt der älteren Form unverändert
     assert set(_json(f"{BASIS}body/changes/")["links"]) == {"self", "next", "snapshot"}
+
+
+# =============================================================================
+# Profile Änderungsfeed und Snapshot: nur mit Ereignissen von Session (Issue #1229)
+# =============================================================================
+
+
+def test_profile_nur_wenn_session_ihre_aenderungen_meldet(welt: dict[str, Any], settings: Any) -> None:
+    """Ohne Ereignisse von Session (oder nur im Schattenbetrieb) fehlen ihre Änderungen im Feed nicht sicher."""
+    settings.SESSION_EVENTS = "aktiv"
+    assert _json(BASIS)["kommparl:conformsTo"] == [
+        kommparl.VERSION,
+        kommparl.PROFILE_CHANGES,
+        kommparl.PROFILE_SNAPSHOT,
+    ]
+    tenant = welt["tenant"]
+    for modus in ("schatten", "aus"):
+        tenant.hub_events = modus
+        tenant.save(update_fields=["hub_events"])
+        cache.clear()
+        assert _json(BASIS)["kommparl:conformsTo"] == [kommparl.VERSION], modus
+
+
+def test_modified_nur_mit_oeffentlicher_aenderung(welt: dict[str, Any], settings: Any) -> None:
+    """
+    Profil Änderungsfeed: Jede Änderung von ``modified`` hat einen Eintrag. Eine erfasste Änderung, die nicht öffentlich
+    ist (Sachverhalt, den die Schnittstelle nicht ausgibt), lässt ``modified`` stehen; eine öffentliche ändert es und meldet die Vorlage. Eine
+    Änderung ohne Erfassung (Verwaltung, Wartung) zeigt sich wie bisher über ``updated_at``: Der Abgleich in den
+    RIS-Bestand liest nach ``modified`` und verpasst sie so nicht.
+    """
+    settings.SESSION_EVENTS = "aktiv"
+    tenant, vorlage = welt["tenant"], welt["paper"]
+    frueher = timezone.now() - timedelta(days=3)
+    SessionPaper.objects.filter(pk=vorlage.pk).update(updated_at=frueher)
+    adresse = f"{BASIS}paper/{vorlage.pk}/"
+    vorher = _json(adresse)["modified"]
+    assert vorher == frueher.astimezone(UTC).replace(microsecond=0).isoformat()
+    kennung = canonical_id(adresse)
+
+    # Erfasst, nicht öffentlich: modified bleibt, auch bei einer zweiten solchen Änderung
+    for notiz in ("Rückfrage beim Fachamt", "Antwort liegt vor"):
+        vorlage.refresh_from_db()
+        with hub_events.track(tenant) as tracked:
+            tracked.paper(vorlage)
+            vorlage.main_text = notiz
+            vorlage.save()
+        cache.clear()
+        assert SessionPaper.objects.get(pk=vorlage.pk).updated_at > frueher
+        assert _json(adresse)["modified"] == vorher
+    assert not Event.objects.filter(aggregate_id=kennung, visibility="oeffentlich").exists()
+    # Die Zeitfilter der Liste finden die Vorlage weiter (``updated_at`` ist nie älter als ``modified``)
+    liste = _json(f"{BASIS}papers/", modified_since=(frueher - timedelta(seconds=1)).isoformat())
+    assert adresse in [objekt["id"] for objekt in liste["data"]]
+
+    # Erfasst und öffentlich: gemeldet, modified ändert sich
+    vorlage.refresh_from_db()
+    with hub_events.track(tenant) as tracked:
+        tracked.paper(vorlage)
+        vorlage.name = "Radweg Nord"
+        vorlage.save()
+    cache.clear()
+    (gemeldet,) = Event.objects.filter(aggregate_id=kennung, visibility="oeffentlich")
+    assert gemeldet.type == "ris.paper.changed"
+    oeffentlich = _json(adresse)["modified"]
+    assert oeffentlich != vorher
+    assert SessionPaper.objects.get(pk=vorlage.pk).nonpublic_updated_at is None
+
+    # Ohne Erfassung (etwa im Admin): wie bisher updated_at
+    SessionPaper.objects.filter(pk=vorlage.pk).update(
+        main_text=verschluesseln(vorlage.tenant, "session.SessionPaper.main_text", "intern")
+    )
+    vorlage.refresh_from_db()
+    vorlage.main_text = "im Admin geändert"
+    vorlage.save()
+    cache.clear()
+    assert (
+        _json(adresse)["modified"]
+        == SessionPaper.objects.get(pk=vorlage.pk).updated_at.astimezone(UTC).replace(microsecond=0).isoformat()
+    )
+
+    # Ohne Ereignisse von Session: immer updated_at
+    vorlage.refresh_from_db()
+    with hub_events.track(tenant) as tracked:
+        tracked.paper(vorlage)
+        vorlage.main_text = "noch eine Notiz"
+        vorlage.save()
+    tenant.hub_events = "aus"
+    tenant.save(update_fields=["hub_events"])
+    cache.clear()
+    assert (
+        _json(adresse)["modified"]
+        == SessionPaper.objects.get(pk=vorlage.pk).updated_at.astimezone(UTC).replace(microsecond=0).isoformat()
+    )
+
+
+def test_erweiterungen_des_tops_melden_ihn(welt: dict[str, Any], settings: Any) -> None:
+    """
+    Summen bei „zur Kenntnis genommen“ haben kein Abstimmungsereignis; die Schnittstelle gibt sie aber aus
+    (``mandari:vote``). Ihre Änderung meldet den TOP öffentlich, und ``modified`` rückt vor (Issue #1229).
+    """
+    settings.SESSION_EVENTS = "aktiv"
+    tenant, sitzung = welt["tenant"], welt["meeting"]
+    punkt = SessionAgendaItem.objects.get(meeting=sitzung, number="1")
+    frueher = timezone.now() - timedelta(days=3)
+    SessionAgendaItem.objects.filter(pk=punkt.pk).update(
+        vote_result="noted", voting_method="show_of_hands", votes_yes=5, votes_no=0, votes_abstain=0, updated_at=frueher
+    )
+    adresse = f"{BASIS}agendaitem/{punkt.pk}/"
+    vorher = _json(adresse)
+    assert vorher["mandari:vote"]["yes"] == 5
+
+    punkt.refresh_from_db()
+    with hub_events.track(tenant) as tracked:
+        tracked.agenda(sitzung)
+        punkt.votes_yes = 7
+        punkt.save()
+    cache.clear()
+
+    nachher = _json(adresse)
+    assert nachher["mandari:vote"]["yes"] == 7
+    assert nachher["modified"] != vorher["modified"]
+    (gemeldet,) = Event.objects.filter(aggregate_id=canonical_id(adresse), visibility="oeffentlich")
+    assert (gemeldet.type, gemeldet.payload["changed"]) == ("ris.agendaitem.changed", ["mandari_vote"])

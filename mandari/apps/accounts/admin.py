@@ -15,14 +15,16 @@ Dieses Admin dient nur zur:
 4. Staff/Superuser-Verwaltung für System-Admins
 """
 
+from typing import Any
+
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.forms import UserChangeForm, UserCreationForm
 from unfold.admin import ModelAdmin
 
-from apps.common.admin_mixins import ImmutableAdminMixin, ReadOnlyAdminMixin
+from apps.common.admin_mixins import GeheimtextNichtSortierbarMixin, ImmutableAdminMixin, ReadOnlyAdminMixin
 
-from .models import LoginAttempt, SecurityAuditLog, User
+from .models import LoginAttempt, OAuthTokenUse, SecurityAuditLog, User
 
 
 class GDPRUserCreationForm(UserCreationForm):
@@ -48,7 +50,7 @@ class GDPRUserChangeForm(UserChangeForm):
 
 
 @admin.register(User)
-class UserAdmin(BaseUserAdmin, ModelAdmin):
+class UserAdmin(GeheimtextNichtSortierbarMixin, BaseUserAdmin, ModelAdmin):
     """
     DSGVO-konformer User-Admin.
 
@@ -79,8 +81,15 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
         "date_joined",
     )
     list_filter = ("is_staff", "is_superuser", "is_active")
-    search_fields = ("email", "first_name", "last_name")
-    ordering = ("email",)
+    # Adresse und Namen sind verschlüsselt (#1696): gesucht wird nach der genauen Adresse über den Blind-Index
+    search_fields = ("email",)
+    ordering = ("-date_joined",)
+
+    def get_search_results(self, request: Any, queryset: Any, search_term: str) -> tuple[Any, bool]:
+        begriff = search_term.strip()
+        if not begriff:
+            return queryset, False
+        return queryset.filter(email_index=User.objects.email_index(begriff)), False
 
     # Kein Zugriff auf sensible Felder
     readonly_fields = ("date_joined", "last_login_info", "membership_info")
@@ -262,6 +271,38 @@ class SecurityAuditLogAdmin(ImmutableAdminMixin, ModelAdmin):
         "entry_hash",
     )
     ordering = ("-created_at",)
+
+
+@admin.register(OAuthTokenUse)
+class OAuthTokenUseAdmin(ImmutableAdminMixin, ModelAdmin):
+    """
+    Prüfprotokoll je Token (Issue #1591, ``apps/accounts/oidc/usage.py``), nur lesend.
+
+    Ein Eintrag je Aufruf der Schnittstelle mit einem Access-Token; Suche nach Client-ID, Token-Kennung oder Kette
+    zeigt alles, was ein Token bzw. eine Anmeldung getan hat. Gelöscht wird nur nach Frist
+    (``manage.py oidc_zugriffe_aufraeumen``).
+    """
+
+    list_display = ("created", "client_id", "user", "method", "path", "status", "token_id")
+    # Ohne Filter nach Status oder Methode: Diese Filter läsen bei jedem Aufruf alle Werte der ganzen Tabelle
+    list_filter = ("created",)
+    search_fields = ("client_id", "=token_id", "=chain", "path", "ip_address")
+    date_hierarchy = "created"
+    readonly_fields = (
+        "created",
+        "application",
+        "client_id",
+        "user",
+        "token_id",
+        "chain",
+        "method",
+        "path",
+        "status",
+        "scopes",
+        "ip_address",
+    )
+    list_select_related = ("user",)
+    ordering = ("-created",)
 
 
 # ============================================================================

@@ -38,6 +38,7 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.common.demo_daten import (
     DEMO_EMAIL_DOMAIN,
     DEMO_ORG_SLUG,
@@ -67,6 +68,7 @@ from apps.common.demo_stadt import (
     stabil,
     stadtplan,
 )
+from apps.common.feldverschluesselung import erster_mit, filtern, pks_mit
 from hub.ris import selectors as ris
 
 if TYPE_CHECKING:
@@ -210,7 +212,9 @@ class Command(BaseCommand):
 
         self.nutzer: dict[str, SessionUser] = {}
         for key in ("verwaltung", "sachbearbeitung", "protokoll"):
-            zugang = SessionUser.objects.filter(tenant=self.mandant, user__email=DEMO_USERS[key]["email"]).first()
+            zugang = SessionUser.objects.filter(
+                tenant=self.mandant, user__email_index=User.objects.email_index(DEMO_USERS[key]["email"])
+            ).first()
             if zugang is None:
                 raise CommandError(
                     f"Demo-Nutzer {DEMO_USERS[key]['email']} fehlt im Mandanten {DEMO_SESSION_SLUG} – "
@@ -227,7 +231,7 @@ class Command(BaseCommand):
         from apps.session.models import SessionAgendaItem, SessionApplication, SessionMeeting, SessionPaper
         from apps.session.services import protocol_lock
 
-        sitzungen = SessionMeeting.objects.filter(tenant=self.mandant, name__regex=BESTAND_SITZUNG_RE)
+        sitzungen = filtern(SessionMeeting.objects.filter(tenant=self.mandant), name__regex=BESTAND_SITZUNG_RE)
         # Die Niederschriften des Bestands sind genehmigt und damit gesperrt (Issue #318); das Neuanlegen der Demo ist
         # Datenpflege und löscht die Sitzungen ausdrücklich mit (Sperre bei Sammel-Löschen, Issue #427)
         with ExitStack() as erlaubt:
@@ -235,19 +239,20 @@ class Command(BaseCommand):
                 erlaubt.enter_context(protocol_lock.permit(pk))
             sitzungen.delete()
         titel = self._titel()
-        vorlagen = SessionPaper.objects.filter(tenant=self.mandant, name__in=titel, reference__regex=BESTAND_NUMMER_RE)
+        vorlagen = filtern(
+            SessionPaper.objects.filter(tenant=self.mandant, reference__regex=BESTAND_NUMMER_RE), name__in=titel
+        )
         # Angehängte TOPs in den Sitzungen der Basisdemo (kommend, nicht gesperrt)
         SessionAgendaItem.objects.filter(meeting__tenant=self.mandant, paper__in=vorlagen).delete()
         vorlagen.delete()
-        SessionApplication.objects.filter(
-            tenant=self.mandant, title__in=titel, reference__regex=BESTAND_NUMMER_RE
-        ).delete()
+        antraege = SessionApplication.objects.filter(tenant=self.mandant, reference__regex=BESTAND_NUMMER_RE)
+        SessionApplication.objects.filter(pk__in=pks_mit(antraege, "title", titel)).delete()
 
     def _organisation(self, name: str, **felder: Any) -> SessionOrganization:
         """Gremium, Fraktion oder Amt über den Namen holen oder anlegen; bestehende bleiben unverändert."""
         from apps.session.models import SessionOrganization
 
-        org = SessionOrganization.objects.filter(tenant=self.mandant, name=name).first()
+        org = erster_mit(SessionOrganization.objects.filter(tenant=self.mandant), "name", name)
         if org is not None:
             return org
         insight_key = felder.pop("insight_key", None)
@@ -301,7 +306,8 @@ class Command(BaseCommand):
             )
         )
         self.personen: dict[str, SessionPerson] = {
-            p.email: p for p in SessionPerson.objects.filter(tenant=self.mandant, email__in=[k.email for k in PERSONEN])
+            p.email: p
+            for p in filtern(SessionPerson.objects.filter(tenant=self.mandant), email__in=[k.email for k in PERSONEN])
         }
         for idx, person in enumerate(PERSONEN):
             if person.basis and person.email in self.personen:
@@ -507,9 +513,9 @@ class Command(BaseCommand):
         for sitzung in self.plan.sitzungen:
             gremium = GREMIUM[sitzung.gremium]
             if sitzung.basis and sitzung.key in BASIS_SITZUNG_SESSION:
-                vorhanden = SessionMeeting.objects.filter(
-                    tenant=self.mandant, name=BASIS_SITZUNG_SESSION[sitzung.key]
-                ).first()
+                vorhanden = erster_mit(
+                    SessionMeeting.objects.filter(tenant=self.mandant), "name", BASIS_SITZUNG_SESSION[sitzung.key]
+                )
                 if vorhanden is not None:
                     ergebnis.append(_Sitzung(sitzung, vorhanden, list(sitzung.tops), neu=False))
                 continue

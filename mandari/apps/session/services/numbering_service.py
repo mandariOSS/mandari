@@ -41,6 +41,8 @@ from typing import TYPE_CHECKING, Any, cast
 from django.db import transaction
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import fuer_update
+
 if TYPE_CHECKING:
     from apps.session.models import SessionBody, SessionNumberRange, SessionPaper, SessionTenant
 
@@ -472,9 +474,11 @@ def apply_preset(tenant: SessionTenant, key: str) -> list[SessionNumberRange]:
         SessionNumberRange.objects.filter(tenant=tenant, body__isnull=True).exclude(
             pk__in=[r.pk for r in aktiv]
         ).update(is_active=False)
+        # Bezeichnung verschlüsselt (#1695): ``fuer_update`` schreibt den Geheimtext und setzt sie an der Instanz
         SessionTenantModel = type(tenant)
-        SessionTenantModel.objects.filter(pk=tenant.pk).update(reference_label=preset.reference_label)
-        tenant.reference_label = preset.reference_label
+        SessionTenantModel.objects.filter(pk=tenant.pk).update(
+            **fuer_update(tenant, {"reference_label": preset.reference_label})
+        )
     return aktiv
 
 

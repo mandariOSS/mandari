@@ -2,8 +2,8 @@
 {% load static %}
 
 {% block title %}{% firstof seo.title paper.reference paper.titel_oeffentlich %}{% endblock %}
-{# Ohne Zusatz: Der Titel nennt die Kommune schon, die Marke steht in og:site_name (Issue #939) #}
-{% block title_suffix %}{% endblock %}
+{# Kurzer Zusatz „ | mandari“, wo er in die 70 Zeichen passt (Issue #1309); der Titel nennt die Kommune schon (#939) #}
+{% block title_suffix %}{% include "partials/titel_marke.html" %}{% endblock %}
 
 {% block extra_head %}
 {% if paper_locations or plan_areas %}
@@ -73,6 +73,8 @@
             <p class="mt-3 text-gray-700 dark:text-gray-300">Zu diesem Vorgang sind keine Dokumente veröffentlicht.</p>
             {% endif %}
         </section>
+
+        {% if aehnliche_vorgaenge %}{% include "pages/papers/_aehnliche.html" %}{% endif %}
 
     </div>
 

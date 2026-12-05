@@ -19,6 +19,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from apps.accounts.models import EmailVerificationToken, TwoFactorDevice, User, UserSession
+from apps.common.feldverschluesselung import erster_mit, filtern, sortiert, treffer_im_speicher
 from apps.tenants.models import (
     AdministrationContact,
     CouncilParty,
@@ -42,9 +43,7 @@ if TYPE_CHECKING:
         FolderGuestShare,
         Motion,
         MotionShare,
-        MotionTemplate,
         MotionType,
-        OrganizationLetterhead,
     )
     from insight_core.models import OParlBody, OParlOrganization, OParlPerson
 
@@ -85,19 +84,20 @@ def attach(obj: object, **attrs: Any) -> None:
 # ---------------------------------------------------------------------------
 
 
-def roles_for_organization(organization: Organization) -> QuerySet[Role]:
-    """Rollen der Organisation alphabetisch."""
-    return Role.objects.filter(organization=organization).order_by("name")
+def roles_for_organization(organization: Organization) -> list[Role]:
+    """Rollen der Organisation alphabetisch (Namen verschlüsselt, #1695: sortiert im Speicher)."""
+    return sortiert(Role.objects.filter(organization=organization), "name")
 
 
-def roles_with_member_count(organization: Organization) -> QuerySet[Role]:
-    """Rollen mit Berechtigungen und Mitgliederzahl für die Rollenverwaltung."""
-    return (
+def roles_with_member_count(organization: Organization) -> list[Role]:
+    """Rollen mit Berechtigungen und Mitgliederzahl für die Rollenverwaltung, nach Priorität und Name."""
+    rollen = (
         Role.objects.filter(organization=organization)
         .prefetch_related("permissions")
         .annotate(member_count=Count("memberships"))
-        .order_by("-priority", "name")
     )
+    # Namen verschlüsselt (#1695): sortiert im Speicher
+    return sorted(rollen, key=lambda rolle: (-rolle.priority, str(rolle.name).casefold()))
 
 
 @dataclass(frozen=True)
@@ -140,7 +140,7 @@ def letterhead_overview(organization: Organization) -> dict[str, Any]:
 
     primary_letterhead = (
         OrganizationLetterhead.objects.filter(organization=organization, is_active=True)
-        .order_by("-is_default", "name")
+        .order_by("-is_default", "created_at")
         .first()
     )
     if primary_letterhead is None:
@@ -159,10 +159,11 @@ def get_role_or_404(organization: Organization, role_id: Any) -> Role:
 
 def role_name_exists(organization: Organization, name: str, *, exclude_id: Any = None) -> bool:
     """Gibt es bereits eine Rolle mit diesem Namen (optional ohne eine bestimmte Rolle)?"""
-    queryset = Role.objects.filter(organization=organization, name=name)
+    queryset = Role.objects.filter(organization=organization)
     if exclude_id is not None:
         queryset = queryset.exclude(id=exclude_id)
-    return queryset.exists()
+    # Namen verschlüsselt (#1695): Vergleich nach dem Laden
+    return erster_mit(queryset, "name", name) is not None
 
 
 def roles_by_ids(organization: Organization, role_ids: list[str]) -> QuerySet[Role]:
@@ -236,7 +237,7 @@ def active_members(organization: Organization) -> QuerySet[Membership]:
         Membership.objects.filter(organization=organization, is_active=True, is_guest=False)
         .select_related("user")
         .prefetch_related("roles")
-        .order_by("user__first_name", "user__last_name")
+        .order_by("user__date_joined")  # Namen sind verschlüsselt (#1696): Anzeigen sortieren nach dem Laden
     )
 
 
@@ -267,10 +268,10 @@ def guests_with_share_counts(organization: Organization) -> list[Membership]:
     """Aktive Gäste mit Anzahl freigegebener Dokumente und Ordner (``shared_document_count`` u. a.)."""
     from apps.work.motions.models import FolderGuestShare, MotionShare
 
-    guests = list(
-        Membership.objects.filter(organization=organization, is_active=True, is_guest=True)
-        .select_related("user")
-        .order_by("user__first_name", "user__last_name")
+    guests = sortiert(
+        Membership.objects.filter(organization=organization, is_active=True, is_guest=True).select_related("user"),
+        "user__first_name",
+        "user__last_name",
     )
     user_ids = [g.user_id for g in guests]
     doc_counts = dict(
@@ -377,8 +378,8 @@ def find_user_by_email(email: str) -> User | None:
     So findet eine Einladung an ``otto.gross@…`` auch das Konto ``Otto.Gross@…`` und legt kein zweites
     an. Gibt es (aus der Zeit vor dieser Regel) mehrere Schreibweisen, gilt die exakte, sonst die älteste.
     """
-    konten = User.objects.filter(email__iexact=email)
-    return konten.filter(email=email).first() or konten.order_by("date_joined").first()
+    # Über den Blind-Index der Adresse (#1696); Schreibvarianten ohne Index wie bei der Anmeldung
+    return cast(User | None, User.objects.find_by_email(email))
 
 
 def admin_members(organization: Organization, *, exclude: Membership) -> list[Membership]:
@@ -392,7 +393,7 @@ def available_deputies(organization: Organization, membership: Membership) -> Qu
         Membership.objects.filter(organization=organization, is_active=True, is_guest=False)
         .exclude(id=membership.id)
         .select_related("user")
-        .order_by("user__first_name", "user__last_name")
+        .order_by("user__date_joined")  # Namen sind verschlüsselt (#1696)
     )
 
 
@@ -407,16 +408,15 @@ def team_members(organization: Organization, search_query: str) -> QuerySet[Memb
         Membership.objects.filter(organization=organization, is_active=True)
         .select_related("user")
         .prefetch_related("roles", "oparl_committees")
-        .order_by("user__last_name", "user__first_name")
+        .order_by("user__date_joined")
     )
     if search_query:
-        # Ohne gespeicherte Angabe gilt der Standard „zeigen“; ein verneinter Vergleich träfe diese Konten nicht
+        # Namen und Adresse sind verschlüsselt (#1696): im Speicher suchen. Ohne gespeicherte Angabe gilt der Standard
+        # „zeigen“; ein verneinter Vergleich träfe diese Konten nicht
         shows_email = Q(user__settings__profile__show_email__isnull=True) | Q(user__settings__profile__show_email=True)
-        members = members.filter(
-            Q(user__first_name__icontains=search_query)
-            | Q(user__last_name__icontains=search_query)
-            | (Q(user__email__icontains=search_query) & shows_email)
-        )
+        nach_namen = treffer_im_speicher(members, search_query, "user__first_name", "user__last_name")
+        nach_adresse = treffer_im_speicher(members.filter(shows_email), search_query, "user__email")
+        members = members.filter(pk__in=[*nach_namen, *nach_adresse])
     return members
 
 
@@ -698,8 +698,12 @@ def pending_invitations(organization: Organization) -> QuerySet[UserInvitation]:
 
 def find_pending_invitation(organization: Organization, email: str) -> UserInvitation | None:
     """Offene, nicht abgelaufene Einladung für eine E-Mail-Adresse."""
-    return UserInvitation.objects.filter(
-        organization=organization, email=email, accepted_at__isnull=True, expires_at__gt=timezone.now()
+    # Adresse verschlüsselt (#1695): Vergleich nach dem Laden
+    return filtern(
+        UserInvitation.objects.filter(
+            organization=organization, accepted_at__isnull=True, expires_at__gt=timezone.now()
+        ),
+        email=email,
     ).first()
 
 
@@ -768,9 +772,10 @@ def change_request_form_context(organization: Organization, membership: Membersh
 # ---------------------------------------------------------------------------
 
 
-def council_parties(organization: Organization) -> QuerySet[CouncilParty]:
-    """Ratsfraktionen der Organisation in Koalitionsreihenfolge."""
-    return CouncilParty.objects.filter(organization=organization).order_by("coalition_order", "name")
+def council_parties(organization: Organization) -> list[CouncilParty]:
+    """Ratsfraktionen der Organisation in Koalitionsreihenfolge, dann nach Name (verschlüsselt, #1695: im Speicher)."""
+    parteien = CouncilParty.objects.filter(organization=organization)
+    return sorted(parteien, key=lambda partei: (partei.coalition_order, str(partei.name).casefold()))
 
 
 def admin_contacts(organization: Organization) -> QuerySet[AdministrationContact]:
@@ -785,10 +790,11 @@ def find_party(organization: Organization, party_id: Any) -> CouncilParty | None
 
 def party_short_name_exists(organization: Organization, short_name: str, *, exclude_id: Any = None) -> bool:
     """Ist der Kurzname in der Organisation bereits vergeben?"""
-    queryset = CouncilParty.objects.filter(organization=organization, short_name=short_name)
+    queryset = CouncilParty.objects.filter(organization=organization)
     if exclude_id is not None:
         queryset = queryset.exclude(id=exclude_id)
-    return queryset.exists()
+    # Kurznamen verschlüsselt (#1695): Vergleich nach dem Laden
+    return erster_mit(queryset, "short_name", short_name) is not None
 
 
 # ---------------------------------------------------------------------------
@@ -1102,21 +1108,18 @@ def document_settings_context(organization: Organization) -> dict[str, Any]:
     from apps.work.motions.models import MotionTemplate, MotionType, OrganizationLetterhead
 
     motion_types: QuerySet[MotionType] = MotionType.objects.filter(organization=organization).order_by(
-        "sort_order", "name"
+        "sort_order", "created_at"
     )
-    templates: QuerySet[MotionTemplate] = (
-        MotionTemplate.objects.filter(organization=organization).select_related("motion_type").order_by("name")
-    )
-    letterheads: QuerySet[OrganizationLetterhead] = OrganizationLetterhead.objects.filter(
-        organization=organization
-    ).order_by("name")
+    # Namen sind verschlüsselt (#1695): sortiert wird nach dem Laden
+    templates = sortiert(MotionTemplate.objects.filter(organization=organization).select_related("motion_type"), "name")
+    letterheads = sortiert(OrganizationLetterhead.objects.filter(organization=organization), "name")
     return {
         "motion_types": motion_types,
         "templates": templates,
         "letterheads": letterheads,
         "type_count": motion_types.count(),
-        "template_count": templates.count(),
-        "letterhead_count": letterheads.count(),
+        "template_count": len(templates),
+        "letterhead_count": len(letterheads),
     }
 
 
@@ -1131,9 +1134,22 @@ def submitted_applications(organization: Organization) -> QuerySet[SessionApplic
     )
 
 
-def registration_roles(organization: Organization) -> QuerySet[Role]:
+def remote_submissions(organization: Organization) -> QuerySet[Any]:
+    """Einreichungen bei einer Verwaltung in einer anderen Installation (Issue #542), neueste zuerst, max. 20."""
+    from apps.work.motions.models import RemoteSubmission
+
+    return (
+        RemoteSubmission.objects.filter(motion__organization=organization)
+        .select_related("motion__organization")
+        .order_by("-submitted_at")[:20]
+    )
+
+
+def registration_roles(organization: Organization) -> list[Role]:
     """Rollen für das Standardrollen-Dropdown der Selbstregistrierung (nie Administrator-Rollen)."""
-    return organization.roles.exclude(is_admin=True).order_by("priority", "name")
+    rollen = organization.roles.exclude(is_admin=True)
+    # Namen verschlüsselt (#1695): sortiert im Speicher
+    return sorted(rollen, key=lambda rolle: (rolle.priority, str(rolle.name).casefold()))
 
 
 def find_role(organization: Organization, role_id: Any) -> Role | None:

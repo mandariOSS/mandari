@@ -18,6 +18,7 @@ from django.http import Http404
 from apps.common.demo import ist_demo
 from apps.common.mixins import HTMXMixin
 from apps.common.params import without_nul
+from apps.session.rechte.pruefung import Zugriff, zugriff_fuer
 
 USER_TENANTS_MAX_AGE = 600
 USER_TENANTS_SESSION_KEY = "session_user_tenants"
@@ -141,10 +142,10 @@ def role_permissions(session_user: Any) -> set[str]:
 
 
 def is_admin_user(session_user: Any) -> bool:
-    """Hat die Person eine Administrator-Rolle? (nutzt vorgeladene Rollen)"""
-    if not session_user:
-        return False
-    return any(role.is_admin for role in session_user.roles.all())
+    """Hat die Person eine Administrator-Rolle? (nutzt vorgeladene Rollen; ``rechte.rollen.ist_administration``)"""
+    from apps.session.rechte.rollen import ist_administration
+
+    return ist_administration(session_user)
 
 
 def grantable_permissions(session_user: Any) -> set[str]:
@@ -232,6 +233,14 @@ class SessionPermissionChecker:
         return self.session_user.roles.filter(is_admin=True).exists()
 
     @property
+    def schaltet_geltungsbereich(self) -> bool:
+        """
+        Schalter „Rechte mit Geltungsbereich“ (Issue #775): nur die Administration des Mandanten. Die Administrator-
+        Vollmacht ist eine Eigenschaft der Rolle, kein Katalogrecht; deshalb hier an der zentralen Stelle.
+        """
+        return is_admin_user(self.session_user)
+
+    @property
     def sieht_betriebshinweise(self) -> bool:
         """
         Befehle für den Betrieb auf Seiten der Verwaltung (Issue #745): nur für die Administration des Mandanten und
@@ -256,13 +265,18 @@ class SessionMixin(LoginRequiredMixin):
 
     session_tenant = None
     session_user = None
-    _session_permissions = None
+    _session_permissions: Zugriff | None = None
 
     @property
-    def session_permissions(self) -> set[str]:
-        """Rechte der angemeldeten Person, einmal je Anfrage berechnet – Grundlage für ``visible_to()``."""
+    def session_permissions(self) -> Zugriff:
+        """
+        Zugriff der angemeldeten Person, einmal je Anfrage berechnet – Grundlage für ``visible_to()`` und ``darf()``.
+
+        Als Menge die bisherigen Rechtenamen (``SessionPermissionChecker``), dazu der Zugriffskontext mit den
+        Geltungsbereichen (``apps.session.rechte.pruefung``, Issue #773).
+        """
         if self._session_permissions is None:
-            self._session_permissions = SessionPermissionChecker(self.session_user).permissions
+            self._session_permissions = zugriff_fuer(self.session_user)
         return self._session_permissions
 
     def dispatch(self, request, *args, **kwargs):
@@ -340,14 +354,14 @@ class SessionMixin(LoginRequiredMixin):
             from apps.session.models import SessionPaper
 
             review_qs = SessionPaper.objects.filter(tenant=self.session_tenant, status="review")
-            context["papers_review_count"] = review_qs.visible_to(checker.permissions).count()
+            context["papers_review_count"] = review_qs.visible_to(self.session_permissions).count()
 
         # Arbeitsvorrat-Badge (Issue #81): offene Mitzeichnungen der eigenen Ämter
         if checker.has_permission("view_papers"):
             from apps.session.services import cosign_service
 
             context["cosign_count"] = cosign_service.my_pending_cosignatures(
-                self.session_user, checker.permissions
+                self.session_user, self.session_permissions
             ).count()
 
         from apps.session.rahmen import OFFENE_ANTRAEGE, neues_design, rahmen_kontext

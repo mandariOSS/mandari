@@ -21,6 +21,7 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.accounts.oidc.models import OAuthAccessToken, OAuthApplication
 from apps.accounts.tests import oidc_hilfen as h
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionApplication,
@@ -97,7 +98,7 @@ def get(pfad: str, raw: str) -> Any:
 
 class TestImNamenEinerPerson:
     def test_nie_nichtoeffentliches_auch_mit_allen_rechten(self, tenant: SessionTenant, app: OAuthApplication) -> None:
-        geheim = SessionMeeting.objects.get(tenant=tenant, name="GEHEIM")
+        geheim = filtern(SessionMeeting.objects, tenant=tenant, name="GEHEIM").get()
         cast(Any, geheim).set_internal_notes_encrypted("INTERNE-NOTIZ")
         geheim.save()
         raw = h.access_token(app, person(tenant, **ALLE_RECHTE))

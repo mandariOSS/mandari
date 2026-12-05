@@ -29,13 +29,13 @@
                 <div class="shrink-0">
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Logo</label>
                     <div class="relative w-32 h-32 rounded-xl border-2 border-dashed border-gray-300 dark:border-gray-600 flex items-center justify-center overflow-hidden bg-gray-50 dark:bg-gray-900 cursor-pointer hover:border-primary-400 transition-colors"
-                         @click="if(!removeLogo) $refs.logoInput.click()">
+                         @click="dateiWaehlen">
                         <!-- New file preview -->
                         <img :src="previewUrl" alt="Logo-Vorschau" class="w-full h-full object-cover"
                              x-show="previewUrl" x-cloak>
                         <!-- Existing logo -->
                         {% if organization.logo %}
-                        <img src="{{ organization.logo.url }}" alt="Logo" class="w-full h-full object-cover"
+                        <img src="{{ organization.logo_url }}" alt="Logo" class="w-full h-full object-cover"
                              x-show="!previewUrl && !removeLogo">
                         {% endif %}
                         <!-- Empty placeholder -->
@@ -49,7 +49,7 @@
                     <input type="hidden" name="remove_logo" :value="removeLogo ? '1' : ''">
                     {% if organization.logo %}
                     <div class="mt-2">
-                        <button type="button" @click="removeLogo = !removeLogo; if(removeLogo) { previewUrl = ''; $refs.logoInput.value = ''; }"
+                        <button type="button" @click="entfernenUmschalten"
                                 class="flex items-center gap-1.5 text-sm cursor-pointer hover:underline"
                                 :class="removeLogo ? 'text-primary-600 dark:text-primary-400' : 'text-red-600 dark:text-red-400'">
                             <i data-lucide="undo-2" class="w-3.5 h-3.5" x-show="removeLogo" x-cloak></i>
@@ -115,7 +115,7 @@
         <div class="flex flex-col md:flex-row gap-6">
             <div class="shrink-0">
                 {% if organization.logo %}
-                <img src="{{ organization.logo.url }}" alt="Logo" class="w-32 h-32 rounded-xl object-cover border border-gray-200 dark:border-gray-700">
+                <img src="{{ organization.logo_url }}" alt="Logo" class="w-32 h-32 rounded-xl object-cover border border-gray-200 dark:border-gray-700">
                 {% else %}
                 <div class="w-32 h-32 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
                     <i data-lucide="building-2" class="w-10 h-10 text-gray-300 dark:text-gray-600"></i>
@@ -243,6 +243,10 @@
             {% if organization.require_2fa %}Für alle Mitglieder verpflichtend.{% else %}Für Mitglieder ohne Verwaltungsrechte empfohlen, aber freiwillig.{% endif %}
         </p>
         {% endif %}
+        <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">
+            Ende-zu-Ende-Verschlüsselung der Kommentare und der Diskussion in der Sitzungsvorbereitung:
+            <a href="{% url 'work:e2e' org_slug=organization.slug %}" class="text-primary-600 dark:text-primary-400 underline underline-offset-2">einstellen und einrichten</a>
+        </p>
     </div>
 
     <!-- Card 3: Stadt/Kommune und Partei (Pflicht-Zuordnung) -->
@@ -296,6 +300,22 @@
             </li>
             {% endfor %}
         </ul>
+        {% endif %}
+        {% if primary_party or linked_parties %}
+        {% if can_edit %}
+        <form method="post" class="mt-4 space-y-3" data-testid="parteisuche">
+            {% csrf_token %}
+            {% idempotenzschluessel %}
+            <input type="hidden" name="action" value="update_discoverability">
+            <div>
+                <c-form.checkbox name="discoverable" label="In der Suche der Partei auffindbar" :checked="in_parteisuche" />
+                <p class="ml-6 text-xs text-gray-500 dark:text-gray-400">Organisationen Ihrer Partei finden Sie beim Teilen von Dokumenten über den Namen. Ausgetragen erreichen andere Sie nur über Ihren genauen Kurznamen.</p>
+            </div>
+            <c-ui.button type="submit" size="sm" variant="secondary">Speichern</c-ui.button>
+        </form>
+        {% else %}
+        <p class="mt-4 text-sm text-gray-600 dark:text-gray-400" data-testid="parteisuche">{% if in_parteisuche %}In der Suche der Partei auffindbar.{% else %}Aus der Suche der Partei ausgetragen.{% endif %}</p>
+        {% endif %}
         {% endif %}
         <p class="mt-3 text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
             <i data-lucide="info" class="w-3.5 h-3.5"></i>

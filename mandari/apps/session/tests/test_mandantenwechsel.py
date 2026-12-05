@@ -12,6 +12,7 @@ import pytest
 from django.test import Client
 
 from apps.accounts.views import LoginView
+from apps.common.feldverschluesselung import aktualisieren_oder_anlegen
 from apps.common.tests.factories import UserFactory
 from apps.session.models import SessionRole, SessionTenant, SessionUser
 
@@ -19,7 +20,9 @@ pytestmark = pytest.mark.django_db
 
 
 def _mitglied(user: Any, tenant: SessionTenant) -> None:
-    rolle, _ = SessionRole.objects.get_or_create(tenant=tenant, name="Admin", defaults={"is_admin": True})
+    rolle, _ = aktualisieren_oder_anlegen(
+        SessionRole.objects, "name", "Admin", tenant=tenant, defaults={"is_admin": True}
+    )
     SessionUser.objects.create(user=user, tenant=tenant).roles.add(rolle)
 
 

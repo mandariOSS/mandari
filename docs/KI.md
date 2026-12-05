@@ -126,6 +126,14 @@ Assistenten gilt die gewählte Kommune. `kommunen` gibt es nur im MCP-Server.
 | `personen` | Personen mit laufenden Mitgliedschaften (ohne E-Mail, Telefon, Geschlecht, Foto) | `name` |
 | `dokumente_suchen` | Dokumente mit kurzem Ausschnitt (höchstens 300 Zeichen) | `text` |
 | `dokument_abschnitt` | die zur Frage passenden Abschnitte eines Dokuments (höchstens 3 × 1.000 Zeichen) | `id`, `frage` |
+| `vorgaenge_der_fraktion` | nur in Work: öffentliche Anträge und Anfragen der eigenen Fraktion (antragstellende Fraktion nach #1138), neueste zuerst, mit Stand | `thema?` |
+
+`vorgaenge_der_fraktion` steht nicht in `TOOLS`: Ein Werkzeugkontext bietet es nur an, wenn er die Fraktion kennt
+(`ToolContext.werkzeuge`, `zusatzwerkzeug`). Das tut nur Work (`belege.BelegToolContext`, Issue #1488, Schritt 4):
+Fraktion sind die Gremien des RIS, die die Organisation vertritt (`Organization.oparl_organizations`, im Admin oder
+über die Bereitstellung gepflegt); gesucht wird über `hub.ris.selectors.public_papers_of_originators`. Ohne
+hinterlegte Fraktion fehlt das Werkzeug, ein Aufruf auf Zuruf ergibt „Unbekanntes Werkzeug“. Bürgerportal und
+MCP-Server bieten es nie an.
 
 Kennungen nehmen die Werkzeuge als UUID oder als Insight-Link entgegen. Ergebnisse sind knappes JSON, Listen als
 Zeilen; zu lange Ergebnisse kürzt `dump` am Ende der längsten Liste und nennt die Zahl der weggelassenen Einträge.
@@ -173,8 +181,9 @@ Organisation und senden nur die Eingabe und öffentliche Ratsdaten an den KI-Die
    Aussagen gegen die Quellen prüfen“. Im Dokument trägt der Text keine maschinenlesbare Kennzeichnung mehr (wie
    Text aus der Schreibhilfe im Editor): Ab der Übernahme bearbeitet und verantwortet ihn die Fraktion.
 
-Gespeichert wird nur der Verbrauch, weder Anfrage noch Entwurf, solange niemand den Entwurf als Dokument übernimmt;
-dann liegen beide verschlüsselt im Inhalt des Dokuments. Versendet wird nichts.
+Gespeichert wird der Verbrauch und für die Auswertung (unten) je Monat Zahlen und Schlagworte, nie Anfrage oder
+Entwurf, solange niemand den Entwurf als Dokument übernimmt; dann liegen beide verschlüsselt im Inhalt
+des Dokuments. Versendet wird nichts.
 
 ### Eine Darstellung für Antworten aus den Ratsdaten
 
@@ -196,12 +205,95 @@ Modells gleich auf (`apps/work/ris/belege.py`, Issue #1488, Schritt 3) und zeige
 Werkzeuge um (`MotionAIAssistantView`, Aktion `ratsdaten`; Rechte `motions.edit` und `ris.view`; Kommune ist die
 primäre der Organisation). An den KI-Dienst geht nur die Frage mit eigenem Systemprompt (`fragen.SCHREIBHILFE_PROMPT`),
 weder das Dokument noch die Markierung noch der bisherige Verlauf; der Editor sendet sie dafür nicht mit, und der
-Server liest sie bei dieser Aktion nicht. Die Antwort rendert der Server (`_ki_ratsdaten.html`); „Einfügen“ setzt sie
-an der Schreibmarke ein, mit Fußnoten als `[1]` und einem Quellenverzeichnis mit den Adressen der öffentlichen Seiten
-im Bürgerportal (`Belegt.editor_html`, Platzhalter hervorgehoben), nur im Modus „Bearbeiten“. Jede eingefügte
-Antwort bringt ihr eigenes Verzeichnis ab [1] mit; wer zwei Antworten einfügt, gleicht die Nummern selbst an.
-„Kopieren“ legt denselben Text in die Zwischenablage. Liefern die Ratsdaten zur Frage nichts, zeigt die Antwort nur
-die offenen Punkte und lässt sich nicht einfügen. Endpunkt, Grenzen, Kontingent und Filter sind die der Fragen; gespeichert wird nur der Verbrauch.
+Server liest sie bei dieser Aktion nicht. Die Antwort rendert der Server (`_ki_ratsdaten.html`). Im neuen Editor
+wird sie wie jedes KI-Ergebnis (#1584) zum „Änderungsvorschlag der KI“ am Rand: Die Person markiert danach die Stelle,
+an der die Antwort stehen soll, und wählt „Als Vorschlag“; der Vorschlag ersetzt die Stelle durch die Antwort in einem
+Absatz, mit Fußnoten und „Quellen: [1] …“ samt öffentlicher Adresse (`Belegt.vorschlagstext`, höchstens 10.000
+Zeichen, sonst gibt es nur „Direkt übernehmen“), die Zeile „Belegprüfung“ steht als Notiz daran. Die Markierung
+geht dabei nicht an den KI-Dienst. „Direkt übernehmen“ (im bisherigen Editor „Übernehmen“) setzt die Antwort an der
+Schreibmarke ein, ohne eine Markierung zu überschreiben, mit Fußnoten als `[1]` und einem Quellenverzeichnis mit den
+Adressen der öffentlichen Seiten im Bürgerportal (`Belegt.editor_html`, Platzhalter hervorgehoben), nur im Modus
+„Bearbeiten“. Jede übernommene Antwort bringt ihr eigenes Verzeichnis ab [1] mit; wer zwei Antworten übernimmt,
+gleicht die Nummern selbst an. „Kopieren“ legt denselben Text in die Zwischenablage. Liefern die Ratsdaten zur Frage
+nichts, zeigt die Antwort nur die offenen Punkte und lässt sich nicht übernehmen. Endpunkt, Grenzen, Kontingent und Filter sind die der Fragen; gespeichert wird nur der Verbrauch.
+
+### Eingang per Weiterleitung
+
+Schritt 5 von #1488 (`apps/work/ris/eingang.py`): Eine Organisation bekommt eine Adresse `<lokal>+<kennung>@<domain>`
+zu `WORK_ANFRAGEN_ADRESSE` (Einstellung und Betrieb: `DEPLOYMENT.md`). Ein- und ausschalten und eine neue Kennung
+vergeben darf, wer die Organisationseinstellungen bearbeiten darf (Befehl `work.inquiryinbox.update`, auf der Seite
+„Anfrage beantworten“). Mitglieder leiten Anfragen aus ihrem Mailprogramm dorthin weiter; der Zeitplan
+`befehl:anfragen_abholen` holt sie ab.
+
+- **Kein KI-Aufruf beim Eingang.** Eine weitergeleitete Mail enthält fast immer Namen und Kontaktdaten. Gespeichert
+  wird nur bereinigter Text (`EingegangeneAnfrage`, verschlüsselt): ohne Kopfzeilen der Weiterleitung, zitierte Zeilen
+  und Signatur, Kontaktdaten und Hausnummern durch Platzhalter ersetzt; kein ursprünglicher Absender, keine Anhänge.
+  Namen erkennt Work nicht, die entfernt die Person, bevor sie mit „Entwurf erstellen“ den Text an den KI-Dienst
+  schickt, mit allen Filtern wie sonst.
+- **Nur echte Weiterleitungen von Mitgliedern, nur für sie.** Angenommen wird nur, was von der Anmeldeadresse eines
+  aktiven Mitglieds (kein Gast) an die eingeschaltete Adresse der Organisation geht und laut `Authentication-Results`
+  des eigenen Mailservers echt ist (DMARC oder DKIM der Absenderdomain), höchstens 50 je Organisation und 20 je Person
+  und Tag; sehen kann die Anfrage nur, wer sie weitergeleitet hat (Hinweis in Work, keine Mail).
+- **Löschen.** Sofort nach dem Entwurf und mit „Verwerfen“ (Befehl `work.inquiry.dismiss`). Nach 30 Tagen zeigt die
+  Seite eine Anfrage nicht mehr; gelöscht wird sie beim nächsten Lauf von `befehl:anfragen_abholen` (alle fünf Minuten,
+  ohne Postfach täglich um 04:35). Im Postfach löscht der Abruf jede bearbeitete Nachricht, auch abgelehnte, und
+  Nachrichten über 2 MB ungelesen. Nennt der Server keine Größe, liefert er keinen Inhalt oder scheitert die
+  Verarbeitung, bleibt die Nachricht für höchstens drei Abrufe im Postfach und wird dann gelöscht.
+
+### Auswertung der Anfragen
+
+Schritt 6 von #1488 (`apps/work/ris/auswertung.py`, Seite „Auswertung“ neben „Anfrage beantworten“, Recht
+`ris.view`): Je Organisation, Monat und Art der Anfrage zählt eine Zeile (`AnfrageStatistik`) die Antwortentwürfe,
+die mit offenen Punkten und die Schlagworte, getrennt nach allen Entwürfen und denen mit offenen Punkten (wozu die
+Ratsdaten nicht reichten). Die Schlagworte nennt das Modell in einer letzten Zeile `THEMEN:` (ein bis drei Themen
+aus dem festen Katalog `THEMEN_KATALOG`, etwa Radverkehr, Haushalt, Schule); sie wird vor dem Aufbereiten aus der
+Antwort gelöst und steht nie im Brief.
+
+Ohne Bezug zu Personen: Die Zeile kennt weder Anfrage noch Entwurf, Anrede, Person, Zeitpunkt noch die offenen Punkte
+als Sätze, nur den Monat. Gespeichert wird nur ein Thema aus dem Katalog; ein Name, eine Straße oder ein Ort aus der
+Anfrage fällt so immer weg. Die Seite zeigt ein Schlagwort erst ab zwei Entwürfen. Zeilen älter als 13 Monate löschen
+jede Erfassung und der Zeitplan `befehl:anfragen_abholen`. Die Erfassung kann einen Entwurf nie verhindern.
+
+### Wissensbasis der Fraktion
+
+Ab Schritt 4 von #1488 können Antwortentwurf, Fragen an die Ratsdaten und die Recherche der Schreibhilfe auch eigene
+Quellen der Fraktion zitieren (`apps/work/ris/wissensbasis.py`). Es gehen dann erstmals Inhalte einer Organisation an
+den KI-Dienst, deshalb eng gefasst:
+
+- **Freigabe je Ordner.** Im Dialog „Ordner bearbeiten“ schaltet „Als Quelle für Entwürfe freigeben“ einen Ordner
+  frei (`DocumentFolder.ki_quelle`, Befehl `work.folder.set_ki_source`), Voreinstellung aus. Freigeben darf, wer den
+  Ordner verwalten darf (eigene Ordner mit „Dokumente anlegen“, fremde mit „Organisation bearbeiten“). Die Freigabe
+  gilt für alle Unterordner. „Nichtöffentliche Vorgänge“ und alles darunter lassen sich nicht freigeben und werden
+  auch dann nie gelesen, wenn ein freigegebener Ordner später dorthin wandert. Ein Symbol in der Ordnerliste zeigt
+  freigegebene Ordner.
+- **Nur beschlossene Dokumente der ganzen Organisation, die die fragende Person sieht.** Gelesen werden Dokumente
+  mit Sichtbarkeit „Organisation“, die die Person selbst öffnen darf (`Motion.visible_to`, also nur mit „Dokumente
+  ansehen“; ohne dieses Recht fehlt das Werkzeug), im Status freigegeben, eingereicht, bei der Verwaltung, auf der
+  Tagesordnung, beschlossen, erledigt oder abgelehnt und ohne Wasserzeichen „Entwurf“. Entwürfe, Absprachen,
+  Gelöschtes, Archiviertes und Zurückgezogenes nie. Je Anfrage höchstens die 200 zuletzt geänderten Dokumente und
+  5 MB Text; ist es mehr, sagt das Ergebnis es dem Modell. Nur der Text des Dokuments im aktuellen Stand; eine neue
+  Fassung ersetzt die ältere. Nie Notizen, Positionen, Kommentare, Anhänge oder eingebettete Bilder; Kontaktdaten
+  (Muster der Filter des Bürgerportals, etwa der Pressekontakt) ersetzt ein Platzhalter.
+- **Verschieben ist eine Freigabe.** In einen freigegebenen Ordner (auch über einen übergeordneten) verschiebt ein
+  Dokument der ganzen Organisation nur, wer es freigeben darf (`Motion.ki_folder_move_denied`), wie bei Ordnern für
+  Gäste.
+- **Zugelassener Endpunkt.** Mit dem Endpunkt der Plattform nur, wenn die KI in Work an ist und der Betrieb in den
+  KI-Einstellungen „Eigene Quellen der Organisationen zulassen“ (`AISettings.work_eigene_quellen`, Voreinstellung aus)
+  eingeschaltet hat. Eine Organisation mit eigenem Schlüssel hat den Anbieter selbst gewählt und entscheidet mit der
+  Freigabe ihrer Ordner. Ohne Zulassung fehlt das Werkzeug, und der Schalter erscheint nur, solange noch ein Ordner
+  freigegeben ist (mit dem Hinweis, dass die Freigabe derzeit nicht wirkt), damit sie sich zurücknehmen lässt.
+- **Hinweise auf den Seiten.** Ist die Wissensbasis für die Person verfügbar, sagen das Fragefeld, „Anfrage
+  beantworten“ und der Schalter der Schreibhilfe, dass auch Abschnitte aus freigegebenen Ordnern an den KI-Dienst
+  gehen; sonst bleibt es bei „keine Inhalte Ihrer Fraktion“.
+- **Werkzeug `eigene_quellen`.** Es zerlegt die Dokumente in Abschnitte von etwa 900 Zeichen je Seite (Seiten nach den
+  Seitenumbrüchen im Editor), sucht nach den Stichworten der Frage (Wortstämme wie bei `dokument_abschnitt`) und gibt
+  höchstens vier Abschnitte zurück, zwei je Dokument, mit Titel, Seite, Stand und Link in Work. Ein Abschnitt braucht
+  selbst ein Suchwort; ein Suchwort im Titel gibt nur etwas dazu. Es entsteht kein Index: Die Dokumente werden je
+  Anfrage einmal im Speicher entschlüsselt und zerlegt (`ctx.wissen`), weitere Aufrufe suchen darin.
+- **Fundstelle „Eigene Quelle“.** Im Text hat die Fußnote einen Rahmen statt einer Fläche, im Verzeichnis steht
+  „Eigene Quelle“ mit Seite; im kopierten oder eingefügten Text und im übernommenen Dokument steht sie mit „(eigene
+  Quelle)“ und ohne Link. Der Systemprompt verlangt, Aussagen daraus als Haltung der Fraktion zu kennzeichnen und
+  nicht mit Ratsbeschlüssen zu vermischen; fehlt eine Haltung, bleibt der Platzhalter.
 
 ## 4. MCP-Server
 
@@ -320,6 +412,9 @@ Für Assistent und MCP-Server gleich:
   Schreibwege.
 - Texte aus Dokumenten gelten als Daten, nicht als Anweisungen (Systemprompt bzw. Hinweis vor den MCP-Ergebnissen).
 
+In Work kommt eine Ausnahme dazu: die Wissensbasis der Fraktion (Abschnitt 3, „Wissensbasis der Fraktion“). Nur dort
+gehen Inhalte einer Organisation an den KI-Dienst, und nur aus Ordnern, die sie ausdrücklich freigegeben hat.
+
 ## 6. Kennzeichnung nach EU AI Act Art. 50
 
 Die Transparenzpflichten aus Art. 50 gelten seit dem 02.08.2026. Für Systeme, die vorher in Verkehr gebracht wurden,
@@ -397,5 +492,6 @@ Alle Merkmale ergänzen die bestehenden Antworten; kein Feld ist entfallen oder 
   `insight_core/tests/test_ki_buergerportal.py` (KI-Assistent), `hub/ris/tests/test_mapping_bestand.py` (OParl),
   `apps/work/ris/tests/test_fragen.py`, `apps/work/ris/tests/test_anfragen.py` (Antwortentwurf: Fußnoten, offene
   Punkte, Prüfung, Anrede bleibt in mandari), `apps/work/ris/tests/test_belegdarstellung.py` (dieselbe Darstellung
-  für Fragen und Schreibhilfe, nur die Frage an den KI-Dienst), `apps/work/ris/tests/test_neues_design.py` (Vorgangsseite in Work),
+  für Fragen und Schreibhilfe, nur die Frage an den KI-Dienst), `apps/work/ris/tests/test_wissensbasis.py` (Freigabe,
+  Auswahl der Dokumente, Zulassung, Fundstelle „Eigene Quelle“), `apps/work/ris/tests/test_neues_design.py` (Vorgangsseite in Work),
   `apps/work/motions/tests/test_ki_europa.py` (Schreibhilfe)

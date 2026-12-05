@@ -21,6 +21,8 @@ from django.views.generic import (
     UpdateView,
 )
 
+from apps.common.feldverschluesselung import auswahl_sortieren, treffer_im_speicher
+
 from ..befehle import antraege as befehle
 from ..befehle import ausfuehren
 from ..models import (
@@ -73,8 +75,9 @@ class ApplicationListView(SessionViewMixin, ListView):
         # Search
         search = self.request.GET.get("q")
         if search:
+            # Titel und Einreicher sind verschlüsselt (#1695): im Speicher suchen, das Aktenzeichen in der Datenbank
             qs = qs.filter(
-                Q(title__icontains=search) | Q(reference__icontains=search) | Q(submitter_name__icontains=search)
+                Q(pk__in=treffer_im_speicher(qs, search, "title", "submitter_name")) | Q(reference__icontains=search)
             )
 
         return qs
@@ -157,6 +160,7 @@ class ApplicationProcessView(SessionViewMixin, UpdateView):
         form.fields["target_organization"].queryset = SessionOrganization.objects.filter(
             tenant=self.session_tenant, is_active=True
         )
+        auswahl_sortieren(form.fields["target_organization"], "name")  # Name verschlüsselt (#1695)
         # „In Vorlage umgewandelt“ setzt nur die Umwandlung: Die Auswahl bietet nur, was der Befehl annimmt
         erlaubt = manual_statuses(form.instance)
         feld = form.fields["status"]

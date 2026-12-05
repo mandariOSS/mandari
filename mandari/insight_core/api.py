@@ -95,11 +95,20 @@ def contact_subjects(request):
 
 
 def _get_client_ip(request):
-    """Extract client IP address from request."""
+    """
+    Client-Adresse, nur als gültige IPv4- oder IPv6-Adresse, sonst ``None``. Die Spalte ist seit #1696 verschlüsselt
+    und nimmt jeden Text an; der Rückweg wandelt sie wieder in ``inet``, das nur Adressen kennt.
+    """
+    from django.core.exceptions import ValidationError
+    from django.core.validators import validate_ipv46_address
+
     x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
-    if x_forwarded_for:
-        return x_forwarded_for.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR")
+    kandidat = x_forwarded_for.split(",")[0].strip() if x_forwarded_for else request.META.get("REMOTE_ADDR")
+    try:
+        validate_ipv46_address(kandidat or "")
+    except ValidationError:
+        return None
+    return kandidat
 
 
 def contact_submit(request):

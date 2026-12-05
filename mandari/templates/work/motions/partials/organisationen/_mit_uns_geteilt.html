@@ -1,0 +1,69 @@
+{% load member_tags %}
+{% comment %}
+Inhalt von „Mit uns geteilt“ (Issue #582), gemeinsam für beide Erscheinungsbilder. Reiter „ausgang“: was diese
+Organisation geteilt hat (nur wer Freigaben verwaltet, organisationsfreigaben.verwaltet). Sonst die eingehenden Freigaben je
+Organisation oder, mit aktueller_ordner, der Inhalt eines freigegebenen Ordners. Kontext: MitUnsGeteiltView.
+{% endcomment %}
+{% if reiter == "ausgang" %}
+    {% if ausgehende %}
+    <ul class="divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800" data-testid="ausgehende-freigaben">
+        {% for freigabe in ausgehende %}
+        <li class="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
+            <div class="flex-1 min-w-[14rem]">
+                <p class="text-sm font-medium text-gray-900 dark:text-white">
+                    {% if freigabe.motion_id %}<a href="{% url 'work:document_organisationen' org_slug=organization.slug motion_id=freigabe.motion_id %}" class="hover:underline underline-offset-4">{{ freigabe.motion.title }}</a>{% else %}<a href="{% url 'work:folder_organisationen' org_slug=organization.slug folder_id=freigabe.folder_id %}" class="hover:underline underline-offset-4">Ordner {{ freigabe.folder.name }}</a>{% endif %}
+                </p>
+                {% include "work/motions/partials/organisationen/_stand.html" with mit_empfaenger=True %}
+            </div>
+            {% include "work/motions/partials/organisationen/_entziehen.html" with adresse="" %}
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <c-rahmen.satz data-testid="ausgehende-leer">Ihre Organisation hat noch nichts mit anderen Organisationen geteilt. Teilen lässt sich im Editor eines Dokuments und im Menü eines Ordners.</c-rahmen.satz>
+    {% endif %}
+{% elif aktueller_ordner %}
+    <nav aria-label="Ordnerpfad" class="text-sm">
+        <ol class="flex flex-wrap items-center gap-1.5 text-gray-700 dark:text-gray-300">
+            <li><a href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}" class="hover:underline underline-offset-4">Mit uns geteilt</a></li>
+            {% for ordner in ordner_pfad %}
+            <li class="flex items-center gap-1.5"><i data-lucide="chevron-right" class="w-3.5 h-3.5" aria-hidden="true"></i><a href="?ordner={{ ordner.id }}" class="hover:underline underline-offset-4">{{ ordner.name }}</a></li>
+            {% endfor %}
+            <li class="flex items-center gap-1.5"><i data-lucide="chevron-right" class="w-3.5 h-3.5" aria-hidden="true"></i><span aria-current="page" class="font-medium text-gray-900 dark:text-white">{{ aktueller_ordner.name }}</span></li>
+        </ol>
+    </nav>
+    <c-rahmen.satz eng>Von {{ ordner_freigabe.organization.name }}, zum Lesen.</c-rahmen.satz>
+    {% if unterordner or ordner_dokumente %}
+    <ul class="mt-4 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800" data-testid="geteilter-ordner">
+        {% for ordner in unterordner %}
+        <li><a href="?ordner={{ ordner.id }}" class="flex items-center gap-3 py-2.5 text-sm hover:bg-band-grau/70"><c-ui.icon name="folder" class="shrink-0 text-gray-500 dark:text-gray-400" /><span class="font-medium text-gray-900 dark:text-white">{{ ordner.name }}</span></a></li>
+        {% endfor %}
+        {% for dokument in ordner_dokumente %}
+        <li><a href="{% url 'work:geteiltes_dokument' org_slug=organization.slug motion_id=dokument.id %}" class="flex items-center gap-3 py-2.5 text-sm hover:bg-band-grau/70"><c-ui.icon name="file-text" class="shrink-0 text-gray-500 dark:text-gray-400" /><span class="flex-1 min-w-0 truncate font-medium text-gray-900 dark:text-white">{{ dokument.title }}</span><span class="shrink-0 text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ dokument.get_type_display }}, geändert {{ dokument.updated_at|date:"d.m.Y" }}</span></a></li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <c-rahmen.satz>Dieser Ordner enthält nichts, was mit Ihrer Organisation geteilt ist.</c-rahmen.satz>
+    {% endif %}
+{% elif gruppen %}
+    {% for gruppe in gruppen %}
+    <c-rahmen.abschnitt titel="Von {{ gruppe.organisation.name }}" titel_id="von-{{ forloop.counter }}" class="{% if not forloop.first %}mt-8{% endif %}">
+        <ul class="mt-2 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800" data-testid="eingehende-freigaben">
+            {% for freigabe in gruppe.ordner %}
+            <li class="flex flex-wrap items-center gap-x-6 gap-y-1 py-2.5">
+                <a href="?ordner={{ freigabe.folder_id }}" class="flex flex-1 min-w-[14rem] items-center gap-3 text-sm"><c-ui.icon name="folder" class="shrink-0 text-gray-500 dark:text-gray-400" /><span class="font-medium text-gray-900 dark:text-white hover:underline underline-offset-4">{{ freigabe.folder.name }}</span><span class="text-[0.8125rem] text-gray-600 dark:text-gray-400">Ordner, geteilt am {{ freigabe.created_at|date:"d.m.Y" }}{% if freigabe.expires_at %}, bis {{ freigabe.expires_at|date:"d.m.Y" }}{% endif %}</span></a>
+                {% include "work/motions/partials/organisationen/_entfernen.html" %}
+            </li>
+            {% endfor %}
+            {% for freigabe in gruppe.dokumente %}
+            <li class="flex flex-wrap items-center gap-x-6 gap-y-1 py-2.5">
+                <a href="{% url 'work:geteiltes_dokument' org_slug=organization.slug motion_id=freigabe.motion_id %}" class="flex flex-1 min-w-[14rem] items-center gap-3 text-sm"><c-ui.icon name="file-text" class="shrink-0 text-gray-500 dark:text-gray-400" /><span class="font-medium text-gray-900 dark:text-white hover:underline underline-offset-4">{{ freigabe.motion.title }}</span><span class="text-[0.8125rem] text-gray-600 dark:text-gray-400">geteilt am {{ freigabe.created_at|date:"d.m.Y" }}{% if freigabe.expires_at %}, bis {{ freigabe.expires_at|date:"d.m.Y" }}{% endif %}</span></a>
+                {% include "work/motions/partials/organisationen/_entfernen.html" %}
+            </li>
+            {% endfor %}
+        </ul>
+    </c-rahmen.abschnitt>
+    {% endfor %}
+{% else %}
+    <c-rahmen.satz data-testid="eingehende-leer">Noch hat keine andere Organisation etwas mit {{ organization.name }} geteilt. Geteilte Dokumente und Ordner erscheinen hier zum Lesen.</c-rahmen.satz>
+{% endif %}

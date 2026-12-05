@@ -99,6 +99,7 @@ class TestEinstieg:
             "session-v1",
             "befehle",
             "protokolldienst",
+            "work",
         ]
         assert bereiche["befehle"]["entry"] == f"{SITE}/api/mandari/v1/{{bereich}}/{{mandant}}/befehle/"
         assert bereiche["oparl-mandant-nichtoeffentlich"]["entry"] == (
@@ -169,6 +170,7 @@ class TestBeschreibung:
             "Session-API v1",
             "Befehle",
             "Protokolldienst",
+            "Work",
         ]
         for method, path, operation in operations(beschreibung):
             assert len(operation["tags"]) == 1 and operation["tags"][0] in tags, (method, path)

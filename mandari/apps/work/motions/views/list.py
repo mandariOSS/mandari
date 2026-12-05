@@ -20,14 +20,16 @@ from django.views.generic import TemplateView, View
 
 logger = logging.getLogger("apps.work.motions")
 
+from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
 from apps.common.mixins import WorkViewMixin
 from apps.common.next_url import safe_next_url
 from apps.work.befehle import antrag_freigaben, ausfuehren
 from apps.work.rahmen import NeueVorlageMixin
+from apps.work.ris import wissensbasis
 from apps.work.stats_text import documents_sentence, documents_sentence_links
 
 from .. import freigaben
-from ..administration_feedback import with_administration_reference
+from ..administration_feedback import fill_remote_references, with_administration_reference
 from ..models import (
     DocumentFolder,
     FolderGuestShare,
@@ -138,7 +140,8 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         # Search
         search = self.request.GET.get("q", "").strip()
         if search:
-            motions = motions.filter(Q(title__icontains=search) | Q(summary__icontains=search))
+            # Die Zusammenfassung ist verschlüsselt (#1695): im Speicher suchen
+            motions = motions.filter(pk__in=treffer_im_speicher(motions, search, "title", "summary"))
             context["search_query"] = search
 
         # Filter by author (only own motions)
@@ -148,13 +151,21 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
         # Order
         order = self.request.GET.get("order", "-updated_at")
-        if order in ["-updated_at", "-created_at", "title", "-title", "due_date"]:
+        # Nicht nach Titel: Er ist verschlüsselt (#1695), die Datenbank sortierte nach Geheimtext
+        if order in ["-updated_at", "-created_at", "due_date"]:
             motions = motions.order_by(order)
 
         motions = motions.distinct()
 
         # Select/prefetch related for tracker, chips and progress columns
-        related = ("author__user", "responsible__user", "document_type", "template", "session_application__tenant")
+        related = (
+            "author__user",
+            "responsible__user",
+            "document_type",
+            "template",
+            "session_application__tenant",
+            "remote_submission",
+        )
         prefetches = ("topics", "checklist_items", "approvals")
 
         # Hauptanträge paginieren, Änderungsanträge (parent_motion) unter
@@ -184,6 +195,9 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         for amendment in amendments:
             amendments_by_parent.setdefault(amendment.parent_motion_id, []).append(amendment)
 
+        # Drucksachennummern von Einreichungen bei einer anderen Installation (verschlüsselt, Issue #542)
+        fill_remote_references([*page_obj, *amendments], self.organization)
+
         motion_rows = []
         for motion in page_obj:
             motion_rows.append({"motion": motion, "is_amendment": False})
@@ -209,15 +223,15 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
         # Also get custom document types for this organization
         context["document_types"] = MotionType.objects.filter(organization=self.organization, is_active=True).order_by(
-            "sort_order", "name"
+            "sort_order", "created_at"
         )
 
         # Filter-Dropdowns: Themen und Mitglieder der Organisation
         context["org_topics"] = Topic.objects.filter(organization=self.organization)
-        context["org_members"] = (
-            Membership.objects.filter(organization=self.organization, is_active=True)
-            .select_related("user")
-            .order_by("user__first_name", "user__last_name")
+        context["org_members"] = sortiert(
+            Membership.objects.filter(organization=self.organization, is_active=True).select_related("user"),
+            "user__first_name",
+            "user__last_name",
         )
 
         # === Ordner-Spalte ===
@@ -251,6 +265,27 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["root_document_count"] = visible.count()
         context["can_create_folder"] = self.membership.has_permission("motions.create")
         context["folder_color_choices"] = DocumentFolder.COLOR_CHOICES
+        # Schalter „Als Quelle für Entwürfe freigeben“ nur mit zugelassenem KI-Endpunkt (Wissensbasis, #1488)
+        context["ki_quellen_zugelassen"] = wissensbasis.zugelassen(self.organization)
+        # Ohne Zulassung bleibt der Schalter, solange ein Ordner freigegeben ist: Die Freigabe lässt sich zurücknehmen
+        context["ki_quellen_moeglich"] = context["ki_quellen_zugelassen"] or any(
+            eintrag["folder"].ki_quelle for eintrag in context["folder_entries"]
+        )
+        # Freigaben an andere Organisationen (Issue #582): „Mit uns geteilt“ und den geöffneten Ordner teilen
+        from apps.work.befehle.antrag_freigaben import ordner_verwalten_erlaubt
+
+        from .. import organisationsfreigaben
+        from ..models import OrganizationShare
+
+        context["zeige_mit_uns_geteilt"] = organisationsfreigaben.verwaltet(self.membership) or (
+            OrganizationShare.objects.active().filter(recipient=self.organization).exists()
+        )
+        context["ordner_teilen_erlaubt"] = bool(
+            current_folder is not None
+            and not current_folder.is_sworn_in_only()
+            and self.membership.has_permission("motions.share")
+            and ordner_verwalten_erlaubt(self.membership, current_folder)
+        )
 
         # Aktive Filter (ohne ordner/page) für Ordner-Links erhalten
         preserved = self.request.GET.copy()
@@ -342,6 +377,16 @@ class DocumentFolderUpdateView(WorkViewMixin, View):
             return redirect(back_url)
 
         folder = DocumentFolder.objects.get(pk=folder_id)
+        # Wissensbasis (#1488): nur wenn der Dialog den Schalter angeboten hat, sonst bleibt die Freigabe, wie sie ist
+        if request.POST.get("ki_quelle_angezeigt") == "1":
+            gewuenscht = request.POST.get("ki_quelle") == "on"
+            if folder.ki_quelle != gewuenscht:
+                quelle = ausfuehren(
+                    request, antrag_freigaben.ORDNER_KI_QUELLE, {"folder": folder_id, "source": gewuenscht}
+                )
+                if not quelle.ok:
+                    messages.error(request, quelle.meldung)
+                    return redirect(back_url)
         messages.success(request, f"Ordner '{folder.name}' aktualisiert.")
         return redirect(back_url)
 

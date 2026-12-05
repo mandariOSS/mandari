@@ -25,6 +25,7 @@ from django.test import Client
 from django.urls import reverse
 
 from apps.accounts.models import EmailVerificationToken
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import UserFactory
 from apps.common.tokens import hash_token, new_token
 from apps.session.models import SessionInvitation, SessionTenant
@@ -85,7 +86,7 @@ class TestEinladungWork:
         org_services.invite_member(org, admin.user, "neu@example.org", [], "")
 
         token = _link_token("/work/invitation/", mail.outbox[-1].body)
-        einladung = UserInvitation.objects.get(organization=org, email="neu@example.org")
+        einladung = filtern(UserInvitation.objects, organization=org, email="neu@example.org").get()
         assert _gespeichert(UserInvitation, einladung.pk) == hash_token(token) != token
         assert not UserInvitation.objects.filter(token=token).exists()
 

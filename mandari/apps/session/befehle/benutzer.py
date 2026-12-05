@@ -6,7 +6,7 @@ Benutzer und Einladungen als Befehle (Issues #27, #239, #1589; Befehlsschicht #1
   Frist, die sendende Person lädt danach ein) und ``.withdraw``.
 - **Annahme:** ``session.invitation.accept`` durch die eingeladene Person. Sie ist noch nicht im Mandanten und braucht
   dafür kein Recht; Nachweis ist das Token aus dem Link, die Anmeldung muss die Adresse der Einladung haben. Über
-  Anwendungen nur, wenn die Rollen der Einladung den API-Zugang umfassen (wie jeder Befehl über Anwendungen).
+  Anwendungen nur, wenn die Rollen des Zugangs danach den API-Zugang umfassen (wie jeder Befehl über Anwendungen).
 - **Zugänge:** ``session.user.assign_roles``, ``.deactivate`` (zieht offene Einladungen an und von der Person zurück)
   und ``.reactivate``.
 
@@ -29,11 +29,13 @@ from typing import Any, Final
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern, mit_adresse
 from hub.commands import Command, CommandError, HandlerResult, command_handler
 from hub.commands.channel import SCHNITTSTELLE, current_channel
 
 from ..models import SessionInvitation, SessionRole, SessionUser
-from ..permissions import grantable_permissions, is_admin_user, role_within_scope
+from ..permissions import grantable_permissions, role_within_scope
+from ..rechte.rollen import administration_q, ist_administration
 from ..services import user_invitations
 from . import API_ZUGANG, BEREICH, FREIGABE, KEIN_API_ZUGANG, MANDANT_UNBEKANNT, Kontext, _user_id, befehl
 
@@ -89,11 +91,18 @@ def einladen(kontext: Kontext) -> HandlerResult:
     rollen = _rollen(kontext, kontext.inhalt.get("roles", ()))
     if not _im_umfang(kontext.session_user, rollen):
         raise CommandError.of(403, "keine-berechtigung", AUSSERHALB)
+    from apps.accounts.models import User
+
     # Bereits aktives Mitglied dieses Mandanten (steht ohnehin in der Benutzerliste)?
-    if SessionUser.objects.filter(tenant=kontext.tenant, is_active=True, user__email__iexact=email).exists():
+    if SessionUser.objects.filter(
+        tenant=kontext.tenant, is_active=True, user__email_index=User.objects.email_index(email)
+    ).exists():
         raise CommandError.of(409, "bereits-mitglied", f"{email} ist bereits Mitglied dieses Mandanten.")
-    offen = SessionInvitation.objects.filter(
-        tenant=kontext.tenant, email=email, accepted_at__isnull=True, expires_at__gt=timezone.now()
+    offen = filtern(
+        SessionInvitation.objects.filter(
+            tenant=kontext.tenant, accepted_at__isnull=True, expires_at__gt=timezone.now()
+        ),
+        email=email,
     )
     if offen.exists():
         raise CommandError.of(409, "einladung-offen", f"Für {email} ist bereits eine Einladung offen.")
@@ -138,10 +147,24 @@ def zurueckziehen(kontext: Kontext) -> HandlerResult:
     return quittung
 
 
+def _bereichszuweisungen_aufheben(zugang: SessionUser) -> None:
+    """Aktive Zuweisungen mit Geltungsbereich oder Frist eines Zugangs aufheben (bleiben als Nachweis, gemeldet)."""
+    from ..models import SessionRoleAssignment
+    from ..rechte import zuweisungen
+
+    for zuweisung in SessionRoleAssignment.objects.filter(user=zugang, revoked_at__isnull=True).exclude(
+        zuweisungen.spiegel_q()
+    ):
+        zuweisungen.aufheben(zuweisung)
+
+
 @command_handler(ANNEHMEN, 1, exposure=FREIGABE)
 def annehmen(command: Command) -> HandlerResult:
     """
     Einladung annehmen: Zugang mit den Rollen der Einladung, unter Sperre geprüft und vergeben.
+
+    Ein aktiver Zugang behält seine Rollen, die Einladung ergänzt sie (#775). Ein neuer oder deaktivierter Zugang erhält
+    genau die Rollen der Einladung.
 
     Kein ``@befehl``: Die Person ist noch nicht im Mandanten. Geprüft werden Mandant, aktives Konto der Person, die
     Einladung zum Token (gültig, offen, Zugang der einladenden Person besteht) und die Adresse. Zwischen Prüfung und
@@ -173,11 +196,22 @@ def annehmen(command: Command) -> HandlerResult:
         user.email_verified = True
         user.save(update_fields=["email_verified"])
     zugang, neu = SessionUser.objects.get_or_create(user=user, tenant=tenant)
+    # Unter Sperre: Rollen und Status, die das Prüfprotokoll nennt, ändert niemand gleichzeitig (wie rollen_zuweisen)
+    zugang = SessionUser.objects.select_for_update(of=("self",)).get(pk=zugang.pk)
+    war_aktiv = not neu and zugang.is_active
     zugang.is_active = True
     zugang.save()
     alte_rollen = [] if neu else list(zugang.roles.all())
-    neue_rollen = list(einladung.roles.all())
-    zugang.roles.set(neue_rollen)
+    eingeladen = list(einladung.roles.all())
+    if war_aktiv:
+        # Ein bestehender Zugang behält seine Rollen; die Einladung ergänzt sie (#775)
+        zugang.roles.add(*eingeladen)
+    else:
+        # Neuer oder deaktivierter Zugang: genau die Rollen der Einladung – frühere Rechte kommen nicht still zurück,
+        # auch keine Zuweisungen mit Geltungsbereich oder Frist
+        zugang.roles.set(eingeladen)
+        _bereichszuweisungen_aufheben(zugang)
+    neue_rollen = list(zugang.roles.all())
     weg = current_channel().audit_details()
     # Annahme durch die eingeladene Person; die Rollen vergeben hat die einladende Person (Issue #221)
     einladende = einladung.invited_by if einladung.invited_by_id else None
@@ -201,7 +235,7 @@ def annehmen(command: Command) -> HandlerResult:
     einladung.save(update_fields=["accepted_at", "accepted_by"])
 
     if current_channel().kind == SCHNITTSTELLE:
-        # Wie jeder Befehl über Anwendungen: nur mit „API-Zugang“, hier aus den Rollen der Einladung
+        # Wie jeder Befehl über Anwendungen: nur mit „API-Zugang“ aus den Rollen des Zugangs nach der Annahme
         geprueft = annotate_active(SessionUser.objects.prefetch_related("roles")).get(pk=zugang.pk)
         if API_ZUGANG not in SessionPermissionChecker(geprueft).permissions:
             raise CommandError.of(403, "keine-berechtigung", KEIN_API_ZUGANG)
@@ -222,7 +256,11 @@ def rollen_zuweisen(kontext: Kontext) -> HandlerResult:
     if not _im_umfang(kontext.session_user, set(alte_rollen) ^ set(rollen)):
         raise CommandError.of(403, "keine-berechtigung", AUSSERHALB)
     # Schutz: Der letzte Administrator darf sich nicht selbst entmachten
-    if ziel.is_admin() and not any(rolle.is_admin for rolle in rollen) and not _weitere_admins(kontext, ziel):
+    if (
+        ist_administration(ziel, frisch=True)
+        and not any(rolle.is_admin for rolle in rollen)
+        and not _weitere_admins(kontext, ziel)
+    ):
         raise CommandError.of(409, "letzter-administrator", LETZTER_ADMIN)
     ziel.roles.set(rollen)
     from .. import audit
@@ -246,13 +284,13 @@ def deaktivieren(kontext: Kontext) -> HandlerResult:
     if not ziel.is_active:
         return kontext.quittung(ziel, status="unveraendert", zurueckgezogen=[])
     # Schutz: letzter aktiver Admin bleibt
-    if ziel.is_admin() and not _weitere_admins(kontext, ziel):
+    if ist_administration(ziel, frisch=True) and not _weitere_admins(kontext, ziel):
         raise CommandError.of(409, "letzter-administrator", LETZTER_AKTIVER_ADMIN)
     ziel.is_active = False
     ziel.save()
-    offene = SessionInvitation.objects.filter(tenant=kontext.tenant, accepted_at__isnull=True).filter(
-        Q(email__iexact=ziel.user.email) | Q(invited_by=ziel)
-    )
+    offene_des_mandanten = SessionInvitation.objects.filter(tenant=kontext.tenant, accepted_at__isnull=True)
+    an_die_person = mit_adresse(offene_des_mandanten, ziel.user.email).values_list("pk", flat=True)
+    offene = offene_des_mandanten.filter(Q(pk__in=list(an_die_person)) | Q(invited_by=ziel))
     zurueckgezogen = []
     for einladung in offene.select_related("invited_by__user").prefetch_related("roles"):
         _protokoll_einladung(kontext, "delete", einladung, zurueckgezogen=True, grund=GRUND_DEAKTIVIERT)
@@ -289,14 +327,14 @@ def _rollen(kontext: Kontext, kennungen: Iterable[Any]) -> list[SessionRole]:
 def _im_umfang(session_user: Any, rollen: Iterable[SessionRole]) -> bool:
     """Darf die Person alle genannten Rollen zuweisen bzw. entziehen? (keine Rechteausweitung)"""
     vergebbar = grantable_permissions(session_user)
-    admin = is_admin_user(session_user)
+    admin = ist_administration(session_user)
     return all(role_within_scope(rolle, vergebbar, admin=admin) for rolle in rollen)
 
 
 def _weitere_admins(kontext: Kontext, ziel: SessionUser) -> bool:
     """Gibt es neben ``ziel`` einen aktiven Administrator im Mandanten?"""
     return (
-        SessionUser.objects.filter(tenant=kontext.tenant, is_active=True, roles__is_admin=True)
+        SessionUser.objects.filter(administration_q(), tenant=kontext.tenant, is_active=True)
         .exclude(pk=ziel.pk)
         .exists()
     )

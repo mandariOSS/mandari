@@ -46,7 +46,7 @@ from oauth2_provider.utils import jwk_from_pem
 from oauthlib.oauth2.rfc6749.errors import InvalidGrantError
 from oauthlib.oauth2.rfc6749.utils import scope_to_list
 
-from . import audit, catalog, client_assertion
+from . import audit, catalog, client_assertion, usage
 from .access import checksum, has_second_factor
 
 #: Person, die in dieser Anfrage am Autorisierungs-Endpunkt angemeldet ist (für ``prompt=none``)
@@ -192,14 +192,26 @@ def hinted_subject(id_token_hint: str) -> str | None:
     return None
 
 
+def _lesbar(wert: Any) -> str:
+    """
+    Angabe des Kontos für einen Claim. Ist der Personenschlüssel gerade nicht zu haben (Tresor nicht erreichbar,
+    #1696), bricht die Ausgabe ab, statt leere Angaben (etwa ``email: ""`` neben ``email_verified``) zu verschicken.
+    """
+    from apps.common.feldverschluesselung import Unlesbar
+
+    if isinstance(wert, Unlesbar):
+        raise RuntimeError("Angaben des Kontos gerade nicht lesbar (Schlüsseltresor)")
+    return str(wert or "")
+
+
 class MandariOAuth2Validator(OAuth2Validator):  # type: ignore[misc]  # Bibliothek ohne Typen
     def get_additional_claims(self) -> dict[str, Any]:
         # Ohne request-Parameter: Die Bibliothek nennt die Claims dann auch in der Discovery
         return {
             "name": _name,
-            "given_name": lambda request: str(request.user.first_name or ""),
-            "family_name": lambda request: str(request.user.last_name or ""),
-            "email": lambda request: str(request.user.email),
+            "given_name": lambda request: _lesbar(request.user.first_name),
+            "family_name": lambda request: _lesbar(request.user.last_name),
+            "email": lambda request: _lesbar(request.user.email),
             "email_verified": lambda request: bool(request.user.email_verified),
         }
 
@@ -210,6 +222,8 @@ class MandariOAuth2Validator(OAuth2Validator):  # type: ignore[misc]  # Biblioth
             request.oauth2_error = {"error": "invalid_token", "error_description": "The access token is invalid."}
             return False
         request.scopes = _still_allowed(request.scopes, getattr(request, "client", None))
+        # Prüfprotokoll je Token (#1591), etwa für /oauth/userinfo/
+        usage.note(getattr(request, "access_token", None), request.scopes)
         if not set(scope_to_list(scopes) or []).issubset(request.scopes):
             request.oauth2_error = {
                 "error": "insufficient_scope",

@@ -24,6 +24,9 @@ DEFAULTS: dict[str, int] = {
     "INSIGHT_SUMMARY_DAILY_LIMIT": 300,
     # KI-Assistent: so viele Antworten laufen höchstens zugleich (Belegung vor dem Anbieteraufruf)
     "INSIGHT_CHAT_MAX_CONCURRENT": 8,
+    # Suche über verschlüsselte Inhalte (Beschlüsse, Protokolle, #1695): entschlüsselt im Speicher, gemessen rund
+    # 0,1 ms je Zeile, bei 10.000 Beschlüssen also rund 1 s je Suche
+    "INSIGHT_SEARCH_PER_IP_MINUTE": 20,
     # Formulare, die E-Mails auslösen (Kontakt, Abos, Beschluss-Abos, Ratsfragen)
     "INSIGHT_MAILS_PER_IP_HOUR": 10,
     "INSIGHT_MAILS_PER_ADDRESS_DAY": 3,
@@ -86,6 +89,12 @@ def hit(scope: str, key: str, *, limit: int, window: int) -> bool:
 def mail_ip_exceeded(request: HttpRequest) -> bool:
     """Formulare, die E-Mails auslösen: Grenze je IP-Adresse und Stunde überschritten? (zählt mit)"""
     return hit("mail-ip", client_ip(request), limit=setting("INSIGHT_MAILS_PER_IP_HOUR"), window=HOUR)
+
+
+def suche_ip_exceeded(request: HttpRequest) -> bool:
+    """Suche, die verschlüsselte Inhalte im Speicher durchsucht: Grenze je IP-Adresse und Minute überschritten?
+    (zählt mit)"""
+    return hit("suche-ip", client_ip(request), limit=setting("INSIGHT_SEARCH_PER_IP_MINUTE"), window=MINUTE)
 
 
 def mail_address_exceeded(address: str) -> bool:

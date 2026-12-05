@@ -82,7 +82,7 @@ def active_memberships(meeting: SessionMeeting) -> QuerySet[SessionOrganizationM
         .filter(person__is_active=True)
         .filter(Q(start_date__isnull=True) | Q(start_date__lte=meeting_date))
         .filter(Q(end_date__isnull=True) | Q(end_date__gte=meeting_date))
-        .order_by("person__family_name", "person__given_name")
+        .order_by("person__created_at")  # Namen verschlüsselt (#1695): Anzeigen sortieren nach dem Laden
     )
 
 
@@ -151,7 +151,7 @@ def selectable_organizations(meeting_tenant: Any) -> QuerySet[SessionOrganizatio
     return (
         SessionOrganization.objects.filter(tenant=meeting_tenant, is_active=True)
         .exclude(organization_type="department")
-        .order_by("name")
+        .order_by("created_at")  # Name verschlüsselt (#1695): die Auswahl sortiert nach dem Laden
     )
 
 

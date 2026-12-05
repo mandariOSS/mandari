@@ -23,6 +23,8 @@ from unfold.admin import ModelAdmin, TabularInline
 from unfold.decorators import action
 
 from apps.common.admin_mixins import (
+    GeheimtextNichtSortierbarMixin,
+    GeheimtextSucheMixin,
     NoAddAdminMixin,
     ReadOnlyAdminMixin,
     confirm_before_change,
@@ -1497,8 +1499,12 @@ from .models import ContactRequest
 
 
 @admin.register(ContactRequest)
-class ContactRequestAdmin(ModelAdmin):
-    """Admin for public contact form submissions."""
+class ContactRequestAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ModelAdmin):
+    """
+    Admin for public contact form submissions. Kontaktdaten und Nachricht sind je Anfrage verschlüsselt (Issue
+    #1696): Die Suche vergleicht sie nach dem Entschlüsseln im Speicher (``GeheimtextSucheMixin``), Spalten mit
+    ihnen sind nicht sortierbar.
+    """
 
     list_display = [
         "created_at",
@@ -1509,7 +1515,8 @@ class ContactRequestAdmin(ModelAdmin):
         "email_status",
     ]
     list_filter = ["status", "subject", "notification_sent", "confirmation_sent", "created_at"]
-    search_fields = ["name", "email", "organization_name", "message"]
+    search_fields = ["name", "email", "organization_name", "message"]  # alle verschlüsselt: Suche im Speicher
+
     readonly_fields = [
         "id",
         "created_at",
@@ -1775,16 +1782,16 @@ class ChatUsageAdmin(ReadOnlyAdminMixin, ModelAdmin):
         "completion_tokens",
         "rounds",
         "user",
-        "short_message",
     ]
     list_filter = ["filter_result", "created_at"]
-    search_fields = ["ip_address", "session_key", "message"]
+    # Ohne Fragetext (Issue #1767): Der Assistent speichert ihn nicht mehr, alte Texte leert chat_nutzung_aufraeumen
+    search_fields = ["ip_address", "session_key"]
+    exclude = ["message"]
     readonly_fields = [
         "id",
         "session_key",
         "ip_address",
         "user",
-        "message",
         "filter_result",
         "tokens_used",
         "prompt_tokens",
@@ -1795,12 +1802,6 @@ class ChatUsageAdmin(ReadOnlyAdminMixin, ModelAdmin):
     ordering = ["-created_at"]
     list_per_page = 50
 
-    def short_message(self, obj):
-        """Truncated message for list display."""
-        return obj.message[:80] + "..." if len(obj.message) > 80 else obj.message
-
-    short_message.short_description = "Nachricht"
-
 
 # =============================================================================
 # Bookmark Admin (Merkliste)
@@ -1810,10 +1811,10 @@ from .models import Bookmark
 
 
 @admin.register(Bookmark)
-class BookmarkAdmin(NoAddAdminMixin, ModelAdmin):
+class BookmarkAdmin(GeheimtextSucheMixin, NoAddAdminMixin, ModelAdmin):
     list_display = ["user", "entity_type", "entity_id", "created_at"]
     list_filter = ["entity_type", "created_at"]
-    search_fields = ["user__email", "entity_id"]
+    search_fields = ["entity_id", "user__email"]  # Adresse verschlüsselt (#1696): Suche nach ihr im Speicher
     readonly_fields = ["id", "created_at"]
     ordering = ["-created_at"]
     list_per_page = 50

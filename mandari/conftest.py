@@ -7,6 +7,7 @@ Migrationstests, Aufteilung auf CI-Teile und deren Protokoll: apps.common.tests.
 """
 
 import os
+from collections.abc import Iterator
 
 import pytest
 from django.test import Client
@@ -68,6 +69,22 @@ def client_for(db):
 
 
 @pytest.fixture(autouse=True)
+def _frische_kanalschicht() -> Iterator[None]:
+    """Jeder Test bekommt eine neue Kanalschicht (Issue #1113).
+
+    channels hält die Schicht prozessweit. Die WebSocket-Tests laufen je in einer eigenen Event-Loop
+    (``asyncio.run``), Sperren und Warteschlangen der Schicht gehören aber zu der Loop, in der sie zuerst
+    gewartet haben. Blieb aus einem Test etwas zurück (ein Empfang, eine Gruppe), scheiterte ein späterer Test
+    im selben Worker mit „… is bound to a different event loop“ und warf Pull Requests aus der Merge-Queue.
+    """
+    from channels.layers import channel_layers
+
+    channel_layers.backends = {}
+    yield
+    channel_layers.backends = {}
+
+
+@pytest.fixture(autouse=True)
 def _robots_ohne_netz(request, monkeypatch):
     """Abrufe aus Django fragen vorher die robots.txt des Hosts (insight_core.services.robots).
 
@@ -79,6 +96,23 @@ def _robots_ohne_netz(request, monkeypatch):
     from insight_core.services import robots
 
     monkeypatch.setattr(robots, "_fetch", lambda url, *args, **kwargs: (404, b""))
+
+
+@pytest.fixture(autouse=True)
+def _migrationstests_im_klartext(request: pytest.FixtureRequest) -> Iterator[None]:
+    """
+    Migrationstests (Kennzeichen ``migrationen``, ``apps.common.tests.testlauf``) legen ihre Daten im Klartext an, wie
+    vor der Verschlüsselung (#1695): Sie spielen Migrationen zurück, und mit Geheimtext hielte die Rückweg-Sperre
+    (``apps/common/migration_rueckweg.py``) den Rückweg zu Recht an. Als automatische Fixture greift das vor den
+    Fixtures, die Daten anlegen.
+    """
+    if request.node.get_closest_marker("migrationen") is None:
+        yield
+        return
+    from django.test import override_settings
+
+    with override_settings(FELDVERSCHLUESSELUNG=False):
+        yield
 
 
 @pytest.fixture

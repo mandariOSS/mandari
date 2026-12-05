@@ -409,9 +409,7 @@ def fassung_wiederherstellen(kontext: Kontext) -> HandlerResult:
     if version is None or not paper_version_service.version_visible(kontext.rechte, paper, version):
         raise CommandError.of(404, "nicht-gefunden", FASSUNG_UNBEKANNT)
     try:
-        ergebnis = paper_version_service.restore(
-            paper, version, user=kontext.session_user, permissions=set(kontext.rechte)
-        )
+        ergebnis = paper_version_service.restore(paper, version, user=kontext.session_user, permissions=kontext.rechte)
     except paper_version_service.RestoreRefusedError as exc:
         raise CommandError.of(409, "nicht-wiederherstellbar", str(exc)) from None
     return kontext.quittung(

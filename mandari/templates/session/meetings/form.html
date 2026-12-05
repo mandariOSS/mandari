@@ -1,5 +1,5 @@
 {% extends "session/base_session.html" %}
-{% load befehle %}
+{% load befehle verschluesselung %}
 
 {% block page_title %}{% if object %}Sitzung bearbeiten{% else %}Neue Sitzung{% endif %}{% endblock %}
 
@@ -73,7 +73,7 @@
                     Optional. Geladen werden die Mitglieder aller beteiligten Gremien. Wer mehreren angehört, erhält eine Ladung und hat eine Stimme.
                 </p>
                 <div class="grid sm:grid-cols-2 gap-2">
-                    {% for org in form.joint_organizations.field.queryset %}
+                    {% for org in form.joint_organizations.field.queryset|sortiert %}
                     <label class="inline-flex items-center gap-2 cursor-pointer text-sm text-gray-700 dark:text-gray-300">
                         <input type="checkbox" name="joint_organizations" value="{{ org.id }}"
                                {% if org.id|stringformat:"s" in joint_selected %}checked{% endif %}

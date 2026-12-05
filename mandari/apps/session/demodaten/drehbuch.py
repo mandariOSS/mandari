@@ -23,10 +23,11 @@ from decimal import Decimal
 from typing import Any, cast
 
 from django.core.management.base import CommandError
-from django.db.models import Q
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.common.demo_daten import DEMO_SESSION_SLUG, DEMO_START_DATE, DEMO_USERS
+from apps.common.feldverschluesselung import aktualisieren_oder_anlegen, erster_mit, filtern, pks_mit
 from apps.session.models import (
     SessionAgendaItem,
     SessionAllowance,
@@ -274,7 +275,9 @@ def demo_mandant() -> SessionTenant | None:
 
 def zugang(mandant: SessionTenant, key: str) -> SessionUser:
     """Zugang des Demo-Kontos ``key`` (``DEMO_USERS``) im Mandanten; fehlt er, ist die Basisdemo unvollständig."""
-    gefunden = SessionUser.objects.filter(tenant=mandant, user__email=DEMO_USERS[key]["email"]).first()
+    gefunden = SessionUser.objects.filter(
+        tenant=mandant, user__email_index=User.objects.email_index(DEMO_USERS[key]["email"])
+    ).first()
     if gefunden is None:
         raise CommandError(
             f"Demo-Nutzer {DEMO_USERS[key]['email']} fehlt im Mandanten {mandant.slug} – "
@@ -286,17 +289,19 @@ def zugang(mandant: SessionTenant, key: str) -> SessionUser:
 def profil_anwenden(mandant: SessionTenant, profil: Profil, hinweise: list[str]) -> None:
     """Wahlperiode des Profils anlegen, die des anderen Profils entfernen, Preset übernehmen."""
     andere = [p.wahlperiode for p in PROFILE.values() if p.wahlperiode != profil.wahlperiode]
-    SessionLegislativeTerm.objects.filter(tenant=mandant, name__in=andere).delete()
-    SessionLegislativeTerm.objects.update_or_create(
+    filtern(SessionLegislativeTerm.objects.filter(tenant=mandant), name__in=andere).delete()
+    aktualisieren_oder_anlegen(
+        SessionLegislativeTerm.objects,
+        "name",
+        profil.wahlperiode,
         tenant=mandant,
-        name=profil.wahlperiode,
         defaults={"number": profil.nummer, "start_date": profil.beginn},
     )
     vorher = sorted(mandant.number_ranges.filter(is_active=True).values_list("pattern", flat=True))
     numbering_service.apply_preset(mandant, profil.preset)
     nachher = sorted(mandant.number_ranges.filter(is_active=True).values_list("pattern", flat=True))
     drehbuch = [v.name for v in (*VORLAGEN_A, *VORLAGEN_B)]
-    if vorher != nachher and mandant.papers.filter(name__in=drehbuch).exists():
+    if vorher != nachher and filtern(mandant.papers, name__in=drehbuch).exists():
         hinweise.append(
             f"{mandant.name}: Nummernkreis gewechselt – bereits vergebene Nummern bleiben. "
             "Für durchgängig neue Nummern vorher mit --reset aufräumen."
@@ -367,7 +372,7 @@ def gruppe_einrichten(
     """
     if not mit_gruppe:
         SessionTenantGroup.objects.filter(slug=GRUPPE_SLUG).delete()
-        SessionPaper.objects.filter(tenant__in=mandanten, name=VORLAGE_LEITSTELLE.name).delete()
+        filtern(SessionPaper.objects.filter(tenant__in=mandanten), name=VORLAGE_LEITSTELLE.name).delete()
         return None
     gruppe, _ = SessionTenantGroup.objects.update_or_create(
         slug=GRUPPE_SLUG,
@@ -397,9 +402,11 @@ def gruppe_einrichten(
     # Arbeitsvorrat in B: eine Vorlage in Prüfung mit Frist (noch nicht freigegeben)
     mandant_b = mandanten[-1]
     v = VORLAGE_LEITSTELLE
-    SessionPaper.objects.update_or_create(
+    aktualisieren_oder_anlegen(
+        SessionPaper.objects,
+        "name",
+        v.name,
         tenant=mandant_b,
-        name=v.name,
         defaults={
             "paper_type": "proposal",
             "status": v.status,
@@ -408,7 +415,7 @@ def gruppe_einrichten(
             "resolution_text": v.beschlussvorschlag,
             "date": timezone.localdate() - timedelta(days=v.alter_tage),
             "deadline": timezone.localdate() + timedelta(days=5),
-            "main_organization": SessionOrganization.objects.filter(tenant=mandant_b, name=v.gremium).first(),
+            "main_organization": erster_mit(SessionOrganization.objects.filter(tenant=mandant_b), "name", v.gremium),
             "has_financial_impact": bool(v.kosten),
             "financial_impact_note": v.kosten,
             "created_by": leitstelle_b,
@@ -426,7 +433,9 @@ def gruppe_einrichten(
 
 def einreichungs_token(mandant: SessionTenant, verwaltung: SessionUser) -> str:
     """Einreichungs-Token für den Mandanten neu ausstellen (ein früheres entfällt); liefert den Klartext."""
-    SessionAPIToken.objects.filter(tenant=mandant, name=TOKEN_NAME).delete()
+    SessionAPIToken.objects.filter(
+        pk__in=pks_mit(SessionAPIToken.objects.filter(tenant=mandant), "name", [TOKEN_NAME])
+    ).delete()
     _token, roh = SessionAPIToken.create_token(
         mandant,
         TOKEN_NAME,
@@ -461,9 +470,11 @@ def eingang_entfernen(application_id: Any) -> None:
 def _gremien(mandant: SessionTenant, namen: dict[str, str]) -> dict[str, SessionOrganization]:
     gremien: dict[str, SessionOrganization] = {}
     for name, kurz in namen.items():
-        gremien[name], _ = SessionOrganization.objects.update_or_create(
+        gremien[name], _ = aktualisieren_oder_anlegen(
+            SessionOrganization.objects,
+            "name",
+            name,
             tenant=mandant,
-            name=name,
             defaults={
                 "short_name": kurz,
                 "organization_type": "committee",
@@ -483,9 +494,11 @@ def _vorlage(
 ) -> SessionPaper:
     """Vorlage ohne Nummer anlegen – die Nummer vergibt der Nummernkreis beim ersten Speichern."""
     datum = timezone.localdate() - timedelta(days=vorlage.alter_tage)
-    paper, _ = SessionPaper.objects.update_or_create(
+    paper, _ = aktualisieren_oder_anlegen(
+        SessionPaper.objects,
+        "name",
+        vorlage.name,
         tenant=mandant,
-        name=vorlage.name,
         defaults={
             "paper_type": "proposal",
             "status": vorlage.status,
@@ -516,10 +529,12 @@ def _sitzung(
     ort, strasse = ("Rathaus Musterstadt", "Rathausplatz 1")
     if mandant.slug != DEMO_SESSION_SLUG:
         ort, strasse = ("Bezirksamt Süd", "Marktplatz 5")
-    sitzung, _ = SessionMeeting.objects.update_or_create(
+    sitzung, _ = aktualisieren_oder_anlegen(
+        SessionMeeting.objects,
+        "name",
+        name,
         tenant=mandant,
         organization=gremium,
-        name=name,
         defaults={
             "start": beginn,
             "end": beginn + timedelta(hours=3),
@@ -542,9 +557,11 @@ def _tagesordnung(sitzung: SessionMeeting, tops: list[Top]) -> dict[str, Session
     """TOPs in der angegebenen Reihenfolge; Nummern (Ö 1..n, NÖ N1..) vergibt renumber_agenda."""
     punkte: dict[str, SessionAgendaItem] = {}
     for reihenfolge, top in enumerate(tops, start=1):
-        punkte[top.name], _ = SessionAgendaItem.objects.update_or_create(
+        punkte[top.name], _ = aktualisieren_oder_anlegen(
+            SessionAgendaItem.objects,
+            "name",
+            top.name,
             meeting=sitzung,
-            name=top.name,
             parent=None,
             defaults={
                 "order": reihenfolge,
@@ -595,11 +612,12 @@ def drehbuch_anlegen(mandant: SessionTenant, *, termin: Termin, mit_gruppe: bool
     sachbearbeitung = zugang(mandant, "sachbearbeitung")
     protokoll = zugang(mandant, "protokoll")
     gremien = {
-        g.name: g for g in SessionOrganization.objects.filter(tenant=mandant, name__in=[GREMIUM_HA, GREMIUM_BAU])
+        g.name: g
+        for g in filtern(SessionOrganization.objects.filter(tenant=mandant), name__in=[GREMIUM_HA, GREMIUM_BAU])
     }
     personen: dict[str, SessionPerson] = {}
     for key, (vorname, nachname) in PERSONEN.items():
-        person = SessionPerson.objects.filter(tenant=mandant, given_name=vorname, family_name=nachname).first()
+        person = filtern(SessionPerson.objects.filter(tenant=mandant), given_name=vorname, family_name=nachname).first()
         if person is not None:
             personen[key] = person
     if len(gremien) != 2 or len(personen) != len(PERSONEN):
@@ -879,7 +897,7 @@ def _gemeinsame_sitzung(
     Hakan Heller sitzt in beiden Ausschüssen: Die Ladung nennt ihn einmal, er hat eine Stimme.
     """
     if not mit_gruppe:
-        SessionMeeting.objects.filter(tenant=mandant, name=SITZUNG_GEMEINSAM).delete()
+        filtern(SessionMeeting.objects.filter(tenant=mandant), name=SITZUNG_GEMEINSAM).delete()
         return None
     sitzung = _sitzung(mandant, ha, SITZUNG_GEMEINSAM, termin(14), "scheduled", verwaltung)
     sitzung.joint_organizations.set([bau])
@@ -909,25 +927,37 @@ def drehbuch_entfernen(mandant_a: SessionTenant) -> tuple[int, int, int]:
     Veröffentlichung). Liefert die Zahl der gelöschten Token, Sitzungen (mit abhängigen) und Vorlagen (mit
     Beratungsfolge).
     """
-    token, _ = SessionAPIToken.objects.filter(tenant=mandant_a, name=TOKEN_NAME).delete()
-    sitzungen = SessionMeeting.objects.filter(tenant=mandant_a, name__in=DREHBUCH_SITZUNGEN)
+    token, _ = SessionAPIToken.objects.filter(
+        pk__in=pks_mit(SessionAPIToken.objects.filter(tenant=mandant_a), "name", [TOKEN_NAME])
+    ).delete()
+    sitzungen = filtern(SessionMeeting.objects.filter(tenant=mandant_a), name__in=DREHBUCH_SITZUNGEN)
     # Die Drehbuch-Niederschrift ist genehmigt (Issue #318); das Aufräumen der Präsentation ist
     # Datenpflege und löscht die Sitzung ausdrücklich mit (Sperre bei Sammel-Löschen, Issue #427).
     with ExitStack() as erlaubt:
         for pk in sitzungen.values_list("pk", flat=True):
             erlaubt.enter_context(protocol_lock.permit(pk))
         anzahl_sitzungen, _ = sitzungen.delete()
-    anzahl_vorlagen, _ = SessionPaper.objects.filter(tenant=mandant_a, name__in=[v.name for v in VORLAGEN_A]).delete()
-    SessionAllowanceRate.objects.filter(
-        organization__tenant=mandant_a, organization__name=GREMIUM_HA, role__in=list(SAETZE_HA)
+    anzahl_vorlagen, _ = filtern(
+        SessionPaper.objects.filter(tenant=mandant_a), name__in=[v.name for v in VORLAGEN_A]
     ).delete()
-    zusatz = Q()
-    for key in HA_ZUSATZ:
-        zusatz |= Q(person__given_name=PERSONEN[key][0], person__family_name=PERSONEN[key][1])
+    hauptausschuss = filtern(SessionOrganization.objects.filter(tenant=mandant_a), name=GREMIUM_HA)
+    SessionAllowanceRate.objects.filter(organization__in=hauptausschuss, role__in=list(SAETZE_HA)).delete()
+    # Namen sind verschlüsselt (#1695): die Zusatz-Personen nach dem Laden bestimmen
+    zusatz_personen = [
+        p.pk
+        for key in HA_ZUSATZ
+        for p in filtern(
+            SessionPerson.objects.filter(tenant=mandant_a), given_name=PERSONEN[key][0], family_name=PERSONEN[key][1]
+        )
+    ]
     SessionOrganizationMembership.objects.filter(
-        zusatz, organization__tenant=mandant_a, organization__name=GREMIUM_HA, start_date=DEMO_START_DATE
+        person_id__in=zusatz_personen,
+        organization__in=hauptausschuss,
+        start_date=DEMO_START_DATE,
     ).delete()
-    SessionLegislativeTerm.objects.filter(tenant=mandant_a, name__in=[p.wahlperiode for p in PROFILE.values()]).delete()
+    filtern(
+        SessionLegislativeTerm.objects.filter(tenant=mandant_a), name__in=[p.wahlperiode for p in PROFILE.values()]
+    ).delete()
     # Zurück auf den Stand der Basisdemo: Standard-Nummernkreis, keine Veröffentlichung
     numbering_service.apply_preset(mandant_a, "standard")
     mandant_a.insight_publish = False

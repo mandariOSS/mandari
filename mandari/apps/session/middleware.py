@@ -33,6 +33,16 @@ class SessionTenantMiddleware(MiddlewareMixin):
 
     def process_request(self, request):
         """Extract and validate tenant from URL."""
+        # Anmeldung über den Anmeldedienst (Issue #95): nach ihrer Höchstdauer abmelden, auf jedem Pfad. Danach gilt
+        # wieder der Identitätsdienst; wer dort gesperrt ist, kommt nicht mehr hinein.
+        user = getattr(request, "user", None)
+        if user is not None and user.is_authenticated and hasattr(request, "session"):
+            from django.contrib.auth import logout
+
+            from apps.accounts.anmeldeschritt import abgelaufen
+
+            if abgelaufen(request.session):
+                logout(request)
         # Only process /session/ URLs
         if not request.path.startswith("/session/"):
             request.session_tenant = None

@@ -25,6 +25,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionApplication,
@@ -258,7 +259,7 @@ def test_bestehendes_konto_wird_nicht_ungefragt_aufgenommen(tenant: SessionTenan
     antwort_neu = _client(verwaltung).post(url, {"email": "neu@example.org"})
 
     assert not SessionUser.objects.filter(tenant=tenant, user=bestand).exists()
-    assert SessionInvitation.objects.filter(tenant=tenant, email="bestand@example.org").exists()
+    assert filtern(SessionInvitation.objects, tenant=tenant, email="bestand@example.org").exists()
     assert _meldungen(antwort_bestand).replace("bestand", "X") == _meldungen(antwort_neu).replace("neu", "X")
 
     # Nur der Hash steht in der Datenbank; den Link gibt es nur in der Mail

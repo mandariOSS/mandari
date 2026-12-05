@@ -17,10 +17,12 @@ from django.views.generic import TemplateView
 logger = logging.getLogger("apps.work.motions")
 
 
+from apps.common.feldverschluesselung import sortiert
 from apps.common.formatting import member_initials, member_name
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import antraege, ausfuehren
 from apps.work.rahmen import NeueVorlageMixin, neues_design
+from apps.work.ris import wissensbasis
 from apps.work.sanitize import safe_editor_html
 
 from .. import editor_neu, references, vorschlaege
@@ -73,6 +75,41 @@ def _template_option(template) -> dict:
     }
 
 
+def e2e_daten(kommentar: Any, motion: Any) -> dict[str, Any] | None:
+    """Verschlüsselter Kommentar für den Browser: Ereignis, Stelle und angezeigter Autor (Issue #1697)."""
+    from apps.work.e2e.dienste import ereignis_fuer
+    from apps.work.e2e.models import matrix_kennung
+
+    ereignis = ereignis_fuer(kommentar, motion.organization_id)
+    if ereignis is None:
+        return None
+    autor = matrix_kennung(kommentar.author_id) if kommentar.author_id else ""
+    return {
+        "ereignis": ereignis,
+        "art": "dokument",
+        "ort": str(motion.pk),
+        "kommentar": str(kommentar.pk),
+        "autor": autor,
+    }
+
+
+def e2e_konfig(motion: Any, membership: Any) -> dict[str, Any]:
+    """
+    Schreibt diese Person im Editor verschlüsselt? Nur Mitglieder der Gruppe der eigenen Organisation. Den Schalter
+    liest sie aus der mit dem Dokument vorgeladenen Organisation (``organization__e2e_raum``), ohne eigene Abfrage.
+    """
+    from apps.work.e2e import dienste
+
+    raum = getattr(motion.organization, "e2e_raum", None)
+    aktiv = bool(
+        motion.organization_id == membership.organization_id
+        and raum is not None
+        and raum.aktiv
+        and dienste.darf_teilnehmen(membership)
+    )
+    return {"aktiv": aktiv, "org": motion.organization.slug, "ort": str(motion.pk)}
+
+
 class MotionCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
     """Create a new document (Step 1: Basic data)."""
 
@@ -89,14 +126,14 @@ class MotionCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
         # Get custom document types for this organization
         context["document_types"] = MotionType.objects.filter(organization=self.organization, is_active=True).order_by(
-            "sort_order", "name"
+            "sort_order", "created_at"
         )
 
         # Get templates
         context["templates"] = (
             MotionTemplate.objects.filter(organization=self.organization, is_active=True)
             .select_related("motion_type", "letterhead")
-            .order_by("-is_default", "name")
+            .order_by("-is_default", "created_at")
         )
         # Für die Alpine-Komponente createMotion (json_script statt Inline-Skript, #172)
         context["template_options"] = [_template_option(template) for template in context["templates"]]
@@ -106,7 +143,7 @@ class MotionCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         # Get letterheads
         context["letterheads"] = OrganizationLetterhead.objects.filter(
             organization=self.organization, is_active=True
-        ).order_by("-is_default", "name")
+        ).order_by("-is_default", "created_at")
         # Standard-Briefkopf der Auswahl, solange keine Vorlage einen eigenen mitbringt (createMotion)
         default_letterhead = next((lh for lh in context["letterheads"] if lh.is_default), None)
         context["default_letterhead"] = str(default_letterhead.id) if default_letterhead else ""
@@ -177,7 +214,12 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         context["active_nav"] = "documents"
 
-        motion = get_object_or_404(Motion, id=kwargs.get("motion_id"), organization=self.organization)
+        # Organisation samt Schalter der Ende-zu-Ende-Verschlüsselung in derselben Abfrage (``e2e_konfig``)
+        motion = get_object_or_404(
+            Motion.objects.select_related("organization__e2e_raum"),
+            id=kwargs.get("motion_id"),
+            organization=self.organization,
+        )
 
         access_level = self._get_access_level(motion)
         if access_level == "none":
@@ -224,6 +266,8 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
                         "author_id": str(comment.author_id) if comment.author_id else "",
                         "mark_id": str(comment.mark_id),
                         "content": comment.content,
+                        # Ende-zu-Ende verschlüsselt (Issue #1697): der Browser entschlüsselt und füllt ``content``
+                        "e2e": e2e_daten(comment, motion),
                         "selected_text": comment.selected_text or "",
                         # Änderungsvorschlag (#856): Ersatz für die Stelle, None = gewöhnlicher Kommentar
                         "vorschlag": comment.vorschlag,
@@ -239,6 +283,7 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
                             {
                                 "id": str(reply.id),
                                 "content": reply.content,
+                                "e2e": e2e_daten(reply, motion),
                                 "author_name": member_name(reply.author),
                                 "author_initials": member_initials(reply.author),
                                 "created_at": reply.created_at.isoformat(),
@@ -278,10 +323,10 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         from apps.tenants.models import Membership, Topic
         from apps.work.tasks import selectors as task_selectors
 
-        context["org_members"] = (
-            Membership.objects.filter(organization=self.organization, is_active=True)
-            .select_related("user")
-            .order_by("user__first_name", "user__last_name")
+        context["org_members"] = sortiert(
+            Membership.objects.filter(organization=self.organization, is_active=True).select_related("user"),
+            "user__first_name",
+            "user__last_name",
         )
         context["org_topics"] = Topic.objects.filter(organization=self.organization)
         context["motion_topic_ids"] = set(motion.topics.values_list("id", flat=True))
@@ -297,7 +342,6 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
             )
             .select_related("user")
             .distinct()
-            .order_by("user__first_name", "user__last_name")
         )
 
         # Ordner-Feld (Details-Sidebar): alle Ordner der Org, eingerückt
@@ -317,7 +361,12 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         # Digitale Einreichung bei der Verwaltung (Issue #40) und Rückmeldung (Issue #316)
         from .. import administration_feedback, email_submission
 
-        context["ris_application"] = motion.session_application
+        # Antrag in dieser oder einer anderen Installation (Issue #542), mit denselben Angaben für die Seite. Eine
+        # Einreichung bei einer anderen Installation setzt immer administration_status; ohne ihn keine Abfrage
+        # (Abfragebudget der Editor-Seite)
+        context["ris_application"] = motion.session_application or (
+            administration_feedback.remote_application(motion) if motion.administration_status else None
+        )
         context["ris_feedback"] = administration_feedback.feedback_for(motion)
         # Einreichung per E-Mail (Issue #580); nie eingereichte Dokumente ohne Abfrage (submitted_at
         # setzt jede Einreichung, auch die per E-Mail)
@@ -335,6 +384,9 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         context["ai_quota"] = ai_service.get_quota_status()
         # Recherche der Schreibhilfe in den Ratsdaten (Issue #1488, Schritt 3): KI und das Recht, Ratsdaten zu sehen
         context["ki_ratsdaten"] = context["ai_available"] and self.membership.has_permission("ris.view")
+        context["ki_eigene_quellen"] = context["ki_ratsdaten"] and wissensbasis.verfuegbar(
+            self.organization, self.membership
+        )
 
         # Document types for dropdown
         context["document_types"] = MotionType.objects.filter(organization=self.organization, is_active=True)
@@ -499,6 +551,8 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
             "satzOhne": satz_konfig(None) if neu else None,
             "schriften": editor_schriften() if neu else None,
             "inlineComments": inline_comments_data,
+            # Ende-zu-Ende-Verschlüsselung der Kommentare (Issue #1697): Kommentare der Gruppe nur verschlüsselt
+            "e2e": e2e_konfig(motion, self.membership),
             # Ansicht des Editors: „neu“ (Kommentare am Rand, Ablauf in der Kopfzeile) oder „bisher“
             "ansicht": "neu" if neu else "bisher",
             "status": motion.status,
@@ -726,8 +780,11 @@ class GuestSharedDocumentsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
                 Motion.visible_to(self.membership)
                 .filter(folder=current_folder)
                 .select_related("author__user")
-                .order_by("title" if sort == "name" else "-updated_at")
+                .order_by("-updated_at")
             )
+            if sort == "name":
+                # Der Titel ist verschlüsselt (#1695): nach dem Laden sortieren
+                folder_documents.sort(key=lambda d: (d.title or "").casefold())
             for doc in folder_documents:
                 doc.is_new, doc.is_updated = _flags(doc, doc.created_at)
         else:

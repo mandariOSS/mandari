@@ -21,6 +21,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import filtern
 from apps.common.formatting import format_money, parse_money
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
@@ -48,7 +49,12 @@ from apps.session.services import membership_service, privacy_service
 
 pytestmark = pytest.mark.django_db
 
-HEUTE = timezone.localdate()
+
+def heute() -> date:
+    """Heute, bei jedem Aufruf neu: nicht beim Import rechnen (test_testdaten_ohne_importdatum.py)."""
+    return timezone.localdate()
+
+
 FLAGS = [field.name for field in SessionRole._meta.concrete_fields if field.name.startswith("can_")]
 
 
@@ -122,7 +128,7 @@ class TestPeriodenwechsel:
             _url(tenant, "/settings/terms/change/"), {"name": "WP Test", "start_date": "2024-07-01", "mode": "carry"}
         )
         assert response.status_code == 302
-        neu = SessionLegislativeTerm.objects.get(tenant=tenant, name="WP Test")
+        neu = filtern(SessionLegislativeTerm.objects, tenant=tenant, name="WP Test").get()
         # Die Besetzungen beginnen am Stichtag: Sie gehören zur neuen Periode und bleiben laufend
         laufend = SessionOrganizationMembership.objects.filter(organization=gremium, end_date__isnull=True)
         assert laufend.count() == 3
@@ -162,7 +168,7 @@ class TestPeriodenwechsel:
         besetzung.refresh_from_db()
         assert periode.end_date is None
         assert besetzung.end_date is None
-        assert not SessionLegislativeTerm.objects.filter(name="WP 23").exists()
+        assert not filtern(SessionLegislativeTerm.objects, name="WP 23").exists()
 
     def test_stichtag_vor_beginn_der_laufenden_periode_wird_abgelehnt(
         self, tenant: SessionTenant, admin: Client, periode: SessionLegislativeTerm
@@ -173,7 +179,7 @@ class TestPeriodenwechsel:
         assert any("muss nach dem Beginn" in m for m in _meldungen(response))
         periode.refresh_from_db()
         assert periode.end_date is None
-        assert not SessionLegislativeTerm.objects.filter(name="Zu früh").exists()
+        assert not filtern(SessionLegislativeTerm.objects, name="Zu früh").exists()
 
     def test_ueberschneidende_perioden_werden_abgelehnt(
         self, tenant: SessionTenant, admin: Client, periode: SessionLegislativeTerm
@@ -183,7 +189,7 @@ class TestPeriodenwechsel:
             {"name": "Überlappend", "start_date": "2025-01-01", "end_date": "2027-12-31"},
         )
         assert any("überschneidet sich" in m for m in _meldungen(response))
-        assert not SessionLegislativeTerm.objects.filter(name="Überlappend").exists()
+        assert not filtern(SessionLegislativeTerm.objects, name="Überlappend").exists()
         assert cast(Any, SessionLegislativeTerm).for_date(tenant, date(2026, 10, 1)) == periode
 
     def test_besetzung_nach_dem_ende_der_neuen_periode_behaelt_ihre_periode(
@@ -207,7 +213,7 @@ class TestPeriodenwechsel:
     def test_ungueltige_kennung_beim_speichern(self, tenant: SessionTenant, admin: Client) -> None:
         response = admin.post(_url(tenant, "/settings/terms/save/"), {"name": "X", "term_id": "abc"})
         assert response.status_code == 404
-        assert not SessionLegislativeTerm.objects.filter(name="X").exists()
+        assert not filtern(SessionLegislativeTerm.objects, name="X").exists()
 
 
 # ---------------------------------------------------------------------------
@@ -241,10 +247,10 @@ class TestGremien:
         self, tenant: SessionTenant, admin: Client, gremium: SessionOrganization
     ) -> None:
         endet_bald = _besetzung(
-            gremium, _person(tenant, "E", "Endet"), start_date=date(2024, 7, 1), end_date=HEUTE + timedelta(days=90)
+            gremium, _person(tenant, "E", "Endet"), start_date=date(2024, 7, 1), end_date=heute() + timedelta(days=90)
         )
         inaktiv = _besetzung(gremium, _person(tenant, "I", "Inaktiv", is_active=False), start_date=date(2024, 7, 1))
-        kuenftig = _besetzung(gremium, _person(tenant, "K", "Künftig"), start_date=HEUTE + timedelta(days=30))
+        kuenftig = _besetzung(gremium, _person(tenant, "K", "Künftig"), start_date=heute() + timedelta(days=30))
         response = admin.get(_url(tenant, f"/organizations/{gremium.pk}/"))
         aktive = list(response.context["memberships"])
         assert aktive == [endet_bald]
@@ -266,7 +272,7 @@ class TestGremien:
             gremium, _person(tenant, "J", "Jünger"), start_date=date(2023, 1, 1), end_date=date(2024, 6, 30)
         )
         inaktiv_kuenftig = _besetzung(
-            gremium, _person(tenant, "K", "Künftig", is_active=False), start_date=HEUTE + timedelta(days=30)
+            gremium, _person(tenant, "K", "Künftig", is_active=False), start_date=heute() + timedelta(days=30)
         )
         response = admin.get(_url(tenant, f"/organizations/{gremium.pk}/"))
         assert list(response.context["ended_memberships"]) == [juenger, aelter, inaktiv_offen]
@@ -276,7 +282,7 @@ class TestGremien:
         self, tenant: SessionTenant, admin: Client, gremium: SessionOrganization
     ) -> None:
         person = _person(tenant, "E", "Endet")
-        _besetzung(gremium, person, start_date=date(2024, 7, 1), end_date=HEUTE + timedelta(days=90))
+        _besetzung(gremium, person, start_date=date(2024, 7, 1), end_date=heute() + timedelta(days=90))
         response = admin.post(_url(tenant, f"/organizations/{gremium.pk}/memberships/add/"), {"person": str(person.pk)})
         assert response.status_code == 302
         assert SessionOrganizationMembership.objects.filter(organization=gremium, person=person).count() == 1
@@ -346,7 +352,7 @@ class TestBesetzungen:
         # Versehentliches Ende aufheben: Feld „bis“ leeren
         admin.post(
             _url(tenant, f"/memberships/{besetzung.pk}/update/"),
-            {"role": "member", "start_date": HEUTE.isoformat(), "end_date": "", "has_voting_rights": "on"},
+            {"role": "member", "start_date": heute().isoformat(), "end_date": "", "has_voting_rights": "on"},
         )
         besetzung.refresh_from_db()
         assert besetzung.end_date is None
@@ -611,7 +617,7 @@ class TestRollenUndEinstellungen:
             {"password": "Ein-sehr-langes-Passwort-2026!", "password_confirm": "Ein-sehr-langes-Passwort-2026!"},
         )
         assert response.status_code == 302
-        assert User.objects.filter(email__iexact="max.muster@example.org").count() == 1
+        assert User.objects.mit_email("max.muster@example.org").count() == 1
 
 
 # ---------------------------------------------------------------------------
@@ -687,9 +693,9 @@ class TestDatenschutz:
         top = SessionAgendaItem.objects.create(meeting=sitzung, number="N1", name="GEHEIMER-TOP", is_public=False)
         SessionVote.objects.create(agenda_item=top, person=anna, vote="yes")
         umlauf = SessionCircularResolution.objects.create(
-            tenant=tenant, organization=gremium, title="Umlauf", resolution_text="X", deadline=HEUTE
+            tenant=tenant, organization=gremium, title="Umlauf", resolution_text="X", deadline=heute()
         )
-        SessionCircularVote.objects.create(circular=umlauf, person=anna, vote="no", received_at=HEUTE)
+        SessionCircularVote.objects.create(circular=umlauf, person=anna, vote="no", received_at=heute())
 
         response = admin.get(_url(tenant, f"/persons/{anna.pk}/auskunft.json"))
         daten = response.json()

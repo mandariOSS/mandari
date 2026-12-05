@@ -25,6 +25,7 @@ from apps.common.demo_daten import (
     DEMO_USERS,
     termin_am_sitzungstag,
 )
+from apps.common.feldverschluesselung import aktualisieren_oder_anlegen, erster_mit
 from apps.session.models import (
     SessionAgendaItem,
     SessionApplication,
@@ -124,9 +125,11 @@ def musterstadt_anlegen(
         ("bauausschuss", "Ausschuss für Bauen und Verkehr", "committee"),
     ]
     for key, name, org_type in session_org_def:
-        s_orgs[key], _ = SessionOrganization.objects.update_or_create(
+        s_orgs[key], _ = aktualisieren_oder_anlegen(
+            SessionOrganization.objects,
+            "name",
+            name,
             tenant=tenant,
-            name=name,
             defaults={
                 "organization_type": org_type,
                 "oparl_organization": gremien[key],
@@ -142,12 +145,13 @@ def musterstadt_anlegen(
     person_keys = list(personen.keys())
     for idx, key in enumerate(person_keys):
         oparl_person = personen[key]
+        # Namen verschlüsselt (#1696): gefunden wird über die OParl-Person
         person, _ = SessionPerson.objects.update_or_create(
             tenant=tenant,
-            given_name=oparl_person.given_name,
-            family_name=oparl_person.family_name,
+            oparl_person=oparl_person,
             defaults={
-                "oparl_person": oparl_person,
+                "given_name": oparl_person.given_name,
+                "family_name": oparl_person.family_name,
                 "email": f"{key}@{DEMO_EMAIL_DOMAIN}",
                 "is_active": True,
                 "start_date": DEMO_START_DATE,
@@ -257,9 +261,11 @@ def musterstadt_anlegen(
 
     # Ämterstruktur + Mitzeichnung (Issue #81): Kämmerei als Amt,
     # Mitzeichnungsregel „nur bei finanziellen Auswirkungen"
-    kaemmerei, _ = SessionOrganization.objects.update_or_create(
+    kaemmerei, _ = aktualisieren_oder_anlegen(
+        SessionOrganization.objects,
+        "name",
+        "Kämmerei (Demo)",
         tenant=tenant,
-        name="Kämmerei (Demo)",
         defaults={"organization_type": "department", "is_active": True},
     )
     SessionCosignatureRule.objects.update_or_create(
@@ -300,9 +306,11 @@ def musterstadt_anlegen(
     ]
     applications: dict[str, SessionApplication] = {}
     for title, app_type, status, justification, resolution, financial in applications_def:
-        application, _ = SessionApplication.objects.update_or_create(
+        application, _ = aktualisieren_oder_anlegen(
+            SessionApplication.objects,
+            "title",
+            title,
             tenant=tenant,
-            title=title,
             defaults={
                 "application_type": app_type,
                 "status": status,
@@ -385,10 +393,12 @@ def musterstadt_anlegen(
     s_tops: dict[str, SessionAgendaItem] = {}
     for name, org_key, day_offset, state, tops in session_meetings_def:
         start = termin_am_sitzungstag(aufbautag, day_offset)
-        meeting, _ = SessionMeeting.objects.update_or_create(
+        meeting, _ = aktualisieren_oder_anlegen(
+            SessionMeeting.objects,
+            "name",
+            name,
             tenant=tenant,
             organization=s_orgs[org_key],
-            name=name,
             defaults={
                 "start": start,
                 "end": start + timedelta(hours=3),
@@ -447,9 +457,11 @@ def _vergangene_sitzung(
     zaehlen: Zaehlen,
 ) -> None:
     """Anwesenheit und genehmigtes Protokoll der vergangenen Sitzung des Hauptausschusses."""
-    past_meeting = SessionMeeting.objects.filter(
-        tenant=tenant, organization=hauptausschuss, name="Hauptausschuss (Demo, vergangen)"
-    ).first()
+    past_meeting = erster_mit(
+        SessionMeeting.objects.filter(tenant=tenant, organization=hauptausschuss),
+        "name",
+        "Hauptausschuss (Demo, vergangen)",
+    )
     if past_meeting is None:
         return
     attendance_def = [

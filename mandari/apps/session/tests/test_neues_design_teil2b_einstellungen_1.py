@@ -28,6 +28,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern, fuer_update, pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session import einstellungen
 from apps.session.models import (
@@ -95,6 +96,7 @@ KACHELN = (
     "privacy_settings",
     "settings_api_tokens",
     "settings_protokolldienst",
+    "settings_sso",
 )
 #: Stände der Veröffentlichung für die Übersicht: Name → Felder des Mandanten
 STAENDE: dict[str, dict[str, Any]] = {
@@ -139,15 +141,22 @@ def _mandant_2b(slug: str) -> SessionTenant:
 def _welt(tenant: SessionTenant) -> dict[str, Any]:
     """
     Bestand, der alle Aktionen der sieben Seiten zeigt: eigene Rollen (nur Benutzer bzw. nur Einstellungen verwalten,
-    „Kämmerei“ zum Löschen und Bearbeiten), weitere Benutzer (mit Namen, ohne Rolle, deaktiviert), eine offene
-    Einladung, aktive, geplante und aufgehobene Vertretungen und eine zweite Körperschaft (Kachel „Körperschaften“).
+    „Nur Sitzungsgeld“ zum Löschen und Bearbeiten; nicht „Kämmerei“, so heißt eine mitgelieferte Rolle), weitere
+    Benutzer (mit Namen, ohne Rolle, deaktiviert), eine offene Einladung, aktive, geplante und aufgehobene Vertretungen
+    und eine zweite Körperschaft (Kachel „Körperschaften“).
     """
     SessionRole.objects.create(tenant=tenant, name=NUR_BENUTZER, can_manage_users=True)
     SessionRole.objects.create(tenant=tenant, name=NUR_EINSTELLUNGEN, can_manage_settings=True)
     kaemmerei = SessionRole.objects.create(
-        tenant=tenant, name="Kämmerei", description="Nur Sitzungsgelder", can_manage_allowances=True, color="#0f766e"
+        tenant=tenant,
+        name="Nur Sitzungsgeld",
+        description="Nur Sitzungsgelder",
+        can_manage_allowances=True,
+        color="#0f766e",
     )
-    sachbearbeitung = SessionRole.objects.get(tenant=tenant, name="Sachbearbeiter")
+    sachbearbeitung = SessionRole.objects.get(
+        pk__in=pks_wo(SessionRole.objects.filter(tenant=tenant), "name", lambda w: w == ("Sachbearbeiter"))
+    )
     mit_namen = SessionUser.objects.create(
         user=cast(Any, UserFactory)(email="anna@example.org", first_name="Anna", last_name="Amberg"),
         tenant=tenant,
@@ -217,7 +226,8 @@ def _stand(tenant: SessionTenant, name: str) -> None:
         felder.update(STAENDE[name.removeprefix("allgemein_")])
     elif name == "veroeffentlichung_beenden_beendet":
         felder.update(STAENDE["beendet"])
-    SessionTenant.objects.filter(pk=tenant.pk).update(**felder)
+    # Lizenz verschlüsselt (#1695): als Geheimtext an save() vorbei
+    SessionTenant.objects.filter(pk=tenant.pk).update(**fuer_update(SessionTenant.objects.get(pk=tenant.pk), felder))
 
 
 def _kachel_ausnahmen(tenant: SessionTenant) -> set[Aktion]:
@@ -299,13 +309,15 @@ def test_einladen_mit_fehlern_und_erfolg_im_neuen_rahmen() -> None:
         assert antwort.redirect_chain[-1][0] == adresse
         assert SEITEN["einladen"] in _vorlagen(antwort)
         assert any(meldung in text for text in _meldungen(antwort)), _meldungen(antwort)
-    rolle = SessionRole.objects.get(tenant=tenant, name="Lesezugriff")
+    rolle = SessionRole.objects.get(
+        pk__in=pks_wo(SessionRole.objects.filter(tenant=tenant), "name", lambda w: w == ("Lesezugriff"))
+    )
     antwort = client.post(adresse, {"email": "Dora@Example.org", "roles": [str(rolle.pk)]}, follow=True)
     assert antwort.redirect_chain[-1][0] == _adresse(tenant, "users")
     assert SEITEN["benutzer"] in _vorlagen(antwort)
     html = antwort.content.decode()
     assert "dora@example.org" in html[html.index('data-testid="offene-einladungen"') :]
-    assert SessionInvitation.objects.get(tenant=tenant, email="dora@example.org").roles.get() == rolle
+    assert filtern(SessionInvitation.objects, tenant=tenant, email="dora@example.org").get().roles.get() == rolle
 
 
 # =============================================================================

@@ -10,6 +10,7 @@ from django.contrib import messages
 from django.shortcuts import redirect
 from django.views.generic import TemplateView
 
+from apps.common.feldverschluesselung import sortiert
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, mitglieder
 from apps.work.befehle._dienste import angabe
@@ -41,7 +42,9 @@ class MemberListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["guest_count"] = len(guests)
         context["guest_limit"] = self.organization.guest_limit
 
-        context["members"] = selectors.active_members(self.organization)
+        context["members"] = sortiert(
+            selectors.active_members(self.organization), "user__first_name", "user__last_name"
+        )
         # Spalte „Zweiter Faktor“ nur für Administration und Organisationseinstellungen
         context["show_two_factor"] = selectors.may_see_two_factor_status(self.membership)
         if context["show_two_factor"]:

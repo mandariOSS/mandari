@@ -35,6 +35,7 @@ from django.utils import timezone
 from apps.accounts.oidc import catalog
 from apps.accounts.tests import oidc_hilfen as h
 from apps.accounts.tests.test_login_2fa import enable_2fa
+from apps.common.feldverschluesselung import pks_wo
 from apps.work import befehle
 from apps.work.befehle import fraktionssitzungen as fs
 from apps.work.befehle import laufende_sitzung as ls
@@ -218,7 +219,13 @@ FAELLE: list[Fall] = [
             },
         ),
         lambda w, i: Task.objects.filter(
-            related_faction_agenda_item=w.item, title="Stellungnahme", assigned_to=w.mitglied
+            related_faction_agenda_item=w.item,
+            assigned_to=w.mitglied,
+            pk__in=pks_wo(
+                Task.objects.filter(related_faction_agenda_item=w.item, assigned_to=w.mitglied),
+                "title",
+                lambda w: w == "Stellungnahme",
+            ),
         ).exists(),
     ),
     Fall(
@@ -243,7 +250,11 @@ FAELLE: list[Fall] = [
         ls.TOP_ERGAENZEN,
         lambda w: {**_m(w), "title": "Dringlichkeitsantrag", "visibility": "public"},
         _sitzung("top_neu", title="Dringlichkeitsantrag", visibility="public"),
-        lambda w, i: FactionAgendaItem.objects.filter(meeting=w.meeting, title="Dringlichkeitsantrag").exists(),
+        lambda w, i: FactionAgendaItem.objects.filter(
+            pk__in=pks_wo(
+                FactionAgendaItem.objects.filter(meeting=w.meeting), "title", lambda w: w == ("Dringlichkeitsantrag")
+            )
+        ).exists(),
     ),
     Fall(
         ls.TOP_VERSCHIEBEN,
@@ -262,7 +273,13 @@ FAELLE: list[Fall] = [
         _mit_unterlage,
         lambda w, i: ("uebernehmen", {"nr": ["N 1"], "titel": [TITEL_NOE], "auswahl": ["0"]}),
         lambda w, i: FactionAgendaItem.objects.filter(
-            meeting=w.meeting, title=TITEL_NOE, visibility="internal", related_motions=w.extra["unterlage"]
+            pk__in=pks_wo(
+                FactionAgendaItem.objects.filter(
+                    meeting=w.meeting, visibility="internal", related_motions=w.extra["unterlage"]
+                ),
+                "title",
+                lambda w: w == (TITEL_NOE),
+            )
         ).exists(),
     ),
 ]
@@ -347,6 +364,31 @@ def test_handler_ist_die_fachfunktion_und_freigegeben(name: str) -> None:
 # =============================================================================
 
 
+def test_notizen_mit_zustand_des_editors(welt: Welt) -> None:
+    """Das Live-Mitschreiben speichert über denselben Befehl, mit dem Zustand des gemeinsamen Editors (Issue #1590)."""
+    import base64
+
+    from apps.work.faction.models import FactionNotesState
+
+    client = _client(welt.vorsitz.user)
+    zustand = b"yjs-zustand-" + bytes(range(32))
+
+    response = _api(
+        client,
+        welt.org,
+        ls.NOTIZEN,
+        {**_am_top(welt), "html": "<p>Live</p>", "state": base64.b64encode(zustand).decode()},
+    )
+
+    assert response.status_code == 201, response.content
+    item = FactionAgendaItem.objects.get(pk=welt.item.pk)
+    assert sitzung.notizen(item) == "<p>Live</p>"
+    gespeichert = FactionNotesState.objects.get(item=item)
+    gespeichert.item = item
+    assert gespeichert.get_state() == zustand
+    assert gespeichert.stand == response.json()["data"]["stand"] == sitzung.fingerabdruck("<p>Live</p>")
+
+
 class TestAblehnungen:
     def test_andere_organisation(self, welt: Welt, make_member: Any) -> None:
         from apps.common.tests.factories import OrganizationFactory
@@ -381,6 +423,16 @@ class TestAblehnungen:
         assert leer.json()["type"].endswith("/unzulaessig")
         assert not Task.objects.filter(organization=welt.org).exists()
 
+    def test_zustand_des_editors_muss_lesbar_sein(self, welt: Welt) -> None:
+        client = _client(welt.vorsitz.user)
+
+        response = _api(client, welt.org, ls.NOTIZEN, {**_am_top(welt), "html": "<p>A</p>", "state": "kein base64!"})
+
+        assert response.status_code == 422
+        assert response.json()["detail"] == ls.ZUSTAND_UNGUELTIG
+        assert response.json()["errors"][0]["pointer"] == "/state"
+        assert sitzung.notizen(FactionAgendaItem.objects.get(pk=welt.item.pk)) == ""
+
     def test_nichtoeffentlicher_top_nur_fuer_vereidigte(self, welt: Welt, make_member: Any) -> None:
         intern = FactionAgendaItem.objects.create(
             meeting=welt.meeting, title="Personal", visibility="internal", order=5
@@ -404,7 +456,9 @@ class TestAblehnungen:
 
         assert neu.status_code == verschoben.status_code == 409
         assert neu.json()["detail"] == ls.SITZUNG_LAEUFT_NICHT
-        assert not FactionAgendaItem.objects.filter(title="Zu spät").exists()
+        assert not FactionAgendaItem.objects.filter(
+            pk__in=pks_wo(FactionAgendaItem.objects.filter(), "title", lambda w: w == ("Zu spät"))
+        ).exists()
         assert FactionAgendaItem.objects.get(pk=welt.zweiter.pk).number == "2"
 
     def test_unterlage_ohne_datei_und_fremde_unterlage(self, welt: Welt) -> None:
@@ -425,7 +479,9 @@ class TestAblehnungen:
         assert ohne.json()["errors"][0]["pointer"] == "/file"
         assert fremd.status_code == 404
         assert Motion.objects.filter(organization=welt.org).count() == 1
-        assert not FactionAgendaItem.objects.filter(meeting=welt.meeting, title="X").exists()
+        assert not FactionAgendaItem.objects.filter(
+            pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=welt.meeting), "title", lambda w: w == ("X"))
+        ).exists()
 
 
 # =============================================================================
@@ -471,7 +527,9 @@ def test_aufgaben_fuer_eine_gruppe_und_ohne_auswahl(welt: Welt) -> None:
 
     assert alle.status_code == selbst.status_code == 201
     assert len(alle.json()["data"]["tasks"]) == 2
-    zustaendig = Task.objects.get(title="Selbst erledigen").assigned_to_id
+    zustaendig = Task.objects.get(
+        pk__in=pks_wo(Task.objects.filter(), "title", lambda w: w == "Selbst erledigen")
+    ).assigned_to_id
     assert zustaendig == welt.vorsitz.pk
 
 
@@ -487,6 +545,30 @@ def test_vorlage_ausserhalb_der_kommunen_nennt_keine_vorlage(welt: Welt) -> None
         url, {"action": "vorlage", "item_id": str(welt.item.pk), "paper_id": inhalt["paper"]}
     )
     assert seite.status_code == 404
+
+
+def test_zustand_des_editors_nicht_von_anwendungen(welt: Welt) -> None:
+    """Den Zustand des gemeinsamen Editors speichert nur das Live-Mitschreiben, nie eine Anwendung (Issue #1590)."""
+    import base64
+
+    app = h.anwendung(name="Fraktionsapp", scopes=["openid", catalog.WORK_SCHREIBEN])[0]
+    with h.eingeschaltet():
+        enable_2fa(welt.vorsitz.user)
+        token = h.access_token(app, welt.vorsitz.user, scope=f"openid {catalog.WORK_SCHREIBEN}")
+        inhalt = {**_am_top(welt), "html": "<p>App</p>"}
+        mit_zustand = _api(
+            Client(),
+            welt.org,
+            ls.NOTIZEN,
+            {**inhalt, "state": base64.b64encode(b"zustand").decode()},
+            Authorization=f"Bearer {token}",
+        )
+        ohne_zustand = _api(Client(), welt.org, ls.NOTIZEN, inhalt, Authorization=f"Bearer {token}")
+
+    assert mit_zustand.status_code == 422
+    assert mit_zustand.json()["detail"] == ls.ZUSTAND_NUR_LIVE
+    assert ohne_zustand.status_code == 201, ohne_zustand.content
+    assert sitzung.notizen(FactionAgendaItem.objects.get(pk=welt.item.pk)) == "<p>App</p>"
 
 
 def test_rollen_mit_access_token_und_im_aenderungsprotokoll(welt: Welt) -> None:
@@ -540,7 +622,14 @@ def test_schriftfuehrung_protokolliert_haengt_an_und_traegt_gaeste_ein(welt: Wel
     assert dokument.status_code == 200, dokument.content
     assert welt.item.related_motions.filter(pk=antrag.pk).exists()
     assert FactionAgendaItemAttachment.objects.filter(agenda_item=welt.item).exists()
-    assert FactionAttendance.objects.get(meeting=welt.meeting, guest_name="Erika Gast").status == "present"
+    assert (
+        FactionAttendance.objects.get(
+            pk__in=pks_wo(
+                FactionAttendance.objects.filter(meeting=welt.meeting), "guest_name", lambda w: w == ("Erika Gast")
+            )
+        ).status
+        == "present"
+    )
 
 
 def test_schriftfuehrung_vergibt_keine_rollen_und_traegt_niemanden_nach(welt: Welt, make_member: Any) -> None:

@@ -29,7 +29,7 @@ Antworten der KI tragen ``data-ai-generated`` (EU AI Act Art. 50, Issue #938, do
                                     prose-a:text-primary-600 dark:prose-a:text-primary-400 prose-a:font-medium prose-a:no-underline hover:prose-a:underline
                                     prose-code:text-sm prose-code:bg-gray-100 dark:prose-code:bg-gray-800 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded"
                              data-ai-generated="true"
-                             x-html="renderMarkdown(msg.content)"></div>
+                             x-ki-html="msg.content"></div>
                     </div>
                     <!-- Sources -->
                     <template x-if="msg.sources && msg.sources.length > 0">

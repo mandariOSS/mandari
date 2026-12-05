@@ -12,8 +12,12 @@ This ensures data isolation between tenants and prevents Django admins
 from accessing personal information.
 """
 
+import uuid
+from typing import Any
+
 from django import forms
 from django.contrib import admin, messages
+from django.contrib.admin.options import csrf_protect_m
 from django.db import models, transaction
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404, redirect
@@ -25,11 +29,18 @@ from unfold.admin import ModelAdmin, TabularInline
 from unfold.decorators import action
 from unfold.widgets import UnfoldAdminTextInputWidget
 
-from apps.common.admin_mixins import ImmutableAdminMixin, confirm_before_change, status_pill
+from apps.common.admin_mixins import (
+    GeheimtextNichtSortierbarMixin,
+    GeheimtextSucheMixin,
+    ImmutableAdminMixin,
+    confirm_before_change,
+    status_pill,
+)
 
 from . import audit
 from .models import (
     SessionAgendaItem,
+    SessionAnmeldedienst,
     SessionAPIToken,
     SessionApplication,
     SessionAuditLog,
@@ -101,6 +112,104 @@ def _usage_lines(label: str, queryset, describe=str) -> list[str]:
     if total > _USAGE_LIMIT:
         lines.append(f"{label}: … und {total - _USAGE_LIMIT} weitere")
     return lines
+
+
+class EreignisseImAdminMixin:
+    """
+    Änderungen im Admin melden dieselben Ereignisse wie die Befehle der Schnittstelle (Änderungsfeed, Issue #1229).
+
+    Vor dem Speichern, dem Speichern der Inlines und dem Löschen beobachtet ``beobachten`` die betroffenen Objekte;
+    ``hub_events.track`` schreibt am Ende die Ereignisse. Ist die Erfassung für den Mandanten aus, ändert sich nichts.
+    """
+
+    def ereignis_mandant(self, obj: Any) -> Any:
+        """Mandant, dessen Ereignisse die Änderung betrifft; ``None``: keine Erfassung."""
+        return getattr(obj, "tenant", None)
+
+    def beobachten(self, tracked: Any, obj: Any, *, created: bool) -> None:
+        """Betroffene Objekte beobachten (vor der Änderung)."""
+        raise NotImplementedError
+
+    def beobachten_inlines(self, tracked: Any, obj: Any) -> None:
+        """Was die Inlines ändern (vor ``save_related``); ohne Inlines nichts."""
+
+    def gespeichert(self, obj: Any) -> Any:
+        """Der gespeicherte Stand des Objekts (vor der Änderung im Formular) oder ``None``."""
+        return type(obj)._default_manager.filter(pk=obj.pk).first()
+
+    def save_model(self, request: HttpRequest, obj: Any, form: Any, change: bool) -> None:
+        from . import hub_events
+
+        tenant = self.ereignis_mandant(obj)
+        # Wechselt das Objekt den Mandanten (Feld im Formular), meldet der bisherige die Rücknahme
+        vorher = self.gespeichert(obj) if change else None
+        alt = self.ereignis_mandant(vorher) if vorher is not None else None
+        if alt is not None and (tenant is None or alt.pk != tenant.pk):
+            with transaction.atomic(), hub_events.track(alt) as tracked_alt:
+                self.beobachten(tracked_alt, vorher, created=False)
+                self.beobachten_inlines(tracked_alt, vorher)
+                self._speichern_mit_erfassung(request, obj, form, change, tenant, created=True)
+            return
+        self._speichern_mit_erfassung(request, obj, form, change, tenant, created=not change)
+
+    def _speichern_mit_erfassung(
+        self, request: HttpRequest, obj: Any, form: Any, change: bool, tenant: Any, *, created: bool
+    ) -> None:
+        from . import hub_events
+
+        if tenant is None:
+            super().save_model(request, obj, form, change)  # type: ignore[misc]
+            return
+        with hub_events.track(tenant) as tracked:
+            self.beobachten(tracked, obj, created=created)
+            super().save_model(request, obj, form, change)  # type: ignore[misc]
+
+    def save_related(self, request: HttpRequest, form: Any, formsets: Any, change: bool) -> None:
+        from . import hub_events
+
+        tenant = self.ereignis_mandant(form.instance)
+        if tenant is None:
+            super().save_related(request, form, formsets, change)  # type: ignore[misc]
+            return
+        with hub_events.track(tenant) as tracked:
+            self.beobachten_inlines(tracked, form.instance)
+            super().save_related(request, form, formsets, change)  # type: ignore[misc]
+
+    def delete_model(self, request: HttpRequest, obj: Any) -> None:
+        from . import hub_events
+
+        tenant = self.ereignis_mandant(obj)
+        if tenant is None:
+            super().delete_model(request, obj)  # type: ignore[misc]
+            return
+        with hub_events.track(tenant) as tracked:
+            self.beobachten(tracked, obj, created=False)
+            self.beobachten_inlines(tracked, obj)
+            super().delete_model(request, obj)  # type: ignore[misc]
+
+    def delete_queryset(self, request: HttpRequest, queryset: Any) -> None:
+        """Sammel-Löschen: je Mandant eine Erfassung (eine Auswahl im Admin kann mehrere Mandanten enthalten)."""
+        from . import hub_events
+
+        je_mandant: dict[Any, tuple[Any, list[Any]]] = {}
+        for obj in queryset:
+            tenant = self.ereignis_mandant(obj)
+            if tenant is not None:
+                je_mandant.setdefault(tenant.pk, (tenant, []))[1].append(obj)
+        erfasst = [obj.pk for _tenant, objs in je_mandant.values() for obj in objs]
+        # Alles oder nichts wie bisher ``queryset.delete()``: Scheitert die Meldung eines Mandanten im aktiven Betrieb,
+        # bleiben auch die übrigen erhalten
+        with transaction.atomic():
+            for tenant, objs in je_mandant.values():
+                with hub_events.track(tenant) as tracked:
+                    for obj in objs:
+                        self.beobachten(tracked, obj, created=False)
+                        self.beobachten_inlines(tracked, obj)
+                    teil = queryset.filter(pk__in=[obj.pk for obj in objs])
+                    super().delete_queryset(request, teil)  # type: ignore[misc]
+            rest = queryset.exclude(pk__in=erfasst)
+            if rest.exists():
+                super().delete_queryset(request, rest)  # type: ignore[misc]
 
 
 class DeleteOnlyUnusedMixin:
@@ -187,7 +296,7 @@ class SessionBodyInline(TabularInline):
 
 
 @admin.register(SessionTenant)
-class SessionTenantAdmin(ModelAdmin):
+class SessionTenantAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ModelAdmin):
     """Admin for Session tenants."""
 
     inlines = [SessionBodyInline]
@@ -202,7 +311,9 @@ class SessionTenantAdmin(ModelAdmin):
         "created_at",
     ]
     list_filter = ["is_active", "session_new_design", "created_at"]
-    search_fields = ["name", "slug", "contact_email"]
+    # Kontaktadresse verschlüsselt (#1695): gesucht wird nach Name und Slug
+    search_fields = ["name", "slug"]
+    geheimtext_suchfelder = ("contact_email",)  # im Speicher nach dem Entschlüsseln
     prepopulated_fields = {"slug": ("name",)}
     # Freischaltung und Lizenz der OParl-Schnittstelle nur über die Einstellungen des Mandanten (Audit-Log, Issue #319)
     readonly_fields = [
@@ -437,14 +548,123 @@ class SessionTenantAdmin(ModelAdmin):
 # =============================================================================
 
 
+class _BefehlOhneAdminTransaktion(admin.ModelAdmin):
+    """
+    Speichern und Löschen ohne die Transaktion, die Djangos Admin bei POST darum legt: Befehle laufen in ihrer eigenen
+    Transaktion und nie in einer offenen (die Quittung ist festgeschrieben, bevor der Aufrufer sie erhält). Als Basis
+    hinter Unfolds ``ModelAdmin`` eingehängt (MRO), damit dessen Anpassungen (Formular-Helfer, Aktionen) erhalten bleiben
+    und nur Djangos ``changeform_view``/``delete_view`` ersetzt sind.
+    """
+
+    @csrf_protect_m
+    def changeform_view(
+        self, request: HttpRequest, object_id: Any = None, form_url: str = "", extra_context: Any = None
+    ) -> Any:
+        return self._changeform_view(request, object_id, form_url, extra_context)
+
+    @csrf_protect_m
+    def delete_view(self, request: HttpRequest, object_id: Any, extra_context: Any = None) -> Any:
+        return self._delete_view(request, object_id, extra_context)
+
+
 @admin.register(SessionRole)
-class SessionRoleAdmin(ModelAdmin):
-    """Admin for Session roles (role definitions only, no user assignments)."""
+class SessionRoleAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ModelAdmin, _BefehlOhneAdminTransaktion):
+    """
+    Rollen der Session-Mandanten (nur Rollen, keine Zuweisungen an Personen).
+
+    Rollenpflege über denselben Dienst wie die Oberfläche (Issue #775): Anlegen, Ändern und Löschen laufen als Befehle
+    ``session.role.create``/``.update``/``.delete`` im Namen des eigenen Zugangs im Mandanten – mit denselben Regeln
+    (nur im eigenen Umfang, letzter Administrator-Zugang, keine Rolle mit Zuweisungen löschen) und mit Prüfprotokoll.
+    Ohne Zugang mit dem Recht „Benutzer verwalten“ im Mandanten weist der Befehl ab und nichts wird gespeichert.
+    Priorität und Farbe (ohne Rechtewirkung) speichert der Admin danach direkt; „Systemrolle“ ist nur lesbar, das
+    wirkungslose Häkchen „OParl-API-Zugang“ steht nicht im Formular.
+    """
 
     list_display = ["name", "tenant", "is_admin", "is_system_role", "priority"]
     list_filter = ["tenant", "is_admin", "is_system_role"]
-    search_fields = ["name", "tenant__name"]
-    ordering = ["tenant__name", "-priority", "name"]
+    # Der Name ist verschlüsselt (#1695): keine Suche und Sortierung danach in der Datenbank
+    search_fields = ["tenant__name"]
+    geheimtext_suchfelder = ("name",)  # im Speicher nach dem Entschlüsseln
+    ordering = ["tenant__name", "-priority", "created_at"]
+    readonly_fields = ["is_system_role"]
+    #: Kein Sammellöschen: jede Rolle einzeln über den Befehl
+    actions = None
+
+    _ABGEWIESEN = "_session_rolle_abgewiesen"
+
+    def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> Any:
+        # Der Mandant einer bestehenden Rolle ändert sich nicht (der Befehl kennt keinen Wechsel)
+        felder = list(super().get_readonly_fields(request, obj))
+        return [*felder, "tenant"] if obj is not None else felder
+
+    def _befehl(self, request: HttpRequest, name: str, inhalt: dict[str, Any], tenant_id: Any) -> Any:
+        from hub.commands.oberflaeche import ausfuehren
+
+        ergebnis = ausfuehren(request, name, inhalt, mandant=f"session:{tenant_id}")
+        if not ergebnis.ok:
+            setattr(request, self._ABGEWIESEN, True)
+            messages.error(request, f"Nicht gespeichert: {ergebnis.meldung}")
+        return ergebnis
+
+    def save_model(self, request: HttpRequest, obj: Any, form: Any, change: bool) -> None:
+        from .befehle import rollen
+        from .services.role_service import permission_fields
+
+        felder = [feld for _gruppe, eintraege in permission_fields() for feld, _label in eintraege]
+        inhalt: dict[str, Any] = {
+            "name": obj.name,
+            "description": obj.description,
+            "is_admin": bool(obj.is_admin),
+            "permissions": [feld[4:] for feld in felder if getattr(obj, feld)],
+        }
+        if change:
+            ergebnis = self._befehl(request, rollen.AENDERN, {"role": str(obj.pk), **inhalt}, obj.tenant_id)
+        else:
+            ergebnis = self._befehl(request, rollen.ANLEGEN, inhalt, obj.tenant_id)
+        if not ergebnis.ok:
+            return
+        if not change:
+            obj.pk = uuid.UUID(ergebnis.quittung.reference)
+            obj._state.adding = False
+        # Darstellung ohne Rechtewirkung
+        SessionRole.objects.filter(pk=obj.pk).update(priority=obj.priority, color=obj.color)
+
+    def save_related(self, request: HttpRequest, form: Any, formsets: Any, change: bool) -> None:
+        if not getattr(request, self._ABGEWIESEN, False):
+            super().save_related(request, form, formsets, change)
+
+    def delete_model(self, request: HttpRequest, obj: Any) -> None:
+        from .befehle import rollen
+
+        ergebnis = self._befehl(request, rollen.LOESCHEN, {"role": str(obj.pk)}, obj.tenant_id)
+        if ergebnis.ok:
+            # Admin-Verlauf erst nach dem Löschen (Django schreibt ihn sonst vorher, auch bei Abweisung)
+            super().log_deletions(request, [obj])
+
+    def log_addition(self, request: HttpRequest, obj: Any, message: Any) -> Any:
+        return None if getattr(request, self._ABGEWIESEN, False) else super().log_addition(request, obj, message)
+
+    def log_change(self, request: HttpRequest, obj: Any, message: Any) -> Any:
+        return None if getattr(request, self._ABGEWIESEN, False) else super().log_change(request, obj, message)
+
+    def log_deletions(self, request: HttpRequest, queryset: Any) -> Any:
+        # Siehe delete_model: der Verlauf entsteht dort, nur wenn der Befehl gelöscht hat
+        return None
+
+    def response_add(self, request: HttpRequest, obj: Any, post_url_continue: Any = None) -> Any:
+        if getattr(request, self._ABGEWIESEN, False):
+            return redirect(reverse("admin:session_sessionrole_add"))
+        return super().response_add(request, obj, post_url_continue)
+
+    def response_change(self, request: HttpRequest, obj: Any) -> Any:
+        if getattr(request, self._ABGEWIESEN, False):
+            return redirect(reverse("admin:session_sessionrole_change", args=[obj.pk]))
+        return super().response_change(request, obj)
+
+    def response_delete(self, request: HttpRequest, obj_display: Any, obj_id: Any) -> Any:
+        if getattr(request, self._ABGEWIESEN, False):
+            return redirect(reverse("admin:session_sessionrole_change", args=[obj_id]))
+        return super().response_delete(request, obj_display, obj_id)
 
     fieldsets = (
         (None, {"fields": ("tenant", "name", "description")}),
@@ -524,10 +744,8 @@ class SessionRoleAdmin(ModelAdmin):
         (
             "API",
             {
-                "fields": (
-                    "can_access_api",
-                    "can_access_oparl_api",
-                ),
+                # „OParl-API-Zugang“ (HIDDEN_ROLE_FLAGS) fehlt bewusst: ohne Wirkung und dem Befehl unbekannt
+                "fields": ("can_access_api",),
             },
         ),
         (
@@ -548,7 +766,9 @@ class SessionRoleAdmin(ModelAdmin):
 
 
 @admin.register(SessionOrganization)
-class SessionOrganizationAdmin(DeleteOnlyUnusedMixin, ModelAdmin):
+class SessionOrganizationAdmin(
+    GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, EreignisseImAdminMixin, DeleteOnlyUnusedMixin, ModelAdmin
+):
     """
     Admin for Session organizations (committee structure).
 
@@ -559,6 +779,13 @@ class SessionOrganizationAdmin(DeleteOnlyUnusedMixin, ModelAdmin):
     Tagesordnung, Anwesenheit und Niederschrift, Beratungsstationen, Umlaufbeschlüsse und
     Mitzeichnungen mit. Gremien, die nicht mehr tagen, werden deaktiviert.
     """
+
+    def beobachten(self, tracked: Any, obj: Any, *, created: bool) -> None:
+        tracked.organization(obj, created=created)
+
+    def beobachten_inlines(self, tracked: Any, obj: Any) -> None:
+        # Löschen nimmt die Mitgliedschaften mit (CASCADE): auch deren Rücknahme melden
+        tracked.memberships(obj)
 
     delete_blocked_message = (
         "Gremien mit Sitzungen, Beratungsfolgen, Umlaufbeschlüssen oder Mitzeichnungen lassen sich nicht "
@@ -592,7 +819,8 @@ class SessionOrganizationAdmin(DeleteOnlyUnusedMixin, ModelAdmin):
 
     list_display = ["name", "tenant", "organization_type", "member_count", "is_active"]
     list_filter = ["tenant", "organization_type", "is_active"]
-    search_fields = ["name", "short_name"]
+    search_fields = ["tenant__name"]  # Name ist verschlüsselt (#1695)
+    geheimtext_suchfelder = ("name", "short_name")  # im Speicher nach dem Entschlüsseln
     # NOTE: No membership inline - protects personal data
 
     fieldsets = (
@@ -700,13 +928,20 @@ class SessionMeetingAdminForm(forms.ModelForm):
 
 
 @admin.register(SessionMeeting)
-class SessionMeetingAdmin(ModelAdmin):
+class SessionMeetingAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, EreignisseImAdminMixin, ModelAdmin):
     """
     Admin for Session meetings.
 
     NOTE: Attendance records are NOT shown here to protect personal data.
     Attendance is managed through the Session portal.
     """
+
+    def beobachten(self, tracked: Any, obj: Any, *, created: bool) -> None:
+        tracked.meeting(obj, created=created)
+
+    def beobachten_inlines(self, tracked: Any, obj: Any) -> None:
+        # Tagesordnung im Inline; beim Löschen auch die Niederschrift (OneToOne, CASCADE)
+        tracked.protocol(obj)
 
     list_display = [
         "name",
@@ -718,7 +953,8 @@ class SessionMeetingAdmin(ModelAdmin):
         "attendance_count",
     ]
     list_filter = ["tenant", "organization", "meeting_state", "is_public", "cancelled"]
-    search_fields = ["name", "organization__name"]
+    search_fields = ["tenant__name"]  # Namen von Sitzung und Gremium sind verschlüsselt (#1695)
+    geheimtext_suchfelder = ("name", "organization__name")  # im Speicher nach dem Entschlüsseln
     form = SessionMeetingAdminForm
     date_hierarchy = "start"
     inlines = [SessionAgendaItemInline]  # Attendance inline removed for privacy
@@ -862,7 +1098,9 @@ class SessionFileInline(TabularInline):
 
 
 @admin.register(SessionPaper)
-class SessionPaperAdmin(DeleteOnlyUnusedMixin, ModelAdmin):
+class SessionPaperAdmin(
+    GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, EreignisseImAdminMixin, DeleteOnlyUnusedMixin, ModelAdmin
+):
     """
     Admin for Session papers.
 
@@ -872,6 +1110,13 @@ class SessionPaperAdmin(DeleteOnlyUnusedMixin, ModelAdmin):
     seine Vorlage und die Station der Beratungsfolge ihr Ergebnis – bei genehmigter Niederschrift
     lehnt das Modell das ohnehin ab.
     """
+
+    def beobachten(self, tracked: Any, obj: Any, *, created: bool) -> None:
+        tracked.paper(obj, created=created)
+
+    def beobachten_inlines(self, tracked: Any, obj: Any) -> None:
+        # Anlagen im Inline: ``paper`` beobachtet sie mit
+        tracked.paper(obj)
 
     delete_blocked_message = (
         "Vorlagen, die auf einer Tagesordnung stehen, lassen sich nicht löschen. Nehmen Sie die Vorlage "
@@ -890,7 +1135,8 @@ class SessionPaperAdmin(DeleteOnlyUnusedMixin, ModelAdmin):
 
     list_display = ["reference", "name", "paper_type", "status", "is_public", "date"]
     list_filter = ["tenant", "paper_type", "status", "is_public"]
-    search_fields = ["reference", "name"]
+    search_fields = ["reference"]  # Betreff ist verschlüsselt (#1695)
+    geheimtext_suchfelder = ("name",)  # im Speicher nach dem Entschlüsseln
     date_hierarchy = "date"
     inlines = [SessionFileInline]
 
@@ -947,16 +1193,22 @@ class SessionPaperAdmin(DeleteOnlyUnusedMixin, ModelAdmin):
 
 
 @admin.register(SessionLegislativeTerm)
-class SessionLegislativeTermAdmin(DeleteOnlyUnusedMixin, ModelAdmin):
+class SessionLegislativeTermAdmin(
+    GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, EreignisseImAdminMixin, DeleteOnlyUnusedMixin, ModelAdmin
+):
     """
     Admin für Wahlperioden (werden über die OParl-API als legislativeTerm ausgeliefert).
 
     Löschen wie im Sitzungsdienst (``TermDeleteView``) nur ohne zugeordnete Sitzungen und Besetzungen.
     """
 
+    def beobachten(self, tracked: Any, obj: Any, *, created: bool) -> None:
+        tracked.legislative_term(obj, created=created)
+
     list_display = ["name", "tenant", "start_date", "end_date"]
     list_filter = ["tenant"]
-    search_fields = ["name"]
+    search_fields = ["tenant__name"]  # Name ist verschlüsselt (#1695)
+    geheimtext_suchfelder = ("name",)  # im Speicher nach dem Entschlüsseln
 
     delete_blocked_message = (
         "Wahlperioden mit zugeordneten Sitzungen oder Besetzungen lassen sich nicht löschen – wie im Sitzungsdienst."
@@ -982,12 +1234,20 @@ class SessionLegislativeTermAdmin(DeleteOnlyUnusedMixin, ModelAdmin):
 
 
 @admin.register(SessionConsultation)
-class SessionConsultationAdmin(ModelAdmin):
+class SessionConsultationAdmin(GeheimtextSucheMixin, EreignisseImAdminMixin, ModelAdmin):
     """Admin für Beratungsstationen (Beratungsfolge einer Vorlage)."""
+
+    def ereignis_mandant(self, obj: Any) -> Any:
+        return obj.paper.tenant if obj.paper_id else None
+
+    def beobachten(self, tracked: Any, obj: Any, *, created: bool) -> None:
+        # Die Beratungsfolge beobachtet ``paper`` mit (auch die Beratung in einer Sitzung)
+        tracked.paper(obj.paper)
 
     list_display = ["paper", "order", "organization", "role", "authoritative", "result", "meeting"]
     list_filter = ["role", "authoritative", "result", "paper__tenant"]
-    search_fields = ["paper__reference", "paper__name", "organization__name"]
+    search_fields = ["paper__reference"]  # Betreff und Gremienname sind verschlüsselt (#1695)
+    geheimtext_suchfelder = ("paper__name", "organization__name")  # im Speicher nach dem Entschlüsseln
     raw_id_fields = ["paper", "organization", "meeting", "agenda_item"]
     ordering = ["paper", "order"]
 
@@ -1004,7 +1264,7 @@ class SessionConsultationAdmin(ModelAdmin):
 
 
 @admin.register(SessionApplication)
-class SessionApplicationAdmin(ModelAdmin):
+class SessionApplicationAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ModelAdmin):
     """
     Admin for Session applications.
 
@@ -1022,7 +1282,8 @@ class SessionApplicationAdmin(ModelAdmin):
         "submitted_at",
     ]
     list_filter = ["tenant", "application_type", "status", "is_urgent"]
-    search_fields = ["reference", "title"]  # Personal data removed from search
+    search_fields = ["reference"]  # Titel und Einreicher sind verschlüsselt (#1695)
+    geheimtext_suchfelder = ("title",)  # im Speicher nach dem Entschlüsseln
     date_hierarchy = "submitted_at"
     readonly_fields = ["reference", "submitted_at"]
     actions = ["mark_received", "mark_in_review", "mark_accepted", "mark_rejected"]
@@ -1159,16 +1420,23 @@ class SessionApplicationAdmin(ModelAdmin):
 
 
 @admin.register(SessionProtocol)
-class SessionProtocolAdmin(ModelAdmin):
+class SessionProtocolAdmin(GeheimtextSucheMixin, EreignisseImAdminMixin, ModelAdmin):
     """
     Admin for Session protocols.
 
     NOTE: Workflow data (created_by, approved_by) hidden for privacy.
     """
 
+    def ereignis_mandant(self, obj: Any) -> Any:
+        return obj.meeting.tenant if obj.meeting_id else None
+
+    def beobachten(self, tracked: Any, obj: Any, *, created: bool) -> None:
+        tracked.protocol(obj.meeting)
+
     list_display = ["meeting", "status", "approved_at"]
     list_filter = ["status", "meeting__tenant"]
-    search_fields = ["meeting__name"]
+    search_fields = ["meeting__tenant__name"]  # Name der Sitzung ist verschlüsselt (#1695)
+    geheimtext_suchfelder = ("meeting__name",)  # im Speicher nach dem Entschlüsseln
 
     def get_readonly_fields(self, request, obj=None):
         """Genehmigte Niederschrift: Inhalt und Status nur über Workflow und Berichtigung (Issue #318)."""
@@ -1211,7 +1479,7 @@ class SessionProtocolAdmin(ModelAdmin):
 
 
 @admin.register(SessionAuditLog)
-class SessionAuditLogAdmin(ImmutableAdminMixin, ModelAdmin):
+class SessionAuditLogAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ImmutableAdminMixin, ModelAdmin):
     """
     Admin for Session audit logs.
 
@@ -1221,7 +1489,8 @@ class SessionAuditLogAdmin(ImmutableAdminMixin, ModelAdmin):
 
     list_display = ["created_at", "action", "model_name", "object_repr"]
     list_filter = ["tenant", "action", "model_name", "created_at"]
-    search_fields = ["object_repr"]  # Removed user search
+    search_fields = ["tenant__name"]  # Objektbeschreibung ist verschlüsselt (#1695)
+    geheimtext_suchfelder = ("object_repr",)  # im Speicher nach dem Entschlüsseln
     date_hierarchy = "created_at"
     readonly_fields = [
         "tenant",
@@ -1271,7 +1540,7 @@ TOKEN_ADD_HINT = (
 
 
 @admin.register(SessionAPIToken)
-class SessionAPITokenAdmin(ModelAdmin):
+class SessionAPITokenAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ModelAdmin):
     """
     Admin for Session API tokens.
 
@@ -1302,7 +1571,8 @@ class SessionAPITokenAdmin(ModelAdmin):
         "can_read_meetings",
         "can_read_papers",
     ]
-    search_fields = ["name", "tenant__name", "token_prefix"]
+    search_fields = ["tenant__name", "token_prefix"]  # Name ist verschlüsselt (#1695)
+    geheimtext_suchfelder = ("name",)  # im Speicher nach dem Entschlüsseln
     readonly_fields = [
         "token",
         "token_prefix",
@@ -1500,3 +1770,58 @@ class SessionTenantGroupAdmin(ModelAdmin):
             return super().delete_view(request, object_id, extra_context)
         finally:
             audit.clear_current_request()
+
+
+@admin.register(SessionAnmeldedienst)
+class SessionAnmeldedienstAdmin(ModelAdmin):
+    """
+    Anmeldedienst je Mandant (Single Sign-on, Issue #95). Einrichten tut der Mandant selbst in Session; hier bestätigt
+    nur der Betrieb, welche E-Mail-Domains nachweislich zur Verwaltung gehören. Erst bestätigte Domains öffnen den
+    ersten Login über den Anmeldedienst (sonst könnte ein Mandant Konten für fremde Adressen anlegen).
+    """
+
+    list_display = ("tenant", "enabled", "protocol", "display_name", "allowed_domains", "confirmed_domains")
+    list_filter = ("enabled", "protocol")
+    search_fields = ("tenant__name", "tenant__slug")
+    fields = (
+        "tenant",
+        "enabled",
+        "protocol",
+        "display_name",
+        "oidc_issuer",
+        "saml_idp_entity_id",
+        "allowed_domains",
+        "confirmed_domains",
+        "updated_at",
+    )
+    readonly_fields = (
+        "tenant",
+        "enabled",
+        "protocol",
+        "display_name",
+        "oidc_issuer",
+        "saml_idp_entity_id",
+        "allowed_domains",
+        "updated_at",
+    )
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def save_model(self, request: HttpRequest, obj: Any, form: Any, change: bool) -> None:
+        obj.confirmed_domains = sorted(
+            {str(d).strip().lower().lstrip("@").rstrip(".") for d in (obj.confirmed_domains or []) if str(d).strip()}
+        )
+        super().save_model(request, obj, form, change)
+        audit.log_event(
+            "update",
+            obj,
+            tenant=obj.tenant,
+            user=None,
+            request=request,
+            changes={"bestaetigte_domains": obj.confirmed_domains, "durch": "Betrieb"},
+            actor_from_request=False,
+        )

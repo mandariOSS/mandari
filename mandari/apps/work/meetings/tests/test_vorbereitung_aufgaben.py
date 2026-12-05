@@ -15,6 +15,7 @@ from typing import Any, cast
 import pytest
 from django.urls import reverse
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import OrganizationFactory
 from apps.work.tasks.models import Task
 from insight_core.models import OParlAgendaItem, OParlBody, OParlMeeting, OParlSource
@@ -78,7 +79,7 @@ def test_anlegen_verknuepft_top_und_sitzung(org: Any, sitzung: OParlMeeting, mak
     )
 
     assert response.status_code == 200, response.content
-    task = Task.objects.get(title="Rückfrage an die Verwaltung")
+    task = Task.objects.get(pk__in=pks_wo(Task.objects.filter(), "title", lambda w: w == "Rückfrage an die Verwaltung"))
     assert task.organization == org
     assert task.related_agenda_item == top
     assert task.related_meeting == sitzung
@@ -201,7 +202,7 @@ def test_ohne_zustaendige_person_bin_ich_zustaendig_und_bestand_bleibt(
     antwort = _post(client_for(ich.user), _url(org, sitzung, top), title="  Selbst erledigen  ")
 
     assert antwort.status_code == 200
-    neu = Task.objects.get(title="Selbst erledigen")
+    neu = Task.objects.get(pk__in=pks_wo(Task.objects.filter(), "title", lambda w: w == "Selbst erledigen"))
     assert neu.assigned_to == ich
     assert neu.due_date is None
     assert Task.objects.filter(pk=vorher.pk).values().get() == stand_vorher

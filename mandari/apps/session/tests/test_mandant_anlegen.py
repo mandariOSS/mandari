@@ -22,6 +22,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import UserFactory
 from apps.session.middleware import RESERVED_SLUGS
 from apps.session.models import (
@@ -37,7 +38,19 @@ from apps.session.services import numbering_service, tenant_provisioning
 
 pytestmark = pytest.mark.django_db
 
-STANDARDROLLEN = {"Administrator", "Sachbearbeiter", "Protokollant", "Lesezugriff", "Revision", "Datenschutz"}
+STANDARDROLLEN = {
+    "Administrator",
+    "Sitzungsdienst",
+    "Dezernat",
+    "Büro der Verwaltungsleitung",
+    "Amtsleitung",
+    "Sachbearbeiter",
+    "Protokollant",
+    "Kämmerei",
+    "Lesezugriff",
+    "Revision",
+    "Datenschutz",
+}
 
 
 def _anlegen(*args: str) -> str:
@@ -128,7 +141,7 @@ class TestBefehl:
     def test_zweiter_lauf_ergaenzt_nur(self) -> None:
         _stadtstaat()
         tenant = SessionTenant.objects.get(slug="musterbezirk")
-        tenant.roles.filter(name="Datenschutz").delete()
+        filtern(tenant.roles, name="Datenschutz").delete()
 
         ausgabe = _stadtstaat("--ags", "05999001")
 
@@ -188,6 +201,25 @@ class TestBefehl:
 
         assert "leitstelle" in RESERVED_SLUGS
         assert not SessionTenant.objects.filter(slug=slug).exists()
+
+    def test_gleichnamige_wahlperioden_brechen_ab_statt_eine_zu_ueberschreiben(self) -> None:
+        _stadtstaat()
+        tenant = SessionTenant.objects.get(slug="musterbezirk")
+        doppelt = SessionLegislativeTerm.objects.create(
+            tenant=tenant, name="22. Wahlperiode", number=99, start_date=date(2019, 6, 1), end_date=date(2024, 5, 31)
+        )
+        vorher = {
+            t.pk: (t.number, t.start_date, t.end_date) for t in SessionLegislativeTerm.objects.filter(tenant=tenant)
+        }
+
+        # Der Name ist verschlüsselt (#1695): erst der Vergleich nach dem Entschlüsseln findet beide
+        with pytest.raises(CommandError, match="mehrfach"):
+            _stadtstaat()
+
+        nachher = {
+            t.pk: (t.number, t.start_date, t.end_date) for t in SessionLegislativeTerm.objects.filter(tenant=tenant)
+        }
+        assert nachher == vorher and nachher[doppelt.pk] == (99, date(2019, 6, 1), date(2024, 5, 31))
 
     def test_stadtstaat_ohne_nummer_der_wahlperiode_wird_abgelehnt(self) -> None:
         with pytest.raises(CommandError, match="Nummer der Wahlperiode"):
@@ -279,7 +311,9 @@ class TestService:
 
         neu = cast(Any, SessionRole).ensure_default_roles(tenant)
 
-        assert {rolle.name for rolle in neu.values()} == {"Revision", "Datenschutz"}
+        # Kontrollrollen (#221) und die mitgelieferten Rollen der Verwaltung (#775)
+        verwaltung = {werte["name"] for werte in SessionRole.VERWALTUNG_ROLES.values()}
+        assert {rolle.name for rolle in neu.values()} == {"Revision", "Datenschutz"} | verwaltung
         assert set(tenant.roles.values_list("name", flat=True)) == STANDARDROLLEN
 
     def test_oparl_body_nennt_koerperschaftstyp_und_ags(self) -> None:

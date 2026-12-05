@@ -51,6 +51,10 @@ APP_IMAGE_SERVICES="worker worker-heavy worker-live"
 # Nicht definierte Dienste werden übersprungen.
 EARLY_WORKER_SERVICES="worker worker-heavy worker-live"
 
+# Weitere Webprozesse mit dem Anwendungs-Image (Prozessrolle web-public, Issue #1593): tauschen direkt nach der
+# Anwendung und mit ihr zurück. Nur, wenn Compose den Dienst kennt (Profil web-public aktiv).
+WEB_SERVICES="web-public"
+
 # Anwendungs-Images mit IMAGE_TAG; nur falls "docker compose config --images" nichts liefert
 APP_IMAGES_DEFAULT="ghcr.io/mandarioss/mandari ghcr.io/mandarioss/ingestor ghcr.io/mandarioss/website"
 RELEASES_URL="https://github.com/mandariOSS/mandari/releases"
@@ -418,6 +422,17 @@ start_early_workers() {
     done
 }
 
+# Weitere Webprozesse (WEB_SERVICES) wie die Anwendung tauschen. Wird einer nicht gesund, beantwortet die Anwendung
+# das Portal (zweites Ziel in PORTAL_UPSTREAMS); das Update bricht deshalb nicht ab.
+swap_web_services() {
+    local svc
+    for svc in $(defined_services "$WEB_SERVICES"); do
+        if ! swap_container "$svc" "${COMPOSE_PROJECT_NAME}-$svc" 45; then
+            warn "$svc nicht gesund — das Portal beantwortet mandari. Prüfe: docker logs ${COMPOSE_PROJECT_NAME}-$svc"
+        fi
+    done
+}
+
 # APP_IMAGE_SERVICES, die nicht schon als Worker gestartet wurden, auf das neue Image bringen
 update_app_image_services() {
     local svc
@@ -649,6 +664,7 @@ if [ "$DO_ROLLBACK" = true ]; then
 
     log "Container tauschen..."
     swap_container mandari mandari 45 || true
+    swap_web_services
     swap_container website mandari-website 30 || true
 
     # Ingestor, Worker und übrige Dienste mit dem Anwendungs-Image ebenfalls zurück
@@ -691,6 +707,8 @@ if [ "$DRY_RUN" = true ]; then
     info "Nach den Migrationen vor der Anwendung gestartet: ${CYAN}${dry_run_early:-keine}${NC}"
     dry_run_app_services=$(defined_services "$APP_IMAGE_SERVICES")
     info "Nach den Migrationen auf das neue Image: ${CYAN}${dry_run_app_services:-keine}${NC}"
+    dry_run_web=$(defined_services "$WEB_SERVICES")
+    info "Mit der Anwendung getauscht: ${CYAN}${dry_run_web:-keine}${NC}"
 
     echo ""
     dry_run_images=true
@@ -800,6 +818,13 @@ run_step "Pre-Deploy Migrationen" docker compose run --rm --no-deps \
     mandari python manage.py safemigrate --noinput || \
     warn "  Pre-Deploy Migrationen fehlgeschlagen (möglicherweise bereits aktuell)"
 
+# Eigener Schlüsseltresor (Issue #1696, deploy/tresor/README.md): eigene Datenbank, eigener Migrationslauf
+if [[ "$(get_env_var TRESOR_DATABASE_URL)" =~ ^[\"\']?[a-z][a-z0-9+]*:// ]]; then
+    run_step "Tresor-Migrationen" docker compose run --rm --no-deps \
+        mandari python manage.py migrate --database tresor --noinput || \
+        warn "  Tresor-Migrationen fehlgeschlagen — ohne sie bekommen neue Personen keinen Schlüssel"
+fi
+
 run_step "Website-Migrationen" docker compose run --rm --no-deps \
     website python manage.py migrate --noinput || \
     warn "  Website-Migrationen fehlgeschlagen oder nicht nötig"
@@ -864,6 +889,9 @@ if [ -f "$SCRIPT_DIR/deploy/scripts/verify_deploy.py" ]; then
     fi
 fi
 
+# Prozessrolle web-public (Issue #1593): erst nach bestandener Prüfung der Anwendung auf den neuen Stand
+swap_web_services
+
 # Website (Wagtail)
 if ! swap_container website mandari-website 30; then
     warn "Website-Container unhealthy — prüfe Logs: docker logs $WEBSITE_CONTAINER"
@@ -913,6 +941,14 @@ log "Phase 7: Verifikation"
 sleep 3
 
 verify_installation
+
+# Konfiguration und Integrationen (manage.py doctor, Issue #964): zeigt, was das Update an Einstellungen
+# verlangt oder was seitdem ausgefallen ist. Ein Fehler setzt das Update nicht zurück.
+echo ""
+log "Konfiguration und Integrationen prüfen (manage.py doctor)"
+if ! docker exec -i "$APP_CONTAINER" python manage.py doctor --zeitgrenze 15 --env-datei - < "$SCRIPT_DIR/.env" 2>&1 | tee -a "$UPDATE_LOG"; then
+    warn "  doctor meldet Fehler oder lief nicht (oben, jeweils mit Hinweis); das Update bleibt bestehen."
+fi
 
 # =============================================================================
 # Cleanup

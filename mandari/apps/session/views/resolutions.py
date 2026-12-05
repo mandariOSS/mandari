@@ -26,6 +26,7 @@ from django.views import View
 from django.views.generic import TemplateView
 
 from apps.common import csv_safety
+from apps.common.feldverschluesselung import sortiert
 from apps.common.formatting import parse_iso_date
 from apps.common.params import uuid_param
 
@@ -40,8 +41,7 @@ from .nexturl import safe_next_url
 
 def _get_meeting(view, meeting_id):
     qs = SessionMeeting.objects.filter(tenant=view.session_tenant).select_related("organization", "tenant")
-    if not view.has_permission("view_non_public_meetings"):
-        qs = qs.filter(is_public=True)
+    qs = qs.visible_to(view.session_permissions)
     return get_object_or_404(qs, pk=meeting_id)
 
 
@@ -49,8 +49,7 @@ def _get_item(view, item_id):
     qs = SessionAgendaItem.objects.filter(meeting__tenant=view.session_tenant).select_related(
         "meeting__organization", "meeting__tenant"
     )
-    if not view.has_permission("view_non_public_meetings"):
-        qs = qs.filter(is_public=True, meeting__is_public=True)
+    qs = qs.visible_to(view.session_permissions)
     return get_object_or_404(qs, pk=item_id)
 
 
@@ -150,9 +149,9 @@ class ResolutionRegisterView(SessionViewMixin, TemplateView):
         context.update(
             {
                 "items": items,
-                "organizations": SessionOrganization.objects.filter(
-                    tenant=self.session_tenant, is_active=True
-                ).order_by("name"),
+                "organizations": sortiert(
+                    SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True), "name"
+                ),
                 # Alle Jahre, nicht nur die gefilterten – sonst ließe sich das Jahr nicht mehr wechseln
                 "years": _register_years(alle),
                 # Der Export liefert, was die Seite zeigt
@@ -211,7 +210,7 @@ class ResolutionMeetingPdfView(SessionViewMixin, TemplateView):
 
     def get(self, request, *args, **kwargs):
         meeting = _get_meeting(self, self.kwargs["meeting_id"])
-        include_np = self.has_permission("view_non_public_meetings")
+        include_np = self.session_permissions.sieht_noe_sitzung(meeting)
 
         items = list(
             meeting.agenda_items.filter(vote_result__in=resolution_service.DECIDED_RESULTS)
@@ -260,7 +259,7 @@ class ResolutionExtractPdfView(SessionViewMixin, TemplateView):
                 tenant_slug=self.session_tenant.slug,
                 meeting_id=item.meeting_id,
             )
-        include_np = self.has_permission("view_non_public_meetings")
+        include_np = self.session_permissions.sieht_noe_sitzung(item.meeting)
         pdf_bytes = resolution_service.build_extract_pdf(
             [item], internal=include_np, permissions=self.session_permissions
         )

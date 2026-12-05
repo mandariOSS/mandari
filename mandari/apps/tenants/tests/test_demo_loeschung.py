@@ -26,6 +26,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests import factories
 from apps.tenants import demo
 from apps.tenants.models import Membership, Organization
@@ -89,7 +90,7 @@ def test_faellige_demo_wird_mit_inhalten_dateien_und_konten_geloescht(
     User.objects.filter(pk=mitarbeiter.user_id).update(is_staff=True)
 
     org.logo = SimpleUploadedFile("logo.png", b"\x89PNG")
-    org.save(update_fields=["logo"])
+    org.save(update_fields=["logo", "logo_schluessel"])  # verschlüsselt: der Datenschlüssel gehört dazu
     aufgabe = Task.objects.create(organization=org, title="Aufgabe", created_by=admin)
     anhang = TaskAttachment.objects.create(
         task=aufgabe,
@@ -120,9 +121,9 @@ def test_faellige_demo_wird_mit_inhalten_dateien_und_konten_geloescht(
     assert not any(datei.exists() for datei in dateien)
     assert not (_medien / "exports" / str(org.pk)).exists()
     # Konten: nur noch in der Demo gebunden → weg; weitere Mitgliedschaft oder Mitarbeiterkonto → bleibt
-    assert not User.objects.filter(email__in=["admin@demo.example", "nur-demo@demo.example"]).exists()
-    assert User.objects.filter(email="anderswo@demo.example").exists()
-    assert User.objects.filter(email="team@demo.example").exists()
+    assert not filtern(User.objects, email__in=["admin@demo.example", "nur-demo@demo.example"]).exists()
+    assert User.objects.mit_email("anderswo@demo.example").exists()
+    assert User.objects.mit_email("team@demo.example").exists()
     connection.check_constraints()
 
 

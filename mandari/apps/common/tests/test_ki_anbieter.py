@@ -285,6 +285,13 @@ class TestVorlagen:
         assert ki_anbieter.denkaufwand("inference.hetzner.com") == "low"
         assert ki_anbieter.denkaufwand(STACKIT_HOST) == "" and ki_anbieter.denkaufwand("") == ""
 
+    def test_denkaufwand_je_modell_nur_kolibri_bei_hetzner(self) -> None:
+        """Kolibri 1 denkt auf „low“ zu lang, GLM kennt „none“ nicht (Issue #1757): Abweichung nur je Modell."""
+        mit = {a: v.denkaufwand_je_modell for a, v in ANBIETER_VORLAGEN.items() if v.denkaufwand_je_modell}
+        assert mit == {"hetzner": (("aleph-alpha/kolibri", "none"),)}
+        assert ki_anbieter.denkaufwand_je_modell("inference.hetzner.com") == (("aleph-alpha/kolibri", "none"),)
+        assert ki_anbieter.denkaufwand_je_modell("api.scaleway.ai") == ()
+
 
 # =============================================================================
 # Endpunkt
@@ -333,6 +340,22 @@ class TestEndpunkt:
             denkaufwand="low",
         )
         assert denkend.laengengrenze(180) == {"max_tokens": 180, "reasoning_effort": "low"}
+
+    def test_laengengrenze_mit_denkaufwand_je_modell(self) -> None:
+        endpunkt = KiEndpunkt(
+            anbieter="hetzner",
+            anzeigename="H",
+            verarbeitungsort="EU",
+            base_url="https://inference.hetzner.com/v1",
+            api_key=SCHLUESSEL,
+            modell="Aleph-Alpha/Kolibri-1",
+            ausweichmodell="zai-org/GLM-5.3-Flash",
+            denkaufwand="low",
+            denkaufwand_je_modell=(("aleph-alpha/kolibri", "none"),),
+        )
+        assert endpunkt.laengengrenze(180) == {"max_tokens": 180, "reasoning_effort": "none"}
+        assert endpunkt.laengengrenze(180, "zai-org/GLM-5.3-Flash") == {"max_tokens": 180, "reasoning_effort": "low"}
+        assert endpunkt.denkaufwand_fuer(" ALEPH-ALPHA/Kolibri-2 ") == "none"
 
     def test_einwilligungskennung_je_anbieter_host_name_und_ort(self) -> None:
         basis = KiHinweis(anbieter="stackit", anzeigename="STACKIT", verarbeitungsort="Deutschland", host="a.example")
@@ -434,15 +457,15 @@ class TestAufloesung:
                 modell_hoch="zai-org/GLM-5.3",
                 modell_niedrig="Aleph-Alpha/Kolibri-1",
             )
-            for stufe, modell in (
-                (Stufe.HOCH, "zai-org/GLM-5.3"),
-                (Stufe.MITTEL, "zai-org/GLM-5.3-Flash"),
-                (Stufe.NIEDRIG, "Aleph-Alpha/Kolibri-1"),
+            for stufe, modell, aufwand in (
+                (Stufe.HOCH, "zai-org/GLM-5.3", "low"),
+                (Stufe.MITTEL, "zai-org/GLM-5.3-Flash", "low"),
+                (Stufe.NIEDRIG, "Aleph-Alpha/Kolibri-1", "none"),
             ):
                 endpunkt = endpunkt_fuer_work(stufe=stufe)
                 assert endpunkt is not None and endpunkt.base_url == "https://inference.hetzner.com/v1"
                 assert endpunkt.modell == modell
-                assert endpunkt.laengengrenze(50) == {"max_tokens": 50, "reasoning_effort": "low"}
+                assert endpunkt.laengengrenze(50) == {"max_tokens": 50, "reasoning_effort": aufwand}
                 assert endpunkt.anzeigename == "Hetzner Inference API"
 
     def test_work_und_buergerportal(self) -> None:

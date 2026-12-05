@@ -18,6 +18,7 @@ from uuid import UUID
 
 from django.db.models import Q, QuerySet
 
+from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
 from apps.session.models import SessionAgendaItem, SessionOrganization, SessionTenant
 from apps.session.services.resolution_service import DECIDED_ITEMS_ORDERING, DECIDED_RESULTS
 from apps.tenants.models import Organization
@@ -51,6 +52,7 @@ paper_in_bodies = recherche.paper_in_bodies
 paper_types = recherche.paper_types
 paper_years = recherche.paper_years
 papers_in_bodies = recherche.papers_in_bodies
+papers_in_order = recherche.papers_in_order
 papers_queryset = recherche.papers_queryset
 person_in_bodies = recherche.person_in_bodies
 person_memberships = recherche.person_memberships
@@ -148,11 +150,11 @@ def filter_decisions(
     if year.isdigit():
         items = items.filter(meeting__start__year=int(year))
     if query:
+        # Betreff, Beschlusstext und Adressat sind verschlüsselt (#1695): im Speicher gesucht, unter den schon
+        # gefilterten
         items = items.filter(
-            Q(name__icontains=query)
-            | Q(resolution_text__icontains=query)
-            | Q(resolution_number__icontains=query)
-            | Q(implementation_recipient__icontains=query)
+            Q(resolution_number__icontains=query)
+            | Q(pk__in=treffer_im_speicher(items, query, "name", "resolution_text", "implementation_recipient"))
         )
     return items
 
@@ -186,11 +188,14 @@ def tracking_stats(items: QuerySet[SessionAgendaItem], today: date) -> dict[str,
     }
 
 
-def decision_organizations(tenants: QuerySet[SessionTenant]) -> QuerySet[SessionOrganization]:
-    """Beschlussfassende Gremien der Mandanten (Rat, Ausschüsse, Beiräte)."""
-    return SessionOrganization.objects.filter(
-        tenant__in=tenants, is_active=True, organization_type__in=DECISION_ORGANIZATION_TYPES
-    ).order_by("name")
+def decision_organizations(tenants: QuerySet[SessionTenant]) -> list[SessionOrganization]:
+    """Beschlussfassende Gremien der Mandanten (Rat, Ausschüsse, Beiräte), nach Namen (verschlüsselt, #1695)."""
+    return sortiert(
+        SessionOrganization.objects.filter(
+            tenant__in=tenants, is_active=True, organization_type__in=DECISION_ORGANIZATION_TYPES
+        ),
+        "name",
+    )
 
 
 def decision_years(tenants: QuerySet[SessionTenant]) -> list[int]:

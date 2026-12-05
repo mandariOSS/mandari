@@ -24,6 +24,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import fuer_update, pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAPIToken,
@@ -82,12 +83,13 @@ def _seiten(tenant: SessionTenant, body: SessionBody) -> dict[str, str]:
 
 def _profil(tenant: SessionTenant, code: str) -> None:
     """Landesprofil setzen (NI: Fassungen, Nachweis mit Zweidrittelhinweis; NW: ausgenommene Ausschussarten)."""
-    SessionTenant.objects.filter(pk=tenant.pk).update(
-        state_profile=SessionStateProfile.objects.get(code=code),
-        hybrid_basis_kind=SessionStateProfile.BASIS_HAUPTSATZUNG,
-        hybrid_basis_date=date(2024, 3, 12),
-        hybrid_basis_reference="§ 7 Hauptsatzung",
-    )
+    werte = {
+        "state_profile": SessionStateProfile.objects.get(code=code),
+        "hybrid_basis_kind": SessionStateProfile.BASIS_HAUPTSATZUNG,
+        "hybrid_basis_date": date(2024, 3, 12),
+        "hybrid_basis_reference": "§ 7 Hauptsatzung",  # verschlüsselt (#1695)
+    }
+    SessionTenant.objects.filter(pk=tenant.pk).update(**fuer_update(tenant, werte))
 
 
 def _welt(tenant: SessionTenant) -> dict[str, Any]:
@@ -184,6 +186,7 @@ def _welt(tenant: SessionTenant) -> dict[str, Any]:
         ("GET", _adresse(tenant, "privacy_notice")),
         ("SKRIPT", f"/session/{tenant.slug}/persons/{{person}}/auskunft.json"),
         ("POST", _adresse(tenant, "settings_api_tokens_create")),
+        ("POST", _adresse(tenant, "settings_api_tokens_renew", token_id=aktiv.pk)),
         ("POST", _adresse(tenant, "settings_api_tokens_revoke", token_id=aktiv.pk)),
     }
     # Fassungen des Landesrechts als Links mit Stichtag (NI)
@@ -339,6 +342,7 @@ def test_reiter_und_unterpunkte_je_rolle() -> None:
             "Datenschutz",
             "Einreichungs-Zugänge",
             "Protokolldienst",
+            "Anmeldedienst (SSO)",
         ], name
 
     # Die übrigen Standardrollen öffnen die Seiten nicht (Recht „Einstellungen verwalten“)
@@ -448,7 +452,9 @@ def test_neuer_token_steht_genau_einmal_da() -> None:
     treffer = re.search(r'<code id="new-token" x-ref="token"[^>]*>([^<]+)</code>', html)
     assert treffer is not None, "Token fehlt"
     roh = treffer.group(1)
-    token = SessionAPIToken.objects.get(tenant=tenant, name="Fraktion Grün")
+    token = SessionAPIToken.objects.get(
+        pk__in=pks_wo(SessionAPIToken.objects.filter(tenant=tenant), "name", lambda w: w == ("Fraktion Grün"))
+    )
     assert token.token == SessionAPIToken.hash_token(roh) and token.can_read_meetings and not token.can_read_papers
     assert 'data-testid="neuer-token"' in html and "Kopieren" in html
     # Der Token steht nur im Code-Feld, nicht zusätzlich in einem Skriptattribut
