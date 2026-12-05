@@ -110,6 +110,11 @@ namen = [
     "websocket_*",
     # Admin-Mixins außerhalb von admin.py
     "has_*_permission",
+    # Eigene Datei-Objekte (io.RawIOBase): io.BufferedReader ruft readinto, seekable und readable
+    # (abschnittsweises Lesen verschlüsselter Dateien, apps/common/dateiverschluesselung.py, #1695)
+    "readinto",
+    "seekable",
+    "readable",
     # Anmeldung: Backends und Passwortprüfer
     "authenticate",
     "get_user",

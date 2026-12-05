@@ -30,7 +30,7 @@ from pypdf import PdfReader
 from reportlab.pdfgen import canvas
 
 from apps.accounts.models import User
-from apps.common.dateiverschluesselung import MAGIE
+from apps.common.dateiverschluesselung import MAGIE, VerschluesselteDatei
 from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
@@ -348,11 +348,11 @@ def test_sitzungsmappe_liegt_verschluesselt_und_wird_entschluesselt_ausgeliefert
     assert _roh(mappe.pdf_file).startswith(MAGIE) and _roh(mappe.zip_file).startswith(MAGIE)
 
     # Gelesen über das Feld: das Gesamt-PDF mit der Anlage, das ZIP mit der Anlage im Klartext
-    with mappe.pdf_file.lesen() as datei:
+    with cast(VerschluesselteDatei, mappe.pdf_file).lesen() as datei:
         assert datei.size == mappe.pdf_size
         text = "".join(seite.extract_text() or "" for seite in PdfReader(datei).pages)
     assert "PLANINHALT" in text
-    with mappe.zip_file.lesen() as datei, zipfile.ZipFile(datei) as archiv:
+    with cast(VerschluesselteDatei, mappe.zip_file).lesen() as datei, zipfile.ZipFile(datei) as archiv:
         assert plan in [archiv.read(eintrag) for eintrag in archiv.namelist()]
 
     rechte = {"view_meetings", "view_papers"}
@@ -393,7 +393,7 @@ def test_einreichungs_upload_verschluesselt_und_uebernommen(tenant: SessionTenan
     # Wie beim Einreichen (submission.submit): Der geöffnete Upload wird Anlage, der Inhalt bleibt Klartext-gleich
     anlage = SessionFile(tenant=tenant, paper=vorlage, name="Antrag Anlage.pdf", mime_type="application/pdf")
     with geladen.file.open("rb") as handle:
-        file_version_service.attach_upload(anlage, handle, user=None)
+        file_version_service.attach_upload(anlage, cast(Any, handle), user=None)
     inhalt = SessionFileBlob.objects.get(tenant=tenant)
     assert inhalt.sha256 == geladen.sha256 and inhalt.size == len(GEHEIM)
     assert SessionFile.objects.get(pk=anlage.pk).file.read() == GEHEIM

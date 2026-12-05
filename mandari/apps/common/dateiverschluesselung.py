@@ -282,12 +282,6 @@ def entschluesselt_lesen(roh: IO[bytes], datenschluessel: bytes, feld: str) -> F
     return File(io.BytesIO(daten))
 
 
-def inhalt_entschluesseln(datenschluessel: bytes, feld: str, daten: bytes) -> bytes:
-    """Kleiner Inhalt entschlüsselt als Bytes (beide Formate)."""
-    with entschluesselt_lesen(io.BytesIO(daten), datenschluessel, feld) as datei:
-        return bytes(datei.read())
-
-
 def klein_in_den_speicher(datei: File[Any]) -> File[Any]:
     """
     Bis ``SPEICHER_GRENZE`` ganz gelesen (der Handle im Speicher ist danach geschlossen), größer unverändert: Wer über
