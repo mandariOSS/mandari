@@ -517,7 +517,16 @@ entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext u
   `body_service.rangfolge()`: Standard zuerst, dann nach Namen). Der Slug der Körperschaft bleibt Kennung im
   Klartext (Adresse der Seite).
 - **Suche im Speicher:** `treffer_im_speicher(queryset, suchtext, *felder)` liefert die Kennungen der Zeilen eines
-  schon eingegrenzten Querysets, deren entschlüsselte Felder den Suchtext enthalten.
+  schon eingegrenzten Querysets, deren entschlüsselte Felder den Suchtext enthalten. Gemessen (lokal, Beschlüsse mit
+  rund 2.000 Zeichen Text): rund 0,1 ms je Zeile, also 0,2 s bei 2.000 und 1 s bei 10.000 Beschlüssen. Ohne Anmeldung
+  (öffentliche Beschlüsse und Fraktionsprotokolle in Insight) ist sie deshalb je IP-Adresse gedrosselt
+  (`INSIGHT_SEARCH_PER_IP_MINUTE`, Vorgabe 20 je Minute); darüber sucht Insight nur noch nach der Beschlussnummer
+  bzw. findet keine Protokolle und sagt das.
+- **Mandanten anlegen:** Organisation und Session-Mandant verschlüsseln eigene Felder mit dem eigenen Schlüssel. Ihn
+  legt `save()` an und ebenso `bulk_create()` (`MandantenManager`); `bulk_create()` mit `update_conflicts` oder
+  `ignore_conflicts` wird abgewiesen, weil die bestehende Zeile ihren Schlüssel behielte; `post_save` (etwa die
+  Standardrollen) läuft bei `bulk_create()` wie immer nicht. Frühere URL- und E-Mail-Felder behalten im
+  Formular `forms.URLField` (ergänzt `https://`) bzw. `forms.EmailField`.
 - **Nach einem Wechsel des Mandantenschlüssels** sind Blind-Indizes und abgeleitete Indizes mit dem alten
   Schlüssel nicht mehr passend. Sie müssen sich aus den Inhalten neu aufbauen lassen; `rotate_encryption` sendet
   je Mandant das Signal `apps.common.feldverschluesselung.mandantenschluessel_gewechselt` (`sender` ist das

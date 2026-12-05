@@ -44,6 +44,7 @@ from dataclasses import dataclass
 from typing import Any, ClassVar
 
 from cryptography.exceptions import InvalidTag
+from django import forms
 from django.apps import apps
 from django.conf import settings
 from django.core import validators
@@ -632,6 +633,12 @@ class VerschluesseltesTextfeld(_VerschluesseltMixin, models.TextField):  # type:
 
     def formfield(self, **kwargs: Any) -> Any:
         if self.einzeilig:
+            # Frühere URL- und E-Mail-Felder behalten ihr Formularfeld: „example.org“ wird wie vorher zu
+            # „https://example.org“ ergänzt statt abgewiesen, Adressen werden wie vorher bereinigt
+            if any(isinstance(pruefung, validators.URLValidator) for pruefung in self.validators):
+                kwargs = {"form_class": forms.URLField, "assume_scheme": "https", **kwargs}
+            elif any(isinstance(pruefung, validators.EmailValidator) for pruefung in self.validators):
+                kwargs = {"form_class": forms.EmailField, **kwargs}
             return models.Field.formfield(self, **{"max_length": self.max_length, **kwargs})
         return super().formfield(**kwargs)
 

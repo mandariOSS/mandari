@@ -24,13 +24,13 @@ from unfold.decorators import action
 
 from apps.common.admin_mixins import (
     GeheimtextNichtSortierbarMixin,
+    GeheimtextSucheMixin,
     NoAddAdminMixin,
     ReadOnlyAdminMixin,
     confirm_before_change,
     confirm_selected,
     status_text,
 )
-from apps.common.feldverschluesselung import treffer_im_speicher
 
 from .models import (
     ChatUsage,
@@ -1499,10 +1499,11 @@ from .models import ContactRequest
 
 
 @admin.register(ContactRequest)
-class ContactRequestAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
+class ContactRequestAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ModelAdmin):
     """
     Admin for public contact form submissions. Kontaktdaten und Nachricht sind je Anfrage verschlüsselt (Issue
-    #1696): Die Suche vergleicht sie nach dem Entschlüsseln im Speicher, Spalten mit ihnen sind nicht sortierbar.
+    #1696): Die Suche vergleicht sie nach dem Entschlüsseln im Speicher (``GeheimtextSucheMixin``), Spalten mit
+    ihnen sind nicht sortierbar.
     """
 
     list_display = [
@@ -1514,19 +1515,7 @@ class ContactRequestAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
         "email_status",
     ]
     list_filter = ["status", "subject", "notification_sent", "confirmation_sent", "created_at"]
-    search_fields = ["name", "email", "organization_name", "message"]
-    #: Höchstens so viele Treffer der Suche (gelesen wird bis dahin, neueste zuerst)
-    SUCHE_GRENZE = 500
-
-    def get_search_results(self, request: Any, queryset: Any, search_term: str) -> tuple[Any, bool]:
-        begriff = search_term.strip()
-        if not begriff:
-            return queryset, False
-        # Wie die Suche von Django: jedes Wort in mindestens einem Feld
-        treffer = treffer_im_speicher(
-            queryset.order_by("-created_at"), begriff, *self.search_fields, grenze=self.SUCHE_GRENZE, je_wort=True
-        )
-        return queryset.filter(pk__in=treffer), False
+    search_fields = ["name", "email", "organization_name", "message"]  # alle verschlüsselt: Suche im Speicher
 
     readonly_fields = [
         "id",
@@ -1822,10 +1811,10 @@ from .models import Bookmark
 
 
 @admin.register(Bookmark)
-class BookmarkAdmin(NoAddAdminMixin, ModelAdmin):
+class BookmarkAdmin(GeheimtextSucheMixin, NoAddAdminMixin, ModelAdmin):
     list_display = ["user", "entity_type", "entity_id", "created_at"]
     list_filter = ["entity_type", "created_at"]
-    search_fields = ["entity_id"]  # Adresse verschlüsselt (#1696)
+    search_fields = ["entity_id", "user__email"]  # Adresse verschlüsselt (#1696): Suche nach ihr im Speicher
     readonly_fields = ["id", "created_at"]
     ordering = ["-created_at"]
     list_per_page = 50

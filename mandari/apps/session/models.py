@@ -32,6 +32,7 @@ from apps.common.dateiverschluesselung import VerschluesseltesDateifeld, Zufalls
 from apps.common.encryption import (
     EncryptedTextField,
     EncryptionMixin,
+    MandantenManager,
     encrypt_key,
     exclude_key_fields_from_save,
     generate_key,
@@ -680,6 +681,9 @@ class SessionTenant(models.Model):
     nonpublic_updated_at = models.DateTimeField(
         "Zuletzt nichtöffentlich geändert am", null=True, blank=True, editable=False
     )
+
+    #: bulk_create legt wie save() den eigenen Schlüssel an
+    objects = MandantenManager()
 
     class Meta:
         db_table = "session_tenants"

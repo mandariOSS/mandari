@@ -258,13 +258,19 @@ class DecisionTrackingView(ActiveBodyRequiredMixin, TemplateView):
             qs = qs.filter(meeting__organization_id=organization_uuid) if organization_uuid else qs.none()
         if year.isdigit():
             qs = qs.filter(meeting__start__year=int(year))
+        suche_gedrosselt = False
         if query:
-            # Betreff, Beschlusstext und Statusmeldung sind verschlüsselt (#1695): im Speicher gesucht, unter den
-            # veröffentlichten Beschlüssen der Kommune
-            qs = qs.filter(
-                Q(resolution_number__icontains=query)
-                | Q(pk__in=treffer_im_speicher(qs, query, "name", "resolution_text", "implementation_public_note"))
-            )
+            if throttle.suche_ip_exceeded(self.request):
+                # Gedrosselt: nur die Beschlussnummer, die die Datenbank vergleicht
+                suche_gedrosselt = True
+                qs = qs.filter(resolution_number__icontains=query)
+            else:
+                # Betreff, Beschlusstext und Statusmeldung sind verschlüsselt (#1695): im Speicher gesucht, unter den
+                # veröffentlichten Beschlüssen der Kommune (ohne Anmeldung, deshalb gedrosselt)
+                qs = qs.filter(
+                    Q(resolution_number__icontains=query)
+                    | Q(pk__in=treffer_im_speicher(qs, query, "name", "resolution_text", "implementation_public_note"))
+                )
 
         from apps.session.models import SessionOrganization
 
@@ -298,6 +304,7 @@ class DecisionTrackingView(ActiveBodyRequiredMixin, TemplateView):
                     reverse=True,
                 ),
                 "filter_status": status,
+                "suche_gedrosselt": suche_gedrosselt,
                 "filter_organization": organization_id,
                 "filter_year": year,
                 "filter_open": only_open,

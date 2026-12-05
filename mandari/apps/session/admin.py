@@ -31,6 +31,7 @@ from unfold.widgets import UnfoldAdminTextInputWidget
 
 from apps.common.admin_mixins import (
     GeheimtextNichtSortierbarMixin,
+    GeheimtextSucheMixin,
     ImmutableAdminMixin,
     confirm_before_change,
     status_pill,
@@ -295,7 +296,7 @@ class SessionBodyInline(TabularInline):
 
 
 @admin.register(SessionTenant)
-class SessionTenantAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
+class SessionTenantAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ModelAdmin):
     """Admin for Session tenants."""
 
     inlines = [SessionBodyInline]
@@ -312,6 +313,7 @@ class SessionTenantAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
     list_filter = ["is_active", "session_new_design", "created_at"]
     # Kontaktadresse verschlüsselt (#1695): gesucht wird nach Name und Slug
     search_fields = ["name", "slug"]
+    geheimtext_suchfelder = ("contact_email",)  # im Speicher nach dem Entschlüsseln
     prepopulated_fields = {"slug": ("name",)}
     # Freischaltung und Lizenz der OParl-Schnittstelle nur über die Einstellungen des Mandanten (Audit-Log, Issue #319)
     readonly_fields = [
@@ -566,7 +568,7 @@ class _BefehlOhneAdminTransaktion(admin.ModelAdmin):
 
 
 @admin.register(SessionRole)
-class SessionRoleAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin, _BefehlOhneAdminTransaktion):
+class SessionRoleAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ModelAdmin, _BefehlOhneAdminTransaktion):
     """
     Rollen der Session-Mandanten (nur Rollen, keine Zuweisungen an Personen).
 
@@ -582,6 +584,7 @@ class SessionRoleAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin, _BefehlOhneAd
     list_filter = ["tenant", "is_admin", "is_system_role"]
     # Der Name ist verschlüsselt (#1695): keine Suche und Sortierung danach in der Datenbank
     search_fields = ["tenant__name"]
+    geheimtext_suchfelder = ("name",)  # im Speicher nach dem Entschlüsseln
     ordering = ["tenant__name", "-priority", "created_at"]
     readonly_fields = ["is_system_role"]
     #: Kein Sammellöschen: jede Rolle einzeln über den Befehl
@@ -764,7 +767,7 @@ class SessionRoleAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin, _BefehlOhneAd
 
 @admin.register(SessionOrganization)
 class SessionOrganizationAdmin(
-    GeheimtextNichtSortierbarMixin, EreignisseImAdminMixin, DeleteOnlyUnusedMixin, ModelAdmin
+    GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, EreignisseImAdminMixin, DeleteOnlyUnusedMixin, ModelAdmin
 ):
     """
     Admin for Session organizations (committee structure).
@@ -817,6 +820,7 @@ class SessionOrganizationAdmin(
     list_display = ["name", "tenant", "organization_type", "member_count", "is_active"]
     list_filter = ["tenant", "organization_type", "is_active"]
     search_fields = ["tenant__name"]  # Name ist verschlüsselt (#1695)
+    geheimtext_suchfelder = ("name", "short_name")  # im Speicher nach dem Entschlüsseln
     # NOTE: No membership inline - protects personal data
 
     fieldsets = (
@@ -924,7 +928,7 @@ class SessionMeetingAdminForm(forms.ModelForm):
 
 
 @admin.register(SessionMeeting)
-class SessionMeetingAdmin(GeheimtextNichtSortierbarMixin, EreignisseImAdminMixin, ModelAdmin):
+class SessionMeetingAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, EreignisseImAdminMixin, ModelAdmin):
     """
     Admin for Session meetings.
 
@@ -950,6 +954,7 @@ class SessionMeetingAdmin(GeheimtextNichtSortierbarMixin, EreignisseImAdminMixin
     ]
     list_filter = ["tenant", "organization", "meeting_state", "is_public", "cancelled"]
     search_fields = ["tenant__name"]  # Namen von Sitzung und Gremium sind verschlüsselt (#1695)
+    geheimtext_suchfelder = ("name", "organization__name")  # im Speicher nach dem Entschlüsseln
     form = SessionMeetingAdminForm
     date_hierarchy = "start"
     inlines = [SessionAgendaItemInline]  # Attendance inline removed for privacy
@@ -1093,7 +1098,9 @@ class SessionFileInline(TabularInline):
 
 
 @admin.register(SessionPaper)
-class SessionPaperAdmin(GeheimtextNichtSortierbarMixin, EreignisseImAdminMixin, DeleteOnlyUnusedMixin, ModelAdmin):
+class SessionPaperAdmin(
+    GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, EreignisseImAdminMixin, DeleteOnlyUnusedMixin, ModelAdmin
+):
     """
     Admin for Session papers.
 
@@ -1129,6 +1136,7 @@ class SessionPaperAdmin(GeheimtextNichtSortierbarMixin, EreignisseImAdminMixin, 
     list_display = ["reference", "name", "paper_type", "status", "is_public", "date"]
     list_filter = ["tenant", "paper_type", "status", "is_public"]
     search_fields = ["reference"]  # Betreff ist verschlüsselt (#1695)
+    geheimtext_suchfelder = ("name",)  # im Speicher nach dem Entschlüsseln
     date_hierarchy = "date"
     inlines = [SessionFileInline]
 
@@ -1186,7 +1194,7 @@ class SessionPaperAdmin(GeheimtextNichtSortierbarMixin, EreignisseImAdminMixin, 
 
 @admin.register(SessionLegislativeTerm)
 class SessionLegislativeTermAdmin(
-    GeheimtextNichtSortierbarMixin, EreignisseImAdminMixin, DeleteOnlyUnusedMixin, ModelAdmin
+    GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, EreignisseImAdminMixin, DeleteOnlyUnusedMixin, ModelAdmin
 ):
     """
     Admin für Wahlperioden (werden über die OParl-API als legislativeTerm ausgeliefert).
@@ -1200,6 +1208,7 @@ class SessionLegislativeTermAdmin(
     list_display = ["name", "tenant", "start_date", "end_date"]
     list_filter = ["tenant"]
     search_fields = ["tenant__name"]  # Name ist verschlüsselt (#1695)
+    geheimtext_suchfelder = ("name",)  # im Speicher nach dem Entschlüsseln
 
     delete_blocked_message = (
         "Wahlperioden mit zugeordneten Sitzungen oder Besetzungen lassen sich nicht löschen – wie im Sitzungsdienst."
@@ -1225,7 +1234,7 @@ class SessionLegislativeTermAdmin(
 
 
 @admin.register(SessionConsultation)
-class SessionConsultationAdmin(EreignisseImAdminMixin, ModelAdmin):
+class SessionConsultationAdmin(GeheimtextSucheMixin, EreignisseImAdminMixin, ModelAdmin):
     """Admin für Beratungsstationen (Beratungsfolge einer Vorlage)."""
 
     def ereignis_mandant(self, obj: Any) -> Any:
@@ -1238,6 +1247,7 @@ class SessionConsultationAdmin(EreignisseImAdminMixin, ModelAdmin):
     list_display = ["paper", "order", "organization", "role", "authoritative", "result", "meeting"]
     list_filter = ["role", "authoritative", "result", "paper__tenant"]
     search_fields = ["paper__reference"]  # Betreff und Gremienname sind verschlüsselt (#1695)
+    geheimtext_suchfelder = ("paper__name", "organization__name")  # im Speicher nach dem Entschlüsseln
     raw_id_fields = ["paper", "organization", "meeting", "agenda_item"]
     ordering = ["paper", "order"]
 
@@ -1254,7 +1264,7 @@ class SessionConsultationAdmin(EreignisseImAdminMixin, ModelAdmin):
 
 
 @admin.register(SessionApplication)
-class SessionApplicationAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
+class SessionApplicationAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ModelAdmin):
     """
     Admin for Session applications.
 
@@ -1273,6 +1283,7 @@ class SessionApplicationAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
     ]
     list_filter = ["tenant", "application_type", "status", "is_urgent"]
     search_fields = ["reference"]  # Titel und Einreicher sind verschlüsselt (#1695)
+    geheimtext_suchfelder = ("title",)  # im Speicher nach dem Entschlüsseln
     date_hierarchy = "submitted_at"
     readonly_fields = ["reference", "submitted_at"]
     actions = ["mark_received", "mark_in_review", "mark_accepted", "mark_rejected"]
@@ -1409,7 +1420,7 @@ class SessionApplicationAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
 
 
 @admin.register(SessionProtocol)
-class SessionProtocolAdmin(EreignisseImAdminMixin, ModelAdmin):
+class SessionProtocolAdmin(GeheimtextSucheMixin, EreignisseImAdminMixin, ModelAdmin):
     """
     Admin for Session protocols.
 
@@ -1425,6 +1436,7 @@ class SessionProtocolAdmin(EreignisseImAdminMixin, ModelAdmin):
     list_display = ["meeting", "status", "approved_at"]
     list_filter = ["status", "meeting__tenant"]
     search_fields = ["meeting__tenant__name"]  # Name der Sitzung ist verschlüsselt (#1695)
+    geheimtext_suchfelder = ("meeting__name",)  # im Speicher nach dem Entschlüsseln
 
     def get_readonly_fields(self, request, obj=None):
         """Genehmigte Niederschrift: Inhalt und Status nur über Workflow und Berichtigung (Issue #318)."""
@@ -1467,7 +1479,7 @@ class SessionProtocolAdmin(EreignisseImAdminMixin, ModelAdmin):
 
 
 @admin.register(SessionAuditLog)
-class SessionAuditLogAdmin(GeheimtextNichtSortierbarMixin, ImmutableAdminMixin, ModelAdmin):
+class SessionAuditLogAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ImmutableAdminMixin, ModelAdmin):
     """
     Admin for Session audit logs.
 
@@ -1478,6 +1490,7 @@ class SessionAuditLogAdmin(GeheimtextNichtSortierbarMixin, ImmutableAdminMixin, 
     list_display = ["created_at", "action", "model_name", "object_repr"]
     list_filter = ["tenant", "action", "model_name", "created_at"]
     search_fields = ["tenant__name"]  # Objektbeschreibung ist verschlüsselt (#1695)
+    geheimtext_suchfelder = ("object_repr",)  # im Speicher nach dem Entschlüsseln
     date_hierarchy = "created_at"
     readonly_fields = [
         "tenant",
@@ -1527,7 +1540,7 @@ TOKEN_ADD_HINT = (
 
 
 @admin.register(SessionAPIToken)
-class SessionAPITokenAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
+class SessionAPITokenAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ModelAdmin):
     """
     Admin for Session API tokens.
 
@@ -1559,6 +1572,7 @@ class SessionAPITokenAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
         "can_read_papers",
     ]
     search_fields = ["tenant__name", "token_prefix"]  # Name ist verschlüsselt (#1695)
+    geheimtext_suchfelder = ("name",)  # im Speicher nach dem Entschlüsseln
     readonly_fields = [
         "token",
         "token_prefix",
