@@ -66,6 +66,10 @@ def e2e_angaben(eintrag: Any, art: str, ort: Any) -> dict[str, Any] | None:
     """
     Verschlüsselter Beitrag für den Browser (Issue #1697): Ereignis im Matrix-Format, Art, Stelle und Autor. Die
     Oberfläche prüft gegen die Stelle, an der sie den Beitrag zeigt, nicht gegen diese Angabe.
+
+    ``umgehaengt``: Der Beitrag hängt nach einer Neuveröffentlichung im RIS an einem Nachfolger, verschlüsselt war er an
+    ``von`` (``e2e_ort``). Der Browser zeigt ihn nur, wenn ``von`` mit der Stelle im Klartext übereinstimmt, und nennt
+    dann die Stelle aus dem Klartext (ADR-Nachtrag vom 05.12.2026).
     """
     from apps.work.e2e.dienste import ereignis_fuer
     from apps.work.e2e.models import matrix_kennung
@@ -74,7 +78,11 @@ def e2e_angaben(eintrag: Any, art: str, ort: Any) -> dict[str, Any] | None:
     if ereignis is None:
         return None
     autor = matrix_kennung(eintrag.author_id) if eintrag.author_id else ""
-    return {"ereignis": ereignis, "art": art, "ort": str(ort), "kommentar": str(eintrag.pk), "autor": autor}
+    angaben = {"ereignis": ereignis, "art": art, "ort": str(ort), "kommentar": str(eintrag.pk), "autor": autor}
+    gebunden = getattr(eintrag, "e2e_ort", None)
+    if gebunden is not None and str(gebunden) != str(ort):
+        angaben["umgehaengt"] = {"von": str(gebunden)}
+    return angaben
 
 
 def serialize_paper_comment_as_note(comment: PaperComment, membership: Membership) -> dict[str, Any]:

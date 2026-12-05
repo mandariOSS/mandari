@@ -130,6 +130,8 @@ export interface ThreadNote {
   /** Ende-zu-Ende verschlüsselt (Issue #1697): Angaben zum Entschlüsseln; `content` füllt der Browser */
   e2e?: E2EAngaben | null
   e2e_hinweis?: string
+  /** Nach einer Neuveröffentlichung im RIS umgehängt: Herkunft aus dem Klartext */
+  e2e_herkunft?: string
   [key: string]: unknown
 }
 
@@ -202,7 +204,7 @@ export interface SicherungsAngebot {
 const CONFIG_ID = 'prepare-config'
 
 /** Entschlüsselte Beiträge der Diskussion (Issue #1697), je Kennung; nur im Speicher dieser Seite */
-const gelesen = new Map<string, { content: string; hinweis: string; ok: boolean; zeit: number }>()
+const gelesen = new Map<string, { content: string; hinweis: string; herkunft: string; ok: boolean; zeit: number }>()
 /** Nicht Lesbares (etwa Schlüssel noch nicht da) frühestens nach einer Minute erneut versuchen */
 const NEU_VERSUCHEN_NACH = 60_000
 
@@ -1200,7 +1202,12 @@ export const preparationApp = defineComponent(() => {
         // Ende-zu-Ende verschlüsselt (Issue #1697): nur Chiffrat und Kennung gehen an den Server
         try {
           const { bezugFuer, kommentarVerschluesseln } = await import('../e2e/kommentare')
-          const ort = { ...this._e2eOrt(item, null), bezug: await bezugFuer({ entscheidung: this.commentIsPosition }) }
+          const ort = {
+            ...this._e2eOrt(item, null),
+            // Bezeichnung der Stelle mitverschlüsseln: Hängt ein Umzug im RIS den Beitrag um, nennt sie die Herkunft
+            titel: this._e2eTitel(item),
+            bezug: await bezugFuer({ entscheidung: this.commentIsPosition }),
+          }
           const ergebnis = await kommentarVerschluesseln(config.e2e.org, ort, text)
           if (!ergebnis) return
           angaben = {
@@ -1236,6 +1243,12 @@ export const preparationApp = defineComponent(() => {
       return { art: 'notiz', ort: item.id }
     },
 
+    /** Bezeichnung der Stelle für den Klartext: „V/2026/0001: Radweg“ bzw. „TOP 3: Haushalt“ */
+    _e2eTitel(item: PreparedItem): string {
+      if (item.paper) return [item.paper.reference, item.paper.name].filter(Boolean).join(': ')
+      return [item.number ? `TOP ${item.number}` : '', item.name].filter(Boolean).join(': ')
+    },
+
     /**
      * Verschlüsselte Beiträge des Threads im Browser entschlüsseln (der Text landet in `content`). Gelesenes bleibt im
      * Speicher der Seite: Die Ersatzabfrage lädt den Thread alle paar Sekunden neu, entschlüsselt wird nur Neues (nicht
@@ -1246,13 +1259,14 @@ export const preparationApp = defineComponent(() => {
       // Gelesenes gilt nur für dieselbe Stelle und dieselbe Kennzeichnung „Position der Fraktion“
       const schluessel = (note: ThreadNote): string => {
         const ort = this._e2eOrt(item, note)
-        return `${note.id}|${ort.art}|${ort.ort}|${note.is_decision ? 1 : 0}`
+        return `${note.id}|${ort.art}|${ort.ort}|${note.e2e?.umgehaengt?.von || ''}|${note.is_decision ? 1 : 0}`
       }
       for (const note of this.thread.filter((n) => n.e2e)) {
         const bekannt = gelesen.get(schluessel(note))
         if (bekannt && (bekannt.ok || Date.now() - bekannt.zeit < NEU_VERSUCHEN_NACH)) {
           note.content = bekannt.content
           note.e2e_hinweis = bekannt.hinweis
+          note.e2e_herkunft = bekannt.herkunft
         } else neu.push(note)
       }
       if (neu.length === 0) return
@@ -1261,11 +1275,15 @@ export const preparationApp = defineComponent(() => {
         await kommentareEntschluesseln(org, neu, async (n) => ({
           ...this._e2eOrt(item, n as ThreadNote),
           bezug: await bezugFuer({ entscheidung: Boolean((n as ThreadNote).is_decision) }),
+          // Nach einer Neuveröffentlichung im RIS umgehängt (ADR-Nachtrag 05.12.2026): Die Stelle laut Server gilt nur,
+          // wenn der Klartext dieselbe nennt; die Herkunft steht dann sichtbar am Beitrag
+          frueher: (n as ThreadNote).e2e?.umgehaengt?.von || undefined,
         }))
         for (const note of neu) {
           const hinweis = note.e2e_hinweis || ''
           const ok = !hinweis || note.content !== hinweis
-          gelesen.set(schluessel(note), { content: note.content, hinweis, ok, zeit: Date.now() })
+          const herkunft = note.e2e_herkunft || ''
+          gelesen.set(schluessel(note), { content: note.content, hinweis, herkunft, ok, zeit: Date.now() })
         }
       })
     },
