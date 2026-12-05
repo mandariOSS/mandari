@@ -14,6 +14,7 @@ enabling features like:
 - Regional collaboration (e.g., coalition work within a municipality)
 """
 
+import hashlib
 import uuid
 from typing import Any
 
@@ -22,6 +23,7 @@ from django.core.validators import URLValidator, validate_email
 from django.db import models
 from django.utils.text import slugify
 
+from apps.common.dateiverschluesselung import VerschluesseltesBildfeld
 from apps.common.encryption import encrypt_key, exclude_key_fields_from_save, generate_key
 from apps.common.feldverschluesselung import (
     EindeutigVerschluesselt,
@@ -229,7 +231,9 @@ class Organization(models.Model):
 
     # === BRANDING ===
 
-    logo = models.ImageField(upload_to="organizations/logos/", blank=True, null=True, verbose_name="Logo")
+    # Verschlüsselt wie die Anhänge (#1695): ausgeliefert über ``work:organization_logo`` nur an Mitglieder
+    logo = VerschluesseltesBildfeld(upload_to="organizations/logos/", blank=True, null=True, verbose_name="Logo")
+    logo_schluessel = models.BinaryField(blank=True, null=True)
     primary_color = models.CharField(max_length=7, default="#6366f1", verbose_name="Primärfarbe")
     secondary_color = models.CharField(max_length=7, default="#8b5cf6", verbose_name="Sekundärfarbe")
 
@@ -683,6 +687,30 @@ class Organization(models.Model):
         if self.party_group and self.party_group.logo:
             return self.party_group.logo
         return None
+
+    @property
+    def logo_url(self) -> str:
+        """
+        Adresse des eigenen Logos: Es liegt verschlüsselt im Speicher, ausgeliefert wird es entschlüsselt über
+        ``work:organization_logo`` und nur an Mitglieder. Der Zusatz ``?v=`` wechselt mit jedem Hochladen
+        (Zwischenspeicher im Browser).
+        """
+        if not self.logo:
+            return ""
+        from django.urls import reverse
+
+        # Der eingepackte Datenschlüssel ist je Hochladen neu (der Dateiname kann gleich bleiben)
+        fassung = hashlib.sha256(bytes(self.logo_schluessel or b"") + str(self.logo.name).encode()).hexdigest()[:12]
+        return f"{reverse('work:organization_logo', kwargs={'org_slug': self.slug})}?v={fassung}"
+
+    @property
+    def effective_logo_url(self) -> str:
+        """Adresse des eigenen Logos oder, ohne eigenes, des Logos der Partei (Plattform, nicht verschlüsselt)."""
+        if self.logo:
+            return self.logo_url
+        if self.party_group and self.party_group.logo:
+            return str(self.party_group.logo.url)
+        return ""
 
     def get_encryption_organization(self):
         """Required for EncryptionMixin compatibility."""

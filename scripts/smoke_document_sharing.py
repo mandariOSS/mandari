@@ -11,7 +11,8 @@ Prüft:
   Autor 200, Gast mit Freigabe 200, Gast ohne Freigabe 403, Fremd-Org 404,
   anonym -> Login-Redirect
 - Aufgaben-Anhänge unter /media/ auch angemeldet nicht (nur über ihre
-  geprüfte Download-View, apps/work/files.py); Logos bleiben öffentlich
+  geprüfte Download-View, apps/work/files.py); Partei-Logos bleiben öffentlich, die Logos der
+  Work-Organisationen sind verschlüsselt und gehen nur über ihre Ansicht an Mitglieder (#1695)
 - Teilen-Dialog: Stufenwahl (view/comment/edit) wird übernommen, "admin"
   wird auf "view" normalisiert, erneutes Hinzufügen aktualisiert die Stufe
 - Teilen-Dialog: nur aktive Mitglieder/Gäste DIESER Organisation
@@ -184,18 +185,23 @@ doc2 = Motion.objects.create(organization=org_a, author=m_admin, title="Anderes"
 resp = c_admin.get(f"{BASE_A}/documents/{doc2.id}/files/{attachment.id}/download/")
 check("Anhang unter fremder Motion-ID -> 404", resp.status_code == 404, f"got {resp.status_code}")
 
-print("=== 1b. Übrige Medien: Login-Pflicht, Logos öffentlich ===")
+print("=== 1b. Übrige Medien: Login-Pflicht, Partei-Logos öffentlich ===")
 (MEDIA_DIR / "tasks" / "attachments").mkdir(parents=True, exist_ok=True)
 (MEDIA_DIR / "tasks" / "attachments" / "notiz.txt").write_text("intern", encoding="utf-8")
 (MEDIA_DIR / "organizations" / "logos").mkdir(parents=True, exist_ok=True)
 (MEDIA_DIR / "organizations" / "logos" / "logo.svg").write_text("<svg/>", encoding="utf-8")
+(MEDIA_DIR / "parties" / "logos").mkdir(parents=True, exist_ok=True)
+(MEDIA_DIR / "parties" / "logos" / "logo.svg").write_text("<svg/>", encoding="utf-8")
 resp = c_anon.get("/media/tasks/attachments/notiz.txt")
 check("Anonym: Aufgaben-Anhang -> 404", resp.status_code == 404, f"got {resp.status_code}")
 # Work-Anhänge gehen nur über zugriffsgeprüfte Views hinaus (apps/work/files.py), auch nicht an Angemeldete
 resp = c_member.get("/media/tasks/attachments/notiz.txt")
 check("Angemeldet: Aufgaben-Anhang über /media/ -> 404", resp.status_code == 404, f"got {resp.status_code}")
-resp = c_anon.get("/media/organizations/logos/logo.svg")
-check("Anonym: Logo -> 200", resp.status_code == 200, f"got {resp.status_code}")
+resp = c_anon.get("/media/parties/logos/logo.svg")
+check("Anonym: Partei-Logo -> 200", resp.status_code == 200, f"got {resp.status_code}")
+# Logos der Work-Organisationen: verschlüsselt, nur über work:organization_logo an Mitglieder (#1695)
+resp = c_member.get("/media/organizations/logos/logo.svg")
+check("Work-Logo über /media/ -> 404", resp.status_code == 404, f"got {resp.status_code}")
 resp = c_anon.get("/media/session/files/2026/01/x.pdf")
 check("Session-Anlagen weiterhin 404", resp.status_code == 404, f"got {resp.status_code}")
 

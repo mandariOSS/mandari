@@ -85,7 +85,9 @@ def befunde(app_label: str, operationen: Sequence[Operation], apps: Any) -> list
             if json_verschluesselt(zeilen, feld):
                 gefunden.append(f"{name} noch verschlüsselt")
         elif _ist_dateifeld(neu):
-            if zeilen.filter(**{f"{feld}{SCHLUESSEL_ENDUNG}__isnull": False}).exists():
+            # Ein Datenschlüssel ohne Datei (Name geleert) ist wertlos und hält den Rückweg nicht auf
+            mit_datei = zeilen.exclude(**{feld: ""}).exclude(**{f"{feld}__isnull": True})
+            if mit_datei.filter(**{f"{feld}{SCHLUESSEL_ENDUNG}__isnull": False}).exists():
                 gefunden.append(f"{name}: Dateien noch verschlüsselt")
     return gefunden
 

@@ -11,6 +11,5 @@
   "session.SessionFileBlob.file",
   "session.SessionMeetingPackage.pdf_file",
   "session.SessionMeetingPackage.zip_file",
-  "session.SessionSubmissionUpload.file",
-  "tenants.Organization.logo"
+  "session.SessionSubmissionUpload.file"
 ]

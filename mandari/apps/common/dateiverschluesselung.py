@@ -19,15 +19,18 @@ am Feld vorbei direkt in den Speicher schreibt (``storage.save``), schreibt Klar
 
 from __future__ import annotations
 
+import functools
 import io
 import logging
 import os
 from typing import Any, cast
 
+from django import forms
 from django.conf import settings
 from django.core.files.base import ContentFile, File
 from django.db import models
 from django.db.models.fields.files import FieldFile
+from django.db.models.signals import pre_save
 
 from apps.common.encryption import DecryptionError, TenantEncryption, aes_open, aes_seal
 
@@ -126,6 +129,11 @@ class VerschluesselteDatei(FieldFile):
     def _del_file(self) -> None:
         del self._file
 
+    def delete(self, save: bool = True) -> None:
+        """Mit der Datei geht ihr Datenschlüssel (vor einem ``save`` der Instanz, sonst bliebe er stehen)."""
+        setattr(self.instance, self.field.schluessel_attname, None)
+        super().delete(save)
+
     file = property(_get_file, _set_file, _del_file)
 
     def open(self, mode: str | None = "rb", *args: Any, **kwargs: Any) -> VerschluesselteDatei:
@@ -166,9 +174,63 @@ class VerschluesseltesDateifeld(models.FileField):
             raise ValueError(f"{self.feldname}: kein Mandant – get_encryption_organization() fehlt oder ist leer.")
         return TenantEncryption(mandant)
 
+    def pre_save(self, model_instance: models.Model, add: bool) -> Any:
+        datei = super().pre_save(model_instance, add)
+        if not datei:
+            # Ohne Datei kein Datenschlüssel: Der „Löschen“-Haken im Formular leert nur den Namen. Die Schlüsselspalte
+            # steht nach dem Dateifeld und wird deshalb danach gelesen
+            setattr(model_instance, self.schluessel_attname, None)
+        return datei
+
     def einpacken(self, instance: models.Model, datenschluessel: bytes) -> bytes:
         """Datenschlüssel mit dem Mandantenschlüssel einpacken (Format der Binärfelder, ``rotate_encryption``)."""
         return self._verschluesselung(instance).encrypt_bytes(datenschluessel)
 
     def auspacken(self, instance: models.Model, eingepackt: bytes) -> bytes:
         return self._verschluesselung(instance).decrypt_bytes(eingepackt)
+
+
+class VerschluesseltesBildfeld(VerschluesseltesDateifeld):
+    """Wie ``VerschluesseltesDateifeld``, im Formular aber ein Bild (``forms.ImageField`` prüft es mit Pillow)."""
+
+    description = "Bild, verschlüsselt mit einem Datenschlüssel je Datei"
+
+    def formfield(self, **kwargs: Any) -> Any:
+        return super().formfield(**{"form_class": forms.ImageField, **kwargs})
+
+
+@functools.cache
+def _dateischluessel(modell: type[models.Model]) -> dict[str, str]:
+    """Verschlüsselte Dateifelder eines Modells: Feldname → Name der Schlüsselspalte."""
+    return {
+        feld.name: feld.schluessel_attname
+        for feld in modell._meta.concrete_fields
+        if isinstance(feld, VerschluesseltesDateifeld)
+    }
+
+
+def _schluessel_mitspeichern(
+    sender: type[models.Model], instance: models.Model, update_fields: Any = None, **kwargs: Any
+) -> None:
+    """
+    ``save(update_fields=[…])`` mit einer **neuen** Datei in einem verschlüsselten Dateifeld, aber ohne seine
+    Schlüsselspalte, schriebe die neue Datei ohne ihren Datenschlüssel: Sie wäre nicht mehr lesbar. Deshalb ein Fehler,
+    bevor etwas geschrieben wird. Ein unverändertes Feld in der Liste (etwa aus ``update_or_create``, das jedes Feld
+    mit eigenem ``pre_save`` mitschreibt) ist harmlos.
+    """
+    if not update_fields:
+        return
+    fehlend = [
+        spalte
+        for feld, spalte in _dateischluessel(sender).items()
+        if feld in update_fields
+        and spalte not in update_fields
+        and not getattr(getattr(instance, feld, None), "_committed", True)
+    ]
+    if fehlend:
+        raise ValueError(
+            f"{sender._meta.label}: save(update_fields=…) mit einer verschlüsselten Datei braucht auch {', '.join(fehlend)}"
+        )
+
+
+pre_save.connect(_schluessel_mitspeichern, dispatch_uid="dateiverschluesselung-schluessel-mitspeichern")

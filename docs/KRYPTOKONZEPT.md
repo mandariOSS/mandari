@@ -98,9 +98,12 @@ Symbol), Technik (vom Programm erzeugt: MIME-Typ, Fehlerklasse, Auftrag), Schalt
 jeder Anfrage auswertet), Protokollkette (Hash-Kette des Prüfprotokolls), Betreiber (Abrechnung, Bereitstellung),
 der Kundenname (für Betrieb, Abrechnung und Unterstützung nötig) und Öffentlich (wird auch ohne Anmeldung
 ausgeliefert: das Logo des Session-Mandanten im Bürgerportal und auf den Anmeldeseiten). Die Metadaten der
-Benachrichtigungen in Work (`work.Notification.metadata`) bleiben Klartext: Sie enthalten nur Kennungen, Status,
-Zähler und Schalter, und Abfragen filtern per JSON darauf (Entscheidung 03.12.2026). Das Logo einer Organisation in
-Work wird dagegen verschlüsselt, weil es nur intern erscheint.
+Benachrichtigungen in Work (`work.Notification.metadata`) bleiben Klartext: Sie enthalten Kennungen, Status, Zähler
+und Schalter, und Abfragen filtern per JSON darauf (Entscheidung 03.12.2026). Bei Ankündigungen (#857) steht dort
+zudem der Linktext des Betreibers (`manage.py work_ankuendigung`), ein Plattformtext für alle Empfänger und kein
+Inhalt von Organisationen oder Personen (Entscheidung 05.12.2026); deren Texte stehen verschlüsselt in Titel und
+Nachricht der Benachrichtigung. Das Logo einer Organisation in Work (`tenants.Organization.logo`) ist dagegen
+verschlüsselt, weil es nur intern erscheint.
 
 **Stand 02.12.2026** (vor Schritt 2; mit der ersten Feldgruppe aus Schritt 2 sind 95 Felder verschlüsselt und 221
 offen):
@@ -398,6 +401,25 @@ Ob eine Datei verschlüsselt ist, entscheidet die Schlüsselspalte, nicht der Da
 gesetzt, muss die Datei dazu passen, sonst wird sie nicht ausgeliefert (404) und der Befehl meldet sie als Fehler. Wer
 im Speicher eine Datei durch eigenen Klartext ersetzt, kann sie so nicht als echt ausliefern lassen. Grenze: Zum Lesen
 wird die Datei ganz in den Speicher geladen; ein abschnittsweises Format für sehr große Dateien folgt bei Bedarf.
+
+**Logos der Work-Organisationen** (`tenants.0038`): Sie erscheinen nur in Work, also nur für Mitglieder, und liegen
+deshalb verschlüsselt wie die Anhänge (`VerschluesseltesBildfeld`, Spalte `logo_schluessel`). Ausgeliefert werden
+sie über `/work/<organisation>/logo/` (`work:organization_logo`): nur an Mitglieder, auch an Gäste und
+Mitgliedschaften im Auslauf, nur wenn der Inhalt an der Signatur ein Rasterbild ist, mit `Cache-Control: private`.
+Die Adresse (`Organization.logo_url`) wechselt mit jedem Hochladen. Die Einladungsseite (noch kein Mitglied) bettet
+das Logo als `data:`-Adresse ein; Briefkopf-Export (PDF, DOCX) liest es über das Feld. Unter `/media/` sind
+`organizations/logos/` geschützt, auch für Altbestand im Klartext vor `dateien_verschluesseln`. Ein ersetztes Logo
+wird erst gelöscht, wenn das neue samt Schlüssel gespeichert ist. Logos der Parteien
+(`tenants.PartyGroup`) gehören zur Plattform und bleiben unverschlüsselt, ebenso das öffentlich gezeigte Logo des
+Session-Mandanten (Grund „Öffentlich“).
+
+`save(update_fields=[…])` mit einer neuen Datei in einem verschlüsselten Dateifeld, aber ohne dessen Spalte
+`<feld>_schluessel`, bricht mit einem Fehler ab, bevor etwas geschrieben wird (ein unverändertes Feld in der Liste,
+etwa aus `update_or_create`, ist harmlos): Sonst stünde die neue Datei ohne ihren Datenschlüssel in der
+Datenbank und wäre verloren. Wer eine Datei über das Feld löscht oder ihren Namen leert („Löschen“-Haken im
+Formular), leert beim Speichern auch die Schlüsselspalte; die Rückweg-Sperre zählt nur Zeilen mit Datei.
+`dateien_verschluesseln` hält neue Dateinamen in der Länge der Spalte und lässt eine Zeile, die die Datenbank abweist,
+unverändert (als Fehler gemeldet, die übrigen laufen weiter).
 
 ### 1.3 Schnittstelle für Suche und KI
 

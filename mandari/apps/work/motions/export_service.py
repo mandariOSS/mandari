@@ -7,6 +7,7 @@ including support for letterheads (PDF backgrounds) and proper formatting.
 TipTap editor HTML is cleaned before export (comment marks stripped etc.).
 """
 
+import io
 import logging
 import re
 from dataclasses import dataclass, field
@@ -68,23 +69,27 @@ def get_signature_text(motion: "Motion") -> str:
     return replace_placeholders(motion.template.signature_block, motion)
 
 
+def _logo_daten(letterhead: "OrganizationLetterhead") -> bytes:
+    """Logo des Briefkopfs als Bytes (entschlüsselt über das Feld); leer ohne Logo oder wenn es nicht lesbar ist."""
+    logo = letterhead.organization.effective_logo if letterhead.header_logo_enabled else None
+    if not logo:
+        return b""
+    try:
+        with logo.open("rb") as datei:
+            return bytes(datei.read())
+    except (OSError, ValueError):
+        return b""
+
+
 def generated_letterhead_context(letterhead: "OrganizationLetterhead") -> dict:
     """
     Kontext für die HTML-Darstellung eines generierten Briefkopfs
     (Formular-Vorschau, Editor-Vorschau und PDF-Export nutzen dieselben Daten).
     """
     org = letterhead.organization
-    logo = org.effective_logo if letterhead.header_logo_enabled else None
-
-    logo_url = ""
-    logo_path = ""
-    if logo:
-        try:
-            logo_url = logo.url
-            logo_path = logo.path
-        except (ValueError, NotImplementedError):  # Kein File / kein FS-Storage
-            logo_url = ""
-            logo_path = ""
+    # Eigenes Logo über die Auslieferung an Mitglieder (es liegt verschlüsselt), sonst das der Partei. Für Dateien
+    # (PDF, DOCX) liest _logo_daten die Bytes über das Feld.
+    logo_url = org.effective_logo_url if letterhead.header_logo_enabled else ""
 
     return {
         "letterhead": letterhead,
@@ -92,7 +97,6 @@ def generated_letterhead_context(letterhead: "OrganizationLetterhead") -> dict:
         "primary_color": org.effective_primary_color,
         "accent_enabled": letterhead.accent_color_enabled,
         "logo_url": logo_url,
-        "logo_path": logo_path,
         "sender_line": letterhead.sender_line,
         "address_lines": [line for line in letterhead.address_block.splitlines() if line.strip()],
         "footer_lines": [line for line in letterhead.footer_text.splitlines() if line.strip()],
@@ -368,7 +372,7 @@ class MotionExportService:
         header = section.header
         header.is_linked_to_previous = False
 
-        has_generated_fields = bool(ctx["logo_path"] or ctx["address_lines"] or ctx["sender_line"])
+        has_generated_fields = bool(ctx["logo_url"] or ctx["address_lines"] or ctx["sender_line"])
 
         if not has_generated_fields:
             # Schlichter Kopf: Organisationsname in Primärfarbe
@@ -388,10 +392,11 @@ class MotionExportService:
         cells[1].width = usable_width - usable_width // 2
 
         logo_cell = cells[0].paragraphs[0]
-        if ctx["logo_path"]:
+        logo_daten = _logo_daten(letterhead) if ctx["logo_url"] else b""
+        if logo_daten:
             try:
                 logo_run = logo_cell.add_run()
-                logo_run.add_picture(ctx["logo_path"], height=Mm(15))
+                logo_run.add_picture(io.BytesIO(logo_daten), height=Mm(15))
             except Exception as e:
                 logger.warning(f"DOCX-Logo konnte nicht eingefügt werden: {e}")
 
