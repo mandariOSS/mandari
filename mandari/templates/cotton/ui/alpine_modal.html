@@ -5,21 +5,25 @@ Alpine-gesteuertes Modal (x-show) für Seiten, die ihren Dialogzustand selbst in
       <form …>Kopf, Inhalt und Fuß des Dialogs</form>
   </c-ui.alpine-modal>
 `show` ist der Name der booleschen Alpine-Variable im umgebenden x-data; ein Klick auf den Hintergrund
-setzt sie auf false. Größen: sm = max-w-md, md = max-w-xl, lg = max-w-2xl. `panel_class` erweitert den
-Dialogkasten, `class` den zentrierenden Wrapper (z. B. py-8). Für einfache Dialoge ohne eigenen
+setzt sie auf false. Größen: xs = max-w-sm, sm = max-w-md, md = max-w-xl, lg = max-w-2xl. `panel_class`
+erweitert den Dialogkasten, `class` den zentrierenden Wrapper (z. B. py-8). Für einfache Dialoge ohne eigenen
 Zustand ist <c-ui.modal> (natives <dialog>) vorzuziehen. Der Dialogkasten ist role=dialog mit
 aria-modal, Fokusfalle (x-trap.inert.noscroll) und Escape; eine Überschrift im Inhalt sollte per
 aria-labelledby verknüpft werden: labelledby="id-der-überschrift" setzt aria-labelledby am Element
-mit role=dialog (nicht am Wrapper, sonst fehlt dem Dialog der zugängliche Name).
+mit role=dialog (nicht am Wrapper, sonst fehlt dem Dialog der zugängliche Name), describedby ebenso.
+Für Dialoge mit eigener Logik (Issue #951, etwa der Bestätigungsdialog): `schliessen` ist der Alpine-Ausdruck für
+Escape und Hintergrund (Standard: `<show> = false`), `ebene` der z-Index (Standard z-50), `rolle` die Rolle
+(Standard dialog, für Rückfragen alertdialog), `falle` die Modifikatoren der Fokusfalle (leer: ohne Fokusfalle, wenn
+die Komponente den Fokus selbst führt).
 {% endcomment %}
-<c-vars show="open" size="sm" panel_class="" class="" labelledby="" />
-<div x-show="{{ show }}" x-cloak class="fixed inset-0 z-50 overflow-y-auto" x-transition
-    @keydown.escape.window="{{ show }} = false" {{ attrs }}>
+<c-vars show="open" size="sm" panel_class="" class="" labelledby="" describedby="" schliessen="" ebene="z-50" rolle="dialog" falle="inert.noscroll" />
+<div x-show="{{ show }}" x-cloak class="fixed inset-0 {{ ebene }} overflow-y-auto" x-transition
+    @keydown.escape.window="{% if schliessen %}{{ schliessen }}{% else %}{{ show }} = false{% endif %}" {{ attrs }}>
     <div class="flex items-center justify-center min-h-screen px-4 {{ class }}">
-        <div class="fixed inset-0 bg-black/50" @click="{{ show }} = false"></div>
+        <div class="fixed inset-0 bg-black/50" @click="{% if schliessen %}{{ schliessen }}{% else %}{{ show }} = false{% endif %}"></div>
         {# Fokusfalle, Hintergrund inert, kein Scrollen (BITV, #176): x-trap gibt den Fokus beim Schließen zurück #}
-        <div role="dialog" aria-modal="true"{% if labelledby %} aria-labelledby="{{ labelledby }}"{% endif %} x-trap.inert.noscroll="{{ show }}"
-             class="relative bg-white dark:bg-gray-800 rounded-xl shadow-xl w-full {% if size == 'lg' %}max-w-2xl{% elif size == 'md' %}max-w-xl{% else %}max-w-md{% endif %} {{ panel_class }}" @click.stop>
+        <div role="{{ rolle }}" aria-modal="true"{% if labelledby %} aria-labelledby="{{ labelledby }}"{% endif %}{% if describedby %} aria-describedby="{{ describedby }}"{% endif %}{% if falle %} x-trap.{{ falle }}="{{ show }}"{% endif %}
+             class="relative bg-white dark:bg-gray-800 rounded-xl shadow-xl w-full {% if size == 'lg' %}max-w-2xl{% elif size == 'md' %}max-w-xl{% elif size == 'xs' %}max-w-sm{% else %}max-w-md{% endif %} {{ panel_class }}" @click.stop>
             {{ slot }}
         </div>
     </div>

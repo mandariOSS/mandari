@@ -516,6 +516,41 @@ class TestPanelComponents:
         assert 'role="dialog" aria-modal="true" aria-labelledby="t"' in html
         assert html.count("aria-labelledby") == 1
 
+    def test_alpine_modal_fuer_eigene_logik(self) -> None:
+        """Bestätigungsdialog (Issue #951): eigener Ausdruck zum Schließen, Ebene, Rolle, Beschreibung, ohne Falle."""
+        html = render(
+            '<c-ui.alpine-modal show="open" schliessen="dismiss()" ebene="z-60" size="xs" rolle="alertdialog" falle=""'
+            ' labelledby="t" describedby="b" data-ueberlagerung>x</c-ui.alpine-modal>'
+        )
+        assert '@keydown.escape.window="dismiss()"' in html and '@click="dismiss()"' in html
+        assert "open = false" not in html and "x-trap" not in html
+        assert "fixed inset-0 z-60 overflow-y-auto" in html and "max-w-sm" in html
+        assert 'role="alertdialog" aria-modal="true" aria-labelledby="t" aria-describedby="b"' in html
+        assert "data-ueberlagerung" in html
+        # Ohne die neuen Angaben wie bisher
+        bisher = render('<c-ui.alpine-modal show="open">x</c-ui.alpine-modal>')
+        assert "fixed inset-0 z-50 overflow-y-auto" in bisher and 'x-trap.inert.noscroll="open"' in bisher
+        assert '@keydown.escape.window="open = false"' in bisher and 'role="dialog"' in bisher
+
+    def test_rahmen_blatt_als_dialog_und_von_unten(self) -> None:
+        """Blatt des Rahmens (Issue #951): modaler Dialog mit Titel, Schließen, Fokusfalle; ``unten`` am Handy."""
+        html = render(
+            '<c-rahmen.blatt show="raumOffen" schliessen="raumSchliessen()" id="raum-dialog" titel="Raum wechseln">'
+            "<ul>Räume</ul></c-rahmen.blatt>"
+        )
+        assert 'class="fixed inset-0 z-70"' in html
+        assert '@keydown.escape.window="raumOffen && raumSchliessen()"' in html
+        assert '<div id="raum-dialog" role="dialog" aria-modal="true" aria-labelledby="raum-dialog-titel"' in html
+        assert 'x-trap.noscroll="raumOffen"' in html and "sm:top-[12vh]" in html
+        assert '<h2 id="raum-dialog-titel"' in html and "Raum wechseln</h2>" in html
+        assert html.count('@click="raumSchliessen()"') == 2 and "<ul>Räume</ul>" in html
+        unten = render(
+            '<c-rahmen.blatt art="unten" show="mehrOffen" schliessen="closeMehr()" id="work-mehr" titel="Mehr"'
+            ' ebene="z-60" class="lg:hidden print:hidden!">x</c-rahmen.blatt>'
+        )
+        assert 'class="lg:hidden print:hidden! fixed inset-0 z-60"' in unten
+        assert 'x-transition:enter-start="translate-y-full"' in unten and "w-11 h-11" in unten
+
     def test_panel_section_renders_count_and_action_slot(self) -> None:
         html = render(
             '<c-ui.panel-section title="Aufgaben" :count="n"><c-slot name="action">'

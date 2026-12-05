@@ -4,6 +4,8 @@ Lesezugriffe auf die Live-Übertragungen (Issue #915).
 
 - ``live_stand(meeting_id)``: alles für die öffentliche Live-Seite in Insight (Sitzung, Status, Player, jetzt
   laufender TOP, wer am Wort ist, Verlauf). ``None``, wenn es für kein Gremium der Sitzung eine Quelle gibt.
+- ``live_verweis(meeting)``: Verweis der Sitzungsseiten von Insight und Work auf die Live-Seite (Issue #951), nur mit
+  Quelle und Übertragung bzw. aktiver Quelle, ohne Verlauf und Wortmeldungen zu laden.
   Ohne Übertragungsdatensatz gilt eine Sitzung als ``geplant``, länger als ``NICHT_UEBERTRAGEN_NACH`` nach ihrem
   Beginn als ``nicht_uebertragen`` (die Seite fragt dann nicht mehr nach). Nach dem Ende fragt sie weiter nach,
   solange die Übertragung nach einer langen Pause wieder anlaufen kann (``LiveStand.nachfragen``).
@@ -23,6 +25,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from django.conf import settings
+from django.urls import reverse
 from django.utils import timezone
 
 from hub.ris.selectors import consultation_agenda_item_in_source
@@ -145,6 +148,44 @@ def _abschnitt(
         beendet_am=abschnitt.ended_at,
         wortmeldungen=[_wortmeldung(s) for s in sprecher],
     )
+
+
+@dataclass(frozen=True)
+class LiveVerweis:
+    """Verweis einer Sitzungsseite auf die Live-Seite: Adresse und Status der Übertragung."""
+
+    url: str
+    status: str
+
+    @property
+    def laeuft(self) -> bool:
+        return self.status == BroadcastStatus.LIVE
+
+
+def live_verweis(meeting: OParlMeeting) -> LiveVerweis | None:
+    """
+    Verweis auf die Live-Seite der Sitzung (Issue #951), wenn es sie gibt (dieselben Bedingungen wie ``live_stand``
+    und die Seite selbst) und die Sitzung übertragen wird, wurde oder werden kann. ``None`` ohne Quelle, ohne
+    Übertragung bei ausgeschalteter oder ruhender Quelle, bei unbekanntem Anbieter, für gelöschte oder zurückgenommene
+    Sitzungen und für Sitzungen, die nicht übertragen wurden.
+    """
+    if meeting.deleted or meeting.withdrawn_by_publisher:
+        return None
+    quelle = quelle_fuer_sitzung(meeting)
+    if quelle is None:
+        return None
+    try:
+        anbieter(quelle.provider)
+    except KeyError:
+        return None
+    status = Broadcast.objects.filter(source=quelle, meeting=meeting).values_list("status", flat=True).first()
+    if status is None:
+        if not (quelle.active and getattr(settings, "LIVE_UEBERTRAGUNG_AKTIV", False)):
+            return None
+        status = _ohne_uebertragung(meeting)
+    if status == BroadcastStatus.NICHT_UEBERTRAGEN:
+        return None
+    return LiveVerweis(url=reverse("insight_core:insight:meeting_live", kwargs={"pk": meeting.pk}), status=status)
 
 
 def _ohne_uebertragung(meeting: OParlMeeting) -> str:
