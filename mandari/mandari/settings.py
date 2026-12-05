@@ -1105,6 +1105,9 @@ INSIGHT_KI_ASSISTENT = os.environ.get("INSIGHT_KI_ASSISTENT", "true").lower() in
 # je Minute (Treffer aus dem Cache zählen nicht)
 INSIGHT_PHOTON_PER_IP_MINUTE = int(os.environ.get("INSIGHT_PHOTON_PER_IP_MINUTE", "25"))
 INSIGHT_PHOTON_PER_MINUTE = int(os.environ.get("INSIGHT_PHOTON_PER_MINUTE", "40"))
+# Suche ohne Anmeldung in den verschlüsselten Beschlüssen und Fraktionsprotokollen (#1695): entschlüsselt im Speicher,
+# deshalb je Aufrufer und Minute begrenzt; darüber sucht die Beschlusssuche nur nach der Beschlussnummer. 0 schaltet ab
+INSIGHT_SEARCH_PER_IP_MINUTE = int(os.environ.get("INSIGHT_SEARCH_PER_IP_MINUTE", "20"))
 # Öffentlicher, nur lesender MCP-Server unter /insight/mcp (Issue #899, docs/KI.md#4-mcp-server). Standard aus; die
 # Freischaltung entscheidet der Betrieb. Grenzen je Adresse und Minute (alle Anfragen), je Adresse und Tag
 # (Werkzeugaufrufe) und insgesamt je Minute; 0 schaltet eine Grenze ab. INSIGHT_MCP_ALLOWED_ORIGINS: weitere Hosts,

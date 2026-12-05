@@ -6,6 +6,7 @@ Beschluss, bei 10.000 Beschlüssen rund 1 s je Suche) und ist deshalb je IP-Adre
 from __future__ import annotations
 
 from datetime import timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -14,14 +15,17 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.session.models import SessionAgendaItem, SessionMeeting, SessionOrganization, SessionTenant
+from insight_core import throttle
 from insight_core.models import OParlBody, OParlSource
 
 pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture(autouse=True)
-def _grenze(settings: Any) -> None:
+def _grenze(settings: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     settings.INSIGHT_SEARCH_PER_IP_MINUTE = 1
+    # Festes Zeitfenster: Alle Anfragen eines Tests zählen in derselben Minute, auch über eine Minutengrenze hinweg
+    monkeypatch.setattr(throttle, "time", SimpleNamespace(time=lambda: 1_800_000_000.0))
 
 
 @pytest.fixture
