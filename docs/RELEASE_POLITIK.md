@@ -153,7 +153,7 @@ mit einer Migration beheben, entscheidet die Projektleitung im Einzelfall; bis d
 | **OParl-API** (`/oparl/v1/`) | folgt dem OParl-Standard (1.0, 1.1); Erweiterungen unter den Präfixen `kommparl:` und `mandari:` | **12 Monate**, alte Version bleibt parallel erreichbar |
 | **OParl je Mandant** (`/session/<mandant>/api/oparl/`) mit den kommParl-Profilen (Änderungsfeed, Einreichung, Nichtöffentliches) | wie die OParl-API | **12 Monate**, alte Version parallel |
 | **Session-API** (`/api/v1/session/`) | Pfadversion (`v1`, `v2`) | **6 Monate**, alte Version parallel |
-| **Fraktions-API / Work** (`/api/public/v1/`) | Pfadversion | **6 Monate**, alte Version parallel |
+| **Fraktions-API / Work** (`/api/mandari/v1/fraktionen/`, abgekündigt: `/api/public/v1/` bis 30.06.2027) | Pfadversion | **6 Monate**, alte Version parallel |
 | **Einstieg und Beschreibung** (`/api/`, `/api/openapi.json`) | Bereiche wie oben; neue mandari-Bereiche unter `/api/mandari/v<n>/` | **6 Monate** |
 | **Anmeldung für Anwendungen** (OpenID Connect, `/oauth/`) | Endpunkte und Scopes | **6 Monate** |
 | **Datenkatalog** (`/data/dcat/`) | DCAT-AP.de | **6 Monate** |

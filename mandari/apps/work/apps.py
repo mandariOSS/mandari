@@ -91,6 +91,11 @@ class WorkConfig(AppConfig):
 
             register_area(ABFRAGEN)
 
+            # Öffentliche Sitzungen der Fraktionen ohne Anmeldung, Nachfolger der Fraktions-API v1 (Issue #1590)
+            from apps.work.abfragen_oeffentlich import BEREICH as OEFFENTLICH
+
+            register_area(OEFFENTLICH)
+
         # Demo nach der Frist gelöscht: Datenexporte außerhalb der Dateifelder mit entfernen (Issue #1575)
         from apps.tenants import demo
         from apps.work.files import remove_organization_exports_on_commit

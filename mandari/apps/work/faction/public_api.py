@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Öffentliche API v1 für Fraktionssitzungen (Issue #71).
+Öffentliche API v1 für Fraktionssitzungen (Issue #71), abgekündigt (Issue #1590).
 
 Read-only-JSON-API für die Einbindung öffentlicher Sitzungstermine und
 Tagesordnungen auf der Fraktions-Webseite:
@@ -25,10 +25,15 @@ Inhalte — STRIKT öffentlich:
 - Niemals Protokollinhalte, Beschlüsse, Teilnehmer, Video-Links oder
   interne Beschreibungen.
 
+Abkündigung (Issue #1590): Nachfolger ist der Bereich „Fraktionen (öffentlich)“ der gemeinsamen Schnittstelle unter
+``/api/mandari/v1/fraktionen/<token>/`` (``apps.work.abfragen_oeffentlich``) mit demselben Zugang und denselben
+Inhalten. Welche Sitzungen und TOPs öffentlich sind, entscheiden für beide Wege dieselben Funktionen
+(``apps.work.faction.fraktions_api``). Jede Antwort dieser Pfade trägt ``Deprecation`` (RFC 9745), ``Sunset``
+(RFC 8594) und ``Link`` auf den Nachfolger (:data:`ABKUENDIGUNG`); Frist nach ``docs/RELEASE_POLITIK.md``
+Abschnitt 6 (sechs Monate).
+
 Dokumentation: https://docs.mandari.de/work/fraktions-api/ + OpenAPI-Schema-Endpoint.
 """
-
-from datetime import timedelta
 
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
@@ -36,13 +41,26 @@ from django.urls import path
 from django.utils import timezone
 from django.views.generic import View
 
-from .models import FactionMeeting, FactionPublicApiAccess
-from .sitzungsarten import oeffentlich
+from .fraktions_api import (
+    ABKUENDIGUNG_V1,
+    ADRESSE,
+    PUBLIC_STATUSES,
+    cache_sekunden,
+    oeffentliche_sitzung,
+    oeffentliche_sitzungen,
+    oeffentliche_tagesordnung,
+    ort,
+    zugang,
+)
+from .fraktions_api import cors as _apply_cors
 
 API_VERSION = "1.0"
 
-# Statuswerte, die öffentlich sichtbar sind (niemals Entwürfe)
-PUBLIC_STATUSES = ("planned", "invited", "ongoing", "completed", "cancelled")
+#: Abkündigung mit Release 0.15 (15.12.2026), Wegfall frühestens am 30.06.2027 (``fraktions_api.ABKUENDIGUNG_V1``)
+ABKUENDIGUNG = ABKUENDIGUNG_V1
+
+#: Adresse des Nachfolgers (gemeinsame Schnittstelle, ``apps.work.abfragen_oeffentlich``)
+NACHFOLGER = f"{ADRESSE}/"
 
 
 # =============================================================================
@@ -50,38 +68,25 @@ PUBLIC_STATUSES = ("planned", "invited", "ongoing", "completed", "cancelled")
 # =============================================================================
 
 
-def _apply_cors(response, *, access=None, request=None):
-    """
-    CORS-Header für die Browser-Einbindung auf Fraktions-Webseiten.
-
-    Ohne konfigurierte Origins gilt "*"; sonst wird der anfragende Origin
-    nur zurückgegeben, wenn er auf der erlaubten Liste steht.
-    """
-    allowed = access.origin_list() if access else []
-    if not allowed:
-        response["Access-Control-Allow-Origin"] = "*"
-    else:
-        origin = (request.headers.get("Origin", "") if request else "").rstrip("/")
-        if origin in allowed:
-            response["Access-Control-Allow-Origin"] = origin
-            response["Vary"] = "Origin"
-    response["Access-Control-Allow-Methods"] = "GET, OPTIONS"
-    response["Access-Control-Allow-Headers"] = "Content-Type"
-    response["Access-Control-Max-Age"] = "86400"
+def _abkuendigen(response, successor: str):
+    """Header der Abkündigung; Browser auf Fraktions-Webseiten dürfen sie lesen."""
+    ABKUENDIGUNG.apply(response, successor=successor)
+    response["Access-Control-Expose-Headers"] = "Deprecation, Sunset, Link"
     return response
 
 
 def _json_response(
-    data: dict, status: int = 200, cache_seconds: int = 300, *, access=None, request=None
+    data: dict, status: int = 200, cache_seconds: int = 300, *, access=None, request=None, successor: str = NACHFOLGER
 ) -> JsonResponse:
     if access is not None and status == 200:
-        cache_seconds = max(0, min(access.cache_seconds, 86400))
+        cache_seconds = cache_sekunden(access)
     response = JsonResponse(data, status=status, json_dumps_params={"ensure_ascii": False})
     if status == 200 and cache_seconds:
         response["Cache-Control"] = f"public, max-age={cache_seconds}"
     else:
         response["Cache-Control"] = "no-store"
     response["X-Content-Type-Options"] = "nosniff"
+    _abkuendigen(response, successor)
     return _apply_cors(response, access=access, request=request)
 
 
@@ -96,21 +101,7 @@ def _not_found() -> JsonResponse:
 
 def _resolve_access(token: str):
     """Aktivierten API-Zugang zum Token auflösen (None bei unbekannt/deaktiviert)."""
-    if not token:
-        return None
-    access = (
-        FactionPublicApiAccess.objects.select_related("organization")
-        .filter(token=token, is_enabled=True, organization__is_active=True)
-        .first()
-    )
-    if access is not None:
-        # Nutzungsstatistik (nur Zähler + Zeitpunkt, keine IPs)
-        from django.db.models import F
-
-        FactionPublicApiAccess.objects.filter(pk=access.pk).update(
-            request_count=F("request_count") + 1, last_request_at=timezone.now()
-        )
-    return access
+    return zugang(token)
 
 
 # =============================================================================
@@ -131,32 +122,18 @@ def _serialize_meeting(meeting, *, include_agenda: bool = False, access=None) ->
         "number": meeting.meeting_number or None,
         "start": meeting.start.isoformat() if meeting.start else None,
         "end": meeting.end.isoformat() if meeting.end else None,
-        "location": (meeting.location or ("Online" if meeting.is_virtual else ""))
-        if (access is None or access.show_location)
-        else "",
+        "location": ort(meeting, access),
         "is_virtual": meeting.is_virtual,
         "status": meeting.status,
         "cancelled": meeting.status == "cancelled",
     }
     if include_agenda and (access is None or access.show_agenda):
-        items = meeting.agenda_items.filter(
-            visibility="public", proposal_status="active", parent__isnull=True
-        ).order_by("order", "number")
         agenda = []
-        for item in items:
+        for item, children in oeffentliche_tagesordnung(meeting):
             agenda.append({"number": item.number, "title": item.title})
-            for child in item.children.filter(visibility="public", proposal_status="active").order_by(
-                "order", "number"
-            ):
-                agenda.append({"number": child.number, "title": child.title})
+            agenda.extend({"number": child.number, "title": child.title} for child in children)
         data["agenda"] = agenda
     return data
-
-
-def _meeting_window(access):
-    """Zeitfenster: konfigurierte Vergangenheit und Zukunft je Zugang."""
-    now = timezone.now()
-    return now - timedelta(days=access.past_days), now + timedelta(days=access.future_days)
 
 
 # =============================================================================
@@ -191,6 +168,7 @@ class PublicApiRootView(PublicApiBaseView):
             },
             access=access,
             request=request,
+            successor=f"{NACHFOLGER}{access.token}/",
         )
 
 
@@ -202,15 +180,7 @@ class PublicMeetingListView(PublicApiBaseView):
         if access is None:
             return _not_found()
 
-        window_start, window_end = _meeting_window(access)
-        meetings = oeffentlich(
-            FactionMeeting.objects.filter(
-                organization=access.organization,
-                status__in=PUBLIC_STATUSES,
-                start__gte=window_start,
-                start__lte=window_end,
-            )
-        ).order_by("start")
+        meetings = oeffentliche_sitzungen(access)
         return _json_response(
             {
                 "api_version": API_VERSION,
@@ -220,6 +190,7 @@ class PublicMeetingListView(PublicApiBaseView):
             },
             access=access,
             request=request,
+            successor=f"{NACHFOLGER}{access.token}/sitzungen/",
         )
 
 
@@ -231,31 +202,27 @@ class PublicMeetingDetailView(PublicApiBaseView):
         if access is None:
             return _not_found()
 
-        meeting = oeffentlich(
-            FactionMeeting.objects.filter(
-                id=kwargs.get("meeting_id"),
-                organization=access.organization,
-                status__in=PUBLIC_STATUSES,
-            )
-        ).first()
+        meeting = oeffentliche_sitzung(access, kwargs.get("meeting_id"))
         if meeting is None:
             return _json_response({"error": "not_found", "detail": "Unbekannte Sitzung."}, status=404, cache_seconds=0)
 
         data = _serialize_meeting(meeting, include_agenda=True, access=access)
         data["api_version"] = API_VERSION
         data["organization"] = {"name": access.organization.name}
-        return _json_response(data, access=access, request=request)
+        return _json_response(
+            data, access=access, request=request, successor=f"{NACHFOLGER}{access.token}/sitzungen/{meeting.id}/"
+        )
 
 
 class OpenApiSchemaView(PublicApiBaseView):
     """OpenAPI-3-Schema der öffentlichen API v1 (ohne Token abrufbar)."""
 
     def get(self, request, *args, **kwargs):
-        return _json_response(build_openapi_schema(), cache_seconds=3600)
+        return _json_response(build_openapi_schema(), cache_seconds=3600, successor="/api/openapi.json")
 
 
 def build_openapi_schema() -> dict:
-    """OpenAPI-3.0-Schema der öffentlichen Fraktions-API v1."""
+    """OpenAPI-3.0-Schema der öffentlichen Fraktions-API v1 (abgekündigt: jede Operation ``deprecated``)."""
     base_url = getattr(settings, "SITE_URL", "").rstrip("/")
     meeting_schema = {
         "type": "object",
@@ -289,6 +256,7 @@ def build_openapi_schema() -> dict:
         "description": "Opakes API-Token der Organisation (Fraktionseinstellungen).",
         "schema": {"type": "string"},
     }
+    sunset = timezone.localtime(ABKUENDIGUNG.sunset).strftime("%d.%m.%Y")
     return {
         "openapi": "3.0.3",
         "info": {
@@ -299,7 +267,10 @@ def build_openapi_schema() -> dict:
                 "Fraktionssitzungen. Aktivierung je Organisation (Opt-in); Zugriff "
                 "über ein opakes Token in der URL. Ausschließlich öffentliche "
                 "Inhalte — keine nicht-öffentlichen Tagesordnungspunkte, keine "
-                "Protokolle, keine Beschlüsse, keine Teilnehmerdaten."
+                "Protokolle, keine Beschlüsse, keine Teilnehmerdaten.\n\n"
+                f"Abgekündigt: Diese Pfade entfallen frühestens am {sunset}. Nachfolger mit demselben Token ist "
+                f"der Bereich „Fraktionen (öffentlich)“ der gemeinsamen Schnittstelle unter {NACHFOLGER}<token>/, "
+                "beschrieben in /api/openapi.json."
             ),
         },
         "servers": [{"url": f"{base_url}/api/public/v1"}],
@@ -307,6 +278,7 @@ def build_openapi_schema() -> dict:
             "/fraktionen/{token}/": {
                 "get": {
                     "summary": "API-Zugang und Endpunkte",
+                    "deprecated": True,
                     "parameters": [token_param],
                     "responses": {
                         "200": {"description": "Zugang aktiv"},
@@ -317,6 +289,7 @@ def build_openapi_schema() -> dict:
             "/fraktionen/{token}/sitzungen/": {
                 "get": {
                     "summary": "Öffentliche Sitzungstermine (kommend + vergangen)",
+                    "deprecated": True,
                     "parameters": [token_param],
                     "responses": {
                         "200": {
@@ -348,6 +321,7 @@ def build_openapi_schema() -> dict:
             "/fraktionen/{token}/sitzungen/{id}/": {
                 "get": {
                     "summary": "Sitzungsdetail mit öffentlicher Tagesordnung",
+                    "deprecated": True,
                     "parameters": [
                         token_param,
                         {
@@ -386,6 +360,7 @@ def build_openapi_schema() -> dict:
             "/openapi.json": {
                 "get": {
                     "summary": "Dieses OpenAPI-Schema",
+                    "deprecated": True,
                     "responses": {"200": {"description": "OpenAPI-3.0-Schema"}},
                 }
             },

@@ -54,14 +54,17 @@ def health_check(request):
 
 def work_schnittstelle() -> list[URLPattern | URLResolver]:
     """
-    Öffentliche Fraktions-API v1 (Issue #71): read-only, Opt-in je Organisation, opakes Token. Dazu die Abfragen von
-    Work in der gemeinsamen Schnittstelle (Issue #1591, ``work:lesen``); vor den Befehlen unter /api/mandari/v1/.
+    Öffentliche Fraktions-API v1 (Issue #71, abgekündigt mit #1590) und ihr Nachfolger in der gemeinsamen
+    Schnittstelle (öffentliche Sitzungen der Fraktionen, ohne Anmeldung). Dazu die Abfragen von Work (Issue #1591,
+    ``work:lesen``); vor den Befehlen unter /api/mandari/v1/.
     """
     from apps.work.abfragen import api as work_abfragen
+    from apps.work.abfragen_oeffentlich import api as fraktionen_oeffentlich
 
     # Subdomain api.mandari.de wäre reines Caddy-Routing, gleiche Pfade
     return [
         path("api/public/v1/", include("apps.work.faction.public_api", namespace="faction_public_api")),
+        path("api/mandari/v1/fraktionen/", fraktionen_oeffentlich.urls),
         path("api/mandari/v1/work/", work_abfragen.urls),
     ]
 

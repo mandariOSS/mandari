@@ -316,3 +316,20 @@ Die Entscheidung bleibt und wird verschärft: Jede Datenänderung ist ein Befehl
 Oberfläche; Views schreiben nicht mehr über das ORM. Jeder freigegebene Befehl ist ohne weiteren Code eine Operation
 unter `/api/mandari/v1/<bereich>/<mandant>/befehle/<befehl>/v<version>`. Einzelheiten in
 [API-first ohne Ausnahme](20261128-api-first-ohne-ausnahme.md).
+
+## Nachtrag vom 06.12.2026 (Fraktions-API als Bereich, #1590)
+
+- **Umgezogen:** Die Fraktions-API ist der Bereich „Fraktionen (öffentlich)“ unter `/api/mandari/v1/fraktionen/<token>/`
+  (`apps/work/abfragen_oeffentlich.py`) und steht in der gemeinsamen Beschreibung. Listen haben `data` und `meta`,
+  Fehler kommen als `application/problem+json`, wie in den übrigen Bereichen unter `/api/mandari/v<n>/`.
+- **Eine Auswahl für beide Wege:** Welche Sitzungen und TOPs öffentlich sind, entscheiden Funktionen in
+  `apps/work/faction/fraktions_api.py`, die alte und neue Adressen gemeinsam nutzen. Tests prüfen, dass beide
+  dieselben Sitzungen, Angaben und Tagesordnungen liefern (`apps/work/tests/test_fraktionen_oeffentlich.py`).
+- **Das Token bleibt.** Abweichend von „Die bisherigen Schlüssel werden abgelöst“ behält dieser Bereich das Token in
+  der Adresse. Es öffnet nichts Nichtöffentliches, sondern ist eine nicht erratbare öffentliche Adresse mit Opt-in je
+  Organisation, wie die Feed-Tokens der Kalender. Die Einbindung läuft im Browser der Besucher einer Fraktions-Webseite;
+  dort lässt sich kein Geheimnis für Client Credentials ablegen. Bestehende Einbindungen müssen nur die Adresse
+  tauschen. Umkehrbar: Ein späterer Bereich mit Anmeldung kann daneben entstehen.
+- **Frist:** Die alten Pfade unter `/api/public/v1/` bleiben bis mindestens 30.06.2027 (Release-Politik, Abschnitt 6:
+  sechs Monate ab Release 0.15) und tragen `Deprecation`, `Sunset` und `Link` auf den Nachfolger. Ein Wegfall schon
+  mit 0.18 (Februar 2027) wäre kürzer als diese Frist.

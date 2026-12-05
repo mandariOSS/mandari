@@ -1,17 +1,17 @@
-{# Einbettungs-Snippet der öffentlichen Termine (Einstellungen, beide Erscheinungsbilder); Kontext: api_meetings_url. Steht in einem pre-Element: ohne Einrückung und ohne Zeilenumbruch am Ende. #}&lt;div id="fraktions-termine"&gt;Termine werden geladen…&lt;/div&gt;
+{# Einbettungs-Snippet der öffentlichen Termine (Einstellungen, beide Erscheinungsbilder); Kontext: api_meetings_url (gemeinsame Schnittstelle, nur kommende Sitzungen, Issue #1590). Steht in einem pre-Element: ohne Einrückung und ohne Zeilenumbruch am Ende. #}&lt;div id="fraktions-termine"&gt;Termine werden geladen…&lt;/div&gt;
 &lt;script&gt;
 fetch("{{ api_meetings_url }}")
   .then(r =&gt; r.json())
   .then(data =&gt; {
     const el = document.getElementById("fraktions-termine");
-    const kommende = data.meetings.filter(m =&gt; new Date(m.start) &gt;= new Date() &amp;&amp; !m.cancelled);
+    const kommende = data.data.filter(s =&gt; new Date(s.beginn) &gt;= new Date() &amp;&amp; !s.abgesagt);
     if (!kommende.length) { el.textContent = "Aktuell keine öffentlichen Termine."; return; }
     el.textContent = "";
-    kommende.forEach(m =&gt; {
+    kommende.forEach(s =&gt; {
       const p = document.createElement("p");
       const zeit = document.createElement("strong");
-      zeit.textContent = new Date(m.start).toLocaleString("de-DE", {dateStyle: "medium", timeStyle: "short"});
-      p.append(zeit, " — " + m.title + (m.location ? " (" + m.location + ")" : ""));
+      zeit.textContent = new Date(s.beginn).toLocaleString("de-DE", {dateStyle: "medium", timeStyle: "short"});
+      p.append(zeit, " — " + s.titel + (s.ort ? " (" + s.ort + ")" : ""));
       el.appendChild(p);
     });
   })

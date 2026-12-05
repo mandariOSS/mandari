@@ -22,8 +22,9 @@ stehen in der gemeinsamen Beschreibung:
 | `/api/v1/session/` | [Session-API v1](#session-api-v1), auch in der gemeinsamen Beschreibung |
 | `/api/v1/befehle/` | [Befehle zwischen Installationen](#befehle-zwischen-installationen-542): Work einer anderen Installation reicht bei dieser Session ein; Vertrag sind die Schemas im Register, keine eigene Beschreibung |
 | `/api/mandari/v1/<bereich>/<mandant>/befehle/` | [Befehle](#befehle-1588): jede Änderung als Befehl, auch in der gemeinsamen Beschreibung |
-| `/api/mandari/v1/work/` | Abfragen von Work im Namen einer Person (`work:lesen`): Organisationen, Aufgaben ([Eigene Anwendungen](schnittstelle/eigene-anwendungen.md)), auch in der gemeinsamen Beschreibung |
-| `/api/public/v1/` | öffentliche Fraktions-API (Token je Organisation), eigene Beschreibung; öffentliche Doku: docs.mandari.de/work/fraktions-api/ |
+| `/api/mandari/v1/work/` | Abfragen von Work im Namen einer Person (`work:lesen`): Organisationen, Aufgaben, Anträge und Anfragen, Fraktionssitzungen, Termine ([Eigene Anwendungen](schnittstelle/eigene-anwendungen.md)), auch in der gemeinsamen Beschreibung |
+| `/api/mandari/v1/fraktionen/` | öffentliche Sitzungen und Tagesordnungen einer Fraktion ohne Anmeldung (Token je Organisation, Nachfolger der Fraktions-API v1, #1590), auch in der gemeinsamen Beschreibung; öffentliche Doku: docs.mandari.de/work/fraktions-api/ |
+| `/api/public/v1/` | Fraktions-API v1, **abgekündigt, Wegfall frühestens am 30.06.2027**: liefert dasselbe wie `/api/mandari/v1/fraktionen/` (dieselben Funktionen in `apps/work/faction/fraktions_api.py`), mit `Deprecation`, `Sunset` und `Link` auf den Nachfolger; eigene Beschreibung |
 | `/api/provisioning/`, `/api/provisioning/v2/` | [Provisioning-API](#provisioning-api), nur für den Betreiber |
 | `/api/insight/ki-bewertungen/` | Bewertungen der KI-Zusammenfassungen für das System des Betreibers ([Provisioning-API](#weitere-abrufe-mit-dem-schlüssel-der-version-2)) |
 | `/api/stats/`, `/api/contact/` | Zahlen und Kontaktformular für die Website |
