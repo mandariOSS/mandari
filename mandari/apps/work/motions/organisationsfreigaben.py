@@ -282,7 +282,10 @@ def benachrichtigen(share: OrganizationShare) -> None:
             recipient=mitglied,
             notification_type=NotificationType.MOTION_SHARED,
             title=f"{art} mit Ihrer Organisation geteilt",
-            message=f"{share.organization.name} hat „{titel}“ mit {share.recipient.name} geteilt (Stufe: Lesen).",
+            message=(
+                f"{share.organization.name} hat „{titel}“ mit {share.recipient.name} geteilt "
+                f"(Stufe: {share.get_level_display()})."
+            ),
             link=link,
             metadata={"organization_share_id": str(share.pk)},
         )
@@ -300,6 +303,27 @@ def spiegel(share: OrganizationShare, aktion: str, **angaben: Any) -> None:
         changes={"von": share.organization.name, "art": "Ordner" if share.folder_id else "Dokument", **angaben},
         request=OHNE_ANFRAGE,
         object_repr=SPIEGEL_EINGANG,
+    )
+
+
+def bei_eigentuemerin(
+    aktion: str, objekt: Any, motion: Motion, organisation: Any, beschreibung: str, **angaben: Any
+) -> None:
+    """
+    Eintrag im Prüfprotokoll der Eigentümerin von ``motion`` für eine Handlung eines Mitglieds von ``organisation``
+    über eine Freigabe (Issue #582), etwa einen Kommentar. Ohne Inhalt, ohne Titel, ohne IP-Adresse und Browserkennung;
+    die Person steht am Objekt selbst (Kommentar), das Protokoll nennt ihre Organisation.
+    """
+    from apps.work.faction import audit
+
+    audit.log_event(
+        aktion,
+        objekt,
+        organization=motion.organization,
+        membership=None,
+        changes={"organisation": organisation.name, "dokument_id": str(motion.pk), **angaben},
+        request=OHNE_ANFRAGE,
+        object_repr=beschreibung,
     )
 
 

@@ -13,6 +13,8 @@ Entzug wirkt sofort
 
     - je Dokument (Gruppe ``doc_<id>``): persönliche Freigabe geändert oder entfernt, Sichtbarkeit, Ordner,
       Autor:in, Federführung, Status oder Mitarbeit geändert, Dokument gelöscht;
+    - Freigabe an eine Organisation (Issue #582) geändert oder entfernt: je Dokument bzw., bei Ordnern, je Person
+      der empfangenden Organisation;
     - je Person (Gruppe ``collab_user_<id>``): Ordner-Freigabe geändert oder entfernt, Mitgliedschaft
       deaktiviert, geändert oder entfernt, Konto deaktiviert, Rollen oder Einzelrechte geändert, Rechte einer
       Rolle geändert, Rolle gelöscht; Ordner verschoben (alle Personen mit Ordner-Freigaben der Organisation).
@@ -310,6 +312,30 @@ def _folder_share_changed(sender: Any, instance: Any, created: bool = False, raw
     recheck_open_editors(user_ids=[instance.user_id])
 
 
+def _organization_share_changed(
+    sender: Any, instance: Any, created: bool = False, raw: bool = False, **kwargs: Any
+) -> None:
+    """
+    Freigabe an eine Organisation geändert (Stufe, Ablauf) oder entfernt (Issue #582): Eine Dokument-Freigabe erreicht
+    die offenen Bearbeitungen des Dokuments, eine Ordner-Freigabe die aller aktiven Mitglieder der empfangenden
+    Organisation (welche Dokumente darunter liegen, wäre teurer zu bestimmen als die Neuprüfung).
+    """
+    if created or raw:
+        return
+    if instance.motion_id:
+        recheck_open_editors(motion_ids=[instance.motion_id])
+        return
+    from apps.tenants.models import Membership
+
+    recheck_open_editors(
+        user_ids=list(
+            Membership.objects.filter(organization_id=instance.recipient_id, is_active=True).values_list(
+                "user_id", flat=True
+            )
+        )
+    )
+
+
 def _folder_saved(
     sender: Any, instance: Any, created: bool, raw: bool = False, update_fields: Any = None, **kwargs: Any
 ) -> None:
@@ -318,12 +344,25 @@ def _folder_saved(
         return
     if update_fields is not None and not {field.removesuffix("_id") for field in update_fields} & {"parent"}:
         return
-    from .models import FolderGuestShare
+    from apps.tenants.models import Membership
+
+    from .models import FolderGuestShare, OrganizationShare
 
     recheck_open_editors(
         user_ids=FolderGuestShare.objects.filter(folder__organization_id=instance.organization_id)
         .values_list("user_id", flat=True)
         .distinct()
+    )
+    # Ordner-Freigaben an andere Organisationen (Issue #582): deren aktive Mitglieder
+    empfaenger = OrganizationShare.objects.filter(
+        organization_id=instance.organization_id, folder__isnull=False
+    ).values_list("recipient_id", flat=True)
+    recheck_open_editors(
+        user_ids=list(
+            Membership.objects.filter(organization_id__in=list(empfaenger), is_active=True)
+            .values_list("user_id", flat=True)
+            .distinct()
+        )
     )
 
 
@@ -427,7 +466,7 @@ def register() -> None:
     from apps.accounts.signals import sessions_ended
     from apps.tenants.models import Membership, Organization, Role
 
-    from .models import DocumentFolder, FolderGuestShare, Motion, MotionShare
+    from .models import DocumentFolder, FolderGuestShare, Motion, MotionShare, OrganizationShare
 
     uid = "freigaben_entzug"
     post_save.connect(_motion_saved, sender=Motion, dispatch_uid=f"{uid}_motion_save")
@@ -439,6 +478,12 @@ def register() -> None:
     post_delete.connect(_motion_share_changed, sender=MotionShare, dispatch_uid=f"{uid}_motion_share_delete")
     post_save.connect(_folder_share_changed, sender=FolderGuestShare, dispatch_uid=f"{uid}_folder_share_save")
     post_delete.connect(_folder_share_changed, sender=FolderGuestShare, dispatch_uid=f"{uid}_folder_share_delete")
+    post_save.connect(
+        _organization_share_changed, sender=OrganizationShare, dispatch_uid=f"{uid}_organization_share_save"
+    )
+    post_delete.connect(
+        _organization_share_changed, sender=OrganizationShare, dispatch_uid=f"{uid}_organization_share_delete"
+    )
     post_save.connect(_folder_saved, sender=DocumentFolder, dispatch_uid=f"{uid}_folder_save")
     post_save.connect(_membership_changed, sender=Membership, dispatch_uid=f"{uid}_membership_save")
     post_delete.connect(_membership_changed, sender=Membership, dispatch_uid=f"{uid}_membership_delete")

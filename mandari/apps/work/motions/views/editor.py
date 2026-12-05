@@ -9,7 +9,7 @@ from typing import Any
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
-from django.shortcuts import get_object_or_404, redirect
+from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import timezone
 from django.views.generic import TemplateView
@@ -91,6 +91,81 @@ def e2e_daten(kommentar: Any, motion: Any) -> dict[str, Any] | None:
         "kommentar": str(kommentar.pk),
         "autor": autor,
     }
+
+
+def _cursor_farbe(user_id: Any) -> str:
+    """Farbe des Cursors in der Live-Bearbeitung (fest je Person)."""
+    farben = ["#3b82f6", "#ef4444", "#22c55e", "#f59e0b", "#8b5cf6", "#ec4899", "#14b8a6", "#f97316"]
+    return farben[hash(str(user_id)) % len(farben)]
+
+
+def _externe_kennzeichnen(comments: Any, motion: Any) -> None:
+    """
+    Kommentare und Antworten von Mitgliedern anderer Organisationen kennzeichnen (Issue #582): ``extern_org`` ist deren
+    Organisation, sonst ``None``. Die Antworten müssen vorgeladen sein (``prefetch_related``), sonst ginge die Angabe
+    beim nächsten Abruf verloren.
+    """
+    for comment in comments:
+        for eintrag in (comment, *comment.replies.all()):
+            autor = eintrag.author
+            eintrag.extern_org = (
+                autor.organization if autor is not None and autor.organization_id != motion.organization_id else None
+            )
+
+
+def _autor_name(eintrag: Any, e2e: bool = False) -> str:
+    """
+    Name der verfassenden Person, bei Mitgliedern anderer Organisationen mit deren Namen („Extern · …“) und, wenn die
+    Eigentümerin Kommentare Ende-zu-Ende verschlüsselt (``e2e``), mit dem Vermerk, dass dieser es nicht ist.
+    """
+    name = member_name(eintrag.author)
+    extern = getattr(eintrag, "extern_org", None)
+    if extern is None:
+        return name
+    vermerk = ", nicht Ende-zu-Ende verschlüsselt" if e2e else ""
+    return f"{name} (Extern · {extern.name}{vermerk})"
+
+
+def _inline_kommentare(comments: Any, motion: Any) -> list[dict[str, Any]]:
+    """Kommentare mit markierter Stelle (``mark_id``) als JSON für den Editor (Popup und Rand)."""
+    daten = []
+    e2e = motion.comments_end_to_end()
+    for comment in comments:
+        if not comment.mark_id:
+            continue
+        daten.append(
+            {
+                "id": str(comment.id),
+                "author_id": str(comment.author_id) if comment.author_id else "",
+                "mark_id": str(comment.mark_id),
+                "content": comment.content,
+                # Ende-zu-Ende verschlüsselt (Issue #1697): der Browser entschlüsselt und füllt ``content``
+                "e2e": e2e_daten(comment, motion),
+                "selected_text": comment.selected_text or "",
+                # Änderungsvorschlag (#856): Ersatz für die Stelle, None = gewöhnlicher Kommentar
+                "vorschlag": comment.vorschlag,
+                "vorschlag_angenommen": comment.vorschlag_angenommen,
+                # Vom KI-Assistenten formuliert (#1584): am Rand als KI-Vorschlag gekennzeichnet
+                "ki": comment.ki_erzeugt,
+                "notiz": vorschlaege.notiz(comment),
+                "author_name": _autor_name(comment, e2e),
+                "author_initials": member_initials(comment.author),
+                "created_at": comment.created_at.isoformat(),
+                "is_resolved": comment.is_resolved,
+                "replies": [
+                    {
+                        "id": str(reply.id),
+                        "content": reply.content,
+                        "e2e": e2e_daten(reply, motion),
+                        "author_name": _autor_name(reply, e2e),
+                        "author_initials": member_initials(reply.author),
+                        "created_at": reply.created_at.isoformat(),
+                    }
+                    for reply in comment.replies.all()
+                ],
+            }
+        )
+    return daten
 
 
 def e2e_konfig(motion: Any, membership: Any) -> dict[str, Any]:
@@ -201,6 +276,111 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
     def get_template_names(self) -> list[str]:
         return [EDITOR_NEU if self._neuer_editor() else EDITOR_BISHER]
 
+    def _dokument(self, motion_id: Any) -> Motion:
+        """
+        Dokument der Organisation, sonst eines einer anderen Organisation, das die Person über eine Freigabe an ihre
+        Organisation erreicht (Issue #582). Ohne Zugriff auf ein fremdes Dokument 404, wie bei jeder fremden Kennung.
+        Organisation samt Schalter der Ende-zu-Ende-Verschlüsselung in derselben Abfrage (``e2e_konfig``).
+        """
+        gemerkt = getattr(self, "_dokument_gemerkt", None)
+        if gemerkt is not None and str(gemerkt.id) == str(motion_id):
+            return gemerkt
+        abfrage = Motion.objects.select_related("organization__e2e_raum")
+        motion = abfrage.filter(id=motion_id, organization=self.organization).first()
+        if motion is None:
+            motion = abfrage.filter(id=motion_id).exclude(organization=self.organization).first()
+            if motion is None or motion.access_level(self.membership, status_lock=False) == "none":
+                raise Http404("Dokument nicht gefunden")
+        self._dokument_gemerkt = motion
+        return motion
+
+    def get(self, request, *args, **kwargs):
+        motion = self._dokument(kwargs.get("motion_id"))
+        if motion.is_external_for(self.membership) and self._get_access_level(motion) == "view":
+            # Nur Lesen: die Leseansicht unter „Mit uns geteilt“ (Issue #582)
+            return redirect("work:geteiltes_dokument", org_slug=self.organization.slug, motion_id=motion.id)
+        return super().get(request, *args, **kwargs)
+
+    def _kontext_extern(self, context: dict[str, Any], motion: Motion, access_level: str) -> dict[str, Any]:
+        """
+        Editor für Mitglieder anderer Organisationen (Issue #582): Titel und Text mit der Stufe „Bearbeiten“, Kommentare
+        und Änderungsvorschläge ab „Kommentieren“, sonst nichts. Keine Angaben, Aufgaben, Abstimmung, Freigaben, KI,
+        Briefpapier, Versionen oder Verwaltung; die Seite gilt wie für Gäste (``is_guest``), dazu ``ist_extern``.
+        Kommentare nur aus ``Motion.comments_for``.
+        """
+        from django.db.models import Prefetch
+
+        membership = self.membership
+        sichtbar = motion.comments_for(membership).select_related("author__user", "author__organization")
+        comments = list(
+            sichtbar.filter(parent__isnull=True)
+            .prefetch_related(Prefetch("replies", queryset=sichtbar.order_by("created_at")))
+            .order_by("created_at")
+        )
+        _externe_kennzeichnen(comments, motion)
+        inline_comments_data = _inline_kommentare(comments, motion)
+        neu = self._neuer_editor()
+        can_edit = access_level in ("edit", "admin")
+        context.update(
+            {
+                "motion": motion,
+                "motion_content": safe_editor_html(motion.get_content_decrypted()),
+                "access_level": access_level,
+                "is_author": False,
+                "can_edit": can_edit,
+                "can_comment": motion.can_comment(membership),
+                # Die Eigentümerin verschlüsselt Kommentare Ende-zu-Ende: eigene Kommentare sind es nicht (Hinweis)
+                "kommentare_e2e": motion.comments_end_to_end(),
+                "can_delete": False,
+                # Oberfläche wie für Gäste: keine Verwaltung, kein Status, keine KI (Entscheidung 10)
+                "is_guest": True,
+                "ist_extern": True,
+                "eigentuemerin": motion.organization,
+                "is_sworn_in_only": False,
+                "download_blocked": not motion.can_download(membership),
+                "comments": comments,
+                "inline_comments_data": inline_comments_data,
+                "documents": [],
+                "can_edit_attachments": False,
+                "revisions": [],
+                "can_share": False,
+                "approvals": [],
+                "ai_available": False,
+                "ai_quota": {},
+                "letterheads_json": [],
+                "collab_color": _cursor_farbe(self.request.user.id),
+            }
+        )
+        if neu:
+            context |= editor_neu.kontext(
+                motion=motion, membership=membership, comments=comments, approvals=[], darf_steuern=False
+            )
+        konfig = self._build_editor_config(
+            motion=motion,
+            access_level=access_level,
+            ai_quota={},
+            letterhead=None,
+            letterheads_json=[],
+            inline_comments_data=inline_comments_data,
+            collab_color=context["collab_color"],
+            neu=neu,
+        )
+        konfig.update(
+            {
+                # Briefpapier, Dokumenttyp und Entscheidungen der Eigentümerin bleiben dort
+                "letterheadName": "",
+                "erledigenAlle": False,
+                "entwurfKennzeichnen": False,
+                "vorlageSpeichern": None,
+                "extern": {"organisation": motion.organization.name},
+            }
+        )
+        konfig["urls"]["documents"] = reverse(
+            "work:organisationsfreigaben", kwargs={"org_slug": self.organization.slug}
+        )
+        context["editor_config"] = konfig
+        return context
+
     def _get_access_level(self, motion):
         """
         Determine access level: 'view', 'comment', 'edit', or 'admin'.
@@ -214,16 +394,14 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         context["active_nav"] = "documents"
 
-        # Organisation samt Schalter der Ende-zu-Ende-Verschlüsselung in derselben Abfrage (``e2e_konfig``)
-        motion = get_object_or_404(
-            Motion.objects.select_related("organization__e2e_raum"),
-            id=kwargs.get("motion_id"),
-            organization=self.organization,
-        )
+        motion = self._dokument(kwargs.get("motion_id"))
 
         access_level = self._get_access_level(motion)
         if access_level == "none":
             raise PermissionDenied("Keine Berechtigung für dieses Dokument.")
+        if motion.is_external_for(self.membership):
+            # Dokument einer anderen Organisation über eine Freigabe an diese (Issue #582): eigener, enger Kontext
+            return self._kontext_extern(context, motion, access_level)
         # „Nichtöffentliche Vorgänge“ (Issue #873): jeder Aufruf steht in der Änderungshistorie
         context["is_sworn_in_only"] = motion.is_sworn_in_only()
         if context["is_sworn_in_only"]:
@@ -247,51 +425,20 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         # Export und Anhänge: Gäste nur, wenn ihre Freigabe das Herunterladen erlaubt (Issue #582)
         context["download_blocked"] = context["is_guest"] and not motion.can_download(self.membership)
 
-        # Comments
-        comments = (
+        # Comments (Organisation der Verfassenden für die Kennzeichnung „Extern“, Issue #582)
+        comments = list(
             motion.comments.filter(parent__isnull=True)
-            .select_related("author__user")
-            .prefetch_related("replies__author__user")
+            .select_related("author__user", "author__organization")
+            .prefetch_related("replies__author__user", "replies__author__organization")
             .order_by("created_at")
         )
+        _externe_kennzeichnen(comments, motion)
         context["comments"] = comments
+        # Kommentare von Mitgliedern anderer Organisationen sind dann als nicht Ende-zu-Ende verschlüsselt gekennzeichnet
+        context["kommentare_e2e"] = motion.comments_end_to_end()
 
         # Serialize inline comments (with mark_id) as JSON for click-on-mark popup
-        inline_comments_data = []
-        for comment in comments:
-            if comment.mark_id:
-                inline_comments_data.append(
-                    {
-                        "id": str(comment.id),
-                        "author_id": str(comment.author_id) if comment.author_id else "",
-                        "mark_id": str(comment.mark_id),
-                        "content": comment.content,
-                        # Ende-zu-Ende verschlüsselt (Issue #1697): der Browser entschlüsselt und füllt ``content``
-                        "e2e": e2e_daten(comment, motion),
-                        "selected_text": comment.selected_text or "",
-                        # Änderungsvorschlag (#856): Ersatz für die Stelle, None = gewöhnlicher Kommentar
-                        "vorschlag": comment.vorschlag,
-                        "vorschlag_angenommen": comment.vorschlag_angenommen,
-                        # Vom KI-Assistenten formuliert (#1584): am Rand als KI-Vorschlag gekennzeichnet
-                        "ki": comment.ki_erzeugt,
-                        "notiz": vorschlaege.notiz(comment),
-                        "author_name": member_name(comment.author),
-                        "author_initials": member_initials(comment.author),
-                        "created_at": comment.created_at.isoformat(),
-                        "is_resolved": comment.is_resolved,
-                        "replies": [
-                            {
-                                "id": str(reply.id),
-                                "content": reply.content,
-                                "e2e": e2e_daten(reply, motion),
-                                "author_name": member_name(reply.author),
-                                "author_initials": member_initials(reply.author),
-                                "created_at": reply.created_at.isoformat(),
-                            }
-                            for reply in comment.replies.all()
-                        ],
-                    }
-                )
+        inline_comments_data = _inline_kommentare(comments, motion)
         context["inline_comments_data"] = inline_comments_data
 
         # Anhänge (#584): Bearbeiten nach der Dokumentregel ohne Status-Sperre, ohne Gäste
@@ -449,8 +596,7 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         context["letterheads_json"] = letterheads_json
 
         # Collaboration cursor color (deterministic from user ID)
-        cursor_colors = ["#3b82f6", "#ef4444", "#22c55e", "#f59e0b", "#8b5cf6", "#ec4899", "#14b8a6", "#f97316"]
-        context["collab_color"] = cursor_colors[hash(str(self.request.user.id)) % len(cursor_colors)]
+        context["collab_color"] = _cursor_farbe(self.request.user.id)
 
         # Neuer Editor (Teil von #856): Ablauf Entwurf → Abstimmung → Freigabe → Einreichung über die vorhandenen
         # Status, Freigabe-Anfragen und Einreichungswege; der bisherige Editor braucht das nicht
@@ -595,16 +741,22 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
 
     def post(self, request, *args, **kwargs):
         motion_id = kwargs.get("motion_id")
-        motion = get_object_or_404(Motion, id=motion_id, organization=self.organization)
+        # Auch ein Dokument einer anderen Organisation über eine Freigabe (Issue #582); die Befehle prüfen selbst
+        motion = self._dokument(motion_id)
 
         # Ohne Schreibstufe: 403 für den Editor bzw. zurück zur Liste (die Befehle prüfen dieselbe Regel selbst)
         if self._get_access_level(motion) not in ("edit", "admin"):
+            if motion.is_external_for(self.membership):
+                # Dokument einer anderen Organisation ohne Schreibstufe (Issue #582): 403, keine Weiterleitung in die
+                # eigene Dokumentliste
+                raise PermissionDenied("Keine Berechtigung für dieses Dokument.")
             return self._keine_berechtigung(request)
 
         action = request.POST.get("action", "save")
-        # Gäste bearbeiten nur Titel und Inhalt; Papierkorb, Metadaten und das Formular
-        # bleiben Mitgliedern vorbehalten (Issue #76)
-        if getattr(self.membership, "is_guest", False) and action != "save":
+        # Gäste und Mitglieder anderer Organisationen bearbeiten nur Titel und Inhalt; Papierkorb, Metadaten und das
+        # Formular bleiben Mitgliedern vorbehalten (Issue #76, #582)
+        eingeschraenkt = getattr(self.membership, "is_guest", False) or motion.is_external_for(self.membership)
+        if eingeschraenkt and action != "save":
             return JsonResponse({"error": "Keine Berechtigung"}, status=403)
         if action == "delete":
             return self._in_den_papierkorb(request, motion)

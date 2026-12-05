@@ -31,17 +31,31 @@ from apps.work.befehle import ausfuehren
 from apps.work.rahmen import NeueVorlageMixin
 
 from .. import organisationsfreigaben as dienst
-from ..models import DocumentFolder, Motion, MotionDocument, external_reader
+from ..models import DocumentFolder, Motion, MotionDocument, OrganizationShare, external_reader
 from ._helpers import _get_org_folder_or_404
 
 #: Aktionen der Formulare
 ANLEGEN = "anlegen"
+STUFE = "stufe"
 ENTZIEHEN = "entziehen"
 ENTFERNEN = "entfernen"
+
+#: Stufen im Teilen-Dialog mit Erklärung (Teil 2 von #582)
+STUFEN_ERKLAERT = (
+    ("view", "Lesen", "Text, Anhänge und Export, soweit Herunterladen erlaubt ist."),
+    ("comment", "Kommentieren", "dazu Kommentare und Änderungsvorschläge."),
+    ("edit", "Bearbeiten", "dazu Titel und Text ändern, auch gemeinsam im Editor."),
+)
 
 #: Art eines Downloads im Prüfprotokoll der Eigentümerin
 DOWNLOAD_EXPORT = "Export"
 DOWNLOAD_ANHANG = "Anhang"
+
+
+def _kommentare_e2e(organization: Any) -> bool:
+    from apps.work.e2e.dienste import ist_aktiv
+
+    return bool(ist_aktiv(organization))
 
 
 def _meldung(request: Any, ergebnis: Any, erfolg: str) -> None:
@@ -107,6 +121,10 @@ class TeilenMitOrganisationenView(NeueVorlageMixin, WorkViewMixin, TemplateView)
                 "suche_zu_kurz": bool(suche) and len(suche) < dienst.SUCHE_MINDESTENS,
                 "mit_partei": bool(dienst.partei_wurzeln(ansicht.organization)),
                 "heute": timezone.localdate().isoformat(),
+                "stufen": OrganizationShare.LEVEL_CHOICES,
+                "stufen_erklaert": STUFEN_ERKLAERT,
+                # Kommentare von außen sind dann nicht Ende-zu-Ende verschlüsselt (Hinweis im Dialog)
+                "kommentare_e2e": _kommentare_e2e(ansicht.organization),
                 "zurueck": (
                     reverse(
                         "work:document_editor", kwargs={"org_slug": ansicht.organization.slug, "motion_id": motion.id}
@@ -126,15 +144,37 @@ class TeilenMitOrganisationenView(NeueVorlageMixin, WorkViewMixin, TemplateView)
 
         motion, folder = self._ziel()
         aktion = request.POST.get("aktion")
+        ansicht: Any = self
+        ziel_inhalt: dict[str, Any] = (
+            {"document": str(motion.id)} if motion else {"folder": str(folder.id if folder else "")}
+        )
+        if aktion == STUFE:
+            # Stufe einer bestehenden Freigabe ändern: derselbe Befehl wie beim Teilen, Empfängerin über ihren Kurznamen
+            freigabe = next(
+                (
+                    f
+                    for f in dienst.ausgehende(ansicht.organization, motion=motion, folder=folder)
+                    if str(f.id) == request.POST.get("share", "")
+                ),
+                None,
+            )
+            if freigabe is None:
+                messages.error(request, "Die Freigabe ist nicht bekannt.")
+                return redirect(self._adresse())
+            ergebnis = ausfuehren(
+                request,
+                BEFEHL_ANLEGEN,
+                {**ziel_inhalt, "short_name": freigabe.recipient.slug, "level": request.POST.get("level", "")},
+            )
+            _meldung(request, ergebnis, "Stufe geändert.")
+            return redirect(self._adresse())
         if aktion == ENTZIEHEN:
             ergebnis = ausfuehren(request, BEFEHL_ENTZIEHEN, {"share": request.POST.get("share", "")})
             _meldung(request, ergebnis, "Freigabe entzogen.")
             return redirect(self._adresse())
         if aktion != ANLEGEN:
             return redirect(self._adresse())
-        inhalt: dict[str, Any] = (
-            {"document": str(motion.id)} if motion else {"folder": str(folder.id if folder else "")}
-        )
+        inhalt: dict[str, Any] = {**ziel_inhalt, "level": request.POST.get("level") or "view"}
         if request.POST.get("organization"):
             inhalt["organization"] = request.POST["organization"]
         elif request.POST.get("short_name", "").strip():
@@ -275,11 +315,22 @@ class _GeteiltesDokumentMixin:
 
 
 class GeteiltesDokumentView(_GeteiltesDokumentMixin, NeueVorlageMixin, WorkViewMixin, TemplateView):
-    """Ein Dokument einer anderen Organisation lesen: Inhalt, Anhänge, Export (wenn erlaubt)."""
+    """
+    Ein Dokument einer anderen Organisation lesen: Inhalt, Anhänge, Export (wenn erlaubt). Mit der Stufe
+    „Kommentieren“ oder „Bearbeiten“ öffnet es im Editor des eigenen Arbeitsbereichs (``DocumentEditorView``).
+    """
 
     template_name = "work/motions/geteiltes_dokument.html"
     neue_vorlage = "work/motions/neu/geteiltes_dokument.html"
     permission_required = "motions.view"
+
+    def get(self, request: Any, *args: Any, **kwargs: Any) -> HttpResponse:
+        motion = self.geteiltes_dokument()
+        if motion.editor_access_level(self.membership) in ("comment", "edit"):
+            return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.id)
+        oben: Any = super()
+        antwort: HttpResponse = oben.get(request, *args, **kwargs)
+        return antwort
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         from ..druck import druck_inhalt

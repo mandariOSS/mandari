@@ -31,6 +31,13 @@
 # Version und dass keine Version fehlt.
 
 [[eintrag]]
+datum = 2026-12-06
+version = ""
+bereich = "dokumente"
+titel = "Andere Organisationen können geteilte Dokumente kommentieren und bearbeiten."
+text = """Beim Teilen mit einer anderen Organisation wählen Sie jetzt Lesen, Kommentieren oder Bearbeiten und können die Stufe später ändern. Die andere Organisation öffnet das Dokument dann im Editor, Ihre Kommentare von vor der Freigabe sieht sie nicht. Entziehen Sie die Freigabe, endet auch eine laufende Bearbeitung sofort."""
+
+[[eintrag]]
 datum = 2026-12-03
 version = ""
 bereich = "einstellungen"

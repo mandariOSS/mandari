@@ -26,7 +26,7 @@ from hub.commands import CommandError, HandlerResult
 from ..motions.models import Motion, MotionRevision, content_fingerprint
 from ..motions.services import lock_for_save
 from . import Kontext, befehl
-from .antraege import DOKUMENT_UNBEKANNT, KEINE_BERECHTIGUNG
+from .antraege import KEINE_BERECHTIGUNG, zugaengliches_dokument
 
 logger = logging.getLogger("apps.work.motions")
 
@@ -48,7 +48,9 @@ def live_sichern(kontext: Kontext) -> HandlerResult:
     ``LIVE_FASSUNG_ABSTAND`` Sekunden, mit ``final`` (letzte Verbindung schließt) sofort.
 
     Zustand und Text sichert nur, wer in der Live-Bearbeitung die Stufe Bearbeiten hat (``get_collab_access_level``,
-    mit Status-Sperre): vor dem Bereinigen geprüft und noch einmal unter der Zeilensperre. ``final`` allein ändert
+    mit Status-Sperre): vor dem Bereinigen geprüft und noch einmal unter der Zeilensperre. Das gilt auch für Mitglieder
+    anderer Organisationen über eine Freigabe an ihre Organisation (Issue #582): Wird sie entzogen, herabgestuft oder
+    läuft sie ab, lehnt schon das nächste Sichern ab. ``final`` allein ändert
     keinen Inhalt; dafür genügt Zugriff auf das Dokument, auch wenn es inzwischen gesperrt ist (Fassung zum Stand der
     Freigabe oder Einreichung).
     """
@@ -60,9 +62,8 @@ def live_sichern(kontext: Kontext) -> HandlerResult:
             raise CommandError.rule(ZUSTAND_UNGUELTIG, "state") from None
     text = kontext.inhalt.get("content")
     schreibt = zustand is not None or text is not None
-    gefunden: Motion = kontext.hole(
-        Motion.objects.defer(*Motion.YJS_FIELDS), kontext.inhalt["document"], meldung=DOKUMENT_UNBEKANNT
-    )
+    # Auch ein Dokument einer anderen Organisation, das mit der eigenen geteilt ist (Stufe Bearbeiten, Issue #582)
+    gefunden = zugaengliches_dokument(kontext, abfrage=Motion.objects.defer(*Motion.YJS_FIELDS))
     if not _darf(gefunden, kontext.membership, schreibt=schreibt):
         raise CommandError.of(403, "keine-berechtigung", KEINE_BERECHTIGUNG)
     # Bereinigt wird vor der Zeilensperre (Positivliste des Editors, apps/work/sanitize.py)

@@ -69,8 +69,8 @@ ist.
 - **Ausdrücklich benannt** werden andere Organisationen, etwa ein Koalitionspartner einer anderen Partei: über ihren
   genauen Kurznamen, wie er in deren Adresse `/work/<kurzname>/` steht. Er wird nicht vervollständigt.
 - **B sieht** unter „Mit uns geteilt“ Titel, Eigentümerin, Art und Stand, den Inhalt zum Lesen und, wenn erlaubt,
-  Export und Anhänge. Nicht: Versionen und Kommentare (später ab dem Tag der Freigabe), Freigabelisten,
-  Federführung, Checkliste, Ordner außerhalb des freigegebenen Teilbaums.
+  Export und Anhänge. Nicht: Versionen, Freigabelisten, Federführung, Checkliste, Ordner außerhalb des freigegebenen
+  Teilbaums. Kommentare sieht B ab der Stufe „Kommentieren“ ab dem Beginn der Freigabe (Abschnitt 7).
 - **A sieht** „Organisation B (alle Mitglieder mit Leserecht)“, nie die Mitgliederliste von B.
 
 ### 3. Was eine Freigabe erfasst
@@ -84,8 +84,7 @@ ist.
 - Wer ein Dokument oder einen Ordner in einen geteilten Ordner verschiebt, gibt es frei; das darf nur, wer es auch
   teilen darf (wie bei Ordnern für Gäste).
 - Nie „Nichtöffentliche Vorgänge“ (#873), nie Dokumente im Papierkorb.
-- **Stufe:** zunächst nur Lesen. Kommentieren und Bearbeiten über Organisationsgrenzen brauchen den Editor und die
-  Live-Bearbeitung im Kontext von B und folgen in einem eigenen Schritt.
+- **Stufe:** Lesen, Kommentieren oder Bearbeiten (Abschnitt 7, Nachtrag 05.12.2026; zuerst nur Lesen).
 
 ### 4. Widerruf, Ablauf, Prüfprotokoll
 
@@ -112,9 +111,57 @@ ist.
 ### 5. Eine Zugriffsregel
 
 `Motion.access_level` bleibt die einzige Regel. Für Mitgliedschaften anderer Organisationen hat sie einen eigenen
-Weg (`_external_access_level`, höchstens `view`); Verwalten, Löschen und Teilen sind für sie immer ausgeschlossen.
+Weg (`_external_access_level`, seit Abschnitt 7 bis `edit`, danach die Status-Sperre); Verwalten, Löschen und Teilen
+sind für sie immer ausgeschlossen.
 `Motion.shared_with(membership)` ist das Gegenstück für Listen. Externe öffnen fremde Dokumente im eigenen
 Arbeitsbereich (`/work/<b>/mit-uns-geteilt/…`), ohne Zugriff mit 404.
+
+### 7. Kommentieren und Bearbeiten über Organisationsgrenzen (Nachtrag 05.12.2026)
+
+- **Stufen:** Lesen, Kommentieren, Bearbeiten (`OrganizationShare.level`, Migration `work/0117`). Gewählt im
+  Teilen-Dialog, an jeder bestehenden Freigabe änderbar; Befehl `work.organization_share.create` mit `level` (ohne
+  Angabe beim Anlegen Lesen, bei einer bestehenden Freigabe bleibt die Stufe). Verwalten gibt es über
+  Organisationsgrenzen nicht. Gelten Dokument- und Ordnerfreigabe zugleich, zählt die höhere Stufe.
+- **Die Rolle in B deckelt** (`external_role_cap`): Bearbeiten nur mit „Anträge bearbeiten“, Kommentieren nur mit
+  „Anträge kommentieren“, sonst Lesen. Jede Organisation bestimmt selbst, wer bei ihr was darf; eine Freigabe von
+  außen gibt niemandem mehr Rechte, als die eigene Organisation ihm gibt.
+- **Bearbeiten heißt Titel und Text**, im Editor und gemeinsam live. Status, Angaben (Zusammenfassung, Dokumenttyp,
+  Briefpapier), Anhänge, Checkliste, Versionen, Papierkorb und Freigaben bleiben bei A: `can_edit`, `can_manage`,
+  `can_delete` und `can_share` sind für Mitglieder anderer Organisationen immer falsch. Nur vier Befehle holen
+  Dokumente auch aus anderen Organisationen (`zugaengliches_dokument`): `work.document.save`,
+  `work.document.save_live`, `work.comment.create`, `work.comment.resolve`. Alle übrigen finden ein fremdes Dokument
+  nicht (404).
+- **Status-Sperre gilt**, ohne Ausnahme: „Alle Anträge bearbeiten“ in B hebt sie an Dokumenten von A nicht auf.
+- **Editor im eigenen Arbeitsbereich:** B öffnet das Dokument ab „Kommentieren“ unter `/work/<b>/documents/<id>/`, mit
+  Text und Kommentaren, ohne Angaben, Aufgaben, Verlauf, KI, Briefpapier und Freigaben (wie Gäste). Mit „Lesen“
+  bleibt die Leseansicht unter „Mit uns geteilt“; beide Seiten leiten je nach Stufe aufeinander um. Die
+  Live-Bearbeitung wählt serverseitig die Mitgliedschaft mit der höchsten Stufe (bei Gleichstand die in A) und
+  sichert im Namen dieser Organisation.
+- **Welche Kommentare B sieht** (`Motion.comments_for`): ab dem Beginn der frühesten wirksamen Freigabe, nur die von
+  Mitgliedern (und Gästen) von A und von B, nie Ende-zu-Ende verschlüsselte. Was eine dritte Organisation C am
+  selben Dokument schreibt, sehen nur A und C. Antworten gehen nur auf sichtbare Kommentare. Erledigen darf B nur
+  eigene Kommentare; Änderungsvorschläge entscheidet, wer den Text bearbeiten darf. In A tragen Kommentare von B den
+  Vermerk „Extern · <Organisation>“. Benachrichtigungen über Kommentare erreichen Mitglieder von B nur zu Kommentaren,
+  die sie sehen, mit einem Link in ihren eigenen Arbeitsbereich.
+- **Ende-zu-Ende-Verschlüsselung der Kommentare bei A** (#1697, #1741): Mitglieder von B gehören nicht zur Gruppe von
+  A und kommentieren im Klartext, wie es das ADR
+  [Ende-zu-Ende-Verschlüsselung](20261202-ende-zu-ende-verschluesselung.md) für Gäste und andere Organisationen
+  festlegt. Ihre Kommentare sind in A als „nicht Ende-zu-Ende verschlüsselt“ gekennzeichnet; B erfährt es im Editor
+  und A im Teilen-Dialog. Die verschlüsselten Kommentare von A sieht B nicht. Die Gruppe von A schreibt weiter nur
+  verschlüsselt, auch Antworten auf Kommentare von B (409 für Klartext). Begründung: Die Zusage betrifft die
+  Kommentare der Gruppe von A, und die bleiben unverändert verschlüsselt. Verworfen: (a) Kommentieren für B
+  sperren, weil dann die Stufe „Kommentieren“ samt Änderungsvorschlägen bei A wertlos würde, obwohl Vorschläge
+  ohnehin Dokumenttext sind; (b) Mitglieder von B in die Gruppe von A aufnehmen, weil sie dann alle Kommentare von A
+  lesen könnten; (c) A antwortet im Klartext, weil das die Zusage aufweicht. Ein gemeinsamer Gesprächsschlüssel je
+  Dokument über Organisationsgrenzen wäre ein eigener Schritt.
+- **Widerruf, Herabstufen und Ablauf wirken sofort, auch live:** Jede Anfrage und jeder Befehl prüft neu. Offene
+  Editor-Verbindungen bekommen beim Entziehen oder Ändern einer Freigabe (Signal an `OrganizationShare`) die Aufforderung
+  zur Neuprüfung: entzogen trennt (Code 4403), herabgestuft lädt neu. Den Ablauf kennt die Verbindung und prüft danach
+  bei der nächsten Nachricht sofort; `work.document.save_live` lehnt unabhängig davon ab.
+- **Prüfprotokoll:** Anlegen, Ändern (auch der Stufe) und Entziehen stehen wie bisher bei A und als Spiegel bei B, der
+  Spiegel nennt die Stufe. Kommentare und Erledigen von Mitgliedern von B stehen bei B wie eigene und bei A ohne
+  Inhalt, ohne Titel, ohne IP-Adresse und Browserkennung, mit dem Namen der Organisation. Speichern steht wie bei
+  eigenen Mitgliedern in den Fassungen (`changed_by`).
 
 ## Folgen
 
@@ -125,5 +172,6 @@ Die Mandantentrennung der Daten bleibt: Alles von A liegt unter dem Schlüssel v
 ist Sache von #1697). B hat nach dem Entzug oder dem Ende von A nichts mehr; eine dauerhafte Fassung braucht die
 spätere Kopie.
 
-**Offen (eigene Schritte):** Kommentieren und Bearbeiten über Organisationsgrenzen, Freigaben an Koalitionen (#581) und
+**Offen (eigene Schritte):** Freigaben an einzelne Personen anderer Organisationen und an Koalitionen (#582, folgt),
 Parteigruppen, Kopie in die eigene Organisation, Zusammenführung mit `MotionShare` und `FolderGuestShare` (#583).
+Kommentieren und Bearbeiten: Abschnitt 7.

@@ -88,6 +88,26 @@ def dokument(kontext: Kontext, kennung: Any = None, *, sperren: bool = False, **
     return gefunden
 
 
+def zugaengliches_dokument(kontext: Kontext, kennung: Any = None, *, abfrage: Any = None) -> Motion:
+    """
+    Dokument der Organisation oder ein Dokument einer anderen Organisation, das die Person über eine Freigabe an ihre
+    Organisation erreicht (Issue #582, ``Motion.access_level``); sonst 404 wie bei jeder fremden Kennung.
+
+    Nur für die Befehle, die Mitglieder anderer Organisationen ausdrücklich ausführen dürfen: Titel und Text speichern,
+    live sichern, kommentieren und Kommentare erledigen. Alle anderen Befehle holen Dokumente mit ``dokument`` nur in
+    der eigenen Organisation; Verwaltung, Status, Angaben, Anhänge und Freigaben bleiben so bei der Eigentümerin.
+    """
+    kennung = kennung if kennung is not None else kontext.inhalt["document"]
+    gefunden: Motion | None = (abfrage if abfrage is not None else Motion.objects.all()).filter(pk=kennung).first()
+    if gefunden is None:
+        raise CommandError.of(404, "nicht-gefunden", DOKUMENT_UNBEKANNT)
+    if gefunden.organization_id == kontext.organization.pk:
+        return gefunden
+    if kontext.membership is None or gefunden.access_level(kontext.membership, status_lock=False) == "none":
+        raise CommandError.of(404, "nicht-gefunden", DOKUMENT_UNBEKANNT)
+    return gefunden
+
+
 def bearbeitbar(kontext: Kontext, *, sperren: bool = False) -> Motion:
     """Dokument, das die Person bearbeiten darf (``can_edit``), sonst 403 wie bisher an den Views."""
     gefunden = dokument(kontext, sperren=sperren)
@@ -203,7 +223,8 @@ def _aenderungen(kontext: Kontext, motion: Motion) -> dict[str, Any]:
     titel = str(inhalt.get("title") or "").strip()
     if titel:
         aenderungen["title"] = titel
-    if kontext.membership.is_guest:
+    # Mitglieder anderer Organisationen wie Gäste: Dokumenttyp und Briefpapier gehören der Eigentümerin (Issue #582)
+    if kontext.membership.is_guest or motion.is_external_for(kontext.membership):
         return aenderungen
     # Nur übernehmen, wenn mitgeschickt: Der Editor sendet die beim Anlegen erfasste Zusammenfassung nicht mit (#183)
     if "summary" in inhalt:
@@ -238,9 +259,11 @@ def _meta_pruefen(kontext: Kontext, motion: Motion) -> None:
 def speichern(kontext: Kontext) -> HandlerResult:
     """
     Titel, Zusammenfassung, Dokumenttyp, Briefpapier und Text speichern; geschrieben werden nur die mitgeschickten
-    Felder. Schreibstufe im Editor nötig (``editor_access_level``, mit Status-Sperre).
+    Felder. Schreibstufe im Editor nötig (``editor_access_level``, mit Status-Sperre). Mitglieder anderer
+    Organisationen mit der Stufe „Bearbeiten“ speichern Titel und Text eines Dokuments, das mit ihrer Organisation geteilt
+    ist (Issue #582).
     """
-    motion = dokument(kontext)
+    motion = zugaengliches_dokument(kontext)
     if not _schreibstufe(motion, kontext.membership):
         raise CommandError.of(403, "keine-berechtigung", KEINE_BERECHTIGUNG)
     aenderungen = _aenderungen(kontext, motion)

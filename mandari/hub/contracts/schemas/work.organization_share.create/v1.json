@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mandari:command:work.organization_share.create:v1",
   "title": "Mit einer anderen Organisation teilen",
-  "description": "Gibt ein Dokument oder einen Ordner der Organisation einer anderen Organisation zum Lesen frei (Issue #582). Genau eines von document und folder. Empfänger ist eine Organisation derselben Partei (organization, aus der Suche im Teilen-Dialog) oder eine ausdrücklich über ihren Kurznamen benannte Organisation (short_name, etwa ein Koalitionspartner); genau eines von beiden. Besteht die Freigabe schon, ändert der Befehl Ablauf und Herunterladen. Ein privates Dokument wird nur mit make_shared auf „Geteilt“ gestellt, sonst 422. Höchstens 50 neue Freigaben je Organisation in 24 Stunden. Nötig ist das Recht zum Teilen am Dokument bzw. die Verwaltung des Ordners; „Nichtöffentliche Vorgänge“ lassen sich nie teilen. Die empfangende Organisation wird informiert (Mitglieder mit „Dokumente teilen“ und „Gastzugänge und Freigaben verwalten“). Recht in der Organisation: Dokumente teilen. Handler: apps.work.",
+  "description": "Gibt ein Dokument oder einen Ordner der Organisation einer anderen Organisation frei, zum Lesen, Kommentieren oder Bearbeiten (Issue #582). Genau eines von document und folder. Empfänger ist eine Organisation derselben Partei (organization, aus der Suche im Teilen-Dialog) oder eine ausdrücklich über ihren Kurznamen benannte Organisation (short_name, etwa ein Koalitionspartner); genau eines von beiden. Besteht die Freigabe schon, ändert der Befehl Stufe, Ablauf und Herunterladen; eine niedrigere Stufe gilt sofort, auch in offenen Bearbeitungen. Ein privates Dokument wird nur mit make_shared auf „Geteilt“ gestellt, sonst 422. Höchstens 50 neue Freigaben je Organisation in 24 Stunden. Nötig ist das Recht zum Teilen am Dokument bzw. die Verwaltung des Ordners; „Nichtöffentliche Vorgänge“ lassen sich nie teilen. Die empfangende Organisation wird informiert (Mitglieder mit „Dokumente teilen“ und „Gastzugänge und Freigaben verwalten“). Recht in der Organisation: Dokumente teilen. Handler: apps.work.",
   "x-kind": "command",
   "x-owner": "apps.work",
   "x-visibility": "intern",
@@ -34,6 +34,16 @@
       "type": "string",
       "maxLength": 100
     },
+    "level": {
+      "title": "Stufe",
+      "description": "view (Lesen), comment (Kommentieren: Kommentare und Änderungsvorschläge; nicht, solange die eigene Organisation Kommentare Ende-zu-Ende verschlüsselt) oder edit (Bearbeiten: Titel und Text, auch gemeinsam live). Mitglieder der empfangenden Organisation erhalten höchstens, was ihre Rolle dort für Dokumente erlaubt. Ohne Angabe: neu Lesen, bestehend unverändert.",
+      "type": "string",
+      "enum": [
+        "view",
+        "comment",
+        "edit"
+      ]
+    },
     "expires_on": {
       "title": "Gilt bis",
       "description": "Letzter Tag der Freigabe; null oder ohne Angabe ohne Ablauf.",
@@ -62,6 +72,7 @@
     {
       "folder": "5b2d7c1e-8f3a-4e9b-a4c6-1d2e3f4a5b6c",
       "short_name": "partner-fraktion",
+      "level": "edit",
       "expires_on": "2027-03-31",
       "allow_download": false
     }

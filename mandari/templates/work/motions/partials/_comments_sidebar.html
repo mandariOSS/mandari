@@ -6,7 +6,7 @@
         <h3 class="font-medium text-gray-900 dark:text-white flex items-center gap-2">
             <i data-lucide="message-square" class="w-4 h-4"></i>
             Kommentare
-            <span class="text-sm font-normal text-gray-500">({{ comments.count }})</span>
+            <span class="text-sm font-normal text-gray-500">({{ comments|length }})</span>
         </h3>
         <button type="button"
                 @click="showResolvedComments = !showResolvedComments"
@@ -40,6 +40,7 @@
                     <span class="text-xs font-medium text-gray-900 dark:text-white">
                         {{ comment.author|member_name }}
                     </span>
+                    {% if comment.extern_org %}<span class="text-xs text-gray-600 dark:text-gray-400">Extern · {{ comment.extern_org.name }}{% if kommentare_e2e %} · nicht Ende-zu-Ende verschlüsselt{% endif %}</span>{% endif %}
                     <span class="text-xs text-gray-500">·</span>
                     <span class="text-xs text-gray-500">{{ comment.created_at|timesince }}</span>
                     {% if comment.is_resolved %}
@@ -66,7 +67,7 @@
 
                 <!-- Actions -->
                 <div class="flex items-center gap-2 mt-2 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100 transition-opacity">
-                    {% if not comment.is_resolved %}
+                    {% if not comment.is_resolved and can_comment %}
                     <button type="button"
                             @click.stop="replyToComment('{{ comment.id }}')"
                             class="text-xs text-gray-500 hover:text-primary-600 flex items-center gap-1">
@@ -75,7 +76,7 @@
                     </button>
                     {% endif %}
                     {% if not comment.is_resolved %}
-                    {% if comment.author == membership or membership|has_perm:"motions.edit_all" %}
+                    {% if comment.author == membership or membership|has_perm:"motions.edit_all" and not ist_extern %}
                     <form method="post"
                           action="{% url 'work:document_comment_resolve' org_slug=organization.slug motion_id=motion.id comment_id=comment.id %}"
                           @click.stop
@@ -106,6 +107,7 @@
                                 <span class="text-xs font-medium text-gray-900 dark:text-white">
                                     {{ reply.author|member_name }}
                                 </span>
+                                {% if reply.extern_org %}<span class="text-xs text-gray-600 dark:text-gray-400">Extern · {{ reply.extern_org.name }}{% if kommentare_e2e %} · nicht Ende-zu-Ende verschlüsselt{% endif %}</span>{% endif %}
                                 <span class="text-xs text-gray-500">{{ reply.created_at|timesince }}</span>
                             </div>
                             {% if reply.ist_verschluesselt %}
@@ -161,6 +163,14 @@
         {% endfor %}
     </div>
 
+    {% if ist_extern and not can_comment %}
+    {% else %}
+    {% if ist_extern and kommentare_e2e %}
+    {# Mitglieder anderer Organisationen, wenn die Eigentümerin Kommentare Ende-zu-Ende verschlüsselt (Issue #582) #}
+    <p class="border-t border-gray-200 dark:border-gray-700 px-4 pt-3 text-xs text-gray-600 dark:text-gray-400" data-testid="kommentar-unverschluesselt">
+        {{ eigentuemerin.name }} verschlüsselt Kommentare Ende-zu-Ende. Ihre Kommentare sind es nicht und dort so gekennzeichnet; verschlüsselte Kommentare von {{ eigentuemerin.name }} sehen Sie nicht.
+    </p>
+    {% endif %}
     <!-- New Comment Form -->
     <div class="border-t border-gray-200 dark:border-gray-700 p-4">
         <form @submit.prevent="submitComment()" class="space-y-3">
@@ -195,4 +205,5 @@
             </div>
         </form>
     </div>
+    {% endif %}
 </div>

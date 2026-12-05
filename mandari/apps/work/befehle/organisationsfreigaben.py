@@ -3,7 +3,8 @@
 Dokumente und Ordner mit anderen Organisationen teilen (Issue #582, ``docs/adr/20261203-freigabe-an-organisationen.md``).
 
 - ``work.organization_share.create``: Dokument oder Ordner einer Organisation derselben Partei oder einer über ihren
-  Kurznamen benannten Organisation zum Lesen freigeben (bestehende Freigabe: Ablauf und Herunterladen ändern).
+  Kurznamen benannten Organisation freigeben, zum Lesen, Kommentieren oder Bearbeiten (bestehende Freigabe: Stufe,
+  Ablauf und Herunterladen ändern; eine niedrigere Stufe gilt sofort, auch in offenen Bearbeitungen).
 - ``work.organization_share.revoke``: Freigabe entziehen (Eigentümerin).
 - ``work.organization_share.decline``: eingehende Freigabe entfernen (empfangende Organisation).
 
@@ -52,6 +53,7 @@ ZU_VIELE: Final = (
     "Ihre Organisation hat heute schon sehr viele Freigaben angelegt. Bitte versuchen Sie es morgen erneut."
 )
 FREIGABE_UNBEKANNT: Final = "Die Freigabe ist nicht bekannt."
+STUFE_UNBEKANNT: Final = "Bitte wählen Sie Lesen, Kommentieren oder Bearbeiten."
 
 
 def _empfaenger(kontext: Kontext) -> Any:
@@ -104,12 +106,21 @@ def _ziel(kontext: Kontext) -> tuple[Any, Any]:
     return None, ordner
 
 
+def _stufe(kontext: Kontext) -> str:
+    """Stufe der Freigabe; ohne Angabe Lesen (der Vertrag lässt nur ``view``, ``comment`` und ``edit`` zu)."""
+    stufe = str(kontext.inhalt.get("level") or "view")
+    if stufe not in OrganizationShare.LEVELS:
+        raise CommandError.rule(STUFE_UNBEKANNT, "level")
+    return stufe
+
+
 @befehl(ANLEGEN, recht=dienst.TEILEN)
 def anlegen(kontext: Kontext) -> HandlerResult:
-    """Dokument oder Ordner mit einer anderen Organisation teilen (Lesen); bestehende Freigabe ändern."""
+    """Dokument oder Ordner mit einer anderen Organisation teilen (Lesen, Kommentieren, Bearbeiten); bestehende ändern."""
     motion, ordner = _ziel(kontext)
     empfaenger = _empfaenger(kontext)
     ablauf = _ablauf(kontext)
+    stufe = _stufe(kontext)
 
     if motion is not None and motion.visibility == "private":
         # Privat heißt privat: Wer ein privates Dokument teilt, stellt es ausdrücklich auf „Geteilt“ (das öffnet es auch
@@ -133,18 +144,23 @@ def anlegen(kontext: Kontext) -> HandlerResult:
             motion=motion,
             folder=ordner,
             recipient=empfaenger,
-            level="view",
+            level=stufe,
             allow_download=bool(kontext.inhalt.get("allow_download", True)),
             expires_at=ablauf,
             created_by=kontext.membership,
         )
         freigabe.save()
         kontext.protokoll("create", freigabe, **dienst.angaben(freigabe))
-        dienst.spiegel(freigabe, "create")
+        # Die empfangende Organisation sieht im eigenen Protokoll, welche Stufe sie bekommen hat
+        dienst.spiegel(freigabe, "create", stufe=freigabe.level)
         benachrichtigen(lambda: dienst.benachrichtigen(freigabe))
         return kontext.quittung(freigabe, recipient=str(empfaenger.pk), created=True)
 
     felder = []
+    if "level" in kontext.inhalt and freigabe.level != stufe:
+        # Herabgestuft gilt sofort: Das Signal lässt offene Bearbeitungen ihre Stufe neu bestimmen (freigaben.py)
+        freigabe.level = stufe
+        felder.append("level")
     if "expires_on" in kontext.inhalt:
         freigabe.expires_at = ablauf
         felder.append("expires_at")

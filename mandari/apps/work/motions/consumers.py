@@ -151,6 +151,12 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
         self.user = None
         self.user_info = None
         self.membership_id = None
+        # Organisation der Mitgliedschaft, mit der die Person bearbeitet: die Eigentümerin oder – über eine Freigabe
+        # an ihre Organisation – eine andere (Issue #582); in ihrem Namen sichert die Verbindung
+        self.organisation_id = None
+        # Zeitpunkt (time.monotonic), zu dem eine Freigabe an eine andere Organisation abläuft: dann prüft die Verbindung
+        # bei der nächsten Nachricht sofort nach, nicht erst nach ACCESS_RECHECK_INTERVAL_SECONDS
+        self._ablauf_um = None
         self._counted = False
         self._save_counter = 0
         # Nach einer Reload-Aufforderung ist der Stand dieser Verbindung veraltet:
@@ -315,7 +321,9 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
         Zugriff spätestens nach ``ACCESS_RECHECK_INTERVAL_SECONDS`` nachprüfen (Issue #582), für Schreibende wie
         Lesende. Fängt Entzüge auf, deren Nachricht die Verbindung nicht erreicht hat. ``False``: Zugriff entzogen.
         """
-        if time.monotonic() - self._zugriff_geprueft_um >= ACCESS_RECHECK_INTERVAL_SECONDS:
+        jetzt = time.monotonic()
+        abgelaufen = self._ablauf_um is not None and jetzt >= self._ablauf_um
+        if abgelaufen or jetzt - self._zugriff_geprueft_um >= ACCESS_RECHECK_INTERVAL_SECONDS:
             await self._zugriff_neu_pruefen()
         return not self.entzogen
 
@@ -407,7 +415,15 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
 
     @database_sync_to_async
     def _check_access(self):
-        """Check document access. Returns (access_level, membership_id) or (None, None)."""
+        """
+        Zugriff prüfen: (Stufe, Mitgliedschaft) oder (None, None).
+
+        Bearbeitet wird mit der Mitgliedschaft der Person in der Eigentümerin oder – über eine Freigabe an ihre
+        Organisation, Issue #582 – mit einer Mitgliedschaft in einer anderen Organisation; gilt beides, die höhere
+        Stufe (bei Gleichstand die Eigentümerin). Läuft die Freigabe ab, merkt sich die Verbindung den Zeitpunkt.
+        """
+        from django.utils import timezone
+
         from apps.tenants.models import Membership
 
         from .models import Motion
@@ -417,17 +433,16 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
         except Motion.DoesNotExist:
             return None, None
 
-        try:
-            # Auch ein deaktiviertes Konto beendet den Zugriff (Stand aus der Datenbank, nicht aus der Sitzung)
-            membership = Membership.objects.get(
-                user=self.user,
-                organization=motion.organization,
-                is_active=True,
-                user__is_active=True,
-                # Gesperrte oder beendete Organisation: wie über HTTP kein Zugriff mehr
-                organization__is_active=True,
-            )
-        except Membership.DoesNotExist:
+        # Auch ein deaktiviertes Konto beendet den Zugriff (Stand aus der Datenbank, nicht aus der Sitzung); gesperrte
+        # oder beendete Organisationen wie über HTTP nicht
+        aktive = Membership.objects.filter(
+            user=self.user, is_active=True, user__is_active=True, organization__is_active=True
+        ).select_related("organization")
+        eigene = aktive.filter(organization_id=motion.organization_id).first()
+        # Andere Organisationen nur ohne Gast-Zugang (Gäste erreichen über Freigaben an ihre Organisation nichts)
+        kandidaten = [eigene] if eigene is not None else []
+        kandidaten += list(aktive.exclude(organization_id=motion.organization_id).filter(is_guest=False))
+        if not kandidaten:
             return None, None
 
         from apps.accounts.websocket import requirement_open, session_valid
@@ -443,14 +458,26 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
 
         # Zentrale Stufenlogik (Motion.get_collab_access_level):
         # can_edit/can_comment berücksichtigen Autor, Berechtigungen UND
-        # Share-Level (inkl. Gast-/Ordner-Freigaben) als Obergrenze - sonst
+        # Share-Level (inkl. Gast-/Ordner-Freigaben und Freigaben an Organisationen) als Obergrenze - sonst
         # könnten per Freigabe Bearbeitungsberechtigte im Kollab-Modus
         # schreiben, ohne dass gespeichert wird. Zusätzlich greift die
         # Status-Sperre (gesperrte Status frieren die Bearbeitung ein,
         # motions.edit_all darf trotzdem) - dieselbe Logik wie im HTTP-Editor.
-        level = motion.get_collab_access_level(membership)
-        if level is None:
+        beste = None
+        for membership in kandidaten:
+            level = motion.get_collab_access_level(membership)
+            if level is not None and (beste is None or ACCESS_RANK[level] > ACCESS_RANK[beste[0]]):
+                beste = (level, membership)
+        if beste is None:
             return None, None
+        level, membership = beste
+        self.organisation_id = membership.organization_id
+        self._ablauf_um = None
+        if motion.is_external_for(membership):
+            ablaeufe = [share.expires_at for share in motion._external_shares(membership) if share.expires_at]
+            if ablaeufe:
+                rest = (min(ablaeufe) - timezone.now()).total_seconds()
+                self._ablauf_um = time.monotonic() + max(rest, 0.0)
         return level, membership.id
 
     @database_sync_to_async
@@ -534,7 +561,10 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
 
         from .models import Motion
 
-        organisation = Motion.objects.filter(id=self.document_id).values_list("organization_id", flat=True).first()
+        if not Motion.objects.filter(id=self.document_id).exists():
+            return None
+        # Im Namen der Organisation, mit deren Mitgliedschaft die Person bearbeitet (auch über eine Freigabe, #582)
+        organisation = self.organisation_id
         if organisation is None:
             return None
         ergebnis = befehle.ausfuehren_fuer(
