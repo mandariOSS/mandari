@@ -27,6 +27,14 @@ zuerst öffentlich gesperrt, nach einer Frist gelöscht.
   Kopie und den extrahierten Text. Der Datensatz bleibt als Tombstone (Name, Adresse, Fingerabdruck).
   Lässt sich die Quelle vor dem Löschen nicht befragen (Fehler, robots.txt, Schonung), warten wir bis
   zu ``FILE_PURGE_CONFIRM_GRACE_DAYS`` (Standard 7) Tage und löschen danach ohne Rückfrage.
+* **Ereignisse:** Sperren, Entsperren, neuer Inhalt, neue Prüfsumme und Löschen nach Frist melden
+  ``ris.file.changed`` mit ``change: enriched`` (``hub.ris.anreicherung``, Issue #1229), **in derselben
+  Transaktion** wie die Änderung des Bestands (Issue #527). Daraus bauen die Abonnements ``suchindex`` und
+  ``vektorindex`` die Datei, ihren Vorgang und dessen übrige Dateien aus dem Bestand neu: Eine gesperrte Datei fällt
+  aus Suche und Vektorindex, eine entsperrte kommt zurück, ein ersetzter Inhalt nimmt den alten Text heraus. Ein
+  Abbruch zwischen Änderung und Meldung (Neustart, Speichergrenze) hinterlässt so keine Sperre ohne Ereignis; der
+  nächste Lauf sähe sie nicht mehr als neu. Scheitert nur das Schreiben des Ereignisses, gilt die Änderung trotzdem
+  (eigener Sicherungspunkt, Fehler im Protokoll): Eine Sperre geht vor, das Bürgerportal liest sie aus dem Bestand.
 
 Abgefragt werden nur Quellen, die nicht in Schonung sind und Dateiabrufe zulassen; die robots.txt der
 Quelle ist verbindlich (``services/file_robots.py`` mit der gemeinsamen Auswertung aus ``services/robots.py``,
@@ -169,18 +177,21 @@ def mark_missing(file_obj: Any, now: datetime) -> bool:
     """Download-Adresse liefert 404/410: sperren (einmalig) und aus Suche und Zusammenfassung nehmen."""
     from ..models import OParlFile
 
-    marked = OParlFile.objects.filter(pk=file_obj.pk, source_missing_since__isnull=True).update(
-        source_missing_since=now, source_checked_at=now
-    )
-    if not marked:
-        OParlFile.objects.filter(pk=file_obj.pk).update(source_checked_at=now)
+    with transaction.atomic():
+        marked = OParlFile.objects.filter(pk=file_obj.pk, source_missing_since__isnull=True).update(
+            source_missing_since=now, source_checked_at=now
+        )
+        if not marked:
+            OParlFile.objects.filter(pk=file_obj.pk).update(source_checked_at=now)
+        if marked:
+            _forget_summary(file_obj)
+            # Gesperrt: Die Ausgabe nennt keinen Text mehr (Issue #1229), die Abonnements nehmen die Datei aus Suche
+            # und Vektorindex (Issue #527). In der Transaktion der Sperre: Der nächste Lauf sähe sie nicht mehr als neu
+            anreicherung.files([file_obj.pk])
     file_obj.source_missing_since = file_obj.source_missing_since or now
     file_obj.source_checked_at = now
     if marked:
         _drop_from_index(file_obj)
-        _forget_summary(file_obj)
-        # Gesperrt: Die Ausgabe nennt keinen Text mehr (Issue #1229)
-        anreicherung.files([file_obj.pk])
         logger.info("Dokument %s: Quelle liefert es nicht mehr, gesperrt", file_obj.pk)
     return bool(marked)
 
@@ -200,10 +211,11 @@ def mark_present(file_obj: Any, now: datetime) -> None:
         file_obj.text_extraction_status = "pending"
         fields += ["content_purged_at", "text_extraction_status", "updated_at"]
     if was_missing:
-        # Speichern über das Modell: die Signale nehmen das Dokument wieder in die Suche auf
-        file_obj.save(update_fields=fields)
-        # Entsperrt: Die Ausgabe nennt den Text wieder (Issue #1229)
-        anreicherung.files([file_obj.pk])
+        with transaction.atomic():
+            # Speichern über das Modell: die Signale nehmen das Dokument wieder in die Suche auf (alter Weg)
+            file_obj.save(update_fields=fields)
+            # Entsperrt: Die Ausgabe nennt den Text wieder (Issue #1229), die Abonnements nehmen die Datei wieder auf
+            anreicherung.files([file_obj.pk])
         logger.info("Dokument %s: Quelle liefert es wieder, Sperre aufgehoben", file_obj.pk)
     else:
         OParlFile.objects.filter(pk=file_obj.pk).update(source_checked_at=now)
@@ -246,11 +258,13 @@ def replace_content(file_obj: Any, source: IO[bytes], sha256: str, content_type:
     file_obj.source_checked_at = now
     file_obj.source_missing_since = None
     fields = ["sha256_hash", "source_checked_at", "source_missing_since", "updated_at", *_reset_text(file_obj)]
-    # Über das Modell speichern: das Signal nimmt den alten Text aus dem Suchindex
-    file_obj.save(update_fields=fields)
-    _forget_summary(file_obj)
-    # Prüfsumme, Text und Seitenzahl der Ausgabe ändern sich (Issue #1229)
-    anreicherung.files([file_obj.pk])
+    with transaction.atomic():
+        # Über das Modell speichern: das Signal nimmt den alten Text aus dem Suchindex (alter Weg)
+        file_obj.save(update_fields=fields)
+        _forget_summary(file_obj)
+        # Prüfsumme, Text und Seitenzahl der Ausgabe ändern sich (Issue #1229); die Abonnements nehmen den alten Text
+        # aus Suche und Vektorindex (Issue #527)
+        anreicherung.files([file_obj.pk])
     logger.info("Dokument %s: Inhalt in der Quelle geändert, Kopie und Text ersetzt", file_obj.pk)
 
 
@@ -460,8 +474,9 @@ def verify(file_obj: Any, client: httpx.Client, *, now: datetime | None = None, 
         ):
             # Nichts von uns, das veraltet sein könnte: den Fingerabdruck merken, den Inhalt ablegen
             file_obj.sha256_hash = sha256
-            file_obj.save(update_fields=["sha256_hash"])
-            anreicherung.files([file_obj.pk])
+            with transaction.atomic():
+                file_obj.save(update_fields=["sha256_hash"])
+                anreicherung.files([file_obj.pk])
             mark_present(file_obj, now)
             _store_found(file_obj, tmp, content_type.split(";")[0].strip())
             return UNCHANGED
@@ -696,7 +711,12 @@ def sample_heads(
 
 
 def restore_reappeared() -> int:
-    """Nach dem Löschen wieder freigegebene Dokumente (Quelle hebt die Löschung auf): Text neu erkennen."""
+    """
+    Nach dem Löschen wieder freigegebene Dokumente (Quelle hebt die Löschung auf): Text neu erkennen.
+
+    Ohne Ereignis: Ausgabe und Suchindex ändern sich erst mit dem neu erkannten Text, und den meldet die Erkennung
+    (``ris.file.text_extracted``, ``ris.file.changed`` mit ``enriched``).
+    """
     from ..models import OParlFile
 
     return OParlFile.objects.filter(
@@ -713,19 +733,20 @@ def _purge(file_obj: Any, now: datetime, results: Counter[str]) -> None:
         # Referenz freigeben: der Inhalt verschwindet, sobald ihn keine andere Datei mehr braucht
         file_store.release(file_obj)
         results["copies"] += 1
-    OParlFile.objects.filter(pk=file_obj.pk).update(
-        text_content=None,
-        page_count=None,
-        text_extraction_status="skipped",
-        text_extraction_error="Von der Quelle entfernt, Kopie und Text gelöscht",
-        local_path=None,
-        local_size=None,
-        local_status="none",
-        content_purged_at=now,
-    )
-    _forget_summary(file_obj)
-    # Ohne Seitenzahl in der Ausgabe (Issue #1229)
-    anreicherung.files([file_obj.pk])
+    with transaction.atomic():
+        OParlFile.objects.filter(pk=file_obj.pk).update(
+            text_content=None,
+            page_count=None,
+            text_extraction_status="skipped",
+            text_extraction_error="Von der Quelle entfernt, Kopie und Text gelöscht",
+            local_path=None,
+            local_size=None,
+            local_status="none",
+            content_purged_at=now,
+        )
+        _forget_summary(file_obj)
+        # Ohne Seitenzahl in der Ausgabe (Issue #1229)
+        anreicherung.files([file_obj.pk])
     results["purged"] += 1
 
 
