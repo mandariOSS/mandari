@@ -2,8 +2,8 @@
 """
 Beispiel einer eigenen Anwendung auf der Schnittstelle von mandari (Issue #1591): eine kleine Fraktions-App.
 
-Sie meldet Personen über mandari an (OpenID Connect, Code-Ablauf mit PKCE), zeigt ihre Organisationen in Work und
-ihre offenen Aufgaben und hakt eine Aufgabe per Befehl ab. Sie nutzt nur die Schnittstelle, die jede Installation
+Sie meldet Personen über mandari an (OpenID Connect, Code-Ablauf mit PKCE), zeigt ihre Organisationen in Work, ihre
+offenen Aufgaben, die nächsten Fraktionssitzungen und Termine und hakt eine Aufgabe per Befehl ab. Sie nutzt nur die Schnittstelle, die jede Installation
 beschreibt (``/api/openapi.json``), und nur die Standardbibliothek von Python (3.12 oder neuer).
 
 Start::
@@ -45,6 +45,7 @@ import urllib.parse
 import urllib.request
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime
 from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -55,6 +56,8 @@ from typing import Any, Final
 OPERATIONEN: Final = {
     "organisationen": ("get", "/api/mandari/v1/work/", "work:lesen"),
     "aufgaben": ("get", "/api/mandari/v1/work/{organisation}/aufgaben/", "work:lesen"),
+    "fraktionssitzungen": ("get", "/api/mandari/v1/work/{organisation}/fraktionssitzungen/", "work:lesen"),
+    "termine": ("get", "/api/mandari/v1/work/{organisation}/termine/", "work:lesen"),
     # change_status statt toggle_completion: Ein zweiter Klick öffnet die Aufgabe nicht wieder
     "erledigen": ("post", "/api/mandari/v1/work/{mandant}/befehle/work.task.change_status/v1", "work:schreiben"),
 }
@@ -316,6 +319,16 @@ class Mandari:
         methode, url = self._adresse("aufgaben", organisation=organisation)
         return list(self.aufruf(sitzung, methode, f"{url}?meine=true")["data"])
 
+    def fraktionssitzungen(self, sitzung: Sitzung, organisation: str, anzahl: int = 3) -> list[dict[str, Any]]:
+        """Die nächsten Fraktionssitzungen (ab heute); die Tagesordnung steht unter ``adresse`` jeder Sitzung."""
+        methode, url = self._adresse("fraktionssitzungen", organisation=organisation)
+        return list(self.aufruf(sitzung, methode, f"{url}?zeitraum=kommende&limit={anzahl}")["data"])
+
+    def termine(self, sitzung: Sitzung, organisation: str, anzahl: int = 5) -> list[dict[str, Any]]:
+        """Die nächsten Termine (ab heute) mit der eigenen Antwort auf die Einladung."""
+        methode, url = self._adresse("termine", organisation=organisation)
+        return list(self.aufruf(sitzung, methode, f"{url}?limit={anzahl}")["data"])
+
     def erledigen(self, sitzung: Sitzung, organisation: str, aufgabe: str) -> dict[str, Any]:
         methode, url = self._adresse("erledigen", mandant=organisation)
         # Ein neuer Schlüssel je Absicht; eine Wiederholung nach einem Netzfehler nähme denselben
@@ -335,6 +348,14 @@ li{{margin:.4rem 0}}button{{font:inherit}}.hinweis{{color:#4b5563;font-size:.9re
 
 def _e(text: Any) -> str:
     return html.escape(str(text), quote=True)
+
+
+def _zeit(wert: str) -> str:
+    """Zeitpunkt der Schnittstelle (ISO 8601 mit Zeitzone) als „14.12.2026 18:00“ in der Zeitzone der Installation."""
+    try:
+        return datetime.fromisoformat(wert).strftime("%d.%m.%Y %H:%M")
+    except (TypeError, ValueError):
+        return str(wert)
 
 
 class App:
@@ -378,31 +399,63 @@ class App:
         teile = [hinweis, f"<p>Angemeldet als {_e(sitzung.name)}.</p>"]
         for organisation in self.mandari.organisationen(sitzung):
             teile.append(f"<h2>{_e(organisation['name'])}</h2>")
-            if "tasks.view" not in organisation["rechte"]:
+            # Jede Abfrage nur mit dem Recht, das auch die Seite in Work verlangt (sonst 403)
+            if "tasks.view" in organisation["rechte"]:
+                teile.append(self._aufgaben(sitzung, organisation))
+            else:
                 teile.append('<p class="hinweis">Keine Aufgaben sichtbar.</p>')
-                continue
-            aufgaben = self.mandari.aufgaben(sitzung, organisation["kurzname"])
-            if not aufgaben:
-                teile.append('<p class="hinweis">Keine offenen Aufgaben.</p>')
-            teile.append("<ul>")
-            for aufgabe in aufgaben:
-                frist = f" (fällig {_e(aufgabe['faellig_am'])})" if aufgabe.get("faellig_am") else ""
-                knopf = ""
-                if self.e.darf_schreiben:
-                    knopf = (
-                        '<form method="post" action="/erledigen" style="display:inline">'
-                        f'<input type="hidden" name="csrf" value="{_e(sitzung.csrf)}">'
-                        f'<input type="hidden" name="organisation" value="{_e(organisation["kurzname"])}">'
-                        f'<input type="hidden" name="aufgabe" value="{_e(aufgabe["id"])}">'
-                        f'<button type="submit">Erledigt<span hidden>: {_e(aufgabe["titel"])}</span></button></form>'
-                    )
-                teile.append(f"<li>{_e(aufgabe['titel'])}{frist} {knopf}</li>")
-            teile.append("</ul>")
+            if "faction.view_public" in organisation["rechte"]:
+                teile.append(self._sitzungen(sitzung, organisation))
+            if "meetings.view" in organisation["rechte"]:
+                teile.append(self._termine(sitzung, organisation))
         teile.append(
             '<form method="post" action="/abmelden">'
             f'<input type="hidden" name="csrf" value="{_e(sitzung.csrf)}"><button type="submit">Abmelden</button></form>'
         )
         return SEITE.format(inhalt="".join(teile))
+
+    def _aufgaben(self, sitzung: Sitzung, organisation: dict[str, Any]) -> str:
+        teile = ["<h3>Offene Aufgaben</h3>"]
+        aufgaben = self.mandari.aufgaben(sitzung, organisation["kurzname"])
+        if not aufgaben:
+            teile.append('<p class="hinweis">Keine offenen Aufgaben.</p>')
+            return "".join(teile)
+        teile.append("<ul>")
+        for aufgabe in aufgaben:
+            frist = f" (fällig {_e(aufgabe['faellig_am'])})" if aufgabe.get("faellig_am") else ""
+            knopf = ""
+            if self.e.darf_schreiben:
+                knopf = (
+                    '<form method="post" action="/erledigen" style="display:inline">'
+                    f'<input type="hidden" name="csrf" value="{_e(sitzung.csrf)}">'
+                    f'<input type="hidden" name="organisation" value="{_e(organisation["kurzname"])}">'
+                    f'<input type="hidden" name="aufgabe" value="{_e(aufgabe["id"])}">'
+                    f'<button type="submit">Erledigt<span hidden>: {_e(aufgabe["titel"])}</span></button></form>'
+                )
+            teile.append(f"<li>{_e(aufgabe['titel'])}{frist} {knopf}</li>")
+        teile.append("</ul>")
+        return "".join(teile)
+
+    def _sitzungen(self, sitzung: Sitzung, organisation: dict[str, Any]) -> str:
+        sitzungen = self.mandari.fraktionssitzungen(sitzung, organisation["kurzname"])
+        if not sitzungen:
+            return '<h3>Nächste Fraktionssitzungen</h3><p class="hinweis">Keine kommenden Sitzungen.</p>'
+        zeilen = []
+        for eintrag in sitzungen:
+            entfaellt = " (entfällt)" if eintrag.get("abgesagt") else ""
+            ort = f", {_e(eintrag['ort'])}" if eintrag.get("ort") else ""
+            zeilen.append(f"<li>{_e(_zeit(eintrag['beginn']))}: {_e(eintrag['titel'])}{ort}{entfaellt}</li>")
+        return f"<h3>Nächste Fraktionssitzungen</h3><ul>{''.join(zeilen)}</ul>"
+
+    def _termine(self, sitzung: Sitzung, organisation: dict[str, Any]) -> str:
+        termine = self.mandari.termine(sitzung, organisation["kurzname"])
+        if not termine:
+            return '<h3>Nächste Termine</h3><p class="hinweis">Keine kommenden Termine.</p>'
+        zeilen = []
+        for eintrag in termine:
+            antwort = f" ({_e(eintrag['meine_antwort'])})" if eintrag.get("meine_antwort") else ""
+            zeilen.append(f"<li>{_e(_zeit(eintrag['beginn']))}: {_e(eintrag['titel'])}{antwort}</li>")
+        return f"<h3>Nächste Termine</h3><ul>{''.join(zeilen)}</ul>"
 
 
 class Anfrage(BaseHTTPRequestHandler):

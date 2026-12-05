@@ -11,25 +11,40 @@ Scope ``work:schreiben``). Gelesen wird hier, unter demselben Präfix:
   (``tasks.selectors.visible_tasks``, mit ``meine=true`` nur eigene, zugewiesene und geteilte), ohne Nichtöffentliches
   (:data:`NICHTOEFFENTLICH`): Aufgaben aus nichtöffentlichen TOPs einer Fraktions- oder Ratssitzung und aus
   Protokolleinträgen eines nichtöffentlichen TOPs oder ohne TOP. Nichtöffentliches gehört nie zu ``work:lesen``.
+- ``GET …/{organisation}/antraege/`` und ``…/antraege/{id}/``: Anträge, Anfragen und weitere Dokumente, die die Person
+  sehen darf (``Motion.visible_to``, Recht „Anträge anzeigen“), ohne den Ordner „Nichtöffentliche Vorgänge“, auch
+  nicht für Vereidigte. Der Einzelabruf liefert den Inhalt (Editor-HTML, bereinigt wie im Editor).
+- ``GET …/{organisation}/fraktionssitzungen/`` und ``…/fraktionssitzungen/{id}/``: Fraktionssitzungen, die die Person
+  sehen darf (``sitzungsarten.sichtbar_fuer``, Recht „Öffentlichen Teil der Fraktionssitzung anzeigen“); der
+  Einzelabruf mit der Tagesordnung, nur angenommene, öffentliche TOPs ohne Bezug zu einem nichtöffentlichen TOP des
+  RIS. Nichtöffentliche TOPs fehlen ganz, auch als Platzhalter; Notizen, Protokoll und Beschlüsse gehören nicht dazu.
+- ``GET …/{organisation}/termine/`` und ``…/termine/{id}/``: eigene Termine der Organisation, die die Person sehen
+  darf (``termine.sichtbare``, Recht „Öffentliche Sitzungen anzeigen“ wie der Kalender), mit ihrer Antwort auf die
+  Einladung; die verknüpfte Fraktionssitzung nur, wenn sie die Person sehen darf.
+
+Inhalte, die die Organisation auf dem Server verschlüsselt (#1695), kommen entschlüsselt wie in der Oberfläche.
+Ende-zu-Ende verschlüsselte Inhalte (#1697, Kommentare) gehören zu keiner Abfrage; der Server kann sie nicht lesen.
+Gäste sehen über die Abfragen nichts außer ihren Organisationen (wie in der Oberfläche nur die Gastübersicht).
 
 Anmeldung nur mit einem Access-Token des OpenID-Connect-Anbieters im Namen einer Person mit dem Scope ``work:lesen``;
 eine Anwendung, die auch schreibt, fordert beide Scopes an (``work:schreiben`` öffnet nur die Befehle). Reihenfolge der Prüfungen und
 Antworten wie bei den Befehlen (RFC 9457): ungültiges Token 401, Dienst-Token oder fehlender Scope 403, Grenze der
 Anwendung 429, unbekannte Organisation 404, Anwendung einer anderen Organisation, keine aktive Mitgliedschaft oder
-fehlendes Recht 403. Ein Token darf nie mehr als die Person. Jeder Aufruf steht im Prüfprotokoll je Token.
-
-Weitere Abfragen (Anträge, Fraktionssitzungen, Termine) kommen mit der Abfrage-Schicht der Befehlsschicht (#1588).
+fehlendes Recht 403; ein Eintrag, den es nicht gibt oder den die Person nicht sehen darf, 404. Listen kommen in Seiten
+(``limit``, ``offset``, höchstens die Grenze der Anwendung). Ein Token darf nie mehr als die Person. Jeder Aufruf
+steht im Prüfprotokoll je Token.
 """
 
 from __future__ import annotations
 
 import copy
-from datetime import date, datetime
-from typing import Annotated, Any, Final, cast
+from datetime import date, datetime, time, timedelta
+from typing import Annotated, Any, Final, Literal, cast
 from uuid import UUID
 
 from django.db.models import Exists, OuterRef, Q
 from django.http import HttpRequest
+from django.utils import timezone
 from ninja import Field, NinjaAPI, Query, Router, Schema
 from ninja.security.base import AuthBase
 
@@ -45,6 +60,10 @@ REALM: Final = "mandari"
 SCOPES: Final = (catalog.WORK_LESEN,)
 #: Recht, ohne das es keine Aufgaben gibt (wie die Aufgabenseiten)
 RECHT_AUFGABEN: Final = "tasks.view"
+#: Rechte der übrigen Abfragen, jeweils wie die Seiten der Oberfläche
+RECHT_ANTRAEGE: Final = "motions.view"
+RECHT_SITZUNGEN: Final = "faction.view_public"
+RECHT_TERMINE: Final = "meetings.view"
 DEFAULT_LIMIT: Final = 50
 MAX_LIMIT: Final = 200
 
@@ -69,6 +88,7 @@ ORGANISATION_UNBEKANNT: Final = "Die Organisation ist nicht bekannt oder deaktiv
 FREMDE_ORGANISATION: Final = "Die Anwendung ist für eine andere Organisation registriert."
 KEIN_ZUGANG: Final = "Diese Anmeldung hat keinen Zugang zu dieser Organisation."
 KEIN_RECHT: Final = "Für diese Abfrage fehlt das Recht in dieser Organisation."
+NICHT_GEFUNDEN: Final = "Diesen Eintrag gibt es nicht, oder die Anmeldung darf ihn nicht sehen."
 
 
 def _challenge(error: str | None = None) -> dict[str, str]:
@@ -162,6 +182,9 @@ class WorkOrganisation(Schema):
     rechte: list[str] = Field(description="Wirksame Rechte der Person (Rechtemodell von Work)")
     befehle: str = Field(description="Präfix der Befehle dieser Organisation")
     aufgaben: str = Field(description="Adresse der Aufgaben dieser Organisation")
+    antraege: str = Field(description="Adresse der Anträge und Anfragen dieser Organisation")
+    fraktionssitzungen: str = Field(description="Adresse der Fraktionssitzungen dieser Organisation")
+    termine: str = Field(description="Adresse der Termine dieser Organisation")
 
 
 class WorkOrganisationen(Schema):
@@ -191,6 +214,100 @@ class WorkAufgabe(Schema):
 
 class WorkAufgaben(Schema):
     data: list[WorkAufgabe]
+    meta: WorkSeite
+
+
+class WorkAntrag(Schema):
+    id: UUID
+    adresse: str = Field(description="Adresse dieses Dokuments in der Schnittstelle")
+    titel: str
+    art: str = Field(
+        description="Dokumenttyp der Organisation, sonst Antrag, Anfrage, Stellungnahme oder Änderungsantrag"
+    )
+    status: str = Field(description="Status im Ablauf, z. B. draft, internal_review, approved, submitted, adopted")
+    status_text: str = Field(description="Status wie in der Oberfläche")
+    sichtbarkeit: str = Field(description="private, shared oder organization")
+    zusammenfassung: str
+    autor: str | None = Field(description="Name der Person, die das Dokument angelegt hat")
+    federfuehrung: str | None = Field(description="Name der federführenden Person")
+    meine: bool = Field(description="Die Person hat das Dokument angelegt")
+    frist: date | None
+    aenderungsantrag_zu: UUID | None = Field(
+        description="Bezugsdokument eines Änderungsantrags, nur wenn die Person es sehen darf"
+    )
+    eingereicht_am: datetime | None
+    erstellt_am: datetime
+    geaendert_am: datetime
+
+
+class WorkAntraege(Schema):
+    data: list[WorkAntrag]
+    meta: WorkSeite
+
+
+class WorkAntragMitInhalt(WorkAntrag):
+    inhalt: str = Field(description="Inhalt als HTML des Editors (bereinigt wie in der Oberfläche)")
+
+
+class WorkUnterpunkt(Schema):
+    id: UUID
+    nummer: str
+    titel: str
+    beschreibung: str
+
+
+class WorkTagesordnungspunkt(WorkUnterpunkt):
+    unterpunkte: list[WorkUnterpunkt] = Field(description="Öffentliche Unterpunkte (TOP 1.1, 1.2 …)")
+
+
+class WorkFraktionssitzung(Schema):
+    id: UUID
+    adresse: str = Field(description="Adresse dieser Sitzung mit Tagesordnung in der Schnittstelle")
+    titel: str
+    nummer: int | None = Field(description="Laufende Nummer der Sitzung")
+    art: str = Field(description="Sitzungsart der Organisation")
+    status: str = Field(description="draft, planned, invited, ongoing, completed oder cancelled")
+    beginn: datetime
+    ende: datetime | None
+    ort: str
+    online: bool
+    abgesagt: bool
+    absagegrund: str
+    protokoll_genehmigt: bool
+
+
+class WorkFraktionssitzungen(Schema):
+    data: list[WorkFraktionssitzung]
+    meta: WorkSeite
+
+
+class WorkFraktionssitzungMitTagesordnung(WorkFraktionssitzung):
+    beschreibung: str
+    videolink: str = Field(description="Link zur Videokonferenz, sonst leer")
+    tagesordnung: list[WorkTagesordnungspunkt] = Field(
+        description="Angenommene, öffentliche TOPs; nichtöffentliche fehlen ganz"
+    )
+
+
+class WorkTermin(Schema):
+    id: UUID
+    adresse: str = Field(description="Adresse dieses Termins in der Schnittstelle")
+    titel: str
+    beginn: datetime
+    ende: datetime | None = Field(description="Bei ganztägigen Terminen der Beginn des Folgetags")
+    ganztaegig: bool
+    ort: str
+    videolink: str
+    beschreibung: str
+    sichtbarkeit: str = Field(description="organization, meeting_type oder private")
+    fraktionssitzung: UUID | None = Field(description="Verknüpfte Fraktionssitzung, nur wenn die Person sie sehen darf")
+    meine_antwort: str | None = Field(
+        description="Antwort der Person auf die Einladung (offen, zugesagt, vielleicht, abgesagt), ohne Einladung leer"
+    )
+
+
+class WorkTermine(Schema):
+    data: list[WorkTermin]
     meta: WorkSeite
 
 
@@ -239,6 +356,9 @@ def organisationen(request: HttpRequest) -> dict[str, Any]:
                 "rechte": _rechte(mitgliedschaft),
                 "befehle": f"{basis}befehle/",
                 "aufgaben": f"{basis}aufgaben/",
+                "antraege": f"{basis}antraege/",
+                "fraktionssitzungen": f"{basis}fraktionssitzungen/",
+                "termine": f"{basis}termine/",
             }
         )
     return {"data": eintraege}
@@ -299,6 +419,292 @@ def _aufgabe(aufgabe: Any, meine: bool) -> dict[str, Any]:
     }
 
 
+def _seite(zugriff: oidc_access.OAuthAccess, zeilen: Any, limit: int, offset: int) -> tuple[list[Any], dict[str, int]]:
+    """Eine Seite aus ``zeilen`` (sortierte Abfrage) mit ``meta`` wie bei den Aufgaben; höchstens die Grenze der Anwendung."""
+    limit = zugriff.page_size(limit)
+    total = zeilen.count()
+    return list(zeilen[offset : offset + limit]), {"total": total, "limit": limit, "offset": offset}
+
+
+def _adresse(request: HttpRequest, organisation: Any, *teile: Any) -> str:
+    pfad = "/".join(str(teil) for teil in teile)
+    return request.build_absolute_uri(f"/api/mandari/v1/work/{organisation.slug}/{pfad}/")
+
+
+def _nicht_gefunden() -> ProblemError:
+    return ProblemError(404, NICHT_GEFUNDEN, kind="nicht-gefunden")
+
+
+# --- Anträge und Anfragen ------------------------------------------------------------------------------------------
+
+
+def _sichtbare_antraege(mitgliedschaft: Any) -> Any:
+    """Dokumente, die die Person sehen darf, ohne „Nichtöffentliche Vorgänge“ (auch nicht für Vereidigte)."""
+    from apps.work.motions.models import Motion, sworn_in_only_q
+
+    return Motion.visible_to(mitgliedschaft).exclude(sworn_in_only_q())
+
+
+def _antrag(request: HttpRequest, motion: Any, mitgliedschaft: Any, sichtbare_bezuege: set[Any]) -> dict[str, Any]:
+    art = motion.document_type.name if motion.document_type_id else motion.get_motion_type_display()
+    return {
+        "id": motion.pk,
+        "adresse": _adresse(request, mitgliedschaft.organization, "antraege", motion.pk),
+        "titel": motion.title,
+        "art": str(art or ""),
+        "status": motion.status,
+        "status_text": str(motion.get_status_display()),
+        "sichtbarkeit": motion.visibility,
+        "zusammenfassung": motion.summary or "",
+        "autor": motion.author.user.get_display_name() if motion.author_id else None,
+        "federfuehrung": motion.responsible.user.get_display_name() if motion.responsible_id else None,
+        "meine": motion.author_id == mitgliedschaft.pk,
+        "frist": motion.due_date,
+        "aenderungsantrag_zu": motion.parent_motion_id if motion.parent_motion_id in sichtbare_bezuege else None,
+        "eingereicht_am": motion.submitted_at,
+        "erstellt_am": motion.created_at,
+        "geaendert_am": motion.updated_at,
+    }
+
+
+def _sichtbare_bezuege(sichtbar: Any, dokumente: list[Any]) -> set[Any]:
+    """Bezugsdokumente der Änderungsanträge, die die Person sehen darf (sonst bleibt der Verweis leer)."""
+    bezuege = {dokument.parent_motion_id for dokument in dokumente if dokument.parent_motion_id}
+    if not bezuege:
+        return set()
+    return set(sichtbar.filter(pk__in=bezuege).values_list("pk", flat=True))
+
+
+_ANTRAG_FELDER: Final = ("author__user", "responsible__user", "document_type")
+
+
+@router.get(
+    "/{organisation}/antraege/",
+    response=WorkAntraege,
+    url_name="antraege",
+    summary="Anträge und Anfragen einer Organisation",
+)
+def antraege(
+    request: HttpRequest,
+    organisation: str,
+    status: Annotated[str | None, Query(description="Nur Dokumente mit diesem Status")] = None,
+    meine: Annotated[bool, Query(description="Nur Dokumente, die die Person angelegt hat")] = False,
+    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> dict[str, Any]:
+    zugriff = _zugriff(request)
+    mitgliedschaft = _mitgliedschaft(zugriff, organisation, RECHT_ANTRAEGE)
+    sichtbar = _sichtbare_antraege(mitgliedschaft)
+    auswahl = sichtbar
+    if status:
+        auswahl = auswahl.filter(status=status)
+    if meine:
+        auswahl = auswahl.filter(author=mitgliedschaft)
+    # Nicht nach Titel: Er ist verschlüsselt (#1695), die Datenbank sortierte nach Geheimtext
+    zeilen, meta = _seite(zugriff, auswahl.select_related(*_ANTRAG_FELDER).order_by("-updated_at", "pk"), limit, offset)
+    bezuege = _sichtbare_bezuege(sichtbar, zeilen)
+    return {"data": [_antrag(request, motion, mitgliedschaft, bezuege) for motion in zeilen], "meta": meta}
+
+
+@router.get(
+    "/{organisation}/antraege/{antrag}/",
+    response=WorkAntragMitInhalt,
+    url_name="antrag",
+    summary="Ein Antrag oder eine Anfrage mit Inhalt",
+)
+def antrag(request: HttpRequest, organisation: str, antrag: UUID) -> dict[str, Any]:
+    from apps.work.sanitize import sanitize_editor_html
+
+    zugriff = _zugriff(request)
+    mitgliedschaft = _mitgliedschaft(zugriff, organisation, RECHT_ANTRAEGE)
+    sichtbar = _sichtbare_antraege(mitgliedschaft)
+    motion = sichtbar.select_related(*_ANTRAG_FELDER).filter(pk=antrag).first()
+    if motion is None:
+        raise _nicht_gefunden()
+    eintrag = _antrag(request, motion, mitgliedschaft, _sichtbare_bezuege(sichtbar, [motion]))
+    eintrag["inhalt"] = sanitize_editor_html(motion.get_content_decrypted() or "")
+    return eintrag
+
+
+# --- Fraktionssitzungen --------------------------------------------------------------------------------------------
+
+
+def _sichtbare_sitzungen(mitgliedschaft: Any) -> Any:
+    from apps.work.faction.models import FactionMeeting
+    from apps.work.faction.sitzungsarten import sichtbar_fuer
+
+    alle = FactionMeeting.objects.filter(organization=mitgliedschaft.organization)
+    return sichtbar_fuer(mitgliedschaft, alle).select_related("meeting_type")
+
+
+def _sitzung(request: HttpRequest, sitzung: Any, organisation: Any) -> dict[str, Any]:
+    return {
+        "id": sitzung.pk,
+        "adresse": _adresse(request, organisation, "fraktionssitzungen", sitzung.pk),
+        "titel": sitzung.title,
+        "nummer": sitzung.meeting_number or None,
+        "art": str(sitzung.meeting_type.name) if sitzung.meeting_type_id else "",
+        "status": sitzung.status,
+        "beginn": sitzung.start,
+        "ende": sitzung.end,
+        "ort": sitzung.location or "",
+        "online": sitzung.is_virtual,
+        "abgesagt": sitzung.status == "cancelled",
+        "absagegrund": sitzung.cancellation_reason or "",
+        "protokoll_genehmigt": sitzung.protocol_approved,
+    }
+
+
+def oeffentliche_tops(sitzung: Any) -> list[tuple[Any, list[Any]]]:
+    """
+    Tagesordnung für ``work:lesen``: angenommene, öffentliche TOPs mit ihren öffentlichen Unterpunkten in der
+    Reihenfolge der Sitzung. Nichtöffentliche TOPs (und ihre Unterpunkte) fehlen ganz, ebenso TOPs mit Bezug zu einem
+    nichtöffentlichen TOP des RIS, auch wenn die Fraktion sie öffentlich gestellt hat.
+    """
+    from apps.work.faction.models import FactionAgendaItem
+
+    def oeffentlich(qs: Any) -> Any:
+        return qs.filter(visibility="public", proposal_status="active").exclude(related_agenda_item__public=False)
+
+    tops = list(oeffentlich(sitzung.agenda_items.filter(parent__isnull=True)).order_by("order", "number"))
+    kinder: dict[Any, list[Any]] = {}
+    for kind in oeffentlich(FactionAgendaItem.objects.filter(parent__in=tops)).order_by("order", "number"):
+        kinder.setdefault(kind.parent_id, []).append(kind)
+    return [(top, kinder.get(top.pk, [])) for top in tops]
+
+
+def _top(top: Any) -> dict[str, Any]:
+    return {
+        "id": top.pk,
+        "nummer": top.number,
+        "titel": top.title,
+        "beschreibung": cast(Any, top).get_description_decrypted() or "",
+    }
+
+
+@router.get(
+    "/{organisation}/fraktionssitzungen/",
+    response=WorkFraktionssitzungen,
+    url_name="fraktionssitzungen",
+    summary="Fraktionssitzungen einer Organisation",
+)
+def fraktionssitzungen(
+    request: HttpRequest,
+    organisation: str,
+    zeitraum: Annotated[
+        Literal["kommende", "vergangene", "alle"],
+        Query(
+            description="kommende (ab heute, aufsteigend), vergangene (vor heute, absteigend) oder alle (absteigend)"
+        ),
+    ] = "kommende",
+    status: Annotated[str | None, Query(description="Nur Sitzungen mit diesem Status")] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> dict[str, Any]:
+    zugriff = _zugriff(request)
+    mitgliedschaft = _mitgliedschaft(zugriff, organisation, RECHT_SITZUNGEN)
+    auswahl = _sichtbare_sitzungen(mitgliedschaft)
+    if status:
+        auswahl = auswahl.filter(status=status)
+    # Wie die Liste der Oberfläche: Eine Sitzung ist ab Mitternacht vergangen, nicht ab ihrem Beginn
+    heute = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+    if zeitraum == "kommende":
+        auswahl = auswahl.filter(start__gte=heute).order_by("start", "pk")
+    elif zeitraum == "vergangene":
+        auswahl = auswahl.filter(start__lt=heute).order_by("-start", "pk")
+    else:
+        auswahl = auswahl.order_by("-start", "pk")
+    zeilen, meta = _seite(zugriff, auswahl, limit, offset)
+    return {"data": [_sitzung(request, sitzung, mitgliedschaft.organization) for sitzung in zeilen], "meta": meta}
+
+
+@router.get(
+    "/{organisation}/fraktionssitzungen/{sitzung}/",
+    response=WorkFraktionssitzungMitTagesordnung,
+    url_name="fraktionssitzung",
+    summary="Eine Fraktionssitzung mit Tagesordnung",
+)
+def fraktionssitzung(request: HttpRequest, organisation: str, sitzung: UUID) -> dict[str, Any]:
+    zugriff = _zugriff(request)
+    mitgliedschaft = _mitgliedschaft(zugriff, organisation, RECHT_SITZUNGEN)
+    eintrag = _sichtbare_sitzungen(mitgliedschaft).filter(pk=sitzung).first()
+    if eintrag is None:
+        raise _nicht_gefunden()
+    daten = _sitzung(request, eintrag, mitgliedschaft.organization)
+    daten["beschreibung"] = eintrag.description or ""
+    daten["videolink"] = eintrag.video_link or ""
+    daten["tagesordnung"] = [
+        {**_top(top), "unterpunkte": [_top(kind) for kind in kinder]} for top, kinder in oeffentliche_tops(eintrag)
+    ]
+    return daten
+
+
+# --- Termine -------------------------------------------------------------------------------------------------------
+
+
+def _termin(request: HttpRequest, termin: Any, mitgliedschaft: Any, antworten: dict[Any, str]) -> dict[str, Any]:
+    from apps.work.termine import termine as termin_logik
+
+    sitzung = termin_logik.sitzung_fuer(termin, mitgliedschaft)
+    return {
+        "id": termin.pk,
+        "adresse": _adresse(request, mitgliedschaft.organization, "termine", termin.pk),
+        "titel": termin.title,
+        "beginn": termin.start,
+        "ende": termin.end,
+        "ganztaegig": termin.all_day,
+        "ort": termin.location or "",
+        "videolink": termin.video_url or "",
+        "beschreibung": cast(Any, termin).get_description_decrypted() or "",
+        "sichtbarkeit": termin.visibility,
+        "fraktionssitzung": sitzung.pk if sitzung is not None else None,
+        "meine_antwort": antworten.get(termin.pk),
+    }
+
+
+def _antworten(mitgliedschaft: Any, termine: list[Any]) -> dict[Any, str]:
+    from apps.work.termine.models import TerminTeilnahme
+
+    zeilen = TerminTeilnahme.objects.filter(membership=mitgliedschaft, termin__in=[termin.pk for termin in termine])
+    return dict(zeilen.values_list("termin_id", "status"))
+
+
+@router.get("/{organisation}/termine/", response=WorkTermine, url_name="termine", summary="Termine einer Organisation")
+def termine(
+    request: HttpRequest,
+    organisation: str,
+    von: Annotated[
+        date | None, Query(description="Termine, die an diesem Tag oder später enden (ohne Angabe: heute)")
+    ] = None,
+    bis: Annotated[date | None, Query(description="Termine, die spätestens an diesem Tag beginnen")] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> dict[str, Any]:
+    from apps.work.termine import termine as termin_logik
+
+    zugriff = _zugriff(request)
+    mitgliedschaft = _mitgliedschaft(zugriff, organisation, RECHT_TERMINE)
+    beginn = timezone.make_aware(datetime.combine(von or timezone.localdate(), time.min))
+    auswahl = termin_logik.sichtbare(mitgliedschaft).filter(Q(start__gte=beginn) | Q(end__gt=beginn))
+    if bis is not None:
+        auswahl = auswahl.filter(start__lt=timezone.make_aware(datetime.combine(bis + timedelta(days=1), time.min)))
+    zeilen, meta = _seite(zugriff, auswahl.select_related("faction_meeting").order_by("start", "pk"), limit, offset)
+    antworten = _antworten(mitgliedschaft, zeilen)
+    return {"data": [_termin(request, termin, mitgliedschaft, antworten) for termin in zeilen], "meta": meta}
+
+
+@router.get("/{organisation}/termine/{termin}/", response=WorkTermin, url_name="termin", summary="Ein Termin")
+def termin(request: HttpRequest, organisation: str, termin: UUID) -> dict[str, Any]:
+    from apps.work.termine import termine as termin_logik
+
+    zugriff = _zugriff(request)
+    mitgliedschaft = _mitgliedschaft(zugriff, organisation, RECHT_TERMINE)
+    eintrag = termin_logik.finden(mitgliedschaft, termin)
+    if eintrag is None:
+        raise _nicht_gefunden()
+    return _termin(request, eintrag, mitgliedschaft, _antworten(mitgliedschaft, [eintrag]))
+
+
 api.add_router("", router)
 
 
@@ -322,9 +728,9 @@ BEREICH: Final = Area(
     key="work",
     title="Work",
     description=(
-        "Abfragen von Work im Namen einer Person: ihre Organisationen mit Rollen und Rechten und die Aufgaben, die sie "
-        f"sehen darf; nie Nichtöffentliches. Scope {catalog.WORK_LESEN}; geschrieben wird über die Befehle von Work "
-        f"({catalog.WORK_SCHREIBEN})."
+        "Abfragen von Work im Namen einer Person: ihre Organisationen mit Rollen und Rechten, Aufgaben, Anträge und "
+        "Anfragen, Fraktionssitzungen mit Tagesordnung und Termine, soweit sie sie sehen darf; nie Nichtöffentliches. "
+        f"Scope {catalog.WORK_LESEN}; geschrieben wird über die Befehle von Work ({catalog.WORK_SCHREIBEN})."
     ),
     entry="/api/mandari/v1/work/",
     openapi=beschreibung,
