@@ -164,6 +164,8 @@ def test_vorlagen_import_auf_dem_handy(
     zeile.get_by_role("checkbox").first.check()
     expect(zeile.get_by_label("Änderungsantrag vorbereiten")).to_be_visible()
     # Keine waagerechte Scrollleiste im Dialog
-    breite = page.evaluate("() => { const d = document.querySelector('#fs-ris'); return d.scrollWidth - d.clientWidth }")
+    breite = page.evaluate(
+        "() => { const d = document.querySelector('#fs-ris'); return d.scrollWidth - d.clientWidth }"
+    )
     assert breite <= 1
     screenshot("vorlagen_import_390")
