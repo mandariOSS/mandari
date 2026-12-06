@@ -1330,13 +1330,22 @@ class NotificationHub:
         """Invalidate the notification count cache for a user."""
         cache_key = cls._get_count_cache_key(membership)
         cache.delete(cache_key)
+        # Offene Seiten der Person laden Glocke und Zahlen nach dem Commit neu (Echtzeit, Issue #1821)
+        from apps.work.echtzeit import benachrichtigungen_melden
+
+        benachrichtigungen_melden([getattr(membership, "user_id", None)])
 
     @classmethod
     def invalidate_count_caches(cls, membership_ids: Iterable[Any]) -> None:
         """Zähler mehrerer Mitgliedschaften verwerfen (Kennungen genügen)."""
-        keys = [cls._count_cache_key_for_id(membership_id) for membership_id in set(membership_ids)]
+        kennungen = set(membership_ids)
+        keys = [cls._count_cache_key_for_id(membership_id) for membership_id in kennungen]
         if keys:
             cache.delete_many(keys)
+            from apps.tenants.models import Membership
+            from apps.work.echtzeit import benachrichtigungen_melden
+
+            benachrichtigungen_melden(Membership.objects.filter(pk__in=kennungen).values_list("user_id", flat=True))
 
     @classmethod
     def mark_all_as_read(cls, membership, *, bis: datetime | None = None) -> int:

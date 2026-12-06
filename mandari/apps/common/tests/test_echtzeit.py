@@ -1,0 +1,408 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Echtzeit-Plattform (Issue #1821): Themen, Hinweise nach dem Commit, Postausgang je Anfrage und der WebSocket.
+
+- Themen: nur gültig geschriebene, angemeldete Arten; persönliche Themen ohne Kennung, die Gruppe bildet der Server.
+- Prüfung: einmal je Art für alle Kennungen; scheitert sie, fallen nur ihre Themen weg; ohne Anmeldung gibt es nichts.
+- Hinweise: erst nach dem Commit, nie nach einem Rollback; je Anfrage einmal gebündelt mit dem Tab der Anfrage.
+- Quellen: Speichern und Löschen melden; reine Zeitstempel (``ignorieren``) und Fixtures (``raw``) nicht; ein Fehler
+  beim Bestimmen der Themen bricht nie das Speichern.
+- WebSocket: ohne Anmeldung kein Aufbau; fremde Themen abgelehnt; der eigene Tab bekommt seinen Hinweis nicht; nach
+  Ablauf der Prüffrist zählt das aktuelle Recht; zu viele Nachrichten schließen die Verbindung.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import uuid
+from collections.abc import Iterator
+from types import SimpleNamespace
+from typing import Any, cast
+
+import pytest
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
+from channels.testing import WebsocketCommunicator
+from django.contrib.auth.models import AnonymousUser
+from django.db import transaction
+from django.db.models.signals import post_delete, post_save
+from django.http import HttpRequest, HttpResponse
+from django.test import RequestFactory
+
+from apps.common.echtzeit import consumer as consumer_modul
+from apps.common.echtzeit import hinweise, themen
+from apps.common.echtzeit.consumer import CLOSE_UNAUTHENTICATED, CLOSE_ZU_VIELE, EchtzeitConsumer
+from apps.common.tests import factories
+
+ART = "testart"
+ERLAUBT = uuid.UUID("11111111-1111-4111-8111-111111111111")
+FREMD = uuid.UUID("22222222-2222-4222-8222-222222222222")
+TAB = "tab-aaaaaaaa"
+
+
+@pytest.fixture
+def freigaben(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """Testart ``testart``: erlaubt ist, was in ``freigaben["erlaubt"]`` steht; zählt die Aufrufe der Prüfung."""
+    zustand: dict[str, Any] = {"erlaubt": {ERLAUBT}, "aufrufe": []}
+
+    def pruefen(konto: Any, kennungen: list[uuid.UUID]) -> list[uuid.UUID]:
+        zustand["aufrufe"].append(sorted(kennungen))
+        return [k for k in kennungen if k in zustand["erlaubt"]]
+
+    monkeypatch.setitem(themen._arten, ART, themen.Art(ART, pruefen))
+    monkeypatch.setattr(themen, "_ich_bereiche", {*themen._ich_bereiche, "testbereich"})
+    return zustand
+
+
+def _konto() -> Any:
+    return SimpleNamespace(pk=uuid.uuid4(), is_authenticated=True, is_active=True)
+
+
+# ---- Themen ----------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "erwartet"),
+    [
+        (f"{ART}.{ERLAUBT}", (ART, str(ERLAUBT))),
+        ("ich.benachrichtigungen", ("ich", "benachrichtigungen")),
+        ("ich.11111111-1111-4111-8111-111111111111", None),  # persönlich nie mit Kennung
+        (f"{ART}.benachrichtigungen", None),  # Fachthemen nur mit UUID
+        (f"{ART}.AAAAAAAA-1111-4111-8111-111111111111", None),
+        ("Testart.11111111-1111-4111-8111-111111111111", None),
+        (f"{ART}.{ERLAUBT}.x", None),
+        ("", None),
+        (42, None),
+    ],
+)
+def test_zerlegen_nur_gueltig_geschriebene_themen(text: Any, erwartet: Any) -> None:
+    assert themen.zerlegen(text) == erwartet
+
+
+def test_gruppe_persoenlich_aus_dem_konto() -> None:
+    konto = uuid.uuid4()
+    assert themen.gruppe(f"{ART}.{ERLAUBT}") == f"echtzeit.{ART}.{ERLAUBT}"
+    assert themen.gruppe("ich.glocke", konto) == f"echtzeit.ich.glocke.{konto}"
+    with pytest.raises(ValueError, match="Konto"):
+        themen.gruppe("ich.glocke")
+    with pytest.raises(ValueError, match="Ungültiges Thema"):
+        themen.gruppe("nicht gültig")
+
+
+def test_registrieren_lehnt_ungueltige_namen_ab() -> None:
+    for name in ("ich", "Gross", "a", "mit-strich"):
+        with pytest.raises(ValueError):
+            themen.registrieren(name, lambda konto, kennungen: [])
+
+
+def test_erlaubte_prueft_einmal_je_art(freigaben: dict[str, Any]) -> None:
+    angefragt = [
+        f"{ART}.{ERLAUBT}",
+        f"{ART}.{FREMD}",
+        f"unbekannt.{ERLAUBT}",
+        "ich.testbereich",
+        "ich.nicht_angemeldet",
+        "kaputt",
+    ]
+
+    assert themen.erlaubte(_konto(), angefragt) == {f"{ART}.{ERLAUBT}", "ich.testbereich"}
+    assert freigaben["aufrufe"] == [sorted([ERLAUBT, FREMD])]
+
+
+def test_erlaubte_ohne_anmeldung_oder_inaktiv_nichts(freigaben: dict[str, Any]) -> None:
+    thema = f"{ART}.{ERLAUBT}"
+    assert themen.erlaubte(None, [thema]) == set()
+    assert themen.erlaubte(AnonymousUser(), [thema]) == set()
+    assert themen.erlaubte(SimpleNamespace(pk=uuid.uuid4(), is_authenticated=True, is_active=False), [thema]) == set()
+    assert freigaben["aufrufe"] == []
+
+
+def test_gescheiterte_pruefung_kostet_nur_ihre_themen(
+    monkeypatch: pytest.MonkeyPatch, freigaben: dict[str, Any]
+) -> None:
+    def kaputt(konto: Any, kennungen: list[uuid.UUID]) -> list[uuid.UUID]:
+        raise RuntimeError("Datenbank weg")
+
+    monkeypatch.setitem(themen._arten, "kaputte_art", themen.Art("kaputte_art", kaputt))
+
+    erlaubt = themen.erlaubte(_konto(), [f"kaputte_art.{ERLAUBT}", f"{ART}.{ERLAUBT}"])
+
+    assert erlaubt == {f"{ART}.{ERLAUBT}"}
+
+
+# ---- Hinweise nach dem Commit ----------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def gesendet(monkeypatch: pytest.MonkeyPatch) -> list[tuple[set[tuple[str, str]], str]]:
+    """Ruft ``senden`` nicht die Kanalschicht, sondern sammelt (Einträge, Tab)."""
+    aufrufe: list[tuple[set[tuple[str, str]], str]] = []
+    monkeypatch.setattr(hinweise, "senden", lambda eintraege, tab="": aufrufe.append((set(eintraege), tab)))
+    return aufrufe
+
+
+@pytest.mark.django_db
+def test_melden_erst_nach_dem_commit(django_capture_on_commit_callbacks: Any, gesendet: list[Any]) -> None:
+    thema = f"{ART}.{ERLAUBT}"
+    with django_capture_on_commit_callbacks(execute=True):
+        hinweise.melden(thema, "ungültig")
+        assert gesendet == []
+
+    assert gesendet == [({(f"echtzeit.{ART}.{ERLAUBT}", thema)}, "")]
+
+
+@pytest.mark.django_db
+def test_kein_hinweis_nach_rollback(django_capture_on_commit_callbacks: Any, gesendet: list[Any]) -> None:
+    with django_capture_on_commit_callbacks(execute=True) as rueckrufe:
+        try:
+            with transaction.atomic():
+                hinweise.melden(f"{ART}.{ERLAUBT}")
+                raise RuntimeError("abgebrochen")
+        except RuntimeError:
+            pass
+
+    assert rueckrufe == []
+    assert gesendet == []
+
+
+@pytest.mark.django_db
+def test_melden_ich_je_konto_eine_gruppe(django_capture_on_commit_callbacks: Any, gesendet: list[Any]) -> None:
+    a, b = uuid.uuid4(), uuid.uuid4()
+    with django_capture_on_commit_callbacks(execute=True):
+        hinweise.melden_ich([a, None, b, a], "glocke")
+
+    assert gesendet == [({(f"echtzeit.ich.glocke.{a}", "ich.glocke"), (f"echtzeit.ich.glocke.{b}", "ich.glocke")}, "")]
+
+
+@pytest.mark.django_db
+def test_postausgang_buendelt_je_anfrage_mit_tab(django_capture_on_commit_callbacks: Any, gesendet: list[Any]) -> None:
+    thema = f"{ART}.{ERLAUBT}"
+
+    def view(request: HttpRequest) -> HttpResponse:
+        with django_capture_on_commit_callbacks(execute=True):
+            hinweise.melden(thema)
+        with django_capture_on_commit_callbacks(execute=True):
+            hinweise.melden(thema, f"{ART}.{FREMD}")
+        assert gesendet == []  # erst nach der Antwort
+        return HttpResponse("ok")
+
+    anfrage = RequestFactory().post("/", HTTP_X_ECHTZEIT_TAB=TAB)
+    hinweise.EchtzeitMiddleware(view)(anfrage)
+
+    assert gesendet == [
+        ({(f"echtzeit.{ART}.{ERLAUBT}", thema), (f"echtzeit.{ART}.{FREMD}", f"{ART}.{FREMD}")}, TAB),
+    ]
+
+
+@pytest.mark.django_db
+def test_postausgang_sendet_auch_nach_ausnahme_und_ignoriert_falschen_tab(
+    django_capture_on_commit_callbacks: Any, gesendet: list[Any]
+) -> None:
+    def view(request: HttpRequest) -> HttpResponse:
+        with django_capture_on_commit_callbacks(execute=True):
+            hinweise.melden(f"{ART}.{ERLAUBT}")
+        raise RuntimeError("nach dem Commit gescheitert")
+
+    anfrage = RequestFactory().get("/", HTTP_X_ECHTZEIT_TAB="<script>")
+    with pytest.raises(RuntimeError):
+        hinweise.EchtzeitMiddleware(view)(anfrage)
+
+    assert [tab for _, tab in gesendet] == [""]
+
+
+def test_senden_erreicht_die_gruppe_der_kanalschicht() -> None:
+    layer = get_channel_layer()
+    gruppe = f"echtzeit.{ART}.{ERLAUBT}"
+
+    async def abonnent() -> str:
+        kanal: str = await layer.new_channel()
+        await layer.group_add(gruppe, kanal)
+        return kanal
+
+    kanal = async_to_sync(abonnent)()
+    hinweise.senden({(gruppe, f"{ART}.{ERLAUBT}")}, TAB)
+
+    nachricht = async_to_sync(layer.receive)(kanal)
+    assert nachricht == {"type": "echtzeit.hinweis", "thema": f"{ART}.{ERLAUBT}", "tab": TAB}
+
+
+def test_senden_ueberlebt_ausfall_der_kanalschicht(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Kaputt:
+        async def group_send(self, gruppe: str, nachricht: dict[str, Any]) -> None:
+            raise ConnectionError("Valkey weg")
+
+    monkeypatch.setattr("channels.layers.get_channel_layer", lambda: Kaputt())
+
+    hinweise.senden({(f"echtzeit.{ART}.{ERLAUBT}", f"{ART}.{ERLAUBT}")})  # keine Ausnahme
+
+
+# ---- Quellen ---------------------------------------------------------------------------------------------------
+
+
+class Attrappe:
+    """Modellersatz für die Signale (nur ``_meta.label``)."""
+
+    _meta = SimpleNamespace(label="tests.Attrappe")
+
+    def __init__(self, kennung: uuid.UUID | None) -> None:
+        self.kennung = kennung
+
+
+@pytest.fixture
+def quelle_angemeldet(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[tuple[str, ...]]]:
+    gemeldet: list[tuple[str, ...]] = []
+    monkeypatch.setattr(hinweise, "melden", lambda *t: gemeldet.append(t))
+
+    def themen_der(instanz: Attrappe) -> list[str]:
+        if instanz.kennung is None:
+            raise AttributeError("ohne Kennung")
+        return [themen.thema(ART, instanz.kennung), ""]
+
+    hinweise.quelle(Attrappe, themen_der, ignorieren=["zuletzt_gesehen"])
+    yield gemeldet
+    post_save.disconnect(sender=cast(Any, Attrappe), dispatch_uid="echtzeit-speichern-tests.Attrappe")
+    post_delete.disconnect(sender=cast(Any, Attrappe), dispatch_uid="echtzeit-loeschen-tests.Attrappe")
+
+
+def test_quelle_meldet_speichern_und_loeschen(quelle_angemeldet: list[Any]) -> None:
+    instanz = Attrappe(ERLAUBT)
+    erwartet = (f"{ART}.{ERLAUBT}",)
+
+    post_save.send(sender=Attrappe, instance=instanz, created=True, update_fields=None, raw=False)
+    post_save.send(
+        sender=Attrappe, instance=instanz, created=False, update_fields={"titel", "zuletzt_gesehen"}, raw=False
+    )
+    post_delete.send(sender=Attrappe, instance=instanz)
+
+    assert quelle_angemeldet == [erwartet, erwartet, erwartet]
+
+
+def test_quelle_still_bei_zeitstempel_fixtures_und_fehlern(quelle_angemeldet: list[Any]) -> None:
+    post_save.send(
+        sender=Attrappe, instance=Attrappe(ERLAUBT), created=False, update_fields={"zuletzt_gesehen"}, raw=False
+    )
+    post_save.send(sender=Attrappe, instance=Attrappe(ERLAUBT), created=True, update_fields=None, raw=True)
+    post_save.send(sender=Attrappe, instance=Attrappe(None), created=True, update_fields=None, raw=False)
+
+    assert quelle_angemeldet == []
+
+
+# ---- WebSocket -------------------------------------------------------------------------------------------------
+
+
+def _kommunikator(konto: Any) -> WebsocketCommunicator:
+    kommunikator = WebsocketCommunicator(EchtzeitConsumer.as_asgi(), "/ws/echtzeit/")
+    kommunikator.scope["user"] = konto
+    return kommunikator
+
+
+async def _verbinden(konto: Any) -> WebsocketCommunicator:
+    kommunikator = _kommunikator(konto)
+    verbunden, _ = await kommunikator.connect()
+    assert verbunden
+    assert await kommunikator.receive_json_from() == {"type": "verbunden"}
+    return kommunikator
+
+
+async def _hinweis(thema: str, tab: str = "", konto: Any = None) -> None:
+    layer = get_channel_layer()
+    await layer.group_send(themen.gruppe(thema, konto), {"type": "echtzeit.hinweis", "thema": thema, "tab": tab})
+
+
+@pytest.mark.django_db(transaction=True)
+def test_ohne_anmeldung_kein_aufbau() -> None:
+    async def lauf() -> tuple[bool, Any]:
+        kommunikator = _kommunikator(AnonymousUser())
+        verbunden, code = await kommunikator.connect()
+        await kommunikator.disconnect()
+        return verbunden, code
+
+    assert asyncio.run(lauf()) == (False, CLOSE_UNAUTHENTICATED)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_abonnieren_hinweis_und_eigener_tab(freigaben: dict[str, Any]) -> None:
+    konto: Any = cast(Any, factories).UserFactory()
+    erlaubt, fremd = f"{ART}.{ERLAUBT}", f"{ART}.{FREMD}"
+
+    async def lauf() -> tuple[dict[str, Any], list[dict[str, Any]], bool]:
+        kommunikator = await _verbinden(konto)
+        await kommunikator.send_json_to({"type": "abonnieren", "themen": [erlaubt, fremd, erlaubt, 7], "tab": TAB})
+        abonniert: dict[str, Any] = await kommunikator.receive_json_from()
+        await _hinweis(erlaubt, tab=TAB)  # Änderung aus diesem Tab: kommt nicht an
+        await _hinweis(erlaubt, tab="anderer-tab")
+        await _hinweis(fremd)  # nicht abonniert
+        await _hinweis("ich.testbereich", konto=konto.pk)  # nicht abonniert
+        angekommen = [await kommunikator.receive_json_from()]
+        still = await kommunikator.receive_nothing(timeout=0.2)
+        await kommunikator.disconnect()
+        return abonniert, angekommen, still
+
+    abonniert, angekommen, still = asyncio.run(lauf())
+
+    assert abonniert == {"type": "abonniert", "themen": [erlaubt], "abgelehnt": [fremd]}
+    assert angekommen == [{"type": "geaendert", "thema": erlaubt}]
+    assert still
+
+
+@pytest.mark.django_db(transaction=True)
+def test_persoenliche_themen_nur_fuer_das_eigene_konto(freigaben: dict[str, Any]) -> None:
+    anna, bert = cast(Any, factories).UserFactory(), cast(Any, factories).UserFactory()
+
+    async def lauf() -> tuple[list[dict[str, Any]], bool]:
+        bei_anna = await _verbinden(anna)
+        bei_bert = await _verbinden(bert)
+        for kommunikator in (bei_anna, bei_bert):
+            await kommunikator.send_json_to({"type": "abonnieren", "themen": ["ich.testbereich"]})
+            await kommunikator.receive_json_from()
+        await _hinweis("ich.testbereich", konto=anna.pk)
+        angekommen = [await bei_anna.receive_json_from()]
+        still = await bei_bert.receive_nothing(timeout=0.2)
+        await bei_anna.disconnect()
+        await bei_bert.disconnect()
+        return angekommen, still
+
+    angekommen, still = asyncio.run(lauf())
+
+    assert angekommen == [{"type": "geaendert", "thema": "ich.testbereich"}]
+    assert still
+
+
+@pytest.mark.django_db(transaction=True)
+def test_nach_der_pruefzeit_zaehlt_das_aktuelle_recht(
+    monkeypatch: pytest.MonkeyPatch, freigaben: dict[str, Any]
+) -> None:
+    konto: Any = cast(Any, factories).UserFactory()
+    thema = f"{ART}.{ERLAUBT}"
+
+    async def lauf() -> list[dict[str, Any]]:
+        kommunikator = await _verbinden(konto)
+        await kommunikator.send_json_to({"type": "abonnieren", "themen": [thema]})
+        await kommunikator.receive_json_from()
+        # Recht entzogen und Prüffrist abgelaufen: Der nächste Hinweis prüft neu und kommt nicht mehr an
+        freigaben["erlaubt"] = set()
+        monkeypatch.setattr(consumer_modul, "NEU_PRUEFEN", -1.0)
+        await _hinweis(thema)
+        erhalten = [await kommunikator.receive_json_from()]
+        assert await kommunikator.receive_nothing(timeout=0.2)
+        await kommunikator.disconnect()
+        return erhalten
+
+    erhalten = asyncio.run(lauf())
+
+    assert erhalten == [{"type": "abonniert", "themen": [], "abgelehnt": [thema]}]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_zu_viele_nachrichten_schliessen() -> None:
+    konto: Any = cast(Any, factories).UserFactory()
+
+    async def lauf() -> dict[str, Any]:
+        kommunikator = await _verbinden(konto)
+        for _ in range(consumer_modul.MAX_NACHRICHTEN + 1):
+            await kommunikator.send_json_to({"type": "unbekannt"})
+        ausgabe: dict[str, Any] = await kommunikator.receive_output()
+        await kommunikator.disconnect()
+        return ausgabe
+
+    assert asyncio.run(lauf()) == {"type": "websocket.close", "code": CLOSE_ZU_VIELE}

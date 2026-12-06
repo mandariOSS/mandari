@@ -9,6 +9,7 @@
 
 import { defineComponent } from '../js/alpine/component'
 import { csrfToken } from '../js/csrf'
+import { EREIGNIS, echtzeitVerbunden } from '../js/echtzeit'
 import { dokumentAnsichtZustand } from './dokument-ansicht'
 
 /** Abstand der Abfrage ungelesener Benachrichtigungen (wie im bisherigen Rahmen). */
@@ -282,8 +283,11 @@ export const workNeu = defineComponent(() => ({
 }))
 
 /**
- * Glocke in der Kopfzeile: Zahl ungelesener Benachrichtigungen (alle 30 s), Liste beim Öffnen, „Alle gelesen“.
+ * Glocke in der Kopfzeile: Zahl ungelesener Benachrichtigungen, Liste beim Öffnen, „Alle gelesen“.
  * Adressen aus data-zahl-url, data-liste-url, data-gelesen-url am Element.
+ *
+ * Die Zahl kommt per Echtzeit-Hinweis (`data-echtzeit="ich.benachrichtigungen"`, Ereignis `echtzeit`, Issue #1821).
+ * Alle 30 s fragt die Glocke nur noch ohne Verbindung und nie im Hintergrund (vorher jeder offene Tab, immer).
  */
 export const workGlocke = defineComponent(() => ({
   offen: false,
@@ -296,7 +300,13 @@ export const workGlocke = defineComponent(() => ({
     const data = (this.$el as HTMLElement).dataset
     this._urls = { zahl: data.zahlUrl ?? '', liste: data.listeUrl ?? '', gelesen: data.gelesenUrl ?? '' }
     void this.zahlLaden()
-    setInterval(() => void this.zahlLaden(), GLOCKE_INTERVALL_MS)
+    this.$el.addEventListener(EREIGNIS, () => {
+      void this.zahlLaden()
+      if (this.offen) void this.listeLaden()
+    })
+    setInterval(() => {
+      if (!document.hidden && !echtzeitVerbunden()) void this.zahlLaden()
+    }, GLOCKE_INTERVALL_MS)
     window.addEventListener('notification:marked-read', () => void this.listeLaden())
   },
 
