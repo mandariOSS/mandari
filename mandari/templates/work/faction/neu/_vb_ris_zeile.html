@@ -1,0 +1,39 @@
+{% comment %}
+Eine Trefferzeile im Dialog „Vorlagen in die Tagesordnung importieren“ (Issue #1819): Ankreuzen, Titel, darunter
+Vorlage, Art und wo sie beraten wird; Vorlage in neuem Tab öffnen. Gewählt erscheinen die Optionen der Zeile: Teil der
+Tagesordnung (nur für Vereidigte in Sitzungsarten mit nichtöffentlichem Teil) und „Änderungsantrag vorbereiten“ (mit
+Recht, Dokumente anzulegen; data-antrag nennt die Vorlage). Schon importierte stehen angehakt und gesperrt da; ein
+Ratspunkt, dessen Vorlage schon ohne Punkt importiert ist, bleibt wählbar (data-nachtrag, ohne Wahl des Teils).
+Nichtöffentliche Ratspunkte weichgezeichnet, bis Nichtöffentliches eingeblendet ist (Issue #1201). Kontext: z
+(ratssitzung.Zeile), angebot.
+{% endcomment %}
+<li class="fs-vi-zeile{% if z.schon_als %} schon{% endif %}" data-schluessel="{{ z.schluessel }}" data-titel="{{ z.titel }}"{% if z.antrag_id %} data-antrag="{{ z.antrag_id }}"{% endif %}{% if z.nachtrag_zu %} data-nachtrag{% endif %}{% if z.intern %} data-intern{% endif %}{% if not z.schon_als %} :class="istGewaehlt('{{ z.schluessel }}') && 'gewaehlt'"{% endif %}>
+    <label class="fs-vi-wahl">
+        {% if z.schon_als %}
+        <input type="checkbox" checked disabled>
+        {% else %}
+        <input type="checkbox" name="wahl" value="{{ z.schluessel }}" :checked="istGewaehlt('{{ z.schluessel }}')" @change="umschalten($event)">
+        {% endif %}
+        <span class="fs-vi-text">
+            <span class="titel">{% if z.nummer %}<span class="nr">{{ z.nummer }}</span>{% endif %}{% if z.intern %}<i data-lucide="lock" aria-hidden="true"></i><span class="sr-only">Nichtöffentlich: </span>{% include "work/faction/sitzung/_noe_text.html" with text=z.titel noe=True %}{% else %}{{ z.titel }}{% endif %}</span>
+            <small>{% if z.schon_als %}schon importiert als TOP {{ z.schon_als }}{% elif z.nachtrag_zu %}{% if z.vorlage %}{{ z.vorlage }}, {% endif %}schon TOP {{ z.nachtrag_zu }}, der Import verknüpft ihn mit diesem Punkt{% else %}{% if z.vorlage %}{{ z.vorlage }}{% elif not z.mit_vorlage %}ohne Vorlage{% endif %}{% if z.art %}, {{ z.art }}{% endif %}{% if z.wo %}, {{ z.wo }}{% endif %}{% endif %}</small>
+        </span>
+    </label>
+    {% if z.href %}<a class="wf-knopf wf-leise wf-ik wf-klein fs-vi-oeffnen" href="{{ z.href }}" target="_blank" rel="noopener" title="Vorlage öffnen" aria-label="Vorlage {{ z.vorlage|default:z.titel }} in neuem Tab öffnen"><i data-lucide="external-link" aria-hidden="true"></i></a>{% endif %}
+    {% if not z.schon_als %}{% if angebot.antrag_moeglich and z.mit_vorlage or not z.nachtrag_zu and angebot.teil_waehlbar or not z.nachtrag_zu and z.intern %}
+    <div class="fs-vi-optionen" x-show="istGewaehlt('{{ z.schluessel }}')" x-cloak>
+        {% if z.nachtrag_zu %}
+        {% elif z.intern %}
+        <span class="fs-meta"><i data-lucide="lock" aria-hidden="true"></i>Kommt in den nichtöffentlichen Teil</span>
+        {% elif angebot.teil_waehlbar %}
+        <div class="fs-umschalter" role="group" aria-label="Teil der Tagesordnung">
+            <button type="button" :aria-pressed="istTeil('{{ z.schluessel }}', 'public') ? 'true' : 'false'" @click="setzeTeil('{{ z.schluessel }}', 'public')">Öffentlich</button>
+            <button type="button" :aria-pressed="istTeil('{{ z.schluessel }}', 'internal') ? 'true' : 'false'" @click="setzeTeil('{{ z.schluessel }}', 'internal')">Nichtöffentlich</button>
+        </div>
+        {% endif %}
+        {% if angebot.antrag_moeglich and z.mit_vorlage %}
+        <label class="fs-vi-antrag"><input type="checkbox" :checked="mitAntrag('{{ z.schluessel }}')" @change="setzeAntrag('{{ z.schluessel }}', $event)">Änderungsantrag vorbereiten</label>
+        {% endif %}
+    </div>
+    {% endif %}{% endif %}
+</li>

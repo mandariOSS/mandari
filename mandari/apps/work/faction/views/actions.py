@@ -558,13 +558,16 @@ class FactionActionView(WorkViewMixin, View):
             return self._agenda_oder_detail(request, meeting)
         return self._redirect_detail(meeting)
 
-    # -- Aus Ratssitzung übernehmen (Issue #1071) -----------------------------
+    # -- Vorlagen in die Tagesordnung importieren (Issues #1071, #1819) --------
 
     def _ris_erlaubt(self, meeting) -> bool:
         return self._can_manage_agenda(meeting) and meeting.status in agenda.PROPOSAL_OPEN_STATUSES
 
     def _ris_auswahl(self, request, meeting):
-        """Inhalt des Dialogs „Aus Ratssitzung übernehmen“: Sitzung wählen, Punkte ankreuzen."""
+        """
+        Inhalt des Dialogs „Vorlagen in die Tagesordnung importieren“: Suche, Filter (Sitzung oder Gremium, Stand) und
+        Treffer. ``teil=bereich`` liefert nur Filter und Treffer, damit Suchfeld und Auswahl beim Filtern bleiben.
+        """
         if not self._ris_erlaubt(meeting):
             return HttpResponse(status=403)
         from .. import ratssitzung
@@ -572,30 +575,26 @@ class FactionActionView(WorkViewMixin, View):
         context = {
             "meeting": meeting,
             "org_slug": self.organization.slug,
-            "angebot": ratssitzung.angebot(meeting, self.membership, request.POST.get("ris_meeting_id")),
+            "angebot": ratssitzung.angebot_aus_formular(meeting, self.membership, request.POST),
             "moeglich": ratssitzung.moeglich(meeting),
         }
-        return _htmx_response(_render_partial("work/faction/neu/_vb_ris_auswahl.html", context, request=request))
+        vorlage = "_vb_ris_bereich.html" if ratssitzung.nur_bereich(request.POST) else "_vb_ris_auswahl.html"
+        return _htmx_response(_render_partial(f"work/faction/neu/{vorlage}", context, request=request))
 
     def _ris_uebernehmen(self, request, meeting):
-        """Gewählte Punkte der Ratssitzung als TOPs übernehmen; Antwort: die neue Tagesordnung."""
+        """Gewählte Punkte und Vorlagen als TOPs importieren; Antwort: die neue Tagesordnung."""
         import json
 
-        inhalt = {"meeting": str(meeting.pk), "items": [p for p in request.POST.getlist("punkt") if p]}
-        if request.POST.get("ris_meeting_id"):
-            inhalt["ris_meeting"] = request.POST["ris_meeting_id"]
-        if request.POST.get("parent_id", "").strip():
-            inhalt["parent"] = request.POST["parent_id"].strip()
+        from .. import ratssitzung
+
+        inhalt = ratssitzung.befehl_aus_formular(meeting, request.POST)
         ergebnis = self._befehl(request, tagesordnung.RIS_UEBERNEHMEN, inhalt)
         if not ergebnis.ok:
             if _status(ergebnis) == 403:
                 return HttpResponse(status=403)
             return self._rejected(request, meeting, ergebnis.meldung, 400)
+        meldung = ratssitzung.import_meldung(_daten(ergebnis))
         zahl = _daten(ergebnis).get("angelegt", 0)
-        if zahl:
-            meldung = f"{zahl} TOP{'s' if zahl != 1 else ''} aus der Ratssitzung übernommen."
-        else:
-            meldung = "Die gewählten Punkte stehen schon auf der Tagesordnung."
         if self.is_htmx:
             meeting.refresh_from_db()
             trigger = json.dumps({"show-toast": {"message": meldung, "type": "success" if zahl else "info"}})

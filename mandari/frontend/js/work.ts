@@ -48,6 +48,7 @@ import { factionDetail } from '../alpine/faction-detail'
 import { factionTitlePreview } from '../alpine/faction-title-preview'
 import { fsTagesordnung } from '../alpine/fs-tagesordnung'
 import { fsTopEntwurf } from '../alpine/fs-top-entwurf'
+import { fsVorlagenImport } from '../alpine/fs-vorlagen-import'
 import { iosInstallHint } from '../alpine/ios-hinweis'
 import { tagListe } from '../alpine/tag-liste'
 
@@ -57,6 +58,8 @@ Alpine.data('factionDetail', factionDetail)
 Alpine.data('factionTitlePreview', factionTitlePreview)
 Alpine.data('fsTagesordnung', fsTagesordnung)
 Alpine.data('fsTopEntwurf', fsTopEntwurf)
+// Auswahl im Dialog „Vorlagen in die Tagesordnung importieren“ (Issue #1819)
+Alpine.data('fsVorlagenImport', fsVorlagenImport)
 // Zähler unter der TOP-Beschreibung, vorher Inline-Objekt mit Methode (#172)
 Alpine.data('beschreibungGrenze', beschreibungGrenze)
 // Tags beim Anlegen einer Aufgabe, vorher Inline-Objekt mit JSON.parse (#172)

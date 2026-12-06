@@ -1,0 +1,75 @@
+{% comment %}
+Filter und Treffer im Dialog „Vorlagen in die Tagesordnung importieren“ (Issue #1819). Ersetzt sich selbst bei jeder
+Wahl (Aktion ris_auswahl mit teil=bereich); das Suchfeld darüber und die Auswahl darunter bleiben. Zwei Wege: „Nach
+Sitzung“ (anstehende Sitzungen mit Tagesordnung, ihre Punkte) und „Nach Gremium“ (Vorlagen mit anstehender Beratung,
+auch ohne Sitzung; mit Suchtext alle Vorlagen). Weitere Sitzungen und Gremien klappen auf. #fs-vi-zustand trägt die
+Filter für das Suchfeld mit. Kontext: meeting, org_slug, angebot.
+{% endcomment %}
+{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id as aktion %}
+<div id="fs-vi-bereich" class="fs-vi-bereich" x-data="{ mehr: false }">
+    <form id="fs-vi-zustand" hidden>
+        <input type="hidden" name="ansicht" value="{{ angebot.ansicht }}">
+        {% if angebot.ansicht == "sitzung" and angebot.gewaehlt %}<input type="hidden" name="ris_meeting_id" value="{{ angebot.gewaehlt.pk }}">{% endif %}
+        {% if angebot.ansicht == "gremium" and angebot.gremium %}<input type="hidden" name="gremium" value="{{ angebot.gremium.pk }}">{% endif %}
+        {% if angebot.ansicht == "gremium" and angebot.stand %}<input type="hidden" name="stand" value="{{ angebot.stand }}">{% endif %}
+    </form>
+    <div class="fs-vi-filter">
+        <div class="fs-umschalter" role="group" aria-label="Vorlagen finden">
+            <button type="button" aria-pressed="{% if angebot.ansicht == 'sitzung' %}true{% else %}false{% endif %}"{% if not angebot.sitzungen %} disabled title="Keine anstehende Sitzung mit Tagesordnung"{% endif %} data-testid="fs-vi-nach-sitzung"
+                    hx-post="{{ aktion }}" hx-vals='{"action": "ris_auswahl", "teil": "bereich", "ansicht": "sitzung"}' hx-include="#fs-vi-q" hx-target="#fs-vi-bereich" hx-swap="outerHTML">Nach Sitzung</button>
+            <button type="button" aria-pressed="{% if angebot.ansicht == 'gremium' %}true{% else %}false{% endif %}" data-testid="fs-vi-nach-gremium"
+                    hx-post="{{ aktion }}" hx-vals='{"action": "ris_auswahl", "teil": "bereich", "ansicht": "gremium"}' hx-include="#fs-vi-q" hx-target="#fs-vi-bereich" hx-swap="outerHTML">Nach Gremium</button>
+        </div>
+        {% if angebot.ansicht == "sitzung" %}
+        <div class="fs-vi-chips" role="group" aria-label="Sitzung" data-testid="fs-vi-sitzungen">
+            {% for s in angebot.sitzungen %}
+            <button type="button" class="fs-vi-chip" aria-pressed="{{ s.aktiv|yesno:'true,false' }}" title="{{ s.titel }}"{% if forloop.counter > 6 and not s.aktiv %} x-show="mehr" x-cloak{% endif %}
+                    hx-post="{{ aktion }}" hx-vals='{"action": "ris_auswahl", "teil": "bereich", "ansicht": "sitzung", "ris_meeting_id": "{{ s.id }}"}' hx-include="#fs-vi-q" hx-target="#fs-vi-bereich" hx-swap="outerHTML"><span class="name">{{ s.name }}</span> {{ s.datum }}</button>
+            {% endfor %}
+            {% if angebot.sitzungen|length > 6 %}<button type="button" class="wf-textlink" x-show="!mehr" @click="mehr = true">{{ angebot.sitzungen|length|add:"-6" }} weitere</button>{% endif %}
+        </div>
+        {% else %}
+        <div class="fs-vi-chips" role="group" aria-label="Gremium" data-testid="fs-vi-gremien">
+            <button type="button" class="fs-vi-chip" aria-pressed="{{ angebot.gremium|yesno:'false,true' }}"
+                    hx-post="{{ aktion }}" hx-vals='{"action": "ris_auswahl", "teil": "bereich", "ansicht": "gremium", "stand": "{{ angebot.stand }}"}' hx-include="#fs-vi-q" hx-target="#fs-vi-bereich" hx-swap="outerHTML">Alle Gremien</button>
+            {% for g in angebot.gremien %}
+            <button type="button" class="fs-vi-chip" aria-pressed="{{ g.aktiv|yesno:'true,false' }}" title="{{ g.name }}"{% if forloop.counter > 8 and not g.aktiv %} x-show="mehr" x-cloak{% endif %}
+                    hx-post="{{ aktion }}" hx-vals='{"action": "ris_auswahl", "teil": "bereich", "ansicht": "gremium", "gremium": "{{ g.id }}", "stand": "{{ angebot.stand }}"}' hx-include="#fs-vi-q" hx-target="#fs-vi-bereich" hx-swap="outerHTML"><span class="name">{{ g.name }}</span> <span class="zahl" aria-label="{{ g.anzahl }} Vorlage{{ g.anzahl|pluralize:'n' }}">{{ g.anzahl }}</span></button>
+            {% endfor %}
+            {% if angebot.gremien|length > 8 %}<button type="button" class="wf-textlink" x-show="!mehr" @click="mehr = true">{{ angebot.gremien|length|add:"-8" }} weitere</button>{% endif %}
+        </div>
+        <div class="fs-vi-chips" role="group" aria-label="Stand" data-testid="fs-vi-stand">
+            {% for wert, text in angebot.stand_wahl %}
+            <button type="button" class="fs-vi-chip leise" aria-pressed="{% if angebot.stand == wert %}true{% else %}false{% endif %}"
+                    hx-post="{{ aktion }}" hx-vals='{"action": "ris_auswahl", "teil": "bereich", "ansicht": "gremium", "gremium": "{{ angebot.gremium.pk|default:'' }}", "stand": "{{ wert }}"}' hx-include="#fs-vi-q" hx-target="#fs-vi-bereich" hx-swap="outerHTML">{{ text }}</button>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="fs-vi-treffer" data-testid="fs-ris-liste">
+        {% for a in angebot.abschnitte %}
+        <h3 class="fs-vi-abschnitt">{{ a.titel }} <span class="fs-meta">{{ a.zeilen|length }}</span></h3>
+        {% if a.titel == "Noch ohne Tagesordnung" %}<p class="fs-meta fs-vi-erklaerung">Die Beratung im Gremium ist angekündigt, die Sitzung oder ihre Tagesordnung steht noch nicht fest.</p>{% endif %}
+        <ul class="fs-vi-liste">
+            {% for z in a.zeilen %}{% include "work/faction/neu/_vb_ris_zeile.html" %}{% endfor %}
+        </ul>
+        {% empty %}
+        <div class="fs-vi-leer">
+            {% if angebot.suche and angebot.ansicht == "sitzung" %}
+            <p>Kein Punkt dieser Sitzung passt zu „{{ angebot.suche }}“.</p>
+            <button type="button" class="wf-knopf wf-klein" hx-post="{{ aktion }}" hx-vals='{"action": "ris_auswahl", "teil": "bereich", "ansicht": "gremium"}' hx-include="#fs-vi-q" hx-target="#fs-vi-bereich" hx-swap="outerHTML"><i data-lucide="search" aria-hidden="true"></i>In allen Vorlagen suchen</button>
+            {% elif angebot.suche %}
+            <p>Keine Vorlage passt zu „{{ angebot.suche }}“{% if angebot.gremium %} im Gremium „{{ angebot.gremium.name }}“{% endif %}. Suchen Sie nach einem anderen Wort oder der Vorlagennummer.</p>
+            {% elif angebot.ansicht == "sitzung" %}
+            <p>Die Tagesordnung dieser Sitzung ist im Ratsinformationssystem noch nicht veröffentlicht{% if angebot.gesperrt %} oder enthält nur nichtöffentliche Punkte{% endif %}.</p>
+            {% elif angebot.gremium %}
+            <p>Im Gremium „{{ angebot.gremium.name }}“ steht zurzeit keine Vorlage zur Beratung an{% if angebot.stand %}, die zu diesem Stand passt{% endif %}.</p>
+            {% else %}
+            <p>Zurzeit steht keine Vorlage zur Beratung an. Über das Suchfeld finden Sie auch ältere Vorlagen.</p>
+            {% endif %}
+        </div>
+        {% endfor %}
+        {% if angebot.gesperrt %}<p class="fs-meta">Dazu {{ angebot.gesperrt }} nichtöffentliche{% if angebot.gesperrt == 1 %}r Punkt, den{% else %} Punkte, die{% endif %} {% if angebot.ohne_noe %}diese Sitzungsart nicht übernimmt, weil sie keinen nichtöffentlichen Teil hat{% else %}nur vereidigte Mitglieder sehen{% endif %}.</p>{% endif %}
+    </div>
+</div>

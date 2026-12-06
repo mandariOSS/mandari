@@ -8,8 +8,8 @@ bestehenden Diensten (``agenda``, ``deletion``, ``ratssitzung``, ``AgendaProposa
 Nichtöffentliche TOPs sind für Nicht-Vereidigte gesperrt (403, wie bisher in der Oberfläche).
 
 - **TOPs:** ``work.factionagendaitem.create`` (wer die Tagesordnung verwaltet oder TOPs eintragen darf), ``.update``,
-  ``.delete`` und ``.move`` (wer die Tagesordnung verwaltet), ``work.factionmeeting.import_ris_items`` (Punkte einer
-  Ratssitzung übernehmen).
+  ``.delete`` und ``.move`` (wer die Tagesordnung verwaltet), ``work.factionmeeting.import_ris_items`` (Vorlagen
+  und Punkte von Ratssitzungen in die Tagesordnung importieren, auf Wunsch mit Änderungsantrag).
 - **Vorschläge:** ``.propose`` (Recht „vorschlagen“ oder „direkt erstellen“, vor Sitzungsbeginn), ``.accept`` und
   ``.reject`` (Recht „Tagesordnungspunkte genehmigen“).
 - **Am TOP** (wer Sitzung und Tagesordnung jetzt bearbeiten darf): ``.link_motion``, ``.unlink_motion``,
@@ -359,25 +359,39 @@ def _verschieben(kontext: Kontext, meeting: Any, item: Any, sichtbar: Callable[[
 @befehl(RIS_UEBERNEHMEN, recht=ANSEHEN)
 def ris_uebernehmen(kontext: Kontext) -> HandlerResult:
     """
-    Gewählte Punkte einer Ratssitzung als TOPs übernehmen (Issue #1071): wer die Tagesordnung verwaltet, vor Beginn.
-    Schon übernommene Punkte werden übersprungen; die Quittung nennt die Zahl der neuen TOPs.
+    Vorlagen in die Tagesordnung importieren (Issue #1819, vorher Punkte einer Ratssitzung übernehmen, Issue #1071):
+    wer die Tagesordnung verwaltet, vor Beginn. Ratspunkte (``items``) und Vorlagen ohne Punkt (``papers``) werden TOPs,
+    je Kennung in ``internal`` im nichtöffentlichen Teil; für Kennungen in ``amendments`` entstehen Entwurf und Aufgabe
+    „Änderungsantrag zu …“. Schon importierte werden übersprungen; die Quittung nennt die Zahl der neuen TOPs,
+    Änderungsanträge und nachträglich verknüpften TOPs.
     """
     from apps.work.faction import agenda, ratssitzung
 
     meeting = sitzung(kontext)
     if not agenda.manages(meeting, kontext.membership) or meeting.status not in agenda.PROPOSAL_OPEN_STATUSES:
         raise verwehrt()
+    inhalt = kontext.inhalt
     try:
-        angelegt = ratssitzung.uebernehmen(
+        ergebnis = ratssitzung.importieren(
             meeting,
             kontext.membership,
-            kontext.inhalt["ris_meeting"],
-            list(kontext.inhalt.get("items", [])),
-            str(kontext.inhalt.get("parent", "")),
+            punkte=list(inhalt.get("items", [])),
+            vorlagen=list(inhalt.get("papers", [])),
+            intern=list(inhalt.get("internal", [])),
+            antraege=list(inhalt.get("amendments", [])),
+            parent_id=str(inhalt.get("parent", "")),
+            ris_meeting_id=inhalt.get("ris_meeting"),
         )
     except ratssitzung.UebernahmeError as exc:
         raise CommandError.rule(str(exc), "items") from None
-    return kontext.quittung(meeting, angelegt=len(angelegt))
+    for antrag in ergebnis.antraege:
+        kontext.protokoll("create", antrag, beschreibung="Dokument")
+    return kontext.quittung(
+        meeting,
+        angelegt=len(ergebnis.tops),
+        antraege=len(ergebnis.antraege),
+        verknuepft=ergebnis.verknuepft,
+    )
 
 
 # =============================================================================

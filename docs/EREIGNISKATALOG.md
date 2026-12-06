@@ -386,7 +386,7 @@ die diese Person nennen, im Journal geleert.
 | `work.factionmeeting.delete` | Befehl | 1 | `apps.work` | intern | Fraktionssitzung löschen |
 | `work.factionmeeting.end` | Befehl | 1 | `apps.work` | intern | Fraktionssitzung beenden |
 | `work.factionmeeting.import_internal_items` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorschläge einer nichtöffentlichen Unterlage als TOPs übernehmen |
-| `work.factionmeeting.import_ris_items` | Befehl | 1 | `apps.work` | nichtoeffentlich | Punkte einer Ratssitzung übernehmen |
+| `work.factionmeeting.import_ris_items` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorlagen in die Tagesordnung importieren |
 | `work.factionmeeting.invite` | Befehl | 1 | `apps.work` | intern | Zur Fraktionssitzung einladen |
 | `work.factionmeeting.invited` | Ereignis | 1 | `apps.work` | intern | Einladung zur Fraktionssitzung versendet |
 | `work.factionmeeting.protocol_approved` | Ereignis | 1 | `apps.work` | intern | Protokoll einer Fraktionssitzung genehmigt |
@@ -11471,7 +11471,7 @@ Beispiel 1:
 
 ### work.factionmeeting.import_ris_items v1
 
-**Punkte einer Ratssitzung übernehmen.** Legt gewählte Punkte einer Ratssitzung als TOPs an, öffentliche optional als Unterpunkte; schon übernommene werden übersprungen. Wer die Tagesordnung verwaltet, vor Beginn der Sitzung. Die Quittung nennt die Zahl der neuen TOPs. Handler: apps.work.
+**Vorlagen in die Tagesordnung importieren.** Legt gewählte Punkte von Ratssitzungen und Vorlagen ohne Punkt als TOPs an, öffentliche optional als Unterpunkte, auf Wunsch im nichtöffentlichen Teil; für gewählte Vorlagen entstehen ein Entwurf „Änderungsantrag zu …“ und die Aufgabe, ihn auszuarbeiten. Schon importierte werden übersprungen. Wer die Tagesordnung verwaltet, vor Beginn der Sitzung. Die Quittung nennt die Zahl der neuen TOPs und Änderungsanträge. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -11481,9 +11481,12 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
-| `ris_meeting` | nein | Zeichenkette (uuid) | Kennung der Sitzung im RIS der Kommune. |
-| `items` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Kennungen der gewählten Tagesordnungspunkte der Ratssitzung. |
+| `ris_meeting` | nein | Zeichenkette (uuid) | Kennung der Sitzung im RIS der Kommune. Ohne sie gelten Punkte aller Sitzungen der Kommunen der Organisation. |
+| `items` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Kennungen der gewählten Tagesordnungspunkte von Ratssitzungen. |
 | `parent` | nein | Zeichenkette (uuid) | Öffentlicher TOP, unter den die öffentlichen Punkte kommen. |
+| `papers` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Kennungen gewählter Vorlagen, die (noch) auf keiner Tagesordnung stehen; sie werden TOPs mit Bezug zur Vorlage. |
+| `internal` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Kennungen aus items oder papers, deren TOP in den nichtöffentlichen Teil kommt (nur vereidigte Mitglieder, nur Sitzungsarten mit nichtöffentlichem Teil). Nichtöffentliche Punkte kommen immer dorthin. |
+| `amendments` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Kennungen aus items oder papers, zu deren Vorlage ein Entwurf „Änderungsantrag zu …“ (privat, am TOP verknüpft) und die Aufgabe entstehen, ihn bis vor der Fraktionssitzung auszuarbeiten. Braucht das Recht, Dokumente anzulegen. |
 
 Beispiel 1:
 
@@ -11493,6 +11496,23 @@ Beispiel 1:
   "ris_meeting": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
   "items": [
     "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+  ]
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "papers": [
+    "7b2e1f40-5c3d-4e6a-9b8c-2d1e0f3a4b5c"
+  ],
+  "internal": [
+    "7b2e1f40-5c3d-4e6a-9b8c-2d1e0f3a4b5c"
+  ],
+  "amendments": [
+    "7b2e1f40-5c3d-4e6a-9b8c-2d1e0f3a4b5c"
   ]
 }
 ```

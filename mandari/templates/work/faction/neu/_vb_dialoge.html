@@ -6,14 +6,15 @@ Dialoge der Seite vor der Sitzung (Issue #1071, Muster einladenDialog, versandDi
   nichtöffentlichen Teil); sendet die Aktion invite (Erstversand genau einmal, Recht faction.invite).
 - „Versandergebnis“: je Person versendet oder nicht versendet mit Grund (c-work.versandzeile).
 - „Aktualisierung senden“: invite nach dem Versand (Aktualisierung an alle außer Absagen, Kalender-SEQUENCE + 1).
-- „Aus Ratssitzung übernehmen“: Inhalt lädt die Aktion ris_auswahl beim Öffnen (_vb_ris_auswahl.html).
+- „Vorlagen in die Tagesordnung importieren“ (Issue #1819): Inhalt lädt die Aktion ris_auswahl beim Öffnen
+  (_vb_ris_auswahl.html).
 - Testmail der Einladung an die eigene Adresse (Aktion test_invitation) im Dialog „Jetzt einladen“.
 Kontext: meeting, org_slug, organization, empfaenger, vorschau, absender, einladung_zeitpunkt, einladung_automatisch,
 einladung_vorbei, darf_einladen, eingeladen, personen, erstversand, ris_moeglich,
 versand, to_oeffentlich, to_intern.
 {% endcomment %}
 {% if ris_moeglich %}
-<c-ui.modal id="fs-ris" title="Aus Ratssitzung übernehmen" size="lg">
+<c-ui.modal id="fs-ris" title="Vorlagen in die Tagesordnung importieren" size="lg">
     <div class="wf-dialog" id="fs-ris-inhalt" data-testid="fs-ris-inhalt"><p class="fs-meta">Wird geladen …</p></div>
 </c-ui.modal>
 {% endif %}
