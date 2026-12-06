@@ -3,8 +3,10 @@
 Öffentliche Live-Seite einer Sitzung (Issue #915): ``/insight/termine/<uuid>/live/``, dazu der Kinomodus
 ``…/live/kino/`` (Video groß, schlanke Leiste, ohne Rahmen von Insight).
 
-Bewusst nicht verlinkt (kein Menü, kein Link auf der Sitzungsseite) und ``noindex``. Die Daten kommen nur über
-``hub.live.selectors``. Gibt es für kein Gremium der Sitzung eine Übertragungsquelle, antwortet die Seite mit 404.
+Kein Menüeintrag und ``noindex``. Die Sitzungsseiten von Insight und der Work-Recherche verlinken sie, solange die
+Sitzung übertragen wird, wurde oder werden kann (``hub.live.selectors.live_verweis``, Issue #951, Entscheidung vom
+05.12.2026; vorher war sie bewusst nur über ihre Adresse erreichbar). Die Daten kommen nur über ``hub.live.selectors``.
+Gibt es für kein Gremium der Sitzung eine Übertragungsquelle, antwortet die Seite mit 404.
 
 - **Player nur bei laufender Übertragung, per Zwei-Klick:** Zuerst nur ein Hinweis, dass beim Abspielen Daten an den
   Anbieter gehen. Erst der Klick auf „Übertragung laden“ bzw. „Kinomodus“ (``?player=1``) bettet den Player ein.

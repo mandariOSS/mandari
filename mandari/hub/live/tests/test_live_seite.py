@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Öffentliche Live-Seite einer Sitzung (Issue #915): Status, Zwei-Klick-Player, TOP und Person mit Links, Verlauf,
-Aktualisierung per htmx, ``noindex``, 404 ohne Quelle, kein Link aus der Sitzungsseite.
+Aktualisierung per htmx, ``noindex``, 404 ohne Quelle. Den Link aus den Sitzungsseiten prüft test_live_verweis.py.
 """
 
 from __future__ import annotations
@@ -168,11 +168,6 @@ def test_inaktive_quelle_ohne_uebertragung_404(client: Client, welt: Welt, setti
     welt.quelle.active = True
     welt.quelle.save()
     assert client.get(_url(welt.sitzung)).status_code == 404, "Schalter aus: keine Seite ohne Übertragung"
-
-
-def test_sitzungsseite_verlinkt_die_live_seite_nicht(client: Client, welt: Welt, laufend: Broadcast) -> None:
-    html = client.get(reverse("insight_core:insight:meeting_detail", args=[welt.sitzung.pk])).content.decode()
-    assert _url(welt.sitzung) not in html
 
 
 def test_sitzungsseite_hat_sprungmarken_je_tagesordnungspunkt(client: Client, welt: Welt) -> None:

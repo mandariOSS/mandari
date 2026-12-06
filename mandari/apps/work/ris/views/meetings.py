@@ -17,6 +17,7 @@ from django.views.generic import TemplateView, View
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren
 from apps.work.befehle.ris import ZURUECKNEHMEN, inhalt_zuruecknehmen
+from hub.live import selectors as live_selectors
 
 from .. import neu, selectors, verknuepfungen
 from ._mixins import RISBodiesMixin
@@ -100,6 +101,8 @@ class RISMeetingDetailView(RISBodiesMixin, WorkViewMixin, TemplateView):
             )
         context["meeting"] = meeting
         context["organizations"] = meeting.organizations.all()
+        # Live-Seite in Insight, wenn die Sitzung übertragen wird, wurde oder werden kann (Issue #951)
+        context["live"] = live_selectors.live_verweis(meeting)
         # Übernahme der Work-Daten aus einer früheren Veröffentlichung dieser Sitzung (Issue #868)
         context["uebernahme"] = verknuepfungen.uebernahme_der_sitzung(self.organization, meeting.pk)
         context["darf_zuruecknehmen"] = (

@@ -139,6 +139,14 @@
                     <i data-lucide="calendar" class="w-4 h-4 text-gray-500"></i>
                     Im Kalender anzeigen
                 </a>
+                {% if live %}
+                {# Live-Seite in Insight (Issue #951), solange die Sitzung übertragen wird, wurde oder werden kann #}
+                <a href="{{ live.url }}" target="_blank" rel="noopener noreferrer" data-testid="live-verweis"
+                   class="flex items-center gap-2 w-full px-4 py-2.5 bg-gray-50 dark:bg-gray-700/50 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg text-sm transition-colors">
+                    <i data-lucide="radio" class="w-4 h-4 text-gray-500" aria-hidden="true"></i>
+                    {% if live.laeuft %}Live-Übertragung, läuft jetzt{% else %}Live-Übertragung{% endif %}<span class="sr-only"> (öffnet in neuem Fenster)</span>
+                </a>
+                {% endif %}
             </div>
         </div>
 

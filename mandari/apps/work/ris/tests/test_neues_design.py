@@ -610,6 +610,35 @@ def test_sitzung_mit_niederschrift_uebertragung_und_sitzungsdateien_wie_insight(
     assert "Gelöschte Anlage" not in html
 
 
+@pytest.mark.parametrize("neu", [True, False], ids=["neu", "bisher"])
+def test_sitzung_verlinkt_die_live_seite(welt: Welt, client_for: Any, settings: Any, neu: bool) -> None:
+    """Live-Übertragung auf der Sitzungsseite (Issue #951): nur mit Live-Seite, in neuem Fenster, beide Bilder."""
+    from hub.live.models import Broadcast, BroadcastSource, BroadcastStatus
+
+    welt.org.work_new_design = neu
+    welt.org.save(update_fields=["work_new_design"])
+    live = reverse("insight_core:insight:meeting_live", args=[welt.ratssitzung.pk])
+    seite = "work:ris_meeting_detail"
+    assert live not in _seite(client_for, welt.vorsitz, seite, meeting_id=welt.ratssitzung.pk).content.decode()
+
+    settings.LIVE_UEBERTRAGUNG_AKTIV = True
+    quelle = BroadcastSource.objects.create(
+        body=welt.body, organization=welt.rat, provider="3q", identifier="x", active=True
+    )
+    html = _seite(client_for, welt.vorsitz, seite, meeting_id=welt.ratssitzung.pk).content.decode()
+    link = re.search(r'<a [^>]*href="' + re.escape(live) + r'"[^>]*>(.*?)</a>', html, re.DOTALL)
+    assert link is not None and 'target="_blank"' in link.group(0) and 'rel="noopener noreferrer"' in link.group(0)
+    assert "Live-Übertragung" in link.group(1) and "läuft jetzt" not in link.group(1)
+    assert "(öffnet in neuem Fenster)" in link.group(1)
+
+    Broadcast.objects.create(source=quelle, meeting=welt.ratssitzung, status=BroadcastStatus.LIVE)
+    html = _seite(client_for, welt.vorsitz, seite, meeting_id=welt.ratssitzung.pk).content.decode()
+    assert "Live-Übertragung, läuft jetzt" in html
+    # Sitzung eines anderen Gremiums ohne Quelle: kein Link
+    andere = reverse("insight_core:insight:meeting_live", args=[welt.sitzung.pk])
+    assert andere not in _seite(client_for, welt.vorsitz, seite, meeting_id=welt.sitzung.pk).content.decode()
+
+
 def test_vorgang_mit_zusammenfassung_aus_dem_baustein_von_insight(welt: Welt, client_for: Any) -> None:
     welt.vorlage.summary = "Kurz gesagt: eine neue Feuerwache im Norden."
     welt.vorlage.save(update_fields=["summary"])

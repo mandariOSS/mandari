@@ -1,46 +1,31 @@
-{# Bestätigungsdialog beider Rahmen (Komponente: frontend/js/alpine/confirm-dialog.ts) #}
-<div x-data="confirmDialog" @keydown.escape.window="dismiss()">
-
-    {# data-ueberlagerung: Solange die Fläche sichtbar ist, ruhen die Tastaturkürzel des Rahmens (Issue #1492) #}
-    <div x-show="open" x-cloak data-ueberlagerung
-         x-transition:enter="transition ease-out duration-200"
-         x-transition:enter-start="opacity-0"
-         x-transition:enter-end="opacity-100"
-         x-transition:leave="transition ease-in duration-150"
-         x-transition:leave-start="opacity-100"
-         x-transition:leave-end="opacity-0"
-         class="fixed inset-0 z-60 flex items-center justify-center bg-black/50 p-4"
-         @click.self="dismiss()">
-        <div x-show="open"
-             x-transition:enter="transition ease-out duration-200"
-             x-transition:enter-start="opacity-0 scale-95"
-             x-transition:enter-end="opacity-100 scale-100"
-             x-transition:leave="transition ease-in duration-150"
-             x-transition:leave-start="opacity-100 scale-100"
-             x-transition:leave-end="opacity-0 scale-95"
-             class="bg-white dark:bg-gray-800 rounded-xl shadow-xl border border-gray-200 dark:border-gray-700 w-full max-w-sm overflow-hidden">
-            <div class="p-6 text-center">
-                <!-- Icon -->
-                <div class="mx-auto w-12 h-12 rounded-full flex items-center justify-center mb-4"
-                     :class="variant === 'danger' ? 'bg-red-100 dark:bg-red-900/30' : variant === 'warning' ? 'bg-amber-100 dark:bg-amber-900/30' : 'bg-blue-100 dark:bg-blue-900/30'">
-                    <i :data-lucide="variant === 'info' ? 'info' : 'triangle-alert'"
-                       class="w-6 h-6"
-                       :class="variant === 'danger' ? 'text-red-600 dark:text-red-400' : variant === 'warning' ? 'text-amber-600 dark:text-amber-400' : 'text-blue-600 dark:text-blue-400'"></i>
-                </div>
-                <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-1" x-text="title"></h3>
-                <p class="text-sm text-gray-500 dark:text-gray-400" x-text="message"></p>
+{% comment %}
+Bestätigungsdialog beider Rahmen (Komponente: frontend/js/alpine/confirm-dialog.ts), aus c-ui.alpine-modal (Issue #951).
+Escape und Hintergrund rufen dismiss(), damit confirmAction() mit „nein“ endet. Über Seitenblatt (z-55) und Dialogen
+(z-50). Ohne Fokusfalle und deshalb ohne aria-modal: Die Komponente setzt den Fokus selbst auf die Bestätigung und
+danach zurück auf den Auslöser; eine Falle holte den Fokus beim Zurückgeben wieder in den Dialog.
+data-ueberlagerung: Solange die Fläche sichtbar ist, ruhen die Tastaturkürzel des Rahmens (Issue #1492).
+Die Bestätigung bleibt ein eigener Knopf: Ihre Farbe (variant) wechselt im Browser, c-ui.button legt sie im Server fest.
+{% endcomment %}
+<div x-data="confirmDialog">
+    <c-ui.alpine-modal show="open" schliessen="dismiss()" ebene="z-60" size="xs" rolle="alertdialog" falle=""
+                       labelledby="bestaetigungsdialog-titel" describedby="bestaetigungsdialog-text" panel_class="overflow-hidden" data-ueberlagerung>
+        <div class="p-6 text-center">
+            <div class="mx-auto w-12 h-12 rounded-full flex items-center justify-center mb-4" aria-hidden="true"
+                 :class="variant === 'danger' ? 'bg-red-100 dark:bg-red-900/30' : variant === 'warning' ? 'bg-amber-100 dark:bg-amber-900/30' : 'bg-blue-100 dark:bg-blue-900/30'">
+                <i :data-lucide="variant === 'info' ? 'info' : 'triangle-alert'"
+                   class="w-6 h-6"
+                   :class="variant === 'danger' ? 'text-red-600 dark:text-red-400' : variant === 'warning' ? 'text-amber-600 dark:text-amber-400' : 'text-blue-600 dark:text-blue-400'"></i>
             </div>
-            <div class="flex gap-3 px-6 pb-5">
-                <button @click="dismiss()" type="button"
-                        class="flex-1 px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700">
-                    Abbrechen
-                </button>
-                <button @click="accept()" type="button" x-ref="confirmBtn"
-                        class="flex-1 px-4 py-2 text-sm font-medium text-white rounded-lg"
-                        :class="variant === 'danger' ? 'bg-red-600 hover:bg-red-700' : variant === 'warning' ? 'bg-amber-600 hover:bg-amber-700' : 'bg-primary-600 hover:bg-primary-700'"
-                        x-text="confirmText">
-                </button>
-            </div>
+            <h3 id="bestaetigungsdialog-titel" class="text-base font-semibold text-gray-900 dark:text-white mb-1" x-text="title"></h3>
+            <p id="bestaetigungsdialog-text" class="text-sm text-gray-500 dark:text-gray-400" x-text="message"></p>
         </div>
-    </div>
+        <div class="flex gap-3 px-6 pb-5">
+            <c-ui.button variant="secondary" size="sm" class="flex-1" @click="dismiss()">Abbrechen</c-ui.button>
+            <button @click="accept()" type="button" x-ref="confirmBtn"
+                    class="flex-1 inline-flex items-center justify-center px-3 py-1.5 min-h-[36px] text-sm font-medium text-white rounded-lg transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800"
+                    :class="variant === 'danger' ? 'bg-red-600 hover:bg-red-700 focus-visible:ring-red-500' : variant === 'warning' ? 'bg-amber-600 hover:bg-amber-700 focus-visible:ring-amber-500' : 'bg-primary-600 hover:bg-primary-700 focus-visible:ring-primary-500'"
+                    x-text="confirmText">
+            </button>
+        </div>
+    </c-ui.alpine-modal>
 </div>
