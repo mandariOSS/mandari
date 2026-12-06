@@ -51,6 +51,9 @@ if TYPE_CHECKING:
 
 NON_PUBLIC_MEETINGS = "view_non_public_meetings"
 NON_PUBLIC_PAPERS = "view_non_public_papers"
+#: Feld, an dem Öffentlich/Nichtöffentlich eines Objekts hängt; wer auf einen Ö/NÖ-Wechsel reagiert (etwa die
+#: Rückmeldung an die einreichende Fraktion, ``rueckmeldung_hinweise``), nennt es über diese Konstante
+SICHTBARKEITSFELD = "is_public"
 
 
 def meeting_q(permissions: Collection[str], prefix: str = "") -> Q:

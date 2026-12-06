@@ -113,9 +113,7 @@ class TestTokenStatus:
 
         assert daten == {
             "tenant": {"id": str(welt.tenant.pk), "name": "Stadt Musterstadt", "active": True},
-            "valid": True,
-            "can_submit": True,
-            "prefix": welt.token.token_prefix,
+            "token": {"valid": True, "can_submit": True, "prefix": welt.token.token_prefix},
         }
 
     def test_zurueckgezogen_und_verwaltung_deaktiviert(self, welt: Welt) -> None:
@@ -124,7 +122,7 @@ class TestTokenStatus:
 
         daten = abfragen(session_abfragen.TOKEN_STATUS, {"token_hash": welt.token.token}, mandant=welt.mandant)
 
-        assert daten["valid"] is False and daten["tenant"]["active"] is False
+        assert daten["token"]["valid"] is False and daten["tenant"]["active"] is False
 
     def test_unbekannt_fremd_oder_ungueltig(self, welt: Welt) -> None:
         fremd = SessionTenant.objects.create(name="Andere Stadt", slug="andere")
@@ -132,8 +130,12 @@ class TestTokenStatus:
         def frage(token_hash: Any, mandant: str) -> Any:
             return lambda: abfragen(session_abfragen.TOKEN_STATUS, {"token_hash": token_hash}, mandant=mandant)
 
-        assert _status(frage("0" * 64, welt.mandant)) == 404
-        assert _status(frage(welt.token.token, f"session:{fremd.pk}")) == 404, "Token eines anderen Mandanten"
+        assert frage("0" * 64, welt.mandant)()["token"] is None
+        bei_fremd = frage(welt.token.token, f"session:{fremd.pk}")()
+        assert bei_fremd == {"tenant": {"id": str(fremd.pk), "name": "Andere Stadt", "active": True}, "token": None}, (
+            "Token eines anderen Mandanten"
+        )
+        assert _status(frage(welt.token.token, f"session:{uuid.uuid4()}")) == 404
         assert _status(frage(welt.token.token, f"org:{welt.tenant.pk}")) == 404
         assert _status(frage("kurz", welt.mandant)) == 422
         assert _status(frage(None, welt.mandant)) == 422

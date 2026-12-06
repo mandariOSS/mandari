@@ -3289,14 +3289,6 @@ class AdministrationConnection(models.Model):
     def get_encryption_organization(self):
         return self.organization
 
-    def get_token(self):
-        """Zugehöriger SessionAPIToken (None, wenn von der Verwaltung gelöscht oder in einer anderen Installation)."""
-        from apps.session.models import SessionAPIToken
-
-        if self.is_remote:
-            return None
-        return SessionAPIToken.objects.filter(token=self.token_hash, tenant_id=self.tenant_id).first()
-
     def get_remote_token(self) -> str:
         """Token der anderen Installation im Klartext; leer ohne Token."""
         if not self.token_encrypted:

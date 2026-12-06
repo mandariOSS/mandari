@@ -192,3 +192,20 @@ Einreichungen und Rückmeldestände über Modelle und Dienste von Session.
 
 Verworfen: die Selektoren des Eigentümers in die Drehscheibe verschieben (die Drehscheibe kennte dann die Tabellen der
 Fachmodule, A1) und eine HTTP-Schnittstelle im eigenen Prozess (A6, „Immer HTTP“).
+
+### Zweiter Teil: Einreichung und Rückmeldung (#1590)
+
+Auch Einreichung und Rückmeldung lesen über Abfragen (`session.application.*`, `session.api_token.lookup`). Zwei Dinge
+kamen dazu:
+
+- **Hinweise** (`hub/hinweise.py`): Bisher meldete Work Signale auf den Modellen von Session an, um die Rückmeldung im
+  selben Request anzustoßen. Jetzt melden die Signale in Session einen Hinweis, Work empfängt ihn und fragt nach dem
+  Commit den Stand ab. Ein Ereignis über den Ausgang hätte die Rückmeldung und ihre Benachrichtigungen in den Worker
+  verschoben (später und asynchron); das war ausdrücklich nicht gewollt.
+- **Geteilte Typen als Vertrag** (`hub/contracts/rueckmeldestand.py`): Den Rückmeldestand bauen Session und liest
+  Work; die Klassen liegen deshalb in der Drehscheibe. Verworfen: eine Kopie in Work (doppelter Code, zwei Stände
+  derselben Form) und das Zurückfallen auf Wörterbücher in den Vorlagen.
+
+Bewusst geblieben sind Lesezugriffe über Fremdschlüssel, die kein Import sind (`Motion.session_application` in der
+Eingangsbestätigung, `AdministrationConnection.tenant` für den Namen der Verwaltung). Sie fallen mit Stufe 2 der
+Installationsprofile (#1594), wenn die Fremdschlüssel zu Kennungen werden.
