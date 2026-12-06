@@ -398,6 +398,19 @@ class TestAbkuendigung:
             # Der Nachfolger antwortet unter der Adresse aus dem Link genauso
             assert client.get(nachfolger).status_code == status, nachfolger
 
+    def test_falsche_adressen_der_alten_api(self, client: Any, zugang: FactionPublicApiAccess) -> None:
+        # Keine Route passt: JSON-404 mit CORS und Abkündigung statt der HTML-Seite
+        antwort = client.get(f"{ALT}/{zugang.token}/sitzungen/keine-kennung/")
+        assert antwort.status_code == 404 and antwort.json()["error"] == "not_found"
+        assert antwort["Access-Control-Allow-Origin"] == "*"
+        assert antwort["Deprecation"] == "@1797292800"
+        assert antwort["Link"] == f'<{NEU}/{zugang.token}/sitzungen/keine-kennung/>; rel="successor-version"'
+        # Sonderzeichen landen kodiert im Link
+        assert client.get(f"{ALT}/a%3Eb%20c/")["Link"] == f'<{NEU}/a%3Eb%20c/>; rel="successor-version"'
+        # Ohne Schrägstrich am Ende leitet Django wie bisher weiter
+        weiter = client.get(f"{ALT}/{zugang.token}")
+        assert weiter.status_code == 301 and weiter["Location"].endswith(f"{ALT}/{zugang.token}/")
+
     def test_frist_nach_release_politik(self) -> None:
         # Abschnitt 6: Die Fraktions-API v1 kündigt Brüche sechs Monate vorher an
         assert ABKUENDIGUNG.sunset - ABKUENDIGUNG.deprecated_at >= timedelta(days=182)
@@ -444,5 +457,6 @@ class TestEinstellungen:
         assert f"{NEU}/{zugang.token}/sitzungen/?zeitraum=kommende" in html
         assert f"{ALT}/{zugang.token}/" in html
         assert "30.06.2027" in html
-        # Das Snippet liest die Felder des Nachfolgers
-        assert "data.data" in html and "s.beginn" in html and "data.meetings" not in html
+        # Das Snippet liest die Felder des Nachfolgers und lädt alle Seiten, bevor es filtert
+        assert "seite.data" in html and "s.beginn" in html and "data.meetings" not in html
+        assert "?zeitraum=kommende&amp;limit=200&amp;offset=" in html and "seite.meta.total" in html

@@ -1,10 +1,17 @@
-{# Einbettungs-Snippet der öffentlichen Termine (Einstellungen, beide Erscheinungsbilder); Kontext: api_meetings_url (gemeinsame Schnittstelle, nur kommende Sitzungen, Issue #1590). Steht in einem pre-Element: ohne Einrückung und ohne Zeilenumbruch am Ende. #}&lt;div id="fraktions-termine"&gt;Termine werden geladen…&lt;/div&gt;
+{# Einbettungs-Snippet der öffentlichen Termine (Einstellungen, beide Erscheinungsbilder); Kontext: api_meetings_url (gemeinsame Schnittstelle, nur kommende Sitzungen, alle Seiten, Issue #1590). Steht in einem pre-Element: ohne Einrückung und ohne Zeilenumbruch am Ende. #}&lt;div id="fraktions-termine"&gt;Termine werden geladen…&lt;/div&gt;
 &lt;script&gt;
-fetch("{{ api_meetings_url }}")
-  .then(r =&gt; r.json())
-  .then(data =&gt; {
-    const el = document.getElementById("fraktions-termine");
-    const kommende = data.data.filter(s =&gt; new Date(s.beginn) &gt;= new Date() &amp;&amp; !s.abgesagt);
+(async () =&gt; {
+  const el = document.getElementById("fraktions-termine");
+  try {
+    const sitzungen = [];
+    for (let offset = 0; ; offset += 200) {
+      const r = await fetch("{{ api_meetings_url }}&amp;limit=200&amp;offset=" + offset);
+      if (!r.ok) throw new Error(r.status);
+      const seite = await r.json();
+      sitzungen.push(...seite.data);
+      if (!seite.data.length || sitzungen.length &gt;= seite.meta.total) break;
+    }
+    const kommende = sitzungen.filter(s =&gt; new Date(s.beginn) &gt;= new Date() &amp;&amp; !s.abgesagt);
     if (!kommende.length) { el.textContent = "Aktuell keine öffentlichen Termine."; return; }
     el.textContent = "";
     kommende.forEach(s =&gt; {
@@ -14,6 +21,8 @@ fetch("{{ api_meetings_url }}")
       p.append(zeit, " — " + s.titel + (s.ort ? " (" + s.ort + ")" : ""));
       el.appendChild(p);
     });
-  })
-  .catch(() =&gt; { document.getElementById("fraktions-termine").textContent = "Termine derzeit nicht verfügbar."; });
+  } catch (fehler) {
+    el.textContent = "Termine derzeit nicht verfügbar.";
+  }
+})();
 &lt;/script&gt;

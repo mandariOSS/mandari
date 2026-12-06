@@ -328,8 +328,10 @@ unter `/api/mandari/v1/<bereich>/<mandant>/befehle/<befehl>/v<version>`. Einzelh
 - **Das Token bleibt.** Abweichend von „Die bisherigen Schlüssel werden abgelöst“ behält dieser Bereich das Token in
   der Adresse. Es öffnet nichts Nichtöffentliches, sondern ist eine nicht erratbare öffentliche Adresse mit Opt-in je
   Organisation, wie die Feed-Tokens der Kalender. Die Einbindung läuft im Browser der Besucher einer Fraktions-Webseite;
-  dort lässt sich kein Geheimnis für Client Credentials ablegen. Bestehende Einbindungen müssen nur die Adresse
-  tauschen. Umkehrbar: Ein späterer Bereich mit Anmeldung kann daneben entstehen.
+  dort lässt sich kein Geheimnis für Client Credentials ablegen. Bestehende Einbindungen behalten ihr Token, stellen
+  aber Adresse und Felder um (`data` statt `meetings`, deutsche Feldnamen, Seiten mit `limit`/`offset`, Unterpunkte
+  unter ihrem TOP); wer das mitgelieferte Snippet nutzt, ersetzt es durch das neue aus dem Reiter „API“. Umkehrbar:
+  Ein späterer Bereich mit Anmeldung kann daneben entstehen.
 - **Frist:** Die alten Pfade unter `/api/public/v1/` bleiben bis mindestens 30.06.2027 (Release-Politik, Abschnitt 6:
   sechs Monate ab Release 0.15) und tragen `Deprecation`, `Sunset` und `Link` auf den Nachfolger. Ein Wegfall schon
   mit 0.18 (Februar 2027) wäre kürzer als diese Frist.

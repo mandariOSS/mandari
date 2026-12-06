@@ -35,9 +35,11 @@ Abschnitt 6 (sechs Monate).
 Dokumentation: https://docs.mandari.de/work/fraktions-api/ + OpenAPI-Schema-Endpoint.
 """
 
+from urllib.parse import quote
+
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
-from django.urls import path
+from django.urls import path, re_path
 from django.utils import timezone
 from django.views.generic import View
 
@@ -68,11 +70,11 @@ ALTE_ADRESSE = "/api/public/v1/fraktionen/"
 
 def _nachfolger_von(pfad: str) -> str:
     """
-    Adresse des Nachfolgers zu einer Adresse der v1: derselbe Pfad unter ``NACHFOLGER``, die Beschreibung unter
-    ``/api/openapi.json``. Die Routen lassen im Token nur Slug-Zeichen und als Sitzung nur UUIDs zu.
+    Adresse des Nachfolgers zu einer Adresse der v1: derselbe Pfad unter ``NACHFOLGER``, sonst die Beschreibung unter
+    ``/api/openapi.json``. Kodiert, weil auch unbekannte Pfade ihn bekommen (``PublicApiNotFoundView``).
     """
     if pfad.startswith(ALTE_ADRESSE):
-        return f"{NACHFOLGER}{pfad.removeprefix(ALTE_ADRESSE)}"
+        return f"{NACHFOLGER}{quote(pfad.removeprefix(ALTE_ADRESSE), safe='/')}"
     return "/api/openapi.json"
 
 
@@ -231,6 +233,13 @@ class PublicMeetingDetailView(PublicApiBaseView):
         return _json_response(
             data, access=access, request=request, successor=f"{NACHFOLGER}{access.token}/sitzungen/{meeting.id}/"
         )
+
+
+class PublicApiNotFoundView(PublicApiBaseView):
+    """Jede andere Adresse unter ``/api/public/v1/``: dieselbe 404 wie für unbekannte Zugänge, mit Abkündigung."""
+
+    def get(self, request, *args, **kwargs):
+        return _not_found(request)
 
 
 class OpenApiSchemaView(PublicApiBaseView):
@@ -408,4 +417,7 @@ urlpatterns = [
         PublicMeetingDetailView.as_view(),
         name="meeting_detail",
     ),
+    # Zuletzt: Auch falsche Adressen (etwa eine Sitzung ohne UUID) antworten als JSON mit CORS und Abkündigung. Nur
+    # Pfade mit Schrägstrich am Ende, damit APPEND_SLASH Adressen ohne ihn wie bisher weiterleitet.
+    re_path(r"^(.*/)?$", PublicApiNotFoundView.as_view(), name="not_found"),
 ]
