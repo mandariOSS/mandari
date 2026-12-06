@@ -247,10 +247,9 @@ class TestGleichwertigkeit:
         seite = client.get(f"{NEU}/{zugang.token}/sitzungen/", {"limit": 1, "offset": 1}).json()
         assert [s["titel"] for s in seite["data"]] == ["Fraktionssitzung Dezember"]
         assert seite["meta"] == {"total": 4, "limit": 1, "offset": 1}
+        # Weiter hinten als PostgreSQL zählen kann: leere Seite statt Serverfehler, wie bei den Abfragen von Work
         zu_weit = client.get(f"{NEU}/{zugang.token}/sitzungen/", {"offset": 2**63})
-        assert zu_weit.status_code == 422
-        assert zu_weit["Content-Type"].startswith("application/problem+json")
-        assert zu_weit["Access-Control-Allow-Origin"] == "*"
+        assert zu_weit.status_code == 200 and zu_weit.json()["data"] == []
 
     @pytest.mark.parametrize("sitzung", ["entwurf", "intern"])
     def test_nicht_oeffentliche_sitzungen_in_keinem_weg(

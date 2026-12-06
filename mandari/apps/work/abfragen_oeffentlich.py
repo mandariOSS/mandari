@@ -32,7 +32,7 @@ from ninja import Field, NinjaAPI, Query, Router, Schema
 
 from apps.common.api.ninja import install_problem_handlers
 from apps.common.api.problems import ProblemError
-from apps.work.abfragen import MAX_OFFSET
+from apps.work.abfragen import ausschnitt
 from apps.work.faction import fraktions_api
 from hub.api.openapi import Area, Description
 
@@ -234,7 +234,7 @@ def sitzungen(
         ),
     ] = "alle",
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
-    offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> dict[str, Any]:
     access = _zugang(zugang)
     auswahl = fraktions_api.oeffentliche_sitzungen(access)
@@ -248,7 +248,7 @@ def sitzungen(
     _kopf(response, request, access)
     return {
         "organisation": _organisation(access),
-        "data": [_sitzung(request, access, meeting) for meeting in auswahl[offset : offset + limit]],
+        "data": [_sitzung(request, access, meeting) for meeting in ausschnitt(auswahl, offset, limit)],
         "meta": {"total": total, "limit": limit, "offset": offset},
     }
 
