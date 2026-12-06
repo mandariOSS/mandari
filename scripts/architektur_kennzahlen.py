@@ -9,9 +9,11 @@ stehen in ``docs/DATENDREHSCHEIBE.md#5-architektur-kennzahlen``. Es prüft nicht
 Wo es schon eine Zählung oder eine Liste gibt, übernimmt das Skript sie, statt sie nachzubauen:
 
 - K3b aus der Liste ``SOFORT`` in ``mandari/apps/common/tests/test_mail_dienst.py``,
-- die Einzelheit ``bei_aktiv`` von K3c mit der Liste ``ABGESCHALTET_BEI_AKTIV`` aus
-  ``mandari/apps/work/notifications/tests/test_benachrichtigung_umschalten.py`` (Anfragewege, die
-  ``WORK_NOTIFICATION_SUBSCRIPTION=aktiv`` abschaltet),
+- die Einzelheit ``bei_aktiv`` von K3c mit den Listen ``ABGESCHALTET_BEI_AKTIV`` aus
+  ``test_benachrichtigung_umschalten.py`` in ``mandari/apps/work/notifications/tests/``, ``mandari/apps/session/tests/``
+  und ``mandari/insight_core/tests/`` (Anfragewege, die ``WORK_``, ``SESSION_`` bzw.
+  ``INSIGHT_NOTIFICATION_SUBSCRIPTION=aktiv`` abschalten; störungsfreier Betrieb, ohne den Rückfall in die Anfrage,
+  wenn das Ereignis nicht geschrieben werden kann oder das Abonnement fehlt bzw. pausiert ist),
 - K4 mit der Liste ``ERLAUBT`` aus ``mandari/apps/events/tests/test_zeitplaene_statt_faden.py``,
 - K5 und K5b aus ``scripts/check_ris_access_ratchet.py`` (Direktzugriffe auf ``OParl*.objects`` außerhalb von ``hub``
   und ``insight_core`` bzw. im Code des Bürgerportals in ``insight_core``),
@@ -24,7 +26,7 @@ Wo es schon eine Zählung oder eine Liste gibt, übernimmt das Skript sie, statt
 
 Selbst gezählt wird statisch am Syntaxbaum, ohne Django zu laden: K1 (Funktionen, die Daten eines fremden
 Moduls schreiben), K2 (Schreibwege des Suchindex), K3a (Funktionen mit Mailversand), K3c (davon in einer Anfrage
-erreichbar, über einen Aufrufgraphen), K3d (Ereignistypen mit Regel im Abonnement ``benachrichtigung``) und K4
+erreichbar, über einen Aufrufgraphen), K3d (Ereignistypen mit Regel in den Benachrichtigungs-Abonnements) und K4
 (Thread-Starts).
 Tests, Migrationen und E2E-Tests zählen nie mit. K8 (Ereignis-Rückstand p95) kommt aus den
 Produktionsmetriken und wird hier nur genannt.
@@ -70,13 +72,23 @@ THREAD_TEST = (PurePosixPath("mandari/apps/events/tests/test_zeitplaene_statt_fa
 CASCADE_TEST = (PurePosixPath("mandari/hub/ris/tests/test_loeschsemantik.py"), "AUSNAHMEN_CASCADE")
 #: Schreibwege des Suchindex, die ``SEARCH_INDEX_SUBSCRIPTION=aktiv`` abschaltet: Pfad → Test, der es belegt.
 UMSCHALT_TEST = (PurePosixPath("mandari/insight_search/tests/test_suchindex_umschalten.py"), "ABGESCHALTET_BEI_AKTIV")
-#: Anfragewege mit Mail, die ``WORK_NOTIFICATION_SUBSCRIPTION=aktiv`` abschaltet: Funktion → Test, der es belegt.
-BENACHRICHTIGUNG_TEST = (
-    PurePosixPath("mandari/apps/work/notifications/tests/test_benachrichtigung_umschalten.py"),
-    "ABGESCHALTET_BEI_AKTIV",
+#: Anfragewege mit Mail, die ``WORK_``, ``SESSION_`` bzw. ``INSIGHT_NOTIFICATION_SUBSCRIPTION=aktiv`` abschalten:
+#: je Fitnessfunktion Funktion → Test, der es belegt (Issue #529).
+BENACHRICHTIGUNG_TESTS = tuple(
+    (PurePosixPath(pfad), "ABGESCHALTET_BEI_AKTIV")
+    for pfad in (
+        "mandari/apps/work/notifications/tests/test_benachrichtigung_umschalten.py",
+        "mandari/apps/session/tests/test_benachrichtigung_umschalten.py",
+        "mandari/insight_core/tests/test_benachrichtigung_umschalten.py",
+    )
 )
-#: Regeln des Abonnements ``benachrichtigung`` (Ereignistyp → Regel), Issue #529.
-BENACHRICHTIGUNG_REGELN = (PurePosixPath("apps/work/notifications/abonnement.py"), "REGELN")
+#: Regeln der Benachrichtigungs-Abonnements (Ereignistyp → Regel) von Work, Session und Bürgerportal, Issue #529.
+BENACHRICHTIGUNG_REGELN = (
+    PurePosixPath("apps/work/notifications/abonnement.py"),
+    PurePosixPath("apps/session/services/benachrichtigung_abonnement.py"),
+    PurePosixPath("insight_core/services/benachrichtigung_abonnement.py"),
+)
+REGELN_NAME = "REGELN"
 #: App, in der der RIS-Bestand liegt.
 RIS_APP = "insight_core"
 
@@ -697,16 +709,20 @@ def mail_in_der_anfrage(quellen: Sequence[Datei], mails: Sequence[str], abgescha
 
 
 def abgeschaltet_bei_benachrichtigung(wurzel: Path) -> list[str]:
-    """Anfragewege mit Mail, die ``WORK_NOTIFICATION_SUBSCRIPTION=aktiv`` abschaltet, laut Fitnessfunktion (#529)."""
-    return sorted(str(ort) for ort in ast.literal_eval(liste_aus_test(wurzel, BENACHRICHTIGUNG_TEST)))
+    """Anfragewege mit Mail, die die Schalter der Benachrichtigungs-Abonnements mit ``aktiv`` abschalten, laut den
+    Fitnessfunktionen (#529); eine fehlende Datei trägt nichts bei."""
+    orte: set[str] = set()
+    for quelle in BENACHRICHTIGUNG_TESTS:
+        if (wurzel / quelle[0]).is_file():
+            orte |= {str(ort) for ort in ast.literal_eval(liste_aus_test(wurzel, quelle))}
+    return sorted(orte)
 
 
 def benachrichtigung_regeln(quellen: Sequence[Datei]) -> list[str]:
-    """Ereignistypen mit einer Regel im Abonnement ``benachrichtigung`` (Schlüssel von ``REGELN``)."""
-    pfad, name = BENACHRICHTIGUNG_REGELN
+    """Ereignistypen mit einer Regel in den Benachrichtigungs-Abonnements (Schlüssel von ``REGELN``)."""
+    pfade = {str(pfad) for pfad in BENACHRICHTIGUNG_REGELN}
     konstanten: dict[str, str] = {}
-    tabelle: ast.Dict | None = None
-    regel_datei: Datei | None = None
+    tabellen: list[tuple[ast.Dict, Datei]] = []
     for datei in quellen:
         for knoten in datei.bereiche.get(MODUL, ()):
             if isinstance(knoten, ast.Assign | ast.AnnAssign):
@@ -716,16 +732,15 @@ def benachrichtigung_regeln(quellen: Sequence[Datei]) -> list[str]:
                         continue
                     if isinstance(knoten.value, ast.Constant) and isinstance(knoten.value.value, str):
                         konstanten[f"{datei.modul}.{ziel.id}"] = knoten.value.value
-                    if datei.pfad == str(pfad) and ziel.id == name and isinstance(knoten.value, ast.Dict):
-                        tabelle, regel_datei = knoten.value, datei
-    if tabelle is None or regel_datei is None:
-        return []
+                    if datei.pfad in pfade and ziel.id == REGELN_NAME and isinstance(knoten.value, ast.Dict):
+                        tabellen.append((knoten.value, datei))
     typen: list[str] = []
-    for schluessel in tabelle.keys:
-        if isinstance(schluessel, ast.Constant) and isinstance(schluessel.value, str):
-            typen.append(schluessel.value)
-        elif schluessel is not None and (quelle := herkunft(schluessel, regel_datei.importe)):
-            typen.append(konstanten.get(quelle, quelle))
+    for tabelle, regel_datei in tabellen:
+        for schluessel in tabelle.keys:
+            if isinstance(schluessel, ast.Constant) and isinstance(schluessel.value, str):
+                typen.append(schluessel.value)
+            elif schluessel is not None and (quelle := herkunft(schluessel, regel_datei.importe)):
+                typen.append(konstanten.get(quelle, quelle))
     return sorted(typen)
 
 
@@ -870,7 +885,8 @@ def erheben(wurzel: Path | None = None) -> list[Kennzahl]:
             len(anfrage),
             "≤ 20",
             skript,
-            # Mit WORK_NOTIFICATION_SUBSCRIPTION=aktiv entfallen die Anfragewege der Fitnessfunktion (#529)
+            # Mit WORK_/SESSION_/INSIGHT_NOTIFICATION_SUBSCRIPTION=aktiv entfallen die Anfragewege der
+            # Fitnessfunktionen (#529), im störungsfreien Betrieb (den Rückfall in die Anfrage zählt bei_aktiv nicht)
             {
                 "funktionen": anfrage,
                 "abgeschaltet": abgeschaltet_mail,
@@ -879,10 +895,10 @@ def erheben(wurzel: Path | None = None) -> list[Kennzahl]:
         ),
         Kennzahl(
             "K3d",
-            "Ereignistypen mit Regel im Abonnement `benachrichtigung`",
+            "Ereignistypen mit Regel in den Benachrichtigungs-Abonnements",
             len(regeln),
             "–",
-            f"`{BENACHRICHTIGUNG_REGELN[1]}` in `mandari/{BENACHRICHTIGUNG_REGELN[0]}`",
+            f"`{REGELN_NAME}` in " + ", ".join(f"`mandari/{pfad}`" for pfad in BENACHRICHTIGUNG_REGELN),
             {"typen": regeln},
         ),
         Kennzahl(

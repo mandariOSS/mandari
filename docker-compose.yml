@@ -169,6 +169,9 @@ x-app-environment: &app-environment
   SEARCH_INDEX_SHADOW_MAX_DOCS: ${SEARCH_INDEX_SHADOW_MAX_DOCS:-100000}
   # Benachrichtigungen als Abonnement (aus, schatten, aktiv; siehe .env.example), Standard aus
   WORK_NOTIFICATION_SUBSCRIPTION: ${WORK_NOTIFICATION_SUBSCRIPTION:-aus}
+  # Mails von Session und Bürgerportal als Abonnement (aus, schatten, aktiv; siehe .env.example), Standard aus
+  SESSION_NOTIFICATION_SUBSCRIPTION: ${SESSION_NOTIFICATION_SUBSCRIPTION:-aus}
+  INSIGHT_NOTIFICATION_SUBSCRIPTION: ${INSIGHT_NOTIFICATION_SUBSCRIPTION:-aus}
   # Nachfolger der Texterkennung als Abonnements (aus, schatten, aktiv; siehe .env.example), Standard aus
   GEOREF_SUBSCRIPTION: ${GEOREF_SUBSCRIPTION:-aus}
   SUMMARY_SUBSCRIPTION: ${SUMMARY_SUBSCRIPTION:-aus}

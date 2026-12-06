@@ -1634,6 +1634,60 @@ Anwendung mit `schatten` oder `aktiv` nicht (sonst liefe der Mailversand in der 
 Abonnement noch nicht zugestellt hat, bleiben im Journal liegen (ohne Benachrichtigung); vor dem
 Umschalten deshalb warten, bis der Rückstand des Abonnements null ist.
 
+### Mails von Session und Bürgerportal als Abonnement (Issue #529)
+
+Zwei weitere Schalter nach demselben Muster, je für sich umschaltbar. Die Fachfunktion meldet ein Ereignis mit
+Kennungen (nie Namen, Adressen oder Texte), das Abonnement (Worker, Rolle `dispatch`, Warteschlange `default`)
+reiht je Ereignis einen Auftrag ein (Warteschlange `mail`), der den Stand frisch lädt und die Mail versendet; jede
+Mail trägt einen Idempotenzschlüssel für den Postausgang (`MAIL_QUEUE`). Ablauf im Code:
+`apps/common/mail/ereignisse.py`.
+
+| Schalter | Abonnement | Mails |
+|---|---|---|
+| `SESSION_NOTIFICATION_SUBSCRIPTION` | `session.benachrichtigung` | Vorlagen-Freigabelauf: zur Freigabe vorgelegt, zurückgewiesen (Freigabelauf oder Mitzeichnungsstation) |
+| `INSIGHT_NOTIFICATION_SUBSCRIPTION` | `insight.benachrichtigung` | Ratsfragen (Bitte um Bestätigung, Moderation, freigeschaltet, Antwort, Erinnerung aus dem Admin), Bestätigung der Insight- und Beschluss-Abos, neuer Umsetzungsstand an die Abos; das Kontaktformular als Auftrag ohne Ereignis |
+
+| Stand | Bedeutung |
+|---|---|
+| `aus` (Standard) | wie bisher: die Mail geht aus der Anfrage, keine Ereignisse, das Abonnement ist nicht registriert |
+| `schatten` | die Mail wie bisher aus der Anfrage, dazu das Ereignis mit dem Vermerk `sent_in_request`; das Abonnement prüft nur, ob es den Bezug findet (`mandari_mail_subscription_total{result="gleich"\|"fehlt"}`), und versendet nichts |
+| `aktiv` | nur das Ereignis, in derselben Transaktion wie die Änderung; die Mail aus dem Abonnement |
+
+Bewusst weiter in der Anfrage: die Ladung samt Erinnerungen und die Einladung in den Sitzungsdienst (Session).
+
+**Ohne Doppel und ohne Lücke:** Ob die Anfrage schon versendet hat, steht im Ereignis selbst (`sent_in_request`),
+nicht im Schalter des Workers: Was die Anwendung mit `aktiv` meldet, versendet das Abonnement auch, wenn der
+Worker noch `schatten` liest; was sie mit `schatten` meldet, nie. Solange der Worker das Abonnement noch nicht
+angelegt hat (Zeile in „Ereignistechnik → Abonnements“) oder solange es dort pausiert ist, versendet die
+Anwendung trotz `aktiv` selbst und meldet das Ereignis mit Vermerk; ein neues Abonnement beginnt am Ende des
+Journals. Lässt sich das Ereignis nicht schreiben, versendet die Anfrage ebenfalls selbst (Log-Eintrag „nicht
+geschrieben, Versand aus der Anfrage“). Je Ereignis entsteht höchstens ein Auftrag. Ist eine Adresse gerade nicht
+zu entschlüsseln (Tresor), scheitert der Auftrag und wird wiederholt (höchstens acht Versuche, dann „tot“ im Admin
+„Aufträge“); im Schatten zählt der Vergleich das nur (`result="unlesbar"`).
+
+**Einschalten:** Voraussetzungen `TASKS_BACKEND=journal` (sonst startet die Anwendung mit `schatten` oder `aktiv`
+nicht) und für `aktiv` ein `MAIL_QUEUE`, das die Mailarten des Moduls abdeckt (Session `session.vorlage`,
+Bürgerportal `insight.fragen`, `insight.abo`, `insight.beschluss`, `insight.kontakt`; etwa `session.*,insight.*`
+oder `*`), sonst startet die Anwendung mit `aktiv` nicht: Erst der Postausgang nimmt eine Mail bei einer
+Wiederholung des Auftrags nur einmal an. `schatten` setzen, Worker und Anwendung neu starten, einige Tage
+beobachten (`result="fehlt"` und `result="unlesbar"` bleiben klein,
+`mandari_events_lag_seconds{subscription="session.benachrichtigung"}` bzw.
+`{subscription="insight.benachrichtigung"}` klein). Dann `aktiv` setzen und **erst den Worker, dann die
+Anwendung** neu starten. Doppel oder verlorene Mails entstehen in keiner Reihenfolge; steht aber die Anwendung
+schon auf `aktiv`, während ein Worker mit `aus` läuft und die Zeile des Abonnements von früher noch steht, bleiben
+die Mails bis zum Neustart des Workers liegen. Dasselbe gilt beim Wiedereinschalten nach einem Rückweg.
+
+**Rückweg:** zuerst die Anwendung auf `schatten` (oder `aus`) stellen und neu starten. Den Worker weiterlaufen lassen,
+bis das Abonnement alles zugestellt hat, dann erst ihn umstellen. Dazu einige Minuten warten: Der Rückstand
+(`mandari_events_lag_seconds`) zählt nur Ereignisse, die der Sequenzierer schon nummeriert hat, die zuletzt
+gemeldeten noch nicht. Danach muss der Rückstand von `session.benachrichtigung` bzw. `insight.benachrichtigung` null
+sein, und `python manage.py events_dispatch --list` darf für das Abonnement keine wiederholten, blockierten oder
+toten Ereignisse zeigen (geparkte sieht der Rückstand nicht, die Zustellung ist über sie schon hinweg): geparkte mit
+`events_dispatch --retry-parked <ID>` zustellen und erneut prüfen, nur bewusst mit `--discard-parked <ID>` verwerfen
+(dann fehlt diese Mail). Mit `aus` ist das Abonnement nicht registriert; noch nicht zugestellte oder geparkte
+Ereignisse blieben sonst bis zum nächsten Einschalten liegen. Schon eingereihte Aufträge (Warteschlange `mail`)
+laufen auch danach weiter.
+
 ### Nachfolger der Texterkennung
 
 Neuer Text einer Anlage (`ris.file.text_extracted`, vom OCR-Worker des Ingestors oder vom Auftrag

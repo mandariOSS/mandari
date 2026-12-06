@@ -24265,8 +24265,8 @@
     "/api/mandari/v1/work/{mandant}/befehle/work.factionmeeting.import_ris_items/v1": {
       "post": {
         "operationId": "befehl_work_factionmeeting_import_ris_items_v1",
-        "summary": "Punkte einer Ratssitzung übernehmen",
-        "description": "Legt gewählte Punkte einer Ratssitzung als TOPs an, öffentliche optional als Unterpunkte; schon übernommene werden übersprungen. Wer die Tagesordnung verwaltet, vor Beginn der Sitzung. Die Quittung nennt die Zahl der neuen TOPs. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "summary": "Vorlagen in die Tagesordnung importieren",
+        "description": "Legt gewählte Punkte von Ratssitzungen und Vorlagen ohne Punkt als TOPs an, öffentliche optional als Unterpunkte, auf Wunsch im nichtöffentlichen Teil; für gewählte Vorlagen entstehen ein Entwurf „Änderungsantrag zu …“ und die Aufgabe, ihn auszuarbeiten. Schon importierte werden übersprungen. Wer die Tagesordnung verwaltet, vor Beginn der Sitzung. Die Quittung nennt die Zahl der neuen TOPs und Änderungsanträge. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
         "x-mandari-command": "work.factionmeeting.import_ris_items",
         "security": [
           {
@@ -71560,8 +71560,8 @@
         ]
       },
       "befehl.work.factionmeeting.import_ris_items.v1": {
-        "title": "Punkte einer Ratssitzung übernehmen",
-        "description": "Legt gewählte Punkte einer Ratssitzung als TOPs an, öffentliche optional als Unterpunkte; schon übernommene werden übersprungen. Wer die Tagesordnung verwaltet, vor Beginn der Sitzung. Die Quittung nennt die Zahl der neuen TOPs. Handler: apps.work.",
+        "title": "Vorlagen in die Tagesordnung importieren",
+        "description": "Legt gewählte Punkte von Ratssitzungen und Vorlagen ohne Punkt als TOPs an, öffentliche optional als Unterpunkte, auf Wunsch im nichtöffentlichen Teil; für gewählte Vorlagen entstehen ein Entwurf „Änderungsantrag zu …“ und die Aufgabe, ihn auszuarbeiten. Schon importierte werden übersprungen. Wer die Tagesordnung verwaltet, vor Beginn der Sitzung. Die Quittung nennt die Zahl der neuen TOPs und Änderungsanträge. Handler: apps.work.",
         "x-kind": "command",
         "x-owner": "apps.work",
         "x-visibility": "nichtoeffentlich",
@@ -71579,13 +71579,13 @@
           },
           "ris_meeting": {
             "title": "Ratssitzung",
-            "description": "Kennung der Sitzung im RIS der Kommune.",
+            "description": "Kennung der Sitzung im RIS der Kommune. Ohne sie gelten Punkte aller Sitzungen der Kommunen der Organisation.",
             "type": "string",
             "format": "uuid"
           },
           "items": {
             "title": "Punkte",
-            "description": "Kennungen der gewählten Tagesordnungspunkte der Ratssitzung.",
+            "description": "Kennungen der gewählten Tagesordnungspunkte von Ratssitzungen.",
             "type": "array",
             "maxItems": 500,
             "items": {
@@ -71598,6 +71598,36 @@
             "description": "Öffentlicher TOP, unter den die öffentlichen Punkte kommen.",
             "type": "string",
             "format": "uuid"
+          },
+          "papers": {
+            "title": "Vorlagen",
+            "description": "Kennungen gewählter Vorlagen, die (noch) auf keiner Tagesordnung stehen; sie werden TOPs mit Bezug zur Vorlage.",
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "internal": {
+            "title": "Nichtöffentlicher Teil",
+            "description": "Kennungen aus items oder papers, deren TOP in den nichtöffentlichen Teil kommt (nur vereidigte Mitglieder, nur Sitzungsarten mit nichtöffentlichem Teil). Nichtöffentliche Punkte kommen immer dorthin.",
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "amendments": {
+            "title": "Änderungsantrag vorbereiten",
+            "description": "Kennungen aus items oder papers, zu deren Vorlage ein Entwurf „Änderungsantrag zu …“ (privat, am TOP verknüpft) und die Aufgabe entstehen, ihn bis vor der Fraktionssitzung auszuarbeiten. Braucht das Recht, Dokumente anzulegen.",
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         },
         "examples": [
@@ -71606,6 +71636,18 @@
             "ris_meeting": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
             "items": [
               "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+            ]
+          },
+          {
+            "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+            "papers": [
+              "7b2e1f40-5c3d-4e6a-9b8c-2d1e0f3a4b5c"
+            ],
+            "internal": [
+              "7b2e1f40-5c3d-4e6a-9b8c-2d1e0f3a4b5c"
+            ],
+            "amendments": [
+              "7b2e1f40-5c3d-4e6a-9b8c-2d1e0f3a4b5c"
             ]
           }
         ]

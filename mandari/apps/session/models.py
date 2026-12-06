@@ -3625,6 +3625,11 @@ class SessionPaper(EncryptionMixin, models.Model):
         related_name="+",
         verbose_name="Freigegeben in Vertretung für",
     )
+    #: Anmerkung der letzten Zurückweisung im Freigabelauf (Issue #529). Die Mail an die erstellende Person liest sie
+    #: hier, wenn sie aus dem Abonnement ``session.benachrichtigung`` kommt: Das Ereignis nennt nur Kennungen.
+    rejection_note = VerschluesseltesTextfeld(
+        blank=True, default="", db_default="", verbose_name="Anmerkung der Zurückweisung"
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

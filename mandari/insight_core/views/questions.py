@@ -313,9 +313,8 @@ class AskQuestionView(QuestionsEnabledRequiredMixin, FormView):
             form.add_error(None, "Es wurden gerade zu viele Fragen gestellt. Bitte versuchen Sie es später erneut.")
             return self.form_invalid(form)
 
-        question = question_service.frage_einreichen(form, self.person)
-
-        question_service.send_verification_email(question)
+        # Speichert die Frage und bittet per Mail um Bestätigung (aus der Anfrage oder aus dem Abonnement, #529)
+        question_service.frage_einreichen(form, self.person)
         return redirect("insight_core:insight:question_submitted")
 
 
@@ -340,8 +339,7 @@ class VerifyQuestionView(QuestionsEnabledRequiredMixin, View):
 
     def post(self, request, token):
         question = self._question_or_404(token)
-        question_service.frage_bestaetigen(question)
-        question_service.send_moderation_notification(question, kind="question")
+        question_service.frage_bestaetigen(question)  # informiert auch die Moderation (#529)
         return render(request, "pages/questions/verified.html", {"question": question})
 
 
@@ -370,8 +368,8 @@ class AnswerQuestionView(QuestionsEnabledRequiredMixin, FormView):
         return context
 
     def form_valid(self, form):
+        # informiert auch die Moderation (#529)
         question_service.antwort_einreichen(self.question, form.cleaned_data["answer_text"])
-        question_service.send_moderation_notification(self.question, kind="answer")
         return render(self.request, "pages/questions/answer_submitted.html", {"question": self.question})
 
 

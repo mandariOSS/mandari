@@ -1637,13 +1637,64 @@ form.fs-beschluss {
 .fs-schritte b { display: block; font-weight: 600; }
 .fs-schritte small { display: block; margin-top: 2px; line-height: 1.45; color: var(--wf-text2); font-size: 12.5px; }
 
-/* ---------- Unterlagen einlesen: RIS-Auswahl und PDF ---------- */
-.fs-ris-liste, .fs-pdf-liste { list-style: none; margin: 8px 0 0; padding: 0; }
-.fs-ris-liste li { border-bottom: 1px solid var(--wf-linie); }
-.fs-ris-liste label { display: grid; grid-template-columns: 20px 2.25rem minmax(0, 1fr); gap: 8px; align-items: start; padding: 8px 0; font-size: 14px; cursor: pointer; }
-.fs-ris-liste .nr, .fs-pdf-liste .nr { color: var(--wf-text3); font-variant-numeric: tabular-nums; }
-.fs-ris-liste small, .fs-pdf-liste small { display: block; font-size: 12.5px; color: var(--wf-text2); }
-.fs-ris-liste li.schon label { cursor: default; color: var(--wf-text2); }
+/* ---------- Vorlagen in die Tagesordnung importieren (Issue #1819) ---------- */
+/* Suchfeld, Wege (Sitzung, Gremium) als Umschalter, Filter als Schaltflächen statt Auswahllisten; Treffer scrollen
+   im Dialog, Auswahl und Import bleiben darunter sichtbar. Gewählt: Fläche in der Work-Farbe, darunter die Optionen. */
+.fs-vi-suche { position: relative; }
+.fs-vi-suche svg { position: absolute; left: 10px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: var(--wf-text3); pointer-events: none; }
+.fs-vi-suche input { width: 100%; padding-left: 34px; }
+.fs-vi-filter { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 12px 0 4px; }
+.fs-vi-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.fs-vi-chip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 28px; padding: 0 10px;
+  border: 1px solid var(--wf-linie-stark); border-radius: 6px; background: var(--wf-flaeche); color: var(--wf-tinte);
+  font-size: 13px; cursor: pointer; white-space: nowrap;
+}
+.fs-vi-chip .name { overflow: hidden; text-overflow: ellipsis; max-width: 22ch; }
+.fs-vi-chip .zahl { color: var(--wf-text3); font-variant-numeric: tabular-nums; }
+.fs-vi-chip:hover { background: var(--wf-grau-hell); }
+.fs-vi-chip[aria-pressed="true"] { border-color: var(--wf-work); background: var(--wf-work-flaeche); color: var(--wf-work-text); font-weight: 500; }
+.fs-vi-chip[aria-pressed="true"] .zahl { color: inherit; }
+.fs-vi-chip.leise { border-color: transparent; background: transparent; color: var(--wf-text2); }
+.fs-vi-chip.leise[aria-pressed="true"] { border-color: var(--wf-linie-stark); background: var(--wf-grau); color: var(--wf-tinte); }
+.fs-vi-treffer { max-height: min(50vh, 460px); overflow-y: auto; margin: 8px -4px 0; padding: 0 4px; overscroll-behavior: contain; }
+.fs-vi-abschnitt {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 10px 0 6px;
+  background: var(--wf-flaeche); font-size: 13px; font-weight: 600; color: var(--wf-text2);
+}
+.fs-vi-abschnitt .fs-meta { font-weight: 400; font-variant-numeric: tabular-nums; }
+.fs-vi-erklaerung { margin: -2px 0 4px; }
+.fs-vi-liste { list-style: none; margin: 0 0 8px; padding: 0; }
+.fs-vi-zeile {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 4px;
+  border-bottom: 1px solid var(--wf-linie);
+}
+.fs-vi-zeile.gewaehlt { background: var(--wf-work-flaeche); }
+.fs-vi-wahl { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; align-items: start; padding: 8px 4px; font-size: 14px; cursor: pointer; }
+.fs-vi-wahl input { margin-top: 3px; }
+.fs-vi-text .titel { display: block; line-height: 1.4; }
+.fs-vi-text .nr { display: inline-block; min-width: 2.25rem; color: var(--wf-text3); font-variant-numeric: tabular-nums; }
+.fs-vi-text small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--wf-text2); }
+.fs-vi-text svg { width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; }
+.fs-vi-zeile.schon .fs-vi-wahl { cursor: default; color: var(--wf-text2); }
+.fs-vi-zeile.schon input { opacity: .6; }
+.fs-vi-oeffnen { margin-top: 6px; color: var(--wf-text3); }
+.fs-vi-optionen { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 0 4px 10px 32px; font-size: 13px; }
+.fs-vi-optionen svg { width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; }
+.fs-vi-antrag { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.fs-vi-leer { padding: 16px 0; color: var(--wf-text2); font-size: 14px; }
+.fs-vi-leer p { margin: 0 0 8px; }
+.fs-vi-fuss { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--wf-linie); }
+.fs-vi-stand { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 4px; font-size: 13px; color: var(--wf-text2); }
+.fs-vi-fuss > .fs-meta { margin: 0 0 4px; }
+.fs-vi-einordnen { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; }
+.fs-vi-einordnen .fs-feldname { margin: 0; }
+.fs-vi-einordnen select { max-width: 100%; height: 32px; }
+
+/* ---------- Unterlagen einlesen: PDF ---------- */
+.fs-pdf-liste { list-style: none; margin: 8px 0 0; padding: 0; }
+.fs-pdf-liste .nr { color: var(--wf-text3); font-variant-numeric: tabular-nums; }
+.fs-pdf-liste small { display: block; font-size: 12.5px; color: var(--wf-text2); }
 .fs-pdf-wahl { display: flex; align-items: center; gap: 16px; margin: 12px 0 16px; flex-wrap: wrap; }
 .fs-pdf-wahl label.wf-knopf:focus-within { outline: 2px solid var(--wf-work); outline-offset: 2px; }
 .fs-pdf-ordner, .fs-pdf-datei { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; margin: 0; }
@@ -1786,9 +1837,6 @@ form.fs-beschluss {
 .fs-testmail .ergebnis { margin: 8px 0 0; color: var(--wf-text2); }
 .fs-testmail .ergebnis:empty { display: none; }
 .fs-testmail .ergebnis .fehler { color: var(--wf-abl); }
-.fs-ris-liste li.schon input { opacity: 0.6; }
-.fs-ris-liste svg { width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; }
-.fs-ris-form .fs-feldname:first-of-type { margin-top: 8px; }
 .fs-stufe-mobil { font-size: 12.5px; color: var(--wf-text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fs-top-bearbeiten input[type="text"] { width: 100%; max-width: 48rem; }
 .fs-top-bearbeiten textarea { width: 100%; max-width: 48rem; }

@@ -283,6 +283,7 @@ ENCRYPTED_FIELDS += (
     *_text("session.SessionAttendanceDisruption", "note", paths=("attendance__meeting__tenant",)),
     *_text("session.SessionAllowance", "notes", paths=("attendance__meeting__tenant",)),
     *_text("session.SessionCosignature", "comment", paths=("paper__tenant",)),
+    *_text("session.SessionPaper", "rejection_note", paths=_SESSION),
     *_text("session.SessionDevice", "note", paths=_SESSION),
     *_text("session.SessionDeviceGrant", "note", paths=_SESSION),
     *_text("session.SessionDeviceLog", "note", paths=("device__tenant",)),

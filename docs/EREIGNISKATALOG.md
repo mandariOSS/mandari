@@ -23,6 +23,15 @@ die diese Person nennen, im Journal geleert.
 | `core.membership.changed` | Ereignis | 1 | `apps.tenants` | personenbezogen | Mitgliedschaft geändert |
 | `core.user.registered` | Ereignis | 1 | `apps.accounts` | personenbezogen | Konto angelegt oder bestätigt |
 | `invitation.acknowledge` | Befehl | 1 | `apps.session` | personenbezogen | Empfang einer Ladung bestätigen |
+| `portal.decision.implementation_changed` | Ereignis | 1 | `apps.portal` | intern | Umsetzungsstand eines Beschlusses geändert |
+| `portal.decision_subscription.confirmation_requested` | Ereignis | 1 | `apps.portal` | intern | Bestätigung eines Beschluss-Abos angefordert |
+| `portal.question.answer_published` | Ereignis | 1 | `apps.portal` | intern | Antwort auf Ratsfrage freigeschaltet |
+| `portal.question.answered` | Ereignis | 1 | `apps.portal` | intern | Ratsfrage beantwortet |
+| `portal.question.published` | Ereignis | 1 | `apps.portal` | intern | Ratsfrage freigeschaltet |
+| `portal.question.reminder_requested` | Ereignis | 1 | `apps.portal` | intern | Erinnerung an Ratsfrage angefordert |
+| `portal.question.submitted` | Ereignis | 1 | `apps.portal` | intern | Ratsfrage eingereicht |
+| `portal.question.verified` | Ereignis | 1 | `apps.portal` | intern | Ratsfrage bestätigt |
+| `portal.subscriber.confirmation_requested` | Ereignis | 1 | `apps.portal` | intern | Bestätigung eines Insight-Abos angefordert |
 | `ris.agendaitem.changed` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Tagesordnung geändert |
 | `ris.body.changed` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Kommune geändert |
 | `ris.broadcast.agenda_item_started` | Ereignis | 1 | `hub.live` | oeffentlich | Tagesordnungspunkt in der Übertragung begonnen |
@@ -187,7 +196,9 @@ die diese Person nennen, im Journal geleert.
 | `session.paper.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorlage anlegen |
 | `session.paper.derive` | Befehl | 1 | `apps.session` | nichtoeffentlich | Unternummer anlegen |
 | `session.paper.reject` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorlage zurückweisen |
+| `session.paper.rejected` | Ereignis | 1 | `apps.session` | intern | Vorlage zurückgewiesen |
 | `session.paper.submit` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorlage zur Freigabe vorlegen |
+| `session.paper.submitted` | Ereignis | 1 | `apps.session` | intern | Vorlage zur Freigabe vorgelegt |
 | `session.paper.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorlage ändern |
 | `session.paperversion.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Fassung sichern |
 | `session.paperversion.restore` | Befehl | 1 | `apps.session` | nichtoeffentlich | Fassung wiederherstellen |
@@ -375,7 +386,7 @@ die diese Person nennen, im Journal geleert.
 | `work.factionmeeting.delete` | Befehl | 1 | `apps.work` | intern | Fraktionssitzung löschen |
 | `work.factionmeeting.end` | Befehl | 1 | `apps.work` | intern | Fraktionssitzung beenden |
 | `work.factionmeeting.import_internal_items` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorschläge einer nichtöffentlichen Unterlage als TOPs übernehmen |
-| `work.factionmeeting.import_ris_items` | Befehl | 1 | `apps.work` | nichtoeffentlich | Punkte einer Ratssitzung übernehmen |
+| `work.factionmeeting.import_ris_items` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorlagen in die Tagesordnung importieren |
 | `work.factionmeeting.invite` | Befehl | 1 | `apps.work` | intern | Zur Fraktionssitzung einladen |
 | `work.factionmeeting.invited` | Ereignis | 1 | `apps.work` | intern | Einladung zur Fraktionssitzung versendet |
 | `work.factionmeeting.protocol_approved` | Ereignis | 1 | `apps.work` | intern | Protokoll einer Fraktionssitzung genehmigt |
@@ -668,6 +679,226 @@ Beispiel 2:
 {
   "user": "01234567-89ab-4cde-8f01-23456789abcd",
   "step": "confirmed"
+}
+```
+
+### portal.decision.implementation_changed v1
+
+**Umsetzungsstand eines Beschlusses geändert.** Status oder öffentliche Statusmeldung eines veröffentlichten Beschlusses haben sich geändert; alle bestätigten Abos werden mit dem Stand beim Versand informiert. Aggregat: AgendaItem (Tagesordnungspunkt in Session). Nur Kennungen, nie Namen, Adressen oder Texte; die Mail liest sie beim Versand (Abonnement insight.benachrichtigung, Issue #529).
+
+- Art: Ereignis
+- Eigentümer: `apps.portal`
+- Sichtbarkeit: intern
+- Schema: [`portal.decision.implementation_changed/v1.json`](../mandari/hub/contracts/schemas/portal.decision.implementation_changed/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts mit dem Beschluss (Session). |
+| `status_changed` | ja | Wahrheitswert | true, wenn sich der Status geändert hat; false, wenn nur die öffentliche Statusmeldung. |
+| `sent_in_request` | nein | Konstante `true` | Nur im Schattenbetrieb: Die Anfrage hat die Mail selbst versendet; das Abonnement vergleicht nur und versendet nichts. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a",
+  "status_changed": true
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "agenda_item": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a",
+  "status_changed": false,
+  "sent_in_request": true
+}
+```
+
+### portal.decision_subscription.confirmation_requested v1
+
+**Bestätigung eines Beschluss-Abos angefordert.** Ein Abo zum Umsetzungsstand eines Beschlusses wurde angelegt oder erneut angefragt und wartet auf die Bestätigung aus dem Postfach (Double-Opt-in). Aggregat: DecisionSubscription. Nur Kennungen, nie Namen, Adressen oder Texte; die Mail liest sie beim Versand (Abonnement insight.benachrichtigung, Issue #529).
+
+- Art: Ereignis
+- Eigentümer: `apps.portal`
+- Sichtbarkeit: intern
+- Schema: [`portal.decision_subscription.confirmation_requested/v1.json`](../mandari/hub/contracts/schemas/portal.decision_subscription.confirmation_requested/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `decision_subscription` | ja | Zeichenkette (uuid) | Kennung des Beschluss-Abos (DecisionSubscription). |
+| `sent_in_request` | nein | Konstante `true` | Nur im Schattenbetrieb: Die Anfrage hat die Mail selbst versendet; das Abonnement vergleicht nur und versendet nichts. |
+
+Beispiel 1:
+
+```json
+{
+  "decision_subscription": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a"
+}
+```
+
+### portal.question.answer_published v1
+
+**Antwort auf Ratsfrage freigeschaltet.** Die Moderation hat die Antwort auf eine Ratsfrage freigeschaltet; die fragende Person wird informiert. Aggregat: PublicQuestion. Nur Kennungen, nie Namen, Adressen oder Texte; die Mail liest sie beim Versand (Abonnement insight.benachrichtigung, Issue #529).
+
+- Art: Ereignis
+- Eigentümer: `apps.portal`
+- Sichtbarkeit: intern
+- Schema: [`portal.question.answer_published/v1.json`](../mandari/hub/contracts/schemas/portal.question.answer_published/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `question` | ja | Zeichenkette (uuid) | Kennung der Ratsfrage (PublicQuestion). |
+| `sent_in_request` | nein | Konstante `true` | Nur im Schattenbetrieb: Die Anfrage hat die Mail selbst versendet; das Abonnement vergleicht nur und versendet nichts. |
+
+Beispiel 1:
+
+```json
+{
+  "question": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a"
+}
+```
+
+### portal.question.answered v1
+
+**Ratsfrage beantwortet.** Das Ratsmitglied hat eine Ratsfrage beantwortet; die Antwort wartet auf die Moderation, die einen Hinweis bekommt. Aggregat: PublicQuestion. Nur Kennungen, nie Namen, Adressen oder Texte; die Mail liest sie beim Versand (Abonnement insight.benachrichtigung, Issue #529).
+
+- Art: Ereignis
+- Eigentümer: `apps.portal`
+- Sichtbarkeit: intern
+- Schema: [`portal.question.answered/v1.json`](../mandari/hub/contracts/schemas/portal.question.answered/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `question` | ja | Zeichenkette (uuid) | Kennung der Ratsfrage (PublicQuestion). |
+| `sent_in_request` | nein | Konstante `true` | Nur im Schattenbetrieb: Die Anfrage hat die Mail selbst versendet; das Abonnement vergleicht nur und versendet nichts. |
+
+Beispiel 1:
+
+```json
+{
+  "question": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a"
+}
+```
+
+### portal.question.published v1
+
+**Ratsfrage freigeschaltet.** Die Moderation hat eine Ratsfrage freigeschaltet; das Ratsmitglied und die fragende Person werden informiert. Aggregat: PublicQuestion. Nur Kennungen, nie Namen, Adressen oder Texte; die Mail liest sie beim Versand (Abonnement insight.benachrichtigung, Issue #529).
+
+- Art: Ereignis
+- Eigentümer: `apps.portal`
+- Sichtbarkeit: intern
+- Schema: [`portal.question.published/v1.json`](../mandari/hub/contracts/schemas/portal.question.published/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `question` | ja | Zeichenkette (uuid) | Kennung der Ratsfrage (PublicQuestion). |
+| `sent_in_request` | nein | Konstante `true` | Nur im Schattenbetrieb: Die Anfrage hat die Mail selbst versendet; das Abonnement vergleicht nur und versendet nichts. |
+
+Beispiel 1:
+
+```json
+{
+  "question": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a"
+}
+```
+
+### portal.question.reminder_requested v1
+
+**Erinnerung an Ratsfrage angefordert.** Die Moderation hat das Ratsmitglied an eine unbeantwortete Ratsfrage erinnern lassen (Admin); den Zeitpunkt vermerkt der Versand. Ging seit dem Anfordern schon eine Erinnerung raus (täglicher Lauf), entfällt diese. Aggregat: PublicQuestion. Nur Kennungen, nie Namen, Adressen oder Texte; die Mail liest sie beim Versand (Abonnement insight.benachrichtigung, Issue #529).
+
+- Art: Ereignis
+- Eigentümer: `apps.portal`
+- Sichtbarkeit: intern
+- Schema: [`portal.question.reminder_requested/v1.json`](../mandari/hub/contracts/schemas/portal.question.reminder_requested/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `question` | ja | Zeichenkette (uuid) | Kennung der Ratsfrage (PublicQuestion). |
+| `reminder_sent_at` | nein | Zeichenkette (date-time) | Zeitpunkt der letzten Erinnerung beim Anfordern (ISO 8601); fehlt, wenn es noch keine gab. |
+| `sent_in_request` | nein | Konstante `true` | Nur im Schattenbetrieb: Die Anfrage hat die Mail selbst versendet; das Abonnement vergleicht nur und versendet nichts. |
+
+Beispiel 1:
+
+```json
+{
+  "question": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "question": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a",
+  "reminder_sent_at": "2026-12-01T09:30:00+00:00"
+}
+```
+
+### portal.question.submitted v1
+
+**Ratsfrage eingereicht.** Eine Ratsfrage wurde im Bürgerportal eingereicht und wartet auf die Bestätigung aus dem Postfach der fragenden Person; die Mail mit dem Bestätigungslink geht aus dem Abonnement. Aggregat: PublicQuestion. Nur Kennungen, nie Namen, Adressen oder Texte; die Mail liest sie beim Versand (Abonnement insight.benachrichtigung, Issue #529).
+
+- Art: Ereignis
+- Eigentümer: `apps.portal`
+- Sichtbarkeit: intern
+- Schema: [`portal.question.submitted/v1.json`](../mandari/hub/contracts/schemas/portal.question.submitted/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `question` | ja | Zeichenkette (uuid) | Kennung der Ratsfrage (PublicQuestion). |
+| `sent_in_request` | nein | Konstante `true` | Nur im Schattenbetrieb: Die Anfrage hat die Mail selbst versendet; das Abonnement vergleicht nur und versendet nichts. |
+
+Beispiel 1:
+
+```json
+{
+  "question": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a"
+}
+```
+
+### portal.question.verified v1
+
+**Ratsfrage bestätigt.** Die fragende Person hat ihre Ratsfrage bestätigt; sie wartet auf die Moderation, die einen Hinweis bekommt. Aggregat: PublicQuestion. Nur Kennungen, nie Namen, Adressen oder Texte; die Mail liest sie beim Versand (Abonnement insight.benachrichtigung, Issue #529).
+
+- Art: Ereignis
+- Eigentümer: `apps.portal`
+- Sichtbarkeit: intern
+- Schema: [`portal.question.verified/v1.json`](../mandari/hub/contracts/schemas/portal.question.verified/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `question` | ja | Zeichenkette (uuid) | Kennung der Ratsfrage (PublicQuestion). |
+| `sent_in_request` | nein | Konstante `true` | Nur im Schattenbetrieb: Die Anfrage hat die Mail selbst versendet; das Abonnement vergleicht nur und versendet nichts. |
+
+Beispiel 1:
+
+```json
+{
+  "question": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a"
+}
+```
+
+### portal.subscriber.confirmation_requested v1
+
+**Bestätigung eines Insight-Abos angefordert.** Ein Abo der Benachrichtigungen des Bürgerportals wurde angelegt oder erneut angefragt und wartet auf die Bestätigung aus dem Postfach (Double-Opt-in). Aggregat: InsightSubscriber. Nur Kennungen, nie Namen, Adressen oder Texte; die Mail liest sie beim Versand (Abonnement insight.benachrichtigung, Issue #529).
+
+- Art: Ereignis
+- Eigentümer: `apps.portal`
+- Sichtbarkeit: intern
+- Schema: [`portal.subscriber.confirmation_requested/v1.json`](../mandari/hub/contracts/schemas/portal.subscriber.confirmation_requested/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `subscriber` | ja | Zeichenkette (uuid) | Kennung des Abos (InsightSubscriber). |
+| `sent_in_request` | nein | Konstante `true` | Nur im Schattenbetrieb: Die Anfrage hat die Mail selbst versendet; das Abonnement vergleicht nur und versendet nichts. |
+
+Beispiel 1:
+
+```json
+{
+  "subscriber": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a"
 }
 ```
 
@@ -1951,6 +2182,71 @@ Beispiel 2:
   "source": "manuell",
   "change": "revoked",
   "valid_until": "2027-03-31"
+}
+```
+
+### session.paper.rejected v1
+
+**Vorlage zurückgewiesen.** Eine Vorlage wurde im Freigabelauf oder an einer Mitzeichnungsstation zurückgewiesen; die erstellende Person und ihre Vertretung werden informiert. Die Anmerkung steht an der Vorlage bzw. an der Station. Aggregat: Paper. Nur Kennungen, nie Namen, Adressen oder Texte; die Mail liest sie beim Versand (Abonnement session.benachrichtigung, Issue #529).
+
+- Art: Ereignis
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.paper.rejected/v1.json`](../mandari/hub/contracts/schemas/session.paper.rejected/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `paper` | ja | Zeichenkette (uuid) | Kennung der Vorlage. |
+| `cosignature` | nein | Zeichenkette (uuid) | Mitzeichnungsstation, an der zurückgewiesen wurde; fehlt im Freigabelauf. |
+| `department` | nein | Zeichenkette (uuid) | Amt der Mitzeichnungsstation; nennt die Stelle in der Mail, falls die Station beim Versand schon neu aufgebaut ist. Fehlt im Freigabelauf. |
+| `sent_in_request` | nein | Konstante `true` | Nur im Schattenbetrieb: Die Anfrage hat die Mail selbst versendet; das Abonnement vergleicht nur und versendet nichts. |
+
+Beispiel 1:
+
+```json
+{
+  "paper": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "paper": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a",
+  "cosignature": "6c2e8b4f-3d5a-4f9b-8c7e-1a2b3c4d5e6f",
+  "department": "7d3f9c5a-4e6b-4a0c-9d8f-2b3c4d5e6f7a"
+}
+```
+
+### session.paper.submitted v1
+
+**Vorlage zur Freigabe vorgelegt.** Eine Vorlage ist im Freigabelauf zur Prüfung vorgelegt; die Freigabeberechtigten und ihre Vertretungen werden informiert. Auslöser: actor_ref der Hülle. Aggregat: Paper. Nur Kennungen, nie Namen, Adressen oder Texte; die Mail liest sie beim Versand (Abonnement session.benachrichtigung, Issue #529).
+
+- Art: Ereignis
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.paper.submitted/v1.json`](../mandari/hub/contracts/schemas/session.paper.submitted/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `paper` | ja | Zeichenkette (uuid) | Kennung der Vorlage. |
+| `sent_in_request` | nein | Konstante `true` | Nur im Schattenbetrieb: Die Anfrage hat die Mail selbst versendet; das Abonnement vergleicht nur und versendet nichts. |
+
+Beispiel 1:
+
+```json
+{
+  "paper": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "paper": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a",
+  "sent_in_request": true
 }
 ```
 
@@ -11175,7 +11471,7 @@ Beispiel 1:
 
 ### work.factionmeeting.import_ris_items v1
 
-**Punkte einer Ratssitzung übernehmen.** Legt gewählte Punkte einer Ratssitzung als TOPs an, öffentliche optional als Unterpunkte; schon übernommene werden übersprungen. Wer die Tagesordnung verwaltet, vor Beginn der Sitzung. Die Quittung nennt die Zahl der neuen TOPs. Handler: apps.work.
+**Vorlagen in die Tagesordnung importieren.** Legt gewählte Punkte von Ratssitzungen und Vorlagen ohne Punkt als TOPs an, öffentliche optional als Unterpunkte, auf Wunsch im nichtöffentlichen Teil; für gewählte Vorlagen entstehen ein Entwurf „Änderungsantrag zu …“ und die Aufgabe, ihn auszuarbeiten. Schon importierte werden übersprungen. Wer die Tagesordnung verwaltet, vor Beginn der Sitzung. Die Quittung nennt die Zahl der neuen TOPs und Änderungsanträge. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -11185,9 +11481,12 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
-| `ris_meeting` | nein | Zeichenkette (uuid) | Kennung der Sitzung im RIS der Kommune. |
-| `items` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Kennungen der gewählten Tagesordnungspunkte der Ratssitzung. |
+| `ris_meeting` | nein | Zeichenkette (uuid) | Kennung der Sitzung im RIS der Kommune. Ohne sie gelten Punkte aller Sitzungen der Kommunen der Organisation. |
+| `items` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Kennungen der gewählten Tagesordnungspunkte von Ratssitzungen. |
 | `parent` | nein | Zeichenkette (uuid) | Öffentlicher TOP, unter den die öffentlichen Punkte kommen. |
+| `papers` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Kennungen gewählter Vorlagen, die (noch) auf keiner Tagesordnung stehen; sie werden TOPs mit Bezug zur Vorlage. |
+| `internal` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Kennungen aus items oder papers, deren TOP in den nichtöffentlichen Teil kommt (nur vereidigte Mitglieder, nur Sitzungsarten mit nichtöffentlichem Teil). Nichtöffentliche Punkte kommen immer dorthin. |
+| `amendments` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Kennungen aus items oder papers, zu deren Vorlage ein Entwurf „Änderungsantrag zu …“ (privat, am TOP verknüpft) und die Aufgabe entstehen, ihn bis vor der Fraktionssitzung auszuarbeiten. Braucht das Recht, Dokumente anzulegen. |
 
 Beispiel 1:
 
@@ -11197,6 +11496,23 @@ Beispiel 1:
   "ris_meeting": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
   "items": [
     "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+  ]
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "papers": [
+    "7b2e1f40-5c3d-4e6a-9b8c-2d1e0f3a4b5c"
+  ],
+  "internal": [
+    "7b2e1f40-5c3d-4e6a-9b8c-2d1e0f3a4b5c"
+  ],
+  "amendments": [
+    "7b2e1f40-5c3d-4e6a-9b8c-2d1e0f3a4b5c"
   ]
 }
 ```
