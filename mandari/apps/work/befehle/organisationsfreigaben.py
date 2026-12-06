@@ -8,7 +8,7 @@ Dokumente und Ordner mit anderen Organisationen teilen (Issue #582, ``docs/adr/2
   Herunterladen ändern; eine niedrigere Stufe gilt sofort, auch in offenen Bearbeitungen).
 - ``work.organization_share.revoke``: Freigabe entziehen (Eigentümerin).
 - ``work.organization_share.decline``: eingehende Freigabe entfernen (empfangende Organisation; eine persönliche
-  Freigabe auch die Person selbst). Freigaben an eine Koalition enden für die eigene Organisation mit dem Austritt.
+  Freigabe nur die Person selbst). Freigaben an eine Koalition enden für die eigene Organisation mit dem Austritt.
 
 Rechte wie beim Teilen innerhalb der Organisation (``antrag_freigaben``): Dokumente teilt, wer das Freigaberecht am
 Dokument hat (``Motion.can_share``), Ordner, wer sie verwalten darf (``ordner_verwalten_erlaubt``), jeweils mit
@@ -63,6 +63,13 @@ ZU_VIELE_SUCHEN: Final = (
     "Sie haben in der letzten Stunde sehr oft nach Personen gesucht. Bitte versuchen Sie es später."
 )
 STUFE_UNBEKANNT: Final = "Bitte wählen Sie Lesen, Kommentieren oder Bearbeiten."
+PERSON_LEER: Final = (
+    "Bitte geben Sie die E-Mail-Adresse der Person an. Soll die ganze Organisation die Freigabe erhalten, lassen Sie das "
+    "Feld weg."
+)
+KOALITION_ODER_ORGANISATION: Final = (
+    "Bitte wählen Sie entweder eine Koalition oder eine Organisation (wahlweise nur eine Person dort), nicht beides."
+)
 
 
 def eigene_koalition(kontext: Kontext, kennung: Any, *, feld: str = "coalition", sperren: bool = False) -> Koalition:
@@ -121,10 +128,10 @@ def _empfaenger(kontext: Kontext, bestehend: Any) -> tuple[Any, Any, Koalition |
     ungedrosselt raten, ob eine Adresse (etwa eine neue) zu einer Person gehört, mit der man schon teilt. Sonst gilt das
     Tageslimit, dann die Suche, und keine spätere Meldung verrät, ob die Adresse Mitglied ist.
     """
-    email = str(kontext.inhalt.get("person") or "").strip()
+    email = _person(kontext)
     if kontext.inhalt.get("coalition"):
         if kontext.inhalt.get("organization") or kontext.inhalt.get("short_name") or email:
-            raise CommandError.rule(EMPFAENGER_WAEHLEN, "coalition")
+            raise CommandError.rule(KOALITION_ODER_ORGANISATION, "coalition")
         # Gesperrt: Ein gleichzeitiger Austritt der eigenen Organisation wartet auf diese Freigabe (und beendet sie)
         return None, None, eigene_koalition(kontext, kontext.inhalt["coalition"], sperren=True), None
     organisation = empfangende_organisation(kontext)
@@ -141,6 +148,19 @@ def _empfaenger(kontext: Kontext, bestehend: Any) -> tuple[Any, Any, Koalition |
     if person is None:
         raise CommandError.rule(PERSON_UNBEKANNT, "person")
     return organisation, person, None, None
+
+
+def _person(kontext: Kontext) -> str:
+    """
+    E-Mail-Adresse aus ``person`` ohne Leerraum am Rand; ``""`` ohne das Feld. Ein vorhandenes, aber leeres Feld (auch
+    nur Leerzeichen) ist ein Fehler, nie eine Freigabe an die ganze Organisation: Gemeint war eine Person.
+    """
+    if "person" not in kontext.inhalt:
+        return ""
+    email = str(kontext.inhalt["person"] or "").strip()
+    if not email:
+        raise CommandError.rule(PERSON_LEER, "person")
+    return email
 
 
 def _ablauf(kontext: Kontext) -> dt.datetime | None:
@@ -175,7 +195,7 @@ def _ziel(kontext: Kontext) -> tuple[Any, Any]:
 
 def _bestehende(kontext: Kontext, bestehend: Any) -> OrganizationShare:
     """Bestehende Freigabe dieses Dokuments oder Ordners der eigenen Organisation (``share``), sonst 422."""
-    if any(kontext.inhalt.get(feld) for feld in ("organization", "short_name", "person", "coalition")):
+    if _person(kontext) or any(kontext.inhalt.get(feld) for feld in ("organization", "short_name", "coalition")):
         raise CommandError.rule(EMPFAENGER_WAEHLEN, "share")
     try:
         # Ohne select_related: Die Sperre (FOR UPDATE) verträgt keine äußeren Verknüpfungen auf nullbare Felder
@@ -204,6 +224,8 @@ def anlegen(kontext: Kontext) -> HandlerResult:
     motion, ordner = _ziel(kontext)
     ablauf = _ablauf(kontext)
     stufe = _stufe(kontext)
+    # Leere Person: derselbe Fehler auf beiden Wegen (mit und ohne ``share``), vor jeder Suche
+    _person(kontext)
     # Privat heißt privat: Wer ein privates Dokument teilt, stellt es ausdrücklich auf „Geteilt“ (das öffnet es auch
     # über Ordner-Freigaben der Person)
     privat = motion is not None and motion.visibility == "private"
@@ -229,6 +251,11 @@ def anlegen(kontext: Kontext) -> HandlerResult:
                 bestehend = bestehend.filter(recipient=empfaenger, person=person, koalition__isnull=True)
             freigabe = bestehend.first()
 
+    # Vor dem ersten Eintrag: die Kettenköpfe aller beteiligten Protokolle in fester Reihenfolge (gegen Verklemmungen)
+    from apps.work.faction import audit
+
+    empfangende = koalition.aktive_organisationen() if koalition is not None else [empfaenger]
+    audit.kettenkoepfe_sperren([kontext.organization, *empfangende])
     if privat:
         motion.visibility = "shared"
         motion.save(update_fields=["visibility", "updated_at"])
@@ -303,6 +330,9 @@ def entziehen(kontext: Kontext) -> HandlerResult:
     )
     if not _darf_entziehen(kontext, freigabe):
         raise CommandError.of(403, "keine-berechtigung", KEINE_BERECHTIGUNG)
+    from apps.work.faction import audit
+
+    audit.kettenkoepfe_sperren(dienst.beteiligte(freigabe))
     quittung = kontext.quittung(freigabe)
     kontext.protokoll("delete", freigabe, **dienst.angaben(freigabe))
     dienst.spiegel(freigabe, "delete", grund="entzogen")
@@ -310,11 +340,13 @@ def entziehen(kontext: Kontext) -> HandlerResult:
     return quittung
 
 
-@befehl(ENTFERNEN, recht="motions.view")
+@befehl(ENTFERNEN, recht=("motions.view", dienst.TEILEN, dienst.VERWALTEN), alle=False)
 def entfernen(kontext: Kontext) -> HandlerResult:
     """
     Eingehende Freigabe einer anderen Organisation entfernen (von der empfangenden Organisation aus): wer dort alle
-    Freigaben verwaltet, bzw. bei einer persönlichen Freigabe die Person selbst (nur sie sieht sie).
+    Freigaben verwaltet (``dienst.verwaltet``, auch ohne „Anträge sehen“), bzw. bei einer persönlichen Freigabe die
+    Person selbst (nur sie sieht sie). Das Recht am Befehl deckt beide Wege (eines genügt), die Fachfunktion prüft den
+    jeweiligen.
     """
     freigabe: OrganizationShare = kontext.hole(
         OrganizationShare.objects.select_related("organization", "recipient", "koalition"),
@@ -329,6 +361,9 @@ def entfernen(kontext: Kontext) -> HandlerResult:
             raise CommandError.of(404, "nicht-gefunden", FREIGABE_UNBEKANNT)
     elif not dienst.verwaltet(kontext.membership):
         raise CommandError.of(403, "keine-berechtigung", KEINE_BERECHTIGUNG)
+    from apps.work.faction import audit
+
+    audit.kettenkoepfe_sperren([kontext.organization, freigabe.organization])
     quittung = kontext.quittung(freigabe)
     # Hier im Protokoll der empfangenden Organisation, bei der Eigentümerin mit Kennzeichen „von der Empfängerin“. Eine
     # persönliche Freigabe nennt dort weder die Person noch, wer sie entfernt hat (das ist die Person, ``spiegel``)
@@ -336,8 +371,6 @@ def entfernen(kontext: Kontext) -> HandlerResult:
         dienst.spiegel(freigabe, "delete", grund="von_der_person_entfernt")
     else:
         kontext.protokoll("delete", freigabe, beschreibung=dienst.SPIEGEL_EINGANG, von=freigabe.organization.name)
-    from apps.work.faction import audit
-
     audit.log_event(
         "delete",
         freigabe,
@@ -348,6 +381,7 @@ def entfernen(kontext: Kontext) -> HandlerResult:
             "entfernt_von": "Person" if freigabe.person_id else "empfangende Organisation",
         },
         request=dienst.OHNE_ANFRAGE,
+        pflicht=True,
     )
     freigabe.delete()
     return quittung
@@ -358,8 +392,17 @@ def bei_privat_entziehen(kontext: Kontext, motion: Any) -> int:
     Ein Dokument wird privat: Freigaben an andere Organisationen enden (privat heißt privat). Jede steht im
     Prüfprotokoll beider Organisationen. Gibt die Zahl zurück.
     """
+    from apps.work.faction import audit
+
+    freigaben = list(OrganizationShare.objects.filter(motion=motion).select_related("recipient", "organization"))
+    audit.kettenkoepfe_sperren(
+        [
+            kontext.organization,
+            *(organisation for freigabe in freigaben for organisation in dienst.beteiligte(freigabe)),
+        ]
+    )
     anzahl = 0
-    for freigabe in OrganizationShare.objects.filter(motion=motion).select_related("recipient", "organization"):
+    for freigabe in freigaben:
         kontext.protokoll("delete", freigabe, grund="dokument_privat", **dienst.angaben(freigabe))
         dienst.spiegel(freigabe, "delete", grund="dokument_privat")
         freigabe.delete()

@@ -85,6 +85,10 @@ EIGENES: Final = "eigenes"
 MANDANT_UNBEKANNT: Final = "Die Organisation ist nicht bekannt oder deaktiviert."
 KEIN_ZUGANG: Final = "Diese Anmeldung hat keinen Zugang zu dieser Organisation."
 KEIN_RECHT: Final = "Für diese Aktion fehlt das Recht in dieser Organisation."
+PROTOKOLL_GESCHEITERT: Final = (
+    "Die Änderung ließ sich nicht im Prüfprotokoll aller beteiligten Organisationen festhalten und ist deshalb nicht "
+    "gespeichert. Bitte versuchen Sie es erneut."
+)
 
 
 @dataclass(frozen=True)
@@ -210,7 +214,12 @@ def befehl(
             )
             # Auch Einträge, die Dienste ohne ausdrückliche Mitgliedschaft schreiben, nennen die Person des Befehls
             with audit.im_befehl(kontext.membership):
-                return fachfunktion(kontext)
+                try:
+                    return fachfunktion(kontext)
+                except audit.ProtokollGescheitertError:
+                    # Ein Spiegel im Prüfprotokoll einer anderen Organisation fehlt: nichts festschreiben (die
+                    # Transaktion des Befehls rollt zurück), statt ihn still zu verlieren (Issue #582)
+                    raise CommandError.of(409, "konflikt", PROTOKOLL_GESCHEITERT) from None
 
         command_handler(name, version, exposure=FREIGABE)(handler)
         return fachfunktion

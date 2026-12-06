@@ -375,12 +375,18 @@ def _kommentar_anlegen(
         if MotionComment.objects.filter(pk=kennung).exists():
             raise CommandError.of(409, "schon-vorhanden", KOMMENTAR_VORHANDEN)
     kommentar.save(force_insert=True)
+    extern = motion.is_external_for(kontext.membership)
+    if extern:
+        from apps.work.faction import audit
+
+        # Zwei Protokolle (eigenes und das der Eigentümerin): Kettenköpfe vorab in fester Reihenfolge
+        audit.kettenkoepfe_sperren([kontext.organization, motion.organization])
     kontext.protokoll(
         "create",
         kommentar,
         beschreibung="Verschlüsselter Kommentar zu einem Dokument" if e2e_inhalt else "Kommentar zu einem Dokument",
     )
-    if motion.is_external_for(kontext.membership):
+    if extern:
         # Auch im Prüfprotokoll der Eigentümerin, ohne Inhalt und ohne IP-Adresse (Issue #582)
         freigabe_dienst.bei_eigentuemerin("create", kommentar, motion, kontext.organization, KOMMENTAR_EXTERN)
     # Beteiligte informieren (Autor:in und bisherige Kommentierende, Issue #75)
@@ -454,6 +460,10 @@ def kommentar_erledigen(kontext: Kontext) -> HandlerResult:
     kommentar.resolved_by = membership
     kommentar.resolved_at = timezone.now()
     kommentar.save()
+    if extern:
+        from apps.work.faction import audit
+
+        audit.kettenkoepfe_sperren([kontext.organization, kommentar.motion.organization])
     kontext.protokoll(
         "update",
         kommentar,

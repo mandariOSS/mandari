@@ -14,8 +14,11 @@ Koalitionen: Gruppen von Organisationen, die gemeinsam Freigaben empfangen (Issu
 Jedes Mitglied pflegt die Koalition gleichberechtigt; es gibt keine Leitung. Rechte wie beim Verwalten von
 Freigaben: „Dokumente teilen“ und „Gastzugänge und Freigaben verwalten“ (``dienst.verwaltet``), nur die Person selbst
 (keine Anwendung in ihrem Namen), denn ein Beitritt öffnet Dokumente. Jede Änderung steht im Prüfprotokoll aller
-beteiligten Organisationen (ohne Namen der Koalition), Einladungen und Beitritte erfahren die verwaltenden Mitglieder
-aller Organisationen der Koalition.
+beteiligten Organisationen (ohne Namen der Koalition), als Pflichteintrag: Fehlt ein Spiegel, schreibt der Befehl nichts
+fest (409). Die Kettenköpfe dieser Protokolle sperrt jeder Befehl vorab in fester Reihenfolge
+(``audit.kettenkoepfe_sperren``), sonst verklemmen sich etwa zwei gleichzeitige Umbenennungen. Einladungen und Beitritte
+erfahren die verwaltenden Mitglieder aller Organisationen der Koalition, auch der handelnden, außer der handelnden
+Person selbst.
 """
 
 from __future__ import annotations
@@ -75,8 +78,21 @@ def _name(kontext: Kontext) -> str:
     return name
 
 
+def _koepfe_sperren(kontext: Kontext, koalition: Koalition, *weitere: Any) -> None:
+    """
+    Vor dem ersten Eintrag: die Kettenköpfe der Protokolle der eigenen Organisation, aller Organisationen der Koalition
+    und ``weitere`` in fester Reihenfolge sperren (``audit.kettenkoepfe_sperren``).
+    """
+    from apps.work.faction import audit
+
+    audit.kettenkoepfe_sperren([kontext.organization, *koalition.aktive_organisationen(), *weitere])
+
+
 def _protokoll_der_anderen(kontext: Kontext, koalition: Koalition, aktion: str, objekt: Any, **angaben: Any) -> None:
-    """Spiegel im Prüfprotokoll aller anderen Organisationen der Koalition (ohne IP-Adresse, ohne Namen)."""
+    """
+    Spiegel im Prüfprotokoll aller anderen Organisationen der Koalition (ohne IP-Adresse, ohne Namen), als
+    Pflichteintrag (``audit.ProtokollGescheitertError``).
+    """
     from apps.work.faction import audit
 
     for organisation in koalition.aktive_organisationen():
@@ -90,11 +106,16 @@ def _protokoll_der_anderen(kontext: Kontext, koalition: Koalition, aktion: str, 
             changes={"von": kontext.organization.name, "koalition": str(koalition.pk), **angaben},
             request=dienst.OHNE_ANFRAGE,
             object_repr=SPIEGEL_KOALITION,
+            pflicht=True,
         )
 
 
-def _informieren(organisationen: list[Any], titel: str, text: str, koalition: Koalition) -> None:
-    """Die verwaltenden Mitglieder dieser Organisationen informieren (Reiter „Koalitionen“), gesperrte nicht."""
+def _informieren(organisationen: list[Any], titel: str, text: str, koalition: Koalition, *, ausser: Any = None) -> None:
+    """
+    Die verwaltenden Mitglieder dieser Organisationen informieren (Reiter „Koalitionen“), gesperrte Organisationen
+    nicht, die handelnde Person (``ausser``) auch nicht: Sie weiß es schon, die übrigen Verwaltenden ihrer Organisation
+    nicht (ADR 2026-12-03, Abschnitt 8).
+    """
     from apps.work.notifications.models import NotificationType
     from apps.work.notifications.services import NotificationHub
 
@@ -103,6 +124,8 @@ def _informieren(organisationen: list[Any], titel: str, text: str, koalition: Ko
             continue
         link = reverse("work:organisationsfreigaben", kwargs={"org_slug": organisation.slug}) + "?reiter=koalitionen"
         for mitglied in dienst.benachrichtigte(organisation):
+            if ausser is not None and mitglied.pk == ausser.pk:
+                continue
             NotificationHub.send(
                 recipient=mitglied,
                 notification_type=NotificationType.MOTION_SHARED,
@@ -111,10 +134,6 @@ def _informieren(organisationen: list[Any], titel: str, text: str, koalition: Ko
                 link=link,
                 metadata={"koalition_id": str(koalition.pk)},
             )
-
-
-def _andere(kontext: Kontext, koalition: Koalition) -> list[Any]:
-    return [o for o in koalition.aktive_organisationen() if o.pk != kontext.organization.pk]
 
 
 @befehl(GRUENDEN, recht=RECHTE, nur_person=NUR_PERSON)
@@ -146,6 +165,7 @@ def einladen(kontext: Kontext) -> HandlerResult:
         raise CommandError.rule(SCHON_MITGLIED if bisher.status == KoalitionMitglied.AKTIV else SCHON_EINGELADEN)
     if dienst.zu_viele_einladungen(kontext.organization):
         raise CommandError.rule(ZU_VIELE_EINLADUNGEN)
+    _koepfe_sperren(kontext, koalition, ziel)
     einladung = KoalitionMitglied.objects.create(
         koalition=koalition, organization=ziel, status=KoalitionMitglied.EINGELADEN, eingeladen_von=kontext.organization
     )
@@ -161,8 +181,10 @@ def einladen(kontext: Kontext) -> HandlerResult:
         changes={"von": kontext.organization.name, "koalition": str(koalition.pk)},
         request=dienst.OHNE_ANFRAGE,
         object_repr="Einladung in eine Koalition",
+        pflicht=True,
     )
     name = koalition.name
+    handelnd = kontext.membership
     benachrichtigen(
         lambda: _informieren(
             [ziel],
@@ -174,11 +196,12 @@ def einladen(kontext: Kontext) -> HandlerResult:
     )
     benachrichtigen(
         lambda: _informieren(
-            _andere(kontext, koalition),
+            koalition.aktive_organisationen(),
             "Einladung in Ihre Koalition",
             f"{kontext.organization.name} hat {ziel.name} in die Koalition „{name}“ eingeladen. Nach dem Beitritt liest "
             f"{ziel.name} mit, was mit der Koalition geteilt ist.",
             koalition,
+            ausser=handelnd,
         )
     )
     return kontext.quittung(koalition, organization=str(ziel.pk))
@@ -209,16 +232,19 @@ def beitreten(kontext: Kontext) -> HandlerResult:
     einladung.status = KoalitionMitglied.AKTIV
     einladung.beigetreten_am = timezone.now()
     einladung.save(update_fields=["status", "beigetreten_am"])
+    _koepfe_sperren(kontext, koalition)
     kontext.protokoll("update", einladung, status="beigetreten", koalition=str(koalition.pk))
     _protokoll_der_anderen(kontext, koalition, "update", einladung, beigetreten=kontext.organization.name)
     name = koalition.name
+    handelnd = kontext.membership
     benachrichtigen(
         lambda: _informieren(
-            _andere(kontext, koalition),
+            koalition.aktive_organisationen(),
             "Neue Organisation in Ihrer Koalition",
             f"{kontext.organization.name} ist der Koalition „{name}“ beigetreten und liest ab jetzt mit, was mit der "
             "Koalition geteilt ist.",
             koalition,
+            ausser=handelnd,
         )
     )
     return kontext.quittung(koalition)
@@ -237,8 +263,8 @@ def _kennung(wert: Any) -> str:
 def austreten(kontext: Kontext) -> HandlerResult:
     """
     Austreten (oder eine Einladung ablehnen). Die eigenen Freigaben an die Koalition enden, der Zugriff auf die
-    Freigaben der anderen sofort. Pflegte die eigene Organisation die Koalition, übernimmt das Mitglied, das am
-    längsten dabei ist; ohne Mitglieder endet die Koalition.
+    Freigaben der anderen sofort. Pflegte die eigene Organisation die Koalition, übernimmt das aktive Mitglied, das am
+    längsten dabei ist, ohne aktives das dienstälteste (``dienst.nachfolge``); ohne Mitglieder endet die Koalition.
 
     Mit ``action`` (``leave`` bzw. ``decline``) nur, wenn die Organisation unter der Sperre noch Mitglied bzw. noch
     eingeladen ist; sonst ändert sich nichts. So beendet „Ablehnen“ in einem alten Fenster keine Mitgliedschaft, die
@@ -263,6 +289,7 @@ def austreten(kontext: Kontext) -> HandlerResult:
         if mitgliedschaft.status != erwartet:
             raise CommandError.rule(meldung, "action")
     war_mitglied = mitgliedschaft.status == KoalitionMitglied.AKTIV
+    _koepfe_sperren(kontext, koalition)
     beendet = 0
     if war_mitglied:
         for freigabe in OrganizationShare.objects.filter(
@@ -300,9 +327,13 @@ def austreten(kontext: Kontext) -> HandlerResult:
 
 @befehl(UMBENENNEN, recht=RECHTE, nur_person=NUR_PERSON)
 def umbenennen(kontext: Kontext) -> HandlerResult:
-    """Koalition umbenennen (jedes Mitglied)."""
+    """
+    Koalition umbenennen (jedes Mitglied). Festgeschrieben nur mit dem Spiegel in jeder anderen Organisation der
+    Koalition (Pflichteintrag).
+    """
     koalition = eigene_koalition(kontext, kontext.inhalt["coalition"], sperren=True)
     koalition.name = _name(kontext)
+    _koepfe_sperren(kontext, koalition)
     koalition.save(update_fields=["name"])
     kontext.protokoll("update", koalition, feld="name")
     _protokoll_der_anderen(kontext, koalition, "update", koalition, feld="name")

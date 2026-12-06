@@ -22,6 +22,7 @@ from django.db.models import QuerySet
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.work.befehle import PROTOKOLL_GESCHEITERT
 from apps.work.befehle.koalitionen import (
     INZWISCHEN_BEIGETRETEN,
     KEIN_MITGLIED,
@@ -32,7 +33,9 @@ from apps.work.befehle.koalitionen import (
 )
 from apps.work.befehle.organisationsfreigaben import (
     ABLAUF_VERGANGEN,
+    KOALITION_ODER_ORGANISATION,
     KOALITION_UNBEKANNT,
+    PERSON_LEER,
     PERSON_UNBEKANNT,
     PRIVAT_BESTAETIGEN,
     ZU_VIELE,
@@ -467,7 +470,8 @@ def test_austritt_beendet_nur_die_eigenen_freigaben(welt: Welt) -> None:
     assert list(OrganizationShare.objects.values_list("organization_id", flat=True)) == [welt.a.pk]
     assert dokument_b.access_level(welt.autor) == "none"
     assert welt.dokument.access_level(welt.bearbeiter_b) == "none"
-    assert _protokolliert(welt.b, "delete", grund="austritt", koalition=koalition.pk)
+    # Der Eintrag der beendeten Freigabe (nur er nennt die Stufe), nicht der der Mitgliedschaft
+    assert _protokolliert(welt.b, "delete", grund="austritt", koalition=koalition.pk, stufe="comment")
 
 
 def test_umbenennen_jedes_mitglied(welt: Welt) -> None:
@@ -935,20 +939,32 @@ def test_bestehende_persoenliche_freigabe_ueber_die_adresse_nur_im_suchbudget(
     assert freigabe.level == "view"
 
 
+def _sperren_aufzeichnen(monkeypatch: pytest.MonkeyPatch, *modelle: Any) -> list[Any]:
+    """
+    Zeichnet auf, wann Abfragen mit Sperre (``select_for_update``) auf ``modelle`` ausgewertet werden: Erst dann sperrt die
+    Datenbank, nicht schon beim Markieren des QuerySets. Unter SQLite fehlt ``FOR UPDATE`` im SQL, die Markierung an der
+    Abfrage bleibt.
+    """
+    from django.db.models.sql.compiler import SQLCompiler
+
+    gesperrt: list[Any] = []
+    original = SQLCompiler.execute_sql
+
+    def ausfuehren(self: Any, *args: Any, **kwargs: Any) -> Any:
+        if self.query.select_for_update and self.query.model in modelle:
+            gesperrt.append(self.query.model)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(SQLCompiler, "execute_sql", ausfuehren)
+    return gesperrt
+
+
 def test_annehmen_und_ablehnen_sperren_in_derselben_reihenfolge(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
     """Erst die Koalition, dann die Mitgliedschaft: keine Verklemmung, wenn zugleich angenommen und abgelehnt wird."""
     koalition = _gruenden(welt)
     assert _ok(_einladen(welt, koalition, welt.b))
     assert _ok(_einladen(welt, koalition, welt.c))
-    gesperrt: list[Any] = []
-    original = QuerySet.select_for_update
-
-    def aufzeichnen(self: Any, *args: Any, **kwargs: Any) -> Any:
-        if self.model in (Koalition, KoalitionMitglied):
-            gesperrt.append(self.model)
-        return original(self, *args, **kwargs)
-
-    monkeypatch.setattr(QuerySet, "select_for_update", aufzeichnen)
+    gesperrt = _sperren_aufzeichnen(monkeypatch, Koalition, KoalitionMitglied)
     assert _ok(_api(welt.alles_b, "work.coalition.accept", {"coalition": str(koalition.pk)}))
     assert gesperrt == [Koalition, KoalitionMitglied]
     gesperrt.clear()
@@ -984,18 +1000,307 @@ def test_loeschen_sperrt_die_koalition(welt: Welt, monkeypatch: pytest.MonkeyPat
     koalition = _gruenden(welt)
     assert _ok(_einladen(welt, koalition, welt.b))
     assert _ok(_api(welt.alles_b, "work.coalition.accept", {"coalition": str(koalition.pk)}))
-    gesperrt: list[Any] = []
-    original = QuerySet.select_for_update
-
-    def aufzeichnen(self: Any, *args: Any, **kwargs: Any) -> Any:
-        if self.model is Koalition:
-            gesperrt.append(self.model)
-        return original(self, *args, **kwargs)
-
-    monkeypatch.setattr(QuerySet, "select_for_update", aufzeichnen)
+    gesperrt = _sperren_aufzeichnen(monkeypatch, Koalition)
     welt.a.delete()
     assert gesperrt
     assert Koalition.objects.get().organization_id == welt.b.pk
+
+
+# =============================================================================
+# Zweite Prüfung (CodeRabbit, 06.12.2026): Datenschutz, Sperren, Transaktionen
+# =============================================================================
+
+
+@pytest.mark.parametrize("wert", [" ", "\t  "])
+def test_leere_person_teilt_nie_mit_der_ganzen_organisation(welt: Welt, wert: str) -> None:
+    """Ein vorhandenes, nach dem Trimmen leeres ``person`` ist ein Fehler, auf jedem Weg mit derselben Meldung."""
+    for inhalt in (
+        {"short_name": welt.b.slug, "person": wert},
+        {"organization": str(welt.b.pk), "person": wert},
+    ):
+        antwort = _api(welt.autor, "work.organization_share.create", {"document": str(welt.dokument.pk), **inhalt})
+        assert antwort.status_code == 422, antwort.content
+        assert antwort.json()["detail"] == PERSON_LEER
+    assert not OrganizationShare.objects.exists()
+    # Ohne das Feld: wie bisher die ganze Organisation
+    antwort = _api(
+        welt.autor, "work.organization_share.create", {"document": str(welt.dokument.pk), "short_name": welt.b.slug}
+    )
+    assert _ok(antwort)
+    freigabe = OrganizationShare.objects.get()
+    assert freigabe.person_id is None
+    # Über die Kennung einer bestehenden Freigabe: derselbe Fehler, nichts geändert
+    antwort = _api(
+        welt.autor,
+        "work.organization_share.create",
+        {"document": str(welt.dokument.pk), "share": str(freigabe.pk), "person": wert, "level": "edit"},
+    )
+    assert antwort.status_code == 422
+    assert antwort.json()["detail"] == PERSON_LEER
+    freigabe.refresh_from_db()
+    assert freigabe.level == "view"
+    # Ganz leer weist schon der Vertrag zurück
+    antwort = _api(
+        welt.autor,
+        "work.organization_share.create",
+        {"document": str(welt.dokument.pk), "short_name": welt.b.slug, "person": ""},
+    )
+    assert antwort.status_code == 422
+    assert OrganizationShare.objects.count() == 1
+
+
+def test_koalition_und_person_zugleich_abgelehnt(welt: Welt) -> None:
+    """Im Formular und im Befehl: Koalition und Person zugleich ist widersprüchlich, nie eine Freigabe an die Koalition."""
+    from django.contrib.messages import get_messages
+
+    koalition = _gruenden(welt)
+    assert _ok(_einladen(welt, koalition, welt.b))
+    assert _ok(_api(welt.alles_b, "work.coalition.accept", {"coalition": str(koalition.pk)}))
+    email = welt.bearbeiter_b.user.email
+    for leer in (" ", email):
+        antwort = _api(
+            welt.autor,
+            "work.organization_share.create",
+            {"document": str(welt.dokument.pk), "coalition": str(koalition.pk), "person": leer},
+        )
+        assert antwort.status_code == 422
+    antwort = _api(
+        welt.autor,
+        "work.organization_share.create",
+        {"document": str(welt.dokument.pk), "coalition": str(koalition.pk), "person": email},
+    )
+    assert antwort.json()["detail"] == KOALITION_ODER_ORGANISATION
+
+    adresse = reverse("work:document_organisationen", kwargs={"org_slug": welt.a.slug, "motion_id": welt.dokument.pk})
+    client = _client(welt.autor)
+    formular = {"aktion": "anlegen", "coalition": str(koalition.pk), "person": email, "level": "edit"}
+    antwort = client.post(adresse, formular)
+    assert antwort.status_code == 302
+    assert [str(m) for m in get_messages(antwort.wsgi_request)] == [KOALITION_ODER_ORGANISATION]
+    assert not OrganizationShare.objects.exists()
+    for feld, wert in (("short_name", welt.b.slug), ("organization", str(welt.b.pk))):
+        antwort = client.post(adresse, {"aktion": "anlegen", "coalition": str(koalition.pk), feld: wert})
+        assert not OrganizationShare.objects.exists()
+    # Genau ein Empfänger: wie bisher
+    antwort = client.post(adresse, {"aktion": "anlegen", "coalition": str(koalition.pk), "level": "edit"})
+    assert antwort.status_code == 302
+    assert OrganizationShare.objects.get().koalition_id == koalition.pk
+
+
+def test_persoenliche_mitteilung_nur_wenn_die_person_das_ziel_oeffnet(welt: Welt) -> None:
+    """Ein Mitglied ohne „Anträge sehen“ kann Empfängerin sein, erfährt aber den Titel nicht (es öffnet nichts)."""
+    ohne_lesen = _mitglied(welt.b)
+    antwort = _person_teilen(welt, ohne_lesen, "view")
+    assert _ok(antwort), antwort.content
+    freigabe = OrganizationShare.objects.get(person=ohne_lesen)
+    assert welt.dokument.access_level(ohne_lesen) == "none"
+    assert not Notification.objects.filter(recipient=ohne_lesen).exists()
+    # Wer öffnen darf, wird weiter informiert
+    assert _ok(_person_teilen(welt, welt.leser_b, "view"))
+    freigabe = OrganizationShare.objects.get(person=welt.leser_b)
+    assert Notification.objects.filter(
+        recipient=welt.leser_b, metadata__organization_share_id=str(freigabe.pk)
+    ).exists()
+
+
+def test_vertretung_erfaehrt_koalition_nur_mit_verwaltungsrecht(welt: Welt) -> None:
+    """Name und Einladung einer Koalition gehen an eine Vertretung nur, wenn sie selbst den Reiter „Koalitionen“ sieht."""
+    from apps.work.notifications.services import NotificationHub
+    from apps.work.organization.models import MemberAbsence
+
+    heute = timezone.localdate()
+    MemberAbsence.objects.create(
+        organization=welt.b,
+        membership=welt.alles_b,
+        start_date=heute - dt.timedelta(days=1),
+        end_date=heute + dt.timedelta(days=1),
+        deputy=welt.leser_b,
+        notify_deputy=True,
+    )
+    koalition = _gruenden(welt)
+    assert _ok(_einladen(welt, koalition, welt.b))
+    assert _mitteilungen(welt.alles_b, "Einladung in eine Koalition")
+    assert not Notification.objects.filter(recipient=welt.leser_b).exists()
+
+    metadaten = {"koalition_id": str(koalition.pk)}
+    verwaltung_b = _mitglied(welt.b, *TEILEN, "guests.manage")
+    assert NotificationHub._deputy_may_see(verwaltung_b, metadaten)
+    assert not NotificationHub._deputy_may_see(welt.leser_b, metadaten)
+    # Nicht (mehr) dabei: keine Weiterleitung
+    assert not NotificationHub._deputy_may_see(_verwaltung_c(welt), metadaten)
+
+
+def test_einladung_und_beitritt_erreichen_die_uebrigen_verwaltenden(welt: Welt) -> None:
+    """Nur die handelnde Person fehlt im Verteiler, nicht ihre ganze Organisation (ADR, Abschnitt 8)."""
+    zweite_a = _mitglied(welt.a, *TEILEN, "guests.manage")
+    zweite_b = _mitglied(welt.b, *TEILEN, "guests.manage")
+    koalition = _gruenden(welt)
+    assert _ok(_einladen(welt, koalition, welt.b))
+    assert _mitteilungen(zweite_a, "Einladung in Ihre Koalition")
+    assert not _mitteilungen(welt.vorsitz_a, "Einladung in Ihre Koalition")
+    assert _mitteilungen(zweite_b, "Einladung in eine Koalition")
+
+    assert _ok(_api(welt.alles_b, "work.coalition.accept", {"coalition": str(koalition.pk)}))
+    titel = "Neue Organisation in Ihrer Koalition"
+    for person in (welt.vorsitz_a, zweite_a, zweite_b):
+        assert _mitteilungen(person, titel), person
+    assert not _mitteilungen(welt.alles_b, titel)
+
+
+def test_verwaltung_ohne_anzeigerecht_entfernt_eingehende_freigaben(welt: Welt) -> None:
+    """Das Recht am Befehl deckt beide Wege; persönliche Freigaben entfernt weiter nur die Person."""
+    verwaltung_b = _mitglied(welt.b, "motions.share", "guests.manage")
+    antwort = _api(
+        welt.autor, "work.organization_share.create", {"document": str(welt.dokument.pk), "short_name": welt.b.slug}
+    )
+    assert _ok(antwort)
+    freigabe = OrganizationShare.objects.get()
+    nur_teilen = _mitglied(welt.b, "motions.share")
+    assert _api(nur_teilen, "work.organization_share.decline", {"share": str(freigabe.pk)}).status_code == 403
+    assert _ok(_api(verwaltung_b, "work.organization_share.decline", {"share": str(freigabe.pk)}))
+    assert not OrganizationShare.objects.exists()
+
+    assert _ok(_person_teilen(welt, welt.bearbeiter_b))
+    persoenlich = OrganizationShare.objects.get()
+    antwort = _api(verwaltung_b, "work.organization_share.decline", {"share": str(persoenlich.pk)})
+    assert antwort.status_code == 404
+    assert OrganizationShare.objects.exists()
+
+
+def _kettenkoepfe_aufzeichnen(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Organisationen (Kennung) in der Reihenfolge, in der ihr Kettenkopf zum ersten Mal gesperrt wird."""
+    from apps.common import audit_chain
+
+    reihenfolge: list[str] = []
+    original = audit_chain.lock_head
+
+    def sperren(spec: Any, scope_id: Any) -> Any:
+        if spec is audit_chain.FACTION and str(scope_id) not in reihenfolge:
+            reihenfolge.append(str(scope_id))
+        return original(spec, scope_id)
+
+    monkeypatch.setattr(audit_chain, "lock_head", sperren)
+    return reihenfolge
+
+
+def test_mehrere_protokolle_sperren_die_kettenkoepfe_in_fester_reihenfolge(
+    welt: Welt, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Zwei Befehle, die in dieselben Protokolle schreiben, sperren deren Kettenköpfe in derselben Reihenfolge (nach
+    Kennung), gleich wer handelt: sonst verklemmen sich etwa zwei gleichzeitige Umbenennungen.
+    """
+    koalition = _gruenden(welt)
+    assert _ok(_einladen(welt, koalition, welt.b))
+    assert _ok(_api(welt.alles_b, "work.coalition.accept", {"coalition": str(koalition.pk)}))
+    erwartet = sorted([str(welt.a.pk), str(welt.b.pk)])
+    reihenfolge = _kettenkoepfe_aufzeichnen(monkeypatch)
+    for person, name in ((welt.vorsitz_a, "Kenia"), (welt.alles_b, "Jamaika")):
+        reihenfolge.clear()
+        antwort = _api(person, "work.coalition.rename", {"coalition": str(koalition.pk), "name": name})
+        assert _ok(antwort)
+        assert reihenfolge == erwartet, person
+
+    # Teilen (A) und Entfernen (B) derselben Freigabe ebenso
+    reihenfolge.clear()
+    antwort = _api(
+        welt.autor, "work.organization_share.create", {"document": str(welt.dokument.pk), "short_name": welt.b.slug}
+    )
+    assert _ok(antwort)
+    assert reihenfolge == erwartet
+    reihenfolge.clear()
+    freigabe = OrganizationShare.objects.get()
+    assert _ok(_api(welt.alles_b, "work.organization_share.decline", {"share": str(freigabe.pk)}))
+    assert reihenfolge == erwartet
+
+
+def _spiegel_scheitert(monkeypatch: pytest.MonkeyPatch, organisation: Any) -> None:
+    """Jeder Eintrag im Prüfprotokoll von ``organisation`` scheitert (wie nach einer Verklemmung in PostgreSQL)."""
+    from django.db import OperationalError
+
+    from apps.common import audit_chain
+
+    original = audit_chain.append
+
+    def anhaengen(spec: Any, entry: Any) -> None:
+        if spec is audit_chain.FACTION and entry.organization_id == organisation.pk:
+            raise OperationalError("deadlock detected")
+        original(spec, entry)
+
+    monkeypatch.setattr(audit_chain, "append", anhaengen)
+
+
+def test_umbenennung_nur_mit_allen_spiegeln(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Scheitert der Spiegel bei B, wird nichts festgeschrieben (409), auch nicht der Eintrag bei A."""
+    koalition = _gruenden(welt)
+    assert _ok(_einladen(welt, koalition, welt.b))
+    assert _ok(_api(welt.alles_b, "work.coalition.accept", {"coalition": str(koalition.pk)}))
+    vorher_a = _protokoll_ids(welt.a)
+    _spiegel_scheitert(monkeypatch, welt.b)
+    antwort = _api(welt.vorsitz_a, "work.coalition.rename", {"coalition": str(koalition.pk), "name": "Kenia"})
+    assert antwort.status_code == 409
+    assert antwort.json()["detail"] == PROTOKOLL_GESCHEITERT
+    koalition.refresh_from_db()
+    assert koalition.name == "Ampel im Rat"
+    assert _protokoll_ids(welt.a) == vorher_a
+
+
+def test_freigabe_nur_mit_spiegel(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Dasselbe für Freigaben (``dienst.spiegel``): ohne Spiegel bei der Empfängerin keine Freigabe."""
+    vorher_a = _protokoll_ids(welt.a)
+    _spiegel_scheitert(monkeypatch, welt.b)
+    antwort = _api(
+        welt.autor, "work.organization_share.create", {"document": str(welt.dokument.pk), "short_name": welt.b.slug}
+    )
+    assert antwort.status_code == 409
+    assert not OrganizationShare.objects.exists()
+    assert _protokoll_ids(welt.a) == vorher_a
+    assert not Notification.objects.filter(recipient=welt.alles_b).exists()
+
+
+def test_abgebrochene_loeschung_gilt_spaeter_nicht_als_laufend(welt: Welt) -> None:
+    """
+    Eine abgebrochene Löschung von B lässt die Markierung des Prüfprotokolls im Thread stehen. Wird danach A gelöscht,
+    übernimmt B die Koalition trotzdem; sie endet nicht samt der Freigabe von B.
+    """
+    from django.db import transaction
+    from django.db.models.signals import pre_delete
+
+    from apps.common import audit_core
+    from apps.tenants.models import Organization
+    from apps.work.faction import audit
+
+    koalition = _gruenden(welt)
+    assert _ok(_einladen(welt, koalition, welt.b))
+    assert _ok(_api(welt.alles_b, "work.coalition.accept", {"coalition": str(koalition.pk)}))
+    dokument_b = _dokument(welt.b, welt.alles_b, "Haushalt")
+    antwort = _api(
+        welt.alles_b,
+        "work.organization_share.create",
+        {"document": str(dokument_b.pk), "coalition": str(koalition.pk)},
+    )
+    assert _ok(antwort)
+
+    def abbrechen(sender: Any, instance: Any, **kwargs: Any) -> None:
+        if instance.pk == welt.b.pk:
+            raise RuntimeError("abgebrochen")
+
+    pre_delete.connect(abbrechen, sender=Organization, dispatch_uid="test_abgebrochene_loeschung")
+    try:
+        with pytest.raises(RuntimeError), transaction.atomic():
+            welt.b.delete()
+    finally:
+        pre_delete.disconnect(sender=Organization, dispatch_uid="test_abgebrochene_loeschung")
+    try:
+        assert audit.is_organization_deleting(welt.b.pk)
+        assert KoalitionMitglied.objects.filter(organization=welt.b).exists()
+        welt.a.delete()
+        koalition = Koalition.objects.get()
+        assert koalition.organization_id == welt.b.pk
+        assert koalition.name == "Ampel im Rat"
+        assert OrganizationShare.objects.filter(organization=welt.b, koalition=koalition).exists()
+    finally:
+        audit_core.unmark_root_deleting("work_organization", welt.b.pk)
 
 
 # =============================================================================

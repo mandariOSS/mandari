@@ -36,6 +36,9 @@ Prüfprotokoll
     Anlegen, Ändern und Entziehen stehen im Protokoll der Eigentümerin (Befehl), dazu ein Spiegel ohne Titel im
     Protokoll jeder empfangenden Organisation (``spiegel``). Bei einer persönlichen Freigabe steht dort nur, dass ein
     Mitglied eine bekommen hat, mit Stufe: ohne Person, Titel, Eigentümerin und handelnde Person (``SPIEGEL_PERSOENLICH``).
+    Spiegel sind Pflichteinträge: Fehlt einer, schreibt der Befehl nichts fest (``audit.ProtokollGescheitertError``, 409).
+    Wer in mehrere Protokolle schreibt, sperrt deren Kettenköpfe vorab in fester Reihenfolge
+    (``audit.kettenkoepfe_sperren`` mit ``beteiligte``), sonst verklemmen sich gleichzeitige Befehle.
 """
 
 from __future__ import annotations
@@ -295,9 +298,10 @@ def zu_viele_einladungen(organization: Any) -> bool:
 
 def nachfolge(koalition: Koalition, ausser: Any, *, entfallend: Iterable[Any] = ()) -> Any:
     """
-    Organisation, die die Pflege einer Koalition übernimmt, wenn ``ausser`` geht: das Mitglied, das am längsten dabei
-    ist, bevorzugt eine aktive Organisation; ``None`` ohne weitere Mitglieder. Organisationen aus ``entfallend`` kommen
-    nicht in Frage (Löschung, ``vor_dem_loeschen``).
+    Organisation, die die Pflege einer Koalition übernimmt, wenn ``ausser`` geht (ADR 2026-12-03, Abschnitt 8): unter
+    den aktiven (nicht gesperrten) Mitgliedern das, das am längsten dabei ist; gibt es keines, das dienstälteste
+    gesperrte. ``None`` ohne weitere Mitglieder. Organisationen aus ``entfallend`` kommen nicht in Frage (Löschung,
+    ``vor_dem_loeschen``).
     """
     mitglieder = list(
         KoalitionMitglied.objects.filter(koalition=koalition, status=KoalitionMitglied.AKTIV)
@@ -336,34 +340,44 @@ def vor_dem_loeschen(organization: Any, origin: Any = None) -> None:
     """
     Eine Organisation wird gelöscht (``pre_delete``): Koalitionen, die sie pflegt, gehen an ein anderes Mitglied, statt
     mit ihr zu verschwinden (samt den Mitgliedschaften und Freigaben der anderen); ohne weitere Mitglieder enden sie
-    hier (``Koalition.organization`` kaskadiert nicht). Ihre eigene Mitgliedschaft und ihre Freigaben enden mit der
-    Kaskade, wie beim Austritt; die übrigen Organisationen sehen die Übergabe im Protokoll.
+    hier (``Koalition.organization`` kaskadiert nicht). Ihre Freigaben enden mit der Kaskade, wie beim Austritt; die
+    übrigen Organisationen sehen die Übergabe im Protokoll.
 
-    Nachfolgerin wird nie eine Organisation derselben Löschung (``entfallende_organisationen``, dazu jedes Mitglied,
-    dessen Löschung schon läuft): Sonst zeigte die Koalition am Ende auf eine gelöschte Organisation, und die ganze Löschung scheiterte.
-    Die Koalition bleibt von der Auswahl bis zur Übergabe gesperrt wie beim Austritt (``work.coalition.leave``): Ein
-    gleichzeitiger Austritt wartet und sieht danach die neue pflegende Organisation, ein vorher abgeschlossener fehlt
-    schon in der Auswahl.
+    Nachfolgerin wird nie eine Organisation derselben Löschung: weder eine aus der Abfrage, von der die Löschung ausgeht
+    (``entfallende_organisationen``), noch eine, für die dieses Signal in der Löschung schon lief. Deren Mitgliedschaften
+    enden nämlich hier sofort (die Kaskade nähme sie ohnehin mit): Wer schon geht, steht so in der Datenbank, in der
+    Transaktion der Löschung, und rollt mit ihr zurück. Eine Markierung im Thread (wie ``audit.is_organization_deleting``)
+    bliebe nach einer abgebrochenen Löschung stehen und ließe eine spätere Löschung eine Koalition samt den Freigaben der
+    anderen beenden. Sonst zeigte die Koalition am Ende auf eine gelöschte Organisation, und die ganze Löschung scheiterte.
+
+    Gesperrt wird wie beim Austritt (``work.coalition.leave``) erst die Koalition, dann die Mitgliedschaft, mehrere
+    Koalitionen nach Kennung: Ein gleichzeitiger Austritt wartet und sieht danach die neue pflegende Organisation, ein
+    vorher abgeschlossener fehlt schon in der Auswahl. Die Kettenköpfe der Protokolle sperrt die Übergabe vorab in fester
+    Reihenfolge (``audit.kettenkoepfe_sperren``).
     """
     from apps.work.faction import audit
 
     entfallend = entfallende_organisationen(organization, origin)
-    for koalition in Koalition.objects.select_for_update().filter(organization=organization):
-        # Dazu Mitglieder, deren Löschung schon läuft (Kaskade aus einer anderen Löschung; nur hier, nicht beim Austritt:
-        # Die Marke ist an den Thread gebunden und bliebe nach einer abgebrochenen Löschung stehen)
-        laufend = {
-            kennung
-            for kennung in koalition.mitglieder.values_list("organization_id", flat=True)
-            if audit.is_organization_deleting(kennung)
-        }
-        neu = nachfolge(koalition, organization, entfallend=entfallend | laufend)
+    betroffen = set(KoalitionMitglied.objects.filter(organization=organization).values_list("koalition_id", flat=True))
+    betroffen |= set(Koalition.objects.filter(organization=organization).values_list("pk", flat=True))
+    if not betroffen:
+        return
+    gesperrt = list(Koalition.objects.select_for_update().filter(pk__in=betroffen).order_by("pk"))
+    KoalitionMitglied.objects.filter(organization=organization).delete()
+    uebergaben: list[tuple[Koalition, Any, list[Any]]] = []
+    for koalition in gesperrt:
+        if koalition.organization_id != organization.pk:
+            continue
+        neu = nachfolge(koalition, organization, entfallend=entfallend)
         if neu is None:
             koalition.delete()
             continue
         pflege_uebergeben(koalition, neu)
-        for organisation in koalition.aktive_organisationen():
-            if organisation.pk in entfallend:
-                continue
+        uebrige = [o for o in koalition.aktive_organisationen() if o.pk not in entfallend]
+        uebergaben.append((koalition, neu, uebrige))
+    audit.kettenkoepfe_sperren(o for _, _, uebrige in uebergaben for o in uebrige)
+    for koalition, neu, uebrige in uebergaben:
+        for organisation in uebrige:
             audit.log_event(
                 "update",
                 koalition,
@@ -487,7 +501,9 @@ def benachrichtigen(share: OrganizationShare) -> None:
     stufe = share.get_level_display()
     person = share.person if share.person_id else None
     if person is not None:
-        if person.is_active and not person.is_guest and person.user.is_active:
+        # Den Titel erfährt die Person nur, wenn sie Dokument bzw. Ordner auch öffnen darf (ihre Rolle deckelt die
+        # Freigabe, etwa ohne „Anträge sehen“), wie ihre Vertretung (``oeffnet``)
+        if person.is_active and not person.is_guest and person.user.is_active and oeffnet(person, share.pk):
             NotificationHub.send(
                 recipient=person,
                 notification_type=NotificationType.MOTION_SHARED,
@@ -512,6 +528,14 @@ def benachrichtigen(share: OrganizationShare) -> None:
             )
 
 
+def beteiligte(share: OrganizationShare) -> list[Any]:
+    """
+    Organisationen, in deren Prüfprotokoll ein Befehl zu dieser Freigabe schreibt: die Eigentümerin und jede
+    empfangende Organisation (für ``audit.kettenkoepfe_sperren``).
+    """
+    return [share.organization, *share.empfangende_organisationen()]
+
+
 def spiegel(share: OrganizationShare, aktion: str, **angaben: Any) -> None:
     """
     Eintrag ohne Titel im Prüfprotokoll jeder empfangenden Organisation (Spiegel der Freigabe): der Organisation der
@@ -521,6 +545,8 @@ def spiegel(share: OrganizationShare, aktion: str, **angaben: Any) -> None:
     nennt deshalb nur, dass ein Mitglied eine bekommen hat, mit Stufe (und beim Ende den Grund): keine Kennung der
     Person, keinen Titel, keine Eigentümerin und auch keine handelnde Person, selbst wenn die Person sie selbst entfernt
     (``work.organization_share.decline``). Die Eigentümerin protokolliert die Kennung der Person wie bisher.
+
+    Pflichteinträge (``audit.ProtokollGescheitertError``); die Kettenköpfe sperrt der Befehl vorab (``beteiligte``).
     """
     from apps.work.faction import audit
 
@@ -537,6 +563,7 @@ def spiegel(share: OrganizationShare, aktion: str, **angaben: Any) -> None:
                 changes={"stufe": share.level, **({"grund": angaben["grund"]} if "grund" in angaben else {})},
                 request=OHNE_ANFRAGE,
                 object_repr=SPIEGEL_PERSOENLICH,
+                pflicht=True,
             )
         return
     # Koalitionen nur mit Kennung (das Protokoll ist eine Hash-Kette, Namen ließen sich nicht bereinigen)
@@ -557,6 +584,7 @@ def spiegel(share: OrganizationShare, aktion: str, **angaben: Any) -> None:
             },
             request=OHNE_ANFRAGE,
             object_repr=SPIEGEL_EINGANG,
+            pflicht=True,
         )
 
 
@@ -567,6 +595,9 @@ def bei_eigentuemerin(
     Eintrag im Prüfprotokoll der Eigentümerin von ``motion`` für eine Handlung eines Mitglieds von ``organisation``
     über eine Freigabe (Issue #582), etwa einen Kommentar. Ohne Inhalt, ohne Titel, ohne IP-Adresse und Browserkennung;
     die Person steht am Objekt selbst (Kommentar), das Protokoll nennt ihre Organisation.
+
+    Pflichteintrag (``audit.ProtokollGescheitertError``); die Kettenköpfe beider Organisationen sperrt der Befehl vorab
+    (``audit.kettenkoepfe_sperren``).
     """
     from apps.work.faction import audit
 
@@ -578,6 +609,7 @@ def bei_eigentuemerin(
         changes={"organisation": organisation.name, "dokument_id": str(motion.pk), **angaben},
         request=OHNE_ANFRAGE,
         object_repr=beschreibung,
+        pflicht=True,
     )
 
 

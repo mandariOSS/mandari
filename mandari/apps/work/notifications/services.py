@@ -414,7 +414,8 @@ class NotificationHub:
         nichtöffentlichen TOP einer Fraktionssitzung erhält nur, wer den Bezug öffnen darf.
         Einladungen zu eigenen Terminen erhält nur, wer den Termin sehen darf (``termine.sichtbare``). Mitteilungen über
         Freigaben anderer Organisationen erhält nur, wer Dokument bzw. Ordner selbst öffnet (Issue #582; eine
-        persönliche Freigabe gilt nur für die Person).
+        persönliche Freigabe gilt nur für die Person). Mitteilungen über eine Koalition erhält nur, wer wie im Reiter
+        „Koalitionen“ alle Freigaben der Organisation verwaltet.
         Lässt sich der Bezug nicht mehr auflösen, wird nicht weitergeleitet. Alles andere geht wie bisher an die
         Vertretung, auch gewöhnliche private Aufgaben: Die Sperre reicht nicht weiter als beim Empfänger selbst.
         """
@@ -460,6 +461,17 @@ class NotificationHub:
                 from apps.work.motions.organisationsfreigaben import oeffnet
 
                 return oeffnet(deputy, metadata["organization_share_id"])
+            if metadata.get("koalition_id"):
+                # Koalition (Issue #582): Name, Einladungen und Beitritte nur an eine Vertretung, die selbst den Reiter
+                # „Koalitionen“ sieht (alle Freigaben der Organisation verwalten) und deren Organisation noch dabei ist
+                from apps.work.motions.models import KoalitionMitglied
+                from apps.work.motions.organisationsfreigaben import verwaltet
+
+                return verwaltet(deputy) and bool(
+                    KoalitionMitglied.objects.filter(
+                        koalition_id=metadata["koalition_id"], organization_id=org_id
+                    ).exists()
+                )
         except (ValueError, TypeError, ValidationError):
             return False
         return True

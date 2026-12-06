@@ -183,8 +183,10 @@ Teil 3 von #582. Beides bleibt eine Berechtigung beim Eigentümer (Abschnitt 1):
   Prüfprotokoll von B steht deshalb nur, dass eine persönliche Freigabe an ein Mitglied eingegangen, geändert oder
   beendet ist, mit Stufe: ohne Kennung der Person, ohne Titel, ohne Eigentümerin und ohne handelnde Person, auch wenn
   die Person sie selbst entfernt (Nachtrag 06.12.2026, Prüfung von #1807); die Eigentümerin protokolliert die Kennung
-  der Person. Mitteilungen über die Freigabe gehen an eine Vertretung der Person nur, wenn diese Dokument bzw. Ordner
-  selbst öffnen darf. Hat A dasselbe Dokument schon persönlich mit der Adresse geteilt, ändert ein erneutes Teilen diese
+  der Person. Die Mitteilung samt Titel erhält die Person nur, wenn sie Dokument bzw. Ordner auch öffnen darf (ihre
+  Rolle deckelt die Freigabe), ihre Vertretung ebenso nur, wenn diese es selbst öffnen darf. Ein leeres `person` (auch
+  nur Leerzeichen) ist ein Fehler, nie eine Freigabe an die ganze Organisation; Koalition und Organisation bzw. Person
+  zugleich ebenso (Nachtrag 06.12.2026, zweite Prüfung von #1807). Hat A dasselbe Dokument schon persönlich mit der Adresse geteilt, ändert ein erneutes Teilen diese
   Freigabe ohne Tageslimit; die Anfrage zählt aber wie jede mit Adresse zur Drossel der Suche, damit sich nicht
   ungedrosselt raten lässt, ob eine Adresse zu einer bekannten Person gehört. Entfernen kann sie nur die Person
   selbst. Verlässt die
@@ -202,26 +204,37 @@ Teil 3 von #582. Beides bleibt eine Berechtigung beim Eigentümer (Abschnitt 1):
 - **Austritt:** Wer austritt, verliert sofort den Zugriff auf die Freigaben der anderen, auch in offenen Bearbeitungen
   (Signal an `KoalitionMitglied`), und die eigenen Freigaben an die Koalition enden (je mit Protokoll). Pflegte die
   austretende Organisation die Koalition, übernimmt das Mitglied, das am längsten dabei ist; der Name wird dabei mit
-  dessen Schlüssel neu verschlüsselt, bevorzugt an eine aktive Organisation. Ohne Mitglieder endet die Koalition samt
+  dessen Schlüssel neu verschlüsselt: unter den aktiven (nicht gesperrten) Mitgliedern das dienstälteste, ohne aktives
+  das dienstälteste gesperrte. Ohne Mitglieder endet die Koalition samt
   offenen Einladungen. Wird die pflegende Organisation gelöscht, gilt dasselbe vor dem Löschen (`pre_delete`;
   `Koalition.organization` kaskadiert deshalb nicht), unter derselben Sperre wie beim Austritt und nie an eine
-  Organisation derselben Löschung; auch hier wird eine aktive Organisation bevorzugt. „Ablehnen“ und „Austreten“ prüfen
+  Organisation derselben Löschung; auch hier wird eine aktive Organisation bevorzugt. Wer in derselben Löschung schon
+  geht, erkennt das Signal an der Datenbank (die Mitgliedschaften der gehenden Organisation enden dort sofort und rollen
+  bei einem Abbruch mit zurück), nicht an einer Markierung im Thread, die nach einem Abbruch stehen bliebe. „Ablehnen“ und „Austreten“ prüfen
   unter der Sperre, ob die Organisation noch eingeladen bzw. Mitglied ist (`action`), und ändern sonst nichts. Wird eine Organisation gesperrt, verlieren auch offene
   Bearbeitungen anderer Organisationen an ihren Dokumenten sofort den Zugriff.
 - **Vertrauen in der Koalition:** Wer mit einer Koalition teilt, vertraut ihren Mitgliedern auch bei der Aufnahme
   weiterer Organisationen; eine Freigabe erreicht auch später Beitretende. Dafür informiert mandari die verwaltenden
-  Mitglieder aller Organisationen der Koalition über jede Einladung und jeden Beitritt, und die Freigabe lässt sich
+  Mitglieder aller Organisationen der Koalition über jede Einladung und jeden Beitritt (auch die übrigen der handelnden
+  Organisation, nur die handelnde Person nicht; eine Vertretung nur, wenn sie selbst alle Freigaben verwaltet), und die
+  Freigabe lässt sich
   jederzeit entziehen. Verworfen: (a) Beitritt nur mit Zustimmung aller Mitglieder, weil das kleine Koalitionen lähmt
   und Austritt und Entzug sofort wirken; (b) Freigaben nur an die Mitglieder zum Zeitpunkt des Teilens, weil das bei
   jedem Beitritt neues Teilen verlangt und dem Zweck „Koalition“ widerspricht.
 - **Rechte:** Koalitionen pflegt, wer alle Freigaben der Organisation verwaltet („Dokumente teilen“ und „Gastzugänge und
   Freigaben verwalten“), nur als Person selbst, nicht über eine Anwendung, denn ein Beitritt öffnet Dokumente. Teilen
   mit einer Koalition braucht wie jedes Teilen „Dokumente teilen“. Befehle: `work.coalition.create`, `.invite`,
-  `.accept`, `.leave`, `.rename`; `work.organization_share.create` kennt `person` und `coalition`.
+  `.accept`, `.leave`, `.rename`; `work.organization_share.create` kennt `person` und `coalition`. Eingehende
+  Freigaben entfernt (`work.organization_share.decline`) wie bisher, wer alle Freigaben verwaltet, auch ohne „Anträge
+  sehen“, eine persönliche nur die Person selbst.
 - **Datenschutz und Protokoll:** Der Name der Koalition ist verschlüsselt (Schlüssel der pflegenden Organisation).
   Prüfprotokolle nennen Personen und Koalitionen nur mit Kennung, nie mit Namen, weil die Hash-Kette sich nicht
   bereinigen lässt. Jede Änderung an einer Koalition steht im Protokoll aller ihrer Organisationen, Einladungen auch bei
-  der Eingeladenen.
+  der Eingeladenen. Diese Spiegel (wie die von Freigaben und von Kommentaren bei der Eigentümerin) sind Pflichteinträge:
+  Fehlt einer, schreibt der Befehl nichts fest und meldet 409 (`audit.log_event(..., pflicht=True)`). Wer in die
+  Protokolle mehrerer Organisationen schreibt, sperrt deren Kettenköpfe vorab nach Kennung
+  (`audit.kettenkoepfe_sperren`); sonst verklemmten sich zwei Befehle, die dieselben Köpfe in entgegengesetzter
+  Reihenfolge sperren (etwa zwei Umbenennungen), und der Spiegel des abgebrochenen fehlte still.
 
 ## Folgen
 

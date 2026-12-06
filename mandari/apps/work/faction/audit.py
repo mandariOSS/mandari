@@ -19,7 +19,7 @@ Nicht-Vereidigte vollständig ("Gesperrte Information").
 """
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
@@ -72,6 +72,37 @@ def organization_post_delete(sender, instance, **kwargs):
 def is_organization_deleting(org_pk) -> bool:
     """Läuft für diese Organisation gerade eine Kaskadenlöschung?"""
     return audit_core.is_root_deleting(_ORG_SCOPE, org_pk)
+
+
+# =============================================================================
+# Einträge in mehreren Organisationen (Spiegel über die Mandantengrenze, Issue #582)
+# =============================================================================
+
+
+class ProtokollGescheitertError(Exception):
+    """
+    Ein Pflichteintrag (``log_event(..., pflicht=True)``) ließ sich nicht schreiben. Die Befehle von Work melden das als
+    409 und schreiben nichts fest (``apps.work.befehle.befehl``): Ein Spiegel im Prüfprotokoll einer anderen
+    Organisation fehlt nie still.
+    """
+
+
+def kettenkoepfe_sperren(organisationen: Iterable[Any]) -> None:
+    """
+    Die Kettenköpfe der Prüfprotokolle dieser Organisationen vorab sperren, immer in derselben Reihenfolge (nach
+    Kennung). Wer in die Protokolle mehrerer Organisationen schreibt (Spiegel von Freigaben und Koalitionen), ruft das
+    vor dem ersten Eintrag seiner Transaktion auf: Sonst sperren zwei Befehle dieselben Köpfe in entgegengesetzter
+    Reihenfolge (jeder zuerst den eigenen), und PostgreSQL bricht einen davon mit einer Verklemmung ab.
+
+    Die Sperren halten bis zum Ende der Transaktion; die Einträge danach sperren dieselben Köpfe ohne Wartezeit
+    (``audit_chain.append``). Organisationen, deren Löschung läuft, bleiben aus (dorthin schreibt ``log_event`` nichts).
+    """
+    from apps.common import audit_chain
+
+    kennungen = {getattr(organisation, "pk", organisation) for organisation in organisationen if organisation}
+    for kennung in sorted(kennungen, key=str):
+        if not is_organization_deleting(kennung):
+            audit_chain.lock_head(audit_chain.FACTION, kennung)
 
 
 # =============================================================================
@@ -286,6 +317,7 @@ def log_event(
     request: Any = None,
     is_internal: bool | None = None,
     object_repr: str | None = None,
+    pflicht: bool = False,
 ) -> Any:
     """
     Audit-Eintrag für ein Fraktions-Objekt schreiben.
@@ -299,6 +331,9 @@ def log_event(
         request: Optionaler Request (sonst Thread-Local)
         is_internal: NÖ-Kennzeichnung (sonst aus instance abgeleitet)
         object_repr: Objekt-Beschreibung (sonst ``audit_repr`` bzw. ``str(instance)``), etwa ohne Titel
+        pflicht: Scheitert das Schreiben, ``ProtokollGescheitertError`` statt ``None`` (Spiegel in anderen Organisationen:
+            ohne ihn darf der Befehl nicht festgeschrieben werden). Während der Löschung der Organisation bleibt es bei
+            ``None`` ohne Eintrag.
     """
     from apps.work.faction.models import FactionAuditLog
 
@@ -359,7 +394,10 @@ def log_event(
             is_internal=bool(is_internal),
             changes=changes or {},
         )
-    except Exception:
+    except Exception as exc:
+        if pflicht:
+            # Ohne Inhalt in der Meldung; die Ursache hängt an der Ausnahme
+            raise ProtokollGescheitertError("Pflichteintrag im Prüfprotokoll gescheitert") from exc
         # Audit darf die eigentliche Aktion niemals zum Scheitern bringen
         logger.exception("Fraktions-Audit-Eintrag konnte nicht geschrieben werden")
         return None

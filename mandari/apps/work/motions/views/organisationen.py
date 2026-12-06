@@ -157,6 +157,7 @@ class TeilenMitOrganisationenView(NeueVorlageMixin, WorkViewMixin, TemplateView)
     def post(self, request: Any, *args: Any, **kwargs: Any) -> HttpResponse:
         from apps.work.befehle.organisationsfreigaben import ANLEGEN as BEFEHL_ANLEGEN
         from apps.work.befehle.organisationsfreigaben import ENTZIEHEN as BEFEHL_ENTZIEHEN
+        from apps.work.befehle.organisationsfreigaben import KOALITION_ODER_ORGANISATION
 
         motion, folder = self._ziel()
         aktion = request.POST.get("aktion")
@@ -192,15 +193,20 @@ class TeilenMitOrganisationenView(NeueVorlageMixin, WorkViewMixin, TemplateView)
         if aktion != ANLEGEN:
             return redirect(self._adresse())
         inhalt: dict[str, Any] = {**ziel_inhalt, "level": request.POST.get("level") or "view"}
+        # Keine Angabe stillschweigend verwerfen: Koalition und Organisation bzw. Person zugleich ist widersprüchlich
+        # (sonst erhielte eine ganze Koalition, was für eine Person gedacht war). Die Seite lehnt es ab, der Befehl
+        # ebenso. Treffer der Suche gehen wie bisher dem Kurznamen vor.
         if request.POST.get("coalition"):
+            if any(request.POST.get(feld, "").strip() for feld in ("organization", "short_name", "person")):
+                messages.error(request, KOALITION_ODER_ORGANISATION)
+                return redirect(self._adresse())
             inhalt["coalition"] = request.POST["coalition"]
-        else:
-            if request.POST.get("organization"):
-                inhalt["organization"] = request.POST["organization"]
-            elif request.POST.get("short_name", "").strip():
-                inhalt["short_name"] = request.POST["short_name"].strip()
-            if request.POST.get("person", "").strip():
-                inhalt["person"] = request.POST["person"].strip()
+        if request.POST.get("organization"):
+            inhalt["organization"] = request.POST["organization"]
+        elif request.POST.get("short_name", "").strip():
+            inhalt["short_name"] = request.POST["short_name"].strip()
+        if request.POST.get("person", "").strip():
+            inhalt["person"] = request.POST["person"].strip()
         # Leer heißt ohne Ablauf; so lässt sich eine abgelaufene Freigabe durch erneutes Teilen wieder öffnen
         inhalt["expires_on"] = request.POST.get("expires_on") or None
         inhalt["allow_download"] = request.POST.get("allow_download") == "1"
