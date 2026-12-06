@@ -97,7 +97,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read   # Dateiliste des Pull Requests über die API
-      actions: read         # Kennung des Artefakts mit den Laufzeiten für die Aufteilung von "Test"
+      actions: read         # Kennungen der Artefakte mit den Laufzeiten und der Datenbankvorlage für "Test"
     outputs:
       qualitaet: ${{ steps.ergebnis.outputs.qualitaet }}
       verweise: ${{ steps.ergebnis.outputs.verweise }}
@@ -124,10 +124,12 @@ jobs:
       codeql: ${{ steps.ergebnis.outputs.codeql }}
       sso: ${{ steps.ergebnis.outputs.sso }}
       testdauern: ${{ steps.testdauern.outputs.kennung }}
+      vorlage: ${{ steps.vorlage.outputs.vorlage }}
     steps:
       # Pull Request und Merge-Queue: Die Queue vergleicht per git mit ihrem Basisstand (merge_group.base_sha),
       # der Schritt "Geänderte Migrationstests" liest die geänderten Testdateien. In jedem Lauf: Der Schritt
-      # "Laufzeiten für die Aufteilung" braucht scripts/ci_vorlage_holen.py.
+      # "Laufzeiten für die Aufteilung" braucht scripts/ci_vorlage_holen.py, "Datenbankvorlage wählen" zusätzlich
+      # die Eingaben der Vorlage (Migrationen, Abhängigkeiten, Einstellungen).
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -208,12 +210,15 @@ jobs:
               - '!.dockerignore'
               - '!mandari/docker-entrypoint.sh'
             # Job "Migrationstests" (Issue #935): Migrationen sowie Erkennung, Auswahl und Datenbankvorlage der
-            # Migrationstests. Geänderte Testdateien mit Migrationstests erkennt der Schritt danach am Inhalt.
+            # Migrationstests (Holen, Prüfen und Einspielen, Issue #1113). Geänderte Testdateien mit
+            # Migrationstests erkennt der Schritt danach am Inhalt.
             migrationen:
               - 'mandari/**/migrations/**'
               - 'mandari/conftest.py'
               - 'mandari/apps/common/tests/testlauf.py'
               - 'scripts/testdb_vorlage.py'
+              - 'scripts/ci_vorlage_holen.py'
+              - 'scripts/_smoke_db.py'
             # Journal der Ereignistechnik, wie der Ingestor es kennt und beschreibt. Der Test, der seine
             # INSERT-Anweisung gegen die Tabelle aus den Django-Migrationen ausführt (Trigger,
             # Prüfbedingungen), braucht PostgreSQL und läuft deshalb nur im Job "Test"
@@ -529,6 +534,22 @@ jobs:
           echo "compose_installation=$installation" >> "$GITHUB_OUTPUT"
           echo "| compose_installation | $installation |" >> "$GITHUB_STEP_SUMMARY"
           echo "| CodeQL-Sprachen | \`$sprachen\` |" >> "$GITHUB_STEP_SUMMARY"
+
+      # Datenbankvorlage für "Test" und "Migrationstests" (Issues #1315, #1113): einmal je Lauf gewählt, alle Teile
+      # holen genau diese; zehn Teile, die jeder selbst suchten, kosteten bis zu 100 Abrufe der API je Lauf. Exakt
+      # passend (der Name trägt die Prüfsumme der Eingaben, dieselben Muster wie in testvorlage.yml) oder die jüngste
+      # Vorlage von dev, auf deren Stand nur neue Migrationen fehlen (neue Migration im Pull Request oder in einem
+      # Queue-Eintrag davor); die Teile ziehen sie nach. Ohne beides oder ohne Antwort der API bleibt die Ausgabe
+      # leer, und die Teile migrieren ganz. Der Schritt scheitert nie.
+      - name: Datenbankvorlage wählen
+        id: vorlage
+        if: >-
+          steps.ergebnis.outputs.test == 'true' || steps.ergebnis.outputs.journal == 'true'
+          || steps.ergebnis.outputs.migrationen == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VORLAGE: testvorlage-${{ hashFiles('mandari/**/migrations/*.py', 'mandari/uv.lock', 'mandari/mandari/settings*.py', 'scripts/testdb_vorlage.py', 'scripts/build_smoke_db_template.py', 'scripts/_smoke_db.py') }}
+        run: python3 scripts/ci_vorlage_holen.py --vorlage-kennung "$VORLAGE" >> "$GITHUB_OUTPUT"
 
   # ===========================================================================
   # Qualität: Lint, Typprüfung und Frontend-Gates in einem Job
@@ -989,15 +1010,14 @@ jobs:
           python manage.py collectstatic --noinput
 
       # Fertig migrierte Vorlage aus dem Vorrat (Issue #1315, testvorlage.yml): einspielen dauert rund 10 statt
-      # 100 Sekunden. Der Name trägt die Prüfsumme der Dateien, aus denen die Vorlage entsteht (VORLAGE_DATEIEN,
-      # dieselben Muster wie in testvorlage.yml). Ohne passendes Artefakt (neue Migration im Pull Request oder in
-      # einem Queue-Eintrag davor) holt --mit-basis die jüngste Vorlage von dev, auf deren Stand nur Migrationen
-      # fehlen; der nächste Schritt zieht sie nach (Issue #1113). Ohne beides migriert er ganz.
+      # 100 Sekunden. Welche, hat der Job "Geänderte Bereiche" für den ganzen Lauf gewählt: die exakt passende
+      # oder eine Basis von dev, auf der nur neue Migrationen fehlen; der nächste Schritt zieht sie nach
+      # (Issue #1113). Ohne Vorlage oder wenn der Abruf scheitert, migriert er ganz.
       - name: Datenbankvorlage aus dem Vorrat holen
         env:
           GH_TOKEN: ${{ github.token }}
-          VORLAGE: testvorlage-${{ hashFiles('mandari/**/migrations/*.py', 'mandari/uv.lock', 'mandari/mandari/settings*.py', 'scripts/testdb_vorlage.py', 'scripts/build_smoke_db_template.py', 'scripts/_smoke_db.py') }}
-        run: python scripts/ci_vorlage_holen.py --mit-basis "$VORLAGE" "$RUNNER_TEMP/vorrat"
+          KENNUNG: ${{ needs.changes.outputs.vorlage }}
+        run: python scripts/ci_vorlage_holen.py --vorlage-nach-kennung "$KENNUNG" "$RUNNER_TEMP/vorrat"
 
       # Aus dem Vorrat einspielen (eine Basis samt Nachziehen der neuen Migrationen) oder einmal migrieren
       # (Test-Settings; das Migrieren wird mit coverage gemessen)
@@ -1139,12 +1159,13 @@ jobs:
           uv pip install "moto[s3]>=5.1"
           uv pip install "sqlalchemy>=2.0"
 
-      # Wie im Job "Test": exakt passende Vorlage oder Basis von dev (Issue #1113), sonst migriert der nächste Schritt
+      # Wie im Job "Test": die für den Lauf gewählte Vorlage (exakt passend oder Basis von dev, Issue #1113),
+      # sonst migriert der nächste Schritt ganz
       - name: Datenbankvorlage aus dem Vorrat holen
         env:
           GH_TOKEN: ${{ github.token }}
-          VORLAGE: testvorlage-${{ hashFiles('mandari/**/migrations/*.py', 'mandari/uv.lock', 'mandari/mandari/settings*.py', 'scripts/testdb_vorlage.py', 'scripts/build_smoke_db_template.py', 'scripts/_smoke_db.py') }}
-        run: python scripts/ci_vorlage_holen.py --mit-basis "$VORLAGE" "$RUNNER_TEMP/vorrat"
+          KENNUNG: ${{ needs.changes.outputs.vorlage }}
+        run: python scripts/ci_vorlage_holen.py --vorlage-nach-kennung "$KENNUNG" "$RUNNER_TEMP/vorrat"
 
       # Test-Settings für die Vorlage der Testdatenbanken (das Migrieren wird mit coverage gemessen)
       - name: Testdatenbank-Vorlage (aus dem Vorrat oder migrieren)

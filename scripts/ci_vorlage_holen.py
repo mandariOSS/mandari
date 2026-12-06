@@ -16,12 +16,16 @@ Ein Pull Request aus einem Fork kann ein Artefakt gleichen Namens ablegen, sein 
 Das Skript scheitert nie: Ohne Artefakt, ohne Token oder bei einem Netzfehler endet es mit 0 und einer Meldung,
 und der Job migriert wie bisher. Braucht ``GH_TOKEN`` (Recht ``actions: read``) und ``GITHUB_REPOSITORY``.
 
-Basis (Issue #1113): Mit ``--mit-basis`` holt das Skript, wenn es das Artefakt ``NAME`` nicht gibt, die Vorlage eines
-der jüngsten Läufe von ``testvorlage.yml`` auf dev, auf deren Stand seither nur Migrationen hinzugekommen sind (Prüfsumme
-je Migrationsdatei im Artefakt, ``scripts/_smoke_db.py``). ``scripts/testdb_vorlage.py`` spielt sie ein und zieht die
-neuen Migrationen nach, statt ganz zu migrieren. Das betrifft jeden Pull Request und Queue-Eintrag mit neuer Migration:
+Vorlage mit Basis für die Jobs "Test" und "Migrationstests" (Issue #1113): Der Job "Geänderte Bereiche" wählt die
+Vorlage einmal je Lauf, alle Teile holen genau diese (zehn Teile, die jeder selbst suchten, kosteten bis zu 100 Abrufe
+der API je Lauf). Gibt es das Artefakt ``NAME`` nicht, kommt eine Vorlage aus den jüngsten Läufen von ``testvorlage.yml``
+auf dev in Frage, auf deren Stand seither nur Migrationen hinzugekommen sind (Prüfsummen der Eingaben im Artefakt,
+``scripts/_smoke_db.py``). ``scripts/testdb_vorlage.py`` spielt sie ein und zieht die neuen Migrationen nach, statt ganz
+zu migrieren. Das betrifft jeden Pull Request und Queue-Eintrag mit neuer Migration. Beide Aufrufe scheitern nie; ohne
+Vorlage migrieren die Teile selbst:
 
-    python scripts/ci_vorlage_holen.py --mit-basis NAME ZIELVERZEICHNIS
+    python scripts/ci_vorlage_holen.py --vorlage-kennung NAME >> "$GITHUB_OUTPUT"     # vorlage=<id> oder vorlage=
+    python scripts/ci_vorlage_holen.py --vorlage-nach-kennung ID ZIELVERZEICHNIS     # ID darf leer sein
 
 Ein Artefakt, das alle Jobs eines Laufs gleich verwenden müssen (Laufzeiten für die Aufteilung von "Test", Issue
 #1113), wählt ein Job einmal und die anderen holen genau dieses:
@@ -36,7 +40,6 @@ import http.client
 import io
 import json
 import os
-import shutil
 import sys
 import tempfile
 import time
@@ -48,7 +51,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _smoke_db import MIGRATION_FILES_SUFFIX, migration_files, only_new_migrations  # noqa: E402
+from _smoke_db import MANIFEST_SUFFIX, template_manifest, usable_as_base  # noqa: E402
 
 API = "https://api.github.com"
 WURZEL = Path(__file__).resolve().parent.parent
@@ -135,34 +138,12 @@ def _laden(artefakt: dict[str, Any], ziel: Path, repository: str, token: str) ->
     return entpacken(_abruf(f"{API}/repos/{repository}/actions/artifacts/{int(artefakt['id'])}/zip", token), ziel)
 
 
-def holen(
-    name: str, ziel: Path, repository: str, token: str, *, mit_basis: bool = False, projekt: Path = WURZEL / "mandari"
-) -> str:
-    """Das Artefakt ``name``; ohne es mit ``mit_basis`` die jüngste taugliche Basis aus den letzten Läufen des Vorrats."""
+def holen(name: str, ziel: Path, repository: str, token: str) -> str:
     artefakt = _juengstes(name, repository, token)
-    if artefakt is not None:
-        namen = _laden(artefakt, ziel, repository, token)
-        return f"Artefakt {name} vom {artefakt.get('created_at')} geholt: {', '.join(namen)}"
-    if not mit_basis:
+    if artefakt is None:
         return f"Kein Artefakt {name} im Vorrat"
-    # Alle Artefakte des Vorrats heißen testvorlage-<Prüfsumme>
-    praefix = name.rsplit("-", 1)[0] + "-"
-    for kandidat in basis_kandidaten(repository, token, praefix):
-        with tempfile.TemporaryDirectory() as zwischen:
-            namen = _laden(kandidat, Path(zwischen), repository, token)
-            if not als_basis_tauglich(Path(zwischen), projekt):
-                print(f"{kandidat.get('name')}: seither sind Migrationen geändert oder entfernt, keine Basis")
-                continue
-            ziel.mkdir(parents=True, exist_ok=True)
-            for datei in namen:
-                shutil.move(str(Path(zwischen) / datei), str(ziel / datei))
-        return (
-            f"Kein Artefakt {name} im Vorrat; Basis {kandidat.get('name')} vom {kandidat.get('created_at')} geholt "
-            f"(auf ihrem Stand fehlen nur neue Migrationen): {', '.join(namen)}"
-        )
-    return (
-        f"Kein Artefakt {name} im Vorrat, keine Basis unter den letzten {BASIS_KANDIDATEN} Läufen von {VORRAT_WORKFLOW}"
-    )
+    namen = _laden(artefakt, ziel, repository, token)
+    return f"Artefakt {name} vom {artefakt.get('created_at')} geholt: {', '.join(namen)}"
 
 
 def basis_kandidaten(repository: str, token: str, praefix: str) -> list[dict[str, Any]]:
@@ -188,16 +169,47 @@ def basis_kandidaten(repository: str, token: str, praefix: str) -> list[dict[str
     return kandidaten
 
 
-def als_basis_tauglich(verzeichnis: Path, projekt: Path) -> bool:
+def als_basis_tauglich(verzeichnis: Path, wurzel: Path) -> bool:
     """Liegt im Verzeichnis ein Abbild, auf dessen Stand seither nur Migrationen hinzugekommen sind?"""
-    dateien = verzeichnis / (ABBILD + MIGRATION_FILES_SUFFIX)
-    if not (verzeichnis / ABBILD).is_file() or not dateien.is_file():
+    manifest = verzeichnis / (ABBILD + MANIFEST_SUFFIX)
+    if not (verzeichnis / ABBILD).is_file() or not manifest.is_file():
         return False
     try:
-        basis = json.loads(dateien.read_text(encoding="utf-8"))
+        basis = json.loads(manifest.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
-    return isinstance(basis, dict) and only_new_migrations(basis, migration_files(projekt))
+    return usable_as_base(basis, template_manifest(wurzel))
+
+
+#: Fehler beim Abruf oder in einer unerwarteten Antwort der API; die Vorlage ist nur eine Abkürzung
+_ABRUFFEHLER = (OSError, ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException, zipfile.BadZipFile)
+
+
+def vorlage_waehlen(name: str, repository: str, token: str, wurzel: Path = WURZEL) -> tuple[str, str]:
+    """Kennung der Vorlage für diesen Lauf und eine Meldung: das Artefakt ``name``, sonst die jüngste taugliche Basis.
+
+    Leer, wenn es keins von beiden gibt. Jede Basis wird geladen und geprüft; ein Fehler dabei überspringt sie.
+    """
+    artefakt = _juengstes(name, repository, token)
+    if artefakt is not None:
+        return str(int(artefakt["id"])), f"Artefakt {name} vom {artefakt.get('created_at')}"
+    # Alle Artefakte des Vorrats heißen testvorlage-<Prüfsumme>
+    praefix = name.rsplit("-", 1)[0] + "-"
+    for kandidat in basis_kandidaten(repository, token, praefix):
+        try:
+            with tempfile.TemporaryDirectory() as zwischen:
+                _laden(kandidat, Path(zwischen), repository, token)
+                tauglich = als_basis_tauglich(Path(zwischen), wurzel)
+        except _ABRUFFEHLER as fehler:
+            print(f"{kandidat.get('name')} nicht geladen ({type(fehler).__name__}: {fehler})", file=sys.stderr)
+            continue
+        if tauglich:
+            return str(int(kandidat["id"])), (
+                f"Kein Artefakt {name}; Basis {kandidat.get('name')} vom {kandidat.get('created_at')}, "
+                "auf ihrem Stand fehlen nur neue Migrationen"
+            )
+        print(f"{kandidat.get('name')}: seither mehr als neue Migrationen geändert, keine Basis", file=sys.stderr)
+    return "", f"Kein Artefakt {name} und keine Basis unter den letzten {BASIS_KANDIDATEN} Läufen von {VORRAT_WORKFLOW}"
 
 
 def kennung(name: str, repository: str, token: str) -> str:
@@ -254,9 +266,27 @@ def main(argv: list[str]) -> int:
     if len(argv) == 3 and argv[0] == "--nach-kennung":
         print(nach_kennung(argv[1], Path(argv[2]), repository, token))
         return 0
-    mit_basis = len(argv) == 3 and argv[0] == "--mit-basis"
-    if mit_basis:
-        argv = argv[1:]
+    if len(argv) == 2 and argv[0] == "--vorlage-kennung":
+        # Ausgabe für $GITHUB_OUTPUT; scheitert nie, ohne Vorlage bleibt die Kennung leer und die Teile migrieren
+        gewaehlt, meldung = "", "Vorlage übersprungen: GITHUB_REPOSITORY oder GH_TOKEN fehlt"
+        if repository and token:
+            try:
+                gewaehlt, meldung = vorlage_waehlen(argv[1], repository, token)
+            except _ABRUFFEHLER as fehler:
+                meldung = f"Vorrat nicht erreichbar ({type(fehler).__name__}: {fehler}), die Teile migrieren selbst"
+        print(meldung, file=sys.stderr)
+        print(f"vorlage={gewaehlt}")
+        return 0
+    if len(argv) == 3 and argv[0] == "--vorlage-nach-kennung":
+        if not argv[1]:
+            print("Keine Vorlage für diesen Lauf gewählt, der Job migriert selbst")
+            return 0
+        try:
+            # Ein Versuch mehr als sonst nicht: Ohne Vorlage migriert der Job, das kostet weniger als lange Pausen
+            print(nach_kennung(argv[1], Path(argv[2]), repository, token, pausen=(5.0,)))
+        except _ABRUFFEHLER as fehler:
+            print(f"Vorlage nicht geholt ({type(fehler).__name__}: {fehler}), der Job migriert selbst")
+        return 0
     if len(argv) != 2:
         print(__doc__, file=sys.stderr)
         return 2
@@ -265,7 +295,7 @@ def main(argv: list[str]) -> int:
         print("Vorrat übersprungen: GITHUB_REPOSITORY oder GH_TOKEN fehlt")
         return 0
     try:
-        print(holen(name, ziel, repository, token, mit_basis=mit_basis))
+        print(holen(name, ziel, repository, token))
     except (OSError, ValueError, KeyError, http.client.HTTPException, zipfile.BadZipFile) as fehler:
         # urllib.error.URLError ist ein OSError; json.JSONDecodeError ein ValueError
         print(f"Vorrat nicht erreichbar ({type(fehler).__name__}: {fehler}), der Job migriert selbst")

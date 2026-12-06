@@ -133,9 +133,9 @@ def test_jobs_fragen_nur_vorhandene_bereiche_ab() -> None:
 
 #: Ausgaben mit eigener Regel außerhalb der Schleife über die Bereiche: die CodeQL-Sprachliste, der
 #: Kubernetes-Rauchtest (Issue #963) und die frische Compose-Installation (Issue #962), die weder dem Sicherheitsnetz
-#: noch der Merge-Queue folgen, und die Kennung des Artefakts mit den Laufzeiten für die Aufteilung von "Test"
-#: (Issue #1113)
-_EIGENE_REGEL = {"codeql", "kubernetes_rauchtest", "compose_installation", "testdauern"}
+#: noch der Merge-Queue folgen, und die Kennungen der Artefakte mit den Laufzeiten für die Aufteilung von "Test" und
+#: der Datenbankvorlage (Issue #1113)
+_EIGENE_REGEL = {"codeql", "kubernetes_rauchtest", "compose_installation", "testdauern", "vorlage"}
 
 
 def test_jeder_bereich_hat_filter_und_ausgabe() -> None:
@@ -455,9 +455,9 @@ def test_migrationstests_nehmen_die_vorlage_aus_dem_vorrat() -> None:
     for name in ("test", "migrationstests"):
         job = _jobs()[name]
         holen = [
-            s for s in job["steps"] if "ci_vorlage_holen.py" in s.get("run", "") and "--nach-kennung" not in s["run"]
+            s for s in job["steps"] if "ci_vorlage_holen.py" in s.get("run", "") and "$RUNNER_TEMP/vorrat" in s["run"]
         ]
-        assert len(holen) == 1 and "--mit-basis" in holen[0]["run"], name
+        assert len(holen) == 1 and "--vorlage-nach-kennung" in holen[0]["run"], name
         vorlage = [s for s in job["steps"] if "testdb_vorlage.py" in s.get("run", "")]
         assert len(vorlage) == 1 and "--aus-abbild" in vorlage[0]["run"], name
         assert vorlage[0]["env"]["MANDARI_PG_CONTAINER"] == "${{ job.services.postgres.id }}", name
@@ -677,6 +677,10 @@ def test_reuse_workflow_prueft_blockierend() -> None:
             {"qualitaet", "python", "test", "migrationen", "smoke", "codeql_python"},
         ),
         ("mandari/conftest.py", {"qualitaet", "python", "test", "migrationen", "smoke", "e2e", "codeql_python"}),
+        # Holen, Prüfen und Einspielen der Datenbankvorlage, die auch die Migrationstests nehmen (Issue #1113)
+        ("scripts/testdb_vorlage.py", {"qualitaet", "test", "migrationen", "codeql_python"}),
+        ("scripts/ci_vorlage_holen.py", {"qualitaet", "test", "migrationen", "codeql_python"}),
+        ("scripts/_smoke_db.py", {"qualitaet", "test", "migrationen", "smoke", "oparl", "codeql_python"}),
         (".github/workflows/pr-check.yml", {"sicherheitsnetz", "qualitaet", "test"}),
         # Lock-Datei der Django-Anwendung und ihr Export: Daraus installieren alle Jobs (Sicherheitsnetz); dazu
         # die SHACL-Prüfung der Datenkataloge, weil ein Update von rdflib die Serialisierung ändern kann

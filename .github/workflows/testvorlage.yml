@@ -14,6 +14,8 @@
 #   testvorlage-<Prüfsumme>
 #     testvorlage.dump                       PostgreSQL (pg_dump), Test-Settings
 #     testvorlage.dump.migrations            Fingerabdruck der Migrationsdateien
+#     testvorlage.dump.eingaben              Prüfsummen je Eingabe: Basis für Läufe mit neuen
+#                                            Migrationen (Issue #1113, scripts/_smoke_db.py)
 #     mandari-smoke-template.sqlite3         SQLite, Einstellungen der Smoke-Skripte
 #     mandari-smoke-template.sqlite3.migrations
 #

@@ -24,12 +24,13 @@ daneben ``DATEI.migrations`` mit dem Fingerabdruck der Migrationsdateien (wie di
 der Fingerabdruck nicht oder scheitert das Einspielen, wird wie sonst migriert. Die CI holt das Abbild aus dem
 Vorrat, den ``.github/workflows/testvorlage.yml`` bei jeder Änderung der Migrationen auf dev erneuert.
 
-Abbild als Basis (Issue #1113): Neben dem Abbild liegt ``DATEI.migrationsdateien`` mit der Prüfsumme jeder
-Migrationsdatei. Passt der Fingerabdruck nicht, sind seit dem Stand des Abbilds aber nur Migrationen hinzugekommen
-(jede Datei des Abbilds unverändert vorhanden), spielt ``--aus-abbild`` das Abbild ein und zieht die neuen Migrationen
-mit ``migrate`` nach: rund 30 statt 180 Sekunden in jedem Pull Request und Queue-Eintrag mit neuer Migration. Eine
-geänderte, umbenannte oder entfernte Migration schließt das aus; dann wird wie sonst ganz migriert, ebenso wenn das
-Nachziehen scheitert.
+Abbild als Basis (Issue #1113): Neben dem Abbild liegt ``DATEI.eingaben`` mit den Prüfsummen jeder
+Migrationsdatei und der übrigen Eingaben der Vorlage (``scripts/_smoke_db.py``, ``template_manifest``). Passt der
+Fingerabdruck nicht, sind seit dem Stand des Abbilds aber nur Migrationen hinzugekommen, spielt ``--aus-abbild`` das
+Abbild ein und zieht die neuen Migrationen mit ``migrate`` nach: Sekunden statt rund drei Minuten in jedem Pull Request
+und Queue-Eintrag mit neuer Migration. Eine geänderte, umbenannte oder entfernte Migration oder eine andere geänderte
+Eingabe (Abhängigkeiten, Einstellungen, Werkzeuge der Vorlage) schließt das aus; dann wird wie sonst ganz migriert,
+ebenso wenn das Nachziehen scheitert.
 
 ``pg_dump`` und ``pg_restore`` müssen zur Version des Servers passen: Ein Abbild aus ``pg_dump`` 17 lässt sich in
 einen Server der Version 16 nicht einspielen. Mit ``MANDARI_PG_CONTAINER=<Container des Servers>`` laufen beide
@@ -59,10 +60,10 @@ from psycopg import sql
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _smoke_db import (  # noqa: E402
     FINGERPRINT_SUFFIX,
-    MIGRATION_FILES_SUFFIX,
-    migration_files,
+    MANIFEST_SUFFIX,
     migration_fingerprint,
-    only_new_migrations,
+    template_manifest,
+    usable_as_base,
 )
 
 WURZEL = Path(__file__).resolve().parent.parent
@@ -79,22 +80,20 @@ def _fingerabdruck_datei(abbild: Path) -> Path:
     return abbild.with_suffix(abbild.suffix + FINGERPRINT_SUFFIX)
 
 
-def _dateien_datei(abbild: Path) -> Path:
-    return abbild.with_suffix(abbild.suffix + MIGRATION_FILES_SUFFIX)
+def _manifest_datei(abbild: Path) -> Path:
+    return abbild.with_suffix(abbild.suffix + MANIFEST_SUFFIX)
 
 
 def _abbild_als_basis(abbild: Path) -> bool:
-    """Abbild aus einem älteren Stand, auf dem nur Migrationen fehlen (Prüfsummen je Datei neben dem Abbild)."""
-    dateien = _dateien_datei(abbild)
-    if not abbild.is_file() or not dateien.is_file():
+    """Abbild aus einem älteren Stand, auf dem nur Migrationen fehlen (Prüfsummen der Eingaben neben dem Abbild)."""
+    manifest = _manifest_datei(abbild)
+    if not abbild.is_file() or not manifest.is_file():
         return False
     try:
-        basis = json.loads(dateien.read_text(encoding="utf-8"))
+        basis = json.loads(manifest.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
-    if not isinstance(basis, dict) or not all(isinstance(w, str) for w in basis.values()):
-        return False
-    return only_new_migrations(basis, migration_files(PROJEKT))
+    return usable_as_base(basis, template_manifest(WURZEL))
 
 
 def _abbild_passt(abbild: Path) -> bool:
@@ -151,7 +150,9 @@ def _abbild_schreiben(abbild: Path, ziel: str) -> None:
     with abbild.open("wb") as ausgabe:
         subprocess.run(befehl, stdout=ausgabe, check=True, timeout=300)  # noqa: S603 – fester Aufruf
     _fingerabdruck_datei(abbild).write_text(migration_fingerprint(PROJEKT), encoding="utf-8")
-    _dateien_datei(abbild).write_text(json.dumps(migration_files(PROJEKT), indent=0, sort_keys=True), encoding="utf-8")
+    _manifest_datei(abbild).write_text(
+        json.dumps(template_manifest(WURZEL), indent=0, sort_keys=True), encoding="utf-8"
+    )
     print(f"Abbild {abbild} ({abbild.stat().st_size / 1024:.0f} KB)")
 
 

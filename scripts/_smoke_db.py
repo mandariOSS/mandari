@@ -28,8 +28,17 @@ import shutil
 from pathlib import Path
 
 FINGERPRINT_SUFFIX = ".migrations"
-#: Prüfsumme je Migrationsdatei neben einem Abbild der Testvorlage (JSON, ``migration_files``)
-MIGRATION_FILES_SUFFIX = ".migrationsdateien"
+#: Prüfsummen der Eingaben neben einem Abbild der Testvorlage (JSON, ``template_manifest``)
+MANIFEST_SUFFIX = ".eingaben"
+#: Eingaben der Testvorlage außer den Migrationen, relativ zum Repository: dieselben Muster wie im Namen des
+#: Vorrats (hashFiles in .github/workflows/testvorlage.yml und pr-check.yml; ein Test hält beide gleich)
+TEMPLATE_INPUTS = (
+    "mandari/uv.lock",
+    "mandari/mandari/settings*.py",
+    "scripts/testdb_vorlage.py",
+    "scripts/build_smoke_db_template.py",
+    "scripts/_smoke_db.py",
+)
 
 
 def migration_fingerprint(project_dir: Path) -> str:
@@ -46,25 +55,45 @@ def migration_fingerprint(project_dir: Path) -> str:
     return digest.hexdigest()
 
 
-def migration_files(project_dir: Path) -> dict[str, str]:
-    """Prüfsumme (SHA-256) je Migrationsdatei, dieselben Dateien wie ``migration_fingerprint``.
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
-    Grundlage für eine Vorlage als Basis (Issue #1113, ``scripts/testdb_vorlage.py``): Sie taugt, wenn seit ihrem
-    Stand nur Migrationen hinzugekommen sind.
+
+def template_manifest(repo_root: Path) -> dict[str, dict[str, str]]:
+    """Prüfsummen (SHA-256) der Eingaben der Testvorlage: je Migrationsdatei (dieselben wie ``migration_fingerprint``,
+    relativ zu ``mandari/``) und je übriger Eingabe (``TEMPLATE_INPUTS``, relativ zum Repository).
+
+    Grundlage für eine Vorlage als Basis (Issue #1113, ``usable_as_base``).
     """
+    project_dir = repo_root / "mandari"
     return {
-        path.relative_to(project_dir).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
-        for path in sorted(project_dir.glob("**/migrations/*.py"))
+        "migrationen": {
+            path.relative_to(project_dir).as_posix(): _sha256(path)
+            for path in sorted(project_dir.glob("**/migrations/*.py"))
+        },
+        "eingaben": {
+            path.relative_to(repo_root).as_posix(): _sha256(path)
+            for pattern in TEMPLATE_INPUTS
+            for path in sorted(repo_root.glob(pattern))
+        },
     }
 
 
-def only_new_migrations(base: dict[str, str], current: dict[str, str]) -> bool:
-    """Enthält ``current`` jede Migrationsdatei von ``base`` unverändert (und höchstens neue dazu)?
+def usable_as_base(base: object, current: dict[str, dict[str, str]]) -> bool:
+    """Taugt die Vorlage mit dem Manifest ``base`` als Basis für den Stand ``current``?
 
-    Dann ergibt die Vorlage aus ``base`` plus ``migrate`` dasselbe Schema wie frisches Migrieren. Eine geänderte,
-    umbenannte oder entfernte Migration schließt das aus; dann muss neu migriert werden.
+    Ja, wenn seither nur Migrationen hinzugekommen sind: jede Migrationsdatei der Basis unverändert vorhanden, alle
+    übrigen Eingaben (Abhängigkeiten, Einstellungen, Werkzeuge der Vorlage) gleich. Dann ergibt die Basis plus
+    ``migrate`` dasselbe Schema wie frisches Migrieren. Eine geänderte, umbenannte oder entfernte Migration oder jede
+    andere geänderte Eingabe schließt das aus; dann wird wie bisher ganz migriert.
     """
-    return bool(base) and all(current.get(path) == digest for path, digest in base.items())
+    if not isinstance(base, dict):
+        return False
+    migrationen, eingaben = base.get("migrationen"), base.get("eingaben")
+    if not isinstance(migrationen, dict) or not migrationen or not isinstance(eingaben, dict) or not eingaben:
+        return False
+    jetzt = current["migrationen"]
+    return eingaben == current["eingaben"] and all(jetzt.get(pfad) == wert for pfad, wert in migrationen.items())
 
 
 def _usable_template(project_dir: Path) -> Path | None:
