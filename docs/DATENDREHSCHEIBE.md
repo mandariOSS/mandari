@@ -722,7 +722,10 @@ Ausnahmen.
   Anfrage bleibt: Die Anfragewege der Listen `ABGESCHALTET_BEI_AKTIV` in `test_benachrichtigung_umschalten.py`
   (`mandari/apps/work/notifications/tests/`, `mandari/apps/session/tests/`, `mandari/insight_core/tests/`) schreiben
   dann nur ein Ereignis oder reihen einen Auftrag ein, ihre Aufrufe zählen nicht. Jeder Eintrag nennt den Test, der
-  das belegt.
+  das belegt. `bei_aktiv` beschreibt den störungsfreien Betrieb: Lässt sich das Ereignis nicht schreiben oder ist das
+  Abonnement noch nicht angelegt bzw. pausiert, versenden die Wege von Session und Bürgerportal ausnahmsweise selbst
+  (Rückfall, damit keine Mail verloren geht, `apps/common/mail/ereignisse.py`); diese Ausnahme zählt dort nicht mit,
+  wohl aber im Wert von K3c.
 - K3d zählt die Ereignistypen mit einer Regel in den Benachrichtigungs-Abonnements (Schlüssel von `REGELN` in
   `mandari/apps/work/notifications/abonnement.py`, `mandari/apps/session/services/benachrichtigung_abonnement.py` und
   `mandari/insight_core/services/benachrichtigung_abonnement.py`) und belegt das zweite Kriterium aus #529, „der

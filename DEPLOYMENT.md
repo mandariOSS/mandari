@@ -1664,9 +1664,16 @@ Anwendung** neu starten. Doppel oder verlorene Mails entstehen in keiner Reihenf
 schon auf `aktiv`, während ein Worker mit `aus` läuft und die Zeile des Abonnements von früher noch steht, bleiben
 die Mails bis zum Neustart des Workers liegen. Dasselbe gilt beim Wiedereinschalten nach einem Rückweg.
 
-**Rückweg:** zuerst die Anwendung auf `schatten` (oder `aus`) stellen und neu starten, warten, bis der Rückstand des
-Abonnements null ist, dann den Worker. Mit `aus` ist das Abonnement nicht registriert; noch nicht zugestellte
-Ereignisse blieben sonst bis zum nächsten Einschalten liegen.
+**Rückweg:** zuerst die Anwendung auf `schatten` (oder `aus`) stellen und neu starten. Den Worker weiterlaufen lassen,
+bis das Abonnement alles zugestellt hat, dann erst ihn umstellen. Dazu einige Minuten warten: Der Rückstand
+(`mandari_events_lag_seconds`) zählt nur Ereignisse, die der Sequenzierer schon nummeriert hat, die zuletzt
+gemeldeten noch nicht. Danach muss der Rückstand von `session.benachrichtigung` bzw. `insight.benachrichtigung` null
+sein, und `python manage.py events_dispatch --list` darf für das Abonnement keine wiederholten, blockierten oder
+toten Ereignisse zeigen (geparkte sieht der Rückstand nicht, die Zustellung ist über sie schon hinweg): geparkte mit
+`events_dispatch --retry-parked <ID>` zustellen und erneut prüfen, nur bewusst mit `--discard-parked <ID>` verwerfen
+(dann fehlt diese Mail). Mit `aus` ist das Abonnement nicht registriert; noch nicht zugestellte oder geparkte
+Ereignisse blieben sonst bis zum nächsten Einschalten liegen. Schon eingereihte Aufträge (Warteschlange `mail`)
+laufen auch danach weiter.
 
 ### Nachfolger der Texterkennung
 

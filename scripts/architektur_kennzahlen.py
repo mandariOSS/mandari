@@ -12,7 +12,8 @@ Wo es schon eine Zählung oder eine Liste gibt, übernimmt das Skript sie, statt
 - die Einzelheit ``bei_aktiv`` von K3c mit den Listen ``ABGESCHALTET_BEI_AKTIV`` aus
   ``test_benachrichtigung_umschalten.py`` in ``mandari/apps/work/notifications/tests/``, ``mandari/apps/session/tests/``
   und ``mandari/insight_core/tests/`` (Anfragewege, die ``WORK_``, ``SESSION_`` bzw.
-  ``INSIGHT_NOTIFICATION_SUBSCRIPTION=aktiv`` abschalten),
+  ``INSIGHT_NOTIFICATION_SUBSCRIPTION=aktiv`` abschalten; störungsfreier Betrieb, ohne den Rückfall in die Anfrage,
+  wenn das Ereignis nicht geschrieben werden kann oder das Abonnement fehlt bzw. pausiert ist),
 - K4 mit der Liste ``ERLAUBT`` aus ``mandari/apps/events/tests/test_zeitplaene_statt_faden.py``,
 - K5 und K5b aus ``scripts/check_ris_access_ratchet.py`` (Direktzugriffe auf ``OParl*.objects`` außerhalb von ``hub``
   und ``insight_core`` bzw. im Code des Bürgerportals in ``insight_core``),
@@ -885,7 +886,7 @@ def erheben(wurzel: Path | None = None) -> list[Kennzahl]:
             "≤ 20",
             skript,
             # Mit WORK_/SESSION_/INSIGHT_NOTIFICATION_SUBSCRIPTION=aktiv entfallen die Anfragewege der
-            # Fitnessfunktionen (#529)
+            # Fitnessfunktionen (#529), im störungsfreien Betrieb (den Rückfall in die Anfrage zählt bei_aktiv nicht)
             {
                 "funktionen": anfrage,
                 "abgeschaltet": abgeschaltet_mail,

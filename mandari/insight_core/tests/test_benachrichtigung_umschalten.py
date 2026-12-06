@@ -6,6 +6,8 @@ Die Kennzahl K3c (``scripts/architektur_kennzahlen.py``, ``docs/DATENDREHSCHEIBE
 Einzelheit ``bei_aktiv`` die Wege dieser Liste heraus: Mit ``aktiv`` meldet die Funktion nur ein Ereignis (das
 Kontaktformular reiht einen Auftrag ein), die Mail versendet das Abonnement ``insight.benachrichtigung`` im Worker.
 Jeder Eintrag nennt den Test, der das belegt. Der Digest und die Erinnerungen per Befehl laufen ohnehin im Worker.
+Die Einzelheit beschreibt den störungsfreien Betrieb: Den Rückfall, mit dem die Anfrage selbst versendet, wenn das
+Ereignis nicht geschrieben werden kann oder das Abonnement fehlt bzw. pausiert ist, zählt sie nicht.
 """
 
 from __future__ import annotations
