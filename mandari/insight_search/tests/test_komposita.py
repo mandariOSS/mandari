@@ -124,7 +124,23 @@ def test_klauseln_fuer_wortanfang_und_titel() -> None:
     assert praefix is not None and titel is not None
     teil = praefix["bool"]["must"][0]["multi_match"]
     assert (teil["type"], teil["query"], teil["max_expansions"]) == ("phrase_prefix", "radweg", 50)
+    # Ohne Gremiennamen: „Jugendhilfe“ träfe sonst jeden Vorgang des Jugendhilfeausschusses
+    assert teil["fields"] == ["name^3", "file_contents_preview"]
     titel_teil = titel["bool"]["must"][0]["multi_match"]
     assert titel_teil["fields"] == ["name"] and titel_teil["operator"] == "and"
     # Personen und Gremien haben keine Titelfelder: Die Lesart entfällt dort
     assert search_ranking._alternative_clause(Alternative("", titel="rad weg"), "persons") is None
+
+
+def test_keine_titelteile_bei_allgemeinen_teilen() -> None:
+    bauantrag = komposita.zum_wort("Bauantrag")
+
+    assert bauantrag is not None and not komposita.mit_titelteilen(bauantrag)
+    assert all(not titel for _t, _p, _w, titel, _b in _lesarten("Bauantrag"))
+
+
+def test_zusammengeschriebene_form_auch_bei_vielen_woertern() -> None:
+    lesarten = parse("radweg gehweg kreisverkehr parkplatz rad weg").alternatives
+
+    assert len(lesarten) <= search_ranking.MAX_ALTERNATIVES
+    assert any(a.boost == search_ranking.KOMPOSITUM_BOOST for a in lesarten)

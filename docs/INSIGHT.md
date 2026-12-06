@@ -283,15 +283,19 @@ Wörter, die in Ratsunterlagen wirklich in beiden Schreibweisen vorkommen.
 
 | Erkannt | Quelle | Wirkung | Abwählen |
 |---|---|---|---|
-| Gremium | Name oder Kurzname eines Gremiums der Kommune mit Sitzungen | Filter auf die Beratung, die Wörter entfallen | `ohne=gremium` |
+| Gremium | Name oder Kurzname eines öffentlichen Gremiums der Kommune mit Sitzungen (ein Wort nur, wenn es nach Gremium aussieht: „Bauausschuss“, „HFWA“) | Filter auf die Beratung, die Wörter entfallen | `ohne=gremium` |
 | Art | „Antrag“, „Anfrage“, „Niederschrift“, „Mitteilung“ … (nicht „Vorlage“, „Bericht“) | Filter „Art“, das Wort entfällt | `ohne=art` |
 | Jahr | 1990 bis heute | Treffer aus dem Jahr stehen weiter oben | `ohne=jahr` |
-| Stadtteil | Ortsteile des Kommunenverzeichnisses, Bezirke der Bezirksvertretungen und Ortsbeiräte | Treffer mit dem Namen im Titel oder aus dem Bezirksgremium stehen weiter oben | `ort=aus` |
+| Stadtteil | Ortsteile des Kommunenverzeichnisses, Bezirke der Bezirksvertretungen und Ortsbeiräte | Treffer mit dem Namen im Titel oder aus dem Bezirksgremium stehen weiter oben | `ohne=stadtteil` (auch `ort=aus`) |
 
-Über der Liste steht „Aus Ihrer Eingabe erkannt: …“ mit einem Link je Angabe. Filter wirken nur, wenn danach noch ein
-Suchwort bleibt; eine erkannte Art, die unter den Treffern nicht vorkommt, filtert nicht. Ohne Treffer führt „Ohne
-Filter“ auch ohne die erkannten Filter weiter. Gewichtung ändert nie die Treffermenge oder die Zahlen. Selbst
-gewählte Filter haben Vorrang, Vorlagennummern und die Suche über alle Kommunen bleiben ohne Erkennung.
+Über der Liste steht „Aus Ihrer Eingabe erkannt: …“ mit einem Link je Angabe; die Abwahl geht mit dem Formular mit.
+Filter wirken nur, wenn danach noch ein Suchwort bleibt und unter den Treffern ein Vorgang dieses Gremiums bzw. dieser
+Art ist. Ohne Treffer führt „Ohne Filter“ auch ohne die erkannten Filter weiter. Gewichtung ändert nie die
+Treffermenge oder die Zahlen. Selbst gewählte Filter haben Vorrang; wer die Art selbst wählt, dem nimmt der Filter
+das Wort ab („Anträge“ bei „Antrag“). Das Kästchen der Art in der Filterspalte bleibt bei einer Erkennung leer, sonst
+ginge es mit dem Formular mit. Keine Erkennung bei Vorlagennummern, in der Suche über alle Kommunen, für die Art auf
+Reitern ohne Vorgänge, für das Gremium bei Personen und Gremien, für Jahr und Stadtteil bei „Neueste“. Der Feed der
+Suche wendet Gremium und Art wie die Seite an.
 
 **Messen:** Bewertungssatz `insight_search/bewertung/anfragen.json` (je Kommune fünf Anfragen zu Komposita), lokal
 mit `manage.py suchqualitaet messen`, ohne Betrieb mit dem Workflow „Suchqualität messen“ (dev gegen Zweig auf

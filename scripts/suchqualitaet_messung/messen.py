@@ -86,7 +86,8 @@ def _setze(zuweisungen: list[str]) -> None:
         modul_name, name = ziel.rsplit(".", 1)
         modul = importlib.import_module(f"insight_core.services.{modul_name}")
         alt = getattr(modul, name)
-        setattr(modul, name, type(alt)(wert))
+        neu: Any = wert.lower() in ("1", "true", "an", "ja") if isinstance(alt, bool) else type(alt)(wert)
+        setattr(modul, name, neu)
 
 
 def messen(args: argparse.Namespace) -> None:

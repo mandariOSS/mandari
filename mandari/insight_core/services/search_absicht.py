@@ -4,10 +4,11 @@ Absicht der Eingabe erkennen (Issue #940): Gremium, Art, Jahr und Stadtteil – 
 
 Eine feste Regel über die eigenen Daten der Kommune, kein Sprachmodell und kein externer Dienst. Was sie erkennt,
 nennt die Suchseite über der Liste („Aus Ihrer Eingabe erkannt“), jeweils mit einem Link, der es wieder abwählt
-(Parameter ``ohne``, beim Stadtteil ``ort=aus`` wie beim Ortsband). Nichts fällt still weg:
+(Parameter ``ohne``; „Nur Wortsuche“, ``ort=aus``, schaltet auch den Stadtteil ab). Nichts fällt still weg:
 
-* **Gremium** („Radweg Bauausschuss“): genauer Name oder Kurzname eines Gremiums der Kommune mit Sitzungen. Filter
-  auf die Beratung in diesem Gremium; die Wörter des Namens entfallen in der Wortsuche.
+* **Gremium** („Radweg Bauausschuss“): genauer Name oder Kurzname eines öffentlichen Gremiums der Kommune mit
+  Sitzungen; ein Name aus einem Wort nur, wenn er nach Gremium aussieht („Bauausschuss“, „HFWA“, nicht „Umwelt“).
+  Filter auf die Beratung in diesem Gremium; die Wörter des Namens entfallen in der Wortsuche.
 * **Art** („Anträge Radweg“, „Anfrage“, „Niederschrift“): Filter „Art“ wie in der Filterspalte; das Wort entfällt.
 * **Jahr** („Radweg 2024“): Vorgänge und Sitzungen aus diesem Jahr stehen weiter oben. Kein Filter: „Haushalt 2025“
   meint meist den Haushalt, der 2024 beschlossen wurde. Die Jahreszahl bleibt ein Suchwort.
@@ -16,7 +17,10 @@ nennt die Suchseite über der Liste („Aus Ihrer Eingabe erkannt“), jeweils m
   weiter oben. Kein Filter; der Name bleibt ein Suchwort.
 
 Filter wirken nur, wenn danach noch ein Suchwort übrig bleibt („Bezirksvertretung Mitte“ allein bleibt eine Wortsuche
-und findet das Gremium selbst). Wer selbst eine Art oder ein Gremium gewählt hat, bekommt keine Erkennung dafür.
+und findet das Gremium selbst), und die Suchseite nimmt sie zurück, wenn unter den Treffern kein Vorgang dieses
+Gremiums bzw. dieser Art ist. Wer selbst ein Gremium gewählt hat, bekommt dafür keine Erkennung; wer selbst eine Art
+gewählt hat, auch nicht, aber Wörter genau dieser Art („Anträge“ bei gewählter Art „Antrag“) entfallen in der
+Wortsuche, weil der Filter sie schon abdeckt. Jahr und Stadtteil ordnen nur nach Relevanz (nicht bei „Neueste“).
 """
 
 from __future__ import annotations
@@ -46,6 +50,7 @@ __all__ = [
     "anwenden",
     "daten_der_kommune",
     "erkennen",
+    "hat_artwort",
     "stadtteile_aus",
 ]
 
@@ -103,6 +108,19 @@ BEZIRKSGREMIEN: Final = re.compile(
     r"ortsrat|stadtteilbeirat|ortsbezirk)\s+(?P<ort>.+)$",
     re.IGNORECASE,
 )
+#: Endungen, an denen ein Name aus einem Wort als Gremium zu erkennen ist
+_GREMIUMSWOERTER: Final = (
+    "ausschuss",
+    "rat",
+    "beirat",
+    "vertretung",
+    "kommission",
+    "konferenz",
+    "versammlung",
+    "kreistag",
+    "bezirkstag",
+)
+_KUERZEL: Final = re.compile(r"\d|[A-ZÄÖÜ]{2}")
 MIN_NAME: Final = 4
 MAX_SPANNE: Final = 10
 ERSTES_JAHR: Final = 1990
@@ -180,6 +198,18 @@ def _namenswoerter(name: str) -> set[str]:
     return {falte(teil) for teil in re.split(r"[\s/-]+", name) if falte(teil)}
 
 
+def hat_artwort(eingabe: str) -> bool:
+    """Enthält die Eingabe ein Wort einer Art („Anträge“)?"""
+    return any(_grundform(falte(wort), ART_WOERTER) is not None for wort in eingabe.split())
+
+
+def _wie_gremium(name: str) -> bool:
+    """Ein Name aus einem Wort zählt nur, wenn er nach Gremium aussieht; sonst schluckte „Umwelt“ ein Suchwort."""
+    if len(name.split()) > 1 or _KUERZEL.search(name):
+        return True
+    return falte(name).endswith(_GREMIUMSWOERTER)
+
+
 def _hat_suchwort(absicht: Absicht, gefaltet: list[str]) -> bool:
     belegt = {stelle for e in absicht.filter for stelle in e.stellen}
     return any(w and w not in FUELLWOERTER for s, w in enumerate(gefaltet) if s not in belegt)
@@ -194,6 +224,7 @@ def erkennen(
     ohne: Collection[str] = (),
     mit_ort: bool = True,
     art_gewaehlt: bool = False,
+    arten_gewaehlt: Collection[str] = (),
     gremium_gewaehlt: bool = False,
     eigener_name: str = "",
 ) -> Absicht:
@@ -206,6 +237,7 @@ def erkennen(
         ohne: abgewählte Erkennungen (``ERKENNUNGEN``)
         mit_ort: Stadtteil erkennen (``ort=aus`` schaltet ab)
         art_gewaehlt, gremium_gewaehlt: Filter schon selbst gewählt, dann keine Erkennung dafür
+        arten_gewaehlt: selbst gewählte Arten; Wörter genau dieser Arten entfallen (``artwort``, ohne Hinweis)
         eigener_name: Name der Kommune; ein Ortsteil mit einem Wort daraus als Namen zählt nicht („Münster“)
     """
     woerter = eingabe.split()
@@ -217,7 +249,7 @@ def erkennen(
         namen: dict[str, str] = {}
         for name, kurz in gremien:
             for variante in (name, kurz):
-                if variante and name:
+                if variante and name and _wie_gremium(variante):
                     namen.setdefault(falte(variante), name)
         gefunden = _finde(woerter, gefaltet, frei, namen)
         if gefunden is not None:
@@ -232,6 +264,13 @@ def erkennen(
                 absicht.erkannt.append(Erkannt("art", art, (stelle,), filter=True))
                 frei.discard(stelle)
                 break
+    elif "art" not in ohne:
+        # Selbst gewählte Art: „Anträge“ bei gewählter Art „Antrag“ deckt der Filter ab, das Wort entfällt
+        for stelle in sorted(frei):
+            art = _grundform(gefaltet[stelle], ART_WOERTER)
+            if art is not None and art in arten_gewaehlt:
+                absicht.erkannt.append(Erkannt("artwort", art, (stelle,), filter=True))
+                frei.discard(stelle)
 
     # Filter nur, wenn danach noch gesucht wird; sonst der zuletzt erkannte zuerst zurück
     while absicht.filter and not _hat_suchwort(absicht, gefaltet):
@@ -245,7 +284,7 @@ def erkennen(
                 absicht.erkannt.append(Erkannt("jahr", woerter[stelle], (stelle,), filter=False))
                 break
 
-    if mit_ort:
+    if mit_ort and "stadtteil" not in ohne:
         eigen = _namenswoerter(eigener_name)
         orte = {falte(t.name): t for t in stadtteile if falte(t.name) and falte(t.name) not in eigen}
         gefunden = _finde(woerter, gefaltet, frei, orte)
@@ -354,7 +393,8 @@ def anwenden(params: SearchQuery, body: OParlBody, heute: date, *, ausser: Colle
     Die wirksamen Parameter tragen die Eingabe ohne die Wörter erkannter Filter und die Filter selbst; die Adressen
     der Hinweise bauen auf den Parametern der Anfrage auf und wählen genau eine Erkennung ab. ``ausser`` schaltet
     Erkennungen ab, ohne dass die Adressen es weitertragen (die Suchseite: erkannte Art, die unter den Treffern nicht
-    vorkommt).
+    vorkommt). Art nur auf Reitern mit Vorgängen, Gremium nicht bei Personen und Gremien, Jahr und Stadtteil nur bei
+    Sortierung nach Relevanz: Sonst wirkten sie nicht und nähmen der Wortsuche nur Wörter.
     """
     from hub.ris.vorlagennummer import sieht_wie_nummer_aus
 
@@ -362,6 +402,13 @@ def anwenden(params: SearchQuery, body: OParlBody, heute: date, *, ausser: Colle
 
     if not params.query or sieht_wie_nummer_aus(params.query):
         return None
+    ausser = list(ausser)
+    if params.result_type not in ("", "papers", "files"):
+        ausser.append("art")
+    if params.result_type in ("persons", "organizations"):
+        ausser.append("gremium")
+    if params.sort != "relevance":
+        ausser += ["jahr", "stadtteil"]
     gremien, stadtteile = daten_der_kommune(body)
     absicht = erkennen(
         params.query,
@@ -371,6 +418,7 @@ def anwenden(params: SearchQuery, body: OParlBody, heute: date, *, ausser: Colle
         ohne=[*params.ohne, *ausser],
         mit_ort=params.ort,
         art_gewaehlt=bool(params.paper_types or params.paper_type),
+        arten_gewaehlt=params.paper_types,
         gremium_gewaehlt=bool(params.committee),
         eigener_name=body.get_display_name(),
     )
@@ -394,7 +442,7 @@ def anwenden(params: SearchQuery, body: OParlBody, heute: date, *, ausser: Colle
         hinweise.append({"label": f"Jahr {jahr.wert} zuerst", "url": ohne("jahr"), "aktion": "nicht vorziehen"})
     if ort is not None:
         hinweise.append(
-            {"label": f"Stadtteil {ort.wert} zuerst", "url": params.url(ort=False), "aktion": "nicht vorziehen"}
+            {"label": f"Stadtteil {ort.wert} zuerst", "url": ohne("stadtteil"), "aktion": "nicht vorziehen"}
         )
     gewichtung = None
     if jahr is not None or ort is not None:

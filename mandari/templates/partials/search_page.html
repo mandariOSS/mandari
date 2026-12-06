@@ -27,6 +27,9 @@ man nach dem Filtern tief unten am Ende der neuen Liste. Der Anker hat erst ab 2
     <h2 id="treffer-titel" class="sr-only">Treffer</h2>
     <input type="hidden" name="result_type" value="{{ params.result_type }}" form="suche-form">
     {% if params.paper_type %}<input type="hidden" name="art" value="{{ params.paper_type }}" form="suche-form">{% endif %}
+    {% comment %}Abwahlen (Issue #940) und „Nur Wortsuche“ gehen mit dem Formular mit, sonst kämen sie beim Filtern zurück{% endcomment %}
+    {% for v in params.ohne %}<input type="hidden" name="ohne" value="{{ v }}" form="suche-form">{% endfor %}
+    {% if not params.ort %}<input type="hidden" name="ort" value="aus" form="suche-form">{% endif %}
     <div class="2xl:grid 2xl:grid-cols-[minmax(0,1fr)_16rem] 2xl:gap-x-12 2xl:items-start">
     {% if tabs %}<div class="2xl:col-start-1">{% if suche_work %}<c-suche.reiter :tabs="tabs" dicht />{% else %}<c-suche.reiter :tabs="tabs" />{% endif %}</div>{% endif %}
     {% if not fallback or active_filters or place_url %}
@@ -83,7 +86,7 @@ man nach dem Filtern tief unten am Ende der neuen Liste. Der Anker hat erst ab 2
         {% else %}
         <h2 class="text-lg font-semibold text-gray-900 dark:text-white">Keine Treffer{% if query %} für „{{ query }}“{% endif %}</h2>
         {% if without_filters_url %}
-        <p class="mt-2 text-gray-700 dark:text-gray-300">Mit den gewählten Filtern gibt es nichts. <c-suche.textlink href="{{ without_filters_url }}" hx-get="{{ without_filters_url }}" hx-target="#suchergebnis" hx-push-url="true">Ohne Filter: {{ without_filters_count|default:"Treffer anzeigen" }}</c-suche.textlink></p>
+        <p class="mt-2 text-gray-700 dark:text-gray-300">Mit den {% if without_filters_erkannt %}erkannten{% else %}gewählten{% endif %} Filtern gibt es nichts. <c-suche.textlink href="{{ without_filters_url }}" hx-get="{{ without_filters_url }}" hx-target="#suchergebnis" hx-push-url="true">Ohne Filter: {{ without_filters_count|default:"Treffer anzeigen" }}</c-suche.textlink></p>
         {% elif suche_work %}
         <p class="mt-2 max-w-xl text-gray-700 dark:text-gray-300">Prüfen Sie die Schreibweise oder suchen Sie mit weniger Wörtern. Zusammengesetzte Wörter findet die Suche nur ganz („Feuerwehrbedarfsplan“, nicht „Feuerwehr“ allein).</p>
         {% else %}

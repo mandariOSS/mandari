@@ -264,7 +264,7 @@ def _compound_alternatives(parsed: ParsedQuery, core: list[str], tokens: list[st
         rest = " ".join([*vorher, *nachher])
         if kompositum is not None and komposita.mit_praefix(kompositum):
             _add(parsed, Alternative(rest, prefix=kompositum.wort, boost=PRAEFIX_BOOST))
-        if kompositum is not None:
+        if kompositum is not None and komposita.mit_titelteilen(kompositum):
             _add(parsed, Alternative(rest, titel=" ".join(kompositum.teile), boost=TITEL_TEILE_BOOST))
         schluessel = komposita.falte(kompositum.wort if kompositum is not None else wort)
         for ersatz in gleich.get(schluessel, ()):
@@ -273,9 +273,6 @@ def _compound_alternatives(parsed: ParsedQuery, core: list[str], tokens: list[st
             else:
                 _add(parsed, Alternative(" ".join([*vorher, ersatz, *nachher]), boost=GLEICH_BOOST))
 
-    for position, token in enumerate(core):
-        lesarten(core[:position], komposita.zum_wort(token), core[position + 1 :], token)
-
     def zusammen(vorher: list[str], kompositum: komposita.Kompositum, nachher: list[str]) -> None:
         """Getrennt Eingegebenes zusammengeschrieben; freistehende Grundwörter bleiben wie in ``core`` optional."""
         vorher = [w for w in vorher if w not in STREET_SUFFIXES]
@@ -283,6 +280,8 @@ def _compound_alternatives(parsed: ParsedQuery, core: list[str], tokens: list[st
         _add(parsed, Alternative(" ".join([*vorher, kompositum.wort, *nachher]), boost=KOMPOSITUM_BOOST))
         lesarten(vorher, kompositum, nachher, kompositum.wort)
 
+    # Getrennt Eingegebenes zuerst: Die zusammengeschriebene Form wiegt am meisten und soll bei vielen Wörtern nicht
+    # an der Grenze ``MAX_ALTERNATIVES`` scheitern
     for position, token in enumerate(tokens):
         teile = [teil for teil in token.split("-") if teil]
         getrennt = komposita.zu_teilen(teile) if len(teile) > 1 else None
@@ -292,6 +291,9 @@ def _compound_alternatives(parsed: ParsedQuery, core: list[str], tokens: list[st
             paar = komposita.zu_teilen([token, tokens[position + 1]])
             if paar is not None:  # „rad weg“, „haushalts satzung“
                 zusammen(tokens[:position], paar, tokens[position + 2 :])
+
+    for position, token in enumerate(core):
+        lesarten(core[:position], komposita.zum_wort(token), core[position + 1 :], token)
 
 
 #: Felder, über die die Seltenheit des Namensteils gezählt wird (Vorgänge und Dateien, ``german_custom``)
@@ -345,7 +347,8 @@ def _alternative_clause(alternative: Alternative, index_name: str) -> dict[str, 
                 "multi_match": {
                     "query": alternative.prefix,
                     "type": "phrase_prefix",
-                    "fields": _fields(index_name, "german"),
+                    # Ohne Gremiennamen: „Jugendhilfe“ träfe sonst alles aus dem Jugendhilfeausschuss
+                    "fields": [f for f in _fields(index_name, "german") if not f.startswith("organization_names")],
                     "analyzer": "german_custom",
                     "max_expansions": PRAEFIX_ERWEITERUNGEN,
                 }

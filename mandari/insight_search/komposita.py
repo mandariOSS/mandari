@@ -167,6 +167,42 @@ KOMPOSITA: Final[tuple[Kompositum, ...]] = (
 FUGEN: Final = ("", "s", "es", "n", "en", "e", "er")
 #: Endungen, unter denen ein Wort der Anfrage noch das Kompositum meint („Radwege“, „Spielplätze“)
 _ENDUNGEN: Final = ("en", "es", "er", "e", "n", "s")
+#: Teile, die allein in fast jedem Titel stehen können: Ein Titel mit „Bau“ und „Antrag“ meint selten den Bauantrag
+#: („Antrag der Fraktion: Bau eines Radwegs“). Einträge mit einem solchen Teil bekommen keine Lesart „Titel mit allen
+#: Teilen“, nur die zusammengeschriebene Form, den Wortanfang und die Gleichbedeutungen.
+ALLGEMEINE_TEILE: Final = frozenset(
+    {
+        "antrag",
+        "ausschuss",
+        "bau",
+        "beschluss",
+        "bezirk",
+        "bürger",
+        "dringlichkeit",
+        "einwohner",
+        "fern",
+        "gesamt",
+        "grund",
+        "haus",
+        "innen",
+        "jahr",
+        "klein",
+        "kreis",
+        "nachtrag",
+        "ort",
+        "park",
+        "plan",
+        "platz",
+        "punkt",
+        "rat",
+        "sitzung",
+        "stadt",
+        "stelle",
+        "vorlage",
+        "woche",
+        "änderung",
+    }
+)
 #: Kürzer als so viele Buchstaben gilt ein Kompositum nicht als Wortanfang (``praefix``)
 MIN_PRAEFIX: Final = 6
 _FALTEN: Final = str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "ss"})
@@ -232,6 +268,12 @@ def zu_teilen(woerter: list[str] | tuple[str, ...]) -> Kompositum | None:
                 if treffer is not None:
                     break
     return treffer
+
+
+def mit_titelteilen(k: Kompositum) -> bool:
+    """Zählen Titel, die alle Teile nennen („Rad- und Fußweg“ für „Radweg“)? Nicht bei allgemeinen Teilen."""
+    allgemein = {falte(teil) for teil in ALLGEMEINE_TEILE}
+    return not any(falte(teil) in allgemein for teil in k.teile)
 
 
 def mit_praefix(k: Kompositum) -> bool:

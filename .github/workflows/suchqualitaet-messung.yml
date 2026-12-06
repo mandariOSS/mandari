@@ -60,9 +60,11 @@ jobs:
           uv pip install --system --no-deps nachher/shared/
           uv pip install --system httpx
 
+      # Wiederherstellen und Sichern getrennt: Der Abruf dauert lange und soll auch erhalten bleiben, wenn ein
+      # späterer Schritt scheitert
       - name: Datensatz aus dem Cache
         id: cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: datensatz.json
           key: suchqualitaet-datensatz-${{ hashFiles('nachher/scripts/suchqualitaet_messung/daten.py') }}
@@ -70,6 +72,13 @@ jobs:
       - name: Datensatz abrufen
         if: steps.cache.outputs.cache-hit != 'true'
         run: python nachher/scripts/suchqualitaet_messung/daten.py --seiten 10 --ziel datensatz.json
+
+      - name: Datensatz sichern
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: datensatz.json
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
       - name: Auf Elasticsearch warten und indexieren
         working-directory: nachher/mandari

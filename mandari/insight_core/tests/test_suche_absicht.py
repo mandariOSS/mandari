@@ -127,6 +127,7 @@ def test_abgewaehlt_und_selbst_gewaehlt_haben_vorrang() -> None:
     assert _erkennen("Anträge Radweg", art_gewaehlt=True).erkannt == []
     assert _erkennen("Radweg Bauausschuss", gremium_gewaehlt=True).erkannt == []
     assert _erkennen("Spielplatz Gievenbeck", mit_ort=False).erkannt == []
+    assert _erkennen("Spielplatz Gievenbeck", ohne=["stadtteil"]).erkannt == []
 
 
 def test_woerter_ohne_eintrag_bleiben_unveraendert() -> None:
@@ -250,8 +251,9 @@ def test_suchseite_filtert_erkannte_art_und_zeigt_sie(kommune: SimpleNamespace) 
     assert kontext["erkannt"] == [
         {"label": "Art: Antrag", "url": "?q=Antr%C3%A4ge+Radweg&ohne=art", "aktion": "entfernen"}
     ]
+    # Das Kästchen bleibt leer: Es ginge mit dem Formular mit und machte die Erkennung zum festen Filter
     antrag = next(o for o in kontext["art_options"] if o["value"] == "Antrag")
-    assert antrag["checked"] and antrag["url"] == "?q=Antr%C3%A4ge+Radweg&ohne=art"
+    assert not antrag["checked"] and antrag["url"] == "?q=Antr%C3%A4ge+Radweg&paper_type=Antrag"
     # Gewählte Filter des Bürgerportals bleiben, wie sie sind; die Adressen tragen die Eingabe
     assert kontext["active_filters"] == []
     assert kontext["next_url"] == "?q=Antr%C3%A4ge+Radweg&page=2"
@@ -304,7 +306,7 @@ def test_gremium_als_filter_jahr_und_stadtteil_als_gewichtung(kommune: SimpleNam
             "aktion": "entfernen",
         },
         {"label": "Jahr 2024 zuerst", "url": f"{basis}&ohne=jahr", "aktion": "nicht vorziehen"},
-        {"label": "Stadtteil Hiltrup zuerst", "url": f"{basis}&ort=aus", "aktion": "nicht vorziehen"},
+        {"label": "Stadtteil Hiltrup zuerst", "url": f"{basis}&ohne=stadtteil", "aktion": "nicht vorziehen"},
     ]
 
 
@@ -365,3 +367,195 @@ def test_vorlage_zeigt_die_erkennung(rf: Any) -> None:
     assert 'data-testid="suche-erkannt"' in html
     assert "Aus Ihrer Eingabe erkannt:" in html
     assert 'aria-label="Art: Antrag: entfernen"' in html and 'href="?q=x&amp;ohne=art"' in html
+
+
+def test_vorlage_traegt_abwahl_im_formular(rf: Any) -> None:
+    from django.template.loader import render_to_string
+
+    params = SearchQuery.from_get(QueryDict("q=Antr%C3%A4ge+Radweg&ohne=art&ort=aus"), portal=True)
+    html = render_to_string(
+        "partials/search_page.html",
+        {"params": params, "query": params.query, "groups": [], "tabs": []},
+        request=rf.get("/insight/suche/"),
+    )
+
+    # Sonst kämen abgewählte Erkennungen beim nächsten Filtern oder Sortieren zurück
+    assert '<input type="hidden" name="ohne" value="art" form="suche-form">' in html
+    assert '<input type="hidden" name="ort" value="aus" form="suche-form">' in html
+
+
+# --- Befunde der Prüfung: Formular, Reiter, Sortierung, Rückfall ----------------------------------------------------
+
+
+def test_gewaehlte_art_deckt_das_wort_ab(kommune: SimpleNamespace) -> None:
+    dienst = _Dienst()
+
+    # So kommt die Anfrage, wenn jemand die Art selbst wählt (Kästchen in der Filterspalte)
+    kontext = _kontext(dienst, "q=Anträge+Radweg&paper_type=Antrag", kommune)
+
+    ((suche, aufruf),) = dienst.suchen
+    assert suche == "Radweg" and aufruf["paper_type"] == ["Antrag der Fraktion"]
+    assert kontext["erkannt"] == []
+    # Wer die Art entfernt, will sie los sein: Ohne ohne=art käme sie sofort als Erkennung zurück
+    assert kontext["active_filters"] == [{"label": "Art: Antrag", "url": "?q=Antr%C3%A4ge+Radweg&ohne=art"}]
+
+
+def test_andere_gewaehlte_art_laesst_das_wort(kommune: SimpleNamespace) -> None:
+    dienst = _Dienst(arten={"Anfrage": 2, "Antrag": 3})
+
+    _kontext(dienst, "q=Anträge+Radweg&paper_type=Anfrage", kommune)
+
+    ((suche, aufruf),) = dienst.suchen
+    assert suche == "Anträge Radweg" and aufruf["paper_type"] == ["Anfrage"]
+
+
+@pytest.mark.parametrize(
+    ("reiter", "gesucht", "gremium"),
+    [
+        ("meetings", "Anträge Radweg", "Ausschuss für Planung, Bauen und Wohnen"),
+        ("persons", "Anträge Radweg Bauausschuss", None),
+        ("organizations", "Anträge Radweg Bauausschuss", None),
+    ],
+)
+def test_erkennung_nur_wo_der_filter_wirkt(
+    kommune: SimpleNamespace, reiter: str, gesucht: str, gremium: str | None
+) -> None:
+    dienst = _Dienst()
+
+    kontext = _kontext(dienst, f"q=Anträge+Radweg+Bauausschuss&result_type={reiter}", kommune)
+
+    ((suche, aufruf),) = dienst.suchen
+    assert suche == gesucht and aufruf["paper_type"] is None
+    assert aufruf.get("organization_name") == gremium
+    assert all(not h["label"].startswith("Art") for h in kontext["erkannt"])
+
+
+def test_neueste_zuerst_ohne_jahr_und_stadtteil(kommune: SimpleNamespace) -> None:
+    dienst = _Dienst()
+
+    kontext = _kontext(dienst, "q=Spielplatz+Hiltrup+2024&sort=newest", kommune)
+
+    ((suche, aufruf),) = dienst.suchen
+    assert suche == "Spielplatz Hiltrup 2024" and "boost" not in aufruf
+    assert kontext["erkannt"] == []
+
+
+def test_gremium_ohne_vorgaenge_filtert_nicht(kommune: SimpleNamespace) -> None:
+    dienst = _Dienst(arten={})
+
+    kontext = _kontext(dienst, "q=Radweg+Bauausschuss", kommune)
+
+    assert [frage for frage, _k in dienst.facetten] == ["Radweg", "Radweg Bauausschuss"]
+    ((suche, aufruf),) = dienst.suchen
+    assert suche == "Radweg Bauausschuss" and "organization_name" not in aufruf
+    assert kontext["erkannt"] == []
+
+
+def test_fehler_der_erkennung_suche_laeuft_weiter(kommune: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    def kaputt(body: Any) -> Any:
+        raise RuntimeError("Datenbank weg")
+
+    monkeypatch.setattr(search_absicht, "daten_der_kommune", kaputt)
+    dienst = _Dienst()
+
+    kontext = _kontext(dienst, "q=Anträge+Radweg", kommune)
+
+    assert dienst.suchen[0][0] == "Anträge Radweg" and kontext["erkannt"] == []
+
+
+def test_leerzustand_nennt_erkannte_filter(kommune: SimpleNamespace) -> None:
+    kontext = _kontext(_Dienst(treffer=False), "q=Anträge+Radweg", kommune)
+
+    assert kontext["without_filters_erkannt"] is True
+
+
+@pytest.mark.parametrize(
+    ("name", "gremium"),
+    [
+        ("Bauausschuss", True),
+        ("Integrationsrat", True),
+        ("HFWA", True),
+        ("BV Hiltrup", True),
+        ("Umwelt", False),
+        ("Integration", False),
+    ],
+)
+def test_name_aus_einem_wort_nur_wenn_er_nach_gremium_aussieht(name: str, gremium: bool) -> None:
+    absicht = erkennen(f"Radweg {name}", heute=HEUTE, gremien=[(f"Gremium {name}", name)])
+
+    # Der volle Name hat zwei Wörter und zählt immer; hier geht es um den Kurznamen
+    assert (absicht.get("gremium") is not None) is gremium
+
+
+@pytest.mark.django_db
+def test_daten_der_kommune_nur_eigene_gremien_mit_sitzungen_und_ortsteile() -> None:
+    from insight_core.models import (
+        Municipality,
+        MunicipalityTerm,
+        OParlBody,
+        OParlMeeting,
+        OParlOrganization,
+        OParlSource,
+    )
+
+    def kommune_(name: str, ags: str) -> OParlBody:
+        quelle = OParlSource.objects.create(name=name, url=f"https://ris-{ags}.example/oparl/system")
+        return OParlBody.objects.create(
+            external_id=f"https://ris-{ags}.example/oparl/body/1", source=quelle, name=name, slug=f"k-{ags}", ags=ags
+        )
+
+    def gremium(body: OParlBody, name: str, kurz: str = "", *, sitzung: bool = True, geloescht: bool = False) -> None:
+        org = OParlOrganization.objects.create(
+            body=body, external_id=f"{body.slug}-{name}", name=name, short_name=kurz, deleted=geloescht
+        )
+        if sitzung:
+            treffen = OParlMeeting.objects.create(body=body, external_id=f"{body.slug}-{name}-s", name="Sitzung")
+            treffen.organizations.add(org)
+
+    def ortsteil(ags: str, name: str, *teile: str) -> None:
+        gemeinde = Municipality.objects.create(
+            key=f"{ags}0000", ags=ags, name=name, district_key=ags[:5], state_key=ags[:2]
+        )
+        for teil in teile:
+            MunicipalityTerm.objects.create(
+                municipality=gemeinde, kind=MunicipalityTerm.Kind.DISTRICT_PART, label=teil, normalized=teil.lower()
+            )
+
+    ms = kommune_("Münster", "05515000")
+    andere = kommune_("Anderstadt", "05999000")
+    gremium(ms, "Bezirksvertretung Hiltrup", "BV Hiltrup")
+    gremium(ms, "Ausschuss ohne Sitzung", sitzung=False)
+    gremium(ms, "Aufgelöster Ausschuss", geloescht=True)
+    gremium(andere, "Bezirksvertretung Fremdort")
+    ortsteil("05515000", "Münster", "Gievenbeck")
+    ortsteil("05999000", "Anderstadt", "Fremdteil")
+
+    gremien, stadtteile = search_absicht.daten_der_kommune(ms)
+
+    assert gremien == [("Bezirksvertretung Hiltrup", "BV Hiltrup")]
+    assert {t.name: t.gremien for t in stadtteile} == {
+        "Gievenbeck": (),
+        "Hiltrup": ("Bezirksvertretung Hiltrup",),
+    }
+    # Je Kommune eigener Eintrag im Cache
+    assert search_absicht.daten_der_kommune(andere)[0] == [("Bezirksvertretung Fremdort", "")]
+
+
+@pytest.mark.django_db
+def test_feed_sucht_wie_die_seite(monkeypatch: pytest.MonkeyPatch) -> None:
+    from insight_core.models import OParlBody, OParlSource
+    from insight_core.services import search_service
+    from insight_core.views import feeds
+
+    quelle = OParlSource.objects.create(name="Feedstadt", url="https://ris-feed.example/oparl/system")
+    body = OParlBody.objects.create(
+        external_id="https://ris-feed.example/oparl/body/1", source=quelle, name="Feedstadt", slug="feedstadt"
+    )
+    dienst = _Dienst()
+    monkeypatch.setattr(search_service, "get_search_service", lambda: dienst)
+    monkeypatch.setattr(search_absicht, "daten_der_kommune", lambda body: (GREMIEN, STADTTEILE))
+
+    feeds._suchtreffer(SearchQuery.from_get(QueryDict("q=Anträge+Radweg+2024"), portal=True), body, [])
+
+    ((suche, aufruf),) = dienst.suchen
+    assert suche == "Radweg 2024" and aufruf["sort"] == "newest" and "boost" not in aufruf

@@ -20,7 +20,8 @@ Parameter                 Bedeutung                           ältere Schreibwei
 ``page``                  Seite                               ``seite`` (Work)
 ``ort``                   ``aus`` = Nur Wortsuche (Bürgerportal)
 ``ohne``                  abgewählte Erkennung: ``gremium``,
-                          ``art``, ``jahr`` (mehrfach, #940)
+                          ``art``, ``jahr``, ``stadtteil``
+                          (mehrfach, #940)
 ========================  ==================================  ===========================================
 
 Das Bürgerportal liest dieselbe Klasse mit ``from_get(…, portal=True)``: Gremium, Art als Originalwert, Kommune und
@@ -59,8 +60,8 @@ PERIODS: Final = (
 PERIOD_CUSTOM: Final = "frei"
 SORTS: Final = (("relevance", "Relevanz"), ("newest", "Neueste"))
 MAX_QUERY_LENGTH: Final = 200
-#: Abwählbare Erkennungen aus der Eingabe (``search_absicht.ERKENNUNGEN``; der Stadtteil folgt ``ort``)
-ERKENNUNGEN: Final = ("gremium", "art", "jahr")
+#: Abwählbare Erkennungen aus der Eingabe (``search_absicht``; ``ort=aus`` schaltet den Stadtteil zusätzlich ab)
+ERKENNUNGEN: Final = ("gremium", "art", "jahr", "stadtteil")
 
 
 def _iso_date(value: str | None) -> str:
