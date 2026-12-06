@@ -51,6 +51,8 @@ case "$1" in
         "ghcr.io/mandarioss/mandari:${IMAGE_TAG:-latest}"
     fi
     if [ "$2" = pull ] && [ -n "${FAKE_PULL_SCHEITERT:-}" ]; then exit 1; fi
+    # FAKE_STOP_FEHLER: mandari lässt sich nicht anhalten
+    if [ "$2" = stop ] && [ -n "${FAKE_STOP_FEHLER:-}" ] && [ "${@: -1}" = mandari ]; then exit 1; fi
     # Rückfallprüfung wie in test_deploy_skript.py
     if [ "$2" = run ] && [[ "$*" == *"manage.py rueckfall_pruefen"* ]]; then
       echo "mit-image ${IMAGE_TAG:-} rueckfall_pruefen" >> "$DOCKER_LOG"
@@ -517,6 +519,21 @@ def test_rueckfallpruefung_ohne_ergebnis(
     lauf = _lauf_voll(tmp_path, env_zusatz=zusatz)
 
     assert lauf.rc != 0
+    assert ("IMAGE_TAG=v1.0.0" if erlaubt else "IMAGE_TAG=v1.1.0") in lauf.env, lauf.ausgabe
+
+
+@pytest.mark.parametrize(("unbekannte", "erlaubt"), [("0", True), ("2", False), ("", False)])
+def test_rueckfall_wenn_sich_mandari_nicht_anhalten_laesst(tmp_path: Path, unbekannte: str, erlaubt: bool) -> None:
+    """Wie in ``test_deploy_skript.py``: Läuft mandari weiter, nur zurück, wenn das Ziel jede Migration kennt."""
+    zusatz = {"FAKE_UNHEALTHY": "1", "FAKE_STOP_FEHLER": "1", "FAKE_RUECKFALL": BRAUCHT}
+    if unbekannte:
+        zusatz["FAKE_UNBEKANNTE"] = unbekannte
+    lauf = _lauf_voll(tmp_path, env_zusatz=zusatz)
+
+    assert lauf.rc != 0
+    assert "nicht anhalten" in lauf.ausgabe
+    assert "mit-image v1.0.0 unbekannte-migrationen" in lauf.aufrufe
+    assert not any("rueckfall_pruefen" in z for z in lauf.aufrufe)
     assert ("IMAGE_TAG=v1.0.0" if erlaubt else "IMAGE_TAG=v1.1.0") in lauf.env, lauf.ausgabe
 
 

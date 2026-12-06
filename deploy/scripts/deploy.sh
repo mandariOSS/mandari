@@ -237,8 +237,19 @@ ziel_kennt_alle_migrationen() {
 
 rueckfall_angehalten_pruefen() {
   # rueckfall_erlaubt bei angehaltener Anwendung: Waehrend der Pruefung entstehen keine Daten mehr, die das Ziel falsch
-  # laese. Gesperrt: die Anwendung (Stand laut .env) wieder starten, 1
-  $DC stop "$APP_SERVICE" < /dev/null || true
+  # laese. Gesperrt: die Anwendung (Stand laut .env) wieder starten, 1. Laesst sie sich nicht anhalten, koennten
+  # zwischen Pruefung und Umschalten noch solche Daten entstehen: dann nur zurueck, wenn das Ziel jede eingespielte
+  # Migration kennt (dann gibt es nichts, was es falsch laese)
+  if ! $DC stop "$APP_SERVICE" < /dev/null; then
+    echo "  FAIL $APP_SERVICE liess sich nicht anhalten: Rueckfall nur, wenn $2 jede eingespielte Migration kennt"
+    if ziel_kennt_alle_migrationen "$2"; then
+      return 0
+    fi
+    echo "RUECKFALL GESPERRT: $APP_SERVICE laesst sich nicht anhalten, und $2 kennt nicht alle eingespielten Migrationen"
+    $DC up -d --no-deps --wait "$APP_SERVICE" < /dev/null \
+      || echo "WARNUNG: $APP_SERVICE nach der Rueckfallpruefung nicht gesund. Pruefen: $DC logs $APP_SERVICE"
+    return 1
+  fi
   if rueckfall_erlaubt "$1" "$2"; then
     return 0
   fi
