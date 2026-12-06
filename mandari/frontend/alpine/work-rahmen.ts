@@ -9,6 +9,7 @@
 
 import { defineComponent } from '../js/alpine/component'
 import { csrfToken } from '../js/csrf'
+import { EREIGNIS, echtzeitVerbunden } from '../js/echtzeit'
 import { dokumentAnsichtZustand } from './dokument-ansicht'
 
 /** Abstand der Abfrage ungelesener Benachrichtigungen (wie im bisherigen Rahmen). */
@@ -282,21 +283,37 @@ export const workNeu = defineComponent(() => ({
 }))
 
 /**
- * Glocke in der Kopfzeile: Zahl ungelesener Benachrichtigungen (alle 30 s), Liste beim Öffnen, „Alle gelesen“.
+ * Glocke in der Kopfzeile: Zahl ungelesener Benachrichtigungen, Liste beim Öffnen, „Alle gelesen“.
  * Adressen aus data-zahl-url, data-liste-url, data-gelesen-url am Element.
+ *
+ * Die Zahl kommt per Echtzeit-Hinweis (`data-echtzeit="ich.benachrichtigungen"`, Ereignis `echtzeit`, Issue #1821).
+ * Alle 30 s fragt die Glocke nur noch ohne Verbindung und nie im Hintergrund (vorher jeder offene Tab, immer).
+ * Ein Hinweis, während die Liste lädt, lädt sie danach noch einmal; eine ältere Antwort überschreibt nie die Zahl einer
+ * neueren (Abrufe sind nummeriert).
  */
 export const workGlocke = defineComponent(() => ({
   offen: false,
   anzahl: 0,
   laedt: false,
   geladen: false,
+  /** Liste nach dem laufenden Abruf noch einmal laden (Hinweis kam währenddessen) */
+  _nochmal: false,
+  /** Nummer des letzten Abrufs und des Abrufs, dessen Zahl gilt */
+  _folge: 0,
+  _gilt: 0,
   _urls: { zahl: '', liste: '', gelesen: '' },
 
   init() {
     const data = (this.$el as HTMLElement).dataset
     this._urls = { zahl: data.zahlUrl ?? '', liste: data.listeUrl ?? '', gelesen: data.gelesenUrl ?? '' }
     void this.zahlLaden()
-    setInterval(() => void this.zahlLaden(), GLOCKE_INTERVALL_MS)
+    this.$el.addEventListener(EREIGNIS, () => {
+      void this.zahlLaden()
+      if (this.offen) void this.listeLaden()
+    })
+    setInterval(() => {
+      if (!document.hidden && !echtzeitVerbunden()) void this.zahlLaden()
+    }, GLOCKE_INTERVALL_MS)
     window.addEventListener('notification:marked-read', () => void this.listeLaden())
   },
 
@@ -320,35 +337,52 @@ export const workGlocke = defineComponent(() => ({
     if (fokus) this.$nextTick(() => fokusZurueck((this.$refs.knopf as HTMLElement | undefined) ?? null))
   },
 
+  /** Zahl aus dem Abruf ``nummer`` übernehmen, außer ein späterer Abruf hat sie schon gesetzt. */
+  _zahlSetzen(nummer: number, anzahl: number): boolean {
+    if (nummer < this._gilt) return false
+    this._gilt = nummer
+    this.anzahl = anzahl
+    return true
+  },
+
   async zahlLaden() {
     if (!this._urls.zahl) return
+    const nummer = ++this._folge
     try {
       const antwort = await fetch(this._urls.zahl, { headers: { Accept: 'application/json' } })
       if (!antwort.ok) return
       const daten = (await antwort.json()) as { count?: number; zaehler?: Record<string, number> }
-      this.anzahl = Number(daten.count ?? 0)
-      zaehlerSetzen(daten.zaehler ?? {})
+      if (this._zahlSetzen(nummer, Number(daten.count ?? 0))) zaehlerSetzen(daten.zaehler ?? {})
     } catch (error) {
       console.warn('Benachrichtigungen: Zahl nicht geladen', error)
     }
   },
 
   async listeLaden() {
-    if (this.laedt || !this._urls.liste) return
+    if (!this._urls.liste) return
+    if (this.laedt) {
+      this._nochmal = true
+      return
+    }
     this.laedt = true
+    const nummer = ++this._folge
     try {
       const antwort = await fetch(this._urls.liste, { headers: { Accept: 'application/json' } })
       if (antwort.ok) {
         const daten = (await antwort.json()) as { html?: string; unread_count?: number }
         // Fertiges Markup des Servers (templates/work/notifications/partials/…), wie im bisherigen Rahmen
         ;(this.$refs.liste as HTMLElement).innerHTML = daten.html ?? ''
-        this.anzahl = Number(daten.unread_count ?? 0)
+        this._zahlSetzen(nummer, Number(daten.unread_count ?? 0))
         this.geladen = true
       }
     } catch (error) {
       console.warn('Benachrichtigungen: Liste nicht geladen', error)
     }
     this.laedt = false
+    if (this._nochmal) {
+      this._nochmal = false
+      void this.listeLaden()
+    }
   },
 
   async alleGelesen() {

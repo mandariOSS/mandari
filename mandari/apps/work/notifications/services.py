@@ -46,6 +46,10 @@ from .models import (
 
 logger = logging.getLogger(__name__)
 
+#: Zähler der Glocke im Cache; der Stand, zu dem gezählt wurde, lebt länger als jeder Eintrag (Issue #1821)
+COUNT_CACHE_SEKUNDEN = 30
+COUNT_STAND_SEKUNDEN = 24 * 60 * 60
+
 
 def _as_uuid(value: Any) -> uuid.UUID | None:
     """Kennung aus ``Notification.metadata`` (dort als Text) oder ``None``, wenn sie keine ist."""
@@ -1204,6 +1208,18 @@ class NotificationHub:
     def _count_cache_key_for_id(membership_id: Any) -> str:
         return f"notif_count_{membership_id}"
 
+    @staticmethod
+    def _count_stand_key_for_id(membership_id: Any) -> str:
+        return f"notif_count_stand_{membership_id}"
+
+    @classmethod
+    def _neuer_count_stand(cls, membership_ids: Iterable[Any]) -> None:
+        """Gezählte Zahlen dieser Mitgliedschaften gelten nicht mehr, auch die eines Abrufs, der gerade zählt."""
+        cache.set_many(
+            {cls._count_stand_key_for_id(kennung): uuid.uuid4().hex for kennung in membership_ids},
+            COUNT_STAND_SEKUNDEN,
+        )
+
     @classmethod
     def for_recipient(cls, membership: Any) -> QuerySet[Notification]:
         """
@@ -1317,26 +1333,51 @@ class NotificationHub:
 
     @classmethod
     def get_unread_count(cls, membership) -> int:
-        """Get count of unread notifications for a user (cached for 30 seconds)."""
+        """
+        Ungelesene der Person, 30 Sekunden im Cache.
+
+        Der Eintrag trägt den Stand, zu dem gezählt wurde (``_count_stand_key_for_id``). Verwirft
+        ``invalidate_count_cache`` den Zähler, während ein Abruf noch zählt, gilt dessen Ergebnis danach nicht mehr:
+        Er speichert es unter dem alten Stand (Issue #1821). Der Stand wird vor dem Zählen gelesen.
+        """
         cache_key = cls._get_count_cache_key(membership)
-        count = cache.get(cache_key)
-        if count is None:
-            count = cls.for_recipient(membership).filter(is_read=False).count()
-            cache.set(cache_key, count, 30)  # 30 seconds TTL
+        stand_key = cls._count_stand_key_for_id(membership.id)
+        werte = cache.get_many([cache_key, stand_key])
+        stand = werte.get(stand_key)
+        eintrag = werte.get(cache_key)
+        if stand is not None and isinstance(eintrag, tuple) and len(eintrag) == 2 and eintrag[0] == stand:
+            return int(eintrag[1])
+        if stand is None:
+            stand = uuid.uuid4().hex
+            if not cache.add(stand_key, stand, COUNT_STAND_SEKUNDEN):
+                stand = cache.get(stand_key, stand)
+        count = cls.for_recipient(membership).filter(is_read=False).count()
+        cache.set(cache_key, (stand, count), COUNT_CACHE_SEKUNDEN)
         return count
 
     @classmethod
     def invalidate_count_cache(cls, membership):
         """Invalidate the notification count cache for a user."""
-        cache_key = cls._get_count_cache_key(membership)
-        cache.delete(cache_key)
+        cls._neuer_count_stand([membership.id])
+        # Nach dem Commit noch einmal: Ein Abruf, der vor dem Commit gezählt hat, speichert den alten Stand unter dem
+        # Stand von jetzt. Vor dem Hinweis angemeldet, also auch vor ihm ausgeführt (Issue #1821).
+        transaction.on_commit(lambda: cls._neuer_count_stand([membership.id]), robust=True)
+        # Offene Seiten der Person laden Glocke und Zahlen nach dem Commit neu (Echtzeit, Issue #1821)
+        from apps.work.echtzeit import benachrichtigungen_melden
+
+        benachrichtigungen_melden([getattr(membership, "user_id", None)])
 
     @classmethod
     def invalidate_count_caches(cls, membership_ids: Iterable[Any]) -> None:
         """Zähler mehrerer Mitgliedschaften verwerfen (Kennungen genügen)."""
-        keys = [cls._count_cache_key_for_id(membership_id) for membership_id in set(membership_ids)]
-        if keys:
-            cache.delete_many(keys)
+        kennungen = set(membership_ids)
+        if kennungen:
+            cls._neuer_count_stand(kennungen)
+            transaction.on_commit(lambda: cls._neuer_count_stand(kennungen), robust=True)
+            from apps.tenants.models import Membership
+            from apps.work.echtzeit import benachrichtigungen_melden
+
+            benachrichtigungen_melden(Membership.objects.filter(pk__in=kennungen).values_list("user_id", flat=True))
 
     @classmethod
     def mark_all_as_read(cls, membership, *, bis: datetime | None = None) -> int:

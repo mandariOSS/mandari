@@ -246,6 +246,10 @@ def generate_dsgvo_export_task(context: TaskContext[Any, Any], export_id: str):
         return
     export.status = "processing"
     export.started_at = jetzt
+    # Statuswechsel per QuerySet.update: offene Seiten der Person ausdrücklich benachrichtigen (Echtzeit, Issue #1821)
+    from apps.work.echtzeit import datenexport_melden
+
+    datenexport_melden(export.membership_id)
 
     try:
         from apps.work.organization.export_service import dsgvo_export_service
@@ -297,6 +301,7 @@ def generate_dsgvo_export_task(context: TaskContext[Any, Any], export_id: str):
             abs_path.unlink(missing_ok=True)
             logger.info(f"DataExport {export_id} wurde während der Erstellung gelöscht")
             return
+        datenexport_melden(export.membership_id)
 
         logger.info(f"DSGVO export {export_id} completed ({export.file_size_human})")
 

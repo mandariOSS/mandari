@@ -218,6 +218,11 @@ def antworten(termin: Termin, membership: Any, status: str) -> bool:
     geaendert = TerminTeilnahme.objects.filter(termin=termin, membership=membership).update(
         status=status, geantwortet_am=timezone.now()
     )
+    if geaendert:
+        # Ohne Signal (QuerySet.update): offene Seiten des Termins selbst benachrichtigen (Issue #1821)
+        from apps.work.echtzeit import termin_melden
+
+        termin_melden(termin.pk)
     return bool(geaendert)
 
 

@@ -239,6 +239,27 @@ def test_editor_download_export_und_versionen_nur_fuer_vereidigte(
 
 
 @pytest.mark.django_db
+def test_nachladen_der_offenen_seite_protokolliert_gedrosselt(
+    org: Any, unterlage: Motion, vereidigt: Any, client_for: Any
+) -> None:
+    """
+    Echtzeit (Issue #1821): Das Nachladen der offenen Seite (Kopf ``X-Echtzeit``) schreibt höchstens einen Eintrag je
+    Person und Dokument in zehn Minuten, wie die Live-Kollaboration; jedes Öffnen ohne den Kopf weiter einen.
+    """
+    from django.core.cache import cache
+
+    cache.delete(f"work:noe-zugriff:echtzeit:{vereidigt.pk}:{unterlage.pk}")
+    client = client_for(vereidigt.user)
+    url = _url("document_editor", org, motion_id=unterlage.id)
+
+    for _ in range(3):
+        assert client.get(url, HTTP_X_ECHTZEIT="1").status_code == 200
+    assert FactionAuditLog.objects.filter(action="internal_document_access").count() == 1
+    client.get(url)
+    assert FactionAuditLog.objects.filter(action="internal_document_access").count() == 2
+
+
+@pytest.mark.django_db
 def test_live_bearbeitung_kommentare_und_zugriffsstufen(
     org: Any,
     unterlage: Motion,

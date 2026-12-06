@@ -685,6 +685,12 @@ urlpatterns = [
         faction_views.FactionSessionItemView.as_view(),
         name="faction_session_item",
     ),
+    # Teile der laufenden Sitzung zum Nachladen nach einem Echtzeit-Hinweis (Issue #1821)
+    path(
+        "<slug:org_slug>/faction/<uuid:meeting_id>/sitzung/teil/<slug:teil>/",
+        faction_views.FactionSessionPartView.as_view(),
+        name="faction_session_part",
+    ),
     path(
         "<slug:org_slug>/faction/<uuid:meeting_id>/sitzung/top/<uuid:item_id>/unterlage/<str:schluessel>/",
         faction_views.FactionSessionDocumentView.as_view(),

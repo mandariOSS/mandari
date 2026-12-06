@@ -17,6 +17,7 @@
     "test:icons": "node frontend/js/test/icons.test.mjs",
     "test:alpine-csp": "node frontend/js/test/alpine-csp.test.mjs && node frontend/js/test/ki-chat.test.mjs",
     "test:meldungen": "node frontend/js/test/meldungen.test.mjs",
+    "test:echtzeit": "node frontend/js/test/echtzeit.test.mjs",
     "test:webmcp": "node frontend/js/test/webmcp.test.mjs",
     "test:satz": "node frontend/satz/test/umbruch.test.mjs"
   },

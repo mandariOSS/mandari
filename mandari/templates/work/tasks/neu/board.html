@@ -7,7 +7,9 @@ priority, label, assignee, overdue, completed). Drei Spalten ohne Farbrahmen, Ka
 das Panel als gemeinsames Seitenblatt (c-ui.seitenblatt). Import und Export stehen unter „Weiteres“ statt in einem
 eigenen Menü. Die Kopplung an kanbanBoard, SortableJS und die Board-API bleibt (frontend/alpine/task-board.ts): IDs
 column-*, count-*, task-card-*, #task-panel-container, data-quick-add. hx-headers fordert die Karten der Antworten in
-der neuen Fassung an (apps.work.rahmen.fragment_neu). Kontext: TaskListView; die bisherige Seite bleibt
+der neuen Fassung an (apps.work.rahmen.fragment_neu). Echtzeit (Issue #1821): Kopfband und Board laden über die
+Seite nach, sobald sich eine organisationsweite oder eigene Aufgabe ändert (aufgaben.<organisation>, ich.aufgaben;
+frontend/alpine/task-board.ts richtet danach SortableJS neu ein). Kontext: TaskListView; die bisherige Seite bleibt
 work/tasks/list.html.
 {% endcomment %}
 
@@ -15,7 +17,8 @@ work/tasks/list.html.
 {% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
-<c-rahmen.kopfband titel="Aufgaben" dicht data-testid="aufgaben-kopf"
+<c-rahmen.kopfband titel="Aufgaben" dicht data-testid="aufgaben-kopf" id="aufgaben-kopf"
+    data-echtzeit="aufgaben.{{ organization.pk }} ich.aufgaben" data-echtzeit-seite="1"
     text="{{ stats.total }} Aufgabe{{ stats.total|pluralize:'n' }}: {{ stats.todo }} offen, {{ stats.in_progress }} in Arbeit{% if stats.overdue > 0 %}, {{ stats.overdue }} überfällig{% endif %}.">
     <c-slot name="aktionen"><c-ui.button href="{% url 'work:task_create' org_slug=organization.slug %}" icon="plus">Neue Aufgabe</c-ui.button></c-slot>
 </c-rahmen.kopfband>
@@ -26,7 +29,8 @@ work/tasks/list.html.
 <div x-data="kanbanBoard" hx-headers='{"X-Work-Gestaltung": "neu"}'>
     {% include "work/tasks/neu/_filter.html" %}
 
-    <div class="kanban-board relative mt-5 grid grid-cols-1 md:grid-cols-3 gap-5" data-testid="aufgaben-board">
+    <div class="kanban-board relative mt-5 grid grid-cols-1 md:grid-cols-3 gap-5" data-testid="aufgaben-board" id="aufgaben-board"
+         data-echtzeit="aufgaben.{{ organization.pk }} ich.aufgaben" data-echtzeit-seite="1">
         {% include "work/tasks/neu/_spalte.html" with status="todo" title="Zu erledigen" tasks=todo_tasks empty_text="Keine Aufgaben" quick_add=True %}
         {% include "work/tasks/neu/_spalte.html" with status="in_progress" title="In Bearbeitung" tasks=in_progress_tasks empty_text="Keine aktiven Aufgaben" quick_add=True %}
         {% include "work/tasks/neu/_spalte.html" with status="done" title="Erledigt" tasks=done_tasks empty_text="Noch nichts erledigt" quick_add=False %}

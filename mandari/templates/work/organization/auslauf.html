@@ -37,7 +37,8 @@ Löschtag entfallen (nur die eigenen privaten Dokumente und persönlichen Aufgab
 </form>
 
 {% partialdef exporte inline %}
-<div id="auslauf-exporte" class="mt-4"{% if has_active_export %} hx-get="{{ request.path }}?teil=exporte" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
+{# Echtzeit (Issue #1821): Stand nach dem Hinweis „ich.datenexport“ statt alle fünf Sekunden #}
+<div id="auslauf-exporte" class="mt-4"{% if has_active_export %} data-echtzeit="ich.datenexport" hx-get="{{ request.path }}?teil=exporte" hx-trigger="echtzeit" hx-swap="outerHTML"{% endif %}>
     {% if exports %}
     <ul class="divide-y divide-gray-200 border-y border-gray-200 text-sm dark:divide-gray-700 dark:border-gray-700">
         {% for export in exports %}

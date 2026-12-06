@@ -3,7 +3,10 @@ Aufgaben-Panel (HTMX-Fragment für #task-panel-container im Kanban-Board).
 Bearbeitbar mit Auto-Save, wenn can_edit und form gesetzt sind, sonst Nur-Lesen-Ansicht.
 Kontext: task, can_edit, form, organization, membership, checklist_items, attachments, activities,
 available_labels, task_label_ids, checklist_form, shared_members
+Echtzeit (Issue #1821): Die Markierung abonniert die Aufgabe; ändern andere sie, lädt kanbanBoard das Panel neu
+(panelGeaendert, nie während einer Eingabe).
 {% endcomment %}
+<span hidden data-echtzeit="aufgabe.{{ task.id }}" @echtzeit="panelGeaendert"></span>
 {% if can_edit and form %}
 {% include "work/tasks/partials/_panel_edit.html" %}
 {% else %}

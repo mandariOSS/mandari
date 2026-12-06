@@ -381,6 +381,21 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         context["editor_config"] = konfig
         return context
 
+    def _zugriff_protokollieren(self, motion: Motion) -> bool:
+        """
+        Aufruf eines nichtöffentlichen Dokuments protokollieren? Immer, außer beim Nachladen der offenen Seite
+        (Echtzeit, Kopf ``X-Echtzeit``, Issue #1821): dann ein Eintrag je Person und Dokument in zehn Minuten wie bei der
+        Live-Kollaboration. Der Kopf lässt sich setzen; mehr als die Drosselung erreicht er nicht.
+        """
+        if not self.request.headers.get("X-Echtzeit"):
+            return True
+        from django.core.cache import cache
+
+        from ..consumers import LIVE_ACCESS_LOG_SECONDS
+
+        schluessel = f"work:noe-zugriff:echtzeit:{self.membership.pk}:{motion.pk}"
+        return bool(cache.add(schluessel, 1, timeout=LIVE_ACCESS_LOG_SECONDS))
+
     def _get_access_level(self, motion):
         """
         Determine access level: 'view', 'comment', 'edit', or 'admin'.
@@ -404,7 +419,7 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
             return self._kontext_extern(context, motion, access_level)
         # „Nichtöffentliche Vorgänge“ (Issue #873): jeder Aufruf steht in der Änderungshistorie
         context["is_sworn_in_only"] = motion.is_sworn_in_only()
-        if context["is_sworn_in_only"]:
+        if context["is_sworn_in_only"] and self._zugriff_protokollieren(motion):
             from .. import non_public
 
             non_public.log_access(motion, self.membership, self.request, non_public.ACCESS_OPENED)

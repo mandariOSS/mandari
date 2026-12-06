@@ -7,12 +7,18 @@
  * `{{ board_config|json_script:"task-board-config" }}`.
  *
  * Markup: `templates/work/tasks/list.html`, `_panel*.html` und `work/tasks/partials/`.
+ *
+ * Echtzeit (Issue #1821): Das Board (`#aufgaben-board`, `data-echtzeit-seite`) tauscht `frontend/js/echtzeit.ts` aus;
+ * danach richtet die Komponente SortableJS neu ein (`echtzeit:getauscht`), und während eines Ziehens hält sie den
+ * Austausch an (`data-echtzeit-halt`). Das offene Panel lädt sie selbst neu (`panelGeaendert`), aber nie während einer
+ * Eingabe oder eines Speicherns: Es speichert verzögert beim Verlassen eines Felds.
  */
 
 import { defineComponent } from '../js/alpine/component'
 import { confirmAction } from '../js/alpine/confirm-dialog'
 import { showToast } from '../js/alpine/toast'
 import { csrfToken } from '../js/csrf'
+import { echtzeitKoepfe, GETAUSCHT, istBeschaeftigt } from '../js/echtzeit'
 import { readJsonScript } from '../js/json-script'
 
 export const TASK_BOARD_CONFIG_ID = 'task-board-config'
@@ -24,6 +30,8 @@ const STATUS_LABELS: Record<string, string> = { todo: 'Zu erledigen', in_progres
 const DRAG_RING_CLASSES = ['ring-2', 'ring-primary-300', 'ring-dashed']
 /** Wird vom Label-Picker ausgelöst, damit das Board das offene Panel neu lädt */
 export const PANEL_RELOAD_EVENT = 'task-panel-reload'
+/** Panel erst so lange nach der letzten Eingabe neu laden (verzögertes Speichern beim Verlassen eines Felds: 300 ms) */
+export const PANEL_RUHE_MS = 2000
 
 export interface TaskBoardConfig {
   autoOpenTaskId: string
@@ -74,12 +82,26 @@ function dispatchToast(message: string, type: 'success' | 'error'): void {
 export const kanbanBoard = defineComponent(() => {
   const config = readTaskBoardConfig()
 
+  let letzteEingabe = 0
+  let panelTimer = 0
+
   return {
     panelOpen: false,
     currentTaskId: null as string | null,
 
     init(): void {
       this.initSortable()
+
+      // Echtzeit: neues Board nach dem Austausch, Eingaben im Panel für panelGeaendert merken
+      this.$el.addEventListener(GETAUSCHT, () => {
+        this.initSortable()
+        this.updatePlaceholders()
+      })
+      for (const art of ['input', 'focusout']) {
+        this.$el.addEventListener(art, (event: Event) => {
+          if (event.target instanceof Element && event.target.closest(PANEL_TARGET)) letzteEingabe = Date.now()
+        })
+      }
 
       // Panel öffnen per Custom-Event aus den Karten ($dispatch('open-panel'))
       this.$el.addEventListener('open-panel', (event) => {
@@ -123,6 +145,19 @@ export const kanbanBoard = defineComponent(() => {
     reloadPanel(): void {
       if (!this.currentTaskId) return
       void window.htmx.ajax('get', this.panelUrl(this.currentTaskId), { target: PANEL_TARGET, swap: 'innerHTML' })
+    },
+
+    /** Echtzeit: Andere haben die offene Aufgabe geändert. Neu laden, sobald im Panel niemand tippt oder speichert. */
+    panelGeaendert(): void {
+      window.clearTimeout(panelTimer)
+      if (!this.panelOpen || !this.currentTaskId) return
+      const panel = document.querySelector(PANEL_TARGET)
+      const ruhig = Date.now() - letzteEingabe >= PANEL_RUHE_MS
+      if (!panel || !ruhig || istBeschaeftigt(panel, document.activeElement) || panel.querySelector('.htmx-request')) {
+        panelTimer = window.setTimeout(() => this.panelGeaendert(), PANEL_RUHE_MS)
+        return
+      }
+      this.reloadPanel()
     },
 
     closePanel(): void {
@@ -169,9 +204,11 @@ export const kanbanBoard = defineComponent(() => {
           dragClass: 'shadow-lg',
           draggable: '.task-card',
           onStart: () => {
+            this.$el.dataset.echtzeitHalt = '1'
             for (const column of columns()) column.classList.add(...DRAG_RING_CLASSES)
           },
           onEnd: (event) => {
+            delete this.$el.dataset.echtzeitHalt
             for (const column of columns()) column.classList.remove(...DRAG_RING_CLASSES)
             this.updatePlaceholders()
             void this.moveTask(event.item.dataset.id ?? '', event.to.dataset.status ?? '', event.newIndex ?? 0)
@@ -184,7 +221,7 @@ export const kanbanBoard = defineComponent(() => {
       try {
         const response = await fetch(config.urls.api, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken(), ...echtzeitKoepfe() },
           body: JSON.stringify({ action: 'move', task_id: taskId, status, position }),
         })
         if (response.ok) {

@@ -14,7 +14,7 @@ bisher (Ereignis open-create-modal). Die bisherige Seite bleibt work/faction/lis
 {% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
-<c-rahmen.kopfband titel="Interne Sitzungen" dicht text="{{ kopf_satz }}" data-testid="fraktion-stand">
+<c-rahmen.kopfband titel="Interne Sitzungen" dicht text="{{ kopf_satz }}" data-testid="fraktion-stand" id="fs-liste-kopf" data-echtzeit="fraktionssitzungen.{{ organization.pk }}" data-echtzeit-seite="1">
     {% if membership|has_perm:"faction.create" %}
     <c-slot name="aktionen"><c-ui.button icon="plus" size="sm" @click="$dispatch('open-create-modal')">Sitzung planen</c-ui.button></c-slot>
     {% endif %}
@@ -44,6 +44,9 @@ bisher (Ereignis open-create-modal). Die bisherige Seite bleibt work/faction/lis
             </nav>
         </div>
 
+        {% comment %}Echtzeit (Issue #1821): neue, verschobene, begonnene und abgesagte Sitzungen erscheinen ohne
+        Neuladen; der Filter darüber bleibt stehen{% endcomment %}
+        <div id="fs-liste" data-echtzeit="fraktionssitzungen.{{ organization.pk }}" data-echtzeit-seite="1">
         {% if zeilen %}
         <h2 class="fs-gruppe">{% if search_query or selected_status %}Gefunden{% elif selected_time == "upcoming" %}Kommende{% elif selected_time == "past" %}Vergangene{% else %}Alle Sitzungen{% endif %}</h2>
         <ol class="fs-sl" data-testid="fraktionssitzungen">
@@ -64,6 +67,7 @@ bisher (Ereignis open-create-modal). Die bisherige Seite bleibt work/faction/lis
         </ol>
         <p class="fs-mehr"><a href="{% querystring time='past' page=None %}" class="wf-textlink">Ältere Sitzungen anzeigen</a></p>
         {% endif %}
+        </div>
     </section>
 
     <c-work.neben label="Sitzungsreihe und Weiteres" class="fs-liste-neben">
