@@ -13,8 +13,7 @@ Freigaben an Organisationen, Personen und Koalitionen (Issue #582): Befunde der 
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from typing import Any, cast
 
 import pytest
@@ -818,18 +817,33 @@ def _nur_postgresql() -> None:
         pytest.skip("Zeilen- und Advisory-Sperren über zwei Verbindungen gibt es nur in PostgreSQL")
 
 
-@contextmanager
-def _sperrgrenze(sekunden: int) -> Iterator[None]:
-    """Wartet ein Befehl doch auf eine Sperre, scheitert der Test, statt zu hängen (Sitzung der Testverbindung)."""
-    from django.db import connection
+def _mit_frist(anfrage: Callable[[], Any], sekunden: float, freigeben: Callable[[], Any]) -> Any:
+    """
+    ``anfrage`` in einem eigenen Thread (eigene Verbindung). Wartet sie länger als ``sekunden`` (etwa auf eine Sperre),
+    scheitert der Test, statt zu hängen: ``freigeben`` löst die Sperre, dann erst ``pytest.fail``. Ohne Sitzungszustand
+    wie ``lock_timeout``, der auf einer Verbindung im Pool stehen bliebe.
+    """
+    import threading
 
-    with connection.cursor() as cursor:
-        cursor.execute(f"SET lock_timeout = '{int(sekunden)}s'")
-    try:
-        yield
-    finally:
-        with connection.cursor() as cursor:
-            cursor.execute("RESET lock_timeout")
+    from django.db import connections
+
+    ergebnis: list[Any] = []
+
+    def lauf() -> None:
+        try:
+            ergebnis.append(anfrage())
+        finally:
+            connections.close_all()
+
+    thread = threading.Thread(target=lauf)
+    thread.start()
+    thread.join(sekunden)
+    if thread.is_alive():
+        freigeben()
+        thread.join(60)
+        pytest.fail("die Anfrage hat auf eine Sperre gewartet")
+    assert ergebnis, "die Anfrage ist gescheitert"
+    return ergebnis[0]
 
 
 @pytest.mark.django_db(transaction=True)
@@ -860,25 +874,26 @@ def test_austritt_waehrend_eine_andere_transaktion_die_aeltere_nachfolgerin_deak
     verbindung = connections["default"]
     andere = type(verbindung)(dict(verbindung.settings_dict))
     try:
-        with _sperrgrenze(10):
-            andere.set_autocommit(False)
-            with andere.cursor() as cursor:
-                cursor.execute(aendern, [welt.b.pk])
-            antwort = _api(welt.vorsitz_a, "work.coalition.leave", {"coalition": str(koalition.pk)})
-            assert antwort.status_code == 409, antwort.content
-            koalition.refresh_from_db()
-            assert koalition.organization_id == welt.a.pk
-            assert KoalitionMitglied.objects.filter(koalition=koalition, organization=welt.a).exists()
-            if deaktivierung_bleibt:
-                andere.commit()
-            else:
-                andere.rollback()
-            andere.set_autocommit(True)
+        andere.set_autocommit(False)
+        with andere.cursor() as cursor:
+            cursor.execute(aendern, [welt.b.pk])
+        antwort = _mit_frist(
+            lambda: _api(welt.vorsitz_a, "work.coalition.leave", {"coalition": str(koalition.pk)}), 15, andere.rollback
+        )
+        assert antwort.status_code == 409, antwort.content
+        koalition.refresh_from_db()
+        assert koalition.organization_id == welt.a.pk
+        assert KoalitionMitglied.objects.filter(koalition=koalition, organization=welt.a).exists()
+        if deaktivierung_bleibt:
+            andere.commit()
+        else:
+            andere.rollback()
+        andere.set_autocommit(True)
 
-            assert _ok(_api(welt.vorsitz_a, "work.coalition.leave", {"coalition": str(koalition.pk)}))
-            koalition.refresh_from_db()
-            assert koalition.organization_id == (welt.c.pk if deaktivierung_bleibt else welt.b.pk)
-            assert not KoalitionMitglied.objects.filter(koalition=koalition, organization=welt.a).exists()
+        assert _ok(_api(welt.vorsitz_a, "work.coalition.leave", {"coalition": str(koalition.pk)}))
+        koalition.refresh_from_db()
+        assert koalition.organization_id == (welt.c.pk if deaktivierung_bleibt else welt.b.pk)
+        assert not KoalitionMitglied.objects.filter(koalition=koalition, organization=welt.a).exists()
     finally:
         andere.close()
 
@@ -912,10 +927,17 @@ def test_gleichzeitige_abgelehnte_suchen_ueberschreiten_die_grenze_nicht(
 
     monkeypatch.setattr(dienst, "person_in", angehaltene_suche)
     antworten: dict[str, Any] = {}
+    # Je ein Dokument: Das Anlegen sperrt sein Dokument vor der Drossel (sonst wartete die zweite schon dort)
+    dokumente = {"erste": welt.dokument, "zweite": _dokument(welt.a, welt.autor, "Zweites")}
 
     def anfrage() -> None:
+        name = threading.current_thread().name
         try:
-            antworten[threading.current_thread().name] = _teilen_mit_b(welt, person="niemand@beispiel.example")
+            antworten[name] = _api(
+                welt.autor,
+                "work.organization_share.create",
+                {"document": str(dokumente[name].pk), "short_name": welt.b.slug, "person": "niemand@beispiel.example"},
+            )
         finally:
             connections.close_all()
 
@@ -938,6 +960,7 @@ def test_gleichzeitige_abgelehnte_suchen_ueberschreiten_die_grenze_nicht(
                 cursor.execute(wartet, [kennung >> 32, kennung & 0xFFFFFFFF])
                 if cursor.fetchone()[0]:
                     break
+            assert zweite.is_alive(), "die zweite ist fertig, ohne an der Sperre zu warten"
             assert time.monotonic() < frist, "die zweite wartet nicht an der Sperre"
             time.sleep(0.05)
     finally:
@@ -962,11 +985,13 @@ def test_laesst_sich_die_suche_nicht_zaehlen_findet_sie_nicht_statt(
     from apps.events.models import IdempotencyKey
 
     suchen: list[str] = []
+    gezaehlt: list[str] = []
     monkeypatch.setattr(dienst, "person_in", lambda *args, **kwargs: suchen.append("gesucht"))
     schreiben = Freigabezaehler.objects.create
 
     def zaehlen(**felder: Any) -> Any:
         if felder.get("art") == Freigabezaehler.PERSONENSUCHE:
+            gezaehlt.append("versucht")
             raise DatabaseError("Zähler nicht beschreibbar")
         return schreiben(**felder)
 
@@ -974,6 +999,7 @@ def test_laesst_sich_die_suche_nicht_zaehlen_findet_sie_nicht_statt(
     antwort = _teilen_mit_b(welt, person=welt.bearbeiter_b.user.email)
 
     assert antwort.status_code >= 500, antwort.content
+    assert gezaehlt == ["versucht"], "der Fehler kommt aus der Zählung"
     assert suchen == []
     assert not OrganizationShare.objects.exists()
     assert not Freigabezaehler.objects.exists()

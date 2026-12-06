@@ -553,6 +553,24 @@ def test_rueckfall_wenn_sich_die_anwendung_nicht_anhalten_laesst(
         assert len(_umgeschaltet(aufrufe)) == 2, "der neue Stand läuft wieder"
 
 
+def test_manueller_rueckfall_wenn_sich_die_anwendung_nicht_anhalten_laesst(tmp_path: Path) -> None:
+    """Wie oben für ``rollback <tag>`` (laufender und Ziel-Stand in umgekehrter Rolle): geprüft wird das Ziel."""
+    rc, ausgabe, aufrufe, arbeit = _lauf(tmp_path, "rollback", "dev-uralt", FAKE_STOP_FEHLER="1", FAKE_UNBEKANNTE="2")
+    assert rc == 1, ausgabe
+    assert _tag(arbeit) == "dev-alt"
+    assert "rollback-gesperrt" in _deploy_log(arbeit)
+    assert "mit-image dev-uralt unbekannte-migrationen" in aufrufe
+    assert not any("rueckfall_pruefen" in z for z in aufrufe)
+    assert _umgeschaltet(aufrufe), "der bisherige Stand läuft wieder"
+
+    (tmp_path / "frei").mkdir()
+    rc, ausgabe, _, arbeit = _lauf(
+        tmp_path / "frei", "rollback", "dev-uralt", FAKE_STOP_FEHLER="1", FAKE_UNBEKANNTE="0"
+    )
+    assert rc == 0, ausgabe
+    assert _tag(arbeit) == "dev-uralt"
+
+
 def test_manueller_rueckfall_gesperrt_mit_bewusster_uebersteuerung(tmp_path: Path) -> None:
     rc, ausgabe, aufrufe, arbeit = _lauf(tmp_path, "rollback", "dev-uralt", FAKE_RUECKFALL=BRAUCHT)
 
