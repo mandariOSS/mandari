@@ -1,14 +1,16 @@
 {% extends "work/base_work.html" %}
 {# Mit uns geteilt / Von uns geteilt, bisheriges Erscheinungsbild (Issue #582); Inhalt: partials/organisationen/_mit_uns_geteilt.html #}
 
-{% block page_title %}{% if reiter == "ausgang" %}Von uns geteilt{% else %}Mit uns geteilt{% endif %}{% endblock %}
-{% block header_title %}{% if reiter == "ausgang" %}Von uns geteilt{% else %}Mit uns geteilt{% endif %}{% endblock %}
+{% block page_title %}{% if reiter == "ausgang" %}Von uns geteilt{% elif reiter == "koalitionen" %}Koalitionen{% else %}Mit uns geteilt{% endif %}{% endblock %}
+{% block header_title %}{% if reiter == "ausgang" %}Von uns geteilt{% elif reiter == "koalitionen" %}Koalitionen{% else %}Mit uns geteilt{% endif %}{% endblock %}
 {% block header_subtitle %}
-<p class="work-page-subtitle">{% if reiter == "ausgang" %}Dokumente und Ordner, die {{ organization.name }} mit anderen Organisationen teilt{% else %}Dokumente und Ordner anderer Organisationen zum Lesen{% endif %}</p>
+<p class="work-page-subtitle">{% if reiter == "ausgang" %}Dokumente und Ordner, die {{ organization.name }} mit anderen Organisationen teilt{% elif reiter == "koalitionen" %}Gruppen von Organisationen, die gemeinsam Freigaben empfangen{% else %}Dokumente und Ordner anderer Organisationen zum Lesen{% endif %}</p>
 {% endblock %}
 {% block header_actions %}
 {% if darf_verwalten %}
-{% if reiter == "ausgang" %}<c-ui.button href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}" variant="secondary" size="sm" icon="inbox">Mit uns geteilt</c-ui.button>{% else %}<c-ui.button href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}?reiter=ausgang" variant="secondary" size="sm" icon="send">Von uns geteilt</c-ui.button>{% endif %}
+{% if reiter != "eingang" %}<c-ui.button href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}" variant="secondary" size="sm" icon="inbox">Mit uns geteilt</c-ui.button>{% endif %}
+{% if reiter != "ausgang" %}<c-ui.button href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}?reiter=ausgang" variant="secondary" size="sm" icon="send">Von uns geteilt</c-ui.button>{% endif %}
+{% if reiter != "koalitionen" %}<c-ui.button href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}?reiter=koalitionen" variant="secondary" size="sm" icon="users">Koalitionen</c-ui.button>{% endif %}
 {% endif %}
 {% endblock %}
 

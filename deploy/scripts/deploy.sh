@@ -4,7 +4,8 @@
 #   sh deploy/scripts/deploy.sh plan     <tag>   Images ziehen, migrate --plan, check
 #   sh deploy/scripts/deploy.sh apply    <tag>   Sicherung, Migration, Umschalten, Pruefung, bei Fehlschlag Rueckfall
 #   sh deploy/scripts/deploy.sh verify           nur die Pruefung (Anwendung + Worker) gegen den laufenden Stand
-#   sh deploy/scripts/deploy.sh rollback <tag>   von Hand auf einen frueheren Stand
+#   sh deploy/scripts/deploy.sh rollback <tag>   von Hand auf einen frueheren Stand (gesperrt wie der automatische
+#                                                Rueckfall, siehe unten; bewusst trotzdem: RUECKFALL_TROTZDEM=1)
 #   sh deploy/scripts/deploy.sh migrate          zurueckgehaltene Migrationen gegen den laufenden Stand nachholen
 #
 # Nicht interaktiv, fuer Cron/CI/Betrieb. Alles Installationsspezifische kommt aus der
@@ -45,6 +46,12 @@
 # darf keine Migration offen sein. Ohne diesen Schritt fehlten in 0.14 die Spalten aus
 # common.0017, die nur wegen ihrer Abhaengigkeit von common.0016 (after_deploy) zurueckgehalten
 # wurden, und jeder Zugriff auf die KI-Einstellungen endete mit 500 (Betriebskalender Nr. 508, #1675).
+#
+# Rueckfall gesperrt: Manche Daten liest ein aelteres Image falsch, etwa persoenliche Freigaben (#582, work.0120) als
+# Freigabe an die ganze Organisation. Direkt vor jedem Rueckfall fragt das Skript deshalb das laufende Image
+# (manage.py rueckfall_pruefen), welche Migrationen das Ziel kennen muss, und das Ziel-Image (showmigrations), ob es
+# sie kennt. Wenn nicht, oder wenn sich das nicht pruefen laesst, faellt es nicht zurueck: Der laufende Stand bleibt,
+# Protokoll "rollback-gesperrt", Meldung an NOTIFY_EMAIL, Exit 1. Vorgehen: DEPLOYMENT.md, Abschnitt Rollback.
 set -eu
 # Alles, was das Skript anlegt (Datenbank-Sicherungen, die Zwischenkopie der .env), ist nur für das eigene Konto
 # lesbar: Die Sicherung enthält die ganze Datenbank, die .env alle Schlüssel.
@@ -164,6 +171,80 @@ nachmigrieren() {
   migrieren /tmp/deploy_migrate_nach.log migrate --noinput || return 1
   echo "--- migrate --check"
   run_manage /tmp/deploy_migrate_check.log migrate --check
+}
+
+rueckfall_erlaubt() {
+  # Darf das Image $2 (Ziel) nach dem laufenden Image $1 starten? Das laufende nennt mit rueckfall_pruefen (Exit 3) je
+  # Datenart die Migration, die ein Image kennen muss, um sie richtig zu lesen ("BRAUCHT <app> <migration>"); das Ziel
+  # muss alle kennen. 0 = erlaubt, sonst 1 mit Begruendung. Laesst sich nichts pruefen: nur, wenn das Ziel jede
+  # eingespielte Migration seiner Apps kennt (ziel_kennt_alle_migrationen).
+  laufend="$1"; ziel="$2"
+  pruefung=/tmp/deploy_rueckfall.log
+  echo "--- rueckfall_pruefen ($laufend -> $ziel)"
+  rc=0
+  IMAGE_TAG="$laufend" $DC run --rm --no-deps -T "$APP_SERVICE" python manage.py rueckfall_pruefen < /dev/null > "$pruefung" 2>&1 || rc=$?
+  grep -vE '^\{"ts"' "$pruefung" | tail -20 || true
+  [ "$rc" -ne 0 ] || return 0
+  if grep -q "Unknown command: 'rueckfall_pruefen'" "$pruefung"; then
+    # Ein Stand vor dieser Pruefung kennt auch die Daten nicht, die sie meldet: Er liest sie schon jetzt so wie das Ziel
+    echo "  $laufend kennt rueckfall_pruefen nicht; nichts zu pruefen"
+    return 0
+  fi
+  if [ "$rc" -ne 3 ]; then
+    # Nicht pruefbar (etwa ein Image, das nicht startet): Kennt das Ziel jede eingespielte Migration seiner Apps, gibt
+    # es keine Daten, die es falsch laese (sie braeuchten eine Migration, die es nicht kennt)
+    echo "  Rueckfallpruefung mit $laufend nicht moeglich (Exit $rc, Log $pruefung)"
+    ziel_kennt_alle_migrationen "$ziel"
+    return
+  fi
+  if ! grep -q '^BRAUCHT ' "$pruefung"; then
+    echo "  FEHLER: Exit 3 ohne BRAUCHT-Zeile, nichts pruefbar (Log $pruefung)"
+    return 1
+  fi
+  fehlt=0
+  for app in $(awk '$1 == "BRAUCHT" { print $2 }' "$pruefung" | sort -u); do
+    migrationen=/tmp/deploy_rueckfall_ziel_$app.log
+    if ! IMAGE_TAG="$ziel" $DC run --rm --no-deps -T "$APP_SERVICE" python manage.py showmigrations "$app" < /dev/null > "$migrationen" 2>&1; then
+      echo "  FEHLER: Migrationen von $app in $ziel nicht lesbar (Log $migrationen)"
+      fehlt=1
+      continue
+    fi
+    for migration in $(awk -v app="$app" '$1 == "BRAUCHT" && $2 == app { print $3 }' "$pruefung"); do
+      if grep -Eq "\] $migration\$" "$migrationen"; then
+        echo "  OK   $ziel kennt $app.$migration"
+      else
+        echo "  FAIL $ziel kennt $app.$migration nicht"
+        fehlt=1
+      fi
+    done
+  done
+  [ "$fehlt" -eq 0 ]
+}
+
+# Fuer "manage.py shell -c" im Ziel-Image: Zahl der eingespielten Migrationen seiner Apps, die es nicht kennt
+UNBEKANNTE_MIGRATIONEN_PY='from django.db import connection; from django.db.migrations.loader import MigrationLoader; from django.db.migrations.recorder import MigrationRecorder; l = MigrationLoader(connection, ignore_no_migrations=True); bekannt = set(l.disk_migrations) | {r for m in l.disk_migrations.values() for r in m.replaces}; print("UNBEKANNTE_MIGRATIONEN", len({k for k in MigrationRecorder(connection).applied_migrations() if k[0] in l.migrated_apps} - bekannt))'
+
+ziel_kennt_alle_migrationen() {
+  unbekannt=/tmp/deploy_rueckfall_unbekannt.log
+  if IMAGE_TAG="$1" $DC run --rm --no-deps -T "$APP_SERVICE" python manage.py shell -c "$UNBEKANNTE_MIGRATIONEN_PY" < /dev/null > "$unbekannt" 2>&1 \
+    && grep -qx "UNBEKANNTE_MIGRATIONEN 0" "$unbekannt"; then
+    echo "  OK   $1 kennt alle eingespielten Migrationen"
+    return 0
+  fi
+  echo "  FAIL $1 kennt nicht alle eingespielten Migrationen oder ist nicht pruefbar (Log $unbekannt)"
+  return 1
+}
+
+rueckfall_angehalten_pruefen() {
+  # rueckfall_erlaubt bei angehaltener Anwendung: Waehrend der Pruefung entstehen keine Daten mehr, die das Ziel falsch
+  # laese. Gesperrt: die Anwendung (Stand laut .env) wieder starten, 1
+  $DC stop "$APP_SERVICE" < /dev/null || true
+  if rueckfall_erlaubt "$1" "$2"; then
+    return 0
+  fi
+  $DC up -d --no-deps --wait "$APP_SERVICE" < /dev/null \
+    || echo "WARNUNG: $APP_SERVICE nach der Rueckfallpruefung nicht gesund. Pruefen: $DC logs $APP_SERVICE"
+  return 1
 }
 
 verify() {
@@ -398,8 +479,17 @@ case "$MODE" in
     [ -n "$NEW_TAG" ] || { echo "Tag fehlt"; exit 1; }
     log "Rueckfall $OLD_TAG -> $NEW_TAG"
     START=$(date +%s)
+    ERGEBNIS=rollback-manuell
+    if [ "${RUECKFALL_TROTZDEM:-}" = 1 ]; then
+      log "WARNUNG: RUECKFALL_TROTZDEM=1, Rueckfallpruefung uebergangen. $NEW_TAG liest Daten von $OLD_TAG womoeglich falsch (DEPLOYMENT.md, Abschnitt Rollback)"
+      ERGEBNIS=rollback-manuell-trotz-sperre
+    elif ! rueckfall_angehalten_pruefen "$OLD_TAG" "$NEW_TAG"; then
+      protokoll "$OLD_TAG" "$NEW_TAG" "rollback-gesperrt" "" "$(( $(date +%s) - START ))"
+      log "RUECKFALL GESPERRT: $NEW_TAG wuerde vorhandene Daten falsch lesen oder liess sich nicht pruefen (Log /tmp/deploy_rueckfall*.log), $OLD_TAG laeuft weiter. Erst bereinigen (DEPLOYMENT.md, Abschnitt Rollback), dann erneut; bewusst trotzdem: RUECKFALL_TROTZDEM=1 sh $0 rollback $NEW_TAG"
+      exit 1
+    fi
     switch_to "$NEW_TAG"
-    protokoll "$OLD_TAG" "$NEW_TAG" "rollback-manuell" "" "$(( $(date +%s) - START ))"
+    protokoll "$OLD_TAG" "$NEW_TAG" "$ERGEBNIS" "" "$(( $(date +%s) - START ))"
     verify || true
     ;;
 
@@ -472,7 +562,15 @@ case "$MODE" in
       log "Deploy $NEW_TAG bestanden. Rueckfall: sh $0 rollback $OLD_TAG  (Sicherung $BACKUP)"
     else
       log "PRUEFUNG FEHLGESCHLAGEN ($GRUND) – Rueckfall auf $OLD_TAG"
+      # Direkt vor dem Umschalten, bei angehaltener Anwendung: Liest $OLD_TAG Daten falsch, die es inzwischen gibt
+      # (etwa persoenliche Freigaben, #582), startet es nicht; der neue Stand laeuft weiter
       T1=$(date +%s)
+      if ! rueckfall_angehalten_pruefen "$NEW_TAG" "$OLD_TAG"; then
+        protokoll "$OLD_TAG" "$NEW_TAG" "rollback-gesperrt" "$UNTERBRECHUNG" "$(( $(date +%s) - START ))"
+        log "RUECKFALL GESPERRT: $OLD_TAG wuerde vorhandene Daten falsch lesen oder liess sich nicht pruefen, $NEW_TAG laeuft weiter (ungeprueft). Vorgehen: DEPLOYMENT.md, Abschnitt Rollback"
+        notify "[deploy] Rueckfall gesperrt ($NEW_TAG)" "Deploy $NEW_TAG hat $GRUND nicht bestanden. Der automatische Rueckfall auf $OLD_TAG ist gesperrt: $OLD_TAG wuerde vorhandene Daten falsch lesen, oder das liess sich nicht pruefen (Logs /tmp/deploy_rueckfall*.log). $NEW_TAG laeuft weiter und ist nicht geprueft. Bitte sofort pruefen und nach DEPLOYMENT.md, Abschnitt Rollback, vorgehen. Sicherung: $BACKUP"
+        exit 1
+      fi
       switch_to "$OLD_TAG"
       R=$(warte_auf_live "$T1")
       protokoll "$OLD_TAG" "$NEW_TAG" "rollback-automatisch" "$UNTERBRECHUNG+$R" "$(( $(date +%s) - START ))"

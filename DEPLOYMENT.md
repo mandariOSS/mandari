@@ -341,6 +341,29 @@ sh deploy/scripts/deploy.sh rollback v0.11.0  # bestimmte Version
 ./backup.sh --restore <Sicherungsdatei>       # Daten aus einer Sicherung zurückspielen
 ```
 
+**Rückfall gesperrt** (`manage.py rueckfall_pruefen`): Manche Daten liest ein älteres Image falsch. Direkt vor jedem
+Rückfall halten `deploy.sh` (automatisch nach einer gescheiterten Prüfung und bei `rollback <tag>`) und `update.sh`
+(automatisch und bei `--rollback`) die Anwendung an, damit währenddessen nichts Neues entsteht, und fragen das laufende
+Image, welche Migrationen ein Image kennen muss, um die vorhandenen Daten richtig zu lesen (Ausgabe
+`BRAUCHT <app> <migration>`, Exit 3), und das Ziel-Image mit `showmigrations`, ob es sie kennt. Lässt sich das laufende
+Image nicht fragen (es startet etwa nicht), fällt das Skript nur zurück, wenn das Ziel jede eingespielte Migration
+seiner Apps kennt. Sonst fällt es **nicht** zurück: Die Anwendung startet wieder mit dem laufenden Stand (auch einem
+ungeprüften neuen), `deploy.sh` schreibt `rollback-gesperrt` ins Protokoll und meldet es an `NOTIFY_EMAIL`, beide
+enden mit Exit 1. Nicht geprüft wird ein „Update“ auf eine ältere Version (`deploy.sh apply <älterer tag>`,
+`./update.sh --tag <ältere Version>`): Zurück immer mit `rollback` bzw. `--rollback`. Ist ein Rückfall gesperrt:
+
+1. Den laufenden Stand prüfen (`sh deploy/scripts/deploy.sh verify`, Logs). Lässt sich der Fehler beheben, etwa mit
+   einem korrigierten Image, ist das der bessere Weg.
+2. Muss es doch das ältere Image sein: die gemeldeten Daten mit dem **laufenden** Image bereinigen (siehe die
+   Abschnitte unten je Migration), `docker compose run --rm --no-deps mandari python manage.py rueckfall_pruefen` muss
+   danach mit Exit 0 enden, dann `sh deploy/scripts/deploy.sh rollback <tag>` bzw. `./update.sh --rollback`.
+3. Nur bewusst und mit dem Wissen, dass das ältere Image die Daten falsch liest:
+   `RUECKFALL_TROTZDEM=1 sh deploy/scripts/deploy.sh rollback <tag>` bzw. `RUECKFALL_TROTZDEM=1 ./update.sh --rollback`.
+   `deploy.sh` protokolliert das als `rollback-manuell-trotz-sperre`.
+
+Neue Sperren meldet eine App in `<app>/rueckfall.py` an (`apps.common.rueckfall.sperre`: Migration, Beschreibung ohne
+Personendaten, Zählung).
+
 Zurück auf ein Image vor der Dokumentkette (Migration `insight_core.0059`, Issue #919): **vorher** mit dem
 laufenden Image `docker exec mandari python manage.py dokumentkette zuruecksetzen` ausführen (idempotent, nur
 Zustandsspalten). Ein älteres Image kennt die Zustände `retry`, `fetching` und `refused` nicht; danach stehen sie
@@ -353,6 +376,19 @@ Zurück auf ein Image vor `common.0007`, etwa `v0.11.0` (Issue #604): **vorher**
 `site_name` und `site_description` mit ihren Standardwerten wieder an; ohne sie scheitert in diesen Images jeder Zugriff
 auf die Systemeinstellungen. Der automatische Rückfall von `update.sh` macht das nicht von selbst. Images ab `common.0007`
 brauchen die Spalten nicht.
+
+Zurück auf ein Image ohne persönliche Freigaben und Koalitionen (Migration `work.0120`, Issue #582): Ältere Images
+kennen die Spalte `OrganizationShare.person` nicht und behandeln eine persönliche Freigabe als Freigabe an die ganze
+Organisation: Alle Mitglieder dort mit „Anträge anzeigen“ läsen mit. Solange es persönliche Freigaben gibt, sperren die
+Skripte deshalb jeden Rückfall auf ein solches Image (siehe oben); auf ein Image ab `work.0120` bleibt der Rückfall
+frei. Freigaben an Koalitionen bleiben in älteren Images wirkungslos und sperren nichts. Ist ein Rückfall unvermeidbar,
+mit dem laufenden Image die persönlichen Freigaben beenden (`docker exec mandari python manage.py shell -c "from
+apps.work.motions.models import OrganizationShare; OrganizationShare.objects.filter(person__isnull=False).delete()"`)
+und die Betroffenen informieren. Eine Rückmigration (`migrate work 0119`) hilft nicht: Sie entfernt nur die Spalte, die
+Zeilen blieben als Freigaben an die ganze Organisation stehen. Aus demselben Grund laufen alte und neue Images bei
+diesem Update nicht nebeneinander: Docker Compose tauscht die Anwendung in einem Schritt; in Kubernetes
+(`RollingUpdate`) erst nach abgeschlossenem Rollout persönlich teilen. Ein Rückfall in Kubernetes (`helm rollback`)
+prüft nichts davon: vorher `rueckfall_pruefen` im laufenden Pod.
 
 Zurück auf ein Image vor dem Rückbau der Protokollierung (Migration `common.0016`): Sie hat die Tabellen des früheren
 Moduls `minutes` gelöscht und seine Einträge in `django_migrations` gestrichen. **Nach** dem Rückfall mit dem

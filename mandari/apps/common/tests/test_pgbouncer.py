@@ -192,9 +192,15 @@ class TestSchalter:
         for skript in ("update.sh", "backup.sh", "install.sh", "deploy/scripts/deploy.sh"):
             befehle |= befehle_in_einmalcontainern((wurzel / skript).read_text(encoding="utf-8"))
         # check (Systemprüfung ohne Datenbankprüfungen) startet deploy.sh vor dem Deploy, während die Installation
-        # und damit PgBouncer läuft; es darf über den Pooler gehen
-        assert befehle == {"safemigrate", "events_after_restore", "migrate", "check"}, "neu: direkt verbinden?"
-        assert befehle - {"check"} <= set(einstellungen.DB_DIRECT_COMMANDS)
+        # und damit PgBouncer läuft; es darf über den Pooler gehen. Ebenso die Rückfallsperre (#582): rueckfall_pruefen
+        # (laufendes Image) sowie showmigrations und shell -c (Ziel-Image, dessen Einstellungen das Skript nicht
+        # bestimmt) laufen nur vor einem Rückfall aus einer laufenden Installation, bei angehaltener Anwendung, aber
+        # laufendem PgBouncer; sie lesen nur. Ist die Prüfung nicht möglich, gilt die strengere Regel der Skripte.
+        ueber_den_pooler = {"check", "rueckfall_pruefen", "showmigrations", "shell"}
+        assert befehle == {"safemigrate", "events_after_restore", "migrate"} | ueber_den_pooler, (
+            "neu: direkt verbinden?"
+        )
+        assert befehle - ueber_den_pooler <= set(einstellungen.DB_DIRECT_COMMANDS)
 
     @pytest.mark.parametrize("befehl", ["migrate", "safemigrate"])
     def test_sperrgrenze_fuer_migrationen(self, befehl: str) -> None:

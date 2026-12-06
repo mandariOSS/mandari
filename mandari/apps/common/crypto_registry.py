@@ -430,6 +430,7 @@ ENCRYPTED_FIELDS += (
     *_text("work.SupportTicketAttachment", "filename", paths=("ticket__organization",)),
     *_text("work.TaskAttachment", "filename", paths=("task__organization",)),
     *_text("work.DocumentFolder", "name", paths=_ORG),
+    *_text("work.Koalition", "name", paths=_ORG),
     *_text("work.FactionMeetingException", "created_by_name", paths=("schedule__organization",)),
     *_text("work.FactionStandardAgendaItem", "title", paths=_ORG),
     *_text("work.Motion", "tags", paths=_ORG, form=Speicherform.JSON),

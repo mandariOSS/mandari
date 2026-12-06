@@ -1,0 +1,79 @@
+{% comment %}
+Reiter „Koalitionen“ unter „Freigaben anderer Organisationen“ (Issue #582, Teil 3), gemeinsam für beide
+Erscheinungsbilder; nur wer Freigaben verwaltet (organisationsfreigaben.verwaltet). Offene Einladungen annehmen oder
+ablehnen, Koalitionen der Organisation mit Mitgliedern, einladen, umbenennen, austreten, neue gründen. Schreibwege über
+die Befehle work.coalition.* (MitUnsGeteiltView.post). Kontext: koalitionen, einladungen.
+{% endcomment %}
+<div class="max-w-3xl">
+    {% if einladungen %}
+    <c-rahmen.abschnitt titel="Einladungen" titel_id="einladungen-titel">
+        <ul class="mt-2 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800" data-testid="koalition-einladungen">
+            {% for einladung in einladungen %}
+            <li class="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
+                <div class="flex-1 min-w-[14rem]">
+                    <p class="text-sm font-medium text-gray-900 dark:text-white">{{ einladung.koalition.name }}</p>
+                    <c-form.hinweis>Eingeladen{% if einladung.eingeladen_von %} von {{ einladung.eingeladen_von.name }}{% endif %} am {{ einladung.created_at|date:"d.m.Y" }}. Nach dem Beitritt erreicht Ihre Organisation, was mit der Koalition geteilt ist, und alle Organisationen der Koalition sehen, was Sie mit ihr teilen.</c-form.hinweis>
+                </div>
+                <form method="post" class="flex items-center gap-2">
+                    {% csrf_token %}
+                    <input type="hidden" name="coalition" value="{{ einladung.koalition_id }}">
+                    <c-ui.button type="submit" name="aktion" value="koalition_beitreten" size="sm" icon="check">Beitreten</c-ui.button>
+                    <c-ui.button type="submit" name="aktion" value="koalition_ablehnen" variant="ghost" size="sm" icon="x">Ablehnen</c-ui.button>
+                </form>
+            </li>
+            {% endfor %}
+        </ul>
+    </c-rahmen.abschnitt>
+    {% endif %}
+
+    <c-rahmen.abschnitt titel="Koalitionen von {{ organization.name }}" titel_id="koalitionen-titel" class="{% if einladungen %}mt-8{% endif %}">
+        <c-rahmen.satz eng>Eine Koalition ist eine Gruppe von Organisationen, die gemeinsam Freigaben empfangen. Jede Organisation darin lädt weitere ein, benennt um und kann austreten. Wer austritt, verliert sofort den Zugriff auf das, was mit der Koalition geteilt ist; die eigenen Freigaben an die Koalition enden.</c-rahmen.satz>
+        {% if koalitionen %}
+        <ul class="mt-4 space-y-6" data-testid="koalitionen">
+            {% for eintrag in koalitionen %}
+            <li class="border-t border-gray-200 dark:border-gray-800 pt-4">
+                <p class="text-sm font-medium text-gray-900 dark:text-white">{{ eintrag.koalition.name }}</p>
+                <ul class="mt-1 text-[0.8125rem] text-gray-600 dark:text-gray-400">
+                    {% for mitglied in eintrag.mitglieder %}
+                    <li>{{ mitglied.organization.name }}{% if mitglied.status == "eingeladen" %} (eingeladen){% elif mitglied.beigetreten_am %} (seit {{ mitglied.beigetreten_am|date:"d.m.Y" }}){% endif %}</li>
+                    {% endfor %}
+                </ul>
+                <div class="mt-3 flex flex-wrap items-end gap-x-6 gap-y-3">
+                    <form method="post" class="flex items-end gap-2">
+                        {% csrf_token %}
+                        <input type="hidden" name="aktion" value="koalition_einladen">
+                        <input type="hidden" name="coalition" value="{{ eintrag.koalition.id }}">
+                        <c-form.field name="short_name" id="einladen-{{ eintrag.koalition.id }}" label="Organisation einladen (Kurzname)" maxlength="100" autocomplete="off" dicht class="w-56" />
+                        <c-ui.button type="submit" variant="secondary" size="sm" icon="user-plus">Einladen</c-ui.button>
+                    </form>
+                    <form method="post" class="flex items-end gap-2">
+                        {% csrf_token %}
+                        <input type="hidden" name="aktion" value="koalition_umbenennen">
+                        <input type="hidden" name="coalition" value="{{ eintrag.koalition.id }}">
+                        <c-form.field name="name" id="name-{{ eintrag.koalition.id }}" label="Neuer Name" maxlength="200" value="{{ eintrag.koalition.name }}" dicht class="w-56" />
+                        <c-ui.button type="submit" variant="secondary" size="sm">Umbenennen</c-ui.button>
+                    </form>
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="aktion" value="koalition_austreten">
+                        <input type="hidden" name="coalition" value="{{ eintrag.koalition.id }}">
+                        <c-ui.button type="submit" variant="ghost" size="sm" icon="log-out" class="text-red-700 dark:text-red-400">Austreten<span class="sr-only">: {{ eintrag.koalition.name }}</span></c-ui.button>
+                    </form>
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <c-rahmen.satz data-testid="koalitionen-leer">{{ organization.name }} gehört noch keiner Koalition an.</c-rahmen.satz>
+        {% endif %}
+    </c-rahmen.abschnitt>
+
+    <c-rahmen.abschnitt titel="Koalition gründen" titel_id="gruenden-titel" class="mt-8">
+        <c-form.reihe method="post" data-testid="koalition-gruenden">
+            {% csrf_token %}
+            <input type="hidden" name="aktion" value="koalition_gruenden">
+            <c-form.field name="name" id="koalition-name" label="Name" maxlength="200" placeholder="etwa „Ampel im Rat“" dicht class="w-72" />
+            <c-ui.button type="submit" size="sm" icon="plus">Gründen</c-ui.button>
+        </c-form.reihe>
+    </c-rahmen.abschnitt>
+</div>

@@ -41,6 +41,13 @@ text = """Wird eine Sitzung live übertragen, finden Sie auf ihrer Seite in der 
 datum = 2026-12-06
 version = ""
 bereich = "dokumente"
+titel = "Teilen mit einzelnen Personen anderer Organisationen und mit Koalitionen."
+text = """Beim Teilen mit einer anderen Organisation können Sie jetzt die E-Mail-Adresse einer Person dort angeben; dann sieht nur diese Person das Dokument. Unter „Freigaben anderer Organisationen“ gründen Sie im Reiter „Koalitionen“ eine Koalition mit anderen Organisationen und teilen danach mit allen auf einmal. Wer austritt, verliert den Zugriff sofort."""
+
+[[eintrag]]
+datum = 2026-12-06
+version = ""
+bereich = "dokumente"
 titel = "Andere Organisationen können geteilte Dokumente kommentieren und bearbeiten."
 text = """Beim Teilen mit einer anderen Organisation wählen Sie jetzt Lesen, Kommentieren oder Bearbeiten und können die Stufe später ändern. Die andere Organisation öffnet das Dokument dann im Editor, Ihre Kommentare von vor der Freigabe sieht sie nicht. Entziehen Sie die Freigabe, endet auch eine laufende Bearbeitung sofort."""
 

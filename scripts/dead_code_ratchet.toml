@@ -66,6 +66,7 @@ dekoratoren = [
     "@event.listens_for",   # SQLAlchemy
     "@befehl",              # Befehlsschicht (apps/<modul>/befehle): Fachfunktion, der Dispatcher ruft sie
     "@pruefung",            # Prüfungen von manage.py doctor (apps/common/doctor): die Registrierung ruft sie
+    "@sperre",              # Rückfallsperren von manage.py rueckfall_pruefen (apps/common/rueckfall): ebenso
 ]
 # Namen, die eine Basisklasse oder das Framework aufruft, nie unser eigener Code.
 namen = [

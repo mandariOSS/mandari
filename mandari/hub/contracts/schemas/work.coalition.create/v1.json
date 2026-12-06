@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.coalition.create:v1",
+  "title": "Koalition gründen",
+  "description": "Gründet eine Koalition, eine Gruppe von Organisationen, die gemeinsam Freigaben empfangen (Issue #582). Die eigene Organisation ist ihr erstes Mitglied und pflegt sie; weitere lädt jedes Mitglied ein. Recht in der Organisation: Dokumente teilen und Gastzugänge und Freigaben verwalten (eines allein reicht nicht); nur die Person selbst, keine Anwendung in ihrem Namen. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "name": {
+      "title": "Name",
+      "description": "Name der Koalition, etwa „Ampel im Rat“; verschlüsselt gespeichert.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    }
+  },
+  "examples": [
+    {
+      "name": "Ampel im Rat"
+    }
+  ]
+}

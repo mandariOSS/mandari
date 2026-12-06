@@ -68,6 +68,9 @@ PERSOENLICH = {
     "MemberChangeRequest.requester",
     "Notification.recipient",
     "NotificationPreference.membership",
+    # Freigabe nur für eine Person einer anderen Organisation (Issue #582): endet mit ihrer Mitgliedschaft. SET_NULL
+    # machte daraus eine Freigabe an die ganze Organisation.
+    "OrganizationShare.person",
     "TaskShare.membership",
     # Einladung zu einem Termin im Kalender samt Antwort (Issue #1489): wie die Freigabe einer Aufgabe der Zugang
     # der Person zum Termin; der Termin selbst bleibt (Termin.created_by ist SET_NULL)

@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 #: Platzhalter im Export für Inhalte, an denen die Person beteiligt war, die sie heute aber nicht mehr sehen darf
 NO_ACCESS_TASK = "[Aufgabe, auf die kein Zugriff mehr besteht]"
 NO_ACCESS_DOCUMENT = "[Dokument, auf das kein Zugriff mehr besteht]"
+NO_ACCESS_FOLDER = "[Ordner, auf den kein Zugriff mehr besteht]"
 NO_ACCESS_ITEM = "[nichtöffentlicher Tagesordnungspunkt]"
 NO_ACCESS_MEETING = "[Sitzung, die nicht mehr sichtbar ist]"
 #: Ende-zu-Ende verschlüsselter Kommentar (Issue #1697): lesbar nur im Browser der Mitglieder
@@ -301,8 +302,19 @@ VERMERKE: tuple[Vermerk, ...] = (
         "Mit einer anderen Organisation geteilt",
         "organization",
         "created_at",
-        lambda o: f"{o.motion.title if o.motion_id else o.folder.name} an {o.recipient.name}",
-        select=("motion", "folder", "recipient"),
+        lambda o: f"{o.motion.title if o.motion_id else o.folder.name} an {o.empfaenger_name}",
+        select=("motion", "folder", "recipient", "person__user", "koalition"),
+    ),
+    Vermerk(
+        "OrganizationShare.person",
+        "Dokumente",
+        "Von einer anderen Organisation für Sie freigegeben",
+        "recipient",
+        "created_at",
+        lambda o: (
+            f"{o.motion.title if o.motion_id else o.folder.name} von {o.organization.name} ({o.get_level_display()})"
+        ),
+        select=("motion", "folder", "organization"),
     ),
     Vermerk(
         "DocumentFolder.created_by", "Dokumente", "Ordner angelegt", "organization", "created_at", lambda o: o.name
@@ -1509,10 +1521,30 @@ class DsgvoExportService:
         may_see_tasks = membership.has_permission("tasks.view")
         mit_zustaendig_ids = _mit_zustaendig_ids(membership, organization)
         access: dict[tuple[str, Any], bool] = {}
+        #: Ordner anderer Organisationen, die die Person heute öffnet (geladen beim ersten fremden Ordner)
+        fremde_ordner: set[Any] | None = None
+
+        def ordner_offen(folder_id: Any) -> bool:
+            nonlocal fremde_ordner
+            if fremde_ordner is None:
+                from apps.work.motions.organisationsfreigaben import geteilte_ordner
+
+                fremde_ordner = set(geteilte_ordner(membership))
+            return folder_id in fremde_ordner
 
         def no_access(vermerk: Vermerk, obj: Any) -> str:
-            """Platzhalter, wenn der Vermerk an einem Dokument oder einer Aufgabe ohne Zugriff hängt, sonst ``""``."""
+            """
+            Platzhalter, wenn der Vermerk an einem Dokument oder einer Aufgabe ohne Zugriff hängt, sonst ``""``. Ein
+            Ordner einer anderen Organisation (persönliche Freigabe, Issue #582) zählt nur, solange die Person ihn über
+            eine wirksame Freigabe öffnet (``geteilte_ordner``: nicht abgelaufen, „Anträge anzeigen“).
+            """
             if "motion" in vermerk.select:
+                if obj.motion_id is None:
+                    # Vermerk mit optionalem Dokument (Freigabe eines Ordners an eine Organisation, Issue #582)
+                    folder = getattr(obj, "folder", None)
+                    if folder is None or folder.organization_id == organization.pk:
+                        return ""
+                    return "" if ordner_offen(folder.pk) else NO_ACCESS_FOLDER
                 key = ("motion", obj.motion_id)
                 if key not in access:
                     access[key] = obj.motion.can_access(membership)

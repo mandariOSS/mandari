@@ -85,6 +85,10 @@ EIGENES: Final = "eigenes"
 MANDANT_UNBEKANNT: Final = "Die Organisation ist nicht bekannt oder deaktiviert."
 KEIN_ZUGANG: Final = "Diese Anmeldung hat keinen Zugang zu dieser Organisation."
 KEIN_RECHT: Final = "Für diese Aktion fehlt das Recht in dieser Organisation."
+PROTOKOLL_GESCHEITERT: Final = (
+    "Die Änderung ließ sich nicht im Prüfprotokoll aller beteiligten Organisationen festhalten und ist deshalb nicht "
+    "gespeichert. Bitte versuchen Sie es erneut."
+)
 
 
 @dataclass(frozen=True)
@@ -137,6 +141,20 @@ class Kontext:
         Nennt die Mitgliedschaft, den Weg (Oberfläche oder Schnittstelle, dann mit Anwendung) und ``angaben``, nie
         Inhalte von Dokumenten. ``beschreibung`` ersetzt die Beschreibung des Objekts (etwa ohne Titel).
         """
+        self._eintrag(aktion, objekt, beschreibung, angaben, pflicht=False)
+
+    def pflichteintrag(self, aktion: str, objekt: Any, *, beschreibung: str | None = None, **angaben: Any) -> None:
+        """
+        Wie ``protokoll``, aber scheitert der Eintrag, schreibt der Befehl nichts fest (409,
+        ``ProtokollGescheitertError``): für Befehle, die auch in die Protokolle anderer Organisationen schreiben oder dort
+        einen Vermerk über die eigene hinterlassen (Freigaben an Organisationen, Koalitionen), sonst fehlte gerade der
+        eigene Eintrag still.
+        """
+        self._eintrag(aktion, objekt, beschreibung, angaben, pflicht=True)
+
+    def _eintrag(
+        self, aktion: str, objekt: Any, beschreibung: str | None, angaben: dict[str, Any], *, pflicht: bool
+    ) -> None:
         from apps.work.faction import audit
 
         audit.log_event(
@@ -146,6 +164,7 @@ class Kontext:
             membership=self.membership,
             changes={**angaben, **current_channel().audit_details()},
             object_repr=beschreibung,
+            pflicht=pflicht,
         )
 
     def quittung(self, objekt: Any, **daten: Any) -> HandlerResult:
@@ -210,7 +229,12 @@ def befehl(
             )
             # Auch Einträge, die Dienste ohne ausdrückliche Mitgliedschaft schreiben, nennen die Person des Befehls
             with audit.im_befehl(kontext.membership):
-                return fachfunktion(kontext)
+                try:
+                    return fachfunktion(kontext)
+                except audit.ProtokollGescheitertError:
+                    # Ein Spiegel im Prüfprotokoll einer anderen Organisation fehlt: nichts festschreiben (die
+                    # Transaktion des Befehls rollt zurück), statt ihn still zu verlieren (Issue #582)
+                    raise CommandError.of(409, "konflikt", PROTOKOLL_GESCHEITERT) from None
 
         command_handler(name, version, exposure=FREIGABE)(handler)
         return fachfunktion
@@ -375,6 +399,7 @@ def register() -> None:
         email_versand,
         fraktion_einstellungen,
         fraktionssitzungen,
+        koalitionen,
         laufende_sitzung,
         mitglieder,
         nichtoeffentliche_unterlagen,

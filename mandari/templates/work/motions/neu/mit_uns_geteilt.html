@@ -1,17 +1,18 @@
 {% extends "work/base_work.html" %}
 {# Mit uns geteilt / Von uns geteilt, neues Erscheinungsbild (Issue #582); Inhalt: partials/organisationen/_mit_uns_geteilt.html #}
 
-{% block page_title %}{% if reiter == "ausgang" %}Von uns geteilt{% else %}Mit uns geteilt{% endif %}{% endblock %}
+{% block page_title %}{% if reiter == "ausgang" %}Von uns geteilt{% elif reiter == "koalitionen" %}Koalitionen{% else %}Mit uns geteilt{% endif %}{% endblock %}
 {% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Freigaben anderer Organisationen" dicht
-    text="{% if reiter == 'ausgang' %}Was {{ organization.name }} mit anderen Organisationen teilt. Entzogene Freigaben wirken sofort.{% else %}Dokumente und Ordner, die andere Organisationen mit {{ organization.name }} zum Lesen teilen.{% endif %}" />
+    text="{% if reiter == 'ausgang' %}Was {{ organization.name }} mit anderen Organisationen teilt. Entzogene Freigaben wirken sofort.{% elif reiter == 'koalitionen' %}Gruppen von Organisationen, die gemeinsam Freigaben empfangen.{% else %}Dokumente und Ordner, die andere Organisationen mit {{ organization.name }} zum Lesen teilen.{% endif %}" />
 {% if darf_verwalten %}
 <div class="max-w-insight mx-auto px-4 sm:px-8">
     <c-rahmen.reiter label="Freigaben anderer Organisationen">
         <c-rahmen.reiter-link href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}" aktiv="{% if reiter == 'eingang' %}1{% endif %}">Mit uns geteilt</c-rahmen.reiter-link>
         <c-rahmen.reiter-link href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}?reiter=ausgang" aktiv="{% if reiter == 'ausgang' %}1{% endif %}">Von uns geteilt</c-rahmen.reiter-link>
+        <c-rahmen.reiter-link href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}?reiter=koalitionen" aktiv="{% if reiter == 'koalitionen' %}1{% endif %}">Koalitionen</c-rahmen.reiter-link>
     </c-rahmen.reiter>
 </div>
 {% endif %}

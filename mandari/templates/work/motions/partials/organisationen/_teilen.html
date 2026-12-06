@@ -2,8 +2,10 @@
 {% comment %}
 Inhalt der Seite „Mit anderen Organisationen teilen“ (Issue #582), gemeinsam für beide Erscheinungsbilder: bestehende
 Freigaben mit Stufe ändern und „Entziehen“, darunter Suche in der eigenen Partei und Kurzname für andere Organisationen,
-Stufe Lesen, Kommentieren oder Bearbeiten (Teil 2 von #582). Schreibwege über
-die Befehle work.organization_share.create und .revoke (TeilenMitOrganisationenView). Kontext siehe dort.
+Stufe Lesen, Kommentieren oder Bearbeiten (Teil 2 von #582), wahlweise nur für eine Person dort oder an eine Koalition
+(Teil 3 von #582). Schreibwege über
+die Befehle work.organization_share.create und .revoke (TeilenMitOrganisationenView). Kontext siehe dort; „formular“ hält
+nach einer Ablehnung die Eingaben (FORMULAR_LEER als Vorgabe), „Keine“ hebt die Wahl eines Treffers wieder auf.
 {% endcomment %}
 <div class="max-w-3xl">
     <c-rahmen.abschnitt titel="Geteilt mit" titel_id="geteilt-mit-titel">
@@ -12,10 +14,11 @@ die Befehle work.organization_share.create und .revoke (TeilenMitOrganisationenV
             {% for freigabe in freigaben %}
             <li class="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
                 <div class="flex-1 min-w-[14rem]">
-                    <p class="text-sm font-medium text-gray-900 dark:text-white">{{ freigabe.recipient.name }}</p>
+                    <p class="text-sm font-medium text-gray-900 dark:text-white">{{ freigabe.empfaenger_name }}</p>
                     {% include "work/motions/partials/organisationen/_stand.html" %}
                 </div>
                 {# Stufe ändern: derselbe Befehl wie beim Teilen, eine niedrigere Stufe gilt sofort, auch in offenen Bearbeitungen #}
+                {% if darf_hinzufuegen %}
                 <form method="post" action="{{ adresse }}" class="flex items-end gap-2" data-testid="stufe-aendern">
                     {% csrf_token %}
                     <input type="hidden" name="aktion" value="stufe">
@@ -25,6 +28,7 @@ die Befehle work.organization_share.create und .revoke (TeilenMitOrganisationenV
                     </c-form.select>
                     <c-ui.button type="submit" variant="secondary" size="sm">Ändern</c-ui.button>
                 </form>
+                {% endif %}
                 {% include "work/motions/partials/organisationen/_entziehen.html" %}
             </li>
             {% endfor %}
@@ -34,6 +38,9 @@ die Befehle work.organization_share.create und .revoke (TeilenMitOrganisationenV
         {% endif %}
     </c-rahmen.abschnitt>
 
+    {% if not darf_hinzufuegen %}
+    <c-rahmen.satz class="mt-8" data-testid="ohne-anzeigerecht">Einen Ordner mit anderen Organisationen teilen kann nur, wer auch „Anträge anzeigen“ darf. Bestehende Freigaben können Sie entziehen.</c-rahmen.satz>
+    {% else %}
     <c-rahmen.abschnitt titel="Organisation hinzufügen" titel_id="hinzufuegen-titel" class="mt-8">
         <c-rahmen.satz eng>Mitglieder der Organisation öffnen {% if ziel_ordner %}die Dokumente des Ordners{% else %}das Dokument{% endif %} in ihrem Arbeitsbereich, mit der gewählten Stufe, aber nie mit mehr, als ihre eigene Rolle dort erlaubt. Verwalten, Status, Anhänge und Freigaben bleiben bei Ihnen. Gäste der Organisation sehen nichts.</c-rahmen.satz>
         {% if mit_partei %}
@@ -47,34 +54,51 @@ die Befehle work.organization_share.create und .revoke (TeilenMitOrganisationenV
             {% csrf_token %}
             <input type="hidden" name="aktion" value="anlegen">
             {% if suche %}
+            <input type="hidden" name="q" value="{{ suche }}">
             <fieldset>
                 <legend class="text-sm font-medium text-gray-900 dark:text-white">Treffer in Ihrer Partei</legend>
                 {% if suche_zu_kurz %}
                 <c-rahmen.satz eng>Bitte mindestens drei Zeichen eingeben.</c-rahmen.satz>
                 {% elif treffer %}
-                <ul class="mt-2 space-y-1.5">
+                <ul class="mt-2 space-y-1.5" data-testid="treffer">
                     {% for org in treffer %}
                     <li>
                         <label class="flex items-center gap-2 text-sm text-gray-800 dark:text-gray-200 cursor-pointer">
-                            <input type="radio" name="organization" value="{{ org.id }}" {% if forloop.first and treffer|length == 1 %}checked{% endif %} class="text-primary-600 focus:ring-primary-500">
+                            <input type="radio" name="organization" value="{{ org.id }}" {% if formular_gesendet %}{% if formular.organization == org.id|stringformat:"s" %}checked{% endif %}{% elif forloop.first and treffer|length == 1 and not koalitionen %}checked{% endif %} class="text-primary-600 focus:ring-primary-500">
                             <span>{{ org.name }}</span>
                         </label>
                     </li>
                     {% endfor %}
+                    {# Wahl aufheben, etwa um stattdessen einen Kurznamen oder eine Koalition zu nehmen #}
+                    <li>
+                        <label class="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400 cursor-pointer">
+                            <input type="radio" name="organization" value="" {% if formular_gesendet and not formular.organization %}checked{% endif %} class="text-primary-600 focus:ring-primary-500" data-testid="treffer-keine">
+                            <span>Keine (Kurzname oder Koalition)</span>
+                        </label>
+                    </li>
                 </ul>
                 {% else %}
                 <c-rahmen.satz eng>Keine Organisation Ihrer Partei zu „{{ suche }}“.</c-rahmen.satz>
                 {% endif %}
             </fieldset>
             {% endif %}
-            <c-form.field name="short_name" id="kurzname" label="{% if suche and treffer %}Oder Kurzname{% else %}Kurzname{% endif %} einer anderen Organisation" maxlength="100" autocomplete="off" dicht class="max-w-sm"
+            <c-form.field name="short_name" id="kurzname" value="{{ formular.short_name }}" label="{% if suche and treffer %}Oder Kurzname{% else %}Kurzname{% endif %} einer anderen Organisation" maxlength="100" autocomplete="off" dicht class="max-w-sm"
                           help="Wie in deren Adresse /work/kurzname/. Für Organisationen außerhalb Ihrer Partei, etwa einen Koalitionspartner." />
+            <c-form.field name="person" id="person" type="email" value="{{ formular.person }}" label="Nur für eine Person dort (optional)" maxlength="254" autocomplete="off" dicht class="max-w-sm"
+                          help="E-Mail-Adresse eines Mitglieds dieser Organisation. Dann sieht nur diese Person die Freigabe, nicht die übrige Organisation." />
+            {% if koalitionen %}
+            <c-form.select name="coalition" id="koalition" label="Oder an eine Koalition Ihrer Organisation" dicht class="max-w-sm" data-testid="koalition-waehlen">
+                <option value="">Keine</option>
+                {% for koalition in koalitionen %}<option value="{{ koalition.id }}"{% if formular.coalition == koalition.id|stringformat:"s" %} selected{% endif %}>{{ koalition.name }}</option>{% endfor %}
+            </c-form.select>
+            <c-rahmen.satz eng>Eine Freigabe an eine Koalition erreicht alle Organisationen, die ihr gerade angehören, auch später beitretende. Wer austritt, verliert den Zugriff sofort.</c-rahmen.satz>
+            {% endif %}
             <fieldset data-testid="stufe-waehlen">
                 <legend class="text-sm font-medium text-gray-900 dark:text-white">Stufe</legend>
                 <div class="mt-2 space-y-1.5">
                     {% for wert, bezeichnung, erklaerung in stufen_erklaert %}
                     <label class="flex items-start gap-2 text-sm text-gray-800 dark:text-gray-200 cursor-pointer">
-                        <input type="radio" name="level" value="{{ wert }}" {% if forloop.first %}checked{% endif %} class="mt-0.5 text-primary-600 focus:ring-primary-500">
+                        <input type="radio" name="level" value="{{ wert }}" {% if wert == formular.level %}checked{% endif %} class="mt-0.5 text-primary-600 focus:ring-primary-500">
                         <span><span class="font-medium">{{ bezeichnung }}</span> <span class="text-gray-600 dark:text-gray-400">– {{ erklaerung }}</span></span>
                     </label>
                     {% endfor %}
@@ -84,14 +108,15 @@ die Befehle work.organization_share.create und .revoke (TeilenMitOrganisationenV
                 {% endif %}
             </fieldset>
             <div class="flex flex-wrap items-end gap-x-8 gap-y-3">
-                <c-form.field name="expires_on" id="gilt-bis" type="date" label="Gilt bis (optional)" dicht />
-                <c-form.checkbox name="allow_download" id="herunterladen" value="1" checked dicht class="min-h-9" label="Herunterladen erlauben (PDF, Word, Anhänge)" />
+                <c-form.field name="expires_on" id="gilt-bis" type="date" value="{{ formular.expires_on }}" label="Gilt bis (optional)" dicht />
+                <c-form.checkbox name="allow_download" id="herunterladen" value="1" checked="{% if formular.allow_download %}1{% endif %}" dicht class="min-h-9" label="Herunterladen erlauben (PDF, Word, Anhänge)" />
             </div>
             {% if ziel_dokument and ziel_dokument.visibility == "private" %}
-            <c-form.checkbox name="make_shared" id="auf-geteilt" value="1" dicht data-testid="auf-geteilt"
+            <c-form.checkbox name="make_shared" id="auf-geteilt" value="1" checked="{% if formular.make_shared %}1{% endif %}" dicht data-testid="auf-geteilt"
                              label="Das Dokument ist privat. Beim Teilen auf „Geteilt“ stellen: Dann lesen auch Gäste und Organisationen mit, für die Sie einen Ordner darüber freigegeben haben." />
             {% endif %}
             <c-ui.button type="submit" size="sm" icon="share-2">Teilen</c-ui.button>
         </form>
     </c-rahmen.abschnitt>
+    {% endif %}
 </div>

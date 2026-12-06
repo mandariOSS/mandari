@@ -3,5 +3,5 @@
     {% csrf_token %}
     <input type="hidden" name="aktion" value="entziehen">
     <input type="hidden" name="share" value="{{ freigabe.id }}">
-    <c-ui.button type="submit" variant="ghost" size="sm" icon="x" class="text-red-700 dark:text-red-400">Entziehen<span class="sr-only">: {{ freigabe.recipient.name }}</span></c-ui.button>
+    <c-ui.button type="submit" variant="ghost" size="sm" icon="x" class="text-red-700 dark:text-red-400">Entziehen<span class="sr-only">: {{ freigabe.empfaenger_name }}</span></c-ui.button>
 </form>

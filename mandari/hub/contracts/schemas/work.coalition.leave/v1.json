@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.coalition.leave:v1",
+  "title": "Aus einer Koalition austreten",
+  "description": "Die eigene Organisation tritt aus einer Koalition aus oder lehnt eine Einladung ab (Issue #582). Ihre Freigaben an die Koalition enden, ihr Zugriff auf die Freigaben der anderen sofort, auch in offenen Bearbeitungen. Pflegte sie die Koalition, übernimmt unter den aktiven (nicht gesperrten) Mitgliedern das, das am längsten dabei ist; gibt es kein aktives, das dienstälteste gesperrte. Ohne Mitglieder endet die Koalition. Mit action prüft der Befehl unter der Sperre, ob die Organisation noch Mitglied (leave) bzw. noch eingeladen (decline) ist, und ändert sonst nichts (422). Recht in der Organisation: Dokumente teilen und Gastzugänge und Freigaben verwalten (eines allein reicht nicht); nur die Person selbst, keine Anwendung in ihrem Namen. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "coalition"
+  ],
+  "properties": {
+    "coalition": {
+      "title": "Koalition",
+      "description": "Kennung der Koalition.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "action": {
+      "title": "Aktion",
+      "description": "leave: austreten, nur als Mitglied. decline: Einladung ablehnen, nur solange sie offen ist. Ohne Angabe wie bisher: austreten oder ablehnen, was gerade zutrifft.",
+      "type": "string",
+      "enum": [
+        "leave",
+        "decline"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "coalition": "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f"
+    },
+    {
+      "coalition": "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f",
+      "action": "decline"
+    }
+  ]
+}

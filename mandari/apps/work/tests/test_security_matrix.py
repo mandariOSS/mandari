@@ -86,6 +86,8 @@ from apps.work.meetings.models import AgendaItemNote, FileAnnotation
 from apps.work.motions.models import (
     DocumentFolder,
     FolderGuestShare,
+    Koalition,
+    KoalitionMitglied,
     Motion,
     MotionApproval,
     MotionChecklistItem,
@@ -496,6 +498,38 @@ CASES: list[Case] = [
         foreign={"freigabe": {"share": "{a_org_share}"}},
     ),
     Case("organisationsfreigaben", "entfernen", data={"aktion": "entfernen", "share": "{incoming_share}"}),
+    # Koalitionen (Issue #582, Teil 3): Wer nicht dabei ist, ändert nichts an einer fremden Koalition
+    Case("organisationsfreigaben", "koalition_gruenden", data={"aktion": "koalition_gruenden", "name": "Matrix-Ampel"}),
+    Case(
+        "organisationsfreigaben",
+        "koalition_einladen",
+        data={"aktion": "koalition_einladen", "coalition": "{koalition}", "short_name": "matrix-unbekannt"},
+        foreign={"koalition": {"coalition": "{a_koalition}"}},
+    ),
+    Case(
+        "organisationsfreigaben",
+        "koalition_beitreten",
+        data={"aktion": "koalition_beitreten", "coalition": "{koalition}"},
+        foreign={"koalition": {"coalition": "{a_koalition}"}},
+    ),
+    Case(
+        "organisationsfreigaben",
+        "koalition_austreten",
+        data={"aktion": "koalition_austreten", "coalition": "{koalition}"},
+        foreign={"koalition": {"coalition": "{a_koalition}"}},
+    ),
+    Case(
+        "organisationsfreigaben",
+        "koalition_ablehnen",
+        data={"aktion": "koalition_ablehnen", "coalition": "{koalition}"},
+        foreign={"koalition": {"coalition": "{a_koalition}"}},
+    ),
+    Case(
+        "organisationsfreigaben",
+        "koalition_umbenennen",
+        data={"aktion": "koalition_umbenennen", "coalition": "{koalition}", "name": "Matrix-Kenia"},
+        foreign={"koalition": {"coalition": "{a_koalition}"}},
+    ),
     Case("document_share_remove", path={"share_id": "share"}),
     Case("document_share_download", path={"share_id": "share"}, data={"allow_download": "0"}),
     Case("document_status", path=MOTION, data={"status": "internal_review"}),
@@ -1642,6 +1676,12 @@ def world(django_db_setup: None, django_db_blocker: Any, tmp_path_factory: pytes
             )
             eigene_ids["org_share"] = str(freigabe.pk)
             andere_ids["incoming_share"] = str(freigabe.pk)
+            # Koalition, der nur die eigene Organisation angehört (Issue #582, Teil 3)
+            koalition = Koalition.objects.create(organization=eigene, name=f"Matrix-Koalition {eigene.name}")
+            KoalitionMitglied.objects.create(
+                koalition=koalition, organization=eigene, status=KoalitionMitglied.AKTIV, beigetreten_am=timezone.now()
+            )
+            eigene_ids["koalition"] = str(koalition.pk)
 
         # Plattformweite Objekte: Partei
         party_group = PartyGroup.objects.create(name="Matrix-Partei", slug="matrix-partei")

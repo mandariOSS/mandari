@@ -317,8 +317,8 @@ def _organization_share_changed(
 ) -> None:
     """
     Freigabe an eine Organisation geändert (Stufe, Ablauf) oder entfernt (Issue #582): Eine Dokument-Freigabe erreicht
-    die offenen Bearbeitungen des Dokuments, eine Ordner-Freigabe die aller aktiven Mitglieder der empfangenden
-    Organisation (welche Dokumente darunter liegen, wäre teurer zu bestimmen als die Neuprüfung).
+    die offenen Bearbeitungen des Dokuments, eine Ordner-Freigabe die der Person bzw. aller aktiven Mitglieder der
+    empfangenden Organisationen (welche Dokumente darunter liegen, wäre teurer zu bestimmen als die Neuprüfung).
     """
     if created or raw:
         return
@@ -327,13 +327,43 @@ def _organization_share_changed(
         return
     from apps.tenants.models import Membership
 
-    recheck_open_editors(
-        user_ids=list(
-            Membership.objects.filter(organization_id=instance.recipient_id, is_active=True).values_list(
-                "user_id", flat=True
-            )
+    if instance.person_id:
+        recheck_open_editors(
+            user_ids=list(Membership.objects.filter(pk=instance.person_id).values_list("user_id", flat=True))
         )
+        return
+    recheck_open_editors(user_ids=_mitglieder_der_empfaenger([instance.recipient_id], [instance.koalition_id]))
+
+
+def _mitglieder_der_empfaenger(organisationen: Any, koalitionen: Any) -> list[Any]:
+    """Konten aller aktiven Mitglieder dieser Organisationen und der Organisationen dieser Koalitionen."""
+    from apps.tenants.models import Membership
+
+    from .models import KoalitionMitglied
+
+    in_koalitionen = KoalitionMitglied.objects.filter(
+        koalition_id__in=[k for k in koalitionen if k], status=KoalitionMitglied.AKTIV
+    ).values_list("organization_id", flat=True)
+    ziele = {o for o in organisationen if o} | set(in_koalitionen)
+    if not ziele:
+        return []
+    return list(
+        Membership.objects.filter(organization_id__in=ziele, is_active=True)
+        .values_list("user_id", flat=True)
+        .distinct()
     )
+
+
+def _koalition_mitglied_changed(
+    sender: Any, instance: Any, created: bool = False, raw: bool = False, **kwargs: Any
+) -> None:
+    """
+    Organisation tritt aus einer Koalition aus (Issue #582): Ihre Mitglieder verlieren den Zugriff auf die Freigaben an
+    die Koalition sofort, auch in offenen Bearbeitungen. Einladungen und Beitritte nehmen nichts (``created``).
+    """
+    if created or raw:
+        return
+    recheck_open_editors(user_ids=_mitglieder_der_empfaenger([instance.organization_id], []))
 
 
 def _folder_saved(
@@ -344,8 +374,6 @@ def _folder_saved(
         return
     if update_fields is not None and not {field.removesuffix("_id") for field in update_fields} & {"parent"}:
         return
-    from apps.tenants.models import Membership
-
     from .models import FolderGuestShare, OrganizationShare
 
     recheck_open_editors(
@@ -353,17 +381,13 @@ def _folder_saved(
         .values_list("user_id", flat=True)
         .distinct()
     )
-    # Ordner-Freigaben an andere Organisationen (Issue #582): deren aktive Mitglieder
-    empfaenger = OrganizationShare.objects.filter(
-        organization_id=instance.organization_id, folder__isnull=False
-    ).values_list("recipient_id", flat=True)
-    recheck_open_editors(
-        user_ids=list(
-            Membership.objects.filter(organization_id__in=list(empfaenger), is_active=True)
-            .values_list("user_id", flat=True)
-            .distinct()
+    # Ordner-Freigaben an andere Organisationen und Koalitionen (Issue #582): deren aktive Mitglieder
+    empfaenger = list(
+        OrganizationShare.objects.filter(organization_id=instance.organization_id, folder__isnull=False).values_list(
+            "recipient_id", "koalition_id"
         )
     )
+    recheck_open_editors(user_ids=_mitglieder_der_empfaenger([r for r, _ in empfaenger], [k for _, k in empfaenger]))
 
 
 def _membership_changed(sender: Any, instance: Any, created: bool = False, raw: bool = False, **kwargs: Any) -> None:
@@ -448,6 +472,28 @@ def _organization_saved(
             Membership.objects.filter(organization=instance, is_active=True).values_list("user_id", flat=True)
         )
     )
+    if "is_active" in reasons:
+        # Gesperrt: Auch wer ihre Dokumente über eine Freigabe offen hat (Organisation, Person, Koalition), verliert den
+        # Zugriff sofort (Issue #582)
+        from .models import OrganizationShare
+
+        empfaenger = list(
+            OrganizationShare.objects.filter(organization=instance).values_list("recipient_id", "koalition_id")
+        )
+        if empfaenger:
+            recheck_open_editors(
+                user_ids=_mitglieder_der_empfaenger([r for r, _ in empfaenger], [k for _, k in empfaenger])
+            )
+
+
+def _organization_deleting(sender: Any, instance: Any, origin: Any = None, **kwargs: Any) -> None:
+    """
+    Organisation wird gelöscht: Koalitionen, die sie pflegt, gehen an ein anderes Mitglied (Issue #582), nie an eine
+    Organisation derselben Löschung (``origin``).
+    """
+    from .organisationsfreigaben import vor_dem_loeschen
+
+    vor_dem_loeschen(instance, origin)
 
 
 def _role_permissions_changed(sender: Any, instance: Any, action: str, reverse: bool, **kwargs: Any) -> None:
@@ -466,7 +512,7 @@ def register() -> None:
     from apps.accounts.signals import sessions_ended
     from apps.tenants.models import Membership, Organization, Role
 
-    from .models import DocumentFolder, FolderGuestShare, Motion, MotionShare, OrganizationShare
+    from .models import DocumentFolder, FolderGuestShare, KoalitionMitglied, Motion, MotionShare, OrganizationShare
 
     uid = "freigaben_entzug"
     post_save.connect(_motion_saved, sender=Motion, dispatch_uid=f"{uid}_motion_save")
@@ -485,6 +531,12 @@ def register() -> None:
         _organization_share_changed, sender=OrganizationShare, dispatch_uid=f"{uid}_organization_share_delete"
     )
     post_save.connect(_folder_saved, sender=DocumentFolder, dispatch_uid=f"{uid}_folder_save")
+    post_save.connect(
+        _koalition_mitglied_changed, sender=KoalitionMitglied, dispatch_uid=f"{uid}_koalition_mitglied_save"
+    )
+    post_delete.connect(
+        _koalition_mitglied_changed, sender=KoalitionMitglied, dispatch_uid=f"{uid}_koalition_mitglied_delete"
+    )
     post_save.connect(_membership_changed, sender=Membership, dispatch_uid=f"{uid}_membership_save")
     post_delete.connect(_membership_changed, sender=Membership, dispatch_uid=f"{uid}_membership_delete")
     for field in ("roles", "individual_permissions", "denied_permissions"):
@@ -498,6 +550,7 @@ def register() -> None:
     post_save.connect(_user_saved, sender=User, dispatch_uid=f"{uid}_user_save")
     sessions_ended.connect(_sessions_ended, dispatch_uid=f"{uid}_sessions_ended")
     post_save.connect(_organization_saved, sender=Organization, dispatch_uid=f"{uid}_organization_save")
+    pre_delete.connect(_organization_deleting, sender=Organization, dispatch_uid=f"{uid}_organization_delete")
     m2m_changed.connect(
         _role_permissions_changed, sender=Role.permissions.through, dispatch_uid=f"{uid}_role_permissions"
     )

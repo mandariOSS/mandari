@@ -1324,6 +1324,8 @@ class Motion(EncryptionMixin, models.Model):
                 applies = models.Q(visibility="organization")
                 if created_by_id is not None:
                     applies |= models.Q(visibility="shared", author__user_id=created_by_id)
+                # Nie mehr, als die freigebende Person selbst sieht (wie _folder_share_level)
+                applies &= cls._creator_visible_q(membership.organization_id, created_by_id)
                 folder_q |= models.Q(folder_id__in=folder_ids) & applies
             return qs.filter(models.Q(shares__scope="user", shares__user=membership.user) | folder_q).distinct()
         if not membership.has_permission("motions.view"):
@@ -1396,22 +1398,27 @@ class Motion(EncryptionMixin, models.Model):
             for level, created_at, allow_download, created_by_id in node.guest_shares.filter(
                 user=membership.user
             ).values_list("level", "created_at", "allow_download", "created_by_id"):
-                if self._folder_share_applies(created_by_id):
-                    shares.append((self._folder_share_level(level, created_by_id), created_at, allow_download))
+                if not self._folder_share_applies(created_by_id):
+                    continue
+                stufe = self._folder_share_level(level, created_by_id)
+                # Sieht die freigebende Person das Dokument selbst nicht, gibt ihre Ordner-Freigabe daran nichts
+                if stufe != "none":
+                    shares.append((stufe, created_at, allow_download))
         return shares
 
     def _folder_share_level(self, level: str, created_by_id) -> str:
         """
-        Stufe einer Ordner-Freigabe an diesem Dokument: höchstens, was die freigebende Person hier selbst darf.
+        Stufe einer Ordner-Freigabe an diesem Dokument: höchstens, was die freigebende Person hier selbst darf, bis zu
+        ``"none"`` (dann gibt die Freigabe an diesem Dokument nichts).
 
         Eine Ordner-Freigabe erfasst auch organisationsweite Dokumente anderer. Ohne diese Grenze gäbe „Bearbeiten“
         am Ordner einem Gast mehr, als die freigebende Person an solchen Dokumenten hat (lesen oder kommentieren),
-        und mehr, als sie über eine einzelne Freigabe vergeben dürfte (``can_share``). Lesen bleibt in jedem Fall:
-        Was die Freigabe erfasst, regelt ``_folder_share_applies``. Ist die freigebende Person kein aktives Mitglied
-        mehr, lässt sich nichts mehr prüfen; die Freigabe gilt dann zum Lesen, bis jemand sie neu vergibt.
+        und mehr, als sie über eine einzelne Freigabe vergeben dürfte (``can_share``); und wer Ordner verwalten, aber
+        keine Dokumente sehen darf (ohne „Anträge anzeigen“, Entwürfe anderer ohne „Entwürfe sehen“), öffnete über den
+        Ordner, was er selbst nicht liest. Was die Freigabe erfasst, regelt ``_folder_share_applies``. Ist die
+        freigebende Person kein aktives Mitglied mehr, lässt sich nichts mehr prüfen; die Freigabe gilt dann zum
+        Lesen, bis jemand sie neu vergibt. Gegenstück für Listen: ``_creator_visible_q``.
         """
-        if level == "view":
-            return level
         from apps.tenants.models import Membership
 
         creator = (
@@ -1424,9 +1431,27 @@ class Motion(EncryptionMixin, models.Model):
         own = self.access_level(creator, status_lock=False) if creator is not None else "view"
         if own == "admin":
             own = "edit"  # Gäste erhalten nie Verwaltungsrechte
-        elif own == "none":
-            own = "view"
         return min(level, own, key=self.ACCESS_RANK.__getitem__)
+
+    @classmethod
+    def _creator_visible_q(cls, organization_id: Any, created_by_id: Any) -> models.Q:
+        """
+        Bedingung für Listen, Gegenstück zu ``_folder_share_level``: Dokumente, die eine Ordner-Freigabe von
+        ``created_by_id`` überhaupt öffnen kann. Ist die Person aktives Mitglied der Organisation, nur die, die sie
+        selbst sieht (``visible_to``); sonst alle (die Freigabe gilt dann zum Lesen).
+        """
+        from apps.tenants.models import Membership
+
+        creator = (
+            Membership.objects.filter(
+                user_id=created_by_id, organization_id=organization_id, is_active=True, is_guest=False
+            ).first()
+            if created_by_id
+            else None
+        )
+        if creator is None:
+            return models.Q()
+        return models.Q(pk__in=cls.visible_to(creator).values("pk"))
 
     def get_guest_share_level(self, membership) -> str | None:
         """
@@ -1655,7 +1680,8 @@ class Motion(EncryptionMixin, models.Model):
         folder_ids = [self.folder_id, *(f.id for f in self.folder.iter_ancestors())] if self.folder_id else []
         shares = (
             OrganizationShare.objects.active()
-            .filter(recipient_id=membership.organization_id, organization_id=self.organization_id)
+            .fuer(membership)
+            .filter(organization_id=self.organization_id)
             .filter(models.Q(motion_id=self.pk) | models.Q(folder_id__in=folder_ids))
             .select_related("created_by")
         )
@@ -1670,7 +1696,13 @@ class Motion(EncryptionMixin, models.Model):
                 entwurf_anderer = self.status == "draft" and (
                     freigebend is None or self.author is None or self.author.user_id != freigebend
                 )
-                if self._folder_share_applies(freigebend) and not entwurf_anderer:
+                if not self._folder_share_applies(freigebend) or entwurf_anderer:
+                    continue
+                # Sieht die freigebende Person das Dokument selbst nicht, gibt ihre Ordner-Freigabe daran nichts
+                # (``_folder_share_level``); die Stufe gilt für ``_organization_share_level`` weiter
+                stufe = self._folder_share_level(share.level, freigebend)
+                if stufe != "none":
+                    share.stufe_am_dokument = stufe
                     result.append(share)
         return result
 
@@ -1691,11 +1723,14 @@ class Motion(EncryptionMixin, models.Model):
     def _organization_share_level(self, share: "OrganizationShare") -> str:
         """
         Stufe einer Freigabe an eine Organisation an diesem Dokument. Eine Ordner-Freigabe gibt an einem Dokument
-        höchstens, was die freigebende Person daran selbst darf (``_folder_share_level``, wie bei Gästen); ist sie kein
-        aktives Mitglied mehr, Lesen. Eine Dokument-Freigabe hat die freigebende Person mit ``can_share`` vergeben.
+        höchstens, was die freigebende Person daran selbst darf (``_folder_share_level``, wie bei Gästen), nichts, wenn
+        sie es nicht sieht; ist sie kein aktives Mitglied mehr, Lesen. Eine Dokument-Freigabe hat die freigebende Person
+        mit ``can_share`` vergeben.
         """
         if share.motion_id:
             return share.level
+        if share.stufe_am_dokument is not None:
+            return share.stufe_am_dokument
         return self._folder_share_level(share.level, share.created_by.user_id if share.created_by else None)
 
     def external_share_since(self, membership: Any) -> datetime | None:
@@ -2221,13 +2256,41 @@ class MotionShare(Mandantenbezug, models.Model):
 
 class OrganizationShareQuerySet(models.QuerySet["OrganizationShare"]):
     def active(self, now: datetime | None = None) -> "OrganizationShareQuerySet":
-        """Nicht abgelaufene Freigaben (``expires_at`` leer oder in der Zukunft) an aktive Organisationen."""
+        """
+        Nicht abgelaufene Freigaben (``expires_at`` leer oder in der Zukunft) aktiver Organisationen an aktive
+        Organisationen bzw. an Koalitionen (deren Mitglieder prüft ``fuer``).
+        """
         now = now or timezone.now()
         return self.filter(
             models.Q(expires_at__isnull=True) | models.Q(expires_at__gt=now),
+            models.Q(recipient__isnull=True) | models.Q(recipient__is_active=True),
             organization__is_active=True,
-            recipient__is_active=True,
         )
+
+    def fuer(self, membership: Any) -> "OrganizationShareQuerySet":
+        """
+        Freigaben, die ``membership`` als Empfängerin erreichen (Issue #582): an ihre ganze Organisation, an sie
+        persönlich oder an eine Koalition, der ihre Organisation angehört (``KoalitionMitglied`` aktiv). Nie die eigenen
+        Freigaben der Organisation. Ob die Person überhaupt fremde Dokumente liest, prüft ``external_reader``.
+        """
+        org_id = membership.organization_id
+        koalitionen = KoalitionMitglied.objects.filter(organization_id=org_id, status=KoalitionMitglied.AKTIV).values(
+            "koalition_id"
+        )
+        an_organisation = models.Q(recipient_id=org_id) & (
+            models.Q(person__isnull=True) | models.Q(person_id=membership.pk)
+        )
+        # Eine Koalitionsfreigabe gilt nur, solange auch die Eigentümerin der Koalition angehört (ihr Austritt beendet
+        # ihre Freigaben; diese Bedingung hält auch bei gleichzeitigem Teilen und Austreten)
+        eigentuemerin_dabei = models.Exists(
+            KoalitionMitglied.objects.filter(
+                koalition_id=models.OuterRef("koalition_id"),
+                organization_id=models.OuterRef("organization_id"),
+                status=KoalitionMitglied.AKTIV,
+            )
+        )
+        an_koalition = models.Q(koalition_id__in=koalitionen) & models.Q(eigentuemerin_dabei)
+        return self.filter(an_organisation | an_koalition).exclude(organization_id=org_id)
 
 
 class OrganizationShare(models.Model):
@@ -2285,12 +2348,32 @@ class OrganizationShare(models.Model):
         related_name="organization_shares",
         verbose_name="Ordner",
     )
-    #: Organisation, die lesen darf
+    #: Organisation, die lesen darf; leer bei einer Freigabe an eine Koalition
     recipient = models.ForeignKey(
         "tenants.Organization",
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name="incoming_shares",
         verbose_name="Empfangende Organisation",
+    )
+    #: Nur diese Person der empfangenden Organisation (statt aller Mitglieder mit „Anträge anzeigen“)
+    person = models.ForeignKey(
+        "tenants.Membership",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="personal_organization_shares",
+        verbose_name="Person",
+    )
+    #: Freigabe an alle Organisationen einer Koalition, der die Eigentümerin angehört (statt ``recipient``)
+    koalition = models.ForeignKey(
+        "work.Koalition",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="freigaben",
+        verbose_name="Koalition",
     )
     level = models.CharField(max_length=20, choices=LEVEL_CHOICES, default="view", verbose_name="Stufe")
     allow_download = models.BooleanField(
@@ -2311,6 +2394,9 @@ class OrganizationShare(models.Model):
 
     objects = OrganizationShareQuerySet.as_manager()
 
+    #: Kein Feld: Stufe an einem bestimmten Dokument, zwischengespeichert von ``Motion._external_shares``
+    stufe_am_dokument: str | None = None
+
     class Meta:
         verbose_name = "Freigabe an eine Organisation"
         verbose_name_plural = "Freigaben an Organisationen"
@@ -2325,15 +2411,41 @@ class OrganizationShare(models.Model):
                 condition=~models.Q(recipient=models.F("organization")),
                 name="organization_share_other_recipient",
             ),
+            # Genau eines: eine Organisation (wahlweise nur eine Person dort) oder eine Koalition
+            models.CheckConstraint(
+                condition=models.Q(recipient__isnull=False, koalition__isnull=True)
+                | models.Q(recipient__isnull=True, koalition__isnull=False, person__isnull=True),
+                name="organization_share_recipient_xor_koalition",
+            ),
             models.UniqueConstraint(
                 fields=["motion", "recipient"],
-                condition=models.Q(motion__isnull=False),
-                name="uniq_organization_share_motion",
+                condition=models.Q(motion__isnull=False, person__isnull=True, recipient__isnull=False),
+                name="uniq_organization_share_motion_org",
             ),
             models.UniqueConstraint(
                 fields=["folder", "recipient"],
-                condition=models.Q(folder__isnull=False),
-                name="uniq_organization_share_folder",
+                condition=models.Q(folder__isnull=False, person__isnull=True, recipient__isnull=False),
+                name="uniq_organization_share_folder_org",
+            ),
+            models.UniqueConstraint(
+                fields=["motion", "person"],
+                condition=models.Q(motion__isnull=False, person__isnull=False),
+                name="uniq_organization_share_motion_person",
+            ),
+            models.UniqueConstraint(
+                fields=["folder", "person"],
+                condition=models.Q(folder__isnull=False, person__isnull=False),
+                name="uniq_organization_share_folder_person",
+            ),
+            models.UniqueConstraint(
+                fields=["motion", "koalition"],
+                condition=models.Q(motion__isnull=False, koalition__isnull=False),
+                name="uniq_organization_share_motion_koalition",
+            ),
+            models.UniqueConstraint(
+                fields=["folder", "koalition"],
+                condition=models.Q(folder__isnull=False, koalition__isnull=False),
+                name="uniq_organization_share_folder_koalition",
             ),
         ]
         indexes = [
@@ -2341,7 +2453,33 @@ class OrganizationShare(models.Model):
         ]
 
     def __str__(self) -> str:
-        return f"Freigabe an {self.recipient_id}"
+        return f"Freigabe an {self.koalition_id or self.recipient_id}"
+
+    @property
+    def empfaenger_name(self) -> str:
+        """Bezeichnung der Empfängerin für Listen und Prüfprotokoll: Organisation, Person oder Koalition."""
+        if self.koalition_id:
+            return f"Koalition „{self.koalition.name}“"
+        name = self.recipient.name if self.recipient_id else ""
+        if self.person_id:
+            return f"{self.person.user.get_display_name()} ({name})"
+        return name
+
+    def empfangende_organisationen(self, *, nur_aktive: bool = False) -> list[Any]:
+        """
+        Organisationen, die diese Freigabe erreicht: die Empfängerin oder die Mitglieder der Koalition (beigetreten),
+        mit ``nur_aktive`` ohne gesperrte oder beendete Organisationen.
+        """
+        if not self.koalition_id:
+            ziele = [self.recipient] if self.recipient_id else []
+        else:
+            ziele = [
+                mitglied.organization
+                for mitglied in self.koalition.mitglieder.filter(status=KoalitionMitglied.AKTIV)
+                .exclude(organization_id=self.organization_id)
+                .select_related("organization")
+            ]
+        return [o for o in ziele if o.is_active] if nur_aktive else ziele
 
     @property
     def audit_repr(self) -> str:
@@ -2357,7 +2495,13 @@ class OrganizationShare(models.Model):
         return self.expires_at is not None and self.expires_at <= timezone.now()
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """Nur eigene Dokumente und Ordner, nie „Nichtöffentliche Vorgänge“ (Issue #873), nie an sich selbst."""
+        """
+        Nur eigene Dokumente und Ordner, nie „Nichtöffentliche Vorgänge“ (Issue #873), nie an sich selbst.
+
+        Eine persönliche Freigabe nur an ein Mitglied (kein Gast) der empfangenden Organisation, geprüft beim Anlegen
+        und wenn sich Person oder Empfängerin ändern: Wird die Person später Gast, wirkt die Freigabe nicht mehr
+        (``external_reader``), Stufe, Ablauf und Herunterladen lassen sich aber weiter ändern.
+        """
         target = self.motion if self.motion_id else self.folder
         if target is None or target.organization_id != self.organization_id:
             raise ValueError("Freigaben gelten nur für Dokumente und Ordner der eigenen Organisation.")
@@ -2365,7 +2509,155 @@ class OrganizationShare(models.Model):
             raise ValueError("Nichtöffentliche Unterlagen können nicht freigegeben werden.")
         if self.recipient_id == self.organization_id:
             raise ValueError("Eine Organisation gibt nichts an sich selbst frei.")
+        felder = kwargs.get("update_fields")
+        empfaenger_neu = (
+            self._state.adding
+            or felder is None
+            or bool({"person", "person_id", "recipient", "recipient_id"} & set(felder))
+        )
+        if (
+            self.person_id
+            and empfaenger_neu
+            and (self.person.organization_id != self.recipient_id or self.person.is_guest)
+        ):
+            raise ValueError("Eine persönliche Freigabe gilt nur für ein Mitglied der empfangenden Organisation.")
+        if (
+            self.koalition_id
+            and self._state.adding
+            and not KoalitionMitglied.objects.filter(
+                koalition_id=self.koalition_id, organization_id=self.organization_id, status=KoalitionMitglied.AKTIV
+            ).exists()
+        ):
+            raise ValueError("Mit einer Koalition teilt nur, wer ihr angehört.")
         super().save(*args, **kwargs)
+
+
+class Koalition(models.Model):
+    """
+    Koalition: mehrere Organisationen, die gemeinsam Freigaben empfangen (Issue #582, ADR 2026-12-03, Abschnitt 8).
+
+    Gepflegt von den beteiligten Organisationen selbst (``KoalitionMitglied``): Jedes Mitglied lädt weitere
+    Organisationen ein, benennt um und tritt aus. Eine Freigabe an die Koalition (``OrganizationShare.koalition``) gilt
+    für alle Organisationen, die ihr gerade angehören, außer der Eigentümerin; wer austritt, verliert den Zugriff sofort,
+    und seine eigenen Freigaben an die Koalition enden. Der Name ist mit dem Schlüssel der pflegenden Organisation
+    (``organization``) verschlüsselt; tritt sie aus, übernimmt ein anderes Mitglied.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    #: Pflegende Organisation (Mandant des verschlüsselten Namens), ein aktives Mitglied. Wird sie gelöscht, übergibt
+    #: ``organisationsfreigaben.vor_dem_loeschen`` (``pre_delete``) die Pflege an ein anderes Mitglied oder löscht die
+    #: Koalition; eine Kaskade hier nähme sie samt den Mitgliedschaften und Freigaben der anderen mit, bevor das Signal
+    #: sie übergeben könnte. Die Fremdschlüsselprüfung der Datenbank bleibt.
+    organization = models.ForeignKey(
+        "tenants.Organization",
+        on_delete=models.DO_NOTHING,
+        related_name="gepflegte_koalitionen",
+        verbose_name="Pflegende Organisation",
+    )
+    name = VerschluesseltesTextfeld(max_length=200, verbose_name="Name", einzeilig=True)
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Angelegt am")
+
+    class Meta:
+        verbose_name = "Koalition"
+        verbose_name_plural = "Koalitionen"
+        ordering = ["created_at"]
+
+    def __str__(self) -> str:
+        return f"Koalition {self.pk}"
+
+    @property
+    def audit_repr(self) -> str:
+        """Beschreibung im Prüfprotokoll: ohne Namen (die Hash-Kette lässt sich nicht bereinigen)."""
+        return "Koalition"
+
+    def get_encryption_organization(self) -> Any:
+        return self.organization
+
+    def aktive_organisationen(self) -> list[Any]:
+        """Organisationen, die der Koalition gerade angehören (nach Beitritt)."""
+        return [
+            mitglied.organization
+            for mitglied in self.mitglieder.filter(status=KoalitionMitglied.AKTIV).select_related("organization")
+        ]
+
+
+class KoalitionMitglied(models.Model):
+    """Zugehörigkeit einer Organisation zu einer Koalition: eingeladen oder beigetreten."""
+
+    EINGELADEN = "eingeladen"
+    AKTIV = "aktiv"
+    STATUS_CHOICES = [(EINGELADEN, "Eingeladen"), (AKTIV, "Mitglied")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    koalition = models.ForeignKey(Koalition, on_delete=models.CASCADE, related_name="mitglieder")
+    organization = models.ForeignKey(
+        "tenants.Organization", on_delete=models.CASCADE, related_name="koalitionen", verbose_name="Organisation"
+    )
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=EINGELADEN, verbose_name="Status")
+    eingeladen_von = models.ForeignKey(
+        "tenants.Organization",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Eingeladen von",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Eingeladen am")
+    beigetreten_am = models.DateTimeField(null=True, blank=True, verbose_name="Beigetreten am")
+
+    class Meta:
+        verbose_name = "Mitglied einer Koalition"
+        verbose_name_plural = "Mitglieder von Koalitionen"
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["koalition", "organization"], name="uniq_koalition_mitglied"),
+        ]
+        indexes = [models.Index(fields=["organization", "status"], name="koalition_mitglied_org_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.organization_id} in {self.koalition_id} ({self.status})"
+
+    @property
+    def audit_repr(self) -> str:
+        return "Mitglied einer Koalition"
+
+
+class Freigabezaehler(models.Model):
+    """
+    Zähler der Drosseln beim Teilen mit anderen Organisationen (Issue #582, ADR 2026-12-03, Abschnitte 4 und 8): eine
+    Zeile je neuer Freigabe und je Gründung oder Einladung einer Koalition (Schlüssel: Kennung der Organisation) und je
+    Suche nach einer Person (Schlüssel: Kennung des Kontos, nie die Adresse), gezählt im Zeitfenster
+    (``organisationsfreigaben.gedrosselt``).
+
+    In der Datenbank statt im Cache, der Einträge vor Ablauf verdrängen kann, und unabhängig von den Freigaben selbst:
+    Entziehen, Ablehnen oder Austreten senken keinen Zähler. Zeilen älter als das längste Zeitfenster entfernt das
+    nächste Zählen.
+    """
+
+    NEUE_FREIGABE = "freigabe"
+    EINLADUNG = "einladung"
+    PERSONENSUCHE = "personensuche"
+    ARTEN = [
+        (NEUE_FREIGABE, "Neue Freigabe an eine andere Organisation"),
+        (EINLADUNG, "Gründung einer Koalition oder Einladung"),
+        (PERSONENSUCHE, "Suche nach einer Person"),
+    ]
+
+    art = models.CharField(max_length=20, choices=ARTEN, verbose_name="Art")
+    #: Kennung der Organisation bzw. des Kontos
+    schluessel = models.UUIDField(verbose_name="Schlüssel")
+    gezaehlt_am = models.DateTimeField(default=timezone.now, verbose_name="Gezählt am")
+
+    class Meta:
+        verbose_name = "Zähler einer Drossel beim Teilen"
+        verbose_name_plural = "Zähler der Drosseln beim Teilen"
+        indexes = [
+            models.Index(fields=["art", "schluessel", "gezaehlt_am"], name="freigabezaehler_art_idx"),
+            models.Index(fields=["gezaehlt_am"], name="freigabezaehler_zeit_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.art} {self.gezaehlt_am:%Y-%m-%d %H:%M}"
 
 
 def _folder_subtrees(organization_id: Any, roots: Iterable[Any]) -> dict[Any, set]:
@@ -2421,7 +2713,7 @@ def shared_with_q(membership: Any) -> models.Q | None:
         return None
     shares = list(
         OrganizationShare.objects.active()
-        .filter(recipient_id=membership.organization_id)
+        .fuer(membership)
         .values_list("organization_id", "motion_id", "folder_id", "created_by__user_id")
     )
     if not shares:
@@ -2442,6 +2734,8 @@ def shared_with_q(membership: Any) -> models.Q | None:
             # Entwürfe nur, wenn die freigebende Person sie selbst schreibt (wie Motion._external_shares)
             eigene_entwuerfe = models.Q(author__user_id=user_id) if user_id is not None else models.Q(pk__in=[])
             applies &= ~models.Q(status="draft") | eigene_entwuerfe
+            # Nie mehr, als die freigebende Person selbst sieht (wie Motion._folder_share_level)
+            applies &= Motion._creator_visible_q(org_id, user_id)
             condition |= models.Q(organization_id=org_id, folder_id__in=subtrees[folder_id]) & applies
     return condition
 
