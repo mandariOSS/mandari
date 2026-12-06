@@ -9,7 +9,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
     dependencies = [
         ("tenants", "0038_verschluesseltes_logo"),
-        ("work", "0118_freigabe_stufen"),
+        ("work", "0119_einladung_fassung"),
     ]
 
     operations = [
