@@ -538,7 +538,7 @@ Fitnessfunktionen, aus denen ein Teil der Zahlen stammt (Spalte „Quelle“).
 
 ### 5.1 Letzte Erhebung
 
-Erhoben am 6. Dezember 2026 am Stand `0df1f213` (`dev`) mit #PR (#529, Session und Bürgerportal), Anlass:
+Erhoben am 6. Dezember 2026 am Stand `0df1f213` (`dev`) mit #1818 (#529, Session und Bürgerportal), Anlass:
 Mails des Vorlagen-Freigabelaufs und des Bürgerportals in den Abonnements `session.benachrichtigung` und
 `insight.benachrichtigung`. Gegenüber der Erhebung davor (`c4ba5204`, #1814) ändert sich nur K3d (17 → 28); K3c
 bleibt ohne Schalter bei 25, mit allen drei Schaltern auf `aktiv` sinkt `bei_aktiv` von 23 auf 13.
@@ -650,7 +650,7 @@ aufsetzt, und den Pull Request, dessen Änderungen mitgezählt sind. K8 trägt e
 | 2026-12-03 | `3a299a44` + #1730 | Bürgerportal über die Fassade, K5b null | 3 | 4 | 7 | 33 | 5 | – | – | 0 | 44 | 0 | 0 | 0 | 33 | – | 0 |
 | 2026-12-06 | `a6cfdb80` + #1804 | Fraktionssitzungen im Abonnement, K3c und K3d neu | 3 | 4 | 7 | 33 | 5 | 25 | 17 | 0 | 44 | 0 | 0 | 0 | 33 | – | 0 |
 | 2026-12-06 | `c4ba5204` + #1814 | Ladungen in Work über Abfragen von Session | 3 | 4 | 7 | 33 | 5 | 25 | 17 | 0 | 44 | 0 | 0 | 0 | 28 | – | 0 |
-| 2026-12-06 | `0df1f213` + #PR | Session und Bürgerportal im Abonnement | 3 | 4 | 7 | 33 | 5 | 25 | 28 | 0 | 44 | 0 | 0 | 0 | 28 | – | 0 |
+| 2026-12-06 | `0df1f213` + #1818 | Session und Bürgerportal im Abonnement | 3 | 4 | 7 | 33 | 5 | 25 | 28 | 0 | 44 | 0 | 0 | 0 | 28 | – | 0 |
 
 ### 5.3 Zählregeln
 
