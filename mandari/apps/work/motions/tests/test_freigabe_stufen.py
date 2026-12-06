@@ -835,7 +835,8 @@ def test_ordnerfreigabe_gibt_hoechstens_was_die_freigebende_person_darf(welt: We
     eigene_stufe = fremd.access_level(welt.autor, status_lock=False)
     assert eigene_stufe not in ("edit", "admin")
     assert eigen.access_level(welt.bearbeiter_b) == "edit"
-    assert fremd.access_level(welt.bearbeiter_b) == (eigene_stufe if eigene_stufe != "none" else "view")
+    # Höchstens die eigene Stufe, auch „keine“ (sieht sie es nicht, gibt der Ordner daran nichts)
+    assert fremd.access_level(welt.bearbeiter_b) == eigene_stufe
     # Ist die freigebende Person kein Mitglied mehr, gilt die Ordner-Freigabe nur noch zum Lesen
     welt.autor.is_active = False
     welt.autor.save()

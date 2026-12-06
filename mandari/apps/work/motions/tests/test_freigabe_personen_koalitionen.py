@@ -309,6 +309,9 @@ def _koalition_teilen(w: Welt, koalition: Koalition, stufe: str = "edit") -> Any
 
 
 def test_koalition_ein_und_austritt(welt: Welt) -> None:
+    # Ein Mitglied von A ohne Zugriff auf das (geteilte, nicht organisationsweite) Dokument
+    ohne_zugriff_a = _mitglied(welt.a, "motions.view")
+    assert welt.dokument.access_level(ohne_zugriff_a) == "none"
     koalition = _gruenden(welt)
     assert koalition.organization_id == welt.a.pk
     assert koalition.name == "Ampel im Rat"
@@ -327,8 +330,10 @@ def test_koalition_ein_und_austritt(welt: Welt) -> None:
     assert motion.access_level(welt.gast_b) == "none"
     assert motion.access_level(welt.mitglied_c) == "none"
     assert _sichtbar(welt.bearbeiter_b, motion)
-    # Die eigene Organisation bekommt über die Koalition nichts dazu
-    assert not motion.is_external_for(welt.autor)
+    # Die eigene Organisation bekommt über die Koalition nichts dazu: Wer in A keinen Zugriff hatte, hat auch jetzt keinen
+    assert motion.access_level(ohne_zugriff_a) == "none"
+    assert not _sichtbar(ohne_zugriff_a, motion)
+    assert motion.pk not in set(cast(Any, Motion).visible_to(ohne_zugriff_a).values_list("id", flat=True))
 
     verwaltung_c = _verwaltung_c(welt)
     assert _ok(_einladen(welt, koalition, welt.c, von=welt.alles_b))
@@ -719,7 +724,9 @@ def test_datenauskunft_mit_persoenlicher_ordnerfreigabe(welt: Welt) -> None:
     daten = dsgvo_export_service.collect_user_data(
         user=welt.bearbeiter_b.user, membership=welt.bearbeiter_b, organization=welt.b
     )
-    assert "Koalitionsvertrag" in str(daten)
+    vermerke = [v for v in daten["vermerke"] if v["action"] == "Von einer anderen Organisation für Sie freigegeben"]
+    assert len(vermerke) == 1
+    assert vermerke[0]["object"].startswith("Koalitionsvertrag von ")
 
     # Abgelaufen: Art und Zeitpunkt bleiben, der Ordnername nicht; die Eigentümerin sieht ihren Vermerk unverändert
     OrganizationShare.objects.update(expires_at=timezone.now() - dt.timedelta(days=1))
@@ -1084,8 +1091,10 @@ def test_koalition_und_person_zugleich_abgelehnt(welt: Welt) -> None:
     client = _client(welt.autor)
     formular = {"aktion": "anlegen", "coalition": str(koalition.pk), "person": email, "level": "edit"}
     antwort = client.post(adresse, formular)
-    assert antwort.status_code == 302
+    # Abgelehnt: Die Seite zeigt das Formular mit den Eingaben wieder, statt sie zu verwerfen
+    assert antwort.status_code == 200
     assert [str(m) for m in get_messages(antwort.wsgi_request)] == [KOALITION_ODER_ORGANISATION]
+    assert f'value="{email}"' in antwort.content.decode()
     assert not OrganizationShare.objects.exists()
     for feld, wert in (("short_name", welt.b.slug), ("organization", str(welt.b.pk))):
         antwort = client.post(adresse, {"aktion": "anlegen", "coalition": str(koalition.pk), feld: wert})

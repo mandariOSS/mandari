@@ -178,6 +178,43 @@ def test_falsches_ergebnis_des_handlers_ist_ein_interner_fehler(dispatcher: Disp
 
 
 @pytest.mark.django_db
+def test_schritte_nach_einer_ablehnung_laufen_nach_dem_zurueckrollen(
+    dispatcher: Dispatcher, caplog: pytest.LogCaptureFixture
+) -> None:
+    """
+    ``bei_ablehnung``: Was ein Befehl auch bei Ablehnung festhalten muss (Zähler einer Drossel), schreibt der Dispatcher
+    nach dem Zurückrollen in eigener Transaktion. Ein scheiternder Schritt verdeckt die Ablehnung nicht; bei Erfolg
+    läuft nichts davon, außerhalb eines Befehls ist ``bei_ablehnung`` wirkungslos.
+    """
+    from django.contrib.auth.models import Group
+
+    from hub.commands import bei_ablehnung
+
+    def ablehnen(command: Command) -> HandlerResult:
+        Group.objects.create(name="im Befehl")
+        bei_ablehnung(lambda: Group.objects.create(name="danach"))
+        bei_ablehnung(lambda: 1 / 0)
+        bei_ablehnung(lambda: Group.objects.create(name="auch danach"))
+        if command.idempotency_key == "k-ok":
+            return HandlerResult(reference="A/1")
+        raise CommandError.of(422, "unzulaessig", "Abgelehnt.")
+
+    dispatcher.register("submission.submit", 1, ablehnen)
+    with caplog.at_level(logging.ERROR, logger="hub.commands"), pytest.raises(CommandError) as info:
+        dispatcher.dispatch(_befehl())
+    assert info.value.problem.status == 422
+    assert sorted(Group.objects.values_list("name", flat=True)) == ["auch danach", "danach"]
+    assert "ZeroDivisionError" in caplog.text
+    assert IdempotencyKey.objects.count() == 0
+
+    Group.objects.all().delete()
+    dispatcher.dispatch(_befehl("k-ok"))
+    assert list(Group.objects.values_list("name", flat=True)) == ["im Befehl"]
+    bei_ablehnung(lambda: Group.objects.create(name="ohne Befehl"))
+    assert not Group.objects.filter(name="ohne Befehl").exists()
+
+
+@pytest.mark.django_db
 def test_protokoll_nennt_keine_inhalte(dispatcher: Dispatcher, caplog: pytest.LogCaptureFixture) -> None:
     dispatcher.register("submission.submit", 1, einreichen)
     with caplog.at_level(logging.INFO, logger="hub.commands"):

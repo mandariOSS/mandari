@@ -39,6 +39,11 @@ enthält keine Fachregeln, nur Dispatcher, Quittung, Fehlerformat und Clients.
 ``Exposure`` ist ohne weiteren Code eine Operation der gemeinsamen Schnittstelle (``hub.api.befehle``). Die Module
 registrieren ihre Befehle dafür über einen eigenen Helfer, der Rechte und Mandant prüft (``apps.session.befehle``).
 
+**Nach einer Ablehnung** (``bei_ablehnung``): Was ein Handler schreibt, rollt mit einer Ablehnung zurück. Zähler gegen
+Ausforschen (etwa wie oft jemand nach einer Person gesucht hat) müssen aber gerade abgelehnte Befehle zählen. Ein Handler
+meldet solche Schritte mit ``bei_ablehnung``; scheitert der Befehl, laufen sie nach dem Zurückrollen in einer eigenen
+Transaktion. Ein festgeschriebener Befehl braucht sie nicht, sein Handler hat schon geschrieben.
+
 **Protokoll ohne Inhalte:** Das Log nennt Name, Version, Mandant, Korrelation und Ergebnis. Scheitert
 ein Befehl unerwartet, kommen der Typ der Ausnahme (samt Ursachen und SQLSTATE) und die Aufrufstellen
 dazu, nie ihre Meldung: Meldungen zitieren Werte, etwa ein Handler mit dem Titel im Text oder die
@@ -51,9 +56,11 @@ import logging
 import re
 import traceback
 from collections.abc import Callable, Mapping
+from contextvars import ContextVar
 from typing import Any, Final, TypeVar
 
 from django.core.exceptions import ImproperlyConfigured
+from django.db import transaction
 from django.utils import timezone
 
 from apps.common.api.idempotency import KEY_MISSING, KEY_MISSING_KIND, valid_idempotency_key
@@ -89,6 +96,30 @@ UNREPRESENTABLE: Final = (
 _SQLSTATE = re.compile(r"[0-9A-Z]{5}")
 #: So viele Ursachen einer Ausnahme nennt das Log höchstens.
 _MAX_CAUSES: Final = 5
+
+#: Schritte für den Fall, dass der laufende Befehl scheitert (``bei_ablehnung``); ``None`` außerhalb eines Befehls
+_bei_ablehnung: ContextVar[list[Callable[[], Any]] | None] = ContextVar("hub_commands_bei_ablehnung", default=None)
+
+
+def bei_ablehnung(schritt: Callable[[], Any]) -> None:
+    """
+    ``schritt`` ausführen, falls der laufende Befehl scheitert: nach dem Zurückrollen seiner Transaktion, in einer
+    eigenen (siehe Moduldokumentation). Für Zähler, die auch abgelehnte Befehle zählen müssen. Außerhalb eines Befehls
+    (etwa ein Dienst, den ein Test direkt aufruft) geschieht nichts.
+    """
+    schritte = _bei_ablehnung.get()
+    if schritte is not None:
+        schritte.append(schritt)
+
+
+def _nach_ablehnung(schritte: list[Callable[[], Any]]) -> None:
+    """Die Schritte eines gescheiterten Befehls je in eigener Transaktion; ein Fehler darin bleibt im Log."""
+    for schritt in schritte:
+        try:
+            with transaction.atomic():
+                schritt()
+        except Exception as exc:
+            logger.error("Schritt nach einem abgelehnten Befehl gescheitert: %s\n%s", error_types(exc), call_sites(exc))
 
 
 def checked_content_hash(body: Mapping[str, Any]) -> str:
@@ -265,10 +296,21 @@ class Dispatcher:
                 data=result.data,
             ).to_dict()
 
+        schritte: list[Callable[[], Any]] = []
+        token = _bei_ablehnung.set(schritte)
+        abgelehnt = False
         try:
             stored, replayed = run_once(scope(command), command.idempotency_key, request_hash, execute, label=name)
         except IdempotencyConflictError:
             raise CommandError.of(422, "idempotenzschluessel-wiederverwendet", KEY_REUSED) from None
+        except BaseException:
+            abgelehnt = True
+            raise
+        finally:
+            _bei_ablehnung.reset(token)
+            if abgelehnt:
+                # Die Transaktion ist zurückgerollt: jetzt die Schritte für diesen Fall (``bei_ablehnung``)
+                _nach_ablehnung(schritte)
         return Receipt.from_dict(stored), replayed
 
     def _log(self, command: Command, outcome: str, **extra: Any) -> None:

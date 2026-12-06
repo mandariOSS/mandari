@@ -141,6 +141,20 @@ class Kontext:
         Nennt die Mitgliedschaft, den Weg (Oberfläche oder Schnittstelle, dann mit Anwendung) und ``angaben``, nie
         Inhalte von Dokumenten. ``beschreibung`` ersetzt die Beschreibung des Objekts (etwa ohne Titel).
         """
+        self._eintrag(aktion, objekt, beschreibung, angaben, pflicht=False)
+
+    def pflichteintrag(self, aktion: str, objekt: Any, *, beschreibung: str | None = None, **angaben: Any) -> None:
+        """
+        Wie ``protokoll``, aber scheitert der Eintrag, schreibt der Befehl nichts fest (409,
+        ``ProtokollGescheitertError``): für Befehle, die auch in die Protokolle anderer Organisationen schreiben oder dort
+        einen Vermerk über die eigene hinterlassen (Freigaben an Organisationen, Koalitionen), sonst fehlte gerade der
+        eigene Eintrag still.
+        """
+        self._eintrag(aktion, objekt, beschreibung, angaben, pflicht=True)
+
+    def _eintrag(
+        self, aktion: str, objekt: Any, beschreibung: str | None, angaben: dict[str, Any], *, pflicht: bool
+    ) -> None:
         from apps.work.faction import audit
 
         audit.log_event(
@@ -150,6 +164,7 @@ class Kontext:
             membership=self.membership,
             changes={**angaben, **current_channel().audit_details()},
             object_repr=beschreibung,
+            pflicht=pflicht,
         )
 
     def quittung(self, objekt: Any, **daten: Any) -> HandlerResult:

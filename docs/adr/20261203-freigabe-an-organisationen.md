@@ -94,7 +94,12 @@ ist.
 - Anlegen, Ändern, Entziehen und Entfernen stehen im Prüfprotokoll von A (Hash-Kette) und als Spiegel ohne Titel im
   Prüfprotokoll von B. Einträge über die Mandantengrenze tragen keine IP-Adresse und keine Browserkennung der
   handelnden Person. Je Organisation entstehen höchstens 50 neue Freigaben in 24 Stunden (gegen Massenversand von
-  Mitteilungen über Kurznamen). Die Mitglieder von B, die Freigaben verwalten (siehe 6), werden benachrichtigt; die
+  Mitteilungen über Kurznamen), an Organisationen, Personen und Koalitionen zusammen. Gezählt wird dauerhaft in der
+  Datenbank (`Freigabezaehler`), nicht im Cache, den Valkey bei Speicherdruck verdrängt: Entziehen senkt den Zähler
+  nicht, sonst ließe sich die Grenze mit Entziehen und erneutem Teilen umgehen, und auch ein abgelehnter Befehl zählt
+  (der Dispatcher schreibt den Zähler nach dem Zurückrollen, `hub.commands.bei_ablehnung`). Gleichzeitige Anfragen
+  mit demselben Zähler zählen nacheinander (Advisory-Sperre bis zum Ende der Transaktion); abgelaufene Zeilen löscht
+  jede Zählung nebenbei, nur solche, die gerade niemand sperrt (Nachtrag 06.12.2026, dritte Prüfung von #1807). Die Mitglieder von B, die Freigaben verwalten (siehe 6), werden benachrichtigt; die
   Mitteilung nennt Titel, Organisation und Stufe, nie den Inhalt.
 
 ### 6. Rechte und Auffindbarkeit (Nachtrag 03.12.2026, Entscheidung Sven)
@@ -126,8 +131,12 @@ Arbeitsbereich (`/work/<b>/mit-uns-geteilt/…`), ohne Zugriff mit 404.
   „Anträge kommentieren“, sonst Lesen. Jede Organisation bestimmt selbst, wer bei ihr was darf; eine Freigabe von
   außen gibt niemandem mehr Rechte, als die eigene Organisation ihm gibt.
 - **Ordner deckeln wie bei Gästen:** Eine Ordner-Freigabe gibt an einem Dokument höchstens, was die freigebende Person
-  daran selbst darf (`_folder_share_level`); ist sie kein aktives Mitglied mehr, Lesen. Sonst gäbe „Bearbeiten“ am
-  eigenen Ordner Schreibrechte an organisationsweiten Dokumenten anderer, die die Person selbst nur kommentieren darf.
+  daran selbst darf (`_folder_share_level`), und nichts, wenn sie es als aktives Mitglied selbst nicht sieht (Stufe und
+  Listen: `_creator_visible_q`); erst wenn sie kein aktives Mitglied mehr ist, gilt Lesen. Sonst gäbe „Bearbeiten“ am
+  eigenen Ordner Schreibrechte an organisationsweiten Dokumenten anderer, die die Person selbst nur kommentieren darf,
+  und wer Ordner verwalten, aber keine Dokumente sehen darf, öffnete über den Ordner, was er selbst nicht liest. Für
+  Ordner-Freigaben an Gäste (#1357) gilt dieselbe Regel. Einen Ordner an eine Organisation teilt deshalb nur, wer dazu
+  „Anträge anzeigen“ hat (Nachtrag 06.12.2026, dritte Prüfung von #1807).
 - **Bearbeiten heißt Titel und Text**, im Editor und gemeinsam live. Status, Angaben (Zusammenfassung, Dokumenttyp,
   Briefpapier), Anhänge, Checkliste, Versionen, Papierkorb und Freigaben bleiben bei A: `can_edit`, `can_manage`,
   `can_delete` und `can_share` sind für Mitglieder anderer Organisationen immer falsch. Nur vier Befehle holen
@@ -176,8 +185,11 @@ Teil 3 von #582. Beides bleibt eine Berechtigung beim Eigentümer (Abschnitt 1):
 
 - **Person:** Eine Freigabe kann statt der ganzen Organisation B nur eine Person dort erreichen
   (`OrganizationShare.person`, dazu `recipient` = B). Gefunden wird sie nur über die ganze E-Mail-Adresse innerhalb der
-  genannten Organisation (Blind-Index), nie über Namen; die Suche ist gedrosselt (30 je Konto und Stunde) und kommt
-  nach allen anderen Prüfungen des Befehls, weil sie verrät, ob die Adresse dort Mitglied ist. Bestehende Freigaben
+  genannten Organisation (Blind-Index), nie über Namen; die Suche ist gedrosselt (30 je Konto und Stunde, dauerhaft
+  gezählt wie das Tageslimit in Abschnitt 4, auch abgelehnte Anfragen) und kommt nach allen anderen Prüfungen des
+  Befehls, weil sie verrät, ob die Adresse dort Mitglied ist. Passen mehrere ältere Konten ohne Blind-Index, deren
+  Adressen sich nur in der Schreibweise unterscheiden, gilt wie bei der Anmeldung das Konto der genauen Schreibweise,
+  sonst keins (dieselbe Antwort wie bei einer unbekannten Adresse). Bestehende Freigaben
   ändert man über ihre Kennung (`share`), ohne erneute Suche. Es gelten dieselben Deckel wie für B (Rolle der Person in B, kein Gast,
   Ordnerdeckel, Statussperre). **Nur die Person sieht die Freigabe**, auch die Verwaltung von B nicht. Im
   Prüfprotokoll von B steht deshalb nur, dass eine persönliche Freigabe an ein Mitglied eingegangen, geändert oder
@@ -189,7 +201,8 @@ Teil 3 von #582. Beides bleibt eine Berechtigung beim Eigentümer (Abschnitt 1):
   zugleich ebenso (Nachtrag 06.12.2026, zweite Prüfung von #1807). Hat A dasselbe Dokument schon persönlich mit der Adresse geteilt, ändert ein erneutes Teilen diese
   Freigabe ohne Tageslimit; die Anfrage zählt aber wie jede mit Adresse zur Drossel der Suche, damit sich nicht
   ungedrosselt raten lässt, ob eine Adresse zu einer bekannten Person gehört. Entfernen kann sie nur die Person
-  selbst. Verlässt die
+  selbst, auch ohne jedes Recht in B (ein Rückzug öffnet nichts). Wird die Person später Gast, wirkt die Freigabe nicht
+  mehr, lässt sich aber weiter ändern und entziehen. Verlässt die
   Person B (deaktiviert), endet der Zugriff, mit dem Löschen der Mitgliedschaft die Freigabe. Gründe: Der Zweck ist
   gerade, nicht die ganze Organisation einzubeziehen (etwa eine Fachsprecherin); die Verwaltung von B erführe sonst
   Titel, die A nur dieser Person zeigen will.
@@ -199,13 +212,17 @@ Teil 3 von #582. Beides bleibt eine Berechtigung beim Eigentümer (Abschnitt 1):
   `koalition`, ohne `recipient`) erreicht jede Organisation, die ihr gerade angehört, außer der Eigentümerin, mit
   denselben Deckeln wie eine Freigabe an die Organisation. Teilen mit einer Koalition kann nur ein Mitglied, und die
   Freigabe gilt nur, solange die Eigentümerin selbst Mitglied ist (auch bei gleichzeitigem Teilen und Austreten).
-  Gründungen und Einladungen sind auf 20 je Organisation und Tag begrenzt (eigener Zähler, den ein Austritt nicht
-  zurücksetzt).
+  Gründungen und Einladungen sind auf 20 je Organisation und Tag begrenzt (eigener, dauerhafter Zähler wie in
+  Abschnitt 4, den ein Austritt nicht zurücksetzt).
 - **Austritt:** Wer austritt, verliert sofort den Zugriff auf die Freigaben der anderen, auch in offenen Bearbeitungen
   (Signal an `KoalitionMitglied`), und die eigenen Freigaben an die Koalition enden (je mit Protokoll). Pflegte die
   austretende Organisation die Koalition, übernimmt das Mitglied, das am längsten dabei ist; der Name wird dabei mit
   dessen Schlüssel neu verschlüsselt: unter den aktiven (nicht gesperrten) Mitgliedern das dienstälteste, ohne aktives
-  das dienstälteste gesperrte. Ohne Mitglieder endet die Koalition samt
+  das dienstälteste gesperrte. Ihren Status liest der Austritt unter einer Sperre der Organisationszeilen, ohne auf
+  gerade gesperrte Zeilen zu warten (`SKIP LOCKED`; eine Löschung sperrt erst die Organisation, dann die Koalition,
+  Warten verklemmte beide): Die Pflege geht nie an eine schon gesperrte Organisation, solange eine bestätigt aktive
+  bleibt; eine Organisation, die in diesem Moment gesperrt oder gelöscht wird, kommt erst nach den bestätigt aktiven.
+  Ohne Mitglieder endet die Koalition samt
   offenen Einladungen. Wird die pflegende Organisation gelöscht, gilt dasselbe vor dem Löschen (`pre_delete`;
   `Koalition.organization` kaskadiert deshalb nicht), unter derselben Sperre wie beim Austritt und nie an eine
   Organisation derselben Löschung; auch hier wird eine aktive Organisation bevorzugt. Wer in derselben Löschung schon
@@ -227,22 +244,33 @@ Teil 3 von #582. Beides bleibt eine Berechtigung beim Eigentümer (Abschnitt 1):
 - **Rechte:** Koalitionen pflegt, wer alle Freigaben der Organisation verwaltet („Dokumente teilen“ und „Gastzugänge und
   Freigaben verwalten“), nur als Person selbst, nicht über eine Anwendung, denn ein Beitritt öffnet Dokumente. Teilen
   mit einer Koalition braucht wie jedes Teilen „Dokumente teilen“. Befehle: `work.coalition.create`, `.invite`,
-  `.accept`, `.leave`, `.rename`; `work.organization_share.create` kennt `person` und `coalition`. Eingehende
+  `.accept`, `.leave`, `.rename`; `work.organization_share.create` kennt `person` und `coalition` und ist deshalb
+  personenbezogen (Idempotenz und Quittung hashen den Inhalt mit dem Schlüssel der Installation). Eingehende
   Freigaben entfernt (`work.organization_share.decline`) wie bisher, wer alle Freigaben verwaltet, auch ohne „Anträge
-  sehen“, eine persönliche nur die Person selbst.
+  sehen“, eine persönliche nur die Person selbst, auch ohne Rechte.
 - **Datenschutz und Protokoll:** Der Name der Koalition ist verschlüsselt (Schlüssel der pflegenden Organisation).
   Prüfprotokolle nennen Personen und Koalitionen nur mit Kennung, nie mit Namen, weil die Hash-Kette sich nicht
   bereinigen lässt. Jede Änderung an einer Koalition steht im Protokoll aller ihrer Organisationen, Einladungen auch bei
   der Eingeladenen. Diese Spiegel (wie die von Freigaben und von Kommentaren bei der Eigentümerin) sind Pflichteinträge:
   Fehlt einer, schreibt der Befehl nichts fest und meldet 409 (`audit.spiegeln`, `audit.log_event(..., pflicht=True)`).
-  Ausgenommen sind Rückzüge (Entziehen, Privatstellen, Austreten bzw. Einladung ablehnen, eingehende Freigabe
-  entfernen): Sie dürfen nicht am Protokoll einer anderen Organisation hängen, sonst bliebe Zugriff gegen den Willen der
-  handelnden bestehen. Fehlt ihr Spiegel, gehen sie trotzdem durch, und im Protokoll der handelnden Organisation (bei
-  einer persönlichen Freigabe der Eigentümerin) steht ein Vermerk „Eintrag im Prüfprotokoll einer anderen Organisation
-  fehlt“ mit deren Kennung, selbst ein Pflichteintrag. Wer in die Protokolle mehrerer Organisationen schreibt, sperrt
-  deren Kettenköpfe vorab nach Kennung (`audit.kettenkoepfe_sperren`), betroffene Freigaben und Koalitionen davor; sonst
-  verklemmten sich zwei Befehle, die dieselben Köpfe in entgegengesetzter Reihenfolge sperren (etwa zwei
-  Umbenennungen), und der Spiegel des abgebrochenen fehlte still.
+  Pflicht ist in diesen Befehlen auch der eigene Eintrag der handelnden Organisation (`Kontext.pflichteintrag`), bei
+  jedem Befehl zu Freigaben an Organisationen und zu Koalitionen: Kein Befehl, auch kein Rückzug,
+  wird ohne ihn abgeschlossen. Ausgenommen sind nur die Spiegel eines Rückzugs bei einer *anderen* Organisation
+  (Entziehen, Privatstellen, Austreten bzw. Einladung ablehnen, eingehende Freigabe entfernen): Ein Rückzug darf nicht
+  am Protokoll einer anderen Organisation hängen, sonst bliebe Zugriff gegen den Willen der handelnden bestehen. Fehlt
+  ein solcher Spiegel, geht er trotzdem durch, und im Protokoll der handelnden Organisation steht ein Vermerk „Eintrag
+  im Prüfprotokoll einer anderen Organisation fehlt“, selbst ein Pflichteintrag. Der Vermerk nennt die andere
+  Organisation mit Kennung, außer wenn eine Person ihre persönliche Freigabe entfernt: Dann handelt B (ihr eigener
+  Eintrag ist der Spiegel ohne Person und Eigentümerin, Pflicht), und fehlt der Eintrag bei A, steht bei B ein Vermerk
+  ohne Kennung oder Namen von A, ohne die Person und ohne handelnde Person, IP-Adresse oder Browserkennung
+  (`spiegel_fehlt_bei: eigentuemerin`, Grund). Er nennt nur die Kennung der Freigabe, die B schon aus dem Spiegel ihres
+  Eingangs kennt und über die sich weder Person noch Eigentümerin ermitteln lassen. Wer in die Protokolle mehrerer
+  Organisationen schreibt, sperrt deren Kettenköpfe vorab nach Kennung (`audit.kettenkoepfe_sperren`), betroffene
+  Koalitionen, Freigaben und (beim Austritt) die Organisationen der Nachfolge davor, in dieser Reihenfolge: Dokument
+  bzw. Ordner, Koalition, Freigabe, Organisationen, Kettenköpfe. Sonst verklemmten sich zwei Befehle, die dieselben
+  Köpfe in entgegengesetzter Reihenfolge sperren (etwa zwei Umbenennungen), und der Spiegel des abgebrochenen fehlte
+  still; und ein gleichzeitiger Beitritt änderte die Empfängerinnen einer Freigabe an eine Koalition zwischen dem
+  Sperren der Köpfe und den Spiegeln.
 
 ## Folgen
 

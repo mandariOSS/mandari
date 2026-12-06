@@ -14,8 +14,10 @@ Koalitionen: Gruppen von Organisationen, die gemeinsam Freigaben empfangen (Issu
 Jedes Mitglied pflegt die Koalition gleichberechtigt; es gibt keine Leitung. Rechte wie beim Verwalten von
 Freigaben: „Dokumente teilen“ und „Gastzugänge und Freigaben verwalten“ (``dienst.verwaltet``), nur die Person selbst
 (keine Anwendung in ihrem Namen), denn ein Beitritt öffnet Dokumente. Jede Änderung steht im Prüfprotokoll aller
-beteiligten Organisationen (ohne Namen der Koalition), als Pflichteintrag: Fehlt ein Spiegel, schreibt der Befehl nichts
-fest (409); nur der Austritt geht als Rückzug durch, mit einem Vermerk im eigenen Protokoll (``audit.spiegeln``). Die Kettenköpfe dieser Protokolle sperrt jeder Befehl vorab in fester Reihenfolge
+beteiligten Organisationen (ohne Namen der Koalition), als Pflichteintrag: Fehlt ein Eintrag, auch der im eigenen
+Protokoll, schreibt der Befehl nichts fest (409). Nur der Austritt geht als Rückzug durch, wenn ein Spiegel bei einer
+anderen Organisation fehlt, mit einem Vermerk im eigenen Protokoll (``audit.spiegeln``); der eigene Eintrag bleibt
+Pflicht. Die Kettenköpfe dieser Protokolle sperrt jeder Befehl vorab in fester Reihenfolge
 (``audit.kettenkoepfe_sperren``), sonst verklemmen sich etwa zwei gleichzeitige Umbenennungen. Einladungen und Beitritte
 erfahren die verwaltenden Mitglieder aller Organisationen der Koalition, auch der handelnden, außer der handelnden
 Person selbst.
@@ -153,7 +155,7 @@ def gruenden(kontext: Kontext) -> HandlerResult:
         eingeladen_von=kontext.organization,
         beigetreten_am=timezone.now(),
     )
-    kontext.protokoll("create", koalition)
+    kontext.pflichteintrag("create", koalition)
     return kontext.quittung(koalition)
 
 
@@ -171,7 +173,7 @@ def einladen(kontext: Kontext) -> HandlerResult:
     einladung = KoalitionMitglied.objects.create(
         koalition=koalition, organization=ziel, status=KoalitionMitglied.EINGELADEN, eingeladen_von=kontext.organization
     )
-    kontext.protokoll("create", einladung, organisation=ziel.name, koalition=str(koalition.pk))
+    kontext.pflichteintrag("create", einladung, organisation=ziel.name, koalition=str(koalition.pk))
     _protokoll_der_anderen(kontext, koalition, "create", einladung, eingeladen=ziel.name)
     from apps.work.faction import audit
 
@@ -234,7 +236,7 @@ def beitreten(kontext: Kontext) -> HandlerResult:
     einladung.beigetreten_am = timezone.now()
     einladung.save(update_fields=["status", "beigetreten_am"])
     _koepfe_sperren(kontext, koalition)
-    kontext.protokoll("update", einladung, status="beigetreten", koalition=str(koalition.pk))
+    kontext.pflichteintrag("update", einladung, status="beigetreten", koalition=str(koalition.pk))
     _protokoll_der_anderen(kontext, koalition, "update", einladung, beigetreten=kontext.organization.name)
     name = koalition.name
     handelnd = kontext.membership
@@ -270,6 +272,9 @@ def austreten(kontext: Kontext) -> HandlerResult:
     Mit ``action`` (``leave`` bzw. ``decline``) nur, wenn die Organisation unter der Sperre noch Mitglied bzw. noch
     eingeladen ist; sonst ändert sich nichts. So beendet „Ablehnen“ in einem alten Fenster keine Mitgliedschaft, die
     inzwischen jemand angenommen hat (``work.coalition.accept`` sperrt dieselbe Zeile).
+
+    Sperren: Koalition, Mitgliedschaft, eigene Freigaben an die Koalition, bei der Pflege die Organisationen der übrigen
+    Mitglieder (``dienst.nachfolge`` liest ihren Status unter der Sperre), zuletzt die Kettenköpfe.
     """
     koalition = (
         Koalition.objects.select_for_update(of=("self",))
@@ -300,15 +305,20 @@ def austreten(kontext: Kontext) -> HandlerResult:
         if war_mitglied
         else []
     )
+    pflegt = koalition.organization_id == kontext.organization.pk
+    nachfolge = dienst.nachfolge(koalition, kontext.organization, sperren=True) if pflegt else None
     _koepfe_sperren(kontext, koalition)
     beendet = 0
     for freigabe in freigaben:
-        kontext.protokoll("delete", freigabe, grund="austritt", **dienst.angaben(freigabe))
+        kontext.pflichteintrag("delete", freigabe, grund="austritt", **dienst.angaben(freigabe))
         dienst.spiegel(freigabe, "delete", rueckzug=True, grund="austritt")
         freigabe.delete()
         beendet += 1
-    kontext.protokoll(
-        "delete", mitgliedschaft, koalition=str(koalition.pk), grund="austritt" if war_mitglied else "abgelehnt"
+    kontext.pflichteintrag(
+        "delete",
+        mitgliedschaft,
+        koalition=str(koalition.pk),
+        grund="austritt" if war_mitglied else "abgelehnt",
     )
     _protokoll_der_anderen(
         kontext,
@@ -322,8 +332,7 @@ def austreten(kontext: Kontext) -> HandlerResult:
     # Vor dem Löschen der Koalition (danach fehlt ihre Kennung)
     quittung = kontext.quittung(koalition, ended_shares=beendet)
 
-    if koalition.organization_id == kontext.organization.pk:
-        nachfolge = dienst.nachfolge(koalition, kontext.organization)
+    if pflegt:
         if nachfolge is None:
             # Niemand mehr dabei (Freigaben an die Koalition gibt es nur von Mitgliedern, die eigenen enden oben): Die
             # Koalition endet samt offenen Einladungen
@@ -344,6 +353,6 @@ def umbenennen(kontext: Kontext) -> HandlerResult:
     koalition.name = _name(kontext)
     _koepfe_sperren(kontext, koalition)
     koalition.save(update_fields=["name"])
-    kontext.protokoll("update", koalition, feld="name")
+    kontext.pflichteintrag("update", koalition, feld="name")
     _protokoll_der_anderen(kontext, koalition, "update", koalition, feld="name")
     return kontext.quittung(koalition)

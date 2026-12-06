@@ -354,6 +354,20 @@ Zurück auf ein Image vor `common.0007`, etwa `v0.11.0` (Issue #604): **vorher**
 auf die Systemeinstellungen. Der automatische Rückfall von `update.sh` macht das nicht von selbst. Images ab `common.0007`
 brauchen die Spalten nicht.
 
+Zurück auf ein Image ohne persönliche Freigaben und Koalitionen (Migration `work.0120`, Issue #582): **nicht**, sobald
+jemand persönlich mit einer Person einer anderen Organisation geteilt hat. Ältere Images kennen die Spalte
+`OrganizationShare.person` nicht und behandeln eine persönliche Freigabe als Freigabe an die ganze Organisation: Alle
+Mitglieder dort mit „Anträge anzeigen“ läsen mit. Freigaben an Koalitionen bleiben in älteren Images wirkungslos. Ist
+ein Rückfall unvermeidbar, **vorher** mit dem laufenden Image die persönlichen Freigaben beenden
+(`docker exec mandari python manage.py shell -c "from apps.work.motions.models import OrganizationShare;
+OrganizationShare.objects.filter(person__isnull=False).delete()"`) und die Betroffenen informieren. Eine
+Rückmigration (`migrate work 0119`) hilft nicht: Sie entfernt nur die Spalte, die Zeilen blieben als Freigaben an die
+ganze Organisation stehen. Auch der automatische Rückfall von `update.sh` und `deploy.sh` ist ein solcher Rückfall
+(binnen Minuten nach dem Umschalten); danach mit `docker exec mandari python manage.py dbshell` nachsehen
+(`SELECT count(*) FROM work_organizationshare WHERE person_id IS NOT NULL;`) und solche Zeilen löschen. Aus demselben
+Grund laufen alte und neue Images bei diesem Update nicht nebeneinander: Docker Compose tauscht die Anwendung in einem
+Schritt; in Kubernetes (`RollingUpdate`) erst nach abgeschlossenem Rollout persönlich teilen.
+
 Zurück auf ein Image vor dem Rückbau der Protokollierung (Migration `common.0016`): Sie hat die Tabellen des früheren
 Moduls `minutes` gelöscht und seine Einträge in `django_migrations` gestrichen. **Nach** dem Rückfall mit dem
 älteren Image `docker exec mandari python manage.py migrate minutes` ausführen; das legt die Tabellen leer wieder an.

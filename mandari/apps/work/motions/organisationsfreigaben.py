@@ -21,7 +21,8 @@ Wer teilen und verwalten darf (Entscheidung 03.12.2026)
 Personen und Koalitionen (ADR 2026-12-03, Abschnitt 8)
     Eine Freigabe kann statt der ganzen Organisation nur eine Person dort erreichen (``OrganizationShare.person``):
     Man nennt die Organisation und die E-Mail-Adresse der Person (``person_in``, gedrosselt mit
-    ``PERSONENSUCHEN_JE_STUNDE``). Nur diese Person sieht die Freigabe, auch die Verwaltung ihrer Organisation nicht;
+    ``PERSONENSUCHEN_JE_STUNDE``; passen mehrere Konten, gilt wie bei der Anmeldung die genaue Schreibweise, sonst
+    keins). Nur diese Person sieht die Freigabe, auch die Verwaltung ihrer Organisation nicht;
     sie kann sie selbst entfernen. Eine Koalition (``Koalition``) ist eine Gruppe von Organisationen, die ihre
     Mitglieder selbst pflegen (einladen, beitreten, umbenennen, austreten); eine Freigabe an sie erreicht alle
     Organisationen, die ihr gerade angehören.
@@ -36,26 +37,35 @@ Prüfprotokoll
     Anlegen, Ändern und Entziehen stehen im Protokoll der Eigentümerin (Befehl), dazu ein Spiegel ohne Titel im
     Protokoll jeder empfangenden Organisation (``spiegel``). Bei einer persönlichen Freigabe steht dort nur, dass ein
     Mitglied eine bekommen hat, mit Stufe: ohne Person, Titel, Eigentümerin und handelnde Person (``SPIEGEL_PERSOENLICH``).
-    Spiegel sind Pflichteinträge (``audit.spiegeln``): Fehlt einer, schreibt der Befehl nichts fest (409); nur ein
-    Rückzug (Entziehen, Privat, Austritt, Entfernen) geht durch, mit einem Vermerk bei der handelnden Organisation.
+    Alle Einträge sind Pflichteinträge: Fehlt einer, schreibt der Befehl nichts fest (409). Nur bei einem Rückzug
+    (Entziehen, Privat, Austritt, Entfernen) darf der Spiegel bei einer *anderen* Organisation fehlen; dann steht statt
+    seiner ein Vermerk bei der handelnden Organisation (``audit.spiegeln``), deren eigener Eintrag bleibt Pflicht.
     Wer in mehrere Protokolle schreibt, sperrt deren Kettenköpfe vorab in fester Reihenfolge
-    (``audit.kettenkoepfe_sperren`` mit ``beteiligte``), sonst verklemmen sich gleichzeitige Befehle.
+    (``audit.kettenkoepfe_sperren`` mit ``beteiligte``), betroffene Koalitionen und Freigaben davor, sonst verklemmen
+    sich gleichzeitige Befehle.
+
+Drosseln
+    Neue Freigaben (``NEUE_JE_TAG``), Gründungen und Einladungen (``EINLADUNGEN_JE_TAG``) und Suchen nach Personen
+    (``PERSONENSUCHEN_JE_STUNDE``) zählt ``gedrosselt`` dauerhaft in der Datenbank (``Freigabezaehler``), nicht im
+    verdrängbaren Cache; Entziehen oder Austreten senken nichts, und abgelehnte Befehle zählen mit
+    (``hub.commands.bei_ablehnung``).
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 from collections.abc import Iterable
 from typing import Any, Final
 
-from django.core.cache import cache
 from django.db import models
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.common.feldverschluesselung import pks_wo
+from hub.commands import bei_ablehnung
 
-from .models import Koalition, KoalitionMitglied, Motion, OrganizationShare
+from .models import Freigabezaehler, Koalition, KoalitionMitglied, Motion, OrganizationShare
 
 #: Mindestlänge und Trefferzahl der Suche im Verzeichnis
 SUCHE_MINDESTENS: Final = 3
@@ -82,6 +92,14 @@ NEUE_JE_TAG: Final = 50
 PERSONENSUCHEN_JE_STUNDE: Final = 30
 #: Höchstens so viele Einladungen in Koalitionen je Organisation in 24 Stunden
 EINLADUNGEN_JE_TAG: Final = 20
+#: Höchstens so viele abgelaufene Zählerzeilen löscht ein Aufruf von ``gedrosselt``
+ALTE_JE_LAUF: Final = 500
+#: Zeitfenster je Drossel (``gedrosselt``)
+FENSTER: Final = {
+    Freigabezaehler.NEUE_FREIGABE: dt.timedelta(hours=24),
+    Freigabezaehler.EINLADUNG: dt.timedelta(hours=24),
+    Freigabezaehler.PERSONENSUCHE: dt.timedelta(hours=1),
+}
 
 
 class _OhneAnfrage:
@@ -116,10 +134,78 @@ def _eingetragen(einstellungen: Any) -> bool:
     return (einstellungen or {}).get(IN_PARTEISUCHE, True) is not False
 
 
+def _gezaehlt(art: str, schluessel: Any, jetzt: dt.datetime) -> int:
+    """Vorgänge dieser Art und dieses Schlüssels im Zeitfenster (``FENSTER``)."""
+    return Freigabezaehler.objects.filter(art=art, schluessel=schluessel, gezaehlt_am__gte=jetzt - FENSTER[art]).count()
+
+
+def _nacheinander(art: str, schluessel: Any) -> None:
+    """
+    Zählen und Prüfen je Art und Schlüssel nacheinander, bis die Transaktion endet (``pg_advisory_xact_lock``): Sonst
+    sähen gleichzeitige Anfragen (etwa Suchen über mehrere Dokumente) dieselbe Zahl und kämen alle unter der Grenze
+    durch. Die Sperre nimmt nur ``gedrosselt``, je Art immer an derselben Stelle der Befehle (Suchen und Einladungen
+    vor den Kettenköpfen, neue Freigaben danach). Nur PostgreSQL; SQLite (Tests) läuft nicht nebenläufig.
+    """
+    from django.db import connection
+
+    if connection.vendor != "postgresql":
+        return
+    kennung = hashlib.blake2b(f"work.freigabezaehler:{art}:{schluessel}".encode(), digest_size=8).digest()
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [int.from_bytes(kennung, "big", signed=True)])
+
+
+def _alte_vergessen(jetzt: dt.datetime) -> None:
+    """
+    Zeilen älter als das längste Fenster löschen, höchstens ``ALTE_JE_LAUF`` je Aufruf und nur solche, die gerade
+    niemand sperrt (``SKIP LOCKED``): Das Aufräumen in der Transaktion eines Befehls wartet so nie auf einen anderen
+    Befehl (sonst verklemmten sich zwei Befehle, die es vor bzw. nach ihren Kettenköpfen aufrufen).
+    """
+    alte = list(
+        Freigabezaehler.objects.select_for_update(skip_locked=True)
+        .filter(gezaehlt_am__lt=jetzt - max(FENSTER.values()))
+        .values_list("pk", flat=True)[:ALTE_JE_LAUF]
+    )
+    if alte:
+        Freigabezaehler.objects.filter(pk__in=alte).delete()
+
+
+def gedrosselt(art: str, schluessel: Any, hoechstens: int) -> bool:
+    """
+    Einen Vorgang zählen (``Freigabezaehler``); ``True`` ohne zu zählen, wenn im Zeitfenster schon ``hoechstens``
+    gezählt sind (dann unterbleibt der Vorgang).
+
+    Gezählt wird in der Transaktion des Befehls, bevor er etwas tut: Lässt sich der Zähler nicht schreiben, scheitert
+    der Befehl, eine Suche findet nicht statt. Scheitert der Befehl später und rollt zurück, zählt ``bei_ablehnung``
+    den Vorgang danach noch einmal, sonst zählten gerade abgelehnte Suchen nicht (die verraten, ob eine Adresse
+    Mitglied ist). Gleichzeitige Vorgänge derselben Art und desselben Schlüssels zählen nacheinander
+    (``_nacheinander``); alte Zeilen fallen nebenbei weg (``_alte_vergessen``).
+    """
+    _nacheinander(art, schluessel)
+    jetzt = timezone.now()
+    _alte_vergessen(jetzt)
+    if _gezaehlt(art, schluessel, jetzt) >= hoechstens:
+        return True
+    Freigabezaehler.objects.create(art=art, schluessel=schluessel, gezaehlt_am=jetzt)
+    bei_ablehnung(lambda: Freigabezaehler.objects.create(art=art, schluessel=schluessel, gezaehlt_am=jetzt))
+    return False
+
+
 def zu_viele_neue(organization: Any) -> bool:
-    """Hat die Organisation in den letzten 24 Stunden schon ``NEUE_JE_TAG`` Freigaben an Organisationen angelegt?"""
-    seit = timezone.now() - dt.timedelta(hours=24)
-    return OrganizationShare.objects.filter(organization=organization, created_at__gte=seit).count() >= NEUE_JE_TAG
+    """
+    Hat die Organisation in den letzten 24 Stunden schon ``NEUE_JE_TAG`` Freigaben angelegt (an Organisationen,
+    Personen oder Koalitionen)? Nur nachsehen; gezählt wird beim Anlegen (``neue_gedrosselt``).
+    """
+    return _gezaehlt(Freigabezaehler.NEUE_FREIGABE, organization.pk, timezone.now()) >= NEUE_JE_TAG
+
+
+def neue_gedrosselt(organization: Any) -> bool:
+    """
+    Eine neue Freigabe der Organisation zählen; ``True``, wenn es in 24 Stunden schon ``NEUE_JE_TAG`` waren. Jede
+    erreicht die Verwaltung einer anderen Organisation: Ein Entziehen senkt den Zähler nicht, sonst ließe sich die
+    Grenze mit Entziehen und erneutem Teilen umgehen (gegen Massenversand von Mitteilungen).
+    """
+    return gedrosselt(Freigabezaehler.NEUE_FREIGABE, organization.pk, NEUE_JE_TAG)
 
 
 def partei_wurzeln(organization: Any) -> set[Any]:
@@ -214,27 +300,33 @@ def per_kurzname(organization: Any, kurzname: str) -> Any:
     return _kandidaten(organization).filter(slug=kurzname).first()
 
 
-def _gezaehlt(schluessel: str, dauer: int, hoechstens: int) -> bool:
-    """Zählt einen Versuch im Cache (festes Fenster ab dem ersten); ``True``, wenn es mehr als ``hoechstens`` sind."""
-    cache.add(schluessel, 0, dauer)
-    try:
-        return int(cache.incr(schluessel)) > hoechstens
-    except ValueError:
-        return False
-
-
 def personensuche_gedrosselt(membership: Any) -> bool:
     """
-    Zählt eine Suche nach einer Person; ``True``, wenn das Konto diese Stunde schon zu oft gesucht hat (je Konto, nicht
-    je Mitgliedschaft: mehrere Mitgliedschaften vervielfachen die Grenze nicht).
+    Zählt eine Suche nach einer Person (``gedrosselt``); ``True``, wenn das Konto diese Stunde schon zu oft gesucht hat
+    (je Konto, nicht je Mitgliedschaft: mehrere Mitgliedschaften vervielfachen die Grenze nicht).
     """
-    return _gezaehlt(f"work:freigabe-person:{membership.user_id}", 3600, PERSONENSUCHEN_JE_STUNDE)
+    return gedrosselt(Freigabezaehler.PERSONENSUCHE, membership.user_id, PERSONENSUCHEN_JE_STUNDE)
+
+
+def _eindeutig(mitglieder: list[Any], email: str) -> Any:
+    """
+    Die Mitgliedschaft zur Adresse unter ``mitglieder`` (Konten zu ``User.objects.mit_email``) oder ``None``. Mehrere
+    gibt es nur bei Altkonten ohne Blind-Index, deren Adressen sich in der Schreibweise unterscheiden: Dann gilt wie bei
+    der Anmeldung das Konto der genauen Schreibweise (``find_by_email``), sonst keins, statt zu raten.
+    """
+    from apps.accounts.models import User
+
+    if len(mitglieder) <= 1:
+        return mitglieder[0] if mitglieder else None
+    konto = User.objects.find_by_email(email)
+    return next((m for m in mitglieder if konto is not None and m.user_id == konto.pk), None)
 
 
 def person_in(organization: Any, email: str) -> Any:
     """
     Aktive Mitgliedschaft (kein Gast) mit genau dieser E-Mail-Adresse in ``organization`` oder ``None``. Nur über die
-    ganze Adresse (Blind-Index), nie über Namen oder Teile: Wer die Adresse nicht kennt, findet niemanden.
+    ganze Adresse (Blind-Index), nie über Namen oder Teile: Wer die Adresse nicht kennt, findet niemanden. Mehrdeutige
+    Altkonten: ``_eindeutig``.
     """
     from apps.accounts.models import User
     from apps.tenants.models import Membership
@@ -243,19 +335,21 @@ def person_in(organization: Any, email: str) -> Any:
     if "@" not in email:
         return None
     konten = User.objects.mit_email(email).filter(is_active=True)
-    return (
-        Membership.objects.filter(organization=organization, user__in=konten, is_active=True, is_guest=False)
-        .select_related("user", "organization")
-        .first()
+    mitglieder = list(
+        Membership.objects.filter(
+            organization=organization, user__in=konten, is_active=True, is_guest=False
+        ).select_related("user", "organization")
     )
+    return _eindeutig(mitglieder, email)
 
 
 def persoenliche_freigabe(freigaben: Any, organization: Any, email: str) -> OrganizationShare | None:
     """
     Unter ``freigaben`` (der eigenen Organisation, gesperrt) die persönliche Freigabe an die Person mit genau dieser
-    E-Mail-Adresse in ``organization`` oder ``None``. Sucht nur in den eigenen Freigaben, nicht unter den Mitgliedern;
-    der Aufrufer zählt die Anfrage trotzdem zur Drossel (``personensuche_gedrosselt``). Die Person als Unterabfrage,
-    damit die Sperre nur die Freigabe erfasst.
+    E-Mail-Adresse in ``organization`` oder ``None``. Sucht nur in den eigenen Freigaben, nicht unter den aktiven
+    Mitgliedern; der Aufrufer zählt die Anfrage trotzdem zur Drossel (``personensuche_gedrosselt``). Mehrdeutige
+    Altkonten wie bei ``person_in`` (``_eindeutig``): Gemeint ist das Konto der genauen Schreibweise, nie eine Freigabe
+    an ein anderes Konto.
     """
     from apps.accounts.models import User
     from apps.tenants.models import Membership
@@ -263,9 +357,13 @@ def persoenliche_freigabe(freigaben: Any, organization: Any, email: str) -> Orga
     email = (email or "").strip()
     if "@" not in email:
         return None
-    personen = Membership.objects.filter(organization=organization, user__in=User.objects.mit_email(email)).values("pk")
+    person = _eindeutig(
+        list(Membership.objects.filter(organization=organization, user__in=User.objects.mit_email(email))), email
+    )
+    if person is None:
+        return None
     gefunden: OrganizationShare | None = freigaben.filter(
-        recipient=organization, koalition__isnull=True, person_id__in=personen
+        recipient=organization, koalition__isnull=True, person_id=person.pk
     ).first()
     return gefunden
 
@@ -290,28 +388,56 @@ def einladungen(organization: Any) -> list[KoalitionMitglied]:
 
 def zu_viele_einladungen(organization: Any) -> bool:
     """
-    Zählt eine Gründung oder Einladung der Organisation; ``True``, wenn es in 24 Stunden mehr als
-    ``EINLADUNGEN_JE_TAG`` sind. Ein eigener Zähler statt der bestehenden Einladungen: Austreten oder Ablehnen setzt ihn
-    nicht zurück (jede Einladung erreicht die Verwaltung einer anderen Organisation, gegen Massenversand).
+    Zählt eine Gründung oder Einladung der Organisation (``gedrosselt``); ``True``, wenn es in 24 Stunden schon
+    ``EINLADUNGEN_JE_TAG`` waren. Ein eigener Zähler statt der bestehenden Einladungen: Austreten oder Ablehnen setzt
+    ihn nicht zurück (jede Einladung erreicht die Verwaltung einer anderen Organisation, gegen Massenversand).
     """
-    return _gezaehlt(f"work:koalition-einladungen:{organization.pk}", 24 * 3600, EINLADUNGEN_JE_TAG)
+    return gedrosselt(Freigabezaehler.EINLADUNG, organization.pk, EINLADUNGEN_JE_TAG)
 
 
-def nachfolge(koalition: Koalition, ausser: Any, *, entfallend: Iterable[Any] = ()) -> Any:
+def nachfolge(koalition: Koalition, ausser: Any, *, entfallend: Iterable[Any] = (), sperren: bool = False) -> Any:
     """
     Organisation, die die Pflege einer Koalition übernimmt, wenn ``ausser`` geht (ADR 2026-12-03, Abschnitt 8): unter
     den aktiven (nicht gesperrten) Mitgliedern das, das am längsten dabei ist; gibt es keines, das dienstälteste
     gesperrte. ``None`` ohne weitere Mitglieder. Organisationen aus ``entfallend`` kommen nicht in Frage (Löschung,
     ``vor_dem_loeschen``).
+
+    Mit ``sperren`` (Austritt) zählt der Status unter einer Sperre der Organisationszeilen: Eine Sperrung, die danach
+    beginnt, wartet auf den Austritt; die Pflege geht nie an eine Organisation, die schon gesperrt ist, während eine
+    aktive bleibt. Ist eine Zeile gerade gesperrt (die Organisation wird in diesem Moment gesperrt oder gelöscht), wartet
+    der Austritt nicht (``SKIP LOCKED``): Eine Löschung sperrt erst die Organisation und dann die Koalition, der Austritt
+    umgekehrt, Warten verklemmte beide. Solche Organisationen kommen nach allen, deren aktiven Status die Sperre bestätigt
+    hat, und vor denen, die sie als gesperrt zeigt (ihr Status ist der zuletzt festgeschriebene). ``FOR NO KEY UPDATE``
+    lässt Einträge mit Fremdschlüssel auf die Organisation weiterlaufen. Der Aufrufer sperrt vorher die Koalition und
+    danach erst die Kettenköpfe.
     """
+    from apps.tenants.models import Organization
+
     mitglieder = list(
         KoalitionMitglied.objects.filter(koalition=koalition, status=KoalitionMitglied.AKTIV)
         .exclude(organization_id__in={getattr(ausser, "pk", ausser), *entfallend})
         .select_related("organization")
         .order_by("beigetreten_am", "created_at")
     )
-    mitglied = next((m for m in mitglieder if m.organization.is_active), None) or next(iter(mitglieder), None)
-    return mitglied.organization if mitglied is not None else None
+    if not mitglieder:
+        return None
+    gesperrt: dict[Any, bool] = {}
+    if sperren:
+        gesperrt = dict(
+            Organization.objects.select_for_update(no_key=True, skip_locked=True)
+            .filter(pk__in=[m.organization_id for m in mitglieder])
+            .order_by("slug")
+            .values_list("pk", "is_active")
+        )
+
+    def rang(mitglied: KoalitionMitglied) -> int:
+        if mitglied.organization_id in gesperrt:
+            return 0 if gesperrt[mitglied.organization_id] else 2
+        # Ohne Sperre gelesen (``sperren`` aus oder Zeile gerade gesperrt): nach den bestätigten aktiven
+        return (1 if sperren else 0) if mitglied.organization.is_active else (3 if sperren else 2)
+
+    # ``min`` nimmt bei gleichem Rang das erste, also das dienstälteste Mitglied
+    return min(mitglieder, key=rang).organization
 
 
 def pflege_uebergeben(koalition: Koalition, organisation: Any) -> None:
@@ -545,11 +671,12 @@ def spiegel(share: OrganizationShare, aktion: str, *, rueckzug: bool = False, **
     Eine persönliche Freigabe sieht in ihrer Organisation nur die Person (ADR 2026-12-03, Abschnitt 8). Ihr Spiegel
     nennt deshalb nur, dass ein Mitglied eine bekommen hat, mit Stufe (und beim Ende den Grund): keine Kennung der
     Person, keinen Titel, keine Eigentümerin und auch keine handelnde Person, selbst wenn die Person sie selbst entfernt
-    (``work.organization_share.decline``). Die Eigentümerin protokolliert die Kennung der Person wie bisher.
+    (``work.organization_share.decline``: dort ist dieser Spiegel der eigene Pflichteintrag der handelnden
+    Organisation, ohne ``rueckzug``). Die Eigentümerin protokolliert die Kennung der Person wie bisher.
 
     Pflichteinträge (``audit.spiegeln``); die Kettenköpfe sperrt der Befehl vorab (``beteiligte``). Mit ``rueckzug``
-    (Entziehen, Privat, Austritt, Entfernen) scheitert der Befehl nicht am Protokoll der Empfängerin; dann steht ein
-    Vermerk bei der Eigentümerin.
+    (die Eigentümerin entzieht, stellt privat oder tritt aus) scheitert der Befehl nicht am Protokoll der Empfängerin;
+    dann steht ein Vermerk bei der Eigentümerin, der handelnden Organisation.
     """
     from apps.work.faction import audit
 

@@ -113,6 +113,7 @@ def spiegeln(
     changes: dict[str, Any] | None = None,
     request: Any = None,
     object_repr: str | None = None,
+    vermerk_angaben: dict[str, Any] | None = None,
 ) -> None:
     """
     Spiegel im Prüfprotokoll einer anderen Organisation (``organization``), als Pflichteintrag (Issue #582).
@@ -122,6 +123,11 @@ def spiegeln(
     er am Protokoll der anderen Organisation, und Zugriff bliebe gegen den Willen der handelnden bestehen. Statt des
     Spiegels steht dann ein Vermerk im Protokoll von ``vermerk_bei`` (der handelnden Organisation), selbst ein
     Pflichteintrag: Nichts fehlt still.
+
+    Der Vermerk nennt die andere Organisation (``spiegel_fehlt_bei``) und den Grund. Darf ``vermerk_bei`` nicht
+    erfahren, wer das ist (die Person entfernt eine persönliche Freigabe: ihre Organisation erfährt die Eigentümerin
+    nie), gibt der Aufrufer mit ``vermerk_angaben`` die ganzen Angaben des Vermerks vor; die handelnde Person setzt er
+    dann mit ``im_befehl`` außer Kraft.
     """
     try:
         log_event(
@@ -139,11 +145,13 @@ def spiegeln(
             raise
         logger.error("Spiegel eines Rückzugs im Prüfprotokoll einer anderen Organisation gescheitert", exc_info=True)
         grund = (changes or {}).get("grund")
+        if vermerk_angaben is None:
+            vermerk_angaben = {"spiegel_fehlt_bei": str(organization.pk), **({"grund": grund} if grund else {})}
         log_event(
             action,
             instance,
             organization=vermerk_bei,
-            changes={"spiegel_fehlt_bei": str(organization.pk), **({"grund": grund} if grund else {})},
+            changes=vermerk_angaben,
             request=request,
             object_repr=SPIEGEL_FEHLT,
             pflicht=True,

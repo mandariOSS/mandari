@@ -2,6 +2,7 @@
 
 import apps.common.feldverschluesselung
 import django.db.models.deletion
+import django.utils.timezone
 import uuid
 from django.db import migrations, models
 
@@ -241,5 +242,36 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="koalitionmitglied",
             constraint=models.UniqueConstraint(fields=("koalition", "organization"), name="uniq_koalition_mitglied"),
+        ),
+        migrations.CreateModel(
+            name="Freigabezaehler",
+            fields=[
+                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                (
+                    "art",
+                    models.CharField(
+                        choices=[
+                            ("freigabe", "Neue Freigabe an eine andere Organisation"),
+                            ("einladung", "Gründung einer Koalition oder Einladung"),
+                            ("personensuche", "Suche nach einer Person"),
+                        ],
+                        max_length=20,
+                        verbose_name="Art",
+                    ),
+                ),
+                ("schluessel", models.UUIDField(verbose_name="Schlüssel")),
+                (
+                    "gezaehlt_am",
+                    models.DateTimeField(default=django.utils.timezone.now, verbose_name="Gezählt am"),
+                ),
+            ],
+            options={
+                "verbose_name": "Zähler einer Drossel beim Teilen",
+                "verbose_name_plural": "Zähler der Drosseln beim Teilen",
+                "indexes": [
+                    models.Index(fields=["art", "schluessel", "gezaehlt_am"], name="freigabezaehler_art_idx"),
+                    models.Index(fields=["gezaehlt_am"], name="freigabezaehler_zeit_idx"),
+                ],
+            },
         ),
     ]

@@ -1324,6 +1324,8 @@ class Motion(EncryptionMixin, models.Model):
                 applies = models.Q(visibility="organization")
                 if created_by_id is not None:
                     applies |= models.Q(visibility="shared", author__user_id=created_by_id)
+                # Nie mehr, als die freigebende Person selbst sieht (wie _folder_share_level)
+                applies &= cls._creator_visible_q(membership.organization_id, created_by_id)
                 folder_q |= models.Q(folder_id__in=folder_ids) & applies
             return qs.filter(models.Q(shares__scope="user", shares__user=membership.user) | folder_q).distinct()
         if not membership.has_permission("motions.view"):
@@ -1396,22 +1398,27 @@ class Motion(EncryptionMixin, models.Model):
             for level, created_at, allow_download, created_by_id in node.guest_shares.filter(
                 user=membership.user
             ).values_list("level", "created_at", "allow_download", "created_by_id"):
-                if self._folder_share_applies(created_by_id):
-                    shares.append((self._folder_share_level(level, created_by_id), created_at, allow_download))
+                if not self._folder_share_applies(created_by_id):
+                    continue
+                stufe = self._folder_share_level(level, created_by_id)
+                # Sieht die freigebende Person das Dokument selbst nicht, gibt ihre Ordner-Freigabe daran nichts
+                if stufe != "none":
+                    shares.append((stufe, created_at, allow_download))
         return shares
 
     def _folder_share_level(self, level: str, created_by_id) -> str:
         """
-        Stufe einer Ordner-Freigabe an diesem Dokument: höchstens, was die freigebende Person hier selbst darf.
+        Stufe einer Ordner-Freigabe an diesem Dokument: höchstens, was die freigebende Person hier selbst darf, bis zu
+        ``"none"`` (dann gibt die Freigabe an diesem Dokument nichts).
 
         Eine Ordner-Freigabe erfasst auch organisationsweite Dokumente anderer. Ohne diese Grenze gäbe „Bearbeiten“
         am Ordner einem Gast mehr, als die freigebende Person an solchen Dokumenten hat (lesen oder kommentieren),
-        und mehr, als sie über eine einzelne Freigabe vergeben dürfte (``can_share``). Lesen bleibt in jedem Fall:
-        Was die Freigabe erfasst, regelt ``_folder_share_applies``. Ist die freigebende Person kein aktives Mitglied
-        mehr, lässt sich nichts mehr prüfen; die Freigabe gilt dann zum Lesen, bis jemand sie neu vergibt.
+        und mehr, als sie über eine einzelne Freigabe vergeben dürfte (``can_share``); und wer Ordner verwalten, aber
+        keine Dokumente sehen darf (ohne „Anträge anzeigen“, Entwürfe anderer ohne „Entwürfe sehen“), öffnete über den
+        Ordner, was er selbst nicht liest. Was die Freigabe erfasst, regelt ``_folder_share_applies``. Ist die
+        freigebende Person kein aktives Mitglied mehr, lässt sich nichts mehr prüfen; die Freigabe gilt dann zum
+        Lesen, bis jemand sie neu vergibt. Gegenstück für Listen: ``_creator_visible_q``.
         """
-        if level == "view":
-            return level
         from apps.tenants.models import Membership
 
         creator = (
@@ -1424,9 +1431,27 @@ class Motion(EncryptionMixin, models.Model):
         own = self.access_level(creator, status_lock=False) if creator is not None else "view"
         if own == "admin":
             own = "edit"  # Gäste erhalten nie Verwaltungsrechte
-        elif own == "none":
-            own = "view"
         return min(level, own, key=self.ACCESS_RANK.__getitem__)
+
+    @classmethod
+    def _creator_visible_q(cls, organization_id: Any, created_by_id: Any) -> models.Q:
+        """
+        Bedingung für Listen, Gegenstück zu ``_folder_share_level``: Dokumente, die eine Ordner-Freigabe von
+        ``created_by_id`` überhaupt öffnen kann. Ist die Person aktives Mitglied der Organisation, nur die, die sie
+        selbst sieht (``visible_to``); sonst alle (die Freigabe gilt dann zum Lesen).
+        """
+        from apps.tenants.models import Membership
+
+        creator = (
+            Membership.objects.filter(
+                user_id=created_by_id, organization_id=organization_id, is_active=True, is_guest=False
+            ).first()
+            if created_by_id
+            else None
+        )
+        if creator is None:
+            return models.Q()
+        return models.Q(pk__in=cls.visible_to(creator).values("pk"))
 
     def get_guest_share_level(self, membership) -> str | None:
         """
@@ -1671,7 +1696,13 @@ class Motion(EncryptionMixin, models.Model):
                 entwurf_anderer = self.status == "draft" and (
                     freigebend is None or self.author is None or self.author.user_id != freigebend
                 )
-                if self._folder_share_applies(freigebend) and not entwurf_anderer:
+                if not self._folder_share_applies(freigebend) or entwurf_anderer:
+                    continue
+                # Sieht die freigebende Person das Dokument selbst nicht, gibt ihre Ordner-Freigabe daran nichts
+                # (``_folder_share_level``); die Stufe gilt für ``_organization_share_level`` weiter
+                stufe = self._folder_share_level(share.level, freigebend)
+                if stufe != "none":
+                    share.stufe_am_dokument = stufe
                     result.append(share)
         return result
 
@@ -1692,11 +1723,14 @@ class Motion(EncryptionMixin, models.Model):
     def _organization_share_level(self, share: "OrganizationShare") -> str:
         """
         Stufe einer Freigabe an eine Organisation an diesem Dokument. Eine Ordner-Freigabe gibt an einem Dokument
-        höchstens, was die freigebende Person daran selbst darf (``_folder_share_level``, wie bei Gästen); ist sie kein
-        aktives Mitglied mehr, Lesen. Eine Dokument-Freigabe hat die freigebende Person mit ``can_share`` vergeben.
+        höchstens, was die freigebende Person daran selbst darf (``_folder_share_level``, wie bei Gästen), nichts, wenn
+        sie es nicht sieht; ist sie kein aktives Mitglied mehr, Lesen. Eine Dokument-Freigabe hat die freigebende Person
+        mit ``can_share`` vergeben.
         """
         if share.motion_id:
             return share.level
+        if share.stufe_am_dokument is not None:
+            return share.stufe_am_dokument
         return self._folder_share_level(share.level, share.created_by.user_id if share.created_by else None)
 
     def external_share_since(self, membership: Any) -> datetime | None:
@@ -2360,6 +2394,9 @@ class OrganizationShare(models.Model):
 
     objects = OrganizationShareQuerySet.as_manager()
 
+    #: Kein Feld: Stufe an einem bestimmten Dokument, zwischengespeichert von ``Motion._external_shares``
+    stufe_am_dokument: str | None = None
+
     class Meta:
         verbose_name = "Freigabe an eine Organisation"
         verbose_name_plural = "Freigaben an Organisationen"
@@ -2458,7 +2495,13 @@ class OrganizationShare(models.Model):
         return self.expires_at is not None and self.expires_at <= timezone.now()
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """Nur eigene Dokumente und Ordner, nie „Nichtöffentliche Vorgänge“ (Issue #873), nie an sich selbst."""
+        """
+        Nur eigene Dokumente und Ordner, nie „Nichtöffentliche Vorgänge“ (Issue #873), nie an sich selbst.
+
+        Eine persönliche Freigabe nur an ein Mitglied (kein Gast) der empfangenden Organisation, geprüft beim Anlegen
+        und wenn sich Person oder Empfängerin ändern: Wird die Person später Gast, wirkt die Freigabe nicht mehr
+        (``external_reader``), Stufe, Ablauf und Herunterladen lassen sich aber weiter ändern.
+        """
         target = self.motion if self.motion_id else self.folder
         if target is None or target.organization_id != self.organization_id:
             raise ValueError("Freigaben gelten nur für Dokumente und Ordner der eigenen Organisation.")
@@ -2466,7 +2509,17 @@ class OrganizationShare(models.Model):
             raise ValueError("Nichtöffentliche Unterlagen können nicht freigegeben werden.")
         if self.recipient_id == self.organization_id:
             raise ValueError("Eine Organisation gibt nichts an sich selbst frei.")
-        if self.person_id and (self.person.organization_id != self.recipient_id or self.person.is_guest):
+        felder = kwargs.get("update_fields")
+        empfaenger_neu = (
+            self._state.adding
+            or felder is None
+            or bool({"person", "person_id", "recipient", "recipient_id"} & set(felder))
+        )
+        if (
+            self.person_id
+            and empfaenger_neu
+            and (self.person.organization_id != self.recipient_id or self.person.is_guest)
+        ):
             raise ValueError("Eine persönliche Freigabe gilt nur für ein Mitglied der empfangenden Organisation.")
         if (
             self.koalition_id
@@ -2569,6 +2622,44 @@ class KoalitionMitglied(models.Model):
         return "Mitglied einer Koalition"
 
 
+class Freigabezaehler(models.Model):
+    """
+    Zähler der Drosseln beim Teilen mit anderen Organisationen (Issue #582, ADR 2026-12-03, Abschnitte 4 und 8): eine
+    Zeile je neuer Freigabe und je Gründung oder Einladung einer Koalition (Schlüssel: Kennung der Organisation) und je
+    Suche nach einer Person (Schlüssel: Kennung des Kontos, nie die Adresse), gezählt im Zeitfenster
+    (``organisationsfreigaben.gedrosselt``).
+
+    In der Datenbank statt im Cache, der Einträge vor Ablauf verdrängen kann, und unabhängig von den Freigaben selbst:
+    Entziehen, Ablehnen oder Austreten senken keinen Zähler. Zeilen älter als das längste Zeitfenster entfernt das
+    nächste Zählen.
+    """
+
+    NEUE_FREIGABE = "freigabe"
+    EINLADUNG = "einladung"
+    PERSONENSUCHE = "personensuche"
+    ARTEN = [
+        (NEUE_FREIGABE, "Neue Freigabe an eine andere Organisation"),
+        (EINLADUNG, "Gründung einer Koalition oder Einladung"),
+        (PERSONENSUCHE, "Suche nach einer Person"),
+    ]
+
+    art = models.CharField(max_length=20, choices=ARTEN, verbose_name="Art")
+    #: Kennung der Organisation bzw. des Kontos
+    schluessel = models.UUIDField(verbose_name="Schlüssel")
+    gezaehlt_am = models.DateTimeField(default=timezone.now, verbose_name="Gezählt am")
+
+    class Meta:
+        verbose_name = "Zähler einer Drossel beim Teilen"
+        verbose_name_plural = "Zähler der Drosseln beim Teilen"
+        indexes = [
+            models.Index(fields=["art", "schluessel", "gezaehlt_am"], name="freigabezaehler_art_idx"),
+            models.Index(fields=["gezaehlt_am"], name="freigabezaehler_zeit_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.art} {self.gezaehlt_am:%Y-%m-%d %H:%M}"
+
+
 def _folder_subtrees(organization_id: Any, roots: Iterable[Any]) -> dict[Any, set]:
     """Je Ordner aus ``roots``: seine Kennung und die aller Unterordner (ein Ladevorgang je Organisation)."""
     children: dict = {}
@@ -2643,6 +2734,8 @@ def shared_with_q(membership: Any) -> models.Q | None:
             # Entwürfe nur, wenn die freigebende Person sie selbst schreibt (wie Motion._external_shares)
             eigene_entwuerfe = models.Q(author__user_id=user_id) if user_id is not None else models.Q(pk__in=[])
             applies &= ~models.Q(status="draft") | eigene_entwuerfe
+            # Nie mehr, als die freigebende Person selbst sieht (wie Motion._folder_share_level)
+            applies &= Motion._creator_visible_q(org_id, user_id)
             condition |= models.Q(organization_id=org_id, folder_id__in=subtrees[folder_id]) & applies
     return condition
 
