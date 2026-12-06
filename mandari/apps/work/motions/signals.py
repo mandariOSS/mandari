@@ -10,7 +10,7 @@ Account später erneut (z. B. als Gast) aufgenommen wird.
 
 Rückmeldung der Verwaltung: Änderungen in Session an eingereichten Anträgen,
 ihren Vorlagen, Stationen, TOPs und Sitzungen meldet Session als Hinweis
-``session.application.feedback_changed`` (``apps/session/rueckmeldung_hinweise.py``); Work führt
+``session.application.feedback_update`` (``apps/session/rueckmeldung_hinweise.py``); Work führt
 daraufhin das Dokument nach (Issues #40, #316, #1590; siehe administration_feedback).
 """
 
@@ -32,7 +32,7 @@ def membership_post_delete(sender: Any, instance: Any, **kwargs: Any) -> None:
 
 
 #: Hinweis von Session: Der Rückmeldestand eines eingereichten Antrags kann sich geändert haben (Issue #1590)
-FEEDBACK_CHANGED = "session.application.feedback_changed"
+FEEDBACK_CHANGED = "session.application.feedback_update"
 
 
 def feedback_changed(hinweis: Hinweis) -> None:

@@ -44,7 +44,7 @@ Organisation vertreten darf, prüft Work vor der Abfrage mit seinen Rechten.
   Antrag gibt).
 - ``session.application.paper_references``: veröffentlichte Drucksachennummer der ersten Vorlage je Antrag
   (``applications``, höchstens 200) für Listen; leer, solange die Vorlage nicht veröffentlicht ist.
-- ``session.application.submitted``: der Antrag ``application``, den der Auslöser für die Organisation beim Mandanten
+- ``session.application.submission``: der Antrag ``application``, den der Auslöser für die Organisation beim Mandanten
   eingereicht hat (Eingangsnummer, Verwaltung, auf Wunsch Zahl der Anhänge); sonst 404.
 - ``session.application.submitted_list``: die letzten 20 Einreichungen der Organisation in dieser Installation.
 - ``session.application.target_organizations``: Gremien des Mandanten, an die sich ein Antrag richten kann.
@@ -84,7 +84,7 @@ PORTAL_AGENDA: Final = "session.invitation.portal_agenda"
 PERSON_NAMES: Final = "session.person.names"
 APPLICATION_FEEDBACK: Final = "session.application.feedback"
 PAPER_REFERENCES: Final = "session.application.paper_references"
-SUBMITTED: Final = "session.application.submitted"
+SUBMITTED: Final = "session.application.submission"
 SUBMITTED_LIST: Final = "session.application.submitted_list"
 TARGET_ORGANIZATIONS: Final = "session.application.target_organizations"
 ATTACHMENT_CHECK: Final = "session.application.attachment_check"

@@ -902,7 +902,7 @@ def _remote_problem(connection, problem) -> None:
 def submitted_application(organization: Any, application_id: Any, user_id: Any) -> tuple[Any, Any]:
     """
     Antrag in Session, den diese Person für die Organisation über deren Verbindung eingereicht hat, sonst ``None``
-    (``session.application.submitted``: Kennung, Eingangsnummer, Verwaltung). Nur solche Einreichungen hält
+    (``session.application.submission``: Kennung, Eingangsnummer, Verwaltung). Nur solche Einreichungen hält
     ``work.document.record_submission`` an einem Dokument fest.
     """
     connection = get_connection(organization)

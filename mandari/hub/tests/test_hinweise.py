@@ -11,7 +11,7 @@ from django.core.exceptions import ImproperlyConfigured
 from hub import hinweise
 from hub.hinweise import Hinweis
 
-NAME = "session.application.feedback_changed"
+NAME = "session.application.feedback_update"
 
 
 @pytest.fixture(autouse=True)

@@ -1114,7 +1114,7 @@ Regeln:
 | `session.api_token.lookup` | Session | Verwaltung und Stand eines Tokens zu einem Hash, zum Verbinden einer Organisation |
 | `session.application.feedback` | Session | Rückmeldestand eines Antrags für die einreichende Organisation (Form der Session-API v1) |
 | `session.application.paper_references` | Session | veröffentlichte Drucksachennummern zu Anträgen einer Organisation (Listen) |
-| `session.application.submitted` | Session | ein Antrag, den der Auslöser für die Organisation eingereicht hat (Quittung festhalten, Meldung) |
+| `session.application.submission` | Session | ein Antrag, den der Auslöser für die Organisation eingereicht hat (Quittung festhalten, Meldung) |
 | `session.application.submitted_list` | Session | die letzten Einreichungen einer Organisation (Einstellungen › Einreichung) |
 | `session.application.target_organizations` | Session | Gremien, an die sich ein Antrag richten kann |
 | `session.application.attachment_check` | Session | Gründe, aus denen Dateien nicht als Anhang angenommen würden |
@@ -1131,10 +1131,10 @@ Eigentümer einen Hinweis (`hub/hinweise.py`) statt dass der Leser Signale auf f
 
 ```python
 # Eigentümer (apps/session/rueckmeldung_hinweise.py): Signale auf den eigenen Modellen
-hinweise.melden("session.application.feedback_changed", application=str(application_id))
+hinweise.melden("session.application.feedback_update", application=str(application_id))
 
 # Empfänger (apps/work/motions/signals.py, aus AppConfig.ready)
-hinweise.empfangen("session.application.feedback_changed", feedback_changed)  # → on_commit: Stand abfragen
+hinweise.empfangen("session.application.feedback_update", feedback_changed)  # → on_commit: Stand abfragen
 ```
 
 - Synchron, im selben Prozess und in derselben Transaktion wie die Änderung; der Empfänger entscheidet, was er nach dem
@@ -1144,4 +1144,4 @@ hinweise.empfangen("session.application.feedback_changed", feedback_changed)  # 
 
 | Hinweis | Absender | Empfänger |
 |---|---|---|
-| `session.application.feedback_changed` | Session: Antrag, Vorlage, Station, TOP oder Sitzung geändert | Work: Rückmeldung ans Dokument nach dem Commit (#316) |
+| `session.application.feedback_update` | Session: Antrag, Vorlage, Station, TOP oder Sitzung geändert | Work: Rückmeldung ans Dokument nach dem Commit (#316) |

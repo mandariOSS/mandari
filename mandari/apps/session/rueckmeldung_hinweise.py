@@ -3,7 +3,7 @@
 Rückmeldung an die einreichende Fraktion anstoßen (Issues #40, #316; aus Work hierher seit #1590).
 
 Änderungen in Session an eingereichten Anträgen, ihren Vorlagen, Stationen, TOPs und Sitzungen melden die Antrags-ID
-als Hinweis ``session.application.feedback_changed`` (``hub.hinweise``), synchron im selben Request wie bisher die
+als Hinweis ``session.application.feedback_update`` (``hub.hinweise``), synchron im selben Request wie bisher die
 Signale in Work. mandari Work empfängt den Hinweis und holt den Stand nach dem Commit über die Abfrage
 ``session.application.feedback``. Session kennt dafür Work nicht; welche Felder den Stand ändern können, weiß nur
 Session.
@@ -19,7 +19,7 @@ from hub import hinweise
 from .visibility import SICHTBARKEITSFELD
 
 #: Hinweis an Work: Der Rückmeldestand des Antrags ``application`` kann sich geändert haben
-FEEDBACK_CHANGED = "session.application.feedback_changed"
+FEEDBACK_CHANGED = "session.application.feedback_update"
 
 
 def schedule_sync(application_id: Any) -> None:
@@ -42,7 +42,7 @@ def application_pre_save(sender: Any, instance: Any, **kwargs: Any) -> None:
 # =============================================================================
 #
 # Jede Änderung in Session, die den Rückmeldestand eines eingereichten Antrags betreffen kann, meldet
-# die Antrags-ID als Hinweis ``session.application.feedback_changed``. Work führt den Stand nach dem Commit nach
+# die Antrags-ID als Hinweis ``session.application.feedback_update``. Work führt den Stand nach dem Commit nach
 # (``apps.work.motions.administration_feedback.schedule_sync``), idempotent.
 
 MEETING_FIELDS = (SICHTBARKEITSFELD, "start", "cancelled", "organization_id", "name")
