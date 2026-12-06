@@ -79,7 +79,7 @@ def papers_of_types(
     return erlaubt
 
 
-def _raw_types(params: SearchQuery, raw_by_label: Mapping[str, list[str]]) -> list[str] | None:
+def raw_types(params: SearchQuery, raw_by_label: Mapping[str, list[str]]) -> list[str] | None:
     """Arten als Originalwerte für den Suchdienst: zusammengefasste Arten und der Filter ``art`` aus Work zugleich."""
     raws: list[str] | None = None
     if params.paper_types:
@@ -157,7 +157,7 @@ def build_context(
         page_size=PAGE_SIZE,
         date_from=date_from,
         date_to=date_to,
-        paper_type=_raw_types(suche, raw_by_label),
+        paper_type=raw_types(suche, raw_by_label),
         sort=params.sort,
         weights=tab[2],
         kinds=kinds,
@@ -167,8 +167,10 @@ def build_context(
         **scope,
         **filters,
     )
-    # Vorlagennummer: passende Vorgänge aus der Datenbank oben anheften, dieselben aus dem Suchdienst entfallen
-    angeheftet = nummerntreffer(params, body, body_ids)
+    # Vorlagennummer: passende Vorgänge aus der Datenbank oben anheften, dieselben aus dem Suchdienst entfallen. Nicht
+    # mit erkannten Filtern („Anträge V/0591/2026“): Die angeheftete Vorlage könnte eine andere Art haben
+    erkannte_filter = anwendung is not None and anwendung.filtert
+    angeheftet = [] if erkannte_filter else nummerntreffer(params, body, body_ids)
     roh: list[dict[str, Any]] = grouped["groups"]
     counts: Mapping[str, Any] = grouped["counts"]
     if angeheftet:
@@ -232,7 +234,6 @@ def build_context(
         # Aus der Eingabe erkannt (Issue #940): Bezeichnung, Adresse ohne diese Erkennung, Aktion des Links
         "erkannt": anwendung.hinweise if anwendung is not None else [],
     }
-    erkannte_filter = anwendung is not None and anwendung.filtert
     gewaehlte_filter = replace(params, body_filter="").has_filters
     if not groups and (gewaehlte_filter or erkannte_filter):
         # „Ohne Filter“: ohne Filter des Inhalts, im selben Bereich (gewählte Kommune bleibt); erkannte Filter auch

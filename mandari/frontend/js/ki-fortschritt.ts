@@ -10,7 +10,9 @@
  * regelmäßig Statusmeldungen). Mit dem Ende der Anfrage endet die Abfrage, der Bereich wird geleert.
  *
  * Kein Inline-JavaScript (#172): alles über die data-Attribute. Formulare mit `data-nach-senden-leeren` leeren nach
- * einer erfolgreichen Anfrage ihr Textfeld (Rückfrage).
+ * einer erfolgreichen Anfrage ihr Textfeld (Rückfrage), aber nur, wenn darin noch die gesendete Frage steht: Was die
+ * Person währenddessen schon weitergeschrieben hat, bleibt. Wird das Formular während der Anfrage entfernt (eine neue
+ * Recherche ersetzt den Bereich der Rückfrage), endet die Abfrage der Schritte mit ihm.
  */
 
 const ABSTAND_MS = 1200
@@ -26,6 +28,14 @@ type Parameter = FormData | Record<string, unknown>
 
 const laeufe = new WeakMap<HTMLElement, Lauf>()
 const kennungen = new WeakMap<HTMLElement, string>()
+/** Gesendeter Text je Formular: Nach der Antwort wird das Feld nur geleert, wenn es noch diesen Text enthält */
+const gesendet = new WeakMap<HTMLElement, string>()
+
+function textfeld(form: HTMLElement): HTMLInputElement | HTMLTextAreaElement | null {
+  return form.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+    'input[type="text"], input[type="search"], textarea',
+  )
+}
 
 /** Neue Laufkennung; ohne `crypto.randomUUID` (alte Browser, unsichere Herkunft) aus Zeit und Zufall. */
 export function laufkennung(): string {
@@ -101,6 +111,8 @@ export function installKiFortschritt(): void {
     const kennung = laufkennung()
     kennungen.set(quelle, kennung)
     kennungSetzen((event as CustomEvent<{ parameters?: Parameter }>).detail?.parameters, kennung)
+    const feld = textfeld(quelle)
+    if (feld) gesendet.set(quelle, feld.value)
   })
 
   document.body.addEventListener('htmx:beforeRequest', (event) => {
@@ -123,8 +135,16 @@ export function installKiFortschritt(): void {
     beenden(form)
     const erfolgreich = (event as CustomEvent<{ successful?: boolean }>).detail?.successful === true
     if (erfolgreich && form.hasAttribute('data-nach-senden-leeren')) {
-      const feld = form.querySelector<HTMLInputElement>('input[type="text"], input[type="search"], textarea')
-      if (feld) feld.value = ''
+      const feld = textfeld(form)
+      if (feld && feld.value === gesendet.get(form)) feld.value = ''
     }
+    gesendet.delete(form)
+  })
+
+  // Entfernt eine neue Recherche das Formular, während seine Anfrage läuft, erreicht dessen afterRequest den Listener
+  // nicht mehr mit dem Formular als Quelle: die Abfrage der Schritte hier beenden
+  document.body.addEventListener('htmx:beforeCleanupElement', (event) => {
+    const elt = (event as CustomEvent<{ elt?: Element }>).detail?.elt ?? event.target
+    if (elt instanceof HTMLElement && laeufe.has(elt)) beenden(elt)
   })
 }

@@ -331,6 +331,25 @@ def test_ohne_schalter_und_bei_vorlagennummern_keine_erkennung(kommune: SimpleNa
     assert search_absicht.anwenden(params, kommune, HEUTE) is None  # type: ignore[arg-type]
 
 
+def test_erkannte_art_heftet_keine_vorlagennummer_an(kommune: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    """„Anträge V/0591/2026“: Die erkannte Art filtert, eine angeheftete Vorlage anderer Art stünde sonst oben (#1823)."""
+    from insight_core.services import search_page
+
+    angefragt: list[str] = []
+
+    def nummerntreffer(params: SearchQuery, body: Any, body_ids: Any) -> list[dict[str, Any]]:
+        angefragt.append(params.query)
+        return []
+
+    monkeypatch.setattr(search_page, "nummerntreffer", nummerntreffer)
+
+    kontext = _kontext(_Dienst(), "q=Anträge+V/0591/2026", kommune)
+    assert kontext["erkannt"] and angefragt == []
+    # Ohne erkannten Filter heftet die Suche die Nummer weiter an
+    _kontext(_Dienst(), "q=Radweg+V/0591/2026", kommune)
+    assert angefragt == ["Radweg V/0591/2026"]
+
+
 def test_suche_ueber_alle_kommunen_ohne_erkennung(kommune: SimpleNamespace) -> None:
     dienst = _Dienst()
 

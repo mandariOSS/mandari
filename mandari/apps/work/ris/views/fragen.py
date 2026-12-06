@@ -69,6 +69,7 @@ class RISFrageView(RISBodiesMixin, WorkViewMixin, TemplateView):
                 vorgang_id=eingabe.vorgang,
                 rahmen_text=rahmen_text,
                 fortschritt=fortschritt,
+                recherche=eingabe.recherche,
             )
         finally:
             fortschritt.beenden()

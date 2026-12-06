@@ -254,6 +254,36 @@ def test_ohne_suchdienst_datenbanksuche_im_selben_format(
 
 
 @pytest.mark.django_db
+def test_datenbanksuche_beachtet_die_gewaehlten_arten(
+    org: Any,
+    body: OParlBody,
+    mitglied: Any,
+    client_for: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    vorgaenge: list[OParlPaper],
+) -> None:
+    """Ohne Suchdienst gelten gewählte Arten wie im Suchdienst: zusammengefasst und mehrfach (Issue #1823)."""
+
+    class Kaputt:
+        def facet_counts(self, *args: Any, **kwargs: Any) -> Any:
+            raise ConnectionError("kein Elasticsearch")
+
+    monkeypatch.setattr(search_service, "get_search_service", lambda: Kaputt())
+    for n, (name, art) in enumerate(
+        (("Radweg Prüfauftrag", "Antrag"), ("Radweg Fraktionsidee", "Antrag der Fraktion"))
+    ):
+        OParlPaper.objects.create(
+            external_id=f"{RIS}/paper/a{n}", body=body, name=name, reference=f"A/{n}", paper_type=art
+        )
+
+    html = client_for(mitglied.user).get(_url(org), {"q": "Radweg", "paper_type": "Antrag"}).content.decode()
+
+    treffer = html.split('id="treffer-liste"', 1)[1]
+    assert "Radweg Prüfauftrag" in treffer and "Radweg Fraktionsidee" in treffer
+    assert "Radweg Hauptstraße" not in treffer and "Radweg am Bahnhof" not in treffer
+
+
+@pytest.mark.django_db
 def test_ohne_schalter_bleibt_die_bisherige_seite(
     org: Any, body: OParlBody, mitglied: Any, client_for: Any, dienst: _Dienst
 ) -> None:
