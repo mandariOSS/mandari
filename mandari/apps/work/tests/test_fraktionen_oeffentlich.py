@@ -11,7 +11,7 @@ an.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 import pytest
@@ -19,6 +19,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.common.tests.factories import OrganizationFactory
+from apps.tenants.models import Organization
 from apps.work.faction.models import FactionAgendaItem, FactionMeeting, FactionMeetingType, FactionPublicApiAccess
 from apps.work.faction.public_api import ABKUENDIGUNG
 from insight_core.models import OParlAgendaItem, OParlBody, OParlMeeting, OParlSource
@@ -266,7 +267,7 @@ class TestGleichwertigkeit:
     def test_fremde_sitzung_nicht(
         self, client: Any, zugang: FactionPublicApiAccess, bestand: dict[str, FactionMeeting]
     ) -> None:
-        andere = OrganizationFactory(name="Andere Fraktion", slug="andere-fraktion")
+        andere = cast(Organization, OrganizationFactory(name="Andere Fraktion", slug="andere-fraktion"))  # type: ignore[no-untyped-call]
         art = FactionMeetingType.objects.create(organization=andere, name="Öffentlich", visibility="public")
         fremd = _sitzung(andere, art, "Fremde Sitzung", 3)
         assert client.get(f"{ALT}/{zugang.token}/sitzungen/{fremd.pk}/").status_code == 404
