@@ -610,6 +610,35 @@ def test_sitzung_mit_niederschrift_uebertragung_und_sitzungsdateien_wie_insight(
     assert "Gelöschte Anlage" not in html
 
 
+@pytest.mark.parametrize("neu", [True, False], ids=["neu", "bisher"])
+def test_sitzung_verlinkt_die_live_seite(welt: Welt, client_for: Any, settings: Any, neu: bool) -> None:
+    """Live-Übertragung auf der Sitzungsseite (Issue #951): nur mit Live-Seite, in neuem Fenster, beide Bilder."""
+    from hub.live.models import Broadcast, BroadcastSource, BroadcastStatus
+
+    welt.org.work_new_design = neu
+    welt.org.save(update_fields=["work_new_design"])
+    live = reverse("insight_core:insight:meeting_live", args=[welt.ratssitzung.pk])
+    seite = "work:ris_meeting_detail"
+    assert live not in _seite(client_for, welt.vorsitz, seite, meeting_id=welt.ratssitzung.pk).content.decode()
+
+    settings.LIVE_UEBERTRAGUNG_AKTIV = True
+    quelle = BroadcastSource.objects.create(
+        body=welt.body, organization=welt.rat, provider="3q", identifier="x", active=True
+    )
+    html = _seite(client_for, welt.vorsitz, seite, meeting_id=welt.ratssitzung.pk).content.decode()
+    link = re.search(r'<a [^>]*href="' + re.escape(live) + r'"[^>]*>(.*?)</a>', html, re.DOTALL)
+    assert link is not None and 'target="_blank"' in link.group(0) and 'rel="noopener noreferrer"' in link.group(0)
+    assert "Live-Übertragung" in link.group(1) and "läuft jetzt" not in link.group(1)
+    assert "(öffnet in neuem Fenster)" in link.group(1)
+
+    Broadcast.objects.create(source=quelle, meeting=welt.ratssitzung, status=BroadcastStatus.LIVE)
+    html = _seite(client_for, welt.vorsitz, seite, meeting_id=welt.ratssitzung.pk).content.decode()
+    assert "Live-Übertragung, läuft jetzt" in html
+    # Sitzung eines anderen Gremiums ohne Quelle: kein Link
+    andere = reverse("insight_core:insight:meeting_live", args=[welt.sitzung.pk])
+    assert andere not in _seite(client_for, welt.vorsitz, seite, meeting_id=welt.sitzung.pk).content.decode()
+
+
 def test_vorgang_mit_zusammenfassung_aus_dem_baustein_von_insight(welt: Welt, client_for: Any) -> None:
     welt.vorlage.summary = "Kurz gesagt: eine neue Feuerwache im Norden."
     welt.vorlage.save(update_fields=["summary"])
@@ -668,16 +697,25 @@ def test_reiter_aus_der_adresse_nur_aus_der_festen_liste(
 def test_aehnliche_vorgaenge_in_beiden_erscheinungsbildern(
     welt: Welt, client_for: Any, monkeypatch: pytest.MonkeyPatch, neu: bool
 ) -> None:
-    """Issue #1694: inhaltlich verwandte Vorgänge der Kommunen der Fraktion, nur die, die es dort gibt."""
+    """
+    Issue #1694: inhaltlich verwandte Vorgänge der Kommunen der Fraktion, nur die, die es dort gibt; dazu ähnliche
+    öffentliche Tagesordnungspunkte ohne Vorlage mit Sprung zum Punkt in seiner Sitzung.
+    """
     from insight_search.vektor import suche as vektorsuche
 
     aufrufe: list[list[str] | None] = []
+    geheim = OParlAgendaItem.objects.create(
+        external_id=_kennung("items"), meeting=welt.sitzung, number="9", name="Personalangelegenheit", public=False
+    )
 
-    def aehnliche(vorgang_id: Any, body_ids: list[str] | None, limit: int = 5) -> list[str]:
+    def aehnliche(vorgang_id: Any, body_ids: list[str] | None, limit: int = 5) -> vektorsuche.Aehnliche:
         aufrufe.append(body_ids)
-        return [str(welt.zweite.pk), str(uuid.uuid4())]
+        return vektorsuche.Aehnliche(
+            vorgaenge=[str(welt.zweite.pk), str(uuid.uuid4())],
+            tagesordnungspunkte=[str(welt.top_b.pk), str(geheim.pk), str(uuid.uuid4())],
+        )
 
-    monkeypatch.setattr(vektorsuche, "aehnliche_vorgaenge", aehnliche)
+    monkeypatch.setattr(vektorsuche, "aehnliche", aehnliche)
     welt.org.work_new_design = neu
     welt.org.save(update_fields=["work_new_design"])
 
@@ -686,4 +724,20 @@ def test_aehnliche_vorgaenge_in_beiden_erscheinungsbildern(
     assert 'data-testid="aehnliche-vorgaenge"' in html
     ziel = reverse("work:ris_paper_detail", kwargs={"org_slug": welt.org.slug, "paper_id": welt.zweite.pk})
     assert ziel in html
+    sitzung = reverse("work:ris_meeting_detail", kwargs={"org_slug": welt.org.slug, "meeting_id": welt.sitzung.pk})
+    assert f"{sitzung}#top-{welt.top_b.pk}" in html and "TOP 2: Radwege" in html
+    assert html.count('data-testid="aehnlicher-top"') == 1 and "Personalangelegenheit" not in html
     assert aufrufe and str(welt.vorlage.body_id) in (aufrufe[0] or [])
+
+
+@pytest.mark.parametrize("neu", [True, False], ids=["neu", "bisher"])
+def test_sprungmarke_je_tagesordnungspunkt_in_beiden_erscheinungsbildern(
+    welt: Welt, client_for: Any, neu: bool
+) -> None:
+    """Treffer eines Tagesordnungspunkts (Suche, „Ähnliche Vorgänge“) springen zu ihm: Anker top-<Kennung>."""
+    welt.org.work_new_design = neu
+    welt.org.save(update_fields=["work_new_design"])
+
+    html = _seite(client_for, welt.leser, "work:ris_meeting_detail", meeting_id=welt.sitzung.pk).content.decode()
+
+    assert f'id="top-{welt.top_a.pk}"' in html and f'id="top-{welt.top_b.pk}"' in html

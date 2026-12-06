@@ -33,6 +33,13 @@
 [[eintrag]]
 datum = 2026-12-06
 version = ""
+bereich = "recherche"
+titel = "Die Sitzungsseite der Recherche führt zur Live-Übertragung."
+text = """Wird eine Sitzung live übertragen, finden Sie auf ihrer Seite in der Recherche den Link „Live-Übertragung“, während der Übertragung mit dem Zusatz „läuft jetzt“. Er öffnet die Live-Seite des Bürgerportals in einem neuen Fenster. Das gibt es bisher in ersten Kommunen."""
+
+[[eintrag]]
+datum = 2026-12-06
+version = ""
 bereich = "dokumente"
 titel = "Andere Organisationen können geteilte Dokumente kommentieren und bearbeiten."
 text = """Beim Teilen mit einer anderen Organisation wählen Sie jetzt Lesen, Kommentieren oder Bearbeiten und können die Stufe später ändern. Die andere Organisation öffnet das Dokument dann im Editor, Ihre Kommentare von vor der Freigabe sieht sie nicht. Entziehen Sie die Freigabe, endet auch eine laufende Bearbeitung sofort."""
@@ -172,7 +179,7 @@ datum = 2026-12-02
 version = ""
 bereich = "recherche"
 titel = "Die Recherche findet Vorgänge auch über ihre Bedeutung."
-text = """Suchen Sie nach „Radwege an Schulen“, findet die Recherche auch Vorlagen, die es anders sagen, etwa „Sichere Schulwege für den Fahrradverkehr“, und liest dafür auch den Text der Dokumente. Ihre Suchanfrage verlässt dabei den Betrieb nicht. An jedem Vorgang stehen ähnliche Vorgänge. Die Suche nach Bedeutung wird schrittweise eingeschaltet."""
+text = """Suchen Sie nach „Radwege an Schulen“, findet die Recherche auch Vorlagen, die es anders sagen, etwa „Sichere Schulwege für den Fahrradverkehr“, und liest dafür auch den Text der Dokumente. Auch einzelne Tagesordnungspunkte findet sie und springt in der Sitzung direkt zu ihnen. Ihre Suchanfrage verlässt dabei den Betrieb nicht. An jedem Vorgang stehen ähnliche Vorgänge und ähnliche Tagesordnungspunkte ohne Vorlage. Die Suche nach Bedeutung wird schrittweise eingeschaltet."""
 
 [[eintrag]]
 datum = 2026-12-02

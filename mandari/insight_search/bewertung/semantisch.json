@@ -1,5 +1,5 @@
 {
- "beschreibung": "Bewertungssatz der Bedeutungssuche (Issue #1694): Anfragen mit anderen Worten als im Titel bzw. Text des erwarteten Vorgangs (Synonyme, Oberbegriffe, Umschreibungen, Komposita). Pflichtfälle für den Vergleich alt/neu (manage.py suchqualitaet bedeutung) und die Messung der Modelle (scripts/vektorsuche_messung). Nur öffentliche Kennungen von mandari und Aktenzeichen der Quelle, keine Inhalte. „art“: „titel“ umschreibt den Titel, „text“ eine Stelle im Text der Texterkennung. Ein Treffer zählt, wenn einer der erwarteten Vorgänge unter den ersten zehn steht.",
+ "beschreibung": "Bewertungssatz der Bedeutungssuche (Issue #1694): Anfragen mit anderen Worten als im Titel bzw. Text des erwarteten Vorgangs (Synonyme, Oberbegriffe, Umschreibungen, Komposita). Pflichtfälle für den Vergleich alt/neu (manage.py suchqualitaet bedeutung) und die Messung der Modelle (scripts/vektorsuche_messung). Nur öffentliche Kennungen von mandari und Aktenzeichen der Quelle, keine Inhalte. „art“: „titel“ umschreibt den Titel, „text“ eine Stelle im Text der Texterkennung, „top“ den Namen eines öffentlichen Tagesordnungspunkts ohne Vorlage; dort zählt die Sitzung („erwartet_sitzung“), „erwartet“ bleibt leer, und die Messung der Modelle lässt den Fall aus. Ein Treffer zählt, wenn einer der erwarteten Vorgänge unter den ersten zehn steht.",
  "kommune": "muenster",
  "kommune_kennung": "3ae1b038-cf57-5305-a49b-83108c0d6b96",
  "anfragen": [
@@ -656,6 +656,114 @@
    "aktenzeichen": [
     "V/0430/2024"
    ]
+  },
+  {
+   "art": "top",
+   "text": "Verkehrsplanung für die Ortsdurchfahrt in Albachten",
+   "erwartet": [],
+   "erwartet_sitzung": [
+    "d77014c9-79c3-5701-b0dc-5abeae27b845"
+   ],
+   "aktenzeichen": []
+  },
+  {
+   "art": "top",
+   "text": "Betreuung wohnungsloser Menschen in den Notunterkünften der Stadt",
+   "erwartet": [],
+   "erwartet_sitzung": [
+    "33665d75-0dbf-59a9-a1d6-61e39e542f2f"
+   ],
+   "aktenzeichen": []
+  },
+  {
+   "art": "top",
+   "text": "Austausch mit der städtischen Fachstelle für Zuwanderung",
+   "erwartet": [],
+   "erwartet_sitzung": [
+    "7fbb2d42-7fc1-57e2-8cd5-46ae032ccbc1"
+   ],
+   "aktenzeichen": []
+  },
+  {
+   "art": "top",
+   "text": "rollstuhlgerechter und einladender Platz am Supermarkt",
+   "erwartet": [],
+   "erwartet_sitzung": [
+    "e32cdb99-b66b-547f-bc1e-41d4ebf7d3b9"
+   ],
+   "aktenzeichen": []
+  },
+  {
+   "art": "top",
+   "text": "Radarkontrolle gegen zu schnelles Fahren am Eupener Weg",
+   "erwartet": [],
+   "erwartet_sitzung": [
+    "81cacdaa-1fe5-50e3-8aff-26c7809200b0"
+   ],
+   "aktenzeichen": []
+  },
+  {
+   "art": "top",
+   "text": "bepflanzte Schallschutzwand für die Nachbarschaft an der Wolbecker Straße",
+   "erwartet": [],
+   "erwartet_sitzung": [
+    "ec882203-f02d-58c7-bd9a-c20d425c4ea8"
+   ],
+   "aktenzeichen": []
+  },
+  {
+   "art": "top",
+   "text": "Volkshochschulkurse in den Stadtteilen statt zentral",
+   "erwartet": [],
+   "erwartet_sitzung": [
+    "8eb19c48-b581-52ea-8727-9579b66db75f"
+   ],
+   "aktenzeichen": []
+  },
+  {
+   "art": "top",
+   "text": "seniorengerechte Wohnviertel entwickeln",
+   "erwartet": [],
+   "erwartet_sitzung": [
+    "e747c362-ff21-52c5-912b-042db6834dc2"
+   ],
+   "aktenzeichen": []
+  },
+  {
+   "art": "top",
+   "text": "mehr Nachmittagsbetreuung für Grundschulkinder in Gievenbeck",
+   "erwartet": [],
+   "erwartet_sitzung": [
+    "03452db3-986c-56f7-9cfa-6aa0d24d1fab"
+   ],
+   "aktenzeichen": []
+  },
+  {
+   "art": "top",
+   "text": "Namensgebung für den Park auf dem früheren Kasernengelände",
+   "erwartet": [],
+   "erwartet_sitzung": [
+    "787314e1-d443-5bd1-982a-b4fe28391656"
+   ],
+   "aktenzeichen": []
+  },
+  {
+   "art": "top",
+   "text": "Eltern zahlen einen Teil der Schulbücher selbst",
+   "erwartet": [],
+   "erwartet_sitzung": [
+    "07194c8c-7e75-54c5-9102-361cc6c8f313"
+   ],
+   "aktenzeichen": []
+  },
+  {
+   "art": "top",
+   "text": "Beiträge für die Zeitung der älteren Generation schreiben",
+   "erwartet": [],
+   "erwartet_sitzung": [
+    "d1317512-3b50-5b49-858c-670a4dc865e3"
+   ],
+   "aktenzeichen": []
   }
  ]
 }

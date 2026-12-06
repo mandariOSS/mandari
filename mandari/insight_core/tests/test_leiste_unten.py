@@ -53,7 +53,9 @@ def _leiste(html: str) -> str:
 
 def _blatt(html: str) -> str:
     start = html.index('<div id="insight-mehr"')
-    return html[start : html.index("</ul>\n    </div>\n</div>", start)]
+    ende = re.compile(r"</ul>\s*</div>\s*</div>").search(html, start)
+    assert ende, "Ende des Blatts nicht gefunden"
+    return html[start : ende.start()]
 
 
 def test_fuenf_ziele_in_fester_folge(besucher: Client) -> None:

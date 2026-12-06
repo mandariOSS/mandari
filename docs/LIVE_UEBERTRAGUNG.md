@@ -3,7 +3,9 @@
 Insight erkennt, wann eine Kommune eine Sitzung live überträgt, liest während der Übertragung etwa alle
 10 Sekunden ein Einzelbild per Texterkennung (TOP-Nummer, TOP-Titel, Name und Fraktion bzw. Funktion der
 Person am Wort) und zeigt das auf einer Live-Seite je Sitzung: `/insight/termine/<uuid>/live/`. Die Seite ist
-öffentlich, aber nirgends verlinkt und `noindex`. Entscheidung und Hintergründe:
+öffentlich und `noindex`; seit dem 05.12.2026 (Issue #951) verlinken sie die Sitzungsseiten von Insight und der
+Work-Recherche, solange die Sitzung übertragen wird, wurde oder werden kann (`hub.live.selectors.live_verweis`), sonst
+gibt es keinen Link. Entscheidung und Hintergründe:
 [ADR Live-Übertragung](adr/20261007-live-uebertragung.md).
 
 **Grundsätze:** Bild und Ton werden nie gespeichert, weder in der Datenbank noch in Dateien oder Logs. Einzelbilder
