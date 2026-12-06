@@ -21,7 +21,7 @@ Freigabe ohne Titel.
 from __future__ import annotations
 
 import datetime as dt
-from typing import Any, Final
+from typing import Any, Final, cast
 
 from django.core.exceptions import ValidationError
 from django.utils import timezone
@@ -107,7 +107,8 @@ def _empfaenger(kontext: Kontext) -> tuple[Any, Any, Koalition | None]:
     if kontext.inhalt.get("coalition"):
         if kontext.inhalt.get("organization") or kontext.inhalt.get("short_name") or email:
             raise CommandError.rule(EMPFAENGER_WAEHLEN, "coalition")
-        return None, None, eigene_koalition(kontext, kontext.inhalt["coalition"])
+        # Gesperrt: Ein gleichzeitiger Austritt der eigenen Organisation wartet auf diese Freigabe (und beendet sie)
+        return None, None, eigene_koalition(kontext, kontext.inhalt["coalition"], sperren=True)
     organisation = empfangende_organisation(kontext)
     if not email:
         return organisation, None, None
@@ -149,6 +150,20 @@ def _ziel(kontext: Kontext) -> tuple[Any, Any]:
     return None, ordner
 
 
+def _bestehende(kontext: Kontext, bestehend: Any) -> OrganizationShare:
+    """Bestehende Freigabe dieses Dokuments oder Ordners der eigenen Organisation (``share``), sonst 422."""
+    if any(kontext.inhalt.get(feld) for feld in ("organization", "short_name", "person", "coalition")):
+        raise CommandError.rule(EMPFAENGER_WAEHLEN, "share")
+    try:
+        # Ohne select_related: Die Sperre (FOR UPDATE) verträgt keine äußeren Verknüpfungen auf nullbare Felder
+        gefunden = bestehend.filter(pk=str(kontext.inhalt["share"])).first()
+    except (ValueError, ValidationError):
+        gefunden = None
+    if gefunden is None:
+        raise CommandError.rule(FREIGABE_UNBEKANNT, "share")
+    return cast(OrganizationShare, gefunden)
+
+
 def _stufe(kontext: Kontext) -> str:
     """Stufe der Freigabe; ohne Angabe Lesen (der Vertrag lässt nur ``view``, ``comment`` und ``edit`` zu)."""
     stufe = str(kontext.inhalt.get("level") or "view")
@@ -164,27 +179,37 @@ def anlegen(kontext: Kontext) -> HandlerResult:
     Kommentieren, Bearbeiten); bestehende ändern.
     """
     motion, ordner = _ziel(kontext)
-    empfaenger, person, koalition = _empfaenger(kontext)
     ablauf = _ablauf(kontext)
     stufe = _stufe(kontext)
-
-    if motion is not None and motion.visibility == "private":
-        # Privat heißt privat: Wer ein privates Dokument teilt, stellt es ausdrücklich auf „Geteilt“ (das öffnet es auch
-        # über Ordner-Freigaben der Person)
-        if not kontext.inhalt.get("make_shared"):
-            raise CommandError.rule(PRIVAT_BESTAETIGEN, "make_shared")
-        motion.visibility = "shared"
-        motion.save(update_fields=["visibility", "updated_at"])
-        kontext.protokoll("update", motion, beschreibung=DOKUMENT, sichtbarkeit="shared")
+    # Privat heißt privat: Wer ein privates Dokument teilt, stellt es ausdrücklich auf „Geteilt“ (das öffnet es auch
+    # über Ordner-Freigaben der Person)
+    privat = motion is not None and motion.visibility == "private"
+    if privat and not kontext.inhalt.get("make_shared"):
+        raise CommandError.rule(PRIVAT_BESTAETIGEN, "make_shared")
 
     bestehend = OrganizationShare.objects.select_for_update().filter(
         organization=kontext.organization, motion=motion, folder=ordner
     )
-    if koalition is not None:
-        bestehend = bestehend.filter(koalition=koalition)
+    if kontext.inhalt.get("share"):
+        # Bestehende Freigabe über ihre Kennung ändern (Stufe, Ablauf, Herunterladen), ohne Empfänger zu nennen
+        freigabe = _bestehende(kontext, bestehend)
+        empfaenger, person, koalition = freigabe.recipient, freigabe.person, freigabe.koalition
     else:
-        bestehend = bestehend.filter(recipient=empfaenger, person=person, koalition__isnull=True)
-    freigabe = bestehend.first()
+        # Die Suche nach einer Person kommt nach allen anderen Prüfungen: Keine spätere Meldung verrät dann, ob die
+        # Adresse Mitglied ist (das Tageslimit gilt mit Person deshalb schon hier)
+        if kontext.inhalt.get("person") and dienst.zu_viele_neue(kontext.organization):
+            raise CommandError.rule(ZU_VIELE)
+        empfaenger, person, koalition = _empfaenger(kontext)
+        if koalition is not None:
+            bestehend = bestehend.filter(koalition=koalition)
+        else:
+            bestehend = bestehend.filter(recipient=empfaenger, person=person, koalition__isnull=True)
+        freigabe = bestehend.first()
+
+    if privat:
+        motion.visibility = "shared"
+        motion.save(update_fields=["visibility", "updated_at"])
+        kontext.protokoll("update", motion, beschreibung=DOKUMENT, sichtbarkeit="shared")
     empfaenger_angaben = {
         "recipient": str(empfaenger.pk) if empfaenger is not None else None,
         "person": str(person.pk) if person is not None else None,

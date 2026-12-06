@@ -175,15 +175,11 @@ class TeilenMitOrganisationenView(NeueVorlageMixin, WorkViewMixin, TemplateView)
             if freigabe is None:
                 messages.error(request, "Die Freigabe ist nicht bekannt.")
                 return redirect(self._adresse())
-            empfaenger: dict[str, Any]
-            if freigabe.koalition_id:
-                empfaenger = {"coalition": str(freigabe.koalition_id)}
-            else:
-                empfaenger = {"short_name": freigabe.recipient.slug}
-                if freigabe.person_id:
-                    empfaenger["person"] = freigabe.person.user.email
+            # Über die Kennung: ohne Empfänger zu nennen, also auch ohne erneute Suche nach einer Person
             ergebnis = ausfuehren(
-                request, BEFEHL_ANLEGEN, {**ziel_inhalt, **empfaenger, "level": request.POST.get("level", "")}
+                request,
+                BEFEHL_ANLEGEN,
+                {**ziel_inhalt, "share": str(freigabe.id), "level": request.POST.get("level", "")},
             )
             _meldung(request, ergebnis, "Stufe geändert.")
             return redirect(self._adresse())
@@ -280,14 +276,11 @@ class MitUnsGeteiltView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
         sichtbar = set(Motion.shared_with(ansicht.membership).values_list("id", flat=True))
         gruppen: dict[Any, dict[str, Any]] = {}
-        gesehen: set[Any] = set()
+        # Erreicht dasselbe Dokument die Person auf mehreren Wegen (Organisation, persönlich, Koalition), steht jede
+        # Freigabe mit ihrem Weg da: So lässt sich jede einzeln entfernen
         for share in dienst.eingehende(ansicht.membership) if external_reader(ansicht.membership) else []:
             if share.motion_id and share.motion_id not in sichtbar:
                 continue
-            # Dasselbe Dokument kann an die Organisation, die Person und eine Koalition gehen: einmal zeigen
-            if (share.motion_id or share.folder_id) in gesehen:
-                continue
-            gesehen.add(share.motion_id or share.folder_id)
             if share.folder is not None and (
                 share.folder_id not in ordner_freigaben or share.folder.is_sworn_in_only()
             ):

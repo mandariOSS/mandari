@@ -472,6 +472,25 @@ def _organization_saved(
             Membership.objects.filter(organization=instance, is_active=True).values_list("user_id", flat=True)
         )
     )
+    if "is_active" in reasons:
+        # Gesperrt: Auch wer ihre Dokumente über eine Freigabe offen hat (Organisation, Person, Koalition), verliert den
+        # Zugriff sofort (Issue #582)
+        from .models import OrganizationShare
+
+        empfaenger = list(
+            OrganizationShare.objects.filter(organization=instance).values_list("recipient_id", "koalition_id")
+        )
+        if empfaenger:
+            recheck_open_editors(
+                user_ids=_mitglieder_der_empfaenger([r for r, _ in empfaenger], [k for _, k in empfaenger])
+            )
+
+
+def _organization_deleting(sender: Any, instance: Any, **kwargs: Any) -> None:
+    """Organisation wird gelöscht: Koalitionen, die sie pflegt, gehen an ein anderes Mitglied (Issue #582)."""
+    from .organisationsfreigaben import vor_dem_loeschen
+
+    vor_dem_loeschen(instance)
 
 
 def _role_permissions_changed(sender: Any, instance: Any, action: str, reverse: bool, **kwargs: Any) -> None:
@@ -528,6 +547,7 @@ def register() -> None:
     post_save.connect(_user_saved, sender=User, dispatch_uid=f"{uid}_user_save")
     sessions_ended.connect(_sessions_ended, dispatch_uid=f"{uid}_sessions_ended")
     post_save.connect(_organization_saved, sender=Organization, dispatch_uid=f"{uid}_organization_save")
+    pre_delete.connect(_organization_deleting, sender=Organization, dispatch_uid=f"{uid}_organization_delete")
     m2m_changed.connect(
         _role_permissions_changed, sender=Role.permissions.through, dispatch_uid=f"{uid}_role_permissions"
     )

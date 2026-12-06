@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mandari:command:work.organization_share.create:v1",
   "title": "Mit einer anderen Organisation teilen",
-  "description": "Gibt ein Dokument oder einen Ordner der Organisation einer anderen Organisation frei, zum Lesen, Kommentieren oder Bearbeiten (Issue #582). Genau eines von document und folder. Empfänger ist eine Organisation derselben Partei (organization, aus der Suche im Teilen-Dialog), eine ausdrücklich über ihren Kurznamen benannte Organisation (short_name, etwa ein Koalitionspartner) oder eine Koalition, der die eigene Organisation angehört (coalition); genau eines davon. Mit person erreicht die Freigabe nur diese Person der Organisation (höchstens 30 Suchen nach Personen je Stunde). Besteht die Freigabe schon, ändert der Befehl Stufe, Ablauf und Herunterladen; eine niedrigere Stufe gilt sofort, auch in offenen Bearbeitungen. Ein privates Dokument wird nur mit make_shared auf „Geteilt“ gestellt, sonst 422. Höchstens 50 neue Freigaben je Organisation in 24 Stunden. Nötig ist das Recht zum Teilen am Dokument bzw. die Verwaltung des Ordners; „Nichtöffentliche Vorgänge“ lassen sich nie teilen. Die empfangende Organisation wird informiert (Mitglieder mit „Dokumente teilen“ und „Gastzugänge und Freigaben verwalten“, bei einer Koalition in jeder ihrer Organisationen, bei person nur die Person). Recht in der Organisation: Dokumente teilen. Handler: apps.work.",
+  "description": "Gibt ein Dokument oder einen Ordner der Organisation einer anderen Organisation frei, zum Lesen, Kommentieren oder Bearbeiten (Issue #582). Genau eines von document und folder. Empfänger ist eine Organisation derselben Partei (organization, aus der Suche im Teilen-Dialog), eine ausdrücklich über ihren Kurznamen benannte Organisation (short_name, etwa ein Koalitionspartner) oder eine Koalition, der die eigene Organisation angehört (coalition); genau eines davon. Mit person erreicht die Freigabe nur diese Person der Organisation (höchstens 30 Suchen nach Personen je Stunde). Besteht die Freigabe schon (oder ist sie mit share benannt), ändert der Befehl Stufe, Ablauf und Herunterladen; eine niedrigere Stufe gilt sofort, auch in offenen Bearbeitungen. Ein privates Dokument wird nur mit make_shared auf „Geteilt“ gestellt, sonst 422. Höchstens 50 neue Freigaben je Organisation in 24 Stunden. Nötig ist das Recht zum Teilen am Dokument bzw. die Verwaltung des Ordners; „Nichtöffentliche Vorgänge“ lassen sich nie teilen. Die empfangende Organisation wird informiert (Mitglieder mit „Dokumente teilen“ und „Gastzugänge und Freigaben verwalten“, bei einer Koalition in jeder ihrer Organisationen, bei person nur die Person). Recht in der Organisation: Dokumente teilen. Handler: apps.work.",
   "x-kind": "command",
   "x-owner": "apps.work",
   "x-visibility": "intern",
@@ -43,6 +43,12 @@
     "coalition": {
       "title": "Koalition",
       "description": "Kennung einer Koalition, der die eigene Organisation angehört (statt organization und short_name): Die Freigabe erreicht alle Organisationen, die ihr gerade angehören.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "share": {
+      "title": "Bestehende Freigabe",
+      "description": "Kennung einer bestehenden Freigabe dieses Dokuments oder Ordners der eigenen Organisation: ändert Stufe, Ablauf und Herunterladen, ohne den Empfänger zu nennen (dann ohne organization, short_name, person und coalition).",
       "type": "string",
       "format": "uuid"
     },

@@ -176,8 +176,9 @@ Teil 3 von #582. Beides bleibt eine Berechtigung beim Eigentümer (Abschnitt 1):
 
 - **Person:** Eine Freigabe kann statt der ganzen Organisation B nur eine Person dort erreichen
   (`OrganizationShare.person`, dazu `recipient` = B). Gefunden wird sie nur über die ganze E-Mail-Adresse innerhalb der
-  genannten Organisation (Blind-Index), nie über Namen; die Suche ist gedrosselt (30 je Person und Stunde), weil sie
-  verrät, ob die Adresse dort Mitglied ist. Es gelten dieselben Deckel wie für B (Rolle der Person in B, kein Gast,
+  genannten Organisation (Blind-Index), nie über Namen; die Suche ist gedrosselt (30 je Konto und Stunde) und kommt
+  nach allen anderen Prüfungen des Befehls, weil sie verrät, ob die Adresse dort Mitglied ist. Bestehende Freigaben
+  ändert man über ihre Kennung (`share`), ohne erneute Suche. Es gelten dieselben Deckel wie für B (Rolle der Person in B, kein Gast,
   Ordnerdeckel, Statussperre). **Nur die Person sieht die Freigabe**, auch die Verwaltung von B nicht; B erhält im
   Prüfprotokoll den Spiegel ohne Titel mit der Kennung der Person. Entfernen kann sie nur die Person selbst. Verlässt die
   Person B (deaktiviert), endet der Zugriff, mit dem Löschen der Mitgliedschaft die Freigabe. Gründe: Der Zweck ist
@@ -187,11 +188,17 @@ Teil 3 von #582. Beides bleibt eine Berechtigung beim Eigentümer (Abschnitt 1):
   Organisationen selbst, gleichberechtigt und ohne Leitung: Jedes Mitglied lädt ein, benennt um und tritt aus; wer
   eingeladen ist, gehört erst nach dem eigenen Beitritt dazu. Eine Freigabe an die Koalition (eine Zeile mit
   `koalition`, ohne `recipient`) erreicht jede Organisation, die ihr gerade angehört, außer der Eigentümerin, mit
-  denselben Deckeln wie eine Freigabe an die Organisation. Teilen mit einer Koalition kann nur ein Mitglied.
+  denselben Deckeln wie eine Freigabe an die Organisation. Teilen mit einer Koalition kann nur ein Mitglied, und die
+  Freigabe gilt nur, solange die Eigentümerin selbst Mitglied ist (auch bei gleichzeitigem Teilen und Austreten).
+  Gründungen und Einladungen sind auf 20 je Organisation und Tag begrenzt (eigener Zähler, den ein Austritt nicht
+  zurücksetzt).
 - **Austritt:** Wer austritt, verliert sofort den Zugriff auf die Freigaben der anderen, auch in offenen Bearbeitungen
   (Signal an `KoalitionMitglied`), und die eigenen Freigaben an die Koalition enden (je mit Protokoll). Pflegte die
   austretende Organisation die Koalition, übernimmt das Mitglied, das am längsten dabei ist; der Name wird dabei mit
-  dessen Schlüssel neu verschlüsselt. Ohne Mitglieder endet die Koalition samt offenen Einladungen.
+  dessen Schlüssel neu verschlüsselt, bevorzugt an eine aktive Organisation. Ohne Mitglieder endet die Koalition samt
+  offenen Einladungen. Wird die pflegende Organisation gelöscht, gilt dasselbe vor dem Löschen (`pre_delete`;
+  `Koalition.organization` kaskadiert deshalb nicht). Wird eine Organisation gesperrt, verlieren auch offene
+  Bearbeitungen anderer Organisationen an ihren Dokumenten sofort den Zugriff.
 - **Vertrauen in der Koalition:** Wer mit einer Koalition teilt, vertraut ihren Mitgliedern auch bei der Aufnahme
   weiterer Organisationen; eine Freigabe erreicht auch später Beitretende. Dafür informiert mandari die verwaltenden
   Mitglieder aller Organisationen der Koalition über jede Einladung und jeden Beitritt, und die Freigabe lässt sich

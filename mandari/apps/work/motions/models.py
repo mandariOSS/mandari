@@ -2246,7 +2246,17 @@ class OrganizationShareQuerySet(models.QuerySet["OrganizationShare"]):
         an_organisation = models.Q(recipient_id=org_id) & (
             models.Q(person__isnull=True) | models.Q(person_id=membership.pk)
         )
-        return self.filter(an_organisation | models.Q(koalition_id__in=koalitionen)).exclude(organization_id=org_id)
+        # Eine Koalitionsfreigabe gilt nur, solange auch die Eigentümerin der Koalition angehört (ihr Austritt beendet
+        # ihre Freigaben; diese Bedingung hält auch bei gleichzeitigem Teilen und Austreten)
+        eigentuemerin_dabei = models.Exists(
+            KoalitionMitglied.objects.filter(
+                koalition_id=models.OuterRef("koalition_id"),
+                organization_id=models.OuterRef("organization_id"),
+                status=KoalitionMitglied.AKTIV,
+            )
+        )
+        an_koalition = models.Q(koalition_id__in=koalitionen) & models.Q(eigentuemerin_dabei)
+        return self.filter(an_organisation | an_koalition).exclude(organization_id=org_id)
 
 
 class OrganizationShare(models.Model):
@@ -2418,16 +2428,21 @@ class OrganizationShare(models.Model):
             return f"{self.person.user.get_display_name()} ({name})"
         return name
 
-    def empfangende_organisationen(self) -> list[Any]:
-        """Organisationen, die diese Freigabe erreicht: die Empfängerin oder die aktiven Mitglieder der Koalition."""
+    def empfangende_organisationen(self, *, nur_aktive: bool = False) -> list[Any]:
+        """
+        Organisationen, die diese Freigabe erreicht: die Empfängerin oder die Mitglieder der Koalition (beigetreten),
+        mit ``nur_aktive`` ohne gesperrte oder beendete Organisationen.
+        """
         if not self.koalition_id:
-            return [self.recipient] if self.recipient_id else []
-        return [
-            mitglied.organization
-            for mitglied in self.koalition.mitglieder.filter(status=KoalitionMitglied.AKTIV)
-            .exclude(organization_id=self.organization_id)
-            .select_related("organization")
-        ]
+            ziele = [self.recipient] if self.recipient_id else []
+        else:
+            ziele = [
+                mitglied.organization
+                for mitglied in self.koalition.mitglieder.filter(status=KoalitionMitglied.AKTIV)
+                .exclude(organization_id=self.organization_id)
+                .select_related("organization")
+            ]
+        return [o for o in ziele if o.is_active] if nur_aktive else ziele
 
     @property
     def audit_repr(self) -> str:
@@ -2476,10 +2491,13 @@ class Koalition(models.Model):
     """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    #: Pflegende Organisation (Mandant des verschlüsselten Namens), ein aktives Mitglied
+    #: Pflegende Organisation (Mandant des verschlüsselten Namens), ein aktives Mitglied. Wird sie gelöscht, übergibt
+    #: ``organisationsfreigaben.vor_dem_loeschen`` (``pre_delete``) die Pflege an ein anderes Mitglied oder löscht die
+    #: Koalition; eine Kaskade hier nähme sie samt den Mitgliedschaften und Freigaben der anderen mit, bevor das Signal
+    #: sie übergeben könnte. Die Fremdschlüsselprüfung der Datenbank bleibt.
     organization = models.ForeignKey(
         "tenants.Organization",
-        on_delete=models.CASCADE,
+        on_delete=models.DO_NOTHING,
         related_name="gepflegte_koalitionen",
         verbose_name="Pflegende Organisation",
     )

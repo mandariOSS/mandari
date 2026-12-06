@@ -207,14 +207,21 @@ def per_kurzname(organization: Any, kurzname: str) -> Any:
     return _kandidaten(organization).filter(slug=kurzname).first()
 
 
-def personensuche_gedrosselt(membership: Any) -> bool:
-    """Zählt eine Suche nach einer Person; ``True``, wenn ``membership`` diese Stunde schon zu oft gesucht hat."""
-    schluessel = f"work:freigabe-person:{membership.pk}"
-    cache.add(schluessel, 0, 3600)
+def _gezaehlt(schluessel: str, dauer: int, hoechstens: int) -> bool:
+    """Zählt einen Versuch im Cache (festes Fenster ab dem ersten); ``True``, wenn es mehr als ``hoechstens`` sind."""
+    cache.add(schluessel, 0, dauer)
     try:
-        return int(cache.incr(schluessel)) > PERSONENSUCHEN_JE_STUNDE
+        return int(cache.incr(schluessel)) > hoechstens
     except ValueError:
         return False
+
+
+def personensuche_gedrosselt(membership: Any) -> bool:
+    """
+    Zählt eine Suche nach einer Person; ``True``, wenn das Konto diese Stunde schon zu oft gesucht hat (je Konto, nicht
+    je Mitgliedschaft: mehrere Mitgliedschaften vervielfachen die Grenze nicht).
+    """
+    return _gezaehlt(f"work:freigabe-person:{membership.user_id}", 3600, PERSONENSUCHEN_JE_STUNDE)
 
 
 def person_in(organization: Any, email: str) -> Any:
@@ -255,12 +262,63 @@ def einladungen(organization: Any) -> list[KoalitionMitglied]:
 
 
 def zu_viele_einladungen(organization: Any) -> bool:
-    """Hat die Organisation in den letzten 24 Stunden schon ``EINLADUNGEN_JE_TAG`` Organisationen eingeladen?"""
-    seit = timezone.now() - dt.timedelta(hours=24)
-    return (
-        KoalitionMitglied.objects.filter(eingeladen_von=organization, created_at__gte=seit).count()
-        >= EINLADUNGEN_JE_TAG
+    """
+    Zählt eine Gründung oder Einladung der Organisation; ``True``, wenn es in 24 Stunden mehr als
+    ``EINLADUNGEN_JE_TAG`` sind. Ein eigener Zähler statt der bestehenden Einladungen: Austreten oder Ablehnen setzt ihn
+    nicht zurück (jede Einladung erreicht die Verwaltung einer anderen Organisation, gegen Massenversand).
+    """
+    return _gezaehlt(f"work:koalition-einladungen:{organization.pk}", 24 * 3600, EINLADUNGEN_JE_TAG)
+
+
+def nachfolge(koalition: Koalition, ausser: Any) -> Any:
+    """
+    Organisation, die die Pflege einer Koalition übernimmt, wenn ``ausser`` geht: das Mitglied, das am längsten dabei
+    ist, bevorzugt eine aktive Organisation; ``None`` ohne weitere Mitglieder.
+    """
+    mitglieder = (
+        KoalitionMitglied.objects.filter(koalition=koalition, status=KoalitionMitglied.AKTIV)
+        .exclude(organization_id=getattr(ausser, "pk", ausser))
+        .select_related("organization")
+        .order_by("beigetreten_am", "created_at")
     )
+    mitglied = mitglieder.filter(organization__is_active=True).first() or mitglieder.first()
+    return mitglied.organization if mitglied is not None else None
+
+
+def pflege_uebergeben(koalition: Koalition, organisation: Any) -> None:
+    """Pflege übergeben und den Namen mit dem Schlüssel der neuen pflegenden Organisation neu verschlüsseln."""
+    name = koalition.name
+    koalition.organization = organisation
+    koalition.name = name
+    koalition.save(update_fields=["organization", "name"])
+
+
+def vor_dem_loeschen(organization: Any) -> None:
+    """
+    Eine Organisation wird gelöscht (``pre_delete``): Koalitionen, die sie pflegt, gehen an ein anderes Mitglied, statt
+    mit ihr zu verschwinden (samt den Mitgliedschaften und Freigaben der anderen); ohne weitere Mitglieder enden sie
+    hier (``Koalition.organization`` kaskadiert nicht). Ihre eigene Mitgliedschaft und ihre Freigaben enden mit der
+    Kaskade, wie beim Austritt; die übrigen Organisationen sehen die Übergabe im Protokoll.
+    """
+    from apps.work.faction import audit
+
+    for koalition in Koalition.objects.filter(organization=organization):
+        neu = nachfolge(koalition, organization)
+        if neu is None:
+            koalition.delete()
+            continue
+        pflege_uebergeben(koalition, neu)
+        for organisation in koalition.aktive_organisationen():
+            if organisation.pk == organization.pk:
+                continue
+            audit.log_event(
+                "update",
+                koalition,
+                organization=organisation,
+                membership=None,
+                changes={"grund": "organisation_geloescht", "pflege": neu.name, "koalition": str(koalition.pk)},
+                request=OHNE_ANFRAGE,
+            )
 
 
 def ablauf_aus_datum(datum: dt.date | None) -> dt.datetime | None:
@@ -372,7 +430,8 @@ def benachrichtigen(share: OrganizationShare) -> None:
             )
         return
     an = f"der Koalition „{share.koalition.name}“" if share.koalition_id else None
-    for organisation in share.empfangende_organisationen():
+    # Gesperrte Organisationen erfahren keine Titel
+    for organisation in share.empfangende_organisationen(nur_aktive=True):
         link = reverse("work:organisationsfreigaben", kwargs={"org_slug": organisation.slug})
         for mitglied in benachrichtigte(organisation):
             NotificationHub.send(

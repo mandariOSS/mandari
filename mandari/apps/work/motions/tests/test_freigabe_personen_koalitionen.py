@@ -492,7 +492,8 @@ def test_reiter_koalitionen(welt: Welt, neu: bool) -> None:
     assert 'data-testid="koalition-gruenden"' not in eingang.get(adresse_b + "?reiter=koalitionen").content.decode()
 
 
-def test_doppelte_freigabe_erscheint_einmal(welt: Welt) -> None:
+def test_mehrere_wege_einzeln_entfernbar(welt: Welt) -> None:
+    """Dasselbe Dokument über die Koalition und persönlich: beide Wege stehen da, jeder lässt sich einzeln entfernen."""
     koalition = _gruenden(welt)
     assert _ok(_einladen(welt, koalition, welt.b))
     assert _ok(_api(welt.alles_b, "work.coalition.accept", {"coalition": str(koalition.pk)}))
@@ -502,7 +503,153 @@ def test_doppelte_freigabe_erscheint_einmal(welt: Welt) -> None:
     adresse = reverse("work:organisationsfreigaben", kwargs={"org_slug": welt.b.slug})
     inhalt = _client(welt.bearbeiter_b).get(adresse).content.decode()
     lesen = reverse("work:geteiltes_dokument", kwargs={"org_slug": welt.b.slug, "motion_id": welt.dokument.pk})
-    assert inhalt.count(f'href="{lesen}"') == 1
+    assert inhalt.count(f'href="{lesen}"') == 2
+    assert "nur für Sie" in inhalt and "über die Koalition „Ampel im Rat“" in inhalt
+    persoenlich = OrganizationShare.objects.get(person=welt.bearbeiter_b)
+    _client(welt.bearbeiter_b).post(adresse, {"aktion": "entfernen", "share": str(persoenlich.pk)})
+    assert not OrganizationShare.objects.filter(pk=persoenlich.pk).exists()
+    assert welt.dokument.access_level(welt.bearbeiter_b) == "view"
+
+
+# =============================================================================
+# Befunde der Prüfung: Reihenfolge, Grenzen, Löschen, Wettlauf
+# =============================================================================
+
+
+@pytest.mark.parametrize("email", ["niemand@beispiel.example", "mitglied"])
+def test_personensuche_erst_nach_allen_anderen_pruefungen(welt: Welt, email: str) -> None:
+    """Ein vergangenes Ablaufdatum meldet sich gleich, ob die Adresse Mitglied ist oder nicht (keine Ausforschung)."""
+    adresse = welt.bearbeiter_b.user.email if email == "mitglied" else email
+    antwort = _api(
+        welt.autor,
+        "work.organization_share.create",
+        {"document": str(welt.dokument.pk), "short_name": welt.b.slug, "person": adresse, "expires_on": "2000-01-01"},
+    )
+    assert antwort.status_code == 422
+    assert PERSON_UNBEKANNT not in antwort.content.decode()
+    welt.dokument.visibility = "private"
+    welt.dokument.save()
+    antwort = _api(
+        welt.autor,
+        "work.organization_share.create",
+        {"document": str(welt.dokument.pk), "short_name": welt.b.slug, "person": adresse},
+    )
+    assert antwort.status_code == 422
+    assert PERSON_UNBEKANNT not in antwort.content.decode()
+
+
+def test_stufe_aendern_ueber_die_kennung_ohne_personensuche(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _ok(_person_teilen(welt, welt.bearbeiter_b, "edit"))
+    freigabe = OrganizationShare.objects.get()
+    monkeypatch.setattr(dienst, "PERSONENSUCHEN_JE_STUNDE", 0)
+    antwort = _api(
+        welt.autor,
+        "work.organization_share.create",
+        {"document": str(welt.dokument.pk), "share": str(freigabe.pk), "level": "view"},
+    )
+    assert _ok(antwort), antwort.content
+    freigabe.refresh_from_db()
+    assert freigabe.level == "view" and freigabe.person_id == welt.bearbeiter_b.pk
+    # Fremde oder unpassende Kennung: nichts geändert
+    anderes = _dokument(welt.a, welt.autor, "Anderes")
+    antwort = _api(
+        welt.autor,
+        "work.organization_share.create",
+        {"document": str(anderes.pk), "share": str(freigabe.pk), "level": "edit"},
+    )
+    assert antwort.status_code == 422
+    antwort = _api(
+        welt.alles_b,
+        "work.organization_share.create",
+        {"document": str(welt.dokument.pk), "share": str(freigabe.pk), "level": "edit"},
+    )
+    assert antwort.status_code in (403, 404)
+    freigabe.refresh_from_db()
+    assert freigabe.level == "view"
+
+
+def test_einladungsgrenze_bleibt_nach_dem_austritt(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(dienst, "EINLADUNGEN_JE_TAG", 2)
+    koalition = _gruenden(welt)
+    assert _ok(_einladen(welt, koalition, welt.b))
+    assert _ok(_api(welt.vorsitz_a, "work.coalition.leave", {"coalition": str(koalition.pk)}))
+    assert not Koalition.objects.exists()
+    antwort = _api(welt.vorsitz_a, "work.coalition.create", {"name": "Noch eine"})
+    assert antwort.status_code == 422
+    assert not Koalition.objects.exists()
+
+
+def test_loeschen_der_pflegenden_organisation_uebergibt_die_koalition(welt: Welt) -> None:
+    koalition = _gruenden(welt)
+    assert _ok(_einladen(welt, koalition, welt.b))
+    assert _ok(_api(welt.alles_b, "work.coalition.accept", {"coalition": str(koalition.pk)}))
+    verwaltung_c = _verwaltung_c(welt)
+    assert _ok(_einladen(welt, koalition, welt.c))
+    assert _ok(_api(verwaltung_c, "work.coalition.accept", {"coalition": str(koalition.pk)}))
+    dokument_b = _dokument(welt.b, welt.alles_b, "Haushalt")
+    antwort = _api(
+        welt.alles_b,
+        "work.organization_share.create",
+        {"document": str(dokument_b.pk), "coalition": str(koalition.pk), "level": "comment"},
+    )
+    assert _ok(antwort)
+    welt.a.delete()
+    koalition = Koalition.objects.get()
+    assert koalition.organization_id == welt.b.pk
+    assert koalition.name == "Ampel im Rat"
+    assert dokument_b.access_level(welt.mitglied_c) == "comment"
+    assert _protokolliert(welt.c, "update", grund="organisation_geloescht")
+
+
+def test_loeschen_des_letzten_mitglieds_beendet_die_koalition(welt: Welt) -> None:
+    koalition = _gruenden(welt)
+    assert _ok(_einladen(welt, koalition, welt.b))
+    assert _ok(_koalition_teilen(welt, koalition))
+    welt.a.delete()
+    assert not Koalition.objects.exists()
+    assert not KoalitionMitglied.objects.exists()
+    assert not OrganizationShare.objects.exists()
+
+
+def test_koalitionsfreigabe_endet_ohne_die_eigentuemerin(welt: Welt) -> None:
+    """Auch wenn eine Freigabe den Austritt überdauert (Wettlauf), gilt sie nur, solange die Eigentümerin dabei ist."""
+    koalition = _gruenden(welt)
+    assert _ok(_einladen(welt, koalition, welt.b))
+    assert _ok(_api(welt.alles_b, "work.coalition.accept", {"coalition": str(koalition.pk)}))
+    assert _ok(_koalition_teilen(welt, koalition))
+    assert welt.dokument.access_level(welt.bearbeiter_b) == "edit"
+    KoalitionMitglied.objects.filter(organization=welt.a).delete()
+    assert OrganizationShare.objects.exists()
+    assert welt.dokument.access_level(welt.bearbeiter_b) == "none"
+    assert not _sichtbar(welt.bearbeiter_b, welt.dokument)
+
+
+def test_gesperrte_organisation_erfaehrt_keine_titel(welt: Welt) -> None:
+    koalition = _gruenden(welt)
+    assert _ok(_einladen(welt, koalition, welt.b))
+    assert _ok(_api(welt.alles_b, "work.coalition.accept", {"coalition": str(koalition.pk)}))
+    welt.b.is_active = False
+    welt.b.save()
+    assert _ok(_koalition_teilen(welt, koalition))
+    freigabe = OrganizationShare.objects.get()
+    assert not Notification.objects.filter(metadata__organization_share_id=str(freigabe.pk)).exists()
+
+
+def test_datenauskunft_mit_persoenlicher_ordnerfreigabe(welt: Welt) -> None:
+    from apps.work.motions.models import DocumentFolder
+    from apps.work.organization.export_service import dsgvo_export_service
+
+    ordner = DocumentFolder.objects.create(organization=welt.a, name="Koalitionsvertrag", created_by=welt.autor)
+    antwort = _api(
+        welt.autor,
+        "work.organization_share.create",
+        {"folder": str(ordner.pk), "short_name": welt.b.slug, "person": welt.bearbeiter_b.user.email},
+    )
+    assert _ok(antwort), antwort.content
+    daten = dsgvo_export_service.collect_user_data(
+        user=welt.bearbeiter_b.user, membership=welt.bearbeiter_b, organization=welt.b
+    )
+    assert "Koalitionsvertrag" in str(daten)
 
 
 # =============================================================================
@@ -531,6 +678,25 @@ def test_live_bearbeitung_endet_mit_dem_austritt(welt: Welt) -> None:
     asyncio.run(lauf())
     motion.refresh_from_db()
     assert "Live über die Koalition" in str(cast(Any, motion).get_content_decrypted())
+
+
+@pytest.mark.django_db(transaction=True)
+def test_live_bearbeitung_endet_wenn_die_eigentuemerin_gesperrt_wird(welt: Welt) -> None:
+    assert _ok(_person_teilen(welt, welt.bearbeiter_b))
+    motion = welt.dokument
+
+    async def lauf() -> None:
+        extern = await _verbinden(welt.bearbeiter_b.user, motion, "edit")
+
+        def sperren() -> None:
+            welt.a.is_active = False
+            welt.a.save(update_fields=["is_active"])
+
+        await database_sync_to_async(sperren)()
+        await _wird_getrennt(extern)
+        await extern.disconnect()
+
+    asyncio.run(lauf())
 
 
 @pytest.mark.django_db(transaction=True)

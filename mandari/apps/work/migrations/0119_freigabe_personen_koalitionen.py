@@ -114,7 +114,7 @@ class Migration(migrations.Migration):
             model_name="koalition",
             name="organization",
             field=models.ForeignKey(
-                on_delete=django.db.models.deletion.CASCADE,
+                on_delete=django.db.models.deletion.DO_NOTHING,
                 related_name="gepflegte_koalitionen",
                 to="tenants.organization",
                 verbose_name="Pflegende Organisation",

@@ -1524,6 +1524,9 @@ class DsgvoExportService:
         def no_access(vermerk: Vermerk, obj: Any) -> str:
             """Platzhalter, wenn der Vermerk an einem Dokument oder einer Aufgabe ohne Zugriff hängt, sonst ``""``."""
             if "motion" in vermerk.select:
+                if obj.motion_id is None:
+                    # Vermerk mit optionalem Dokument (Freigabe eines Ordners an eine Organisation, Issue #582)
+                    return ""
                 key = ("motion", obj.motion_id)
                 if key not in access:
                     access[key] = obj.motion.can_access(membership)

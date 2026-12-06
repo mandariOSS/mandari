@@ -47,7 +47,8 @@ SCHON_EINGELADEN: Final = "Diese Organisation ist schon eingeladen."
 KEINE_EINLADUNG: Final = "Ihre Organisation hat keine offene Einladung in diese Koalition."
 KEIN_MITGLIED: Final = "Ihre Organisation gehört dieser Koalition nicht an und ist nicht eingeladen."
 ZU_VIELE_EINLADUNGEN: Final = (
-    "Ihre Organisation hat heute schon sehr viele Organisationen eingeladen. Bitte versuchen Sie es morgen erneut."
+    "Ihre Organisation hat heute schon sehr viele Koalitionen gegründet oder Organisationen eingeladen. Bitte versuchen "
+    "Sie es morgen erneut."
 )
 
 #: Beschreibung im Prüfprotokoll der anderen Organisationen
@@ -80,11 +81,13 @@ def _protokoll_der_anderen(kontext: Kontext, koalition: Koalition, aktion: str, 
 
 
 def _informieren(organisationen: list[Any], titel: str, text: str, koalition: Koalition) -> None:
-    """Die verwaltenden Mitglieder dieser Organisationen informieren (Reiter „Koalitionen“)."""
+    """Die verwaltenden Mitglieder dieser Organisationen informieren (Reiter „Koalitionen“), gesperrte nicht."""
     from apps.work.notifications.models import NotificationType
     from apps.work.notifications.services import NotificationHub
 
     for organisation in organisationen:
+        if not organisation.is_active:
+            continue
         link = reverse("work:organisationsfreigaben", kwargs={"org_slug": organisation.slug}) + "?reiter=koalitionen"
         for mitglied in dienst.benachrichtigte(organisation):
             NotificationHub.send(
@@ -104,7 +107,10 @@ def _andere(kontext: Kontext, koalition: Koalition) -> list[Any]:
 @befehl(GRUENDEN, recht=RECHTE, nur_person=NUR_PERSON)
 def gruenden(kontext: Kontext) -> HandlerResult:
     """Koalition gründen; die eigene Organisation ist ihr erstes Mitglied."""
-    koalition = Koalition(organization=kontext.organization, name=_name(kontext))
+    name = _name(kontext)
+    if dienst.zu_viele_einladungen(kontext.organization):
+        raise CommandError.rule(ZU_VIELE_EINLADUNGEN)
+    koalition = Koalition(organization=kontext.organization, name=name)
     koalition.save()
     KoalitionMitglied.objects.create(
         koalition=koalition,
@@ -248,22 +254,14 @@ def austreten(kontext: Kontext) -> HandlerResult:
     quittung = kontext.quittung(koalition, ended_shares=beendet)
 
     if koalition.organization_id == kontext.organization.pk:
-        nachfolge = (
-            KoalitionMitglied.objects.filter(koalition=koalition, status=KoalitionMitglied.AKTIV)
-            .select_related("organization")
-            .order_by("beigetreten_am", "created_at")
-            .first()
-        )
+        nachfolge = dienst.nachfolge(koalition, kontext.organization)
         if nachfolge is None:
             # Niemand mehr dabei (Freigaben an die Koalition gibt es nur von Mitgliedern, die eigenen enden oben): Die
             # Koalition endet samt offenen Einladungen
             koalition.delete()
             return quittung
         # Den Namen mit dem Schlüssel der neuen pflegenden Organisation verschlüsseln
-        name = koalition.name
-        koalition.organization = nachfolge.organization
-        koalition.name = name
-        koalition.save(update_fields=["organization", "name"])
+        dienst.pflege_uebergeben(koalition, nachfolge)
     return quittung
 
 
