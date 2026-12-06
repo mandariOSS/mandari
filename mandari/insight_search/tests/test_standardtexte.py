@@ -3,9 +3,11 @@
 Standardtexte je Kommune (Issue #1824): Formularzeilen, die in vielen Dokumenten einer Kommune gleich stehen, fallen
 vor dem Suchindex, den Abschnitten der Vektorsuche und den Fundstellen der KI aus dem Text.
 
-Geprüft werden die Regeln (``mandari_dokumente.standardtexte``: Vergleichsform, Schwellen, geschützte Zeilen,
-Entfernen und Maskieren), die Anwendung im Suchdokument (einzeln und im Aufbau gleich), in den Abschnitten der
-Vektorsuche (Lage im Text bleibt gültig) und der Befehl ``standardtexte``. Andere Kommunen bleiben unberührt.
+Geprüft werden die Regeln (``mandari_dokumente.standardtexte``: Vergleichsform, Schwellen, geschützte Zeilen mit
+Antragstellern und Werten, Zeilentrennung, Entfernen und Maskieren), die Anwendung im Suchdokument (einzeln und im
+Aufbau gleich, Personenbezug auf dem ungekürzten Text), in den Abschnitten der Vektorsuche (Lage im Text bleibt
+gültig) und der Befehl ``standardtexte``. Andere Kommunen bleiben unberührt. Die Fundstellen der KI prüft
+``insight_ai/tests/test_chat_werkzeuge.py``.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable, Iterator
 from io import StringIO
+from types import SimpleNamespace
 
 import pytest
 from django.core.management import call_command
@@ -94,6 +97,56 @@ def test_entfernen_und_maskieren() -> None:
     assert regeln.entfernen(text, frozenset()) == text and regeln.maskieren(text, frozenset()) == text
 
 
+@pytest.mark.parametrize(
+    "zeile",
+    [
+        "Abstimmungsergebnis: 35 Ja, 20 Nein, 3 Enthaltungen",
+        "Bezug: V/0456/2025",
+        "Gesamtkosten: 1.250.000 €",
+        "Kosten 2027: 40.000",
+        "Einstimmig angenommen",
+        "Mehrheitlich abgelehnt",
+        "Antrag der Ratsfraktion",
+        "Gemeinsamer Antrag der Koalitionsfraktionen",
+        "Unabhängige Wählergruppe Musterstadt",
+        "Bürgerliste im Rat der Stadt",
+    ],
+)
+def test_werte_und_antragsteller_werden_nie_gelernt(zeile: str) -> None:
+    assert not regeln.lernbar(regeln.normalisiere(zeile))
+    # Auch nicht, wenn die Zeile in jedem Dokument steht
+    texte = [f"{zeile}\nInhalt {_wort(n)} ganz eigen" for n in range(40)]
+    assert regeln.lernen(texte, mindestanteil=0.5, mindestens=30)[0] == []
+
+
+@pytest.mark.parametrize(
+    "zeile",
+    [
+        "Vorlagen-Nr.: V/0123/2026",
+        "Auskunft erteilt",
+        "Auswirkungen auf den Finanzplan ja x nein",
+        "II. Kosten und Folgekosten",
+        "Anlage A zur V/0123/2026",
+        "Der Oberbürgermeister",
+    ],
+)
+def test_formularzeilen_bleiben_lernbar(zeile: str) -> None:
+    assert regeln.lernbar(regeln.normalisiere(zeile))
+
+
+def test_zeilen_trennt_nur_der_zeilenwechsel() -> None:
+    # Seitenwechsel und Wagenrücklauf trennen keine Zeile, beim Lernen wie beim Anwenden
+    text = "Seite 1\fDer Oberbürgermeister\r\nIn Vertretung"
+    assert regeln.zeilen(text) == ["Seite 1\fDer Oberbürgermeister\r\n", "In Vertretung"]
+    assert regeln.zeilen_eines_dokuments(text) == {"seite # der oberbürgermeister", "in vertretung"}
+
+    standard = frozenset({regeln.normalisiere("Der Oberbürgermeister\r\n")})
+    assert standard == {"der oberbürgermeister"}
+    assert regeln.entfernen(text, standard) == text
+    assert regeln.entfernen("Der Oberbürgermeister\r\nIn Vertretung", standard) == "In Vertretung"
+    assert regeln.maskieren(text, standard) == text
+
+
 # ---- Anwendung -------------------------------------------------------------------------------------------------
 
 
@@ -145,6 +198,37 @@ def test_suchdokument_ohne_formular_nur_in_der_eigenen_kommune(
     # Eine andere Kommune ohne gelernte Zeilen: unverändert
     _, fremd = _vorgang_mit_datei(kommune("Andere Stadt"), text)
     assert "Klimaschutz" in file_to_doc(OParlFile.objects.get(pk=fremd.pk))["text_content"]
+
+
+@pytest.mark.django_db
+def test_personenbezug_wird_vor_dem_entfernen_geprueft(kommune: Callable[[str], OParlBody]) -> None:
+    # Auch eine gelernte Formularzeile kann Angaben zu Privatpersonen ankündigen (Issue #1560): Geprüft wird der
+    # ungekürzte Text, sonst stünde der Wert der nächsten Zeile im Index
+    body = kommune("Formularstadt")
+    standardtexte.speichern(body.pk, [regeln.Gelernt(zeile="geburtsdatum", dokumente=40, anteil=0.5)])
+    text = "Anmeldung zum Sportfest am Kanal\nGeburtsdatum:\n01.02.1980\n"
+    assert "Geburtsdatum" not in standardtexte.entfernen(body.pk, text)
+
+    # Datei einer Sitzung (ohne Vorgang): Es entscheidet nur ihr eigener Text
+    datei = OParlFile.objects.create(
+        external_id=f"https://ris.example/file/{uuid.uuid4()}",
+        body=body,
+        name="Anmeldung",
+        file_name="anmeldung.pdf",
+        mime_type="application/pdf",
+        text_content=text,
+        text_extraction_status="completed",
+    )
+    doc = file_to_doc(OParlFile.objects.get(pk=datei.pk))
+    assert doc["text_content"] == "" and doc["text_preview"] == "" and doc["file_name"] == ""
+
+    # Vorschau eines Vorgangs ebenso, auch wenn die Prüfung aller Dokumente nichts gefunden hat
+    vorgang = OParlPaper.objects.create(
+        external_id=f"https://ris.example/paper/{uuid.uuid4()}", body=body, name="Sportfest am Kanal"
+    )
+    anlage = SimpleNamespace(file_name="anmeldung.pdf", text_content=text)
+    doc = paper_to_doc(vorgang, files=[anlage], dokumente_mit_angaben=False)
+    assert doc["file_contents_preview"] == "" and doc["file_names"] == []
 
 
 @pytest.mark.django_db

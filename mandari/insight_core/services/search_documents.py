@@ -71,6 +71,8 @@ def paper_to_doc(paper, files=None, dokumente_mit_angaben: bool | None = None) -
 
     file_names: list[str] = []
     file_texts: list[str] = []
+    # Die Prüfung auf Personenbezug sieht die Anfänge vollständig: Auch eine Formularzeile kann ihr Auslöser sein
+    pruef_texte: list[str] = []
     total_len = 0
     max_per_file = PREVIEW_CHARS_PER_FILE
     max_total = PREVIEW_CHARS_TOTAL
@@ -81,7 +83,9 @@ def paper_to_doc(paper, files=None, dokumente_mit_angaben: bool | None = None) -
         if f.file_name:
             file_names.append(f.file_name)
         if f.text_content and total_len < max_total:
-            chunk = ohne_standardzeilen(f.text_content[:max_per_file], standard).strip()
+            anfang = f.text_content[:max_per_file].strip()
+            pruef_texte.append(anfang)
+            chunk = ohne_standardzeilen(anfang, standard).strip()
             if not chunk:
                 continue
             file_texts.append(chunk)
@@ -92,7 +96,7 @@ def paper_to_doc(paper, files=None, dokumente_mit_angaben: bool | None = None) -
         file_contents_preview = file_contents_preview[:max_total]
     # Vorlagen mit kritischem Personenbezug stehen ohne Text und Namen ihrer Dokumente im Index (Issue #1560);
     # über Titel und Vorlagennummer bleiben sie auffindbar
-    if personenbezug.ohne_volltext(paper, file_texts, dokumente_mit_angaben):
+    if personenbezug.ohne_volltext(paper, pruef_texte, dokumente_mit_angaben):
         file_contents_preview = ""
         file_names = []
 
@@ -204,8 +208,8 @@ def file_to_doc(file, context_info: dict[str, Any] | None = None) -> dict[str, A
     Der Volltext ist auf ``INDEX_TEXT_MAX_CHARS`` Zeichen gekürzt, ohne Steuerzeichen (außer Tabulator und
     Zeilenumbruch) und ohne die Standardtexte der Kommune (Formularzeilen, Issue #1824); die Vorschau ebenso.
     """
-    text_content = _CONTROL_CHARS.sub("", (file.text_content or "")[:INDEX_TEXT_MAX_CHARS])
-    text_content = standardtexte.entfernen(file.body_id, text_content)
+    volltext = _CONTROL_CHARS.sub("", (file.text_content or "")[:INDEX_TEXT_MAX_CHARS])
+    text_content = standardtexte.entfernen(file.body_id, volltext)
     text_preview = text_content[:500].strip()
     if len(text_content) > 500:
         text_preview += "..."
@@ -215,7 +219,8 @@ def file_to_doc(file, context_info: dict[str, Any] | None = None) -> dict[str, A
     name, file_name = file.name or "", file.file_name or ""
     # ``_vorgang_mit_angaben``: vom Aufbau des Index mitgeladen (``search_projection``), sonst eine eigene Abfrage
     vorgang_mit_angaben = getattr(file, "_vorgang_mit_angaben", None)
-    if personenbezug.ohne_volltext(file.paper if file.paper_id else None, [text_content], vorgang_mit_angaben):
+    # Geprüft wird der Text vor dem Entfernen der Standardzeilen: Auch eine Formularzeile kann der Auslöser sein
+    if personenbezug.ohne_volltext(file.paper if file.paper_id else None, [volltext], vorgang_mit_angaben):
         text_content = ""
         text_preview = ""
         name, file_name = "Dokument", ""

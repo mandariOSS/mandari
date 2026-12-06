@@ -8,12 +8,14 @@ from typing import Any
 
 import pytest
 from django.core.cache import cache
+from mandari_dokumente.standardtexte import Gelernt, normalisiere
 
 from insight_ai.services import chat_tools
 from insight_ai.services.chat_tools import TOOL_NAMES, TOOLS, ToolContext, context_for, run_tool, select_sources
 from insight_core import publication
-from insight_core.models import OParlOrganization
+from insight_core.models import OParlFile, OParlOrganization
 from insight_core.services import summary_store
+from insight_search import standardtexte
 
 from .musterstadt import JETZT, FakeSuche, Musterstadt, baue_musterstadt, kennung
 
@@ -451,6 +453,32 @@ def test_dokument_abschnitt_liest_nur_einen_begrenzten_anfang(
     assert 0 < len(texte) <= 40 and "480.000 Euro" not in texte
     assert ergebnis["laenge_zeichen"] == len(stadt.datei.text_content or "")
     assert ergebnis.get("hinweis") == "Durchsucht wurden die ersten 40 Zeichen."
+
+
+def test_dokument_abschnitt_waehlt_ohne_standardtexte_und_liefert_das_original(
+    ctx: ToolContext, stadt: Musterstadt, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Gelernte Formularzeilen der Kommune (Issue #1824) zählen bei der Auswahl nicht; die KI bekommt die gewählte
+    # Stelle so, wie sie im Dokument steht
+    formular = "Radweg, Radweg, Radweg: Unmittelbare Relevanz für Querschnittsthemen der Stadt\n"
+    unterschrift = "Der Oberbürgermeister\n"
+    inhalt = "Der Radweg an der Promenade wird auf 3 m verbreitert.\n"
+    gelernt = [Gelernt(zeile=normalisiere(zeile), dokumente=40, anteil=0.5) for zeile in (formular, unterschrift)]
+    standardtexte.speichern(stadt.body.pk, gelernt)
+    datei = OParlFile.objects.create(
+        external_id=kennung("files"),
+        body=stadt.body,
+        paper=stadt.vorlage,
+        name="Anlage",
+        text_content=formular + unterschrift + inhalt,
+    )
+    monkeypatch.setattr(chat_tools, "PASSAGE_CHARS", 80)
+
+    ergebnis = rufe(ctx, "dokument_abschnitt", id=str(datei.pk), frage="Wie breit wird der Radweg?")
+
+    texte = " ".join(abschnitt["text"] for abschnitt in ergebnis["abschnitte"])
+    assert texte == "Der Oberbürgermeister Der Radweg an der Promenade wird auf 3 m verbreitert."
+    assert ergebnis["abschnitte"][0]["ab_zeichen"] == len(formular)
 
 
 def test_dokument_abschnitt_nur_oeffentliche_dateien_der_kommune(ctx: ToolContext, stadt: Musterstadt) -> None:

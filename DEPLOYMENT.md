@@ -1577,9 +1577,11 @@ docker compose run --rm web python manage.py standardtexte zeigen [--kommune <BO
 docker compose run --rm web python manage.py standardtexte vergessen --kommune <BODY-UUID>
 ```
 
-Zeilen, die eine Fraktion, Partei oder Gruppe nennen, werden nie gelernt: Wer einen Antrag stellt, bleibt
-auffindbar. Laufende Prozesse laden die Zeilen einer Kommune spätestens nach fünf Minuten neu. Prüfung an 1.496
-Münster-Dokumenten: 70 Zeilen, 1,9 % des Texts; „Klimaschutz“ trifft 103 statt 206 Dokumente, „Beschlussvorschlag“
+Nie gelernt werden Zeilen, die eine Fraktion, Partei oder Gruppe nennen (auch „Ratsfraktion“, „Wählergruppe“): Wer
+einen Antrag stellt, bleibt auffindbar. Ebenso Zeilen mit einem Wert, etwa Abstimmungsergebnisse („einstimmig
+angenommen“), Beträge („Gesamtkosten: 1.250.000 €“) und Bezüge auf andere Vorlagen. Die Prüfung auf Angaben zu
+Privatpersonen (Issue #1560) sieht den Text vor dem Entfernen. Laufende Prozesse laden die Zeilen einer Kommune
+spätestens nach fünf Minuten neu. Prüfung an 1.496 Münster-Dokumenten: 68 Zeilen, 1,8 % des Texts; „Klimaschutz“ trifft 103 statt 206 Dokumente, „Beschlussvorschlag“
 62 statt 484, Fachbegriffe wie „Radverkehr“ oder „Kita“ unverändert.
 
 ### Benachrichtigungen als Abonnement
