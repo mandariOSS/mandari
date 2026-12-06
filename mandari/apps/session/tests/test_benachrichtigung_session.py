@@ -171,7 +171,8 @@ def test_vorgelegt_wird_ereignis_und_erst_das_abonnement_versendet(
 
     assert mail.outbox == []
     (ereignis,) = _ereignisse(benachrichtigung.VORGELEGT)
-    assert ereignis.payload == {"paper": str(vorlage.pk), "submitted_by": str(ersteller.pk)}
+    assert ereignis.payload == {"paper": str(vorlage.pk)}
+    assert ereignis.actor_ref == f"user:{ersteller.user_id}"
     assert ereignis.aggregate_type == "Paper"
     assert ereignis.tenant_ref == f"session:{vorlage.tenant_id}"
 
@@ -316,7 +317,7 @@ def test_schatten_versendet_aus_der_anfrage_und_das_abonnement_vergleicht_nur(
 
     assert len(_an(freigabe)) == 1
     (ereignis,) = _ereignisse(benachrichtigung.VORGELEGT)
-    assert ereignis.payload == {"paper": str(vorlage.pk), "submitted_by": str(ersteller.pk), "sent_in_request": True}
+    assert ereignis.payload == {"paper": str(vorlage.pk), "sent_in_request": True}
 
     # Auch wenn der Worker inzwischen auf aktiv steht: Was die Anfrage versendet hat, versendet er nicht noch einmal
     settings.SESSION_NOTIFICATION_SUBSCRIPTION = "aktiv"
@@ -506,13 +507,14 @@ def test_vorgelegt_nimmt_die_uebergebene_person_aus_nicht_den_ausloeser(
     freigabe: SessionUser,
     django_capture_on_commit_callbacks: Any,
 ) -> None:
-    """Die vorlegende Person steht im Ereignis: auch ohne Anfrage (direkter Aufruf) keine eigene Bitte um Freigabe."""
+    """Die vorlegende Person steht in der Hülle: auch ohne Anfrage (direkter Aufruf) keine eigene Bitte um Freigabe."""
     zweite = _nutzer(tenant, "view_papers", "approve_papers")
     spec = _abonnement(settings)
     mail.outbox.clear()
     _vorlegen(vorlage, freigabe, django_capture_on_commit_callbacks)
     (ereignis,) = _ereignisse(benachrichtigung.VORGELEGT)
-    assert ereignis.payload["submitted_by"] == str(freigabe.pk)
+    assert ereignis.actor_ref == f"user:{freigabe.user_id}"
+    assert ereignis.payload == {"paper": str(vorlage.pk)}, "die Nutzlast nennt keine Person"
     assert _zustellen(spec) == 1
     assert _an(freigabe) == []
     assert len(_an(zweite)) == 1
@@ -521,7 +523,7 @@ def test_vorgelegt_nimmt_die_uebergebene_person_aus_nicht_den_ausloeser(
     mail.outbox.clear()
     with django_capture_on_commit_callbacks(execute=True):
         paper_mail.vorgelegt(tenant, vorlage, None)
-    assert "submitted_by" not in _ereignisse(benachrichtigung.VORGELEGT)[-1].payload
+    assert _ereignisse(benachrichtigung.VORGELEGT)[-1].actor_ref is None
     assert _zustellen(spec) == 1
     assert len(_an(freigabe)) == 1
     assert len(_an(zweite)) == 1

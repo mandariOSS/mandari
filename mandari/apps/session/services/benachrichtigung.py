@@ -32,8 +32,11 @@ def schalter() -> str:
     return ereignisse.modus(getattr(settings, "SESSION_NOTIFICATION_SUBSCRIPTION", "aus"))
 
 
-def melden(typ: str, paper: Any, **payload: Any) -> bool:
-    """Ereignis zur Vorlage schreiben; ``True``, wenn das Abonnement die Mail versendet."""
+def melden(typ: str, paper: Any, *, actor_ref: str | None = None, **payload: Any) -> bool:
+    """
+    Ereignis zur Vorlage schreiben; ``True``, wenn das Abonnement die Mail versendet. ``actor_ref``: handelnde Person
+    in der Hülle (``user:<uuid>``), sonst die der Anfrage.
+    """
     return ereignisse.melden(
         NAME,
         schalter(),
@@ -41,4 +44,5 @@ def melden(typ: str, paper: Any, **payload: Any) -> bool:
         aggregate=("Paper", paper.pk),
         tenant=tenant_ref("session", paper.tenant_id),
         payload={"paper": paper.pk, **payload},
+        actor_ref=actor_ref,
     )

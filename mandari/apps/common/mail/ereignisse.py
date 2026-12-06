@@ -128,11 +128,13 @@ def melden(
     tenant: str,
     payload: Mapping[str, Any],
     body_id: Any = None,
+    actor_ref: str | None = None,
 ) -> bool:
     """Ereignis ``typ`` für das Abonnement ``name`` schreiben; ``True``, wenn die Anfrage die Mail nicht versendet.
 
     ``schalter`` ist der Stand des Moduls (``aus``, ``schatten``, ``aktiv``). Die Nutzlast enthält nur Kennungen und
-    Wahrheitswerte, ``None`` lässt ein Feld weg. Mit ``aktiv`` ist das Ereignis Teil der laufenden Transaktion (ein
+    Wahrheitswerte, ``None`` lässt ein Feld weg. ``actor_ref`` (``user:<uuid>``) nennt die handelnde Person in der
+    Hülle, wenn sie nicht die der Anfrage ist; ohne gilt die der Anfrage. Mit ``aktiv`` ist das Ereignis Teil der laufenden Transaktion (ein
     Rollback nimmt es mit). Das Ereignis verhindert nie die Änderung und kostet nie eine Mail: Lässt es sich nicht
     schreiben, oder fehlt das Abonnement, versendet die Anfrage selbst.
     """
@@ -149,6 +151,7 @@ def melden(
         "tenant": tenant,
         "visibility": "intern",
         "body_id": body_id,
+        "actor_ref": actor_ref,
     }
     if stand == "aktiv":
         # Prüfung des Abonnements und Ereignis in einem Sicherungspunkt: Scheitert eines davon (etwa eine Sperre mit

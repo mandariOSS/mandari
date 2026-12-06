@@ -30,6 +30,7 @@ from apps.common.mail import ereignisse
 
 from ..models import SessionPaper, SessionTenant, SessionUser
 from ..permissions import role_permissions
+from ..rechte.pruefung import zugriff_fuer
 from ..rechte.rollen import rolle_mit_recht_q
 from ..visibility import paper_visible
 from . import benachrichtigung, delegation_service
@@ -57,8 +58,11 @@ def _deputy_emails(people: Iterable[SessionUser], paper: SessionPaper, *, streng
 
 
 def _darf_lesen(person: SessionUser, paper: SessionPaper) -> bool:
-    """Aktiver Zugang (in Session und als Konto), und die Person darf die Vorlage sehen (``paper_visible``)."""
-    return bool(person.is_active and person.user.is_active) and paper_visible(role_permissions(person), paper)
+    """
+    Aktiver Zugang (in Session und als Konto), und die Person darf die Vorlage sehen: mit ihrem vollen Zugriff wie in
+    der Anwendung, also auch über Vertretungen und Zuweisungen mit Geltungsbereich (``zugriff_fuer``).
+    """
+    return bool(person.is_active and person.user.is_active) and paper_visible(zugriff_fuer(person), paper)
 
 
 def _absolute_url(path: str) -> str:
@@ -93,11 +97,11 @@ def _send(
 def vorgelegt(tenant: SessionTenant, paper: SessionPaper, actor: SessionUser | None) -> None:
     """
     Vorlage zur Freigabe vorgelegt: Ereignis melden, ohne Abonnement nach dem Festschreiben selbst benachrichtigen. Die
-    vorlegende Person (``actor``, Kennung ihres Zugangs) steht im Ereignis: Sie erhält keine eigene Bitte um Freigabe,
-    unabhängig davon, wer die Anfrage ausgelöst hat.
+    vorlegende Person (``actor``) steht als Auslöser in der Hülle (``actor_ref``), auch ohne Anfrage: Sie erhält keine
+    eigene Bitte um Freigabe. Die Nutzlast nennt keine Person.
     """
-    vorlegende = {"submitted_by": actor.pk} if actor is not None else {}
-    if benachrichtigung.melden(benachrichtigung.VORGELEGT, paper, **vorlegende):
+    ausloeser = f"user:{actor.user_id}" if actor is not None else None
+    if benachrichtigung.melden(benachrichtigung.VORGELEGT, paper, actor_ref=ausloeser):
         return
     transaction.on_commit(lambda: notify_approvers(tenant, paper, actor), robust=True)
 
@@ -165,7 +169,7 @@ def approver_emails(
     """
     approvers = [
         su
-        for su in SessionUser.objects.filter(tenant=tenant, is_active=True)
+        for su in SessionUser.objects.filter(tenant=tenant, is_active=True, user__is_active=True)
         .filter(rolle_mit_recht_q("vorlage.freigeben"))
         .select_related("user")
         .prefetch_related("roles")

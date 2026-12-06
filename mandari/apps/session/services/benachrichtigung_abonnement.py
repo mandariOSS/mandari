@@ -44,15 +44,18 @@ def _vorlage(nutzlast: Mapping[str, Any]) -> Any:
     )
 
 
-def _vorlegende(paper: Any, nutzlast: Mapping[str, Any]) -> Any:
-    """Zugang der vorlegenden Person im Mandanten der Vorlage (``submitted_by``), sonst ``None`` (niemand ausgenommen)."""
+def _person(paper: Any, ausloeser: str) -> Any:
+    """
+    Zugang des Auslösers im Mandanten der Vorlage (``user:<uuid>``), sonst ``None`` (niemand ausgenommen). Bei
+    ``session.paper.submitted`` ist das die vorlegende Person (``paper_mail.vorgelegt``).
+    """
     from apps.session.models import SessionUser
 
-    if not nutzlast.get("submitted_by"):
+    if not ausloeser.startswith("user:"):
         return None
     return (
         SessionUser.objects.select_related("user")
-        .filter(pk=str(nutzlast["submitted_by"]), tenant_id=paper.tenant_id)
+        .filter(user_id=ausloeser.removeprefix("user:"), tenant_id=paper.tenant_id)
         .first()
     )
 
@@ -62,7 +65,7 @@ def vorgelegt_laden(nutzlast: Mapping[str, Any], ausloeser: str) -> Any:
     paper = _vorlage(nutzlast)
     if paper is None or paper.status != "review":
         return None
-    return paper, _vorlegende(paper, nutzlast)
+    return paper, _person(paper, ausloeser)
 
 
 def vorgelegt_senden(bezug: Any, nutzlast: Mapping[str, Any], schluessel: str) -> None:
