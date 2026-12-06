@@ -95,7 +95,9 @@ def test_telefon_liegt_unter_dem_personenschluessel() -> None:
     geheim = Geheimtext.lesen(roh)
     assert geheim is not None and geheim.art == ART_PERSON
     assert nutzer.personenschluessel is not None and geheim.ref == nutzer.personenschluessel.hex
-    assert "4711" not in roh
+    # Die ganze Nummer: ihr Leerzeichen kommt in Schlüsselkennung (hex) und Chiffrat (base64url) nie vor, „4711“
+    # allein steht dort zufällig etwa einmal in 2.500 Läufen
+    assert "0251 4711" not in roh
     assert User.objects.get(pk=nutzer.pk).phone == "0251 4711"
 
 
@@ -268,7 +270,7 @@ def test_sicherheitsprotokoll_nennt_keine_personendaten(django_capture_on_commit
         nutzer.delete()
     eintrag = SecurityAuditLog.objects.get(details__aktion=dienst.AKTION_VERNICHTET)
     assert set(eintrag.details) == {"aktion", "schluessel", "anlass"}
-    assert "4711" not in str(eintrag.details)
+    assert "0251 4711" not in str(eintrag.details)
 
 
 def test_rueckweg_der_tresormigration_nur_ohne_vergebene_schluessel() -> None:
