@@ -156,8 +156,7 @@ Ein Bereich trägt seine Themen und sagt, wie er sich auffrischt:
 - Wiederverbinden nach 1, 2, 5, 10, 30 und 60 Sekunden, jeweils ±50 % gestreut. Ohne Anmeldung (4401) und bei zu
   vielen Nachrichten (4429, mehr als 30 je Minute) kein neuer Versuch; nach dem Ende der Sitzung (4440) einer.
 - Die Glocke fragt ihren Zähler nur noch alle 30 Sekunden ab, solange keine Echtzeit-Verbindung besteht, der Stand des
-  Datenexports ebenso alle 3 Sekunden. Der Support-Verlauf im neuen Erscheinungsbild lädt nur noch auf einen Hinweis
-  (die bisherige Seite weiter alle 5 Sekunden).
+  Datenexports ebenso alle 3 Sekunden und der Support-Verlauf alle 5 Sekunden (die bisherige Seite des Supports immer).
 - Der Zugriff auf nichtöffentliche Dokumente wird beim Nachladen höchstens alle 10 Minuten je Person und Dokument
   protokolliert (wie die Live-Kollaboration), sonst bei jedem Abruf.
 - Die Rolle `web-public` (Bürgerportal) hat keine WebSocket-Routen und damit auch keine Echtzeit.
