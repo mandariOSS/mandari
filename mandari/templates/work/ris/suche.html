@@ -1,24 +1,49 @@
 {% extends "work/base_work.html" %}
 {% comment %}
-Recherche-Suche im neuen Rahmen (Issue #853): Kopfband mit Suchfeld, darunter der Ergebnisbereich (Reiter, Filter,
-Treffer nach Vorgang gruppiert). Wie die Suche des Bürgerportals ohne JavaScript nutzbar; Live-Suche, Filter und Reiter
-tauschen per HTMX nur #suchergebnis aus und schreiben die Adresse fort. Daten: apps/work/ris/suche.py; der bisherige
-Rahmen behält work/ris/search.html. Suchformular (c-suche.feld) und Ergebnisbereich (partials/search_page.html) teilt
-die Seite mit der Suche des Bürgerportals, in den Maßen einer Arbeitsplattform (dicht).
+Recherche im neuen Rahmen (Issues #853, #1823): Startseite des Bereichs. Kopf mit dem Suchfeld (sichtbare Beschriftung,
+Hauptaktion „Suchen“) und dem zweiten Weg „Mit KI recherchieren“ (nur wenn die Organisation KI zulässt). Darunter der
+Ergebnisbereich #suchergebnis: ohne Suchbegriff der Leerzustand (Filter und Übersicht, partials/suche_start.html), sonst
+Reiter, Filter und Treffer (partials/search_page.html). Wie die Suche des Bürgerportals ohne JavaScript nutzbar;
+Live-Suche, Filter und Reiter tauschen per HTMX nur #suchergebnis aus und schreiben die Adresse fort.
+
+KI-Recherche: Der Knopf schickt Suchbegriff und Filter per HTMX an work:ris_frage; während des Wartens stehen in
+#ki-laeuft die Schritte (frontend/js/ki-fortschritt.ts), die Antwort kommt nach #ki-antwort über die Treffer
+(partials/ki_recherche.html). Ohne JavaScript sendet der Knopf die Suche mit ki=1, die Seite bietet dann den Start der
+Recherche als Formular an (POST mit CSRF-Schutz). Daten: apps/work/ris/suche.py, apps/work/ris/fragen.py.
 {% endcomment %}
 
-{% block page_title %}{% if query %}„{{ query }}“ – Suche{% else %}Suche{% endif %}{% endblock %}
+{% block page_title %}{% if query %}„{{ query }}“ – Recherche{% else %}Recherche{% endif %}{% endblock %}
 {% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
-<header class="work-page-header">
-    <h1 id="suche-titel" class="work-page-title">{% if query %}„{{ query }}“{% else %}Suche{% endif %}</h1>
-    <p id="suche-zahl" class="work-page-subtitle" aria-live="polite">{% if count_sentence %}{{ count_sentence }}{% elif not query %}Vorgänge, Sitzungen, Dokumente, Personen und Gremien{% if body %} von {{ body.get_display_name }}{% endif %}. Was Ihre Fraktion bearbeitet, steht weiter oben.{% endif %}</p>
-    <div class="mt-3">
-        {% if query %}<c-suche.feld adresse="{{ suche_adresse }}" :wert="query" platzhalter="Thema, Straße oder Aktenzeichen" dicht />{% else %}<c-suche.feld adresse="{{ suche_adresse }}" :wert="query" platzhalter="Thema, Straße oder Aktenzeichen" dicht fokus />{% endif %}
+{# Kopfband wie auf den übrigen Seiten der Recherche; Titel und Satz aktualisiert HTMX out of band (suche-titel, suche-zahl) #}
+<c-rahmen.kopfband titel="{% if query %}„{{ query }}“{% else %}Recherche{% endif %}" titel_id="suche-titel" text_id="suche-zahl" dicht
+    text="{% if count_sentence %}{{ count_sentence }}{% elif no_body_linked %}Zugang zum Ratsinformationssystem Ihrer Kommune.{% elif uebersicht_satz %}{{ uebersicht_satz }}{% endif %}">
+    {% if not no_body_linked %}
+    {# Feste Breite wie bisher (max-w-3xl): Der Titelbereich des Kopfbands richtet sich nach seinem Inhalt #}
+    <div class="w-3xl max-w-full mt-1">
+        <c-suche.feld adresse="{{ suche_adresse }}" :wert="query" beschriftung="Thema, Straße oder Vorlagennummer" dicht :fokus="suche_fokus">
+            {% if fragen_verfuegbar %}
+            <c-slot name="zusatz">
+            <button id="ki-starten" type="submit" name="ki" value="1"
+                    hx-post="{% url 'work:ris_frage' org_slug=organization.slug %}" hx-include="#suche-form, [form='suche-form']"
+                    hx-target="#ki-antwort" hx-swap="innerHTML show:#ki-antwort:top" hx-disabled-elt="this"
+                    data-fortschritt="{% url 'work:ris_frage_schritte' org_slug=organization.slug %}" data-fortschritt-ziel="#ki-laeuft"
+                    data-lade-meldung="Die KI recherchiert, das dauert bis zu anderthalb Minuten."
+                    aria-describedby="ki-hinweis"
+                    class="wf wf-knopf shrink-0">
+                <i data-lucide="sparkles" class="text-primary-700 dark:text-primary-300" aria-hidden="true"></i>
+                Mit KI recherchieren
+            </button>
+            </c-slot>
+            {% endif %}
+        </c-suche.feld>
+        {% if fragen_verfuegbar %}
+        <p id="ki-hinweis" class="mt-2 max-w-3xl text-[0.8125rem] text-gray-600 dark:text-gray-400">„Mit KI recherchieren“ beantwortet Ihre Eingabe als Frage aus den öffentlichen Ratsdaten, mit Quellen; danach können Sie nachfragen.</p>
+        {% endif %}
     </div>
-    {% if fragen_verfuegbar %}{% include "work/ris/partials/frage_feld.html" %}{% endif %}
-</header>
+    {% endif %}
+</c-rahmen.kopfband>
 {% endblock %}
 
 {% block work_content %}
@@ -27,9 +52,12 @@ die Seite mit der Suche des Bürgerportals, in den Maßen einer Arbeitsplattform
 {% else %}
 {# Sprungziel nach Filtern in der klebenden Spalte; nur ab 2xl mit Box, darunter springt nichts (wie im Bürgerportal) #}
 <div id="suche-anfang" class="hidden 2xl:block scroll-mt-28" aria-hidden="true"></div>
-{% if fragen_verfuegbar %}<div id="ki-antwort" class="scroll-mt-16" aria-live="polite"></div>{% endif %}
+{% if fragen_verfuegbar %}
+<div id="ki-laeuft" class="wf" aria-live="polite"></div>
+<div id="ki-antwort" class="scroll-mt-16">{% if ki_bestaetigen %}{% include "work/ris/partials/ki_bestaetigen.html" %}{% endif %}</div>
+{% endif %}
 <div id="suchergebnis">
-    {% if not suche_leer %}{% include "partials/search_page.html" %}{% endif %}
+    {% if suche_leer %}{% include "work/ris/partials/suche_start.html" %}{% else %}{% include "partials/search_page.html" %}{% endif %}
 </div>
 {% endif %}
 {% endblock %}

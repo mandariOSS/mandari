@@ -390,8 +390,8 @@ def test_seite_formular_reiter_und_ohne_javascript(
     seite = client.get(adresse).content.decode()
     assert 'id="anfrage-form"' in seite and "Entwurf erstellen" in seite and 'data-gestaltung="neu"' in seite
     assert 'id="anfrage-kommune"' not in seite  # eine Kommune: keine Auswahl
-    # Im Bereich Recherche erreichbar: Reiter und Unterpunkt der Seitenleiste
-    assert seite.count(f'href="{adresse}"') >= 2 and "Anfrage beantworten" in seite
+    # Eine Aktion, kein Navigationsziel (KERN, #1823): erreichbar über das Menü „Neu“, Titel im Bereich Recherche
+    assert f'href="{adresse}"' in seite and "Antwort auf eine Anfrage" in seite and "Anfrage beantworten" in seite
 
     # Ohne JavaScript kommt die ganze Seite mit ausgefülltem Formular und dem Entwurf zurück
     ganz = client.post(adresse, {"anfrage": ANFRAGE, "art": "buerger"}).content.decode()

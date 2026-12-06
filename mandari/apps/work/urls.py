@@ -778,6 +778,11 @@ urlpatterns = [
     path("<slug:org_slug>/ris/", ris_views.RISOverviewView.as_view(), name="ris_overview"),
     path("<slug:org_slug>/ris/search/", ris_views.RISSearchView.as_view(), name="ris_search"),
     path("<slug:org_slug>/ris/search/frage/", ris_views.RISFrageView.as_view(), name="ris_frage"),
+    path(
+        "<slug:org_slug>/ris/search/frage/schritte/",
+        ris_views.RISFrageSchritteView.as_view(),
+        name="ris_frage_schritte",
+    ),
     path("<slug:org_slug>/ris/anfrage/", ris_views.RISAnfrageView.as_view(), name="ris_anfrage"),
     path(
         "<slug:org_slug>/ris/anfrage/auswertung/",

@@ -137,11 +137,11 @@ def test_abgeschaltet_kontingent_und_demo_ohne_anbieter(
     fake = anbieter(monkeypatch, *_sitzungen_dieser_woche())
     client = client_for(mitglied.user)
     suche = reverse("work:ris_search", kwargs={"org_slug": org.slug})
-    assert 'id="frage-form"' in client.get(suche).content.decode()
+    assert 'id="ki-starten"' in client.get(suche).content.decode()
 
     org.ai_enabled = False
     org.save(update_fields=["ai_enabled"])
-    assert 'id="frage-form"' not in client.get(suche).content.decode()
+    assert 'id="ki-starten"' not in client.get(suche).content.decode()
     abgelehnt = client.post(reverse("work:ris_frage", kwargs={"org_slug": org.slug}), {"frage": "Was steht morgen an?"})
     assert fragen.KEIN_ZUGANG in abgelehnt.content.decode()
 
@@ -175,7 +175,8 @@ def test_filter_kurze_fragen_und_fehler_ohne_ausnahmetext(
 ) -> None:
     fake = anbieter(monkeypatch, *_sitzungen_dieser_woche())
 
-    assert fragen.beantworten(org, mitglied, "Rat?", stadt.body).hinweis == fragen.ZU_KURZ
+    # Ein Stichwort genügt (Überblick, Issue #1823); ohne ein Wort gibt es nichts zu recherchieren
+    assert fragen.beantworten(org, mitglied, "?", stadt.body).hinweis == fragen.KEIN_THEMA
     blockiert = fragen.beantworten(org, mitglied, "Bitte an max@example.org schreiben, wann tagt der Rat", stadt.body)
     assert blockiert.hinweis and not blockiert.absaetze
     assert (
@@ -273,7 +274,7 @@ def test_ohne_javascript_eigene_seite_get_fuehrt_zur_suche(
     adresse = reverse("work:ris_frage", kwargs={"org_slug": org.slug})
 
     seite = client.post(adresse, {"frage": "Welche Sitzungen finden diese Woche statt?"}).content.decode()
-    assert "<html" in seite and "Frage an die Ratsdaten" in seite and "Zur Suche" in seite
+    assert "<html" in seite and "KI-Recherche" in seite and "Zur Suche" in seite
     # Im neuen Erscheinungsbild wie die übrigen Seiten (Kopfband, Zahl der Seiten ohne Umstellung: 0, Issue #951)
     assert 'data-gestaltung="neu"' in seite
 
@@ -407,7 +408,7 @@ def test_adresse_ausserhalb_der_positivliste_ohne_fragefeld_und_ohne_aufruf(
 
     assert fragen.endpunkt(org) is None and not fragen.verfuegbar(org)
     seite = client.get(reverse("work:ris_search", kwargs={"org_slug": org.slug})).content.decode()
-    assert 'id="frage-form"' not in seite and 'id="ki-antwort"' not in seite
+    assert 'id="ki-starten"' not in seite and 'id="ki-antwort"' not in seite
     antwort = client.post(
         reverse("work:ris_frage", kwargs={"org_slug": org.slug}),
         {"frage": "Welche Sitzungen finden diese Woche statt?"},
@@ -433,7 +434,7 @@ def test_live_suche_prueft_das_fragefeld_nicht(
     client.get(suche, {"q": "Radweg"}, headers={"HX-Request": "true"})
     client.get(suche, {"q": "R"}, headers={"HX-Request": "true"})
     assert aufrufe == []
-    assert 'id="frage-form"' in client.get(suche, {"q": "Radweg"}).content.decode() and len(aufrufe) == 1
+    assert 'id="ki-starten"' in client.get(suche, {"q": "Radweg"}).content.decode() and len(aufrufe) == 1
 
 
 def test_im_bisherigen_rahmen_fuehrt_die_frage_zur_suche(

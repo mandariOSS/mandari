@@ -9,6 +9,9 @@ Fraktion.
 * **Filterleiste wie im Bürgerportal** (Reiter, Zeitraum, Art, Sortierung) und dazu, was Work schon hatte: Gremium,
   Kommune (bei mehreren) und ein eigener Zeitraum. Alte Links (``von``, ``bis``, ``gremium``, ``art``, ``typ``,
   ``seite``, ``kommune``) gelten weiter (``insight_core.services.search_filters.SearchQuery``).
+* **Erkennung aus der Eingabe** wie im Bürgerportal (Issue #940, in Work seit #1823): Gremium, Art, Jahr und
+  Stadtteil, sobald die Suche eine Kommune hat (die einzige oder die gewählte); Vorlagennummern auch mitten in der
+  Eingabe (``hub.ris.vorlagennummer.nummer_in_text``). Im Gremium-Filter stehen die eigenen Gremien zuerst.
 * **Gewichtung** nach Aktualität (Abfrage v2) und nach dem Bezug der Fraktion (``bezug``): eigene Anträge, bearbeitete
   Vorgänge, vorbereitete Sitzungen, eigene Gremien. Nur Faktoren, keine Filter; ohne eigene Daten dieselbe Reihenfolge
   wie im Bürgerportal.
@@ -29,13 +32,22 @@ from datetime import date
 from typing import Any, Final
 from urllib.parse import urlencode
 
+from django.conf import settings
+from django.core.cache import cache
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from django.utils.html import escape
 
 from hub.ris import vorlagennummer
+from insight_core.services.search_absicht import hat_artwort
 from insight_core.services.search_filters import PERIOD_CUSTOM, SearchQuery
-from insight_core.services.search_page import active_filters, build_context, nummer_im_leerzustand
+from insight_core.services.search_page import (
+    active_filters,
+    art_options,
+    build_context,
+    nummer_im_leerzustand,
+    period_options,
+)
 from insight_core.services.search_presentation import Links, german_date, normalize_paper_type, statuses_for_papers
 
 from . import selectors
@@ -84,13 +96,21 @@ def ganze_seite(headers: Mapping[str, str]) -> bool:
     return headers.get("HX-Request") != "true" or headers.get("HX-History-Restore-Request") == "true"
 
 
+def ki_angefragt(params: Mapping[str, Any]) -> bool:
+    """Ohne JavaScript schickt „Mit KI recherchieren“ die Suche mit ``ki=1`` (Issue #1823)."""
+    return params.get("ki") == "1"
+
+
 def teilvorlage(headers: Mapping[str, str], context: Mapping[str, Any]) -> str | None:
-    """Antwort auf einen Austausch per HTMX: Vorlage des Ausschnitts, ``""`` für einen leeren Ergebnisbereich (Feld
-    geleert oder zu kurz), ``None`` für die ganze Seite (kein HTMX oder Wiederherstellung aus dem Verlauf)."""
+    """Antwort auf einen Austausch per HTMX: Vorlage des Ausschnitts, ``""`` ohne Kommune, ``None`` für die ganze
+    Seite (kein HTMX oder Wiederherstellung aus dem Verlauf). Feld geleert oder zu kurz: der Leerzustand (Filter und
+    Übersicht, Issue #1823)."""
     if ganze_seite(headers):
         return None
-    if context.get("suche_leer") or context.get("no_body_linked"):
+    if context.get("no_body_linked"):
         return ""
+    if context.get("suche_leer"):
+        return START_VORLAGE
     if int(context.get("page") or 1) > 1:
         return "partials/search_results_liste.html"
     return "partials/search_page.html"
@@ -112,21 +132,34 @@ def ergebnis(
     links = work_links(organization.slug)
     heute = today or timezone.localdate()
     kontext: dict[str, Any] = {"params": params, "query": params.query, "page": params.page, "suche_work": True}
-    kontext.update(_sachfilter(params, bodies))
+    kontext.update(_sachfilter(params, bodies, membership))
+    erkennen = erkennungskommune(bodies, body_filter)
     try:
         if service is None:
             from insight_core.services.search_service import get_search_service
 
             service = get_search_service()
         kontext.update(
-            build_context(service, params, None, body_ids, heute, links=links, boost=bezug.boost(), custom_period=True)
+            build_context(
+                service,
+                params,
+                None,
+                body_ids,
+                heute,
+                links=links,
+                boost=bezug.boost(),
+                custom_period=True,
+                absicht=erkennen is not None,
+                absicht_body=erkennen,
+            )
         )
         for treffer in kontext["groups"]:
             treffer["bezug"] = bezug.text(treffer["kind"], treffer["pk"], treffer["gremien"])
     except Exception as exc:  # Suchdienst nicht erreichbar: Datenbanksuche, die Seite bleibt nutzbar
         logger.warning("Work-Suche ohne Elasticsearch, Datenbanksuche: %s", type(exc).__name__)
         kontext.update(_datenbank(params, body_ids, bezug, links, heute, organization.slug))
-    kontext["active_filters"] = active_filters(params) + [
+    ohne_art = erkennen is not None and hat_artwort(params.query)
+    kontext["active_filters"] = active_filters(params, ohne_art=ohne_art) + [
         {"label": f"Kommune: {option['label']}", "url": params.url(body_filter="")}
         for option in kontext["kommune_options"]
         if option["checked"]
@@ -134,15 +167,100 @@ def ergebnis(
     return kontext
 
 
-def _sachfilter(params: SearchQuery, bodies: Bodies) -> dict[str, Any]:
-    """Filter, die Work zusätzlich hat: Gremium (Name) und Kommune (bei mehreren Kommunen)."""
+#: Leerzustand der Recherche: Filter ohne Suchbegriff und darunter die Übersicht (Issue #1823)
+START_VORLAGE: Final = "work/ris/partials/suche_start.html"
+#: So viele Arten bietet der Filter ohne Suchbegriff an (wie die Suche: die häufigsten), eine Stunde gemerkt
+START_ARTEN: Final = 12
+START_ARTEN_GUELTIG: Final = 3600
+
+
+def start(organization: Any, membership: Any, params: SearchQuery, bodies: Bodies, body: Any) -> dict[str, Any]:
+    """
+    Leerzustand der Recherche (Issue #1823, KERN: eine Startseite statt Übersicht und Suche nebeneinander).
+
+    Die Filter der Suche stehen schon ohne Suchbegriff bereit (Gremium mit den eigenen zuerst, Art, Zeitraum, Kommune);
+    wer einen wählt, bekommt Treffer ohne Suchbegriff. Darunter, was die bisherige Übersicht hatte: Zahlen als Satz,
+    nächste Sitzungen, neue Vorgänge, für die Fraktion die eigenen Gremien und eingereichte Dokumente.
+    """
+    from . import neu
+
+    body_ids, body_filter = resolve_search_bodies(bodies, params.body_filter)
+    params = replace(params, body_filter=body_filter)
+    uebersicht: dict[str, Any] = {
+        "stats": selectors.overview_stats(bodies),
+        "recent_papers": selectors.recent_papers(bodies),
+        "upcoming_meetings": selectors.upcoming_meetings(bodies),
+        "body": body,
+    }
+    return {
+        "params": params,
+        "suche_work": True,
+        "suche_leer": True,
+        **_sachfilter(params, bodies, membership),
+        "period_options": period_options(params, {}, custom=True),
+        "art_options": art_options(params, start_arten(bodies, body_ids)),
+        **uebersicht,
+        **neu.uebersicht(organization, membership, bodies, uebersicht),
+    }
+
+
+def start_arten(bodies: Bodies, body_ids: list[str]) -> list[tuple[str, int]]:
+    """Häufigste Arten in den Kommunen der Suche (``body_ids``, zusammengefasst wie in der Suche), eine Stunde
+    gemerkt."""
+    schluessel = "work:ris:start-arten:" + ",".join(sorted(str(k) for k in body_ids))
+    gemerkt = cache.get(schluessel)
+    if gemerkt is not None:
+        return [(str(label), int(n)) for label, n in gemerkt]
+    zahlen: dict[str, int] = {}
+    for roh, n in selectors.paper_type_counts(bodies.filter(pk__in=body_ids)):
+        label = normalize_paper_type(roh, "") or roh
+        zahlen[label] = zahlen.get(label, 0) + n
+    arten = sorted(zahlen.items(), key=lambda item: (-item[1], item[0]))[:START_ARTEN]
+    cache.set(schluessel, arten, START_ARTEN_GUELTIG)
+    return arten
+
+
+def erkennungskommune(bodies: Bodies, body_filter: str) -> Any:
+    """Kommune, in der die Suche Gremium, Art, Jahr und Stadtteil aus der Eingabe erkennt (Issue #1823): die gewählte
+    oder die einzige; bei mehreren ohne Auswahl keine (Gremien und Stadtteile gehören je zu einer Kommune)."""
+    if not getattr(settings, "INSIGHT_SEARCH_ABSICHT", True):
+        return None
+    kommunen = list(bodies)
+    if body_filter:
+        return next((b for b in kommunen if str(b.pk) == body_filter), None)
+    return kommunen[0] if len(kommunen) == 1 else None
+
+
+#: Gruppen der Gremien-Auswahl, wenn die Person eigene Gremien hat
+GRUPPE_EIGENE: Final = "Ihre Gremien"
+GRUPPE_ALLE: Final = "Weitere Gremien"
+
+
+def gremium_options(params: SearchQuery, bodies: Bodies, membership: Any = None) -> list[dict[str, Any]]:
+    """Gremien für den Filter: die eigenen zuerst (gefolgt oder zugewiesen, ``my_committees``), dann alle übrigen
+    alphabetisch; ohne eigene eine Liste ohne Gruppen."""
+    from apps.work.organization.selectors import my_committees
+
     namen = list(dict.fromkeys(name for name in selectors.search_committees(bodies) if name))
     if params.committee and params.committee not in namen:
         namen.insert(0, params.committee)  # alter Link mit einem Gremium, das keine Sitzung mehr hat
+    eigene = list(dict.fromkeys(c.name for c in my_committees(membership).within(bodies).committees if c.name))
+    gruppe_alle = GRUPPE_ALLE if eigene else ""
+    return [
+        {"value": name, "label": name, "checked": name == params.committee, "gruppe": GRUPPE_EIGENE} for name in eigene
+    ] + [
+        {"value": name, "label": name, "checked": name == params.committee, "gruppe": gruppe_alle}
+        for name in namen
+        if name not in eigene
+    ]
+
+
+def _sachfilter(params: SearchQuery, bodies: Bodies, membership: Any = None) -> dict[str, Any]:
+    """Filter, die Work zusätzlich hat: Gremium (Name, eigene zuerst) und Kommune (bei mehreren Kommunen)."""
     kommunen = list(bodies)
     return {
         "zeitraum_frei": {"von": params.date_from, "bis": params.date_to} if params.period == PERIOD_CUSTOM else "",
-        "gremium_options": [{"value": name, "label": name, "checked": name == params.committee} for name in namen],
+        "gremium_options": gremium_options(params, bodies, membership),
         "kommune_options": [
             {"value": str(b.pk), "label": b.get_display_name(), "checked": str(b.pk) == params.body_filter}
             for b in kommunen
