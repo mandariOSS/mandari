@@ -3,13 +3,15 @@
 from django.db import migrations
 
 import apps.common.feldverschluesselung
+from apps.common.migration_rueckweg import rueckweg_sperre
 
 
 class Migration(migrations.Migration):
     """
     Anmerkung der letzten Zurückweisung im Freigabelauf an der Vorlage (Issue #529): Die Mail an die erstellende Person
     kann aus dem Abonnement ``session.benachrichtigung`` kommen und liest die Anmerkung dann hier. Additiv mit
-    ``db_default``: Der bisherige Code legt Vorlagen während der Migration weiter an.
+    ``db_default``: Der bisherige Code legt Vorlagen während der Migration weiter an. Zurück erst, wenn keine Anmerkung
+    mehr verschlüsselt ist (Rückwegsperre wie bei den anderen verschlüsselten Feldern, Issue #1695).
     """
 
     dependencies = [
@@ -25,3 +27,4 @@ class Migration(migrations.Migration):
             ),
         ),
     ]
+    operations += [rueckweg_sperre("session", __name__, operations)]
