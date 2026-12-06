@@ -132,6 +132,7 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         # Filter und ?unterordner=1 erfassen auch alle Unterordner. Die bisherige Vorlage hat weder Unterordner noch
         # den Schalter und zeigt deshalb weiter den ganzen Teilbaum. Fremde/ungültige Ordner → 404 (Org-Grenze).
         current_folder = None
+        subtree_ids: list[Any] | None = None
         folder_param = self.request.GET.get("ordner")
         context["mit_unterordnern"] = not self.neue_ansicht() or ablage.mit_unterordnern(self.request.GET)
         if folder_param:
@@ -218,11 +219,11 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["motions"] = page_obj
         context["paginator"] = paginator
 
-        # Kinder der Seite laden und gruppiert anhängen. Im geöffneten Ordner ohne Unterordner (Issue #1820) nur die
-        # Änderungsanträge, die selbst dort liegen; sonst wie bisher alle sichtbaren
+        # Kinder der Seite laden und gruppiert anhängen. Im geöffneten Ordner (Issue #1820) nur die Änderungsanträge,
+        # die im Ordner liegen, mit Unterordnern im ganzen Teilbaum; ohne Ordner alle sichtbaren
         kinder = visible.filter(parent_motion__in=list(page_obj))
-        if current_folder is not None and not context["mit_unterordnern"]:
-            kinder = kinder.filter(folder=current_folder)
+        if subtree_ids is not None:
+            kinder = kinder.filter(folder_id__in=subtree_ids)
         amendments = list(kinder.select_related(*related).prefetch_related(*prefetches).order_by("-updated_at"))
         amendments_by_parent = {}
         for amendment in amendments:

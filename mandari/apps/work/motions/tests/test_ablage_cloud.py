@@ -144,6 +144,13 @@ def test_aenderungsantraege_bleiben_in_ihrem_ordner(
     assert "Haushaltsrede" in direkt and "Änderung zur Rede" not in direkt
     mit = client.get(_url("documents", org), {"ordner": ordner.id, "unterordner": "1"}).content.decode()
     assert "Änderung zur Rede" in mit
+    # Auch mit Unterordnern nur der Teilbaum: Ein Änderungsantrag in einem anderen Ordner bleibt draußen
+    anderswo = DocumentFolder.objects.create(organization=org, name="Archiv", created_by=autorin)
+    _dokument(org, autorin, "Änderung im Archiv", folder=anderswo, parent_motion=hauptantrag)
+    for parameter in ({"unterordner": "1"}, {"ansicht": "bisher"}):
+        seite = client.get(_url("documents", org), {"ordner": ordner.id, **parameter}).content.decode()
+        assert "Änderung zur Rede" in seite and "Änderung im Archiv" not in seite
+    assert "Änderung im Archiv" in client.get(_url("documents", org)).content.decode()
 
 
 def test_leerer_ordner_mit_unterordnern_nennt_den_grund(
