@@ -15,13 +15,14 @@ from django.db import transaction
 from django.db.models import QuerySet
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
-from django.urls import reverse
+from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from unfold.admin import ModelAdmin, TabularInline
 from unfold.decorators import action
 
+from apps.common import module
 from apps.common.admin_mixins import (
     GeheimtextNichtSortierbarMixin,
     GeheimtextSucheMixin,
@@ -1525,6 +1526,7 @@ class ContactRequestAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, 
         "user_agent",
         "notification_sent",
         "confirmation_sent",
+        "ticket_in_work",
     ]
     date_hierarchy = "created_at"
     ordering = ["-created_at"]
@@ -1548,7 +1550,7 @@ class ContactRequestAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, 
         (
             "Status",
             {
-                "fields": ("status", "admin_notes", "linked_ticket"),
+                "fields": ("status", "admin_notes", "linked_ticket", "ticket_in_work"),
             },
         ),
         (
@@ -1598,6 +1600,19 @@ class ContactRequestAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, 
         if obj.confirmation_sent:
             parts.append('<span title="Bestätigung gesendet">✅</span>')
         return mark_safe(" ".join(parts)) if parts else "-"
+
+    @admin.display(description="Ticket in Work")
+    def ticket_in_work(self, obj: ContactRequest | None) -> str:
+        """Verweis auf die Ticketseite im Admin, über den Namen der Seite statt über ein Modell von Work (#1594)."""
+        if obj is None or not obj.linked_ticket:
+            return "–"
+        if not module.aktiv(module.WORK):
+            return f"{obj.linked_ticket} (Work ist abgeschaltet)"
+        try:
+            adresse = reverse("admin:work_supportticket_change", args=[obj.linked_ticket])
+        except NoReverseMatch:
+            return str(obj.linked_ticket)
+        return format_html('<a href="{}">Ticket öffnen</a>', adresse)
 
     @admin.action(description="Als gelesen markieren", permissions=["change"])
     def mark_as_read(self, request, queryset):
