@@ -11,7 +11,8 @@
     <c-ui.empty-state icon="sparkles" title="Derzeit nicht verfügbar">{% if ki_assistent_aus %}Der KI-Assistent ist derzeit abgeschaltet.{% else %}Der KI-Assistent ist auf dieser Plattform nicht eingerichtet.{% endif %}</c-ui.empty-state>
 </div>
 {% else %}
-<div x-data="chatApp" class="flex flex-col flex-1 min-h-0">
+{# Verhalten in frontend/alpine/chat-app.ts (#172); Werte als Datenattribute statt Inline-Skript #}
+<div x-data="chatApp" data-adresse="{% url 'insight_core:insight:chat_message' %}" data-einwilligung="{{ has_chat_consent|yesno:'1,0' }}" data-kennung="{{ ki_endpunkt.einwilligungskennung }}" data-angemeldet="{{ user.is_authenticated|yesno:'1,0' }}" class="flex flex-col flex-1 min-h-0">
 
     {% include "partials/chat_einwilligung.html" %}
 
@@ -155,132 +156,5 @@
 {% block extra_scripts %}
 {% if ki_endpunkt %}
 <script src="{% static 'vendor/marked/marked.min.js' %}"></script>
-<script nonce="{{ csp_nonce }}">
-function chatApp() {
-    return {
-        hasConsent: {{ has_chat_consent|yesno:"true,false" }},
-        consentChecked: false,
-        consentKennung: '{{ ki_endpunkt.einwilligungskennung|escapejs }}',
-        messages: [],
-        input: '',
-        isLoading: false,
-        remainingToday: null,
-        remainingWeek: null,
-        isRegistered: {{ user.is_authenticated|yesno:"true,false" }},
-
-        autoResize(el) {
-            el.style.height = 'auto';
-            el.style.height = Math.min(el.scrollHeight, 140) + 'px';
-        },
-
-        minInputHeight: 56,
-
-        scrollToBottom() {
-            this.$nextTick(() => {
-                const container = this.$refs.chatMessages;
-                if (container) container.scrollTop = container.scrollHeight;
-            });
-        },
-
-        async giveConsent() {
-            if (!this.consentChecked) return;
-            let response = null;
-            try {
-                response = await fetch('{% url "insight_core:insight:chat_message" %}', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRFToken': '{{ csrf_token }}'
-                    },
-                    body: JSON.stringify({ consent: true, kennung: this.consentKennung })
-                });
-            } catch (e) { /* consent will be checked server-side anyway */ }
-            if (response && response.status === 409) {
-                // Anbieter seit dem Seitenaufruf gewechselt: Dialog mit dem aktuellen Anbieter neu laden
-                window.location.reload();
-                return;
-            }
-            this.hasConsent = true;
-        },
-
-        handleSubmit() {
-            const content = this.input.trim();
-            if (!content || this.isLoading) return;
-            this.input = '';
-            if (this.$refs.chatInput) {
-                this.$refs.chatInput.style.height = '56px';
-            }
-            this.sendMessage(content);
-        },
-
-        getChatHistory() {
-            return this.messages
-                .filter(m => m.role === 'user' || m.role === 'assistant')
-                .map(m => ({ role: m.role, content: m.content }));
-        },
-
-        async sendMessage(content) {
-            if (!content.trim() || this.isLoading) return;
-
-            this.messages.push({ role: 'user', content: content });
-            this.isLoading = true;
-            this.scrollToBottom();
-
-            try {
-                const response = await fetch('{% url "insight_core:insight:chat_message" %}', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRFToken': '{{ csrf_token }}'
-                    },
-                    body: JSON.stringify({
-                        message: content,
-                        history: this.getChatHistory()
-                    })
-                });
-
-                const data = await response.json();
-
-                if (data.error === 'consent_required') {
-                    this.hasConsent = false;
-                    this.messages.pop();
-                } else if (data.error === 'rate_limited') {
-                    this.remainingToday = data.remaining_today;
-                    this.remainingWeek = data.remaining_week;
-                    this.messages.push({ role: 'error', content: data.message });
-                } else if (data.error === 'content_blocked') {
-                    this.messages.push({ role: 'error', content: data.message });
-                    if (data.remaining_today !== undefined) {
-                        this.remainingToday = data.remaining_today;
-                        this.remainingWeek = data.remaining_week;
-                    }
-                } else if (data.error) {
-                    this.messages.push({ role: 'error', content: data.message || data.error });
-                } else {
-                    this.messages.push({
-                        role: 'assistant',
-                        content: data.response,
-                        sources: data.sources || []
-                    });
-                    if (data.remaining_today !== undefined) {
-                        this.remainingToday = data.remaining_today;
-                        this.remainingWeek = data.remaining_week;
-                    }
-                }
-            } catch (error) {
-                this.messages.push({
-                    role: 'error',
-                    content: 'Verbindungsfehler. Bitte prüfen Sie Ihre Internetverbindung.'
-                });
-            } finally {
-                this.isLoading = false;
-                this.scrollToBottom();
-            }
-        }
-    }
-}
-// Im CSP-Build von Alpine findet x-data nur registrierte Komponenten, keine globalen Funktionen (#172)
-document.addEventListener('alpine:init', () => window.Alpine.data('chatApp', chatApp));
-</script>
 {% endif %}
 {% endblock %}

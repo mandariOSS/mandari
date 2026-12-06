@@ -907,3 +907,20 @@ def test_gremienfilter_nennt_gremien_ungekuerzt(welt: Welt, client_for: Any) -> 
     )
     html = _neu(welt, client_for, "vorsitz", "work:meetings", {"view": "all", "time": "all"})
     assert f"{lang}</option>" in html
+
+
+def test_bisheriger_kalender_mit_derselben_komponente(welt: Welt, client_for: Any) -> None:
+    """Schalter aus: dieselbe Kalender-Komponente wie im neuen Rahmen, ohne Inline-Skript und -Stil (#172)."""
+    _schalter(welt.org, False)
+    slug = welt.org.slug
+    antwort = client_for(welt.rollen["leser"].user).get(reverse("work:meetings_calendar", kwargs={"org_slug": slug}))
+    ereignisse = reverse("work:meetings_calendar_events", kwargs={"org_slug": slug})
+
+    assert antwort.status_code == 200
+    assert "work/meetings/calendar.html" in [t.name for t in antwort.templates]
+    html = antwort.content.decode()
+    # In der Karte: Fläche und Knöpfe im Dunkelmodus in der Kartenfarbe (static/css/sitzungs-kalender.css)
+    assert f'x-data="sitzungsKalender" data-ereignisse="{ereignisse}" class="wf sitzungs-kalender auf-karte"' in html
+    vorlage = (VORLAGEN / "work/meetings/calendar.html").read_text(encoding="utf-8")
+    assert "<style" not in vorlage and "#6366f1" not in vorlage
+    assert _inline_skripte(vorlage) == 0

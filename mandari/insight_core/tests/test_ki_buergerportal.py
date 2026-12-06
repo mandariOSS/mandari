@@ -199,6 +199,21 @@ class TestEinwilligung:
         assert "Nebius" not in inhalt and "Kimi" not in inhalt
         assert SCHLUESSEL not in inhalt
 
+    def test_chatseite_ohne_inline_skript(self, besucher: Client) -> None:
+        """chatApp liest Adresse, Einwilligung und Kennung aus Datenattributen (frontend/alpine/chat-app.ts, #172)."""
+        _einrichten()
+        seite = reverse("insight_core:insight:chat")
+        antwort = besucher.get(seite)
+        inhalt = antwort.content.decode()
+        kennung = antwort.context["ki_endpunkt"].einwilligungskennung
+        assert 'x-data="chatApp"' in inhalt
+        assert f'data-adresse="{reverse("insight_core:insight:chat_message")}"' in inhalt
+        assert 'data-einwilligung="0"' in inhalt and 'data-angemeldet="0"' in inhalt
+        assert f'data-kennung="{kennung}"' in inhalt
+        assert "function chatApp" not in inhalt and "X-CSRFToken" not in inhalt
+        assert _einwilligen(besucher).status_code == 200
+        assert 'data-einwilligung="1"' in besucher.get(seite).content.decode()
+
     def test_vorlage_liefert_name_und_ort(self, besucher: Client) -> None:
         _einrichten()
         inhalt = besucher.get(reverse("insight_core:insight:chat")).content.decode()
@@ -320,9 +335,9 @@ class TestEinwilligung:
         antwort = besucher.get(reverse("insight_core:insight:chat"))
         inhalt = antwort.content.decode()
         kennung = antwort.context["ki_endpunkt"].einwilligungskennung
-        assert f"consentKennung: '{kennung}'" in inhalt
-        assert "JSON.stringify({ consent: true, kennung: this.consentKennung })" in inhalt
-        assert "response.status === 409" in inhalt and "window.location.reload()" in inhalt
+        assert f'data-kennung="{kennung}"' in inhalt
+        # Einwilligung mit dieser Kennung, bei 409 (Anbieter gewechselt) neu laden: frontend/alpine/chat-app.ts,
+        # geprüft in frontend/js/test/ki-chat.test.mjs (npm run test:alpine-csp, #172)
         # Prüfsumme statt Klartext: Der Host des Anbieters steht nicht im Quelltext
         assert "onstackit.cloud" not in inhalt and SCHLUESSEL not in inhalt
 

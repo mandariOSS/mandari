@@ -102,8 +102,8 @@
             </div>
         </div>
 
-        <!-- Message Thread (HTMX auto-refresh) -->
-        <div id="message-thread"
+        <!-- Message Thread (HTMX auto-refresh); ticketVerlauf setzt nach jeder Antwort den Zähler in hx-get (#172) -->
+        <div id="message-thread" x-data="ticketVerlauf"
              hx-get="{% url 'work:support_messages_partial' org_slug=organization.slug ticket_id=ticket.id %}?count={{ messages|length }}"
              hx-trigger="every 5s"
              hx-swap="innerHTML"
@@ -267,30 +267,3 @@
 </div>
 {% endblock %}
 
-{% block extra_scripts %}
-<script nonce="{{ csp_nonce }}">
-    // Reinitialize Lucide icons after HTMX content swap
-    document.body.addEventListener('htmx:afterSwap', function(evt) {
-        if (evt.detail.target.id === 'message-thread-content') {
-        }
-    });
-
-    // Update message count in HTMX request URL after swap
-    document.body.addEventListener('htmx:afterRequest', function(evt) {
-        if (evt.detail.target.id === 'message-thread-content') {
-            const xhr = evt.detail.xhr;
-            if (xhr.status === 200) {
-                const newCount = xhr.getResponseHeader('X-Message-Count');
-                if (newCount) {
-                    const trigger = document.getElementById('message-thread');
-                    if (trigger) {
-                        const url = new URL(trigger.getAttribute('hx-get'), window.location.origin);
-                        url.searchParams.set('count', newCount);
-                        trigger.setAttribute('hx-get', url.pathname + url.search);
-                    }
-                }
-            }
-        }
-    });
-</script>
-{% endblock %}
