@@ -727,6 +727,12 @@ class FactionMeeting(MemberNameSnapshotMixin, EncryptionMixin, models.Model):
     # Erstversand beansprucht am (Issue #871): Bleibt ein Anspruch ohne ``invitation_sent_at`` hängen
     # (Prozess beendet), gibt ihn der Einladungslauf nach einer Frist frei und versendet erneut.
     invitation_claimed_at = models.DateTimeField(blank=True, null=True, verbose_name="Einladungsversand beansprucht am")
+    # Anmeldung im Opt-out-Modus steht aus (Issue #529): Beim Erstversand als Auftrag des Abonnements
+    # ``benachrichtigung`` gesetzt, vom Auftrag nach dem Versand gelöscht. Scheitert der Auftrag, holt ihn das erneute
+    # Einladen (eine Aktualisierung) nach.
+    invitation_registration_pending = models.BooleanField(
+        default=False, db_default=False, verbose_name="Anmeldung nach dem Erstversand steht aus"
+    )
 
     # Teilnahme-Workflow (Issue #67): Nach der Sitzung bestätigt der
     # Vorstand (Vorsitz/stellv. Vorsitz) die Teilnahmen final — mit
@@ -1407,6 +1413,12 @@ class FactionAttendance(Mandantenbezug, MemberNameSnapshotMixin):
     )
     invitation_without_internal = models.BooleanField(
         default=False, db_default=False, verbose_name="Einladung ohne nichtöffentlichen Teil"
+    )
+    # Neueste Fassung der Einladung (``FactionMeeting.invitation_sequence``), die an den Mailversand ging (Issue #529):
+    # Ein Auftrag des Abonnements ``benachrichtigung`` schreibt nur an, wer diese Fassung noch nicht hat. Leer bei
+    # Einladungen vor diesem Feld und solange keine rausging.
+    invitation_mailed_sequence = models.PositiveIntegerField(
+        blank=True, null=True, verbose_name="Einladung verschickt in Fassung"
     )
     # Erinnerung an die offene Rückmeldung („Offene erinnern“, Issue #1071): Ergebnis wie beim Versand der Einladung
     rsvp_reminder_mailed_at = models.DateTimeField(blank=True, null=True, verbose_name="An Rückmeldung erinnert am")

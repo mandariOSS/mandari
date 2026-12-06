@@ -284,6 +284,10 @@ def dispatch_invitations(meeting, *, update: bool = False, actor=None, aus_der_a
         with transaction.atomic():
             ereignisse.eingeladen(meeting, update=update, actor=actor)
             if not update:
+                # Die Anmeldung im Opt-out-Modus folgt im Auftrag; der Merker hält fest, dass sie aussteht
+                meeting.invitation_registration_pending = (
+                    settings["invitation_mode"] == "opt_out" and meeting.rsvp_enabled
+                )
                 _als_eingeladen_vermerken(meeting)
         return IM_HINTERGRUND
 
@@ -298,6 +302,9 @@ def dispatch_invitations(meeting, *, update: bool = False, actor=None, aus_der_a
     if not update:
         opt_out_anmelden(meeting, settings)
         _als_eingeladen_vermerken(meeting)
+    elif _anmeldung_faellig(meeting):
+        # Auftrag des Erstversands gescheitert, danach zurück auf den bisherigen Weg geschaltet
+        opt_out_anmelden(meeting, settings, bis=meeting.invitation_sent_at)
 
     if aus_der_anfrage:
         # Nur im Schatten geschrieben: nach dem bisherigen Weg, mit dem Zeitpunkt davor
@@ -306,11 +313,20 @@ def dispatch_invitations(meeting, *, update: bool = False, actor=None, aus_der_a
 
 
 def _als_eingeladen_vermerken(meeting) -> None:
+    """Sitzung als eingeladen vermerken, mit dem Merker der ausstehenden Anmeldung (auf dem bisherigen Weg aus)."""
     meeting.invitation_sent = True
     meeting.invitation_sent_at = timezone.now()
     if meeting.status in ("draft", "planned"):
         meeting.status = "invited"
-    meeting.save(update_fields=["invitation_sent", "invitation_sent_at", "status", "updated_at"])
+    meeting.save(
+        update_fields=[
+            "invitation_sent",
+            "invitation_sent_at",
+            "status",
+            "invitation_registration_pending",
+            "updated_at",
+        ]
+    )
 
 
 def opt_out_anmelden(meeting, settings: dict | None = None, *, bis=None) -> None:
@@ -328,17 +344,22 @@ def opt_out_anmelden(meeting, settings: dict | None = None, *, bis=None) -> None
         teilnahmen = invitation_attendances(meeting)
         if bis is not None:
             teilnahmen = teilnahmen.filter(created_at__lte=bis)
-        for attendance in teilnahmen:
-            attendance.status = "confirmed"
-            attendance.save(update_fields=["status", "updated_at"])
+        _anmelden(teilnahmen)
 
 
 def einladung_im_auftrag(meeting_id, *, update: bool, seit, schluessel: str) -> int:
     """
     Einladung bzw. Aktualisierung als Auftrag versenden (Issue #529, Auftrag aus dem Abonnement ``benachrichtigung``
     zu ``work.factionmeeting.invited``): Mails wie beim bisherigen Weg, danach beim Erstversand die Anmeldung im
-    Opt-out-Modus. Wer seit dem Ereignis (``seit``) schon eine Einladung bekam, bekommt keine weitere; eine abgesagte
-    oder gelöschte Sitzung bekommt keine mehr. Liefert die Zahl der Mails.
+    Opt-out-Modus. Wer die aktuelle Fassung der Einladung (``invitation_sequence``) schon bekam, bekommt sie nicht
+    noch einmal (siehe :meth:`~apps.work.faction.services.FactionMeetingEmailService.empfaenger`); eine abgesagte oder
+    gelöschte Sitzung bekommt keine mehr. Liefert die Zahl der Mails.
+
+    Ist der Auftrag des Erstversands gescheitert, steht die Sitzung trotzdem auf „eingeladen“, und das erneute Einladen
+    läuft als Aktualisierung. Solange der Merker ``invitation_registration_pending`` steht, holt diese die Anmeldung im
+    Opt-out-Modus nach, wie sie der Erstversand gemacht hätte: für alle beim Erstversand Eingeladenen, die noch offen
+    sind. Gespeicherte Zu- und Absagen bleiben, wie sie sind. Der Merker wird nur einmal gelöscht; danach meldet keine
+    Aktualisierung mehr jemanden an.
     """
     from .models import FactionMeeting
     from .services import FactionMeetingEmailService, _record_invitation_result
@@ -363,9 +384,31 @@ def einladung_im_auftrag(meeting_id, *, update: bool, seit, schluessel: str) -> 
         for attendance in service.empfaenger(meeting, update=update, seit=seit):
             _record_invitation_result(attendance, error=IM_HINTERGRUND_GESCHEITERT)
         raise
-    if not update:
+    # Auch ein Erstversand ohne Merker (vor dem Feld eingereiht) meldet wie bisher an
+    if _anmeldung_faellig(meeting) or not update:
         opt_out_anmelden(meeting, settings, bis=meeting.invitation_sent_at)
     return gesendet
+
+
+def _anmeldung_faellig(meeting) -> bool:
+    """
+    Löscht den Merker ``invitation_registration_pending`` (Issue #529); wahr nur für den Aufruf, der ihn gelöscht hat.
+    Wer ihn löscht, meldet im Opt-out-Modus an, auch die Aktualisierung nach einem gescheiterten Erstversand.
+    """
+    from .models import FactionMeeting
+
+    return bool(
+        FactionMeeting.objects.filter(pk=meeting.pk, invitation_registration_pending=True).update(
+            invitation_registration_pending=False
+        )
+    )
+
+
+def _anmelden(teilnahmen) -> None:
+    """Opt-out: als angemeldet („Zugesagt“) speichern, einzeln, damit der Verlauf es festhält."""
+    for attendance in teilnahmen:
+        attendance.status = "confirmed"
+        attendance.save(update_fields=["status", "updated_at"])
 
 
 def offene_erinnern_im_auftrag(meeting_id, *, seit, schluessel: str) -> int:
@@ -579,10 +622,12 @@ def _notify_invitations(meeting, *, update: bool, nur_bis=None, **optionen) -> l
 def _notify_attendances(meeting, attendances, *, update: bool, **optionen) -> list:
     """In-App-Hinweis zur Einladung an die Mitglieder dieser Teilnahmen (auch für Nachgetragene, Issue #1288).
 
-    Ohne Mail: Die förmliche Einladung mit Tagesordnung und Kalendereintrag geht eigens raus. ``optionen``
-    (``event_key``, ``direct_since``) gibt das Abonnement ``benachrichtigung`` mit; ``send_email`` gilt nicht.
+    Ohne Mail: Die förmliche Einladung mit Tagesordnung und Kalendereintrag geht eigens raus. Eine Vertretung bekommt
+    den Hinweis wie bisher mit Mail, auch aus dem Abonnement ``benachrichtigung`` (Issue #529). ``optionen``
+    (``event_key``, ``direct_since``, ``send_email``) gibt das Abonnement mit; ``send_email`` gilt dabei nur für die
+    Vertretung (im Schatten keine Mail).
     """
-    optionen.pop("send_email", None)
+    vertretung_mail = optionen.pop("send_email", True)
     try:
         from apps.work.notifications.models import NotificationType
         from apps.work.notifications.services import NotificationHub
@@ -606,6 +651,7 @@ def _notify_attendances(meeting, attendances, *, update: bool, **optionen) -> li
             link=f"/work/{meeting.organization.slug}/faction/{meeting.id}/",
             metadata={"meeting_id": str(meeting.id), "update": update},
             send_email=False,
+            vertretung_mail=vertretung_mail,
             **optionen,
         )
     except Exception:
@@ -670,7 +716,16 @@ def notify_invitees_of_change(
     )
 
 
-def release_invitations(meeting, membership) -> bool:
+#: Ergebnis von :func:`release_invitations`: freigegeben, versendet wird zum geplanten Zeitpunkt
+FREIGEGEBEN = "freigegeben"
+#: Ergebnis von :func:`release_invitations`: freigegeben und gleich versendet (bzw. gerade von einem anderen Lauf)
+FREIGEGEBEN_VERSENDET = "versendet"
+#: Ergebnis von :func:`release_invitations`: freigegeben, das Abonnement ``benachrichtigung`` versendet gleich im
+#: Worker (Issue #529); ob alles rausging, steht erst danach im Versandergebnis
+FREIGEGEBEN_IM_HINTERGRUND = "im_hintergrund"
+
+
+def release_invitations(meeting, membership) -> str | None:
     """
     Einladungsversand freigeben (Freigabe-Modus, Issue #62).
 
@@ -679,21 +734,25 @@ def release_invitations(meeting, membership) -> bool:
     sonst verschickt der periodische Lauf zum Vorlaufzeitpunkt.
 
     Returns:
-        True, wenn die Freigabe gesetzt wurde.
+        ``None``, wenn die Freigabe nicht möglich war, sonst :data:`FREIGEGEBEN`, :data:`FREIGEGEBEN_VERSENDET` oder
+        :data:`FREIGEGEBEN_IM_HINTERGRUND` (Versand als Auftrag gestartet, Issue #529).
     """
     if meeting.invitation_sent or meeting.invitation_released_at is not None:
-        return False
+        return None
     if meeting.status not in ("draft", "planned"):
-        return False
+        return None
 
     meeting.invitation_released_at = timezone.now()
     meeting.invitation_released_by = membership
     meeting.save(update_fields=["invitation_released_at", "invitation_released_by", "updated_at"])
 
     settings = get_invitation_settings(meeting)
-    if timezone.now() >= invitation_dispatch_at(meeting, settings):
-        dispatch_invitations_once(meeting, actor=membership, aus_der_anfrage=True)
-    return True
+    if timezone.now() < invitation_dispatch_at(meeting, settings):
+        return FREIGEGEBEN
+    if dispatch_invitations_once(meeting, actor=membership, aus_der_anfrage=True) == IM_HINTERGRUND:
+        return FREIGEGEBEN_IM_HINTERGRUND
+    meeting.refresh_from_db(fields=["invitation_sent"])
+    return FREIGEGEBEN_VERSENDET if meeting.invitation_sent else FREIGEGEBEN
 
 
 # =============================================================================
