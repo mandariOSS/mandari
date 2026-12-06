@@ -13,7 +13,7 @@ Privatpersonen im Vorgang), bekommt auch keine Abschnitte, und vorhandene werden
   dieser Vorlagen, ``sitzung_id`` die Sitzung. Nichtöffentliche Punkte bekommen keinen
   (``search_projection.iter_agenda_items``).
 * **Datei:** der Text der Texterkennung vollständig in Abschnitten (``abschnitte.zerlege``), jeder mit einer Kopfzeile
-  (Aktenzeichen und Titel des Vorgangs bzw. Sitzung, Name der Datei). ``anfang``/``ende`` zeigen in den Text der Datei
+  (Aktenzeichen und Titel des Vorgangs bzw. Sitzung, Name der Datei), ohne die Standardtexte der Kommune (#1824). ``anfang``/``ende`` zeigen in den Text der Datei
   im Bestand, damit Fundstellen und KI-Antworten den Abschnitt ohne zweite Kopie lesen können.
 
 Schreiben vergleicht Prüfsummen: Unveränderte Abschnitte behalten ihren Vektor, geänderte und neue warten auf eine
@@ -33,6 +33,7 @@ from typing import Any, Final
 from django.conf import settings
 from django.db import connection, transaction
 
+from insight_search import standardtexte
 from insight_search.models import Abschnitt
 
 from . import abschnitte, speicher
@@ -186,9 +187,10 @@ def quelle(index: str, kennung: uuid.UUID, dokument: Mapping[str, Any] | None, r
         vorgang_id=_uuid(dokument.get("paper_id")),
         sitzung_id=_uuid(dokument.get("meeting_id")),
         datum=_datum(dokument.get("meeting_date")),
+        # Formularzeilen der Kommune (Issue #1824) als Leerzeichen: nicht im Vektor, ``anfang``/``ende`` bleiben gültig
         teile=[
             (teil.nummer, teil.anfang, teil.ende, abschnitte.einbettungstext(kopf, teil.text))
-            for teil in abschnitte.zerlege(rohtext)
+            for teil in abschnitte.zerlege(standardtexte.maskieren(body_id, rohtext))
         ],
     )
 

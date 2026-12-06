@@ -66,3 +66,30 @@ class Abschnitt(models.Model):
 
     def __str__(self) -> str:
         return f"{self.art} {self.objekt_id} #{self.nummer}"
+
+
+class Standardtext(models.Model):
+    """
+    Eine Standardzeile einer Kommune (Issue #1824): Formulartext, der in vielen ihrer Dokumente gleich steht und vor
+    dem Suchindex und der KI-Recherche aus dem Text fällt (``mandari_dokumente.standardtexte``).
+
+    ``zeile`` ist die Vergleichsform (Kleinbuchstaben, Zahlen als ``#``, ohne Satzzeichen). Angelegt nur über
+    ``manage.py standardtexte lernen``; ohne Zeilen einer Kommune bleibt ihr Text unverändert. Kein Fremdschlüssel in
+    den RIS-Bestand (Schichtenmodell); der Ingestor liest die Tabelle mit derselben Vergleichsform.
+    """
+
+    id = models.BigAutoField(primary_key=True)
+    body_id = models.UUIDField("Kommune")
+    zeile = models.CharField("Zeile (Vergleichsform)", max_length=300)
+    dokumente = models.PositiveIntegerField("Zahl der Dokumente", default=0)
+    anteil = models.FloatField("Anteil der Dokumente", default=0)
+    gelernt = models.DateTimeField("Gelernt", auto_now_add=True)
+
+    class Meta:
+        db_table = "suche_standardtext"
+        verbose_name = "Standardtext einer Kommune"
+        verbose_name_plural = "Standardtexte der Kommunen"
+        constraints = [models.UniqueConstraint(fields=["body_id", "zeile"], name="suche_standardtext_eindeutig")]
+
+    def __str__(self) -> str:
+        return self.zeile

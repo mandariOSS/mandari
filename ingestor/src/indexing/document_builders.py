@@ -12,7 +12,10 @@ Portals (Issue #429): siehe ``DJANGO_ONLY_FIELDS``.
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from typing import Any
+
+from mandari_dokumente.standardtexte import entfernen as ohne_standardzeilen
 
 # Felder, die nur die Portal-Indexierung (Django) setzt. Der Ingestor lässt sie weg;
 # das partielle Update erhält sie in vorhandenen Dokumenten.
@@ -52,13 +55,15 @@ FILE_TEXT_MAX_CHARS = 5_000_000
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 
-def paper_to_doc(paper, files=None) -> dict[str, Any]:
+def paper_to_doc(paper, files=None, standard: Collection[str] = frozenset()) -> dict[str, Any]:
     """Convert a Paper SQLAlchemy row to a partial Elasticsearch document (organization_names kommt von Django).
 
     Args:
         paper: Paper SQLAlchemy row.
         files: Optional list of File rows with text_content.
                If None, file_contents_preview will be empty (no ORM auto-fetch in ingestor).
+        standard: Standardzeilen der Kommune (``storage.standardzeilen``, Issue #1824); sie zählen wie in Django nicht
+               für die Gewichtung.
     """
     file_names: list[str] = []
     file_texts: list[str] = []
@@ -70,7 +75,9 @@ def paper_to_doc(paper, files=None) -> dict[str, Any]:
         if f.file_name:
             file_names.append(f.file_name)
         if f.text_content and total_len < max_total:
-            chunk = f.text_content[:max_per_file].strip()
+            chunk = ohne_standardzeilen(f.text_content[:max_per_file], standard).strip()
+            if not chunk:
+                continue
             file_texts.append(chunk)
             total_len += len(chunk)
 
@@ -139,19 +146,19 @@ def organization_to_doc(org) -> dict[str, Any]:
     }
 
 
-def file_to_doc(file) -> dict[str, Any]:
+def file_to_doc(file, standard: Collection[str] = frozenset()) -> dict[str, Any]:
     """Convert a File SQLAlchemy row to a partial Elasticsearch document.
 
     access_url, paper_name/paper_reference und der Kontext (Gremien, Sitzung, TOP)
     kommen von Django und bleiben beim partiellen Update erhalten. Der Volltext ist auf
-    ``FILE_TEXT_MAX_CHARS`` Zeichen gekürzt und ohne Steuerzeichen (außer Tabulator und Zeilenumbruch).
+    ``FILE_TEXT_MAX_CHARS`` Zeichen gekürzt, ohne Steuerzeichen (außer Tabulator und Zeilenumbruch) und ohne die
+    Standardzeilen der Kommune (``standard``, Issue #1824, wie in Django); die Vorschau ebenso.
     """
-    text_preview = ""
-    if file.text_content:
-        text_preview = file.text_content[:500].strip()
-        if len(file.text_content) > 500:
-            text_preview += "..."
     text_content = _CONTROL_CHARS.sub("", (file.text_content or "")[:FILE_TEXT_MAX_CHARS])
+    text_content = ohne_standardzeilen(text_content, standard)
+    text_preview = text_content[:500].strip()
+    if len(text_content) > 500:
+        text_preview += "..."
 
     return {
         "id": str(file.id),
