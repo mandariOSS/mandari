@@ -593,6 +593,28 @@ def test_personensuche_altkonten_nur_genau_oder_gar_nicht(welt: Welt) -> None:
     assert OrganizationShare.objects.get(person=erste).level == "edit"
 
 
+def test_personensuche_konto_mit_index_und_altkonto_nur_genau(welt: Welt) -> None:
+    """Konto mit Index neben einem Altkonto derselben Adresse: ohne genaue Schreibweise niemand (4815271496)."""
+    mit_index, alt = _mitglied(welt.b, "motions.view"), _mitglied(welt.b, "motions.view")
+    konten = type(mit_index.user).objects
+    mit_index.user.email = "otto.gross@example.org"
+    mit_index.user.save()
+    assert konten.get(pk=mit_index.user.pk).email_index
+    with override_settings(FELDVERSCHLUESSELUNG=False):
+        konten.filter(pk=alt.user.pk).update(email="Otto.Gross@example.org", email_index=None)
+    # Bei der Anmeldung hätte das Konto mit Index Vorrang, beim Teilen nicht
+    assert konten.find_by_email("OTTO.GROSS@example.org").pk == mit_index.user.pk
+    antwort = _teilen_mit_b(welt, person="OTTO.GROSS@example.org")
+    assert antwort.status_code == 422
+    assert PERSON_UNBEKANNT in antwort.content.decode()
+    assert not OrganizationShare.objects.exists()
+    assert _ok(_teilen_mit_b(welt, person="otto.gross@example.org", level="view"))
+    assert OrganizationShare.objects.get().person_id == mit_index.pk
+    assert _ok(_teilen_mit_b(welt, person="Otto.Gross@example.org", level="edit"))
+    assert OrganizationShare.objects.get(person=alt).level == "edit"
+    assert OrganizationShare.objects.get(person=mit_index).level == "view"
+
+
 # =============================================================================
 # Sperren in fester Reihenfolge (4815271473, 4815271477)
 # =============================================================================

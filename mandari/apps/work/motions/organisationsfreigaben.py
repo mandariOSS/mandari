@@ -319,16 +319,16 @@ def personensuche_gedrosselt(membership: Any) -> bool:
 
 def _eindeutig(mitglieder: list[Any], email: str) -> Any:
     """
-    Die Mitgliedschaft zur Adresse unter ``mitglieder`` (Konten zu ``User.objects.mit_email``) oder ``None``. Mehrere
-    gibt es nur bei Altkonten ohne Blind-Index, deren Adressen sich in der Schreibweise unterscheiden: Dann gilt wie bei
-    der Anmeldung das Konto der genauen Schreibweise (``find_by_email``), sonst keins, statt zu raten.
+    Die Mitgliedschaft zur Adresse unter ``mitglieder`` (Konten zu ``User.objects.mit_email``, mit ``user`` geladen)
+    oder ``None``. Mehrere gibt es nur, wenn Altkonten ohne Blind-Index dabei sind, deren Adressen sich in der
+    Schreibweise unterscheiden (auch neben einem Konto mit Index): Dann gilt nur das Konto genau dieser Schreibweise,
+    sonst keins, statt zu raten. Anders als bei der Anmeldung (``find_by_email``) bekommt das Konto mit Index keinen
+    Vorrang: Eine Freigabe an die falsche Person wäre nicht mehr zurückzuholen.
     """
-    from apps.accounts.models import User
-
     if len(mitglieder) <= 1:
         return mitglieder[0] if mitglieder else None
-    konto = User.objects.find_by_email(email)
-    return next((m for m in mitglieder if konto is not None and m.user_id == konto.pk), None)
+    genau = [m for m in mitglieder if m.user.email == email]
+    return genau[0] if len(genau) == 1 else None
 
 
 def person_in(organization: Any, email: str) -> Any:
@@ -367,7 +367,12 @@ def persoenliche_freigabe(freigaben: Any, organization: Any, email: str) -> Orga
     if "@" not in email:
         return None
     person = _eindeutig(
-        list(Membership.objects.filter(organization=organization, user__in=User.objects.mit_email(email))), email
+        list(
+            Membership.objects.filter(organization=organization, user__in=User.objects.mit_email(email)).select_related(
+                "user"
+            )
+        ),
+        email,
     )
     if person is None:
         return None
