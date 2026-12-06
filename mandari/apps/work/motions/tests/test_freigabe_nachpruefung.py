@@ -13,6 +13,7 @@ Freigaben an Organisationen, Personen und Koalitionen (Issue #582): Befunde der 
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, cast
 
 import pytest
@@ -802,3 +803,204 @@ def test_nachfolge_wartet_nicht_und_uebergeht_keine_gerade_gesperrte_aeltere(
     assert _ok(_api(welt.vorsitz_a, "work.coalition.leave", {"coalition": str(koalition.pk)}))
     koalition.refresh_from_db()
     assert koalition.organization_id == welt.b.pk
+
+
+# =============================================================================
+# Mit echter Gleichzeitigkeit (nur PostgreSQL, in der CI; CodeRabbit 4815271473 und 4815271495 in #1807)
+# =============================================================================
+
+
+def _nur_postgresql() -> None:
+    from django.db import connection
+
+    if connection.vendor != "postgresql":
+        pytest.skip("Zeilen- und Advisory-Sperren über zwei Verbindungen gibt es nur in PostgreSQL")
+
+
+def _mit_frist(anfrage: Callable[[], Any], sekunden: float, freigeben: Callable[[], Any]) -> Any:
+    """
+    ``anfrage`` in einem eigenen Thread (eigene Verbindung). Wartet sie länger als ``sekunden`` (etwa auf eine Sperre),
+    scheitert der Test, statt zu hängen: ``freigeben`` löst die Sperre, dann erst ``pytest.fail``. Ohne Sitzungszustand
+    wie ``lock_timeout``, der auf einer Verbindung im Pool stehen bliebe.
+    """
+    import threading
+
+    from django.db import connections
+
+    ergebnis: list[Any] = []
+
+    def lauf() -> None:
+        try:
+            ergebnis.append(anfrage())
+        finally:
+            connections.close_all()
+
+    thread = threading.Thread(target=lauf)
+    thread.start()
+    thread.join(sekunden)
+    if thread.is_alive():
+        freigeben()
+        thread.join(60)
+        pytest.fail("die Anfrage hat auf eine Sperre gewartet")
+    assert ergebnis, "die Anfrage ist gescheitert"
+    return ergebnis[0]
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("deaktivierung_bleibt", [False, True])
+def test_austritt_waehrend_eine_andere_transaktion_die_aeltere_nachfolgerin_deaktiviert(
+    welt: Welt, deaktivierung_bleibt: bool
+) -> None:
+    """
+    Eine zweite Verbindung deaktiviert B (länger dabei als C) und hält dabei Bs Zeile. Der Austritt von A wartet nicht
+    und übergibt nicht an C, sondern endet mit 409 und ändert nichts. Danach entscheidet, was die andere Transaktion
+    getan hat: zurückgerollt übernimmt beim erneuten Austritt B, festgeschrieben C.
+    """
+    from django.db import connections
+
+    from apps.tenants.models import Organization
+
+    _nur_postgresql()
+    koalition = _gruenden(welt)
+    _beitreten(welt, koalition)
+    verwaltung_c = _verwaltung_c(welt)
+    assert _ok(_einladen(welt, koalition, welt.c))
+    assert _ok(_api(verwaltung_c, "work.coalition.accept", {"coalition": str(koalition.pk)}))
+    meta = Organization._meta
+    aendern = (
+        f"UPDATE {meta.db_table} SET {meta.get_field('is_active').column} = false "  # noqa: S608 – Namen aus dem Modell
+        f"WHERE {meta.pk.column} = %s"
+    )
+    verbindung = connections["default"]
+    andere = type(verbindung)(dict(verbindung.settings_dict))
+    try:
+        andere.set_autocommit(False)
+        with andere.cursor() as cursor:
+            cursor.execute(aendern, [welt.b.pk])
+        antwort = _mit_frist(
+            lambda: _api(welt.vorsitz_a, "work.coalition.leave", {"coalition": str(koalition.pk)}), 15, andere.rollback
+        )
+        assert antwort.status_code == 409, antwort.content
+        koalition.refresh_from_db()
+        assert koalition.organization_id == welt.a.pk
+        assert KoalitionMitglied.objects.filter(koalition=koalition, organization=welt.a).exists()
+        if deaktivierung_bleibt:
+            andere.commit()
+        else:
+            andere.rollback()
+        andere.set_autocommit(True)
+
+        assert _ok(_api(welt.vorsitz_a, "work.coalition.leave", {"coalition": str(koalition.pk)}))
+        koalition.refresh_from_db()
+        assert koalition.organization_id == (welt.c.pk if deaktivierung_bleibt else welt.b.pk)
+        assert not KoalitionMitglied.objects.filter(koalition=koalition, organization=welt.a).exists()
+    finally:
+        andere.close()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_gleichzeitige_abgelehnte_suchen_ueberschreiten_die_grenze_nicht(
+    welt: Welt, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Zwei Befehle desselben Kontos suchen gleichzeitig nach einer unbekannten Person, erlaubt ist eine Suche. Der erste
+    zählt und hält mitten in der Suche an; der zweite wartet an der Sperre der Drossel. Scheitert der erste (422), ist
+    seine Zählung festgeschrieben, bevor der zweite die Sperre bekommt: Der zweite zählt sie mit und sucht nicht.
+    """
+    import threading
+    import time
+
+    from django.db import connection, connections
+
+    _nur_postgresql()
+    monkeypatch.setattr(dienst, "PERSONENSUCHEN_JE_STUNDE", 1)
+    in_suche, weiter = threading.Event(), threading.Event()
+    suchen: list[str] = []
+    suchen_wirklich = dienst.person_in
+
+    def angehaltene_suche(*args: Any, **kwargs: Any) -> Any:
+        suchen.append(threading.current_thread().name)
+        if not in_suche.is_set():
+            in_suche.set()
+            assert weiter.wait(30), "nicht fortgesetzt"
+        return suchen_wirklich(*args, **kwargs)
+
+    monkeypatch.setattr(dienst, "person_in", angehaltene_suche)
+    antworten: dict[str, Any] = {}
+    # Je ein Dokument: Das Anlegen sperrt sein Dokument vor der Drossel (sonst wartete die zweite schon dort)
+    dokumente = {"erste": welt.dokument, "zweite": _dokument(welt.a, welt.autor, "Zweites")}
+
+    def anfrage() -> None:
+        name = threading.current_thread().name
+        try:
+            antworten[name] = _api(
+                welt.autor,
+                "work.organization_share.create",
+                {"document": str(dokumente[name].pk), "short_name": welt.b.slug, "person": "niemand@beispiel.example"},
+            )
+        finally:
+            connections.close_all()
+
+    # Die Advisory-Sperre der Drossel dieses Kontos, wie pg_locks sie zeigt (64 Bit in zwei Hälften)
+    kennung = dienst._sperrkennung(Freigabezaehler.PERSONENSUCHE, welt.autor.user_id) & 0xFFFFFFFFFFFFFFFF
+    wartet = (
+        "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND classid = %s AND objid = %s "
+        "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+    )
+    erste = threading.Thread(target=anfrage, name="erste")
+    zweite = threading.Thread(target=anfrage, name="zweite")
+    try:
+        erste.start()
+        assert in_suche.wait(30), "die erste Suche hat nicht begonnen"
+        zweite.start()
+        # Bis die zweite an der Advisory-Sperre der Drossel wartet
+        frist = time.monotonic() + 30
+        while True:
+            with connection.cursor() as cursor:
+                cursor.execute(wartet, [kennung >> 32, kennung & 0xFFFFFFFF])
+                if cursor.fetchone()[0]:
+                    break
+            assert zweite.is_alive(), "die zweite ist fertig, ohne an der Sperre zu warten"
+            assert time.monotonic() < frist, "die zweite wartet nicht an der Sperre"
+            time.sleep(0.05)
+    finally:
+        weiter.set()
+        erste.join(60)
+        zweite.join(60)
+
+    assert antworten["erste"].status_code == 422, antworten["erste"].content
+    assert PERSON_UNBEKANNT in antworten["erste"].content.decode()
+    assert antworten["zweite"].status_code == 422, antworten["zweite"].content
+    assert ZU_VIELE_SUCHEN in antworten["zweite"].content.decode()
+    assert suchen == ["erste"], "die zweite sucht nicht"
+    assert Freigabezaehler.objects.filter(art=Freigabezaehler.PERSONENSUCHE).count() == 1
+
+
+def test_laesst_sich_die_suche_nicht_zaehlen_findet_sie_nicht_statt(
+    welt: Welt, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Schlägt das Schreiben der Zählung fehl, scheitert der Befehl ganz: keine Suche, keine Freigabe, keine Quittung."""
+    from django.db import DatabaseError
+
+    from apps.events.models import IdempotencyKey
+
+    suchen: list[str] = []
+    gezaehlt: list[str] = []
+    monkeypatch.setattr(dienst, "person_in", lambda *args, **kwargs: suchen.append("gesucht"))
+    schreiben = Freigabezaehler.objects.create
+
+    def zaehlen(**felder: Any) -> Any:
+        if felder.get("art") == Freigabezaehler.PERSONENSUCHE:
+            gezaehlt.append("versucht")
+            raise DatabaseError("Zähler nicht beschreibbar")
+        return schreiben(**felder)
+
+    monkeypatch.setattr(Freigabezaehler.objects, "create", zaehlen)
+    antwort = _teilen_mit_b(welt, person=welt.bearbeiter_b.user.email)
+
+    assert antwort.status_code >= 500, antwort.content
+    assert gezaehlt == ["versucht"], "der Fehler kommt aus der Zählung"
+    assert suchen == []
+    assert not OrganizationShare.objects.exists()
+    assert not Freigabezaehler.objects.exists()
+    assert not IdempotencyKey.objects.filter(label="work.organization_share.create").exists()

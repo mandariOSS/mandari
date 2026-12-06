@@ -258,3 +258,40 @@ def test_pruefung_findet_fehlende_doppelte_und_ausgelassene_tests(tmp_path: Path
     assert _skript().pruefen(tmp_path / "ohne_migration", 2, False)[0] == []
     assert any("war nötig" in f for f in _skript().pruefen(tmp_path / "ohne_migration", 2, True)[0])
     assert any("Teile [1, 2] statt 1 bis 3" in f for f in _skript().pruefen(tmp_path / "ohne_migration", 3, False)[0])
+
+
+def test_pruefung_findet_testdateien_in_mehreren_teilen(tmp_path: Path) -> None:
+    """Issue #1113: Jeder Test lief genau einmal, test_2.py aber halb in Teil 1 und halb in Teil 2."""
+    rest = [k for k in ALLE if k != MIGRATION]
+    _teile(tmp_path, rest[:6], rest[6:])
+    fehler = _skript().pruefen(tmp_path, 2, False)[0]
+    assert len(fehler) == 1
+    assert "Test: 1 Testdateien in mehreren Teilen" in fehler[0] and "apps/a/tests/test_2.py" in fehler[0]
+
+
+def test_pruefung_findet_testdateien_die_pytest_nicht_gesammelt_hat(tmp_path: Path) -> None:
+    """Issue #1113: Eine Testdatei, die pytest nicht sammelt, liefe in keinem Teil, ohne dass es auffällt."""
+    wurzel = tmp_path / "mandari"
+    dateien = {
+        **{f"apps/a/tests/test_{i}.py": "def test_0():\n    pass\n" for i in range(4)},
+        "apps/a/tests/test_neu.py": "class TestNeu:\n    def test_x(self):\n        pass\n",
+        # Keine Tests, kein Testdateiname, eigener Job, Verzeichnisse, in die pytest nicht absteigt
+        "apps/a/tests/test_hilfe.py": "WERT = 1\n",
+        "apps/a/tests/helfer.py": "def test_x():\n    pass\n",
+        "tests_e2e/test_browser.py": "def test_x():\n    pass\n",
+        "node_modules/paket/test_y.py": "def test_x():\n    pass\n",
+        ".venv/lib/test_z.py": "def test_x():\n    pass\n",
+    }
+    for name, inhalt in dateien.items():
+        (wurzel / name).parent.mkdir(parents=True, exist_ok=True)
+        (wurzel / name).write_text(inhalt, encoding="utf-8")
+    rest = [k for k in ALLE if k != MIGRATION]
+    _teile(tmp_path / "teile", rest[:5], rest[5:])
+
+    fehler = _skript().pruefen(tmp_path / "teile", 2, False, wurzel)[0]
+    assert len(fehler) == 1
+    assert "1 Testdateien hat pytest nicht gesammelt" in fehler[0] and "apps/a/tests/test_neu.py" in fehler[0]
+    argumente = [str(tmp_path / "teile"), "--teile", "2", "--testwurzel", str(wurzel)]
+    assert _skript().main(argumente) == 1
+    (wurzel / "apps/a/tests/test_neu.py").unlink()
+    assert _skript().main(argumente) == 0

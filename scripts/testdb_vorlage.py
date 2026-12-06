@@ -24,6 +24,14 @@ daneben ``DATEI.migrations`` mit dem Fingerabdruck der Migrationsdateien (wie di
 der Fingerabdruck nicht oder scheitert das Einspielen, wird wie sonst migriert. Die CI holt das Abbild aus dem
 Vorrat, den ``.github/workflows/testvorlage.yml`` bei jeder Änderung der Migrationen auf dev erneuert.
 
+Abbild als Basis (Issue #1113): Neben dem Abbild liegt ``DATEI.eingaben`` mit den Prüfsummen jeder
+Migrationsdatei und der übrigen Eingaben der Vorlage (``scripts/_smoke_db.py``, ``template_manifest``). Passt der
+Fingerabdruck nicht, sind seit dem Stand des Abbilds aber nur Migrationen hinzugekommen, spielt ``--aus-abbild`` das
+Abbild ein und zieht die neuen Migrationen mit ``migrate`` nach: Sekunden statt rund drei Minuten in jedem Pull Request
+und Queue-Eintrag mit neuer Migration. Eine geänderte, umbenannte oder entfernte Migration oder eine andere geänderte
+Eingabe (Abhängigkeiten, Einstellungen, Werkzeuge der Vorlage) schließt das aus; dann wird wie sonst ganz migriert,
+ebenso wenn das Nachziehen scheitert.
+
 ``pg_dump`` und ``pg_restore`` müssen zur Version des Servers passen: Ein Abbild aus ``pg_dump`` 17 lässt sich in
 einen Server der Version 16 nicht einspielen. Mit ``MANDARI_PG_CONTAINER=<Container des Servers>`` laufen beide
 deshalb im Container des Servers (``docker exec``), in der CI der Dienst-Container des Jobs. Ohne die Variable
@@ -38,6 +46,7 @@ Lokal, mit einem PostgreSQL-Server:
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -49,7 +58,13 @@ import psycopg
 from psycopg import sql
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _smoke_db import FINGERPRINT_SUFFIX, migration_fingerprint  # noqa: E402
+from _smoke_db import (  # noqa: E402
+    FINGERPRINT_SUFFIX,
+    MANIFEST_SUFFIX,
+    migration_fingerprint,
+    template_manifest,
+    usable_as_base,
+)
 
 WURZEL = Path(__file__).resolve().parent.parent
 PROJEKT = WURZEL / "mandari"
@@ -63,6 +78,22 @@ def _mit_datenbank(url: str, name: str) -> str:
 
 def _fingerabdruck_datei(abbild: Path) -> Path:
     return abbild.with_suffix(abbild.suffix + FINGERPRINT_SUFFIX)
+
+
+def _manifest_datei(abbild: Path) -> Path:
+    return abbild.with_suffix(abbild.suffix + MANIFEST_SUFFIX)
+
+
+def _abbild_als_basis(abbild: Path) -> bool:
+    """Abbild aus einem älteren Stand, auf dem nur Migrationen fehlen (Prüfsummen der Eingaben neben dem Abbild)."""
+    manifest = _manifest_datei(abbild)
+    if not abbild.is_file() or not manifest.is_file():
+        return False
+    try:
+        basis = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return usable_as_base(basis, template_manifest(WURZEL))
 
 
 def _abbild_passt(abbild: Path) -> bool:
@@ -119,6 +150,9 @@ def _abbild_schreiben(abbild: Path, ziel: str) -> None:
     with abbild.open("wb") as ausgabe:
         subprocess.run(befehl, stdout=ausgabe, check=True, timeout=300)  # noqa: S603 – fester Aufruf
     _fingerabdruck_datei(abbild).write_text(migration_fingerprint(PROJEKT), encoding="utf-8")
+    _manifest_datei(abbild).write_text(
+        json.dumps(template_manifest(WURZEL), indent=0, sort_keys=True), encoding="utf-8"
+    )
     print(f"Abbild {abbild} ({abbild.stat().st_size / 1024:.0f} KB)")
 
 
@@ -131,6 +165,22 @@ def _migrieren(coverage: str | None, ziel: str) -> None:
     befehl += ["manage.py", "migrate", "--run-syncdb", "--noinput", "--verbosity", "0"]
     umgebung = {**os.environ, "DATABASE_URL": ziel, "DJANGO_SETTINGS_MODULE": "mandari.settings_test"}
     subprocess.run(befehl, cwd=PROJEKT, env=umgebung, check=True)  # noqa: S603 – fester Aufruf
+
+
+def _nachziehen(abbild: Path, ziel: str, coverage: str | None) -> bool:
+    """Basis einspielen und die fehlenden Migrationen abspielen; ``False``, wenn eins davon scheitert.
+
+    Scheitert das Nachziehen, migriert der Aufrufer in einer neuen, leeren Vorlage ganz: Ein echter Fehler einer neuen
+    Migration zeigt sich dort ebenso, ein Fehler, der nur aus der Basis stammt, nicht.
+    """
+    if not _einspielen(abbild, ziel):
+        return False
+    try:
+        _migrieren(coverage, ziel)
+    except subprocess.CalledProcessError as fehler:
+        print(f"Nachziehen der Migrationen gescheitert ({fehler}), migriere ganz", file=sys.stderr)
+        return False
+    return True
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -157,13 +207,18 @@ def main(argv: list[str] | None = None) -> int:
     beginn = time.monotonic()
     _neu_anlegen(wartung, vorlage, args.name)
 
-    eingespielt = False
+    eingespielt = nachgezogen = False
     if args.aus_abbild:
         abbild = Path(args.aus_abbild)
         if _abbild_passt(abbild):
             eingespielt = _einspielen(abbild, ziel)
             if not eingespielt:
                 # Ein halb eingespieltes Abbild darf nicht als Vorlage dienen
+                _neu_anlegen(wartung, vorlage, args.name)
+        elif not args.abbild_pflicht and _abbild_als_basis(abbild):
+            print(f"Abbild unter {abbild} aus einem älteren Stand: einspielen und die neuen Migrationen nachziehen")
+            eingespielt = nachgezogen = _nachziehen(abbild, ziel, args.coverage)
+            if not eingespielt:
                 _neu_anlegen(wartung, vorlage, args.name)
         else:
             print(f"Kein passendes Abbild unter {abbild}, migriere")
@@ -177,7 +232,10 @@ def main(argv: list[str] | None = None) -> int:
 
     with psycopg.connect(wartung, autocommit=True) as verbindung:
         verbindung.execute(sql.SQL("ALTER DATABASE {} WITH ALLOW_CONNECTIONS false IS_TEMPLATE true").format(vorlage))
-    weg = "aus dem Abbild eingespielt" if eingespielt else "migriert"
+    if nachgezogen:
+        weg = "aus einem älteren Abbild eingespielt, neue Migrationen nachgezogen"
+    else:
+        weg = "aus dem Abbild eingespielt" if eingespielt else "migriert"
     print(f"Vorlage {args.name} {weg} ({time.monotonic() - beginn:.0f} s); MANDARI_TEST_DB_VORLAGE={args.name}")
     return 0
 

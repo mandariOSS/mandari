@@ -71,6 +71,9 @@ class SessionConfig(AppConfig):
 
         befehle_anmelden()
 
+        # Abfragen anderer Module an Session (Issue #1590): Work liest Ladungen und Verbindungsstand nur hierüber
+        from . import abfragen  # noqa: F401 – der Import meldet die Abfragen an
+
         # Bereiche der gemeinsamen Schnittstelle anmelden: OParl je Mandant, Session-API v1 (Issue #1205)
         from .api import schnittstelle
         from .protokolldienst import vorschlaege  # noqa: F401 – Befehl session.minutes_draft.propose

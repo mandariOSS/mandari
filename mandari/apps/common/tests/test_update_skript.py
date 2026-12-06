@@ -51,6 +51,8 @@ case "$1" in
         "ghcr.io/mandarioss/mandari:${IMAGE_TAG:-latest}"
     fi
     if [ "$2" = pull ] && [ -n "${FAKE_PULL_SCHEITERT:-}" ]; then exit 1; fi
+    # FAKE_STOP_FEHLER: mandari lässt sich nicht anhalten
+    if [ "$2" = stop ] && [ -n "${FAKE_STOP_FEHLER:-}" ] && [ "${@: -1}" = mandari ]; then exit 1; fi
     # Rückfallprüfung wie in test_deploy_skript.py
     if [ "$2" = run ] && [[ "$*" == *"manage.py rueckfall_pruefen"* ]]; then
       echo "mit-image ${IMAGE_TAG:-} rueckfall_pruefen" >> "$DOCKER_LOG"
@@ -518,6 +520,38 @@ def test_rueckfallpruefung_ohne_ergebnis(
 
     assert lauf.rc != 0
     assert ("IMAGE_TAG=v1.0.0" if erlaubt else "IMAGE_TAG=v1.1.0") in lauf.env, lauf.ausgabe
+
+
+@pytest.mark.parametrize(("unbekannte", "erlaubt"), [("0", True), ("2", False), ("", False)])
+def test_rueckfall_wenn_sich_mandari_nicht_anhalten_laesst(tmp_path: Path, unbekannte: str, erlaubt: bool) -> None:
+    """Wie in ``test_deploy_skript.py``: Läuft mandari weiter, nur zurück, wenn das Ziel jede Migration kennt."""
+    zusatz = {"FAKE_UNHEALTHY": "1", "FAKE_STOP_FEHLER": "1", "FAKE_RUECKFALL": BRAUCHT}
+    if unbekannte:
+        zusatz["FAKE_UNBEKANNTE"] = unbekannte
+    lauf = _lauf_voll(tmp_path, env_zusatz=zusatz)
+
+    assert lauf.rc != 0
+    assert "nicht anhalten" in lauf.ausgabe
+    pruefung = _index(lauf.aufrufe, "mit-image v1.0.0 unbekannte-migrationen")
+    assert not any("rueckfall_pruefen" in z for z in lauf.aufrufe)
+    assert ("IMAGE_TAG=v1.0.0" if erlaubt else "IMAGE_TAG=v1.1.0") in lauf.env, lauf.ausgabe
+    if not erlaubt:
+        assert _gestartet(lauf.aufrufe)[-1] > pruefung, "die neue Version läuft wieder"
+
+
+def test_manueller_rueckfall_wenn_sich_mandari_nicht_anhalten_laesst(tmp_path: Path) -> None:
+    lauf = _lauf_voll(tmp_path, args=("--rollback",), env_zusatz={"FAKE_STOP_FEHLER": "1", "FAKE_UNBEKANNTE": "2"})
+    assert lauf.rc != 0
+    assert "IMAGE_TAG=v1.0.0" in lauf.env, "bleibt"
+    pruefung = _index(lauf.aufrufe, "mit-image v0.9.0 unbekannte-migrationen")
+    assert _gestartet(lauf.aufrufe) and _gestartet(lauf.aufrufe)[-1] > pruefung, "läuft wieder"
+
+    (tmp_path / "frei").mkdir()
+    lauf = _lauf_voll(
+        tmp_path / "frei", args=("--rollback",), env_zusatz={"FAKE_STOP_FEHLER": "1", "FAKE_UNBEKANNTE": "0"}
+    )
+    assert lauf.rc == 0, lauf.ausgabe
+    assert "IMAGE_TAG=v0.9.0" in lauf.env
 
 
 def test_manueller_rueckfall_gesperrt_mit_bewusster_uebersteuerung(tmp_path: Path) -> None:

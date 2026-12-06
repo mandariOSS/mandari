@@ -133,9 +133,9 @@ def test_jobs_fragen_nur_vorhandene_bereiche_ab() -> None:
 
 #: Ausgaben mit eigener Regel außerhalb der Schleife über die Bereiche: die CodeQL-Sprachliste, der
 #: Kubernetes-Rauchtest (Issue #963) und die frische Compose-Installation (Issue #962), die weder dem Sicherheitsnetz
-#: noch der Merge-Queue folgen, und die Kennung des Artefakts mit den Laufzeiten für die Aufteilung von "Test"
-#: (Issue #1113)
-_EIGENE_REGEL = {"codeql", "kubernetes_rauchtest", "compose_installation", "testdauern"}
+#: noch der Merge-Queue folgen, und die Kennungen der Artefakte mit den Laufzeiten für die Aufteilung von "Test" und
+#: der Datenbankvorlage (Issue #1113)
+_EIGENE_REGEL = {"codeql", "kubernetes_rauchtest", "compose_installation", "testdauern", "vorlage"}
 
 
 def test_jeder_bereich_hat_filter_und_ausgabe() -> None:
@@ -411,9 +411,20 @@ def test_test_job_in_teilen_ohne_migrationstests_mit_vorlage() -> None:
     assert "--teil-protokoll=" in aufruf and "--cov=apps" in aufruf
     vorlage = [s for s in job["steps"] if "MANDARI_TEST_DB_VORLAGE" in s.get("env", {})]
     assert len(vorlage) == 1 and "pytest " in vorlage[0]["run"]
-    # Das Ergebnis prüft genau so viele Teile, wie die Matrix startet
+    # Das Ergebnis prüft genau so viele Teile, wie die Matrix startet, und dass jede Testdatei gesammelt wurde
     pruefung = [s["run"] for s in _jobs()["test-ergebnis"]["steps"] if "ci_testteile.py" in s.get("run", "")]
     assert len(pruefung) == 1 and f"--teile {len(teile)}" in pruefung[0]
+    assert "--testwurzel mandari" in pruefung[0]
+
+
+def test_e2e_in_teilen_wie_die_matrix() -> None:
+    """Issue #1113: Jeder Teil der Browsertests rechnet mit der Zahl der Teile, die die Matrix startet."""
+    job = _jobs()["e2e"]
+    teile = job["strategy"]["matrix"]["teil"]
+    assert teile == list(range(1, len(teile) + 1)) and len(teile) >= 2
+    assert job["strategy"]["fail-fast"] is False
+    aufruf = next(s["run"] for s in job["steps"] if "pytest tests_e2e" in s.get("run", ""))
+    assert f"--teil=${{{{ matrix.teil }}}}/{len(teile)}" in aufruf
 
 
 def test_migrationstests_im_eigenen_job() -> None:
@@ -422,6 +433,35 @@ def test_migrationstests_im_eigenen_job() -> None:
     aufruf = _pytest_aufruf("migrationstests")
     assert "-m migrationen" in aufruf and "--teil-protokoll=" in aufruf and "--cov=apps" in aufruf
     assert "postgres" in job["services"]
+
+
+def test_migrationstests_pruefen_die_betriebs_settings_auch_bei_rotem_test() -> None:
+    """Issue #1113: Teil 1 migriert nebenher mit settings.py; scheitert das, ist der Job rot, auch wenn Tests scheitern."""
+    schritt = next(s for s in _jobs()["migrationstests"]["steps"] if re.search(r"^\s*pytest ", s.get("run", ""), re.M))
+    befehle = schritt["run"]
+    assert schritt["env"]["TEIL"] == "${{ matrix.teil }}"
+    start = befehle.index("python manage.py migrate --noinput")
+    assert "DJANGO_SETTINGS_MODULE" not in befehle, "Betriebs-Settings, nicht die Test-Settings"
+    # Gestartet vor pytest, abgewartet danach; der Fehlercode von pytest bricht den Schritt nicht vorher ab
+    assert start < befehle.index("pytest ") < befehle.index('wait "$betrieb"')
+    assert "|| tests=$?" in befehle and 'exit "$tests"' in befehle
+    assert befehle.index('wait "$betrieb"') < befehle.index('exit "$tests"')
+    # Die Coverage-Daten nur nach bestandenen Tests (wie bisher); ohne sie fehlte der Teil im Ergebnis nicht
+    assert befehle.index('exit "$tests"') < befehle.index("mv .coverage")
+
+
+def test_migrationstests_nehmen_die_vorlage_aus_dem_vorrat() -> None:
+    """Issue #1113: Wie der Job Test: exakte Vorlage oder Basis von dev, eingespielt mit pg_restore im Container."""
+    for name in ("test", "migrationstests"):
+        job = _jobs()[name]
+        holen = [
+            s for s in job["steps"] if "ci_vorlage_holen.py" in s.get("run", "") and "$RUNNER_TEMP/vorrat" in s["run"]
+        ]
+        assert len(holen) == 1 and "--vorlage-nach-kennung" in holen[0]["run"], name
+        vorlage = [s for s in job["steps"] if "testdb_vorlage.py" in s.get("run", "")]
+        assert len(vorlage) == 1 and "--aus-abbild" in vorlage[0]["run"], name
+        assert vorlage[0]["env"]["MANDARI_PG_CONTAINER"] == "${{ job.services.postgres.id }}", name
+        assert job["permissions"]["actions"] == "read", name
 
 
 def test_migrationstests_in_teilen_nach_den_gewaehlten_laufzeiten() -> None:
@@ -449,7 +489,7 @@ def test_test_ergebnis_prueft_coverage_auch_ohne_migrationsjob() -> None:
     assert job["if"].startswith("${{ !cancelled() && (")
     assert "needs.changes.outputs.test == 'true' || needs.changes.outputs.journal == 'true'" in job["if"]
     befehle = "\n".join(s.get("run", "") for s in job["steps"])
-    grenze = re.search(r"coverage report .*--fail-under=(\d+)", befehle)
+    grenze = re.search(r"coverage (?:report|xml) .*--fail-under=(\d+)", befehle)
     assert grenze, "Coverage-Grenze fehlt im Job Test-Ergebnis"
     # Issue #157: Die Schwelle darf nur steigen
     assert int(grenze.group(1)) >= 38
@@ -637,6 +677,10 @@ def test_reuse_workflow_prueft_blockierend() -> None:
             {"qualitaet", "python", "test", "migrationen", "smoke", "codeql_python"},
         ),
         ("mandari/conftest.py", {"qualitaet", "python", "test", "migrationen", "smoke", "e2e", "codeql_python"}),
+        # Holen, Prüfen und Einspielen der Datenbankvorlage, die auch die Migrationstests nehmen (Issue #1113)
+        ("scripts/testdb_vorlage.py", {"qualitaet", "test", "migrationen", "codeql_python"}),
+        ("scripts/ci_vorlage_holen.py", {"qualitaet", "test", "migrationen", "codeql_python"}),
+        ("scripts/_smoke_db.py", {"qualitaet", "test", "migrationen", "smoke", "oparl", "codeql_python"}),
         (".github/workflows/pr-check.yml", {"sicherheitsnetz", "qualitaet", "test"}),
         # Lock-Datei der Django-Anwendung und ihr Export: Daraus installieren alle Jobs (Sicherheitsnetz); dazu
         # die SHACL-Prüfung der Datenkataloge, weil ein Update von rdflib die Serialisierung ändern kann

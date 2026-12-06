@@ -45,6 +45,10 @@ case "$1" in
       config)
         [ "$2" = --services ] && printf '%s\\n' ${FAKE_SERVICES:-mandari ingestor postgres}
         ;;
+      stop)
+        # FAKE_STOP_FEHLER: Die Anwendung lässt sich nicht anhalten
+        if [ -n "${FAKE_STOP_FEHLER:-}" ] && [ "${@: -1}" = mandari ]; then exit 1; fi
+        ;;
       run)
         if [ -n "${FAKE_MIGRATE_FEHLER:-}" ] && [[ "$*" == *"manage.py migrate --noinput"* ]]; then exit 1; fi
         if [ -n "${FAKE_SAFEMIGRATE_FEHLER:-}" ] && [[ "$*" == *"manage.py safemigrate"* ]]; then exit 1; fi
@@ -524,6 +528,47 @@ def test_rueckfallpruefung_ohne_ergebnis(
     assert ("rollback-automatisch" if erlaubt else "rollback-gesperrt") in _deploy_log(arbeit)
     if exit_pruefung == "1" and "Unknown command" not in ausgabe_pruefung:
         assert "mit-image dev-alt unbekannte-migrationen" in aufrufe
+
+
+@pytest.mark.parametrize(("unbekannte", "erlaubt"), [("0", True), ("2", False), ("", False)])
+def test_rueckfall_wenn_sich_die_anwendung_nicht_anhalten_laesst(
+    tmp_path: Path, unbekannte: str, erlaubt: bool
+) -> None:
+    """
+    Läuft die Anwendung weiter, könnten zwischen Prüfung und Umschalten noch persönliche Freigaben entstehen: dann nur
+    zurück, wenn das Ziel jede eingespielte Migration kennt (CodeRabbit 4816195110 in #1807), ohne Datenprüfung.
+    """
+    rc, ausgabe, aufrufe, arbeit = _lauf(
+        tmp_path, "apply", "dev-neu", FAKE_SEITEN_FEHLER="1", FAKE_STOP_FEHLER="1", FAKE_UNBEKANNTE=unbekannte
+    )
+
+    assert rc == 1, ausgabe
+    assert "liess sich nicht anhalten" in ausgabe
+    assert "mit-image dev-alt unbekannte-migrationen" in aufrufe
+    assert not any("rueckfall_pruefen" in z for z in aufrufe)
+    assert _tag(arbeit) == ("dev-alt" if erlaubt else "dev-neu")
+    assert ("rollback-automatisch" if erlaubt else "rollback-gesperrt") in _deploy_log(arbeit)
+    if not erlaubt:
+        assert "RUECKFALL GESPERRT" in ausgabe
+        assert len(_umgeschaltet(aufrufe)) == 2, "der neue Stand läuft wieder"
+
+
+def test_manueller_rueckfall_wenn_sich_die_anwendung_nicht_anhalten_laesst(tmp_path: Path) -> None:
+    """Wie oben für ``rollback <tag>`` (laufender und Ziel-Stand in umgekehrter Rolle): geprüft wird das Ziel."""
+    rc, ausgabe, aufrufe, arbeit = _lauf(tmp_path, "rollback", "dev-uralt", FAKE_STOP_FEHLER="1", FAKE_UNBEKANNTE="2")
+    assert rc == 1, ausgabe
+    assert _tag(arbeit) == "dev-alt"
+    assert "rollback-gesperrt" in _deploy_log(arbeit)
+    assert "mit-image dev-uralt unbekannte-migrationen" in aufrufe
+    assert not any("rueckfall_pruefen" in z for z in aufrufe)
+    assert _umgeschaltet(aufrufe), "der bisherige Stand läuft wieder"
+
+    (tmp_path / "frei").mkdir()
+    rc, ausgabe, _, arbeit = _lauf(
+        tmp_path / "frei", "rollback", "dev-uralt", FAKE_STOP_FEHLER="1", FAKE_UNBEKANNTE="0"
+    )
+    assert rc == 0, ausgabe
+    assert _tag(arbeit) == "dev-uralt"
 
 
 def test_manueller_rueckfall_gesperrt_mit_bewusster_uebersteuerung(tmp_path: Path) -> None:
