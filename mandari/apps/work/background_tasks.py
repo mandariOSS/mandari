@@ -169,6 +169,34 @@ def send_notification_email_task(notification_id: str):
         raise
 
 
+@task()
+def fraktionssitzung_einladen_task(meeting_id: str, update: bool, seit: str, schluessel: str) -> int:
+    """
+    Einladung bzw. Aktualisierung einer Fraktionssitzung versenden (Issue #529): Auftrag des Abonnements
+    ``benachrichtigung`` zu ``work.factionmeeting.invited``, Warteschlange ``default`` (Tagesordnung als PDF, eine Mail
+    je Person). Wiederholbar: Wer seit dem Ereignis (``seit``, ISO-Zeitpunkt) schon eine Einladung bekam, bekommt
+    keine weitere; ``schluessel`` macht die Mail je Person im Postausgang eindeutig.
+    """
+    from django.utils.dateparse import parse_datetime
+
+    from apps.work.faction.invitations import einladung_im_auftrag
+
+    return einladung_im_auftrag(meeting_id, update=update, seit=parse_datetime(seit), schluessel=schluessel)
+
+
+@task()
+def fraktionssitzung_offene_erinnern_task(meeting_id: str, seit: str, schluessel: str) -> int:
+    """
+    „Offene erinnern“ als Auftrag (Issue #529, zu ``work.factionmeeting.rsvp_reminded``); wiederholbar wie
+    :func:`fraktionssitzung_einladen_task`.
+    """
+    from django.utils.dateparse import parse_datetime
+
+    from apps.work.faction.invitations import offene_erinnern_im_auftrag
+
+    return offene_erinnern_im_auftrag(meeting_id, seit=parse_datetime(seit), schluessel=schluessel)
+
+
 class ExportBusyError(Exception):
     """Ein anderer Versuch hat den Export gerade begonnen; der Runner versucht es später erneut."""
 

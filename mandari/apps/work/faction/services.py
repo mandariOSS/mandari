@@ -229,7 +229,15 @@ class FactionMeetingEmailService:
 
     # -- Einladungen -----------------------------------------------------
 
-    def send_invitations(self, meeting, *, update: bool = False, invitation_mode: str = "opt_in") -> int:
+    def send_invitations(
+        self,
+        meeting,
+        *,
+        update: bool = False,
+        invitation_mode: str = "opt_in",
+        seit=None,
+        schluessel: str | None = None,
+    ) -> int:
         """
         Send invitation emails to all invited members.
 
@@ -240,13 +248,12 @@ class FactionMeetingEmailService:
             invitation_mode: Opt-in/Opt-out je Organisation (Issue #62) —
                 steuert nur den Hinweistext (im Opt-out-Modus gilt man als
                 angemeldet und sagt bei Bedarf ab)
+            seit: Versand als Auftrag (Issue #529), siehe :meth:`empfaenger`
+            schluessel: Idempotenzschlüssel des Versands; je Person ergänzt um die Teilnahme (Postausgang)
 
         Returns the count of successfully sent emails.
         """
-        attendances = invitation_attendances(meeting, update=update)
-
-        # Gastzugänge (nur freigegebene Dokumente) erhalten keine Einladungen zu Fraktionssitzungen
-        attendances = attendances.exclude(membership__is_guest=True).select_related("membership__user")
+        attendances = self.empfaenger(meeting, update=update, seit=seit)
 
         # PDF-Varianten nur einmal erzeugen (Ö-only und vollständig) + ICS
         pdf_public = self.build_agenda_pdf(meeting, include_internal=False)
@@ -263,13 +270,50 @@ class FactionMeetingEmailService:
                 ics_bytes=ics_bytes,
                 update=update,
                 invitation_mode=invitation_mode,
+                schluessel=f"{schluessel}:{attendance.pk}" if schluessel else None,
             ):
                 sent_count += 1
 
         return sent_count
 
+    @staticmethod
+    def empfaenger(meeting, *, update: bool = False, seit=None):
+        """
+        Teilnahmen, an die eine Einladung geht; Gastzugänge (nur freigegebene Dokumente) erhalten keine.
+
+        ``seit`` (Versand als Auftrag, Issue #529): Wer seitdem schon eine Einladung bekam (Wiederholung des Auftrags,
+        bisheriger Weg beim Umschalten), bekommt keine weitere. Beim Erstversand gehen die Mails an alle, die beim
+        Ereignis eingeladen waren: auch an die, die seitdem über den Hinweis in Work zu- oder abgesagt haben (beim
+        bisherigen Weg kamen Mail und Hinweis zusammen), außer an Absagen, und nicht an später Nachgetragene (die
+        schreibt der Einladungslauf an).
+        """
+        from django.db.models import Q
+
+        if seit is not None and not update:
+            attendances = (
+                meeting.attendances.filter(membership__isnull=False, membership__is_active=True)
+                .filter(Q(status="invited") | Q(responded_at__gte=seit))
+                .exclude(status="declined")
+            )
+            if meeting.invitation_sent_at is not None:
+                attendances = attendances.filter(created_at__lte=meeting.invitation_sent_at)
+        else:
+            attendances = invitation_attendances(meeting, update=update)
+        if seit is not None:
+            attendances = attendances.exclude(invitation_mailed_at__gte=seit)
+        return attendances.exclude(membership__is_guest=True).select_related("membership__user")
+
     def _send_invitation_email(
-        self, meeting, attendance, *, pdf_public, pdf_full, ics_bytes, update=False, invitation_mode="opt_in"
+        self,
+        meeting,
+        attendance,
+        *,
+        pdf_public,
+        pdf_full,
+        ics_bytes,
+        update=False,
+        invitation_mode="opt_in",
+        schluessel: str | None = None,
     ) -> bool:
         """Send a single invitation email (mit ICS- und Tagesordnungs-Anhang)."""
         user = attendance.membership.user
@@ -300,6 +344,7 @@ class FactionMeetingEmailService:
                     ("tagesordnung.pdf", pdf_full if include_internal else pdf_public, "application/pdf"),
                     ("sitzung.ics", ics_bytes, "text/calendar"),
                 ],
+                idempotency_key=schluessel,
                 fail_silently=False,
             )
             if not uebergeben:
@@ -486,7 +531,14 @@ class FactionMeetingEmailService:
             logger.exception("In-App-Erinnerung fehlgeschlagen (meeting=%s)", meeting.id)
 
     def _send_reminder_email(
-        self, meeting, attendance, hours_before: int, *, offen: bool = False, sitzung: bool = False
+        self,
+        meeting,
+        attendance,
+        hours_before: int,
+        *,
+        offen: bool = False,
+        sitzung: bool = False,
+        schluessel: str | None = None,
     ) -> bool:
         """
         Eine Erinnerung senden. ``offen``: Erinnerung an die fehlende Rückmeldung („Offene erinnern“, Issue #1071);
@@ -537,6 +589,7 @@ class FactionMeetingEmailService:
                 body=text_content,
                 html_body=html_content,
                 to=[user.email],
+                idempotency_key=schluessel,
                 fail_silently=False,
             )
             if festhalten:
@@ -552,16 +605,26 @@ class FactionMeetingEmailService:
                 _record_reminder_result(attendance, error=_invitation_error_text(e, user.email), sitzung=sitzung)
             return False
 
-    def send_rsvp_reminder(self, meeting) -> tuple[int, int]:
+    def send_rsvp_reminder(self, meeting, *, seit=None, schluessel: str | None = None) -> tuple[int, int]:
         """
         „Offene erinnern“ (Issue #1071): nur an eingeladene aktive Mitglieder ohne Rückmeldung (keine Gäste).
         Liefert (verschickt, nicht verschickt); das Ergebnis steht je Person an der Teilnahme.
+
+        Als Auftrag (Issue #529): Wer seit ``seit`` schon erinnert wurde, bekommt keine weitere Erinnerung; ``schluessel``
+        ist der Idempotenzschlüssel des Versands, je Person ergänzt um die Teilnahme (Postausgang).
         """
-        attendances = list(
-            invitation_attendances(meeting).exclude(membership__is_guest=True).select_related("membership__user")
-        )
+        offen = invitation_attendances(meeting).exclude(membership__is_guest=True)
+        if seit is not None:
+            offen = offen.exclude(rsvp_reminder_mailed_at__gte=seit)
+        attendances = list(offen.select_related("membership__user"))
         hours_before = max(1, int((meeting.start - timezone.now()).total_seconds() // 3600))
-        ok = sum(1 for a in attendances if self._send_reminder_email(meeting, a, hours_before, offen=True))
+        ok = sum(
+            1
+            for a in attendances
+            if self._send_reminder_email(
+                meeting, a, hours_before, offen=True, schluessel=f"{schluessel}:{a.pk}" if schluessel else None
+            )
+        )
         return ok, len(attendances) - ok
 
     # -- Testmail der Einladung --------------------------------------------
@@ -1114,12 +1177,23 @@ class AgendaProposalService:
             order=9999,  # Will be reordered when accepted
         )
         item.set_description_encrypted(description)
-        item.save()
+        # Genehmigende informieren; mit WORK_NOTIFICATION_SUBSCRIPTION=aktiv über das Abonnement (Issue #529), das
+        # Ereignis dann in derselben Transaktion wie der Vorschlag
+        from . import ereignisse
+
+        im_abonnement = ereignisse.aktiv()
+        with transaction.atomic():
+            item.save()
+            if im_abonnement:
+                ereignisse.vorgeschlagen(item, proposed_by)
 
         logger.info(f"Agenda proposal created: '{title}' for meeting {meeting.id} by {proposed_by.user.email}")
 
-        # Notify meeting managers
-        cls._notify_managers(meeting, item, proposed_by)
+        if not im_abonnement:
+            vorher = timezone.now()
+            cls._notify_managers(meeting, item, proposed_by)
+            # Nur im Schatten geschrieben: nach dem bisherigen Weg, mit dem Zeitpunkt davor
+            ereignisse.vorgeschlagen(item, proposed_by, occurred_at=vorher)
 
         return item
 
@@ -1149,14 +1223,18 @@ class AgendaProposalService:
         return timezone.localtime(meeting.start).strftime("%d.%m.%Y")
 
     @classmethod
-    def _notify_managers(cls, meeting, item, proposed_by):
-        """Vorsitz, Stellvertretung und Geschäftsführung (``agenda.approve``) über den Vorschlag informieren."""
+    def _notify_managers(cls, meeting, item, proposed_by, **optionen):
+        """Vorsitz, Stellvertretung und Geschäftsführung (``agenda.approve``) über den Vorschlag informieren.
+
+        ``optionen`` (``event_key``, ``send_email``, ``direct_since``) gibt das Abonnement ``benachrichtigung`` mit
+        (``work.factionagendaitem.proposed``). Liefert die angelegten Benachrichtigungen.
+        """
         from apps.work.notifications.models import NotificationType
         from apps.work.notifications.services import NotificationHub
 
         managers = [m for m in cls.approvers(meeting, item) if m.id != proposed_by.id]
         if not managers:
-            return
+            return []
 
         if item.visibility == "internal":
             # NÖ strikt (Issue #64): Benachrichtigungen samt E-Mail gehen bei Abwesenheit auch an die Vertretung,
@@ -1170,7 +1248,7 @@ class AgendaProposalService:
             title = "Neuer TOP-Vorschlag"
             message = f'{proposed_by.user.get_display_name()} hat einen TOP vorgeschlagen: "{item.title}"'
 
-        NotificationHub.send_bulk(
+        return NotificationHub.send_bulk(
             recipients=managers,
             notification_type=NotificationType.FACTION_MEETING_UPDATED,
             title=title,
@@ -1180,10 +1258,21 @@ class AgendaProposalService:
             metadata={"meeting_id": str(meeting.id), "item_id": str(item.id)},
             # Wer selbst genehmigt, bekommt den Hinweis nicht zusätzlich als Vertretung (Issue #1512)
             vertretung_nicht={m.id for m in managers},
+            **optionen,
         )
 
     @classmethod
-    def _notify_decision(cls, item, reviewed_by, *, accepted: bool, reason: str = "") -> None:
+    def notify_proposal_decided(cls, item, reviewed_by, *, accepted: bool, reason: str = "", **optionen) -> list:
+        """
+        Nach der Entscheidung über einen Vorschlag: die vorschlagende Person (:meth:`_notify_decision`) und die übrigen
+        Genehmigenden (:meth:`_notify_other_approvers`). ``optionen`` (``event_key``, ``send_email``, ``direct_since``)
+        gibt das Abonnement ``benachrichtigung`` mit (``work.factionagendaitem.proposal_decided``, Issue #529).
+        """
+        angelegt = cls._notify_decision(item, reviewed_by, accepted=accepted, reason=reason, **optionen)
+        return angelegt + cls._notify_other_approvers(item, reviewed_by, accepted=accepted, reason=reason, **optionen)
+
+    @classmethod
+    def _notify_decision(cls, item, reviewed_by, *, accepted: bool, reason: str = "", **optionen) -> list:
         """
         Vorschlagende Person über die Entscheidung informieren (eigener Typ, je Einstellung abschaltbar, Issue #70).
 
@@ -1191,7 +1280,7 @@ class AgendaProposalService:
         Abwesenheit auch an die Vertretung; die Begründung steht in der Sitzung bei den eigenen Vorschlägen.
         """
         if not item.proposed_by:
-            return
+            return []
         from apps.work.notifications.models import NotificationType
         from apps.work.notifications.services import NotificationHub
 
@@ -1207,7 +1296,7 @@ class AgendaProposalService:
             if reason:
                 message += f" Grund: {reason}"
 
-        NotificationHub.send(
+        benachrichtigung = NotificationHub.send(
             recipient=item.proposed_by,
             notification_type=NotificationType.FACTION_PROPOSAL_DECIDED,
             title="TOP-Vorschlag angenommen" if accepted else "TOP-Vorschlag abgelehnt",
@@ -1219,23 +1308,20 @@ class AgendaProposalService:
                 "item_id": str(item.id),
                 "decision": "accepted" if accepted else "rejected",
             },
+            **optionen,
         )
+        return [benachrichtigung] if benachrichtigung else []
 
-    @classmethod
-    def _notify_other_approvers(cls, item, reviewed_by, *, accepted: bool, reason: str = "") -> None:
+    @staticmethod
+    def _proposal_notices_read(item) -> None:
         """
-        Die übrigen Genehmigenden erfahren, wer über den Vorschlag entschieden hat (Issue #1512): Er verschwindet bei
-        ihnen aus der Liste „Vorschläge“, sonst sähe es so aus, als hätte er sich selbst erledigt. Ihre
-        Benachrichtigungen über den neuen Vorschlag gelten damit als gelesen.
-
-        Entscheidende und vorschlagende Person bekommen diese Nachricht nicht; die vorschlagende erfährt es über
-        ``_notify_decision``. Nicht-öffentlich ohne Titel und Begründung wie bei ``_notify_managers`` (NÖ strikt,
-        Issue #64): Bei Abwesenheit geht die Nachricht auch an die Vertretung, die nicht vereidigt sein muss.
+        Die Hinweise auf einen entschiedenen Vorschlag gelten als gelesen (Issue #1512): Er verschwindet bei den
+        Genehmigenden aus der Liste „Vorschläge“. Gleich bei der Entscheidung, auch wenn das Abonnement
+        ``benachrichtigung`` die Nachricht über die Entscheidung anlegt.
         """
         from apps.work.notifications.models import Notification, NotificationType
         from apps.work.notifications.services import NotificationHub
 
-        meeting = item.meeting
         erledigt = Notification.objects.filter(
             notification_type=NotificationType.FACTION_MEETING_UPDATED, metadata__item_id=str(item.id), is_read=False
         ).exclude(metadata__has_key="decision")
@@ -1244,9 +1330,24 @@ class AgendaProposalService:
             erledigt.update(is_read=True, read_at=timezone.now())
             NotificationHub.invalidate_count_caches(gelesen)
 
+    @classmethod
+    def _notify_other_approvers(cls, item, reviewed_by, *, accepted: bool, reason: str = "", **optionen) -> list:
+        """
+        Die übrigen Genehmigenden erfahren, wer über den Vorschlag entschieden hat (Issue #1512): Er verschwindet bei
+        ihnen aus der Liste „Vorschläge“ (:meth:`_proposal_notices_read`), sonst sähe es so aus, als hätte er sich
+        selbst erledigt.
+
+        Entscheidende und vorschlagende Person bekommen diese Nachricht nicht; die vorschlagende erfährt es über
+        ``_notify_decision``. Nicht-öffentlich ohne Titel und Begründung wie bei ``_notify_managers`` (NÖ strikt,
+        Issue #64): Bei Abwesenheit geht die Nachricht auch an die Vertretung, die nicht vereidigt sein muss.
+        """
+        from apps.work.notifications.models import NotificationType
+        from apps.work.notifications.services import NotificationHub
+
+        meeting = item.meeting
         empfaenger = [m for m in cls.approvers(meeting, item) if m.id != reviewed_by.id and m.id != item.proposed_by_id]
         if not empfaenger:
-            return
+            return []
 
         wer = reviewed_by.user.get_display_name()
         datum = cls._meeting_date(meeting)
@@ -1274,7 +1375,7 @@ class AgendaProposalService:
                 if reason:
                     message += f" Grund: {reason}"
 
-        NotificationHub.send_bulk(
+        return NotificationHub.send_bulk(
             recipients=empfaenger,
             notification_type=NotificationType.FACTION_MEETING_UPDATED,
             title=title,
@@ -1288,6 +1389,7 @@ class AgendaProposalService:
             },
             # Nicht als Vertretung an Genehmigende, die sie schon selbst bekommen, und nicht an die vorschlagende Person
             vertretung_nicht={m.id for m in empfaenger} | {reviewed_by.id, item.proposed_by_id},
+            **optionen,
         )
 
     @classmethod
@@ -1309,10 +1411,11 @@ class AgendaProposalService:
         """
         from django.db import transaction
 
-        from . import agenda
+        from . import agenda, ereignisse
         from .models import FactionAgendaItem
         from .regeln import pruefe_protokoll_offen
 
+        im_abonnement = ereignisse.aktiv()
         with transaction.atomic():
             # Sitzung und Vorschlag sperren: gleichzeitige Annahmen erhalten verschiedene Nummern, ein doppelter
             # Klick entscheidet (und benachrichtigt) nur einmal (Issue #872). Dieselbe Sperre wie die Genehmigung
@@ -1345,11 +1448,18 @@ class AgendaProposalService:
             if not assign_number:
                 # Gleicht Altbestand aus, in dem offene oder abgelehnte Vorschläge noch mitgezählt wurden
                 agenda.renumber(item.meeting, current.visibility)
+            # Mit WORK_NOTIFICATION_SUBSCRIPTION=aktiv benachrichtigt das Abonnement (Issue #529)
+            if im_abonnement:
+                ereignisse.vorschlag_entschieden(current, reviewed_by, accepted=True)
 
         item.refresh_from_db()
         logger.info(f"Agenda proposal accepted: '{item.title}' by {reviewed_by.user.email}")
-        cls._notify_decision(item, reviewed_by, accepted=True)
-        cls._notify_other_approvers(item, reviewed_by, accepted=True)
+        cls._proposal_notices_read(item)
+        if not im_abonnement:
+            vorher = timezone.now()
+            cls.notify_proposal_decided(item, reviewed_by, accepted=True)
+            # Nur im Schatten geschrieben: nach dem bisherigen Weg, mit dem Zeitpunkt davor
+            ereignisse.vorschlag_entschieden(item, reviewed_by, accepted=True, occurred_at=vorher)
         return True
 
     @classmethod
@@ -1367,8 +1477,10 @@ class AgendaProposalService:
         """
         from django.db import transaction
 
+        from . import ereignisse
         from .models import FactionAgendaItem
 
+        im_abonnement = ereignisse.aktiv()
         with transaction.atomic():
             # Doppelter Klick oder zwei Genehmigende gleichzeitig: nur eine Entscheidung und eine Benachrichtigung
             current = (
@@ -1376,11 +1488,18 @@ class AgendaProposalService:
             )
             if current is None or not current.reject_proposal(reviewed_by, reason):
                 return False
+            # Mit WORK_NOTIFICATION_SUBSCRIPTION=aktiv benachrichtigt das Abonnement (Issue #529)
+            if im_abonnement:
+                ereignisse.vorschlag_entschieden(current, reviewed_by, accepted=False)
 
         item.refresh_from_db()
         logger.info(f"Agenda proposal rejected: '{item.title}' by {reviewed_by.user.email}")
-        cls._notify_decision(item, reviewed_by, accepted=False, reason=reason)
-        cls._notify_other_approvers(item, reviewed_by, accepted=False, reason=reason)
+        cls._proposal_notices_read(item)
+        if not im_abonnement:
+            vorher = timezone.now()
+            cls.notify_proposal_decided(item, reviewed_by, accepted=False, reason=reason)
+            # Nur im Schatten geschrieben: nach dem bisherigen Weg, mit dem Zeitpunkt davor
+            ereignisse.vorschlag_entschieden(item, reviewed_by, accepted=False, occurred_at=vorher)
         return True
 
     @classmethod
@@ -1443,10 +1562,12 @@ class ProtocolApprovalService:
         if meeting.protocol_approved:
             return False
 
+        from . import ereignisse
         from .agenda import lock_meeting
         from .kette import BEGONNEN
         from .models import FactionMeeting
 
+        im_abonnement = ereignisse.aktiv()
         with transaction.atomic():
             # Ein gleichzeitiges „Start zurücknehmen“ (Issue #1566) stellt Sitzungen vor den Beginn. Deshalb unter
             # Sperre mit dem Stand der Datenbank: Die genehmigende Sitzung (Genehmigungs-TOP) hat begonnen; sie zuerst
@@ -1479,6 +1600,8 @@ class ProtocolApprovalService:
                     "protocol_approved_in",
                 ]
             )
+            if im_abonnement:
+                ereignisse.protokoll_genehmigt(meeting, approved_by)
 
         logger.info(
             f"Protocol approved: meeting {meeting.id} "
@@ -1487,14 +1610,23 @@ class ProtocolApprovalService:
         )
 
         # In-App-Benachrichtigung an die Mitglieder (Issue #70) — nur der
-        # Sitzungstitel, keine Protokollinhalte
-        cls._notify_protocol_approved(meeting, approved_by)
+        # Sitzungstitel, keine Protokollinhalte; mit WORK_NOTIFICATION_SUBSCRIPTION=aktiv über das Abonnement
+        if not im_abonnement:
+            vorher = timezone.now()
+            cls._notify_protocol_approved(meeting, approved_by)
+            # Nur im Schatten geschrieben: nach dem bisherigen Weg, mit dem Zeitpunkt davor
+            ereignisse.protokoll_genehmigt(meeting, approved_by, occurred_at=vorher)
 
         return True
 
     @classmethod
-    def _notify_protocol_approved(cls, meeting, approved_by):
-        """Mitglieder über die Protokoll-Genehmigung informieren (Issue #70)."""
+    def _notify_protocol_approved(cls, meeting, approved_by, **optionen) -> list:
+        """Mitglieder über die Protokoll-Genehmigung informieren (Issue #70), ohne Mail.
+
+        ``optionen`` (``event_key``, ``direct_since``) gibt das Abonnement ``benachrichtigung`` mit
+        (``work.factionmeeting.protocol_approved``, Issue #529).
+        """
+        optionen.pop("send_email", None)
         try:
             from apps.work.notifications.models import NotificationType
             from apps.work.notifications.services import NotificationHub
@@ -1504,9 +1636,9 @@ class ProtocolApprovalService:
             # Teilnehmende der Art und Eingeladene (Issue #1239), bei der Standardart alle Mitglieder
             recipients = list(empfaenger(meeting).exclude(id=approved_by.id).select_related("user"))
             if not recipients:
-                return
+                return []
 
-            NotificationHub.send_bulk(
+            return NotificationHub.send_bulk(
                 recipients=recipients,
                 notification_type=NotificationType.FACTION_PROTOCOL_APPROVED,
                 title="Protokoll genehmigt",
@@ -1515,9 +1647,11 @@ class ProtocolApprovalService:
                 actor=approved_by,
                 metadata={"meeting_id": str(meeting.id)},
                 send_email=False,
+                **optionen,
             )
         except Exception:
             logger.exception("Benachrichtigung zur Protokoll-Genehmigung fehlgeschlagen (meeting=%s)", meeting.id)
+            return []
 
     @classmethod
     def get_pending_approvals(cls, organization):

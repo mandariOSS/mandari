@@ -514,14 +514,20 @@ def offene_erinnern_stand(meeting: FactionMeeting, offen: int) -> dict[str, Any]
     }
 
 
-def offene_erinnern(meeting: FactionMeeting, now: Any = None) -> tuple[int, int]:
+def offene_erinnern(meeting: FactionMeeting, now: Any = None, *, actor: Any = None) -> tuple[int, int] | None:
     """
     Erinnerung an alle Eingeladenen ohne Rückmeldung senden (vorhandener Erinnerungsversand). Nur nach dem Versand
     der Einladung, mit Zu- und Absagen, vor Beginn und höchstens einmal je Sperrfrist: Der Zeitpunkt wird vorher
     atomar beansprucht, ein zweiter Klick oder ein zweiter Tab verschickt nichts. Liefert (verschickt, nicht).
+
+    Mit ``WORK_NOTIFICATION_SUBSCRIPTION=aktiv`` entsteht nur das Ereignis ``work.factionmeeting.rsvp_reminded``
+    (``actor`` löst aus, Issue #529), in derselben Transaktion wie der Anspruch; das Abonnement ``benachrichtigung``
+    versendet im Worker, das Ergebnis ist ``None``. Mit ``schatten`` entsteht das Ereignis nach dem bisherigen Weg.
     """
+    from django.db import transaction
     from django.db.models import Q
 
+    from . import ereignisse
     from .models import FactionMeeting as Sitzung
     from .services import FactionMeetingEmailService
 
@@ -532,11 +538,15 @@ def offene_erinnern(meeting: FactionMeeting, now: Any = None) -> tuple[int, int]
         raise ErinnernNichtMoeglichError("Die Sitzung hat schon begonnen.")
     if not invitation_attendances(meeting).exclude(membership__is_guest=True).exists():
         raise ErinnernNichtMoeglichError("Alle Eingeladenen haben schon geantwortet.")
-    beansprucht = (
-        Sitzung.objects.filter(pk=meeting.pk)
-        .filter(Q(rsvp_reminder_sent_at__isnull=True) | Q(rsvp_reminder_sent_at__lte=jetzt - ERINNERN_SPERRE))
-        .update(rsvp_reminder_sent_at=jetzt)
-    )
+    im_abonnement = ereignisse.aktiv()
+    with transaction.atomic():
+        beansprucht = (
+            Sitzung.objects.filter(pk=meeting.pk)
+            .filter(Q(rsvp_reminder_sent_at__isnull=True) | Q(rsvp_reminder_sent_at__lte=jetzt - ERINNERN_SPERRE))
+            .update(rsvp_reminder_sent_at=jetzt)
+        )
+        if beansprucht and im_abonnement:
+            ereignisse.offene_erinnert(meeting, actor)
     if not beansprucht:
         meeting.refresh_from_db(fields=["rsvp_reminder_sent_at"])
         wieder = meeting.rsvp_reminder_sent_at + ERINNERN_SPERRE if meeting.rsvp_reminder_sent_at else jetzt
@@ -544,7 +554,13 @@ def offene_erinnern(meeting: FactionMeeting, now: Any = None) -> tuple[int, int]
             f"Work hat gerade erst erinnert. Erneut erinnern können Sie ab {timezone.localtime(wieder):%H:%M}."
         )
     meeting.rsvp_reminder_sent_at = jetzt
-    return FactionMeetingEmailService().send_rsvp_reminder(meeting)
+    if im_abonnement:
+        return None
+    vorher = timezone.now()
+    ergebnis = FactionMeetingEmailService().send_rsvp_reminder(meeting)
+    # Nur im Schatten geschrieben: nach dem bisherigen Weg, mit dem Zeitpunkt davor
+    ereignisse.offene_erinnert(meeting, actor, occurred_at=vorher)
+    return ergebnis
 
 
 def bisherige_ansicht(meeting: FactionMeeting, membership: Membership) -> dict[str, Any]:

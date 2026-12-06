@@ -397,7 +397,11 @@ class FactionActionView(WorkViewMixin, View):
             return self._fehler(request, meeting, _wenn_verwehrt(ergebnis, "Keine Berechtigung zum Einladen."))
         daten = _daten(ergebnis)
         sent_count, nicht = daten.get("versendet"), daten.get("nicht", 0)
-        if daten.get("aktualisierung"):
+        if daten.get("im_hintergrund"):
+            # Versand als Auftrag (Issue #529): Das Ergebnis je Person folgt im Versandergebnis
+            was = "Die aktualisierte Einladung wird" if daten.get("aktualisierung") else "Die Einladungen werden"
+            messages.success(request, f"{was} jetzt versendet. Das Ergebnis je Person steht gleich im Versandergebnis.")
+        elif daten.get("aktualisierung"):
             # Aktualisierung/Nachladung nach TO-Änderungen: erneuter Versand mit erhöhter ICS-SEQUENCE
             if nicht:
                 messages.warning(
@@ -608,6 +612,14 @@ class FactionActionView(WorkViewMixin, View):
         if not ergebnis.ok:
             messages.warning(request, ergebnis.meldung)
             return self._refresh_or_redirect(request, meeting)
+        if _daten(ergebnis).get("im_hintergrund"):
+            # Versand als Auftrag (Issue #529): Das Ergebnis steht danach bei den Personen
+            return self._refresh_or_redirect(
+                request,
+                meeting,
+                "Die Erinnerung an alle ohne Rückmeldung wird jetzt verschickt. Das Ergebnis steht gleich bei den "
+                "Personen.",
+            )
         ok, nicht = _daten(ergebnis).get("versendet", 0), _daten(ergebnis).get("nicht", 0)
         if nicht:
             messages.warning(
