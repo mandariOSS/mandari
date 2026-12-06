@@ -2,9 +2,9 @@
 """
 Navigation des neuen Rahmens im Browser, Teil 2 (Issue #852, Entscheidung vom 06.10.2026).
 
-Geprüft: „Fraktionssitzungen“ ist ein eigener Eintrag der Seitenleiste. Die Unterpunkte der Recherche klappen per
-Knopf (auch per Tastatur) auf und zu, führen auf die Seiten des Ratsinformationssystems (aria-current „page“ am
-Unterpunkt, „true“ am Bereich) und bleiben offen, bis man sie wieder zuklappt. Im Druck fehlen Seitenleiste,
+Geprüft: „Fraktionssitzungen“ ist ein eigener Eintrag der Seitenleiste. Die Recherche hat dort keine Unterpunkte
+mehr (Issue #1823, KERN): Ihre Seiten stehen als Reiter auf jeder Seite des Bereichs (aria-current „page“ am Reiter,
+„true“ am Bereich in der Seitenleiste). Im Druck fehlen Seitenleiste,
 Kopfzeile, Reiter und Leiste unten, der Inhalt beginnt am linken Rand. axe ohne schwere Befunde im Rahmen.
 Brotkrumen nennen auf Formularseiten den Seitentitel und führen zurück; die Sitzungen der Gremien stehen nur unter
 „Sitzungen › Alle Gremien“.
@@ -40,44 +40,36 @@ def _axe_rahmen(page: Any) -> AxeResult:
 
 
 class TestNavigation:
-    def test_fraktionssitzungen_und_recherche_aufklappen(
+    def test_fraktionssitzungen_und_recherche_mit_reitern(
         self, page: Any, goto: Any, login: Any, neu: Any, screenshot: Any, problems: BrowserProblems
     ) -> None:
         login(neu.user.email, PASSWORD)
         slug = neu.organization.slug
         goto(f"/work/{slug}/documents/")
         leiste = page.locator("#work-navigation")
-        knopf = leiste.locator("button[aria-controls=leiste-recherche]")
-        unterpunkte = page.locator("#leiste-recherche")
         expect(leiste.get_by_role("link", name="Interne Sitzungen", exact=True)).to_be_visible()
-        expect(knopf).to_have_attribute("aria-expanded", "false")
-        expect(unterpunkte).to_be_hidden()
+        # Keine Unterpunkte der Recherche in der Seitenleiste (#1823): kein Knopf zum Aufklappen
+        expect(leiste.locator("button[aria-controls=leiste-recherche]")).to_have_count(0)
+        expect(page.locator("#leiste-recherche")).to_have_count(0)
 
-        knopf.click()
-        expect(knopf).to_have_attribute("aria-expanded", "true")
-        expect(unterpunkte).to_be_visible()
+        leiste.get_by_role("link", name="Recherche", exact=True).click()
+        page.wait_for_url(f"**/work/{slug}/ris/search/")
+        reiter = page.locator("nav[aria-label=Recherche]")
+        expect(reiter.get_by_role("link", name="Suche", exact=True)).to_have_attribute("aria-current", "page")
         ergebnis = _axe_rahmen(page)
         assert not ergebnis.failing, ergebnis.describe()
-        screenshot("work-navigation-recherche-offen")
+        screenshot("work-navigation-recherche-reiter")
 
-        unterpunkte.get_by_role("link", name="Vorgänge", exact=True).click()
+        reiter.get_by_role("link", name="Vorgänge", exact=True).click()
         page.wait_for_url(f"**/work/{slug}/ris/papers/")
-        expect(unterpunkte.get_by_role("link", name="Vorgänge", exact=True)).to_have_attribute("aria-current", "page")
+        expect(reiter.get_by_role("link", name="Vorgänge", exact=True)).to_have_attribute("aria-current", "page")
         expect(leiste.get_by_role("link", name="Recherche", exact=True)).to_have_attribute("aria-current", "true")
 
-        # Aufgeklappt bleibt aufgeklappt, auch in anderen Bereichen
         goto(f"/work/{slug}/faction/")
-        expect(unterpunkte).to_be_visible()
         expect(leiste.get_by_role("link", name="Interne Sitzungen", exact=True)).to_have_attribute(
             "aria-current", "page"
         )
-        knopf.focus()
-        page.keyboard.press("Enter")
-        expect(unterpunkte).to_be_hidden()
-        expect(knopf).to_be_focused()
-        goto(f"/work/{slug}/")
-        expect(unterpunkte).to_be_hidden()
-        problems.assert_clean("Fraktionssitzungen und Recherche aufklappen")
+        problems.assert_clean("Fraktionssitzungen und Recherche mit Reitern")
 
     @pytest.mark.parametrize("breite", [1280, 1920, 2560])
     def test_brotkrumen_nennen_die_seite_und_fuehren_zurueck(
@@ -110,8 +102,9 @@ class TestNavigation:
         screenshot("work-sitzungen-reiter-390")
         page.set_viewport_size({"width": 1280, "height": 900})
         goto(f"/work/{slug}/ris/")
-        expect(page.locator("#leiste-recherche")).to_be_visible()
-        expect(page.locator("#leiste-recherche").get_by_role("link", name="Vorgänge", exact=True)).to_be_visible()
+        reiter = page.locator("nav[aria-label=Recherche]")
+        expect(reiter.get_by_role("link", name="Vorgänge", exact=True)).to_be_visible()
+        expect(reiter.locator(f"a[href='/work/{slug}/ris/meetings/']")).to_have_count(0)
         expect(page.locator("#work-navigation").locator(f"a[href='/work/{slug}/ris/meetings/']")).to_have_count(0)
 
     @pytest.mark.parametrize("breite", [1280, 390])

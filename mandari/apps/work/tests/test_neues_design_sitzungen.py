@@ -516,6 +516,9 @@ AUSNAHMEN: dict[str, set[Aktion]] = {
     "work:meetings?view=all&time=all": {("GET", "?time=all&view=all", ())},
     # Zeitraum als Textlinks: der gewählte ist Text mit aria-current statt eines Links auf die Seite selbst
     "work:faction?time=upcoming": {("GET", "?time=upcoming", ())},
+    # „Zurück zur Übersicht“ entfällt: Die Übersicht ist der Leerzustand der Suche (#1823), Seitenleiste und Reiter
+    # „Suche“ führen direkt dorthin (Organisation ``fraktion-test`` aus conftest.py)
+    "work:ris_files": {("GET", "/work/fraktion-test/ris/", ())},
 }
 
 
