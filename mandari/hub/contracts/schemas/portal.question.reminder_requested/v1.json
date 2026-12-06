@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mandari:event:portal.question.reminder_requested:v1",
   "title": "Erinnerung an Ratsfrage angefordert",
-  "description": "Die Moderation hat das Ratsmitglied an eine unbeantwortete Ratsfrage erinnern lassen (Admin); den Zeitpunkt vermerkt der Versand. Aggregat: PublicQuestion. Nur Kennungen, nie Namen, Adressen oder Texte; die Mail liest sie beim Versand (Abonnement insight.benachrichtigung, Issue #529).",
+  "description": "Die Moderation hat das Ratsmitglied an eine unbeantwortete Ratsfrage erinnern lassen (Admin); den Zeitpunkt vermerkt der Versand. Ging seit dem Anfordern schon eine Erinnerung raus (täglicher Lauf), entfällt diese. Aggregat: PublicQuestion. Nur Kennungen, nie Namen, Adressen oder Texte; die Mail liest sie beim Versand (Abonnement insight.benachrichtigung, Issue #529).",
   "x-kind": "event",
   "x-owner": "apps.portal",
   "x-visibility": "intern",
@@ -17,6 +17,11 @@
       "type": "string",
       "format": "uuid"
     },
+    "reminder_sent_at": {
+      "description": "Zeitpunkt der letzten Erinnerung beim Anfordern (ISO 8601); fehlt, wenn es noch keine gab.",
+      "type": "string",
+      "format": "date-time"
+    },
     "sent_in_request": {
       "description": "Nur im Schattenbetrieb: Die Anfrage hat die Mail selbst versendet; das Abonnement vergleicht nur und versendet nichts.",
       "type": "boolean",
@@ -26,6 +31,10 @@
   "examples": [
     {
       "question": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a"
+    },
+    {
+      "question": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a",
+      "reminder_sent_at": "2026-12-01T09:30:00+00:00"
     }
   ]
 }

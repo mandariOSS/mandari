@@ -73,7 +73,11 @@ def eingegangen(felder: dict[str, Any], *, bestaetigen: bool, basis_url: str | N
 def senden(
     contact: Any, *, bestaetigen: bool, admin_url: str | None = None, idempotency_key: str | None = None
 ) -> None:
-    """Beide Mails versenden und vermerken (``notification_sent``, ``confirmation_sent``)."""
+    """
+    Beide Mails versenden und vermerken (``notification_sent``, ``confirmation_sent``). Aus dem Auftrag
+    (``idempotency_key``) geht ein Fehler an den Auftrag: Seine Transaktion nimmt schon angelegte Mails zurück, und er
+    wird wiederholt.
+    """
     from apps.common import mail
 
     def _schluessel(teil: str) -> str | None:
@@ -87,7 +91,7 @@ def senden(
         to=[TEAM],
         reply_to=[contact.email],
         idempotency_key=_schluessel("team"),
-        fail_silently=True,
+        fail_silently=idempotency_key is None,
     ):
         contact.notification_sent = True
     # Die Bestätigung geht an eine frei eingetragene Adresse: je Adresse gedrosselt und ohne die eingegebenen Texte,
@@ -99,7 +103,7 @@ def senden(
         context={"contact": contact},
         to=[contact.email],
         idempotency_key=_schluessel("bestaetigung"),
-        fail_silently=True,
+        fail_silently=idempotency_key is None,
     ):
         contact.confirmation_sent = True
     contact.save(update_fields=["notification_sent", "confirmation_sent"])

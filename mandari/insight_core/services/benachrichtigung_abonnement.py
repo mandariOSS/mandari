@@ -12,6 +12,7 @@ Mails enthalten, bestimmen dieselben Funktionen wie ohne Abonnement (``question_
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Final
 
@@ -25,6 +26,8 @@ from . import abos, benachrichtigung, decision_tracking, question_service
 if TYPE_CHECKING:
     from apps.events.models import Event
     from apps.events.registry import Delivery
+
+logger = logging.getLogger(__name__)
 
 NAME: Final = benachrichtigung.NAME
 BATCH: Final = 100
@@ -95,6 +98,11 @@ def erinnerung_laden(nutzlast: Mapping[str, Any], ausloeser: str) -> Any:
 
 
 def erinnerung_senden(question: Any, nutzlast: Mapping[str, Any], schluessel: str) -> None:
+    # Hier statt beim Laden: Im Schatten setzt die Anfrage den Zeitpunkt selbst, der Vergleich fände sonst nie etwas
+    letzte = nutzlast.get("reminder_sent_at")
+    if question_service.schon_erinnert(question, str(letzte) if letzte else None):
+        logger.info("%s: Erinnerung zu %s entfällt, seit der Anforderung ging schon eine raus", NAME, question.pk)
+        return
     question_service.erinnerung_senden(question, idempotency_key=schluessel)
 
 

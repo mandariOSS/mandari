@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mandari:event:session.paper.submitted:v1",
   "title": "Vorlage zur Freigabe vorgelegt",
-  "description": "Eine Vorlage ist im Freigabelauf zur Prüfung vorgelegt; die Freigabeberechtigten und ihre Vertretungen werden informiert. Auslöser: actor_ref der Hülle. Aggregat: Paper. Nur Kennungen, nie Namen, Adressen oder Texte; die Mail liest sie beim Versand (Abonnement session.benachrichtigung, Issue #529).",
+  "description": "Eine Vorlage ist im Freigabelauf zur Prüfung vorgelegt; die Freigabeberechtigten und ihre Vertretungen werden informiert, außer der vorlegenden Person. Aggregat: Paper. Nur Kennungen, nie Namen, Adressen oder Texte; die Mail liest sie beim Versand (Abonnement session.benachrichtigung, Issue #529).",
   "x-kind": "event",
   "x-owner": "apps.session",
   "x-visibility": "intern",
@@ -17,6 +17,11 @@
       "type": "string",
       "format": "uuid"
     },
+    "submitted_by": {
+      "description": "Kennung des Session-Zugangs (SessionUser) der vorlegenden Person; sie erhält keine eigene Bitte um Freigabe. Fehlt, wenn ohne Zugang vorgelegt wurde.",
+      "type": "string",
+      "format": "uuid"
+    },
     "sent_in_request": {
       "description": "Nur im Schattenbetrieb: Die Anfrage hat die Mail selbst versendet; das Abonnement vergleicht nur und versendet nichts.",
       "type": "boolean",
@@ -25,7 +30,8 @@
   },
   "examples": [
     {
-      "paper": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a"
+      "paper": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a",
+      "submitted_by": "9c2e4f6a-1b3d-4c5e-8f7a-6b5c4d3e2f1a"
     },
     {
       "paper": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a",

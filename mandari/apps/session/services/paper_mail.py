@@ -7,11 +7,13 @@ E-Mails des Vorlagen-Freigabelaufs (Issue #33, #81, #222).
 - Zurückgewiesen (im Freigabelauf oder an einer Mitzeichnungsstation): an die erstellende Person und ihre Vertretung.
 
 Nichtöffentliche Vorlagen gehen nur an Personen, die sie selbst sehen dürfen: Betreff und Titel stehen in der Mail.
+Geprüft wird beim Versand, aus dem Abonnement also mit Zugang und Rechten zu diesem Zeitpunkt.
 Die Befehle (``apps/session/befehle/vorlagen.py``, ``mitzeichnung.py``) rufen :func:`vorgelegt` bzw.
 :func:`zurueckgewiesen`. Ohne Abonnement senden diese erst nach dem Festschreiben (``transaction.on_commit``), nie für
 einen zurückgerollten Stand und nie unter der Sperre der Vorlage. Mit ``SESSION_NOTIFICATION_SUBSCRIPTION=aktiv``
 melden sie nur ein Ereignis (``session.paper.submitted``, ``session.paper.rejected``); die Mail versendet dann das
-Abonnement ``session.benachrichtigung`` im Worker (``benachrichtigung_abonnement``) mit denselben Funktionen.
+Abonnement ``session.benachrichtigung`` im Worker (``benachrichtigung_abonnement``) mit denselben Funktionen. Dort
+übergibt es einen Idempotenzschlüssel; ein Fehler beim Versand geht dann an den Auftrag, der wiederholt wird.
 """
 
 from __future__ import annotations
@@ -54,6 +56,11 @@ def _deputy_emails(people: Iterable[SessionUser], paper: SessionPaper, *, streng
     return emails
 
 
+def _darf_lesen(person: SessionUser, paper: SessionPaper) -> bool:
+    """Aktiver Zugang (in Session und als Konto), und die Person darf die Vorlage sehen (``paper_visible``)."""
+    return bool(person.is_active and person.user.is_active) and paper_visible(role_permissions(person), paper)
+
+
 def _absolute_url(path: str) -> str:
     base_url = str(getattr(settings, "SITE_URL", "https://mandari.de")).rstrip("/")
     return f"{base_url}{path}"
@@ -78,12 +85,19 @@ def _send(
             fail_silently=False,
         )
     except Exception:
+        if idempotency_key is not None:  # aus dem Abonnement: Der Auftrag wird wiederholt, statt die Mail zu verlieren
+            raise
         logger.exception("%s für %s konnte nicht versendet werden.", was, paper.pk)
 
 
 def vorgelegt(tenant: SessionTenant, paper: SessionPaper, actor: SessionUser | None) -> None:
-    """Vorlage zur Freigabe vorgelegt: Ereignis melden, ohne Abonnement nach dem Festschreiben selbst benachrichtigen."""
-    if benachrichtigung.melden(benachrichtigung.VORGELEGT, paper):
+    """
+    Vorlage zur Freigabe vorgelegt: Ereignis melden, ohne Abonnement nach dem Festschreiben selbst benachrichtigen. Die
+    vorlegende Person (``actor``, Kennung ihres Zugangs) steht im Ereignis: Sie erhält keine eigene Bitte um Freigabe,
+    unabhängig davon, wer die Anfrage ausgelöst hat.
+    """
+    vorlegende = {"submitted_by": actor.pk} if actor is not None else {}
+    if benachrichtigung.melden(benachrichtigung.VORGELEGT, paper, **vorlegende):
         return
     transaction.on_commit(lambda: notify_approvers(tenant, paper, actor), robust=True)
 
@@ -108,14 +122,16 @@ def notify_creator_rejected(
     Zurückweisung an die erstellende Person melden, ihre Vertretung in Kopie (Issue #33, #222).
 
     Gilt für die Zurückweisung im Freigabelauf und für die einer Mitzeichnungsstation (``stelle``:
-    zurückweisendes Amt) – in beiden Fällen ist die Vorlage danach wieder im Entwurf.
+    zurückweisendes Amt) – in beiden Fällen ist die Vorlage danach wieder im Entwurf. Die erstellende Person nur mit
+    aktivem Zugang und solange sie die Vorlage sehen darf (Titel und Anmerkung stehen in der Mail).
     """
     creator = paper.created_by
     streng = idempotency_key is not None
-    if creator and streng:
+    selbst = creator is not None and _darf_lesen(creator, paper)
+    if creator and selbst and streng:
         ereignisse.lesbar(creator.user.email)
     recipients = sorted(
-        ({creator.user.email} if creator and creator.user.email else set())
+        ({creator.user.email} if creator and selbst and creator.user.email else set())
         | (_deputy_emails([creator], paper, streng=streng) if creator else set())
     )
     if not recipients:

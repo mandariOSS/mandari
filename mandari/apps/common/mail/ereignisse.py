@@ -31,23 +31,32 @@ Schalter je Modul (``SESSION_NOTIFICATION_SUBSCRIPTION``, ``INSIGHT_NOTIFICATION
   den Idempotenzschlüssel ``<ereignis>:<teil>``; der Postausgang (``MAIL_QUEUE``, mit ``aktiv`` Pflicht) nimmt sie
   auch bei einer Wiederholung des Auftrags nur einmal an. Der Auftrag läuft in einer Transaktion; ein neu ausgestellter
   Link (Bestätigung einer Ratsfrage) und die Mail im Postausgang entstehen zusammen oder gar nicht.
+- Scheitert der Versand im Auftrag (etwa das Anlegen im Postausgang), geben die Versandfunktionen den Fehler weiter,
+  statt ihn wie aus der Anfrage nur zu protokollieren: Der Auftrag rollt zurück und wird wiederholt. Erkennbar ist der
+  Weg am Idempotenzschlüssel, den nur das Abonnement übergibt. Fehlt nur ein Empfänger, ist das kein Fehler. SMTP-Fehler
+  (nur bei Mails über ``MAIL_QUEUE_MAX_BYTES``) gehen als :class:`VersandGescheitertError` ohne Meldungstext weiter,
+  weil er Adressen nennt.
 - Ist eine Adresse gerade nicht zu entschlüsseln (Tresor nicht erreichbar), wirft der Auftrag
   :class:`AdresseUnlesbarError` und wird später wiederholt, statt die Mail still auszulassen. Im Schatten zählt der
   Vergleich das als ``unlesbar``, statt die Zustellung anzuhalten.
 
-Zurück auf ``aus`` erst, wenn das Abonnement keinen Rückstand mehr hat (``DEPLOYMENT.md``): Ohne Schalter ist es
-nicht registriert, offene Ereignisse blieben bis zum nächsten Einschalten liegen.
+Zurück auf ``aus`` erst, wenn das Abonnement alles zugestellt hat, auch die zuletzt gemeldeten und die geparkten
+Ereignisse (``DEPLOYMENT.md``): Ohne Schalter ist es nicht registriert, offene Ereignisse blieben bis zum nächsten
+Einschalten liegen.
 """
 
 from __future__ import annotations
 
 import logging
+import smtplib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final, cast
 
 from django.db import transaction
 from prometheus_client import Counter
+
+from .delivery import fehlercode
 
 if TYPE_CHECKING:
     from django.tasks import Task
@@ -73,6 +82,10 @@ class AdresseUnlesbarError(RuntimeError):
     """Eine Empfängeradresse ist gerade nicht zu entschlüsseln; der Auftrag wird wiederholt."""
 
 
+class VersandGescheitertError(RuntimeError):
+    """Der Versand im Auftrag ist gescheitert (Meldung ohne Adressen und Fehlertext); der Auftrag wird wiederholt."""
+
+
 @dataclass(frozen=True)
 class Regel:
     """Wie ein Ereignistyp zur Mail wird.
@@ -80,7 +93,8 @@ class Regel:
     ``laden`` holt den Bezug frisch über die Kennungen der Nutzlast und den Auslöser (``actor_ref`` der Hülle,
     ``user:<uuid>`` oder leer); ``None`` heißt: nichts (mehr) zu versenden, etwa weil der Bezug gelöscht ist oder
     sein Stand die Mail nicht mehr trägt. ``senden`` versendet zum Bezug; das dritte Argument ist der
-    Idempotenzschlüssel des Ereignisses, an den jede Mail einen eigenen Teil hängt.
+    Idempotenzschlüssel des Ereignisses (seine Kennung), an den jede Mail einen eigenen Teil hängt. Einen Fehler beim
+    Versand gibt ``senden`` weiter, damit der Auftrag wiederholt wird.
     """
 
     laden: Callable[[Mapping[str, Any], str], Any]
@@ -136,16 +150,21 @@ def melden(
         "visibility": "intern",
         "body_id": body_id,
     }
-    if stand == "aktiv" and angelegt(name):
+    if stand == "aktiv":
+        # Prüfung des Abonnements und Ereignis in einem Sicherungspunkt: Scheitert eines davon (etwa eine Sperre mit
+        # Zeitüberschreitung), bleibt die Transaktion der Änderung nutzbar, und die Anfrage versendet selbst
         try:
             with transaction.atomic():
-                publish(typ, payload=werte, **angaben)
+                vorhanden = angelegt(name)
+                if vorhanden:
+                    publish(typ, payload=werte, **angaben)
         except Exception:  # noqa: BLE001 – ohne Ereignis versendet die Anfrage selbst, wie mit aus
             logger.exception(
                 "%s: Ereignis %s zu %s %s nicht geschrieben, Versand aus der Anfrage", name, typ, art, kennung
             )
             return False
-        return True
+        if vorhanden:
+            return True
     try:
         with transaction.atomic():
             publish(typ, payload={**werte, IM_AUFRUF: True}, **angaben)
@@ -192,7 +211,16 @@ def ausfuehren(
         if bezug is None:
             ERGEBNIS.labels(subscription=name, type=typ, result="entfallen").inc()
             return False
-        regel.senden(bezug, nutzlast, ereignis)
+        try:
+            regel.senden(bezug, nutzlast, ereignis)
+        except smtplib.SMTPException as exc:
+            # Nur große Mails gehen am Postausgang vorbei; SMTP-Fehler nennen Empfängeradressen, der Runner protokolliert
+            # den Fehler samt Text: ohne ihn weitergeben (der Auftrag wird wiederholt)
+            ERGEBNIS.labels(subscription=name, type=typ, result="gescheitert").inc()
+            raise VersandGescheitertError(f"Versand gescheitert ({fehlercode(exc)})") from None
+        except Exception:
+            ERGEBNIS.labels(subscription=name, type=typ, result="gescheitert").inc()
+            raise
     ERGEBNIS.labels(subscription=name, type=typ, result="versendet").inc()
     return True
 

@@ -358,15 +358,30 @@ def antwort_freigeschaltet_melden(question: Any, felder: list[str]) -> None:
 
 def erinnern(question: Any) -> bool:
     """
-    Erinnerung an das Ratsmitglied aus dem Admin; ``True``, wenn sie versendet oder als Ereignis gemeldet ist. Den
-    Zeitpunkt (``reminder_sent_at``) setzt, wer versendet: ohne Abonnement hier, sonst das Abonnement.
+    Erinnerung an das Ratsmitglied aus dem Admin; ``True``, wenn sie versendet oder als Ereignis angefordert ist. Den
+    Zeitpunkt (``reminder_sent_at``) setzt, wer versendet: ohne Abonnement hier, sonst das Abonnement. Das Ereignis
+    nennt den Zeitpunkt der letzten Erinnerung beim Anfordern: Geht vor dem Auftrag eine andere raus (täglicher Lauf),
+    entfällt diese (:func:`schon_erinnert`).
     """
     if _paused("Erinnerung") or question.status != "published" or question.answer_status != "none":
         return False
+    letzte = question.reminder_sent_at.isoformat() if question.reminder_sent_at else None
     with transaction.atomic():
-        if benachrichtigung.frage(benachrichtigung.ERINNERUNG, question):
+        if benachrichtigung.frage(benachrichtigung.ERINNERUNG, question, reminder_sent_at=letzte):
             return True
     return erinnerung_senden(question)
+
+
+def schon_erinnert(question: Any, letzte: str | None) -> bool:
+    """
+    Ist seit dem Anfordern (``letzte``: Zeitpunkt der letzten Erinnerung damals, ISO 8601, ``None`` ohne) schon eine
+    Erinnerung rausgegangen, etwa aus dem täglichen Lauf oder aus einem früheren Versuch desselben Auftrags?
+    """
+    from django.utils.dateparse import parse_datetime
+
+    if question.reminder_sent_at is None:
+        return False
+    return letzte is None or parse_datetime(letzte) != question.reminder_sent_at
 
 
 def erinnerung_senden(question: Any, *, idempotency_key: str | None = None) -> bool:
@@ -391,7 +406,10 @@ def get_moderator_emails() -> list[str]:
 
 
 def _teil(schluessel: str | None, teil: str) -> str | None:
-    """Idempotenzschlüssel einer Mail aus dem Schlüssel des Ereignisses (nur aus dem Abonnement)."""
+    """
+    Idempotenzschlüssel einer Mail aus dem Schlüssel des Ereignisses (nur aus dem Abonnement). Mit Schlüssel gehen
+    Fehler beim Versand an den Auftrag (``fail_silently`` nur ohne), der dann wiederholt wird.
+    """
     return f"{schluessel}:{teil}" if schluessel else None
 
 
@@ -416,7 +434,7 @@ def send_verification_email(question, *, idempotency_key: str | None = None) -> 
         context={"question": question, "verify_url": verify_url, "site_url": site_url},
         to=[question.questioner_email],
         idempotency_key=_teil(idempotency_key, "bestaetigung"),
-        fail_silently=True,
+        fail_silently=idempotency_key is None,
     )
 
 
@@ -443,7 +461,7 @@ def send_question_notification_to_recipient(question, *, idempotency_key: str | 
         },
         to=[question.recipient.email],
         idempotency_key=_teil(idempotency_key, "ratsmitglied"),
-        fail_silently=True,
+        fail_silently=idempotency_key is None,
     )
 
 
@@ -465,7 +483,7 @@ def send_question_published_to_questioner(question, *, idempotency_key: str | No
         },
         to=[question.questioner_email],
         idempotency_key=_teil(idempotency_key, "fragende"),
-        fail_silently=True,
+        fail_silently=idempotency_key is None,
     )
 
 
@@ -487,7 +505,7 @@ def send_answer_notification_to_questioner(question, *, idempotency_key: str | N
         },
         to=[question.questioner_email],
         idempotency_key=_teil(idempotency_key, "fragende"),
-        fail_silently=True,
+        fail_silently=idempotency_key is None,
     )
 
 
@@ -512,7 +530,7 @@ def send_answer_reminder(question, *, idempotency_key: str | None = None) -> boo
         },
         to=[question.recipient.email],
         idempotency_key=_teil(idempotency_key, "erinnerung"),
-        fail_silently=True,
+        fail_silently=idempotency_key is None,
     )
 
 
@@ -549,7 +567,7 @@ def send_moderation_notification(question, kind: str = "question", *, idempotenc
         },
         to=recipients,
         idempotency_key=_teil(idempotency_key, "moderation"),
-        fail_silently=True,
+        fail_silently=idempotency_key is None,
     )
 
 

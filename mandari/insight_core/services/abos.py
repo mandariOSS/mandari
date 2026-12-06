@@ -98,7 +98,10 @@ def bestaetigung_anfordern(subscriber: InsightSubscriber) -> None:
 
 
 def bestaetigung_senden(subscriber: InsightSubscriber, *, idempotency_key: str | None = None) -> bool:
-    """Mail mit dem Bestätigungslink; ``False``, wenn sie nicht rausging (Fehler nur im Log, ohne Adresse)."""
+    """
+    Mail mit dem Bestätigungslink; ``False``, wenn sie nicht rausging (Fehler nur im Log, ohne Adresse). Aus dem
+    Abonnement (``idempotency_key``) geht ein Fehler an den Auftrag, der dann wiederholt wird.
+    """
     from apps.common import mail
     from apps.common.email import render_email
 
@@ -120,6 +123,8 @@ def bestaetigung_senden(subscriber: InsightSubscriber, *, idempotency_key: str |
         )
     except Exception as exc:  # noqa: BLE001 – die Anmeldung bleibt gültig, die Mail lässt sich neu anfordern
         logger.warning("Bestätigungsmail des Insight-Abos fehlgeschlagen", extra={"fehler": type(exc).__name__})
+        if idempotency_key:
+            raise
         return False
 
 

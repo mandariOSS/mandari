@@ -806,7 +806,7 @@ Beispiel 1:
 
 ### portal.question.reminder_requested v1
 
-**Erinnerung an Ratsfrage angefordert.** Die Moderation hat das Ratsmitglied an eine unbeantwortete Ratsfrage erinnern lassen (Admin); den Zeitpunkt vermerkt der Versand. Aggregat: PublicQuestion. Nur Kennungen, nie Namen, Adressen oder Texte; die Mail liest sie beim Versand (Abonnement insight.benachrichtigung, Issue #529).
+**Erinnerung an Ratsfrage angefordert.** Die Moderation hat das Ratsmitglied an eine unbeantwortete Ratsfrage erinnern lassen (Admin); den Zeitpunkt vermerkt der Versand. Ging seit dem Anfordern schon eine Erinnerung raus (täglicher Lauf), entfällt diese. Aggregat: PublicQuestion. Nur Kennungen, nie Namen, Adressen oder Texte; die Mail liest sie beim Versand (Abonnement insight.benachrichtigung, Issue #529).
 
 - Art: Ereignis
 - Eigentümer: `apps.portal`
@@ -816,6 +816,7 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `question` | ja | Zeichenkette (uuid) | Kennung der Ratsfrage (PublicQuestion). |
+| `reminder_sent_at` | nein | Zeichenkette (date-time) | Zeitpunkt der letzten Erinnerung beim Anfordern (ISO 8601); fehlt, wenn es noch keine gab. |
 | `sent_in_request` | nein | Konstante `true` | Nur im Schattenbetrieb: Die Anfrage hat die Mail selbst versendet; das Abonnement vergleicht nur und versendet nichts. |
 
 Beispiel 1:
@@ -823,6 +824,15 @@ Beispiel 1:
 ```json
 {
   "question": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "question": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a",
+  "reminder_sent_at": "2026-12-01T09:30:00+00:00"
 }
 ```
 
@@ -2211,7 +2221,7 @@ Beispiel 2:
 
 ### session.paper.submitted v1
 
-**Vorlage zur Freigabe vorgelegt.** Eine Vorlage ist im Freigabelauf zur Prüfung vorgelegt; die Freigabeberechtigten und ihre Vertretungen werden informiert. Auslöser: actor_ref der Hülle. Aggregat: Paper. Nur Kennungen, nie Namen, Adressen oder Texte; die Mail liest sie beim Versand (Abonnement session.benachrichtigung, Issue #529).
+**Vorlage zur Freigabe vorgelegt.** Eine Vorlage ist im Freigabelauf zur Prüfung vorgelegt; die Freigabeberechtigten und ihre Vertretungen werden informiert, außer der vorlegenden Person. Aggregat: Paper. Nur Kennungen, nie Namen, Adressen oder Texte; die Mail liest sie beim Versand (Abonnement session.benachrichtigung, Issue #529).
 
 - Art: Ereignis
 - Eigentümer: `apps.session`
@@ -2221,13 +2231,15 @@ Beispiel 2:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `paper` | ja | Zeichenkette (uuid) | Kennung der Vorlage. |
+| `submitted_by` | nein | Zeichenkette (uuid) | Kennung des Session-Zugangs (SessionUser) der vorlegenden Person; sie erhält keine eigene Bitte um Freigabe. Fehlt, wenn ohne Zugang vorgelegt wurde. |
 | `sent_in_request` | nein | Konstante `true` | Nur im Schattenbetrieb: Die Anfrage hat die Mail selbst versendet; das Abonnement vergleicht nur und versendet nichts. |
 
 Beispiel 1:
 
 ```json
 {
-  "paper": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a"
+  "paper": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a",
+  "submitted_by": "9c2e4f6a-1b3d-4c5e-8f7a-6b5c4d3e2f1a"
 }
 ```
 

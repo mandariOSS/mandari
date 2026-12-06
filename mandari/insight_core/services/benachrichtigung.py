@@ -68,9 +68,9 @@ def _zur_kommune(typ: str, aggregate: tuple[str, Any], body_id: Any, payload: di
     )
 
 
-def frage(typ: str, question: Any) -> bool:
+def frage(typ: str, question: Any, **payload: Any) -> bool:
     """Ereignis zu einer Ratsfrage; ``True``, wenn das Abonnement die Mails versendet."""
-    return _zur_kommune(typ, ("PublicQuestion", question.pk), question.body_id, {"question": question.pk})
+    return _zur_kommune(typ, ("PublicQuestion", question.pk), question.body_id, {"question": question.pk, **payload})
 
 
 def abonnent(typ: str, subscriber: Any) -> bool:

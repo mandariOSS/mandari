@@ -270,6 +270,8 @@ def _from_email() -> str | None:
 
 
 def _send(subject: str, template: str, context: dict, recipient: str, idempotency_key: str | None = None) -> bool:
+    """Eine Mail; ``False``, wenn sie nicht rausging. Aus dem Abonnement (``idempotency_key``) geht ein Fehler an den
+    Auftrag, der dann wiederholt wird, statt die Mail zu verlieren."""
     try:
         html_message, text_message = render_email(template, context)
         return mail.send(
@@ -281,9 +283,11 @@ def _send(subject: str, template: str, context: dict, recipient: str, idempotenc
             to=[recipient],
             idempotency_key=idempotency_key,
         )
-    except Exception as exc:  # Mailfehler dürfen die Seite nicht brechen
+    except Exception as exc:  # Mailfehler dürfen die Seite nicht brechen (aus dem Abonnement: Auftrag wiederholen)
         # Ohne Adresse und Fehlertext (er kann die Adresse enthalten): Sie ist verschlüsselt gespeichert (#1696)
         logger.warning("Beschluss-Abo-Mail fehlgeschlagen", extra={"fehler": type(exc).__name__})
+        if idempotency_key:
+            raise
         return False
 
 

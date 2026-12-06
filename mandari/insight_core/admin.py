@@ -1773,7 +1773,8 @@ class PublicQuestionAdmin(ModelAdmin):
         if self._questions_paused(request):
             return
         count = sum(1 for q in queryset.filter(status="published", answer_status="none") if erinnern(q))
-        messages.success(request, f"Erinnerung an {count} Ratsmitglied(er) gesendet.")
+        # Mit dem Abonnement insight.benachrichtigung geht die Mail erst aus dem Worker raus (#529)
+        messages.success(request, f"Erinnerung an {count} Ratsmitglied(er) angefordert – sie geht per E-Mail raus.")
 
 
 # =============================================================================

@@ -15,12 +15,17 @@ import re
 from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any
+from unittest.mock import patch
 
 import pytest
+from django.contrib.auth import get_user_model
 from django.core import mail
+from django.db import OperationalError
 from django.db.models import Max
 from django.test import Client
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from prometheus_client import REGISTRY
 
 from apps.common.mail.ereignisse import AdresseUnlesbarError
@@ -491,3 +496,126 @@ def test_kontaktformular_mit_aktiv_reiht_nur_die_kennung_ein(settings: Any, monk
     anfrage = ContactRequest.objects.get()
     assert eingereiht == [(f"kontakt:{anfrage.pk}", str(anfrage.pk), True)]
     assert mail.outbox == []
+
+
+# -- Nacharbeit zur Prüfung (#1818) -------------------------------------------------------------------------------
+
+#: Versand ohne Postausgang im Test; scheitert er, verhält sich der Mail-Dienst wie bei einem Fehler im Postausgang
+POSTAUSGANG = "apps.common.mail.delivery.deliver"
+
+
+def _bezug(fall: str, welt: dict[str, Any], beschluss: SessionAgendaItem) -> tuple[str, dict[str, Any]]:
+    """Ereignistyp und Nutzlast eines Auftrags, der eine Mail versendet."""
+    if fall == "ratsfrage":
+        frage = _frage(welt, status="unverified")
+        return benachrichtigung.FRAGE_EINGEREICHT, {"question": str(frage.pk)}
+    if fall == "abo":
+        abonnent, _ = abos.eintragen("abo@example.org", welt["body"], abos.Wunsch(stichwort="Radweg"))
+        return benachrichtigung.ABO_BESTAETIGUNG, {"subscriber": str(abonnent.pk)}
+    abo, _ = decision_tracking.abo_eintragen(beschluss, "abo@example.org")
+    if fall == "beschluss_abo":
+        return benachrichtigung.BESCHLUSS_ABO_BESTAETIGUNG, {"decision_subscription": str(abo.pk)}
+    decision_tracking.abo_bestaetigen(abo)
+    return benachrichtigung.BESCHLUSS_STAND, {"agenda_item": str(beschluss.pk), "status_changed": True}
+
+
+@pytest.mark.parametrize("fall", ["ratsfrage", "abo", "beschluss_abo", "beschluss_stand"])
+def test_versandfehler_im_auftrag_wiederholt_den_auftrag_statt_die_mail_zu_verlieren(
+    settings: Any,
+    leeres_register: dict[str, Subscriber],
+    welt: dict[str, Any],
+    beschluss: SessionAgendaItem,
+    fall: str,
+) -> None:
+    """
+    Scheitert das Anlegen im Postausgang, endet der Auftrag mit dem Fehler (der Runner wiederholt ihn), statt als
+    erledigt zu gelten. Seine Transaktion nimmt alles zurück, auch den neu ausgestellten Link einer Ratsfrage.
+    """
+    _abonnement(settings)
+    typ, nutzlast = _bezug(fall, welt, beschluss)
+    vorher = dict(PublicQuestion.objects.values_list("pk", "verification_token"))
+    mail.outbox.clear()
+
+    with patch(POSTAUSGANG, side_effect=OperationalError("Postausgang")), pytest.raises(OperationalError):
+        benachrichtigung_abonnement.benachrichtigung_versenden.call(typ, "e1", nutzlast, "")
+    assert dict(PublicQuestion.objects.values_list("pk", "verification_token")) == vorher
+    assert mail.outbox == []
+
+    # Die Wiederholung versendet
+    assert benachrichtigung_abonnement.benachrichtigung_versenden.call(typ, "e1", nutzlast, "")
+    assert len(mail.outbox) == 1
+
+
+def test_versandfehler_aus_der_anfrage_bleiben_im_protokoll(welt: dict[str, Any], beschluss: SessionAgendaItem) -> None:
+    """Ohne Idempotenzschlüssel (aus der Anfrage) wie bisher: ``False`` statt einer Ausnahme."""
+    frage = _frage(welt, status="unverified")
+    abonnent, _ = abos.eintragen("abo@example.org", welt["body"], abos.Wunsch(stichwort="Radweg"))
+    abo, _ = decision_tracking.abo_eintragen(beschluss, "beschluss@example.org")
+    with patch(POSTAUSGANG, side_effect=OperationalError("Postausgang")):
+        assert question_service.send_verification_email(frage) is False
+        assert abos.bestaetigung_senden(abonnent) is False
+        assert decision_tracking.bestaetigung_senden(abo) is False
+
+
+def test_versandfehler_im_kontaktauftrag_wiederholt_ihn(settings: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    settings.INSIGHT_NOTIFICATION_SUBSCRIPTION = "aktiv"
+    monkeypatch.setattr("apps.events.tasks_backend.enqueue_once", lambda *args: None)
+    assert _kontakt(Client()).status_code == 201
+    anfrage = ContactRequest.objects.get()
+    mail.outbox.clear()
+    with patch(POSTAUSGANG, side_effect=OperationalError("Postausgang")), pytest.raises(OperationalError):
+        kontakt.kontakt_mails_versenden.call(str(anfrage.pk), True)
+    anfrage.refresh_from_db()
+    assert not anfrage.notification_sent and not anfrage.confirmation_sent
+
+    assert kontakt.kontakt_mails_versenden.call(str(anfrage.pk), True)
+    anfrage.refresh_from_db()
+    assert anfrage.notification_sent and anfrage.confirmation_sent
+    assert len(mail.outbox) == 2
+
+
+def test_erinnerung_entfaellt_wenn_der_taegliche_lauf_vor_dem_auftrag_erinnert(
+    settings: Any, leeres_register: dict[str, Subscriber], welt: dict[str, Any]
+) -> None:
+    """Täglicher Lauf zwischen Anforderung und Auftrag: genau eine Erinnerung, nicht zwei."""
+    spec = _abonnement(settings)
+    frage = _frage(welt, status="pending")
+    assert question_service.publish_question(frage)
+    _zustellen(spec)
+    PublicQuestion.objects.filter(pk=frage.pk).update(published_at=timezone.now() - timedelta(days=20))
+    frage.refresh_from_db()
+    mail.outbox.clear()
+
+    assert question_service.erinnern(frage)
+    assert "reminder_sent_at" not in _ereignis(benachrichtigung.ERINNERUNG).payload
+    assert question_service.send_due_reminders() == 1
+    assert len(_an(RATSMITGLIED)) == 1
+    assert _zustellen(spec) == 1
+    assert len(_an(RATSMITGLIED)) == 1, "keine zweite Erinnerung aus dem Auftrag"
+
+    # Fordert die Moderation danach erneut an, geht sie raus: Das Ereignis nennt die letzte Erinnerung
+    frage.refresh_from_db()
+    assert question_service.erinnern(frage)
+    zuletzt = Event.objects.filter(type=benachrichtigung.ERINNERUNG).order_by("id").last()
+    assert zuletzt is not None
+    assert parse_datetime(zuletzt.payload["reminder_sent_at"]) == frage.reminder_sent_at
+    assert _zustellen(spec) == 1
+    assert len(_an(RATSMITGLIED)) == 2
+
+
+def test_admin_meldet_die_erinnerung_als_angefordert(
+    settings: Any, leeres_register: dict[str, Subscriber], welt: dict[str, Any]
+) -> None:
+    """Mit dem Abonnement geht die Mail erst aus dem Worker: Der Admin meldet sie angefordert, nicht gesendet."""
+    _abonnement(settings)
+    frage = _frage(welt, status="pending")
+    assert question_service.publish_question(frage)
+    nutzer = get_user_model()(email="admin@example.org", is_staff=True, is_superuser=True, is_active=True)
+    nutzer.set_password("geheim-123")
+    nutzer.save()
+    admin = Client()
+    admin.force_login(nutzer)
+
+    url = reverse("admin:insight_core_publicquestion_changelist")
+    antwort = admin.post(url, {"action": "send_reminders", "_selected_action": [str(frage.pk)]}, follow=True)
+    assert "Erinnerung an 1 Ratsmitglied(er) angefordert" in antwort.content.decode()
