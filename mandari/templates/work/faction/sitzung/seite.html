@@ -24,7 +24,9 @@ Editor-Bundle frontend/editor/index.ts.
      @keydown.window="taste($event)" @keydown.escape.window="schliessen()">
     {% include "work/faction/sitzung/_kopf.html" %}
     <div class="fs-flaeche">
-        <nav class="fs-tl" id="fs-tagesordnung" aria-label="Tagesordnung" :class="{ 'offen': tagesordnungOffen }">
+        {# Echtzeit (Issue #1821): neue, verschobene und besprochene TOPs anderer erscheinen ohne Neuladen #}
+        <nav class="fs-tl" id="fs-tagesordnung" aria-label="Tagesordnung" :class="{ 'offen': tagesordnungOffen }"
+             data-echtzeit="fraktionssitzung.{{ meeting.pk }}" data-echtzeit-url="{{ sitzung_urls.tagesordnung }}" data-echtzeit-swap="innerHTML">
             {% include "work/faction/sitzung/_tagesordnung.html" %}
         </nav>
         {% if item %}

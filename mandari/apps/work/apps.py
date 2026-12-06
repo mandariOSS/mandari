@@ -66,6 +66,11 @@ class WorkConfig(AppConfig):
 
         suche_ereignisse.register()
 
+        # Echtzeit-Aktualisierung (Issue #1821): Themen, ihre Prüfung und die Modelle, die Änderungen melden
+        from apps.work import echtzeit
+
+        echtzeit.register()
+
         # Sichtschutz für Nichtöffentliches: jede Anmeldung beginnt verdeckt (Issue #1201)
         from apps.work import sichtschutz
 

@@ -32,7 +32,8 @@ Die bisherige Seite bleibt unter ?ansicht=bisher (work/faction/detail.html).
      @open-add-attendee.window="showAddAttendeeModal = true"
      @open-item-panel.window="openItemPanel($event.detail.id)"
      @close-item-panel.window="closePanel()">
-    {% include "work/faction/neu/_vb_kopf.html" %}
+    {# Echtzeit (Issue #1821): nach dem Versand Kopf und Spalten live (Zu- und Absagen, Vorschläge, Tagesordnung); die Planung nicht, dort bearbeitet die Verwaltung selbst #}
+    {% if modus == "planung" %}{% include "work/faction/neu/_vb_kopf.html" %}{% else %}{% include "work/faction/neu/_vb_kopf.html" with echtzeit_live=True %}{% endif %}
 
     <div class="fs-r-zwei">
         {% if modus == "planung" %}
@@ -63,21 +64,21 @@ Die bisherige Seite bleibt unter ?ansicht=bisher (work/faction/detail.html).
             {% include "work/faction/neu/_vb_neben_planung.html" %}
         </c-work.neben>
         {% elif modus == "einladung" %}
-        <section class="fs-spalte" aria-labelledby="rm-h">
+        <section class="fs-spalte" aria-labelledby="rm-h" id="fs-vb-haupt" data-echtzeit="fraktionssitzung.{{ meeting.pk }}" data-echtzeit-seite="1">
             {% include "work/faction/neu/_vb_hinweise.html" %}
             {# Auch nach dem Versand gehen Vorschläge ein, und vor dem Versand offene müssen hier auffallen (Issue #1160) #}
             {% include "work/faction/neu/_vb_vorschlaege.html" %}
             {% include "work/faction/neu/_vb_einladung.html" %}
         </section>
-        <c-work.neben label="Tagesordnung">
+        <c-work.neben label="Tagesordnung" id="fs-vb-neben" data-echtzeit="fraktionssitzung.{{ meeting.pk }}" data-echtzeit-seite="1">
             {% include "work/faction/neu/_vb_neben_einladung.html" %}
         </c-work.neben>
         {% else %}
-        <section class="fs-spalte fs-lesespalte" aria-labelledby="antwort-h">
+        <section class="fs-spalte fs-lesespalte" aria-labelledby="antwort-h" id="fs-vb-haupt" data-echtzeit="fraktionssitzung.{{ meeting.pk }}" data-echtzeit-seite="1">
             {% include "work/faction/neu/_vb_hinweise.html" %}
             {% include "work/faction/neu/_vb_lesen.html" %}
         </section>
-        <c-work.neben label="Teilnehmende und Unterlagen">
+        <c-work.neben label="Teilnehmende und Unterlagen" id="fs-vb-neben" data-echtzeit="fraktionssitzung.{{ meeting.pk }}" data-echtzeit-seite="1">
             {% include "work/faction/neu/_vb_neben_lesen.html" %}
         </c-work.neben>
         {% endif %}

@@ -203,6 +203,8 @@ MIDDLEWARE = [
     "apps.common.csp.AdminCspMiddleware",
     # Request-Kennung (X-Request-ID) für Logs und Fehlerkorrelation, siehe apps/common/observability.py
     "apps.common.observability.RequestIdMiddleware",
+    # Echtzeit (Issue #1821): Hinweise „Thema geändert“ einer Anfrage sammeln und nach der Antwort einmal senden
+    "apps.common.echtzeit.EchtzeitMiddleware",
     # Database error handler - shows maintenance page on DB connection issues
     "apps.common.middleware.DatabaseErrorMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",

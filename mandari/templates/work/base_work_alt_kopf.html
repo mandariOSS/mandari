@@ -38,7 +38,7 @@
 
         <!-- Notifications -->
         {# Komponente workGlocke wie im neuen Rahmen (frontend/alpine/work-rahmen.ts) #}
-        <div x-data="workGlocke" class="relative"
+        <div x-data="workGlocke" class="relative" data-echtzeit="ich.benachrichtigungen"
              data-zahl-url="{% url 'work:notification_count' org_slug=organization.slug %}"
              data-liste-url="{% url 'work:notifications_partial' org_slug=organization.slug %}"
              data-gelesen-url="{% url 'work:notifications_mark_all_read' org_slug=organization.slug %}">
