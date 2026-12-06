@@ -219,11 +219,12 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["motions"] = page_obj
         context["paginator"] = paginator
 
-        # Kinder der Seite laden und gruppiert anhängen. Im geöffneten Ordner (Issue #1820) nur die Änderungsanträge,
-        # die im Ordner liegen, mit Unterordnern im ganzen Teilbaum; ohne Ordner alle sichtbaren
+        # Kinder der Seite laden und gruppiert anhängen. Im geöffneten Ordner der neuen Ansicht (Issue #1820) ohne die
+        # Änderungsanträge, die selbst in einem anderen Ordner liegen; ohne eigenen Ordner gehören sie zu ihrem
+        # Hauptantrag. Die bisherige Ansicht zeigt wie vorher alle sichtbaren.
         kinder = visible.filter(parent_motion__in=list(page_obj))
-        if subtree_ids is not None:
-            kinder = kinder.filter(folder_id__in=subtree_ids)
+        if subtree_ids is not None and self.neue_ansicht():
+            kinder = kinder.filter(Q(folder_id__in=subtree_ids) | Q(folder__isnull=True))
         amendments = list(kinder.select_related(*related).prefetch_related(*prefetches).order_by("-updated_at"))
         amendments_by_parent = {}
         for amendment in amendments:
