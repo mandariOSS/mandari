@@ -1,7 +1,8 @@
 {% comment %}
 Ähnliche Vorgänge (Issue #1694, insight_core/services/aehnliche_vorgaenge.py): inhaltlich verwandte Vorgänge derselben
-Kommune aus der Suche nach Bedeutung, ähnlichster zuerst. Titel ohne Hausnummer wie überall im Bürgerportal (#1269).
-Kontext: aehnliche_vorgaenge.
+Kommune aus der Suche nach Bedeutung, ähnlichster zuerst, danach ähnliche Tagesordnungspunkte ohne Vorlage (Berichte,
+Anfragen) mit Sprung zum Punkt in seiner Sitzung. Titel ohne Hausnummer wie überall im Bürgerportal (#1269).
+Kontext: aehnliche_vorgaenge, aehnliche_punkte.
 {% endcomment %}
 <section aria-labelledby="aehnliche-titel" class="mt-12">
     <h2 id="aehnliche-titel" class="abschnitt-titel">Ähnliche Vorgänge</h2>
@@ -10,6 +11,12 @@ Kontext: aehnliche_vorgaenge.
         <li class="wrap-break-word">
             <c-ui.textlink href="{% url 'insight_core:insight:paper_detail' vorgang.pk %}">{{ vorgang.titel_oeffentlich|default:vorgang.reference|truncatechars:160 }}</c-ui.textlink>
             <p class="text-[0.9rem] text-gray-600 dark:text-gray-400">{{ vorgang.paper_type|default:"Vorgang" }}{% if vorgang.reference %} · {{ vorgang.reference }}{% endif %}{% if vorgang.date %} · {{ vorgang.date|date:"d.m.Y" }}{% endif %}</p>
+        </li>
+        {% endfor %}
+        {% for punkt in aehnliche_punkte %}
+        <li class="wrap-break-word" data-testid="aehnlicher-top">
+            <c-ui.textlink href="{% url 'insight_core:insight:meeting_detail' punkt.meeting_id %}#top-{{ punkt.pk }}">{% if punkt.number %}TOP {{ punkt.number }}: {% endif %}{{ punkt.titel_oeffentlich|default:"Tagesordnungspunkt"|truncatechars:160 }}</c-ui.textlink>
+            <p class="text-[0.9rem] text-gray-600 dark:text-gray-400">Tagesordnungspunkt · {{ punkt.meeting.get_display_name }}{% if punkt.meeting.start %} · {{ punkt.meeting.start|date:"d.m.Y" }}{% endif %}</p>
         </li>
         {% endfor %}
     </ul>

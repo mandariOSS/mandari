@@ -298,7 +298,10 @@ class PaperDetailView(DetailView):
         # Inhaltlich verwandte Vorgänge aus der Suche nach Bedeutung (Issue #1694); leer, solange sie aus ist
         from ..services import aehnliche_vorgaenge
 
-        context["aehnliche_vorgaenge"] = aehnliche_vorgaenge.fuer_vorgang(paper)
+        aehnliche = aehnliche_vorgaenge.fuer_vorgang(paper)
+        context["aehnliche_vorgaenge"] = aehnliche.vorgaenge
+        # Ähnliche Tagesordnungspunkte ohne Vorlage (Berichte, Anfragen), mit Sprung zum Punkt in seiner Sitzung
+        context["aehnliche_punkte"] = aehnliche.tagesordnungspunkte
         return context
 
 
