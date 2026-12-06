@@ -1,0 +1,18 @@
+{% comment %}
+Freigaben an andere Organisationen im Dialog „Teilen“ (Issue #1820, Freigaben aus #582): Empfänger, Stufe und Ablauf,
+sonst ein Satz, was diese Freigabe ist. Angelegt und entzogen wird auf der eigenen Seite (organisationen_url).
+Kontext: organisationen (organisationsfreigaben.ausgehende), motion (nur im Dialog eines Dokuments)
+{% endcomment %}
+<h3 class="mt-5 text-sm font-semibold text-gray-900 dark:text-white">Andere Organisationen</h3>
+{% if organisationen %}
+<ul class="mt-1 divide-y divide-gray-200 dark:divide-gray-800" data-testid="teilen-organisationen">
+    {% for freigabe in organisationen %}
+    <li class="flex items-center justify-between gap-3 py-2">
+        <p class="text-sm text-gray-900 dark:text-white">{{ freigabe.empfaenger_name }}</p>
+        <span class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ freigabe.get_level_display }}{% if freigabe.expires_at %}, bis {{ freigabe.expires_at|date:"d.m.Y" }}{% endif %}</span>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="mt-1 text-[0.8125rem] text-gray-600 dark:text-gray-400">Fraktionen Ihrer Partei, einzelne Personen dort oder eine Koalition lesen, kommentieren oder bearbeiten mit; Eigentum und Verwaltung bleiben bei Ihnen.{% if motion.visibility == "private" %} Private Dokumente gehen nicht nach außen.{% endif %}</p>
+{% endif %}

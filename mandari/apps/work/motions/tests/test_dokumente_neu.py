@@ -139,6 +139,8 @@ def _vorlagen(antwort: Any) -> set[str]:
 #: Aufrufe in Alpine-Ausdrücken, die keine Funktion der Seite sind
 _KEINE_AKTION = {"if", "confirm", "submit", "trim", "includes", "toLowerCase", "toString", "preventDefault"}
 _AUFRUF = re.compile(r"([A-Za-z_$][\w$]*)\s*\(")
+#: Menüpunkte rufen Methoden der Seite über das Menü auf (``dann('methode', …)``, csp-helfer ``menue``)
+_MENUE_AUFRUF = re.compile(r"\b(?:dann|umschaltenUnd)\(\s*'([A-Za-z_$][\w$]*)'")
 
 
 class _Funktionen(HTMLParser):
@@ -174,6 +176,7 @@ class _Funktionen(HTMLParser):
         for name, wert in a.items():
             if name.startswith(("@", "x-on:")) or name in ("x-init",):
                 self.aufrufe |= {f for f in _AUFRUF.findall(wert) if f not in _KEINE_AKTION}
+                self.aufrufe |= set(_MENUE_AUFRUF.findall(wert))
         if "x-data" in a and re.fullmatch(r"[A-Za-z_]\w*", a["x-data"].strip()):
             self.komponenten.add(a["x-data"].strip())
         if tag == "script" and a.get("type") == "application/json" and a.get("id"):
@@ -227,6 +230,11 @@ AUSNAHMEN: dict[str, set[str]] = {
         "modell:herunterladen",
         "modell:shareVisibility",
         "form:post:alpine:'/work/fraktion-test/documents/' + shareMotionId + '/share/update/'",
+        # Verschieben läuft über den Dialog „Verschieben nach“ und Ziehen auf einen Ordner (Issue #1820):
+        # documentManager.verschiebenAusfuehren bzw. das Ablegen rufen moveDocuments selbst auf, die Auswahlliste der
+        # Leiste (bulkTargetFolder) ersetzt der Dialog.
+        "moveDocuments",
+        "modell:bulkTargetFolder",
     },
 }
 
@@ -270,7 +278,9 @@ def test_gleichstand_liste(
 ) -> None:
     client = client_for(autorin.user)
     alt, neu = _gleichstand(client, _url("documents", org), "documents")
-    assert {"openFolderCreate", "openFolderEdit", "moveDocuments", "setViewMode", "toggleFolderPanel"} <= neu.aufrufe
+    assert {"openFolderCreate", "openFolderEdit", "setViewMode", "toggleFolderPanel"} <= neu.aufrufe
+    # Wie in einem Cloud-Speicher (Issue #1820): Verschieben, Papierkorb und Teilen aus Menü und Auswahl
+    assert {"verschiebenOeffnen", "verschiebenAusfuehren", "inDenPapierkorb"} <= neu.aufrufe
     _gleichstand(client, f"{_url('documents', org)}?ordner={ordner.id}&status=internal_review&q=Spiel", "documents")
 
 

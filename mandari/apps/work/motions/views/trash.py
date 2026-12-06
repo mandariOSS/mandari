@@ -59,7 +59,9 @@ class MotionTrashView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["active_nav"] = "documents"
 
         # Get only deleted motions
-        deleted_motions = _visible_trash(self.membership).select_related("author__user").order_by("-deleted_at")
+        deleted_motions = (
+            _visible_trash(self.membership).select_related("author__user", "folder").order_by("-deleted_at")
+        )
 
         # Search
         search = self.request.GET.get("q", "").strip()
@@ -78,6 +80,8 @@ class MotionTrashView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         # „Endgültig löschen“ nur anbieten, wo es erlaubt ist (Motion.can_delete)
         context["purgeable_ids"] = {motion.id for motion in context["motions"] if _can_purge(self.membership, motion)}
         context["trash_count"] = _visible_trash(self.membership).count()
+        # Mehrfachauswahl (Issue #1820): Wiederherstellen und endgültig Löschen verlangen „Eigene Anträge bearbeiten“
+        context["auswahl_erlaubt"] = self.membership.has_permission("motions.edit")
 
         return context
 

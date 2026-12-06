@@ -1,0 +1,11 @@
+{% comment %}
+Hülle des Dialogs „Teilen“ (Issue #1820): Den Inhalt lädt documentManager.teilenOeffnen per htmx aus
+DocumentShareDialogView bzw. FolderShareDialogView (work/motions/neu/teilen/); jede Aktion im Dialog zeichnet ihn neu.
+Nach einer Änderung (Ereignis freigabe-geaendert) lädt die Liste beim Schließen neu, damit Sichtbarkeit und Zähler
+stimmen.
+{% endcomment %}
+<c-ui.alpine-modal show="teilen.offen" size="md" labelledby="teilen-titel" schliessen="teilenSchliessen()">
+    <div id="teilen-inhalt" class="max-h-[85vh] overflow-y-auto" @freigabe-geaendert="teilen.geaendert = true" data-testid="teilen-dialog">
+        <p class="p-5 text-sm text-gray-600 dark:text-gray-400">Freigaben werden geladen …</p>
+    </div>
+</c-ui.alpine-modal>
