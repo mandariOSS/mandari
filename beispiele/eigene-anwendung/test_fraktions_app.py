@@ -68,6 +68,19 @@ class GegenDieBeschreibung(unittest.TestCase):
         schemas = self.beschreibung["components"]["schemas"]
         self.assertTrue({"kurzname", "name", "rechte"} <= set(schemas["WorkOrganisation"]["properties"]))
         self.assertTrue({"id", "titel", "faellig_am"} <= set(schemas["WorkAufgabe"]["properties"]))
+        self.assertTrue({"titel", "beginn", "ort", "abgesagt"} <= set(schemas["WorkFraktionssitzung"]["properties"]))
+        self.assertTrue({"titel", "beginn", "ganztaegig", "meine_antwort"} <= set(schemas["WorkTermin"]["properties"]))
+
+    def test_parameter_der_abfragen(self) -> None:
+        pfade = self.beschreibung["paths"]
+        for pfad, namen in (
+            ("/api/mandari/v1/work/{organisation}/aufgaben/", {"meine"}),
+            ("/api/mandari/v1/work/{organisation}/fraktionssitzungen/", {"zeitraum", "limit"}),
+            ("/api/mandari/v1/work/{organisation}/termine/", {"limit"}),
+        ):
+            with self.subTest(pfad):
+                vorhanden = {parameter["name"] for parameter in pfade[pfad]["get"]["parameters"]}
+                self.assertTrue(namen <= vorhanden, vorhanden)
 
 
 # --- nachgebildete Installation -------------------------------------------------------------------------------
@@ -124,11 +137,16 @@ class Installation(BaseHTTPRequestHandler):
         if pfad == "/oauth/userinfo/":
             return self._json(200, {"sub": "42", "name": "Paula Probe"})
         if pfad == "/api/mandari/v1/work/":
-            return self._json(
-                200, {"data": [{"kurzname": "fraktion", "name": "Fraktion Probe", "rechte": ["tasks.view"]}]}
-            )
+            rechte = ["tasks.view", "faction.view_public", "meetings.view"]
+            return self._json(200, {"data": [{"kurzname": "fraktion", "name": "Fraktion Probe", "rechte": rechte}]})
         if pfad == "/api/mandari/v1/work/fraktion/aufgaben/":
             return self._json(200, {"data": [{"id": "a1", "titel": "Antrag <lesen>", "faellig_am": None}]})
+        if pfad == "/api/mandari/v1/work/fraktion/fraktionssitzungen/":
+            sitzung = {"titel": "Sitzung <Dezember>", "beginn": "2026-12-14T18:00:00+01:00", "ort": "Rathaus"}
+            return self._json(200, {"data": [{**sitzung, "abgesagt": False}], "meta": {"total": 1}})
+        if pfad == "/api/mandari/v1/work/fraktion/termine/":
+            termin = {"titel": "Vorgespräch", "beginn": "2026-12-14T17:00:00+01:00", "meine_antwort": "zugesagt"}
+            return self._json(200, {"data": [termin], "meta": {"total": 1}})
         return self._json(404, {"detail": "Nicht gefunden"})
 
     def do_POST(self) -> None:  # noqa: N802
@@ -214,6 +232,8 @@ class Ablauf(unittest.TestCase):
         seite = app.App(self.einstellungen, self.mandari).startseite(sitzung)
         self.assertIn("Fraktion Probe", seite)
         self.assertIn("Antrag &lt;lesen&gt;", seite)
+        self.assertIn("14.12.2026 18:00: Sitzung &lt;Dezember&gt;, Rathaus", seite)
+        self.assertIn("14.12.2026 17:00: Vorgespräch (zugesagt)", seite)
         self.assertIn('action="/erledigen"', seite)
 
         self.mandari.erledigen(sitzung, "fraktion", "a1")
@@ -320,6 +340,17 @@ class IdToken(unittest.TestCase):
         erwartet = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
         self.assertEqual(challenge, erwartet)
         self.assertGreaterEqual(len(verifier), 43)
+
+
+class Zeiten(unittest.TestCase):
+    def test_ortszeit_wie_geliefert(self) -> None:
+        self.assertEqual(app._zeit("2026-12-14T18:00:00+01:00"), "14.12.2026 18:00")
+
+    def test_ganztaegig_ohne_uhrzeit(self) -> None:
+        self.assertEqual(app._zeit("2026-12-14T00:00:00+01:00", ganztaegig=True), "14.12.2026 (ganztägig)")
+
+    def test_unlesbar_bleibt_wie_geliefert(self) -> None:
+        self.assertEqual(app._zeit("morgen"), "morgen")
 
 
 if __name__ == "__main__":

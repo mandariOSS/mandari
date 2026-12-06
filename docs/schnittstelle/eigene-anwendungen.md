@@ -1,6 +1,6 @@
 # Eigene Anwendungen: Oberflächen und Dienste auf der Schnittstelle von mandari
 
-Stand: 2026-12-02 (Issue #1591, Teil von Epic #493). Vorbereitet für docs.mandari.de unter
+Stand: 2026-12-05 (Issue #1591, Teil von Epic #493). Vorbereitet für docs.mandari.de unter
 `schnittstelle/eigene-anwendungen/`. Grundlage sind das ADR
 [Eine Schnittstelle: API-first](../adr/20261105-eine-schnittstelle-api-first.md) und die Anleitung
 [Anmeldung für Anwendungen](anmeldung.md).
@@ -62,7 +62,7 @@ Zustimmungsseite gibt es nur beim Betreiber.
 | `session:lesen` | Session lesen, soweit die Person es darf, auch Anträge; nie Nichtöffentliches | ja | nein |
 | `sitzung:schreiben` | Befehle von Session im Namen der Person (`/api/mandari/v1/session/<mandant>/befehle/…`); Anmeldung mit zweitem Faktor, höchstens 7 Tage danach | ja | nein |
 | `einreichung:schreiben` | Profil Einreichung: einreichen, zurücknehmen, zur Ladung zurückmelden | ja | ja |
-| `work:lesen` | Abfragen von Work: Organisationen der Person mit Rollen und Rechten, Aufgaben, die sie sehen darf; nie Nichtöffentliches | nein | ja |
+| `work:lesen` | Abfragen von Work: Organisationen der Person mit Rollen und Rechten, Aufgaben, Anträge und Anfragen, Fraktionssitzungen mit Tagesordnung und Termine, soweit sie sie sehen darf; nie Nichtöffentliches | nein | ja |
 | `work:schreiben` | Befehle von Work im Namen der Person (`/api/mandari/v1/work/<organisation>/befehle/…`); Anmeldung mit zweitem Faktor, höchstens 7 Tage danach. Zum Lesen braucht es zusätzlich `work:lesen` | nein | ja |
 
 Regeln:
@@ -79,7 +79,7 @@ Regeln:
 - **Work:** Jeder Befehl von Work verlangt `work:schreiben`; ein Token nur mit `work:lesen` bekommt an jedem Befehl 403
   `insufficient_scope`. Die Abfragen verlangen `work:lesen`; eine Anwendung, die auch schreibt, fordert beide an. Befehle, die Zugänge, Rollen,
   Einladungen oder die Sicherheit des Kontos ändern, nimmt Work nie von einer Anwendung an, nur von der Person selbst
-  (403). Weitere Abfragen (Anträge, Fraktionssitzungen, Termine) folgen mit der Abfrage-Schicht der Befehlsschicht.
+  (403).
 - `sitzung:lesen` ist etwas anderes als `session:lesen`: der Scope gebundener Dienste für Nichtöffentliches (#565),
   den es nur beim Betreiber gibt.
 
@@ -152,17 +152,69 @@ Der Einstieg `GET /api/` nennt alle Bereiche, `GET /api/openapi.json` beschreibt
 | Befehle von Session | `POST /api/mandari/v1/session/<mandant>/befehle/<befehl>/v<version>` | `sitzung:schreiben` |
 | Work: meine Organisationen | `GET /api/mandari/v1/work/` | `work:lesen` |
 | Work: Aufgaben | `GET /api/mandari/v1/work/<organisation>/aufgaben/` (`meine`, `erledigte`, `limit`, `offset`) | `work:lesen` |
+| Work: Anträge und Anfragen | `GET /api/mandari/v1/work/<organisation>/antraege/` (`status`, `meine`, `limit`, `offset`), `…/antraege/<id>/` mit Inhalt | `work:lesen` |
+| Work: Fraktionssitzungen | `GET /api/mandari/v1/work/<organisation>/fraktionssitzungen/` (`zeitraum`, `status`, `limit`, `offset`), `…/fraktionssitzungen/<id>/` mit Tagesordnung | `work:lesen` |
+| Work: Termine | `GET /api/mandari/v1/work/<organisation>/termine/` (`von`, `bis`, `limit`, `offset`), `…/termine/<id>/` | `work:lesen` |
 | Befehle von Work | `POST /api/mandari/v1/work/<organisation>/befehle/<befehl>/v<version>` | `work:schreiben` |
 
 `<organisation>` ist der Kurzname wie in `/work/<kurzname>/`; `GET /api/mandari/v1/work/` nennt ihn je Organisation
-zusammen mit den Rechten der Person und den Adressen von Befehlen und Aufgaben. Eine Anwendung einer Fraktion sieht
-dort nur ihre eigene Organisation.
+zusammen mit den Rechten der Person und den Adressen von Befehlen, Aufgaben, Anträgen, Fraktionssitzungen und Terminen.
+Eine Anwendung einer Fraktion sieht dort nur ihre eigene Organisation.
 
 ```bash
 curl -H 'Authorization: Bearer mandari_at_…' https://mandari.example.org/api/mandari/v1/work/
-curl -H 'Authorization: Bearer mandari_at_…'   'https://mandari.example.org/api/mandari/v1/work/fraktion-musterstadt/aufgaben/?meine=true'
-curl -X POST -H 'Authorization: Bearer mandari_at_…' -H 'Content-Type: application/json'   -H 'Idempotency-Key: 0f3c4a1e-2b5d-4c6e-8f70-9a1b2c3d4e5f' -d '{"task": "<kennung der aufgabe>"}'   https://mandari.example.org/api/mandari/v1/work/fraktion-musterstadt/befehle/work.task.toggle_completion/v1
+curl -H 'Authorization: Bearer mandari_at_…' \
+  'https://mandari.example.org/api/mandari/v1/work/fraktion-musterstadt/aufgaben/?meine=true'
+curl -X POST -H 'Authorization: Bearer mandari_at_…' -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: 0f3c4a1e-2b5d-4c6e-8f70-9a1b2c3d4e5f' -d '{"task": "<kennung der aufgabe>"}' \
+  https://mandari.example.org/api/mandari/v1/work/fraktion-musterstadt/befehle/work.task.toggle_completion/v1
 ```
+
+### Was die Abfragen von Work liefern
+
+Jede Abfrage prüft bei jedem Aufruf die Rechte der Person wie die Seite in Work. Fehlt das Recht, antwortet sie mit 403;
+einen Eintrag, den es nicht gibt oder den die Person nicht sehen darf, mit 404. Gäste sehen nur ihre Organisationen.
+
+| Abfrage | Recht in Work | Was sie zeigt | Was nie |
+|---|---|---|---|
+| Aufgaben | Aufgaben anzeigen | eigene, zugewiesene, geteilte und organisationsweite Aufgaben | Aufgaben aus nichtöffentlichen TOPs und Protokolleinträgen |
+| Anträge und Anfragen | Anträge anzeigen | Dokumente wie in der Dokumentenliste (eigene, organisationsweite, freigegebene; Entwürfe anderer nur mit „Entwürfe anzeigen“); der Einzelabruf mit Inhalt als HTML des Editors | Papierkorb, Ordner „Nichtöffentliche Vorgänge“ (auch nicht für Vereidigte), Kommentare |
+| Fraktionssitzungen | Öffentlichen Teil der Fraktionssitzung anzeigen | Sitzungen, die die Person sehen darf (Sitzungsarten „nur Teilnehmende“ nur für sie); der Einzelabruf mit Beschreibung, Link zur Videokonferenz und Tagesordnung | nichtöffentliche TOPs (auch nicht als Platzhalter), TOPs zu nichtöffentlichen TOPs des RIS, Vorschläge, Notizen, Protokoll, Beschlüsse, Anwesenheit |
+| Termine | Öffentliche Sitzungen anzeigen (wie der Kalender) | eigene Termine der Organisation, die die Person sieht, mit ihrer Antwort auf die Einladung | private Termine anderer, die verknüpfte Fraktionssitzung, wenn die Person sie nicht sehen darf |
+
+Inhalte, die die Organisation auf dem Server verschlüsselt, liefert die Schnittstelle entschlüsselt wie die Oberfläche.
+Ende-zu-Ende verschlüsselte Inhalte (Kommentare) kann der Server nicht lesen; sie gehören zu keiner Abfrage.
+
+```bash
+curl -H 'Authorization: Bearer mandari_at_…' \
+  'https://mandari.example.org/api/mandari/v1/work/fraktion-musterstadt/fraktionssitzungen/?zeitraum=kommende&limit=5'
+```
+
+```json
+{
+  "data": [
+    {
+      "id": "6f1c0f7e-3b0a-4d62-9a52-0c3f1f8e2a10",
+      "adresse": "https://mandari.example.org/api/mandari/v1/work/fraktion-musterstadt/fraktionssitzungen/6f1c0f7e-3b0a-4d62-9a52-0c3f1f8e2a10/",
+      "titel": "Fraktionssitzung",
+      "nummer": 42,
+      "art": "Fraktionssitzung",
+      "status": "invited",
+      "beginn": "2026-12-14T18:00:00+01:00",
+      "ende": "2026-12-14T20:00:00+01:00",
+      "ort": "Rathaus, Raum 101",
+      "online": false,
+      "abgesagt": false,
+      "absagegrund": "",
+      "protokoll_genehmigt": false
+    }
+  ],
+  "meta": {"total": 1, "limit": 5, "offset": 0}
+}
+```
+
+Der Einzelabruf (`adresse`) ergänzt `beschreibung`, `videolink` und `tagesordnung`: je TOP `id`, `nummer`, `titel`,
+`beschreibung` und die öffentlichen `unterpunkte`.
 
 ### Befehle (schreibende Aufrufe)
 
@@ -184,7 +236,8 @@ curl -X POST -H 'Authorization: Bearer mandari_at_…' \
 
 ### Listen und Seiten
 
-Listen kommen in Seiten wie in OParl (`data`, `pagination`, `links`) oder mit `limit` und `offset` (Session-API v1).
+Listen kommen in Seiten wie in OParl (`data`, `pagination`, `links`) oder mit `limit` und `offset` (Session-API v1 und
+Abfragen von Work, dort mit `meta` aus `total`, `limit` und `offset`).
 Eine Anwendung bekommt höchstens so viele Einträge je Seite, wie ihre Grenze erlaubt (Standard 100).
 
 ## 5. Fehler
