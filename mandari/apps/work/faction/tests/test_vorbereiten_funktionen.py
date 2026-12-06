@@ -814,16 +814,143 @@ def test_ris_uebernehmen_als_unterpunkte_ohne_dubletten(
 def test_ris_vorlage_zuerst_dann_ratspunkt_ergaenzt_den_bezug(
     welt: dict[str, Any], client_for: Any, ris: dict[str, Any]
 ) -> None:
-    meeting = welt["meeting"]
+    meeting, punkt = welt["meeting"], ris["punkte"]["2"]
     _importieren(welt, client_for, "vorsitz", vorlage=[ris["vorlage"]])
     item = FactionAgendaItem.objects.get(meeting=meeting, related_papers=ris["vorlage"])
     assert item.related_agenda_item_id is None
-    antwort = _importieren(welt, client_for, "vorsitz", punkt=[ris["punkte"]["2"]])
+    # Im Dialog bleibt der Ratspunkt wählbar, mit Hinweis auf den vorhandenen TOP
+    inhalt = _html(_auswahl(welt, client_for))
+    assert f'name="wahl" value="t:{punkt.pk}"' in inhalt and "data-nachtrag" in inhalt
+    assert f"schon TOP {item.number}, der Import verknüpft ihn mit diesem Punkt" in inhalt
+    antwort = _importieren(welt, client_for, "vorsitz", punkt=[punkt], vorlage=[ris["offen"]])
     assert antwort.status_code == 200
-    assert _toast(antwort).endswith("Ihr Bezug zur Ratssitzung ist ergänzt.")
+    assert _toast(antwort) == (
+        "1 TOP in die Tagesordnung importiert. Ein vorhandener TOP ist jetzt mit seinem Ratspunkt verknüpft."
+    )
     item.refresh_from_db()
-    assert item.related_agenda_item_id == ris["punkte"]["2"].pk
+    assert item.related_agenda_item_id == punkt.pk
     assert FactionAgendaItem.objects.filter(meeting=meeting, related_papers=ris["vorlage"]).count() == 1
+    assert f"schon importiert als TOP {item.number}" in _html(_auswahl(welt, client_for))
+
+
+def test_ris_nichtoeffentlicher_ratspunkt_nicht_an_oeffentlichen_top(
+    welt: dict[str, Any], client_for: Any, ris: dict[str, Any]
+) -> None:
+    """Steht die Vorlage eines nichtöffentlichen Ratspunkts öffentlich da, entsteht ein nichtöffentlicher TOP."""
+    meeting, noe = welt["meeting"], ris["punkte"]["3"]
+    hafen = OParlPaper.objects.create(
+        external_id="https://ris.example.org/paper/3", body=ris["rat"].body, name="Hafen", reference="A/2026/030"
+    )
+    OParlConsultation.objects.create(
+        external_id="https://ris.example.org/consultation/3",
+        body=ris["rat"].body,
+        paper=hafen,
+        meeting_external_id=ris["rat"].external_id,
+        agenda_item_external_id=noe.external_id,
+    )
+    _importieren(welt, client_for, "vorsitz", vorlage=[hafen])
+    oeffentlich = FactionAgendaItem.objects.get(meeting=meeting, related_papers=hafen)
+    assert oeffentlich.visibility == "public"
+    inhalt = _html(_auswahl(welt, client_for))
+    assert f'name="wahl" value="t:{noe.pk}"' in inhalt and "der Import verknüpft ihn" not in inhalt
+
+    antwort = _importieren(welt, client_for, "vorsitz", punkt=[noe])
+    assert antwort.status_code == 200
+    assert _toast(antwort) == "1 TOP in die Tagesordnung importiert."
+    oeffentlich.refresh_from_db()
+    assert oeffentlich.related_agenda_item_id is None
+    intern = FactionAgendaItem.objects.get(meeting=meeting, related_agenda_item=noe)
+    assert intern.visibility == "internal" and intern.pk != oeffentlich.pk
+    # Danach steht der Punkt als importiert da, keine weitere Dublette
+    _importieren(welt, client_for, "vorsitz", punkt=[noe])
+    assert FactionAgendaItem.objects.filter(meeting=meeting, related_agenda_item=noe).count() == 1
+
+
+def test_ris_aenderungsantrag_zur_vorlage_der_zeile(welt: dict[str, Any], client_for: Any, ris: dict[str, Any]) -> None:
+    """Ein Punkt mit zwei Vorlagen: eine Zeile mit beiden Nummern, der Entwurf gilt der gewählten Vorlage."""
+    from apps.work.motions.models import Motion
+
+    punkt = ris["punkte"]["2"]
+    satzung = OParlPaper.objects.create(
+        external_id="https://ris.example.org/paper/4",
+        body=ris["rat"].body,
+        name="Satzung Jugendbeirat",
+        reference="A/2026/012",
+    )
+    OParlConsultation.objects.create(
+        external_id="https://ris.example.org/consultation/4",
+        body=ris["rat"].body,
+        paper=satzung,
+        meeting_external_id=ris["rat"].external_id,
+        agenda_item_external_id=punkt.external_id,
+    )
+    gremien = _html(_auswahl(welt, client_for, ansicht="gremium"))
+    assert gremien.count(f'data-schluessel="t:{punkt.pk}"') == 1
+    assert "A/2026/011, A/2026/012" in gremien or "A/2026/012, A/2026/011" in gremien
+    # Suche nach der zweiten Vorlage: die Zeile nennt sie als Ziel des Änderungsantrags
+    treffer = _html(_auswahl(welt, client_for, ansicht="gremium", q="A/2026/012"))
+    assert f'data-schluessel="t:{punkt.pk}"' in treffer and f'data-antrag="{satzung.pk}"' in treffer
+
+    antwort = _importieren(welt, client_for, "vorsitz", punkt=[punkt], antrag=[satzung])
+    assert antwort.status_code == 200
+    assert list(Motion.objects.filter(organization=welt["org"]).values_list("parent_paper", flat=True)) == [satzung.pk]
+    item = FactionAgendaItem.objects.get(meeting=welt["meeting"], related_agenda_item=punkt)
+    assert set(item.related_papers.all()) == {ris["vorlage"], satzung}
+
+
+def test_ris_ruhende_vorlage_ohne_sitzung_gilt_nicht_als_geplant(
+    welt: dict[str, Any], client_for: Any, ris: dict[str, Any]
+) -> None:
+    """Eine alte Vorlage, deren Beratung nur das Gremium nennt, steht nicht unter „Sitzung noch offen“."""
+    body, ausschuss = ris["rat"].body, ris["ausschuss"]
+    alt = timezone.localdate() - timedelta(days=400)
+    ruhend = OParlPaper.objects.create(
+        external_id="https://ris.example.org/paper/5",
+        body=body,
+        name="Ruhender Antrag",
+        reference="A/2025/099",
+        date=alt,
+    )
+    beraten = OParlPaper.objects.create(
+        external_id="https://ris.example.org/paper/6", body=body, name="Lange Debatte", reference="A/2025/100", date=alt
+    )
+    vorige = OParlMeeting.objects.create(
+        external_id="https://ris.example.org/meeting/9",
+        body=body,
+        name="Jugendhilfeausschuss",
+        start=timezone.now() - timedelta(days=30),
+    )
+    for nr, vorlage in (("5", ruhend), ("6", beraten)):
+        OParlConsultation.objects.create(
+            external_id=f"https://ris.example.org/consultation/{nr}",
+            body=body,
+            paper=vorlage,
+            raw_json={"organization": [ausschuss.external_id]},
+        )
+    # Die alte Vorlage wurde vor einem Monat beraten: der Vorgang läuft noch
+    OParlConsultation.objects.create(
+        external_id="https://ris.example.org/consultation/6b",
+        body=body,
+        paper=beraten,
+        meeting_external_id=vorige.external_id,
+    )
+    inhalt = _html(_auswahl(welt, client_for, ansicht="gremium", gremium=str(ausschuss.pk)))
+    assert "Lange Debatte" in inhalt and "Ruhender Antrag" not in inhalt
+    treffer = _html(_auswahl(welt, client_for, ansicht="gremium", q="A/2025/099"))
+    assert "Ruhender Antrag" in treffer and "Sitzung noch offen" not in treffer
+
+
+def test_ris_ohne_suchtext_zuerst_die_naechsten_termine(
+    welt: dict[str, Any], client_for: Any, ris: dict[str, Any], monkeypatch: Any
+) -> None:
+    """Die Höchstzahl trifft die Vorlagen nach Termin und Stand, nicht nach Vorlagedatum."""
+    from hub.ris import recherche
+
+    monkeypatch.setattr(recherche, "KANDIDATEN_HOECHSTENS", 1)
+    inhalt = _html(_auswahl(welt, client_for, ansicht="gremium"))
+    assert "Jugendbeirat" in inhalt and "Kita-Ausbau Nord" not in inhalt
+    ohne = _html(_auswahl(welt, client_for, ansicht="gremium", stand="ohne"))
+    assert "Kita-Ausbau Nord" in ohne and "Jugendbeirat" not in ohne
 
 
 def test_ris_nichtoeffentlich_nur_fuer_vereidigte(

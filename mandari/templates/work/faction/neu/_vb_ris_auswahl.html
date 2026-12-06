@@ -29,7 +29,7 @@ ris_uebernehmen (antwortet mit der neuen Tagesordnung). Kontext: meeting, org_sl
             <span hidden>
                 <input type="hidden" :name="feldname(k)" :value="kennung(k)">
                 <input type="hidden" name="intern" :value="kennung(k)" :disabled="!istTeil(k, 'internal')">
-                <input type="hidden" name="antrag" :value="kennung(k)" :disabled="!mitAntrag(k)">
+                <input type="hidden" name="antrag" :value="antragKennung(k)" :disabled="!mitAntrag(k)">
             </span>
         </template>
         <p class="fs-vi-stand" aria-live="polite">

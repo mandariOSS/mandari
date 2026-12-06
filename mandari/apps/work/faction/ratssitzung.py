@@ -10,9 +10,11 @@ Ablauf:
 
 1. **Suchen und filtern** (``angebot``): Suchfeld über Titel und Vorlagennummer, dazu zwei Wege ohne Auswahlliste –
    eine anstehende Sitzung (ihre Punkte in der Reihenfolge der Tagesordnung) oder ein Gremium (seine Vorlagen, auch
-   solche, deren Beratung noch keine Sitzung nennt). Schon importierte stehen angehakt und gesperrt da.
+   solche, deren Beratung noch keine Sitzung nennt). Schon importierte stehen angehakt und gesperrt da; ein Ratspunkt,
+   dessen Vorlage schon ohne Punkt importiert ist, bleibt wählbar und ergänzt dann den Bezug des vorhandenen TOPs.
 2. **Wählen**: je Vorlage der Teil der Tagesordnung (öffentlich oder nichtöffentlich) und „Änderungsantrag
-   vorbereiten“. Die Auswahl hält die Oberfläche über Suchen und Filter hinweg fest.
+   vorbereiten“ (zu der Vorlage der Zeile, auch wenn der Punkt mehrere hat). Die Auswahl hält die Oberfläche über
+   Suchen und Filter hinweg fest.
 3. **Importieren** (``importieren``, Befehl ``work.factionmeeting.import_ris_items``): TOPs anlegen; mit
    „Änderungsantrag vorbereiten“ zusätzlich ein Entwurf „Änderungsantrag zu …“ (Bezugsvorlage gesetzt, am TOP
    verknüpft, privat) und die Aufgabe, ihn bis vor der Fraktionssitzung auszuarbeiten.
@@ -24,7 +26,8 @@ Grenzen:
   nichtöffentlichen Teil wählen nur Vereidigte und nur in Sitzungsarten, die ihn haben (Issue #1240).
 - Keine Dubletten: Ein Ratspunkt oder eine Vorlage, die schon als TOP dieser Sitzung steht (auch als offener
   Vorschlag), wird nicht noch einmal angelegt, auch nicht bei gleichzeitigem Klick (Sperre der Sitzung). Kommt eine
-  Vorlage, die ohne Sitzung importiert wurde, später mit ihrem Ratspunkt, bekommt der vorhandene TOP den Bezug.
+  Vorlage, die ohne Sitzung importiert wurde, später mit ihrem Ratspunkt, bekommt der vorhandene TOP den Bezug –
+  außer ein nichtöffentlicher Ratspunkt träfe auf einen öffentlichen TOP: Dann entsteht ein nichtöffentlicher TOP.
 
 Lesen über die RIS-Lesefassade (:mod:`hub.ris.selectors`, :mod:`hub.ris.recherche`).
 """
@@ -112,8 +115,12 @@ class Zeile:
     intern: bool = False
     #: Nummer des TOPs, als der der Punkt oder die Vorlage schon importiert ist (dann nicht wählbar)
     schon_als: str = ""
+    #: Nummer des TOPs, als der die Vorlage ohne diesen Ratspunkt importiert ist: Der Import ergänzt dort den Bezug
+    nachtrag_zu: str = ""
     #: Es gibt eine Vorlage: „Änderungsantrag vorbereiten“ ist möglich
     mit_vorlage: bool = False
+    #: Vorlage, zu der „Änderungsantrag vorbereiten“ den Entwurf anlegt (bei mehreren Vorlagen eines Punkts die erste)
+    antrag_id: str = ""
     #: Vorlage in Work (neuer Tab)
     href: str = ""
 
@@ -164,13 +171,41 @@ class Angebot:
 
 
 @dataclass
+class _Top:
+    """Vorhandener TOP mit einer Vorlage: für den nachträglichen Bezug zum Ratspunkt."""
+
+    pk: Any
+    nummer: str
+    hat_punkt: bool
+    intern: bool
+
+
+@dataclass
 class _Vorhanden:
     """Was schon auf der Tagesordnung steht: Ratspunkte und Vorlagen mit der Nummer ihres TOPs."""
 
     punkte: dict[Any, str] = field(default_factory=dict)
     vorlagen: dict[Any, str] = field(default_factory=dict)
-    #: Vorlage → TOP (für den nachträglichen Bezug zum Ratspunkt)
-    top_je_vorlage: dict[Any, Any] = field(default_factory=dict)
+    #: Vorlage → erster TOP mit ihr
+    top_je_vorlage: dict[Any, _Top] = field(default_factory=dict)
+
+    def fuer_punkt(self, punkt: Any, papiere: list[Any]) -> tuple[str, _Top | None]:
+        """
+        Was der Import mit dem Ratspunkt täte: ``(nummer, None)``, wenn er (oder seine Vorlage mit einem anderen
+        Punkt) schon als TOP ``nummer`` steht; ``("", top)``, wenn ``top`` seine Vorlage ohne Punkt trägt und den
+        Bezug bekommt; sonst ``("", None)``, ein neuer TOP. Einen nichtöffentlichen Punkt bekommt nur ein
+        nichtöffentlicher TOP, sonst entsteht ein neuer im nichtöffentlichen Teil.
+        """
+        if punkt.pk in self.punkte:
+            return self.punkte[punkt.pk], None
+        top = next((self.top_je_vorlage[p.pk] for p in papiere if p.pk in self.top_je_vorlage), None)
+        if top is None:
+            return "", None
+        if top.hat_punkt:
+            return top.nummer, None
+        if punkt.public or top.intern:
+            return "", top
+        return "", None
 
 
 def _vorhanden(meeting: FactionMeeting) -> _Vorhanden:
@@ -181,15 +216,17 @@ def _vorhanden(meeting: FactionMeeting) -> _Vorhanden:
     zeilen = (
         FactionAgendaItem.objects.filter(meeting=meeting)
         .exclude(proposal_status="rejected")
-        .values_list("pk", "number", "related_agenda_item_id", "related_papers")
+        .order_by("order", "pk")
+        .values_list("pk", "number", "related_agenda_item_id", "related_papers", "visibility", "parent__visibility")
     )
-    for pk, nummer, punkt_id, paper_id in zeilen:
+    for pk, nummer, punkt_id, paper_id, teil, teil_eltern in zeilen:
         anzeige = nummer or "Vorschlag"
         if punkt_id:
             ergebnis.punkte[punkt_id] = anzeige
         if paper_id:
             ergebnis.vorlagen.setdefault(paper_id, anzeige)
-            ergebnis.top_je_vorlage.setdefault(paper_id, pk)
+            intern = "internal" in (teil, teil_eltern)
+            ergebnis.top_je_vorlage.setdefault(paper_id, _Top(pk, anzeige, bool(punkt_id), intern))
     return ergebnis
 
 
@@ -323,12 +360,12 @@ def angebot(
         beratungen = recherche.vorlagen_in_beratung(
             bodies, text=suche, gremium=ergebnis.gremium, stand=ergebnis.stand, limit=ZEILEN_HOECHSTENS
         )
-        zeilen = [_zeile_aus_beratung(meeting, b, vorhanden, intern=intern) for b in beratungen]
+        paare = _ohne_doppelte([(_zeile_aus_beratung(meeting, b, vorhanden, intern=intern), b) for b in beratungen])
         if suche:
-            ergebnis.abschnitte = [Abschnitt("Treffer", zeilen)] if zeilen else []
+            ergebnis.abschnitte = [Abschnitt("Treffer", [z for z, _ in paare])] if paare else []
         else:
-            auf = [z for z, b in zip(zeilen, beratungen, strict=True) if b.auf_tagesordnung]
-            ohne = [z for z, b in zip(zeilen, beratungen, strict=True) if not b.auf_tagesordnung]
+            auf = [z for z, b in paare if b.auf_tagesordnung]
+            ohne = [z for z, b in paare if not b.auf_tagesordnung]
             ergebnis.abschnitte = [
                 a
                 for a in (Abschnitt("Auf einer Tagesordnung", auf), Abschnitt("Noch ohne Tagesordnung", ohne))
@@ -383,17 +420,19 @@ def import_meldung(quittung: Mapping[str, Any]) -> str:
     """Satz nach dem Import aus der Quittung: neue TOPs, vorbereitete Änderungsanträge, nachträglich verknüpfte TOPs."""
     zahl = int(quittung.get("angelegt") or 0)
     antraege = int(quittung.get("antraege") or 0)
-    if not zahl:
-        satz = "Die gewählten Vorlagen stehen schon auf der Tagesordnung."
-        if quittung.get("verknuepft"):
-            satz += " Ihr Bezug zur Ratssitzung ist ergänzt."
-        return satz
-    satz = f"{zahl} TOP{'s' if zahl != 1 else ''} in die Tagesordnung importiert."
+    verknuepft = int(quittung.get("verknuepft") or 0)
+    saetze = []
+    if zahl:
+        saetze.append(f"{zahl} TOP{'s' if zahl != 1 else ''} in die Tagesordnung importiert.")
+    if verknuepft == 1:
+        saetze.append("Ein vorhandener TOP ist jetzt mit seinem Ratspunkt verknüpft.")
+    elif verknuepft:
+        saetze.append(f"{verknuepft} vorhandene TOPs sind jetzt mit ihrem Ratspunkt verknüpft.")
     if antraege == 1:
-        satz += " Entwurf und Aufgabe für einen Änderungsantrag sind angelegt."
+        saetze.append("Entwurf und Aufgabe für einen Änderungsantrag sind angelegt.")
     elif antraege:
-        satz += f" Entwürfe und Aufgaben für {antraege} Änderungsanträge sind angelegt."
-    return satz
+        saetze.append(f"Entwürfe und Aufgaben für {antraege} Änderungsanträge sind angelegt.")
+    return " ".join(saetze) or "Die gewählten Vorlagen stehen schon auf der Tagesordnung."
 
 
 def _punkte_der_sitzung(
@@ -414,9 +453,7 @@ def _punkte_der_sitzung(
             continue
         papiere = vorlagen.get(item.pk, [])
         titel = item.name or f"TOP {item.number or ''}".strip()
-        schon = vorhanden.punkte.get(item.pk) or next(
-            (vorhanden.vorlagen[p.pk] for p in papiere if p.pk in vorhanden.vorlagen), ""
-        )
+        schon, nachtrag = vorhanden.fuer_punkt(item, papiere)
         zeilen.append(
             Zeile(
                 schluessel=f"{PUNKT}:{item.pk}",
@@ -426,7 +463,9 @@ def _punkte_der_sitzung(
                 art=next((p.paper_type for p in papiere if p.paper_type), "") or "",
                 intern=not item.public,
                 schon_als=schon,
+                nachtrag_zu=nachtrag.nummer if nachtrag is not None else "",
                 mit_vorlage=bool(papiere),
+                antrag_id=str(papiere[0].pk) if papiere else "",
                 href=_vorlage_href(meeting, papiere[0]) if papiere else "",
             )
         )
@@ -465,7 +504,11 @@ def _zeile_aus_beratung(meeting: FactionMeeting, beratung: Any, vorhanden: _Vorh
     punkt = beratung.agenda_item if beratung.auf_tagesordnung else None
     # Nichtöffentlicher Ratspunkt ohne Recht dazu: nur die (öffentliche) Vorlage, ohne den Punkt
     zeige_punkt = punkt is not None and (punkt.public or intern)
-    schon = (vorhanden.punkte.get(punkt.pk, "") if punkt is not None else "") or vorhanden.vorlagen.get(paper.pk, "")
+    nachtrag = None
+    if punkt is not None and zeige_punkt:
+        schon, nachtrag = vorhanden.fuer_punkt(punkt, [paper])
+    else:
+        schon = vorhanden.vorlagen.get(paper.pk, "")
     wo = _wo(beratung, punkt) if punkt is None or zeige_punkt else _wo_ohne_punkt(beratung)
     return Zeile(
         schluessel=f"{PUNKT}:{punkt.pk}" if punkt is not None and zeige_punkt else f"{VORLAGE}:{paper.pk}",
@@ -475,9 +518,28 @@ def _zeile_aus_beratung(meeting: FactionMeeting, beratung: Any, vorhanden: _Vorh
         wo=wo,
         intern=punkt is not None and zeige_punkt and not punkt.public,
         schon_als=schon,
+        nachtrag_zu=nachtrag.nummer if nachtrag is not None else "",
         mit_vorlage=True,
+        antrag_id=str(paper.pk),
         href=_vorlage_href(meeting, paper),
     )
+
+
+def _ohne_doppelte(paare: list[tuple[Zeile, Any]]) -> list[tuple[Zeile, Any]]:
+    """
+    Eine Zeile je Schlüssel: Stehen mehrere Vorlagen auf demselben Ratspunkt, zeigt die erste Zeile alle Nummern;
+    „Änderungsantrag vorbereiten“ gilt ihrer Vorlage.
+    """
+    erste: dict[str, Zeile] = {}
+    ergebnis: list[tuple[Zeile, Any]] = []
+    for zeile, beratung in paare:
+        frueher = erste.get(zeile.schluessel)
+        if frueher is None:
+            erste[zeile.schluessel] = zeile
+            ergebnis.append((zeile, beratung))
+        elif zeile.vorlage and zeile.vorlage not in frueher.vorlage.split(", "):
+            frueher.vorlage = f"{frueher.vorlage}, {zeile.vorlage}" if frueher.vorlage else zeile.vorlage
+    return ergebnis
 
 
 def _wo_ohne_punkt(beratung: Any) -> str:
@@ -519,8 +581,10 @@ def importieren(
 
     Öffentliche Ratspunkte und Vorlagen kommen in den öffentlichen Teil (mit ``parent_id`` als Unterpunkte dieses
     TOPs), außer ihre Kennung steht in ``intern``; nichtöffentliche Ratspunkte immer in den nichtöffentlichen Teil.
-    Für Kennungen in ``antraege`` entstehen Entwurf und Aufgabe „Änderungsantrag zu …“. Mit ``ris_meeting_id`` gelten
-    nur Punkte dieser Sitzung (bisheriger Weg). Schon importierte werden übersprungen.
+    Für Kennungen in ``antraege`` entstehen Entwurf und Aufgabe „Änderungsantrag zu …“: die Kennung einer gewählten
+    Vorlage oder einer Vorlage eines gewählten Punkts; die Kennung eines Punkts meint seine erste Vorlage. Mit
+    ``ris_meeting_id`` gelten nur Punkte dieser Sitzung (bisheriger Weg). Schon importierte werden übersprungen; steht
+    die Vorlage eines Punkts schon ohne Punkt da, bekommt dieser TOP den Bezug (``_Vorhanden.fuer_punkt``).
     """
     from hub.ris import recherche
     from hub.ris import selectors as ris
@@ -543,9 +607,11 @@ def importieren(
     if not ris_punkte and not papiere:
         raise UebernahmeError(NICHTS_GEWAEHLT)
 
+    vorlagen_je_punkt = ris.papers_of_agenda_items(ris_punkte)
     gewaehlt = {str(p.pk) for p in ris_punkte} | {str(p.pk) for p in papiere}
     noe_wunsch = {str(k) for k in (intern or [])} & gewaehlt
-    antrag_wunsch = {str(k) for k in (antraege or [])} & gewaehlt
+    vorlagen_der_punkte = {str(p.pk) for liste in vorlagen_je_punkt.values() for p in liste}
+    antrag_wunsch = {str(k) for k in (antraege or [])} & (gewaehlt | vorlagen_der_punkte)
     noe_punkte = any(not p.public for p in ris_punkte)
     if (noe_punkte or noe_wunsch) and not can_view_internal(membership):
         raise UebernahmeError(NOE_NUR_VEREIDIGTE)
@@ -553,7 +619,6 @@ def importieren(
         raise UebernahmeError(NOE_AUS)
     if antrag_wunsch and (getattr(membership, "is_guest", False) or not membership.has_permission("motions.create")):
         raise UebernahmeError(ANTRAG_OHNE_RECHT)
-    vorlagen_je_punkt = ris.papers_of_agenda_items(ris_punkte)
 
     ergebnis = Importergebnis()
     with transaction.atomic():
@@ -581,26 +646,34 @@ def importieren(
             ergebnis.tops.append(item)
             for p in zugehoerige:
                 vorhanden.vorlagen.setdefault(p.pk, nummer)
-                vorhanden.top_je_vorlage.setdefault(p.pk, item.pk)
+                vorhanden.top_je_vorlage.setdefault(p.pk, _Top(item.pk, nummer, punkt is not None, teil == "internal"))
             return item
 
         for punkt in ris_punkte:
             zugehoerige = vorlagen_je_punkt.get(punkt.pk, [])
-            if punkt.pk in vorhanden.punkte:
+            ziel = [p for p in zugehoerige if str(p.pk) in antrag_wunsch]
+            if not ziel and str(punkt.pk) in antrag_wunsch:
+                ziel = zugehoerige[:1]
+            schon, nachtrag = vorhanden.fuer_punkt(punkt, zugehoerige)
+            if schon:
                 continue
-            frueher = next((p for p in zugehoerige if p.pk in vorhanden.top_je_vorlage), None)
-            if frueher is not None:
+            if nachtrag is not None:
                 # Vorlage stand schon ohne Ratspunkt auf der Tagesordnung: Bezug nachtragen statt Dublette
                 ergebnis.verknuepft += FactionAgendaItem.objects.filter(
-                    pk=vorhanden.top_je_vorlage[frueher.pk], related_agenda_item__isnull=True
+                    pk=nachtrag.pk, related_agenda_item__isnull=True
                 ).update(related_agenda_item=punkt)
-                vorhanden.punkte[punkt.pk] = vorhanden.vorlagen.get(frueher.pk, "")
+                nachtrag.hat_punkt = True
+                vorhanden.punkte[punkt.pk] = nachtrag.nummer
+                if ziel:
+                    item = FactionAgendaItem.objects.get(pk=nachtrag.pk)
+                    for p in ziel:
+                        _aenderungsantrag(meeting, membership, item, p, punkt.meeting, ergebnis)
                 continue
             teil = "internal" if not punkt.public or str(punkt.pk) in noe_wunsch else "public"
             item = anlegen(punkt.name or f"TOP {punkt.number or ''}".strip(), teil, punkt, zugehoerige)
             vorhanden.punkte[punkt.pk] = item.number
-            if str(punkt.pk) in antrag_wunsch and zugehoerige:
-                _aenderungsantrag(meeting, membership, item, zugehoerige[0], punkt.meeting, ergebnis)
+            for p in ziel:
+                _aenderungsantrag(meeting, membership, item, p, punkt.meeting, ergebnis)
         for paper in papiere:
             if paper.pk in vorhanden.vorlagen:
                 continue

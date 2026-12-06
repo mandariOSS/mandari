@@ -3,7 +3,8 @@
  *
  * Suchen und Filtern ersetzt nur den Bereich mit den Treffern (HTMX). Die Auswahl liegt hier und bleibt dabei
  * erhalten: je gewählter Zeile (`t:<Punkt>` oder `v:<Vorlage>`) der Teil der Tagesordnung und ob ein Änderungsantrag
- * vorbereitet wird. Das Formular unten trägt sie als versteckte Felder (`punkt`, `vorlage`, `intern`, `antrag`).
+ * vorbereitet wird. Das Formular unten trägt sie als versteckte Felder (`punkt`, `vorlage`, `intern`, `antrag`);
+ * `antrag` nennt die Vorlage der Zeile (`data-antrag`), auch wenn der Ratspunkt mehrere hat.
  *
  * Wer „Änderungsantrag vorbereiten“ ankreuzt, bespricht die Strategie meist vertraulich: Die Zeile wechselt dann in den
  * nichtöffentlichen Teil, solange die Person den Teil nicht selbst gewählt hat und ihn wählen darf.
@@ -23,6 +24,10 @@ interface Wahl {
   intern: boolean
   /** Teil von Hand gewählt */
   manuell: boolean
+  /** Vorlage, zu der der Änderungsantrag entsteht */
+  antragId: string
+  /** Die Vorlage steht schon als TOP ohne Ratspunkt: Der Import verknüpft ihn, der Teil bleibt */
+  nachtrag: boolean
 }
 
 export const fsVorlagenImport = defineComponent(() => ({
@@ -54,6 +59,8 @@ export const fsVorlagenImport = defineComponent(() => ({
       antrag: false,
       intern,
       manuell: false,
+      antragId: zeile?.dataset.antrag ?? '',
+      nachtrag: zeile?.hasAttribute('data-nachtrag') ?? false,
     }
     this.schluessel.push(k)
   },
@@ -87,7 +94,11 @@ export const fsVorlagenImport = defineComponent(() => ({
     const wahl = this.gewaehlt[k]
     if (!wahl) return
     wahl.antrag = (ereignis.target as HTMLInputElement).checked
-    if (wahl.antrag && this.teilWaehlbar && !wahl.manuell) wahl.teil = 'internal'
+    if (wahl.antrag && this.teilWaehlbar && !wahl.manuell && !wahl.nachtrag) wahl.teil = 'internal'
+  },
+
+  antragKennung(k: string): string {
+    return this.gewaehlt[k]?.antragId || this.kennung(k)
   },
 
   get anzahl(): number {
