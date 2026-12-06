@@ -7,8 +7,11 @@ nicht in den Index gehört (gelöscht, zurückgenommen, Datei ohne erkannten Tex
 Privatpersonen im Vorgang), bekommt auch keine Abschnitte, und vorhandene werden gelöscht.
 
 * **Vorgang:** ein Abschnitt aus Art, Aktenzeichen, Titel und beratenden Gremien.
-* **Sitzung:** ein Abschnitt aus Name, Datum, Gremien und Ort, dazu die öffentlichen Tagesordnungspunkte in
-  Abschnitten mit dieser Kopfzeile.
+* **Sitzung:** ein Abschnitt aus Name, Datum, Gremien und Ort.
+* **Tagesordnungspunkt:** je öffentlichem Punkt ein Abschnitt aus Nummer und Name, der Kopfzeile seiner Sitzung (Name,
+  Datum, Gremien) und den Vorlagen, die unter ihm beraten werden (Aktenzeichen, Titel). ``vorgang_id`` ist die erste
+  dieser Vorlagen, ``sitzung_id`` die Sitzung. Nichtöffentliche Punkte bekommen keinen
+  (``search_projection.iter_agenda_items``).
 * **Datei:** der Text der Texterkennung vollständig in Abschnitten (``abschnitte.zerlege``), jeder mit einer Kopfzeile
   (Aktenzeichen und Titel des Vorgangs bzw. Sitzung, Name der Datei). ``anfang``/``ende`` zeigen in den Text der Datei
   im Bestand, damit Fundstellen und KI-Antworten den Abschnitt ohne zweite Kopie lesen können.
@@ -19,10 +22,12 @@ Einbettung (``modell`` leer). ``einbetten`` holt die Vektoren in Stapeln beim Di
 
 from __future__ import annotations
 
+import heapq
 import uuid
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import date
+from itertools import batched
 from typing import Any, Final
 
 from django.conf import settings
@@ -37,8 +42,11 @@ from .einbettung import Einbettungsdienst
 ART_JE_INDEX: Final[Mapping[str, str]] = {
     "papers": Abschnitt.Art.VORGANG,
     "meetings": Abschnitt.Art.SITZUNG,
+    "tops": Abschnitt.Art.TOP,
     "files": Abschnitt.Art.DATEI,
 }
+#: Höchstens so viele Vorlagen nennt der Abschnitt eines Tagesordnungspunkts
+VORLAGEN_JE_TOP: Final = 3
 #: So viele ausstehende Abschnitte sammeln, bevor eingebettet wird
 EINBETTEN_AB: Final = 64
 
@@ -94,6 +102,28 @@ def _liste(werte: Any) -> str:
     return ", ".join(str(w) for w in (werte or []) if w)
 
 
+def _sitzungskopf(name: Any, datum: date | None, gremien: Any, ort: Any = None) -> str:
+    """Kopfzeile einer Sitzung: Name, Datum, Gremien und Ort (bei Tagesordnungspunkten ohne Ort)."""
+    teile = [f"Sitzung: {name or ''}"]
+    if datum:
+        teile.append(f"am {datum:%d.%m.%Y}")
+    if _liste(gremien):
+        teile.append(f"({_liste(gremien)})")
+    if ort:
+        teile.append(f"Ort: {ort}")
+    return abschnitte.bereinige(" ".join(teile))
+
+
+def _top_text(dokument: Mapping[str, Any]) -> str:
+    """Nummer und Name eines Tagesordnungspunkts und seine Vorlagen (Aktenzeichen, Titel), höchstens ein Abschnitt."""
+    nummer = str(dokument.get("number") or "").strip()
+    name = str(dokument.get("name") or "").strip()
+    zeilen = [f"TOP {nummer} {name}" if nummer else name]
+    for vorlage in list(dokument.get("papers") or [])[:VORLAGEN_JE_TOP]:
+        zeilen.append(f"Vorlage {vorlage.get('reference') or ''}: {vorlage.get('name') or ''}")
+    return abschnitte.bereinige(" · ".join(zeilen))[: abschnitte.HOECHSTENS]
+
+
 def quelle(index: str, kennung: uuid.UUID, dokument: Mapping[str, Any] | None, rohtext: str | None = None) -> Quelle:
     """Abschnitte eines Objekts aus seinem Suchdokument; ohne Dokument keine (vorhandene werden gelöscht)."""
     art = ART_JE_INDEX[index]
@@ -120,30 +150,24 @@ def quelle(index: str, kennung: uuid.UUID, dokument: Mapping[str, Any] | None, r
         )
     if index == "meetings":
         datum = _datum(dokument.get("start"))
-        teile = [f"Sitzung: {dokument.get('name') or ''}"]
-        if datum:
-            teile.append(f"am {datum:%d.%m.%Y}")
-        gremien = _liste(dokument.get("organization_names"))
-        if gremien:
-            teile.append(f"({gremien})")
-        if dokument.get("location_name"):
-            teile.append(f"Ort: {dokument['location_name']}")
-        kopf = abschnitte.bereinige(" ".join(teile))
-        # Jeder Punkt ein Absatz: Abschnitte enden zwischen zwei Punkten
-        tagesordnung = "\n\n".join(
-            f"TOP {nummer} {name}" if nummer else name for nummer, name in dokument.get("tagesordnung") or []
+        kopf = _sitzungskopf(
+            dokument.get("name"), datum, dokument.get("organization_names"), dokument.get("location_name")
         )
+        return Quelle(
+            art=art, objekt_id=kennung, body_id=body_id, sitzung_id=kennung, datum=datum, teile=[(0, 0, 0, kopf)]
+        )
+    if index == "tops":
+        datum = _datum(dokument.get("start"))
+        kopf = _sitzungskopf(dokument.get("meeting_name"), datum, dokument.get("organization_names"))
+        vorlagen = list(dokument.get("papers") or [])
         return Quelle(
             art=art,
             objekt_id=kennung,
             body_id=body_id,
-            sitzung_id=kennung,
+            vorgang_id=_uuid(vorlagen[0].get("id")) if vorlagen else None,
+            sitzung_id=_uuid(dokument.get("meeting_id")),
             datum=datum,
-            teile=[(0, 0, 0, kopf)]
-            + [
-                (teil.nummer + 1, 0, 0, abschnitte.einbettungstext(kopf, "Tagesordnung: " + teil.text))
-                for teil in abschnitte.zerlege(tagesordnung)
-            ],
+            teile=[(0, 0, 0, abschnitte.einbettungstext(kopf, _top_text(dokument)))],
         )
     # Dateien: Ohne Text (auch wenn der Vorgang Angaben zu Privatpersonen nennt) keine Abschnitte
     if not rohtext or not dokument.get("text_content"):
@@ -328,15 +352,59 @@ def nachholen(dienst: Einbettungsdienst, hoechstens: int = 200) -> Bilanz:
 def quellen(
     index: str, kennungen: Iterable[uuid.UUID]
 ) -> Iterator[tuple[uuid.UUID, dict[str, Any] | None, str | None]]:
-    """``(Kennung, Suchdokument oder None, Rohtext)`` aus dem Bestand (Rohtext nur bei Dateien)."""
-    from insight_core.services.search_projection import iter_documents, iter_files_with_text, public_agenda_items
+    """``(Kennung, Dokument oder None, Rohtext)`` aus dem Bestand (Rohtext nur bei Dateien)."""
+    from insight_core.services.search_projection import iter_agenda_items, iter_documents, iter_files_with_text
 
     if index == "files":
         yield from iter_files_with_text(kennungen)
         return
-    kennungen = list(kennungen)
-    tagesordnungen = public_agenda_items(kennungen) if index == "meetings" else {}
-    for kennung, dokument in iter_documents(index, kennungen):
-        if dokument is not None and kennung in tagesordnungen:
-            dokument = {**dokument, "tagesordnung": tagesordnungen[kennung]}
+    dokumente = iter_agenda_items(kennungen) if index == "tops" else iter_documents(index, kennungen)
+    for kennung, dokument in dokumente:
         yield kennung, dokument, None
+
+
+def objekte_mit_vorgang(index: str, vorgaenge: Iterable[uuid.UUID]) -> set[uuid.UUID]:
+    """
+    Objekte eines Index, deren gespeicherte Abschnitte einen der ``vorgaenge`` nennen (``vorgang_id``), auch wenn der
+    Bestand die Verbindung nicht mehr kennt: Fällt eine Beratung weg, verliert der Punkt so seine Vorlage.
+    """
+    ergebnis: set[uuid.UUID] = set()
+    for block in batched(dict.fromkeys(vorgaenge), 500):
+        ergebnis.update(
+            Abschnitt.objects.filter(art=ART_JE_INDEX[index], vorgang_id__in=block)
+            .values_list("objekt_id", flat=True)
+            .distinct()
+        )
+    return ergebnis
+
+
+def _vereinigt(*folgen: Iterable[uuid.UUID]) -> Iterator[uuid.UUID]:
+    """Nach Kennung sortierte Folgen zusammenführen, jede Kennung einmal."""
+    letzte: uuid.UUID | None = None
+    for kennung in heapq.merge(*folgen):
+        if kennung != letzte:
+            yield kennung
+            letzte = kennung
+
+
+def kennungen_fuer_aufbau(index: str, body_ids: Iterable[uuid.UUID] = ()) -> Iterator[uuid.UUID]:
+    """
+    Kennungen aller Objekte mit Abschnitten in einem Index für ``vektorindex aufbauen``, nach Kennung.
+
+    Bei Tagesordnungspunkten dazu die Punkte, die noch Abschnitte haben, aber keinen mehr bekommen (nichtöffentlich,
+    gelöscht oder ohne Namen, ohne dass ein Ereignis ankam): ``quellen`` liefert für sie kein Dokument, ihre Abschnitte
+    verschwinden.
+    """
+    from insight_core.services.search_projection import full_build_agenda_item_ids, full_build_ids
+
+    kommunen = list(body_ids)
+    if index != "tops":
+        yield from full_build_ids(index, kommunen)
+        return
+    vorhandene = Abschnitt.objects.filter(art=ART_JE_INDEX[index])
+    if kommunen:
+        vorhandene = vorhandene.filter(body_id__in=kommunen)
+    yield from _vereinigt(
+        full_build_agenda_item_ids(kommunen),
+        vorhandene.order_by("objekt_id").values_list("objekt_id", flat=True).distinct().iterator(chunk_size=2000),
+    )

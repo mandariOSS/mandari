@@ -1,0 +1,45 @@
+{# djlint:off H026 – leere Vorgabewerte in <c-vars> sind Komponentenparameter #}
+{% comment %}
+Blatt des Rahmens (Issue #951): modaler Dialog über einer gedimmten Fläche, am Handy ein Blatt von unten. Gemeinsam für
+„Raum wechseln“, „Tastaturkürzel“ und „Mehr“ in Work, Session und Insight (vorher sechs gleiche Nachbauten).
+  <c-rahmen.blatt show="raumOffen" schliessen="raumSchliessen()" id="raum-dialog" titel="Raum wechseln">…</c-rahmen.blatt>
+  <c-rahmen.blatt art="unten" show="mehrOffen" schliessen="closeMehr()" id="work-mehr" titel="Mehr" ebene="z-60"
+                  class="lg:hidden print:hidden!">…</c-rahmen.blatt>
+Parameter: show (boolesche Variable im umgebenden x-data), schliessen (Alpine-Ausdruck), id (des Dialogs; die
+Überschrift bekommt ``<id>-titel``), titel, art (``dialog``: ab sm mittig im oberen Drittel, ``unten``: immer von unten
+mit größeren Zielen für den Daumen), ebene (z-Index, Standard z-70), class (am äußeren Element).
+Modaler Dialog: Fokusfalle (x-trap.noscroll), Escape und ein Klick auf die Fläche schließen, der Fokus kehrt zurück.
+{% endcomment %}
+<c-vars show="" schliessen="" id="" titel="" art="dialog" ebene="z-70" class="" />
+<div x-show="{{ show }}" x-cloak class="{% if class %}{{ class }} {% endif %}fixed inset-0 {{ ebene }}" @keydown.escape.window="{{ show }} && {{ schliessen }}" {{ attrs }}>
+    <div x-show="{{ show }}" x-transition.opacity class="absolute inset-0 bg-gray-950/40 dark:bg-black/60" @click="{{ schliessen }}" aria-hidden="true"></div>
+    {% if art == "unten" %}
+    <div id="{{ id }}" role="dialog" aria-modal="true" aria-labelledby="{{ id }}-titel" x-trap.noscroll="{{ show }}" x-show="{{ show }}"
+         x-transition:enter="transition-transform duration-200 ease-out motion-reduce:transition-none"
+         x-transition:enter-start="translate-y-full" x-transition:enter-end="translate-y-0"
+         x-transition:leave="transition-transform duration-150 ease-in motion-reduce:transition-none"
+         x-transition:leave-start="translate-y-0" x-transition:leave-end="translate-y-full"
+         class="absolute inset-x-0 bottom-0 max-h-[88vh] overflow-y-auto overscroll-contain rounded-t-2xl bg-band-hell shadow-2xl pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+        <div class="flex items-center justify-between gap-3 px-5 pt-4 pb-2">
+            <h2 id="{{ id }}-titel" class="text-[1.125rem] font-semibold text-gray-900 dark:text-white">{{ titel }}</h2>
+            <button type="button" @click="{{ schliessen }}" aria-label="Schließen"
+                    class="inline-flex items-center justify-center w-11 h-11 -mr-2 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-band-grau">
+                <i data-lucide="x" class="w-6 h-6" aria-hidden="true"></i>
+            </button>
+        </div>
+        {{ slot }}
+    </div>
+    {% else %}
+    <div id="{{ id }}" role="dialog" aria-modal="true" aria-labelledby="{{ id }}-titel" x-trap.noscroll="{{ show }}" x-show="{{ show }}"
+         class="absolute inset-x-0 bottom-0 sm:bottom-auto sm:left-1/2 sm:top-[12vh] sm:-translate-x-1/2 sm:w-md max-h-[85vh] overflow-y-auto rounded-t-2xl sm:rounded-xl bg-band-hell shadow-2xl ring-1 ring-gray-900/10 dark:ring-white/10 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div class="flex items-center justify-between gap-3 px-4 pt-3">
+            <h2 id="{{ id }}-titel" class="text-base font-semibold text-gray-900 dark:text-white">{{ titel }}</h2>
+            <button type="button" @click="{{ schliessen }}" aria-label="Schließen"
+                    class="inline-flex items-center justify-center w-10 h-10 -mr-2 rounded-md text-gray-600 dark:text-gray-300 hover:bg-band-grau">
+                <i data-lucide="x" class="w-5 h-5" aria-hidden="true"></i>
+            </button>
+        </div>
+        {{ slot }}
+    </div>
+    {% endif %}
+</div>

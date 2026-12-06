@@ -28,12 +28,16 @@ def _oeffentliche_tops(meeting, kandidaten) -> list:
 
     Dieselbe Regel wie in Work (``apps.work.faction.visibility.is_item_internal``): Ein Unterpunkt erbt den
     nichtöffentlichen Teil, auch wenn an seiner eigenen Zeile „öffentlich“ steht (etwa nachdem der übergeordnete
-    TOP verschoben wurde). Die Elternkette wird aus einer Abfrage über die Sitzung gelesen; ein Verweis, der sich
+    TOP verschoben wurde). Ein TOP mit Bezug zu einem nichtöffentlichen TOP des RIS gehört ebenfalls nicht dazu, auch
+    wenn die Fraktion ihn öffentlich gestellt hat; seine Unterpunkte erben das (dieselbe Regel wie die Schnittstelle,
+    ``apps.work.abfragen``). Die Elternkette wird aus einer Abfrage über die Sitzung gelesen; ein Verweis, der sich
     nicht auflösen lässt, zählt als nichtöffentlich.
     """
     zeilen = {
-        pk: (parent_id, visibility)
-        for pk, parent_id, visibility in meeting.agenda_items.values_list("id", "parent_id", "visibility")
+        pk: (parent_id, visibility, ris_oeffentlich)
+        for pk, parent_id, visibility, ris_oeffentlich in meeting.agenda_items.values_list(
+            "id", "parent_id", "visibility", "related_agenda_item__public"
+        )
     }
 
     def oeffentlich(pk) -> bool:
@@ -42,8 +46,8 @@ def _oeffentliche_tops(meeting, kandidaten) -> list:
             if pk in gesehen or pk not in zeilen:
                 return False
             gesehen.add(pk)
-            parent_id, visibility = zeilen[pk]
-            if visibility != "public":
+            parent_id, visibility, ris_oeffentlich = zeilen[pk]
+            if visibility != "public" or ris_oeffentlich is False:
                 return False
             pk = parent_id
         return True

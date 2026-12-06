@@ -9,10 +9,8 @@ Parameter wie bisher: q, type, status, thema, verantwortlich, mine, ordner.
       class="flex flex-wrap items-center gap-x-4 gap-y-3">
     {% if current_folder %}<input type="hidden" name="ordner" value="{{ current_folder.id }}">{% endif %}
     <c-form.suche id="dokumente-suche" wert="{{ search_query|default:'' }}" label="Dokument suchen" platzhalter="Dokumente durchsuchen" class="flex-1 min-w-40 sm:min-w-56 max-w-md" />
-    <button type="button" class="lg:hidden inline-flex items-center gap-1.5 min-h-9 px-3 rounded-md border border-gray-300 dark:border-gray-600 text-sm text-gray-800 dark:text-gray-200"
-            @click="filterOffen = !filterOffen" :aria-expanded="filterOffen.toString()" aria-controls="dokumente-filter">
-        <i data-lucide="sliders-horizontal" class="w-4 h-4" aria-hidden="true"></i>Filter
-    </button>
+    <c-ui.button variant="secondary" size="sm" icon="sliders-horizontal" class="lg:hidden" @click="filterOffen = !filterOffen"
+                 ::aria-expanded="filterOffen.toString()" aria-controls="dokumente-filter">Filter</c-ui.button>
 
     <div id="dokumente-filter" class="order-last w-full flex flex-wrap items-center gap-x-4 gap-y-3" :class="filterOffen ? '' : 'max-lg:hidden'">
         <c-form.select name="type" id="filter-art" label="Art" dicht zeile @change="$event.target.form.submit()">

@@ -20,11 +20,12 @@ from django.db.models import Q
 
 
 class Abschnitt(models.Model):
-    """Ein Abschnitt eines Vorgangs, einer Sitzung oder einer Datei für die Suche nach Bedeutung."""
+    """Ein Abschnitt eines Vorgangs, einer Sitzung, eines Tagesordnungspunkts oder einer Datei (Suche nach Bedeutung)."""
 
     class Art(models.TextChoices):
         VORGANG = "vorgang", "Vorgang"
         SITZUNG = "sitzung", "Sitzung"
+        TOP = "top", "Tagesordnungspunkt"
         DATEI = "datei", "Datei"
 
     class Sichtbarkeit(models.TextChoices):
