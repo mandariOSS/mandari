@@ -817,8 +817,7 @@ def test_offene_erinnern_sperrfrist_gegen_mehrfachklick(welt: dict[str, Any], cl
         vorbereiten.offene_erinnern(FactionMeeting.objects.get(pk=welt["meeting"].pk))
     # Nach Ablauf der Sperrfrist wieder möglich
     spaeter = timezone.now() + vorbereiten.ERINNERN_SPERRE + timedelta(minutes=1)
-    ok, nicht = vorbereiten.offene_erinnern(FactionMeeting.objects.get(pk=welt["meeting"].pk), now=spaeter)
-    assert (ok, nicht) == (2, 0)
+    assert vorbereiten.offene_erinnern(FactionMeeting.objects.get(pk=welt["meeting"].pk), now=spaeter) == (2, 0)
 
 
 def test_offene_erinnern_nur_mit_recht_und_zustand(welt: dict[str, Any], client_for: Any, mailoutbox: Any) -> None:

@@ -423,7 +423,7 @@ def test_benachrichtigungen_nur_an_wer_die_sitzung_sieht(
     assert not Notification.objects.filter(recipient=mitglied).exists()
 
     # Genehmigung des Protokolls: nur Teilnehmende und Eingeladene
-    ProtocolApprovalService._notify_protocol_approved(geheim, verwaltung)  # type: ignore[no-untyped-call]
+    ProtocolApprovalService._notify_protocol_approved(geheim, verwaltung)
     genehmigt = NotificationType.FACTION_PROTOCOL_APPROVED
     assert Notification.objects.filter(recipient=kern, notification_type=genehmigt).exists()
     assert not Notification.objects.filter(recipient=mitglied, notification_type=genehmigt).exists()
