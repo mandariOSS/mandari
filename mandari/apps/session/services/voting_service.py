@@ -24,7 +24,7 @@ Digitale Abstimmung und Umlaufbeschlüsse (Issue #41).
   die Niederschrift nennt die gespeicherten Stimmen, aus denen auch die Summen stammen.
 """
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import time
 from typing import Any
@@ -366,6 +366,15 @@ class ProtocolVotes:
     excluded: list[Any] = field(default_factory=list)
 
 
+def _nach_namen(votes: Iterable[SessionVote]) -> list[SessionVote]:
+    """Einzelstimmen nach Nach- und Vorname: Die Namen sind verschlüsselt (#1695), die Datenbank kann nicht danach
+    sortieren."""
+    return sorted(
+        votes,
+        key=lambda vote: ((vote.person.family_name or "").casefold(), (vote.person.given_name or "").casefold()),
+    )
+
+
 def protocol_votes(item: SessionAgendaItem) -> ProtocolVotes:
     """
     Namentliche Stimmen und Befangene für Niederschrift, öffentliche Fassung und Beschlussauszug.
@@ -376,7 +385,7 @@ def protocol_votes(item: SessionAgendaItem) -> ProtocolVotes:
     Stand der Anwesenheit gefiltert, sonst widersprächen sich Summen und Namen derselben Niederschrift – etwa wenn das
     vertretene Mitglied erst nach der Abstimmung seiner Stellvertretung kommt.
     """
-    votes = list(item.votes.select_related("person"))
+    votes = _nach_namen(item.votes.select_related("person"))
     return ProtocolVotes(
         roll_call=[vote for vote in votes if vote.vote in SessionVote.COUNTED_VOTES]
         if item.voting_method == "roll_call"
@@ -648,8 +657,7 @@ def result_rule_problem(agenda_item: SessionAgendaItem) -> str:
 
 def tally(agenda_item: SessionAgendaItem, votes: list[SessionVote] | None = None) -> dict:
     """Übersicht: Summen + Befangene/Nicht-Teilnehmende (``votes``: bereits geladene Einzelstimmen)."""
-    if votes is None:
-        votes = list(agenda_item.votes.select_related("person"))
+    votes = _nach_namen(agenda_item.votes.select_related("person") if votes is None else votes)
     return {
         "yes": agenda_item.votes_yes,
         "no": agenda_item.votes_no,
