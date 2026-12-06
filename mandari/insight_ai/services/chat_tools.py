@@ -931,10 +931,15 @@ def dokument_abschnitt(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, A
     }
     if not text.strip():
         return _compact({**kopf, "hinweis": "Für dieses Dokument liegt kein erkannter Text vor."})
+    from insight_search import standardtexte
+
+    # Formularzeilen der Kommune (Issue #1824) zählen bei der Auswahl nicht als Treffer: ausgewählt wird auf dem
+    # maskierten Text (gleich lang), die KI bekommt die Stelle aus dem Original
+    maskiert = standardtexte.maskieren(datei.body_id, text)
     # Bei Eingaben aus der Einwohnerschaft und Bauanträgen ohne Hausnummern (Anschrift der Einreichenden, #1269)
     abschnitte = [
-        {"ab_zeichen": position, "text": _ohne_nr(paper, " ".join(chunk.split()))}
-        for position, chunk in best_passages(text, frage)
+        {"ab_zeichen": position, "text": _ohne_nr(paper, " ".join(text[position : position + len(chunk)].split()))}
+        for position, chunk in best_passages(maskiert, frage)
     ]
     hinweis = f"Durchsucht wurden die ersten {len(text)} Zeichen." if laenge > len(text) else None
     return _compact({**kopf, "laenge_zeichen": laenge, "abschnitte": abschnitte, "hinweis": hinweis})

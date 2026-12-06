@@ -1989,6 +1989,8 @@ class SyncOrchestrator:
                     # Läufe schreiben nur, was seit dem vorigen Abgleich geändert wurde.
                     page_size = settings.elasticsearch_batch_size
                     updated_since = None if full else since
+                    # Standardzeilen der Kommune (Formulartext, Issue #1824): fallen wie in Django aus dem Text
+                    standard = await self.storage.standardzeilen(body_id)
 
                     # Vorgänge mit den Texten ihrer Dateien (Gewichtung in der Suche, je Datei nur der Anfang)
                     async for papers in self.storage.iter_for_body(
@@ -2000,7 +2002,9 @@ class SyncOrchestrator:
                         )
                         for f in paper_files:
                             files_by_paper.setdefault(str(f.paper_id), []).append(f)
-                        docs = [paper_to_doc(p, files=files_by_paper.get(str(p.id), [])) for p in papers]
+                        docs = [
+                            paper_to_doc(p, files=files_by_paper.get(str(p.id), []), standard=standard) for p in papers
+                        ]
                         await indexer.index_documents("papers", docs)
                         indexed_total += len(docs)
 
@@ -2020,7 +2024,7 @@ class SyncOrchestrator:
                     async for files in self.storage.iter_files_with_text(
                         body_id, page_size, updated_since=updated_since, max_chars=FILE_TEXT_MAX_CHARS
                     ):
-                        docs = [file_to_doc(f) for f in files]
+                        docs = [file_to_doc(f, standard=standard) for f in files]
                         await indexer.index_documents("files", docs)
                         indexed_total += len(docs)
                         # Texte nicht über das Laden der nächsten Seite hinaus festhalten
