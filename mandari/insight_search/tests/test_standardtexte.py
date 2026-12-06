@@ -139,7 +139,7 @@ def test_suchdokument_ohne_formular_nur_in_der_eigenen_kommune(
     # Vorschau des Vorgangs: einzeln und im Aufbau des Index gleich, beide ohne Formular
     einzeln = paper_to_doc(OParlPaper.objects.get(pk=vorgang.pk))
     vollbau = dict(iter_documents("papers", [vorgang.pk]))[vorgang.pk]
-    assert einzeln["file_contents_preview"] == vollbau["file_contents_preview"]
+    assert vollbau is not None and einzeln["file_contents_preview"] == vollbau["file_contents_preview"]
     assert "Klimaschutz" not in einzeln["file_contents_preview"] and "Südpark" in einzeln["file_contents_preview"]
 
     # Eine andere Kommune ohne gelernte Zeilen: unverändert
