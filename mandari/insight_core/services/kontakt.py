@@ -9,7 +9,8 @@ er aus dem verschlüsselten Speicher. ``schatten`` gilt hier wie ``aus``.
 
 Ohne Doppel: je Anfrage höchstens ein Auftrag (``enqueue_once``), angelegt in derselben Transaktion wie die Anfrage;
 jede Mail mit eigenem Idempotenzschlüssel für den Postausgang. Ist eine Adresse gerade nicht zu entschlüsseln
-(Tresor), wird der Auftrag wiederholt.
+(Tresor), wird der Auftrag wiederholt. Ohne Schalter wie bisher: erst die Anfrage speichern, dann die Mails; scheitern
+sie, bleibt die Anfrage gespeichert.
 """
 
 from __future__ import annotations
@@ -44,22 +45,29 @@ def _admin_url(contact: Any) -> str:
     return f"{site_url}/admin/insight_core/contactrequest/{contact.id}/change/"
 
 
-def eingegangen(contact: Any, *, bestaetigen: bool, admin_url: str | None = None) -> None:
+def eingegangen(felder: dict[str, Any], *, bestaetigen: bool, basis_url: str | None = None) -> Any:
     """
-    Neue Anfrage: Team informieren und, wenn ``bestaetigen`` (Drosselung je Adresse in der Anfrage), der anfragenden
-    Person bestätigen; als Auftrag oder gleich. Aufrufen in der Transaktion, die die Anfrage anlegt.
+    Neue Anfrage aus den Feldern des Formulars anlegen, das Team informieren und, wenn ``bestaetigen`` (Drosselung je
+    Adresse in der Anfrage), der anfragenden Person bestätigen: als Auftrag (zusammen mit der Anfrage angelegt) oder
+    nach dem Speichern gleich. ``basis_url``: Adresse der Anwendung für den Verweis in den Admin (sonst ``SITE_URL``).
     """
-    if benachrichtigung.schalter() == "aktiv":
-        from apps.events.tasks_backend import enqueue_once
+    from ..models import ContactRequest
 
-        enqueue_once(kontakt_mails_versenden, f"kontakt:{contact.pk}", str(contact.pk), bestaetigen)
-        return
+    with transaction.atomic():
+        contact = ContactRequest.objects.create(**felder)
+        if benachrichtigung.schalter() == "aktiv":
+            from apps.events.tasks_backend import enqueue_once
+
+            enqueue_once(kontakt_mails_versenden, f"kontakt:{contact.pk}", str(contact.pk), bestaetigen)
+            return contact
+    admin_url = f"{basis_url.rstrip('/')}/admin/insight_core/contactrequest/{contact.id}/change/" if basis_url else None
     try:
         with transaction.atomic():
             senden(contact, bestaetigen=bestaetigen, admin_url=admin_url)
     except Exception as exc:  # noqa: BLE001 – die Anfrage bleibt gespeichert, auch wenn die Mails scheitern
         # Ohne Fehlertext: Er kann die Adresse enthalten
         logger.error("Kontaktformular: Mails nicht versendet", extra={"fehler": type(exc).__name__})
+    return contact
 
 
 def senden(

@@ -15,22 +15,25 @@ Schalter je Modul (``SESSION_NOTIFICATION_SUBSCRIPTION``, ``INSIGHT_NOTIFICATION
 - ``schatten``: die Mail wie bisher, dazu das Ereignis mit dem Vermerk ``sent_in_request``. Das Abonnement prüft nur,
   ob es den Bezug findet (``mandari_mail_subscription_total{result="gleich"|"fehlt"}``), und versendet nichts.
 - ``aktiv``: nur das Ereignis, in derselben Transaktion wie die Änderung; die Mail geht aus dem Auftrag im Worker.
+  Lässt sich das Ereignis nicht schreiben, versendet die Anfrage selbst wie mit ``aus``: Ein Ereignis kostet nie
+  eine Mail. Mit ``aktiv`` verlangt ``settings.py``, dass ``MAIL_QUEUE`` die Mailarten des Moduls abdeckt.
 
 **Ohne Doppel und ohne Lücke beim Umschalten:**
 
 - Ob die Mail schon aus der Anfrage rausging, steht im Ereignis selbst (``sent_in_request``), nicht im Schalter des
   Workers. Was die Anwendung mit ``aktiv`` meldet, versendet das Abonnement auch dann, wenn der Worker noch
-  ``schatten`` liest; was sie mit ``schatten`` meldet, nie. Die Reihenfolge, in der Worker und Anwendung umschalten,
-  spielt deshalb keine Rolle.
+  ``schatten`` liest; was sie mit ``schatten`` meldet, nie. Für Doppel und Verlust spielt die Reihenfolge, in der
+  Worker und Anwendung umschalten, deshalb keine Rolle (damit nichts liegen bleibt, zuerst den Worker).
 - Ein neues Abonnement beginnt am Ende des Journals. Hat der Worker es noch nicht angelegt (Anwendung schon auf
-  ``aktiv``, Worker noch auf ``aus``), versendet die Anfrage wie im Schatten selbst; sonst gingen die Mails dieser
-  Zeit verloren.
+  ``aktiv``, Worker noch auf ``aus``) oder ist es im Admin pausiert, versendet die Anfrage wie im Schatten selbst;
+  sonst gingen die Mails dieser Zeit verloren bzw. kämen erst nach dem Fortsetzen.
 - Je Ereignis entsteht höchstens ein Auftrag (``enqueue_once`` mit Typ und Kennung des Ereignisses). Jede Mail trägt
-  den Idempotenzschlüssel ``<ereignis>:<teil>``: Passt ihre Mailart zu ``MAIL_QUEUE``, nimmt der Postausgang sie auch
-  bei einer Wiederholung des Auftrags nur einmal an. Der Auftrag läuft in einer Transaktion; ein neu ausgestellter
+  den Idempotenzschlüssel ``<ereignis>:<teil>``; der Postausgang (``MAIL_QUEUE``, mit ``aktiv`` Pflicht) nimmt sie
+  auch bei einer Wiederholung des Auftrags nur einmal an. Der Auftrag läuft in einer Transaktion; ein neu ausgestellter
   Link (Bestätigung einer Ratsfrage) und die Mail im Postausgang entstehen zusammen oder gar nicht.
 - Ist eine Adresse gerade nicht zu entschlüsseln (Tresor nicht erreichbar), wirft der Auftrag
-  :class:`AdresseUnlesbarError` und wird später wiederholt, statt die Mail still auszulassen.
+  :class:`AdresseUnlesbarError` und wird später wiederholt, statt die Mail still auszulassen. Im Schatten zählt der
+  Vergleich das als ``unlesbar``, statt die Zustellung anzuhalten.
 
 Zurück auf ``aus`` erst, wenn das Abonnement keinen Rückstand mehr hat (``DEPLOYMENT.md``): Ohne Schalter ist es
 nicht registriert, offene Ereignisse blieben bis zum nächsten Einschalten liegen.
@@ -96,10 +99,10 @@ def _text(wert: Any) -> Any:
 
 
 def angelegt(name: str) -> bool:
-    """Hat der Worker das Abonnement schon angelegt? Erst dann nimmt es neue Ereignisse sicher an."""
-    from apps.events.models import Subscription
+    """Hat der Worker das Abonnement angelegt, und ist es nicht pausiert? Erst dann versendet es neue Ereignisse."""
+    from apps.events.models import Subscription, SubscriptionState
 
-    return Subscription.objects.filter(name=name).exists()
+    return Subscription.objects.filter(name=name).exclude(state=SubscriptionState.PAUSIERT).exists()
 
 
 def melden(
@@ -115,9 +118,9 @@ def melden(
     """Ereignis ``typ`` für das Abonnement ``name`` schreiben; ``True``, wenn die Anfrage die Mail nicht versendet.
 
     ``schalter`` ist der Stand des Moduls (``aus``, ``schatten``, ``aktiv``). Die Nutzlast enthält nur Kennungen und
-    Wahrheitswerte, ``None`` lässt ein Feld weg. Mit ``aktiv`` ist das Ereignis Teil der laufenden Transaktion: Scheitert
-    es, scheitert die Änderung mit. Im Schatten (und mit ``aktiv``, solange das Abonnement fehlt) darf das Ereignis
-    die Änderung nicht verhindern; die Anfrage versendet dann selbst.
+    Wahrheitswerte, ``None`` lässt ein Feld weg. Mit ``aktiv`` ist das Ereignis Teil der laufenden Transaktion (ein
+    Rollback nimmt es mit). Das Ereignis verhindert nie die Änderung und kostet nie eine Mail: Lässt es sich nicht
+    schreiben, oder fehlt das Abonnement, versendet die Anfrage selbst.
     """
     from apps.events import publish
 
@@ -134,8 +137,14 @@ def melden(
         "body_id": body_id,
     }
     if stand == "aktiv" and angelegt(name):
-        with transaction.atomic():
-            publish(typ, payload=werte, **angaben)
+        try:
+            with transaction.atomic():
+                publish(typ, payload=werte, **angaben)
+        except Exception:  # noqa: BLE001 – ohne Ereignis versendet die Anfrage selbst, wie mit aus
+            logger.exception(
+                "%s: Ereignis %s zu %s %s nicht geschrieben, Versand aus der Anfrage", name, typ, art, kennung
+            )
+            return False
         return True
     try:
         with transaction.atomic():
@@ -157,10 +166,13 @@ def einreihen(name: str, events: list[Event], regeln: Mapping[str, Regel], auftr
         ausloeser = event.actor_ref or ""
         if event.payload.get(IM_AUFRUF) is True:
             # Die Anfrage hat schon versendet: Findet die Regel denselben Bezug?
-            gefunden = regel.laden(nutzlast, ausloeser) is not None
-            ERGEBNIS.labels(subscription=name, type=event.type, result="gleich" if gefunden else "fehlt").inc()
-            if not gefunden:
-                logger.info("Schatten %s: Ereignis %s fände keinen Bezug", name, event.event_id)
+            try:
+                ergebnis = "gleich" if regel.laden(nutzlast, ausloeser) is not None else "fehlt"
+            except AdresseUnlesbarError:  # nur ein Vergleich: die Zustellung nicht anhalten
+                ergebnis = "unlesbar"
+            ERGEBNIS.labels(subscription=name, type=event.type, result=ergebnis).inc()
+            if ergebnis != "gleich":
+                logger.info("Schatten %s: Ereignis %s, Vergleich %s", name, event.event_id, ergebnis)
             continue
         einreihen_ = cast(Any, enqueue_once)  # Argumente je Auftrag
         einreihen_(auftrag, f"{event.type}:{event.event_id}", event.type, str(event.event_id), nutzlast, ausloeser)

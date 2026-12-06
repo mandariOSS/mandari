@@ -92,6 +92,8 @@ def _entscheiden(kontext: Kontext, status: str) -> HandlerResult:
                 paper.approved_by = None
                 paper.approved_at = None
                 paper.approved_on_behalf_of = None
+                # Für die Mail aus dem Abonnement (#529), falls die Station bis dahin neu aufgebaut ist
+                paper.rejection_note = kommentar
                 paper.save()
             # Wie die Zurückweisung im Freigabelauf: Die Sachbearbeitung erfährt es per E-Mail
             paper_mail.zurueckgewiesen(kontext.tenant, paper, kommentar, station=station)

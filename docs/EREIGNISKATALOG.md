@@ -2188,6 +2188,7 @@ Beispiel 2:
 |---|---|---|---|
 | `paper` | ja | Zeichenkette (uuid) | Kennung der Vorlage. |
 | `cosignature` | nein | Zeichenkette (uuid) | Mitzeichnungsstation, an der zurückgewiesen wurde; fehlt im Freigabelauf. |
+| `department` | nein | Zeichenkette (uuid) | Amt der Mitzeichnungsstation; nennt die Stelle in der Mail, falls die Station beim Versand schon neu aufgebaut ist. Fehlt im Freigabelauf. |
 | `sent_in_request` | nein | Konstante `true` | Nur im Schattenbetrieb: Die Anfrage hat die Mail selbst versendet; das Abonnement vergleicht nur und versendet nichts. |
 
 Beispiel 1:
@@ -2203,7 +2204,8 @@ Beispiel 2:
 ```json
 {
   "paper": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a",
-  "cosignature": "6c2e8b4f-3d5a-4f9b-8c7e-1a2b3c4d5e6f"
+  "cosignature": "6c2e8b4f-3d5a-4f9b-8c7e-1a2b3c4d5e6f",
+  "department": "7d3f9c5a-4e6b-4a0c-9d8f-2b3c4d5e6f7a"
 }
 ```
 

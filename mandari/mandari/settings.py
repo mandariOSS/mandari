@@ -944,7 +944,7 @@ if WORK_NOTIFICATION_SUBSCRIPTION not in ("aus", "schatten", "aktiv"):
 
     raise ImproperlyConfigured("WORK_NOTIFICATION_SUBSCRIPTION muss aus, schatten oder aktiv sein.")
 # Mails von Session und Bürgerportal aus Ereignissen (Issue #529, apps/common/mail/ereignisse.py, DEPLOYMENT.md
-# „Benachrichtigungen als Abonnement“), je Modul ein Schalter: "aus" (Standard) versendet wie bisher in der Anfrage.
+# „Mails von Session und Bürgerportal als Abonnement“), je Modul ein Schalter: "aus" (Standard) versendet wie bisher in der Anfrage.
 # "schatten" versendet weiter in der Anfrage und schreibt dazu Ereignisse, die Abonnements session.benachrichtigung
 # bzw. insight.benachrichtigung prüfen nur. "aktiv" schreibt nur das Ereignis, die Mail geht als Auftrag aus dem
 # Worker. Session: Vorlagen zur Freigabe und Zurückweisungen. Bürgerportal: Ratsfragen, Abo- und Beschluss-Abo-
@@ -1496,6 +1496,25 @@ EMAIL_MESSAGE_ID_DOMAIN = os.environ.get("EMAIL_MESSAGE_ID_DOMAIN", "").strip()
 MAIL_QUEUE = [muster.strip() for muster in os.environ.get("MAIL_QUEUE", "").split(",") if muster.strip()]
 # Größere Mails (Texte und Anhänge, Bytes) gehen sofort raus, statt im Postausgang zu liegen
 MAIL_QUEUE_MAX_BYTES = int(os.environ.get("MAIL_QUEUE_MAX_BYTES", str(20 * 1024 * 1024)))
+from fnmatch import fnmatchcase as _fnmatchcase  # noqa: E402
+
+# Mails aus Ereignissen (Issue #529): Mit "aktiv" versendet ein Auftrag, der wiederholt werden kann. Ohne Doppel
+# bleibt das nur über den Postausgang (Idempotenzschlüssel je Mail): MAIL_QUEUE muss die Mailarten abdecken.
+for _schalter, _stand, _arten in (
+    ("SESSION_NOTIFICATION_SUBSCRIPTION", SESSION_NOTIFICATION_SUBSCRIPTION, ("session.vorlage",)),
+    (
+        "INSIGHT_NOTIFICATION_SUBSCRIPTION",
+        INSIGHT_NOTIFICATION_SUBSCRIPTION,
+        ("insight.fragen", "insight.abo", "insight.beschluss", "insight.kontakt"),
+    ),
+):
+    _ohne_postausgang = [art for art in _arten if not any(_fnmatchcase(art, muster) for muster in MAIL_QUEUE)]
+    if _stand == "aktiv" and _ohne_postausgang:
+        from django.core.exceptions import ImproperlyConfigured
+
+        raise ImproperlyConfigured(
+            f"{_schalter}=aktiv braucht MAIL_QUEUE für {', '.join(_ohne_postausgang)} (Postausgang, ohne Doppel)."
+        )
 
 # Django ≥ 6.1 (Issue #80): Versandwege heißen MAILERS. Der Standardweg ist das
 # SiteSettings-Backend (Zugangsdaten aus dem Admin, Fallback auf die EMAIL_*-Werte

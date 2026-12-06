@@ -295,7 +295,10 @@ def send_confirmation(subscription) -> bool:
 
 
 def bestaetigung_laden(nutzlast: Any, ausloeser: str) -> Any:
-    """Abonnement: das Abo, solange es auf die Bestätigung wartet; Adresse gerade unlesbar → später wiederholen."""
+    """
+    Abonnement: das Abo, solange es auf die Bestätigung wartet und der Beschluss öffentlich sichtbar ist (wie beim
+    Anlegen); Adresse gerade unlesbar → später wiederholen.
+    """
     subscription = (
         DecisionSubscription.objects.select_related(
             "agenda_item__meeting__organization", "agenda_item__meeting__tenant__oparl_body", "agenda_item__paper"
@@ -303,8 +306,9 @@ def bestaetigung_laden(nutzlast: Any, ausloeser: str) -> Any:
         .filter(pk=str(nutzlast.get("decision_subscription") or ""), confirmed=False, unsubscribed_at__isnull=True)
         .first()
     )
-    if subscription is not None:
-        ereignisse.lesbar(subscription.email)
+    if subscription is None or not is_publicly_visible(subscription.agenda_item):
+        return None
+    ereignisse.lesbar(subscription.email)
     return subscription
 
 

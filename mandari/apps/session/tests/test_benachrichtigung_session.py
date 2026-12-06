@@ -12,6 +12,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterator
 from typing import Any, cast
+from unittest.mock import patch
 
 import pytest
 from django.core import mail
@@ -19,10 +20,11 @@ from django.db.models import Max
 from django.test import Client
 from prometheus_client import REGISTRY
 
+from apps.common.mail import ereignisse
 from apps.common.tests.factories import UserFactory
 from apps.events import registry
 from apps.events.dispatch import deliver_batch, ensure_subscription
-from apps.events.models import Event, Subscription
+from apps.events.models import Event, Subscription, SubscriptionState
 from apps.events.registry import Subscriber, get
 from apps.session import subscribers
 from apps.session.models import (
@@ -118,7 +120,7 @@ def _vorlegen(vorlage: SessionPaper, person: SessionUser, ausloeser: Any) -> Non
 
 def _zurueckweisen(vorlage: SessionPaper, ausloeser: Any, station: Any = None) -> None:
     vorlage.status = "draft"
-    vorlage.rejection_note = "" if station else ANMERKUNG
+    vorlage.rejection_note = ANMERKUNG  # Freigabelauf und Mitzeichnung schreiben die Anmerkung an die Vorlage
     vorlage.save(update_fields=["status", "rejection_note"])
     with ausloeser(execute=True):
         paper_mail.zurueckgewiesen(vorlage.tenant, vorlage, ANMERKUNG, station=station)
@@ -216,11 +218,63 @@ def test_zurueckgewiesen_an_der_station_liest_anmerkung_und_stelle_der_station(
     _zurueckweisen(vorlage, django_capture_on_commit_callbacks, station=station)
 
     (ereignis,) = _ereignisse(benachrichtigung.ZURUECKGEWIESEN)
-    assert ereignis.payload == {"paper": str(vorlage.pk), "cosignature": str(station.pk)}
+    assert ereignis.payload == {"paper": str(vorlage.pk), "cosignature": str(station.pk), "department": str(amt.pk)}
     assert _zustellen(spec) == 1
     (nachricht,) = _an(ersteller)
     assert "in der Mitzeichnung (Kämmerei) zurückgewiesen" in nachricht.body
     assert f"Anmerkung: {ANMERKUNG}" in nachricht.body
+
+
+def test_zurueckgewiesen_ohne_station_mehr_liest_anmerkung_der_vorlage_und_das_amt_aus_dem_ereignis(
+    settings: Any,
+    leeres_register: dict[str, Subscriber],
+    tenant: SessionTenant,
+    vorlage: SessionPaper,
+    ersteller: SessionUser,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """Erneut vorgelegt, bevor der Worker zustellt: Die Kette ist neu aufgebaut, die Mail entfällt trotzdem nicht."""
+    amt = SessionOrganization.objects.create(tenant=tenant, name="Kämmerei", organization_type="department")
+    station = SessionCosignature.objects.create(
+        paper=vorlage, department=amt, order=1, status="rejected", comment=ANMERKUNG
+    )
+    spec = _abonnement(settings)
+    _zurueckweisen(vorlage, django_capture_on_commit_callbacks, station=station)
+    station.delete()
+    mail.outbox.clear()
+
+    assert _zustellen(spec) == 1
+    (nachricht,) = _an(ersteller)
+    assert "in der Mitzeichnung (Kämmerei) zurückgewiesen" in nachricht.body
+    assert f"Anmerkung: {ANMERKUNG}" in nachricht.body
+
+
+def test_unlesbare_adresse_einer_freigabe_wiederholt_den_auftrag_statt_still_auszulassen(
+    settings: Any,
+    leeres_register: dict[str, Subscriber],
+    vorlage: SessionPaper,
+    freigabe: SessionUser,
+) -> None:
+    """Tresor gerade nicht erreichbar: Der Auftrag scheitert und wird wiederholt, niemand fällt still heraus."""
+    vorlage.status = "review"
+    vorlage.save(update_fields=["status"])
+    _abonnement(settings)
+    mail.outbox.clear()
+    with patch.object(paper_mail, "approver_emails", wraps=paper_mail.approver_emails) as aufruf:
+        benachrichtigung_abonnement.benachrichtigung_versenden.call(
+            benachrichtigung.VORGELEGT, "e1", {"paper": str(vorlage.pk)}, ""
+        )
+    assert aufruf.call_args.kwargs["streng"] is True
+    assert len(_an(freigabe)) == 1
+
+    with (
+        patch.object(ereignisse, "lesbar", side_effect=ereignisse.AdresseUnlesbarError("Tresor")),
+        pytest.raises(ereignisse.AdresseUnlesbarError),
+    ):
+        benachrichtigung_abonnement.benachrichtigung_versenden.call(
+            benachrichtigung.VORGELEGT, "e2", {"paper": str(vorlage.pk)}, ""
+        )
+    assert len(_an(freigabe)) == 1
 
 
 def test_vorgelegt_entfaellt_wenn_die_vorlage_nicht_mehr_in_der_pruefung_ist(
@@ -310,6 +364,43 @@ def test_aktiv_ohne_angelegtes_abonnement_versendet_die_anfrage_selbst(
     ensure_subscription(spec)
     _zustellen(spec)
     assert len(_an(freigabe)) == 1
+
+
+def test_aktiv_mit_pausiertem_abonnement_versendet_die_anfrage_selbst(
+    settings: Any,
+    leeres_register: dict[str, Subscriber],
+    vorlage: SessionPaper,
+    ersteller: SessionUser,
+    freigabe: SessionUser,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """Im Admin pausiert: Die Mail käme erst nach dem Fortsetzen, also versendet die Anfrage wie im Schatten."""
+    _abonnement(settings)
+    Subscription.objects.filter(name=benachrichtigung.NAME).update(state=SubscriptionState.PAUSIERT)
+    mail.outbox.clear()
+    _vorlegen(vorlage, ersteller, django_capture_on_commit_callbacks)
+
+    assert len(_an(freigabe)) == 1
+    (ereignis,) = _ereignisse(benachrichtigung.VORGELEGT)
+    assert ereignis.payload["sent_in_request"] is True
+
+
+def test_aktiv_ohne_schreibbares_ereignis_versendet_die_anfrage_selbst(
+    settings: Any,
+    leeres_register: dict[str, Subscriber],
+    vorlage: SessionPaper,
+    ersteller: SessionUser,
+    freigabe: SessionUser,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """Ein Ereignis kostet nie eine Mail: Scheitert das Schreiben (etwa ein Schemafehler), versendet die Anfrage."""
+    _abonnement(settings)
+    mail.outbox.clear()
+    with patch("apps.events.publish", side_effect=RuntimeError("Schema")):
+        _vorlegen(vorlage, ersteller, django_capture_on_commit_callbacks)
+
+    assert len(_an(freigabe)) == 1
+    assert _ereignisse(benachrichtigung.VORGELEGT) == []
 
 
 # -- über die Befehle -------------------------------------------------------------------------------------------------

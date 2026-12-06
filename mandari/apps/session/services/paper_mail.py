@@ -24,6 +24,8 @@ from django.conf import settings
 from django.db import transaction
 from django.urls import reverse
 
+from apps.common.mail import ereignisse
+
 from ..models import SessionPaper, SessionTenant, SessionUser
 from ..permissions import role_permissions
 from ..rechte.rollen import rolle_mit_recht_q
@@ -35,16 +37,20 @@ logger = logging.getLogger(__name__)
 KIND = "session.vorlage"
 
 
-def _deputy_emails(people: Iterable[SessionUser], paper: SessionPaper) -> set[str]:
+def _deputy_emails(people: Iterable[SessionUser], paper: SessionPaper, *, streng: bool = False) -> set[str]:
     """
     Vertretungen mit Umfang „Benachrichtigungen“ erhalten Mails in Kopie (Issue #222).
 
-    Nichtöffentliche Vorlagen nur an Vertretungen, die sie selbst sehen dürfen.
+    Nichtöffentliche Vorlagen nur an Vertretungen, die sie selbst sehen dürfen. ``streng`` (aus dem Abonnement): Eine
+    gerade nicht lesbare Adresse (Tresor) wiederholt den Auftrag, statt die Person still auszulassen.
     """
     emails = set()
     for deputy, _principal in delegation_service.notification_deputies(list(people)):
-        if deputy.user.email and (paper.is_public or "view_non_public_papers" in role_permissions(deputy)):
-            emails.add(deputy.user.email)
+        if paper.is_public or "view_non_public_papers" in role_permissions(deputy):
+            if streng:
+                ereignisse.lesbar(deputy.user.email)
+            if deputy.user.email:
+                emails.add(deputy.user.email)
     return emails
 
 
@@ -85,10 +91,11 @@ def vorgelegt(tenant: SessionTenant, paper: SessionPaper, actor: SessionUser | N
 def zurueckgewiesen(tenant: SessionTenant, paper: SessionPaper, comment: str, *, station: Any = None) -> None:
     """
     Vorlage zurückgewiesen (Freigabelauf oder Mitzeichnungsstation ``station``): Ereignis melden, ohne Abonnement nach
-    dem Festschreiben selbst benachrichtigen. Die Anmerkung liest das Abonnement an der Station bzw. an der Vorlage
-    (``rejection_note``), nie aus dem Ereignis.
+    dem Festschreiben selbst benachrichtigen. Die Anmerkung liest das Abonnement an der Station, sonst an der Vorlage
+    (``rejection_note``, auch bei einer Station gesetzt), nie aus dem Ereignis.
     """
-    if benachrichtigung.melden(benachrichtigung.ZURUECKGEWIESEN, paper, cosignature=station.pk if station else None):
+    stelle_ids = {"cosignature": station.pk, "department": station.department_id} if station is not None else {}
+    if benachrichtigung.melden(benachrichtigung.ZURUECKGEWIESEN, paper, **stelle_ids):
         return
     stelle = station.department.name if station is not None else ""
     transaction.on_commit(lambda: notify_creator_rejected(tenant, paper, comment, stelle=stelle), robust=True)
@@ -104,9 +111,12 @@ def notify_creator_rejected(
     zurückweisendes Amt) – in beiden Fällen ist die Vorlage danach wieder im Entwurf.
     """
     creator = paper.created_by
+    streng = idempotency_key is not None
+    if creator and streng:
+        ereignisse.lesbar(creator.user.email)
     recipients = sorted(
         ({creator.user.email} if creator and creator.user.email else set())
-        | (_deputy_emails([creator], paper) if creator else set())
+        | (_deputy_emails([creator], paper, streng=streng) if creator else set())
     )
     if not recipients:
         return
@@ -128,12 +138,14 @@ def notify_creator_rejected(
     )
 
 
-def approver_emails(tenant: SessionTenant, paper: SessionPaper, actor: SessionUser | None) -> list[str]:
+def approver_emails(
+    tenant: SessionTenant, paper: SessionPaper, actor: SessionUser | None, *, streng: bool = False
+) -> list[str]:
     """
     E-Mails aller Freigabeberechtigten des Mandanten und ihrer Vertretungen (Issue #222), ohne die handelnde Person.
 
     Nichtöffentliche Vorlagen nur an Freigabeberechtigte, die sie selbst sehen dürfen – Betreff und Titel stehen in
-    der Mail.
+    der Mail. ``streng`` wie bei ``_deputy_emails``.
     """
     approvers = [
         su
@@ -144,7 +156,9 @@ def approver_emails(tenant: SessionTenant, paper: SessionPaper, actor: SessionUs
         .distinct()
         if paper_visible(role_permissions(su), paper)
     ]
-    emails = {su.user.email for su in approvers if su.user.email} | _deputy_emails(approvers, paper)
+    if streng:
+        ereignisse.lesbar(*(su.user.email for su in approvers))
+    emails = {su.user.email for su in approvers if su.user.email} | _deputy_emails(approvers, paper, streng=streng)
     own: Any = actor.user.email if actor is not None else None
     return sorted(emails - {own})
 
@@ -153,7 +167,7 @@ def notify_approvers(
     tenant: SessionTenant, paper: SessionPaper, actor: SessionUser | None, *, idempotency_key: str | None = None
 ) -> None:
     """Vorlage zur Freigabe vorgelegt: Freigabeberechtigte und ihre Vertretungen benachrichtigen."""
-    recipients = approver_emails(tenant, paper, actor)
+    recipients = approver_emails(tenant, paper, actor, streng=idempotency_key is not None)
     if not recipients:
         return
     body = (

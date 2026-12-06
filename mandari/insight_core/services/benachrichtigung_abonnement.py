@@ -52,7 +52,8 @@ def eingereicht_laden(nutzlast: Mapping[str, Any], ausloeser: str) -> Any:
 
 
 def eingereicht_senden(question: Any, nutzlast: Mapping[str, Any], schluessel: str) -> None:
-    # Gespeichert ist nur der Hash des Tokens: Der Link wird neu ausgestellt (in derselben Transaktion wie die Mail)
+    # Gespeichert ist nur der Hash des Tokens: Der Link wird neu ausgestellt, bei jeder Wiederholung derselbe
+    question_service.bestaetigungslink_ausstellen(question, schluessel)
     question_service.send_verification_email(question, idempotency_key=schluessel)
 
 

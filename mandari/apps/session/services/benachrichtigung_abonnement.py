@@ -68,8 +68,12 @@ def vorgelegt_senden(bezug: Any, nutzlast: Mapping[str, Any], schluessel: str) -
 
 
 def zurueckgewiesen_laden(nutzlast: Mapping[str, Any], ausloeser: str) -> Any:
-    """``session.paper.rejected``: Anmerkung und Stelle von der Mitzeichnungsstation, sonst von der Vorlage."""
-    from apps.session.models import SessionCosignature
+    """
+    ``session.paper.rejected``: Anmerkung und Stelle von der Mitzeichnungsstation, sonst von der Vorlage. Ist die
+    Station inzwischen gelöscht (erneut vorgelegt, die Kette neu aufgebaut), gilt die Anmerkung an der Vorlage und das
+    Amt aus dem Ereignis; die Mail entfällt nicht.
+    """
+    from apps.session.models import SessionCosignature, SessionOrganization
 
     paper = _vorlage(nutzlast)
     if paper is None:
@@ -83,9 +87,10 @@ def zurueckgewiesen_laden(nutzlast: Mapping[str, Any], ausloeser: str) -> Any:
         .filter(pk=str(nutzlast["cosignature"]), paper=paper)
         .first()
     )
-    if station is None:
-        return None
-    return paper, str(station.comment or ""), station.department.name
+    if station is not None:
+        return paper, str(station.comment or ""), station.department.name
+    amt = SessionOrganization.objects.filter(pk=str(nutzlast.get("department") or ""), tenant_id=paper.tenant_id)
+    return paper, str(paper.rejection_note or ""), str(amt.values_list("name", flat=True).first() or "")
 
 
 def zurueckgewiesen_senden(bezug: Any, nutzlast: Mapping[str, Any], schluessel: str) -> None:

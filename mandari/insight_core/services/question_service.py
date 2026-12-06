@@ -15,7 +15,8 @@ Mails aus Ereignissen (Issue #529): Jeder Schritt, der eine Mail auslöst (einge
 beantwortet, Antwort freigeschaltet, Erinnerung aus dem Admin), meldet mit ``INSIGHT_NOTIFICATION_SUBSCRIPTION=aktiv``
 nur ein Ereignis ``portal.question.*`` mit der Kennung der Frage, in derselben Transaktion wie die Änderung. Die Mails
 versendet dann das Abonnement ``insight.benachrichtigung`` (``benachrichtigung_abonnement``) mit denselben Funktionen;
-Name und Adresse der fragenden Person stehen nie im Ereignis. Ohne Schalter versenden die Schritte selbst.
+Name und Adresse der fragenden Person stehen nie im Ereignis. Ohne Schalter versenden die Schritte selbst, wie bisher
+erst nach dem Speichern (die Verteiler ``*_melden`` speichern und melden in einer Transaktion und versenden danach).
 """
 
 import logging
@@ -310,16 +311,17 @@ def publish_question(question, user=None) -> bool:
     question.published_at = now
     question.moderated_by = user if getattr(user, "pk", None) else None
     question.moderated_at = now
-    with transaction.atomic():
-        question.save(update_fields=["status", "published_at", "moderated_by", "moderated_at", "updated_at"])
-        freigeschaltet_melden(question)
+    freigeschaltet_melden(question, ["status", "published_at", "moderated_by", "moderated_at", "updated_at"])
     return True
 
 
-def freigeschaltet_melden(question: Any) -> None:
-    """Frage freigeschaltet: Ratsmitglied und fragende Person informieren (Ereignis oder selbst)."""
-    if benachrichtigung.frage(benachrichtigung.FRAGE_FREIGESCHALTET, question):
-        return
+def freigeschaltet_melden(question: Any, felder: list[str]) -> None:
+    """Frage freigeschaltet speichern, Ratsmitglied und fragende Person informieren (Ereignis oder nach dem
+    Speichern selbst)."""
+    with transaction.atomic():
+        question.save(update_fields=felder)
+        if benachrichtigung.frage(benachrichtigung.FRAGE_FREIGESCHALTET, question):
+            return
     send_question_notification_to_recipient(question)
     send_question_published_to_questioner(question)
 
@@ -341,16 +343,16 @@ def publish_answer(question) -> bool:
     if question.answer_status != "pending" or _paused("Freischalten einer Antwort"):
         return False
     question.answer_status = "published"
-    with transaction.atomic():
-        question.save(update_fields=["answer_status", "updated_at"])
-        antwort_freigeschaltet_melden(question)
+    antwort_freigeschaltet_melden(question, ["answer_status", "updated_at"])
     return True
 
 
-def antwort_freigeschaltet_melden(question: Any) -> None:
-    """Antwort freigeschaltet: die fragende Person informieren (Ereignis oder selbst)."""
-    if benachrichtigung.frage(benachrichtigung.ANTWORT_FREIGESCHALTET, question):
-        return
+def antwort_freigeschaltet_melden(question: Any, felder: list[str]) -> None:
+    """Antwort freigeschaltet speichern und die fragende Person informieren (Ereignis oder nach dem Speichern selbst)."""
+    with transaction.atomic():
+        question.save(update_fields=felder)
+        if benachrichtigung.frage(benachrichtigung.ANTWORT_FREIGESCHALTET, question):
+            return
     send_answer_notification_to_questioner(question)
 
 
@@ -521,6 +523,11 @@ def send_moderation_notification(question, kind: str = "question", *, idempotenc
     if _paused("Moderations-Hinweis"):
         return False
     recipients = get_moderator_emails()
+    if idempotency_key:  # aus dem Abonnement: unlesbare Adressen (Tresor) wiederholen statt auslassen
+        from apps.common.mail import ereignisse
+
+        ereignisse.lesbar(*recipients)
+    recipients = [adresse for adresse in recipients if adresse]
     if not recipients:
         logger.info("Keine Moderations-Empfänger konfiguriert — Hinweis-E-Mail entfällt.")
         return False
@@ -597,25 +604,39 @@ def frage_einreichen(form: Any, recipient: Any) -> Any:
     question.body = recipient.body
     question.status = "unverified"
     question.issue_token()
-    with transaction.atomic():
-        question.save()
-        eingereicht_melden(question)
+    eingereicht_melden(question)
     return question
 
 
 def eingereicht_melden(question: Any) -> None:
-    """Frage eingereicht: um Bestätigung bitten (Ereignis oder selbst). Das Abonnement stellt einen neuen Link aus."""
-    if benachrichtigung.frage(benachrichtigung.FRAGE_EINGEREICHT, question):
-        return
+    """Neue Frage speichern und um Bestätigung bitten (Ereignis oder nach dem Speichern selbst). Das Abonnement stellt
+    einen eigenen Link aus (``bestaetigungslink_ausstellen``)."""
+    with transaction.atomic():
+        question.save()
+        if benachrichtigung.frage(benachrichtigung.FRAGE_EINGEREICHT, question):
+            return
     send_verification_email(question)
+
+
+def bestaetigungslink_ausstellen(question: Any, schluessel: str) -> None:
+    """
+    Link zur Bestätigung für die Mail aus dem Abonnement: Gespeichert ist nur der Hash des Tokens aus der Anfrage,
+    deshalb ein neues Token. Es ist aus dem Schlüssel des Ereignisses abgeleitet: Ein wiederholter Auftrag stellt
+    dasselbe aus, der Link in der (vom Postausgang nur einmal angenommenen) Mail bleibt gültig.
+    """
+    import base64
+
+    from django.utils.crypto import salted_hmac
+
+    roh = salted_hmac("insight.ratsfrage.bestaetigung", schluessel, algorithm="sha256").digest()
+    question.issue_token(base64.urlsafe_b64encode(roh).decode().rstrip("="))
+    question.save(update_fields=[question.token_field])
 
 
 def frage_bestaetigen(question: Any) -> None:
     """Bestätigung aus dem Postfach: Die Frage geht in die Moderation, die davon erfährt."""
     question.status = "pending"
-    with transaction.atomic():
-        question.save(update_fields=["status", "updated_at"])
-        zur_moderation_melden(question, "question")
+    zur_moderation_melden(question, "question", ["status", "updated_at"])
 
 
 def antwort_einreichen(question: Any, text: str) -> None:
@@ -623,14 +644,15 @@ def antwort_einreichen(question: Any, text: str) -> None:
     question.answer_text = text
     question.answered_at = timezone.now()
     question.answer_status = "pending"
-    with transaction.atomic():
-        question.save(update_fields=["answer_text", "answered_at", "answer_status", "updated_at"])
-        zur_moderation_melden(question, "answer")
+    zur_moderation_melden(question, "answer", ["answer_text", "answered_at", "answer_status", "updated_at"])
 
 
-def zur_moderation_melden(question: Any, kind: str) -> None:
-    """Neue Frage (``question``) bzw. Antwort (``answer``) wartet auf Freigabe: Moderation informieren."""
+def zur_moderation_melden(question: Any, kind: str, felder: list[str]) -> None:
+    """Neue Frage (``question``) bzw. Antwort (``answer``) speichern; sie wartet auf Freigabe: Moderation informieren
+    (Ereignis oder nach dem Speichern selbst)."""
     typ = benachrichtigung.FRAGE_BESTAETIGT if kind == "question" else benachrichtigung.ANTWORT_EINGEREICHT
-    if benachrichtigung.frage(typ, question):
-        return
+    with transaction.atomic():
+        question.save(update_fields=felder)
+        if benachrichtigung.frage(typ, question):
+            return
     send_moderation_notification(question, kind=kind)

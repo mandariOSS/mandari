@@ -6,14 +6,12 @@ Provides statistics and body data for the Wagtail marketing site
 and other consumers.
 """
 
-from django.db import transaction
 from django.http import JsonResponse
 from django.views.decorators.cache import cache_page
 from django.views.decorators.http import require_GET
 
 from hub.ris import selectors as ris_selectors
 
-from .models import ContactRequest
 from .services import kontakt, portal_stats
 
 
@@ -175,21 +173,19 @@ def contact_submit(request):
     # Bestätigung geht an eine frei eingetragene Adresse und ist deshalb je Adresse gedrosselt.
     bestaetigen = not throttle.mail_address_exceeded(email)
     try:
-        with transaction.atomic():
-            contact = ContactRequest.objects.create(
-                name=name,
-                email=email,
-                organization_name=organization,
-                subject=subject,
-                message=message,
-                ip_address=_get_client_ip(request),
-                user_agent=request.META.get("HTTP_USER_AGENT", "")[:500],
-            )
-            kontakt.eingegangen(
-                contact,
-                bestaetigen=bestaetigen,
-                admin_url=request.build_absolute_uri(f"/admin/insight_core/contactrequest/{contact.id}/change/"),
-            )
+        kontakt.eingegangen(
+            {
+                "name": name,
+                "email": email,
+                "organization_name": organization,
+                "subject": subject,
+                "message": message,
+                "ip_address": _get_client_ip(request),
+                "user_agent": request.META.get("HTTP_USER_AGENT", "")[:500],
+            },
+            bestaetigen=bestaetigen,
+            basis_url=request.build_absolute_uri("/"),
+        )
     except Exception as e:
         logger.error(f"Failed to create ContactRequest: {e}")
         return JsonResponse({"error": "Internal server error"}, status=500)

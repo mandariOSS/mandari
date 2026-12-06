@@ -260,6 +260,26 @@ def test_pausierte_ratsfragen_versenden_auch_aus_dem_abonnement_nichts(
     assert _zaehler(benachrichtigung.FRAGE_FREIGESCHALTET, "entfallen") == vorher + 1
 
 
+def test_wiederholter_auftrag_stellt_denselben_gueltigen_bestaetigungslink_aus(
+    settings: Any, leeres_register: dict[str, Subscriber], client: Client, welt: dict[str, Any]
+) -> None:
+    """Gespeichert ist nur der Hash: Eine Wiederholung (Postausgang nimmt die Mail nur einmal an) bricht den Link nicht."""
+    _abonnement(settings)
+    frage = _frage(welt, status="unverified")
+    mail.outbox.clear()
+
+    for _ in range(2):
+        benachrichtigung_abonnement.benachrichtigung_versenden.call(
+            benachrichtigung.FRAGE_EINGEREICHT, "e1", {"question": str(frage.pk)}, ""
+        )
+    links = [re.search(r"/insight/fragen/verifizieren/([^/\s\"]+)/", _text(m)) for m in _an(FRAGENDE)]
+    assert len(links) == 2 and all(links)
+    assert links[0].group(0) == links[1].group(0)  # type: ignore[union-attr]
+    assert client.post(links[0].group(0)).status_code == 200  # type: ignore[union-attr]
+    frage.refresh_from_db()
+    assert frage.status == "pending"
+
+
 # -- Umschalten ohne Doppel und ohne Lücke ----------------------------------------------------------------------------
 
 
@@ -279,6 +299,20 @@ def test_schatten_versendet_aus_der_anfrage_und_das_abonnement_vergleicht_nur(
     assert _zustellen(spec) == 1
     assert len(_an(FRAGENDE)) == 1
     assert _zaehler(benachrichtigung.FRAGE_EINGEREICHT, "gleich") == vorher + 1
+
+
+def test_schatten_mit_unlesbarer_adresse_zaehlt_nur_und_haelt_die_zustellung_nicht_an(
+    settings: Any, leeres_register: dict[str, Subscriber], beschluss: SessionAgendaItem
+) -> None:
+    spec = _abonnement(settings, "schatten")
+    wartend, _ = decision_tracking.abo_eintragen(beschluss, "wartend@example.org")
+    decision_tracking.send_confirmation(wartend)  # Schatten: Mail aus der Anfrage, Ereignis mit Vermerk
+    Personenschluessel.objects.filter(pk=wartend.personenschluessel).delete()
+    dienst.cache_leeren()
+    vorher = _zaehler(benachrichtigung.BESCHLUSS_ABO_BESTAETIGUNG, "unlesbar")
+
+    assert _zustellen(spec) == 1
+    assert _zaehler(benachrichtigung.BESCHLUSS_ABO_BESTAETIGUNG, "unlesbar") == vorher + 1
 
 
 def test_aktiv_ohne_angelegtes_abonnement_versendet_die_anfrage_selbst(
@@ -361,6 +395,21 @@ def test_beschluss_abo_bestaetigung_wird_ereignis_und_erst_das_abonnement_versen
     assert _zustellen(spec) == 1
     (bitte,) = _an("abo@example.org")
     assert f"/insight/beschluesse/abo/bestaetigen/{abo.token}/" in _text(bitte)
+
+
+def test_beschluss_abo_bestaetigung_entfaellt_wenn_der_beschluss_nicht_mehr_oeffentlich_ist(
+    settings: Any, leeres_register: dict[str, Subscriber], beschluss: SessionAgendaItem
+) -> None:
+    spec = _abonnement(settings)
+    abo, _ = decision_tracking.abo_eintragen(beschluss, "abo@example.org")
+    decision_tracking.send_confirmation(abo)
+    SessionAgendaItem.objects.filter(pk=beschluss.pk).update(implementation_public=False)
+    vorher = _zaehler(benachrichtigung.BESCHLUSS_ABO_BESTAETIGUNG, "entfallen")
+    mail.outbox.clear()
+
+    assert _zustellen(spec) == 1
+    assert mail.outbox == []
+    assert _zaehler(benachrichtigung.BESCHLUSS_ABO_BESTAETIGUNG, "entfallen") == vorher + 1
 
 
 def test_neuer_umsetzungsstand_wird_ereignis_und_erst_das_abonnement_versendet(

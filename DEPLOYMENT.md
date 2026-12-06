@@ -1642,21 +1642,27 @@ Mail trägt einen Idempotenzschlüssel für den Postausgang (`MAIL_QUEUE`). Abla
 
 Bewusst weiter in der Anfrage: die Ladung samt Erinnerungen und die Einladung in den Sitzungsdienst (Session).
 
-**Ohne Doppel und ohne Lücke, in jeder Reihenfolge der Neustarts:** Ob die Anfrage schon versendet hat, steht im
-Ereignis selbst (`sent_in_request`), nicht im Schalter des Workers: Was die Anwendung mit `aktiv` meldet,
-versendet das Abonnement auch, wenn der Worker noch `schatten` liest; was sie mit `schatten` meldet, nie. Solange
-der Worker das Abonnement noch nicht angelegt hat (Zeile in „Ereignistechnik → Abonnements“), versendet die
+**Ohne Doppel und ohne Lücke:** Ob die Anfrage schon versendet hat, steht im Ereignis selbst (`sent_in_request`),
+nicht im Schalter des Workers: Was die Anwendung mit `aktiv` meldet, versendet das Abonnement auch, wenn der
+Worker noch `schatten` liest; was sie mit `schatten` meldet, nie. Solange der Worker das Abonnement noch nicht
+angelegt hat (Zeile in „Ereignistechnik → Abonnements“) oder solange es dort pausiert ist, versendet die
 Anwendung trotz `aktiv` selbst und meldet das Ereignis mit Vermerk; ein neues Abonnement beginnt am Ende des
-Journals. Je Ereignis entsteht höchstens ein Auftrag. Ist eine Adresse gerade nicht zu entschlüsseln (Tresor),
-scheitert der Auftrag und wird wiederholt.
+Journals. Lässt sich das Ereignis nicht schreiben, versendet die Anfrage ebenfalls selbst (Log-Eintrag „nicht
+geschrieben, Versand aus der Anfrage“). Je Ereignis entsteht höchstens ein Auftrag. Ist eine Adresse gerade nicht
+zu entschlüsseln (Tresor), scheitert der Auftrag und wird wiederholt (höchstens acht Versuche, dann „tot“ im Admin
+„Aufträge“); im Schatten zählt der Vergleich das nur (`result="unlesbar"`).
 
-**Einschalten:** Voraussetzung `TASKS_BACKEND=journal` (sonst startet die Anwendung mit `schatten` oder `aktiv`
-nicht). `schatten` setzen, Worker und Anwendung neu starten, einige Tage beobachten (`result="fehlt"` bleibt
-klein, `mandari_events_lag_seconds{subscription="session.benachrichtigung"}` bzw.
-`{subscription="insight.benachrichtigung"}` klein). Dann `aktiv` setzen und neu starten, am besten erst den Worker,
-dann die Anwendung (nötig ist die Reihenfolge nicht). Der Zustand des Abonnements in der Datenbank spielt keine
-Rolle; die Mails mit dem passenden Eintrag in `MAIL_QUEUE` (`session.vorlage`, `insight.fragen`, `insight.abo`,
-`insight.beschluss`, `insight.kontakt`) nimmt der Postausgang auch bei einer Wiederholung nur einmal an.
+**Einschalten:** Voraussetzungen `TASKS_BACKEND=journal` (sonst startet die Anwendung mit `schatten` oder `aktiv`
+nicht) und für `aktiv` ein `MAIL_QUEUE`, das die Mailarten des Moduls abdeckt (Session `session.vorlage`,
+Bürgerportal `insight.fragen`, `insight.abo`, `insight.beschluss`, `insight.kontakt`; etwa `session.*,insight.*`
+oder `*`), sonst startet die Anwendung mit `aktiv` nicht: Erst der Postausgang nimmt eine Mail bei einer
+Wiederholung des Auftrags nur einmal an. `schatten` setzen, Worker und Anwendung neu starten, einige Tage
+beobachten (`result="fehlt"` und `result="unlesbar"` bleiben klein,
+`mandari_events_lag_seconds{subscription="session.benachrichtigung"}` bzw.
+`{subscription="insight.benachrichtigung"}` klein). Dann `aktiv` setzen und **erst den Worker, dann die
+Anwendung** neu starten. Doppel oder verlorene Mails entstehen in keiner Reihenfolge; steht aber die Anwendung
+schon auf `aktiv`, während ein Worker mit `aus` läuft und die Zeile des Abonnements von früher noch steht, bleiben
+die Mails bis zum Neustart des Workers liegen. Dasselbe gilt beim Wiedereinschalten nach einem Rückweg.
 
 **Rückweg:** zuerst die Anwendung auf `schatten` (oder `aus`) stellen und neu starten, warten, bis der Rückstand des
 Abonnements null ist, dann den Worker. Mit `aus` ist das Abonnement nicht registriert; noch nicht zugestellte
