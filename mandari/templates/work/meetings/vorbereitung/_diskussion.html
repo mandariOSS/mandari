@@ -17,6 +17,11 @@ WebSocket, sonst alle 5 Sekunden. Neuester Beitrag oben, Eingabe unten fest. Ent
                 </button>
             </p>
             <p class="text" x-text="note.content"></p>
+            {# Ende-zu-Ende (Issue #1697): Herkunft eines umgehängten Beitrags und Vermerke aus dem Browser, nur als Text #}
+            <p class="zusatz" x-show="note.e2e_herkunft || (note.e2e_hinweis && note.e2e_hinweis !== note.content)" data-e2e-vermerk>
+                <span x-show="note.e2e_herkunft" x-text="note.e2e_herkunft"></span>
+                <span x-show="note.e2e_hinweis && note.e2e_hinweis !== note.content" x-text="note.e2e_hinweis"></span>
+            </p>
             <p class="zusatz">
                 <span x-show="note.is_recommendation || note.is_decision" class="vb-marke">Position der Fraktion</span>
                 <span x-text="note.visibility_display"></span>

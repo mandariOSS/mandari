@@ -533,6 +533,10 @@ class AgendaItemNote(EncryptionMixin, models.Model):
     content_encrypted = EncryptedTextField(verbose_name="Inhalt")
     # Ende-zu-Ende verschlüsselt (Issue #1697): Megolm-Chiffrat und Absender; der Inhalt oben bleibt dann leer
     e2e_inhalt = models.JSONField(null=True, blank=True, default=None, verbose_name="Ende-zu-Ende-Chiffrat")
+    #: TOP, an den der Browser den verschlüsselten Beitrag gebunden hat (Issue #1697). Bleibt beim Umhängen nach einer
+    #: Neuveröffentlichung im RIS stehen: Weicht ``agenda_item`` davon ab, meldet der Server die Herkunft, der Browser
+    #: prüft sie gegen den Klartext und zeigt sie an.
+    e2e_ort = models.UUIDField(null=True, blank=True, default=None, verbose_name="Stelle beim Verschlüsseln")
 
     # Autor
     author = models.ForeignKey(
@@ -940,6 +944,9 @@ class PaperComment(EncryptionMixin, models.Model):
     content_encrypted = EncryptedTextField(verbose_name="Inhalt")
     # Ende-zu-Ende verschlüsselt (Issue #1697): Megolm-Chiffrat und Absender; der Inhalt oben bleibt dann leer
     e2e_inhalt = models.JSONField(null=True, blank=True, default=None, verbose_name="Ende-zu-Ende-Chiffrat")
+    #: Vorlage, an die der Browser den verschlüsselten Kommentar gebunden hat (Issue #1697), wie bei
+    #: ``AgendaItemNote.e2e_ort``
+    e2e_ort = models.UUIDField(null=True, blank=True, default=None, verbose_name="Stelle beim Verschlüsseln")
 
     is_recommendation = models.BooleanField(
         default=False,

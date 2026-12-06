@@ -118,7 +118,7 @@ Arbeitsbereich (`/work/<b>/mit-uns-geteilt/…`), ohne Zugriff mit 404.
 
 ### 7. Kommentieren und Bearbeiten über Organisationsgrenzen (Nachtrag 05.12.2026)
 
-- **Stufen:** Lesen, Kommentieren, Bearbeiten (`OrganizationShare.level`, Migration `work/0117`). Gewählt im
+- **Stufen:** Lesen, Kommentieren, Bearbeiten (`OrganizationShare.level`, Migration `work/0118`). Gewählt im
   Teilen-Dialog, an jeder bestehenden Freigabe änderbar; Befehl `work.organization_share.create` mit `level` (ohne
   Angabe beim Anlegen Lesen, bei einer bestehenden Freigabe bleibt die Stufe). Verwalten gibt es über
   Organisationsgrenzen nicht. Gelten Dokument- und Ordnerfreigabe zugleich, zählt die höhere Stufe.

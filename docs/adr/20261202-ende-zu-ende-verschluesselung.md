@@ -44,7 +44,7 @@ Gegenstand dieser Entscheidung.
 |---|---|---|
 | A1 Betreiber, Datenbank- oder Server-Administration (passiv) | liest Datenbank, Sicherungen, Protokolle, Arbeitsspeicher, kennt `ENCRYPTION_MASTER_KEY` | **geschützt**: Auf dem Server liegen nur Chiffrat und öffentliche Schlüssel. Die Schlüsselsicherung ist mit einem Schlüssel aus der Wiederherstellungs-Passphrase verschlüsselt, die der Server nie sieht. |
 | A2 Dritte mit einer Kopie der Datenbank oder Sicherung | offline, beliebig viel Zeit | **geschützt** wie A1. Die Passphrase wird erzeugt, nicht gewählt (160 Bit), ein Durchprobieren ist aussichtslos. |
-| A3 Betreiber, der aktiv eingreift (bösartiger Server) | ändert Antworten der Schnittstelle, legt Identitäten, Geräte oder Mitglieder an, hält Nachrichten zurück, verschiebt oder verdoppelt Chiffrat, **liefert anderen Code an den Browser aus** | **nur gegenüber bestätigten Identitäten geschützt.** Schlüssel gehen nur an Geräte, die ihre Eigentümerin mit ihrer Identität signiert hat (`identityBasedStrategy`). Eine Identität, die niemand bestätigt hat, übernimmt der Browser beim ersten Kontakt ungeprüft (Vertrauen beim ersten Kontakt); der Server kann für ein Mitglied ohne eingerichtete Identität eine eigene anlegen oder eine unbestätigte austauschen und dann mitlesen. Dagegen hilft nur die Bestätigung (Sicherheitsnummer vergleichen); deshalb gehört sie zur Einrichtung, und die Oberfläche zeigt je Mitglied, ob es bestätigt ist. Eine ausgetauschte Identität zeigt der Browser deutlich an und sendet erst weiter, wenn die Person das quittiert. Ein vom Server untergeschobenes *Mitglied* bekommt Schlüssel; der Browser merkt sich die Liste „Wer mitlesen kann“ und zeigt, wer neu hinzukam. Verschieben oder Verdoppeln fällt auf, weil der Klartext Aufgabe und Kennung des Kommentars enthält. Nicht geschützt: Eine Web-Anwendung ist nur so vertrauenswürdig wie der Code, den der Server ausliefert; ein Betreiber, der Code ändert, kann Klartext im Browser abgreifen. Abhilfe schaffen nur außerhalb des Servers geprüfter Code (quelloffen, reproduzierbar gebaut) und auf Dauer ein eigener Client (Desktop, App, Browser-Erweiterung mit fester Prüfsumme). |
+| A3 Betreiber, der aktiv eingreift (bösartiger Server) | ändert Antworten der Schnittstelle, legt Identitäten, Geräte oder Mitglieder an, hält Nachrichten zurück, verschiebt oder verdoppelt Chiffrat, **liefert anderen Code an den Browser aus** | **nur gegenüber bestätigten Identitäten geschützt.** Schlüssel gehen nur an Geräte, die ihre Eigentümerin mit ihrer Identität signiert hat (`identityBasedStrategy`). Eine Identität, die niemand bestätigt hat, übernimmt der Browser beim ersten Kontakt ungeprüft (Vertrauen beim ersten Kontakt); der Server kann für ein Mitglied ohne eingerichtete Identität eine eigene anlegen oder eine unbestätigte austauschen und dann mitlesen. Dagegen hilft nur die Bestätigung (Sicherheitsnummer vergleichen); deshalb gehört sie zur Einrichtung, und die Oberfläche zeigt je Mitglied, ob es bestätigt ist. Eine ausgetauschte Identität zeigt der Browser deutlich an und sendet erst weiter, wenn die Person das quittiert. Ein vom Server untergeschobenes *Mitglied* bekommt Schlüssel; der Browser merkt sich die Liste „Wer mitlesen kann“ und zeigt, wer neu hinzukam. Verschieben oder Verdoppeln fällt auf, weil der Klartext Aufgabe und Kennung des Kommentars enthält (Umhängen nach einer Neuveröffentlichung im RIS und Grenzen beim Verdoppeln: Nachtrag vom 05.12.2026). Nicht geschützt: Eine Web-Anwendung ist nur so vertrauenswürdig wie der Code, den der Server ausliefert; ein Betreiber, der Code ändert, kann Klartext im Browser abgreifen. Abhilfe schaffen nur außerhalb des Servers geprüfter Code (quelloffen, reproduzierbar gebaut) und auf Dauer ein eigener Client (Desktop, App, Browser-Erweiterung mit fester Prüfsumme). |
 | A4 ausgetretenes Mitglied, entferntes Gerät | hatte früher Schlüssel | **geschützt für Künftiges:** Wer nicht mehr zur Gruppe gehört, bekommt keine Nachrichten und Schlüssel mehr, die übrigen Geräte wechseln vor der nächsten Nachricht den Gruppenschlüssel. Was das Gerät vorher empfangen hat, bleibt lesbar (unvermeidbar). |
 | A5 neues Mitglied | | erhält Schlüssel ab seinem Beitritt, Früheres nicht (`historyVisibility = Joined`, keine Bündel früherer Raumschlüssel). |
 | A6 gestohlenes oder verlorenes Gerät, gemeinsam genutzter Rechner | Zugriff auf den Browser-Speicher | **nicht geschützt** für Gespeichertes: Der Schlüssel des Speichers liegt auf derselben Herkunft und verschleiert nur. Gerät über ein anderes Gerät entfernen, danach geschützt wie A4. Wer beim Einrichten „gemeinsam genutztes Gerät“ wählt, dessen Schlüssel löscht der Browser beim Abmelden und entfernt das Gerät. Schutz des Geräts selbst (Anmeldung, Plattenverschlüsselung) liegt bei den Mitgliedern. |
@@ -329,3 +329,68 @@ begründet unverschlüsselt.
   ein an eine andere Aufgabe verschobenes Chiffrat zeigt der Browser nicht an;
   ein neues Gerät liest frühere Kommentare nach der Wiederherstellung mit der Passphrase; nach dem Austritt eines
   Mitglieds beginnt eine neue Megolm-Sitzung.
+
+## Nachtrag 05.12.2026: Umhängen nach einer Neuveröffentlichung im RIS
+
+**Kontext.** Veröffentlicht ein RIS eine Sitzung, einen TOP oder eine Vorlage unter neuer Kennung neu, hängt der
+Abgleich (`apps/work/ris/verknuepfungen.py`, `WORK_RIS_RELINK`, #547 und #868) die Arbeitsdaten der Organisation an
+den eindeutigen Nachfolger, darunter die Beiträge am TOP (`AgendaItemNote`) und die Kommentare an der Vorlage
+(`PaperComment`). Er ändert nur den Fremdschlüssel. Der Klartext eines verschlüsselten Beitrags nennt aber die Stelle,
+an der er geschrieben wurde (`art`, `ort`). Der Browser vergleicht sie mit der Stelle, an der er den Beitrag zeigt, und
+verwarf umgehängte Beiträge mit „gehört nicht an diese Stelle“. Genau diese Prüfung schützt gegen einen Server, der
+Beiträge verschiebt (A3).
+
+**Optionen.**
+
+1. *Verschlüsselte Beiträge nicht umhängen.* Sie blieben am gelöschten TOP und wären für die Organisation praktisch
+   verloren. Das widerspricht #547 (bei einer Neuveröffentlichung geht nichts verloren).
+2. *Im Browser neu verschlüsseln*, sobald ein berechtigtes Mitglied den Nachfolger öffnet. Verschlüsselt ein anderes
+   Mitglied neu, ist es danach der Absender. Die Prüfung des Absenders gegen den angezeigten Autor fiele weg, oder der
+   Browser müsste diesem Mitglied glauben, wer den Beitrag ursprünglich geschrieben hat. Ohne diesen Verlust kann nur
+   die Autorin selbst neu verschlüsseln. Beiträge ehemaliger Mitglieder blieben dann für immer unlesbar, alle anderen
+   bis zum nächsten Besuch der Autorin. Vor allem weiß das Gerät beim Neuverschlüsseln auch nur, was der Server sagt,
+   und es löscht den Beleg: Ein vom Server verschobener Beitrag sähe danach aus, als wäre er dort geschrieben worden.
+   Der Server bekäme ein Werkzeug, Verschiebungen reinzuwaschen.
+3. *Bindung mitführen, Umhängen sichtbar machen.* Das Chiffrat bleibt unverändert und nennt weiter die ursprüngliche
+   Stelle. Der Server merkt sich beim Speichern, woran der Browser gebunden hat, und meldet nach dem Umhängen, von wo
+   der Beitrag kam. Der Browser zeigt den Beitrag nur, wenn diese Meldung genau zur Stelle im Klartext passt, und
+   schreibt dann dazu, wozu er geschrieben wurde. Die Bezeichnung dafür stammt aus dem Klartext.
+
+**Entscheidung: Option 3.**
+
+- Beim Verschlüsseln nimmt der Browser die Bezeichnung der Stelle in den Klartext auf (`ort_titel`, höchstens 300
+  Zeichen). Beim TOP mit Gremium und Datum der Sitzung („Rat, 12.03.2026 – TOP 3: Haushalt“), denn Punkte wie
+  „Mitteilungen der Verwaltung“ heißen in jeder Sitzung gleich; bei der Vorlage mit Aktenzeichen („V/2026/0001:
+  Radweg“).
+- Der Server speichert bei `AgendaItemNote` und `PaperComment` die Kennung von TOP bzw. Vorlage beim Verschlüsseln
+  (`e2e_ort`, Migration `work.0117`). Der Abgleich ändert nur den Fremdschlüssel, nie `e2e_ort` und nie das Chiffrat.
+  Der Rückweg (`work.risreassignment.revert`, `ris_neuzuordnung_zurueckdrehen`) setzt den Fremdschlüssel zurück, die
+  Meldung entfällt.
+- Weicht der Fremdschlüssel von `e2e_ort` ab, liefert der Thread `e2e.umgehaengt = {"von": <e2e_ort>}`.
+- Der Browser nimmt eine andere Stelle als die angezeigte nur an, wenn (a) die Art `notiz` oder `vorgang` ist
+  (Aufgaben und Dokumente ziehen nie um), (b) der Server ein Umhängen meldet und (c) dessen `von` gleich der Stelle im
+  Klartext ist und (d) der Klartext eine Bezeichnung nennt. Alle übrigen Prüfungen bleiben: Art, Kennung des
+  Beitrags, genaue Stelle (`bezug`), Absender. Am Beitrag steht dann „Geschrieben zu „<Bezeichnung>“. Laut mandari nach
+  einer Neuveröffentlichung im RIS hierher umgehängt.“ Der erste Satz stammt aus dem Klartext, der zweite ist die
+  Angabe des Servers und so formuliert. Ohne Bezeichnung (Beiträge aus Testinstallationen vor diesem Nachtrag; in
+  Produktion kommt die verschlüsselte Vorbereitung erst mit ihm) nimmt der Browser einen umgehängten Beitrag nicht an.
+
+**Was der Schutz gegen Verschieben jetzt leistet.** Unbemerkt verschieben kann der Server weiterhin nicht: Ohne
+Meldung oder mit einer Meldung, die nicht zum Klartext passt, zeigt der Browser „gehört nicht an diese Stelle“. Mit
+passender Meldung kann ein bösartiger Server (A3) einen Beitrag an einen anderen TOP bzw. eine andere Vorlage setzen,
+aber nur sichtbar: Jede Leserin sieht, wozu der Beitrag geschrieben wurde, und diese Angabe stammt vom Gerät der
+Autorin, nicht vom Server. Das ist schwächer als vorher, wo der Beitrag gar nicht erschien, und bewusst so gewählt:
+Eine Verschiebung bleibt erkennbar und belegbar, und bei einer Neuveröffentlichung geht nichts verloren. Verdoppeln
+verhindert der Klartext gegen einen bösartigen Server nicht: Er kann dasselbe Chiffrat schon bisher mehrfach
+ausliefern, und jetzt kann derselbe Beitrag zusätzlich an einer anderen Stelle erscheinen, dort aber immer mit
+Herkunftszeile.
+
+**Nicht umgesetzt:** eine Bestätigung durch die Autorin („gehört hierher“), die die Herkunftszeile ersetzen würde.
+Sie bräuchte einen eigenen Befehl und ersetzte den Beleg der ursprünglichen Stelle. Neu bewertet, falls die
+Herkunftszeile im Betrieb stört.
+
+**Prüfung.** Servertests: Die Stelle beim Verschlüsseln bleibt beim echten Abgleich und beim Rückweg stehen, der
+Thread meldet das Umhängen (`apps/work/tests/test_e2e_vorbereitung.py`,
+`apps/work/ris/tests/test_neuveroeffentlichung.py`). Browsertest (`tests_e2e/test_e2e_vorbereitung.py`): Der
+umgehängte Beitrag erscheint mit Herkunft; verschweigt der Server die Herkunft oder nennt eine andere, erscheint er
+nicht.

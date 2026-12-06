@@ -19,6 +19,13 @@ import { oeffnen, passphraseErzeugen, type TresorDaten, verschliessen } from './
 export const KOMMENTAR_ART = 'de.mandari.kommentar'
 /** Höchstlänge eines Kommentars (wie `work.task.comment`) */
 export const MAX_TEXT = 10000
+/** Höchstlänge der Bezeichnung einer Stelle im Klartext (TOP bzw. Vorlage) */
+export const MAX_TITEL = 300
+/**
+ * Arten, deren Beiträge das Umhängen nach einer Neuveröffentlichung im RIS an einen Nachfolger setzen darf (Beiträge
+ * am TOP, Kommentare an der Vorlage). Aufgaben und Dokumente ziehen nie um.
+ */
+const UMHAENGBAR: ReadonlySet<string> = new Set(['notiz', 'vorgang'])
 const MEGOLM_SICHERUNG = 'm.megolm_backup.v1.curve25519-aes-sha2'
 /** Sitzungswechsel nach 100 Nachrichten oder einer Woche (in Mikrosekunden) */
 const WECHSEL_NACHRICHTEN = 100n
@@ -63,6 +70,15 @@ export interface Ort {
   art: 'aufgabe' | 'dokument' | 'vorgang' | 'notiz'
   ort: string
   bezug?: Record<string, string>
+  /** Nur beim Verschlüsseln: Bezeichnung der Stelle, wie die Oberfläche sie zeigt (etwa „TOP 3: Haushalt“) */
+  titel?: string
+  /**
+   * Nur beim Entschlüsseln (`notiz`, `vorgang`): Stelle, an der der Beitrag laut Server verschlüsselt wurde, bevor das
+   * Umhängen nach einer Neuveröffentlichung im RIS ihn an `ort` setzte. Gilt nur, wenn der Klartext genau diese Stelle
+   * und ihre Bezeichnung nennt; das Ergebnis trägt dann `herkunft`, und die Oberfläche zeigt sie an (ADR-Nachtrag vom
+   * 05.12.2026).
+   */
+  frueher?: string
 }
 
 /** Gleiche genaue Stelle: dieselben Angaben, keine fehlt, keine kommt dazu. */
@@ -80,6 +96,11 @@ export interface Entschluesselt {
   farbe: number
   /** Code des Schutzstatus (`ShieldStateCode`), etwa 0 = Echtheit nicht gesichert (aus der Sicherung) */
   code: number | undefined
+  /**
+   * Nach einer Neuveröffentlichung im RIS umgehängt: Stelle beim Verschlüsseln und ihre Bezeichnung, beides aus dem
+   * Klartext. Fehlt, wenn der Beitrag an der erwarteten Stelle steht.
+   */
+  herkunft?: { ort: string; titel: string }
 }
 
 /** Fehler mit einem Satz für die Oberfläche */
@@ -678,8 +699,9 @@ export class E2EMaschine {
   // ---------------------------------------------------------------------------
 
   /**
-   * Kommentar verschlüsseln. Der Klartext enthält Aufgabe und Kennung des Kommentars, damit der Server ihn nicht
-   * unbemerkt an eine andere Stelle setzen oder verdoppeln kann. Liefert den Megolm-Inhalt als JSON-Text.
+   * Kommentar verschlüsseln. Der Klartext enthält Stelle (samt Bezeichnung, falls angegeben) und Kennung des
+   * Kommentars, damit der Server ihn nicht unbemerkt an eine andere Stelle setzen oder verdoppeln kann. Liefert den
+   * Megolm-Inhalt als JSON-Text.
    */
   verschluesseln(text: string, ort: Ort, kommentar: string, bestaetigt: string[] = []): Promise<string> {
     return this.nacheinander(async () => {
@@ -735,6 +757,7 @@ export class E2EMaschine {
           text,
           art: ort.art,
           ort: ort.ort,
+          ...(ort.titel ? { ort_titel: ort.titel.slice(0, MAX_TITEL) } : {}),
           kommentar,
           ...(ort.bezug && Object.keys(ort.bezug).length > 0 ? { bezug: ort.bezug } : {}),
         }),
@@ -791,10 +814,20 @@ export class E2EMaschine {
       // Erstes Format der Kommentare an Aufgaben: {"aufgabe", "kommentar", "text"}
       const art = inhalt.art ?? (typeof inhalt.aufgabe === 'string' ? 'aufgabe' : undefined)
       const stelle = inhalt.ort ?? inhalt.aufgabe
+      const titel = typeof inhalt.ort_titel === 'string' ? inhalt.ort_titel.slice(0, MAX_TITEL).trim() : ''
+      // Umgehängt: nur von genau der Stelle, die der Server meldet, nur bei Beiträgen am TOP bzw. an der Vorlage und
+      // nur mit Bezeichnung im Klartext (sonst könnte die Leserin nicht prüfen, wozu der Beitrag geschrieben wurde)
+      const umgehaengt =
+        UMHAENGBAR.has(ort.art) &&
+        typeof ort.frueher === 'string' &&
+        ort.frueher !== '' &&
+        ort.frueher !== ort.ort &&
+        stelle === ort.frueher &&
+        titel !== ''
       if (
         klar.type !== KOMMENTAR_ART ||
         art !== ort.art ||
-        stelle !== ort.ort ||
+        (stelle !== ort.ort && !umgehaengt) ||
         inhalt.kommentar !== kommentar ||
         !gleicherBezug(inhalt.bezug, ort.bezug)
       ) {
@@ -812,6 +845,7 @@ export class E2EMaschine {
         absender: ergebnis.sender.toString(),
         farbe: schild.color,
         code: schild.code ?? undefined,
+        ...(umgehaengt ? { herkunft: { ort: String(stelle), titel } } : {}),
       }
     })
   }

@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("work", "0116_suchindex"),
+        ("work", "0117_e2e_ort"),
     ]
 
     operations = [

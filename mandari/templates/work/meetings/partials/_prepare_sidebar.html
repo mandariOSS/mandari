@@ -58,6 +58,11 @@
                                         </button>
                                     </div>
                                     <p class="text-sm text-gray-700 dark:text-gray-200 whitespace-pre-line wrap-break-word" x-text="note.content"></p>
+                                    {# Ende-zu-Ende (Issue #1697): Herkunft eines umgehängten Beitrags und Vermerke aus dem Browser #}
+                                    <p class="mt-1 text-[11px] text-gray-500 dark:text-gray-400" x-show="note.e2e_herkunft || (note.e2e_hinweis && note.e2e_hinweis !== note.content)" data-e2e-vermerk>
+                                        <span class="block" x-show="note.e2e_herkunft" x-text="note.e2e_herkunft"></span>
+                                        <span class="block" x-show="note.e2e_hinweis && note.e2e_hinweis !== note.content" x-text="note.e2e_hinweis"></span>
+                                    </p>
                                     <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
                                         <span x-show="note.is_recommendation || note.is_decision"
                                               class="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold rounded-sm bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300">
