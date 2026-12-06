@@ -4,12 +4,12 @@
         <div class="flex items-center justify-between gap-4">
             <div class="flex items-center gap-4 flex-1 min-w-0">
                 {% if ist_extern %}{# Dokument einer anderen Organisation (Issue #582) #}
-                <a href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}"
-                   class="p-2 -ml-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700" aria-label="Zurück zu „Mit uns geteilt“">
+                {% url 'work:organisationsfreigaben' org_slug=organization.slug as zurueck_url %}
                 {% else %}
-                <a href="{% url 'work:documents' org_slug=organization.slug %}"
-                   class="p-2 -ml-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700" aria-label="Zurück zu den Dokumenten">
+                {% url 'work:documents' org_slug=organization.slug as zurueck_url %}
                 {% endif %}
+                <a href="{{ zurueck_url }}"
+                   class="p-2 -ml-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700" aria-label="{% if ist_extern %}Zurück zu „Mit uns geteilt“{% else %}Zurück zu den Dokumenten{% endif %}">
                     <i data-lucide="arrow-left" class="w-5 h-5" aria-hidden="true"></i>
                 </a>
                 <div class="flex-1 min-w-0">
