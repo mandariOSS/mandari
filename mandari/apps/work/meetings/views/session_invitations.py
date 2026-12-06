@@ -99,7 +99,11 @@ class SessionInvitationRespondView(WorkViewMixin, View):
             closed = ergebnis.problem is not None and ergebnis.problem.kind == RESPONSES_CLOSED
             messages.error(request, CLOSED if closed else ergebnis.meldung)
             return back
-        notified = ladungen.namen(verwaltung, request.user, ergebnis.quittung.data.get("benachrichtigt", []))
+        try:
+            notified = ladungen.namen(verwaltung, request.user, ergebnis.quittung.data.get("benachrichtigt", []))
+        except CommandError:
+            # Gespeichert ist die Rückmeldung schon; ohne Namen (Verbindung zwischendurch beendet) bleibt die Meldung
+            notified = []
         if name == ladungen.ACKNOWLEDGE:
             messages.success(request, "Empfang bestätigt.")
         elif notified:

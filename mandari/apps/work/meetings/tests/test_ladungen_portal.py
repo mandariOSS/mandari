@@ -36,6 +36,7 @@ from apps.work.meetings import ladungen
 from apps.work.motions.ris_submission import connect_with_token
 from apps.work.motions.verwaltung_lokal import verbundene_verwaltung
 from hub import abfragen as hub_abfragen
+from hub.commands import CommandError
 
 pytestmark = pytest.mark.django_db
 
@@ -191,6 +192,21 @@ def test_ladung_im_portal_bestaetigen_und_absagen(portal: Portal) -> None:
 
     pdf = portal.client.get(_url(portal, f"{recipient.id}/tagesordnung.pdf"))
     assert pdf.status_code == 200 and pdf["Content-Type"] == "application/pdf"
+
+
+def test_gespeicherte_rueckmeldung_ohne_namen_der_vertretung(portal: Portal, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Scheitert nach dem Befehl die Abfrage der Namen (Verbindung beendet), bleibt es bei der Erfolgsmeldung."""
+    recipient = _versenden(portal)
+
+    def _beendet(*args: Any, **kwargs: Any) -> list[str]:
+        raise CommandError.of(404, "nicht-gefunden", "Verwaltung nicht gefunden")
+
+    monkeypatch.setattr(ladungen, "namen", _beendet)
+    response = portal.client.post(_url(portal, f"{recipient.id}/rueckmeldung/"), {"action": "confirm"}, follow=True)
+
+    assert response.status_code == 200
+    assert "Ihre Rückmeldung ist gespeichert." in [str(m) for m in response.context["messages"]]
+    assert SessionAttendance.objects.get(meeting=portal.meeting, person=portal.person).status == "confirmed"
 
 
 def test_nach_sitzungsbeginn_keine_rueckmeldung_im_portal(portal: Portal) -> None:

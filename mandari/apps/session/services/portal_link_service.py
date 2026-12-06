@@ -24,12 +24,29 @@ from collections import Counter
 from typing import Any
 
 from apps.common.feldverschluesselung import filtern
-from apps.session.models import SessionPerson, SessionTenant
+from apps.session.models import SessionAPIToken, SessionPerson, SessionTenant
 
 
-def _token_valid(connection: Any) -> bool:
-    token = connection.get_token()
-    return token is not None and bool(token.is_valid())
+def _verbundene_organisationen(tenant: SessionTenant) -> list[Any]:
+    """
+    Organisationen, die aktiv und mit gültigem Token mit der Verwaltung verbunden sind: zwei Abfragen, gleich wie
+    viele Fraktionen verbunden sind (Verbindungen, dann ihre Tokens im Mandanten).
+    """
+    from apps.work.motions.models import AdministrationConnection
+
+    verbindungen = list(
+        AdministrationConnection.objects.filter(tenant=tenant, is_active=True)
+        .exclude(mode=AdministrationConnection.ENTFERNT)
+        .values_list("organization_id", "token_hash")
+    )
+    if not verbindungen:
+        return []
+    gueltig = {
+        token.token
+        for token in SessionAPIToken.objects.filter(tenant=tenant, token__in={h for _o, h in verbindungen if h})
+        if token.is_valid()
+    }
+    return [organization_id for organization_id, token_hash in verbindungen if token_hash in gueltig]
 
 
 #: Recht in Work, Sitzungen zu sehen; ohne es zeigt das Portal keine Ladungen (``apps.common.permissions``)
@@ -46,15 +63,15 @@ def person_for_user_in_tenant(user: Any, tenant: SessionTenant) -> SessionPerson
     „Sitzungen ansehen“) zu einer Organisation, die aktiv und mit gültigem Token mit der Verwaltung verbunden ist.
     """
     from apps.tenants.models import Membership
-    from apps.work.motions.models import AdministrationConnection
 
     if user is None or not getattr(user, "is_active", False) or not getattr(user, "email_verified", False):
         return None
     email = str(getattr(user, "email", "") or "").strip()
     if not email or not tenant.is_active:
         return None
-    connections = AdministrationConnection.objects.filter(tenant=tenant, is_active=True)
-    organization_ids = [connection.organization_id for connection in connections if _token_valid(connection)]
+    organization_ids = _verbundene_organisationen(tenant)
+    if not organization_ids:
+        return None
     memberships = Membership.objects.filter(
         user=user, organization_id__in=organization_ids, is_active=True, is_guest=False
     )
@@ -71,10 +88,8 @@ def portal_person_ids(tenant: SessionTenant) -> set[Any]:
     Grundlage für den Zustellweg „Portal“: Ohne Portalzugang fällt die Ladung auf E-Mail zurück.
     """
     from apps.tenants.models import Membership
-    from apps.work.motions.models import AdministrationConnection
 
-    connections = list(AdministrationConnection.objects.filter(tenant=tenant, is_active=True))
-    organization_ids = [c.organization_id for c in connections if _token_valid(c)]
+    organization_ids = _verbundene_organisationen(tenant)
     if not organization_ids:
         return set()
     verified = {
