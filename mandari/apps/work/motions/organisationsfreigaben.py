@@ -417,8 +417,8 @@ def benachrichtigen(share: OrganizationShare) -> None:
     art = "Dokument" if share.motion_id else "Ordner"
     titel = getattr(ziel, "title", None) or getattr(ziel, "name", "")
     stufe = share.get_level_display()
-    if share.person_id:
-        person = share.person
+    person = share.person if share.person_id else None
+    if person is not None:
         if person.is_active and not person.is_guest and person.user.is_active:
             NotificationHub.send(
                 recipient=person,
@@ -429,7 +429,7 @@ def benachrichtigen(share: OrganizationShare) -> None:
                 metadata={"organization_share_id": str(share.pk)},
             )
         return
-    an = f"der Koalition „{share.koalition.name}“" if share.koalition_id else None
+    an = f"der Koalition „{share.koalition.name}“" if share.koalition is not None else None
     # Gesperrte Organisationen erfahren keine Titel
     for organisation in share.empfangende_organisationen(nur_aktive=True):
         link = reverse("work:organisationsfreigaben", kwargs={"org_slug": organisation.slug})
@@ -501,7 +501,7 @@ def angaben(share: OrganizationShare) -> dict[str, Any]:
     das Protokoll ist eine Hash-Kette und ließe sich nicht bereinigen).
     """
     ergebnis: dict[str, Any] = {
-        "empfaenger": share.recipient.name if share.recipient_id else "Koalition",
+        "empfaenger": share.recipient.name if share.recipient is not None else "Koalition",
         "stufe": share.level,
         "herunterladen": share.allow_download,
         "gilt_bis": share.expires_at.date().isoformat() if share.expires_at else "",

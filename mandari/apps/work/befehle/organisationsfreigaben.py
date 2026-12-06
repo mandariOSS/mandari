@@ -190,6 +190,7 @@ def anlegen(kontext: Kontext) -> HandlerResult:
     bestehend = OrganizationShare.objects.select_for_update().filter(
         organization=kontext.organization, motion=motion, folder=ordner
     )
+    freigabe: OrganizationShare | None
     if kontext.inhalt.get("share"):
         # Bestehende Freigabe über ihre Kennung ändern (Stufe, Ablauf, Herunterladen), ohne Empfänger zu nennen
         freigabe = _bestehende(kontext, bestehend)

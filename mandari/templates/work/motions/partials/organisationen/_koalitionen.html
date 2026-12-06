@@ -12,7 +12,7 @@ die Befehle work.coalition.* (MitUnsGeteiltView.post). Kontext: koalitionen, ein
             <li class="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
                 <div class="flex-1 min-w-[14rem]">
                     <p class="text-sm font-medium text-gray-900 dark:text-white">{{ einladung.koalition.name }}</p>
-                    <p class="mt-0.5 text-[0.8125rem] text-gray-600 dark:text-gray-400">Eingeladen{% if einladung.eingeladen_von %} von {{ einladung.eingeladen_von.name }}{% endif %} am {{ einladung.created_at|date:"d.m.Y" }}. Nach dem Beitritt erreicht Ihre Organisation, was mit der Koalition geteilt ist, und alle Organisationen der Koalition sehen, was Sie mit ihr teilen.</p>
+                    <c-form.hinweis>Eingeladen{% if einladung.eingeladen_von %} von {{ einladung.eingeladen_von.name }}{% endif %} am {{ einladung.created_at|date:"d.m.Y" }}. Nach dem Beitritt erreicht Ihre Organisation, was mit der Koalition geteilt ist, und alle Organisationen der Koalition sehen, was Sie mit ihr teilen.</c-form.hinweis>
                 </div>
                 <form method="post" class="flex items-center gap-2">
                     {% csrf_token %}
@@ -69,11 +69,11 @@ die Befehle work.coalition.* (MitUnsGeteiltView.post). Kontext: koalitionen, ein
     </c-rahmen.abschnitt>
 
     <c-rahmen.abschnitt titel="Koalition gründen" titel_id="gruenden-titel" class="mt-8">
-        <form method="post" class="flex flex-wrap items-end gap-2" data-testid="koalition-gruenden">
+        <c-form.reihe method="post" data-testid="koalition-gruenden">
             {% csrf_token %}
             <input type="hidden" name="aktion" value="koalition_gruenden">
             <c-form.field name="name" id="koalition-name" label="Name" maxlength="200" placeholder="etwa „Ampel im Rat“" dicht class="w-72" />
             <c-ui.button type="submit" size="sm" icon="plus">Gründen</c-ui.button>
-        </form>
+        </c-form.reihe>
     </c-rahmen.abschnitt>
 </div>
