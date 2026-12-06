@@ -57,7 +57,7 @@ die Befehle work.organization_share.create und .revoke (TeilenMitOrganisationenV
                     {% for org in treffer %}
                     <li>
                         <label class="flex items-center gap-2 text-sm text-gray-800 dark:text-gray-200 cursor-pointer">
-                            <input type="radio" name="organization" value="{{ org.id }}" {% if forloop.first and treffer|length == 1 %}checked{% endif %} class="text-primary-600 focus:ring-primary-500">
+                            <input type="radio" name="organization" value="{{ org.id }}" {% if forloop.first and treffer|length == 1 and not koalitionen %}checked{% endif %} class="text-primary-600 focus:ring-primary-500">
                             <span>{{ org.name }}</span>
                         </label>
                     </li>

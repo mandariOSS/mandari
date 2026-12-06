@@ -210,9 +210,12 @@ Teil 3 von #582. Beides bleibt eine Berechtigung beim Eigentümer (Abschnitt 1):
   `Koalition.organization` kaskadiert deshalb nicht), unter derselben Sperre wie beim Austritt und nie an eine
   Organisation derselben Löschung; auch hier wird eine aktive Organisation bevorzugt. Wer in derselben Löschung schon
   geht, erkennt das Signal an der Datenbank (die Mitgliedschaften der gehenden Organisation enden dort sofort und rollen
-  bei einem Abbruch mit zurück), nicht an einer Markierung im Thread, die nach einem Abbruch stehen bliebe. „Ablehnen“ und „Austreten“ prüfen
-  unter der Sperre, ob die Organisation noch eingeladen bzw. Mitglied ist (`action`), und ändern sonst nichts. Wird eine Organisation gesperrt, verlieren auch offene
-  Bearbeitungen anderer Organisationen an ihren Dokumenten sofort den Zugriff.
+  bei einem Abbruch mit zurück). Auch die Markierung „Löschung läuft“ des Prüfprotokolls
+  (`audit.is_organization_deleting`) hängt an der Transaktion der Löschung: Nach einem Abbruch gilt sie nicht weiter und
+  schaltet keine Einträge (auch keine Pflichteinträge) für diese Organisation still ab. „Ablehnen“ und „Austreten“
+  prüfen unter der Sperre, ob die Organisation noch eingeladen bzw. Mitglied ist (`action`), und ändern sonst nichts.
+  Wird eine Organisation gesperrt, verlieren auch offene Bearbeitungen anderer Organisationen an ihren Dokumenten sofort
+  den Zugriff.
 - **Vertrauen in der Koalition:** Wer mit einer Koalition teilt, vertraut ihren Mitgliedern auch bei der Aufnahme
   weiterer Organisationen; eine Freigabe erreicht auch später Beitretende. Dafür informiert mandari die verwaltenden
   Mitglieder aller Organisationen der Koalition über jede Einladung und jeden Beitritt (auch die übrigen der handelnden
@@ -231,10 +234,15 @@ Teil 3 von #582. Beides bleibt eine Berechtigung beim Eigentümer (Abschnitt 1):
   Prüfprotokolle nennen Personen und Koalitionen nur mit Kennung, nie mit Namen, weil die Hash-Kette sich nicht
   bereinigen lässt. Jede Änderung an einer Koalition steht im Protokoll aller ihrer Organisationen, Einladungen auch bei
   der Eingeladenen. Diese Spiegel (wie die von Freigaben und von Kommentaren bei der Eigentümerin) sind Pflichteinträge:
-  Fehlt einer, schreibt der Befehl nichts fest und meldet 409 (`audit.log_event(..., pflicht=True)`). Wer in die
-  Protokolle mehrerer Organisationen schreibt, sperrt deren Kettenköpfe vorab nach Kennung
-  (`audit.kettenkoepfe_sperren`); sonst verklemmten sich zwei Befehle, die dieselben Köpfe in entgegengesetzter
-  Reihenfolge sperren (etwa zwei Umbenennungen), und der Spiegel des abgebrochenen fehlte still.
+  Fehlt einer, schreibt der Befehl nichts fest und meldet 409 (`audit.spiegeln`, `audit.log_event(..., pflicht=True)`).
+  Ausgenommen sind Rückzüge (Entziehen, Privatstellen, Austreten bzw. Einladung ablehnen, eingehende Freigabe
+  entfernen): Sie dürfen nicht am Protokoll einer anderen Organisation hängen, sonst bliebe Zugriff gegen den Willen der
+  handelnden bestehen. Fehlt ihr Spiegel, gehen sie trotzdem durch, und im Protokoll der handelnden Organisation (bei
+  einer persönlichen Freigabe der Eigentümerin) steht ein Vermerk „Eintrag im Prüfprotokoll einer anderen Organisation
+  fehlt“ mit deren Kennung, selbst ein Pflichteintrag. Wer in die Protokolle mehrerer Organisationen schreibt, sperrt
+  deren Kettenköpfe vorab nach Kennung (`audit.kettenkoepfe_sperren`), betroffene Freigaben und Koalitionen davor; sonst
+  verklemmten sich zwei Befehle, die dieselben Köpfe in entgegengesetzter Reihenfolge sperren (etwa zwei
+  Umbenennungen), und der Spiegel des abgebrochenen fehlte still.
 
 ## Folgen
 

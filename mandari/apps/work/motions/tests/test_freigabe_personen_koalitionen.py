@@ -1070,6 +1070,15 @@ def test_koalition_und_person_zugleich_abgelehnt(welt: Welt) -> None:
         {"document": str(welt.dokument.pk), "coalition": str(koalition.pk), "person": email},
     )
     assert antwort.json()["detail"] == KOALITION_ODER_ORGANISATION
+    for feld, wert in (("short_name", welt.b.slug), ("organization", str(welt.b.pk))):
+        antwort = _api(
+            welt.autor,
+            "work.organization_share.create",
+            {"document": str(welt.dokument.pk), "coalition": str(koalition.pk), feld: wert},
+        )
+        assert antwort.status_code == 422
+        assert antwort.json()["detail"] == KOALITION_ODER_ORGANISATION
+    assert not OrganizationShare.objects.exists()
 
     adresse = reverse("work:document_organisationen", kwargs={"org_slug": welt.a.slug, "motion_id": welt.dokument.pk})
     client = _client(welt.autor)
@@ -1085,6 +1094,30 @@ def test_koalition_und_person_zugleich_abgelehnt(welt: Welt) -> None:
     antwort = client.post(adresse, {"aktion": "anlegen", "coalition": str(koalition.pk), "level": "edit"})
     assert antwort.status_code == 302
     assert OrganizationShare.objects.get().koalition_id == koalition.pk
+
+
+def test_einziger_suchtreffer_nur_ohne_koalition_vorausgewaehlt(welt: Welt) -> None:
+    """
+    Ein einzelner Suchtreffer ist vorausgewählt, aber nicht, wenn Koalitionen zur Wahl stehen: Sonst lehnte das Formular
+    jede Wahl einer Koalition als „Koalition und Organisation zugleich“ ab.
+    """
+    import re
+
+    adresse = reverse("work:document_organisationen", kwargs={"org_slug": welt.a.slug, "motion_id": welt.dokument.pk})
+    client = _client(welt.autor)
+    haken = re.compile(rf'name="organization" value="{welt.b.pk}"\s+checked')
+
+    def seite() -> str:
+        antwort = client.get(adresse, {"q": "Beta Kreistag"})
+        assert antwort.status_code == 200
+        return str(antwort.content.decode())
+
+    assert haken.search(seite())
+    koalition = _gruenden(welt)
+    text = seite()
+    assert f'value="{koalition.pk}"' in text
+    assert f'name="organization" value="{welt.b.pk}"' in text
+    assert not haken.search(text)
 
 
 def test_persoenliche_mitteilung_nur_wenn_die_person_das_ziel_oeffnet(welt: Welt) -> None:
@@ -1258,15 +1291,80 @@ def test_freigabe_nur_mit_spiegel(welt: Welt, monkeypatch: pytest.MonkeyPatch) -
     assert not Notification.objects.filter(recipient=welt.alles_b).exists()
 
 
-def test_abgebrochene_loeschung_gilt_spaeter_nicht_als_laufend(welt: Welt) -> None:
+def _vermerkt(org: Any, fehlt_bei: Any) -> bool:
+    """Steht bei ``org`` der Vermerk, dass der Spiegel eines Rückzugs bei ``fehlt_bei`` fehlt (``audit.spiegeln``)?"""
+    from apps.work.faction import audit
+
+    return any(
+        eintrag.object_repr == audit.SPIEGEL_FEHLT and eintrag.changes.get("spiegel_fehlt_bei") == str(fehlt_bei.pk)
+        for eintrag in FactionAuditLog.objects.filter(organization=org)
+    )
+
+
+def test_entziehen_haengt_nicht_am_protokoll_der_empfaengerin(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ein Rückzug geht ohne Spiegel bei B durch, mit Vermerk bei A: Zugriff bleibt nie gegen den Willen bestehen."""
+    antwort = _api(
+        welt.autor, "work.organization_share.create", {"document": str(welt.dokument.pk), "short_name": welt.b.slug}
+    )
+    assert _ok(antwort)
+    freigabe = OrganizationShare.objects.get()
+    vorher_b = _protokoll_ids(welt.b)
+    _spiegel_scheitert(monkeypatch, welt.b)
+    assert _ok(_api(welt.autor, "work.organization_share.revoke", {"share": str(freigabe.pk)}))
+    assert not OrganizationShare.objects.exists()
+    assert _protokoll_ids(welt.b) == vorher_b
+    assert _vermerkt(welt.a, welt.b)
+
+
+def test_entfernen_haengt_nicht_am_protokoll_der_eigentuemerin(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Dasselbe, wenn B eine eingehende Freigabe entfernt und der Eintrag bei A scheitert: Vermerk bei B."""
+    antwort = _api(
+        welt.autor, "work.organization_share.create", {"document": str(welt.dokument.pk), "short_name": welt.b.slug}
+    )
+    assert _ok(antwort)
+    freigabe = OrganizationShare.objects.get()
+    _spiegel_scheitert(monkeypatch, welt.a)
+    assert _ok(_api(welt.alles_b, "work.organization_share.decline", {"share": str(freigabe.pk)}))
+    assert not OrganizationShare.objects.exists()
+    assert _vermerkt(welt.b, welt.a)
+
+
+def test_austritt_haengt_nicht_am_protokoll_der_anderen(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Der Austritt beendet die eigenen Freigaben an die Koalition auch ohne Spiegel bei A, mit Vermerk bei B."""
+    koalition = _gruenden(welt)
+    assert _ok(_einladen(welt, koalition, welt.b))
+    assert _ok(_api(welt.alles_b, "work.coalition.accept", {"coalition": str(koalition.pk)}))
+    dokument_b = _dokument(welt.b, welt.alles_b, "Haushalt")
+    antwort = _api(
+        welt.alles_b,
+        "work.organization_share.create",
+        {"document": str(dokument_b.pk), "coalition": str(koalition.pk)},
+    )
+    assert _ok(antwort)
+    vorher_a = _protokoll_ids(welt.a)
+    _spiegel_scheitert(monkeypatch, welt.a)
+    assert _ok(_api(welt.alles_b, "work.coalition.leave", {"coalition": str(koalition.pk)}))
+    assert not KoalitionMitglied.objects.filter(organization=welt.b).exists()
+    assert not OrganizationShare.objects.filter(organization=welt.b).exists()
+    assert _protokoll_ids(welt.a) == vorher_a
+    vermerke = [
+        eintrag.changes.get("grund")
+        for eintrag in FactionAuditLog.objects.filter(organization=welt.b)
+        if eintrag.changes.get("spiegel_fehlt_bei") == str(welt.a.pk)
+    ]
+    # Einer für die beendete Freigabe, einer für den Austritt selbst
+    assert sorted(map(str, vermerke)) == ["None", "austritt"]
+
+
+def test_abgebrochene_loeschung_gilt_danach_nicht_als_laufend(welt: Welt) -> None:
     """
-    Eine abgebrochene Löschung von B lässt die Markierung des Prüfprotokolls im Thread stehen. Wird danach A gelöscht,
-    übernimmt B die Koalition trotzdem; sie endet nicht samt der Freigabe von B.
+    Bricht die Löschung von B nach ``pre_delete`` ab, gilt B danach nicht mehr als „in Löschung“: Die Markierung hängt an
+    deren Transaktion. Spiegel bei B fehlen danach nie still, und wird später A gelöscht, übernimmt B die Koalition; sie
+    endet nicht samt der Freigabe von B.
     """
     from django.db import transaction
     from django.db.models.signals import pre_delete
 
-    from apps.common import audit_core
     from apps.tenants.models import Organization
     from apps.work.faction import audit
 
@@ -1291,16 +1389,19 @@ def test_abgebrochene_loeschung_gilt_spaeter_nicht_als_laufend(welt: Welt) -> No
             welt.b.delete()
     finally:
         pre_delete.disconnect(sender=Organization, dispatch_uid="test_abgebrochene_loeschung")
-    try:
-        assert audit.is_organization_deleting(welt.b.pk)
-        assert KoalitionMitglied.objects.filter(organization=welt.b).exists()
-        welt.a.delete()
-        koalition = Koalition.objects.get()
-        assert koalition.organization_id == welt.b.pk
-        assert koalition.name == "Ampel im Rat"
-        assert OrganizationShare.objects.filter(organization=welt.b, koalition=koalition).exists()
-    finally:
-        audit_core.unmark_root_deleting("work_organization", welt.b.pk)
+    assert not audit.is_organization_deleting(welt.b.pk)
+    vorher_b = _protokoll_ids(welt.b)
+    antwort = _api(
+        welt.autor, "work.organization_share.create", {"document": str(welt.dokument.pk), "short_name": welt.b.slug}
+    )
+    assert _ok(antwort)
+    assert _protokoll_ids(welt.b) - vorher_b
+    assert KoalitionMitglied.objects.filter(organization=welt.b).exists()
+    welt.a.delete()
+    koalition = Koalition.objects.get()
+    assert koalition.organization_id == welt.b.pk
+    assert koalition.name == "Ampel im Rat"
+    assert OrganizationShare.objects.filter(organization=welt.b, koalition=koalition).exists()
 
 
 # =============================================================================

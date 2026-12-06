@@ -335,7 +335,7 @@ def entziehen(kontext: Kontext) -> HandlerResult:
     audit.kettenkoepfe_sperren(dienst.beteiligte(freigabe))
     quittung = kontext.quittung(freigabe)
     kontext.protokoll("delete", freigabe, **dienst.angaben(freigabe))
-    dienst.spiegel(freigabe, "delete", grund="entzogen")
+    dienst.spiegel(freigabe, "delete", rueckzug=True, grund="entzogen")
     freigabe.delete()
     return quittung
 
@@ -368,20 +368,21 @@ def entfernen(kontext: Kontext) -> HandlerResult:
     # Hier im Protokoll der empfangenden Organisation, bei der Eigentümerin mit Kennzeichen „von der Empfängerin“. Eine
     # persönliche Freigabe nennt dort weder die Person noch, wer sie entfernt hat (das ist die Person, ``spiegel``)
     if freigabe.person_id:
-        dienst.spiegel(freigabe, "delete", grund="von_der_person_entfernt")
+        dienst.spiegel(freigabe, "delete", rueckzug=True, grund="von_der_person_entfernt")
     else:
         kontext.protokoll("delete", freigabe, beschreibung=dienst.SPIEGEL_EINGANG, von=freigabe.organization.name)
-    audit.log_event(
+    # Entfernen ist ein Rückzug: Scheitert der Eintrag bei der Eigentümerin, steht hier ein Vermerk (``audit.spiegeln``)
+    audit.spiegeln(
         "delete",
         freigabe,
         organization=freigabe.organization,
-        membership=None,
+        vermerk_bei=kontext.organization,
+        rueckzug=True,
         changes={
             **dienst.angaben(freigabe),
             "entfernt_von": "Person" if freigabe.person_id else "empfangende Organisation",
         },
         request=dienst.OHNE_ANFRAGE,
-        pflicht=True,
     )
     freigabe.delete()
     return quittung
@@ -394,7 +395,12 @@ def bei_privat_entziehen(kontext: Kontext, motion: Any) -> int:
     """
     from apps.work.faction import audit
 
-    freigaben = list(OrganizationShare.objects.filter(motion=motion).select_related("recipient", "organization"))
+    # Erst die Freigaben (wie ``entziehen`` und ``entfernen``: Zeile, dann Kettenköpfe), dann die Köpfe
+    freigaben = list(
+        OrganizationShare.objects.select_for_update(of=("self",))
+        .filter(motion=motion)
+        .select_related("recipient", "organization")
+    )
     audit.kettenkoepfe_sperren(
         [
             kontext.organization,
@@ -404,7 +410,7 @@ def bei_privat_entziehen(kontext: Kontext, motion: Any) -> int:
     anzahl = 0
     for freigabe in freigaben:
         kontext.protokoll("delete", freigabe, grund="dokument_privat", **dienst.angaben(freigabe))
-        dienst.spiegel(freigabe, "delete", grund="dokument_privat")
+        dienst.spiegel(freigabe, "delete", rueckzug=True, grund="dokument_privat")
         freigabe.delete()
         anzahl += 1
     return anzahl

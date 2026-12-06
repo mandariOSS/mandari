@@ -36,7 +36,8 @@ Prüfprotokoll
     Anlegen, Ändern und Entziehen stehen im Protokoll der Eigentümerin (Befehl), dazu ein Spiegel ohne Titel im
     Protokoll jeder empfangenden Organisation (``spiegel``). Bei einer persönlichen Freigabe steht dort nur, dass ein
     Mitglied eine bekommen hat, mit Stufe: ohne Person, Titel, Eigentümerin und handelnde Person (``SPIEGEL_PERSOENLICH``).
-    Spiegel sind Pflichteinträge: Fehlt einer, schreibt der Befehl nichts fest (``audit.ProtokollGescheitertError``, 409).
+    Spiegel sind Pflichteinträge (``audit.spiegeln``): Fehlt einer, schreibt der Befehl nichts fest (409); nur ein
+    Rückzug (Entziehen, Privat, Austritt, Entfernen) geht durch, mit einem Vermerk bei der handelnden Organisation.
     Wer in mehrere Protokolle schreibt, sperrt deren Kettenköpfe vorab in fester Reihenfolge
     (``audit.kettenkoepfe_sperren`` mit ``beteiligte``), sonst verklemmen sich gleichzeitige Befehle.
 """
@@ -346,9 +347,9 @@ def vor_dem_loeschen(organization: Any, origin: Any = None) -> None:
     Nachfolgerin wird nie eine Organisation derselben Löschung: weder eine aus der Abfrage, von der die Löschung ausgeht
     (``entfallende_organisationen``), noch eine, für die dieses Signal in der Löschung schon lief. Deren Mitgliedschaften
     enden nämlich hier sofort (die Kaskade nähme sie ohnehin mit): Wer schon geht, steht so in der Datenbank, in der
-    Transaktion der Löschung, und rollt mit ihr zurück. Eine Markierung im Thread (wie ``audit.is_organization_deleting``)
-    bliebe nach einer abgebrochenen Löschung stehen und ließe eine spätere Löschung eine Koalition samt den Freigaben der
-    anderen beenden. Sonst zeigte die Koalition am Ende auf eine gelöschte Organisation, und die ganze Löschung scheiterte.
+    Transaktion der Löschung, und rollt mit ihr zurück (wie ``audit.is_organization_deleting``, das an die Transaktion
+    gebunden ist): Nach einer abgebrochenen Löschung gilt nichts davon weiter, und eine spätere Löschung beendet keine
+    Koalition samt den Freigaben der anderen. Sonst zeigte die Koalition am Ende auf eine gelöschte Organisation, und die ganze Löschung scheiterte.
 
     Gesperrt wird wie beim Austritt (``work.coalition.leave``) erst die Koalition, dann die Mitgliedschaft, mehrere
     Koalitionen nach Kennung: Ein gleichzeitiger Austritt wartet und sieht danach die neue pflegende Organisation, ein
@@ -536,7 +537,7 @@ def beteiligte(share: OrganizationShare) -> list[Any]:
     return [share.organization, *share.empfangende_organisationen()]
 
 
-def spiegel(share: OrganizationShare, aktion: str, **angaben: Any) -> None:
+def spiegel(share: OrganizationShare, aktion: str, *, rueckzug: bool = False, **angaben: Any) -> None:
     """
     Eintrag ohne Titel im Prüfprotokoll jeder empfangenden Organisation (Spiegel der Freigabe): der Organisation der
     Person bzw. jeder Organisation, die der Koalition gerade angehört.
@@ -546,7 +547,9 @@ def spiegel(share: OrganizationShare, aktion: str, **angaben: Any) -> None:
     Person, keinen Titel, keine Eigentümerin und auch keine handelnde Person, selbst wenn die Person sie selbst entfernt
     (``work.organization_share.decline``). Die Eigentümerin protokolliert die Kennung der Person wie bisher.
 
-    Pflichteinträge (``audit.ProtokollGescheitertError``); die Kettenköpfe sperrt der Befehl vorab (``beteiligte``).
+    Pflichteinträge (``audit.spiegeln``); die Kettenköpfe sperrt der Befehl vorab (``beteiligte``). Mit ``rueckzug``
+    (Entziehen, Privat, Austritt, Entfernen) scheitert der Befehl nicht am Protokoll der Empfängerin; dann steht ein
+    Vermerk bei der Eigentümerin.
     """
     from apps.work.faction import audit
 
@@ -555,15 +558,15 @@ def spiegel(share: OrganizationShare, aktion: str, **angaben: Any) -> None:
             return
         # Ohne handelnde Person: Im Befehl der Person nähme ``log_event`` sonst ihre Mitgliedschaft (``im_befehl``)
         with audit.im_befehl(None):
-            audit.log_event(
+            audit.spiegeln(
                 aktion,
                 share,
                 organization=share.recipient,
-                membership=None,
+                vermerk_bei=share.organization,
+                rueckzug=rueckzug,
                 changes={"stufe": share.level, **({"grund": angaben["grund"]} if "grund" in angaben else {})},
                 request=OHNE_ANFRAGE,
                 object_repr=SPIEGEL_PERSOENLICH,
-                pflicht=True,
             )
         return
     # Koalitionen nur mit Kennung (das Protokoll ist eine Hash-Kette, Namen ließen sich nicht bereinigen)
@@ -571,11 +574,12 @@ def spiegel(share: OrganizationShare, aktion: str, **angaben: Any) -> None:
     if share.koalition_id:
         an["koalition"] = str(share.koalition_id)
     for organisation in share.empfangende_organisationen():
-        audit.log_event(
+        audit.spiegeln(
             aktion,
             share,
             organization=organisation,
-            membership=None,
+            vermerk_bei=share.organization,
+            rueckzug=rueckzug,
             changes={
                 "von": share.organization.name,
                 "art": "Ordner" if share.folder_id else "Dokument",
@@ -584,7 +588,6 @@ def spiegel(share: OrganizationShare, aktion: str, **angaben: Any) -> None:
             },
             request=OHNE_ANFRAGE,
             object_repr=SPIEGEL_EINGANG,
-            pflicht=True,
         )
 
 

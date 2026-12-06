@@ -15,7 +15,7 @@ Jedes Mitglied pflegt die Koalition gleichberechtigt; es gibt keine Leitung. Rec
 Freigaben: „Dokumente teilen“ und „Gastzugänge und Freigaben verwalten“ (``dienst.verwaltet``), nur die Person selbst
 (keine Anwendung in ihrem Namen), denn ein Beitritt öffnet Dokumente. Jede Änderung steht im Prüfprotokoll aller
 beteiligten Organisationen (ohne Namen der Koalition), als Pflichteintrag: Fehlt ein Spiegel, schreibt der Befehl nichts
-fest (409). Die Kettenköpfe dieser Protokolle sperrt jeder Befehl vorab in fester Reihenfolge
+fest (409); nur der Austritt geht als Rückzug durch, mit einem Vermerk im eigenen Protokoll (``audit.spiegeln``). Die Kettenköpfe dieser Protokolle sperrt jeder Befehl vorab in fester Reihenfolge
 (``audit.kettenkoepfe_sperren``), sonst verklemmen sich etwa zwei gleichzeitige Umbenennungen. Einladungen und Beitritte
 erfahren die verwaltenden Mitglieder aller Organisationen der Koalition, auch der handelnden, außer der handelnden
 Person selbst.
@@ -88,25 +88,27 @@ def _koepfe_sperren(kontext: Kontext, koalition: Koalition, *weitere: Any) -> No
     audit.kettenkoepfe_sperren([kontext.organization, *koalition.aktive_organisationen(), *weitere])
 
 
-def _protokoll_der_anderen(kontext: Kontext, koalition: Koalition, aktion: str, objekt: Any, **angaben: Any) -> None:
+def _protokoll_der_anderen(
+    kontext: Kontext, koalition: Koalition, aktion: str, objekt: Any, *, rueckzug: bool = False, **angaben: Any
+) -> None:
     """
     Spiegel im Prüfprotokoll aller anderen Organisationen der Koalition (ohne IP-Adresse, ohne Namen), als
-    Pflichteintrag (``audit.ProtokollGescheitertError``).
+    Pflichteintrag (``audit.spiegeln``; ein Austritt als Rückzug scheitert nicht daran, dann mit Vermerk).
     """
     from apps.work.faction import audit
 
     for organisation in koalition.aktive_organisationen():
         if organisation.pk == kontext.organization.pk:
             continue
-        audit.log_event(
+        audit.spiegeln(
             aktion,
             objekt,
             organization=organisation,
-            membership=None,
+            vermerk_bei=kontext.organization,
+            rueckzug=rueckzug,
             changes={"von": kontext.organization.name, "koalition": str(koalition.pk), **angaben},
             request=dienst.OHNE_ANFRAGE,
             object_repr=SPIEGEL_KOALITION,
-            pflicht=True,
         )
 
 
@@ -173,15 +175,14 @@ def einladen(kontext: Kontext) -> HandlerResult:
     _protokoll_der_anderen(kontext, koalition, "create", einladung, eingeladen=ziel.name)
     from apps.work.faction import audit
 
-    audit.log_event(
+    audit.spiegeln(
         "create",
         einladung,
         organization=ziel,
-        membership=None,
+        vermerk_bei=kontext.organization,
         changes={"von": kontext.organization.name, "koalition": str(koalition.pk)},
         request=dienst.OHNE_ANFRAGE,
         object_repr="Einladung in eine Koalition",
-        pflicht=True,
     )
     name = koalition.name
     handelnd = kontext.membership
@@ -289,16 +290,23 @@ def austreten(kontext: Kontext) -> HandlerResult:
         if mitgliedschaft.status != erwartet:
             raise CommandError.rule(meldung, "action")
     war_mitglied = mitgliedschaft.status == KoalitionMitglied.AKTIV
+    # Die eigenen Freigaben an die Koalition vor den Kettenköpfen sperren (wie ``entziehen``: Zeile, dann Köpfe)
+    freigaben = (
+        list(
+            OrganizationShare.objects.select_for_update(of=("self",))
+            .filter(organization=kontext.organization, koalition=koalition)
+            .select_related("motion", "folder", "koalition")
+        )
+        if war_mitglied
+        else []
+    )
     _koepfe_sperren(kontext, koalition)
     beendet = 0
-    if war_mitglied:
-        for freigabe in OrganizationShare.objects.filter(
-            organization=kontext.organization, koalition=koalition
-        ).select_related("motion", "folder", "koalition"):
-            kontext.protokoll("delete", freigabe, grund="austritt", **dienst.angaben(freigabe))
-            dienst.spiegel(freigabe, "delete", grund="austritt")
-            freigabe.delete()
-            beendet += 1
+    for freigabe in freigaben:
+        kontext.protokoll("delete", freigabe, grund="austritt", **dienst.angaben(freigabe))
+        dienst.spiegel(freigabe, "delete", rueckzug=True, grund="austritt")
+        freigabe.delete()
+        beendet += 1
     kontext.protokoll(
         "delete", mitgliedschaft, koalition=str(koalition.pk), grund="austritt" if war_mitglied else "abgelehnt"
     )
@@ -307,6 +315,7 @@ def austreten(kontext: Kontext) -> HandlerResult:
         koalition,
         "delete",
         mitgliedschaft,
+        rueckzug=True,
         **({"ausgetreten": kontext.organization.name} if war_mitglied else {"abgelehnt": kontext.organization.name}),
     )
     mitgliedschaft.delete()
