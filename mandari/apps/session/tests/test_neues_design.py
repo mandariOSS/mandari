@@ -579,6 +579,20 @@ def test_unterseiten_fuehren_in_den_brotkrumen_zur_elternseite() -> None:
         assert f'href="{eltern}"' in _brotkrumen(html), f"{seite} → {eltern}"
 
 
+def test_bisherige_sitzungsseite_sortiert_ohne_inline_skript() -> None:
+    """Schalter aus: Ziehen zum Umsortieren über frontend/js/tagesordnung-sortieren.ts wie im neuen Rahmen (#172)."""
+    tenant = _mandant("bisher-sortieren", neu=False)
+    welt = _welt(tenant)
+    kw = {"tenant_slug": tenant.slug, "meeting_id": welt["sitzung_obj"].pk}
+    antwort = _client(tenant, "Administrator").get(welt["sitzung"])
+    html = antwort.content.decode()
+    assert "session/base_session_alt.html" in _vorlagen(antwort)
+    assert f'data-tagesordnung-reihenfolge="{reverse("session:agenda_reorder", kwargs=kw)}"' in html
+    assert "data-agenda-section" in html and "function submitOrder" not in html
+    lesen = _client(tenant, "Lesezugriff").get(welt["sitzung"]).content.decode()
+    assert "data-tagesordnung-reihenfolge" not in lesen
+
+
 def test_lesezugriff_sieht_keine_bearbeitung() -> None:
     tenant = _mandant("lesen", neu=True)
     welt = _welt(tenant)

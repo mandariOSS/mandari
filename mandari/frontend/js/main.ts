@@ -11,6 +11,7 @@ import collapse from '@alpinejs/collapse'
 // ausführen kann, meldet npm run test:alpine-csp; Muster in docs/ENGINEERING_STANDARDS.md, Abschnitt 5.2.
 import Alpine from '@alpinejs/csp'
 import focus from '@alpinejs/focus'
+import { chatApp } from '../alpine/chat-app'
 import { dokumentRahmen } from '../alpine/dokument-ansicht'
 import {
   documentText,
@@ -92,6 +93,8 @@ if (document.documentElement.dataset.portal === 'insight') {
   Alpine.data('questionForm', questionForm)
   Alpine.data('neighborhoodSubscription', neighborhoodSubscription)
   Alpine.data('documentText', documentText)
+  // KI-Assistent, vorher Inline-Skript mit Werten aus dem Template (#172)
+  Alpine.data('chatApp', chatApp)
   Alpine.data('kiBewertung', kiBewertung)
   Alpine.data('neighborhoodApp', neighborhoodApp)
   // Karte (gemeinsames Kartenmodul mit Work, frontend/js/vorgangskarte.ts, Issue #853)
@@ -119,12 +122,24 @@ if (document.documentElement.dataset.portal === 'insight') {
 
 if (document.documentElement.dataset.portal === 'session') {
   // Neuer Rahmen des Sitzungsdienstes (Issue #944): dieselben Komponenten wie der Rahmen von Work (Leiste, Mandant
-  // wechseln, Blatt „Mehr“, Personenmenü); Tagesordnung per Ziehen umsortieren ohne Inline-Skript
+  // wechseln, Blatt „Mehr“, Personenmenü)
   Alpine.data('workRahmen', workRahmen)
   Alpine.data('workGruppe', workGruppe)
   Alpine.data('workPerson', workPerson)
-  installTagesordnungSortieren()
 }
+// Tagesordnung per Ziehen umsortieren, in beiden Rahmen des Sitzungsdienstes (der bisherige setzt kein data-portal);
+// wirkt nur auf Elemente mit data-tagesordnung-reihenfolge, vorher Inline-Skript (#172)
+installTagesordnungSortieren()
+
+// Teleprompter für Redenotizen (eigene Seite ohne Rahmen und ohne data-portal), vorher Inline-Skript (#172)
+import { teleprompter } from '../alpine/teleprompter'
+
+Alpine.data('teleprompter', teleprompter)
+
+// Sitzungskalender (FullCalendar) in Work und Insight, beide Rahmen; vorher Inline-Skripte mit Inline-CSS (#951, #172)
+import { sitzungsKalender } from '../alpine/sitzungs-kalender'
+
+Alpine.data('sitzungsKalender', sitzungsKalender)
 
 // Mobile: Seitenleiste nach Navigation schließen (Layouts halten `sidebarOpen` am <html>)
 document.addEventListener('click', (event) => {

@@ -7,7 +7,7 @@
  *   (`templates/work/support/neu/neu.html`, #951) steuert `ziehen` die Ablagefläche von c-form.datei.
  * - `ticketVerlauf`: Nachrichten eines Tickets, alle fünf Sekunden nachgeladen (hx-trigger am Element). Nach einer
  *   Antwort mit `X-Message-Count` setzt die Komponente `count` in `hx-get` neu, damit der Server bei unverändertem
- *   Stand 204 antwortet. Vorher Inline-Skript in `templates/work/support/detail.html`; Markup:
+ *   Stand 204 antwortet. Vorher Inline-Skript in `templates/work/support/detail.html`; Markup dort und in
  *   `templates/work/support/neu/ticket.html` (#951).
  */
 

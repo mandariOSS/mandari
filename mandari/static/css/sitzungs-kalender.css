@@ -1,4 +1,5 @@
-/* Sitzungskalender in Work (Issue #951, templates/work/meetings/neu/kalender.html, frontend/alpine/sitzungs-kalender.ts).
+/* Sitzungskalender in Work und Insight (Issue #951, #172; templates/work/meetings/neu/kalender.html, die bisherigen
+   Seiten templates/work/meetings/calendar.html und templates/pages/meetings/calendar.html; frontend/alpine/sitzungs-kalender.ts).
    FullCalendar liest seine Farben aus Variablen (--fc-*); hier kommen sie aus den Tokens der Arbeitsflächen (.wf in
    work-flaeche.css), damit Kennfarbe und Dunkelmodus ohne Inline-CSS, feste Farbe und Beobachter folgen. Ruhig wie
    die übrigen Arbeitsflächen: Knöpfe 32 px mit Linie statt Farbfläche, Titel 18 px, Termine 12 px in der Kennfarbe.
