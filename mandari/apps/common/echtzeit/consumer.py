@@ -107,6 +107,9 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
         """Abos auf die erlaubten Themen setzen; ``False``, wenn die Sitzung endete (Verbindung geschlossen)."""
         erlaubt = await database_sync_to_async(self._pruefen)(gewuenscht)
         if erlaubt is None:
+            # Erst austragen, dann vergessen: ``disconnect`` kennt die Gruppen danach nicht mehr
+            for gruppe in set(self.abos.values()):
+                await self.channel_layer.group_discard(gruppe, self.channel_name)
             self.abos = {}
             await self.close(code=CLOSE_SESSION_ENDED)
             return False

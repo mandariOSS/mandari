@@ -287,19 +287,67 @@ def test_glocke_meldet_die_person(django_capture_on_commit_callbacks: Any, gesen
     assert gruppen == {f"echtzeit.ich.benachrichtigungen.{mitglied.user_id}"}
 
 
+class _Veraltet:
+    """Zählung eines Abrufs, der den alten Stand der Datenbank sieht; ``dazwischen`` läuft während des Zählens."""
+
+    def __init__(self, dazwischen: Any = None) -> None:
+        self.dazwischen = dazwischen
+
+    def filter(self, **_: Any) -> _Veraltet:
+        return self
+
+    def count(self) -> int:
+        if self.dazwischen is not None:
+            self.dazwischen()
+        return 7
+
+
+def _verwerfen(mitglied: Any, mehrere: bool) -> None:
+    if mehrere:
+        NotificationHub.invalidate_count_caches([mitglied.pk])
+    else:
+        cast(Any, NotificationHub).invalidate_count_cache(mitglied)
+
+
 @pytest.mark.django_db
 @pytest.mark.parametrize("mehrere", [False, True])
-def test_glocke_verwirft_die_zahl_nach_dem_commit_noch_einmal(
-    django_capture_on_commit_callbacks: Any, gesendet: list[Any], mitglied: Any, mehrere: bool
+def test_glocke_zaehlt_nach_dem_commit_neu(
+    django_capture_on_commit_callbacks: Any,
+    gesendet: list[Any],
+    mitglied: Any,
+    mehrere: bool,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Speichert ein Abruf vor dem Commit die alte Zahl wieder, bekäme die Glocke sie nach dem Hinweis erneut."""
-    schluessel = cast(Any, NotificationHub)._get_count_cache_key(mitglied)
+    """Ein Abruf vor dem Commit zählt den alten Stand; nach dem Commit gilt seine Zahl nicht mehr."""
+    cache.clear()
     with django_capture_on_commit_callbacks(execute=True):
-        if mehrere:
-            NotificationHub.invalidate_count_caches([mitglied.pk])
-        else:
-            cast(Any, NotificationHub).invalidate_count_cache(mitglied)
-        cache.set(schluessel, 7)  # Abruf einer anderen Anfrage dazwischen, noch mit dem alten Stand
+        _verwerfen(mitglied, mehrere)
+        with monkeypatch.context() as alt:
+            alt.setattr(NotificationHub, "for_recipient", classmethod(lambda cls, membership: _Veraltet()))
+            assert NotificationHub.get_unread_count(mitglied) == 7
 
-    assert cache.get(schluessel) is None
+    assert NotificationHub.get_unread_count(mitglied) == 0
     assert gesendet, "Hinweis nach dem Verwerfen"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("mehrere", [False, True])
+def test_glocke_abruf_zwischen_zaehlen_und_speichern(
+    django_capture_on_commit_callbacks: Any,
+    gesendet: list[Any],
+    mitglied: Any,
+    mehrere: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Zählt ein Abruf, während eine andere Anfrage verwirft und committet, speichert er danach den alten Stand."""
+    cache.clear()
+
+    def andere_anfrage() -> None:
+        with django_capture_on_commit_callbacks(execute=True):
+            _verwerfen(mitglied, mehrere)
+
+    with monkeypatch.context() as alt:
+        alt.setattr(NotificationHub, "for_recipient", classmethod(lambda cls, membership: _Veraltet(andere_anfrage)))
+        assert NotificationHub.get_unread_count(mitglied) == 7
+
+    assert NotificationHub.get_unread_count(mitglied) == 0, "die Glocke bekommt nach dem Hinweis den neuen Stand"

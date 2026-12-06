@@ -515,6 +515,15 @@ def test_abo_mit_seit_meldet_die_luecke(
 def test_endet_die_sitzung_kommt_kein_hinweis_mehr(monkeypatch: pytest.MonkeyPatch, freigaben: dict[str, Any]) -> None:
     konto: Any = cast(Any, factories).UserFactory()
     thema = f"{ART}.{ERLAUBT}"
+    layer = get_channel_layer()
+    ausgetragen: list[str] = []
+    austragen = layer.group_discard
+
+    async def merken(gruppe: str, kanal: str) -> None:
+        ausgetragen.append(gruppe)
+        await austragen(gruppe, kanal)
+
+    monkeypatch.setattr(layer, "group_discard", merken)
 
     async def lauf() -> list[dict[str, Any]]:
         kommunikator = await _verbinden(konto)
@@ -530,6 +539,7 @@ def test_endet_die_sitzung_kommt_kein_hinweis_mehr(monkeypatch: pytest.MonkeyPat
         return ausgaben
 
     assert asyncio.run(lauf()) == [{"type": "websocket.close", "code": CLOSE_SESSION_ENDED}]
+    assert themen.gruppe(thema) in ausgetragen, "Gruppe vor dem Schließen ausgetragen, nicht erst nach Ablauf"
 
 
 @pytest.mark.django_db(transaction=True)
