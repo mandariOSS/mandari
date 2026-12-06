@@ -40,7 +40,8 @@ und enthält nur, was sie auch öffentlich sehen dürfte (``application_feedback
 Organisation vertreten darf, prüft Work vor der Abfrage mit seinen Rechten.
 
 - ``session.application.feedback``: Rückmeldestand des Antrags ``application`` in der Form der Session-API v1
-  (``Feedback.as_dict``). Unbekannt 404, von einer anderen Organisation eingereicht 403.
+  (``Feedback.as_dict``). Unbekannt oder von einer anderen Organisation eingereicht: 404 (verrät nicht, ob es den
+  Antrag gibt).
 - ``session.application.paper_references``: veröffentlichte Drucksachennummer der ersten Vorlage je Antrag
   (``applications``, höchstens 200) für Listen; leer, solange die Vorlage nicht veröffentlicht ist.
 - ``session.application.submitted``: der Antrag ``application``, den der Auslöser für die Organisation beim Mandanten
@@ -92,7 +93,6 @@ ATTACHMENT_CHECK: Final = "session.application.attachment_check"
 TOKEN_UNKNOWN: Final = "Dieses Token ist bei der Verwaltung nicht bekannt."
 INVALID: Final = "Die Angaben der Abfrage sind ungültig."
 APPLICATION_UNKNOWN: Final = "Dieser Antrag ist bei der Verwaltung nicht bekannt."
-APPLICATION_OTHER: Final = "Diesen Antrag hat eine andere Organisation eingereicht."
 #: So viele Anträge (Listen) und Dateien (Anhänge) höchstens je Abfrage, die letzten Einreichungen je Organisation
 MAX_APPLICATIONS: Final = 200
 MAX_FILES: Final = 200
@@ -337,7 +337,11 @@ def paper_references(abfrage: Abfrage) -> dict[str, Any]:
         source_application_id__in=kennungen,
         source_application__submitting_organization_id=organization,
         tenant_id=F("source_application__tenant_id"),
-    ).order_by("source_application_id", "created_at")
+    )
+    # Nur die Felder der Regel: Sachverhalt und Beschlusstext sind verschlüsselt und werden hier nicht gebraucht
+    papers = papers.only("id", "source_application_id", "reference", "is_public", "status", "created_at").order_by(
+        "source_application_id", "created_at"
+    )
     references: dict[str, str] = {}
     for paper in papers:
         # Nur die erste Vorlage je Antrag; ihre Nummer nur, wenn sie veröffentlicht ist (wie im Rückmeldestand)
@@ -427,18 +431,17 @@ def _organisation(abfrage: Abfrage) -> uuid.UUID:
 
 def _eingereicht(abfrage: Abfrage) -> SessionApplication:
     """
-    Der Antrag ``application``, wenn ihn die Organisation ``organization`` eingereicht hat (eine Abfrage). Unbekannt: 404;
-    von einer anderen Organisation eingereicht: 403 (Work protokolliert die verworfene Rückmeldung).
+    Der Antrag ``application``, wenn ihn die Organisation ``organization`` eingereicht hat (eine Abfrage). Unbekannt
+    oder von einer anderen Organisation eingereicht: 404 mit demselben Text (``hub.abfragen``: was der Fragende nicht
+    sehen darf, gibt es für ihn nicht).
     """
     organization = _organisation(abfrage)
     kennung = _uuid(abfrage.parameter.get("application"))
     application = (
         SessionApplication.objects.select_related("tenant").filter(pk=kennung).first() if kennung is not None else None
     )
-    if application is None:
+    if application is None or application.submitting_organization_id != organization:
         raise CommandError.of(404, "nicht-gefunden", APPLICATION_UNKNOWN)
-    if application.submitting_organization_id != organization:
-        raise CommandError.of(403, "keine-berechtigung", APPLICATION_OTHER)
     return application
 
 

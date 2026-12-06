@@ -133,8 +133,13 @@ class TestRueckmeldestand:
         application = _antrag(tenant, fraktion)
         andere = cast(Any, OrganizationFactory)()
 
-        assert _status(lambda: _feedback(application, andere)) == 403
-        assert _status(lambda: _feedback(SessionApplication(pk=uuid.uuid4()), fraktion)) == 404
+        # Fremd wie unbekannt: 404 mit demselben Text, verrät nicht, ob es den Antrag gibt
+        with pytest.raises(CommandError) as fremd:
+            _feedback(application, andere)
+        with pytest.raises(CommandError) as unbekannt:
+            _feedback(SessionApplication(pk=uuid.uuid4()), fraktion)
+        assert fremd.value.problem.status == unbekannt.value.problem.status == 404
+        assert fremd.value.problem.detail == unbekannt.value.problem.detail
         ungueltig = {"application": str(application.pk), "organization": "keine"}
         assert _status(lambda: abfragen(session_abfragen.APPLICATION_FEEDBACK, ungueltig)) == 422
 

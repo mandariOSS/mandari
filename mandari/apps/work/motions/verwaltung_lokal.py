@@ -118,8 +118,9 @@ def rueckmeldestand(
             APPLICATION_FEEDBACK, {"application": str(application_id), "organization": str(organization_id)}
         )
     except CommandError as fehler:
-        if fehler.problem.status == 403 and protokollieren:
-            # Verknüpfung passt nicht mehr zur einreichenden Organisation: nichts preisgeben
+        if fehler.problem.status == 404 and protokollieren:
+            # Das Dokument verweist per Fremdschlüssel auf den Antrag, es gibt ihn also: 404 heißt hier, die
+            # Verknüpfung passt nicht mehr zur einreichenden Organisation. Nichts preisgeben.
             logger.warning(
                 "Rückmeldung verworfen: Antrag %s gehört nicht zur Organisation des Dokuments", application_id
             )
