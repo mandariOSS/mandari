@@ -8,6 +8,7 @@ suche_adresse ist das Ziel der Filter, dazu Gremium, Kommune und eigener Zeitrau
 einer Arbeitsplattform (dicht). Ohne Suchdienst zeigt Work die Datenbanksuche direkt (datenbanksuche) mit Links auf
 die vollständigen Listen (alle_anzeigen), das Bürgerportal lädt sie nach (fallback). Vorgänge mit der gesuchten
 Vorlagennummer stehen oben (nummer_passt), fehlt sie, sagt der Leerzustand das (nummer_gesucht, Issue #1102).
+Was die Suche aus der Eingabe erkannt hat (Gremium, Art, Jahr, Stadtteil), steht über der Liste (erkannt, Issue #940).
 {% endcomment %}
 {% if request.htmx %}
 <span hx-swap-oob="innerHTML:#suche-titel">{% if query %}„{{ query }}“{% if active_body and not suche_work %} in {{ active_body.get_display_name }}{% endif %}{% else %}Suche{% endif %}</span>
@@ -55,6 +56,12 @@ man nach dem Filtern tief unten am Ende der neuen Liste. Der Anker hat erst ab 2
     {% endif %}
     {% if similar_spelling %}
     <p class="mt-4 text-[0.95rem] text-gray-800 dark:text-gray-200">Keine genauen Treffer für „{{ query }}“. Ergebnisse für ähnliche Schreibweisen:</p>
+    {% endif %}
+    {% comment %}Aus der Eingabe erkannt (Issue #940): Gremium und Art filtern, Jahr und Stadtteil ordnen nur; jede Angabe einzeln abwählbar{% endcomment %}
+    {% if erkannt %}
+    <p class="mt-4 text-sm text-gray-700 dark:text-gray-300" data-testid="suche-erkannt">Aus Ihrer Eingabe erkannt:
+        {% for e in erkannt %}{{ e.label }} · <c-suche.textlink href="{{ e.url }}" hx-get="{{ e.url }}" hx-target="#suchergebnis" hx-swap="innerHTML show:#suche-anfang:top" hx-push-url="true" aria-label="{{ e.label }}: {{ e.aktion }}">{{ e.aktion }}</c-suche.textlink>{% if not forloop.last %}<span aria-hidden="true"> · </span>{% endif %}{% endfor %}
+    </p>
     {% endif %}
     {% if fallback %}
     <div hx-get="{% url 'insight_core:insight:search_results' %}?q={{ query|urlencode }}" hx-trigger="load" hx-swap="outerHTML" class="py-6">

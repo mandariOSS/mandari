@@ -496,7 +496,8 @@ def with_recency(query: dict[str, Any], index_name: str, weight: float) -> dict[
 
 @dataclass(frozen=True)
 class RelationBoost:
-    """Gewichtung nach Bezug einer Organisation: Faktor für Vorgänge, Sitzungen und Gremien mit eigenem Bezug.
+    """Gewichtung nach Bezug einer Organisation: Faktor für Vorgänge, Sitzungen und Gremien mit eigenem Bezug; im
+    Bürgerportal nach Jahr und Stadtteil aus der Eingabe (Issue #940).
 
     ``papers`` und ``meetings`` sind Paare aus Kennungen und Faktor (etwa eigene Anträge 1,5, bearbeitete Vorgänge
     1,3); trifft ein Dokument mehrere, multiplizieren sich die Faktoren. Dateien erben den Faktor ihres Vorgangs bzw.
@@ -508,9 +509,21 @@ class RelationBoost:
     meetings: tuple[tuple[frozenset[str], float], ...] = ()
     committees: tuple[str, ...] = ()
     committee_factor: float = 1.0
+    #: Gewichtung aus der Eingabe (Bürgerportal, Issue #940, ``search_absicht``): Vorgänge und Sitzungen aus diesem Jahr
+    year: int | None = None
+    year_factor: float = 1.0
+    #: Stadtteil: im Titel genannt (``place_names``) oder in seinem Bezirksgremium beraten (``place_committees``)
+    place_names: tuple[str, ...] = ()
+    place_committees: tuple[str, ...] = ()
+    place_factor: float = 1.0
 
     def __bool__(self) -> bool:
-        return any(ids for ids, _f in self.papers + self.meetings) or bool(self.committees)
+        return (
+            any(ids for ids, _f in self.papers + self.meetings)
+            or bool(self.committees)
+            or (self.year is not None and self.year_factor != 1.0)
+            or (bool(self.place_names or self.place_committees) and self.place_factor != 1.0)
+        )
 
 
 def _relation_functions(index_name: str, boost: RelationBoost) -> list[dict[str, Any]]:
@@ -537,6 +550,22 @@ def _relation_functions(index_name: str, boost: RelationBoost) -> list[dict[str,
         if phrases:
             functions.append(
                 {"filter": {"bool": {"should": phrases, "minimum_should_match": 1}}, "weight": boost.committee_factor}
+            )
+    date_field = DATE_FIELD_BY_INDEX.get(index_name)
+    if boost.year is not None and boost.year_factor != 1.0 and date_field:
+        jahr = {"gte": f"{boost.year:04d}-01-01", "lt": f"{boost.year + 1:04d}-01-01"}
+        functions.append({"filter": {"range": {date_field: jahr}}, "weight": boost.year_factor})
+    if boost.place_factor != 1.0 and index_name in ("papers", "meetings", "files"):
+        orte: list[dict[str, Any]] = [
+            {"match_phrase": {feld: {"query": name, "analyzer": "german_custom"}}}
+            for name in boost.place_names
+            if name
+            for feld in _fields(index_name, "titel")
+        ]
+        orte += [{"match_phrase": {"organization_names": name}} for name in boost.place_committees if name]
+        if orte:
+            functions.append(
+                {"filter": {"bool": {"should": orte, "minimum_should_match": 1}}, "weight": boost.place_factor}
             )
     return functions
 

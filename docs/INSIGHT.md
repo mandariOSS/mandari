@@ -1,4 +1,4 @@
-# Bürgerportal: Kommunenwechsel, Fraktionen, Ratsfragen, Personenfotos
+# Bürgerportal: Kommunenwechsel, Fraktionen, Ratsfragen, Personenfotos, Suche
 
 Kleinere Funktionen des Bürgerportals (mandari Insight). Verortung und Karten stehen in [INSIGHT_GEO.md](INSIGHT_GEO.md),
 der KI-Assistent in [KI.md](KI.md), Live-Übertragungen in [LIVE_UEBERTRAGUNG.md](LIVE_UEBERTRAGUNG.md).
@@ -265,3 +265,34 @@ Einmalig alles neu laden: `python manage.py fetch_person_photos --body <kurzname
 
 Wie die Fotos abgerufen werden (Kennung, robots.txt, Takt, Schonung abgeschalteter oder gestörter Quellen),
 steht in den [Abrufregeln](ABRUFREGELN.md#personenfotos).
+
+## 5. Suche: Komposita und Absicht der Eingabe
+
+Ergänzungen der Volltextsuche (Issue #940), alle zur Suchzeit; Abbildung und Analyzer der Indizes bleiben
+unverändert (Einstellungen und Rückfall: [DEPLOYMENT.md](../DEPLOYMENT.md), „Abfrage der Volltextsuche“).
+
+**Komposita** (`insight_search/komposita.py`): gepflegte Liste kommunaler Komposita mit Teilen und
+Gleichbedeutungen, etwa Radweg (Rad + Weg, Fahrradweg, „Rad- und Gehweg“), Bebauungsplan (B-Plan),
+Haushaltssatzung, Kreisverkehr (Kreisel). `search_ranking.parse` hängt der Eingabe Lesarten mit geringerem Gewicht
+an: getrennt oder mit Bindestrich Geschriebenes zusammen („Rad weg“, „Haushalts Satzung“, Fugenlaute inklusive),
+Wörter, die mit dem Kompositum beginnen („Radwegenetz“), Titel mit allen Teilen und die Gleichbedeutungen. Gebeugte
+Formen („Radwege“, „Spielplätze“) zählen wie die Grundform. Neue Einträge: Wort, Teile, Gleichbedeutungen; nur
+Wörter, die in Ratsunterlagen wirklich in beiden Schreibweisen vorkommen.
+
+**Absicht der Eingabe** (`insight_core/services/search_absicht.py`, nur Bürgerportal):
+
+| Erkannt | Quelle | Wirkung | Abwählen |
+|---|---|---|---|
+| Gremium | Name oder Kurzname eines Gremiums der Kommune mit Sitzungen | Filter auf die Beratung, die Wörter entfallen | `ohne=gremium` |
+| Art | „Antrag“, „Anfrage“, „Niederschrift“, „Mitteilung“ … (nicht „Vorlage“, „Bericht“) | Filter „Art“, das Wort entfällt | `ohne=art` |
+| Jahr | 1990 bis heute | Treffer aus dem Jahr stehen weiter oben | `ohne=jahr` |
+| Stadtteil | Ortsteile des Kommunenverzeichnisses, Bezirke der Bezirksvertretungen und Ortsbeiräte | Treffer mit dem Namen im Titel oder aus dem Bezirksgremium stehen weiter oben | `ort=aus` |
+
+Über der Liste steht „Aus Ihrer Eingabe erkannt: …“ mit einem Link je Angabe. Filter wirken nur, wenn danach noch ein
+Suchwort bleibt; eine erkannte Art, die unter den Treffern nicht vorkommt, filtert nicht. Ohne Treffer führt „Ohne
+Filter“ auch ohne die erkannten Filter weiter. Gewichtung ändert nie die Treffermenge oder die Zahlen. Selbst
+gewählte Filter haben Vorrang, Vorlagennummern und die Suche über alle Kommunen bleiben ohne Erkennung.
+
+**Messen:** Bewertungssatz `insight_search/bewertung/anfragen.json` (je Kommune fünf Anfragen zu Komposita), lokal
+mit `manage.py suchqualitaet messen`, ohne Betrieb mit dem Workflow „Suchqualität messen“ (dev gegen Zweig auf
+einer öffentlichen Stichprobe, `scripts/suchqualitaet_messung/`).

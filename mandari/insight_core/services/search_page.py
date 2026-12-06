@@ -96,6 +96,7 @@ def build_context(
     links: Links | None = None,
     boost: Any = None,
     custom_period: bool = False,
+    absicht: bool = False,
 ) -> dict[str, Any]:
     """
     Alles, was Seite und Austausch per HTMX brauchen: Liste, Zahl, Reiter, Filter, Ortsband.
@@ -105,7 +106,10 @@ def build_context(
         links: Adressen der Treffer (Standard: Seiten des Bürgerportals; Work übergibt seine RIS-Seiten)
         boost: Gewichtung nach Bezug (``search_ranking.RelationBoost``, Work); nur Faktoren, keine Filter
         custom_period: Option „Eigener Zeitraum“ (``von``/``bis``) im Zeitraum-Filter anbieten (Work)
+        absicht: Gremium, Art, Jahr und Stadtteil aus der Eingabe erkennen (Bürgerportal, Issue #940,
+            ``search_absicht``); sichtbar über der Liste, jede Erkennung einzeln abwählbar
     """
+    from .search_absicht import anwenden
     from .search_places import detect_place, place_band
 
     slug = (body.slug or "") if body is not None else ""
@@ -114,10 +118,21 @@ def build_context(
     # Bereich der Suche (gilt auch für „ohne Filter“) und Filter, die nur Work kennt; ohne Work-Angaben dieselben
     # Aufrufe wie im Bürgerportal
     scope: dict[str, Any] = {"body_id": body_id, "body_ids": body_ids if body is None else None}
-    filters: dict[str, Any] = {"organization_name": params.committee} if params.committee else {}
+    # Erkennung aus der Eingabe: ``suche`` fragt den Suchdienst (Eingabe ohne die Wörter erkannter Filter, dazu die
+    # Filter), Adressen bauen weiter auf ``params`` auf
+    anwendung = anwenden(params, body, today) if absicht and body is not None else None
+    suche = anwendung.params if anwendung is not None else params
+    filters: dict[str, Any] = {"organization_name": suche.committee} if suche.committee else {}
 
     # Zähler ohne Bezug: Er ordnet nur um, die Zahlen bleiben dieselben wie im Bürgerportal
-    facets = service.facet_counts(params.query, date_from=date_from, date_to=date_to, **scope, **filters)
+    facets = service.facet_counts(suche.query, date_from=date_from, date_to=date_to, **scope, **filters)
+    if anwendung is not None and anwendung.art and not _art_kommt_vor(anwendung.art, facets, slug):
+        # Die erkannte Art kommt unter den Treffern nicht vor: kein Filter, das Wort sucht wieder mit
+        anwendung = anwenden(params, body, today, ausser=("art",)) if body is not None else None
+        suche = anwendung.params if anwendung is not None else params
+        filters = {"organization_name": suche.committee} if suche.committee else {}
+        facets = service.facet_counts(suche.query, date_from=date_from, date_to=date_to, **scope, **filters)
+    boost = _mit_gewichtung(boost, anwendung.gewichtung if anwendung is not None else None)
     if boost is not None:
         scope["boost"] = boost
     art_counts: dict[str, int] = {}
@@ -131,26 +146,24 @@ def build_context(
 
     tab = next(t for t in TABS if t[0] == params.result_type)
     kinds = tab[3]
-    by_type = bool(params.paper_types or params.paper_type)
+    by_type = bool(suche.paper_types or suche.paper_type)
     if by_type:
         # „Art“ gibt es nur für Vorgänge: Sitzungen und Unterlagen ohne Vorgang fallen mit dem Filter heraus
         kinds = {"paper"} if kinds is None else kinds & {"paper"}
-    if (params.committee or params.paper_type) and params.result_type not in _WITHOUT_DOCUMENT_FILTERS:
+    if (suche.committee or suche.paper_type) and params.result_type not in _WITHOUT_DOCUMENT_FILTERS:
         # Gremium und Art als Originalwert wirken nur auf Vorgänge, Sitzungen und Dokumente
         filters["index_names"] = ["papers", "meetings", "files"]
     grouped = service.search_grouped(
-        params.query,
+        suche.query,
         page=params.page,
         page_size=PAGE_SIZE,
         date_from=date_from,
         date_to=date_to,
-        paper_type=_raw_types(params, raw_by_label),
+        paper_type=_raw_types(suche, raw_by_label),
         sort=params.sort,
         weights=tab[2],
         kinds=kinds,
-        file_paper_filter=papers_of_types(
-            params.paper_types, slug, raw=[params.paper_type] if params.paper_type else []
-        )
+        file_paper_filter=papers_of_types(suche.paper_types, slug, raw=[suche.paper_type] if suche.paper_type else [])
         if by_type
         else None,
         **scope,
@@ -215,8 +228,8 @@ def build_context(
                 "value": label,
                 "kennung": kennung,
                 "count": format_count(n),
-                "checked": label in params.paper_types,
-                "url": _art_url(params, label),
+                "checked": label in suche.paper_types,
+                "url": _art_url(params, label, erkannt=anwendung.art if anwendung is not None else ""),
             }
             for (label, n), kennung in zip(arten, option_ids([label for label, _n in arten]), strict=True)
         ],
@@ -227,13 +240,39 @@ def build_context(
         "place_name": place.name if place is not None else "",
         "word_only_url": params.url(ort=False) if band else "",
         "place_url": params.url(ort=True) if not params.ort else "",
+        # Aus der Eingabe erkannt (Issue #940): Bezeichnung, Adresse ohne diese Erkennung, Aktion des Links
+        "erkannt": anwendung.hinweise if anwendung is not None else [],
     }
-    if not groups and replace(params, body_filter="").has_filters:
-        # „Ohne Filter“: ohne Filter des Inhalts, im selben Bereich (gewählte Kommune bleibt)
+    erkannte_filter = anwendung is not None and anwendung.filtert
+    if not groups and (replace(params, body_filter="").has_filters or erkannte_filter):
+        # „Ohne Filter“: ohne Filter des Inhalts, im selben Bereich (gewählte Kommune bleibt); erkannte Filter auch
+        # ab, ihre Wörter suchen wieder mit
         ohne = service.search_grouped(params.query, page=1, page_size=1, weights=tab[2], kinds=tab[3], **scope)
         context["without_filters_count"] = count_sentence(ohne["counts"])
-        context["without_filters_url"] = params.without_filters().url()
+        abgewaehlt = [*params.ohne, "gremium", "art"] if erkannte_filter else params.ohne
+        context["without_filters_url"] = replace(params.without_filters(), ohne=abgewaehlt).url()
     return context
+
+
+def _art_kommt_vor(art: str, facets: Mapping[str, Any], slug: str) -> bool:
+    """Kommt die Art (zusammengefasst) unter den Vorgängen der Treffer vor?"""
+    return any((normalize_paper_type(raw, slug) or raw) == art for raw, n in facets["paper_types"].items() if n)
+
+
+def _mit_gewichtung(boost: Any, gewichtung: Any) -> Any:
+    """Bezug aus Work und Gewichtung aus der Eingabe zusammen (``search_ranking.RelationBoost``)."""
+    if gewichtung is None:
+        return boost
+    if boost is None:
+        return gewichtung
+    return replace(
+        boost,
+        year=gewichtung.year,
+        year_factor=gewichtung.year_factor,
+        place_names=gewichtung.place_names,
+        place_committees=gewichtung.place_committees,
+        place_factor=gewichtung.place_factor,
+    )
 
 
 #: Höchstens so viele Vorgänge mit passender Vorlagennummer stehen über den Treffern des Suchdienstes
@@ -328,8 +367,13 @@ def period_options(params: SearchQuery, counts: Mapping[str, int], *, custom: bo
     return options
 
 
-def _art_url(params: SearchQuery, label: str) -> str:
-    """Adresse, die eine Art in der Filterspalte wählt bzw. wieder abwählt (offene Liste ab 2xl, Issue #841)."""
+def _art_url(params: SearchQuery, label: str, *, erkannt: str = "") -> str:
+    """Adresse, die eine Art in der Filterspalte wählt bzw. wieder abwählt (offene Liste ab 2xl, Issue #841).
+
+    ``erkannt``: Art aus der Eingabe (Issue #940); abwählen heißt dort, die Erkennung abwählen.
+    """
+    if erkannt and label == erkannt and label not in params.paper_types:
+        return params.url(ohne=[*params.ohne, "art"])
     if label in params.paper_types:
         return params.url(paper_types=[a for a in params.paper_types if a != label])
     return params.url(paper_types=[*params.paper_types, label])
