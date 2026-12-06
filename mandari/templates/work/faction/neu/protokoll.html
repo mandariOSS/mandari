@@ -29,7 +29,8 @@ Die bisherige Seite bleibt unter ?ansicht=bisher (work/faction/detail.html). Kon
      @open-decision.window="openDecision($event.detail)"
      @open-item-panel.window="openItemPanel($event.detail.id)"
      @close-item-panel.window="closePanel()">
-    {% include "work/faction/neu/_vb_kopf.html" %}
+    {# Echtzeit (Issue #1821): Kopf, Schritte und, solange niemand hier Notizen schreibt, das Protokoll laden nach #}
+    {% include "work/faction/neu/_vb_kopf.html" with echtzeit_live=True %}
 
     <div class="fs-r-protokoll">
         {% if dok.tops %}
@@ -39,7 +40,7 @@ Die bisherige Seite bleibt unter ?ansicht=bisher (work/faction/detail.html). Kon
         </nav>
         {% endif %}
         {# data-sichern-vorher: Neuaufbau nach Panel-Aktionen erst, wenn alle Notizen gespeichert sind (faction-session.ts) #}
-        <div class="fs-dok-wrap" id="agenda-container" data-sichern-vorher
+        <div class="fs-dok-wrap" id="agenda-container" data-sichern-vorher{% if not notizen_editierbar %} data-echtzeit="fraktionssitzung.{{ meeting.pk }}" data-echtzeit-seite="1"{% endif %}
              hx-post="{% url 'work:faction_action' org_slug=organization.slug meeting_id=meeting.id %}"
              hx-vals='{"action": "refresh_agenda"}'
              hx-trigger="agenda-refresh from:body"
@@ -47,7 +48,7 @@ Die bisherige Seite bleibt unter ?ansicht=bisher (work/faction/detail.html). Kon
              hx-swap="innerHTML">
             {% include "work/faction/neu/_pr_dokument.html" %}
         </div>
-        <c-work.neben label="{% if rechte.schritte %}Schritte nach der Sitzung{% else %}Ihre Teilnahme und Downloads{% endif %}" class="fs-abschluss">
+        <c-work.neben label="{% if rechte.schritte %}Schritte nach der Sitzung{% else %}Ihre Teilnahme und Downloads{% endif %}" class="fs-abschluss" id="fs-pr-neben" data-echtzeit="fraktionssitzung.{{ meeting.pk }}" data-echtzeit-seite="1">
             {% include "work/faction/neu/_pr_neben.html" %}
         </c-work.neben>
     </div>

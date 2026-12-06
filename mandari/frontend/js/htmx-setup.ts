@@ -16,7 +16,7 @@
  *   Seite neu laden; Formular zurücksetzen (optional `data-blur="<Selektor>"`); dem eigenen
  *   `href` folgen, sonst `notification:marked-read` auslösen; Benachrichtigung als gelesen
  *   darstellen (Hervorhebung und Punkt im Elternelement `data-parent` entfernen – im neuen Erscheinungsbild
- *   `data-ungelesen` und `[data-ungelesen-punkt]` –, Button entfernen);
+ *   `data-ungelesen` und `[data-ungelesen-punkt]` –, Button entfernen, Glocke über `notification:marked-read`);
  *   das umgebende `<dialog>` schließen.
  */
 
@@ -184,6 +184,8 @@ function afterRequest(el: HTMLElement): void {
       parent?.removeAttribute('data-ungelesen')
       for (const punkt of parent?.querySelectorAll('[data-ungelesen-punkt]') ?? []) punkt.remove()
       el.remove()
+      // Zahl an der Glocke: Diesem Tab schickt der Server keinen Echtzeit-Hinweis (er hat die Antwort schon)
+      window.dispatchEvent(new CustomEvent('notification:marked-read'))
       break
     }
     default:

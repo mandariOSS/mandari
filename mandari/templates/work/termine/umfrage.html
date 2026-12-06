@@ -29,7 +29,9 @@ Gäste ohne Konto stehen mit „(Gast)“ im Raster; ist das Ergebnis nach der E
 {% block work_content %}
 <div class="fs-seite wf">
 <div class="fs-r-zwei">
-    <section class="fs-spalte" aria-labelledby="tu-antworten-h">
+    {% comment %}Echtzeit (Issue #1821): Antworten, Ergebnis und Stand laden sich nach, sobald jemand antwortet oder
+    festlegt; ungespeicherte eigene Antworten bleiben stehen, bis sie gespeichert sind (echtzeit.ts){% endcomment %}
+    <section class="fs-spalte" aria-labelledby="tu-antworten-h" id="tu-haupt" data-echtzeit="terminumfrage.{{ umfrage.pk }}" data-echtzeit-seite="1">
         {% if umfrage.abgeschlossen_am %}
         <p class="tu-ergebnis" data-testid="umfrage-ergebnis">
             <i data-lucide="calendar-check" aria-hidden="true"></i>
@@ -132,7 +134,7 @@ Gäste ohne Konto stehen mit „(Gast)“ im Raster; ist das Ergebnis nach der E
         </form>
     </section>
 
-    <c-work.neben label="Stand und Entscheidung">
+    <c-work.neben label="Stand und Entscheidung" id="tu-neben" data-echtzeit="terminumfrage.{{ umfrage.pk }}" data-echtzeit-seite="1">
         <c-work.neben-abschnitt titel="Stand" kennung="tu-stand-h">
             <p>{{ uebersicht.beantwortet }} von {{ uebersicht.gefragt }} Gefragten haben geantwortet.{% if umfrage.antwort_bis and not umfrage.abgeschlossen_am %} Antwort bis {{ umfrage.antwort_bis|date:"D d.m.Y" }}.{% endif %}</p>
             {% if uebersicht.ohne_antwort and not umfrage.abgeschlossen_am %}<p class="fs-meta">Noch keine Antwort: {{ uebersicht.ohne_antwort|join:", " }}</p>{% endif %}

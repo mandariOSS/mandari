@@ -74,7 +74,8 @@ Person sie sehen darf).
             </div>
         </section>
 
-        <c-work.neben label="Einladung und Sichtbarkeit">
+        {# Echtzeit (Issue #1821): Antworten der Eingeladenen; wartet, solange das Formular ungespeicherte Eingaben hat #}
+        <c-work.neben label="Einladung und Sichtbarkeit" id="tm-neben" data-echtzeit="{% if termin %}termin.{{ termin.pk }}{% endif %}" data-echtzeit-seite="1">
             {% if termin and meine_teilnahme %}{% include "work/termine/_termin_antwort.html" %}{% endif %}
 
             <section aria-labelledby="termin-eingeladene-h" data-testid="termin-eingeladene">
@@ -129,7 +130,8 @@ Person sie sehen darf).
 {% elif termin %}
 <div class="fs-seite wf">
     <div class="fs-r-zwei">
-        <section class="fs-spalte tm-felder" aria-label="Termin">
+        {# Echtzeit (Issue #1821): Angaben und Antworten der Eingeladenen laden sich nach #}
+        <section class="fs-spalte tm-felder" aria-label="Termin" id="tm-haupt" data-echtzeit="termin.{{ termin.pk }}" data-echtzeit-seite="1">
             <dl class="tm-angaben" data-testid="termin-angaben">
                 <dt>Wann</dt><dd>{{ zeit }}</dd>
                 {% if termin.location %}<dt>Ort</dt><dd>{{ termin.location }}</dd>{% endif %}
@@ -146,7 +148,7 @@ Person sie sehen darf).
             {% endif %}
         </section>
 
-        <c-work.neben label="Wer dabei ist">
+        <c-work.neben label="Wer dabei ist" id="tm-neben" data-echtzeit="termin.{{ termin.pk }}" data-echtzeit-seite="1">
             {% if meine_teilnahme %}{% include "work/termine/_termin_antwort.html" %}{% endif %}
             {% if teilnahmen %}
             <section aria-labelledby="termin-teilnahmen-h" data-testid="termin-teilnahmen">

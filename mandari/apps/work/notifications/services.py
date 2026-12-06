@@ -1330,6 +1330,9 @@ class NotificationHub:
         """Invalidate the notification count cache for a user."""
         cache_key = cls._get_count_cache_key(membership)
         cache.delete(cache_key)
+        # Nach dem Commit noch einmal: Ein Abruf dazwischen kann den alten Stand wieder gespeichert haben, den die Glocke
+        # nach dem Hinweis sonst erneut bekäme (Issue #1821). Vor dem Hinweis angemeldet, also auch vor ihm ausgeführt.
+        transaction.on_commit(lambda: cache.delete(cache_key), robust=True)
         # Offene Seiten der Person laden Glocke und Zahlen nach dem Commit neu (Echtzeit, Issue #1821)
         from apps.work.echtzeit import benachrichtigungen_melden
 
@@ -1342,6 +1345,7 @@ class NotificationHub:
         keys = [cls._count_cache_key_for_id(membership_id) for membership_id in kennungen]
         if keys:
             cache.delete_many(keys)
+            transaction.on_commit(lambda: cache.delete_many(keys), robust=True)
             from apps.tenants.models import Membership
             from apps.work.echtzeit import benachrichtigungen_melden
 

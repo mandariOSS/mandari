@@ -26,6 +26,7 @@ import { defineComponent } from '../js/alpine/component'
 import { confirmAction } from '../js/alpine/confirm-dialog'
 import { showToast } from '../js/alpine/toast'
 import { csrfToken, csrfTokenAktuell } from '../js/csrf'
+import { zeigeNeuLaden } from '../js/echtzeit'
 import { readJsonScript } from '../js/json-script'
 import { bereinigeKiHtml } from '../js/ki-ausgabe'
 import { installMotionTracking } from '../js/motion-tracking'
@@ -244,6 +245,8 @@ type CollabStatus = 'connecting' | 'connected' | 'disconnected'
 type JsonResponse = Record<string, any>
 
 const CONFIG_ID = 'document-editor-config'
+/** Echtzeit (Issue #1821): Schreibt die Person gerade einen Kommentar, so oft erneut prüfen */
+const KOMMENTAR_RUHE_MS = 2000
 const PLACEHOLDER = 'Beginnen Sie hier mit dem Schreiben...'
 /** Vorauswahl „Wer stimmt ab“ im Dialog „Zur Abstimmung geben“ (json_script im neuen Editor) */
 const ABSTIMMUNG_ID = 'editor-abstimmung-vorauswahl'
@@ -650,6 +653,10 @@ export const documentEditor = defineComponent(() => {
     seitenansicht: gespeicherteEinstellung(SPEICHER_SEITENANSICHT, window.matchMedia('(min-width: 768px)').matches),
     randAntwort: '',
     randSendet: false,
+    // Echtzeit (Issue #1821): ein Abruf zur Zeit; ein Hinweis währenddessen lädt danach noch einmal
+    _echtzeitLaeuft: false,
+    _echtzeitNochmal: false,
+    _echtzeitTimer: 0,
     abstimmungAuswahl: [] as string[],
     abstimmungArt: 'council',
     ablaufLaeuft: false,
@@ -664,23 +671,7 @@ export const documentEditor = defineComponent(() => {
     init(): void {
       if (this._editorInitialized) return
       this._editorInitialized = true
-      // Ende-zu-Ende verschlüsselte Kommentare im Browser entschlüsseln (Issue #1697); die Randspalte zeichnet der
-      // Server, dort entschlüsselt die Komponente e2eKommentar
-      if (config.e2e && this.inlineCommentsData.some((c) => c.e2e || c.replies.some((a) => a.e2e))) {
-        const { org, ort } = config.e2e
-        void import('../e2e/kommentare').then(({ bezugFuer, kommentareEntschluesseln }) =>
-          kommentareEntschluesseln(org, this.inlineCommentsData, async (c, eltern) => ({
-            art: 'dokument',
-            ort,
-            // Genaue Stelle, wie der Rand sie zeigt: Antworten unter ihrem Kommentar, sonst Marke, Text, Vorschlag
-            bezug: await bezugFuer(
-              eltern
-                ? { antwortAuf: eltern.id }
-                : { stelle: c.mark_id, markiert: c.selected_text, vorschlag: c.vorschlag },
-            ),
-          })),
-        )
-      }
+      this._kommentareEntschluesseln()
       // Aktionen der Seitenleiste laden neu: vorher sichern und ohne Rückfrage gehen (#1018)
       installMotionTracking(config.urls.checklist, {
         sichern: () => this._vorNeuladenSichern(),
@@ -1481,6 +1472,97 @@ export const documentEditor = defineComponent(() => {
       }
 
       this.commentSubmitting = false
+    },
+
+    /**
+     * Ende-zu-Ende verschlüsselte Kommentare im Browser entschlüsseln (Issue #1697); die Randspalte zeichnet der
+     * Server, dort entschlüsselt die Komponente e2eKommentar.
+     */
+    _kommentareEntschluesseln(): void {
+      if (!config.e2e || !this.inlineCommentsData.some((c) => c.e2e || c.replies.some((a) => a.e2e))) return
+      const { org, ort } = config.e2e
+      void import('../e2e/kommentare').then(({ bezugFuer, kommentareEntschluesseln }) =>
+        kommentareEntschluesseln(org, this.inlineCommentsData, async (c, eltern) => ({
+          art: 'dokument',
+          ort,
+          // Genaue Stelle, wie der Rand sie zeigt: Antworten unter ihrem Kommentar, sonst Marke, Text, Vorschlag
+          bezug: await bezugFuer(
+            eltern
+              ? { antwortAuf: eltern.id }
+              : { stelle: c.mark_id, markiert: c.selected_text, vorschlag: c.vorschlag },
+          ),
+        })),
+      )
+    },
+
+    /** Schreibt die Person gerade einen Kommentar oder eine Antwort (oder schickt sie ab)? */
+    _kommentarInArbeit(): boolean {
+      const aktiv = document.activeElement
+      const imFeld =
+        aktiv instanceof HTMLElement &&
+        aktiv.matches('textarea, input:not([type=checkbox]):not([type=radio])') &&
+        !aktiv.closest('#editor-container')
+      const entwurf = [this.randAntwort, this.inlineCommentText, this.markReplyText, this.newCommentContent]
+      return (
+        imFeld ||
+        entwurf.some((text) => text.trim() !== '') ||
+        this.commentSubmitting ||
+        this.randSendet ||
+        this.markReplySubmitting
+      )
+    },
+
+    /**
+     * Echtzeit (Issue #1821, `data-echtzeit="dokument.<id>"`): Andere haben kommentiert, eine Freigabe beantwortet oder
+     * den Status geändert. Kommentare am Rand und in der Liste laden nach; ändern sich Status oder die eigene Stufe,
+     * bietet die Seite „Neu laden“ an (der Editor lädt nie von selbst neu). Der Text läuft über die Kollaboration.
+     */
+    async dokumentGeaendert(): Promise<void> {
+      if (this._echtzeitLaeuft) {
+        this._echtzeitNochmal = true
+        return
+      }
+      window.clearTimeout(this._echtzeitTimer)
+      if (this._kommentarInArbeit()) {
+        this._echtzeitTimer = window.setTimeout(() => void this.dokumentGeaendert(), KOMMENTAR_RUHE_MS)
+        return
+      }
+      this._echtzeitLaeuft = true
+      try {
+        const antwort = await fetch(window.location.href, {
+          headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Echtzeit': '1' },
+          credentials: 'same-origin',
+        })
+        // Kein Zugriff mehr oder umgeleitet (etwa zur Leseansicht): nichts austauschen
+        if (!antwort.ok || new URL(antwort.url).pathname !== window.location.pathname) return
+        const neu = new DOMParser().parseFromString(await antwort.text(), 'text/html')
+        const stand = (wurzel: ParentNode) => wurzel.querySelector('[data-stand]')?.getAttribute('data-stand') ?? ''
+        const rohKonfig = neu.getElementById(CONFIG_ID)?.textContent
+        const neueKonfig = rohKonfig ? (JSON.parse(rohKonfig) as DocumentEditorConfig) : null
+        if (stand(neu) !== stand(document) || (neueKonfig && neueKonfig.accessLevel !== this.accessLevel)) {
+          zeigeNeuLaden()
+        }
+        // Während des Abrufs mit einem Kommentar begonnen: später
+        if (this._kommentarInArbeit()) {
+          this._echtzeitNochmal = true
+          return
+        }
+        const liste = neu.querySelector('[data-kommentar-liste]')
+        const jetzt = document.querySelector('[data-kommentar-liste]')
+        if (liste && jetzt && liste.innerHTML !== jetzt.innerHTML) jetzt.innerHTML = liste.innerHTML
+        if (neueKonfig?.inlineComments) {
+          this.inlineCommentsData = neueKonfig.inlineComments
+          this._kommentareEntschluesseln()
+        }
+      } catch {
+        // Netz weg: Beim Wiederverbinden kommt ein neuer Hinweis
+      } finally {
+        this._echtzeitLaeuft = false
+        if (this._echtzeitNochmal) {
+          this._echtzeitNochmal = false
+          void this.dokumentGeaendert()
+        }
+      }
     },
 
     async reloadCommentsSidebar(): Promise<void> {

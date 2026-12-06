@@ -7,9 +7,15 @@ Hinweise „Thema geändert“ verschicken (Issue #1821): nach dem Commit, gebü
 - ``quelle(Modell, themen)`` meldet bei jedem Speichern und Löschen einer Instanz die Themen, die ``themen(instanz)``
   nennt (``post_save``/``post_delete``). Die Funktion liest nur Felder der Instanz (``meeting_id`` statt ``meeting``);
   Massenänderungen (``QuerySet.update``, ``bulk_create``) lösen keine Signale aus und melden selbst.
+  ``beobachten(Modell, melder)`` ruft stattdessen einen Melder, der selbst meldet (persönliche Bereiche, Themen je
+  Sichtbarkeit). ``verknuepfung(Modell, feld, melder)`` tut das für Verknüpfungen (``ManyToManyField``), deren
+  ``add``/``remove``/``clear`` kein ``post_save`` auslöst.
 - In einer Anfrage sammelt der ``Postausgang`` (``EchtzeitMiddleware``) alle Themen und sendet sie einmal am Ende,
   mit der Kennung des Tabs, der die Anfrage geschickt hat (Kopf ``X-Echtzeit-Tab``): Dieser Tab hat die Antwort schon
   und lädt nicht noch einmal. Außerhalb einer Anfrage (Worker, WebSocket) geht jeder Commit sofort hinaus.
+- Jeder Versand merkt sich je Gruppe den Zeitpunkt (``STAND_SEKUNDEN`` lang im Cache). Abonniert eine Seite zum ersten
+  Mal, nennt sie, seit wann ihr Stand gilt; ``geaendert_seit`` liefert die Themen, die sich seitdem geändert haben (die
+  Lücke zwischen dem Ausliefern der Seite und dem Abo).
 
 Fällt die Kanalschicht aus, bleibt es bei einer Zeile im Protokoll: Die Seiten verhalten sich dann wie ohne Echtzeit.
 """
@@ -19,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import time
 from collections.abc import Callable, Iterable
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -26,8 +33,9 @@ from functools import partial
 from typing import Any, Final
 
 from asgiref.sync import async_to_sync
+from django.core.cache import cache
 from django.db import transaction
-from django.db.models.signals import post_delete, post_save
+from django.db.models.signals import m2m_changed, post_delete, post_save
 from django.http import HttpRequest, HttpResponse
 
 from . import themen as _themen
@@ -39,6 +47,9 @@ NACHRICHT: Final = "echtzeit.hinweis"
 #: Kopf, mit dem die Seite ihren Tab nennt (``frontend/js/echtzeit.ts``)
 KOPF_TAB: Final = "HTTP_X_ECHTZEIT_TAB"
 TAB_MUSTER = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
+#: So lange gilt der Zeitpunkt der letzten Änderung je Gruppe (Abgleich beim ersten Abo einer Seite); ist eine Seite
+#: älter, gilt jedes ihrer Themen als geändert
+STAND_SEKUNDEN: Final = 900
 
 #: Eintrag im Postausgang: (Gruppe der Kanalschicht, Thema, wie die Seite es abonniert hat)
 Eintrag = tuple[str, str]
@@ -103,6 +114,12 @@ def senden(eintraege: Iterable[Eintrag], tab: str = "") -> None:
     layer = get_channel_layer()
     if layer is None:
         return
+    # Vor dem Versand: Ein Abo, das den Hinweis verpasst, findet die Änderung im Stand (geaendert_seit)
+    jetzt = _jetzt_ms()
+    try:
+        cache.set_many({_stand_schluessel(gruppe): jetzt for gruppe, _ in nachrichten}, timeout=STAND_SEKUNDEN)
+    except Exception:  # noqa: BLE001 – ohne Cache fehlt nur der Abgleich beim Abo
+        logger.warning("Echtzeit: Stand von %d Gruppe(n) nicht gemerkt", len(nachrichten), exc_info=True)
     try:
         async_to_sync(_alle_senden)(layer, nachrichten)
     except Exception:  # noqa: BLE001 – Ausfall der Kanalschicht: Seiten bleiben auf dem Stand bis zum Neuladen
@@ -111,6 +128,31 @@ def senden(eintraege: Iterable[Eintrag], tab: str = "") -> None:
 
 async def _alle_senden(layer: Any, nachrichten: list[tuple[str, dict[str, str]]]) -> None:
     await asyncio.gather(*(layer.group_send(gruppe, nachricht) for gruppe, nachricht in nachrichten))
+
+
+def _jetzt_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def _stand_schluessel(gruppe: str) -> str:
+    return f"echtzeit:stand:{gruppe}"
+
+
+def geaendert_seit(gruppen: dict[str, str], seit_ms: int) -> list[str]:
+    """
+    Themen (``thema → gruppe``), deren Gruppe nach ``seit_ms`` (Millisekunden, Serverzeit) einen Hinweis bekam. Ist
+    ``seit_ms`` älter als ``STAND_SEKUNDEN``, gelten alle als geändert: Der Stand dieser Zeit ist vergessen.
+    """
+    if not gruppen:
+        return []
+    if _jetzt_ms() - seit_ms > STAND_SEKUNDEN * 1000:
+        return sorted(gruppen)
+    try:
+        staende = cache.get_many([_stand_schluessel(gruppe) for gruppe in gruppen.values()])
+    except Exception:  # noqa: BLE001 – ohne Cache kein Abgleich; die Seite bleibt bis zum nächsten Hinweis
+        logger.warning("Echtzeit: Stand für den Abgleich nicht lesbar", exc_info=True)
+        return []
+    return sorted(thema for thema, gruppe in gruppen.items() if staende.get(_stand_schluessel(gruppe), 0) > seit_ms)
 
 
 # =============================================================================
@@ -123,37 +165,103 @@ def quelle(
     themen: Callable[[Any], Iterable[str]],
     *,
     ignorieren: Iterable[str] = (),
+    nur: Iterable[str] = (),
 ) -> None:
     """
     Jedes Speichern und Löschen einer Instanz von ``modell`` meldet ``themen(instanz)``.
 
     ``ignorieren``: Felder, deren alleinige Änderung (``save(update_fields=…)``) nichts meldet, etwa ein Zeitstempel
-    „zuletzt angesehen“. Ein Fehler in ``themen`` bricht nie das Speichern.
+    „zuletzt angesehen“. ``nur``: Speichern meldet nur, wenn ``update_fields`` eines dieser Felder nennt (für Modelle,
+    die oft gespeichert werden, etwa ein Dokument beim Tippen, deren Seite aber nur ein Feld wie den Status zeigt);
+    Löschen meldet immer. Ein Fehler in ``themen`` bricht nie das Speichern.
     """
-    still = frozenset(ignorieren)
-    name = f"{modell._meta.label}"
 
     def _melden(instanz: Any) -> None:
-        try:
-            liste = [text for text in themen(instanz) if text]
-        except Exception:  # noqa: BLE001 – die Aktion ist wichtiger als der Hinweis
-            logger.warning("Echtzeit: Themen von %s nicht bestimmt", name, exc_info=True)
-            return
+        liste = [text for text in themen(instanz) if text]
         if liste:
             melden(*liste)
+
+    beobachten(modell, _melden, ignorieren=ignorieren, nur=nur, kennung="themen")
+
+
+def beobachten(
+    modell: type[Any],
+    melder: Callable[[Any], None],
+    *,
+    ignorieren: Iterable[str] = (),
+    nur: Iterable[str] = (),
+    kennung: str = "melder",
+) -> None:
+    """
+    Jedes Speichern und Löschen einer Instanz von ``modell`` ruft ``melder(instanz)``, der selbst ``melden`` oder
+    ``melden_ich`` aufruft: für Quellen, deren Empfänger erst die Instanz bestimmt (persönliche Bereiche der Beteiligten
+    einer privaten Aufgabe, Themen je Sichtbarkeit).
+
+    ``ignorieren`` und ``nur`` wie bei ``quelle``. ``kennung`` unterscheidet mehrere Melder desselben Modells. Ein Fehler
+    im Melder bricht nie das Speichern.
+    """
+    still = frozenset(ignorieren)
+    gezielt = frozenset(nur)
+    name = f"{modell._meta.label}"
+
+    def _sicher(instanz: Any) -> None:
+        try:
+            melder(instanz)
+        except Exception:  # noqa: BLE001 – die Aktion ist wichtiger als der Hinweis
+            logger.warning("Echtzeit: Hinweis zu %s nicht bestimmt", name, exc_info=True)
 
     def gespeichert(sender: Any, instance: Any, raw: bool = False, update_fields: Any = None, **kwargs: Any) -> None:
         if raw:
             return
         if still and update_fields is not None and set(update_fields) <= still:
             return
-        _melden(instance)
+        if gezielt and (update_fields is None or not gezielt & set(update_fields)):
+            return
+        _sicher(instance)
 
     def geloescht(sender: Any, instance: Any, **kwargs: Any) -> None:
-        _melden(instance)
+        _sicher(instance)
 
-    post_save.connect(gespeichert, sender=modell, weak=False, dispatch_uid=f"echtzeit-speichern-{name}")
-    post_delete.connect(geloescht, sender=modell, weak=False, dispatch_uid=f"echtzeit-loeschen-{name}")
+    post_save.connect(gespeichert, sender=modell, weak=False, dispatch_uid=f"echtzeit-speichern-{name}-{kennung}")
+    post_delete.connect(geloescht, sender=modell, weak=False, dispatch_uid=f"echtzeit-loeschen-{name}-{kennung}")
+
+
+def verknuepfung(
+    modell: type[Any],
+    feld: str,
+    melder: Callable[[Any], None],
+    *,
+    verknuepfte: Callable[[set[Any]], None] | None = None,
+    kennung: str = "melder",
+) -> None:
+    """
+    Verknüpfen und Lösen über das ``ManyToManyField`` ``modell.feld`` (``add``, ``remove``, ``clear``, auch von der
+    Gegenseite) ruft ``melder(instanz)`` für jede betroffene Instanz von ``modell``.
+
+    ``verknuepfte(kennungen)`` bekommt zusätzlich die Kennungen der verknüpften oder gelösten Gegenseite, etwa Personen,
+    die nach dem Lösen nicht mehr beteiligt sind und es sonst nicht erführen. ``clear`` nennt die Gelösten nicht: Dann
+    bleibt es bei ``melder`` (von der Gegenseite meldet ``clear`` nichts). Ein Fehler im Melder bricht nie die Änderung.
+    """
+    name = f"{modell._meta.label}.{feld}"
+
+    def geaendert(sender: Any, instance: Any, action: str, reverse: bool, pk_set: Any = None, **kwargs: Any) -> None:
+        if action not in ("post_add", "post_remove", "post_clear"):
+            return
+        try:
+            if not reverse:
+                melder(instance)
+                if verknuepfte is not None and pk_set:
+                    verknuepfte(set(pk_set))
+            elif pk_set:
+                for betroffen in modell._default_manager.filter(pk__in=pk_set):
+                    melder(betroffen)
+                if verknuepfte is not None:
+                    verknuepfte({instance.pk})
+        except Exception:  # noqa: BLE001 – die Aktion ist wichtiger als der Hinweis
+            logger.warning("Echtzeit: Hinweis zur Verknüpfung %s nicht bestimmt", name, exc_info=True)
+
+    through = getattr(modell, feld).through
+    m2m_changed.connect(geaendert, sender=through, weak=False, dispatch_uid=f"echtzeit-verknuepfung-{name}-{kennung}")
 
 
 # =============================================================================

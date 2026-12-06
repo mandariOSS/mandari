@@ -3,7 +3,8 @@
 Echtzeit in der Fraktionssitzung und an der Glocke (Issue #1821, Stufe 1).
 
 - Quellen: Teilnahme, TOP, Beschluss, Protokolleintrag und die Sitzung selbst melden ``fraktionssitzung.<sitzung>``
-  nach dem Commit; eine Aktion der Schriftführung meldet einmal, mit dem Tab, der sie geschickt hat.
+  nach dem Commit, die Sitzung auch die Liste ``fraktionssitzungen.<organisation>``; eine Aktion der Schriftführung
+  meldet einmal, mit dem Tab, der sie geschickt hat.
 - Abo: nur aktive Mitglieder ohne Gaststatus mit ``faction.view_public``, nicht fremde Organisationen.
 - Teilansichten zum Nachladen: Anwesenheit (mit Kopf oob) und Tagesordnung; endet die Sitzung, 204 mit
   ``echtzeit-veraltet``.
@@ -16,13 +17,14 @@ from datetime import timedelta
 from typing import Any, cast
 
 import pytest
+from django.core.cache import cache
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.common.echtzeit import hinweise, themen
 from apps.common.tests import factories
 from apps.tenants.models import Organization
-from apps.work.echtzeit import fraktionssitzung
+from apps.work.echtzeit import fraktionssitzung, fraktionssitzungen
 from apps.work.faction.models import (
     FactionAgendaItem,
     FactionAttendance,
@@ -30,6 +32,7 @@ from apps.work.faction.models import (
     FactionMeeting,
     FactionProtocolEntry,
 )
+from apps.work.motions.models import Motion
 from apps.work.notifications.services import NotificationHub
 
 VORSITZ = [
@@ -105,20 +108,26 @@ def test_jede_aenderung_der_sitzung_meldet_ihr_thema(
     django_capture_on_commit_callbacks: Any, gesendet: list[Any], meeting: FactionMeeting, vorsitz: Any
 ) -> None:
     thema = fraktionssitzung(meeting.pk)
+    liste = fraktionssitzungen(meeting.organization_id)
     top = meeting.agenda_items.get()
+    antrag = Motion.objects.create(organization=meeting.organization, author=vorsitz, title="Radweg")
     schritte = [
-        lambda: FactionAttendance.objects.filter(meeting=meeting).first().save(),  # type: ignore[union-attr]
-        lambda: FactionAgendaItem.objects.create(meeting=meeting, number="2", title="Verkehr", order=2),
-        lambda: FactionDecision.objects.create(agenda_item=top, votes_yes=5, result="accepted"),
-        lambda: _protokolleintrag(meeting, top),
-        lambda: meeting.save(update_fields=["title"]),
-        lambda: FactionAgendaItem.objects.filter(number="2").first().delete(),  # type: ignore[union-attr]
+        (lambda: FactionAttendance.objects.filter(meeting=meeting).first().save(), {thema}),  # type: ignore[union-attr]
+        (lambda: FactionAgendaItem.objects.create(meeting=meeting, number="2", title="Verkehr", order=2), {thema}),
+        (lambda: FactionDecision.objects.create(agenda_item=top, votes_yes=5, result="accepted"), {thema}),
+        (lambda: _protokolleintrag(meeting, top), {thema}),
+        (lambda: meeting.save(update_fields=["title"]), {thema, liste}),
+        (lambda: FactionAgendaItem.objects.filter(number="2").first().delete(), {thema}),  # type: ignore[union-attr]
+        # Unterlagen am TOP: ``related_motions`` ohne post_save, von beiden Seiten
+        (lambda: top.related_motions.add(antrag), {thema}),
+        (lambda: top.related_motions.remove(antrag), {thema}),
+        (lambda: antrag.linked_agenda_items.add(top), {thema}),
     ]
-    for schritt in schritte:
+    for schritt, erwartet in schritte:
         gesendet.clear()
         with django_capture_on_commit_callbacks(execute=True):
             cast(Any, schritt)()
-        assert _themen(gesendet) == {thema}, schritt
+        assert _themen(gesendet) == erwartet, schritt
 
 
 @pytest.mark.django_db(transaction=True)
@@ -139,7 +148,7 @@ def test_aktion_der_schriftfuehrung_meldet_einmal_mit_ihrem_tab(
     assert len(gesendet) == 1
     eintraege, tab = gesendet[0]
     assert tab == TAB
-    assert {thema for _, thema in eintraege} == {fraktionssitzung(meeting.pk)}
+    assert fraktionssitzung(meeting.pk) in {thema for _, thema in eintraege}
 
 
 # ---- Abo -------------------------------------------------------------------------------------------------------
@@ -226,6 +235,35 @@ def test_laufende_sitzung_traegt_ihre_themen(
 
 
 @pytest.mark.django_db
+def test_protokoll_und_liste_laden_nach(
+    org: Organization, meeting: FactionMeeting, mitglied: Any, client_for: Any
+) -> None:
+    FactionMeeting.objects.filter(pk=meeting.pk).update(status="completed")
+    sitzung = reverse("work:faction_detail", kwargs={"org_slug": org.slug, "meeting_id": meeting.pk})
+    liste = reverse("work:faction", kwargs={"org_slug": org.slug})
+    client = client_for(mitglied.user)
+
+    protokoll = client.get(sitzung).content.decode()
+    sitzungen = client.get(liste).content.decode()
+
+    assert 'data-testid="fs-protokoll"' in protokoll
+    for kennung in ("fs-kopf", "fs-pr-neben", "agenda-container"):
+        assert f'id="{kennung}"' in protokoll
+    assert protokoll.count(f'data-echtzeit="{fraktionssitzung(meeting.pk)}"') == 3
+    assert sitzungen.count(f'data-echtzeit="{fraktionssitzungen(org.pk)}"') == 2  # Kopf und Liste
+    assert 'id="fs-liste"' in sitzungen
+
+
+@pytest.mark.django_db
+def test_liste_nur_fuer_mitglieder_der_fraktion(org: Organization, make_member: Any, mitglied: Any) -> None:
+    thema = fraktionssitzungen(org.pk)
+    ohne_recht = make_member(org, ["voting.participate"], email="ohne-liste@example.org")
+
+    assert themen.erlaubte(mitglied.user, [thema]) == {thema}
+    assert themen.erlaubte(ohne_recht.user, [thema]) == set()
+
+
+@pytest.mark.django_db
 def test_vorbereitung_laedt_die_seite_nach(
     org: Organization, meeting: FactionMeeting, mitglied: Any, client_for: Any
 ) -> None:
@@ -247,3 +285,21 @@ def test_glocke_meldet_die_person(django_capture_on_commit_callbacks: Any, gesen
 
     gruppen = {gruppe for eintraege, _ in gesendet for gruppe, _ in eintraege}
     assert gruppen == {f"echtzeit.ich.benachrichtigungen.{mitglied.user_id}"}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("mehrere", [False, True])
+def test_glocke_verwirft_die_zahl_nach_dem_commit_noch_einmal(
+    django_capture_on_commit_callbacks: Any, gesendet: list[Any], mitglied: Any, mehrere: bool
+) -> None:
+    """Speichert ein Abruf vor dem Commit die alte Zahl wieder, bekäme die Glocke sie nach dem Hinweis erneut."""
+    schluessel = cast(Any, NotificationHub)._get_count_cache_key(mitglied)
+    with django_capture_on_commit_callbacks(execute=True):
+        if mehrere:
+            NotificationHub.invalidate_count_caches([mitglied.pk])
+        else:
+            cast(Any, NotificationHub).invalidate_count_cache(mitglied)
+        cache.set(schluessel, 7)  # Abruf einer anderen Anfrage dazwischen, noch mit dem alten Stand
+
+    assert cache.get(schluessel) is None
+    assert gesendet, "Hinweis nach dem Verwerfen"

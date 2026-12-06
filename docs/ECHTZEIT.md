@@ -11,6 +11,8 @@ Issue #1821. Offene Seiten zeigen Änderungen anderer, ohne dass jemand neu läd
 - **Eine Verbindung je Tab**, nur solange die Seite Live-Bereiche hat. Alle Bereiche teilen sie (Themen werden gebündelt
   abonniert).
 - **Hinweise erst nach dem Commit.** Was zurückgerollt wird, meldet nichts.
+- **Keine Eingabe geht verloren.** Ein Bereich, in dem jemand tippt, ein Formular ungespeichert ändert oder einen Dialog
+  offen hat, wartet mit dem Austausch.
 - **Ausfall ist kein Fehler.** Fällt die Kanalschicht oder die Verbindung aus, verhalten sich die Seiten wie ohne
   Echtzeit; beim Wiederverbinden holen sie den Stand einmal nach.
 
@@ -19,13 +21,14 @@ Issue #1821. Offene Seiten zeigen Änderungen anderer, ohne dass jemand neu läd
 | Ort | Aufgabe |
 |-----|---------|
 | `apps/common/echtzeit/themen.py` | Themenarten anmelden (`registrieren`, `ich_bereich`), Themen prüfen (`erlaubte`), Gruppen der Kanalschicht |
-| `apps/common/echtzeit/hinweise.py` | `melden`, `melden_ich`, `quelle`, Postausgang je Anfrage (`EchtzeitMiddleware`) |
-| `apps/common/echtzeit/consumer.py` | WebSocket `ws/echtzeit/`: Abos prüfen, Hinweise weitergeben |
+| `apps/common/echtzeit/hinweise.py` | `melden`, `melden_ich`, `quelle`, `beobachten`, `verknuepfung`, Stand je Gruppe (`geaendert_seit`), Postausgang je Anfrage (`EchtzeitMiddleware`) |
+| `apps/common/echtzeit/consumer.py` | WebSocket `ws/echtzeit/`: Abos prüfen, Lücke beim Abo schließen, Hinweise weitergeben |
 | `frontend/js/echtzeit.ts` | Browser: Bereiche finden, abonnieren, nachladen |
 | `apps/work/echtzeit.py` | Themen und Quellen in Work (Beispiel für Fachmodule) |
 
 Die Plattform (`apps.common`) kennt keine Fachmodule. Jedes Fachmodul meldet in `AppConfig.ready` seine Arten und
-Quellen an.
+Quellen an, und nur, wenn es eingeschaltet ist (Work: `module.aktiv(module.WORK)`). Abgeschaltet gibt es keine Themen
+dieser Art; die Hilfen des Moduls zum Melden tun dann nichts.
 
 ## Themen
 
@@ -34,33 +37,65 @@ Bei persönlichen Themen nennt die Seite keine Kennung: Der Server bildet die Gr
 Seite kann sich so nie auf die Hinweise anderer Personen eintragen.
 
 Eine Art meldet beim Anmelden eine Prüfung: Sie bekommt das Konto und alle angefragten Kennungen dieser Art und liefert
-die erlaubten, mit einer Abfrage für alle. Die Prüfung entspricht dem Recht, die Seite zu sehen. Der Consumer prüft beim
-Abonnieren und erneut beim ersten Hinweis nach 60 Sekunden; dabei auch, ob die Sitzung der Verbindung noch gilt und kein
-zweiter Faktor offen ist (wie die übrigen Consumer, `apps/accounts/websocket.py`).
+die erlaubten, mit wenigen Abfragen für alle. Die Prüfung entspricht dem Recht, die Seite zu sehen, und nutzt dieselbe
+Auswahl wie die Seite: Mitgliedschaft und Recht allein reichen nicht, wenn die Seite private Einträge, Entwürfe oder
+Einladungen filtert. Der Consumer prüft beim Abonnieren und erneut beim ersten Hinweis nach 60 Sekunden; dabei auch, ob
+die Sitzung der Verbindung noch gilt und kein zweiter Faktor offen ist (wie die übrigen Consumer,
+`apps/accounts/websocket.py`). Endet die Sitzung, schließt er, und der Hinweis geht nicht mehr hinaus.
 
 ```python
-# apps/<modul>/echtzeit.py, aufgerufen aus AppConfig.ready
+# apps/<modul>/echtzeit.py, aufgerufen aus AppConfig.ready (nur mit eingeschaltetem Modul)
 from apps.common import echtzeit
 
 def _pruefen(konto, kennungen):
-    return Termin.objects.filter(pk__in=kennungen, organization__memberships__user=konto).values_list("pk", flat=True)
+    # Je Organisation die Auswahl der Seite (sichtbare Termine der Mitgliedschaft), nicht nur die Mitgliedschaft
+    erlaubt = []
+    for mitglied in Membership.objects.filter(user=konto, is_active=True, is_guest=False):
+        if mitglied.has_permission("meetings.view"):
+            erlaubt += termine.sichtbare(mitglied).filter(pk__in=kennungen).values_list("pk", flat=True)
+    return erlaubt
 
 def register():
     echtzeit.registrieren("termin", _pruefen)
     echtzeit.quelle(Termin, lambda termin: [echtzeit.thema("termin", termin.pk)])
 ```
 
+`apps/work/echtzeit.py` bündelt das in `_sichtbar` (eine Abfrage je Organisation, in der das Konto Mitglied ist).
+
 ## Änderungen melden
 
 - **Quellen:** `quelle(Modell, themen)` meldet bei jedem `post_save` und `post_delete`. Die Funktion liest nur Felder
   der Instanz (`meeting_id`, nicht `meeting`), damit kein zusätzlicher Abruf entsteht. `ignorieren=["last_seen"]`
-  übergeht Speichervorgänge, die nur diese Felder ändern. Fixtures (`raw`) melden nichts. Scheitert die Funktion, wird
-  das protokolliert, und das Speichern läuft weiter.
+  übergeht Speichervorgänge, die nur diese Felder ändern. `nur=["status"]` meldet nur Speichervorgänge, die eines dieser
+  Felder nennen (`save(update_fields=…)`): Der Dokument-Editor speichert beim Tippen ständig, gemeldet wird nur der
+  Statuswechsel. Fixtures (`raw`) melden nichts. Scheitert die Funktion, wird das protokolliert, und das Speichern läuft
+  weiter.
+- **Melder:** `beobachten(Modell, melder)` ruft statt einer Themenliste eine Funktion, die selbst meldet, etwa
+  persönliche Bereiche der Beteiligten (`melden_ich`) oder Themen je Sichtbarkeit.
+- **Verknüpfungen:** `ManyToManyField.add`, `remove` und `clear` lösen kein `post_save` aus.
+  `verknuepfung(Modell, "feld", melder)` meldet sie, von beiden Seiten. `verknuepfte=` bekommt zusätzlich die
+  Kennungen der Gegenseite, etwa Personen, die nach dem Lösen nicht mehr beteiligt sind und es sonst nicht erführen.
 - **Selbst melden:** `QuerySet.update`, `bulk_create` und Löschen ohne Signale lösen nichts aus. Dort
   `echtzeit.melden(thema)` aufrufen, bei persönlichen Bereichen `echtzeit.melden_ich(konten, "benachrichtigungen")`.
 - **Postausgang:** In einer HTTP-Anfrage sammelt die `EchtzeitMiddleware` alle Hinweise und sendet jeden einmal nach
-  der Antwort, mit der Kennung des Tabs (Kopf `X-Echtzeit-Tab`, den `echtzeit.ts` an jede HTMX-Anfrage hängt). Dieser
-  Tab hat die Antwort schon und bekommt den Hinweis nicht. In Workern und Consumern geht jeder Commit sofort hinaus.
+  der Antwort, mit der Kennung des Tabs (Kopf `X-Echtzeit-Tab`, den `echtzeit.ts` an jede HTMX-Anfrage hängt;
+  eigene `fetch`-Aufrufe nehmen ihn über `echtzeitKoepfe()` mit). Dieser Tab hat die Antwort schon und bekommt den
+  Hinweis nicht. In Workern und Consumern geht jeder Commit sofort hinaus.
+- **Caches:** Wer neben dem Hinweis einen Cache verwirft (Zähler der Glocke), verwirft ihn nach dem Commit noch einmal
+  (`transaction.on_commit`, vor dem Hinweis angemeldet). Sonst kann ein Abruf vor dem Commit den alten Stand wieder
+  speichern, und die Seite bekäme ihn nach dem Hinweis erneut.
+
+## Die Lücke zwischen Ausliefern und Abo
+
+Zwischen dem Ausliefern einer Seite und ihrem Abo vergeht Zeit (Skripte laden, Verbindung aufbauen). Damit eine Änderung
+in dieser Lücke nicht verloren geht:
+
+- Jeder Versand merkt sich je Gruppe die Zeit im Cache (15 Minuten).
+- `verbunden` nennt die Serverzeit. Die Seite rechnet damit ihre Ladezeit (Navigation oder ältester HTMX-Abruf seit dem
+  letzten Abo) in Serverzeit um und schickt sie als `seit` mit dem Abo, eine Sekunde früher als Puffer.
+- Für neu abonnierte Themen, die sich seitdem geändert haben, schickt der Consumer sofort `geaendert`. Ist `seit` älter
+  als 15 Minuten, gelten alle als geändert.
+- Nach einem Wiederverbinden schickt die Seite kein `seit`: Sie lädt dann ohnehin alle Bereiche einmal.
 
 ## Bereiche markieren
 
@@ -77,7 +112,7 @@ Ein Bereich trägt seine Themen und sagt, wie er sich auffrischt:
 {# ohne eigene URL: die Seite einmal holen und jeden Bereich über seine id austauschen #}
 <section id="fs-vb-haupt" data-echtzeit="…" data-echtzeit-seite="1">
 
-{# nur das Ereignis: Alpine-Komponente lädt selbst (Glocke) #}
+{# nur das Ereignis: Alpine-Komponente oder hx-trigger="echtzeit" lädt selbst (Glocke, Support-Verlauf) #}
 <div x-data="workGlocke" data-echtzeit="ich.benachrichtigungen">
 ```
 
@@ -87,11 +122,22 @@ Ein Bereich trägt seine Themen und sagt, wie er sich auffrischt:
 - Teile antworten wie die Seite selbst. Passt der Teil nicht mehr zur offenen Seite (die Sitzung ist etwa beendet),
   antwortet er mit 204 und `HX-Trigger: echtzeit-veraltet`. Die Seite bietet dann „Neu laden“ an und lädt nie von
   selbst neu, damit keine Eingabe verloren geht.
-- Während jemand im Bereich tippt oder ein Dialog oder Menü darin offen ist, wartet der Austausch, bis der Fokus den
-  Bereich verlässt.
+- Ein Bereich wartet mit dem Austausch, solange
+  - der Fokus in ihm liegt,
+  - ein Dialog oder Menü darin offen ist (`<dialog open>`, `aria-expanded="true"`),
+  - ein Formular darin ungespeicherte Eingaben hat (POST-Formulare und solche mit `hx-post`; nach dem Absenden,
+    Zurücksetzen oder wenn die Eingaben wieder dem Stand der Seite entsprechen, gilt es als gespeichert),
+  - er selbst, ein Vorfahr oder ein Element darin `data-echtzeit-halt` trägt (etwa beim Ziehen einer Karte).
+- Geprüft wird beim Planen und noch einmal unmittelbar vor dem Austausch (`htmx:beforeSwap`, auch für Teile mit
+  `hx-swap-oob` und für jeden Bereich im Seitenmodus): Wer während des Abrufs zu tippen beginnt, verliert nichts.
+- Nach dem Austausch im Seitenmodus feuert `echtzeit:getauscht` am neuen Bereich. Komponenten, die außerhalb von HTMX
+  Zustand halten (das Aufgaben-Board), richten sich daran neu ein.
+- Scheitert ein Abruf (5xx, 429, Netz), versucht die Seite es bis zu fünfmal erneut, nach 2, 4, 8, 16 und 30 Sekunden,
+  jeweils ±50 % gestreut.
 - Nachladen setzt keinen Fokus und sagt nichts an (`htmx-setup.ts` erkennt den Kopf `X-Echtzeit`); Fehler beim
   Nachladen zeigen keine Meldung.
-- Bereiche mit eigenem Live-Zustand (Notizen mit Yjs, Editor der Tagesordnung in der Planung) nicht markieren.
+- Bereiche mit eigenem Live-Zustand (Notizen mit Yjs, Text im Dokument-Editor, Editor der Tagesordnung in der Planung)
+  nicht markieren. Der Dokument-Editor hört nur auf das Ereignis und lädt Kommentare nach (`dokumentGeaendert`).
 
 ## Ressourcen
 
@@ -103,7 +149,11 @@ Ein Bereich trägt seine Themen und sagt, wie er sich auffrischt:
   sie neu und lädt alle Bereiche einmal, gestreut über bis zu 3 Sekunden.
 - Wiederverbinden nach 1, 2, 5, 10, 30 und 60 Sekunden, jeweils ±50 % gestreut. Ohne Anmeldung (4401) und bei zu
   vielen Nachrichten (4429, mehr als 30 je Minute) kein neuer Versuch; nach dem Ende der Sitzung (4440) einer.
-- Die Glocke fragt ihren Zähler nur noch alle 30 Sekunden ab, solange keine Echtzeit-Verbindung besteht.
+- Die Glocke fragt ihren Zähler nur noch alle 30 Sekunden ab, solange keine Echtzeit-Verbindung besteht, der Stand des
+  Datenexports ebenso alle 3 Sekunden. Der Support-Verlauf im neuen Erscheinungsbild lädt nur noch auf einen Hinweis
+  (die bisherige Seite weiter alle 5 Sekunden).
+- Der Zugriff auf nichtöffentliche Dokumente wird beim Nachladen höchstens alle 10 Minuten je Person und Dokument
+  protokolliert (wie die Live-Kollaboration), sonst bei jedem Abruf.
 - Die Rolle `web-public` (Bürgerportal) hat keine WebSocket-Routen und damit auch keine Echtzeit.
 
 ## Wo Echtzeit läuft
@@ -111,15 +161,39 @@ Ein Bereich trägt seine Themen und sagt, wie er sich auffrischt:
 | Seite | Bereiche | Thema |
 |-------|----------|-------|
 | Laufende Fraktionssitzung | Anwesenheit mit Beschlussfähigkeit und Kopf, Tagesordnung | `fraktionssitzung.<uuid>` |
-| Fraktionssitzung vor und nach der Sitzung (Einladung, Lesen) | Kopf, Hauptbereich, Nebenspalte | `fraktionssitzung.<uuid>` |
+| Fraktionssitzung vor und nach der Sitzung (Einladung, Lesen, Protokoll) | Kopf, Hauptbereich (beim Protokoll nur, solange die Notizen nicht bearbeitbar sind), Nebenspalte | `fraktionssitzung.<uuid>` |
+| Sitzungsliste der Fraktion | Kopfband, Liste (ohne Filter) | `fraktionssitzungen.<organisation>` |
+| Aufgaben-Board | Board (Ziehen hält den Austausch an) | `aufgaben.<organisation>`, `ich.aufgaben` |
+| Aufgaben-Panel | Panel mit Verlauf, Kommentaren, Checkliste | `aufgabe.<uuid>` |
+| Termin | Hauptbereich, Nebenspalte (Teilnahmen); im Editor nur die Nebenspalte | `termin.<uuid>` |
+| Terminumfrage | Hauptbereich mit Antworten, Nebenspalte | `terminumfrage.<uuid>` |
+| Dokument-Editor | Kommentare; Freigaben, Status und Zugriff zeigen „Neu laden“ | `dokument.<uuid>` |
+| Support-Ticket | Verlauf und Status | `support.<uuid>` |
+| Datenschutz und Auslauf | Stand des Datenexports | `ich.datenexport` |
 | Alle Work-Seiten | Glocke und Zähler | `ich.benachrichtigungen` |
 
-Quellen der Fraktionssitzung: Sitzung, Teilnahme, TOP, Beschluss und Protokolleintrag. Die Notizen eines TOPs laufen
-über das Mitschreiben (`apps/work/faction/live.py`) und lösen keinen Abruf aus.
+Quellen:
+
+- Fraktionssitzung: Sitzung, Teilnahme, TOP, Beschluss, Protokolleintrag und Anträge am TOP. Die Notizen eines TOPs
+  laufen über das Mitschreiben (`apps/work/faction/live.py`) und lösen keinen Abruf aus.
+- Aufgaben: Aufgabe, weitere Zuständige, Kommentar, Checkliste, Anhang, Freigabe und Aktivität.
+- Termine: Termin, Teilnahme (auch Antworten per `QuerySet.update`), Umfrage, Vorschlag, Antworten und Gäste.
+- Dokumente: Statuswechsel, Kommentare und Freigabeanfragen.
+
+### Bekannte Lücken
+
+- Die Dokumentenliste ist noch nicht markiert. Sie wird gerade umgebaut; die Marken folgen danach.
+- Wird eine organisationsweite Aufgabe privat, bleibt ihre Karte auf offenen Boards Unbeteiligter stehen, bis sie neu
+  laden: Das Board der Organisation bekommt nur Hinweise zu organisationsweiten Aufgaben.
+- `clear()` an einer Verknüpfung von der Gegenseite nennt die Betroffenen nicht und meldet nichts.
+- Die Zahl der TOPs in der Sitzungsliste folgt erst mit der nächsten Änderung an der Sitzung selbst.
 
 ## Tests
 
-- Plattform: `apps/common/tests/test_echtzeit.py` (Themen, Postausgang, Quellen, Consumer mit `WebsocketCommunicator`).
-- Fraktionssitzung und Glocke: `apps/work/faction/tests/test_echtzeit_sitzung.py`.
+- Plattform: `apps/common/tests/test_echtzeit.py` (Themen, Postausgang, Quellen, Stand, Consumer mit
+  `WebsocketCommunicator`).
+- Fraktionssitzung, Sitzungsliste und Glocke: `apps/work/faction/tests/test_echtzeit_sitzung.py`.
+- Support, Datenexport, Aufgaben, Termine und Dokumente: `apps/work/tests/test_echtzeit_alltag.py`.
+- Browser: `frontend/js/test/echtzeit.test.mjs` (`npm run test:echtzeit`).
 - Für eigene Quellen: `django_capture_on_commit_callbacks(execute=True)` und `hinweise.senden` per `monkeypatch`
   ersetzen; in Tests mit `transaction=True` läuft der Postausgang wie im Betrieb.

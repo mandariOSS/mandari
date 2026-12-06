@@ -66,11 +66,6 @@ class WorkConfig(AppConfig):
 
         suche_ereignisse.register()
 
-        # Echtzeit-Aktualisierung (Issue #1821): Themen, ihre Prüfung und die Modelle, die Änderungen melden
-        from apps.work import echtzeit
-
-        echtzeit.register()
-
         # Sichtschutz für Nichtöffentliches: jede Anmeldung beginnt verdeckt (Issue #1201)
         from apps.work import sichtschutz
 
@@ -84,6 +79,12 @@ class WorkConfig(AppConfig):
             from apps.work.organization import anwendungen
 
             anwendungen.register()
+
+            # Echtzeit-Aktualisierung (Issue #1821): Themen, ihre Prüfung und die Modelle, die Änderungen melden.
+            # Abgeschaltet gibt es keine Work-Themen und damit keine Abos (Abschaltvertrag, apps/common/module.py)
+            from apps.work import echtzeit
+
+            echtzeit.register()
 
             # Befehle der Befehlsschicht (Issue #1590): Mandantenbereich der Schnittstelle und Befehle von Work
             from apps.work.befehle import register as befehle_anmelden

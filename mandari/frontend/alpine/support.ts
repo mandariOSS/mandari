@@ -5,7 +5,8 @@
  *   Markup: `templates/work/support/create.html`. Die frühere Artikelsuche der Wissensdatenbank
  *   entfällt; die Seite verweist auf die Anwenderdokumentation (#589). Im neuen Erscheinungsbild
  *   (`templates/work/support/neu/neu.html`, #951) steuert `ziehen` die Ablagefläche von c-form.datei.
- * - `ticketVerlauf`: Nachrichten eines Tickets, alle fünf Sekunden nachgeladen (hx-trigger am Element). Nach einer
+ * - `ticketVerlauf`: Nachrichten eines Tickets, nachgeladen nach dem Echtzeit-Hinweis `support.<ticket>`
+ *   (`hx-trigger="echtzeit"` im neuen Erscheinungsbild, Issue #1821; die bisherige Seite alle fünf Sekunden). Nach einer
  *   Antwort mit `X-Message-Count` setzt die Komponente `count` in `hx-get` neu, damit der Server bei unverändertem
  *   Stand 204 antwortet. Vorher Inline-Skript in `templates/work/support/detail.html`; Markup dort und in
  *   `templates/work/support/neu/ticket.html` (#951).

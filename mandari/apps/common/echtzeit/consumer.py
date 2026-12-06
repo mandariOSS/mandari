@@ -5,12 +5,15 @@ WebSocket ``ws/echtzeit/``: eine Verbindung je Tab für alle Live-Bereiche der S
 Protokoll (JSON):
 
 Client → Server
-    ``{"type": "abonnieren", "themen": [...], "tab": "<kennung>"}`` – die vollständige Liste der Themen der Seite; jede
-    Nachricht ersetzt die vorige. ``tab``: Kennung des Tabs, damit er Hinweise auf seine eigenen Anfragen nicht bekommt.
-    Die Seite schickt die Liste nach jeder Änderung ihrer Bereiche und zur Auffrischung alle 30 Minuten.
+    ``{"type": "abonnieren", "themen": [...], "tab": "<kennung>", "seit": <ms>}`` – die vollständige Liste der Themen
+    der Seite; jede Nachricht ersetzt die vorige. ``tab``: Kennung des Tabs, damit er Hinweise auf seine eigenen Anfragen
+    nicht bekommt. ``seit`` (freiwillig, Serverzeit in Millisekunden): Seit dann gilt der Stand der neuen Bereiche. Für
+    neu abonnierte Themen, die sich seitdem geändert haben, kommt sofort ein Hinweis (die Lücke zwischen dem Ausliefern
+    der Seite und dem Abo). Die Seite schickt die Liste nach jeder Änderung ihrer Bereiche und alle 30 Minuten.
 Server → Client
-    ``{"type": "verbunden"}`` nach dem Aufbau; ``{"type": "abonniert", "themen": [...], "abgelehnt": [...]}`` nach jeder
-    Prüfung; ``{"type": "geaendert", "thema": "..."}`` bei jeder Änderung.
+    ``{"type": "verbunden", "zeit": <ms>}`` nach dem Aufbau (Serverzeit, für ``seit``);
+    ``{"type": "abonniert", "themen": [...], "abgelehnt": [...]}`` nach jeder Prüfung; ``{"type": "geaendert",
+    "thema": "..."}`` bei jeder Änderung.
 
 Über den Socket geht nie Inhalt. Jede Seite holt nach dem Hinweis ihren Stand per HTTP mit den eigenen Rechten.
 
@@ -25,13 +28,14 @@ import logging
 import time
 from typing import Any, Final
 
+from asgiref.sync import sync_to_async
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
 from apps.accounts.websocket import CLOSE_SESSION_ENDED, requirement_open, session_valid
 
 from . import themen as _themen
-from .hinweise import TAB_MUSTER
+from .hinweise import TAB_MUSTER, geaendert_seit
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +68,7 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
             return
         self.konto = konto
         await self.accept()
-        await self.send_json({"type": "verbunden"})
+        await self.send_json({"type": "verbunden", "zeit": int(time.time() * 1000)})
 
     async def disconnect(self, code: int) -> None:
         for gruppe in set(self.abos.values()):
@@ -86,8 +90,10 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
             return
         tab = content.get("tab")
         self.tab = tab if isinstance(tab, str) and TAB_MUSTER.match(tab) else ""
-        gewuenscht = [text for text in dict.fromkeys(liste) if isinstance(text, str)][: _themen.MAX_THEMEN]
-        await self._abonnieren(gewuenscht)
+        # Erst Texte auswählen: Listen und Objekte in der Liste ließen sich nicht als Schlüssel entdoppeln
+        gewuenscht = list(dict.fromkeys(text for text in liste if isinstance(text, str)))[: _themen.MAX_THEMEN]
+        seit = content.get("seit")
+        await self._abonnieren(gewuenscht, seit=seit if isinstance(seit, int) and not isinstance(seit, bool) else None)
 
     # -- Prüfen und Gruppen ----------------------------------------------------------------------------------
 
@@ -97,11 +103,13 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
             return None
         return _themen.erlaubte(self.konto, gewuenscht)
 
-    async def _abonnieren(self, gewuenscht: list[str]) -> None:
+    async def _abonnieren(self, gewuenscht: list[str], *, seit: int | None = None) -> bool:
+        """Abos auf die erlaubten Themen setzen; ``False``, wenn die Sitzung endete (Verbindung geschlossen)."""
         erlaubt = await database_sync_to_async(self._pruefen)(gewuenscht)
         if erlaubt is None:
+            self.abos = {}
             await self.close(code=CLOSE_SESSION_ENDED)
-            return
+            return False
         self._geprueft_um = time.monotonic()
         neu = {text: _themen.gruppe(text, self.konto.pk) for text in erlaubt}
         weg = set(self.abos.values()) - set(neu.values())
@@ -110,9 +118,15 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
         # Auch bestehende Gruppen erneut eintragen: Die Kanalschicht vergisst Mitglieder nach einem Tag
         for gruppe in set(neu.values()):
             await self.channel_layer.group_add(gruppe, self.channel_name)
+        hinzu = {text: gruppe for text, gruppe in neu.items() if text not in self.abos}
         self.abos = neu
         abgelehnt = sorted(set(gewuenscht) - erlaubt)
         await self.send_json({"type": "abonniert", "themen": sorted(erlaubt), "abgelehnt": abgelehnt})
+        # Nach dem Eintragen nachsehen: Was sich danach ändert, kommt über die Gruppe, was davor, steht im Stand
+        if seit is not None and hinzu:
+            for thema in await sync_to_async(geaendert_seit)(hinzu, seit):
+                await self.send_json({"type": "geaendert", "thema": thema})
+        return True
 
     # -- Hinweise aus der Kanalschicht -----------------------------------------------------------------------
 
@@ -123,8 +137,7 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
         # Der Tab, der die Änderung selbst geschickt hat, hat ihre Antwort schon
         if self.tab and event.get("tab") == self.tab:
             return
-        if time.monotonic() - self._geprueft_um > NEU_PRUEFEN:
-            await self._abonnieren(list(self.abos))
-            if thema not in self.abos:
-                return
+        faellig = time.monotonic() - self._geprueft_um > NEU_PRUEFEN
+        if faellig and (not await self._abonnieren(list(self.abos)) or thema not in self.abos):
+            return
         await self.send_json({"type": "geaendert", "thema": thema})

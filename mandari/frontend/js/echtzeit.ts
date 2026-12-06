@@ -21,7 +21,15 @@
  *   verbindet die Seite neu und lädt einmal alle Bereiche (verpasste Hinweise).
  * - Der Tab, der eine Änderung selbst geschickt hat (Kopf `X-Echtzeit-Tab` an jeder HTMX-Anfrage), bekommt ihren
  *   Hinweis nicht: Er hat die Antwort schon.
- * - Nicht austauschen, während jemand im Bereich tippt oder ein Dialog darin offen ist; danach nachholen.
+ * - Nicht austauschen, während jemand im Bereich tippt, ein Dialog darin offen ist, ein Formular darin (oder um ihn)
+ *   ungespeicherte Eingaben hat oder eine Komponente ihn anhält (`data-echtzeit-halt` am Bereich, darüber oder darin);
+ *   danach nachholen. Geprüft wird vor dem Abruf und noch einmal unmittelbar vor dem Austausch, auch für Teile, die
+ *   die Antwort mitbringt (`hx-swap-oob`).
+ * - Scheitert ein Abruf (Server nicht erreichbar, 5xx), versucht die Seite es mit wachsendem Abstand bis zu
+ *   `FEHLVERSUCHE` Mal erneut.
+ * - Beim ersten Abo nennt die Seite, seit wann ihr Stand gilt (`seit`, Serverzeit): Was sich zwischen dem Ausliefern der
+ *   Seite und dem Abo geändert hat, meldet der Server sofort. Nach einem Austausch über die Seite
+ *   bekommt der neue Bereich das Ereignis `echtzeit:getauscht`.
  * - Wiederverbinden mit wachsender, gestreuter Wartezeit (kein Ansturm nach einem Neustart des Servers).
  */
 
@@ -38,14 +46,23 @@ export const VERBORGEN_SCHLIESSEN_MS = 120_000
 /** Abos auffrischen: Die Kanalschicht vergisst Gruppenmitglieder nach einem Tag */
 export const AUFFRISCHEN_MS = 30 * 60_000
 export const WIEDERHOLEN_MS = [1000, 2000, 5000, 10_000, 30_000, 60_000]
+/** Gescheiterte Abrufe eines Bereichs so oft wiederholen (Abstand 2, 4, 8 … s, höchstens 30 s, gestreut) */
+export const FEHLVERSUCHE = 5
+/** Sicherheitsabstand für `seit`: lieber einmal zu viel nachladen als eine Änderung verpassen */
+const SEIT_PUFFER_MS = 1000
 /** Nicht angemeldet, kein Zugang, zu viele Nachrichten: kein neuer Versuch bis zum Neuladen */
 const KEIN_NEUVERSUCH = new Set([4401, 4403, 4429])
 /** Sitzung beendet (apps/accounts/websocket.py): einmal mit dem aktuellen Cookie neu versuchen */
 const SITZUNG_ENDE = 4440
 const SELEKTOR = '[data-echtzeit]'
+const HALT = '[data-echtzeit-halt]'
+/** Formular, in das die Person etwas eingegeben hat (gelöscht beim Absenden oder nach der HTMX-Anfrage) */
+const GEAENDERT = 'data-echtzeit-geaendert'
 export const EREIGNIS = 'echtzeit'
 /** Ereignis aus dem `HX-Trigger` eines Teils, der nicht mehr zur offenen Seite passt */
 export const VERALTET = 'echtzeit-veraltet'
+/** Ereignis am neuen Bereich nach dem Austausch über die Seite (bubbelt; etwa SortableJS neu einrichten) */
+export const GETAUSCHT = 'echtzeit:getauscht'
 const EINGABEN =
   'input:not([type=hidden]):not([type=radio]):not([type=checkbox]):not([type=button]):not([type=submit]),' +
   ' select, textarea, [contenteditable=""], [contenteditable="true"]'
@@ -68,10 +85,60 @@ export function wartezeit(versuch: number, zufall: number): number {
   return Math.round(basis * (0.5 + zufall))
 }
 
-/** Tippt jemand im Bereich, oder ist darin ein Dialog bzw. Menü offen? Dann später austauschen. */
+/**
+ * Tippt jemand im Bereich, ist darin ein Dialog bzw. Menü offen oder hält eine Komponente den Austausch an
+ * (`data-echtzeit-halt`, etwa während Drag & Drop)? Dann später austauschen.
+ */
 export function istBeschaeftigt(region: Element, aktiv: Element | null): boolean {
   if (aktiv && region.contains(aktiv) && aktiv.matches(EINGABEN)) return true
-  return region.querySelector('dialog[open], [aria-expanded="true"]') !== null
+  if (region.closest(HALT) !== null) return true
+  if (region.querySelector(`dialog[open], [aria-expanded="true"], ${HALT}`) !== null) return true
+  return ungespeichert(region)
+}
+
+/**
+ * Hat ein Formular im Bereich oder um ihn herum Eingaben der Person, die noch nicht gespeichert sind? Nur Formulare, in
+ * die sie selbst etwas eingegeben hat (`GEAENDERT`), damit Werte aus Komponenten nicht zählen. Stimmt wieder alles mit
+ * dem geladenen Stand überein, ist das Formular frei.
+ */
+function ungespeichert(region: Element): boolean {
+  const formulare = [region.closest(`form[${GEAENDERT}]`), ...Array.from(region.querySelectorAll(`form[${GEAENDERT}]`))]
+  for (const form of formulare) {
+    if (!form) continue
+    if (weichtAb(form as HTMLFormElement)) return true
+    form.removeAttribute(GEAENDERT)
+  }
+  return false
+}
+
+/** Beginn des Seitenaufrufs (Uhr des Browsers): Ab dann gilt der Stand, den der Server ausgeliefert hat. */
+function ladezeit(): number {
+  const beginn = typeof performance !== 'undefined' ? performance.timeOrigin : undefined
+  return typeof beginn === 'number' && beginn > 0 ? beginn : Date.now()
+}
+
+/** Weicht ein Feld vom geladenen Wert ab? Eine Auswahlliste ohne `selected` beginnt mit ihrer ersten Option. */
+export function weichtAb(form: HTMLFormElement): boolean {
+  for (const element of Array.from(form.elements)) {
+    const feld = element as HTMLInputElement
+    if (feld.tagName === 'SELECT') {
+      const liste = element as HTMLSelectElement
+      const optionen = Array.from(liste.options)
+      const gesetzt = optionen.filter((option) => option.defaultSelected)
+      const vorgabe = gesetzt.length || liste.multiple ? gesetzt : optionen.slice(0, 1)
+      if (optionen.some((option) => option.selected !== vorgabe.includes(option))) return true
+    } else if (feld.type === 'checkbox' || feld.type === 'radio') {
+      if (feld.checked !== feld.defaultChecked) return true
+    } else if (typeof feld.defaultValue === 'string' && feld.value !== feld.defaultValue) {
+      return true
+    }
+  }
+  return false
+}
+
+/** Speichert das Formular über HTMX (dann löscht erst die erfolgreiche Anfrage die Markierung)? */
+function perHtmx(form: Element): boolean {
+  return ['hx-post', 'hx-put', 'hx-patch', 'hx-delete'].some((name) => form.hasAttribute(name))
 }
 
 /** Tauscht der Bereich Inhalt aus (sonst bekommt er nur das Ereignis)? */
@@ -98,6 +165,16 @@ export function echtzeitVerbunden(): boolean {
 interface Nachricht {
   type?: string
   thema?: string
+  /** Serverzeit in Millisekunden (`verbunden`) */
+  zeit?: number
+}
+
+interface SwapDetail {
+  target?: HTMLElement
+  shouldSwap?: boolean
+  requestConfig?: { headers?: Record<string, string> }
+  xhr?: XMLHttpRequest
+  elt?: HTMLElement
 }
 
 /** „Diese Seite hat sich geändert“ mit „Neu laden“, einmal je Seite; lädt nie von selbst (Eingaben bleiben). */
@@ -143,6 +220,14 @@ export class Echtzeit {
   private readonly nochmal = new Set<string>()
   /** Zuletzt eingesetztes HTML je Bereich (Seitenabruf): Unverändertes nicht austauschen */
   private readonly letztesHtml = new Map<string, string>()
+  /** Gescheiterte Abrufe je Kennung des Bereichs (für den erneuten Versuch) */
+  private readonly fehlversuche = new Map<string, number>()
+  /** Kennung des Bereichs, dessen Antwort HTMX gerade einsetzt (für mitgebrachte Teile, `hx-swap-oob`) */
+  private tauschVon: string | null = null
+  /** Serverzeit minus Uhr des Browsers (aus `verbunden`) */
+  private versatz = 0
+  /** Seit dann (Uhr des Browsers) gilt der Stand von Bereichen, die noch nicht abonniert sind; null: keine neuen */
+  private seitOffen: number | null = ladezeit()
 
   constructor(
     private readonly dokument: Document = document,
@@ -157,10 +242,40 @@ export class Echtzeit {
     })
     // Neue oder entfernte Bereiche nach jedem Austausch
     body.addEventListener('htmx:afterSettle', () => this.pruefenBald())
+    // Bereiche aus dieser Anfrage gelten ab ihrem Beginn (seit, falls sie neue Themen bringen)
+    body.addEventListener('htmx:beforeRequest', () => {
+      if (this.seitOffen === null) this.seitOffen = Date.now()
+    })
+    // Unmittelbar vor dem Austausch noch einmal prüfen: Während des Abrufs kann jemand zu tippen begonnen haben
+    body.addEventListener('htmx:beforeSwap', (event) => this.vorDemTausch(event as CustomEvent<SwapDetail>))
+    body.addEventListener('htmx:oobBeforeSwap', (event) => this.vorDemTeil(event as CustomEvent<SwapDetail>))
+    const gescheitert = (event: Event) => {
+      const detail = (event as CustomEvent<SwapDetail>).detail
+      if (detail?.requestConfig?.headers?.['X-Echtzeit'] && detail.elt?.id) this.nochmalVersuchen([detail.elt.id])
+    }
+    body.addEventListener('htmx:responseError', gescheitert)
+    body.addEventListener('htmx:sendError', gescheitert)
     body.addEventListener(VERALTET, () => zeigeNeuLaden(this.dokument))
     this.dokument.addEventListener('visibilitychange', () => this.sichtbarkeit())
     this.dokument.addEventListener('focusout', () => {
       if (this.schmutzig.size) window.setTimeout(() => this.planen(), 0)
+    })
+    // Eingaben in Formulare zum Speichern merken: Der Bereich wartet, bis sie gespeichert sind
+    const merken = (event: Event) => {
+      const form = event.isTrusted ? (event.target as Element | null)?.closest?.('form') : null
+      if (form && (form.method === 'post' || perHtmx(form))) form.setAttribute(GEAENDERT, '')
+    }
+    this.dokument.addEventListener('input', merken, true)
+    this.dokument.addEventListener('change', merken, true)
+    const absenden = (event: Event) => {
+      const form = event.target as Element | null
+      if (form && !perHtmx(form)) form.removeAttribute?.(GEAENDERT)
+    }
+    this.dokument.addEventListener('submit', absenden, true)
+    this.dokument.addEventListener('reset', absenden, true)
+    body.addEventListener('htmx:afterRequest', (event) => {
+      const detail = (event as CustomEvent<{ elt?: Element; successful?: boolean }>).detail
+      if (detail?.successful) detail.elt?.closest?.('form')?.removeAttribute(GEAENDERT)
     })
     window.addEventListener('online', () => {
       if (!this.socket && this.themen.length) {
@@ -222,10 +337,14 @@ export class Echtzeit {
       this.versuch = 0
       this.sitzungsendeVersucht = false
       this.gesendet = ''
+      if (typeof nachricht.zeit === 'number') this.versatz = nachricht.zeit - Date.now()
       this.dokument.documentElement.dataset.echtzeit = 'verbunden'
+      const nachholen = this.verpasst
+      // Lädt ohnehin alles nach: kein Abgleich über seit
+      if (nachholen) this.seitOffen = null
       this.abonnieren()
       this.auffrischen()
-      if (this.verpasst) {
+      if (nachholen) {
         this.verpasst = false
         for (const region of this.regionen()) this.vormerken(region)
         this.planen(this.zufall() * NACHHOLEN_STREUUNG_MS)
@@ -283,7 +402,14 @@ export class Echtzeit {
   private abonnieren(erzwingen = false): void {
     const text = this.themen.join(' ')
     if (!this.socket || !this.verbunden || (!erzwingen && text === this.gesendet)) return
-    this.socket.send(JSON.stringify({ type: 'abonnieren', themen: this.themen, tab: this.tab }))
+    const nachricht: { type: string; themen: string[]; tab: string; seit?: number } = {
+      type: 'abonnieren',
+      themen: this.themen,
+      tab: this.tab,
+    }
+    if (this.seitOffen !== null) nachricht.seit = Math.floor(this.seitOffen + this.versatz - SEIT_PUFFER_MS)
+    this.seitOffen = null
+    this.socket.send(JSON.stringify(nachricht))
     this.gesendet = text
   }
 
@@ -342,9 +468,16 @@ export class Echtzeit {
     const aktiv = this.dokument.activeElement
     const seite: HTMLElement[] = []
     let beschaeftigt = false
+    let ersetzt = false
     for (const region of Array.from(this.schmutzig)) {
       if (!region.isConnected) {
         this.schmutzig.delete(region)
+        // Inzwischen ausgetauscht (etwa vom laufenden Abruf): Der Hinweis gilt für den neuen Bereich
+        const neu = region.id ? this.dokument.getElementById(region.id) : null
+        if (neu && neu !== region && neu.getAttribute('data-echtzeit') !== null) {
+          this.schmutzig.add(neu)
+          ersetzt = true
+        }
         continue
       }
       if (tauschtAus(region) && istBeschaeftigt(region, aktiv)) {
@@ -357,7 +490,62 @@ export class Echtzeit {
       else if (region.dataset.echtzeitSeite && region.id) seite.push(region)
     }
     if (seite.length) void this.seiteLaden(seite)
+    if (ersetzt) this.planen()
     if (beschaeftigt) window.setTimeout(() => this.planen(), BESCHAEFTIGT_ERNEUT_MS)
+  }
+
+  /** `htmx:beforeSwap` einer Echtzeit-Antwort: nicht austauschen, wenn der Bereich inzwischen beschäftigt ist. */
+  private vorDemTausch(event: CustomEvent<SwapDetail>): void {
+    const detail = event.detail
+    const region = detail?.target
+    if (!detail?.requestConfig?.headers?.['X-Echtzeit'] || !region) return
+    const status = detail.xhr?.status ?? 200
+    if (status >= 200 && status < 300 && region.id) this.fehlversuche.delete(region.id)
+    if (detail.shouldSwap && istBeschaeftigt(region, this.dokument.activeElement)) {
+      detail.shouldSwap = false
+      this.spaeter(region)
+      return
+    }
+    // Mitgebrachte Teile (hx-swap-oob) folgen im selben Durchlauf: dann gilt dieser Bereich als ihre Quelle
+    this.tauschVon = region.id || null
+    queueMicrotask(() => {
+      this.tauschVon = null
+    })
+  }
+
+  /** `htmx:oobBeforeSwap` aus einer Echtzeit-Antwort: Ein beschäftigter Teil (offenes Menü) bleibt stehen. */
+  private vorDemTeil(event: CustomEvent<SwapDetail>): void {
+    const detail = event.detail
+    const quelle = this.tauschVon ? this.dokument.getElementById(this.tauschVon) : null
+    if (!quelle || !detail?.target || !detail.shouldSwap) return
+    if (istBeschaeftigt(detail.target, this.dokument.activeElement)) {
+      detail.shouldSwap = false
+      // Die ganze Antwort später noch einmal holen, wenn der Teil frei ist
+      this.spaeter(quelle)
+    }
+  }
+
+  /** Bereich vormerken und nach `BESCHAEFTIGT_ERNEUT_MS` erneut versuchen. */
+  private spaeter(region: HTMLElement): void {
+    this.vormerken(region)
+    window.setTimeout(() => this.planen(), BESCHAEFTIGT_ERNEUT_MS)
+  }
+
+  /** Gescheiterte Abrufe mit wachsendem, gestreutem Abstand wiederholen, höchstens `FEHLVERSUCHE` Mal. */
+  private nochmalVersuchen(kennungen: string[]): void {
+    for (const kennung of kennungen) {
+      const versuch = (this.fehlversuche.get(kennung) ?? 0) + 1
+      this.fehlversuche.set(kennung, versuch)
+      if (versuch > FEHLVERSUCHE) continue
+      const warten = Math.min(30_000, 2000 * 2 ** (versuch - 1)) * (0.5 + this.zufall())
+      window.setTimeout(() => {
+        const region = this.dokument.getElementById(kennung)
+        if (region) {
+          this.vormerken(region)
+          this.planen()
+        }
+      }, warten)
+    }
   }
 
   private teilLaden(region: HTMLElement): void {
@@ -398,11 +586,23 @@ export class Echtzeit {
         credentials: 'same-origin',
         headers: { 'X-Echtzeit': '1', Accept: 'text/html' },
       })
-      // Abgemeldet oder umgeleitet (etwa zur Anmeldung): nichts austauschen
+      // Server gestört: später noch einmal; abgemeldet oder umgeleitet (etwa zur Anmeldung): nichts austauschen
+      if (antwort.status >= 500 || antwort.status === 429) {
+        this.nochmalVersuchen(regionen.map((region) => region.id))
+        return
+      }
       if (!antwort.ok || new URL(antwort.url).pathname !== window.location.pathname) return
       const neu = new DOMParser().parseFromString(await antwort.text(), 'text/html')
+      let beschaeftigt = false
       for (const region of regionen) {
+        this.fehlversuche.delete(region.id)
         if (!region.isConnected) continue
+        // Während des Abrufs mit einer Eingabe begonnen: diesen Bereich später
+        if (istBeschaeftigt(region, this.dokument.activeElement)) {
+          this.vormerken(region)
+          beschaeftigt = true
+          continue
+        }
         const ersatz = neu.getElementById(region.id)
         if (!ersatz) {
           zeigeNeuLaden(this.dokument)
@@ -417,9 +617,12 @@ export class Echtzeit {
           { swapStyle: 'outerHTML', swapDelay: 0, settleDelay: 0, ignoreTitle: true },
           { eventInfo: { echtzeit: true } },
         )
+        this.dokument.getElementById(region.id)?.dispatchEvent(new CustomEvent(GETAUSCHT, { bubbles: true }))
       }
+      if (beschaeftigt) window.setTimeout(() => this.planen(), BESCHAEFTIGT_ERNEUT_MS)
     } catch {
-      // Netz weg: Beim Wiederverbinden lädt die Seite alles nach
+      // Netz weg: später noch einmal (bleibt die Verbindung weg, lädt die Seite beim Wiederverbinden alles nach)
+      this.nochmalVersuchen(regionen.map((region) => region.id))
     } finally {
       this.laufend.delete(kennung)
       if (this.nochmal.delete(kennung)) this.planen()
@@ -428,6 +631,14 @@ export class Echtzeit {
 }
 
 let laufend: Echtzeit | null = null
+
+/**
+ * Kopf mit der Kennung des Tabs für eigene `fetch`-Aufrufe (HTMX bekommt ihn von selbst): Der Tab bekommt den Hinweis
+ * auf seine eigene Änderung dann nicht und lädt nicht doppelt.
+ */
+export function echtzeitKoepfe(): Record<string, string> {
+  return laufend ? { 'X-Echtzeit-Tab': laufend.tab } : {}
+}
 
 /** Einmal je Seite aus main.ts. */
 export function installEchtzeit(): Echtzeit {

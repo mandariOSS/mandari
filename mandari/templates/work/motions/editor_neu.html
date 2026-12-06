@@ -31,6 +31,9 @@ Suche und Dunkelmodus selbst mit (partials/neu/_kopf.html).{% endcomment %}
 <div class="editor-wrapper ke-editor" x-data="documentEditor" data-ansicht="neu"
      @click="menueKlick($event)" @click.outside="menueSchliessen()" @keydown="menueTaste($event)"
      :class="{ 'ke-seiten': seitenansicht, 'ke-mit-panel': panel !== '', 'ke-ohne-gliederung': !gliederungAn || !gliederung.length, 'ke-menue-offen': menue !== '' }">
+    {% comment %}Echtzeit (Issue #1821): Kommentare, Freigaben und Status anderer laden nach
+    (documentEditor.dokumentGeaendert); der Text läuft über die Live-Kollaboration{% endcomment %}
+    <span hidden data-echtzeit="dokument.{{ motion.pk }}" @echtzeit="dokumentGeaendert"></span>
     {% include "work/motions/partials/_editor_konflikt.html" %}
     {% include "work/motions/partials/neu/_kopf.html" %}
 

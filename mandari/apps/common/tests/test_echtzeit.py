@@ -5,10 +5,14 @@ Echtzeit-Plattform (Issue #1821): Themen, Hinweise nach dem Commit, Postausgang 
 - Themen: nur gültig geschriebene, angemeldete Arten; persönliche Themen ohne Kennung, die Gruppe bildet der Server.
 - Prüfung: einmal je Art für alle Kennungen; scheitert sie, fallen nur ihre Themen weg; ohne Anmeldung gibt es nichts.
 - Hinweise: erst nach dem Commit, nie nach einem Rollback; je Anfrage einmal gebündelt mit dem Tab der Anfrage.
-- Quellen: Speichern und Löschen melden; reine Zeitstempel (``ignorieren``) und Fixtures (``raw``) nicht; ein Fehler
-  beim Bestimmen der Themen bricht nie das Speichern.
-- WebSocket: ohne Anmeldung kein Aufbau; fremde Themen abgelehnt; der eigene Tab bekommt seinen Hinweis nicht; nach
-  Ablauf der Prüffrist zählt das aktuelle Recht; zu viele Nachrichten schließen die Verbindung.
+- Quellen: Speichern und Löschen melden; reine Zeitstempel (``ignorieren``) und Fixtures (``raw``) nicht, mit ``nur``
+  nur das Speichern der genannten Felder; ein Fehler beim Bestimmen der Themen bricht nie das Speichern.
+- Stand: Jeder Versand merkt sich die Zeit je Gruppe; ``geaendert_seit`` nennt, was sich nach dem Ausliefern einer
+  Seite geändert hat, und alles, wenn diese Zeit vergessen ist.
+- WebSocket: ohne Anmeldung kein Aufbau; ``verbunden`` nennt die Serverzeit; fremde Themen und Nicht-Texte abgelehnt;
+  der eigene Tab bekommt seinen Hinweis nicht; ein Abo mit ``seit`` meldet sofort, was sich in der Lücke geändert hat;
+  nach Ablauf der Prüffrist zählt das aktuelle Recht, und endet dabei die Sitzung, kommt kein Hinweis mehr; zu viele
+  Nachrichten schließen die Verbindung.
 """
 
 from __future__ import annotations
@@ -29,6 +33,7 @@ from django.db.models.signals import post_delete, post_save
 from django.http import HttpRequest, HttpResponse
 from django.test import RequestFactory
 
+from apps.accounts.websocket import CLOSE_SESSION_ENDED
 from apps.common.echtzeit import consumer as consumer_modul
 from apps.common.echtzeit import hinweise, themen
 from apps.common.echtzeit.consumer import CLOSE_UNAUTHENTICATED, CLOSE_ZU_VIELE, EchtzeitConsumer
@@ -236,6 +241,33 @@ def test_senden_ueberlebt_ausfall_der_kanalschicht(monkeypatch: pytest.MonkeyPat
     hinweise.senden({(f"echtzeit.{ART}.{ERLAUBT}", f"{ART}.{ERLAUBT}")})  # keine Ausnahme
 
 
+#: Feste Serverzeit (ms) für die Tests zum Stand
+JETZT_MS = 2_000_000_000_000
+
+
+def _gesendet_um(monkeypatch: pytest.MonkeyPatch, zeit_ms: int, *themen_: str) -> None:
+    """``themen_`` zur Serverzeit ``zeit_ms`` senden (merkt ihren Stand)."""
+    with monkeypatch.context() as zeit:
+        zeit.setattr(hinweise, "_jetzt_ms", lambda: zeit_ms)
+        hinweise.senden({(themen.gruppe(text), text) for text in themen_})
+
+
+def test_geaendert_seit_nennt_aenderungen_nach_dem_ausliefern(monkeypatch: pytest.MonkeyPatch) -> None:
+    frueher, spaeter, ruhig = (themen.thema(ART, uuid.uuid4()) for _ in range(3))
+    gruppen = {text: themen.gruppe(text) for text in (frueher, spaeter, ruhig)}
+    _gesendet_um(monkeypatch, JETZT_MS - 5000, frueher)
+    _gesendet_um(monkeypatch, JETZT_MS, spaeter)
+    monkeypatch.setattr(hinweise, "_jetzt_ms", lambda: JETZT_MS)
+
+    assert hinweise.geaendert_seit(gruppen, JETZT_MS - 1000) == [spaeter]
+    assert hinweise.geaendert_seit(gruppen, JETZT_MS - 9000) == sorted([frueher, spaeter])
+    assert hinweise.geaendert_seit(gruppen, JETZT_MS) == []
+    # Älter als das Fenster: Der Stand dieser Zeit ist vergessen, alles gilt als geändert
+    vergessen = JETZT_MS - hinweise.STAND_SEKUNDEN * 1000 - 1
+    assert hinweise.geaendert_seit(gruppen, vergessen) == sorted(gruppen)
+    assert hinweise.geaendert_seit({}, vergessen) == []
+
+
 # ---- Quellen ---------------------------------------------------------------------------------------------------
 
 
@@ -260,8 +292,8 @@ def quelle_angemeldet(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[tuple[st
 
     hinweise.quelle(Attrappe, themen_der, ignorieren=["zuletzt_gesehen"])
     yield gemeldet
-    post_save.disconnect(sender=cast(Any, Attrappe), dispatch_uid="echtzeit-speichern-tests.Attrappe")
-    post_delete.disconnect(sender=cast(Any, Attrappe), dispatch_uid="echtzeit-loeschen-tests.Attrappe")
+    post_save.disconnect(sender=cast(Any, Attrappe), dispatch_uid="echtzeit-speichern-tests.Attrappe-themen")
+    post_delete.disconnect(sender=cast(Any, Attrappe), dispatch_uid="echtzeit-loeschen-tests.Attrappe-themen")
 
 
 def test_quelle_meldet_speichern_und_loeschen(quelle_angemeldet: list[Any]) -> None:
@@ -287,6 +319,25 @@ def test_quelle_still_bei_zeitstempel_fixtures_und_fehlern(quelle_angemeldet: li
     assert quelle_angemeldet == []
 
 
+def test_quelle_nur_fuer_genannte_felder(monkeypatch: pytest.MonkeyPatch) -> None:
+    gemeldet: list[tuple[str, ...]] = []
+    monkeypatch.setattr(hinweise, "melden", lambda *t: gemeldet.append(t))
+    hinweise.quelle(Attrappe, lambda instanz: [themen.thema(ART, instanz.kennung)], nur=["status"])
+    instanz = Attrappe(ERLAUBT)
+    try:
+        post_save.send(sender=Attrappe, instance=instanz, created=False, update_fields=None, raw=False)
+        post_save.send(sender=Attrappe, instance=instanz, created=False, update_fields={"inhalt"}, raw=False)
+        assert gemeldet == [], "Tippen (Inhalt) und Speichern ohne Felder melden nichts"
+        post_save.send(
+            sender=Attrappe, instance=instanz, created=False, update_fields={"status", "geaendert"}, raw=False
+        )
+        post_delete.send(sender=Attrappe, instance=instanz)
+        assert gemeldet == [(f"{ART}.{ERLAUBT}",)] * 2
+    finally:
+        post_save.disconnect(sender=cast(Any, Attrappe), dispatch_uid="echtzeit-speichern-tests.Attrappe-themen")
+        post_delete.disconnect(sender=cast(Any, Attrappe), dispatch_uid="echtzeit-loeschen-tests.Attrappe-themen")
+
+
 # ---- WebSocket -------------------------------------------------------------------------------------------------
 
 
@@ -300,7 +351,10 @@ async def _verbinden(konto: Any) -> WebsocketCommunicator:
     kommunikator = _kommunikator(konto)
     verbunden, _ = await kommunikator.connect()
     assert verbunden
-    assert await kommunikator.receive_json_from() == {"type": "verbunden"}
+    nachricht = await kommunikator.receive_json_from()
+    assert nachricht.keys() == {"type", "zeit"}
+    assert nachricht["type"] == "verbunden"
+    assert isinstance(nachricht["zeit"], int), "Serverzeit in Millisekunden für ``seit``"
     return kommunikator
 
 
@@ -327,7 +381,9 @@ def test_abonnieren_hinweis_und_eigener_tab(freigaben: dict[str, Any]) -> None:
 
     async def lauf() -> tuple[dict[str, Any], list[dict[str, Any]], bool]:
         kommunikator = await _verbinden(konto)
-        await kommunikator.send_json_to({"type": "abonnieren", "themen": [erlaubt, fremd, erlaubt, 7], "tab": TAB})
+        # Nicht-Texte (Zahl, Liste, Objekt) fallen weg, statt das Entdoppeln zu sprengen
+        liste = [erlaubt, fremd, erlaubt, 7, [erlaubt], {"thema": erlaubt}]
+        await kommunikator.send_json_to({"type": "abonnieren", "themen": liste, "tab": TAB})
         abonniert: dict[str, Any] = await kommunikator.receive_json_from()
         await _hinweis(erlaubt, tab=TAB)  # Änderung aus diesem Tab: kommt nicht an
         await _hinweis(erlaubt, tab="anderer-tab")
@@ -391,6 +447,64 @@ def test_nach_der_pruefzeit_zaehlt_das_aktuelle_recht(
     erhalten = asyncio.run(lauf())
 
     assert erhalten == [{"type": "abonniert", "themen": [], "abgelehnt": [thema]}]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_abo_mit_seit_meldet_die_luecke(monkeypatch: pytest.MonkeyPatch, freigaben: dict[str, Any]) -> None:
+    konto: Any = cast(Any, factories).UserFactory()
+    kennungen = [uuid.uuid4() for _ in range(3)]
+    freigaben["erlaubt"] |= set(kennungen)
+    frueher, spaeter, ruhig = (themen.thema(ART, kennung) for kennung in kennungen)
+    _gesendet_um(monkeypatch, JETZT_MS - 5000, frueher)  # vor dem Ausliefern der Seite: steht schon in ihr
+    _gesendet_um(monkeypatch, JETZT_MS, spaeter)  # zwischen Ausliefern und Abo: sonst verpasst
+    monkeypatch.setattr(hinweise, "_jetzt_ms", lambda: JETZT_MS)
+    seit = JETZT_MS - 1000
+
+    async def lauf() -> tuple[list[dict[str, Any]], bool, list[dict[str, Any]]]:
+        kommunikator = await _verbinden(konto)
+        await kommunikator.send_json_to({"type": "abonnieren", "themen": [frueher, spaeter, ruhig], "seit": seit})
+        erstes = [await kommunikator.receive_json_from() for _ in range(2)]
+        assert await kommunikator.receive_nothing(timeout=0.2)
+        # Dieselben Themen erneut (alle 30 Minuten) und ``seit`` als Wahrheitswert: nichts Neues, kein Abgleich
+        await kommunikator.send_json_to({"type": "abonnieren", "themen": [frueher, spaeter, ruhig], "seit": seit})
+        await kommunikator.receive_json_from()
+        still = await kommunikator.receive_nothing(timeout=0.2)
+        neues = cast(Any, themen.thema(ART, ERLAUBT))
+        await kommunikator.send_json_to({"type": "abonnieren", "themen": [neues], "seit": True})
+        zweites = [await kommunikator.receive_json_from()]
+        assert await kommunikator.receive_nothing(timeout=0.2)
+        await kommunikator.disconnect()
+        return erstes, still, zweites
+
+    erstes, still, zweites = asyncio.run(lauf())
+
+    assert erstes == [
+        {"type": "abonniert", "themen": sorted([frueher, spaeter, ruhig]), "abgelehnt": []},
+        {"type": "geaendert", "thema": spaeter},
+    ]
+    assert still
+    assert [nachricht["type"] for nachricht in zweites] == ["abonniert"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_endet_die_sitzung_kommt_kein_hinweis_mehr(monkeypatch: pytest.MonkeyPatch, freigaben: dict[str, Any]) -> None:
+    konto: Any = cast(Any, factories).UserFactory()
+    thema = f"{ART}.{ERLAUBT}"
+
+    async def lauf() -> list[dict[str, Any]]:
+        kommunikator = await _verbinden(konto)
+        await kommunikator.send_json_to({"type": "abonnieren", "themen": [thema]})
+        await kommunikator.receive_json_from()
+        # Prüffrist abgelaufen und Sitzung beendet: Der Hinweis prüft neu, schließt und wird nicht mehr zugestellt
+        monkeypatch.setattr(consumer_modul, "session_valid", lambda consumer, konto: False)
+        monkeypatch.setattr(consumer_modul, "NEU_PRUEFEN", -1.0)
+        await _hinweis(thema)
+        ausgaben = [await kommunikator.receive_output()]
+        assert await kommunikator.receive_nothing(timeout=0.2)
+        await kommunikator.disconnect()
+        return ausgaben
+
+    assert asyncio.run(lauf()) == [{"type": "websocket.close", "code": CLOSE_SESSION_ENDED}]
 
 
 @pytest.mark.django_db(transaction=True)
