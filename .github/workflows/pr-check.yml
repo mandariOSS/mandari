@@ -32,10 +32,10 @@
 # noch einmal. Den nächtlichen Volllauf auf dev startet .github/workflows/nachtlauf.yml
 # (workflow_dispatch), die Staging-Aktualisierung zählt den Lauf der Queue.
 #
-# Job "Test" (Issue #935): drei parallele Teile nach gemessenen Laufzeiten, jede
+# Job "Test" (Issue #935, #1113): sechs parallele Teile nach gemessenen Laufzeiten, jede
 # Testdatenbank als Kopie einer einmal migrierten Vorlage, Migrationstests in einem
-# eigenen Job; "Test-Ergebnis" führt die Coverage zusammen, prüft die Grenze und dass
-# jeder Test genau einmal lief.
+# eigenen Job (vier Teile); "Test-Ergebnis" führt die Coverage zusammen, prüft die Grenze
+# und dass jeder Test und jede Testdatei genau einmal lief.
 #
 # Kein workflow-weiter paths-Filter für Pull Requests: "CI-Ergebnis" muss in
 # jedem Pull Request berichten, damit es später Pflicht-Check werden kann.
@@ -97,7 +97,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read   # Dateiliste des Pull Requests über die API
-      actions: read         # Kennung des Artefakts mit den Laufzeiten für die Aufteilung von "Test"
+      actions: read         # Kennungen der Artefakte mit den Laufzeiten und der Datenbankvorlage für "Test"
     outputs:
       qualitaet: ${{ steps.ergebnis.outputs.qualitaet }}
       verweise: ${{ steps.ergebnis.outputs.verweise }}
@@ -124,10 +124,12 @@ jobs:
       codeql: ${{ steps.ergebnis.outputs.codeql }}
       sso: ${{ steps.ergebnis.outputs.sso }}
       testdauern: ${{ steps.testdauern.outputs.kennung }}
+      vorlage: ${{ steps.vorlage.outputs.vorlage }}
     steps:
       # Pull Request und Merge-Queue: Die Queue vergleicht per git mit ihrem Basisstand (merge_group.base_sha),
       # der Schritt "Geänderte Migrationstests" liest die geänderten Testdateien. In jedem Lauf: Der Schritt
-      # "Laufzeiten für die Aufteilung" braucht scripts/ci_vorlage_holen.py.
+      # "Laufzeiten für die Aufteilung" braucht scripts/ci_vorlage_holen.py, "Datenbankvorlage wählen" zusätzlich
+      # die Eingaben der Vorlage (Migrationen, Abhängigkeiten, Einstellungen).
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -208,12 +210,15 @@ jobs:
               - '!.dockerignore'
               - '!mandari/docker-entrypoint.sh'
             # Job "Migrationstests" (Issue #935): Migrationen sowie Erkennung, Auswahl und Datenbankvorlage der
-            # Migrationstests. Geänderte Testdateien mit Migrationstests erkennt der Schritt danach am Inhalt.
+            # Migrationstests (Holen, Prüfen und Einspielen, Issue #1113). Geänderte Testdateien mit
+            # Migrationstests erkennt der Schritt danach am Inhalt.
             migrationen:
               - 'mandari/**/migrations/**'
               - 'mandari/conftest.py'
               - 'mandari/apps/common/tests/testlauf.py'
               - 'scripts/testdb_vorlage.py'
+              - 'scripts/ci_vorlage_holen.py'
+              - 'scripts/_smoke_db.py'
             # Journal der Ereignistechnik, wie der Ingestor es kennt und beschreibt. Der Test, der seine
             # INSERT-Anweisung gegen die Tabelle aus den Django-Migrationen ausführt (Trigger,
             # Prüfbedingungen), braucht PostgreSQL und läuft deshalb nur im Job "Test"
@@ -529,6 +534,22 @@ jobs:
           echo "compose_installation=$installation" >> "$GITHUB_OUTPUT"
           echo "| compose_installation | $installation |" >> "$GITHUB_STEP_SUMMARY"
           echo "| CodeQL-Sprachen | \`$sprachen\` |" >> "$GITHUB_STEP_SUMMARY"
+
+      # Datenbankvorlage für "Test" und "Migrationstests" (Issues #1315, #1113): einmal je Lauf gewählt, alle Teile
+      # holen genau diese; zehn Teile, die jeder selbst suchten, kosteten bis zu 100 Abrufe der API je Lauf. Exakt
+      # passend (der Name trägt die Prüfsumme der Eingaben, dieselben Muster wie in testvorlage.yml) oder die jüngste
+      # Vorlage von dev, auf deren Stand nur neue Migrationen fehlen (neue Migration im Pull Request oder in einem
+      # Queue-Eintrag davor); die Teile ziehen sie nach. Ohne beides oder ohne Antwort der API bleibt die Ausgabe
+      # leer, und die Teile migrieren ganz. Der Schritt scheitert nie.
+      - name: Datenbankvorlage wählen
+        id: vorlage
+        if: >-
+          steps.ergebnis.outputs.test == 'true' || steps.ergebnis.outputs.journal == 'true'
+          || steps.ergebnis.outputs.migrationen == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VORLAGE: testvorlage-${{ hashFiles('mandari/**/migrations/*.py', 'mandari/uv.lock', 'mandari/mandari/settings*.py', 'scripts/testdb_vorlage.py', 'scripts/build_smoke_db_template.py', 'scripts/_smoke_db.py') }}
+        run: python3 scripts/ci_vorlage_holen.py --vorlage-kennung "$VORLAGE" >> "$GITHUB_OUTPUT"
 
   # ===========================================================================
   # Qualität: Lint, Typprüfung und Frontend-Gates in einem Job
@@ -881,8 +902,11 @@ jobs:
             .github/ISSUE_TEMPLATE/config.yml
 
   # ===========================================================================
-  # Django System Checks & Tests: drei parallele Teile (Issue #935)
+  # Django System Checks & Tests: sechs parallele Teile (Issue #935, #1113)
   # ===========================================================================
+  # Sechs Teile (Issue #1113, gemessen am Nachtlauf vom 06.12.2026): rund 160 Minuten Testzeit, je Teil also knapp
+  # sieben Minuten auf vier Workern; darunter bestimmt die längste Testdatei (rund sechseinhalb Minuten) die Dauer.
+  # Mit drei Teilen dauerte "Run tests" 8 bis 17 Minuten und bestimmte den Lauf.
   # Jeder Teil führt ganze Testdateien aus, verteilt nach den gemessenen Laufzeiten in
   # mandari/testdauern.json (apps/common/tests/testlauf.py, --teil). Die Testdatenbank jedes
   # xdist-Workers ist eine Kopie der Vorlage, die der Job einmal migriert
@@ -900,7 +924,7 @@ jobs:
       # Alle Teile laufen zu Ende, damit jeder rote Test auf einmal sichtbar ist
       fail-fast: false
       matrix:
-        teil: [1, 2, 3]
+        teil: [1, 2, 3, 4, 5, 6]
     permissions:
       contents: read
       actions: read   # Datenbankvorlage aus dem Vorrat holen (Artefakt von testvorlage.yml)
@@ -986,15 +1010,17 @@ jobs:
           python manage.py collectstatic --noinput
 
       # Fertig migrierte Vorlage aus dem Vorrat (Issue #1315, testvorlage.yml): einspielen dauert rund 10 statt
-      # 100 Sekunden. Der Name trägt die Prüfsumme der Dateien, aus denen die Vorlage entsteht (VORLAGE_DATEIEN,
-      # dieselben Muster wie in testvorlage.yml). Ohne passendes Artefakt migriert der nächste Schritt selbst.
+      # 100 Sekunden. Welche, hat der Job "Geänderte Bereiche" für den ganzen Lauf gewählt: die exakt passende
+      # oder eine Basis von dev, auf der nur neue Migrationen fehlen; der nächste Schritt zieht sie nach
+      # (Issue #1113). Ohne Vorlage oder wenn der Abruf scheitert, migriert er ganz.
       - name: Datenbankvorlage aus dem Vorrat holen
         env:
           GH_TOKEN: ${{ github.token }}
-          VORLAGE: testvorlage-${{ hashFiles('mandari/**/migrations/*.py', 'mandari/uv.lock', 'mandari/mandari/settings*.py', 'scripts/testdb_vorlage.py', 'scripts/build_smoke_db_template.py', 'scripts/_smoke_db.py') }}
-        run: python scripts/ci_vorlage_holen.py "$VORLAGE" "$RUNNER_TEMP/vorrat"
+          KENNUNG: ${{ needs.changes.outputs.vorlage }}
+        run: python scripts/ci_vorlage_holen.py --vorlage-nach-kennung "$KENNUNG" "$RUNNER_TEMP/vorrat"
 
-      # Aus dem Vorrat einspielen oder einmal migrieren (Test-Settings; das Migrieren wird mit coverage gemessen)
+      # Aus dem Vorrat einspielen (eine Basis samt Nachziehen der neuen Migrationen) oder einmal migrieren
+      # (Test-Settings; das Migrieren wird mit coverage gemessen)
       - name: Testdatenbank-Vorlage (aus dem Vorrat oder migrieren)
         env:
           # pg_restore aus dem Container des Servers: Die Programme des Runners sind eine Hauptversion neuer
@@ -1033,7 +1059,7 @@ jobs:
           # begann zuletzt (Issue #1113).
           # COVERAGE_CORE=sysmon braucht es nicht: coverage misst unter Python 3.14 von sich aus mit sys.monitoring.
           # Coverage-Gate (Issue #157) im Job "Test-Ergebnis" über alle Teile zusammen.
-          pytest -n auto --dist loadfile --no-loadscope-reorder -m "not migrationen" --teil=${{ matrix.teil }}/3 \
+          pytest -n auto --dist loadfile --no-loadscope-reorder -m "not migrationen" --teil=${{ matrix.teil }}/6 \
             --testdauern="$TESTDAUERN" --teil-protokoll="$RUNNER_TEMP/testteil" -q -rfE --durations=25 \
             --cov=apps --cov=hub --cov=insight_core --cov-report= --ignore=tests_e2e
           mv .coverage "$RUNNER_TEMP/testteil/coverage-teil.daten"
@@ -1057,9 +1083,12 @@ jobs:
   # main, manueller Start, Nacht- und Wochenlauf). Dazu das Migrieren mit den Betriebs-Settings
   # (settings.py, DEBUG aus), das früher der Job "Test" vor jedem Lauf machte.
   #
-  # Zwei Teile (Issue #1113): rund 30 Tests von 2 bis fast 300 Sekunden, zusammen rund 45 Minuten Testzeit; auf einem
-  # Runner bestimmte der Job mit 16 Minuten den Lauf der Merge-Queue, sobald ein Eintrag Migrationen änderte. Verteilt
-  # wird wie bei "Test" nach den gemessenen Laufzeiten (Abschnitt "migrationen" des Artefakts testdauern).
+  # Vier Teile (Issue #1113): Am 06.12.2026 waren es 43 Tests von 5 bis gut 500 Sekunden, zusammen rund 115 Minuten
+  # Testzeit; in zwei Teilen dauerte der Job 16 bis 25 Minuten und bestimmte jeden Lauf, der Migrationen änderte. Vier
+  # Teile auf je vier Workern laufen gut acht Minuten; weniger geht nicht, das bestimmt der längste einzelne Test.
+  # Verteilt wird wie bei "Test" nach den gemessenen Laufzeiten (Abschnitt "migrationen" des Artefakts testdauern).
+  # Die Vorlage der Testdatenbanken kommt wie bei "Test" aus dem Vorrat, meist als Basis, auf der nur die neuen
+  # Migrationen nachgezogen werden; das Migrieren mit den Betriebs-Settings läuft in Teil 1 neben den Tests.
   migrationstests:
     name: Migrationstests
     needs: changes
@@ -1068,17 +1097,20 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      actions: read   # Laufzeiten für die Aufteilung (Artefakt testdauern)
+      actions: read   # Laufzeiten für die Aufteilung (Artefakt testdauern) und Datenbankvorlage aus dem Vorrat
     strategy:
       # Alle Teile laufen zu Ende, damit jeder rote Test auf einmal sichtbar ist
       fail-fast: false
       matrix:
-        teil: [1, 2]
+        teil: [1, 2, 3, 4]
     env:
       DATABASE_URL: postgresql://test:test@localhost:5432/test
       REDIS_URL: redis://localhost:6379
       SECRET_KEY: ci-only-secret-key-not-for-production-0123456789abcdefghijklmnopqrstuvwxyz
       DEBUG: 'false'
+      # Fester Testwert wie im Job "Test" und in testvorlage.yml: Die Vorlage aus dem Vorrat enthält Werte, die
+      # Migrationen mit diesem Schlüssel verschlüsselt haben. Er schützt nichts und wird nur in der CI verwendet.
+      ENCRYPTION_MASTER_KEY: bWFuZGFyaS1jaS1udXItZnVlci10ZXN0cy0wMDAwMDA=
 
     services:
       postgres:
@@ -1127,31 +1159,21 @@ jobs:
           uv pip install "moto[s3]>=5.1"
           uv pip install "sqlalchemy>=2.0"
 
-      - name: Schlüssel der Feldverschlüsselung für diesen Job
-        run: |
-          schluessel=$(python -c 'import base64, secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())')
-          echo "::add-mask::$schluessel"
-          echo "ENCRYPTION_MASTER_KEY=$schluessel" >> "$GITHUB_ENV"
-
-      # Beide Läufe gleichzeitig, jeder in seiner Datenbank: Betriebs-Settings auf "test" (nur im ersten Teil, die
-      # Prüfung hängt nicht vom Teil ab), Test-Settings für die Vorlage der Testdatenbanken
-      - name: Migrationen mit den Betriebs-Settings und Testdatenbank-Vorlage
+      # Wie im Job "Test": die für den Lauf gewählte Vorlage (exakt passend oder Basis von dev, Issue #1113),
+      # sonst migriert der nächste Schritt ganz
+      - name: Datenbankvorlage aus dem Vorrat holen
         env:
-          TEIL: ${{ matrix.teil }}
-        run: |
-          if [ "$TEIL" = "1" ]; then
-            (cd mandari && python manage.py migrate --noinput) > "$RUNNER_TEMP/migrate-betrieb.log" 2>&1 &
-            betrieb=$!
-          fi
+          GH_TOKEN: ${{ github.token }}
+          KENNUNG: ${{ needs.changes.outputs.vorlage }}
+        run: python scripts/ci_vorlage_holen.py --vorlage-nach-kennung "$KENNUNG" "$RUNNER_TEMP/vorrat"
+
+      # Test-Settings für die Vorlage der Testdatenbanken (das Migrieren wird mit coverage gemessen)
+      - name: Testdatenbank-Vorlage (aus dem Vorrat oder migrieren)
+        env:
+          MANDARI_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: >-
           python scripts/testdb_vorlage.py --coverage "$RUNNER_TEMP/testteil/coverage-vorlage.daten"
-          if [ "$TEIL" = "1" ]; then
-            if ! wait "$betrieb"; then
-              cat "$RUNNER_TEMP/migrate-betrieb.log"
-              echo "::error::migrate mit den Betriebs-Settings (settings.py, DEBUG aus) ist gescheitert"
-              exit 1
-            fi
-            tail -n 20 "$RUNNER_TEMP/migrate-betrieb.log"
-          fi
+          --aus-abbild "$RUNNER_TEMP/vorrat/testvorlage.dump"
 
       # Dieselben Laufzeiten wie in allen Teilen dieses Laufs (Job "Geänderte Bereiche", siehe Job "Test")
       - name: Laufzeiten für die Aufteilung holen
@@ -1170,12 +1192,32 @@ jobs:
       - name: Migrationstests
         env:
           MANDARI_TEST_DB_VORLAGE: mandari_testvorlage
+          TEIL: ${{ matrix.teil }}
         run: |
           cd mandari
-          # Tests von 2 s bis fast 300 s: worksteal gleicht die Last zwischen den Workern während des Laufs aus
-          pytest -n auto --dist worksteal -m migrationen --teil=${{ matrix.teil }}/2 --testdauern="$TESTDAUERN" \
+          # Teil 1 migriert nebenher die leere Datenbank "test" mit den Betriebs-Settings (settings.py, DEBUG aus); die
+          # Prüfung hängt nicht vom Teil ab. Nebenher statt vorher: Allein dauert sie rund drei Minuten, die Vorlage
+          # kommt meist in Sekunden aus dem Vorrat (Issue #1113). Ihr Ergebnis zählt auch, wenn ein Test scheitert.
+          if [ "$TEIL" = "1" ]; then
+            python manage.py migrate --noinput > "$RUNNER_TEMP/migrate-betrieb.log" 2>&1 &
+            betrieb=$!
+          fi
+          tests=0
+          # Tests von 5 s bis gut 500 s: worksteal gleicht die Last zwischen den Workern während des Laufs aus
+          pytest -n auto --dist worksteal -m migrationen --teil=${{ matrix.teil }}/4 --testdauern="$TESTDAUERN" \
             --teil-protokoll="$RUNNER_TEMP/testteil" -q -rfE \
-            --durations=0 --cov=apps --cov=hub --cov=insight_core --cov-report= --ignore=tests_e2e
+            --durations=0 --cov=apps --cov=hub --cov=insight_core --cov-report= --ignore=tests_e2e || tests=$?
+          if [ "$TEIL" = "1" ]; then
+            if ! wait "$betrieb"; then
+              cat "$RUNNER_TEMP/migrate-betrieb.log"
+              echo "::error::migrate mit den Betriebs-Settings (settings.py, DEBUG aus) ist gescheitert"
+              exit 1
+            fi
+            tail -n 20 "$RUNNER_TEMP/migrate-betrieb.log"
+          fi
+          if [ "$tests" -ne 0 ]; then
+            exit "$tests"
+          fi
           mv .coverage "$RUNNER_TEMP/testteil/coverage-migrationstests.daten"
 
       - name: Protokoll und Coverage-Daten ablegen
@@ -1229,11 +1271,12 @@ jobs:
           pattern: testteil-*
           path: ${{ runner.temp }}/teile
 
-      # Belegt, dass über alle Teile jeder gesammelte Test genau einmal lief, und zeigt die Zahlen je Teil
+      # Belegt, dass über alle Teile jeder gesammelte Test und jede Testdatei genau einmal lief (je Job in genau einem
+      # Teil), und zeigt die Zahlen je Teil
       - name: Jeder Test genau einmal (Tests je Teil)
         run: >-
-          python scripts/ci_testteile.py "$RUNNER_TEMP/teile" --teile 3
-          --migrationen-noetig "$MIGRATIONEN_NOETIG"
+          python scripts/ci_testteile.py "$RUNNER_TEMP/teile" --teile 6
+          --migrationen-noetig "$MIGRATIONEN_NOETIG" --testwurzel mandari
           --dauern-ausgabe "$RUNNER_TEMP/testdauern.json"
           --zusammenfassung "$GITHUB_STEP_SUMMARY"
 
@@ -1243,8 +1286,10 @@ jobs:
           cd mandari
           find "$RUNNER_TEMP/teile" -name '*.daten' -print0 | xargs -0 coverage combine --data-file=.coverage
           # Coverage-Gate (Issue #157): Stand 09/2026 40 % – Schwelle darf nur steigen.
-          coverage report --data-file=.coverage --fail-under=38
-          coverage xml --data-file=.coverage -o coverage.xml
+          # Ein Durchgang (Issue #1113): Bericht und Grenze aus "coverage xml"; "coverage report" las alle Quellen
+          # ein zweites Mal (20 s auf dem längsten Pfad jedes Laufs). Die Summe steht danach im Protokoll.
+          coverage xml --data-file=.coverage -o coverage.xml --fail-under=38
+          python -c 'import xml.etree.ElementTree as E; w = E.parse("coverage.xml").getroot().attrib; print("Coverage (Zeilen): {} von {} ({:.1%})".format(w["lines-covered"], w["lines-valid"], float(w["line-rate"])))'
 
       # Laufzeiten für die Aufteilung späterer Läufe (Issue #1113): nur wenn jeder Test genau einmal lief und die
       # Coverage-Grenze hält, und nur in Läufen auf dev oder main (nächtlicher Volllauf, push auf main). Nur deren
@@ -2005,16 +2050,16 @@ jobs:
     needs: changes
     if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
-    # Am Stück brauchte die Suite rund 25 Minuten (284 Tests in einem Prozess). Zwei Teile mit ganzen Testdateien
-    # (--teil, apps/common/tests/testlauf.py), jeder mit zwei Prozessen (pytest-xdist; die Runner haben vier Kerne):
-    # so schnell wie früher vier Jobs mit je einem Prozess, aber nur zwei Runner und zweimal Einrichtung
-    # (Issue #1315). Jeder Prozess hat seine eigene Datei-SQLite und seinen eigenen Testserver.
+    # Am Stück brauchte die Suite rund 25 Minuten (284 Tests in einem Prozess). Teile mit ganzen Testdateien
+    # (--teil, apps/common/tests/testlauf.py), jeder mit zwei Prozessen (pytest-xdist; die Runner haben vier Kerne)
+    # und eigener Datei-SQLite und eigenem Testserver je Prozess (Issue #1315). Drei Teile (Issue #1113): In zwei
+    # Teilen liefen die Tests 8 bis 11,5 Minuten; mit "Test" in sechs Teilen wäre das der längste Pfad geworden.
     timeout-minutes: 25
     strategy:
       # Alle Teile laufen zu Ende, damit jeder rote Test auf einmal sichtbar ist
       fail-fast: false
       matrix:
-        teil: [1, 2]
+        teil: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -2044,7 +2089,7 @@ jobs:
         # Job rot. -rR nennt jeden wiederholten Test in der Zusammenfassung, damit Wackler sichtbar bleiben.
         run: >-
           cd mandari && pytest tests_e2e -q --browser chromium -n 2 --dist loadfile --reruns 1 -rR
-          --teil=${{ matrix.teil }}/2
+          --teil=${{ matrix.teil }}/3
       - name: Screenshots als Artefakt (hell/dunkel, Komponentenvorschau, Kernpfade)
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
