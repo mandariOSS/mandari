@@ -150,7 +150,7 @@ def test_ordner_menue_in_der_letzten_zeile_ganz_sichtbar(page: Any, live_server:
 
 
 def test_ablage_wie_cloud_speicher(page: Any, live_server: Any, vorsitz: Any, problems: BrowserProblems) -> None:
-    """Teilen aus dem Menü, Ziehen auf einen Ordner, Unterordner, alle in den Papierkorb, wiederherstellen (#1820)."""
+    """Teilen aus dem Menü, Ziehen auf einen Ordner, Unterordner, Entf/Escape, Papierkorb, wiederherstellen (#1820)."""
     org = vorsitz.organization
     haushalt = DocumentFolder.objects.create(organization=org, name="Haushalt", created_by=vorsitz)
     DocumentFolder.objects.create(organization=org, name="Anträge 2027", parent=haushalt, created_by=vorsitz)
@@ -196,9 +196,15 @@ def test_ablage_wie_cloud_speicher(page: Any, live_server: Any, vorsitz: Any, pr
     expect(page.get_by_test_id("unterordner")).to_contain_text("Anträge 2027")
     expect(page.get_by_test_id("dokumente-tabelle")).to_contain_text("Antrag: Musterweg (Demo)")
 
-    # Alle auswählen und in den Papierkorb (mit Rückfrage)
+    # Alle auswählen: Escape hebt die Auswahl auf, auch wenn der Fokus noch auf dem Kästchen liegt
     page.get_by_test_id("alle-auswaehlen").check()
-    page.get_by_test_id("auswahl-papierkorb").click()
+    expect(page.get_by_test_id("auswahl-papierkorb")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.get_by_test_id("auswahl-papierkorb")).to_be_hidden()
+
+    # Entf legt die Auswahl in den Papierkorb (mit Rückfrage)
+    page.get_by_test_id("alle-auswaehlen").check()
+    page.keyboard.press("Delete")
     with page.expect_navigation():
         page.get_by_role("alertdialog").get_by_role("button", name="In den Papierkorb").click()
     antrag.refresh_from_db()

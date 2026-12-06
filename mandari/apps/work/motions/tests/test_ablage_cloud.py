@@ -25,6 +25,7 @@ from apps.accounts.models import User
 from apps.common.tests.factories import MembershipFactory, UserFactory
 from apps.tenants.models import Membership
 from apps.work.motions.models import DocumentFolder, FolderGuestShare, Motion, MotionShare
+from apps.work.motions.views import ablage as ablage_views
 
 pytestmark = pytest.mark.django_db
 
@@ -36,6 +37,15 @@ AUTORIN = [
     "motions.share",
     "guests.invite",
     "guests.manage",
+]
+#: Verwaltet fremde Dokumente (alle bearbeiten), teilt und lädt Gäste ein
+VERWALTERIN = [
+    "dashboard.view",
+    "motions.view",
+    "motions.edit",
+    "motions.edit_all",
+    "motions.share",
+    "guests.invite",
 ]
 XHR = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
 
@@ -124,6 +134,18 @@ def test_ordner_zeigt_unterordner_und_eigene_dokumente(
     assert "Haushaltsrede" in bisher and "Antrag Kita" in bisher
 
 
+def test_aenderungsantraege_bleiben_in_ihrem_ordner(
+    org: Any, autorin: Any, ordner: DocumentFolder, unterordner: DocumentFolder, client_for: Any
+) -> None:
+    hauptantrag = _dokument(org, autorin, "Haushaltsrede", folder=ordner)
+    _dokument(org, autorin, "Änderung zur Rede", folder=unterordner, parent_motion=hauptantrag)
+    client = client_for(autorin.user)
+    direkt = client.get(_url("documents", org), {"ordner": ordner.id}).content.decode()
+    assert "Haushaltsrede" in direkt and "Änderung zur Rede" not in direkt
+    mit = client.get(_url("documents", org), {"ordner": ordner.id, "unterordner": "1"}).content.decode()
+    assert "Änderung zur Rede" in mit
+
+
 def test_leerer_ordner_mit_unterordnern_nennt_den_grund(
     org: Any, autorin: Any, ordner: DocumentFolder, unterordner: DocumentFolder, client_for: Any
 ) -> None:
@@ -202,6 +224,18 @@ def test_papierkorb_auswahl_wiederherstellen_und_loeschen(org: Any, autorin: Any
     assert unbekannt.status_code == 400
 
 
+def test_auswahl_ueber_der_grenze_wird_gemeldet(org: Any, autorin: Any, client_for: Any, monkeypatch: Any) -> None:
+    monkeypatch.setattr(ablage_views, "AUSWAHL_GRENZE", 2)
+    dokumente = [_dokument(org, autorin, f"Entwurf {nummer}") for nummer in range(3)]
+    antwort = client_for(autorin.user).post(
+        _url("document_trash_selected", org), {"motion_ids": [str(d.id) for d in dokumente]}, **XHR
+    )
+    daten = antwort.json()
+    assert (daten["done"], daten["skipped"]) == (2, 1)
+    assert "1 Dokument nicht bearbeitet: höchstens 2 auf einmal." in daten["message"]
+    assert Motion.objects.filter(pk__in=[d.pk for d in dokumente], deleted_at__isnull=True).count() == 1
+
+
 # ---------------------------------------------------------------------------
 # Dialog „Teilen“ eines Dokuments
 # ---------------------------------------------------------------------------
@@ -273,6 +307,112 @@ def test_unbekannte_adresse_als_gast_einladen(org: Any, autorin: Any, client_for
     assert MotionShare.objects.filter(motion=dokument, user=neu.user, level="comment").exists()
 
 
+def test_geteiltes_dokument_anderer_einladen_und_selbst_entziehen(
+    org: Any, autorin: Any, make_member: Any, client_for: Any, mailoutbox: Any
+) -> None:
+    verwalterin = make_member(org, VERWALTERIN, email="verwalterin@example.org")
+    dokument = _dokument(org, autorin, "Koalitionspapier", visibility="shared")
+    eigene = MotionShare.objects.create(
+        motion=dokument, scope="user", user=verwalterin.user, level="view", created_by=autorin.user
+    )
+    dialog = _url("document_share_dialog", org, motion_id=dokument.id)
+    client = client_for(verwalterin.user)
+    assert client.get(dialog).status_code == 200
+
+    # Die Einladung gibt nur eigene und organisationsweite Dokumente frei; der Dialog gibt dieses danach frei
+    eingeladen = client.post(
+        dialog, {"aktion": "einladen", "email": "neu@example.org", "level": "view", "allow_download": "1"}
+    )
+    assert 'data-testid="teilen-meldung"' in eingeladen.content.decode()
+    neu = User.objects.mit_email("neu@example.org").get()
+    assert MotionShare.objects.filter(motion=dokument, user=neu).exists()
+
+    # Die eigene Freigabe entziehen: Erfolg, ohne das Dokument noch einmal zu zeigen
+    weg = client.post(dialog, {"aktion": "entziehen", "share": str(eigene.id)})
+    assert weg.status_code == 200
+    inhalt = weg.content.decode()
+    assert 'data-testid="teilen-ohne-zugriff"' in inhalt and "Koalitionspapier" not in inhalt
+    assert json.loads(weg["HX-Trigger"]) == {"freigabe-geaendert": True}
+    assert not MotionShare.objects.filter(pk=eigene.pk).exists()
+
+
+def test_inzwischen_privat_ist_ein_konflikt(
+    org: Any, autorin: Any, kollege: Any, client_for: Any, monkeypatch: Any
+) -> None:
+    dokument = _dokument(org, autorin, "Notizen", visibility="private")
+    # Der Dialog las das Dokument noch als „Bestimmte Personen“, bevor es privat wurde
+    veraltet = Motion.objects.get(pk=dokument.pk)
+    veraltet.visibility = "shared"
+    monkeypatch.setattr(ablage_views.DocumentShareDialogView, "ziel", lambda self: veraltet)
+    antwort = client_for(autorin.user).post(
+        _url("document_share_dialog", org, motion_id=dokument.id),
+        {"aktion": "person", "email": "kollege@example.org", "level": "view"},
+    )
+    inhalt = antwort.content.decode()
+    assert 'data-testid="teilen-fehler"' in inhalt and "inzwischen privat" in inhalt
+    assert not MotionShare.objects.filter(motion=dokument, user=kollege.user).exists()
+
+
+def test_privates_dokument_teilen_nennt_ordnerfreigaben(
+    org: Any, autorin: Any, kollege: Any, gast: Any, ordner: DocumentFolder, client_for: Any
+) -> None:
+    dokument = _dokument(org, autorin, "Notizen", folder=ordner, visibility="private")
+    FolderGuestShare.objects.create(folder=ordner, user=gast.user, level="view", created_by=autorin.user)
+    dialog = _url("document_share_dialog", org, motion_id=dokument.id)
+    client = client_for(autorin.user)
+    gast_name = gast.user.get_display_name()
+    # Der Hinweis zu „Bestimmte Personen“ nennt, wer das Dokument dann über den Ordner sieht
+    assert f"und über Ordner-Freigaben: {gast_name} (Gast)" in client.get(dialog).content.decode()
+
+    # Eine Person hinzufügen stellt das Dokument nicht still auf „geteilt“, sondern fragt nach
+    gefragt = client.post(
+        dialog, {"aktion": "person", "email": "kollege@example.org", "level": "comment", "allow_download": "0"}
+    ).content.decode()
+    assert 'data-testid="teilen-bestaetigen"' in gefragt and f"{gast_name} (Gast)" in gefragt
+    assert '<input type="hidden" name="ordner_bestaetigt" value="1">' in gefragt
+    assert '<input type="hidden" name="allow_download" value="0">' in gefragt
+    dokument.refresh_from_db()
+    assert dokument.visibility == "private"
+    assert not MotionShare.objects.filter(motion=dokument).exists()
+
+    bestaetigt = client.post(
+        dialog,
+        {"aktion": "person", "email": "kollege@example.org", "level": "comment", "ordner_bestaetigt": "1"},
+    )
+    assert 'data-testid="teilen-meldung"' in bestaetigt.content.decode()
+    dokument.refresh_from_db()
+    assert dokument.visibility == "shared"
+    assert MotionShare.objects.get(motion=dokument, user=kollege.user).level == "comment"
+
+
+def test_erneut_eintragen_behaelt_abgeschaltetes_herunterladen(
+    org: Any, autorin: Any, gast: Any, client_for: Any
+) -> None:
+    dokument = _dokument(org, autorin, "Haushaltsrede")
+    freigabe = MotionShare.objects.create(
+        motion=dokument, scope="user", user=gast.user, level="view", allow_download=False, created_by=autorin.user
+    )
+    dialog = _url("document_share_dialog", org, motion_id=dokument.id)
+    client = client_for(autorin.user)
+    # Das Feld geht nur mit, wenn jemand den Schalter bedient hat
+    seite = client.get(dialog).content.decode()
+    assert '<input type="hidden" name="allow_download" value="1" disabled :disabled="!geaendert"' in seite
+    client.post(dialog, {"aktion": "person", "email": "gast@example.org", "level": "edit"})
+    freigabe.refresh_from_db()
+    assert (freigabe.level, freigabe.allow_download) == ("edit", False)
+
+
+def test_ordnerfreigabe_ohne_wirkung_erscheint_nicht(
+    org: Any, autorin: Any, gast: Any, ordner: DocumentFolder, make_member: Any, client_for: Any
+) -> None:
+    dokument = _dokument(org, autorin, "Haushaltsrede", folder=ordner)
+    # Wer Dokumente selbst nicht lesen darf, gibt über den Ordner nichts frei
+    ohne_lesen = make_member(org, ["dashboard.view"])
+    FolderGuestShare.objects.create(folder=ordner, user=gast.user, level="edit", created_by=ohne_lesen.user)
+    seite = client_for(autorin.user).get(_url("document_share_dialog", org, motion_id=dokument.id)).content.decode()
+    assert "über Ordner" not in seite
+
+
 def test_unbekannte_adresse_ohne_einladerecht(org: Any, make_member: Any, client_for: Any) -> None:
     teilerin = make_member(org, ["dashboard.view", "motions.view", "motions.edit", "motions.share"])
     dokument = _dokument(org, teilerin, "Haushaltsrede")
@@ -331,15 +471,19 @@ def test_ordner_verschieben_und_loeschen_mit_rueckweg(
     org: Any, autorin: Any, ordner: DocumentFolder, client_for: Any
 ) -> None:
     client = client_for(autorin.user)
-    ziel = DocumentFolder.objects.create(organization=org, name="Archiv", created_by=autorin)
+    ziel = DocumentFolder.objects.create(organization=org, name="Archiv", created_by=autorin, color="teal")
     hier = f"{_url('documents', org)}?ordner={ordner.id}&q=Rede"
+    # Verschieben sendet nur das Ziel: Name und Farbe bleiben
     verschoben = client.post(
-        _url("document_folder_update", org, folder_id=ziel.id),
-        {"name": "Archiv", "color": "", "parent": str(ordner.id), "next": hier},
+        _url("document_folder_update", org, folder_id=ziel.id), {"parent": str(ordner.id), "next": hier}
     )
     assert verschoben["Location"] == hier
     ziel.refresh_from_db()
-    assert ziel.parent_id == ordner.id
+    assert (ziel.parent_id, ziel.name, ziel.color) == (ordner.id, "Archiv", "teal")
+    # Eine ausdrücklich leere Farbe gilt weiterhin
+    client.post(_url("document_folder_update", org, folder_id=ziel.id), {"name": "Archiv", "color": ""})
+    ziel.refresh_from_db()
+    assert ziel.color == ""
 
     geloescht = client.post(_url("document_folder_delete", org, folder_id=ziel.id), {"next": hier})
     assert geloescht["Location"] == hier

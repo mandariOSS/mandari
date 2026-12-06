@@ -218,13 +218,12 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["motions"] = page_obj
         context["paginator"] = paginator
 
-        # Kinder der Seite laden und gruppiert anhängen
-        amendments = list(
-            visible.filter(parent_motion__in=list(page_obj))
-            .select_related(*related)
-            .prefetch_related(*prefetches)
-            .order_by("-updated_at")
-        )
+        # Kinder der Seite laden und gruppiert anhängen. Im geöffneten Ordner ohne Unterordner (Issue #1820) nur die
+        # Änderungsanträge, die selbst dort liegen; sonst wie bisher alle sichtbaren
+        kinder = visible.filter(parent_motion__in=list(page_obj))
+        if current_folder is not None and not context["mit_unterordnern"]:
+            kinder = kinder.filter(folder=current_folder)
+        amendments = list(kinder.select_related(*related).prefetch_related(*prefetches).order_by("-updated_at"))
         amendments_by_parent = {}
         for amendment in amendments:
             amendments_by_parent.setdefault(amendment.parent_motion_id, []).append(amendment)
@@ -401,10 +400,12 @@ class DocumentFolderUpdateView(WorkViewMixin, View):
         name = request.POST.get("name", "").strip()
         if name:
             inhalt["name"] = name
-        # Ohne Angabe ist die Farbe leer (wie bisher); unbekannte Farben ändern nichts
-        color = request.POST.get("color", "").strip()
-        if color in dict(DocumentFolder.COLOR_CHOICES) or color == "":
-            inhalt["color"] = color
+        # Ohne Feld bleibt die Farbe (Verschieben sendet nur das Ziel, Issue #1820); leer = keine Farbe, unbekannte
+        # Farben ändern nichts
+        if "color" in request.POST:
+            color = request.POST.get("color", "").strip()
+            if color in dict(DocumentFolder.COLOR_CHOICES) or color == "":
+                inhalt["color"] = color
         # Verschieben: "" = Wurzelebene, sonst Ziel-Ordner der Organisation
         if "parent" in request.POST:
             inhalt["parent"] = request.POST.get("parent", "").strip() or None

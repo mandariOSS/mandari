@@ -1,14 +1,15 @@
 {% comment %}
 Person hinzufügen im Dialog „Teilen“ (Issue #1820): Adresse mit Vorschlägen aus Mitgliedern und Gästen, Stufe und
 „Gäste dürfen herunterladen“. Gehört die Adresse zu niemandem der Organisation, bietet der Dialog an, sie als Gast
-einzuladen (einladen, nur mit dem Recht „Gäste einladen“). Das versteckte Feld vor dem Schalter sendet „aus“, der
-Schalter überschreibt es mit „an“. Kontext: dialog_url, vorschlaege, stufen, einladen, erstaufruf, platzhalter
+einzuladen (einladen, nur mit dem Recht „Gäste einladen“). Würde ein privates Dokument dadurch über Ordner-Freigaben
+auch für andere sichtbar, fragt er vorher nach (bestaetigen). Kontext: dialog_url, vorschlaege, stufen, einladen,
+bestaetigen, erstaufruf, platzhalter
 {% endcomment %}
 <c-form.reihe hx-post="{{ dialog_url }}" hx-target="#teilen-inhalt" hx-swap="innerHTML" class="mt-4" data-testid="teilen-hinzufuegen">
     {% csrf_token %}
     <input type="hidden" name="aktion" value="person">
     <c-form.field type="email" name="email" id="teilen-adresse" label="Person hinzufügen" vorschlaege="teilen-vorschlaege" autocomplete="off"
-                  autofocus="{% if erstaufruf %}1{% endif %}" placeholder="{{ platzhalter|default:'E-Mail-Adresse' }}" value="{{ einladen.email|default:'' }}"
+                  autofocus="{% if erstaufruf %}1{% endif %}" placeholder="{{ platzhalter|default:'E-Mail-Adresse' }}" value="{% firstof einladen.email bestaetigen.email %}"
                   dicht class="flex-1 min-w-0 basis-48" />
     <c-form.select name="level" id="teilen-stufe" label="Stufe" label_versteckt dicht class="w-40">
         {% for wert, bezeichnung in stufen %}<option value="{{ wert }}"{% if einladen.level == wert %} selected{% endif %}>{{ bezeichnung }}</option>{% endfor %}
@@ -17,10 +18,26 @@ Schalter überschreibt es mit „an“. Kontext: dialog_url, vorschlaege, stufen
     <datalist id="teilen-vorschlaege">
         {% for person in vorschlaege %}<option value="{{ person.email }}">{{ person.name }}{% if person.gast %} (Gast){% endif %}</option>{% endfor %}
     </datalist>
-    {# Das versteckte Feld sendet „aus“, der Schalter danach überschreibt es mit „an“; w-full setzt ihn in eine eigene Zeile #}
-    <input type="hidden" name="allow_download" value="0">
-    <c-form.checkbox name="allow_download" id="teilen-herunterladen" value="1" checked="{% if not einladen or einladen.allow_download %}1{% endif %}" label="Gäste dürfen herunterladen (PDF, Word, Anhänge)" class="w-full" />
+    {# Das versteckte Feld geht nur mit, wenn jemand den Schalter bedient hat (teilenHerunterladen): Wer eine Person nur mit neuer Stufe erneut einträgt, schaltet ein abgeschaltetes Herunterladen nicht wieder an; w-full setzt ihn in eine eigene Zeile #}
+    <div x-data="teilenHerunterladen" data-wert="{% if einladen and not einladen.allow_download %}0{% else %}1{% endif %}" data-geaendert="{% if einladen %}1{% endif %}" class="w-full">
+        <input type="hidden" name="allow_download" value="1" disabled :disabled="!geaendert" :value="wert">
+        <c-form.checkbox id="teilen-herunterladen" checked="{% if not einladen or einladen.allow_download %}1{% endif %}" label="Gäste dürfen herunterladen (PDF, Word, Anhänge)" @change="umschalten" />
+    </div>
 </c-form.reihe>
+{% if bestaetigen %}
+<div role="alert" class="mt-3 rounded-md bg-band-grau px-3 py-2.5 text-sm" data-testid="teilen-bestaetigen">
+    <p class="text-gray-800 dark:text-gray-200">Das Dokument ist privat. Geben Sie es für {{ bestaetigen.email }} frei, sehen es über Ordner-Freigaben auch: {{ bestaetigen.zusaetzlich|join:", " }}.</p>
+    <form hx-post="{{ dialog_url }}" hx-target="#teilen-inhalt" hx-swap="innerHTML" class="mt-2 flex flex-wrap items-center gap-2">
+        {% csrf_token %}
+        <input type="hidden" name="aktion" value="person">
+        <input type="hidden" name="email" value="{{ bestaetigen.email }}">
+        <input type="hidden" name="level" value="{{ bestaetigen.level }}">
+        {% if bestaetigen.allow_download %}<input type="hidden" name="allow_download" value="{{ bestaetigen.allow_download }}">{% endif %}
+        <input type="hidden" name="ordner_bestaetigt" value="1">
+        <c-ui.button type="submit" size="sm" variant="secondary">Trotzdem freigeben</c-ui.button>
+    </form>
+</div>
+{% endif %}
 {% if einladen %}
 <div role="alert" class="mt-3 rounded-md bg-band-grau px-3 py-2.5 text-sm" data-testid="teilen-einladen">
     <p class="text-gray-800 dark:text-gray-200">„{{ einladen.email }}“ gehört noch nicht zu {{ organization.name }}. Als Gast eingeladen, sieht die Person nur, was für sie freigegeben ist.</p>

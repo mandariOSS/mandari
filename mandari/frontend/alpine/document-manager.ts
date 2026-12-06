@@ -231,7 +231,9 @@ function hier(): string {
   return url.pathname + url.search
 }
 
+/** Ein Feld, das Entf und Escape selbst braucht; Kästchen und Optionsfelder nicht (sonst greift Entf nach dem Ankreuzen nie) */
 function istEingabe(ziel: EventTarget | null): boolean {
+  if (ziel instanceof HTMLInputElement && (ziel.type === 'checkbox' || ziel.type === 'radio')) return false
   return ziel instanceof HTMLElement && (ziel.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ziel.tagName))
 }
 
@@ -255,6 +257,8 @@ export const documentManager = defineComponent(() => {
   const baum = new Ordnerbaum(config.folders ?? [])
   const seite = config.documents ?? []
   let gezogen: Gezogen | null = null
+  // Zähler der Anfragen an den Dialog „Teilen“: Nur die zuletzt angeforderte Antwort füllt ihn (teilenOeffnen)
+  let teilenAnfrage = 0
 
   return {
     viewMode: 'list' as ViewMode,
@@ -445,12 +449,15 @@ export const documentManager = defineComponent(() => {
     },
 
     ordnerLoeschen(id: string, name: string, parentName: string): void {
+      // Solange die Rückfrage offen ist, gehören Entf und Escape ihr (taste), nicht der Auswahl
+      this.fragt = true
       void confirmAction({
         title: 'Ordner löschen',
         message: `„${name}“ wird gelöscht. Dokumente und Unterordner darin wandern nach „${parentName}“.`,
         confirmText: 'Ordner löschen',
         variant: 'danger',
       }).then((ok) => {
+        this.fragt = false
         if (!ok) return
         // Den geöffneten Ordner gibt es danach nicht mehr: dann führt die Antwort in den übergeordneten
         const zurueck = config.currentFolderId === id ? '' : hier()
@@ -512,16 +519,13 @@ export const documentManager = defineComponent(() => {
       else this.moveDocuments(ids, ziel)
     },
 
-    /** Ordner unter ein anderes Ziel hängen (Befehl work.folder.update mit Name und Farbe wie bisher). */
+    /**
+     * Ordner unter ein anderes Ziel hängen (Befehl work.folder.update). Nur das Ziel: Name und Farbe bleiben, wie sie
+     * gespeichert sind, auch wenn jemand sie nach dem Laden der Liste geändert hat.
+     */
     ordnerVerschieben(id: string, ziel: string): void {
-      const ordner = baum.get(id)
-      if (!ordner) return
-      absenden(config.urls.folderUpdate.replace(FOLDER_PLACEHOLDER, id), {
-        name: ordner.name,
-        color: ordner.color,
-        parent: ziel,
-        next: hier(),
-      })
+      if (!baum.get(id)) return
+      absenden(config.urls.folderUpdate.replace(FOLDER_PLACEHOLDER, id), { parent: ziel, next: hier() })
     },
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -610,15 +614,21 @@ export const documentManager = defineComponent(() => {
     teilenOeffnen(url: string): void {
       const inhalt = document.getElementById('teilen-inhalt')
       if (!inhalt) return
+      // Wer schnell nacheinander zwei Einträge teilt, bekommt den zweiten: Ältere Antworten und Fehler zählen nicht
+      teilenAnfrage += 1
+      const anfrage = teilenAnfrage
       fetch(url, { headers: { 'HX-Request': 'true' }, credentials: 'same-origin' })
         .then((antwort) => (antwort.ok ? antwort.text() : Promise.reject(new Error(String(antwort.status)))))
         .then((html) => {
+          if (anfrage !== teilenAnfrage) return
           inhalt.innerHTML = html
           window.htmx.process(inhalt)
           this.teilen = { offen: true, geaendert: false }
           this.$nextTick(() => inhalt.querySelector<HTMLElement>('[autofocus]')?.focus())
         })
-        .catch(() => showToast('Die Freigaben konnten nicht geladen werden.', 'error'))
+        .catch(() => {
+          if (anfrage === teilenAnfrage) showToast('Die Freigaben konnten nicht geladen werden.', 'error')
+        })
     },
 
     /** Schließen; nach einer Änderung lädt die Liste neu, damit Sichtbarkeit und Symbole stimmen. */
@@ -712,6 +722,28 @@ export const papierkorbAuswahl = defineComponent(() => ({
  * Issue #582): Das Feld geht nur mit, wenn jemand den Schalter bedient hat; beim Öffnen des Dialogs steht er wieder
  * auf „an“ und unberührt. Vorher Inline-Objekt mit Pfeilfunktion im `x-init` (CSP-Build, #172).
  */
+/**
+ * „Gäste dürfen herunterladen“ im Dialog „Teilen“ (Issue #1820): Das versteckte Feld geht nur mit, wenn jemand den
+ * Schalter bedient hat (``freigaben.download_update``). Wer eine Person nur mit neuer Stufe erneut einträgt, schaltet
+ * ein abgeschaltetes Herunterladen so nicht wieder an. ``data-wert`` und ``data-geaendert`` übernehmen die Wahl, wenn
+ * der Dialog nach einer Rückfrage neu zeichnet.
+ */
+export const teilenHerunterladen = defineComponent(() => ({
+  wert: '1',
+  geaendert: false,
+
+  init() {
+    this.wert = this.$el.dataset.wert === '0' ? '0' : '1'
+    this.geaendert = this.$el.dataset.geaendert === '1'
+  },
+
+  umschalten(event: Event): void {
+    if (!(event.target instanceof HTMLInputElement)) return
+    this.wert = event.target.checked ? '1' : '0'
+    this.geaendert = true
+  },
+}))
+
 export const freigabeHerunterladen = defineComponent(() => ({
   herunterladen: true,
   herunterladenGeaendert: false,

@@ -4,7 +4,7 @@ andere Organisationen). Oben Person hinzufügen, darunter wer Zugriff hat (Betei
 Ordner), der allgemeine Zugriff (privat, bestimmte Personen, ganze Organisation) und die Freigaben an andere
 Organisationen. Gäste sind gekennzeichnet und erhalten nur Einzelfreigaben. Jede Aktion geht an DocumentShareDialogView
 (aktion) und zeichnet diesen Inhalt neu. Kontext: siehe ablage.dokument_freigaben und DocumentShareDialogView.angaben,
-dazu meldung, fehler, einladen, erstaufruf.
+dazu meldung, fehler, einladen, bestaetigen, erstaufruf.
 {% endcomment %}
 <div class="p-5" data-testid="teilen-dokument">
     {% include "work/motions/neu/teilen/_kopf.html" with titel="„"|add:motion.title|add:"“ teilen" %}
@@ -36,7 +36,7 @@ dazu meldung, fehler, einladen, erstaufruf.
             <legend class="text-sm font-semibold text-gray-900 dark:text-white">Allgemeiner Zugriff</legend>
             <div class="mt-2 space-y-2">
                 <c-form.radio name="visibility" value="private" id="zugriff-privat" modell="zugriff" label="Privat" hinweis="Nur Autor:in, Federführung und Mitarbeit. Freigaben an andere Organisationen enden." />
-                <c-form.radio name="visibility" value="shared" id="zugriff-geteilt" modell="zugriff" label="Bestimmte Personen" hinweis="Dazu alle, für die Sie das Dokument oben freigeben." />
+                <c-form.radio name="visibility" value="shared" id="zugriff-geteilt" modell="zugriff" label="Bestimmte Personen" hinweis="Dazu alle, für die Sie das Dokument oben freigeben{% if beim_teilen %}, und über Ordner-Freigaben: {{ beim_teilen|join:', ' }}{% endif %}." />
                 <c-form.radio name="visibility" value="organization" id="zugriff-organisation" modell="zugriff" label="Ganze Organisation" hinweis="Alle Mitglieder von {{ organization.name }}. Gäste nur mit eigener Freigabe." />
             </div>
         </fieldset>

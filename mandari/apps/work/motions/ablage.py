@@ -14,11 +14,12 @@ Ordner wie in einem Cloud-Speicher
 
 from __future__ import annotations
 
+import copy
 from typing import Any, Final, cast
 
 from django.http import QueryDict
 
-from .models import DocumentFolder, FolderGuestShare, Motion, MotionShare
+from .models import DocumentFolder, FolderGuestShare, Motion, MotionShare, OrganizationShare
 
 #: Parameter der Dokumentenliste, mit denen ein geöffneter Ordner auch seine Unterordner durchsucht
 FILTER_PARAMETER: Final = ("q", "status", "type", "thema", "verantwortlich", "mine")
@@ -124,6 +125,14 @@ def dokumentfreigabe(motion: Motion, kennungen: list[str]) -> MotionShare | None
     return MotionShare.objects.filter(pk__in=kennungen, motion=motion, scope="user").select_related("user").first()
 
 
+def persoenlich_freigegeben(motion: Motion, adresse: str) -> bool:
+    """Hat die Person mit dieser Adresse eine persönliche Freigabe des Dokuments? (Adressen sind verschlüsselt.)"""
+    from django.contrib.auth import get_user_model
+
+    konten = cast(Any, get_user_model()).objects.mit_email(adresse)
+    return MotionShare.objects.filter(motion=motion, scope="user", user__in=konten).exists()
+
+
 def ordnerfreigabe(folder: DocumentFolder, kennungen: list[str]) -> FolderGuestShare | None:
     """Freigabe an einen Gast genau dieses Ordners (nicht eines übergeordneten); sonst ``None``."""
     return FolderGuestShare.objects.filter(pk__in=kennungen, folder=folder).select_related("user").first()
@@ -196,30 +205,66 @@ def dokument_freigaben(motion: Motion, membership: Any) -> dict[str, Any]:
         if beteiligt.pk not in (motion.author_id, motion.responsible_id):
             beteiligte.append({"name": beteiligt.user.get_display_name(), "rolle": "Mitarbeit"})
 
-    ueber_ordner = []
-    if motion.folder is not None:
-        ordner = [motion.folder, *motion.folder.iter_ancestors()]
-        for share in FolderGuestShare.objects.filter(folder__in=ordner).select_related("user", "folder", "created_by"):
-            if motion._folder_share_applies(share.created_by_id):
-                ueber_ordner.append(
-                    {
-                        "name": share.user.get_display_name(),
-                        "ordner": share.folder.name,
-                        "stufe": share.get_level_display(),
-                    }
-                )
-
     gast_freigaben = [person for person in personen if person["gast"]]
     return {
         "personen": personen,
         "beteiligte": beteiligte,
-        "ueber_ordner": ueber_ordner,
+        "ueber_ordner": _gaeste_ueber_ordner(motion),
         "gast_freigaben": gast_freigaben,
         "organisationen": organisationsfreigaben.ausgehende(motion.organization, motion=motion),
         "vorschlaege": vorschlaege(motion.organization),
         "stufen": STUFEN,
         "darf_einladen": membership.has_permission("guests.invite"),
     }
+
+
+def _gaeste_ueber_ordner(motion: Motion) -> list[dict[str, str]]:
+    """
+    Gäste über Ordner-Freigaben mit ihrer wirksamen Stufe wie in Motion._guest_shares: Eine Freigabe, die das Dokument
+    nicht erfasst oder an ihm nichts gibt (die freigebende Person sieht es selbst nicht), fehlt hier.
+    """
+    if motion.folder is None:
+        return []
+    gaeste = []
+    ordner = [motion.folder, *motion.folder.iter_ancestors()]
+    for share in FolderGuestShare.objects.filter(folder__in=ordner).select_related("user", "folder"):
+        if not motion._folder_share_applies(share.created_by_id):
+            continue
+        stufe = motion._folder_share_level(share.level, share.created_by_id)
+        if stufe != "none":
+            gaeste.append(
+                {
+                    "name": share.user.get_display_name(),
+                    "ordner": share.folder.name,
+                    "stufe": STUFE_TEXT.get(stufe, stufe),
+                }
+            )
+    return gaeste
+
+
+def sichtbar_beim_teilen(motion: Motion) -> list[str]:
+    """
+    Wer ein privates Dokument über Ordner-Freigaben zusätzlich sieht, sobald es auf „Bestimmte Personen“ wechselt:
+    Ordner-Freigaben der Autor:in an Gäste und andere Organisationen gelten auch für ihre geteilten Dokumente
+    (``Motion._folder_share_applies``). Leer, wenn das Dokument nicht privat ist; dann zeigt der Dialog sie schon.
+    """
+    if motion.visibility != "private" or motion.folder is None:
+        return []
+    geteilt = copy.copy(motion)
+    geteilt.visibility = "shared"
+    namen = [f"{gast['name']} (Gast)" for gast in _gaeste_ueber_ordner(geteilt)]
+    ordner = [motion.folder_id, *(vorfahr.id for vorfahr in motion.folder.iter_ancestors())]
+    organisationen = (
+        OrganizationShare.objects.active()
+        .filter(organization_id=motion.organization_id, motion__isnull=True, folder_id__in=ordner)
+        .select_related("created_by", "recipient", "person__user", "koalition")
+    )
+    for share in organisationen:
+        freigebend = share.created_by.user_id if share.created_by else None
+        # Wie Motion._external_shares: erfasst und mit wirksamer Stufe
+        if geteilt._folder_share_applies(freigebend) and geteilt._folder_share_level(share.level, freigebend) != "none":
+            namen.append(share.empfaenger_name)
+    return sorted(set(namen))
 
 
 def ordner_freigaben(folder: DocumentFolder, membership: Any) -> dict[str, Any]:

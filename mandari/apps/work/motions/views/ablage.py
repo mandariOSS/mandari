@@ -37,6 +37,9 @@ AUSWAHL_GRENZE: Final = 500
 #: Ereignis nach einer gelungenen Änderung im Dialog „Teilen“ (die Liste lädt beim Schließen neu)
 GEAENDERT: Final = "freigabe-geaendert"
 
+#: Das Dokument wurde gleichzeitig privat: Der Befehl gibt dann niemanden frei, die Aktion bleibt ohne Wirkung
+INZWISCHEN_PRIVAT: Final = "Das Dokument ist inzwischen privat. Wählen Sie „Bestimmte Personen“, um es freizugeben."
+
 
 def _dokumente(anzahl: int) -> str:
     return "1 Dokument" if anzahl == 1 else f"{anzahl} Dokumente"
@@ -50,6 +53,19 @@ def _rueckmeldung(erledigt: int, abgelehnt: int, *, getan: str, verboten: str) -
     if abgelehnt:
         teile.append(f"{_dokumente(abgelehnt)} {'darf' if abgelehnt == 1 else 'dürfen'} Sie nicht {verboten}.")
     return " ".join(teile) or "Keine Dokumente ausgewählt."
+
+
+def _auswahl(request: Any) -> tuple[list[str], int]:
+    """Ausgewählte Dokumente bis zur Grenze und wie viele darüber hinaus unbearbeitet bleiben."""
+    alle = kennungen(request.POST.getlist("motion_ids"))
+    return alle[:AUSWAHL_GRENZE], max(len(alle) - AUSWAHL_GRENZE, 0)
+
+
+def _ueberhang(satz: str, uebrig: int) -> str:
+    """Rückmeldung um die Dokumente über der Grenze ergänzen (sie bleiben, wo sie sind)."""
+    if not uebrig:
+        return satz
+    return f"{satz} {_dokumente(uebrig)} nicht bearbeitet: höchstens {AUSWAHL_GRENZE} auf einmal."
 
 
 def _je_dokument(request: Any, befehl: str, ids: list[str]) -> tuple[int, int]:
@@ -73,11 +89,12 @@ class _Ablage(WorkViewMixin, View):
         return cast(Membership, self.membership)
 
 
-def _antwort(request: Any, satz: str, erledigt: int, abgelehnt: int, ziel: str) -> HttpResponse:
+def _antwort(request: Any, satz: str, erledigt: int, abgelehnt: int, ziel: str, uebrig: int = 0) -> HttpResponse:
     """Meldung für die nächste Seite; per Fetch als JSON (die Liste lädt danach neu), sonst Weiterleitung."""
-    (messages.success if erledigt else messages.error)(request, satz)
+    satz = _ueberhang(satz, uebrig)
+    (messages.success if erledigt and not uebrig else messages.error)(request, satz)
     if request.headers.get("X-Requested-With") == "XMLHttpRequest":
-        return JsonResponse({"done": erledigt, "denied": abgelehnt, "message": satz})
+        return JsonResponse({"done": erledigt, "denied": abgelehnt, "skipped": uebrig, "message": satz})
     return redirect(ziel)
 
 
@@ -87,11 +104,11 @@ class MotionTrashSelectionView(_Ablage):
     permission_required = "motions.view"
 
     def post(self, request: Any, *args: Any, **kwargs: Any) -> HttpResponse:
-        ids = kennungen(request.POST.getlist("motion_ids"))[:AUSWAHL_GRENZE]
+        ids, uebrig = _auswahl(request)
         erledigt, abgelehnt = _je_dokument(request, antraege.IN_DEN_PAPIERKORB, ids)
         satz = _rueckmeldung(erledigt, abgelehnt, getan="in den Papierkorb gelegt", verboten="löschen")
         liste = reverse("work:documents", kwargs={"org_slug": self.org.slug})
-        return _antwort(request, satz, erledigt, abgelehnt, liste)
+        return _antwort(request, satz, erledigt, abgelehnt, liste, uebrig)
 
 
 class TrashSelectionView(_Ablage):
@@ -109,11 +126,11 @@ class TrashSelectionView(_Ablage):
         if aktion is None:
             return JsonResponse({"error": "Unbekannte Aktion."}, status=400)
         befehl, getan, verboten = aktion
-        ids = kennungen(request.POST.getlist("motion_ids"))[:AUSWAHL_GRENZE]
+        ids, uebrig = _auswahl(request)
         erledigt, abgelehnt = _je_dokument(request, befehl, ids)
         satz = _rueckmeldung(erledigt, abgelehnt, getan=getan, verboten=verboten)
         papierkorb = reverse("work:document_trash", kwargs={"org_slug": self.org.slug})
-        return _antwort(request, satz, erledigt, abgelehnt, papierkorb)
+        return _antwort(request, satz, erledigt, abgelehnt, papierkorb, uebrig)
 
 
 # =============================================================================
@@ -129,6 +146,11 @@ def _adresse(freigabe: MotionShare | FolderGuestShare) -> str:
 def _stufe(post: Any) -> str:
     stufe = post.get("level", "view")
     return stufe if stufe in dict(ablage.STUFEN) else "view"
+
+
+def _download(post: Any) -> dict[str, str]:
+    """„Herunterladen“ zum Weitergeben in einer Rückfrage: nur, wenn es mitkam (``freigaben.download_update``)."""
+    return {"allow_download": "1" if freigaben.download_choice(post) else "0"} if "allow_download" in post else {}
 
 
 class _TeilenDialog(_Ablage):
@@ -172,12 +194,32 @@ class _TeilenDialog(_Ablage):
         if methode is None:
             return self.zeichnen(ziel, fehler="Unbekannte Aktion.")
         zusatz = methode(ziel, request.POST)
-        if not zusatz.get("fehler") and not zusatz.get("einladen"):
-            ziel = self.ziel()
+        if not zusatz.get("einladen"):
+            # Neu lesen, auch nach einem Fehler (eine gleichzeitige Änderung soll der Dialog zeigen)
+            try:
+                ziel = self.ziel()
+            except (Http404, PermissionDenied):
+                return self.ohne_zugriff(zusatz)
         return self.zeichnen(ziel, **zusatz)
+
+    def ohne_zugriff(self, zusatz: dict[str, Any]) -> HttpResponse:
+        """
+        Die Aktion nahm der Person selbst den Zugriff (etwa die eigene Freigabe entzogen): Rückmeldung ohne Angaben zum
+        Dokument oder Ordner; die Liste lädt beim Schließen neu.
+        """
+        kontext = {"titel": "Teilen", "meldung": zusatz.get("meldung", ""), "fehler": zusatz.get("fehler", "")}
+        antwort = render(self.request, "work/motions/neu/teilen/_ohne_zugriff.html", kontext)
+        antwort["HX-Trigger"] = json.dumps({GEAENDERT: True})
+        return antwort
 
     def ergebnis(self, ergebnis: Any, meldung: str) -> dict[str, Any]:
         return {"meldung": meldung} if ergebnis.ok else {"fehler": ergebnis.meldung}
+
+    def freigabe_ergebnis(self, ergebnis: Any, meldung: str) -> dict[str, Any]:
+        """Wie ``ergebnis``; quittiert der Befehl ein privates Dokument, hat er niemanden freigegeben (Konflikt)."""
+        if ergebnis.ok and ergebnis.quittung.data.get("visibility") == "private":
+            return {"fehler": INZWISCHEN_PRIVAT}
+        return self.ergebnis(ergebnis, meldung)
 
     def person_oder_einladung(self, ergebnis: Any, post: Any, meldung: str) -> dict[str, Any]:
         """Adresse ohne Mitglied oder Gast: Wer Gäste einladen darf, bekommt das Angebot, sonst die Meldung."""
@@ -193,7 +235,7 @@ class _TeilenDialog(_Ablage):
                     }
                 }
             return {"fehler": f"„{adresse}“ ist kein Mitglied und kein Gast dieser Organisation."}
-        return self.ergebnis(ergebnis, meldung)
+        return self.freigabe_ergebnis(ergebnis, meldung)
 
     def einladen(self, inhalt: dict[str, Any], post: Any) -> dict[str, Any]:
         adresse = post.get("email", "").strip().lower()
@@ -238,6 +280,8 @@ class DocumentShareDialogView(_TeilenDialog):
             "organisationen_url": reverse("work:document_organisationen", kwargs={**org, "motion_id": motion.id}),
             # An privaten Dokumenten gibt der Befehl niemanden frei: Stufen stehen dort als Text
             "stufe_aendern": motion.visibility != "private",
+            # Wer das private Dokument mit „Bestimmte Personen“ über Ordner-Freigaben zusätzlich sieht
+            "beim_teilen": ablage.sichtbar_beim_teilen(motion),
             **ablage.dokument_freigaben(motion, self.member),
         }
 
@@ -262,8 +306,19 @@ class DocumentShareDialogView(_TeilenDialog):
         if not adresse:
             return {"fehler": "Bitte geben Sie eine E-Mail-Adresse ein."}
         inhalt: dict[str, Any] = {"document": str(motion.id), "email": adresse, "level": _stufe(post)}
-        # Ein privates Dokument wird für die Person „geteilt“; sonst bleibt die Sichtbarkeit, wie sie ist
+        # Ein privates Dokument wird für die Person „geteilt“; sonst bleibt die Sichtbarkeit, wie sie ist. Gelten dann
+        # Ordner-Freigaben der Autor:in an Gäste oder andere Organisationen, fragt der Dialog vorher nach
         if motion.visibility == "private":
+            zusaetzlich = ablage.sichtbar_beim_teilen(motion)
+            if zusaetzlich and post.get("ordner_bestaetigt") != "1":
+                return {
+                    "bestaetigen": {
+                        "email": adresse,
+                        "level": _stufe(post),
+                        "zusaetzlich": zusaetzlich,
+                        **_download(post),
+                    }
+                }
             inhalt["visibility"] = "shared"
         inhalt |= freigaben.download_update(post)
         ergebnis = ausfuehren(self.request, antrag_freigaben.TEILEN, inhalt)
@@ -276,7 +331,7 @@ class DocumentShareDialogView(_TeilenDialog):
             return {"fehler": "Wählen Sie zuerst „Bestimmte Personen“, um Stufen zu ändern."}
         inhalt = {"document": str(motion.id), "email": _adresse(freigabe), "level": _stufe(post)}
         ergebnis = ausfuehren(self.request, antrag_freigaben.TEILEN, inhalt)
-        return self.ergebnis(ergebnis, "Stufe geändert.")
+        return self.freigabe_ergebnis(ergebnis, "Stufe geändert.")
 
     def herunterladen(self, motion: Motion, post: Any) -> dict[str, Any]:
         freigabe = self._freigabe(motion, post)
@@ -291,7 +346,21 @@ class DocumentShareDialogView(_TeilenDialog):
         return self.ergebnis(ergebnis, "Freigabe entzogen.")
 
     def gast_einladen(self, motion: Motion, post: Any) -> dict[str, Any]:
-        return self.einladen({"documents": [str(motion.id)]}, post)
+        rueckmeldung = self.einladen({"documents": [str(motion.id)]}, post)
+        adresse = post.get("email", "").strip().lower()
+        if rueckmeldung.get("fehler") or ablage.persoenlich_freigegeben(motion, adresse):
+            return rueckmeldung
+        # Die Einladung gibt nur eigene und organisationsweite Dokumente frei; ein geteiltes Dokument anderer gibt die
+        # Freigabe dieses Dialogs frei (dieselbe Prüfung wie für jede Person), erst danach meldet der Dialog Erfolg
+        freigabe = self.person(motion, post)
+        if freigabe.get("bestaetigen"):
+            return rueckmeldung | freigabe
+        if freigabe.get("fehler") or freigabe.get("einladen"):
+            grund = freigabe.get("fehler", "")
+            return {
+                "fehler": f"{adresse} ist als Gast eingeladen, das Dokument ließ sich aber nicht freigeben. {grund}"
+            }
+        return rueckmeldung
 
 
 class FolderShareDialogView(_TeilenDialog):
