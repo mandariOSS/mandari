@@ -439,7 +439,7 @@ def test_unlesbare_adresse_wiederholt_den_auftrag_statt_still_auszulassen(
     abo, _ = decision_tracking.abo_eintragen(beschluss, "abo@example.org")
     decision_tracking.abo_bestaetigen(abo)
     wartend, _ = decision_tracking.abo_eintragen(beschluss, "wartend@example.org")
-    kennungen = list(DecisionSubscription.objects.values_list("personenschluessel", flat=True))
+    kennungen = [k for k in DecisionSubscription.objects.values_list("personenschluessel", flat=True) if k is not None]
     Personenschluessel.objects.filter(pk__in=kennungen).delete()
     dienst.cache_leeren()
     mail.outbox.clear()
