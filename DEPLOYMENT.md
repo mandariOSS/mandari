@@ -1556,6 +1556,32 @@ bits, DROP COLUMN vektor` und `DROP EXTENSION vector` entfernt sind.
 Dump); nach einer Wiederherstellung Schritt 4. Der Backup-Stack braucht dann dasselbe Image wie die Datenbank
 (`BACKUP_POSTGRES_IMAGE` in `deploy/backup/.env`), sonst scheitert der Wiederherstellungstest an der Erweiterung.
 
+### Standardtexte je Kommune (Issue #1824)
+
+Vorlagen einer Stadt folgen festen Formularen („Beschlussvorschlag“, „Auskunft erteilt“, „Relevanz für
+Querschnittsthemen: Demographie, Gleichstellung, Inklusion, Klimaschutz, Migration“, die Unterschrift des
+Oberbürgermeisters). Diese Zeilen machen jedes Dokument zum Treffer für „Klimaschutz“ oder den Namen des
+Oberbürgermeisters. Für eine Kommune gelernt, fallen sie vor dem Suchindex (Volltext, Vorschau des Vorgangs), den
+Abschnitten der Vektorsuche und den Fundstellen der KI-Recherche aus dem Text, in der Anwendung wie im Ingestor
+(`mandari_dokumente.standardtexte`, Tabelle `suche_standardtext`). Ohne gelernte Zeilen bleibt alles wie bisher.
+
+```bash
+# Erst ansehen, was gelernt würde (neueste 5000 Dokumente, Zeilen in ≥ 3 % und ≥ 30 Dokumenten)
+docker compose run --rm web python manage.py standardtexte lernen --kommune <BODY-UUID> --trocken
+# Speichern, danach den Index der Kommune neu aufbauen
+docker compose run --rm web python manage.py standardtexte lernen --kommune <BODY-UUID>
+docker compose run --rm web python manage.py reindex_elasticsearch --body <BODY-UUID>
+docker compose run --rm web python manage.py vektorindex aufbauen --kommune <BODY-UUID>   # nur mit Vektorsuche
+# Übersicht und Rücknahme (danach ebenfalls neu aufbauen)
+docker compose run --rm web python manage.py standardtexte zeigen [--kommune <BODY-UUID>]
+docker compose run --rm web python manage.py standardtexte vergessen --kommune <BODY-UUID>
+```
+
+Zeilen, die eine Fraktion, Partei oder Gruppe nennen, werden nie gelernt: Wer einen Antrag stellt, bleibt
+auffindbar. Laufende Prozesse laden die Zeilen einer Kommune spätestens nach fünf Minuten neu. Prüfung an 1.496
+Münster-Dokumenten: 70 Zeilen, 1,9 % des Texts; „Klimaschutz“ trifft 103 statt 206 Dokumente, „Beschlussvorschlag“
+62 statt 484, Fachbegriffe wie „Radverkehr“ oder „Kita“ unverändert.
+
 ### Benachrichtigungen als Abonnement
 
 Benachrichtigungen entstehen künftig aus Ereignissen der Datendrehscheibe statt in der Anfrage
