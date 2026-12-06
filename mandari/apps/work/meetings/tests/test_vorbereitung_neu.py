@@ -300,4 +300,4 @@ def test_teleprompter_ohne_inline_skript(org: Any, sitzung: OParlMeeting, make_m
 
     assert response.status_code == 200
     assert 'x-data="teleprompter"' in html
-    assert re.findall(r"<script(?![^>]*\bsrc=)[^>]*>", html) == []
+    assert re.findall(r"<script(?![^>]*\bsrc=)[^>]*>", html, re.IGNORECASE) == []
