@@ -395,7 +395,16 @@ rueckfall_pruefen_oder_abbrechen() {
     local laufend ziel
     laufend=$(get_env_var IMAGE_TAG latest)
     ziel=$(vorheriger_tag)
-    docker compose stop mandari >> "$UPDATE_LOG" 2>&1 || true
+    if ! docker compose stop mandari >> "$UPDATE_LOG" 2>&1; then
+        # Läuft mandari weiter, könnten zwischen Prüfung und Rückfall noch Daten entstehen, die das Ziel falsch läse:
+        # dann nur zurück, wenn das Ziel jede eingespielte Migration kennt (dann gibt es nichts, was es falsch läse)
+        warn "mandari ließ sich nicht anhalten: Rückfall nur, wenn $ziel jede eingespielte Migration kennt"
+        if ziel_kennt_alle_migrationen "$ziel"; then
+            return 0
+        fi
+        docker compose up -d --no-deps mandari >> "$UPDATE_LOG" 2>&1 || true
+        error "Rückfall auf $ziel gesperrt: mandari ließ sich nicht anhalten, und $ziel kennt nicht alle eingespielten Migrationen (Log: $UPDATE_LOG). $laufend läuft weiter. Bewusst trotzdem: RUECKFALL_TROTZDEM=1 ./update.sh --rollback"
+    fi
     if rueckfall_erlaubt "$laufend" "$ziel"; then
         return 0
     fi
