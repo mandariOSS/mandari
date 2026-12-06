@@ -75,6 +75,7 @@ from .models import (
 )
 from .services import application_feedback, invitation_response_service, invitation_service
 from .services.application_service import ApplicationService, attachment_accepted
+from .visibility import SICHTBARKEITSFELD
 
 TOKEN_STATUS: Final = "session.api_token.status"
 TOKEN_LOOKUP: Final = "session.api_token.lookup"
@@ -339,9 +340,9 @@ def paper_references(abfrage: Abfrage) -> dict[str, Any]:
         tenant_id=F("source_application__tenant_id"),
     )
     # Nur die Felder der Regel: Sachverhalt und Beschlusstext sind verschlüsselt und werden hier nicht gebraucht
-    papers = papers.only("id", "source_application_id", "reference", "is_public", "status", "created_at").order_by(
-        "source_application_id", "created_at"
-    )
+    papers = papers.only(
+        "id", "source_application_id", "reference", SICHTBARKEITSFELD, "status", "created_at"
+    ).order_by("source_application_id", "created_at")
     references: dict[str, str] = {}
     for paper in papers:
         # Nur die erste Vorlage je Antrag; ihre Nummer nur, wenn sie veröffentlicht ist (wie im Rückmeldestand)
