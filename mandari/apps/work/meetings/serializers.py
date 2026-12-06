@@ -66,6 +66,10 @@ def e2e_angaben(eintrag: Any, art: str, ort: Any) -> dict[str, Any] | None:
     """
     Verschlüsselter Beitrag für den Browser (Issue #1697): Ereignis im Matrix-Format, Art, Stelle und Autor. Die
     Oberfläche prüft gegen die Stelle, an der sie den Beitrag zeigt, nicht gegen diese Angabe.
+
+    ``umgehaengt``: Der Beitrag hängt nach einer Neuveröffentlichung im RIS an einem Nachfolger, verschlüsselt war er an
+    ``von`` (``e2e_ort``). Der Browser zeigt ihn nur, wenn ``von`` mit der Stelle im Klartext übereinstimmt, und nennt
+    dann die Stelle aus dem Klartext (ADR-Nachtrag vom 05.12.2026).
     """
     from apps.work.e2e.dienste import ereignis_fuer
     from apps.work.e2e.models import matrix_kennung
@@ -74,7 +78,11 @@ def e2e_angaben(eintrag: Any, art: str, ort: Any) -> dict[str, Any] | None:
     if ereignis is None:
         return None
     autor = matrix_kennung(eintrag.author_id) if eintrag.author_id else ""
-    return {"ereignis": ereignis, "art": art, "ort": str(ort), "kommentar": str(eintrag.pk), "autor": autor}
+    angaben = {"ereignis": ereignis, "art": art, "ort": str(ort), "kommentar": str(eintrag.pk), "autor": autor}
+    gebunden = getattr(eintrag, "e2e_ort", None)
+    if gebunden is not None and str(gebunden) != str(ort):
+        angaben["umgehaengt"] = {"von": str(gebunden)}
+    return angaben
 
 
 def serialize_paper_comment_as_note(comment: PaperComment, membership: Membership) -> dict[str, Any]:
@@ -494,6 +502,18 @@ def _e2e_aktiv(organization: Organization, membership: Membership | None) -> boo
     return bool(membership is not None and dienste.ist_aktiv(organization) and dienste.darf_teilnehmen(membership))
 
 
+def sitzungsbezeichnung(meeting: OParlMeeting) -> str:
+    """
+    „Rat, 12.03.2026“: Gremium bzw. Name der Sitzung und Datum. Der Browser verschlüsselt sie mit jedem Beitrag am TOP
+    (Issue #1697): Nach einem Umhängen im RIS nennt die Herkunftszeile so auch die Sitzung, denn Punkte wie
+    „Mitteilungen der Verwaltung“ heißen in jeder Sitzung gleich.
+    """
+    name = meeting.get_display_name()
+    if meeting.start is None:
+        return name
+    return f"{name}, {timezone.localdate(meeting.start):%d.%m.%Y}"
+
+
 def build_prepare_config(
     *,
     organization: Organization,
@@ -521,6 +541,8 @@ def build_prepare_config(
         # Ende-zu-Ende-Verschlüsselung der Diskussion (Issue #1697): aktiv = diese Person schreibt nur verschlüsselt
         "e2e": {"aktiv": _e2e_aktiv(organization, membership), "org": organization.slug},
         "meetingId": str(meeting.id),
+        # Für den Klartext verschlüsselter Beiträge am TOP: Gremium und Datum („Rat, 12.03.2026“, Issue #1697)
+        "sitzung": sitzungsbezeichnung(meeting),
         "orgId": str(organization.id),
         "accountId": account_id,
         "currentUser": current_user_name,
