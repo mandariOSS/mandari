@@ -654,12 +654,13 @@ class TestGemeinsam:
         assert not {e["id"] for e in erste["data"]} & {e["id"] for e in zweite["data"]}
 
     @pytest.mark.parametrize("liste", ["aufgaben", "antraege", "fraktionssitzungen", "termine"])
-    def test_offset_mit_grenze(self, org: Any, mitglied: Any, liste: str) -> None:
-        # PostgreSQL nimmt OFFSET als bigint: darüber 422 statt eines Serverfehlers
+    def test_offset_ohne_serverfehler(self, org: Any, mitglied: Any, liste: str) -> None:
+        # PostgreSQL nimmt OFFSET als bigint: Weiter hinten gibt es keine Einträge, also eine leere Seite statt 500
         token = _token(mitglied.user, catalog.WORK_LESEN)
-        assert _get(token, f"{org.slug}/{liste}/", offset=abfragen.MAX_OFFSET).status_code == 200
-        antwort = _get(token, f"{org.slug}/{liste}/", offset=2**63)
-        assert antwort.status_code == 422, antwort.content
+        for offset in (abfragen.MAX_OFFSET, 2**63, 10**30):
+            antwort = _get(token, f"{org.slug}/{liste}/", offset=offset)
+            assert antwort.status_code == 200, antwort.content
+            assert antwort.json()["data"] == [] and antwort.json()["meta"]["offset"] == offset
 
     @pytest.mark.parametrize("art", ["antraege", "fraktionssitzungen", "termine"])
     def test_im_pruefprotokoll_je_token(self, org: Any, mitglied: Any, art: str) -> None:

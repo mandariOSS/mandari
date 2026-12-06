@@ -66,7 +66,8 @@ RECHT_SITZUNGEN: Final = "faction.view_public"
 RECHT_TERMINE: Final = "meetings.view"
 DEFAULT_LIMIT: Final = 50
 MAX_LIMIT: Final = 200
-#: Höchster ``offset``: PostgreSQL nimmt OFFSET als bigint, größere Zahlen gäben einen Serverfehler statt 422
+#: Ab diesem ``offset`` gibt es keine Einträge mehr: PostgreSQL nimmt OFFSET als bigint, größere Zahlen gäben einen
+#: Serverfehler. Eine Grenze in der Beschreibung wäre für die Aufgaben ein Bruch, daher eine leere Seite.
 MAX_OFFSET: Final = 1_000_000_000
 #: Datumsgrenzen der Termine: außerhalb ließe sich die Ortszeit nicht in UTC umrechnen (422 statt 500)
 FRUEHESTENS: Final = date(1900, 1, 1)
@@ -378,7 +379,7 @@ def aufgaben(
     meine: Annotated[bool, Query(description="Nur eigene, zugewiesene und geteilte Aufgaben")] = False,
     erledigte: Annotated[bool, Query(description="Auch erledigte Aufgaben")] = False,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
-    offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> dict[str, Any]:
     from apps.work.tasks import selectors
 
@@ -395,10 +396,8 @@ def aufgaben(
         sichtbar = sichtbar.filter(is_completed=False)
     limit = zugriff.page_size(limit)
     total = sichtbar.count()
-    zeilen = list(
-        sichtbar.select_related("assigned_to__user").order_by("is_completed", "due_date", "-updated_at")[
-            offset : offset + limit
-        ]
+    zeilen = ausschnitt(
+        sichtbar.select_related("assigned_to__user").order_by("is_completed", "due_date", "-updated_at"), offset, limit
     )
     return {
         "data": [_aufgabe(aufgabe, bool(aufgabe.ist_meine)) for aufgabe in zeilen],
@@ -429,11 +428,16 @@ def _ortszeit(wert: datetime | None) -> datetime | None:
     return timezone.localtime(wert) if wert is not None else None
 
 
+def ausschnitt(zeilen: Any, offset: int, limit: int) -> list[Any]:
+    """Die Einträge ab ``offset``; jenseits von ``MAX_OFFSET`` keine (ohne Abfrage, die PostgreSQL ablehnen würde)."""
+    return [] if offset > MAX_OFFSET else list(zeilen[offset : offset + limit])
+
+
 def _seite(zugriff: oidc_access.OAuthAccess, zeilen: Any, limit: int, offset: int) -> tuple[list[Any], dict[str, int]]:
     """Eine Seite aus ``zeilen`` (sortierte Abfrage) mit ``meta`` wie bei den Aufgaben; höchstens die Grenze der Anwendung."""
     limit = zugriff.page_size(limit)
     total = zeilen.count()
-    return list(zeilen[offset : offset + limit]), {"total": total, "limit": limit, "offset": offset}
+    return ausschnitt(zeilen, offset, limit), {"total": total, "limit": limit, "offset": offset}
 
 
 def _adresse(request: HttpRequest, organisation: Any, *teile: Any) -> str:
@@ -501,7 +505,7 @@ def antraege(
     status: Annotated[str | None, Query(description="Nur Dokumente mit diesem Status")] = None,
     meine: Annotated[bool, Query(description="Nur Dokumente, die die Person angelegt hat")] = False,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
-    offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> dict[str, Any]:
     zugriff = _zugriff(request)
     mitgliedschaft = _mitgliedschaft(zugriff, organisation, RECHT_ANTRAEGE)
@@ -612,7 +616,7 @@ def fraktionssitzungen(
     ] = "kommende",
     status: Annotated[str | None, Query(description="Nur Sitzungen mit diesem Status")] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
-    offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> dict[str, Any]:
     zugriff = _zugriff(request)
     mitgliedschaft = _mitgliedschaft(zugriff, organisation, RECHT_SITZUNGEN)
@@ -699,7 +703,7 @@ def termine(
         Query(ge=FRUEHESTENS, le=SPAETESTENS, description="Termine, die spätestens an diesem Tag beginnen"),
     ] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
-    offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> dict[str, Any]:
     from apps.work.termine import termine as termin_logik
 
