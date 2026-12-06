@@ -1,0 +1,7 @@
+{% comment %}
+Zustand einer KI-Recherche im Rückfrageformular (Issue #1823): signierter Verlauf (apps.work.ris.fragen.verlauf_signieren,
+an die Mitgliedschaft gebunden) und Kommune der Recherche. Die Laufkennung der Schritte schreibt
+frontend/js/ki-fortschritt.ts in jede Anfrage. Nach jeder Rückfrage per hx-swap-oob erneuert.
+{% endcomment %}
+<input type="hidden" name="verlauf" value="{{ antwort.verlauf }}">
+{% if ki_kommune %}<input type="hidden" name="kommune" value="{{ ki_kommune }}">{% endif %}

@@ -127,16 +127,19 @@ class RISSearchView(RISBodiesMixin, WorkViewMixin, TemplateView):
     def _neue_suche(self, context, bodies):
         """Neue Suche (Issue #853): gruppierte Treffer, Filterleiste, Gewichtung nach dem Bezug der Fraktion."""
         params = SearchQuery.from_get(self.request.GET)
-        context |= {"params": params, "query": params.query, "page": params.page}
+        context |= {"params": params, "query": params.query, "page": params.page, "suche_fokus": not params.query}
         if suche.ganze_seite(self.request.headers):
-            # Das Fragefeld steht nur auf der ganzen Seite; Ausschnitte (Live-Suche je Tastendruck) brauchen weder
-            # Schlüssel noch Kontingent
+            # Der Knopf „Mit KI recherchieren“ steht nur auf der ganzen Seite; Ausschnitte (Live-Suche je Tastendruck)
+            # brauchen weder Schlüssel noch Kontingent. Ohne JavaScript schickt der Knopf ki=1 mit der Suche: Die
+            # Seite bietet dann an, die Recherche zu starten (POST mit CSRF-Schutz, Issue #1823)
             context["fragen_verfuegbar"] = fragen.verfuegbar(self.organization)
             context["eigene_quellen"] = context["fragen_verfuegbar"] and wissensbasis.verfuegbar(
                 self.organization, self.membership
             )
+            context["ki_bestaetigen"] = context["fragen_verfuegbar"] and suche.ki_angefragt(self.request.GET)
         if suche.zu_kurz(params):
-            context["suche_leer"] = True
+            # Leerzustand (Issue #1823): Filter ohne Suchbegriff und die bisherige Übersicht
+            context |= suche.start(self.organization, self.membership, params, bodies, context["body"])
             return context
         context |= suche.ergebnis(self.organization, self.membership, params, bodies)
         return context

@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 from django.utils.text import slugify
 
-from hub.ris.vorlagennummer import RANG_GENAU, sieht_wie_nummer_aus
+from hub.ris.vorlagennummer import RANG_GENAU, nummer_in_text, sieht_wie_nummer_aus
 
 from .search_absicht import hat_artwort
 from .search_filters import PERIOD_CUSTOM, PERIODS, SORTS, SearchQuery
@@ -100,6 +100,7 @@ def build_context(
     boost: Any = None,
     custom_period: bool = False,
     absicht: bool = False,
+    absicht_body: OParlBody | None = None,
 ) -> dict[str, Any]:
     """
     Alles, was Seite und Austausch per HTMX brauchen: Liste, Zahl, Reiter, Filter, Ortsband.
@@ -111,6 +112,8 @@ def build_context(
         custom_period: Option „Eigener Zeitraum“ (``von``/``bis``) im Zeitraum-Filter anbieten (Work)
         absicht: Gremium, Art, Jahr und Stadtteil aus der Eingabe erkennen (Bürgerportal, Issue #940,
             ``search_absicht``); sichtbar über der Liste, jede Erkennung einzeln abwählbar
+        absicht_body: Kommune nur für die Erkennung, wenn ``body`` fehlt (Work sucht über ``body_ids``, Issue #1823);
+            Bereich der Suche und Ortsband bleiben bei ``body``
     """
     from .search_places import detect_place, place_band
 
@@ -123,8 +126,9 @@ def build_context(
     # Erkennung aus der Eingabe: ``suche`` fragt den Suchdienst (Eingabe ohne die Wörter erkannter Filter, dazu die
     # Filter), Adressen bauen weiter auf ``params`` auf. Zähler ohne Bezug: Er ordnet nur um, die Zahlen bleiben
     # dieselben wie im Bürgerportal
+    erkennen = (body or absicht_body) if absicht else None
     anwendung, suche, filters, facets = erkennung(
-        service, params, body if absicht else None, today, date_from=date_from, date_to=date_to, scope=scope
+        service, params, erkennen, today, date_from=date_from, date_to=date_to, scope=scope
     )
     boost = _mit_gewichtung(boost, anwendung.gewichtung if anwendung is not None else None)
     if boost is not None:
@@ -217,21 +221,10 @@ def build_context(
         "page": params.page,
         "next_url": params.url(page=params.page + 1),
         "tabs": tabs,
-        "art_options": [
-            {
-                "value": label,
-                "kennung": kennung,
-                "count": format_count(n),
-                # Nur selbst gewählte Arten: Ein angehaktes Kästchen ginge mit dem Formular mit und machte aus der
-                # Erkennung einen festen Filter (die erkannte Art steht über der Liste)
-                "checked": label in params.paper_types,
-                "url": _art_url(params, label),
-            }
-            for (label, n), kennung in zip(arten, option_ids([label for label, _n in arten]), strict=True)
-        ],
+        "art_options": art_options(params, arten),
         "period_options": period_options(params, facets["periods"], custom=custom_period),
         "sort_options": [{"value": v, "label": label, "checked": v == params.sort} for v, label in SORTS],
-        "active_filters": active_filters(params, ohne_art=absicht and body is not None and hat_artwort(params.query)),
+        "active_filters": active_filters(params, ohne_art=erkennen is not None and hat_artwort(params.query)),
         "place_band": band,
         "place_name": place.name if place is not None else "",
         "word_only_url": params.url(ort=False) if band else "",
@@ -356,9 +349,10 @@ def nummerntreffer(params: SearchQuery, body: OParlBody | None, body_ids: list[s
     Der Suchdienst findet Vorlagennummern nur in der gespeicherten Schreibweise; die Datenbank vergleicht den
     Schlüssel (``hub.ris.vorlagennummer``) in der gewählten Kommune bzw. denselben Kommunen wie die Suche. Nur auf den
     Reitern „Alle“ und „Vorgänge“ und ohne Filter des Inhalts (sonst stünde oben, was die Filter ausschließen). Eine
-    Abfrage, nur wenn die Eingabe wie eine Nummer aussieht.
+    Abfrage, nur wenn die Eingabe eine Nummer ist oder enthält („V/0591/2026 Kosten“, ``nummer_in_text``, #1823).
     """
-    if not sieht_wie_nummer_aus(params.query) or params.result_type not in ("", "papers"):
+    nummer = nummer_in_text(params.query)
+    if not nummer or params.result_type not in ("", "papers"):
         return []
     if replace(params, body_filter="").has_filters:
         return []
@@ -381,7 +375,7 @@ def nummerntreffer(params: SearchQuery, body: OParlBody | None, body_ids: list[s
             },
             "others": [],
         }
-        for paper in ris.public_papers_by_number(bereich, params.query, limit=NUMMERNTREFFER)
+        for paper in ris.public_papers_by_number(bereich, nummer, limit=NUMMERNTREFFER)
     ]
 
 
@@ -421,6 +415,23 @@ def period_options(params: SearchQuery, counts: Mapping[str, int], *, custom: bo
             }
         )
     return options
+
+
+def art_options(params: SearchQuery, arten: list[tuple[str, int]]) -> list[dict[str, Any]]:
+    """Optionen des Filters „Art“ aus (Bezeichnung, Zahl), in dieser Reihenfolge (Suchseite; Work auch ohne
+    Suchbegriff aus der Datenbank, Issue #1823)."""
+    return [
+        {
+            "value": label,
+            "kennung": kennung,
+            "count": format_count(n),
+            # Nur selbst gewählte Arten: Ein angehaktes Kästchen ginge mit dem Formular mit und machte aus der
+            # Erkennung einen festen Filter (die erkannte Art steht über der Liste)
+            "checked": label in params.paper_types,
+            "url": _art_url(params, label),
+        }
+        for (label, n), kennung in zip(arten, option_ids([label for label, _n in arten]), strict=True)
+    ]
 
 
 def _art_url(params: SearchQuery, label: str) -> str:

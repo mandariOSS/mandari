@@ -168,7 +168,9 @@ def test_ergebnisbereich_und_kontext_wie_im_buergerportal(
     html = antwort.content.decode().split('id="inhalt"', 1)[1]
     # Im Rahmen von Work: Abschnitt ohne Band des Bürgerportals, kein Abo-Link des Bürgerportals
     abschnitt = re.search(r"<section[^>]*treffer-titel[^>]*>", html)
-    assert abschnitt and "class=" not in abschnitt.group(0) and "max-w-insight" not in html
+    # Das Kopfband teilt die Suche mit den übrigen Seiten der Recherche (Issue #1823), der Ergebnisbereich hat keins
+    ergebnis = html.split('id="suchergebnis"', 1)[1]
+    assert abschnitt and "class=" not in abschnitt.group(0) and "max-w-insight" not in ergebnis
     assert "/insight/benachrichtigungen" not in html and "Bei neuen Treffern" not in html
     assert 'value="frei"' in html  # Option „Eigener Zeitraum“
 
@@ -216,8 +218,9 @@ def test_htmx_tauscht_nur_den_ergebnisbereich(org: Any, mitglied: Any, client_fo
     weiter = client.get(_url(org), {"q": "Radweg", "page": "2"}, headers={"HX-Request": "true"}).content.decode()
     assert "<ol" not in weiter and 'hx-swap-oob="true"' in weiter
 
-    leer = client.get(_url(org), {"q": "R"}, headers={"HX-Request": "true"})
-    assert leer.content == b""
+    # Zu kurz oder geleert: der Leerzustand mit Filtern und Übersicht (Issue #1823)
+    leer = client.get(_url(org), {"q": "R"}, headers={"HX-Request": "true"}).content.decode()
+    assert "<html" not in leer and 'data-testid="recherche-start"' in leer
     ganz = client.get(_url(org), {"q": "Radweg"}, headers={"HX-Request": "true", "HX-History-Restore-Request": "true"})
     assert "<html" in ganz.content.decode()
 

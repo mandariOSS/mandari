@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Fragen an die Ratsdaten in Work (Issue #853) im Browser: Fragefeld auf der Recherche-Suche aufklappen, fragen, die
-Antwort steht per HTMX über den Treffern mit Links und Quellen in Work; barrierefrei ohne schwere axe-Befunde, ab
+KI-Recherche in Work (Issues #853, #1823) im Browser: Eingabe ins Suchfeld, „Mit KI recherchieren“, die Antwort steht
+per HTMX über den Treffern mit Links und Quellen in Work, darunter die Rückfrage; barrierefrei ohne schwere axe-Befunde, ab
 1.280 px ohne leere rechte Hälfte, am Handy ohne seitliches Überlaufen. Der KI-Anbieter ist ersetzt (kein Aufruf
 ins Netz), der Suchdienst ebenso.
 """
@@ -90,15 +90,13 @@ def test_frage_an_die_ratsdaten(
     login(frage["admin"].user.email, PASSWORD)
     goto(f"/work/{frage['slug']}/ris/search/")
 
-    page.get_by_text("Fragen an die Ratsdaten").click()
-    # Feld und Knopf in den Maßen von Work (32 px); die Suche bleibt die eine Hauptaktion (40 px)
+    # Der KI-Knopf in den Maßen von Work (32 px); die Suche bleibt die eine Hauptaktion (40 px)
     hoehen = page.evaluate(
-        "() => ['#frage-eingabe', '#frage-senden', '#suche-eingabe']"
-        ".map((s) => document.querySelector(s).getBoundingClientRect().height)"
+        "() => ['#ki-starten', '#suche-eingabe'].map((s) => document.querySelector(s).getBoundingClientRect().height)"
     )
-    assert hoehen[0] <= 34 and hoehen[1] <= 34 and hoehen[2] >= 38, hoehen
-    page.get_by_label("Ihre Frage an die Ratsdaten").fill("Welche Sitzungen finden diese Woche statt?")
-    page.get_by_role("button", name="Fragen", exact=True).click()
+    assert hoehen[0] <= 34 and hoehen[1] >= 38, hoehen
+    page.get_by_label("Thema, Straße oder Vorlagennummer").fill("Welche Sitzungen finden diese Woche statt?")
+    page.get_by_role("button", name="Mit KI recherchieren").click()
 
     antwort = page.locator('#ki-antwort [data-testid="frage-antwort"]')
     expect(antwort).to_contain_text("maßgeblich sind die Fundstellen")
@@ -107,6 +105,8 @@ def test_frage_an_die_ratsdaten(
     expect(antwort.locator(f'sup a[href="{rat}"]').first).to_be_visible()
     expect(antwort.get_by_role("heading", name="Fundstellen")).to_be_visible()
     expect(antwort.locator('[data-testid="frage-belegpruefung"]')).to_contain_text("Belegprüfung")
+    # Danach kann man im selben Verlauf nachfragen
+    expect(page.get_by_label("Rückfrage")).to_be_visible()
     assert page.evaluate("() => document.documentElement.scrollWidth") <= breite
     if breite >= 1280:
         # Eine Fläche über die Breite des Inhalts, Quellen daneben: keine leere rechte Hälfte
