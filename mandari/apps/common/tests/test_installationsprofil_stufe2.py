@@ -20,8 +20,8 @@ from apps.common.management.commands import installationsprofil_stufe2 as stufe2
 
 SESSION = ("apps.session",)
 WORK = ("apps.work",)
-#: Stand 02.12.2026 (ADR „Installationsprofile“, Abschnitt 3): sinkt ein Wert, hier und in der ADR nachziehen
-OBERGRENZEN = {"session": {"fremdschluessel": 3, "migrationen": 2}, "work": {"fremdschluessel": 1, "migrationen": 1}}
+#: Stand 06.12.2026 (ADR „Installationsprofile“, Abschnitt 3): sinkt ein Wert, hier und in der ADR nachziehen
+OBERGRENZEN = {"session": {"fremdschluessel": 3, "migrationen": 2}, "work": {"fremdschluessel": 0, "migrationen": 0}}
 
 
 def test_hindernisse_werden_nicht_mehr() -> None:
@@ -38,11 +38,17 @@ def test_fremdschluessel_von_aussen_auf_session() -> None:
     assert not [fund for fund in funde if fund.startswith("session.")]
 
 
-def test_migrationen_von_aussen_haengen_an_work() -> None:
-    funde = stufe2.migrationen(WORK)
-    assert funde, "insight_core hängt mit der Kontaktanfrage an einer Migration von Work"
-    assert all(not fund.startswith("work.") for fund in funde)
-    assert all(" -> work." in fund for fund in funde)
+def test_migrationen_von_aussen_haengen_an_session() -> None:
+    funde = stufe2.migrationen(SESSION)
+    assert funde, "Gegenprobe: Work hängt mit Anträgen an Migrationen von Session"
+    assert all(not fund.startswith("session.") for fund in funde)
+    assert all(" -> session." in fund for fund in funde)
+
+
+def test_work_ohne_fremdschluessel_und_migrationen_von_aussen() -> None:
+    """Seit #1594 verweist die Kontaktanfrage des Bürgerportals nur mit einer Kennung auf das Support-Ticket."""
+    assert stufe2.fremdschluessel(WORK) == []
+    assert stufe2.migrationen(WORK) == []
 
 
 def test_importe_aus_dem_bestand_der_vertraege(tmp_path: Path) -> None:

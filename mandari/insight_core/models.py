@@ -2712,14 +2712,15 @@ class ContactRequest(models.Model):
     # Status tracking
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="new", verbose_name="Status")
 
-    # Link to support ticket (if converted)
-    linked_ticket = models.ForeignKey(
-        "work.SupportTicket",
-        on_delete=models.SET_NULL,
+    # Verweis auf ein Support-Ticket in Work, als Kennung ohne Fremdschlüssel (Issue #1594): Das Bürgerportal hängt so
+    # weder mit Tabellen noch mit Migrationen an Work, Work lässt sich ohne Tabellen abschalten (ADR
+    # „Installationsprofile“, Stufe 2). Gelöschte Tickets hinterlassen eine Kennung ohne Ziel.
+    linked_ticket = models.UUIDField(
         null=True,
         blank=True,
-        related_name="contact_requests",
+        db_column="linked_ticket_id",
         verbose_name="Verknüpftes Ticket",
+        help_text="Kennung des Support-Tickets in Work (aus der Adresse der Ticketseite im Admin).",
     )
 
     # Admin notes (internal)

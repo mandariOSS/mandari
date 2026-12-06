@@ -79,16 +79,32 @@ Abonnements und Probeseiten, nicht die geladenen Einstiege.
 
 **Arbeitsliste:** `manage.py installationsprofil_stufe2` zählt je Modul mit eigenen Apps, was das Abschalten ohne
 Tabellen verhindert: Fremdschlüssel von außerhalb, Migrationen von außerhalb, die von einer Migration des Moduls
-abhängen, und Importe von außerhalb aus dem Bestand der import-linter-Verträge. Stand 02.12.2026:
+abhängen, und Importe von außerhalb aus dem Bestand der import-linter-Verträge. Stand 06.12.2026 (Work seit #1594,
+Session unverändert seit 02.12.2026):
 
 | Modul | Fremdschlüssel | Migrationen | Importe | Größte Brocken |
 |---|---:|---:|---:|---|
 | Session | 3 | 2 | 23 | Anträge in Work (`work.Motion.session_application`, Einreichung, Rückmeldung der Verwaltung), Ladungen der Verwaltung in Work, Beschluss-Abos und Beschlussverfolgung im Bürgerportal, Verbindung Work ↔ Session-Mandant |
-| Work | 1 | 1 | 8 | Kontaktanfragen im Bürgerportal mit Support-Ticket (`insight_core.ContactRequest.linked_ticket`), Anträge in Session-Diensten, Kontoseiten (`apps.accounts.views`), öffentliche Fraktionsprotokolle |
+| Work | 0 | 0 | 8 | Anträge in Session-Diensten, Kontoseiten (`apps.accounts.views`), öffentliche Fraktionsprotokolle, Demo- und Lastdaten |
 | Bürgerportal | – | – | – | noch keine eigene App (A11) |
 
-Work kommt Stufe 2 damit am nächsten: ein Fremdschlüssel, eine Migration und acht Importe. Die Reihenfolge der
-Arbeit folgt dieser Liste und wird hier mit neuem Stand fortgeschrieben. Dass die Zahlen nicht steigen, halten
+Work kommt Stufe 2 damit am nächsten: kein Fremdschlüssel und keine Migration von außerhalb mehr, acht Importe. Die
+Reihenfolge der Arbeit folgt dieser Liste und wird hier mit neuem Stand fortgeschrieben.
+
+**Kontaktanfrage und Support-Ticket (#1594, 06.12.2026):** Die Kontaktanfrage des Bürgerportals verwies mit einem
+Fremdschlüssel auf ein Support-Ticket in Work (`insight_core.ContactRequest.linked_ticket`, im Admin von Hand
+gesetzt); ihre Migration `insight_core.0010` hing deshalb an `work.0019`. Der Verweis ist jetzt eine Kennung in
+derselben Spalte (`linked_ticket_id`), ohne Fremdschlüssel: `0010` legt neue Datenbanken gleich so an und hängt nicht
+mehr an Work, `insight_core.0081` entfernt Fremdschlüssel und Index in bestehenden Datenbanken (PostgreSQL; ältere
+SQLite-Datenbanken baut sie dafür neu auf), die Werte bleiben. Der Admin verlinkt die Ticketseite über ihren Namen (`admin:work_supportticket_change`), ohne Modell
+von Work; ist Work abgeschaltet, zeigt er nur die Kennung. Wird ein Ticket gelöscht, bleibt die Kennung stehen
+(vorher `SET_NULL`): Sie verweist dann ins Leere, mehr nicht. Ein Ereignis oder Befehl war nicht nötig, weil kein
+Code Tickets aus Anfragen anlegt; legt ihn jemand an, gehört er als Befehl zu Work.
+
+Die acht Importe bleiben vorerst, mit Grund: Die Kontoseiten (Selbstregistrierung, 2) und die Anträge in
+Session-Diensten (2) brauchen einen Befehl bzw. eine Abfrage von Work über die gemeinsame Schnittstelle (#1591),
+die öffentlichen Fraktionsprotokolle (1) eine Abfrage für das Bürgerportal; die Befehle für Demo- und Lastdaten (3)
+verbinden bewusst alle Module und laufen nur auf Demo- und Lastinstanzen. Dass die Zahlen nicht steigen, halten
 Obergrenzen in `test_installationsprofil_stufe2.py` fest (Fremdschlüssel und Migrationen); die Importe bewacht
 der Ratchet der import-linter-Verträge.
 
@@ -169,7 +185,8 @@ liegen bei D3 und D4 (Ingestor über die Drehscheibe, Bürgerportal nach A11), n
 - Systemprüfung `module.E001` (unbekanntes Modul) und `module.E002` (Adresse eines abgeschalteten Moduls).
 - `mandari/apps/common/tests/test_module.py`: Schalter, Katalog, Filter der Register, Vorlagenfilter.
 - `manage.py installationsprofil_stufe2` (Arbeitsliste für Stufe 2, Abschnitt 3) mit
-  `mandari/apps/common/tests/test_installationsprofil_stufe2.py`.
+  `mandari/apps/common/tests/test_installationsprofil_stufe2.py` (Obergrenzen, für Work seit #1594 null) und
+  `mandari/insight_core/tests/test_kontaktanfrage_ticket_kennung.py` (Kontaktanfrage ohne Fremdschlüssel).
 - import-linter `module-unabhaengig`: Bestand darf nur kürzer werden.
 
 ## Bezug
