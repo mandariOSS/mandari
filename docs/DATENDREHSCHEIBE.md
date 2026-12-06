@@ -536,9 +536,9 @@ Fitnessfunktionen, aus denen ein Teil der Zahlen stammt (Spalte „Quelle“).
 
 ### 5.1 Letzte Erhebung
 
-Erhoben am 6. Dezember 2026 am Stand `a6cfdb80` (`dev`) mit #1804, Anlass: Fraktionssitzungen im Abonnement
-`benachrichtigung` (#529), K3c und K3d neu. Gegenüber dem 3. Dezember (`3a299a44`, #1730) sind nur K3c und K3d
-hinzugekommen; alle übrigen Werte sind gleich.
+Erhoben am 6. Dezember 2026 am Stand `c4ba5204` (`dev`) mit #PRNR, Anlass: Ladungen in Work über die Abfragen von
+Session (#1590), K7 von 33 auf 28. Gegenüber der Erhebung desselben Tages mit #1804 (`a6cfdb80`) hat sich nur K7
+geändert; alle übrigen Werte sind gleich.
 
 | Nr. | Kennzahl | Wert | Ziel | Quelle |
 |---|---|---:|---:|---|
@@ -554,7 +554,7 @@ hinzugekommen; alle übrigen Werte sind gleich.
 | K5b | `OParl*.objects` im Code des Bürgerportals in `insight_core` | 0 | 0 | `scripts/check_ris_access_ratchet.py` |
 | K6a | `CASCADE` von Fachmodulen auf den RIS-Bestand (alle Apps außer `insight_core`) | 0 | 0 | `AUSNAHMEN_CASCADE` in `mandari/hub/ris/tests/test_loeschsemantik.py` |
 | K6b | `CASCADE` auf den RIS-Bestand aus `insight_core` selbst (Bürgerportal, Geodaten) | 0 | 0 | `AUSNAHMEN_CASCADE` in `mandari/hub/ris/tests/test_loeschsemantik.py` |
-| K7 | import-linter-Ausnahmen (verschiedene Importe über alle Verträge) | 33 | 0 | `scripts/check_import_linter_ratchet.py` |
+| K7 | import-linter-Ausnahmen (verschiedene Importe über alle Verträge) | 28 | 0 | `scripts/check_import_linter_ratchet.py` |
 | K8 | Ereignis-Rückstand p95 | – | ≤ 5 s | Produktionsmetrik `mandari_events_lag_seconds` (`docs/MONITORING.md`), nicht aus dem Quellstand |
 | K9 | ORM-Schreibzugriffe in Views (Aufrufe in View-Modulen) | 0 | 0 | `scripts/check_view_writes_ratchet.py` |
 
@@ -586,6 +586,12 @@ Zur Einordnung (die ersten drei Punkte beschreiben die erste Erhebung am 10. Nov
   dort jetzt 0. Die Befehle der Plattform importieren statt Modellen und Diensten nur noch die Demodaten-Module (K7
   von 44 auf 33). Die übrigen 3 Funktionen in K1 schreiben aus Session in den RIS-Bestand (Veröffentlichung im
   Bürgerportal).
+- **K7 am 6. Dezember (#1590, erster Teil):** Das Portal der Ladungen in Work liest Ladungen, Versände,
+  Tagesordnung und Verbindungsstand nur noch über Abfragen, die Session als Eigentümer beantwortet (`hub/abfragen.py`,
+  Abschnitt 7), und meldet über die Befehle von Session zurück. Fünf Ausnahmen Work → Session in
+  `module-unabhaengig` entfallen (Liste der Sitzungen und Ladungsseite auf `portal_link_service`, Modelle,
+  `invitation_service` und `invitation_response_service`); je Vertrag jetzt 13 (`schichten`), 19
+  (`module-unabhaengig`) und 8 (`plattform-fachfrei`) Einträge.
 - **K5b** kam mit #1593 dazu (Etappe 7, Bürgerportal herauslösen) und ist nicht Teil dieser Erhebung: 119
   Direktzugriffe vor, 39 nach dem ersten Schritt (Stand 28. November 2026). Seiten, Einstieg je Körperschaft und
   Kontext des Portals lesen seitdem nur über die Fassade.
@@ -632,6 +638,7 @@ aufsetzt, und den Pull Request, dessen Änderungen mitgezählt sind. K8 trägt e
 | 2026-12-02 | `99ecc6de` + #1712 | Bewertung der Dienst-Kandidaten, Arbeitsliste Stufe 2 | 3 | 4 | 7 | 33 | 5 | – | – | 0 | 44 | 39 | 0 | 0 | 33 | – | 0 |
 | 2026-12-03 | `3a299a44` + #1730 | Bürgerportal über die Fassade, K5b null | 3 | 4 | 7 | 33 | 5 | – | – | 0 | 44 | 0 | 0 | 0 | 33 | – | 0 |
 | 2026-12-06 | `a6cfdb80` + #1804 | Fraktionssitzungen im Abonnement, K3c und K3d neu | 3 | 4 | 7 | 33 | 5 | 25 | 17 | 0 | 44 | 0 | 0 | 0 | 33 | – | 0 |
+| 2026-12-06 | `c4ba5204` + #PRNR | Ladungen in Work über Abfragen von Session | 3 | 4 | 7 | 33 | 5 | 25 | 17 | 0 | 44 | 0 | 0 | 0 | 28 | – | 0 |
 
 ### 5.3 Zählregeln
 
@@ -1059,3 +1066,42 @@ Seite beim Ansehen etwas an (die Vorbereitung einer Sitzung), holt oder legt es 
 die Seite liest ohne Anlegen. Liefert ein JSON-Endpunkt das neue Objekt zurück, liest die View es nach dem Befehl
 über die Kennung der Quittung neu (`selectors`), denn die Quittung trägt nur Kennungen und Codes. Echtzeit-Ereignisse
 der Dienste gehen mit `transaction.on_commit` erst nach dem Festschreiben hinaus.
+
+## 7. Abfragen zwischen Modulen
+
+Stand: 6. Dezember 2026 · Issue #1590 · Entscheidung: [API-first ohne Ausnahme](adr/20261128-api-first-ohne-ausnahme.md),
+Nachtrag vom 06.12.2026
+
+Geschrieben wird über Befehle (Abschnitt 6). Liest ein Fachmodul Daten, die einem anderen gehören, stellt es dem
+Eigentümer eine Abfrage (`hub/abfragen.py`) statt dessen Modelle oder Dienste zu importieren:
+
+```python
+# Eigentümer (apps/session/abfragen.py, geladen aus AppConfig.ready, nur bei eingeschaltetem Modul)
+@abfrage_handler("session.invitation.portal_list")
+def portal_list(abfrage: Abfrage) -> dict[str, Any]:
+    tenant = _mandant(abfrage)                  # Mandant aus abfrage.mandant, sonst 404
+    person = _person(abfrage, tenant)           # Rechte aus abfrage.akteur nach dem Rechtemodell von Session
+    return {"person": ..., "invitations": [...]}
+
+# Aufrufer (apps/work/meetings/ladungen.py)
+daten = abfragen("session.invitation.portal_list", mandant=f"session:{kennung}", akteur=f"user:{user.pk}")
+```
+
+Regeln:
+
+- Name `<modul>.<objekt>.<sicht>`; der Bereich nennt den Eigentümer (`session`, `work`, `portal`), der Handler liegt in
+  dessen Paket (geprüft beim Anmelden).
+- Ergebnis nur aus JSON-Werten (Zeitpunkte ISO 8601, Kennungen als Zeichenkette), Dateien als `Datei`; geprüft bei
+  jedem Aufruf. Der Aufrufer baut daraus seine eigenen Objekte für Seiten und Vorlagen.
+- Rechte prüft der Eigentümer wie bei seinen Befehlen. Fehler als `CommandError`: 404 unbekannt oder unsichtbar, 403
+  ohne Recht, 422 ungültige Parameter, 501 Abfrage nicht angemeldet (Modul abgeschaltet). Der Aufrufer behandelt 501
+  wie „nicht verbunden“.
+- Keine Transaktion, kein Idempotenzschlüssel, keine Quittung: Eine Abfrage schreibt nichts.
+
+| Abfrage | Eigentümer | Zweck |
+|---|---|---|
+| `session.api_token.status` | Session | Stand des Einreichungs-Tokens einer Verbindung (Hash), Name und Zustand des Mandanten |
+| `session.invitation.portal_list` | Session | anstehende Ladungen der Person im Portal von Work |
+| `session.invitation.portal_recipient` | Session | ein Versand an die Person mit Sitzung, Person und Rückmeldefrist |
+| `session.invitation.portal_agenda` | Session | Tagesordnung eines Versands als PDF in der Fassung, die der Person zusteht |
+| `session.person.names` | Session | Namen von Personen des Mandanten (benachrichtigte Stellvertretungen) |

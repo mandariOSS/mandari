@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Rückmeldung zur Ladung im Work-Portal (Issue #225).
+Rückmeldung zur Ladung im Work-Portal (Issue #225), gelesen über die Abfragen von Session (Issue #1590).
 
 Die Zuordnung Work-Konto ↔ Person im Sitzungsdienst gilt nur bei bestätigter, eindeutig
 gleicher E-Mail-Adresse und aktiver Verbindung Fraktion ↔ Verwaltung. Alles andere ordnet
@@ -32,7 +32,10 @@ from apps.session.models import (
     SessionTenant,
 )
 from apps.session.services import invitation_service, portal_link_service
+from apps.work.meetings import ladungen
 from apps.work.motions.ris_submission import connect_with_token
+from apps.work.motions.verwaltung_lokal import verbundene_verwaltung
+from hub import abfragen as hub_abfragen
 
 pytestmark = pytest.mark.django_db
 
@@ -91,26 +94,81 @@ def _url(portal: Portal, suffix: str = "") -> str:
     return f"/work/{portal.org.slug}/meetings/ladungen/{suffix}"
 
 
+def _zugeordnet(portal: Portal) -> str | None:
+    """Kennung der Person, die Session dem Konto im Portal zuordnet (Abfrage ``session.invitation.portal_list``)."""
+    verwaltung = verbundene_verwaltung(portal.org)
+    assert verwaltung is not None
+    person, _ladungen = ladungen.portal(verwaltung, portal.user)
+    return person.pk if person is not None else None
+
+
 def test_zuordnung_nur_bei_bestaetigter_eindeutiger_adresse(portal: Portal) -> None:
-    assert portal_link_service.person_for_user(portal.user, portal.org) == portal.person
+    assert _zugeordnet(portal) == str(portal.person.pk)
 
     portal.user.email_verified = False
     portal.user.save()
-    assert portal_link_service.person_for_user(portal.user, portal.org) is None
+    assert _zugeordnet(portal) is None
 
     portal.user.email_verified = True
     portal.user.save()
     SessionPerson.objects.create(tenant=portal.tenant, given_name="Doppelt", family_name="Adresse", email=EMAIL)
-    assert portal_link_service.person_for_user(portal.user, portal.org) is None, "mehrdeutige Adresse"
+    assert _zugeordnet(portal) is None, "mehrdeutige Adresse"
 
 
 def test_ohne_gueltige_verbindung_keine_zuordnung(portal: Portal) -> None:
     portal.token.is_active = False
     portal.token.save()
 
-    assert portal_link_service.tenant_for_organization(portal.org) is None
-    assert portal_link_service.person_for_user(portal.user, portal.org) is None
+    assert verbundene_verwaltung(portal.org) is None
+    assert portal_link_service.person_for_user_in_tenant(portal.user, portal.tenant) is None
     assert "Keine Verbindung zur Verwaltung" in portal.client.get(_url(portal)).content.decode()
+
+
+def test_ohne_aktive_verwaltung_keine_verbindung(portal: Portal) -> None:
+    SessionTenant.objects.filter(pk=portal.tenant.pk).update(is_active=False)
+
+    assert verbundene_verwaltung(portal.org) is None
+    assert "Keine Verbindung zur Verwaltung" in portal.client.get(_url(portal)).content.decode()
+
+
+def test_ladungen_nur_ueber_die_abfragen_von_session(portal: Portal, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ist der Sitzungsdienst abgeschaltet (keine Abfragen angemeldet), gibt es im Portal weder Ladungen noch PDF."""
+    recipient = _versenden(portal)
+    monkeypatch.setattr(hub_abfragen, "_handler", {})
+
+    assert "Keine Verbindung zur Verwaltung" in portal.client.get(_url(portal)).content.decode()
+    assert portal.client.post(_url(portal, f"{recipient.id}/rueckmeldung/"), {"action": "confirm"}).status_code == 404
+    assert portal.client.get(_url(portal, f"{recipient.id}/tagesordnung.pdf")).status_code == 404
+    assert not SessionAttendance.objects.filter(person=portal.person).exists()
+
+
+def test_liste_zeigt_versaende_rueckmeldung_und_vertretungsanfrage(portal: Portal) -> None:
+    recipient = _versenden(portal)
+    vertretene = SessionPerson.objects.create(tenant=portal.tenant, given_name="Vera", family_name="Vertreten")
+    SessionInvitationRecipient.objects.filter(pk=recipient.pk).update(substitute_for=vertretene)
+    SessionAttendance.objects.create(
+        meeting=portal.meeting, person=portal.person, status="declined", substitute_requested=True
+    )
+
+    verwaltung = verbundene_verwaltung(portal.org)
+    assert verwaltung is not None and verwaltung.name == "Stadt Musterstadt"
+    person, eintraege = ladungen.portal(verwaltung, portal.user)
+
+    assert person is not None and len(eintraege) == 1
+    ladung = eintraege[0]
+    assert ladung.meeting.name == "Sitzung des Hauptausschusses"
+    assert ladung.meeting.organization.name == "Hauptausschuss"
+    assert ladung.meeting.start == portal.meeting.start
+    assert [row.id for row in ladung.rows] == [str(recipient.pk)]
+    assert ladung.latest.dispatch.get_dispatch_type_display() == "Ladung"
+    assert ladung.open_rows == list(ladung.rows), "zugestellt, Empfang noch nicht bestätigt"
+    assert ladung.attendance is not None and ladung.attendance.status == "declined"
+    assert ladung.attendance.substitute_requested
+    assert ladung.substitute_for is not None and ladung.substitute_for.display_name == vertretene.display_name
+    assert ladung.can_respond
+
+    html = portal.client.get(_url(portal)).content.decode()
+    assert "Vera Vertreten bittet Sie um Vertretung" in html
 
 
 def test_ladung_im_portal_bestaetigen_und_absagen(portal: Portal) -> None:

@@ -5,68 +5,31 @@ Zuordnung Work-Nutzer ↔ Session-Person für die Rückmeldung im Portal (Issue 
 Session (Verwaltung) und Work (Fraktionen) sind getrennte Welten. Eine Person im Sitzungsdienst
 gilt nur dann als Nutzerin bzw. Nutzer von mandari Work, wenn ALLE Bedingungen erfüllt sind:
 
-1. Die Fraktion hat eine aktive Verbindung zur Verwaltung (AdministrationConnection) und das
-   zugehörige Token der Verwaltung ist noch gültig – beide Seiten haben der Verbindung also
-   zugestimmt, und die Verwaltung kann sie jederzeit beenden.
-2. Das Work-Konto ist aktiv, kein Gastzugang, und seine E-Mail-Adresse ist bestätigt
-   (``email_verified``).
+1. Eine Organisation des Kontos hat eine aktive Verbindung zur Verwaltung (AdministrationConnection)
+   und das zugehörige Token der Verwaltung ist noch gültig – beide Seiten haben der Verbindung also
+   zugestimmt, und die Verwaltung kann sie jederzeit beenden. Das Konto ist dort Mitglied (kein Gast)
+   mit dem Recht „Sitzungen ansehen“.
+2. Das Work-Konto ist aktiv und seine E-Mail-Adresse ist bestätigt (``email_verified``).
 3. Genau eine aktive Person des Mandanten trägt dieselbe E-Mail-Adresse (ohne Beachtung der
    Groß-/Kleinschreibung). Mehrdeutige Adressen ordnen nichts zu.
 
 Die Zuordnung verleiht nicht mehr, als das Postfach ohnehin kann: Wer die bestätigte Adresse
-kontrolliert, erhält auch den Rückmeldelink per Mail.
+kontrolliert, erhält auch den Rückmeldelink per Mail. Work fragt sie nicht selbst ab, sondern über die
+Abfragen und Befehle von Session (``apps/session/abfragen.py``, ``apps/session/commands.py``, Issue #1590).
 """
 
 from __future__ import annotations
 
 from collections import Counter
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from apps.common.feldverschluesselung import filtern
 from apps.session.models import SessionPerson, SessionTenant
-
-if TYPE_CHECKING:
-    from apps.tenants.models import Organization
 
 
 def _token_valid(connection: Any) -> bool:
     token = connection.get_token()
     return token is not None and bool(token.is_valid())
-
-
-def tenant_for_organization(organization: Organization) -> SessionTenant | None:
-    """Verwaltung, mit der die Fraktion aktiv verbunden ist (sonst None)."""
-    from apps.work.motions.models import AdministrationConnection
-
-    connection = (
-        AdministrationConnection.objects.filter(organization=organization, is_active=True, tenant__is_active=True)
-        .select_related("tenant")
-        .first()
-    )
-    if connection is None or not _token_valid(connection):
-        return None
-    # Verbindungen zu einer anderen Installation haben keinen Mandanten hier (Issue #542); der Filter oben schließt
-    # sie schon aus, der Typ kennt das aber nicht
-    tenant: SessionTenant | None = connection.tenant
-    return tenant
-
-
-def person_for_user(user: Any, organization: Organization) -> SessionPerson | None:
-    """Session-Person des angemeldeten Work-Nutzers – nur bei eindeutiger, sicherer Zuordnung."""
-    if not getattr(user, "is_authenticated", False) or not user.is_active or not user.email_verified:
-        return None
-    email = str(user.email or "").strip()
-    if not email:
-        return None
-    tenant = tenant_for_organization(organization)
-    if tenant is None:
-        return None
-    persons = list(
-        filtern(SessionPerson.objects.filter(tenant=tenant, is_active=True), email__iexact=email).select_related(
-            "tenant"
-        )[:2]
-    )
-    return persons[0] if len(persons) == 1 else None
 
 
 #: Recht in Work, Sitzungen zu sehen; ohne es zeigt das Portal keine Ladungen (``apps.common.permissions``)
@@ -75,9 +38,10 @@ MEETINGS_VIEW = "meetings.view"
 
 def person_for_user_in_tenant(user: Any, tenant: SessionTenant) -> SessionPerson | None:
     """
-    Session-Person eines Kontos bei einer Verwaltung, ohne Auswahl einer Fraktion (Profil Einreichung, Issue #1228).
+    Session-Person eines Kontos bei einer Verwaltung, ohne Auswahl einer Fraktion (Portal in Work, Profil Einreichung,
+    Issues #225, #1228).
 
-    Dieselben Bedingungen wie im Portal (:func:`person_for_user`): Konto aktiv, E-Mail-Adresse bestätigt, genau eine
+    Die Bedingungen der Moduldokumentation: Konto aktiv, E-Mail-Adresse bestätigt, genau eine
     aktive Person des Mandanten mit dieser Adresse, und das Konto gehört als Mitglied (kein Gast, mit dem Recht
     „Sitzungen ansehen“) zu einer Organisation, die aktiv und mit gültigem Token mit der Verwaltung verbunden ist.
     """
