@@ -536,8 +536,9 @@ Fitnessfunktionen, aus denen ein Teil der Zahlen stammt (Spalte „Quelle“).
 
 ### 5.1 Letzte Erhebung
 
-Erhoben am 3. Dezember 2026 am Stand `3a299a44` (`dev`) mit #1730, Anlass: Bürgerportal liest über die Fassade
-(K5b). Gegenüber dem 30. November (`31ac351e`, #1648) und dem 2. Dezember (#1712) hat sich nur K5b geändert.
+Erhoben am 6. Dezember 2026 am Stand `a6cfdb80` (`dev`) mit #1804, Anlass: Fraktionssitzungen im Abonnement
+`benachrichtigung` (#529), K3c und K3d neu. Gegenüber dem 3. Dezember (`3a299a44`, #1730) sind nur K3c und K3d
+hinzugekommen; alle übrigen Werte sind gleich.
 
 | Nr. | Kennzahl | Wert | Ziel | Quelle |
 |---|---|---:|---:|---|
@@ -630,6 +631,7 @@ aufsetzt, und den Pull Request, dessen Änderungen mitgezählt sind. K8 trägt e
 | 2026-11-30 | `31ac351e` + #1648 | Demo- und Lastdaten über die Module | 3 | 4 | 7 | 33 | 5 | – | – | 0 | 44 | 39 | 0 | 0 | 33 | – | 0 |
 | 2026-12-02 | `99ecc6de` + #1712 | Bewertung der Dienst-Kandidaten, Arbeitsliste Stufe 2 | 3 | 4 | 7 | 33 | 5 | – | – | 0 | 44 | 39 | 0 | 0 | 33 | – | 0 |
 | 2026-12-03 | `3a299a44` + #1730 | Bürgerportal über die Fassade, K5b null | 3 | 4 | 7 | 33 | 5 | – | – | 0 | 44 | 0 | 0 | 0 | 33 | – | 0 |
+| 2026-12-06 | `a6cfdb80` + #1804 | Fraktionssitzungen im Abonnement, K3c und K3d neu | 3 | 4 | 7 | 33 | 5 | 25 | 17 | 0 | 44 | 0 | 0 | 0 | 33 | – | 0 |
 
 ### 5.3 Zählregeln
 
