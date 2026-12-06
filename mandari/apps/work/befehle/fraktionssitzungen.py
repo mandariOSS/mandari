@@ -433,16 +433,22 @@ def offene_erinnern(kontext: Kontext) -> HandlerResult:
 def versand_freigeben(kontext: Kontext) -> HandlerResult:
     """
     Einladungsversand freigeben (Freigabe-Modus, Issue #62): Vorstand und Vorsitz, auch der stellvertretende Vorsitz
-    ohne formale Delegation. Die Quittung sagt, ob die Einladungen schon versendet sind.
+    ohne formale Delegation. Die Quittung sagt, ob die Einladungen schon versendet sind. Mit
+    ``WORK_NOTIFICATION_SUBSCRIPTION=aktiv`` versendet das Abonnement ``benachrichtigung`` im Worker (Issue #529):
+    ``im_hintergrund`` ist dann wahr und ``versendet`` falsch, der Versand ist gestartet; das Ergebnis steht danach je
+    Person im Versandergebnis.
     """
-    from apps.work.faction.invitations import can_release_invitations, release_invitations
+    from apps.work.faction.invitations import FREIGEGEBEN_IM_HINTERGRUND, can_release_invitations, release_invitations
 
     if not can_release_invitations(kontext.membership):
         raise verwehrt("Keine Berechtigung zur Freigabe des Einladungsversands.")
     meeting = sitzung(kontext)
-    if not release_invitations(meeting, kontext.membership):
+    ergebnis = release_invitations(meeting, kontext.membership)
+    if ergebnis is None:
         raise CommandError.of(409, "freigabe-nicht-moeglich", FREIGABE_NICHT_MOEGLICH)
     meeting.refresh_from_db()
+    if ergebnis == FREIGEGEBEN_IM_HINTERGRUND:
+        return kontext.quittung(meeting, versendet=False, im_hintergrund=True)
     return kontext.quittung(meeting, versendet=bool(meeting.invitation_sent))
 
 

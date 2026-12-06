@@ -174,8 +174,9 @@ def fraktionssitzung_einladen_task(meeting_id: str, update: bool, seit: str, sch
     """
     Einladung bzw. Aktualisierung einer Fraktionssitzung versenden (Issue #529): Auftrag des Abonnements
     ``benachrichtigung`` zu ``work.factionmeeting.invited``, Warteschlange ``default`` (Tagesordnung als PDF, eine Mail
-    je Person). Wiederholbar: Wer seit dem Ereignis (``seit``, ISO-Zeitpunkt) schon eine Einladung bekam, bekommt
-    keine weitere; ``schluessel`` macht die Mail je Person im Postausgang eindeutig.
+    je Person). Wiederholbar: Wer die aktuelle Fassung der Einladung (ICS-SEQUENCE) schon bekam, bekommt sie nicht noch
+    einmal, eine neuere immer (``seit``, ISO-Zeitpunkt des Ereignisses, gilt noch für Teilnahmen ohne gemerkte Fassung
+    und für den Kreis des Erstversands); ``schluessel`` macht die Mail je Person im Postausgang eindeutig.
     """
     from django.utils.dateparse import parse_datetime
 

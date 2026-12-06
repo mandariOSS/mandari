@@ -443,7 +443,10 @@ class FactionActionView(WorkViewMixin, View):
         if not ergebnis.ok:
             messages.warning(request, ergebnis.meldung)
             return self._refresh_or_redirect(request, meeting)
-        if _daten(ergebnis).get("versendet"):
+        if _daten(ergebnis).get("im_hintergrund"):
+            # Versand als Auftrag (Issue #529): gestartet, nicht abgeschlossen; das Ergebnis je Person folgt
+            msg = "Versand freigegeben — Versand gestartet. Das Ergebnis je Person steht gleich im Versandergebnis."
+        elif _daten(ergebnis).get("versendet"):
             msg = "Versand freigegeben — Einladungen wurden versendet."
         else:
             msg = "Versand freigegeben — Einladungen gehen zum geplanten Zeitpunkt raus."

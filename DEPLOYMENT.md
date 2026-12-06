@@ -1525,17 +1525,27 @@ geplanten Versandzeitpunkt (`work.factionmeeting.invited`), „Offene erinnern�
 `work.factionagendaitem.proposal_decided`). Einladung und Erinnerung reiht das Abonnement als eigenen Auftrag ein
 (`fraktionssitzung_einladen_task`, `fraktionssitzung_offene_erinnern_task`, Warteschlange `default`); er versendet
 wie bisher je Person (mit Tagesordnung und Kalenderdatei) und vermerkt das Ergebnis an der Teilnahme. Die
-Oberfläche meldet dann „Die Einladungen werden jetzt versendet“, das Ergebnis steht kurz danach im
-Versandergebnis. Wer seit dem Ereignis schon eine Mail bekommen hat (Zeitpunkt an der Teilnahme), bekommt keine
-zweite; dazu trägt jede Mail einen Idempotenzschlüssel je Teilnahme. Die Testmail der Einladung bleibt in der
+Oberfläche meldet dann „Die Einladungen werden jetzt versendet“ bzw. nach der Freigabe „Versand gestartet“, das
+Ergebnis steht kurz danach im Versandergebnis. Jede Teilnahme merkt sich die Fassung der Einladung (ICS-SEQUENCE der
+Sitzung), die zuletzt an sie ging (Feld `invitation_mailed_sequence`): Wer die aktuelle Fassung schon hat, bekommt
+sie nicht noch einmal; eine neuere, noch nicht zugestellte Fassung geht immer raus, auch wenn der Auftrag einer
+früheren Aktualisierung die Person erst nach der späteren Änderung anschreibt. Teilnahmen, die ihre Einladung vor
+diesem Feld bekamen, zählen wie bisher nach dem Zeitpunkt des Versands. Jede Mail trägt einen Idempotenzschlüssel je
+Teilnahme und Fassung; die Wiederholung eines Auftrags nach einer Aktualisierung verschickt also die neue Fassung,
+statt sie im Postausgang als schon verschickt zu übergehen. Vertretungen bekommen den Hinweis zur Einladung und zum genehmigten Protokoll wie
+bisher als Mail „[Vertretung] …“, einmal je Ereignis. Ändert die Reihe Tag oder Beginn einer Sitzung, bittet der
+Hinweis immer, die Zu- oder Absage zu prüfen. Die Testmail der Einladung bleibt in der
 Anfrage (`sofort`), der geplante Einladungslauf und die Erinnerungen vor der Sitzung sind ohnehin Aufträge.
 Im Schatten schreibt die Anfrage das Ereignis der Fraktionssitzungen erst nach dem bisherigen Weg, mit dem
-Zeitpunkt davor: Ein Worker, der beim Umschalten schon `aktiv` liest, findet Mails und Hinweise als seit dem
-Ereignis versendet und schickt nichts doppelt. Scheitert der Auftrag als Ganzes (etwa die Tagesordnung als PDF),
-steht der Grund im Versandergebnis je Person; der Auftrag wird wie jeder andere wiederholt. Bekannte Grenze:
-Folgen zwei Aktualisierungen derselben Sitzung binnen Sekunden und schreibt der Auftrag der ersten eine Person
-erst nach der zweiten Änderung an, bekommt sie den Stand vor der zweiten und keine weitere Mail (Abhilfe wäre
-eine Folgenummer je Teilnahme, mit eigener Migration).
+Zeitpunkt davor: Ein Worker, der beim Umschalten schon `aktiv` liest, findet die Mails in derselben Fassung und die
+Hinweise als seit dem Ereignis versendet und schickt nichts doppelt, auch nicht an Vertretungen. Im Schatten selbst
+geht keine Mail aus dem Abonnement raus. Scheitert der Auftrag als Ganzes (etwa die Tagesordnung als PDF), steht der
+Grund im Versandergebnis je Person; der Auftrag wird wie jeder andere wiederholt. Die Anmeldung im Opt-out-Modus
+macht beim Erstversand erst der Auftrag; bis dahin steht an der Sitzung der Merker
+`invitation_registration_pending`. Scheitert der Auftrag und lädt danach jemand erneut ein (die Sitzung steht schon auf
+„eingeladen“, also als Aktualisierung), holt diese die Anmeldung nach, wie sie der Erstversand gemacht hätte, auch
+nach dem Rückweg auf `aus`; gespeicherte Zu- und Absagen bleiben. Lief der Erstversand im Opt-in-Modus oder ohne Zu-
+und Absagen, steht kein Merker, und ein späterer Wechsel meldet niemanden an.
 
 **Update einer Installation, die schon auf `aktiv` steht:** Die neuen Ereignistypen kennt erst der neue Worker;
 ein alter Worker überspringt sie, und die Einladungen dazu gingen nicht raus. Deshalb beim Update mit diesen

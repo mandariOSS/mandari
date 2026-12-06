@@ -93,11 +93,19 @@ def _invitation_error_text(error: Exception, address: str) -> str:
     return "Der Versand ist fehlgeschlagen."
 
 
-def _record_invitation_result(attendance, *, error: str = "", without_internal: bool = False) -> None:
+def _record_invitation_result(
+    attendance, *, error: str = "", without_internal: bool = False, fassung: int | None = None
+) -> None:
     """
     Versandergebnis der Einladung je Person speichern (Issue #1071): Zeitpunkt der Übergabe an den Mailversand oder
     der Grund, warum nichts rausging. Gilt jeweils für den letzten Versand (Erstversand oder Aktualisierung).
+
+    ``fassung`` (ICS-SEQUENCE der versandten Einladung, Issue #529): Nach einer Übergabe merkt sich die Teilnahme die
+    neueste Fassung, die sie bekommen hat; eine ältere, später übergebene Fassung setzt sie nicht zurück.
     """
+    from django.db.models import F, Value
+    from django.db.models.functions import Coalesce, Greatest
+
     from .models import FactionAttendance
 
     werte = {
@@ -105,15 +113,24 @@ def _record_invitation_result(attendance, *, error: str = "", without_internal: 
         "invitation_error": error[:300],
         "invitation_without_internal": without_internal and not error,
     }
+    neueste = not error and fassung is not None
     try:
         # Der Grund ist verschlüsselt (#1695): update() ruft pre_save nicht auf
-        FactionAttendance.objects.filter(pk=attendance.pk).update(**fuer_update(attendance, werte))
+        aenderung = fuer_update(attendance, werte)
+        if neueste:
+            aenderung["invitation_mailed_sequence"] = Greatest(
+                Coalesce(F("invitation_mailed_sequence"), Value(fassung)), Value(fassung)
+            )
+        FactionAttendance.objects.filter(pk=attendance.pk).update(**aenderung)
     except Exception:
         # Das Ergebnis ist eine Anzeige; ein Fehler beim Speichern darf den Versand nicht abbrechen
         logger.exception("Versandergebnis der Einladung nicht gespeichert (attendance=%s)", attendance.pk)
         return
     for feld, wert in werte.items():
         setattr(attendance, feld, wert)
+    if neueste:
+        bisher = attendance.invitation_mailed_sequence
+        attendance.invitation_mailed_sequence = fassung if bisher is None else max(bisher, fassung)
 
 
 def _record_reminder_result(attendance, *, error: str = "", sitzung: bool = False) -> None:
@@ -249,10 +266,14 @@ class FactionMeetingEmailService:
                 steuert nur den Hinweistext (im Opt-out-Modus gilt man als
                 angemeldet und sagt bei Bedarf ab)
             seit: Versand als Auftrag (Issue #529), siehe :meth:`empfaenger`
-            schluessel: Idempotenzschlüssel des Versands; je Person ergänzt um die Teilnahme (Postausgang)
+            schluessel: Idempotenzschlüssel des Versands; je Person ergänzt um Teilnahme und Fassung (Postausgang)
+
+        Versandt wird die Fassung ``meeting.invitation_sequence`` (vor Tagesordnung und Kalenderdatei gelesen, deren
+        Inhalt also mindestens so neu ist); jede Teilnahme merkt sich die Fassung, die sie bekommen hat.
 
         Returns the count of successfully sent emails.
         """
+        fassung = meeting.invitation_sequence
         attendances = self.empfaenger(meeting, update=update, seit=seit)
 
         # PDF-Varianten nur einmal erzeugen (Ö-only und vollständig) + ICS
@@ -270,7 +291,10 @@ class FactionMeetingEmailService:
                 ics_bytes=ics_bytes,
                 update=update,
                 invitation_mode=invitation_mode,
-                schluessel=f"{schluessel}:{attendance.pk}" if schluessel else None,
+                # Mit der Fassung: Die Wiederholung eines Auftrags nach einer Aktualisierung verschickt die neue
+                # Fassung, statt sie im Postausgang als schon verschickt zu überspringen
+                schluessel=f"{schluessel}:{attendance.pk}:{fassung}" if schluessel else None,
+                fassung=fassung,
             ):
                 sent_count += 1
 
@@ -281,11 +305,13 @@ class FactionMeetingEmailService:
         """
         Teilnahmen, an die eine Einladung geht; Gastzugänge (nur freigegebene Dokumente) erhalten keine.
 
-        ``seit`` (Versand als Auftrag, Issue #529): Wer seitdem schon eine Einladung bekam (Wiederholung des Auftrags,
-        bisheriger Weg beim Umschalten), bekommt keine weitere. Beim Erstversand gehen die Mails an alle, die beim
-        Ereignis eingeladen waren: auch an die, die seitdem über den Hinweis in Work zu- oder abgesagt haben (beim
-        bisherigen Weg kamen Mail und Hinweis zusammen), außer an Absagen, und nicht an später Nachgetragene (die
-        schreibt der Einladungslauf an).
+        ``seit`` (Versand als Auftrag, Issue #529): Wer die Fassung ``meeting.invitation_sequence`` oder eine neuere
+        schon bekam (Wiederholung des Auftrags, bisheriger Weg beim Umschalten, Auftrag einer späteren Aktualisierung),
+        bekommt sie nicht noch einmal; eine neuere, noch nicht zugestellte Fassung geht immer raus. Teilnahmen ohne
+        gemerkte Fassung (Versand vor diesem Feld) zählen wie bisher nach dem Zeitpunkt: seit ``seit`` angeschrieben.
+        Beim Erstversand gehen die Mails an alle, die beim Ereignis eingeladen waren: auch an die, die seitdem über den
+        Hinweis in Work zu- oder abgesagt haben (beim bisherigen Weg kamen Mail und Hinweis zusammen), außer an
+        Absagen, und nicht an später Nachgetragene (die schreibt der Einladungslauf an).
         """
         from django.db.models import Q
 
@@ -300,7 +326,10 @@ class FactionMeetingEmailService:
         else:
             attendances = invitation_attendances(meeting, update=update)
         if seit is not None:
-            attendances = attendances.exclude(invitation_mailed_at__gte=seit)
+            attendances = attendances.exclude(
+                Q(invitation_mailed_sequence__gte=meeting.invitation_sequence)
+                | Q(invitation_mailed_sequence__isnull=True, invitation_mailed_at__gte=seit)
+            )
         return attendances.exclude(membership__is_guest=True).select_related("membership__user")
 
     def _send_invitation_email(
@@ -314,8 +343,14 @@ class FactionMeetingEmailService:
         update=False,
         invitation_mode="opt_in",
         schluessel: str | None = None,
+        fassung: int | None = None,
     ) -> bool:
-        """Send a single invitation email (mit ICS- und Tagesordnungs-Anhang)."""
+        """Send a single invitation email (mit ICS- und Tagesordnungs-Anhang).
+
+        ``fassung``: ICS-SEQUENCE der versandten Einladung, ohne Angabe die der Sitzung (Issue #529).
+        """
+        if fassung is None:
+            fassung = meeting.invitation_sequence
         user = attendance.membership.user
         if not user.email:
             logger.warning(f"Skipping invitation for user {user.id} - no email address")
@@ -351,7 +386,7 @@ class FactionMeetingEmailService:
                 _record_invitation_result(attendance, error="Keine gültige E-Mail-Adresse hinterlegt.")
                 return False
             logger.info(f"Invitation sent to {user.email} for meeting {meeting.id} (update={update})")
-            _record_invitation_result(attendance, without_internal=not include_internal)
+            _record_invitation_result(attendance, without_internal=not include_internal, fassung=fassung)
             return True
         except Exception as e:
             logger.error(f"Failed to send invitation to {user.email}: {e}")
@@ -1317,7 +1352,8 @@ class AgendaProposalService:
         """
         Die Hinweise auf einen entschiedenen Vorschlag gelten als gelesen (Issue #1512): Er verschwindet bei den
         Genehmigenden aus der Liste „Vorschläge“. Gleich bei der Entscheidung, auch wenn das Abonnement
-        ``benachrichtigung`` die Nachricht über die Entscheidung anlegt.
+        ``benachrichtigung`` die Nachricht über die Entscheidung anlegt; dessen Regel ruft es noch einmal auf, für
+        Hinweise, die es zum Vorschlag erst nach der Entscheidung festgeschrieben hat (Issue #529).
         """
         from apps.work.notifications.models import Notification, NotificationType
         from apps.work.notifications.services import NotificationHub
@@ -1621,12 +1657,14 @@ class ProtocolApprovalService:
 
     @classmethod
     def _notify_protocol_approved(cls, meeting, approved_by, **optionen) -> list:
-        """Mitglieder über die Protokoll-Genehmigung informieren (Issue #70), ohne Mail.
+        """Mitglieder über die Protokoll-Genehmigung informieren (Issue #70), ohne Mail; eine Vertretung bekommt den
+        Hinweis wie bisher mit Mail, auch aus dem Abonnement.
 
-        ``optionen`` (``event_key``, ``direct_since``) gibt das Abonnement ``benachrichtigung`` mit
-        (``work.factionmeeting.protocol_approved``, Issue #529).
+        ``optionen`` (``event_key``, ``direct_since``, ``send_email``) gibt das Abonnement ``benachrichtigung`` mit
+        (``work.factionmeeting.protocol_approved``, Issue #529); ``send_email`` gilt dabei nur für die Vertretung (im
+        Schatten keine Mail).
         """
-        optionen.pop("send_email", None)
+        vertretung_mail = optionen.pop("send_email", True)
         try:
             from apps.work.notifications.models import NotificationType
             from apps.work.notifications.services import NotificationHub
@@ -1647,6 +1685,7 @@ class ProtocolApprovalService:
                 actor=approved_by,
                 metadata={"meeting_id": str(meeting.id)},
                 send_email=False,
+                vertretung_mail=vertretung_mail,
                 **optionen,
             )
         except Exception:

@@ -510,3 +510,455 @@ def test_unbekannte_aenderung_wird_kein_ereignis(settings: Any, sitzung: Any, vo
     )
     with pytest.raises(ValueError, match="Unbekannte"), transaction.atomic():
         ereignisse.verlegt(sitzung, schedule=reihe, vorher=sitzung.start, aenderungen=["raum"], termin_geaendert=False)
+
+
+# -- Nacharbeit zu #1804 (Befunde aus dem Review) ----------------------------------------------------
+
+
+def _opt_out(org: Any) -> None:
+    org.settings = {**(org.settings or {}), "faction": {"invitation_mode": "opt_out"}}
+    org.save(update_fields=["settings"])
+
+
+def _kaputtes_pdf(self: Any, meeting: Any, **_: Any) -> bytes:
+    raise RuntimeError("PDF kaputt")
+
+
+def test_erneutes_einladen_nach_gescheitertem_auftrag_meldet_opt_out_an(
+    settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    leeres_register: dict[str, Subscriber],
+    org: Any,
+    make_member: Any,
+    vorsitz: Any,
+    mitglied: Any,
+    sitzung: Any,
+) -> None:
+    """Scheitert der Auftrag des Erstversands als Ganzes, steht die Sitzung trotzdem auf „eingeladen“; das erneute
+    Einladen läuft als Aktualisierung. Deren Auftrag holt die Anmeldung im Opt-out-Modus nach, ohne eine
+    gespeicherte Absage zu überschreiben."""
+    _opt_out(org)
+    abwesend = make_member(org, ["faction.view_public"], email="abwesend@example.org")
+    FactionAttendance.objects.create(meeting=sitzung, membership=abwesend, status="invited")
+    spec = _abonnement(settings)
+    _einladen(vorsitz, org, sitzung)
+    monkeypatch.setattr(FactionMeetingEmailService, "build_agenda_pdf", _kaputtes_pdf)
+    _zustellen(spec)
+    assert not _einladungen("mitglied@example.org")
+    assert set(sitzung.attendances.values_list("status", flat=True)) == {"invited"}
+
+    FactionAttendance.objects.filter(meeting=sitzung, membership=abwesend).update(
+        status="declined", responded_at=timezone.now()
+    )
+    monkeypatch.setattr(FactionMeetingEmailService, "build_agenda_pdf", lambda self, meeting, **_: b"%PDF-1.4 test")
+    daten = _einladen(vorsitz, org, sitzung)
+    assert daten["aktualisierung"] is True
+    _zustellen(spec)
+
+    assert len(_einladungen("mitglied@example.org")) == 1
+    assert FactionAttendance.objects.get(meeting=sitzung, membership=mitglied).status == "confirmed"
+    assert FactionAttendance.objects.get(meeting=sitzung, membership=vorsitz).status == "confirmed"
+    assert FactionAttendance.objects.get(meeting=sitzung, membership=abwesend).status == "declined"
+
+
+def test_nach_gelungenem_erstversand_meldet_keine_aktualisierung_mehr_an(
+    settings: Any, leeres_register: dict[str, Subscriber], org: Any, vorsitz: Any, mitglied: Any, sitzung: Any
+) -> None:
+    """Der Merker steht nur bis zum Auftrag des Erstversands: Danach meldet eine Aktualisierung niemanden mehr an, auch
+    keine wieder offene Teilnahme."""
+    _opt_out(org)
+    spec = _abonnement(settings)
+    _einladen(vorsitz, org, sitzung)
+    sitzung.refresh_from_db()
+    assert sitzung.invitation_registration_pending
+    _zustellen(spec)
+    sitzung.refresh_from_db()
+    assert not sitzung.invitation_registration_pending
+    assert FactionAttendance.objects.get(meeting=sitzung, membership=mitglied).status == "confirmed"
+
+    FactionAttendance.objects.filter(meeting=sitzung, membership=mitglied).update(status="invited")
+    _einladen(vorsitz, org, sitzung)
+    _zustellen(spec)
+    assert FactionAttendance.objects.get(meeting=sitzung, membership=mitglied).status == "invited"
+
+
+def test_nach_dem_rueckweg_auf_aus_holt_das_erneute_einladen_die_anmeldung_nach(
+    settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    leeres_register: dict[str, Subscriber],
+    org: Any,
+    vorsitz: Any,
+    mitglied: Any,
+    sitzung: Any,
+) -> None:
+    """Der Auftrag des Erstversands scheitert, dann geht der Schalter zurück auf ``aus``: Das erneute Einladen auf dem
+    bisherigen Weg holt die Anmeldung im Opt-out-Modus nach."""
+    _opt_out(org)
+    spec = _abonnement(settings)
+    _einladen(vorsitz, org, sitzung)
+    monkeypatch.setattr(FactionMeetingEmailService, "build_agenda_pdf", _kaputtes_pdf)
+    _zustellen(spec)
+
+    settings.WORK_NOTIFICATION_SUBSCRIPTION = "aus"
+    monkeypatch.setattr(FactionMeetingEmailService, "build_agenda_pdf", lambda self, meeting, **_: b"%PDF-1.4 test")
+    _einladen(vorsitz, org, sitzung)
+    assert len(_einladungen("mitglied@example.org")) == 1
+    assert set(sitzung.attendances.values_list("status", flat=True)) == {"confirmed"}
+    sitzung.refresh_from_db()
+    assert not sitzung.invitation_registration_pending
+
+
+def test_gescheiterter_erstversand_im_opt_in_meldet_nach_dem_wechsel_niemanden_an(
+    settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    leeres_register: dict[str, Subscriber],
+    org: Any,
+    vorsitz: Any,
+    mitglied: Any,
+    sitzung: Any,
+) -> None:
+    """Der Erstversand lief im Opt-in-Modus und scheiterte, danach stellt die Organisation auf Opt-out um. Das erneute
+    Einladen holt keine Anmeldung nach, die der Erstversand nicht gemacht hätte."""
+    spec = _abonnement(settings)
+    _einladen(vorsitz, org, sitzung)
+    monkeypatch.setattr(FactionMeetingEmailService, "build_agenda_pdf", _kaputtes_pdf)
+    _zustellen(spec)
+    _opt_out(org)
+
+    monkeypatch.setattr(FactionMeetingEmailService, "build_agenda_pdf", lambda self, meeting, **_: b"%PDF-1.4 test")
+    _einladen(vorsitz, org, sitzung)
+    _zustellen(spec)
+    assert len(_einladungen("mitglied@example.org")) == 1
+    assert set(sitzung.attendances.values_list("status", flat=True)) == {"invited"}
+
+
+def test_teilweise_gescheiterter_erstversand_meldet_beim_erneuten_einladen_alle_an(
+    settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    leeres_register: dict[str, Subscriber],
+    org: Any,
+    vorsitz: Any,
+    mitglied: Any,
+    sitzung: Any,
+) -> None:
+    """Der Auftrag des Erstversands bricht nach der ersten Mail ab. Das erneute Einladen meldet im Opt-out-Modus auch an,
+    wer die erste Mail schon bekam."""
+    _opt_out(org)
+    spec = _abonnement(settings)
+    _einladen(vorsitz, org, sitzung)
+    original = FactionMeetingEmailService._send_invitation_email
+    versendet: list[Any] = []
+
+    def bricht_ab(self: Any, meeting: Any, attendance: Any, **kwargs: Any) -> bool:
+        if versendet:
+            raise RuntimeError("Worker beendet")
+        versendet.append(attendance)
+        return original(self, meeting, attendance, **kwargs)
+
+    monkeypatch.setattr(FactionMeetingEmailService, "_send_invitation_email", bricht_ab)
+    _zustellen(spec)
+    assert len([m for m in mail.outbox if "Einladung" in m.subject]) == 1
+    assert set(sitzung.attendances.values_list("status", flat=True)) == {"invited"}
+
+    monkeypatch.setattr(FactionMeetingEmailService, "_send_invitation_email", original)
+    _einladen(vorsitz, org, sitzung)
+    _zustellen(spec)
+    assert set(sitzung.attendances.values_list("status", flat=True)) == {"confirmed"}
+    sitzung.refresh_from_db()
+    assert not sitzung.invitation_registration_pending
+
+
+def test_wiederholter_auftrag_verschickt_nach_einer_aktualisierung_die_neue_fassung(
+    settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    leeres_register: dict[str, Subscriber],
+    org: Any,
+    vorsitz: Any,
+    mitglied: Any,
+    sitzung: Any,
+) -> None:
+    """Ein Auftrag bricht nach dem Versand ab, bevor er ihn vermerkt, dann kommt eine Aktualisierung. Seine
+    Wiederholung verschickt die neue Fassung, statt sie im Postausgang als schon verschickt zu überspringen: Der
+    Schlüssel trägt die Fassung."""
+    from apps.common import mail as mailversand
+    from apps.work.faction import services
+
+    spec = _abonnement(settings)
+    _einladen(vorsitz, org, sitzung)
+    _zustellen(spec)
+    mail.outbox = []
+
+    # Wie der Postausgang: derselbe Schlüssel gilt als schon übergeben
+    gesehen: set[str] = set()
+    senden = mailversand.send
+
+    def wie_im_postausgang(**kwargs: Any) -> bool:
+        if kwargs["idempotency_key"] in gesehen:
+            return True
+        gesehen.add(kwargs["idempotency_key"])
+        return senden(**kwargs)
+
+    monkeypatch.setattr(mailversand, "send", wie_im_postausgang)
+    FactionMeeting.objects.filter(pk=sitzung.pk).update(invitation_sequence=1)
+    seit = timezone.now()
+    with monkeypatch.context() as abbruch:
+        abbruch.setattr(services, "_record_invitation_result", lambda *args, **kwargs: None)
+        invitations.einladung_im_auftrag(sitzung.pk, update=True, seit=seit, schluessel="j1")
+    assert len(_einladungen("mitglied@example.org")) == 1
+
+    FactionMeeting.objects.filter(pk=sitzung.pk).update(invitation_sequence=2)
+    seit_2 = timezone.now()
+    assert invitations.einladung_im_auftrag(sitzung.pk, update=True, seit=seit, schluessel="j1") == 2
+    assert len(_einladungen("mitglied@example.org")) == 2
+    assert FactionAttendance.objects.get(meeting=sitzung, membership=mitglied).invitation_mailed_sequence == 2
+    assert invitations.einladung_im_auftrag(sitzung.pk, update=True, seit=seit_2, schluessel="j2") == 0
+
+
+def test_aeltere_aktualisierung_unterdrueckt_die_neuere_nicht(
+    settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    leeres_register: dict[str, Subscriber],
+    org: Any,
+    vorsitz: Any,
+    mitglied: Any,
+    sitzung: Any,
+) -> None:
+    """Der Auftrag der Aktualisierung A liest die Sitzung, dann kommt Aktualisierung B, erst danach geht Mail A raus.
+    Der Auftrag von B schreibt trotzdem alle an; eine Wiederholung derselben Fassung nicht mehr."""
+    spec = _abonnement(settings)
+    _einladen(vorsitz, org, sitzung)
+    _zustellen(spec)
+    mail.outbox = []
+
+    FactionMeeting.objects.filter(pk=sitzung.pk).update(invitation_sequence=1)
+    seit_a = timezone.now()
+    zeit_b: list[Any] = []
+
+    def b_dazwischen(self: Any, meeting: Any, **_: Any) -> bytes:
+        if not zeit_b:
+            zeit_b.append(timezone.now())
+            FactionMeeting.objects.filter(pk=meeting.pk).update(invitation_sequence=2)
+        return b"%PDF-1.4 test"
+
+    monkeypatch.setattr(FactionMeetingEmailService, "build_agenda_pdf", b_dazwischen)
+    assert invitations.einladung_im_auftrag(sitzung.pk, update=True, seit=seit_a, schluessel="a") == 2
+    teilnahme = FactionAttendance.objects.get(meeting=sitzung, membership=mitglied)
+    assert teilnahme.invitation_mailed_sequence == 1 and teilnahme.invitation_mailed_at >= zeit_b[0]
+
+    assert invitations.einladung_im_auftrag(sitzung.pk, update=True, seit=zeit_b[0], schluessel="b") == 2
+    assert len(_einladungen("mitglied@example.org")) == 2
+    teilnahme.refresh_from_db()
+    assert teilnahme.invitation_mailed_sequence == 2
+
+    # Wiederholung derselben Fassung und der späte Auftrag einer älteren: nichts mehr
+    assert invitations.einladung_im_auftrag(sitzung.pk, update=True, seit=zeit_b[0], schluessel="b2") == 0
+    assert invitations.einladung_im_auftrag(sitzung.pk, update=True, seit=seit_a, schluessel="a2") == 0
+    assert len(_einladungen("mitglied@example.org")) == 2
+
+
+def test_aeltere_fassung_setzt_die_gemerkte_nicht_zurueck(sitzung: Any, mitglied: Any) -> None:
+    from apps.work.faction.services import _record_invitation_result
+
+    teilnahme = FactionAttendance.objects.get(meeting=sitzung, membership=mitglied)
+    _record_invitation_result(teilnahme, fassung=3)
+    _record_invitation_result(teilnahme, fassung=2)
+    _record_invitation_result(teilnahme, error="Der Versand ist fehlgeschlagen.")
+    teilnahme.refresh_from_db()
+    assert teilnahme.invitation_mailed_sequence == 3
+
+
+def _freigabe_faellig(org: Any) -> None:
+    org.settings = {**(org.settings or {}), "faction": {"invitation_dispatch": "approval"}}
+    org.save(update_fields=["settings"])
+
+
+def test_freigabe_quittiert_den_versand_im_hintergrund_als_gestartet(
+    settings: Any, leeres_register: dict[str, Subscriber], org: Any, vorsitz: Any, mitglied: Any, sitzung: Any
+) -> None:
+    _freigabe_faellig(org)
+    spec = _abonnement(settings)
+    antwort = api(vorsitz.user, org, fs.VERSAND_FREIGEBEN, {"meeting": str(sitzung.pk)})
+    assert antwort.status_code == 201, antwort.content
+    daten = antwort.json()["data"]
+    assert daten["im_hintergrund"] is True and daten["versendet"] is False
+    assert not mail.outbox
+
+    _zustellen(spec)
+    assert len(_einladungen("mitglied@example.org")) == 1
+
+
+def test_freigabe_meldet_in_der_oberflaeche_versand_gestartet(
+    settings: Any,
+    leeres_register: dict[str, Subscriber],
+    org: Any,
+    client_for: Any,
+    vorsitz: Any,
+    mitglied: Any,
+    sitzung: Any,
+) -> None:
+    """Beide Erscheinungsbilder schicken die Freigabe an dieselbe Aktion; die Meldung sagt „gestartet“."""
+    from django.contrib.messages import get_messages
+    from django.urls import reverse
+
+    _freigabe_faellig(org)
+    _abonnement(settings)
+    url = reverse("work:faction_action", kwargs={"org_slug": org.slug, "meeting_id": sitzung.id})
+    antwort = client_for(vorsitz.user).post(url, {"action": "release_invitations"})
+    meldungen = [str(m) for m in get_messages(antwort.wsgi_request)]
+    assert any("Versand gestartet" in m for m in meldungen), meldungen
+    assert not any("wurden versendet" in m for m in meldungen), meldungen
+
+
+@pytest.fixture
+def vertretung(org: Any, make_member: Any, mitglied: Any) -> Any:
+    from apps.work.organization.models import MemberAbsence
+
+    vertreterin = make_member(org, ["faction.view_public"], email="vertretung@example.org")
+    heute = timezone.now().date()
+    MemberAbsence.objects.create(
+        organization=org,
+        membership=mitglied,
+        start_date=heute - timedelta(days=1),
+        end_date=heute + timedelta(days=1),
+        deputy=vertreterin,
+        notify_deputy=True,
+    )
+    return vertreterin
+
+
+def _an(adresse: str) -> list[Any]:
+    return [m for m in mail.outbox if adresse in m.to]
+
+
+def test_vertretung_bekommt_einladung_und_protokoll_mit_mail(
+    settings: Any,
+    leeres_register: dict[str, Subscriber],
+    org: Any,
+    vorsitz: Any,
+    mitglied: Any,
+    vertretung: Any,
+    sitzung: Any,
+) -> None:
+    """Wie ohne Abonnement: Die Vertretung bekommt den Hinweis zur Einladung und zum Protokoll als Mail, einmal."""
+    spec = _abonnement(settings)
+    _einladen(vorsitz, org, sitzung)
+    _zustellen(spec)
+    [hinweis] = _hinweise(vertretung, NotificationType.FACTION_INVITATION)
+    assert hinweis.title.startswith("[Vertretung]")
+    [vertretungsmail] = _an("vertretung@example.org")
+    assert vertretungsmail.subject.startswith("[Vertretung]")
+
+    FactionMeeting.objects.filter(pk=sitzung.pk).update(status="completed", start=timezone.now() - timedelta(hours=3))
+    sitzung.refresh_from_db()
+    with transaction.atomic():
+        assert cast(Any, ProtocolApprovalService).approve_protocol(
+            sitzung, approved_in_meeting=None, approved_by=vorsitz
+        )
+    _zustellen(spec)
+    assert _hinweise(vertretung, NotificationType.FACTION_PROTOCOL_APPROVED)
+    assert len(_an("vertretung@example.org")) == 2
+
+    # Nachspielen schickt der Vertretung nichts doppelt
+    erstes = Event.objects.order_by("seq").first()
+    assert erstes is not None and erstes.seq is not None
+    rewind(abonnement.NAME, erstes.seq)
+    deliver_batch(spec)
+    assert len(_an("vertretung@example.org")) == 2
+
+
+def test_vertretung_im_schatten_ohne_mail_aus_dem_abonnement(
+    settings: Any,
+    leeres_register: dict[str, Subscriber],
+    org: Any,
+    vorsitz: Any,
+    mitglied: Any,
+    vertretung: Any,
+    sitzung: Any,
+) -> None:
+    spec = _abonnement(settings, "schatten")
+    _einladen(vorsitz, org, sitzung)
+    assert len(_an("vertretung@example.org")) == 1, "bisheriger Weg"
+    _zustellen(spec)
+    assert len(_an("vertretung@example.org")) == 1, "Schatten versendet nichts"
+    assert len(_hinweise(vertretung, NotificationType.FACTION_INVITATION)) == 1
+
+
+def test_vertretung_beim_umschalten_nur_einmal(
+    settings: Any,
+    leeres_register: dict[str, Subscriber],
+    org: Any,
+    vorsitz: Any,
+    mitglied: Any,
+    vertretung: Any,
+    sitzung: Any,
+) -> None:
+    """Abonnement schon aktiv, Anwendung noch im Schatten: Hinweis und Mail an die Vertretung kommen aus der Anfrage,
+    das Abonnement legt nichts dazu."""
+    spec = _abonnement(settings, "aktiv")
+    settings.WORK_NOTIFICATION_SUBSCRIPTION = "schatten"
+    _einladen(vorsitz, org, sitzung)
+    assert len(_an("vertretung@example.org")) == 1
+
+    settings.WORK_NOTIFICATION_SUBSCRIPTION = "aktiv"
+    _zustellen(spec)
+    assert len(_an("vertretung@example.org")) == 1
+    assert len(_hinweise(vertretung, NotificationType.FACTION_INVITATION)) == 1
+
+
+def test_hinweis_zum_vorschlag_nach_der_entscheidung_wird_abgeraeumt(
+    settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    leeres_register: dict[str, Subscriber],
+    org: Any,
+    vorsitz: Any,
+    mitglied: Any,
+    sitzung: Any,
+) -> None:
+    """Die Regel zum Vorschlag liest ihn noch offen, die Entscheidung kommt dazwischen, der Hinweis wird erst danach
+    festgeschrieben: Die Regel zur Entscheidung räumt ihn ab."""
+    spec = _abonnement(settings)
+    antwort = api(mitglied.user, org, "work.factionagendaitem.propose", {"meeting": str(sitzung.pk), "title": "Radweg"})
+    assert antwort.status_code == 201, antwort.content
+    [vorschlag] = FactionAgendaItem.objects.filter(meeting=sitzung, proposal_status="proposed")
+    antwort = api(vorsitz.user, org, "work.factionagendaitem.reject", {"item": str(vorschlag.pk), "reason": "Nein"})
+    assert antwort.status_code == 201, antwort.content
+
+    echt = abonnement._top
+
+    def noch_offen(event: Event) -> Any:
+        item = echt(event)
+        if item is not None and event.type == ereignisse.VORGESCHLAGEN:
+            item.proposal_status = "proposed"  # vor der Entscheidung gelesen
+        return item
+
+    monkeypatch.setattr(abonnement, "_top", noch_offen)
+    _zustellen(spec)
+    [hinweis] = [
+        h for h in _hinweise(vorsitz, NotificationType.FACTION_MEETING_UPDATED) if "decision" not in h.metadata
+    ]
+    assert hinweis.is_read
+
+
+def test_neuer_beginn_bittet_auch_ohne_date_changed_um_pruefung(
+    settings: Any, leeres_register: dict[str, Subscriber], org: Any, vorsitz: Any, mitglied: Any, sitzung: Any
+) -> None:
+    """``beginn`` in ``changes`` heißt immer: Zu- oder Absage prüfen (auch an Absagen, am neuen Termin kann es passen);
+    ein anderes Ende allein nicht."""
+    spec = _abonnement(settings)
+    reihe = FactionMeetingSchedule.objects.create(organization=org, name="Montagsrunde", weekday=0, time=time(18, 0))
+    vorher = sitzung.start
+    sitzung.status, sitzung.start = "invited", vorher + timedelta(hours=1)
+    sitzung.end = sitzung.start + timedelta(hours=3)
+    sitzung.save(update_fields=["status", "start", "end", "updated_at"])
+    FactionAttendance.objects.filter(meeting=sitzung, membership=mitglied).update(status="declined")
+    sitzung.refresh_from_db()
+    with transaction.atomic():
+        ereignisse.verlegt(sitzung, schedule=reihe, vorher=vorher, aenderungen=["beginn"], termin_geaendert=False)
+        ereignisse.verlegt(sitzung, schedule=reihe, vorher=vorher, aenderungen=["ende"], termin_geaendert=False)
+
+    _zustellen(spec)
+    [beginn] = _hinweise(mitglied, NotificationType.FACTION_MEETING_UPDATED)
+    assert "neuer Beginn" in beginn.message and "Bitte prüfen Sie Ihre Zu- oder Absage" in beginn.message
+    assert beginn.metadata["termin"] is True
+    [ende] = [h for h in _hinweise(vorsitz, NotificationType.FACTION_MEETING_UPDATED) if "neues Ende" in h.message]
+    assert "Bitte prüfen" not in ende.message and ende.metadata["termin"] is False
