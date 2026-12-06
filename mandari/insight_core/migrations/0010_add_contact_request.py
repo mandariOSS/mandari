@@ -2,7 +2,6 @@
 
 import uuid
 
-import django.db.models.deletion
 from django.db import migrations, models
 
 
@@ -12,7 +11,6 @@ class Migration(migrations.Migration):
             "insight_core",
             "0009_oparlfile_body_oparlfile_file_date_oparlfile_meeting_and_more",
         ),
-        ("work", "0019_add_contact_request"),
     ]
 
     operations = [
@@ -91,14 +89,15 @@ class Migration(migrations.Migration):
                     "updated_at",
                     models.DateTimeField(auto_now=True, verbose_name="Aktualisiert am"),
                 ),
+                # Ursprünglich ein Fremdschlüssel auf work.SupportTicket; seit Issue #1594 eine Kennung in derselben
+                # Spalte, damit das Bürgerportal nicht an einer Migration von Work hängt. Bestehende Datenbanken
+                # verlieren den Fremdschlüssel mit 0081_kontaktanfrage_ticket_als_kennung.
                 (
                     "linked_ticket",
-                    models.ForeignKey(
+                    models.UUIDField(
                         blank=True,
                         null=True,
-                        on_delete=django.db.models.deletion.SET_NULL,
-                        related_name="contact_requests",
-                        to="work.supportticket",
+                        db_column="linked_ticket_id",
                         verbose_name="Verknüpftes Ticket",
                     ),
                 ),
