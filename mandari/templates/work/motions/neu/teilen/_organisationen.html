@@ -14,5 +14,5 @@ Kontext: organisationen (organisationsfreigaben.ausgehende), motion (nur im Dial
     {% endfor %}
 </ul>
 {% else %}
-<p class="mt-1 text-[0.8125rem] text-gray-600 dark:text-gray-400">Fraktionen Ihrer Partei, einzelne Personen dort oder eine Koalition lesen, kommentieren oder bearbeiten mit; Eigentum und Verwaltung bleiben bei Ihnen.{% if motion.visibility == "private" %} Private Dokumente gehen nicht nach außen.{% endif %}</p>
+<c-form.hinweis>Fraktionen Ihrer Partei, einzelne Personen dort oder eine Koalition lesen, kommentieren oder bearbeiten mit; Eigentum und Verwaltung bleiben bei Ihnen.{% if motion.visibility == "private" %} Private Dokumente gehen nicht nach außen.{% endif %}</c-form.hinweis>
 {% endif %}

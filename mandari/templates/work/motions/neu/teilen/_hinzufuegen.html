@@ -4,24 +4,23 @@ Person hinzufügen im Dialog „Teilen“ (Issue #1820): Adresse mit Vorschläge
 einzuladen (einladen, nur mit dem Recht „Gäste einladen“). Das versteckte Feld vor dem Schalter sendet „aus“, der
 Schalter überschreibt es mit „an“. Kontext: dialog_url, vorschlaege, stufen, einladen, erstaufruf, platzhalter
 {% endcomment %}
-<form hx-post="{{ dialog_url }}" hx-target="#teilen-inhalt" hx-swap="innerHTML" class="mt-4" data-testid="teilen-hinzufuegen">
+<c-form.reihe hx-post="{{ dialog_url }}" hx-target="#teilen-inhalt" hx-swap="innerHTML" class="mt-4" data-testid="teilen-hinzufuegen">
     {% csrf_token %}
     <input type="hidden" name="aktion" value="person">
-    <div class="flex flex-wrap items-end gap-2">
-        <c-form.field type="email" name="email" id="teilen-adresse" label="Person hinzufügen" vorschlaege="teilen-vorschlaege" autocomplete="off"
-                      autofocus="{% if erstaufruf %}1{% endif %}" placeholder="{{ platzhalter|default:'E-Mail-Adresse' }}" value="{{ einladen.email|default:'' }}"
-                      dicht class="flex-1 min-w-0 basis-48" />
-        <c-form.select name="level" id="teilen-stufe" label="Stufe" label_versteckt dicht class="w-40">
-            {% for wert, bezeichnung in stufen %}<option value="{{ wert }}"{% if einladen.level == wert %} selected{% endif %}>{{ bezeichnung }}</option>{% endfor %}
-        </c-form.select>
-        <c-ui.button type="submit" size="sm">Freigeben</c-ui.button>
-    </div>
+    <c-form.field type="email" name="email" id="teilen-adresse" label="Person hinzufügen" vorschlaege="teilen-vorschlaege" autocomplete="off"
+                  autofocus="{% if erstaufruf %}1{% endif %}" placeholder="{{ platzhalter|default:'E-Mail-Adresse' }}" value="{{ einladen.email|default:'' }}"
+                  dicht class="flex-1 min-w-0 basis-48" />
+    <c-form.select name="level" id="teilen-stufe" label="Stufe" label_versteckt dicht class="w-40">
+        {% for wert, bezeichnung in stufen %}<option value="{{ wert }}"{% if einladen.level == wert %} selected{% endif %}>{{ bezeichnung }}</option>{% endfor %}
+    </c-form.select>
+    <c-ui.button type="submit" size="sm">Freigeben</c-ui.button>
     <datalist id="teilen-vorschlaege">
         {% for person in vorschlaege %}<option value="{{ person.email }}">{{ person.name }}{% if person.gast %} (Gast){% endif %}</option>{% endfor %}
     </datalist>
+    {# Das versteckte Feld sendet „aus“, der Schalter danach überschreibt es mit „an“; w-full setzt ihn in eine eigene Zeile #}
     <input type="hidden" name="allow_download" value="0">
-    <c-form.checkbox name="allow_download" id="teilen-herunterladen" value="1" checked="{% if not einladen or einladen.allow_download %}1{% endif %}" label="Gäste dürfen herunterladen (PDF, Word, Anhänge)" class="mt-2" />
-</form>
+    <c-form.checkbox name="allow_download" id="teilen-herunterladen" value="1" checked="{% if not einladen or einladen.allow_download %}1{% endif %}" label="Gäste dürfen herunterladen (PDF, Word, Anhänge)" class="w-full" />
+</c-form.reihe>
 {% if einladen %}
 <div role="alert" class="mt-3 rounded-md bg-band-grau px-3 py-2.5 text-sm" data-testid="teilen-einladen">
     <p class="text-gray-800 dark:text-gray-200">„{{ einladen.email }}“ gehört noch nicht zu {{ organization.name }}. Als Gast eingeladen, sieht die Person nur, was für sie freigegeben ist.</p>

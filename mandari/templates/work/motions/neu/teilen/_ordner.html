@@ -7,7 +7,7 @@ Kontext: siehe ablage.ordner_freigaben und FolderShareDialogView.angaben, dazu m
 {% endcomment %}
 <div class="p-5" data-testid="teilen-ordner">
     {% include "work/motions/neu/teilen/_kopf.html" with titel="Ordner „"|add:folder.name|add:"“ mit Gästen teilen" %}
-    <p class="mt-1 text-[0.8125rem] text-gray-600 dark:text-gray-400">Gäste sehen in diesem Ordner und allen Unterordnern die Dokumente der ganzen Organisation und Ihre geteilten Dokumente, nie private. Mitglieder sehen Dokumente über deren Sichtbarkeit.</p>
+    <c-form.hinweis>Gäste sehen in diesem Ordner und allen Unterordnern die Dokumente der ganzen Organisation und Ihre geteilten Dokumente, nie private. Mitglieder sehen Dokumente über deren Sichtbarkeit.</c-form.hinweis>
     {% include "work/motions/neu/teilen/_hinzufuegen.html" with platzhalter="E-Mail-Adresse des Gasts" %}
 
     <h3 class="mt-5 text-sm font-semibold text-gray-900 dark:text-white">Gäste mit Zugriff</h3>
@@ -24,7 +24,7 @@ Kontext: siehe ablage.ordner_freigaben und FolderShareDialogView.angaben, dazu m
         {% endfor %}
     </ul>
     {% else %}
-    <p class="mt-1 text-[0.8125rem] text-gray-600 dark:text-gray-400">Noch für keinen Gast freigegeben.</p>
+    <c-form.hinweis>Noch für keinen Gast freigegeben.</c-form.hinweis>
     {% endif %}
 
     {% if darf_organisationen %}{% include "work/motions/neu/teilen/_organisationen.html" %}{% endif %}

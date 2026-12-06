@@ -16,28 +16,18 @@ Alpine: menue + documentManager (teilenDokument, verschiebenOeffnen, inDenPapier
     </button>
     <c-rahmen.menue x-show="open" x-ref="menue" x-cloak @click.outside="open = false" role="menu" aria-label="Aktionen für „{{ motion.title|truncatechars:60 }}“"
          class="w-56 text-sm">
-        <a role="menuitem" href="{{ editor_url }}" class="flex items-center gap-2 px-3 py-1.5 text-gray-800 dark:text-gray-200 hover:bg-band-grau focus:bg-band-grau focus:outline-hidden">
-            <i data-lucide="file-pen-line" class="w-4 h-4 shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true"></i>Öffnen</a>
-        <a role="menuitem" href="{{ editor_url }}" target="_blank" rel="noopener" class="flex items-center gap-2 px-3 py-1.5 text-gray-800 dark:text-gray-200 hover:bg-band-grau focus:bg-band-grau focus:outline-hidden">
-            <i data-lucide="external-link" class="w-4 h-4 shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true"></i>In neuem Tab öffnen</a>
+        <c-rahmen.menue-eintrag href="{{ editor_url }}" icon="file-pen-line">Öffnen</c-rahmen.menue-eintrag>
+        <c-rahmen.menue-eintrag href="{{ editor_url }}" icon="external-link" target="_blank" rel="noopener">In neuem Tab öffnen</c-rahmen.menue-eintrag>
         {% if motion.ablage.teilen %}
-        <button type="button" role="menuitem" @click="dann('teilenDokument', '{{ motion.id }}')" data-testid="menue-teilen"
-                class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-gray-800 dark:text-gray-200 hover:bg-band-grau focus:bg-band-grau focus:outline-hidden">
-            <i data-lucide="user-plus" class="w-4 h-4 shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true"></i>Teilen …</button>
+        <c-rahmen.menue-eintrag icon="user-plus" @click="dann('teilenDokument', '{{ motion.id }}')" data-testid="menue-teilen">Teilen …</c-rahmen.menue-eintrag>
         {% endif %}
         {% if motion.ablage.verschieben %}
-        <button type="button" role="menuitem" @click="dann('verschiebenOeffnen', ['{{ motion.id }}'], '{{ motion.title|truncatechars:60|escapejs }}', '{{ motion.folder_id|default_if_none:'' }}')" data-testid="menue-verschieben"
-                class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-gray-800 dark:text-gray-200 hover:bg-band-grau focus:bg-band-grau focus:outline-hidden">
-            <i data-lucide="folder-input" class="w-4 h-4 shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true"></i>Verschieben nach …</button>
+        <c-rahmen.menue-eintrag icon="folder-input" @click="dann('verschiebenOeffnen', ['{{ motion.id }}'], '{{ motion.title|truncatechars:60|escapejs }}', '{{ motion.folder_id|default_if_none:'' }}')" data-testid="menue-verschieben">Verschieben nach …</c-rahmen.menue-eintrag>
         {% endif %}
-        <a role="menuitem" href="{{ export_url }}?format=pdf" class="flex items-center gap-2 px-3 py-1.5 text-gray-800 dark:text-gray-200 hover:bg-band-grau focus:bg-band-grau focus:outline-hidden">
-            <i data-lucide="download" class="w-4 h-4 shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true"></i>Als PDF herunterladen</a>
-        <a role="menuitem" href="{{ export_url }}?format=docx" class="flex items-center gap-2 px-3 py-1.5 text-gray-800 dark:text-gray-200 hover:bg-band-grau focus:bg-band-grau focus:outline-hidden">
-            <i data-lucide="file-type" class="w-4 h-4 shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true"></i>Als Word herunterladen</a>
+        <c-rahmen.menue-eintrag href="{{ export_url }}?format=pdf" icon="download">Als PDF herunterladen</c-rahmen.menue-eintrag>
+        <c-rahmen.menue-eintrag href="{{ export_url }}?format=docx" icon="file-type">Als Word herunterladen</c-rahmen.menue-eintrag>
         {% if motion.ablage.loeschen %}
-        <button type="button" role="menuitem" @click="dann('inDenPapierkorb', ['{{ motion.id }}'])" data-testid="menue-papierkorb"
-                class="mt-1 flex w-full items-center gap-2 border-t border-gray-200 dark:border-gray-700 px-3 pt-2 pb-1.5 text-left text-red-700 dark:text-red-400 hover:bg-band-grau focus:bg-band-grau focus:outline-hidden">
-            <i data-lucide="trash-2" class="w-4 h-4 shrink-0" aria-hidden="true"></i>In den Papierkorb</button>
+        <c-rahmen.menue-eintrag icon="trash-2" gefahr @click="dann('inDenPapierkorb', ['{{ motion.id }}'])" data-testid="menue-papierkorb">In den Papierkorb</c-rahmen.menue-eintrag>
         {% endif %}
     </c-rahmen.menue>
 </div>

@@ -23,6 +23,7 @@ import { type ConfirmOptions, confirmAction } from '../js/alpine/confirm-dialog'
 import { showToast } from '../js/alpine/toast'
 import { csrfToken } from '../js/csrf'
 import { readJsonScript } from '../js/json-script'
+import { resolveSameOrigin } from '../js/navigation'
 
 const CONFIG_ID = 'document-manager-config'
 /** Platzhalter-UUID in den Ordner-URLs, wird clientseitig durch die echte ID ersetzt */
@@ -200,11 +201,16 @@ export function zielPruefen(
   return true
 }
 
-/** Unsichtbares Formular per POST absenden (Weiterleitung und Meldung wie bei einem normalen Formular). */
+/**
+ * Unsichtbares Formular per POST absenden (Weiterleitung und Meldung wie bei einem normalen Formular). Nur an Adressen
+ * derselben Herkunft; die Adressen stehen in der Konfiguration der Seite.
+ */
 function absenden(url: string, felder: Record<string, string>): void {
+  const ziel = resolveSameOrigin(url)
+  if (!ziel) return
   const formular = document.createElement('form')
   formular.method = 'post'
-  formular.action = url
+  formular.action = ziel
   formular.hidden = true
   const werte: Record<string, string> = { csrfmiddlewaretoken: csrfToken(), ...felder }
   for (const [name, wert] of Object.entries(werte)) {

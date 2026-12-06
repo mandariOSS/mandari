@@ -129,10 +129,11 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         motions = visible
 
         # Ordner (?ordner=<id>) wie in einem Cloud-Speicher (Issue #1820): die eigenen Dokumente des Ordners; Suche,
-        # Filter und ?unterordner=1 erfassen auch alle Unterordner. Fremde/ungültige Ordner → 404 (Org-Grenze).
+        # Filter und ?unterordner=1 erfassen auch alle Unterordner. Die bisherige Vorlage hat weder Unterordner noch
+        # den Schalter und zeigt deshalb weiter den ganzen Teilbaum. Fremde/ungültige Ordner → 404 (Org-Grenze).
         current_folder = None
         folder_param = self.request.GET.get("ordner")
-        context["mit_unterordnern"] = ablage.mit_unterordnern(self.request.GET)
+        context["mit_unterordnern"] = not self.neue_ansicht() or ablage.mit_unterordnern(self.request.GET)
         if folder_param:
             current_folder = _get_org_folder_or_404(self.organization, folder_param, self.membership)
             subtree_ids = [current_folder.id]

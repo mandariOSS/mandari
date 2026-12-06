@@ -16,28 +16,18 @@ entry (folder, locked, can_share), organization, filter_query, ordner_mit_organi
     </button>
     <c-rahmen.menue x-show="open" x-ref="menue" x-cloak @click.outside="open = false" role="menu" aria-label="Aktionen für Ordner „{{ folder.name }}“"
          class="w-60 text-sm font-normal">
-        <a role="menuitem" href="?ordner={{ folder.id }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}" class="flex items-center gap-2 px-3 py-1.5 text-gray-800 dark:text-gray-200 hover:bg-band-grau focus:bg-band-grau focus:outline-hidden">
-            <i data-lucide="folder-open" class="w-4 h-4 shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true"></i>Öffnen</a>
-        <button type="button" role="menuitem" @click="dann('openFolderEdit', '{{ folder.id }}', '{{ folder.name|escapejs }}', '{{ folder.color }}', '{{ folder.parent_id|default_if_none:'' }}', '{% if folder.parent %}{{ folder.parent.name|escapejs }}{% else %}Alle Dokumente{% endif %}', {% if folder.ki_quelle %}true{% else %}false{% endif %})"
-                class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-gray-800 dark:text-gray-200 hover:bg-band-grau focus:bg-band-grau focus:outline-hidden">
-            <i data-lucide="pencil" class="w-4 h-4 shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true"></i>Umbenennen und Farbe …</button>
+        <c-rahmen.menue-eintrag href="?ordner={{ folder.id }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}" icon="folder-open">Öffnen</c-rahmen.menue-eintrag>
+        <c-rahmen.menue-eintrag icon="pencil" @click="dann('openFolderEdit', '{{ folder.id }}', '{{ folder.name|escapejs }}', '{{ folder.color }}', '{{ folder.parent_id|default_if_none:'' }}', '{% if folder.parent %}{{ folder.parent.name|escapejs }}{% else %}Alle Dokumente{% endif %}', {% if folder.ki_quelle %}true{% else %}false{% endif %})">Umbenennen und Farbe …</c-rahmen.menue-eintrag>
         {% if not entry.locked %}
-        <button type="button" role="menuitem" @click="dann('verschiebenOrdnerOeffnen', '{{ folder.id }}')" data-testid="ordner-verschieben"
-                class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-gray-800 dark:text-gray-200 hover:bg-band-grau focus:bg-band-grau focus:outline-hidden">
-            <i data-lucide="folder-input" class="w-4 h-4 shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true"></i>Verschieben nach …</button>
+        <c-rahmen.menue-eintrag icon="folder-input" @click="dann('verschiebenOrdnerOeffnen', '{{ folder.id }}')" data-testid="ordner-verschieben">Verschieben nach …</c-rahmen.menue-eintrag>
         {% endif %}
         {% if entry.can_share %}
-        <button type="button" role="menuitem" @click="dann('teilenOrdner', '{{ folder.id }}')" data-testid="ordner-teilen"
-                class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-gray-800 dark:text-gray-200 hover:bg-band-grau focus:bg-band-grau focus:outline-hidden">
-            <i data-lucide="user-plus" class="w-4 h-4 shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true"></i>Mit Gästen teilen …</button>
+        <c-rahmen.menue-eintrag icon="user-plus" @click="dann('teilenOrdner', '{{ folder.id }}')" data-testid="ordner-teilen">Mit Gästen teilen …</c-rahmen.menue-eintrag>
         {% endif %}
         {% if ordner_mit_organisationen and not entry.locked %}
-        <a role="menuitem" href="{% url 'work:folder_organisationen' org_slug=organization.slug folder_id=folder.id %}" class="flex items-center gap-2 px-3 py-1.5 text-gray-800 dark:text-gray-200 hover:bg-band-grau focus:bg-band-grau focus:outline-hidden">
-            <i data-lucide="building-2" class="w-4 h-4 shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true"></i>Mit anderen Organisationen teilen</a>
+        <c-rahmen.menue-eintrag href="{% url 'work:folder_organisationen' org_slug=organization.slug folder_id=folder.id %}" icon="building-2">Mit anderen Organisationen teilen</c-rahmen.menue-eintrag>
         {% endif %}
-        <button type="button" role="menuitem" @click="dann('ordnerLoeschen', '{{ folder.id }}', '{{ folder.name|escapejs }}', '{% if folder.parent %}{{ folder.parent.name|escapejs }}{% else %}Alle Dokumente{% endif %}')" data-testid="ordner-loeschen"
-                class="mt-1 flex w-full items-center gap-2 border-t border-gray-200 dark:border-gray-700 px-3 pt-2 pb-1.5 text-left text-red-700 dark:text-red-400 hover:bg-band-grau focus:bg-band-grau focus:outline-hidden">
-            <i data-lucide="trash-2" class="w-4 h-4 shrink-0" aria-hidden="true"></i>Ordner löschen …</button>
+        <c-rahmen.menue-eintrag icon="trash-2" gefahr @click="dann('ordnerLoeschen', '{{ folder.id }}', '{{ folder.name|escapejs }}', '{% if folder.parent %}{{ folder.parent.name|escapejs }}{% else %}Alle Dokumente{% endif %}')" data-testid="ordner-loeschen">Ordner löschen …</c-rahmen.menue-eintrag>
     </c-rahmen.menue>
 </div>
 {% endwith %}

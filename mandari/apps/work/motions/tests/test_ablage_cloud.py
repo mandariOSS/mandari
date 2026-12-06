@@ -119,6 +119,10 @@ def test_ordner_zeigt_unterordner_und_eigene_dokumente(
     alle = client.get(_url("documents", org)).content.decode()
     assert "Haushaltsrede" in alle and "Antrag Kita" in alle
 
+    # Die bisherige Vorlage kennt weder Unterordner noch den Schalter: Sie zeigt weiter den ganzen Teilbaum
+    bisher = client.get(_url("documents", org), {"ordner": ordner.id, "ansicht": "bisher"}).content.decode()
+    assert "Haushaltsrede" in bisher and "Antrag Kita" in bisher
+
 
 def test_leerer_ordner_mit_unterordnern_nennt_den_grund(
     org: Any, autorin: Any, ordner: DocumentFolder, unterordner: DocumentFolder, client_for: Any

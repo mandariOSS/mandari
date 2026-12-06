@@ -75,7 +75,7 @@ Kontext: MotionListView (dazu _ablage_kontext: unterordner, hat_unterordner, akt
                 <a href="?ordner={{ entry.folder.id }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}" class="flex-1 min-w-0 flex items-center gap-2 min-h-10 px-3 text-sm text-gray-900 dark:text-white">
                     <i data-lucide="{% if entry.locked %}folder-lock{% else %}folder{% endif %}" class="w-4 h-4 shrink-0 {% if entry.folder.color %}text-{{ entry.folder.color }}-700 dark:text-{{ entry.folder.color }}-300{% else %}text-gray-500 dark:text-gray-400{% endif %}" aria-hidden="true"></i>
                     <span class="flex-1 min-w-0 truncate font-medium">{{ entry.folder.name }}</span>
-                    <span class="text-[0.8125rem] tabular-nums text-gray-600 dark:text-gray-400">{{ entry.count }}<span class="sr-only"> Dokumente</span></span>
+                    <span class="shrink-0 text-[0.8125rem] tabular-nums text-gray-600 dark:text-gray-400">{{ entry.count }}<span class="sr-only"> Dokumente</span></span>
                 </a>
                 {% if entry.can_manage %}{% include "work/motions/neu/_ordner_aktionen.html" with knopf_klasse="lg:opacity-0 lg:group-hover/ordner:opacity-100 lg:focus:opacity-100" %}{% endif %}
             </li>
