@@ -26,10 +26,10 @@ Datenbanksuche).
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from datetime import date
-from typing import Any, Final
+from typing import Any, Final, cast
 from urllib.parse import urlencode
 
 from django.conf import settings
@@ -172,6 +172,31 @@ START_VORLAGE: Final = "work/ris/partials/suche_start.html"
 #: So viele Arten bietet der Filter ohne Suchbegriff an (wie die Suche: die häufigsten), eine Stunde gemerkt
 START_ARTEN: Final = 12
 START_ARTEN_GUELTIG: Final = 3600
+#: So lange gelten die Kennzahlen der Übersicht (Zählungen über alle Vorgänge): Die Live-Suche zeigt den Leerzustand
+#: bei jedem geleerten Feld und jedem ersten Zeichen
+START_ZAHLEN_GUELTIG: Final = 300
+
+
+def _gemerkt[T](schluessel: str, gueltig: int, berechnen: Callable[[], T]) -> T:
+    """Wert aus dem Cache oder neu berechnet und gemerkt. Fällt der Cache aus, wird gerechnet: Die Startseite der
+    Recherche bleibt erreichbar (``/ris/`` leitet dorthin)."""
+    try:
+        gemerkt = cache.get(schluessel)
+    except Exception as exc:  # noqa: BLE001 - jeder Fehler des Cache-Dienstes, die Seite rechnet dann selbst
+        logger.warning("Recherche: Cache nicht lesbar (%s)", type(exc).__name__)
+        gemerkt = None
+    if gemerkt is not None:
+        return cast(T, gemerkt)
+    wert = berechnen()
+    try:
+        cache.set(schluessel, wert, gueltig)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Recherche: Cache nicht beschreibbar (%s)", type(exc).__name__)
+    return wert
+
+
+def _kommunen_schluessel(body_ids: Iterable[Any]) -> str:
+    return ",".join(sorted(str(k) for k in body_ids))
 
 
 def start(organization: Any, membership: Any, params: SearchQuery, bodies: Bodies, body: Any) -> dict[str, Any]:
@@ -186,8 +211,9 @@ def start(organization: Any, membership: Any, params: SearchQuery, bodies: Bodie
 
     body_ids, body_filter = resolve_search_bodies(bodies, params.body_filter)
     params = replace(params, body_filter=body_filter)
+    zahlen_schluessel = "work:ris:start-zahlen:" + _kommunen_schluessel(bodies.values_list("pk", flat=True))
     uebersicht: dict[str, Any] = {
-        "stats": selectors.overview_stats(bodies),
+        "stats": _gemerkt(zahlen_schluessel, START_ZAHLEN_GUELTIG, lambda: selectors.overview_stats(bodies)),
         "recent_papers": selectors.recent_papers(bodies),
         "upcoming_meetings": selectors.upcoming_meetings(bodies),
         "body": body,
@@ -207,17 +233,22 @@ def start(organization: Any, membership: Any, params: SearchQuery, bodies: Bodie
 def start_arten(bodies: Bodies, body_ids: list[str]) -> list[tuple[str, int]]:
     """Häufigste Arten in den Kommunen der Suche (``body_ids``, zusammengefasst wie in der Suche), eine Stunde
     gemerkt."""
-    schluessel = "work:ris:start-arten:" + ",".join(sorted(str(k) for k in body_ids))
-    gemerkt = cache.get(schluessel)
-    if gemerkt is not None:
-        return [(str(label), int(n)) for label, n in gemerkt]
-    zahlen: dict[str, int] = {}
-    for roh, n in selectors.paper_type_counts(bodies.filter(pk__in=body_ids)):
-        label = normalize_paper_type(roh, "") or roh
-        zahlen[label] = zahlen.get(label, 0) + n
-    arten = sorted(zahlen.items(), key=lambda item: (-item[1], item[0]))[:START_ARTEN]
-    cache.set(schluessel, arten, START_ARTEN_GUELTIG)
-    return arten
+
+    def berechnen() -> list[tuple[str, int]]:
+        zahlen: dict[str, int] = {}
+        for roh, n in selectors.paper_type_counts(bodies.filter(pk__in=body_ids)):
+            label = normalize_paper_type(roh, "") or roh
+            zahlen[label] = zahlen.get(label, 0) + n
+        return sorted(zahlen.items(), key=lambda item: (-item[1], item[0]))[:START_ARTEN]
+
+    arten = _gemerkt("work:ris:start-arten:" + _kommunen_schluessel(body_ids), START_ARTEN_GUELTIG, berechnen)
+    return [(str(label), int(n)) for label, n in arten]
+
+
+def bekannte_arten(bodies: Bodies) -> frozenset[str]:
+    """Arten der Vorgänge in den Kommunen, wie sie in der Datenbank stehen und wie der Filter sie zusammenfasst."""
+    roh = [str(art) for art in selectors.search_paper_types(bodies)]
+    return frozenset(roh) | frozenset(normalize_paper_type(art, "") or art for art in roh)
 
 
 def erkennungskommune(bodies: Bodies, body_filter: str) -> Any:

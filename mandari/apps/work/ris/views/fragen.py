@@ -21,12 +21,15 @@ from apps.common.mixins import WorkViewMixin
 from apps.work.rahmen import neues_design
 from insight_core.services.search_filters import SearchQuery
 
-from .. import fragen, selectors, suche, wissensbasis
+from .. import fragen, suche, wissensbasis
 from ._mixins import RISBodiesMixin
 
 
 def _vorlage(headers: Any, rueckfrage: bool) -> str:
-    """Rückfrage: nur der neue Wechsel; neue Recherche: der ganze Bereich; ohne HTMX: eigene Seite."""
+    """
+    Rückfrage (aus dem Rückfrageformular, auch mit abgelaufenem Verlauf): nur der neue Wechsel; neue Recherche: der
+    ganze Bereich; ohne HTMX: eigene Seite.
+    """
     if suche.ganze_seite(headers):
         return "work/ris/frage.html"
     return "work/ris/partials/ki_rueckfrage_antwort.html" if rueckfrage else "work/ris/partials/ki_recherche.html"
@@ -52,14 +55,12 @@ class RISFrageView(RISBodiesMixin, WorkViewMixin, TemplateView):
         eingabe = fragen.eingabe(request.POST)
         bodies = ansicht.setup_body_context(context)
         body = fragen.kommune(bodies, eingabe.kommune) if bodies is not None else None
-        # Filter der Suche als Rahmen; ein Gremium nur, wenn es eines der Kommunen ist
-        params = SearchQuery.from_get(request.POST)
-        gremien = list(selectors.search_committees(bodies)) if params.committee and bodies is not None else None
-        rahmen_text = fragen.rahmen(params, timezone.localdate(), gremien)
+        # Filter der Suche als Rahmen; Gremium und Art nur, wenn es sie in den Kommunen gibt
+        rahmen_text = fragen.rahmen_der_suche(SearchQuery.from_get(request.POST), bodies, timezone.localdate())
         verlauf = fragen.verlauf_lesen(eingabe.verlauf, ansicht.membership.pk)
         fortschritt = fragen.Fortschritt(ansicht.membership.pk, eingabe.lauf)
         try:
-            context["antwort"] = fragen.beantworten(
+            context["antwort"] = fragen.abgelaufen(eingabe, verlauf) or fragen.beantworten(
                 ansicht.organization,
                 ansicht.membership,
                 eingabe.frage,
@@ -75,7 +76,7 @@ class RISFrageView(RISBodiesMixin, WorkViewMixin, TemplateView):
         context["eigene_quellen"] = wissensbasis.verfuegbar(ansicht.organization, ansicht.membership)
         return self.response_class(
             request=request,
-            template=[_vorlage(request.headers, bool(verlauf.nachrichten))],
+            template=[_vorlage(request.headers, eingabe.rueckfrage or bool(verlauf.nachrichten))],
             context=context,
             using=self.template_engine,
         )

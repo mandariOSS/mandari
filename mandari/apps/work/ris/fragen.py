@@ -47,7 +47,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, Final
@@ -62,7 +62,7 @@ from django.utils import timezone
 from apps.common.db_connections import is_pool_exhausted
 from insight_ai.services.chat_tools import context_for
 
-from . import belege, wissensbasis
+from . import belege, selectors, suche, wissensbasis
 from .belege import WORK_SEITEN, WorkToolContext
 
 if TYPE_CHECKING:
@@ -83,6 +83,9 @@ ZU_KURZ = "Bitte stellen Sie eine Frage mit mindestens drei Wörtern."
 KEIN_THEMA = "Bitte geben Sie ein Thema oder eine Frage ein."
 KEINE_ANTWORT = "Zu dieser Frage ließ sich keine Antwort erstellen. Bitte formulieren Sie sie genauer."
 VORGANG_FEHLT = "Diesen Vorgang gibt es in den öffentlichen Ratsdaten Ihrer Kommune nicht."
+VERLAUF_ABGELAUFEN = "Diese Recherche ist abgelaufen. Für eine weitere Frage starten Sie bitte eine neue Recherche."
+#: Höchste Nummer eines Wechsels aus dem Formular (nur für eindeutige Kennungen in der Darstellung)
+MAX_NUMMER: Final = 999
 
 #: Ein Stichwort statt einer Frage (ein oder zwei Wörter, Issue #1823): Auftrag für einen Überblick
 UEBERBLICK: Final = (
@@ -294,21 +297,37 @@ def schritt_text(name: str, args: Mapping[str, Any], ctx: Any = None) -> str:
     return satz
 
 
-def rahmen(params: Any, today: date, gremien: list[str] | None = None) -> str:
+def rahmen(
+    params: Any, today: date, gremien: Collection[str] | None = None, arten: Collection[str] | None = None
+) -> str:
     """
-    Filter der Suche als Satz für die KI-Recherche (Issue #1823): Gremium (nur ein bekanntes, ``gremien``), Art und
-    Zeitraum. Leer, wenn kein Filter wirkt.
+    Filter der Suche als Satz für die KI-Recherche (Issue #1823): Gremium und Art (nur bekannte, ``gremien`` und
+    ``arten``; ``None``: ungeprüft) und Zeitraum. Leer, wenn kein Filter wirkt.
     """
     teile: list[str] = []
     if params.committee and (gremien is None or params.committee in gremien):
         teile.append(f"Gremium „{_kurz(params.committee, 120)}“")
-    arten = [a for a in [*params.paper_types, params.paper_type] if a]
-    if arten:
-        teile.append("Art " + ", ".join(f"„{_kurz(a, 60)}“" for a in dict.fromkeys(arten)))
+    gewaehlt = [
+        a for a in dict.fromkeys([*params.paper_types, params.paper_type]) if a and (arten is None or a in arten)
+    ]
+    if gewaehlt:
+        teile.append("Art " + ", ".join(f"„{_kurz(a, 60)}“" for a in gewaehlt))
     von, bis = params.date_range(today)
     if von or bis:
         teile.append(f"Zeitraum {_datum(von) or 'ohne Anfang'} bis {_datum(bis) or 'heute'}")
     return "; ".join(teile)
+
+
+def rahmen_der_suche(params: Any, bodies: Any, today: date) -> str:
+    """
+    Rahmen aus den Filtern der Suche (``rahmen``): Gremium und Art nur, wenn es sie in den Kommunen gibt, sonst gingen
+    Werte aus dem Formular ungeprüft in den Text an die KI. Ohne Kommunen kein Rahmen.
+    """
+    if bodies is None:
+        return ""
+    gremien = list(selectors.search_committees(bodies)) if params.committee else []
+    arten = suche.bekannte_arten(bodies) if params.paper_type or params.paper_types else frozenset()
+    return rahmen(params, today, gremien, arten)
 
 
 def verlauf_signieren(membership_pk: Any, nachrichten: list[dict[str, str]], vorgang_id: str, nummer: int) -> str:
@@ -416,21 +435,42 @@ class Eingabe:
     verlauf: str = ""
     vorgang: str = ""
     lauf: str = ""
+    rueckfrage: bool = False
+    nummer: int = 0
 
 
 def eingabe(post: Any) -> Eingabe:
     """
     Frage (ein Vorschlag der Vorgangsseite ``vorschlag``, sonst das Feld ``frage``, auf der Suche der Suchbegriff
-    ``q``), Kommune, signierter Verlauf, Vorgang (Kennung) und Laufkennung der Schritte aus dem Formular.
+    ``q``), Kommune, signierter Verlauf, Vorgang (Kennung) und Laufkennung der Schritte aus dem Formular. Das
+    Rückfrageformular meldet sich mit ``rueckfrage=1`` und schickt die Nummer des letzten gezeigten Wechsels mit.
     """
     frage = str(post.get("vorschlag", "") or post.get("frage", "") or post.get("q", ""))
+    try:
+        nummer = int(str(post.get("nummer", "")).strip() or 0)
+    except ValueError:
+        nummer = 0
     return Eingabe(
         frage=frage,
         kommune=str(post.get("kommune", "")).strip()[:64],
         verlauf=str(post.get("verlauf", ""))[:40_000],
         vorgang=str(post.get("vorgang", "")).strip()[:64],
         lauf=str(post.get("lauf", "")).strip()[:64],
+        rueckfrage=post.get("rueckfrage") == "1",
+        nummer=min(max(nummer, 0), MAX_NUMMER),
     )
+
+
+def abgelaufen(eingabe: Eingabe, verlauf: Verlauf) -> Antwort | None:
+    """
+    Rückfrage ohne gültigen Verlauf (abgelaufen oder ungültig): ein fester Hinweis statt einer Recherche ohne
+    Zusammenhang, ohne KI-Aufruf und ohne Verbrauch. Nummeriert nach dem Formular, damit die Kennungen des neuen
+    Wechsels nicht mit den gezeigten zusammenfallen. ``None``, wenn die Frage beantwortet werden kann.
+    """
+    if not eingabe.rueckfrage or verlauf.nachrichten:
+        return None
+    frage = " ".join(eingabe.frage.split())[:MAX_FRAGE]
+    return Antwort(frage=frage, hinweis=VERLAUF_ABGELAUFEN, nummer=eingabe.nummer + 1)
 
 
 def systemprompt(now: datetime, body_name: str, org_slug: str, zweck: Zweck = FRAGE) -> str:
@@ -515,7 +555,11 @@ def beantworten(
     vorgang_id = str(vorgang_id or verlauf.vorgang_id or "")
     rueckfrage = bool(verlauf.nachrichten)
     frage = " ".join(str(frage or "").split())[:MAX_FRAGE]
-    bisher = verlauf_signieren(membership.pk, verlauf.nachrichten, vorgang_id, verlauf.wechsel) if rueckfrage else ""
+    # Scheitert die Rückfrage, bleibt der bisherige Verlauf, gezählt wird ihr Wechsel trotzdem: Er steht auf der Seite,
+    # die nächste Rückfrage bekommt eine eigene Nummer (eindeutige Kennungen)
+    bisher = (
+        verlauf_signieren(membership.pk, verlauf.nachrichten, vorgang_id, verlauf.wechsel + 1) if rueckfrage else ""
+    )
     antwort = Antwort(frage=frage, verlauf=bisher, nummer=verlauf.wechsel + 1, vorgang_id=vorgang_id)
     # Der Endpunkt wird je Frage genau einmal aufgelöst; gefragt wird genau dieser, nie der des Bürgerportals
     gewaehlt = freigegebener_endpunkt(organization)

@@ -1,7 +1,8 @@
 {% extends "work/base_work.html" %}
 {% comment %}
 Recherche im neuen Rahmen (Issues #853, #1823): Startseite des Bereichs. Kopf mit dem Suchfeld (sichtbare Beschriftung,
-Hauptaktion „Suchen“) und dem zweiten Weg „Mit KI recherchieren“ (nur wenn die Organisation KI zulässt). Darunter der
+Hauptaktion „Suchen“), dem zweiten Weg „Mit KI recherchieren“ (nur wenn die Organisation KI zulässt) und rechts der
+Aktion „Anfrage beantworten“. Darunter der
 Ergebnisbereich #suchergebnis: ohne Suchbegriff der Leerzustand (Filter und Übersicht, partials/suche_start.html), sonst
 Reiter, Filter und Treffer (partials/search_page.html). Wie die Suche des Bürgerportals ohne JavaScript nutzbar;
 Live-Suche, Filter und Reiter tauschen per HTMX nur #suchergebnis aus und schreiben die Adresse fort.
@@ -20,6 +21,8 @@ Recherche als Formular an (POST mit CSRF-Schutz). Daten: apps/work/ris/suche.py,
 <c-rahmen.kopfband titel="{% if query %}„{{ query }}“{% else %}Recherche{% endif %}" titel_id="suche-titel" text_id="suche-zahl" dicht
     text="{% if count_sentence %}{{ count_sentence }}{% elif no_body_linked %}Zugang zum Ratsinformationssystem Ihrer Kommune.{% elif uebersicht_satz %}{{ uebersicht_satz }}{% endif %}">
     {% if not no_body_linked %}
+    {# „Anfrage beantworten“ ist eine Aktion, kein Reiter (rahmen._RIS_SEITEN): zweiter Weg als Umriss-Knopf #}
+    <c-slot name="aktionen"><c-ui.button href="{% url 'work:ris_anfrage' org_slug=organization.slug %}" variant="secondary" size="sm" icon="message-square-reply" data-testid="suche-anfrage">Anfrage beantworten</c-ui.button></c-slot>
     {# Feste Breite wie bisher (max-w-3xl): Der Titelbereich des Kopfbands richtet sich nach seinem Inhalt #}
     <div class="w-3xl max-w-full mt-1">
         <c-suche.feld adresse="{{ suche_adresse }}" :wert="query" beschriftung="Thema, Straße oder Vorlagennummer" dicht :fokus="suche_fokus">
