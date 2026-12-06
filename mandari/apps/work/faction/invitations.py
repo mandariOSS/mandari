@@ -42,6 +42,7 @@ import logging
 from datetime import datetime, timedelta
 
 from django.conf import settings as django_settings
+from django.db import transaction
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
@@ -82,6 +83,12 @@ MEETING_REMINDER_MAX_HOURS = 24 * 14
 
 # Ein Anspruch auf den Erstversand, der so lange nicht abgeschlossen ist, gilt als hängend (Prozess beendet)
 INVITATION_CLAIM_STALE_MINUTES = 30
+
+#: Ergebnis von ``dispatch_invitations``, wenn das Abonnement ``benachrichtigung`` Mails und Hinweise übernimmt
+#: (Issue #529): Die Zahl der Mails steht erst nach dem Auftrag im Versandergebnis je Person
+IM_HINTERGRUND = -1
+#: Grund im Versandergebnis, wenn der Auftrag die Einladungen nicht versenden konnte (Issue #529)
+IM_HINTERGRUND_GESCHEITERT = "Der Versand im Hintergrund ist fehlgeschlagen. Bitte erneut einladen."
 
 
 # =============================================================================
@@ -249,7 +256,7 @@ def can_confirm_attendance(membership) -> bool:
 # =============================================================================
 
 
-def dispatch_invitations(meeting, *, update: bool = False) -> int:
+def dispatch_invitations(meeting, *, update: bool = False, actor=None, aus_der_anfrage: bool = False) -> int:
     """
     Einladungen zentral versenden (Issue #62).
 
@@ -260,14 +267,28 @@ def dispatch_invitations(meeting, *, update: bool = False) -> int:
     Aktualisierung (update=True): wie bisher — der Aufrufer erhöht die
     ICS-SEQUENCE selbst (siehe FactionActionView._invite).
 
+    ``aus_der_anfrage`` (Befehl „Einladen“, Freigabe; Issue #529): Mit ``WORK_NOTIFICATION_SUBSCRIPTION=aktiv``
+    entsteht nur das Ereignis ``work.factionmeeting.invited`` (``actor`` löst aus), in derselben Transaktion wie die
+    Angaben der Sitzung; das Abonnement ``benachrichtigung`` versendet Mails und Hinweise als Auftrag im Worker, das
+    Ergebnis ist :data:`IM_HINTERGRUND`, die Anmeldung im Opt-out-Modus folgt nach dem Versand im Auftrag. Mit
+    ``schatten`` entsteht das Ereignis nach dem bisherigen Weg (``apps.work.faction.ereignisse``).
+
     Returns:
-        Anzahl versendeter E-Mails.
+        Anzahl versendeter E-Mails bzw. :data:`IM_HINTERGRUND`.
     """
-    from .services import FactionMeetingEmailService, invitation_attendances
+    from . import ereignisse
+    from .services import FactionMeetingEmailService
 
     settings = get_invitation_settings(meeting)
-    service = FactionMeetingEmailService()
+    if aus_der_anfrage and ereignisse.aktiv():
+        with transaction.atomic():
+            ereignisse.eingeladen(meeting, update=update, actor=actor)
+            if not update:
+                _als_eingeladen_vermerken(meeting)
+        return IM_HINTERGRUND
 
+    vorher = timezone.now()
+    service = FactionMeetingEmailService()
     sent_count = service.send_invitations(meeting, update=update, invitation_mode=settings["invitation_mode"])
 
     # In-App-Benachrichtigung an die Angeschriebenen (Issue #70) — die
@@ -275,31 +296,111 @@ def dispatch_invitations(meeting, *, update: bool = False) -> int:
     _notify_invitations(meeting, update=update)
 
     if not update:
-        # Opt-out: alle eingeladenen Mitglieder gelten als angemeldet – nur mit Zu- und Absagen
-        # (Issue #871); ohne sie bleibt die Teilnahme offen, bis die Anwesenheit erfasst wird
-        if settings["invitation_mode"] == "opt_out" and meeting.rsvp_enabled:
-            for attendance in invitation_attendances(meeting):
-                attendance.status = "confirmed"
-                attendance.save(update_fields=["status", "updated_at"])
+        opt_out_anmelden(meeting, settings)
+        _als_eingeladen_vermerken(meeting)
 
-        meeting.invitation_sent = True
-        meeting.invitation_sent_at = timezone.now()
-        if meeting.status in ("draft", "planned"):
-            meeting.status = "invited"
-        meeting.save(update_fields=["invitation_sent", "invitation_sent_at", "status", "updated_at"])
-
+    if aus_der_anfrage:
+        # Nur im Schatten geschrieben: nach dem bisherigen Weg, mit dem Zeitpunkt davor
+        ereignisse.eingeladen(meeting, update=update, actor=actor, occurred_at=vorher)
     return sent_count
 
 
-def dispatch_invitations_once(meeting, now=None) -> int | None:
+def _als_eingeladen_vermerken(meeting) -> None:
+    meeting.invitation_sent = True
+    meeting.invitation_sent_at = timezone.now()
+    if meeting.status in ("draft", "planned"):
+        meeting.status = "invited"
+    meeting.save(update_fields=["invitation_sent", "invitation_sent_at", "status", "updated_at"])
+
+
+def opt_out_anmelden(meeting, settings: dict | None = None, *, bis=None) -> None:
+    """
+    Opt-out nach dem Erstversand: alle eingeladenen Mitglieder gelten als angemeldet – nur mit Zu- und Absagen
+    (Issue #871); ohne sie bleibt die Teilnahme offen, bis die Anwesenheit erfasst wird.
+
+    ``bis`` (Versand als Auftrag): nur Teilnahmen, die bis dahin angelegt waren. Später Nachgetragene meldet der
+    Einladungslauf nach ihrer eigenen Einladung an (:func:`apps.work.faction.teilnahme.nachzuegler_einladen`).
+    """
+    from .services import invitation_attendances
+
+    settings = settings or get_invitation_settings(meeting)
+    if settings["invitation_mode"] == "opt_out" and meeting.rsvp_enabled:
+        teilnahmen = invitation_attendances(meeting)
+        if bis is not None:
+            teilnahmen = teilnahmen.filter(created_at__lte=bis)
+        for attendance in teilnahmen:
+            attendance.status = "confirmed"
+            attendance.save(update_fields=["status", "updated_at"])
+
+
+def einladung_im_auftrag(meeting_id, *, update: bool, seit, schluessel: str) -> int:
+    """
+    Einladung bzw. Aktualisierung als Auftrag versenden (Issue #529, Auftrag aus dem Abonnement ``benachrichtigung``
+    zu ``work.factionmeeting.invited``): Mails wie beim bisherigen Weg, danach beim Erstversand die Anmeldung im
+    Opt-out-Modus. Wer seit dem Ereignis (``seit``) schon eine Einladung bekam, bekommt keine weitere; eine abgesagte
+    oder gelöschte Sitzung bekommt keine mehr. Liefert die Zahl der Mails.
+    """
+    from .models import FactionMeeting
+    from .services import FactionMeetingEmailService, _record_invitation_result
+
+    meeting = (
+        FactionMeeting.objects.select_related("organization", "meeting_type", "schedule")
+        .filter(pk=meeting_id, organization__is_active=True)
+        .exclude(status="cancelled")
+        .first()
+    )
+    if meeting is None:
+        return 0
+    settings = get_invitation_settings(meeting)
+    service = FactionMeetingEmailService()
+    try:
+        gesendet = service.send_invitations(
+            meeting, update=update, invitation_mode=settings["invitation_mode"], seit=seit, schluessel=schluessel
+        )
+    except Exception:
+        # Versand als Ganzes gescheitert (etwa die Tagesordnung als PDF): Ohne Vermerk stünde im Versandergebnis
+        # nichts, und die Anfrage hat schon „wird versendet“ gemeldet
+        for attendance in service.empfaenger(meeting, update=update, seit=seit):
+            _record_invitation_result(attendance, error=IM_HINTERGRUND_GESCHEITERT)
+        raise
+    if not update:
+        opt_out_anmelden(meeting, settings, bis=meeting.invitation_sent_at)
+    return gesendet
+
+
+def offene_erinnern_im_auftrag(meeting_id, *, seit, schluessel: str) -> int:
+    """
+    „Offene erinnern“ als Auftrag (Issue #529, zu ``work.factionmeeting.rsvp_reminded``): an alle Eingeladenen ohne
+    Rückmeldung, die seit dem Ereignis (``seit``) noch nicht erinnert wurden; nichts mehr, wenn die Sitzung abgesagt
+    ist oder begonnen hat. Liefert die Zahl der Mails.
+    """
+    from .models import FactionMeeting
+    from .services import FactionMeetingEmailService
+
+    meeting = (
+        FactionMeeting.objects.select_related("organization")
+        .filter(
+            pk=meeting_id, organization__is_active=True, status__in=("planned", "invited"), start__gt=timezone.now()
+        )
+        .first()
+    )
+    if meeting is None:
+        return 0
+    gesendet, _nicht = FactionMeetingEmailService().send_rsvp_reminder(meeting, seit=seit, schluessel=schluessel)
+    return gesendet
+
+
+def dispatch_invitations_once(meeting, now=None, *, actor=None, aus_der_anfrage: bool = False) -> int | None:
     """
     Erstversand genau einmal (Issue #871): beansprucht den Versand vor dem Senden in der Datenbank.
 
     Der Anspruch trägt seinen Zeitpunkt (``invitation_claimed_at``). Endet der Prozess zwischen Anspruch
-    und Abschluss, gibt der Einladungslauf ihn nach ``INVITATION_CLAIM_STALE_MINUTES`` frei.
+    und Abschluss, gibt der Einladungslauf ihn nach ``INVITATION_CLAIM_STALE_MINUTES`` frei. ``actor`` und
+    ``aus_der_anfrage`` wie bei :func:`dispatch_invitations`.
 
     Returns:
-        Anzahl versendeter E-Mails, ``None`` wenn schon ein anderer Lauf oder Klick verschickt hat.
+        Anzahl versendeter E-Mails (bzw. :data:`IM_HINTERGRUND`), ``None`` wenn schon ein anderer Lauf oder Klick
+        verschickt hat.
     """
     from .models import FactionMeeting
 
@@ -318,7 +419,7 @@ def dispatch_invitations_once(meeting, now=None) -> int | None:
         )
         return None
     try:
-        return dispatch_invitations(meeting)
+        return dispatch_invitations(meeting, actor=actor, aus_der_anfrage=aus_der_anfrage)
     except Exception:
         # Versand als Ganzes gescheitert (z. B. PDF): Anspruch zurückgeben, der nächste Lauf versucht es erneut
         FactionMeeting.objects.filter(pk=meeting.pk, invitation_sent_at__isnull=True).update(
@@ -458,29 +559,37 @@ def send_agenda_reminder(meeting, dispatch_at) -> int:
     return sent
 
 
-def _notify_invitations(meeting, *, update: bool) -> None:
+def _notify_invitations(meeting, *, update: bool, nur_bis=None, **optionen) -> list:
     """
     In-App-Benachrichtigung für den Einladungsversand (Issue #70).
 
     Gleicher Empfängerkreis wie der E-Mail-Versand: beim Erstversand alle
-    Eingeladenen, bei Aktualisierungen alle, die nicht abgesagt haben.
+    Eingeladenen, bei Aktualisierungen alle, die nicht abgesagt haben. ``nur_bis``: nur Teilnahmen, die bis dahin
+    angelegt waren (Abonnement ``benachrichtigung``: später Nachgetragene erreicht der Einladungslauf); ``optionen``
+    (``event_key``, ``direct_since``) gibt das Abonnement mit.
     """
     from .services import invitation_attendances
 
-    _notify_attendances(
-        meeting, invitation_attendances(meeting, update=update).select_related("membership__user"), update=update
-    )
+    attendances = invitation_attendances(meeting, update=update)
+    if nur_bis is not None:
+        attendances = attendances.filter(created_at__lte=nur_bis)
+    return _notify_attendances(meeting, attendances.select_related("membership__user"), update=update, **optionen)
 
 
-def _notify_attendances(meeting, attendances, *, update: bool) -> None:
-    """In-App-Hinweis zur Einladung an die Mitglieder dieser Teilnahmen (auch für Nachgetragene, Issue #1288)."""
+def _notify_attendances(meeting, attendances, *, update: bool, **optionen) -> list:
+    """In-App-Hinweis zur Einladung an die Mitglieder dieser Teilnahmen (auch für Nachgetragene, Issue #1288).
+
+    Ohne Mail: Die förmliche Einladung mit Tagesordnung und Kalendereintrag geht eigens raus. ``optionen``
+    (``event_key``, ``direct_since``) gibt das Abonnement ``benachrichtigung`` mit; ``send_email`` gilt nicht.
+    """
+    optionen.pop("send_email", None)
     try:
         from apps.work.notifications.models import NotificationType
         from apps.work.notifications.services import NotificationHub
 
         recipients = [a.membership for a in attendances if a.membership_id]
         if not recipients:
-            return
+            return []
 
         local_start = timezone.localtime(meeting.start)
         when = local_start.strftime("%d.%m.%Y %H:%M")
@@ -489,7 +598,7 @@ def _notify_attendances(meeting, attendances, *, update: bool) -> None:
         if meeting.location:
             message += f" Ort: {meeting.location}."
 
-        NotificationHub.send_bulk(
+        return NotificationHub.send_bulk(
             recipients=recipients,
             notification_type=NotificationType.FACTION_INVITATION,
             title=title,
@@ -497,10 +606,12 @@ def _notify_attendances(meeting, attendances, *, update: bool) -> None:
             link=f"/work/{meeting.organization.slug}/faction/{meeting.id}/",
             metadata={"meeting_id": str(meeting.id), "update": update},
             send_email=False,
+            **optionen,
         )
     except Exception:
         # Benachrichtigungen dürfen den Versand niemals zum Scheitern bringen
         logger.exception("In-App-Benachrichtigung zum Einladungsversand fehlgeschlagen (meeting=%s)", meeting.id)
+        return []
 
 
 def change_notice_recipients(meeting, *, date_changed: bool) -> list:
@@ -518,8 +629,8 @@ def change_notice_recipients(meeting, *, date_changed: bool) -> list:
 
 
 def notify_invitees_of_change(
-    meeting, series_name: str, before: str, changes: list[str], *, date_changed: bool, actor=None
-) -> int:
+    meeting, series_name: str, before: str, changes: list[str], *, date_changed: bool, actor=None, **optionen
+) -> list:
     """
     Eingeladene über die Änderung einer Sitzung durch ihre Reihe informieren (Issue #1227): In-App-Benachrichtigung
     und E-Mail über den Benachrichtigungsweg (Art „Fraktionssitzung aktualisiert“, je Person in den
@@ -528,15 +639,18 @@ def notify_invitees_of_change(
     Inhalte von TOPs, also auch nichts Nichtöffentliches. Zu- und Absagen bleiben stehen; ändert sich der Termin, bittet
     die Nachricht, sie zu prüfen.
 
+    ``optionen`` (``event_key``, ``send_email``, ``direct_since``) gibt das Abonnement ``benachrichtigung`` mit
+    (Issue #529, ``work.factionmeeting.rescheduled``).
+
     Returns:
-        Anzahl angelegter Benachrichtigungen (ohne Vertretungen).
+        Die angelegten Benachrichtigungen (ohne Vertretungen).
     """
     from apps.work.notifications.models import NotificationType
     from apps.work.notifications.services import NotificationHub
 
     recipients = change_notice_recipients(meeting, date_changed=date_changed)
     if not recipients or not changes:
-        return 0
+        return []
     message = f"Die Sitzungsreihe „{series_name}“ wurde geändert. Für die Sitzung am {before} gilt jetzt: "
     message += "; ".join(changes) + "."
     if date_changed:
@@ -544,7 +658,7 @@ def notify_invitees_of_change(
             message += " Bitte prüfen Sie Ihre Zu- oder Absage; sie bleibt bestehen, bis Sie sie ändern."
         else:
             message += " Bitte prüfen Sie, ob Sie zum neuen Termin teilnehmen können."
-    notifications = NotificationHub.send_bulk(
+    return NotificationHub.send_bulk(
         recipients=recipients,
         notification_type=NotificationType.FACTION_MEETING_UPDATED,
         title=f"Sitzung geändert: {meeting.title}"[:255],
@@ -552,9 +666,8 @@ def notify_invitees_of_change(
         link=f"/work/{meeting.organization.slug}/faction/{meeting.id}/",
         actor=actor,
         metadata={"meeting_id": str(meeting.id), "reihe": True, "termin": date_changed},
-        send_email=True,
+        **{"send_email": True, **optionen},
     )
-    return len(notifications)
 
 
 def release_invitations(meeting, membership) -> bool:
@@ -579,7 +692,7 @@ def release_invitations(meeting, membership) -> bool:
 
     settings = get_invitation_settings(meeting)
     if timezone.now() >= invitation_dispatch_at(meeting, settings):
-        dispatch_invitations_once(meeting)
+        dispatch_invitations_once(meeting, actor=membership, aus_der_anfrage=True)
     return True
 
 

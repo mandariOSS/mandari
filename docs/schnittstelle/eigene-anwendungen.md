@@ -146,6 +146,7 @@ Der Einstieg `GET /api/` nennt alle Bereiche, `GET /api/openapi.json` beschreibt
 |---|---|---|
 | OParl je Mandant (öffentlich) | `/session/<mandant>/api/oparl/` | keine (anonym, nach Freischaltung durch die Kommune) |
 | OParl-Aggregator | `/oparl/` | keine (anonym) |
+| Fraktionen: öffentliche Sitzungen | `GET /api/mandari/v1/fraktionen/<token>/sitzungen/` (`zeitraum`, `limit`, `offset`), `…/sitzungen/<id>/` mit öffentlicher Tagesordnung | keine (anonym, nach Freischaltung durch die Fraktion; Token aus Einstellungen › API) |
 | Session-API v1: Sitzungen, Vorlagen | `/api/v1/session/<mandant>/meetings/`, `…/papers/` | `ratsdaten:lesen` oder `session:lesen` |
 | Session-API v1: Anträge | `/api/v1/session/<mandant>/applications/` | `session:lesen` |
 | Profil Einreichung | `/session/<mandant>/api/oparl/body/kommparl/submissions/` und weitere | `einreichung:schreiben` |

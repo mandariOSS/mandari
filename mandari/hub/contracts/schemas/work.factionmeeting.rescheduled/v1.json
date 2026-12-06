@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:event:work.factionmeeting.rescheduled:v1",
+  "title": "Eingeladene Fraktionssitzung durch die Reihe geändert",
+  "description": "Die Sitzungsreihe hat Termin, Beginn, Ende, Ort, Videolink oder Titel einer schon eingeladenen Sitzung geändert; die Eingeladenen erfahren es. Aggregat: FactionMeeting.",
+  "x-kind": "event",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "faction_meeting",
+    "organization",
+    "schedule",
+    "before",
+    "changes"
+  ],
+  "properties": {
+    "faction_meeting": {
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "organization": {
+      "description": "Organisation der Sitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "schedule": {
+      "description": "Sitzungsreihe, deren Änderung die Sitzung betrifft.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "before": {
+      "description": "Bisheriger Beginn der Sitzung.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "changes": {
+      "description": "Was sich geändert hat: anderer Tag (termin), Beginn, Ende, Ort, Videolink, Titel.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "termin",
+          "beginn",
+          "ende",
+          "ort",
+          "videolink",
+          "titel"
+        ]
+      }
+    },
+    "date_changed": {
+      "description": "Tag oder Uhrzeit haben sich geändert (die Nachricht bittet, die Zu- oder Absage zu prüfen).",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "faction_meeting": "12345678-9abc-4def-8123-456789abcdef",
+      "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "schedule": "7d8e9f0a-1b2c-4d3e-8f4a-5b6c7d8e9f0a",
+      "before": "2026-12-10T18:00:00+01:00",
+      "changes": [
+        "beginn",
+        "ort"
+      ],
+      "date_changed": true
+    }
+  ]
+}

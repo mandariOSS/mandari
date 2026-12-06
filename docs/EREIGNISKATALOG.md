@@ -341,7 +341,9 @@ die diese Person nennen, im Journal geleert.
 | `work.factionagendaitem.link_paper` | Befehl | 1 | `apps.work` | nichtoeffentlich | RIS-Vorlage am TOP verknüpfen |
 | `work.factionagendaitem.move` | Befehl | 1 | `apps.work` | nichtoeffentlich | TOP verschieben |
 | `work.factionagendaitem.move_in_session` | Befehl | 1 | `apps.work` | nichtoeffentlich | TOP in der laufenden Sitzung verschieben |
+| `work.factionagendaitem.proposal_decided` | Ereignis | 1 | `apps.work` | intern | Über einen TOP-Vorschlag entschieden |
 | `work.factionagendaitem.propose` | Befehl | 1 | `apps.work` | nichtoeffentlich | TOP vorschlagen |
+| `work.factionagendaitem.proposed` | Ereignis | 1 | `apps.work` | intern | TOP für eine Fraktionssitzung vorgeschlagen |
 | `work.factionagendaitem.record_decision` | Befehl | 1 | `apps.work` | nichtoeffentlich | Abstimmung erfassen |
 | `work.factionagendaitem.reject` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorschlag ablehnen |
 | `work.factionagendaitem.remove_link` | Befehl | 1 | `apps.work` | nichtoeffentlich | Verweis am TOP entfernen |
@@ -371,8 +373,11 @@ die diese Person nennen, im Journal geleert.
 | `work.factionmeeting.import_ris_items` | Befehl | 1 | `apps.work` | nichtoeffentlich | Punkte einer Ratssitzung übernehmen |
 | `work.factionmeeting.invite` | Befehl | 1 | `apps.work` | intern | Zur Fraktionssitzung einladen |
 | `work.factionmeeting.invited` | Ereignis | 1 | `apps.work` | intern | Einladung zur Fraktionssitzung versendet |
+| `work.factionmeeting.protocol_approved` | Ereignis | 1 | `apps.work` | intern | Protokoll einer Fraktionssitzung genehmigt |
 | `work.factionmeeting.release_invitations` | Befehl | 1 | `apps.work` | intern | Einladungsversand freigeben |
 | `work.factionmeeting.remind_open` | Befehl | 1 | `apps.work` | intern | Eingeladene ohne Rückmeldung erinnern |
+| `work.factionmeeting.rescheduled` | Ereignis | 1 | `apps.work` | intern | Eingeladene Fraktionssitzung durch die Reihe geändert |
+| `work.factionmeeting.rsvp_reminded` | Ereignis | 1 | `apps.work` | intern | Eingeladene ohne Rückmeldung erinnert |
 | `work.factionmeeting.start` | Befehl | 1 | `apps.work` | intern | Fraktionssitzung beginnen |
 | `work.factionmeeting.undo_start` | Befehl | 1 | `apps.work` | intern | Start einer Fraktionssitzung zurücknehmen |
 | `work.factionmeeting.update` | Befehl | 1 | `apps.work` | intern | Angaben einer Fraktionssitzung ändern |
@@ -2230,6 +2235,58 @@ Beispiel 1:
 }
 ```
 
+### work.factionagendaitem.proposal_decided v1
+
+**Über einen TOP-Vorschlag entschieden.** Ein TOP-Vorschlag ist angenommen oder abgelehnt; die vorschlagende Person und die übrigen Genehmigenden erfahren es. Aggregat: FactionAgendaItem.
+
+- Art: Ereignis
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionagendaitem.proposal_decided/v1.json`](../mandari/hub/contracts/schemas/work.factionagendaitem.proposal_decided/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des TOPs. |
+| `faction_meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
+| `organization` | ja | Zeichenkette (uuid) | Organisation der Sitzung. |
+| `accepted` | ja | Wahrheitswert | Angenommen (sonst abgelehnt). |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d",
+  "faction_meeting": "12345678-9abc-4def-8123-456789abcdef",
+  "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
+  "accepted": true
+}
+```
+
+### work.factionagendaitem.proposed v1
+
+**TOP für eine Fraktionssitzung vorgeschlagen.** Ein Mitglied hat einen TOP vorgeschlagen; wer über Vorschläge entscheidet, erfährt es. Aggregat: FactionAgendaItem.
+
+- Art: Ereignis
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionagendaitem.proposed/v1.json`](../mandari/hub/contracts/schemas/work.factionagendaitem.proposed/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des vorgeschlagenen TOPs. |
+| `faction_meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
+| `organization` | ja | Zeichenkette (uuid) | Organisation der Sitzung. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d",
+  "faction_meeting": "12345678-9abc-4def-8123-456789abcdef",
+  "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d"
+}
+```
+
 ### work.factionmeeting.invited v1
 
 **Einladung zur Fraktionssitzung versendet.** Zu einer Fraktionssitzung wurde eingeladen oder die Einladung aktualisiert. Aggregat: FactionMeeting.
@@ -2261,6 +2318,86 @@ Beispiel 2:
   "faction_meeting": "12345678-9abc-4def-8123-456789abcdef",
   "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
   "update": true
+}
+```
+
+### work.factionmeeting.protocol_approved v1
+
+**Protokoll einer Fraktionssitzung genehmigt.** Das Protokoll einer Fraktionssitzung ist genehmigt, direkt oder über den Genehmigungs-TOP einer späteren Sitzung. Aggregat: FactionMeeting.
+
+- Art: Ereignis
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionmeeting.protocol_approved/v1.json`](../mandari/hub/contracts/schemas/work.factionmeeting.protocol_approved/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `faction_meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
+| `organization` | ja | Zeichenkette (uuid) | Organisation der Sitzung. |
+
+Beispiel 1:
+
+```json
+{
+  "faction_meeting": "12345678-9abc-4def-8123-456789abcdef",
+  "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d"
+}
+```
+
+### work.factionmeeting.rescheduled v1
+
+**Eingeladene Fraktionssitzung durch die Reihe geändert.** Die Sitzungsreihe hat Termin, Beginn, Ende, Ort, Videolink oder Titel einer schon eingeladenen Sitzung geändert; die Eingeladenen erfahren es. Aggregat: FactionMeeting.
+
+- Art: Ereignis
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionmeeting.rescheduled/v1.json`](../mandari/hub/contracts/schemas/work.factionmeeting.rescheduled/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `faction_meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
+| `organization` | ja | Zeichenkette (uuid) | Organisation der Sitzung. |
+| `schedule` | ja | Zeichenkette (uuid) | Sitzungsreihe, deren Änderung die Sitzung betrifft. |
+| `before` | ja | Zeichenkette (date-time) | Bisheriger Beginn der Sitzung. |
+| `changes` | ja | Liste aus Code: `termin`, `beginn`, `ende`, `ort`, `videolink`, `titel` | Was sich geändert hat: anderer Tag (termin), Beginn, Ende, Ort, Videolink, Titel. |
+| `date_changed` | nein | Wahrheitswert | Tag oder Uhrzeit haben sich geändert (die Nachricht bittet, die Zu- oder Absage zu prüfen). |
+
+Beispiel 1:
+
+```json
+{
+  "faction_meeting": "12345678-9abc-4def-8123-456789abcdef",
+  "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
+  "schedule": "7d8e9f0a-1b2c-4d3e-8f4a-5b6c7d8e9f0a",
+  "before": "2026-12-10T18:00:00+01:00",
+  "changes": [
+    "beginn",
+    "ort"
+  ],
+  "date_changed": true
+}
+```
+
+### work.factionmeeting.rsvp_reminded v1
+
+**Eingeladene ohne Rückmeldung erinnert.** „Offene erinnern“: Alle Eingeladenen einer Fraktionssitzung ohne Zu- oder Absage sollen eine Erinnerung bekommen. Aggregat: FactionMeeting.
+
+- Art: Ereignis
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionmeeting.rsvp_reminded/v1.json`](../mandari/hub/contracts/schemas/work.factionmeeting.rsvp_reminded/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `faction_meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
+| `organization` | ja | Zeichenkette (uuid) | Organisation der Sitzung. |
+
+Beispiel 1:
+
+```json
+{
+  "faction_meeting": "12345678-9abc-4def-8123-456789abcdef",
+  "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d"
 }
 ```
 
