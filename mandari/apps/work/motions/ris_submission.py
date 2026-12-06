@@ -23,6 +23,9 @@ Arbeitet die Verwaltung in einer anderen mandari-Installation (Issue #542, Betri
 geht ``submission.submit`` mit dem ``HttpClient`` dorthin (``verwaltung_entfernt``); festgehalten wird mit
 ``via: entfernt`` (``record_remote_receipt``), den Rückmeldestand holt ein Zeitplan
 (``administration_feedback.sync_remote``).
+
+Gelesen wird bei einer Verwaltung in derselben Installation nur über die Abfragen von Session (``verwaltung_lokal``:
+Stand des Tokens, Anhangsregel, eingereichter Antrag, Issue #1590); Work importiert dafür nichts aus Session.
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ import hashlib
 import html
 import logging
 import re
+import uuid
 from contextlib import ExitStack
 from datetime import date, timedelta
 from typing import Any
@@ -40,6 +44,7 @@ from django.utils import timezone
 
 from apps.common.encryption import TenantEncryption
 
+from . import verwaltung_lokal
 from .models import StatusTransitionError
 
 logger = logging.getLogger(__name__)
@@ -178,17 +183,20 @@ def connection_state(connection) -> tuple[bool, str]:
         return False, "Es ist noch keine Verwaltung verbunden."
     if connection.is_remote:
         return _remote_state(connection)
-    if not connection.tenant.is_active:
-        return False, f"Die Verwaltung „{connection.tenant.name}“ ist derzeit deaktiviert."
-    token = connection.get_token()
-    if token is None:
+    # Verwaltung in dieser Installation: Stand von Session über die Drehscheibe (Issue #1590)
+    verwaltung = verwaltung_lokal.stand(connection)
+    if verwaltung is None:
+        return False, "Die Verwaltung ist in dieser Installation nicht mehr vorhanden."
+    if not verwaltung.aktiv:
+        return False, f"Die Verwaltung „{verwaltung.name}“ ist derzeit deaktiviert."
+    if not verwaltung.token_vorhanden:
         return (
             False,
             "Der Einreichungs-Token wurde von der Verwaltung gelöscht oder erneuert. Bitte den neuen Token hinterlegen.",
         )
-    if not token.is_valid():
+    if not verwaltung.token_gueltig:
         return False, "Der Einreichungs-Token ist abgelaufen oder wurde zurückgezogen."
-    if not token.can_submit_applications:
+    if not verwaltung.darf_einreichen:
         return False, "Der Einreichungs-Token erlaubt keine Antragseinreichung."
     return True, ""
 
@@ -304,23 +312,24 @@ def record_remote_reachable(connection) -> None:
 
 
 def connect_with_token(organization, raw_token: str, membership):
-    """Token prüfen und Verbindung anlegen bzw. auf die neue Verwaltung umstellen."""
-    from apps.session.models import SessionAPIToken
-
+    """
+    Token prüfen und Verbindung anlegen bzw. auf die neue Verwaltung umstellen. Das Token prüft Session als Eigentümer
+    (``session.api_token.lookup``, Issue #1590); Work speichert wie bisher nur Hash und Präfix.
+    """
     from .models import AdministrationConnection
 
     raw_token = (raw_token or "").strip()
     if len(raw_token) != 64:
         raise SubmissionError("Der Token muss aus 64 Zeichen bestehen. Bitte den kompletten Token einfügen.")
-    hashed = SessionAPIToken.hash_token(raw_token)
-    token = SessionAPIToken.objects.select_related("tenant").filter(token=hashed).first()
-    if token is None:
+    hashed = _token_hash(raw_token)
+    verwaltung = verwaltung_lokal.token_suchen(hashed)
+    if verwaltung is None:
         raise SubmissionError("Dieser Token ist nicht bekannt. Bitte bei der Verwaltung einen neuen Token anfordern.")
-    if not token.is_valid():
+    if not verwaltung.token_gueltig:
         raise SubmissionError("Dieser Token ist abgelaufen oder wurde zurückgezogen.")
-    if not token.can_submit_applications:
+    if not verwaltung.darf_einreichen:
         raise SubmissionError("Dieser Token erlaubt keine Antragseinreichung.")
-    if not token.tenant.is_active:
+    if not verwaltung.aktiv:
         raise SubmissionError("Die zugehörige Verwaltung ist deaktiviert.")
     _token_in_use(organization, hashed)
 
@@ -328,9 +337,9 @@ def connect_with_token(organization, raw_token: str, membership):
         organization=organization,
         defaults={
             "mode": AdministrationConnection.LOKAL,
-            "tenant": token.tenant,
+            "tenant_id": verwaltung.kennung,
             "token_hash": hashed,
-            "token_prefix": token.token_prefix,
+            "token_prefix": verwaltung.token_prefix,
             "connected_by": membership,
             "connected_at": timezone.now(),
             "is_active": True,
@@ -452,12 +461,15 @@ def _remote_submission(motion) -> Any:
 
 
 def attachment_preview(motion) -> tuple[list, list[tuple]]:
-    """Anhänge für die Einreichung: (werden übermittelt, [(Anhang, Grund)] nicht angenommen) (#584)."""
-    from apps.session.services.application_service import attachment_accepted
-
+    """
+    Anhänge für die Einreichung: (werden übermittelt, [(Anhang, Grund)] nicht angenommen) (#584). Die Regel kennt
+    Session (``session.application.attachment_check``); ohne Session in dieser Installation prüft allein die
+    Verwaltung beim Einreichen.
+    """
+    documents = list(motion.documents.all())
+    reasons = verwaltung_lokal.anhangsgruende([(d.filename, int(d.file_size or 0)) for d in documents])
     accepted, rejected = [], []
-    for document in motion.documents.all():
-        reason = attachment_accepted(document.filename, document.file_size)
+    for document, reason in zip(documents, reasons or [None] * len(documents), strict=True):
         if reason is None:
             accepted.append(document)
         else:
@@ -889,28 +901,29 @@ def _remote_problem(connection, problem) -> None:
 
 def submitted_application(organization: Any, application_id: Any, user_id: Any) -> tuple[Any, Any]:
     """
-    Antrag in Session, den diese Person für die Organisation über deren Verbindung eingereicht hat, sonst ``None``.
-    Nur solche Einreichungen hält ``work.document.record_submission`` an einem Dokument fest.
+    Antrag in Session, den diese Person für die Organisation über deren Verbindung eingereicht hat, sonst ``None``
+    (``session.application.submission``: Kennung, Eingangsnummer, Verwaltung). Nur solche Einreichungen hält
+    ``work.document.record_submission`` an einem Dokument fest.
     """
-    from apps.session.models import SessionApplication
-
     connection = get_connection(organization)
     if connection is None:
         return None, None
-    application = SessionApplication.objects.filter(
-        pk=application_id,
-        tenant_id=connection.tenant_id,
-        submitting_organization=organization,
-        submitted_by_user_id=user_id,
-    ).first()
-    return application, connection
+    if connection.is_remote or not connection.tenant_id:
+        return None, connection
+    return verwaltung_lokal.eingereicht(connection.tenant_id, organization.pk, application_id, user_id), connection
 
 
-def application_for(receipt: Any) -> Any:
-    """Antrag in Session zu einer Quittung von ``submission.submit`` (für die Meldung nach dem Einreichen)."""
-    from apps.session.models import SessionApplication
-
-    return SessionApplication.objects.select_related("tenant").get(pk=receipt.aggregate_id)
+def application_for(receipt: Any, organization: Any, user: Any) -> dict[str, Any] | None:
+    """
+    Antrag in Session zu einer Quittung von ``submission.submit`` mit Eingangsnummer, Verwaltung und Zahl der Anhänge
+    (für die Meldung nach dem Einreichen); ``None``, wenn Session ihn nicht (mehr) nennt.
+    """
+    connection = get_connection(organization)
+    if connection is None or connection.is_remote or not connection.tenant_id:
+        return None
+    return verwaltung_lokal.eingereicht(
+        connection.tenant_id, organization.pk, receipt.aggregate_id, user.pk, mit_anhaengen=True
+    )
 
 
 @transaction.atomic
@@ -1005,23 +1018,25 @@ def _advance_submitted(locked) -> None:
 
 
 @transaction.atomic
-def record_receipt(motion, membership, connection, application) -> bool:
+def record_receipt(motion, membership, connection, application: dict[str, Any]) -> bool:
     """
-    Quittung in Work festhalten: Verknüpfung, Status über die Übergänge, erstes Rückmeldeereignis. ``False``, wenn
-    das Dokument schon mit diesem Antrag verknüpft ist (eine Wiederholung). Befehl ``work.document.record_submission``.
+    Quittung in Work festhalten (``application`` aus ``submitted_application``): Verknüpfung, Status über die
+    Übergänge, erstes Rückmeldeereignis. ``False``, wenn das Dokument schon mit diesem Antrag verknüpft ist (eine
+    Wiederholung). Befehl ``work.document.record_submission``.
     """
     from .administration_feedback import SUBMISSION_VIA, record_submission, send_receipt
     from .models import Motion
 
+    application_id = uuid.UUID(str(application["id"]))
     locked = Motion.objects.select_for_update().get(pk=motion.pk)
-    if locked.session_application_id == application.pk:
+    if locked.session_application_id == application_id:
         return False  # Eine gleichzeitige Wiederholung hat die Quittung schon festgehalten
     if locked.session_application_id or _remote_submission(locked) is not None:
         raise SubmissionError("Dieses Dokument wurde bereits eingereicht.")
-    if Motion.objects.filter(session_application=application).exists():
+    if Motion.objects.filter(session_application_id=application_id).exists():
         raise SubmissionError("Dieser Antrag ist schon mit einem anderen Dokument verknüpft.")
 
-    locked.session_application = application
+    locked.session_application_id = application_id
     locked.administration_status = "submitted"
     locked.save(update_fields=["session_application", "administration_status", "updated_at"])
     # Status über die definierten Übergänge (Issue #316): Wer mit Freigaberecht einreicht, gibt damit frei
@@ -1035,7 +1050,7 @@ def record_receipt(motion, membership, connection, application) -> bool:
             # Rollt nur den Stand in Work zurück; die Verwaltung hat den Antrag (Quittung), eine Wiederholung mit
             # demselben Schlüssel verknüpft ihn ohne zweiten Eingang.
             raise SubmissionError(f"Im Status „{locked.get_status_display()}“ kann nicht eingereicht werden.") from exc
-    record_submission(locked, locked.session_application)
+    record_submission(locked, application_id)
 
     connection.last_used_at = timezone.now()
     connection.save(update_fields=["last_used_at"])

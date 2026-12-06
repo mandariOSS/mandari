@@ -536,9 +536,9 @@ Fitnessfunktionen, aus denen ein Teil der Zahlen stammt (Spalte „Quelle“).
 
 ### 5.1 Letzte Erhebung
 
-Erhoben am 6. Dezember 2026 am Stand `c4ba5204` (`dev`) mit #1814, Anlass: Ladungen in Work über die Abfragen von
-Session (#1590), K7 von 33 auf 28. Gegenüber der Erhebung desselben Tages mit #1804 (`a6cfdb80`) hat sich nur K7
-geändert; alle übrigen Werte sind gleich.
+Erhoben am 6. Dezember 2026 am Stand `c4ba5204` (`dev`) mit #1814 und #1816, Anlass: Einreichung und Rückmeldung in
+Work über die Abfragen und Hinweise von Session (#1590), K7 von 28 auf 19. Gegenüber der Erhebung mit #1814 allein hat
+sich nur K7 geändert; alle übrigen Werte sind gleich.
 
 | Nr. | Kennzahl | Wert | Ziel | Quelle |
 |---|---|---:|---:|---|
@@ -554,7 +554,7 @@ geändert; alle übrigen Werte sind gleich.
 | K5b | `OParl*.objects` im Code des Bürgerportals in `insight_core` | 0 | 0 | `scripts/check_ris_access_ratchet.py` |
 | K6a | `CASCADE` von Fachmodulen auf den RIS-Bestand (alle Apps außer `insight_core`) | 0 | 0 | `AUSNAHMEN_CASCADE` in `mandari/hub/ris/tests/test_loeschsemantik.py` |
 | K6b | `CASCADE` auf den RIS-Bestand aus `insight_core` selbst (Bürgerportal, Geodaten) | 0 | 0 | `AUSNAHMEN_CASCADE` in `mandari/hub/ris/tests/test_loeschsemantik.py` |
-| K7 | import-linter-Ausnahmen (verschiedene Importe über alle Verträge) | 28 | 0 | `scripts/check_import_linter_ratchet.py` |
+| K7 | import-linter-Ausnahmen (verschiedene Importe über alle Verträge) | 19 | 0 | `scripts/check_import_linter_ratchet.py` |
 | K8 | Ereignis-Rückstand p95 | – | ≤ 5 s | Produktionsmetrik `mandari_events_lag_seconds` (`docs/MONITORING.md`), nicht aus dem Quellstand |
 | K9 | ORM-Schreibzugriffe in Views (Aufrufe in View-Modulen) | 0 | 0 | `scripts/check_view_writes_ratchet.py` |
 
@@ -592,6 +592,11 @@ Zur Einordnung (die ersten drei Punkte beschreiben die erste Erhebung am 10. Nov
   `module-unabhaengig` entfallen (Liste der Sitzungen und Ladungsseite auf `portal_link_service`, Modelle,
   `invitation_service` und `invitation_response_service`); je Vertrag jetzt 13 (`schichten`), 19
   (`module-unabhaengig`) und 8 (`plattform-fachfrei`) Einträge.
+- **K7 am 6. Dezember (#1590, zweiter Teil, #1816):** Einreichung, Verbindungsstand, Drucksachennummern und
+  Rückmeldestand liest Work nur noch über Abfragen von Session (Abschnitt 7). Die Rückmelde-Signale auf Antrag,
+  Vorlage, Station, TOP und Sitzung liegen jetzt in Session und melden einen Hinweis (Abschnitt 7.1), den Work empfängt.
+  Neun Ausnahmen Work → Session in `module-unabhaengig` entfallen; es bleiben die drei der Beschlussverfolgung (#538).
+  Je Vertrag jetzt 13 (`schichten`), 10 (`module-unabhaengig`) und 8 (`plattform-fachfrei`) Einträge.
 - **K5b** kam mit #1593 dazu (Etappe 7, Bürgerportal herauslösen) und ist nicht Teil dieser Erhebung: 119
   Direktzugriffe vor, 39 nach dem ersten Schritt (Stand 28. November 2026). Seiten, Einstieg je Körperschaft und
   Kontext des Portals lesen seitdem nur über die Fassade.
@@ -639,6 +644,7 @@ aufsetzt, und den Pull Request, dessen Änderungen mitgezählt sind. K8 trägt e
 | 2026-12-03 | `3a299a44` + #1730 | Bürgerportal über die Fassade, K5b null | 3 | 4 | 7 | 33 | 5 | – | – | 0 | 44 | 0 | 0 | 0 | 33 | – | 0 |
 | 2026-12-06 | `a6cfdb80` + #1804 | Fraktionssitzungen im Abonnement, K3c und K3d neu | 3 | 4 | 7 | 33 | 5 | 25 | 17 | 0 | 44 | 0 | 0 | 0 | 33 | – | 0 |
 | 2026-12-06 | `c4ba5204` + #1814 | Ladungen in Work über Abfragen von Session | 3 | 4 | 7 | 33 | 5 | 25 | 17 | 0 | 44 | 0 | 0 | 0 | 28 | – | 0 |
+| 2026-12-06 | `c4ba5204` + #1814 + #1816 | Einreichung und Rückmeldung über Abfragen von Session | 3 | 4 | 7 | 33 | 5 | 25 | 17 | 0 | 44 | 0 | 0 | 0 | 19 | – | 0 |
 
 ### 5.3 Zählregeln
 
@@ -1105,3 +1111,37 @@ Regeln:
 | `session.invitation.portal_recipient` | Session | ein Versand an die Person mit Sitzung, Person und Rückmeldefrist |
 | `session.invitation.portal_agenda` | Session | Tagesordnung eines Versands als PDF in der Fassung, die der Person zusteht |
 | `session.person.names` | Session | Namen von Personen des Mandanten (benachrichtigte Stellvertretungen) |
+| `session.api_token.lookup` | Session | Verwaltung und Stand eines Tokens zu einem Hash, zum Verbinden einer Organisation |
+| `session.application.feedback` | Session | Rückmeldestand eines Antrags für die einreichende Organisation (Form der Session-API v1) |
+| `session.application.paper_references` | Session | veröffentlichte Drucksachennummern zu Anträgen einer Organisation (Listen) |
+| `session.application.submission` | Session | ein Antrag, den der Auslöser für die Organisation eingereicht hat (Quittung festhalten, Meldung) |
+| `session.application.submitted_list` | Session | die letzten Einreichungen einer Organisation (Einstellungen › Einreichung) |
+| `session.application.target_organizations` | Session | Gremien, an die sich ein Antrag richten kann |
+| `session.application.attachment_check` | Session | Gründe, aus denen Dateien nicht als Anhang angenommen würden |
+
+Typen, die Eigentümer und Leser teilen, liegen als Vertrag in der Drehscheibe, nicht in einem der Module: der
+Rückmeldestand (`Feedback`, `Station`, `Decision`) in `hub/contracts/rueckmeldestand.py`. Session baut ihn, Work liest
+ihn aus beiden Wegen (dieselbe Installation über die Abfrage, eine andere über die Session-API v1) mit derselben
+Funktion zurück.
+
+### 7.1 Hinweise zwischen Modulen
+
+Muss ein Modul seinen Stand **im selben Request** nachführen, wenn sich bei einem anderen etwas ändert, meldet der
+Eigentümer einen Hinweis (`hub/hinweise.py`) statt dass der Leser Signale auf fremden Modellen anmeldet:
+
+```python
+# Eigentümer (apps/session/rueckmeldung_hinweise.py): Signale auf den eigenen Modellen
+hinweise.melden("session.application.feedback_update", application=str(application_id))
+
+# Empfänger (apps/work/motions/signals.py, aus AppConfig.ready)
+hinweise.empfangen("session.application.feedback_update", feedback_changed)  # → on_commit: Stand abfragen
+```
+
+- Synchron, im selben Prozess und in derselben Transaktion wie die Änderung; der Empfänger entscheidet, was er nach dem
+  Commit tut. Ein Fehler des Empfängers wird protokolliert und erreicht den Absender nie.
+- Daten sind Kennungen als Text; was der Empfänger braucht, liest er über die Abfragen des Absenders nach.
+- Alles, was warten darf oder andere Installationen erreichen soll, ist ein Ereignis (Abschnitte 2 und 3), kein Hinweis.
+
+| Hinweis | Absender | Empfänger |
+|---|---|---|
+| `session.application.feedback_update` | Session: Antrag, Vorlage, Station, TOP oder Sitzung geändert | Work: Rückmeldung ans Dokument nach dem Commit (#316) |

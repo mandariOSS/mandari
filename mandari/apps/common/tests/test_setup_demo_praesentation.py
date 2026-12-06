@@ -204,7 +204,7 @@ class TestLeitstelleUndVerbindung:
         assert verbindung.tenant is not None
         assert verbindung.tenant.slug == DEMO_SESSION_SLUG
         assert ris_submission.connection_state(verbindung) == (True, "")
-        token = cast(Any, verbindung).get_token()
+        token = SessionAPIToken.objects.get(token=verbindung.token_hash, tenant_id=verbindung.tenant_id)
         assert token.name == drehbuch.TOKEN_NAME and token.can_submit_applications
 
         # Zweiter Lauf verwendet die Verbindung weiter

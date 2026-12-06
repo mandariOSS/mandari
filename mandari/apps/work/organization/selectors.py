@@ -11,12 +11,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 
 from django.db.models import Count, Q, QuerySet
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from apps.accounts.models import EmailVerificationToken, TwoFactorDevice, User, UserSession
 from apps.common.feldverschluesselung import erster_mit, filtern, sortiert, treffer_im_speicher
@@ -36,7 +38,6 @@ from hub.ris import selectors as ris
 from .models import DATA_EXPORT_STALE_AFTER, DataExport, MemberAbsence, MemberChangeRequest
 
 if TYPE_CHECKING:
-    from apps.session.models import SessionApplication
     from apps.work.faction.models import CalendarFeedToken, FactionMeetingSchedule, FactionMeetingType
     from apps.work.motions.models import (
         DocumentFolder,
@@ -1123,15 +1124,32 @@ def document_settings_context(organization: Organization) -> dict[str, Any]:
     }
 
 
-def submitted_applications(organization: Organization) -> QuerySet[SessionApplication]:
-    """An die Verwaltung eingereichte Anträge (neueste zuerst, max. 20)."""
-    from apps.session.models import SessionApplication
+def submitted_applications(organization: Organization) -> list[SimpleNamespace]:
+    """
+    An Verwaltungen dieser Installation eingereichte Anträge (neueste zuerst, max. 20), mit dem Dokument in Work.
 
-    return (
-        SessionApplication.objects.filter(submitting_organization=organization)
-        .select_related("tenant", "work_motion")
-        .order_by("-submitted_at")[:20]
-    )
+    Die Anträge nennt Session (``session.application.submitted_list``, Issue #1590); die Einträge tragen die Namen,
+    die die Seiten lesen (wie die Einreichungen bei einer anderen Installation).
+    """
+    from apps.work.motions.models import Motion
+    from apps.work.motions.verwaltung_lokal import einreichungen
+
+    antraege = einreichungen(organization.pk)
+    dokumente = {
+        str(motion.session_application_id): motion
+        for motion in Motion.objects.filter(session_application_id__in=[antrag["id"] for antrag in antraege])
+    }
+    return [
+        SimpleNamespace(
+            title=antrag["title"],
+            work_motion=dokumente.get(str(antrag["id"])),
+            reference=antrag["reference"],
+            tenant=SimpleNamespace(name=antrag["tenant_name"]),
+            submitted_at=parse_datetime(antrag["submitted_at"]) if antrag["submitted_at"] else None,
+            get_status_display=antrag["status_label"],
+        )
+        for antrag in antraege
+    ]
 
 
 def remote_submissions(organization: Organization) -> QuerySet[Any]:

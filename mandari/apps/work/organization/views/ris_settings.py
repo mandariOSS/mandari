@@ -50,7 +50,7 @@ class OrganizationRisSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView)
 
     def _eingereicht(self) -> list[Any]:
         """Eingereichte Anträge aus dieser und einer anderen Installation, neueste zuerst."""
-        eintraege: list[Any] = list(selectors.submitted_applications(self.organization))
+        eintraege: list[Any] = selectors.submitted_applications(self.organization)
         for remote in selectors.remote_submissions(self.organization):
             antrag = administration_feedback.remote_application(remote.motion)
             if antrag is None:

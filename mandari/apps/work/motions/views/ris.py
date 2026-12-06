@@ -16,12 +16,11 @@ from django.views.generic import TemplateView
 
 from apps.common.feldverschluesselung import sortiert
 from apps.common.mixins import WorkViewMixin
-from apps.session.services.application_service import ApplicationService
 from apps.work.befehle import ausfuehren, einreichung
 from apps.work.rahmen import NeueVorlageMixin
 from apps.work.sanitize import safe_editor_html
 
-from .. import administration_feedback, email_submission, non_public, ris_submission
+from .. import administration_feedback, email_submission, non_public, ris_submission, verwaltung_lokal
 from ..models import Motion
 
 APPLICATION_TYPE_CHOICES = [
@@ -83,8 +82,8 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
                 "application_type_choices": APPLICATION_TYPE_CHOICES,
                 # Gremien einer Verwaltung in einer anderen Installation kennt Work nicht (Issue #542)
                 "target_organizations": (
-                    ApplicationService.get_target_organizations(connection.tenant)
-                    if connection is not None and not connection.is_remote
+                    verwaltung_lokal.zielgremien(connection.tenant_id)
+                    if connection is not None and not connection.is_remote and connection.tenant_id
                     else []
                 ),
                 "email_submission": email_submission.latest_submission(motion),
@@ -207,14 +206,20 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
 
     def _submitted(self, request, receipt, skipped):
         """Meldungen nach der Einreichung: Eingangsnummer, Zahl der Anhänge, nicht übernommene Anhänge."""
-        application = ris_submission.application_for(receipt)
-        # Die automatisch erzeugte Antragsfassung (PDF) zählt nicht als Anhang
-        anhaenge = application.files.exclude(is_application_pdf=True).count()
-        hinweis = f" Mit {anhaenge} Anhang." if anhaenge == 1 else (f" Mit {anhaenge} Anhängen." if anhaenge else "")
-        messages.success(
-            request,
-            f"Antrag eingereicht. Eingangsnummer bei {application.tenant.name}: {application.reference}.{hinweis}",
-        )
+        application = ris_submission.application_for(receipt, self.organization, request.user)
+        if application is None:
+            messages.success(request, "Antrag eingereicht.")
+        else:
+            # Die automatisch erzeugte Antragsfassung (PDF) zählt nicht als Anhang (zählt Session)
+            anhaenge = int(application.get("attachments", 0))
+            hinweis = (
+                f" Mit {anhaenge} Anhang." if anhaenge == 1 else (f" Mit {anhaenge} Anhängen." if anhaenge else "")
+            )
+            messages.success(
+                request,
+                f"Antrag eingereicht. Eingangsnummer bei {application['tenant_name']}: {application['reference']}."
+                f"{hinweis}",
+            )
         if skipped:
             # Namen und Gründe stammen aus festen Texten der Prüfung, nicht aus Ausnahmen
             messages.warning(
