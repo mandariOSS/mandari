@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Funktionen der Seite vor der Sitzung aus dem Muster (Issue #1071): Ziehen, sofort speichern, aus Ratssitzung
-übernehmen, Offene erinnern, Testmail der Einladung.
+Funktionen der Seite vor der Sitzung aus dem Muster (Issue #1071): Ziehen, sofort speichern, Vorlagen
+importieren (Issue #1819), Offene erinnern, Testmail der Einladung.
 
 Geprüft werden jeweils Rechte, Mandantentrennung, Dubletten bzw. Mehrfachklicks und Fehlerfälle; die Seite selbst nur
 so weit, dass die Bedienelemente für die richtigen Rollen da sind.
@@ -24,7 +24,15 @@ from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.tenants.models import Organization
 from apps.work.faction import ratssitzung, vorbereiten
 from apps.work.faction.models import FactionAgendaItem, FactionAttendance, FactionAuditLog, FactionMeeting
-from insight_core.models import OParlAgendaItem, OParlBody, OParlConsultation, OParlMeeting, OParlPaper, OParlSource
+from insight_core.models import (
+    OParlAgendaItem,
+    OParlBody,
+    OParlConsultation,
+    OParlMeeting,
+    OParlOrganization,
+    OParlPaper,
+    OParlSource,
+)
 
 from . import test_sitzung_vorbereiten as basis
 from .test_sitzung_vorbereiten import _aktion, _html, _seite
@@ -615,7 +623,7 @@ def test_sofort_speichern_seite_hat_felder_und_konfiguration(welt: dict[str, Any
 
 
 # ---------------------------------------------------------------------------
-# 3. Aus Ratssitzung übernehmen
+# 3. Vorlagen in die Tagesordnung importieren (Issues #1071, #1819)
 # ---------------------------------------------------------------------------
 
 
@@ -654,7 +662,27 @@ def ris(welt: dict[str, Any]) -> dict[str, Any]:
         external_id="https://ris.example.org/consultation/1",
         body=eigene,
         paper=vorlage,
+        meeting_external_id=rat.external_id,
         agenda_item_external_id=punkte["2"].external_id,
+    )
+    # Vorlage, deren Beratung im Jugendhilfeausschuss angekündigt ist, aber noch keine Sitzung nennt
+    ausschuss = OParlOrganization.objects.create(
+        external_id="https://ris.example.org/organization/7", body=eigene, name="Jugendhilfeausschuss"
+    )
+    offen = OParlPaper.objects.create(
+        external_id="https://ris.example.org/paper/2",
+        body=eigene,
+        name="Kita-Ausbau Nord",
+        reference="A/2026/020",
+        paper_type="Beschlussvorlage",
+        date=timezone.localdate(),
+    )
+    OParlConsultation.objects.create(
+        external_id="https://ris.example.org/consultation/2",
+        body=eigene,
+        paper=offen,
+        role="Vorberatung",
+        raw_json={"organization": [ausschuss.external_id]},
     )
     fremde_sitzung = OParlMeeting.objects.create(
         external_id="https://ris.example.org/meeting/2", body=fremde, name="Fremder Rat", start=rat.start
@@ -662,22 +690,39 @@ def ris(welt: dict[str, Any]) -> dict[str, Any]:
     fremder_punkt = OParlAgendaItem.objects.create(
         external_id="https://ris.example.org/item/f", meeting=fremde_sitzung, number="1", name="Fremd"
     )
-    return {"rat": rat, "punkte": punkte, "vorlage": vorlage, "fremde_sitzung": fremde_sitzung, "fremd": fremder_punkt}
+    fremde_vorlage = OParlPaper.objects.create(
+        external_id="https://ris.example.org/paper/f", body=fremde, name="Fremde Vorlage", reference="B/2026/001"
+    )
+    return {
+        "rat": rat,
+        "punkte": punkte,
+        "vorlage": vorlage,
+        "ausschuss": ausschuss,
+        "offen": offen,
+        "fremde_sitzung": fremde_sitzung,
+        "fremd": fremder_punkt,
+        "fremde_vorlage": fremde_vorlage,
+    }
 
 
 def _uebernehmen(
-    welt: dict[str, Any], client_for: Any, rolle: str, ris_meeting: Any, punkte: list[Any], **extra: str
+    welt: dict[str, Any], client_for: Any, rolle: str, ris_meeting: Any, punkte: list[Any], **extra: Any
 ) -> Any:
-    return client_for(welt[rolle].user).post(
-        _aktion(welt),
-        {
-            "action": "ris_uebernehmen",
-            "ris_meeting_id": str(ris_meeting.pk),
-            "punkt": [str(p.pk) for p in punkte],
-            **extra,
-        },
-        **_neu(),
-    )
+    daten: dict[str, Any] = {"action": "ris_uebernehmen", "punkt": [str(p.pk) for p in punkte], **extra}
+    if ris_meeting is not None:
+        daten["ris_meeting_id"] = str(ris_meeting.pk)
+    return client_for(welt[rolle].user).post(_aktion(welt), daten, **_neu())
+
+
+def _importieren(welt: dict[str, Any], client_for: Any, rolle: str, **felder: list[Any]) -> Any:
+    """Import wie aus dem Dialog: punkt, vorlage, intern, antrag als Listen von Objekten."""
+    daten: dict[str, Any] = {"action": "ris_uebernehmen"}
+    daten.update({name: [str(o.pk) for o in werte] for name, werte in felder.items()})
+    return client_for(welt[rolle].user).post(_aktion(welt), daten, **_neu())
+
+
+def _auswahl(welt: dict[str, Any], client_for: Any, rolle: str = "vorsitz", **filter_: str) -> Any:
+    return _post(welt, client_for, rolle, {"action": "ris_auswahl", **filter_}, **_neu())
 
 
 def _toast(antwort: Any) -> str:
@@ -686,16 +731,57 @@ def _toast(antwort: Any) -> str:
 
 def test_ris_auswahl_zeigt_punkte_mit_vorlage(welt: dict[str, Any], client_for: Any, ris: dict[str, Any]) -> None:
     html = _html(_seite(welt, client_for, "vorsitz"))
-    assert "Aus Ratssitzung übernehmen …" in html and 'id="fs-ris"' in html
-    antwort = _post(welt, client_for, "vorsitz", {"action": "ris_auswahl"}, **_neu())
+    assert "Vorlagen importieren …" in html and 'id="fs-ris"' in html
+    assert "Vorlagen in die Tagesordnung importieren" in html
+    antwort = _auswahl(welt, client_for)
     inhalt = _html(antwort)
     assert antwort.status_code == 200
-    assert "Rat der Stadt" in inhalt and "Jugendbeirat" in inhalt and "Vorlage A/2026/011" in inhalt
+    assert 'x-data="fsVorlagenImport"' in inhalt and 'data-testid="fs-vi-suche"' in inhalt
+    assert "Rat der Stadt" in inhalt and "Jugendbeirat" in inhalt and "A/2026/011" in inhalt
     assert "Fremder Rat" not in inhalt
-    # Vorsitz ist vereidigt: nichtöffentlicher Punkt sichtbar, mit Hinweis
-    assert "Grundstücksverkauf Hafen" in inhalt and "kommt in den nichtöffentlichen Teil" in inhalt
+    # Vorsitz ist vereidigt: nichtöffentlicher Punkt sichtbar, mit Hinweis; öffentliche lassen sich einordnen
+    assert "Grundstücksverkauf Hafen" in inhalt and "Kommt in den nichtöffentlichen Teil" in inhalt
+    assert 'data-teil-waehlbar="1"' in inhalt and "Änderungsantrag vorbereiten" in inhalt
     # Vorschlag zum Einordnen: unter „Beschlüsse“
     assert f'value="{welt["haupt"].pk}" selected' in inhalt
+
+
+def test_ris_suche_in_der_sitzung_nach_nummer(welt: dict[str, Any], client_for: Any, ris: dict[str, Any]) -> None:
+    inhalt = _html(_auswahl(welt, client_for, teil="bereich", q="a/2026/011"))
+    assert 'id="fs-vi-bereich"' in inhalt and 'id="fs-vi-q"' not in inhalt
+    assert "Jugendbeirat" in inhalt and "Eröffnung" not in inhalt
+    # Nichts passt in der Sitzung: Weg in alle Vorlagen
+    inhalt = _html(_auswahl(welt, client_for, teil="bereich", q="Kita"))
+    assert "Kein Punkt dieser Sitzung passt" in inhalt and "In allen Vorlagen suchen" in inhalt
+
+
+def test_ris_vorlage_ohne_sitzung_nach_gremium(welt: dict[str, Any], client_for: Any, ris: dict[str, Any]) -> None:
+    """Vorlagen, deren Beratung nur das Gremium nennt, lassen sich finden und importieren (Issue #1819)."""
+    inhalt = _html(_auswahl(welt, client_for, ansicht="gremium"))
+    assert "Jugendhilfeausschuss" in inhalt and str(ris["ausschuss"].pk) in inhalt
+    assert "Noch ohne Tagesordnung" in inhalt and "Kita-Ausbau Nord" in inhalt
+    assert "Jugendhilfeausschuss, Sitzung noch offen" in inhalt and f"v:{ris['offen'].pk}" in inhalt
+    # Die Vorlage auf der Tagesordnung des Rats steht im eigenen Abschnitt, gewählt wird ihr Ratspunkt
+    assert "Auf einer Tagesordnung" in inhalt and f"t:{ris['punkte']['2'].pk}" in inhalt
+
+    gremium = _html(_auswahl(welt, client_for, ansicht="gremium", gremium=str(ris["ausschuss"].pk)))
+    assert "Kita-Ausbau Nord" in gremium and "Jugendbeirat" not in gremium
+    nur_tagesordnung = _html(_auswahl(welt, client_for, ansicht="gremium", stand="tagesordnung"))
+    assert "Jugendbeirat" in nur_tagesordnung and "Kita-Ausbau Nord" not in nur_tagesordnung
+    # Suche über alle Vorlagen nach der Nummer, fremde Kommunen bleiben außen vor
+    treffer = _html(_auswahl(welt, client_for, ansicht="gremium", q="A/2026/020"))
+    assert "Kita-Ausbau Nord" in treffer and "Treffer" in treffer
+    assert "Fremde Vorlage" not in _html(_auswahl(welt, client_for, ansicht="gremium", q="B/2026/001"))
+
+    antwort = _importieren(welt, client_for, "vorsitz", vorlage=[ris["offen"]])
+    assert antwort.status_code == 200
+    assert _toast(antwort) == "1 TOP in die Tagesordnung importiert."
+    item = FactionAgendaItem.objects.get(meeting=welt["meeting"], related_papers=ris["offen"])
+    assert item.related_agenda_item_id is None and item.visibility == "public" and item.parent_id is None
+    assert item.title == "Kita-Ausbau Nord"
+    # Danach angehakt und gesperrt
+    inhalt = _html(_auswahl(welt, client_for, ansicht="gremium"))
+    assert f"schon importiert als TOP {item.number}" in inhalt
 
 
 def test_ris_uebernehmen_als_unterpunkte_ohne_dubletten(
@@ -705,22 +791,39 @@ def test_ris_uebernehmen_als_unterpunkte_ohne_dubletten(
     punkte = ris["punkte"]
     antwort = _uebernehmen(welt, client_for, "vorsitz", ris["rat"], [punkte["2"]], parent_id=str(haupt.pk))
     assert antwort.status_code == 200
-    assert _toast(antwort) == "1 TOP aus der Ratssitzung übernommen."
+    assert _toast(antwort) == "1 TOP in die Tagesordnung importiert."
     neu = FactionAgendaItem.objects.get(meeting=meeting, related_agenda_item=punkte["2"])
     assert neu.parent_id == haupt.pk and neu.number == "1.2" and neu.visibility == "public"
     assert list(neu.related_papers.all()) == [ris["vorlage"]]
     meeting.refresh_from_db()
     assert meeting.related_meeting_id == ris["rat"].pk
-    # Erneut übernehmen: keine Dublette
+    # Erneut importieren: keine Dublette
     antwort = _uebernehmen(welt, client_for, "vorsitz", ris["rat"], [punkte["2"], punkte["1"]])
     assert FactionAgendaItem.objects.filter(meeting=meeting, related_agenda_item=punkte["2"]).count() == 1
     assert FactionAgendaItem.objects.filter(meeting=meeting, related_agenda_item=punkte["1"]).count() == 1
-    # Auswahl zeigt den übernommenen als gesperrt mit Nummer
-    inhalt = _html(_post(welt, client_for, "vorsitz", {"action": "ris_auswahl"}, **_neu()))
-    assert "schon übernommen als TOP 1.2" in inhalt
+    # Auswahl zeigt den importierten als gesperrt mit Nummer; auch die Vorlage allein gilt als importiert
+    inhalt = _html(_auswahl(welt, client_for))
+    assert "schon importiert als TOP 1.2" in inhalt
     # Nur Dubletten: freundliche Meldung, nichts angelegt
     antwort = _uebernehmen(welt, client_for, "vorsitz", ris["rat"], [punkte["2"]])
-    assert "stehen schon auf der Tagesordnung" in _toast(antwort)
+    assert _toast(antwort) == "Die gewählten Vorlagen stehen schon auf der Tagesordnung."
+    antwort = _importieren(welt, client_for, "vorsitz", vorlage=[ris["vorlage"]])
+    assert FactionAgendaItem.objects.filter(meeting=meeting, related_papers=ris["vorlage"]).count() == 1
+
+
+def test_ris_vorlage_zuerst_dann_ratspunkt_ergaenzt_den_bezug(
+    welt: dict[str, Any], client_for: Any, ris: dict[str, Any]
+) -> None:
+    meeting = welt["meeting"]
+    _importieren(welt, client_for, "vorsitz", vorlage=[ris["vorlage"]])
+    item = FactionAgendaItem.objects.get(meeting=meeting, related_papers=ris["vorlage"])
+    assert item.related_agenda_item_id is None
+    antwort = _importieren(welt, client_for, "vorsitz", punkt=[ris["punkte"]["2"]])
+    assert antwort.status_code == 200
+    assert _toast(antwort).endswith("Ihr Bezug zur Ratssitzung ist ergänzt.")
+    item.refresh_from_db()
+    assert item.related_agenda_item_id == ris["punkte"]["2"].pk
+    assert FactionAgendaItem.objects.filter(meeting=meeting, related_papers=ris["vorlage"]).count() == 1
 
 
 def test_ris_nichtoeffentlich_nur_fuer_vereidigte(
@@ -735,38 +838,96 @@ def test_ris_nichtoeffentlich_nur_fuer_vereidigte(
 
     verwaltung = make_member(welt["org"], ["faction.view_public", "faction.manage"], email="nv@example.org")
     welt["nv"] = verwaltung
-    inhalt = _html(_post(welt, client_for, "nv", {"action": "ris_auswahl"}, **_neu()))
-    assert "Grundstücksverkauf Hafen" not in inhalt and "1 nichtöffentlicher Punkt" in inhalt
+    inhalt = _html(_auswahl(welt, client_for, "nv"))
+    assert "Grundstücksverkauf Hafen" not in inhalt and "Dazu 1 nichtöffentlicher Punkt, den nur" in inhalt
+    assert 'data-teil-waehlbar="0"' in inhalt and "Kommt in den nichtöffentlichen Teil" not in inhalt
     item.delete()
     antwort = _uebernehmen(welt, client_for, "nv", ris["rat"], [noe])
     assert antwort.status_code == 400
     assert not FactionAgendaItem.objects.filter(meeting=meeting, related_agenda_item=noe).exists()
+    # Öffentliche Vorlage in den nichtöffentlichen Teil: ebenso nur für Vereidigte
+    antwort = _importieren(welt, client_for, "nv", vorlage=[ris["offen"]], intern=[ris["offen"]])
+    assert antwort.status_code == 400
+    assert not FactionAgendaItem.objects.filter(meeting=meeting, related_papers=ris["offen"]).exists()
+
+
+def test_ris_oeffentliche_vorlage_in_den_nichtoeffentlichen_teil(
+    welt: dict[str, Any], client_for: Any, ris: dict[str, Any]
+) -> None:
+    punkt = ris["punkte"]["2"]
+    antwort = _importieren(
+        welt, client_for, "vorsitz", punkt=[punkt], vorlage=[ris["offen"]], intern=[punkt, ris["offen"]]
+    )
+    assert antwort.status_code == 200
+    assert _toast(antwort) == "2 TOPs in die Tagesordnung importiert."
+    tops = FactionAgendaItem.objects.filter(meeting=welt["meeting"], visibility="internal", parent__isnull=True)
+    nummern = {i.title: i.number for i in tops}
+    assert nummern == {basis.NOE_TITEL: "NÖ 1", "Jugendbeirat": "NÖ 2", "Kita-Ausbau Nord": "NÖ 3"}
+
+
+def test_ris_aenderungsantrag_legt_entwurf_und_aufgabe_an(
+    welt: dict[str, Any], client_for: Any, ris: dict[str, Any]
+) -> None:
+    from apps.work.motions.models import Motion
+    from apps.work.tasks.models import Task
+
+    meeting, vorsitz, punkt = welt["meeting"], welt["vorsitz"], ris["punkte"]["2"]
+    antwort = _importieren(welt, client_for, "vorsitz", punkt=[punkt], intern=[punkt], antrag=[punkt])
+    assert antwort.status_code == 200
+    assert _toast(antwort) == (
+        "1 TOP in die Tagesordnung importiert. Entwurf und Aufgabe für einen Änderungsantrag sind angelegt."
+    )
+    item = FactionAgendaItem.objects.get(meeting=meeting, related_agenda_item=punkt)
+    assert item.visibility == "internal"
+    antrag = Motion.objects.get(organization=welt["org"], parent_paper=ris["vorlage"])
+    assert antrag.title == "Änderungsantrag zu A/2026/011: Jugendbeirat"
+    assert antrag.motion_type == "amendment" and antrag.status == "draft" and antrag.visibility == "private"
+    assert antrag.author_id == vorsitz.pk and antrag.related_meeting_id == ris["rat"].pk
+    assert list(item.related_motions.all()) == [antrag]
+    aufgabe = Task.objects.get(related_motion=antrag)
+    assert aufgabe.title == "Änderungsantrag zu A/2026/011 ausarbeiten"
+    assert aufgabe.assigned_to_id == vorsitz.pk and aufgabe.related_faction_agenda_item_id == item.pk
+    assert aufgabe.related_faction_meeting_id == meeting.pk
+    assert aufgabe.due_date == timezone.localtime(meeting.start).date() - timedelta(days=1)
+    assert FactionAuditLog.objects.filter(organization=welt["org"], action="create").exists()
+    # Erneut gewählt: der TOP steht schon, kein zweiter Entwurf
+    _importieren(welt, client_for, "vorsitz", punkt=[punkt], antrag=[punkt])
+    assert Motion.objects.filter(parent_paper=ris["vorlage"]).count() == 1
+
+
+def test_ris_aenderungsantrag_nur_mit_recht_auf_dokumente(
+    welt: dict[str, Any], client_for: Any, ris: dict[str, Any], make_member: Any
+) -> None:
+    from apps.work.motions.models import Motion
+
+    welt["nv"] = make_member(welt["org"], ["faction.view_public", "faction.manage"], email="nv@example.org")
+    assert "Änderungsantrag vorbereiten" not in _html(_auswahl(welt, client_for, "nv"))
+    antwort = _importieren(welt, client_for, "nv", vorlage=[ris["offen"]], antrag=[ris["offen"]])
+    assert antwort.status_code == 400
+    assert not Motion.objects.filter(parent_paper=ris["offen"]).exists()
+    assert not FactionAgendaItem.objects.filter(meeting=welt["meeting"], related_papers=ris["offen"]).exists()
 
 
 def test_ris_nur_mit_recht_und_eigener_kommune(welt: dict[str, Any], client_for: Any, ris: dict[str, Any]) -> None:
-    assert _post(welt, client_for, "rat", {"action": "ris_auswahl"}, **_neu()).status_code == 403
+    assert _auswahl(welt, client_for, "rat").status_code == 403
     assert _uebernehmen(welt, client_for, "rat", ris["rat"], [ris["punkte"]["2"]]).status_code == 403
-    assert "Aus Ratssitzung übernehmen" not in _html(_seite(welt, client_for, "rat"))
+    assert "Vorlagen importieren" not in _html(_seite(welt, client_for, "rat"))
     # Sitzung einer fremden Kommune bzw. Punkt einer anderen Sitzung: nichts angelegt
     assert _uebernehmen(welt, client_for, "vorsitz", ris["fremde_sitzung"], [ris["fremd"]]).status_code == 400
     assert _uebernehmen(welt, client_for, "vorsitz", ris["rat"], [ris["fremd"]]).status_code == 400
+    assert _uebernehmen(welt, client_for, "vorsitz", None, [ris["fremd"]]).status_code == 400
     assert not FactionAgendaItem.objects.filter(related_agenda_item=ris["fremd"]).exists()
+    # Vorlage einer fremden Kommune: nichts angelegt
+    assert _importieren(welt, client_for, "vorsitz", vorlage=[ris["fremde_vorlage"]]).status_code == 400
+    assert not FactionAgendaItem.objects.filter(related_papers=ris["fremde_vorlage"]).exists()
     # Fremde Sitzung in der Auswahl angefragt: es bleibt bei der eigenen
-    inhalt = _html(
-        _post(
-            welt,
-            client_for,
-            "vorsitz",
-            {"action": "ris_auswahl", "ris_meeting_id": str(ris["fremde_sitzung"].pk)},
-            **_neu(),
-        )
-    )
+    inhalt = _html(_auswahl(welt, client_for, ris_meeting_id=str(ris["fremde_sitzung"].pk)))
     assert "Fremd" not in inhalt.replace("Fremder", "")
 
 
 def test_ris_ohne_kommune_kein_knopf(welt: dict[str, Any], client_for: Any) -> None:
     assert not ratssitzung.moeglich(welt["meeting"])
-    assert "Aus Ratssitzung übernehmen" not in _html(_seite(welt, client_for, "vorsitz"))
+    assert "Vorlagen importieren" not in _html(_seite(welt, client_for, "vorsitz"))
 
 
 # ---------------------------------------------------------------------------

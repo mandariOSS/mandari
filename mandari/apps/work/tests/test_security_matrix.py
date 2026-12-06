@@ -693,6 +693,8 @@ CASES: list[Case] = [
         foreign={
             "ratssitzung": {"ris_meeting_id": "{a_ris_meeting}", "punkt": "{a_ris_item}"},
             "eltern_top": {"parent_id": "{a_fitem}"},
+            # Vorlagen ohne Ratspunkt samt Änderungsantrag (Issue #1819)
+            "vorlage": {"ris_meeting_id": "", "punkt": "", "vorlage": "{a_paper}", "antrag": "{a_paper}"},
         },
     ),
     _fraktion("remind_open"),

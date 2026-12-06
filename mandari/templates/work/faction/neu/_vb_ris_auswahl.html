@@ -1,61 +1,55 @@
 {% comment %}
-Inhalt des Dialogs „Aus Ratssitzung übernehmen“ (Issue #1071, Muster risDialog): Sitzung aus dem RIS der eigenen
-Kommunen wählen, Punkte ankreuzen, wahlweise als Unterpunkte eines TOPs einordnen. Schon übernommene Punkte stehen
-angehakt und gesperrt da; nichtöffentliche Punkte nur für Vereidigte (sonst nur ihre Zahl). Aktionen ris_auswahl
-(Sitzung wechseln) und ris_uebernehmen (antwortet mit der neuen Tagesordnung). Kontext: meeting, org_slug, moeglich,
-angebot (apps.work.faction.ratssitzung.Angebot). Titel nichtöffentlicher Punkte weichgezeichnet, bis Nichtöffentliches
-eingeblendet ist (Sichtschutz, Issue #1201).
+Inhalt des Dialogs „Vorlagen in die Tagesordnung importieren“ (Issue #1819, vorher „Aus Ratssitzung übernehmen“,
+Issue #1071): Suchfeld, darunter Filter und Treffer (_vb_ris_bereich.html, wird beim Filtern ersetzt), unten die
+Auswahl mit Einordnen und Import. Die Auswahl hält die Alpine-Komponente fsVorlagenImport
+(frontend/alpine/fs-vorlagen-import.ts) über Suchen und Filter hinweg fest und schreibt sie als versteckte Felder in das
+Formular (punkt, vorlage, intern, antrag). Aktionen ris_auswahl (teil=bereich: nur Filter und Treffer) und
+ris_uebernehmen (antwortet mit der neuen Tagesordnung). Kontext: meeting, org_slug, moeglich, angebot
+(apps.work.faction.ratssitzung.Angebot).
 {% endcomment %}
 {% load befehle %}
 {% if not moeglich %}
-<p>Ihre Organisation ist mit keiner Kommune verknüpft. Verknüpfen Sie sie in den Einstellungen der Organisation, dann können Sie TOPs aus dem Ratsinformationssystem übernehmen.</p>
-<div class="wf-dialog-fuss"><button type="button" class="wf-knopf" data-close-modal>Schließen</button></div>
-{% elif not angebot.sitzungen %}
-<p>Im Ratsinformationssystem Ihrer Kommune steht zurzeit keine anstehende Sitzung.</p>
+<p>Ihre Organisation ist mit keiner Kommune verknüpft. Verknüpfen Sie sie in den Einstellungen der Organisation, dann können Sie Vorlagen aus dem Ratsinformationssystem importieren.</p>
 <div class="wf-dialog-fuss"><button type="button" class="wf-knopf" data-close-modal>Schließen</button></div>
 {% else %}
-<label class="fs-feldname" for="ris-sitzung">Sitzung</label>
-<select id="ris-sitzung" class="wf-eingabe" name="ris_meeting_id" data-testid="fs-ris-sitzung"
-        hx-post="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}" hx-vals='{"action": "ris_auswahl"}'
-        hx-target="#fs-ris-inhalt" hx-swap="innerHTML" hx-trigger="change">
-    {% for s in angebot.sitzungen %}<option value="{{ s.id }}"{% if s.id == angebot.gewaehlt.pk|stringformat:"s" %} selected{% endif %}>{{ s.name }}</option>{% endfor %}
-</select>
-{% if not angebot.punkte %}
-<p>Die Tagesordnung dieser Sitzung ist im Ratsinformationssystem noch nicht veröffentlicht{% if angebot.gesperrt %} oder enthält nur nichtöffentliche Punkte, {% if angebot.ohne_noe %}und diese Sitzungsart hat keinen nichtöffentlichen Teil{% else %}die nur vereidigte Mitglieder sehen{% endif %}{% endif %}. Sobald sie da ist, können Sie TOPs hier übernehmen.</p>
-<div class="wf-dialog-fuss"><button type="button" class="wf-knopf" data-close-modal>Schließen</button></div>
-{% else %}
-<form class="fs-ris-form" hx-post="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}" hx-target="#agenda-container" hx-swap="innerHTML" hx-include="#fs-offen"
-      x-data="{ n: 0 }" @change="n = $el.querySelectorAll('input[name=punkt]:checked:not(:disabled)').length"
-      @htmx:after-request="$event.detail.successful && $el.closest('dialog').close()">
-    <input type="hidden" name="action" value="ris_uebernehmen">
-    {% idempotenzschluessel %}
-    <input type="hidden" name="ris_meeting_id" value="{{ angebot.gewaehlt.pk }}">
-    <p>Gewählte Punkte kommen mit der Vorlage als Unterlage auf die Tagesordnung.{% if angebot.punkte|length != angebot.waehlbar %} Schon übernommene sind angehakt.{% endif %}</p>
-    {% if angebot.eltern %}
-    <label class="fs-feldname" for="ris-eltern">Einordnen</label>
-    <select id="ris-eltern" class="wf-eingabe" name="parent_id">
-        <option value="">Als eigene TOPs</option>
-        {% for e in angebot.eltern %}<option value="{{ e.pk }}"{% if angebot.eltern_vorschlag == e.pk|stringformat:"s" %} selected{% endif %}>Als Unterpunkte von TOP {{ e.number }} {{ e.title|truncatechars:60 }}</option>{% endfor %}
-    </select>
-    {% endif %}
-    <ul class="fs-ris-liste" data-testid="fs-ris-liste">
-        {% for p in angebot.punkte %}
-        <li{% if p.schon_als %} class="schon"{% endif %}>
-            <label>
-                <input type="checkbox" name="punkt" value="{{ p.item.pk }}"{% if p.schon_als %} checked disabled{% endif %}>
-                <span class="nr">{{ p.nummer }}</span>
-                <span>{% if p.intern %}<i data-lucide="lock" aria-hidden="true"></i><span class="sr-only">Nichtöffentlich: </span>{% include "work/faction/sitzung/_noe_text.html" with text=p.titel noe=True %}{% else %}{{ p.titel }}{% endif %}
-                    <small>{% if p.schon_als %}schon übernommen als TOP {{ p.schon_als }}{% elif p.vorlage %}Vorlage {{ p.vorlage }}{% else %}ohne Vorlage{% endif %}{% if p.intern and not p.schon_als %}, kommt in den nichtöffentlichen Teil{% endif %}</small>
-                </span>
-            </label>
-        </li>
-        {% endfor %}
-    </ul>
-    {% if angebot.gesperrt %}<p class="fs-meta">Dazu {{ angebot.gesperrt }} nichtöffentliche{% if angebot.gesperrt == 1 %}r Punkt{% else %} Punkte{% endif %}, {% if angebot.ohne_noe %}die diese Sitzungsart nicht übernimmt, weil sie keinen nichtöffentlichen Teil hat{% else %}die nur vereidigte Mitglieder sehen{% endif %}.</p>{% endif %}
-    <div class="wf-dialog-fuss">
-        <button type="button" class="wf-knopf" data-close-modal>Abbrechen</button>
-        <button type="submit" class="wf-knopf wf-haupt" :disabled="!n" disabled x-text="n ? (n === 1 ? '1 TOP übernehmen' : n + ' TOPs übernehmen') : 'TOPs übernehmen'">TOPs übernehmen</button>
+<div class="fs-vi" x-data="fsVorlagenImport" data-teil-waehlbar="{{ angebot.teil_waehlbar|yesno:'1,0' }}">
+    <div class="fs-vi-suche">
+        <label class="sr-only" for="fs-vi-q">Vorlage suchen</label>
+        <i data-lucide="search" aria-hidden="true"></i>
+        <input id="fs-vi-q" class="wf-eingabe" type="search" name="q" value="{{ angebot.suche }}" placeholder="Titel oder Vorlagennummer" autocomplete="off" enterkeyhint="search" data-testid="fs-vi-suche"
+               hx-post="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}" hx-vals='{"action": "ris_auswahl", "teil": "bereich"}' hx-include="#fs-vi-zustand"
+               hx-trigger="input changed delay:350ms, search" hx-target="#fs-vi-bereich" hx-swap="outerHTML" hx-sync="this:replace">
     </div>
-</form>
-{% endif %}
+    {% include "work/faction/neu/_vb_ris_bereich.html" %}
+    <form class="fs-vi-fuss" hx-post="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}" hx-target="#agenda-container" hx-swap="innerHTML" hx-include="#fs-offen"
+          @htmx:after-request.self="nachImport($event)" data-testid="fs-vi-import">
+        <input type="hidden" name="action" value="ris_uebernehmen">
+        {% idempotenzschluessel %}
+        <template x-for="k in schluessel" :key="k">
+            <span hidden>
+                <input type="hidden" :name="feldname(k)" :value="kennung(k)">
+                <input type="hidden" name="intern" :value="kennung(k)" :disabled="!istTeil(k, 'internal')">
+                <input type="hidden" name="antrag" :value="kennung(k)" :disabled="!mitAntrag(k)">
+            </span>
+        </template>
+        <p class="fs-vi-stand" aria-live="polite">
+            <span x-text="standText">Noch nichts gewählt.</span>
+            <button type="button" class="wf-textlink" x-show="anzahl > 0" x-cloak @click="leeren()">Auswahl leeren</button>
+        </p>
+        <p class="fs-meta" x-show="antraege > 0" x-cloak>Je Änderungsantrag entstehen ein Entwurf, den zunächst nur Sie sehen, und Ihre Aufgabe, ihn {% if angebot.faellig %}bis {{ angebot.faellig|date:"D d.m." }}{% else %}vor der Sitzung{% endif %} auszuarbeiten. Beides hängt am TOP.</p>
+        {% if angebot.eltern %}
+        <div class="fs-vi-einordnen">
+            <label class="fs-feldname" for="ris-eltern">Öffentliche einordnen</label>
+            <select id="ris-eltern" class="wf-eingabe" name="parent_id">
+                <option value="">Als eigene TOPs</option>
+                {% for e in angebot.eltern %}<option value="{{ e.pk }}"{% if angebot.eltern_vorschlag == e.pk|stringformat:"s" %} selected{% endif %}>Als Unterpunkte von TOP {{ e.number }} {{ e.title|truncatechars:60 }}</option>{% endfor %}
+            </select>
+        </div>
+        {% endif %}
+        <div class="wf-dialog-fuss">
+            <button type="button" class="wf-knopf" data-close-modal>Abbrechen</button>
+            <button type="submit" class="wf-knopf wf-haupt" :disabled="anzahl === 0" disabled x-text="knopfText" data-testid="fs-vi-importieren">Importieren</button>
+        </div>
+    </form>
+</div>
 {% endif %}
