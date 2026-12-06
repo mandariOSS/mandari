@@ -373,8 +373,10 @@ class TestFelderInZeilen:
 
     def test_suchfeld_mit_modell(self) -> None:
         feld = _tag(render('<c-form.suche id="s" modell="q" label="Suchen" />'), "input")
-        assert 'x-model="q"' in feld
-        assert "x-model" not in render('<c-form.suche id="s" label="Suchen" />')
+        # Nur im Browser filtern: ohne Namen, ein umgebendes Formular sendet den Wert nicht mit
+        assert 'x-model="q"' in feld and "name=" not in feld
+        ohne = _tag(render('<c-form.suche id="s" label="Suchen" />'), "input")
+        assert "x-model" not in ohne and 'name="q"' in ohne
 
 
 class TestNeueBausteine:
@@ -410,8 +412,7 @@ class TestNeueBausteine:
         for angabe in (
             'name="code"',
             "required",
-            'pattern="[0-9]*"',
-            'minlength="6"',
+            'pattern="[0-9]{6}"',
             'maxlength="6"',
             'inputmode="numeric"',
             'autocomplete="one-time-code"',

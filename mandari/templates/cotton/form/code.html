@@ -8,6 +8,6 @@ Parameter: name (Standard code), id, label. ``class`` und weitere Attribute gehe
 <c-vars name="code" id="" label="Code" class="" />
 <div{% if class %} class="{{ class }}"{% endif %} {{ attrs }}>
     <label for="{{ id }}" class="block mb-1 text-sm font-medium text-gray-800 dark:text-gray-200">{{ label }}</label>
-    <input id="{{ id }}" type="text" name="{{ name }}" required pattern="[0-9]*" minlength="6" maxlength="6" placeholder="000000" inputmode="numeric" autocomplete="one-time-code" spellcheck="false"
+    <input id="{{ id }}" type="text" name="{{ name }}" required pattern="[0-9]{6}" maxlength="6" placeholder="000000" inputmode="numeric" autocomplete="one-time-code" spellcheck="false"
            class="w-full h-11 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-center text-xl font-mono tracking-[0.4em] text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
 </div>
