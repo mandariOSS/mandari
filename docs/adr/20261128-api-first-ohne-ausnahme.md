@@ -171,3 +171,24 @@ Entscheidung.
   mit demselben Befehl und derselben Quittung (was der Handler dann entscheidet, prüfen die Tests der Module). Dazu
   statisch: Kein Code außerhalb des eigenen Moduls verweist auf eine Fachfunktion; Fachfunktionen ruft nur der
   Dispatcher. Dass der Handler im Paket des Eigentümers liegt, erzwingt die Registrierung (`Dispatcher.register`).
+
+## Nachtrag 06.12.2026: Lesen zwischen Modulen über Abfragen (#1590)
+
+„Lesen bleibt bei den Abfragen des Eigentümers“ ließ offen, wie ein Fachmodul die Abfragen eines anderen erreicht,
+ohne dessen Selektoren zu importieren (Vertrag „Fachmodule kennen sich nicht“). Work las deshalb Ladungen,
+Einreichungen und Rückmeldestände über Modelle und Dienste von Session.
+
+- **Abfragen der Drehscheibe** (`hub/abfragen.py`): Der Eigentümer meldet eine Abfrage mit
+  `@abfrage_handler("<modul>.<objekt>.<sicht>")` beim Start an, der Aufrufer stellt sie mit `abfragen(name, parameter,
+  mandant=…, akteur=…)`. Name, Mandant, Auslöser und Fehler (RFC 9457) wie bei Befehlen; der Bereich des Namens nennt
+  den Eigentümer, der Handler liegt in dessen Paket. Rechte prüft der Eigentümer im Handler.
+- **Ergebnis nur aus JSON-Werten** (Dateien als `Datei`): dieselbe Form wie über die Schnittstelle, nie Modellobjekte.
+  So kann eine Abfrage später ohne Umbau über HTTP laufen, wie heute schon der Rückmeldestand zwischen Installationen.
+- **Kein Befehl:** Abfragen ändern nichts, haben keinen Idempotenzschlüssel und keine Quittung und laufen in der
+  Transaktion des Aufrufers. Was festhalten muss, wer etwas gelesen hat, bleibt ein Befehl (Abschnitt „Abgrenzung“).
+- **Erste Abfragen:** Session beantwortet den Stand des Einreichungs-Tokens einer Verbindung und die Ladungen im Portal
+  von Work (`apps/session/abfragen.py`); Work fragt nur darüber (`apps/work/motions/verwaltung_lokal.py`,
+  `apps/work/meetings/ladungen.py`).
+
+Verworfen: die Selektoren des Eigentümers in die Drehscheibe verschieben (die Drehscheibe kennte dann die Tabellen der
+Fachmodule, A1) und eine HTTP-Schnittstelle im eigenen Prozess (A6, „Immer HTTP“).

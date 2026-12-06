@@ -12,7 +12,7 @@ from django.views import View
 from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
-from apps.session.services import portal_link_service
+from apps.work.motions.verwaltung_lokal import verbundene_verwaltung
 from apps.work.rahmen import NeueVorlageMixin
 from apps.work.termine import termine as eigene_termine
 from apps.work.termine import umfrage as terminumfrage
@@ -31,7 +31,7 @@ class MeetingListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         context["active_nav"] = "meetings"
         # Ladungen der Verwaltung (Issue #225) nur bei aktiver Verbindung Fraktion ↔ Verwaltung anbieten
-        context["has_session_connection"] = portal_link_service.tenant_for_organization(self.organization) is not None
+        context["has_session_connection"] = verbundene_verwaltung(self.organization) is not None
 
         bodies = selectors.organization_bodies(self.organization)
         if bodies is None:
