@@ -100,7 +100,9 @@ class TestEinstieg:
             "befehle",
             "protokolldienst",
             "work",
+            "fraktionen",
         ]
+        assert bereiche["fraktionen"]["entry"] == f"{SITE}/api/mandari/v1/fraktionen/{{zugang}}/"
         assert bereiche["befehle"]["entry"] == f"{SITE}/api/mandari/v1/{{bereich}}/{{mandant}}/befehle/"
         assert bereiche["oparl-mandant-nichtoeffentlich"]["entry"] == (
             f"{SITE}/session/{{tenant_slug}}/api/oparl/nichtoeffentlich/"
@@ -171,6 +173,7 @@ class TestBeschreibung:
             "Befehle",
             "Protokolldienst",
             "Work",
+            "Fraktionen (öffentlich)",
         ]
         for method, path, operation in operations(beschreibung):
             assert len(operation["tags"]) == 1 and operation["tags"][0] in tags, (method, path)
@@ -472,6 +475,7 @@ class TestBestehendeAdressen:
             ("/api/v1/session/musterstadt/applications/submit/", "session_api_v1:submit_application"),
             ("/api/public/v1/openapi.json", "faction_public_api:openapi"),
             ("/api/public/v1/fraktionen/token123/", "faction_public_api:root"),
+            ("/api/mandari/v1/fraktionen/token123/", "fraktionen_oeffentlich:zugang"),
             ("/api/provisioning/organizations/", "provisioning:organizations"),
             ("/api/provisioning/organizations/fraktion/", "provisioning:organization_detail"),
             ("/api/provisioning/v2/work/", "provisioning_v2:work_list"),

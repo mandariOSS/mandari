@@ -2,7 +2,8 @@
 {% load befehle %}
 {% comment %}
 Einstellungen › Sitzungen › Veröffentlichung im neuen Erscheinungsbild (Issue #951, bis Issue #1230 „API“ unter
-„Allgemein“): öffentliche Fraktions-API v1 mit Stand,
+„Allgemein“): öffentliche Sitzungen in der gemeinsamen Schnittstelle (Issue #1590; die Fraktions-API v1 ist
+abgekündigt, ihre Adresse steht als Hinweis mit Datum des Wegfalls) mit Stand,
 Optionen (section=api_save), Basis-URL, Einbindungs-Snippet und Token erneuern (section=api_regenerate mit Rückfrage).
 Felder und Formulare wie bisher (work/organization/api_settings.html); Abrufzahlen stehen als Angaben statt Kacheln.
 Kontext: OrganizationApiSettingsView.
@@ -62,6 +63,10 @@ Kontext: OrganizationApiSettingsView.
                         <c-ui.textlink href="{{ api_openapi_url }}" extern>Schema (OpenAPI, JSON)</c-ui.textlink>
                         <span class="mx-1" aria-hidden="true">·</span>
                         <c-ui.textlink href="{{ docs_url }}" extern>Dokumentation und Anleitung</c-ui.textlink>
+                    </c-form.hinweis>
+                    <c-form.hinweis>
+                        Die bisherige Adresse <code class="font-mono break-all">{{ api_v1_url }}</code> funktioniert noch bis zum {{ api_v1_sunset|date:"d.m.Y" }}.
+                        Bitte stellen Sie Ihre Webseite bis dahin auf die Basis-URL oben um; die Felder heißen dort anders (Anleitung in der Dokumentation). Am einfachsten ersetzen Sie Ihr Snippet durch das neue unten.
                     </c-form.hinweis>
                 </div>
 
