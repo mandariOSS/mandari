@@ -38,8 +38,8 @@ Ohne organization.edit nur die Angaben. Kontext: organization, can_edit.
             {% endif %}
         </div>
 
-        {% include "work/organization/neu/_farbwahl.html" with name="primary_color" id="org-farbe" label="Primärfarbe" farbe=organization.primary_color vorgabe="#6366f1" hilfe="Kennfarbe der Organisation in der Seitenleiste und in Dokumenten." %}
-        {% include "work/organization/neu/_farbwahl.html" with name="secondary_color" id="org-zweitfarbe" label="Zweitfarbe" farbe=organization.secondary_color vorgabe="#8b5cf6" hilfe="Ergänzende Farbe der Organisation." %}
+        <c-form.farbe name="primary_color" id="org-farbe" label="Primärfarbe" farbe="{{ organization.primary_color }}" vorgabe="#6366f1" hilfe="Kennfarbe der Organisation in der Seitenleiste und in Dokumenten." />
+        <c-form.farbe name="secondary_color" id="org-zweitfarbe" label="Zweitfarbe" farbe="{{ organization.secondary_color }}" vorgabe="#8b5cf6" hilfe="Ergänzende Farbe der Organisation." />
 
         <c-ui.button type="submit" size="sm" variant="secondary">Speichern</c-ui.button>
     </form>

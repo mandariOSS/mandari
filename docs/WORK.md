@@ -410,6 +410,9 @@ Welche Seiten das schon tun, zeigt `git grep -l "block gestaltung %}neu" mandari
 Das Prüfskript nennt am Ende die Zahl der Adressmuster ohne neue Gestaltung und listet sie auf, je Rolle steht
 „x von y im neuen Rahmen ohne neue Gestaltung“. Ziel von #951 ist 0; dann läuft das Skript mit
 `--gestaltung-pflicht` ohne Fehler. Im bisherigen Rahmen gibt es die Kennzeichnung nicht (Schalter aus zählt nicht).
+Seit dem 06.12.2026 ist jede Seite umgestellt: Die CI prüft das vor jedem Merge mit
+`tests_e2e/test_work_gestaltung_pflicht.py` (wie `--schalter an --gestaltung-pflicht`, Vorsitz und Gast, alle
+erreichbaren Seiten bei 1.280 px). Eine neue Seite im neuen Rahmen braucht deshalb `{% block gestaltung %}neu`.
 
 Weitere Schalter: `--rollen`, `--breiten`, `--max-seiten` (Standard 80 je Rolle), `--neu-laden` (je Breite neu
 laden statt Fenster verbreitern; genauer, dauert länger), `--sichtbar` (Browser sichtbar), `--nur-erlaubte` (lokal

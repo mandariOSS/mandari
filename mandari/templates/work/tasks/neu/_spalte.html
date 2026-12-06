@@ -23,9 +23,7 @@ Kontext: organization, show_completed.
           hx-swap="beforebegin">
         <input type="hidden" name="action" value="quick_add">
         <input type="hidden" name="status" value="{{ status }}">
-        <label for="schnell-{{ status }}" class="sr-only">Neue Aufgabe in „{{ title }}“</label>
-        <input id="schnell-{{ status }}" type="text" name="title" placeholder="Neue Aufgabe …" required
-               class="flex-1 min-w-0 h-9 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
+        <c-form.field name="title" id="schnell-{{ status }}" label="Neue Aufgabe in „{{ title }}“" label_versteckt placeholder="Neue Aufgabe …" dicht required class="flex-1 min-w-0" />
         <c-ui.button type="submit" variant="secondary" size="sm" icon="plus" aria-label="Aufgabe in „{{ title }}“ hinzufügen"></c-ui.button>
     </form>
     {% endif %}

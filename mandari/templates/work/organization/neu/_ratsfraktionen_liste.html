@@ -19,7 +19,7 @@ Kennfarbe als Punkt (SVG) statt Inline-Stil, Koalition und Inaktiv als Text stat
                     <c-form.field name="short_name" id="fraktion-neu-kurz" label="Kurzname" placeholder="Kürzel" maxlength="20" dicht required />
                     <c-form.field name="email" id="fraktion-neu-email" type="email" label="E-Mail" placeholder="fraktion@example.de" dicht />
                     <div class="flex items-end gap-6">
-                        {% include "work/organization/neu/_farbe.html" with id="fraktion-neu-farbe" farbe="#6b7280" %}
+                        <c-form.farbe id="fraktion-neu-farbe" farbe="#6b7280" />
                         <c-form.checkbox name="is_coalition_member" id="fraktion-neu-koalition" label="Koalition" dicht class="pb-2" />
                     </div>
                 </div>
@@ -52,7 +52,7 @@ Kennfarbe als Punkt (SVG) statt Inline-Stil, Koalition und Inaktiv als Text stat
                             <c-form.field name="name" id="fraktion-{{ party.id }}-name" label="Name" value="{{ party.name }}" dicht required />
                             <c-form.field name="short_name" id="fraktion-{{ party.id }}-kurz" label="Kurzname" value="{{ party.short_name }}" maxlength="20" dicht required />
                             <c-form.field name="email" id="fraktion-{{ party.id }}-email" type="email" label="E-Mail" value="{{ party.email }}" dicht />
-                            {% with pid=party.id|stringformat:"s" %}{% include "work/organization/neu/_farbe.html" with id="fraktion-"|add:pid|add:"-farbe" farbe=party.color %}{% endwith %}
+                            <c-form.farbe id="fraktion-{{ party.id }}-farbe" farbe="{{ party.color }}" />
                             <c-form.field name="contact_name" id="fraktion-{{ party.id }}-kontakt" label="Ansprechperson" value="{{ party.contact_name }}" dicht />
                             <c-form.field name="contact_phone" id="fraktion-{{ party.id }}-telefon" label="Telefon" value="{{ party.contact_phone }}" dicht />
                             <c-form.checkbox name="is_coalition_member" id="fraktion-{{ party.id }}-koalition" :checked="party.is_coalition_member" label="Koalitionspartner" dicht />

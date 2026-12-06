@@ -48,15 +48,12 @@ bleibt work/faction/internal_import_confirm.html.
                         </label>
                     </td>
                     <td class="py-2 px-3">
-                        <input type="text" name="nr" value="{{ row.proposal.source_number }}" maxlength="20"
-                               aria-label="Nummer in der Unterlage" title="Nummer in der Unterlage"
-                               class="w-full h-9 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
+                        <c-form.field name="nr" id="nr-{{ forloop.counter0 }}" label="Nummer in der Unterlage, Punkt {{ forloop.counter }}" label_versteckt
+                                      value="{{ row.proposal.source_number }}" maxlength="20" title="Nummer in der Unterlage" dicht />
                     </td>
                     <td class="py-2 px-3">
-                        <input type="text" name="titel" value="{{ row.proposal.title }}" maxlength="500" aria-label="Titel"
-                               {% if row.taken %}aria-describedby="uebernommen-{{ forloop.counter0 }}"{% endif %}
-                               class="w-full h-9 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
-                        {% if row.taken %}<p id="uebernommen-{{ forloop.counter0 }}" class="mt-1 text-[0.8125rem] text-gray-600 dark:text-gray-400">Bereits übernommen</p>{% endif %}
+                        <c-form.field name="titel" id="titel-{{ forloop.counter0 }}" label="Titel, Punkt {{ forloop.counter }}" label_versteckt
+                                      value="{{ row.proposal.title }}" maxlength="500" help="{% if row.taken %}Bereits übernommen{% endif %}" dicht />
                     </td>
                 </tr>
                 {% endfor %}

@@ -70,17 +70,11 @@ Felder und Grenzen wie bisher (work/organization/ris_settings.html). Kontext: Or
                     {% idempotenzschluessel %}
                     <input type="hidden" name="action" value="connect">
                     {% if not remote_disabled %}
-                    <div class="w-full min-w-0">
-                        <c-form.beschriftung feld="verwaltung-adresse">Adresse der Installation (nur bei einer anderen mandari-Installation)</c-form.beschriftung>
-                        <input type="url" id="verwaltung-adresse" name="address" maxlength="300" autocomplete="off" spellcheck="false" placeholder="https://ris.stadt.example"
-                               class="w-full h-9 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
-                    </div>
+                    <c-form.field name="address" id="verwaltung-adresse" type="url" label="Adresse der Installation (nur bei einer anderen mandari-Installation)"
+                                  maxlength="300" autocomplete="off" spellcheck="false" placeholder="https://ris.stadt.example" dicht class="w-full min-w-0" />
                     {% endif %}
-                    <div class="flex-1 min-w-0">
-                        <c-form.beschriftung feld="einreichungs-token">Einreichungs-Token</c-form.beschriftung>
-                        <input type="text" id="einreichungs-token" name="token" required minlength="64" maxlength="64" autocomplete="off" spellcheck="false" placeholder="64 Zeichen von der Verwaltung"
-                               class="w-full h-9 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm font-mono text-gray-900 dark:text-white placeholder-gray-500 focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
-                    </div>
+                    <c-form.field name="token" id="einreichungs-token" label="Einreichungs-Token" minlength="64" maxlength="64" autocomplete="off" spellcheck="false"
+                                  placeholder="64 Zeichen von der Verwaltung" mono dicht required class="flex-1 min-w-0" />
                     <c-ui.button type="submit" size="sm">Verbinden</c-ui.button>
                 </form>
             </c-rahmen.abschnitt>

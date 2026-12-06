@@ -93,9 +93,8 @@ Kontext: TaskCreateView; die bisherige Seite bleibt work/tasks/create.html.
             </template>
         </ul>
         <div class="mt-2 flex gap-2 max-w-sm">
-            <label for="aufgabe-tag" class="sr-only">Neuer Tag</label>
-            <input id="aufgabe-tag" type="text" x-model="newTag" @keydown.enter.prevent="hinzufuegen" placeholder="Neuer Tag"
-                   class="flex-1 min-w-0 h-9 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
+            {# Ohne Namen (nur Alpine-Modell); Enter übernimmt den Tag, statt das Formular abzusenden #}
+            <c-form.field id="aufgabe-tag" label="Neuer Tag" label_versteckt modell="newTag" placeholder="Neuer Tag" dicht class="flex-1 min-w-0" @keydown.enter.prevent="hinzufuegen" />
             <c-ui.button variant="secondary" size="sm" @click="hinzufuegen">Hinzufügen</c-ui.button>
         </div>
         <input type="hidden" name="tags" :value="tagsJson">
