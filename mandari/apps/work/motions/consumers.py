@@ -422,11 +422,12 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
         Organisation, Issue #582 – mit einer Mitgliedschaft in einer anderen Organisation; gilt beides, die höhere
         Stufe (bei Gleichstand die Eigentümerin). Läuft die Freigabe ab, merkt sich die Verbindung den Zeitpunkt.
         """
+        from django.db.models import Q
         from django.utils import timezone
 
         from apps.tenants.models import Membership
 
-        from .models import Motion, OrganizationShare
+        from .models import KoalitionMitglied, Motion, OrganizationShare
 
         try:
             motion = Motion.objects.defer(*Motion.YJS_FIELDS).get(id=self.document_id)
@@ -443,9 +444,13 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
         # nur, wenn die Eigentümerin dorthin gerade etwas freigibt; welche Freigabe das Dokument erfasst, prüft die Regel
         kandidaten = [eigene] if eigene is not None else []
         empfaenger = OrganizationShare.objects.active().filter(organization_id=motion.organization_id)
+        in_koalitionen = KoalitionMitglied.objects.filter(
+            status=KoalitionMitglied.AKTIV, koalition_id__in=empfaenger.values("koalition_id")
+        ).values("organization_id")
         kandidaten += list(
             aktive.exclude(organization_id=motion.organization_id).filter(
-                is_guest=False, organization_id__in=empfaenger.values("recipient_id")
+                Q(organization_id__in=empfaenger.values("recipient_id")) | Q(organization_id__in=in_koalitionen),
+                is_guest=False,
             )
         )
         if not kandidaten:

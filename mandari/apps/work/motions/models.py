@@ -1655,7 +1655,8 @@ class Motion(EncryptionMixin, models.Model):
         folder_ids = [self.folder_id, *(f.id for f in self.folder.iter_ancestors())] if self.folder_id else []
         shares = (
             OrganizationShare.objects.active()
-            .filter(recipient_id=membership.organization_id, organization_id=self.organization_id)
+            .fuer(membership)
+            .filter(organization_id=self.organization_id)
             .filter(models.Q(motion_id=self.pk) | models.Q(folder_id__in=folder_ids))
             .select_related("created_by")
         )
@@ -2221,13 +2222,31 @@ class MotionShare(Mandantenbezug, models.Model):
 
 class OrganizationShareQuerySet(models.QuerySet["OrganizationShare"]):
     def active(self, now: datetime | None = None) -> "OrganizationShareQuerySet":
-        """Nicht abgelaufene Freigaben (``expires_at`` leer oder in der Zukunft) an aktive Organisationen."""
+        """
+        Nicht abgelaufene Freigaben (``expires_at`` leer oder in der Zukunft) aktiver Organisationen an aktive
+        Organisationen bzw. an Koalitionen (deren Mitglieder prüft ``fuer``).
+        """
         now = now or timezone.now()
         return self.filter(
             models.Q(expires_at__isnull=True) | models.Q(expires_at__gt=now),
+            models.Q(recipient__isnull=True) | models.Q(recipient__is_active=True),
             organization__is_active=True,
-            recipient__is_active=True,
         )
+
+    def fuer(self, membership: Any) -> "OrganizationShareQuerySet":
+        """
+        Freigaben, die ``membership`` als Empfängerin erreichen (Issue #582): an ihre ganze Organisation, an sie
+        persönlich oder an eine Koalition, der ihre Organisation angehört (``KoalitionMitglied`` aktiv). Nie die eigenen
+        Freigaben der Organisation. Ob die Person überhaupt fremde Dokumente liest, prüft ``external_reader``.
+        """
+        org_id = membership.organization_id
+        koalitionen = KoalitionMitglied.objects.filter(organization_id=org_id, status=KoalitionMitglied.AKTIV).values(
+            "koalition_id"
+        )
+        an_organisation = models.Q(recipient_id=org_id) & (
+            models.Q(person__isnull=True) | models.Q(person_id=membership.pk)
+        )
+        return self.filter(an_organisation | models.Q(koalition_id__in=koalitionen)).exclude(organization_id=org_id)
 
 
 class OrganizationShare(models.Model):
@@ -2285,12 +2304,32 @@ class OrganizationShare(models.Model):
         related_name="organization_shares",
         verbose_name="Ordner",
     )
-    #: Organisation, die lesen darf
+    #: Organisation, die lesen darf; leer bei einer Freigabe an eine Koalition
     recipient = models.ForeignKey(
         "tenants.Organization",
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name="incoming_shares",
         verbose_name="Empfangende Organisation",
+    )
+    #: Nur diese Person der empfangenden Organisation (statt aller Mitglieder mit „Anträge anzeigen“)
+    person = models.ForeignKey(
+        "tenants.Membership",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="personal_organization_shares",
+        verbose_name="Person",
+    )
+    #: Freigabe an alle Organisationen einer Koalition, der die Eigentümerin angehört (statt ``recipient``)
+    koalition = models.ForeignKey(
+        "work.Koalition",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="freigaben",
+        verbose_name="Koalition",
     )
     level = models.CharField(max_length=20, choices=LEVEL_CHOICES, default="view", verbose_name="Stufe")
     allow_download = models.BooleanField(
@@ -2325,15 +2364,41 @@ class OrganizationShare(models.Model):
                 condition=~models.Q(recipient=models.F("organization")),
                 name="organization_share_other_recipient",
             ),
+            # Genau eines: eine Organisation (wahlweise nur eine Person dort) oder eine Koalition
+            models.CheckConstraint(
+                condition=models.Q(recipient__isnull=False, koalition__isnull=True)
+                | models.Q(recipient__isnull=True, koalition__isnull=False, person__isnull=True),
+                name="organization_share_recipient_xor_koalition",
+            ),
             models.UniqueConstraint(
                 fields=["motion", "recipient"],
-                condition=models.Q(motion__isnull=False),
-                name="uniq_organization_share_motion",
+                condition=models.Q(motion__isnull=False, person__isnull=True, recipient__isnull=False),
+                name="uniq_organization_share_motion_org",
             ),
             models.UniqueConstraint(
                 fields=["folder", "recipient"],
-                condition=models.Q(folder__isnull=False),
-                name="uniq_organization_share_folder",
+                condition=models.Q(folder__isnull=False, person__isnull=True, recipient__isnull=False),
+                name="uniq_organization_share_folder_org",
+            ),
+            models.UniqueConstraint(
+                fields=["motion", "person"],
+                condition=models.Q(motion__isnull=False, person__isnull=False),
+                name="uniq_organization_share_motion_person",
+            ),
+            models.UniqueConstraint(
+                fields=["folder", "person"],
+                condition=models.Q(folder__isnull=False, person__isnull=False),
+                name="uniq_organization_share_folder_person",
+            ),
+            models.UniqueConstraint(
+                fields=["motion", "koalition"],
+                condition=models.Q(motion__isnull=False, koalition__isnull=False),
+                name="uniq_organization_share_motion_koalition",
+            ),
+            models.UniqueConstraint(
+                fields=["folder", "koalition"],
+                condition=models.Q(folder__isnull=False, koalition__isnull=False),
+                name="uniq_organization_share_folder_koalition",
             ),
         ]
         indexes = [
@@ -2341,7 +2406,28 @@ class OrganizationShare(models.Model):
         ]
 
     def __str__(self) -> str:
-        return f"Freigabe an {self.recipient_id}"
+        return f"Freigabe an {self.koalition_id or self.recipient_id}"
+
+    @property
+    def empfaenger_name(self) -> str:
+        """Bezeichnung der Empfängerin für Listen und Prüfprotokoll: Organisation, Person oder Koalition."""
+        if self.koalition_id:
+            return f"Koalition „{self.koalition.name}“"
+        name = self.recipient.name if self.recipient_id else ""
+        if self.person_id:
+            return f"{self.person.user.get_display_name()} ({name})"
+        return name
+
+    def empfangende_organisationen(self) -> list[Any]:
+        """Organisationen, die diese Freigabe erreicht: die Empfängerin oder die aktiven Mitglieder der Koalition."""
+        if not self.koalition_id:
+            return [self.recipient] if self.recipient_id else []
+        return [
+            mitglied.organization
+            for mitglied in self.koalition.mitglieder.filter(status=KoalitionMitglied.AKTIV)
+            .exclude(organization_id=self.organization_id)
+            .select_related("organization")
+        ]
 
     @property
     def audit_repr(self) -> str:
@@ -2365,7 +2451,104 @@ class OrganizationShare(models.Model):
             raise ValueError("Nichtöffentliche Unterlagen können nicht freigegeben werden.")
         if self.recipient_id == self.organization_id:
             raise ValueError("Eine Organisation gibt nichts an sich selbst frei.")
+        if self.person_id and (self.person.organization_id != self.recipient_id or self.person.is_guest):
+            raise ValueError("Eine persönliche Freigabe gilt nur für ein Mitglied der empfangenden Organisation.")
+        if (
+            self.koalition_id
+            and self._state.adding
+            and not KoalitionMitglied.objects.filter(
+                koalition_id=self.koalition_id, organization_id=self.organization_id, status=KoalitionMitglied.AKTIV
+            ).exists()
+        ):
+            raise ValueError("Mit einer Koalition teilt nur, wer ihr angehört.")
         super().save(*args, **kwargs)
+
+
+class Koalition(models.Model):
+    """
+    Koalition: mehrere Organisationen, die gemeinsam Freigaben empfangen (Issue #582, ADR 2026-12-03, Abschnitt 8).
+
+    Gepflegt von den beteiligten Organisationen selbst (``KoalitionMitglied``): Jedes Mitglied lädt weitere
+    Organisationen ein, benennt um und tritt aus. Eine Freigabe an die Koalition (``OrganizationShare.koalition``) gilt
+    für alle Organisationen, die ihr gerade angehören, außer der Eigentümerin; wer austritt, verliert den Zugriff sofort,
+    und seine eigenen Freigaben an die Koalition enden. Der Name ist mit dem Schlüssel der pflegenden Organisation
+    (``organization``) verschlüsselt; tritt sie aus, übernimmt ein anderes Mitglied.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    #: Pflegende Organisation (Mandant des verschlüsselten Namens), ein aktives Mitglied
+    organization = models.ForeignKey(
+        "tenants.Organization",
+        on_delete=models.CASCADE,
+        related_name="gepflegte_koalitionen",
+        verbose_name="Pflegende Organisation",
+    )
+    name = VerschluesseltesTextfeld(max_length=200, verbose_name="Name", einzeilig=True)
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Angelegt am")
+
+    class Meta:
+        verbose_name = "Koalition"
+        verbose_name_plural = "Koalitionen"
+        ordering = ["created_at"]
+
+    def __str__(self) -> str:
+        return f"Koalition {self.pk}"
+
+    @property
+    def audit_repr(self) -> str:
+        """Beschreibung im Prüfprotokoll: ohne Namen (die Hash-Kette lässt sich nicht bereinigen)."""
+        return "Koalition"
+
+    def get_encryption_organization(self) -> Any:
+        return self.organization
+
+    def aktive_organisationen(self) -> list[Any]:
+        """Organisationen, die der Koalition gerade angehören (nach Beitritt)."""
+        return [
+            mitglied.organization
+            for mitglied in self.mitglieder.filter(status=KoalitionMitglied.AKTIV).select_related("organization")
+        ]
+
+
+class KoalitionMitglied(models.Model):
+    """Zugehörigkeit einer Organisation zu einer Koalition: eingeladen oder beigetreten."""
+
+    EINGELADEN = "eingeladen"
+    AKTIV = "aktiv"
+    STATUS_CHOICES = [(EINGELADEN, "Eingeladen"), (AKTIV, "Mitglied")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    koalition = models.ForeignKey(Koalition, on_delete=models.CASCADE, related_name="mitglieder")
+    organization = models.ForeignKey(
+        "tenants.Organization", on_delete=models.CASCADE, related_name="koalitionen", verbose_name="Organisation"
+    )
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=EINGELADEN, verbose_name="Status")
+    eingeladen_von = models.ForeignKey(
+        "tenants.Organization",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Eingeladen von",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Eingeladen am")
+    beigetreten_am = models.DateTimeField(null=True, blank=True, verbose_name="Beigetreten am")
+
+    class Meta:
+        verbose_name = "Mitglied einer Koalition"
+        verbose_name_plural = "Mitglieder von Koalitionen"
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["koalition", "organization"], name="uniq_koalition_mitglied"),
+        ]
+        indexes = [models.Index(fields=["organization", "status"], name="koalition_mitglied_org_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.organization_id} in {self.koalition_id} ({self.status})"
+
+    @property
+    def audit_repr(self) -> str:
+        return "Mitglied einer Koalition"
 
 
 def _folder_subtrees(organization_id: Any, roots: Iterable[Any]) -> dict[Any, set]:
@@ -2421,7 +2604,7 @@ def shared_with_q(membership: Any) -> models.Q | None:
         return None
     shares = list(
         OrganizationShare.objects.active()
-        .filter(recipient_id=membership.organization_id)
+        .fuer(membership)
         .values_list("organization_id", "motion_id", "folder_id", "created_by__user_id")
     )
     if not shares:

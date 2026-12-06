@@ -2,9 +2,12 @@
 {% comment %}
 Inhalt von „Mit uns geteilt“ (Issue #582), gemeinsam für beide Erscheinungsbilder. Reiter „ausgang“: was diese
 Organisation geteilt hat (nur wer Freigaben verwaltet, organisationsfreigaben.verwaltet). Sonst die eingehenden Freigaben je
-Organisation oder, mit aktueller_ordner, der Inhalt eines freigegebenen Ordners. Kontext: MitUnsGeteiltView.
+Organisation oder, mit aktueller_ordner, der Inhalt eines freigegebenen Ordners. Reiter „koalitionen“: _koalitionen.html.
+Kontext: MitUnsGeteiltView.
 {% endcomment %}
-{% if reiter == "ausgang" %}
+{% if reiter == "koalitionen" %}
+{% include "work/motions/partials/organisationen/_koalitionen.html" %}
+{% elif reiter == "ausgang" %}
     {% if ausgehende %}
     <ul class="divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800" data-testid="ausgehende-freigaben">
         {% for freigabe in ausgehende %}
@@ -51,13 +54,13 @@ Organisation oder, mit aktueller_ordner, der Inhalt eines freigegebenen Ordners.
         <ul class="mt-2 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800" data-testid="eingehende-freigaben">
             {% for freigabe in gruppe.ordner %}
             <li class="flex flex-wrap items-center gap-x-6 gap-y-1 py-2.5">
-                <a href="?ordner={{ freigabe.folder_id }}" class="flex flex-1 min-w-[14rem] items-center gap-3 text-sm"><c-ui.icon name="folder" class="shrink-0 text-gray-500 dark:text-gray-400" /><span class="font-medium text-gray-900 dark:text-white hover:underline underline-offset-4">{{ freigabe.folder.name }}</span><span class="text-[0.8125rem] text-gray-600 dark:text-gray-400">Ordner, {{ freigabe.get_level_display }}, geteilt am {{ freigabe.created_at|date:"d.m.Y" }}{% if freigabe.expires_at %}, bis {{ freigabe.expires_at|date:"d.m.Y" }}{% endif %}</span></a>
+                <a href="?ordner={{ freigabe.folder_id }}" class="flex flex-1 min-w-[14rem] items-center gap-3 text-sm"><c-ui.icon name="folder" class="shrink-0 text-gray-500 dark:text-gray-400" /><span class="font-medium text-gray-900 dark:text-white hover:underline underline-offset-4">{{ freigabe.folder.name }}</span><span class="text-[0.8125rem] text-gray-600 dark:text-gray-400">Ordner, {{ freigabe.get_level_display }}{% include "work/motions/partials/organisationen/_ueber.html" %}, geteilt am {{ freigabe.created_at|date:"d.m.Y" }}{% if freigabe.expires_at %}, bis {{ freigabe.expires_at|date:"d.m.Y" }}{% endif %}</span></a>
                 {% include "work/motions/partials/organisationen/_entfernen.html" %}
             </li>
             {% endfor %}
             {% for freigabe in gruppe.dokumente %}
             <li class="flex flex-wrap items-center gap-x-6 gap-y-1 py-2.5">
-                <a href="{% url 'work:geteiltes_dokument' org_slug=organization.slug motion_id=freigabe.motion_id %}" class="flex flex-1 min-w-[14rem] items-center gap-3 text-sm"><c-ui.icon name="file-text" class="shrink-0 text-gray-500 dark:text-gray-400" /><span class="font-medium text-gray-900 dark:text-white hover:underline underline-offset-4">{{ freigabe.motion.title }}</span><span class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ freigabe.get_level_display }}, geteilt am {{ freigabe.created_at|date:"d.m.Y" }}{% if freigabe.expires_at %}, bis {{ freigabe.expires_at|date:"d.m.Y" }}{% endif %}</span></a>
+                <a href="{% url 'work:geteiltes_dokument' org_slug=organization.slug motion_id=freigabe.motion_id %}" class="flex flex-1 min-w-[14rem] items-center gap-3 text-sm"><c-ui.icon name="file-text" class="shrink-0 text-gray-500 dark:text-gray-400" /><span class="font-medium text-gray-900 dark:text-white hover:underline underline-offset-4">{{ freigabe.motion.title }}</span><span class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ freigabe.get_level_display }}{% include "work/motions/partials/organisationen/_ueber.html" %}, geteilt am {{ freigabe.created_at|date:"d.m.Y" }}{% if freigabe.expires_at %}, bis {{ freigabe.expires_at|date:"d.m.Y" }}{% endif %}</span></a>
                 {% include "work/motions/partials/organisationen/_entfernen.html" %}
             </li>
             {% endfor %}

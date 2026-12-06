@@ -18,14 +18,23 @@ Wer teilen und verwalten darf (Entscheidung 03.12.2026)
     „Von uns geteilt“) braucht dazu „Gastzugänge und Freigaben verwalten“ (``VERWALTEN``); allein reicht dieses
     Recht nicht (``verwaltet``).
 
+Personen und Koalitionen (ADR 2026-12-03, Abschnitt 8)
+    Eine Freigabe kann statt der ganzen Organisation nur eine Person dort erreichen (``OrganizationShare.person``):
+    Man nennt die Organisation und die E-Mail-Adresse der Person (``person_in``, gedrosselt mit
+    ``PERSONENSUCHEN_JE_STUNDE``). Nur diese Person sieht die Freigabe, auch die Verwaltung ihrer Organisation nicht;
+    sie kann sie selbst entfernen. Eine Koalition (``Koalition``) ist eine Gruppe von Organisationen, die ihre
+    Mitglieder selbst pflegen (einladen, beitreten, umbenennen, austreten); eine Freigabe an sie erreicht alle
+    Organisationen, die ihr gerade angehören.
+
 Wer benachrichtigt wird
     In der empfangenden Organisation die Mitglieder, die Freigaben verwalten (``verwaltet``, üblich Vorsitz und
-    Geschäftsführung). Alle anderen finden das Dokument unter „Mit uns geteilt“. Die Mitteilung nennt Titel,
-    Organisation und Stufe, nie den Inhalt.
+    Geschäftsführung), bei einer Koalition in jeder ihrer Organisationen; bei einer persönlichen Freigabe nur die
+    Person. Alle anderen finden das Dokument unter „Mit uns geteilt“. Die Mitteilung nennt Titel, Organisation und
+    Stufe, nie den Inhalt.
 
 Prüfprotokoll
     Anlegen, Ändern und Entziehen stehen im Protokoll der Eigentümerin (Befehl), dazu ein Spiegel ohne Titel im
-    Protokoll der empfangenden Organisation (``spiegel``).
+    Protokoll jeder empfangenden Organisation (``spiegel``).
 """
 
 from __future__ import annotations
@@ -34,13 +43,14 @@ import datetime as dt
 from collections.abc import Iterable
 from typing import Any, Final
 
+from django.core.cache import cache
 from django.db import models
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.common.feldverschluesselung import pks_wo
 
-from .models import Motion, OrganizationShare
+from .models import Koalition, KoalitionMitglied, Motion, OrganizationShare
 
 #: Mindestlänge und Trefferzahl der Suche im Verzeichnis
 SUCHE_MINDESTENS: Final = 3
@@ -60,6 +70,11 @@ IN_PARTEISUCHE: Final = "in_parteisuche"
 #: Höchstens so viele neue Freigaben an Organisationen je Organisation in 24 Stunden (gegen Massenversand von
 #: Mitteilungen über Kurznamen)
 NEUE_JE_TAG: Final = 50
+#: Höchstens so viele Suchen nach einer Person in einer anderen Organisation je Mitgliedschaft und Stunde: Eine Suche
+#: verrät, ob die Adresse dort Mitglied ist (gegen Ausforschen)
+PERSONENSUCHEN_JE_STUNDE: Final = 30
+#: Höchstens so viele Einladungen in Koalitionen je Organisation in 24 Stunden
+EINLADUNGEN_JE_TAG: Final = 20
 
 
 class _OhneAnfrage:
@@ -192,6 +207,62 @@ def per_kurzname(organization: Any, kurzname: str) -> Any:
     return _kandidaten(organization).filter(slug=kurzname).first()
 
 
+def personensuche_gedrosselt(membership: Any) -> bool:
+    """Zählt eine Suche nach einer Person; ``True``, wenn ``membership`` diese Stunde schon zu oft gesucht hat."""
+    schluessel = f"work:freigabe-person:{membership.pk}"
+    cache.add(schluessel, 0, 3600)
+    try:
+        return int(cache.incr(schluessel)) > PERSONENSUCHEN_JE_STUNDE
+    except ValueError:
+        return False
+
+
+def person_in(organization: Any, email: str) -> Any:
+    """
+    Aktive Mitgliedschaft (kein Gast) mit genau dieser E-Mail-Adresse in ``organization`` oder ``None``. Nur über die
+    ganze Adresse (Blind-Index), nie über Namen oder Teile: Wer die Adresse nicht kennt, findet niemanden.
+    """
+    from apps.accounts.models import User
+    from apps.tenants.models import Membership
+
+    email = (email or "").strip()
+    if "@" not in email:
+        return None
+    konten = User.objects.mit_email(email).filter(is_active=True)
+    return (
+        Membership.objects.filter(organization=organization, user__in=konten, is_active=True, is_guest=False)
+        .select_related("user", "organization")
+        .first()
+    )
+
+
+def koalitionen(organization: Any) -> list[Koalition]:
+    """Koalitionen, denen die Organisation angehört (beigetreten), nach Gründung."""
+    return list(
+        Koalition.objects.filter(
+            mitglieder__organization=organization, mitglieder__status=KoalitionMitglied.AKTIV
+        ).order_by("created_at")
+    )
+
+
+def einladungen(organization: Any) -> list[KoalitionMitglied]:
+    """Offene Einladungen der Organisation in Koalitionen."""
+    return list(
+        KoalitionMitglied.objects.filter(organization=organization, status=KoalitionMitglied.EINGELADEN)
+        .select_related("koalition", "eingeladen_von")
+        .order_by("created_at")
+    )
+
+
+def zu_viele_einladungen(organization: Any) -> bool:
+    """Hat die Organisation in den letzten 24 Stunden schon ``EINLADUNGEN_JE_TAG`` Organisationen eingeladen?"""
+    seit = timezone.now() - dt.timedelta(hours=24)
+    return (
+        KoalitionMitglied.objects.filter(eingeladen_von=organization, created_at__gte=seit).count()
+        >= EINLADUNGEN_JE_TAG
+    )
+
+
 def ablauf_aus_datum(datum: dt.date | None) -> dt.datetime | None:
     """Ende des genannten Tages (Ortszeit) als Ablauf; ``None`` = ohne Ablauf."""
     if datum is None:
@@ -212,15 +283,22 @@ def ausgehende(organization: Any, *, motion: Motion | None = None, folder: Any =
         abfrage = abfrage.filter(motion=motion)
     if folder is not None:
         abfrage = abfrage.filter(folder=folder)
-    return list(abfrage.select_related("recipient", "motion", "folder", "created_by__user").order_by("-created_at"))
+    return list(
+        abfrage.select_related(
+            "recipient", "person__user", "koalition", "motion", "folder", "created_by__user"
+        ).order_by("-created_at")
+    )
 
 
-def eingehende(organization: Any) -> list[OrganizationShare]:
-    """Wirksame Freigaben anderer Organisationen an diese, nach Eigentümerin und Datum."""
+def eingehende(membership: Any) -> list[OrganizationShare]:
+    """
+    Wirksame Freigaben anderer Organisationen, die ``membership`` erreichen (an ihre Organisation, an sie persönlich
+    oder an eine Koalition ihrer Organisation), nach Eigentümerin und Datum.
+    """
     return list(
         OrganizationShare.objects.active()
-        .filter(recipient=organization)
-        .select_related("organization", "motion", "folder")
+        .fuer(membership)
+        .select_related("organization", "motion", "folder", "koalition", "person")
         .order_by("organization__name", "-created_at")
     )
 
@@ -237,7 +315,8 @@ def geteilte_ordner(membership: Any) -> dict[Any, OrganizationShare]:
     freigaben = [
         share
         for share in OrganizationShare.objects.active()
-        .filter(recipient_id=membership.organization_id, folder__isnull=False)
+        .fuer(membership)
+        .filter(folder__isnull=False)
         .select_related("folder", "organization")
         if share.folder is not None and not share.folder.is_sworn_in_only()
     ]
@@ -269,41 +348,71 @@ def benachrichtigte(recipient: Any) -> Iterable[Any]:
 
 
 def benachrichtigen(share: OrganizationShare) -> None:
-    """Die verwaltenden Mitglieder der empfangenden Organisation über eine neue Freigabe informieren."""
+    """
+    Über eine neue Freigabe informieren: bei einer persönlichen Freigabe die Person, sonst die verwaltenden Mitglieder
+    der empfangenden Organisation bzw. jeder Organisation der Koalition.
+    """
     from apps.work.notifications.models import NotificationType
     from apps.work.notifications.services import NotificationHub
 
     ziel = share.motion if share.motion_id else share.folder
     art = "Dokument" if share.motion_id else "Ordner"
     titel = getattr(ziel, "title", None) or getattr(ziel, "name", "")
-    link = reverse("work:organisationsfreigaben", kwargs={"org_slug": share.recipient.slug})
-    for mitglied in benachrichtigte(share.recipient):
-        NotificationHub.send(
-            recipient=mitglied,
-            notification_type=NotificationType.MOTION_SHARED,
-            title=f"{art} mit Ihrer Organisation geteilt",
-            message=(
-                f"{share.organization.name} hat „{titel}“ mit {share.recipient.name} geteilt "
-                f"(Stufe: {share.get_level_display()})."
-            ),
-            link=link,
-            metadata={"organization_share_id": str(share.pk)},
-        )
+    stufe = share.get_level_display()
+    if share.person_id:
+        person = share.person
+        if person.is_active and not person.is_guest and person.user.is_active:
+            NotificationHub.send(
+                recipient=person,
+                notification_type=NotificationType.MOTION_SHARED,
+                title=f"{art} mit Ihnen geteilt",
+                message=f"{share.organization.name} hat „{titel}“ mit Ihnen geteilt (Stufe: {stufe}).",
+                link=reverse("work:organisationsfreigaben", kwargs={"org_slug": person.organization.slug}),
+                metadata={"organization_share_id": str(share.pk)},
+            )
+        return
+    an = f"der Koalition „{share.koalition.name}“" if share.koalition_id else None
+    for organisation in share.empfangende_organisationen():
+        link = reverse("work:organisationsfreigaben", kwargs={"org_slug": organisation.slug})
+        for mitglied in benachrichtigte(organisation):
+            NotificationHub.send(
+                recipient=mitglied,
+                notification_type=NotificationType.MOTION_SHARED,
+                title=f"{art} mit Ihrer Organisation geteilt",
+                message=f"{share.organization.name} hat „{titel}“ mit {an or organisation.name} geteilt (Stufe: {stufe}).",
+                link=link,
+                metadata={"organization_share_id": str(share.pk)},
+            )
 
 
 def spiegel(share: OrganizationShare, aktion: str, **angaben: Any) -> None:
-    """Eintrag ohne Titel im Prüfprotokoll der empfangenden Organisation (Spiegel der Freigabe)."""
+    """
+    Eintrag ohne Titel im Prüfprotokoll jeder empfangenden Organisation (Spiegel der Freigabe): der Organisation der
+    Person bzw. jeder Organisation, die der Koalition gerade angehört.
+    """
     from apps.work.faction import audit
 
-    audit.log_event(
-        aktion,
-        share,
-        organization=share.recipient,
-        membership=None,
-        changes={"von": share.organization.name, "art": "Ordner" if share.folder_id else "Dokument", **angaben},
-        request=OHNE_ANFRAGE,
-        object_repr=SPIEGEL_EINGANG,
-    )
+    # Personen und Koalitionen nur mit Kennung (das Protokoll ist eine Hash-Kette, Namen ließen sich nicht bereinigen)
+    an: dict[str, str] = {}
+    if share.person_id:
+        an["person"] = str(share.person_id)
+    elif share.koalition_id:
+        an["koalition"] = str(share.koalition_id)
+    for organisation in share.empfangende_organisationen():
+        audit.log_event(
+            aktion,
+            share,
+            organization=organisation,
+            membership=None,
+            changes={
+                "von": share.organization.name,
+                "art": "Ordner" if share.folder_id else "Dokument",
+                **an,
+                **angaben,
+            },
+            request=OHNE_ANFRAGE,
+            object_repr=SPIEGEL_EINGANG,
+        )
 
 
 def bei_eigentuemerin(
@@ -328,10 +437,18 @@ def bei_eigentuemerin(
 
 
 def angaben(share: OrganizationShare) -> dict[str, Any]:
-    """Angaben einer Freigabe für das Prüfprotokoll der Eigentümerin (ohne Titel)."""
-    return {
-        "empfaenger": share.recipient.name,
+    """
+    Angaben einer Freigabe für das Prüfprotokoll der Eigentümerin (ohne Titel; Person und Koalition nur mit Kennung,
+    das Protokoll ist eine Hash-Kette und ließe sich nicht bereinigen).
+    """
+    ergebnis: dict[str, Any] = {
+        "empfaenger": share.recipient.name if share.recipient_id else "Koalition",
         "stufe": share.level,
         "herunterladen": share.allow_download,
         "gilt_bis": share.expires_at.date().isoformat() if share.expires_at else "",
     }
+    if share.person_id:
+        ergebnis["person"] = str(share.person_id)
+    if share.koalition_id:
+        ergebnis["koalition"] = str(share.koalition_id)
+    return ergebnis

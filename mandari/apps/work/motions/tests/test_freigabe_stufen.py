@@ -82,6 +82,11 @@ def _dokument(org: Any, autor: Membership, titel: str = "Radweg", **extra: Any) 
 
 @pytest.fixture
 def welt() -> Welt:
+    return baue_welt()
+
+
+def baue_welt() -> Welt:
+    """Fraktionen A, B, C derselben Partei, Personen mit abgestuften Rechten, ein geteiltes Dokument von A."""
     partei = PartyGroup.objects.create(name="Partei X", slug="partei-x")
     a = cast(Any, OrganizationFactory)(name="Fraktion Alpha Rat", slug="alpha-rat", party_group=partei)
     b = cast(Any, OrganizationFactory)(name="Fraktion Beta Kreistag", slug="beta-kreistag", party_group=partei)

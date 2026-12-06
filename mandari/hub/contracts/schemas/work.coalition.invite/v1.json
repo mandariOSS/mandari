@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.coalition.invite:v1",
+  "title": "Organisation in eine Koalition einladen",
+  "description": "Lädt eine Organisation in eine Koalition ein, der die eigene Organisation angehört (Issue #582): aus der Suche der eigenen Partei (organization) oder über ihren Kurznamen (short_name), genau eines. Sie gehört erst nach ihrem Beitritt dazu (work.coalition.accept). Die eingeladene Organisation und alle Organisationen der Koalition werden informiert. Höchstens 20 Einladungen je Organisation in 24 Stunden. Recht in der Organisation: Dokumente teilen und Gastzugänge und Freigaben verwalten (eines allein reicht nicht); nur die Person selbst, keine Anwendung in ihrem Namen. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "coalition"
+  ],
+  "properties": {
+    "coalition": {
+      "title": "Koalition",
+      "description": "Kennung der Koalition.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "organization": {
+      "title": "Organisation",
+      "description": "Kennung der Organisation aus der Suche im Teilen-Dialog (nur Organisationen derselben Partei).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "short_name": {
+      "title": "Kurzname",
+      "description": "Kurzname der Organisation, wie in deren Adresse /work/<kurzname>/.",
+      "type": "string",
+      "maxLength": 100
+    }
+  },
+  "examples": [
+    {
+      "coalition": "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f",
+      "short_name": "partner-fraktion"
+    }
+  ]
+}

@@ -278,7 +278,7 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         from ..models import OrganizationShare
 
         context["zeige_mit_uns_geteilt"] = organisationsfreigaben.verwaltet(self.membership) or (
-            OrganizationShare.objects.active().filter(recipient=self.organization).exists()
+            OrganizationShare.objects.active().fuer(self.membership).exists()
         )
         context["ordner_teilen_erlaubt"] = bool(
             current_folder is not None

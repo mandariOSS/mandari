@@ -301,8 +301,19 @@ VERMERKE: tuple[Vermerk, ...] = (
         "Mit einer anderen Organisation geteilt",
         "organization",
         "created_at",
-        lambda o: f"{o.motion.title if o.motion_id else o.folder.name} an {o.recipient.name}",
-        select=("motion", "folder", "recipient"),
+        lambda o: f"{o.motion.title if o.motion_id else o.folder.name} an {o.empfaenger_name}",
+        select=("motion", "folder", "recipient", "person__user", "koalition"),
+    ),
+    Vermerk(
+        "OrganizationShare.person",
+        "Dokumente",
+        "Von einer anderen Organisation für Sie freigegeben",
+        "recipient",
+        "created_at",
+        lambda o: (
+            f"{o.motion.title if o.motion_id else o.folder.name} von {o.organization.name} ({o.get_level_display()})"
+        ),
+        select=("motion", "folder", "organization"),
     ),
     Vermerk(
         "DocumentFolder.created_by", "Dokumente", "Ordner angelegt", "organization", "created_at", lambda o: o.name

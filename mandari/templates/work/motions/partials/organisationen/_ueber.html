@@ -1,0 +1,1 @@
+{# Wie eine eingehende Freigabe die Person erreicht (Issue #582): persönlich oder über eine Koalition; ohne Angabe die ganze Organisation #}{% if freigabe.person_id %}, nur für Sie{% elif freigabe.koalition_id %}, über die Koalition „{{ freigabe.koalition.name }}“{% endif %}

@@ -375,6 +375,7 @@ def register() -> None:
         email_versand,
         fraktion_einstellungen,
         fraktionssitzungen,
+        koalitionen,
         laufende_sitzung,
         mitglieder,
         nichtoeffentliche_unterlagen,

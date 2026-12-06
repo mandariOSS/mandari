@@ -2,11 +2,13 @@
 """
 Dokumente und Ordner mit anderen Organisationen teilen (Issue #582, ``docs/adr/20261203-freigabe-an-organisationen.md``).
 
-- ``work.organization_share.create``: Dokument oder Ordner einer Organisation derselben Partei oder einer über ihren
-  Kurznamen benannten Organisation freigeben, zum Lesen, Kommentieren oder Bearbeiten (bestehende Freigabe: Stufe,
-  Ablauf und Herunterladen ändern; eine niedrigere Stufe gilt sofort, auch in offenen Bearbeitungen).
+- ``work.organization_share.create``: Dokument oder Ordner einer Organisation derselben Partei, einer über ihren
+  Kurznamen benannten Organisation, nur einer Person dort (E-Mail-Adresse) oder einer Koalition der eigenen
+  Organisation freigeben, zum Lesen, Kommentieren oder Bearbeiten (bestehende Freigabe: Stufe, Ablauf und
+  Herunterladen ändern; eine niedrigere Stufe gilt sofort, auch in offenen Bearbeitungen).
 - ``work.organization_share.revoke``: Freigabe entziehen (Eigentümerin).
-- ``work.organization_share.decline``: eingehende Freigabe entfernen (empfangende Organisation).
+- ``work.organization_share.decline``: eingehende Freigabe entfernen (empfangende Organisation; eine persönliche
+  Freigabe auch die Person selbst). Freigaben an eine Koalition enden für die eigene Organisation mit dem Austritt.
 
 Rechte wie beim Teilen innerhalb der Organisation (``antrag_freigaben``): Dokumente teilt, wer das Freigaberecht am
 Dokument hat (``Motion.can_share``), Ordner, wer sie verwalten darf (``ordner_verwalten_erlaubt``), jeweils mit
@@ -21,12 +23,13 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any, Final
 
+from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from hub.commands import CommandError, HandlerResult
 
 from ..motions import organisationsfreigaben as dienst
-from ..motions.models import OrganizationShare
+from ..motions.models import Koalition, KoalitionMitglied, OrganizationShare
 from ..motions.services import lock_for_save
 from . import Kontext, befehl
 from .antraege import DOKUMENT, KEINE_BERECHTIGUNG, dokument
@@ -53,10 +56,29 @@ ZU_VIELE: Final = (
     "Ihre Organisation hat heute schon sehr viele Freigaben angelegt. Bitte versuchen Sie es morgen erneut."
 )
 FREIGABE_UNBEKANNT: Final = "Die Freigabe ist nicht bekannt."
+KOALITION_UNBEKANNT: Final = "Ihre Organisation gehört keiner Koalition mit dieser Kennung an."
+PERSON_UNBEKANNT: Final = "In dieser Organisation gibt es kein Mitglied mit dieser E-Mail-Adresse."
+ZU_VIELE_SUCHEN: Final = (
+    "Sie haben in der letzten Stunde sehr oft nach Personen gesucht. Bitte versuchen Sie es später."
+)
 STUFE_UNBEKANNT: Final = "Bitte wählen Sie Lesen, Kommentieren oder Bearbeiten."
 
 
-def _empfaenger(kontext: Kontext) -> Any:
+def eigene_koalition(kontext: Kontext, kennung: Any, *, feld: str = "coalition", sperren: bool = False) -> Koalition:
+    """Koalition, der die Organisation des Befehls angehört (beigetreten), sonst 422 ohne Auskunft über andere."""
+    abfrage = Koalition.objects.filter(
+        mitglieder__organization=kontext.organization, mitglieder__status=KoalitionMitglied.AKTIV
+    )
+    try:
+        koalition = (abfrage.select_for_update(of=("self",)) if sperren else abfrage).filter(pk=str(kennung)).first()
+    except (ValueError, ValidationError):
+        koalition = None
+    if koalition is None:
+        raise CommandError.rule(KOALITION_UNBEKANNT, feld)
+    return koalition
+
+
+def empfangende_organisation(kontext: Kontext) -> Any:
     """Empfangende Organisation: aus dem Verzeichnis (Kennung) oder ausdrücklich benannt (Kurzname)."""
     from apps.tenants.models import Organization
 
@@ -74,6 +96,27 @@ def _empfaenger(kontext: Kontext) -> Any:
     if ziel is None or not dienst.im_verzeichnis(kontext.organization, ziel):
         raise CommandError.rule(NICHT_IM_VERZEICHNIS, "organization")
     return ziel
+
+
+def _empfaenger(kontext: Kontext) -> tuple[Any, Any, Koalition | None]:
+    """
+    (Organisation, Person, Koalition) der Freigabe: eine Koalition der eigenen Organisation (``coalition``) oder eine
+    Organisation, wahlweise nur eine Person dort (``person``, E-Mail-Adresse, gedrosselt).
+    """
+    email = str(kontext.inhalt.get("person") or "").strip()
+    if kontext.inhalt.get("coalition"):
+        if kontext.inhalt.get("organization") or kontext.inhalt.get("short_name") or email:
+            raise CommandError.rule(EMPFAENGER_WAEHLEN, "coalition")
+        return None, None, eigene_koalition(kontext, kontext.inhalt["coalition"])
+    organisation = empfangende_organisation(kontext)
+    if not email:
+        return organisation, None, None
+    if dienst.personensuche_gedrosselt(kontext.membership):
+        raise CommandError.rule(ZU_VIELE_SUCHEN, "person")
+    person = dienst.person_in(organisation, email)
+    if person is None:
+        raise CommandError.rule(PERSON_UNBEKANNT, "person")
+    return organisation, person, None
 
 
 def _ablauf(kontext: Kontext) -> dt.datetime | None:
@@ -116,9 +159,12 @@ def _stufe(kontext: Kontext) -> str:
 
 @befehl(ANLEGEN, recht=dienst.TEILEN)
 def anlegen(kontext: Kontext) -> HandlerResult:
-    """Dokument oder Ordner mit einer anderen Organisation teilen (Lesen, Kommentieren, Bearbeiten); bestehende ändern."""
+    """
+    Dokument oder Ordner mit einer anderen Organisation, einer Person dort oder einer Koalition teilen (Lesen,
+    Kommentieren, Bearbeiten); bestehende ändern.
+    """
     motion, ordner = _ziel(kontext)
-    empfaenger = _empfaenger(kontext)
+    empfaenger, person, koalition = _empfaenger(kontext)
     ablauf = _ablauf(kontext)
     stufe = _stufe(kontext)
 
@@ -131,11 +177,19 @@ def anlegen(kontext: Kontext) -> HandlerResult:
         motion.save(update_fields=["visibility", "updated_at"])
         kontext.protokoll("update", motion, beschreibung=DOKUMENT, sichtbarkeit="shared")
 
-    freigabe = (
-        OrganizationShare.objects.select_for_update()
-        .filter(organization=kontext.organization, recipient=empfaenger, motion=motion, folder=ordner)
-        .first()
+    bestehend = OrganizationShare.objects.select_for_update().filter(
+        organization=kontext.organization, motion=motion, folder=ordner
     )
+    if koalition is not None:
+        bestehend = bestehend.filter(koalition=koalition)
+    else:
+        bestehend = bestehend.filter(recipient=empfaenger, person=person, koalition__isnull=True)
+    freigabe = bestehend.first()
+    empfaenger_angaben = {
+        "recipient": str(empfaenger.pk) if empfaenger is not None else None,
+        "person": str(person.pk) if person is not None else None,
+        "coalition": str(koalition.pk) if koalition is not None else None,
+    }
     if freigabe is None:
         if dienst.zu_viele_neue(kontext.organization):
             raise CommandError.rule(ZU_VIELE)
@@ -144,6 +198,8 @@ def anlegen(kontext: Kontext) -> HandlerResult:
             motion=motion,
             folder=ordner,
             recipient=empfaenger,
+            person=person,
+            koalition=koalition,
             level=stufe,
             allow_download=bool(kontext.inhalt.get("allow_download", True)),
             expires_at=ablauf,
@@ -154,7 +210,7 @@ def anlegen(kontext: Kontext) -> HandlerResult:
         # Die empfangende Organisation sieht im eigenen Protokoll, welche Stufe sie bekommen hat
         dienst.spiegel(freigabe, "create", stufe=freigabe.level)
         benachrichtigen(lambda: dienst.benachrichtigen(freigabe))
-        return kontext.quittung(freigabe, recipient=str(empfaenger.pk), created=True)
+        return kontext.quittung(freigabe, **empfaenger_angaben, created=True)
 
     felder = []
     if "level" in kontext.inhalt and freigabe.level != stufe:
@@ -170,8 +226,12 @@ def anlegen(kontext: Kontext) -> HandlerResult:
     if felder:
         freigabe.save(update_fields=felder)
         kontext.protokoll("update", freigabe, **dienst.angaben(freigabe))
-        dienst.spiegel(freigabe, "update", **{k: v for k, v in dienst.angaben(freigabe).items() if k != "empfaenger"})
-    return kontext.quittung(freigabe, recipient=str(empfaenger.pk), created=False)
+        dienst.spiegel(
+            freigabe,
+            "update",
+            **{k: v for k, v in dienst.angaben(freigabe).items() if k not in ("empfaenger", "person", "koalition")},
+        )
+    return kontext.quittung(freigabe, **empfaenger_angaben, created=False)
 
 
 def _darf_entziehen(kontext: Kontext, freigabe: OrganizationShare) -> bool:
@@ -188,7 +248,7 @@ def _darf_entziehen(kontext: Kontext, freigabe: OrganizationShare) -> bool:
 def entziehen(kontext: Kontext) -> HandlerResult:
     """Freigabe an eine andere Organisation entziehen; sie wirkt ab dem nächsten Aufruf nicht mehr."""
     freigabe: OrganizationShare = kontext.hole(
-        OrganizationShare.objects.select_related("motion", "folder", "recipient"),
+        OrganizationShare.objects.select_related("motion", "folder", "recipient", "person__user", "koalition"),
         kontext.inhalt["share"],
         meldung=FREIGABE_UNBEKANNT,
         sperren=True,
@@ -202,16 +262,25 @@ def entziehen(kontext: Kontext) -> HandlerResult:
     return quittung
 
 
-@befehl(ENTFERNEN, recht=(dienst.TEILEN, dienst.VERWALTEN))
+@befehl(ENTFERNEN, recht="motions.view")
 def entfernen(kontext: Kontext) -> HandlerResult:
-    """Eingehende Freigabe einer anderen Organisation entfernen (von der empfangenden Organisation aus)."""
+    """
+    Eingehende Freigabe einer anderen Organisation entfernen (von der empfangenden Organisation aus): wer dort alle
+    Freigaben verwaltet, bzw. bei einer persönlichen Freigabe die Person selbst (nur sie sieht sie).
+    """
     freigabe: OrganizationShare = kontext.hole(
-        OrganizationShare.objects.select_related("organization", "recipient"),
+        OrganizationShare.objects.select_related("organization", "recipient", "koalition"),
         kontext.inhalt["share"],
         meldung=FREIGABE_UNBEKANNT,
         sperren=True,
         recipient=kontext.organization,
     )
+    if freigabe.person_id:
+        # Persönliche Freigaben kennt nur die Person; für alle anderen gibt es sie nicht
+        if freigabe.person_id != kontext.membership.pk:
+            raise CommandError.of(404, "nicht-gefunden", FREIGABE_UNBEKANNT)
+    elif not dienst.verwaltet(kontext.membership):
+        raise CommandError.of(403, "keine-berechtigung", KEINE_BERECHTIGUNG)
     quittung = kontext.quittung(freigabe)
     # Hier im Protokoll der empfangenden Organisation, bei der Eigentümerin mit Kennzeichen „von der Empfängerin“
     kontext.protokoll("delete", freigabe, beschreibung=dienst.SPIEGEL_EINGANG, von=freigabe.organization.name)
@@ -222,7 +291,10 @@ def entfernen(kontext: Kontext) -> HandlerResult:
         freigabe,
         organization=freigabe.organization,
         membership=None,
-        changes={**dienst.angaben(freigabe), "entfernt_von": "empfangende Organisation"},
+        changes={
+            **dienst.angaben(freigabe),
+            "entfernt_von": "Person" if freigabe.person_id else "empfangende Organisation",
+        },
         request=dienst.OHNE_ANFRAGE,
     )
     freigabe.delete()

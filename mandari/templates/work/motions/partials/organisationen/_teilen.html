@@ -2,7 +2,8 @@
 {% comment %}
 Inhalt der Seite „Mit anderen Organisationen teilen“ (Issue #582), gemeinsam für beide Erscheinungsbilder: bestehende
 Freigaben mit Stufe ändern und „Entziehen“, darunter Suche in der eigenen Partei und Kurzname für andere Organisationen,
-Stufe Lesen, Kommentieren oder Bearbeiten (Teil 2 von #582). Schreibwege über
+Stufe Lesen, Kommentieren oder Bearbeiten (Teil 2 von #582), wahlweise nur für eine Person dort oder an eine Koalition
+(Teil 3 von #582). Schreibwege über
 die Befehle work.organization_share.create und .revoke (TeilenMitOrganisationenView). Kontext siehe dort.
 {% endcomment %}
 <div class="max-w-3xl">
@@ -12,7 +13,7 @@ die Befehle work.organization_share.create und .revoke (TeilenMitOrganisationenV
             {% for freigabe in freigaben %}
             <li class="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
                 <div class="flex-1 min-w-[14rem]">
-                    <p class="text-sm font-medium text-gray-900 dark:text-white">{{ freigabe.recipient.name }}</p>
+                    <p class="text-sm font-medium text-gray-900 dark:text-white">{{ freigabe.empfaenger_name }}</p>
                     {% include "work/motions/partials/organisationen/_stand.html" %}
                 </div>
                 {# Stufe ändern: derselbe Befehl wie beim Teilen, eine niedrigere Stufe gilt sofort, auch in offenen Bearbeitungen #}
@@ -69,6 +70,15 @@ die Befehle work.organization_share.create und .revoke (TeilenMitOrganisationenV
             {% endif %}
             <c-form.field name="short_name" id="kurzname" label="{% if suche and treffer %}Oder Kurzname{% else %}Kurzname{% endif %} einer anderen Organisation" maxlength="100" autocomplete="off" dicht class="max-w-sm"
                           help="Wie in deren Adresse /work/kurzname/. Für Organisationen außerhalb Ihrer Partei, etwa einen Koalitionspartner." />
+            <c-form.field name="person" id="person" type="email" label="Nur für eine Person dort (optional)" maxlength="254" autocomplete="off" dicht class="max-w-sm"
+                          help="E-Mail-Adresse eines Mitglieds dieser Organisation. Dann sieht nur diese Person die Freigabe, nicht die übrige Organisation." />
+            {% if koalitionen %}
+            <c-form.select name="coalition" id="koalition" label="Oder an eine Koalition Ihrer Organisation" dicht class="max-w-sm" data-testid="koalition-waehlen">
+                <option value="">Keine</option>
+                {% for koalition in koalitionen %}<option value="{{ koalition.id }}">{{ koalition.name }}</option>{% endfor %}
+            </c-form.select>
+            <c-rahmen.satz eng>Eine Freigabe an eine Koalition erreicht alle Organisationen, die ihr gerade angehören, auch später beitretende. Wer austritt, verliert den Zugriff sofort.</c-rahmen.satz>
+            {% endif %}
             <fieldset data-testid="stufe-waehlen">
                 <legend class="text-sm font-medium text-gray-900 dark:text-white">Stufe</legend>
                 <div class="mt-2 space-y-1.5">

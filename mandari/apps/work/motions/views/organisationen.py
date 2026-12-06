@@ -3,12 +3,15 @@
 Dokumente und Ordner mit anderen Organisationen teilen (Issue #582, ``docs/adr/20261203-freigabe-an-organisationen.md``).
 
 - ``TeilenMitOrganisationenView``: Freigaben eines Dokuments oder Ordners an andere Organisationen (Eigentümerin):
-  Organisation derselben Partei suchen oder über den Kurznamen benennen, teilen, entziehen.
-- ``MitUnsGeteiltView``: „Mit uns geteilt“ (eingehend, zum Lesen und Entfernen) und „Von uns geteilt“ (ausgehend).
+  Organisation derselben Partei suchen oder über den Kurznamen benennen, wahlweise nur eine Person dort (E-Mail-Adresse)
+  oder eine Koalition der eigenen Organisation, teilen, Stufe ändern, entziehen.
+- ``MitUnsGeteiltView``: „Mit uns geteilt“ (eingehend, zum Lesen und Entfernen), „Von uns geteilt“ (ausgehend) und
+  „Koalitionen“ (gründen, einladen, beitreten, umbenennen, austreten; Befehle ``work.coalition.*``).
 - ``GeteiltesDokumentView``, ``GeteiltesDokumentExportView``, ``GeteilterAnhangView``: ein Dokument einer anderen
   Organisation im eigenen Arbeitsbereich lesen, exportieren und Anhänge laden. Ohne wirksame Freigabe 404.
 
-Schreibwege nur über die Befehle ``work.organization_share.*``; die Seiten lesen Formulare und zeigen Ergebnisse.
+Schreibwege nur über die Befehle ``work.organization_share.*`` und ``work.coalition.*``; die Seiten lesen Formulare und
+zeigen Ergebnisse.
 """
 
 from __future__ import annotations
@@ -39,6 +42,15 @@ ANLEGEN = "anlegen"
 STUFE = "stufe"
 ENTZIEHEN = "entziehen"
 ENTFERNEN = "entfernen"
+#: Aktionen im Reiter „Koalitionen“ und die Befehle dazu
+KOALITION_AKTIONEN = {
+    "koalition_gruenden": ("work.coalition.create", "Koalition gegründet."),
+    "koalition_einladen": ("work.coalition.invite", "Eingeladen. Die Organisation gehört nach ihrem Beitritt dazu."),
+    "koalition_beitreten": ("work.coalition.accept", "Beigetreten."),
+    "koalition_austreten": ("work.coalition.leave", "Ausgetreten."),
+    "koalition_ablehnen": ("work.coalition.leave", "Einladung abgelehnt."),
+    "koalition_umbenennen": ("work.coalition.rename", "Umbenannt."),
+}
 
 #: Stufen im Teilen-Dialog mit Erklärung (Teil 2 von #582)
 STUFEN_ERKLAERT = (
@@ -123,6 +135,8 @@ class TeilenMitOrganisationenView(NeueVorlageMixin, WorkViewMixin, TemplateView)
                 "heute": timezone.localdate().isoformat(),
                 "stufen": OrganizationShare.LEVEL_CHOICES,
                 "stufen_erklaert": STUFEN_ERKLAERT,
+                # Koalitionen, denen die eigene Organisation angehört (als Empfängerin wählbar)
+                "koalitionen": dienst.koalitionen(ansicht.organization),
                 # Kommentare von außen sind dann nicht Ende-zu-Ende verschlüsselt (Hinweis im Dialog)
                 "kommentare_e2e": _kommentare_e2e(ansicht.organization),
                 "zurueck": (
@@ -161,10 +175,15 @@ class TeilenMitOrganisationenView(NeueVorlageMixin, WorkViewMixin, TemplateView)
             if freigabe is None:
                 messages.error(request, "Die Freigabe ist nicht bekannt.")
                 return redirect(self._adresse())
+            empfaenger: dict[str, Any]
+            if freigabe.koalition_id:
+                empfaenger = {"coalition": str(freigabe.koalition_id)}
+            else:
+                empfaenger = {"short_name": freigabe.recipient.slug}
+                if freigabe.person_id:
+                    empfaenger["person"] = freigabe.person.user.email
             ergebnis = ausfuehren(
-                request,
-                BEFEHL_ANLEGEN,
-                {**ziel_inhalt, "short_name": freigabe.recipient.slug, "level": request.POST.get("level", "")},
+                request, BEFEHL_ANLEGEN, {**ziel_inhalt, **empfaenger, "level": request.POST.get("level", "")}
             )
             _meldung(request, ergebnis, "Stufe geändert.")
             return redirect(self._adresse())
@@ -175,10 +194,15 @@ class TeilenMitOrganisationenView(NeueVorlageMixin, WorkViewMixin, TemplateView)
         if aktion != ANLEGEN:
             return redirect(self._adresse())
         inhalt: dict[str, Any] = {**ziel_inhalt, "level": request.POST.get("level") or "view"}
-        if request.POST.get("organization"):
-            inhalt["organization"] = request.POST["organization"]
-        elif request.POST.get("short_name", "").strip():
-            inhalt["short_name"] = request.POST["short_name"].strip()
+        if request.POST.get("coalition"):
+            inhalt["coalition"] = request.POST["coalition"]
+        else:
+            if request.POST.get("organization"):
+                inhalt["organization"] = request.POST["organization"]
+            elif request.POST.get("short_name", "").strip():
+                inhalt["short_name"] = request.POST["short_name"].strip()
+            if request.POST.get("person", "").strip():
+                inhalt["person"] = request.POST["person"].strip()
         # Leer heißt ohne Ablauf; so lässt sich eine abgelaufene Freigabe durch erneutes Teilen wieder öffnen
         inhalt["expires_on"] = request.POST.get("expires_on") or None
         inhalt["allow_download"] = request.POST.get("allow_download") == "1"
@@ -209,10 +233,22 @@ class MitUnsGeteiltView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context: dict[str, Any] = oben.get_context_data(**kwargs)
         ansicht: Any = self
         darf_verwalten = dienst.verwaltet(ansicht.membership)
-        reiter = "ausgang" if self.request.GET.get("reiter") == "ausgang" and darf_verwalten else "eingang"
+        gewuenscht = self.request.GET.get("reiter")
+        reiter = gewuenscht if gewuenscht in ("ausgang", "koalitionen") and darf_verwalten else "eingang"
         context.update({"active_nav": "documents", "reiter": reiter, "darf_verwalten": darf_verwalten})
         if reiter == "ausgang":
             context["ausgehende"] = dienst.ausgehende(ansicht.organization)
+            return context
+        if reiter == "koalitionen":
+            context["koalitionen"] = [
+                {
+                    "koalition": koalition,
+                    "mitglieder": list(koalition.mitglieder.select_related("organization").order_by("created_at")),
+                }
+                for koalition in dienst.koalitionen(ansicht.organization)
+            ]
+            context["einladungen"] = dienst.einladungen(ansicht.organization)
+            context["mit_partei"] = bool(dienst.partei_wurzeln(ansicht.organization))
             return context
 
         ordner_freigaben = dienst.geteilte_ordner(ansicht.membership)
@@ -244,9 +280,14 @@ class MitUnsGeteiltView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
         sichtbar = set(Motion.shared_with(ansicht.membership).values_list("id", flat=True))
         gruppen: dict[Any, dict[str, Any]] = {}
-        for share in dienst.eingehende(ansicht.organization) if external_reader(ansicht.membership) else []:
+        gesehen: set[Any] = set()
+        for share in dienst.eingehende(ansicht.membership) if external_reader(ansicht.membership) else []:
             if share.motion_id and share.motion_id not in sichtbar:
                 continue
+            # Dasselbe Dokument kann an die Organisation, die Person und eine Koalition gehen: einmal zeigen
+            if (share.motion_id or share.folder_id) in gesehen:
+                continue
+            gesehen.add(share.motion_id or share.folder_id)
             if share.folder is not None and (
                 share.folder_id not in ordner_freigaben or share.folder.is_sworn_in_only()
             ):
@@ -265,7 +306,22 @@ class MitUnsGeteiltView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         ansicht: Any = self
         aktion = request.POST.get("aktion")
         ziel = reverse("work:organisationsfreigaben", kwargs={"org_slug": ansicht.organization.slug})
-        if aktion == ENTFERNEN:
+        if aktion in KOALITION_AKTIONEN:
+            befehl_name, erfolg = KOALITION_AKTIONEN[aktion]
+            inhalt: dict[str, Any] = {}
+            if aktion != "koalition_gruenden":
+                inhalt["coalition"] = request.POST.get("coalition", "")
+            if aktion in ("koalition_gruenden", "koalition_umbenennen"):
+                inhalt["name"] = request.POST.get("name", "")
+            if aktion == "koalition_einladen":
+                if request.POST.get("organization"):
+                    inhalt["organization"] = request.POST["organization"]
+                else:
+                    inhalt["short_name"] = request.POST.get("short_name", "").strip()
+            ergebnis = ausfuehren(request, befehl_name, inhalt)
+            _meldung(request, ergebnis, erfolg)
+            ziel += "?reiter=koalitionen"
+        elif aktion == ENTFERNEN:
             ergebnis = ausfuehren(request, BEFEHL_ENTFERNEN, {"share": request.POST.get("share", "")})
             _meldung(request, ergebnis, "Freigabe entfernt.")
         elif aktion == ENTZIEHEN:
