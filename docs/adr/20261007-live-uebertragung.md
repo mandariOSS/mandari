@@ -61,8 +61,8 @@ einem Einzelbild je rund 10 Sekunden TOP, Name und Fraktion zuverlässig liest (
   Texterkennung von Dokumenten oder Mailversand.
 - **Schalter** `LIVE_UEBERTRAGUNG_AKTIV` (Standard aus): aus = keine Anfragen nach außen, kein Zeitplan, keine
   Aufträge. Zusätzlich hat jede Quelle ihren eigenen Schalter.
-- **Öffentliche Live-Seite** `/insight/termine/<uuid>/live/`, ohne Link aus Menü oder Sitzungsseite,
-  `noindex`, Player erst nach Klick (Zwei-Klick-Lösung), Aktualisierung des Live-Teils alle 15 Sekunden.
+- **Öffentliche Live-Seite** `/insight/termine/<uuid>/live/`, ohne Link aus Menü oder Sitzungsseite (Sitzungsseite:
+  Nachtrag vom 05.12.2026), `noindex`, Player erst nach Klick (Zwei-Klick-Lösung), Aktualisierung des Live-Teils alle 15 Sekunden.
 
 ## Alternativen
 
@@ -104,3 +104,11 @@ einem Einzelbild je rund 10 Sekunden TOP, Name und Fraktion zuverlässig liest (
 - Betrieb: [docs/LIVE_UEBERTRAGUNG.md](../LIVE_UEBERTRAGUNG.md)
 - PyAV: https://pyav.basswood-io.com/
 - Tesseract: https://tesseract-ocr.github.io/
+
+## Nachtrag (05.12.2026)
+
+Die Sitzungsseiten von Insight und der Work-Recherche (beide Erscheinungsbilder) verlinken die Live-Seite (Issue #951,
+Entscheidung des Orchestrators der Welle 0.15, umkehrbar). Den Link gibt es nur, solange die Sitzung übertragen wird,
+wurde oder noch werden kann (`hub.live.selectors.live_verweis`): nicht ohne Quelle oder Bürgerportal, nicht für
+gelöschte, zurückgenommene, abgesagte oder nicht übertragene Sitzungen und nicht für einen Stand, den niemand mehr
+fortschreibt. In Insight trägt er `rel="nofollow"`, weil die Seite `noindex` bleibt. Im Menü steht sie weiter nicht.

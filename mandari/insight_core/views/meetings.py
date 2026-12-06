@@ -18,6 +18,7 @@ from django.views.decorators.http import require_GET
 from django.views.generic import DetailView, ListView, TemplateView
 
 from apps.common.formatting import MONTH_ABBREVIATIONS
+from hub.live import selectors as live_selectors
 from hub.ris import selectors as ris_selectors
 from hub.ris.original import seite_im_ris
 
@@ -319,6 +320,8 @@ class MeetingDetailView(DetailView):
             context["termin_ics"] = reverse("insight_core:insight:meeting_ics", kwargs={"pk": meeting.pk})
         context["protocol_file"] = _protocol_file(meeting)
         context["broadcast"] = _broadcast_info(meeting)
+        # Live-Seite, wenn die Sitzung übertragen wird, wurde oder werden kann (Issue #951)
+        context["live"] = live_selectors.live_verweis(meeting)
         # Seite der Sitzung im Ratsinformationssystem (OParl ``web`` bzw. Detailseite der Scraper-Quelle, #1259)
         context["source_url"] = seite_im_ris(meeting)
 

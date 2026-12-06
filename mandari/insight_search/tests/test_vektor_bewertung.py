@@ -18,11 +18,19 @@ def test_bewertungssatz_ist_vollstaendig() -> None:
     # Pflichtfall aus dem Issue: ähnliche Wörter statt der Wörter des Titels
     assert "Radwege an Schulen" in texte
     for anfrage in satz["anfragen"]:
-        assert anfrage["art"] in ("titel", "text")
+        assert anfrage["art"] in ("titel", "text", "top")
+        if anfrage["art"] == "top":
+            # Tagesordnungspunkt ohne Vorlage: Es zählt die Sitzung
+            assert anfrage["erwartet"] == [] and anfrage["aktenzeichen"] == []
+            assert anfrage["erwartet_sitzung"]
+            for kennung in anfrage["erwartet_sitzung"]:
+                uuid.UUID(kennung)
+            continue
         assert anfrage["erwartet"] and len(anfrage["erwartet"]) == len(anfrage["aktenzeichen"])
         for kennung in anfrage["erwartet"]:
             uuid.UUID(kennung)
     assert sum(1 for a in satz["anfragen"] if a["art"] == "text") >= 10
+    assert sum(1 for a in satz["anfragen"] if a["art"] == "top") >= 10
 
 
 class _Dienst:
@@ -55,6 +63,18 @@ def test_woerter_gegen_hybrid() -> None:
     assert {a["hybrid"] for a in dienst.aufrufe} == {False, True}
     assert all(a["body_id"] == "K1" and a["ranking"] == "v2" for a in dienst.aufrufe)
     assert "Radwege an Schulen" in bericht.als_text()
+
+
+def test_tagesordnungspunkt_zaehlt_ueber_seine_sitzung() -> None:
+    satz = {
+        "kommune": "muenster",
+        "anfragen": [{"text": "q", "art": "top", "erwartet": [], "erwartet_sitzung": ["B"], "aktenzeichen": []}],
+    }
+
+    bericht = bedeutung.messen(_Dienst(), satz, "K1", hybrid_verfuegbar=True)
+
+    # Wörter: Sitzung B auf Platz 1; hybrid nur Vorgänge, auch einer mit derselben Kennung zählt nicht
+    assert [(f.platz_woerter, f.platz_hybrid) for f in bericht.faelle] == [(1, None)]
 
 
 def test_ohne_pgvector_nur_woerter() -> None:

@@ -12,7 +12,8 @@ Ablauf (Zeitplan ``ris_verknuepfungen_abgleichen`` im Worker, Befehl ``ris_verkn
    ruhen, und Vorlagen, die sich geändert haben oder entfallen sind. Bei unveränderten Sitzungen gilt die Kennung
    weiter als bestätigt (``bestaetigt_am``).
 3. **Umhängen:** Hat ein Punkt bzw. eine Vorlage genau einen Nachfolger, wandern die Datensätze der Organisation
-   dorthin (nur der Fremdschlüssel; verschlüsselte Inhalte bleiben unberührt, ``updated_at`` auch). Es wandern nur
+   dorthin (nur der Fremdschlüssel; verschlüsselte Inhalte bleiben unberührt, ``updated_at`` auch, bei Ende-zu-Ende
+   verschlüsselten Beiträgen auch ``e2e_ort``: Der Browser zeigt sie dann mit ihrer Herkunft, #1697). Es wandern nur
    Datensätze, die zum beschriebenen Stand gehören. Am alten Objekt bleiben – als ``zurueckgelassen`` und nie
    wieder automatisch umgehängt –
    - Datensätze, deren Gegenstück am Ziel schon steht (private Notiz, Redebeitrag, Position derselben Person bzw.

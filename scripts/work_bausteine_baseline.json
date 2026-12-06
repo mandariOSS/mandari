@@ -1,7 +1,7 @@
 {
-  "knopf": 2,
-  "flaeche": 3,
+  "knopf": 0,
+  "flaeche": 2,
   "hinweis": 0,
   "feld": 21,
-  "ueberlagerung": 4
+  "ueberlagerung": 0
 }

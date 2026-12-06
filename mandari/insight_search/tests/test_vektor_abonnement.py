@@ -28,8 +28,13 @@ class _Zustellung:
 @pytest.fixture
 def ziele(monkeypatch: pytest.MonkeyPatch) -> dict[suchindex.Target, int]:
     """Betroffene Dokumente wie beim Suchindex, ohne Ereignisse aus der Datenbank."""
+    from insight_core.services import search_projection
+
     gesetzt: dict[suchindex.Target, int] = {}
     monkeypatch.setattr(suchindex, "affected", lambda events, bodies=None: (gesetzt, 0))
+    # Tagesordnungspunkte der Sitzungen und Vorlagen: ohne Datenbank keine
+    monkeypatch.setattr(search_projection, "agenda_item_ids", lambda *, meetings=(), papers=(): set())
+    monkeypatch.setattr(projektion, "objekte_mit_vorgang", lambda index, vorgaenge: set())
     return gesetzt
 
 
@@ -160,23 +165,64 @@ def test_zeitplan_holt_nach_nur_wenn_eingeschaltet(monkeypatch: pytest.MonkeyPat
 
 
 class _Ereignis:
-    def __init__(self, art: str, nutzlast: dict[str, Any], sichtbarkeit: str = "oeffentlich") -> None:
+    def __init__(
+        self,
+        art: str,
+        nutzlast: dict[str, Any],
+        sichtbarkeit: str = "oeffentlich",
+        kennung: uuid.UUID | None = None,
+    ) -> None:
         self.aggregate_type = art
+        self.aggregate_id = kennung or uuid.uuid4()
         self.payload = nutzlast
         self.visibility = sichtbarkeit
-        self.type = "ris.agendaitem.changed" if art == "AgendaItem" else "ris.paper.changed"
+        self.type = {"AgendaItem": "ris.agendaitem.changed", "Consultation": "ris.consultation.changed"}.get(
+            art, "ris.paper.changed"
+        )
 
 
-def test_tagesordnungspunkte_gleichen_ihre_sitzung_ab(ziele: Any, ablauf: dict[str, list[Any]], bereit: None) -> None:
-    neu, alt = uuid.uuid4(), uuid.uuid4()
+def test_tagesordnungspunkte_folgen_punkt_sitzung_vorlage_und_beratung(
+    ziele: Any, ablauf: dict[str, list[Any]], bereit: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Ein Punkt folgt eigenen Ereignissen (auch nichtöffentlichen: Er verliert dann seinen Abschnitt), seiner Sitzung,
+    seinen Vorlagen und den Beratungen, die ihn mit einer Vorlage verbinden (Punkt und Sitzung aus der Nutzlast).
+    Dazu die Punkte, deren gespeicherter Abschnitt eine der Vorlagen nennt.
+    """
+    from insight_core.services import search_projection
+
+    punkt, geheim, sitzung, vorgang = uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    beratungspunkt, beratungssitzung, abhaengig, gespeichert = uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    ziele.update({suchindex.Target("meetings", sitzung): 1, suchindex.Target("papers", vorgang): 2})
+    gefragt: list[tuple[set[uuid.UUID], set[uuid.UUID]]] = []
+
+    def punkte_von(*, meetings: Any = (), papers: Any = ()) -> set[uuid.UUID]:
+        gefragt.append((set(meetings), set(papers)))
+        return {abhaengig}
+
+    monkeypatch.setattr(search_projection, "agenda_item_ids", punkte_von)
+    nach_vorgang: list[tuple[str, list[uuid.UUID]]] = []
+
+    def mit_vorgang(index: str, vorgaenge: Any) -> set[uuid.UUID]:
+        nach_vorgang.append((index, list(vorgaenge)))
+        return {gespeichert}
+
+    monkeypatch.setattr(projektion, "objekte_mit_vorgang", mit_vorgang)
     ereignisse = [
-        _Ereignis("AgendaItem", {"agenda_item": str(uuid.uuid4()), "meeting": str(neu), "previous_meeting": str(alt)}),
-        _Ereignis("AgendaItem", {"meeting": "keine-kennung"}),
-        _Ereignis("Paper", {"meeting": str(uuid.uuid4())}),
+        _Ereignis("AgendaItem", {"meeting": str(sitzung)}, kennung=punkt),
+        _Ereignis("AgendaItem", {"change": "deleted"}, sichtbarkeit="nichtoeffentlich", kennung=geheim),
+        _Ereignis(
+            "Consultation",
+            {"paper": str(vorgang), "agenda_item": str(beratungspunkt), "meeting": str(beratungssitzung)},
+        ),
+        _Ereignis("Consultation", {"paper": str(vorgang), "agenda_item": "keine-kennung"}),
+        # Nichtöffentliche Beratung: zählt nicht (wie beim Suchindex)
+        _Ereignis("Consultation", {"agenda_item": str(uuid.uuid4())}, sichtbarkeit="nichtoeffentlich"),
     ]
 
-    assert abonnement.sitzungen_der_tagesordnung(ereignisse) == {neu, alt}  # type: ignore[arg-type]
     abonnement.vektorindex(ereignisse, _Zustellung())  # type: ignore[arg-type]
 
-    [(index, kennungen)] = ablauf["abgleichen"]
-    assert index == "meetings" and set(kennungen) == {neu, alt}
+    assert gefragt == [({sitzung, beratungssitzung}, {vorgang})]
+    assert nach_vorgang == [("tops", [vorgang])]
+    assert ("tops", sorted({punkt, geheim, beratungspunkt, abhaengig, gespeichert})) in ablauf["abgleichen"]
+    assert [index for index, _ in ablauf["abgleichen"]] == ["papers", "meetings", "tops"]

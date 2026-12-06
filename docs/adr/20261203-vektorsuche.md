@@ -140,7 +140,8 @@ Rund 1.200 Zeichen (höchstens 1.600), an Absätzen und Satzenden, 200 Zeichen �
 Aktenzeichen, Titel, Dokument). Der Text der Texterkennung geht vollständig ein (bis zur Grenze der Texterkennung,
 5 Mio. Zeichen). Ein Vorgang ist ein Abschnitt, eine Sitzung einer plus ihre öffentlichen Tagesordnungspunkte in
 Abschnitten mit der Kopfzeile der Sitzung (Änderungen an Punkten gleichen die Sitzung ab). Personen und Gremien
-bekommen keine.
+bekommen keine. **Geändert am 06.12.2026:** Jeder öffentliche Tagesordnungspunkt hat einen eigenen Abschnitt, die
+Sitzung nur noch ihre Kopfzeile (Nachtrag unten).
 
 ### 4. Woher die Vektoren kommen
 
@@ -190,3 +191,45 @@ Elasticsearch.
 - Elasticsearch bleibt für die Wörter. Ob die Wortsuche später in PostgreSQL wandert, ist eine eigene Entscheidung.
 - Offen: Abfrageerweiterung um verwandte Begriffe und Komposita im Wortteil (#940), kürzere Vektoren (Matryoshka),
   ein kleineres lokales Modell (int8).
+
+## Nachtrag 2026-12-06: Tagesordnungspunkte als eigene Abschnitte
+
+Bisher standen die öffentlichen Punkte einer Sitzung gebündelt in Abschnitten der Sitzung (rund 1.200 Zeichen, also
+oft zehn und mehr Punkte je Abschnitt). Die Bedeutung eines einzelnen Punkts ging darin unter, und ein Treffer konnte
+nicht sagen, welcher Punkt gemeint war. Jetzt:
+
+- **Abschnitt je Punkt** (Art `top`): Kopfzeile der Sitzung (Name, Datum, Gremien), „TOP 5.1 Name“ und bis zu drei
+  Vorlagen, die unter dem Punkt beraten werden (Aktenzeichen und Titel, ohne zurückgenommene und gelöschte), höchstens
+  ein Abschnitt lang. `sitzung_id` ist die Sitzung, `vorgang_id` die erste Vorlage, `datum` der Beginn der Sitzung.
+  Die Sitzung behält nur ihre Kopfzeile. Keine Migration (`art` hat keine feste Auswahl).
+- **Nichtöffentliches nie:** Nur öffentliche, nicht gelöschte Punkte mit Namen einer nicht gelöschten Sitzung
+  bekommen einen Abschnitt (`search_projection.iter_agenda_items`). Wird ein Punkt nichtöffentlich oder gelöscht,
+  verschwindet sein Abschnitt: Das Abonnement `vektorindex` wertet die Ereignisse eines Punkts auch mit der
+  Sichtbarkeit `nichtoeffentlich` aus (nur als Auslöser, gebaut wird aus dem Bestand).
+- **Aktuell über die Drehscheibe:** Ein Punkt folgt seinen eigenen Ereignissen, denen seiner Sitzung (Name, Datum,
+  Gremien), seiner Vorlagen (Aktenzeichen, Titel) und der Beratungen, die ihn mit einer Vorlage verbinden (Punkt und
+  Sitzung aus der Nutzlast; so verliert auch der bisherige Punkt derselben Sitzung eine umgehängte Vorlage). Dazu die
+  Punkte, deren gespeicherter Abschnitt eine der betroffenen Vorlagen nennt (die Verbindung kann im Bestand schon
+  fehlen). Unveränderte Abschnitte behalten ihren Vektor (Prüfsumme). `vektorindex aufbauen --index tops` nimmt
+  zusätzlich die Punkte mit, die noch Abschnitte haben, aber keinen mehr bekommen (etwa ohne Ereignis nichtöffentlich
+  geworden), und entfernt diese Abschnitte.
+- **Hybride Suche:** Ein Punkt zählt für seine **Sitzung**, nicht für seine Vorlage: Die Vorlage hat ihren eigenen
+  Abschnitt, und ein Punkt ohne Vorlage (Bericht, Anfrage, Anregung) hätte sonst keine Gruppe. Die Sitzung zeigt den
+  Punkt als Ausschnitt („TOP 5: …“) und springt zu ihm (`#top-<Kennung>`, Bürgerportal und Work in beiden
+  Erscheinungsbildern). Betrifft er eine Eingabe aus der Einwohnerschaft oder einen Bauantrag, lässt das Bürgerportal
+  die Hausnummer aus (Issue #1269), Work zeigt den vollen Text. Der Reiter „Sitzungen“ sucht Sitzungen und Punkte.
+- **„Ähnliche Vorgänge“:** Ein Punkt mit Vorlage zählt für die Vorlage. Bis zu drei ähnliche Punkte ohne Vorlage
+  stehen als eigene Einträge unter den Vorgängen („Tagesordnungspunkt · Gremium · Datum“, Sprung zum Punkt). Punkte
+  aus Sitzungen, in denen der Vorgang selbst beraten wird, fehlen dort: Fehlt in der Quelle die Verknüpfung zwischen
+  Beratung und Punkt, wäre sonst der eigene Punkt des Vorgangs „ähnlich“ (dafür fehlt auch ein anderer Punkt
+  derselben Sitzung; das nehmen wir hin). Die
+  mittlere Richtung eines Vorgangs nimmt nur seinen eigenen Abschnitt und seine Dateien, nicht die Punkte (sonst zögen
+  Sitzung und Gremium mit).
+- **Messung:** `semantisch.json` hat zwölf Pflichtfälle der Art `top` (Münster, Punkte ohne Vorlage, umschriebener
+  Name); es zählt die Sitzung (`erwartet_sitzung`). Die Messung der Modelle (`scripts/vektorsuche_messung`) kennt nur
+  Vorgänge und lässt diese Fälle aus. Das Ergebnis gegen den Bestand steht noch aus (DEPLOYMENT.md, „Vektorsuche“,
+  Schritt 5) und entscheidet mit über `SUCHE_HYBRID=aktiv`.
+- **Platz:** ein Abschnitt je öffentlichem Punkt, rund 3,4 KB; Punkte sind kurz, das Einbetten ist billig.
+
+Umkehrbar: Die Punkte wieder in die Abschnitte der Sitzung zu legen hieße `vektorindex aufbauen --index meetings`
+und die Abschnitte der Art `top` löschen.

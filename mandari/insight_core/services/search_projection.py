@@ -25,6 +25,9 @@ Welche Dokumente eine Änderung außer dem eigenen betrifft, bestimmen ``related
 Sie liefern eine Obermenge: Jedes Dokument wird ohnehin aus dem aktuellen Bestand gebaut, ein Dokument zu
 viel kostet nur Arbeit.
 
+Tagesordnungspunkte haben kein Dokument im Suchindex, aber eigene Abschnitte in der Vektorsuche (Issue #1694):
+``iter_agenda_items`` baut sie, ``agenda_item_ids`` findet die Punkte, die eine Sitzung oder Vorlage betrifft.
+
 **Ablage (Übergang):** Laut Schichtenmodell (``docs/adr/20260929-schichtenmodell.md``) gehört die
 Suchindex-Projektion nach ``hub/projections`` und liest den RIS-Bestand über die Lese-Fassade
 ``hub/ris/selectors.py``; ``insight_core`` behält nur den Bestand. Das Modul zieht spätestens mit dem
@@ -39,7 +42,7 @@ from collections.abc import Iterable, Iterator
 from itertools import batched
 from typing import Any, Final, NamedTuple
 
-from django.db.models import Exists, OuterRef, Prefetch, Q, QuerySet
+from django.db.models import Exists, OuterRef, Prefetch, Q, QuerySet, Subquery
 from django.db.models.functions import Substr
 
 from insight_core.models import (
@@ -267,21 +270,112 @@ def file_text_spans(spans: Iterable[tuple[uuid.UUID, int, int]]) -> dict[tuple[u
     return ergebnis
 
 
-def public_agenda_items(meeting_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, list[tuple[str, str]]]:
+def _oeffentliche_punkte() -> QuerySet[OParlAgendaItem]:
+    """Tagesordnungspunkte mit eigenem Abschnitt: öffentlich, nicht gelöscht, Sitzung im Index (``indexable``)."""
+    return OParlAgendaItem.objects.filter(public=True, deleted=False, meeting__deleted=False)
+
+
+def iter_agenda_items(ids: Iterable[uuid.UUID]) -> Iterator[tuple[uuid.UUID, dict[str, Any] | None]]:
     """
-    Öffentliche Tagesordnungspunkte je Sitzung als ``(Nummer, Name)`` in ihrer Reihenfolge (Abschnitte der
-    Vektorsuche, Issue #1694). Nichtöffentliche und gelöschte Punkte fehlen.
+    Je Kennung das Dokument eines Tagesordnungspunkts für die Abschnitte der Vektorsuche (Issue #1694) oder ``None``.
+
+    Das Dokument nennt Nummer und Name des Punkts, seine Sitzung (Name, Beginn, Gremien wie ``meeting_to_doc``) und
+    die Vorlagen, die unter ihm beraten werden (``hub.ris.selectors.papers_of_agenda_items``: ohne zurückgenommene
+    Beratungen und Vorlagen; gelöschte fehlen auch). ``None`` bekommen nichtöffentliche und gelöschte Punkte, Punkte
+    ohne Namen und Punkte einer gelöschten Sitzung: Ihre Abschnitte verschwinden. Je Block von ``_CHUNK`` Punkten
+    vier Abfragen.
     """
-    ergebnis: dict[uuid.UUID, list[tuple[str, str]]] = {}
-    zeilen = (
-        OParlAgendaItem.objects.filter(meeting_id__in=list(meeting_ids), public=True, deleted=False)
-        .order_by("meeting_id", "order", "number")
-        .values_list("meeting_id", "number", "name")
-    )
-    for meeting_id, nummer, name in zeilen:
-        if name:
-            ergebnis.setdefault(meeting_id, []).append((str(nummer or "").strip(), str(name).strip()))
+    from hub.ris.selectors import papers_of_agenda_items
+
+    for block in batched(dict.fromkeys(ids), _CHUNK):
+        punkte = {
+            punkt.pk: punkt
+            for punkt in _oeffentliche_punkte()
+            .filter(pk__in=block)
+            .select_related("meeting")
+            .prefetch_related("meeting__organizations")
+        }
+        vorlagen = papers_of_agenda_items(punkte.values())
+        sitzungen: dict[uuid.UUID, dict[str, Any]] = {}
+        for kennung in block:
+            punkt = punkte.get(kennung)
+            name = str(punkt.name or "").strip() if punkt is not None else ""
+            if punkt is None or not name:
+                yield kennung, None
+                continue
+            # Die Punkte einer Sitzung stehen meist im selben Block: ihr Kopf einmal je Sitzung
+            sitzung = sitzungen.get(punkt.meeting_id)
+            if sitzung is None:
+                sitzung = sitzungen[punkt.meeting_id] = meeting_to_doc(punkt.meeting)
+            yield (
+                kennung,
+                {
+                    "id": str(kennung),
+                    "body_id": sitzung["body_id"],
+                    "meeting_id": sitzung["id"],
+                    "meeting_name": sitzung["name"],
+                    "start": sitzung["start"],
+                    "organization_names": sitzung["organization_names"],
+                    "number": str(punkt.number or "").strip(),
+                    "name": name,
+                    "papers": [
+                        {
+                            "id": str(vorlage.pk),
+                            "reference": vorlage.reference or "",
+                            "name": vorlage.name or "",
+                            "paper_type": vorlage.paper_type or "",
+                        }
+                        for vorlage in vorlagen.get(kennung, [])
+                        if not vorlage.deleted
+                    ],
+                },
+            )
+
+
+def agenda_item_ids(*, meetings: Iterable[uuid.UUID] = (), papers: Iterable[uuid.UUID] = ()) -> set[uuid.UUID]:
+    """
+    Tagesordnungspunkte, deren Abschnitt von Sitzungen bzw. Vorlagen abhängt (Abonnement ``vektorindex``,
+    Issue #1694): alle Punkte der Sitzungen (Name, Beginn und Gremien stehen im Abschnitt; auch nichtöffentliche und
+    gelöschte, deren Abschnitte dann verschwinden) und die Punkte, unter denen die Vorlagen beraten werden (Aktenzeichen
+    und Titel stehen im Abschnitt). Eine Obermenge wie ``related_paper_ids``.
+    """
+    ergebnis: set[uuid.UUID] = set()
+    for block in batched(dict.fromkeys(meetings), _CHUNK):
+        ergebnis.update(OParlAgendaItem.objects.filter(meeting_id__in=block).values_list("pk", flat=True))
+    for block in batched(dict.fromkeys(papers), _CHUNK):
+        punkte = OParlConsultation.objects.filter(paper_id__in=block, agenda_item_external_id__isnull=False).values(
+            "agenda_item_external_id"
+        )
+        ergebnis.update(OParlAgendaItem.objects.filter(external_id__in=punkte).values_list("pk", flat=True))
     return ergebnis
+
+
+def full_build_agenda_item_ids(body_ids: Iterable[uuid.UUID] = ()) -> Iterator[uuid.UUID]:
+    """Kennungen aller Tagesordnungspunkte mit eigenem Abschnitt, auf Kommunen begrenzt (leer = alle), nach Kennung."""
+    kommunen = list(body_ids)
+    abfrage = _oeffentliche_punkte()
+    if kommunen:
+        abfrage = abfrage.filter(meeting__body_id__in=kommunen)
+    yield from abfrage.order_by("pk").values_list("pk", flat=True).iterator(chunk_size=_CHUNK * 10)
+
+
+def meetings_of_paper(paper_id: uuid.UUID) -> set[uuid.UUID]:
+    """
+    Sitzungen im Bestand, in denen ein Vorgang beraten wird (``meeting_external_id`` seiner Beratungen, Sitzung aus
+    der Quelle der Beratung wie ``hub.ris.selectors.consultation_meeting_in_source``). Eine Abfrage.
+    """
+    from hub.ris.selectors import meeting_in_consultation_source
+
+    sitzung = OParlMeeting.objects.filter(
+        meeting_in_consultation_source(), external_id=OuterRef("meeting_external_id")
+    ).values("pk")[:1]
+    return {
+        kennung
+        for kennung in OParlConsultation.objects.filter(paper_id=paper_id, meeting_external_id__isnull=False)
+        .annotate(sitzung=Subquery(sitzung))
+        .values_list("sitzung", flat=True)
+        if kennung is not None
+    }
 
 
 def full_build_ids(index: str, body_ids: Iterable[uuid.UUID] = ()) -> Iterator[uuid.UUID]:
@@ -336,6 +430,27 @@ def related_paper_ids(aggregate_type: str, ids: Iterable[uuid.UUID]) -> dict[uui
             "pk", "paper_id"
         ):
             ergebnis[objekt] = vorgang
+    return ergebnis
+
+
+def files_affecting_siblings(ids: Iterable[uuid.UUID]) -> set[uuid.UUID]:
+    """Dateien, deren Stand die übrigen Dateien ihres Vorgangs ändern kann (Issue #1560).
+
+    Ihr Text nennt jetzt Angaben zu Privatpersonen (``personenbezug.mit_angaben_q``), oder sie tragen keinen Text mehr
+    (gelöscht, Text verworfen oder nach Frist gelöscht): Dann verlieren oder gewinnen die Geschwister ihren Volltext.
+    Ein erkannter Text ohne Angaben ändert sie nicht. Ersetzt ein neuer Text ohne Angaben unmittelbar einen mit Angaben,
+    bleiben die Geschwister bis zu ihrem nächsten Neubau ohne Volltext (die sichere Richtung).
+    """
+    kennungen = list(ids)
+    ohne_text = Q(deleted=True) | Q(text_content__isnull=True) | Q(text_content="")
+    ergebnis: set[uuid.UUID] = set()
+    for start in range(0, len(kennungen), _CHUNK):
+        abschnitt = kennungen[start : start + _CHUNK]
+        ergebnis.update(
+            OParlFile.objects.filter(pk__in=abschnitt)
+            .filter(ohne_text | personenbezug.mit_angaben_q())
+            .values_list("pk", flat=True)
+        )
     return ergebnis
 
 

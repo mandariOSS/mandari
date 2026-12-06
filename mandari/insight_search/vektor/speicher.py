@@ -175,7 +175,7 @@ def suche(
     Die ``limit`` nächsten sichtbaren Abschnitte zu ``vektor``, nach Abstand.
 
     ``body_ids`` (Kommunen, ``None`` = alle), ``organisation_id`` (Work: zusätzlich deren eigene Abschnitte),
-    ``arten`` (``vorgang``, ``sitzung``, ``datei``), Zeitraum über ``datum`` (ISO) und ``ohne_vorgang`` filtern in
+    ``arten`` (``vorgang``, ``sitzung``, ``top``, ``datei``), Zeitraum über ``datum`` (ISO) und ``ohne_vorgang`` filtern in
     derselben Abfrage. Die Vorauswahl über die Vorzeichen-Bits liefert ``KANDIDATEN`` Abschnitte (bei Filtern sucht
     der Index weiter, bis genug passen), sortiert wird danach über den vollen Vektor.
     """
@@ -229,12 +229,13 @@ def _als_uuid(wert: Any) -> uuid.UUID:
 def schwerpunkt_des_vorgangs(vorgang_id: uuid.UUID, *, abschnitte: int = 6) -> list[float] | None:
     """
     Mittlere Richtung eines Vorgangs: Titel und die ersten Abschnitte seiner Dateien (normiert), für „Ähnliche
-    Vorgänge“. ``None``, wenn der Vorgang noch keine Einbettung hat.
+    Vorgänge“. ``None``, wenn der Vorgang noch keine Einbettung hat. Tagesordnungspunkte zählen nicht mit: Ihre
+    Abschnitte nennen die Vorlage nur und tragen sonst Sitzung und Gremium bei.
     """
     sql = (
         "SELECT avg(vektor::vector)::text FROM ("
         f"  SELECT vektor FROM {TABELLE} WHERE vorgang_id = %s AND vektor IS NOT NULL AND modell = %s"
-        "   AND sichtbarkeit = 'oeffentlich' ORDER BY (art = 'vorgang') DESC, nummer LIMIT %s"
+        "   AND sichtbarkeit = 'oeffentlich' AND art IN ('vorgang', 'datei') ORDER BY (art = 'vorgang') DESC, nummer LIMIT %s"
         ") teil"
     )
     with connection.cursor() as cursor:

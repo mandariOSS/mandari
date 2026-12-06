@@ -67,7 +67,7 @@ def test_bedeutung_ergaenzt_und_hebt_an(bedeutung: list[dict[str, Any]]) -> None
         {
             "query": "witzleben",
             "body_ids": ["K1"],
-            "arten": ["vorgang", "sitzung", "datei"],
+            "arten": ["vorgang", "sitzung", "top", "datei"],
             "datum_von": "2026-01-01",
             "datum_bis": None,
         }
@@ -100,7 +100,7 @@ def test_reiter_bestimmt_die_arten(bedeutung: list[dict[str, Any]]) -> None:
     dienst.search_grouped("witzleben", ranking="v2", weights={"meetings": 1.0, "files": 0.9}, kinds={"meeting"})
     dienst.search_grouped("witzleben", ranking="v2", index_names=["persons"])
 
-    assert [a["arten"] for a in bedeutung] == [["sitzung", "datei"], []]
+    assert [a["arten"] for a in bedeutung] == [["sitzung", "top", "datei"], []]
 
 
 def test_auszug_der_bedeutung_als_ausschnitt(bedeutung: list[dict[str, Any]]) -> None:
@@ -143,5 +143,63 @@ def test_bedeutung_ohne_kommunen_ohne_anfrage(monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_arten_fuer_reiter() -> None:
-    assert vektorsuche.arten_fuer({"papers": 1.0, "files": 0.9, "meetings": 0.6}) == ["vorgang", "sitzung", "datei"]
+    assert vektorsuche.arten_fuer({"papers": 1.0, "files": 0.9, "meetings": 0.6}) == [
+        "vorgang",
+        "sitzung",
+        "top",
+        "datei",
+    ]
     assert vektorsuche.arten_fuer({"persons": 1.0}) == []
+
+
+def test_tagesordnungspunkt_findet_seine_sitzung_mit_sprungmarke(
+    monkeypatch: pytest.MonkeyPatch, settings: Any
+) -> None:
+    """
+    Ein Tagesordnungspunkt zählt für seine Sitzung: Sie zeigt den Punkt als Ausschnitt und springt zu ihm. Betrifft er
+    eine Eingabe aus der Einwohnerschaft, lässt das Bürgerportal die Hausnummer aus (Issue #1269), Work nicht.
+    """
+    daten = _mit_anlage_f9()
+    daten["meetings"].append({"id": "S2", "name": "Bezirksvertretung Mitte", "start": "2026-03-04T17:00:00+01:00"})
+    settings.SUCHE_HYBRID = "aktiv"
+    monkeypatch.setattr(vektorsuche, "verfuegbar", lambda: True)
+    monkeypatch.setattr(
+        vektorsuche,
+        "bedeutung",
+        lambda query, **angaben: [Treffer("meeting", "S2", 0.2, None, 0, 0, top_id="T5")],
+    )
+    monkeypatch.setattr(vektorsuche, "auszuege", lambda treffer: {})
+    gefragt: list[list[str]] = []
+
+    def punkte(kennungen: Any) -> dict[str, Any]:
+        gefragt.append(list(kennungen))
+        return {"T5": {"number": "5", "name": "Einwohnerantrag: Parkverbot am Musterweg 12", "papers": []}}
+
+    monkeypatch.setattr(vektorsuche, "tagesordnungspunkte", punkte)
+    dienst, _client = _dienst(daten)
+
+    gruppen = dienst.search_grouped("witzleben", ranking="v2")["groups"]
+
+    sitzung = next(g for g in gruppen if g["key"] == "S2")
+    assert gefragt == [["T5"]]
+    assert sitzung["kind"] == "meeting" and sitzung["nach_bedeutung"] is True
+    assert sitzung["bedeutung_auszug"] == "TOP 5: Einwohnerantrag: Parkverbot am Musterweg 12"
+    assert sitzung["bedeutung_top"] == "T5" and sitzung["bedeutung_ortsschutz"] is True
+    work = search_presentation._present_entry(sitzung, {}, "", lambda art, pk: f"/work/x/{art}/{pk}/")
+    assert work["url"] == "/work/x/sitzung/S2/#top-T5"
+    assert str(work["snippet"]) == "TOP 5: Einwohnerantrag: Parkverbot am Musterweg 12"
+    portal = search_presentation._present_entry(sitzung, {}, "", search_presentation.insight_link)
+    search_presentation._ohne_hausnummer(sitzung, portal)
+    assert portal["url"] == "/insight/termine/S2/#top-T5"
+    assert "12" not in str(portal["snippet"]) and "Musterweg [Hausnummer ausgelassen]" in str(portal["snippet"])
+
+
+def test_treffer_eines_tagesordnungspunkts_gehoert_zur_sitzung() -> None:
+    import uuid
+
+    from insight_search.vektor import speicher
+
+    sitzung, vorgang, punkt = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    fund = speicher.Fund(1, "top", punkt, vorgang, sitzung, 0, 0, 0.2)
+
+    assert vektorsuche._gruppe(fund) == ("meeting", str(sitzung))
