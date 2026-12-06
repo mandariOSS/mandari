@@ -1,0 +1,11 @@
+{# djlint:off H026 – leere Vorgabewerte in <c-vars> sind Komponentenparameter #}
+{% comment %}
+Aufklappmenü (Issue #951): schwebende Fläche mit Schatten und feinem Ring über der Seite, fest positioniert. Die Lage
+kommt über ``class`` (etwa ``left-2.5 bottom-…``) oder per Skript am Knopf (documentManager.menueAnKnopf). Gemeinsam
+für „Neu“ in der Leiste, das Personenmenü von Work und Session und „In Ordner verschieben“ in den Dokumenten.
+  <c-rahmen.menue id="person-menue" x-show="offen" x-cloak role="menu" aria-label="Konto" class="person-menue left-2.5 w-64">…</c-rahmen.menue>
+Sichtbarkeit (x-show, x-cloak), Rolle, x-ref und @click.outside kommen als Attribute an die Fläche. Einträge stehen im
+Slot (Zeilen 36 px, Schrift 14 px, ``hover:bg-band-grau``).
+{% endcomment %}
+<c-vars class="" />
+<div class="fixed z-50 rounded-lg bg-band-hell py-1.5 shadow-xl ring-1 ring-gray-900/10 dark:ring-white/10 {{ class }}" {{ attrs }}>{{ slot }}</div>

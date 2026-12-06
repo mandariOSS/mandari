@@ -8,6 +8,7 @@ suche_adresse ist das Ziel der Filter, dazu Gremium, Kommune und eigener Zeitrau
 einer Arbeitsplattform (dicht). Ohne Suchdienst zeigt Work die Datenbanksuche direkt (datenbanksuche) mit Links auf
 die vollständigen Listen (alle_anzeigen), das Bürgerportal lädt sie nach (fallback). Vorgänge mit der gesuchten
 Vorlagennummer stehen oben (nummer_passt), fehlt sie, sagt der Leerzustand das (nummer_gesucht, Issue #1102).
+Was die Suche aus der Eingabe erkannt hat (Gremium, Art, Jahr, Stadtteil), steht über der Liste (erkannt, Issue #940).
 {% endcomment %}
 {% if request.htmx %}
 <span hx-swap-oob="innerHTML:#suche-titel">{% if query %}„{{ query }}“{% if active_body and not suche_work %} in {{ active_body.get_display_name }}{% endif %}{% else %}Suche{% endif %}</span>
@@ -26,6 +27,9 @@ man nach dem Filtern tief unten am Ende der neuen Liste. Der Anker hat erst ab 2
     <h2 id="treffer-titel" class="sr-only">Treffer</h2>
     <input type="hidden" name="result_type" value="{{ params.result_type }}" form="suche-form">
     {% if params.paper_type %}<input type="hidden" name="art" value="{{ params.paper_type }}" form="suche-form">{% endif %}
+    {% comment %}Abwahlen (Issue #940) und „Nur Wortsuche“ gehen mit dem Formular mit, sonst kämen sie beim Filtern zurück{% endcomment %}
+    {% for v in params.ohne %}<input type="hidden" name="ohne" value="{{ v }}" form="suche-form">{% endfor %}
+    {% if not params.ort %}<input type="hidden" name="ort" value="aus" form="suche-form">{% endif %}
     <div class="2xl:grid 2xl:grid-cols-[minmax(0,1fr)_16rem] 2xl:gap-x-12 2xl:items-start">
     {% if tabs %}<div class="2xl:col-start-1">{% if suche_work %}<c-suche.reiter :tabs="tabs" dicht />{% else %}<c-suche.reiter :tabs="tabs" />{% endif %}</div>{% endif %}
     {% if not fallback or active_filters or place_url %}
@@ -56,6 +60,12 @@ man nach dem Filtern tief unten am Ende der neuen Liste. Der Anker hat erst ab 2
     {% if similar_spelling %}
     <p class="mt-4 text-[0.95rem] text-gray-800 dark:text-gray-200">Keine genauen Treffer für „{{ query }}“. Ergebnisse für ähnliche Schreibweisen:</p>
     {% endif %}
+    {% comment %}Aus der Eingabe erkannt (Issue #940): Gremium und Art filtern, Jahr und Stadtteil ordnen nur; jede Angabe einzeln abwählbar{% endcomment %}
+    {% if erkannt %}
+    <p class="mt-4 text-sm text-gray-700 dark:text-gray-300" data-testid="suche-erkannt">Aus Ihrer Eingabe erkannt:
+        {% for e in erkannt %}{{ e.label }} · <c-suche.textlink href="{{ e.url }}" hx-get="{{ e.url }}" hx-target="#suchergebnis" hx-swap="innerHTML show:#suche-anfang:top" hx-push-url="true" aria-label="{{ e.label }}: {{ e.aktion }}">{{ e.aktion }}</c-suche.textlink>{% if not forloop.last %}<span aria-hidden="true"> · </span>{% endif %}{% endfor %}
+    </p>
+    {% endif %}
     {% if fallback %}
     <div hx-get="{% url 'insight_core:insight:search_results' %}?q={{ query|urlencode }}" hx-trigger="load" hx-swap="outerHTML" class="py-6">
         <p class="text-gray-700 dark:text-gray-300">Die Volltextsuche ist gerade nicht erreichbar. <c-suche.textlink href="{% url 'insight_core:insight:search_results' %}?q={{ query|urlencode }}">Treffer in Titeln und Aktenzeichen anzeigen</c-suche.textlink></p>
@@ -76,7 +86,7 @@ man nach dem Filtern tief unten am Ende der neuen Liste. Der Anker hat erst ab 2
         {% else %}
         <h2 class="text-lg font-semibold text-gray-900 dark:text-white">Keine Treffer{% if query %} für „{{ query }}“{% endif %}</h2>
         {% if without_filters_url %}
-        <p class="mt-2 text-gray-700 dark:text-gray-300">Mit den gewählten Filtern gibt es nichts. <c-suche.textlink href="{{ without_filters_url }}" hx-get="{{ without_filters_url }}" hx-target="#suchergebnis" hx-push-url="true">Ohne Filter: {{ without_filters_count|default:"Treffer anzeigen" }}</c-suche.textlink></p>
+        <p class="mt-2 text-gray-700 dark:text-gray-300">Mit den {% if without_filters_erkannt %}erkannten{% else %}gewählten{% endif %} Filtern gibt es nichts. <c-suche.textlink href="{{ without_filters_url }}" hx-get="{{ without_filters_url }}" hx-target="#suchergebnis" hx-push-url="true">Ohne Filter: {{ without_filters_count|default:"Treffer anzeigen" }}</c-suche.textlink></p>
         {% elif suche_work %}
         <p class="mt-2 max-w-xl text-gray-700 dark:text-gray-300">Prüfen Sie die Schreibweise oder suchen Sie mit weniger Wörtern. Zusammengesetzte Wörter findet die Suche nur ganz („Feuerwehrbedarfsplan“, nicht „Feuerwehr“ allein).</p>
         {% else %}

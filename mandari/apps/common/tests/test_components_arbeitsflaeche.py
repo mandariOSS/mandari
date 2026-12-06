@@ -327,3 +327,106 @@ def test_beschriftung_eines_felds() -> None:
         "text-sm font-medium text-gray-800 dark:text-gray-200"
     )
     assert "<label" not in render('<c-form.beschriftung als="p">Vorschau</c-form.beschriftung>')
+
+
+class TestFelderInZeilen:
+    """Felder in Tabellenzeilen, Listen und Leisten (Ratchet #951 auf 0): Beschriftung nur für Bildschirmleser."""
+
+    def test_feld_mit_versteckter_beschriftung_und_angaben_am_eingabefeld(self) -> None:
+        html = render(
+            '<c-form.field name="token" id="tok" label="Token" label_versteckt minlength="64" maxlength="64" '
+            'pattern="[a-f0-9]*" spellcheck="false" mono dicht required title="Hinweis" />'
+        )
+        assert _klasse(_tag(html, "label")) == "sr-only"
+        feld = _tag(html, "input")
+        for angabe in ('minlength="64"', 'maxlength="64"', 'pattern="[a-f0-9]*"', 'spellcheck="false"', "required"):
+            assert angabe in feld, angabe
+        assert "font-mono" in _klasse(feld) and "h-9" in _klasse(feld)
+        # Weitere Attribute bleiben an der umgebenden Fläche
+        assert 'title="Hinweis"' in _tag(html, "div") and "title=" not in feld
+
+    def test_zahlenfeld_mit_gleich_breiten_ziffern(self) -> None:
+        feld = _tag(render('<c-form.field name="n" type="number" label="Zahl" dicht />'), "input")
+        assert "tabular-nums" in _klasse(feld)
+        assert "tabular-nums" not in render('<c-form.field name="n" type="number" label="Zahl" />')
+
+    def test_kuerzel_fuer_url(self) -> None:
+        """Namensfeld füllt das Kürzelfeld (frontend/js/form-behaviors.ts liest die Angaben am Eingabefeld)."""
+        name = _tag(render('<c-form.field name="name" id="name" label="Name" kuerzel_fuer="slug" dicht />'), "input")
+        assert 'data-slug-target="slug"' in name
+        kuerzel = _tag(render('<c-form.field name="slug" id="slug" label="Kurzname" kuerzel dicht />'), "input")
+        assert "data-slug-field" in kuerzel
+
+    def test_ohne_namen_nur_alpine_modell(self) -> None:
+        html = render('<c-form.field id="tag" label="Neuer Tag" label_versteckt modell="newTag" dicht />')
+        feld = _tag(html, "input")
+        assert "name=" not in feld and 'x-model="newTag"' in feld and 'id="tag"' in feld
+
+    def test_auswahl_mit_versteckter_beschriftung_ohne_namen(self) -> None:
+        html = render(
+            '<c-form.select id="ziel" label="Ziel" label_versteckt modell="ziel" help="Höchstens vier Ebenen." dicht>'
+            '<option value="">Oben</option></c-form.select>'
+        )
+        assert _klasse(_tag(html, "label")) == "sr-only"
+        auswahl = _tag(html, "select")
+        assert "name=" not in auswahl and 'aria-describedby="ziel-help"' in auswahl and 'x-model="ziel"' in auswahl
+
+    def test_suchfeld_mit_modell(self) -> None:
+        feld = _tag(render('<c-form.suche id="s" modell="q" label="Suchen" />'), "input")
+        # Nur im Browser filtern: ohne Namen, ein umgebendes Formular sendet den Wert nicht mit
+        assert 'x-model="q"' in feld and "name=" not in feld
+        ohne = _tag(render('<c-form.suche id="s" label="Suchen" />'), "input")
+        assert "x-model" not in ohne and 'name="q"' in ohne
+
+
+class TestNeueBausteine:
+    def test_farbwahl(self) -> None:
+        """c-form.farbe ersetzt zwei Nachbauten: colorPicker, Hex-Feld als Ziel der Beschriftung, Wert ohne Skript."""
+        html = render(
+            '<c-form.farbe name="primary_color" id="org-farbe" label="Primärfarbe" farbe="#123456" vorgabe="#6366f1" '
+            'hilfe="Kennfarbe" />'
+        )
+        assert 'x-data="colorPicker" data-color="#123456" data-fallback-color="#6366f1"' in html
+        assert 'for="org-farbe"' in _tag(html, "label")
+        hex_feld = re.search(r'<input type="text" id="org-farbe"[^>]*>', html)
+        assert hex_feld and 'aria-describedby="org-farbe-hilfe"' in hex_feld.group(0)
+        assert 'placeholder="6366f1"' in hex_feld.group(0)
+        assert '<input type="hidden" name="primary_color" value="#123456" :value="color">' in html
+        assert 'aria-label="Primärfarbe wählen"' in html
+        # Standard: Name color, Beschriftung Farbe, Vorgabe grau
+        einfach = render('<c-form.farbe id="f" farbe="#6b7280" />')
+        assert 'name="color"' in einfach and ">Farbe</label>" in einfach and 'placeholder="6b7280"' in einfach
+
+    def test_kopierfeld(self) -> None:
+        html = render('<c-form.kopierfeld id="url" label="Adresse" wert="https://a.example/?x=1&y=2" class="mt-2" />')
+        feld = _tag(html, "input")
+        assert "readonly" in feld and 'data-action="select"' in feld and 'id="url"' in feld
+        assert 'value="https://a.example/?x=1&amp;y=2"' in feld
+        assert "font-mono" in _klasse(feld) and "bg-band-grau" in _klasse(feld)
+        assert _tag(html, "div") == '<div class="mt-2" >'
+        versteckt = render('<c-form.kopierfeld id="pw" label="Passwort" label_versteckt wert="geheim" />')
+        assert _klasse(_tag(versteckt, "label")) == "sr-only"
+
+    def test_einmalcode(self) -> None:
+        feld = _tag(render('<c-form.code id="code" label="Code aus der App" />'), "input")
+        for angabe in (
+            'name="code"',
+            "required",
+            'pattern="[0-9]{6}"',
+            'maxlength="6"',
+            'inputmode="numeric"',
+            'autocomplete="one-time-code"',
+        ):
+            assert angabe in feld, angabe
+
+    def test_menue_und_papier(self) -> None:
+        menue = _tag(
+            render('<c-rahmen.menue id="m" x-show="offen" x-cloak role="menu" class="w-56">Eintrag</c-rahmen.menue>'),
+            "div",
+        )
+        assert 'x-show="offen"' in menue and 'role="menu"' in menue and 'id="m"' in menue
+        assert "fixed z-50" in menue and "bg-band-hell" in menue and "w-56" in menue
+        papier = _tag(render('<c-rahmen.papier id="vorschau" aria-live="polite">…</c-rahmen.papier>'), "div")
+        # Druckvorschau: auch im dunklen Erscheinungsbild weiß mit dunkler Schrift
+        assert "bg-white" in papier and "text-gray-900" in papier and "dark:bg" not in papier
+        assert 'aria-live="polite"' in papier

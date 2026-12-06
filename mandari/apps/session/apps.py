@@ -20,6 +20,12 @@ class SessionConfig(AppConfig):
         with contextlib.suppress(ImportError):
             from . import signals  # noqa: F401
 
+        # Rückmeldung an die einreichende Fraktion (Issues #316, #1590): Jede Änderung, die den Stand eines eingereichten
+        # Antrags betreffen kann, meldet Session als Hinweis an Work (``hub.hinweise``), wie bisher immer angemeldet
+        from . import rueckmeldung_hinweise
+
+        rueckmeldung_hinweise.register()
+
         # Körperschaften (Issue #756): Nach jedem migrate Gremien und Vorlagen ohne Körperschaft zuordnen –
         # Nachzügler eines älteren Images (Containerwechsel, Rückfall). Idempotent.
         from django.db.models.signals import post_migrate

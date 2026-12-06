@@ -19,8 +19,7 @@ Anlegen (Passwort einmal sichtbar) und Entfernen. Kontext: KalenderAbgleichView 
     {% if neues_passwort %}
     <div class="border-l-4 border-green-600 bg-green-50 dark:bg-green-950/40 px-4 py-3 text-sm text-gray-900 dark:text-white" role="status" data-testid="caldav-passwort">
         <p class="font-medium">Zugang „{{ neuer_name }}“ angelegt. Tragen Sie dieses Passwort jetzt im Kalenderprogramm ein; es erscheint nur dieses eine Mal.</p>
-        <label for="caldav-passwort" class="sr-only">Passwort</label>
-        <input id="caldav-passwort" type="text" readonly value="{{ neues_passwort }}" class="mt-2 w-full h-9 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 font-mono text-[0.8125rem]">
+        <c-form.kopierfeld id="caldav-passwort" label="Passwort" label_versteckt wert="{{ neues_passwort }}" class="mt-2" />
     </div>
     {% endif %}
 

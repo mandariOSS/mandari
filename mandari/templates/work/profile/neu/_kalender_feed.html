@@ -9,9 +9,7 @@ verweist hierher (#profil-kalender).
     <c-rahmen.satz eng>Ihre internen Sitzungen und Termine aus allen Organisationen und die Sitzungen Ihrer zugeordneten Gremien im eigenen Kalender, etwa bei Google, Apple oder Outlook. Übertragen werden nur Titel, Zeit und Ort.</c-rahmen.satz>
     {% if calendar_feed_url %}
     <div class="mt-3">
-        <label for="profil-feed-url" class="block text-sm font-medium text-gray-800 dark:text-gray-200 mb-1">Ihre persönliche Adresse</label>
-        <input id="profil-feed-url" type="text" readonly value="{{ calendar_feed_url }}" data-action="select"
-               class="w-full h-9 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-grau font-mono text-[0.8125rem] text-gray-800 dark:text-gray-200">
+        <c-form.kopierfeld id="profil-feed-url" label="Ihre persönliche Adresse" wert="{{ calendar_feed_url }}" />
         <p class="mt-1 text-[0.8125rem] font-medium text-gray-900 dark:text-white">Kopieren Sie die Adresse jetzt in Ihren Kalender. Sie erscheint aus Sicherheitsgründen nur dieses eine Mal.</p>
     </div>
     {% elif calendar_feed %}

@@ -47,14 +47,12 @@ der bisherigen Liste hatte keinen Auslöser und fehlt hier; geteilt wird im Edit
         <div x-show="selectedIds.length > 0" x-cloak role="region" aria-label="Auswahl verschieben"
              class="mt-4 flex flex-wrap items-center gap-3 rounded-md bg-band-grau px-3 py-2 text-sm">
             <span class="font-medium text-gray-900 dark:text-white" x-text="selectedIds.length + ' ausgewählt'"></span>
-            <label for="auswahl-ziel" class="text-gray-700 dark:text-gray-300">Verschieben nach</label>
-            <select id="auswahl-ziel" x-model="bulkTargetFolder"
-                    class="min-h-8 max-w-[16rem] rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 pl-2 pr-7 text-sm text-gray-900 dark:text-white">
+            <c-form.select id="auswahl-ziel" label="Verschieben nach" modell="bulkTargetFolder" dicht zeile>
                 <option value="">Alle Dokumente (oberste Ebene)</option>
                 {% for entry in folder_entries %}{% if not entry.folder.sworn_in_only %}
                 <option value="{{ entry.folder.id }}">{% for _ in ''|center:entry.depth %}{% if not forloop.first %}—&nbsp;{% endif %}{% endfor %}{{ entry.folder.name }}</option>
                 {% endif %}{% endfor %}
-            </select>
+            </c-form.select>
             <c-ui.button size="sm" @click="moveDocuments(selectedIds, bulkTargetFolder)">Verschieben</c-ui.button>
             <button type="button" @click="selectedIds = []" class="sm:ml-auto text-gray-700 dark:text-gray-300 hover:underline underline-offset-4">Auswahl aufheben</button>
         </div>

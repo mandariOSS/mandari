@@ -82,8 +82,8 @@
             {% if format_info %}{% include "session/meetings/_format_panel.html" %}{% endif %}
         </div>
 
-        <!-- Agenda -->
-        <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
+        <!-- Agenda; Umsortieren per Ziehen über frontend/js/tagesordnung-sortieren.ts (#172) -->
+        <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden"{% if agenda_can_edit %} data-tagesordnung-reihenfolge="{% url 'session:agenda_reorder' tenant_slug=tenant_slug meeting_id=meeting.id %}"{% endif %}>
             <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
                 <h2 class="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
                     <i data-lucide="list-ordered" class="w-5 h-5 text-blue-500"></i>
@@ -137,48 +137,6 @@
             {% endif %}
         </div>
 
-        {% if agenda_can_edit %}
-        <script nonce="{{ csp_nonce }}">
-        // Drag-and-drop-Umsortierung der Tagesordnung (HTML5 DnD, je Teil)
-        (function () {
-            var dragged = null;
-            document.querySelectorAll('[data-agenda-section]').forEach(function (list) {
-                list.addEventListener('dragstart', function (e) {
-                    var row = e.target.closest('[data-agenda-item]');
-                    if (!row) return;
-                    dragged = row;
-                    e.dataTransfer.effectAllowed = 'move';
-                });
-                list.addEventListener('dragover', function (e) {
-                    var row = e.target.closest('[data-agenda-item]');
-                    if (!row || !dragged || row === dragged || row.parentElement !== dragged.parentElement) return;
-                    e.preventDefault();
-                    var rect = row.getBoundingClientRect();
-                    var after = (e.clientY - rect.top) > rect.height / 2;
-                    row.parentElement.insertBefore(dragged, after ? row.nextSibling : row);
-                });
-                list.addEventListener('drop', function (e) { e.preventDefault(); submitOrder(); });
-                list.addEventListener('dragend', function () { dragged = null; });
-            });
-            function submitOrder() {
-                var ids = [];
-                document.querySelectorAll('#agenda-list-public [data-agenda-item], #agenda-list-nonpublic [data-agenda-item]')
-                    .forEach(function (row) { ids.push(row.getAttribute('data-agenda-item')); });
-                var body = new URLSearchParams();
-                body.append('order', ids.join(','));
-                fetch("{% url 'session:agenda_reorder' tenant_slug=tenant_slug meeting_id=meeting.id %}", {
-                    method: 'POST',
-                    headers: {
-                        'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value,
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'Content-Type': 'application/x-www-form-urlencoded'
-                    },
-                    body: body.toString()
-                }).then(function () { window.location.reload(); });
-            }
-        })();
-        </script>
-        {% endif %}
 
         <!-- Anwesenheit (Issues #30, #139) -->
         {% include "session/meetings/_attendance.html" %}

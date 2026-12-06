@@ -4,8 +4,8 @@ Rückmeldung der Verwaltung an die Fraktion (Issue #316, Fortsetzung von #40).
 
 Passiert in Session etwas am eingereichten Antrag (Eingang, Umwandlung in eine Vorlage, Beratung
 terminiert, Ergebnis, Beschluss), meldet ein Signal die Antrags-ID. Nach dem Commit der
-Session-Transaktion baut :func:`sync_application` den öffentlich zulässigen Rückmeldestand
-(:mod:`apps.session.services.application_feedback`) und
+Session-Transaktion holt :func:`sync_application` den öffentlich zulässigen Rückmeldestand, den Session baut
+(Abfrage ``session.application.feedback``, Form der Session-API v1, Typen in :mod:`hub.contracts.rueckmeldestand`), und
 
 1. setzt den Work-Status über die definierten Übergänge (``Motion.advance_to``) – aber nur, wenn sich
    der von der Verwaltung abgeleitete Stand geändert hat,
@@ -34,18 +34,17 @@ from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 
 from django.db import transaction
-from django.db.models import Case, CharField, F, OuterRef, Q, QuerySet, Subquery, Value, When
+from django.db.models import Q, QuerySet
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
-from apps.session.services import application_feedback
-from apps.session.services.application_feedback import Decision, Feedback, Station
+from hub.contracts.rueckmeldestand import Decision, Feedback, Station
 
+from . import verwaltung_lokal
 from .models import Motion, MotionAdministrationEvent, RemoteSubmission, StatusTransitionError
 
 if TYPE_CHECKING:
-    from apps.session.models import SessionApplication
     from apps.tenants.models import Membership
 
 logger = logging.getLogger(__name__)
@@ -81,10 +80,9 @@ def feedback_for(motion: Motion) -> Feedback | None:
             return None
         remote = remote_submission_for(motion)
         return feedback_from_dict(remote.feedback) if remote is not None and remote.feedback else None
-    application = motion.session_application
-    if application is None or application.submitting_organization_id != motion.organization_id:
-        return None
-    return application_feedback.build(application)
+    # Nur Anträge, die die Organisation des Dokuments eingereicht hat (prüft Session, Issue #1590)
+    data = verwaltung_lokal.rueckmeldestand(motion.session_application_id, motion.organization_id)
+    return feedback_from_dict(data) if data is not None else None
 
 
 def remote_submission_for(motion: Motion) -> RemoteSubmission | None:
@@ -114,14 +112,14 @@ def remote_feedback_clean(data: Any) -> dict[str, Any]:
         "id": _text(data.get("id"), 36),
         "tenant_name": _text(data.get("tenant_name"), 255),
         "reference": _text(data.get("reference"), 100),
-        "status": _text(data.get("status"), 40),
+        "status": _text(data.get("status"), 50),
         "status_label": _text(data.get("status_label"), 100),
         "submitted_at": _zeit_text(data.get("submitted_at")),
         "received_at": _zeit_text(data.get("received_at")),
         "paper": {
             "converted": paper.get("converted") is True,
             "public": paper.get("public") is True,
-            "reference": _text(paper.get("reference"), 50) or None,
+            "reference": _text(paper.get("reference"), 100) or None,
             "reference_label": _text(paper.get("reference_label"), 50),
         },
         "stations": stations[:100],
@@ -139,11 +137,11 @@ def _station_clean(item: dict[str, Any]) -> dict[str, Any]:
         "order": order,
         "public": True,
         "meeting": _kennung(item.get("meeting")) or None,
-        "organization": _text(item.get("organization"), 200),
+        "organization": _text(item.get("organization"), 500),
         "role": _text(item.get("role"), 40),
         "role_label": _text(item.get("role_label"), 100),
         "decisive": item.get("decisive") is True,
-        "meeting_name": _text(item.get("meeting_name"), 300) or None,
+        "meeting_name": _text(item.get("meeting_name"), 500) or None,
         "start": _zeit_text(item.get("start")),
         "cancelled": item.get("cancelled") is True,
         "agenda_number": _text(item.get("agenda_number"), 20) or None,
@@ -162,7 +160,7 @@ def _decision_clean(item: dict[str, Any]) -> dict[str, Any] | None:
         "station": _kennung(item.get("station")),
         "result": result,
         "result_label": _text(item.get("result_label"), 100),
-        "organization": _text(item.get("organization"), 200),
+        "organization": _text(item.get("organization"), 500),
         "decided_on": _text(item.get("decided_on"), 10) if _date(item.get("decided_on")) else None,
         "resolution_number": _text(item.get("resolution_number"), 50) or None,
     }
@@ -271,33 +269,22 @@ def _date(value: Any) -> date | None:
         return None
 
 
-def with_administration_reference(queryset: QuerySet[Motion]) -> QuerySet[Motion]:
+def fill_references(motions: Any, organization: Any) -> None:
     """
-    Drucksachennummer für Listen als ``administration_reference`` annotieren (eine Unterabfrage).
-
-    Dieselbe Regel wie :func:`feedback_for`: erste Vorlage des Antrags, Nummer nur wenn veröffentlicht,
-    und nur für Anträge der eigenen Organisation.
+    Drucksachennummer der Verwaltung an Dokumenten einer Liste als ``administration_reference`` setzen (Issue #316):
+    dieselbe Regel wie :func:`feedback_for` (erste Vorlage des Antrags, Nummer nur wenn veröffentlicht, nur für Anträge
+    der eigenen Organisation). In derselben Installation fragt eine Abfrage für die ganze Liste
+    (``session.application.paper_references``), sonst kommt die Nummer aus dem abgerufenen Stand
+    (:func:`fill_remote_references`). Ohne Vorlage bleibt der Wert ``None``.
     """
-    from apps.session.models import SessionPaper
-    from apps.session.oparl_publication import UNVEROEFFENTLICHT
-
-    published_reference = Case(
-        When(Q(is_public=True) & ~Q(status__in=UNVEROEFFENTLICHT), then=F("reference")),
-        default=Value(""),
-        output_field=CharField(),
-    )
-    first_paper = (
-        SessionPaper.objects.filter(
-            source_application=OuterRef("session_application"),
-            source_application__submitting_organization=OuterRef("organization"),
-            tenant=OuterRef("session_application__tenant"),
+    motions = list(motions)
+    lokal = [motion.session_application_id for motion in motions if motion.session_application_id]
+    nummern = verwaltung_lokal.drucksachennummern(organization.pk, lokal) if lokal else {}
+    for motion in motions:
+        motion.administration_reference = (
+            nummern.get(str(motion.session_application_id)) if motion.session_application_id else None
         )
-        .order_by("created_at")
-        .annotate(published_reference=published_reference)
-        .values("published_reference")[:1]
-    )
-    # Andere Installation (Issue #542): Nummer aus dem zuletzt abgerufenen Stand, nur bei veröffentlichter Vorlage
-    return queryset.annotate(administration_reference=Subquery(first_paper, output_field=CharField()))
+    fill_remote_references(motions, organization)
 
 
 def fill_remote_references(motions: Any, organization: Any) -> None:
@@ -360,24 +347,18 @@ def sync_application(application_id: Any) -> list[Event]:
     Returns:
         Die neu gemeldeten Ereignisse (für Tests und Protokoll).
     """
-    from apps.session.models import SessionApplication
-
-    application = SessionApplication.objects.select_related("tenant").filter(pk=application_id).first()
-    if application is None:
-        return []
     motion = (
         Motion.objects.select_related("organization", "author__user", "responsible__user")
-        .filter(session_application=application)
+        .filter(session_application_id=application_id)
         .first()
     )
     if motion is None:
         return []
-    if application.submitting_organization_id != motion.organization_id:
-        # Verknüpfung passt nicht mehr zur einreichenden Organisation: nichts preisgeben
-        logger.warning("Rückmeldung verworfen: Antrag %s gehört nicht zur Organisation des Dokuments", application.pk)
+    # Den Stand baut Session als Eigentümer; einen Antrag einer anderen Organisation gibt sie nicht heraus (protokolliert)
+    data = verwaltung_lokal.rueckmeldestand(application_id, motion.organization_id, protokollieren=True)
+    if data is None:
         return []
-
-    feedback = application_feedback.build(application)
+    feedback = feedback_from_dict(data)
     with transaction.atomic():
         locked = Motion.objects.select_for_update().get(pk=motion.pk)
         _apply_status(locked, feedback)
@@ -746,9 +727,9 @@ def _notify(motion: Motion, title: str, message: str) -> None:
 # =============================================================================
 
 
-def record_submission(motion: Motion, application: SessionApplication) -> None:
+def record_submission(motion: Motion, application_id: Any) -> None:
     """Einreichung als erstes Ereignis festhalten (danach meldet die Rückmeldung jede Änderung)."""
-    record_submission_key(motion, application.pk)
+    record_submission_key(motion, application_id)
 
 
 def record_submission_key(motion: Motion, application_id: Any) -> None:

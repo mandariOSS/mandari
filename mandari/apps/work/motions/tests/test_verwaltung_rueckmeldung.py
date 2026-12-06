@@ -735,3 +735,27 @@ def test_rueckmeldung_nur_bei_passender_einreichender_organisation(
     assert motion.status == "submitted"
     assert administration_feedback.feedback_for(motion) is None
     assert not notifications(author)
+
+
+def test_dokumentliste_zeigt_drucksachennummer_erst_nach_freigabe(
+    motion: Motion, author: Any, commit: Commit, client_for: Any
+) -> None:
+    """Die Liste fragt Session einmal für die Seite (``session.application.paper_references``, Issue #1590)."""
+    from apps.session.services.application_service import convert_to_paper
+
+    application = submit(motion, author, commit)
+    with commit():
+        paper, _created = convert_to_paper(application)
+    SessionPaper.objects.filter(pk=paper.pk).update(reference="V/2026/0815")
+
+    def nummer() -> Any:
+        dokumente = [Motion.objects.get(pk=motion.pk)]
+        administration_feedback.fill_references(dokumente, motion.organization)
+        return cast(Any, dokumente[0]).administration_reference
+
+    assert nummer() == "", "im Entwurf noch keine Nummer"
+    paper.refresh_from_db()
+    release(paper, commit)
+    assert nummer() == "V/2026/0815"
+    html = client_for(author.user).get(f"/work/{motion.organization.slug}/documents/").content.decode()
+    assert "V/2026/0815" in html

@@ -6,10 +6,15 @@ mandari Work liest Daten des Sitzungsdienstes nur über diese Abfragen und schre
 importiert weder Modelle noch Dienste von Session (Vertrag „Fachmodule kennen sich nicht“). Ergebnisse sind JSON-Werte
 wie über die Schnittstelle, Zeitpunkte in ISO 8601.
 
-**Verbindung einer Fraktion** – ``session.api_token.status``: Stand des Einreichungs-Tokens mit dem Hash ``token_hash``
-beim Mandanten (so speichert Work seine Verbindung zur Verwaltung): gültig, darf einreichen, Präfix, dazu Name des
-Mandanten und ob er aktiv ist. Ein Token, das es beim Mandanten nicht (mehr) gibt, ergibt 404. Ein Auslöser ist nicht
-nötig: Den Hash kennt nur, wer das Token hatte, und die Antwort nennt nichts, was über das Token hinausgeht.
+**Verbindung einer Fraktion** – ein Auslöser ist nicht nötig: Den Hash kennt nur, wer das Token hatte, und die
+Antwort nennt nichts, was über das Token und den Namen der Verwaltung hinausgeht.
+
+- ``session.api_token.status``: Stand des Einreichungs-Tokens mit dem Hash ``token_hash`` beim Mandanten (so speichert
+  Work seine Verbindung zur Verwaltung): Name des Mandanten und ob er aktiv ist, dazu ``token`` mit gültig, darf
+  einreichen und Präfix, oder ``null``, wenn es das Token beim Mandanten nicht (mehr) gibt. Ein unbekannter Mandant
+  ergibt 404.
+- ``session.api_token.lookup``: dasselbe für einen Hash in allen Mandanten, ohne Mandant (Work verbindet eine
+  Organisation mit dem Token, das die Verwaltung ausgestellt hat). Ein unbekanntes Token ergibt 404.
 
 **Ladungen im Portal** (Issue #225): Auslöser ist die angemeldete Person (``user:<id>``). Ihre Person im Sitzungsdienst
 ermittelt ``portal_link_service.person_for_user_in_tenant`` mit denselben Bedingungen wie für die Befehle
@@ -28,31 +33,71 @@ aktive Person des Mandanten mit dieser Adresse.
   Regel wie beim Versand); eine Nachladung enthält nur die Nachtrags-TOPs.
 - ``session.person.names``: Namen von Personen des Mandanten in der Reihenfolge der Kennungen (``ids``), etwa der
   benachrichtigten Stellvertretungen aus der Quittung von ``attendance.respond``; nur für eine zugeordnete Person.
+
+**Einreichung und Rückmeldung** (Issues #316, #540, #584): Work fragt für eine seiner Organisationen
+(``organization``) und nur nach dem, was diese Organisation selbst eingereicht hat; die Rückmeldung ist für sie bestimmt
+und enthält nur, was sie auch öffentlich sehen dürfte (``application_feedback``). Ob die angemeldete Person die
+Organisation vertreten darf, prüft Work vor der Abfrage mit seinen Rechten.
+
+- ``session.application.feedback``: Rückmeldestand des Antrags ``application`` in der Form der Session-API v1
+  (``Feedback.as_dict``). Unbekannt oder von einer anderen Organisation eingereicht: 404 (verrät nicht, ob es den
+  Antrag gibt).
+- ``session.application.paper_references``: veröffentlichte Drucksachennummer der ersten Vorlage je Antrag
+  (``applications``, höchstens 200) für Listen; leer, solange die Vorlage nicht veröffentlicht ist.
+- ``session.application.submission``: der Antrag ``application``, den der Auslöser für die Organisation beim Mandanten
+  eingereicht hat (Eingangsnummer, Verwaltung, auf Wunsch Zahl der Anhänge); sonst 404.
+- ``session.application.submitted_list``: die letzten 20 Einreichungen der Organisation in dieser Installation.
+- ``session.application.target_organizations``: Gremien des Mandanten, an die sich ein Antrag richten kann.
+- ``session.application.attachment_check``: warum Dateien (``files``: Name und Größe) nicht als Anhang angenommen
+  würden, je Datei ``null`` oder der Grund; dieselbe Regel wie beim Einreichen.
 """
 
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Final
+
+from django.db.models import F
 
 from hub.abfragen import Abfrage, Datei, abfrage_handler
 from hub.commands import CommandError
 from hub.commands.fachfunktion import person_aus
 
 from .commands import DELIVERED, INVITATION_UNKNOWN, NOT_THIS_PERSON, TENANT_UNKNOWN
-from .models import SessionAPIToken, SessionInvitationRecipient, SessionPerson, SessionTenant
-from .services import invitation_response_service, invitation_service
+from .models import (
+    SessionAPIToken,
+    SessionApplication,
+    SessionInvitationRecipient,
+    SessionPaper,
+    SessionPerson,
+    SessionTenant,
+)
+from .services import application_feedback, invitation_response_service, invitation_service
+from .services.application_service import ApplicationService, attachment_accepted
+from .visibility import SICHTBARKEITSFELD
 
 TOKEN_STATUS: Final = "session.api_token.status"
+TOKEN_LOOKUP: Final = "session.api_token.lookup"
 PORTAL_LIST: Final = "session.invitation.portal_list"
 PORTAL_RECIPIENT: Final = "session.invitation.portal_recipient"
 PORTAL_AGENDA: Final = "session.invitation.portal_agenda"
 PERSON_NAMES: Final = "session.person.names"
+APPLICATION_FEEDBACK: Final = "session.application.feedback"
+PAPER_REFERENCES: Final = "session.application.paper_references"
+SUBMITTED: Final = "session.application.submission"
+SUBMITTED_LIST: Final = "session.application.submitted_list"
+TARGET_ORGANIZATIONS: Final = "session.application.target_organizations"
+ATTACHMENT_CHECK: Final = "session.application.attachment_check"
 
 #: Feste Meldungen (nie mit Werten aus den Parametern)
 TOKEN_UNKNOWN: Final = "Dieses Token ist bei der Verwaltung nicht bekannt."
 INVALID: Final = "Die Angaben der Abfrage sind ungültig."
+APPLICATION_UNKNOWN: Final = "Dieser Antrag ist bei der Verwaltung nicht bekannt."
+#: So viele Anträge (Listen) und Dateien (Anhänge) höchstens je Abfrage, die letzten Einreichungen je Organisation
+MAX_APPLICATIONS: Final = 200
+MAX_FILES: Final = 200
+MAX_SUBMITTED: Final = 20
 #: So viele Namen höchstens je Abfrage (die Quittung nennt die benachrichtigten Stellvertretungen)
 MAX_NAMES: Final = 100
 _TOKEN_HASH_LENGTH: Final = 64
@@ -67,15 +112,38 @@ _TOKEN_HASH_LENGTH: Final = 64
 def token_status(abfrage: Abfrage) -> dict[str, Any]:
     """Stand eines Einreichungs-Tokens beim Mandanten (siehe Moduldokumentation)."""
     kennung = _mandant_kennung(abfrage)
+    token_hash = _token_hash(abfrage)
+    token = SessionAPIToken.objects.select_related("tenant").filter(token=token_hash, tenant_id=kennung).first()
+    if token is not None:
+        return {"tenant": _verwaltung(token.tenant), "token": _token(token)}
+    tenant = SessionTenant.objects.filter(pk=kennung).first()
+    if tenant is None:
+        raise CommandError.of(404, "mandant-unbekannt", TENANT_UNKNOWN)
+    return {"tenant": _verwaltung(tenant), "token": None}
+
+
+@abfrage_handler(TOKEN_LOOKUP)
+def token_lookup(abfrage: Abfrage) -> dict[str, Any]:
+    """Einreichungs-Token zu einem Hash in allen Mandanten, zum Verbinden (siehe Moduldokumentation)."""
+    token = SessionAPIToken.objects.select_related("tenant").filter(token=_token_hash(abfrage)).first()
+    if token is None:
+        raise CommandError.of(404, "nicht-gefunden", TOKEN_UNKNOWN)
+    return {"tenant": _verwaltung(token.tenant), "token": _token(token)}
+
+
+def _token_hash(abfrage: Abfrage) -> str:
     token_hash = abfrage.parameter.get("token_hash")
     if not isinstance(token_hash, str) or len(token_hash) != _TOKEN_HASH_LENGTH:
         raise CommandError.invalid(INVALID, {"token_hash": "fehlt oder hat nicht die Form eines Hashes"})
-    token = SessionAPIToken.objects.select_related("tenant").filter(token=token_hash, tenant_id=kennung).first()
-    if token is None:
-        raise CommandError.of(404, "nicht-gefunden", TOKEN_UNKNOWN)
-    tenant = token.tenant
+    return token_hash
+
+
+def _verwaltung(tenant: SessionTenant) -> dict[str, Any]:
+    return {"id": str(tenant.pk), "name": tenant.name, "active": bool(tenant.is_active)}
+
+
+def _token(token: SessionAPIToken) -> dict[str, Any]:
     return {
-        "tenant": {"id": str(tenant.pk), "name": tenant.name, "active": bool(tenant.is_active)},
         "valid": bool(token.is_valid()),
         "can_submit": bool(token.can_submit_applications),
         "prefix": token.token_prefix,
@@ -247,3 +315,151 @@ def _uuid(roh: Any) -> uuid.UUID | None:
 
 def _zeit(wert: datetime | None) -> str | None:
     return wert.isoformat() if wert is not None else None
+
+
+# =============================================================================
+# Einreichung und Rückmeldung (mandari Work, Issues #316, #540, #584)
+# =============================================================================
+
+
+@abfrage_handler(APPLICATION_FEEDBACK)
+def application_feedback_stand(abfrage: Abfrage) -> dict[str, Any]:
+    """Rückmeldestand eines Antrags für die einreichende Organisation (siehe Moduldokumentation)."""
+    application = _eingereicht(abfrage)
+    return {"feedback": _json(application_feedback.build(application).as_dict())}
+
+
+@abfrage_handler(PAPER_REFERENCES)
+def paper_references(abfrage: Abfrage) -> dict[str, Any]:
+    """Veröffentlichte Drucksachennummer der ersten Vorlage je Antrag der Organisation (Listen in Work)."""
+    organization = _organisation(abfrage)
+    kennungen = _kennungen(abfrage, "applications", MAX_APPLICATIONS)
+    papers = SessionPaper.objects.filter(
+        source_application_id__in=kennungen,
+        source_application__submitting_organization_id=organization,
+        tenant_id=F("source_application__tenant_id"),
+    )
+    # Nur die Felder der Regel: Sachverhalt und Beschlusstext sind verschlüsselt und werden hier nicht gebraucht
+    papers = papers.only(
+        "id", "source_application_id", "reference", SICHTBARKEITSFELD, "status", "created_at"
+    ).order_by("source_application_id", "created_at")
+    references: dict[str, str] = {}
+    for paper in papers:
+        # Nur die erste Vorlage je Antrag; ihre Nummer nur, wenn sie veröffentlicht ist (wie im Rückmeldestand)
+        references.setdefault(str(paper.source_application_id), application_feedback.published_reference(paper))
+    return {"references": references}
+
+
+@abfrage_handler(SUBMITTED)
+def submitted(abfrage: Abfrage) -> dict[str, Any]:
+    """Antrag, den der Auslöser für die Organisation bei diesem Mandanten eingereicht hat (Quittung festhalten)."""
+    kennung = _mandant_kennung(abfrage)
+    user = person_aus(abfrage.akteur)
+    application = _eingereicht(abfrage)
+    if user is None or application.tenant_id != kennung or application.submitted_by_user_id != user:
+        raise CommandError.of(404, "nicht-gefunden", APPLICATION_UNKNOWN)
+    daten: dict[str, Any] = {
+        "id": str(application.pk),
+        "reference": application.reference,
+        "tenant_name": application.tenant.name,
+    }
+    if abfrage.parameter.get("with_attachments") is True:
+        # Die automatisch erzeugte Antragsfassung (PDF) zählt nicht als Anhang
+        daten["attachments"] = application.files.exclude(is_application_pdf=True).count()
+    return daten
+
+
+@abfrage_handler(SUBMITTED_LIST)
+def submitted_list(abfrage: Abfrage) -> dict[str, Any]:
+    """Die letzten 20 Anträge, die die Organisation bei Verwaltungen dieser Installation eingereicht hat."""
+    applications = (
+        SessionApplication.objects.filter(submitting_organization_id=_organisation(abfrage))
+        .select_related("tenant")
+        .order_by("-submitted_at")[:MAX_SUBMITTED]
+    )
+    return {
+        "applications": [
+            {
+                "id": str(application.pk),
+                "title": application.title,
+                "reference": application.reference,
+                "tenant_name": application.tenant.name,
+                "submitted_at": _zeit(application.submitted_at),
+                "status_label": str(application.get_status_display()),
+            }
+            for application in applications
+        ]
+    }
+
+
+@abfrage_handler(TARGET_ORGANIZATIONS)
+def target_organizations(abfrage: Abfrage) -> dict[str, Any]:
+    """Gremien des Mandanten, an die ein Antrag gerichtet werden kann, alphabetisch."""
+    tenant = SessionTenant.objects.filter(pk=_mandant_kennung(abfrage)).first()
+    if tenant is None:
+        raise CommandError.of(404, "mandant-unbekannt", TENANT_UNKNOWN)
+    return {
+        "organizations": [
+            {"id": str(organization.pk), "name": organization.name}
+            for organization in ApplicationService.get_target_organizations(tenant)
+        ]
+    }
+
+
+@abfrage_handler(ATTACHMENT_CHECK)
+def attachment_check(abfrage: Abfrage) -> dict[str, Any]:
+    """Warum Dateien nicht als Antrags-Anhang angenommen würden (Dateityp, Größe), je Datei ``null`` oder Grund."""
+    files = abfrage.parameter.get("files")
+    if not isinstance(files, list) or len(files) > MAX_FILES:
+        raise CommandError.invalid(INVALID, {"files": f"fehlt oder mehr als {MAX_FILES} Dateien"})
+    reasons: list[str | None] = []
+    for item in files:
+        name = item.get("name") if isinstance(item, dict) else None
+        size = item.get("size") if isinstance(item, dict) else None
+        if not isinstance(name, str) or not isinstance(size, int) or isinstance(size, bool):
+            raise CommandError.invalid(INVALID, {"files": "je Datei name (Text) und size (Bytes)"})
+        reasons.append(attachment_accepted(name, size))
+    return {"reasons": reasons}
+
+
+def _organisation(abfrage: Abfrage) -> uuid.UUID:
+    """Kennung der Work-Organisation (``organization``), für die Work fragt; ungültig: 422."""
+    kennung = _uuid(abfrage.parameter.get("organization"))
+    if kennung is None:
+        raise CommandError.invalid(INVALID, {"organization": "fehlt oder ist keine Kennung"})
+    return kennung
+
+
+def _eingereicht(abfrage: Abfrage) -> SessionApplication:
+    """
+    Der Antrag ``application``, wenn ihn die Organisation ``organization`` eingereicht hat (eine Abfrage). Unbekannt
+    oder von einer anderen Organisation eingereicht: 404 mit demselben Text (``hub.abfragen``: was der Fragende nicht
+    sehen darf, gibt es für ihn nicht).
+    """
+    organization = _organisation(abfrage)
+    kennung = _uuid(abfrage.parameter.get("application"))
+    application = (
+        SessionApplication.objects.select_related("tenant").filter(pk=kennung).first() if kennung is not None else None
+    )
+    if application is None or application.submitting_organization_id != organization:
+        raise CommandError.of(404, "nicht-gefunden", APPLICATION_UNKNOWN)
+    return application
+
+
+def _kennungen(abfrage: Abfrage, name: str, hoechstens: int) -> list[uuid.UUID]:
+    roh = abfrage.parameter.get(name)
+    kennungen = [_uuid(wert) for wert in roh] if isinstance(roh, list) and len(roh) <= hoechstens else None
+    if kennungen is None or None in kennungen:
+        raise CommandError.invalid(INVALID, {name: f"Liste von höchstens {hoechstens} Kennungen"})
+    return [kennung for kennung in kennungen if kennung is not None]
+
+
+def _json(wert: Any) -> Any:
+    """Zeitpunkte und Tage als ISO 8601 (Form der Session-API v1), sonst unverändert."""
+    if isinstance(wert, dict):
+        return {str(schluessel): _json(inhalt) for schluessel, inhalt in wert.items()}
+    if isinstance(wert, list | tuple):
+        return [_json(inhalt) for inhalt in wert]
+    if isinstance(wert, date):
+        return wert.isoformat()
+    return wert

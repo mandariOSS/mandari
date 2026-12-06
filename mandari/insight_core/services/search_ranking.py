@@ -18,6 +18,10 @@ Such-Analyzers):
 * **Aktualität** als ``function_score``: Faktor zwischen 1 und ``1 + Gewicht``, nur für Dokumente mit
   Datum (``exists``-Filter), sonst gälte ein fehlendes Datum als neu.
 * **Unschärfe** nur als Rückfall (``fuzzy_query``), wenn die genaue Suche kaum etwas findet.
+* **Komposita** (Issue #940) aus der mitgelieferten Liste ``insight_search.komposita``, nur zur Suchzeit: Getrennt
+  Eingegebenes findet auch das Kompositum („Rad weg“ → „Radweg“), ein Kompositum auch Wörter, die mit ihm beginnen
+  („Radwegenetz“), Titel mit beiden Teilen („Schutz vor Lärm“ für „Lärmschutz“) und Gleichbedeutungen („Fahrradweg“).
+  Jede dieser Lesarten zählt weniger als die Eingabe selbst; Index und Analyzer bleiben unverändert (#527).
 """
 
 from __future__ import annotations
@@ -25,6 +29,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from typing import Any, Final
+
+from insight_search import komposita
 
 #: Grundwörter von Straßennamen; als eigenes Wort nach einem Namensteil optional
 STREET_SUFFIXES: Final = (
@@ -59,22 +65,35 @@ CURATED_SYNONYMS: Final[dict[str, tuple[str, ...]]] = {
     "ogs": ("offene ganztagsschule",),
 }
 SYNONYM_BOOST: Final = 0.3
+#: Getrennt eingegebenes Kompositum zusammengeschrieben („Rad weg“ → „radweg“): fast so viel wie die Eingabe
+KOMPOSITUM_BOOST: Final = 0.8
+#: Wörter, die mit dem Kompositum beginnen („Radwegenetz“ für „Radweg“)
+PRAEFIX_BOOST: Final = 0.5
+#: Titel, die beide Teile nennen („Schutz vor Lärm“ für „Lärmschutz“)
+TITEL_TEILE_BOOST: Final = 0.3
+#: Gleichbedeutungen aus der Komposita-Liste („Fahrradweg“ für „Radweg“)
+GLEICH_BOOST: Final = 0.3
+#: Höchstens so viele Wörter je Wortanfang (``phrase_prefix``)
+PRAEFIX_ERWEITERUNGEN: Final = 50
 PHRASE_BOOST: Final = 2.0
 REFERENCE_BOOST: Final = 10.0
 SUFFIX_BOOST: Final = 0.5
 
-#: Felder je Index, getrennt nach Analyzer. ``titel``/``text`` sind ``german_custom``-Felder für den
-#: Phrasenbonus. Keyword-Felder (``paper_type``, ``organization_type``) stehen nicht in ``cross_fields``.
+#: Felder je Index, getrennt nach Analyzer. ``phrase`` sind ``german_custom``-Felder für den Phrasenbonus, ``titel``
+#: die Titel (Teile eines Kompositums). Keyword-Felder (``paper_type``, ``organization_type``) stehen nicht in
+#: ``cross_fields``.
 FIELDS: Final[dict[str, dict[str, tuple[str, ...]]]] = {
     "papers": {
         "german": ("name^3", "file_contents_preview", "organization_names"),
         "standard": ("reference^2", "file_names"),
         "phrase": ("name^2", "file_contents_preview"),
+        "titel": ("name",),
     },
     "meetings": {
         "german": ("name^3", "organization_names^2"),
         "standard": ("location_name",),
         "phrase": ("name",),
+        "titel": ("name",),
     },
     "persons": {
         "german": ("name^3",),
@@ -90,6 +109,7 @@ FIELDS: Final[dict[str, dict[str, tuple[str, ...]]]] = {
         "german": ("name^2", "text_content", "paper_name^2", "organization_names"),
         "standard": ("file_name", "paper_reference"),
         "phrase": ("name^2", "paper_name^2", "text_content"),
+        "titel": ("name", "paper_name"),
     },
 }
 #: Datumsfeld je Index für Aktualität, Sortierung „Neueste“ und Zeitraum
@@ -108,11 +128,17 @@ _REFERENCE = re.compile(r"^(?=.*\d)[\w.\-]{1,15}(?:/[\w.\-]{1,15}){1,3}$")
 
 @dataclass(frozen=True)
 class Alternative:
-    """Eine Lesart der Anfrage: Wörter (alle Pflicht) plus optional eine Pflichtphrase, mit Gewicht."""
+    """Eine Lesart der Anfrage: Wörter (alle Pflicht) plus optional Pflichtphrase, Wortanfang und Titelwörter.
+
+    ``prefix`` ist ein Wortanfang, mit dem ein Wort beginnen muss („radweg“ für „Radwegenetz“), ``titel`` sind Wörter,
+    die alle im Titel stehen müssen (Teile eines Kompositums).
+    """
 
     text: str
     phrase: str = ""
     boost: float = 1.0
+    prefix: str = ""
+    titel: str = ""
 
 
 @dataclass
@@ -207,7 +233,67 @@ def parse(query: str) -> ParsedQuery:
                 return parsed
             replaced = [*core[:position], synonym, *core[position + 1 :]]
             parsed.alternatives.append(Alternative(" ".join(replaced), boost=SYNONYM_BOOST))
+    _compound_alternatives(parsed, core, text.split())
     return parsed
+
+
+def _add(parsed: ParsedQuery, alternative: Alternative) -> None:
+    """Lesart anfügen, ohne Doppelte (die höhere Gewichtung gilt) und höchstens ``MAX_ALTERNATIVES``."""
+    key = (alternative.text, alternative.phrase, alternative.prefix, alternative.titel)
+    for position, vorhanden in enumerate(parsed.alternatives):
+        if (vorhanden.text, vorhanden.phrase, vorhanden.prefix, vorhanden.titel) == key:
+            if alternative.boost > vorhanden.boost:
+                parsed.alternatives[position] = alternative
+            return
+    if len(parsed.alternatives) < MAX_ALTERNATIVES:
+        parsed.alternatives.append(alternative)
+
+
+def _compound_alternatives(parsed: ParsedQuery, core: list[str], tokens: list[str]) -> None:
+    """Lesarten aus der Komposita-Liste (``insight_search.komposita``), alle mit geringerem Gewicht als die Eingabe.
+
+    * Wort der Liste („radweg“, auch „Radwege“): Wörter, die mit ihm beginnen, Titel mit allen Teilen und
+      Gleichbedeutungen (über ``core``, die Wörter ohne freistehende Grundwörter).
+    * Getrennt oder mit Bindestrich eingegeben („rad weg“, „rad-weg“, „haushalts satzung“): das Kompositum und
+      Wörter, die mit ihm beginnen. Über alle Wörter (``tokens``), weil die Straßenregel „weg“ in „Rad weg“ sonst als
+      Grundwort beiseitelegt.
+    """
+    gleich = komposita.gleichbedeutungen()
+
+    def lesarten(vorher: list[str], kompositum: komposita.Kompositum | None, nachher: list[str], wort: str) -> None:
+        rest = " ".join([*vorher, *nachher])
+        if kompositum is not None and komposita.mit_praefix(kompositum):
+            _add(parsed, Alternative(rest, prefix=kompositum.wort, boost=PRAEFIX_BOOST))
+        if kompositum is not None and komposita.mit_titelteilen(kompositum):
+            _add(parsed, Alternative(rest, titel=" ".join(kompositum.teile), boost=TITEL_TEILE_BOOST))
+        schluessel = komposita.falte(kompositum.wort if kompositum is not None else wort)
+        for ersatz in gleich.get(schluessel, ()):
+            if " " in ersatz:
+                _add(parsed, Alternative(rest, phrase=ersatz, boost=GLEICH_BOOST))
+            else:
+                _add(parsed, Alternative(" ".join([*vorher, ersatz, *nachher]), boost=GLEICH_BOOST))
+
+    def zusammen(vorher: list[str], kompositum: komposita.Kompositum, nachher: list[str]) -> None:
+        """Getrennt Eingegebenes zusammengeschrieben; freistehende Grundwörter bleiben wie in ``core`` optional."""
+        vorher = [w for w in vorher if w not in STREET_SUFFIXES]
+        nachher = [w for w in nachher if w not in STREET_SUFFIXES]
+        _add(parsed, Alternative(" ".join([*vorher, kompositum.wort, *nachher]), boost=KOMPOSITUM_BOOST))
+        lesarten(vorher, kompositum, nachher, kompositum.wort)
+
+    # Getrennt Eingegebenes zuerst: Die zusammengeschriebene Form wiegt am meisten und soll bei vielen Wörtern nicht
+    # an der Grenze ``MAX_ALTERNATIVES`` scheitern
+    for position, token in enumerate(tokens):
+        teile = [teil for teil in token.split("-") if teil]
+        getrennt = komposita.zu_teilen(teile) if len(teile) > 1 else None
+        if getrennt is not None:  # „rad-weg“
+            zusammen(tokens[:position], getrennt, tokens[position + 1 :])
+        elif position + 1 < len(tokens):
+            paar = komposita.zu_teilen([token, tokens[position + 1]])
+            if paar is not None:  # „rad weg“, „haushalts satzung“
+                zusammen(tokens[:position], paar, tokens[position + 2 :])
+
+    for position, token in enumerate(core):
+        lesarten(core[:position], komposita.zum_wort(token), core[position + 1 :], token)
 
 
 #: Felder, über die die Seltenheit des Namensteils gezählt wird (Vorgänge und Dateien, ``german_custom``)
@@ -237,8 +323,37 @@ def _fields(index_name: str, kind: str) -> list[str]:
 
 
 def _alternative_clause(alternative: Alternative, index_name: str) -> dict[str, Any] | None:
-    """Alle Wörter Pflicht (je Wort in irgendeinem Feld), getrennt nach Analyzer; optional Pflichtphrase."""
+    """Alle Wörter Pflicht (je Wort in irgendeinem Feld), getrennt nach Analyzer; optional Pflichtphrase, Wortanfang
+    und Titelwörter. Ohne Titelfelder (Personen, Gremien) entfällt eine Lesart mit Titelwörtern."""
     must: list[dict[str, Any]] = []
+    if alternative.titel:
+        titel = _fields(index_name, "titel")
+        if not titel:
+            return None
+        must.append(
+            {
+                "multi_match": {
+                    "query": alternative.titel,
+                    "type": "cross_fields",
+                    "operator": "and",
+                    "fields": titel,
+                    "analyzer": "german_custom",
+                }
+            }
+        )
+    if alternative.prefix:
+        must.append(
+            {
+                "multi_match": {
+                    "query": alternative.prefix,
+                    "type": "phrase_prefix",
+                    # Ohne Gremiennamen: „Jugendhilfe“ träfe sonst alles aus dem Jugendhilfeausschuss
+                    "fields": [f for f in _fields(index_name, "german") if not f.startswith("organization_names")],
+                    "analyzer": "german_custom",
+                    "max_expansions": PRAEFIX_ERWEITERUNGEN,
+                }
+            }
+        )
     if alternative.text:
         per_analyzer: list[dict[str, Any]] = []
         german = _fields(index_name, "german")
@@ -384,7 +499,8 @@ def with_recency(query: dict[str, Any], index_name: str, weight: float) -> dict[
 
 @dataclass(frozen=True)
 class RelationBoost:
-    """Gewichtung nach Bezug einer Organisation: Faktor für Vorgänge, Sitzungen und Gremien mit eigenem Bezug.
+    """Gewichtung nach Bezug einer Organisation: Faktor für Vorgänge, Sitzungen und Gremien mit eigenem Bezug; im
+    Bürgerportal nach Jahr und Stadtteil aus der Eingabe (Issue #940).
 
     ``papers`` und ``meetings`` sind Paare aus Kennungen und Faktor (etwa eigene Anträge 1,5, bearbeitete Vorgänge
     1,3); trifft ein Dokument mehrere, multiplizieren sich die Faktoren. Dateien erben den Faktor ihres Vorgangs bzw.
@@ -396,9 +512,21 @@ class RelationBoost:
     meetings: tuple[tuple[frozenset[str], float], ...] = ()
     committees: tuple[str, ...] = ()
     committee_factor: float = 1.0
+    #: Gewichtung aus der Eingabe (Bürgerportal, Issue #940, ``search_absicht``): Vorgänge und Sitzungen aus diesem Jahr
+    year: int | None = None
+    year_factor: float = 1.0
+    #: Stadtteil: im Titel genannt (``place_names``) oder in seinem Bezirksgremium beraten (``place_committees``)
+    place_names: tuple[str, ...] = ()
+    place_committees: tuple[str, ...] = ()
+    place_factor: float = 1.0
 
     def __bool__(self) -> bool:
-        return any(ids for ids, _f in self.papers + self.meetings) or bool(self.committees)
+        return (
+            any(ids for ids, _f in self.papers + self.meetings)
+            or bool(self.committees)
+            or (self.year is not None and self.year_factor != 1.0)
+            or (bool(self.place_names or self.place_committees) and self.place_factor != 1.0)
+        )
 
 
 def _relation_functions(index_name: str, boost: RelationBoost) -> list[dict[str, Any]]:
@@ -425,6 +553,22 @@ def _relation_functions(index_name: str, boost: RelationBoost) -> list[dict[str,
         if phrases:
             functions.append(
                 {"filter": {"bool": {"should": phrases, "minimum_should_match": 1}}, "weight": boost.committee_factor}
+            )
+    date_field = DATE_FIELD_BY_INDEX.get(index_name)
+    if boost.year is not None and boost.year_factor != 1.0 and date_field:
+        jahr = {"gte": f"{boost.year:04d}-01-01", "lt": f"{boost.year + 1:04d}-01-01"}
+        functions.append({"filter": {"range": {date_field: jahr}}, "weight": boost.year_factor})
+    if boost.place_factor != 1.0 and index_name in ("papers", "meetings", "files"):
+        orte: list[dict[str, Any]] = [
+            {"match_phrase": {feld: {"query": name, "analyzer": "german_custom"}}}
+            for name in boost.place_names
+            if name
+            for feld in _fields(index_name, "titel")
+        ]
+        orte += [{"match_phrase": {"organization_names": name}} for name in boost.place_committees if name]
+        if orte:
+            functions.append(
+                {"filter": {"bool": {"should": orte, "minimum_should_match": 1}}, "weight": boost.place_factor}
             )
     return functions
 

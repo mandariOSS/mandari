@@ -111,9 +111,9 @@ Felder und Ziel wie bisher (work/motions/settings/letterhead_form.html). Kontext
                                     <c-form.beschriftung als="p">Vorschau</c-form.beschriftung>
                                     <c-ui.text-button dicht @click="refreshPreview()">Aktualisieren</c-ui.text-button>
                                 </div>
-                                <div id="letterhead-preview" aria-live="polite" class="rounded-md border border-gray-300 dark:border-gray-700 bg-white p-6 overflow-auto">
+                                <c-rahmen.papier id="letterhead-preview" aria-live="polite">
                                     <p class="text-sm text-gray-600">Vorschau wird geladen …</p>
-                                </div>
+                                </c-rahmen.papier>
                             </div>
                         </div>
                     </c-rahmen.abschnitt>

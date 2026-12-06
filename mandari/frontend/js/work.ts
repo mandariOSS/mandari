@@ -117,10 +117,7 @@ import { risKarte } from '../alpine/ris-karte'
 
 Alpine.data('risKarte', risKarte)
 
-// ---- Sitzungskalender im neuen Erscheinungsbild (#951): FullCalendar ohne Inline-Skript und Inline-CSS ------------
-import { sitzungsKalender } from '../alpine/sitzungs-kalender'
-
-Alpine.data('sitzungsKalender', sitzungsKalender)
+// Sitzungskalender (#951) registriert main.ts, Insight nutzt ihn auch (#172)
 
 // ---- Terminumfrage (#1489): weitere Zeile für einen Vorschlag ---------------------------------------------------
 import { terminVorschlaege } from '../alpine/termin-umfrage'

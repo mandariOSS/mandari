@@ -527,6 +527,7 @@ class Pruefer:
         nur: Iterable[str] = (),
         nur_erlaubte: bool = False,
         zeitlimit_ms: int = 30000,
+        je_muster: int = JE_MUSTER,
         protokoll: Callable[[str], None] = print,
     ) -> None:
         self.browser = browser
@@ -541,6 +542,8 @@ class Pruefer:
         self.nur = [self._pfad(p) for p in nur]
         self.bilder = bilder
         self.zeitlimit_ms = zeitlimit_ms
+        #: Seiten je Adressmuster; für die Gestaltungspflicht reicht eine (die Kennzeichnung hängt an der Vorlage)
+        self.je_muster = je_muster
         self.protokoll = protokoll
 
     def pruefen(self, zugang: Zugang, schalter: str) -> Lauf:
@@ -657,7 +660,7 @@ class Pruefer:
                     if muster(ziel) not in lauf.nicht_geprueft:
                         lauf.nicht_geprueft.append(muster(ziel))
                     continue
-                if je_muster[muster(ziel)] >= JE_MUSTER:
+                if je_muster[muster(ziel)] >= self.je_muster:
                     continue
                 je_muster[muster(ziel)] += 1
                 warteschlange.append((ziel, pfad))
@@ -755,12 +758,14 @@ def pruefen(
     nur_erlaubte: bool = False,
     sichtbar: bool = False,
     browser: Any = None,
+    je_muster: int = JE_MUSTER,
     protokoll: Callable[[str], None] = print,
 ) -> list[Lauf]:
     """
     Alle Rollen in allen gewünschten Schalterzuständen prüfen; stellt den Schalter danach wieder her.
 
     ``browser``: vorhandener Playwright-Browser (E2E-Tests); sonst startet das Skript Chromium selbst.
+    ``je_muster``: höchstens so viele Seiten je Adressmuster (Standard ``JE_MUSTER``; 1 genügt für die Gestaltungspflicht).
     ``nur_erlaubte``: nur Seiten der Erlaubnisliste aufrufen (``ERLAUBT_ENTFERNT``; gegen entfernte Instanzen immer).
     """
     laeufe: list[Lauf] = []
@@ -781,6 +786,7 @@ def pruefen(
             bilder=bilder,
             nur=nur,
             nur_erlaubte=nur_erlaubte,
+            je_muster=je_muster,
             protokoll=protokoll,
         )
         for zustand in zustaende(schalter):

@@ -29,7 +29,7 @@ from apps.work.ris import wissensbasis
 from apps.work.stats_text import documents_sentence, documents_sentence_links
 
 from .. import freigaben
-from ..administration_feedback import fill_remote_references, with_administration_reference
+from ..administration_feedback import fill_references
 from ..models import (
     DocumentFolder,
     FolderGuestShare,
@@ -172,7 +172,7 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         # ihrem Hauptantrag eingerückt anzeigen; Drucksachennummer der Verwaltung (Issue #316).
         # Steht der Bezugsantrag nicht in der Liste (nicht sichtbar oder ausgefiltert), erscheint
         # der Änderungsantrag als eigener Eintrag (Issue #616).
-        parents = with_administration_reference(
+        parents = (
             motions.filter(Q(parent_motion__isnull=True) | ~Q(parent_motion__in=motions.values("pk")))
             .select_related(*related)
             .prefetch_related(*prefetches)
@@ -185,7 +185,7 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["paginator"] = paginator
 
         # Kinder der Seite laden und gruppiert anhängen
-        amendments = with_administration_reference(
+        amendments = list(
             visible.filter(parent_motion__in=list(page_obj))
             .select_related(*related)
             .prefetch_related(*prefetches)
@@ -195,8 +195,9 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         for amendment in amendments:
             amendments_by_parent.setdefault(amendment.parent_motion_id, []).append(amendment)
 
-        # Drucksachennummern von Einreichungen bei einer anderen Installation (verschlüsselt, Issue #542)
-        fill_remote_references([*page_obj, *amendments], self.organization)
+        # Drucksachennummern der Verwaltung für die ganze Seite: eine Abfrage an Session, Einreichungen bei einer
+        # anderen Installation aus dem abgerufenen Stand (verschlüsselt, Issues #316, #542, #1590)
+        fill_references([*page_obj, *amendments], self.organization)
 
         motion_rows = []
         for motion in page_obj:

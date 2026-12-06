@@ -31,7 +31,7 @@ RoleEditView.
                     <div class="mt-3 space-y-4">
                         <div class="grid gap-4 sm:grid-cols-2">
                             <c-form.field name="name" id="rolle-name" label="Name" value="{{ role.name|default:'' }}" placeholder="z. B. Fraktionsmitglied" dicht required />
-                            {% with farbe=role.color|default:"#6b7280" %}{% include "work/organization/neu/_farbwahl.html" with name="color" id="rolle-farbe" label="Farbe" vorgabe="#6b7280" %}{% endwith %}
+                            <c-form.farbe id="rolle-farbe" farbe="{{ role.color|default:'#6b7280' }}" />
                         </div>
                         <c-form.textarea name="description" id="rolle-beschreibung" label="Beschreibung (optional)" rows="2" value="{{ role.description|default:'' }}" placeholder="Wofür die Rolle gedacht ist" dicht />
                         <div class="grid gap-4 sm:grid-cols-2">

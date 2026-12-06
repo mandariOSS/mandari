@@ -27,16 +27,14 @@ für Entwürfe freigeben“ beim Bearbeiten, Wissensbasis #1488; wirksam über d
                 </div>
             </fieldset>
             <div>
-                <label for="ordner-ziel" class="block text-sm font-medium text-gray-800 dark:text-gray-200 mb-1"
-                       x-text="folderModal.mode === 'create' ? 'Anlegen in' : 'Verschieben nach'">Anlegen in</label>
-                <select id="ordner-ziel" x-model="folderModal.parent" aria-describedby="ordner-ziel-hilfe"
-                        class="w-full min-h-9 pl-3 pr-8 py-1.5 rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-sm text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
+                {# Beschriftung je nach Vorgang (Anlegen oder Verschieben), deshalb außerhalb der Auswahl #}
+                <c-form.beschriftung feld="ordner-ziel" x-text="folderModal.mode === 'create' ? 'Anlegen in' : 'Verschieben nach'">Anlegen in</c-form.beschriftung>
+                <c-form.select id="ordner-ziel" modell="folderModal.parent" help="Höchstens vier Ebenen. Namen sind je Ebene eindeutig." dicht>
                     <option value="">Alle Dokumente (oberste Ebene)</option>
                     {% for entry in folder_entries %}
                     <option value="{{ entry.folder.id }}" x-show="folderModal.id !== '{{ entry.folder.id }}'">{% for _ in ''|center:entry.depth %}{% if not forloop.first %}—&nbsp;{% endif %}{% endfor %}{{ entry.folder.name }}</option>
                     {% endfor %}
-                </select>
-                <p id="ordner-ziel-hilfe" class="mt-1 text-[0.8125rem] text-gray-600 dark:text-gray-400">Höchstens vier Ebenen. Namen sind je Ebene eindeutig.</p>
+                </c-form.select>
             </div>
             {% if ki_quellen_moeglich %}
             <template x-if="folderModal.mode === 'edit'">

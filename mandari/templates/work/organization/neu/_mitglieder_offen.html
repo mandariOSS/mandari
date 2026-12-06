@@ -52,9 +52,8 @@ member_reject mit Begründung und Rückfrage). Kontext: pending_invitations, pen
                           x-data @submit.prevent="$bestaetigtAbsenden({title: 'Registrierung ablehnen', message: 'Die Anfrage wird gelöscht und die Person per E-Mail informiert.', confirmText: 'Ablehnen', variant: 'danger'})">
                         {% csrf_token %}
                         {% idempotenzschluessel %}
-                        <label for="reason-{{ membership.id }}" class="sr-only">Begründung für {{ membership.user.email }} (optional)</label>
-                        <input id="reason-{{ membership.id }}" type="text" name="reason" maxlength="1000" autocomplete="off" placeholder="Begründung (optional, steht in der E-Mail)"
-                               class="w-64 max-w-full h-9 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
+                        <c-form.field name="reason" id="reason-{{ membership.id }}" label="Begründung für {{ membership.user.email }} (optional)" label_versteckt
+                                      maxlength="1000" autocomplete="off" placeholder="Begründung (optional, steht in der E-Mail)" dicht class="w-64 max-w-full" />
                         <c-ui.button type="submit" size="sm" variant="ghost" icon="x" class="text-red-700 dark:text-red-400">Ablehnen<span class="sr-only">: {{ membership.user.email }}</span></c-ui.button>
                     </form>
                 </div>

@@ -1094,6 +1094,9 @@ SUCHE_HYBRID_GEWICHT = float(os.environ.get("SUCHE_HYBRID_GEWICHT", "1.0"))
 INSIGHT_SEARCH_PLACES = os.environ.get("INSIGHT_SEARCH_PLACES", "true").lower() in ("true", "1", "yes", "an")
 INSIGHT_SEARCH_PLACES_MIN_SHARE = float(os.environ.get("INSIGHT_SEARCH_PLACES_MIN_SHARE", "0.5"))
 INSIGHT_SEARCH_PLACES_RADIUS = int(os.environ.get("INSIGHT_SEARCH_PLACES_RADIUS", "500"))
+# Absicht der Eingabe (Issue #940): Gremium und Art als abwählbare Filter, Jahr und Stadtteil als Gewichtung,
+# sichtbar über der Trefferliste des Bürgerportals; nur eigene Daten der Kommune
+INSIGHT_SEARCH_ABSICHT = os.environ.get("INSIGHT_SEARCH_ABSICHT", "true").lower() in ("true", "1", "yes", "an")
 
 # KI-Anbieter (Issue #950): Anbieter, Basis-URL, Modell und Schlüssel stehen im Admin (KI-Einstellungen, für
 # Work auch je Organisation). Hier nur die Positivliste erlaubter Hosts als technische Sperre, kommagetrennt;

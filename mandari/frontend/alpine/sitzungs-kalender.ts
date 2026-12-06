@@ -1,6 +1,7 @@
 /**
  * Sitzungskalender in Work (templates/work/meetings/neu/kalender.html, Issue #951), vorher Inline-Skript mit Inline-CSS
- * in templates/work/meetings/calendar.html.
+ * in templates/work/meetings/calendar.html. Seit #172 nutzen auch die bisherige Work-Seite und der Kalender von Insight
+ * (templates/pages/meetings/calendar.html) diese Komponente, ohne `data-arten`; registriert in main.ts.
  *
  * Markup: `<div x-data="sitzungsKalender" data-ereignisse="…/kalender/eintraege/" data-arten="sitzung,fraktion">`
  * mit der Fläche `[data-kalender]`. Seit Issue #1489 liefert die Adresse neben den Sitzungen der Gremien auch
