@@ -9,6 +9,9 @@ stehen in ``docs/DATENDREHSCHEIBE.md#5-architektur-kennzahlen``. Es prüft nicht
 Wo es schon eine Zählung oder eine Liste gibt, übernimmt das Skript sie, statt sie nachzubauen:
 
 - K3b aus der Liste ``SOFORT`` in ``mandari/apps/common/tests/test_mail_dienst.py``,
+- die Einzelheit ``bei_aktiv`` von K3c mit der Liste ``ABGESCHALTET_BEI_AKTIV`` aus
+  ``mandari/apps/work/notifications/tests/test_benachrichtigung_umschalten.py`` (Anfragewege, die
+  ``WORK_NOTIFICATION_SUBSCRIPTION=aktiv`` abschaltet),
 - K4 mit der Liste ``ERLAUBT`` aus ``mandari/apps/events/tests/test_zeitplaene_statt_faden.py``,
 - K5 und K5b aus ``scripts/check_ris_access_ratchet.py`` (Direktzugriffe auf ``OParl*.objects`` außerhalb von ``hub``
   und ``insight_core`` bzw. im Code des Bürgerportals in ``insight_core``),
@@ -20,7 +23,9 @@ Wo es schon eine Zählung oder eine Liste gibt, übernimmt das Skript sie, statt
 - K9 aus ``scripts/check_view_writes_ratchet.py`` (ORM-Schreibzugriffe in Views, Befehlsschicht #1588).
 
 Selbst gezählt wird statisch am Syntaxbaum, ohne Django zu laden: K1 (Funktionen, die Daten eines fremden
-Moduls schreiben), K2 (Schreibwege des Suchindex), K3a (Funktionen mit Mailversand) und K4 (Thread-Starts).
+Moduls schreiben), K2 (Schreibwege des Suchindex), K3a (Funktionen mit Mailversand), K3c (davon in einer Anfrage
+erreichbar, über einen Aufrufgraphen), K3d (Ereignistypen mit Regel im Abonnement ``benachrichtigung``) und K4
+(Thread-Starts).
 Tests, Migrationen und E2E-Tests zählen nie mit. K8 (Ereignis-Rückstand p95) kommt aus den
 Produktionsmetriken und wird hier nur genannt.
 
@@ -41,11 +46,12 @@ import argparse
 import ast
 import datetime
 import importlib.util
+import itertools
 import json
 import re
 import subprocess
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -64,6 +70,13 @@ THREAD_TEST = (PurePosixPath("mandari/apps/events/tests/test_zeitplaene_statt_fa
 CASCADE_TEST = (PurePosixPath("mandari/hub/ris/tests/test_loeschsemantik.py"), "AUSNAHMEN_CASCADE")
 #: Schreibwege des Suchindex, die ``SEARCH_INDEX_SUBSCRIPTION=aktiv`` abschaltet: Pfad → Test, der es belegt.
 UMSCHALT_TEST = (PurePosixPath("mandari/insight_search/tests/test_suchindex_umschalten.py"), "ABGESCHALTET_BEI_AKTIV")
+#: Anfragewege mit Mail, die ``WORK_NOTIFICATION_SUBSCRIPTION=aktiv`` abschaltet: Funktion → Test, der es belegt.
+BENACHRICHTIGUNG_TEST = (
+    PurePosixPath("mandari/apps/work/notifications/tests/test_benachrichtigung_umschalten.py"),
+    "ABGESCHALTET_BEI_AKTIV",
+)
+#: Regeln des Abonnements ``benachrichtigung`` (Ereignistyp → Regel), Issue #529.
+BENACHRICHTIGUNG_REGELN = (PurePosixPath("apps/work/notifications/abonnement.py"), "REGELN")
 #: App, in der der RIS-Bestand liegt.
 RIS_APP = "insight_core"
 
@@ -78,6 +91,10 @@ MODELLNAME = re.compile(r"^[A-Z][A-Za-z0-9]*[a-z][A-Za-z0-9]*$")
 MAIL_VERSAND = frozenset({"apps.common.mail.send", "apps.common.mail.send_template"})
 #: Management-Befehle laufen als eigene Prozesse, nie in einer Anfrage.
 BEFEHLE = "/management/commands/"
+#: Aufträge (``@task``) laufen mit ``TASKS_BACKEND=journal`` im Worker.
+AUFTRAG = frozenset({"django.tasks.task"})
+#: Abonnements: ``subscriber(…)(handler)`` bzw. ``@subscriber(…)``; Handler laufen im Worker.
+ABONNIEREN = frozenset({"apps.events.subscriber", "apps.events.registry.subscriber"})
 
 THREADS = frozenset({"threading.Thread", "threading.Timer"})
 
@@ -133,6 +150,9 @@ class Datei:
     modul: str  #: gepunkteter Modulname
     bereiche: Mapping[str, Sequence[ast.AST]]  #: Knoten je Funktion, siehe ``geltungsbereiche``
     importe: Mapping[str, str]  #: lokaler Name → Herkunft, z. B. ``mail`` → ``apps.common.mail``
+    #: Funktionen (``ort`` wie in ``bereiche``) mit ihren Dekoratoren; ``True``, wenn es eine Methode ist
+    funktionen: Mapping[str, tuple[bool, tuple[ast.expr, ...]]] = field(default_factory=dict)
+    klassen: frozenset[str] = frozenset()  #: Klassen der Datei (``Klasse`` bzw. ``f.Klasse``)
 
     @property
     def knoten(self) -> Iterator[ast.AST]:
@@ -177,6 +197,27 @@ def geltungsbereiche(baum: ast.Module) -> dict[str, list[ast.AST]]:
     return bereiche
 
 
+def definitionen(baum: ast.Module) -> tuple[dict[str, tuple[bool, tuple[ast.expr, ...]]], frozenset[str]]:
+    """Funktionen (benannt wie in ``geltungsbereiche``) mit Methoden-Kennung und Dekoratoren, dazu die Klassen."""
+    funktionen: dict[str, tuple[bool, tuple[ast.expr, ...]]] = {}
+    klassen: set[str] = set()
+
+    def lauf(knoten: ast.AST, pfad: tuple[str, ...], in_klasse: bool) -> None:
+        for kind in ast.iter_child_nodes(knoten):
+            if isinstance(kind, ast.FunctionDef | ast.AsyncFunctionDef):
+                innen = (*pfad, kind.name)
+                funktionen[".".join(innen)] = (in_klasse, tuple(kind.decorator_list))
+                lauf(kind, innen, False)
+            elif isinstance(kind, ast.ClassDef):
+                klassen.add(".".join((*pfad, kind.name)))
+                lauf(kind, (*pfad, kind.name), True)
+            else:
+                lauf(kind, pfad, in_klasse)
+
+    lauf(baum, (), False)
+    return funktionen, frozenset(klassen)
+
+
 def importe(alle_knoten: Iterable[ast.AST], modul: str, ist_paket: bool) -> dict[str, str]:
     """Lokale Namen aller Importe der Datei (auch der Importe in Funktionen) mit ihrer Herkunft."""
     paket = modul.split(".") if ist_paket else modul.split(".")[:-1]
@@ -202,9 +243,11 @@ def lies(quelltext: str, pfad: str, praefix: str = "") -> Datei:
     """Eine Datei aus ihrem Quelltext; ``pfad`` relativ zum Paketverzeichnis, mit „/“."""
     relativ = PurePosixPath(pfad)
     modul = modulname(relativ, praefix)
-    bereiche = geltungsbereiche(ast.parse(quelltext, filename=pfad))
+    baum = ast.parse(quelltext, filename=pfad)
+    bereiche = geltungsbereiche(baum)
+    funktionen, klassen = definitionen(baum)
     alle = (knoten for liste in bereiche.values() for knoten in liste)
-    return Datei(pfad, modul, bereiche, importe(alle, modul, relativ.name == "__init__.py"))
+    return Datei(pfad, modul, bereiche, importe(alle, modul, relativ.name == "__init__.py"), funktionen, klassen)
 
 
 def dateien(paketverzeichnis: Path, uebersprungen: frozenset[str], praefix: str = "") -> list[Datei]:
@@ -437,6 +480,255 @@ def sofort_stellen(wurzel: Path) -> dict[str, int]:
     return dict(sorted(stellen.items()))
 
 
+# --- K3c: Mails in der Anfrage (Aufrufgraph) ---------------------------------------------------------------
+
+
+class Aufrufgraph:
+    """Wer ruft wen auf, statisch und genähert; Knoten sind Geltungsbereiche ``pfad::ort`` (auch ``<modul>``).
+
+    Aufgelöst werden Aufrufe und Verweise (``on_commit(partial(f))``, ``enqueue_once(auftrag)``) über die Importe,
+    die eigene Datei, ``self``/``cls``/``super()``, Klassen und daraus erzeugte Objekte in derselben Funktion. Was so
+    nicht aufzulösen ist (``objekt.methode()`` an einem Parameter), zeigt auf alle gleichnamigen Methoden. Externe
+    Bibliotheken bleiben außen vor.
+    """
+
+    def __init__(self, quellen: Sequence[Datei]) -> None:
+        self.quellen = list(quellen)
+        self.voll: dict[str, str] = {}  #: ``modul.ort`` → ``pfad::ort``
+        self.einfach: dict[str, set[tuple[str, str]]] = defaultdict(set)  #: Name → (Modul, Knoten)
+        self.methoden: dict[str, set[str]] = defaultdict(set)  #: Name → Knoten aller Methoden dieses Namens
+        self.klassen: set[str] = set()  #: ``modul.Klasse``
+        #: Module und Pakete des Betriebscodes (alle Präfixe der Modulnamen)
+        self.module = {
+            ".".join(d.modul.split(".")[:ende]) for d in quellen for ende in range(1, len(d.modul.split(".")) + 1)
+        }
+        for datei in quellen:
+            self.klassen |= {f"{datei.modul}.{klasse}" for klasse in datei.klassen}
+            for ort, (methode, _) in datei.funktionen.items():
+                knoten = f"{datei.pfad}::{ort}"
+                name = ort.rsplit(".", 1)[-1]
+                self.voll[f"{datei.modul}.{ort}"] = knoten
+                self.einfach[name].add((datei.modul, knoten))
+                if methode:
+                    self.methoden[name].add(knoten)
+        self.aufrufer: dict[str, set[str]] = defaultdict(set)
+        for datei in quellen:
+            for ort, liste in datei.bereiche.items():
+                quelle = f"{datei.pfad}::{ort}"
+                for ziel in self._ziele(datei, ort, liste):
+                    if ziel != quelle:
+                        self.aufrufer[ziel].add(quelle)
+
+    def nach_herkunft(self, herkunft_: str) -> set[str]:
+        """Knoten zu einer Herkunft wie ``apps.work.faction.services.FactionMeetingEmailService.send_invitations``."""
+        if herkunft_ in self.voll:
+            return {self.voll[herkunft_]}
+        teile = herkunft_.split(".")
+        name = teile[-1]
+        # Weitergereicht über ein Paket (``from apps.events import publish``): gesucht wird im längsten bekannten
+        # Modul bzw. Paket der Herkunft; externe Bibliotheken kennt der Graph nicht
+        for ende in range(len(teile) - 1, 0, -1):
+            praefix = ".".join(teile[:ende])
+            if praefix in self.module:
+                return {
+                    k for modul, k in self.einfach.get(name, ()) if modul == praefix or modul.startswith(f"{praefix}.")
+                }
+        return set()
+
+    def _klasse(self, ausdruck: ast.expr, datei: Datei) -> str | None:
+        quelle = herkunft(ausdruck, datei.importe)
+        if quelle in self.klassen:
+            return quelle
+        if isinstance(ausdruck, ast.Name) and ausdruck.id in datei.klassen:
+            return f"{datei.modul}.{ausdruck.id}"
+        return None
+
+    def _ziele(self, datei: Datei, ort: str, liste: Sequence[ast.AST]) -> set[str]:
+        objekte: dict[str, str] = {}  # Variable → Klasse, aus ``x = Klasse(…)``
+        for knoten in liste:
+            if isinstance(knoten, ast.Assign) and isinstance(knoten.value, ast.Call):
+                if klasse := self._klasse(knoten.value.func, datei):
+                    for ziel in knoten.targets:
+                        if isinstance(ziel, ast.Name):
+                            objekte[ziel.id] = klasse
+        ziele: set[str] = set()
+        aufgerufen = {id(k.func) for k in liste if isinstance(k, ast.Call)}
+        for knoten in liste:
+            if isinstance(knoten, ast.Name | ast.Attribute) and isinstance(knoten.ctx, ast.Load):
+                ziele |= self._aufloesen(knoten, datei, ort, objekte, unscharf=id(knoten) in aufgerufen)
+        return ziele
+
+    def _aufloesen(
+        self, ausdruck: ast.Name | ast.Attribute, datei: Datei, ort: str, objekte: Mapping[str, str], *, unscharf: bool
+    ) -> set[str]:
+        if isinstance(ausdruck, ast.Name):
+            if ausdruck.id in datei.importe:
+                return self.nach_herkunft(datei.importe[ausdruck.id])
+            # Funktion derselben Datei: innere Funktion des eigenen Bereichs oder auf Modulebene
+            for kandidat in (f"{ort}.{ausdruck.id}", ausdruck.id):
+                if kandidat in datei.funktionen and not datei.funktionen[kandidat][0]:
+                    return {f"{datei.pfad}::{kandidat}"}
+            return set()
+        name, wert = ausdruck.attr, ausdruck.value
+        eigen = isinstance(wert, ast.Name) and wert.id in ("self", "cls")
+        if eigen or (isinstance(wert, ast.Call) and getattr(wert.func, "id", "") == "super"):
+            treffer = {f"{datei.pfad}::{o}" for o, (m, _) in datei.funktionen.items() if m and o.endswith(f".{name}")}
+            return treffer or (set(self.methoden.get(name, ())) if unscharf else set())
+        if quelle := herkunft(ausdruck, datei.importe):
+            return self.nach_herkunft(quelle)
+        if isinstance(wert, ast.Name) and wert.id in objekte:
+            return self.nach_herkunft(f"{objekte[wert.id]}.{name}")
+        if isinstance(wert, ast.Name) and (klasse := self._klasse(wert, datei)):
+            return self.nach_herkunft(f"{klasse}.{name}")
+        if isinstance(wert, ast.Call) and (klasse := self._klasse(wert.func, datei)):
+            return self.nach_herkunft(f"{klasse}.{name}")
+        return set(self.methoden.get(name, ())) if unscharf else set()
+
+    def worker(self) -> set[str]:
+        """Wurzeln im Worker: Aufträge, Handler von Abonnements samt Modulebene ihrer Datei, Management-Befehle."""
+        wurzeln: set[str] = set()
+        for datei in self.quellen:
+            if BEFEHLE in f"/{datei.pfad}":
+                wurzeln |= {f"{datei.pfad}::{ort}" for ort in datei.bereiche}
+                wurzeln |= {f"{datei.pfad}::{ort}" for ort in datei.funktionen}
+                continue
+            for ort, (_, dekoratoren) in datei.funktionen.items():
+                for dekorator in dekoratoren:
+                    funktion = dekorator.func if isinstance(dekorator, ast.Call) else dekorator
+                    if herkunft(funktion, datei.importe) in AUFTRAG | ABONNIEREN:
+                        wurzeln.add(f"{datei.pfad}::{ort}")
+            for knoten in datei.knoten:
+                # subscriber(…)(handler)
+                if (
+                    isinstance(knoten, ast.Call)
+                    and isinstance(knoten.func, ast.Call)
+                    and herkunft(knoten.func.func, datei.importe) in ABONNIEREN
+                ):
+                    for argument in knoten.args:
+                        if isinstance(argument, ast.Name | ast.Attribute):
+                            wurzeln |= self._aufloesen(argument, datei, MODUL, {}, unscharf=False)
+        # Tabellen auf Modulebene der Datei eines Handlers (``REGELN``) gehören zum Handler
+        handler_dateien = {wurzel.split("::")[0] for wurzel in wurzeln}
+        wurzeln |= {f"{pfad}::{MODUL}" for pfad in handler_dateien}
+        return wurzeln
+
+    def nur_im_worker(self, abgeschaltet: Iterable[str] = ()) -> set[str]:
+        """Knoten, die keine Anfrage erreicht.
+
+        Einstiege der Anfrage sind die Knoten ohne Aufrufer von außerhalb ihrer starken Zusammenhangskomponente
+        (Views, Signale, Admin, URL-Tabellen; auch Kreise, die sich nur gegenseitig aufrufen), ohne die Wurzeln im
+        Worker. Was ein Einstieg aufruft, erreicht die Anfrage, bis zu den Wurzeln im Worker. ``abgeschaltet``: Knoten,
+        deren Aufrufe nicht weiterführen (der Schalter überspringt sie).
+        """
+        wurzeln = self.worker()
+        aus = set(abgeschaltet)
+        knoten = sorted({f"{d.pfad}::{o}" for d in self.quellen for o in (*d.bereiche, *d.funktionen)})
+        aufgerufen: dict[str, set[str]] = defaultdict(set)
+        for ziel, aufrufer in self.aufrufer.items():
+            for quelle in aufrufer:
+                aufgerufen[quelle].add(ziel)
+        komponente = _komponenten(knoten, aufgerufen)
+        von_aussen = {
+            komponente[ziel]
+            for ziel, aufrufer in self.aufrufer.items()
+            for quelle in aufrufer
+            if komponente[quelle] != komponente[ziel]
+        }
+        erreicht: set[str] = set()
+        stapel = [k for k in knoten if k not in wurzeln and komponente[k] not in von_aussen]
+        while stapel:
+            k = stapel.pop()
+            if k in erreicht or k in wurzeln:
+                continue
+            erreicht.add(k)
+            if k not in aus:
+                stapel.extend(aufgerufen.get(k, ()))
+        return set(knoten) - erreicht
+
+
+def _komponenten(knoten: Sequence[str], nachfolger: Mapping[str, set[str]]) -> dict[str, int]:
+    """Starke Zusammenhangskomponenten nach Tarjan, ohne Rekursion: Knoten → Nummer seiner Komponente."""
+    index: dict[str, int] = {}
+    tief: dict[str, int] = {}
+    stapel: list[str] = []
+    auf_stapel: set[str] = set()
+    komponente: dict[str, int] = {}
+    nummern = itertools.count()
+
+    def betreten(k: str) -> Iterator[str]:
+        index[k] = tief[k] = len(index)
+        stapel.append(k)
+        auf_stapel.add(k)
+        return iter(sorted(nachfolger.get(k, ())))
+
+    for start in knoten:
+        if start in index:
+            continue
+        arbeit = [(start, betreten(start))]
+        while arbeit:
+            k, kinder = arbeit[-1]
+            for kind in kinder:
+                if kind not in index:
+                    arbeit.append((kind, betreten(kind)))
+                    break
+                if kind in auf_stapel:
+                    tief[k] = min(tief[k], index[kind])
+            else:
+                arbeit.pop()
+                if arbeit:
+                    eltern = arbeit[-1][0]
+                    tief[eltern] = min(tief[eltern], tief[k])
+                if tief[k] == index[k]:
+                    nummer = next(nummern)
+                    while True:
+                        w = stapel.pop()
+                        auf_stapel.discard(w)
+                        komponente[w] = nummer
+                        if w == k:
+                            break
+    return komponente
+
+
+def mail_in_der_anfrage(quellen: Sequence[Datei], mails: Sequence[str], abgeschaltet: Iterable[str] = ()) -> list[str]:
+    """Funktionen aus K3a, die eine Anfrage erreichen kann (``abgeschaltet``: Anfragewege, die ein Schalter
+    abschaltet)."""
+    worker = Aufrufgraph(quellen).nur_im_worker(abgeschaltet)
+    return [mail for mail in mails if mail not in worker]
+
+
+def abgeschaltet_bei_benachrichtigung(wurzel: Path) -> list[str]:
+    """Anfragewege mit Mail, die ``WORK_NOTIFICATION_SUBSCRIPTION=aktiv`` abschaltet, laut Fitnessfunktion (#529)."""
+    return sorted(str(ort) for ort in ast.literal_eval(liste_aus_test(wurzel, BENACHRICHTIGUNG_TEST)))
+
+
+def benachrichtigung_regeln(quellen: Sequence[Datei]) -> list[str]:
+    """Ereignistypen mit einer Regel im Abonnement ``benachrichtigung`` (Schlüssel von ``REGELN``)."""
+    pfad, name = BENACHRICHTIGUNG_REGELN
+    konstanten: dict[str, str] = {}
+    tabelle: ast.Dict | None = None
+    regel_datei: Datei | None = None
+    for datei in quellen:
+        for knoten in datei.bereiche.get(MODUL, ()):
+            if isinstance(knoten, ast.Assign | ast.AnnAssign):
+                ziele = knoten.targets if isinstance(knoten, ast.Assign) else [knoten.target]
+                for ziel in ziele:
+                    if not isinstance(ziel, ast.Name):
+                        continue
+                    if isinstance(knoten.value, ast.Constant) and isinstance(knoten.value.value, str):
+                        konstanten[f"{datei.modul}.{ziel.id}"] = knoten.value.value
+                    if datei.pfad == str(pfad) and ziel.id == name and isinstance(knoten.value, ast.Dict):
+                        tabelle, regel_datei = knoten.value, datei
+    if tabelle is None or regel_datei is None:
+        return []
+    typen: list[str] = []
+    for schluessel in tabelle.keys:
+        if isinstance(schluessel, ast.Constant) and isinstance(schluessel.value, str):
+            typen.append(schluessel.value)
+        elif schluessel is not None and (quelle := herkunft(schluessel, regel_datei.importe)):
+            typen.append(konstanten.get(quelle, quelle))
+    return sorted(typen)
+
+
 # --- K4: Hintergrund-Threads ---------------------------------------------------------------------------
 
 
@@ -518,6 +810,12 @@ def erheben(wurzel: Path | None = None) -> list[Kennzahl]:
     abgeschaltet = set(abgeschaltet_bei_aktiv(wurzel))
     mails = mail_funktionen(anwendung)
     sofort = sofort_stellen(wurzel)
+    graph = Aufrufgraph(anwendung)
+    abgeschaltet_mail = abgeschaltet_bei_benachrichtigung(wurzel)
+    im_worker = graph.nur_im_worker()
+    im_worker_bei_aktiv = graph.nur_im_worker(f"{weg}" for weg in abgeschaltet_mail)
+    anfrage = [mail for mail in mails if mail not in im_worker]
+    regeln = benachrichtigung_regeln(anwendung)
     threads = thread_starts(anwendung, worker_pfade(wurzel))
     zugriffe: dict[str, int] = ris.measure(projekt)
     schreibzugriffe: dict[str, int] = views.measure(projekt)
@@ -565,6 +863,27 @@ def erheben(wurzel: Path | None = None) -> list[Kennzahl]:
             "–",
             f"`{MAIL_TEST[1]}` in `{MAIL_TEST[0]}`",
             {"dateien": sofort},
+        ),
+        Kennzahl(
+            "K3c",
+            "Funktionen aus K3a, die eine Anfrage erreichen kann",
+            len(anfrage),
+            "≤ 20",
+            skript,
+            # Mit WORK_NOTIFICATION_SUBSCRIPTION=aktiv entfallen die Anfragewege der Fitnessfunktion (#529)
+            {
+                "funktionen": anfrage,
+                "abgeschaltet": abgeschaltet_mail,
+                "bei_aktiv": [m for m in anfrage if m not in im_worker_bei_aktiv and m not in abgeschaltet_mail],
+            },
+        ),
+        Kennzahl(
+            "K3d",
+            "Ereignistypen mit Regel im Abonnement `benachrichtigung`",
+            len(regeln),
+            "–",
+            f"`{BENACHRICHTIGUNG_REGELN[1]}` in `mandari/{BENACHRICHTIGUNG_REGELN[0]}`",
+            {"typen": regeln},
         ),
         Kennzahl(
             "K4",

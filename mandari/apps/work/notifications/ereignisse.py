@@ -3,7 +3,8 @@
 Ereignisse für das Abonnement ``benachrichtigung`` schreiben (Issue #529, ``docs/adr/20260929-ereignistechnik-postgres.md``).
 
 Die Fachfunktionen des Work-Moduls (Aufgaben in ``apps.work.tasks.ereignisse``, Dokumente in
-``apps.work.motions.ereignisse``) melden hier, was eine Benachrichtigung auslöst. Das Ereignis entsteht in
+``apps.work.motions.ereignisse``, Fraktionssitzungen in ``apps.work.faction.ereignisse``) melden hier, was eine
+Benachrichtigung auslöst. Das Ereignis entsteht in
 derselben Transaktion wie die Änderung; das Abonnement ``benachrichtigung`` legt daraus die
 Benachrichtigungen an. Die Nutzlast nennt nur Kennungen.
 
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Any, Final
 
 from django.conf import settings
@@ -39,11 +41,23 @@ def modus() -> str:
 
 
 def _text(wert: Any) -> Any:
-    """Kennungen als Text, Wahrheitswerte unverändert (JSON-Schema ``format: uuid`` bzw. ``boolean``)."""
-    return wert if isinstance(wert, bool) else str(wert)
+    """Kennungen als Text, Wahrheitswerte unverändert (JSON-Schema ``format: uuid`` bzw. ``boolean``), Listen von
+    Codes als Liste von Text."""
+    if isinstance(wert, bool):
+        return wert
+    if isinstance(wert, (list, tuple)):
+        return [str(eintrag) for eintrag in wert]
+    return str(wert)
 
 
-def _schreiben(typ: str, aggregate: CanonicalRef, organization_id: Any, actor: Any, payload: Mapping[str, Any]) -> None:
+def _schreiben(
+    typ: str,
+    aggregate: CanonicalRef,
+    organization_id: Any,
+    actor: Any,
+    payload: Mapping[str, Any],
+    occurred_at: datetime | None = None,
+) -> None:
     publish(
         typ,
         version=VERSION,
@@ -52,25 +66,35 @@ def _schreiben(typ: str, aggregate: CanonicalRef, organization_id: Any, actor: A
         visibility="intern",
         payload=dict(payload),
         actor_ref=user_ref(actor.user_id) if actor is not None else None,
+        occurred_at=occurred_at,
     )
 
 
-def melden(typ: str, *, aggregate: CanonicalRef, organization_id: Any, actor: Any, payload: Mapping[str, Any]) -> bool:
+def melden(
+    typ: str,
+    *,
+    aggregate: CanonicalRef,
+    organization_id: Any,
+    actor: Any,
+    payload: Mapping[str, Any],
+    occurred_at: datetime | None = None,
+) -> bool:
     """Ereignis ``typ`` schreiben; ``True``, wenn der direkte Aufruf entfällt (``aktiv``).
 
     ``actor`` ist die auslösende Mitgliedschaft (``None``: ohne Auslöser); die Nutzlast enthält nur
-    Kennungen und Wahrheitswerte, ``None`` lässt ein Feld weg.
+    Kennungen und Wahrheitswerte, ``None`` lässt ein Feld weg. ``occurred_at``: Zeitpunkt des Vorgangs, wenn das
+    Ereignis erst nach dem bisherigen Weg entsteht (Schatten der Fraktionssitzungen); sonst jetzt.
     """
     aktuell = modus()
     if aktuell == "aus":
         return False
     werte = {name: _text(wert) for name, wert in payload.items() if wert is not None}
     if aktuell == "aktiv":
-        _schreiben(typ, aggregate, organization_id, actor, werte)
+        _schreiben(typ, aggregate, organization_id, actor, werte, occurred_at)
         return True
     try:
         with transaction.atomic():
-            _schreiben(typ, aggregate, organization_id, actor, werte)
+            _schreiben(typ, aggregate, organization_id, actor, werte, occurred_at)
     except Exception:  # noqa: BLE001 – im Schatten darf das Ereignis die Änderung nicht verhindern
         logger.exception("Schatten: Ereignis %s zu %s %s nicht geschrieben", typ, aggregate.type, aggregate.id)
     return False
