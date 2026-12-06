@@ -13112,7 +13112,7 @@ Beispiel 1:
 
 ### work.organization_share.create v1
 
-**Mit einer anderen Organisation teilen.** Gibt ein Dokument oder einen Ordner der Organisation einer anderen Organisation zum Lesen frei (Issue #582). Genau eines von document und folder. Empfänger ist eine Organisation derselben Partei (organization, aus der Suche im Teilen-Dialog) oder eine ausdrücklich über ihren Kurznamen benannte Organisation (short_name, etwa ein Koalitionspartner); genau eines von beiden. Besteht die Freigabe schon, ändert der Befehl Ablauf und Herunterladen. Ein privates Dokument wird nur mit make_shared auf „Geteilt“ gestellt, sonst 422. Höchstens 50 neue Freigaben je Organisation in 24 Stunden. Nötig ist das Recht zum Teilen am Dokument bzw. die Verwaltung des Ordners; „Nichtöffentliche Vorgänge“ lassen sich nie teilen. Die empfangende Organisation wird informiert (Mitglieder mit „Dokumente teilen“ und „Gastzugänge und Freigaben verwalten“). Recht in der Organisation: Dokumente teilen. Handler: apps.work.
+**Mit einer anderen Organisation teilen.** Gibt ein Dokument oder einen Ordner der Organisation einer anderen Organisation frei, zum Lesen, Kommentieren oder Bearbeiten (Issue #582). Genau eines von document und folder. Empfänger ist eine Organisation derselben Partei (organization, aus der Suche im Teilen-Dialog) oder eine ausdrücklich über ihren Kurznamen benannte Organisation (short_name, etwa ein Koalitionspartner); genau eines von beiden. Besteht die Freigabe schon, ändert der Befehl Stufe, Ablauf und Herunterladen; eine niedrigere Stufe gilt sofort, auch in offenen Bearbeitungen. Ein privates Dokument wird nur mit make_shared auf „Geteilt“ gestellt, sonst 422. Höchstens 50 neue Freigaben je Organisation in 24 Stunden. Nötig ist das Recht zum Teilen am Dokument bzw. die Verwaltung des Ordners; „Nichtöffentliche Vorgänge“ lassen sich nie teilen. Die empfangende Organisation wird informiert (Mitglieder mit „Dokumente teilen“ und „Gastzugänge und Freigaben verwalten“). Recht in der Organisation: Dokumente teilen. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -13125,6 +13125,7 @@ Beispiel 1:
 | `folder` | nein | Zeichenkette (uuid) | Kennung des Ordners; die Freigabe gilt auch für Unterordner und für die organisationsweiten Dokumente darin sowie die geteilten Dokumente der freigebenden Person, nie für private. |
 | `organization` | nein | Zeichenkette (uuid) | Kennung der empfangenden Organisation aus der Suche im Teilen-Dialog (nur Organisationen derselben Partei). |
 | `short_name` | nein | Zeichenkette (höchstens 100 Zeichen) | Kurzname der empfangenden Organisation, wie in deren Adresse /work/&lt;kurzname&gt;/; für Organisationen außerhalb der eigenen Partei. |
+| `level` | nein | Code: `view`, `comment`, `edit` | view (Lesen), comment (Kommentieren: Kommentare und Änderungsvorschläge; verschlüsselt die eigene Organisation Kommentare Ende-zu-Ende, sind die Kommentare der empfangenden Organisation es nicht und so gekennzeichnet, die verschlüsselten sieht sie nicht) oder edit (Bearbeiten: Titel und Text, auch gemeinsam live). Mitglieder der empfangenden Organisation erhalten höchstens, was ihre Rolle dort für Dokumente erlaubt; über einen Ordner an einem Dokument höchstens, was die freigebende Person daran selbst darf. Ohne Angabe: neu Lesen, bestehend unverändert. |
 | `expires_on` | nein | Zeichenkette oder null (date) | Letzter Tag der Freigabe; null oder ohne Angabe ohne Ablauf. |
 | `allow_download` | nein | Wahrheitswert | Mitglieder der empfangenden Organisation dürfen exportieren (PDF, Word) und Anhänge laden; ohne Angabe bleibt der bisherige Wert (neu: erlaubt). |
 | `make_shared` | nein | Wahrheitswert | Bei einem privaten Dokument nötig: Es wird dabei auf „Geteilt“ gestellt und ist dann auch über Ordner-Freigaben der Person lesbar. Ohne diese Bestätigung ergibt ein privates Dokument 422. |
@@ -13144,6 +13145,7 @@ Beispiel 2:
 {
   "folder": "5b2d7c1e-8f3a-4e9b-a4c6-1d2e3f4a5b6c",
   "short_name": "partner-fraktion",
+  "level": "edit",
   "expires_on": "2027-03-31",
   "allow_download": false
 }

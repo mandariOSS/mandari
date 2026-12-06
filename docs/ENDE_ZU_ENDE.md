@@ -13,7 +13,9 @@ Was im Code steht. Entscheidung, Bedrohungsmodell und Abwägung MLS gegen Olm/Me
     der Gruppe schreiben nur über `work.encrypted_comment.create` (der Editor sendet `e2e=1` an
     `/documents/<id>/comment/`); `work.comment.create` lehnt ihren Klartext ab (409). Vorschlag und markierte Stelle
     bleiben Dokumenttext. Gäste und Mitglieder anderer Organisationen gehören nicht zur Gruppe und kommentieren wie
-    bisher. Der Editor bekommt je Kommentar `e2e` (Ereignis, Art, Stelle, Autor) und entschlüsselt im Browser
+    bisher. Mitglieder anderer Organisationen (Freigabe ab „Kommentieren“, #582) sehen keine verschlüsselten
+    Kommentare (`Motion.comments_for`); ihre Kommentare tragen in der Eigentümerin den Vermerk „Extern · …, nicht
+    Ende-zu-Ende verschlüsselt“. Der Editor bekommt je Kommentar `e2e` (Ereignis, Art, Stelle, Autor) und entschlüsselt im Browser
     (`frontend/e2e/kommentare.ts`); die Randspalte zeichnet der Server mit `work/e2e/_kommentar.html`.
   - Diskussion der Sitzungsvorbereitung: Beiträge am TOP (`AgendaItemNote`) und Kommentare an der Vorlage
     (`PaperComment`). Mitglieder der Gruppe schreiben nur über `work.encrypted_agenda_item_note.create` (die Seite

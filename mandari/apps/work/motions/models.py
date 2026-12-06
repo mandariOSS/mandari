@@ -1502,7 +1502,12 @@ class Motion(EncryptionMixin, models.Model):
         """
         Darf die Person das Dokument bearbeiten – Status, Metadaten, Checkliste, Anhänge, Papierkorb,
         Einreichung? Stufe ``edit``/``admin`` ohne Status-Sperre (die Sperre betrifft nur den Inhalt).
+
+        Mitglieder anderer Organisationen nie: Die Stufe „Bearbeiten“ einer Freigabe an ihre Organisation gibt nur Titel
+        und Text frei (``editor_access_level``), die Verwaltung des Dokuments bleibt bei der Eigentümerin (Issue #582).
         """
+        if self.is_external_for(membership):
+            return False
         return self.access_level(membership, status_lock=False) in ("edit", "admin")
 
     @property
@@ -1521,12 +1526,16 @@ class Motion(EncryptionMixin, models.Model):
         - Gäste: auf 'comment' (wie bisher im HTTP-Editor)
         - Mitglieder: auf 'comment' (mit motions.comment) bzw. 'view'
         - Ausnahme: motions.edit_all ("alle Anträge bearbeiten") behält 'edit'
+        - Mitglieder anderer Organisationen: wie Mitglieder, aber ohne die Ausnahme – „alle Anträge bearbeiten“ in der
+          eigenen Organisation gilt nicht für Dokumente der Eigentümerin (Issue #582)
         Lesestufen ('comment'/'view') bleiben unverändert.
         """
         if level not in ("edit", "admin") or not self.is_status_locked:
             return level
         if getattr(membership, "is_guest", False):
             return "comment"
+        if self.is_external_for(membership):
+            return "comment" if membership.has_permission("motions.comment") else "view"
         if membership.has_permission("motions.edit_all"):
             return "edit"
         return "comment" if membership.has_permission("motions.comment") else "view"
@@ -1554,12 +1563,14 @@ class Motion(EncryptionMixin, models.Model):
           ihrer gespeicherten Sichtbarkeit wie organisationsweite Dokumente (Issue #873).
         - ``status_lock``: danach greift die Status-Sperre für den Inhalt (apply_status_lock).
         - Mitglieder anderer Organisationen: nur über eine Freigabe an ihre Organisation (``OrganizationShare``),
-          höchstens Lesen und nie mehr, als ihre Rolle dort erlaubt (``_external_access_level``, Issue #582).
+          in deren Stufe (Lesen, Kommentieren, Bearbeiten), nie mehr, als ihre Rolle dort erlaubt, nie Verwalten
+          (``_external_access_level``, Issue #582); danach die Status-Sperre.
         """
         if membership is None:
             return "none"
         if membership.organization_id != self.organization_id:
-            return self._external_access_level(membership)
+            level = self._external_access_level(membership)
+            return self.apply_status_lock(level, membership) if status_lock else level
         sworn_in_only = self.is_sworn_in_only()
         if sworn_in_only:
             from apps.work.faction.visibility import is_sworn_member
@@ -1664,8 +1675,82 @@ class Motion(EncryptionMixin, models.Model):
         return result
 
     def _external_access_level(self, membership: Any) -> str:
-        """Stufe für Mitglieder anderer Organisationen: ``view`` mit wirksamer Freigabe, sonst ``none``."""
-        return "view" if self._external_shares(membership) else "none"
+        """
+        Stufe für Mitglieder anderer Organisationen (Issue #582): die weitestgehende wirksame Freigabe, gedeckelt durch
+        die Rolle in der eigenen Organisation (``external_role_cap``); ohne wirksame Freigabe ``none``.
+        """
+        shares = self._external_shares(membership)
+        if not shares:
+            return "none"
+        rank = self.ACCESS_RANK
+        level = max((self._organization_share_level(share) for share in shares), key=lambda stufe: rank.get(stufe, 0))
+        if level not in OrganizationShare.LEVELS:
+            return "none"
+        return min(level, external_role_cap(membership), key=rank.__getitem__)
+
+    def _organization_share_level(self, share: "OrganizationShare") -> str:
+        """
+        Stufe einer Freigabe an eine Organisation an diesem Dokument. Eine Ordner-Freigabe gibt an einem Dokument
+        höchstens, was die freigebende Person daran selbst darf (``_folder_share_level``, wie bei Gästen); ist sie kein
+        aktives Mitglied mehr, Lesen. Eine Dokument-Freigabe hat die freigebende Person mit ``can_share`` vergeben.
+        """
+        if share.motion_id:
+            return share.level
+        return self._folder_share_level(share.level, share.created_by.user_id if share.created_by else None)
+
+    def external_share_since(self, membership: Any) -> datetime | None:
+        """Beginn der frühesten wirksamen Freigabe an die Organisation von ``membership`` (oder ``None``)."""
+        shares = self._external_shares(membership)
+        return min((share.created_at for share in shares), default=None)
+
+    def comments_end_to_end(self) -> bool:
+        """
+        Verschlüsselt die Eigentümerin Kommentare Ende-zu-Ende (Issue #1697)? Liest den mit ``organization__e2e_raum``
+        vorgeladenen Schalter, sonst fragt sie nach. Mitglieder anderer Organisationen und Gäste kommentieren dann im
+        Klartext, gekennzeichnet (ADR 2026-12-02, ADR 2026-12-03 Nachtrag 05.12.).
+        """
+        from apps.work.e2e.models import E2ERaum
+
+        try:
+            raum = self.organization.e2e_raum
+        except E2ERaum.DoesNotExist:
+            return False
+        return bool(raum.aktiv)
+
+    def comments_for(self, membership: Any) -> "models.QuerySet[MotionComment]":
+        """
+        Kommentare (samt Antworten), die ``membership`` sieht.
+
+        Mitglieder der Eigentümerin und Gäste: alle. Mitglieder anderer Organisationen (Issue #582): erst ab der
+        frühesten wirksamen Freigabe (wie Versionen), nie Ende-zu-Ende verschlüsselte (sie haben keinen Schlüssel) und
+        nur Kommentare von Mitgliedern der Eigentümerin und der eigenen Organisation – was andere Organisationen
+        schreiben, mit denen dasselbe Dokument geteilt ist, bleibt bei ihnen.
+        """
+        qs = self.comments.all()
+        if not self.is_external_for(membership):
+            return qs
+        # Kommentare erst ab der Stufe „Kommentieren“ (auch nach einer Herabstufung oder ohne das Recht dazu in der
+        # eigenen Organisation: keine Auszüge per Benachrichtigung)
+        if self.access_level(membership, status_lock=False) not in ("comment", "edit"):
+            return qs.none()
+        since = self.external_share_since(membership)
+        if since is None:
+            return qs.none()
+        organisationen = [self.organization_id, membership.organization_id]
+        # Antworten nur unter Kommentaren, die die Person selbst sieht (nie unter verschlüsselten oder unter denen einer
+        # dritten Organisation)
+        return qs.filter(
+            created_at__gte=since,
+            e2e_inhalt__isnull=True,
+            author__organization_id__in=organisationen,
+        ).filter(
+            models.Q(parent__isnull=True)
+            | models.Q(
+                parent__created_at__gte=since,
+                parent__e2e_inhalt__isnull=True,
+                parent__author__organization_id__in=organisationen,
+            )
+        )
 
     def is_external_for(self, membership: Any) -> bool:
         """Öffnet ``membership`` dieses Dokument aus einer anderen Organisation (über eine Freigabe)?"""
@@ -2150,8 +2235,9 @@ class OrganizationShare(models.Model):
     Freigabe eines Dokuments oder Ordners an eine andere Organisation (Issue #582, ADR 2026-12-03).
 
     Die Organisation, der Dokument oder Ordner gehört (``organization``), gibt es einer anderen Organisation
-    (``recipient``) zum Lesen frei. Mitglieder der empfangenden Organisation mit „Anträge anzeigen“ öffnen es dort
-    unter „Mit uns geteilt“; Gäste der empfangenden Organisation erreichen nichts. Eigentum, Verwaltung und
+    (``recipient``) frei: zum Lesen, Kommentieren oder Bearbeiten (``level``). Mitglieder der empfangenden Organisation
+    mit „Anträge anzeigen“ öffnen es dort unter „Mit uns geteilt“, mit höchstens der Stufe, die ihre Rolle dort für
+    Dokumente erlaubt (``external_role_cap``); Gäste der empfangenden Organisation erreichen nichts. Eigentum, Verwaltung und
     Verschlüsselung bleiben bei der Eigentümerin: Der Server entschlüsselt mit deren Mandantenschlüssel, nachdem
     ``Motion.access_level`` den Zugriff geprüft hat. Es gibt weder Schlüsselweitergabe noch Kopie.
 
@@ -2161,12 +2247,19 @@ class OrganizationShare(models.Model):
     - Nie für „Nichtöffentliche Vorgänge“ und nie für Dokumente im Papierkorb.
     - Ablauf (``expires_at``) wirkt sofort in jeder Abfrage; Widerruf löscht die Zeile.
 
-    Stufen: vorerst nur Lesen. Kommentieren und Bearbeiten über Organisationsgrenzen folgen in einem späteren Schritt.
+    Stufen: Lesen; Kommentieren (Kommentare und Änderungsvorschläge; verschlüsselt die Eigentümerin Kommentare
+    Ende-zu-Ende, im Klartext und gekennzeichnet, ohne Einblick in ihre verschlüsselten Kommentare); Bearbeiten (Titel
+    und Text im Editor, auch gemeinsam live). Verwalten, Status, Angaben, Anhänge, Freigaben und Löschen bleiben bei
+    der Eigentümerin.
     """
 
     LEVEL_CHOICES = [
         ("view", "Lesen"),
+        ("comment", "Kommentieren"),
+        ("edit", "Bearbeiten"),
     ]
+    #: Gültige Stufen (Reihenfolge wie ``Motion.ACCESS_RANK``)
+    LEVELS = ("view", "comment", "edit")
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     #: Eigentümerin des Dokuments bzw. Ordners (Mandant der Freigabe)
@@ -2304,6 +2397,19 @@ def external_reader(membership: Any) -> bool:
         and not getattr(membership, "is_guest", False)
         and membership.has_permission("motions.view")
     )
+
+
+def external_role_cap(membership: Any) -> str:
+    """
+    Höchste Stufe, die eine Freigabe an die Organisation von ``membership`` geben kann (Issue #582, Entscheidung 4):
+    Bearbeiten nur mit „Anträge bearbeiten“, Kommentieren nur mit „Anträge kommentieren“, sonst Lesen. Jede Organisation
+    bestimmt selbst, wer bei ihr was darf; eine Freigabe von außen gibt niemandem mehr.
+    """
+    if membership.has_permission("motions.edit"):
+        return "edit"
+    if membership.has_permission("motions.comment"):
+        return "comment"
+    return "view"
 
 
 def shared_with_q(membership: Any) -> models.Q | None:

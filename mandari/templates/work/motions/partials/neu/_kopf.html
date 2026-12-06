@@ -7,10 +7,15 @@ Kontext: motion, ablauf, can_edit, is_guest, organization; Alpine-Komponente doc
 {% endcomment %}
 <header class="ke-kopf">
     <div class="ke-kopfzeile">
-        <a href="{% url 'work:documents' org_slug=organization.slug %}" class="ke-symbol hidden lg:inline-flex" aria-label="Zu den Dokumenten">
+        {% if ist_extern %}{# Dokument einer anderen Organisation (Issue #582): zurück zu „Mit uns geteilt“ #}
+        {% url 'work:organisationsfreigaben' org_slug=organization.slug as zurueck_url %}
+        {% else %}
+        {% url 'work:documents' org_slug=organization.slug as zurueck_url %}
+        {% endif %}
+        <a href="{{ zurueck_url }}" class="ke-symbol hidden lg:inline-flex" aria-label="{% if ist_extern %}Zu „Mit uns geteilt“{% else %}Zu den Dokumenten{% endif %}">
             <i data-lucide="file-text" class="w-[22px] h-[22px]" aria-hidden="true"></i>
         </a>
-        <a href="{% url 'work:documents' org_slug=organization.slug %}" class="ke-wz lg:hidden" aria-label="Zurück zu den Dokumenten">
+        <a href="{{ zurueck_url }}" class="ke-wz lg:hidden" aria-label="{% if ist_extern %}Zurück zu „Mit uns geteilt“{% else %}Zurück zu den Dokumenten{% endif %}">
             <i data-lucide="chevron-left" class="w-5 h-5" aria-hidden="true"></i>
         </a>
         <div class="ke-titelblock">

@@ -817,7 +817,10 @@ bis ihre Aufbewahrungsfrist abläuft.
 Berechtigung, kein Schlüssel. Geteilte Dokumente bleiben unter dem Mandantenschlüssel der Eigentümerin; die
 Anwendung entschlüsselt sie für Mitglieder der empfangenden Organisation erst nach der Rechteprüfung, wie für die
 eigenen Mitglieder. Kein Mandantenschlüssel wird weitergegeben, nichts wird umgeschlüsselt oder kopiert; ein
-Entzug braucht deshalb kein Umschlüsseln.
+Entzug braucht deshalb kein Umschlüsseln. Mit den Stufen „Kommentieren“ und „Bearbeiten“ (Nachtrag 05.12.2026)
+speichert die Anwendung, was Mitglieder der empfangenden Organisation schreiben (Text, Kommentare), ebenfalls unter
+dem Schlüssel der Eigentümerin. Ende-zu-Ende verschlüsselte Kommentare der Eigentümerin erreichen sie nicht; ihre
+eigenen Kommentare sind dann nicht Ende-zu-Ende verschlüsselt und so gekennzeichnet.
 
 ## 7. Notfallvorsorge
 

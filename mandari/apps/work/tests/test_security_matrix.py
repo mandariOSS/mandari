@@ -474,6 +474,15 @@ CASES: list[Case] = [
         data={"aktion": "entziehen", "share": "{org_share}"},
         foreign={"freigabe": {"share": "{a_org_share}"}},
     ),
+    # Stufe einer Freigabe ändern (Issue #582, Teil 2); die Fälle an der Organisationsgrenze selbst (ohne Freigabe,
+    # abgelaufen, widerrufen, ausgetreten) prüft apps/work/motions/tests/test_freigabe_stufen.py
+    Case(
+        "document_organisationen",
+        "stufe",
+        path=MOTION,
+        data={"aktion": "stufe", "share": "{org_share}", "level": "edit"},
+        foreign={"freigabe": {"share": "{a_org_share}"}},
+    ),
     Case(
         "folder_organisationen",
         "anlegen",

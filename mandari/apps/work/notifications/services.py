@@ -876,12 +876,16 @@ class NotificationHub:
             # (Freigabe entzogen, Dokument privat gestellt, Recht genommen), erfährt weder Titel noch Auszug.
             if not recipient.is_active or not motion.can_access(recipient):
                 continue
+            # Mitglieder anderer Organisationen (Freigabe, Issue #582) erfahren nur von Kommentaren, die sie sehen
+            # (Motion.comments_for), und öffnen das Dokument im eigenen Arbeitsbereich
+            if motion.is_external_for(recipient) and not motion.comments_for(recipient).filter(pk=comment.pk).exists():
+                continue
             notification = cls.send(
                 recipient=recipient,
                 notification_type=NotificationType.MOTION_COMMENT,
                 title="Neuer Kommentar",
                 message=f"{actor_name} hat „{motion.title}“ kommentiert: „{excerpt}“",
-                link=f"/work/{motion.organization.slug}/documents/{motion.id}/",
+                link=f"/work/{recipient.organization.slug}/documents/{motion.id}/",
                 actor=actor,
                 metadata={"motion_id": str(motion.id), "comment_id": str(comment.id)},
                 event_key=event_key,

@@ -38,7 +38,17 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 {% elif is_sworn_in_only %}
 <p class="ke-menue-hinweis"><i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nichtöffentlich: nur vereidigte Mitglieder, keine Freigaben</p>
 {% endif %}
+{% if ist_extern %}
+{# Dokument einer anderen Organisation (Issue #582): Herunterladen nur, wenn die Freigabe es erlaubt; keine Vorschau #}
 {% if not download_blocked %}
+{% url 'work:geteiltes_dokument_export' org_slug=organization.slug motion_id=motion.id as export_url %}
+<p class="ke-menue-gruppe">Herunterladen</p>
+<a role="menuitem" class="ke-mp" href="{{ export_url }}?format=pdf" download><i data-lucide="file-text" aria-hidden="true"></i>PDF</a>
+<a role="menuitem" class="ke-mp" href="{{ export_url }}?format=docx" download><i data-lucide="file-type" aria-hidden="true"></i>Word (.docx)</a>
+<a role="menuitem" class="ke-mp" href="{{ export_url }}?format=odt" download><i data-lucide="file-type" aria-hidden="true"></i>OpenDocument (.odt)</a>
+<div role="separator" class="ke-trenn"></div>
+{% endif %}
+{% elif not download_blocked %}
 {% url 'work:document_export' org_slug=organization.slug motion_id=motion.id as export_url %}
 <a role="menuitem" class="ke-mp" href="{{ export_url }}?format=pdf&amp;vorschau=1" target="_blank" rel="noopener" @click.prevent="vorschauOeffnen($el.href)"><i data-lucide="eye" aria-hidden="true"></i>Vorschau (PDF)</a>
 {# Drucken über die Druckansicht: dieselben Seiten wie im Editor und im PDF (#1584) #}
@@ -51,8 +61,10 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 <a role="menuitem" class="ke-mp" href="{{ export_url }}?format=txt" download><i data-lucide="file" aria-hidden="true"></i>Text (.txt)</a>
 <div role="separator" class="ke-trenn"></div>
 {% endif %}
+{% if not ist_extern %}
 <button type="button" role="menuitem" class="ke-mp" @click="panelOeffnen('details')"><i data-lucide="sliders-horizontal" aria-hidden="true"></i>Details und Zuständigkeit</button>
 <button type="button" role="menuitem" class="ke-mp" @click="panelOeffnen('verlauf')"><i data-lucide="history" aria-hidden="true"></i>Fassungen und Verlauf</button>
+{% endif %}
 {# Wasserzeichen „Entwurf“ und Vorlage aus dem Dokument (#1600); sichtbar nur mit dem Recht dazu (Editor-Konfiguration) #}
 <button type="button" role="menuitemcheckbox" class="ke-mp" x-show="entwurfKennzeichnen" x-cloak :aria-checked="draftMark.toString()" :disabled="entwurfLaeuft" @click="ausMenue('entwurfUmschalten')"><i data-lucide="stamp" aria-hidden="true"></i>Als Entwurf kennzeichnen</button>
 <button type="button" role="menuitem" class="ke-mp" x-show="vorlageMoeglich" x-cloak @click="vorlageDialogOeffnen()"><i data-lucide="layout-template" aria-hidden="true"></i>Als Vorlage speichern …</button>
@@ -88,7 +100,9 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 <button type="button" role="menuitemcheckbox" class="ke-mp" :aria-checked="seitenansicht.toString()" @click="seitenansichtUmschalten()"><i data-lucide="file" aria-hidden="true"></i>Seitenansicht mit Briefpapier</button>
 <div role="separator" class="ke-trenn"></div>
 <button type="button" role="menuitem" class="ke-mp" @click="panelOeffnen('kommentare')"><i data-lucide="message-square" aria-hidden="true"></i>Alle Kommentare</button>
+{% if not ist_extern %}
 <button type="button" role="menuitem" class="ke-mp" @click="panelOeffnen('aufgaben')"><i data-lucide="list-checks" aria-hidden="true"></i>Aufgaben und Checkliste</button>
+{% endif %}
 {% if can_edit and not is_guest and not is_sworn_in_only %}
 <button type="button" role="menuitem" class="ke-mp" @click="panelOeffnen('ki')"><i data-lucide="sparkles" aria-hidden="true"></i>KI-Assistent</button>
 {% endif %}
@@ -165,11 +179,15 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 {% endfor %}
 <div role="separator" class="ke-trenn"></div>
 {% endif %}
+{% if not ist_extern %}
 <button type="button" role="menuitem" class="ke-mp" @click="panelOeffnen('details')"><i data-lucide="file-check" aria-hidden="true"></i>Freigaben und Verwaltung</button>
+{% endif %}
 {% if can_submit_ris and motion.is_submittable or ris_application and can_submit_ris %}
 <a role="menuitem" class="ke-mp" href="{% url 'work:document_submit_ris' org_slug=organization.slug motion_id=motion.id %}" @click.prevent="sichernUndGehen($el.href)"><i data-lucide="landmark" aria-hidden="true"></i>{% if ris_application %}Stand bei der Verwaltung{% else %}Bei der Verwaltung einreichen{% endif %}</a>
 {% endif %}
+{% if not ist_extern %}
 <button type="button" role="menuitem" class="ke-mp" @click="panelOeffnen('verlauf')"><i data-lucide="history" aria-hidden="true"></i>Fassungen und Verlauf</button>
+{% endif %}
 {% endpartialdef %}
 
 {% partialdef weitere %}
