@@ -22,7 +22,9 @@ Was im Code steht. Entscheidung, Bedrohungsmodell und Abwägung MLS gegen Olm/Me
     sendet `e2e: true` an `/meetings/<Sitzung>/notes/<TOP>/`); `work.agenda_item_note.create` und
     `work.paper_comment.create` lehnen ihren Klartext ab (409). Sichtbar ist ein verschlüsselter Beitrag immer für die
     Organisation; „Beratende Gremien“ bietet die Seite dann nicht an. Thread und Live-Verbindung liefern je Beitrag
-    `e2e`, der Browser prüft gegen den gewählten TOP bzw. dessen Vorlage.
+    `e2e`, der Browser prüft gegen den gewählten TOP bzw. dessen Vorlage. Der Server merkt sich die Stelle beim
+    Verschlüsseln (`e2e_ort`); nach dem Umhängen durch eine Neuveröffentlichung im RIS meldet der Thread
+    `e2e.umgehaengt` (Abschnitt „Folgen für andere Funktionen“).
 - **Schalter je Organisation:** `E2ERaum.aktiv`, gesetzt mit `work.organization.configure_encryption`
   (Organisationseinstellungen bearbeiten). Seite für alle Mitglieder mit „Aufgaben anzeigen“: `/work/<org>/e2e/`.
 - **Gruppe:** aktive Mitgliedschaften (keine Gäste) mit einem der Rechte `tasks.view`, `motions.view` oder
@@ -85,8 +87,9 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
 
 ## Browser
 
-- Der Klartext ist `{"text", "art", "ort", "kommentar", "bezug"}`: Art des Inhalts (`aufgabe`, `dokument`,
-  `vorgang`, `notiz`), Kennung des Objekts, Kennung des Kommentars und die genaue Stelle darin (`bezugFuer` in
+- Der Klartext ist `{"text", "art", "ort", "ort_titel", "kommentar", "bezug"}`: Art des Inhalts (`aufgabe`,
+  `dokument`, `vorgang`, `notiz`), Kennung des Objekts, in der Sitzungsvorbereitung dessen Bezeichnung (`ort_titel`,
+  etwa „Rat, 12.03.2026 – TOP 3: Haushalt“ oder „V/2026/0001: Radweg“), Kennung des Kommentars und die genaue Stelle darin (`bezugFuer` in
   `kommentare.ts`): `antwort_auf` (Kommentar, unter dem eine Antwort steht), `stelle` (Marke im Dokument, vergibt bei
   Verschlüsselung der Browser), `markiert` und `vorschlag` (SHA-256 des markierten Texts bzw. des Vorschlags, Leerraum
   zusammengefasst), `entscheidung` (Position der Fraktion). Der Browser vergleicht alles mit dem, was die Oberfläche
@@ -117,9 +120,13 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
   Dokumente) und unter `e2e_geraete` die eingerichteten Geräte ohne Schlüssel, auch in der HTML-Fassung.
 - Server-Suche und KI erreichen diese Inhalte nicht; KI nur mit Klartext aus dem Browser für eine Anfrage
   (`E2EMaschine.klartextFuerKi`, noch ohne Aufrufer).
-- Umhängen nach einer Neuveröffentlichung im RIS (`WORK_RIS_RELINK`, Standard aus): Verschlüsselte Beiträge am TOP
-  bzw. an der Vorlage sind an die bisherige Kennung gebunden und am Nachfolger nicht lesbar („gehört nicht an diese
-  Stelle“). Vor dem Einschalten bei Organisationen mit Ende-zu-Ende-Verschlüsselung klären.
+- Umhängen nach einer Neuveröffentlichung im RIS (`WORK_RIS_RELINK`): Verschlüsselte Beiträge am TOP bzw. an der
+  Vorlage ziehen mit, Chiffrat und `e2e_ort` bleiben. Der Thread meldet `e2e.umgehaengt = {"von": <e2e_ort>}`; der
+  Browser zeigt den Beitrag nur, wenn `von` der Stelle im Klartext entspricht und der Klartext eine Bezeichnung
+  nennt, und schreibt dazu „Geschrieben zu „<ort_titel>“. Laut mandari nach einer Neuveröffentlichung im RIS hierher
+  umgehängt.“ Ohne Meldung, mit einer anderen Stelle oder ohne Bezeichnung bleibt es bei „gehört nicht an diese
+  Stelle“. Der Rückweg (`work.risreassignment.revert`) nimmt die Meldung wieder
+  weg. Begründung: ADR, Nachtrag vom 05.12.2026.
 
 ## Betrieb
 
