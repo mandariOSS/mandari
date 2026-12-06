@@ -87,7 +87,7 @@
             </div>
             <div class="divide-y divide-gray-200 dark:divide-gray-700">
                 {% for entry in agenda_items %}
-                <div class="px-6 py-4">
+                <div id="top-{{ entry.item.pk }}" class="scroll-mt-20 px-6 py-4 target:bg-primary-50 dark:target:bg-primary-900/20">
                     <div class="flex items-start gap-3">
                         <div class="shrink-0 w-8 h-8 bg-gray-50 dark:bg-gray-700/50 rounded-lg flex items-center justify-center text-sm font-medium text-gray-600 dark:text-gray-400">
                             {% if entry.item.number %}{{ entry.item.number }}{% else %}{{ forloop.counter }}{% endif %}

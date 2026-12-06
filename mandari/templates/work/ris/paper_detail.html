@@ -203,8 +203,8 @@
         </div>
         {% endif %}
 
-        {% if aehnliche_vorgaenge %}
-        {% comment %}Inhaltlich verwandte Vorgänge aus der Suche nach Bedeutung (Issue #1694){% endcomment %}
+        {% if aehnliche_vorgaenge or aehnliche_punkte %}
+        {% comment %}Inhaltlich verwandte Vorgänge und Tagesordnungspunkte ohne Vorlage aus der Suche nach Bedeutung (Issue #1694){% endcomment %}
         <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
             <h3 class="font-semibold text-gray-900 dark:text-white mb-4">Ähnliche Vorgänge</h3>
             <ul class="space-y-3 text-sm" data-testid="aehnliche-vorgaenge">
@@ -212,6 +212,12 @@
                 <li class="wrap-break-word">
                     <a href="{% url 'work:ris_paper_detail' org_slug=organization.slug paper_id=vorgang.pk %}" class="font-medium text-gray-900 dark:text-white hover:underline">{{ vorgang.name|default:vorgang.reference|truncatechars:120 }}</a>
                     <span class="block text-xs text-gray-500 dark:text-gray-400">{{ vorgang.paper_type|default:"Vorgang" }}{% if vorgang.reference %} · {{ vorgang.reference }}{% endif %}{% if vorgang.date %} · {{ vorgang.date|date:"d.m.Y" }}{% endif %}</span>
+                </li>
+                {% endfor %}
+                {% for punkt in aehnliche_punkte %}
+                <li class="wrap-break-word" data-testid="aehnlicher-top">
+                    <a href="{% url 'work:ris_meeting_detail' org_slug=organization.slug meeting_id=punkt.meeting_id %}#top-{{ punkt.pk }}" class="font-medium text-gray-900 dark:text-white hover:underline">{% if punkt.number %}TOP {{ punkt.number }}: {% endif %}{{ punkt.name|default:"Tagesordnungspunkt"|truncatechars:120 }}</a>
+                    <span class="block text-xs text-gray-500 dark:text-gray-400">Tagesordnungspunkt · {{ punkt.meeting.get_display_name }}{% if punkt.meeting.start %} · {{ punkt.meeting.start|date:"d.m.Y" }}{% endif %}</span>
                 </li>
                 {% endfor %}
             </ul>

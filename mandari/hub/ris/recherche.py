@@ -330,6 +330,24 @@ def papers_in_order(bodies: Bodies, paper_ids: Sequence[str]) -> list[OParlPaper
     return [gefunden[k] for k in paper_ids if k in gefunden]
 
 
+def public_agenda_items_in_order(bodies: Bodies, agenda_item_ids: Sequence[str]) -> list[OParlAgendaItem]:
+    """
+    Öffentliche Tagesordnungspunkte der Kommunen mit ihrer Sitzung in der Reihenfolge von ``agenda_item_ids``
+    („Ähnliche Vorgänge“, Issue #1694); nichtöffentliche, gelöschte und Punkte gelöschter Sitzungen entfallen.
+    """
+    if not agenda_item_ids:
+        return []
+    gefunden = {
+        str(p.pk): p
+        for p in OParlAgendaItem.objects.filter(
+            pk__in=list(agenda_item_ids), public=True, deleted=False, meeting__deleted=False, meeting__body__in=bodies
+        )
+        .select_related("meeting")
+        .prefetch_related("meeting__organizations")
+    }
+    return [gefunden[k] for k in agenda_item_ids if k in gefunden]
+
+
 def paper_in_bodies(bodies: Bodies, paper_id: Any) -> OParlPaper | None:
     """Ein Vorgang der Kommunen für die Detailseite, ``None`` wenn es ihn dort nicht gibt oder er zurückgenommen ist."""
     return papers_in_bodies(bodies).filter(pk=paper_id).first()
