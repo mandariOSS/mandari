@@ -5,17 +5,26 @@ E-Mail-Benachrichtigungen des Bürgerportals: eintragen, ändern, bestätigen, b
 Abos kommen ohne Anmeldung, bestätigt über einen Link aus dem Postfach (Double-Opt-in), und gehören dem Bürgerportal,
 nicht einem Mandanten von Session oder Work; sie laufen deshalb nicht über die Befehlsschicht. Geschrieben wird nur
 hier, nie in den Views (Kennzahl K9). Die Views lesen das Formular und entscheiden über Drosselung und Antwort.
+
+Die Bitte um Bestätigung (:func:`bestaetigung_anfordern`) meldet mit ``INSIGHT_NOTIFICATION_SUBSCRIPTION=aktiv`` nur
+das Ereignis ``portal.subscriber.confirmation_requested``; die Mail versendet dann das Abonnement
+``insight.benachrichtigung`` (Issue #529). Die Adresse steht nicht im Ereignis.
 """
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
+from django.conf import settings
 from django.utils import timezone
 
 from ..models import InsightSubscriber
+from . import benachrichtigung
+
+logger = logging.getLogger(__name__)
 
 TAKTE = ("weekly", "biweekly")
 RADIUS_STANDARD = 500
@@ -79,6 +88,39 @@ def beenden(subscriber: InsightSubscriber) -> None:
     if subscriber.unsubscribed_at is None:
         subscriber.unsubscribed_at = timezone.now()
         subscriber.save(update_fields=["unsubscribed_at", "updated_at"])
+
+
+def bestaetigung_anfordern(subscriber: InsightSubscriber) -> None:
+    """Um Bestätigung des Abos bitten (Double-Opt-in): als Ereignis für das Abonnement oder gleich per Mail."""
+    if benachrichtigung.abonnent(benachrichtigung.ABO_BESTAETIGUNG, subscriber):
+        return
+    bestaetigung_senden(subscriber)
+
+
+def bestaetigung_senden(subscriber: InsightSubscriber, *, idempotency_key: str | None = None) -> bool:
+    """Mail mit dem Bestätigungslink; ``False``, wenn sie nicht rausging (Fehler nur im Log, ohne Adresse)."""
+    from apps.common import mail
+    from apps.common.email import render_email
+
+    site_url = getattr(settings, "SITE_URL", "http://localhost:8000")
+    confirm_url = f"{site_url}/insight/abo/bestaetigen/{subscriber.token}/"
+    html_message, text_message = render_email(
+        "emails/insight_confirm.html",
+        {"subscriber": subscriber, "confirm_url": confirm_url, "site_url": site_url},
+    )
+    try:
+        return mail.send(
+            kind="insight.abo",
+            subject="Bitte bestätigen Sie Ihr Mandari-Abo",
+            body=text_message,
+            html_body=html_message,
+            from_email=getattr(settings, "INSIGHT_DIGEST_FROM_EMAIL", "") or None,
+            to=[subscriber.email],
+            idempotency_key=f"{idempotency_key}:bestaetigung" if idempotency_key else None,
+        )
+    except Exception as exc:  # noqa: BLE001 – die Anmeldung bleibt gültig, die Mail lässt sich neu anfordern
+        logger.warning("Bestätigungsmail des Insight-Abos fehlgeschlagen", extra={"fehler": type(exc).__name__})
+        return False
 
 
 def _uebernehmen(subscriber: InsightSubscriber, wunsch: Wunsch) -> None:

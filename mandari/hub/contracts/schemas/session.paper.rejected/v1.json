@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:event:session.paper.rejected:v1",
+  "title": "Vorlage zurückgewiesen",
+  "description": "Eine Vorlage wurde im Freigabelauf oder an einer Mitzeichnungsstation zurückgewiesen; die erstellende Person und ihre Vertretung werden informiert. Die Anmerkung steht an der Vorlage bzw. an der Station. Aggregat: Paper. Nur Kennungen, nie Namen, Adressen oder Texte; die Mail liest sie beim Versand (Abonnement session.benachrichtigung, Issue #529).",
+  "x-kind": "event",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "paper"
+  ],
+  "properties": {
+    "paper": {
+      "description": "Kennung der Vorlage.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "cosignature": {
+      "description": "Mitzeichnungsstation, an der zurückgewiesen wurde; fehlt im Freigabelauf.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "sent_in_request": {
+      "description": "Nur im Schattenbetrieb: Die Anfrage hat die Mail selbst versendet; das Abonnement vergleicht nur und versendet nichts.",
+      "type": "boolean",
+      "const": true
+    }
+  },
+  "examples": [
+    {
+      "paper": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a"
+    },
+    {
+      "paper": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a",
+      "cosignature": "6c2e8b4f-3d5a-4f9b-8c7e-1a2b3c4d5e6f"
+    }
+  ]
+}

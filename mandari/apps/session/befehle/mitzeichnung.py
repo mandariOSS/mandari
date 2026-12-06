@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from typing import Any, Final
 
-from django.db import transaction
 from django.utils import timezone
 
 from hub.commands import CommandError, HandlerResult
@@ -95,10 +94,7 @@ def _entscheiden(kontext: Kontext, status: str) -> HandlerResult:
                 paper.approved_on_behalf_of = None
                 paper.save()
             # Wie die Zurückweisung im Freigabelauf: Die Sachbearbeitung erfährt es per E-Mail
-            tenant, stelle = kontext.tenant, station.department.name
-            transaction.on_commit(
-                lambda: paper_mail.notify_creator_rejected(tenant, paper, kommentar, stelle=stelle), robust=True
-            )
+            paper_mail.zurueckgewiesen(kontext.tenant, paper, kommentar, station=station)
         # Direkter Eintrag je Mitzeichnung (Issue #221), am Objekt der Vorlage
         kontext.protokoll(
             "cosign",

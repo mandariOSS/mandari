@@ -509,6 +509,8 @@ Befehle beschreibt `DEPLOYMENT.md`.
 | Suchindex | `suchindex` | `SEARCH_INDEX_SUBSCRIPTION` (`aus`, `schatten`, `aktiv`) | „Suchindex als Abonnement (Schattenbetrieb und Umschalten)“ | #526, #527 |
 | RIS-Bestand der Session-Mandanten | `ris.session_projektor` | `RIS_SESSION_PROJECTOR` (`aus`, `schatten`; aktiv erst mit #537) | „RIS-Projektor für Session-Mandanten (Schattenbetrieb)“ | #536, #537 |
 | Benachrichtigungen in Work | `benachrichtigung` | `WORK_NOTIFICATION_SUBSCRIPTION` (`aus`, `schatten` zählt nur, `aktiv`) | „Benachrichtigungen als Abonnement“ | #529 |
+| Mails des Vorlagen-Freigabelaufs (Session) | `session.benachrichtigung` | `SESSION_NOTIFICATION_SUBSCRIPTION` (`aus`, `schatten` vergleicht nur, `aktiv`) | „Mails von Session und Bürgerportal als Abonnement“ | #529 |
+| Mails des Bürgerportals (Ratsfragen, Abos, Umsetzungsstand, Kontakt) | `insight.benachrichtigung` | `INSIGHT_NOTIFICATION_SUBSCRIPTION` (`aus`, `schatten` vergleicht nur, `aktiv`) | „Mails von Session und Bürgerportal als Abonnement“ | #529 |
 | Verortung und KI-Zusammenfassung nach neuem Text | `insight.verortung`, `insight.zusammenfassung` | `GEOREF_SUBSCRIPTION`, `SUMMARY_SUBSCRIPTION` (Schatten zählt nur) | „Nachfolger der Texterkennung“ | #919 |
 | Dokumentkette (Abruf und Erkennung) | – (Etappe 2 über Aufträge) | `TASKS_BACKEND=journal`, `TEXT_EXTRACTION_RUNNER=worker` | „Dokumentkette einschalten (Issue #919)“ | #919 |
 | Beschluss-Tracking in Work und Bürgerportal | – (Lese-Fassade `hub.ris.selectors`) | `RIS_DECISION_TRACKING` (`session`, `bestand`) | „Beschluss-Tracking aus dem RIS-Bestand“ | #538 |
@@ -536,9 +538,10 @@ Fitnessfunktionen, aus denen ein Teil der Zahlen stammt (Spalte „Quelle“).
 
 ### 5.1 Letzte Erhebung
 
-Erhoben am 6. Dezember 2026 am Stand `c4ba5204` (`dev`) mit #1814, Anlass: Ladungen in Work über die Abfragen von
-Session (#1590), K7 von 33 auf 28. Gegenüber der Erhebung desselben Tages mit #1804 (`a6cfdb80`) hat sich nur K7
-geändert; alle übrigen Werte sind gleich.
+Erhoben am 6. Dezember 2026 am Stand `0df1f213` (`dev`) mit #PR (#529, Session und Bürgerportal), Anlass:
+Mails des Vorlagen-Freigabelaufs und des Bürgerportals in den Abonnements `session.benachrichtigung` und
+`insight.benachrichtigung`. Gegenüber der Erhebung davor (`c4ba5204`, #1814) ändert sich nur K3d (17 → 28); K3c
+bleibt ohne Schalter bei 25, mit allen drei Schaltern auf `aktiv` sinkt `bei_aktiv` von 23 auf 13.
 
 | Nr. | Kennzahl | Wert | Ziel | Quelle |
 |---|---|---:|---:|---|
@@ -548,7 +551,7 @@ geändert; alle übrigen Werte sind gleich.
 | K3a | Funktionen, die Mails über den Mail-Dienst senden | 33 | – | `scripts/architektur_kennzahlen.py` |
 | K3b | Mails, die immer im Aufruf rausgehen (Stellen mit `sofort=True`) | 5 | – | `SOFORT` in `mandari/apps/common/tests/test_mail_dienst.py` |
 | K3c | Funktionen aus K3a, die eine Anfrage erreichen kann | 25 | ≤ 20 | `scripts/architektur_kennzahlen.py` |
-| K3d | Ereignistypen mit Regel im Abonnement `benachrichtigung` | 17 | – | `REGELN` in `mandari/apps/work/notifications/abonnement.py` |
+| K3d | Ereignistypen mit Regel in den Benachrichtigungs-Abonnements | 28 | – | `REGELN` in `mandari/apps/work/notifications/abonnement.py`, `mandari/apps/session/services/benachrichtigung_abonnement.py`, `mandari/insight_core/services/benachrichtigung_abonnement.py` |
 | K4 | Hintergrund-Threads im Webprozess (Thread-Starts außerhalb des Workers) | 0 | 0 | `scripts/architektur_kennzahlen.py` mit `ERLAUBT` aus `mandari/apps/events/tests/test_zeitplaene_statt_faden.py` |
 | K5 | `OParl*.objects` außerhalb von `hub` und `insight_core` | 44 | 0 | `scripts/check_ris_access_ratchet.py` |
 | K5b | `OParl*.objects` im Code des Bürgerportals in `insight_core` | 0 | 0 | `scripts/check_ris_access_ratchet.py` |
@@ -613,6 +616,14 @@ Zur Einordnung (die ersten drei Punkte beschreiben die erste Erhebung am 10. Nov
   `send_organization_mail` (Eingangsbestätigungen, Zugang freigeschaltet); das Ziel ≤ 20 erreichen erst Umstellungen
   in Session und im Bürgerportal. K3d: 17 Ereignistypen (Aufgaben 3, Dokumente 5, Fraktionssitzungen 6, Beitritt 1,
   Support 2).
+- **K3c und K3d mit Session und Bürgerportal (6. Dezember 2026, #529):** Mit `SESSION_NOTIFICATION_SUBSCRIPTION=aktiv`
+  geht die Vorlage des Freigabelaufs (vorgelegt, zurückgewiesen) aus dem Abonnement `session.benachrichtigung`, mit
+  `INSIGHT_NOTIFICATION_SUBSCRIPTION=aktiv` gehen Ratsfragen, Bestätigung der Abos, neuer Umsetzungsstand und
+  Kontaktformular aus `insight.benachrichtigung` bzw. als Auftrag. `bei_aktiv` mit allen drei Schaltern: 13 statt 23
+  (Ziel ≤ 20 erreicht). Es bleiben 6 in der Plattform, 3 in Session (Ladung und Rückmeldung, Erinnerung an die
+  Rückmeldung, Benutzereinladung: bewusst in der Anfrage, die Ladung ist fristrelevant) und 4 in Work (`sofort=True`
+  und `send_organization_mail`). K3c selbst bleibt 25, bis die alten Wege nach dem Umschalten in Produktion entfallen.
+  K3d: 28 (Work 17, Session 2, Bürgerportal 9).
 - **K5 in Work:** Mit #1590 lesen Recherche, Sitzungsvorbereitung, Mitgliederverwaltung und Start nur noch über die
   Fassade; die 43 Direktzugriffe in `apps/work` entfallen (K5 insgesamt 81, nicht Teil dieser Erhebung). Die neuen
   Abfragen stehen in `hub/ris/selectors.py` im Abschnitt „Work“.
@@ -639,6 +650,7 @@ aufsetzt, und den Pull Request, dessen Änderungen mitgezählt sind. K8 trägt e
 | 2026-12-03 | `3a299a44` + #1730 | Bürgerportal über die Fassade, K5b null | 3 | 4 | 7 | 33 | 5 | – | – | 0 | 44 | 0 | 0 | 0 | 33 | – | 0 |
 | 2026-12-06 | `a6cfdb80` + #1804 | Fraktionssitzungen im Abonnement, K3c und K3d neu | 3 | 4 | 7 | 33 | 5 | 25 | 17 | 0 | 44 | 0 | 0 | 0 | 33 | – | 0 |
 | 2026-12-06 | `c4ba5204` + #1814 | Ladungen in Work über Abfragen von Session | 3 | 4 | 7 | 33 | 5 | 25 | 17 | 0 | 44 | 0 | 0 | 0 | 28 | – | 0 |
+| 2026-12-06 | `0df1f213` + #PR | Session und Bürgerportal im Abonnement | 3 | 4 | 7 | 33 | 5 | 25 | 28 | 0 | 44 | 0 | 0 | 0 | 28 | – | 0 |
 
 ### 5.3 Zählregeln
 
@@ -706,12 +718,14 @@ Ausnahmen.
   mit `TASKS_BACKEND=journal`), Handlern von Abonnements (samt den Tabellen auf Modulebene ihrer Datei wie `REGELN`)
   und Management-Befehlen erreichbar ist. Alles mit unbekanntem Aufrufer (Views, Signale, Admin, URL-Tabellen)
   zählt als Anfrage; die Zählung liegt also eher zu hoch.
-- `--json` nennt in `bei_aktiv`, was mit `WORK_NOTIFICATION_SUBSCRIPTION=aktiv` in der Anfrage bleibt: Die
-  Anfragewege der Liste `ABGESCHALTET_BEI_AKTIV` in
-  `mandari/apps/work/notifications/tests/test_benachrichtigung_umschalten.py` schreiben dann nur ein Ereignis, ihre
-  Aufrufe zählen nicht. Jeder Eintrag nennt den Test, der das belegt.
-- K3d zählt die Ereignistypen mit einer Regel im Abonnement `benachrichtigung` (Schlüssel von `REGELN` in
-  `mandari/apps/work/notifications/abonnement.py`) und belegt das zweite Kriterium aus #529, „der
+- `--json` nennt in `bei_aktiv`, was mit `WORK_`, `SESSION_` und `INSIGHT_NOTIFICATION_SUBSCRIPTION=aktiv` in der
+  Anfrage bleibt: Die Anfragewege der Listen `ABGESCHALTET_BEI_AKTIV` in `test_benachrichtigung_umschalten.py`
+  (`mandari/apps/work/notifications/tests/`, `mandari/apps/session/tests/`, `mandari/insight_core/tests/`) schreiben
+  dann nur ein Ereignis oder reihen einen Auftrag ein, ihre Aufrufe zählen nicht. Jeder Eintrag nennt den Test, der
+  das belegt.
+- K3d zählt die Ereignistypen mit einer Regel in den Benachrichtigungs-Abonnements (Schlüssel von `REGELN` in
+  `mandari/apps/work/notifications/abonnement.py`, `mandari/apps/session/services/benachrichtigung_abonnement.py` und
+  `mandari/insight_core/services/benachrichtigung_abonnement.py`) und belegt das zweite Kriterium aus #529, „der
   Benachrichtigungs-Hub reagiert auf Ereignisse“. Der Wert wächst mit jedem umgestellten Weg.
 
 **K4: Hintergrund-Threads im Webprozess.** Ziel null: Wiederkehrende Arbeit läuft als Auftrag oder

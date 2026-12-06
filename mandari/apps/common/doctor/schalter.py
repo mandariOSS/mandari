@@ -25,6 +25,12 @@ from .kern import Befund, Kontext, Status, fehler, ok, pruefung, warnung
 
 #: Abonnements, die Ereignisse der Erzeuger (``INGESTOR_EVENTS_ENABLED``) verarbeiten
 _AUS_DEN_ERZEUGERN: Final = ("SEARCH_INDEX_SUBSCRIPTION", "GEOREF_SUBSCRIPTION", "SUMMARY_SUBSCRIPTION")
+#: Benachrichtigungen und Mails aus Ereignissen (Issue #529): Mit schatten oder aktiv braucht es den Worker
+BENACHRICHTIGUNG: Final = (
+    "WORK_NOTIFICATION_SUBSCRIPTION",
+    "SESSION_NOTIFICATION_SUBSCRIPTION",
+    "INSIGHT_NOTIFICATION_SUBSCRIPTION",
+)
 _JOURNAL: Final = "apps.events.tasks_backend.JournalBackend"
 _REIHENFOLGE: Final = (
     "Reihenfolge beim Einschalten: Worker, Erzeuger, Abonnements, Feed (DEPLOYMENT.md, Abschnitt „Worker“)."
@@ -82,7 +88,7 @@ def widersprueche() -> list[Widerspruch]:
         erzeuger
         or _stufe("SESSION_EVENTS") != "aus"
         or _journal()
-        or any(_stufe(name) != "aus" for name in (*_AUS_DEN_ERZEUGERN, "WORK_NOTIFICATION_SUBSCRIPTION"))
+        or any(_stufe(name) != "aus" for name in (*_AUS_DEN_ERZEUGERN, *BENACHRICHTIGUNG))
     )
     kein_worker = str(getattr(settings, "EVENTS_WORKER_REQUIRED", "") or "").strip().lower() in ("false", "0", "no")
     if braucht_worker and kein_worker:

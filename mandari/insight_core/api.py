@@ -6,6 +6,7 @@ Provides statistics and body data for the Wagtail marketing site
 and other consumers.
 """
 
+from django.db import transaction
 from django.http import JsonResponse
 from django.views.decorators.cache import cache_page
 from django.views.decorators.http import require_GET
@@ -13,7 +14,7 @@ from django.views.decorators.http import require_GET
 from hub.ris import selectors as ris_selectors
 
 from .models import ContactRequest
-from .services import portal_stats
+from .services import kontakt, portal_stats
 
 
 @require_GET
@@ -170,69 +171,28 @@ def contact_submit(request):
     if subject not in valid_subjects:
         return JsonResponse({"error": f"Invalid subject. Must be one of: {', '.join(valid_subjects)}"}, status=400)
 
+    # Anfrage und ihre Mails (Team, Bestätigung) gemeinsam: aus der Anfrage oder als Auftrag im Worker (#529). Die
+    # Bestätigung geht an eine frei eingetragene Adresse und ist deshalb je Adresse gedrosselt.
+    bestaetigen = not throttle.mail_address_exceeded(email)
     try:
-        contact = ContactRequest.objects.create(
-            name=name,
-            email=email,
-            organization_name=organization,
-            subject=subject,
-            message=message,
-            ip_address=_get_client_ip(request),
-            user_agent=request.META.get("HTTP_USER_AGENT", "")[:500],
-        )
+        with transaction.atomic():
+            contact = ContactRequest.objects.create(
+                name=name,
+                email=email,
+                organization_name=organization,
+                subject=subject,
+                message=message,
+                ip_address=_get_client_ip(request),
+                user_agent=request.META.get("HTTP_USER_AGENT", "")[:500],
+            )
+            kontakt.eingegangen(
+                contact,
+                bestaetigen=bestaetigen,
+                admin_url=request.build_absolute_uri(f"/admin/insight_core/contactrequest/{contact.id}/change/"),
+            )
     except Exception as e:
         logger.error(f"Failed to create ContactRequest: {e}")
         return JsonResponse({"error": "Internal server error"}, status=500)
-
-    # Send notification emails
-    CONTACT_EMAIL = "hello@mandari.de"
-    try:
-        from apps.common import mail
-
-        subject_map = {
-            "demo": "Demo-Anfrage",
-            "preise": "Preisanfrage",
-            "support": "Support-Anfrage",
-            "datenschutz": "Datenschutz-Anfrage",
-            "sonstiges": "Kontaktanfrage",
-        }
-
-        email_context = {
-            "contact": contact,
-            "admin_url": request.build_absolute_uri(f"/admin/insight_core/contactrequest/{contact.id}/change/"),
-        }
-
-        email_subject = f"[Mandari] {subject_map.get(subject, 'Kontaktanfrage')} von {name}"
-
-        notification_sent = mail.send_template(
-            kind="insight.kontakt",
-            subject=email_subject,
-            template_name="emails/contact/notification",
-            context=email_context,
-            to=[CONTACT_EMAIL],
-            reply_to=[email],
-            fail_silently=True,
-        )
-        if notification_sent:
-            contact.notification_sent = True
-
-        # Die Bestätigung geht an eine frei eingetragene Adresse: je Adresse gedrosselt und ohne die
-        # eingegebenen Texte, damit das Formular kein Werkzeug für Mails an Dritte ist
-        if not throttle.mail_address_exceeded(email):
-            confirmation_sent = mail.send_template(
-                kind="insight.kontakt",
-                subject="Ihre Anfrage bei Mandari - Bestätigung",
-                template_name="emails/contact/confirmation",
-                context={"contact": contact},
-                to=[email],
-                fail_silently=True,
-            )
-            if confirmation_sent:
-                contact.confirmation_sent = True
-
-        contact.save(update_fields=["notification_sent", "confirmation_sent"])
-    except Exception as e:
-        logger.error(f"Error sending contact emails: {e}")
 
     return JsonResponse(
         {

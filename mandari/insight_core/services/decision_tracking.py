@@ -17,7 +17,14 @@ Mit ``RIS_DECISION_TRACKING=bestand`` (Issue #538, ``aus_bestand``) lesen Liste,
 Beschlüsse über die Lese-Fassade aus dem RIS-Bestand (``hub.ris.selectors``): Dort steht der Umsetzungsstand nur,
 wenn ihn der Herausgeber nach dieser Regel veröffentlicht hat (Erweiterung ``mandari:implementation``). Den
 Veröffentlichungsstand der Kommune (Archiv, Pause, Rücknahme) bestimmt dann ``publication``. Abos und ihre Mails
-bleiben an den Session-Beschluss gebunden (``session_beschluss``), bis die Benachrichtigung aus Ereignissen kommt.
+bleiben an den Session-Beschluss gebunden (``session_beschluss``).
+
+Mails aus Ereignissen (Issue #529): Mit ``INSIGHT_NOTIFICATION_SUBSCRIPTION=aktiv`` melden die Bitte um Bestätigung
+(:func:`send_confirmation`) und der neue Umsetzungsstand (:func:`notify_status_change`) nur ein Ereignis
+(``portal.decision_subscription.confirmation_requested`` bzw. ``portal.decision.implementation_changed``, nur
+Kennungen); die Mails versendet das Abonnement ``insight.benachrichtigung``. Laden und Versenden dafür stehen hier
+(``*_laden``, :func:`bestaetigung_senden`, :func:`abonnenten_benachrichtigen`), weil nur dieses Modul die
+Session-Beschlüsse lesen darf (Importregel).
 """
 
 from __future__ import annotations
@@ -33,9 +40,11 @@ from django.utils import timezone
 from apps.common import mail
 from apps.common.email import render_email
 from apps.common.feldverschluesselung import Unlesbar
+from apps.common.mail import ereignisse
 from hub.ris import selectors as ris
 
 from ..models import DecisionSubscription, OParlAgendaItem, abo_email_index
+from . import benachrichtigung
 
 logger = logging.getLogger(__name__)
 
@@ -260,7 +269,7 @@ def _from_email() -> str | None:
     return getattr(settings, "INSIGHT_DIGEST_FROM_EMAIL", "") or None
 
 
-def _send(subject: str, template: str, context: dict, recipient: str) -> bool:
+def _send(subject: str, template: str, context: dict, recipient: str, idempotency_key: str | None = None) -> bool:
     try:
         html_message, text_message = render_email(template, context)
         return mail.send(
@@ -270,6 +279,7 @@ def _send(subject: str, template: str, context: dict, recipient: str) -> bool:
             html_body=html_message,
             from_email=_from_email(),
             to=[recipient],
+            idempotency_key=idempotency_key,
         )
     except Exception as exc:  # Mailfehler dürfen die Seite nicht brechen
         # Ohne Adresse und Fehlertext (er kann die Adresse enthalten): Sie ist verschlüsselt gespeichert (#1696)
@@ -278,6 +288,28 @@ def _send(subject: str, template: str, context: dict, recipient: str) -> bool:
 
 
 def send_confirmation(subscription) -> bool:
+    """Um Bestätigung des Abos bitten: als Ereignis für das Abonnement (``True``) oder gleich per Mail."""
+    if benachrichtigung.beschluss_abo(benachrichtigung.BESCHLUSS_ABO_BESTAETIGUNG, subscription):
+        return True
+    return bestaetigung_senden(subscription)
+
+
+def bestaetigung_laden(nutzlast: Any, ausloeser: str) -> Any:
+    """Abonnement: das Abo, solange es auf die Bestätigung wartet; Adresse gerade unlesbar → später wiederholen."""
+    subscription = (
+        DecisionSubscription.objects.select_related(
+            "agenda_item__meeting__organization", "agenda_item__meeting__tenant__oparl_body", "agenda_item__paper"
+        )
+        .filter(pk=str(nutzlast.get("decision_subscription") or ""), confirmed=False, unsubscribed_at__isnull=True)
+        .first()
+    )
+    if subscription is not None:
+        ereignisse.lesbar(subscription.email)
+    return subscription
+
+
+def bestaetigung_senden(subscription, *, idempotency_key: str | None = None) -> bool:
+    """Mail mit dem Bestätigungslink des Abos."""
     site_url = getattr(settings, "SITE_URL", "http://localhost:8000").rstrip("/")
     confirm_url = f"{site_url}/insight/beschluesse/abo/bestaetigen/{subscription.token}/"
     item = subscription.agenda_item
@@ -292,13 +324,15 @@ def send_confirmation(subscription) -> bool:
             "decision_url": public_url(item),
         },
         recipient=subscription.email,
+        idempotency_key=f"{idempotency_key}:bestaetigung" if idempotency_key else None,
     )
 
 
 def notify_status_change(item, old_status: str | None, old_public_note: str | None) -> int:
-    """Alle bestätigten Abonnent:innen über einen neuen Umsetzungsstand informieren."""
-    from ..models import DecisionSubscription
-
+    """
+    Alle bestätigten Abonnent:innen über einen neuen Umsetzungsstand informieren; Zahl der versendeten Mails (``0``,
+    wenn das Abonnement sie versendet).
+    """
     if not is_publicly_visible(item):
         return 0
     status_changed = old_status is not None and old_status != item.implementation_status
@@ -308,14 +342,45 @@ def notify_status_change(item, old_status: str | None, old_public_note: str | No
     )
     if not (status_changed or note_changed):
         return 0
+    if benachrichtigung.beschluss(benachrichtigung.BESCHLUSS_STAND, item, status_changed=status_changed):
+        return 0
+    return abonnenten_benachrichtigen(item, status_changed=status_changed)
 
-    subscriptions = DecisionSubscription.objects.filter(agenda_item=item, confirmed=True, unsubscribed_at__isnull=True)
+
+def beschluss_laden(nutzlast: Any, ausloeser: str) -> Any:
+    """Abonnement: den Beschluss, solange er öffentlich sichtbar ist (sonst geht keine Mail mehr raus)."""
+    from apps.session.models import SessionAgendaItem
+
+    item = (
+        SessionAgendaItem.objects.select_related("meeting__organization", "meeting__tenant__oparl_body", "paper")
+        .filter(pk=str(nutzlast.get("agenda_item") or ""))
+        .first()
+    )
+    if item is None or not is_publicly_visible(item):
+        return None
+    return item
+
+
+def abonnenten_benachrichtigen(item, *, status_changed: bool, idempotency_key: str | None = None) -> int:
+    """
+    Mail mit dem aktuellen Stand an alle bestätigten Abos des Beschlusses; Zahl der versendeten Mails.
+
+    Eine gerade nicht lesbare Adresse (Tresor) wird übersprungen und protokolliert. Aus dem Abonnement
+    (``idempotency_key``) gilt: Ist keine einzige Adresse lesbar, ist der Tresor nicht erreichbar, und der Auftrag
+    wird wiederholt (:class:`~apps.common.mail.ereignisse.AdresseUnlesbarError`), bevor eine Mail rausgeht.
+    """
+    subscriptions = list(
+        DecisionSubscription.objects.filter(agenda_item=item, confirmed=True, unsubscribed_at__isnull=True)
+    )
+    lesbare = [abo for abo in subscriptions if abo.email and not isinstance(abo.email, Unlesbar)]
+    if idempotency_key and subscriptions and not lesbare:
+        ereignisse.lesbar(*(abo.email for abo in subscriptions))
     site_url = getattr(settings, "SITE_URL", "http://localhost:8000").rstrip("/")
     label = PUBLIC_STATUS_LABELS.get(item.implementation_status, item.get_implementation_status_display())
     titel = oeffentlicher_name(item)
     sent = 0
     for subscription in subscriptions:
-        if isinstance(subscription.email, Unlesbar) or not subscription.email:
+        if subscription not in lesbare:
             # Schlüssel der Adresse gerade nicht zu haben (Tresor): ohne Adresse, aber nicht unbemerkt
             logger.warning("Beschluss-Abo ohne lesbare Adresse übersprungen", extra={"abo": str(subscription.pk)})
             continue
@@ -332,6 +397,7 @@ def notify_status_change(item, old_status: str | None, old_public_note: str | No
                 "site_url": site_url,
             },
             recipient=subscription.email,
+            idempotency_key=f"{idempotency_key}:{subscription.pk}" if idempotency_key else None,
         )
         sent += 1 if ok else 0
     return sent

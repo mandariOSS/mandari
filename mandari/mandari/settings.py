@@ -943,6 +943,22 @@ if WORK_NOTIFICATION_SUBSCRIPTION not in ("aus", "schatten", "aktiv"):
     from django.core.exceptions import ImproperlyConfigured
 
     raise ImproperlyConfigured("WORK_NOTIFICATION_SUBSCRIPTION muss aus, schatten oder aktiv sein.")
+# Mails von Session und Bürgerportal aus Ereignissen (Issue #529, apps/common/mail/ereignisse.py, DEPLOYMENT.md
+# „Benachrichtigungen als Abonnement“), je Modul ein Schalter: "aus" (Standard) versendet wie bisher in der Anfrage.
+# "schatten" versendet weiter in der Anfrage und schreibt dazu Ereignisse, die Abonnements session.benachrichtigung
+# bzw. insight.benachrichtigung prüfen nur. "aktiv" schreibt nur das Ereignis, die Mail geht als Auftrag aus dem
+# Worker. Session: Vorlagen zur Freigabe und Zurückweisungen. Bürgerportal: Ratsfragen, Abo- und Beschluss-Abo-
+# Bestätigungen, Meldungen zum Umsetzungsstand, Kontaktformular.
+SESSION_NOTIFICATION_SUBSCRIPTION = os.environ.get("SESSION_NOTIFICATION_SUBSCRIPTION", "aus").strip().lower() or "aus"
+INSIGHT_NOTIFICATION_SUBSCRIPTION = os.environ.get("INSIGHT_NOTIFICATION_SUBSCRIPTION", "aus").strip().lower() or "aus"
+for _schalter, _stand in (
+    ("SESSION_NOTIFICATION_SUBSCRIPTION", SESSION_NOTIFICATION_SUBSCRIPTION),
+    ("INSIGHT_NOTIFICATION_SUBSCRIPTION", INSIGHT_NOTIFICATION_SUBSCRIPTION),
+):
+    if _stand not in ("aus", "schatten", "aktiv"):
+        from django.core.exceptions import ImproperlyConfigured
+
+        raise ImproperlyConfigured(f"{_schalter} muss aus, schatten oder aktiv sein.")
 # Suche über die eigenen Inhalte einer Organisation (Issue #1698, apps/work/suche): "aus" (Standard) schreibt keine
 # Ereignisse und baut keinen Index, Strg K öffnet wie bisher die Recherche. "aktiv" meldet Änderungen als
 # work.content.changed, das Abonnement work.suche pflegt den verschlüsselten Index (Texterkennung der Dateien als
@@ -1419,6 +1435,14 @@ if WORK_NOTIFICATION_SUBSCRIPTION != "aus" and TASKS["default"]["BACKEND"] != _T
     from django.core.exceptions import ImproperlyConfigured
 
     raise ImproperlyConfigured("WORK_NOTIFICATION_SUBSCRIPTION schatten/aktiv braucht TASKS_BACKEND=journal.")
+for _schalter, _stand in (
+    ("SESSION_NOTIFICATION_SUBSCRIPTION", SESSION_NOTIFICATION_SUBSCRIPTION),
+    ("INSIGHT_NOTIFICATION_SUBSCRIPTION", INSIGHT_NOTIFICATION_SUBSCRIPTION),
+):
+    if _stand != "aus" and TASKS["default"]["BACKEND"] != _TASK_BACKENDS["journal"]:
+        from django.core.exceptions import ImproperlyConfigured
+
+        raise ImproperlyConfigured(f"{_schalter} schatten/aktiv braucht TASKS_BACKEND=journal.")
 
 # Texterkennung im Worker (Issue #919, docs/adr/20261007-dokumentkette.md, Abschnitt 11): Voraussetzung sind
 # Aufträge im Journal mit einem Runner für ocr. Mit dem sofort ausführenden Backend liefe jede direkt eingereihte

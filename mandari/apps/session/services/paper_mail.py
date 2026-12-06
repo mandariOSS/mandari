@@ -7,8 +7,11 @@ E-Mails des Vorlagen-Freigabelaufs (Issue #33, #81, #222).
 - Zurückgewiesen (im Freigabelauf oder an einer Mitzeichnungsstation): an die erstellende Person und ihre Vertretung.
 
 Nichtöffentliche Vorlagen gehen nur an Personen, die sie selbst sehen dürfen: Betreff und Titel stehen in der Mail.
-Die Befehle (``apps/session/befehle/vorlagen.py``, ``mitzeichnung.py``) senden erst nach dem Festschreiben
-(``transaction.on_commit``), nie für einen zurückgerollten Stand und nie unter der Sperre der Vorlage.
+Die Befehle (``apps/session/befehle/vorlagen.py``, ``mitzeichnung.py``) rufen :func:`vorgelegt` bzw.
+:func:`zurueckgewiesen`. Ohne Abonnement senden diese erst nach dem Festschreiben (``transaction.on_commit``), nie für
+einen zurückgerollten Stand und nie unter der Sperre der Vorlage. Mit ``SESSION_NOTIFICATION_SUBSCRIPTION=aktiv``
+melden sie nur ein Ereignis (``session.paper.submitted``, ``session.paper.rejected``); die Mail versendet dann das
+Abonnement ``session.benachrichtigung`` im Worker (``benachrichtigung_abonnement``) mit denselben Funktionen.
 """
 
 from __future__ import annotations
@@ -18,13 +21,14 @@ from collections.abc import Iterable
 from typing import Any
 
 from django.conf import settings
+from django.db import transaction
 from django.urls import reverse
 
 from ..models import SessionPaper, SessionTenant, SessionUser
 from ..permissions import role_permissions
 from ..rechte.rollen import rolle_mit_recht_q
 from ..visibility import paper_visible
-from . import delegation_service
+from . import benachrichtigung, delegation_service
 
 logger = logging.getLogger(__name__)
 
@@ -53,16 +57,46 @@ def _detail_url(tenant: SessionTenant, paper: SessionPaper) -> str:
     return _absolute_url(reverse("session:paper_detail", kwargs={"tenant_slug": tenant.slug, "paper_id": paper.id}))
 
 
-def _send(subject: str, body: str, recipients: list[str], paper: SessionPaper, was: str) -> None:
+def _send(
+    subject: str, body: str, recipients: list[str], paper: SessionPaper, was: str, idempotency_key: str | None
+) -> None:
     from apps.common import mail
 
     try:
-        mail.send(kind=KIND, subject=subject, body=body, to=recipients, fail_silently=False)
+        mail.send(
+            kind=KIND,
+            subject=subject,
+            body=body,
+            to=recipients,
+            idempotency_key=idempotency_key,
+            fail_silently=False,
+        )
     except Exception:
         logger.exception("%s für %s konnte nicht versendet werden.", was, paper.pk)
 
 
-def notify_creator_rejected(tenant: SessionTenant, paper: SessionPaper, comment: str, *, stelle: str = "") -> None:
+def vorgelegt(tenant: SessionTenant, paper: SessionPaper, actor: SessionUser | None) -> None:
+    """Vorlage zur Freigabe vorgelegt: Ereignis melden, ohne Abonnement nach dem Festschreiben selbst benachrichtigen."""
+    if benachrichtigung.melden(benachrichtigung.VORGELEGT, paper):
+        return
+    transaction.on_commit(lambda: notify_approvers(tenant, paper, actor), robust=True)
+
+
+def zurueckgewiesen(tenant: SessionTenant, paper: SessionPaper, comment: str, *, station: Any = None) -> None:
+    """
+    Vorlage zurückgewiesen (Freigabelauf oder Mitzeichnungsstation ``station``): Ereignis melden, ohne Abonnement nach
+    dem Festschreiben selbst benachrichtigen. Die Anmerkung liest das Abonnement an der Station bzw. an der Vorlage
+    (``rejection_note``), nie aus dem Ereignis.
+    """
+    if benachrichtigung.melden(benachrichtigung.ZURUECKGEWIESEN, paper, cosignature=station.pk if station else None):
+        return
+    stelle = station.department.name if station is not None else ""
+    transaction.on_commit(lambda: notify_creator_rejected(tenant, paper, comment, stelle=stelle), robust=True)
+
+
+def notify_creator_rejected(
+    tenant: SessionTenant, paper: SessionPaper, comment: str, *, stelle: str = "", idempotency_key: str | None = None
+) -> None:
     """
     Zurückweisung an die erstellende Person melden, ihre Vertretung in Kopie (Issue #33, #222).
 
@@ -90,6 +124,7 @@ def notify_creator_rejected(tenant: SessionTenant, paper: SessionPaper, comment:
         recipients,
         paper,
         "Zurückweisungs-Benachrichtigung",
+        idempotency_key,
     )
 
 
@@ -114,7 +149,9 @@ def approver_emails(tenant: SessionTenant, paper: SessionPaper, actor: SessionUs
     return sorted(emails - {own})
 
 
-def notify_approvers(tenant: SessionTenant, paper: SessionPaper, actor: SessionUser | None) -> None:
+def notify_approvers(
+    tenant: SessionTenant, paper: SessionPaper, actor: SessionUser | None, *, idempotency_key: str | None = None
+) -> None:
     """Vorlage zur Freigabe vorgelegt: Freigabeberechtigte und ihre Vertretungen benachrichtigen."""
     recipients = approver_emails(tenant, paper, actor)
     if not recipients:
@@ -131,4 +168,5 @@ def notify_approvers(tenant: SessionTenant, paper: SessionPaper, actor: SessionU
         recipients,
         paper,
         "Freigabe-Benachrichtigung",
+        idempotency_key,
     )

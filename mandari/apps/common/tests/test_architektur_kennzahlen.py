@@ -814,20 +814,46 @@ def test_mails_der_fraktionssitzungen_mit_aktiv_nicht_in_der_anfrage(
 ) -> None:
     """K3c mit ``WORK_NOTIFICATION_SUBSCRIPTION=aktiv`` (Issue #529): Einladung und Erinnerung der Fraktionssitzung
     gehen nur noch aus dem Worker; die Testmail bleibt bewusst in der Anfrage (``sofort``)."""
+    from apps.session.services.benachrichtigung_abonnement import TYPES as SESSION_TYPES
+    from apps.session.tests.test_benachrichtigung_umschalten import ABGESCHALTET_BEI_AKTIV as SESSION_WEGE
     from apps.work.notifications.abonnement import TYPES
     from apps.work.notifications.tests.test_benachrichtigung_umschalten import ABGESCHALTET_BEI_AKTIV
+    from insight_core.services.benachrichtigung_abonnement import TYPES as PORTAL_TYPES
+    from insight_core.tests.test_benachrichtigung_umschalten import ABGESCHALTET_BEI_AKTIV as PORTAL_WEGE
 
     k3c = stand["K3c"].einzelheiten
-    assert kennzahlen.abgeschaltet_bei_benachrichtigung(WURZEL) == sorted(ABGESCHALTET_BEI_AKTIV)
+    alle_wege = {**ABGESCHALTET_BEI_AKTIV, **SESSION_WEGE, **PORTAL_WEGE}
+    assert kennzahlen.abgeschaltet_bei_benachrichtigung(WURZEL) == sorted(alle_wege)
     assert set(k3c["bei_aktiv"]) < set(k3c["funktionen"])
     dienst = "apps/work/faction/services.py::FactionMeetingEmailService"
     assert f"{dienst}._send_invitation_email" in k3c["funktionen"]
     assert f"{dienst}._send_invitation_email" not in k3c["bei_aktiv"]
     assert f"{dienst}._send_reminder_email" not in k3c["bei_aktiv"]
     assert f"{dienst}.send_test_invitation" in k3c["bei_aktiv"]
-    # Der Benachrichtigungs-Hub reagiert auf Ereignisse: K3d sind die Typen des Abonnements
-    assert stand["K3d"].einzelheiten["typen"] == sorted(TYPES)
-    assert stand["K3d"].wert == len(TYPES) > 0
+    # Die Benachrichtigungs-Abonnements reagieren auf Ereignisse: K3d sind ihre Typen
+    alle_typen = sorted((*TYPES, *SESSION_TYPES, *PORTAL_TYPES))
+    assert stand["K3d"].einzelheiten["typen"] == alle_typen
+    assert stand["K3d"].wert == len(alle_typen) > 0
+
+
+def test_mails_von_session_und_buergerportal_mit_aktiv_nicht_in_der_anfrage(stand: dict[str, Any]) -> None:
+    """K3c mit ``SESSION_`` und ``INSIGHT_NOTIFICATION_SUBSCRIPTION=aktiv`` (Issue #529): Freigabelauf, Ratsfragen,
+    Abos, Umsetzungsstand und Kontaktformular gehen nur noch aus dem Worker; Ladung und Einladung in den
+    Sitzungsdienst bleiben bewusst in der Anfrage."""
+    k3c = stand["K3c"].einzelheiten
+    for weg in (
+        "apps/session/services/paper_mail.py::_send",
+        "insight_core/services/question_service.py::send_verification_email",
+        "insight_core/services/question_service.py::send_moderation_notification",
+        "insight_core/services/abos.py::bestaetigung_senden",
+        "insight_core/services/decision_tracking.py::_send",
+        "insight_core/services/kontakt.py::senden",
+    ):
+        assert weg in k3c["funktionen"], f"{weg}: ohne Schalter weiter in der Anfrage"
+        assert weg not in k3c["bei_aktiv"], f"{weg}: mit aktiv nicht mehr in der Anfrage"
+    assert "apps/session/services/rsvp_reminders.py::send" in k3c["bei_aktiv"]
+    assert "apps/session/services/user_invitations.py::send_user_invitation" in k3c["bei_aktiv"]
+    assert len(k3c["bei_aktiv"]) <= 20, "Ziel von K3c mit allen Abonnements auf aktiv"
 
 
 def test_alle_statischen_kennzahlen_haben_einen_wert(stand: dict[str, Any]) -> None:

@@ -10,6 +10,12 @@ Service für öffentliche Ratsfragen (Abgeordnetenwatch-Stil).
 Pausiert (``INSIGHT_QUESTIONS_ENABLED``, Standard aus, Issue #734) sind die Ratsfragen eingefroren:
 Freischalten und Erinnern ändern nichts, keine Funktion hier verschickt eine Mail. Die Seiten zeigen
 die bisherigen Fragen ohne Antwortquoten (``views/questions.py``).
+
+Mails aus Ereignissen (Issue #529): Jeder Schritt, der eine Mail auslöst (eingereicht, bestätigt, freigeschaltet,
+beantwortet, Antwort freigeschaltet, Erinnerung aus dem Admin), meldet mit ``INSIGHT_NOTIFICATION_SUBSCRIPTION=aktiv``
+nur ein Ereignis ``portal.question.*`` mit der Kennung der Frage, in derselben Transaktion wie die Änderung. Die Mails
+versendet dann das Abonnement ``insight.benachrichtigung`` (``benachrichtigung_abonnement``) mit denselben Funktionen;
+Name und Adresse der fragenden Person stehen nie im Ereignis. Ohne Schalter versenden die Schritte selbst.
 """
 
 import logging
@@ -18,8 +24,11 @@ from datetime import timedelta
 from typing import Any
 
 from django.conf import settings
+from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Q
 from django.utils import timezone
+
+from . import benachrichtigung
 
 logger = logging.getLogger(__name__)
 
@@ -301,10 +310,18 @@ def publish_question(question, user=None) -> bool:
     question.published_at = now
     question.moderated_by = user if getattr(user, "pk", None) else None
     question.moderated_at = now
-    question.save(update_fields=["status", "published_at", "moderated_by", "moderated_at", "updated_at"])
+    with transaction.atomic():
+        question.save(update_fields=["status", "published_at", "moderated_by", "moderated_at", "updated_at"])
+        freigeschaltet_melden(question)
+    return True
+
+
+def freigeschaltet_melden(question: Any) -> None:
+    """Frage freigeschaltet: Ratsmitglied und fragende Person informieren (Ereignis oder selbst)."""
+    if benachrichtigung.frage(benachrichtigung.FRAGE_FREIGESCHALTET, question):
+        return
     send_question_notification_to_recipient(question)
     send_question_published_to_questioner(question)
-    return True
 
 
 def reject_question(question, user=None, reason: str = "") -> bool:
@@ -324,8 +341,38 @@ def publish_answer(question) -> bool:
     if question.answer_status != "pending" or _paused("Freischalten einer Antwort"):
         return False
     question.answer_status = "published"
-    question.save(update_fields=["answer_status", "updated_at"])
+    with transaction.atomic():
+        question.save(update_fields=["answer_status", "updated_at"])
+        antwort_freigeschaltet_melden(question)
+    return True
+
+
+def antwort_freigeschaltet_melden(question: Any) -> None:
+    """Antwort freigeschaltet: die fragende Person informieren (Ereignis oder selbst)."""
+    if benachrichtigung.frage(benachrichtigung.ANTWORT_FREIGESCHALTET, question):
+        return
     send_answer_notification_to_questioner(question)
+
+
+def erinnern(question: Any) -> bool:
+    """
+    Erinnerung an das Ratsmitglied aus dem Admin; ``True``, wenn sie versendet oder als Ereignis gemeldet ist. Den
+    Zeitpunkt (``reminder_sent_at``) setzt, wer versendet: ohne Abonnement hier, sonst das Abonnement.
+    """
+    if _paused("Erinnerung") or question.status != "published" or question.answer_status != "none":
+        return False
+    with transaction.atomic():
+        if benachrichtigung.frage(benachrichtigung.ERINNERUNG, question):
+            return True
+    return erinnerung_senden(question)
+
+
+def erinnerung_senden(question: Any, *, idempotency_key: str | None = None) -> bool:
+    """Erinnerung versenden und vermerken; ``False``, wenn sie nicht rausging."""
+    if not send_answer_reminder(question, idempotency_key=idempotency_key):
+        return False
+    question.reminder_sent_at = timezone.now()
+    question.save(update_fields=["reminder_sent_at"])
     return True
 
 
@@ -341,7 +388,12 @@ def get_moderator_emails() -> list[str]:
 # =============================================================================
 
 
-def send_verification_email(question) -> bool:
+def _teil(schluessel: str | None, teil: str) -> str | None:
+    """Idempotenzschlüssel einer Mail aus dem Schlüssel des Ereignisses (nur aus dem Abonnement)."""
+    return f"{schluessel}:{teil}" if schluessel else None
+
+
+def send_verification_email(question, *, idempotency_key: str | None = None) -> bool:
     """
     Sendet Verifizierungs-E-Mail an Fragesteller:in.
 
@@ -361,11 +413,12 @@ def send_verification_email(question) -> bool:
         template_name="emails/questions/verification",
         context={"question": question, "verify_url": verify_url, "site_url": site_url},
         to=[question.questioner_email],
+        idempotency_key=_teil(idempotency_key, "bestaetigung"),
         fail_silently=True,
     )
 
 
-def send_question_notification_to_recipient(question) -> bool:
+def send_question_notification_to_recipient(question, *, idempotency_key: str | None = None) -> bool:
     """Benachrichtigt Ratsmitglied über freigeschaltete Frage."""
     from apps.common import mail
 
@@ -387,11 +440,12 @@ def send_question_notification_to_recipient(question) -> bool:
             "site_url": site_url,
         },
         to=[question.recipient.email],
+        idempotency_key=_teil(idempotency_key, "ratsmitglied"),
         fail_silently=True,
     )
 
 
-def send_question_published_to_questioner(question) -> bool:
+def send_question_published_to_questioner(question, *, idempotency_key: str | None = None) -> bool:
     """Fragesteller:in: Frage ist jetzt öffentlich (mit Link)."""
     from apps.common import mail
 
@@ -408,11 +462,12 @@ def send_question_published_to_questioner(question) -> bool:
             "site_url": site_url,
         },
         to=[question.questioner_email],
+        idempotency_key=_teil(idempotency_key, "fragende"),
         fail_silently=True,
     )
 
 
-def send_answer_notification_to_questioner(question) -> bool:
+def send_answer_notification_to_questioner(question, *, idempotency_key: str | None = None) -> bool:
     """Benachrichtigt Fragesteller:in über veröffentlichte Antwort."""
     from apps.common import mail
 
@@ -429,11 +484,12 @@ def send_answer_notification_to_questioner(question) -> bool:
             "site_url": site_url,
         },
         to=[question.questioner_email],
+        idempotency_key=_teil(idempotency_key, "fragende"),
         fail_silently=True,
     )
 
 
-def send_answer_reminder(question) -> bool:
+def send_answer_reminder(question, *, idempotency_key: str | None = None) -> bool:
     """Sendet Erinnerung an Ratsmitglied."""
     from apps.common import mail
 
@@ -453,11 +509,12 @@ def send_answer_reminder(question) -> bool:
             "site_url": site_url,
         },
         to=[question.recipient.email],
+        idempotency_key=_teil(idempotency_key, "erinnerung"),
         fail_silently=True,
     )
 
 
-def send_moderation_notification(question, kind: str = "question") -> bool:
+def send_moderation_notification(question, kind: str = "question", *, idempotency_key: str | None = None) -> bool:
     """Moderator:innen: neue Frage bzw. neue Antwort wartet auf Freigabe."""
     from apps.common import mail
 
@@ -484,6 +541,7 @@ def send_moderation_notification(question, kind: str = "question") -> bool:
             "site_url": site_url,
         },
         to=recipients,
+        idempotency_key=_teil(idempotency_key, "moderation"),
         fail_silently=True,
     )
 
@@ -532,25 +590,47 @@ def check_rate_limit(email: str, max_per_day: int = 3) -> bool:
 
 
 def frage_einreichen(form: Any, recipient: Any) -> Any:
-    """Frage aus dem Formular an ein Ratsmitglied speichern; sie wartet auf die Bestätigung aus dem Postfach."""
+    """Frage aus dem Formular an ein Ratsmitglied speichern; sie wartet auf die Bestätigung aus dem Postfach, um die
+    eine Mail mit Link bittet."""
     question = form.save(commit=False)
     question.recipient = recipient
     question.body = recipient.body
     question.status = "unverified"
     question.issue_token()
-    question.save()
+    with transaction.atomic():
+        question.save()
+        eingereicht_melden(question)
     return question
 
 
+def eingereicht_melden(question: Any) -> None:
+    """Frage eingereicht: um Bestätigung bitten (Ereignis oder selbst). Das Abonnement stellt einen neuen Link aus."""
+    if benachrichtigung.frage(benachrichtigung.FRAGE_EINGEREICHT, question):
+        return
+    send_verification_email(question)
+
+
 def frage_bestaetigen(question: Any) -> None:
-    """Bestätigung aus dem Postfach: Die Frage geht in die Moderation."""
+    """Bestätigung aus dem Postfach: Die Frage geht in die Moderation, die davon erfährt."""
     question.status = "pending"
-    question.save(update_fields=["status", "updated_at"])
+    with transaction.atomic():
+        question.save(update_fields=["status", "updated_at"])
+        zur_moderation_melden(question, "question")
 
 
 def antwort_einreichen(question: Any, text: str) -> None:
-    """Antwort des Ratsmitglieds über den Link aus der Mail; sie geht in die Moderation."""
+    """Antwort des Ratsmitglieds über den Link aus der Mail; sie geht in die Moderation, die davon erfährt."""
     question.answer_text = text
     question.answered_at = timezone.now()
     question.answer_status = "pending"
-    question.save(update_fields=["answer_text", "answered_at", "answer_status", "updated_at"])
+    with transaction.atomic():
+        question.save(update_fields=["answer_text", "answered_at", "answer_status", "updated_at"])
+        zur_moderation_melden(question, "answer")
+
+
+def zur_moderation_melden(question: Any, kind: str) -> None:
+    """Neue Frage (``question``) bzw. Antwort (``answer``) wartet auf Freigabe: Moderation informieren."""
+    typ = benachrichtigung.FRAGE_BESTAETIGT if kind == "question" else benachrichtigung.ANTWORT_EINGEREICHT
+    if benachrichtigung.frage(typ, question):
+        return
+    send_moderation_notification(question, kind=kind)

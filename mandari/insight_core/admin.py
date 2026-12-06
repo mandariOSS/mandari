@@ -1747,7 +1747,7 @@ class PublicQuestionAdmin(ModelAdmin):
             return
         count = sum(1 for q in queryset.filter(status="pending") if publish_question(q, request.user))
         messages.success(
-            request, f"{count} Frage(n) freigeschaltet – Ratsmitglied und Fragesteller:in wurden informiert."
+            request, f"{count} Frage(n) freigeschaltet – Ratsmitglied und Fragesteller:in werden per E-Mail informiert."
         )
 
     @admin.action(description="Fragen ablehnen", permissions=["change"])
@@ -1768,16 +1768,11 @@ class PublicQuestionAdmin(ModelAdmin):
 
     @admin.action(description="Erinnerung senden", permissions=["change"])
     def send_reminders(self, request, queryset):
-        from .services.question_service import send_answer_reminder
+        from .services.question_service import erinnern
 
         if self._questions_paused(request):
             return
-        count = 0
-        for q in queryset.filter(status="published", answer_status="none"):
-            if send_answer_reminder(q):
-                q.reminder_sent_at = timezone.now()
-                q.save(update_fields=["reminder_sent_at"])
-                count += 1
+        count = sum(1 for q in queryset.filter(status="published", answer_status="none") if erinnern(q))
         messages.success(request, f"Erinnerung an {count} Ratsmitglied(er) gesendet.")
 
 

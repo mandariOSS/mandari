@@ -1,0 +1,349 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Abonnement ``session.benachrichtigung`` (Issue #529): Mails des Vorlagen-Freigabelaufs aus Ereignissen.
+
+Schalter ``SESSION_NOTIFICATION_SUBSCRIPTION``: ``aus`` wie bisher (Mail nach dem Festschreiben aus der Anfrage),
+``schatten`` (Mail aus der Anfrage, Ereignis mit Vermerk, das Abonnement vergleicht nur), ``aktiv`` (nur das
+Ereignis, die Mail aus dem Abonnement). Die Nutzlast nennt nur Kennungen, nie Anmerkung, Titel oder Adressen.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Iterator
+from typing import Any, cast
+
+import pytest
+from django.core import mail
+from django.db.models import Max
+from django.test import Client
+from prometheus_client import REGISTRY
+
+from apps.common.tests.factories import UserFactory
+from apps.events import registry
+from apps.events.dispatch import deliver_batch, ensure_subscription
+from apps.events.models import Event, Subscription
+from apps.events.registry import Subscriber, get
+from apps.session import subscribers
+from apps.session.models import (
+    SessionCosignature,
+    SessionOrganization,
+    SessionPaper,
+    SessionRole,
+    SessionTenant,
+    SessionUser,
+)
+from apps.session.services import benachrichtigung, benachrichtigung_abonnement, paper_mail
+
+pytestmark = pytest.mark.django_db
+
+ALLE_RECHTE = [feld.name for feld in SessionRole._meta.concrete_fields if feld.name.startswith("can_")]
+ANMERKUNG = "Bitte die Kosten neu berechnen"
+
+
+@pytest.fixture
+def leeres_register(monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, Subscriber]]:
+    """Eigenes Register: Was ein Test registriert, bleibt nicht für andere stehen."""
+    eintraege: dict[str, Subscriber] = {}
+    monkeypatch.setattr(registry, "_REGISTRY", eintraege)
+    yield eintraege
+
+
+def _nutzer(tenant: SessionTenant, *rechte: str) -> SessionUser:
+    flags = {feld: feld[4:] in rechte for feld in ALLE_RECHTE}
+    role = SessionRole.objects.create(tenant=tenant, name=f"Rolle {uuid.uuid4().hex[:8]}", **flags)
+    session_user = SessionUser.objects.create(user=cast(Any, UserFactory)(), tenant=tenant)
+    session_user.roles.add(role)
+    return session_user
+
+
+@pytest.fixture
+def tenant() -> SessionTenant:
+    return SessionTenant.objects.create(name="Stadt Abonnement", slug="abonnement")
+
+
+@pytest.fixture
+def ersteller(tenant: SessionTenant) -> SessionUser:
+    return _nutzer(tenant, "view_papers", "create_papers", "edit_papers")
+
+
+@pytest.fixture
+def freigabe(tenant: SessionTenant) -> SessionUser:
+    return _nutzer(tenant, "view_papers", "approve_papers")
+
+
+@pytest.fixture
+def vorlage(tenant: SessionTenant, ersteller: SessionUser) -> SessionPaper:
+    return SessionPaper.objects.create(
+        tenant=tenant, name="Neubau Kita", main_text="Sachverhalt", has_financial_impact=False, created_by=ersteller
+    )
+
+
+def _abonnement(settings: Any, modus: str = "aktiv", *, anlegen: bool = True) -> Subscriber:
+    settings.SESSION_NOTIFICATION_SUBSCRIPTION = modus
+    assert subscribers.register_benachrichtigung()
+    spec = get(benachrichtigung_abonnement.NAME)
+    if anlegen:
+        ensure_subscription(spec)
+    return spec
+
+
+def _zustellen(spec: Subscriber) -> int:
+    hoechste = Event.objects.aggregate(hoechste=Max("seq"))["hoechste"] or 0
+    for event in Event.objects.filter(seq__isnull=True).order_by("id"):
+        hoechste += 1
+        Event.objects.filter(pk=event.pk).update(seq=hoechste)
+    return deliver_batch(spec).delivered
+
+
+def _ereignisse(typ: str) -> list[Event]:
+    return list(Event.objects.filter(type=typ).order_by("id"))
+
+
+def _an(person: SessionUser) -> list[Any]:
+    return [m for m in mail.outbox if person.user.email in m.to]
+
+
+def _zaehler(typ: str, ergebnis: str) -> float:
+    labels = {"subscription": benachrichtigung.NAME, "type": typ, "result": ergebnis}
+    return REGISTRY.get_sample_value("mandari_mail_subscription_total", labels) or 0.0
+
+
+def _vorlegen(vorlage: SessionPaper, person: SessionUser, ausloeser: Any) -> None:
+    vorlage.status = "review"
+    vorlage.save(update_fields=["status"])
+    with ausloeser(execute=True):
+        paper_mail.vorgelegt(vorlage.tenant, vorlage, person)
+
+
+def _zurueckweisen(vorlage: SessionPaper, ausloeser: Any, station: Any = None) -> None:
+    vorlage.status = "draft"
+    vorlage.rejection_note = "" if station else ANMERKUNG
+    vorlage.save(update_fields=["status", "rejection_note"])
+    with ausloeser(execute=True):
+        paper_mail.zurueckgewiesen(vorlage.tenant, vorlage, ANMERKUNG, station=station)
+
+
+# -- aus: wie bisher -----------------------------------------------------------------------------------------------
+
+
+def test_ohne_schalter_wie_bisher_aus_der_anfrage_ohne_ereignis(
+    settings: Any,
+    vorlage: SessionPaper,
+    ersteller: SessionUser,
+    freigabe: SessionUser,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    settings.SESSION_NOTIFICATION_SUBSCRIPTION = "aus"
+    mail.outbox.clear()
+    _vorlegen(vorlage, ersteller, django_capture_on_commit_callbacks)
+    _zurueckweisen(vorlage, django_capture_on_commit_callbacks)
+
+    assert len(_an(freigabe)) == 1
+    assert ANMERKUNG in _an(ersteller)[0].body
+    assert not Event.objects.filter(type__in=benachrichtigung_abonnement.TYPES).exists()
+
+
+def test_ohne_schalter_nicht_registriert(settings: Any, leeres_register: dict[str, Subscriber]) -> None:
+    settings.SESSION_NOTIFICATION_SUBSCRIPTION = "aus"
+    assert subscribers.register_benachrichtigung() is False
+    assert benachrichtigung_abonnement.NAME not in leeres_register
+
+
+# -- aktiv: Ereignis, Mail aus dem Abonnement ----------------------------------------------------------------------
+
+
+def test_vorgelegt_wird_ereignis_und_erst_das_abonnement_versendet(
+    settings: Any,
+    leeres_register: dict[str, Subscriber],
+    vorlage: SessionPaper,
+    ersteller: SessionUser,
+    freigabe: SessionUser,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    spec = _abonnement(settings)
+    mail.outbox.clear()
+    _vorlegen(vorlage, ersteller, django_capture_on_commit_callbacks)
+
+    assert mail.outbox == []
+    (ereignis,) = _ereignisse(benachrichtigung.VORGELEGT)
+    assert ereignis.payload == {"paper": str(vorlage.pk)}
+    assert ereignis.aggregate_type == "Paper"
+    assert ereignis.tenant_ref == f"session:{vorlage.tenant_id}"
+
+    assert _zustellen(spec) == 1
+    (nachricht,) = _an(freigabe)
+    assert "Neubau Kita" in nachricht.body
+    assert _an(ersteller) == [], "nie an die vorlegende Person"
+
+
+def test_zurueckgewiesen_wird_ereignis_ohne_anmerkung_und_erst_das_abonnement_versendet(
+    settings: Any,
+    leeres_register: dict[str, Subscriber],
+    vorlage: SessionPaper,
+    ersteller: SessionUser,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    spec = _abonnement(settings)
+    mail.outbox.clear()
+    _zurueckweisen(vorlage, django_capture_on_commit_callbacks)
+
+    assert mail.outbox == []
+    (ereignis,) = _ereignisse(benachrichtigung.ZURUECKGEWIESEN)
+    assert ereignis.payload == {"paper": str(vorlage.pk)}
+    assert ANMERKUNG not in str(ereignis.payload)
+
+    assert _zustellen(spec) == 1
+    (nachricht,) = _an(ersteller)
+    assert "in der Prüfung zurückgewiesen" in nachricht.body
+    assert f"Anmerkung: {ANMERKUNG}" in nachricht.body
+
+
+def test_zurueckgewiesen_an_der_station_liest_anmerkung_und_stelle_der_station(
+    settings: Any,
+    leeres_register: dict[str, Subscriber],
+    tenant: SessionTenant,
+    vorlage: SessionPaper,
+    ersteller: SessionUser,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    amt = SessionOrganization.objects.create(tenant=tenant, name="Kämmerei", organization_type="department")
+    station = SessionCosignature.objects.create(
+        paper=vorlage, department=amt, order=1, status="rejected", comment=ANMERKUNG
+    )
+    spec = _abonnement(settings)
+    mail.outbox.clear()
+    _zurueckweisen(vorlage, django_capture_on_commit_callbacks, station=station)
+
+    (ereignis,) = _ereignisse(benachrichtigung.ZURUECKGEWIESEN)
+    assert ereignis.payload == {"paper": str(vorlage.pk), "cosignature": str(station.pk)}
+    assert _zustellen(spec) == 1
+    (nachricht,) = _an(ersteller)
+    assert "in der Mitzeichnung (Kämmerei) zurückgewiesen" in nachricht.body
+    assert f"Anmerkung: {ANMERKUNG}" in nachricht.body
+
+
+def test_vorgelegt_entfaellt_wenn_die_vorlage_nicht_mehr_in_der_pruefung_ist(
+    settings: Any,
+    leeres_register: dict[str, Subscriber],
+    vorlage: SessionPaper,
+    ersteller: SessionUser,
+    freigabe: SessionUser,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    spec = _abonnement(settings)
+    _vorlegen(vorlage, ersteller, django_capture_on_commit_callbacks)
+    SessionPaper.objects.filter(pk=vorlage.pk).update(status="draft")
+    vorher = _zaehler(benachrichtigung.VORGELEGT, "entfallen")
+    mail.outbox.clear()
+
+    assert _zustellen(spec) == 1
+    assert mail.outbox == []
+    assert _zaehler(benachrichtigung.VORGELEGT, "entfallen") == vorher + 1
+
+
+# -- Umschalten ohne Doppel und ohne Lücke --------------------------------------------------------------------------
+
+
+def test_schatten_versendet_aus_der_anfrage_und_das_abonnement_vergleicht_nur(
+    settings: Any,
+    leeres_register: dict[str, Subscriber],
+    vorlage: SessionPaper,
+    ersteller: SessionUser,
+    freigabe: SessionUser,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    spec = _abonnement(settings, "schatten")
+    vorher = _zaehler(benachrichtigung.VORGELEGT, "gleich")
+    mail.outbox.clear()
+    _vorlegen(vorlage, ersteller, django_capture_on_commit_callbacks)
+
+    assert len(_an(freigabe)) == 1
+    (ereignis,) = _ereignisse(benachrichtigung.VORGELEGT)
+    assert ereignis.payload == {"paper": str(vorlage.pk), "sent_in_request": True}
+
+    # Auch wenn der Worker inzwischen auf aktiv steht: Was die Anfrage versendet hat, versendet er nicht noch einmal
+    settings.SESSION_NOTIFICATION_SUBSCRIPTION = "aktiv"
+    assert _zustellen(spec) == 1
+    assert len(_an(freigabe)) == 1
+    assert _zaehler(benachrichtigung.VORGELEGT, "gleich") == vorher + 1
+
+
+def test_was_die_anfrage_mit_aktiv_meldet_versendet_das_abonnement_auch_im_schatten(
+    settings: Any,
+    leeres_register: dict[str, Subscriber],
+    vorlage: SessionPaper,
+    ersteller: SessionUser,
+    freigabe: SessionUser,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """Worker noch auf ``schatten``, Anwendung schon auf ``aktiv``: Die Mail geht genau einmal raus."""
+    spec = _abonnement(settings, "schatten")
+    settings.SESSION_NOTIFICATION_SUBSCRIPTION = "aktiv"
+    mail.outbox.clear()
+    _vorlegen(vorlage, ersteller, django_capture_on_commit_callbacks)
+    assert mail.outbox == []
+
+    assert _zustellen(spec) == 1
+    assert len(_an(freigabe)) == 1
+
+
+def test_aktiv_ohne_angelegtes_abonnement_versendet_die_anfrage_selbst(
+    settings: Any,
+    leeres_register: dict[str, Subscriber],
+    vorlage: SessionPaper,
+    ersteller: SessionUser,
+    freigabe: SessionUser,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """Anwendung auf ``aktiv``, Worker hat das Abonnement noch nicht angelegt: keine verlorene Mail."""
+    spec = _abonnement(settings, anlegen=False)
+    assert not Subscription.objects.filter(name=benachrichtigung.NAME).exists()
+    mail.outbox.clear()
+    _vorlegen(vorlage, ersteller, django_capture_on_commit_callbacks)
+
+    assert len(_an(freigabe)) == 1
+    (ereignis,) = _ereignisse(benachrichtigung.VORGELEGT)
+    assert ereignis.payload["sent_in_request"] is True
+
+    # Legt der Worker das Abonnement später an, beginnt es am Ende des Journals: kein zweiter Versand
+    ensure_subscription(spec)
+    _zustellen(spec)
+    assert len(_an(freigabe)) == 1
+
+
+# -- über die Befehle -------------------------------------------------------------------------------------------------
+
+
+def test_zurueckweisen_im_freigabelauf_speichert_die_anmerkung_an_der_vorlage(
+    settings: Any,
+    leeres_register: dict[str, Subscriber],
+    tenant: SessionTenant,
+    vorlage: SessionPaper,
+    ersteller: SessionUser,
+    freigabe: SessionUser,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    spec = _abonnement(settings)
+    einreichen, pruefen = Client(), Client()
+    einreichen.force_login(ersteller.user)
+    pruefen.force_login(freigabe.user)
+    basis = f"/session/{tenant.slug}/papers/{vorlage.id}/workflow"
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        einreichen.post(f"{basis}/submit/")
+        pruefen.post(f"{basis}/reject/", {"comment": ANMERKUNG})
+
+    vorlage.refresh_from_db()
+    assert vorlage.status == "draft"
+    assert vorlage.rejection_note == ANMERKUNG
+    assert mail.outbox == []
+    assert [e.type for e in Event.objects.filter(type__in=benachrichtigung_abonnement.TYPES).order_by("id")] == [
+        benachrichtigung.VORGELEGT,
+        benachrichtigung.ZURUECKGEWIESEN,
+    ]
+
+    assert _zustellen(spec) == 2
+    # Die Vorlage ist schon wieder im Entwurf: Die Bitte um Freigabe entfällt, die Zurückweisung geht raus
+    assert _an(freigabe) == []
+    assert f"Anmerkung: {ANMERKUNG}" in _an(ersteller)[0].body

@@ -9,8 +9,8 @@ Vorlagen als Befehle (Issue #1589, Befehlsschicht #1588): anlegen, ändern, Unte
   Freigabelauf (im Formular nur Abschluss, Rücknahme und zurück in den Entwurf).
 - ``session.paper.derive``: Unternummer zu einer Vorlage mit Nummer (Ergänzung, Neufassung …).
 - ``session.paper.submit`` / ``approve`` / ``reject``: Freigabelauf (Issue #33) mit Mitzeichnungskette (Issue #81),
-  Vier-Augen-Prinzip und Vertretung (Issue #222). E-Mails gehen erst nach dem Festschreiben
-  (``services/paper_mail.py``).
+  Vier-Augen-Prinzip und Vertretung (Issue #222). E-Mails gehen erst nach dem Festschreiben bzw. mit
+  ``SESSION_NOTIFICATION_SUBSCRIPTION=aktiv`` aus dem Abonnement ``session.benachrichtigung`` (``services/paper_mail.py``).
 - ``session.paperversion.create`` / ``restore``: Fassung von Hand sichern bzw. wiederherstellen (Issue #226).
 
 Nichtöffentliche Vorlagen gibt es ohne das Recht „Nichtöffentliche Vorlagen sehen“ nicht (404). Ereignisse für die
@@ -24,7 +24,7 @@ import datetime
 from collections.abc import Iterable
 from typing import Any, Final
 
-from django.db import models, transaction
+from django.db import models
 from django.utils import timezone
 
 from hub.commands import CommandError, HandlerResult
@@ -302,8 +302,8 @@ def vorlegen(kontext: Kontext) -> HandlerResult:
         paper.save()  # Audit: update über Signal
     # Mitzeichnungskette aus den Regeln aufbauen (Issue #81)
     stationen = cosign_service.build_chain(paper)
-    tenant, person = kontext.tenant, kontext.session_user
-    transaction.on_commit(lambda: paper_mail.notify_approvers(tenant, paper, person), robust=True)
+    # Mail an die Freigabeberechtigten nach dem Festschreiben bzw. als Ereignis für das Abonnement (Issue #529)
+    paper_mail.vorgelegt(kontext.tenant, paper, kontext.session_user)
     return kontext.quittung(paper, status=paper.status, mitzeichnungen=stationen)
 
 
@@ -345,6 +345,8 @@ def zurueckweisen(kontext: Kontext) -> HandlerResult:
     paper.approved_by = None
     paper.approved_at = None
     paper.approved_on_behalf_of = None
+    # Für die Mail aus dem Abonnement (Issue #529): Das Ereignis nennt nur die Vorlage
+    paper.rejection_note = kommentar
     with audit.in_vertretung(vertreten):
         with hub_events.track(kontext.tenant) as tracked:
             tracked.paper(paper)
@@ -356,8 +358,7 @@ def zurueckweisen(kontext: Kontext) -> HandlerResult:
             status={"alt": "review", "neu": "draft"},
             zurueckweisungs_kommentar=kommentar[:300],
         )
-    tenant = kontext.tenant
-    transaction.on_commit(lambda: paper_mail.notify_creator_rejected(tenant, paper, kommentar), robust=True)
+    paper_mail.zurueckgewiesen(kontext.tenant, paper, kommentar)
     return kontext.quittung(paper, status=paper.status, **_vertretung(vertreten))
 
 

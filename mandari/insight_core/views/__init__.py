@@ -121,7 +121,6 @@ from .sitemap import (
 )
 from .subscriptions import (
     SubscribeView,
-    _send_confirmation_email,
     confirm_subscription,
     manage_subscription,
     unsubscribe,
@@ -167,7 +166,6 @@ __all__ = [
     "_check_rate_limit",
     "_file_proxy_error",
     "_get_client_ip",
-    "_send_confirmation_email",
     "body_sitemap",
     "body_sitemap_seite",
     "indexnow_schluessel",
