@@ -169,6 +169,44 @@ Arbeitsbereich (`/work/<b>/mit-uns-geteilt/…`), ohne Zugriff mit 404.
   Inhalt, ohne Titel, ohne IP-Adresse und Browserkennung, mit dem Namen der Organisation. Speichern steht wie bei
   eigenen Mitgliedern in den Fassungen (`changed_by`).
 
+### 8. Einzelne Personen und Koalitionen (Nachtrag 06.12.2026)
+
+Teil 3 von #582. Beides bleibt eine Berechtigung beim Eigentümer (Abschnitt 1): kein Schlüssel, keine Kopie, eine Regel
+(`Motion.access_level` über `OrganizationShare.objects.active().fuer(membership)`).
+
+- **Person:** Eine Freigabe kann statt der ganzen Organisation B nur eine Person dort erreichen
+  (`OrganizationShare.person`, dazu `recipient` = B). Gefunden wird sie nur über die ganze E-Mail-Adresse innerhalb der
+  genannten Organisation (Blind-Index), nie über Namen; die Suche ist gedrosselt (30 je Person und Stunde), weil sie
+  verrät, ob die Adresse dort Mitglied ist. Es gelten dieselben Deckel wie für B (Rolle der Person in B, kein Gast,
+  Ordnerdeckel, Statussperre). **Nur die Person sieht die Freigabe**, auch die Verwaltung von B nicht; B erhält im
+  Prüfprotokoll den Spiegel ohne Titel mit der Kennung der Person. Entfernen kann sie nur die Person selbst. Verlässt die
+  Person B (deaktiviert), endet der Zugriff, mit dem Löschen der Mitgliedschaft die Freigabe. Gründe: Der Zweck ist
+  gerade, nicht die ganze Organisation einzubeziehen (etwa eine Fachsprecherin); die Verwaltung von B erführe sonst
+  Titel, die A nur dieser Person zeigen will.
+- **Koalition:** Eine eigene Gruppe von Organisationen (`Koalition`, `KoalitionMitglied`), gepflegt von den beteiligten
+  Organisationen selbst, gleichberechtigt und ohne Leitung: Jedes Mitglied lädt ein, benennt um und tritt aus; wer
+  eingeladen ist, gehört erst nach dem eigenen Beitritt dazu. Eine Freigabe an die Koalition (eine Zeile mit
+  `koalition`, ohne `recipient`) erreicht jede Organisation, die ihr gerade angehört, außer der Eigentümerin, mit
+  denselben Deckeln wie eine Freigabe an die Organisation. Teilen mit einer Koalition kann nur ein Mitglied.
+- **Austritt:** Wer austritt, verliert sofort den Zugriff auf die Freigaben der anderen, auch in offenen Bearbeitungen
+  (Signal an `KoalitionMitglied`), und die eigenen Freigaben an die Koalition enden (je mit Protokoll). Pflegte die
+  austretende Organisation die Koalition, übernimmt das Mitglied, das am längsten dabei ist; der Name wird dabei mit
+  dessen Schlüssel neu verschlüsselt. Ohne Mitglieder endet die Koalition samt offenen Einladungen.
+- **Vertrauen in der Koalition:** Wer mit einer Koalition teilt, vertraut ihren Mitgliedern auch bei der Aufnahme
+  weiterer Organisationen; eine Freigabe erreicht auch später Beitretende. Dafür informiert mandari die verwaltenden
+  Mitglieder aller Organisationen der Koalition über jede Einladung und jeden Beitritt, und die Freigabe lässt sich
+  jederzeit entziehen. Verworfen: (a) Beitritt nur mit Zustimmung aller Mitglieder, weil das kleine Koalitionen lähmt
+  und Austritt und Entzug sofort wirken; (b) Freigaben nur an die Mitglieder zum Zeitpunkt des Teilens, weil das bei
+  jedem Beitritt neues Teilen verlangt und dem Zweck „Koalition“ widerspricht.
+- **Rechte:** Koalitionen pflegt, wer alle Freigaben der Organisation verwaltet („Dokumente teilen“ und „Gastzugänge und
+  Freigaben verwalten“), nur als Person selbst, nicht über eine Anwendung, denn ein Beitritt öffnet Dokumente. Teilen
+  mit einer Koalition braucht wie jedes Teilen „Dokumente teilen“. Befehle: `work.coalition.create`, `.invite`,
+  `.accept`, `.leave`, `.rename`; `work.organization_share.create` kennt `person` und `coalition`.
+- **Datenschutz und Protokoll:** Der Name der Koalition ist verschlüsselt (Schlüssel der pflegenden Organisation).
+  Prüfprotokolle nennen Personen und Koalitionen nur mit Kennung, nie mit Namen, weil die Hash-Kette sich nicht
+  bereinigen lässt. Jede Änderung an einer Koalition steht im Protokoll aller ihrer Organisationen, Einladungen auch bei
+  der Eingeladenen.
+
 ## Folgen
 
 **Positiv:** Freigaben brauchen keine Schlüsselverwaltung, wirken sofort und lassen sich ohne Umschlüsseln entziehen.
@@ -178,6 +216,5 @@ Die Mandantentrennung der Daten bleibt: Alles von A liegt unter dem Schlüssel v
 ist Sache von #1697). B hat nach dem Entzug oder dem Ende von A nichts mehr; eine dauerhafte Fassung braucht die
 spätere Kopie.
 
-**Offen (eigene Schritte):** Freigaben an einzelne Personen anderer Organisationen und an Koalitionen (#582, folgt),
-Parteigruppen, Kopie in die eigene Organisation, Zusammenführung mit `MotionShare` und `FolderGuestShare` (#583).
-Kommentieren und Bearbeiten: Abschnitt 7.
+**Offen (eigene Schritte):** Parteigruppen, Kopie in die eigene Organisation, Zusammenführung mit `MotionShare` und
+`FolderGuestShare` (#583). Kommentieren und Bearbeiten: Abschnitt 7; Personen und Koalitionen: Abschnitt 8.

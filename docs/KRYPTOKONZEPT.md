@@ -820,7 +820,10 @@ eigenen Mitglieder. Kein Mandantenschlüssel wird weitergegeben, nichts wird umg
 Entzug braucht deshalb kein Umschlüsseln. Mit den Stufen „Kommentieren“ und „Bearbeiten“ (Nachtrag 05.12.2026)
 speichert die Anwendung, was Mitglieder der empfangenden Organisation schreiben (Text, Kommentare), ebenfalls unter
 dem Schlüssel der Eigentümerin. Ende-zu-Ende verschlüsselte Kommentare der Eigentümerin erreichen sie nicht; ihre
-eigenen Kommentare sind dann nicht Ende-zu-Ende verschlüsselt und so gekennzeichnet.
+eigenen Kommentare sind dann nicht Ende-zu-Ende verschlüsselt und so gekennzeichnet. Freigaben an einzelne Personen
+und an Koalitionen (Nachtrag 06.12.2026) ändern daran nichts: Sie sind ebenfalls nur Berechtigungen. Der Name einer
+Koalition liegt unter dem Mandantenschlüssel der pflegenden Organisation (`work.Koalition.name`); tritt sie aus, wird
+er mit dem Schlüssel der Nachfolgerin neu verschlüsselt.
 
 ## 7. Notfallvorsorge
 

@@ -277,6 +277,11 @@ die diese Person nennen, im Journal geleert.
 | `work.checklistitem.create` | Befehl | 1 | `apps.work` | intern | Punkt der Checkliste anlegen |
 | `work.checklistitem.delete` | Befehl | 1 | `apps.work` | intern | Punkt der Checkliste löschen |
 | `work.checklistitem.toggle` | Befehl | 1 | `apps.work` | intern | Punkt der Checkliste abhaken |
+| `work.coalition.accept` | Befehl | 1 | `apps.work` | intern | Einladung in eine Koalition annehmen |
+| `work.coalition.create` | Befehl | 1 | `apps.work` | intern | Koalition gründen |
+| `work.coalition.invite` | Befehl | 1 | `apps.work` | intern | Organisation in eine Koalition einladen |
+| `work.coalition.leave` | Befehl | 1 | `apps.work` | intern | Aus einer Koalition austreten |
+| `work.coalition.rename` | Befehl | 1 | `apps.work` | intern | Koalition umbenennen |
 | `work.comment.create` | Befehl | 1 | `apps.work` | intern | Kommentar anlegen |
 | `work.comment.resolve` | Befehl | 1 | `apps.work` | intern | Kommentar erledigen |
 | `work.content.changed` | Ereignis | 1 | `apps.work` | intern | Inhalt einer Organisation geändert |
@@ -8622,6 +8627,116 @@ Beispiel 1:
 }
 ```
 
+### work.coalition.accept v1
+
+**Einladung in eine Koalition annehmen.** Nimmt die Einladung der eigenen Organisation in eine Koalition an (Issue #582): Ab jetzt erreichen Freigaben an die Koalition auch die eigene Organisation. Die anderen Organisationen der Koalition werden informiert. Recht in der Organisation: Dokumente teilen und Gastzugänge und Freigaben verwalten (eines allein reicht nicht); nur die Person selbst, keine Anwendung in ihrem Namen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.coalition.accept/v1.json`](../mandari/hub/contracts/schemas/work.coalition.accept/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `coalition` | ja | Zeichenkette (uuid) | Kennung der Koalition. |
+
+Beispiel 1:
+
+```json
+{
+  "coalition": "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f"
+}
+```
+
+### work.coalition.create v1
+
+**Koalition gründen.** Gründet eine Koalition, eine Gruppe von Organisationen, die gemeinsam Freigaben empfangen (Issue #582). Die eigene Organisation ist ihr erstes Mitglied und pflegt sie; weitere lädt jedes Mitglied ein. Recht in der Organisation: Dokumente teilen und Gastzugänge und Freigaben verwalten (eines allein reicht nicht); nur die Person selbst, keine Anwendung in ihrem Namen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.coalition.create/v1.json`](../mandari/hub/contracts/schemas/work.coalition.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja | Zeichenkette (höchstens 200 Zeichen) | Name der Koalition, etwa „Ampel im Rat“; verschlüsselt gespeichert. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Ampel im Rat"
+}
+```
+
+### work.coalition.invite v1
+
+**Organisation in eine Koalition einladen.** Lädt eine Organisation in eine Koalition ein, der die eigene Organisation angehört (Issue #582): aus der Suche der eigenen Partei (organization) oder über ihren Kurznamen (short_name), genau eines. Sie gehört erst nach ihrem Beitritt dazu (work.coalition.accept). Die eingeladene Organisation und alle Organisationen der Koalition werden informiert. Höchstens 20 Einladungen je Organisation in 24 Stunden. Recht in der Organisation: Dokumente teilen und Gastzugänge und Freigaben verwalten (eines allein reicht nicht); nur die Person selbst, keine Anwendung in ihrem Namen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.coalition.invite/v1.json`](../mandari/hub/contracts/schemas/work.coalition.invite/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `coalition` | ja | Zeichenkette (uuid) | Kennung der Koalition. |
+| `organization` | nein | Zeichenkette (uuid) | Kennung der Organisation aus der Suche im Teilen-Dialog (nur Organisationen derselben Partei). |
+| `short_name` | nein | Zeichenkette (höchstens 100 Zeichen) | Kurzname der Organisation, wie in deren Adresse /work/&lt;kurzname&gt;/. |
+
+Beispiel 1:
+
+```json
+{
+  "coalition": "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f",
+  "short_name": "partner-fraktion"
+}
+```
+
+### work.coalition.leave v1
+
+**Aus einer Koalition austreten.** Die eigene Organisation tritt aus einer Koalition aus oder lehnt eine Einladung ab (Issue #582). Ihre Freigaben an die Koalition enden, ihr Zugriff auf die Freigaben der anderen sofort, auch in offenen Bearbeitungen. Pflegte sie die Koalition, übernimmt das Mitglied, das am längsten dabei ist; ohne Mitglieder endet die Koalition. Recht in der Organisation: Dokumente teilen und Gastzugänge und Freigaben verwalten (eines allein reicht nicht); nur die Person selbst, keine Anwendung in ihrem Namen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.coalition.leave/v1.json`](../mandari/hub/contracts/schemas/work.coalition.leave/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `coalition` | ja | Zeichenkette (uuid) | Kennung der Koalition. |
+
+Beispiel 1:
+
+```json
+{
+  "coalition": "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f"
+}
+```
+
+### work.coalition.rename v1
+
+**Koalition umbenennen.** Benennt eine Koalition um, der die eigene Organisation angehört (Issue #582). Recht in der Organisation: Dokumente teilen und Gastzugänge und Freigaben verwalten (eines allein reicht nicht); nur die Person selbst, keine Anwendung in ihrem Namen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.coalition.rename/v1.json`](../mandari/hub/contracts/schemas/work.coalition.rename/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `coalition` | ja | Zeichenkette (uuid) | Kennung der Koalition. |
+| `name` | ja | Zeichenkette (höchstens 200 Zeichen) | Name der Koalition, etwa „Ampel im Rat“; verschlüsselt gespeichert. |
+
+Beispiel 1:
+
+```json
+{
+  "coalition": "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f",
+  "name": "Ampel im Rat"
+}
+```
+
 ### work.comment.create v1
 
 **Kommentar anlegen.** Legt einen Kommentar, eine Antwort oder einen Änderungsvorschlag an einem Dokument der Fraktion an. Ein Vorschlag gilt nur an einer markierten Stelle und nicht für Antworten; ohne eigenen Text beschreibt der Kommentar den Vorschlag. Kommentieren darf, wer am Dokument mindestens die Stufe Kommentieren hat, auch Gäste mit Freigabe. Autorin und bisherige Kommentierende werden benachrichtigt. Recht in der Organisation: Dokumente kommentieren (Gäste: Freigabe des Dokuments). Die Quittung nennt den Kommentar und die Marke im Text (mark). Handler: apps.work.
@@ -12975,7 +13090,7 @@ Beispiel 1:
 
 ### work.organization_share.create v1
 
-**Mit einer anderen Organisation teilen.** Gibt ein Dokument oder einen Ordner der Organisation einer anderen Organisation frei, zum Lesen, Kommentieren oder Bearbeiten (Issue #582). Genau eines von document und folder. Empfänger ist eine Organisation derselben Partei (organization, aus der Suche im Teilen-Dialog) oder eine ausdrücklich über ihren Kurznamen benannte Organisation (short_name, etwa ein Koalitionspartner); genau eines von beiden. Besteht die Freigabe schon, ändert der Befehl Stufe, Ablauf und Herunterladen; eine niedrigere Stufe gilt sofort, auch in offenen Bearbeitungen. Ein privates Dokument wird nur mit make_shared auf „Geteilt“ gestellt, sonst 422. Höchstens 50 neue Freigaben je Organisation in 24 Stunden. Nötig ist das Recht zum Teilen am Dokument bzw. die Verwaltung des Ordners; „Nichtöffentliche Vorgänge“ lassen sich nie teilen. Die empfangende Organisation wird informiert (Mitglieder mit „Dokumente teilen“ und „Gastzugänge und Freigaben verwalten“). Recht in der Organisation: Dokumente teilen. Handler: apps.work.
+**Mit einer anderen Organisation teilen.** Gibt ein Dokument oder einen Ordner der Organisation einer anderen Organisation frei, zum Lesen, Kommentieren oder Bearbeiten (Issue #582). Genau eines von document und folder. Empfänger ist eine Organisation derselben Partei (organization, aus der Suche im Teilen-Dialog), eine ausdrücklich über ihren Kurznamen benannte Organisation (short_name, etwa ein Koalitionspartner) oder eine Koalition, der die eigene Organisation angehört (coalition); genau eines davon. Mit person erreicht die Freigabe nur diese Person der Organisation (höchstens 30 Suchen nach Personen je Stunde). Besteht die Freigabe schon, ändert der Befehl Stufe, Ablauf und Herunterladen; eine niedrigere Stufe gilt sofort, auch in offenen Bearbeitungen. Ein privates Dokument wird nur mit make_shared auf „Geteilt“ gestellt, sonst 422. Höchstens 50 neue Freigaben je Organisation in 24 Stunden. Nötig ist das Recht zum Teilen am Dokument bzw. die Verwaltung des Ordners; „Nichtöffentliche Vorgänge“ lassen sich nie teilen. Die empfangende Organisation wird informiert (Mitglieder mit „Dokumente teilen“ und „Gastzugänge und Freigaben verwalten“, bei einer Koalition in jeder ihrer Organisationen, bei person nur die Person). Recht in der Organisation: Dokumente teilen. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -12988,6 +13103,8 @@ Beispiel 1:
 | `folder` | nein | Zeichenkette (uuid) | Kennung des Ordners; die Freigabe gilt auch für Unterordner und für die organisationsweiten Dokumente darin sowie die geteilten Dokumente der freigebenden Person, nie für private. |
 | `organization` | nein | Zeichenkette (uuid) | Kennung der empfangenden Organisation aus der Suche im Teilen-Dialog (nur Organisationen derselben Partei). |
 | `short_name` | nein | Zeichenkette (höchstens 100 Zeichen) | Kurzname der empfangenden Organisation, wie in deren Adresse /work/&lt;kurzname&gt;/; für Organisationen außerhalb der eigenen Partei. |
+| `person` | nein | Zeichenkette (höchstens 254 Zeichen) | E-Mail-Adresse eines Mitglieds der mit organization oder short_name benannten Organisation: Nur diese Person erhält die Freigabe und sieht sie (nicht die übrige Organisation, auch nicht deren Verwaltung). Gefunden wird nur über die ganze Adresse. |
+| `coalition` | nein | Zeichenkette (uuid) | Kennung einer Koalition, der die eigene Organisation angehört (statt organization und short_name): Die Freigabe erreicht alle Organisationen, die ihr gerade angehören. |
 | `level` | nein | Code: `view`, `comment`, `edit` | view (Lesen), comment (Kommentieren: Kommentare und Änderungsvorschläge; verschlüsselt die eigene Organisation Kommentare Ende-zu-Ende, sind die Kommentare der empfangenden Organisation es nicht und so gekennzeichnet, die verschlüsselten sieht sie nicht) oder edit (Bearbeiten: Titel und Text, auch gemeinsam live). Mitglieder der empfangenden Organisation erhalten höchstens, was ihre Rolle dort für Dokumente erlaubt; über einen Ordner an einem Dokument höchstens, was die freigebende Person daran selbst darf. Ohne Angabe: neu Lesen, bestehend unverändert. |
 | `expires_on` | nein | Zeichenkette oder null (date) | Letzter Tag der Freigabe; null oder ohne Angabe ohne Ablauf. |
 | `allow_download` | nein | Wahrheitswert | Mitglieder der empfangenden Organisation dürfen exportieren (PDF, Word) und Anhänge laden; ohne Angabe bleibt der bisherige Wert (neu: erlaubt). |
@@ -13014,9 +13131,30 @@ Beispiel 2:
 }
 ```
 
+Beispiel 3:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "short_name": "partner-fraktion",
+  "person": "vorsitz@partner-fraktion.example",
+  "level": "comment"
+}
+```
+
+Beispiel 4:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "coalition": "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f",
+  "level": "edit"
+}
+```
+
 ### work.organization_share.decline v1
 
-**Eingehende Freigabe entfernen.** Entfernt eine Freigabe, die eine andere Organisation mit dieser Organisation geteilt hat (Issue #582): Das Dokument oder der Ordner erscheint nicht mehr unter „Mit uns geteilt“. Die teilende Organisation sieht im Prüfprotokoll, dass die Freigabe von hier entfernt wurde. Recht in der Organisation: Dokumente teilen und Gastzugänge und Freigaben verwalten (eines allein reicht nicht). Handler: apps.work.
+**Eingehende Freigabe entfernen.** Entfernt eine Freigabe, die eine andere Organisation mit dieser Organisation geteilt hat (Issue #582): Das Dokument oder der Ordner erscheint nicht mehr unter „Mit uns geteilt“. Die teilende Organisation sieht im Prüfprotokoll, dass die Freigabe von hier entfernt wurde. Eine persönliche Freigabe entfernt nur die Person, an die sie geht; jede andere braucht Dokumente teilen und Gastzugänge und Freigaben verwalten (eines allein reicht nicht). Freigaben an eine Koalition enden mit dem Austritt (work.coalition.leave). Recht in der Organisation: Anträge anzeigen. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
