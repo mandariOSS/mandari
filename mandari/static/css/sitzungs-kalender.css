@@ -34,6 +34,15 @@
   --fc-event-border-color: rgb(var(--primary-500));
   --fc-more-link-text-color: rgb(var(--primary-300));
 }
+/* Bisherige Seiten (Insight, bisheriger Work-Rahmen): Der Kalender steht in einer Karte (dark:bg-gray-800). Fläche,
+   Kopf und Knöpfe in der Kartenfarbe, Tageszeilen und Hover eine Stufe heller; sonst stünden Kopf und Knöpfe als
+   dunkleres Band in der Karte und die Tageszeilen höben sich nicht ab. */
+.dark .sitzungs-kalender.auf-karte {
+  --wf-flaeche: #1f2937;
+  --wf-grau: #374151;
+  --wf-grau-hell: #374151;
+  --wf-linie: #374151;
+}
 
 /* Werkzeugleiste: Titel 18 px, Knöpfe 32 px; schmal bricht sie um statt überzulaufen */
 .sitzungs-kalender .fc .fc-header-toolbar {

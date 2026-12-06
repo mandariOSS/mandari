@@ -289,3 +289,15 @@ def test_leerer_redebeitrag_gilt_nicht_als_vorhanden(
 
     assert [i["hasSpeechNote"] for i in items[:2]] == [False, True]
     assert list(AgendaSpeechNote.objects.order_by("id").values_list("id", "content_encrypted")) == vorher
+
+
+def test_teleprompter_ohne_inline_skript(org: Any, sitzung: OParlMeeting, make_member: Any, client_for: Any) -> None:
+    """Steuerung und Tastenkürzel kommen aus frontend/alpine/teleprompter.ts (main.ts), nicht aus der Seite (#172)."""
+    member = make_member(org, ["meetings.prepare"], email="teleprompter@example.org")
+    punkt = OParlAgendaItem.objects.get(meeting=sitzung, number="2")
+    response = client_for(member.user).get(f"/work/{org.slug}/meetings/{sitzung.id}/teleprompter/{punkt.id}/")
+    html = response.content.decode()
+
+    assert response.status_code == 200
+    assert 'x-data="teleprompter"' in html
+    assert re.findall(r"<script(?![^>]*\bsrc=)[^>]*>", html) == []

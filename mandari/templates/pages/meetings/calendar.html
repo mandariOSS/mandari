@@ -56,7 +56,7 @@
     static/css/sitzungs-kalender.css); vorher Inline-Skript mit Inline-CSS und Beobachter des Dunkelmodus (#172).
     {% endcomment %}
     <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 sm:p-6">
-        <div x-data="sitzungsKalender" data-ereignisse="{% url 'insight_core:insight:calendar_events' %}" class="wf sitzungs-kalender">
+        <div x-data="sitzungsKalender" data-ereignisse="{% url 'insight_core:insight:calendar_events' %}" class="wf sitzungs-kalender auf-karte">
             <div id="calendar" data-kalender></div>
         </div>
     </div>

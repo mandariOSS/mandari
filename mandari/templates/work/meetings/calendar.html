@@ -20,10 +20,11 @@
 {% comment %}
 Dieselbe Kalender-Komponente wie im neuen Erscheinungsbild (frontend/alpine/sitzungs-kalender.ts, Farben als Tokens in
 static/css/sitzungs-kalender.css); vorher Inline-Skript mit Inline-CSS und fester Farbe (#172). Ohne data-arten zeigt
-sie wie bisher die Termine der Adresse ohne Auswahl.
+sie wie bisher alle Termine der Adresse ohne Auswahl, die Arten jetzt in ihren Farben wie im neuen Rahmen (vorher alle
+in der Kennfarbe). Bewusst ohne Legende und Kästchen: Dieser Rahmen läuft mit #1773 aus.
 {% endcomment %}
 <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 sm:p-6">
-    <div x-data="sitzungsKalender" data-ereignisse="{% url 'work:meetings_calendar_events' org_slug=organization.slug %}" class="wf sitzungs-kalender">
+    <div x-data="sitzungsKalender" data-ereignisse="{% url 'work:meetings_calendar_events' org_slug=organization.slug %}" class="wf sitzungs-kalender auf-karte">
         <div id="calendar" data-kalender></div>
     </div>
 </div>

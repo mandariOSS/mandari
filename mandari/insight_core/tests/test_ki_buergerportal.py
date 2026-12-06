@@ -12,7 +12,6 @@ geben den Beispiel-Host ausdrücklich frei (Fixture ``_freigabe``).
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import Any
 
 import httpx
@@ -337,12 +336,8 @@ class TestEinwilligung:
         inhalt = antwort.content.decode()
         kennung = antwort.context["ki_endpunkt"].einwilligungskennung
         assert f'data-kennung="{kennung}"' in inhalt
-        # Einwilligung mit Kennung, bei 409 (Anbieter gewechselt) neu laden: frontend/alpine/chat-app.ts (#172)
-        modul = (Path(__file__).resolve().parents[2] / "frontend" / "alpine" / "chat-app.ts").read_text(
-            encoding="utf-8"
-        )
-        assert "{ consent: true, kennung: this.consentKennung }" in modul
-        assert "antwort?.status === 409" in modul and "window.location.reload()" in modul
+        # Einwilligung mit dieser Kennung, bei 409 (Anbieter gewechselt) neu laden: frontend/alpine/chat-app.ts,
+        # geprüft in frontend/js/test/ki-chat.test.mjs (npm run test:alpine-csp, #172)
         # Prüfsumme statt Klartext: Der Host des Anbieters steht nicht im Quelltext
         assert "onstackit.cloud" not in inhalt and SCHLUESSEL not in inhalt
 
