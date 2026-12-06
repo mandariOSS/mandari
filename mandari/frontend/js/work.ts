@@ -15,12 +15,13 @@ import Alpine from '@alpinejs/csp'
 export { Alpine }
 
 // ---- Satz A (#174): Dokumentenliste, Aufgaben-Kanban, Konto-Sicherheit ----------
-import { documentManager, freigabeHerunterladen } from '../alpine/document-manager'
+import { documentManager, freigabeHerunterladen, papierkorbAuswahl } from '../alpine/document-manager'
 import { securitySettings } from '../alpine/security-settings'
 import { dropZone, kanbanBoard, labelPicker } from '../alpine/task-board'
 import { fileImportManager, importManager } from '../alpine/task-import'
 
 Alpine.data('documentManager', documentManager)
+Alpine.data('papierkorbAuswahl', papierkorbAuswahl)
 // Schalter „Herunterladen“ im Dialog „Freigeben“ (Liste und Editor), vorher Inline-Objekt (#172)
 Alpine.data('freigabeHerunterladen', freigabeHerunterladen)
 Alpine.data('kanbanBoard', kanbanBoard)
