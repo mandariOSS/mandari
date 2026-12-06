@@ -323,9 +323,9 @@ def papers_in_bodies(bodies: Bodies) -> QuerySet[OParlPaper]:
     return ris.papers(bodies).exclude(withdrawn_q())
 
 
-def paper_type_counts(bodies: Bodies, *, limit: int = 40) -> list[tuple[str, int]]:
+def paper_type_counts(bodies: Bodies, *, limit: int | None = 40) -> list[tuple[str, int]]:
     """Vorlagenarten (Originalwert) mit ihrer Zahl an Vorgängen, häufigste zuerst (Filter „Art“ der Recherche ohne
-    Suchbegriff, Issue #1823)."""
+    Suchbegriff, Issue #1823). ``limit=None``: alle, etwa wenn der Aufrufer Originalwerte erst zusammenfasst."""
     zeilen = (
         papers_in_bodies(bodies)
         .exclude(paper_type__isnull=True)
@@ -548,9 +548,12 @@ def orm_search(
     paper_type: str = "",
     committee: str = "",
     limit: int = 10,
+    paper_types: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """
     Einfache ORM-Suche (Fallback ohne Elasticsearch, ohne OCR-Volltext).
+
+    ``paper_types``: Vorgänge nur dieser Arten (Originalwerte, Mehrfachauswahl der Recherche); ``None``: alle.
 
     Returns:
         ``{"papers", "meetings", "organizations", "persons", "total"}``
@@ -568,6 +571,8 @@ def orm_search(
         meetings = meetings.filter(start__lte=date_to)
     if paper_type:
         papers = papers.filter(paper_type=paper_type)
+    if paper_types is not None:
+        papers = papers.filter(paper_type__in=list(paper_types))
     if committee:
         meetings = meetings.filter(organizations__name=committee)
 

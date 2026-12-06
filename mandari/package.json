@@ -15,7 +15,7 @@
     "test:navigation": "node frontend/js/test/navigation.test.mjs",
     "test:speichern": "node frontend/js/test/speichern.test.mjs && node frontend/js/test/eingaben-sicherung.test.mjs && node frontend/js/test/autosave.test.mjs && node frontend/js/test/notizen-sichern.test.mjs && node frontend/js/test/notizen-zusammenfuehren.test.mjs && node frontend/js/test/sitzungsende-neu-verbinden.test.mjs && node frontend/js/test/grosse-nachricht.test.mjs",
     "test:icons": "node frontend/js/test/icons.test.mjs",
-    "test:alpine-csp": "node frontend/js/test/alpine-csp.test.mjs && node frontend/js/test/ki-chat.test.mjs",
+    "test:alpine-csp": "node frontend/js/test/alpine-csp.test.mjs && node frontend/js/test/ki-chat.test.mjs && node frontend/js/test/ki-fortschritt.test.mjs",
     "test:meldungen": "node frontend/js/test/meldungen.test.mjs",
     "test:echtzeit": "node frontend/js/test/echtzeit.test.mjs",
     "test:webmcp": "node frontend/js/test/webmcp.test.mjs",

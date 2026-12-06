@@ -1,6 +1,7 @@
 {% comment %}
 Rückfrage zu einer KI-Recherche (Issue #1823): nur mit gültigem Verlauf (antwort.verlauf). Meldet sich mit rueckfrage=1
-und hängt den neuen Wechsel an #ki-verlauf an, auch wenn der Verlauf inzwischen abgelaufen ist (fester Hinweis); Zustand (#ki-zustand) kommt per hx-swap-oob mit. Während des Wartens zeigt #ki-rueckfrage-schritte die
+und hängt den neuen Wechsel an #ki-verlauf an, auch wenn der Verlauf inzwischen abgelaufen ist (fester Hinweis); Zustand
+(#ki-zustand-Kennung der Recherche) kommt per hx-swap-oob mit. Während des Wartens zeigt #ki-rueckfrage-schritte die
 Schritte (frontend/js/ki-fortschritt.ts: data-fortschritt, data-fortschritt-ziel), danach leert sich das Feld
 (data-nach-senden-leeren). Feld 32 px und zweiter Knopf: Die Hauptaktion der Seite bleibt die Suche.
 {% endcomment %}
@@ -11,7 +12,7 @@ Schritte (frontend/js/ki-fortschritt.ts: data-fortschritt, data-fortschritt-ziel
       data-lade-meldung="Die Rückfrage wird recherchiert, das dauert bis zu anderthalb Minuten." class="mt-2 max-w-3xl">
     {% csrf_token %}
     <input type="hidden" name="rueckfrage" value="1">
-    <div id="ki-zustand">{% include "work/ris/partials/ki_zustand.html" %}</div>
+    <div id="ki-zustand-{{ antwort.recherche }}">{% include "work/ris/partials/ki_zustand.html" %}</div>
     <label for="ki-rueckfrage-eingabe" class="wf-feldname">Rückfrage</label>
     <div class="mt-1 flex gap-2">
         <input id="ki-rueckfrage-eingabe" type="text" name="frage" required maxlength="500" autocomplete="off" aria-describedby="ki-rueckfrage-hinweis" class="wf-eingabe flex-1">

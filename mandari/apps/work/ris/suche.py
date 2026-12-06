@@ -47,6 +47,7 @@ from insight_core.services.search_page import (
     build_context,
     nummer_im_leerzustand,
     period_options,
+    raw_types,
 )
 from insight_core.services.search_presentation import Links, german_date, normalize_paper_type, statuses_for_papers
 
@@ -157,7 +158,7 @@ def ergebnis(
             treffer["bezug"] = bezug.text(treffer["kind"], treffer["pk"], treffer["gremien"])
     except Exception as exc:  # Suchdienst nicht erreichbar: Datenbanksuche, die Seite bleibt nutzbar
         logger.warning("Work-Suche ohne Elasticsearch, Datenbanksuche: %s", type(exc).__name__)
-        kontext.update(_datenbank(params, body_ids, bezug, links, heute, organization.slug))
+        kontext.update(_datenbank(params, bodies, body_ids, bezug, links, heute, organization.slug))
     ohne_art = erkennen is not None and hat_artwort(params.query)
     kontext["active_filters"] = active_filters(params, ohne_art=ohne_art) + [
         {"label": f"Kommune: {option['label']}", "url": params.url(body_filter="")}
@@ -236,7 +237,8 @@ def start_arten(bodies: Bodies, body_ids: list[str]) -> list[tuple[str, int]]:
 
     def berechnen() -> list[tuple[str, int]]:
         zahlen: dict[str, int] = {}
-        for roh, n in selectors.paper_type_counts(bodies.filter(pk__in=body_ids)):
+        # Alle Originalwerte: Begrenzt wird erst nach dem Zusammenfassen (zwei Schreibweisen von „Antrag“ zählen zusammen)
+        for roh, n in selectors.paper_type_counts(bodies.filter(pk__in=body_ids), limit=None):
             label = normalize_paper_type(roh, "") or roh
             zahlen[label] = zahlen.get(label, 0) + n
         return sorted(zahlen.items(), key=lambda item: (-item[1], item[0]))[:START_ARTEN]
@@ -245,10 +247,18 @@ def start_arten(bodies: Bodies, body_ids: list[str]) -> list[tuple[str, int]]:
     return [(str(label), int(n)) for label, n in arten]
 
 
+def arten_je_bezeichnung(bodies: Bodies) -> dict[str, list[str]]:
+    """Arten der Vorgänge in den Kommunen: Bezeichnung im Filter (zusammengefasst) → Originalwerte in der Datenbank."""
+    je_art: dict[str, list[str]] = {}
+    for roh in selectors.search_paper_types(bodies):
+        je_art.setdefault(normalize_paper_type(str(roh), "") or str(roh), []).append(str(roh))
+    return je_art
+
+
 def bekannte_arten(bodies: Bodies) -> frozenset[str]:
     """Arten der Vorgänge in den Kommunen, wie sie in der Datenbank stehen und wie der Filter sie zusammenfasst."""
-    roh = [str(art) for art in selectors.search_paper_types(bodies)]
-    return frozenset(roh) | frozenset(normalize_paper_type(art, "") or art for art in roh)
+    je_art = arten_je_bezeichnung(bodies)
+    return frozenset(je_art) | frozenset(roh for rohe in je_art.values() for roh in rohe)
 
 
 def erkennungskommune(bodies: Bodies, body_filter: str) -> Any:
@@ -302,20 +312,28 @@ def _sachfilter(params: SearchQuery, bodies: Bodies, membership: Any = None) -> 
 
 
 def _datenbank(
-    params: SearchQuery, body_ids: list[str], bezug: Fraktionsbezug, links: Links, today: date, org_slug: str
+    params: SearchQuery,
+    bodies: Bodies,
+    body_ids: list[str],
+    bezug: Fraktionsbezug,
+    links: Links,
+    today: date,
+    org_slug: str,
 ) -> dict[str, Any]:
     """Ohne Suchdienst: Titel und Aktenzeichen aus der Datenbank, im selben Trefferformat (ohne Ausschnitt).
 
     ``selectors.orm_search`` liefert je Art höchstens zehn Einträge; ``alle_anzeigen`` führt für jede Art mit Treffern
-    auf die vollständige Liste in Work mit dem Suchbegriff (``q``), wie die bisherige Seite.
+    auf die vollständige Liste in Work mit dem Suchbegriff (``q``), wie die bisherige Seite. Gewählte Arten gelten
+    wie im Suchdienst (zusammengefasst, Mehrfachauswahl, ``raw_types``).
     """
     date_from, date_to = params.date_range(today)
+    je_art = arten_je_bezeichnung(bodies.filter(pk__in=body_ids)) if params.paper_types else {}
     funde = selectors.orm_search(
         body_ids,
         query=params.query,
         date_from=date_from or "",
         date_to=date_to or "",
-        paper_type=params.paper_type,
+        paper_types=raw_types(params, je_art),
         committee=params.committee,
     )
     staende = statuses_for_papers([str(p.pk) for p in funde["papers"]])

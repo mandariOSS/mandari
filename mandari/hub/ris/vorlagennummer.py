@@ -48,6 +48,8 @@ MIN_ZIFFERN: Final = 4
 _NUR_NUMMERNZEICHEN = re.compile(r"[A-Za-z0-9/\-._\s]+")
 #: Datumsangaben sehen aus wie Nummern, sind aber keine (20.10.2026, 2026-10-20)
 _DATUM = re.compile(r"\d{1,2}\.\d{1,2}\.\d{2,4}|\d{4}-\d{1,2}-\d{1,2}")
+#: Währungen und Größenordnungen: Zahlengruppen daneben sind ein Betrag („12 500 Euro“, „€ 12 500“), keine Nummer
+_WAEHRUNG = re.compile(r"€|eur|euro|mio|millionen|mrd|milliarden|tsd|tausend", re.IGNORECASE)
 
 _KLEIN = "abcdefghijklmnopqrstuvwxyz"
 #: Schritte nach den Großbuchstaben, je (regulärer Ausdruck, Ersatz), überall angewandt. Dieselben Ausdrücke rechnet
@@ -111,6 +113,8 @@ def sieht_wie_nummer_aus(text: str | None) -> bool:
     woerter = [g for g in gruppen if not g.isdigit()]
     if len(gruppen) < 2 or not zahlen or any(len(w) > MAX_BUCHSTABEN_JE_GRUPPE for w in woerter):
         return False
+    if any(_WAEHRUNG.fullmatch(w) for w in woerter):
+        return False  # „12 500 EUR“: ein Betrag
     if sum(len(z) for z in zahlen) < MIN_ZIFFERN:
         return False
     return len(zahlen) >= 2 or any(len(z) >= 3 for z in zahlen)
@@ -132,19 +136,22 @@ def nummer_in_text(text: str | None) -> str:
     mitten im Text, sonst leer.
 
     „V/0591/2026 Kosten“ und „Was steht in V/0591/2026?“ → ``V/0591/2026``; „Antrag VO 455 22“ → ``VO 455 22``. Die
-    Nummer beginnt mit einem Wort mit Ziffern; ein Kreis davor zählt nur in Großbuchstaben. Daten und Beträge zählen
-    nicht, ebenso wenig Wörter wie „Haushalt 2026“ (``sieht_wie_nummer_aus``).
+    Nummer beginnt mit einem Wort mit Ziffern; ein Kreis davor zählt nur in Großbuchstaben. Gesucht wird von vorn, an
+    jeder Stelle das kürzeste passende Fenster. Daten und Beträge zählen nicht (auch „12 500 Euro“), ebenso wenig
+    Wörter wie „Haushalt 2026“ (``sieht_wie_nummer_aus``).
     """
     text = (text or "").strip()
     if sieht_wie_nummer_aus(text):
         return text
     woerter = [wort.strip(_RAND) for wort in text.split()]
-    for laenge in range(1, _MAX_WOERTER + 1):
-        for start in range(len(woerter) - laenge + 1):
+    for start in range(len(woerter)):
+        for laenge in range(1, min(_MAX_WOERTER, len(woerter) - start) + 1):
             fenster = woerter[start : start + laenge]
             if not any(zeichen.isdigit() for zeichen in fenster[0]) or any(
                 not wort or _BETRAG.fullmatch(wort) or _DATUM.fullmatch(wort) for wort in fenster
             ):
+                continue
+            if _betrag_mit_waehrung(woerter, start, laenge):
                 continue
             kandidat = " ".join(fenster)
             if not sieht_wie_nummer_aus(kandidat):
@@ -154,6 +161,16 @@ def nummer_in_text(text: str | None) -> str:
                 return f"{davor} {kandidat}"
             return kandidat
     return ""
+
+
+def _betrag_mit_waehrung(woerter: list[str], start: int, laenge: int) -> bool:
+    """Nur Zahlengruppen mit einer Währung davor oder danach („12 500 Euro“, „€ 12 500“): ein Betrag."""
+    fenster = woerter[start : start + laenge]
+    if not all(wort.isdigit() for wort in fenster):
+        return False
+    davor = woerter[start - 1] if start else ""
+    danach = woerter[start + laenge] if start + laenge < len(woerter) else ""
+    return bool(_WAEHRUNG.fullmatch(davor) or _WAEHRUNG.fullmatch(danach))
 
 
 class Schluessel(Func):

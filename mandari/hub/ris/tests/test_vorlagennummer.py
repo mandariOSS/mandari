@@ -266,11 +266,21 @@ def test_nummernsuche_nutzt_den_ausdrucksindex(bestand: dict[str, Any]) -> None:
         ("in 0591/2026 Radweg", "0591/2026"),
         ("Haushalt 2026", ""),
         ("Kosten über 12.000 Euro", ""),
+        ("Kosten 12 500 Euro", ""),
+        ("Zuschuss € 12 500 für den Radweg", ""),
+        ("Ausgaben 3 500 Mio", ""),
         ("Sitzung am 20.10.2026", ""),
         ("2026 Radweg 12", ""),
+        # Die erste Nummer der Eingabe zählt, auch wenn eine spätere aus weniger Wörtern besteht
+        ("Vergleich VO 455 22 und V/591/2026", "VO 455 22"),
         ("", ""),
     ],
 )
 def test_nummer_mitten_in_der_eingabe(eingabe: str, nummer: str) -> None:
     """Vorlagennummern auch in längeren Eingaben (Issue #1823), ohne Daten, Beträge und Jahreszahlen."""
     assert vorlagennummer.nummer_in_text(eingabe) == nummer
+
+
+@pytest.mark.parametrize("eingabe", ["12 500 EUR", "€ 12 500", "3 500 Mio", "12 500 Euro"])
+def test_betraege_mit_waehrung_sind_keine_nummer(eingabe: str) -> None:
+    assert not vorlagennummer.sieht_wie_nummer_aus(eingabe)

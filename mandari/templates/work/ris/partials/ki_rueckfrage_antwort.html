@@ -1,6 +1,8 @@
 {% comment %}
 Antwort auf eine Rückfrage (Issue #1823): der neue Wechsel für #ki-verlauf (hx-swap beforeend) und der erneuerte
 Zustand des Rückfrageformulars per hx-swap-oob (Verlauf mit dem neuen Wechsel; nach einem Fehlschlag der bisherige).
+Das Ziel trägt die Kennung der Recherche: Wurde sie inzwischen durch eine neue ersetzt, findet die späte Antwort kein
+Ziel und ändert nichts.
 {% endcomment %}
 {% include "work/ris/partials/ki_wechsel.html" %}
-<div id="ki-zustand" hx-swap-oob="true">{% include "work/ris/partials/ki_zustand.html" %}</div>
+<div id="ki-zustand-{{ antwort.recherche }}" hx-swap-oob="true">{% include "work/ris/partials/ki_zustand.html" %}</div>

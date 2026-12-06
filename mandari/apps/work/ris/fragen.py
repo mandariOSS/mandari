@@ -47,7 +47,8 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Collection, Mapping
+import secrets
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, Final
@@ -60,7 +61,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.common.db_connections import is_pool_exhausted
-from insight_ai.services.chat_tools import context_for
+from insight_ai.services.chat_tools import UUID_RE, context_for
+from insight_core.services.search_filters import PERIOD_CUSTOM
 
 from . import belege, selectors, suche, wissensbasis
 from .belege import WORK_SEITEN, WorkToolContext
@@ -86,6 +88,13 @@ VORGANG_FEHLT = "Diesen Vorgang gibt es in den öffentlichen Ratsdaten Ihrer Kom
 VERLAUF_ABGELAUFEN = "Diese Recherche ist abgelaufen. Für eine weitere Frage starten Sie bitte eine neue Recherche."
 #: Höchste Nummer eines Wechsels aus dem Formular (nur für eindeutige Kennungen in der Darstellung)
 MAX_NUMMER: Final = 999
+#: Kennung einer Recherche in der Seite (``Antwort.recherche``): Die Antwort auf eine Rückfrage ersetzt nur den
+#: Zustand ihrer eigenen Recherche, nie den einer inzwischen neu gestarteten
+_RECHERCHE: Final = re.compile(r"[0-9a-f]{8}")
+#: Fundstellen früherer Antworten, die eine Rückfrage vorab neu liest: Art der Quelle → Werkzeug (Argument ``id``)
+QUELLEN_WERKZEUG: Final = {"paper": "vorgang", "meeting": "sitzung"}
+#: Höchstens so viele Fundstellen trägt der Verlauf mit (die neuesten)
+MAX_QUELLEN: Final = 8
 
 #: Ein Stichwort statt einer Frage (ein oder zwei Wörter, Issue #1823): Auftrag für einen Überblick
 UEBERBLICK: Final = (
@@ -208,6 +217,8 @@ class Antwort(belege.Belegt):
     nummer: int = 1
     vorgang_id: str = ""
     vorgang_titel: str = ""
+    #: Kennung der Recherche in der Seite (``_RECHERCHE``), gleich für alle ihre Rückfragen
+    recherche: str = ""
 
     @property
     def praefix(self) -> str:
@@ -314,7 +325,9 @@ def rahmen(
         teile.append("Art " + ", ".join(f"„{_kurz(a, 60)}“" for a in gewaehlt))
     von, bis = params.date_range(today)
     if von or bis:
-        teile.append(f"Zeitraum {_datum(von) or 'ohne Anfang'} bis {_datum(bis) or 'heute'}")
+        # Ohne Enddatum bleibt ein eigener Zeitraum offen; eine Voreinstellung („letzte 12 Monate“) reicht bis heute
+        ende = "ohne Ende" if params.period in ("", PERIOD_CUSTOM) else "heute"
+        teile.append(f"Zeitraum {_datum(von) or 'ohne Anfang'} bis {_datum(bis) or ende}")
     return "; ".join(teile)
 
 
@@ -330,24 +343,47 @@ def rahmen_der_suche(params: Any, bodies: Any, today: date) -> str:
     return rahmen(params, today, gremien, arten)
 
 
-def verlauf_signieren(membership_pk: Any, nachrichten: list[dict[str, str]], vorgang_id: str, nummer: int) -> str:
-    """Verlauf für die nächste Rückfrage, signiert und an die Mitgliedschaft gebunden (nichts auf dem Server)."""
+def verlauf_signieren(
+    membership_pk: Any,
+    nachrichten: list[dict[str, str]],
+    vorgang_id: str,
+    nummer: int,
+    quellen: Iterable[tuple[str, str]] = (),
+) -> str:
+    """
+    Verlauf für die nächste Rückfrage, signiert und an die Mitgliedschaft gebunden (nichts auf dem Server). ``quellen``:
+    Fundstellen der bisherigen Antworten als (Art, Kennung), die die Rückfrage neu liest (``quellen_nachladen``).
+    """
     daten = {
         "m": str(membership_pk),
         "n": nachrichten[-2 * MAX_WECHSEL :],
         "v": str(vorgang_id or ""),
         "z": int(nummer),
+        "q": [list(paar) for paar in quellen][-MAX_QUELLEN:],
     }
     return signing.dumps(daten, salt=VERLAUF_SALZ, compress=True)
 
 
 @dataclass(frozen=True)
 class Verlauf:
-    """Gelesener Verlauf einer Recherche: frühere Nachrichten, Vorgang und Zahl der bisherigen Wechsel."""
+    """Gelesener Verlauf einer Recherche: frühere Nachrichten, Vorgang, Zahl der Wechsel und frühere Fundstellen."""
 
     nachrichten: list[dict[str, str]] = field(default_factory=list)
     vorgang_id: str = ""
     wechsel: int = 0
+    quellen: tuple[tuple[str, str], ...] = ()
+
+
+def _quellen_lesen(roh: Any) -> tuple[tuple[str, str], ...]:
+    """Fundstellen aus dem Verlauf: nur bekannte Arten mit gültiger Kennung."""
+    if not isinstance(roh, list):
+        return ()
+    quellen = [
+        (str(paar[0]), str(paar[1]))
+        for paar in roh
+        if isinstance(paar, list) and len(paar) == 2 and paar[0] in QUELLEN_WERKZEUG and UUID_RE.fullmatch(str(paar[1]))
+    ]
+    return tuple(quellen[-MAX_QUELLEN:])
 
 
 def verlauf_lesen(wert: str, membership_pk: Any) -> Verlauf:
@@ -369,7 +405,39 @@ def verlauf_lesen(wert: str, membership_pk: Any) -> Verlauf:
         wechsel = max(0, int(daten.get("z") or 0))
     except (TypeError, ValueError):
         wechsel = 0
-    return Verlauf(nachrichten=nachrichten, vorgang_id=str(daten.get("v") or ""), wechsel=wechsel)
+    return Verlauf(
+        nachrichten=nachrichten,
+        vorgang_id=str(daten.get("v") or ""),
+        wechsel=wechsel,
+        quellen=_quellen_lesen(daten.get("q")),
+    )
+
+
+def quellen_nachladen(ctx: Any, quellen: Iterable[tuple[str, str]]) -> None:
+    """
+    Fundstellen früherer Antworten für eine Rückfrage neu lesen (Werkzeuge ``vorgang`` und ``sitzung``, ohne
+    KI-Aufruf). Fasst die neue Antwort Früheres zusammen, bleiben dessen Links und Angaben belegt
+    (``belege.aufbereiten``). Die Werkzeuge prüfen dabei erneut, ob die Quelle öffentlich und in der Kommune ist: Was
+    nicht mehr zugänglich ist, fehlt. Die gelesenen Einträge erscheinen nicht als „weitere Fundstellen“.
+    """
+    from insight_ai.services.chat_tools import run_tool
+
+    weitere = list(ctx.detail_urls)
+    for art, kennung in quellen:
+        run_tool(QUELLEN_WERKZEUG[art], {"id": kennung}, ctx)
+    ctx.detail_urls[:] = weitere
+
+
+def quellen_der_antwort(bisher: Iterable[tuple[str, str]], antwort: Antwort, ctx: Any) -> tuple[tuple[str, str], ...]:
+    """Fundstellen für die nächste Rückfrage: die bisherigen und die Vorgänge und Sitzungen dieser Antwort."""
+    quellen = list(bisher)
+    for fundstelle in [*antwort.fundstellen, *antwort.weitere]:
+        art = str((ctx.sources.get(fundstelle.url) or {}).get("type") or "")
+        kennung = UUID_RE.search(fundstelle.url)
+        paar = (art, kennung.group(0).lower() if kennung else "")
+        if art in QUELLEN_WERKZEUG and paar[1] and paar not in quellen:
+            quellen.append(paar)
+    return tuple(quellen[-MAX_QUELLEN:])
 
 
 def nachricht(frage: str, *, rueckfrage: bool, vorgang: bool, rahmen_text: str) -> str:
@@ -437,13 +505,15 @@ class Eingabe:
     lauf: str = ""
     rueckfrage: bool = False
     nummer: int = 0
+    recherche: str = ""
 
 
 def eingabe(post: Any) -> Eingabe:
     """
     Frage (ein Vorschlag der Vorgangsseite ``vorschlag``, sonst das Feld ``frage``, auf der Suche der Suchbegriff
     ``q``), Kommune, signierter Verlauf, Vorgang (Kennung) und Laufkennung der Schritte aus dem Formular. Das
-    Rückfrageformular meldet sich mit ``rueckfrage=1`` und schickt die Nummer des letzten gezeigten Wechsels mit.
+    Rückfrageformular meldet sich mit ``rueckfrage=1`` und schickt die Nummer des letzten gezeigten Wechsels und die
+    Kennung seiner Recherche mit.
     """
     frage = str(post.get("vorschlag", "") or post.get("frage", "") or post.get("q", ""))
     try:
@@ -458,6 +528,7 @@ def eingabe(post: Any) -> Eingabe:
         lauf=str(post.get("lauf", "")).strip()[:64],
         rueckfrage=post.get("rueckfrage") == "1",
         nummer=min(max(nummer, 0), MAX_NUMMER),
+        recherche=recherche if _RECHERCHE.fullmatch(recherche := str(post.get("recherche", "")).strip()) else "",
     )
 
 
@@ -470,7 +541,7 @@ def abgelaufen(eingabe: Eingabe, verlauf: Verlauf) -> Antwort | None:
     if not eingabe.rueckfrage or verlauf.nachrichten:
         return None
     frage = " ".join(eingabe.frage.split())[:MAX_FRAGE]
-    return Antwort(frage=frage, hinweis=VERLAUF_ABGELAUFEN, nummer=eingabe.nummer + 1)
+    return Antwort(frage=frage, hinweis=VERLAUF_ABGELAUFEN, nummer=eingabe.nummer + 1, recherche=eingabe.recherche)
 
 
 def systemprompt(now: datetime, body_name: str, org_slug: str, zweck: Zweck = FRAGE) -> str:
@@ -535,6 +606,7 @@ def beantworten(
     vorgang_id: str = "",
     rahmen_text: str = "",
     fortschritt: Fortschritt | None = None,
+    recherche: str = "",
 ) -> Antwort:
     """
     Eine Frage beantworten (``zweck``: Fragefeld der Recherche oder Schreibhilfe im Editor); Fehler und Grenzen enden
@@ -542,8 +614,10 @@ def beantworten(
     aufbereitet (``apps.work.ris.belege``).
 
     KI-Recherche (Issue #1823, nur ``FRAGE``): ``verlauf`` (Rückfrage), ``vorgang_id`` (Fragen zu einer Vorlage, gilt
-    auch für Rückfragen aus dem Verlauf), ``rahmen_text`` (Filter der Suche) und ``fortschritt`` (Schritte während des
-    Wartens). Die Antwort trägt den signierten Verlauf für die nächste Rückfrage; scheitert sie, bleibt der bisherige.
+    auch für Rückfragen aus dem Verlauf), ``rahmen_text`` (Filter der Suche), ``fortschritt`` (Schritte während des
+    Wartens) und ``recherche`` (Kennung der Recherche in der Seite, nur bei Rückfragen; sonst eine neue). Die Antwort
+    trägt den signierten Verlauf für die nächste Rückfrage; scheitert sie, bleibt der bisherige. Eine Rückfrage liest
+    die Fundstellen der bisherigen Antworten vorab neu (``quellen_nachladen``).
     """
     from apps.work.motions.services import MotionAIService
     from insight_ai.services.chat_filters import check_message
@@ -558,9 +632,17 @@ def beantworten(
     # Scheitert die Rückfrage, bleibt der bisherige Verlauf, gezählt wird ihr Wechsel trotzdem: Er steht auf der Seite,
     # die nächste Rückfrage bekommt eine eigene Nummer (eindeutige Kennungen)
     bisher = (
-        verlauf_signieren(membership.pk, verlauf.nachrichten, vorgang_id, verlauf.wechsel + 1) if rueckfrage else ""
+        verlauf_signieren(membership.pk, verlauf.nachrichten, vorgang_id, verlauf.wechsel + 1, verlauf.quellen)
+        if rueckfrage
+        else ""
     )
-    antwort = Antwort(frage=frage, verlauf=bisher, nummer=verlauf.wechsel + 1, vorgang_id=vorgang_id)
+    antwort = Antwort(
+        frage=frage,
+        verlauf=bisher,
+        nummer=verlauf.wechsel + 1,
+        vorgang_id=vorgang_id,
+        recherche=recherche if rueckfrage and _RECHERCHE.fullmatch(recherche) else secrets.token_hex(4),
+    )
     # Der Endpunkt wird je Frage genau einmal aufgelöst; gefragt wird genau dieser, nie der des Bürgerportals
     gewaehlt = freigegebener_endpunkt(organization)
     if gewaehlt is None:
@@ -607,6 +689,8 @@ def beantworten(
         antwort.vorgang_titel = quelle["title"] if quelle else ""
         fortschritt.melden(schritt_text("vorgang", {"id": vorgang_id}, ctx))
         prompt += VORGANG_BEZUG.format(daten=daten)
+    if zweck is FRAGE and rueckfrage:
+        quellen_nachladen(ctx, verlauf.quellen)
     text_an_ki = (
         nachricht(frage, rueckfrage=rueckfrage, vorgang=bool(vorgang_id), rahmen_text=rahmen_text)
         if zweck is FRAGE
@@ -654,5 +738,6 @@ def beantworten(
             {"role": "user", "content": text_an_ki[:MAX_NACHRICHT]},
             {"role": "assistant", "content": text[:MAX_NACHRICHT]},
         ]
-        antwort.verlauf = verlauf_signieren(membership.pk, nachrichten, vorgang_id, antwort.nummer)
+        quellen = quellen_der_antwort(verlauf.quellen, antwort, ctx)
+        antwort.verlauf = verlauf_signieren(membership.pk, nachrichten, vorgang_id, antwort.nummer, quellen)
     return antwort
