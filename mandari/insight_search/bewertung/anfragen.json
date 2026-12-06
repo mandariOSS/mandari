@@ -374,6 +374,132 @@
    ],
    "typ": "files",
    "seiten": 5
+  },
+  {
+   "kommune": "muenster",
+   "text": "Rad weg",
+   "absicht": "B",
+   "relevant": [
+    "radweg"
+   ]
+  },
+  {
+   "kommune": "muenster",
+   "text": "Haushalt Satzung",
+   "absicht": "B",
+   "relevant": [
+    "haushaltssatzung"
+   ]
+  },
+  {
+   "kommune": "muenster",
+   "text": "Spielplätze",
+   "absicht": "B",
+   "relevant": [
+    "spielpl"
+   ]
+  },
+  {
+   "kommune": "muenster",
+   "text": "Kreisel",
+   "absicht": "B",
+   "relevant": [
+    "kreisverkehr",
+    "kreisel"
+   ]
+  },
+  {
+   "kommune": "muenster",
+   "text": "Turnhalle",
+   "absicht": "B",
+   "relevant": [
+    "turnhall",
+    "sporthall"
+   ]
+  },
+  {
+   "kommune": "koeln",
+   "text": "Rad weg",
+   "absicht": "B",
+   "relevant": [
+    "radweg"
+   ]
+  },
+  {
+   "kommune": "koeln",
+   "text": "Haushalt Satzung",
+   "absicht": "B",
+   "relevant": [
+    "haushaltssatzung"
+   ]
+  },
+  {
+   "kommune": "koeln",
+   "text": "Spielplätze",
+   "absicht": "B",
+   "relevant": [
+    "spielpl"
+   ]
+  },
+  {
+   "kommune": "koeln",
+   "text": "Kreisel",
+   "absicht": "B",
+   "relevant": [
+    "kreisverkehr",
+    "kreisel"
+   ]
+  },
+  {
+   "kommune": "koeln",
+   "text": "Turnhalle",
+   "absicht": "B",
+   "relevant": [
+    "turnhall",
+    "sporthall"
+   ]
+  },
+  {
+   "kommune": "darmstadt",
+   "text": "Rad weg",
+   "absicht": "B",
+   "relevant": [
+    "radweg"
+   ]
+  },
+  {
+   "kommune": "darmstadt",
+   "text": "Haushalt Satzung",
+   "absicht": "B",
+   "relevant": [
+    "haushaltssatzung"
+   ]
+  },
+  {
+   "kommune": "darmstadt",
+   "text": "Spielplätze",
+   "absicht": "B",
+   "relevant": [
+    "spielpl"
+   ]
+  },
+  {
+   "kommune": "darmstadt",
+   "text": "Kreisel",
+   "absicht": "B",
+   "relevant": [
+    "kreisverkehr",
+    "kreisel"
+   ]
+  },
+  {
+   "kommune": "darmstadt",
+   "text": "Turnhalle",
+   "absicht": "B",
+   "relevant": [
+    "turnhall",
+    "sporthall"
+   ]
   }
  ]
 }

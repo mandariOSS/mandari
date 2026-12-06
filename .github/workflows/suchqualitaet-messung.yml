@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Suchqualität messen
+
+# Bewertungssatz der Suche (manage.py suchqualitaet messen, Issue #940) auf einem öffentlichen Datensatz: derselbe
+# Index, einmal mit dem Code von dev (vorher), einmal mit dem Code dieses Zweigs (nachher), dazu Varianten der
+# Gewichte. Läuft von Hand oder per Push auf einen Zweig messung/suchqualitaet*; Ergebnis in der Zusammenfassung und
+# als Artefakt. Der Datensatz kommt über die öffentliche OParl-Schnittstelle von mandari (gedrosselt, einmal je Fassung
+# von daten.py, danach aus dem Cache).
+
+on:
+  workflow_dispatch:
+    inputs:
+      vorher:
+        description: "Vergleichsstand (Zweig oder Commit)"
+        default: "dev"
+      varianten:
+        description: "Varianten, je Zeile --setze-Angaben durch Leerzeichen getrennt"
+        default: ""
+  push:
+    branches: ["messung/suchqualitaet*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: suchqualitaet-messung-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ES_IMAGE: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+
+jobs:
+  messen:
+    name: Vorher gegen nachher
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: nachher
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.vorher || 'dev' }}
+          path: vorher
+
+      - name: Elasticsearch starten
+        run: |
+          sudo sysctl -w vm.max_map_count=262144
+          docker run -d --name es --network host -e discovery.type=single-node -e xpack.security.enabled=false \
+            -e xpack.ml.enabled=false -e ES_JAVA_OPTS="-Xms1g -Xmx1g" "$ES_IMAGE"
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - uses: astral-sh/setup-uv@v7
+      - name: Abhängigkeiten
+        run: |
+          sh nachher/scripts/export_requirements.sh /tmp/requirements.lock
+          uv pip install --system -r /tmp/requirements.lock
+          uv pip install --system --no-deps nachher/shared/
+          uv pip install --system httpx
+
+      - name: Datensatz aus dem Cache
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: datensatz.json
+          key: suchqualitaet-datensatz-${{ hashFiles('nachher/scripts/suchqualitaet_messung/daten.py') }}
+
+      - name: Datensatz abrufen
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: python nachher/scripts/suchqualitaet_messung/daten.py --seiten 10 --ziel datensatz.json
+
+      - name: Auf Elasticsearch warten und indexieren
+        working-directory: nachher/mandari
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 60); do
+            curl -fsS "http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s" >/dev/null && break
+            sleep 5
+          done
+          python ../scripts/suchqualitaet_messung/messen.py indexieren --datensatz "$GITHUB_WORKSPACE/datensatz.json"
+
+      - name: Messen
+        env:
+          VARIANTEN: ${{ inputs.varianten }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          SKRIPT="$GITHUB_WORKSPACE/nachher/scripts/suchqualitaet_messung/messen.py"
+          ANFRAGEN="$GITHUB_WORKSPACE/nachher/mandari/insight_search/bewertung/anfragen.json"
+          DATEN="$GITHUB_WORKSPACE/datensatz.json"
+          # Varianten: Eingabe des Laufs, sonst varianten.txt im Zweig (nur auf Zweigen messung/…)
+          DATEI="$GITHUB_WORKSPACE/nachher/scripts/suchqualitaet_messung/varianten.txt"
+          if [ -z "$VARIANTEN" ] && [ -f "$DATEI" ]; then VARIANTEN=$(cat "$DATEI"); fi
+          mkdir -p ergebnis
+          messe() {
+            local stand="$1" name="$2"; shift 2
+            (cd "$stand/mandari" && PYTHONPATH=../shared python "$SKRIPT" messen --datensatz "$DATEN" \
+              --anfragen "$ANFRAGEN" --ausgabe "$GITHUB_WORKSPACE/ergebnis/$name.json" "$@")
+          }
+          messe vorher vorher
+          messe nachher nachher
+          nummer=0
+          while IFS= read -r variante; do
+            [ -z "$variante" ] && continue
+            nummer=$((nummer + 1))
+            angaben=()
+            for angabe in $variante; do angaben+=(--setze "$angabe"); done
+            messe nachher "variante$nummer" "${angaben[@]}"
+            echo "variante$nummer: $variante" >> ergebnis/varianten.txt
+          done <<< "$VARIANTEN"
+          python "$SKRIPT" vergleich ergebnis/vorher.json ergebnis/nachher.json ergebnis/variante*.json \
+            > ergebnis/vergleich.md
+          { cat ergebnis/vergleich.md; echo; cat ergebnis/varianten.txt 2>/dev/null || true; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: suchqualitaet
+          path: ergebnis/
