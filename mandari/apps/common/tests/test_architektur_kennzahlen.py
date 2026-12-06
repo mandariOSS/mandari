@@ -287,12 +287,181 @@ def ohne_mail(kanal, signal):
     ]
 
 
+def test_mail_in_der_anfrage_ueber_den_aufrufgraphen(kennzahlen: ModuleType) -> None:
+    """K3c: Was nur Aufträge, Abonnements oder Management-Befehle aufrufen, läuft im Worker (Issue #529)."""
+    dienst = kennzahlen.lies(
+        """
+from apps.common import mail
+
+
+class Versand:
+    def einladen(self, org):
+        self._senden(org)
+
+    def _senden(self, org):
+        mail.send(kind="work.einladung", subject="x", body="y", to=[], organization=org)
+
+
+def erinnern(org):
+    mail.send(kind="work.erinnerung", subject="x", body="y", to=[], organization=org)
+
+
+def eingang(org):
+    mail.send(kind="work.eingang", subject="x", body="y", to=[], organization=org)
+
+
+def bestaetigen(org):
+    mail.send(kind="work.bestaetigung", subject="x", body="y", to=[], organization=org)
+""",
+        "apps/work/versand.py",
+    )
+    auftraege = kennzahlen.lies(
+        """
+from django.tasks import task
+
+from apps.work import versand
+from apps.work.versand import Versand
+
+
+@task()
+def einladen_task(org_id):
+    Versand().einladen(org_id)
+
+
+@task()
+def erinnern_task(org_id):
+    versand.erinnern(org_id)
+""",
+        "apps/work/auftraege.py",
+    )
+    abonnement = kennzahlen.lies(
+        """
+from apps.work.versand import bestaetigen
+
+
+def regel(event):
+    bestaetigen(event)
+
+
+REGELN = {"work.x": regel}
+
+
+def handler(events):
+    for e in events:
+        REGELN[e.type](e)
+""",
+        "apps/work/abonnement.py",
+    )
+    anmelden = kennzahlen.lies(
+        """
+from apps.events import subscriber
+from apps.work import abonnement
+
+subscriber("x", types=["work.x"])(abonnement.handler)
+""",
+        "apps/work/subscribers.py",
+    )
+    befehl = kennzahlen.lies(
+        """
+from apps.work.versand import erinnern
+
+
+def handle():
+    erinnern(None)
+""",
+        "apps/work/management/commands/erinnern.py",
+    )
+    anfrage = kennzahlen.lies(
+        """
+from apps.work import versand
+
+
+def einreichen(org):
+    versand.eingang(org)
+
+
+def nachreichen(org):
+    service = versand.Versand()
+    service.einladen(org)
+""",
+        "apps/work/views.py",
+    )
+    quellen = [dienst, auftraege, abonnement, anmelden, befehl, anfrage]
+    mails = kennzahlen.mail_funktionen(quellen)
+
+    assert mails == [
+        "apps/work/versand.py::Versand._senden",
+        "apps/work/versand.py::erinnern",
+        "apps/work/versand.py::eingang",
+        "apps/work/versand.py::bestaetigen",
+    ]
+    # Einladen geht auch aus der Anfrage, Eingang nur dort; Erinnern nur aus Auftrag und Befehl, Bestätigen nur
+    # aus der Regel des Abonnements (Tabelle auf Modulebene)
+    assert kennzahlen.mail_in_der_anfrage(quellen, mails) == [
+        "apps/work/versand.py::Versand._senden",
+        "apps/work/versand.py::eingang",
+    ]
+    # Ein Schalter, der den Anfrageweg abschaltet, lässt nur den Eingang übrig
+    assert kennzahlen.mail_in_der_anfrage(quellen, mails, ["apps/work/views.py::nachreichen"]) == [
+        "apps/work/versand.py::eingang"
+    ]
+
+
+def test_mail_in_der_anfrage_auch_aus_einem_kreis(kennzahlen: ModuleType) -> None:
+    """K3c: Funktionen, die sich gegenseitig aufrufen (etwa Ansichten über ``super()``), sind ohne Aufrufer von außen
+    zusammen ein Einstieg der Anfrage; einen Kreis, den nur ein Auftrag erreicht, zählt K3c nicht."""
+    kreis = kennzahlen.lies(
+        """
+from apps.common import mail
+
+
+def hin(org, tiefe):
+    if tiefe:
+        her(org, tiefe - 1)
+
+
+def her(org, tiefe):
+    hin(org, tiefe)
+    mail.send(kind="work.kreis", subject="x", body="y", to=[], organization=org)
+
+
+def ping(org):
+    pong(org)
+
+
+def pong(org):
+    ping(org)
+    mail.send(kind="work.auftrag", subject="x", body="y", to=[], organization=org)
+""",
+        "apps/work/kreis.py",
+    )
+    auftraege = kennzahlen.lies(
+        """
+from django.tasks import task
+
+from apps.work.kreis import ping
+
+
+@task()
+def ping_task(org_id):
+    ping(org_id)
+""",
+        "apps/work/auftraege.py",
+    )
+    quellen = [kreis, auftraege]
+    mails = kennzahlen.mail_funktionen(quellen)
+
+    assert mails == ["apps/work/kreis.py::her", "apps/work/kreis.py::pong"]
+    assert kennzahlen.mail_in_der_anfrage(quellen, mails) == ["apps/work/kreis.py::her"]
+
+
 # --- Listen der Fitnessfunktionen (K3b, K4, K6) -----------------------------------------------------------
 
 MAIL_TEST = "mandari/apps/common/tests/test_mail_dienst.py"
 THREAD_TEST = "mandari/apps/events/tests/test_zeitplaene_statt_faden.py"
 CASCADE_TEST = "mandari/hub/ris/tests/test_loeschsemantik.py"
 UMSCHALT_TEST = "mandari/insight_search/tests/test_suchindex_umschalten.py"
+BENACHRICHTIGUNG_TEST = "mandari/apps/work/notifications/tests/test_benachrichtigung_umschalten.py"
 
 
 def _baum(wurzel: Path, dateien: dict[str, str]) -> Path:
@@ -453,6 +622,14 @@ BAUM = {
     ),
     "ingestor/src/tests/test_indexing.py": "async def test_x(client):\n    await client.post('/_bulk')\n",
     UMSCHALT_TEST: 'ABGESCHALTET_BEI_AKTIV = {\n    "mandari/insight_core/signals.py": "test_signale",\n}\n',
+    # K3c: der Befehl ruft die Einreichung auf; mit WORK_NOTIFICATION_SUBSCRIPTION=aktiv nicht mehr
+    "mandari/apps/work/befehl.py": "from apps.work.dienst import einreichen\n\n\ndef annehmen(org):\n    einreichen(org)\n",
+    BENACHRICHTIGUNG_TEST: 'ABGESCHALTET_BEI_AKTIV = {\n    "apps/work/befehl.py::annehmen": "test_annehmen",\n}\n',
+    # K3d: Regeln des Abonnements benachrichtigung, Schlüssel als Text oder Konstante
+    "mandari/apps/work/tasks/ereignisse.py": 'ERLEDIGT = "work.task.completed"\n',
+    "mandari/apps/work/notifications/abonnement.py": (
+        "from apps.work.tasks import ereignisse\n\nREGELN = {'work.task.assigned': print, ereignisse.ERLEDIGT: print}\n"
+    ),
 }
 
 ERWARTET = {
@@ -461,6 +638,8 @@ ERWARTET = {
     "K2b": 3,
     "K3a": 1,
     "K3b": 3,
+    "K3c": 1,
+    "K3d": 2,
     "K4": 1,
     "K5": 2,
     "K5b": 1,
@@ -490,6 +669,12 @@ def test_erhebung_an_einem_kleinen_baum(kennzahlen: ModuleType, tmp_path: Path) 
     }
     assert ergebnis["K3a"].einzelheiten == {"funktionen": ["apps/work/dienst.py::einreichen"]}
     assert ergebnis["K3b"].einzelheiten == {"dateien": {"apps/common/admin.py": 2, "apps/work/dienst.py": 1}}
+    assert ergebnis["K3c"].einzelheiten == {
+        "funktionen": ["apps/work/dienst.py::einreichen"],
+        "abgeschaltet": ["apps/work/befehl.py::annehmen"],
+        "bei_aktiv": [],
+    }
+    assert ergebnis["K3d"].einzelheiten == {"typen": ["work.task.assigned", "work.task.completed"]}
     assert ergebnis["K4"].einzelheiten == {
         "dateien": {"apps/work/dienst.py": 1},
         "worker": {"apps/events/worker.py": 1},
@@ -531,11 +716,11 @@ def test_tabelle_json_und_verlaufszeile(kennzahlen: ModuleType, tmp_path: Path) 
     assert set(daten[0]) == {"nr", "kennzahl", "wert", "ziel", "quelle", "einzelheiten"}
 
     assert kennzahlen.verlauf_kopf(ergebnis).splitlines() == [
-        "| Datum | Stand | Anlass | K1 | K2a | K2b | K3a | K3b | K4 | K5 | K5b | K6a | K6b | K7 | K8 | K9 |",
-        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Datum | Stand | Anlass | K1 | K2a | K2b | K3a | K3b | K3c | K3d | K4 | K5 | K5b | K6a | K6b | K7 | K8 | K9 |",
+        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     assert kennzahlen.verlauf_zeile(ergebnis, "2026-11-10", "`0123abcd` + #1234", "Etappe 2") == (
-        "| 2026-11-10 | `0123abcd` + #1234 | Etappe 2 | 2 | 2 | 3 | 1 | 3 | 1 | 2 | 1 | 1 | 2 | 2 | – | 1 |\n"
+        "| 2026-11-10 | `0123abcd` + #1234 | Etappe 2 | 2 | 2 | 3 | 1 | 3 | 1 | 2 | 1 | 2 | 1 | 1 | 2 | 2 | – | 1 |\n"
     )
 
 
@@ -622,6 +807,27 @@ def test_nach_dem_umschalten_schreibt_nur_das_abonnement(kennzahlen: ModuleType,
     assert stand["K2a"].einzelheiten["bei_aktiv"] == {"mandari/insight_search/abonnement.py": 1}
     # Die Liste nennt nur Wege, die es gibt: Ein entfernter Weg muss auch aus ihr verschwinden
     assert set(ABGESCHALTET_BEI_AKTIV) <= set(stand["K2a"].einzelheiten["dateien"])
+
+
+def test_mails_der_fraktionssitzungen_mit_aktiv_nicht_in_der_anfrage(
+    kennzahlen: ModuleType, stand: dict[str, Any]
+) -> None:
+    """K3c mit ``WORK_NOTIFICATION_SUBSCRIPTION=aktiv`` (Issue #529): Einladung und Erinnerung der Fraktionssitzung
+    gehen nur noch aus dem Worker; die Testmail bleibt bewusst in der Anfrage (``sofort``)."""
+    from apps.work.notifications.abonnement import TYPES
+    from apps.work.notifications.tests.test_benachrichtigung_umschalten import ABGESCHALTET_BEI_AKTIV
+
+    k3c = stand["K3c"].einzelheiten
+    assert kennzahlen.abgeschaltet_bei_benachrichtigung(WURZEL) == sorted(ABGESCHALTET_BEI_AKTIV)
+    assert set(k3c["bei_aktiv"]) < set(k3c["funktionen"])
+    dienst = "apps/work/faction/services.py::FactionMeetingEmailService"
+    assert f"{dienst}._send_invitation_email" in k3c["funktionen"]
+    assert f"{dienst}._send_invitation_email" not in k3c["bei_aktiv"]
+    assert f"{dienst}._send_reminder_email" not in k3c["bei_aktiv"]
+    assert f"{dienst}.send_test_invitation" in k3c["bei_aktiv"]
+    # Der Benachrichtigungs-Hub reagiert auf Ereignisse: K3d sind die Typen des Abonnements
+    assert stand["K3d"].einzelheiten["typen"] == sorted(TYPES)
+    assert stand["K3d"].wert == len(TYPES) > 0
 
 
 def test_alle_statischen_kennzahlen_haben_einen_wert(stand: dict[str, Any]) -> None:

@@ -41,6 +41,10 @@
     {
       "name": "Work",
       "description": "Abfragen von Work im Namen einer Person: ihre Organisationen mit Rollen und Rechten, Aufgaben, Anträge und Anfragen, Fraktionssitzungen mit Tagesordnung und Termine, soweit sie sie sehen darf; nie Nichtöffentliches. Scope work:lesen; geschrieben wird über die Befehle von Work (work:schreiben)."
+    },
+    {
+      "name": "Fraktionen (öffentlich)",
+      "description": "Öffentliche Sitzungstermine und Tagesordnungen einer Fraktion für die eigene Webseite, ohne Anmeldung: Freischaltung und Token in den Einstellungen von Work (Reiter „API“). Nur öffentliche Sitzungen und öffentliche TOPs, nie Nichtöffentliches. Nachfolger der Fraktions-API v1 unter /api/public/v1/, die abgekündigt ist."
     }
   ],
   "paths": {
@@ -147,6 +151,152 @@
         },
         "tags": [
           "Einstieg"
+        ]
+      }
+    },
+    "/api/mandari/v1/fraktionen/{zugang}/": {
+      "get": {
+        "operationId": "apps_work_abfragen_oeffentlich_zugang",
+        "summary": "Zugang einer Fraktion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "zugang",
+            "schema": {
+              "title": "Zugang",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OeffentlicherZugang"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Fraktionen (öffentlich)"
+        ]
+      }
+    },
+    "/api/mandari/v1/fraktionen/{zugang}/sitzungen/": {
+      "get": {
+        "operationId": "apps_work_abfragen_oeffentlich_sitzungen",
+        "summary": "Öffentliche Sitzungen einer Fraktion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "zugang",
+            "schema": {
+              "title": "Zugang",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "zeitraum",
+            "schema": {
+              "default": "alle",
+              "description": "alle (aufsteigend, wie die Fraktions-API v1), kommende (ab heute, aufsteigend) oder vergangene (vor heute, absteigend); immer innerhalb des Zeitraums, den die Fraktion eingestellt hat",
+              "enum": [
+                "alle",
+                "kommende",
+                "vergangene"
+              ],
+              "title": "Zeitraum",
+              "type": "string"
+            },
+            "required": false,
+            "description": "alle (aufsteigend, wie die Fraktions-API v1), kommende (ab heute, aufsteigend) oder vergangene (vor heute, absteigend); immer innerhalb des Zeitraums, den die Fraktion eingestellt hat"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OeffentlicheSitzungen"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Fraktionen (öffentlich)"
+        ]
+      }
+    },
+    "/api/mandari/v1/fraktionen/{zugang}/sitzungen/{sitzung}/": {
+      "get": {
+        "operationId": "apps_work_abfragen_oeffentlich_sitzung",
+        "summary": "Eine öffentliche Sitzung mit Tagesordnung",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "zugang",
+            "schema": {
+              "title": "Zugang",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "sitzung",
+            "schema": {
+              "format": "uuid",
+              "title": "Sitzung",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OeffentlicheSitzungMitTagesordnung"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Fraktionen (öffentlich)"
         ]
       }
     },
@@ -54339,6 +54489,337 @@
           "^[A-Za-z][A-Za-z0-9_.-]*:.+$": {}
         },
         "additionalProperties": false
+      },
+      "OeffentlicheOrganisation": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "OeffentlicheOrganisation",
+        "type": "object"
+      },
+      "OeffentlicheSeite": {
+        "properties": {
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "OeffentlicheSeite",
+        "type": "object"
+      },
+      "OeffentlicheSitzung": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "adresse": {
+            "title": "Adresse",
+            "type": "string"
+          },
+          "titel": {
+            "title": "Titel",
+            "type": "string"
+          },
+          "nummer": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Laufende Nummer der Sitzung, ohne Nummer leer",
+            "title": "Nummer"
+          },
+          "beginn": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beginn"
+          },
+          "ende": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ende"
+          },
+          "ort": {
+            "description": "Ort; „Online“ bei Online-Sitzungen ohne Ort; leer, wenn die Fraktion den Ort nicht ausliefert",
+            "title": "Ort",
+            "type": "string"
+          },
+          "online": {
+            "title": "Online",
+            "type": "boolean"
+          },
+          "status": {
+            "description": "planned, invited, ongoing, completed oder cancelled; nie Entwürfe",
+            "title": "Status",
+            "type": "string"
+          },
+          "abgesagt": {
+            "title": "Abgesagt",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "adresse",
+          "titel",
+          "nummer",
+          "beginn",
+          "ende",
+          "ort",
+          "online",
+          "status",
+          "abgesagt"
+        ],
+        "title": "OeffentlicheSitzung",
+        "type": "object"
+      },
+      "OeffentlicheSitzungMitTagesordnung": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "adresse": {
+            "title": "Adresse",
+            "type": "string"
+          },
+          "titel": {
+            "title": "Titel",
+            "type": "string"
+          },
+          "nummer": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Laufende Nummer der Sitzung, ohne Nummer leer",
+            "title": "Nummer"
+          },
+          "beginn": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beginn"
+          },
+          "ende": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ende"
+          },
+          "ort": {
+            "description": "Ort; „Online“ bei Online-Sitzungen ohne Ort; leer, wenn die Fraktion den Ort nicht ausliefert",
+            "title": "Ort",
+            "type": "string"
+          },
+          "online": {
+            "title": "Online",
+            "type": "boolean"
+          },
+          "status": {
+            "description": "planned, invited, ongoing, completed oder cancelled; nie Entwürfe",
+            "title": "Status",
+            "type": "string"
+          },
+          "abgesagt": {
+            "title": "Abgesagt",
+            "type": "boolean"
+          },
+          "organisation": {
+            "$ref": "#/components/schemas/OeffentlicheOrganisation"
+          },
+          "tagesordnung": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/OeffentlicherTagesordnungspunkt"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur öffentliche, angenommene TOPs; leer (null), wenn die Fraktion keine Tagesordnung ausliefert",
+            "title": "Tagesordnung"
+          }
+        },
+        "required": [
+          "id",
+          "adresse",
+          "titel",
+          "nummer",
+          "beginn",
+          "ende",
+          "ort",
+          "online",
+          "status",
+          "abgesagt",
+          "organisation",
+          "tagesordnung"
+        ],
+        "title": "OeffentlicheSitzungMitTagesordnung",
+        "type": "object"
+      },
+      "OeffentlicheSitzungen": {
+        "properties": {
+          "organisation": {
+            "$ref": "#/components/schemas/OeffentlicheOrganisation"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/OeffentlicheSitzung"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/OeffentlicheSeite"
+          }
+        },
+        "required": [
+          "organisation",
+          "data",
+          "meta"
+        ],
+        "title": "OeffentlicheSitzungen",
+        "type": "object"
+      },
+      "OeffentlicherTagesordnungspunkt": {
+        "properties": {
+          "nummer": {
+            "title": "Nummer",
+            "type": "string"
+          },
+          "titel": {
+            "title": "Titel",
+            "type": "string"
+          },
+          "unterpunkte": {
+            "description": "Öffentliche, angenommene Unterpunkte",
+            "items": {
+              "$ref": "#/components/schemas/OeffentlicherUnterpunkt"
+            },
+            "title": "Unterpunkte",
+            "type": "array"
+          }
+        },
+        "required": [
+          "nummer",
+          "titel",
+          "unterpunkte"
+        ],
+        "title": "OeffentlicherTagesordnungspunkt",
+        "type": "object"
+      },
+      "OeffentlicherUnterpunkt": {
+        "properties": {
+          "nummer": {
+            "title": "Nummer",
+            "type": "string"
+          },
+          "titel": {
+            "title": "Titel",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nummer",
+          "titel"
+        ],
+        "title": "OeffentlicherUnterpunkt",
+        "type": "object"
+      },
+      "OeffentlicherZugang": {
+        "properties": {
+          "organisation": {
+            "$ref": "#/components/schemas/OeffentlicheOrganisation"
+          },
+          "sitzungen": {
+            "description": "Adresse der öffentlichen Sitzungen",
+            "title": "Sitzungen",
+            "type": "string"
+          },
+          "vergangene_tage": {
+            "description": "So viele Tage zurück erscheinen Sitzungen",
+            "title": "Vergangene Tage",
+            "type": "integer"
+          },
+          "kommende_tage": {
+            "description": "So viele Tage voraus erscheinen Sitzungen",
+            "title": "Kommende Tage",
+            "type": "integer"
+          },
+          "tagesordnung": {
+            "description": "Ob die Fraktion die öffentliche Tagesordnung ausliefert",
+            "title": "Tagesordnung",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "organisation",
+          "sitzungen",
+          "vergangene_tage",
+          "kommende_tage",
+          "tagesordnung"
+        ],
+        "title": "OeffentlicherZugang",
+        "type": "object"
       },
       "OrganizationRef": {
         "properties": {

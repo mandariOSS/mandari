@@ -1516,7 +1516,33 @@ Benachrichtigungen entstehen künftig aus Ereignissen der Datendrehscheibe statt
 (`work.membership.joined`: Hinweis an die Freigebenden) und Support-Tickets
 (`work.support_ticket.status_changed`, `work.support_ticket.replied`, auch aus dem Admin). Die Zugangs-Mail an
 die neue Person geht weiter aus der Anfrage, ebenso der automatische Abschluss gelöster Tickets (ohnehin ein
-Auftrag). Das
+Auftrag).
+
+Dazu kommen die Fraktionssitzungen: Einladung und aktualisierte Einladung aus „Einladen“ bzw. der Freigabe nach dem
+geplanten Versandzeitpunkt (`work.factionmeeting.invited`), „Offene erinnern“ (`work.factionmeeting.rsvp_reminded`),
+Änderungen durch die Sitzungsreihe (`work.factionmeeting.rescheduled`), das genehmigte Protokoll
+(`work.factionmeeting.protocol_approved`) und TOP-Vorschläge (`work.factionagendaitem.proposed`,
+`work.factionagendaitem.proposal_decided`). Einladung und Erinnerung reiht das Abonnement als eigenen Auftrag ein
+(`fraktionssitzung_einladen_task`, `fraktionssitzung_offene_erinnern_task`, Warteschlange `default`); er versendet
+wie bisher je Person (mit Tagesordnung und Kalenderdatei) und vermerkt das Ergebnis an der Teilnahme. Die
+Oberfläche meldet dann „Die Einladungen werden jetzt versendet“, das Ergebnis steht kurz danach im
+Versandergebnis. Wer seit dem Ereignis schon eine Mail bekommen hat (Zeitpunkt an der Teilnahme), bekommt keine
+zweite; dazu trägt jede Mail einen Idempotenzschlüssel je Teilnahme. Die Testmail der Einladung bleibt in der
+Anfrage (`sofort`), der geplante Einladungslauf und die Erinnerungen vor der Sitzung sind ohnehin Aufträge.
+Im Schatten schreibt die Anfrage das Ereignis der Fraktionssitzungen erst nach dem bisherigen Weg, mit dem
+Zeitpunkt davor: Ein Worker, der beim Umschalten schon `aktiv` liest, findet Mails und Hinweise als seit dem
+Ereignis versendet und schickt nichts doppelt. Scheitert der Auftrag als Ganzes (etwa die Tagesordnung als PDF),
+steht der Grund im Versandergebnis je Person; der Auftrag wird wie jeder andere wiederholt. Bekannte Grenze:
+Folgen zwei Aktualisierungen derselben Sitzung binnen Sekunden und schreibt der Auftrag der ersten eine Person
+erst nach der zweiten Änderung an, bekommt sie den Stand vor der zweiten und keine weitere Mail (Abhilfe wäre
+eine Folgenummer je Teilnahme, mit eigener Migration).
+
+**Update einer Installation, die schon auf `aktiv` steht:** Die neuen Ereignistypen kennt erst der neue Worker;
+ein alter Worker überspringt sie, und die Einladungen dazu gingen nicht raus. Deshalb beim Update mit diesen
+Ereignissen **erst den Worker, dann die Anwendung** neu starten. Mit `aus` oder `schatten` ist die Reihenfolge
+egal (im Schatten fehlen sonst nur Vergleiche).
+
+Das
 Abonnement `benachrichtigung` (Worker, Rolle `dispatch`, Warteschlange `default`) legt daraus die
 Benachrichtigungen an – eine je Ereignis und Empfänger – und reiht die Mail mit demselben
 Idempotenzschlüssel als Auftrag ein (Warteschlange `mail`). Passt `work.benachrichtigung` zu `MAIL_QUEUE`,
