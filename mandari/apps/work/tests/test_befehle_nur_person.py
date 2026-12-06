@@ -57,6 +57,11 @@ ERWARTET = {
     "work.calendar_device.create",
     "work.calendar_device.delete",
     "work.calendar_feed.regenerate",
+    "work.coalition.accept",
+    "work.coalition.create",
+    "work.coalition.invite",
+    "work.coalition.leave",
+    "work.coalition.rename",
     "work.data_export.create",
     "work.data_export.delete",
     # Live-Bearbeitung im Editor: ohne Konfliktprüfung, Anwendungen speichern mit work.document.save (Issue #1590)
