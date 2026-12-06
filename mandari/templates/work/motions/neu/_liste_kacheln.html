@@ -1,13 +1,19 @@
 {% comment %}
 Kachelansicht der Dokumente (Issue #951, documentManager.viewMode === 'grid'): dieselben Angaben wie die Tabelle in
-Spalten nebeneinander, ruhig ohne Kasten und Schatten – eine Linie über jedem Eintrag. Kontext wie _liste_tabelle.
+Spalten nebeneinander, ruhig ohne Kasten und Schatten – eine Linie über jedem Eintrag. Menü, Ziehen und Auswahl wie
+in der Tabelle (Issue #1820). Kontext wie _liste_tabelle.
 {% endcomment %}
-<ul x-show="viewMode === 'grid'" x-cloak class="mt-4 grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" data-testid="dokumente-kacheln">
+<label x-show="viewMode === 'grid'" x-cloak for="auswahl-alle-k" class="mt-4 inline-flex items-center gap-2 min-h-6 cursor-pointer text-sm text-gray-700 dark:text-gray-300">
+    <input type="checkbox" id="auswahl-alle-k" :checked="alleAusgewaehlt" x-effect="teilweiseZeigen($el)" @change="alleUmschalten($event.target.checked)"
+           class="w-4 h-4 rounded-sm border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500 dark:bg-gray-700">
+    Alle auswählen
+</label>
+<ul x-show="viewMode === 'grid'" x-cloak class="mt-2 grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" data-testid="dokumente-kacheln">
     {% for row in motion_rows %}
     {% with motion=row.motion %}
-    <li class="group relative border-t border-gray-200 dark:border-gray-800 py-3 cursor-pointer" data-href="{% url 'work:document_editor' org_slug=organization.slug motion_id=motion.id %}">
+    <li class="group relative border-t border-gray-200 dark:border-gray-800 py-3 cursor-pointer" data-href="{% url 'work:document_editor' org_slug=organization.slug motion_id=motion.id %}"{% if motion.ablage.verschieben %} data-dokument="{{ motion.id }}" draggable="true"{% endif %}>
         <div class="flex items-start gap-2">
-            <c-form.checkbox name="auswahl" id="auswahl-k-{{ motion.id }}" value="{{ motion.id }}" modell="selectedIds" class="mt-0.5"><span class="sr-only">„{{ motion.title|truncatechars:60 }}“ zum Verschieben auswählen</span></c-form.checkbox>
+            <c-form.checkbox name="auswahl" id="auswahl-k-{{ motion.id }}" value="{{ motion.id }}" modell="selectedIds" class="mt-0.5"><span class="sr-only">„{{ motion.title|truncatechars:60 }}“ auswählen</span></c-form.checkbox>
             <div class="flex-1 min-w-0">
                 {% if row.is_amendment %}<p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">Änderungsantrag zu „{{ motion.parent_motion.title|truncatechars:40 }}“</p>{% endif %}
                 <a href="{% url 'work:document_editor' org_slug=organization.slug motion_id=motion.id %}"
@@ -27,7 +33,7 @@ Spalten nebeneinander, ruhig ohne Kasten und Schatten – eine Linie über jedem
                 </p>
                 {% endif %}
             </div>
-            {% include "work/motions/neu/_ordner_menue.html" %}
+            {% include "work/motions/neu/_dokument_menue.html" %}
         </div>
     </li>
     {% endwith %}

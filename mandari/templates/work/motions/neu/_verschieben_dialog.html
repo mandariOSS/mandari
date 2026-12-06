@@ -1,0 +1,34 @@
+{% comment %}
+Dialog „Verschieben nach“ (Issue #1820) für ein Dokument, die Auswahl oder einen Ordner: der Ordnerbaum als Auswahl.
+Ziele, die nicht gehen, fehlen (documentManager.zielErlaubt): „Nichtöffentliche Vorgänge“, der jetzige Ort, beim Ordner
+er selbst und seine Unterordner sowie Ziele, unter denen die vier Ebenen nicht reichen. Ob ein Dokument dorthin darf,
+entscheidet der Befehl; die Liste meldet danach verschobene und abgelehnte Dokumente. Kontext: folder_entries
+{% endcomment %}
+<c-ui.alpine-modal show="verschieben.offen" size="sm" labelledby="verschieben-titel">
+    <form class="p-5" @submit.prevent="verschiebenAusfuehren()" data-testid="verschieben-dialog">
+        <h2 id="verschieben-titel" class="text-base leading-6 font-semibold text-gray-900 dark:text-white wrap-break-word" x-text="verschieben.titel">Verschieben</h2>
+        <fieldset class="mt-3">
+            <legend class="text-sm text-gray-700 dark:text-gray-300">Ziel wählen</legend>
+            <div class="mt-1.5 max-h-72 overflow-y-auto space-y-0.5 text-sm">
+                <label x-show="zielErlaubt('')" class="flex items-center gap-2 min-h-8 px-2 rounded-md cursor-pointer text-gray-800 dark:text-gray-200 hover:bg-band-grau has-checked:bg-primary-50 dark:has-checked:bg-primary-900/30">
+                    <input type="radio" name="verschieben_ziel" value="" x-model="verschieben.ziel" class="w-4 h-4 shrink-0 border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500 dark:bg-gray-700">
+                    <i data-lucide="inbox" class="w-4 h-4 shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true"></i>
+                    <span class="truncate">Alle Dokumente (oberste Ebene)</span>
+                </label>
+                {% for entry in folder_entries %}
+                <label x-show="zielErlaubt('{{ entry.folder.id }}')" class="flex items-center gap-2 min-h-8 px-2 rounded-md cursor-pointer text-gray-800 dark:text-gray-200 hover:bg-band-grau has-checked:bg-primary-50 dark:has-checked:bg-primary-900/30">
+                    <input type="radio" name="verschieben_ziel" value="{{ entry.folder.id }}" x-model="verschieben.ziel" class="w-4 h-4 shrink-0 border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500 dark:bg-gray-700">
+                    <span class="flex min-w-0 items-center gap-2 {% include 'work/motions/neu/_einrueckung.html' with tiefe=entry.depth %}">
+                        <i data-lucide="folder" class="w-4 h-4 shrink-0 {% if entry.folder.color %}text-{{ entry.folder.color }}-700 dark:text-{{ entry.folder.color }}-300{% else %}text-gray-500 dark:text-gray-400{% endif %}" aria-hidden="true"></i>
+                        <span class="truncate">{{ entry.folder.name }}</span>
+                    </span>
+                </label>
+                {% endfor %}
+            </div>
+        </fieldset>
+        <div class="mt-4 flex items-center gap-2">
+            <c-ui.button type="submit" size="sm" ::disabled="!verschiebenBereit()">Hierher verschieben</c-ui.button>
+            <c-ui.button variant="ghost" size="sm" @click="verschieben.offen = false">Abbrechen</c-ui.button>
+        </div>
+    </form>
+</c-ui.alpine-modal>

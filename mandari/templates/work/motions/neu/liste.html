@@ -4,8 +4,11 @@ Dokumente im neuen Erscheinungsbild (Issue #951, Teilpaket 1): Kopfband mit dem 
 links die Ordner, rechts Filter und Liste. Funktionen wie die bisherige Liste (work/motions/list.html): Ordnerbaum mit
 Anlegen, Bearbeiten, Verschieben und Löschen, Ein- und Ausklappen, sieben Filter, die den Ordner behalten, Tabelle oder
 Kacheln, Mehrfachauswahl zum Verschieben, Änderungsanträge eingerückt, Drucksachennummer der Verwaltung, Seitenwahl.
-Alpine: documentManager (frontend/alpine/document-manager.ts) mit derselben Konfiguration wie bisher. Der Teilen-Dialog
-der bisherigen Liste hatte keinen Auslöser und fehlt hier; geteilt wird im Editor. Kontext: MotionListView.
+Wie in einem Cloud-Speicher (Issue #1820): Ein geöffneter Ordner zeigt oben seine Unterordner und darunter seine
+eigenen Dokumente; Suche, Filter und „Mit Unterordnern“ erfassen den ganzen Teilbaum. Menü je Dokument und Ordner,
+Auswahl mit „alle auswählen“, Verschieben per Dialog oder Ziehen auf einen Ordner, Auswahl in den Papierkorb (auch
+mit Entf), zentraler Dialog „Teilen“. Alpine: documentManager (frontend/alpine/document-manager.ts).
+Kontext: MotionListView (dazu _ablage_kontext: unterordner, hat_unterordner, aktueller_eintrag).
 {% endcomment %}
 
 {% block page_title %}Dokumente{% endblock %}
@@ -24,38 +27,61 @@ der bisherigen Liste hatte keinen Auslöser und fehlt hier; geteilt wird im Edit
 
 {% block work_content %}
 {{ document_manager_config|json_script:"document-manager-config" }}
-<div x-data="documentManager" class="lg:flex lg:items-start lg:gap-8">
+<div x-data="documentManager" @keydown.window="taste($event)" class="lg:flex lg:items-start lg:gap-8">
     {% include "work/motions/neu/_liste_ordner.html" %}
 
     <div class="flex-1 min-w-0">
         {% include "work/motions/neu/_liste_filter.html" %}
 
         {% if current_folder %}
-        <nav aria-label="Ordnerpfad" class="mt-4 text-sm">
-            <ol class="flex flex-wrap items-center gap-1.5 text-gray-600 dark:text-gray-400">
-                <li><a href="{% url 'work:documents' org_slug=organization.slug %}{% if filter_query %}?{{ filter_query }}{% endif %}" class="hover:text-primary-700 hover:underline underline-offset-4">Alle Dokumente</a></li>
-                {% for crumb in folder_breadcrumbs %}
-                <li class="flex items-center gap-1.5"><i data-lucide="chevron-right" class="w-3.5 h-3.5" aria-hidden="true"></i><a href="?ordner={{ crumb.id }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}" class="hover:text-primary-700 hover:underline underline-offset-4">{{ crumb.name }}</a></li>
-                {% endfor %}
-                <li class="flex items-center gap-1.5"><i data-lucide="chevron-right" class="w-3.5 h-3.5" aria-hidden="true"></i><span aria-current="page" class="font-medium text-gray-900 dark:text-white">{{ current_folder.name }}</span></li>
-                {% if ordner_teilen_erlaubt %}<li class="ml-2"><c-ui.textlink href="{% url 'work:folder_organisationen' org_slug=organization.slug folder_id=current_folder.id %}">Mit anderen Organisationen teilen</c-ui.textlink></li>{% endif %}
-            </ol>
-        </nav>
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <nav aria-label="Ordnerpfad" class="text-sm">
+                <ol class="flex flex-wrap items-center gap-1.5 text-gray-600 dark:text-gray-400">
+                    <li><a href="{% url 'work:documents' org_slug=organization.slug %}{% if filter_query %}?{{ filter_query }}{% endif %}" data-ziel-ordner="" class="rounded-sm px-0.5 hover:text-primary-700 hover:underline underline-offset-4">Alle Dokumente</a></li>
+                    {% for crumb in folder_breadcrumbs %}
+                    <li class="flex items-center gap-1.5"><i data-lucide="chevron-right" class="w-3.5 h-3.5" aria-hidden="true"></i><a href="?ordner={{ crumb.id }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}" data-ziel-ordner="{{ crumb.id }}" class="rounded-sm px-0.5 hover:text-primary-700 hover:underline underline-offset-4">{{ crumb.name }}</a></li>
+                    {% endfor %}
+                    <li class="flex items-center gap-1"><i data-lucide="chevron-right" class="w-3.5 h-3.5" aria-hidden="true"></i><span aria-current="page" class="font-medium text-gray-900 dark:text-white">{{ current_folder.name }}</span>
+                        {% if aktueller_eintrag.can_manage %}{% include "work/motions/neu/_ordner_aktionen.html" with entry=aktueller_eintrag knopf_klasse="opacity-100" %}{% endif %}
+                    </li>
+                </ol>
+            </nav>
+            {% if hat_unterordner %}
+            {# Suche und Filter erfassen den Teilbaum immer; ohne sie entscheidet dieser Schalter (?unterordner=1) #}
+            <c-form.checkbox name="unterordner" id="mit-unterordnern" value="1" label="Dokumente aus Unterordnern zeigen"
+                             checked="{% if mit_unterordnern %}1{% endif %}" disabled="{% if mit_unterordnern and request.GET.unterordner != '1' %}1{% endif %}"
+                             @change="unterordnerUmschalten($event.target.checked)" data-testid="mit-unterordnern" />
+            {% endif %}
+        </div>
         {% endif %}
 
-        {# Mehrfachauswahl: ausgewählte Dokumente in einen Ordner verschieben #}
-        <div x-show="selectedIds.length > 0" x-cloak role="region" aria-label="Auswahl verschieben"
-             class="mt-4 flex flex-wrap items-center gap-3 rounded-md bg-band-grau px-3 py-2 text-sm">
-            <span class="font-medium text-gray-900 dark:text-white" x-text="selectedIds.length + ' ausgewählt'"></span>
-            <c-form.select id="auswahl-ziel" label="Verschieben nach" modell="bulkTargetFolder" dicht zeile>
-                <option value="">Alle Dokumente (oberste Ebene)</option>
-                {% for entry in folder_entries %}{% if not entry.folder.sworn_in_only %}
-                <option value="{{ entry.folder.id }}">{% for _ in ''|center:entry.depth %}{% if not forloop.first %}—&nbsp;{% endif %}{% endfor %}{{ entry.folder.name }}</option>
-                {% endif %}{% endfor %}
-            </c-form.select>
-            <c-ui.button size="sm" @click="moveDocuments(selectedIds, bulkTargetFolder)">Verschieben</c-ui.button>
-            <button type="button" @click="selectedIds = []" class="sm:ml-auto text-gray-700 dark:text-gray-300 hover:underline underline-offset-4">Auswahl aufheben</button>
+        {# Auswahl: verschieben, in den Papierkorb, aufheben (Entf und Escape siehe documentManager.taste) #}
+        <div x-show="selectedIds.length > 0" x-cloak role="region" aria-label="Auswahl"
+             class="mt-4 flex flex-wrap items-center gap-2 rounded-md bg-band-grau px-3 py-1.5 text-sm" data-testid="auswahl-leiste">
+            <span class="mr-2 font-medium text-gray-900 dark:text-white" x-text="auswahlText" aria-live="polite"></span>
+            <c-ui.button variant="secondary" size="sm" icon="folder-input" @click="verschiebenOeffnen(selectedIds, '', {% if current_folder and not mit_unterordnern %}'{{ current_folder.id }}'{% else %}null{% endif %})">Verschieben nach …</c-ui.button>
+            {% if document_manager_config.urls.trashSelected %}
+            <c-ui.button variant="secondary" size="sm" icon="trash-2" @click="inDenPapierkorb(selectedIds)" data-testid="auswahl-papierkorb">In den Papierkorb</c-ui.button>
+            {% endif %}
+            <c-ui.button variant="ghost" size="sm" icon="x" @click="auswahlAufheben()" class="sm:ml-auto">Auswahl aufheben</c-ui.button>
         </div>
+
+        {% if unterordner %}
+        <h2 class="sr-only">Unterordner</h2>
+        <ul class="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" data-testid="unterordner">
+            {% for entry in unterordner %}
+            <li class="group/ordner flex items-center gap-1 rounded-md border border-gray-200 dark:border-gray-800 pr-1 hover:bg-band-grau"
+                data-ziel-ordner="{{ entry.folder.id }}"{% if entry.can_manage and not entry.locked %} data-ordner="{{ entry.folder.id }}" draggable="true"{% endif %}>
+                <a href="?ordner={{ entry.folder.id }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}" class="flex-1 min-w-0 flex items-center gap-2 min-h-10 px-3 text-sm text-gray-900 dark:text-white">
+                    <i data-lucide="{% if entry.locked %}folder-lock{% else %}folder{% endif %}" class="w-4 h-4 shrink-0 {% if entry.folder.color %}text-{{ entry.folder.color }}-700 dark:text-{{ entry.folder.color }}-300{% else %}text-gray-500 dark:text-gray-400{% endif %}" aria-hidden="true"></i>
+                    <span class="flex-1 min-w-0 truncate font-medium">{{ entry.folder.name }}</span>
+                    <span class="shrink-0 text-[0.8125rem] tabular-nums text-gray-600 dark:text-gray-400">{{ entry.count }}<span class="sr-only"> Dokumente</span></span>
+                </a>
+                {% if entry.can_manage %}{% include "work/motions/neu/_ordner_aktionen.html" with knopf_klasse="lg:opacity-0 lg:group-hover/ordner:opacity-100 lg:focus:opacity-100" %}{% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
 
         {% if motion_rows %}
         {% include "work/motions/neu/_liste_tabelle.html" %}
@@ -63,8 +89,12 @@ der bisherigen Liste hatte keinen Auslöser und fehlt hier; geteilt wird im Edit
         <c-liste.seiten :seite="motions" dicht />
         {% else %}
         <p class="mt-6 text-sm text-gray-700 dark:text-gray-300" data-testid="dokumente-leer">
-            {% if search_query or selected_status or selected_type or filter_mine or selected_topic or selected_responsible or current_folder %}
-            Keine Dokumente für diese Auswahl. <c-ui.textlink href="{% url 'work:documents' org_slug=organization.slug %}">Filter zurücksetzen</c-ui.textlink>
+            {% if search_query or selected_status or selected_type or filter_mine or selected_topic or selected_responsible %}
+            Keine Dokumente für diese Auswahl. <c-ui.textlink href="{% url 'work:documents' org_slug=organization.slug %}{% if current_folder %}?ordner={{ current_folder.id }}{% endif %}">Filter zurücksetzen</c-ui.textlink>
+            {% elif current_folder and hat_unterordner and not mit_unterordnern %}
+            In diesem Ordner liegen keine Dokumente direkt.
+            {% elif current_folder %}
+            Dieser Ordner ist leer. Legen Sie ein <c-ui.textlink href="{% url 'work:document_create' org_slug=organization.slug %}?ordner={{ current_folder.id }}">neues Dokument</c-ui.textlink> an oder verschieben Sie Dokumente hierher.
             {% else %}
             Noch keine Dokumente. Legen Sie ein <c-ui.textlink href="{% url 'work:document_create' org_slug=organization.slug %}">neues Dokument</c-ui.textlink> an oder <c-ui.textlink href="{% url 'work:document_import' org_slug=organization.slug %}">importieren Sie ein PDF</c-ui.textlink>.
             {% endif %}
@@ -73,5 +103,7 @@ der bisherigen Liste hatte keinen Auslöser und fehlt hier; geteilt wird im Edit
     </div>
 
     {% include "work/motions/neu/_ordner_dialog.html" %}
+    {% include "work/motions/neu/_verschieben_dialog.html" %}
+    {% include "work/motions/neu/_teilen_dialog.html" %}
 </div>
 {% endblock %}

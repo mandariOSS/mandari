@@ -1,0 +1,33 @@
+{% comment %}
+Menü je Ordner in der Ordnerspalte und bei Unterordnern in der Liste (Issue #1820): Öffnen, Umbenennen und Farbe,
+Verschieben nach, Teilen (Gäste), Mit anderen Organisationen teilen, Löschen (Inhalte wandern eine Ebene höher). Nur
+für Ordner, die die Person verwalten darf (entry.can_manage); „Nichtöffentliche Vorgänge“ verwaltet Work selbst.
+Ordner unter „Nichtöffentliche Vorgänge“ (entry.locked) bleiben, wo sie sind, und werden nicht geteilt.
+Alpine: menue + documentManager (openFolderEdit, verschiebenOrdnerOeffnen, teilenOrdner, ordnerLoeschen). Kontext:
+entry (folder, locked, can_share), organization, filter_query, ordner_mit_organisationen, knopf_klasse (optional)
+{% endcomment %}
+{% with folder=entry.folder %}
+<div x-data="menue" class="relative shrink-0" @keydown.escape="open = false"
+     @scroll.window.capture="open && menueAnKnopf($refs.knopf, $refs.menue)" @resize.window="open && menueAnKnopf($refs.knopf, $refs.menue)">
+    <button type="button" x-ref="knopf" @click.stop="umschaltenUnd('menueAnKnopf', $refs.knopf, $refs.menue)" :aria-expanded="open.toString()" aria-haspopup="menu"
+            aria-label="Aktionen für Ordner „{{ folder.name }}“" data-testid="ordner-menue"
+            class="inline-flex items-center justify-center w-7 h-7 rounded-md text-gray-600 dark:text-gray-400 hover:bg-white dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white {{ knopf_klasse|default:'opacity-0 group-hover/ordner:opacity-100 focus:opacity-100' }}" :class="open && 'opacity-100'">
+        <i data-lucide="ellipsis-vertical" class="w-4 h-4" aria-hidden="true"></i>
+    </button>
+    <c-rahmen.menue x-show="open" x-ref="menue" x-cloak @click.outside="open = false" role="menu" aria-label="Aktionen für Ordner „{{ folder.name }}“"
+         class="w-60 text-sm font-normal">
+        <c-rahmen.menue-eintrag href="?ordner={{ folder.id }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}" icon="folder-open">Öffnen</c-rahmen.menue-eintrag>
+        <c-rahmen.menue-eintrag icon="pencil" @click="dann('openFolderEdit', '{{ folder.id }}', '{{ folder.name|escapejs }}', '{{ folder.color }}', '{{ folder.parent_id|default_if_none:'' }}', '{% if folder.parent %}{{ folder.parent.name|escapejs }}{% else %}Alle Dokumente{% endif %}', {% if folder.ki_quelle %}true{% else %}false{% endif %})">Umbenennen und Farbe …</c-rahmen.menue-eintrag>
+        {% if not entry.locked %}
+        <c-rahmen.menue-eintrag icon="folder-input" @click="dann('verschiebenOrdnerOeffnen', '{{ folder.id }}')" data-testid="ordner-verschieben">Verschieben nach …</c-rahmen.menue-eintrag>
+        {% endif %}
+        {% if entry.can_share %}
+        <c-rahmen.menue-eintrag icon="user-plus" @click="dann('teilenOrdner', '{{ folder.id }}')" data-testid="ordner-teilen">Mit Gästen teilen …</c-rahmen.menue-eintrag>
+        {% endif %}
+        {% if ordner_mit_organisationen and not entry.locked %}
+        <c-rahmen.menue-eintrag href="{% url 'work:folder_organisationen' org_slug=organization.slug folder_id=folder.id %}" icon="building-2">Mit anderen Organisationen teilen</c-rahmen.menue-eintrag>
+        {% endif %}
+        <c-rahmen.menue-eintrag icon="trash-2" gefahr @click="dann('ordnerLoeschen', '{{ folder.id }}', '{{ folder.name|escapejs }}', '{% if folder.parent %}{{ folder.parent.name|escapejs }}{% else %}Alle Dokumente{% endif %}')" data-testid="ordner-loeschen">Ordner löschen …</c-rahmen.menue-eintrag>
+    </c-rahmen.menue>
+</div>
+{% endwith %}

@@ -9897,7 +9897,7 @@ Beispiel 1:
 
 ### work.document.share v1
 
-**Dokument teilen.** Ändert die Sichtbarkeit eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper) und gibt es bei „Geteilt“ einer Person (Mitglied oder Gast der Organisation, über die Adresse) mit einer Stufe frei. Der Wechsel auf „Privat“ an einem Dokument mit persönlichen Gast-Freigaben braucht guest_shares (beenden oder behalten), sonst 409 mit den Namen (guests) und ohne Änderung. Nötig ist das Recht zum Teilen am Dokument (Verwaltungsrecht); Dokumente in „Nichtöffentliche Vorgänge“ lassen sich nie teilen. Recht in der Organisation: Dokumente teilen. Handler: apps.work.
+**Dokument teilen.** Ändert die Sichtbarkeit eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper) und gibt es bei „Geteilt“ oder „Organisation“ einer Person (Mitglied oder Gast der Organisation, über die Adresse) mit einer Stufe frei; ohne visibility zählt die gespeicherte Sichtbarkeit, an einem privaten Dokument bleibt die Adresse ohne Wirkung. Der Wechsel auf „Privat“ an einem Dokument mit persönlichen Gast-Freigaben braucht guest_shares (beenden oder behalten), sonst 409 mit den Namen (guests) und ohne Änderung. Nötig ist das Recht zum Teilen am Dokument (Verwaltungsrecht); Dokumente in „Nichtöffentliche Vorgänge“ lassen sich nie teilen. Recht in der Organisation: Dokumente teilen. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`

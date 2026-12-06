@@ -5,14 +5,20 @@ Kasten, Status als Punkt mit Text. Vor dem Titel das Symbol des Dokumenttyps (Is
 Kürzel der Person, „Geändert“ nennt heute und gestern beim Wort. Spalten wachsen mit der Breite: am Handy stehen Status und Datum unter dem Titel,
 ab md Status, ab lg die Änderung, ab 2xl Federführung und Frist, ab 1.800 px Themen und Checkliste; schmaler stehen
 diese Angaben unter dem Titel. Spalten ohne einen Wert auf der Seite entfallen (spalten aus MotionListView). Die ganze
-Zeile öffnet den Editor (data-href); Auswahl und Menü behalten ihr eigenes Verhalten.
-Kontext: motion_rows, spalten, current_folder, folder_entries.
+Zeile öffnet den Editor (data-href); Auswahl und Menü behalten ihr eigenes Verhalten. Wie in einem Cloud-Speicher
+(Issue #1820): Kopf mit „alle auswählen“, Menü je Zeile (_dokument_menue), Zeilen lassen sich auf Ordner ziehen
+(data-dokument, nur wo Verschieben angeboten wird; mit der Auswahl, wenn die Zeile dazugehört).
+Kontext: motion_rows (motion.ablage), spalten, current_folder.
 {% endcomment %}
-<div x-show="viewMode === 'list'" class="mt-4 -mx-3 overflow-x-auto" data-testid="dokumente-tabelle">
+<div x-show="viewMode === 'list'" class="relative mt-4 -mx-3 overflow-x-auto" data-testid="dokumente-tabelle">
     <table class="w-full text-sm">
         <thead>
             <tr class="border-b border-gray-300 dark:border-gray-700">
-                <th scope="col" class="w-8 pl-3 pr-1 py-2"><span class="sr-only">Auswahl</span></th>
+                <th scope="col" class="w-8 pl-3 pr-1 py-2 text-left">
+                    <input type="checkbox" id="auswahl-alle-t" :checked="alleAusgewaehlt" x-effect="teilweiseZeigen($el)" @change="alleUmschalten($event.target.checked)"
+                           aria-label="Alle Dokumente dieser Seite auswählen" data-testid="alle-auswaehlen"
+                           class="w-4 h-4 rounded-sm border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500 dark:bg-gray-700">
+                </th>
                 <c-ui.th dicht>Dokument</c-ui.th>
                 <c-ui.th dicht class="max-md:hidden">Status</c-ui.th>
                 {% if spalten.federfuehrung %}<c-ui.th dicht class="max-2xl:hidden">Federführung</c-ui.th>{% endif %}
@@ -20,17 +26,18 @@ Kontext: motion_rows, spalten, current_folder, folder_entries.
                 {% if spalten.themen %}<c-ui.th dicht class="max-[1800px]:hidden">Themen</c-ui.th>{% endif %}
                 {% if spalten.checkliste %}<c-ui.th dicht class="max-[1800px]:hidden">Checkliste</c-ui.th>{% endif %}
                 <c-ui.th dicht class="max-lg:hidden">Geändert</c-ui.th>
-                <th scope="col" class="w-10 px-2 py-2"><span class="sr-only">Verschieben</span></th>
+                <th scope="col" class="w-10 px-2 py-2"><span class="sr-only">Aktionen</span></th>
             </tr>
         </thead>
         <tbody class="divide-y divide-gray-200 dark:divide-gray-800">
             {% for row in motion_rows %}
             {% with motion=row.motion progress=row.motion.checklist_progress %}
-            <tr class="group cursor-pointer hover:bg-band-grau/70" data-href="{% url 'work:document_editor' org_slug=organization.slug motion_id=motion.id %}"{% if row.is_amendment %} data-aenderungsantrag{% endif %}>
+            <tr class="group cursor-pointer hover:bg-band-grau/70" data-href="{% url 'work:document_editor' org_slug=organization.slug motion_id=motion.id %}"{% if row.is_amendment %} data-aenderungsantrag{% endif %}{% if motion.ablage.verschieben %} data-dokument="{{ motion.id }}" draggable="true"{% endif %}
+                :class="selectedIds.includes('{{ motion.id }}') && 'bg-primary-50/60 dark:bg-primary-900/20'">
                 <td class="pl-3 pr-1 py-2 align-top">
-                    <c-form.checkbox name="auswahl" id="auswahl-t-{{ motion.id }}" value="{{ motion.id }}" modell="selectedIds" class="mt-0.5"><span class="sr-only">„{{ motion.title|truncatechars:60 }}“ zum Verschieben auswählen</span></c-form.checkbox>
+                    <c-form.checkbox name="auswahl" id="auswahl-t-{{ motion.id }}" value="{{ motion.id }}" modell="selectedIds" class="mt-0.5"><span class="sr-only">„{{ motion.title|truncatechars:60 }}“ auswählen</span></c-form.checkbox>
                 </td>
-                <td class="px-3 py-2 align-top min-w-[16rem]">
+                <td class="px-3 py-2 align-top min-w-[13rem] sm:min-w-[16rem]">
                     <div class="pl-6 relative">
                         <i data-lucide="{% if row.is_amendment %}corner-down-right{% else %}{{ motion.get_type_icon }}{% endif %}" class="absolute left-0 top-0.5 w-4 h-4 text-gray-500 dark:text-gray-400" aria-hidden="true"></i>
                         <a href="{% url 'work:document_editor' org_slug=organization.slug motion_id=motion.id %}"
@@ -85,7 +92,7 @@ Kontext: motion_rows, spalten, current_folder, folder_entries.
                 <td class="px-3 py-2 align-top max-lg:hidden whitespace-nowrap text-gray-700 dark:text-gray-300">
                     <time datetime="{{ motion.updated_at|date:'c' }}" title="{{ motion.updated_at|date:"d.m.Y H:i" }} Uhr, {{ motion.updated_at|relativzeit }}">{{ motion.updated_at|naturalday:"d.m.Y" }}</time>
                 </td>
-                <td class="px-2 py-1 align-top">{% include "work/motions/neu/_ordner_menue.html" %}</td>
+                <td class="px-2 py-1 align-top">{% include "work/motions/neu/_dokument_menue.html" %}</td>
             </tr>
             {% endwith %}
             {% endfor %}

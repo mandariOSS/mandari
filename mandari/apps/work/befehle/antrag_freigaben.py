@@ -109,7 +109,7 @@ def _download(kontext: Kontext) -> dict[str, bool]:
 @befehl(TEILEN, recht="motions.share")
 def teilen(kontext: Kontext) -> HandlerResult:
     """
-    Sichtbarkeit ändern und bei „Geteilt“ eine Person mit Stufe freigeben (Teilen-Dialog).
+    Sichtbarkeit ändern und bei „Geteilt“ oder „Organisation“ eine Person mit Stufe freigeben (Teilen-Dialog).
 
     Der Wechsel auf „Privat“ an einem nicht privaten Dokument mit persönlichen Gast-Freigaben braucht die Wahl
     ``guest_shares`` (beenden oder behalten), sonst 409 mit den Namen der Gäste (``guests``) und ohne Änderung.
@@ -153,7 +153,10 @@ def teilen(kontext: Kontext) -> HandlerResult:
             kontext.protokoll("update", motion, beschreibung=DOKUMENT, sichtbarkeit=sichtbarkeit)
 
     adresse = str(kontext.inhalt.get("email") or "").strip()
-    if sichtbarkeit == "shared" and adresse:
+    # Personen erhalten eine Freigabe an geteilten und an organisationsweiten Dokumenten (Issue #1820): Gäste öffnen ein
+    # organisationsweites Dokument nur über ihre persönliche Freigabe, Mitglieder bekommen damit eine höhere Stufe. Ohne
+    # Angabe zählt die gespeicherte Sichtbarkeit; ein privates Dokument wird über „Geteilt“ freigegeben.
+    if adresse and (sichtbarkeit or motion.visibility) in ("shared", "organization"):
         ziel = _mitglied_zur_adresse(kontext, adresse)
         stufe = kontext.inhalt.get("level") or "view"
         bisher = MotionShare.objects.filter(motion=motion, scope="user", user=ziel.user).first()

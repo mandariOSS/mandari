@@ -1,0 +1,62 @@
+{% comment %}
+Dialog „Teilen“ eines Dokuments (Issue #1820; Entscheidung vom 29.09.2026 in #582: ein Dialog für Personen, Gäste und
+andere Organisationen). Oben Person hinzufügen, darunter wer Zugriff hat (Beteiligte, persönliche Freigaben, Gäste über
+Ordner), der allgemeine Zugriff (privat, bestimmte Personen, ganze Organisation) und die Freigaben an andere
+Organisationen. Gäste sind gekennzeichnet und erhalten nur Einzelfreigaben. Jede Aktion geht an DocumentShareDialogView
+(aktion) und zeichnet diesen Inhalt neu. Kontext: siehe ablage.dokument_freigaben und DocumentShareDialogView.angaben,
+dazu meldung, fehler, einladen, bestaetigen, erstaufruf.
+{% endcomment %}
+<div class="p-5" data-testid="teilen-dokument">
+    {% include "work/motions/neu/teilen/_kopf.html" with titel="„"|add:motion.title|add:"“ teilen" %}
+    {% include "work/motions/neu/teilen/_hinzufuegen.html" %}
+
+    <h3 class="mt-5 text-sm font-semibold text-gray-900 dark:text-white">Personen mit Zugriff</h3>
+    <ul class="mt-1 divide-y divide-gray-200 dark:divide-gray-800" data-testid="teilen-personen">
+        {% for beteiligt in beteiligte %}
+        <li class="flex items-center justify-between gap-3 py-2">
+            <p class="text-sm text-gray-900 dark:text-white">{{ beteiligt.name }}</p>
+            <span class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ beteiligt.rolle }}</span>
+        </li>
+        {% endfor %}
+        {% for person in personen %}
+        {% include "work/motions/neu/teilen/_person.html" %}
+        {% endfor %}
+        {% for gast in ueber_ordner %}
+        <li class="flex items-center justify-between gap-3 py-2">
+            <p class="text-sm text-gray-900 dark:text-white">{{ gast.name }} <span class="ml-1 rounded-sm bg-band-grau px-1.5 py-0.5 text-[0.75rem] font-medium text-gray-700 dark:text-gray-300">Gast</span></p>
+            <span class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ gast.stufe }} über Ordner „{{ gast.ordner }}“</span>
+        </li>
+        {% endfor %}
+    </ul>
+
+    <form hx-post="{{ dialog_url }}" hx-target="#teilen-inhalt" hx-swap="innerHTML" x-data="{ zugriff: '{{ motion.visibility }}' }" class="mt-5" data-testid="teilen-zugriff">
+        {% csrf_token %}
+        <input type="hidden" name="aktion" value="zugriff">
+        <fieldset>
+            <legend class="text-sm font-semibold text-gray-900 dark:text-white">Allgemeiner Zugriff</legend>
+            <div class="mt-2 space-y-2">
+                <c-form.radio name="visibility" value="private" id="zugriff-privat" modell="zugriff" label="Privat" hinweis="Nur Autor:in, Federführung und Mitarbeit. Freigaben an andere Organisationen enden." />
+                <c-form.radio name="visibility" value="shared" id="zugriff-geteilt" modell="zugriff" label="Bestimmte Personen" hinweis="Dazu alle, für die Sie das Dokument oben freigeben{% if beim_teilen %}, und über Ordner-Freigaben: {{ beim_teilen|join:', ' }}{% endif %}." />
+                <c-form.radio name="visibility" value="organization" id="zugriff-organisation" modell="zugriff" label="Ganze Organisation" hinweis="Alle Mitglieder von {{ organization.name }}. Gäste nur mit eigener Freigabe." />
+            </div>
+        </fieldset>
+        {% if gast_freigaben and motion.visibility != "private" %}
+        {# Persönliche Gast-Freigaben gelten auch an privaten Dokumenten: Beim Wechsel auf „Privat“ ist die Wahl Pflicht #}
+        <fieldset x-show="zugriff === 'private'" x-cloak class="mt-3 ml-6" data-testid="teilen-gast-wahl">
+            <legend class="text-[0.8125rem] text-gray-700 dark:text-gray-300">Persönliche Freigaben an Gäste</legend>
+            <div class="mt-1.5 space-y-1.5">
+                <c-form.radio name="guest_shares" value="revoke" id="gaeste-beenden" label="Beenden" />
+                <c-form.radio name="guest_shares" value="keep" id="gaeste-behalten" label="Behalten (Gäste öffnen das Dokument weiter)" />
+            </div>
+        </fieldset>
+        {% endif %}
+        <c-ui.button type="submit" size="sm" variant="secondary" class="mt-3" x-show="zugriff !== '{{ motion.visibility }}'" x-cloak>Zugriff ändern</c-ui.button>
+    </form>
+
+    {% include "work/motions/neu/teilen/_organisationen.html" %}
+
+    <div class="mt-5 flex flex-wrap items-center justify-between gap-2">
+        <c-ui.button href="{{ organisationen_url }}" variant="secondary" size="sm" icon="building-2">Mit anderen Organisationen teilen</c-ui.button>
+        <c-ui.button size="sm" @click="teilenSchliessen()">Fertig</c-ui.button>
+    </div>
+</div>

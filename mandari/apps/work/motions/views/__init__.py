@@ -12,6 +12,12 @@ from ._helpers import (
     _flatten_folder_tree,
     _get_org_folder_or_404,
 )
+from .ablage import (
+    DocumentShareDialogView,
+    FolderShareDialogView,
+    MotionTrashSelectionView,
+    TrashSelectionView,
+)
 from .actions import (
     MotionAIAssistantView,
     MotionApprovalDecideView,
@@ -94,6 +100,10 @@ from .trash import (
 
 __all__ = [
     "DocumentEditorView",
+    "DocumentShareDialogView",
+    "FolderShareDialogView",
+    "MotionTrashSelectionView",
+    "TrashSelectionView",
     "DocumentFolderCreateView",
     "DocumentFolderDeleteView",
     "DocumentFolderUpdateView",

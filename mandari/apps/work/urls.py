@@ -368,6 +368,22 @@ urlpatterns = [
         motions_views.MotionFolderMoveView.as_view(),
         name="document_move_to_folder",
     ),
+    # Cloud-Speicher (Issue #1820): Auswahl in den Papierkorb, Dialog „Teilen“ für Dokument und Ordner
+    path(
+        "<slug:org_slug>/documents/trash-selection/",
+        motions_views.MotionTrashSelectionView.as_view(),
+        name="document_trash_selected",
+    ),
+    path(
+        "<slug:org_slug>/documents/<uuid:motion_id>/share/",
+        motions_views.DocumentShareDialogView.as_view(),
+        name="document_share_dialog",
+    ),
+    path(
+        "<slug:org_slug>/documents/folders/<uuid:folder_id>/share-dialog/",
+        motions_views.FolderShareDialogView.as_view(),
+        name="document_folder_share_dialog",
+    ),
     path(
         "<slug:org_slug>/documents/ai/",
         motions_views.MotionAIAssistantView.as_view(),
@@ -486,6 +502,12 @@ urlpatterns = [
         "<slug:org_slug>/documents/trash/empty/",
         motions_views.MotionEmptyTrashView.as_view(),
         name="document_empty_trash",
+    ),
+    # Auswahl im Papierkorb wiederherstellen oder endgültig löschen (Issue #1820)
+    path(
+        "<slug:org_slug>/documents/trash/selection/",
+        motions_views.TrashSelectionView.as_view(),
+        name="document_trash_selection",
     ),
     path(
         "<slug:org_slug>/documents/<uuid:motion_id>/restore/",

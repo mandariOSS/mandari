@@ -1,0 +1,44 @@
+{% comment %}
+Eine Person mit persönlicher Freigabe im Dialog „Teilen“ (Issue #1820): Name, „Gast“, Adresse; Stufe ändern (sofort beim
+Wählen), bei Gästen „Herunterladen“, Entziehen. Ohne stufe_aendern steht die Stufe als Text (privates Dokument).
+Kontext: person (name, email, gast, aktiv, freigabe, stufe), dialog_url, stufen, stufe_aendern
+{% endcomment %}
+<li class="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2" data-testid="teilen-person">
+    <div class="flex-1 min-w-[10rem]">
+        <p class="text-sm text-gray-900 dark:text-white">{{ person.name }}{% if person.gast %} <span class="ml-1 rounded-sm bg-band-grau px-1.5 py-0.5 text-[0.75rem] font-medium text-gray-700 dark:text-gray-300">Gast</span>{% endif %}{% if not person.aktiv %} <span class="text-[0.8125rem] text-gray-600 dark:text-gray-400">(kein Zugang mehr)</span>{% endif %}</p>
+        <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400 break-all">{{ person.email }}</p>
+    </div>
+    {% if stufe_aendern %}
+    <form hx-post="{{ dialog_url }}" hx-target="#teilen-inhalt" hx-swap="innerHTML" hx-trigger="change">
+        {% csrf_token %}
+        <input type="hidden" name="aktion" value="stufe">
+        <input type="hidden" name="share" value="{{ person.freigabe.id }}">
+        <c-form.select name="level" id="stufe-{{ person.freigabe.id }}" label="Stufe für {{ person.name }}" label_versteckt dicht class="w-36">
+            {% for wert, bezeichnung in stufen %}<option value="{{ wert }}"{% if person.freigabe.level == wert %} selected{% endif %}>{{ bezeichnung }}</option>{% endfor %}
+        </c-form.select>
+    </form>
+    {% else %}
+    <span class="text-sm text-gray-700 dark:text-gray-300">{{ person.stufe }}</span>
+    {% endif %}
+    {# „Herunterladen“ und Entziehen brechen gemeinsam um, damit das Kreuz am Handy nicht allein in einer Zeile steht #}
+    <div class="flex items-center gap-3">
+    {% if person.gast %}
+    <form hx-post="{{ dialog_url }}" hx-target="#teilen-inhalt" hx-swap="innerHTML" hx-trigger="change">
+        {% csrf_token %}
+        <input type="hidden" name="aktion" value="herunterladen">
+        <input type="hidden" name="share" value="{{ person.freigabe.id }}">
+        <input type="hidden" name="allow_download" value="0">
+        <c-form.checkbox name="allow_download" id="herunterladen-{{ person.freigabe.id }}" value="1" checked="{% if person.freigabe.allow_download %}1{% endif %}" label="Herunterladen" />
+    </form>
+    {% endif %}
+    <form hx-post="{{ dialog_url }}" hx-target="#teilen-inhalt" hx-swap="innerHTML">
+        {% csrf_token %}
+        <input type="hidden" name="aktion" value="entziehen">
+        <input type="hidden" name="share" value="{{ person.freigabe.id }}">
+        <button type="submit" aria-label="Freigabe für {{ person.name }} entziehen" title="Freigabe entziehen"
+                class="inline-flex items-center justify-center w-8 h-8 rounded-md text-gray-600 dark:text-gray-400 hover:bg-band-grau hover:text-red-700 dark:hover:text-red-400">
+            <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
+        </button>
+    </form>
+    </div>
+</li>

@@ -3,7 +3,9 @@
 {% comment %}
 Papierkorb im neuen Erscheinungsbild (Issue #951): gelöschte Dokumente als Liste mit Linien, je Eintrag
 „Wiederherstellen“ und, wo erlaubt, „Endgültig löschen“; „Papierkorb leeren“ als Hauptaktion. Aktionen, Rückfragen
-und Rechte wie bisher (work/motions/trash.html, data-post mit data-confirm-*). Kontext: MotionTrashView.
+und Rechte wie bisher (work/motions/trash.html, data-post mit data-confirm-*). Mehrfachauswahl wie in einem
+Cloud-Speicher (Issue #1820): alle auswählen, Auswahl wiederherstellen oder endgültig löschen (Alpine
+papierkorbAuswahl, TrashSelectionView), dazu der Ordner, in dem das Dokument lag. Kontext: MotionTrashView.
 {% endcomment %}
 
 {% block page_title %}Papierkorb{% endblock %}
@@ -31,12 +33,31 @@ und Rechte wie bisher (work/motions/trash.html, data-post mit data-confirm-*). K
 </form>
 
 {% if motions %}
+<form method="post" action="{% url 'work:document_trash_selection' org_slug=organization.slug %}" x-data="papierkorbAuswahl" data-testid="papierkorb-formular">
+{% csrf_token %}
+<input type="hidden" name="aktion" value="">
+{% if auswahl_erlaubt %}
+<div class="mt-4 flex flex-wrap items-center gap-2 min-h-9 text-sm">
+    <label for="papierkorb-alle" class="inline-flex items-center gap-2 cursor-pointer text-gray-700 dark:text-gray-300">
+        <input type="checkbox" id="papierkorb-alle" :checked="alleAusgewaehlt" x-effect="teilweiseZeigen($el)" @change="alleUmschalten($event.target.checked)"
+               class="w-4 h-4 rounded-sm border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500 dark:bg-gray-700">
+        <span x-show="!ausgewaehlt.length">Alle auswählen</span><span x-show="ausgewaehlt.length" x-cloak x-text="auswahlText" aria-live="polite"></span>
+    </label>
+    <span x-show="ausgewaehlt.length" x-cloak class="ml-2 flex flex-wrap items-center gap-2" data-testid="papierkorb-auswahl">
+        <c-ui.button variant="secondary" size="sm" icon="rotate-ccw" @click="wiederherstellen()">Wiederherstellen</c-ui.button>
+        <c-ui.button variant="ghost" size="sm" icon="x" class="text-red-700 dark:text-red-400" @click="endgueltigLoeschen()">Endgültig löschen</c-ui.button>
+    </span>
+</div>
+{% endif %}
 <ul class="mt-4 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800" data-testid="papierkorb-liste">
     {% for motion in motions %}
     <li class="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
+        {% if auswahl_erlaubt %}
+        <c-form.checkbox name="motion_ids" id="papierkorb-{{ motion.id }}" value="{{ motion.id }}" modell="ausgewaehlt" class="-mr-3"><span class="sr-only">„{{ motion.title|truncatechars:60 }}“ auswählen</span></c-form.checkbox>
+        {% endif %}
         <div class="flex-1 min-w-[16rem]">
             <p class="text-sm font-medium text-gray-900 dark:text-white wrap-break-word">{{ motion.title }}</p>
-            <p class="mt-0.5 text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ motion.get_motion_type_display }} · {{ motion.author|member_name }} · gelöscht {{ motion.deleted_at|relativzeit }}</p>
+            <p class="mt-0.5 text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ motion.get_motion_type_display }} · {{ motion.author|member_name }} · gelöscht {{ motion.deleted_at|relativzeit }}{% if motion.folder %} · lag in „{{ motion.folder.name }}“{% endif %}</p>
         </div>
         <div class="flex items-center gap-2">
             <c-ui.button variant="secondary" size="sm" icon="rotate-ccw"
@@ -53,6 +74,7 @@ und Rechte wie bisher (work/motions/trash.html, data-post mit data-confirm-*). K
     </li>
     {% endfor %}
 </ul>
+</form>
 <c-liste.seiten :seite="motions" dicht />
 {% else %}
 <p class="mt-6 text-sm text-gray-700 dark:text-gray-300" data-testid="papierkorb-leer">
