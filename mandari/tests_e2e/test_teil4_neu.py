@@ -21,7 +21,7 @@ import pytest
 
 from apps.common.feldverschluesselung import pks_wo
 from apps.work.notifications.models import Notification
-from apps.work.support.models import SupportTicket, SupportTicketMessage
+from apps.work.support.models import SupportTicket
 from apps.work.tasks.models import Task, TaskLabel
 from tests_e2e.conftest import ADMIN_PASSWORD, BrowserProblems, wait_for_bundle, wait_for_component
 
@@ -121,11 +121,19 @@ def test_ticket_laedt_nachrichten_nach_und_neues_ticket(
     ticket.set_description_encrypted("Fehlt.")
     ticket.save()
     basis = _anmelden(page, live_server, vorsitz)
-    _oeffnen(page, f"{basis}/support/{ticket.id}/")
+    seite = f"{basis}/support/{ticket.id}/"
+    _oeffnen(page, seite)
     wait_for_component(page, "ticketVerlauf")
-    antwort = SupportTicketMessage(ticket=ticket, author_membership=vorsitz)
-    antwort.set_content_encrypted("Nachtrag aus einem anderen Fenster")
-    antwort.save()
+    # Antwort wie aus einem anderen Fenster: über den Server, der danach den Echtzeit-Hinweis schickt (Issue #1821).
+    # Direkt in der Datenbank angelegt, käme der Hinweis aus dem Test-Thread und erreichte den Socket nicht zuverlässig.
+    csrf = next(c["value"] for c in page.context.cookies() if c["name"] == "csrftoken")
+    antwort = page.request.post(
+        seite,
+        form={"action": "reply", "content": "Nachtrag aus einem anderen Fenster", "csrfmiddlewaretoken": csrf},
+        headers={"Referer": seite},
+        max_redirects=0,
+    )
+    assert antwort.status in (200, 302), antwort.status
     expect(page.get_by_test_id("ticket-nachrichten")).to_contain_text(
         "Nachtrag aus einem anderen Fenster", timeout=12000
     )
