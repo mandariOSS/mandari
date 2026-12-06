@@ -47,7 +47,7 @@ from django.utils import timezone
 
 from apps.common.formatting import WEEKDAY_CHOICES, count_label
 
-from . import generation
+from . import ereignisse, generation
 
 if TYPE_CHECKING:
     from .models import FactionMeeting, FactionMeetingSchedule
@@ -165,6 +165,10 @@ class Schritt:
     vorher: str = ""
     hinweise: list[str] = field(default_factory=list)
     termin_geaendert: bool = False
+    #: Dieselben Änderungen als Codes (``apps.work.faction.ereignisse.AENDERUNGEN``) und der bisherige Beginn als
+    #: Zeitpunkt, für das Ereignis ``work.factionmeeting.rescheduled`` (Issue #529)
+    aenderungen: list[str] = field(default_factory=list)
+    vorher_beginn: datetime | None = None
 
     @property
     def verschoben(self) -> bool:
@@ -467,18 +471,15 @@ def _art(meeting: FactionMeeting, alt: FactionMeetingSchedule) -> str | None:
     return None
 
 
-def _hinweise(schritt: Schritt) -> list[str]:
+def _aenderungen(schritt: Schritt) -> list[str]:
     """
-    Was sich an einer eingeladenen Sitzung ändert, als kurze Angaben für Vorschau und Nachricht (Issue #1227): Termin,
-    Ende, Ort, Videolink, Titel. Nur Angaben der Sitzung selbst, nie Inhalte von TOPs.
+    Was sich an einer eingeladenen Sitzung ändert, als Codes (``apps.work.faction.ereignisse.AENDERUNGEN``): Termin
+    (anderer Tag) oder Beginn, Ende, Ort, Videolink, Titel. Nur Angaben der Sitzung selbst, nie Inhalte von TOPs.
     """
     meeting, felder = schritt.meeting, schritt.felder
-    hinweise: list[str] = []
+    codes: list[str] = []
     if "start" in felder:
-        if schritt.verschoben:
-            hinweise.append(f"neuer Termin {_wann(felder['start'])}")
-        else:
-            hinweise.append(f"neuer Beginn {timezone.localtime(felder['start']):%H:%M} Uhr")
+        codes.append("termin" if schritt.verschoben else "beginn")
     # Das Ende nur, wenn sich die Dauer ändert; sonst wandert es mit dem Beginn
     start = felder.get("start", meeting.start)
     if (
@@ -486,14 +487,50 @@ def _hinweise(schritt: Schritt) -> list[str]:
         and meeting.end is not None
         and felder["end"] - start != meeting.end - meeting.start
     ):
-        hinweise.append(f"neues Ende {timezone.localtime(felder['end']):%H:%M} Uhr")
+        codes.append("ende")
     if "location" in felder:
-        hinweise.append(f"neuer Ort: {felder['location']}" if felder["location"] else "ohne Ortsangabe")
+        codes.append("ort")
     if "video_link" in felder:
-        hinweise.append(f"neuer Videolink: {felder['video_link']}" if felder["video_link"] else "ohne Videolink")
+        codes.append("videolink")
     if "title" in felder and felder["title"] != meeting.title:
-        hinweise.append(f"neuer Titel: {felder['title']}")
-    return hinweise
+        codes.append("titel")
+    return codes
+
+
+def hinweise(codes: list[str], werte: Mapping[str, Any]) -> list[str]:
+    """
+    Die Änderungen als kurze Angaben für Vorschau und Nachricht (Issue #1227), mit den neuen Werten aus ``werte``
+    (``start``, ``end``, ``location``, ``video_link``, ``title``): beim Planen die geplanten Felder, im Abonnement
+    ``benachrichtigung`` die gespeicherte Sitzung.
+    """
+    saetze = {
+        "termin": lambda: f"neuer Termin {_wann(werte['start'])}",
+        "beginn": lambda: f"neuer Beginn {timezone.localtime(werte['start']):%H:%M} Uhr",
+        "ende": lambda: f"neues Ende {timezone.localtime(werte['end']):%H:%M} Uhr",
+        "ort": lambda: f"neuer Ort: {werte['location']}" if werte["location"] else "ohne Ortsangabe",
+        "videolink": lambda: f"neuer Videolink: {werte['video_link']}" if werte["video_link"] else "ohne Videolink",
+        "titel": lambda: f"neuer Titel: {werte['title']}",
+    }
+    return [saetze[code]() for code in codes if code in saetze and (code != "ende" or werte.get("end") is not None)]
+
+
+def hinweise_der_sitzung(meeting: FactionMeeting, codes: list[str]) -> list[str]:
+    """:func:`hinweise` mit den gespeicherten Angaben der Sitzung."""
+    return hinweise(
+        codes,
+        {
+            "start": meeting.start,
+            "end": meeting.end,
+            "location": meeting.location,
+            "video_link": meeting.video_link,
+            "title": meeting.title,
+        },
+    )
+
+
+def wann(zeitpunkt: datetime) -> str:
+    """„Mo 10.11.2026, 18:00 Uhr“ in der Ortszeit der Installation (bisheriger Termin in der Nachricht)."""
+    return _wann(zeitpunkt)
 
 
 def plan(
@@ -611,7 +648,9 @@ def plan(
         if art[schritt.meeting.pk] == "eingeladen":
             if schritt.verschoben or schritt.felder:
                 schritt.vorher = _wann(schritt.meeting.start)
-                schritt.hinweise = _hinweise(schritt)
+                schritt.vorher_beginn = schritt.meeting.start
+                schritt.aenderungen = _aenderungen(schritt)
+                schritt.hinweise = hinweise(schritt.aenderungen, schritt.felder)
                 schritt.termin_geaendert = schritt.verschoben or "start" in schritt.felder
                 ergebnis.informiert.append(schritt)
         elif schritt.verschoben:
@@ -653,6 +692,8 @@ def apply(schedule: FactionMeetingSchedule, werte: Werte, membership: Any = None
     key = generation._schedule_lock_key(schedule.pk)
     if not cache.add(key, "1", timeout=generation._SCHEDULE_LOCK_TIMEOUT):
         raise ReiheError(GESPERRT)
+    # Mit WORK_NOTIFICATION_SUBSCRIPTION=aktiv informiert das Abonnement benachrichtigung (Issue #529)
+    im_abonnement = ereignisse.aktiv()
     try:
         with transaction.atomic():
             schedule.refresh_from_db()
@@ -701,6 +742,19 @@ def apply(schedule: FactionMeetingSchedule, werte: Werte, membership: Any = None
                 FactionMeeting.objects.filter(pk__in=[s.meeting.pk for s in ergebnis.informiert]).update(
                     invitation_sequence=F("invitation_sequence") + 1
                 )
+            # Mit ``aktiv`` das Ereignis je eingeladener Sitzung in derselben Transaktion; sonst informiert der
+            # bisherige Weg nach dem Speichern (im Schatten danach das Ereignis, :func:`_informieren`)
+            if im_abonnement:
+                for s in ergebnis.informiert:
+                    if s.hinweise:
+                        ereignisse.verlegt(
+                            s.meeting,
+                            schedule=schedule,
+                            vorher=cast(datetime, s.vorher_beginn),
+                            aenderungen=s.aenderungen,
+                            termin_geaendert=s.termin_geaendert,
+                            actor=membership,
+                        )
             for schritt in ergebnis.wieder:
                 ausfall = grund(schritt.datum)
                 extra = (
@@ -731,7 +785,7 @@ def apply(schedule: FactionMeetingSchedule, werte: Werte, membership: Any = None
     finally:
         cache.delete(key)
     organization = schedule.organization
-    nachrichten = [(s.meeting.pk, s.vorher, s.hinweise, s.termin_geaendert) for s in ergebnis.informiert]
+    nachrichten = [] if im_abonnement else [Nachricht.aus(s) for s in ergebnis.informiert]
 
     def danach() -> None:
         generation.generate_meetings_now(schedule)
@@ -744,21 +798,62 @@ def apply(schedule: FactionMeetingSchedule, werte: Werte, membership: Any = None
     return ergebnis
 
 
-def _informieren(
-    schedule: FactionMeetingSchedule, nachrichten: list[tuple[Any, str, list[str], bool]], actor: Any
-) -> None:
-    """Eingeladene je geänderter Sitzung informieren (Issue #1227); nach dem Speichern, eine Sitzung hält keine auf."""
+@dataclass(frozen=True)
+class Nachricht:
+    """Was :func:`_informieren` nach dem Speichern über eine geänderte, eingeladene Sitzung braucht."""
+
+    pk: Any
+    vorher: str
+    hinweise: list[str]
+    termin_geaendert: bool
+    aenderungen: list[str]
+    vorher_beginn: datetime | None
+
+    @classmethod
+    def aus(cls, schritt: Schritt) -> Nachricht:
+        return cls(
+            schritt.meeting.pk,
+            schritt.vorher,
+            schritt.hinweise,
+            schritt.termin_geaendert,
+            schritt.aenderungen,
+            schritt.vorher_beginn,
+        )
+
+
+def _informieren(schedule: FactionMeetingSchedule, nachrichten: list[Nachricht], actor: Any) -> None:
+    """Eingeladene je geänderter Sitzung informieren (Issue #1227); nach dem Speichern, eine Sitzung hält keine auf.
+
+    Im Schatten (Issue #529) entsteht danach je Sitzung das Ereignis ``work.factionmeeting.rescheduled`` mit dem
+    Zeitpunkt vor der Nachricht; mit ``aus`` schreibt der Aufruf nichts.
+    """
     from .invitations import notify_invitees_of_change
     from .models import FactionMeeting
 
-    sitzungen = FactionMeeting.objects.select_related("organization").in_bulk([pk for pk, *_ in nachrichten])
-    for pk, vorher, hinweise, termin_geaendert in nachrichten:
-        meeting = sitzungen.get(pk)
+    sitzungen = FactionMeeting.objects.select_related("organization").in_bulk([n.pk for n in nachrichten])
+    for nachricht in nachrichten:
+        meeting = sitzungen.get(nachricht.pk)
         if meeting is None:
             continue
+        zuvor = timezone.now()
         try:
             notify_invitees_of_change(
-                meeting, schedule.name, vorher, hinweise, date_changed=termin_geaendert, actor=actor
+                meeting,
+                schedule.name,
+                nachricht.vorher,
+                nachricht.hinweise,
+                date_changed=nachricht.termin_geaendert,
+                actor=actor,
             )
         except Exception:
-            logger.exception("Eingeladene nicht informiert (meeting=%s)", pk)
+            logger.exception("Eingeladene nicht informiert (meeting=%s)", nachricht.pk)
+        if nachricht.hinweise and nachricht.vorher_beginn is not None:
+            ereignisse.verlegt(
+                meeting,
+                schedule=schedule,
+                vorher=nachricht.vorher_beginn,
+                aenderungen=nachricht.aenderungen,
+                termin_geaendert=nachricht.termin_geaendert,
+                actor=actor,
+                occurred_at=zuvor,
+            )

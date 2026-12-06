@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:event:work.factionagendaitem.proposal_decided:v1",
+  "title": "Über einen TOP-Vorschlag entschieden",
+  "description": "Ein TOP-Vorschlag ist angenommen oder abgelehnt; die vorschlagende Person und die übrigen Genehmigenden erfahren es. Aggregat: FactionAgendaItem.",
+  "x-kind": "event",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "agenda_item",
+    "faction_meeting",
+    "organization",
+    "accepted"
+  ],
+  "properties": {
+    "agenda_item": {
+      "description": "Kennung des TOPs.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "faction_meeting": {
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "organization": {
+      "description": "Organisation der Sitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "accepted": {
+      "description": "Angenommen (sonst abgelehnt).",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "agenda_item": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d",
+      "faction_meeting": "12345678-9abc-4def-8123-456789abcdef",
+      "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "accepted": true
+    }
+  ]
+}

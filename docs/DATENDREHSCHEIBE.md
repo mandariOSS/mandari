@@ -536,8 +536,9 @@ Fitnessfunktionen, aus denen ein Teil der Zahlen stammt (Spalte „Quelle“).
 
 ### 5.1 Letzte Erhebung
 
-Erhoben am 3. Dezember 2026 am Stand `3a299a44` (`dev`) mit #1730, Anlass: Bürgerportal liest über die Fassade
-(K5b). Gegenüber dem 30. November (`31ac351e`, #1648) und dem 2. Dezember (#1712) hat sich nur K5b geändert.
+Erhoben am 6. Dezember 2026 am Stand `a6cfdb80` (`dev`) mit #1804, Anlass: Fraktionssitzungen im Abonnement
+`benachrichtigung` (#529), K3c und K3d neu. Gegenüber dem 3. Dezember (`3a299a44`, #1730) sind nur K3c und K3d
+hinzugekommen; alle übrigen Werte sind gleich.
 
 | Nr. | Kennzahl | Wert | Ziel | Quelle |
 |---|---|---:|---:|---|
@@ -546,6 +547,8 @@ Erhoben am 3. Dezember 2026 am Stand `3a299a44` (`dev`) mit #1730, Anlass: Bürg
 | K2b | Schreibstellen des Suchindex (Aufrufe in diesen Dateien) | 7 | – | `scripts/architektur_kennzahlen.py` |
 | K3a | Funktionen, die Mails über den Mail-Dienst senden | 33 | – | `scripts/architektur_kennzahlen.py` |
 | K3b | Mails, die immer im Aufruf rausgehen (Stellen mit `sofort=True`) | 5 | – | `SOFORT` in `mandari/apps/common/tests/test_mail_dienst.py` |
+| K3c | Funktionen aus K3a, die eine Anfrage erreichen kann | 25 | ≤ 20 | `scripts/architektur_kennzahlen.py` |
+| K3d | Ereignistypen mit Regel im Abonnement `benachrichtigung` | 17 | – | `REGELN` in `mandari/apps/work/notifications/abonnement.py` |
 | K4 | Hintergrund-Threads im Webprozess (Thread-Starts außerhalb des Workers) | 0 | 0 | `scripts/architektur_kennzahlen.py` mit `ERLAUBT` aus `mandari/apps/events/tests/test_zeitplaene_statt_faden.py` |
 | K5 | `OParl*.objects` außerhalb von `hub` und `insight_core` | 44 | 0 | `scripts/check_ris_access_ratchet.py` |
 | K5b | `OParl*.objects` im Code des Bürgerportals in `insight_core` | 0 | 0 | `scripts/check_ris_access_ratchet.py` |
@@ -595,6 +598,15 @@ Zur Einordnung (die ersten drei Punkte beschreiben die erste Erhebung am 10. Nov
   K5 ändert sich dadurch nicht: Außerhalb von `insight_core` gab es diese Wege nicht. Die Vorschaubilder der
   Kommunen-Logos (`logo_vorschau.py`, Befehl `build_logo_thumbnails`) schreibt das Modell der Kommune selbst; sie
   zählen wie `fetch_person_photos` zur Pflege des Bestands, nicht zum Portal.
+- **K3c und K3d (neu, 6. Dezember 2026, #529):** Von den 33 Funktionen aus K3a kann eine Anfrage 25 erreichen: 6 in
+  der Plattform (Passwort, Registrierung, Sicherheitshinweise, Testmail und Problemmeldung im Admin, Bereitstellung),
+  4 in Session (Ladung und Rückmeldung, Vorlagen, Erinnerung an die Rückmeldung, Benutzereinladung), 9 im
+  Bürgerportal (Kontakt, Beschluss-Tracking, Ratsfragen, Abos) und 6 in Work. Mit
+  `WORK_NOTIFICATION_SUBSCRIPTION=aktiv` (Einzelheit `bei_aktiv`) entfallen Einladung und Erinnerung der
+  Fraktionssitzung (23). In Work bleiben die Mails mit `sofort=True` (Testmails, Einreichung per E-Mail) und
+  `send_organization_mail` (Eingangsbestätigungen, Zugang freigeschaltet); das Ziel ≤ 20 erreichen erst Umstellungen
+  in Session und im Bürgerportal. K3d: 17 Ereignistypen (Aufgaben 3, Dokumente 5, Fraktionssitzungen 6, Beitritt 1,
+  Support 2).
 - **K5 in Work:** Mit #1590 lesen Recherche, Sitzungsvorbereitung, Mitgliederverwaltung und Start nur noch über die
   Fassade; die 43 Direktzugriffe in `apps/work` entfallen (K5 insgesamt 81, nicht Teil dieser Erhebung). Die neuen
   Abfragen stehen in `hub/ris/selectors.py` im Abschnitt „Work“.
@@ -612,13 +624,14 @@ Eine Zeile je Erhebung, die neueste unten. „Stand“ nennt den Commit auf `dev
 aufsetzt, und den Pull Request, dessen Änderungen mitgezählt sind. K8 trägt ein, wer die Zeile schreibt
 (Abschnitt 5.4).
 
-| Datum | Stand | Anlass | K1 | K2a | K2b | K3a | K3b | K4 | K5 | K5b | K6a | K6b | K7 | K8 | K9 |
-|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 2026-11-10 | `3a63808d` + #1304 | erste Erhebung | 55 | 4 | 7 | 32 | 6 | 0 | 126 | – | 0 | 13 | 54 | – | – |
-| 2026-11-28 | `c33c6126` + #1607 | Befehlsschicht, K9 neu | 56 | 4 | 7 | 34 | 6 | 0 | 124 | – | 0 | 13 | 54 | – | 204 |
-| 2026-11-30 | `31ac351e` + #1648 | Demo- und Lastdaten über die Module | 3 | 4 | 7 | 33 | 5 | 0 | 44 | 39 | 0 | 0 | 33 | – | 0 |
-| 2026-12-02 | `99ecc6de` + #1712 | Bewertung der Dienst-Kandidaten, Arbeitsliste Stufe 2 | 3 | 4 | 7 | 33 | 5 | 0 | 44 | 39 | 0 | 0 | 33 | – | 0 |
-| 2026-12-03 | `3a299a44` + #1730 | Bürgerportal über die Fassade, K5b null | 3 | 4 | 7 | 33 | 5 | 0 | 44 | 0 | 0 | 0 | 33 | – | 0 |
+| Datum | Stand | Anlass | K1 | K2a | K2b | K3a | K3b | K3c | K3d | K4 | K5 | K5b | K6a | K6b | K7 | K8 | K9 |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2026-11-10 | `3a63808d` + #1304 | erste Erhebung | 55 | 4 | 7 | 32 | 6 | – | – | 0 | 126 | – | 0 | 13 | 54 | – | – |
+| 2026-11-28 | `c33c6126` + #1607 | Befehlsschicht, K9 neu | 56 | 4 | 7 | 34 | 6 | – | – | 0 | 124 | – | 0 | 13 | 54 | – | 204 |
+| 2026-11-30 | `31ac351e` + #1648 | Demo- und Lastdaten über die Module | 3 | 4 | 7 | 33 | 5 | – | – | 0 | 44 | 39 | 0 | 0 | 33 | – | 0 |
+| 2026-12-02 | `99ecc6de` + #1712 | Bewertung der Dienst-Kandidaten, Arbeitsliste Stufe 2 | 3 | 4 | 7 | 33 | 5 | – | – | 0 | 44 | 39 | 0 | 0 | 33 | – | 0 |
+| 2026-12-03 | `3a299a44` + #1730 | Bürgerportal über die Fassade, K5b null | 3 | 4 | 7 | 33 | 5 | – | – | 0 | 44 | 0 | 0 | 0 | 33 | – | 0 |
+| 2026-12-06 | `a6cfdb80` + #1804 | Fraktionssitzungen im Abonnement, K3c und K3d neu | 3 | 4 | 7 | 33 | 5 | 25 | 17 | 0 | 44 | 0 | 0 | 0 | 33 | – | 0 |
 
 ### 5.3 Zählregeln
 
@@ -677,6 +690,22 @@ Ausnahmen.
   den Code gleich.
 - Versand am Mail-Dienst vorbei ist keine Kennzahl: `test_mails_gehen_nur_ueber_den_mail_dienst` in
   derselben Datei lässt ihn nicht zu.
+- K3c (seit 6. Dezember 2026, #529) zählt die Funktionen aus K3a, die eine Anfrage erreichen kann. Ziel ≤ 20 ist
+  das Kriterium „höchstens 20 Funktionen mit Mail im Request“ aus #529: Eine solche Funktion legt die Mail in der
+  Anfrage an, auch wenn sie dann als Auftrag rausgeht. Grundlage ist ein statischer Aufrufgraph aus Aufrufen und
+  Verweisen (`on_commit(partial(f))`, `enqueue_once(auftrag)`), aufgelöst über die Importe, die eigene Datei,
+  `self`/`cls`/`super()`, Klassen und Objekte, die dieselbe Funktion daraus erzeugt; ein Methodenaufruf an einem
+  Parameter zeigt auf alle gleichnamigen Methoden. Nur im Worker läuft, was ausschließlich aus Aufträgen (`@task`,
+  mit `TASKS_BACKEND=journal`), Handlern von Abonnements (samt den Tabellen auf Modulebene ihrer Datei wie `REGELN`)
+  und Management-Befehlen erreichbar ist. Alles mit unbekanntem Aufrufer (Views, Signale, Admin, URL-Tabellen)
+  zählt als Anfrage; die Zählung liegt also eher zu hoch.
+- `--json` nennt in `bei_aktiv`, was mit `WORK_NOTIFICATION_SUBSCRIPTION=aktiv` in der Anfrage bleibt: Die
+  Anfragewege der Liste `ABGESCHALTET_BEI_AKTIV` in
+  `mandari/apps/work/notifications/tests/test_benachrichtigung_umschalten.py` schreiben dann nur ein Ereignis, ihre
+  Aufrufe zählen nicht. Jeder Eintrag nennt den Test, der das belegt.
+- K3d zählt die Ereignistypen mit einer Regel im Abonnement `benachrichtigung` (Schlüssel von `REGELN` in
+  `mandari/apps/work/notifications/abonnement.py`) und belegt das zweite Kriterium aus #529, „der
+  Benachrichtigungs-Hub reagiert auf Ereignisse“. Der Wert wächst mit jedem umgestellten Weg.
 
 **K4: Hintergrund-Threads im Webprozess.** Ziel null: Wiederkehrende Arbeit läuft als Auftrag oder
 Zeitplan im Worker ([Aufträge und Zeitpläne](adr/20260929-auftraege-und-zeitplaene.md), #515).
