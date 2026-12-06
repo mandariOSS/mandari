@@ -350,15 +350,17 @@ def _e(text: Any) -> str:
     return html.escape(str(text), quote=True)
 
 
-def _zeit(wert: str) -> str:
+def _zeit(wert: str, *, ganztaegig: bool = False) -> str:
     """
-    Zeitpunkt der Schnittstelle als „14.12.2026 18:00“. Die Schnittstelle liefert Zeitpunkte in der Zeitzone der
-    Installation (ISO 8601 mit Versatz, etwa ``+01:00``); die App zeigt sie so, ohne selbst umzurechnen.
+    Zeitpunkt der Schnittstelle als „14.12.2026 18:00“, ganztägige Termine als „14.12.2026 (ganztägig)“: Ihr Beginn
+    ist nur die Tagesgrenze, keine Uhrzeit. Die Schnittstelle liefert Zeitpunkte in der Zeitzone der Installation
+    (ISO 8601 mit Versatz, etwa ``+01:00``); die App zeigt sie so, ohne selbst umzurechnen.
     """
     try:
-        return datetime.fromisoformat(wert).strftime("%d.%m.%Y %H:%M")
+        zeitpunkt = datetime.fromisoformat(wert)
     except (TypeError, ValueError):
         return str(wert)
+    return zeitpunkt.strftime("%d.%m.%Y (ganztägig)" if ganztaegig else "%d.%m.%Y %H:%M")
 
 
 class App:
@@ -457,7 +459,8 @@ class App:
         zeilen = []
         for eintrag in termine:
             antwort = f" ({_e(eintrag['meine_antwort'])})" if eintrag.get("meine_antwort") else ""
-            zeilen.append(f"<li>{_e(_zeit(eintrag['beginn']))}: {_e(eintrag['titel'])}{antwort}</li>")
+            wann = _zeit(eintrag["beginn"], ganztaegig=bool(eintrag.get("ganztaegig")))
+            zeilen.append(f"<li>{_e(wann)}: {_e(eintrag['titel'])}{antwort}</li>")
         return f"<h3>Nächste Termine</h3><ul>{''.join(zeilen)}</ul>"
 
 

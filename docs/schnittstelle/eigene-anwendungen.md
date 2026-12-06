@@ -209,7 +209,7 @@ curl -H 'Authorization: Bearer mandari_at_…' \
       "protokoll_genehmigt": false
     }
   ],
-  "meta": {"total": 7, "limit": 5, "offset": 0}
+  "meta": {"total": 1, "limit": 5, "offset": 0}
 }
 ```
 

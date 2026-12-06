@@ -69,7 +69,7 @@ class GegenDieBeschreibung(unittest.TestCase):
         self.assertTrue({"kurzname", "name", "rechte"} <= set(schemas["WorkOrganisation"]["properties"]))
         self.assertTrue({"id", "titel", "faellig_am"} <= set(schemas["WorkAufgabe"]["properties"]))
         self.assertTrue({"titel", "beginn", "ort", "abgesagt"} <= set(schemas["WorkFraktionssitzung"]["properties"]))
-        self.assertTrue({"titel", "beginn", "meine_antwort"} <= set(schemas["WorkTermin"]["properties"]))
+        self.assertTrue({"titel", "beginn", "ganztaegig", "meine_antwort"} <= set(schemas["WorkTermin"]["properties"]))
 
     def test_parameter_der_abfragen(self) -> None:
         pfade = self.beschreibung["paths"]
@@ -340,6 +340,17 @@ class IdToken(unittest.TestCase):
         erwartet = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
         self.assertEqual(challenge, erwartet)
         self.assertGreaterEqual(len(verifier), 43)
+
+
+class Zeiten(unittest.TestCase):
+    def test_ortszeit_wie_geliefert(self) -> None:
+        self.assertEqual(app._zeit("2026-12-14T18:00:00+01:00"), "14.12.2026 18:00")
+
+    def test_ganztaegig_ohne_uhrzeit(self) -> None:
+        self.assertEqual(app._zeit("2026-12-14T00:00:00+01:00", ganztaegig=True), "14.12.2026 (ganztägig)")
+
+    def test_unlesbar_bleibt_wie_geliefert(self) -> None:
+        self.assertEqual(app._zeit("morgen"), "morgen")
 
 
 if __name__ == "__main__":

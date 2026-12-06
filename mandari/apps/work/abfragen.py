@@ -659,10 +659,31 @@ def fraktionssitzung(request: HttpRequest, organisation: str, sitzung: UUID) -> 
 # --- Termine -------------------------------------------------------------------------------------------------------
 
 
-def _termin(request: HttpRequest, termin: Any, mitgliedschaft: Any, antworten: dict[Any, str]) -> dict[str, Any]:
+def _sitzungen_der_seite(mitgliedschaft: Any, termine: list[Any]) -> set[Any]:
+    """
+    Kennungen der verknüpften Sitzungen, die die Person sehen darf, für eine ganze Seite in einer Abfrage: dieselbe
+    Regel wie ``termine.sitzung_fuer`` (Recht „Öffentlichen Teil der Fraktionssitzung anzeigen“ und
+    ``sitzungsarten.sichtbar_fuer``), ohne Abfragen je Termin bei Arten „nur Teilnehmende“.
+    """
+    kennungen = {termin.faction_meeting_id for termin in termine if termin.faction_meeting_id}
+    if not kennungen or not mitgliedschaft.has_permission(RECHT_SITZUNGEN):
+        return set()
+    return set(_sichtbare_sitzungen(mitgliedschaft).filter(pk__in=kennungen).values_list("pk", flat=True))
+
+
+def _termin(
+    request: HttpRequest,
+    termin: Any,
+    mitgliedschaft: Any,
+    antworten: dict[Any, str],
+    sitzungen: set[Any] | None = None,
+) -> dict[str, Any]:
     from apps.work.termine import termine as termin_logik
 
-    sitzung = termin_logik.sitzung_fuer(termin, mitgliedschaft)
+    if sitzungen is None:
+        sitzung_id = getattr(termin_logik.sitzung_fuer(termin, mitgliedschaft), "pk", None)
+    else:
+        sitzung_id = termin.faction_meeting_id if termin.faction_meeting_id in sitzungen else None
     return {
         "id": termin.pk,
         "adresse": _adresse(request, mitgliedschaft.organization, "termine", termin.pk),
@@ -674,7 +695,7 @@ def _termin(request: HttpRequest, termin: Any, mitgliedschaft: Any, antworten: d
         "videolink": termin.video_url or "",
         "beschreibung": cast(Any, termin).get_description_decrypted() or "",
         "sichtbarkeit": termin.visibility,
-        "fraktionssitzung": sitzung.pk if sitzung is not None else None,
+        "fraktionssitzung": sitzung_id,
         "meine_antwort": antworten.get(termin.pk),
     }
 
@@ -714,11 +735,15 @@ def termine(
     if bis is not None:
         # bis einschließlich: vor Mitternacht des Folgetags
         auswahl = auswahl.filter(start__lt=timezone.make_aware(datetime.combine(bis + timedelta(days=1), time.min)))
-    # Organisation (Entschlüsselung der Beschreibung) und Art der Sitzung (sitzung_fuer) vorladen, sonst je Termin
-    auswahl = auswahl.select_related("faction_meeting__meeting_type", "organization").order_by("start", "pk")
+    # Organisation für die Entschlüsselung der Beschreibung vorladen, Sitzungen für die Seite gesammelt prüfen
+    auswahl = auswahl.select_related("organization").order_by("start", "pk")
     zeilen, meta = _seite(zugriff, auswahl, limit, offset)
     antworten = _antworten(mitgliedschaft, zeilen)
-    return {"data": [_termin(request, termin, mitgliedschaft, antworten) for termin in zeilen], "meta": meta}
+    sitzungen = _sitzungen_der_seite(mitgliedschaft, zeilen)
+    return {
+        "data": [_termin(request, termin, mitgliedschaft, antworten, sitzungen) for termin in zeilen],
+        "meta": meta,
+    }
 
 
 @router.get("/{organisation}/termine/{termin}/", response=WorkTermin, url_name="termin", summary="Ein Termin")

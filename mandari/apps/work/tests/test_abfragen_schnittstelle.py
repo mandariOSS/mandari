@@ -558,8 +558,11 @@ class TestTermine:
             organization=org, title="Arbeitskreis", start=timezone.now(), status="planned", meeting_type=art
         )
         termin = self._termin(org, andere, "Vorgespräch", 1, faction_meeting=sitzung)
-        daten = _get(_token(mitglied.user, catalog.WORK_LESEN), f"{org.slug}/termine/{termin.pk}/").json()
+        token = _token(mitglied.user, catalog.WORK_LESEN)
+        daten = _get(token, f"{org.slug}/termine/{termin.pk}/").json()
         assert daten["fraktionssitzung"] is None
+        liste = _get(token, f"{org.slug}/termine/").json()["data"]
+        assert [(eintrag["titel"], eintrag["fraktionssitzung"]) for eintrag in liste] == [("Vorgespräch", None)]
 
     def test_privater_termin_anderer_404(self, org: Any, mitglied: Any, andere: Any) -> None:
         termin = self._termin(org, andere, "Privat", 1, visibility=Termin.PRIVAT)
@@ -571,11 +574,16 @@ class TestTermine:
 
     def test_liste_ohne_abfrage_je_termin(self, org: Any, mitglied: Any, andere: Any) -> None:
         token = _token(mitglied.user, catalog.WORK_LESEN)
+        # Abwechselnd offene Sitzungen und solche „nur für Teilnehmende“, an denen die Person nicht teilnimmt
+        arbeitskreis = FactionMeetingType.objects.create(
+            organization=org, name="Arbeitskreis", visibility="participants", participants_mode="persons", position=1
+        )
 
         def termin_mit_sitzung(nummer: int) -> None:
             start = timezone.now() + timedelta(days=nummer + 1)
+            art = {"meeting_type": arbeitskreis} if nummer % 2 else {}
             sitzung = FactionMeeting.objects.create(
-                organization=org, title=f"Sitzung {nummer}", start=start, status="planned"
+                organization=org, title=f"Sitzung {nummer}", start=start, status="planned", **art
             )
             self._termin(org, andere, f"Termin {nummer}", nummer + 1, faction_meeting=sitzung)
 
@@ -591,6 +599,8 @@ class TestTermine:
         for nummer in range(1, 4):
             termin_mit_sitzung(nummer)
         assert abfragen_der_liste() == einer
+        sitzungen = [eintrag["fraktionssitzung"] for eintrag in _get(token, f"{org.slug}/termine/").json()["data"]]
+        assert [sitzung is not None for sitzung in sitzungen] == [True, False, True, False]
 
     @pytest.mark.parametrize(
         ("parameter", "wert", "status"),
