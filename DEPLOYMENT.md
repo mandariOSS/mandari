@@ -1332,11 +1332,23 @@ betroffen. `loeschen` verweigert sich, solange das Abonnement noch in den Schatt
 dafür bereitsteht (Schalter `schatten` oder Zustand `schatten`); `--abonnement` zusätzlich, solange es
 überhaupt zugestellt wird.
 
-**Vor dem Umschalten bekannt (Issue #527):** Der Löschabgleich (`manage.py loeschabgleich`,
-`insight_core/services/file_reconcile.py`) sperrt, entsperrt und ersetzt Dokumente ohne Ereignis. Bisher
-nahmen die Signale eine gesperrte Datei sofort aus dem Index; mit `aktiv` bliebe sie darin, bis ein anderes
-Ereignis sie neu baut oder ein Neuaufbau läuft. Im Vergleich zeigt sich das als überzählige Datei im
-Schattenindex.
+**Löschabgleich (Issue #527):** Der Löschabgleich (`manage.py loeschabgleich`,
+`insight_core/services/file_reconcile.py`) meldet jede Änderung, die Ausgabe oder Index betrifft (sperren,
+entsperren, neuer Inhalt, neue Prüfsumme, Löschen nach Frist), als `ris.file.changed` mit `change: enriched`
+(seit #1229), in derselben Transaktion wie die Änderung. Die Abonnements `suchindex` und `vektorindex` bauen
+daraus die Datei und ihren Vorgang neu, dessen übrige Dateien nur, wenn der Text der Datei jetzt Angaben zu
+Privatpersonen nennt oder wegfällt (#1560). Eine gesperrte Datei fällt aus Suche und
+Vektorindex, eine entsperrte kommt zurück, ein ersetzter Inhalt verlässt den Index sofort, der neu erkannte
+kommt mit `ris.file.text_extracted`. Ein eigenes internes Ereignis gibt es dafür nicht: Es löste dieselben
+Neubauten ein zweites Mal aus. Die zwei überzähligen Dateien im Vergleich vom 27.11.2026 stammen aus der Zeit
+vor #1229 (Sperre ohne Ereignis) und liegen nur im Schattenindex; den Live-Index haben die Signale bereinigt. Ein
+Vollbau (`suchindex_schatten aufbauen`, `reindex_elasticsearch`) überschreibt nur und löscht nichts. Solche Reste
+verschwinden mit dem Ereignis beim Löschen nach Frist oder mit einem frischen Schattenindex
+(`suchindex_schatten loeschen --ja`, dann `aufbauen`). Bleibt ein Ereignis des Löschabgleichs geparkt oder tot,
+steht die Datei ebenso weiter im Index, bis die Zustellung es nachholt oder ein späteres Ereignis sie neu baut.
+Voraussetzung ist `INGESTOR_EVENTS_ENABLED=true` im Container, der `loeschabgleich` ausführt (Worker mit
+Zeitplänen bzw. Host-Cron), nicht nur im Ingestor: Ohne meldet der Löschabgleich nichts
+(`manage.py doctor`, Prüfung `schalter`).
 
 ### RIS-Projektor für Session-Mandanten (Schattenbetrieb)
 
