@@ -17,7 +17,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("work", "0117_e2e_ort"),
+        ("work", "0118_freigabe_stufen"),
     ]
 
     operations = [
