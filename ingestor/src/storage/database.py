@@ -4549,6 +4549,21 @@ class DatabaseStorage:
                 await self._emit(session, body_id, drafts)
             await session.commit()
 
+    async def standardzeilen(self, body_id: UUID) -> frozenset[str]:
+        """
+        Standardzeilen der Kommune (Django-Tabelle ``suche_standardtext``, Issue #1824) in der Vergleichsform von
+        ``mandari_dokumente.standardtexte``. Ohne Tabelle (älteres Schema) oder Zeilen: leer, der Text bleibt.
+        """
+        try:
+            async with self.get_session() as session:
+                result = await session.execute(
+                    text("SELECT zeile FROM suche_standardtext WHERE body_id = :id"), {"id": body_id}
+                )
+                return frozenset(str(zeile) for zeile in result.scalars())
+        except Exception as e:  # noqa: BLE001 - ohne Tabelle bleibt der Text unverändert
+            logger.debug("Standardzeilen für Body %s nicht lesbar: %s", body_id, e)
+            return frozenset()
+
     # ========== Dokumentablage nach SHA-256 (Issue #788) ==========
 
     async def body_stores_files(self, body_id: UUID) -> bool:

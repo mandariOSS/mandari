@@ -85,6 +85,9 @@ class _Speicher:
         wanted = set(paper_ids)
         return [f for f in self.files if f.paper_id in wanted]
 
+    async def standardzeilen(self, *_: Any) -> frozenset[str]:
+        return frozenset()
+
     async def iter_files_with_text(self, body_id: UUID, page_size: int | None = None, **_kwargs: Any) -> AsyncIterator:
         yield self.files
 
@@ -99,9 +102,9 @@ def indexer(monkeypatch: pytest.MonkeyPatch) -> type[_Indexer]:
     monkeypatch.setattr(
         document_builders,
         "paper_to_doc",
-        lambda p, files=None: {"id": str(p.id), "files": len(files or [])},
+        lambda p, files=None, standard=frozenset(): {"id": str(p.id), "files": len(files or [])},
     )
-    monkeypatch.setattr(document_builders, "file_to_doc", lambda f: {"id": str(f.id)})
+    monkeypatch.setattr(document_builders, "file_to_doc", lambda f, standard=frozenset(): {"id": str(f.id)})
     for name in ("meeting_to_doc", "person_to_doc", "organization_to_doc"):
         monkeypatch.setattr(document_builders, name, lambda row: {"id": str(row.id)})
     return _Indexer
@@ -249,6 +252,9 @@ class _AenderungsSpeicher:
     ) -> list[Any]:
         self.max_chars.append(max_chars)
         return [f for f in self.files if f.paper_id in set(paper_ids)]
+
+    async def standardzeilen(self, *_: Any) -> frozenset[str]:
+        return frozenset()
 
     async def iter_files_with_text(
         self,

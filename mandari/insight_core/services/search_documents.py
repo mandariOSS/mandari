@@ -15,8 +15,10 @@ from types import SimpleNamespace
 from typing import Any
 
 from django.db.models.functions import Substr
+from mandari_dokumente.standardtexte import entfernen as ohne_standardzeilen
 
 from insight_core.services import personenbezug
+from insight_search import standardtexte
 
 #: Textvorschau eines Vorgangs: höchstens so viele Zeichen je Datei und insgesamt
 PREVIEW_CHARS_PER_FILE = 5000
@@ -73,11 +75,15 @@ def paper_to_doc(paper, files=None, dokumente_mit_angaben: bool | None = None) -
     max_per_file = PREVIEW_CHARS_PER_FILE
     max_total = PREVIEW_CHARS_TOTAL
 
+    # Standardtexte der Kommune (Formularzeilen, Issue #1824) zählen nicht für die Gewichtung des Vorgangs
+    standard = standardtexte.fuer(paper.body_id)
     for f in files:
         if f.file_name:
             file_names.append(f.file_name)
         if f.text_content and total_len < max_total:
-            chunk = f.text_content[:max_per_file].strip()
+            chunk = ohne_standardzeilen(f.text_content[:max_per_file], standard).strip()
+            if not chunk:
+                continue
             file_texts.append(chunk)
             total_len += len(chunk)
 
@@ -195,15 +201,14 @@ def file_to_doc(file, context_info: dict[str, Any] | None = None) -> dict[str, A
         context_info: Kontext aus ``file_contexts`` (Gremien, Sitzung, TOP); ein leeres Dict heißt „ohne
                       Sitzung“. ``None``: Der Kontext wird für diese eine Datei nachgeschlagen.
 
-    Der Volltext ist auf ``INDEX_TEXT_MAX_CHARS`` Zeichen gekürzt und ohne Steuerzeichen (außer Tabulator und
-    Zeilenumbruch).
+    Der Volltext ist auf ``INDEX_TEXT_MAX_CHARS`` Zeichen gekürzt, ohne Steuerzeichen (außer Tabulator und
+    Zeilenumbruch) und ohne die Standardtexte der Kommune (Formularzeilen, Issue #1824); die Vorschau ebenso.
     """
-    text_preview = ""
-    if file.text_content:
-        text_preview = file.text_content[:500].strip()
-        if len(file.text_content) > 500:
-            text_preview += "..."
     text_content = _CONTROL_CHARS.sub("", (file.text_content or "")[:INDEX_TEXT_MAX_CHARS])
+    text_content = standardtexte.entfernen(file.body_id, text_content)
+    text_preview = text_content[:500].strip()
+    if len(text_content) > 500:
+        text_preview += "..."
     # Kein Volltext und kein Dateiname im Index bei kritischem Personenbezug (Issue #1560): nach Art und Titel des
     # Vorgangs oder nach Angaben zu Privatpersonen in einem seiner Dokumente. Auch Dateinamen nennen Personen
     # („Einwendung Beispiel.pdf“). Die Datei bleibt über Titel und Nummer ihres Vorgangs auffindbar

@@ -931,6 +931,11 @@ def dokument_abschnitt(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, A
     }
     if not text.strip():
         return _compact({**kopf, "hinweis": "Für dieses Dokument liegt kein erkannter Text vor."})
+    from insight_search import standardtexte
+
+    # Formularzeilen der Kommune (Issue #1824) zählen nicht als Treffer; Leerzeichen statt Zeile, damit
+    # ``ab_zeichen`` weiter die Stelle im Dokument nennt
+    text = standardtexte.maskieren(datei.body_id, text)
     # Bei Eingaben aus der Einwohnerschaft und Bauanträgen ohne Hausnummern (Anschrift der Einreichenden, #1269)
     abschnitte = [
         {"ab_zeichen": position, "text": _ohne_nr(paper, " ".join(chunk.split()))}
