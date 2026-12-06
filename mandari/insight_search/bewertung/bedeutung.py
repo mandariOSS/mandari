@@ -4,8 +4,9 @@ Pflichtfälle der Bedeutungssuche gegen die echte Suche messen (Issue #1694), nu
 
 Jede Anfrage aus ``semantisch.json`` (andere Worte als der erwartete Vorgang: Synonyme, Umschreibungen, eine Stelle im
 Text der Texterkennung) läuft zweimal durch die gruppierte Suche des Bürgerportals (``search_grouped``, erste Seite):
-nur Wörter und hybrid (Wörter und Bedeutung, Rangfusion). Gemessen wird der Platz des ersten erwarteten Vorgangs:
-Treffer@10 und MRR@10 je Verfahren, dazu je Anfrage beide Plätze. Ausgegeben werden Anfragen, Plätze und Aktenzeichen,
+nur Wörter und hybrid (Wörter und Bedeutung, Rangfusion). Gemessen wird der Platz des ersten erwarteten Vorgangs
+(``erwartet``), bei Fällen der Art ``top`` der ersten erwarteten Sitzung (``erwartet_sitzung``; ein
+Tagesordnungspunkt findet sich über seine Sitzung): Treffer@10 und MRR@10 je Verfahren, dazu je Anfrage beide Plätze. Ausgegeben werden Anfragen, Plätze und Aktenzeichen,
 keine Inhalte. Vor dem Umschalten (``SUCHE_HYBRID=aktiv``) muss hybrid bei den Pflichtfällen deutlich vorn liegen und
 darf beim wörtlichen Satz (``manage.py suchqualitaet messen``) nicht schlechter werden.
 """
@@ -24,7 +25,10 @@ SEITE: Final = 10
 
 @dataclass
 class Fall:
-    """Eine Anfrage mit dem Platz des ersten erwarteten Vorgangs je Verfahren (``None``: nicht auf der ersten Seite)."""
+    """
+    Eine Anfrage mit dem Platz des ersten erwarteten Vorgangs bzw. der ersten erwarteten Sitzung je Verfahren
+    (``None``: nicht auf der ersten Seite).
+    """
 
     text: str
     art: str
@@ -76,25 +80,32 @@ def lade(datei: Path = SATZ) -> dict[str, Any]:
     return daten
 
 
-def _platz(gruppen: list[dict[str, Any]], erwartet: set[str]) -> int | None:
+def _platz(gruppen: list[dict[str, Any]], erwartet: set[str], art: str = "paper") -> int | None:
     for platz, gruppe in enumerate(gruppen[:SEITE], start=1):
-        if gruppe.get("kind") == "paper" and str(gruppe.get("key")) in erwartet:
+        if gruppe.get("kind") == art and str(gruppe.get("key")) in erwartet:
             return platz
     return None
+
+
+def erwartet(anfrage: dict[str, Any]) -> tuple[str, set[str]]:
+    """Gruppe (``paper`` oder ``meeting``) und Kennungen, die als Treffer zählen."""
+    if anfrage.get("erwartet_sitzung"):
+        return "meeting", {str(k) for k in anfrage["erwartet_sitzung"]}
+    return "paper", {str(k) for k in anfrage["erwartet"]}
 
 
 def messen(dienst: Any, satz: dict[str, Any], body_id: str, *, hybrid_verfuegbar: bool) -> Bericht:
     """Jede Anfrage nur mit Wörtern und, wenn verfügbar, hybrid; ``dienst`` ist der Suchdienst."""
     bericht = Bericht(kommune=str(satz.get("kommune") or ""), hybrid_verfuegbar=hybrid_verfuegbar)
     for anfrage in satz["anfragen"]:
-        erwartet = {str(k) for k in anfrage["erwartet"]}
+        art, kennungen = erwartet(anfrage)
         fall = Fall(
             text=anfrage["text"], art=anfrage.get("art", ""), aktenzeichen=list(anfrage.get("aktenzeichen", []))
         )
         woerter = dienst.search_grouped(anfrage["text"], body_id=body_id, page_size=SEITE, ranking="v2", hybrid=False)
-        fall.platz_woerter = _platz(woerter["groups"], erwartet)
+        fall.platz_woerter = _platz(woerter["groups"], kennungen, art)
         if hybrid_verfuegbar:
             hybrid = dienst.search_grouped(anfrage["text"], body_id=body_id, page_size=SEITE, ranking="v2", hybrid=True)
-            fall.platz_hybrid = _platz(hybrid["groups"], erwartet)
+            fall.platz_hybrid = _platz(hybrid["groups"], kennungen, art)
         bericht.faelle.append(fall)
     return bericht

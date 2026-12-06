@@ -40,7 +40,7 @@
     },
     {
       "name": "Work",
-      "description": "Abfragen von Work im Namen einer Person: ihre Organisationen mit Rollen und Rechten und die Aufgaben, die sie sehen darf; nie Nichtöffentliches. Scope work:lesen; geschrieben wird über die Befehle von Work (work:schreiben)."
+      "description": "Abfragen von Work im Namen einer Person: ihre Organisationen mit Rollen und Rechten, Aufgaben, Anträge und Anfragen, Fraktionssitzungen mit Tagesordnung und Termine, soweit sie sie sehen darf; nie Nichtöffentliches. Scope work:lesen; geschrieben wird über die Befehle von Work (work:schreiben)."
     }
   ],
   "paths": {
@@ -34863,6 +34863,147 @@
         ]
       }
     },
+    "/api/mandari/v1/work/{organisation}/antraege/": {
+      "get": {
+        "operationId": "apps_work_abfragen_antraege",
+        "summary": "Anträge und Anfragen einer Organisation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organisation",
+            "schema": {
+              "title": "Organisation",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Nur Dokumente mit diesem Status",
+              "title": "Status"
+            },
+            "required": false,
+            "description": "Nur Dokumente mit diesem Status"
+          },
+          {
+            "in": "query",
+            "name": "meine",
+            "schema": {
+              "default": false,
+              "description": "Nur Dokumente, die die Person angelegt hat",
+              "title": "Meine",
+              "type": "boolean"
+            },
+            "required": false,
+            "description": "Nur Dokumente, die die Person angelegt hat"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkAntraege"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Work"
+        ],
+        "security": [
+          {
+            "mandariOidc": [
+              "work:lesen"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{organisation}/antraege/{antrag}/": {
+      "get": {
+        "operationId": "apps_work_abfragen_antrag",
+        "summary": "Ein Antrag oder eine Anfrage mit Inhalt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organisation",
+            "schema": {
+              "title": "Organisation",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "antrag",
+            "schema": {
+              "format": "uuid",
+              "title": "Antrag",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkAntragMitInhalt"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Work"
+        ],
+        "security": [
+          {
+            "mandariOidc": [
+              "work:lesen"
+            ]
+          }
+        ]
+      }
+    },
     "/api/mandari/v1/work/{organisation}/aufgaben/": {
       "get": {
         "operationId": "apps_work_abfragen_aufgaben",
@@ -34932,6 +35073,301 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/WorkAufgaben"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Work"
+        ],
+        "security": [
+          {
+            "mandariOidc": [
+              "work:lesen"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{organisation}/fraktionssitzungen/": {
+      "get": {
+        "operationId": "apps_work_abfragen_fraktionssitzungen",
+        "summary": "Fraktionssitzungen einer Organisation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organisation",
+            "schema": {
+              "title": "Organisation",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "zeitraum",
+            "schema": {
+              "default": "kommende",
+              "description": "kommende (ab heute, aufsteigend), vergangene (vor heute, absteigend) oder alle (absteigend)",
+              "enum": [
+                "kommende",
+                "vergangene",
+                "alle"
+              ],
+              "title": "Zeitraum",
+              "type": "string"
+            },
+            "required": false,
+            "description": "kommende (ab heute, aufsteigend), vergangene (vor heute, absteigend) oder alle (absteigend)"
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Nur Sitzungen mit diesem Status",
+              "title": "Status"
+            },
+            "required": false,
+            "description": "Nur Sitzungen mit diesem Status"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkFraktionssitzungen"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Work"
+        ],
+        "security": [
+          {
+            "mandariOidc": [
+              "work:lesen"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{organisation}/fraktionssitzungen/{sitzung}/": {
+      "get": {
+        "operationId": "apps_work_abfragen_fraktionssitzung",
+        "summary": "Eine Fraktionssitzung mit Tagesordnung",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organisation",
+            "schema": {
+              "title": "Organisation",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "sitzung",
+            "schema": {
+              "format": "uuid",
+              "title": "Sitzung",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkFraktionssitzungMitTagesordnung"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Work"
+        ],
+        "security": [
+          {
+            "mandariOidc": [
+              "work:lesen"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{organisation}/termine/": {
+      "get": {
+        "operationId": "apps_work_abfragen_termine",
+        "summary": "Termine einer Organisation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organisation",
+            "schema": {
+              "title": "Organisation",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "von",
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Termine, die an diesem Tag oder später enden (ohne Angabe: heute)",
+              "title": "Von"
+            },
+            "required": false,
+            "description": "Termine, die an diesem Tag oder später enden (ohne Angabe: heute)"
+          },
+          {
+            "in": "query",
+            "name": "bis",
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Termine, die spätestens an diesem Tag beginnen",
+              "title": "Bis"
+            },
+            "required": false,
+            "description": "Termine, die spätestens an diesem Tag beginnen"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkTermine"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Work"
+        ],
+        "security": [
+          {
+            "mandariOidc": [
+              "work:lesen"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{organisation}/termine/{termin}/": {
+      "get": {
+        "operationId": "apps_work_abfragen_termin",
+        "summary": "Ein Termin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organisation",
+            "schema": {
+              "title": "Organisation",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "termin",
+            "schema": {
+              "format": "uuid",
+              "title": "Termin",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkTermin"
                 }
               }
             }
@@ -53964,6 +54400,308 @@
         "title": "VorschlaegeIn",
         "type": "object"
       },
+      "WorkAntraege": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/WorkAntrag"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/WorkSeite"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "WorkAntraege",
+        "type": "object"
+      },
+      "WorkAntrag": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "adresse": {
+            "description": "Adresse dieses Dokuments in der Schnittstelle",
+            "title": "Adresse",
+            "type": "string"
+          },
+          "titel": {
+            "title": "Titel",
+            "type": "string"
+          },
+          "art": {
+            "description": "Dokumenttyp der Organisation, sonst Antrag, Anfrage, Stellungnahme oder Änderungsantrag",
+            "title": "Art",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status im Ablauf, z. B. draft, internal_review, approved, submitted, adopted",
+            "title": "Status",
+            "type": "string"
+          },
+          "status_text": {
+            "description": "Status wie in der Oberfläche",
+            "title": "Status Text",
+            "type": "string"
+          },
+          "sichtbarkeit": {
+            "description": "private, shared oder organization",
+            "title": "Sichtbarkeit",
+            "type": "string"
+          },
+          "zusammenfassung": {
+            "title": "Zusammenfassung",
+            "type": "string"
+          },
+          "autor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Name der Person, die das Dokument angelegt hat",
+            "title": "Autor"
+          },
+          "federfuehrung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Name der federführenden Person",
+            "title": "Federfuehrung"
+          },
+          "meine": {
+            "description": "Die Person hat das Dokument angelegt",
+            "title": "Meine",
+            "type": "boolean"
+          },
+          "frist": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frist"
+          },
+          "aenderungsantrag_zu": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bezugsdokument eines Änderungsantrags, nur wenn die Person es sehen darf",
+            "title": "Aenderungsantrag Zu"
+          },
+          "eingereicht_am": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eingereicht Am"
+          },
+          "erstellt_am": {
+            "format": "date-time",
+            "title": "Erstellt Am",
+            "type": "string"
+          },
+          "geaendert_am": {
+            "format": "date-time",
+            "title": "Geaendert Am",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "adresse",
+          "titel",
+          "art",
+          "status",
+          "status_text",
+          "sichtbarkeit",
+          "zusammenfassung",
+          "autor",
+          "federfuehrung",
+          "meine",
+          "frist",
+          "aenderungsantrag_zu",
+          "eingereicht_am",
+          "erstellt_am",
+          "geaendert_am"
+        ],
+        "title": "WorkAntrag",
+        "type": "object"
+      },
+      "WorkAntragMitInhalt": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "adresse": {
+            "description": "Adresse dieses Dokuments in der Schnittstelle",
+            "title": "Adresse",
+            "type": "string"
+          },
+          "titel": {
+            "title": "Titel",
+            "type": "string"
+          },
+          "art": {
+            "description": "Dokumenttyp der Organisation, sonst Antrag, Anfrage, Stellungnahme oder Änderungsantrag",
+            "title": "Art",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status im Ablauf, z. B. draft, internal_review, approved, submitted, adopted",
+            "title": "Status",
+            "type": "string"
+          },
+          "status_text": {
+            "description": "Status wie in der Oberfläche",
+            "title": "Status Text",
+            "type": "string"
+          },
+          "sichtbarkeit": {
+            "description": "private, shared oder organization",
+            "title": "Sichtbarkeit",
+            "type": "string"
+          },
+          "zusammenfassung": {
+            "title": "Zusammenfassung",
+            "type": "string"
+          },
+          "autor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Name der Person, die das Dokument angelegt hat",
+            "title": "Autor"
+          },
+          "federfuehrung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Name der federführenden Person",
+            "title": "Federfuehrung"
+          },
+          "meine": {
+            "description": "Die Person hat das Dokument angelegt",
+            "title": "Meine",
+            "type": "boolean"
+          },
+          "frist": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frist"
+          },
+          "aenderungsantrag_zu": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bezugsdokument eines Änderungsantrags, nur wenn die Person es sehen darf",
+            "title": "Aenderungsantrag Zu"
+          },
+          "eingereicht_am": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eingereicht Am"
+          },
+          "erstellt_am": {
+            "format": "date-time",
+            "title": "Erstellt Am",
+            "type": "string"
+          },
+          "geaendert_am": {
+            "format": "date-time",
+            "title": "Geaendert Am",
+            "type": "string"
+          },
+          "inhalt": {
+            "description": "Inhalt als HTML des Editors (bereinigt wie in der Oberfläche)",
+            "title": "Inhalt",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "adresse",
+          "titel",
+          "art",
+          "status",
+          "status_text",
+          "sichtbarkeit",
+          "zusammenfassung",
+          "autor",
+          "federfuehrung",
+          "meine",
+          "frist",
+          "aenderungsantrag_zu",
+          "eingereicht_am",
+          "erstellt_am",
+          "geaendert_am",
+          "inhalt"
+        ],
+        "title": "WorkAntragMitInhalt",
+        "type": "object"
+      },
       "WorkAufgabe": {
         "properties": {
           "id": {
@@ -54082,6 +54820,234 @@
         "title": "WorkAufgaben",
         "type": "object"
       },
+      "WorkFraktionssitzung": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "adresse": {
+            "description": "Adresse dieser Sitzung mit Tagesordnung in der Schnittstelle",
+            "title": "Adresse",
+            "type": "string"
+          },
+          "titel": {
+            "title": "Titel",
+            "type": "string"
+          },
+          "nummer": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Laufende Nummer der Sitzung",
+            "title": "Nummer"
+          },
+          "art": {
+            "description": "Sitzungsart der Organisation",
+            "title": "Art",
+            "type": "string"
+          },
+          "status": {
+            "description": "draft, planned, invited, ongoing, completed oder cancelled",
+            "title": "Status",
+            "type": "string"
+          },
+          "beginn": {
+            "format": "date-time",
+            "title": "Beginn",
+            "type": "string"
+          },
+          "ende": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ende"
+          },
+          "ort": {
+            "title": "Ort",
+            "type": "string"
+          },
+          "online": {
+            "title": "Online",
+            "type": "boolean"
+          },
+          "abgesagt": {
+            "title": "Abgesagt",
+            "type": "boolean"
+          },
+          "absagegrund": {
+            "title": "Absagegrund",
+            "type": "string"
+          },
+          "protokoll_genehmigt": {
+            "title": "Protokoll Genehmigt",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "adresse",
+          "titel",
+          "nummer",
+          "art",
+          "status",
+          "beginn",
+          "ende",
+          "ort",
+          "online",
+          "abgesagt",
+          "absagegrund",
+          "protokoll_genehmigt"
+        ],
+        "title": "WorkFraktionssitzung",
+        "type": "object"
+      },
+      "WorkFraktionssitzungMitTagesordnung": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "adresse": {
+            "description": "Adresse dieser Sitzung mit Tagesordnung in der Schnittstelle",
+            "title": "Adresse",
+            "type": "string"
+          },
+          "titel": {
+            "title": "Titel",
+            "type": "string"
+          },
+          "nummer": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Laufende Nummer der Sitzung",
+            "title": "Nummer"
+          },
+          "art": {
+            "description": "Sitzungsart der Organisation",
+            "title": "Art",
+            "type": "string"
+          },
+          "status": {
+            "description": "draft, planned, invited, ongoing, completed oder cancelled",
+            "title": "Status",
+            "type": "string"
+          },
+          "beginn": {
+            "format": "date-time",
+            "title": "Beginn",
+            "type": "string"
+          },
+          "ende": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ende"
+          },
+          "ort": {
+            "title": "Ort",
+            "type": "string"
+          },
+          "online": {
+            "title": "Online",
+            "type": "boolean"
+          },
+          "abgesagt": {
+            "title": "Abgesagt",
+            "type": "boolean"
+          },
+          "absagegrund": {
+            "title": "Absagegrund",
+            "type": "string"
+          },
+          "protokoll_genehmigt": {
+            "title": "Protokoll Genehmigt",
+            "type": "boolean"
+          },
+          "beschreibung": {
+            "title": "Beschreibung",
+            "type": "string"
+          },
+          "videolink": {
+            "description": "Link zur Videokonferenz, sonst leer",
+            "title": "Videolink",
+            "type": "string"
+          },
+          "tagesordnung": {
+            "description": "Angenommene, öffentliche TOPs; nichtöffentliche fehlen ganz",
+            "items": {
+              "$ref": "#/components/schemas/WorkTagesordnungspunkt"
+            },
+            "title": "Tagesordnung",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "adresse",
+          "titel",
+          "nummer",
+          "art",
+          "status",
+          "beginn",
+          "ende",
+          "ort",
+          "online",
+          "abgesagt",
+          "absagegrund",
+          "protokoll_genehmigt",
+          "beschreibung",
+          "videolink",
+          "tagesordnung"
+        ],
+        "title": "WorkFraktionssitzungMitTagesordnung",
+        "type": "object"
+      },
+      "WorkFraktionssitzungen": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/WorkFraktionssitzung"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/WorkSeite"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "WorkFraktionssitzungen",
+        "type": "object"
+      },
       "WorkOrganisation": {
         "properties": {
           "kurzname": {
@@ -54122,6 +55088,21 @@
             "description": "Adresse der Aufgaben dieser Organisation",
             "title": "Aufgaben",
             "type": "string"
+          },
+          "antraege": {
+            "description": "Adresse der Anträge und Anfragen dieser Organisation",
+            "title": "Antraege",
+            "type": "string"
+          },
+          "fraktionssitzungen": {
+            "description": "Adresse der Fraktionssitzungen dieser Organisation",
+            "title": "Fraktionssitzungen",
+            "type": "string"
+          },
+          "termine": {
+            "description": "Adresse der Termine dieser Organisation",
+            "title": "Termine",
+            "type": "string"
           }
         },
         "required": [
@@ -54131,7 +55112,10 @@
           "rollen",
           "rechte",
           "befehle",
-          "aufgaben"
+          "aufgaben",
+          "antraege",
+          "fraktionssitzungen",
+          "termine"
         ],
         "title": "WorkOrganisation",
         "type": "object"
@@ -54187,6 +55171,191 @@
           "offset"
         ],
         "title": "WorkSeite",
+        "type": "object"
+      },
+      "WorkTagesordnungspunkt": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nummer": {
+            "title": "Nummer",
+            "type": "string"
+          },
+          "titel": {
+            "title": "Titel",
+            "type": "string"
+          },
+          "beschreibung": {
+            "title": "Beschreibung",
+            "type": "string"
+          },
+          "unterpunkte": {
+            "description": "Öffentliche Unterpunkte (TOP 1.1, 1.2 …)",
+            "items": {
+              "$ref": "#/components/schemas/WorkUnterpunkt"
+            },
+            "title": "Unterpunkte",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "nummer",
+          "titel",
+          "beschreibung",
+          "unterpunkte"
+        ],
+        "title": "WorkTagesordnungspunkt",
+        "type": "object"
+      },
+      "WorkTermin": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "adresse": {
+            "description": "Adresse dieses Termins in der Schnittstelle",
+            "title": "Adresse",
+            "type": "string"
+          },
+          "titel": {
+            "title": "Titel",
+            "type": "string"
+          },
+          "beginn": {
+            "format": "date-time",
+            "title": "Beginn",
+            "type": "string"
+          },
+          "ende": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bei ganztägigen Terminen der Beginn des Folgetags",
+            "title": "Ende"
+          },
+          "ganztaegig": {
+            "title": "Ganztaegig",
+            "type": "boolean"
+          },
+          "ort": {
+            "title": "Ort",
+            "type": "string"
+          },
+          "videolink": {
+            "title": "Videolink",
+            "type": "string"
+          },
+          "beschreibung": {
+            "title": "Beschreibung",
+            "type": "string"
+          },
+          "sichtbarkeit": {
+            "description": "organization, meeting_type oder private",
+            "title": "Sichtbarkeit",
+            "type": "string"
+          },
+          "fraktionssitzung": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Verknüpfte Fraktionssitzung, nur wenn die Person sie sehen darf",
+            "title": "Fraktionssitzung"
+          },
+          "meine_antwort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Antwort der Person auf die Einladung (offen, zugesagt, vielleicht, abgesagt), ohne Einladung leer",
+            "title": "Meine Antwort"
+          }
+        },
+        "required": [
+          "id",
+          "adresse",
+          "titel",
+          "beginn",
+          "ende",
+          "ganztaegig",
+          "ort",
+          "videolink",
+          "beschreibung",
+          "sichtbarkeit",
+          "fraktionssitzung",
+          "meine_antwort"
+        ],
+        "title": "WorkTermin",
+        "type": "object"
+      },
+      "WorkTermine": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/WorkTermin"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/WorkSeite"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "WorkTermine",
+        "type": "object"
+      },
+      "WorkUnterpunkt": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nummer": {
+            "title": "Nummer",
+            "type": "string"
+          },
+          "titel": {
+            "title": "Titel",
+            "type": "string"
+          },
+          "beschreibung": {
+            "title": "Beschreibung",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nummer",
+          "titel",
+          "beschreibung"
+        ],
+        "title": "WorkUnterpunkt",
         "type": "object"
       },
       "befehl.attendance.respond.v1": {

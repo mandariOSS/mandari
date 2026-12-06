@@ -1,6 +1,6 @@
 {% extends "base_insight.html" %}
 {% comment %}
-Live-Seite einer Sitzung (Issue #915), bewusst nicht verlinkt. Erwartet: stand (hub.live.selectors.LiveStand), meeting,
+Live-Seite einer Sitzung (Issue #915), verlinkt nur von der Sitzungsseite (#951). Erwartet: stand (hub.live.selectors.LiveStand), meeting,
 abspielbar, player, zustimmung, statuswechsel, aktualisierung, version. Knopf und Player gibt es nur, solange die
 Übertragung läuft. Der Teil „jetzt“ lädt sich per htmx neu (?teil=stand), solange sich der Status noch ändern kann
 (stand.nachfragen, auch nach dem Ende, falls sie nach einer Pause wieder anläuft); der Verlauf kommt dabei außer

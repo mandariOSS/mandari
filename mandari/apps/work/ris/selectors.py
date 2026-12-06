@@ -53,6 +53,7 @@ paper_types = recherche.paper_types
 paper_years = recherche.paper_years
 papers_in_bodies = recherche.papers_in_bodies
 papers_in_order = recherche.papers_in_order
+public_agenda_items_in_order = recherche.public_agenda_items_in_order
 papers_queryset = recherche.papers_queryset
 person_in_bodies = recherche.person_in_bodies
 person_memberships = recherche.person_memberships

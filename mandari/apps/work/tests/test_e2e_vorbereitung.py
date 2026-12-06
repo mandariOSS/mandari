@@ -197,6 +197,53 @@ def test_oberflaeche_sendet_verschluesselt(aktiv: Any, mitglied: Any, sitzung: O
     assert AgendaItemNote.objects.get(pk=kennung).ist_verschluesselt
 
 
+def test_stelle_beim_verschluesseln(
+    aktiv: Any, mitglied: Any, top: OParlAgendaItem, top_mit_vorlage: tuple[OParlAgendaItem, OParlPaper]
+) -> None:
+    """Der Server merkt sich, woran der Browser gebunden hat: TOP ohne Vorlage bzw. die Vorlage."""
+    agenda_item, vorlage = top_mit_vorlage
+    assert _verschluesselt(mitglied.user, aktiv, top).status_code == 201
+    assert _verschluesselt(mitglied.user, aktiv, agenda_item, paper=str(vorlage.pk)).status_code == 201
+    assert AgendaItemNote.objects.get().e2e_ort == top.pk
+    assert PaperComment.objects.get().e2e_ort == vorlage.pk
+
+
+def test_klartext_ohne_stelle(org: Any, mitglied: Any, top: OParlAgendaItem) -> None:
+    antwort = api(mitglied.user, org, v.BEITRAG_SCHREIBEN, {"agenda_item": str(top.id), "content": "Offen"})
+    assert antwort.status_code == 201, antwort.content
+    notiz = AgendaItemNote.objects.get()
+    assert not notiz.ist_verschluesselt and notiz.e2e_ort is None
+
+
+def test_thread_meldet_umgehaengte_beitraege(
+    aktiv: Any, mitglied: Any, sitzung: OParlMeeting, top: OParlAgendaItem
+) -> None:
+    """
+    Nach einer Neuveröffentlichung im RIS hängt der Beitrag am Nachfolger, verschlüsselt war er am bisherigen TOP. Der
+    Thread nennt beides; ob der Beitrag dorthin gehört, prüft der Browser gegen den Klartext (ADR-Nachtrag 05.12.).
+    """
+    _verschluesselt(mitglied.user, aktiv, top)
+    nachfolger = OParlAgendaItem.objects.create(
+        external_id=f"{RIS}/e2e/agenda/1-neu", meeting=sitzung, number="1", name="Bericht", order=1
+    )
+    # wie ``apps.work.ris.verknuepfungen``: nur der Fremdschlüssel
+    AgendaItemNote.objects.update(agenda_item=nachfolger)
+
+    def thread(item: OParlAgendaItem) -> list[dict[str, Any]]:
+        url = reverse(
+            "work:meeting_notes_api", kwargs={"org_slug": aktiv.slug, "meeting_id": sitzung.id, "item_id": item.id}
+        )
+        return cast(list[dict[str, Any]], angemeldet(mitglied.user).get(url).json()["notes"])
+
+    angaben = thread(nachfolger)[0]["e2e"]
+    assert angaben["ort"] == str(nachfolger.id)
+    assert angaben["umgehaengt"] == {"von": str(top.id)}
+    assert angaben["ereignis"]["content"] == CHIFFRAT
+
+    AgendaItemNote.objects.update(agenda_item=top)  # Rückweg
+    assert "umgehaengt" not in thread(top)[0]["e2e"]
+
+
 def test_seite_kennt_den_schalter(aktiv: Any, mitglied: Any, sitzung: OParlMeeting, top: Any) -> None:
     import re
 

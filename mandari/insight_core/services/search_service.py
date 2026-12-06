@@ -676,13 +676,21 @@ class ElasticsearchService:
 
     @staticmethod
     def _fundstellen(geladen: list[dict[str, Any]], page_groups: list[dict[str, Any]]) -> None:
-        """Ausschnitt des passenden Abschnitts an Gruppen, die die Bedeutung gefunden hat (eine Abfrage je Seite)."""
+        """
+        Ausschnitt des passenden Abschnitts an Gruppen, die die Bedeutung gefunden hat (eine Abfrage je Seite für
+        Dateien, eine für Tagesordnungspunkte). Ein Tagesordnungspunkt gibt seiner Sitzung den Ausschnitt
+        („TOP 5: …“) und die Sprungmarke (``bedeutung_top``); betrifft er eine Eingabe aus der Einwohnerschaft oder
+        einen Bauantrag, lässt das Bürgerportal die Hausnummer aus (``bedeutung_ortsschutz``, Issue #1269).
+        """
         from insight_search.vektor import suche as vektorsuche
+
+        from .ortsschutz import grund_nach_art
 
         treffer = {(g["kind"], g["key"]): g["bedeutung"] for g in page_groups if g.get("bedeutung") is not None}
         if not treffer:
             return
         auszuege = vektorsuche.auszuege(treffer.values())
+        punkte = vektorsuche.tagesordnungspunkte(t.top_id for t in treffer.values() if t.top_id)
         for entry in geladen:
             gefunden = treffer.get((entry["kind"], entry["key"]))
             if gefunden is None:
@@ -690,6 +698,13 @@ class ElasticsearchService:
             datei = entry.get("file") or {}
             if gefunden.datei_id and str(datei.get("id")) == gefunden.datei_id:
                 entry["bedeutung_auszug"] = auszuege.get(gefunden.datei_id, "")
+            punkt = punkte.get(gefunden.top_id or "")
+            if punkt is not None:
+                entry["bedeutung_auszug"] = vektorsuche.top_auszug(punkt)
+                entry["bedeutung_top"] = gefunden.top_id
+                entry["bedeutung_ortsschutz"] = any(
+                    grund_nach_art(vorlage.get("paper_type"), vorlage.get("name")) for vorlage in punkt["papers"]
+                ) or bool(grund_nach_art(None, punkt.get("name")))
             entry["nach_bedeutung"] = True
 
     def _groups(

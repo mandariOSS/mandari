@@ -1442,9 +1442,11 @@ unberührt. **Rückfall:** `SEARCH_RANKING=v1` in der `.env`, dann `docker compo
 ### Vektorsuche und hybride Suche (`VEKTORSUCHE`, `SUCHE_HYBRID`)
 
 Die Suche findet neben Wörtern auch die Bedeutung: „Radwege an Schulen“ findet „Sichere Schulwege für den
-Fahrradverkehr“. Vorgänge, Sitzungen und der Text der Texterkennung der Dateien (vollständig) stehen in Abschnitten
-mit je einem Vektor in PostgreSQL (pgvector); Bürgerportal und Recherche in Work mischen die Treffer nach Bedeutung
-per Rangfusion zu den Wörtern, an Vorgängen stehen „Ähnliche Vorgänge“, der KI-Assistent hat die Werkzeuge
+Fahrradverkehr“. Vorgänge, Sitzungen, öffentliche Tagesordnungspunkte (je Punkt ein Abschnitt mit Sitzung, Gremium
+und Vorlage) und der Text der Texterkennung der Dateien (vollständig) stehen in Abschnitten mit je einem Vektor in
+PostgreSQL (pgvector); Bürgerportal und Recherche in Work mischen die Treffer nach Bedeutung per Rangfusion zu den
+Wörtern (ein Tagesordnungspunkt zeigt seine Sitzung und springt zu ihm), an Vorgängen stehen „Ähnliche Vorgänge“
+(dazu ähnliche Tagesordnungspunkte ohne Vorlage), der KI-Assistent hat die Werkzeuge
 `fundstellen_nach_bedeutung` und `aehnliche_vorgaenge`. Entscheidung und Messung:
 [docs/adr/20261203-vektorsuche.md](docs/adr/20261203-vektorsuche.md).
 
@@ -1467,7 +1469,8 @@ sind öffentlich und dürfen über den KI-Anbieter laufen (`VEKTOR_DOKUMENTE=anb
 **Platz und Speicher:** je Abschnitt rund 3,4 KB auf der Platte (Vektor als `halfvec`, Vorzeichen-Bits, HNSW-Index
 über die Bits), ein Abschnitt je rund 1.000 Zeichen Text. Vorher schätzen:
 `SELECT sum(least(length(text_content), 5000000)) / 1000 AS abschnitte FROM oparl_files WHERE NOT deleted AND
-text_extraction_status = 'completed';` (dazu ein Abschnitt je Vorgang und Sitzung). Der Index über die Bits
+text_extraction_status = 'completed';` (dazu ein Abschnitt je Vorgang, Sitzung und öffentlichem Tagesordnungspunkt:
+`SELECT count(*) FROM oparl_agenda_items WHERE public AND NOT deleted;`). Der Index über die Bits
 (rund 0,4 KB je Abschnitt) sollte in den Arbeitsspeicher von PostgreSQL passen. Der Dienst `einbettung` braucht
 rund 3 GB Arbeitsspeicher (`EINBETTUNG_MEM_LIMIT`, Standard 4g) und 2 Kerne (`EINBETTUNG_CPUS`).
 
@@ -1485,8 +1488,12 @@ rund 3 GB Arbeitsspeicher (`EINBETTUNG_MEM_LIMIT`, Standard 4g) und 2 Kerne (`EI
    Zustellung, fehlt er oder lehnt er ab, bleiben Abschnitte ausstehend, und der Zeitplan `vektorindex_nachholen`
    (alle 15 Minuten, höchstens 200 Objekte) holt sie nach.
 4. Bestand: als eigener Prozess (nicht im Worker) `manage.py vektorindex aufbauen` (schreibt nur Abschnitte, ohne
-   Einbettung) und danach `manage.py vektorindex einbetten --parallel 4`. Beides lässt sich abbrechen und neu
-   starten; `vektorindex status` zeigt Fortschritt und Platz.
+   Einbettung; Vorgänge, Sitzungen, Tagesordnungspunkte `tops`, Dateien) und danach `manage.py vektorindex einbetten
+   --parallel 4`. Beides lässt sich abbrechen und neu starten; `vektorindex status` zeigt Fortschritt und Platz.
+   Eine Instanz, die Abschnitte vor den eigenen Abschnitten der Tagesordnungspunkte gebaut hat (Test, Staging):
+   `vektorindex aufbauen --index meetings --index tops`, dann `einbetten` (die Sitzungen verlieren ihre alten
+   Abschnitte mit der Tagesordnung, ihre Kopfzeile behält den Vektor). `aufbauen --index tops` entfernt auch
+   Abschnitte von Punkten, die inzwischen nichtöffentlich, gelöscht oder ohne Namen sind.
 5. Messen: `manage.py suchqualitaet bedeutung` (Pflichtfälle, nur Wörter gegen hybrid, unabhängig vom Schalter)
    und `manage.py suchqualitaet messen` (wörtlicher Satz). Erst wenn hybrid bei den Pflichtfällen deutlich vorn
    liegt und der wörtliche Satz nicht schlechter wird: `SUCHE_HYBRID=aktiv`, Anwendung neu starten.
