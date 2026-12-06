@@ -36,6 +36,7 @@ import { installFormBehaviors } from './form-behaviors'
 import { setupHtmx } from './htmx-setup'
 import { installIconObserver, renderIcons } from './icons'
 import { bereinigeKiHtml, kiMarkdownHtml } from './ki-ausgabe'
+import { installKiFortschritt } from './ki-fortschritt'
 import { initMeetingMap } from './meeting-map'
 import { initPaperMap } from './paper-map'
 import { initSearchPlaceMap } from './search-place-map'
@@ -52,6 +53,8 @@ installActions()
 installFormBehaviors()
 // WebMCP (#1309): Ruft ein KI-Agent ein Formular-Werkzeug auf, schickt es gewöhnlich ab statt über HTMX/Alpine
 installWebmcpFormulare()
+// KI-Recherche in Work (#1823): Schritte zeigen, während die Antwort entsteht
+installKiFortschritt()
 
 // ---- Sicherung ungespeicherter Eingaben im Browser (#854) ---------------------------
 // Nach dem Abmelden (Seite „Abgemeldet“) alle Sicherungen löschen, sonst die abgelaufenen (älter als 24 Stunden);

@@ -43,6 +43,7 @@ Seite bleibt work/ris/paper_detail.html.
         {% if paper.summary %}
         <div class="mb-8" data-testid="vorgang-zusammenfassung">{% include "partials/paper_summary.html" with summary=paper.summary dicht=True %}</div>
         {% endif %}
+        {% if fragen_verfuegbar %}{% include "work/ris/partials/ki_vorlage.html" %}{% endif %}
         <c-rahmen.abschnitt titel="Dokumente" titel_id="dokumente-titel">
             {% if dateien %}
             <ul class="mt-1" data-testid="vorgang-dokumente">

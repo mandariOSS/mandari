@@ -116,6 +116,46 @@ def sieht_wie_nummer_aus(text: str | None) -> bool:
     return len(zahlen) >= 2 or any(len(z) >= 3 for z in zahlen)
 
 
+#: Satzzeichen um ein Wort der Eingabe („Was steht in V/0591/2026?“)
+_RAND: Final = ".,;:!?()[]{}\"'„“”‚‘’«»"
+#: Ein Kreis vor der Nummer, getrennt eingegeben („VO 455 22“): nur in Großbuchstaben, sonst wäre „in“ oder „an“ einer
+_KREIS = re.compile(r"[A-Z]{1,3}(?:-[A-Z]{1,3})?")
+#: Beträge mit Tausenderpunkt („12.000“) sind keine Nummern
+_BETRAG = re.compile(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?")
+#: Höchstens so viele Wörter bildet eine Nummer in einer längeren Eingabe („VO 455 22“)
+_MAX_WOERTER: Final = 3
+
+
+def nummer_in_text(text: str | None) -> str:
+    """
+    Vorlagennummer in der Eingabe (Issue #1823): die ganze Eingabe, wenn sie eine Nummer ist, sonst die erste Nummer
+    mitten im Text, sonst leer.
+
+    „V/0591/2026 Kosten“ und „Was steht in V/0591/2026?“ → ``V/0591/2026``; „Antrag VO 455 22“ → ``VO 455 22``. Die
+    Nummer beginnt mit einem Wort mit Ziffern; ein Kreis davor zählt nur in Großbuchstaben. Daten und Beträge zählen
+    nicht, ebenso wenig Wörter wie „Haushalt 2026“ (``sieht_wie_nummer_aus``).
+    """
+    text = (text or "").strip()
+    if sieht_wie_nummer_aus(text):
+        return text
+    woerter = [wort.strip(_RAND) for wort in text.split()]
+    for laenge in range(1, _MAX_WOERTER + 1):
+        for start in range(len(woerter) - laenge + 1):
+            fenster = woerter[start : start + laenge]
+            if not any(zeichen.isdigit() for zeichen in fenster[0]) or any(
+                not wort or _BETRAG.fullmatch(wort) or _DATUM.fullmatch(wort) for wort in fenster
+            ):
+                continue
+            kandidat = " ".join(fenster)
+            if not sieht_wie_nummer_aus(kandidat):
+                continue
+            davor = woerter[start - 1] if start else ""
+            if davor and _KREIS.fullmatch(davor) and sieht_wie_nummer_aus(f"{davor} {kandidat}"):
+                return f"{davor} {kandidat}"
+            return kandidat
+    return ""
+
+
 class Schluessel(Func):
     """Vergleichsschlüssel einer Spalte in der Datenbank (wie ``schluessel``)."""
 
