@@ -536,7 +536,7 @@ Fitnessfunktionen, aus denen ein Teil der Zahlen stammt (Spalte „Quelle“).
 
 ### 5.1 Letzte Erhebung
 
-Erhoben am 6. Dezember 2026 am Stand `c4ba5204` (`dev`) mit #PRNR, Anlass: Ladungen in Work über die Abfragen von
+Erhoben am 6. Dezember 2026 am Stand `c4ba5204` (`dev`) mit #1814, Anlass: Ladungen in Work über die Abfragen von
 Session (#1590), K7 von 33 auf 28. Gegenüber der Erhebung desselben Tages mit #1804 (`a6cfdb80`) hat sich nur K7
 geändert; alle übrigen Werte sind gleich.
 
@@ -638,7 +638,7 @@ aufsetzt, und den Pull Request, dessen Änderungen mitgezählt sind. K8 trägt e
 | 2026-12-02 | `99ecc6de` + #1712 | Bewertung der Dienst-Kandidaten, Arbeitsliste Stufe 2 | 3 | 4 | 7 | 33 | 5 | – | – | 0 | 44 | 39 | 0 | 0 | 33 | – | 0 |
 | 2026-12-03 | `3a299a44` + #1730 | Bürgerportal über die Fassade, K5b null | 3 | 4 | 7 | 33 | 5 | – | – | 0 | 44 | 0 | 0 | 0 | 33 | – | 0 |
 | 2026-12-06 | `a6cfdb80` + #1804 | Fraktionssitzungen im Abonnement, K3c und K3d neu | 3 | 4 | 7 | 33 | 5 | 25 | 17 | 0 | 44 | 0 | 0 | 0 | 33 | – | 0 |
-| 2026-12-06 | `c4ba5204` + #PRNR | Ladungen in Work über Abfragen von Session | 3 | 4 | 7 | 33 | 5 | 25 | 17 | 0 | 44 | 0 | 0 | 0 | 28 | – | 0 |
+| 2026-12-06 | `c4ba5204` + #1814 | Ladungen in Work über Abfragen von Session | 3 | 4 | 7 | 33 | 5 | 25 | 17 | 0 | 44 | 0 | 0 | 0 | 28 | – | 0 |
 
 ### 5.3 Zählregeln
 
