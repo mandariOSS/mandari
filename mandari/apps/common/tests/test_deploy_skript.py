@@ -48,6 +48,21 @@ case "$1" in
       run)
         if [ -n "${FAKE_MIGRATE_FEHLER:-}" ] && [[ "$*" == *"manage.py migrate --noinput"* ]]; then exit 1; fi
         if [ -n "${FAKE_SAFEMIGRATE_FEHLER:-}" ] && [[ "$*" == *"manage.py safemigrate"* ]]; then exit 1; fi
+        # Rückfallprüfung: FAKE_RUECKFALL ist die Ausgabe des laufenden Images (Exit FAKE_RUECKFALL_EXIT, Vorgabe 3),
+        # FAKE_ZIEL_MIGRATIONEN die von showmigrations im Ziel-Image
+        if [[ "$*" == *"manage.py rueckfall_pruefen"* ]]; then
+          echo "mit-image ${IMAGE_TAG:-} rueckfall_pruefen" >> "$DOCKER_LOG"
+          if [ -n "${FAKE_RUECKFALL:-}" ]; then printf '%b\\n' "$FAKE_RUECKFALL"; exit "${FAKE_RUECKFALL_EXIT:-3}"; fi
+        fi
+        if [[ "$*" == *"manage.py showmigrations"* ]]; then
+          echo "mit-image ${IMAGE_TAG:-} showmigrations" >> "$DOCKER_LOG"
+          if [ -n "${FAKE_ZIEL_MIGRATIONEN:-}" ]; then printf '%b\\n' "$FAKE_ZIEL_MIGRATIONEN"; fi
+        fi
+        # Ersatzprüfung im Ziel-Image (manage.py shell): FAKE_UNBEKANNTE eingespielte Migrationen, die es nicht kennt
+        if [[ "$*" == *"UNBEKANNTE_MIGRATIONEN"* ]]; then
+          echo "mit-image ${IMAGE_TAG:-} unbekannte-migrationen" >> "$DOCKER_LOG"
+          if [ -n "${FAKE_UNBEKANNTE:-}" ]; then echo "UNBEKANNTE_MIGRATIONEN $FAKE_UNBEKANNTE"; fi
+        fi
         ;;
     esac
     ;;
@@ -103,7 +118,9 @@ def _lauf(tmp_path: Path, *args: str, vorhanden: bool = False, **fake: str) -> t
     log.touch()
 
     env = {
-        k: v for k, v in os.environ.items() if not k.startswith(("WORKER_", "VERIFY_", "NOTIFY_", "FAKE_", "MIGRATE_"))
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(("WORKER_", "VERIFY_", "NOTIFY_", "FAKE_", "MIGRATE_", "RUECKFALL_"))
     }
     env.update(
         {
@@ -423,3 +440,115 @@ def test_modus_migrate_holt_gegen_den_laufenden_stand_nach(tmp_path: Path) -> No
         z.startswith(("compose -f docker-compose.yml up", "compose -f docker-compose.yml stop")) for z in aufrufe
     )
     assert "keine offen (dev-alt)" in ausgabe
+
+
+# -- Rückfall gesperrt, wenn das Ziel vorhandene Daten falsch läse (Befund 4815796786 in #1807) ------------------------
+
+#: Ausgabe von ``manage.py rueckfall_pruefen``, wenn es persönliche Freigaben gibt (Issue #582)
+BRAUCHT = "BRAUCHT work 0120_freigabe_personen_koalitionen\\n  3× persönliche Freigabe(n)"
+KENNT = "work\\n [X] 0119_einladung_fassung\\n [X] 0120_freigabe_personen_koalitionen"
+
+
+def _umgeschaltet(aufrufe: list[str]) -> list[int]:
+    return [i for i, z in enumerate(aufrufe) if "up -d --no-deps --wait mandari" in z]
+
+
+def _angehalten(aufrufe: list[str]) -> list[int]:
+    return [i for i, z in enumerate(aufrufe) if z.endswith("stop mandari")]
+
+
+def test_kein_automatischer_rueckfall_auf_ein_image_das_daten_falsch_liest(tmp_path: Path) -> None:
+    """
+    Persönliche Freigaben liest ein Image ohne ``work.0120`` als Freigabe an die ganze Organisation: Das alte Image
+    startet nicht, der neue Stand läuft weiter (ungeprüft), Protokoll ``rollback-gesperrt``, Exit 1. Geprüft wird mit dem
+    neuen Image (Daten) und dem alten (Migrationen), bei angehaltener Anwendung (während der Prüfung entsteht nichts
+    Neues), danach startet die Anwendung wieder.
+    """
+    rc, ausgabe, aufrufe, arbeit = _lauf(tmp_path, "apply", "dev-neu", FAKE_SEITEN_FEHLER="1", FAKE_RUECKFALL=BRAUCHT)
+
+    assert rc == 1, ausgabe
+    assert _tag(arbeit) == "dev-neu", "kein Rückfall"
+    assert "rollback-gesperrt" in _deploy_log(arbeit)
+    assert "rollback-automatisch" not in _deploy_log(arbeit)
+    assert "RUECKFALL GESPERRT" in ausgabe
+    assert "FAIL dev-alt kennt work.0120_freigabe_personen_koalitionen nicht" in ausgabe
+    pruefung = _index(aufrufe, "mit-image dev-neu rueckfall_pruefen")
+    assert _index(aufrufe, "verify_deploy") < _angehalten(aufrufe)[0] < pruefung
+    assert pruefung < _index(aufrufe, "mit-image dev-alt showmigrations") < _umgeschaltet(aufrufe)[-1]
+    assert len(_umgeschaltet(aufrufe)) == 2, "Umschalten auf den neuen Stand, nach der Prüfung wieder gestartet"
+
+
+def test_rueckfall_auf_ein_image_das_die_migration_kennt(tmp_path: Path) -> None:
+    rc, ausgabe, aufrufe, arbeit = _lauf(
+        tmp_path, "apply", "dev-neu", FAKE_SEITEN_FEHLER="1", FAKE_RUECKFALL=BRAUCHT, FAKE_ZIEL_MIGRATIONEN=KENNT
+    )
+
+    assert rc == 1, ausgabe
+    assert _tag(arbeit) == "dev-alt"
+    assert "rollback-automatisch" in _deploy_log(arbeit)
+    zurueck = _umgeschaltet(aufrufe)[1]
+    angehalten = _angehalten(aufrufe)[0]
+    assert angehalten < _index(aufrufe, "mit-image dev-alt showmigrations") < zurueck, "direkt vor dem Umschalten"
+    assert "OK   dev-alt kennt work.0120_freigabe_personen_koalitionen" in ausgabe
+
+
+@pytest.mark.parametrize(
+    ("ausgabe_pruefung", "exit_pruefung", "unbekannte", "erlaubt"),
+    [
+        # Älter als die Prüfung: kennt auch die Daten nicht, die sie meldet
+        ("Unknown command: 'rueckfall_pruefen'\\nType 'manage.py help' for usage.", "1", "", True),
+        # Nicht prüfbar: nur, wenn das Ziel jede eingespielte Migration kennt (dann gibt es nichts, was es falsch läse)
+        ("django.db.utils.OperationalError: connection refused", "1", "0", True),
+        ("django.db.utils.OperationalError: connection refused", "1", "2", False),
+        ("django.db.utils.OperationalError: connection refused", "1", "", False),
+        # Exit 3 ohne BRAUCHT-Zeile: nichts geprüft
+        ("irgendetwas", "3", "0", False),
+    ],
+)
+def test_rueckfallpruefung_ohne_ergebnis(
+    tmp_path: Path, ausgabe_pruefung: str, exit_pruefung: str, unbekannte: str, erlaubt: bool
+) -> None:
+    # Leeres FAKE_UNBEKANNTE: Die Ersatzprüfung liefert kein Ergebnis
+    rc, ausgabe, aufrufe, arbeit = _lauf(
+        tmp_path,
+        "apply",
+        "dev-neu",
+        FAKE_SEITEN_FEHLER="1",
+        FAKE_RUECKFALL=ausgabe_pruefung,
+        FAKE_RUECKFALL_EXIT=exit_pruefung,
+        FAKE_UNBEKANNTE=unbekannte,
+    )
+
+    assert rc == 1, ausgabe
+    assert _tag(arbeit) == ("dev-alt" if erlaubt else "dev-neu")
+    assert ("rollback-automatisch" if erlaubt else "rollback-gesperrt") in _deploy_log(arbeit)
+    if exit_pruefung == "1" and "Unknown command" not in ausgabe_pruefung:
+        assert "mit-image dev-alt unbekannte-migrationen" in aufrufe
+
+
+def test_manueller_rueckfall_gesperrt_mit_bewusster_uebersteuerung(tmp_path: Path) -> None:
+    rc, ausgabe, aufrufe, arbeit = _lauf(tmp_path, "rollback", "dev-uralt", FAKE_RUECKFALL=BRAUCHT)
+
+    assert rc == 1, ausgabe
+    assert _tag(arbeit) == "dev-alt"
+    assert "rollback-gesperrt" in _deploy_log(arbeit)
+    assert "RUECKFALL_TROTZDEM=1" in ausgabe
+    pruefung = _index(aufrufe, "mit-image dev-alt rueckfall_pruefen")
+    assert _angehalten(aufrufe)[0] < pruefung < _index(aufrufe, "mit-image dev-uralt showmigrations")
+    # Die Anwendung läuft danach wieder, mit dem bisherigen Stand
+    assert len(_umgeschaltet(aufrufe)) == 1 and _umgeschaltet(aufrufe)[0] > pruefung
+
+    (tmp_path / "trotzdem").mkdir()
+    rc, ausgabe, aufrufe, arbeit = _lauf(
+        tmp_path / "trotzdem", "rollback", "dev-uralt", FAKE_RUECKFALL=BRAUCHT, RUECKFALL_TROTZDEM="1"
+    )
+    assert rc == 0, ausgabe
+    assert _tag(arbeit) == "dev-uralt"
+    assert "rollback-manuell-trotz-sperre" in _deploy_log(arbeit)
+    assert not any("rueckfall_pruefen" in z for z in aufrufe)
+
+    (tmp_path / "frei").mkdir()
+    rc, ausgabe, _, arbeit = _lauf(tmp_path / "frei", "rollback", "dev-uralt")
+    assert rc == 0, ausgabe
+    assert _tag(arbeit) == "dev-uralt"
+    assert "\trollback-manuell\t" in _deploy_log(arbeit)

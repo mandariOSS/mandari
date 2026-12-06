@@ -1475,3 +1475,45 @@ def test_live_bearbeitung_persoenlich_und_entzug(welt: Welt) -> None:
         await extern.disconnect()
 
     asyncio.run(lauf())
+
+
+# -- Rückfall auf ein älteres Image (manage.py rueckfall_pruefen, Befund 4815796786 in #1807) --------------------------
+
+
+def test_rueckfallpruefung_sperrt_bei_persoenlichen_freigaben_ohne_personendaten(welt: Welt) -> None:
+    """
+    Ältere Images läsen eine persönliche Freigabe als Freigabe an die ganze Organisation: ``rueckfall_pruefen`` endet
+    dann mit Exit 3 und nennt die Migration, die das Ziel kennen muss – nur Anzahlen, keine Person, kein Dokument.
+    """
+    from io import StringIO
+
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+
+    from apps.common.rueckfall import GESPERRT
+
+    ausgabe = StringIO()
+    call_command("rueckfall_pruefen", stdout=ausgabe)
+    assert "Rückfall unbedenklich" in ausgabe.getvalue()
+
+    # Freigaben an die ganze Organisation lesen auch ältere Images richtig
+    assert _ok(
+        _api(
+            welt.autor,
+            "work.organization_share.create",
+            {"document": str(welt.dokument.pk), "short_name": welt.b.slug, "level": "comment"},
+        )
+    )
+    call_command("rueckfall_pruefen", stdout=StringIO())
+
+    assert _ok(_person_teilen(welt, welt.bearbeiter_b))
+    ausgabe = StringIO()
+    with pytest.raises(CommandError) as fehler:
+        call_command("rueckfall_pruefen", stdout=ausgabe)
+
+    assert fehler.value.returncode == GESPERRT
+    text = ausgabe.getvalue() + str(fehler.value)
+    assert "BRAUCHT work 0120_freigabe_personen_koalitionen" in text.splitlines()
+    assert "  1× persönliche Freigabe(n)" in text
+    for vertraulich in (welt.bearbeiter_b.user.email, welt.b.slug, welt.b.name, welt.dokument.title, "@"):
+        assert vertraulich not in text

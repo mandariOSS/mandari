@@ -177,41 +177,146 @@ def test_falsches_ergebnis_des_handlers_ist_ein_interner_fehler(dispatcher: Disp
     assert IdempotencyKey.objects.count() == 0
 
 
+def _zaehlender_handler(rueckrufe: list[str]) -> Any:
+    """Handler: liest, zählt im Block ``auch_bei_ablehnung``, schreibt danach und lehnt je nach Schlüssel ab."""
+    from django.contrib.auth.models import Group
+
+    from hub.commands import auch_bei_ablehnung
+
+    def handler(command: Command) -> HandlerResult:
+        Group.objects.filter(name="nur gelesen").exists()
+        with auch_bei_ablehnung():
+            Group.objects.create(name=f"gezählt {Group.objects.filter(name__startswith='gezählt').count()}")
+        Group.objects.create(name=f"danach {command.idempotency_key}")
+        transaction.on_commit(lambda: rueckrufe.append(command.idempotency_key))
+        if command.idempotency_key.startswith("k-fehler"):
+            raise ZeroDivisionError
+        if not command.idempotency_key.startswith("k-ok"):
+            raise CommandError.of(422, "unzulaessig", "Abgelehnt.")
+        return HandlerResult(reference="A/1")
+
+    return handler
+
+
 @pytest.mark.django_db
-def test_schritte_nach_einer_ablehnung_laufen_nach_dem_zurueckrollen(
-    dispatcher: Dispatcher, caplog: pytest.LogCaptureFixture
+def test_auch_bei_ablehnung_bleibt_nur_der_block(
+    dispatcher: Dispatcher, django_capture_on_commit_callbacks: Any
 ) -> None:
     """
-    ``bei_ablehnung``: Was ein Befehl auch bei Ablehnung festhalten muss (Zähler einer Drossel), schreibt der Dispatcher
-    nach dem Zurückrollen in eigener Transaktion. Ein scheiternder Schritt verdeckt die Ablehnung nicht; bei Erfolg
-    läuft nichts davon, außerhalb eines Befehls ist ``bei_ablehnung`` wirkungslos.
+    ``auch_bei_ablehnung``: Scheitert der Befehl nach dem Block (Ablehnung oder unerwarteter Fehler), bleibt, was der
+    Block schrieb; was danach kam (Zeilen, ``on_commit``), entfällt. Es gibt keine Quittung, derselbe Schlüssel führt
+    den Befehl erneut aus. Bei Erfolg bleibt alles; außerhalb eines Befehls ist der Block wirkungslos.
     """
     from django.contrib.auth.models import Group
 
-    from hub.commands import bei_ablehnung
+    from hub.commands import auch_bei_ablehnung
 
-    def ablehnen(command: Command) -> HandlerResult:
-        Group.objects.create(name="im Befehl")
-        bei_ablehnung(lambda: Group.objects.create(name="danach"))
-        bei_ablehnung(lambda: 1 / 0)
-        bei_ablehnung(lambda: Group.objects.create(name="auch danach"))
-        if command.idempotency_key == "k-ok":
-            return HandlerResult(reference="A/1")
-        raise CommandError.of(422, "unzulaessig", "Abgelehnt.")
-
-    dispatcher.register("submission.submit", 1, ablehnen)
-    with caplog.at_level(logging.ERROR, logger="hub.commands"), pytest.raises(CommandError) as info:
-        dispatcher.dispatch(_befehl())
-    assert info.value.problem.status == 422
-    assert sorted(Group.objects.values_list("name", flat=True)) == ["auch danach", "danach"]
-    assert "ZeroDivisionError" in caplog.text
+    rueckrufe: list[str] = []
+    dispatcher.register("submission.submit", 1, _zaehlender_handler(rueckrufe))
+    with django_capture_on_commit_callbacks(execute=True) as vorgemerkt:
+        with pytest.raises(CommandError) as info:
+            dispatcher.dispatch(_befehl("k-1"))
+        assert info.value.problem.status == 422
+        with pytest.raises(CommandError) as info:
+            dispatcher.dispatch(_befehl("k-fehler"))
+        assert info.value.problem.status == 500
+        # Derselbe Schlüssel ist frei: Der Befehl läuft erneut (keine gespeicherte Quittung, kein 422 wegen Wiederholung)
+        with pytest.raises(CommandError) as info:
+            dispatcher.dispatch(_befehl("k-1"))
+        assert info.value.problem.kind == "unzulaessig"
+    assert vorgemerkt == []
+    assert rueckrufe == []
+    assert sorted(Group.objects.values_list("name", flat=True)) == ["gezählt 0", "gezählt 1", "gezählt 2"]
     assert IdempotencyKey.objects.count() == 0
 
-    Group.objects.all().delete()
-    dispatcher.dispatch(_befehl("k-ok"))
-    assert list(Group.objects.values_list("name", flat=True)) == ["im Befehl"]
-    bei_ablehnung(lambda: Group.objects.create(name="ohne Befehl"))
-    assert not Group.objects.filter(name="ohne Befehl").exists()
+    with django_capture_on_commit_callbacks(execute=True):
+        dispatcher.dispatch(_befehl("k-ok"))
+    assert rueckrufe == ["k-ok"]
+    assert set(Group.objects.values_list("name", flat=True)) >= {"gezählt 3", "danach k-ok"}
+    assert IdempotencyKey.objects.count() == 1
+
+    with auch_bei_ablehnung():
+        Group.objects.create(name="ohne Befehl")
+    assert Group.objects.filter(name="ohne Befehl").exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("fehler", ["geschrieben", "atomic"])
+def test_auch_bei_ablehnung_nur_vor_allem_schreiben_und_auf_oberster_ebene(dispatcher: Dispatcher, fehler: str) -> None:
+    """
+    Schreibt der Befehl vor dem Block etwas, bliebe es bei einer Ablehnung mit stehen; steht der Block in einem
+    ``atomic``, gäbe dessen Zurückrollen die Sperren des Blocks frei. Beides ist ein Programmierfehler (500), und nichts
+    wird festgeschrieben. Lesen und Sperren vor dem Block sind erlaubt.
+    """
+    from django.contrib.auth.models import Group
+
+    from hub.commands import auch_bei_ablehnung
+    from hub.commands.dispatcher import NICHT_OBEN, VOR_DEM_BLOCK
+
+    meldungen: list[str] = []
+
+    def handler(command: Command) -> HandlerResult:
+        list(Group.objects.select_for_update().filter(name="gesperrt"))
+        try:
+            if fehler == "geschrieben":
+                Group.objects.create(name="vorher")
+                with auch_bei_ablehnung():
+                    Group.objects.create(name="gezählt")
+            else:
+                with transaction.atomic(), auch_bei_ablehnung():
+                    Group.objects.create(name="gezählt")
+        except RuntimeError as exc:
+            meldungen.append(str(exc))
+            raise
+        raise CommandError.of(422, "unzulaessig", "Abgelehnt.")
+
+    dispatcher.register("submission.submit", 1, handler)
+    with pytest.raises(CommandError) as info:
+        dispatcher.dispatch(_befehl())
+    assert info.value.problem.status == 500
+    assert meldungen == [VOR_DEM_BLOCK if fehler == "geschrieben" else NICHT_OBEN]
+    assert not Group.objects.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_auch_bei_ablehnung_schreibt_in_der_transaktion_des_befehls_fest(
+    dispatcher: Dispatcher, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Mit echten Transaktionen: Die Zeile des Blocks steht in der einen Transaktion des Befehls, und die endet mit
+    COMMIT, nicht mit ROLLBACK und einer zweiten Transaktion danach. Was der Block sperrt, hält so bis zum Festschreiben
+    der Zeile (PostgreSQL gibt ``pg_advisory_xact_lock`` erst mit dem Ende der Transaktion frei); ein gleichzeitiger
+    Befehl, der auf die Sperre wartet, zählt sie mit (Befund 4815796791 in #1807).
+    """
+    ablauf: list[str] = []
+    festschreiben, zurueckrollen = connection.commit, connection.rollback
+
+    def commit() -> None:
+        ablauf.append("COMMIT")
+        festschreiben()
+
+    def rollback() -> None:
+        ablauf.append("ROLLBACK")
+        zurueckrollen()
+
+    monkeypatch.setattr(connection, "commit", commit)
+    monkeypatch.setattr(connection, "rollback", rollback)
+
+    def aufzeichnen(execute: Any, sql: Any, params: Any, many: bool, context: Any) -> Any:
+        ablauf.append(str(sql))
+        return execute(sql, params, many, context)
+
+    dispatcher.register("submission.submit", 1, _zaehlender_handler([]))
+    with connection.execute_wrapper(aufzeichnen), pytest.raises(CommandError):
+        dispatcher.dispatch(_befehl())
+    gezaehlt = [i for i, z in enumerate(ablauf) if z.startswith("INSERT") and "auth_group" in z]
+    assert ablauf.count("COMMIT") == 1
+    assert "ROLLBACK" not in ablauf
+    assert gezaehlt[0] < ablauf.index("COMMIT")
+    assert not any(i > ablauf.index("COMMIT") for i in gezaehlt), "keine Zeile nach dem Ende des Befehls"
+    from django.contrib.auth.models import Group
+
+    assert list(Group.objects.values_list("name", flat=True)) == ["gezählt 0"]
 
 
 @pytest.mark.django_db

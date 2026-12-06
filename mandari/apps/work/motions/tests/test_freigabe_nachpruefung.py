@@ -3,7 +3,8 @@
 Freigaben an Organisationen, Personen und Koalitionen (Issue #582): Befunde der dritten Prüfrunde von #1807.
 
 - Ordnerfreigaben geben an einem Dokument nie mehr, als die freigebende Person selbst sieht (auch bei Gästen, #1357).
-- Drosseln zählen dauerhaft (Datenbank statt Cache), auch abgelehnte Befehle und entzogene Freigaben.
+- Drosseln zählen dauerhaft (Datenbank statt Cache), auch abgelehnte Befehle und entzogene Freigaben; die Zählung
+  eines abgelehnten Befehls ist festgeschrieben, bevor die Sperre der Drossel endet (vierte Runde, 4815796791).
 - Kein Befehl wird ohne den Eintrag im Protokoll der handelnden Organisation abgeschlossen; der Ersatzvermerk für eine
   persönliche Freigabe nennt weder die Person noch die Eigentümerin.
 - Sperren in fester Reihenfolge (Koalition vor Freigabe, Organisationen vor Kettenköpfen), eindeutige Personensuche bei
@@ -242,6 +243,183 @@ def test_zaehler_vergessen_alte_eintraege(welt: Welt) -> None:
     )
     assert not dienst.zu_viele_einladungen(welt.a)
     assert not Freigabezaehler.objects.filter(pk=alt.pk).exists()
+
+
+def _ablauf_aufzeichnen(monkeypatch: pytest.MonkeyPatch) -> tuple[list[str], Any]:
+    """
+    Zeichnet in einer Liste auf: jede SQL-Anweisung, jede Sperre einer Drossel (``SPERRE <art>``, unter SQLite nur der
+    Aufruf) und das Ende der Transaktion eines Befehls (``ENDE festgeschrieben`` bzw. ``ENDE zurückgerollt``; in Tests
+    ist sie ein Sicherungspunkt). Liefert die Liste und den ``execute_wrapper`` für ``connection``.
+    """
+    from django.db import transaction
+
+    ablauf: list[str] = []
+    sperren = dienst._nacheinander
+
+    def sperre(art: str, schluessel: Any) -> None:
+        ablauf.append(f"SPERRE {art}")
+        sperren(art, schluessel)
+
+    monkeypatch.setattr(dienst, "_nacheinander", sperre)
+    verlassen = transaction.Atomic.__exit__
+
+    def ende(self: Any, exc_type: Any, *rest: Any) -> Any:
+        ergebnis = verlassen(self, exc_type, *rest)
+        if self.durable:
+            ablauf.append("ENDE festgeschrieben" if exc_type is None else "ENDE zurückgerollt")
+        return ergebnis
+
+    monkeypatch.setattr(transaction.Atomic, "__exit__", ende)
+
+    def aufzeichnen(execute: Any, sql: Any, params: Any, many: bool, context: Any) -> Any:
+        ablauf.append(str(sql))
+        return execute(sql, params, many, context)
+
+    return ablauf, aufzeichnen
+
+
+def _zaehlzeilen(ablauf: list[str]) -> list[int]:
+    return [
+        i for i, z in enumerate(ablauf) if z.lstrip().upper().startswith("INSERT") and "freigabezaehler" in z.lower()
+    ]
+
+
+def test_abgelehnte_personensuche_zaehlt_bevor_ihre_sperre_endet(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Befund 4815796791: Die Zählzeile einer abgelehnten Suche ist in der Transaktion des Befehls festgeschrieben, die
+    die Sperre der Drossel (``pg_advisory_xact_lock``) hält, nicht erst nach dem Zurückrollen in einer eigenen: Sonst
+    bekäme ein gleichzeitiger Befehl desselben Kontos die Sperre und zählte ohne sie (die Grenze von 30 Suchen fiele
+    bei vielen parallelen Anfragen weg). Unter SQLite nachgestellt über die Reihenfolge: Sperre, Zählzeile (genau
+    einmal), Zurückrollen bis nach der Zählung, Ende der Transaktion als Festschreiben. Danach zählt die Suche, und
+    derselbe Idempotenzschlüssel ist wieder frei.
+    """
+    from django.db import connection
+
+    ablauf, aufzeichnen = _ablauf_aufzeichnen(monkeypatch)
+    with connection.execute_wrapper(aufzeichnen):
+        antwort = _teilen_mit_b(welt, person="niemand@beispiel.example")
+    assert antwort.status_code == 422
+    assert PERSON_UNBEKANNT in antwort.content.decode()
+
+    zeilen = _zaehlzeilen(ablauf)
+    assert len(zeilen) == 1, "die Zählung wird nicht nach dem Zurückrollen wiederholt"
+    sperre = ablauf.index(f"SPERRE {Freigabezaehler.PERSONENSUCHE}")
+    ende = ablauf.index("ENDE festgeschrieben")
+    zurueck = [i for i, z in enumerate(ablauf) if z.upper().startswith("ROLLBACK TO SAVEPOINT")]
+    assert sperre < zeilen[0] < ende
+    assert any(zeilen[0] < i < ende for i in zurueck), "die Suche selbst rollt zurück"
+    assert "ENDE zurückgerollt" not in ablauf
+    assert Freigabezaehler.objects.filter(art=Freigabezaehler.PERSONENSUCHE).count() == 1
+    from apps.events.models import IdempotencyKey
+
+    assert not IdempotencyKey.objects.filter(label="work.organization_share.create").exists(), "keine Quittung"
+
+
+def test_neue_freigabe_zaehlt_vor_dem_ersten_schreiben(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Auch die Tagesgrenze neuer Freigaben zählt, bevor der Befehl schreibt (sonst ließe sich die Zählung nicht allein
+    festschreiben): Scheitert er danach (hier der Spiegel bei B, 409), bleibt die Zählung, und sonst nichts.
+    """
+    from django.db import connection
+
+    _spiegel_scheitert(monkeypatch, welt.b)
+    ablauf, aufzeichnen = _ablauf_aufzeichnen(monkeypatch)
+    vorher = _protokoll_ids(welt.a)
+    with connection.execute_wrapper(aufzeichnen):
+        antwort = _teilen_mit_b(welt)
+    assert antwort.status_code == 409, antwort.content
+    zeilen = _zaehlzeilen(ablauf)
+    assert len(zeilen) == 1
+    # Ab dem Idempotenzschlüssel (Beginn des Befehls): vor der Zählung schreibt er nichts
+    beginn = next(i for i, z in enumerate(ablauf) if z.upper().startswith("INSERT") and "idempotency" in z.lower())
+    geschrieben = [
+        i
+        for i, z in enumerate(ablauf[beginn + 1 :], start=beginn + 1)
+        if z.lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE")) and "idempotency" not in z.lower()
+    ]
+    assert geschrieben[0] == zeilen[0], [ablauf[i][:80] for i in geschrieben[:3]]
+    assert "ENDE festgeschrieben" in ablauf
+    assert Freigabezaehler.objects.filter(art=Freigabezaehler.NEUE_FREIGABE, schluessel=welt.a.pk).count() == 1
+    assert not OrganizationShare.objects.exists()
+    assert _protokoll_ids(welt.a) == vorher
+
+
+def test_persoenliche_freigabe_behaelt_beide_zaehlungen_wenn_sie_danach_scheitert(
+    welt: Welt, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Zwei Blöcke in einem Befehl (``auch_bei_ablehnung``): erst die Suche nach der Person, dann die neue Freigabe, beide
+    gesperrt vor der jeweiligen Zählung. Scheitert der Befehl danach (Spiegel bei B, 409), bleiben beide Zählungen,
+    festgeschrieben in der Transaktion des Befehls, und sonst nichts.
+    """
+    from django.db import connection
+
+    _spiegel_scheitert(monkeypatch, welt.b)
+    ablauf, aufzeichnen = _ablauf_aufzeichnen(monkeypatch)
+    vorher = _protokoll_ids(welt.a)
+    with connection.execute_wrapper(aufzeichnen):
+        antwort = _teilen_mit_b(welt, person=welt.bearbeiter_b.user.email)
+    assert antwort.status_code == 409, antwort.content
+
+    zeilen = _zaehlzeilen(ablauf)
+    assert len(zeilen) == 2
+    suche = ablauf.index(f"SPERRE {Freigabezaehler.PERSONENSUCHE}")
+    neue = ablauf.index(f"SPERRE {Freigabezaehler.NEUE_FREIGABE}")
+    assert suche < zeilen[0] < neue < zeilen[1] < ablauf.index("ENDE festgeschrieben")
+    assert "ENDE zurückgerollt" not in ablauf
+    assert Freigabezaehler.objects.filter(art=Freigabezaehler.PERSONENSUCHE).count() == 1
+    assert Freigabezaehler.objects.filter(art=Freigabezaehler.NEUE_FREIGABE, schluessel=welt.a.pk).count() == 1
+    assert not OrganizationShare.objects.exists()
+    assert _protokoll_ids(welt.a) == vorher
+
+
+@pytest.mark.django_db(transaction=True)
+def test_sperre_der_drossel_haelt_bis_die_zaehlung_festgeschrieben_ist(
+    welt: Welt, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Befund 4815796791 mit echter zweiter Verbindung (nur PostgreSQL, in der CI): Bis die Zählung einer abgelehnten Suche
+    festgeschrieben ist, bekommt niemand sonst die Sperre ihrer Drossel und sieht die Zählzeile auch nicht; mit dem
+    COMMIT werden beide frei bzw. sichtbar. So zählt ein gleichzeitiger Befehl desselben Kontos sie mit.
+    """
+    from django.db import connection, connections
+
+    if connection.vendor != "postgresql":
+        pytest.skip("Advisory-Sperren gibt es nur in PostgreSQL")
+    kennung = dienst._sperrkennung(Freigabezaehler.PERSONENSUCHE, welt.autor.user_id)
+    tabelle = Freigabezaehler._meta.db_table
+    verbindung = connections["default"]
+    andere = type(verbindung)(dict(verbindung.settings_dict))
+    abfrage = f"SELECT count(*) FROM {tabelle} WHERE art = %s"  # noqa: S608 – Tabellenname aus dem Modell
+
+    def von_aussen() -> tuple[bool, int]:
+        # Eigene Verbindung im Autocommit: Die Sperre gilt nur für diese eine Anweisung
+        with andere.cursor() as cursor:
+            cursor.execute("SELECT pg_try_advisory_xact_lock(%s)", [kennung])
+            frei = bool(cursor.fetchone()[0])
+            cursor.execute(abfrage, [Freigabezaehler.PERSONENSUCHE])
+            return frei, int(cursor.fetchone()[0])
+
+    beobachtet: list[tuple[tuple[bool, int], tuple[bool, int]]] = []
+    festschreiben = connection.commit
+
+    def commit() -> None:
+        vorher = von_aussen()
+        festschreiben()
+        beobachtet.append((vorher, von_aussen()))
+
+    try:
+        with monkeypatch.context() as m:
+            m.setattr(connection, "commit", commit)
+            antwort = _teilen_mit_b(welt, person="niemand@beispiel.example")
+        assert antwort.status_code == 422, antwort.content
+        # Der COMMIT, mit dem die Zählung sichtbar wird
+        (frei_vorher, _), (frei_nachher, _) = next(b for b in beobachtet if b[0][1] == 0 and b[1][1] == 1)
+        assert not frei_vorher, "die Sperre hält bis zum Festschreiben der Zählung"
+        assert frei_nachher
+        assert von_aussen() == (True, 1)
+    finally:
+        andere.close()
 
 
 # =============================================================================
@@ -558,12 +736,14 @@ def test_formular_behaelt_eingaben_und_laesst_die_wahl_aufheben(welt: Welt) -> N
     assert OrganizationShare.objects.get().koalition_id == koalition.pk
 
 
-def test_nachfolge_wartet_nicht_auf_gerade_gesperrte_organisationen(
+def test_nachfolge_wartet_nicht_und_uebergeht_keine_gerade_gesperrte_aeltere(
     welt: Welt, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """
-    Ist die Zeile einer Organisation gerade gesperrt (hier nachgestellt: ``SKIP LOCKED`` liefert sie nicht), kommt sie
-    nach den bestätigt aktiven; ist sie die einzige, übernimmt sie trotzdem (die Koalition endet nie deshalb).
+    Befund 4815796794: Ist die Zeile einer dienstälteren Organisation gerade gesperrt (hier nachgestellt: ``SKIP LOCKED``
+    liefert sie nicht), übernimmt keine jüngere, sondern der Austritt endet mit einem wiederholbaren Konflikt (409) und
+    ändert nichts. Ohne die fremde Sperre übernimmt die dienstälteste aktive. Eine gerade gesperrte jüngere stört nicht.
+    Gewartet wird nie (``skip_locked``): Eine Löschung sperrt Organisation und Koalition in umgekehrter Reihenfolge.
     """
     from apps.tenants.models import Organization
 
@@ -573,13 +753,30 @@ def test_nachfolge_wartet_nicht_auf_gerade_gesperrte_organisationen(
     assert _ok(_einladen(welt, koalition, welt.c))
     assert _ok(_api(verwaltung_c, "work.coalition.accept", {"coalition": str(koalition.pk)}))
     original = Organization.objects.select_for_update
+    gerade_gesperrt: set[Any] = {welt.b.pk}
 
-    def ohne_b(**optionen: Any) -> Any:
+    def mit_fremder_sperre(**optionen: Any) -> Any:
         assert optionen.get("skip_locked") is True
-        return original(**optionen).exclude(pk=welt.b.pk)
+        return original(**optionen).exclude(pk__in=gerade_gesperrt)
 
-    monkeypatch.setattr(Organization.objects, "select_for_update", ohne_b)
-    # B ist länger dabei, aber gerade gesperrt: C (bestätigt aktiv) übernimmt
-    assert dienst.nachfolge(koalition, welt.a, sperren=True) == welt.c
-    # Nur B bleibt: B übernimmt
-    assert dienst.nachfolge(koalition, welt.a, entfallend=[welt.c.pk], sperren=True) == welt.b
+    monkeypatch.setattr(Organization.objects, "select_for_update", mit_fremder_sperre)
+    # B ist länger dabei als C, aber gerade gesperrt: nicht C vorziehen
+    with pytest.raises(dienst.NachfolgeUngeklaertError):
+        dienst.nachfolge(koalition, welt.a, sperren=True)
+    antwort = _api(welt.vorsitz_a, "work.coalition.leave", {"coalition": str(koalition.pk)})
+    assert antwort.status_code == 409, antwort.content
+    koalition.refresh_from_db()
+    assert koalition.organization_id == welt.a.pk
+    assert KoalitionMitglied.objects.filter(koalition=koalition, organization=welt.a).exists()
+    # Nur B bleibt und ist gerade gesperrt: ebenso
+    with pytest.raises(dienst.NachfolgeUngeklaertError):
+        dienst.nachfolge(koalition, welt.a, entfallend=[welt.c.pk], sperren=True)
+    # Die jüngere C ist gerade gesperrt, B bestätigt aktiv: B übernimmt
+    gerade_gesperrt.clear()
+    gerade_gesperrt.add(welt.c.pk)
+    assert dienst.nachfolge(koalition, welt.a, sperren=True) == welt.b
+    # Die Sperre ist vorbei: Der wiederholte Austritt gibt die Pflege an B
+    gerade_gesperrt.clear()
+    assert _ok(_api(welt.vorsitz_a, "work.coalition.leave", {"coalition": str(koalition.pk)}))
+    koalition.refresh_from_db()
+    assert koalition.organization_id == welt.b.pk

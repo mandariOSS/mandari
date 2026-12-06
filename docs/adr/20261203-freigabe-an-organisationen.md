@@ -97,9 +97,11 @@ ist.
   Mitteilungen über Kurznamen), an Organisationen, Personen und Koalitionen zusammen. Gezählt wird dauerhaft in der
   Datenbank (`Freigabezaehler`), nicht im Cache, den Valkey bei Speicherdruck verdrängt: Entziehen senkt den Zähler
   nicht, sonst ließe sich die Grenze mit Entziehen und erneutem Teilen umgehen, und auch ein abgelehnter Befehl zählt
-  (der Dispatcher schreibt den Zähler nach dem Zurückrollen, `hub.commands.bei_ablehnung`). Gleichzeitige Anfragen
-  mit demselben Zähler zählen nacheinander (Advisory-Sperre bis zum Ende der Transaktion); abgelaufene Zeilen löscht
-  jede Zählung nebenbei, nur solche, die gerade niemand sperrt (Nachtrag 06.12.2026, dritte Prüfung von #1807). Die Mitglieder von B, die Freigaben verwalten (siehe 6), werden benachrichtigt; die
+  (`hub.commands.auch_bei_ablehnung`: Der Dispatcher rollt nur bis hinter die Zählung zurück und schreibt sie in der
+  Transaktion des Befehls fest). Gleichzeitige Anfragen mit demselben Zähler zählen nacheinander: Die Advisory-Sperre
+  gilt bis zum Ende der Transaktion, und diese endet erst, wenn die Zählung festgeschrieben ist, auch bei Ablehnung
+  (Nachtrag 06.12.2026, vierte Prüfung von #1807); abgelaufene Zeilen löscht jede Zählung nebenbei, nur solche, die
+  gerade niemand sperrt (Nachtrag 06.12.2026, dritte Prüfung von #1807). Die Mitglieder von B, die Freigaben verwalten (siehe 6), werden benachrichtigt; die
   Mitteilung nennt Titel, Organisation und Stufe, nie den Inhalt.
 
 ### 6. Rechte und Auffindbarkeit (Nachtrag 03.12.2026, Entscheidung Sven)

@@ -39,10 +39,15 @@ enthält keine Fachregeln, nur Dispatcher, Quittung, Fehlerformat und Clients.
 ``Exposure`` ist ohne weiteren Code eine Operation der gemeinsamen Schnittstelle (``hub.api.befehle``). Die Module
 registrieren ihre Befehle dafür über einen eigenen Helfer, der Rechte und Mandant prüft (``apps.session.befehle``).
 
-**Nach einer Ablehnung** (``bei_ablehnung``): Was ein Handler schreibt, rollt mit einer Ablehnung zurück. Zähler gegen
-Ausforschen (etwa wie oft jemand nach einer Person gesucht hat) müssen aber gerade abgelehnte Befehle zählen. Ein Handler
-meldet solche Schritte mit ``bei_ablehnung``; scheitert der Befehl, laufen sie nach dem Zurückrollen in einer eigenen
-Transaktion. Ein festgeschriebener Befehl braucht sie nicht, sein Handler hat schon geschrieben.
+**Auch bei Ablehnung festschreiben** (``auch_bei_ablehnung``): Was ein Handler schreibt, rollt mit einer Ablehnung
+zurück. Zähler gegen Ausforschen (etwa wie oft jemand nach einer Person gesucht hat) müssen aber gerade abgelehnte Befehle
+zählen, und das, bevor ein gleichzeitiger Befehl zählt. Ein Handler schreibt sie deshalb in einem Block
+``with auch_bei_ablehnung():``. Scheitert der Befehl danach (Ablehnung oder unerwarteter Fehler), rollt der Dispatcher
+nur bis zum Ende des Blocks zurück und schreibt den Rest in der Transaktion des Befehls fest, ohne Quittung und mit
+freiem Idempotenzschlüssel (``apps.events.idempotency.FestschreibenOhneAntwort``); erst dann meldet er die Ablehnung.
+Sperren, die der Block genommen hat (``pg_advisory_xact_lock``), halten so bis zum Festschreiben. Deshalb steht der
+Block auf oberster Ebene der Transaktion (in keinem ``atomic``: Ein zurückgerollter Sicherungspunkt gäbe seine Sperren
+frei) und vor allem, was der Befehl sonst schreibt; sonst ``RuntimeError``. Lesen und Sperren davor sind erlaubt.
 
 **Protokoll ohne Inhalte:** Das Log nennt Name, Version, Mandant, Korrelation und Ergebnis. Scheitert
 ein Befehl unerwartet, kommen der Typ der Ausnahme (samt Ursachen und SQLSTATE) und die Aufrufstellen
@@ -55,8 +60,10 @@ from __future__ import annotations
 import logging
 import re
 import traceback
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from typing import Any, Final, TypeVar
 
 from django.core.exceptions import ImproperlyConfigured
@@ -64,7 +71,12 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.common.api.idempotency import KEY_MISSING, KEY_MISSING_KIND, valid_idempotency_key
-from apps.events.idempotency import IdempotencyConflictError, NestedTransactionError, run_once
+from apps.events.idempotency import (
+    FestschreibenOhneAntwort,
+    IdempotencyConflictError,
+    NestedTransactionError,
+    run_once,
+)
 from apps.events.publishing import event_context
 from hub.contracts import COMMAND, ContractViolationError, Registry, UnknownContractError, get_registry
 
@@ -97,29 +109,88 @@ _SQLSTATE = re.compile(r"[0-9A-Z]{5}")
 #: So viele Ursachen einer Ausnahme nennt das Log höchstens.
 _MAX_CAUSES: Final = 5
 
-#: Schritte für den Fall, dass der laufende Befehl scheitert (``bei_ablehnung``); ``None`` außerhalb eines Befehls
-_bei_ablehnung: ContextVar[list[Callable[[], Any]] | None] = ContextVar("hub_commands_bei_ablehnung", default=None)
+#: Erstes Wort von Anweisungen, die nichts schreiben (``auch_bei_ablehnung``): Lesen, auch mit Sperre (``SELECT …
+#: FOR UPDATE``, ``pg_advisory_xact_lock``), und die Sicherungspunkte der Transaktion. Alles andere gilt als Schreiben.
+_LESEND: Final = frozenset({"SELECT", "SAVEPOINT", "RELEASE", "ROLLBACK", "SET", "SHOW"})
+VOR_DEM_BLOCK: Final = "auch_bei_ablehnung: Der Befehl hat vor dem Block schon geschrieben"
+NICHT_OBEN: Final = "auch_bei_ablehnung: nur auf oberster Ebene der Transaktion des Befehls, nicht in atomic()"
 
 
-def bei_ablehnung(schritt: Callable[[], Any]) -> None:
-    """
-    ``schritt`` ausführen, falls der laufende Befehl scheitert: nach dem Zurückrollen seiner Transaktion, in einer
-    eigenen (siehe Moduldokumentation). Für Zähler, die auch abgelehnte Befehle zählen müssen. Außerhalb eines Befehls
-    (etwa ein Dienst, den ein Test direkt aufruft) geschieht nichts.
-    """
-    schritte = _bei_ablehnung.get()
-    if schritte is not None:
-        schritte.append(schritt)
+def _schreibt(sql: Any) -> bool:
+    worte = str(sql).lstrip(" \t\r\n(").split(None, 1)
+    return bool(worte) and worte[0].upper() not in _LESEND
 
 
-def _nach_ablehnung(schritte: list[Callable[[], Any]]) -> None:
-    """Die Schritte eines gescheiterten Befehls je in eigener Transaktion; ein Fehler darin bleibt im Log."""
-    for schritt in schritte:
+@dataclass
+class _Festhalten:
+    """Zustand des laufenden Befehls für ``auch_bei_ablehnung``."""
+
+    #: Sicherungspunkt am Ende des letzten Blocks und so viele ``on_commit``-Rückrufe gab es da
+    sicherungspunkt: str | None = None
+    rueckrufe: int = 0
+    im_block: bool = False
+    #: Hat der Befehl außerhalb eines Blocks geschrieben (seit Beginn des Handlers)?
+    geschrieben: bool = False
+
+    def beobachten(self, execute: Callable[..., Any], sql: Any, params: Any, many: bool, context: Any) -> Any:
+        """``execute_wrapper`` der Verbindung: merkt sich, ob außerhalb eines Blocks geschrieben wurde."""
+        if not self.im_block and not self.geschrieben and _schreibt(sql):
+            self.geschrieben = True
+        return execute(sql, params, many, context)
+
+    def zuruecksetzen(self) -> bool:
+        """
+        Bis zum Ende des letzten Blocks zurückrollen: Was danach geschrieben, gesperrt oder für ``on_commit`` vorgemerkt
+        wurde, entfällt; der Block und alles davor (Sperren eingeschlossen) bleibt. ``False``, wenn das nicht geht
+        (dann rollt der Befehl wie sonst ganz zurück).
+        """
+        verbindung = transaction.get_connection()
+        if self.sicherungspunkt is None or verbindung.closed_in_transaction or verbindung.connection is None:
+            return False
+        # Wie Django beim Verlassen eines atomic-Blocks: Der Stand am Sicherungspunkt ist in Ordnung, auch wenn danach
+        # etwas die Transaktion verdorben hat (sonst ließe Django keine Anweisung mehr zu)
+        transaction.set_rollback(False)
         try:
-            with transaction.atomic():
-                schritt()
+            transaction.savepoint_rollback(self.sicherungspunkt)
         except Exception as exc:
-            logger.error("Schritt nach einem abgelehnten Befehl gescheitert: %s\n%s", error_types(exc), call_sites(exc))
+            transaction.set_rollback(True)
+            logger.error(
+                "Zurückrollen bis zum festgehaltenen Stand gescheitert: %s\n%s", error_types(exc), call_sites(exc)
+            )
+            return False
+        # Djangos Sicherungspunkte kennen diesen nicht: Rückrufe danach gehören zu dem, was zurückgerollt ist
+        del verbindung.run_on_commit[self.rueckrufe :]
+        return True
+
+
+#: Zustand des laufenden Befehls (``auch_bei_ablehnung``); ``None`` außerhalb eines Befehls
+_festhalten: ContextVar[_Festhalten | None] = ContextVar("hub_commands_festhalten", default=None)
+
+
+@contextmanager
+def auch_bei_ablehnung() -> Iterator[None]:
+    """
+    Was der laufende Befehl in diesem Block schreibt, bleibt, auch wenn er danach scheitert (siehe Moduldokumentation).
+    Nur auf oberster Ebene seiner Transaktion und bevor er sonst etwas geschrieben hat, sonst ``RuntimeError``. Wirft der
+    Block selbst, gilt er nicht. Außerhalb eines Befehls (etwa ein Dienst, den ein Test direkt aufruft) ein Block ohne
+    Wirkung.
+    """
+    zustand = _festhalten.get()
+    if zustand is None or zustand.im_block:
+        yield
+        return
+    verbindung = transaction.get_connection()
+    if not (verbindung.in_atomic_block and verbindung.atomic_blocks and verbindung.atomic_blocks[-1].durable):
+        raise RuntimeError(NICHT_OBEN)
+    if zustand.geschrieben:
+        raise RuntimeError(VOR_DEM_BLOCK)
+    zustand.im_block = True
+    try:
+        yield
+    finally:
+        zustand.im_block = False
+    zustand.sicherungspunkt = transaction.savepoint_create()
+    zustand.rueckrufe = len(verbindung.run_on_commit)
 
 
 def checked_content_hash(body: Mapping[str, Any]) -> str:
@@ -281,9 +352,23 @@ class Dispatcher:
         received_at = timezone.now()
 
         def execute() -> dict[str, Any]:
-            # Ereignisse, die der Handler veröffentlicht, tragen Korrelation und Auslöser des Befehls.
-            with event_context(correlation_id=command.correlation_id, actor_ref=command.actor_ref):
-                result = handler(command)
+            zustand = _Festhalten()
+            token = _festhalten.set(zustand)
+            try:
+                # Ereignisse, die der Handler veröffentlicht, tragen Korrelation und Auslöser des Befehls.
+                with (
+                    transaction.get_connection().execute_wrapper(zustand.beobachten),
+                    event_context(correlation_id=command.correlation_id, actor_ref=command.actor_ref),
+                ):
+                    result = handler(command)
+            except Exception as exc:
+                # Gescheitert nach einem Block ``auch_bei_ablehnung``: bis zu seinem Ende zurückrollen, den Rest
+                # festschreiben (``run_once``), dann erst die Ausnahme
+                if not zustand.zuruecksetzen():
+                    raise
+                raise FestschreibenOhneAntwort(exc) from None
+            finally:
+                _festhalten.reset(token)
             if not isinstance(result, HandlerResult):
                 raise TypeError("Handler müssen ein HandlerResult liefern")
             return Receipt(
@@ -296,21 +381,10 @@ class Dispatcher:
                 data=result.data,
             ).to_dict()
 
-        schritte: list[Callable[[], Any]] = []
-        token = _bei_ablehnung.set(schritte)
-        abgelehnt = False
         try:
             stored, replayed = run_once(scope(command), command.idempotency_key, request_hash, execute, label=name)
         except IdempotencyConflictError:
             raise CommandError.of(422, "idempotenzschluessel-wiederverwendet", KEY_REUSED) from None
-        except BaseException:
-            abgelehnt = True
-            raise
-        finally:
-            _bei_ablehnung.reset(token)
-            if abgelehnt:
-                # Die Transaktion ist zurückgerollt: jetzt die Schritte für diesen Fall (``bei_ablehnung``)
-                _nach_ablehnung(schritte)
         return Receipt.from_dict(stored), replayed
 
     def _log(self, command: Command, outcome: str, **extra: Any) -> None:

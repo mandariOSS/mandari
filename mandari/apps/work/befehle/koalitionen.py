@@ -56,6 +56,10 @@ INZWISCHEN_BEIGETRETEN: Final = (
     "Ihre Organisation ist der Koalition inzwischen beigetreten; die Einladung ist angenommen. Wenn Sie nicht dabei "
     "sein möchten, treten Sie aus."
 )
+NACHFOLGE_UNGEKLAERT: Final = (
+    "Gerade ändert sich etwas an einer anderen Organisation dieser Koalition. Bitte versuchen Sie es in einem Moment "
+    "erneut."
+)
 NOCH_NICHT_BEIGETRETEN: Final = (
     "Ihre Organisation ist der Koalition nicht beigetreten, sondern eingeladen. Sie können die Einladung ablehnen."
 )
@@ -274,7 +278,9 @@ def austreten(kontext: Kontext) -> HandlerResult:
     inzwischen jemand angenommen hat (``work.coalition.accept`` sperrt dieselbe Zeile).
 
     Sperren: Koalition, Mitgliedschaft, eigene Freigaben an die Koalition, bei der Pflege die Organisationen der übrigen
-    Mitglieder (``dienst.nachfolge`` liest ihren Status unter der Sperre), zuletzt die Kettenköpfe.
+    Mitglieder (``dienst.nachfolge`` liest ihren Status unter der Sperre), zuletzt die Kettenköpfe. Sperrt gerade
+    jemand die Organisation eines Mitglieds, das vor der Nachfolge an der Reihe wäre, endet der Austritt mit 409
+    (``NACHFOLGE_UNGEKLAERT``, wiederholbar) statt die Pflege am vorgesehenen Mitglied vorbei zu übergeben.
     """
     koalition = (
         Koalition.objects.select_for_update(of=("self",))
@@ -306,7 +312,10 @@ def austreten(kontext: Kontext) -> HandlerResult:
         else []
     )
     pflegt = koalition.organization_id == kontext.organization.pk
-    nachfolge = dienst.nachfolge(koalition, kontext.organization, sperren=True) if pflegt else None
+    try:
+        nachfolge = dienst.nachfolge(koalition, kontext.organization, sperren=True) if pflegt else None
+    except dienst.NachfolgeUngeklaertError:
+        raise CommandError.of(409, "konflikt", NACHFOLGE_UNGEKLAERT) from None
     _koepfe_sperren(kontext, koalition)
     beendet = 0
     for freigabe in freigaben:

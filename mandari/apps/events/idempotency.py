@@ -15,6 +15,12 @@ Scheitert die Arbeit, rollt die Transaktion samt Schlüssel zurück; eine Wieder
 aus. Zwei gleichzeitige Anfragen mit demselben Schlüssel laufen nicht doppelt: Unter PostgreSQL wartet
 die zweite am eindeutigen Index, bis die erste festgeschrieben ist, und erhält dann deren Antwort.
 
+**Scheitern mit Festschreiben** (``FestschreibenOhneAntwort``): Soll etwas, das die Arbeit vor dem Scheitern
+geschrieben hat, trotzdem bleiben (der Zähler einer Drossel, ``hub.commands.auch_bei_ablehnung``), rollt die Arbeit
+selbst zurück, was nicht bleiben soll, und wirft ``FestschreibenOhneAntwort``. ``run_once`` gibt dann den Schlüssel
+frei, schreibt den Rest fest und wirft erst danach die eigentliche Ausnahme. Eine Antwort gibt es nicht; eine
+Wiederholung mit demselben Schlüssel führt die Arbeit erneut aus, wie nach einem Zurückrollen.
+
 **Eigene Transaktion:** ``run_once`` öffnet die äußerste Transaktion selbst (``durable``). Wer eine
 Antwort erhält, kann sich darauf verlassen, dass Arbeit und Schlüssel festgeschrieben sind, genau
 wie bei einer Antwort über HTTP. Ein Aufruf in einer offenen Transaktion des Aufrufers ergibt
@@ -61,6 +67,18 @@ class NestedTransactionError(RuntimeError):
     """``run_once`` wurde in einer offenen Transaktion aufgerufen (Programmierfehler des Aufrufers)."""
 
 
+class FestschreibenOhneAntwort(Exception):  # noqa: N818 – kein Fehler, sondern ein Auftrag an ``run_once``
+    """
+    Aus ``work``: Die Arbeit ist gescheitert (``ausnahme``), aber was jetzt noch in der Transaktion steht, soll bleiben
+    (siehe Moduldokumentation). ``run_once`` schreibt es ohne Antwort und ohne Schlüssel fest und wirft dann
+    ``ausnahme``.
+    """
+
+    def __init__(self, ausnahme: Exception) -> None:
+        super().__init__(type(ausnahme).__qualname__)
+        self.ausnahme = ausnahme
+
+
 def run_once(
     scope: str,
     key: str,
@@ -72,6 +90,7 @@ def run_once(
     """Führt ``work`` höchstens einmal je ``(scope, key)`` aus; liefert (Antwort, Wiederholung)."""
     if not key or len(key) > MAX_KEY_LENGTH:
         raise ValueError("Idempotenzschlüssel fehlt oder ist zu lang")
+    gescheitert: Exception
     with ExitStack() as stack:
         try:
             # durable: Beim Verlassen ist festgeschrieben (in Tests: Sicherungspunkt der Testtransaktion).
@@ -90,10 +109,18 @@ def run_once(
             if existing.request_hash != request_hash:
                 raise IdempotencyConflictError(label or "Idempotenzschlüssel") from None
             return dict(existing.response), True
-        response = work()
-        record.response = response
-        record.save(update_fields=["response"])
-        return response, False
+        try:
+            response = work()
+        except FestschreibenOhneAntwort as auftrag:
+            # Ohne Antwort: Der Schlüssel bleibt frei, eine Wiederholung führt die Arbeit erneut aus
+            record.delete()
+            gescheitert = auftrag.ausnahme
+        else:
+            record.response = response
+            record.save(update_fields=["response"])
+            return response, False
+    # Erst festgeschrieben (Ende des Blocks), dann die Ausnahme der Arbeit
+    raise gescheitert
 
 
 def purge(before: datetime) -> int:

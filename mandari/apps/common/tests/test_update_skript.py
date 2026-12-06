@@ -51,10 +51,25 @@ case "$1" in
         "ghcr.io/mandarioss/mandari:${IMAGE_TAG:-latest}"
     fi
     if [ "$2" = pull ] && [ -n "${FAKE_PULL_SCHEITERT:-}" ]; then exit 1; fi
+    # Rückfallprüfung wie in test_deploy_skript.py
+    if [ "$2" = run ] && [[ "$*" == *"manage.py rueckfall_pruefen"* ]]; then
+      echo "mit-image ${IMAGE_TAG:-} rueckfall_pruefen" >> "$DOCKER_LOG"
+      if [ -n "${FAKE_RUECKFALL:-}" ]; then printf '%b\\n' "$FAKE_RUECKFALL"; exit "${FAKE_RUECKFALL_EXIT:-3}"; fi
+    fi
+    if [ "$2" = run ] && [[ "$*" == *"manage.py showmigrations"* ]]; then
+      echo "mit-image ${IMAGE_TAG:-} showmigrations" >> "$DOCKER_LOG"
+      if [ -n "${FAKE_ZIEL_MIGRATIONEN:-}" ]; then printf '%b\\n' "$FAKE_ZIEL_MIGRATIONEN"; fi
+    fi
+    if [ "$2" = run ] && [[ "$*" == *"UNBEKANNTE_MIGRATIONEN"* ]]; then
+      echo "mit-image ${IMAGE_TAG:-} unbekannte-migrationen" >> "$DOCKER_LOG"
+      if [ -n "${FAKE_UNBEKANNTE:-}" ]; then echo "UNBEKANNTE_MIGRATIONEN $FAKE_UNBEKANNTE"; fi
+    fi
     ;;
   exec)
     # FAKE_DOCTOR_FEHLER: manage.py doctor meldet Fehler (Exit 1)
     case "$*" in *"manage.py doctor"*) if [ -n "${FAKE_DOCTOR_FEHLER:-}" ]; then echo "FEHLER  Mailversand" ; exit 1; fi ;; esac
+    # FAKE_PRUEFUNG: Die Anwendungsprüfung (verify_deploy.py) scheitert
+    case "$*" in *"verify_deploy.py"*) if [ -n "${FAKE_PRUEFUNG:-}" ]; then exit 1; fi ;; esac
     ;;
   rm)
     # FAKE_RM_FEHLT: Den Container gibt es nicht (wie Docker: Fehler)
@@ -92,9 +107,19 @@ def _lauf(
     return lauf.rc, lauf.aufrufe
 
 
-def _lauf_voll(tmp_path: Path, *, env_zusatz: dict[str, str] | None = None, args: tuple[str, ...] = ()) -> Lauf:
+def _lauf_voll(
+    tmp_path: Path,
+    *,
+    env_zusatz: dict[str, str] | None = None,
+    args: tuple[str, ...] = (),
+    anwendungspruefung: bool = False,
+) -> Lauf:
     arbeit = tmp_path / "mandari"
     arbeit.mkdir()
+    if anwendungspruefung:
+        # update.sh prüft die Anwendung nur, wenn deploy/scripts/verify_deploy.py daneben liegt
+        (arbeit / "deploy" / "scripts").mkdir(parents=True)
+        (arbeit / "deploy" / "scripts" / "verify_deploy.py").write_text("# Platzhalter\n", encoding="utf-8")
     # LF erzwingen (Checkout unter Windows kann CRLF liefern)
     (arbeit / "update.sh").write_bytes(SKRIPT.read_bytes().replace(b"\r\n", b"\n"))
     (arbeit / ".env").write_text("IMAGE_TAG=v1.0.0\nDOMAIN=localhost\n", encoding="utf-8")
@@ -107,7 +132,12 @@ def _lauf_voll(tmp_path: Path, *, env_zusatz: dict[str, str] | None = None, args
     log = tmp_path / "docker.log"
     log.touch()
 
-    env = {k: v for k, v in os.environ.items() if k not in {"WORKER_SERVICES", "COMPOSE_PROJECT_NAME", "IMAGE_TAG"}}
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in {"WORKER_SERVICES", "COMPOSE_PROJECT_NAME", "IMAGE_TAG", "RUECKFALL_TROTZDEM"}
+        and not k.startswith("FAKE_")
+    }
     env.update({"PATH": f"{bin_dir}{os.pathsep}{env['PATH']}", "DOCKER_LOG": str(log), **(env_zusatz or {})})
     assert BASH is not None
     ergebnis = subprocess.run(  # noqa: S603 — fester Aufruf im Test
@@ -421,3 +451,88 @@ def test_doctor_am_ende_ein_fehler_kippt_das_update_nicht(tmp_path: Path, doctor
     assert "--env-datei -" in lauf.aufrufe[doctor] and lauf.aufrufe[doctor].startswith("exec -i ")
     assert doctor > _index(lauf.aufrufe, "migrate --noinput")
     assert ("doctor meldet Fehler" in lauf.ausgabe) is doctor_fehler
+
+
+# --- Rückfall gesperrt, wenn das Ziel vorhandene Daten falsch läse (Befund 4815796786 in #1807) --------------------
+
+BRAUCHT = "BRAUCHT work 0120_freigabe_personen_koalitionen\\n  3× persönliche Freigabe(n)"
+KENNT = "work\\n [X] 0120_freigabe_personen_koalitionen"
+
+
+def _gestartet(aufrufe: list[str]) -> list[int]:
+    return [i for i, z in enumerate(aufrufe) if z.endswith("compose up -d --no-deps mandari")]
+
+
+def _angehalten(aufrufe: list[str]) -> list[int]:
+    return [i for i, z in enumerate(aufrufe) if z.endswith("compose stop mandari")]
+
+
+@pytest.mark.parametrize("ausloeser", ["FAKE_UNHEALTHY", "FAKE_PRUEFUNG"])
+def test_kein_automatischer_rueckfall_auf_ein_image_das_daten_falsch_liest(tmp_path: Path, ausloeser: str) -> None:
+    """
+    Persönliche Freigaben (#582): Das vorherige Image startet nicht, die neue Version bleibt, Abbruch mit Fehler –
+    ob mandari nach dem Tausch ungesund ist oder die Anwendungsprüfung scheitert. Geprüft wird bei angehaltener
+    Anwendung (während der Prüfung entsteht nichts Neues); danach startet sie wieder mit der neuen Version.
+    """
+    lauf = _lauf_voll(tmp_path, env_zusatz={ausloeser: "1", "FAKE_RUECKFALL": BRAUCHT}, anwendungspruefung=True)
+
+    assert lauf.rc != 0
+    assert "IMAGE_TAG=v1.1.0" in lauf.env, "die neue Version bleibt"
+    assert "gesperrt" in lauf.ausgabe
+    pruefung = _index(lauf.aufrufe, "mit-image v1.1.0 rueckfall_pruefen")
+    assert _angehalten(lauf.aufrufe)[0] < pruefung < _index(lauf.aufrufe, "mit-image v1.0.0 showmigrations")
+    assert len(_gestartet(lauf.aufrufe)) == 2, "Tausch auf die neue Version, nach der Prüfung wieder gestartet"
+    assert _gestartet(lauf.aufrufe)[-1] > pruefung
+
+
+def test_automatischer_rueckfall_wenn_das_vorherige_image_die_migration_kennt(tmp_path: Path) -> None:
+    lauf = _lauf_voll(
+        tmp_path, env_zusatz={"FAKE_UNHEALTHY": "1", "FAKE_RUECKFALL": BRAUCHT, "FAKE_ZIEL_MIGRATIONEN": KENNT}
+    )
+
+    assert lauf.rc != 0
+    assert "IMAGE_TAG=v1.0.0" in lauf.env
+    assert len(_gestartet(lauf.aufrufe)) == 2
+    assert _angehalten(lauf.aufrufe)[0] < _index(lauf.aufrufe, "mit-image v1.0.0 showmigrations")
+    assert _index(lauf.aufrufe, "mit-image v1.0.0 showmigrations") < _gestartet(lauf.aufrufe)[-1]
+
+
+@pytest.mark.parametrize(
+    ("ausgabe_pruefung", "exit_pruefung", "unbekannte", "erlaubt"),
+    [
+        ("Unknown command: 'rueckfall_pruefen'", "1", "", True),
+        ("django.db.utils.OperationalError: connection refused", "1", "0", True),
+        ("django.db.utils.OperationalError: connection refused", "1", "2", False),
+        ("django.db.utils.OperationalError: connection refused", "1", "", False),
+        ("irgendetwas", "3", "0", False),
+    ],
+)
+def test_rueckfallpruefung_ohne_ergebnis(
+    tmp_path: Path, ausgabe_pruefung: str, exit_pruefung: str, unbekannte: str, erlaubt: bool
+) -> None:
+    """Wie in ``test_deploy_skript.py``: nicht prüfbar nur, wenn das Ziel jede eingespielte Migration kennt."""
+    zusatz = {"FAKE_UNHEALTHY": "1", "FAKE_RUECKFALL": ausgabe_pruefung, "FAKE_RUECKFALL_EXIT": exit_pruefung}
+    if unbekannte:
+        zusatz["FAKE_UNBEKANNTE"] = unbekannte
+    lauf = _lauf_voll(tmp_path, env_zusatz=zusatz)
+
+    assert lauf.rc != 0
+    assert ("IMAGE_TAG=v1.0.0" if erlaubt else "IMAGE_TAG=v1.1.0") in lauf.env, lauf.ausgabe
+
+
+def test_manueller_rueckfall_gesperrt_mit_bewusster_uebersteuerung(tmp_path: Path) -> None:
+    lauf = _lauf_voll(tmp_path, args=("--rollback",), env_zusatz={"FAKE_RUECKFALL": BRAUCHT})
+    assert lauf.rc != 0
+    assert "IMAGE_TAG=v1.0.0" in lauf.env, "bleibt"
+    assert "RUECKFALL_TROTZDEM=1" in lauf.ausgabe
+    pruefung = _index(lauf.aufrufe, "mit-image v1.0.0 rueckfall_pruefen")
+    assert _angehalten(lauf.aufrufe)[0] < pruefung < _index(lauf.aufrufe, "mit-image v0.9.0 showmigrations")
+    assert _gestartet(lauf.aufrufe) and _gestartet(lauf.aufrufe)[-1] > pruefung, "läuft wieder"
+
+    (tmp_path / "trotzdem").mkdir()
+    lauf = _lauf_voll(
+        tmp_path / "trotzdem", args=("--rollback",), env_zusatz={"FAKE_RUECKFALL": BRAUCHT, "RUECKFALL_TROTZDEM": "1"}
+    )
+    assert lauf.rc == 0, lauf.ausgabe
+    assert "IMAGE_TAG=v0.9.0" in lauf.env
+    assert not any("rueckfall_pruefen" in z for z in lauf.aufrufe)

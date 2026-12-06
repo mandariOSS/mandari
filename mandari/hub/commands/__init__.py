@@ -29,7 +29,7 @@ Das Paket enthält keine Fachregeln; die liegen beim Eigentümer (z. B. ``apps/s
 
 from .canonical import canonical_json, content_hash
 from .clients import CommandClient, HttpClient, InProcessClient
-from .dispatcher import Dispatcher, bei_ablehnung, command_handler, dispatch, get_dispatcher
+from .dispatcher import Dispatcher, auch_bei_ablehnung, command_handler, dispatch, get_dispatcher
 from .exposure import Exposure, TenantArea, register_tenant_area, tenant_area, tenant_areas
 from .http import Principal, command_urlpatterns
 from .oberflaeche import Ergebnis, ausfuehren
@@ -50,8 +50,8 @@ __all__ = [
     "Problem",
     "Receipt",
     "TenantArea",
+    "auch_bei_ablehnung",
     "ausfuehren",
-    "bei_ablehnung",
     "canonical_json",
     "command_handler",
     "command_urlpatterns",

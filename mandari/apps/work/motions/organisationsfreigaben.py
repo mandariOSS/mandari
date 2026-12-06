@@ -47,8 +47,9 @@ Prüfprotokoll
 Drosseln
     Neue Freigaben (``NEUE_JE_TAG``), Gründungen und Einladungen (``EINLADUNGEN_JE_TAG``) und Suchen nach Personen
     (``PERSONENSUCHEN_JE_STUNDE``) zählt ``gedrosselt`` dauerhaft in der Datenbank (``Freigabezaehler``), nicht im
-    verdrängbaren Cache; Entziehen oder Austreten senken nichts, und abgelehnte Befehle zählen mit
-    (``hub.commands.bei_ablehnung``).
+    verdrängbaren Cache; Entziehen oder Austreten senken nichts, und abgelehnte Befehle zählen mit: Die Zählung steht
+    in einem Block ``hub.commands.auch_bei_ablehnung`` und ist festgeschrieben, bevor ihre Sperre endet, auch wenn der
+    Befehl danach scheitert. Deshalb zählen die Befehle, bevor sie etwas schreiben.
 """
 
 from __future__ import annotations
@@ -63,7 +64,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.common.feldverschluesselung import pks_wo
-from hub.commands import bei_ablehnung
+from hub.commands import auch_bei_ablehnung
 
 from .models import Freigabezaehler, Koalition, KoalitionMitglied, Motion, OrganizationShare
 
@@ -143,16 +144,23 @@ def _nacheinander(art: str, schluessel: Any) -> None:
     """
     Zählen und Prüfen je Art und Schlüssel nacheinander, bis die Transaktion endet (``pg_advisory_xact_lock``): Sonst
     sähen gleichzeitige Anfragen (etwa Suchen über mehrere Dokumente) dieselbe Zahl und kämen alle unter der Grenze
-    durch. Die Sperre nimmt nur ``gedrosselt``, je Art immer an derselben Stelle der Befehle (Suchen und Einladungen
-    vor den Kettenköpfen, neue Freigaben danach). Nur PostgreSQL; SQLite (Tests) läuft nicht nebenläufig.
+    durch. Die Sperre nimmt nur ``gedrosselt``, auf oberster Ebene der Transaktion des Befehls und vor den Kettenköpfen
+    (bei einer persönlichen Freigabe erst die Suche, dann die neue Freigabe). Sie endet erst, wenn die Zählung
+    festgeschrieben ist, auch nach einer Ablehnung (``auch_bei_ablehnung``); ein Sicherungspunkt, in dem sie genommen
+    wäre, gäbe sie beim Zurückrollen frei. Nur PostgreSQL; SQLite (Tests) läuft nicht nebenläufig.
     """
     from django.db import connection
 
     if connection.vendor != "postgresql":
         return
-    kennung = hashlib.blake2b(f"work.freigabezaehler:{art}:{schluessel}".encode(), digest_size=8).digest()
     with connection.cursor() as cursor:
-        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [int.from_bytes(kennung, "big", signed=True)])
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [_sperrkennung(art, schluessel)])
+
+
+def _sperrkennung(art: str, schluessel: Any) -> int:
+    """Schlüssel der Advisory-Sperre von ``_nacheinander`` (64 Bit mit Vorzeichen wie ``bigint``)."""
+    kennung = hashlib.blake2b(f"work.freigabezaehler:{art}:{schluessel}".encode(), digest_size=8).digest()
+    return int.from_bytes(kennung, "big", signed=True)
 
 
 def _alte_vergessen(jetzt: dt.datetime) -> None:
@@ -176,19 +184,20 @@ def gedrosselt(art: str, schluessel: Any, hoechstens: int) -> bool:
     gezählt sind (dann unterbleibt der Vorgang).
 
     Gezählt wird in der Transaktion des Befehls, bevor er etwas tut: Lässt sich der Zähler nicht schreiben, scheitert
-    der Befehl, eine Suche findet nicht statt. Scheitert der Befehl später und rollt zurück, zählt ``bei_ablehnung``
-    den Vorgang danach noch einmal, sonst zählten gerade abgelehnte Suchen nicht (die verraten, ob eine Adresse
-    Mitglied ist). Gleichzeitige Vorgänge derselben Art und desselben Schlüssels zählen nacheinander
-    (``_nacheinander``); alte Zeilen fallen nebenbei weg (``_alte_vergessen``).
+    der Befehl, eine Suche findet nicht statt. Scheitert der Befehl später, bleibt die Zählung trotzdem, sonst zählten
+    gerade abgelehnte Suchen nicht (die verraten, ob eine Adresse Mitglied ist): Sie steht in einem Block
+    ``auch_bei_ablehnung``, und der Dispatcher schreibt sie in derselben Transaktion fest, bevor die Sperre endet. Ein
+    gleichzeitiger Vorgang derselben Art und desselben Schlüssels wartet so auf die Sperre und zählt den abgelehnten mit
+    (``_nacheinander``). Alte Zeilen fallen nebenbei weg (``_alte_vergessen``).
     """
-    _nacheinander(art, schluessel)
-    jetzt = timezone.now()
-    _alte_vergessen(jetzt)
-    if _gezaehlt(art, schluessel, jetzt) >= hoechstens:
-        return True
-    Freigabezaehler.objects.create(art=art, schluessel=schluessel, gezaehlt_am=jetzt)
-    bei_ablehnung(lambda: Freigabezaehler.objects.create(art=art, schluessel=schluessel, gezaehlt_am=jetzt))
-    return False
+    with auch_bei_ablehnung():
+        _nacheinander(art, schluessel)
+        jetzt = timezone.now()
+        _alte_vergessen(jetzt)
+        if _gezaehlt(art, schluessel, jetzt) >= hoechstens:
+            return True
+        Freigabezaehler.objects.create(art=art, schluessel=schluessel, gezaehlt_am=jetzt)
+        return False
 
 
 def zu_viele_neue(organization: Any) -> bool:
@@ -395,6 +404,13 @@ def zu_viele_einladungen(organization: Any) -> bool:
     return gedrosselt(Freigabezaehler.EINLADUNG, organization.pk, EINLADUNGEN_JE_TAG)
 
 
+class NachfolgeUngeklaertError(Exception):
+    """
+    Die Nachfolge in der Pflege einer Koalition lässt sich gerade nicht sicher bestimmen (``nachfolge``): Eine
+    dienstältere Organisation ist in diesem Moment gesperrt. Wiederholbar (409).
+    """
+
+
 def nachfolge(koalition: Koalition, ausser: Any, *, entfallend: Iterable[Any] = (), sperren: bool = False) -> Any:
     """
     Organisation, die die Pflege einer Koalition übernimmt, wenn ``ausser`` geht (ADR 2026-12-03, Abschnitt 8): unter
@@ -404,12 +420,13 @@ def nachfolge(koalition: Koalition, ausser: Any, *, entfallend: Iterable[Any] = 
 
     Mit ``sperren`` (Austritt) zählt der Status unter einer Sperre der Organisationszeilen: Eine Sperrung, die danach
     beginnt, wartet auf den Austritt; die Pflege geht nie an eine Organisation, die schon gesperrt ist, während eine
-    aktive bleibt. Ist eine Zeile gerade gesperrt (die Organisation wird in diesem Moment gesperrt oder gelöscht), wartet
-    der Austritt nicht (``SKIP LOCKED``): Eine Löschung sperrt erst die Organisation und dann die Koalition, der Austritt
-    umgekehrt, Warten verklemmte beide. Solche Organisationen kommen nach allen, deren aktiven Status die Sperre bestätigt
-    hat, und vor denen, die sie als gesperrt zeigt (ihr Status ist der zuletzt festgeschriebene). ``FOR NO KEY UPDATE``
-    lässt Einträge mit Fremdschlüssel auf die Organisation weiterlaufen. Der Aufrufer sperrt vorher die Koalition und
-    danach erst die Kettenköpfe.
+    aktive bleibt. Ist eine Zeile gerade gesperrt (die Organisation wird in diesem Moment gesperrt, gelöscht oder
+    geändert), wartet der Austritt nicht (``SKIP LOCKED``): Eine Löschung sperrt erst die Organisation und dann die
+    Koalition, der Austritt umgekehrt, Warten verklemmte beide. Kommt eine solche Organisation in der Reihenfolge vor
+    der ersten, deren aktiven Status die Sperre bestätigt hat, könnte gerade sie die Nachfolgerin sein: Dann übernimmt
+    keine jüngere, sondern ``NachfolgeUngeklaertError`` (wiederholbar, der Austritt rollt zurück und gibt die Koalition
+    frei). ``FOR NO KEY UPDATE`` lässt Einträge mit Fremdschlüssel auf die Organisation weiterlaufen. Der Aufrufer
+    sperrt vorher die Koalition und danach erst die Kettenköpfe.
     """
     from apps.tenants.models import Organization
 
@@ -421,23 +438,22 @@ def nachfolge(koalition: Koalition, ausser: Any, *, entfallend: Iterable[Any] = 
     )
     if not mitglieder:
         return None
-    gesperrt: dict[Any, bool] = {}
-    if sperren:
-        gesperrt = dict(
-            Organization.objects.select_for_update(no_key=True, skip_locked=True)
-            .filter(pk__in=[m.organization_id for m in mitglieder])
-            .order_by("slug")
-            .values_list("pk", "is_active")
-        )
-
-    def rang(mitglied: KoalitionMitglied) -> int:
-        if mitglied.organization_id in gesperrt:
-            return 0 if gesperrt[mitglied.organization_id] else 2
-        # Ohne Sperre gelesen (``sperren`` aus oder Zeile gerade gesperrt): nach den bestätigten aktiven
-        return (1 if sperren else 0) if mitglied.organization.is_active else (3 if sperren else 2)
-
-    # ``min`` nimmt bei gleichem Rang das erste, also das dienstälteste Mitglied
-    return min(mitglieder, key=rang).organization
+    if not sperren:
+        return next((m.organization for m in mitglieder if m.organization.is_active), mitglieder[0].organization)
+    aktiv = dict(
+        Organization.objects.select_for_update(no_key=True, skip_locked=True)
+        .filter(pk__in=[m.organization_id for m in mitglieder])
+        .order_by("slug")
+        .values_list("pk", "is_active")
+    )
+    # Dienstälteste zuerst: Die erste bestätigt aktive übernimmt, eine gerade gesperrte davor lässt sich nicht übergehen
+    for mitglied in mitglieder:
+        if mitglied.organization_id not in aktiv:
+            raise NachfolgeUngeklaertError
+        if aktiv[mitglied.organization_id]:
+            return mitglied.organization
+    # Keine aktive: die dienstälteste (alle unter der Sperre als gesperrt bestätigt)
+    return mitglieder[0].organization
 
 
 def pflege_uebergeben(koalition: Koalition, organisation: Any) -> None:

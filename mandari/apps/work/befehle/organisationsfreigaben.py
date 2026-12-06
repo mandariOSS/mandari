@@ -287,6 +287,11 @@ def anlegen(kontext: Kontext) -> HandlerResult:
                 bestehend = bestehend.filter(recipient=empfaenger, person=person, koalition__isnull=True)
             freigabe = bestehend.first()
 
+    # Eine neue Freigabe zählt, bevor der Befehl etwas schreibt und vor den Kettenköpfen: Die Zählung bleibt auch, wenn
+    # er danach scheitert (``dienst.gedrosselt``)
+    if freigabe is None and dienst.neue_gedrosselt(kontext.organization):
+        raise CommandError.rule(ZU_VIELE)
+
     # Vor dem ersten Eintrag: die Kettenköpfe aller beteiligten Protokolle in fester Reihenfolge (gegen Verklemmungen)
     from apps.work.faction import audit
 
@@ -302,9 +307,6 @@ def anlegen(kontext: Kontext) -> HandlerResult:
         "coalition": str(koalition.pk) if koalition is not None else None,
     }
     if freigabe is None:
-        # Zählt dauerhaft, auch wenn der Befehl danach scheitert (``dienst.neue_gedrosselt``)
-        if dienst.neue_gedrosselt(kontext.organization):
-            raise CommandError.rule(ZU_VIELE)
         freigabe = OrganizationShare(
             organization=kontext.organization,
             motion=motion,
