@@ -34,7 +34,8 @@ Wer benachrichtigt wird
 
 Prüfprotokoll
     Anlegen, Ändern und Entziehen stehen im Protokoll der Eigentümerin (Befehl), dazu ein Spiegel ohne Titel im
-    Protokoll jeder empfangenden Organisation (``spiegel``).
+    Protokoll jeder empfangenden Organisation (``spiegel``). Bei einer persönlichen Freigabe steht dort nur, dass ein
+    Mitglied eine bekommen hat, mit Stufe: ohne Person, Titel, Eigentümerin und handelnde Person (``SPIEGEL_PERSOENLICH``).
 """
 
 from __future__ import annotations
@@ -58,6 +59,8 @@ VERZEICHNIS_TREFFER: Final = 8
 
 #: Beschreibung im Prüfprotokoll der empfangenden Organisation (ohne Titel)
 SPIEGEL_EINGANG: Final = "Eingehende Freigabe einer anderen Organisation"
+#: Dasselbe bei einer persönlichen Freigabe: Die Organisation der Person erfährt nicht, wer sie bekommen hat
+SPIEGEL_PERSOENLICH: Final = "Persönliche Freigabe an ein Mitglied"
 
 #: Recht, mit dem geteilt wird (Dokumentrecht)
 TEILEN: Final = "motions.share"
@@ -243,6 +246,26 @@ def person_in(organization: Any, email: str) -> Any:
     )
 
 
+def persoenliche_freigabe(freigaben: Any, organization: Any, email: str) -> OrganizationShare | None:
+    """
+    Unter ``freigaben`` (der eigenen Organisation, gesperrt) die persönliche Freigabe an die Person mit genau dieser
+    E-Mail-Adresse in ``organization`` oder ``None``. Sucht nur in den eigenen Freigaben, nicht unter den Mitgliedern;
+    der Aufrufer zählt die Anfrage trotzdem zur Drossel (``personensuche_gedrosselt``). Die Person als Unterabfrage,
+    damit die Sperre nur die Freigabe erfasst.
+    """
+    from apps.accounts.models import User
+    from apps.tenants.models import Membership
+
+    email = (email or "").strip()
+    if "@" not in email:
+        return None
+    personen = Membership.objects.filter(organization=organization, user__in=User.objects.mit_email(email)).values("pk")
+    gefunden: OrganizationShare | None = freigaben.filter(
+        recipient=organization, koalition__isnull=True, person_id__in=personen
+    ).first()
+    return gefunden
+
+
 def koalitionen(organization: Any) -> list[Koalition]:
     """Koalitionen, denen die Organisation angehört (beigetreten), nach Gründung."""
     return list(
@@ -270,18 +293,19 @@ def zu_viele_einladungen(organization: Any) -> bool:
     return _gezaehlt(f"work:koalition-einladungen:{organization.pk}", 24 * 3600, EINLADUNGEN_JE_TAG)
 
 
-def nachfolge(koalition: Koalition, ausser: Any) -> Any:
+def nachfolge(koalition: Koalition, ausser: Any, *, entfallend: Iterable[Any] = ()) -> Any:
     """
     Organisation, die die Pflege einer Koalition übernimmt, wenn ``ausser`` geht: das Mitglied, das am längsten dabei
-    ist, bevorzugt eine aktive Organisation; ``None`` ohne weitere Mitglieder.
+    ist, bevorzugt eine aktive Organisation; ``None`` ohne weitere Mitglieder. Organisationen aus ``entfallend`` kommen
+    nicht in Frage (Löschung, ``vor_dem_loeschen``).
     """
-    mitglieder = (
+    mitglieder = list(
         KoalitionMitglied.objects.filter(koalition=koalition, status=KoalitionMitglied.AKTIV)
-        .exclude(organization_id=getattr(ausser, "pk", ausser))
+        .exclude(organization_id__in={getattr(ausser, "pk", ausser), *entfallend})
         .select_related("organization")
         .order_by("beigetreten_am", "created_at")
     )
-    mitglied = mitglieder.filter(organization__is_active=True).first() or mitglieder.first()
+    mitglied = next((m for m in mitglieder if m.organization.is_active), None) or next(iter(mitglieder), None)
     return mitglied.organization if mitglied is not None else None
 
 
@@ -293,23 +317,52 @@ def pflege_uebergeben(koalition: Koalition, organisation: Any) -> None:
     koalition.save(update_fields=["organization", "name"])
 
 
-def vor_dem_loeschen(organization: Any) -> None:
+def entfallende_organisationen(organization: Any, origin: Any = None) -> set[Any]:
+    """
+    Kennungen der Organisationen, die mit ``organization`` in derselben Löschung entfallen: sie selbst und, wenn die
+    Löschung von einer Abfrage über Organisationen ausgeht (``origin`` des Signals, etwa
+    ``tenants.schreiben.organisationen_mit_praefix_loeschen``), alle Treffer dieser Abfrage. Vor den SQL-Löschungen
+    (``pre_delete``) liefert die Abfrage noch alle.
+    """
+    from apps.tenants.models import Organization
+
+    ergebnis = {organization.pk}
+    if isinstance(origin, models.QuerySet) and origin.model is Organization:
+        ergebnis |= set(origin.values_list("pk", flat=True))
+    return ergebnis
+
+
+def vor_dem_loeschen(organization: Any, origin: Any = None) -> None:
     """
     Eine Organisation wird gelöscht (``pre_delete``): Koalitionen, die sie pflegt, gehen an ein anderes Mitglied, statt
     mit ihr zu verschwinden (samt den Mitgliedschaften und Freigaben der anderen); ohne weitere Mitglieder enden sie
     hier (``Koalition.organization`` kaskadiert nicht). Ihre eigene Mitgliedschaft und ihre Freigaben enden mit der
     Kaskade, wie beim Austritt; die übrigen Organisationen sehen die Übergabe im Protokoll.
+
+    Nachfolgerin wird nie eine Organisation derselben Löschung (``entfallende_organisationen``, dazu jedes Mitglied,
+    dessen Löschung schon läuft): Sonst zeigte die Koalition am Ende auf eine gelöschte Organisation, und die ganze Löschung scheiterte.
+    Die Koalition bleibt von der Auswahl bis zur Übergabe gesperrt wie beim Austritt (``work.coalition.leave``): Ein
+    gleichzeitiger Austritt wartet und sieht danach die neue pflegende Organisation, ein vorher abgeschlossener fehlt
+    schon in der Auswahl.
     """
     from apps.work.faction import audit
 
-    for koalition in Koalition.objects.filter(organization=organization):
-        neu = nachfolge(koalition, organization)
+    entfallend = entfallende_organisationen(organization, origin)
+    for koalition in Koalition.objects.select_for_update().filter(organization=organization):
+        # Dazu Mitglieder, deren Löschung schon läuft (Kaskade aus einer anderen Löschung; nur hier, nicht beim Austritt:
+        # Die Marke ist an den Thread gebunden und bliebe nach einer abgebrochenen Löschung stehen)
+        laufend = {
+            kennung
+            for kennung in koalition.mitglieder.values_list("organization_id", flat=True)
+            if audit.is_organization_deleting(kennung)
+        }
+        neu = nachfolge(koalition, organization, entfallend=entfallend | laufend)
         if neu is None:
             koalition.delete()
             continue
         pflege_uebergeben(koalition, neu)
         for organisation in koalition.aktive_organisationen():
-            if organisation.pk == organization.pk:
+            if organisation.pk in entfallend:
                 continue
             audit.log_event(
                 "update",
@@ -395,6 +448,21 @@ def geteilte_ordner(membership: Any) -> dict[Any, OrganizationShare]:
 # =============================================================================
 
 
+def oeffnet(membership: Any, share_id: Any) -> bool:
+    """
+    Öffnet ``membership`` heute Dokument bzw. Ordner dieser Freigabe, auf welchem Weg auch immer (``can_access``,
+    ``geteilte_ordner``)? Für die Weiterleitung einer Mitteilung über die Freigabe an eine Vertretung
+    (``NotificationHub._deputy_may_see``): Eine persönliche Freigabe erreicht die Vertretung nicht, ihr Titel auch nicht.
+    Unbekannte Freigabe: nein.
+    """
+    share = OrganizationShare.objects.filter(pk=share_id).select_related("motion", "folder").first()
+    if share is None:
+        return False
+    if share.motion is not None:
+        return bool(share.motion.can_access(membership))
+    return share.folder_id is not None and share.folder_id in geteilte_ordner(membership)
+
+
 def benachrichtigte(recipient: Any) -> Iterable[Any]:
     """Mitglieder der empfangenden Organisation, die über neue Freigaben informiert werden (``verwaltet``)."""
     from apps.tenants.models import Membership
@@ -448,14 +516,32 @@ def spiegel(share: OrganizationShare, aktion: str, **angaben: Any) -> None:
     """
     Eintrag ohne Titel im Prüfprotokoll jeder empfangenden Organisation (Spiegel der Freigabe): der Organisation der
     Person bzw. jeder Organisation, die der Koalition gerade angehört.
+
+    Eine persönliche Freigabe sieht in ihrer Organisation nur die Person (ADR 2026-12-03, Abschnitt 8). Ihr Spiegel
+    nennt deshalb nur, dass ein Mitglied eine bekommen hat, mit Stufe (und beim Ende den Grund): keine Kennung der
+    Person, keinen Titel, keine Eigentümerin und auch keine handelnde Person, selbst wenn die Person sie selbst entfernt
+    (``work.organization_share.decline``). Die Eigentümerin protokolliert die Kennung der Person wie bisher.
     """
     from apps.work.faction import audit
 
-    # Personen und Koalitionen nur mit Kennung (das Protokoll ist eine Hash-Kette, Namen ließen sich nicht bereinigen)
-    an: dict[str, str] = {}
     if share.person_id:
-        an["person"] = str(share.person_id)
-    elif share.koalition_id:
+        if share.recipient_id is None:
+            return
+        # Ohne handelnde Person: Im Befehl der Person nähme ``log_event`` sonst ihre Mitgliedschaft (``im_befehl``)
+        with audit.im_befehl(None):
+            audit.log_event(
+                aktion,
+                share,
+                organization=share.recipient,
+                membership=None,
+                changes={"stufe": share.level, **({"grund": angaben["grund"]} if "grund" in angaben else {})},
+                request=OHNE_ANFRAGE,
+                object_repr=SPIEGEL_PERSOENLICH,
+            )
+        return
+    # Koalitionen nur mit Kennung (das Protokoll ist eine Hash-Kette, Namen ließen sich nicht bereinigen)
+    an: dict[str, str] = {}
+    if share.koalition_id:
         an["koalition"] = str(share.koalition_id)
     for organisation in share.empfangende_organisationen():
         audit.log_event(

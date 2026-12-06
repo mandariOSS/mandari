@@ -486,11 +486,14 @@ def _organization_saved(
             )
 
 
-def _organization_deleting(sender: Any, instance: Any, **kwargs: Any) -> None:
-    """Organisation wird gelöscht: Koalitionen, die sie pflegt, gehen an ein anderes Mitglied (Issue #582)."""
+def _organization_deleting(sender: Any, instance: Any, origin: Any = None, **kwargs: Any) -> None:
+    """
+    Organisation wird gelöscht: Koalitionen, die sie pflegt, gehen an ein anderes Mitglied (Issue #582), nie an eine
+    Organisation derselben Löschung (``origin``).
+    """
     from .organisationsfreigaben import vor_dem_loeschen
 
-    vor_dem_loeschen(instance)
+    vor_dem_loeschen(instance, origin)
 
 
 def _role_permissions_changed(sender: Any, instance: Any, action: str, reverse: bool, **kwargs: Any) -> None:

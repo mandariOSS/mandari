@@ -6,8 +6,9 @@ Koalitionen: Gruppen von Organisationen, die gemeinsam Freigaben empfangen (Issu
 - ``work.coalition.invite``: weitere Organisation einladen (aus der Suche der eigenen Partei oder über ihren
   Kurznamen); sie gehört erst nach dem Beitritt dazu.
 - ``work.coalition.accept``: Einladung annehmen (beitreten).
-- ``work.coalition.leave``: austreten bzw. eine Einladung ablehnen. Die eigenen Freigaben an die Koalition enden,
-  der Zugriff auf die Freigaben der anderen sofort, auch in offenen Bearbeitungen.
+- ``work.coalition.leave``: austreten bzw. eine Einladung ablehnen (``action`` nennt, was gemeint ist; passt der Status
+  unter der Sperre nicht mehr, ändert sich nichts). Die eigenen Freigaben an die Koalition enden, der Zugriff auf die
+  Freigaben der anderen sofort, auch in offenen Bearbeitungen.
 - ``work.coalition.rename``: umbenennen.
 
 Jedes Mitglied pflegt die Koalition gleichberechtigt; es gibt keine Leitung. Rechte wie beim Verwalten von
@@ -46,6 +47,18 @@ SCHON_MITGLIED: Final = "Diese Organisation gehört der Koalition schon an."
 SCHON_EINGELADEN: Final = "Diese Organisation ist schon eingeladen."
 KEINE_EINLADUNG: Final = "Ihre Organisation hat keine offene Einladung in diese Koalition."
 KEIN_MITGLIED: Final = "Ihre Organisation gehört dieser Koalition nicht an und ist nicht eingeladen."
+INZWISCHEN_BEIGETRETEN: Final = (
+    "Ihre Organisation ist der Koalition inzwischen beigetreten; die Einladung ist angenommen. Wenn Sie nicht dabei "
+    "sein möchten, treten Sie aus."
+)
+NOCH_NICHT_BEIGETRETEN: Final = (
+    "Ihre Organisation ist der Koalition nicht beigetreten, sondern eingeladen. Sie können die Einladung ablehnen."
+)
+#: Erwarteter Status je Aktion von ``work.coalition.leave`` (ohne Angabe: austreten oder ablehnen, was zutrifft)
+AKTIONEN: Final = {
+    "leave": (KoalitionMitglied.AKTIV, NOCH_NICHT_BEIGETRETEN),
+    "decline": (KoalitionMitglied.EINGELADEN, INZWISCHEN_BEIGETRETEN),
+}
 ZU_VIELE_EINLADUNGEN: Final = (
     "Ihre Organisation hat heute schon sehr viele Koalitionen gegründet oder Organisationen eingeladen. Bitte versuchen "
     "Sie es morgen erneut."
@@ -173,23 +186,29 @@ def einladen(kontext: Kontext) -> HandlerResult:
 
 @befehl(BEITRETEN, recht=RECHTE, nur_person=NUR_PERSON)
 def beitreten(kontext: Kontext) -> HandlerResult:
-    """Einladung annehmen: Ab jetzt erreichen Freigaben an die Koalition auch die eigene Organisation."""
-    einladung = (
-        KoalitionMitglied.objects.select_for_update()
-        .select_related("koalition")
-        .filter(
-            koalition_id=_kennung(kontext.inhalt["coalition"]),
-            organization=kontext.organization,
-            status=KoalitionMitglied.EINGELADEN,
-        )
+    """
+    Einladung annehmen: Ab jetzt erreichen Freigaben an die Koalition auch die eigene Organisation.
+
+    Gesperrt wird wie beim Austreten erst die Koalition, dann die Einladung (dieselbe Reihenfolge, keine Verklemmung,
+    wenn zugleich jemand ablehnt); die Einladung wird erst unter der Sperre gelesen.
+    """
+    koalition = (
+        Koalition.objects.select_for_update(of=("self",))
+        .filter(pk=_kennung(kontext.inhalt["coalition"]), mitglieder__organization=kontext.organization)
         .first()
     )
-    if einladung is None:
+    einladung = (
+        KoalitionMitglied.objects.select_for_update()
+        .filter(koalition=koalition, organization=kontext.organization, status=KoalitionMitglied.EINGELADEN)
+        .first()
+        if koalition is not None
+        else None
+    )
+    if koalition is None or einladung is None:
         raise CommandError.rule(KEINE_EINLADUNG, "coalition")
     einladung.status = KoalitionMitglied.AKTIV
     einladung.beigetreten_am = timezone.now()
     einladung.save(update_fields=["status", "beigetreten_am"])
-    koalition = einladung.koalition
     kontext.protokoll("update", einladung, status="beigetreten", koalition=str(koalition.pk))
     _protokoll_der_anderen(kontext, koalition, "update", einladung, beigetreten=kontext.organization.name)
     name = koalition.name
@@ -220,15 +239,29 @@ def austreten(kontext: Kontext) -> HandlerResult:
     Austreten (oder eine Einladung ablehnen). Die eigenen Freigaben an die Koalition enden, der Zugriff auf die
     Freigaben der anderen sofort. Pflegte die eigene Organisation die Koalition, übernimmt das Mitglied, das am
     längsten dabei ist; ohne Mitglieder endet die Koalition.
+
+    Mit ``action`` (``leave`` bzw. ``decline``) nur, wenn die Organisation unter der Sperre noch Mitglied bzw. noch
+    eingeladen ist; sonst ändert sich nichts. So beendet „Ablehnen“ in einem alten Fenster keine Mitgliedschaft, die
+    inzwischen jemand angenommen hat (``work.coalition.accept`` sperrt dieselbe Zeile).
     """
     koalition = (
-        Koalition.objects.select_for_update()
+        Koalition.objects.select_for_update(of=("self",))
         .filter(pk=_kennung(kontext.inhalt["coalition"]), mitglieder__organization=kontext.organization)
         .first()
     )
-    if koalition is None:
+    mitgliedschaft = (
+        KoalitionMitglied.objects.select_for_update()
+        .filter(koalition=koalition, organization=kontext.organization)
+        .first()
+        if koalition is not None
+        else None
+    )
+    if koalition is None or mitgliedschaft is None:
         raise CommandError.rule(KEIN_MITGLIED, "coalition")
-    mitgliedschaft = KoalitionMitglied.objects.get(koalition=koalition, organization=kontext.organization)
+    if kontext.inhalt.get("action") in AKTIONEN:
+        erwartet, meldung = AKTIONEN[kontext.inhalt["action"]]
+        if mitgliedschaft.status != erwartet:
+            raise CommandError.rule(meldung, "action")
     war_mitglied = mitgliedschaft.status == KoalitionMitglied.AKTIV
     beendet = 0
     if war_mitglied:

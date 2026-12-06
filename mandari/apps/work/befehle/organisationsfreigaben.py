@@ -15,7 +15,8 @@ Dokument hat (``Motion.can_share``), Ordner, wer sie verwalten darf (``ordner_ve
 „Dokumente teilen“. Wer dazu „Gastzugänge und Freigaben verwalten“ hat (``dienst.verwaltet``), entzieht jede Freigabe
 der eigenen Organisation und lehnt eingehende ab; „Gastzugänge und Freigaben verwalten“ allein reicht für nichts davon
 (Teilen nach außen ist ein Dokumentrecht, Entscheidung 03.12.2026). Das Prüfprotokoll beider Organisationen nennt die
-Freigabe ohne Titel.
+Freigabe ohne Titel; bei einer persönlichen Freigabe nennt das der empfangenden Organisation auch die Person nicht
+(``dienst.spiegel``).
 """
 
 from __future__ import annotations
@@ -65,7 +66,13 @@ STUFE_UNBEKANNT: Final = "Bitte wählen Sie Lesen, Kommentieren oder Bearbeiten.
 
 
 def eigene_koalition(kontext: Kontext, kennung: Any, *, feld: str = "coalition", sperren: bool = False) -> Koalition:
-    """Koalition, der die Organisation des Befehls angehört (beigetreten), sonst 422 ohne Auskunft über andere."""
+    """
+    Koalition, der die Organisation des Befehls angehört (beigetreten), sonst 422 ohne Auskunft über andere.
+
+    Mit ``sperren`` ist die Koalition bis zum Ende des Befehls gesperrt, und die Mitgliedschaft wird danach neu gelesen:
+    Wartet die Sperre auf einen gleichzeitigen Austritt, liefert PostgreSQL die Koalition nach dessen Abschluss noch,
+    ohne die Verknüpfung mit der inzwischen gelöschten Mitgliedschaft erneut zu prüfen.
+    """
     abfrage = Koalition.objects.filter(
         mitglieder__organization=kontext.organization, mitglieder__status=KoalitionMitglied.AKTIV
     )
@@ -73,6 +80,11 @@ def eigene_koalition(kontext: Kontext, kennung: Any, *, feld: str = "coalition",
         koalition = (abfrage.select_for_update(of=("self",)) if sperren else abfrage).filter(pk=str(kennung)).first()
     except (ValueError, ValidationError):
         koalition = None
+    if koalition is not None and sperren:
+        dabei = KoalitionMitglied.objects.filter(
+            koalition=koalition, organization=kontext.organization, status=KoalitionMitglied.AKTIV
+        ).exists()
+        koalition = koalition if dabei else None
     if koalition is None:
         raise CommandError.rule(KOALITION_UNBEKANNT, feld)
     return koalition
@@ -98,26 +110,37 @@ def empfangende_organisation(kontext: Kontext) -> Any:
     return ziel
 
 
-def _empfaenger(kontext: Kontext) -> tuple[Any, Any, Koalition | None]:
+def _empfaenger(kontext: Kontext, bestehend: Any) -> tuple[Any, Any, Koalition | None, OrganizationShare | None]:
     """
-    (Organisation, Person, Koalition) der Freigabe: eine Koalition der eigenen Organisation (``coalition``) oder eine
-    Organisation, wahlweise nur eine Person dort (``person``, E-Mail-Adresse, gedrosselt).
+    (Organisation, Person, Koalition, bestehende persönliche Freigabe) der Freigabe: eine Koalition der eigenen
+    Organisation (``coalition``) oder eine Organisation, wahlweise nur eine Person dort (``person``, E-Mail-Adresse).
+
+    Mit Person kommt dies nach allen anderen Prüfungen, und jede Anfrage zählt als Suche (gedrosselt): Hat die eigene
+    Organisation dieses Dokument bzw. diesen Ordner schon persönlich mit der Adresse geteilt (``bestehend``), wird diese
+    Freigabe geändert, ohne Tageslimit und ohne Suche unter den Mitgliedern. Gezählt wird trotzdem, sonst ließe sich
+    ungedrosselt raten, ob eine Adresse (etwa eine neue) zu einer Person gehört, mit der man schon teilt. Sonst gilt das
+    Tageslimit, dann die Suche, und keine spätere Meldung verrät, ob die Adresse Mitglied ist.
     """
     email = str(kontext.inhalt.get("person") or "").strip()
     if kontext.inhalt.get("coalition"):
         if kontext.inhalt.get("organization") or kontext.inhalt.get("short_name") or email:
             raise CommandError.rule(EMPFAENGER_WAEHLEN, "coalition")
         # Gesperrt: Ein gleichzeitiger Austritt der eigenen Organisation wartet auf diese Freigabe (und beendet sie)
-        return None, None, eigene_koalition(kontext, kontext.inhalt["coalition"], sperren=True)
+        return None, None, eigene_koalition(kontext, kontext.inhalt["coalition"], sperren=True), None
     organisation = empfangende_organisation(kontext)
     if not email:
-        return organisation, None, None
+        return organisation, None, None, None
     if dienst.personensuche_gedrosselt(kontext.membership):
         raise CommandError.rule(ZU_VIELE_SUCHEN, "person")
+    vorhanden = dienst.persoenliche_freigabe(bestehend, organisation, email)
+    if vorhanden is not None:
+        return organisation, vorhanden.person, None, vorhanden
+    if dienst.zu_viele_neue(kontext.organization):
+        raise CommandError.rule(ZU_VIELE)
     person = dienst.person_in(organisation, email)
     if person is None:
         raise CommandError.rule(PERSON_UNBEKANNT, "person")
-    return organisation, person, None
+    return organisation, person, None, None
 
 
 def _ablauf(kontext: Kontext) -> dt.datetime | None:
@@ -196,16 +219,15 @@ def anlegen(kontext: Kontext) -> HandlerResult:
         freigabe = _bestehende(kontext, bestehend)
         empfaenger, person, koalition = freigabe.recipient, freigabe.person, freigabe.koalition
     else:
-        # Die Suche nach einer Person kommt nach allen anderen Prüfungen: Keine spätere Meldung verrät dann, ob die
-        # Adresse Mitglied ist (das Tageslimit gilt mit Person deshalb schon hier)
-        if kontext.inhalt.get("person") and dienst.zu_viele_neue(kontext.organization):
-            raise CommandError.rule(ZU_VIELE)
-        empfaenger, person, koalition = _empfaenger(kontext)
-        if koalition is not None:
-            bestehend = bestehend.filter(koalition=koalition)
-        else:
-            bestehend = bestehend.filter(recipient=empfaenger, person=person, koalition__isnull=True)
-        freigabe = bestehend.first()
+        # Die Suche nach einer Person kommt nach allen anderen Prüfungen (``_empfaenger``): Keine spätere Meldung verrät
+        # dann, ob die Adresse Mitglied ist (das Tageslimit gilt für neue persönliche Freigaben deshalb schon dort)
+        empfaenger, person, koalition, freigabe = _empfaenger(kontext, bestehend)
+        if freigabe is None:
+            if koalition is not None:
+                bestehend = bestehend.filter(koalition=koalition)
+            else:
+                bestehend = bestehend.filter(recipient=empfaenger, person=person, koalition__isnull=True)
+            freigabe = bestehend.first()
 
     if privat:
         motion.visibility = "shared"
@@ -308,8 +330,12 @@ def entfernen(kontext: Kontext) -> HandlerResult:
     elif not dienst.verwaltet(kontext.membership):
         raise CommandError.of(403, "keine-berechtigung", KEINE_BERECHTIGUNG)
     quittung = kontext.quittung(freigabe)
-    # Hier im Protokoll der empfangenden Organisation, bei der Eigentümerin mit Kennzeichen „von der Empfängerin“
-    kontext.protokoll("delete", freigabe, beschreibung=dienst.SPIEGEL_EINGANG, von=freigabe.organization.name)
+    # Hier im Protokoll der empfangenden Organisation, bei der Eigentümerin mit Kennzeichen „von der Empfängerin“. Eine
+    # persönliche Freigabe nennt dort weder die Person noch, wer sie entfernt hat (das ist die Person, ``spiegel``)
+    if freigabe.person_id:
+        dienst.spiegel(freigabe, "delete", grund="von_der_person_entfernt")
+    else:
+        kontext.protokoll("delete", freigabe, beschreibung=dienst.SPIEGEL_EINGANG, von=freigabe.organization.name)
     from apps.work.faction import audit
 
     audit.log_event(

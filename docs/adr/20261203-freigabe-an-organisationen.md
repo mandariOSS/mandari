@@ -179,8 +179,15 @@ Teil 3 von #582. Beides bleibt eine Berechtigung beim Eigentümer (Abschnitt 1):
   genannten Organisation (Blind-Index), nie über Namen; die Suche ist gedrosselt (30 je Konto und Stunde) und kommt
   nach allen anderen Prüfungen des Befehls, weil sie verrät, ob die Adresse dort Mitglied ist. Bestehende Freigaben
   ändert man über ihre Kennung (`share`), ohne erneute Suche. Es gelten dieselben Deckel wie für B (Rolle der Person in B, kein Gast,
-  Ordnerdeckel, Statussperre). **Nur die Person sieht die Freigabe**, auch die Verwaltung von B nicht; B erhält im
-  Prüfprotokoll den Spiegel ohne Titel mit der Kennung der Person. Entfernen kann sie nur die Person selbst. Verlässt die
+  Ordnerdeckel, Statussperre). **Nur die Person sieht die Freigabe**, auch die Verwaltung von B nicht. Im
+  Prüfprotokoll von B steht deshalb nur, dass eine persönliche Freigabe an ein Mitglied eingegangen, geändert oder
+  beendet ist, mit Stufe: ohne Kennung der Person, ohne Titel, ohne Eigentümerin und ohne handelnde Person, auch wenn
+  die Person sie selbst entfernt (Nachtrag 06.12.2026, Prüfung von #1807); die Eigentümerin protokolliert die Kennung
+  der Person. Mitteilungen über die Freigabe gehen an eine Vertretung der Person nur, wenn diese Dokument bzw. Ordner
+  selbst öffnen darf. Hat A dasselbe Dokument schon persönlich mit der Adresse geteilt, ändert ein erneutes Teilen diese
+  Freigabe ohne Tageslimit; die Anfrage zählt aber wie jede mit Adresse zur Drossel der Suche, damit sich nicht
+  ungedrosselt raten lässt, ob eine Adresse zu einer bekannten Person gehört. Entfernen kann sie nur die Person
+  selbst. Verlässt die
   Person B (deaktiviert), endet der Zugriff, mit dem Löschen der Mitgliedschaft die Freigabe. Gründe: Der Zweck ist
   gerade, nicht die ganze Organisation einzubeziehen (etwa eine Fachsprecherin); die Verwaltung von B erführe sonst
   Titel, die A nur dieser Person zeigen will.
@@ -197,7 +204,9 @@ Teil 3 von #582. Beides bleibt eine Berechtigung beim Eigentümer (Abschnitt 1):
   austretende Organisation die Koalition, übernimmt das Mitglied, das am längsten dabei ist; der Name wird dabei mit
   dessen Schlüssel neu verschlüsselt, bevorzugt an eine aktive Organisation. Ohne Mitglieder endet die Koalition samt
   offenen Einladungen. Wird die pflegende Organisation gelöscht, gilt dasselbe vor dem Löschen (`pre_delete`;
-  `Koalition.organization` kaskadiert deshalb nicht). Wird eine Organisation gesperrt, verlieren auch offene
+  `Koalition.organization` kaskadiert deshalb nicht), unter derselben Sperre wie beim Austritt und nie an eine
+  Organisation derselben Löschung; auch hier wird eine aktive Organisation bevorzugt. „Ablehnen“ und „Austreten“ prüfen
+  unter der Sperre, ob die Organisation noch eingeladen bzw. Mitglied ist (`action`), und ändern sonst nichts. Wird eine Organisation gesperrt, verlieren auch offene
   Bearbeitungen anderer Organisationen an ihren Dokumenten sofort den Zugriff.
 - **Vertrauen in der Koalition:** Wer mit einer Koalition teilt, vertraut ihren Mitgliedern auch bei der Aufnahme
   weiterer Organisationen; eine Freigabe erreicht auch später Beitretende. Dafür informiert mandari die verwaltenden

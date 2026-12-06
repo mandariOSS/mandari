@@ -51,6 +51,8 @@ KOALITION_AKTIONEN = {
     "koalition_ablehnen": ("work.coalition.leave", "Einladung abgelehnt."),
     "koalition_umbenennen": ("work.coalition.rename", "Umbenannt."),
 }
+#: Austreten und Ablehnen sind derselbe Befehl; ``action`` nennt ihm, was das Formular meinte
+KOALITION_ERWARTET = {"koalition_austreten": "leave", "koalition_ablehnen": "decline"}
 
 #: Stufen im Teilen-Dialog mit Erklärung (Teil 2 von #582)
 STUFEN_ERKLAERT = (
@@ -306,6 +308,10 @@ class MitUnsGeteiltView(NeueVorlageMixin, WorkViewMixin, TemplateView):
                 inhalt["coalition"] = request.POST.get("coalition", "")
             if aktion in ("koalition_gruenden", "koalition_umbenennen"):
                 inhalt["name"] = request.POST.get("name", "")
+            if aktion in KOALITION_ERWARTET:
+                # Der Befehl prüft unter der Sperre, ob die Organisation noch eingeladen bzw. noch Mitglied ist: Ein
+                # altes Fenster beendet keine inzwischen angenommene Mitgliedschaft
+                inhalt["action"] = KOALITION_ERWARTET[aktion]
             if aktion == "koalition_einladen":
                 if request.POST.get("organization"):
                     inhalt["organization"] = request.POST["organization"]

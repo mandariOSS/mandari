@@ -8832,7 +8832,7 @@ Beispiel 1:
 
 ### work.coalition.leave v1
 
-**Aus einer Koalition austreten.** Die eigene Organisation tritt aus einer Koalition aus oder lehnt eine Einladung ab (Issue #582). Ihre Freigaben an die Koalition enden, ihr Zugriff auf die Freigaben der anderen sofort, auch in offenen Bearbeitungen. Pflegte sie die Koalition, übernimmt das Mitglied, das am längsten dabei ist; ohne Mitglieder endet die Koalition. Recht in der Organisation: Dokumente teilen und Gastzugänge und Freigaben verwalten (eines allein reicht nicht); nur die Person selbst, keine Anwendung in ihrem Namen. Handler: apps.work.
+**Aus einer Koalition austreten.** Die eigene Organisation tritt aus einer Koalition aus oder lehnt eine Einladung ab (Issue #582). Ihre Freigaben an die Koalition enden, ihr Zugriff auf die Freigaben der anderen sofort, auch in offenen Bearbeitungen. Pflegte sie die Koalition, übernimmt das Mitglied, das am längsten dabei ist; ohne Mitglieder endet die Koalition. Mit action prüft der Befehl unter der Sperre, ob die Organisation noch Mitglied (leave) bzw. noch eingeladen (decline) ist, und ändert sonst nichts (422). Recht in der Organisation: Dokumente teilen und Gastzugänge und Freigaben verwalten (eines allein reicht nicht); nur die Person selbst, keine Anwendung in ihrem Namen. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -8842,12 +8842,22 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `coalition` | ja | Zeichenkette (uuid) | Kennung der Koalition. |
+| `action` | nein | Code: `leave`, `decline` | leave: austreten, nur als Mitglied. decline: Einladung ablehnen, nur solange sie offen ist. Ohne Angabe wie bisher: austreten oder ablehnen, was gerade zutrifft. |
 
 Beispiel 1:
 
 ```json
 {
   "coalition": "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "coalition": "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f",
+  "action": "decline"
 }
 ```
 
