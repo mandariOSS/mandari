@@ -26,6 +26,7 @@ from .files import (
     RISFilesView,
 )
 from .fragen import (
+    RISFrageSchritteView,
     RISFrageView,
 )
 from .map import (
@@ -66,6 +67,7 @@ __all__ = [
     "RISDecisionDetailView",
     "RISDecisionsView",
     "RISFilesView",
+    "RISFrageSchritteView",
     "RISFrageView",
     "RISMapDataView",
     "RISMapView",

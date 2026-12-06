@@ -1,0 +1,14 @@
+{% comment %}
+KI-Recherche (Issue #1823): Bereich über den Treffern der Suche (#ki-antwort) bzw. auf der Vorgangsseite
+(#ki-vorlage-antwort) mit dem Verlauf (#ki-verlauf, ein Wechsel je Frage: partials/ki_wechsel.html), der Rückfrage
+(partials/ki_rueckfrage.html, nur mit gültigem Verlauf) und dem Satz, was an den KI-Dienst geht. Eine Fläche (Band
+grau), darin keine weiteren Kästen. Kontext: antwort (apps.work.ris.fragen.Antwort), ki_kommune, eigene_quellen.
+{% endcomment %}
+<section class="wf mb-8 rounded-md bg-band-grau px-5 py-4" aria-label="KI-Recherche" data-testid="ki-recherche">
+    <p class="text-[0.8125rem] font-semibold text-gray-700 dark:text-gray-300">KI-Recherche</p>
+    <ol id="ki-verlauf" class="divide-y divide-gray-200 dark:divide-gray-700" aria-label="Fragen und Antworten">
+        {% include "work/ris/partials/ki_wechsel.html" %}
+    </ol>
+    {% if antwort.verlauf %}{% include "work/ris/partials/ki_rueckfrage.html" %}{% endif %}
+    <p class="mt-3 text-[0.8125rem] text-gray-600 dark:text-gray-400">An den KI-Dienst gehen nur Ihre Fragen und öffentliche Ratsdaten{% if eigene_quellen %}, dazu passende Abschnitte aus Ordnern, die Ihre Organisation als Quelle freigegeben hat{% endif %}. Gespeichert wird nur der Verbrauch.</p>
+</section>

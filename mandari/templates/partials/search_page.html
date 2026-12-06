@@ -11,7 +11,7 @@ Vorlagennummer stehen oben (nummer_passt), fehlt sie, sagt der Leerzustand das (
 Was die Suche aus der Eingabe erkannt hat (Gremium, Art, Jahr, Stadtteil), steht über der Liste (erkannt, Issue #940).
 {% endcomment %}
 {% if request.htmx %}
-<span hx-swap-oob="innerHTML:#suche-titel">{% if query %}„{{ query }}“{% if active_body and not suche_work %} in {{ active_body.get_display_name }}{% endif %}{% else %}Suche{% endif %}</span>
+<span hx-swap-oob="innerHTML:#suche-titel">{% if query %}„{{ query }}“{% if active_body and not suche_work %} in {{ active_body.get_display_name }}{% endif %}{% elif suche_work %}Recherche{% else %}Suche{% endif %}</span>
 <span hx-swap-oob="innerHTML:#suche-zahl">{{ count_sentence }}</span>
 {% endif %}
 {% if place_band %}{% include "partials/search_ortsband.html" with band=place_band %}{% endif %}

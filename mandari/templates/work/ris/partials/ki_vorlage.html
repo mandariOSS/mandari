@@ -1,0 +1,43 @@
+{% comment %}
+„Fragen zu dieser Vorlage“ auf der Vorgangsseite (Issue #1823), nur wenn die Organisation KI zulässt. Drei Vorschläge
+(Knöpfe mit name="vorschlag") und eine eigene Frage in zwei Formularen: Enter im Feld schickt so die eigene Frage ab
+und nicht den ersten Vorschlag. Die Recherche bekommt den Vorgang (Kennung) und seine Kommune mit und liest ihn
+zuerst. Während des Wartens stehen die Schritte in #ki-vorlage-laeuft (frontend/js/ki-fortschritt.ts), die Antwort
+kommt nach #ki-vorlage-antwort (partials/ki_recherche.html, mit Rückfrage). Knöpfe und Feld 32 px: Die Seite hat keine
+Hauptaktion, die Fragen sind ein Werkzeug neben dem Inhalt. Kontext: paper, ki_vorschlaege.
+{% endcomment %}
+{% url 'work:ris_frage' org_slug=organization.slug as frage_url %}
+{% url 'work:ris_frage_schritte' org_slug=organization.slug as schritte_url %}
+<c-rahmen.abschnitt titel="Fragen zu dieser Vorlage" titel_id="ki-vorlage-titel" class="wf mb-8" data-testid="ki-vorlage">
+    <div id="ki-vorlage" class="mt-2 max-w-3xl">
+        <form id="ki-vorlage-vorschlaege" action="{{ frage_url }}" method="post" hx-post="{{ frage_url }}"
+              hx-target="#ki-vorlage-antwort" hx-swap="innerHTML show:#ki-vorlage-antwort:top" hx-disabled-elt="#ki-vorlage button"
+              data-fortschritt="{{ schritte_url }}" data-fortschritt-ziel="#ki-vorlage-laeuft"
+              data-lade-meldung="Die KI recherchiert zu dieser Vorlage, das dauert bis zu anderthalb Minuten."
+              class="flex flex-wrap gap-2">
+            {% csrf_token %}
+            <input type="hidden" name="vorgang" value="{{ paper.pk }}">
+            <input type="hidden" name="kommune" value="{{ paper.body_id }}">
+            {% for vorschlag in ki_vorschlaege %}
+            <button type="submit" name="vorschlag" value="{{ vorschlag }}" class="wf-knopf">{{ vorschlag }}</button>
+            {% endfor %}
+        </form>
+        <form id="ki-vorlage-eigene" action="{{ frage_url }}" method="post" hx-post="{{ frage_url }}"
+              hx-target="#ki-vorlage-antwort" hx-swap="innerHTML show:#ki-vorlage-antwort:top" hx-disabled-elt="#ki-vorlage button"
+              data-fortschritt="{{ schritte_url }}" data-fortschritt-ziel="#ki-vorlage-laeuft" data-nach-senden-leeren
+              data-lade-meldung="Die KI recherchiert zu dieser Vorlage, das dauert bis zu anderthalb Minuten."
+              class="mt-3">
+            {% csrf_token %}
+            <input type="hidden" name="vorgang" value="{{ paper.pk }}">
+            <input type="hidden" name="kommune" value="{{ paper.body_id }}">
+            <label for="ki-vorlage-eingabe" class="wf-feldname">Eigene Frage</label>
+            <div class="mt-1 flex gap-2">
+                <input id="ki-vorlage-eingabe" type="text" name="frage" required maxlength="500" autocomplete="off" aria-describedby="ki-vorlage-hinweis" class="wf-eingabe flex-1">
+                <button type="submit" class="wf-knopf shrink-0">Fragen</button>
+            </div>
+            <p id="ki-vorlage-hinweis" class="wf-feldhinweis">Eine KI antwortet aus dieser Vorlage und den öffentlichen Ratsdaten, mit Quellen.</p>
+        </form>
+    </div>
+    <div id="ki-vorlage-laeuft" class="wf" aria-live="polite"></div>
+    <div id="ki-vorlage-antwort" class="mt-4 scroll-mt-16"></div>
+</c-rahmen.abschnitt>

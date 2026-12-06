@@ -251,3 +251,26 @@ def test_nummernsuche_nutzt_den_ausdrucksindex(bestand: dict[str, Any]) -> None:
         cursor.execute(f"EXPLAIN {sql}", params)
         plan = "\n".join(zeile[0] for zeile in cursor.fetchall())
     assert "oparl_paper_nummer_trgm" in plan, plan
+
+
+@pytest.mark.parametrize(
+    ("eingabe", "nummer"),
+    [
+        ("V/0591/2026", "V/0591/2026"),
+        ("V/0591/2026 Kosten", "V/0591/2026"),
+        ("Was steht in V/0591/2026?", "V/0591/2026"),
+        ("v0591/2026 Bezirk", "v0591/2026"),
+        ("Antrag VO 455 22", "VO 455 22"),
+        ("Antrag A-R/0052/2026 Schulen", "A-R/0052/2026"),
+        # Ein Kreis davor zählt nur in Großbuchstaben: „in“ gehört zum Satz
+        ("in 0591/2026 Radweg", "0591/2026"),
+        ("Haushalt 2026", ""),
+        ("Kosten über 12.000 Euro", ""),
+        ("Sitzung am 20.10.2026", ""),
+        ("2026 Radweg 12", ""),
+        ("", ""),
+    ],
+)
+def test_nummer_mitten_in_der_eingabe(eingabe: str, nummer: str) -> None:
+    """Vorlagennummern auch in längeren Eingaben (Issue #1823), ohne Daten, Beträge und Jahreszahlen."""
+    assert vorlagennummer.nummer_in_text(eingabe) == nummer

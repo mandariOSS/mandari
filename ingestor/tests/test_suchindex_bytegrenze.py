@@ -240,6 +240,9 @@ class _Speicher:
         return
         yield []
 
+    async def standardzeilen(self, *_: Any) -> frozenset[str]:
+        return frozenset()
+
     async def iter_files_with_text(self, body_id: uuid.UUID, page_size: int | None = None, **kwargs: Any) -> Any:
         self.aufrufe.append(kwargs)
         yield [self.datei]
