@@ -73,13 +73,19 @@ MAX_OFFSET: Final = 1_000_000_000
 FRUEHESTENS: Final = date(1900, 1, 1)
 SPAETESTENS: Final = date(2999, 12, 31)
 
-#: Aufgaben, die zum Nichtöffentlichen gehören (auch für Vereidigte nie über die Schnittstelle)
+#: Aufgaben, die zum Nichtöffentlichen gehören (auch für Vereidigte nie über die Schnittstelle). Ein TOP der
+#: Fraktionssitzung mit Bezug zu einem nichtöffentlichen TOP des RIS zählt dazu, auch wenn die Fraktion ihn öffentlich
+#: gestellt hat (wie bei der Tagesordnung, :func:`oeffentliche_tops`); Unterpunkte gibt es in Work nur eine Ebene tief.
 NICHTOEFFENTLICH: Final = (
     Q(related_faction_agenda_item__visibility="internal")
     | Q(related_faction_agenda_item__parent__visibility="internal")
+    | Q(related_faction_agenda_item__related_agenda_item__public=False)
+    | Q(related_faction_agenda_item__parent__related_agenda_item__public=False)
     | Q(related_agenda_item__public=False)
     | Q(related_protocol_entry__agenda_item__visibility="internal")
     | Q(related_protocol_entry__agenda_item__parent__visibility="internal")
+    | Q(related_protocol_entry__agenda_item__related_agenda_item__public=False)
+    | Q(related_protocol_entry__agenda_item__parent__related_agenda_item__public=False)
     # Protokolleinträge ohne TOP stehen in der Niederschrift nur Vereidigten offen
     | Q(related_protocol_entry__isnull=False, related_protocol_entry__agenda_item__isnull=True)
 )

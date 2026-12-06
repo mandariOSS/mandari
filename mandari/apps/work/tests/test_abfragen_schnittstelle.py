@@ -262,6 +262,38 @@ class TestAufgaben:
         daten = _get(_token(mitglied.user, catalog.WORK_LESEN), f"{org.slug}/aufgaben/").json()["data"]
         assert [eintrag["titel"] for eintrag in daten] == ["Pressemitteilung"]
 
+    def test_kein_nichtoeffentliches_ueber_den_bezug_zum_ris(
+        self, org: Any, mitglied: Any, sitzung: FactionMeeting
+    ) -> None:
+        """Öffentlich gestellte TOPs mit Bezug zu einem nichtöffentlichen TOP des RIS, samt Unterpunkten und Protokoll."""
+        mit_noe = FactionAgendaItem.objects.create(
+            meeting=sitzung, number="2", title="Grundstück", visibility="public", related_agenda_item=_ris_top(False)
+        )
+        unterpunkt = FactionAgendaItem.objects.create(
+            meeting=sitzung, number="2.1", title="Gutachten", visibility="public", parent=mit_noe
+        )
+        mit_oe = FactionAgendaItem.objects.create(
+            meeting=sitzung, number="3", title="Radweg", visibility="public", related_agenda_item=_ris_top(True)
+        )
+        for titel, top in (("Kaufpreis prüfen", mit_noe), ("Gutachten lesen", unterpunkt), ("Radweg", mit_oe)):
+            Task.objects.create(
+                organization=org,
+                title=titel,
+                created_by=mitglied,
+                related_faction_meeting=sitzung,
+                related_faction_agenda_item=top,
+            )
+        for nummer, (titel, top) in enumerate(
+            (("Vertrag", mit_noe), ("Wertermittlung", unterpunkt), ("Ampel", mit_oe))
+        ):
+            eintrag = FactionProtocolEntry.objects.create(
+                meeting=sitzung, agenda_item=top, entry_type="action", created_by=mitglied, order=nummer
+            )
+            Task.objects.create(organization=org, title=titel, created_by=mitglied, related_protocol_entry=eintrag)
+
+        daten = _get(_token(mitglied.user, catalog.WORK_LESEN), f"{org.slug}/aufgaben/").json()["data"]
+        assert {eintrag["titel"] for eintrag in daten} == {"Radweg", "Ampel"}
+
     def test_sammeluebernahme_setzt_den_top(self, org: Any, mitglied: Any, sitzung: FactionMeeting) -> None:
         noe_top = FactionAgendaItem.objects.create(meeting=sitzung, number="N1", title="Vergabe", visibility="internal")
         eintrag = FactionProtocolEntry.objects.create(
