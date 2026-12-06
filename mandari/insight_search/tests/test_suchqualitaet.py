@@ -106,8 +106,10 @@ def test_bewertungssatz_enthaelt_die_anfragen_der_ist_analyse() -> None:
     assert ("muenster", "von-witzleben") in texte
     assert ("darmstadt", "Haushalt") in texte
     assert {a.kommune for a in anfragen} == {"muenster", "koeln", "darmstadt"}
-    # 11 Themen je Kommune plus Darmstadt „Haushalt“ nur in Dokumenten (Z8, leere Seiten)
-    assert sum(1 for a in anfragen if a.absicht == "B") == 34
+    # 11 Themen je Kommune plus Darmstadt „Haushalt“ nur in Dokumenten (Z8, leere Seiten), dazu 5 Komposita je
+    # Kommune (Issue #940: getrennt geschrieben, gebeugt, gleichbedeutend)
+    assert sum(1 for a in anfragen if a.absicht == "B") == 34 + 15
+    assert ("koeln", "Rad weg") in texte and ("darmstadt", "Kreisel") in texte
 
 
 @pytest.mark.django_db

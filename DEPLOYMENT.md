@@ -1469,11 +1469,24 @@ wird, und gibt neueren Treffern einen begrenzten Bonus. `v1` ist die bisherige A
 | `SEARCH_RANKING` | `v2` (Standard) oder `v1` (Rückfall) |
 | `SEARCH_RECENCY_WEIGHT` | Aktualitätsbonus: neue Treffer zählen höchstens (1 + Wert)-fach, Standard `1.0`, `0` = aus |
 | `SEARCH_MIN_RELEVANCE` | Treffer unter diesem Anteil des besten Werts ihres Index entfallen, Standard `0.05`, `0` = aus |
+| `INSIGHT_SEARCH_ABSICHT` | Absicht der Eingabe im Bürgerportal (Gremium, Art, Jahr, Stadtteil), Standard `true`, `false` = aus |
 
 Es gibt keinen neuen Index und keine Neuindizierung. Abbildung, Schattenindizes und Abonnement bleiben
 unberührt. **Rückfall:** `SEARCH_RANKING=v1` in der `.env`, dann `docker compose up -d mandari worker`.
 **Messen** (nur lesend, gibt nur Zahlen und Aktenzeichen aus):
 `docker exec mandari python manage.py suchqualitaet messen --ranking v1 --ranking v2`.
+
+**Komposita und Absicht der Eingabe (Issue #940)** wirken nur zur Suchzeit; Abbildung und Analyzer bleiben, es gibt
+nichts neu zu indizieren. Die gepflegte Liste `insight_search/komposita.py` ergänzt Lesarten mit geringerem Gewicht
+(„Rad weg“ → „radweg“, „Radweg“ → „Radwegenetz“, „Kreisel“ ↔ „Kreisverkehr“). Im Bürgerportal erkennt
+`insight_core/services/search_absicht.py` Gremium und Art als Filter, Jahr und Stadtteil als Gewichtung, sichtbar
+über der Liste und einzeln abwählbar (Gremien und Ortsteile aus der eigenen Datenbank, eine Stunde im Cache).
+**Rückfall:** `INSIGHT_SEARCH_ABSICHT=false`, dann `docker compose up -d mandari`. **Messen ohne Betrieb:**
+Workflow „Suchqualität messen“ (`.github/workflows/suchqualitaet-messung.yml`, von Hand oder per Push auf
+`messung/suchqualitaet*`) ruft eine Stichprobe über die öffentliche OParl-Schnittstelle ab, indiziert sie in ein
+leeres Elasticsearch und misst den Bewertungssatz mit dem Code von `dev` und dem des Zweigs, dazu Varianten der
+Gewichte (`--setze search_ranking.PRAEFIX_BOOST=0.3`). Nach dem Umschalten der neuen Abbildung (#527) gehört die
+Liste in deren Analyzer (Zerlegung im Index statt Lesarten zur Suchzeit).
 
 ### Vektorsuche und hybride Suche (`VEKTORSUCHE`, `SUCHE_HYBRID`)
 

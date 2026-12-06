@@ -87,7 +87,12 @@ class SearchView(TemplateView):
             from ..services.search_service import get_search_service
 
             body_ids = None if body else _searchable_body_ids()
-            context.update(build_context(get_search_service(), params, body, body_ids, timezone.localdate()))
+            from django.conf import settings
+
+            absicht = bool(getattr(settings, "INSIGHT_SEARCH_ABSICHT", True))
+            context.update(
+                build_context(get_search_service(), params, body, body_ids, timezone.localdate(), absicht=absicht)
+            )
             # Kurzfassung „Worum es geht“ statt des Textausschnitts, nur im Bürgerportal (Issue #1271)
             context["mit_kurzfassung"] = _kurzfassungen(context.get("groups") or [])
         except Exception as e:  # Elasticsearch nicht erreichbar: Datenbanksuche über das Partial, Seite bleibt nutzbar
