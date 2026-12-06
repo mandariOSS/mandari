@@ -54,7 +54,7 @@
       }
     },
     "date_changed": {
-      "description": "Tag oder Uhrzeit haben sich geändert (die Nachricht bittet, die Zu- oder Absage zu prüfen).",
+      "description": "Tag oder Uhrzeit haben sich geändert (die Nachricht bittet, die Zu- oder Absage zu prüfen). Darum bittet der Empfänger auch ohne dieses Feld, wenn changes termin oder beginn enthält; ein anderes Ende allein reicht nicht.",
       "type": "boolean"
     }
   },

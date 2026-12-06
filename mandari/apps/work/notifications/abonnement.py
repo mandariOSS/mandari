@@ -15,8 +15,10 @@ eingereicht bzw. entschieden).
 - **Mails der Fraktionssitzungen als Auftrag:** Einladung und Erinnerung haben Anhänge und ein Versandergebnis je
   Person. Die Regel legt die Hinweise in Work an und reiht je Ereignis einen Auftrag ein
   (``fraktionssitzung_einladen_task``, ``fraktionssitzung_offene_erinnern_task``), der die Mails versendet und das
-  Ergebnis je Person festhält. Wer seit dem Ereignis schon eine Einladung bzw. Erinnerung bekam (Wiederholung des
-  Auftrags, bisheriger Weg beim Umschalten), bekommt keine weitere.
+  Ergebnis je Person festhält. Wer die aktuelle Fassung der Einladung (ICS-SEQUENCE der Sitzung) schon bekam
+  (Wiederholung des Auftrags, bisheriger Weg beim Umschalten, Auftrag einer späteren Aktualisierung), bekommt sie
+  nicht noch einmal; eine neuere, noch nicht zugestellte Fassung geht immer raus. Wer seit dem Ereignis schon an die
+  Rückmeldung erinnert wurde, bekommt keine weitere Erinnerung.
 
 - **Eine Benachrichtigung je Ereignis und Empfänger:** Der Schlüssel ``<event_id>:<mitgliedschaft>``
   steht eindeutig an der Benachrichtigung (``event_key``) und ist der Idempotenzschlüssel des
@@ -385,7 +387,8 @@ def _auftrag(task: Any, event: Event, meeting: Any, *argumente: Any, **optionen:
 def fraktion_eingeladen(event: Event, **optionen: Any) -> list[Any]:
     """``work.factionmeeting.invited``: Hinweis in Work an die Eingeladenen, Mails als Auftrag.
 
-    Beim Erstversand nur, wer vor dem Versand eingeladen war; später Nachgetragene schreibt der Einladungslauf an.
+    Beim Erstversand nur, wer vor dem Versand eingeladen war; später Nachgetragene schreibt der Einladungslauf an. Eine
+    Vertretung bekommt den Hinweis wie ohne Abonnement mit Mail (im Schatten ohne).
     """
     from apps.work.background_tasks import fraktionssitzung_einladen_task
     from apps.work.faction.invitations import _notify_invitations
@@ -400,6 +403,7 @@ def fraktion_eingeladen(event: Event, **optionen: Any) -> list[Any]:
         nur_bis=None if update else meeting.invitation_sent_at,
         event_key=str(event.event_id),
         direct_since=optionen.get("direct_since"),
+        send_email=optionen.get("send_email", True),
     )
     return [*angelegt, *_auftrag(fraktionssitzung_einladen_task, event, meeting, update, **optionen)]
 
@@ -415,9 +419,16 @@ def fraktion_offene_erinnert(event: Event, **optionen: Any) -> list[Any]:
     return _auftrag(fraktionssitzung_offene_erinnern_task, event, meeting, **optionen)
 
 
+#: Änderungen der Reihe, nach denen die Nachricht bittet, die Zu- oder Absage zu prüfen (anderer Tag, anderer Beginn)
+TERMIN_GEAENDERT: Final = frozenset({"termin", "beginn"})
+
+
 def fraktion_verlegt(event: Event, **optionen: Any) -> list[Any]:
     """``work.factionmeeting.rescheduled`` (Issue #1227): Eingeladene über die Änderung durch die Reihe informieren,
-    mit den gespeicherten Angaben der Sitzung (nie Inhalte von TOPs)."""
+    mit den gespeicherten Angaben der Sitzung (nie Inhalte von TOPs).
+
+    Ändern sich Tag oder Beginn (``termin``, ``beginn`` in ``changes``), bittet die Nachricht immer, die Zu- oder
+    Absage zu prüfen, auch ohne ``date_changed``; ein anderes Ende allein nicht."""
     from django.utils.dateparse import parse_datetime
 
     from apps.work.faction import reihe
@@ -441,7 +452,7 @@ def fraktion_verlegt(event: Event, **optionen: Any) -> list[Any]:
             schedule.name,
             reihe.wann(vorher),
             aenderungen,
-            date_changed=event.payload.get("date_changed") is True,
+            date_changed=event.payload.get("date_changed") is True or not TERMIN_GEAENDERT.isdisjoint(codes),
             actor=_actor(event, meeting.organization_id),
             event_key=str(event.event_id),
             **optionen,
@@ -497,12 +508,19 @@ def top_vorgeschlagen(event: Event, **optionen: Any) -> list[Any]:
 
 def top_entschieden(event: Event, **optionen: Any) -> list[Any]:
     """``work.factionagendaitem.proposal_decided``: vorschlagende Person und übrige Genehmigende, außer wer entschieden
-    hat; die Begründung einer Ablehnung liest die Regel am TOP."""
+    hat; die Begründung einer Ablehnung liest die Regel am TOP.
+
+    Die Hinweise auf den Vorschlag gelten schon in der Anfrage der Entscheidung als gelesen. Hat
+    :func:`top_vorgeschlagen` den Vorschlag gerade noch offen gelesen und seine Hinweise erst danach festgeschrieben,
+    blieben sie ungelesen stehen; das Ereignis der Entscheidung folgt dem des Vorschlags, also räumt diese Regel sie ab.
+    """
     from apps.work.faction.services import AgendaProposalService
 
     item = _top(event)
     if item is None:
         return []
+    if item.proposal_status != "proposed":
+        cast(Any, AgendaProposalService)._proposal_notices_read(item)
     angenommen = event.payload.get("accepted") is True
     entscheidung = item.reviewed_by or _actor(event, item.meeting.organization_id)
     if entscheidung is None or item.proposal_status != ("active" if angenommen else "rejected"):

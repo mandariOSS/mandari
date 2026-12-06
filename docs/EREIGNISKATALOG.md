@@ -2365,7 +2365,7 @@ Beispiel 1:
 | `schedule` | ja | Zeichenkette (uuid) | Sitzungsreihe, deren Änderung die Sitzung betrifft. |
 | `before` | ja | Zeichenkette (date-time) | Bisheriger Beginn der Sitzung. |
 | `changes` | ja | Liste aus Code: `termin`, `beginn`, `ende`, `ort`, `videolink`, `titel` | Was sich geändert hat: anderer Tag (termin), Beginn, Ende, Ort, Videolink, Titel. |
-| `date_changed` | nein | Wahrheitswert | Tag oder Uhrzeit haben sich geändert (die Nachricht bittet, die Zu- oder Absage zu prüfen). |
+| `date_changed` | nein | Wahrheitswert | Tag oder Uhrzeit haben sich geändert (die Nachricht bittet, die Zu- oder Absage zu prüfen). Darum bittet der Empfänger auch ohne dieses Feld, wenn changes termin oder beginn enthält; ein anderes Ende allein reicht nicht. |
 
 Beispiel 1:
 

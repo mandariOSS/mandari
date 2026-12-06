@@ -81,6 +81,7 @@ class NotificationHub:
         event_key: str | None = None,
         direct_since: datetime | None = None,
         vertretung_nicht: Collection[Any] = (),
+        vertretung_mail: bool | None = None,
     ) -> Notification | None:
         """
         Send a notification to a single user.
@@ -101,6 +102,10 @@ class NotificationHub:
                 Anfrage dieselbe seit diesem Zeitpunkt schon angelegt hat
             vertretung_nicht: Kennungen von Mitgliedschaften, die diese Nachricht nicht als Vertretung bekommen
                 (Issue #1512): Sie erhalten sie schon selbst oder sollen sie gar nicht erhalten
+            vertretung_mail: Mail an eine Vertretung; ohne Angabe aus einem Ereignis wie beim Empfänger (im Schatten
+                keine), sonst immer. Aufrufer, die ihre Mail selbst an den Empfänger versenden (Einladung, Protokoll),
+                geben im Abonnement ``benachrichtigung`` hier an, ob die Vertretung die Mail wie bisher bekommt
+                (Issue #529)
 
         Returns:
             The created Notification instance, or None if filtered out
@@ -124,7 +129,7 @@ class NotificationHub:
                     metadata=metadata,
                     event_key=f"{event_key}:vertretung" if event_key else None,
                     direct_since=direct_since,
-                    send_email=send_email if event_key else True,
+                    send_email=cls._vertretung_mail(send_email, event_key, vertretung_mail),
                     vertretung_nicht=vertretung_nicht,
                 )
             return None
@@ -196,14 +201,22 @@ class NotificationHub:
                 metadata=metadata,
                 event_key=f"{event_key}:vertretung" if event_key else None,
                 direct_since=direct_since,
-                # Aus einem Ereignis: Mail wie beim Empfänger (im Schatten keine). Sonst wie bisher immer mit
-                # Mail – Aufrufer ohne Mail (Einladung, Erinnerung, Gast-Freigabe) versenden ihre Mail selbst
-                # an den Empfänger, nicht an die Vertretung.
-                send_email=send_email if event_key else True,
+                send_email=cls._vertretung_mail(send_email, event_key, vertretung_mail),
                 vertretung_nicht=vertretung_nicht,
             )
 
         return notification
+
+    @staticmethod
+    def _vertretung_mail(send_email: bool, event_key: str | None, vertretung_mail: bool | None) -> bool:
+        """
+        Bekommt die Vertretung die Mail? Ausdrücklich angegeben (``vertretung_mail``) wie angegeben. Sonst aus einem
+        Ereignis wie beim Empfänger (im Schatten keine), ohne Ereignis wie bisher immer: Aufrufer ohne Mail (Einladung,
+        Erinnerung, Gast-Freigabe) versenden ihre Mail selbst an den Empfänger, nicht an die Vertretung.
+        """
+        if vertretung_mail is not None:
+            return vertretung_mail
+        return send_email if event_key else True
 
     @staticmethod
     def _sitzung_verborgen(recipient, notification_type: str, metadata: dict | None) -> bool:
@@ -465,6 +478,7 @@ class NotificationHub:
         event_key: str | None = None,
         direct_since: datetime | None = None,
         vertretung_nicht: Collection[Any] = (),
+        vertretung_mail: bool | None = None,
     ) -> list:
         """
         Send notifications to multiple users.
@@ -480,6 +494,7 @@ class NotificationHub:
             send_email: Whether to send emails
             vertretung_nicht: Wer die Nachricht nicht als Vertretung bekommt (siehe ``send``); Empfänger der Liste
                 erhalten sie dann nur einmal, wenn sie zugleich eine andere Person der Liste vertreten
+            vertretung_mail: Mail an eine Vertretung (siehe ``send``)
 
         Returns:
             List of created Notification instances
@@ -499,6 +514,7 @@ class NotificationHub:
                 event_key=event_key,
                 direct_since=direct_since,
                 vertretung_nicht=vertretung_nicht,
+                vertretung_mail=vertretung_mail,
             )
             if notification:
                 notifications.append(notification)
