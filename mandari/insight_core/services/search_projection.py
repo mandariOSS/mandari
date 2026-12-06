@@ -339,6 +339,27 @@ def related_paper_ids(aggregate_type: str, ids: Iterable[uuid.UUID]) -> dict[uui
     return ergebnis
 
 
+def files_affecting_siblings(ids: Iterable[uuid.UUID]) -> set[uuid.UUID]:
+    """Dateien, deren Stand die übrigen Dateien ihres Vorgangs ändern kann (Issue #1560).
+
+    Ihr Text nennt jetzt Angaben zu Privatpersonen (``personenbezug.mit_angaben_q``), oder sie tragen keinen Text mehr
+    (gelöscht, Text verworfen oder nach Frist gelöscht): Dann verlieren oder gewinnen die Geschwister ihren Volltext.
+    Ein erkannter Text ohne Angaben ändert sie nicht. Ersetzt ein neuer Text ohne Angaben unmittelbar einen mit Angaben,
+    bleiben die Geschwister bis zu ihrem nächsten Neubau ohne Volltext (die sichere Richtung).
+    """
+    kennungen = list(ids)
+    ohne_text = Q(deleted=True) | Q(text_content__isnull=True) | Q(text_content="")
+    ergebnis: set[uuid.UUID] = set()
+    for start in range(0, len(kennungen), _CHUNK):
+        abschnitt = kennungen[start : start + _CHUNK]
+        ergebnis.update(
+            OParlFile.objects.filter(pk__in=abschnitt)
+            .filter(ohne_text | personenbezug.mit_angaben_q())
+            .values_list("pk", flat=True)
+        )
+    return ergebnis
+
+
 def related_file_ids(aggregate_type: str, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, uuid.UUID]:
     """Indexierbare Dateien eines Vorgangs bzw. einer Sitzung (Datei → Objekt).
 
