@@ -22,6 +22,12 @@
 # der Version und dass keine Version fehlt.
 
 [[eintrag]]
+datum = 2026-12-06
+version = ""
+titel = "Von der Seite einer Sitzung kommen Sie direkt zur Live-Übertragung."
+text = """Wird eine Sitzung live übertragen, steht auf ihrer Seite unter „Teilnahme der Öffentlichkeit“ der Knopf „Live-Übertragung“. Er führt zur Live-Seite mit dem Video, dem gerade beratenen Tagesordnungspunkt und dem bisherigen Verlauf. Das gibt es bisher in ersten Kommunen."""
+
+[[eintrag]]
 datum = 2026-12-03
 version = "0.14.4"
 titel = "Der KI-Assistent speichert Ihre Fragen nicht mehr."
@@ -33,7 +39,7 @@ Rechenzentren in der Europäischen Union berechnet werden."""
 datum = 2026-12-02
 version = ""
 titel = "Die Suche findet Vorgänge auch über ihre Bedeutung."
-text = """Suchen Sie nach „Radwege an Schulen“, findet die Suche auch Vorlagen, die es anders sagen, etwa „Sichere Schulwege für den Fahrradverkehr“. Sie liest dafür auch den Text der Dokumente. Unter einem Vorgang stehen ähnliche Vorgänge. Die Suche nach Bedeutung wird schrittweise eingeschaltet."""
+text = """Suchen Sie nach „Radwege an Schulen“, findet die Suche auch Vorlagen, die es anders sagen, etwa „Sichere Schulwege für den Fahrradverkehr“. Sie liest dafür auch den Text der Dokumente und findet einzelne Tagesordnungspunkte, mit einem Sprung an ihre Stelle in der Sitzung. Unter einem Vorgang stehen ähnliche Vorgänge und ähnliche Tagesordnungspunkte ohne Vorlage. Die Suche nach Bedeutung wird schrittweise eingeschaltet."""
 
 [[eintrag]]
 datum = 2026-12-02

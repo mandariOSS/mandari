@@ -322,7 +322,8 @@ def create_thread_note(
     Beitrag im Diskussions-Thread eines TOPs anlegen.
 
     ``e2e_inhalt`` (Issue #1697): Ende-zu-Ende verschlüsselter Beitrag aus dem Browser mit dessen ``kennung``; der
-    Inhalt bleibt leer, die Sichtbarkeit ist immer die Organisation.
+    Inhalt bleibt leer, die Sichtbarkeit ist immer die Organisation. ``e2e_ort`` hält die Vorlage bzw. den TOP fest, an
+    die der Browser ihn gebunden hat (bleibt beim Umhängen nach einer Neuveröffentlichung im RIS stehen).
 
     TOP MIT Vorlage: PaperComment (im gesamten Beratungsverlauf sichtbar);
     TOP OHNE Vorlage: org-lokale AgendaItemNote. Liefert den serialisierten Beitrag;
@@ -347,6 +348,7 @@ def create_thread_note(
             author=membership,
             visibility=visibility,
             is_recommendation=is_decision,
+            e2e_ort=paper.pk if e2e_inhalt is not None else None,
             **extra,
         )
         set_encrypted(comment, "content", content)
@@ -359,6 +361,7 @@ def create_thread_note(
             author=membership,
             visibility=visibility,
             is_decision=is_decision,
+            e2e_ort=agenda_item.pk if e2e_inhalt is not None else None,
             **extra,
         )
         set_encrypted(note, "content", content)

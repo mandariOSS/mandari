@@ -252,41 +252,136 @@ def test_keine_ausschnitte_aus_zurueckgenommenen_oder_mit_angaben_zu_personen(ko
     assert file_text_spans([(offen.pk, 0, 20)]) == {}
 
 
-def test_sitzung_mit_oeffentlicher_tagesordnung_in_abschnitten() -> None:
+def test_sitzung_ein_abschnitt_aus_name_datum_gremien_und_ort() -> None:
     sitzung = uuid.uuid4()
     dokument = {
         "body_id": str(KOMMUNE),
         "name": "Rat",
         "start": "2026-03-04T17:00:00+01:00",
         "organization_names": ["Rat"],
-        "tagesordnung": [
-            (str(n), f"Ausbau des Radwegs an der Schule Nummer {n} und sichere Querungen") for n in range(30)
-        ],
+        "location_name": "Rathaus",
     }
 
     q = projektion.quelle("meetings", sitzung, dokument)
 
-    assert q.teile[0] == (0, 0, 0, "Sitzung: Rat am 04.03.2026 (Rat)")
-    assert len(q.teile) > 2
-    assert all(t[3].startswith("Sitzung: Rat am 04.03.2026 (Rat)\n\nTagesordnung: TOP") for t in q.teile[1:])
-    assert "TOP 29 Ausbau" in q.teile[-1][3]
+    assert q.art == "sitzung" and q.sitzung_id == sitzung and q.vorgang_id is None
+    assert q.teile == [(0, 0, 0, "Sitzung: Rat am 04.03.2026 (Rat) Ort: Rathaus")]
+
+
+def test_tagesordnungspunkt_ein_abschnitt_mit_sitzung_und_vorlagen() -> None:
+    punkt, sitzung, erste, zweite = uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    dokument = {
+        "id": str(punkt),
+        "body_id": str(KOMMUNE),
+        "meeting_id": str(sitzung),
+        "meeting_name": "Ausschuss für Verkehr",
+        "start": "2026-03-04T17:00:00+01:00",
+        "organization_names": ["Ausschuss für Verkehr"],
+        "number": "5.1",
+        "name": "Radweg an der Grundschule",
+        "papers": [
+            {"id": str(erste), "reference": "V/0001/2026", "name": "Sichere Schulwege", "paper_type": "Vorlage"},
+            {"id": str(zweite), "reference": "A/0002/2026", "name": "Antrag Tempo 30", "paper_type": "Antrag"},
+        ],
+    }
+
+    q = projektion.quelle("tops", punkt, dokument)
+
+    assert q.art == "top" and q.objekt_id == punkt and q.body_id == KOMMUNE
+    assert q.sitzung_id == sitzung and q.vorgang_id == erste and str(q.datum) == "2026-03-04"
+    assert q.teile == [
+        (
+            0,
+            0,
+            0,
+            "Sitzung: Ausschuss für Verkehr am 04.03.2026 (Ausschuss für Verkehr)\n\n"
+            "TOP 5.1 Radweg an der Grundschule · Vorlage V/0001/2026: Sichere Schulwege · "
+            "Vorlage A/0002/2026: Antrag Tempo 30",
+        )
+    ]
+    # Ohne Vorlage und ohne Nummer: nur der Name; ein überlanger Name bleibt ein Abschnitt
+    ohne = projektion.quelle("tops", punkt, {**dokument, "number": "", "name": "Bericht " * 400, "papers": []})
+    assert ohne.vorgang_id is None and len(ohne.teile) == 1
+    assert len(ohne.teile[0][3]) <= len("Sitzung: Ausschuss für Verkehr am 04.03.2026 (Ausschuss für Verkehr)\n\n") + (
+        abschnitte.HOECHSTENS
+    )
 
 
 @pytest.mark.django_db
-def test_nur_oeffentliche_tagesordnungspunkte(kommune: Any) -> None:
-    from insight_core.models import OParlAgendaItem, OParlMeeting
-    from insight_core.services.search_projection import public_agenda_items
+def test_nur_oeffentliche_tagesordnungspunkte_mit_vorlagen(kommune: Any) -> None:
+    from insight_core.models import OParlAgendaItem, OParlConsultation, OParlMeeting, OParlPaper
+    from insight_core.services.search_projection import (
+        agenda_item_ids,
+        full_build_agenda_item_ids,
+        iter_agenda_items,
+    )
 
     body = kommune("Beispielstadt")
-    sitzung = OParlMeeting.objects.create(external_id=f"https://ris.example/meeting/{uuid.uuid4()}", body=body)
-    for nummer, name, oeffentlich in (("2", "Radweg", True), ("1", "Eröffnung", True), ("3", "Personalie", False)):
-        OParlAgendaItem.objects.create(
+    sitzung = OParlMeeting.objects.create(
+        external_id=f"https://ris.example/meeting/{uuid.uuid4()}", body=body, name="Rat"
+    )
+
+    def punkt(nummer: str, name: str, **angaben: Any) -> Any:
+        return OParlAgendaItem.objects.create(
             external_id=f"https://ris.example/item/{uuid.uuid4()}",
-            meeting=sitzung,
+            meeting=angaben.pop("meeting", sitzung),
             number=nummer,
             order=int(nummer),
             name=name,
-            public=oeffentlich,
+            **angaben,
         )
 
-    assert public_agenda_items([sitzung.pk]) == {sitzung.pk: [("1", "Eröffnung"), ("2", "Radweg")]}
+    radweg = punkt("2", "Radweg")
+    geheim = punkt("3", "Personalie", public=False)
+    geloescht = punkt("4", "Abgesetzt", deleted=True)
+    ohne_namen = punkt("5", "")
+    vorlage = OParlPaper.objects.create(
+        external_id=f"https://ris.example/paper/{uuid.uuid4()}", body=body, name="Sichere Schulwege", reference="V/1"
+    )
+    weg = OParlPaper.objects.create(
+        external_id=f"https://ris.example/paper/{uuid.uuid4()}", body=body, name="Alt", reference="V/2", deleted=True
+    )
+    for papier in (vorlage, weg):
+        OParlConsultation.objects.create(
+            external_id=f"https://ris.example/consultation/{uuid.uuid4()}",
+            body=body,
+            paper=papier,
+            agenda_item_external_id=radweg.external_id,
+        )
+    abgesagt = OParlMeeting.objects.create(
+        external_id=f"https://ris.example/meeting/{uuid.uuid4()}", body=body, deleted=True
+    )
+    in_geloeschter_sitzung = punkt("1", "Eröffnung", meeting=abgesagt)
+
+    dokumente = dict(iter_agenda_items([radweg.pk, geheim.pk, geloescht.pk, ohne_namen.pk, in_geloeschter_sitzung.pk]))
+
+    assert {k for k, d in dokumente.items() if d is None} == {
+        geheim.pk,
+        geloescht.pk,
+        ohne_namen.pk,
+        in_geloeschter_sitzung.pk,
+    }
+    dokument = dokumente[radweg.pk]
+    assert dokument is not None
+    assert (dokument["number"], dokument["name"], dokument["meeting_id"]) == ("2", "Radweg", str(sitzung.pk))
+    assert dokument["body_id"] == str(body.pk)
+    assert [v["reference"] for v in dokument["papers"]] == ["V/1"]  # gelöschte Vorlage fehlt
+    q = projektion.quelle("tops", radweg.pk, dokument)
+    assert q.vorgang_id == vorlage.pk and q.sitzung_id == sitzung.pk
+    # Aufbau: nur Punkte mit eigenem Abschnitt; Abhängigkeiten: alle Punkte der Sitzung, die Punkte der Vorlage
+    assert set(full_build_agenda_item_ids([body.pk])) == {radweg.pk, ohne_namen.pk}
+    assert agenda_item_ids(meetings=[sitzung.pk]) == {radweg.pk, geheim.pk, geloescht.pk, ohne_namen.pk}
+    assert agenda_item_ids(papers=[vorlage.pk]) == {radweg.pk}
+    assert agenda_item_ids() == set()
+
+    # Ein Punkt, der ohne Ereignis nichtöffentlich wurde, hat noch einen Abschnitt: Der Aufbau nimmt ihn mit und
+    # entfernt ihn; der gespeicherte Abschnitt nennt seine Vorlage
+    Abschnitt.objects.create(
+        art="top", objekt_id=geheim.pk, nummer=0, body_id=body.pk, vorgang_id=vorlage.pk, pruefsumme=b"0" * 16
+    )
+    assert projektion.objekte_mit_vorgang("tops", [vorlage.pk, uuid.uuid4()]) == {geheim.pk}
+    aufbau = list(projektion.kennungen_fuer_aufbau("tops", [body.pk]))
+    assert aufbau == sorted({radweg.pk, ohne_namen.pk, geheim.pk})
+    assert list(projektion.kennungen_fuer_aufbau("tops", [uuid.uuid4()])) == []
+    projektion.aktualisieren("tops", projektion.quellen("tops", aufbau), None)
+    assert set(Abschnitt.objects.filter(art="top").values_list("objekt_id", flat=True)) == {radweg.pk}

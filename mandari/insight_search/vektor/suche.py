@@ -8,8 +8,12 @@ die Wörter und die Bedeutung finden, steigt; einer, den nur die Bedeutung finde
 „Sichere Schulwege für den Fahrradverkehr“), kommt dazu. Sichtbarkeit und Kommune filtern in derselben Abfrage
 (``speicher.suche``).
 
+Ein Tagesordnungspunkt (eigener Abschnitt) zählt für seine Sitzung: Die Suche zeigt die Sitzung mit dem
+Punkt als Ausschnitt und springt zu ihm (``tagesordnungspunkte``).
+
 ``aehnliche_vorgaenge`` sucht zur mittleren Richtung eines Vorgangs (Titel und erste Abschnitte) die nächsten
-anderen Vorgänge derselben Kommunen. Beides ist aus, solange ``SUCHE_HYBRID`` nicht ``aktiv`` ist oder pgvector fehlt;
+anderen Vorgänge derselben Kommunen; ein Tagesordnungspunkt zählt für seine Vorlage, Punkte ohne Vorlage liefert
+``aehnliche`` getrennt. Beides ist aus, solange ``SUCHE_HYBRID`` nicht ``aktiv`` ist oder pgvector fehlt;
 dann bleibt alles bei Wörtern.
 """
 
@@ -17,7 +21,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -36,6 +40,8 @@ ABSCHNITTE: Final = 150
 MAX_ABSTAND: Final = 0.6
 #: „Ähnliche Vorgänge“ je Vorgang im Cache (Sekunden)
 AEHNLICHE_CACHE: Final = 24 * 3600
+#: Höchstens so viele ähnliche Tagesordnungspunkte ohne Vorlage
+AEHNLICHE_PUNKTE: Final = 3
 
 
 def verfuegbar() -> bool:
@@ -53,7 +59,10 @@ def aktiv() -> bool:
 
 @dataclass(frozen=True)
 class Treffer:
-    """Gruppe eines Abschnitts (``paper``, ``meeting``, ``file``) mit Kennung, Abstand und Fundstelle."""
+    """
+    Gruppe eines Abschnitts (``paper``, ``meeting``, ``file``) mit Kennung, Abstand und Fundstelle: Datei mit Spanne
+    oder Tagesordnungspunkt (``top_id``, Gruppe ist seine Sitzung).
+    """
 
     kind: str
     key: str
@@ -61,6 +70,7 @@ class Treffer:
     datei_id: str | None
     anfang: int
     ende: int
+    top_id: str | None = None
 
 
 def _gruppe(fund: speicher.Fund) -> tuple[str, str]:
@@ -68,6 +78,9 @@ def _gruppe(fund: speicher.Fund) -> tuple[str, str]:
         return "paper", str(fund.objekt_id)
     if fund.art == "sitzung":
         return "meeting", str(fund.objekt_id)
+    if fund.art == "top" and fund.sitzung_id is not None:
+        # Ein Punkt gehört zu seiner Sitzung; seine Vorlage findet ihr eigener Abschnitt
+        return "meeting", str(fund.sitzung_id)
     if fund.vorgang_id is not None:
         return "paper", str(fund.vorgang_id)
     if fund.sitzung_id is not None:
@@ -81,7 +94,7 @@ def arten_fuer(gewichte: dict[str, float] | Any) -> list[str]:
     if float(gewichte.get("papers", 0) or 0) > 0:
         arten.append("vorgang")
     if float(gewichte.get("meetings", 0) or 0) > 0:
-        arten.append("sitzung")
+        arten += ["sitzung", "top"]
     if float(gewichte.get("files", 0) or 0) > 0:
         arten.append("datei")
     return arten
@@ -128,8 +141,38 @@ def bedeutung(
             datei_id=str(fund.objekt_id) if fund.art == "datei" else None,
             anfang=fund.anfang,
             ende=fund.ende,
+            top_id=str(fund.objekt_id) if fund.art == "top" else None,
         )
     return list(gesehen.values())
+
+
+def tagesordnungspunkte(kennungen: Iterable[str]) -> dict[str, dict[str, Any]]:
+    """
+    Gefundene Tagesordnungspunkte je Kennung (Nummer, Name, Sitzung, Vorlagen; ``search_projection.iter_agenda_items``)
+    für Ausschnitt und Sprungmarke. Punkte, die inzwischen nichtöffentlich oder gelöscht sind, fehlen.
+    """
+    from insight_core.services.search_projection import iter_agenda_items
+
+    gueltig: list[uuid.UUID] = []
+    for kennung in dict.fromkeys(kennungen):
+        try:
+            gueltig.append(uuid.UUID(str(kennung)))
+        except ValueError:
+            continue
+    return {str(k): dokument for k, dokument in iter_agenda_items(gueltig) if dokument is not None}
+
+
+def top_auszug(punkt: Mapping[str, Any], laenge: int = 320) -> str:
+    """Ausschnitt eines Tagesordnungspunkts: „TOP 5: Name · Vorlage V/0001/2026“."""
+    from .abschnitte import bereinige
+
+    nummer = str(punkt.get("number") or "").strip()
+    text = bereinige(str(punkt.get("name") or ""))
+    text = f"TOP {nummer}: {text}" if nummer else text
+    aktenzeichen = [str(v.get("reference")) for v in punkt.get("papers") or [] if v.get("reference")]
+    if aktenzeichen:
+        text += " · Vorlage " + ", ".join(aktenzeichen[:3])
+    return text if len(text) <= laenge else text[:laenge].rsplit(" ", 1)[0] + " …"
 
 
 def auszuege(treffer: Iterable[Treffer], laenge: int = 320) -> dict[str, str]:
@@ -152,36 +195,68 @@ def auszuege(treffer: Iterable[Treffer], laenge: int = 320) -> dict[str, str]:
     return ergebnis
 
 
-def aehnliche_vorgaenge(vorgang_id: uuid.UUID, body_ids: Sequence[str] | None, limit: int = 5) -> list[str]:
-    """Kennungen der ähnlichsten anderen Vorgänge (sichtbar, gleiche Kommunen), einen Tag im Cache."""
+@dataclass(frozen=True)
+class Aehnliche:
+    """„Ähnliche Vorgänge“: Kennungen der Vorgänge und der Tagesordnungspunkte ohne Vorlage, ähnlichster zuerst."""
+
+    vorgaenge: list[str]
+    tagesordnungspunkte: list[str]
+
+
+def aehnliche(vorgang_id: uuid.UUID, body_ids: Sequence[str] | None, limit: int = 5) -> Aehnliche:
+    """
+    Die ähnlichsten anderen Vorgänge (sichtbar, gleiche Kommunen) und bis zu ``AEHNLICHE_PUNKTE`` Tagesordnungspunkte
+    ohne Vorlage (Berichte, Anfragen, Anregungen), einen Tag im Cache. Ein Punkt mit Vorlage zählt für die Vorlage.
+    """
+    leer = Aehnliche(vorgaenge=[], tagesordnungspunkte=[])
     if not aktiv():
-        return []
+        return leer
     kommunen = sorted(str(k) for k in body_ids) if body_ids is not None else None
-    schluessel = f"vektor-aehnlich:{settings.VEKTOR_MODELL}:{vorgang_id}:{','.join(kommunen or ['*'])}:{limit}"
+    schluessel = f"vektor-aehnlich:2:{settings.VEKTOR_MODELL}:{vorgang_id}:{','.join(kommunen or ['*'])}:{limit}"
     gemerkt = cache.get(schluessel)
-    if isinstance(gemerkt, list):
-        return [str(k) for k in gemerkt]
+    if isinstance(gemerkt, dict):
+        return Aehnliche(
+            vorgaenge=[str(k) for k in gemerkt.get("vorgaenge", [])],
+            tagesordnungspunkte=[str(k) for k in gemerkt.get("tagesordnungspunkte", [])],
+        )
     try:
         schwerpunkt = speicher.schwerpunkt_des_vorgangs(vorgang_id)
         if schwerpunkt is None:
-            return []
+            return leer
         funde = speicher.suche(
             schwerpunkt,
             body_ids=kommunen,
-            arten=["vorgang", "datei"],
+            arten=["vorgang", "top", "datei"],
             ohne_vorgang=vorgang_id,
             limit=ABSCHNITTE,
             max_abstand=MAX_ABSTAND,
         )
     except DatabaseError as fehler:
         logger.warning("Ähnliche Vorgänge nicht ermittelbar: %s", type(fehler).__name__)
-        return []
-    ergebnis: list[str] = []
+        return leer
+    vorgaenge: list[str] = []
+    punkte: list[str] = []
+    # Punkte der Sitzungen, in denen der Vorgang selbst beraten wird, fehlen: Fehlt in der Quelle die Verknüpfung
+    # zwischen Beratung und Punkt, wäre sonst der eigene Punkt des Vorgangs „ähnlich“ (erst bei Bedarf abgefragt)
+    eigene_sitzungen: set[uuid.UUID] | None = None
     for fund in funde:
         kennung = str(fund.vorgang_id or "")
-        if kennung and kennung not in ergebnis:
-            ergebnis.append(kennung)
-        if len(ergebnis) >= limit:
+        if kennung:
+            if kennung not in vorgaenge and len(vorgaenge) < limit:
+                vorgaenge.append(kennung)
+        elif fund.art == "top" and len(punkte) < AEHNLICHE_PUNKTE:
+            if eigene_sitzungen is None:
+                from insight_core.services.search_projection import meetings_of_paper
+
+                eigene_sitzungen = meetings_of_paper(vorgang_id)
+            if fund.sitzung_id not in eigene_sitzungen:
+                punkte.append(str(fund.objekt_id))
+        if len(vorgaenge) >= limit and len(punkte) >= AEHNLICHE_PUNKTE:
             break
-    cache.set(schluessel, ergebnis, AEHNLICHE_CACHE)
-    return ergebnis
+    cache.set(schluessel, {"vorgaenge": vorgaenge, "tagesordnungspunkte": punkte}, AEHNLICHE_CACHE)
+    return Aehnliche(vorgaenge=vorgaenge, tagesordnungspunkte=punkte)
+
+
+def aehnliche_vorgaenge(vorgang_id: uuid.UUID, body_ids: Sequence[str] | None, limit: int = 5) -> list[str]:
+    """Kennungen der ähnlichsten anderen Vorgänge (sichtbar, gleiche Kommunen), einen Tag im Cache (``aehnliche``)."""
+    return aehnliche(vorgang_id, body_ids, limit).vorgaenge

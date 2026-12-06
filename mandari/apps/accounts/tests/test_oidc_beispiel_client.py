@@ -3,7 +3,8 @@
 Der Beispiel-Client ``beispiele/eigene-anwendung/fraktions_app.py`` gegen die echte Schnittstelle (Issue #1591).
 
 Der Client läuft unverändert gegen einen Live-Server mit eingeschaltetem Anbieter: Anmeldung mit PKCE über die
-Zustimmungsseite, ID-Token und ``userinfo``, Organisationen und Aufgaben mit ``work:lesen``, eine Aufgabe per Befehl
+Zustimmungsseite, ID-Token und ``userinfo``, Organisationen, Aufgaben, Fraktionssitzungen und Termine mit
+``work:lesen``, eine Aufgabe per Befehl
 mit ``work:schreiben`` erledigen, Abmelden mit Widerruf. So fällt auf, wenn Schnittstelle und Beispiel
 auseinanderlaufen; die Prüfung gegen die Beschreibung steht im Beispiel selbst (``test_fraktions_app.py``).
 """
@@ -14,6 +15,7 @@ import importlib.util
 import sys
 import urllib.parse
 from collections.abc import Iterator
+from datetime import timedelta
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -21,12 +23,15 @@ from typing import Any
 import pytest
 from django.core.cache import cache
 from django.test import Client
+from django.utils import timezone
 
 from apps.accounts.oidc import catalog
 from apps.accounts.oidc.models import OAuthRefreshToken, OAuthTokenUse
 from apps.accounts.tests import oidc_hilfen as h
 from apps.accounts.tests.test_login_2fa import enable_2fa
+from apps.work.faction.models import FactionMeeting
 from apps.work.tasks.models import Task
+from apps.work.termine.models import Termin
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -53,9 +58,13 @@ def installation(live_server: Any) -> Iterator[str]:
 
 def test_beispiel_gegen_die_schnittstelle(installation: str, org: Any, make_member: Any) -> None:
     beispiel = _beispiel()
-    mitglied = make_member(org, ["dashboard.view", "tasks.view", "tasks.create"], email="paula@example.org")
+    rechte = ["dashboard.view", "tasks.view", "tasks.create", "faction.view_public", "meetings.view"]
+    mitglied = make_member(org, rechte, email="paula@example.org")
     enable_2fa(mitglied.user)
     aufgabe = Task.objects.create(organization=org, title="Haushaltsrede vorbereiten", created_by=mitglied)
+    beginn = timezone.now() + timedelta(days=2)
+    FactionMeeting.objects.create(organization=org, title="Fraktionssitzung", start=beginn, status="invited")
+    Termin.objects.create(organization=org, title="Vorgespräch", start=beginn, created_by=mitglied)
     app, secret = h.anwendung(name="Fraktions-App", scopes=SCOPES.split())
 
     einstellungen = beispiel.Einstellungen(
@@ -88,6 +97,10 @@ def test_beispiel_gegen_die_schnittstelle(installation: str, org: Any, make_memb
     organisationen = mandari.organisationen(sitzung)
     assert [eintrag["kurzname"] for eintrag in organisationen] == [org.slug]
     assert [eintrag["titel"] for eintrag in mandari.aufgaben(sitzung, org.slug)] == ["Haushaltsrede vorbereiten"]
+    assert [eintrag["titel"] for eintrag in mandari.fraktionssitzungen(sitzung, org.slug)] == ["Fraktionssitzung"]
+    assert [eintrag["titel"] for eintrag in mandari.termine(sitzung, org.slug)] == ["Vorgespräch"]
+    seite = beispiel.App(einstellungen, mandari).startseite(sitzung)
+    assert "Haushaltsrede vorbereiten" in seite and "Fraktionssitzung" in seite and "Vorgespräch" in seite
 
     quittung = mandari.erledigen(sitzung, org.slug, str(aufgabe.pk))
     assert quittung["reference"] == str(aufgabe.pk)

@@ -21,6 +21,8 @@ export interface E2EAngaben {
   ort: string
   kommentar: string
   autor: string
+  /** Nach einer Neuveröffentlichung im RIS umgehängt: Stelle beim Verschlüsseln laut Server (Diskussion am TOP) */
+  umgehaengt?: { von: string } | null
 }
 
 export interface E2EEintrag {
@@ -28,6 +30,8 @@ export interface E2EEintrag {
   content: string
   e2e?: E2EAngaben | null
   e2e_hinweis?: string
+  /** Umgehängter Beitrag: woher er stammt, aus dem Klartext (leer an der ursprünglichen Stelle) */
+  e2e_herkunft?: string
   replies?: E2EEintrag[]
   mark_id?: string | null
   selected_text?: string
@@ -65,6 +69,15 @@ export async function bezugFuer(angaben: Bezugsangaben): Promise<Record<string, 
     bezug.vorschlag = await pruefsumme(angaben.vorschlag)
   if (angaben.entscheidung) bezug.entscheidung = '1'
   return bezug
+}
+
+/**
+ * Satz zur Herkunft eines umgehängten Beitrags. Die Bezeichnung stammt aus dem Klartext, also vom Gerät der Person, die
+ * ihn geschrieben hat; so sieht jede Leserin, wozu der Beitrag ursprünglich geschrieben wurde. Den Grund des Umhängens
+ * nennt nur der Server, deshalb „laut mandari“.
+ */
+export function herkunftText(herkunft: { titel: string }): string {
+  return `Geschrieben zu „${herkunft.titel}“. Laut mandari nach einer Neuveröffentlichung im RIS hierher umgehängt.`
 }
 
 /** Codes des Schutzstatus der Bibliothek (`ShieldStateCode`) */
@@ -109,7 +122,8 @@ export async function kommentarVerschluesseln(
  *
  * `erwartet` nennt die Stelle, an der die Oberfläche den Eintrag gerade zeigt (das geöffnete Dokument, der gewählte
  * TOP, bei Antworten der Kommentar darüber), nicht die Angabe des Servers zum Eintrag: Nur so fällt auf, wenn der
- * Server ein Chiffrat an eine andere Stelle setzt. Bei Vorschlägen landet der Text auch in `notiz`.
+ * Server ein Chiffrat an eine andere Stelle setzt. Bei Vorschlägen landet der Text auch in `notiz`. Nennt `erwartet`
+ * eine frühere Stelle (`frueher`, nach dem Umhängen), steht die Herkunft in `e2e_herkunft`.
  */
 export async function kommentareEntschluesseln(
   org: string,
@@ -129,9 +143,10 @@ export async function kommentareEntschluesseln(
   } catch {
     maschine = null
   }
-  const zeigen = (eintrag: E2EEintrag, text: string, hinweis = ''): void => {
+  const zeigen = (eintrag: E2EEintrag, text: string, hinweis = '', herkunft = ''): void => {
     eintrag.content = text
     eintrag.e2e_hinweis = hinweis
+    eintrag.e2e_herkunft = herkunft
     if (eintrag.vorschlag !== null && eintrag.vorschlag !== undefined) eintrag.notiz = text
   }
   for (const [eintrag, eltern] of alle) {
@@ -155,7 +170,7 @@ export async function kommentareEntschluesseln(
       // Ohne angezeigtes Mitglied (ehemaliges Mitglied) gibt es nichts zu vergleichen: kennzeichnen
       let vermerk = angaben.autor ? '' : 'Von einem ehemaligen Mitglied, Absender nicht geprüft'
       if (ergebnis.code === NICHT_GESICHERT) vermerk = 'Aus der Schlüsselsicherung, Echtheit nicht gesichert'
-      zeigen(eintrag, ergebnis.text, vermerk)
+      zeigen(eintrag, ergebnis.text, vermerk, ergebnis.herkunft ? herkunftText(ergebnis.herkunft) : '')
     } catch (fehler) {
       const hinweis = fehler instanceof Error ? fehler.message : 'Nicht lesbar.'
       zeigen(eintrag, hinweis, hinweis)

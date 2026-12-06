@@ -1,8 +1,8 @@
 # Beispiel: eine eigene Anwendung auf mandari
 
 Eine kleine Fraktions-App, die nur die Schnittstelle von mandari nutzt (Issue #1591). Sie meldet Personen über mandari
-an, zeigt ihre Organisationen in Work und ihre offenen Aufgaben und hakt eine Aufgabe ab. Sie braucht nur Python 3.12
-oder neuer, keine weiteren Pakete. Lizenz: AGPL-3.0-or-later wie mandari.
+an, zeigt ihre Organisationen in Work, ihre offenen Aufgaben, die nächsten Fraktionssitzungen und Termine und hakt eine
+Aufgabe ab. Sie braucht nur Python 3.12 oder neuer, keine weiteren Pakete. Lizenz: AGPL-3.0-or-later wie mandari.
 
 Die Anleitung dazu steht in [Eigene Anwendungen](../../docs/schnittstelle/eigene-anwendungen.md) und
 [Anmeldung für Anwendungen](../../docs/schnittstelle/anmeldung.md).
@@ -13,7 +13,7 @@ Die Anleitung dazu steht in [Eigene Anwendungen](../../docs/schnittstelle/eigene
 |---|---|---|
 | Anmeldung | Code-Ablauf mit PKCE (S256), `state`, `nonce`, `iss` (RFC 9207) | `Mandari.anmeldeadresse`, `Mandari.rueckweg` |
 | ID-Token | `iss`, `aud`, `nonce`, `exp` prüfen | `angaben_des_id_tokens` |
-| Lesen | `GET /api/mandari/v1/work/` und `…/<organisation>/aufgaben/` mit `work:lesen` | `Mandari.organisationen`, `Mandari.aufgaben` |
+| Lesen | `GET /api/mandari/v1/work/`, `…/<organisation>/aufgaben/`, `…/fraktionssitzungen/` und `…/termine/` mit `work:lesen`, jeweils nur mit dem Recht, das die Seite in Work verlangt | `Mandari.organisationen`, `Mandari.aufgaben`, `Mandari.fraktionssitzungen`, `Mandari.termine` |
 | Schreiben | Befehl `work.task.toggle_completion` mit `work:schreiben` und `Idempotency-Key` | `Mandari.erledigen` |
 | Erneuern | bei Ablauf und bei 401 genau einmal, nie parallel | `Mandari.erneuern`, `Mandari.aufruf` |
 | Abmelden | Refresh-Token widerrufen (RFC 7009) | `Mandari.abmelden` |

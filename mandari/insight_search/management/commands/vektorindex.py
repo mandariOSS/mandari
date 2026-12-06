@@ -5,7 +5,7 @@ Vektorsuche verwalten (Issue #1694, DEPLOYMENT.md „Vektorsuche“).
     manage.py vektorindex status [--json]          # Schalter, pgvector, Abschnitte, ausstehend, Abonnement
     manage.py vektorindex einrichten               # Erweiterung, Spalte und Index anlegen (nach dem Image-Wechsel)
     manage.py vektorindex pruefen                  # Einbettungsdienste mit einem Probesatz aufrufen
-    manage.py vektorindex aufbauen [--kommune UUID] [--index files] [--einbetten]
+    manage.py vektorindex aufbauen [--kommune UUID] [--index tops] [--einbetten]
     manage.py vektorindex einbetten [--parallel 4] [--hoechstens N]
 
 ``aufbauen`` schreibt die Abschnitte des ganzen Bestands (oder der gewählten Kommunen), ohne ``--einbetten`` nur die
@@ -156,8 +156,6 @@ class Command(BaseCommand):
     # --- aufbauen ---------------------------------------------------------------------------------
 
     def _aufbauen(self, options: dict[str, Any]) -> None:
-        from insight_core.services.search_projection import full_build_ids
-
         self._braucht_pgvector()
         try:
             kommunen = [uuid.UUID(k) for k in options["kommune"]]
@@ -167,7 +165,7 @@ class Command(BaseCommand):
         for index in [i for i in INDEXE if not options["index"] or i in options["index"]]:
             gesamt = projektion.Bilanz()
             beginn = time.perf_counter()
-            for block in batched(full_build_ids(index, kommunen), BLOCK):
+            for block in batched(projektion.kennungen_fuer_aufbau(index, kommunen), BLOCK):
                 gesamt.addiere(projektion.aktualisieren(index, projektion.quellen(index, list(block)), dienst))
                 if gesamt.objekte % 5000 < BLOCK:
                     self.stdout.write(f"{index}: {gesamt.als_dict()} nach {time.perf_counter() - beginn:.0f} s")
