@@ -18,7 +18,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.work.faction.models import FactionAgendaItem, FactionMeeting, FactionProtocolEntry
-from insight_core.models import OParlBody, OParlSource
+from insight_core.models import OParlAgendaItem, OParlBody, OParlMeeting, OParlSource
 
 pytestmark = pytest.mark.django_db
 
@@ -91,3 +91,39 @@ def test_oeffentliche_tops_und_ihre_unterpunkte_bleiben(client: Client, seite: s
 
     for text in (OEFFENTLICH, UNTERPUNKT, EINTRAG_OEFFENTLICH):
         assert text in html, text
+
+
+RIS_NOE = "Erwerb Grundstück Hafenstraße"
+RIS_NOE_UNTERPUNKT = "Wertgutachten"
+RIS_NOE_EINTRAG = "Die Fraktion stimmt dem Kaufpreis zu"
+RIS_OE = "Radweg Ringstraße"
+
+
+def test_tops_mit_bezug_zu_nichtoeffentlichem_ris_top_fehlen(client: Client, seite: str) -> None:
+    """Hat die Fraktion einen TOP öffentlich gestellt, der im Rat nichtöffentlich beraten wird, bleibt er draußen."""
+    meeting = FactionMeeting.objects.get()
+    body = OParlBody.objects.get()
+    rat = OParlMeeting.objects.create(external_id="https://ris.example.org/meeting/1", body=body, name="Rat")
+    noe = OParlAgendaItem.objects.create(
+        external_id="https://ris.example.org/agenda/1", meeting=rat, number="N3", order=30, public=False
+    )
+    oe = OParlAgendaItem.objects.create(
+        external_id="https://ris.example.org/agenda/2", meeting=rat, number="7", order=7, public=True
+    )
+    mit_noe = FactionAgendaItem.objects.create(
+        meeting=meeting, number="2", title=RIS_NOE, visibility="public", order=6, related_agenda_item=noe
+    )
+    unterpunkt = FactionAgendaItem.objects.create(
+        meeting=meeting, number="2.1", title=RIS_NOE_UNTERPUNKT, visibility="public", parent=mit_noe, order=7
+    )
+    FactionAgendaItem.objects.create(
+        meeting=meeting, number="3", title=RIS_OE, visibility="public", order=8, related_agenda_item=oe
+    )
+    _eintrag(meeting, mit_noe, RIS_NOE_EINTRAG, 4)
+    _eintrag(meeting, unterpunkt, RIS_NOE_EINTRAG, 5)
+
+    html = client.get(seite).content.decode()
+
+    for text in (RIS_NOE, RIS_NOE_UNTERPUNKT, RIS_NOE_EINTRAG):
+        assert text not in html, text
+    assert RIS_OE in html
