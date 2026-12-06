@@ -465,7 +465,12 @@ def test_basis_einspielen_und_neue_migrationen_nachziehen(
     schritte: list[str] = []
     monkeypatch.setattr(modul, "psycopg", mock.MagicMock())
     monkeypatch.setattr(modul, "_neu_anlegen", lambda *args: schritte.append("anlegen"))
-    monkeypatch.setattr(modul, "_einspielen", lambda abbild, ziel: schritte.append("einspielen") or True)
+
+    def einspielen(abbild: object, ziel: object) -> bool:
+        schritte.append("einspielen")
+        return True
+
+    monkeypatch.setattr(modul, "_einspielen", einspielen)
     monkeypatch.setattr(modul, "_abbild_passt", lambda abbild: False)
     monkeypatch.setattr(modul, "_abbild_als_basis", lambda abbild: True)
     fehler: list[Exception | None] = []
@@ -551,6 +556,7 @@ def test_vorlage_waehlen_nimmt_die_juengste_taugliche_basis(tmp_path: Path) -> N
         antwort = antworten[adresse.split("/repos/beispiel/projekt", 1)[1]]
         if isinstance(antwort, Exception):
             raise antwort
+        assert isinstance(antwort, bytes)
         return antwort
 
     with mock.patch.object(modul, "_abruf", side_effect=abruf) as abrufe:
