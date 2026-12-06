@@ -2,8 +2,8 @@
 """
 Teile des Jobs "Test" und den Job "Migrationstests" zusammen prüfen (Issue #935).
 
-    python scripts/ci_testteile.py VERZEICHNIS --teile 3 [--migrationen-noetig true|false]
-                                   [--dauern-ausgabe DATEI] [--zusammenfassung DATEI]
+    python scripts/ci_testteile.py VERZEICHNIS --teile 6 [--migrationen-noetig true|false]
+                                   [--testwurzel mandari] [--dauern-ausgabe DATEI] [--zusammenfassung DATEI]
 
 VERZEICHNIS enthält je Job ein Unterverzeichnis mit ``auswahl.json`` und ``ergebnis.json`` (geschrieben von
 ``mandari/apps/common/tests/testlauf.py`` mit ``--teil-protokoll``). Geprüft wird:
@@ -11,6 +11,10 @@ VERZEICHNIS enthält je Job ein Unterverzeichnis mit ``auswahl.json`` und ``erge
 - Es gibt genau die Teile 1 bis N, alle mit derselben Sammlung (``alle``) und denselben Kandidaten.
 - Die Teile sind überschneidungsfrei und ergeben zusammen genau die Kandidaten; Kandidaten und Migrationstests
   ergeben zusammen genau die Sammlung. So kann kein Test zwischen den Teilen verloren gehen.
+- Jede Testdatei gehört je Job zu genau einem Teil (verteilt werden ganze Dateien, Issue #1113).
+- Mit ``--testwurzel``: Jede Testdatei unter diesem Verzeichnis (Muster ``python_files`` aus ``pyproject.toml``, mit
+  mindestens einer Testfunktion oder -klasse, ohne ``tests_e2e``) ist gesammelt worden. Eine Datei, die pytest nicht
+  sammelt (falscher Name, Abbruch beim Import, übersprungenes Modul), liefe sonst in keinem Teil, ohne dass es auffällt.
 - Jeder ausgewählte Test hat ein Ergebnis, keiner ist fehlgeschlagen.
 - Lief der Job "Migrationstests", hat er genau die Migrationstests ausgeführt. War er nötig, muss er gelaufen sein.
 
@@ -23,13 +27,20 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
 HAUPTTEILE = "not migrationen"
 MIGRATIONSTESTS = "migrationen"
+#: python_files aus mandari/pyproject.toml
+TESTDATEI = re.compile(r"test_.*\.py|.*_test\.py")
+#: Verzeichnisse, in die pytest nicht absteigt (norecursedirs), und die Browsertests (eigener Job, --ignore=tests_e2e)
+NICHT_GESAMMELT = re.compile(r"\..*|node_modules|venv|build|dist|.*\.egg|_darcs|CVS|\{arch\}|tests_e2e|__pycache__")
+#: Testfunktion oder -klasse, wie pytest sie sammelt
+TESTFUNKTION = re.compile(r"^\s*(?:async\s+)?def test|^class Test", re.MULTILINE)
 
 
 def _lesen(pfad: Path) -> dict[str, Any]:
@@ -47,8 +58,28 @@ def _protokolle(verzeichnis: Path) -> list[tuple[str, dict[str, Any], dict[str, 
     return gefunden
 
 
+def testdateien(wurzel: Path) -> set[str]:
+    """Testdateien unter ``wurzel`` (relativ, wie in den Kennungen der Tests), die mindestens einen Test definieren."""
+    gefunden: set[str] = set()
+    for datei in wurzel.rglob("*.py"):
+        relativ = datei.relative_to(wurzel)
+        if not TESTDATEI.fullmatch(datei.name) or any(NICHT_GESAMMELT.fullmatch(t) for t in relativ.parts[:-1]):
+            continue
+        if TESTFUNKTION.search(datei.read_text(encoding="utf-8", errors="replace")):
+            gefunden.add(relativ.as_posix())
+    return gefunden
+
+
+def _dateien_in_mehreren_teilen(gruppe: list[tuple[str, dict[str, Any], dict[str, Any]]]) -> list[str]:
+    teile_je_datei: defaultdict[str, set[str]] = defaultdict(set)
+    for name, auswahl, _ in gruppe:
+        for kennung in auswahl["ausgewaehlt"]:
+            teile_je_datei[kennung.split("::", 1)[0]].add(name)
+    return sorted(datei for datei, namen in teile_je_datei.items() if len(namen) > 1)
+
+
 def pruefen(
-    verzeichnis: Path, teile: int, migrationen_noetig: bool
+    verzeichnis: Path, teile: int, migrationen_noetig: bool, testwurzel: Path | None = None
 ) -> tuple[list[str], list[str], dict[str, float], float]:
     """Fehler, Tabellenzeilen, Sekunden je Datei (Hauptteile) und mittlere Dauer je Test."""
     fehler: list[str] = []
@@ -91,6 +122,19 @@ def pruefen(
             fehler.append(f"{len(liste)} Tests {text}, z. B. {liste[:3]}")
     if sorted([*kandidaten, *migrationstests]) != sorted(alle):
         fehler.append("Kandidaten der Teile und Migrationstests ergeben zusammen nicht die gesammelten Tests")
+    # Verteilt werden ganze Dateien: Je Job steht jede Testdatei in genau einem Teil (Issue #1113)
+    for bezeichnung, gruppe in (("Test", haupt), ("Migrationstests", migration)):
+        geteilt = _dateien_in_mehreren_teilen(gruppe)
+        if geteilt:
+            fehler.append(f"{bezeichnung}: {len(geteilt)} Testdateien in mehreren Teilen, z. B. {geteilt[:3]}")
+    if testwurzel is not None:
+        gesammelt = {kennung.split("::", 1)[0] for kennung in alle}
+        ungesammelt = sorted(testdateien(testwurzel) - gesammelt)
+        if ungesammelt:
+            fehler.append(
+                f"{len(ungesammelt)} Testdateien hat pytest nicht gesammelt, sie liefen in keinem Teil, "
+                f"z. B. {ungesammelt[:3]}"
+            )
 
     dauern: dict[str, float] = {}
     gesamt = Counter[str]()
@@ -150,11 +194,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("verzeichnis", type=Path)
     parser.add_argument("--teile", type=int, required=True)
     parser.add_argument("--migrationen-noetig", choices=["true", "false"], default="false")
+    parser.add_argument("--testwurzel", type=Path, help="Verzeichnis, in dem pytest sammelt (mandari)")
     parser.add_argument("--dauern-ausgabe", type=Path)
     parser.add_argument("--zusammenfassung", type=Path)
     args = parser.parse_args(argv)
 
-    fehler, zeilen, dauern, je_test = pruefen(args.verzeichnis, args.teile, args.migrationen_noetig == "true")
+    fehler, zeilen, dauern, je_test = pruefen(
+        args.verzeichnis, args.teile, args.migrationen_noetig == "true", args.testwurzel
+    )
     text = "\n".join(["### Tests je Teil (Issue #935)", "", *zeilen, ""])
     print(text)
     if args.zusammenfassung:

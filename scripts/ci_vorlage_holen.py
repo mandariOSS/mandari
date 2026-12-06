@@ -16,6 +16,13 @@ Ein Pull Request aus einem Fork kann ein Artefakt gleichen Namens ablegen, sein 
 Das Skript scheitert nie: Ohne Artefakt, ohne Token oder bei einem Netzfehler endet es mit 0 und einer Meldung,
 und der Job migriert wie bisher. Braucht ``GH_TOKEN`` (Recht ``actions: read``) und ``GITHUB_REPOSITORY``.
 
+Basis (Issue #1113): Mit ``--mit-basis`` holt das Skript, wenn es das Artefakt ``NAME`` nicht gibt, die Vorlage eines
+der jüngsten Läufe von ``testvorlage.yml`` auf dev, auf deren Stand seither nur Migrationen hinzugekommen sind (Prüfsumme
+je Migrationsdatei im Artefakt, ``scripts/_smoke_db.py``). ``scripts/testdb_vorlage.py`` spielt sie ein und zieht die
+neuen Migrationen nach, statt ganz zu migrieren. Das betrifft jeden Pull Request und Queue-Eintrag mit neuer Migration:
+
+    python scripts/ci_vorlage_holen.py --mit-basis NAME ZIELVERZEICHNIS
+
 Ein Artefakt, das alle Jobs eines Laufs gleich verwenden müssen (Laufzeiten für die Aufteilung von "Test", Issue
 #1113), wählt ein Job einmal und die anderen holen genau dieses:
 
@@ -29,7 +36,9 @@ import http.client
 import io
 import json
 import os
+import shutil
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -38,7 +47,16 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _smoke_db import MIGRATION_FILES_SUFFIX, migration_files, only_new_migrations  # noqa: E402
+
 API = "https://api.github.com"
+WURZEL = Path(__file__).resolve().parent.parent
+#: Workflow, der den Vorrat ablegt, und wie viele seiner jüngsten Läufe als Basis in Frage kommen
+VORRAT_WORKFLOW = "testvorlage.yml"
+BASIS_KANDIDATEN = 3
+#: Abbild der PostgreSQL-Vorlage im Artefakt (scripts/testdb_vorlage.py)
+ABBILD = "testvorlage.dump"
 ZWEIGE = ("dev", "main")
 ZEITGRENZE = 60
 #: Größtes Artefakt, das geladen wird (Bytes); die Vorlagen sind wenige Megabyte groß
@@ -113,13 +131,73 @@ def _juengstes(name: str, repository: str, token: str) -> dict[str, Any] | None:
     return auswaehlen(liste.get("artifacts") or [])
 
 
-def holen(name: str, ziel: Path, repository: str, token: str) -> str:
+def _laden(artefakt: dict[str, Any], ziel: Path, repository: str, token: str) -> list[str]:
+    return entpacken(_abruf(f"{API}/repos/{repository}/actions/artifacts/{int(artefakt['id'])}/zip", token), ziel)
+
+
+def holen(
+    name: str, ziel: Path, repository: str, token: str, *, mit_basis: bool = False, projekt: Path = WURZEL / "mandari"
+) -> str:
+    """Das Artefakt ``name``; ohne es mit ``mit_basis`` die jüngste taugliche Basis aus den letzten Läufen des Vorrats."""
     artefakt = _juengstes(name, repository, token)
-    if artefakt is None:
+    if artefakt is not None:
+        namen = _laden(artefakt, ziel, repository, token)
+        return f"Artefakt {name} vom {artefakt.get('created_at')} geholt: {', '.join(namen)}"
+    if not mit_basis:
         return f"Kein Artefakt {name} im Vorrat"
-    archiv = _abruf(f"{API}/repos/{repository}/actions/artifacts/{artefakt['id']}/zip", token)
-    namen = entpacken(archiv, ziel)
-    return f"Artefakt {name} vom {artefakt.get('created_at')} geholt: {', '.join(namen)}"
+    # Alle Artefakte des Vorrats heißen testvorlage-<Prüfsumme>
+    praefix = name.rsplit("-", 1)[0] + "-"
+    for kandidat in basis_kandidaten(repository, token, praefix):
+        with tempfile.TemporaryDirectory() as zwischen:
+            namen = _laden(kandidat, Path(zwischen), repository, token)
+            if not als_basis_tauglich(Path(zwischen), projekt):
+                print(f"{kandidat.get('name')}: seither sind Migrationen geändert oder entfernt, keine Basis")
+                continue
+            ziel.mkdir(parents=True, exist_ok=True)
+            for datei in namen:
+                shutil.move(str(Path(zwischen) / datei), str(ziel / datei))
+        return (
+            f"Kein Artefakt {name} im Vorrat; Basis {kandidat.get('name')} vom {kandidat.get('created_at')} geholt "
+            f"(auf ihrem Stand fehlen nur neue Migrationen): {', '.join(namen)}"
+        )
+    return (
+        f"Kein Artefakt {name} im Vorrat, keine Basis unter den letzten {BASIS_KANDIDATEN} Läufen von {VORRAT_WORKFLOW}"
+    )
+
+
+def basis_kandidaten(repository: str, token: str, praefix: str) -> list[dict[str, Any]]:
+    """Vertrauenswürdige Vorrat-Artefakte der jüngsten erfolgreichen Läufe von testvorlage.yml auf dev, jüngste zuerst."""
+    laeufe = (
+        json.loads(
+            _abruf(
+                f"{API}/repos/{repository}/actions/workflows/{VORRAT_WORKFLOW}/runs"
+                f"?branch=dev&status=success&per_page={BASIS_KANDIDATEN}",
+                token,
+            )
+        ).get("workflow_runs")
+        or []
+    )
+    kandidaten = []
+    for lauf in sorted(laeufe, key=lambda lauf: lauf.get("created_at") or "", reverse=True)[:BASIS_KANDIDATEN]:
+        artefakte = json.loads(_abruf(f"{API}/repos/{repository}/actions/runs/{int(lauf['id'])}/artifacts", token))
+        kandidaten += [
+            a
+            for a in artefakte.get("artifacts") or []
+            if str(a.get("name", "")).startswith(praefix) and vertrauenswuerdig(a)
+        ]
+    return kandidaten
+
+
+def als_basis_tauglich(verzeichnis: Path, projekt: Path) -> bool:
+    """Liegt im Verzeichnis ein Abbild, auf dessen Stand seither nur Migrationen hinzugekommen sind?"""
+    dateien = verzeichnis / (ABBILD + MIGRATION_FILES_SUFFIX)
+    if not (verzeichnis / ABBILD).is_file() or not dateien.is_file():
+        return False
+    try:
+        basis = json.loads(dateien.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(basis, dict) and only_new_migrations(basis, migration_files(projekt))
 
 
 def kennung(name: str, repository: str, token: str) -> str:
@@ -176,6 +254,9 @@ def main(argv: list[str]) -> int:
     if len(argv) == 3 and argv[0] == "--nach-kennung":
         print(nach_kennung(argv[1], Path(argv[2]), repository, token))
         return 0
+    mit_basis = len(argv) == 3 and argv[0] == "--mit-basis"
+    if mit_basis:
+        argv = argv[1:]
     if len(argv) != 2:
         print(__doc__, file=sys.stderr)
         return 2
@@ -184,7 +265,7 @@ def main(argv: list[str]) -> int:
         print("Vorrat übersprungen: GITHUB_REPOSITORY oder GH_TOKEN fehlt")
         return 0
     try:
-        print(holen(name, ziel, repository, token))
+        print(holen(name, ziel, repository, token, mit_basis=mit_basis))
     except (OSError, ValueError, KeyError, http.client.HTTPException, zipfile.BadZipFile) as fehler:
         # urllib.error.URLError ist ein OSError; json.JSONDecodeError ein ValueError
         print(f"Vorrat nicht erreichbar ({type(fehler).__name__}: {fehler}), der Job migriert selbst")

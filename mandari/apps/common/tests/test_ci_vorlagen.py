@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Vorrat an fertig migrierten Datenbankvorlagen für die CI (Issue #1315): ``.github/workflows/testvorlage.yml`` legt
-sie ab, die Jobs "Test" und "Smoke-Tests" holen sie mit ``scripts/ci_vorlage_holen.py``.
+sie ab, die Jobs "Test", "Migrationstests" und "Smoke-Tests" holen sie mit ``scripts/ci_vorlage_holen.py``. Fehlt die
+exakt passende Vorlage, nehmen "Test" und "Migrationstests" eine ältere als Basis und ziehen nur die neuen Migrationen
+nach (Issue #1113).
 """
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import io
 import json
 import re
+import subprocess
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -79,10 +83,14 @@ def test_vorrat_erneuert_sich_bei_jeder_datei_im_namen() -> None:
 def test_test_und_vorrat_nutzen_denselben_testschluessel() -> None:
     """Migrationen verschlüsseln Werte; die Tests lesen sie aus der eingespielten Vorlage."""
     vorrat = yaml.safe_load(VORRAT.read_text(encoding="utf-8"))["jobs"]["vorlagen"]
-    test = yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"]["test"]
+    jobs = yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"]
     schluessel = vorrat["env"]["ENCRYPTION_MASTER_KEY"]
-    assert schluessel and test["env"]["ENCRYPTION_MASTER_KEY"] == schluessel
-    assert test["permissions"] == {"contents": "read", "actions": "read"}
+    assert schluessel
+    for name in ("test", "migrationstests"):
+        assert jobs[name]["env"]["ENCRYPTION_MASTER_KEY"] == schluessel, name
+        assert jobs[name]["permissions"] == {"contents": "read", "actions": "read"}, name
+        # Kein Schritt setzt einen anderen Schlüssel (früher ein zufälliger je Job in den Migrationstests)
+        assert all("ENCRYPTION_MASTER_KEY" not in s.get("run", "") for s in jobs[name]["steps"]), name
 
 
 def test_nur_artefakte_aus_dem_eigenen_repository_auf_dev_oder_main() -> None:
@@ -352,3 +360,184 @@ def test_token_geht_bei_weiterleitung_nicht_an_einen_anderen_host() -> None:
 
     with pytest.raises(ValueError, match="https"):
         modul._abruf("http://example.invalid/", "t")
+
+
+# --- Vorlage als Basis: nur neue Migrationen nachziehen (Issue #1113) ------------------------------------------
+
+
+def _smoke_db_modul() -> Any:
+    spec = importlib.util.spec_from_file_location("_smoke_db", WURZEL / "scripts" / "_smoke_db.py")
+    assert spec is not None and spec.loader is not None
+    modul = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modul)
+    return modul
+
+
+def test_basis_taugt_nur_wenn_bloss_migrationen_hinzukamen() -> None:
+    modul = _smoke_db_modul()
+    basis = {"apps/a/migrations/0001_a.py": "h1", "apps/a/migrations/0002_b.py": "h2"}
+    assert modul.only_new_migrations(basis, {**basis, "apps/a/migrations/0003_c.py": "h3"})
+    assert modul.only_new_migrations(basis, dict(basis))
+    # Geändert, umbenannt oder entfernt: frisch migriert entstünde ein anderes Schema
+    assert not modul.only_new_migrations(basis, {**basis, "apps/a/migrations/0002_b.py": "anders"})
+    assert not modul.only_new_migrations(
+        basis, {"apps/a/migrations/0001_a.py": "h1", "apps/a/migrations/0002_c.py": "h2"}
+    )
+    # Ohne Liste nie (Artefakte von vor Issue #1113)
+    assert not modul.only_new_migrations({}, basis)
+
+
+def test_migrationsdateien_wie_der_fingerabdruck(tmp_path: Path) -> None:
+    modul = _smoke_db_modul()
+    (tmp_path / "apps" / "a" / "migrations").mkdir(parents=True)
+    (tmp_path / "apps" / "a" / "migrations" / "0001_a.py").write_bytes(b"eins")
+    (tmp_path / "apps" / "a" / "models.py").write_bytes(b"kein Teil")
+    assert modul.migration_files(tmp_path) == {"apps/a/migrations/0001_a.py": hashlib.sha256(b"eins").hexdigest()}
+
+
+def test_abbild_als_basis_braucht_die_liste_der_migrationsdateien(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    modul = _vorlage_modul()
+    jetzt = {"apps/a/migrations/0001_a.py": "h1", "apps/a/migrations/0002_b.py": "h2"}
+    monkeypatch.setattr(modul, "migration_files", lambda projekt: jetzt)
+    abbild = tmp_path / "testvorlage.dump"
+    liste = tmp_path / "testvorlage.dump.migrationsdateien"
+    assert not modul._abbild_als_basis(abbild), "ohne Abbild"
+    abbild.write_bytes(b"abbild")
+    assert not modul._abbild_als_basis(abbild), "ohne Liste"
+    liste.write_text(json.dumps({"apps/a/migrations/0001_a.py": "h1"}), encoding="utf-8")
+    assert modul._abbild_als_basis(abbild)
+    liste.write_text(json.dumps({"apps/a/migrations/0001_a.py": "alt"}), encoding="utf-8")
+    assert not modul._abbild_als_basis(abbild), "Migration seither geändert"
+    for kaputt in ("kein JSON", "[1, 2]", '{"apps/a/migrations/0001_a.py": 1}'):
+        liste.write_text(kaputt, encoding="utf-8")
+        assert not modul._abbild_als_basis(abbild), kaputt
+
+
+def test_abbild_schreiben_legt_die_liste_der_migrationsdateien_ab(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    modul = _vorlage_modul()
+    jetzt = {"apps/a/migrations/0001_a.py": "h1"}
+    monkeypatch.setattr(modul, "migration_files", lambda projekt: jetzt)
+    monkeypatch.setattr(modul, "migration_fingerprint", lambda projekt: "fingerabdruck")
+    monkeypatch.setattr(modul.subprocess, "run", mock.MagicMock())
+    abbild = tmp_path / "testvorlage.dump"
+    modul._abbild_schreiben(abbild, "postgresql://t:t@localhost:5432/vorlage")
+    assert json.loads((tmp_path / "testvorlage.dump.migrationsdateien").read_text(encoding="utf-8")) == jetzt
+    assert (tmp_path / "testvorlage.dump.migrations").read_text(encoding="utf-8") == "fingerabdruck"
+
+
+def test_basis_einspielen_und_neue_migrationen_nachziehen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    modul = _vorlage_modul()
+    monkeypatch.setenv("DATABASE_URL", "postgresql://t:t@localhost:5432/test")
+    schritte: list[str] = []
+    monkeypatch.setattr(modul, "psycopg", mock.MagicMock())
+    monkeypatch.setattr(modul, "_neu_anlegen", lambda *args: schritte.append("anlegen"))
+    monkeypatch.setattr(modul, "_einspielen", lambda abbild, ziel: schritte.append("einspielen") or True)
+    monkeypatch.setattr(modul, "_abbild_passt", lambda abbild: False)
+    monkeypatch.setattr(modul, "_abbild_als_basis", lambda abbild: True)
+    fehler: list[Exception | None] = []
+
+    def migrieren(coverage: str | None, ziel: str) -> None:
+        schritte.append("migrieren")
+        if fehler and (naechster := fehler.pop(0)) is not None:
+            raise naechster
+
+    monkeypatch.setattr(modul, "_migrieren", migrieren)
+    abbild = str(tmp_path / "testvorlage.dump")
+
+    assert modul.main(["--aus-abbild", abbild]) == 0
+    assert schritte == ["anlegen", "einspielen", "migrieren"]
+    assert "neue Migrationen nachgezogen" in capsys.readouterr().out
+
+    # Scheitert das Nachziehen, migriert der Schritt in einer neuen, leeren Vorlage ganz
+    schritte.clear()
+    fehler[:] = [subprocess.CalledProcessError(1, "migrate"), None]
+    assert modul.main(["--aus-abbild", abbild]) == 0
+    assert schritte == ["anlegen", "einspielen", "migrieren", "anlegen", "migrieren"]
+    assert "Vorlage mandari_testvorlage migriert" in capsys.readouterr().out
+
+    # Die Probe des Vorrats (--abbild-pflicht) verlangt das exakte Abbild, eine Basis zählt dort nicht
+    schritte.clear()
+    assert modul.main(["--aus-abbild", abbild, "--abbild-pflicht"]) == 1
+    assert schritte == ["anlegen"]
+
+
+def _archiv_mit_liste(abbild: bytes, liste: dict[str, str]) -> bytes:
+    return _archiv({"testvorlage.dump": abbild, "testvorlage.dump.migrationsdateien": json.dumps(liste).encode()})
+
+
+def test_mit_basis_holt_die_juengste_taugliche_vorlage(tmp_path: Path) -> None:
+    modul = _modul()
+    projekt = tmp_path / "projekt"
+    (projekt / "apps" / "a" / "migrations").mkdir(parents=True)
+    (projekt / "apps" / "a" / "migrations" / "0001_a.py").write_bytes(b"eins")
+    (projekt / "apps" / "a" / "migrations" / "0002_b.py").write_bytes(b"zwei")
+    jetzt = modul.migration_files(projekt)
+
+    def artefakt(kennung: int, **lauf: Any) -> dict[str, Any]:
+        return {**_artefakt(**lauf), "id": kennung, "name": f"testvorlage-{kennung}"}
+
+    laeufe = [{"id": 2, "created_at": "2026-12-06T09:00:00Z"}, {"id": 1, "created_at": "2026-12-06T10:00:00Z"}]
+    antworten = {
+        "/actions/artifacts?name=testvorlage-neu&per_page=100": b'{"artifacts": []}',
+        "/actions/workflows/testvorlage.yml/runs?branch=dev&status=success&per_page=3": json.dumps(
+            {"workflow_runs": laeufe}
+        ).encode(),
+        # Jüngster Lauf: seither wurde 0002 geändert; dazu ein fremdes und ein anders benanntes Artefakt
+        "/actions/runs/1/artifacts": json.dumps(
+            {
+                "artifacts": [
+                    artefakt(11),
+                    artefakt(12, head_repository_id=99),
+                    {**artefakt(13), "name": "testdauern"},
+                ]
+            }
+        ).encode(),
+        "/actions/runs/2/artifacts": json.dumps({"artifacts": [artefakt(21)]}).encode(),
+        "/actions/artifacts/11/zip": _archiv_mit_liste(b"neuer", {**jetzt, "apps/a/migrations/0002_b.py": "alt"}),
+        # Älterer Lauf: auf seinem Stand fehlt nur 0002
+        "/actions/artifacts/21/zip": _archiv_mit_liste(
+            b"basis", {"apps/a/migrations/0001_a.py": jetzt["apps/a/migrations/0001_a.py"]}
+        ),
+    }
+
+    def abruf(adresse: str, token: str) -> bytes:
+        return antworten[adresse.split("/repos/beispiel/projekt", 1)[1]]
+
+    with mock.patch.object(modul, "_abruf", side_effect=abruf) as abrufe:
+        meldung = modul.holen(
+            "testvorlage-neu", tmp_path / "vorrat", "beispiel/projekt", "t", mit_basis=True, projekt=projekt
+        )
+    assert "Basis testvorlage-21" in meldung
+    assert (tmp_path / "vorrat" / "testvorlage.dump").read_bytes() == b"basis"
+    geladen = [a.args[0] for a in abrufe.call_args_list if a.args[0].endswith("/zip")]
+    assert [a.rsplit("/", 2)[1] for a in geladen] == ["11", "21"], "jüngste zuerst, nie das fremde Artefakt"
+
+    # Ohne mit_basis bleibt es beim exakten Artefakt
+    with mock.patch.object(modul, "_abruf", side_effect=abruf) as abrufe:
+        assert modul.holen("testvorlage-neu", tmp_path / "exakt", "beispiel/projekt", "t").startswith("Kein Artefakt")
+    assert abrufe.call_count == 1 and not (tmp_path / "exakt").exists()
+
+    # Keine taugliche Basis: nichts im Ziel, der Job migriert ganz
+    antworten["/actions/artifacts/21/zip"] = antworten["/actions/artifacts/11/zip"]
+    with mock.patch.object(modul, "_abruf", side_effect=abruf):
+        meldung = modul.holen(
+            "testvorlage-neu", tmp_path / "nichts", "beispiel/projekt", "t", mit_basis=True, projekt=projekt
+        )
+    assert "keine Basis" in meldung and not (tmp_path / "nichts").exists()
+
+
+def test_mit_basis_endet_bei_netzfehler_mit_null(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    modul = _modul()
+    monkeypatch.setenv("GITHUB_REPOSITORY", "beispiel/projekt")
+    monkeypatch.setenv("GH_TOKEN", "t")
+    with mock.patch.object(modul, "_abruf", side_effect=OSError("weg")):
+        assert modul.main(["--mit-basis", "testvorlage-abc", str(tmp_path)]) == 0
+    assert "migriert selbst" in capsys.readouterr().out

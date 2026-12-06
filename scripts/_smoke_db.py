@@ -28,6 +28,8 @@ import shutil
 from pathlib import Path
 
 FINGERPRINT_SUFFIX = ".migrations"
+#: Prüfsumme je Migrationsdatei neben einem Abbild der Testvorlage (JSON, ``migration_files``)
+MIGRATION_FILES_SUFFIX = ".migrationsdateien"
 
 
 def migration_fingerprint(project_dir: Path) -> str:
@@ -42,6 +44,27 @@ def migration_fingerprint(project_dir: Path) -> str:
         digest.update(path.relative_to(project_dir).as_posix().encode())
         digest.update(path.read_bytes())
     return digest.hexdigest()
+
+
+def migration_files(project_dir: Path) -> dict[str, str]:
+    """Prüfsumme (SHA-256) je Migrationsdatei, dieselben Dateien wie ``migration_fingerprint``.
+
+    Grundlage für eine Vorlage als Basis (Issue #1113, ``scripts/testdb_vorlage.py``): Sie taugt, wenn seit ihrem
+    Stand nur Migrationen hinzugekommen sind.
+    """
+    return {
+        path.relative_to(project_dir).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted(project_dir.glob("**/migrations/*.py"))
+    }
+
+
+def only_new_migrations(base: dict[str, str], current: dict[str, str]) -> bool:
+    """Enthält ``current`` jede Migrationsdatei von ``base`` unverändert (und höchstens neue dazu)?
+
+    Dann ergibt die Vorlage aus ``base`` plus ``migrate`` dasselbe Schema wie frisches Migrieren. Eine geänderte,
+    umbenannte oder entfernte Migration schließt das aus; dann muss neu migriert werden.
+    """
+    return bool(base) and all(current.get(path) == digest for path, digest in base.items())
 
 
 def _usable_template(project_dir: Path) -> Path | None:
