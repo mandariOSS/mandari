@@ -11,8 +11,7 @@ folder_entries
         <i data-lucide="folder-input" class="w-4 h-4" aria-hidden="true"></i>
     </button>
     {# Fest am Knopf (documentManager.menueAnKnopf): Die Tabelle mit waagerechtem Scrollen schnitt das Menü sonst ab (#1018) #}
-    <div x-show="open" x-ref="menue" x-cloak @click.outside="open = false" data-ordner-menue
-         class="fixed z-50 w-56 max-h-64 overflow-y-auto rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 py-1 shadow-lg text-sm">
+    <c-rahmen.menue x-show="open" x-ref="menue" x-cloak @click.outside="open = false" data-ordner-menue class="w-56 max-h-64 overflow-y-auto text-sm">
         <p class="px-3 py-1 text-[0.8125rem] text-gray-600 dark:text-gray-400">Verschieben nach</p>
         <button type="button" @click="dann('moveDocuments', ['{{ motion.id }}'], '')"
                 class="block w-full text-left px-3 py-1.5 text-gray-800 dark:text-gray-200 hover:bg-band-grau">Alle Dokumente (oberste Ebene)</button>
@@ -20,5 +19,5 @@ folder_entries
         <button type="button" @click="dann('moveDocuments', ['{{ motion.id }}'], '{{ entry.folder.id }}')"
                 class="block w-full text-left px-3 py-1.5 text-gray-800 dark:text-gray-200 hover:bg-band-grau"><span class="block truncate {% include 'work/motions/neu/_einrueckung.html' with tiefe=entry.depth %}">{{ entry.folder.name }}</span></button>
         {% endif %}{% endfor %}
-    </div>
+    </c-rahmen.menue>
 </div>

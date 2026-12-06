@@ -7,7 +7,8 @@ Gleichstand der Funktionen zwischen bisheriger und neuer Vorlage einer Seite (Is
 - ``formular:post /work/…/organization/ action=update_general`` – Methode, Ziel (Pfad ohne Abfrage) und die
   unterscheidenden versteckten Felder ``action``/``section``/``channel``; ``kodierung:`` für enctype,
 - ``feld:<formular>:<name>`` und ``pflicht:<formular>:<name>`` für jedes benannte Feld,
-- ``wert:<formular>:<name>=<wert>`` für versteckte Felder, Checkboxen, Optionsfelder und benannte Knöpfe,
+- ``wert:<formular>:<name>=<wert>`` für versteckte Felder, Checkboxen, Optionsfelder und benannte Knöpfe (``alpine``,
+  wenn Alpine den Wert bindet),
 - ``gesperrt:``/``nurlesen:`` für disabled und readonly (auch Alpine ``:disabled``), ``grenze:`` für
   min/max/minlength/maxlength/step, ``accept:`` für Dateifelder, ``daten:`` für data-Attribute an Feldern,
 - ``rueckfrage:<formular>:<art>`` für Rückfragen beim Absenden (``data-confirm`` am Formular, ``confirmAction`` mit
@@ -169,6 +170,10 @@ class _Sammler(HTMLParser):
                 # Das CSRF-Token wechselt bei jeder Antwort; verglichen wird nur, dass es da ist
                 # Schutzfelder tragen je Aufruf einen neuen Wert (CSRF, Idempotenzschlüssel der Befehle)
                 wert = "token" if name in SCHUTZFELDER else a.get("value", "")
+                # Bindet Alpine den Wert (Farbwahl: :value="color"), setzt ihn erst der Browser; ein statischer
+                # Wert ist nur der Rückfall ohne JavaScript (c-form.farbe, #951) und keine andere Funktion
+                if a.get(":value") or a.get("x-bind:value"):
+                    wert = "alpine"
                 felder.append(f"wert:{name}={wert}")
             if "disabled" in a:
                 felder.append(f"gesperrt:{name}={a.get('value', '')}")

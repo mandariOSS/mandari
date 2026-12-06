@@ -7,11 +7,18 @@ Rollen anmelden, die Work-Seiten über die sichtbaren Links erkunden, je Seite a
 messen – einmal mit eingeschaltetem und einmal mit ausgeschaltetem Schalter. Danach steht der Schalter wieder wie
 vorher. Es darf keinen Serverfehler, keinen toten Link, keine Fehler in der Konsole und keinen seitlichen Überlauf
 geben; Gast und Mitglied erreichen keine Seiten, die ihnen nicht zustehen. Leerflächen meldet das Skript zur
-Sichtung, hier zählen sie nicht; ebenso die Zahl der Seiten ohne neue Gestaltung (Start ist neu gestaltet).
+Sichtung, hier zählen sie nicht.
+
+Danach die Abnahme von #951 wie ``--gestaltung-pflicht``: Vorsitz und Gast erkunden mit eingeschaltetem Schalter alle
+erreichbaren Work-Seiten bei 1.280 px (der Vorsitz sieht jede Seite außer den Gastansichten). Jede Seite im neuen
+Rahmen muss ``data-gestaltung="neu"`` tragen; eine neue Seite, die ihr bisheriges Markup im neuen Rahmen zeigt, fällt so
+vor dem Merge auf statt erst bei der Sichtung. Beides läuft in einem Test, damit die Demo nur einmal entsteht (CI-Zeit,
+#1113).
 """
 
 from __future__ import annotations
 
+import base64
 import importlib.util
 import json
 import sys
@@ -28,6 +35,7 @@ from apps.common.demo_daten import DEMO_ORG_SLUG, DEMO_USERS
 from apps.tenants.models import Organization
 from apps.work import design_schalter
 from apps.work.rahmen import neues_design
+from insight_core.models import TileCache
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -42,6 +50,8 @@ NICHT_FUER = {
 }
 #: Befunde, die das CI ablehnt (Leerflächen bewertet die Abnahme an Bildern aus der Demo)
 HARTE_BEFUNDE = {"Serverfehler", "Toter Link", "JS-Ausnahme", "Konsole", "Ressource", "Überlauf", "Anmeldung"}
+#: Höchstens so viele Seiten je Rolle bei der Gestaltungspflicht; wer die Grenze erreicht, wäre nicht vollständig geprüft
+MAX_SEITEN_PFLICHT = 200
 
 
 def _skript() -> ModuleType:
@@ -67,6 +77,19 @@ def demo(settings: Any, tmp_path: Path) -> Organization:
     return Organization.objects.get(slug=DEMO_ORG_SLUG)
 
 
+#: Durchsichtige Kachel (1 × 1 px) für alle Karten der Erkundung
+KACHEL = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+)
+
+
+@pytest.fixture
+def kacheln_lokal(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Kartenkacheln nicht von außen laden (wie test_nachbarschaft.py): Der Kachel-Proxy holt sonst jede Kachel bei
+    OpenStreetMap, gedrosselt im Takt je Host; die Erkundung wartete daran bis zum Zeitlimit der nächsten Seite."""
+    monkeypatch.setattr(TileCache, "get_tile", classmethod(lambda cls, z, x, y: (KACHEL, "image/png")))
+
+
 def _schalten(aktion: str, org: str) -> str:
     """Wie der Verwaltungsbefehl work_neues_design, im Testprozess (dieselbe Datenbank wie der Live-Server)."""
     organisation = Organization.objects.get(slug=org)
@@ -76,6 +99,7 @@ def _schalten(aktion: str, org: str) -> str:
     return ""
 
 
+@pytest.mark.usefixtures("kacheln_lokal")
 def test_alle_rollen_mit_schalter_an_und_aus(browser: Any, live_server: Any, demo: Organization) -> None:
     zugaenge = [skript.Zugang(rolle, DEMO_USERS[rolle]["email"], PASSWORT) for rolle in skript.ROLLEN]
     laeufe = skript.pruefen(
@@ -111,6 +135,32 @@ def test_alle_rollen_mit_schalter_an_und_aus(browser: Any, live_server: Any, dem
     for lauf in laeufe:
         if lauf.schalter == "aus":
             assert not lauf.neu_gestaltet and not lauf.ohne_neue_gestaltung, lauf.rolle
+
+    _jede_seite_im_neuen_rahmen_neu_gestaltet(browser, live_server.url)
+
+
+def _jede_seite_im_neuen_rahmen_neu_gestaltet(browser: Any, basis: str) -> None:
+    """Wie ``pruefe_work_design.py --gestaltung-pflicht``: Seiten im neuen Rahmen ohne neue Gestaltung sind Fehler."""
+    zugaenge = [skript.Zugang(rolle, DEMO_USERS[rolle]["email"], PASSWORT) for rolle in ("vorsitz", "gast")]
+    laeufe = skript.pruefen(
+        basis,
+        DEMO_ORG_SLUG,
+        zugaenge,
+        breiten=(1280,),
+        max_seiten=MAX_SEITEN_PFLICHT,
+        # Die Kennzeichnung hängt an der Vorlage: eine Seite je Adressmuster genügt (halbiert die Laufzeit)
+        je_muster=1,
+        browser=browser,
+        protokoll=lambda _: None,
+    )
+    text, _ = skript.zusammenfassen(laeufe, gestaltung_pflicht=True)
+    for lauf in laeufe:
+        assert lauf.erreichbar, f"{lauf.rolle} erreicht keine Seite\n{text}"
+        assert len(lauf.erreichbar) < MAX_SEITEN_PFLICHT, f"{lauf.rolle} erreicht mehr Seiten, als der Test prüft"
+        assert not [b for b in lauf.befunde if b.art in ("Serverfehler", "Anmeldung")], text
+    vorsitz = next(lauf for lauf in laeufe if lauf.rolle == "vorsitz")
+    assert len(vorsitz.neu_gestaltet) > 40, f"Der Vorsitz erreicht zu wenige Seiten im neuen Rahmen\n{text}"
+    assert skript.ohne_neue_gestaltung(laeufe) == [], text
 
 
 #: Hauptbereich über die ganze Breite (1.920 px) mit einem Kopfband; ``{inhalt}`` steht darunter

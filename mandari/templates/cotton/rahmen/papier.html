@@ -1,0 +1,9 @@
+{# djlint:off H026 – leere Vorgabewerte in <c-vars> sind Komponentenparameter #}
+{% comment %}
+Papier einer Vorschau (Issue #951): zeigt, wie etwas gedruckt oder als PDF aussieht, deshalb auch im dunklen
+Erscheinungsbild weiß, mit feinem Rand und Innenabstand. Für den Briefkopf (letterhead-form.ts füllt sie).
+  <c-rahmen.papier id="letterhead-preview" aria-live="polite"><p class="text-sm text-gray-600">Vorschau wird geladen …</p></c-rahmen.papier>
+``class`` und weitere Attribute (id, aria-live) gehen an die Fläche.
+{% endcomment %}
+<c-vars class="" />
+<div class="rounded-md border border-gray-300 dark:border-gray-700 bg-white text-gray-900 p-6 overflow-auto {{ class }}" {{ attrs }}>{{ slot }}</div>

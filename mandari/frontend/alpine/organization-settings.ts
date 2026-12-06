@@ -7,7 +7,7 @@
  *
  * - `colorPicker`: `data-color` (Startfarbe), `data-fallback-color` (wenn leer).
  *   Markup: `work/organization/settings.html`, `work/organization/role_form.html`,
- *   `work/organization/neu/_farbwahl.html`, `work/organization/neu/_farbe.html`.
+ *   `cotton/form/farbe.html` (c-form.farbe).
  * - `logoPreview`: `work/organization/settings.html`.
  * - `permissionsManager`: `data-is-admin="true|false"`; Kategorien über `data-category`
  *   an den Rechte-Checkboxen. Markup: `work/organization/role_form.html`.
