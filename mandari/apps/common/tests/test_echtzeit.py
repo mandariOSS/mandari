@@ -28,6 +28,7 @@ from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from channels.testing import WebsocketCommunicator
 from django.contrib.auth.models import AnonymousUser
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models.signals import post_delete, post_save
 from django.http import HttpRequest, HttpResponse
@@ -245,6 +246,14 @@ def test_senden_ueberlebt_ausfall_der_kanalschicht(monkeypatch: pytest.MonkeyPat
 JETZT_MS = 2_000_000_000_000
 
 
+@pytest.fixture
+def stand_beginn() -> Iterator[None]:
+    """Stand seit einer Minute vor ``JETZT_MS`` lückenlos; danach ohne Marke (der Cache bleibt zwischen Tests)."""
+    cache.set(hinweise.STAND_BEGINN, JETZT_MS - 60_000, timeout=None)
+    yield
+    cache.delete(hinweise.STAND_BEGINN)
+
+
 def _gesendet_um(monkeypatch: pytest.MonkeyPatch, zeit_ms: int, *themen_: str) -> None:
     """``themen_`` zur Serverzeit ``zeit_ms`` senden (merkt ihren Stand)."""
     with monkeypatch.context() as zeit:
@@ -252,7 +261,9 @@ def _gesendet_um(monkeypatch: pytest.MonkeyPatch, zeit_ms: int, *themen_: str) -
         hinweise.senden({(themen.gruppe(text), text) for text in themen_})
 
 
-def test_geaendert_seit_nennt_aenderungen_nach_dem_ausliefern(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_geaendert_seit_nennt_aenderungen_nach_dem_ausliefern(
+    monkeypatch: pytest.MonkeyPatch, stand_beginn: None
+) -> None:
     frueher, spaeter, ruhig = (themen.thema(ART, uuid.uuid4()) for _ in range(3))
     gruppen = {text: themen.gruppe(text) for text in (frueher, spaeter, ruhig)}
     _gesendet_um(monkeypatch, JETZT_MS - 5000, frueher)
@@ -266,6 +277,18 @@ def test_geaendert_seit_nennt_aenderungen_nach_dem_ausliefern(monkeypatch: pytes
     vergessen = JETZT_MS - hinweise.STAND_SEKUNDEN * 1000 - 1
     assert hinweise.geaendert_seit(gruppen, vergessen) == sorted(gruppen)
     assert hinweise.geaendert_seit({}, vergessen) == []
+
+
+def test_geaendert_seit_nach_geleertem_cache_alles(monkeypatch: pytest.MonkeyPatch, stand_beginn: None) -> None:
+    """Cache geleert oder Marke verdrängt: Was davor geschah, ist unbekannt; ab dann zählt der Stand wieder."""
+    thema = themen.thema(ART, uuid.uuid4())
+    gruppen = {thema: themen.gruppe(thema)}
+    monkeypatch.setattr(hinweise, "_jetzt_ms", lambda: JETZT_MS)
+    cache.delete(hinweise.STAND_BEGINN)
+
+    assert hinweise.geaendert_seit(gruppen, JETZT_MS - 1000) == [thema], "Seite von vor dem Leeren"
+    assert cache.get(hinweise.STAND_BEGINN) == JETZT_MS
+    assert hinweise.geaendert_seit(gruppen, JETZT_MS) == [], "Seite danach: ohne Hinweis unverändert"
 
 
 # ---- Quellen ---------------------------------------------------------------------------------------------------
@@ -450,7 +473,9 @@ def test_nach_der_pruefzeit_zaehlt_das_aktuelle_recht(
 
 
 @pytest.mark.django_db(transaction=True)
-def test_abo_mit_seit_meldet_die_luecke(monkeypatch: pytest.MonkeyPatch, freigaben: dict[str, Any]) -> None:
+def test_abo_mit_seit_meldet_die_luecke(
+    monkeypatch: pytest.MonkeyPatch, freigaben: dict[str, Any], stand_beginn: None
+) -> None:
     konto: Any = cast(Any, factories).UserFactory()
     kennungen = [uuid.uuid4() for _ in range(3)]
     freigaben["erlaubt"] |= set(kennungen)

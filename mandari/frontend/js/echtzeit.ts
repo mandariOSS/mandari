@@ -56,6 +56,8 @@ const KEIN_NEUVERSUCH = new Set([4401, 4403, 4429])
 const SITZUNG_ENDE = 4440
 const SELEKTOR = '[data-echtzeit]'
 const HALT = '[data-echtzeit-halt]'
+/** Offene Dialoge und Popups, die ein Austausch schlösse, und Komponenten, die anhalten */
+const OFFEN = `dialog[open], [aria-haspopup][aria-expanded="true"], ${HALT}`
 /** Formular, in das die Person etwas eingegeben hat (gelöscht beim Absenden oder nach der HTMX-Anfrage) */
 const GEAENDERT = 'data-echtzeit-geaendert'
 export const EREIGNIS = 'echtzeit'
@@ -88,11 +90,15 @@ export function wartezeit(versuch: number, zufall: number): number {
 /**
  * Tippt jemand im Bereich, ist darin ein Dialog bzw. Menü offen oder hält eine Komponente den Austausch an
  * (`data-echtzeit-halt`, etwa während Drag & Drop)? Dann später austauschen.
+ *
+ * Offen heißt: ein Popup (`aria-haspopup` mit `aria-expanded="true"`, also Menü, Liste oder Dialog), das der Austausch
+ * schlösse. Aufklapper ohne Popup halten nicht an: Ihr Zustand kommt vom Server (der aufgeklappte TOP) oder liegt in
+ * einer Komponente außerhalb (die Anwesenheit im Kopf). Wer einen Aufklapper schützen will, setzt `data-echtzeit-halt`.
  */
 export function istBeschaeftigt(region: Element, aktiv: Element | null): boolean {
   if (aktiv && region.contains(aktiv) && aktiv.matches(EINGABEN)) return true
   if (region.closest(HALT) !== null) return true
-  if (region.querySelector(`dialog[open], [aria-expanded="true"], ${HALT}`) !== null) return true
+  if (region.querySelector(OFFEN) !== null) return true
   return ungespeichert(region)
 }
 
@@ -224,6 +230,8 @@ export class Echtzeit {
   private readonly fehlversuche = new Map<string, number>()
   /** Kennung des Bereichs, dessen Antwort HTMX gerade einsetzt (für mitgebrachte Teile, `hx-swap-oob`) */
   private tauschVon: string | null = null
+  /** Bereich → mitgebrachter Teil, der beim letzten Austausch beschäftigt war: Erst wenn er frei ist, erneut abrufen */
+  private readonly teilWartet = new Map<string, string>()
   /** Serverzeit minus Uhr des Browsers (aus `verbunden`) */
   private versatz = 0
   /** Seit dann (Uhr des Browsers) gilt der Stand von Bereichen, die noch nicht abonniert sind; null: keine neuen */
@@ -480,7 +488,7 @@ export class Echtzeit {
         }
         continue
       }
-      if (tauschtAus(region) && istBeschaeftigt(region, aktiv)) {
+      if ((tauschtAus(region) && istBeschaeftigt(region, aktiv)) || this.teilBeschaeftigt(region, aktiv)) {
         beschaeftigt = true
         continue
       }
@@ -520,9 +528,20 @@ export class Echtzeit {
     if (!quelle || !detail?.target || !detail.shouldSwap) return
     if (istBeschaeftigt(detail.target, this.dokument.activeElement)) {
       detail.shouldSwap = false
-      // Die ganze Antwort später noch einmal holen, wenn der Teil frei ist
+      // Die ganze Antwort noch einmal holen, sobald der Teil frei ist (nicht vorher: sonst alle paar Sekunden ein Abruf)
+      if (quelle.id && detail.target.id) this.teilWartet.set(quelle.id, detail.target.id)
       this.spaeter(quelle)
     }
+  }
+
+  /** Wartet der Bereich auf einen mitgebrachten Teil, der noch beschäftigt ist (offenes Menü im Kopf)? */
+  private teilBeschaeftigt(region: HTMLElement, aktiv: Element | null): boolean {
+    const teil = region.id ? this.teilWartet.get(region.id) : undefined
+    if (teil === undefined) return false
+    const element = this.dokument.getElementById(teil)
+    if (element && istBeschaeftigt(element, aktiv)) return true
+    this.teilWartet.delete(region.id)
+    return false
   }
 
   /** Bereich vormerken und nach `BESCHAEFTIGT_ERNEUT_MS` erneut versuchen. */

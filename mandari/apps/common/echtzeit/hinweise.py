@@ -50,6 +50,10 @@ TAB_MUSTER = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
 #: So lange gilt der Zeitpunkt der letzten Änderung je Gruppe (Abgleich beim ersten Abo einer Seite); ist eine Seite
 #: älter, gilt jedes ihrer Themen als geändert
 STAND_SEKUNDEN: Final = 900
+#: Seit wann (Serverzeit, ms) der Stand lückenlos gemerkt ist. Fehlt die Marke (Cache geleert, neu gestartet oder
+#: verdrängt; Valkey läuft mit ``allkeys-lru``), beginnt sie beim nächsten Abgleich neu, und ältere Seiten gelten als
+#: geändert.
+STAND_BEGINN: Final = "echtzeit:stand:beginn"
 
 #: Eintrag im Postausgang: (Gruppe der Kanalschicht, Thema, wie die Seite es abonniert hat)
 Eintrag = tuple[str, str]
@@ -141,17 +145,27 @@ def _stand_schluessel(gruppe: str) -> str:
 def geaendert_seit(gruppen: dict[str, str], seit_ms: int) -> list[str]:
     """
     Themen (``thema → gruppe``), deren Gruppe nach ``seit_ms`` (Millisekunden, Serverzeit) einen Hinweis bekam. Ist
-    ``seit_ms`` älter als ``STAND_SEKUNDEN``, gelten alle als geändert: Der Stand dieser Zeit ist vergessen.
+    ``seit_ms`` älter als ``STAND_SEKUNDEN`` oder als die Startmarke ``STAND_BEGINN``, gelten alle als geändert: Der
+    Stand dieser Zeit ist vergessen.
     """
     if not gruppen:
         return []
-    if _jetzt_ms() - seit_ms > STAND_SEKUNDEN * 1000:
+    jetzt = _jetzt_ms()
+    if jetzt - seit_ms > STAND_SEKUNDEN * 1000:
         return sorted(gruppen)
     try:
-        staende = cache.get_many([_stand_schluessel(gruppe) for gruppe in gruppen.values()])
+        staende = cache.get_many([STAND_BEGINN, *(_stand_schluessel(gruppe) for gruppe in gruppen.values())])
+        beginn = staende.get(STAND_BEGINN)
+        if beginn is None:
+            # Was davor gesendet wurde, ist unbekannt; ab jetzt merkt jeder Versand seinen Stand wieder
+            cache.add(STAND_BEGINN, jetzt, timeout=None)
     except Exception:  # noqa: BLE001 – ohne Cache kein Abgleich; die Seite bleibt bis zum nächsten Hinweis
         logger.warning("Echtzeit: Stand für den Abgleich nicht lesbar", exc_info=True)
         return []
+    if beginn is None or beginn > seit_ms:
+        return sorted(gruppen)
+    # Einzelne Stände kann der Cache verdrängen. Gefragt sind aber nur die Sekunden seit dem Ausliefern der Seite, und
+    # was eben erst geschrieben wurde, verdrängt LRU zuletzt.
     return sorted(thema for thema, gruppe in gruppen.items() if staende.get(_stand_schluessel(gruppe), 0) > seit_ms)
 
 

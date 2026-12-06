@@ -263,7 +263,35 @@ function zuruecksetzen() {
 }
 
 const require = createRequire(import.meta.url)
-const { Echtzeit, wartezeit, socketUrl, alleThemen, echtzeitKoepfe, installEchtzeit, weichtAb } = require(ziel)
+const { Echtzeit, wartezeit, socketUrl, alleThemen, echtzeitKoepfe, installEchtzeit, istBeschaeftigt, weichtAb } =
+  require(ziel)
+
+/** Einfache Selektoren (`tag`, `[attr]`, `[attr="wert"]`, durch Komma getrennt) gegen ein Element aus `{tag, attribute}`. */
+function passt(element, selektor) {
+  return selektor
+    .split(',')
+    .map((teil) => teil.trim())
+    .some((einfach) => {
+      const treffer = einfach.match(/^([a-z]*)((?:\[[^\]]+\])*)$/)
+      if (!treffer) throw new Error(`Selektor im Test nicht unterstützt: ${einfach}`)
+      if (treffer[1] && treffer[1] !== element.tag) return false
+      for (const [, name, wert] of treffer[2].matchAll(/\[([\w-]+)(?:="([^"]*)")?\]/g)) {
+        if (!(name in element.attribute)) return false
+        if (wert !== undefined && element.attribute[name] !== wert) return false
+      }
+      return true
+    })
+}
+
+/** Bereich mit diesen Kindern (für istBeschaeftigt) */
+function mitKindern(...kinder) {
+  return {
+    closest: () => null,
+    contains: () => false,
+    querySelector: (selektor) => kinder.find((kind) => passt(kind, selektor)) ?? null,
+    querySelectorAll: () => [],
+  }
+}
 
 let bestanden = 0
 let gescheitert = 0
@@ -448,10 +476,23 @@ await test('Antwort kommt, während jemand zu tippen begonnen hat: nicht austaus
   assert.deepEqual(anwesenheitUndTagesordnung(abrufe), ['fs-anwesenheit'])
 })
 
-await test('mitgebrachter Teil mit offenem Menü bleibt stehen; die Antwort kommt später noch einmal', async () => {
+await test('offen sind nur Popups, Dialoge und Halt; Aufklapper und Links vom Server nicht', () => {
+  const offen = (tag, attribute) => istBeschaeftigt(mitKindern({ tag, attribute }), null)
+
+  assert.equal(offen('button', { 'aria-haspopup': 'menu', 'aria-expanded': 'true' }), true, 'Menü offen')
+  assert.equal(offen('button', { 'aria-haspopup': 'menu', 'aria-expanded': 'false' }), false, 'Menü zu')
+  assert.equal(offen('dialog', { open: '' }), true)
+  assert.equal(offen('div', { 'data-echtzeit-halt': '' }), true)
+  // Aufgeklappter TOP (vom Server) und Anwesenheit im Kopf (Komponente außerhalb) halten nicht an
+  assert.equal(offen('a', { href: '?top=1', 'aria-expanded': 'true', 'aria-controls': 'd-1' }), false)
+  assert.equal(offen('button', { 'aria-controls': 'fs-anwesenheit', 'aria-expanded': 'true' }), false)
+})
+
+await test('mitgebrachter Teil mit offenem Menü bleibt stehen; die Antwort kommt erst wieder, wenn er frei ist', async () => {
   const { dokument } = await verbundeneSeite()
   const kopf = new Bereich({ id: 'fs-kopf', themen: SITZUNG })
   kopf.halt = true
+  dokument.angehaengt.push(kopf)
   const haupt = { target: dokument.bereiche[0], shouldSwap: true, requestConfig: { headers: { 'X-Echtzeit': '1' } } }
   const teil = { target: kopf, shouldSwap: true }
 
@@ -460,6 +501,9 @@ await test('mitgebrachter Teil mit offenem Menü bleibt stehen; die Antwort komm
   assert.equal(haupt.shouldSwap, true)
   assert.equal(teil.shouldSwap, false)
 
+  await vorspulen(10_000)
+  assert.deepEqual(abrufe, [], 'kein Abruf, solange das Menü im Kopf offen ist')
+  kopf.halt = false
   await vorspulen(3500)
   assert.deepEqual(anwesenheitUndTagesordnung(abrufe), ['fs-anwesenheit'])
 

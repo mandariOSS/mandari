@@ -95,6 +95,10 @@ in dieser Lücke nicht verloren geht:
   letzten Abo) in Serverzeit um und schickt sie als `seit` mit dem Abo, eine Sekunde früher als Puffer.
 - Für neu abonnierte Themen, die sich seitdem geändert haben, schickt der Consumer sofort `geaendert`. Ist `seit` älter
   als 15 Minuten, gelten alle als geändert.
+- Der Cache darf Einträge verdrängen (Valkey mit `allkeys-lru`). Eine Startmarke sagt, seit wann der Stand lückenlos ist.
+  Fehlt sie (Cache geleert, neu gestartet, verdrängt), beginnt sie neu, und Seiten von davor gelten als geändert. Ein
+  einzelner Stand aus den letzten Sekunden wird praktisch nie verdrängt: LRU verdrängt zuerst, was lange niemand
+  angefasst hat.
 - Nach einem Wiederverbinden schickt die Seite kein `seit`: Sie lädt dann ohnehin alle Bereiche einmal.
 
 ## Bereiche markieren
@@ -124,12 +128,14 @@ Ein Bereich trägt seine Themen und sagt, wie er sich auffrischt:
   selbst neu, damit keine Eingabe verloren geht.
 - Ein Bereich wartet mit dem Austausch, solange
   - der Fokus in ihm liegt,
-  - ein Dialog oder Menü darin offen ist (`<dialog open>`, `aria-expanded="true"`),
+  - ein Dialog oder Popup darin offen ist (`<dialog open>`, `aria-haspopup` mit `aria-expanded="true"`; Aufklapper
+    ohne Popup halten nicht an, ihr Zustand kommt vom Server oder liegt außerhalb),
   - ein Formular darin ungespeicherte Eingaben hat (POST-Formulare und solche mit `hx-post`; nach dem Absenden,
     Zurücksetzen oder wenn die Eingaben wieder dem Stand der Seite entsprechen, gilt es als gespeichert),
   - er selbst, ein Vorfahr oder ein Element darin `data-echtzeit-halt` trägt (etwa beim Ziehen einer Karte).
 - Geprüft wird beim Planen und noch einmal unmittelbar vor dem Austausch (`htmx:beforeSwap`, auch für Teile mit
-  `hx-swap-oob` und für jeden Bereich im Seitenmodus): Wer während des Abrufs zu tippen beginnt, verliert nichts.
+  `hx-swap-oob` und für jeden Bereich im Seitenmodus): Wer während des Abrufs zu tippen beginnt, verliert nichts. Bleibt
+  ein mitgebrachter Teil stehen (offenes Menü im Kopf), ruft die Seite den Bereich erst wieder ab, wenn der Teil frei ist.
 - Nach dem Austausch im Seitenmodus feuert `echtzeit:getauscht` am neuen Bereich. Komponenten, die außerhalb von HTMX
   Zustand halten (das Aufgaben-Board), richten sich daran neu ein.
 - Scheitert ein Abruf (5xx, 429, Netz), versucht die Seite es bis zu fünfmal erneut, nach 2, 4, 8, 16 und 30 Sekunden,
