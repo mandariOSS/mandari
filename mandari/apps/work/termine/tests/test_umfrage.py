@@ -29,6 +29,15 @@ from apps.work.termine.models import Termin, TerminTeilnahme, Terminumfrage, Vor
 
 pytestmark = pytest.mark.django_db
 
+#: Commit-Rückrufe der Infrastruktur, nicht der Termine: Echtzeit-Hinweise und Stand der Glocke (Issue #1821)
+_INFRASTRUKTUR = {"apps.common.echtzeit.hinweise", "apps.work.notifications.services"}
+
+
+def _meldungen(rueckrufe: list[Any]) -> list[Any]:
+    """Die Commit-Rückrufe, die Benachrichtigungen verschicken (ohne die der Infrastruktur)."""
+    return [r for r in rueckrufe if getattr(getattr(r, "func", r), "__module__", "") not in _INFRASTRUKTUR]
+
+
 LESEN = ["dashboard.view", "meetings.view"]
 ANLEGEN = [*LESEN, "calendar.create"]
 
@@ -312,20 +321,20 @@ def test_meldungen_gehen_erst_nach_dem_commit(
 
     with django_capture_on_commit_callbacks(execute=False) as nach_commit:
         neue = _anlegen(org, vera, wen=umfrage.AUSWAHL, gefragte=[str(karim.pk)])
-    assert not an_karim.exists() and len(nach_commit) == 1
-    nach_commit[0]()
+    assert not an_karim.exists() and len(_meldungen(nach_commit)) == 1
+    _meldungen(nach_commit)[0]()
     # ``.all()``: Die Iteration füllte sonst den Zwischenspeicher von ``an_karim``, und die Zählungen unten
     # läsen nicht mehr aus der Datenbank
     assert [meldung.notification_type for meldung in an_karim.all()] == [NotificationType.TERMIN_UMFRAGE]
 
     with django_capture_on_commit_callbacks(execute=False) as nach_commit:
         assert umfrage.vorschlag_ergaenzen(neue, {"tag": _tag(14).isoformat(), "beginn": "19:00"}, vera) == ""
-    assert an_karim.all().count() == 1 and len(nach_commit) == 1
+    assert an_karim.all().count() == 1 and len(_meldungen(nach_commit)) == 1
 
     erster = neue.vorschlaege.order_by("start")[0]
     with django_capture_on_commit_callbacks(execute=False) as nach_commit:
         assert umfrage.festlegen(neue, erster.pk, vera) is not None
-    assert an_karim.all().count() == 1 and len(nach_commit) == 1
+    assert an_karim.all().count() == 1 and len(_meldungen(nach_commit)) == 1
 
     with django_capture_on_commit_callbacks(execute=False) as nach_commit:
         form = termine.TerminForm(
@@ -340,8 +349,8 @@ def test_meldungen_gehen_erst_nach_dem_commit(
         )
         assert form.is_valid(), form.errors
         form.speichern(termine.neu(org, vera))
-    assert an_karim.all().count() == 1 and len(nach_commit) == 1
-    nach_commit[0]()
+    assert an_karim.all().count() == 1 and len(_meldungen(nach_commit)) == 1
+    _meldungen(nach_commit)[0]()
     assert an_karim.filter(notification_type=NotificationType.TERMIN_EINLADUNG).count() == 1
 
 
