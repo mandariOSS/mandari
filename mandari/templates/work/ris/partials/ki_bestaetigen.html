@@ -1,0 +1,11 @@
+{% comment %}
+KI-Recherche ohne JavaScript (Issue #1823): Der Knopf „Mit KI recherchieren“ sendet dann die Suche mit ki=1 (GET). Die
+Seite bietet den Start als Formular an (POST mit CSRF-Schutz), mit Suchbegriff und Filtern aus der Adresse. Mit
+JavaScript startet der Knopf die Recherche direkt per HTMX; dieser Schritt entfällt.
+{% endcomment %}
+<form action="{% url 'work:ris_frage' org_slug=organization.slug %}" method="post" class="wf mb-8 rounded-md bg-band-grau px-5 py-4" data-testid="ki-bestaetigen">
+    {% csrf_token %}
+    {% for name, werte in request.GET.lists %}{% if name != "ki" and name != "seite" %}{% for wert in werte %}<input type="hidden" name="{{ name }}" value="{{ wert }}">{% endfor %}{% endif %}{% endfor %}
+    <p class="text-sm text-gray-900 dark:text-white">{% if query %}Die KI recherchiert zu „{{ query }}“ in den öffentlichen Ratsdaten. Das dauert bis zu anderthalb Minuten.{% else %}Geben Sie zuerst ein Thema oder eine Frage ein.{% endif %}</p>
+    {% if query %}<button type="submit" class="wf-knopf wf-haupt mt-3">KI-Recherche starten</button>{% endif %}
+</form>

@@ -13,10 +13,11 @@ Aufgaben, Team und Recherche, darunter Einstellungen, Hilfe und die Person (Ents
 „Fraktionssitzungen“ als eigener Eintrag, im Kern die bisherige Gliederung; der Kalender ist seit Issue #1548 ein eigener
 Bereich, keine Unterseite der Sitzungen, mit seinen Terminen und Terminumfragen). Welcher Bereich aktiv ist, folgt aus dem
 Namen der aufgerufenen Adresse; die rund 70 Seiten brauchen dafür keine eigene Angabe. Sitzungen und Recherche haben
-Reiter über die vorhandenen Listen, die Recherche zusätzlich Unterpunkte in der Seitenleiste (aufklappbar, auf ihren
-Seiten offen). Die Sitzungen der Gremien stehen nur unter „Sitzungen › Alle Gremien“. Jede bisherige Seite bleibt unter
-ihrer Adresse erreichbar, das Ratsinformationssystem bleibt vollständig in Work (Entscheidung Sven vom 06.10.2026:
-keine RIS-Seite fällt weg).
+Reiter über die vorhandenen Listen, beide ohne Unterpunkte in der Seitenleiste (Issue #1823 nach dem KERN UX-Standard:
+ein Weg je Ebene, Konsistenz; bis dahin standen die Seiten der Recherche zusätzlich in der Seitenleiste). Die Recherche
+beginnt mit der Suche; die bisherige Übersicht ist ihr Leerzustand. Die Sitzungen der Gremien stehen nur unter
+„Sitzungen › Alle Gremien“. Jede bisherige Seite bleibt unter ihrer Adresse erreichbar, das Ratsinformationssystem
+bleibt vollständig in Work (Entscheidung Sven vom 06.10.2026: keine RIS-Seite fällt weg).
 
 Brotkrumen: Raum › Bereich › Reiter › Seite. Kennt der Rahmen die Seite nicht selbst (Detail- und Formularseiten),
 ergänzt ``work/base_work_neu.html`` ihren Titel als letzte Krume (``seite_titel_krume``).
@@ -112,7 +113,7 @@ BEREICHE: tuple[Ziel, ...] = (
     Ziel("dokumente", "Dokumente", "work:documents", "file-text"),
     Ziel("aufgaben", "Aufgaben", "work:tasks", "square-check"),
     Ziel("team", "Team", "work:team", "contact"),
-    Ziel("recherche", "Recherche", "work:ris_overview", "library"),
+    Ziel("recherche", "Recherche", "work:ris_search", "library"),
 )
 #: Leiste unten am Handy (danach „Mehr“), Entscheidung im Issue vom 06.10.2026
 LEISTE_UNTEN: tuple[str, ...] = ("start", "sitzungen", "fraktionssitzungen", "recherche")
@@ -156,8 +157,9 @@ def kuerzel(bereiche: int, *, neu: bool, suche: bool) -> list[dict[str, Any]]:
 #: Bereiche mit einer Zahl an der Navigation: offene Arbeit der Person (``dashboard.selectors.zaehler``)
 ZAEHLER: frozenset[str] = frozenset({"aufgaben", "dokumente"})
 
-#: Seiten des Ratsinformationssystems in der Reihenfolge der bisherigen Seitenleiste, danach die Suche und
-#: „Anfrage beantworten“ (Issue #1488)
+#: Listen des Ratsinformationssystems in der Reihenfolge der bisherigen Seitenleiste. „Anfrage beantworten“ ist eine
+#: Aktion und kein Reiter (KERN: keine Aktionen über Navigationseinträge, Issue #1823); sie steht im Menü „Neu“ und als
+#: Link auf der Suche.
 _RIS_SEITEN: tuple[Ziel, ...] = (
     Ziel("vorgaenge", "Vorgänge", "work:ris_papers"),
     Ziel("beschluesse", "Beschlüsse", "work:ris_decisions"),
@@ -165,8 +167,6 @@ _RIS_SEITEN: tuple[Ziel, ...] = (
     Ziel("personen", "Personen", "work:ris_persons"),
     Ziel("dokumente", "Dokumente", "work:ris_files"),
     Ziel("karte", "Karte", "work:ris_map"),
-    Ziel("suche", "Suche", "work:ris_search"),
-    Ziel("anfrage", "Anfrage beantworten", "work:ris_anfrage"),
 )
 
 #: Reiter über den vorhandenen Listen; der erste ist die Startseite des Bereichs. Fraktionssitzungen sind seit der
@@ -176,13 +176,13 @@ REITER: dict[str, tuple[Ziel, ...]] = {
         Ziel("fuer_mich", "Für mich", "work:meetings"),
         Ziel("alle_gremien", "Alle Gremien", "work:ris_meetings"),
     ),
-    "recherche": (Ziel("uebersicht", "Übersicht", "work:ris_overview"), *_RIS_SEITEN),
+    # Die Suche ist die Startseite der Recherche, die bisherige Übersicht ihr Leerzustand (Issue #1823)
+    "recherche": (Ziel("suche", "Suche", "work:ris_search"), *_RIS_SEITEN),
 }
 
-#: Unterpunkte in der Seitenleiste (aufklappbar): die bisherigen Einträge der Gruppe „Ratsinformation“. Die Übersicht
-#: ist der Bereich selbst; die Sitzungen der Gremien stehen nur an einer Stelle, unter „Sitzungen › Alle Gremien“
-#: (Bestandsaufnahme vom 08.10.2026, Issue #951: kein doppelter Weg zur selben Liste).
-UNTERPUNKTE: dict[str, tuple[Ziel, ...]] = {"recherche": _RIS_SEITEN}
+#: Unterpunkte in der Seitenleiste (aufklappbar). Die Recherche hatte bis Issue #1823 ihre Listen hier noch einmal
+#: zusätzlich zu den Reitern; seitdem gibt es je Ebene einen Weg, wie bei den Sitzungen (KERN: Konsistenz).
+UNTERPUNKTE: dict[str, tuple[Ziel, ...]] = {}
 
 #: Seiten mit fester Einordnung: Adressname → (Bereich, Reiter, eigene Brotkrume)
 SEITEN: dict[str, tuple[str, str | None, str | None]] = {
@@ -204,10 +204,11 @@ SEITEN: dict[str, tuple[str, str | None, str | None]] = {
     "organisationsfreigaben": ("dokumente", None, "Mit uns geteilt"),
     "geteiltes_dokument": ("dokumente", None, None),
     "folder_organisationen": ("dokumente", None, None),
-    "ris_overview": ("recherche", "uebersicht", None),
+    # Die bisherige Übersicht führt im neuen Rahmen auf die Suche (Issue #1823)
+    "ris_overview": ("recherche", "suche", None),
     "ris_search": ("recherche", "suche", None),
-    "ris_anfrage": ("recherche", "anfrage", None),
-    "ris_anfrage_auswertung": ("recherche", "anfrage", "Auswertung"),
+    "ris_anfrage": ("recherche", None, "Anfrage beantworten"),
+    "ris_anfrage_auswertung": ("recherche", None, "Auswertung der Anfragen"),
     "ris_papers": ("recherche", "vorgaenge", None),
     "ris_paper_detail": ("recherche", "vorgaenge", None),
     "ris_decisions": ("recherche", "beschluesse", None),

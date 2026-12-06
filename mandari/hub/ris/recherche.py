@@ -323,6 +323,20 @@ def papers_in_bodies(bodies: Bodies) -> QuerySet[OParlPaper]:
     return ris.papers(bodies).exclude(withdrawn_q())
 
 
+def paper_type_counts(bodies: Bodies, *, limit: int = 40) -> list[tuple[str, int]]:
+    """Vorlagenarten (Originalwert) mit ihrer Zahl an Vorgängen, häufigste zuerst (Filter „Art“ der Recherche ohne
+    Suchbegriff, Issue #1823)."""
+    zeilen = (
+        papers_in_bodies(bodies)
+        .exclude(paper_type__isnull=True)
+        .exclude(paper_type="")
+        .values("paper_type")
+        .annotate(anzahl=Count("pk"))
+        .order_by("-anzahl", "paper_type")[:limit]
+    )
+    return [(str(z["paper_type"]), int(z["anzahl"])) for z in zeilen]
+
+
 def papers_in_order(bodies: Bodies, paper_ids: Sequence[str]) -> list[OParlPaper]:
     """Vorgänge der Kommunen in der Reihenfolge von ``paper_ids`` („Ähnliche Vorgänge“, Issue #1694); andere entfallen."""
     if not paper_ids:

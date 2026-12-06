@@ -17,7 +17,7 @@ from django.urls import reverse
 HINWEIS = "Noch keine Kommune verknüpft"
 
 SEITEN = [
-    ("work:ris_overview", {}, {}),
+    ("work:ris_overview", {}, {"ansicht": "bisher"}),
     ("work:ris_search", {}, {}),
     ("work:ris_search", {}, {"q": "Radweg"}),
     ("work:ris_papers", {}, {}),

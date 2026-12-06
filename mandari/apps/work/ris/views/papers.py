@@ -15,7 +15,7 @@ from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
 
-from .. import neu, selectors, services
+from .. import fragen, neu, selectors, services
 from ._mixins import RISBodiesMixin
 
 
@@ -109,6 +109,9 @@ class RISPaperDetailView(RISBodiesMixin, WorkViewMixin, TemplateView):
         if self.neu:
             # Stand-Satz, Zeitstrahl, Dokumentzeilen und „Für die Fraktion“ (die alte Beratungsfolge braucht es nicht)
             context |= neu.vorgang(self.organization, self.membership, paper)
+            # „Fragen zu dieser Vorlage“ (Issue #1823): KI-Recherche mit dem Vorgang als Bezug
+            context["fragen_verfuegbar"] = fragen.verfuegbar(self.organization)
+            context["ki_vorschlaege"] = fragen.VORSCHLAEGE_VORLAGE
             return context
 
         files, from_raw_json = selectors.paper_files(paper)

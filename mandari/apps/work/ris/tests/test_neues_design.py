@@ -170,7 +170,8 @@ def _seite(client_for: Any, mitglied: Membership, name: str, query: dict[str, st
 
 
 SEITEN = [
-    ("work:ris_overview", {}, "work/ris/neu/uebersicht.html", "work/ris/overview.html"),
+    # Die Übersicht ist der Leerzustand der Suche (Issue #1823)
+    ("work:ris_search", {}, "work/ris/partials/suche_start.html", "work/ris/search.html"),
     ("work:ris_meetings", {}, "work/ris/neu/sitzungen.html", "work/ris/meetings.html"),
     ("work:ris_meeting_detail", {"meeting_id": "sitzung"}, "work/ris/neu/sitzung.html", "work/ris/meeting_detail.html"),
     ("work:ris_papers", {}, "work/ris/neu/vorgaenge.html", "work/ris/papers.html"),
@@ -378,7 +379,7 @@ def test_listen_mit_stand_und_fuer_die_fraktion(welt: Welt, client_for: Any) -> 
     # Ohne Recht auf die Mitgliederliste kein Hinweis auf verknüpfte Konten
     assert "Ihre Organisation" not in _seite(client_for, welt.leser, "work:ris_persons").content.decode()
 
-    uebersicht = _seite(client_for, welt.vorsitz, "work:ris_overview").content.decode()
+    uebersicht = _seite(client_for, welt.vorsitz, "work:ris_search").content.decode()
     assert "2 Vorgänge" in uebersicht and "Hauptausschuss" in uebersicht and "Antrag Radwege" in uebersicht
 
 
@@ -429,7 +430,7 @@ def test_kopfband_und_brotkrumen_aus_den_gemeinsamen_bausteinen(
     html = _seite(client_for, welt.vorsitz, name, **werte).content.decode()
 
     # Kopfband von Insight in der dichten Fassung (Titel 24 px), keine eigenen Klassen mehr
-    assert '<h1 class="m-0 text-2xl font-bold' in html
+    assert re.search(r'<h1 (id="[^"]+" )?class="m-0 text-2xl font-bold', html)
     assert not EIGENE_KLASSEN.search(html)
     # Die Brotkrumen enden auf jeder Seite mit der aktuellen Seite
     krumen = html[html.index('aria-label="Brotkrumen"') :]
@@ -513,7 +514,7 @@ def test_vorgangsliste_und_uebersicht_mit_vorlage_und_anlagen_wie_die_vorgangsse
     )
     anlage = OParlFile.objects.get(name="Anlage Bedarfsplan")
 
-    for name in ("work:ris_papers", "work:ris_overview"):
+    for name in ("work:ris_papers", "work:ris_search"):
         html = _seite(client_for, welt.leser, name).content.decode()
         zeile = html[html.index('data-testid="vorgang-dokumente"') :]
         zeile = zeile[: zeile.index("</details>")]
