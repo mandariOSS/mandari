@@ -31,6 +31,7 @@ import { installActions } from './actions'
 import { confirmAction, confirmDialog } from './alpine/confirm-dialog'
 import { registriereCspHelfer } from './alpine/csp-helfer'
 import { showToast, toastManager } from './alpine/toast'
+import { installEchtzeit } from './echtzeit'
 import { alleLoeschen, aufraeumen } from './eingaben-sicherung'
 import { installFormBehaviors } from './form-behaviors'
 import { setupHtmx } from './htmx-setup'
@@ -45,6 +46,9 @@ import { installWebmcpFormulare } from './webmcp'
 
 // ---- HTMX --------------------------------------------------------------------
 setupHtmx()
+
+// ---- Echtzeit (Issue #1821): eine Verbindung je Tab, nur mit Live-Bereichen (data-echtzeit) ----
+installEchtzeit()
 
 // ---- Deklarative Aktionen (data-confirm, data-href, … statt Inline-Handlern, #172) ----
 installActions()

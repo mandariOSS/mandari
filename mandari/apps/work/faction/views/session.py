@@ -55,6 +55,9 @@ UNTERLAGEN = "work/faction/sitzung/_unterlagen.html"
 UNTEN = "work/faction/sitzung/_unten.html"
 AUFGABEN = "work/faction/sitzung/_aufgaben.html"
 ANWESENHEIT = "work/faction/sitzung/_anwesenheit.html"
+TAGESORDNUNG = "work/faction/sitzung/_tagesordnung.html"
+#: Ereignis (``HX-Trigger``), wenn ein Teil nicht mehr zur offenen Seite passt: Die Seite bietet „Neu laden“ an
+VERALTET = "echtzeit-veraltet"
 
 #: Feste Meldungen (nie Ausnahmetexte an den Browser)
 KEINE_BERECHTIGUNG = "Keine Berechtigung für diese Aktion."
@@ -85,6 +88,13 @@ def _urls(meeting: FactionMeeting) -> dict[str, str]:
         ),
         "seite": reverse("work:faction_detail", kwargs={"org_slug": org_slug, "meeting_id": meeting.pk}),
         "platzhalter": platzhalter,
+        # Teile zum Nachladen nach einem Echtzeit-Hinweis (Issue #1821)
+        "anwesenheit": reverse(
+            "work:faction_session_part", kwargs={"org_slug": org_slug, "meeting_id": meeting.pk, "teil": "anwesenheit"}
+        ),
+        "tagesordnung": reverse(
+            "work:faction_session_part", kwargs={"org_slug": org_slug, "meeting_id": meeting.pk, "teil": "tagesordnung"}
+        ),
     }
 
 
@@ -330,6 +340,34 @@ class FactionSessionItemView(_SitzungsView):
             return redirect(f"{url}?top={item.pk}")
         kontext = _basis(self, meeting) | top_kontext(self, meeting, item) | {"oob": True}
         return HttpResponse(render_to_string(TOP, kontext, request=request))
+
+
+class FactionSessionPartView(_SitzungsView):
+    """
+    GET: ein Teil der laufenden Sitzung zum Nachladen nach einem Echtzeit-Hinweis (Issue #1821).
+
+    ``anwesenheit``: Anwesenheit mit Beschlussfähigkeit, dazu der Kopf (oob), wie nach einer Aktion der Schriftführung.
+    ``tagesordnung``: Inhalt der Tagesordnung links (neue, verschobene, besprochene TOPs, offene Vorschläge). Den TOP in
+    der Mitte lädt die Seite nicht nach: Seine Notizen laufen live über das Mitschreiben.
+
+    Läuft die Sitzung nicht mehr (beendet, abgesagt, Start zurückgenommen), passt die offene Seite nicht mehr: 204 mit dem
+    Ereignis ``echtzeit-veraltet``, die Seite bietet „Neu laden“ an, statt Eingaben durch ein Neuladen zu verwerfen.
+    """
+
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        meeting = _sitzung_oder_404(self, kwargs["meeting_id"])
+        teil = kwargs["teil"]
+        if teil not in ("anwesenheit", "tagesordnung"):
+            raise Http404
+        if not sitzung.zeigt_sitzungsansicht(meeting, None):
+            return HttpResponse(status=204, headers={"HX-Trigger": VERALTET})
+        kontext = _basis(self, meeting)
+        ordnung = sitzung.tagesordnung(meeting, self.mitglied)
+        if teil == "tagesordnung":
+            kontext["ordnung"] = ordnung
+            return HttpResponse(render_to_string(TAGESORDNUNG, kontext, request=request))
+        kontext |= _kopf_kontext(meeting, ordnung, kontext["quorum"], kontext["rechte"]) | {"oob_kopf": True}
+        return HttpResponse(render_to_string(ANWESENHEIT, kontext, request=request))
 
 
 class FactionSessionDocumentView(_SitzungsView):

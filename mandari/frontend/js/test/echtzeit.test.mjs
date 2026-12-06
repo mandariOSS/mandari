@@ -1,0 +1,406 @@
+/**
+ * Tests für die Echtzeit-Aktualisierung im Browser (`frontend/js/echtzeit.ts`, Issue #1821).
+ *
+ * - Eine Verbindung je Tab, Abo mit allen Themen der Seite und der Kennung des Tabs; Kopf `X-Echtzeit-Tab` an HTMX.
+ * - Hinweise gesammelt: mehrere Hinweise kurz hintereinander ergeben einen Abruf je Bereich, höchstens einen je 1,5 s.
+ * - Bereiche ohne Adresse bekommen nur das Ereignis `echtzeit` (Glocke).
+ * - Tippt jemand im Bereich, wartet der Austausch, bis der Fokus geht.
+ * - Läuft ein Abruf noch, lädt ein weiterer Hinweis danach genau einmal nach.
+ * - Abbruch: Wiederverbinden mit Wartezeit, danach alle Bereiche einmal laden; ohne Anmeldung (4401) kein Versuch.
+ * - Im Hintergrund kein Abruf; nach 2 Minuten zu, zurück im Vordergrund neu verbunden.
+ * - `echtzeit-veraltet` zeigt „Neu laden“ einmal.
+ *
+ * Ausführen mit: npm run test:echtzeit (DOM, WebSocket, Uhr und HTMX werden nachgebildet)
+ */
+
+import assert from 'node:assert/strict'
+import { execSync } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const projectRoot = join(here, '..', '..', '..')
+const build = join(here, 'build')
+const ziel = join(build, 'echtzeit.cjs')
+const htmxErsatz = join(build, 'htmx-ersatz.mjs')
+mkdirSync(build, { recursive: true })
+// HTMX braucht ein echtes DOM: Ersatz, der die Aufrufe an den Test weitergibt
+writeFileSync(
+  htmxErsatz,
+  'export default { ajax: (...a) => globalThis.__htmx.ajax(...a), swap: (...a) => globalThis.__htmx.swap(...a) }\n',
+)
+execSync(
+  `npx esbuild frontend/js/echtzeit.ts --bundle --format=cjs --platform=node --log-level=error --alias:htmx.org=./frontend/js/test/build/htmx-ersatz.mjs --outfile="${ziel}"`,
+  { cwd: projectRoot, stdio: 'inherit' },
+)
+
+// ---- Uhr ----------------------------------------------------------------------------------------------------------
+
+let jetzt = 1_000_000
+let naechsteKennung = 1
+let timer = []
+globalThis.setTimeout = (fn, ms = 0) => {
+  const id = naechsteKennung++
+  timer.push({ id, at: jetzt + ms, fn })
+  return id
+}
+globalThis.setInterval = (fn, ms) => {
+  const id = naechsteKennung++
+  timer.push({ id, at: jetzt + ms, fn, alle: ms })
+  return id
+}
+globalThis.clearTimeout = (id) => {
+  timer = timer.filter((t) => t.id !== id)
+}
+globalThis.clearInterval = globalThis.clearTimeout
+Date.now = () => jetzt
+
+/** Uhr um `ms` vorstellen und fällige Zeitgeber der Reihe nach ausführen (auch Promises dazwischen). */
+async function vorspulen(ms) {
+  const ende = jetzt + ms
+  for (;;) {
+    await new Promise((fertig) => setImmediate(fertig))
+    const faellig = timer.filter((t) => t.at <= ende).sort((a, b) => a.at - b.at)[0]
+    if (!faellig) break
+    jetzt = faellig.at
+    if (faellig.alle) faellig.at += faellig.alle
+    else timer = timer.filter((t) => t !== faellig)
+    faellig.fn()
+  }
+  jetzt = ende
+  await new Promise((fertig) => setImmediate(fertig))
+}
+
+// ---- WebSocket, HTMX, Fenster -------------------------------------------------------------------------------------
+
+class Verbindung {
+  static alle = []
+
+  constructor(url) {
+    this.url = url
+    this.gesendet = []
+    this.geschlossen = null
+    Verbindung.alle.push(this)
+  }
+
+  send(daten) {
+    this.gesendet.push(JSON.parse(daten))
+  }
+
+  close(code) {
+    this.geschlossen = code
+  }
+
+  // Was der Server tut
+  melden(nachricht) {
+    this.onmessage({ data: JSON.stringify(nachricht) })
+  }
+
+  beenden(code) {
+    this.onclose?.({ code })
+  }
+}
+globalThis.WebSocket = Verbindung
+
+let abrufe = []
+let offenerAbruf = null
+globalThis.__htmx = {
+  ajax: (methode, url, optionen) => {
+    abrufe.push({ methode, url, swap: optionen.swap, kopf: optionen.headers, ziel: optionen.target.id })
+    if (offenerAbruf) return offenerAbruf.promise
+    return Promise.resolve()
+  },
+  swap: () => {},
+}
+
+function haltAbruf() {
+  let fertig
+  const promise = new Promise((aufloesen) => {
+    fertig = aufloesen
+  })
+  offenerAbruf = { promise, fertig }
+}
+
+class Ziel {
+  constructor() {
+    this.hoerer = {}
+  }
+
+  addEventListener(art, fn) {
+    if (!this.hoerer[art]) this.hoerer[art] = []
+    this.hoerer[art].push(fn)
+  }
+
+  ausloesen(art, ereignis = {}) {
+    for (const fn of this.hoerer[art] ?? []) fn(ereignis)
+  }
+}
+
+globalThis.window = globalThis
+const fenster = new Ziel()
+globalThis.addEventListener = fenster.addEventListener.bind(fenster)
+globalThis.location = {
+  protocol: 'https:',
+  host: 'app.example.org',
+  href: 'https://app.example.org/work/fraktion/sitzung/',
+  pathname: '/work/fraktion/sitzung/',
+  reload: () => {},
+}
+if (typeof globalThis.CustomEvent === 'undefined') {
+  globalThis.CustomEvent = class extends Event {
+    constructor(art, init) {
+      super(art)
+      this.detail = init?.detail
+    }
+  }
+}
+
+// ---- Seite --------------------------------------------------------------------------------------------------------
+
+class Bereich {
+  constructor({ id, themen, url, swap }) {
+    this.id = id
+    this.themen = themen
+    this.dataset = {}
+    if (url) this.dataset.echtzeitUrl = url
+    if (swap) this.dataset.echtzeitSwap = swap
+    this.isConnected = true
+    this.ereignisse = []
+    this.kinder = []
+  }
+
+  getAttribute(name) {
+    return name === 'data-echtzeit' ? this.themen : null
+  }
+
+  dispatchEvent(ereignis) {
+    this.ereignisse.push(ereignis.type)
+    return true
+  }
+
+  contains(element) {
+    return element === this || this.kinder.includes(element)
+  }
+
+  querySelector() {
+    return null
+  }
+}
+
+const SITZUNG = 'fraktionssitzung.6f1c2d3e-0000-4000-8000-000000000001'
+
+function seite() {
+  const bereiche = [
+    new Bereich({ id: 'fs-anwesenheit', themen: SITZUNG, url: '/teil/anwesenheit/' }),
+    new Bereich({ id: 'fs-tagesordnung', themen: SITZUNG, url: '/teil/tagesordnung/', swap: 'innerHTML' }),
+    new Bereich({ id: 'glocke', themen: 'ich.benachrichtigungen' }),
+  ]
+  const dokument = new Ziel()
+  Object.assign(dokument, {
+    hidden: false,
+    activeElement: null,
+    documentElement: { dataset: {} },
+    body: new Ziel(),
+    bereiche,
+    angehaengt: [],
+    querySelectorAll: () => bereiche.filter((b) => b.isConnected),
+    getElementById: (id) =>
+      bereiche.find((b) => b.id === id && b.isConnected) ?? dokument.angehaengt.find((e) => e.id === id) ?? null,
+    createElement: () => ({
+      setAttribute() {},
+      append() {},
+      addEventListener() {},
+    }),
+  })
+  dokument.body.appendChild = (element) => dokument.angehaengt.push(element)
+  return dokument
+}
+
+function zuruecksetzen() {
+  Verbindung.alle = []
+  abrufe = []
+  offenerAbruf = null
+  timer = []
+}
+
+const require = createRequire(import.meta.url)
+const { Echtzeit, wartezeit, socketUrl, alleThemen } = require(ziel)
+
+let bestanden = 0
+let gescheitert = 0
+async function test(name, fn) {
+  zuruecksetzen()
+  try {
+    await fn()
+    bestanden++
+    console.log(`  ✓ ${name}`)
+  } catch (fehler) {
+    gescheitert++
+    console.error(`  ✗ ${name}\n    ${fehler.stack ?? fehler}`)
+  }
+}
+
+/** Verbundene Seite: Verbindung aufgebaut, Abo geschickt, Abrufe aus dem Aufbau verworfen. */
+async function verbundeneSeite() {
+  const dokument = seite()
+  const echtzeit = new Echtzeit(dokument, () => 0)
+  echtzeit.starten()
+  const ws = Verbindung.alle.at(-1)
+  ws.melden({ type: 'verbunden' })
+  await vorspulen(5000)
+  abrufe = []
+  return { dokument, echtzeit, ws }
+}
+
+const anwesenheitUndTagesordnung = (liste) => liste.map((a) => a.ziel).sort()
+
+console.log('echtzeit.ts')
+
+await test('Hilfsfunktionen: Wartezeit gestreut, Adresse, Themen sortiert ohne Doppelte', () => {
+  assert.equal(wartezeit(0, 0), 500)
+  assert.equal(wartezeit(0, 0.5), 1000)
+  assert.equal(wartezeit(2, 0.999), 7495)
+  assert.equal(wartezeit(99, 0.5), 60_000)
+  assert.equal(socketUrl({ protocol: 'https:', host: 'a.example' }), 'wss://a.example/ws/echtzeit/')
+  assert.equal(socketUrl({ protocol: 'http:', host: 'localhost:8000' }), 'ws://localhost:8000/ws/echtzeit/')
+  assert.deepEqual(alleThemen(seite()), [SITZUNG, 'ich.benachrichtigungen'])
+})
+
+await test('eine Verbindung, Abo mit allen Themen und dem Tab, Kopf an HTMX', async () => {
+  const dokument = seite()
+  const echtzeit = new Echtzeit(dokument, () => 0)
+  echtzeit.starten()
+  assert.equal(Verbindung.alle.length, 1)
+  const ws = Verbindung.alle[0]
+  assert.equal(ws.url, 'wss://app.example.org/ws/echtzeit/')
+
+  ws.melden({ type: 'verbunden' })
+  assert.deepEqual(ws.gesendet, [{ type: 'abonnieren', themen: [SITZUNG, 'ich.benachrichtigungen'], tab: echtzeit.tab }])
+  assert.equal(dokument.documentElement.dataset.echtzeit, 'verbunden')
+
+  const anfrage = { detail: { headers: {} } }
+  dokument.body.ausloesen('htmx:configRequest', anfrage)
+  assert.equal(anfrage.detail.headers['X-Echtzeit-Tab'], echtzeit.tab)
+})
+
+await test('Hinweise gesammelt: ein Abruf je Bereich, höchstens einer je 1,5 s', async () => {
+  const { dokument, ws } = await verbundeneSeite()
+  for (let i = 0; i < 3; i++) ws.melden({ type: 'geaendert', thema: SITZUNG })
+  await vorspulen(100)
+  assert.equal(abrufe.length, 0, 'noch nicht: Hinweise werden gesammelt')
+  await vorspulen(100)
+  assert.deepEqual(anwesenheitUndTagesordnung(abrufe), ['fs-anwesenheit', 'fs-tagesordnung'])
+  const tagesordnung = abrufe.find((a) => a.ziel === 'fs-tagesordnung')
+  assert.equal(tagesordnung.swap, 'innerHTML')
+  assert.equal(tagesordnung.kopf['X-Echtzeit'], '1')
+  assert.equal(abrufe.find((a) => a.ziel === 'fs-anwesenheit').swap, 'outerHTML')
+  assert.ok(dokument.bereiche[0].ereignisse.includes('echtzeit'))
+  assert.equal(dokument.bereiche[2].ereignisse.length, 0, 'Glocke hat ein anderes Thema')
+
+  abrufe = []
+  ws.melden({ type: 'geaendert', thema: SITZUNG })
+  await vorspulen(1000)
+  assert.equal(abrufe.length, 0, 'Mindestabstand')
+  await vorspulen(600)
+  assert.equal(abrufe.length, 2)
+})
+
+await test('Bereich ohne Adresse bekommt nur das Ereignis', async () => {
+  const { dokument, ws } = await verbundeneSeite()
+  ws.melden({ type: 'geaendert', thema: 'ich.benachrichtigungen' })
+  await vorspulen(2000)
+  assert.deepEqual(dokument.bereiche[2].ereignisse, ['echtzeit'])
+  assert.equal(abrufe.length, 0)
+})
+
+await test('beim Tippen im Bereich warten, nach dem Verlassen nachholen', async () => {
+  const { dokument, ws } = await verbundeneSeite()
+  const eingabe = { matches: () => true }
+  dokument.bereiche[0].kinder.push(eingabe)
+  dokument.activeElement = eingabe
+
+  ws.melden({ type: 'geaendert', thema: SITZUNG })
+  await vorspulen(2000)
+  assert.deepEqual(anwesenheitUndTagesordnung(abrufe), ['fs-tagesordnung'])
+
+  dokument.activeElement = null
+  dokument.ausloesen('focusout')
+  await vorspulen(2000)
+  assert.deepEqual(anwesenheitUndTagesordnung(abrufe), ['fs-anwesenheit', 'fs-tagesordnung'])
+})
+
+await test('läuft ein Abruf noch, lädt ein weiterer Hinweis danach genau einmal', async () => {
+  const { ws } = await verbundeneSeite()
+  haltAbruf()
+  ws.melden({ type: 'geaendert', thema: SITZUNG })
+  await vorspulen(2000)
+  assert.equal(abrufe.length, 2)
+  ws.melden({ type: 'geaendert', thema: SITZUNG })
+  ws.melden({ type: 'geaendert', thema: SITZUNG })
+  await vorspulen(2000)
+  assert.equal(abrufe.length, 2, 'nicht parallel')
+  const { fertig } = offenerAbruf
+  offenerAbruf = null
+  fertig()
+  await vorspulen(2000)
+  assert.equal(abrufe.length, 4)
+})
+
+await test('Abbruch: neu verbinden mit Wartezeit und alles einmal laden; 4401 ohne neuen Versuch', async () => {
+  const { dokument, ws } = await verbundeneSeite()
+  ws.beenden(1006)
+  assert.equal(dokument.documentElement.dataset.echtzeit, undefined)
+  await vorspulen(499)
+  assert.equal(Verbindung.alle.length, 1)
+  await vorspulen(1)
+  assert.equal(Verbindung.alle.length, 2)
+
+  const neu = Verbindung.alle[1]
+  neu.melden({ type: 'verbunden' })
+  await vorspulen(5000)
+  assert.deepEqual(anwesenheitUndTagesordnung(abrufe), ['fs-anwesenheit', 'fs-tagesordnung'])
+  assert.ok(dokument.bereiche[2].ereignisse.includes('echtzeit'), 'auch die Glocke holt nach')
+
+  neu.beenden(4401)
+  await vorspulen(600_000)
+  assert.equal(Verbindung.alle.length, 2)
+})
+
+await test('im Hintergrund kein Abruf, nach 2 Minuten zu, im Vordergrund wieder da', async () => {
+  const { dokument, ws } = await verbundeneSeite()
+  dokument.hidden = true
+  dokument.ausloesen('visibilitychange')
+  ws.melden({ type: 'geaendert', thema: SITZUNG })
+  await vorspulen(60_000)
+  assert.equal(abrufe.length, 0)
+  assert.equal(ws.geschlossen, null)
+  await vorspulen(60_000)
+  assert.equal(ws.geschlossen, 1000)
+
+  dokument.hidden = false
+  dokument.ausloesen('visibilitychange')
+  assert.equal(Verbindung.alle.length, 2)
+  Verbindung.alle[1].melden({ type: 'verbunden' })
+  await vorspulen(5000)
+  assert.deepEqual(anwesenheitUndTagesordnung(abrufe), ['fs-anwesenheit', 'fs-tagesordnung'])
+})
+
+await test('ohne Live-Bereiche keine Verbindung', () => {
+  const dokument = seite()
+  for (const bereich of dokument.bereiche) bereich.isConnected = false
+  new Echtzeit(dokument, () => 0).starten()
+  assert.equal(Verbindung.alle.length, 0)
+})
+
+await test('veraltete Seite: „Neu laden“ genau einmal', async () => {
+  const { dokument } = await verbundeneSeite()
+  dokument.body.ausloesen('echtzeit-veraltet')
+  dokument.body.ausloesen('echtzeit-veraltet')
+  assert.equal(dokument.angehaengt.length, 1)
+  assert.equal(dokument.angehaengt[0].id, 'echtzeit-veraltet')
+})
+
+console.log(`\n${bestanden} bestanden, ${gescheitert} gescheitert`)
+if (gescheitert) process.exit(1)

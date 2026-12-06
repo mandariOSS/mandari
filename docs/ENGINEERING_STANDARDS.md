@@ -232,6 +232,9 @@ Begründung in `DELEGIERT` ein; die Liste darf nur schrumpfen.
   Bestätigungsdialog), `frontend/js/work.ts` (Komponenten des Work-Portals),
   `frontend/editor/index.ts` (nur Editor-Seiten) und `frontend/js/webauthn.ts` (Sicherheitsschlüssel).
   Alpine-Komponenten werden mit `Alpine.data()` registriert und im Template nur referenziert (5.2).
+- Was sich ändert, während die Seite offen ist (Anwesenheit, Tagesordnung, Zähler), aktualisiert sich in Echtzeit:
+  Bereich mit `data-echtzeit="<thema>"` markieren, Quelle oder `echtzeit.melden` im Fachmodul
+  ([ECHTZEIT.md](ECHTZEIT.md)). Kein neues Polling per `hx-trigger="every …"` oder `setInterval`.
 - Icons: `<i data-lucide="name">` genügt, ein MutationObserver ersetzt neue Platzhalter nach HTMX-Swaps
   und Alpine-Rendering. Kein `lucide.createIcons()` in Templates. Server-Toasts per
   `HX-Trigger: {"showToast": {"message": "…", "type": "success"}}`.

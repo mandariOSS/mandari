@@ -9,9 +9,9 @@ gleichwertig „Aktualisierung senden …“ und „Ohne Aktualisierung überneh
 Direkt genehmigen oder Nachtrag; Kalender und Videoraum entfallen dort, dafür „Protokoll als PDF“.
 Kontext: meeting, org_slug, stufen, info, verwalten, can_edit, can_delete, can_start, can_manage_attendance, darf_einladen,
 eingeladen,
-empfaenger, membership.
+empfaenger, membership, echtzeit_live (Kopf lädt nach einem Echtzeit-Hinweis die Seite nach, Issue #1821).
 {% endcomment %}
-<header class="fs-kopf" id="fs-kopf">
+<header class="fs-kopf" id="fs-kopf"{% if echtzeit_live %} data-echtzeit="fraktionssitzung.{{ meeting.pk }}" data-echtzeit-seite="1"{% endif %}>
     <a class="wf-knopf wf-leise wf-ik" href="{% url 'work:faction' org_slug=org_slug %}" aria-label="Zurück zu den internen Sitzungen">
         <i data-lucide="chevron-left" aria-hidden="true"></i>
     </a>

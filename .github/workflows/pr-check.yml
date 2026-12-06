@@ -834,6 +834,11 @@ jobs:
         if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
         run: cd mandari && npm run test:meldungen
 
+      # Echtzeit-Aktualisierung: Abo, gesammelte Abrufe, Warten beim Tippen, Wiederverbinden (#1821)
+      - name: Frontend-Unit-Tests (Echtzeit-Aktualisierung)
+        if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
+        run: cd mandari && npm run test:echtzeit
+
       # WebMCP: Agenten-Aufrufe der Formular-Werkzeuge schicken gewöhnlich ab (#1309)
       - name: Frontend-Unit-Tests (WebMCP an den Formularen)
         if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
