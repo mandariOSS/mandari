@@ -533,6 +533,8 @@ def test_alte_migrationstests_nur_im_nachtlauf_und_gegen_main() -> None:
     befehle = next(s["run"] for s in job["steps"] if re.search(r"^\s*pytest ", s.get("run", ""), re.M))
     assert "[ \"$tests\" -eq 5 ] && jq -e '.ausgewaehlt == []'" in befehle
     assert befehle.index('[ "$tests" -eq 5 ]') < befehle.index('exit "$tests"')
+    # Nur einem leeren Teil dürfen die Coverage-Daten fehlen (Prüfung zu #1113)
+    assert 'if [ "$leer" = false ] || [ -f .coverage ]; then' in befehle
 
     ergebnis = _jobs()["test-ergebnis"]
     assert ergebnis["env"]["MIGRATIONEN_MODUS"] == "${{ needs.changes.outputs.migrationstests_modus }}"

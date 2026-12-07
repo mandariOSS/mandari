@@ -119,7 +119,7 @@ def _testmodul(tmp_path: Path, name: str, inhalt: str) -> Path:
 
 def _eigene_migrationsdateien() -> frozenset[str]:
     dateien = testlauf._migrationen_auf_der_platte()[0]
-    return frozenset(d for d in dateien.values() if d.startswith(testlauf.EIGENE_MIGRATIONEN))
+    return frozenset(d for d in dateien.values() if testlauf.ist_eigene_migration(d))
 
 
 def _auswahl(
@@ -156,12 +156,26 @@ def test_alt_nur_wenn_alle_genannten_migrationen_im_release_stecken(tmp_path: Pa
     assert not _auswahl().ist_alt(ohne_name), "nennt keine Migration: gilt nie als alt"
 
 
+def test_rundlauf_gilt_nie_als_alt() -> None:
+    """Sonst liefe im Pull Request mit neuer Migration womöglich gar kein Migrationstest (Prüfung zu #1113)."""
+    assert testlauf.RUNDLAUF.is_file()
+    assert not _auswahl().ist_alt(testlauf.RUNDLAUF)
+
+
 def test_migrationen_aus_abhaengigkeiten_gelten_als_veroeffentlicht() -> None:
     """Django und Co. liegen nicht im Repository; neue darunter kommen nur mit uv.lock (Nachtlauf)."""
     auswahl = testlauf.Migrationsauswahl("neue", "", "", frozenset({"mandari/x.py"}), frozenset())
     assert ("auth", "0001_initial") in auswahl.veroeffentlicht()
     assert POSITION not in auswahl.veroeffentlicht()
     assert POSITION in _auswahl().veroeffentlicht()
+
+
+def test_venv_im_repository_zaehlt_nicht_als_eigene_migration() -> None:
+    """uv legt die venv lokal unter mandari/.venv an: Django-Migrationen gälten sonst als unveröffentlicht."""
+    assert testlauf.ist_eigene_migration("mandari/apps/work/migrations/0075_position_eindeutig.py")
+    venv = "mandari/.venv/Lib/site-packages/django/contrib/auth/migrations/0001_initial.py"
+    assert not testlauf.ist_eigene_migration(venv)
+    assert not testlauf.ist_eigene_migration("/usr/lib/python3/site-packages/x/migrations/0001_initial.py")
 
 
 def test_migrationsauswahl_wird_streng_gelesen(tmp_path: Path) -> None:
@@ -212,13 +226,33 @@ def _executor(neuester: list[tuple[str, str]], plan: list[tuple[tuple[str, str],
     )
 
 
-def test_vorwaerts_eingespielt_ohne_rueckkehr_zum_neuesten_stand() -> None:
-    executor = _executor([DANACH], [(POSITION, False), (DANACH, True)])
-    assert testlauf.vorwaerts_eingespielt(executor, [POSITION]) == {POSITION}
-    assert testlauf.vorwaerts_eingespielt(executor, [DANACH]) == set(), "Rückkehr zum neuesten Stand"
-    assert testlauf.vorwaerts_eingespielt(executor, []) == set()
-    eigener_plan = [(_Migration(DANACH), False)]
-    assert testlauf.vorwaerts_eingespielt(executor, [POSITION], eigener_plan) == {DANACH}
+def test_migrationsschritt_trennt_vorwaerts_rueckwaerts_und_rueckkehr() -> None:
+    schritt = testlauf.Migrationsschritt
+    zurueck = _executor([DANACH], [(DANACH, True)])
+    vor = _executor([DANACH], [(DANACH, False)])
+    assert testlauf.migrationsschritt(zurueck, [POSITION]) == schritt(rueckwaerts=True)
+    assert testlauf.migrationsschritt(vor, [POSITION]) == schritt(vorwaerts=frozenset({DANACH}))
+    assert testlauf.migrationsschritt(vor, [DANACH]) == schritt(rueckkehr=frozenset({DANACH})), "neuester Stand"
+    assert testlauf.migrationsschritt(vor, []) == testlauf.migrationsschritt(vor, None) == schritt()
+    eigener_plan = [(_Migration(POSITION), False)]
+    assert testlauf.migrationsschritt(zurueck, [POSITION], eigener_plan) == schritt(vorwaerts=frozenset({POSITION}))
+
+
+def test_verlauf_meldet_rueckweg_ohne_ausdrueckliches_vorwaerts() -> None:
+    """Prüfung zu #1113: zurück auf die letzte Migration des Releases, Daten anlegen, leaf_nodes(), prüfen."""
+    zurueck = testlauf.Migrationsschritt(rueckwaerts=True)
+    vor = testlauf.Migrationsschritt(vorwaerts=frozenset({POSITION}))
+    rueckkehr = testlauf.Migrationsschritt(rueckkehr=frozenset({DANACH}))
+    for schritte, gemeldet in (
+        ((zurueck, rueckkehr), {DANACH}),
+        # Üblich: VORHER (zurück), NACHHER (vor), wieder VORHER (Rückweg prüfen), Rückkehr
+        ((zurueck, vor, zurueck, rueckkehr), set()),
+        ((rueckkehr,), set()),
+    ):
+        verlauf = testlauf.Migrationsverlauf()
+        for schritt in schritte:
+            verlauf.gelungen(schritt)
+        assert verlauf.nur_rueckkehr == gemeldet
 
 
 def test_ungenannte_migrationen_ausser_den_genannten_und_ihren_vorgaengerinnen(tmp_path: Path) -> None:
@@ -247,6 +281,29 @@ def test_waechter_verlangt_die_eingespielten_migrationen_im_testmodul(tmp_path: 
             migrieren(cast(MigrationExecutor, executor), [DANACH], cast(Any, [(_Migration(DANACH), False)]))
             if scheitert:
                 with pytest.raises(pytest.fail.Exception, match="work.0076_kommentar_vorschlag vorwärts ein"):
+                    lauf.send(None)
+            else:
+                with pytest.raises(StopIteration):
+                    lauf.send(None)
+
+
+def test_waechter_verlangt_nach_dem_rueckweg_ein_ausdrueckliches_vorwaerts(tmp_path: Path) -> None:
+    """Prüfung zu #1113: Wer nur mit leaf_nodes() wieder vorgeht, könnte eine neue Migration ungenannt prüfen."""
+    neuester = ("work", "9999_neuester_stand")
+    executor = cast(MigrationExecutor, _executor([neuester], []))
+    modul = _testmodul(tmp_path, "test_zurueck.py", 'VORHER = ("work", "0075_position_eindeutig")\n')
+    for pfad, scheitert in ((modul, True), (testlauf.RUNDLAUF, False)):
+        erhalten: list[Any] = []
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(MigrationExecutor, "migrate", lambda self, ziele, plan=None, e=erhalten: e.append(ziele))
+            lauf = _waechter(_Migrationstest(pfad))
+            next(lauf)
+            migrieren = MigrationExecutor.migrate
+            migrieren(executor, cast(Any, iter([POSITION])), cast(Any, [(_Migration(DANACH), True)]))
+            migrieren(executor, [neuester], cast(Any, [(_Migration(DANACH), False)]))
+            assert erhalten == [[POSITION], [neuester]], "Ziele als Liste weitergereicht, auch aus einem Iterator"
+            if scheitert:
+                with pytest.raises(pytest.fail.Exception, match="nur mit der Rückkehr zum neuesten Stand"):
                     lauf.send(None)
             else:
                 with pytest.raises(StopIteration):

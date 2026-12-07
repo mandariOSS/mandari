@@ -6,7 +6,7 @@ Die alten Migrationstests laufen im Pull Request gegen dev nicht mehr (nur im Na
 main). Sie nahmen dabei nebenher jede neuere Migration zurück und spielten sie wieder ein; ein Rückweg, der scheitert,
 fiele sonst erst im Nachtlauf auf. Dieser Test macht genau diesen gemeinsamen Teil: Er nimmt jede App mit neuen
 Migrationen auf ihre letzte Migration im Release zurück (eine App, die es im Release nicht gab, ganz) und spielt
-danach alles wieder ein. Er nennt keine Migration und gilt deshalb nie als alt.
+danach alles wieder ein. Er gilt nie als alt (``testlauf.RUNDLAUF``), auch wenn er einmal Migrationen nennen sollte.
 
 Den Stand des Releases kennt er aus ``--migrationsauswahl`` (``scripts/ci_migrationsauswahl.py``); ohne die Option ist
 er übersprungen.
@@ -34,8 +34,9 @@ def test_neue_migrationen_zurueck_auf_den_release_und_wieder_vor(request: pytest
     if not ziele:
         assert not neu
         return
-    executor.migrate(ziele)
     try:
+        # Im try: Scheitert der Rückweg mittendrin, stellt finally den neuesten Stand für die folgenden Tests her
+        executor.migrate(ziele)
         eingespielt = set(MigrationRecorder(connection).applied_migrations())
         assert not eingespielt & neu, f"nach dem Rückweg noch eingespielt: {sorted(eingespielt & neu)[:5]}"
     finally:

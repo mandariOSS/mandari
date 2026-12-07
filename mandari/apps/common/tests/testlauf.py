@@ -33,8 +33,11 @@ Alte Migrationstests (``--migrationsauswahl=DATEI``, Issue #1113)
 
     Damit die Regel stimmt, prüft der Wächter bei jedem Migrationstest: Jede Migration, die der Test vorwärts
     einspielt (außer der Rückkehr zum neuesten Stand mit ``graph.leaf_nodes()``), ist eine der genannten oder eine
-    ihrer Vorgängerinnen. Sonst scheitert der Test mit einem Hinweis. Einen alten Test prüft das im Nachtlauf, einen
-    neuen schon im Pull Request.
+    ihrer Vorgängerinnen. Und ein Test, der Migrationen zurücknimmt, migriert danach mindestens einmal ausdrücklich
+    vorwärts, nicht nur mit der Rückkehr: Sonst könnte er eine neue Migration prüfen, ohne sie zu nennen. Andernfalls
+    scheitert der Test mit einem Hinweis. Einen alten Test prüft das im Nachtlauf, einen neuen schon im Pull Request.
+    Der Rundlauf (``test_migrationen_rundlauf.py``) gilt nie als alt. Grenze: Migrationen in Fixtures sieht der
+    Wächter nicht, nur im Test selbst.
 
 Protokoll (``--teil-protokoll=VERZEICHNIS``)
     ``auswahl.json``: alle gesammelten Tests, die Migrationstests darunter, die Kandidaten nach ``-m``, die als alt
@@ -124,6 +127,9 @@ Knoten = tuple[str, str]
 
 #: Kürzeste Endung, nach der ein Testmodul eine Migration sucht (``name.endswith("_e2e")``)
 KUERZESTE_ENDUNG = 4
+#: Rückweg und Wiedereinspielen aller neuen Migrationen: gilt nie als alt, sonst liefe im Pull Request mit neuer
+#: Migration womöglich gar kein Migrationstest
+RUNDLAUF = Path(__file__).resolve().with_name("test_migrationen_rundlauf.py")
 
 
 def _relativ(datei: str | os.PathLike[str]) -> str:
@@ -188,22 +194,54 @@ def vorgaengerinnen(genannt: frozenset[Knoten]) -> set[Knoten]:
     return {vorher for knoten in genannt if knoten in graph.nodes for vorher in graph.forwards_plan(knoten)}
 
 
-def vorwaerts_eingespielt(executor: Any, ziele: Any, plan: Any = None) -> set[Knoten]:
+@dataclass(frozen=True)
+class Migrationsschritt:
     """
-    Migrationen, die ``executor.migrate(ziele, plan)`` vorwärts einspielt. Die Rückkehr zum neuesten Stand
-    (``graph.leaf_nodes()``, auch ``call_command("migrate")`` ohne Ziel) zählt nicht: Sie stellt nur den Ausgangsstand
-    wieder her.
+    Ein Aufruf von ``executor.migrate(ziele, plan)``: ``vorwaerts`` sind die Migrationen, die er vorwärts einspielt,
+    ``rueckwaerts`` sagt, ob er welche zurücknimmt. Die Rückkehr zum neuesten Stand (``graph.leaf_nodes()``, auch
+    ``call_command("migrate")`` ohne Ziel) stellt nur den Ausgangsstand wieder her; ihre Migrationen stehen in
+    ``rueckkehr`` statt in ``vorwaerts``.
     """
-    ziele = list(ziele or [])
+
+    vorwaerts: frozenset[Knoten] = frozenset()
+    rueckwaerts: bool = False
+    rueckkehr: frozenset[Knoten] = frozenset()
+
+
+def migrationsschritt(executor: Any, ziele: list[Any] | None, plan: Any = None) -> Migrationsschritt:
+    """Was ``executor.migrate(ziele, plan)`` tun wird (vor dem Aufruf berechnet, wie in Django selbst)."""
     if not ziele:
-        return set()
+        return Migrationsschritt()
     try:
-        if set(ziele) == set(executor.loader.graph.leaf_nodes()):
-            return set()
+        ist_rueckkehr = set(ziele) == set(executor.loader.graph.leaf_nodes())
         schritte = plan if plan is not None else executor.migration_plan(ziele)
     except Exception:  # noqa: BLE001 - ein ungültiges Ziel meldet migrate() selbst
-        return set()
-    return {(migration.app_label, migration.name) for migration, rueckwaerts in schritte if not rueckwaerts}
+        return Migrationsschritt()
+    vorwaerts = frozenset((migration.app_label, migration.name) for migration, zurueck in schritte if not zurueck)
+    rueckwaerts = any(zurueck for _, zurueck in schritte)
+    if ist_rueckkehr:
+        return Migrationsschritt(rueckwaerts=rueckwaerts, rueckkehr=vorwaerts)
+    return Migrationsschritt(vorwaerts=vorwaerts, rueckwaerts=rueckwaerts)
+
+
+class Migrationsverlauf:
+    """
+    Die Migrationsschritte eines Tests (Wächter, Issue #1113). ``vorwaerts``: alles, was er ausdrücklich vorwärts
+    einspielt. ``nur_rueckkehr``: Migrationen, die er nach einem Rückweg nur mit der Rückkehr zum neuesten Stand
+    wieder einspielt, ohne je ausdrücklich vorwärts migriert zu haben. Dann könnte er eine neue Migration prüfen,
+    ohne sie zu nennen (zurück auf die letzte des Releases, Daten anlegen, ``leaf_nodes()``, prüfen).
+    """
+
+    def __init__(self) -> None:
+        self.vorwaerts: set[Knoten] = set()
+        self.nur_rueckkehr: set[Knoten] = set()
+        self._zurueck = False
+
+    def gelungen(self, schritt: Migrationsschritt) -> None:
+        if schritt.rueckkehr and self._zurueck and not self.vorwaerts:
+            self.nur_rueckkehr |= schritt.rueckkehr
+        self.vorwaerts |= schritt.vorwaerts
+        self._zurueck = self._zurueck or (schritt.rueckwaerts and not schritt.rueckkehr)
 
 
 def ungenannte_migrationen(datei: str, vorwaerts: set[Knoten]) -> list[Knoten]:
@@ -217,6 +255,11 @@ def ungenannte_migrationen(datei: str, vorwaerts: set[Knoten]) -> list[Knoten]:
 EIGENE_MIGRATIONEN = "mandari/"
 
 
+def ist_eigene_migration(datei: str) -> bool:
+    """Eigene Migration (im Repository), nicht aus einer Abhängigkeit, auch wenn die venv unter mandari/.venv liegt."""
+    return datei.startswith(EIGENE_MIGRATIONEN) and "site-packages" not in datei.split("/")
+
+
 @cache
 def _veroeffentlicht(release_migrationen: frozenset[str]) -> frozenset[Knoten]:
     """
@@ -226,7 +269,7 @@ def _veroeffentlicht(release_migrationen: frozenset[str]) -> frozenset[Knoten]:
     return frozenset(
         knoten
         for knoten, datei in _migrationen_auf_der_platte()[0].items()
-        if datei in release_migrationen or not datei.startswith(EIGENE_MIGRATIONEN)
+        if datei in release_migrationen or not ist_eigene_migration(datei)
     )
 
 
@@ -268,7 +311,7 @@ class Migrationsauswahl:
 
     def ist_alt(self, datei: str | os.PathLike[str]) -> bool:
         """Prüft das Testmodul nur Migrationen des Releases und ändert der Pull Request es nicht?"""
-        if _relativ(datei) in self.geaenderte_dateien:
+        if _relativ(datei) in self.geaenderte_dateien or Path(datei).resolve() == RUNDLAUF:
             return False
         genannt = genannte_migrationen(str(Path(datei).resolve()))
         return bool(genannt) and genannt <= self.veroeffentlicht()
@@ -540,22 +583,33 @@ def pytest_runtest_call(item: pytest.Item) -> Generator[None, object, object]:
     """
     Wächter: Ein Test ohne Kennzeichen darf keine Migrationen abspielen (sonst liefe er im falschen Job). Ein
     Migrationstest muss jede Migration, die er vorwärts einspielt, in seinem Modul nennen (oder eine ihrer
-    Nachfolgerinnen): Daran erkennt die CI, ob er nur Migrationen des letzten Releases prüft (Issue #1113).
+    Nachfolgerinnen), und nach einem Rückweg mindestens einmal ausdrücklich vorwärts migrieren, nicht nur mit der
+    Rückkehr zum neuesten Stand: Daran erkennt die CI, ob er nur Migrationen des letzten Releases prüft (Issue #1113).
     """
     from django.db.migrations.executor import MigrationExecutor
 
     gekennzeichnet = item.get_closest_marker(KENNZEICHEN) is not None
     original = MigrationExecutor.migrate
     aufrufe: list[object] = []
-    vorwaerts: set[Knoten] = set()
+    verlauf = Migrationsverlauf()
 
     def beobachtet(self: MigrationExecutor, *args: Any, **kwargs: Any) -> Any:
         aufrufe.append(args)
-        if gekennzeichnet:
-            ziele = kwargs["targets"] if "targets" in kwargs else (args[0] if args else None)
-            plan = kwargs["plan"] if "plan" in kwargs else (args[1] if len(args) > 1 else None)
-            vorwaerts.update(vorwaerts_eingespielt(self, ziele, plan))
-        return original(self, *args, **kwargs)
+        if not gekennzeichnet:
+            return original(self, *args, **kwargs)
+        # Ziele einmal in eine Liste: ein Generator wäre nach dem Berechnen des Schritts sonst leer
+        if "targets" in kwargs:
+            kwargs["targets"] = ziele = None if kwargs["targets"] is None else list(kwargs["targets"])
+        elif args:
+            ziele = None if args[0] is None else list(args[0])
+            args = (ziele, *args[1:])
+        else:
+            ziele = None
+        plan = kwargs["plan"] if "plan" in kwargs else (args[1] if len(args) > 1 else None)
+        schritt = migrationsschritt(self, ziele, plan)
+        ergebnis = original(self, *args, **kwargs)
+        verlauf.gelungen(schritt)
+        return ergebnis
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(MigrationExecutor, "migrate", beobachtet)
@@ -566,6 +620,16 @@ def pytest_runtest_call(item: pytest.Item) -> Generator[None, object, object]:
             "Bitte @pytest.mark.migrationen setzen (eigener CI-Job, siehe apps/common/tests/testlauf.py).",
             pytrace=False,
         )
+    if verlauf.nur_rueckkehr and Path(item.path).resolve() != RUNDLAUF:
+        namen = ", ".join(f"{app}.{name}" for app, name in sorted(verlauf.nur_rueckkehr)[:3])
+        pytest.fail(
+            f"{item.nodeid} nimmt Migrationen zurück und spielt sie nur mit der Rückkehr zum neuesten Stand "
+            f"(graph.leaf_nodes() bzw. migrate ohne Ziel) wieder ein, darunter {namen}. Bitte vorher ausdrücklich auf "
+            'die geprüfte Migration vorwärts migrieren und sie im Modul nennen (NACHHER = ("work", "0100_…")): Sonst '
+            "erkennt die CI nicht, dass der Test eine neue Migration prüft (Issue #1113, apps/common/tests/testlauf.py).",
+            pytrace=False,
+        )
+    vorwaerts = verlauf.vorwaerts
     ungenannt = ungenannte_migrationen(str(item.path), vorwaerts) if vorwaerts else []
     if ungenannt:
         namen = ", ".join(f"{app}.{name}" for app, name in ungenannt)

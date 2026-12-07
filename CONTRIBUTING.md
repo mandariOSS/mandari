@@ -151,7 +151,10 @@ Die Django-Testsuite läuft in sechs parallelen Teilen (Job „Test“, Issues #
   Teile). Welche Migration ein Test prüft, liest die CI aus seinem Modul: Jede Migration, die er
   vorwärts einspielt, muss dort als Zeichenkette stehen (`NACHHER = ("work", "0075_…")`, der
   Modulpfad `apps.work.migrations.0075_…` oder bei einer Suche mit `endswith` die Endung
-  `"_sitzungsansicht"`); sonst scheitert er mit einem Hinweis. Ein Teil der Sicherheit liegt damit im
+  `"_sitzungsansicht"`); sonst scheitert er mit einem Hinweis. Nimmt er Migrationen zurück, muss er
+  danach mindestens einmal ausdrücklich auf eine genannte vorwärts migrieren, nicht nur mit
+  `graph.leaf_nodes()` zurückkehren. Migrationen in Fixtures sieht der Wächter nicht: dort nur
+  aufräumen (Rückkehr zum neuesten Stand). Ein Teil der Sicherheit liegt damit im
   Nachtlauf: Bricht eine neue Migration einen alten Test (etwa weil sein Rückweg Daten braucht, die
   nur dieser Test anlegt), fällt das am nächsten Morgen auf, nicht im Pull Request.
 - **Ergebnis:** Der Job „Test-Ergebnis“ führt die Coverage aller Teile zusammen, prüft die
