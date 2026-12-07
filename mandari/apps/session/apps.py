@@ -70,7 +70,14 @@ class SessionConfig(AppConfig):
             return
 
         # Befehle beim Dispatcher der Installation registrieren (submission.submit, Issue #540)
-        from . import commands  # noqa: F401 – der Import registriert die Handler
+        # Echtzeit-Aktualisierung (Issue #1821): Themen der Sitzungen (Cockpit, Sitzungsseite) über die gemeinsame
+        # Verbindung ws/echtzeit/
+        from . import (
+            commands,  # noqa: F401 – der Import registriert die Handler
+            echtzeit,
+        )
+
+        echtzeit.register()
 
         # Befehle der Befehlsschicht (Issue #1588): Mandantenbereich der Schnittstelle und Befehle von Session
         from .befehle import register as befehle_anmelden

@@ -234,8 +234,12 @@ Ergebnis an dessen Postausgang; zugestellt wird im Hintergrund ([PROTOKOLLDIENST
 
 ### Echtzeit
 
-- WebSocket `ws/session/<mandant>/cockpit/<sitzung>/` (`apps/session/consumers.py`), nur lesend. Nach jeder
-  Änderung (nach dem Commit) geht an die Gruppe der Sitzung nur der Hinweis `{"type": "stand"}` – nie Inhalt.
+- Gemeinsame Verbindung der Echtzeit-Aktualisierung `ws/echtzeit/` (Issue #1821, `docs/ECHTZEIT.md`), Thema
+  `gremiensitzung.<sitzung>` (`apps/session/echtzeit.py`). Abonnieren darf, wer die Sitzung sieht (wie die Seite:
+  aktives Konto im aktiven Mandanten, Sichtrecht, nichtöffentliche Sitzungen nur mit dem NÖ-Recht). Nach jeder
+  Änderung (nach dem Commit) geht nur der Hinweis „Thema geändert“ hinaus – nie Inhalt. Der Tab, der die Aktion
+  ausgelöst hat, bekommt ihn nicht (er hat die Antwort schon). Bis Dezember 2026 hatte das Cockpit einen eigenen
+  Socket (`ws/session/<mandant>/cockpit/<sitzung>/`); er ist entfallen.
   Auslöser sind die Modell-Signale von Sitzung, TOP, Anwesenheit, Störung und Niederschrift
   (`apps/session/signals.py`, `cockpit_service.notify_on_commit`): Änderungen über die Sitzungsseite, die
   Abstimmungserfassung oder den Admin erscheinen ebenso sofort wie Cockpit-Aktionen. Je Transaktion und
@@ -243,8 +247,9 @@ Ergebnis an dessen Postausgang; zugestellt wird im Hintergrund ([PROTOKOLLDIENST
 - Jede Ansicht holt daraufhin ihren Stand per HTMX mit den eigenen Rechten
   (`…/cockpit/stand/?v=<Merkmal>`). Ist das Merkmal (`state_version`, eine Abfrage) unverändert, antwortet
   der Server mit 204.
-- Rückfall ohne WebSocket: Polling alle zwei Sekunden; mit Verbindung zur Sicherheit alle 30 Sekunden.
-  Alpine-Komponente `meetingCockpit` (`frontend/alpine/meeting-cockpit.ts`).
+- Rückfall ohne Verbindung: Polling alle zwei Sekunden, nur solange die Seite sichtbar ist. Mit Verbindung fragt
+  das Cockpit nicht ab; nach einem Wiederverbinden und für Änderungen zwischen Seitenaufbau und Abo meldet die
+  Verbindung den Bereich einmal. Alpine-Komponente `meetingCockpit` (`frontend/alpine/meeting-cockpit.ts`).
 - Eingaben gehen beim Nachladen nicht verloren: Formulare im Stand tragen `data-cockpit-form`; nach der ersten
   Eingabe gelten sie als ungespeichert, und das neue Formular gleichen Schlüssels übernimmt Stimmenzahlen,
   Ergebnis, Vermerk und Auswahl. Nur das gerade abgeschickte Formular erscheint frisch. Eine abgewiesene
