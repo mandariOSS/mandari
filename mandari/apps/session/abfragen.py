@@ -50,6 +50,19 @@ Organisation vertreten darf, prüft Work vor der Abfrage mit seinen Rechten.
 - ``session.application.target_organizations``: Gremien des Mandanten, an die sich ein Antrag richten kann.
 - ``session.application.attachment_check``: warum Dateien (``files``: Name und Größe) nicht als Anhang angenommen
   würden, je Datei ``null`` oder der Grund; dieselbe Regel wie beim Einreichen.
+
+**Beschlusskontrolle in Work** (Issue #538): Mit ``RIS_DECISION_TRACKING=bestand`` liest Work die öffentlichen
+Beschlüsse aus dem RIS-Bestand. Für die Kommunen einer Organisation (``organization``), die mit einer aktiven Verwaltung
+verknüpft sind, kommen hierüber Zuständigkeit, interner Erledigungsvermerk und der Umsetzungsstand auch ohne
+Veröffentlichung dazu; Vertrag und Schema in ``hub/contracts/beschlussstand.py``. Ob die angemeldete Person die
+Beschlüsse der Organisation sehen darf (``ris.view``), prüft Work vor der Abfrage. Es gilt dieselbe Auswahl wie bisher
+in Work: öffentliche, entschiedene, nicht abgesetzte TOPs öffentlicher Sitzungen, nie Nichtöffentliches. Eine
+unbekannte Organisation ergibt 404.
+
+- ``session.implementation.states``: Kommunen mit verknüpfter Verwaltung, Stand und Frist je Beschluss (Filter und
+  Zahlen der Liste) und mit ``query`` die Beschlüsse, deren Zuständigkeit den Text enthält.
+- ``session.implementation.details``: Stand, Frist, Vermerk, Zuständigkeit und Zeitpunkt der letzten Änderung für
+  höchstens 200 Beschlüsse (``items``); fremde und unbekannte fehlen im Ergebnis.
 """
 
 from __future__ import annotations
@@ -60,12 +73,15 @@ from typing import Any, Final
 
 from django.db.models import F
 
+from apps.common.feldverschluesselung import treffer_im_speicher
 from hub.abfragen import Abfrage, Datei, abfrage_handler
 from hub.commands import CommandError
 from hub.commands.fachfunktion import person_aus
+from hub.contracts import beschlussstand
 
 from .commands import DELIVERED, INVITATION_UNKNOWN, NOT_THIS_PERSON, TENANT_UNKNOWN
 from .models import (
+    SessionAgendaItem,
     SessionAPIToken,
     SessionApplication,
     SessionInvitationRecipient,
@@ -75,6 +91,7 @@ from .models import (
 )
 from .services import application_feedback, invitation_response_service, invitation_service
 from .services.application_service import ApplicationService, attachment_accepted
+from .services.resolution_service import DECIDED_RESULTS
 from .visibility import SICHTBARKEITSFELD
 
 TOKEN_STATUS: Final = "session.api_token.status"
@@ -89,11 +106,14 @@ SUBMITTED: Final = "session.application.submission"
 SUBMITTED_LIST: Final = "session.application.submitted_list"
 TARGET_ORGANIZATIONS: Final = "session.application.target_organizations"
 ATTACHMENT_CHECK: Final = "session.application.attachment_check"
+IMPLEMENTATION_STATES: Final = beschlussstand.STATES
+IMPLEMENTATION_DETAILS: Final = beschlussstand.DETAILS
 
 #: Feste Meldungen (nie mit Werten aus den Parametern)
 TOKEN_UNKNOWN: Final = "Dieses Token ist bei der Verwaltung nicht bekannt."
 INVALID: Final = "Die Angaben der Abfrage sind ungültig."
 APPLICATION_UNKNOWN: Final = "Dieser Antrag ist bei der Verwaltung nicht bekannt."
+ORGANIZATION_UNKNOWN: Final = "Diese Organisation ist nicht bekannt."
 #: So viele Anträge (Listen) und Dateien (Anhänge) höchstens je Abfrage, die letzten Einreichungen je Organisation
 MAX_APPLICATIONS: Final = 200
 MAX_FILES: Final = 200
@@ -463,3 +483,79 @@ def _json(wert: Any) -> Any:
     if isinstance(wert, date):
         return wert.isoformat()
     return wert
+
+
+# =============================================================================
+# Beschlusskontrolle in Work (Issue #538)
+# =============================================================================
+
+
+@abfrage_handler(IMPLEMENTATION_STATES)
+def implementation_states(abfrage: Abfrage) -> dict[str, Any]:
+    """Stand und Frist der Beschlüsse der Organisation, Treffer in der Zuständigkeit (siehe Moduldokumentation)."""
+    query = abfrage.parameter.get("query", "")
+    if not isinstance(query, str) or len(query) > beschlussstand.MAX_QUERY_LENGTH:
+        raise CommandError.invalid(INVALID, {"query": f"Text mit höchstens {beschlussstand.MAX_QUERY_LENGTH} Zeichen"})
+    bodies, items = _beschluesse(abfrage)
+    staende = items.values_list(
+        "pk", "meeting__tenant__oparl_body_id", "implementation_status", "implementation_deadline"
+    )
+    # Die Zuständigkeit ist verschlüsselt (#1695): im Speicher gesucht, unter den Beschlüssen der Organisation
+    matches = treffer_im_speicher(items, query.strip(), "implementation_recipient") if query.strip() else []
+    return {
+        "version": beschlussstand.VERSION,
+        "bodies": bodies,
+        "items": [
+            {"id": str(pk), "body": str(body), "status": status, "deadline": _tag(deadline)}
+            for pk, body, status, deadline in staende.order_by()
+        ],
+        "matches": [str(pk) for pk in matches],
+    }
+
+
+@abfrage_handler(IMPLEMENTATION_DETAILS)
+def implementation_details(abfrage: Abfrage) -> dict[str, Any]:
+    """Interne Angaben zu einzelnen Beschlüssen der Organisation; fremde und unbekannte fehlen (Moduldokumentation)."""
+    kennungen = _kennungen(abfrage, "items", beschlussstand.MAX_ITEMS)
+    _, items = _beschluesse(abfrage)
+    return {
+        "version": beschlussstand.VERSION,
+        "items": [
+            {
+                "id": str(item.pk),
+                "body": str(item.meeting.tenant.oparl_body_id),
+                "status": item.implementation_status,
+                "deadline": _tag(item.implementation_deadline),
+                "note": item.implementation_note or "",
+                "recipient": item.implementation_recipient or "",
+                "updated_at": _zeit(item.implementation_updated_at),
+            }
+            for item in items.filter(pk__in=kennungen).select_related("meeting__tenant").order_by()
+        ],
+    }
+
+
+def _beschluesse(abfrage: Abfrage) -> tuple[list[str], Any]:
+    """
+    Kommunen der Organisation ``organization`` mit aktiver, verknüpfter Verwaltung und deren Beschlüsse: öffentliche,
+    entschiedene, nicht abgesetzte TOPs öffentlicher Sitzungen (wie bisher die Beschlusskontrolle in Work). Eine
+    unbekannte Organisation ergibt 404.
+    """
+    from apps.tenants.models import Organization
+
+    organization = Organization.objects.filter(pk=_organisation(abfrage)).first()
+    if organization is None:
+        raise CommandError.of(404, "nicht-gefunden", ORGANIZATION_UNKNOWN)
+    tenants = SessionTenant.objects.filter(oparl_body_id__in=organization.all_body_ids, is_active=True)
+    bodies = sorted({str(body) for body in tenants.values_list("oparl_body_id", flat=True)})
+    # Ohne Recht auf Nichtöffentliches (zentrale Prüfung): nur öffentliche TOPs öffentlicher Sitzungen
+    items = (
+        SessionAgendaItem.objects.visible_to(())
+        .filter(meeting__tenant__in=tenants, vote_result__in=DECIDED_RESULTS)
+        .exclude(is_withdrawn=True)
+    )
+    return bodies, items
+
+
+def _tag(wert: date | None) -> str | None:
+    return wert.isoformat() if wert is not None else None

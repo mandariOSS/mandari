@@ -59,7 +59,7 @@
     <form method="get" class="flex flex-wrap items-center gap-3 w-full">
         <div class="relative flex-1 min-w-[220px]">
             <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400"></i>
-            <input type="search" name="q" value="{{ search_query }}" placeholder="Betreff, Beschlusstext, Nummer, {% if aus_bestand %}Stand{% else %}Amt{% endif %}…"
+            <input type="search" name="q" value="{{ search_query }}" placeholder="Betreff, Beschlusstext, Nummer, {% if aus_bestand and zustaendigkeit %}Amt, Stand{% elif aus_bestand %}Stand{% else %}Amt{% endif %}…"
                    class="w-full pl-9 pr-3 py-2.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden text-gray-900 dark:text-white">
         </div>
         <select name="organization" class="px-3 py-2.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-gray-900 dark:text-white">
@@ -101,7 +101,7 @@
                 <th class="text-left px-6 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400">Beschluss</th>
                 <c-ui.th plain class="max-md:hidden">Gremium / Sitzung</c-ui.th>
                 <c-ui.th plain>Umsetzung</c-ui.th>
-                <c-ui.th plain class="max-lg:hidden">{% if aus_bestand %}Frist{% else %}Zuständig / Frist{% endif %}</c-ui.th>
+                <c-ui.th plain class="max-lg:hidden">{% if zustaendigkeit %}Zuständig / Frist{% else %}Frist{% endif %}</c-ui.th>
             </tr>
         </thead>
         <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
@@ -149,7 +149,7 @@
                 </td>
                 <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-200 max-lg:hidden">
                     {% if item.vote_result == 'approved' %}
-                    {% if not aus_bestand %}<p>{{ item.zustaendig|default:"—" }}</p>{% endif %}
+                    {% if zustaendigkeit %}<p>{{ item.zustaendig|default:"—" }}</p>{% endif %}
                     {% if item.implementation_deadline %}
                     <p class="text-xs {% if item.implementation_overdue %}text-red-600 dark:text-red-400 font-semibold{% else %}text-gray-500 dark:text-gray-400{% endif %}">Frist {{ item.implementation_deadline|date:"d.m.Y" }}</p>
                     {% endif %}

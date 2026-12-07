@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Final, cast
@@ -413,6 +413,11 @@ def protocol_approval(meeting: OParlMeeting) -> ProtocolApproval | None:
 # Erweiterungen ``mandari:vote`` und ``mandari:implementation``: Work zeigt die Beschlusskontrolle, das Bürgerportal
 # „Was wurde aus …?“, beide ohne Session-Tabellen. Im Bestand steht der Umsetzungsstand nur, wenn der Herausgeber ihn
 # veröffentlicht; den internen Erledigungsvermerk und die Zuständigkeit gibt es hier nicht.
+#
+# Für Kommunen mit verknüpfter Verwaltung in mandari Session kennt Work zusätzlich den internen Umsetzungsstand, den
+# Session über die Drehscheibe nennt (``hub/contracts/beschlussstand.py``). Filter und Zahlen nehmen ihn als ``intern``
+# entgegen (Punkt im Bestand -> ``InternerStand``): Für diese Punkte gilt dann nur er, nie der veröffentlichte; für alle
+# anderen bleibt es beim Bestand. Das Bürgerportal übergibt nie einen internen Stand.
 
 #: Ergebnisse, die als Entscheidung zählen (wie in mandari Session); „zurückgezogen“ und „vertagt“ (Issue #592) sind keine
 DECIDED_RESULTS: Final = ("approved", "rejected", "noted")
@@ -466,12 +471,18 @@ def decided_agenda_item(
 
 
 def filter_decisions(
-    items: QuerySet[OParlAgendaItem], *, organization_id: object = "", year: object = "", query: str = ""
+    items: QuerySet[OParlAgendaItem],
+    *,
+    organization_id: object = "",
+    year: object = "",
+    query: str = "",
+    extra_matches: Iterable[object] = (),
 ) -> QuerySet[OParlAgendaItem]:
     """
     Beschlüsse nach Gremium (Kennung; eine ungültige ergibt eine leere Liste statt eines Fehlers), Jahr der Sitzung
     (außerhalb von 1 bis 9999 ohne Wirkung, wie ein fehlendes) und Text (Name, Beschlusstext, Beschlussnummer,
-    veröffentlichte Statusmeldung).
+    veröffentlichte Statusmeldung). ``extra_matches``: Punkte, die der Text außerdem trifft, etwa in der Zuständigkeit,
+    die nur die Verwaltung kennt (wirkt nur mit ``query``).
     """
     if organization_id:
         pk = _uuid(organization_id)
@@ -482,12 +493,16 @@ def filter_decisions(
     if jahr is not None:
         items = items.filter(meeting__start__year=jahr)
     if query:
-        items = items.filter(
+        treffer = (
             Q(name__icontains=query)
             | Q(resolution_text__icontains=query)
             | Q(resolution_number__icontains=query)
             | Q(implementation_public_note__icontains=query)
         )
+        zusaetzlich = [pk for pk in (_uuid(value) for value in extra_matches) if pk is not None]
+        if zusaetzlich:
+            treffer |= Q(pk__in=zusaetzlich)
+        items = items.filter(treffer)
     return items
 
 
@@ -509,6 +524,29 @@ def implementation_overdue_q(today: date) -> Q:
     return Q(vote_result="approved", implementation_deadline__lt=today, implementation_status__in=_NOT_DONE)
 
 
+@dataclass(frozen=True)
+class InternerStand:
+    """Umsetzungsstand eines angenommenen Beschlusses in der Verwaltung (mandari Session), auch unveröffentlicht."""
+
+    status: str
+    deadline: date | None
+
+    def overdue(self, today: date) -> bool:
+        """Frist überschritten und nicht erledigt (wie ``implementation_overdue`` in Session)."""
+        return self.deadline is not None and self.deadline < today and self.status != "done"
+
+
+#: Interner Stand je Punkt im Bestand (``intern`` der Filter und Zahlen)
+Intern = Mapping[uuid.UUID, InternerStand]
+
+
+def _stand_q(bestand: Q, intern: Intern | None, passt: Callable[[InternerStand], bool]) -> Q:
+    """Bedingung an den Umsetzungsstand: für Punkte mit internem Stand nach ``passt``, sonst nach ``bestand``."""
+    if not intern:
+        return bestand
+    return (bestand & ~Q(pk__in=list(intern))) | Q(pk__in=[pk for pk, stand in intern.items() if passt(stand)])
+
+
 def filter_implementation(
     items: QuerySet[OParlAgendaItem],
     *,
@@ -516,29 +554,51 @@ def filter_implementation(
     open_only: bool = False,
     overdue_only: bool = False,
     today: date,
+    intern: Intern | None = None,
 ) -> QuerySet[OParlAgendaItem]:
-    """Beschlüsse nach Umsetzungsstand (nur angenommene), ohne erledigte bzw. nur mit überschrittener Frist."""
+    """
+    Beschlüsse nach Umsetzungsstand (nur angenommene), ohne erledigte bzw. nur mit überschrittener Frist; für Punkte in
+    ``intern`` nach deren internem Stand.
+    """
     if status in IMPLEMENTATION_LABELS:
-        items = items.filter(vote_result="approved", implementation_status=status)
+        items = items.filter(
+            Q(vote_result="approved")
+            & _stand_q(Q(implementation_status=status), intern, lambda stand: stand.status == status)
+        )
     if open_only:
-        items = items.exclude(implementation_status="done")
+        items = items.filter(_stand_q(~Q(implementation_status="done"), intern, lambda stand: stand.status != "done"))
     if overdue_only:
-        items = items.filter(implementation_overdue_q(today))
+        items = items.filter(
+            Q(vote_result="approved")
+            & _stand_q(implementation_overdue_q(today), intern, lambda stand: stand.overdue(today))
+        )
     return items
 
 
-def implementation_stats(items: QuerySet[OParlAgendaItem], today: date) -> dict[str, int]:
+def implementation_stats(
+    items: QuerySet[OParlAgendaItem], today: date, *, intern: Intern | None = None
+) -> dict[str, int]:
     """
     Zahlen zum Umsetzungsstand in einer Abfrage: angenommene Beschlüsse je Stand (``open``, ``in_progress``, ``done``,
-    ``deferred``), überfällige (``overdue``) und alle (``total``).
+    ``deferred``), überfällige (``overdue``) und alle (``total``). Punkte in ``intern`` zählen nach ihrem internen
+    Stand (eine zweite Abfrage, nur Kennung und Ergebnis).
     """
     approved = Q(vote_result="approved")
-    counts = items.order_by().aggregate(
+    rest = items.exclude(pk__in=list(intern)) if intern else items
+    counts = rest.order_by().aggregate(
         **{status: Count("pk", filter=approved & Q(implementation_status=status)) for status in IMPLEMENTATION_LABELS},
         overdue=Count("pk", filter=implementation_overdue_q(today)),
         total=Count("pk"),
     )
-    return {key: int(value or 0) for key, value in counts.items()}
+    zahlen = {key: int(value or 0) for key, value in counts.items()}
+    if intern:
+        for pk, ergebnis in items.filter(pk__in=list(intern)).order_by().values_list("pk", "vote_result"):
+            zahlen["total"] += 1
+            stand = intern[pk]
+            if ergebnis == "approved" and stand.status in IMPLEMENTATION_LABELS:
+                zahlen[stand.status] += 1
+                zahlen["overdue"] += int(stand.overdue(today))
+    return zahlen
 
 
 def decision_organizations(bodies: Bodies, *, published_only: bool = False) -> QuerySet[OParlOrganization]:
@@ -559,6 +619,41 @@ def decision_years(bodies: Bodies, *, published_only: bool = False) -> list[int]
         .distinct()
     )
     return sorted((int(jahr) for jahr in years if jahr), reverse=True)
+
+
+#: Adresse eines Tagesordnungspunkts in der OParl-Schnittstelle eines Session-Mandanten (``hub.ris.mapping.session``)
+_SESSION_PUNKT: Final = re.compile(r"/session/[^/]+/api/oparl/agendaitem/(?P<id>[0-9a-fA-F-]{36})/?$")
+
+
+def session_agenda_item_id(item: OParlAgendaItem) -> uuid.UUID | None:
+    """
+    Kennung des Tagesordnungspunkts in mandari Session, aus dem dieser Punkt gespiegelt ist: Der Spiegel eines
+    Session-Mandanten nennt sie in seiner Adresse (``…/session/<slug>/api/oparl/agendaitem/<id>/``). ``None`` bei
+    fremden Quellen. Ohne Abfrage.
+    """
+    treffer = _SESSION_PUNKT.search(item.external_id or "")
+    return _uuid(treffer["id"]) if treffer else None
+
+
+def session_agenda_item_ids(
+    items: QuerySet[OParlAgendaItem], bodies: Bodies
+) -> dict[uuid.UUID, tuple[uuid.UUID, uuid.UUID]]:
+    """
+    Wie ``session_agenda_item_id`` für die Punkte aus ``items`` in den Kommunen ``bodies``, mit der Kommune:
+    ``{Punkt: (Session-TOP, Kommune)}``; Punkte fremder Quellen fehlen. Eine Abfrage (Kennung, Adresse, Kommune).
+    """
+    zeilen = (
+        items.filter(meeting__body__in=bodies, external_id__contains="/api/oparl/agendaitem/")
+        .order_by()
+        .values_list("pk", "external_id", "meeting__body_id")
+    )
+    gefunden: dict[uuid.UUID, tuple[uuid.UUID, uuid.UUID]] = {}
+    for pk, adresse, body in zeilen:
+        treffer = _SESSION_PUNKT.search(adresse or "")
+        kennung = _uuid(treffer["id"]) if treffer else None
+        if kennung is not None:
+            gefunden[pk] = (kennung, body)
+    return gefunden
 
 
 def agenda_items_by_external_id(external_ids: Iterable[str]) -> QuerySet[OParlAgendaItem]:
