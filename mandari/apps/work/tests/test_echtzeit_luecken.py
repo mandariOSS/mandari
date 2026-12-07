@@ -399,6 +399,59 @@ def test_verschieben_meldet_wer_nur_den_bisherigen_ordner_sah(
     nichtoeffentlich = _nichtoeffentlich(org)
     aus_noe = gemeldet(lambda: echtzeit.ordner_verlassen(org.pk, [nichtoeffentlich.pk]))
     assert aus_noe == {_gruppe(echtzeit.dokumente(org.pk))}, "aus „Nichtöffentliche Vorgänge“ nur die eigene Liste"
+    gemischt = gemeldet(lambda: echtzeit.ordner_verlassen(org.pk, [nichtoeffentlich.pk, alt.pk]))
+    assert {
+        _gruppe(echtzeit.dokumente(org.pk)),
+        _ich(echtzeit.DOKUMENTE, gast.user),
+        _gruppe(echtzeit.geteilt(beta.pk)),
+    } <= gemischt, "gemischte Auswahl: die übrigen Ordner wie sonst"
+
+
+def test_fehler_beim_hinweis_kostet_nie_das_verschieben(
+    monkeypatch: pytest.MonkeyPatch, org: Organization, make_member: Any
+) -> None:
+    autor = make_member(org, TEILEN, email="autor@example.org")
+    alt = DocumentFolder.objects.create(organization=org, name="Alt", created_by=autor)
+    neu = DocumentFolder.objects.create(organization=org, name="Neu", created_by=autor)
+    dokumente = [
+        Motion.objects.create(
+            organization=org, author=autor, title=f"Antrag {nr}", visibility="organization", folder=alt
+        )
+        for nr in range(2)
+    ]
+
+    def datenbank_kaputt(*args: Any) -> None:
+        # Ein Datenbankfehler (in PostgreSQL bricht er die Transaktion ab, der Sicherungspunkt fängt ihn auf)
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT * FROM echtzeit_gibt_es_nicht")
+
+    def kaputt(*args: Any) -> None:
+        raise RuntimeError("Hinweis nicht bestimmbar")
+
+    monkeypatch.setattr(echtzeit, "_ordner_verlassen_melden", datenbank_kaputt)
+    # Auch über das Speichern einzeln (``beobachten``) aufgerufen, dort ohne Sicherungspunkt: kein Datenbankfehler
+    monkeypatch.setattr(echtzeit, "_dokumentenlisten_melden", kaputt)
+
+    einzeln = _befehl(autor, "work.document.move", {"document": str(dokumente[0].pk), "folder": str(neu.pk)})
+    auswahl = _befehl(
+        autor, "work.document.move_selection", {"documents": [str(dokumente[1].pk)], "folder": str(neu.pk)}
+    )
+
+    assert einzeln.status_code in {200, 201}, einzeln.content
+    assert auswahl.status_code in {200, 201}, auswahl.content
+    assert set(Motion.objects.filter(folder=neu).values_list("pk", flat=True)) == {d.pk for d in dokumente}
+
+
+def test_geloeschter_unterordner_meldet_die_freigabe_des_oberen(
+    org: Organization, make_member: Any, gemeldet: Gemeldet
+) -> None:
+    autor = make_member(org, TEILEN, email="autor@example.org")
+    beta = _andere("Beta")
+    oben = DocumentFolder.objects.create(organization=org, name="Oben", created_by=autor)
+    unten = DocumentFolder.objects.create(organization=org, name="Unten", parent=oben, created_by=autor)
+    OrganizationShare.objects.create(organization=org, folder=oben, recipient=beta)
+
+    assert _gruppe(echtzeit.geteilt(beta.pk)) in gemeldet(unten.delete)
 
 
 def test_gesammelt_meldet_dieselben_themen_mit_wenigen_abfragen(

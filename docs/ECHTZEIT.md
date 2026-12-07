@@ -84,8 +84,9 @@ def register():
   eigene `fetch`-Aufrufe nehmen ihn über `echtzeitKoepfe()` mit). Dieser Tab hat die Antwort schon und bekommt den
   Hinweis nicht.
 - **Hintergrund:** Aufträge (`apps/events/task_runner.py`) und Läufe der Datendrehscheibe (`deliver_batch`) bündeln mit
-  `echtzeit.gebuendelt()`: Der erste Hinweis geht sofort hinaus, weitere höchstens alle 2 Sekunden
-  (`SAMMELN_HOECHSTENS`), was dann noch offen ist, am Ende, auch nach einer Ausnahme. Jedes Thema geht so einmal je
+  `echtzeit.gebuendelt()`: Der erste Hinweis geht sofort hinaus, weitere mit dem ersten Commit nach 2 Sekunden
+  (`SAMMELN_HOECHSTENS`), was dann noch offen ist, am Ende, auch nach einer Ausnahme. Einen eigenen Zeitgeber gibt es
+  nicht: Rechnet ein Auftrag nach einem Commit lange ohne weiteren, kommt das Gehaltene erst am Ende. Jedes Thema geht so einmal je
   Abstand hinaus statt je Commit; was zurückgerollt wurde, kommt nie an. Eigene Schleifen außerhalb dieser beiden
   Wege können `gebuendelt()` selbst setzen; in Consumern geht jeder Commit sofort hinaus.
 - **Caches:** Wer neben dem Hinweis einen Cache verwirft (Zähler der Glocke), verwirft ihn nach dem Commit noch einmal
@@ -250,10 +251,13 @@ Quellen:
 - Dokumentenliste: Die Reihenfolge nach „zuletzt geändert“ folgt beim Tippen erst mit der nächsten anderen Änderung.
   Verschiebt Code außerhalb der Befehle ein Dokument direkt (`save(update_fields=["folder"])`), erfährt es nur der
   neue Ordner. Der Eintrag „Mit uns geteilt“ in der Seitenleiste erscheint bei der ersten Freigabe erst nach dem
-  Neuladen (die Dokumentenliste abonniert die Freigaben nicht, sonst lüde sie bei jeder Freigabe anderer mit).
+  Neuladen (die Dokumentenliste abonniert die Freigaben nicht, sonst lüde sie bei jeder Freigabe anderer mit). Hängt
+  jemand einen Ordner um, erfahren es die Freigaben seiner neuen Vorfahren, nicht die der bisherigen.
 - Session: Den Hinweis „Unterlagen geändert“ der Sitzungsmappe bildet sie nur neu, wenn sich eine Fassung ändert oder
   die Seite neu lädt (der Fingerabdruck ist teuer). Wer Nichtöffentliches nur in einzelnen Gremien sieht, bekommt keine
-  Hinweise der NÖ-Listen (die Themen gelten mandantenweit); die öffentliche Liste lädt trotzdem nach.
+  Hinweise der NÖ-Listen (die Themen gelten mandantenweit); die öffentliche Liste lädt trotzdem nach. Die Sitzungsmappe
+  meldet auch Bau und Wechsel der nichtöffentlichen Fassung über `sitzungsmappe.<uuid>`: Wer nur Öffentliches sieht,
+  bekommt dann einen Hinweis ohne Inhalt und lädt seine eigene, unveränderte Mappe nach.
 - „Mit uns geteilt“ bei Gästen: Gäste sehen die Seite nicht und bekommen keine Themen. Läuft eine Freigabe ab
   (`expires_at`), meldet das niemand; die Seite zeigt es beim nächsten Laden.
 - Hintergrund: Massenanlagen (`bulk_create`) und `QuerySet.update` ohne eigenen Aufruf melden nichts.

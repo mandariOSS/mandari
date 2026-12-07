@@ -91,6 +91,7 @@ Quellen
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
@@ -98,6 +99,8 @@ from contextvars import ContextVar
 from typing import Any, Final
 
 from apps.common import echtzeit
+
+logger = logging.getLogger(__name__)
 
 FRAKTIONSSITZUNG: Final = "fraktionssitzung"
 FRAKTIONSSITZUNGEN: Final = "fraktionssitzungen"
@@ -546,7 +549,21 @@ def dokumente_gesammelt() -> Iterator[None]:
     finally:
         _gesammelt.reset(token)
     if sammlung:
-        _dokumentenlisten_melden(list(sammlung.values()))
+        _ohne_risiko(_dokumentenlisten_melden, list(sammlung.values()))
+
+
+def _ohne_risiko(melder: Callable[..., None], *args: Any) -> None:
+    """
+    Hinweise bestimmen, ohne die Aktion zu gefährden (wie ``beobachten``): Ein Fehler kostet nur den Hinweis. Der
+    Sicherungspunkt hält einen Datenbankfehler aus der umgebenden Transaktion heraus.
+    """
+    from django.db import transaction
+
+    try:
+        with transaction.atomic():
+            melder(*args)
+    except Exception:  # noqa: BLE001 – die Aktion ist wichtiger als der Hinweis
+        logger.warning("Echtzeit: Hinweis zu %s nicht bestimmt", melder.__name__, exc_info=True)
 
 
 def _dokumentenlisten_melden(motions: list[Any]) -> None:
@@ -608,22 +625,28 @@ def ordner_verlassen(organization_id: Any, folder_ids: Iterable[Any]) -> None:
     """
     Dokumente aus diesen Ordnern verschoben: Wer sie nur über den bisherigen Ordner sah, erfährt es (Gäste mit Freigabe
     des Ordners oder eines Vorfahren, „Mit uns geteilt“ anderer Organisationen, aus „Nichtöffentliche Vorgänge“ alle
-    Vereidigten über die Liste der Organisation). Das Speichern meldet nur den neuen Ordner.
+    Vereidigten über die Liste der Organisation). Das Speichern meldet nur den neuen Ordner. Ein Fehler kostet nur den
+    Hinweis, nie das Verschieben.
     """
+    if _angemeldet:
+        _ohne_risiko(_ordner_verlassen_melden, organization_id, list(folder_ids))
+
+
+def _ordner_verlassen_melden(organization_id: Any, folder_ids: list[Any]) -> None:
     from .motions.models import FolderGuestShare
 
-    if not _angemeldet:
-        return
     kette: set[Any] = set()
     nichtoeffentlich = False
     for ordner in {kennung for kennung in folder_ids if kennung}:
         teil, noe = _ordnerkette(ordner)
-        kette |= set(teil)
-        nichtoeffentlich |= noe
-    if not kette:
-        return
+        # Aus „Nichtöffentliche Vorgänge“ nur die Liste der Organisation, die übrigen Ordner wie sonst (gemischte Auswahl)
+        if noe:
+            nichtoeffentlich = True
+        else:
+            kette |= set(teil)
     if nichtoeffentlich:
         echtzeit.melden(dokumente(organization_id))
+    if not kette:
         return
     echtzeit.melden_ich(
         {k for k in FolderGuestShare.objects.filter(folder_id__in=kette).values_list("user_id", flat=True) if k},
@@ -689,8 +712,13 @@ def geteilt_der_inhalte(motion_ids: Iterable[Any], folder_ids: Iterable[Any]) ->
 def _ordner_geteilt_melden(ordner: Any) -> None:
     """Ordner geändert (Name, verschoben, gelöscht): „Mit uns geteilt“ der Freigaben an ihn und seine Vorfahren."""
     kette, nichtoeffentlich = _ordnerkette(ordner.pk)
+    if not kette:
+        # Gelöscht: Die Zeile ist schon weg, die Vorfahren kennt das Objekt noch
+        oben, nichtoeffentlich = _ordnerkette(ordner.parent_id) if ordner.parent_id else ([], False)
+        kette = [ordner.pk, *oben]
+        nichtoeffentlich = nichtoeffentlich or bool(getattr(ordner, "sworn_in_only", False))
     if not nichtoeffentlich:
-        geteilt_der_inhalte([], kette or [ordner.pk])
+        geteilt_der_inhalte([], kette)
 
 
 def _koalition_melden(koalition_id: Any) -> None:

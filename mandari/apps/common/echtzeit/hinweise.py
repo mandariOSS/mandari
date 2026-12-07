@@ -57,8 +57,9 @@ STAND_SEKUNDEN: Final = 900
 #: verdrängt; Valkey läuft mit ``allkeys-lru``), beginnt sie beim nächsten Abgleich neu, und ältere Seiten gelten als
 #: geändert.
 STAND_BEGINN: Final = "echtzeit:stand:beginn"
-#: Außerhalb einer Anfrage (``gebuendelt``) gehen gesammelte Hinweise höchstens so oft hinaus (Sekunden): Ein langer
-#: Auftrag hält seine Hinweise nicht bis zum Ende zurück, und viele Commits ergeben trotzdem wenige Hinweise
+#: Außerhalb einer Anfrage (``gebuendelt``) gehen gesammelte Hinweise höchstens so oft hinaus (Sekunden): mit dem
+#: ersten Commit nach Ablauf des Abstands, sonst am Ende. Viele Commits ergeben so wenige Hinweise; ein Auftrag, der
+#: danach lange ohne Commit rechnet, schickt das Gehaltene erst am Ende (kein eigener Zeitgeber)
 SAMMELN_HOECHSTENS: Final = 2.0
 
 #: Eintrag im Postausgang: (Gruppe der Kanalschicht, Thema, wie die Seite es abonniert hat)
@@ -99,8 +100,8 @@ _postausgang: ContextVar[Postausgang | None] = ContextVar("echtzeit_postausgang"
 def gebuendelt() -> Iterator[None]:
     """
     Hinweise eines Hintergrundauftrags oder einer Zustellung der Datendrehscheibe bündeln: Jedes Thema geht einmal
-    hinaus statt je Commit. Der erste Hinweis geht sofort, weitere höchstens alle ``SAMMELN_HOECHSTENS`` Sekunden, was
-    dann noch offen ist, am Ende (auch nach einer Ausnahme; was zurückgerollt wurde, kam nie an). In einer Anfrage oder
+    hinaus statt je Commit. Der erste Hinweis geht sofort, weitere mit dem ersten Commit nach ``SAMMELN_HOECHSTENS``
+    Sekunden, was dann noch offen ist, am Ende (auch nach einer Ausnahme; was zurückgerollt wurde, kam nie an). In einer Anfrage oder
     einem äußeren ``gebuendelt`` sammelt der vorhandene Postausgang weiter.
     """
     if _postausgang.get() is not None:
