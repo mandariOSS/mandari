@@ -7,7 +7,7 @@ individual_permissions und denied_permissions wie bisher (partials/_member_permi
 Kontext: permission_categories, role_permission_sources, individual_permission_codes, denied_permission_codes,
 effective_permission_codes, can_edit.
 {% endcomment %}
-<c-rahmen.abschnitt titel="Berechtigungen" titel_id="rechte-titel" zusatz="{{ effective_permission_codes|length }} wirksam" x-data="{ open: false }">
+<c-rahmen.abschnitt titel="Berechtigungen" titel_id="rechte-titel" zusatz="{{ effective_permission_codes|length }} wirksam" x-data="{ open: false }" ::data-echtzeit-halt="open">
     <c-slot name="link">
         <c-ui.text-button dicht @click="open = !open" ::aria-expanded="open.toString()" aria-expanded="false" aria-controls="rechte-formular">
             <span x-show="!open">Berechtigungen anzeigen</span><span x-show="open" x-cloak>Berechtigungen ausblenden</span>

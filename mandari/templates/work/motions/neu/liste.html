@@ -8,6 +8,10 @@ Wie in einem Cloud-Speicher (Issue #1820): Ein geöffneter Ordner zeigt oben sei
 eigenen Dokumente; Suche, Filter und „Mit Unterordnern“ erfassen den ganzen Teilbaum. Menü je Dokument und Ordner,
 Auswahl mit „alle auswählen“, Verschieben per Dialog oder Ziehen auf einen Ordner, Auswahl in den Papierkorb (auch
 mit Entf), zentraler Dialog „Teilen“. Alpine: documentManager (frontend/alpine/document-manager.ts).
+Echtzeit (Issue #1821): Kopfband und Ablage (Konfiguration, Ordner, Liste) laden über die Seite nach, sobald sich ein
+Dokument oder Ordner der Organisation oder ein eigenes Dokument ändert (dokumente.<organisation>, ich.dokumente; Gäste
+nur ich.dokumente). Die Ablage wartet, solange eine Auswahl, ein Dialog, eine Rückfrage oder ein Ziehen läuft
+(documentManager.echtzeitHalt); danach richtet sich documentManager mit der neuen Konfiguration neu ein.
 Kontext: MotionListView (dazu _ablage_kontext: unterordner, hat_unterordner, aktueller_eintrag).
 {% endcomment %}
 
@@ -15,7 +19,8 @@ Kontext: MotionListView (dazu _ablage_kontext: unterordner, hat_unterordner, akt
 {% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
-<c-rahmen.kopfband titel="Dokumente" :text="stats_satz" dicht data-testid="dokumente-kopf">
+<c-rahmen.kopfband titel="Dokumente" :text="stats_satz" dicht data-testid="dokumente-kopf" id="dokumente-kopf"
+    data-echtzeit="{% if not membership.is_guest %}dokumente.{{ organization.pk }} {% endif %}ich.dokumente" data-echtzeit-seite="1">
     <c-slot name="aktionen">
         <c-ui.help-link topic="dokumente" />
         <c-ui.button href="{% url 'work:document_import' org_slug=organization.slug %}" variant="secondary" size="sm" icon="file-up">PDF importieren</c-ui.button>
@@ -26,8 +31,9 @@ Kontext: MotionListView (dazu _ablage_kontext: unterordner, hat_unterordner, akt
 {% endblock %}
 
 {% block work_content %}
+<div id="dokumente-ablage" data-echtzeit="{% if not membership.is_guest %}dokumente.{{ organization.pk }} {% endif %}ich.dokumente" data-echtzeit-seite="1">
 {{ document_manager_config|json_script:"document-manager-config" }}
-<div x-data="documentManager" @keydown.window="taste($event)" class="lg:flex lg:items-start lg:gap-8">
+<div x-data="documentManager" @keydown.window="taste($event)" :data-echtzeit-halt="echtzeitHalt" class="lg:flex lg:items-start lg:gap-8">
     {% include "work/motions/neu/_liste_ordner.html" %}
 
     <div class="flex-1 min-w-0">
@@ -105,5 +111,6 @@ Kontext: MotionListView (dazu _ablage_kontext: unterordner, hat_unterordner, akt
     {% include "work/motions/neu/_ordner_dialog.html" %}
     {% include "work/motions/neu/_verschieben_dialog.html" %}
     {% include "work/motions/neu/_teilen_dialog.html" %}
+</div>
 </div>
 {% endblock %}

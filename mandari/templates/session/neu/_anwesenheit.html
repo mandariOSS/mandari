@@ -5,9 +5,11 @@ Anwesenheit der Sitzung im neuen Rahmen (Issues #30, #139, #944): eine Liste sta
 Besetzung erzeugen“ bzw. „Besetzung nachziehen“ als Textknopf daneben. Hinweise zur Teilnahmeart nur, wenn etwas zu tun
 ist; Störungsvermerke Zugeschalteter (session/neu/_stoerungen.html) und „Gast oder Verwaltung ergänzen“ darunter.
 Formulare, Felder und htmx-Aufrufe wie session/meetings/_attendance.html; Kontext aus
-attendance_service.attendance_panel und MeetingDetailView.
+attendance_service.attendance_panel und MeetingDetailView. Echtzeit (Issue #1821): lädt über die Seite nach
+(gremiensitzung.<sitzung>); eine Auswahl mit dem Fokus und ungespeicherte Vermerke halten den Austausch an.
 {% endcomment %}
-<c-rahmen.abschnitt titel="Anwesenheit" titel_id="anwesenheit-titel" zusatz="{% if attendances %}{{ attendances|length }} Person{{ attendances|length|pluralize:'en' }}{% endif %}" id="anwesenheit" data-testid="anwesenheit">
+<c-rahmen.abschnitt titel="Anwesenheit" titel_id="anwesenheit-titel" zusatz="{% if attendances %}{{ attendances|length }} Person{{ attendances|length|pluralize:'en' }}{% endif %}" id="anwesenheit" data-testid="anwesenheit"
+                   data-echtzeit="gremiensitzung.{{ meeting.id }}" data-echtzeit-seite="1">
     {% if attendance_can_manage %}
     <c-slot name="link">
         <button type="submit" form="anwesenheit-erzeugen" class="inline-flex items-center gap-1 min-h-8 font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">

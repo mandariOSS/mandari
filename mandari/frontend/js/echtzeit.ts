@@ -56,8 +56,8 @@ const KEIN_NEUVERSUCH = new Set([4401, 4403, 4429])
 const SITZUNG_ENDE = 4440
 const SELEKTOR = '[data-echtzeit]'
 const HALT = '[data-echtzeit-halt]'
-/** Offene Dialoge und Popups, die ein Austausch schlösse, und Komponenten, die anhalten */
-const OFFEN = `dialog[open], [aria-haspopup][aria-expanded="true"], ${HALT}`
+/** Offene Dialoge und Popups, die ein Austausch schlösse, aufgeklappte Eingaben und Komponenten, die anhalten */
+const OFFEN = `dialog[open], details[open][data-echtzeit-halt-offen], [aria-haspopup][aria-expanded="true"], ${HALT}`
 /** Formular, in das die Person etwas eingegeben hat (gelöscht beim Absenden oder nach der HTMX-Anfrage) */
 const GEAENDERT = 'data-echtzeit-geaendert'
 export const EREIGNIS = 'echtzeit'
@@ -88,18 +88,32 @@ export function wartezeit(versuch: number, zufall: number): number {
 }
 
 /**
- * Tippt jemand im Bereich, ist darin ein Dialog bzw. Menü offen oder hält eine Komponente den Austausch an
- * (`data-echtzeit-halt`, etwa während Drag & Drop)? Dann später austauschen.
+ * Tippt jemand im Bereich, geht jemand mit der Tastatur hindurch, ist darin ein Dialog bzw. Menü offen oder hält eine
+ * Komponente den Austausch an (`data-echtzeit-halt`, etwa während Drag & Drop)? Dann später austauschen.
+ *
+ * Mit der Tastatur heißt: Der Fokus liegt sichtbar (`:focus-visible`) auf einem Element im Bereich. Der Austausch nähme
+ * ihn sonst mit, und wer per Tastatur oder Screenreader unterwegs ist, stünde wieder am Anfang der Seite. Nach einem
+ * Mausklick ist der Fokus nicht sichtbar; dann tauscht der Bereich aus.
  *
  * Offen heißt: ein Popup (`aria-haspopup` mit `aria-expanded="true"`, also Menü, Liste oder Dialog), das der Austausch
  * schlösse. Aufklapper ohne Popup halten nicht an: Ihr Zustand kommt vom Server (der aufgeklappte TOP) oder liegt in
- * einer Komponente außerhalb (die Anwesenheit im Kopf). Wer einen Aufklapper schützen will, setzt `data-echtzeit-halt`.
+ * einer Komponente außerhalb (die Anwesenheit im Kopf). Wer einen Aufklapper schützen will, setzt `data-echtzeit-halt`
+ * (immer) oder an `<details>` `data-echtzeit-halt-offen` (solange aufgeklappt, etwa ein Formular zum Eintragen).
  */
 export function istBeschaeftigt(region: Element, aktiv: Element | null): boolean {
-  if (aktiv && region.contains(aktiv) && aktiv.matches(EINGABEN)) return true
+  if (aktiv && region.contains(aktiv) && (aktiv.matches(EINGABEN) || perTastatur(aktiv))) return true
   if (region.closest(HALT) !== null) return true
   if (region.querySelector(OFFEN) !== null) return true
   return ungespeichert(region)
+}
+
+/** Fokus per Tastatur gesetzt? Ohne `:focus-visible` (sehr alte Browser) nein. */
+function perTastatur(el: Element): boolean {
+  try {
+    return el.matches(':focus-visible')
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -147,6 +161,15 @@ function perHtmx(form: Element): boolean {
   return ['hx-post', 'hx-put', 'hx-patch', 'hx-delete'].some((name) => form.hasAttribute(name))
 }
 
+/**
+ * Formular, dessen Eingaben der Bereich schützt: zum Speichern (POST, HTMX) oder eine Such- und Filterzeile mit
+ * ausdrücklichem `method="get"`. Formulare ohne Methode (Alpine mit `@submit.prevent`) zählen nicht: Nach einem
+ * abgebrochenen Dialog hielten sie den Bereich sonst bis zum Neuladen an.
+ */
+function zuMerken(form: HTMLFormElement): boolean {
+  return form.method === 'post' || perHtmx(form) || form.getAttribute('method')?.toLowerCase() === 'get'
+}
+
 /** Tauscht der Bereich Inhalt aus (sonst bekommt er nur das Ereignis)? */
 function tauschtAus(region: HTMLElement): boolean {
   return Boolean(region.dataset.echtzeitUrl || region.dataset.echtzeitSeite)
@@ -168,9 +191,17 @@ export function echtzeitVerbunden(): boolean {
   return document.documentElement.dataset.echtzeit === 'verbunden'
 }
 
+/** Verbunden und hat der Server das Thema angenommen? (Cockpit: Polling, solange nicht, etwa ohne Recht) */
+export function echtzeitAbonniert(thema: string, dokument: Document = document): boolean {
+  const wurzel = dokument.documentElement.dataset
+  return wurzel.echtzeit === 'verbunden' && (wurzel.echtzeitThemen ?? '').split(' ').includes(thema)
+}
+
 interface Nachricht {
   type?: string
   thema?: string
+  /** Vom Server angenommene Themen (`abonniert`) */
+  themen?: string[]
   /** Serverzeit in Millisekunden (`verbunden`) */
   zeit?: number
 }
@@ -268,10 +299,11 @@ export class Echtzeit {
     this.dokument.addEventListener('focusout', () => {
       if (this.schmutzig.size) window.setTimeout(() => this.planen(), 0)
     })
-    // Eingaben in Formulare zum Speichern merken: Der Bereich wartet, bis sie gespeichert sind
+    // Eingaben in Formulare zum Speichern und in Such- oder Filterzeilen merken: Der Bereich wartet, bis sie
+    // gespeichert oder abgeschickt sind (oder wieder dem Stand der Seite entsprechen)
     const merken = (event: Event) => {
       const form = event.isTrusted ? (event.target as Element | null)?.closest?.('form') : null
-      if (form && (form.method === 'post' || perHtmx(form))) form.setAttribute(GEAENDERT, '')
+      if (form && zuMerken(form)) form.setAttribute(GEAENDERT, '')
     }
     this.dokument.addEventListener('input', merken, true)
     this.dokument.addEventListener('change', merken, true)
@@ -357,6 +389,8 @@ export class Echtzeit {
         for (const region of this.regionen()) this.vormerken(region)
         this.planen(this.zufall() * NACHHOLEN_STREUUNG_MS)
       }
+    } else if (nachricht.type === 'abonniert' && Array.isArray(nachricht.themen)) {
+      this.dokument.documentElement.dataset.echtzeitThemen = nachricht.themen.join(' ')
     } else if (nachricht.type === 'geaendert' && typeof nachricht.thema === 'string') {
       for (const region of this.regionen(nachricht.thema)) this.vormerken(region)
       this.planen()
@@ -368,6 +402,7 @@ export class Echtzeit {
     this.socket = null
     this.verbunden = false
     delete this.dokument.documentElement.dataset.echtzeit
+    delete this.dokument.documentElement.dataset.echtzeitThemen
     if (this.auffrischTimer !== null) window.clearInterval(this.auffrischTimer)
     this.auffrischTimer = null
     if (this.themen.length) this.verpasst = true
@@ -400,6 +435,7 @@ export class Echtzeit {
     this.socket = null
     this.verbunden = false
     delete this.dokument.documentElement.dataset.echtzeit
+    delete this.dokument.documentElement.dataset.echtzeitThemen
     if (this.auffrischTimer !== null) window.clearInterval(this.auffrischTimer)
     this.auffrischTimer = null
     if (this.themen.length) this.verpasst = true

@@ -5,13 +5,14 @@ Namen als Link zum Herunterladen, Größe, Fassung und Sichtbarkeit als Text, re
 (klappt unter der Zeile auf) und Löschen als Knöpfe mit 32 px. Hochladen kompakt in einer Zeile: Dateifeld (mehrere
 Dateien, auch per Ziehen auf das Feld), „Öffentlich“ und ein Knopf ohne Füllfarbe. Formulare und Felder wie
 session/partials/file_section.html; Kontext ebenso (files, file_target_type, file_target_id, file_can_edit,
-file_content_locked, file_content_locked_message, tenant_slug).
+file_content_locked, file_content_locked_message, tenant_slug). Echtzeit (Issue #1821): Ein aufgeklapptes Ersetzen hält
+den Austausch an (data-echtzeit-halt).
 {% endcomment %}
 <c-rahmen.abschnitt titel="Anlagen" titel_id="anlagen-titel" zusatz="{% if files %}{{ files|length }}{% endif %}" data-testid="anlagen">
     {% if files %}
     <c-rahmen.liste class="mt-2">
         {% for file in files %}
-        <li class="py-2" x-data="{ ersetzen: false }">
+        <li class="py-2" x-data="{ ersetzen: false }" :data-echtzeit-halt="ersetzen">
             <div class="flex items-start gap-2">
                 <div class="min-w-0 flex-1">
                     <a href="{% url 'session:file_download' tenant_slug=tenant_slug file_id=file.id %}" class="text-sm font-medium text-gray-900 dark:text-white hover:underline underline-offset-4 wrap-break-word">{{ file.name }}</a>
