@@ -22,7 +22,7 @@ in der Tabelle (Issue #1820). Kontext wie _liste_tabelle.
                 <p class="mt-0.5 text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ motion.get_type_display }}{% if motion.folder %} · {{ motion.folder.name }}{% endif %}</p>
                 <p class="mt-1.5 flex flex-wrap items-baseline gap-x-2 text-[0.8125rem]">
                     {% include "work/motions/neu/_status.html" %}
-                    {% if motion.administration_reference %}<span class="text-gray-700 dark:text-gray-300">{{ motion.administration_reference }}</span>{% endif %}
+                    {% if motion.administration_reference %}<span class="text-gray-700 dark:text-gray-300"{% if motion.administration_reference_stand_vom %} title="Sitzungsdienst ausgeschaltet, Stand vom {{ motion.administration_reference_stand_vom|date:"d.m.Y" }}"{% endif %}>{{ motion.administration_reference }}</span>{% endif %}
                 </p>
                 <p class="mt-1 text-[0.8125rem] text-gray-700 dark:text-gray-300">
                     {% if motion.responsible %}{{ motion.responsible.user.get_display_name }}{% else %}Keine Federführung{% endif %}{% if motion.due_date %} · <span class="{% if motion.is_overdue %}font-medium text-red-700 dark:text-red-400{% endif %}">Frist {{ motion.due_date|date:"d.m.Y" }}{% if motion.is_overdue %}, überfällig{% endif %}</span>{% endif %}{% with progress=motion.checklist_progress %}{% if progress.total %} · Checkliste {{ progress.done }} von {{ progress.total }}{% endif %}{% endwith %}

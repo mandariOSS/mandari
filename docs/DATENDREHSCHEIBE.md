@@ -1119,7 +1119,8 @@ Regeln:
   jedem Aufruf. Der Aufrufer baut daraus seine eigenen Objekte für Seiten und Vorlagen.
 - Rechte prüft der Eigentümer wie bei seinen Befehlen. Fehler als `CommandError`: 404 unbekannt oder unsichtbar, 403
   ohne Recht, 422 ungültige Parameter, 501 Abfrage nicht angemeldet (Modul abgeschaltet). Der Aufrufer behandelt 501
-  wie „nicht verbunden“.
+  wie „nicht verbunden“. Den Rückmeldestand eingereichter Anträge hält Work zusätzlich selbst fest und zeigt ihn bei
+  abgeschaltetem Session als zuletzt bekannten Stand mit Datum (#1590); die Abfrage liefert dann weiter nichts.
 - Keine Transaktion, kein Idempotenzschlüssel, keine Quittung: Eine Abfrage schreibt nichts.
 
 | Abfrage | Eigentümer | Zweck |

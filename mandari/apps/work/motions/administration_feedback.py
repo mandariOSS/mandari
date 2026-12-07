@@ -23,6 +23,12 @@ Verbindung (:func:`sync_remote`) und hält Wartezeiten der Gegenstelle ein. Der 
 Session-API v1 (``Feedback.as_dict``) und wird hier zum selben ``Feedback``; Status, Ereignisse und
 Benachrichtigungen entstehen genau wie bei derselben Installation. Zugeordnet wird nur über
 ``RemoteSubmission`` des Dokuments und nur, solange die Organisation mit dieser Installation verbunden ist.
+
+**Sitzungsdienst ausgeschaltet** (Issue #1590): Jeden Stand, den Work über die Abfrage erhält, hält es als
+``LetzterRueckmeldestand`` fest (bereinigte Form der Session-API v1, Zeitpunkt des Erhalts). Ist Session in dieser
+Installation ausgeschaltet (``MODUL_SESSION=aus``), beantwortet niemand mehr die Abfrage; Work zeigt dann bei schon
+eingereichten Anträgen diesen zuletzt bekannten Stand mit dem Hinweis, dass der Sitzungsdienst ausgeschaltet ist, und
+dem Datum des Stands (:func:`anzeigestand`). Solange Session läuft, gilt immer deren aktueller Stand.
 """
 
 from __future__ import annotations
@@ -39,10 +45,17 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
+from apps.common.encryption import DecryptionError
 from hub.contracts.rueckmeldestand import Decision, Feedback, Station
 
 from . import verwaltung_lokal
-from .models import Motion, MotionAdministrationEvent, RemoteSubmission, StatusTransitionError
+from .models import (
+    LetzterRueckmeldestand,
+    Motion,
+    MotionAdministrationEvent,
+    RemoteSubmission,
+    StatusTransitionError,
+)
 
 if TYPE_CHECKING:
     from apps.tenants.models import Membership
@@ -72,17 +85,129 @@ class Event:
 # =============================================================================
 
 
+@dataclass(frozen=True)
+class Anzeigestand:
+    """
+    Rückmeldestand für die Anzeige (Issue #1590): der aktuelle Stand der Verwaltung oder, wenn der Sitzungsdienst dieser
+    Installation ausgeschaltet ist, der zuletzt bekannte mit dem Zeitpunkt, zu dem Work ihn erhalten hat.
+    """
+
+    feedback: Feedback | None = None
+    #: Sitzungsdienst ausgeschaltet: ``feedback`` ist der zuletzt bekannte Stand (``None``, wenn Work keinen erhalten hat)
+    sitzungsdienst_aus: bool = False
+    #: Zeitpunkt, zu dem Work den zuletzt bekannten Stand erhalten hat (nur bei ausgeschaltetem Sitzungsdienst)
+    stand_vom: datetime | None = None
+
+
 def feedback_for(motion: Motion) -> Feedback | None:
-    """Aktueller, öffentlich zulässiger Rückmeldestand eines eingereichten Dokuments (oder None)."""
+    """Öffentlich zulässiger Rückmeldestand eines eingereichten Dokuments für die Anzeige (oder None)."""
+    return anzeigestand(motion).feedback
+
+
+def anzeigestand(motion: Motion) -> Anzeigestand:
+    """
+    Rückmeldestand eines eingereichten Dokuments für die Anzeige: aktuell von der Verwaltung, bei ausgeschaltetem
+    Sitzungsdienst der zuletzt bekannte (siehe Moduldokumentation).
+    """
     if motion.session_application_id is None:
         if not motion.administration_status:
             # Nie bei einer Verwaltung eingereicht: keine Abfrage (Seiten mit Abfragebudget)
-            return None
+            return Anzeigestand()
         remote = remote_submission_for(motion)
-        return feedback_from_dict(remote.feedback) if remote is not None and remote.feedback else None
+        return Anzeigestand(feedback_from_dict(remote.feedback) if remote is not None and remote.feedback else None)
+    if not verwaltung_lokal.sitzungsdienst_an():
+        # Session in dieser Installation ausgeschaltet: Niemand beantwortet die Abfrage; der zuletzt erhaltene Stand
+        stand = letzter_stand(motion)
+        if stand is None:
+            return Anzeigestand(sitzungsdienst_aus=True)
+        return Anzeigestand(feedback_from_dict(stand.feedback), sitzungsdienst_aus=True, stand_vom=stand.erhalten_am)
     # Nur Anträge, die die Organisation des Dokuments eingereicht hat (prüft Session, Issue #1590)
     data = verwaltung_lokal.rueckmeldestand(motion.session_application_id, motion.organization_id)
-    return feedback_from_dict(data) if data is not None else None
+    return Anzeigestand(feedback_from_dict(data) if data is not None else None)
+
+
+def letzter_stand(motion: Motion) -> LetzterRueckmeldestand | None:
+    """
+    Zuletzt erhaltener Stand des verknüpften Antrags (Issue #1590); ``None`` ohne Stand oder wenn er zu einem anderen
+    Antrag gehört.
+    """
+    try:
+        stand = motion.letzter_rueckmeldestand
+    except LetzterRueckmeldestand.DoesNotExist:
+        return None
+    except DecryptionError:
+        logger.warning("Letzter Rückmeldestand für Dokument %s nicht lesbar", motion.pk)
+        return None
+    if stand.application_id != motion.session_application_id or not stand.feedback:
+        return None
+    return stand
+
+
+def _stand_festhalten(motion: Motion, application_id: Any, data: dict[str, Any]) -> None:
+    """
+    Erhaltenen Stand als zuletzt bekannten festhalten (Issue #1590), in der bereinigten Form; ist er unverändert, nur den
+    Zeitpunkt. Läuft in der Transaktion, die das Dokument sperrt (``select_for_update``).
+    """
+    sauber = remote_feedback_clean(data)
+    jetzt = timezone.now()
+    stand = LetzterRueckmeldestand.objects.filter(motion_id=motion.pk).first()
+    if stand is None:
+        LetzterRueckmeldestand.objects.create(
+            motion=motion, application_id=application_id, feedback=sauber, erhalten_am=jetzt
+        )
+        return
+    if stand.feedback == sauber and stand.application_id == application_id:
+        LetzterRueckmeldestand.objects.filter(pk=stand.pk).update(erhalten_am=jetzt)
+        return
+    stand.motion = motion  # dieselbe Organisation, keine Abfrage beim Verschlüsseln
+    stand.application_id = application_id
+    stand.feedback = sauber
+    stand.erhalten_am = jetzt
+    stand.save(update_fields=["application_id", "feedback", "erhalten_am"])
+
+
+def stand_nachtragen(motion: Motion) -> bool:
+    """
+    Stand des verknüpften Antrags abfragen und als zuletzt bekannten festhalten, ohne Status, Ereignisse und
+    Benachrichtigungen (Issue #1590): nach dem Festhalten der Einreichung und für Dokumente, die eingereicht wurden, bevor
+    Work den Stand festhielt (``manage.py rueckmeldestaende_nachtragen``). ``False``, wenn es keinen Stand gibt
+    (Sitzungsdienst ausgeschaltet, Antrag gehört nicht zur Organisation des Dokuments).
+    """
+    application_id = motion.session_application_id
+    if application_id is None or not verwaltung_lokal.sitzungsdienst_an():
+        return False
+    data = verwaltung_lokal.rueckmeldestand(application_id, motion.organization_id, protokollieren=True)
+    if data is None:
+        _stand_verwerfen(motion)
+        return False
+    with transaction.atomic():
+        locked = Motion.objects.select_for_update().get(pk=motion.pk)
+        if locked.session_application_id != application_id:
+            return False  # inzwischen anders verknüpft: nichts festhalten
+        _stand_festhalten(motion, application_id, data)
+    return True
+
+
+def _stand_verwerfen(motion: Motion) -> None:
+    """
+    Festgehaltenen Stand verwerfen, wenn Session den Antrag bei eingeschaltetem Sitzungsdienst nicht (mehr) für die
+    Organisation des Dokuments herausgibt (Issue #1590): Er soll auch später nicht als letzter Stand erscheinen.
+    """
+    if verwaltung_lokal.sitzungsdienst_an():
+        LetzterRueckmeldestand.objects.filter(motion_id=motion.pk).delete()
+
+
+def stand_nachtragen_nach_commit(motion_id: Any) -> None:
+    """:func:`stand_nachtragen` nach dem Commit der laufenden Transaktion (bricht nie ab)."""
+
+    def nachtragen() -> None:
+        try:
+            motion = Motion.objects.select_related("organization").get(pk=motion_id)
+            stand_nachtragen(motion)
+        except Exception:  # noqa: BLE001 – der Stand folgt mit der nächsten Rückmeldung
+            logger.exception("Rückmeldestand für Dokument %s nicht festgehalten", motion_id)
+
+    transaction.on_commit(nachtragen, robust=True)
 
 
 def remote_submission_for(motion: Motion) -> RemoteSubmission | None:
@@ -275,16 +400,45 @@ def fill_references(motions: Any, organization: Any) -> None:
     dieselbe Regel wie :func:`feedback_for` (erste Vorlage des Antrags, Nummer nur wenn veröffentlicht, nur für Anträge
     der eigenen Organisation). In derselben Installation fragt eine Abfrage für die ganze Liste
     (``session.application.paper_references``), sonst kommt die Nummer aus dem abgerufenen Stand
-    (:func:`fill_remote_references`). Ohne Vorlage bleibt der Wert ``None``.
+    (:func:`fill_remote_references`). Ohne Vorlage bleibt der Wert ``None``. Ist der Sitzungsdienst ausgeschaltet
+    (Issue #1590), kommt die Nummer aus dem zuletzt bekannten Stand, und ``administration_reference_stand_vom`` nennt
+    dessen Zeitpunkt.
     """
     motions = list(motions)
     lokal = [motion.session_application_id for motion in motions if motion.session_application_id]
-    nummern = verwaltung_lokal.drucksachennummern(organization.pk, lokal) if lokal else {}
-    for motion in motions:
-        motion.administration_reference = (
-            nummern.get(str(motion.session_application_id)) if motion.session_application_id else None
-        )
+    if lokal and not verwaltung_lokal.sitzungsdienst_an():
+        _fill_last_known_references(motions)
+    else:
+        nummern = verwaltung_lokal.drucksachennummern(organization.pk, lokal) if lokal else {}
+        for motion in motions:
+            motion.administration_reference = (
+                nummern.get(str(motion.session_application_id)) if motion.session_application_id else None
+            )
     fill_remote_references(motions, organization)
+
+
+def _fill_last_known_references(motions: list[Any]) -> None:
+    """Drucksachennummern aus dem zuletzt bekannten Stand (Sitzungsdienst ausgeschaltet, Issue #1590), eine Abfrage."""
+    try:
+        staende = {
+            stand.motion_id: stand
+            for stand in LetzterRueckmeldestand.objects.filter(
+                motion_id__in=[motion.pk for motion in motions if motion.session_application_id]
+            )
+        }
+    except DecryptionError:
+        logger.warning("Letzte Rückmeldestände der Liste nicht lesbar")
+        staende = {}
+    for motion in motions:
+        motion.administration_reference = None
+        stand = staende.get(motion.pk)
+        if stand is None or stand.application_id != motion.session_application_id:
+            continue
+        paper = stand.feedback.get("paper") if isinstance(stand.feedback, dict) else None
+        nummer = str(paper.get("reference") or "") if isinstance(paper, dict) else ""
+        if nummer:
+            motion.administration_reference = nummer
+            motion.administration_reference_stand_vom = stand.erhalten_am
 
 
 def fill_remote_references(motions: Any, organization: Any) -> None:
@@ -357,11 +511,14 @@ def sync_application(application_id: Any) -> list[Event]:
     # Den Stand baut Session als Eigentümer; einen Antrag einer anderen Organisation gibt sie nicht heraus (protokolliert)
     data = verwaltung_lokal.rueckmeldestand(application_id, motion.organization_id, protokollieren=True)
     if data is None:
+        _stand_verwerfen(motion)
         return []
     feedback = feedback_from_dict(data)
     with transaction.atomic():
         locked = Motion.objects.select_for_update().get(pk=motion.pk)
         _apply_status(locked, feedback)
+        # Zuletzt bekannter Stand für einen später ausgeschalteten Sitzungsdienst (Issue #1590)
+        _stand_festhalten(motion, motion.session_application_id, data)
         # Erste Rückmeldung für ein Dokument, das vor Issue #316 eingereicht wurde: Stand übernehmen,
         # ohne alles Bisherige noch einmal zu melden.
         silent = not MotionAdministrationEvent.objects.filter(motion=locked).exists()

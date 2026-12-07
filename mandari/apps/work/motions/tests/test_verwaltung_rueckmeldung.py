@@ -5,19 +5,21 @@ Rückmeldung der Verwaltung an die Fraktion (Issue #316).
 Geprüft wird der ganze Weg Einreichen → Umwandeln → Beratung → Beschluss → Rückmeldung in Work,
 außerdem: Status nur über die definierten Übergänge, Eingangsbestätigung, „Beratung terminiert“
 genau einmal je Termin, nicht-öffentliche Stationen ohne Details, Admin-Sammelaktionen und die
-Trennung der Organisationen.
+Trennung der Organisationen. Dazu der zuletzt bekannte Stand bei ausgeschaltetem Sitzungsdienst (Issue #1590).
 """
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Callable, Iterator
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 import pytest
 from django.contrib import admin
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.core import mail
+from django.core.management import CommandError, call_command
 from django.test import Client, RequestFactory
 from django.utils import timezone
 
@@ -37,9 +39,10 @@ from apps.session.models import (
     SessionUser,
 )
 from apps.session.services import resolution_service
-from apps.work.motions import administration_feedback, ris_submission
-from apps.work.motions.models import Motion, MotionAdministrationEvent, StatusTransitionError
+from apps.work.motions import administration_feedback, ris_submission, verwaltung_lokal
+from apps.work.motions.models import LetzterRueckmeldestand, Motion, MotionAdministrationEvent, StatusTransitionError
 from apps.work.notifications.models import Notification
+from hub import abfragen as hub_abfragen
 
 pytestmark = pytest.mark.django_db
 
@@ -723,6 +726,7 @@ def test_rueckmeldung_nur_bei_passender_einreichender_organisation(
     from apps.common.tests.factories import OrganizationFactory
 
     application = submit(motion, author, commit)
+    assert LetzterRueckmeldestand.objects.filter(motion=motion).exists()
     # Wird der Antrag in Session einer anderen Organisation zugeordnet, bekommt das Dokument nichts mehr
     SessionApplication.objects.filter(pk=application.pk).update(
         submitting_organization=cast(Any, OrganizationFactory)(name="Dritte", slug="dritte")
@@ -735,6 +739,8 @@ def test_rueckmeldung_nur_bei_passender_einreichender_organisation(
     assert motion.status == "submitted"
     assert administration_feedback.feedback_for(motion) is None
     assert not notifications(author)
+    # Auch kein letzter Stand, der bei ausgeschaltetem Sitzungsdienst erscheinen könnte (Issue #1590)
+    assert not LetzterRueckmeldestand.objects.filter(motion=motion).exists()
 
 
 def test_dokumentliste_zeigt_drucksachennummer_erst_nach_freigabe(
@@ -759,3 +765,232 @@ def test_dokumentliste_zeigt_drucksachennummer_erst_nach_freigabe(
     assert nummer() == "V/2026/0815"
     html = client_for(author.user).get(f"/work/{motion.organization.slug}/documents/").content.decode()
     assert "V/2026/0815" in html
+
+
+# =============================================================================
+# Sitzungsdienst ausgeschaltet: zuletzt bekannter Stand (Issue #1590)
+# =============================================================================
+
+HINWEIS = "Der Sitzungsdienst ist ausgeschaltet."
+STAND = datetime(2026, 12, 7, 10, 30, tzinfo=UTC)
+
+
+def sitzungsdienst_aus(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Wie ``MODUL_SESSION=aus``: Session meldet keine Abfragen an (501 für jede)."""
+    monkeypatch.setattr(hub_abfragen, "_handler", {})
+
+
+def beraten(
+    motion: Motion,
+    author: Any,
+    tenant: SessionTenant,
+    gremien: dict[str, SessionOrganization],
+    commit: Commit,
+    application: SessionApplication | None = None,
+) -> tuple[SessionApplication, SessionPaper]:
+    """Eingereicht (falls noch nicht), umgewandelt, freigegeben und im Bauausschuss terminiert."""
+    application = application or submit(motion, author, commit)
+    paper = convert(application, commit)
+    SessionPaper.objects.filter(pk=paper.pk).update(reference="V/2026/0815")
+    with commit():
+        SessionConsultation.objects.create(
+            paper=paper, organization=gremien["bau"], meeting=meeting(tenant, gremien["bau"]), role="decision"
+        )
+    return application, paper
+
+
+def editor_page(client: Client, motion: Motion) -> str:
+    response = client.get(f"/work/{motion.organization.slug}/documents/{motion.id}/")
+    assert response.status_code == 200
+    return response.content.decode()
+
+
+def test_stand_wird_festgehalten_und_mit_sitzungsdienst_nicht_gezeigt(
+    motion: Motion,
+    author: Any,
+    tenant: SessionTenant,
+    gremien: dict[str, SessionOrganization],
+    commit: Commit,
+    client_for: Any,
+) -> None:
+    application = submit(motion, author, commit)
+    stand = LetzterRueckmeldestand.objects.get(motion=motion)
+    assert stand.application_id == application.pk and stand.feedback["status"] == "submitted"
+    assert stand.feedback["stations"] == []
+
+    beraten(motion, author, tenant, gremien, commit, application)
+    stand.refresh_from_db()
+    assert stand.feedback["paper"]["reference"] == "V/2026/0815"
+    assert [station["organization"] for station in stand.feedback["stations"]] == ["Bauausschuss"]
+
+    # Mit Sitzungsdienst gilt der aktuelle Stand von Session, ohne Hinweis (unverändert)
+    anzeige = administration_feedback.anzeigestand(motion)
+    assert not anzeige.sitzungsdienst_aus and anzeige.stand_vom is None
+    assert anzeige.feedback is not None and anzeige.feedback.paper_reference == "V/2026/0815"
+    client = client_for(author.user)
+    for html in (status_page(client, motion), editor_page(client, motion)):
+        assert HINWEIS not in html and "V/2026/0815" in html
+
+    # Unveränderter Stand: nur der Zeitpunkt wandert weiter
+    LetzterRueckmeldestand.objects.filter(pk=stand.pk).update(erhalten_am=STAND)
+    administration_feedback.sync_application(application.pk)
+    stand.refresh_from_db()
+    assert stand.erhalten_am > STAND and stand.feedback["paper"]["reference"] == "V/2026/0815"
+
+
+@pytest.mark.parametrize("neues_design", [False, True], ids=["bisher", "neu"])
+def test_sitzungsdienst_aus_zeigt_letzten_stand_mit_hinweis(
+    org: Any,
+    motion: Motion,
+    author: Any,
+    tenant: SessionTenant,
+    gremien: dict[str, SessionOrganization],
+    commit: Commit,
+    client_for: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    neues_design: bool,
+) -> None:
+    org.work_new_design = neues_design
+    org.save(update_fields=["work_new_design"])
+    application, _paper = beraten(motion, author, tenant, gremien, commit)
+    LetzterRueckmeldestand.objects.filter(motion=motion).update(erhalten_am=STAND)
+
+    sitzungsdienst_aus(monkeypatch)
+
+    # Die Abfrage erfindet nichts: ohne Session kein Stand von dort
+    assert verwaltung_lokal.rueckmeldestand(application.pk, org.pk) is None
+    anzeige = administration_feedback.anzeigestand(motion)
+    assert anzeige.sitzungsdienst_aus and anzeige.stand_vom == STAND
+    assert anzeige.feedback is not None and anzeige.feedback.paper_reference == "V/2026/0815"
+
+    client = client_for(author.user)
+    seite = status_page(client, motion)
+    assert f"{HINWEIS} Stand vom 07.12.2026." in seite
+    assert 'data-testid="sitzungsdienst-aus"' in seite
+    assert "V/2026/0815" in seite and "Bauausschuss" in seite
+    assert application.reference in seite  # weiter eingereicht, nicht „nicht eingereicht“
+
+    editor = editor_page(client, motion)
+    assert f"{HINWEIS} Stand vom 07.12.2026." in editor  # Seitenleiste „Verwaltung“
+    assert 'data-testid="kopf-stand-vom"' in editor and "V/2026/0815" in editor
+
+    liste = client.get(f"/work/{org.slug}/documents/").content.decode()
+    assert "V/2026/0815" in liste and "Sitzungsdienst ausgeschaltet, Stand vom 07.12.2026" in liste
+
+
+def test_sitzungsdienst_aus_ohne_festgehaltenen_stand(
+    motion: Motion, author: Any, commit: Commit, client_for: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Eingereicht, bevor Work den Stand festhielt: Hinweis ohne Datum, Eingang bleibt sichtbar."""
+    application = submit(motion, author, commit)
+    LetzterRueckmeldestand.objects.filter(motion=motion).delete()
+
+    sitzungsdienst_aus(monkeypatch)
+
+    anzeige = administration_feedback.anzeigestand(motion)
+    assert anzeige.sitzungsdienst_aus and anzeige.feedback is None and anzeige.stand_vom is None
+    seite = status_page(client_for(author.user), motion)
+    assert f"{HINWEIS} Ein Stand der Beratung liegt nicht vor." in seite
+    assert "Angaben zur Beratung liegen nicht vor." in seite and "Sobald die Verwaltung" not in seite
+    assert application.reference in seite
+
+
+def test_sitzungsdienst_aus_ohne_einreichung_wie_bisher(
+    motion: Motion, author: Any, client_for: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sitzungsdienst_aus(monkeypatch)
+
+    assert administration_feedback.anzeigestand(motion) == administration_feedback.Anzeigestand()
+    html = editor_page(client_for(author.user), motion)
+    assert HINWEIS not in html and "Sitzungsdienst ausgeschaltet" not in html
+
+
+def test_hinweis_bei_ausgeschaltetem_sitzungsdienst_laesst_den_stand_stehen(
+    motion: Motion,
+    author: Any,
+    tenant: SessionTenant,
+    gremien: dict[str, SessionOrganization],
+    commit: Commit,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ändert sich in Session doch noch etwas (etwa per Shell), bleibt der letzte Stand, statt zu verschwinden."""
+    application, _paper = beraten(motion, author, tenant, gremien, commit)
+    LetzterRueckmeldestand.objects.filter(motion=motion).update(erhalten_am=STAND)
+    sitzungsdienst_aus(monkeypatch)
+
+    with commit():
+        application.refresh_from_db()
+        application.status = "accepted"
+        cast(Any, application).save()
+
+    stand = LetzterRueckmeldestand.objects.get(motion=motion)
+    assert stand.erhalten_am == STAND and stand.feedback["paper"]["reference"] == "V/2026/0815"
+    assert administration_feedback.stand_nachtragen(motion) is False
+
+
+def test_sitzungsdienst_aus_fremde_organisation_sieht_nichts(
+    motion: Motion,
+    author: Any,
+    tenant: SessionTenant,
+    gremien: dict[str, SessionOrganization],
+    commit: Commit,
+    make_member: Any,
+    client_for: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from apps.common.tests.factories import OrganizationFactory
+
+    fremd = cast(Any, OrganizationFactory)(name="Andere Fraktion", slug="andere-fraktion")
+    fremdes_mitglied = make_member(fremd, AUTHOR_PERMISSIONS + ["faction.manage"], email="fremd@example.org")
+    _application, paper = beraten(motion, author, tenant, gremien, commit)
+    sitzungsdienst_aus(monkeypatch)
+
+    fremd_client = client_for(fremdes_mitglied.user)
+    assert fremd_client.get(f"/work/{fremd.slug}/documents/{motion.id}/submit-ris/").status_code == 404
+    assert fremd_client.get(f"/work/{fremd.slug}/documents/{motion.id}/").status_code == 404
+    assert fremd_client.get(f"/work/{motion.organization.slug}/documents/{motion.id}/submit-ris/").status_code in (
+        302,
+        403,
+        404,
+    )
+    liste = fremd_client.get(f"/work/{fremd.slug}/documents/").content.decode()
+    assert "V/2026/0815" not in liste and paper.reference not in liste
+
+    # Ein Stand, der zu einem anderen Antrag gehört, erscheint nirgends
+    LetzterRueckmeldestand.objects.filter(motion=motion).update(application_id=uuid.uuid4())
+    assert administration_feedback.letzter_stand(motion) is None
+    dokumente = [Motion.objects.get(pk=motion.pk)]
+    administration_feedback.fill_references(dokumente, motion.organization)
+    assert cast(Any, dokumente[0]).administration_reference is None
+
+
+def test_rueckmeldestaende_nachtragen(
+    motion: Motion,
+    author: Any,
+    tenant: SessionTenant,
+    gremien: dict[str, SessionOrganization],
+    commit: Commit,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Bestand vor Issue #1590: einmal abfragen und festhalten, ohne Benachrichtigung."""
+    beraten(motion, author, tenant, gremien, commit)
+    LetzterRueckmeldestand.objects.filter(motion=motion).delete()
+    vorher = Notification.objects.filter(recipient=author).count()
+
+    call_command("rueckmeldestaende_nachtragen")
+    assert "Probelauf: 1 " in capsys.readouterr().out
+    assert not LetzterRueckmeldestand.objects.filter(motion=motion).exists()
+
+    call_command("rueckmeldestaende_nachtragen", "--ausfuehren")
+    assert "Festgehalten: 1;" in capsys.readouterr().out
+    stand = LetzterRueckmeldestand.objects.get(motion=motion)
+    assert stand.feedback["paper"]["reference"] == "V/2026/0815"
+    assert Notification.objects.filter(recipient=author).count() == vorher
+
+    call_command("rueckmeldestaende_nachtragen")
+    assert "Probelauf: 0 " in capsys.readouterr().out
+
+    sitzungsdienst_aus(monkeypatch)
+    with pytest.raises(CommandError):
+        call_command("rueckmeldestaende_nachtragen", "--ausfuehren")
