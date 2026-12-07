@@ -162,6 +162,8 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
         "feedback_encrypted",
         paths=("motion__organization",),
     ),
+    # Letzter bekannter Rückmeldestand bei der Verwaltung in derselben Installation (Issue #1590)
+    *_text("work.LetzterRueckmeldestand", "feedback", paths=("motion__organization",), form=Speicherform.JSON),
     *_tenant("work.FactionMeeting", "protocol_encrypted", paths=_ORG),
     *_tenant(
         "work.FactionAgendaItem",

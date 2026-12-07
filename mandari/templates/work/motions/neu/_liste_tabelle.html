@@ -49,7 +49,7 @@ Kontext: motion_rows (motion.ablage), spalten, current_folder.
                         </p>
                         <p class="lg:hidden mt-1 flex flex-wrap items-baseline gap-x-2 text-[0.8125rem]">
                             <span class="md:hidden">{% include "work/motions/neu/_status.html" %}</span>
-                            {% if motion.administration_reference %}<span class="md:hidden text-gray-700 dark:text-gray-300" data-testid="liste-drucksachennummer">{{ motion.administration_reference }}</span>{% endif %}
+                            {% if motion.administration_reference %}<span class="md:hidden text-gray-700 dark:text-gray-300"{% if motion.administration_reference_stand_vom %} title="Sitzungsdienst ausgeschaltet, Stand vom {{ motion.administration_reference_stand_vom|date:"d.m.Y" }}"{% endif %} data-testid="liste-drucksachennummer">{{ motion.administration_reference }}</span>{% endif %}
                             <span class="text-gray-600 dark:text-gray-400">Geändert {{ motion.updated_at|naturalday:"d.m.Y" }}</span>
                         </p>
                         {% if motion.is_overdue %}<p class="2xl:hidden mt-0.5 text-[0.8125rem] font-medium text-red-700 dark:text-red-400">Frist {{ motion.due_date|date:"d.m.Y" }} überschritten</p>{% endif %}
@@ -64,7 +64,7 @@ Kontext: motion_rows (motion.ablage), spalten, current_folder.
                 <td class="px-3 py-2 align-top max-md:hidden whitespace-nowrap">
                     {% include "work/motions/neu/_status.html" %}
                     {% if motion.administration_reference %}
-                    <p class="mt-0.5 text-[0.8125rem] text-gray-700 dark:text-gray-300" title="{% firstof motion.session_application.tenant.reference_label motion.remote_submission.feedback.paper.reference_label %} bei {% firstof motion.session_application.tenant.name motion.remote_submission.tenant_name %}" data-testid="liste-drucksachennummer">{{ motion.administration_reference }}</p>
+                    <p class="mt-0.5 text-[0.8125rem] text-gray-700 dark:text-gray-300" title="{% firstof motion.session_application.tenant.reference_label motion.remote_submission.feedback.paper.reference_label %} bei {% firstof motion.session_application.tenant.name motion.remote_submission.tenant_name %}{% if motion.administration_reference_stand_vom %} – Sitzungsdienst ausgeschaltet, Stand vom {{ motion.administration_reference_stand_vom|date:"d.m.Y" }}{% endif %}" data-testid="liste-drucksachennummer">{{ motion.administration_reference }}</p>
                     {% endif %}
                 </td>
                 {% if spalten.federfuehrung %}
