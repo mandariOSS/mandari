@@ -26,7 +26,8 @@
  *   danach nachholen. Geprüft wird vor dem Abruf und noch einmal unmittelbar vor dem Austausch, auch für Teile, die
  *   die Antwort mitbringt (`hx-swap-oob`).
  * - Scheitert ein Abruf (Server nicht erreichbar, 5xx), versucht die Seite es mit wachsendem Abstand bis zu
- *   `FEHLVERSUCHE` Mal erneut.
+ *   `FEHLVERSUCHE` Mal erneut. Gibt es die Ergebnisseite einer Liste nicht mehr (404 im Seitenmodus), wechselt sie mit
+ *   denselben Filtern auf die letzte gültige Seite (`ersatzSeiten`) und zieht die Adresse mit.
  * - Beim ersten Abo nennt die Seite, seit wann ihr Stand gilt (`seit`, Serverzeit): Was sich zwischen dem Ausliefern der
  *   Seite und dem Abo geändert hat, meldet der Server sofort. Nach einem Austausch über die Seite
  *   bekommt der neue Bereich das Ereignis `echtzeit:getauscht`.
@@ -107,15 +108,38 @@ export function aufzaehlen(namen: string[]): string {
 }
 
 /**
- * Woran zwei Seiten dasselbe Formular erkennen: `data-echtzeit-formular`, sonst `id`, Ziel der HTMX-Anfrage oder
- * `action`. Ohne eines davon keines (ein Formular ohne Ziel sendet an die Seite selbst und ist nicht eindeutig).
+ * Woran zwei Seiten dasselbe Formular erkennen: `data-echtzeit-formular`, sonst `id`, sonst Ziel der HTMX-Anfrage oder
+ * `action` mit `hx-vals` und den verborgenen Feldern (Name und Wert, etwa `action=add_item` und `visibility=internal`):
+ * Viele Formulare einer Seite schicken an dasselbe Ziel (die Fraktionssitzung an `faction_action`) und unterscheiden sich
+ * nur darin. Felder, die je Seitenaufruf anders sind (`FLUECHTIG`), zählen nicht. Ohne Ziel keines (ein Formular ohne
+ * Ziel sendet an die Seite selbst und ist nicht eindeutig).
  */
 export function formularSchluessel(form: Element): string {
-  for (const name of ['data-echtzeit-formular', 'id', 'hx-post', 'hx-put', 'hx-patch', 'action']) {
+  for (const name of ['data-echtzeit-formular', 'id']) {
     const wert = form.getAttribute(name)?.trim()
     if (wert) return `${name}=${wert}`
   }
+  for (const name of ['hx-post', 'hx-put', 'hx-patch', 'action']) {
+    const wert = form.getAttribute(name)?.trim()
+    if (!wert) continue
+    const werte = form.getAttribute('hx-vals')?.trim()
+    return `${name}=${wert}${werte ? `|hx-vals=${werte}` : ''}${verborgeneFelder(form)}`
+  }
   return ''
+}
+
+/** Verborgene Felder, die je Seitenaufruf anders sind: Schutz vor Fälschung, Idempotenz, geladener Stand. */
+const FLUECHTIG = /^(csrfmiddlewaretoken$|idempotency_key$|geladen_)/
+
+/** `|name=wert&…` der verborgenen Felder eines Formulars (sortiert, ohne `FLUECHTIG`), leer ohne solche. */
+function verborgeneFelder(form: Element): string {
+  const felder: string[] = []
+  for (const element of Array.from((form as HTMLFormElement).elements ?? [])) {
+    const feld = element as HTMLInputElement
+    if (feld.type !== 'hidden' || !feld.name || FLUECHTIG.test(feld.name)) continue
+    felder.push(`${feld.name}=${feld.value}`)
+  }
+  return felder.length ? `|${felder.sort().join('&')}` : ''
 }
 
 /**
@@ -300,6 +324,29 @@ export function zeigeNeuLaden(dokument: Document = document): void {
   knopf.addEventListener('click', () => dokument.defaultView?.location.reload())
   leiste.append(text, knopf)
   dokument.body.appendChild(leiste)
+}
+
+/** Die Seite selbst holen (Seitenmodus), mit dem Kopf `X-Echtzeit`. */
+function seiteHolen(adresse: string): Promise<Response> {
+  return fetch(adresse, { credentials: 'same-origin', headers: { 'X-Echtzeit': '1', Accept: 'text/html' } })
+}
+
+/**
+ * Gültige Ergebnisseiten, wenn die aktuelle Seite einer Liste nicht mehr besteht (404): dieselben Filter mit der
+ * letzten Seite (`page=last`, Django-Listen), sonst ohne Seitenzahl (die erste). Ohne `page` in der Adresse keine.
+ */
+export function ersatzSeiten(adresse: string): string[] {
+  const url = new URL(adresse)
+  const seite = url.searchParams.get('page')
+  if (seite === null) return []
+  const seiten: string[] = []
+  if (seite !== 'last') {
+    url.searchParams.set('page', 'last')
+    seiten.push(url.toString())
+  }
+  url.searchParams.delete('page')
+  seiten.push(url.toString())
+  return seiten
 }
 
 export class Echtzeit {
@@ -834,16 +881,24 @@ export class Echtzeit {
     }
     this.laufend.add(kennung)
     try {
-      const antwort = await fetch(window.location.href, {
-        credentials: 'same-origin',
-        headers: { 'X-Echtzeit': '1', Accept: 'text/html' },
-      })
+      let adresse = window.location.href
+      let antwort = await seiteHolen(adresse)
+      // Die Ergebnisseite einer Liste gibt es nicht mehr (Einträge haben die Filter verlassen): eine gültige mit
+      // denselben Filtern holen
+      for (const ersatz of antwort.status === 404 ? ersatzSeiten(adresse) : []) {
+        antwort = await seiteHolen(ersatz)
+        if (antwort.status === 404) continue
+        adresse = ersatz
+        break
+      }
       // Server gestört: später noch einmal; abgemeldet oder umgeleitet (etwa zur Anmeldung): nichts austauschen
       if (antwort.status >= 500 || antwort.status === 429) {
         this.nochmalVersuchen(regionen.map((region) => region.id))
         return
       }
       if (!antwort.ok || new URL(antwort.url).pathname !== window.location.pathname) return
+      // Auf eine andere Ergebnisseite gewechselt: Adresse mitziehen (Neuladen, Teilen, die nächsten Hinweise)
+      if (adresse !== window.location.href) window.history?.replaceState?.(window.history.state, '', adresse)
       const neu = new DOMParser().parseFromString(await antwort.text(), 'text/html')
       let beschaeftigt = false
       for (const region of regionen) {

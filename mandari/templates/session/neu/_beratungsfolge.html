@@ -80,7 +80,7 @@ consultation_organizations, consultation_meetings, tenant_slug). Echtzeit (Issue
                     {% endif %}
                     {% if station.erneut_offen and not station.noe_hidden %}
                     {# Vertagt (Issue #592): neue Station desselben Gremiums mit TOP in einer anderen Sitzung #}
-                    <form method="post" action="{% url 'session:consultation_schedule' tenant_slug=tenant_slug consultation_id=station.id %}" class="flex flex-wrap items-center gap-2" data-testid="erneut-terminieren">
+                    <form method="post" action="{% url 'session:consultation_schedule' tenant_slug=tenant_slug consultation_id=station.id %}" class="flex flex-wrap items-center gap-2" data-testid="erneut-terminieren" data-echtzeit-formular="erneut-terminieren-{{ station.id }}">
                         {% csrf_token %}
                         {% idempotenzschluessel %}
                         <label for="station-erneut-{{ station.id }}" class="sr-only">Sitzung für die erneute Beratung</label>

@@ -154,6 +154,9 @@ Ein Bereich trägt seine Themen und sagt, wie er sich auffrischt:
   Zustand halten (Aufgaben-Board, Sortieren der Tagesordnung in Session), richten sich daran neu ein.
 - Scheitert ein Abruf (5xx, 429, Netz), versucht die Seite es bis zu fünfmal erneut, nach 2, 4, 8, 16 und 30 Sekunden,
   jeweils ±50 % gestreut.
+- Gibt es die Ergebnisseite einer Liste im Seitenmodus nicht mehr (404, etwa `?state=draft&page=2`, nachdem ein
+  Entwurf terminiert wurde), holt die Seite mit denselben Filtern die letzte Seite (`page=last`), sonst die erste, und
+  zieht die Adresse mit (`history.replaceState`).
 - Nachladen setzt keinen Fokus und sagt nichts an (`htmx-setup.ts` erkennt den Kopf `X-Echtzeit`); Fehler beim
   Nachladen zeigen keine Meldung.
 - Bereiche mit eigenem Live-Zustand (Notizen mit Yjs, Text im Dokument-Editor, Editor der Tagesordnung in der Planung)
@@ -190,7 +193,11 @@ seine eigene aus der Live-Kollaboration.
   sich die geänderten Formulare ändern (nach 1,5 s) und alle 25 Sekunden als Lebenszeichen; im Hintergrund mit
   `raum: null`. Höchstens eine Meldung je 3 Sekunden (`DA_ABSTAND_MS`): Schnelles Wechseln zwischen Fenstern bleibt so
   unter der Grenze von 30 Nachrichten je Minute. Formulare gehen nur als Prüfsumme hinaus: SHA-256 aus Thema und Schlüssel des Formulars
-  (`data-echtzeit-formular`, sonst `id`, `hx-post`/`hx-put`/`hx-patch` oder `action`), 16 Zeichen.
+  (`data-echtzeit-formular`, sonst `id`, sonst `hx-post`/`hx-put`/`hx-patch` oder `action` zusammen mit `hx-vals` und
+  den verborgenen Feldern ohne CSRF, Idempotenzschlüssel und `geladen_*`), 16 Zeichen. Formulare mit demselben Ziel
+  (die Fraktionssitzung schickt fast alles an `faction_action`) unterscheiden sich so über ihre verborgenen Felder;
+  wo das nicht reicht, bekommen sie einen festen `data-echtzeit-formular` (TOP hinzufügen öffentlich/nichtöffentlich,
+  erneut terminieren in der Beratungsfolge).
 - **Server:** Der Consumer prüft, ob das Thema abonniert ist (dieselben Rechte wie für Hinweise, nach 60 Sekunden neu,
   auch wenn sich nur andere melden oder abmelden: Wer nichts mehr sehen darf, verlässt den Raum und antwortet niemandem),
   und bestimmt mit `themen.anwesenheitsgruppe` den Kreis. Den Kreis prüft er nach 60 Sekunden eigens neu; ein neues Abo

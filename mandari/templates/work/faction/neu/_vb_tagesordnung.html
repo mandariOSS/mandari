@@ -29,7 +29,7 @@ can_import_internal_documents, can_approve_proposals, pending_proposals).
     </ol>
     {% if to_oeffentlich|length < 2 %}<p class="fs-to-leer">Fügen Sie TOPs hinzu{% if ris_moeglich %} oder importieren Sie Vorlagen aus dem Ratsinformationssystem{% elif can_import_internal_documents %} oder lesen Sie eine Tagesordnung als PDF ein{% endif %}.</p>{% endif %}
     {% if can_add_items %}
-    <form class="fs-top-neu" hx-post="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}" hx-target="#agenda-container" hx-swap="innerHTML" hx-include="#fs-offen">
+    <form class="fs-top-neu" data-echtzeit-formular="top-neu-oeffentlich" hx-post="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}" hx-target="#agenda-container" hx-swap="innerHTML" hx-include="#fs-offen">
         <input type="hidden" name="action" value="add_item">
         {% idempotenzschluessel %}
         <input type="hidden" name="visibility" value="public">
@@ -54,7 +54,7 @@ can_import_internal_documents, can_approve_proposals, pending_proposals).
         {% for z in to_intern %}{% include "work/faction/neu/_vb_top.html" %}{% endfor %}
     </ol>
     {% if can_add_items and meeting.nichtoeffentlich_erlaubt %}
-    <form class="fs-top-neu" hx-post="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}" hx-target="#agenda-container" hx-swap="innerHTML" hx-include="#fs-offen">
+    <form class="fs-top-neu" data-echtzeit-formular="top-neu-nichtoeffentlich" hx-post="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}" hx-target="#agenda-container" hx-swap="innerHTML" hx-include="#fs-offen">
         <input type="hidden" name="action" value="add_item">
         {% idempotenzschluessel %}
         <input type="hidden" name="visibility" value="internal">

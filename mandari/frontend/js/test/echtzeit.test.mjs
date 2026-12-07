@@ -7,7 +7,8 @@
  * - Tippt jemand im Bereich, wartet der Austausch, bis der Fokus geht; ebenso, solange `data-echtzeit-halt` gilt oder
  *   ein Formular darin ungespeicherte Eingaben der Person hat.
  * - Seitenmodus (`data-echtzeit-seite`): die Seite einmal holen, Bereiche über die id tauschen, danach
- *   `echtzeit:getauscht`; unveränderte Bereiche bleiben stehen.
+ *   `echtzeit:getauscht`; unveränderte Bereiche bleiben stehen. Gibt es die Ergebnisseite nicht mehr (404), die letzte
+ *   mit denselben Filtern holen und die Adresse mitziehen.
  * - `echtzeitKoepfe()` liefert die Kennung des Tabs für eigene `fetch`-Aufrufe.
  * - Unmittelbar vor dem Austausch noch einmal prüfen (auch mitgebrachte Teile, `hx-swap-oob`); gescheiterte Abrufe
  *   wiederholen.
@@ -18,6 +19,7 @@
  * - `echtzeit-veraltet` zeigt „Neu laden“ einmal.
  * - Anwesenheit: erst nach dem Abo und nur mit abonniertem Raum, Lebenszeichen, im Hintergrund abgemeldet; „Gerade hier“
  *   mit den Namen anderer; bearbeitete Formulare nur als Prüfsumme, der Hinweis steht im selben Formular der anderen.
+ *   Formulare mit demselben Ziel unterscheiden sich über verborgene Felder und `hx-vals`.
  *
  * Ausführen mit: npm run test:echtzeit (DOM, WebSocket, Uhr und HTMX werden nachgebildet)
  */
@@ -131,9 +133,11 @@ globalThis.__htmx = {
 // Seitenmodus: Abruf der ganzen Seite, deren Bereiche der Server je Abruf neu rendert
 let seitenabrufe = []
 let seitenStand = 'A'
+/** Abweichende Antwort des Servers je Adresse (etwa 404 für eine Ergebnisseite, die es nicht mehr gibt) */
+let seitenAntwort = () => null
 globalThis.fetch = async (url, optionen) => {
   seitenabrufe.push({ url, kopf: optionen.headers })
-  return { ok: true, url, text: async () => seitenStand }
+  return seitenAntwort(url) ?? { ok: true, status: 200, url, text: async () => seitenStand }
 }
 globalThis.DOMParser = class {
   parseFromString(stand) {
@@ -282,6 +286,7 @@ function zuruecksetzen() {
   getauscht = []
   seitenabrufe = []
   seitenStand = 'A'
+  seitenAntwort = () => null
   timer = []
 }
 
@@ -298,6 +303,7 @@ const {
   weichtAb,
   aufzaehlen,
   formularSchluessel,
+  ersatzSeiten,
   pruefsumme,
   DA_TAKT_MS,
   DA_FORMULARE_MS,
@@ -322,14 +328,26 @@ function daZeile(raum) {
   }
 }
 
-/** Formular mit Attributen; `geaendert` und abweichendes Textfeld: ungespeicherte Eingaben */
-function formular(attribute, { geaendert = false } = {}) {
+/**
+ * Formular mit Attributen; `geaendert` und abweichendes Textfeld: ungespeicherte Eingaben; `verborgen`: verborgene
+ * Felder als `{ name: wert }`
+ */
+function formular(attribute, { geaendert = false, verborgen = {} } = {}) {
   return {
     tag: 'form',
     attribute,
     geaendert,
     vorne: [],
-    elements: [{ tagName: 'INPUT', type: 'text', value: geaendert ? 'neu' : 'alt', defaultValue: 'alt' }],
+    elements: [
+      ...Object.entries(verborgen).map(([name, value]) => ({
+        tagName: 'INPUT',
+        type: 'hidden',
+        name,
+        value,
+        defaultValue: value,
+      })),
+      { tagName: 'INPUT', type: 'text', name: 'title', value: geaendert ? 'neu' : 'alt', defaultValue: 'alt' },
+    ],
     getAttribute(name) {
       return this.attribute[name] ?? null
     },
@@ -693,6 +711,68 @@ await test('Seitenmodus: einmal holen, über die id tauschen, danach echtzeit:ge
   assert.equal(getauscht.length, 0, 'unverändert: nichts tauschen')
 })
 
+await test('Seitenmodus: Ergebnisseite gibt es nicht mehr (404): letzte Seite mit denselben Filtern', async () => {
+  assert.deepEqual(ersatzSeiten('https://app.example.org/s/?state=draft&page=2'), [
+    'https://app.example.org/s/?state=draft&page=last',
+    'https://app.example.org/s/?state=draft',
+  ])
+  assert.deepEqual(ersatzSeiten('https://app.example.org/s/?state=draft&page=last'), [
+    'https://app.example.org/s/?state=draft',
+  ])
+  assert.deepEqual(ersatzSeiten('https://app.example.org/s/?state=draft'), [], 'ohne Seitenzahl kein Ersatz')
+
+  const LISTE = 'gremiensitzungen.6f1c2d3e-0000-4000-8000-000000000003'
+  const vorher = { ...globalThis.location }
+  const alt = 'https://app.example.org/session/x/sitzungen/?state=draft&page=2'
+  const ersetzt = []
+  Object.assign(globalThis.location, { href: alt, pathname: '/session/x/sitzungen/' })
+  globalThis.history = {
+    state: null,
+    replaceState: (_zustand, _titel, adresse) => {
+      ersetzt.push(adresse)
+      globalThis.location.href = adresse
+    },
+  }
+  try {
+    const dokument = seite()
+    const liste = new Bereich({ id: 'sitzungen-liste', themen: LISTE })
+    liste.dataset.echtzeitSeite = '1'
+    dokument.bereiche.push(liste)
+    const echtzeit = new Echtzeit(dokument, () => 0)
+    echtzeit.starten()
+    Verbindung.alle[0].melden({ type: 'verbunden' })
+    await vorspulen(5000)
+    seitenabrufe = []
+    getauscht = []
+    // Ein Entwurf ist inzwischen terminiert: Seite 2 der Entwürfe gibt es nicht mehr
+    seitenAntwort = (url) => (url === alt ? { ok: false, status: 404, url, text: async () => '' } : null)
+    seitenStand = 'B'
+
+    Verbindung.alle[0].melden({ type: 'geaendert', thema: LISTE })
+    await vorspulen(2000)
+    const letzte = 'https://app.example.org/session/x/sitzungen/?state=draft&page=last'
+    assert.deepEqual(
+      seitenabrufe.map((a) => a.url),
+      [alt, letzte],
+    )
+    assert.deepEqual(
+      getauscht.map((t) => t.ziel),
+      ['sitzungen-liste'],
+      'Liste und Seitenzahlen der gültigen Seite',
+    )
+    assert.deepEqual(ersetzt, [letzte], 'die Adresse zieht mit, die Filter bleiben')
+    assert.equal(dokument.angehaengt.length, 0, 'kein „Neu laden“')
+
+    seitenStand = 'C'
+    Verbindung.alle[0].melden({ type: 'geaendert', thema: LISTE })
+    await vorspulen(2000)
+    assert.equal(seitenabrufe.at(-1).url, letzte, 'der nächste Hinweis holt gleich die gültige Seite')
+  } finally {
+    Object.assign(globalThis.location, vorher)
+    delete globalThis.history
+  }
+})
+
 await test('läuft ein Abruf noch, lädt ein weiterer Hinweis danach genau einmal', async () => {
   const { ws } = await verbundeneSeite()
   haltAbruf()
@@ -786,6 +866,40 @@ await test('Anwesenheit: Hilfsfunktionen (Namen, Schlüssel eines Formulars, Pr�
   assert.match(summe, /^[0-9a-f]{16}$/)
   assert.equal(await pruefsumme(SITZUNG, 'id=angaben'), summe)
   assert.notEqual(await pruefsumme('vorlage.6f1c2d3e-0000-4000-8000-000000000009', 'id=angaben'), summe)
+})
+
+await test('Anwesenheit: Formulare mit demselben Ziel unterscheiden sich über verborgene Felder und hx-vals', () => {
+  const ziel = '/work/fraktion/sitzungen/1/aktion/'
+  const oeffentlich = formular({ 'hx-post': ziel }, { verborgen: { action: 'add_item', visibility: 'public' } })
+  const intern = formular({ 'hx-post': ziel }, { verborgen: { action: 'add_item', visibility: 'internal' } })
+  const schluessel = formularSchluessel(oeffentlich)
+  assert.equal(schluessel, `hx-post=${ziel}|action=add_item&visibility=public`)
+  assert.notEqual(formularSchluessel(intern), schluessel, 'öffentlicher und nichtöffentlicher TOP verschieden')
+  // Je Seitenaufruf andere Werte zählen nicht: In zwei Browsern bleibt der Schlüssel gleich
+  const andererBrowser = formular(
+    { 'hx-post': ziel },
+    {
+      verborgen: {
+        visibility: 'public',
+        action: 'add_item',
+        csrfmiddlewaretoken: 'b',
+        idempotency_key: '2',
+        geladen_vote_result: 'x',
+      },
+    },
+  )
+  assert.equal(formularSchluessel(andererBrowser), schluessel)
+  // hx-vals statt verborgener Felder (Panels der Fraktionssitzung)
+  const notiz = formular({ 'hx-post': ziel, 'hx-vals': '{"action": "update"}' })
+  const beschluss = formular({ 'hx-post': ziel, 'hx-vals': '{"action": "record_decision"}' })
+  assert.equal(formularSchluessel(notiz), `hx-post=${ziel}|hx-vals={"action": "update"}`)
+  assert.notEqual(formularSchluessel(beschluss), formularSchluessel(notiz))
+  // Ein fester Schlüssel geht vor (stabil, auch wenn sich die Felder ändern)
+  const fest = formular(
+    { 'data-echtzeit-formular': 'top-neu-oeffentlich', 'hx-post': ziel },
+    { verborgen: { action: 'add_item' } },
+  )
+  assert.equal(formularSchluessel(fest), 'data-echtzeit-formular=top-neu-oeffentlich')
 })
 
 await test('Anwesenheit: nach dem Abo melden, Lebenszeichen, „Gerade hier“, im Hintergrund abmelden', async () => {
