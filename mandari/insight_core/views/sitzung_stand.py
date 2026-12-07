@@ -17,11 +17,14 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
+from typing import Any
 
 from django.core.cache import cache
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase, JsonResponse
 from django.template.loader import render_to_string
 from django.views.decorators.http import require_safe
+
+from hub.ris import selectors as ris_selectors
 
 from .. import publication, sitzung_stand
 from ..models import OParlMeeting
@@ -69,7 +72,7 @@ def meeting_stand(request: HttpRequest, pk: uuid.UUID) -> HttpResponseBase:
     return _kopf(JsonResponse({"version": stand.version, "nachfragen": stand.nachfragen}), stand)
 
 
-def _teile_rendern(pk: uuid.UUID, kontext: Callable[[OParlMeeting], dict]) -> tuple[sitzung_stand.Stand, str]:
+def _teile_rendern(pk: uuid.UUID, kontext: Callable[[OParlMeeting], dict[str, Any]]) -> tuple[sitzung_stand.Stand, str]:
     """
     Teile aus dem aktuellen Bestand rendern und unter der Version merken, die aus demselben Bestand berechnet ist.
 
@@ -85,7 +88,7 @@ def _teile_rendern(pk: uuid.UUID, kontext: Callable[[OParlMeeting], dict]) -> tu
     html = cache.get(schluessel)
     if isinstance(html, str):
         return stand, html
-    meeting = OParlMeeting.objects.filter(pk=pk).prefetch_related("organizations").first()
+    meeting = ris_selectors.meeting_with_organizations(pk)
     if not sitzung_stand.oeffentlich(meeting):
         raise Http404("Keine öffentliche Sitzung")
     # Ohne Anfrage gerendert: Die Teile hängen nicht von Person, Sitzung oder Kommunenwahl ab und gelten für alle
@@ -109,10 +112,10 @@ def meeting_stand_teile(request: HttpRequest, pk: uuid.UUID) -> HttpResponseBase
         # Rendert ein anderer Abruf die Teile gerade, nicht noch einmal parallel: Die Seite fragt gleich erneut
         sperre = sitzung_stand.sperre_schluessel(pk)
         if not cache.add(sperre, 1, sitzung_stand.SPERRE_SEKUNDEN):
-            antwort = HttpResponse(status=503)
-            antwort["Cache-Control"] = "no-store"
-            antwort["Retry-After"] = str(GLEICH_WIEDER_SEKUNDEN)
-            return antwort
+            besetzt = HttpResponse(status=503)
+            besetzt["Cache-Control"] = "no-store"
+            besetzt["Retry-After"] = str(GLEICH_WIEDER_SEKUNDEN)
+            return besetzt
         try:
             stand, html = _teile_rendern(pk, sitzung_teile_kontext)
         finally:

@@ -33,10 +33,11 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, TypeGuard
 
 from django.core.cache import cache
 from django.core.exceptions import DisallowedHost
@@ -46,7 +47,7 @@ from django.urls import Resolver404, resolve
 from django.utils import timezone
 
 if TYPE_CHECKING:
-    from .models import OParlAgendaItem
+    from .models import OParlAgendaItem, OParlMeeting
 
 #: Sekunden, die eine berechnete Version im Cache gilt (höchstens so lange sieht eine Seite einen alten Stand)
 STAND_SEKUNDEN: Final = 5
@@ -117,7 +118,7 @@ def sperre_schluessel(meeting_id: object) -> str:
     return f"insight:sitzung-teile-sperre:{_FORM}:{meeting_id}"
 
 
-def oeffentlich(meeting: Any) -> bool:
+def oeffentlich(meeting: OParlMeeting | None) -> TypeGuard[OParlMeeting]:
     """Öffentliche Sitzung im Bestand: nicht gelöscht, nicht zurückgenommen, kein bloßer Termin einer nichtöffentlichen."""
     if meeting is None or meeting.deleted or meeting.withdrawn_by_publisher:
         return False
@@ -125,7 +126,7 @@ def oeffentlich(meeting: Any) -> bool:
     return not any(rohdaten.get(kennzeichen) is True for kennzeichen in _NICHTOEFFENTLICH)
 
 
-def oeffentliche_punkte(meeting_id: object) -> list[OParlAgendaItem]:
+def oeffentliche_punkte(meeting_id: uuid.UUID) -> list[OParlAgendaItem]:
     """
     Öffentliche, sichtbare Tagesordnungspunkte mit den Feldern ``_PUNKT_FELDER``, in fester Reihenfolge, die nicht von
     anderen Punkten abhängt. Ohne gelöschte und zurückgenommene Punkte und ohne die, die die Quelle als nichtöffentlich
@@ -179,7 +180,7 @@ def nachfragen(meeting: Any, jetzt: datetime, live_status: str | None) -> bool:
     if timezone.localdate(meeting.start) == timezone.localdate(jetzt):
         return True
     ende = meeting.end if meeting.end and meeting.end > meeting.start else meeting.start + DAUER_OHNE_ENDE
-    return meeting.start <= jetzt <= ende + NACHLAUF
+    return bool(meeting.start <= jetzt <= ende + NACHLAUF)
 
 
 def _pruefwert(teile: Iterable[Any]) -> str:
@@ -192,9 +193,7 @@ def berechnen(meeting_id: object, jetzt: datetime | None = None) -> Stand | None
     from hub.live import selectors as live_selectors
     from hub.ris import selectors as ris_selectors
 
-    from .models import OParlMeeting
-
-    meeting = OParlMeeting.objects.filter(pk=meeting_id).first()
+    meeting = ris_selectors.meeting_by_id(meeting_id)
     if not oeffentlich(meeting):
         return None
     punkte = oeffentliche_punkte(meeting.pk)
@@ -301,7 +300,8 @@ def kurzer_weg(request: HttpRequest) -> HttpResponseBase | None:
         return None
     # Für die Metriken (apps/common/metrics.py): gezählt unter dem Namen der Adresse wie auf dem regulären Weg
     request.resolver_match = match
-    return match.func(request, *match.args, **match.kwargs)
+    antwort: HttpResponseBase = match.func(request, *match.args, **match.kwargs)
+    return antwort
 
 
 class SitzungsStandMiddleware:
