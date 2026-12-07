@@ -3,8 +3,8 @@
 Rechte Spalte der Sitzung im neuen Rahmen (Issue #944): Angaben, Unterlagen (Tagesordnung als PDF, Termin als ICS,
 Beschlussauszüge, Beschlussnummern vergeben), Niederschrift, Sitzungsmappe (lädt per HTMX nach) und Anlagen. Eine
 Ebene: Abschnitte mit Überschrift (c-rahmen.abschnitt), keine Kästen. Kontext wie MeetingDetailView. Echtzeit
-(Issue #1821): Angaben und Niederschrift laden über die Seite nach (gremiensitzung.<sitzung>); die Sitzungsmappe lädt
-sich selbst nach und bleibt deshalb außen vor (sonst je Hinweis ein Abruf mehr).
+(Issue #1821): Angaben und Niederschrift laden über die Seite nach (gremiensitzung.<sitzung>); die Sitzungsmappe hat ein
+eigenes Thema und lädt nur ihren Teil (session/partials/meeting_package.html, sitzungsmappe.<sitzung>).
 {% endcomment %}
 <aside class="min-w-0 space-y-8" aria-label="Angaben und Unterlagen">
     <c-rahmen.abschnitt titel="Angaben" titel_id="angaben-titel" id="sitzung-angaben" data-echtzeit="gremiensitzung.{{ meeting.id }}" data-echtzeit-seite="1">

@@ -2,7 +2,8 @@
 {% comment %}
 Bisherige Startseite (ohne Schalter für das neue Erscheinungsbild). Echtzeit (Issue #1821): Sitzungen, Aufgaben und
 Dokumente laden über die Seite nach (fraktionssitzungen, aufgaben und dokumente der Organisation, ich.aufgaben,
-ich.dokumente).
+ich.dokumente), die Sitzungen aus dem Ratsinformationssystem mit den Tagesordnungen der Kommunen
+(echtzeit_kommunen: ris_sitzungen.<kommune>).
 {% endcomment %}
 
 {% block page_title %}Dashboard{% endblock %}
@@ -76,7 +77,7 @@ ich.dokumente).
     </p>
     {% endif %}
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6" id="start-uebersicht" data-echtzeit-seite="1"
-         data-echtzeit="fraktionssitzungen.{{ organization.pk }} aufgaben.{{ organization.pk }} dokumente.{{ organization.pk }} ich.aufgaben ich.dokumente">
+         data-echtzeit="fraktionssitzungen.{{ organization.pk }} aufgaben.{{ organization.pk }} dokumente.{{ organization.pk }} ich.aufgaben ich.dokumente{% if echtzeit_kommunen %} {{ echtzeit_kommunen }}{% endif %}">
 
         <div>
             <div class="flex items-baseline justify-between gap-2 mb-1">

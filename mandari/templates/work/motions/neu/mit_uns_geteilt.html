@@ -19,5 +19,8 @@
 {% endblock %}
 
 {% block work_content %}
+{# Echtzeit (Issue #1821): lädt über die Seite nach, wenn eine Freigabe, ein geteiltes Dokument oder eine Koalition sich ändert #}
+<div id="mit-uns-geteilt"{% if echtzeit_geteilt %} data-echtzeit="{{ echtzeit_geteilt }}" data-echtzeit-seite="1"{% endif %}>
 {% include "work/motions/partials/organisationen/_mit_uns_geteilt.html" %}
+</div>
 {% endblock %}

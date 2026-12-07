@@ -58,6 +58,8 @@ from django.db import DatabaseError, close_old_connections, connection, transact
 from django.db.models import Exists, Max, OuterRef
 from django.db.models.functions import Now
 
+from apps.common import echtzeit
+
 from . import leases, pruning
 from .metrics import DEAD, DELIVERED, DELIVERY_FAILURES
 from .models import Event, ParkedEvent, ParkedState, Subscription, SubscriptionState
@@ -495,7 +497,9 @@ def deliver_batch(spec: Subscriber, progress: Callable[[], None] | None = None) 
     ist von diesem Schritt nichts festgeschrieben. ``progress`` bekommt der Handler als
     ``Delivery.progress``: sein Lebenszeichen während eines langen Batches.
     """
-    return _wiederholen(spec, progress) + _fortlaufend(spec, progress)
+    # Echtzeit-Hinweise (Issue #1821) eines Laufs gebündelt: ein Hinweis je Thema statt je Ereignis
+    with echtzeit.gebuendelt():
+        return _wiederholen(spec, progress) + _fortlaufend(spec, progress)
 
 
 # --- Eingriffe (Betrieb und Admin-Seite ``apps.events.admin``) ------------------------------------

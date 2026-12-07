@@ -37,7 +37,7 @@ from django.db.models import F
 from django.utils import timezone
 from django.utils.text import slugify
 
-from apps.session import audit
+from apps.session import audit, echtzeit
 from apps.session.dateiverweis import InhaltsverweisDatei
 from apps.session.models import (
     SessionAgendaItem,
@@ -289,9 +289,11 @@ def claim(package_id: Any) -> Package | None:
     )
     if not claimed:
         return None
-    return Package.objects.select_related("meeting__tenant", "meeting__organization", "meeting__legislative_term").get(
-        pk=package_id
-    )
+    package = Package.objects.select_related(
+        "meeting__tenant", "meeting__organization", "meeting__legislative_term"
+    ).get(pk=package_id)
+    echtzeit.mappe_melden(package.meeting_id)
+    return package
 
 
 def process_requested(limit: int = 10, max_seconds: float | None = None) -> RunResult:
@@ -329,6 +331,7 @@ def build_package(package: Package) -> bool:
             error=f"Die Sitzungsmappe konnte nicht erstellt werden ({type(exc).__name__}).",
             finished_at=timezone.now(),
         )
+        echtzeit.mappe_melden(package.meeting_id)
         return False
 
 
@@ -376,6 +379,7 @@ def _build(package: Package) -> bool:
         for name in names:
             storage.delete(name)
         return False
+    echtzeit.mappe_melden(package.meeting_id)
     return True
 
 

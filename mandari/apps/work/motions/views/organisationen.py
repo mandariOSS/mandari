@@ -30,6 +30,7 @@ from django.views.generic import TemplateView, View
 
 from apps.common.feldverschluesselung import sortiert
 from apps.common.mixins import WorkViewMixin
+from apps.work import echtzeit
 from apps.work.befehle import ausfuehren
 from apps.work.rahmen import NeueVorlageMixin
 
@@ -323,6 +324,8 @@ class MitUnsGeteiltView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         gewuenscht = self.request.GET.get("reiter")
         reiter = gewuenscht if gewuenscht in ("ausgang", "koalitionen") and darf_verwalten else "eingang"
         context.update({"active_nav": "documents", "reiter": reiter, "darf_verwalten": darf_verwalten})
+        # Echtzeit (Issue #1821): Freigaben an die Organisation, ihre Parteien und persönliche Freigaben
+        context["echtzeit_geteilt"] = echtzeit.themen_mit_uns_geteilt(ansicht.membership)
         if reiter == "ausgang":
             context["ausgehende"] = dienst.ausgehende(ansicht.organization)
             return context

@@ -186,6 +186,6 @@ def test_startseite_traegt_ihre_themen(neu: Organization, make_member: Any, clie
 
     html = client_for(mitglied.user).get(reverse("work:dashboard", kwargs={"org_slug": neu.slug})).content.decode()
 
-    sitzungen = f'data-echtzeit="fraktionssitzungen.{neu.pk}" data-echtzeit-seite="1"'
+    sitzungen = f'data-echtzeit="fraktionssitzungen.{neu.pk} vorbereitung.{neu.pk}" data-echtzeit-seite="1"'
     assert html.count(sitzungen) == 2, "Kopf und nächste Sitzungen"
     assert 'id="start-fuer-sie-liste" data-echtzeit="ich.start ich.aufgaben ich.dokumente"' in html
