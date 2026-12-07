@@ -5,12 +5,14 @@
  *
  * Markup: ein Element mit `data-tagesordnung-reihenfolge="<URL>"` umschließt die Teile (`data-agenda-section`), deren
  * Zeilen `data-agenda-item="<id>"` tragen und ziehbar sind. Nach dem Ablegen geht die neue Reihenfolge aller Zeilen als
- * `order=<id>,<id>,…` an die URL (POST), danach lädt die Seite neu. Ohne Maus bleiben die Knöpfe „nach oben/unten“.
+ * `order=<id>,<id>,…` an die URL (POST), danach lädt die Seite neu; ohne Netz meldet ein Hinweis, dass nichts
+ * gespeichert ist. Ohne Maus bleiben die Knöpfe „nach oben/unten“.
  *
  * Echtzeit (Issue #1821): Während des Ziehens hält `data-echtzeit-halt` den Austausch der Tagesordnung an; nach einem
  * Austausch (`echtzeit:getauscht`) richtet sich die neue Tagesordnung ein. Jede Wurzel nur einmal (`data-sortieren`).
  */
 
+import { showToast } from './alpine/toast'
 import { csrfToken } from './csrf'
 import { GETAUSCHT } from './echtzeit'
 
@@ -25,17 +27,26 @@ function zeileVon(ziel: EventTarget | null): HTMLElement | null {
   return ziel instanceof Element ? (ziel.closest('[data-agenda-item]') as HTMLElement | null) : null
 }
 
-async function speichern(url: string, wurzel: ParentNode): Promise<void> {
+async function speichern(url: string, wurzel: HTMLElement): Promise<void> {
   const body = new URLSearchParams({ order: reihenfolge(wurzel).join(',') })
-  await fetch(url, {
-    method: 'POST',
-    headers: {
-      'X-CSRFToken': csrfToken(),
-      'X-Requested-With': 'XMLHttpRequest',
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: body.toString(),
-  })
+  try {
+    await fetch(url, {
+      method: 'POST',
+      headers: {
+        'X-CSRFToken': csrfToken(),
+        'X-Requested-With': 'XMLHttpRequest',
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: body.toString(),
+    })
+  } catch {
+    // Ohne Netz nicht neu laden (die Seite ginge verloren): Bescheid geben und die Tagesordnung wieder freigeben,
+    // damit sie weiter live bleibt
+    delete wurzel.dataset.speichert
+    delete wurzel.dataset.echtzeitHalt
+    showToast('Die neue Reihenfolge ist nicht gespeichert. Bitte prüfen Sie die Verbindung und laden Sie neu.', 'error')
+    return
+  }
   window.location.reload()
 }
 

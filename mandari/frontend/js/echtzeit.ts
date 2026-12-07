@@ -161,6 +161,15 @@ function perHtmx(form: Element): boolean {
   return ['hx-post', 'hx-put', 'hx-patch', 'hx-delete'].some((name) => form.hasAttribute(name))
 }
 
+/**
+ * Formular, dessen Eingaben der Bereich schützt: zum Speichern (POST, HTMX) oder eine Such- und Filterzeile mit
+ * ausdrücklichem `method="get"`. Formulare ohne Methode (Alpine mit `@submit.prevent`) zählen nicht: Nach einem
+ * abgebrochenen Dialog hielten sie den Bereich sonst bis zum Neuladen an.
+ */
+function zuMerken(form: HTMLFormElement): boolean {
+  return form.method === 'post' || perHtmx(form) || form.getAttribute('method')?.toLowerCase() === 'get'
+}
+
 /** Tauscht der Bereich Inhalt aus (sonst bekommt er nur das Ereignis)? */
 function tauschtAus(region: HTMLElement): boolean {
   return Boolean(region.dataset.echtzeitUrl || region.dataset.echtzeitSeite)
@@ -182,9 +191,17 @@ export function echtzeitVerbunden(): boolean {
   return document.documentElement.dataset.echtzeit === 'verbunden'
 }
 
+/** Verbunden und hat der Server das Thema angenommen? (Cockpit: Polling, solange nicht, etwa ohne Recht) */
+export function echtzeitAbonniert(thema: string, dokument: Document = document): boolean {
+  const wurzel = dokument.documentElement.dataset
+  return wurzel.echtzeit === 'verbunden' && (wurzel.echtzeitThemen ?? '').split(' ').includes(thema)
+}
+
 interface Nachricht {
   type?: string
   thema?: string
+  /** Vom Server angenommene Themen (`abonniert`) */
+  themen?: string[]
   /** Serverzeit in Millisekunden (`verbunden`) */
   zeit?: number
 }
@@ -282,10 +299,11 @@ export class Echtzeit {
     this.dokument.addEventListener('focusout', () => {
       if (this.schmutzig.size) window.setTimeout(() => this.planen(), 0)
     })
-    // Eingaben in Formulare zum Speichern merken: Der Bereich wartet, bis sie gespeichert sind
+    // Eingaben in Formulare zum Speichern und in Such- oder Filterzeilen merken: Der Bereich wartet, bis sie
+    // gespeichert oder abgeschickt sind (oder wieder dem Stand der Seite entsprechen)
     const merken = (event: Event) => {
       const form = event.isTrusted ? (event.target as Element | null)?.closest?.('form') : null
-      if (form && (form.method === 'post' || perHtmx(form))) form.setAttribute(GEAENDERT, '')
+      if (form && zuMerken(form)) form.setAttribute(GEAENDERT, '')
     }
     this.dokument.addEventListener('input', merken, true)
     this.dokument.addEventListener('change', merken, true)
@@ -371,6 +389,8 @@ export class Echtzeit {
         for (const region of this.regionen()) this.vormerken(region)
         this.planen(this.zufall() * NACHHOLEN_STREUUNG_MS)
       }
+    } else if (nachricht.type === 'abonniert' && Array.isArray(nachricht.themen)) {
+      this.dokument.documentElement.dataset.echtzeitThemen = nachricht.themen.join(' ')
     } else if (nachricht.type === 'geaendert' && typeof nachricht.thema === 'string') {
       for (const region of this.regionen(nachricht.thema)) this.vormerken(region)
       this.planen()
@@ -382,6 +402,7 @@ export class Echtzeit {
     this.socket = null
     this.verbunden = false
     delete this.dokument.documentElement.dataset.echtzeit
+    delete this.dokument.documentElement.dataset.echtzeitThemen
     if (this.auffrischTimer !== null) window.clearInterval(this.auffrischTimer)
     this.auffrischTimer = null
     if (this.themen.length) this.verpasst = true
@@ -414,6 +435,7 @@ export class Echtzeit {
     this.socket = null
     this.verbunden = false
     delete this.dokument.documentElement.dataset.echtzeit
+    delete this.dokument.documentElement.dataset.echtzeitThemen
     if (this.auffrischTimer !== null) window.clearInterval(this.auffrischTimer)
     this.auffrischTimer = null
     if (this.themen.length) this.verpasst = true

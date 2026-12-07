@@ -134,7 +134,8 @@ Ein Bereich trägt seine Themen und sagt, wie er sich auffrischt:
   - ein Dialog oder Popup darin offen ist (`<dialog open>`, `aria-haspopup` mit `aria-expanded="true"`; Aufklapper
     ohne Popup halten nicht an, ihr Zustand kommt vom Server oder liegt außerhalb),
   - ein `<details data-echtzeit-halt-offen>` darin aufgeklappt ist (etwa „Rückmeldung eintragen“),
-  - ein Formular darin ungespeicherte Eingaben hat (POST-Formulare und solche mit `hx-post`; nach dem Absenden,
+  - ein Formular darin ungespeicherte Eingaben hat (POST-Formulare, solche mit `hx-post` und Such- oder
+    Filterzeilen mit ausdrücklichem `method="get"`; nach dem Absenden,
     Zurücksetzen oder wenn die Eingaben wieder dem Stand der Seite entsprechen, gilt es als gespeichert),
   - er selbst, ein Vorfahr oder ein Element darin `data-echtzeit-halt` trägt (etwa beim Ziehen einer Karte).
 - Aufklapper mit Zustand in Alpine halten über eine Bindung an, die das Attribut nur setzt, solange sie offen sind:
@@ -192,8 +193,8 @@ Ein Bereich trägt seine Themen und sagt, wie er sich auffrischt:
 | Session: Ladung und Rückmeldungen | Kopfband, Versand, Versandprotokoll; Kopfband und Rückmeldungen | `gremiensitzung.<uuid>` |
 | Session: Vorlage | Kopfband, Inhalt (Beratungsfolge, Historie, Mitzeichnung, Anlagen, Fassungen) | `vorlage.<uuid>` |
 
-Das Sitzungscockpit in Session hat keinen eigenen Socket mehr. Ohne Verbindung fragt es alle paar Sekunden ab, aber nur,
-solange der Tab sichtbar ist.
+Das Sitzungscockpit in Session fragt alle paar Sekunden selbst ab, solange keine Verbindung besteht oder der Server sein
+Thema nicht angenommen hat (`echtzeitAbonniert`), aber nur, solange der Tab sichtbar ist.
 
 Quellen:
 
@@ -227,7 +228,8 @@ Quellen:
 - Start: „Neu in Ihren Gremien“, Sitzungen aus dem Ratsinformationssystem und ihr Vorbereitungsstand bleiben bis zum
   Neuladen. Die Spalte „Zweiter Faktor“ der Mitgliederliste ebenso.
 - Außerhalb einer Anfrage (Hintergrundaufträge) geht jeder Hinweis mit seinem Commit-Aufruf hinaus, nicht gebündelt je
-  Transaktion. Nur die Sitzungen in Session bündeln selbst; Massenanlagen (`bulk_create`) melden nichts.
+  Transaktion. Nur die Sitzungen in Session bündeln selbst; Massenanlagen (`bulk_create`) melden nichts. Wer viele
+  Dokumente auf einmal verschiebt, löst je Dokument einige Abfragen für die Hinweise aus.
 - Wird eine organisationsweite Aufgabe privat, bleibt ihre Karte auf offenen Boards Unbeteiligter stehen, bis sie neu
   laden: Das Board der Organisation bekommt nur Hinweise zu organisationsweiten Aufgaben.
 - `clear()` an einer Verknüpfung von der Gegenseite nennt die Betroffenen nicht und meldet nichts.

@@ -263,8 +263,17 @@ function zuruecksetzen() {
 }
 
 const require = createRequire(import.meta.url)
-const { Echtzeit, wartezeit, socketUrl, alleThemen, echtzeitKoepfe, installEchtzeit, istBeschaeftigt, weichtAb } =
-  require(ziel)
+const {
+  Echtzeit,
+  wartezeit,
+  socketUrl,
+  alleThemen,
+  echtzeitAbonniert,
+  echtzeitKoepfe,
+  installEchtzeit,
+  istBeschaeftigt,
+  weichtAb,
+} = require(ziel)
 
 /** Einfache Selektoren (`tag`, `[attr]`, `[attr="wert"]`, durch Komma getrennt) gegen ein Element aus `{tag, attribute}`. */
 function passt(element, selektor) {
@@ -432,6 +441,39 @@ await test('ungespeicherte Eingaben im Formular: warten, bis sie gespeichert ode
   await vorspulen(3000)
   assert.deepEqual(anwesenheitUndTagesordnung(abrufe), ['fs-anwesenheit', 'fs-tagesordnung'])
   assert.equal(form.geaendert, false, 'wieder frei')
+})
+
+await test('Eingaben merken: Speichern und ausdrückliche Such- oder Filterzeilen, keine Formulare ohne Methode', async () => {
+  const { dokument } = await verbundeneSeite()
+  const formular = (methode, attribute = {}) => ({
+    method: methode === 'post' ? 'post' : 'get',
+    gemerkt: false,
+    getAttribute: (name) => (name === 'method' ? methode : null),
+    hasAttribute: (name) => name in attribute,
+    setAttribute() {
+      this.gemerkt = true
+    },
+  })
+  const eingabe = (form) => dokument.ausloesen('input', { isTrusted: true, target: { closest: () => form } })
+  const speichern = formular('post')
+  const suche = formular('GET')
+  const htmx = formular(null, { 'hx-post': '/x/' })
+  const ohneMethode = formular(null)
+  for (const form of [speichern, suche, htmx, ohneMethode]) eingabe(form)
+  assert.deepEqual(
+    [speichern, suche, htmx, ohneMethode].map((form) => form.gemerkt),
+    [true, true, true, false],
+  )
+})
+
+await test('angenommene Themen: erst nach „abonniert“, ohne Abgelehntes, weg nach dem Trennen', async () => {
+  const { dokument, ws } = await verbundeneSeite()
+  assert.equal(echtzeitAbonniert(SITZUNG, dokument), false, 'vor der Antwort')
+  ws.melden({ type: 'abonniert', themen: [SITZUNG], abgelehnt: ['ich.benachrichtigungen'] })
+  assert.equal(echtzeitAbonniert(SITZUNG, dokument), true)
+  assert.equal(echtzeitAbonniert('ich.benachrichtigungen', dokument), false, 'abgelehnt')
+  ws.beenden(1006)
+  assert.equal(echtzeitAbonniert(SITZUNG, dokument), false, 'getrennt')
 })
 
 await test('weichtAb: Auswahlliste ohne selected beginnt mit der ersten Option', () => {

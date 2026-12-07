@@ -238,8 +238,7 @@ Ergebnis an dessen Postausgang; zugestellt wird im Hintergrund ([PROTOKOLLDIENST
   `gremiensitzung.<sitzung>` (`apps/session/echtzeit.py`). Abonnieren darf, wer die Sitzung sieht (wie die Seite:
   aktives Konto im aktiven Mandanten, Sichtrecht, nichtöffentliche Sitzungen nur mit dem NÖ-Recht). Nach jeder
   Änderung (nach dem Commit) geht nur der Hinweis „Thema geändert“ hinaus – nie Inhalt. Der Tab, der die Aktion
-  ausgelöst hat, bekommt ihn nicht (er hat die Antwort schon). Bis Dezember 2026 hatte das Cockpit einen eigenen
-  Socket (`ws/session/<mandant>/cockpit/<sitzung>/`); er ist entfallen.
+  ausgelöst hat, bekommt ihn nicht (er hat die Antwort schon).
   Auslöser sind die Modell-Signale von Sitzung, TOP, Anwesenheit, Störung und Niederschrift
   (`apps/session/signals.py`, `cockpit_service.notify_on_commit`): Änderungen über die Sitzungsseite, die
   Abstimmungserfassung oder den Admin erscheinen ebenso sofort wie Cockpit-Aktionen. Je Transaktion und

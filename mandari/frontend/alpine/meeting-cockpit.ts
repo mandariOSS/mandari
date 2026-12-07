@@ -9,7 +9,8 @@
  *   aus `frontend/js/echtzeit.ts`) – sie trägt bewusst keinen Inhalt, jede Ansicht holt ihren Stand mit den eigenen
  *   Rechten ab; dicht folgende Hinweise ergeben einen Abruf. Nach einem Wiederverbinden meldet `echtzeit.ts` jeden
  *   Bereich einmal, Änderungen zwischen Seitenaufbau und Verbindung der Server;
- * - ohne Verbindung alle zwei Sekunden (Polling-Rückfall), nur solange die Seite sichtbar ist;
+ * - ohne Verbindung oder solange der Server das Thema nicht angenommen hat alle zwei Sekunden (Polling-Rückfall),
+ *   nur solange die Seite sichtbar ist;
  * - nach einer abgewiesenen Aktion (`cockpit:nachladen` aus dem `HX-Trigger` der Antwort).
  *
  * Der Server antwortet mit 204, solange sich nichts geändert hat (`?v=` im Fragment).
@@ -23,7 +24,7 @@
  */
 
 import { defineComponent } from '../js/alpine/component'
-import { EREIGNIS, echtzeitVerbunden } from '../js/echtzeit'
+import { EREIGNIS, echtzeitAbonniert, themenVon } from '../js/echtzeit'
 
 /** Takt der Anzeige der Verbindung und, ohne Verbindung, des Polling-Rückfalls */
 export const POLL_MS = 2000
@@ -173,12 +174,14 @@ export const meetingCockpit = defineComponent(() => {
     },
 
     /**
-     * Alle zwei Sekunden: Anzeige der Verbindung nachführen; ohne Verbindung den Stand abfragen, solange die Seite
-     * sichtbar ist. Im Hintergrund schließt `echtzeit.ts` die Verbindung; zurück im Vordergrund meldet es jeden Bereich
-     * einmal, das Cockpit holt dann seinen Stand.
+     * Alle zwei Sekunden: Anzeige der Verbindung nachführen; ohne Verbindung oder ohne angenommenes Thema (vom Server
+     * abgelehnt, etwa nach entzogenem Recht) den Stand abfragen, solange die Seite sichtbar ist. Im Hintergrund schließt
+     * `echtzeit.ts` die Verbindung; zurück im Vordergrund meldet es jeden Bereich einmal, das Cockpit holt dann seinen
+     * Stand.
      */
     tick() {
-      if (echtzeitVerbunden()) {
+      const themen = themenVon(this.$el)
+      if (themen.length && themen.every((thema) => echtzeitAbonniert(thema))) {
         this.live = 'ws'
         return
       }
