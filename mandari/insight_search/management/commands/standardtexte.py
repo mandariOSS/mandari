@@ -2,7 +2,7 @@
 """
 Standardtexte je Kommune verwalten (Issue #1824, Regeln: ``mandari_dokumente.standardtexte``).
 
-    manage.py standardtexte lernen --kommune UUID [--hoechstens 5000] [--anteil 0.03] [--mindestens 30] [--trocken]
+    manage.py standardtexte lernen --kommune UUID [--hoechstens 5000] [--anteil 0.05] [--mindestens 30] [--trocken]
     manage.py standardtexte zeigen [--kommune UUID]
     manage.py standardtexte vergessen --kommune UUID
 
@@ -63,7 +63,12 @@ class Command(BaseCommand):
         lernen = unter.add_parser("lernen", help="Standardzeilen einer Kommune aus ihren Dokumenten lernen.")
         lernen.add_argument("--kommune", required=True, metavar="UUID")
         lernen.add_argument("--hoechstens", type=int, default=5000, help="Neueste Dokumente (Standard 5000, 0 = alle).")
-        lernen.add_argument("--anteil", type=float, default=regeln.MINDESTANTEIL, help="Mindestanteil (Standard 0.03).")
+        lernen.add_argument(
+            "--anteil",
+            type=float,
+            default=regeln.MINDESTANTEIL,
+            help=f"Mindestanteil (Standard {regeln.MINDESTANTEIL}).",
+        )
         lernen.add_argument("--mindestens", type=int, default=regeln.MINDESTENS, help="Mindestzahl (Standard 30).")
         lernen.add_argument("--trocken", action="store_true", help="Nur zeigen, nichts speichern.")
         zeigen = unter.add_parser("zeigen", help="Gelernte Zeilen (einer Kommune) oder je Kommune die Zahl.")

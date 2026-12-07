@@ -84,6 +84,18 @@ def test_lernen_mit_anteil_mindestzahl_und_geschuetzten_zeilen() -> None:
     assert regeln.lernen(texte[:20], mindestanteil=0.5, mindestens=30)[0] == []
 
 
+def test_zustaendige_aemter_bleiben_inhalt() -> None:
+    """Standard 5 %: Ein Amt in 3,1 % der Dokumente (Münster: „Tiefbauamt“) ist Inhalt, ein Formular in 6 % nicht."""
+    texte = [f"Eigener Text Nummer {_wort(n)}" for n in range(1000)]
+    for n in range(31):
+        texte[n] += "\nFederführung: Tiefbauamt"
+    for n in range(100, 160):
+        texte[n] += "\nAuskunft erteilt die Geschäftsstelle"
+
+    zeilen = {eintrag.zeile for eintrag in regeln.lernen(texte)[0]}
+    assert zeilen == {"auskunft erteilt die geschäftsstelle"}
+
+
 def test_entfernen_und_maskieren() -> None:
     standard = frozenset({"der oberbürgermeister", "demographie gleichstellung inklusion klimaschutz migration"})
     text = (

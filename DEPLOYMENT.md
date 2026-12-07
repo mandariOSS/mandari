@@ -1566,7 +1566,7 @@ Abschnitten der Vektorsuche und den Fundstellen der KI-Recherche aus dem Text, i
 (`mandari_dokumente.standardtexte`, Tabelle `suche_standardtext`). Ohne gelernte Zeilen bleibt alles wie bisher.
 
 ```bash
-# Erst ansehen, was gelernt würde (neueste 5000 Dokumente, Zeilen in ≥ 3 % und ≥ 30 Dokumenten)
+# Erst ansehen, was gelernt würde (neueste 5000 Dokumente, Zeilen in ≥ 5 % und ≥ 30 Dokumenten)
 docker compose run --rm web python manage.py standardtexte lernen --kommune <BODY-UUID> --trocken
 # Speichern, danach den Index der Kommune neu aufbauen
 docker compose run --rm web python manage.py standardtexte lernen --kommune <BODY-UUID>
