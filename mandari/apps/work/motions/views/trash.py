@@ -19,6 +19,7 @@ from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import antraege, ausfuehren
 from apps.work.rahmen import NeueVorlageMixin
 
+from .. import papierkorb
 from ..models import (
     Motion,
 )
@@ -82,6 +83,11 @@ class MotionTrashView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["trash_count"] = _visible_trash(self.membership).count()
         # Mehrfachauswahl (Issue #1820): Wiederherstellen und endgültig Löschen verlangen „Eigene Anträge bearbeiten“
         context["auswahl_erlaubt"] = self.membership.has_permission("motions.edit")
+        # Automatisch leeren (Issue #1820): je Dokument, wann es endgültig gelöscht wird
+        for motion in context["motions"]:
+            motion.loeschung_am = papierkorb.loeschung_am(motion, self.organization)
+        tage = self.organization.papierkorb_tage
+        context["papierkorb_frist"] = "3 Monaten" if tage == 90 else f"{tage} Tagen" if tage else ""
 
         return context
 

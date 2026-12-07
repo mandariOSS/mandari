@@ -97,6 +97,7 @@ ERWARTET = {
     "work.organization.transfer_ownership",
     "work.organization.update_mail_delivery",
     "work.organization.update_discoverability",
+    "work.organization.update_trash_retention",
     "work.organization.update_security",
     "work.public_api_access.regenerate_token",
     "work.public_api_access.update",

@@ -2254,6 +2254,30 @@ class MotionShare(Mandantenbezug, models.Model):
         super().save(*args, **kwargs)
 
 
+def _an_partei(membership: Any) -> models.Q:
+    """
+    Bedingung für Freigaben an die ganze Partei, die ``membership`` erreichen (Issue #1820): Ihre Organisation hat eine
+    bestätigte Partei, die Freigabe gilt dieser oder einer übergeordneten Partei, und die Eigentümerin gehört mit
+    bestätigter Partei ebenfalls zu deren Teilbaum. Wechselt eine der beiden die Partei (Bestätigung endet), wirkt
+    die Freigabe sofort nicht mehr.
+    """
+    from apps.tenants.models import partei_kette, partei_teilbaum, parteibaum
+
+    organisation = membership.organization
+    keine = models.Q(pk__in=[])
+    if not organisation.partei_bestaetigt:
+        return keine
+    baum = parteibaum()
+    bedingung = keine
+    for partei in partei_kette(organisation.party_group_id, baum):
+        bedingung |= models.Q(
+            partei_id=partei,
+            organization__party_group_id__in=partei_teilbaum(partei, baum),
+            organization__partei_bestaetigt_am__isnull=False,
+        )
+    return bedingung
+
+
 class OrganizationShareQuerySet(models.QuerySet["OrganizationShare"]):
     def active(self, now: datetime | None = None) -> "OrganizationShareQuerySet":
         """
@@ -2270,8 +2294,8 @@ class OrganizationShareQuerySet(models.QuerySet["OrganizationShare"]):
     def fuer(self, membership: Any) -> "OrganizationShareQuerySet":
         """
         Freigaben, die ``membership`` als Empfängerin erreichen (Issue #582): an ihre ganze Organisation, an sie
-        persönlich oder an eine Koalition, der ihre Organisation angehört (``KoalitionMitglied`` aktiv). Nie die eigenen
-        Freigaben der Organisation. Ob die Person überhaupt fremde Dokumente liest, prüft ``external_reader``.
+        persönlich, an eine Koalition, der ihre Organisation angehört (``KoalitionMitglied`` aktiv), oder an ihre ganze
+        Partei (``_an_partei``, Issue #1820). Nie die eigenen Freigaben der Organisation. Ob die Person überhaupt fremde Dokumente liest, prüft ``external_reader``.
         """
         org_id = membership.organization_id
         koalitionen = KoalitionMitglied.objects.filter(organization_id=org_id, status=KoalitionMitglied.AKTIV).values(
@@ -2290,7 +2314,7 @@ class OrganizationShareQuerySet(models.QuerySet["OrganizationShare"]):
             )
         )
         an_koalition = models.Q(koalition_id__in=koalitionen) & models.Q(eigentuemerin_dabei)
-        return self.filter(an_organisation | an_koalition).exclude(organization_id=org_id)
+        return self.filter(an_organisation | an_koalition | _an_partei(membership)).exclude(organization_id=org_id)
 
 
 class OrganizationShare(models.Model):
@@ -2309,6 +2333,10 @@ class OrganizationShare(models.Model):
       Dokumente der freigebenden Person, nie für private (wie Ordner-Freigaben an Gäste, ``Motion._folder_share_applies``).
     - Nie für „Nichtöffentliche Vorgänge“ und nie für Dokumente im Papierkorb.
     - Ablauf (``expires_at``) wirkt sofort in jeder Abfrage; Widerruf löscht die Zeile.
+    - Empfänger ist genau eines: eine Organisation (wahlweise nur eine Person dort), eine Koalition oder die ganze
+      Partei (``partei``, Issue #1820). An die Partei teilen nur Organisationen mit bestätigter Partei
+      (``Organization.partei_bestaetigt_am``, nur von der Plattform gesetzt), höchstens zum Kommentieren; erreicht
+      werden alle Organisationen mit bestätigter Partei in deren Teilbaum.
 
     Stufen: Lesen; Kommentieren (Kommentare und Änderungsvorschläge; verschlüsselt die Eigentümerin Kommentare
     Ende-zu-Ende, im Klartext und gekennzeichnet, ohne Einblick in ihre verschlüsselten Kommentare); Bearbeiten (Titel
@@ -2323,6 +2351,8 @@ class OrganizationShare(models.Model):
     ]
     #: Gültige Stufen (Reihenfolge wie ``Motion.ACCESS_RANK``)
     LEVELS = ("view", "comment", "edit")
+    #: Stufen einer Freigabe an die ganze Partei: nie Bearbeiten (Issue #1820)
+    PARTEI_STUFEN = ("view", "comment")
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     #: Eigentümerin des Dokuments bzw. Ordners (Mandant der Freigabe)
@@ -2375,6 +2405,15 @@ class OrganizationShare(models.Model):
         related_name="freigaben",
         verbose_name="Koalition",
     )
+    #: Freigabe an alle Organisationen dieser Partei und ihrer Unterparteien (Issue #1820), statt ``recipient``
+    partei = models.ForeignKey(
+        "tenants.PartyGroup",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="dokument_freigaben",
+        verbose_name="Partei",
+    )
     level = models.CharField(max_length=20, choices=LEVEL_CHOICES, default="view", verbose_name="Stufe")
     allow_download = models.BooleanField(
         default=True,
@@ -2411,11 +2450,17 @@ class OrganizationShare(models.Model):
                 condition=~models.Q(recipient=models.F("organization")),
                 name="organization_share_other_recipient",
             ),
-            # Genau eines: eine Organisation (wahlweise nur eine Person dort) oder eine Koalition
+            # Genau eines: eine Organisation (wahlweise nur eine Person dort), eine Koalition oder die ganze Partei
             models.CheckConstraint(
-                condition=models.Q(recipient__isnull=False, koalition__isnull=True)
-                | models.Q(recipient__isnull=True, koalition__isnull=False, person__isnull=True),
-                name="organization_share_recipient_xor_koalition",
+                condition=models.Q(recipient__isnull=False, koalition__isnull=True, partei__isnull=True)
+                | models.Q(recipient__isnull=True, koalition__isnull=False, partei__isnull=True, person__isnull=True)
+                | models.Q(recipient__isnull=True, koalition__isnull=True, partei__isnull=False, person__isnull=True),
+                name="organization_share_genau_ein_empfaenger",
+            ),
+            # An die ganze Partei nie zum Bearbeiten
+            models.CheckConstraint(
+                condition=models.Q(partei__isnull=True) | models.Q(level__in=["view", "comment"]),
+                name="organization_share_partei_ohne_bearbeiten",
             ),
             models.UniqueConstraint(
                 fields=["motion", "recipient"],
@@ -2447,19 +2492,31 @@ class OrganizationShare(models.Model):
                 condition=models.Q(folder__isnull=False, koalition__isnull=False),
                 name="uniq_organization_share_folder_koalition",
             ),
+            models.UniqueConstraint(
+                fields=["motion", "partei"],
+                condition=models.Q(motion__isnull=False, partei__isnull=False),
+                name="uniq_organization_share_motion_partei",
+            ),
+            models.UniqueConstraint(
+                fields=["folder", "partei"],
+                condition=models.Q(folder__isnull=False, partei__isnull=False),
+                name="uniq_organization_share_folder_partei",
+            ),
         ]
         indexes = [
             models.Index(fields=["recipient", "expires_at"], name="org_share_recipient_idx"),
         ]
 
     def __str__(self) -> str:
-        return f"Freigabe an {self.koalition_id or self.recipient_id}"
+        return f"Freigabe an {self.koalition_id or self.partei_id or self.recipient_id}"
 
     @property
     def empfaenger_name(self) -> str:
-        """Bezeichnung der Empfängerin für Listen und Prüfprotokoll: Organisation, Person oder Koalition."""
+        """Bezeichnung der Empfängerin für Listen und Prüfprotokoll: Organisation, Person, Koalition oder Partei."""
         if self.koalition_id:
             return f"Koalition „{self.koalition.name}“"
+        if self.partei_id:
+            return f"Ganze Partei „{self.partei.name}“"
         name = self.recipient.name if self.recipient_id else ""
         if self.person_id:
             return f"{self.person.user.get_display_name()} ({name})"
@@ -2468,8 +2525,12 @@ class OrganizationShare(models.Model):
     def empfangende_organisationen(self, *, nur_aktive: bool = False) -> list[Any]:
         """
         Organisationen, die diese Freigabe erreicht: die Empfängerin oder die Mitglieder der Koalition (beigetreten),
-        mit ``nur_aktive`` ohne gesperrte oder beendete Organisationen.
+        mit ``nur_aktive`` ohne gesperrte oder beendete Organisationen. Bei einer Freigabe an die ganze Partei keine:
+        Sie hat keine bestimmten Empfängerinnen, nur einen Kreis, der sich mit jeder Bestätigung ändert (kein Spiegel im
+        Prüfprotokoll, keine Mitteilung, ``organisationsfreigaben.spiegel``).
         """
+        if self.partei_id:
+            return []
         if not self.koalition_id:
             ziele = [self.recipient] if self.recipient_id else []
         else:
@@ -2529,7 +2590,21 @@ class OrganizationShare(models.Model):
             ).exists()
         ):
             raise ValueError("Mit einer Koalition teilt nur, wer ihr angehört.")
+        if self.partei_id and self._state.adding and not darf_an_partei(self.organization, self.partei_id):
+            raise ValueError("Mit einer Partei teilt nur eine Organisation, deren bestätigte Partei dazugehört.")
         super().save(*args, **kwargs)
+
+
+def darf_an_partei(organization: Any, partei_id: Any) -> bool:
+    """
+    Darf ``organization`` mit der Partei ``partei_id`` teilen (Issue #1820)? Nur mit bestätigter Partei
+    (``Organization.partei_bestaetigt``), und ``partei_id`` ist diese oder eine übergeordnete.
+    """
+    from apps.tenants.models import partei_kette, parteibaum
+
+    if not organization.partei_bestaetigt:
+        return False
+    return str(partei_id) in {str(p) for p in partei_kette(organization.party_group_id, parteibaum())}
 
 
 class Koalition(models.Model):

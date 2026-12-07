@@ -1,10 +1,12 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 {% comment %}
 Einstellungen › Dokumente › Übersicht im neuen Erscheinungsbild (Issue #951): Dokumenttypen, Vorlagen und Briefköpfe
 als Listen mit Linien (Zeilen aus work/motions/settings/neu/_*.html), Themen als Weg zur Themenliste. Links, Löschen
 mit Rückfrage und Rechte wie bisher (work/organization/documents.html); der Hinweiskasten wird der Satz im Kopfband.
 Seit Issue #1230 die einzige Übersicht: Die Dokumenteinstellungen (document_settings) leiten hierher weiter, ihr
-Abschnitt „Erscheinungsbild“ steht hier und verweist für Logo und Farben auf Organisation › Profil.
+Abschnitt „Erscheinungsbild“ steht hier und verweist für Logo und Farben auf Organisation › Profil. Seit Issue #1820
+die Frist des Papierkorbs (Formular nur mit organization.edit, sonst der Stand).
 Kontext: OrganizationDocumentsView.
 {% endcomment %}
 
@@ -60,6 +62,23 @@ Kontext: OrganizationDocumentsView.
                 <dd>{{ letterhead_status }}{% if primary_letterhead %} ({{ primary_letterhead.name }}){% endif %}</dd>
             </c-ui.angaben>
             <c-rahmen.satz>Logo und Farben gelten auch für Dokumente und stehen unter Organisation › Profil. <c-ui.textlink href="{% url 'work:organization' org_slug=organization.slug %}">Logo und Farben pflegen</c-ui.textlink></c-rahmen.satz>
+        </c-rahmen.abschnitt>
+
+        <c-rahmen.abschnitt titel="Papierkorb" titel_id="papierkorb-titel">
+            {% if darf_papierkorb %}
+            <form method="post" class="mt-3 flex flex-wrap items-end gap-3" data-testid="papierkorb-frist">
+                {% csrf_token %}
+                {% idempotenzschluessel %}
+                <input type="hidden" name="action" value="update_trash_retention">
+                <c-form.select name="days" id="papierkorb-tage" label="Gelöschte Dokumente endgültig löschen nach" dicht class="w-56">
+                    {% for wert, bezeichnung in papierkorb_wahl %}<option value="{{ wert }}"{% if wert == papierkorb_wert %} selected{% endif %}>{{ bezeichnung }}</option>{% endfor %}
+                </c-form.select>
+                <c-ui.button type="submit" variant="secondary" size="sm">Speichern</c-ui.button>
+            </form>
+            <c-rahmen.satz eng>Eine kürzere Frist gilt ab dem Speichern: Was schon im Papierkorb liegt, bekommt die volle Frist ab dann.</c-rahmen.satz>
+            {% else %}
+            <c-rahmen.satz data-testid="papierkorb-frist">{% if papierkorb_wert %}Gelöschte Dokumente werden nach {{ papierkorb_text }} endgültig gelöscht.{% else %}Gelöschte Dokumente bleiben im Papierkorb, bis jemand sie von Hand löscht.{% endif %}</c-rahmen.satz>
+            {% endif %}
         </c-rahmen.abschnitt>
 
         <c-rahmen.abschnitt titel="Themen" titel_id="themen-titel">

@@ -14,6 +14,7 @@ import hashlib
 import logging
 import re
 import time
+from typing import Any
 from urllib.parse import parse_qs
 
 from channels.db import database_sync_to_async
@@ -100,6 +101,23 @@ def ist_lesende_sync_nachricht(data_b64: str) -> bool:
         return False
     step = _read_var_uint(raw, pos)
     return step is not None and step[0] == SYNC_STEP1
+
+
+def _in_parteien(freigaben: Any) -> Any:
+    """
+    Bedingung über Mitgliedschaften: Organisationen mit bestätigter Partei im Teilbaum einer Partei, an die
+    ``freigaben`` gehen (Issue #1820). Nur Vorauswahl; ob eine Freigabe das Dokument erfasst, prüft die Regel.
+    """
+    from django.db.models import Q
+
+    from apps.tenants.models import partei_teilbaum, parteibaum
+
+    parteien = set(freigaben.filter(partei__isnull=False).values_list("partei_id", flat=True))
+    if not parteien:
+        return Q(pk__in=[])
+    baum = parteibaum()
+    zweige = set().union(*(partei_teilbaum(partei, baum) for partei in parteien))
+    return Q(organization__party_group_id__in=zweige, organization__partei_bestaetigt_am__isnull=False)
 
 
 class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
@@ -449,7 +467,9 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
         ).values("organization_id")
         kandidaten += list(
             aktive.exclude(organization_id=motion.organization_id).filter(
-                Q(organization_id__in=empfaenger.values("recipient_id")) | Q(organization_id__in=in_koalitionen),
+                Q(organization_id__in=empfaenger.values("recipient_id"))
+                | Q(organization_id__in=in_koalitionen)
+                | _in_parteien(empfaenger),
                 is_guest=False,
             )
         )

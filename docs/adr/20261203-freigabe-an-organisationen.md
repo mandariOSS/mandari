@@ -274,6 +274,30 @@ Teil 3 von #582. Beides bleibt eine Berechtigung beim Eigentümer (Abschnitt 1):
   still; und ein gleichzeitiger Beitritt änderte die Empfängerinnen einer Freigabe an eine Koalition zwischen dem
   Sperren der Köpfe und den Spiegeln.
 
+### 9. Die ganze Partei (Nachtrag 07.12.2026, Entscheidung Sven)
+
+Teil von #1820. Empfänger kann statt einer Organisation, einer Person dort oder einer Koalition die ganze Partei sein
+(`OrganizationShare.partei`, genau ein Empfänger per Check-Constraint). Es bleibt eine Berechtigung bei der
+Eigentümerin (Abschnitt 1) und dieselbe Regel (`OrganizationShare.objects.active().fuer(membership)`).
+
+- **Zugehörigkeit bestätigt nur der Betreiber:** Die Partei einer Organisation (`party_group`) kann aus dem Freitext
+  einer Buchung stammen. Für Freigaben zählt sie erst, wenn der Betreiber sie im Admin bestätigt
+  (`Organization.partei_bestaetigt_am`, Häkchen „Parteizugehörigkeit geprüft und bestätigt“). Die Organisation selbst
+  kann weder Partei noch Bestätigung ändern. Ändert sich `party_group` auf irgendeinem Weg (Admin, Shell,
+  Bereitstellung), endet die Bestätigung beim Speichern von selbst, außer derselbe Speichervorgang im Admin bestätigt
+  ausdrücklich neu; offene Editoren werden dann wie bei einem Entzug neu geprüft.
+- **Reichweite:** Geteilt wird an die eigene bestätigte Partei oder eine übergeordnete (`PartyGroup.parent`), etwa an
+  den Landesverband statt an den Kreisverband. Erreicht werden alle Organisationen, deren bestätigte Partei im
+  Teilbaum dieser Partei liegt. Auch die Eigentümerin muss mit bestätigter Partei im Teilbaum bleiben: Endet ihre
+  Bestätigung oder wechselt sie in einen anderen Zweig, wirkt die Freigabe sofort nicht mehr. Die Zeile bleibt
+  erhalten und wirkt erst nach einer erneuten Bestätigung im selben Teilbaum wieder.
+- **Grenzen gegen Massenwirkung:** Eine Parteifreigabe erreicht unter Umständen hunderte Organisationen. Deshalb
+  höchstens Kommentieren (Check-Constraint `organization_share_partei_ohne_bearbeiten`), Anlegen und Ändern nur durch
+  Mitglieder, die Freigaben verwalten (`organisationsfreigaben.verwaltet`), keine Mitteilungen, keine Spiegel in den
+  Prüfprotokollen der Empfängerinnen und kein Ablehnen durch sie. Sie sehen das Dokument unter „Mit uns geteilt“ mit
+  dem Vermerk „an die ganze Partei“. Das Prüfprotokoll der Eigentümerin hält Anlegen, Ändern und Entziehen fest. Je
+  Dokument bzw. Ordner gibt es höchstens eine Freigabe an dieselbe Partei.
+
 ## Folgen
 
 **Positiv:** Freigaben brauchen keine Schlüsselverwaltung, wirken sofort und lassen sich ohne Umschlüsseln entziehen.
@@ -283,5 +307,5 @@ Die Mandantentrennung der Daten bleibt: Alles von A liegt unter dem Schlüssel v
 ist Sache von #1697). B hat nach dem Entzug oder dem Ende von A nichts mehr; eine dauerhafte Fassung braucht die
 spätere Kopie.
 
-**Offen (eigene Schritte):** Parteigruppen, Kopie in die eigene Organisation, Zusammenführung mit `MotionShare` und
-`FolderGuestShare` (#583). Kommentieren und Bearbeiten: Abschnitt 7; Personen und Koalitionen: Abschnitt 8.
+**Offen (eigene Schritte):** Kopie in die eigene Organisation, Zusammenführung mit `MotionShare` und
+`FolderGuestShare` (#583). Kommentieren und Bearbeiten: Abschnitt 7; Personen und Koalitionen: Abschnitt 8; die ganze Partei: Abschnitt 9.

@@ -148,6 +148,26 @@ class PartyGroup(models.Model):
         return descendants
 
 
+def parteibaum() -> dict[Any, Any]:
+    """Je Partei die Kennung der übergeordneten (``None`` an der Wurzel); eine Abfrage, die Tabelle ist klein."""
+    return dict(PartyGroup.objects.values_list("pk", "parent_id"))
+
+
+def partei_kette(partei_id: Any, baum: dict[Any, Any]) -> list[Any]:
+    """Die Partei und alle übergeordneten, von unten nach oben (gegen Kreise im Baum geschützt)."""
+    kette: list[Any] = []
+    knoten = partei_id
+    while knoten is not None and knoten not in kette:
+        kette.append(knoten)
+        knoten = baum.get(knoten)
+    return kette
+
+
+def partei_teilbaum(partei_id: Any, baum: dict[Any, Any]) -> set[Any]:
+    """Die Partei und alle untergeordneten Parteien, in jeder Tiefe."""
+    return {kennung for kennung in baum if partei_id in partei_kette(kennung, baum)}
+
+
 class Organization(models.Model):
     """
     The actual tenant/workspace for a political organization.
@@ -182,6 +202,16 @@ class Organization(models.Model):
         related_name="organizations",
         verbose_name="Partei",
         help_text="Partei, der die Organisation angehört (Pflicht bei aktiven Organisationen)",
+    )
+
+    # Parteizugehörigkeit bestätigt (Issue #1820): Die Partei kann aus der Buchung stammen, die die Kundin selbst
+    # ausfüllt. Freigaben an die ganze Partei senden und empfangen deshalb nur Organisationen, deren Partei die
+    # Plattform geprüft hat (mandari-Admin). Ändert sich ``party_group``, endet die Bestätigung (``save``).
+    partei_bestaetigt_am = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Partei bestätigt am",
+        help_text="Gesetzt nur im mandari-Admin nach Prüfung; Voraussetzung für Freigaben an die ganze Partei.",
     )
 
     # Heimat-Kommune (FK, Pflicht bei aktiven Organisationen).
@@ -434,6 +464,25 @@ class Organization(models.Model):
         ),
     )
 
+    # Papierkorb (Issue #1820): Gelöschte Dokumente werden so viele Tage nach dem Löschen endgültig gelöscht; leer =
+    # nie. Neue Organisationen beginnen mit 30 Tagen, bestehende behalten „nie“ (Migration ohne Standardwert), bis
+    # ihre Verwaltung es ändert. ``papierkorb_frist_seit``: Seit diesem Zeitpunkt gilt eine kürzere Frist; vorher
+    # Gelöschtes bekommt die volle Frist ab dann (``apps.work.motions.papierkorb``).
+    PAPIERKORB_FRISTEN = [(30, "30 Tage"), (90, "3 Monate")]
+    papierkorb_tage = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        default=30,
+        choices=PAPIERKORB_FRISTEN,
+        verbose_name="Papierkorb automatisch leeren nach",
+        help_text="Leer: nie automatisch löschen.",
+    )
+    papierkorb_frist_seit = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Frist des Papierkorbs gilt seit",
+    )
+
     # === SELF-REGISTRATION ===
 
     registration_enabled = models.BooleanField(
@@ -573,8 +622,47 @@ class Organization(models.Model):
         if self._state.adding and not self.encryption_key:
             # Eigene Felder sind mit dem eigenen Schlüssel verschlüsselt (#1695): eine neue Organisation bringt ihn mit
             self.encryption_key = encrypt_key(generate_key())
+        self._bestaetigung_pruefen(kwargs)
         # Schlüsselspalten nie über ein allgemeines save() zurückschreiben (Schlüsselwechsel)
         super().save(*args, **exclude_key_fields_from_save(self, kwargs))
+
+    def _bestaetigung_pruefen(self, kwargs: dict[str, Any]) -> None:
+        """
+        Eine neue Partei ist nicht geprüft: Ändert sich ``party_group``, endet die Bestätigung (Issue #1820), gleich
+        über welchen Weg (Admin, Bereitstellung aus dem ERP). Nur eine im selben Schritt neu gesetzte Bestätigung (der
+        Haken im Admin) gilt für die neue Partei.
+        """
+        if self._state.adding or self.partei_bestaetigt_am is None:
+            return
+        felder = kwargs.get("update_fields")
+        if felder is not None and not {"party_group", "party_group_id"} & set(felder):
+            return
+        bisher = type(self).objects.filter(pk=self.pk).values_list("party_group_id", "partei_bestaetigt_am").first()
+        if bisher is not None and bisher[0] != self.party_group_id and bisher[1] == self.partei_bestaetigt_am:
+            self.partei_bestaetigt_am = None
+            # Für Work: Offene Bearbeitungen über Freigaben an die Partei prüfen ihren Zugriff neu
+            self._partei_bestaetigung_beendet = True
+            if felder is not None:
+                kwargs["update_fields"] = [*felder, "partei_bestaetigt_am"]
+
+    def papierkorb_frist_setzen(self, tage: int | None, jetzt: Any) -> bool:
+        """
+        Frist des Papierkorbs ändern (Issue #1820), ohne zu speichern; ``False``, wenn sie schon gilt. Wird sie kürzer
+        (oder von „nie“ zu einer Frist), gilt sie ab ``jetzt``: Was schon im Papierkorb liegt, bekommt die volle neue
+        Frist ab der Änderung, nichts verschwindet sofort (``papierkorb_frist_seit``).
+        """
+        bisher = self.papierkorb_tage
+        if tage == bisher:
+            return False
+        if tage is not None and (bisher is None or tage < bisher):
+            self.papierkorb_frist_seit = jetzt
+        self.papierkorb_tage = tage
+        return True
+
+    @property
+    def partei_bestaetigt(self) -> bool:
+        """Partei gesetzt und von der Plattform bestätigt (Freigaben an die ganze Partei, Issue #1820)."""
+        return bool(self.party_group_id and self.partei_bestaetigt_am)
 
     def clean(self) -> None:
         """

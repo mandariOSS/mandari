@@ -58,6 +58,23 @@ class PartyGroupAdmin(ModelAdmin):
 class OrganizationAdminForm(forms.ModelForm):
     """Custom form for Organization admin with owner selection."""
 
+    def _bestaetigung_uebernehmen(self, obj: Organization) -> None:
+        """
+        Haken „Parteizugehörigkeit bestätigt“ (Issue #1820) in ``partei_bestaetigt_am`` übernehmen. Wird die Partei im
+        selben Schritt geändert, bestätigt nur ein neu gesetzter Haken: Ein stehen gebliebener bestätigte sonst die neue
+        Partei ungeprüft (``Organization.save`` hebt die Bestätigung dann auf).
+        """
+        from django.utils import timezone
+
+        gewuenscht = bool(self.cleaned_data.get("partei_bestaetigt"))
+        partei_neu = "party_group" in self.changed_data
+        if gewuenscht and (obj.partei_bestaetigt_am is None or partei_neu):
+            if not partei_neu or "partei_bestaetigt" in self.changed_data:
+                obj.partei_bestaetigt_am = timezone.now()
+        elif not gewuenscht and obj.partei_bestaetigt_am is not None:
+            obj.partei_bestaetigt_am = None
+            obj._partei_bestaetigung_beendet = True  # type: ignore[attr-defined]
+
     ai_api_key = forms.CharField(
         required=False,
         widget=forms.PasswordInput(render_value=False, attrs={"autocomplete": "new-password"}),
@@ -68,6 +85,15 @@ class OrganizationAdminForm(forms.ModelForm):
         required=False,
         label="Eigenen KI API Key löschen",
         help_text="Entfernt den eigenen Key; danach gelten die KI-Einstellungen der Plattform.",
+    )
+    partei_bestaetigt = forms.BooleanField(
+        required=False,
+        label="Parteizugehörigkeit geprüft und bestätigt",
+        help_text=(
+            "Nur setzen, wenn geprüft ist, dass die Organisation zu dieser Partei gehört (die Partei aus einer Buchung "
+            "hat die Kundin selbst eingetragen). Erst dann sendet und empfängt sie Freigaben an die ganze Partei. "
+            "Ändert sich die Partei, endet die Bestätigung und muss neu gesetzt werden (Issue #1820)."
+        ),
     )
 
     class Meta:
@@ -88,6 +114,7 @@ class OrganizationAdminForm(forms.ModelForm):
             ].help_text = "Ein Key ist gesetzt. Für Rotation neuen Key eintragen, sonst leer lassen."
         if "ai_provider" in self.fields:
             self.fields["ai_provider"].choices = anbieter_auswahl_mit_freigabe(list(self.fields["ai_provider"].choices))
+        self.fields["partei_bestaetigt"].initial = bool(self.instance.pk and self.instance.partei_bestaetigt_am)
 
     #: Felder der eigenen KI-Konfiguration; geprüft wird nur, wenn sich eines davon ändert, damit andere
     #: Änderungen an der Organisation nicht an einer inzwischen gesperrten Adresse scheitern
@@ -106,6 +133,8 @@ class OrganizationAdminForm(forms.ModelForm):
             gespeichert=bool(self.instance.pk and self.instance.ai_api_key_encrypted),
             ohne_anbieter="Anbieter wählen oder eigenen Key löschen.",
         )
+        if cleaned_data.get("partei_bestaetigt") and not cleaned_data.get("party_group"):
+            self.add_error("partei_bestaetigt", "Ohne Partei gibt es nichts zu bestätigen.")
         if any(feld in self.changed_data for feld in self.KI_FELDER):
             pruefe_ki_endpunkt(
                 self,
@@ -123,6 +152,14 @@ class OrganizationAdminForm(forms.ModelForm):
             obj.set_ai_api_key(api_key)
         elif self.cleaned_data.get("ai_api_key_loeschen"):
             obj.set_ai_api_key("")
+        self._bestaetigung_uebernehmen(obj)
+        if "papierkorb_tage" in self.changed_data and obj.pk:
+            # Wie der Befehl in Work: Eine kürzere Frist gilt ab jetzt, nichts verschwindet sofort
+            from django.utils import timezone
+
+            neu = obj.papierkorb_tage
+            obj.papierkorb_tage = self.initial.get("papierkorb_tage")
+            obj.papierkorb_frist_setzen(neu, timezone.now())
         if commit:
             obj.save()
             self.save_m2m()
@@ -152,7 +189,7 @@ class OrganizationAdmin(ModelAdmin):
         "is_active",
         "created_at",
     ]
-    list_filter = ["is_active", "party_group", "body", "require_2fa", "work_new_design"]
+    list_filter = ["is_active", "party_group", "body", "require_2fa", "work_new_design", "partei_bestaetigt_am"]
     search_fields = ["name", "slug"]
     prepopulated_fields = {"slug": ["name"]}
     filter_horizontal = ["oparl_organizations", "bodies", "parties"]
@@ -165,6 +202,8 @@ class OrganizationAdmin(ModelAdmin):
         "provisioning_status_changed_at",
         "demo_loeschung_am",
         "demo_erinnert_stunden",
+        "partei_bestaetigt_am",
+        "papierkorb_frist_seit",
     ]
     autocomplete_fields = ["owner"]
 
@@ -189,7 +228,15 @@ class OrganizationAdmin(ModelAdmin):
         (
             "Zuordnung: Stadt/Kommune und Partei",
             {
-                "fields": ("body", "party_group", "bodies", "parties", "oparl_organizations"),
+                "fields": (
+                    "body",
+                    "party_group",
+                    "partei_bestaetigt",
+                    "partei_bestaetigt_am",
+                    "bodies",
+                    "parties",
+                    "oparl_organizations",
+                ),
                 "description": (
                     "Jede aktive Organisation gehört genau EINER Stadt/Kommune ('Stadt/Kommune') "
                     "und EINER Partei ('Partei') an — beide Felder sind Pflicht bei aktiven "
@@ -272,7 +319,19 @@ class OrganizationAdmin(ModelAdmin):
                 "classes": ("collapse",),
             },
         ),
-        ("Einstellungen", {"fields": ("settings", "require_2fa", "work_new_design", "is_active")}),
+        (
+            "Einstellungen",
+            {
+                "fields": (
+                    "settings",
+                    "require_2fa",
+                    "work_new_design",
+                    "papierkorb_tage",
+                    "papierkorb_frist_seit",
+                    "is_active",
+                )
+            },
+        ),
         (
             "System",
             {"fields": ("encryption_key", "created_at", "updated_at"), "classes": ("collapse",)},
