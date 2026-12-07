@@ -771,7 +771,12 @@ def test_aktion_benachrichtigt_offene_ansichten(monkeypatch: pytest.MonkeyPatch)
     _tun(s, "top_aufrufen", item=s.tops["1"].pk)
 
     thema = session_echtzeit.gremiensitzung(s.meeting.pk)
-    assert gesendet == [{(f"echtzeit.{thema}", thema)}], "ein Hinweis je Aktion, ohne Inhalt"
+    # Der Aufruf eröffnet die Sitzung: Ihr Stand ändert sich auch in der Liste der Sitzungen
+    liste = session_echtzeit.sitzungsliste(s.tenant.pk)
+    eintraege = [eintrag for satz in gesendet for eintrag in satz]
+    assert sorted(eintraege) == sorted([(f"echtzeit.{thema}", thema), (f"echtzeit.{liste}", liste)]), (
+        "je Thema ein Hinweis, ohne Inhalt"
+    )
 
 
 def test_abo_nur_mit_sichtrecht() -> None:
