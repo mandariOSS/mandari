@@ -424,8 +424,13 @@ def navigation(organization: Any, membership: Any, url_name: str) -> dict[str, A
         "mehr": mehr,
         "mehr_aktiv": mehr_aktiv,
         "reiter": reiter,
-        "reiter_label": next((b["label"] for b in bereiche if b["aktiv"]), ""),
-        "brotkrumen": brotkrumen(organization, hauptbereiche, bereich, reiter_key, seite, url_name),
+        # Name der Reiterleiste auch dann, wenn der Bereich selbst mangels Recht nicht in der Seitenleiste steht
+        "reiter_label": next((z.label for z in hauptbereiche if z.key == bereich), ""),
+        "brotkrumen": [
+            # Krumen auf Seiten ohne Recht bleiben als Text stehen (Issue #951)
+            k if k["aktuell"] or pfad_erlaubt(k["url"], membership, organization) else {**k, "url": ""}
+            for k in brotkrumen(organization, hauptbereiche, bereich, reiter_key, seite, url_name)
+        ],
         "ist_gast": ist_gast,
         "start_url": bereiche[0]["url"],
         "suche_url": suche_url,

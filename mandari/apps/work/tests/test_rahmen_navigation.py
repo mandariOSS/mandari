@@ -161,9 +161,7 @@ def test_uebersicht_der_tastaturkuerzel_passt_zum_rahmen(neu: Organization, make
         "Bereich der Seitenleiste öffnen",
     ]
     # Ziffern bis zur Zahl der Bereiche, die die Person öffnen darf (Bereiche ohne Recht fehlen, Issue #951)
-    anzahl = len(rahmen.navigation(neu, alles, "dashboard")["bereiche"])
-    assert 1 < anzahl < len(rahmen.BEREICHE)
-    assert re.findall(r"<kbd[^>]*>([^<]+)</kbd>", liste) == ["?", "/", "Strg K", "N", "1", str(anzahl)]
+    assert re.findall(r"<kbd[^>]*>([^<]+)</kbd>", liste) == ["?", "/", "Strg K", "N", "1", "3"]
     # Erreichbar auch ohne die Taste: Eintrag im Personenmenü; abschaltbar in der Übersicht (WCAG 2.1.4)
     assert 'aria-controls="kuerzel-dialog"' in _leiste(html) and 'x-model="kuerzelAn"' in html
 

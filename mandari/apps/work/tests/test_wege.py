@@ -133,22 +133,24 @@ def test_seite_ohne_recht_kein_knopf_mit_recht_knopf(org: Any, make_member: Any,
     assert 'data-gestaltung="neu"' not in bisher and ziel in bisher
 
 
-def test_knopf_mit_bestaetigtem_post(org: Any, make_member: Any) -> None:
-    """``c-ui.button`` prüft auch ``data-post`` (bestätigter POST, etwa „Wiederherstellen“ im Papierkorb)."""
-    from django.template.loader import render_to_string
+def test_knopf_mit_bestaetigtem_post(org: Any, make_member: Any, client_for: Any) -> None:
+    """``c-ui.button data-post`` (bestätigter POST): „Wiederherstellen“ im Papierkorb nur mit ``motions.edit``."""
+    from django.utils import timezone
+
+    from apps.work.motions.models import Motion
 
     lesen = make_member(org, ["motions.view"], email="lesen@example.org")
     bearbeiten = make_member(org, ["motions.view", "motions.edit"], email="bearbeiten@example.org")
-    ziel = _url("document_restore", org, motion_id="00000000-0000-0000-0000-000000000000")
-
-    def knopf(membership: Any) -> str:
-        anfrage = RequestFactory().get("/")
-        anfrage.membership, anfrage.organization = membership, org  # type: ignore[attr-defined]
-        kontext = {"request": anfrage, "work_gestaltung": "neu", "data_post": ziel, "slot": "Wiederherstellen"}
-        return render_to_string("cotton/ui/button.html", kontext)
-
-    assert "Wiederherstellen" not in knopf(lesen)
-    assert "Wiederherstellen" in knopf(bearbeiten)
+    seiten = {}
+    for mitglied in (lesen, bearbeiten):
+        motion = Motion.objects.create(
+            organization=org, author=mitglied, title="Alter Antrag", status="deleted", deleted_at=timezone.now()
+        )
+        seite = client_for(mitglied.user).get(_url("document_trash", org)).content.decode()
+        ziel = f'data-post="{_url("document_restore", org, motion_id=motion.id)}"'
+        seiten[mitglied.pk] = ("Alter Antrag" in seite, ziel in seite)
+    assert seiten[lesen.pk] == (True, False)
+    assert seiten[bearbeiten.pk] == (True, True)
 
 
 def test_navigation_nur_bereiche_mit_recht(org: Any, make_member: Any) -> None:
@@ -164,3 +166,8 @@ def test_navigation_nur_bereiche_mit_recht(org: Any, make_member: Any) -> None:
     assert "dokumente" not in {b["key"] for b in ohne["mehr"] + ohne["leiste_unten"]}
     assert "dokumente" in {b["key"] for b in mit["bereiche"]}
     assert ohne["start_url"] == mit["start_url"]
+    # Brotkrumen auf Seiten ohne Recht bleiben Text; die Reiterleiste behält ihren Namen
+    krume = next(k for k in navigation(org, aufgaben, "document_trash")["brotkrumen"] if k["label"] == "Dokumente")
+    assert krume["url"] == "" and navigation(org, aufgaben, "document_trash")["reiter_label"] == "Dokumente"
+    krume = next(k for k in navigation(org, dokumente, "document_trash")["brotkrumen"] if k["label"] == "Dokumente")
+    assert krume["url"] == _url("documents", org)

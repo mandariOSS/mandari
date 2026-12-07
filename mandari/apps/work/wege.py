@@ -13,7 +13,9 @@ Adresse, unbekannte View, Rechte erst am Objekt) bleibt er stehen.
 Das Ausblenden ist nur Oberfläche: Jede View und jeder Befehl prüft die Rechte weiter selbst. Wer das Recht hat, sieht
 alles wie bisher. Das bisherige Erscheinungsbild (``?ansicht=bisher``) bleibt unverändert: Die Prüfung greift nur in
 Seiten mit ``data-gestaltung="neu"`` (der Rahmen merkt sich den Block ``gestaltung`` als ``work_gestaltung``) und in
-Fragmenten, die eine neue Seite anfordert (``X-Work-Gestaltung: neu``).
+Fragmenten, die eine neue Seite anfordert (``X-Work-Gestaltung: neu``). Der neue Rahmen selbst (Seitenleiste, „Mehr“,
+Reiter, Brotkrumen) filtert über :func:`pfad_erlaubt`, wo immer er gezeichnet wird, also bei eingeschaltetem
+Schalter auch um Seiten mit bisherigem Inhalt.
 """
 
 from __future__ import annotations
