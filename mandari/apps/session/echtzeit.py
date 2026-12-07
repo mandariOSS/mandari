@@ -136,7 +136,8 @@ def _empfaenger_melden(empfaenger: Any) -> None:
 
     feld = SessionInvitationRecipient._meta.get_field("dispatch")
     if feld.is_cached(empfaenger):
-        meeting_id = feld.get_cached_value(empfaenger).meeting_id
+        versand: Any = feld.get_cached_value(empfaenger)
+        meeting_id = versand.meeting_id if versand is not None else None
     else:
         meeting_id = (
             SessionInvitationDispatch.objects.filter(pk=empfaenger.dispatch_id)
