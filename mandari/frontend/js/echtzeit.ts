@@ -88,18 +88,31 @@ export function wartezeit(versuch: number, zufall: number): number {
 }
 
 /**
- * Tippt jemand im Bereich, ist darin ein Dialog bzw. Menü offen oder hält eine Komponente den Austausch an
- * (`data-echtzeit-halt`, etwa während Drag & Drop)? Dann später austauschen.
+ * Tippt jemand im Bereich, geht jemand mit der Tastatur hindurch, ist darin ein Dialog bzw. Menü offen oder hält eine
+ * Komponente den Austausch an (`data-echtzeit-halt`, etwa während Drag & Drop)? Dann später austauschen.
+ *
+ * Mit der Tastatur heißt: Der Fokus liegt sichtbar (`:focus-visible`) auf einem Element im Bereich. Der Austausch nähme
+ * ihn sonst mit, und wer per Tastatur oder Screenreader unterwegs ist, stünde wieder am Anfang der Seite. Nach einem
+ * Mausklick ist der Fokus nicht sichtbar; dann tauscht der Bereich aus.
  *
  * Offen heißt: ein Popup (`aria-haspopup` mit `aria-expanded="true"`, also Menü, Liste oder Dialog), das der Austausch
  * schlösse. Aufklapper ohne Popup halten nicht an: Ihr Zustand kommt vom Server (der aufgeklappte TOP) oder liegt in
  * einer Komponente außerhalb (die Anwesenheit im Kopf). Wer einen Aufklapper schützen will, setzt `data-echtzeit-halt`.
  */
 export function istBeschaeftigt(region: Element, aktiv: Element | null): boolean {
-  if (aktiv && region.contains(aktiv) && aktiv.matches(EINGABEN)) return true
+  if (aktiv && region.contains(aktiv) && (aktiv.matches(EINGABEN) || perTastatur(aktiv))) return true
   if (region.closest(HALT) !== null) return true
   if (region.querySelector(OFFEN) !== null) return true
   return ungespeichert(region)
+}
+
+/** Fokus per Tastatur gesetzt? Ohne `:focus-visible` (sehr alte Browser) nein. */
+function perTastatur(el: Element): boolean {
+  try {
+    return el.matches(':focus-visible')
+  } catch {
+    return false
+  }
 }
 
 /**

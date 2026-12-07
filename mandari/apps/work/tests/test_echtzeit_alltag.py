@@ -13,6 +13,9 @@ Echtzeit im Alltag (Issue #1821, Stufe 2): Support-Tickets, Datenexporte und Auf
   Antworten (auch die per ``QuerySet.update`` und die von Gästen) melden ihre Seite.
 - Dokumente: ``dokument.<dokument>`` für alle mit Zugriff; Kommentare und Statuswechsel melden, Speichern beim Tippen
   nicht.
+- Dokumentenliste (Stufe 3): ``dokumente.<organisation>`` für Mitglieder mit ``motions.view`` bei Dokumenten, die alle
+  sehen können, bei Ordnern und beim Wechsel der Sichtbarkeit; Beteiligte persönlich (``ich.dokumente``), auch bei
+  privaten Dokumenten und wenn sie aus Mitarbeit oder Freigabe gelöst werden. Tippen meldet nichts.
 """
 
 from __future__ import annotations
@@ -28,7 +31,7 @@ from apps.common.echtzeit import hinweise, themen
 from apps.common.tests import factories
 from apps.tenants.models import Organization
 from apps.work import echtzeit
-from apps.work.motions.models import Motion, MotionComment
+from apps.work.motions.models import DocumentFolder, FolderGuestShare, Motion, MotionComment, MotionShare
 from apps.work.organization.models import DataExport
 from apps.work.support.models import SupportTicket, SupportTicketMessage
 from apps.work.tasks.models import Task, TaskComment, TaskShare
@@ -388,9 +391,13 @@ def test_dokument_meldet_kommentare_und_status_aber_nicht_das_tippen(
     with django_capture_on_commit_callbacks(execute=True):
         cast(Any, motion).set_content_encrypted("<p>Getippt</p>")
         motion.save(update_fields=["content_encrypted", "updated_at"])
-        motion.save()
     assert gesendet == [], "Speichern beim Tippen meldet nichts"
 
+    with django_capture_on_commit_callbacks(execute=True):
+        motion.save()
+    assert not thema & _gruppen(gesendet), "Speichern ohne Statuswechsel meldet nur der Liste"
+
+    gesendet.clear()
     with django_capture_on_commit_callbacks(execute=True):
         MotionComment.objects.create(motion=motion, author=dokument_org["autorin"], content="Bitte kürzen")
     assert _gruppen(gesendet) == thema
@@ -398,7 +405,7 @@ def test_dokument_meldet_kommentare_und_status_aber_nicht_das_tippen(
     gesendet.clear()
     with django_capture_on_commit_callbacks(execute=True):
         motion.transition_to(motion.VALID_TRANSITIONS[motion.status][0])
-    assert _gruppen(gesendet) == thema
+    assert thema <= _gruppen(gesendet)
 
 
 def test_editor_traegt_das_thema(neu: Organization, dokument_org: dict[str, Any], client_for: Any) -> None:
@@ -409,3 +416,169 @@ def test_editor_traegt_das_thema(neu: Organization, dokument_org: dict[str, Any]
 
     assert f'data-echtzeit="dokument.{motion.pk}"' in html
     assert '@echtzeit="dokumentGeaendert"' in html
+
+
+# ---- Dokumentenliste -------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def ablage(neu: Organization, make_member: Any, dokument_org: dict[str, Any]) -> dict[str, Any]:
+    kollege = make_member(neu, DOKUMENTRECHTE, email="kollege-liste@example.org")
+    mitarbeit = make_member(neu, DOKUMENTRECHTE, email="mitarbeit@example.org")
+    return {**dokument_org, "kollege": kollege, "mitarbeit": mitarbeit}
+
+
+def test_dokumentenliste_abo_fuer_mitglieder_mit_dokumentenrecht(neu: Organization, ablage: dict[str, Any]) -> None:
+    thema = echtzeit.dokumente(neu.pk)
+    ohne = cast(Any, factories).MembershipFactory(organization=neu)
+    gast = cast(Any, factories).MembershipFactory(organization=neu, is_guest=True)
+    andere = cast(Any, factories).OrganizationFactory(name="Andere", slug="andere")
+
+    assert themen.erlaubte(ablage["kollege"].user, [thema]) == {thema}
+    assert themen.erlaubte(ohne.user, [thema]) == set()
+    assert themen.erlaubte(gast.user, [thema]) == set(), "Gäste sehen nur Freigegebenes: nur ich.dokumente"
+    assert themen.erlaubte(ablage["kollege"].user, [echtzeit.dokumente(andere.pk)]) == set()
+    assert themen.erlaubte(gast.user, ["ich.dokumente"]) == {"ich.dokumente"}
+
+
+def test_dokumentenliste_organisationsweit_an_alle_und_beteiligte(
+    django_capture_on_commit_callbacks: Any, gesendet: Gesendet, neu: Organization, ablage: dict[str, Any]
+) -> None:
+    motion = ablage["motion"]
+    motion.responsible = ablage["kollege"]
+    with django_capture_on_commit_callbacks(execute=True):
+        motion.save(update_fields=["responsible", "updated_at"])
+
+    assert _gruppen(gesendet) == {
+        _gruppe(echtzeit.dokumente(neu.pk)),
+        _ich("dokumente", ablage["autorin"].user),
+        _ich("dokumente", ablage["kollege"].user),
+    }
+
+
+def test_dokumentenliste_tippen_meldet_nichts(
+    django_capture_on_commit_callbacks: Any, gesendet: Gesendet, ablage: dict[str, Any]
+) -> None:
+    motion = ablage["motion"]
+    with django_capture_on_commit_callbacks(execute=True):
+        cast(Any, motion).set_content_encrypted("<p>Getippt</p>")
+        motion.set_yjs_state(b"stand")
+        motion.save(update_fields=["content_encrypted", *Motion.YJS_FIELDS, "updated_at"])
+
+    assert gesendet == []
+
+
+def test_privates_dokument_nur_an_beteiligte(
+    django_capture_on_commit_callbacks: Any,
+    gesendet: Gesendet,
+    neu: Organization,
+    make_member: Any,
+    ablage: dict[str, Any],
+) -> None:
+    motion = Motion.objects.create(
+        organization=neu, author=ablage["autorin"], title="Notizen zur Haushaltsrede", visibility="shared"
+    )
+    motion.contributors.add(ablage["mitarbeit"])
+    freigegeben = make_member(neu, DOKUMENTRECHTE, email="freigegeben@example.org")
+    MotionShare.objects.create(
+        motion=motion, scope="user", user=freigegeben.user, level="view", created_by=ablage["autorin"].user
+    )
+
+    with django_capture_on_commit_callbacks(execute=True):
+        motion.save(update_fields=["title", "updated_at"])
+
+    assert _gruppen(gesendet) == {
+        _ich("dokumente", ablage["autorin"].user),
+        _ich("dokumente", ablage["mitarbeit"].user),
+        _ich("dokumente", freigegeben.user),
+    }, "kein Hinweis an die Liste der Organisation"
+
+
+def test_wechsel_der_sichtbarkeit_meldet_die_organisation(
+    django_capture_on_commit_callbacks: Any, gesendet: Gesendet, neu: Organization, ablage: dict[str, Any]
+) -> None:
+    motion = ablage["motion"]
+    motion.visibility = "private"
+    with django_capture_on_commit_callbacks(execute=True):
+        motion.save(update_fields=["visibility", "updated_at"])
+
+    assert _gruppe(echtzeit.dokumente(neu.pk)) in _gruppen(gesendet), "die übrigen Listen nehmen es heraus"
+
+
+def test_geloeste_mitarbeit_und_entzogene_freigabe_erfahren_es(
+    django_capture_on_commit_callbacks: Any, gesendet: Gesendet, neu: Organization, ablage: dict[str, Any]
+) -> None:
+    motion = Motion.objects.create(organization=neu, author=ablage["autorin"], title="Entwurf", visibility="shared")
+    mitarbeit = ablage["mitarbeit"]
+    with django_capture_on_commit_callbacks(execute=True):
+        motion.contributors.add(mitarbeit)
+    assert _ich("dokumente", mitarbeit.user) in _gruppen(gesendet)
+
+    gesendet.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        motion.contributors.remove(mitarbeit)
+    assert _ich("dokumente", mitarbeit.user) in _gruppen(gesendet)
+
+    freigabe = MotionShare.objects.create(
+        motion=motion, scope="user", user=ablage["kollege"].user, level="view", created_by=ablage["autorin"].user
+    )
+    gesendet.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        freigabe.delete()
+    assert _ich("dokumente", ablage["kollege"].user) in _gruppen(gesendet)
+
+
+def test_ordner_nichtoeffentliches_und_gastfreigaben(
+    django_capture_on_commit_callbacks: Any, gesendet: Gesendet, neu: Organization, ablage: dict[str, Any]
+) -> None:
+    liste = _gruppe(echtzeit.dokumente(neu.pk))
+    with django_capture_on_commit_callbacks(execute=True):
+        ordner = DocumentFolder.objects.create(organization=neu, name="Haushalt")
+    assert _gruppen(gesendet) == {liste}
+
+    # Private Dokumente in „Nichtöffentliche Vorgänge“ sehen alle Vereidigten: auch ein Unterordner meldet der Liste
+    geschuetzt = DocumentFolder.objects.create(organization=neu, name="Nichtöffentlich", sworn_in_only=True)
+    darin = DocumentFolder.objects.create(organization=neu, name="Personal", parent=geschuetzt)
+    gesendet.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        Motion.objects.create(
+            organization=neu, author=ablage["autorin"], title="Personalsache", visibility="private", folder=darin
+        )
+    assert liste in _gruppen(gesendet)
+
+    gast = cast(Any, factories).MembershipFactory(organization=neu, is_guest=True)
+    gesendet.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        FolderGuestShare.objects.create(folder=ordner, user=gast.user, level="view", created_by=ablage["autorin"].user)
+    assert _gruppen(gesendet) == {_ich("dokumente", gast.user)}
+
+    # Gäste mit Freigabe des Ordners erfahren von nicht privaten Dokumenten darin, nie von privaten
+    gesendet.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        Motion.objects.create(
+            organization=neu, author=ablage["autorin"], title="Für den Ortsverband", visibility="shared", folder=ordner
+        )
+        Motion.objects.create(
+            organization=neu, author=ablage["autorin"], title="Nur für mich", visibility="private", folder=ordner
+        )
+    assert _ich("dokumente", gast.user) in _gruppen(gesendet)
+    gesendet.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        Motion.objects.create(
+            organization=neu, author=ablage["autorin"], title="Noch einmal privat", visibility="private", folder=ordner
+        )
+    assert _ich("dokumente", gast.user) not in _gruppen(gesendet)
+
+
+def test_liste_traegt_ihre_themen(neu: Organization, ablage: dict[str, Any], client_for: Any) -> None:
+    url = reverse("work:documents", kwargs={"org_slug": neu.slug})
+
+    html = client_for(ablage["autorin"].user).get(url).content.decode()
+
+    themen_der_liste = f'data-echtzeit="dokumente.{neu.pk} ich.dokumente" data-echtzeit-seite="1"'
+    assert html.count(themen_der_liste) == 2, "Kopfband und Ablage"
+    assert 'id="dokumente-kopf"' in html and 'id="dokumente-ablage"' in html
+    assert ':data-echtzeit-halt="echtzeitHalt"' in html
+    # Die Konfiguration liegt in der Ablage: Nach dem Austausch liest documentManager die neue
+    ablage_beginn = html.index('id="dokumente-ablage"')
+    assert html.index('id="document-manager-config"') > ablage_beginn

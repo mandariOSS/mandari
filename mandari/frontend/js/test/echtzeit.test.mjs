@@ -476,6 +476,25 @@ await test('Antwort kommt, während jemand zu tippen begonnen hat: nicht austaus
   assert.deepEqual(anwesenheitUndTagesordnung(abrufe), ['fs-anwesenheit'])
 })
 
+await test('Fokus per Tastatur hält den Bereich an, Fokus nach einem Mausklick nicht', () => {
+  const bereich = { ...mitKindern(), contains: () => true }
+  const knopf = (sichtbar) => ({
+    matches: (selektor) => {
+      if (selektor === ':focus-visible') return sichtbar
+      return false
+    },
+  })
+  assert.equal(istBeschaeftigt(bereich, knopf(true)), true, 'per Tastatur')
+  assert.equal(istBeschaeftigt(bereich, knopf(false)), false, 'nach einem Mausklick')
+  const ohneSelektor = {
+    matches: (selektor) => {
+      if (selektor === ':focus-visible') throw new SyntaxError('unbekannter Selektor')
+      return false
+    },
+  }
+  assert.equal(istBeschaeftigt(bereich, ohneSelektor), false, 'alter Browser ohne :focus-visible')
+})
+
 await test('offen sind nur Popups, Dialoge und Halt; Aufklapper und Links vom Server nicht', () => {
   const offen = (tag, attribute) => istBeschaeftigt(mitKindern({ tag, attribute }), null)
 

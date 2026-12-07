@@ -25,6 +25,11 @@ Themen
     ``dokument.<dokument>``: Kommentare, Freigaben und Status eines offenen Dokuments, für alle mit Zugriff
     (``Motion.access_level``: eigene Organisation, persönliche Freigaben, Gäste, Freigaben an Organisationen). Der Text
     läuft über die Live-Kollaboration und meldet nichts.
+    ``dokumente.<organisation>``: Dokumentenliste und Ordner, für Mitglieder mit ``motions.view``. Gemeldet werden
+    Ordner und Dokumente, die alle Mitglieder sehen können (organisationsweit, ohne Autor:in, in „Nichtöffentliche
+    Vorgänge“), und der Wechsel der Sichtbarkeit; der Hinweis nennt kein Dokument.
+    ``ich.dokumente``: Dokumente, an denen die Person beteiligt ist (Autor:in, Federführung, Mitarbeit, persönliche
+    Freigabe, als Gast über die Freigabe eines Ordners), auch private.
 
 Quellen
     Speichern und Löschen von Sitzung, Teilnahme, TOP, Beschluss und Protokolleintrag melden die Sitzung, die Sitzung
@@ -49,6 +54,11 @@ Quellen
     Kommentare und Freigabeanfragen melden ihr Dokument, das Dokument selbst nur einen Statuswechsel
     (``Motion.transition_to`` speichert ``status``): Beim Tippen speichert es ständig, und jedes Speichern ließe alle
     offenen Editoren die ganze Seite holen.
+
+    Für die Dokumentenliste meldet jedes Speichern eines Dokuments außer dem Tippen (Text und Stand der
+    Live-Zusammenarbeit, ``TIPPFELDER``), dazu Themen, Mitarbeit, Checkliste, Freigabeanfragen, persönliche Freigaben,
+    Ordner und deren Freigaben an Gäste. Ein Ordner, der gelöscht wird, hängt seine Dokumente per ``QuerySet.update``
+    um; das meldet der Ordner selbst.
 """
 
 from __future__ import annotations
@@ -69,6 +79,11 @@ AUFGABE: Final = "aufgabe"
 TERMIN: Final = "termin"
 TERMINUMFRAGE: Final = "terminumfrage"
 DOKUMENT: Final = "dokument"
+DOKUMENTE: Final = "dokumente"
+
+#: Felder, die der Dokument-Editor beim Tippen speichert (Text, Stand der Live-Zusammenarbeit): Ändert ein Speichern nur
+#: sie, meldet es der Dokumentenliste nichts. Sonst holten alle offenen Listen der Organisation alle paar Sekunden neu.
+TIPPFELDER: Final = ("content_encrypted", "yjs_document_encrypted", "yjs_document_legacy", "updated_at")
 
 #: Themen angemeldet (``register``, nur mit aktivem Work)? Sonst melden die Hilfen nichts.
 _angemeldet = False
@@ -112,6 +127,11 @@ def terminumfrage(umfrage_id: Any) -> str:
 def dokument(motion_id: Any) -> str:
     """Thema eines offenen Dokuments (Kommentare, Freigaben, Status)."""
     return echtzeit.thema(DOKUMENT, motion_id)
+
+
+def dokumente(organization_id: Any) -> str:
+    """Thema der Dokumentenliste einer Organisation."""
+    return echtzeit.thema(DOKUMENTE, organization_id)
 
 
 def _mitgliedschaften(konto: Any) -> dict[Any, Any]:
@@ -302,6 +322,67 @@ def _dokument_pruefen(konto: Any, kennungen: list[uuid.UUID]) -> Iterable[uuid.U
     return erlaubt
 
 
+def _ordnerkette(folder_id: Any) -> tuple[list[Any], bool]:
+    """
+    Ordner und seine übergeordneten Ordner (eine Abfrage) und ob einer davon „Nichtöffentliche Vorgänge“ ist.
+    """
+    from .motions.models import DocumentFolder
+
+    felder: list[str] = []
+    pfad = ""
+    for _ in range(DocumentFolder.MAX_DEPTH):
+        felder += [f"{pfad}id", f"{pfad}sworn_in_only"]
+        pfad = f"{pfad}parent__"
+    zeile = DocumentFolder.objects.filter(pk=folder_id).values_list(*felder).first()
+    if zeile is None:
+        return [], False
+    kette = [zeile[i] for i in range(0, len(zeile), 2) if zeile[i] is not None]
+    return kette, any(zeile[i] for i in range(1, len(zeile), 2))
+
+
+def dokumentenliste_melden(motion: Any) -> None:
+    """
+    Änderung an einem Dokument den Dokumentenlisten melden: der Liste der Organisation, wenn alle Mitglieder es sehen
+    können (organisationsweit, ohne Autor:in, in „Nichtöffentliche Vorgänge“), und den Beteiligten persönlich
+    (Autor:in, Federführung, Mitarbeit, persönliche Freigaben und, außer bei privaten Dokumenten, Gäste mit Freigabe des
+    Ordners). Entwürfe anderer sieht nicht jedes Mitglied; der Hinweis nennt kein Dokument, die Liste lädt mit den
+    eigenen Rechten.
+    """
+    from .motions.models import FolderGuestShare, Motion, MotionShare
+
+    kette, nichtoeffentlich = _ordnerkette(motion.folder_id) if motion.folder_id else ([], False)
+    if motion.visibility == "organization" or motion.author_id is None or nichtoeffentlich:
+        echtzeit.melden(dokumente(motion.organization_id))
+    beteiligte = {motion.author_id, motion.responsible_id}
+    beteiligte |= set(
+        Motion.contributors.through.objects.filter(motion_id=motion.pk).values_list("membership_id", flat=True)
+    )
+    konten = set(_konten(beteiligte))
+    konten |= set(MotionShare.objects.filter(motion_id=motion.pk, scope="user").values_list("user_id", flat=True))
+    if kette and motion.visibility != "private":
+        konten |= set(FolderGuestShare.objects.filter(folder_id__in=kette).values_list("user_id", flat=True))
+    echtzeit.melden_ich({konto for konto in konten if konto}, DOKUMENTE)
+
+
+def _dokumentenliste_der(motion_id: Any) -> None:
+    from .motions.models import Motion
+
+    motion = (
+        Motion.objects.filter(pk=motion_id)
+        .only("pk", "organization_id", "folder_id", "visibility", "author_id", "responsible_id")
+        .first()
+    )
+    if motion is not None:
+        dokumentenliste_melden(motion)
+
+
+def _dokumentfreigabe_melden(freigabe: Any) -> None:
+    _dokumentenliste_der(freigabe.motion_id)
+    # Wem die Freigabe entzogen wurde, ist danach nicht mehr beteiligt: eigens melden
+    if freigabe.user_id:
+        echtzeit.melden_ich([freigabe.user_id], DOKUMENTE)
+
+
 def termin_melden(termin_id: Any) -> None:
     """Änderung ohne Signal (``QuerySet.update``) an einem Termin melden."""
     if _angemeldet:
@@ -332,7 +413,15 @@ def register() -> None:
         FactionMeeting,
         FactionProtocolEntry,
     )
-    from .motions.models import Motion, MotionApproval, MotionComment
+    from .motions.models import (
+        DocumentFolder,
+        FolderGuestShare,
+        Motion,
+        MotionApproval,
+        MotionChecklistItem,
+        MotionComment,
+        MotionShare,
+    )
     from .organization.models import DataExport
     from .support.models import SupportTicket, SupportTicketAttachment, SupportTicketMessage
     from .tasks.models import Task, TaskActivity, TaskAttachment, TaskChecklistItem, TaskComment, TaskShare
@@ -355,9 +444,11 @@ def register() -> None:
     echtzeit.registrieren(TERMIN, _termin_pruefen)
     echtzeit.registrieren(TERMINUMFRAGE, _terminumfrage_pruefen)
     echtzeit.registrieren(DOKUMENT, _dokument_pruefen)
+    echtzeit.registrieren(DOKUMENTE, _organisationen_mit("motions.view"))
     echtzeit.ich_bereich(BENACHRICHTIGUNGEN)
     echtzeit.ich_bereich(DATENEXPORT)
     echtzeit.ich_bereich(AUFGABEN)
+    echtzeit.ich_bereich(DOKUMENTE)
 
     echtzeit.quelle(
         FactionMeeting, lambda sitzung: [*_sitzung(sitzung.pk), fraktionssitzungen(sitzung.organization_id)]
@@ -402,5 +493,25 @@ def register() -> None:
     echtzeit.quelle(Motion, lambda motion: [dokument(motion.pk)], nur=["status"])
     echtzeit.quelle(MotionComment, lambda kommentar: [dokument(kommentar.motion_id)])
     echtzeit.quelle(MotionApproval, lambda freigabe: [dokument(freigabe.motion_id)])
+
+    # Dokumentenliste: jedes Speichern außer dem Tippen im Editor
+    echtzeit.beobachten(Motion, dokumentenliste_melden, ignorieren=TIPPFELDER, kennung="liste")
+    # Wird ein organisationsweites Dokument privat oder geteilt, erfahren es die Listen der übrigen Mitglieder nur hier
+    echtzeit.beobachten(
+        Motion, lambda motion: echtzeit.melden(dokumente(motion.organization_id)), nur=["visibility"], kennung="sicht"
+    )
+    echtzeit.verknuepfung(Motion, "topics", dokumentenliste_melden)
+    # Wer aus der Mitarbeit gelöst wird, sieht ein privates Dokument danach nicht mehr: eigens melden
+    echtzeit.verknuepfung(
+        Motion,
+        "contributors",
+        dokumentenliste_melden,
+        verknuepfte=lambda mitgliedschaften: echtzeit.melden_ich(_konten(mitgliedschaften), DOKUMENTE),
+    )
+    for dokumentteil in (MotionChecklistItem, MotionApproval):
+        echtzeit.beobachten(dokumentteil, lambda teil: _dokumentenliste_der(teil.motion_id), kennung="liste")
+    echtzeit.beobachten(MotionShare, _dokumentfreigabe_melden)
+    echtzeit.quelle(DocumentFolder, lambda ordner: [dokumente(ordner.organization_id)])
+    echtzeit.beobachten(FolderGuestShare, lambda freigabe: echtzeit.melden_ich([freigabe.user_id], DOKUMENTE))
 
     _angemeldet = True
