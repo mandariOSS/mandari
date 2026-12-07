@@ -135,7 +135,17 @@ def test_jobs_fragen_nur_vorhandene_bereiche_ab() -> None:
 #: Kubernetes-Rauchtest (Issue #963) und die frische Compose-Installation (Issue #962), die weder dem Sicherheitsnetz
 #: noch der Merge-Queue folgen, und die Kennungen der Artefakte mit den Laufzeiten für die Aufteilung von "Test" und
 #: der Datenbankvorlage (Issue #1113)
-_EIGENE_REGEL = {"codeql", "kubernetes_rauchtest", "compose_installation", "testdauern", "vorlage"}
+_EIGENE_REGEL = {
+    "codeql",
+    "kubernetes_rauchtest",
+    "compose_installation",
+    "testdauern",
+    "vorlage",
+    # Auswahl der Migrationstests (Issue #1113, Schritt "Migrationstests auswählen")
+    "migrationstests_modus",
+    "migrationsteile",
+    "migrationsteile_anzahl",
+}
 
 
 def test_jeder_bereich_hat_filter_und_ausgabe() -> None:
@@ -465,13 +475,15 @@ def test_migrationstests_nehmen_die_vorlage_aus_dem_vorrat() -> None:
 
 
 def test_migrationstests_in_teilen_nach_den_gewaehlten_laufzeiten() -> None:
-    """Issue #1113: zwei Teile mit denselben Laufzeiten wie "Test"; jeder Teil legt sein eigenes Protokoll ab."""
+    """Issue #1113: Teile mit denselben Laufzeiten wie "Test"; jeder Teil legt sein eigenes Protokoll ab."""
     job = _jobs()["migrationstests"]
-    teile = job["strategy"]["matrix"]["teil"]
-    assert teile == list(range(1, len(teile) + 1)) and len(teile) >= 2
+    # Zahl der Teile je nach Modus, gewählt im Job "Geänderte Bereiche" (alle: vier, neue: einer oder zwei)
+    assert job["strategy"]["matrix"]["teil"] == "${{ fromJSON(needs.changes.outputs.migrationsteile) }}"
     assert job["strategy"]["fail-fast"] is False
     aufruf = _pytest_aufruf("migrationstests")
-    assert f"--teil=${{{{ matrix.teil }}}}/{len(teile)}" in aufruf and '--testdauern="$TESTDAUERN"' in aufruf
+    schritt = next(s for s in job["steps"] if re.search(r"^\s*pytest ", s.get("run", ""), re.M))
+    assert schritt["env"]["TEILE"] == "${{ needs.changes.outputs.migrationsteile_anzahl }}"
+    assert '--teil=${{ matrix.teil }}/"$TEILE"' in aufruf and '--testdauern="$TESTDAUERN"' in aufruf
     holen = [s for s in job["steps"] if "--nach-kennung" in s.get("run", "")]
     assert len(holen) == 1 and holen[0]["env"]["KENNUNG"] == "${{ needs.changes.outputs.testdauern }}"
     assert job["permissions"]["actions"] == "read"
@@ -480,6 +492,47 @@ def test_migrationstests_in_teilen_nach_den_gewaehlten_laufzeiten() -> None:
     # Test-Ergebnis sammelt alle Protokolle, auch die der Teile der Migrationstests
     sammeln = [s for s in _jobs()["test-ergebnis"]["steps"] if s.get("with", {}).get("pattern") == "testteil-*"]
     assert len(sammeln) == 1
+
+
+def test_alte_migrationstests_nur_im_nachtlauf_und_gegen_main() -> None:
+    """
+    Issue #1113: Der Job "Geänderte Bereiche" wählt einmal je Lauf, ob alle Migrationstests laufen oder nur die neuen,
+    und in wie vielen Teilen; alle Teile nehmen dieselbe Auswahl, Test-Ergebnis prüft sie gegen den gewählten Modus.
+    """
+    changes = _jobs()["changes"]
+    schritt = _schritt("changes", "migrationsauswahl")
+    assert schritt["if"] == "steps.ergebnis.outputs.migrationen == 'true'"
+    befehl = " ".join(schritt["run"].split())
+    assert befehl.startswith("python3 scripts/ci_migrationsauswahl.py ")
+    for teil in ('--ereignis "$EREIGNIS"', '--zielzweig "$ZIELZWEIG"', '--basis "$BASIS"', "--release main", "--holen"):
+        assert teil in befehl
+    assert befehl.endswith('>> "$GITHUB_OUTPUT"')
+    assert schritt["env"]["EREIGNIS"] == "${{ github.event_name }}"
+    assert schritt["env"]["ZIELZWEIG"] == "${{ github.base_ref }}"
+    assert "merge_group.base_sha" in schritt["env"]["BASIS"] and "pull_request.base.sha" in schritt["env"]["BASIS"]
+    schritte = [s.get("id") or s.get("name") for s in changes["steps"]]
+    assert schritte.index("ergebnis") < schritte.index("migrationsauswahl")
+    ablegen = [s for s in changes["steps"] if s.get("with", {}).get("name") == "migrationsauswahl"]
+    assert len(ablegen) == 1 and ablegen[0]["with"]["if-no-files-found"] == "error"
+    assert ablegen[0]["if"] == schritt["if"]
+    for ausgabe, quelle in {
+        "migrationstests_modus": "modus",
+        "migrationsteile": "teile",
+        "migrationsteile_anzahl": "teile_anzahl",
+    }.items():
+        assert changes["outputs"][ausgabe] == f"${{{{ steps.migrationsauswahl.outputs.{quelle} }}}}"
+
+    job = _jobs()["migrationstests"]
+    holen = [s for s in job["steps"] if s.get("with", {}).get("name") == "migrationsauswahl"]
+    assert len(holen) == 1 and holen[0]["uses"].startswith("actions/download-artifact@")
+    assert '--migrationsauswahl="$RUNNER_TEMP/migrationsauswahl/migrationsauswahl.json"' in _pytest_aufruf(
+        "migrationstests"
+    )
+
+    ergebnis = _jobs()["test-ergebnis"]
+    assert ergebnis["env"]["MIGRATIONEN_MODUS"] == "${{ needs.changes.outputs.migrationstests_modus }}"
+    pruefung = next(s["run"] for s in ergebnis["steps"] if "ci_testteile.py" in s.get("run", ""))
+    assert '--migrationen-modus "$MIGRATIONEN_MODUS"' in pruefung
 
 
 def test_test_ergebnis_prueft_coverage_auch_ohne_migrationsjob() -> None:
@@ -681,6 +734,8 @@ def test_reuse_workflow_prueft_blockierend() -> None:
         ("scripts/testdb_vorlage.py", {"qualitaet", "test", "migrationen", "codeql_python"}),
         ("scripts/ci_vorlage_holen.py", {"qualitaet", "test", "migrationen", "codeql_python"}),
         ("scripts/_smoke_db.py", {"qualitaet", "test", "migrationen", "smoke", "oparl", "codeql_python"}),
+        # Auswahl der Migrationstests, alt oder neu (Issue #1113)
+        ("scripts/ci_migrationsauswahl.py", {"qualitaet", "test", "migrationen", "codeql_python"}),
         (".github/workflows/pr-check.yml", {"sicherheitsnetz", "qualitaet", "test"}),
         # Lock-Datei der Django-Anwendung und ihr Export: Daraus installieren alle Jobs (Sicherheitsnetz); dazu
         # die SHACL-Prüfung der Datenkataloge, weil ein Update von rdflib die Serialisierung ändern kann
