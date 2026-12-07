@@ -13,7 +13,7 @@ Mitglied, eine Einladung, eine Registrierung oder eine Rolle ändert (mitglieder
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Mitglieder" dicht id="mitglieder-kopf" data-echtzeit="mitglieder.{{ organization.pk }}" data-echtzeit-seite="1"
-    text="{{ members.count }} aktive Mitglieder{% if guests %} und {{ guest_count }} {% if guest_count == 1 %}Gast{% else %}Gäste{% endif %}{% endif %} in {{ organization.name }}.">
+    text="{{ members|length }} aktive Mitglieder{% if guests %} und {{ guest_count }} {% if guest_count == 1 %}Gast{% else %}Gäste{% endif %}{% endif %} in {{ organization.name }}.">
     <c-slot name="aktionen">
         {% if can_invite_guests %}<c-ui.button href="{% url 'work:guest_invite' org_slug=organization.slug %}" variant="secondary" size="sm" icon="user-round-plus">Gast einladen</c-ui.button>{% endif %}
         <c-ui.button href="{% url 'work:member_invite' org_slug=organization.slug %}" size="sm" icon="user-plus">Mitglied einladen</c-ui.button>
@@ -30,7 +30,7 @@ Mitglied, eine Einladung, eine Registrierung oder eine Rolle ändert (mitglieder
         {% include "work/organization/neu/_mitglieder_offen.html" %}
         {% endif %}
 
-        <c-rahmen.abschnitt titel="Aktive Mitglieder" titel_id="aktive-titel" zusatz="{{ members.count }}">
+        <c-rahmen.abschnitt titel="Aktive Mitglieder" titel_id="aktive-titel" zusatz="{{ members|length }}">
             {% if members %}
             <ul class="mt-3 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800" data-testid="mitglieder-liste">
                 {% for member in members %}

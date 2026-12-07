@@ -103,6 +103,14 @@ def test_gleichstand(org: Any, admin: Any, client_for: Any, bestand: dict[str, A
     assert fehlend(alt, neu, unterpunkte_anderer_reiter(org, UNTERPUNKT[name])) == []
 
 
+def test_mitglieder_nennt_die_zahl(org: Any, admin: Any, client_for: Any, bestand: dict[str, Any]) -> None:
+    """Kopfband und Abschnitt zählen die aktiven Mitglieder (die Liste ist sortiert, ``.count`` griff dort ins Leere)."""
+    antwort = client_for(admin.user).get(url("members", org))
+    anzahl = len(antwort.context["members"])
+    html = antwort.content.decode()
+    assert anzahl > 1 and f"{anzahl} aktive Mitglieder" in html
+
+
 @pytest.mark.parametrize("wer", ["mitglied", "gast", "weg", "admin"])
 def test_gleichstand_mitglied(org: Any, admin: Any, client_for: Any, bestand: dict[str, Any], wer: str) -> None:
     """Alle Aktionen der Mitgliedsseite für ein Mitglied, einen Gast, ein deaktiviertes Mitglied und sich selbst; die
