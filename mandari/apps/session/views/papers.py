@@ -37,6 +37,7 @@ from apps.common.feldverschluesselung import auswahl_sortieren, sortiert, treffe
 from apps.common.params import uuid_param
 from hub.commands.problems import RULE_KIND
 
+from .. import echtzeit
 from ..befehle import ausfuehren, vorlagen
 from ..models import (
     SessionConsultation,
@@ -277,6 +278,10 @@ class PaperListView(BodyFilterMixin, SessionViewMixin, ListView):
         )
         context["paper_types"] = SessionPaper._meta.get_field("paper_type").choices
         context["paper_statuses"] = SessionPaper._meta.get_field("status").choices
+        # Echtzeit (Issue #1821): Themen der Liste (nichtöffentliche nur mit mandantenweitem NÖ-Recht)
+        context["echtzeit_liste"] = echtzeit.themen_der_liste(
+            self.session_tenant.pk, self.session_permissions, vorlagen=True
+        )
 
         # Perioden-Filter (Issue #39)
         from ..models import SessionLegislativeTerm

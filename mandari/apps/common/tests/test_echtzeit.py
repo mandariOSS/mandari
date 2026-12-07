@@ -216,6 +216,79 @@ def test_postausgang_sendet_auch_nach_ausnahme_und_ignoriert_falschen_tab(
     assert [tab for _, tab in gesendet] == [""]
 
 
+@pytest.fixture
+def uhr(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Uhr des Postausgangs zum Vorstellen (``uhr[0] += sekunden``)."""
+    stand = [1000.0]
+    monkeypatch.setattr(hinweise, "time", SimpleNamespace(monotonic=lambda: stand[0], time=lambda: stand[0]))
+    return stand
+
+
+@pytest.mark.django_db
+def test_gebuendelt_erster_hinweis_sofort_weitere_gedrosselt_rest_am_ende(
+    django_capture_on_commit_callbacks: Any, gesendet: list[Any], uhr: list[float]
+) -> None:
+    a, b = f"{ART}.{ERLAUBT}", f"{ART}.{FREMD}"
+    eintrag_a, eintrag_b = (f"echtzeit.{a}", a), (f"echtzeit.{b}", b)
+
+    def commit(*themen_: str) -> None:
+        with django_capture_on_commit_callbacks(execute=True):
+            hinweise.melden(*themen_)
+
+    with hinweise.gebuendelt():
+        commit(a)
+        assert gesendet == [({eintrag_a}, "")], "der erste Hinweis geht sofort"
+        uhr[0] += hinweise.SAMMELN_HOECHSTENS / 2
+        commit(a)
+        commit(b)
+        assert len(gesendet) == 1, "innerhalb des Abstands gesammelt"
+        uhr[0] += hinweise.SAMMELN_HOECHSTENS
+        commit(b)
+        assert gesendet[1] == ({eintrag_a, eintrag_b}, ""), "nach dem Abstand alles Gesammelte, jedes Thema einmal"
+        commit(a)
+        assert len(gesendet) == 2
+
+    assert gesendet[2:] == [({eintrag_a}, "")], "der Rest am Ende"
+
+
+@pytest.mark.django_db
+def test_gebuendelt_sendet_den_rest_auch_nach_ausnahme_und_nichts_zurueckgerolltes(
+    django_capture_on_commit_callbacks: Any, gesendet: list[Any], uhr: list[float]
+) -> None:
+    a, b = f"{ART}.{ERLAUBT}", f"{ART}.{FREMD}"
+    with pytest.raises(RuntimeError), hinweise.gebuendelt():
+        with django_capture_on_commit_callbacks(execute=True):
+            hinweise.melden(a)
+        with django_capture_on_commit_callbacks(execute=True):
+            hinweise.melden(a)
+        try:
+            with django_capture_on_commit_callbacks(execute=True), transaction.atomic():
+                hinweise.melden(b)
+                raise ValueError("zurückgerollt")
+        except ValueError:
+            pass
+        raise RuntimeError("Auftrag gescheitert")
+
+    assert gesendet == [({(f"echtzeit.{a}", a)}, ""), ({(f"echtzeit.{a}", a)}, "")]
+
+
+@pytest.mark.django_db
+def test_gebuendelt_in_einer_anfrage_sammelt_der_postausgang_der_anfrage(
+    django_capture_on_commit_callbacks: Any, gesendet: list[Any]
+) -> None:
+    thema = f"{ART}.{ERLAUBT}"
+
+    def view(request: HttpRequest) -> HttpResponse:
+        with hinweise.gebuendelt(), django_capture_on_commit_callbacks(execute=True):
+            hinweise.melden(thema)
+        assert gesendet == [], "erst nach der Antwort, mit dem Tab der Anfrage"
+        return HttpResponse("ok")
+
+    hinweise.EchtzeitMiddleware(view)(RequestFactory().post("/", HTTP_X_ECHTZEIT_TAB=TAB))
+
+    assert gesendet == [({(f"echtzeit.{thema}", thema)}, TAB)]
+
+
 def test_senden_erreicht_die_gruppe_der_kanalschicht() -> None:
     layer = get_channel_layer()
     gruppe = f"echtzeit.{ART}.{ERLAUBT}"

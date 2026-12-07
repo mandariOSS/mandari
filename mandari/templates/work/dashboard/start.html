@@ -7,16 +7,18 @@ Daten: apps/work/dashboard/views.py und selectors.py; der bisherige Start bleibt
 Oben im Inhalt das Hinweisband wie im bisherigen Start (Issue #857): work/partials/hinweisband.html mit dem Kontext
 „hinweis“ aus DashboardView; ohne Hinweis wird es nicht geladen.
 Echtzeit (Issue #1821): Kopf und „Nächste Sitzungen“ laden über die Seite nach, wenn sich eine Fraktionssitzung ändert
-(fraktionssitzungen.<organisation>), „Für Sie“ bei neuen Freigabeanfragen, Einladungen, Umfragen, Aufgaben und eigenen
-Dokumenten (ich.start, ich.aufgaben, ich.dokumente). „Neu in Ihren Gremien“ kommt aus dem Ratsinformationssystem und
-bleibt bis zum Neuladen.
+(fraktionssitzungen.<organisation>), sich Sitzungen oder Tagesordnungen der Kommunen im Ratsinformationssystem ändern
+(echtzeit_kommunen: ris_sitzungen.<kommune>, aus der Datendrehscheibe) oder jemand eine Position einträgt
+(vorbereitung.<organisation>); „Für Sie“ bei neuen Freigabeanfragen, Einladungen, Umfragen, Aufgaben und eigenen
+Dokumenten (ich.start, ich.aufgaben, ich.dokumente); „Neu in Ihren Gremien“ mit den Tagesordnungen
+(ris_sitzungen.<kommune>).
 {% endcomment %}
 
 {% block page_title %}Start{% endblock %}
 {% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
-<header class="work-page-header" id="start-kopf" data-echtzeit="fraktionssitzungen.{{ organization.pk }}" data-echtzeit-seite="1">
+<header class="work-page-header" id="start-kopf" data-echtzeit="fraktionssitzungen.{{ organization.pk }} vorbereitung.{{ organization.pk }}{% if echtzeit_kommunen %} {{ echtzeit_kommunen }}{% endif %}" data-echtzeit-seite="1">
     <div class="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
         <div class="min-w-0">
             <p class="text-sm text-gray-600 dark:text-gray-400">{{ organization.name }} · {{ today|date:"l, j. F Y" }}</p>
@@ -32,7 +34,7 @@ bleibt bis zum Neuladen.
 {% if hinweis %}{% include "work/partials/hinweisband.html" %}{% endif %}
 <div class="grid gap-x-12 gap-y-10 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] min-[1600px]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
 
-    <section aria-labelledby="start-sitzungen" id="start-naechste-sitzungen" data-echtzeit="fraktionssitzungen.{{ organization.pk }}" data-echtzeit-seite="1">
+    <section aria-labelledby="start-sitzungen" id="start-naechste-sitzungen" data-echtzeit="fraktionssitzungen.{{ organization.pk }} vorbereitung.{{ organization.pk }}{% if echtzeit_kommunen %} {{ echtzeit_kommunen }}{% endif %}" data-echtzeit-seite="1">
         <div class="flex items-baseline justify-between gap-4">
             <h2 id="start-sitzungen" class="text-lg font-semibold text-gray-900 dark:text-white">Nächste Sitzungen</h2>
             <a href="{% url 'work:meetings' org_slug=organization.slug %}" class="text-sm font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Alle Sitzungen</a>
@@ -97,7 +99,7 @@ bleibt bis zum Neuladen.
         {% endif %}
     </section>
 
-    <section aria-labelledby="start-neu" class="xl:col-span-2 min-[1600px]:col-span-1">
+    <section aria-labelledby="start-neu" class="xl:col-span-2 min-[1600px]:col-span-1" id="start-neu-in-gremien"{% if echtzeit_kommunen %} data-echtzeit="{{ echtzeit_kommunen }}" data-echtzeit-seite="1"{% endif %}>
         <div class="flex items-baseline justify-between gap-4">
             <h2 id="start-neu" class="text-lg font-semibold text-gray-900 dark:text-white">{% if dashboard_personalized %}Neu in Ihren Gremien{% else %}Neue Vorlagen{% endif %}</h2>
             <a href="{% url 'work:ris_papers' org_slug=organization.slug %}" class="text-sm font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Recherche</a>

@@ -4,6 +4,10 @@ Sitzungsmappe (Issue #218) in der Seitenleiste der Sitzung: je abrufbarer Fassun
 Downloads und Anforderung. Wird per HTMX nachgeladen und fragt alle paar Sekunden neu ab,
 solange eine Fassung erstellt wird – erzeugt wird im Hintergrund, nie im Seitenaufruf.
 
+Echtzeit (Issue #1821): Fordert jemand anderes eine Fassung an oder wird sie im Hintergrund fertig, lädt die Mappe
+sich nach (sitzungsmappe.<sitzung>, eigene URL). Den Hinweis „Unterlagen geändert“ bildet sie dabei neu, aber nicht bei
+jeder Änderung an der Sitzung (der Fingerabdruck ist teuer).
+
 Erwarteter Kontext: meeting, tenant_slug, entries (VariantOverview), polling, poll_seconds
 {% endcomment %}
 {% partialdef request-form %}
@@ -20,6 +24,8 @@ Erwarteter Kontext: meeting, tenant_slug, entries (VariantOverview), polling, po
 {% endpartialdef %}
 <div id="meeting-package"
      data-testid="sitzungsmappe"
+     data-echtzeit="sitzungsmappe.{{ meeting.id }}"
+     data-echtzeit-url="{% url 'session:meeting_package_status' tenant_slug=tenant_slug meeting_id=meeting.id %}"
      {% if polling %}hx-get="{% url 'session:meeting_package_status' tenant_slug=tenant_slug meeting_id=meeting.id %}" hx-trigger="every {{ poll_seconds }}s" hx-swap="outerHTML"{% endif %}>
     {% partialdef fassungen %}
         <div class="space-y-4">

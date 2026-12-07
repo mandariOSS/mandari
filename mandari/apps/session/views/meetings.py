@@ -30,6 +30,7 @@ from apps.common import local_time
 from apps.common.feldverschluesselung import auswahl_sortieren, sortiert, treffer_im_speicher
 from apps.common.params import date_param, uuid_param
 
+from .. import echtzeit
 from ..befehle import ausfuehren
 from ..befehle import sitzungen as befehle
 from ..models import (
@@ -293,6 +294,8 @@ class MeetingListView(BodyFilterMixin, SessionViewMixin, ListView):
         )
         context["organization_groups"] = body_service.group_organizations(context["organizations"], self.body_choice)
         context["meeting_states"] = SessionMeeting._meta.get_field("meeting_state").choices
+        # Echtzeit (Issue #1821): Themen der Liste (nichtöffentliche nur mit mandantenweitem NÖ-Recht)
+        context["echtzeit_liste"] = echtzeit.themen_der_liste(self.session_tenant.pk, self.session_permissions)
 
         # Perioden-Filter (Issue #39)
         from ..models import SessionLegislativeTerm

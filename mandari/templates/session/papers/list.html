@@ -93,6 +93,8 @@
     </form>
 </div>
 
+{# Echtzeit (Issue #1821): Liste und Seitenzahlen laden über die Seite nach, wenn sich eine Vorlage des Mandanten ändert #}
+<div id="vorlagen-liste-alt" data-echtzeit="{{ echtzeit_liste }}" data-echtzeit-seite="1">
 <!-- Paper List -->
 <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
     <div class="divide-y divide-gray-200 dark:divide-gray-700">
@@ -202,4 +204,5 @@
     </ul>
 </nav>
 {% endif %}
+</div>
 {% endblock %}

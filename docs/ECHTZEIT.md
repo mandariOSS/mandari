@@ -82,7 +82,12 @@ def register():
 - **Postausgang:** In einer HTTP-Anfrage sammelt die `EchtzeitMiddleware` alle Hinweise und sendet jeden einmal nach
   der Antwort, mit der Kennung des Tabs (Kopf `X-Echtzeit-Tab`, den `echtzeit.ts` an jede HTMX-Anfrage hängt;
   eigene `fetch`-Aufrufe nehmen ihn über `echtzeitKoepfe()` mit). Dieser Tab hat die Antwort schon und bekommt den
-  Hinweis nicht. In Workern und Consumern geht jeder Commit sofort hinaus.
+  Hinweis nicht.
+- **Hintergrund:** Aufträge (`apps/events/task_runner.py`) und Läufe der Datendrehscheibe (`deliver_batch`) bündeln mit
+  `echtzeit.gebuendelt()`: Der erste Hinweis geht sofort hinaus, weitere höchstens alle 2 Sekunden
+  (`SAMMELN_HOECHSTENS`), was dann noch offen ist, am Ende, auch nach einer Ausnahme. Jedes Thema geht so einmal je
+  Abstand hinaus statt je Commit; was zurückgerollt wurde, kommt nie an. Eigene Schleifen außerhalb dieser beiden
+  Wege können `gebuendelt()` selbst setzen; in Consumern geht jeder Commit sofort hinaus.
 - **Caches:** Wer neben dem Hinweis einen Cache verwirft (Zähler der Glocke), verwirft ihn nach dem Commit noch einmal
   (`transaction.on_commit`, vor dem Hinweis angemeldet). Sonst kann ein Abruf vor dem Commit den alten Stand wieder
   speichern, und die Seite bekäme ihn nach dem Hinweis erneut.
@@ -185,11 +190,15 @@ Ein Bereich trägt seine Themen und sagt, wie er sich auffrischt:
 | Datenschutz und Auslauf | Stand des Datenexports | `ich.datenexport` |
 | Dokumentenliste und Papierkorb | Kopfband, Ablage (Auswahl, offene Dialoge und Ziehen halten an) | `dokumente.<organisation>`, `ich.dokumente` |
 | Mitglieder, Seite eines Mitglieds, Rollen | Kopfband, Inhalt | `mitglieder.<organisation>` |
-| Start (neues Erscheinungsbild) | Kopf und „Nächste Sitzungen“; „Für Sie“ | `fraktionssitzungen.<organisation>`; `ich.start`, `ich.aufgaben`, `ich.dokumente` |
-| Start (bisheriges Erscheinungsbild) | Sitzungen, Aufgaben und Dokumente | `fraktionssitzungen`, `aufgaben`, `dokumente` der Organisation, `ich.aufgaben`, `ich.dokumente` |
+| „Mit uns geteilt“ | ganze Seite (beide Erscheinungsbilder; keine Themen für Gäste) | `geteilt.<organisation>`, `geteilt_partei.<partei>` (nur bestätigte Partei), `ich.geteilt` |
+| Start (neues Erscheinungsbild) | Kopf und „Nächste Sitzungen“ (mit Sitzungen aus dem RIS und Vorbereitungsstand); „Neu in Ihren Gremien“; „Für Sie“ | `fraktionssitzungen.<organisation>`, `vorbereitung.<organisation>`, `ris_sitzungen.<kommune>`; `ich.start`, `ich.aufgaben`, `ich.dokumente` |
+| Start (bisheriges Erscheinungsbild) | Sitzungen, Aufgaben und Dokumente | `fraktionssitzungen`, `aufgaben`, `dokumente` der Organisation, `ris_sitzungen.<kommune>`, `ich.aufgaben`, `ich.dokumente` |
 | Alle Work-Seiten | Glocke und Zähler | `ich.benachrichtigungen` |
 | Session: Sitzungscockpit | ganzes Cockpit (Alpine hört auf das Ereignis und holt seinen Stand) | `gremiensitzung.<uuid>` |
-| Session: Sitzung | Kopfband, Tagesordnung, Anwesenheit, Angaben, Niederschrift (ohne Sitzungsmappe) | `gremiensitzung.<uuid>` |
+| Session: Sitzung | Kopfband, Tagesordnung, Anwesenheit, Angaben, Niederschrift | `gremiensitzung.<uuid>` |
+| Session: Sitzungsmappe (in der Sitzung, beide Erscheinungsbilder) | die Mappe mit ihren Fassungen (eigene URL) | `sitzungsmappe.<uuid>` |
+| Session: Sitzungen | Kopfband und Liste (neu), Liste mit Seitenzahlen (bisher); die Filter bleiben | `gremiensitzungen.<mandant>`, mit mandantenweitem NÖ-Recht auch `gremiensitzungen_noe.<mandant>` |
+| Session: Vorlagen | wie Sitzungen | `vorlagen.<mandant>`, mit mandantenweitem NÖ-Recht auch `vorlagen_noe.<mandant>` |
 | Session: Ladung und Rückmeldungen | Kopfband, Versand, Versandprotokoll; Kopfband und Rückmeldungen | `gremiensitzung.<uuid>` |
 | Session: Vorlage | Kopfband, Inhalt (Beratungsfolge, Historie, Mitzeichnung, Anlagen, Fassungen) | `vorlage.<uuid>` |
 
@@ -216,20 +225,40 @@ Quellen:
 - Session, Vorlage: Vorlage (auch die Bezugsvorlage einer Unternummer), Beratungsstationen, TOPs (auch die bisherige
   Vorlage, wenn ein TOP sie wechselt), Anlagen, Mitzeichnungen, Fassungen. Zeitstempel, OParl-Verknüpfung, erkannter
   Text, Zeiten und Stimmen aus dem Cockpit melden allein nichts.
+- Session, Listen: jedes Speichern und Löschen einer Sitzung bzw. Vorlage außer Zeitstempeln (bei Sitzungen auch
+  Unterbrechung, Fernzugang und interne Notizen), öffentliche in die öffentliche Liste, nichtöffentliche in die
+  NÖ-Liste, beim Wechsel in beide.
+- Session, Sitzungsmappe: Anfordern einer Fassung; Übernehmen, Fertigstellen und Scheitern im Hintergrund
+  (`QuerySet.update`) melden selbst (`echtzeit.mappe_melden`).
+- Start: Positionen zu TOPs (`vorbereitung`); Sitzungen, TOPs und Beratungen aus dem RIS über das Abonnement
+  `work.echtzeit` der Datendrehscheibe (`ris.meeting.*`, `ris.agendaitem.changed`, `ris.consultation.changed`,
+  zurückgezogene Sitzungen, TOPs und Beratungen). Nur öffentliche Ereignisse mit Kommune; die Kommune steht am
+  Ereignis, der Lauf fragt nichts ab. Abonnieren dürfen Mitglieder mit `dashboard.view`, nur für Kommunen ihrer
+  Organisation. Das RIS schreibt ohne Django-Signale, deshalb der Weg über das Journal.
+- „Mit uns geteilt“: Freigaben an Organisationen, Personen, Koalitionen und Parteien (auch „Von uns geteilt“ der
+  Eigentümerin), Koalitionen und ihre Mitglieder, Dokumente in geteilten Ordnern, Ordner selbst, Wechsel der
+  Sichtbarkeit (auch zu privat, damit das Dokument dort verschwindet). Private und nichtöffentliche Dokumente melden
+  nie an andere Organisationen; eine persönliche Freigabe nur der Person (`ich.geteilt`).
+- Verschieben (Einzeln und Mehrfachauswahl): auch der bisherige Ordner (`ordner_verlassen`): Gäste mit Freigabe des
+  Ordners, „Mit uns geteilt“ der Empfängerinnen, aus „Nichtöffentliche Vorgänge“ die Liste der Organisation. Die
+  Mehrfachauswahl sammelt die Hinweise (`dokumente_gesammelt`): wenige Abfragen für alle Dokumente.
+- Mitgliederverwaltung: zusätzlich der zweite Faktor eines Kontos (Einrichten, Abschalten, Löschen; nicht die
+  Benutzung).
 
 ### Bekannte Lücken
 
 - Dokumentenliste: Die Reihenfolge nach „zuletzt geändert“ folgt beim Tippen erst mit der nächsten anderen Änderung.
-  „Mit uns geteilt“ (Freigaben anderer Organisationen) lädt nicht nach. Wird ein privates Dokument nur per
-  `save(update_fields=["folder"])` aus „Nichtöffentliche Vorgänge“ verschoben, erfahren es die übrigen Vereidigten
-  nicht.
-- Session: Die Sitzungsmappe lädt sich selbst und bleibt bis zum Neuladen; die Listen der Sitzungen und Vorlagen laden
-  noch nicht nach.
-- Start: „Neu in Ihren Gremien“, Sitzungen aus dem Ratsinformationssystem und ihr Vorbereitungsstand bleiben bis zum
-  Neuladen. Die Spalte „Zweiter Faktor“ der Mitgliederliste ebenso.
-- Außerhalb einer Anfrage (Hintergrundaufträge) geht jeder Hinweis mit seinem Commit-Aufruf hinaus, nicht gebündelt je
-  Transaktion. Nur die Sitzungen in Session bündeln selbst; Massenanlagen (`bulk_create`) melden nichts. Wer viele
-  Dokumente auf einmal verschiebt, löst je Dokument einige Abfragen für die Hinweise aus.
+  Verschiebt Code außerhalb der Befehle ein Dokument direkt (`save(update_fields=["folder"])`), erfährt es nur der
+  neue Ordner. Der Eintrag „Mit uns geteilt“ in der Seitenleiste erscheint bei der ersten Freigabe erst nach dem
+  Neuladen (die Dokumentenliste abonniert die Freigaben nicht, sonst lüde sie bei jeder Freigabe anderer mit).
+- Session: Den Hinweis „Unterlagen geändert“ der Sitzungsmappe bildet sie nur neu, wenn sich eine Fassung ändert oder
+  die Seite neu lädt (der Fingerabdruck ist teuer). Wer Nichtöffentliches nur in einzelnen Gremien sieht, bekommt keine
+  Hinweise der NÖ-Listen (die Themen gelten mandantenweit); die öffentliche Liste lädt trotzdem nach.
+- „Mit uns geteilt“ bei Gästen: Gäste sehen die Seite nicht und bekommen keine Themen. Läuft eine Freigabe ab
+  (`expires_at`), meldet das niemand; die Seite zeigt es beim nächsten Laden.
+- Hintergrund: Massenanlagen (`bulk_create`) und `QuerySet.update` ohne eigenen Aufruf melden nichts.
+- Bürgerportal (`web-public`): keine Echtzeit; ob dort Server-Sent Events oder Abfragen in Abständen kommen, ist noch
+  offen.
 - Wird eine organisationsweite Aufgabe privat, bleibt ihre Karte auf offenen Boards Unbeteiligter stehen, bis sie neu
   laden: Das Board der Organisation bekommt nur Hinweise zu organisationsweiten Aufgaben.
 - `clear()` an einer Verknüpfung von der Gegenseite nennt die Betroffenen nicht und meldet nichts.
@@ -242,8 +271,11 @@ Quellen:
 - Fraktionssitzung, Sitzungsliste und Glocke: `apps/work/faction/tests/test_echtzeit_sitzung.py`.
 - Support, Datenexport, Aufgaben, Termine, Dokumente und Dokumentenliste: `apps/work/tests/test_echtzeit_alltag.py`.
 - Mitgliederverwaltung und Start: `apps/work/tests/test_echtzeit_verwaltung.py`.
-- Session: `apps/session/tests/test_sitzungscockpit.py` (Cockpit, Sitzung, Ladung, Rückmeldungen) und
-  `apps/session/tests/test_echtzeit_vorlage.py`.
+- Start mit RIS und Vorbereitung, „Mit uns geteilt“, Verschieben, zweiter Faktor und das Abonnement `work.echtzeit`:
+  `apps/work/tests/test_echtzeit_luecken.py`.
+- Session: `apps/session/tests/test_sitzungscockpit.py` (Cockpit, Sitzung, Ladung, Rückmeldungen),
+  `apps/session/tests/test_echtzeit_vorlage.py` und `apps/session/tests/test_echtzeit_listen.py` (Listen,
+  Sitzungsmappe).
 - Browser: `frontend/js/test/echtzeit.test.mjs` (`npm run test:echtzeit`).
 - Für eigene Quellen: `django_capture_on_commit_callbacks(execute=True)` und `hinweise.senden` per `monkeypatch`
   ersetzen; in Tests mit `transaction=True` läuft der Postausgang wie im Betrieb.

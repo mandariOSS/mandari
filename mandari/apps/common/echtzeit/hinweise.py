@@ -12,7 +12,9 @@ Hinweise „Thema geändert“ verschicken (Issue #1821): nach dem Commit, gebü
   ``add``/``remove``/``clear`` kein ``post_save`` auslöst.
 - In einer Anfrage sammelt der ``Postausgang`` (``EchtzeitMiddleware``) alle Themen und sendet sie einmal am Ende,
   mit der Kennung des Tabs, der die Anfrage geschickt hat (Kopf ``X-Echtzeit-Tab``): Dieser Tab hat die Antwort schon
-  und lädt nicht noch einmal. Außerhalb einer Anfrage (Worker, WebSocket) geht jeder Commit sofort hinaus.
+  und lädt nicht noch einmal. Hintergrundaufträge und Zustellungen der Datendrehscheibe bündeln mit ``gebuendelt``:
+  der erste Hinweis sofort, weitere höchstens alle ``SAMMELN_HOECHSTENS`` Sekunden und der Rest am Ende. Sonst
+  (WebSocket, Verwaltungsbefehle) geht jeder Commit sofort hinaus.
 - Jeder Versand merkt sich je Gruppe den Zeitpunkt (``STAND_SEKUNDEN`` lang im Cache). Abonniert eine Seite zum ersten
   Mal, nennt sie, seit wann ihr Stand gilt; ``geaendert_seit`` liefert die Themen, die sich seitdem geändert haben (die
   Lücke zwischen dem Ausliefern der Seite und dem Abo).
@@ -26,7 +28,8 @@ import asyncio
 import logging
 import re
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import partial
@@ -54,6 +57,9 @@ STAND_SEKUNDEN: Final = 900
 #: verdrängt; Valkey läuft mit ``allkeys-lru``), beginnt sie beim nächsten Abgleich neu, und ältere Seiten gelten als
 #: geändert.
 STAND_BEGINN: Final = "echtzeit:stand:beginn"
+#: Außerhalb einer Anfrage (``gebuendelt``) gehen gesammelte Hinweise höchstens so oft hinaus (Sekunden): Ein langer
+#: Auftrag hält seine Hinweise nicht bis zum Ende zurück, und viele Commits ergeben trotzdem wenige Hinweise
+SAMMELN_HOECHSTENS: Final = 2.0
 
 #: Eintrag im Postausgang: (Gruppe der Kanalschicht, Thema, wie die Seite es abonniert hat)
 Eintrag = tuple[str, str]
@@ -61,13 +67,52 @@ Eintrag = tuple[str, str]
 
 @dataclass
 class Postausgang:
-    """Hinweise einer Anfrage, gesendet nach der Antwort."""
+    """
+    Hinweise einer Anfrage (gesendet nach der Antwort) oder eines Hintergrundauftrags (``gebuendelt``: mit ``abstand``
+    der erste sofort, weitere höchstens alle ``abstand`` Sekunden, der Rest am Ende).
+    """
 
     tab: str = ""
     eintraege: set[Eintrag] = field(default_factory=set)
+    abstand: float | None = None
+    gesendet_um: float = float("-inf")
+
+    def aufnehmen(self, eintraege: Iterable[Eintrag]) -> None:
+        self.eintraege |= set(eintraege)
+        if self.abstand is None:
+            return
+        jetzt = time.monotonic()
+        if jetzt - self.gesendet_um >= self.abstand:
+            self.gesendet_um = jetzt
+            self.leeren()
+
+    def leeren(self) -> None:
+        eintraege, self.eintraege = self.eintraege, set()
+        if eintraege:
+            senden(eintraege, self.tab)
 
 
 _postausgang: ContextVar[Postausgang | None] = ContextVar("echtzeit_postausgang", default=None)
+
+
+@contextmanager
+def gebuendelt() -> Iterator[None]:
+    """
+    Hinweise eines Hintergrundauftrags oder einer Zustellung der Datendrehscheibe bündeln: Jedes Thema geht einmal
+    hinaus statt je Commit. Der erste Hinweis geht sofort, weitere höchstens alle ``SAMMELN_HOECHSTENS`` Sekunden, was
+    dann noch offen ist, am Ende (auch nach einer Ausnahme; was zurückgerollt wurde, kam nie an). In einer Anfrage oder
+    einem äußeren ``gebuendelt`` sammelt der vorhandene Postausgang weiter.
+    """
+    if _postausgang.get() is not None:
+        yield
+        return
+    ausgang = Postausgang(abstand=SAMMELN_HOECHSTENS)
+    token = _postausgang.set(ausgang)
+    try:
+        yield
+    finally:
+        _postausgang.reset(token)
+        ausgang.leeren()
 
 
 def melden(*themen: str) -> None:
@@ -103,7 +148,7 @@ def _nach_commit(eintraege: set[Eintrag]) -> None:
 def _vormerken(eintraege: frozenset[Eintrag]) -> None:
     ausgang = _postausgang.get()
     if ausgang is not None:
-        ausgang.eintraege |= eintraege
+        ausgang.aufnehmen(eintraege)
         return
     senden(eintraege)
 
