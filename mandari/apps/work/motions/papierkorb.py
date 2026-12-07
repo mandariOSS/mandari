@@ -47,7 +47,7 @@ def loeschung_am(motion: Any, organization: Any) -> datetime | None:
     tage = organization.papierkorb_tage
     if not tage or motion.deleted_at is None:
         return None
-    beginn = motion.deleted_at
+    beginn: datetime = motion.deleted_at
     seit = organization.papierkorb_frist_seit
     if seit is not None and seit > beginn:
         beginn = seit
