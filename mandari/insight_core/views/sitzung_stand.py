@@ -9,12 +9,14 @@ Live-Stand der Sitzungsseite im Bürgerportal (Issue #1821, ``insight_core.sitzu
 Beide lesen weder Sitzung noch Konto: Die ``SitzungsStandMiddleware`` beantwortet sie vor Sitzung und Anmeldung. Die
 Antworten sind öffentlich und kurz zwischenspeicherbar (``Cache-Control: public``), tragen keinen ``Vary: Cookie`` und
 setzen kein Cookie. Ist die Kommune vorübergehend abgeschaltet, antworten sie mit 503 und ``Retry-After``, nach einer
-Rücknahme mit 410 (Issue #618); die Seite hört dann auf nachzufragen bzw. wartet.
+Rücknahme mit 410 (Issue #618); die Seite hört dann auf nachzufragen bzw. wartet. Rendert gerade ein anderer
+Abruf die Teile derselben Sitzung, antworten die Teile mit 503 und ``Retry-After`` (die Seite fragt gleich erneut).
 """
 
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 
 from django.core.cache import cache
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase, JsonResponse
@@ -26,6 +28,8 @@ from ..models import OParlMeeting
 
 #: Zwischenspeichern erlaubt, so lange wie der Cache des Servers die Version hält
 CACHE_CONTROL = f"public, max-age={sitzung_stand.STAND_SEKUNDEN}"
+#: Rendert gerade ein anderer Abruf die Teile: so bald erneut fragen (``frontend/js/sitzung-stand.ts`` wartet 3 s)
+GLEICH_WIEDER_SEKUNDEN = 3
 
 
 def _gesperrt(stand: sitzung_stand.Stand) -> HttpResponse | None:
@@ -65,6 +69,33 @@ def meeting_stand(request: HttpRequest, pk: uuid.UUID) -> HttpResponseBase:
     return _kopf(JsonResponse({"version": stand.version, "nachfragen": stand.nachfragen}), stand)
 
 
+def _teile_rendern(pk: uuid.UUID, kontext: Callable[[OParlMeeting], dict]) -> tuple[sitzung_stand.Stand, str]:
+    """
+    Teile aus dem aktuellen Bestand rendern und unter der Version merken, die aus demselben Bestand berechnet ist.
+
+    Die Version im Cache kann bis zu ``STAND_SEKUNDEN`` alt sein. Lägen frisch gerenderte Teile unter ihr, bekäme jede
+    Seite, für die diese Version später wieder gilt (etwa „gerade beraten“ A, Pause, wieder A), zehn Minuten lang
+    einen anderen Stand. Deshalb Version davor und danach berechnen und nur merken, wenn sich dazwischen nichts
+    geändert hat; geantwortet wird mit der Version davor (die Seite lädt eine neuere beim nächsten Abruf).
+    """
+    stand = sitzung_stand.auffrischen(pk)
+    if stand is None:
+        raise Http404("Keine öffentliche Sitzung")
+    schluessel = sitzung_stand.teile_schluessel(pk, stand.version)
+    html = cache.get(schluessel)
+    if isinstance(html, str):
+        return stand, html
+    meeting = OParlMeeting.objects.filter(pk=pk).prefetch_related("organizations").first()
+    if not sitzung_stand.oeffentlich(meeting):
+        raise Http404("Keine öffentliche Sitzung")
+    # Ohne Anfrage gerendert: Die Teile hängen nicht von Person, Sitzung oder Kommunenwahl ab und gelten für alle
+    html = render_to_string("pages/meetings/_stand_teile.html", {"meeting": meeting, **kontext(meeting)})
+    danach = sitzung_stand.auffrischen(pk)
+    if danach is not None and danach.version == stand.version:
+        cache.set(schluessel, html, sitzung_stand.TEILE_SEKUNDEN)
+    return stand, html
+
+
 @require_safe
 def meeting_stand_teile(request: HttpRequest, pk: uuid.UUID) -> HttpResponseBase:
     """Kopfzeile, Tagesordnung und Hinweise der Sitzungsseite in ihrem aktuellen Stand (Kopf ``X-Sitzung-Version``)."""
@@ -73,17 +104,19 @@ def meeting_stand_teile(request: HttpRequest, pk: uuid.UUID) -> HttpResponseBase
     stand = _oeffentlicher_stand(pk)
     if (gesperrt := _gesperrt(stand)) is not None:
         return gesperrt
-    schluessel = sitzung_stand.teile_schluessel(pk, stand.version)
-    html = cache.get(schluessel)
+    html = cache.get(sitzung_stand.teile_schluessel(pk, stand.version))
     if not isinstance(html, str):
-        meeting = OParlMeeting.objects.filter(pk=pk).prefetch_related("organizations").first()
-        if not sitzung_stand.oeffentlich(meeting):
-            raise Http404("Keine öffentliche Sitzung")
-        # Ohne Anfrage gerendert: Die Teile hängen nicht von Person, Sitzung oder Kommunenwahl ab und gelten für alle
-        html = render_to_string(
-            "pages/meetings/_stand_teile.html", {"meeting": meeting, **sitzung_teile_kontext(meeting)}
-        )
-        cache.set(schluessel, html, sitzung_stand.TEILE_SEKUNDEN)
+        # Rendert ein anderer Abruf die Teile gerade, nicht noch einmal parallel: Die Seite fragt gleich erneut
+        sperre = sitzung_stand.sperre_schluessel(pk)
+        if not cache.add(sperre, 1, sitzung_stand.SPERRE_SEKUNDEN):
+            antwort = HttpResponse(status=503)
+            antwort["Cache-Control"] = "no-store"
+            antwort["Retry-After"] = str(GLEICH_WIEDER_SEKUNDEN)
+            return antwort
+        try:
+            stand, html = _teile_rendern(pk, sitzung_teile_kontext)
+        finally:
+            cache.delete(sperre)
     antwort = _kopf(HttpResponse(html), stand)
     antwort["X-Sitzung-Version"] = stand.version
     return antwort

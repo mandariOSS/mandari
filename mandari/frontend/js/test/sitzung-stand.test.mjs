@@ -64,6 +64,8 @@ async function vorspulen(ms) {
 
 /** Antworten der Versionsadresse bzw. der Teile, der Reihe nach; ohne Eintrag 304 */
 let antworten = []
+/** Abweichende Antworten der Teile (etwa 503), der Reihe nach; sonst `teileStand` */
+let teileAntworten = []
 let abrufe = []
 let teileStand = 'A'
 let getauscht = []
@@ -81,6 +83,8 @@ function antwort({ status = 200, json, text, kopf = {} }) {
 async function abruf(url, optionen) {
   abrufe.push({ url, optionen })
   if (url.endsWith('/teile/')) {
+    const besonders = teileAntworten.shift()
+    if (besonders) return antwort(besonders)
     return antwort({ text: teileStand, kopf: { 'X-Sitzung-Version': `v-${teileStand}` } })
   }
   const naechste = antworten.shift()
@@ -178,6 +182,7 @@ function wurzel(extra = {}) {
 
 function zuruecksetzen() {
   antworten = []
+  teileAntworten = []
   abrufe = []
   teileStand = 'A'
   getauscht = []
@@ -329,7 +334,7 @@ await test('nachfragen: false beendet nach dem letzten Austausch', async () => {
   assert.equal(standAbrufe().length, 1)
 })
 
-await test('beschäftigter Bereich wartet, der Prüfwert bleibt alt, bis alles getauscht ist', async () => {
+await test('beschäftigter Bereich wartet ohne neuen Abruf, der Prüfwert bleibt alt, bis alles getauscht ist', async () => {
   const dokument = seite()
   const feld = { matches: (selektor) => selektor.includes('input') }
   dokument.bereiche.get('sitzung-tagesordnung').kinder.push(feld)
@@ -342,21 +347,59 @@ await test('beschäftigter Bereich wartet, der Prüfwert bleibt alt, bis alles g
     getauscht.map((t) => t.ziel),
     ['sitzung-kopfzeile', 'sitzung-hinweise'],
   )
-  // Nach 3 s noch einmal: weiterhin beschäftigt
-  antworten.push({ json: { version: 'v-B', nachfragen: true }, kopf: { ETag: '"v-B-1"' } })
-  await vorspulen(3000)
-  assert.equal(standAbrufe().at(-1).optionen.headers['If-None-Match'], '"v-A-1"')
+  // Alle 3 s ein Versuch aus den schon geholten Teilen: weiterhin beschäftigt, kein weiterer Abruf
+  await vorspulen(9000)
   assert.equal(getauscht.length, 2)
+  assert.equal(standAbrufe().length, 1)
+  assert.equal(teileAbrufe().length, 1)
+  // Nächster Abruf im Intervall: gleiche Version, schon geholt, also keine Teile noch einmal; der alte Prüfwert gilt
+  antworten.push({ json: { version: 'v-B', nachfragen: true }, kopf: { ETag: '"v-B-1"' } })
+  await vorspulen(11_000)
+  assert.equal(standAbrufe().length, 2)
+  assert.equal(standAbrufe().at(-1).optionen.headers['If-None-Match'], '"v-A-1"')
+  assert.equal(teileAbrufe().length, 1)
   // Fokus geht: beim nächsten Versuch tauscht auch die Tagesordnung, danach gilt der neue Prüfwert
   dokument.activeElement = null
-  antworten.push({ json: { version: 'v-B', nachfragen: true }, kopf: { ETag: '"v-B-1"' } })
   await vorspulen(3000)
   assert.deepEqual(
     getauscht.map((t) => t.ziel),
     ['sitzung-kopfzeile', 'sitzung-hinweise', 'sitzung-tagesordnung'],
   )
+  assert.equal(teileAbrufe().length, 1)
   await vorspulen(20_000)
   assert.equal(standAbrufe().at(-1).optionen.headers['If-None-Match'], '"v-B-1"')
+})
+
+await test('Teile gerade in Arbeit (503): nach 3 s erneut fragen, dann tauschen', async () => {
+  gestartet()
+  teileStand = 'B'
+  teileAntworten.push({ status: 503, kopf: { 'Retry-After': '3' } })
+  antworten.push(
+    { json: { version: 'v-B', nachfragen: true }, kopf: { ETag: '"v-B-1"' } },
+    { json: { version: 'v-B', nachfragen: true }, kopf: { ETag: '"v-B-1"' } },
+  )
+  await vorspulen(20_000)
+  assert.equal(getauscht.length, 0)
+  await vorspulen(3000)
+  assert.equal(standAbrufe().length, 2)
+  assert.equal(teileAbrufe().length, 2)
+  assert.equal(getauscht.length, 3)
+})
+
+await test('Retry-After gilt auch nach der Rückkehr in den Vordergrund', async () => {
+  const { dokument } = gestartet()
+  antworten.push({ status: 503, kopf: { 'Retry-After': '600' } })
+  await vorspulen(20_000)
+  assert.equal(standAbrufe().length, 1)
+  dokument.hidden = true
+  dokument.ausloesen('visibilitychange')
+  await vorspulen(60_000)
+  dokument.hidden = false
+  dokument.ausloesen('visibilitychange')
+  await vorspulen(10_000)
+  assert.equal(standAbrufe().length, 1, 'nicht vor Ablauf von Retry-After')
+  await vorspulen(530_000)
+  assert.equal(standAbrufe().length, 2)
 })
 
 await test('aufgeklappte namentliche Stimmen bleiben nach dem Austausch aufgeklappt', async () => {

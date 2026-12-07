@@ -11,19 +11,21 @@ die betroffenen Bereiche nach (``frontend/js/sitzung-stand.ts``):
 - ``/insight/termine/<uuid>/stand/teile/``: die Bereiche Kopfzeile, Tagesordnung und Hinweise der Sitzungsseite
   (``pages/meetings/_stand_teile.html``), für alle gleich.
 
-**Nur Öffentliches.** Die Version ist ein Prüfwert über genau die öffentlichen Angaben, die die Seite zeigt: Name,
-Zeit, Status, Absage, Ort und Format der Sitzung, die öffentliche Niederschrift, Status der Übertragung und den gerade
-beratenen Punkt, je öffentlichem Tagesordnungspunkt Nummer, Titel, Ergebnis, Abstimmung und Beschlusstext. Sie liest
-nur den öffentlichen Bestand (Spiegel der Schnittstelle von Session, fremde RIS über den Ingestor); was Session nicht
-veröffentlicht, steht dort nicht. Punkte, die die Quelle als nichtöffentlich angibt, und gelöschte bzw.
-zurückgenommene Punkte zählen nicht mit, auch nicht als Anzahl; Zeitstempel ebenso wenig (sie ändern sich auch mit
-Nichtöffentlichem). Für nichtöffentliche, gelöschte und zurückgenommene Sitzungen gibt es keine Version (404).
+**Nur Öffentliches.** Die Version ist ein Prüfwert über die öffentlichen Angaben, die die Bereiche zeigen: Name,
+Zeit, Status, Absage und Ort der Sitzung, die öffentliche Niederschrift, Stand der Übertragung und den gerade beratenen
+Punkt, je öffentlichem Tagesordnungspunkt Nummer, Titel, Ergebnis, Abstimmung, Beschlusstext, Vorlagen und Dateien. Sie
+liest nur den öffentlichen Bestand (Spiegel der Schnittstelle von Session, fremde RIS über den Ingestor); was Session
+nicht veröffentlicht, steht dort nicht. Punkte, die die Quelle als nichtöffentlich angibt, und gelöschte bzw.
+zurückgenommene Punkte zählen nicht mit, auch nicht als Anzahl; ebenso wenig Zeitstempel und die laufende Nummer der
+Quelle (``order``), die sich auch mit Nichtöffentlichem ändern. Für nichtöffentliche, gelöschte und zurückgenommene
+Sitzungen gibt es keine Version (404).
 
 **Last.** Beide Antworten kommen aus dem Cache (Valkey in Produktion): die Version ``STAND_SEKUNDEN`` lang, die Teile
 je Version ``TEILE_SEKUNDEN`` lang. Je beobachteter Sitzung rechnet höchstens ein Abruf alle ``STAND_SEKUNDEN`` die
-Version aus der Datenbank (vier bis fünf kleine Abfragen) und einer je neuer Version die Teile, gleich wie viele
-zuschauen. Die ``SitzungsStandMiddleware`` beantwortet beide Adressen vor Sitzung und Anmeldung: Ohne sie schriebe
-jeder Abruf wegen ``SESSION_SAVE_EVERY_REQUEST`` die Sitzung zurück (wie bei den öffentlichen Medien, Issue #667).
+Version aus der Datenbank (sechs bis sieben kleine Abfragen) und, unter einer kurzen Sperre, einer je neuer Version die
+Teile, gleich wie viele zuschauen. Die ``SitzungsStandMiddleware`` beantwortet beide Adressen vor Sitzung und
+Anmeldung: Ohne sie schriebe jeder Abruf wegen ``SESSION_SAVE_EVERY_REQUEST`` die Sitzung zurück (wie bei den
+öffentlichen Medien, Issue #667).
 """
 
 from __future__ import annotations
@@ -34,7 +36,7 @@ import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from django.core.cache import cache
 from django.core.exceptions import DisallowedHost
@@ -43,10 +45,15 @@ from django.http import HttpRequest, HttpResponseBase
 from django.urls import Resolver404, resolve
 from django.utils import timezone
 
+if TYPE_CHECKING:
+    from .models import OParlAgendaItem
+
 #: Sekunden, die eine berechnete Version im Cache gilt (höchstens so lange sieht eine Seite einen alten Stand)
 STAND_SEKUNDEN: Final = 5
 #: Sekunden, die die Teile einer Version im Cache bleiben
 TEILE_SEKUNDEN: Final = 600
+#: Höchstens so lange gilt die Sperre, unter der ein Abruf die Teile einer Sitzung rendert
+SPERRE_SEKUNDEN: Final = 10
 #: Sekunden zwischen zwei Abrufen im Browser (gestreut um ±25 %, ``frontend/js/sitzung-stand.ts``)
 INTERVALL: Final = 20
 #: Dauer einer Sitzung ohne (brauchbares) Ende und Nachlauf danach: so lange fragt die Seite auch nach Mitternacht
@@ -61,11 +68,12 @@ _PFAD: Final = re.compile(r"^/insight/termine/[0-9a-fA-F-]{32,36}/stand/(?:teile
 
 #: Kennzeichen nichtöffentlicher Sitzungen in den Rohdaten (Termin ohne Inhalte, Issue #757; nichtöffentliche Ausgabe)
 _NICHTOEFFENTLICH: Final = ("mandari:nonPublic", "kommparl:nonPublic")
-#: Felder eines Tagesordnungspunkts, die die Seite zeigt (Nummer, Titel, Ergebnis, Abstimmung, Beschluss)
+#: Felder eines Tagesordnungspunkts, die die Seite zeigt (Nummer, Titel, Ergebnis, Abstimmung, Beschluss). Ohne
+#: ``order``: Die Quelle zählt damit alle Punkte durch, auch nichtöffentliche (Session ``apply_order``); ein
+#: eingeschobener nichtöffentlicher Punkt änderte sonst die Version
 _PUNKT_FELDER: Final = (
     "id",
     "number",
-    "order",
     "name",
     "result",
     "resolution_text",
@@ -105,6 +113,10 @@ def teile_schluessel(meeting_id: object, version: str) -> str:
     return f"insight:sitzung-teile:{_FORM}:{meeting_id}:{version}"
 
 
+def sperre_schluessel(meeting_id: object) -> str:
+    return f"insight:sitzung-teile-sperre:{_FORM}:{meeting_id}"
+
+
 def oeffentlich(meeting: Any) -> bool:
     """Öffentliche Sitzung im Bestand: nicht gelöscht, nicht zurückgenommen, kein bloßer Termin einer nichtöffentlichen."""
     if meeting is None or meeting.deleted or meeting.withdrawn_by_publisher:
@@ -113,11 +125,11 @@ def oeffentlich(meeting: Any) -> bool:
     return not any(rohdaten.get(kennzeichen) is True for kennzeichen in _NICHTOEFFENTLICH)
 
 
-def oeffentliche_punkte(meeting_id: object) -> list[tuple[Any, ...]]:
+def oeffentliche_punkte(meeting_id: object) -> list[OParlAgendaItem]:
     """
-    Angaben der öffentlichen, sichtbaren Tagesordnungspunkte (``_PUNKT_FELDER``), in fester Reihenfolge. Ohne gelöschte
-    und zurückgenommene Punkte und ohne die, die die Quelle als nichtöffentlich angibt (Spalte oder Rohdaten, wie
-    ``insight_core.seo._ausdruecklich_nichtoeffentlich``). Eine Abfrage.
+    Öffentliche, sichtbare Tagesordnungspunkte mit den Feldern ``_PUNKT_FELDER``, in fester Reihenfolge, die nicht von
+    anderen Punkten abhängt. Ohne gelöschte und zurückgenommene Punkte und ohne die, die die Quelle als nichtöffentlich
+    angibt (Spalte oder Rohdaten, wie ``insight_core.seo._ausdruecklich_nichtoeffentlich``). Eine Abfrage.
     """
     from .models import OParlAgendaItem
 
@@ -127,9 +139,29 @@ def oeffentliche_punkte(meeting_id: object) -> list[tuple[Any, ...]]:
     return list(
         OParlAgendaItem.objects.filter(meeting_id=meeting_id, deleted=False, public=True)
         .filter(ohne_angabe_oder_oeffentlich)
-        .order_by("order", "number", "id")
-        .values_list(*_PUNKT_FELDER)
+        .order_by("number", "id")
+        .only(*_PUNKT_FELDER, "external_id", "meeting_id")
     )
+
+
+def _anhaenge(punkte: list[OParlAgendaItem]) -> list[Any]:
+    """Vorlagen und Dateien an den öffentlichen Punkten, wie die Tagesordnung sie zeigt (zwei Abfragen)."""
+    from hub.ris import selectors as ris_selectors
+
+    vorlagen = ris_selectors.papers_of_agenda_items(punkte)
+    dateien = ris_selectors.files_of_agenda_items(punkte)
+    return [
+        [
+            punkt.pk,
+            [[p.pk, p.paper_type, p.reference, p.name] for p in vorlagen.get(punkt.pk, [])],
+            [
+                [d.pk, d.name, d.file_name, d.size, d.source_missing_since is not None]
+                for d in dateien.get(punkt.pk, [])
+            ],
+        ]
+        for punkt in punkte
+        if punkt.pk in vorlagen or punkt.pk in dateien
+    ]
 
 
 def nachfragen(meeting: Any, jetzt: datetime, live_status: str | None) -> bool:
@@ -168,7 +200,7 @@ def berechnen(meeting_id: object, jetzt: datetime | None = None) -> Stand | None
     punkte = oeffentliche_punkte(meeting.pk)
     protokoll = ris_selectors.protocol_file(meeting)
     live = live_selectors.live_verweis(meeting)
-    sichtbar = {zeile[0] for zeile in punkte}
+    sichtbar = {punkt.pk for punkt in punkte}
     top_id = str(live.top_id) if live is not None and live.top_id in sichtbar else ""
     version = _pruefwert(
         [
@@ -184,7 +216,8 @@ def berechnen(meeting_id: object, jetzt: datetime | None = None) -> Stand | None
             ris_selectors.broadcast_info(meeting),
             [protokoll.pk, protokoll.file_date, protokoll.size] if protokoll is not None else None,
             [live.status if live is not None else None, top_id],
-            punkte,
+            [[getattr(punkt, feld) for feld in _PUNKT_FELDER] for punkt in punkte],
+            _anhaenge(punkte),
         ]
     )
     return Stand(
@@ -197,8 +230,7 @@ def berechnen(meeting_id: object, jetzt: datetime | None = None) -> Stand | None
 
 def stand(meeting_id: object) -> Stand | None:
     """Stand aus dem Cache, sonst berechnet und ``STAND_SEKUNDEN`` gemerkt (auch „gibt es nicht“)."""
-    schluessel = _schluessel(meeting_id)
-    gemerkt = cache.get(schluessel)
+    gemerkt = cache.get(_schluessel(meeting_id))
     if isinstance(gemerkt, dict):
         if not gemerkt.get("v"):
             return None
@@ -208,10 +240,15 @@ def stand(meeting_id: object) -> Stand | None:
             nachfragen=bool(gemerkt.get("n")),
             top_id=str(gemerkt.get("t", "")),
         )
-    neu = berechnen(meeting_id)
+    return auffrischen(meeting_id)
+
+
+def auffrischen(meeting_id: object, jetzt: datetime | None = None) -> Stand | None:
+    """Stand aus der Datenbank berechnen und ``STAND_SEKUNDEN`` merken (auch „gibt es nicht“)."""
+    neu = berechnen(meeting_id, jetzt)
     # Nur einfache Werte in den Cache (wie insight_core.publication): ein anderes Image liest sie ohne Pickle-Klassen
     wert = {"v": neu.version, "b": neu.body_id, "n": neu.nachfragen, "t": neu.top_id} if neu is not None else {"v": ""}
-    cache.set(schluessel, wert, STAND_SEKUNDEN)
+    cache.set(_schluessel(meeting_id), wert, STAND_SEKUNDEN)
     return neu
 
 

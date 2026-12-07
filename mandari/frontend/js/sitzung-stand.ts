@@ -13,10 +13,12 @@
  * - Fehler (Netz, 5xx, 429): warten mit wachsendem, gestreutem Abstand (30 s, 1, 2, 5 min); 404 und 410 beenden das
  *   Nachfragen, ebenso `nachfragen: false` (die Sitzung ist vorbei).
  * - Nachladen holt alle Bereiche mit einem Abruf (`data-sitzung-teile`, für alle gleich und im Cache des Servers) und
- *   tauscht nur, was sich geändert hat.
+ *   tauscht nur, was sich geändert hat. Rendert der Server die Teile gerade für einen anderen Abruf (503), fragt die
+ *   Seite nach 3 Sekunden erneut.
  * - Keine Eingabe geht verloren: Ein Bereich, in dem jemand mit der Tastatur arbeitet oder ein Dialog offen ist
- *   (`istBeschaeftigt` wie bei der Echtzeit in Work), wartet; aufgeklappte Abschnitte mit Kennung (namentliche
- *   Stimmen) bleiben nach dem Austausch aufgeklappt. Nachladen setzt keinen Fokus und sagt nichts an.
+ *   (`istBeschaeftigt` wie bei der Echtzeit in Work), wartet und wird alle 3 Sekunden aus den schon geholten Teilen
+ *   erneut versucht; aufgeklappte Abschnitte mit Kennung (namentliche Stimmen) bleiben nach dem Austausch aufgeklappt.
+ *   Nachladen setzt keinen Fokus und sagt nichts an; HTMX setzt ihn auf Elemente mit Kennung zurück.
  */
 
 import htmx from 'htmx.org'
@@ -46,6 +48,13 @@ export function fehlerWartezeit(versuch: number, zufall: number, retryAfterS = 0
 
 type Abruf = (url: string, optionen: RequestInit) => Promise<Response>
 
+/** Geholte Teile, die noch nicht alle eingesetzt sind (ein Bereich war beschäftigt) */
+interface Ausstehend {
+  version: string
+  etag: string
+  teile: Map<string, string>
+}
+
 export class SitzungsStand {
   private version: string
   private etag: string
@@ -59,6 +68,9 @@ export class SitzungsStand {
   private laeuft = false
   /** Zuletzt eingesetztes HTML je Bereich: Unverändertes nicht austauschen */
   private readonly letztesHtml = new Map<string, string>()
+  private ausstehend: Ausstehend | null = null
+  /** Nach einem Fehler nicht vor diesem Zeitpunkt fragen (`Retry-After` gilt auch nach dem Tabwechsel) */
+  private fruehestens = 0
 
   constructor(
     wurzel: HTMLElement,
@@ -111,13 +123,16 @@ export class SitzungsStand {
       return
     }
     if (this.gestoppt || this.timer !== null || this.laeuft) return
-    // Einmal fragen, gestreut (viele Tabs kehren zugleich zurück); nach einem Fehler mit dessen Wartezeit
-    this.planen(this.fehler ? fehlerWartezeit(this.fehler, this.zufall()) : Math.round(this.zufall() * ZURUECK_MS))
+    // Einmal fragen, gestreut (viele Tabs kehren zugleich zurück); nach einem Fehler nicht vor dessen Wartezeit
+    const gestreut = Math.round(this.zufall() * ZURUECK_MS)
+    this.planen(this.fehler ? Math.max(gestreut, this.fruehestens - Date.now()) : gestreut)
   }
 
   private fehlgeschlagen(retryAfterS = 0): void {
     this.fehler += 1
-    this.planen(fehlerWartezeit(this.fehler, this.zufall(), retryAfterS))
+    const warten = fehlerWartezeit(this.fehler, this.zufall(), retryAfterS)
+    this.fruehestens = Date.now() + warten
+    this.planen(warten)
   }
 
   /** Einmal nach der Version fragen und bei Bedarf nachladen (öffentlich für Tests). */
@@ -165,11 +180,15 @@ export class SitzungsStand {
     }
     this.fehler = 0
     const version = typeof daten.version === 'string' ? daten.version : ''
+    const etag = antwort.headers.get('ETag') ?? ''
     let aktuell = version === this.version
-    if (!aktuell && version) aktuell = await this.nachladen()
-    // Erst nach gelungenem Nachladen als bekannt merken: sonst fragte die Seite danach mit dem neuen Prüfwert und
+    if (!aktuell && version) {
+      // Schon geholt, nur ein Bereich war beschäftigt: nicht noch einmal holen
+      aktuell = this.ausstehend?.version === version ? this.tauschen() : await this.nachladen(version, etag)
+    }
+    // Erst nach gelungenem Austausch als bekannt merken: sonst fragte die Seite danach mit dem neuen Prüfwert und
     // bekäme 304, obwohl sie den alten Stand zeigt
-    if (aktuell) this.etag = antwort.headers.get('ETag') ?? ''
+    if (aktuell) this.etag = etag
     // Die Sitzung ist vorbei: aufhören, sobald die Seite ihren letzten Stand zeigt
     if (daten.nachfragen === false && aktuell) {
       this.stoppen()
@@ -180,9 +199,9 @@ export class SitzungsStand {
 
   /**
    * Bereiche holen und austauschen. `true`, wenn die Seite danach den neuen Stand zeigt; `false` bei Fehlern oder
-   * wenn ein Bereich beschäftigt war (dann in `BESCHAEFTIGT_ERNEUT_MS` noch einmal).
+   * wenn ein Bereich beschäftigt war (dann setzt `tauschen` ihn später ohne neuen Abruf ein).
    */
-  private async nachladen(): Promise<boolean> {
+  private async nachladen(version: string, etag: string): Promise<boolean> {
     let antwort: Response
     try {
       antwort = await this.abruf(this.teileUrl, {
@@ -193,19 +212,36 @@ export class SitzungsStand {
     } catch {
       return false
     }
+    // Ein anderer Abruf rendert die Teile gerade: gleich noch einmal fragen statt erst im nächsten Intervall
+    if (antwort.status === 503) {
+      this.spaeter(() => void this.fragen())
+      return false
+    }
     if (!antwort.ok) return false
     const neu = new DOMParser().parseFromString(await antwort.text(), 'text/html')
-    let beschaeftigt = false
+    const teile = new Map<string, string>()
     for (const kennung of BEREICHE) {
-      const bereich = this.dokument.getElementById(kennung)
       const ersatz = neu.getElementById(kennung)
-      if (!bereich || !ersatz) continue
-      const html = ersatz.outerHTML
-      if (this.letztesHtml.get(kennung) === html) continue
-      if (istBeschaeftigt(bereich, this.dokument.activeElement)) {
-        beschaeftigt = true
+      if (ersatz) teile.set(kennung, ersatz.outerHTML)
+    }
+    this.ausstehend = { version: antwort.headers.get('X-Sitzung-Version') ?? version, etag, teile }
+    return this.tauschen()
+  }
+
+  /**
+   * Ausstehende Teile einsetzen. `true`, wenn danach alle eingesetzt sind (dann gilt ihr Prüfwert); sonst wartet
+   * ein beschäftigter Bereich und kommt nach `BESCHAEFTIGT_ERNEUT_MS` noch einmal dran, ohne neuen Abruf.
+   */
+  private tauschen(): boolean {
+    const ausstehend = this.ausstehend
+    if (!ausstehend) return false
+    for (const [kennung, html] of ausstehend.teile) {
+      const bereich = this.dokument.getElementById(kennung)
+      if (!bereich || this.letztesHtml.get(kennung) === html) {
+        ausstehend.teile.delete(kennung)
         continue
       }
+      if (istBeschaeftigt(bereich, this.dokument.activeElement)) continue
       // Aufgeklappte Abschnitte mit Kennung (namentliche Stimmen) bleiben aufgeklappt
       const offen = Array.from(bereich.querySelectorAll<HTMLDetailsElement>('details[open][id]'), (d) => d.id)
       htmx.swap(
@@ -215,24 +251,28 @@ export class SitzungsStand {
         { eventInfo: { echtzeit: true } },
       )
       this.letztesHtml.set(kennung, html)
+      ausstehend.teile.delete(kennung)
       for (const id of offen) {
         const abschnitt = this.dokument.getElementById(id)
         if (abschnitt) abschnitt.setAttribute('open', '')
       }
     }
-    if (beschaeftigt) {
-      this.spaeterNachladen()
+    if (ausstehend.teile.size) {
+      this.spaeter(() => this.tauschen())
       return false
     }
-    this.version = antwort.headers.get('X-Sitzung-Version') ?? this.version
+    this.ausstehend = null
+    this.version = ausstehend.version
+    this.etag = ausstehend.etag
     return true
   }
 
-  private spaeterNachladen(): void {
+  /** Einmal nach `BESCHAEFTIGT_ERNEUT_MS` (nicht im Hintergrund; dann fragt die Rückkehr in den Vordergrund). */
+  private spaeter(aufgabe: () => void): void {
     if (this.wartenTimer !== null) return
     this.wartenTimer = window.setTimeout(() => {
       this.wartenTimer = null
-      if (!this.gestoppt && !this.dokument.hidden) void this.fragen()
+      if (!this.gestoppt && !this.dokument.hidden) aufgabe()
     }, BESCHAEFTIGT_ERNEUT_MS)
   }
 }

@@ -231,6 +231,9 @@ Das Bürgerportal läuft in der eigenen Prozessrolle `web-public` (Issue #1593) 
   beratener Punkt), `sitzung-tagesordnung` (Punkte, Ergebnisse, Abstimmungen, Beschlüsse) und `sitzung-hinweise`
   (Niederschrift, Teilnahme der Öffentlichkeit mit Live-Übertragung) aus `pages/meetings/_stand_teile.html`. Die Seite
   tauscht sie über ihre Kennung aus. Es sind dieselben Bausteine wie beim Laden der Seite (`sitzung_teile_kontext`).
+  Gerendert wird unter einer kurzen Sperre je Sitzung; wer sie nicht bekommt, erhält 503 und fragt nach 3 Sekunden
+  erneut. Die Teile liegen unter der Version, die aus demselben Bestand berechnet ist, nicht unter der bis zu
+  5 Sekunden alten aus dem Cache.
 - Die Seite fragt nur, solange die Sitzung heute stattfindet oder übertragen wird (`nachfragen`: Tag der Sitzung in
   Ortszeit, sonst bis zwei Stunden nach dem Ende bzw. acht Stunden nach Beginn ohne Ende, also auch über
   Mitternacht; abgesagte nie). Sonst setzt der Server `data-sitzung-stand` gar nicht. Ohne JavaScript bleibt die Seite,
@@ -240,16 +243,19 @@ Das Bürgerportal läuft in der eigenen Prozessrolle `web-public` (Issue #1593) 
   mehr öffentlich) und 410 (Veröffentlichung zurückgenommen, Issue #618) beenden das Nachfragen, ebenso
   `nachfragen: false` nach dem letzten Austausch; 503 (Kommune vorübergehend abgeschaltet) wartet.
 - Austausch wie bei der Echtzeit in Work: Ein Bereich mit Tastaturfokus, offenem Dialog oder ungespeicherter Eingabe
-  wartet (`istBeschaeftigt`), aufgeklappte namentliche Stimmen bleiben aufgeklappt, kein Fokuswechsel, keine Ansage.
-  Den neuen Prüfwert übernimmt die Seite erst, wenn alle Bereiche getauscht sind.
+  wartet (`istBeschaeftigt`) und wird alle 3 Sekunden aus den schon geholten Teilen erneut versucht, ohne neuen
+  Abruf. Aufgeklappte namentliche Stimmen bleiben aufgeklappt, kein Fokuswechsel, keine Ansage; den Fokus auf dem
+  Titel der Stimmen und dem Verweis „Gerade beraten“ setzt HTMX über deren Kennung zurück. Den neuen Prüfwert
+  übernimmt die Seite erst, wenn alle Bereiche getauscht sind.
 
 **Nur Öffentliches.** Die Version ist ein Prüfwert über genau die öffentlichen Angaben, die die Bereiche zeigen: Name,
 Zeit, Status, Absage und Ort der Sitzung, die öffentliche Niederschrift, den Stand der Übertragung und den gerade
-beratenen Punkt, je öffentlichem Tagesordnungspunkt Nummer, Titel, Ergebnis, Abstimmung und Beschlusstext. Sie liest
-nur den öffentlichen Bestand (Spiegel der Schnittstelle von Session, fremde RIS über den Ingestor); was Session nicht
-veröffentlicht, steht dort gar nicht. Punkte, die die Quelle als nichtöffentlich angibt (Spalte `public` oder
-Rohdaten), gelöschte und zurückgenommene Punkte zählen nicht mit, auch nicht als Anzahl. Zeitstempel zählen ebenso wenig
-(sie ändern sich auch mit Nichtöffentlichem). Gelöschte, zurückgenommene und nur als Termin veröffentlichte
+beratenen Punkt, je öffentlichem Tagesordnungspunkt Nummer, Titel, Ergebnis, Abstimmung, Beschlusstext, Vorlagen und
+Dateien. Sie liest nur den öffentlichen Bestand (Spiegel der Schnittstelle von Session, fremde RIS über den Ingestor);
+was Session nicht veröffentlicht, steht dort gar nicht. Punkte, die die Quelle als nichtöffentlich angibt (Spalte
+`public` oder Rohdaten), gelöschte und zurückgenommene Punkte zählen nicht mit, auch nicht als Anzahl. Ebenso wenig
+zählen Zeitstempel und die laufende Nummer der Quelle (`order`): Beide ändern sich auch mit Nichtöffentlichem, Session
+zählt `order` über alle Punkte durch. Gelöschte, zurückgenommene und nur als Termin veröffentlichte
 nichtöffentliche Sitzungen (`mandari:nonPublic`) haben keine Version (404). Den gerade beratenen Punkt liefert die
 Übertragung (`hub.live.selectors.live_verweis`, `top_id`); angezeigt wird er nur, wenn er öffentlich und sichtbar ist.
 
@@ -266,9 +272,9 @@ zurückgeschrieben würde. Die Version hält der Cache (Valkey) 5 Sekunden, die 
 | | Menge |
 |---|---|
 | Abrufe der Versionsadresse | 1.000 / 20 s = 50 je Sekunde, fast alle 304 ohne Inhalt; je Abruf zwei Lesezugriffe auf den Cache, keine Datenbank |
-| Datenbank | höchstens eine Neuberechnung je 5 s und Sitzung (vier bis fünf kleine Abfragen), gleich wie viele zuschauen |
+| Datenbank | höchstens eine Neuberechnung je 5 s und Sitzung (sechs bis sieben kleine Abfragen), gleich wie viele zuschauen |
 | Rechenzeit in `web-public` | geschätzt 2 bis 3 ms je Abruf, zusammen etwa 0,1 bis 0,15 Kerne |
-| Je Änderung | 1.000 Abrufe der Teile, verteilt über 15 bis 25 Sekunden (etwa 50 je Sekunde), einmal gerendert, sonst aus dem Cache; bei 40 Punkten etwa 8 KB komprimiert, zusammen rund 8 MB je Änderung |
+| Je Änderung | 1.000 Abrufe der Teile, verteilt über 15 bis 25 Sekunden (etwa 50 je Sekunde), unter der Sperre einmal gerendert, sonst aus dem Cache; bei 40 Punkten etwa 8 KB komprimiert, zusammen rund 8 MB je Änderung |
 
 Auf eigenen Hosts eines Portals (`PORTAL_HOSTS`) und im Wartungsmodus nehmen die Adressen den regulären Weg durch alle
 Middlewares (gleiche Antworten, nur teurer).
@@ -290,8 +296,8 @@ Middlewares (gleiche Antworten, nur teurer).
   laden: Das Board der Organisation bekommt nur Hinweise zu organisationsweiten Aufgaben.
 - `clear()` an einer Verknüpfung von der Gegenseite nennt die Betroffenen nicht und meldet nichts.
 - Die Zahl der TOPs in der Sitzungsliste folgt erst mit der nächsten Änderung an der Sitzung selbst.
-- Bürgerportal: Vorlagen und Dateien an den Punkten zählen nicht zur Version und folgen erst mit der nächsten
-  anderen Änderung. Die übrigen Seiten des Portals (Listen, Kalender, Vorgänge) laden nicht nach.
+- Bürgerportal: Die übrigen Seiten des Portals (Listen, Kalender, Vorgänge) laden nicht nach. Auf eigenen Hosts eines
+  Portals kostet jeder Abruf ein bis zwei Abfragen (regulärer Weg, siehe oben).
 
 ## Tests
 
@@ -303,7 +309,8 @@ Middlewares (gleiche Antworten, nur teurer).
 - Session: `apps/session/tests/test_sitzungscockpit.py` (Cockpit, Sitzung, Ladung, Rückmeldungen) und
   `apps/session/tests/test_echtzeit_vorlage.py`.
 - Bürgerportal: `insight_core/tests/test_sitzung_stand.py` (Version bei öffentlichen und nichtöffentlichen
-  Änderungen, 304, nur öffentliche Sitzungen, aus dem Cache ohne Datenbank und Cookie, Prozessrolle `web-public`).
+  Änderungen, 304, nur öffentliche Sitzungen, aus dem Cache ohne Datenbank und Cookie, Teile unter frischer Version
+  und Sperre, Prozessrolle `web-public`).
 - Browser: `frontend/js/test/echtzeit.test.mjs` und `frontend/js/test/sitzung-stand.test.mjs`
   (`npm run test:echtzeit`).
 - Für eigene Quellen: `django_capture_on_commit_callbacks(execute=True)` und `hinweise.senden` per `monkeypatch`

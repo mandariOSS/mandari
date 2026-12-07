@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 from django.core.cache import cache
+from django.db.models import F
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -32,7 +33,7 @@ from hub.live.tests.conftest import (  # noqa: F401 - Fixtures der Live-Übertra
     welt,
 )
 from insight_core import publication, sitzung_stand
-from insight_core.models import OParlAgendaItem, OParlFile, OParlMeeting
+from insight_core.models import OParlAgendaItem, OParlFile, OParlMeeting, OParlPaper
 
 pytestmark = pytest.mark.django_db
 
@@ -131,6 +132,34 @@ def test_version_verraet_nichts_nichtoeffentliches(welt: Welt) -> None:  # noqa:
     )
     OParlAgendaItem.objects.filter(pk=welt.top5.pk).update(oparl_modified=timezone.now())
     assert _version(welt.sitzung) == ohne
+
+
+def test_reihenfolge_der_quelle_verraet_keinen_nichtoeffentlichen_punkt(welt: Welt) -> None:  # noqa: F811 – Fixtures aus hub.live
+    """Session zählt ``order`` über alle Punkte; ein eingeschobener nichtöffentlicher Punkt verschiebt die übrigen."""
+    vorher = _version(welt.sitzung)
+    OParlAgendaItem.objects.create(
+        external_id=kennung("agendaitems"), meeting=welt.sitzung, number="N 1", order=2, name="Grundstück", public=False
+    )
+    OParlAgendaItem.objects.filter(pk__in=[welt.top5.pk, welt.top51.pk]).update(order=F("order") + 1)
+    assert _version(welt.sitzung) == vorher
+
+
+def test_vorlagen_und_dateien_an_oeffentlichen_punkten(welt: Welt) -> None:  # noqa: F811 – Fixtures aus hub.live
+    vorher = _version(welt.sitzung)
+    OParlFile.objects.create(
+        external_id=kennung("files"), body=welt.body, name="Tischvorlage", agenda_item=welt.top5, size=1200
+    )
+    mit_datei = _version(welt.sitzung)
+    assert mit_datei != vorher
+    OParlPaper.objects.filter(reference="V/1/2026").update(name="Neubau einer Grundschule am Markt")
+    mit_vorlage = _version(welt.sitzung)
+    assert mit_vorlage != mit_datei
+    # Datei an einem nichtöffentlichen Punkt: keine Änderung
+    geheim = OParlAgendaItem.objects.create(
+        external_id=kennung("agendaitems"), meeting=welt.sitzung, number="N 1", name="Grundstück", public=False
+    )
+    OParlFile.objects.create(external_id=kennung("files"), body=welt.body, name="Kaufvertrag", agenda_item=geheim)
+    assert _version(welt.sitzung) == mit_vorlage
 
 
 def test_gerade_beraten_nur_oeffentlich(welt: Welt, laufend: Broadcast) -> None:  # noqa: F811 – Fixtures aus hub.live
@@ -273,6 +302,32 @@ def test_teile_mit_gerade_beratenem_punkt(client: Client, welt: Welt, laufend: B
     html = client.get(_teile_url(welt.sitzung)).content.decode()
     assert _version(welt.sitzung) != vorher
     assert "Gerade beraten" not in html and "Wird gerade beraten" not in html
+
+
+def test_teile_unter_der_frisch_berechneten_version(client: Client, welt: Welt) -> None:  # noqa: F811 – Fixtures aus hub.live
+    """Die gemerkte Version kann Sekunden alt sein: Frisch gerenderte Teile gehören nie unter sie."""
+    alt = client.get(_stand_url(welt.sitzung)).json()["version"]
+    welt.top5.result = "beschlossen"
+    welt.top5.save(update_fields=["result"])
+    antwort = client.get(_teile_url(welt.sitzung))
+    assert antwort.status_code == 200
+    neu = _version(welt.sitzung)
+    assert neu != alt
+    assert antwort["X-Sitzung-Version"] == neu
+    assert cache.get(sitzung_stand.teile_schluessel(welt.sitzung.pk, alt)) is None
+    assert cache.get(sitzung_stand.teile_schluessel(welt.sitzung.pk, neu)) == antwort.content.decode()
+    assert client.get(_stand_url(welt.sitzung)).json()["version"] == neu, "die Version im Cache ist aufgefrischt"
+
+
+def test_teile_rendert_nur_ein_abruf_zugleich(client: Client, welt: Welt) -> None:  # noqa: F811 – Fixtures aus hub.live
+    cache.add(sitzung_stand.sperre_schluessel(welt.sitzung.pk), 1, sitzung_stand.SPERRE_SEKUNDEN)
+    antwort = client.get(_teile_url(welt.sitzung))
+    assert antwort.status_code == 503
+    assert antwort["Retry-After"] and antwort["Cache-Control"] == "no-store"
+    assert client.get(_stand_url(welt.sitzung)).status_code == 200
+    cache.delete(sitzung_stand.sperre_schluessel(welt.sitzung.pk))
+    assert client.get(_teile_url(welt.sitzung)).status_code == 200
+    assert cache.get(sitzung_stand.sperre_schluessel(welt.sitzung.pk)) is None, "Sperre wieder frei"
 
 
 def sitzung_stand_bereiche() -> list[str]:

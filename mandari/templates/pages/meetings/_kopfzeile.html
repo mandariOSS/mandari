@@ -5,5 +5,5 @@ pages/meetings/_stand_teile.html). Erwartet: meeting, jetzt_beraten (öffentlich
     {% if meeting.start %}<span>{{ meeting.start|date:"l, d. F Y" }} um {{ meeting.start|date:"H:i" }} Uhr</span>{% endif %}
     {% if meeting.location_name %}<span>{{ meeting.location_name }}</span>{% endif %}
     {% if meeting.cancelled %}<span class="font-semibold text-red-700 dark:text-red-400">Abgesagt</span>{% elif meeting.meeting_state %}<span>{{ meeting.meeting_state|capfirst }}</span>{% endif %}
-    {% if jetzt_beraten %}<a href="#top-{{ jetzt_beraten.pk }}" class="font-medium text-primary-700 dark:text-primary-300 underline underline-offset-4" data-testid="jetzt-beraten">Gerade beraten: TOP {{ jetzt_beraten.number|default:"" }}</a>{% endif %}
+    {% if jetzt_beraten %}<a id="jetzt-beraten" href="#top-{{ jetzt_beraten.pk }}" class="font-medium text-primary-700 dark:text-primary-300 underline underline-offset-4" data-testid="jetzt-beraten">Gerade beraten: TOP {{ jetzt_beraten.number|default:"" }}</a>{% endif %}
 </p>

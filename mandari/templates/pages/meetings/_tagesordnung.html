@@ -9,8 +9,8 @@ vertagt, steht ein Hinweis über der Liste, und die gebündelten Punkte (``gebue
 Titel ohne Hausnummer bei Eingaben aus der Einwohnerschaft und Bauanträgen (``titel_oeffentlich``, Issue #1269).
 Dateien direkt am Punkt (``top_dateien``, Issue #1528) stehen unter den Vorgängen.
 Live-Stand (Issue #1821): Bereich sitzung-tagesordnung; ``jetzt_beraten`` ist der öffentliche Punkt, der laut
-Übertragung gerade beraten wird. Die namentlichen Stimmen tragen eine Kennung, damit ein aufgeklappter Abschnitt beim
-Austausch aufgeklappt bleibt.
+Übertragung gerade beraten wird. Die namentlichen Stimmen und ihr Titel tragen eine Kennung, damit ein aufgeklappter
+Abschnitt beim Austausch aufgeklappt bleibt und HTMX den Fokus auf den Titel zurücksetzen kann.
 {% endcomment %}
 <div id="sitzung-tagesordnung">
 <section aria-labelledby="tagesordnung-titel">
@@ -41,7 +41,7 @@ Austausch aufgeklappt bleibt.
                 {% endif %}
                 {% if item.roll_call_entries %}
                 <details id="stimmen-{{ item.pk }}" class="mt-1 text-[0.95rem]">
-                    <summary class="cursor-pointer font-medium text-primary-700 dark:text-primary-300 underline-offset-4 hover:underline">Namentliche Stimmen anzeigen</summary>
+                    <summary id="stimmen-{{ item.pk }}-titel" class="cursor-pointer font-medium text-primary-700 dark:text-primary-300 underline-offset-4 hover:underline">Namentliche Stimmen anzeigen</summary>
                     <ul class="mt-1 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-0.5 text-gray-700 dark:text-gray-300">
                         {% for vote in item.roll_call_entries %}
                         <li class="flex items-center justify-between gap-2"><span>{{ vote.name }}</span><span class="{% if vote.vote == 'yes' %}text-green-700 dark:text-green-400{% elif vote.vote == 'no' %}text-red-700 dark:text-red-400{% else %}text-gray-600 dark:text-gray-400{% endif %}">{{ vote.voteLabel|default:vote.vote }}</span></li>
