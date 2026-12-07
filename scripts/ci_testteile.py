@@ -3,7 +3,8 @@
 Teile des Jobs "Test" und den Job "Migrationstests" zusammen prüfen (Issue #935).
 
     python scripts/ci_testteile.py VERZEICHNIS --teile 6 [--migrationen-noetig true|false]
-                                   [--testwurzel mandari] [--dauern-ausgabe DATEI] [--zusammenfassung DATEI]
+                                   [--migrationen-modus alle|neue] [--testwurzel mandari]
+                                   [--dauern-ausgabe DATEI] [--zusammenfassung DATEI]
 
 VERZEICHNIS enthält je Job ein Unterverzeichnis mit ``auswahl.json`` und ``ergebnis.json`` (geschrieben von
 ``mandari/apps/common/tests/testlauf.py`` mit ``--teil-protokoll``). Geprüft wird:
@@ -16,7 +17,11 @@ VERZEICHNIS enthält je Job ein Unterverzeichnis mit ``auswahl.json`` und ``erge
   mindestens einer Testfunktion oder -klasse, ohne ``tests_e2e``) ist gesammelt worden. Eine Datei, die pytest nicht
   sammelt (falscher Name, Abbruch beim Import, übersprungenes Modul), liefe sonst in keinem Teil, ohne dass es auffällt.
 - Jeder ausgewählte Test hat ein Ergebnis, keiner ist fehlgeschlagen.
-- Lief der Job "Migrationstests", hat er genau die Migrationstests ausgeführt. War er nötig, muss er gelaufen sein.
+- Lief der Job "Migrationstests", hat er in den Teilen 1 bis M genau die Migrationstests ausgeführt, jeden einmal, bis
+  auf die als alt ausgelassenen (Modus ``neue``, Issue #1113: im Pull Request und in der Merge-Queue gegen dev). Alle
+  Teile nennen denselben Modus und dieselben ausgelassenen Tests; im Modus ``alle`` (Nachtlauf, Pull Request gegen
+  main) fehlt keiner. ``--migrationen-modus`` ist der Modus, den der Job "Geänderte Bereiche" gewählt hat. War der Job
+  nötig, muss er gelaufen sein.
 
 Die Tabelle (Tests je Teil) geht nach stdout und, falls angegeben, an die Zusammenfassung des Laufs.
 ``--dauern-ausgabe`` schreibt die gemessenen Sekunden je Datei im Format von ``mandari/testdauern.json``;
@@ -35,6 +40,9 @@ from typing import Any
 
 HAUPTTEILE = "not migrationen"
 MIGRATIONSTESTS = "migrationen"
+#: Modi der Migrationstests (scripts/ci_migrationsauswahl.py, Issue #1113)
+ALLE_MIGRATIONSTESTS = "alle"
+NEUE_MIGRATIONSTESTS = "neue"
 #: python_files aus mandari/pyproject.toml
 TESTDATEI = re.compile(r"test_.*\.py|.*_test\.py")
 #: Verzeichnisse, in die pytest nicht absteigt (norecursedirs), und die Browsertests (eigener Job, --ignore=tests_e2e)
@@ -78,8 +86,52 @@ def _dateien_in_mehreren_teilen(gruppe: list[tuple[str, dict[str, Any], dict[str
     return sorted(datei for datei, namen in teile_je_datei.items() if len(namen) > 1)
 
 
+def _migrationsteile_pruefen(
+    migration: list[tuple[str, dict[str, Any], dict[str, Any]]], migrationstests: list[str], modus_erwartet: str
+) -> tuple[list[str], list[str]]:
+    """
+    Teile des Jobs Migrationstests (Issue #1113): Fehler und die als alt ausgelassenen Tests. Jeder
+    gekennzeichnete Test lief genau einmal oder ist in allen Teilen gleich als alt ausgelassen.
+    """
+    fehler: list[str] = []
+    erster = migration[0][1]
+    anzahl = erster["teile"]
+    nummern = sorted(a["teil"] for _, a, _ in migration)
+    if nummern != list(range(1, anzahl + 1)) or any(a["teile"] != anzahl for _, a, _ in migration):
+        fehler.append(f"Job Migrationstests: Teile {nummern} statt 1 bis {anzahl}")
+    modus = erster.get("migrationstests_modus", ALLE_MIGRATIONSTESTS)
+    alt = sorted(erster.get("alt_ausgelassen", []))
+    for name, auswahl, _ in migration[1:]:
+        if auswahl.get("migrationstests_modus", ALLE_MIGRATIONSTESTS) != modus:
+            fehler.append(f"{name}: anderer Modus der Migrationstests als {migration[0][0]}")
+        if sorted(auswahl.get("alt_ausgelassen", [])) != alt:
+            fehler.append(f"{name}: andere alte Migrationstests ausgelassen als {migration[0][0]}")
+    if modus_erwartet and modus != modus_erwartet:
+        fehler.append(f"Job Migrationstests lief im Modus {modus!r}, gewählt war {modus_erwartet!r}")
+    if modus == ALLE_MIGRATIONSTESTS and alt:
+        fehler.append(f"Job Migrationstests: im Modus 'alle' {len(alt)} Tests ausgelassen, z. B. {alt[:3]}")
+    fremd = sorted(set(alt) - set(migrationstests))
+    if fremd:
+        fehler.append(f"Job Migrationstests: {len(fremd)} ausgelassene Tests sind keine Migrationstests: {fremd[:3]}")
+    ausgefuehrt = Counter(k for _, a, _ in migration for k in a["ausgewaehlt"])
+    erwartet = set(migrationstests) - set(alt)
+    doppelt = sorted(k for k, n in ausgefuehrt.items() if n > 1)
+    if doppelt:
+        fehler.append(f"Job Migrationstests: {len(doppelt)} Tests in mehreren Teilen, z. B. {doppelt[:3]}")
+    if set(ausgefuehrt) != erwartet:
+        fehler.append(
+            f"Job Migrationstests: {len(ausgefuehrt)} Tests statt der {len(erwartet)} gekennzeichneten"
+            + (f" ({len(alt)} als alt ausgelassen)" if alt else "")
+        )
+    return fehler, alt
+
+
 def pruefen(
-    verzeichnis: Path, teile: int, migrationen_noetig: bool, testwurzel: Path | None = None
+    verzeichnis: Path,
+    teile: int,
+    migrationen_noetig: bool,
+    testwurzel: Path | None = None,
+    migrationen_modus: str = "",
 ) -> tuple[list[str], list[str], dict[str, float], float]:
     """Fehler, Tabellenzeilen, Sekunden je Datei (Hauptteile) und mittlere Dauer je Test."""
     fehler: list[str] = []
@@ -139,7 +191,10 @@ def pruefen(
     dauern: dict[str, float] = {}
     gesamt = Counter[str]()
     jobs = [(f"Test, Teil {a['teil']}/{a['teile']}", n, a, e) for n, a, e in sorted(haupt, key=lambda t: t[1]["teil"])]
-    jobs += [("Migrationstests", n, a, e) for n, a, e in migration]
+    jobs += [
+        (f"Migrationstests, Teil {a['teil']}/{a['teile']}", n, a, e)
+        for n, a, e in sorted(migration, key=lambda t: t[1]["teil"])
+    ]
     for bezeichnung, name, auswahl, ergebnis in jobs:
         ergebnisse: dict[str, str] = ergebnis["ergebnisse"]
         ohne = sorted(set(auswahl["ausgewaehlt"]) - set(ergebnisse))
@@ -159,10 +214,11 @@ def pruefen(
             dauern.update(ergebnis.get("dauern", {}))
 
     if migration:
-        ausgefuehrt = sorted(k for _, a, _ in migration for k in a["ausgewaehlt"])
-        if ausgefuehrt != sorted(migrationstests):
-            fehler.append(
-                f"Job Migrationstests: {len(ausgefuehrt)} Tests statt der {len(migrationstests)} gekennzeichneten"
+        fehler_migration, alt = _migrationsteile_pruefen(migration, migrationstests, migrationen_modus)
+        fehler.extend(fehler_migration)
+        if alt:
+            zeilen.append(
+                f"| Migrationstests, alt (nur Nachtlauf und Pull Request gegen main) | {len(alt)} | – | – | – | – |"
             )
     elif migrationen_noetig:
         fehler.append("Der Job Migrationstests war nötig, hat aber kein Protokoll geliefert")
@@ -194,13 +250,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("verzeichnis", type=Path)
     parser.add_argument("--teile", type=int, required=True)
     parser.add_argument("--migrationen-noetig", choices=["true", "false"], default="false")
+    parser.add_argument(
+        "--migrationen-modus",
+        choices=["", ALLE_MIGRATIONSTESTS, NEUE_MIGRATIONSTESTS],
+        default="",
+        help="vom Job Geänderte Bereiche gewählter Modus der Migrationstests (leer: nicht prüfen)",
+    )
     parser.add_argument("--testwurzel", type=Path, help="Verzeichnis, in dem pytest sammelt (mandari)")
     parser.add_argument("--dauern-ausgabe", type=Path)
     parser.add_argument("--zusammenfassung", type=Path)
     args = parser.parse_args(argv)
 
     fehler, zeilen, dauern, je_test = pruefen(
-        args.verzeichnis, args.teile, args.migrationen_noetig == "true", args.testwurzel
+        args.verzeichnis, args.teile, args.migrationen_noetig == "true", args.testwurzel, args.migrationen_modus
     )
     text = "\n".join(["### Tests je Teil (Issue #935)", "", *zeilen, ""])
     print(text)
