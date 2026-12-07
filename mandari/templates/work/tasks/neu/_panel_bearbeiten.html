@@ -13,21 +13,8 @@ Kontext: task, form, organization, membership, shared_members, activities, autos
      @task-autosave-failed.window="markFailed($event.detail)"
      class="flex-1 flex flex-col overflow-hidden" data-testid="aufgabe-panel">
 
-    {# Auslöser je Feld: „from:find“ hört nur auf das erste passende Element; mehrere Felder einer Art brauchen je einen Eintrag bzw. eine Hülle mit data-autosave-feld #}
     <form id="task-update-form"
-          hx-post="{% url 'work:task_panel_action' org_slug=organization.slug task_id=task.id %}"
-          hx-trigger="change from:find select[name=status],
-                      change from:find select[name=priority],
-                      change from:find select[name=assigned_to],
-                      change from:find [data-autosave-feld=sichtbarkeit],
-                      change from:find [data-autosave-feld=weitere-zustaendige],
-                      focusout from:find input[name=title] changed delay:300ms,
-                      focusout from:find input[type=date] changed delay:300ms,
-                      focusout from:find textarea changed delay:300ms,
-                      autosave-erneut"
-          hx-swap="none"
-          hx-indicator=".autosave-indicator"
-          data-autosave="task"
+          {% include "work/tasks/_autosave_ausloeser.html" %}
           class="flex-1 flex flex-col overflow-hidden">
         <input type="hidden" name="action" value="update">
 

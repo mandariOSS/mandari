@@ -87,16 +87,7 @@
                 <input type="text" name="name" placeholder="Name..." required maxlength="50"
                        class="flex-1 min-w-0 px-2 py-1.5 text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:border-primary-400 outline-hidden">
                 <select name="color" class="px-1.5 py-1.5 text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-hidden">
-                    <option value="blue">Blau</option>
-                    <option value="green">Grün</option>
-                    <option value="red">Rot</option>
-                    <option value="orange">Orange</option>
-                    <option value="amber">Gelb</option>
-                    <option value="purple">Lila</option>
-                    <option value="pink">Rosa</option>
-                    <option value="teal">Türkis</option>
-                    <option value="indigo">Indigo</option>
-                    <option value="gray">Grau</option>
+                    {% include "work/tasks/_label_farben.html" %}
                 </select>
                 <button type="submit" class="p-1.5 text-white bg-primary-600 hover:bg-primary-700 rounded-lg transition-colors">
                     <i data-lucide="plus" class="w-3.5 h-3.5"></i>
