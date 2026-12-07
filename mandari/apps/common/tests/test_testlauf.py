@@ -243,15 +243,20 @@ def test_verlauf_meldet_rueckweg_ohne_ausdrueckliches_vorwaerts() -> None:
     zurueck = testlauf.Migrationsschritt(rueckwaerts=True)
     vor = testlauf.Migrationsschritt(vorwaerts=frozenset({POSITION}))
     rueckkehr = testlauf.Migrationsschritt(rueckkehr=frozenset({DANACH}))
+    gescheitert = False
     for schritte, gemeldet in (
-        ((zurueck, rueckkehr), {DANACH}),
+        (((zurueck, True), (rueckkehr, True)), {DANACH}),
         # Üblich: VORHER (zurück), NACHHER (vor), wieder VORHER (Rückweg prüfen), Rückkehr
-        ((zurueck, vor, zurueck, rueckkehr), set()),
-        ((rueckkehr,), set()),
+        (((zurueck, True), (vor, True), (zurueck, True), (rueckkehr, True)), set()),
+        (((rueckkehr, True),), set()),
+        # Vorwärts versucht, bricht wie erwartet ab (test_position_eindeutig: Widerspruch in den Daten)
+        (((zurueck, True), (vor, gescheitert), (rueckkehr, True)), set()),
+        # Rückweg wie erwartet gesperrt: nichts zurückgenommen
+        (((zurueck, gescheitert), (rueckkehr, True)), set()),
     ):
         verlauf = testlauf.Migrationsverlauf()
-        for schritt in schritte:
-            verlauf.gelungen(schritt)
+        for schritt, gelungen in schritte:
+            verlauf.aufgerufen(schritt, gelungen)
         assert verlauf.nur_rueckkehr == gemeldet
 
 

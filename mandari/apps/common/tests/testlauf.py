@@ -237,11 +237,15 @@ class Migrationsverlauf:
         self.nur_rueckkehr: set[Knoten] = set()
         self._zurueck = False
 
-    def gelungen(self, schritt: Migrationsschritt) -> None:
+    def aufgerufen(self, schritt: Migrationsschritt, gelungen: bool) -> None:
+        """
+        Ein versuchter Schritt vorwärts zählt, auch wenn er wie erwartet scheitert (eine Migration, die bei
+        widersprüchlichen Daten abbricht); ein Rückweg nur, wenn er gelang (sonst etwa eine erwartete Rückweg-Sperre).
+        """
         if schritt.rueckkehr and self._zurueck and not self.vorwaerts:
             self.nur_rueckkehr |= schritt.rueckkehr
         self.vorwaerts |= schritt.vorwaerts
-        self._zurueck = self._zurueck or (schritt.rueckwaerts and not schritt.rueckkehr)
+        self._zurueck = self._zurueck or (gelungen and schritt.rueckwaerts and not schritt.rueckkehr)
 
 
 def ungenannte_migrationen(datei: str, vorwaerts: set[Knoten]) -> list[Knoten]:
@@ -607,9 +611,13 @@ def pytest_runtest_call(item: pytest.Item) -> Generator[None, object, object]:
             ziele = None
         plan = kwargs["plan"] if "plan" in kwargs else (args[1] if len(args) > 1 else None)
         schritt = migrationsschritt(self, ziele, plan)
-        ergebnis = original(self, *args, **kwargs)
-        verlauf.gelungen(schritt)
-        return ergebnis
+        gelungen = False
+        try:
+            ergebnis = original(self, *args, **kwargs)
+            gelungen = True
+            return ergebnis
+        finally:
+            verlauf.aufgerufen(schritt, gelungen)
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(MigrationExecutor, "migrate", beobachtet)
