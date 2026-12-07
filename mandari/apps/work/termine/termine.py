@@ -220,9 +220,10 @@ def antworten(termin: Termin, membership: Any, status: str) -> bool:
     )
     if geaendert:
         # Ohne Signal (QuerySet.update): offene Seiten des Termins selbst benachrichtigen (Issue #1821)
-        from apps.work.echtzeit import termin_melden
+        from apps.work.echtzeit import start_melden, termin_melden
 
         termin_melden(termin.pk)
+        start_melden([membership.pk])
     return bool(geaendert)
 
 

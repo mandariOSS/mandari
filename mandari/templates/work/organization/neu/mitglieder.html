@@ -4,14 +4,15 @@ Einstellungen › Mitglieder im neuen Erscheinungsbild (Issue #951): offene Einl
 Mitglieder, Gäste und deaktivierte Mitglieder als Listen mit Linien. Aktionen, Rückfragen und Rechte wie bisher
 (work/organization/members.html): Einladung erneut senden oder zurückziehen, Registrierung freischalten oder mit
 Begründung ablehnen; „Gast einladen“ nur mit guests.invite. Rollen stehen als Text mit Farbpunkt statt als Pillen.
-Kontext: MemberListView.
+Kontext: MemberListView. Echtzeit (Issue #1821): Kopfband und Listen laden über die Seite nach, sobald sich ein
+Mitglied, eine Einladung, eine Registrierung oder eine Rolle ändert (mitglieder.<organisation>).
 {% endcomment %}
 
 {% block page_title %}Mitglieder{% endblock %}
 {% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
-<c-rahmen.kopfband titel="Mitglieder" dicht
+<c-rahmen.kopfband titel="Mitglieder" dicht id="mitglieder-kopf" data-echtzeit="mitglieder.{{ organization.pk }}" data-echtzeit-seite="1"
     text="{{ members.count }} aktive Mitglieder{% if guests %} und {{ guest_count }} {% if guest_count == 1 %}Gast{% else %}Gäste{% endif %}{% endif %} in {{ organization.name }}.">
     <c-slot name="aktionen">
         {% if can_invite_guests %}<c-ui.button href="{% url 'work:guest_invite' org_slug=organization.slug %}" variant="secondary" size="sm" icon="user-round-plus">Gast einladen</c-ui.button>{% endif %}
@@ -22,7 +23,7 @@ Kontext: MemberListView.
 {% endblock %}
 
 {% block work_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-10" id="mitglieder-inhalt" data-echtzeit="mitglieder.{{ organization.pk }}" data-echtzeit-seite="1">
     {% include "work/organization/neu/_unterpunkte.html" with seite="mitglieder" %}
     <div class="min-w-0 flex-1 space-y-10">
         {% if pending_invitations or pending_registrations %}

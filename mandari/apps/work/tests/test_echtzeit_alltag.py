@@ -302,7 +302,8 @@ def test_antwort_auf_einladung_meldet_den_termin(
     with django_capture_on_commit_callbacks(execute=True):
         assert termine.antworten(termin, kalender["karim"], TerminTeilnahme.ZUGESAGT)
 
-    assert _gruppen(gesendet) == {_gruppe(echtzeit.termin(termin.pk))}
+    # Seite des Termins und „Für Sie“ auf der Startseite der Person (die Einladung ist beantwortet)
+    assert _gruppen(gesendet) == {_gruppe(echtzeit.termin(termin.pk)), _ich("start", kalender["karim"].user)}
 
 
 def test_umfrage_abo_nur_fuer_gefragte(org: Organization, kalender: dict[str, Any]) -> None:
@@ -322,7 +323,7 @@ def test_antworten_und_gaeste_melden_die_umfrage(
 
     with django_capture_on_commit_callbacks(execute=True):
         VorschlagAntwort.objects.create(vorschlag=vorschlag, membership=kalender["karim"], wahl=VorschlagAntwort.JA)
-    assert _gruppen(gesendet) == {thema}
+    assert _gruppen(gesendet) == {thema, _ich("start", kalender["karim"].user)}, "„Für Sie“: Antwort steht"
 
     gesendet.clear()
     with django_capture_on_commit_callbacks(execute=True):
@@ -550,7 +551,8 @@ def test_ordner_nichtoeffentliches_und_gastfreigaben(
     gesendet.clear()
     with django_capture_on_commit_callbacks(execute=True):
         FolderGuestShare.objects.create(folder=ordner, user=gast.user, level="view", created_by=ablage["autorin"].user)
-    assert _gruppen(gesendet) == {_ich("dokumente", gast.user)}
+    # Die Gästeliste der Mitgliederverwaltung zeigt die Zahl der Freigaben
+    assert _gruppen(gesendet) == {_ich("dokumente", gast.user), _gruppe(echtzeit.mitglieder(neu.pk))}
 
     # Gäste mit Freigabe des Ordners erfahren von nicht privaten Dokumenten darin, nie von privaten
     gesendet.clear()
