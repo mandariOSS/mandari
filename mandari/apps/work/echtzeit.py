@@ -540,13 +540,14 @@ def dokumentenliste_melden(motion: Any) -> None:
     können (organisationsweit, ohne Autor:in, in „Nichtöffentliche Vorgänge“), und den Beteiligten persönlich
     (Autor:in, Federführung, Mitarbeit, persönliche Freigaben und, außer bei privaten Dokumenten, Gäste mit Freigabe des
     Ordners). Entwürfe anderer sieht nicht jedes Mitglied; der Hinweis nennt kein Dokument, die Liste lädt mit den
-    eigenen Rechten.
+    eigenen Rechten. Läuft im Speichern (``post_save``) mit Sicherungspunkt: Ein Datenbankfehler kostet nur den Hinweis,
+    nie die umgebende Transaktion.
     """
     sammlung = _gesammelt.get()
     if sammlung is not None:
         sammlung[motion.pk] = motion
         return
-    _dokumentenlisten_melden([motion])
+    _ohne_risiko(_dokumentenlisten_melden, [motion])
 
 
 @contextmanager
@@ -638,38 +639,46 @@ def _dokumentfreigabe_melden(freigabe: Any) -> None:
         echtzeit.melden_ich([freigabe.user_id], DOKUMENTE)
 
 
-def ordner_verlassen(organization_id: Any, folder_ids: Iterable[Any]) -> None:
+def ordner_verlassen(organization_id: Any, verlassen: Iterable[tuple[Any, str]]) -> None:
     """
-    Dokumente aus diesen Ordnern verschoben: Wer sie nur über den bisherigen Ordner sah, erfährt es (Gäste mit Freigabe
-    des Ordners oder eines Vorfahren, „Mit uns geteilt“ anderer Organisationen, aus „Nichtöffentliche Vorgänge“ alle
-    Vereidigten über die Liste der Organisation). Das Speichern meldet nur den neuen Ordner. Ein Fehler kostet nur den
-    Hinweis, nie das Verschieben.
+    Dokumente aus Ordnern verschoben, je Dokument ``(bisheriger Ordner, Sichtbarkeit)``: Wer sie nur über den bisherigen
+    Ordner sah, erfährt es (Gäste mit Freigabe des Ordners oder eines Vorfahren, „Mit uns geteilt“ anderer
+    Organisationen, aus „Nichtöffentliche Vorgänge“ alle Vereidigten über die Liste der Organisation). Private
+    Dokumente sehen Gäste und andere Organisationen nie: Sie melden dorthin nichts. Das Speichern meldet nur den neuen
+    Ordner. Ein Fehler kostet nur den Hinweis, nie das Verschieben.
     """
     if _angemeldet:
-        _ohne_risiko(_ordner_verlassen_melden, organization_id, list(folder_ids))
+        _ohne_risiko(_ordner_verlassen_melden, organization_id, list(verlassen))
 
 
-def _ordner_verlassen_melden(organization_id: Any, folder_ids: list[Any]) -> None:
-    from .motions.models import FolderGuestShare
-
+def _ordner_verlassen_melden(organization_id: Any, verlassen: list[tuple[Any, str]]) -> None:
     kette: set[Any] = set()
     nichtoeffentlich = False
-    for ordner in {kennung for kennung in folder_ids if kennung}:
+    # Je Ordner: ob ein Dokument daraus auch für Gäste und andere Organisationen sichtbar war (nicht privat)
+    ordner_: dict[Any, bool] = {}
+    for ordner, sichtbarkeit in verlassen:
+        if ordner:
+            ordner_[ordner] = ordner_.get(ordner, False) or sichtbarkeit != "private"
+    for ordner, fuer_andere in ordner_.items():
         teil, noe = _ordnerkette(ordner)
         # Aus „Nichtöffentliche Vorgänge“ nur die Liste der Organisation, die übrigen Ordner wie sonst (gemischte Auswahl)
         if noe:
             nichtoeffentlich = True
-        else:
+        elif fuer_andere:
             kette |= set(teil)
     if nichtoeffentlich:
         echtzeit.melden(dokumente(organization_id))
     if not kette:
         return
-    echtzeit.melden_ich(
-        {k for k in FolderGuestShare.objects.filter(folder_id__in=kette).values_list("user_id", flat=True) if k},
-        DOKUMENTE,
-    )
+    echtzeit.melden_ich(_gaeste_der_ordner(kette), DOKUMENTE)
     geteilt_der_inhalte([], kette)
+
+
+def _gaeste_der_ordner(ordner: Iterable[Any]) -> set[Any]:
+    """Konten der Gäste mit Freigabe eines dieser Ordner (eine Abfrage)."""
+    from .motions.models import FolderGuestShare
+
+    return {k for k in FolderGuestShare.objects.filter(folder_id__in=ordner).values_list("user_id", flat=True) if k}
 
 
 # ---- „Mit uns geteilt“ ----------------------------------------------------------------------------------------------
@@ -726,16 +735,56 @@ def geteilt_der_inhalte(motion_ids: Iterable[Any], folder_ids: Iterable[Any]) ->
     )
 
 
+#: Am Ordner vor dem Speichern: bisheriger übergeordneter Ordner, wenn er umgehängt wird (``None``: bisher oben)
+_BISHER_OBEN = "_echtzeit_bisher_oben"
+
+
+def _ordner_vorher(sender: Any, instance: Any, raw: bool = False, update_fields: Any = None, **kwargs: Any) -> None:
+    """
+    ``pre_save`` eines Ordners: Wird er umgehängt, den bisherigen übergeordneten Ordner merken (eine Abfrage, nur für
+    bestehende Ordner, deren ``parent`` sich ändern kann). Danach meldet ``_ordner_geteilt_melden`` auch die Freigaben
+    der bisherigen Vorfahren.
+    """
+    instance.__dict__.pop(_BISHER_OBEN, None)
+    if raw or instance._state.adding or instance.pk is None:
+        return
+    if update_fields is not None and not {"parent", "parent_id"} & set(update_fields):
+        return
+    _ohne_risiko(_bisher_oben_merken, instance)
+
+
+def _bisher_oben_merken(ordner: Any) -> None:
+    from .motions.models import DocumentFolder
+
+    bisher = list(DocumentFolder.objects.filter(pk=ordner.pk).values_list("parent_id", flat=True))
+    if bisher and bisher[0] != ordner.parent_id:
+        ordner.__dict__[_BISHER_OBEN] = bisher[0]
+
+
 def _ordner_geteilt_melden(ordner: Any) -> None:
-    """Ordner geändert (Name, verschoben, gelöscht): „Mit uns geteilt“ der Freigaben an ihn und seine Vorfahren."""
+    """
+    Ordner geändert (Name, verschoben, gelöscht): „Mit uns geteilt“ der Freigaben an ihn und seine Vorfahren.
+    Umgehängt auch die Freigaben der bisherigen Vorfahren, dazu die Gäste mit Freigabe eines Ordners beider Ketten: Wer
+    ihn nur über den bisherigen Vorfahren sah, sieht ihn nicht mehr, wer über den neuen, sieht ihn jetzt.
+    """
     kette, nichtoeffentlich = _ordnerkette(ordner.pk)
     if not kette:
         # Gelöscht: Die Zeile ist schon weg, die Vorfahren kennt das Objekt noch
         oben, nichtoeffentlich = _ordnerkette(ordner.parent_id) if ordner.parent_id else ([], False)
         kette = [ordner.pk, *oben]
         nichtoeffentlich = nichtoeffentlich or bool(getattr(ordner, "sworn_in_only", False))
-    if not nichtoeffentlich:
-        geteilt_der_inhalte([], kette)
+    umgehaengt = _BISHER_OBEN in ordner.__dict__
+    bisher_oben = ordner.__dict__.pop(_BISHER_OBEN, None)
+    betroffen = set() if nichtoeffentlich else set(kette)
+    if umgehaengt and bisher_oben is not None:
+        bisherige, bisher_nichtoeffentlich = _ordnerkette(bisher_oben)
+        if not bisher_nichtoeffentlich:
+            betroffen |= set(bisherige)
+    if not betroffen:
+        return
+    geteilt_der_inhalte([], betroffen)
+    if umgehaengt:
+        echtzeit.melden_ich(_gaeste_der_ordner(betroffen), DOKUMENTE)
 
 
 def _koalition_melden(koalition_id: Any) -> None:
@@ -824,6 +873,7 @@ def register() -> None:
     """Themenarten und Quellen anmelden (aus ``WorkConfig.ready``, nur mit aktivem Work)."""
     global _angemeldet
     from django.contrib.auth import get_user_model
+    from django.db.models.signals import pre_save
 
     from apps.accounts.models import TwoFactorDevice
     from apps.tenants.models import Membership, Role, UserInvitation
@@ -947,6 +997,8 @@ def register() -> None:
         echtzeit.beobachten(dokumentteil, lambda teil: _dokumentenliste_der(teil.motion_id), kennung="liste")
     echtzeit.beobachten(MotionShare, _dokumentfreigabe_melden)
     echtzeit.quelle(DocumentFolder, lambda ordner: [dokumente(ordner.organization_id)])
+    # Umhängen: die bisherigen Vorfahren vor dem Speichern merken (ihre Freigaben erfahren es sonst nicht)
+    pre_save.connect(_ordner_vorher, sender=DocumentFolder, weak=False, dispatch_uid="echtzeit-ordner-vorher")
     echtzeit.beobachten(DocumentFolder, _ordner_geteilt_melden, kennung="geteilt")
     echtzeit.beobachten(FolderGuestShare, lambda freigabe: echtzeit.melden_ich([freigabe.user_id], DOKUMENTE))
 

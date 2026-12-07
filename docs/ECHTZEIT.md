@@ -281,8 +281,12 @@ Quellen:
   Sichtbarkeit (auch zu privat, damit das Dokument dort verschwindet). Private und nichtöffentliche Dokumente melden
   nie an andere Organisationen; eine persönliche Freigabe nur der Person (`ich.geteilt`).
 - Verschieben (Einzeln und Mehrfachauswahl): auch der bisherige Ordner (`ordner_verlassen`): Gäste mit Freigabe des
-  Ordners, „Mit uns geteilt“ der Empfängerinnen, aus „Nichtöffentliche Vorgänge“ die Liste der Organisation. Die
-  Mehrfachauswahl sammelt die Hinweise (`dokumente_gesammelt`): wenige Abfragen für alle Dokumente.
+  Ordners, „Mit uns geteilt“ der Empfängerinnen (beides nicht für private Dokumente, die sie nie sehen), aus
+  „Nichtöffentliche Vorgänge“ die Liste der Organisation. Die Mehrfachauswahl sammelt die Hinweise
+  (`dokumente_gesammelt`): wenige Abfragen für alle Dokumente. Hinweise an die Dokumentenlisten laufen mit
+  Sicherungspunkt (`_ohne_risiko`), auch beim einzelnen Speichern: Ein Datenbankfehler kostet nur den Hinweis.
+- Umhängen eines Ordners: die Freigaben an Ordner der bisherigen und der neuen Kette von Vorfahren („Mit uns geteilt“
+  und Gäste mit Freigabe eines dieser Ordner); den bisherigen übergeordneten Ordner merkt sich ein `pre_save`.
 - Mitgliederverwaltung: zusätzlich der zweite Faktor eines Kontos (Einrichten, Abschalten, Löschen; nicht die
   Benutzung).
 
@@ -291,8 +295,7 @@ Quellen:
 - Dokumentenliste: Die Reihenfolge nach „zuletzt geändert“ folgt beim Tippen erst mit der nächsten anderen Änderung.
   Verschiebt Code außerhalb der Befehle ein Dokument direkt (`save(update_fields=["folder"])`), erfährt es nur der
   neue Ordner. Der Eintrag „Mit uns geteilt“ in der Seitenleiste erscheint bei der ersten Freigabe erst nach dem
-  Neuladen (die Dokumentenliste abonniert die Freigaben nicht, sonst lüde sie bei jeder Freigabe anderer mit). Hängt
-  jemand einen Ordner um, erfahren es die Freigaben seiner neuen Vorfahren, nicht die der bisherigen.
+  Neuladen (die Dokumentenliste abonniert die Freigaben nicht, sonst lüde sie bei jeder Freigabe anderer mit).
 - Session: Den Hinweis „Unterlagen geändert“ der Sitzungsmappe bildet sie nur neu, wenn sich eine Fassung ändert oder
   die Seite neu lädt (der Fingerabdruck ist teuer). Wer Nichtöffentliches nur in einzelnen Gremien sieht, bekommt keine
   Hinweise der NÖ-Listen (die Themen gelten mandantenweit); die öffentliche Liste lädt trotzdem nach. Die Sitzungsmappe

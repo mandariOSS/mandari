@@ -8,8 +8,10 @@ Lücken aus Stufe 3 der Echtzeit in Work (Issue #1821).
 - „Mit uns geteilt“: ``geteilt.<organisation>``, ``geteilt_partei.<partei>`` (nur bestätigte Partei) und
   ``ich.geteilt`` (persönliche Freigaben). Freigaben, Koalitionen und Änderungen geteilter Inhalte melden die
   Empfängerinnen; private und nichtöffentliche Dokumente nie. Gäste bekommen keine Themen.
-- Verschieben: Wer ein Dokument nur über den bisherigen Ordner sah, erfährt es; die Mehrfachauswahl meldet gesammelt
-  mit wenigen Abfragen dieselben Themen.
+- Verschieben: Wer ein Dokument nur über den bisherigen Ordner sah, erfährt es (private Dokumente nie Gäste oder andere
+  Organisationen); die Mehrfachauswahl meldet gesammelt mit wenigen Abfragen dieselben Themen. Ein Datenbankfehler im
+  Hinweis kostet nie die Aktion, auch beim einzelnen Speichern. Umgehängte Ordner melden die Freigaben der bisherigen
+  und der neuen Vorfahren.
 - Ein zweiter Faktor meldet die Mitgliederverwaltung (Spalte der Liste), seine Benutzung nicht.
 - Die Seiten tragen ihre Themen.
 """
@@ -397,9 +399,11 @@ def test_verschieben_meldet_wer_nur_den_bisherigen_ordner_sah(
     assert {_ich(echtzeit.DOKUMENTE, gast.user), _gruppe(echtzeit.geteilt(beta.pk))} <= gruppen
 
     nichtoeffentlich = _nichtoeffentlich(org)
-    aus_noe = gemeldet(lambda: echtzeit.ordner_verlassen(org.pk, [nichtoeffentlich.pk]))
+    aus_noe = gemeldet(lambda: echtzeit.ordner_verlassen(org.pk, [(nichtoeffentlich.pk, "organization")]))
     assert aus_noe == {_gruppe(echtzeit.dokumente(org.pk))}, "aus „Nichtöffentliche Vorgänge“ nur die eigene Liste"
-    gemischt = gemeldet(lambda: echtzeit.ordner_verlassen(org.pk, [nichtoeffentlich.pk, alt.pk]))
+    gemischt = gemeldet(
+        lambda: echtzeit.ordner_verlassen(org.pk, [(nichtoeffentlich.pk, "private"), (alt.pk, "organization")])
+    )
     assert {
         _gruppe(echtzeit.dokumente(org.pk)),
         _ich(echtzeit.DOKUMENTE, gast.user),
@@ -425,12 +429,9 @@ def test_fehler_beim_hinweis_kostet_nie_das_verschieben(
         with connection.cursor() as cursor:
             cursor.execute("SELECT * FROM echtzeit_gibt_es_nicht")
 
-    def kaputt(*args: Any) -> None:
-        raise RuntimeError("Hinweis nicht bestimmbar")
-
     monkeypatch.setattr(echtzeit, "_ordner_verlassen_melden", datenbank_kaputt)
-    # Auch über das Speichern einzeln (``beobachten``) aufgerufen, dort ohne Sicherungspunkt: kein Datenbankfehler
-    monkeypatch.setattr(echtzeit, "_dokumentenlisten_melden", kaputt)
+    # Auch über das Speichern einzeln (``beobachten`` im ``post_save``): ebenfalls mit Sicherungspunkt
+    monkeypatch.setattr(echtzeit, "_dokumentenlisten_melden", datenbank_kaputt)
 
     einzeln = _befehl(autor, "work.document.move", {"document": str(dokumente[0].pk), "folder": str(neu.pk)})
     auswahl = _befehl(
@@ -440,6 +441,107 @@ def test_fehler_beim_hinweis_kostet_nie_das_verschieben(
     assert einzeln.status_code in {200, 201}, einzeln.content
     assert auswahl.status_code in {200, 201}, auswahl.content
     assert set(Motion.objects.filter(folder=neu).values_list("pk", flat=True)) == {d.pk for d in dokumente}
+
+
+def test_hinweis_beim_einzelnen_speichern_mit_sicherungspunkt(
+    monkeypatch: pytest.MonkeyPatch, org: Organization, make_member: Any
+) -> None:
+    """Ein Datenbankfehler im Hinweis (``post_save``) lässt die umgebende Transaktion brauchbar."""
+    autor = make_member(org, TEILEN, email="autor@example.org")
+    motion = Motion.objects.create(organization=org, author=autor, title="Antrag", visibility="organization")
+    aufrufe: list[Any] = []
+
+    def datenbank_kaputt(motions: list[Any]) -> None:
+        aufrufe.append(motions)
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT * FROM echtzeit_gibt_es_nicht")
+
+    monkeypatch.setattr(echtzeit, "_dokumentenlisten_melden", datenbank_kaputt)
+
+    with transaction.atomic(), CaptureQueriesContext(connection) as abfragen:
+        motion.title = "Antrag (neu)"
+        motion.save()
+        # Weiter in derselben Transaktion (in PostgreSQL ohne Sicherungspunkt: „current transaction is aborted“)
+        danach = Motion.objects.filter(pk=motion.pk).exists()
+
+    assert aufrufe, "der Hinweis wurde versucht"
+    assert danach
+    assert any(abfrage["sql"].upper().startswith("SAVEPOINT") for abfrage in abfragen.captured_queries)
+    assert Motion.objects.get(pk=motion.pk).title == "Antrag (neu)"
+
+
+def test_verschieben_privater_dokumente_meldet_gaesten_und_anderen_nichts(
+    org: Organization, make_member: Any, gemeldet: Gemeldet
+) -> None:
+    autor = make_member(org, TEILEN, email="autor@example.org")
+    gast = _gast(org, "gast@example.org")
+    beta = _andere("Beta")
+    alt = DocumentFolder.objects.create(organization=org, name="Alt", created_by=autor)
+    neu = DocumentFolder.objects.create(organization=org, name="Neu", created_by=autor)
+    FolderGuestShare.objects.create(folder=alt, user=gast.user, level="view", created_by=autor.user)
+    OrganizationShare.objects.create(organization=org, folder=alt, recipient=beta)
+    privat = [
+        Motion.objects.create(organization=org, author=autor, title=f"Privat {nr}", visibility="private", folder=alt)
+        for nr in range(2)
+    ]
+    fremde = {_ich(echtzeit.DOKUMENTE, gast.user), _gruppe(echtzeit.geteilt(beta.pk))}
+
+    einzeln = gemeldet(
+        lambda: _befehl(autor, "work.document.move", {"document": str(privat[0].pk), "folder": str(neu.pk)})
+    )
+    auswahl = gemeldet(
+        lambda: _befehl(
+            autor, "work.document.move_selection", {"documents": [str(privat[1].pk)], "folder": str(neu.pk)}
+        )
+    )
+
+    assert set(Motion.objects.filter(folder=neu).values_list("pk", flat=True)) == {d.pk for d in privat}
+    assert not fremde & einzeln, "einzeln: Gäste und andere Organisationen sahen das private Dokument nie"
+    assert not fremde & auswahl, "Mehrfachauswahl ebenso"
+    assert _ich(echtzeit.DOKUMENTE, autor.user) in einzeln, "die Autorin erfährt es"
+    # Gemischt aus demselben Ordner: Das nicht private Dokument sahen sie
+    gemischt = gemeldet(lambda: echtzeit.ordner_verlassen(org.pk, [(alt.pk, "private"), (alt.pk, "shared")]))
+    assert fremde <= gemischt
+
+
+def test_umgehaengter_ordner_meldet_die_bisherigen_und_neuen_vorfahren(
+    org: Organization, make_member: Any, gemeldet: Gemeldet
+) -> None:
+    autor = make_member(org, TEILEN, email="autor@example.org")
+    gast = _gast(org, "gast@example.org")
+    beta, gamma = _andere("Beta"), _andere("Gamma")
+    oben = DocumentFolder.objects.create(organization=org, name="Koalition", created_by=autor)
+    anderswo = DocumentFolder.objects.create(organization=org, name="Anderswo", created_by=autor)
+    unten = DocumentFolder.objects.create(organization=org, name="Haushalt", parent=oben, created_by=autor)
+    FolderGuestShare.objects.create(folder=oben, user=gast.user, level="view", created_by=autor.user)
+    OrganizationShare.objects.create(organization=org, folder=oben, recipient=beta)
+    OrganizationShare.objects.create(organization=org, folder=anderswo, recipient=gamma)
+    an_beta, an_gamma, an_gast = (
+        _gruppe(echtzeit.geteilt(beta.pk)),
+        _gruppe(echtzeit.geteilt(gamma.pk)),
+        _ich(echtzeit.DOKUMENTE, gast.user),
+    )
+
+    def umhaengen(ziel: DocumentFolder | None) -> Callable[[], None]:
+        def aktion() -> None:
+            unten.parent = ziel
+            unten.save()
+
+        return aktion
+
+    nach_oben = gemeldet(umhaengen(None))
+    assert {an_beta, an_gast} <= nach_oben, "die Freigaben des bisherigen Vorfahren erfahren es"
+    nach_anderswo = gemeldet(umhaengen(anderswo))
+    assert an_gamma in nach_anderswo and an_beta not in nach_anderswo, "oben war die Wurzel"
+    zurueck = gemeldet(umhaengen(oben))
+    assert {an_beta, an_gamma, an_gast} <= zurueck, "bisherige und neue Vorfahren"
+
+    def umbenennen() -> None:
+        unten.name = "Haushalt 2027"
+        unten.save(update_fields=["name"])
+
+    umbenannt = gemeldet(umbenennen)
+    assert an_beta in umbenannt and an_gamma not in umbenannt, "nicht umgehängt: nur die eigene Kette"
 
 
 def test_geloeschter_unterordner_meldet_die_freigabe_des_oberen(
