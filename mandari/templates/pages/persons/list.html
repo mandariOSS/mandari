@@ -1,4 +1,5 @@
 {% extends "base_insight.html" %}
+{% load webmcp %}
 {% load static %}
 
 {% block title %}Personen{% if page_obj.number > 1 %} – Seite {{ page_obj.number }}{% endif %}{% endblock %}
@@ -6,13 +7,13 @@
 {% block page %}
 <c-insight.kopfband titel="Personen" text="{% if active_body %}Ratsmitglieder und sachkundige Bürgerinnen und Bürger von {{ active_body.get_display_name }}.{% else %}Bitte wählen Sie eine Kommune aus.{% endif %}">
     {% comment %}Die Suche steht in der Adresse (hx-push-url, Issue #1260){% endcomment %}
-    <form method="get" role="search" class="mb-4" id="person-filter-form" hx-history="false">
+    <form {% webmcp_werkzeug "personen_suchen" %} method="get" role="search" class="mb-4" id="person-filter-form" hx-history="false">
         <div class="relative max-w-md">
             <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" aria-hidden="true"></i>
             <label for="search-persons" class="sr-only">Person suchen</label>
             <input type="search"
                    id="search-persons"
-                   name="q"
+                   name="q" {% webmcp_feld "personen_suchen" "q" %}
                    value="{{ request.GET.q }}"
                    placeholder="Name, Funktion oder Gremium suchen..."
                    hx-get="{{ request.path }}"

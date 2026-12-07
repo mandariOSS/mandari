@@ -1,4 +1,5 @@
 {% extends "base_insight.html" %}
+{% load webmcp %}
 
 {% block title %}Frage stellen{% endblock %}
 
@@ -20,10 +21,10 @@
         </p>
     </div>
 
-    <form method="get" class="mb-6">
+    <form {% webmcp_werkzeug "mandatstraeger_suchen" %} method="get" class="mb-6">
         <div class="relative max-w-md">
             <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400"></i>
-            <input type="search" name="q" value="{{ filter_q }}" placeholder="Name oder Fraktion suchen…"
+            <input type="search" name="q" {% webmcp_feld "mandatstraeger_suchen" "q" %} value="{{ filter_q }}" placeholder="Name oder Fraktion suchen…"
                    class="w-full pl-10 pr-4 py-2.5 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden">
         </div>
     </form>

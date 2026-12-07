@@ -20,7 +20,7 @@ execSync(`npx esbuild frontend/js/webmcp.ts --bundle --format=cjs --platform=nod
   stdio: 'inherit',
 })
 
-const { installWebmcpFormulare, istAgentAufruf } = createRequire(import.meta.url)(outFile)
+const { installWebmcpFormulare, istAgentAufruf, einwilligungenZuruecksetzen } = createRequire(import.meta.url)(outFile)
 
 const formular = (werkzeug) => ({ hasAttribute: (name) => name === 'toolname' && werkzeug })
 const absenden = (agentInvoked, target) => {
@@ -55,5 +55,33 @@ assert.equal(ohneWerkzeug.angehalten, false)
 
 assert.equal(istAgentAufruf(absenden(true, null)), false)
 assert.equal(istAgentAufruf(absenden(false, formular(true))), false)
+
+// Schreibende Formulare: Nach dem Ausfüllen durch einen Agenten sind die Einwilligungen wieder leer
+const kaestchen = () => ({ checked: true })
+const einwilligungen = [kaestchen(), kaestchen()]
+const abo = {
+  getAttribute: (name) => (name === 'toolname' ? 'beschluss_abonnieren' : null),
+  querySelectorAll: (selektor) => (selektor === 'input[data-einwilligung]' ? einwilligungen : []),
+}
+assert.equal(einwilligungenZuruecksetzen(abo), 2)
+assert.deepEqual(einwilligungen.map((k) => k.checked), [false, false])
+assert.equal(einwilligungenZuruecksetzen(null), 0)
+
+// toolactivated an document.modelContext: das passende Formular, andere bleiben unberührt
+const fremd = [kaestchen()]
+const andere = {
+  getAttribute: () => 'frage_stellen',
+  querySelectorAll: () => fremd,
+}
+const kontextLauscher = {}
+einwilligungen.forEach((k) => (k.checked = true))
+installWebmcpFormulare({
+  addEventListener: () => {},
+  querySelectorAll: (selektor) => (selektor === 'form[toolname]' ? [andere, abo] : []),
+  modelContext: { addEventListener: (typ, fn) => (kontextLauscher[typ] = fn) },
+})
+kontextLauscher.toolactivated({ toolName: 'beschluss_abonnieren' })
+assert.deepEqual(einwilligungen.map((k) => k.checked), [false, false])
+assert.equal(fremd[0].checked, true)
 
 console.log('webmcp: alle Tests bestanden')

@@ -1,4 +1,5 @@
 {% extends "accounts/base_auth.html" %}
+{% load webmcp %}
 
 {% block title %}Problem melden{% endblock %}
 {% block meta_description %}mandari - Problem melden{% endblock %}
@@ -14,7 +15,7 @@
 {% endfor %}
 {% endif %}
 
-<form method="post" class="space-y-4" id="report-form" data-browser-info="#id_browser_info">
+<form {% webmcp_werkzeug "fehler_melden" %} method="post" class="space-y-4" id="report-form" data-browser-info="#id_browser_info">
     {% csrf_token %}
     <input type="hidden" name="url" value="{{ page_url }}">
     <input type="hidden" name="browser_info" id="id_browser_info">
