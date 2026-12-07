@@ -108,6 +108,8 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
         #: Gruppen der Abos nicht vollständig ein- oder ausgetragen (Kanalschicht): beim nächsten Anlass erneut, bis
         #: dahin keine Anwesenheit
         self._unvollstaendig = False
+        #: Gruppen, deren Austragen an der Kanalschicht scheiterte: beim nächsten Abo erneut austragen
+        self._austragen: set[str] = set()
         self._nachrichten: list[float] = []
         # Anwesenheit: Thema und Gruppe des Raums, eigener Name, eigene Formulare, die anderen je Kanal
         self.raum: str | None = None
@@ -133,9 +135,10 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
 
     async def disconnect(self, code: int) -> None:
         await self._gehen(seite=False)
-        for gruppe in set(self.abos.values()):
+        for gruppe in set(self.abos.values()) | self._austragen:
             await self.channel_layer.group_discard(gruppe, self.channel_name)
         self.abos = {}
+        self._austragen = set()
 
     async def receive_json(self, content: Any, **kwargs: Any) -> None:
         if self.konto is None or not isinstance(content, dict):
@@ -175,20 +178,23 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
         if erlaubt is None:
             # Erst austragen, dann vergessen: ``disconnect`` kennt die Gruppen danach nicht mehr (geschlossen wird auch,
             # wenn die Kanalschicht dabei scheitert)
-            for gruppe in set(self.abos.values()):
+            for gruppe in set(self.abos.values()) | self._austragen:
                 await self._sicher(self.channel_layer.group_discard(gruppe, self.channel_name))
             self.abos = {}
+            self._austragen = set()
             await self.close(code=CLOSE_SESSION_ENDED)
             return False
         self._geprueft_um = time.monotonic()
         neu = {text: _themen.gruppe(text, self.konto.pk) for text in erlaubt}
-        weg = set(self.abos.values()) - set(neu.values())
+        # Auch Gruppen, deren Austragen zuletzt scheiterte: Sie stehen nicht mehr in den Abos
+        weg = (set(self.abos.values()) | self._austragen) - set(neu.values())
         # Scheitert die Kanalschicht, bleibt die Verbindung offen (``_sicher``): Die Abos folgen trotzdem den Rechten,
         # Hinweise auf andere Themen filtert ``echtzeit_hinweis``; nicht eingetragene Gruppen kommen beim nächsten
         # Anlass erneut dran
-        gescheitert = False
+        nicht_ausgetragen: set[str] = set()
         for gruppe in weg:
-            gescheitert |= not await self._sicher(self.channel_layer.group_discard(gruppe, self.channel_name))
+            if not await self._sicher(self.channel_layer.group_discard(gruppe, self.channel_name)):
+                nicht_ausgetragen.add(gruppe)
         # Auch bestehende Gruppen erneut eintragen: Die Kanalschicht vergisst Mitglieder nach einem Tag
         fehlen: set[str] = set()
         for gruppe in set(neu.values()):
@@ -196,7 +202,8 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
                 fehlen.add(gruppe)
         hinzu = {text: gruppe for text, gruppe in neu.items() if text not in self.abos}
         self.abos = neu
-        self._unvollstaendig = gescheitert or bool(fehlen)
+        self._austragen = nicht_ausgetragen
+        self._unvollstaendig = bool(nicht_ausgetragen) or bool(fehlen)
         self._ohne_raum.clear()
         # Unvollständig geprüft: keine Anwesenheit, bis eine Prüfung ganz gelingt
         if self.raum is not None and (self.raum not in self.abos or self._unvollstaendig):

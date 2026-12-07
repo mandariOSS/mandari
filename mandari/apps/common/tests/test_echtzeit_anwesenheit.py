@@ -534,6 +534,48 @@ def test_kanalschicht_scheitert_bei_der_erneuten_pruefung_die_verbindung_bleibt(
 
 
 @pytest.mark.django_db(transaction=True)
+def test_gescheitertes_austragen_wird_beim_naechsten_abo_wiederholt(
+    monkeypatch: pytest.MonkeyPatch, kreise: dict[Any, Any]
+) -> None:
+    anna = _person("Anna")
+    kreise[anna.pk] = "org-1"
+    layer = get_channel_layer()
+    echtes_discard = type(layer).group_discard
+    versuche: list[str] = []
+    kaputt = {"an": True}
+
+    async def group_discard(self: Any, gruppe: str, kanal: str) -> None:
+        if gruppe == themen.gruppe(ANDERES):
+            versuche.append(kanal)
+            if kaputt["an"]:
+                raise ConnectionError("Kanalschicht weg")
+        await echtes_discard(self, gruppe, kanal)
+
+    monkeypatch.setattr(type(layer), "group_discard", group_discard)
+
+    async def lauf() -> dict[str, Any]:
+        a = await _verbinden(anna, THEMA, ANDERES)
+        # Die Seite braucht ANDERES nicht mehr; das Austragen scheitert
+        await a.send_json_to({"type": "abonnieren", "themen": [THEMA]})
+        ergebnis: dict[str, Any] = {"gescheitert": await _alles(a)}
+        kaputt["an"] = False
+        # Das nächste Abo trägt erneut aus, obwohl ANDERES nicht mehr in den Abos steht
+        await a.send_json_to({"type": "abonnieren", "themen": [THEMA]})
+        ergebnis["erneut"] = await _alles(a)
+        # Danach ist nichts mehr auszutragen
+        await a.send_json_to({"type": "abonnieren", "themen": [THEMA]})
+        ergebnis["danach"] = await _alles(a)
+        await a.disconnect()
+        return ergebnis
+
+    ergebnis = asyncio.run(lauf())
+
+    abo = {"type": "abonniert", "themen": [THEMA], "abgelehnt": []}
+    assert ergebnis == {"gescheitert": [abo], "erneut": [abo], "danach": [abo]}
+    assert len(versuche) == 2, "einmal gescheitert, einmal wiederholt, danach nicht mehr"
+
+
+@pytest.mark.django_db(transaction=True)
 def test_raumverlust_leert_die_liste_der_eigenen_seite(kreise: dict[Any, Any]) -> None:
     anna, bert = _person("Anna"), _person("Bert")
     kreise.update({anna.pk: "org-1", bert.pk: "org-1"})
