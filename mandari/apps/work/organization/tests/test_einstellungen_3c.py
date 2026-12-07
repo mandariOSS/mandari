@@ -22,6 +22,7 @@ from apps.tenants.models import AdministrationContact, CouncilParty, Topic
 from apps.work.faction.models import FactionMeetingException, FactionMeetingSchedule, FactionStandardAgendaItem
 from apps.work.motions.models import MotionTemplate, MotionType, OrganizationLetterhead
 from apps.work.rahmen import einordnen
+from apps.work.tests.gleichstand import ohne_recht
 
 from .einstellungen_hilfen import (
     fixtures_uebernehmen,
@@ -158,7 +159,9 @@ def test_veroeffentlichen_ohne_recht_gesperrt(org: Any, make_member: Any, client
     alt, neu = vergleich(client_for(leitung.user), url("organization_faction_settings", org))
     gesperrt = {k for k in alt if k.startswith("gesperrt:") and "publish_protocols" in k}
     assert gesperrt and gesperrt <= neu
-    assert fehlend(alt, neu, unterpunkte_anderer_reiter(org, "fraktion") | ohne_zugriff(org, leitung)) == []
+    # Wege ohne Recht blendet die neue Vorlage aus (Issue #951, apps.work.wege), etwa die Fraktionssitzungen
+    ausnahmen = unterpunkte_anderer_reiter(org, "fraktion") | ohne_zugriff(org, leitung) | ohne_recht(alt, leitung)
+    assert fehlend(alt, neu, ausnahmen) == []
 
 
 #: Antwortcodes je Rolle (einstellungen_hilfen.ROLLEN) für die Seiten mit eigenem Recht, unverändert gegenüber bisher
