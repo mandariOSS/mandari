@@ -352,11 +352,28 @@ def test_termin_und_umfrage_tragen_ihre_themen(neu: Organization, kalender: dict
         assert kennung in umfrage_html.decode()
 
 
+def test_termin_bearbeiten_hat_einen_festen_formularschluessel(
+    neu: Organization, kalender: dict[str, Any], client_for: Any
+) -> None:
+    """Das Formular ohne Ziel und Kennung bekommt einen Schlüssel; die Termine unterscheidet das Thema des Raums."""
+    termin = _termin(neu, kalender["vera"])
+
+    html = (
+        client_for(kalender["vera"].user)
+        .get(reverse("work:termin", kwargs={"org_slug": neu.slug, "termin_id": termin.pk}))
+        .content.decode()
+    )
+
+    assert html.count('data-echtzeit-formular="termin-bearbeiten"') == 1
+    assert f'data-echtzeit-da="termin.{termin.pk}"' in html
+
+
 def test_neuer_termin_ohne_thema(neu: Organization, kalender: dict[str, Any], client_for: Any) -> None:
     html = client_for(kalender["vera"].user).get(reverse("work:termin_neu", kwargs={"org_slug": neu.slug})).content
 
     assert b'data-echtzeit="termin.' not in html
     assert b"data-echtzeit-da" not in html
+    assert b"data-echtzeit-formular" not in html, "ohne Raum keine Anwesenheit"
 
 
 def test_termin_anwesenheit_nur_in_der_organisation(

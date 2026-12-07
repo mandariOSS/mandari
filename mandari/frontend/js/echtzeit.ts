@@ -290,8 +290,9 @@ function personenAus(werte: unknown): Person[] {
 interface Nachricht {
   type?: string
   thema?: string
-  /** Wer außer dem eigenen Konto da ist (`anwesend`) */
+  /** Wer außer dem eigenen Konto da ist (`anwesend`), und in welchem Raum */
   personen?: unknown
+  raum?: unknown
   /** Vom Server angenommene Themen (`abonniert`) */
   themen?: string[]
   /** Serverzeit in Millisekunden (`verbunden`) */
@@ -391,6 +392,8 @@ export class Echtzeit {
   private daPuls = false
   private daLauf = 0
   private personen: Person[] = []
+  /** Raum, für den `personen` gilt: Nach einem Wechsel zeigt die Seite die Liste des alten Raums nicht */
+  private personenRaum: string | null = null
   /** Zählt die Anzeigen der Anwesenheit (eine spätere ersetzt eine noch rechnende) */
   private anzeige = 0
 
@@ -532,7 +535,7 @@ export class Echtzeit {
       this.dokument.documentElement.dataset.echtzeitThemen = nachricht.themen.join(' ')
       void this.daMelden()
     } else if (nachricht.type === 'anwesend') {
-      this.personenSetzen(personenAus(nachricht.personen))
+      this.personenSetzen(personenAus(nachricht.personen), typeof nachricht.raum === 'string' ? nachricht.raum : null)
     } else if (nachricht.type === 'geaendert' && typeof nachricht.thema === 'string') {
       for (const region of this.regionen(nachricht.thema)) this.vormerken(region)
       this.planen()
@@ -666,16 +669,18 @@ export class Echtzeit {
     }, verzoegerung)
   }
 
-  private personenSetzen(personen: Person[]): void {
+  private personenSetzen(personen: Person[], raum: string | null = null): void {
     if (!personen.length && !this.personen.length) return
     this.personen = personen
+    this.personenRaum = personen.length ? raum : null
     void this.personenZeigen()
   }
 
   /** „Gerade hier: …“ in der Zeile und „… bearbeitet das gerade auch.“ in Formularen, die andere bearbeiten. */
   private async personenZeigen(): Promise<void> {
     const lauf = ++this.anzeige
-    const raum = this.personen.length ? this.raum() : null
+    // Nur die Liste des Raums, in dem die Seite gerade ist (nach einem Wechsel kommt die neue erst vom Server)
+    const raum = this.personen.length && this.personenRaum === this.raum() ? this.personenRaum : null
     // Erst alle Prüfsummen bilden, dann auf einmal einsetzen: Eine spätere Anzeige ersetzt eine noch rechnende
     const hinweise: [Element, string[]][] = []
     if (raum && this.personen.some((p) => p.bearbeitet.length)) {
@@ -872,6 +877,13 @@ export class Echtzeit {
     }
   }
 
+  /** Die `regionen` und alle übrigen Bereiche im Seitenmodus (`data-echtzeit-seite` mit `id`). */
+  private seitenbereiche(regionen: HTMLElement[]): HTMLElement[] {
+    const alle = new Set(regionen)
+    for (const region of this.regionen()) if (region.dataset.echtzeitSeite && region.id) alle.add(region)
+    return Array.from(alle)
+  }
+
   private async seiteLaden(regionen: HTMLElement[]): Promise<void> {
     const kennung = '#seite'
     if (this.laufend.has(kennung)) {
@@ -897,17 +909,25 @@ export class Echtzeit {
         return
       }
       if (!antwort.ok || new URL(antwort.url).pathname !== window.location.pathname) return
-      // Auf eine andere Ergebnisseite gewechselt: Adresse mitziehen (Neuladen, Teilen, die nächsten Hinweise)
-      if (adresse !== window.location.href) window.history?.replaceState?.(window.history.state, '', adresse)
+      const wechsel = adresse !== window.location.href
       const neu = new DOMParser().parseFromString(await antwort.text(), 'text/html')
-      let beschaeftigt = false
-      for (const region of regionen) {
+      const aktiv = this.dokument.activeElement
+      // Kam die Antwort von einer anderen Ergebnisseite, tauschen alle Bereiche der Seite zusammen oder gar nicht:
+      // Adresse und Liste sollen zusammenpassen
+      const bereiche = wechsel ? this.seitenbereiche(regionen) : regionen
+      // Während des Abrufs mit einer Eingabe begonnen: diesen Bereich später
+      const belegt = bereiche.filter((region) => region.isConnected && istBeschaeftigt(region, aktiv))
+      if (wechsel && belegt.length) {
+        // Warten, bis die belegten Bereiche frei sind; dann bestimmt der nächste Versuch die Ersatzseite neu
+        for (const region of belegt) this.vormerken(region)
+        window.setTimeout(() => this.planen(), BESCHAEFTIGT_ERNEUT_MS)
+        return
+      }
+      for (const region of bereiche) {
         this.fehlversuche.delete(region.id)
         if (!region.isConnected) continue
-        // Während des Abrufs mit einer Eingabe begonnen: diesen Bereich später
-        if (istBeschaeftigt(region, this.dokument.activeElement)) {
+        if (belegt.includes(region)) {
           this.vormerken(region)
-          beschaeftigt = true
           continue
         }
         const ersatz = neu.getElementById(region.id)
@@ -926,7 +946,10 @@ export class Echtzeit {
         )
         this.dokument.getElementById(region.id)?.dispatchEvent(new CustomEvent(GETAUSCHT, { bubbles: true }))
       }
-      if (beschaeftigt) window.setTimeout(() => this.planen(), BESCHAEFTIGT_ERNEUT_MS)
+      // Auf eine andere Ergebnisseite gewechselt: Adresse erst nach dem Austausch mitziehen (Neuladen, Teilen, die
+      // nächsten Hinweise)
+      if (wechsel) window.history?.replaceState?.(window.history.state, '', adresse)
+      if (belegt.length) window.setTimeout(() => this.planen(), BESCHAEFTIGT_ERNEUT_MS)
     } catch {
       // Netz weg: später noch einmal (bleibt die Verbindung weg, lädt die Seite beim Wiederverbinden alles nach)
       this.nochmalVersuchen(regionen.map((region) => region.id))

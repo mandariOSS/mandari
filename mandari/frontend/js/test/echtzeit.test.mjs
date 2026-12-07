@@ -8,7 +8,8 @@
  *   ein Formular darin ungespeicherte Eingaben der Person hat.
  * - Seitenmodus (`data-echtzeit-seite`): die Seite einmal holen, Bereiche über die id tauschen, danach
  *   `echtzeit:getauscht`; unveränderte Bereiche bleiben stehen. Gibt es die Ergebnisseite nicht mehr (404), die letzte
- *   mit denselben Filtern holen und die Adresse mitziehen.
+ *   mit denselben Filtern holen und die Adresse mitziehen, erst nach dem Austausch aller Bereiche (ist einer belegt,
+ *   später und mit neu bestimmter Ersatzseite).
  * - `echtzeitKoepfe()` liefert die Kennung des Tabs für eigene `fetch`-Aufrufe.
  * - Unmittelbar vor dem Austausch noch einmal prüfen (auch mitgebrachte Teile, `hx-swap-oob`); gescheiterte Abrufe
  *   wiederholen.
@@ -18,7 +19,8 @@
  * - Im Hintergrund kein Abruf; nach 2 Minuten zu, zurück im Vordergrund neu verbunden.
  * - `echtzeit-veraltet` zeigt „Neu laden“ einmal.
  * - Anwesenheit: erst nach dem Abo und nur mit abonniertem Raum, Lebenszeichen, im Hintergrund abgemeldet; „Gerade hier“
- *   mit den Namen anderer; bearbeitete Formulare nur als Prüfsumme, der Hinweis steht im selben Formular der anderen.
+ *   mit den Namen anderer, nur aus dem Raum, in dem die Seite gerade ist; bearbeitete Formulare nur als Prüfsumme, der
+ *   Hinweis steht im selben Formular der anderen.
  *   Formulare mit demselben Ziel unterscheiden sich über verborgene Felder und `hx-vals`.
  *
  * Ausführen mit: npm run test:echtzeit (DOM, WebSocket, Uhr und HTMX werden nachgebildet)
@@ -310,9 +312,13 @@ const {
   DA_ABSTAND_MS,
 } = require(ziel)
 
-/** Wartet auf echte Versprechen (Web Crypto rechnet außerhalb der nachgebildeten Uhr). */
-async function bisWahr(bedingung) {
-  for (let i = 0; i < 500 && !bedingung(); i++) await new Promise((fertig) => setImmediate(fertig))
+/**
+ * Wartet auf echte Versprechen (Web Crypto rechnet außerhalb der nachgebildeten Uhr): bis die Bedingung gilt, höchstens
+ * `grenzeMs` echte Zeit (nicht eine feste Zahl von Runden: Ein ausgelasteter Rechner liefert den Hash später).
+ */
+async function bisWahr(bedingung, grenzeMs = 10_000) {
+  const ende = process.hrtime.bigint() + BigInt(grenzeMs) * 1_000_000n
+  while (!bedingung() && process.hrtime.bigint() < ende) await new Promise((fertig) => setImmediate(fertig))
   assert.ok(bedingung(), 'Bedingung nicht eingetreten')
 }
 
@@ -773,6 +779,69 @@ await test('Seitenmodus: Ergebnisseite gibt es nicht mehr (404): letzte Seite mi
   }
 })
 
+await test('Seitenmodus: Ersatzseite erst übernehmen, wenn alle Bereiche frei sind; dann neu bestimmen', async () => {
+  const LISTE = 'gremiensitzungen.6f1c2d3e-0000-4000-8000-000000000003'
+  const vorher = { ...globalThis.location }
+  const alt = 'https://app.example.org/session/x/sitzungen/?state=draft&page=2'
+  const letzte = 'https://app.example.org/session/x/sitzungen/?state=draft&page=last'
+  const ersetzt = []
+  Object.assign(globalThis.location, { href: alt, pathname: '/session/x/sitzungen/' })
+  globalThis.history = {
+    state: null,
+    replaceState: (_zustand, _titel, adresse) => {
+      ersetzt.push(adresse)
+      globalThis.location.href = adresse
+    },
+  }
+  try {
+    const dokument = seite()
+    const kopf = new Bereich({ id: 'sitzungen-kopf', themen: LISTE })
+    const liste = new Bereich({ id: 'sitzungen-liste', themen: LISTE })
+    for (const bereich of [kopf, liste]) {
+      bereich.dataset.echtzeitSeite = '1'
+      dokument.bereiche.push(bereich)
+    }
+    const echtzeit = new Echtzeit(dokument, () => 0)
+    echtzeit.starten()
+    Verbindung.alle[0].melden({ type: 'verbunden' })
+    await vorspulen(5000)
+    seitenabrufe = []
+    getauscht = []
+    seitenAntwort = (url) => (url === alt ? { ok: false, status: 404, url, text: async () => '' } : null)
+    seitenStand = 'B'
+
+    // In der Liste wird gerade gefiltert: Der Kopf allein holt die Ersatzseite, tauscht aber nicht
+    liste.halt = true
+    Verbindung.alle[0].melden({ type: 'geaendert', thema: LISTE })
+    await vorspulen(2000)
+    assert.deepEqual(
+      seitenabrufe.map((a) => a.url),
+      [alt, letzte],
+    )
+    assert.deepEqual(getauscht, [], 'nichts tauschen, solange die Liste belegt ist')
+    assert.deepEqual(ersetzt, [], 'die Adresse bleibt bei der sichtbaren Liste')
+    assert.equal(globalThis.location.href, alt)
+
+    await vorspulen(10_000)
+    assert.equal(seitenabrufe.length, 2, 'kein Abruf, solange die Liste belegt ist')
+
+    // Die Liste ist frei: Der nächste Versuch bestimmt die Ersatzseite neu und tauscht beide mit der Adresse
+    liste.halt = false
+    seitenStand = 'C'
+    await vorspulen(4000)
+    assert.deepEqual(
+      seitenabrufe.map((a) => a.url),
+      [alt, letzte, alt, letzte],
+    )
+    assert.deepEqual(getauscht.map((t) => t.ziel).sort(), ['sitzungen-kopf', 'sitzungen-liste'])
+    assert.ok(getauscht.every((t) => t.html.includes('C')), 'beide aus der neuen Antwort')
+    assert.deepEqual(ersetzt, [letzte])
+  } finally {
+    Object.assign(globalThis.location, vorher)
+    delete globalThis.history
+  }
+})
+
 await test('läuft ein Abruf noch, lädt ein weiterer Hinweis danach genau einmal', async () => {
   const { ws } = await verbundeneSeite()
   haltAbruf()
@@ -945,6 +1014,36 @@ await test('Anwesenheit: nach dem Abo melden, Lebenszeichen, „Gerade hier“, 
   ws.beenden(1006)
   await vorspulen(10)
   assert.equal(zeile.hidden, true, 'ohne Verbindung niemand')
+})
+
+await test('Anwesenheit: nach einem Raumwechsel nicht die Namen des alten Raums zeigen', async () => {
+  const VORLAGE = 'vorlage.6f1c2d3e-0000-4000-8000-000000000009'
+  const dokument = seite()
+  const zeile = daZeile(SITZUNG)
+  dokument.da = zeile
+  const echtzeit = new Echtzeit(dokument, () => 0)
+  echtzeit.starten()
+  const ws = Verbindung.alle[0]
+  ws.melden({ type: 'verbunden' })
+  ws.melden({ type: 'abonniert', themen: [SITZUNG, 'ich.benachrichtigungen'], abgelehnt: [] })
+  ws.melden({ type: 'anwesend', raum: SITZUNG, personen: [{ name: 'Anna Beispiel', bearbeitet: [] }] })
+  await bisWahr(() => !zeile.hidden)
+  assert.equal(zeile.textContent, 'Gerade hier: Anna Beispiel')
+
+  // Die Seite wechselt in einen anderen Raum (etwa per HTMX auf eine Vorlage), die Liste des alten ist noch da
+  dokument.bereiche.push(new Bereich({ id: 'vorlage', themen: VORLAGE }))
+  zeile.attribute['data-echtzeit-da'] = VORLAGE
+  echtzeit.pruefen()
+  await bisWahr(() => zeile.hidden)
+  assert.equal(zeile.textContent, '', 'die Namen des alten Raums verschwinden sofort')
+
+  // Eine verspätete Liste des alten Raums zeigt nichts; die des neuen schon
+  ws.melden({ type: 'anwesend', raum: SITZUNG, personen: [{ name: 'Anna Beispiel', bearbeitet: [] }] })
+  await vorspulen(10)
+  assert.equal(zeile.hidden, true)
+  ws.melden({ type: 'anwesend', raum: VORLAGE, personen: [{ name: 'Cem Neu', bearbeitet: [] }] })
+  await bisWahr(() => !zeile.hidden)
+  assert.equal(zeile.textContent, 'Gerade hier: Cem Neu')
 })
 
 await test('Anwesenheit: ohne abonnierten Raum nichts melden', async () => {

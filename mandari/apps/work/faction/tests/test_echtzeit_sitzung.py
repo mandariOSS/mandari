@@ -13,6 +13,7 @@ Echtzeit in der Fraktionssitzung und an der Glocke (Issue #1821, Stufe 1).
 
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 from typing import Any, cast
 
@@ -314,6 +315,27 @@ def test_altes_design_zeigt_gerade_hier(
 
     assert 'data-testid="sitzung-kopf"' in html, "altes Design"
     assert html.count(f'data-echtzeit-da="{fraktionssitzung(meeting.pk)}"') == 1
+
+
+@pytest.mark.django_db
+def test_neuer_top_hat_in_beiden_erscheinungsbildern_denselben_schluessel(
+    org: Organization, meeting: FactionMeeting, vorsitz: Any, client_for: Any
+) -> None:
+    """„bearbeitet das gerade auch“ über die Erscheinungsbilder hinweg: TOP hinzufügen je Teil mit demselben Schlüssel."""
+    FactionMeeting.objects.filter(pk=meeting.pk).update(status="planned", start=timezone.now() + timedelta(days=3))
+    seite = reverse("work:faction_detail", kwargs={"org_slug": org.slug, "meeting_id": meeting.pk})
+    schluessel = ("top-neu-oeffentlich", "top-neu-nichtoeffentlich")
+
+    neu = client_for(vorsitz.user).get(seite).content.decode()
+    Organization.objects.filter(pk=org.pk).update(work_new_design=False)
+    bisher = client_for(vorsitz.user).get(seite).content.decode()
+
+    for wert in schluessel:
+        assert neu.count(f'data-echtzeit-formular="{wert}"') == 1, wert
+    gebunden = re.findall(r'x-bind:data-echtzeit-formular="([^"]*)"', bisher)
+    assert len(gebunden) == 1, "Dialog „TOP hinzufügen“ im bisherigen Erscheinungsbild"
+    assert re.findall(r"'(top-neu-[a-z]+)'", gebunden[0]) == ["top-neu-nichtoeffentlich", "top-neu-oeffentlich"]
+    assert "itemMode === 'add' && !parentId" in gebunden[0], "nur neue TOPs, keine Unterpunkte und Änderungen"
 
 
 @pytest.mark.django_db

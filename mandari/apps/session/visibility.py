@@ -351,19 +351,32 @@ def mitwirkungsverbote(session_user: Any) -> frozenset[str]:
     Tagesordnungspunkte, bei denen eine Person des Kontos als befangen vermerkt ist (festgestelltes Mitwirkungsverbot,
     ``SessionVote`` mit ``excluded``).
 
-    Session verknüpft Konten und Personen noch nicht fest (#761). Als Person des Kontos gilt deshalb jede Person des
-    Mandanten mit derselben E-Mail-Adresse (ohne Groß- und Kleinschreibung) und die über ``SessionUser.oparl_person``
-    verknüpfte. Die Sperre schränkt nur ein: Mehr Treffer sperren mehr, sie geben nie Zugriff.
-
-    Die Adressen sind verschlüsselt (#1696): Verglichen wird nach dem Entschlüsseln, nur unter den Personen mit einem
-    vermerkten Mitwirkungsverbot. Ist eine Adresse gerade nicht lesbar (Schlüsseltresor), zählt sie als Treffer.
+    Als Person des Kontos gilt, was :func:`personen_des_kontos` unter den Personen mit einem vermerkten
+    Mitwirkungsverbot findet. Die Sperre schränkt nur ein: Mehr Treffer sperren mehr, sie geben nie Zugriff.
     """
-    from apps.common.feldverschluesselung import Unlesbar
-
     from .models import SessionPerson, SessionVote
 
     befangen = SessionVote.objects.filter(vote="excluded", person__tenant_id=session_user.tenant_id)
-    personen = SessionPerson.objects.filter(pk__in=befangen.values("person_id"))
+    kandidaten = personen_des_kontos(session_user, SessionPerson.objects.filter(pk__in=befangen.values("person_id")))
+    if not kandidaten:
+        return frozenset()
+    tops = befangen.filter(person_id__in=kandidaten).values_list("agenda_item_id", flat=True)
+    return frozenset(str(pk) for pk in tops)
+
+
+def personen_des_kontos(session_user: Any, personen: models.QuerySet[Any]) -> set[Any]:
+    """
+    Kennungen der ``personen``, die zum Konto (``SessionUser``) gehören, nur für Einschränkungen.
+
+    Session verknüpft Konten und Personen noch nicht fest (#761). Als Person des Kontos gilt deshalb jede Person mit
+    derselben E-Mail-Adresse (ohne Groß- und Kleinschreibung) und die über ``SessionUser.oparl_person`` verknüpfte.
+    Mehr Treffer schränken mehr ein, sie geben nie Zugriff (Mitwirkungsverbot, Gäste ohne Anwesenheit).
+
+    Die Adressen sind verschlüsselt (#1696): Verglichen wird nach dem Entschlüsseln, nur unter ``personen``. Ist eine
+    Adresse gerade nicht lesbar (Schlüsseltresor), zählt sie als Treffer.
+    """
+    from apps.common.feldverschluesselung import Unlesbar
+
     konto = getattr(session_user.user, "email", "") or ""
     email = str(konto).strip().casefold()
     kandidaten: set[Any] = set()
@@ -373,10 +386,7 @@ def mitwirkungsverbote(session_user: Any) -> frozenset[str]:
                 kandidaten.add(pk)
     if session_user.oparl_person_id is not None:
         kandidaten.update(personen.filter(oparl_person_id=session_user.oparl_person_id).values_list("pk", flat=True))
-    if not kandidaten:
-        return frozenset()
-    tops = befangen.filter(person_id__in=kandidaten).values_list("agenda_item_id", flat=True)
-    return frozenset(str(pk) for pk in tops)
+    return kandidaten
 
 
 def vorlagen_an_tops(tops: Collection[str]) -> frozenset[str]:

@@ -28,7 +28,8 @@ oder ein Lebenszeichen ankommt; dabei auch die Sitzung der Verbindung und die Pf
 übrigen Consumern (``apps.accounts.websocket``). Endet die Sitzung, schließt der Server mit 4440, ohne Anmeldung mit 4401.
 Scheitert dabei die Kanalschicht (Gruppen ein- oder austragen), bleibt die Verbindung offen: Die Abos folgen trotzdem den
 Rechten (Hinweise filtert der Consumer selbst), die Prüfung gilt als unvollständig und wiederholt sich mit der nächsten
-Nachricht der Seite, bis dahin gibt es keine Anwesenheit.
+Nachricht der Seite, bis dahin gibt es keine Anwesenheit. Den Abgleich mit ``seit`` holt der Consumer je Thema nach,
+sobald dessen Gruppe eingetragen ist.
 
 Anwesenheit (Stufe 4): Nur auf einem abonnierten Thema, dessen Art Anwesenheit mit einem Kreis anmeldet
 (``themen.anwesenheitsgruppe``). Die Verbindungen eines Kreises tauschen Anzeigename und Prüfsummen über eine eigene Gruppe
@@ -37,7 +38,9 @@ geht oder die Verbindung verliert, meldet sich ab, sonst verfällt er nach ``DA_
 Den Kreis prüft der Consumer nach ``NEU_PRUEFEN`` Sekunden eigens neu (ein neues Abo ersetzt diese Prüfung nicht), ebenso
 die Rechte bei jeder Meldung anderer (kommen, gehen). Verliert die Verbindung den Raum, bekommt die Seite eine leere
 Liste. Auf „hallo“ antwortet nur, wer in der Frist ein eigenes Lebenszeichen geschickt hat, und nur mit der restlichen
-Frist. Scheitert die Kanalschicht, gibt es eben keine Anwesenheit; Hinweise und Seite arbeiten wie zuvor.
+Frist. Scheitert die Kanalschicht, gibt es eben keine Anwesenheit: Scheitert der Rundruf oder das erneute Eintragen nach
+dem Betreten, verlässt die Verbindung den Raum (die Seite bekommt eine leere Liste), das nächste Lebenszeichen betritt
+ihn neu. Hinweise und Seite arbeiten wie zuvor.
 """
 
 from __future__ import annotations
@@ -110,6 +113,9 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
         self._unvollstaendig = False
         #: Gruppen, deren Austragen an der Kanalschicht scheiterte: beim nächsten Abo erneut austragen
         self._austragen: set[str] = set()
+        #: Thema → ``seit`` des Abos, das es brachte, solange seine Gruppe nicht eingetragen ist: Der Abgleich folgt
+        #: dem ersten gelungenen Eintragen (sonst fehlten die Änderungen aus der Zwischenzeit)
+        self._nachholen: dict[str, int] = {}
         self._nachrichten: list[float] = []
         # Anwesenheit: Thema und Gruppe des Raums, eigener Name, eigene Formulare, die anderen je Kanal
         self.raum: str | None = None
@@ -182,6 +188,7 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
                 await self._sicher(self.channel_layer.group_discard(gruppe, self.channel_name))
             self.abos = {}
             self._austragen = set()
+            self._nachholen = {}
             await self.close(code=CLOSE_SESSION_ENDED)
             return False
         self._geprueft_um = time.monotonic()
@@ -201,6 +208,13 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
             if not await self._sicher(self.channel_layer.group_add(gruppe, self.channel_name)):
                 fehlen.add(gruppe)
         hinzu = {text: gruppe for text, gruppe in neu.items() if text not in self.abos}
+        # Abgleich mit ``seit`` je Thema erst, wenn seine Gruppe eingetragen ist; Themen ohne Abo fallen weg
+        offen = {text: wert for text, wert in self._nachholen.items() if text in neu}
+        if seit is not None:
+            for text in hinzu:
+                offen.setdefault(text, seit)
+        abgleich = {text: wert for text, wert in offen.items() if neu[text] not in fehlen}
+        self._nachholen = {text: wert for text, wert in offen.items() if text not in abgleich}
         self.abos = neu
         self._austragen = nicht_ausgetragen
         self._unvollstaendig = bool(nicht_ausgetragen) or bool(fehlen)
@@ -213,8 +227,11 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
         angenommen = sorted(text for text in erlaubt if neu[text] not in fehlen)
         await self.send_json({"type": "abonniert", "themen": angenommen, "abgelehnt": abgelehnt})
         # Nach dem Eintragen nachsehen: Was sich danach ändert, kommt über die Gruppe, was davor, steht im Stand
-        if seit is not None and hinzu:
-            for thema in await sync_to_async(geaendert_seit)(hinzu, seit):
+        je_seit: dict[int, dict[str, str]] = {}
+        for text, wert in abgleich.items():
+            je_seit.setdefault(wert, {})[text] = neu[text]
+        for wert, gruppen in je_seit.items():
+            for thema in await sync_to_async(geaendert_seit)(gruppen, wert):
                 await self.send_json({"type": "geaendert", "thema": thema})
         return True
 
@@ -277,14 +294,22 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
                 return
             self.raum, self.raum_gruppe, self.name, self.bearbeitet = raum, gruppe, name, bearbeitet
             self._kreis_geprueft_um = self._da_um = time.monotonic()
-            await self._rundruf(hallo=True)
+            if not await self._rundruf(hallo=True):
+                await self._gehen()
+                return
             await self._anwesende_senden()
             return
         self.bearbeitet = bearbeitet
         self._da_um = time.monotonic()
-        # Erneut eintragen: Die Kanalschicht vergisst Mitglieder einer Gruppe nach einem Tag (wie bei den Abos)
-        await self._sicher(self.channel_layer.group_add(self.raum_gruppe, self.channel_name))
-        await self._rundruf()
+        # Erneut eintragen: Die Kanalschicht vergisst Mitglieder einer Gruppe nach einem Tag (wie bei den Abos).
+        # Scheitert sie, verlässt die Verbindung den Raum (die Seite bekommt eine leere Liste); das nächste
+        # Lebenszeichen betritt ihn neu
+        if not (
+            await self._sicher(self.channel_layer.group_add(self.raum_gruppe, self.channel_name))
+            and await self._rundruf()
+        ):
+            await self._gehen()
+            return
         if self._aufraeumen():
             await self._anwesende_senden()
 
@@ -303,9 +328,11 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
             stand["rest"] = rest
         return stand
 
-    async def _rundruf(self, *, hallo: bool = False) -> None:
-        if self.raum_gruppe is not None:
-            await self._sicher(self.channel_layer.group_send(self.raum_gruppe, self._stand(hallo=hallo)))
+    async def _rundruf(self, *, hallo: bool = False) -> bool:
+        """Eigenen Stand an den Raum schicken; ``False``, wenn die Kanalschicht dabei scheitert."""
+        if self.raum_gruppe is None:
+            return True
+        return await self._sicher(self.channel_layer.group_send(self.raum_gruppe, self._stand(hallo=hallo)))
 
     async def _gehen(self, *, seite: bool = True) -> None:
         """

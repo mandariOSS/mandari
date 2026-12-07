@@ -32,7 +32,7 @@ Person sie sehen darf).
 {% endif %}
 
 {% if darf_aendern %}
-<form method="post" class="fs-seite wf" data-testid="termin-formular">
+<form method="post" class="fs-seite wf" data-testid="termin-formular"{% if termin %} data-echtzeit-formular="termin-bearbeiten"{% endif %}>
     {% csrf_token %}
     {% idempotenzschluessel %}
     <div class="fs-r-zwei">

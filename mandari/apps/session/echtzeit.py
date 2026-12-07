@@ -82,6 +82,10 @@ TOP_OHNE_HISTORIE: Final = (
     "implementation_updated_by",
 )
 
+#: Funktion „Gast“ einer Besetzung (``SessionOrganizationMembership.role``): ohne Anwesenheit, wenn die Person nur so
+#: geführt wird
+GASTROLLE: Final = "guest"
+
 #: Felder einer Sitzung, die keine Liste zeigt (Unterbrechung im Cockpit, Zugangsdaten, interne Notizen)
 SITZUNG_OHNE_LISTE: Final = (*TECHNISCH, "interrupted_at", "remote_access_encrypted", "internal_notes_encrypted")
 
@@ -146,10 +150,40 @@ def vorlagen_melden(*paper_ids: Any) -> None:
         echtzeit.melden(*(vorlage(paper_id) for paper_id in sorted(kennungen, key=str)))
 
 
+def nur_gast(konto_im_mandanten: Any) -> bool:
+    """
+    Wird eine Person des Kontos (``SessionUser``) im Mandanten nur als Gast geführt: heute mit mindestens einer
+    laufenden Besetzung als Gast und keiner anderen? Person des Kontos wie beim Mitwirkungsverbot
+    (``visibility.personen_des_kontos``: dieselbe E-Mail-Adresse oder die verknüpfte OParl-Person, #761); mehr Treffer
+    schränken mehr ein.
+    """
+    from django.db.models import Q
+    from django.utils import timezone
+
+    from apps.session.models import SessionOrganizationMembership, SessionPerson
+    from apps.session.visibility import personen_des_kontos
+
+    tag = timezone.localdate()
+    besetzungen = (
+        SessionOrganizationMembership.objects.filter(
+            person__tenant_id=konto_im_mandanten.tenant_id, person__is_active=True
+        )
+        .filter(Q(start_date__isnull=True) | Q(start_date__lte=tag))
+        .filter(Q(end_date__isnull=True) | Q(end_date__gte=tag))
+    )
+    gaeste = besetzungen.filter(role=GASTROLLE).exclude(
+        person_id__in=besetzungen.exclude(role=GASTROLLE).values("person_id")
+    )
+    return bool(
+        personen_des_kontos(konto_im_mandanten, SessionPerson.objects.filter(pk__in=gaeste.values("person_id")))
+    )
+
+
 def _kreis_des_mandanten(modell_name: str) -> Callable[[Any, uuid.UUID], Any]:
     """
-    Kreis der Anwesenheit (Stufe 4): der Mandant der Sitzung bzw. Vorlage, wenn das Konto dort aktiv ist. Wer die Seite
-    sieht, prüft schon das Abo; der Kreis hält die Namen im Mandanten.
+    Kreis der Anwesenheit (Stufe 4): der Mandant der Sitzung bzw. Vorlage, wenn das Konto dort aktiv ist und seine
+    Person dort nicht nur als Gast geführt wird (``nur_gast``). Gäste erscheinen nicht und sehen niemanden, wie in Work.
+    Wer die Seite sieht, prüft schon das Abo; der Kreis hält die Namen im Mandanten.
     """
 
     def kreis(konto: Any, kennung: uuid.UUID) -> Any:
@@ -161,10 +195,14 @@ def _kreis_des_mandanten(modell_name: str) -> Callable[[Any, uuid.UUID], Any]:
         tenant_id = modell.objects.filter(pk=kennung).values_list("tenant_id", flat=True).first()
         if tenant_id is None:
             return None
-        aktiv = SessionUser.objects.filter(
-            user_id=konto.pk, tenant_id=tenant_id, is_active=True, tenant__is_active=True
-        ).exists()
-        return tenant_id if aktiv else None
+        konto_im_mandanten = (
+            SessionUser.objects.filter(user_id=konto.pk, tenant_id=tenant_id, is_active=True, tenant__is_active=True)
+            .select_related("user")
+            .first()
+        )
+        if konto_im_mandanten is None or nur_gast(konto_im_mandanten):
+            return None
+        return tenant_id
 
     return kreis
 
