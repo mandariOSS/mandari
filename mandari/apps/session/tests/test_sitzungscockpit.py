@@ -6,31 +6,34 @@ Sitzungscockpit (Issue #140): Sitzungsleitung und Protokollführung steuern die 
 - Ohne Steuerungsrecht ist keine Aktion möglich; die Mitlese-Ansicht zeigt den Stand.
 - Anwesenheitswechsel, Beschlussfähigkeit live, Störungsprotokoll, Abstimmung öffnen und schließen.
 - Nichtöffentliche TOPs und interne Vermerke bleiben Berechtigten vorbehalten; Audit-Log je Schritt.
-- Polling: unveränderter Stand ohne Inhalt (204); Aktionen benachrichtigen offene Ansichten (Channels).
+- Polling: unveränderter Stand ohne Inhalt (204); Aktionen benachrichtigen offene Ansichten über die gemeinsame
+  Echtzeit-Verbindung (``gremiensitzung.<sitzung>``, Issue #1821).
 """
 
 from __future__ import annotations
 
-import asyncio
 import json
 import re
 from dataclasses import dataclass
 from datetime import time
+from html.parser import HTMLParser
 from typing import Any
 
 import pytest
-from asgiref.sync import sync_to_async
-from channels.testing import WebsocketCommunicator
 from django.test import Client
+from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.echtzeit import themen
 from apps.common.feldverschluesselung import filtern, verschluesseln
-from apps.session.consumers import CockpitConsumer
+from apps.session import echtzeit as session_echtzeit
 from apps.session.models import (
     SessionAgendaItem,
     SessionAttendance,
     SessionAttendanceDisruption,
     SessionAuditLog,
+    SessionInvitationDispatch,
+    SessionInvitationRecipient,
     SessionMeeting,
     SessionOrganization,
     SessionPerson,
@@ -753,62 +756,44 @@ def test_standardrollen_steuern_das_cockpit() -> None:
 
 
 # =============================================================================
-# Echtzeit über Channels
+# Echtzeit über die gemeinsame Verbindung (Issue #1821, vorher eigener Socket)
 # =============================================================================
 
 
-async def _verbinden(user: Any, s: Sitzung, meeting_id: str | None = None) -> WebsocketCommunicator:
-    sitzung = meeting_id if meeting_id is not None else str(s.meeting.pk)
-    pfad = f"/ws/session/{s.tenant.slug}/cockpit/{sitzung}/"
-    communicator = WebsocketCommunicator(CockpitConsumer.as_asgi(), pfad)
-    communicator.scope["user"] = user
-    communicator.scope["url_route"] = {"kwargs": {"tenant_slug": s.tenant.slug, "meeting_id": sitzung}}
-    return communicator
-
-
 @pytest.mark.django_db(transaction=True)
-def test_aktion_benachrichtigt_offene_ansichten() -> None:
+def test_aktion_benachrichtigt_offene_ansichten(monkeypatch: pytest.MonkeyPatch) -> None:
+    from apps.common.echtzeit import hinweise
+
     s = _sitzung("live")
+    gesendet: list[set[tuple[str, str]]] = []
+    monkeypatch.setattr(hinweise, "senden", lambda eintraege, tab="": gesendet.append(set(eintraege)))
 
-    async def lauf() -> dict[str, Any]:
-        lesend = await _verbinden(s.leser.user, s)
-        verbunden, _ = await lesend.connect()
-        assert verbunden
-        assert await lesend.receive_json_from() == {"type": "connected"}
-        await sync_to_async(_tun)(s, "top_aufrufen", item=s.tops["1"].pk)
-        hinweis: dict[str, Any] = await lesend.receive_json_from(timeout=2)
-        await lesend.disconnect()
-        return hinweis
+    _tun(s, "top_aufrufen", item=s.tops["1"].pk)
 
-    assert asyncio.run(lauf()) == {"type": "stand"}
+    thema = session_echtzeit.gremiensitzung(s.meeting.pk)
+    assert gesendet == [{(f"echtzeit.{thema}", thema)}], "ein Hinweis je Aktion, ohne Inhalt"
 
 
-@pytest.mark.django_db(transaction=True)
-def test_socket_nur_mit_sichtrecht() -> None:
-    from django.contrib.auth.models import AnonymousUser
-
+def test_abo_nur_mit_sichtrecht() -> None:
     s = _sitzung("socket", is_public=False)
+    thema = session_echtzeit.gremiensitzung(s.meeting.pk)
     ohne_noe = nutzer(s.tenant, "ohne-noe", "view_meetings")
     fremd = _sitzung("fremd").leitung
+    s.leser.is_active = False
+    s.leser.save(update_fields=["is_active"])
 
-    async def code(user: Any, meeting_id: str | None = None) -> Any:
-        communicator = await _verbinden(user, s, meeting_id)
-        verbunden, schliesscode = await communicator.connect()
-        await communicator.disconnect()
-        return None if verbunden else schliesscode
+    assert themen.erlaubte(s.leitung.user, [thema]) == {thema}
+    assert themen.erlaubte(ohne_noe.user, [thema]) == set(), "nichtöffentliche Sitzung ohne NÖ-Recht"
+    assert themen.erlaubte(fremd.user, [thema]) == set(), "anderer Mandant"
+    assert themen.erlaubte(s.leser.user, [thema]) == set(), "Konto im Mandanten deaktiviert"
 
-    async def lauf() -> list[Any]:
-        return [
-            await code(AnonymousUser()),
-            await code(ohne_noe.user),
-            await code(fremd.user),
-            await code(s.leitung.user),
-            # Die Route lässt Hex-Ziffern und Bindestriche zu; keine UUID findet keine Sitzung
-            await code(s.leitung.user, "abc"),
-            await code(s.leitung.user, "--"),
-        ]
 
-    assert asyncio.run(lauf()) == [4401, 4403, 4403, None, 4403, 4403]
+def test_cockpit_traegt_das_thema(s: Sitzung) -> None:
+    thema = session_echtzeit.gremiensitzung(s.meeting.pk)
+    html = client(s.leser).get(f"/session/{s.tenant.slug}/meetings/{s.meeting.pk}/cockpit/").content.decode()
+
+    assert f'data-echtzeit="{thema}"' in html
+    assert "/ws/session/" not in html, "kein eigener Socket mehr"
 
 
 @pytest.mark.django_db(transaction=True)
@@ -853,15 +838,113 @@ def test_aenderungen_ausserhalb_des_cockpits_benachrichtigen(monkeypatch: pytest
     assert gemeldet == [s.meeting.pk, s.meeting.pk]
 
 
-def test_benachrichtigung_scheitert_nie_an_der_aktion(s: Sitzung, monkeypatch: pytest.MonkeyPatch) -> None:
-    from apps.session import consumers
+def test_benachrichtigung_scheitert_nie_an_der_aktion(
+    s: Sitzung, monkeypatch: pytest.MonkeyPatch, django_capture_on_commit_callbacks: Any
+) -> None:
+    import channels.layers
 
     class KaputterLayer:
         async def group_send(self, *args: Any, **kwargs: Any) -> None:
             raise ConnectionError("Layer weg")
 
-    monkeypatch.setattr(consumers, "get_channel_layer", lambda: KaputterLayer())
-    consumers.broadcast_cockpit(s.meeting.pk)  # wirft nicht
+    monkeypatch.setattr(channels.layers, "get_channel_layer", lambda *args, **kwargs: KaputterLayer())
+    with django_capture_on_commit_callbacks(execute=True):
+        cockpit_service.notify(s.meeting.pk)  # wirft nicht
+
+
+# =============================================================================
+# Sitzungsseite, Ladung und Rückmeldungen (Issue #1821): dasselbe Thema, Quellen der Ladung
+# =============================================================================
+
+
+class _Bereiche(HTMLParser):
+    """Elemente mit ``id`` und ihren Attributen (für die Markierungen der Echtzeit-Bereiche)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.bereiche: dict[str, dict[str, str | None]] = {}
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        werte = dict(attrs)
+        if werte.get("id"):
+            self.bereiche[str(werte["id"])] = werte
+
+
+def _echtzeit_bereiche(html: str, thema: str) -> set[str]:
+    leser = _Bereiche()
+    leser.feed(html)
+    return {
+        kennung
+        for kennung, werte in leser.bereiche.items()
+        if werte.get("data-echtzeit") == thema and werte.get("data-echtzeit-seite") == "1"
+    }
+
+
+def test_sitzungsseite_ladung_und_rueckmeldungen_tragen_das_thema(s: Sitzung) -> None:
+    from apps.session import rahmen
+
+    rahmen.setzen(s.tenant, True)
+    thema = session_echtzeit.gremiensitzung(s.meeting.pk)
+    dienst = client(nutzer(s.tenant, "dienst", *LEITUNG_RECHTE, "edit_meetings"))
+    basis = f"/session/{s.tenant.slug}/meetings/{s.meeting.pk}/"
+    seite = dienst.get(basis).content.decode()
+    sitzung = {"tenant_slug": s.tenant.slug, "meeting_id": s.meeting.pk}
+    ladung = dienst.get(reverse("session:meeting_invitation", kwargs=sitzung)).content.decode()
+    antworten = dienst.get(reverse("session:meeting_invitation_status", kwargs=sitzung))
+
+    assert _echtzeit_bereiche(seite, thema) >= {
+        "sitzung-kopfband",
+        "sitzung-tagesordnung",
+        "anwesenheit",
+        "sitzung-angaben",
+        "sitzung-niederschrift",
+    }
+    assert "meeting-package" not in _echtzeit_bereiche(seite, thema), "die Sitzungsmappe lädt sich selbst nach"
+    assert _echtzeit_bereiche(ladung, thema) == {"ladung-kopf", "ladung-versand", "ladung-protokoll"}
+    assert _echtzeit_bereiche(antworten.content.decode(), thema) == {"rueckmeldungen-kopf", "rueckmeldungen-inhalt"}
+
+
+@pytest.mark.django_db(transaction=True)
+def test_ladung_und_rueckmeldungen_benachrichtigen(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Versand, Zustellung, Briefe zur Post und Empfangsbestätigung erreichen offene Ladungs- und Rückmeldeseiten."""
+    from django.db import transaction
+
+    from apps.common.echtzeit import hinweise
+    from apps.session.services import invitation_response_service
+
+    s = _sitzung("ladung")
+    thema = session_echtzeit.gremiensitzung(s.meeting.pk)
+    hinweis = {(f"echtzeit.{thema}", thema)}
+    gesendet: list[set[tuple[str, str]]] = []
+    monkeypatch.setattr(hinweise, "senden", lambda eintraege, tab="": gesendet.append(set(eintraege)))
+
+    # Versand an mehrere Empfänger in einer Transaktion: ein Hinweis
+    with transaction.atomic():
+        versand = SessionInvitationDispatch.objects.create(meeting=s.meeting, dispatch_type="invitation")
+        SessionInvitationRecipient.objects.create(
+            dispatch=versand, person=s.personen["Amsel"], name="Amsel", channel="letter", status="letter_pending"
+        )
+        mail = SessionInvitationRecipient.objects.create(
+            dispatch=versand, person=s.personen["Buche"], name="Buche", channel="email", status="sent"
+        )
+    assert gesendet == [hinweis]
+
+    # ``QuerySet.update`` ohne Signale: Die Dienste melden selbst
+    gesendet.clear()
+    assert invitation_response_service.mark_letters_sent(versand) == 1
+    assert gesendet == [hinweis], "Briefe zur Post gegeben"
+    gesendet.clear()
+    assert invitation_response_service.acknowledge_meeting(s.personen["Buche"], s.meeting, via="portal") == 1
+    assert gesendet == [hinweis], "Empfang im Portal bestätigt"
+    gesendet.clear()
+    assert invitation_response_service.acknowledge_meeting(s.personen["Buche"], s.meeting, via="portal") == 0
+    assert gesendet == [], "nichts bestätigt, nichts gemeldet"
+
+    # Empfänger ohne geladenen Versand (Erinnerung aus dem täglichen Lauf) findet seine Sitzung selbst
+    erinnert = SessionInvitationRecipient.objects.get(pk=mail.pk)
+    erinnert.reminder_count = 1
+    erinnert.save(update_fields=["reminder_count"])
+    assert gesendet == [hinweis]
 
 
 # =============================================================================

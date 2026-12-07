@@ -4,14 +4,15 @@
 Einstellungen › Mitglieder › Rollen im neuen Erscheinungsbild (Issue #951): Rollen als Liste mit Linien, je Rolle
 Rechte und Mitglieder als Text, „Auf Standard zurücksetzen“ mit Rückfrage. Hauptaktion „Neue Rolle“, „Standard-Rollen
 wiederherstellen“ als zweiter Weg. Formulare und Rückfragen wie bisher (work/organization/roles.html).
-Kontext: RoleListView.
+Kontext: RoleListView. Echtzeit (Issue #1821): Kopfband und Liste laden über die Seite nach, sobald sich eine Rolle,
+ihre Rechte oder ihre Mitglieder ändern (mitglieder.<organisation>).
 {% endcomment %}
 
 {% block page_title %}Rollen{% endblock %}
 {% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
-<c-rahmen.kopfband titel="Rollen" dicht
+<c-rahmen.kopfband titel="Rollen" dicht id="rollen-kopf" data-echtzeit="mitglieder.{{ organization.pk }}" data-echtzeit-seite="1"
     text="Rollen bündeln Berechtigungen. Die Standard-Rollen sind Ausgangspunkte: Sie können jede Rolle anpassen, eigene anlegen und einzelnen Mitgliedern Rechte zusätzlich geben oder verweigern.">
     <c-slot name="aktionen">
         <form method="post" action="{% url 'work:roles_restore_defaults' org_slug=organization.slug %}">
@@ -27,7 +28,7 @@ Kontext: RoleListView.
 {% endblock %}
 
 {% block work_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-10" id="rollen-inhalt" data-echtzeit="mitglieder.{{ organization.pk }}" data-echtzeit-seite="1">
     {% include "work/organization/neu/_unterpunkte.html" with seite="rollen" %}
     <div class="min-w-0 flex-1">
         {% if roles %}

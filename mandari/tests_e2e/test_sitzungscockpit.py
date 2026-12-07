@@ -6,7 +6,8 @@ Läuft gegen den ASGI-Testserver (Daphne im Thread, In-Memory-Channel-Layer), we
 WebSockets kann. Browser A gehört der Sitzungsleitung (Recht „Sitzungen leiten“), Browser B einer Person mit
 Leserecht (Mitlese-Ansicht):
 
-- Ruft A einen TOP auf, sieht B den Wechsel binnen zwei Sekunden (Hinweis über Channels, Stand per HTMX).
+- Ruft A einen TOP auf, sieht B den Wechsel binnen zwei Sekunden (Hinweis über die gemeinsame Echtzeit-Verbindung
+  ``ws/echtzeit/``, Issue #1821; Stand per HTMX).
 - Ohne WebSocket-Verbindung holt B den Stand im Polling-Rückfall (alle zwei Sekunden).
 - Die Mitlese-Ansicht hat keine Bedienelemente; beide Ansichten sind ohne schwere axe-Befunde.
 
@@ -50,7 +51,7 @@ expect = playwright_sync.expect
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
-WS_COCKPIT = re.compile(r"/ws/session/")
+WS_ECHTZEIT = re.compile(r"/ws/echtzeit/")
 LIVE = "() => window.Alpine.$data(document.querySelector('[x-data=\"meetingCockpit\"]')).live === 'ws'"
 #: Akzeptanzkriterium aus Issue #140: Zwei Browser sehen einen TOP-Wechsel binnen zwei Sekunden
 ZWEI_SEKUNDEN = 2000
@@ -170,7 +171,7 @@ def test_polling_rueckfall_ohne_websocket(asgi_server: Any, cockpit: Cockpit, zw
     leitung, leser = zwei_browser
     url = cockpit.url(asgi_server)
     # Verbindungsversuche des Lesenden bleiben hängen: kein WebSocket, nur Polling
-    leser.route_web_socket(WS_COCKPIT, lambda ws: None)
+    leser.route_web_socket(WS_ECHTZEIT, lambda ws: None)
     _oeffnen(leitung, asgi_server, cockpit.leitung, url)
     _oeffnen(leser, asgi_server, cockpit.leser, url, live=False)
     expect(leser.get_by_test_id("verbindung")).to_contain_text("Aktualisierung alle 2 Sekunden")

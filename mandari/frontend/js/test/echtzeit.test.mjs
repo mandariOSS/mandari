@@ -263,8 +263,17 @@ function zuruecksetzen() {
 }
 
 const require = createRequire(import.meta.url)
-const { Echtzeit, wartezeit, socketUrl, alleThemen, echtzeitKoepfe, installEchtzeit, istBeschaeftigt, weichtAb } =
-  require(ziel)
+const {
+  Echtzeit,
+  wartezeit,
+  socketUrl,
+  alleThemen,
+  echtzeitAbonniert,
+  echtzeitKoepfe,
+  installEchtzeit,
+  istBeschaeftigt,
+  weichtAb,
+} = require(ziel)
 
 /** Einfache Selektoren (`tag`, `[attr]`, `[attr="wert"]`, durch Komma getrennt) gegen ein Element aus `{tag, attribute}`. */
 function passt(element, selektor) {
@@ -434,6 +443,39 @@ await test('ungespeicherte Eingaben im Formular: warten, bis sie gespeichert ode
   assert.equal(form.geaendert, false, 'wieder frei')
 })
 
+await test('Eingaben merken: Speichern und ausdrückliche Such- oder Filterzeilen, keine Formulare ohne Methode', async () => {
+  const { dokument } = await verbundeneSeite()
+  const formular = (methode, attribute = {}) => ({
+    method: methode === 'post' ? 'post' : 'get',
+    gemerkt: false,
+    getAttribute: (name) => (name === 'method' ? methode : null),
+    hasAttribute: (name) => name in attribute,
+    setAttribute() {
+      this.gemerkt = true
+    },
+  })
+  const eingabe = (form) => dokument.ausloesen('input', { isTrusted: true, target: { closest: () => form } })
+  const speichern = formular('post')
+  const suche = formular('GET')
+  const htmx = formular(null, { 'hx-post': '/x/' })
+  const ohneMethode = formular(null)
+  for (const form of [speichern, suche, htmx, ohneMethode]) eingabe(form)
+  assert.deepEqual(
+    [speichern, suche, htmx, ohneMethode].map((form) => form.gemerkt),
+    [true, true, true, false],
+  )
+})
+
+await test('angenommene Themen: erst nach „abonniert“, ohne Abgelehntes, weg nach dem Trennen', async () => {
+  const { dokument, ws } = await verbundeneSeite()
+  assert.equal(echtzeitAbonniert(SITZUNG, dokument), false, 'vor der Antwort')
+  ws.melden({ type: 'abonniert', themen: [SITZUNG], abgelehnt: ['ich.benachrichtigungen'] })
+  assert.equal(echtzeitAbonniert(SITZUNG, dokument), true)
+  assert.equal(echtzeitAbonniert('ich.benachrichtigungen', dokument), false, 'abgelehnt')
+  ws.beenden(1006)
+  assert.equal(echtzeitAbonniert(SITZUNG, dokument), false, 'getrennt')
+})
+
 await test('weichtAb: Auswahlliste ohne selected beginnt mit der ersten Option', () => {
   const option = (selected, defaultSelected = false) => ({ selected, defaultSelected })
   const liste = (optionen, multiple = false) => ({ elements: [{ tagName: 'SELECT', multiple, options: optionen }] })
@@ -476,6 +518,25 @@ await test('Antwort kommt, während jemand zu tippen begonnen hat: nicht austaus
   assert.deepEqual(anwesenheitUndTagesordnung(abrufe), ['fs-anwesenheit'])
 })
 
+await test('Fokus per Tastatur hält den Bereich an, Fokus nach einem Mausklick nicht', () => {
+  const bereich = { ...mitKindern(), contains: () => true }
+  const knopf = (sichtbar) => ({
+    matches: (selektor) => {
+      if (selektor === ':focus-visible') return sichtbar
+      return false
+    },
+  })
+  assert.equal(istBeschaeftigt(bereich, knopf(true)), true, 'per Tastatur')
+  assert.equal(istBeschaeftigt(bereich, knopf(false)), false, 'nach einem Mausklick')
+  const ohneSelektor = {
+    matches: (selektor) => {
+      if (selektor === ':focus-visible') throw new SyntaxError('unbekannter Selektor')
+      return false
+    },
+  }
+  assert.equal(istBeschaeftigt(bereich, ohneSelektor), false, 'alter Browser ohne :focus-visible')
+})
+
 await test('offen sind nur Popups, Dialoge und Halt; Aufklapper und Links vom Server nicht', () => {
   const offen = (tag, attribute) => istBeschaeftigt(mitKindern({ tag, attribute }), null)
 
@@ -483,6 +544,9 @@ await test('offen sind nur Popups, Dialoge und Halt; Aufklapper und Links vom Se
   assert.equal(offen('button', { 'aria-haspopup': 'menu', 'aria-expanded': 'false' }), false, 'Menü zu')
   assert.equal(offen('dialog', { open: '' }), true)
   assert.equal(offen('div', { 'data-echtzeit-halt': '' }), true)
+  assert.equal(offen('details', { open: '', 'data-echtzeit-halt-offen': '' }), true, 'Eintragen aufgeklappt')
+  assert.equal(offen('details', { 'data-echtzeit-halt-offen': '' }), false, 'Eintragen zugeklappt')
+  assert.equal(offen('details', { open: '' }), false, 'gewöhnlicher Aufklapper')
   // Aufgeklappter TOP (vom Server) und Anwesenheit im Kopf (Komponente außerhalb) halten nicht an
   assert.equal(offen('a', { href: '?top=1', 'aria-expanded': 'true', 'aria-controls': 'd-1' }), false)
   assert.equal(offen('button', { 'aria-controls': 'fs-anwesenheit', 'aria-expanded': 'true' }), false)

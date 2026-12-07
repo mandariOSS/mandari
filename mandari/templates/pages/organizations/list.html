@@ -1,4 +1,5 @@
 {% extends "base_insight.html" %}
+{% load webmcp %}
 {% load static insight_listen %}
 
 {% block title %}Gremien{% if page_obj.number > 1 %} – Seite {{ page_obj.number }}{% endif %}{% endblock %}
@@ -6,14 +7,14 @@
 {% block page %}
 <c-insight.kopfband titel="Gremien" text="{% if active_body %}Rat, Ausschüsse, Bezirksvertretungen und Beiräte von {{ active_body.get_display_name }}.{% else %}Bitte wählen Sie eine Kommune aus.{% endif %}">
     {% comment %}Suche und Reiter stehen in der Adresse (Issue #1260): Die Suche schreibt sie per hx-push-url fort und nimmt den Reiter mit, die Reiter behalten den Suchbegriff{% endcomment %}
-    <form method="get" role="search" class="mb-4" id="org-filter-form" hx-history="false">
+    <form {% webmcp_werkzeug "gremien_suchen" %} method="get" role="search" class="mb-4" id="org-filter-form" hx-history="false">
         <input type="hidden" name="tab" value="{{ request.GET.tab }}">
         <div class="relative max-w-md">
             <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" aria-hidden="true"></i>
             <label for="search-orgs" class="sr-only">Gremium suchen</label>
             <input type="search"
                    id="search-orgs"
-                   name="q"
+                   name="q" {% webmcp_feld "gremien_suchen" "q" %}
                    value="{{ request.GET.q }}"
                    placeholder="Gremium suchen..."
                    hx-get="{{ request.path }}"

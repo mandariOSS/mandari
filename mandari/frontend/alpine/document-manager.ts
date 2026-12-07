@@ -16,6 +16,11 @@
  * Erscheinungsbild `work/motions/neu/liste.html` mit `neu/_liste_*.html`, `neu/_ordner_*.html`,
  * `neu/_dokument_menue.html`, `neu/_verschieben_dialog.html` und `neu/_teilen_dialog.html` (#951, #1820).
  * Der Papierkorb (`neu/papierkorb.html`) nutzt `papierkorbAuswahl`.
+ *
+ * Echtzeit (Issue #1821): `frontend/js/echtzeit.ts` tauscht die Ablage (`#dokumente-ablage` mit der Konfiguration) aus,
+ * wenn andere etwas ändern. Alpine baut die Komponente dann mit der neuen Konfiguration neu auf (Ordnerbaum, Dokumente
+ * der Seite). Solange eine Auswahl, ein Dialog, eine Rückfrage oder ein Ziehen läuft, hält `echtzeitHalt` den Austausch
+ * an, damit nichts davon verloren geht.
  */
 
 import { defineComponent } from '../js/alpine/component'
@@ -281,6 +286,8 @@ export const documentManager = defineComponent(() => {
     teilen: { offen: false, geaendert: false },
     /** Eine Rückfrage ist offen: Entf und Escape gehören dann ihr */
     fragt: false,
+    /** Gerade wird ein Dokument oder Ordner gezogen */
+    zieht: false,
 
     init(): void {
       const stored = localStorage.getItem(VIEW_MODE_KEY)
@@ -292,6 +299,22 @@ export const documentManager = defineComponent(() => {
       }
       this.folderPanelOpen = localStorage.getItem(FOLDER_PANEL_KEY) !== 'closed'
       this.ziehenEinrichten(this.$root as HTMLElement)
+    },
+
+    /**
+     * `data-echtzeit-halt` an der Ablage: Solange etwas davon läuft, tauscht die Seite sie nicht aus (Issue #1821).
+     * `null` entfernt das Attribut.
+     */
+    get echtzeitHalt(): string | null {
+      const laeuft =
+        this.selectedIds.length > 0 ||
+        this.verschieben.offen ||
+        this.teilen.offen ||
+        this.folderModal.open ||
+        this.showShareModal ||
+        this.fragt ||
+        this.zieht
+      return laeuft ? '1' : null
     },
 
     setViewMode(mode: ViewMode): void {
@@ -558,6 +581,7 @@ export const documentManager = defineComponent(() => {
         } else {
           return
         }
+        this.zieht = true
         const daten = event.dataTransfer
         if (!daten) return
         daten.effectAllowed = 'move'
@@ -588,11 +612,13 @@ export const documentManager = defineComponent(() => {
         markieren(ziel, false)
         const { art, ids } = gezogen
         gezogen = null
+        this.zieht = false
         this.ablegen(art, ids, ziel.dataset.zielOrdner ?? '')
       })
 
       rahmen.addEventListener('dragend', () => {
         gezogen = null
+        this.zieht = false
         for (const el of rahmen.querySelectorAll('[data-ziel-ordner]')) markieren(el, false)
       })
     },

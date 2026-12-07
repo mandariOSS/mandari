@@ -7,7 +7,9 @@ fünf Zählerkacheln („12 von 15 haben geantwortet …“), daneben der Ladung
 „Briefe versandt“) und der Status je Empfänger als Liste je Person: Versände, Empfang, Antwort mit Grund; „Rückmeldung
 eintragen“ klappt Zusage, Absage und Empfang vermerken auf (Knöpfe ohne Füllfarbe). Absagegründe nur hier, wie bisher.
 Formulare und Links wie session/meetings/invitation_status.html (bleibt die bisherige Seite); Kontext wie
-MeetingInvitationStatusView.
+MeetingInvitationStatusView. Echtzeit (Issue #1821): Kopfband und Inhalt laden über die Seite nach, sobald jemand
+zu- oder absagt, den Empfang bestätigt oder Briefe versandt sind (gremiensitzung.<sitzung>); ein aufgeklapptes
+„Rückmeldung eintragen“ hält den Austausch an (data-echtzeit-halt-offen).
 {% endcomment %}
 
 {% block page_title %}Rückmeldungen: {{ meeting.name }}{% endblock %}
@@ -16,7 +18,7 @@ MeetingInvitationStatusView.
 {% block brotkrumen_aktuell %}{% include "session/rahmen/_krume_sitzung.html" %}<c-rahmen.brotkrume href="{% url 'session:meeting_invitation' tenant_slug=tenant_slug meeting_id=meeting.id %}">Ladung</c-rahmen.brotkrume><c-rahmen.brotkrume>Rückmeldungen</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}
-<c-rahmen.kopfband titel="Ladung und Rückmeldungen" dicht>
+<c-rahmen.kopfband titel="Ladung und Rückmeldungen" dicht id="rueckmeldungen-kopf" data-echtzeit="gremiensitzung.{{ meeting.id }}" data-echtzeit-seite="1">
     <c-slot name="oben">
         <c-insight.zurueck href="{% url 'session:meeting_invitation' tenant_slug=tenant_slug meeting_id=meeting.id %}">Ladung</c-insight.zurueck>
         <p class="mb-1 text-sm text-gray-600 dark:text-gray-400 wrap-break-word">{{ meeting.organization.name }} · <span class="tabular-nums">{{ meeting.start|date:"l, d.m.Y, H:i" }} Uhr</span></p>
@@ -45,7 +47,7 @@ MeetingInvitationStatusView.
 {% endblock %}
 
 {% block page_content %}
-<div class="space-y-10">
+<div class="space-y-10" id="rueckmeldungen-inhalt" data-echtzeit="gremiensitzung.{{ meeting.id }}" data-echtzeit-seite="1">
     {% if letter_batches %}
     <c-rahmen.abschnitt titel="Zustellung per Brief" titel_id="briefe-titel" data-testid="briefe">
         <c-rahmen.satz eng>Serienbrief mit einem Anschreiben je Person: Anschrift, Tagesordnung und persönlicher Rückmeldelink mit QR-Code.</c-rahmen.satz>
@@ -101,7 +103,7 @@ MeetingInvitationStatusView.
                         {% for row in status.rows %}{% if row.acknowledged_at %}<span class="block text-[0.8125rem] text-gray-600 dark:text-gray-400 tabular-nums">{{ row.acknowledged_at|date:"d.m.Y, H:i" }} ({{ row.get_acknowledged_via_display }})</span>{% endif %}{% endfor %}
                     </p>
                     {% if can_enter_responses and status.person and is_open %}
-                    <details>
+                    <details data-echtzeit-halt-offen>
                         <summary class="cursor-pointer text-sm font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Rückmeldung eintragen</summary>
                         <form method="post" action="{% url 'session:meeting_response_entry' tenant_slug=tenant_slug meeting_id=meeting.id person_id=status.person.id %}" class="mt-2 max-w-md space-y-2">
                             {% csrf_token %}

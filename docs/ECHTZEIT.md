@@ -25,9 +25,11 @@ Issue #1821. Offene Seiten zeigen Änderungen anderer, ohne dass jemand neu läd
 | `apps/common/echtzeit/consumer.py` | WebSocket `ws/echtzeit/`: Abos prüfen, Lücke beim Abo schließen, Hinweise weitergeben |
 | `frontend/js/echtzeit.ts` | Browser: Bereiche finden, abonnieren, nachladen |
 | `apps/work/echtzeit.py` | Themen und Quellen in Work (Beispiel für Fachmodule) |
+| `apps/session/echtzeit.py` | Themen und Quellen in Session (Sitzung, Vorlage) |
 
 Die Plattform (`apps.common`) kennt keine Fachmodule. Jedes Fachmodul meldet in `AppConfig.ready` seine Arten und
-Quellen an, und nur, wenn es eingeschaltet ist (Work: `module.aktiv(module.WORK)`). Abgeschaltet gibt es keine Themen
+Quellen an, und nur, wenn es eingeschaltet ist (Work: `module.aktiv(module.WORK)`, Session:
+`module.aktiv(module.SESSION)`). Abgeschaltet gibt es keine Themen
 dieser Art; die Hilfen des Moduls zum Melden tun dann nichts.
 
 ## Themen
@@ -127,17 +129,23 @@ Ein Bereich trägt seine Themen und sagt, wie er sich auffrischt:
   antwortet er mit 204 und `HX-Trigger: echtzeit-veraltet`. Die Seite bietet dann „Neu laden“ an und lädt nie von
   selbst neu, damit keine Eingabe verloren geht.
 - Ein Bereich wartet mit dem Austausch, solange
-  - der Fokus in ihm liegt,
+  - der Fokus in einem Eingabefeld darin liegt oder sichtbar per Tastatur (`:focus-visible`) auf einem Element darin;
+    nach einem Mausklick ist der Fokus nicht sichtbar, dann tauscht der Bereich aus,
   - ein Dialog oder Popup darin offen ist (`<dialog open>`, `aria-haspopup` mit `aria-expanded="true"`; Aufklapper
     ohne Popup halten nicht an, ihr Zustand kommt vom Server oder liegt außerhalb),
-  - ein Formular darin ungespeicherte Eingaben hat (POST-Formulare und solche mit `hx-post`; nach dem Absenden,
+  - ein `<details data-echtzeit-halt-offen>` darin aufgeklappt ist (etwa „Rückmeldung eintragen“),
+  - ein Formular darin ungespeicherte Eingaben hat (POST-Formulare, solche mit `hx-post` und Such- oder
+    Filterzeilen mit ausdrücklichem `method="get"`; nach dem Absenden,
     Zurücksetzen oder wenn die Eingaben wieder dem Stand der Seite entsprechen, gilt es als gespeichert),
   - er selbst, ein Vorfahr oder ein Element darin `data-echtzeit-halt` trägt (etwa beim Ziehen einer Karte).
+- Aufklapper mit Zustand in Alpine halten über eine Bindung an, die das Attribut nur setzt, solange sie offen sind:
+  `:data-echtzeit-halt="bearbeiten"` (an Cotton-Komponenten `::data-echtzeit-halt`, sonst wertet Cotton den Ausdruck
+  aus). Größere Komponenten liefern einen Getter (`documentManager.echtzeitHalt`: Auswahl, offene Dialoge, Ziehen).
 - Geprüft wird beim Planen und noch einmal unmittelbar vor dem Austausch (`htmx:beforeSwap`, auch für Teile mit
   `hx-swap-oob` und für jeden Bereich im Seitenmodus): Wer während des Abrufs zu tippen beginnt, verliert nichts. Bleibt
   ein mitgebrachter Teil stehen (offenes Menü im Kopf), ruft die Seite den Bereich erst wieder ab, wenn der Teil frei ist.
 - Nach dem Austausch im Seitenmodus feuert `echtzeit:getauscht` am neuen Bereich. Komponenten, die außerhalb von HTMX
-  Zustand halten (das Aufgaben-Board), richten sich daran neu ein.
+  Zustand halten (Aufgaben-Board, Sortieren der Tagesordnung in Session), richten sich daran neu ein.
 - Scheitert ein Abruf (5xx, 429, Netz), versucht die Seite es bis zu fünfmal erneut, nach 2, 4, 8, 16 und 30 Sekunden,
   jeweils ±50 % gestreut.
 - Nachladen setzt keinen Fokus und sagt nichts an (`htmx-setup.ts` erkennt den Kopf `X-Echtzeit`); Fehler beim
@@ -175,7 +183,18 @@ Ein Bereich trägt seine Themen und sagt, wie er sich auffrischt:
 | Dokument-Editor | Kommentare; Freigaben, Status und Zugriff zeigen „Neu laden“ | `dokument.<uuid>` |
 | Support-Ticket | Verlauf und Status | `support.<uuid>` |
 | Datenschutz und Auslauf | Stand des Datenexports | `ich.datenexport` |
+| Dokumentenliste und Papierkorb | Kopfband, Ablage (Auswahl, offene Dialoge und Ziehen halten an) | `dokumente.<organisation>`, `ich.dokumente` |
+| Mitglieder, Seite eines Mitglieds, Rollen | Kopfband, Inhalt | `mitglieder.<organisation>` |
+| Start (neues Erscheinungsbild) | Kopf und „Nächste Sitzungen“; „Für Sie“ | `fraktionssitzungen.<organisation>`; `ich.start`, `ich.aufgaben`, `ich.dokumente` |
+| Start (bisheriges Erscheinungsbild) | Sitzungen, Aufgaben und Dokumente | `fraktionssitzungen`, `aufgaben`, `dokumente` der Organisation, `ich.aufgaben`, `ich.dokumente` |
 | Alle Work-Seiten | Glocke und Zähler | `ich.benachrichtigungen` |
+| Session: Sitzungscockpit | ganzes Cockpit (Alpine hört auf das Ereignis und holt seinen Stand) | `gremiensitzung.<uuid>` |
+| Session: Sitzung | Kopfband, Tagesordnung, Anwesenheit, Angaben, Niederschrift (ohne Sitzungsmappe) | `gremiensitzung.<uuid>` |
+| Session: Ladung und Rückmeldungen | Kopfband, Versand, Versandprotokoll; Kopfband und Rückmeldungen | `gremiensitzung.<uuid>` |
+| Session: Vorlage | Kopfband, Inhalt (Beratungsfolge, Historie, Mitzeichnung, Anlagen, Fassungen) | `vorlage.<uuid>` |
+
+Das Sitzungscockpit in Session fragt alle paar Sekunden selbst ab, solange keine Verbindung besteht oder der Server sein
+Thema nicht angenommen hat (`echtzeitAbonniert`), aber nur, solange der Tab sichtbar ist.
 
 Quellen:
 
@@ -184,10 +203,33 @@ Quellen:
 - Aufgaben: Aufgabe, weitere Zuständige, Kommentar, Checkliste, Anhang, Freigabe und Aktivität.
 - Termine: Termin, Teilnahme (auch Antworten per `QuerySet.update`), Umfrage, Vorschlag, Antworten und Gäste.
 - Dokumente: Statuswechsel, Kommentare und Freigabeanfragen.
+- Dokumentenliste: jedes Speichern eines Dokuments außer dem Tippen (`TIPPFELDER`), Themen, Mitarbeit, Checkliste,
+  Freigabeanfragen, persönliche Freigaben, Ordner und deren Freigaben an Gäste. Organisationsweit nur, was alle
+  Mitglieder sehen können; sonst die Beteiligten persönlich.
+- Mitgliederverwaltung: Mitgliedschaft mit Rollen, einzelnen Rechten, Gremien und Fachgebieten, Einladung, Rolle mit
+  ihren Rechten, Name und Adresse eines Kontos (nicht Anmeldung, Passwort, Einstellungen), Freigaben an Gäste.
+- „Für Sie“: Freigabeanfragen (die gefragte Person), Einladungen zu Terminen und deren Antwort, Gefragte, Antworten
+  und Abschluss einer Terminumfrage.
+- Session, Sitzung: Sitzung, TOP, Anwesenheit, Störung, Niederschrift, Ladungsversand und Empfänger, gebündelt je
+  Sitzung und Transaktion (`cockpit_service.notify_on_commit`); Briefe zur Post und Empfangsbestätigung im Portal
+  (`QuerySet.update`) melden selbst.
+- Session, Vorlage: Vorlage (auch die Bezugsvorlage einer Unternummer), Beratungsstationen, TOPs (auch die bisherige
+  Vorlage, wenn ein TOP sie wechselt), Anlagen, Mitzeichnungen, Fassungen. Zeitstempel, OParl-Verknüpfung, erkannter
+  Text, Zeiten und Stimmen aus dem Cockpit melden allein nichts.
 
 ### Bekannte Lücken
 
-- Die Dokumentenliste ist noch nicht markiert. Sie wird gerade umgebaut; die Marken folgen danach.
+- Dokumentenliste: Die Reihenfolge nach „zuletzt geändert“ folgt beim Tippen erst mit der nächsten anderen Änderung.
+  „Mit uns geteilt“ (Freigaben anderer Organisationen) lädt nicht nach. Wird ein privates Dokument nur per
+  `save(update_fields=["folder"])` aus „Nichtöffentliche Vorgänge“ verschoben, erfahren es die übrigen Vereidigten
+  nicht.
+- Session: Die Sitzungsmappe lädt sich selbst und bleibt bis zum Neuladen; die Listen der Sitzungen und Vorlagen laden
+  noch nicht nach.
+- Start: „Neu in Ihren Gremien“, Sitzungen aus dem Ratsinformationssystem und ihr Vorbereitungsstand bleiben bis zum
+  Neuladen. Die Spalte „Zweiter Faktor“ der Mitgliederliste ebenso.
+- Außerhalb einer Anfrage (Hintergrundaufträge) geht jeder Hinweis mit seinem Commit-Aufruf hinaus, nicht gebündelt je
+  Transaktion. Nur die Sitzungen in Session bündeln selbst; Massenanlagen (`bulk_create`) melden nichts. Wer viele
+  Dokumente auf einmal verschiebt, löst je Dokument einige Abfragen für die Hinweise aus.
 - Wird eine organisationsweite Aufgabe privat, bleibt ihre Karte auf offenen Boards Unbeteiligter stehen, bis sie neu
   laden: Das Board der Organisation bekommt nur Hinweise zu organisationsweiten Aufgaben.
 - `clear()` an einer Verknüpfung von der Gegenseite nennt die Betroffenen nicht und meldet nichts.
@@ -198,7 +240,10 @@ Quellen:
 - Plattform: `apps/common/tests/test_echtzeit.py` (Themen, Postausgang, Quellen, Stand, Consumer mit
   `WebsocketCommunicator`).
 - Fraktionssitzung, Sitzungsliste und Glocke: `apps/work/faction/tests/test_echtzeit_sitzung.py`.
-- Support, Datenexport, Aufgaben, Termine und Dokumente: `apps/work/tests/test_echtzeit_alltag.py`.
+- Support, Datenexport, Aufgaben, Termine, Dokumente und Dokumentenliste: `apps/work/tests/test_echtzeit_alltag.py`.
+- Mitgliederverwaltung und Start: `apps/work/tests/test_echtzeit_verwaltung.py`.
+- Session: `apps/session/tests/test_sitzungscockpit.py` (Cockpit, Sitzung, Ladung, Rückmeldungen) und
+  `apps/session/tests/test_echtzeit_vorlage.py`.
 - Browser: `frontend/js/test/echtzeit.test.mjs` (`npm run test:echtzeit`).
 - Für eigene Quellen: `django_capture_on_commit_callbacks(execute=True)` und `hinweise.senden` per `monkeypatch`
   ersetzen; in Tests mit `transaction=True` läuft der Postausgang wie im Betrieb.

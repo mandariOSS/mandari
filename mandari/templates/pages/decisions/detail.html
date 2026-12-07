@@ -1,4 +1,5 @@
 {% extends "base_insight.html" %}
+{% load webmcp %}
 {% comment %}
 Ein Beschluss mit Umsetzungsstand (Issue #48). Gremium, Herausgeber, Stand und Zuständigkeit setzt der View, aus
 Session oder aus dem RIS-Bestand (Issue #538, dort ohne Zuständigkeit).
@@ -89,12 +90,12 @@ Session oder aus dem RIS-Bestand (Issue #538, dort ohne Zuständigkeit).
                 {% if not can_subscribe %}
                 <p class="text-sm text-gray-600 dark:text-gray-400" data-testid="archiv-keine-abos">Dieser Beschluss steht im Archiv. Die Verwaltung meldet hier keinen neuen Stand mehr; neue Abonnements sind deshalb nicht möglich.</p>
                 {% else %}
-                <form method="post" class="space-y-3">
+                <form {% webmcp_werkzeug "beschluss_abonnieren" %} method="post" class="space-y-3">
                     {% csrf_token %}
                     <input type="email" name="email" required placeholder="ihre@e-mail.de" autocomplete="email"
                            class="w-full px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-white">
                     <label class="flex items-start gap-2 text-xs text-gray-600 dark:text-gray-400">
-                        <input type="checkbox" name="privacy" class="mt-0.5 rounded-sm border-gray-300" required>
+                        <input type="checkbox" data-einwilligung name="privacy" class="mt-0.5 rounded-sm border-gray-300" required>
                         <span>Ich bin einverstanden, dass meine E-Mail-Adresse für Benachrichtigungen zu diesem Beschluss gespeichert wird. Abmeldung jederzeit über den Link in jeder E-Mail.</span>
                     </label>
                     <button type="submit" class="w-full px-4 py-2 text-sm font-semibold rounded-lg bg-primary-600 text-white hover:bg-primary-700">Beschluss abonnieren</button>

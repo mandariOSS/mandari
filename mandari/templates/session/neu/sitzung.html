@@ -6,6 +6,9 @@ Aktionen je Punkt als Knöpfe mit 32 px, am Handy unter dem Punkt; Umsortieren p
 frontend/js/tagesordnung-sortieren.ts), darunter die Anwesenheit. Rechts Angaben, Unterlagen, Niederschrift,
 Sitzungsmappe und Anlagen (session/neu/_sitzung_seite.html). Alle Aktionen der bisherigen Seite bleiben erreichbar;
 Rechte und Kontext wie MeetingDetailView. Die bisherige Seite bleibt session/meetings/detail.html.
+Echtzeit (Issue #1821): Kopfband, Tagesordnung, Anwesenheit sowie Angaben und Niederschrift in der Seitenspalte laden über
+die Seite nach, sobald sich die Sitzung ändert (gremiensitzung.<sitzung>, dieselben Signale wie das Cockpit). Ein
+offenes Formular „TOP hinzufügen“ und das Umsortieren per Ziehen halten die Tagesordnung an (data-echtzeit-halt).
 {% endcomment %}
 
 {% block page_title %}{{ meeting.name }}{% endblock %}
@@ -13,7 +16,7 @@ Rechte und Kontext wie MeetingDetailView. Die bisherige Seite bleibt session/mee
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume>{{ meeting.name|truncatechars:60 }}, {{ meeting.start|date:"d.m.Y" }}</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}
-<c-rahmen.kopfband titel="{{ meeting.name }}" dicht>
+<c-rahmen.kopfband titel="{{ meeting.name }}" dicht id="sitzung-kopfband" data-echtzeit="gremiensitzung.{{ meeting.id }}" data-echtzeit-seite="1">
     <c-slot name="oben">
         <c-insight.zurueck href="{% url 'session:meetings' tenant_slug=tenant_slug %}">Sitzungen</c-insight.zurueck>
         <p class="mb-1 text-sm text-gray-600 dark:text-gray-400">{{ meeting.organizations_label }}{% if meeting.is_joint %} · gemeinsame Sitzung{% endif %}</p>
@@ -39,7 +42,8 @@ Rechte und Kontext wie MeetingDetailView. Die bisherige Seite bleibt session/mee
 <div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
     <div class="min-w-0 space-y-10">
         {% with a=agenda_public|length b=agenda_non_public|length %}{% with anzahl=a|add:b %}
-        <c-rahmen.abschnitt titel="Tagesordnung" titel_id="tagesordnung-titel" zusatz="{% if anzahl %}{{ anzahl }} Punkt{{ anzahl|pluralize:'e' }}{% endif %}" data-testid="tagesordnung">
+        <c-rahmen.abschnitt titel="Tagesordnung" titel_id="tagesordnung-titel" zusatz="{% if anzahl %}{{ anzahl }} Punkt{{ anzahl|pluralize:'e' }}{% endif %}" data-testid="tagesordnung"
+                           id="sitzung-tagesordnung" data-echtzeit="gremiensitzung.{{ meeting.id }}" data-echtzeit-seite="1">
             {% if protocol_locked %}
             <c-slot name="link"><span class="inline-flex items-center gap-1 text-gray-600 dark:text-gray-400" data-testid="tagesordnung-gesperrt"><i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Niederschrift genehmigt, schreibgeschützt</span></c-slot>
             {% elif agenda_can_edit %}

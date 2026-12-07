@@ -65,7 +65,7 @@ from apps.session.models import (
     SessionVote,
 )
 from apps.session.protokolldienst import meldungen as protokolldienst
-from apps.session.rechte.pruefung import als_zugriff, zugriff_fuer
+from apps.session.rechte.pruefung import als_zugriff
 from apps.session.services import attendance_service, participation_service, protocol_lock, voting_service
 
 #: Recht, das Cockpit zu steuern (Sitzungsleitung, Protokollführung)
@@ -160,40 +160,6 @@ class CockpitState:
 def can_control(permissions: Collection[str]) -> bool:
     """Darf die Person das Cockpit steuern? (Sitzungsleitung, Protokollführung)."""
     return CONTROL_PERMISSION in permissions
-
-
-def meeting_for_viewer(user: Any, tenant_slug: str, meeting_id: str) -> Any:
-    """
-    Sitzung, deren Cockpit die Person mitlesen darf – sonst ``None`` (WebSocket-Anmeldung).
-
-    Dieselben Regeln wie die Seite: aktiver Mandant, aktives Konto im Mandanten, Sichtrecht für Sitzungen,
-    nichtöffentliche Sitzungen nur mit dem NÖ-Recht. Eine ID, die keine UUID ist, findet keine Sitzung.
-    """
-    from apps.common.params import uuid_param
-
-    if not getattr(user, "is_authenticated", False):
-        return None
-    meeting_uuid = uuid_param(meeting_id)
-    if meeting_uuid is None:
-        return None
-    session_user = (
-        SessionUser.objects.filter(user=user, tenant__slug=tenant_slug, tenant__is_active=True, is_active=True)
-        .select_related("tenant")
-        .prefetch_related("roles")
-        .first()
-    )
-    if session_user is None:
-        return None
-    # Wie die Seite: der Zugriff der Person nach der zentralen Prüfung (#773)
-    permissions = zugriff_fuer(session_user)
-    if VIEW_PERMISSION not in permissions:
-        return None
-    return (
-        SessionMeeting.objects.visible_to(permissions)
-        .filter(pk=meeting_uuid, tenant_id=session_user.tenant_id)
-        .values_list("pk", flat=True)
-        .first()
-    )
 
 
 # =============================================================================
@@ -965,10 +931,14 @@ def lock_meeting(meeting_id: Any) -> None:
 
 
 def notify(meeting_id: Any) -> None:
-    """Offene Ansichten der Sitzung benachrichtigen (WebSocket); scheitert nie an der Anfrage."""
-    from apps.session.consumers import broadcast_cockpit
+    """
+    Offene Ansichten der Sitzung benachrichtigen; scheitert nie an der Anfrage. Über die gemeinsame Verbindung der
+    Echtzeit-Aktualisierung (Issue #1821, Thema ``gremiensitzung.<sitzung>``): In einer Anfrage geht der Hinweis nach
+    der Antwort an alle anderen Tabs, der eigene hat die Antwort schon.
+    """
+    from apps.session import echtzeit
 
-    broadcast_cockpit(meeting_id)
+    echtzeit.sitzung_melden(meeting_id)
 
 
 #: Ablage der Sammlung an der Datenbankverbindung

@@ -6,14 +6,17 @@ Papierkorb im neuen Erscheinungsbild (Issue #951): gelöschte Dokumente als List
 und Rechte wie bisher (work/motions/trash.html, data-post mit data-confirm-*). Mehrfachauswahl wie in einem
 Cloud-Speicher (Issue #1820): alle auswählen, Auswahl wiederherstellen oder endgültig löschen (Alpine
 papierkorbAuswahl, TrashSelectionView), dazu der Ordner, in dem das Dokument lag. Mit Frist der Organisation (Issue
-#1820) je Dokument das Datum der endgültigen Löschung (motion.loeschung_am). Kontext: MotionTrashView.
+#1820) je Dokument das Datum der endgültigen Löschung (motion.loeschung_am). Echtzeit (Issue #1821): Kopfband
+und Liste laden über die Seite nach wie die Dokumentenliste (dokumente.<organisation>, ich.dokumente); eine Auswahl
+hält den Austausch an (ungespeichertes Formular). Kontext: MotionTrashView.
 {% endcomment %}
 
 {% block page_title %}Papierkorb{% endblock %}
 {% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
-<c-rahmen.kopfband titel="Papierkorb" dicht
+<c-rahmen.kopfband titel="Papierkorb" dicht id="papierkorb-kopf"
+    data-echtzeit="{% if not membership.is_guest %}dokumente.{{ organization.pk }} {% endif %}ich.dokumente" data-echtzeit-seite="1"
     text="{{ trash_count }} gelöschte{% if trash_count == 1 %}s Dokument{% else %} Dokumente{% endif %}. {% if papierkorb_frist %}Nach {{ papierkorb_frist }} im Papierkorb werden sie endgültig gelöscht. {% endif %}Wiederhergestellte Dokumente kehren als Entwurf zurück.">
     <c-slot name="aktionen">
         <c-ui.button href="{% url 'work:documents' org_slug=organization.slug %}" variant="secondary" size="sm" icon="arrow-left">Zurück zu den Dokumenten</c-ui.button>
@@ -33,6 +36,7 @@ papierkorbAuswahl, TrashSelectionView), dazu der Ordner, in dem das Dokument lag
     <c-ui.button type="submit" variant="secondary" size="sm">Suchen</c-ui.button>
 </form>
 
+<div id="papierkorb-inhalt" data-echtzeit="{% if not membership.is_guest %}dokumente.{{ organization.pk }} {% endif %}ich.dokumente" data-echtzeit-seite="1">
 {% if motions %}
 <form method="post" action="{% url 'work:document_trash_selection' org_slug=organization.slug %}" x-data="papierkorbAuswahl" data-testid="papierkorb-formular">
 {% csrf_token %}
@@ -82,4 +86,5 @@ papierkorbAuswahl, TrashSelectionView), dazu der Ordner, in dem das Dokument lag
     {% if search_query %}Keine gelöschten Dokumente zu „{{ search_query }}“. <c-ui.textlink href="{% url 'work:document_trash' org_slug=organization.slug %}">Suche zurücksetzen</c-ui.textlink>{% else %}Der Papierkorb ist leer.{% endif %}
 </p>
 {% endif %}
+</div>
 {% endblock %}

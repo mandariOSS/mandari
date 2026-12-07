@@ -2,10 +2,12 @@
 {% comment %}
 Rechte Spalte der Sitzung im neuen Rahmen (Issue #944): Angaben, Unterlagen (Tagesordnung als PDF, Termin als ICS,
 Beschlussauszüge, Beschlussnummern vergeben), Niederschrift, Sitzungsmappe (lädt per HTMX nach) und Anlagen. Eine
-Ebene: Abschnitte mit Überschrift (c-rahmen.abschnitt), keine Kästen. Kontext wie MeetingDetailView.
+Ebene: Abschnitte mit Überschrift (c-rahmen.abschnitt), keine Kästen. Kontext wie MeetingDetailView. Echtzeit
+(Issue #1821): Angaben und Niederschrift laden über die Seite nach (gremiensitzung.<sitzung>); die Sitzungsmappe lädt
+sich selbst nach und bleibt deshalb außen vor (sonst je Hinweis ein Abruf mehr).
 {% endcomment %}
 <aside class="min-w-0 space-y-8" aria-label="Angaben und Unterlagen">
-    <c-rahmen.abschnitt titel="Angaben" titel_id="angaben-titel">
+    <c-rahmen.abschnitt titel="Angaben" titel_id="angaben-titel" id="sitzung-angaben" data-echtzeit="gremiensitzung.{{ meeting.id }}" data-echtzeit-seite="1">
         <c-ui.angaben class="mt-2" data-testid="sitzung-angaben">
             <dt>Status</dt>
             <dd>{% if meeting.cancelled %}Abgesagt{% else %}{{ meeting.get_meeting_state_display }}{% endif %}</dd>
@@ -51,7 +53,7 @@ Ebene: Abschnitte mit Überschrift (c-rahmen.abschnitt), keine Kästen. Kontext 
     </c-rahmen.abschnitt>
 
     {% if "view_protocols" in permission_checker.permissions %}
-    <c-rahmen.abschnitt titel="Niederschrift" titel_id="niederschrift-titel">
+    <c-rahmen.abschnitt titel="Niederschrift" titel_id="niederschrift-titel" id="sitzung-niederschrift" data-echtzeit="gremiensitzung.{{ meeting.id }}" data-echtzeit-seite="1">
         <p class="mt-1 text-sm text-gray-700 dark:text-gray-300">{% if protocol %}Status: {{ protocol.get_status_display }}{% else %}Noch nicht angelegt.{% endif %}</p>
         <p class="mt-1.5 text-sm"><c-ui.textlink href="{% url 'session:meeting_protocol' tenant_slug=tenant_slug meeting_id=meeting.id %}">Zur Niederschrift</c-ui.textlink></p>
     </c-rahmen.abschnitt>
