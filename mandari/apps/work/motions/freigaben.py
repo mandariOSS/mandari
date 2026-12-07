@@ -468,7 +468,8 @@ def _organization_saved(
     der Sperre für alle, bei der Pflicht für Mitglieder ohne zweiten Faktor, ohne bestätigte Partei für alles, was
     über Freigaben an die ganze Partei kam oder ging. Den früheren Stand kennt der Empfänger nicht, deshalb prüfen die
     Verbindungen bei jedem Speichern mit gesetzter Pflicht neu (selten, und die Prüfung ändert für Mitglieder mit
-    Faktor nichts); das Ende der Bestätigung meldet die Organisation selbst (``_partei_bestaetigung_beendet``).
+    Faktor nichts); das Ende der Bestätigung meldet die Organisation selbst (``_partei_bestaetigung_beendet``), auch
+    wenn sie die Partei wechselt und die neue im selben Schritt bestätigt wird: Freigaben über die bisherige enden.
     """
     if created or raw:
         return
@@ -481,7 +482,8 @@ def _organization_saved(
         reasons.add("partei_bestaetigt_am")
     if not reasons:
         return
-    if update_fields is not None and not reasons & set(update_fields):
+    # Das Ende der Bestätigung meldet die Organisation nur, wenn es eingetreten ist; es gilt unabhängig von den Feldern
+    if update_fields is not None and not reasons & {*update_fields, "partei_bestaetigt_am"}:
         return
     from apps.tenants.models import Membership
 

@@ -70,10 +70,32 @@ class OrganizationAdminForm(forms.ModelForm):
         partei_neu = "party_group" in self.changed_data
         if gewuenscht and (obj.partei_bestaetigt_am is None or partei_neu):
             if not partei_neu or "partei_bestaetigt" in self.changed_data:
-                obj.partei_bestaetigt_am = timezone.now()
+                obj.partei_bestaetigen(timezone.now())
         elif not gewuenscht and obj.partei_bestaetigt_am is not None:
-            obj.partei_bestaetigt_am = None
-            obj._partei_bestaetigung_beendet = True  # type: ignore[attr-defined]
+            obj.partei_bestaetigung_beenden()
+
+    def _papierkorb_uebernehmen(self, obj: Organization) -> None:
+        """
+        Frist des Papierkorbs (Issue #1820) gegen den aktuellen Stand der Datenbank, unter derselben Zeilensperre wie
+        der Befehl in Work: Ohne Änderung im Formular bleibt der gespeicherte Stand (auch wenn Work ihn seit dem Laden
+        des Formulars geändert hat); eine geänderte Frist gilt wie dort, eine kürzere ab jetzt.
+        """
+        from django.db import transaction
+        from django.utils import timezone
+
+        gewuenscht = obj.papierkorb_tage
+        with transaction.atomic():
+            aktuell = (
+                Organization.objects.select_for_update()
+                .filter(pk=obj.pk)
+                .values_list("papierkorb_tage", "papierkorb_frist_seit")
+                .first()
+            )
+        if aktuell is None:
+            return
+        obj.papierkorb_tage, obj.papierkorb_frist_seit = aktuell
+        if "papierkorb_tage" in self.changed_data:
+            obj.papierkorb_frist_setzen(gewuenscht, timezone.now())
 
     ai_api_key = forms.CharField(
         required=False,
@@ -153,13 +175,8 @@ class OrganizationAdminForm(forms.ModelForm):
         elif self.cleaned_data.get("ai_api_key_loeschen"):
             obj.set_ai_api_key("")
         self._bestaetigung_uebernehmen(obj)
-        if "papierkorb_tage" in self.changed_data and obj.pk:
-            # Wie der Befehl in Work: Eine kürzere Frist gilt ab jetzt, nichts verschwindet sofort
-            from django.utils import timezone
-
-            neu = obj.papierkorb_tage
-            obj.papierkorb_tage = self.initial.get("papierkorb_tage")
-            obj.papierkorb_frist_setzen(neu, timezone.now())
+        if obj.pk:
+            self._papierkorb_uebernehmen(obj)
         if commit:
             obj.save()
             self.save_m2m()

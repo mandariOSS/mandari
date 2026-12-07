@@ -67,19 +67,33 @@ def faellige(organization: Any, jetzt: datetime) -> Any:
 
 
 def _loeschen(motion_id: Any, organization: Any, jetzt: datetime) -> bool:
-    """Ein fälliges Dokument unter Sperre erneut prüfen, protokollieren und löschen; ``False``, wenn nicht mehr fällig."""
+    """
+    Ein fälliges Dokument unter Sperre erneut prüfen, protokollieren und löschen; ``False``, wenn nicht mehr fällig.
+
+    Gesperrt werden das Dokument und danach die Organisation (dieselbe Reihenfolge wie die Befehle), geprüft wird gegen
+    ihren aktuellen Stand: Wer währenddessen „nie“ oder eine längere Frist einstellt oder die Organisation sperrt,
+    hält den Lauf sofort an; ``organization`` ist nur der Stand vom Beginn des Laufs.
+    """
+    from apps.tenants.models import Organization
     from apps.work.faction import audit
 
     with transaction.atomic():
-        motion = faellige(organization, jetzt).select_for_update().filter(pk=motion_id).first()
+        motion = (
+            Motion.objects.select_for_update()
+            .filter(pk=motion_id, organization_id=organization.pk, status="deleted")
+            .first()
+        )
         if motion is None:
+            return False
+        aktuell = Organization.objects.select_for_update().filter(pk=organization.pk, is_active=True).first()
+        if aktuell is None or not faellige(aktuell, jetzt).filter(pk=motion_id).exists():
             return False
         audit.log_event(
             "delete",
             motion,
-            organization=organization,
+            organization=aktuell,
             membership=None,
-            changes={"automatisch": True, "papierkorb_tage": organization.papierkorb_tage},
+            changes={"automatisch": True, "papierkorb_tage": aktuell.papierkorb_tage},
             object_repr=BESCHREIBUNG,
             pflicht=True,
         )

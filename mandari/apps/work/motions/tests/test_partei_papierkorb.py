@@ -21,7 +21,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.common.tests.factories import OrganizationFactory
-from apps.tenants.models import PartyGroup
+from apps.tenants.models import Organization, PartyGroup
 from apps.work.befehle.organisationsfreigaben import (
     PARTEI_NUR_VERWALTUNG,
     PARTEI_ODER_ANDERE,
@@ -29,9 +29,10 @@ from apps.work.befehle.organisationsfreigaben import (
     PARTEI_UNBEKANNT,
 )
 from apps.work.faction.models import FactionAuditLog
-from apps.work.motions import papierkorb
+from apps.work.motions import freigaben, papierkorb
 from apps.work.motions.models import Motion, OrganizationShare
 from apps.work.notifications.models import Notification
+from apps.work.organization import services
 
 from .test_freigabe_stufen import TEILEN, Welt, _api, _client, _dokument, _mitglied, _ok, baue_welt
 
@@ -49,8 +50,8 @@ def welt() -> Welt:
 
 def _bestaetigen(*organisationen: Any) -> None:
     for org in organisationen:
-        org.partei_bestaetigt_am = timezone.now()
-        org.save(update_fields=["partei_bestaetigt_am"])
+        org.partei_bestaetigen(timezone.now())
+        org.save()
 
 
 def _an_partei(w: Welt, stufe: str = "view", wer: Any = None, partei: Any = None, **inhalt: Any) -> Any:
@@ -167,14 +168,43 @@ def test_parteiwechsel_beendet_bestaetigung_und_zugriff(welt: Welt) -> None:
     assert welt.dokument.access_level(welt.leser_b) == "none"
 
 
-def test_neue_partei_mit_neuer_bestaetigung_bleibt_bestaetigt(welt: Welt) -> None:
-    """Im Admin: neue Partei und im selben Schritt neu bestätigt (anderer Zeitpunkt) bleibt bestätigt."""
-    _bestaetigen(welt.b)
-    welt.b.party_group = PartyGroup.objects.create(name="Neu", slug="neu")
-    welt.b.partei_bestaetigt_am = timezone.now() + dt.timedelta(seconds=1)
+def test_neue_partei_mit_neuer_bestaetigung_bleibt_bestaetigt(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Im Admin: neue Partei und im selben Schritt ausdrücklich neu bestätigt bleibt bestätigt. Offene Bearbeitungen über
+    Freigaben an die bisherige Partei prüfen trotzdem neu (sie wirken dort nicht mehr).
+    """
+    _bestaetigen(welt.a, welt.b)
+    assert _ok(_an_partei(welt))
+    geprueft: list[Any] = []
+    monkeypatch.setattr(freigaben, "recheck_open_editors", lambda **bezug: geprueft.extend(bezug.get("user_ids", [])))
+
+    welt.a.party_group = PartyGroup.objects.create(name="Neu", slug="neu")
+    welt.a.partei_bestaetigen(timezone.now() + dt.timedelta(seconds=1))
+    welt.a.save()
+    welt.a.refresh_from_db()
+    assert welt.a.partei_bestaetigt
+    assert welt.leser_b.user_id in geprueft
+    welt.leser_b.refresh_from_db()
+    assert welt.dokument.access_level(welt.leser_b) == "none"
+
+    # Ein bloß gesetztes Feld ohne ausdrücklichen Übergang bestätigt eine neue Partei nicht
+    welt.b.party_group = welt.a.party_group
+    welt.b.partei_bestaetigt_am = timezone.now() + dt.timedelta(seconds=2)
     welt.b.save()
     welt.b.refresh_from_db()
-    assert welt.b.partei_bestaetigt
+    assert not welt.b.partei_bestaetigt
+
+
+def test_veraltete_instanz_stellt_widerrufene_bestaetigung_nicht_wieder_her(welt: Welt) -> None:
+    _bestaetigen(welt.b)
+    veraltet = Organization.objects.get(pk=welt.b.pk)
+    welt.b.partei_bestaetigung_beenden()
+    welt.b.save()
+
+    veraltet.description = "Anderes Feld geändert"
+    veraltet.save()
+    veraltet.refresh_from_db()
+    assert veraltet.partei_bestaetigt_am is None
 
 
 def test_partei_ohne_spiegel_und_ohne_mitteilung(welt: Welt) -> None:
@@ -266,6 +296,30 @@ def test_kuerzere_frist_gilt_ab_der_aenderung(welt: Welt) -> None:
     assert papierkorb.automatisch_leeren()["geloescht"] == 0
     assert papierkorb.automatisch_leeren(timezone.now() + dt.timedelta(days=31))["geloescht"] == 1
     assert not Motion.objects.filter(pk=lange_drin.pk).exists()
+
+
+def test_veraltete_instanz_schreibt_frist_nicht_zurueck(welt: Welt) -> None:
+    """Eine vor der Änderung geladene Organisation (etwa ein offenes Admin-Formular) setzt die Frist nicht zurück."""
+    veraltet = Organization.objects.get(pk=welt.a.pk)
+    assert services.update_trash_retention(welt.a, days=90) == (True, 30)
+    assert services.update_trash_retention(veraltet, days=None) == (True, 90)
+
+    veraltet = Organization.objects.get(pk=welt.a.pk)
+    services.update_trash_retention(welt.a, days=30)
+    veraltet.description = "Anderes Feld geändert"
+    veraltet.save()
+    veraltet.refresh_from_db()
+    assert veraltet.papierkorb_tage == 30 and veraltet.papierkorb_frist_seit is not None
+
+
+def test_lauf_prueft_die_frist_unter_sperre_neu(welt: Welt) -> None:
+    """Stellt jemand während des Laufs „nie“ ein, löscht der Lauf mit dem Stand von vorher nichts mehr."""
+    alt = _im_papierkorb(welt.a, welt.autor, 31)
+    stand_beim_start = Organization.objects.get(pk=welt.a.pk)
+    services.update_trash_retention(welt.a, days=None)
+
+    assert papierkorb._loeschen(alt.pk, stand_beim_start, timezone.now()) is False
+    assert Motion.objects.filter(pk=alt.pk).exists()
 
 
 def test_frist_nur_mit_einstellungsrecht(welt: Welt) -> None:

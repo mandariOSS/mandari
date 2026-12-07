@@ -147,7 +147,7 @@ def papierkorb(kontext: Kontext) -> HandlerResult:
     _darf_bearbeiten(kontext)
     organisation = kontext.organization
     tage = kontext.inhalt["days"]
-    bisher = organisation.papierkorb_tage
-    if services.update_trash_retention(organisation, days=tage):
+    geaendert, bisher = services.update_trash_retention(organisation, days=tage)
+    if geaendert:
         kontext.protokoll("update", organisation, bereich="papierkorb", tage=tage, bisher=bisher)
     return kontext.quittung(organisation, days=tage)

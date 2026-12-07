@@ -1779,19 +1779,21 @@ def update_party_search(organization: Organization, *, listed: bool) -> None:
     organization.settings = einstellungen
 
 
-def update_trash_retention(organization: Organization, *, days: int | None) -> bool:
+def update_trash_retention(organization: Organization, *, days: int | None) -> tuple[bool, int | None]:
     """
     Frist des Papierkorbs (Issue #1820): 30 oder 90 Tage, ``None`` = nie. Unter Sperre gelesen und geschrieben; eine
-    kürzere Frist gilt ab jetzt (``Organization.papierkorb_frist_setzen``). ``False``, wenn sie schon galt.
+    kürzere Frist gilt ab jetzt (``Organization.papierkorb_frist_setzen``). Ergebnis: geändert (``False``, wenn sie
+    schon galt) und die unter der Sperre gelesene bisherige Frist (fürs Protokoll).
     """
     with transaction.atomic():
         frisch = Organization.objects.select_for_update().get(pk=organization.pk)
-        if not frisch.papierkorb_frist_setzen(days, timezone.now()):
-            return False
-        _save_organization(frisch, update_fields=["papierkorb_tage", "papierkorb_frist_seit"])
+        bisher = frisch.papierkorb_tage
+        geaendert = frisch.papierkorb_frist_setzen(days, timezone.now())
+        if geaendert:
+            _save_organization(frisch, update_fields=["papierkorb_tage", "papierkorb_frist_seit"])
     organization.papierkorb_tage = frisch.papierkorb_tage
     organization.papierkorb_frist_seit = frisch.papierkorb_frist_seit
-    return True
+    return geaendert, bisher
 
 
 def disconnect_ris(organization: Organization) -> bool:
