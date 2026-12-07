@@ -7,9 +7,11 @@ Entfernen als Knöpfe mit 32 px; „Bearbeiten“ klappt das Formular der Statio
 Textknopf neben der Überschrift und klappt sein Formular auf (ohne Stationen offen). Formulare, Felder und Bestätigungen
 wie session/papers/consultation_section.html; Kontext ebenso (paper, consultations, consultation_can_edit,
 consultation_can_schedule, consultation_schedule_blocker, consultation_roles, consultation_results,
-consultation_organizations, consultation_meetings, tenant_slug).
+consultation_organizations, consultation_meetings, tenant_slug). Echtzeit (Issue #1821): Ein aufgeklapptes Formular
+(Station hinzufügen, sofern schon Stationen da sind, oder Station bearbeiten) hält den Austausch an (data-echtzeit-halt).
 {% endcomment %}
-<c-rahmen.abschnitt titel="Beratungsfolge" titel_id="beratungsfolge-titel" x-data="{ neu: {{ consultations|yesno:'false,true' }} }" data-testid="beratungsfolge">
+<c-rahmen.abschnitt titel="Beratungsfolge" titel_id="beratungsfolge-titel" x-data="{ neu: {{ consultations|yesno:'false,true' }} }" data-testid="beratungsfolge"
+                   ::data-echtzeit-halt="neu && {{ consultations|yesno:'true,false' }}">
     {% if consultation_can_edit %}
     <c-slot name="link">
         <button type="button" @click="neu = !neu" :aria-expanded="neu.toString()" aria-expanded="false" aria-controls="station-neu"
@@ -50,7 +52,7 @@ consultation_organizations, consultation_meetings, tenant_slug).
     {% if consultations %}
     <c-rahmen.liste geordnet class="mt-3">
         {% for station in consultations %}
-        <li class="grid grid-cols-[2rem_minmax(0,1fr)] sm:grid-cols-[2rem_minmax(0,1fr)_auto] gap-x-3 gap-y-2 py-3" x-data="{ bearbeiten: false }">
+        <li class="grid grid-cols-[2rem_minmax(0,1fr)] sm:grid-cols-[2rem_minmax(0,1fr)_auto] gap-x-3 gap-y-2 py-3" x-data="{ bearbeiten: false }" :data-echtzeit-halt="bearbeiten">
             <span class="pt-px tabular-nums font-semibold text-gray-700 dark:text-gray-300">{{ station.order }}</span>
             <div class="min-w-0">
                 <p class="font-medium text-gray-900 dark:text-white wrap-break-word">{% if station.noe_hidden %}Nichtöffentliche Beratung{% else %}{{ station.organization.name }}{% endif %}</p>
