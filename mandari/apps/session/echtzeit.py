@@ -146,6 +146,29 @@ def vorlagen_melden(*paper_ids: Any) -> None:
         echtzeit.melden(*(vorlage(paper_id) for paper_id in sorted(kennungen, key=str)))
 
 
+def _kreis_des_mandanten(modell_name: str) -> Callable[[Any, uuid.UUID], Any]:
+    """
+    Kreis der Anwesenheit (Stufe 4): der Mandant der Sitzung bzw. Vorlage, wenn das Konto dort aktiv ist. Wer die Seite
+    sieht, prüft schon das Abo; der Kreis hält die Namen im Mandanten.
+    """
+
+    def kreis(konto: Any, kennung: uuid.UUID) -> Any:
+        from django.apps import apps
+
+        from apps.session.models import SessionUser
+
+        modell = apps.get_model("session", modell_name)
+        tenant_id = modell.objects.filter(pk=kennung).values_list("tenant_id", flat=True).first()
+        if tenant_id is None:
+            return None
+        aktiv = SessionUser.objects.filter(
+            user_id=konto.pk, tenant_id=tenant_id, is_active=True, tenant__is_active=True
+        ).exists()
+        return tenant_id if aktiv else None
+
+    return kreis
+
+
 def _pruefung(modell_name: str, recht: str) -> Callable[[Any, list[uuid.UUID]], Iterable[uuid.UUID]]:
     """
     Prüfung für Sitzungen oder Vorlagen: Welche ``kennungen`` sieht das Konto? Je Mandant, in dem es aktiv ist, eine
@@ -299,6 +322,10 @@ def register() -> None:
     echtzeit.registrieren(GREMIENSITZUNGEN_NOE, _mandanten_mit(VIEW_PERMISSION, "alle_noe_sitzungen"))
     echtzeit.registrieren(VORLAGEN, _mandanten_mit("view_papers"))
     echtzeit.registrieren(VORLAGEN_NOE, _mandanten_mit("view_papers", "alle_noe_vorlagen"))
+
+    # Anwesenheit (Stufe 4): Sitzung und Vorlage, nur innerhalb des Mandanten
+    echtzeit.anwesenheit(GREMIENSITZUNG, _kreis_des_mandanten("SessionMeeting"))
+    echtzeit.anwesenheit(VORLAGE, _kreis_des_mandanten("SessionPaper"))
 
     echtzeit.beobachten(SessionInvitationDispatch, lambda versand: notify_on_commit(versand.meeting_id))
     echtzeit.beobachten(SessionInvitationRecipient, _empfaenger_melden)

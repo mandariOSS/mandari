@@ -49,6 +49,7 @@
                         {{ meeting.organizations_label }}
                         {% if meeting.is_joint %}<c-ui.badge color="blue" icon="users" class="ml-1">Gemeinsame Sitzung</c-ui.badge>{% endif %}
                     </p>
+                    {% include "partials/echtzeit_da.html" with art="gremiensitzung" schluessel=meeting.id %}
                 </div>
                 {% if "edit_meetings" in permission_checker.permissions %}
                 <a href="{% url 'session:meeting_invitation' tenant_slug=tenant_slug meeting_id=meeting.id %}"

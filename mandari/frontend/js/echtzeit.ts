@@ -31,6 +31,12 @@
  *   Seite und dem Abo geändert hat, meldet der Server sofort. Nach einem Austausch über die Seite
  *   bekommt der neue Bereich das Ereignis `echtzeit:getauscht`.
  * - Wiederverbinden mit wachsender, gestreuter Wartezeit (kein Ansturm nach einem Neustart des Servers).
+ *
+ * Anwesenheit (Stufe 4): Trägt die Seite `data-echtzeit-da="<thema>"` (ein Thema der Seite, etwa die Sitzung), meldet sie
+ * sich dort an, solange sie sichtbar ist, mit einem Lebenszeichen alle `DA_TAKT_MS`. Die Zeile zeigt „Gerade hier: …“
+ * (nur Namen anderer aus demselben Kreis, nie das eigene Konto). Formulare mit ungespeicherten Eingaben meldet sie als
+ * Prüfsumme aus Thema und Formular (`formularSchluessel`); bearbeitet jemand anderes dasselbe Formular, steht darin
+ * „… bearbeitet das gerade auch.“ Ohne Verbindung bleibt die Zeile leer und verborgen.
  */
 
 import htmx from 'htmx.org'
@@ -65,6 +71,13 @@ export const EREIGNIS = 'echtzeit'
 export const VERALTET = 'echtzeit-veraltet'
 /** Ereignis am neuen Bereich nach dem Austausch über die Seite (bubbelt; etwa SortableJS neu einrichten) */
 export const GETAUSCHT = 'echtzeit:getauscht'
+/** Lebenszeichen der Anwesenheit (der Server vergisst eine Verbindung nach 70 s ohne) */
+export const DA_TAKT_MS = 25_000
+/** Eingaben in Formulare gesammelt melden (höchstens einmal je Abstand) */
+export const DA_FORMULARE_MS = 1500
+const DA = '[data-echtzeit-da]'
+/** Hinweis „bearbeitet das gerade auch“ in einem Formular (setzt die Seite selbst) */
+const AUCH = 'data-echtzeit-auch'
 const EINGABEN =
   'input:not([type=hidden]):not([type=radio]):not([type=checkbox]):not([type=button]):not([type=submit]),' +
   ' select, textarea, [contenteditable=""], [contenteditable="true"]'
@@ -79,6 +92,40 @@ export function alleThemen(root: ParentNode): string[] {
   const themen = new Set<string>()
   for (const el of Array.from(root.querySelectorAll(SELEKTOR))) for (const t of themenVon(el)) themen.add(t)
   return [...themen].sort()
+}
+
+/** „Anna“, „Anna und Ben“, „Anna, Ben und Cem“; ab fünf Namen „Anna, Ben, Cem und 2 weitere“. */
+export function aufzaehlen(namen: string[]): string {
+  if (namen.length <= 1) return namen.join('')
+  if (namen.length > 4) return `${namen.slice(0, 3).join(', ')} und ${namen.length - 3} weitere`
+  return `${namen.slice(0, -1).join(', ')} und ${namen[namen.length - 1]}`
+}
+
+/**
+ * Woran zwei Seiten dasselbe Formular erkennen: `data-echtzeit-formular`, sonst `id`, Ziel der HTMX-Anfrage oder
+ * `action`. Ohne eines davon keines (ein Formular ohne Ziel sendet an die Seite selbst und ist nicht eindeutig).
+ */
+export function formularSchluessel(form: Element): string {
+  for (const name of ['data-echtzeit-formular', 'id', 'hx-post', 'hx-put', 'hx-patch', 'action']) {
+    const wert = form.getAttribute(name)?.trim()
+    if (wert) return `${name}=${wert}`
+  }
+  return ''
+}
+
+/**
+ * Prüfsumme eines Formulars im Raum (16 Hexziffern, SHA-256 aus Thema und Schlüssel): Server und Seiten, auf denen das
+ * Formular fehlt (etwa ein nichtöffentlicher TOP), erfahren den Schlüssel nicht. Ohne Web Crypto keine.
+ */
+export async function pruefsumme(raum: string, schluessel: string): Promise<string | null> {
+  const subtle = globalThis.crypto?.subtle
+  if (!subtle) return null
+  try {
+    const summe = new Uint8Array(await subtle.digest('SHA-256', new TextEncoder().encode(`${raum}|${schluessel}`)))
+    return Array.from(summe.slice(0, 8), (z) => z.toString(16).padStart(2, '0')).join('')
+  } catch {
+    return null
+  }
 }
 
 /** Wartezeit vor dem nächsten Verbindungsversuch: wachsend, gestreut um ±50 % (`zufall` in [0, 1)). */
@@ -197,9 +244,25 @@ export function echtzeitAbonniert(thema: string, dokument: Document = document):
   return wurzel.echtzeit === 'verbunden' && (wurzel.echtzeitThemen ?? '').split(' ').includes(thema)
 }
 
+interface Person {
+  name: string
+  /** Prüfsummen der Formulare, die die Person gerade bearbeitet */
+  bearbeitet: string[]
+}
+
+/** Gültige Personen aus `anwesend` (alles andere fällt weg). */
+function personenAus(werte: unknown): Person[] {
+  if (!Array.isArray(werte)) return []
+  return werte
+    .filter((p): p is Person => typeof p?.name === 'string' && Array.isArray(p?.bearbeitet))
+    .map((p) => ({ name: p.name, bearbeitet: p.bearbeitet.filter((s) => typeof s === 'string') }))
+}
+
 interface Nachricht {
   type?: string
   thema?: string
+  /** Wer außer dem eigenen Konto da ist (`anwesend`) */
+  personen?: unknown
   /** Vom Server angenommene Themen (`abonniert`) */
   themen?: string[]
   /** Serverzeit in Millisekunden (`verbunden`) */
@@ -267,6 +330,13 @@ export class Echtzeit {
   private versatz = 0
   /** Seit dann (Uhr des Browsers) gilt der Stand von Bereichen, die noch nicht abonniert sind; null: keine neuen */
   private seitOffen: number | null = ladezeit()
+  /** Anwesenheit: zuletzt gemeldeter Raum mit Formularen (leer: keiner), wer sonst da ist */
+  private daGesendet = ''
+  private daTimer: number | null = null
+  private formularTimer: number | null = null
+  private personen: Person[] = []
+  /** Zählt die Anzeigen der Anwesenheit (eine spätere ersetzt eine noch rechnende) */
+  private anzeige = 0
 
   constructor(
     private readonly dokument: Document = document,
@@ -281,6 +351,8 @@ export class Echtzeit {
     })
     // Neue oder entfernte Bereiche nach jedem Austausch
     body.addEventListener('htmx:afterSettle', () => this.pruefenBald())
+    // Ausgetauschte Teile bringen Zeile und Formulare ohne Anwesenheit mit
+    body.addEventListener(GETAUSCHT, () => void this.personenZeigen())
     // Bereiche aus dieser Anfrage gelten ab ihrem Beginn (seit, falls sie neue Themen bringen)
     body.addEventListener('htmx:beforeRequest', () => {
       if (this.seitOffen === null) this.seitOffen = Date.now()
@@ -303,19 +375,24 @@ export class Echtzeit {
     // gespeichert oder abgeschickt sind (oder wieder dem Stand der Seite entsprechen)
     const merken = (event: Event) => {
       const form = event.isTrusted ? (event.target as Element | null)?.closest?.('form') : null
-      if (form && zuMerken(form)) form.setAttribute(GEAENDERT, '')
+      if (form && zuMerken(form)) {
+        form.setAttribute(GEAENDERT, '')
+        this.formulareBald()
+      }
     }
     this.dokument.addEventListener('input', merken, true)
     this.dokument.addEventListener('change', merken, true)
     const absenden = (event: Event) => {
       const form = event.target as Element | null
       if (form && !perHtmx(form)) form.removeAttribute?.(GEAENDERT)
+      this.formulareBald()
     }
     this.dokument.addEventListener('submit', absenden, true)
     this.dokument.addEventListener('reset', absenden, true)
     body.addEventListener('htmx:afterRequest', (event) => {
       const detail = (event as CustomEvent<{ elt?: Element; successful?: boolean }>).detail
       if (detail?.successful) detail.elt?.closest?.('form')?.removeAttribute(GEAENDERT)
+      this.formulareBald()
     })
     window.addEventListener('online', () => {
       if (!this.socket && this.themen.length) {
@@ -335,6 +412,8 @@ export class Echtzeit {
     }
     if (!this.socket) this.verbinden()
     else if (this.verbunden) this.abonnieren()
+    void this.daMelden()
+    void this.personenZeigen()
   }
 
   private pruefenBald(): void {
@@ -382,6 +461,9 @@ export class Echtzeit {
       const nachholen = this.verpasst
       // Lädt ohnehin alles nach: kein Abgleich über seit
       if (nachholen) this.seitOffen = null
+      // Neue Verbindung, neuer Stand beim Server: Anwesenheit nach dem Abo neu melden, bis dahin niemand
+      this.daGesendet = ''
+      this.personenSetzen([])
       this.abonnieren()
       this.auffrischen()
       if (nachholen) {
@@ -391,6 +473,9 @@ export class Echtzeit {
       }
     } else if (nachricht.type === 'abonniert' && Array.isArray(nachricht.themen)) {
       this.dokument.documentElement.dataset.echtzeitThemen = nachricht.themen.join(' ')
+      void this.daMelden()
+    } else if (nachricht.type === 'anwesend') {
+      this.personenSetzen(personenAus(nachricht.personen))
     } else if (nachricht.type === 'geaendert' && typeof nachricht.thema === 'string') {
       for (const region of this.regionen(nachricht.thema)) this.vormerken(region)
       this.planen()
@@ -405,6 +490,9 @@ export class Echtzeit {
     delete this.dokument.documentElement.dataset.echtzeitThemen
     if (this.auffrischTimer !== null) window.clearInterval(this.auffrischTimer)
     this.auffrischTimer = null
+    if (this.daTimer !== null) window.clearInterval(this.daTimer)
+    this.daTimer = null
+    this.personenSetzen([])
     if (this.themen.length) this.verpasst = true
     if (KEIN_NEUVERSUCH.has(code)) {
       this.gestoppt = true
@@ -438,6 +526,9 @@ export class Echtzeit {
     delete this.dokument.documentElement.dataset.echtzeitThemen
     if (this.auffrischTimer !== null) window.clearInterval(this.auffrischTimer)
     this.auffrischTimer = null
+    if (this.daTimer !== null) window.clearInterval(this.daTimer)
+    this.daTimer = null
+    this.personenSetzen([])
     if (this.themen.length) this.verpasst = true
     ws.onclose = null
     ws.close(1000)
@@ -460,9 +551,94 @@ export class Echtzeit {
   private auffrischen(): void {
     if (this.auffrischTimer !== null) window.clearInterval(this.auffrischTimer)
     this.auffrischTimer = window.setInterval(() => this.abonnieren(true), AUFFRISCHEN_MS)
+    if (this.daTimer === null) this.daTimer = window.setInterval(() => void this.daMelden(true), DA_TAKT_MS)
+  }
+
+  // -- Anwesenheit ---------------------------------------------------------------------------------------------------
+
+  /** Raum der Seite: das Thema an `data-echtzeit-da`, wenn die Seite es abonniert. */
+  private raum(): string | null {
+    const thema = this.dokument.querySelector<HTMLElement>(DA)?.getAttribute('data-echtzeit-da') ?? ''
+    return thema && this.themen.includes(thema) ? thema : null
+  }
+
+  /** Prüfsummen der Formulare, in denen die Person gerade Ungespeichertes hat. */
+  private async bearbeitete(raum: string): Promise<string[]> {
+    const summen = new Set<string>()
+    for (const form of Array.from(this.dokument.querySelectorAll<HTMLFormElement>(`form[${GEAENDERT}]`))) {
+      const schluessel = formularSchluessel(form)
+      if (!schluessel || !weichtAb(form)) continue
+      const summe = await pruefsumme(raum, schluessel)
+      if (summe) summen.add(summe)
+    }
+    return Array.from(summen).sort().slice(0, 10)
+  }
+
+  /**
+   * Anwesenheit melden: der Raum (im Hintergrund keiner) mit den bearbeiteten Formularen, nur wenn sich etwas
+   * geändert hat; `lebenszeichen` meldet einen Raum auch unverändert.
+   */
+  private async daMelden(lebenszeichen = false): Promise<void> {
+    if (!this.socket || !this.verbunden) return
+    const raum = this.dokument.hidden ? null : this.raum()
+    const bearbeitet = raum ? await this.bearbeitete(raum) : []
+    const text = raum ? [raum, ...bearbeitet].join(' ') : ''
+    if (!this.socket || !this.verbunden) return
+    if (text === this.daGesendet && !(lebenszeichen && raum)) return
+    this.socket.send(JSON.stringify({ type: 'da', raum, bearbeitet }))
+    this.daGesendet = text
+    if (!raum) this.personenSetzen([])
+  }
+
+  private formulareBald(): void {
+    if (this.formularTimer !== null) return
+    this.formularTimer = window.setTimeout(() => {
+      this.formularTimer = null
+      void this.daMelden()
+    }, DA_FORMULARE_MS)
+  }
+
+  private personenSetzen(personen: Person[]): void {
+    if (!personen.length && !this.personen.length) return
+    this.personen = personen
+    void this.personenZeigen()
+  }
+
+  /** „Gerade hier: …“ in der Zeile und „… bearbeitet das gerade auch.“ in Formularen, die andere bearbeiten. */
+  private async personenZeigen(): Promise<void> {
+    const lauf = ++this.anzeige
+    const raum = this.personen.length ? this.raum() : null
+    // Erst alle Prüfsummen bilden, dann auf einmal einsetzen: Eine spätere Anzeige ersetzt eine noch rechnende
+    const hinweise: [Element, string[]][] = []
+    if (raum && this.personen.some((p) => p.bearbeitet.length)) {
+      for (const form of Array.from(this.dokument.querySelectorAll('form'))) {
+        const schluessel = formularSchluessel(form)
+        const summe = schluessel ? await pruefsumme(raum, schluessel) : null
+        const namen = summe ? this.personen.filter((p) => p.bearbeitet.includes(summe)).map((p) => p.name) : []
+        if (namen.length) hinweise.push([form, namen])
+      }
+    }
+    if (lauf !== this.anzeige) return
+    const zeile = this.dokument.querySelector<HTMLElement>(DA)
+    if (zeile) {
+      const namen = raum ? this.personen.map((p) => p.name) : []
+      zeile.textContent = namen.length ? `Gerade hier: ${aufzaehlen(namen)}` : ''
+      zeile.hidden = !namen.length
+    }
+    for (const alt of Array.from(this.dokument.querySelectorAll(`[${AUCH}]`))) alt.remove()
+    for (const [form, namen] of hinweise) {
+      const hinweis = this.dokument.createElement('p')
+      hinweis.setAttribute(AUCH, '')
+      hinweis.setAttribute('role', 'status')
+      hinweis.className = 'mb-2 text-xs text-amber-800 dark:text-amber-300'
+      hinweis.textContent = `${aufzaehlen(namen)} ${namen.length > 1 ? 'bearbeiten' : 'bearbeitet'} das gerade auch.`
+      form.prepend(hinweis)
+    }
   }
 
   private sichtbarkeit(): void {
+    // Im Hintergrund nicht „gerade hier“; zurück im Vordergrund wieder
+    void this.daMelden()
     if (this.dokument.hidden) {
       if (this.verborgenTimer === null && this.socket) {
         this.verborgenTimer = window.setTimeout(() => {

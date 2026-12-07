@@ -19,6 +19,7 @@ Person sie sehen darf).
 <c-rahmen.kopfband titel="{% if termin %}{{ termin.title }}{% else %}Neuer Termin{% endif %}" dicht data-testid="termin-kopf"
     text="{% if termin %}{{ zeit }}{% if termin.location %} · {{ termin.location }}{% endif %}{% else %}Ortstermin, Pressegespräch, Klausur: alles, was keine Sitzung mit Tagesordnung ist.{% endif %}">
     <c-slot name="oben"><c-insight.zurueck href="{% url 'work:meetings_calendar' org_slug=organization.slug %}">Kalender</c-insight.zurueck></c-slot>
+    {% if termin %}{% include "partials/echtzeit_da.html" with art="termin" schluessel=termin.pk %}{% endif %}
 </c-rahmen.kopfband>
 {% endblock %}
 

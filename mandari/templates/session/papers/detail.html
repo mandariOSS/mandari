@@ -52,6 +52,7 @@
                         {{ paper.get_paper_type_display }}
                         {% if paper.main_organization %}&middot; {{ paper.main_organization.name }}{% endif %}
                     </p>
+                    {% include "partials/echtzeit_da.html" with art="vorlage" schluessel=paper.id %}
                 </div>
                 {% if "edit_papers" in permission_checker.permissions %}
                 <a href="{% url 'session:paper_edit' tenant_slug=tenant_slug paper_id=paper.id %}"

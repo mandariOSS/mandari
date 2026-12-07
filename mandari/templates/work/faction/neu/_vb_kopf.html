@@ -20,6 +20,7 @@ empfaenger, membership, echtzeit_live (Kopf lädt nach einem Echtzeit-Hinweis di
         {% for stufe in stufen %}{% if stufe.stand == 'aktuell' %}<span class="fs-mobil-nur fs-stufe-mobil">Schritt {{ stufe.nr }} von 4: {{ stufe.name }}, {{ stufe.unter }}</span>{% endif %}{% endfor %}
         {% if meeting.protocol_approved %}<span class="fs-mobil-nur fs-stufe-mobil">Abgeschlossen, Protokoll {{ stufen.3.unter }}</span>{% endif %}
         <p class="fs-kopf-meta">{{ meeting.start|date:"D d.m.Y" }}, {{ meeting.start|time:"H:i" }}{% if meeting.end %} bis {{ meeting.end|time:"H:i" }}{% endif %}{% if meeting.location %}, {{ meeting.location }}{% endif %}{% if meeting.is_virtual %}{% if meeting.location %}, auch{% else %},{% endif %} per Video{% endif %}</p>
+        {% include "partials/echtzeit_da.html" with art="fraktionssitzung" schluessel=meeting.pk klasse="fs-kopf-meta" %}
     </div>
     <ol class="fs-stufen" aria-label="Ablauf der Sitzung">
         {% for stufe in stufen %}

@@ -30,6 +30,7 @@ Fassung ändert (vorlage.<vorlage>); aufgeklappte Bearbeitungen und begonnene Ei
         {% if not paper.is_public %}<span class="inline-flex items-center gap-1"><i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nichtöffentlich</span>{% endif %}
     </p>
     {% include "session/neu/_freigabe.html" %}
+    {% include "partials/echtzeit_da.html" with art="vorlage" schluessel=paper.id %}
 </c-rahmen.kopfband>
 {% endblock %}
 

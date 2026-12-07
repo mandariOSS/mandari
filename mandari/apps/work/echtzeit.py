@@ -319,6 +319,23 @@ def _fraktionssitzungen_pruefen(konto: Any, kennungen: list[uuid.UUID]) -> Itera
     return erlaubt
 
 
+def _kreis_der_organisation(modell_pfad: str) -> Callable[[Any, uuid.UUID], Any]:
+    """
+    Kreis der Anwesenheit (Stufe 4): die Organisation des Objekts, wenn das Konto dort Mitglied ohne Gaststatus ist.
+    Gäste und Mitglieder anderer Organisationen (etwa mit einer Einladung zum Termin) sind auf der Seite weder sichtbar,
+    noch sehen sie andere: Ihre Rechte zeigen die Mitglieder der Organisation sonst nirgends.
+    """
+
+    def kreis(konto: Any, kennung: uuid.UUID) -> Any:
+        from django.apps import apps
+
+        modell = apps.get_model(modell_pfad)
+        org = modell.objects.filter(pk=kennung).values_list("organization_id", flat=True).first()
+        return org if org is not None and org in _mitgliedschaften(konto) else None
+
+    return kreis
+
+
 def _organisationen_mit(*rechte: str) -> Callable[[Any, list[uuid.UUID]], Iterable[uuid.UUID]]:
     """Prüfung für Themen einer Organisation: Mitgliedschaft ohne Gaststatus mit einem der ``rechte``."""
 
@@ -859,6 +876,9 @@ def register() -> None:
     echtzeit.registrieren(RIS_SITZUNGEN, _ris_sitzungen_pruefen)
     echtzeit.registrieren(GETEILT, _organisationen_mit("motions.view"))
     echtzeit.registrieren(GETEILT_PARTEI, _geteilt_partei_pruefen)
+    # Anwesenheit (Stufe 4): Fraktionssitzung und Termin, nur innerhalb der Organisation
+    echtzeit.anwesenheit(FRAKTIONSSITZUNG, _kreis_der_organisation("work.FactionMeeting"))
+    echtzeit.anwesenheit(TERMIN, _kreis_der_organisation("work.Termin"))
     echtzeit.ich_bereich(BENACHRICHTIGUNGEN)
     echtzeit.ich_bereich(DATENEXPORT)
     echtzeit.ich_bereich(AUFGABEN)

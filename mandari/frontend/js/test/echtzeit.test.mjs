@@ -16,6 +16,8 @@
  * - Abbruch: Wiederverbinden mit Wartezeit, danach alle Bereiche einmal laden; ohne Anmeldung (4401) kein Versuch.
  * - Im Hintergrund kein Abruf; nach 2 Minuten zu, zurück im Vordergrund neu verbunden.
  * - `echtzeit-veraltet` zeigt „Neu laden“ einmal.
+ * - Anwesenheit: erst nach dem Abo und nur mit abonniertem Raum, Lebenszeichen, im Hintergrund abgemeldet; „Gerade hier“
+ *   mit den Namen anderer; bearbeitete Formulare nur als Prüfsumme, der Hinweis steht im selben Formular der anderen.
  *
  * Ausführen mit: npm run test:echtzeit (DOM, WebSocket, Uhr und HTMX werden nachgebildet)
  */
@@ -239,14 +241,35 @@ function seite() {
     body: new Ziel(),
     bereiche,
     angehaengt: [],
-    querySelectorAll: () => bereiche.filter((b) => b.isConnected),
+    // Anwesenheit: die Zeile (`data-echtzeit-da`), Formulare der Seite und eingesetzte Hinweise
+    da: null,
+    formulare: [],
+    hinweise: [],
+    querySelector: (selektor) => (selektor === '[data-echtzeit-da]' ? dokument.da : null),
+    querySelectorAll: (selektor) => {
+      if (selektor === '[data-echtzeit]') return bereiche.filter((b) => b.isConnected)
+      if (selektor === 'form') return dokument.formulare
+      if (selektor === 'form[data-echtzeit-geaendert]') return dokument.formulare.filter((f) => f.geaendert)
+      if (selektor === '[data-echtzeit-auch]') return dokument.hinweise
+      throw new Error(`Selektor im Test nicht unterstützt: ${selektor}`)
+    },
     getElementById: (id) =>
       bereiche.find((b) => b.id === id && b.isConnected) ?? dokument.angehaengt.find((e) => e.id === id) ?? null,
-    createElement: () => ({
-      setAttribute() {},
-      append() {},
-      addEventListener() {},
-    }),
+    createElement: () => {
+      const element = {
+        attribute: {},
+        setAttribute(name, wert) {
+          this.attribute[name] = wert
+        },
+        append() {},
+        addEventListener() {},
+        remove() {
+          dokument.hinweise = dokument.hinweise.filter((h) => h !== element)
+          if (element.form) element.form.vorne = element.form.vorne.filter((h) => h !== element)
+        },
+      }
+      return element
+    },
   })
   dokument.body.appendChild = (element) => dokument.angehaengt.push(element)
   return dokument
@@ -273,7 +296,50 @@ const {
   installEchtzeit,
   istBeschaeftigt,
   weichtAb,
+  aufzaehlen,
+  formularSchluessel,
+  pruefsumme,
+  DA_TAKT_MS,
+  DA_FORMULARE_MS,
 } = require(ziel)
+
+/** Wartet auf echte Versprechen (Web Crypto rechnet außerhalb der nachgebildeten Uhr). */
+async function bisWahr(bedingung) {
+  for (let i = 0; i < 500 && !bedingung(); i++) await new Promise((fertig) => setImmediate(fertig))
+  assert.ok(bedingung(), 'Bedingung nicht eingetreten')
+}
+
+/** Zeile „Gerade hier“ für das Thema `raum` */
+function daZeile(raum) {
+  return {
+    attribute: { 'data-echtzeit-da': raum },
+    getAttribute(name) {
+      return this.attribute[name] ?? null
+    },
+    textContent: '',
+    hidden: true,
+  }
+}
+
+/** Formular mit Attributen; `geaendert` und abweichendes Textfeld: ungespeicherte Eingaben */
+function formular(attribute, { geaendert = false } = {}) {
+  return {
+    tag: 'form',
+    attribute,
+    geaendert,
+    vorne: [],
+    elements: [{ tagName: 'INPUT', type: 'text', value: geaendert ? 'neu' : 'alt', defaultValue: 'alt' }],
+    getAttribute(name) {
+      return this.attribute[name] ?? null
+    },
+    prepend(element) {
+      element.form = this
+      this.vorne.unshift(element)
+    },
+  }
+}
+
+const zuletzt = (ws, art) => ws.gesendet.filter((n) => n.type === art).at(-1)
 
 /** Einfache Selektoren (`tag`, `[attr]`, `[attr="wert"]`, durch Komma getrennt) gegen ein Element aus `{tag, attribute}`. */
 function passt(element, selektor) {
@@ -702,6 +768,132 @@ await test('echtzeitKoepfe: leer ohne Verbindung, sonst die Kennung des Tabs', (
   globalThis.document = seite()
   const echtzeit = installEchtzeit()
   assert.deepEqual(echtzeitKoepfe(), { 'X-Echtzeit-Tab': echtzeit.tab })
+})
+
+await test('Anwesenheit: Hilfsfunktionen (Namen, Schlüssel eines Formulars, Prüfsumme)', async () => {
+  assert.equal(aufzaehlen([]), '')
+  assert.equal(aufzaehlen(['Anna']), 'Anna')
+  assert.equal(aufzaehlen(['Anna', 'Ben']), 'Anna und Ben')
+  assert.equal(aufzaehlen(['Anna', 'Ben', 'Cem', 'Dana']), 'Anna, Ben, Cem und Dana')
+  assert.equal(aufzaehlen(['Anna', 'Ben', 'Cem', 'Dana', 'Eda']), 'Anna, Ben, Cem und 2 weitere')
+  const schluessel = (attribute) => formularSchluessel(formular(attribute))
+  assert.equal(schluessel({ id: 'angaben', action: '/x/' }), 'id=angaben')
+  assert.equal(schluessel({ 'data-echtzeit-formular': 'rueckmeldung', id: 'r-1' }), 'data-echtzeit-formular=rueckmeldung')
+  assert.equal(schluessel({ 'hx-post': '/top/1/' }), 'hx-post=/top/1/')
+  assert.equal(schluessel({ action: ' ' }), '', 'ohne Ziel kein Schlüssel')
+  const summe = await pruefsumme(SITZUNG, 'id=angaben')
+  assert.match(summe, /^[0-9a-f]{16}$/)
+  assert.equal(await pruefsumme(SITZUNG, 'id=angaben'), summe)
+  assert.notEqual(await pruefsumme('vorlage.6f1c2d3e-0000-4000-8000-000000000009', 'id=angaben'), summe)
+})
+
+await test('Anwesenheit: nach dem Abo melden, Lebenszeichen, „Gerade hier“, im Hintergrund abmelden', async () => {
+  const dokument = seite()
+  const zeile = daZeile(SITZUNG)
+  dokument.da = zeile
+  const echtzeit = new Echtzeit(dokument, () => 0)
+  echtzeit.starten()
+  const ws = Verbindung.alle[0]
+  ws.melden({ type: 'verbunden' })
+  await vorspulen(10)
+  assert.equal(zuletzt(ws, 'da'), undefined, 'erst nach dem Abo')
+
+  ws.melden({ type: 'abonniert', themen: [SITZUNG, 'ich.benachrichtigungen'], abgelehnt: [] })
+  await bisWahr(() => zuletzt(ws, 'da'))
+  assert.deepEqual(zuletzt(ws, 'da'), { type: 'da', raum: SITZUNG, bearbeitet: [] })
+  const vorher = ws.gesendet.length
+  ws.melden({ type: 'abonniert', themen: [SITZUNG, 'ich.benachrichtigungen'], abgelehnt: [] })
+  await vorspulen(10)
+  assert.equal(ws.gesendet.length, vorher, 'unverändert: nichts doppelt')
+  await vorspulen(DA_TAKT_MS)
+  assert.equal(ws.gesendet.length, vorher + 1, 'Lebenszeichen')
+
+  ws.melden({
+    type: 'anwesend',
+    raum: SITZUNG,
+    personen: [
+      { name: 'Anna Beispiel', bearbeitet: [] },
+      { name: 'Ben Muster', bearbeitet: [] },
+    ],
+  })
+  await bisWahr(() => !zeile.hidden)
+  assert.equal(zeile.textContent, 'Gerade hier: Anna Beispiel und Ben Muster')
+
+  dokument.hidden = true
+  dokument.ausloesen('visibilitychange')
+  await bisWahr(() => zuletzt(ws, 'da').raum === null)
+  assert.deepEqual(zuletzt(ws, 'da'), { type: 'da', raum: null, bearbeitet: [] })
+  assert.equal(zeile.hidden, true, 'im Hintergrund nicht „gerade hier“')
+
+  ws.melden({ type: 'anwesend', raum: SITZUNG, personen: [{ name: 'Anna Beispiel', bearbeitet: [] }] })
+  ws.beenden(1006)
+  await vorspulen(10)
+  assert.equal(zeile.hidden, true, 'ohne Verbindung niemand')
+})
+
+await test('Anwesenheit: ohne abonnierten Raum nichts melden', async () => {
+  const dokument = seite()
+  dokument.da = daZeile('vorlage.6f1c2d3e-0000-4000-8000-000000000009')
+  const echtzeit = new Echtzeit(dokument, () => 0)
+  echtzeit.starten()
+  const ws = Verbindung.alle[0]
+  ws.melden({ type: 'verbunden' })
+  ws.melden({ type: 'abonniert', themen: [SITZUNG], abgelehnt: [] })
+  await vorspulen(DA_TAKT_MS + 10)
+  assert.equal(zuletzt(ws, 'da'), undefined, 'das Thema der Zeile steht nicht in den Bereichen der Seite')
+})
+
+await test('Anwesenheit: bearbeitete Formulare als Prüfsumme, Hinweis im selben Formular der anderen', async () => {
+  const dokument = seite()
+  dokument.da = daZeile(SITZUNG)
+  const angaben = formular({ id: 'angaben' })
+  const anderes = formular({ id: 'ruecklauf' })
+  const ohneZiel = formular({})
+  dokument.formulare.push(angaben, anderes, ohneZiel)
+  const echtzeit = new Echtzeit(dokument, () => 0)
+  echtzeit.starten()
+  const ws = Verbindung.alle[0]
+  ws.melden({ type: 'verbunden' })
+  ws.melden({ type: 'abonniert', themen: [SITZUNG, 'ich.benachrichtigungen'], abgelehnt: [] })
+  await bisWahr(() => zuletzt(ws, 'da'))
+
+  // Die Person tippt in „angaben“ und im Formular ohne Ziel
+  for (const form of [angaben, ohneZiel]) {
+    form.geaendert = true
+    form.elements[0].value = 'neu'
+  }
+  dokument.ausloesen('input', {
+    isTrusted: true,
+    target: { closest: () => ({ method: 'post', setAttribute() {}, hasAttribute: () => false, getAttribute: () => null }) },
+  })
+  const summe = await pruefsumme(SITZUNG, 'id=angaben')
+  await vorspulen(DA_FORMULARE_MS)
+  await bisWahr(() => zuletzt(ws, 'da').bearbeitet.length)
+  assert.deepEqual(zuletzt(ws, 'da'), { type: 'da', raum: SITZUNG, bearbeitet: [summe] }, 'nur als Prüfsumme')
+  assert.ok(!JSON.stringify(ws.gesendet).includes('angaben'), 'der Schlüssel geht nicht hinaus')
+
+  ws.melden({ type: 'anwesend', raum: SITZUNG, personen: [{ name: 'Anna Beispiel', bearbeitet: [summe] }] })
+  await bisWahr(() => angaben.vorne.length === 1)
+  assert.equal(angaben.vorne[0].textContent, 'Anna Beispiel bearbeitet das gerade auch.')
+  assert.equal(angaben.vorne[0].attribute.role, 'status')
+  assert.equal(anderes.vorne.length, 0)
+
+  dokument.hinweise = [...angaben.vorne]
+  ws.melden({
+    type: 'anwesend',
+    raum: SITZUNG,
+    personen: [
+      { name: 'Anna Beispiel', bearbeitet: [summe] },
+      { name: 'Ben Muster', bearbeitet: [summe] },
+    ],
+  })
+  await bisWahr(() => angaben.vorne.length === 1 && angaben.vorne[0].textContent.includes('Ben'))
+  assert.equal(angaben.vorne[0].textContent, 'Anna Beispiel und Ben Muster bearbeiten das gerade auch.')
+
+  dokument.hinweise = [...angaben.vorne]
+  ws.melden({ type: 'anwesend', raum: SITZUNG, personen: [] })
+  await bisWahr(() => angaben.vorne.length === 0)
+  assert.equal(dokument.da.hidden, true)
 })
 
 console.log(`\n${bestanden} bestanden, ${gescheitert} gescheitert`)

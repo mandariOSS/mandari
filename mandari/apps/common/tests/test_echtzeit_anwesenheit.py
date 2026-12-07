@@ -1,0 +1,309 @@
+"""
+Anwesenheit über den Echtzeit-Socket (Issue #1821, Stufe 4): „Gerade hier: …“ und „bearbeitet das gerade auch“.
+
+Geprüft wird:
+
+- Zwei Konten im selben Kreis sehen sich (nur den Anzeigenamen und die Prüfsummen ihrer Formulare), das eigene Konto
+  (zweiter Tab) erscheint nie.
+- Wer keinen Kreis hat (Gast, andere Organisation) oder in einem anderen Kreis ist, sieht nichts und wird nicht gesehen.
+- Anwesenheit nur auf einem abonnierten Thema; ``raum: null`` und Trennen melden ab, Schweigen verfällt nach der Frist.
+- Fällt die Kanalschicht für die Anwesenheit aus, kommen die Hinweise trotzdem an.
+- ``themen.anwesenheitsgruppe``: Gruppe aus Thema und Kreis, ohne Kreis oder bei Fehlern keine.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+import uuid
+from types import SimpleNamespace
+from typing import Any, cast
+
+import pytest
+from channels.layers import get_channel_layer
+from channels.testing import WebsocketCommunicator
+
+from apps.common.echtzeit import consumer as consumer_modul
+from apps.common.echtzeit import themen
+from apps.common.echtzeit.consumer import OHNE_NAMEN, EchtzeitConsumer, anzeigename
+from apps.common.tests import factories
+
+ART = "testart"
+ERLAUBT = uuid.UUID("11111111-1111-4111-8111-111111111111")
+THEMA = f"{ART}.{ERLAUBT}"
+ANDERES = f"{ART}.22222222-2222-4222-8222-222222222222"
+FORMULAR = "0123456789abcdef"
+
+
+@pytest.fixture
+def kreise(monkeypatch: pytest.MonkeyPatch) -> dict[Any, Any]:
+    """Testart mit Anwesenheit: Jedes Thema der Art ist erlaubt, der Kreis steht je Konto in ``kreise[konto.pk]``."""
+    zuordnung: dict[Any, Any] = {}
+
+    def pruefen(konto: Any, kennungen: list[uuid.UUID]) -> list[uuid.UUID]:
+        return list(kennungen)
+
+    monkeypatch.setitem(themen._arten, ART, themen.Art(ART, pruefen))
+    monkeypatch.setitem(themen._kreise, ART, lambda konto, kennung: zuordnung.get(konto.pk))
+    return zuordnung
+
+
+def _person(vorname: str, nachname: str = "Muster") -> Any:
+    return cast(Any, factories).UserFactory(first_name=vorname, last_name=nachname)
+
+
+async def _verbinden(konto: Any, *themen_: str) -> WebsocketCommunicator:
+    kommunikator = WebsocketCommunicator(EchtzeitConsumer.as_asgi(), "/ws/echtzeit/")
+    kommunikator.scope["user"] = konto
+    verbunden, _ = await kommunikator.connect()
+    assert verbunden
+    assert (await kommunikator.receive_json_from())["type"] == "verbunden"
+    await kommunikator.send_json_to({"type": "abonnieren", "themen": list(themen_ or [THEMA])})
+    assert (await kommunikator.receive_json_from())["type"] == "abonniert"
+    return kommunikator
+
+
+async def _da(kommunikator: WebsocketCommunicator, raum: str | None = THEMA, bearbeitet: Any = ()) -> None:
+    await kommunikator.send_json_to({"type": "da", "raum": raum, "bearbeitet": list(bearbeitet)})
+
+
+async def _anwesend(kommunikator: WebsocketCommunicator) -> list[dict[str, Any]]:
+    nachricht = await kommunikator.receive_json_from()
+    assert nachricht["type"] == "anwesend", nachricht
+    assert nachricht["raum"] == THEMA
+    return cast(list[dict[str, Any]], nachricht["personen"])
+
+
+async def _bis(kommunikator: WebsocketCommunicator, erwartet: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Liest Anwesenheitslisten, bis ``erwartet`` kommt (die Reihenfolge von Rundruf und Antwort ist nicht fest)."""
+    for _ in range(5):
+        personen = await _anwesend(kommunikator)
+        if personen == erwartet:
+            return personen
+    raise AssertionError(f"nicht angekommen: {erwartet}")
+
+
+# ---- Gruppe aus Thema und Kreis --------------------------------------------------------------------------------
+
+
+def test_gruppe_aus_thema_und_kreis(kreise: dict[Any, Any]) -> None:
+    anna, bert, gast = (SimpleNamespace(pk=uuid.uuid4()) for _ in range(3))
+    kreise.update({anna.pk: "org-1", bert.pk: "org-2"})
+
+    gruppe = themen.anwesenheitsgruppe(anna, THEMA)
+
+    assert gruppe is not None and gruppe.startswith(f"{themen.ANWESENHEIT}.")
+    assert len(gruppe) < 100, "Grenze der Kanalschicht"
+    assert str(ERLAUBT) not in gruppe and "org-1" not in gruppe, "verrät weder Thema noch Kreis"
+    assert themen.anwesenheitsgruppe(SimpleNamespace(pk=anna.pk), THEMA) == gruppe, "gleicher Kreis, gleiche Gruppe"
+    assert themen.anwesenheitsgruppe(bert, THEMA) not in {None, gruppe}, "anderer Kreis"
+    assert themen.anwesenheitsgruppe(anna, ANDERES) not in {None, gruppe}, "anderes Thema"
+    assert themen.anwesenheitsgruppe(gast, THEMA) is None, "ohne Kreis keine Anwesenheit"
+    assert themen.anwesenheitsgruppe(anna, "ich.benachrichtigungen") is None
+    assert themen.anwesenheitsgruppe(anna, "kaputt") is None
+    assert ART in themen.mit_anwesenheit()
+
+
+def test_gruppe_ohne_anmeldung_der_art_oder_bei_fehlern_keine(
+    monkeypatch: pytest.MonkeyPatch, kreise: dict[Any, Any]
+) -> None:
+    konto = SimpleNamespace(pk=uuid.uuid4())
+
+    def kaputt(konto: Any, kennung: uuid.UUID) -> Any:
+        raise RuntimeError("Datenbank weg")
+
+    monkeypatch.setitem(themen._kreise, ART, kaputt)
+    assert themen.anwesenheitsgruppe(konto, THEMA) is None
+    monkeypatch.delitem(themen._kreise, ART)
+    assert themen.anwesenheitsgruppe(konto, THEMA) is None
+    with pytest.raises(ValueError):
+        themen.anwesenheit("nicht-angemeldet", lambda konto, kennung: None)
+
+
+def test_anzeigename_nie_die_adresse() -> None:
+    assert anzeigename(SimpleNamespace(get_full_name=lambda: "  Anna Muster ")) == "Anna Muster"
+    assert anzeigename(SimpleNamespace(get_full_name=lambda: "", email="anna@example.org")) == OHNE_NAMEN
+    assert anzeigename(SimpleNamespace()) == OHNE_NAMEN
+    assert len(anzeigename(SimpleNamespace(get_full_name=lambda: "x" * 200))) == 80
+
+
+# ---- Socket ----------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.django_db(transaction=True)
+def test_zwei_im_selben_kreis_sehen_sich(kreise: dict[Any, Any]) -> None:
+    anna, bert = _person("Anna"), _person("Bert")
+    kreise.update({anna.pk: "org-1", bert.pk: "org-1"})
+
+    async def lauf() -> dict[str, Any]:
+        a = await _verbinden(anna)
+        await _da(a)
+        allein = await _anwesend(a)
+        b = await _verbinden(bert)
+        # ungültige Prüfsummen fallen weg, gültige kommen doppelt nur einmal an
+        await _da(b, bearbeitet=[FORMULAR, FORMULAR, "zu-kurz", 7, "ABCDEF0123456789"])
+        ergebnis = {
+            "allein": allein,
+            "anna_sieht": await _bis(a, [{"name": "Bert Muster", "bearbeitet": [FORMULAR]}]),
+            "bert_sieht": await _bis(b, [{"name": "Anna Muster", "bearbeitet": []}]),
+        }
+        # Bert speichert: keine offenen Formulare mehr
+        await _da(b)
+        ergebnis["nach_speichern"] = await _anwesend(a)
+        await b.disconnect()
+        ergebnis["nach_bert"] = await _anwesend(a)
+        ergebnis["still"] = await a.receive_nothing(timeout=0.2)
+        await a.disconnect()
+        return ergebnis
+
+    ergebnis = asyncio.run(lauf())
+
+    assert ergebnis["allein"] == []
+    assert ergebnis["nach_speichern"] == [{"name": "Bert Muster", "bearbeitet": []}]
+    assert ergebnis["nach_bert"] == []
+    assert ergebnis["still"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_eigenes_konto_in_zwei_tabs_bleibt_unsichtbar(kreise: dict[Any, Any]) -> None:
+    anna = _person("Anna")
+    kreise[anna.pk] = "org-1"
+
+    async def lauf() -> tuple[list[Any], bool, bool]:
+        erster, zweiter = await _verbinden(anna), await _verbinden(anna)
+        await _da(erster)
+        allein = await _anwesend(erster)
+        await _da(zweiter, bearbeitet=[FORMULAR])
+        assert await _anwesend(zweiter) == []
+        # Der erste Tab hört den zweiten, zeigt ihn aber nicht: Die Liste bleibt leer, also kommt nichts Neues
+        still_erster = await erster.receive_nothing(timeout=0.2)
+        still_zweiter = await zweiter.receive_nothing(timeout=0.2)
+        await erster.disconnect()
+        await zweiter.disconnect()
+        return allein, still_erster, still_zweiter
+
+    allein, still_erster, still_zweiter = asyncio.run(lauf())
+
+    assert allein == []
+    assert still_erster and still_zweiter
+
+
+@pytest.mark.django_db(transaction=True)
+def test_ohne_kreis_oder_in_anderem_kreis_nichts(kreise: dict[Any, Any]) -> None:
+    anna, gast, fremd = _person("Anna"), _person("Gerd", "Gast"), _person("Frieda", "Fremd")
+    kreise.update({anna.pk: "org-1", fremd.pk: "org-2"})  # gast: kein Kreis
+
+    async def lauf() -> dict[str, Any]:
+        a = await _verbinden(anna)
+        await _da(a)
+        assert await _anwesend(a) == []
+        g = await _verbinden(gast)
+        await _da(g, bearbeitet=[FORMULAR])
+        f = await _verbinden(fremd)
+        await _da(f, bearbeitet=[FORMULAR])
+        ergebnis = {
+            "fremd_allein": await _anwesend(f),
+            "anna_still": await a.receive_nothing(timeout=0.3),
+            "gast_still": await g.receive_nothing(timeout=0.1),
+            "fremd_still": await f.receive_nothing(timeout=0.1),
+        }
+        for k in (a, g, f):
+            await k.disconnect()
+        return ergebnis
+
+    ergebnis = asyncio.run(lauf())
+
+    assert ergebnis["fremd_allein"] == [], "eigener Kreis, dort allein"
+    assert ergebnis["anna_still"], "weder Gast noch andere Organisation erscheinen"
+    assert ergebnis["gast_still"], "ohne Kreis kommt nie etwas"
+    assert ergebnis["fremd_still"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_nur_auf_abonniertem_thema_und_null_meldet_ab(kreise: dict[Any, Any]) -> None:
+    anna, bert = _person("Anna"), _person("Bert")
+    kreise.update({anna.pk: "org-1", bert.pk: "org-1"})
+
+    async def lauf() -> dict[str, Any]:
+        a = await _verbinden(anna)
+        await _da(a)
+        await _anwesend(a)
+        b = await _verbinden(bert, ANDERES)
+        await _da(b)  # THEMA nicht abonniert: keine Anwesenheit
+        ergebnis: dict[str, Any] = {"ohne_abo": await a.receive_nothing(timeout=0.2)}
+        await b.send_json_to({"type": "abonnieren", "themen": [THEMA, ANDERES]})
+        await b.receive_json_from()
+        await _da(b)
+        await _bis(a, [{"name": "Bert Muster", "bearbeitet": []}])
+        await _da(b, None)  # Seite im Hintergrund
+        ergebnis["nach_null"] = await _bis(a, [])
+        await _da(b)
+        await _bis(a, [{"name": "Bert Muster", "bearbeitet": []}])
+        # Abo ohne das Thema (Seite gewechselt): Bert geht
+        await b.send_json_to({"type": "abonnieren", "themen": [ANDERES]})
+        ergebnis["nach_wechsel"] = await _bis(a, [])
+        await a.disconnect()
+        await b.disconnect()
+        return ergebnis
+
+    ergebnis = asyncio.run(lauf())
+
+    assert ergebnis["ohne_abo"]
+    assert ergebnis["nach_null"] == []
+    assert ergebnis["nach_wechsel"] == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_ohne_lebenszeichen_verfaellt_die_anwesenheit(monkeypatch: pytest.MonkeyPatch, kreise: dict[Any, Any]) -> None:
+    anna, bert = _person("Anna"), _person("Bert")
+    kreise.update({anna.pk: "org-1", bert.pk: "org-1"})
+
+    async def lauf() -> list[Any]:
+        a = await _verbinden(anna)
+        await _da(a)
+        await _anwesend(a)
+        b = await _verbinden(bert)
+        await _da(b)
+        await _bis(a, [{"name": "Bert Muster", "bearbeitet": []}])
+        # Bert verstummt (Verbindung hängt, kein „weg“), die Frist ist vorbei: Annas Lebenszeichen räumt auf
+        spaeter = time.monotonic() + consumer_modul.DA_FRIST + 1
+        monkeypatch.setattr(consumer_modul, "time", SimpleNamespace(monotonic=lambda: spaeter, time=time.time))
+        monkeypatch.setattr(consumer_modul, "NEU_PRUEFEN", 10.0**9)  # nur die Frist, keine neue Rechteprüfung
+        await _da(a)
+        personen = await _anwesend(a)
+        await a.disconnect()
+        await b.disconnect()
+        return personen
+
+    assert asyncio.run(lauf()) == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_ausfall_der_kanalschicht_kostet_nur_die_anwesenheit(
+    monkeypatch: pytest.MonkeyPatch, kreise: dict[Any, Any]
+) -> None:
+    anna = _person("Anna")
+    kreise[anna.pk] = "org-1"
+    layer = get_channel_layer()
+    echtes_add = type(layer).group_add
+
+    async def group_add(self: Any, gruppe: str, kanal: str) -> None:
+        if gruppe.startswith(themen.ANWESENHEIT):
+            raise ConnectionError("Kanalschicht weg")
+        await echtes_add(self, gruppe, kanal)
+
+    monkeypatch.setattr(type(layer), "group_add", group_add)
+
+    async def lauf() -> tuple[bool, dict[str, Any]]:
+        a = await _verbinden(anna)
+        await _da(a, bearbeitet=[FORMULAR])
+        still = await a.receive_nothing(timeout=0.2)
+        await layer.group_send(themen.gruppe(THEMA), {"type": "echtzeit.hinweis", "thema": THEMA, "tab": ""})
+        hinweis = await a.receive_json_from()
+        await a.disconnect()
+        return still, hinweis
+
+    still, hinweis = asyncio.run(lauf())
+
+    assert still, "keine Anwesenheit, aber auch kein Abbruch"
+    assert hinweis == {"type": "geaendert", "thema": THEMA}

@@ -16,6 +16,7 @@
     {% if meeting.location %}<span>&middot;</span><span>{{ meeting.location }}</span>{% endif %}
     {% if meeting.is_virtual %}<span>&middot;</span><span>Online</span>{% endif %}
 </p>
+{% include "partials/echtzeit_da.html" with art="fraktionssitzung" schluessel=meeting.pk %}
 {% endblock %}
 
 {% block header_actions %}

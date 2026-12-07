@@ -35,6 +35,7 @@ offenes Formular „TOP hinzufügen“ und das Umsortieren per Ziehen halten die
         {% if not meeting.is_public %}<span class="inline-flex items-center gap-1"><i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nichtöffentlich</span>{% endif %}
     </p>
     {% if format_info %}<div class="max-w-3xl">{% include "session/meetings/_format_panel.html" %}</div>{% endif %}
+    {% include "partials/echtzeit_da.html" with art="gremiensitzung" schluessel=meeting.id %}
 </c-rahmen.kopfband>
 {% endblock %}
 

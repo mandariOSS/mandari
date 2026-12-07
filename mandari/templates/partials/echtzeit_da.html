@@ -1,0 +1,8 @@
+{% comment %}
+Anwesenheit (Issue #1821, Stufe 4): „Gerade hier: …“ mit den Namen anderer aus derselben Organisation bzw. demselben
+Mandanten, die diese Seite gerade offen haben. frontend/js/echtzeit.ts füllt die Zeile; ohne Verbindung oder wenn niemand
+sonst da ist, bleibt sie leer und verborgen. Sie abonniert ihr Thema selbst (nur das Ereignis, kein Nachladen), damit auch
+Seiten ohne weitere Live-Bereiche die Anwesenheit haben.
+Parameter: art (etwa "gremiensitzung"), schluessel (UUID des Gegenstands), klasse (freiwillig, Vorgabe: kleine, gedämpfte Zeile)
+{% endcomment %}
+<p class="{{ klasse|default:'mt-1 text-xs text-gray-500 dark:text-gray-400' }}" data-echtzeit="{{ art }}.{{ schluessel }}" data-echtzeit-da="{{ art }}.{{ schluessel }}" data-testid="echtzeit-da" hidden></p>
