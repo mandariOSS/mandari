@@ -41,8 +41,9 @@ from typing import Final
 MIN_ZEICHEN: Final = 8
 #: Länger lernt ``lernen`` keine Zeile (Spalte ``zeile`` in der Datenbank); Absätze dieser Länge sind selten Formular.
 MAX_ZEICHEN: Final = 300
-#: Standard der Schwellen: Eine Zeile ist Standardtext, wenn sie in mindestens diesem Anteil der Dokumente steht …
-MINDESTANTEIL: Final = 0.03
+#: Standard der Schwellen: Eine Zeile ist Standardtext, wenn sie in mindestens diesem Anteil der Dokumente steht
+#: (5 %: Bei 3 % lernte Münster auch zuständige Ämter wie „Tiefbauamt“ mit 3,1 %, und die sind Inhalt) …
+MINDESTANTEIL: Final = 0.05
 #: … und in mindestens so vielen Dokumenten (kleine Stichproben lernen sonst Zufälle).
 MINDESTENS: Final = 30
 
