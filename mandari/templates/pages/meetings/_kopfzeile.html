@@ -1,0 +1,9 @@
+{% comment %}Kopfzeile der Sitzungsseite: Beginn, Ort, Status der Sitzung und, während der Übertragung, der Punkt, der gerade
+beraten wird (Sprungmarke in der Tagesordnung). Bereich sitzung-kopfzeile des Live-Stands (Issue #1821,
+pages/meetings/_stand_teile.html). Erwartet: meeting, jetzt_beraten (öffentlicher Tagesordnungspunkt oder leer).{% endcomment %}
+<p id="sitzung-kopfzeile" class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[0.95rem] text-gray-700 dark:text-gray-300">
+    {% if meeting.start %}<span>{{ meeting.start|date:"l, d. F Y" }} um {{ meeting.start|date:"H:i" }} Uhr</span>{% endif %}
+    {% if meeting.location_name %}<span>{{ meeting.location_name }}</span>{% endif %}
+    {% if meeting.cancelled %}<span class="font-semibold text-red-700 dark:text-red-400">Abgesagt</span>{% elif meeting.meeting_state %}<span>{{ meeting.meeting_state|capfirst }}</span>{% endif %}
+    {% if jetzt_beraten %}<a href="#top-{{ jetzt_beraten.pk }}" class="font-medium text-primary-700 dark:text-primary-300 underline underline-offset-4" data-testid="jetzt-beraten">Gerade beraten: TOP {{ jetzt_beraten.number|default:"" }}</a>{% endif %}
+</p>

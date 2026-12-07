@@ -121,6 +121,10 @@ insight_patterns = [
     # den X-Robots-Tag selbst)
     path("termine/<uuid:pk>/live/", views.meeting_live, name="meeting_live"),
     path("termine/<uuid:pk>/live/kino/", views.meeting_live_kino, name="meeting_live_kino"),
+    # Live-Stand der Sitzungsseite (Issue #1821, insight_core/sitzung_stand.py): Versionsadresse mit ETag/304 und die
+    # Bereiche, die sich während der Sitzung ändern; beantwortet vor Sitzung und Anmeldung (SitzungsStandMiddleware)
+    path("termine/<uuid:pk>/stand/", ohne_index(views.meeting_stand), name="meeting_stand"),
+    path("termine/<uuid:pk>/stand/teile/", ohne_index(views.meeting_stand_teile), name="meeting_stand_teile"),
     path("termine/partials/calendar-events/", ohne_index(views.calendar_events), name="calendar_events"),
     # Dokumente (Files)
     path("dokumente/", views.FileListView.as_view(), name="file_list"),

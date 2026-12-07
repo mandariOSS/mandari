@@ -41,6 +41,7 @@ import { installKiFortschritt } from './ki-fortschritt'
 import { initMeetingMap } from './meeting-map'
 import { initPaperMap } from './paper-map'
 import { initSearchPlaceMap } from './search-place-map'
+import { installSitzungsStand } from './sitzung-stand'
 import { registerBookmarksStore } from './stores/bookmarks'
 import { installTagesordnungSortieren } from './tagesordnung-sortieren'
 import { installWebmcpFormulare } from './webmcp'
@@ -50,6 +51,8 @@ setupHtmx()
 
 // ---- Echtzeit (Issue #1821): eine Verbindung je Tab, nur mit Live-Bereichen (data-echtzeit) ----
 installEchtzeit()
+// Bürgerportal ohne WebSocket: Live-Stand öffentlicher Sitzungen per Abruf mit Versionsprüfung (data-sitzung-stand)
+installSitzungsStand()
 
 // ---- Deklarative Aktionen (data-confirm, data-href, … statt Inline-Handlern, #172) ----
 installActions()

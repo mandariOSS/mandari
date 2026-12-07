@@ -1,0 +1,7 @@
+{% comment %}Niederschrift und Teilnahme der Öffentlichkeit in der Seitenleiste der Sitzung, als ein Bereich des Live-Stands
+(sitzung-hinweise, Issue #1821): Erscheint die Niederschrift oder beginnt die Übertragung, tauscht die Seite ihn aus.
+Ohne beides bleibt er verborgen und stört den Abstand der Seitenleiste nicht. Erwartet: protocol_file, broadcast, live.{% endcomment %}
+<div id="sitzung-hinweise" class="space-y-6"{% if not protocol_file and not broadcast and not live %} hidden{% endif %}>
+    {% include "pages/meetings/_protocol_card.html" %}
+    {% include "pages/meetings/_broadcast_card.html" %}
+</div>

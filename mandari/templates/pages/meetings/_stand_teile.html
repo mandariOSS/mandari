@@ -1,0 +1,6 @@
+{% comment %}Bereiche der Sitzungsseite für den Live-Stand (Issue #1821, insight_core/views/sitzung_stand.py): dieselben Bausteine
+wie die Seite, je Version einmal ohne Anfrage gerendert und für alle gleich. Die Seite tauscht jeden Bereich über seine
+Kennung aus (frontend/js/sitzung-stand.ts). Erwartet: meeting und den Kontext aus sitzung_teile_kontext.{% endcomment %}
+{% include "pages/meetings/_kopfzeile.html" %}
+{% include "pages/meetings/_tagesordnung.html" %}
+{% include "pages/meetings/_hinweise.html" %}

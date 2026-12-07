@@ -22,6 +22,7 @@ from hub.live import selectors as live_selectors
 from hub.ris import selectors as ris_selectors
 from hub.ris.original import seite_im_ris
 
+from .. import sitzung_stand
 from ..models import OParlBody
 from ..services import indexierung, ortsschutz, sitzungsabbruch
 from ..services.ergebnis import angekuendigt, ergebnis
@@ -262,6 +263,64 @@ _protocol_file = ris_selectors.protocol_file
 _broadcast_info = ris_selectors.broadcast_info
 
 
+def sitzung_teile_kontext(meeting) -> dict:
+    """
+    Kontext der Bereiche, die sich während einer Sitzung ändern (Kopfzeile, Tagesordnung, Niederschrift und Übertragung):
+    für die Sitzungsseite und für ihre Teile beim Live-Stand (Issue #1821, ``views/sitzung_stand.py``). Für alle
+    Besucher gleich, ohne Anfrage und Sitzung.
+    """
+    # Tagesordnung und Vorlagen je Punkt aus der Lese-Fassade, gemeinsam mit der Sitzungsseite in Work (Issue #853):
+    # natürlich sortiert, zurückgezogene TOPs (z. B. in Session nicht-öffentlich gestellt) erscheinen nicht mehr,
+    # ebenso wenig von Session zurückgenommene Vorlagen und Beratungen; zwei Abfragen statt einer je Punkt
+    agenda_items = ris_selectors.visible_agenda_items(meeting)
+    papers_by_item = ris_selectors.papers_of_agenda_items(agenda_items)
+    # Dateien direkt an den Punkten, etwa Anträge ohne Vorlage (Issue #1528); eine Abfrage
+    files_by_item = ris_selectors.files_of_agenda_items(agenda_items)
+    for item in agenda_items:
+        item._prefetched_papers = papers_by_item.get(item.pk, [])
+        item.top_dateien = files_by_item.get(item.pk, [])
+    # Abstimmungsergebnisse aus dem Quell-RIS (Issue #41): Summen + namentliche Stimmen, aus dem kanonischen
+    # Modell über die Lese-Fassade (Issue #525)
+    for item in agenda_items:
+        beschluss = ris_selectors.decision(item)
+        item.vote_info = beschluss.vote
+        item.roll_call_entries = beschluss.roll_call
+        # Ergebnis als Etikett aus dem festen Vokabular (Issue #1260)
+        item.ergebnis = ergebnis(item.result)
+        # Titel ohne Hausnummer, wenn der Punkt eine Eingabe aus der Einwohnerschaft oder einen Bauantrag
+        # betrifft (Issue #1269)
+        item._ortsschutz = next(
+            (g for p in item._prefetched_papers if (g := ortsschutz.grund_nach_art(p.paper_type, p.name))),
+            ortsschutz.grund_nach_art(None, item.name),
+        )
+    context = {
+        "agenda_items": agenda_items,
+        # Abgebrochene bzw. insgesamt vertagte Sitzung: ein Hinweis statt vieler Zeilen „vertagt“ (Issue #1269)
+        "abbruch": sitzungsabbruch.buendeln(agenda_items),
+        "protocol_file": _protocol_file(meeting),
+        "broadcast": _broadcast_info(meeting),
+        # Live-Seite, wenn die Sitzung übertragen wird, wurde oder werden kann (Issue #951)
+        "live": live_selectors.live_verweis(meeting),
+    }
+    # Kommende Sitzung ohne veröffentlichte Tagesordnung: „angekündigt“ statt einer leeren Liste
+    if not agenda_items and not meeting.cancelled and meeting.start and meeting.start > timezone.now():
+        context["angekuendigt"] = angekuendigt(ANGEKUENDIGT_SATZ)
+    # Punkt, der laut Übertragung gerade beraten wird: nur ein öffentlicher, sichtbarer (Issue #1821)
+    top_id = context["live"].top_id if context["live"] is not None else None
+    context["jetzt_beraten"] = next(
+        (
+            item
+            for item in agenda_items
+            if item.pk == top_id
+            and item.public
+            and not item.deleted
+            and not (isinstance(item.raw_json, dict) and item.raw_json.get("public") is False)
+        ),
+        None,
+    )
+    return context
+
+
 class MeetingDetailView(DetailView):
     """Detailseite einer Sitzung."""
 
@@ -285,43 +344,29 @@ class MeetingDetailView(DetailView):
         context = super().get_context_data(**kwargs)
         meeting = self.object
 
-        # Tagesordnung und Vorlagen je Punkt aus der Lese-Fassade, gemeinsam mit der Sitzungsseite in Work (Issue #853):
-        # natürlich sortiert, zurückgezogene TOPs (z. B. in Session nicht-öffentlich gestellt) erscheinen nicht mehr,
-        # ebenso wenig von Session zurückgenommene Vorlagen und Beratungen; zwei Abfragen statt einer je Punkt
-        agenda_items = ris_selectors.visible_agenda_items(meeting)
-        papers_by_item = ris_selectors.papers_of_agenda_items(agenda_items)
-        # Dateien direkt an den Punkten, etwa Anträge ohne Vorlage (Issue #1528); eine Abfrage
-        files_by_item = ris_selectors.files_of_agenda_items(agenda_items)
-        for item in agenda_items:
-            item._prefetched_papers = papers_by_item.get(item.pk, [])
-            item.top_dateien = files_by_item.get(item.pk, [])
-        # Abstimmungsergebnisse aus dem Quell-RIS (Issue #41): Summen + namentliche Stimmen, aus dem kanonischen
-        # Modell über die Lese-Fassade (Issue #525)
-        for item in agenda_items:
-            beschluss = ris_selectors.decision(item)
-            item.vote_info = beschluss.vote
-            item.roll_call_entries = beschluss.roll_call
-            # Ergebnis als Etikett aus dem festen Vokabular (Issue #1260)
-            item.ergebnis = ergebnis(item.result)
-            # Titel ohne Hausnummer, wenn der Punkt eine Eingabe aus der Einwohnerschaft oder einen Bauantrag
-            # betrifft (Issue #1269)
-            item._ortsschutz = next(
-                (g for p in item._prefetched_papers if (g := ortsschutz.grund_nach_art(p.paper_type, p.name))),
-                ortsschutz.grund_nach_art(None, item.name),
-            )
-        context["agenda_items"] = agenda_items
-        # Abgebrochene bzw. insgesamt vertagte Sitzung: ein Hinweis statt vieler Zeilen „vertagt“ (Issue #1269)
-        context["abbruch"] = sitzungsabbruch.buendeln(agenda_items)
-        # Kommende Sitzung ohne veröffentlichte Tagesordnung: „angekündigt“ statt einer leeren Liste
-        if not agenda_items and not meeting.cancelled and meeting.start and meeting.start > timezone.now():
-            context["angekuendigt"] = angekuendigt(ANGEKUENDIGT_SATZ)
+        context.update(sitzung_teile_kontext(meeting))
+        agenda_items = context["agenda_items"]
         # „Termin speichern“: Kalenderdatei mit derselben UID wie im Kalender-Abo (Issue #1274), nur für kommende
         if not meeting.cancelled and meeting.start and meeting.start > timezone.now():
             context["termin_ics"] = reverse("insight_core:insight:meeting_ics", kwargs={"pk": meeting.pk})
-        context["protocol_file"] = _protocol_file(meeting)
-        context["broadcast"] = _broadcast_info(meeting)
-        # Live-Seite, wenn die Sitzung übertragen wird, wurde oder werden kann (Issue #951)
-        context["live"] = live_selectors.live_verweis(meeting)
+        # Live-Stand (Issue #1821): Die Seite fragt die Versionsadresse ab, solange die Sitzung heute stattfindet oder
+        # übertragen wird, und lädt Kopfzeile, Tagesordnung und Hinweise bei neuer Version nach. Ohne JavaScript und an
+        # anderen Tagen bleibt sie, wie sie ist.
+        live = context["live"]
+        stand = None
+        # Erst prüfen, ob die Sitzung überhaupt in Frage kommt: Seiten anderer Tage (Crawler) kosten keine Abfrage mehr
+        if sitzung_stand.oeffentlich(meeting) and sitzung_stand.nachfragen(
+            meeting, timezone.now(), live.status if live is not None else None
+        ):
+            stand = sitzung_stand.stand(meeting.pk)
+        if stand is not None and stand.nachfragen:
+            context["sitzung_stand"] = {
+                "version": stand.version,
+                "etag": stand.etag,
+                "url": reverse("insight_core:insight:meeting_stand", kwargs={"pk": meeting.pk}),
+                "teile": reverse("insight_core:insight:meeting_stand_teile", kwargs={"pk": meeting.pk}),
+                "intervall": sitzung_stand.INTERVALL,
+            }
         # Seite der Sitzung im Ratsinformationssystem (OParl ``web`` bzw. Detailseite der Scraper-Quelle, #1259)
         context["source_url"] = seite_im_ris(meeting)
 

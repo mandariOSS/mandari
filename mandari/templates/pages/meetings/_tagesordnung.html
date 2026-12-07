@@ -8,7 +8,11 @@ abbruch (insight_core/services/sitzungsabbruch.buendeln, Issue #1269): Ist die S
 vertagt, steht ein Hinweis über der Liste, und die gebündelten Punkte (``gebuendelt``) zeigen ihr Etikett nicht einzeln.
 Titel ohne Hausnummer bei Eingaben aus der Einwohnerschaft und Bauanträgen (``titel_oeffentlich``, Issue #1269).
 Dateien direkt am Punkt (``top_dateien``, Issue #1528) stehen unter den Vorgängen.
+Live-Stand (Issue #1821): Bereich sitzung-tagesordnung; ``jetzt_beraten`` ist der öffentliche Punkt, der laut
+Übertragung gerade beraten wird. Die namentlichen Stimmen tragen eine Kennung, damit ein aufgeklappter Abschnitt beim
+Austausch aufgeklappt bleibt.
 {% endcomment %}
+<div id="sitzung-tagesordnung">
 <section aria-labelledby="tagesordnung-titel">
     <h2 id="tagesordnung-titel" class="abschnitt-titel">Tagesordnung{% if agenda_items %} <span class="font-normal text-gray-600 dark:text-gray-400">({{ agenda_items|length }})</span>{% endif %}</h2>
     {% if abbruch %}
@@ -20,13 +24,14 @@ Dateien direkt am Punkt (``top_dateien``, Issue #1528) stehen unter den Vorgäng
     {% if agenda_items %}
     <ol class="mt-4 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800">
         {% for item in agenda_items %}
-        <li id="top-{{ item.pk }}" class="scroll-mt-20 flex gap-4 py-4 target:bg-primary-50 dark:target:bg-primary-900/20">
+        <li id="top-{{ item.pk }}" class="scroll-mt-20 flex gap-4 py-4 target:bg-primary-50 dark:target:bg-primary-900/20"{% if jetzt_beraten and jetzt_beraten.pk == item.pk %} aria-current="true"{% endif %}>
             <span class="w-12 shrink-0 wrap-break-word font-semibold tabular-nums text-gray-600 dark:text-gray-400">{{ item.number|default:forloop.counter }}</span>
             <div class="min-w-0 flex-1">
                 <div class="flex flex-col items-start gap-1 sm:flex-row sm:justify-between sm:gap-4">
                     <p class="min-w-0 font-medium text-gray-900 dark:text-white wrap-break-word">{{ item.titel_oeffentlich|default:"Tagesordnungspunkt" }}</p>
                     {% if not item.gebuendelt %}<c-insight.ergebnis :ergebnis="item.ergebnis" klasse="shrink-0 mt-0.5" />{% endif %}
                 </div>
+                {% if jetzt_beraten and jetzt_beraten.pk == item.pk %}<p class="mt-1 text-[0.95rem] font-medium text-primary-700 dark:text-primary-300" data-testid="wird-beraten">Wird gerade beraten</p>{% endif %}
                 {% if item.ergebnis.roh_abweichend and not item.gebuendelt or item.vote_info or not item.public %}
                 <p class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[0.95rem] text-gray-700 dark:text-gray-300">
                     {% if item.ergebnis.roh_abweichend and not item.gebuendelt %}<span class="wrap-break-word">{{ item.ergebnis.roh_abweichend }}</span>{% endif %}
@@ -35,7 +40,7 @@ Dateien direkt am Punkt (``top_dateien``, Issue #1528) stehen unter den Vorgäng
                 </p>
                 {% endif %}
                 {% if item.roll_call_entries %}
-                <details class="mt-1 text-[0.95rem]">
+                <details id="stimmen-{{ item.pk }}" class="mt-1 text-[0.95rem]">
                     <summary class="cursor-pointer font-medium text-primary-700 dark:text-primary-300 underline-offset-4 hover:underline">Namentliche Stimmen anzeigen</summary>
                     <ul class="mt-1 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-0.5 text-gray-700 dark:text-gray-300">
                         {% for vote in item.roll_call_entries %}
@@ -67,3 +72,4 @@ Dateien direkt am Punkt (``top_dateien``, Issue #1528) stehen unter den Vorgäng
     <p class="mt-4 text-gray-700 dark:text-gray-300">Zu dieser Sitzung ist keine öffentliche Tagesordnung veröffentlicht.</p>
     {% endif %}
 </section>
+</div>

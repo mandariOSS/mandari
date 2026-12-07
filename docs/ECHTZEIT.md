@@ -167,7 +167,8 @@ Ein Bereich trägt seine Themen und sagt, wie er sich auffrischt:
   Datenexports ebenso alle 3 Sekunden und der Support-Verlauf alle 5 Sekunden (die bisherige Seite des Supports immer).
 - Der Zugriff auf nichtöffentliche Dokumente wird beim Nachladen höchstens alle 10 Minuten je Person und Dokument
   protokolliert (wie die Live-Kollaboration), sonst bei jedem Abruf.
-- Die Rolle `web-public` (Bürgerportal) hat keine WebSocket-Routen und damit auch keine Echtzeit.
+- Die Rolle `web-public` (Bürgerportal) hat keine WebSocket-Routen. Dort fragt die Sitzungsseite eine
+  Versionsadresse ab (Abschnitt „Bürgerportal“).
 
 ## Wo Echtzeit läuft
 
@@ -192,6 +193,7 @@ Ein Bereich trägt seine Themen und sagt, wie er sich auffrischt:
 | Session: Sitzung | Kopfband, Tagesordnung, Anwesenheit, Angaben, Niederschrift (ohne Sitzungsmappe) | `gremiensitzung.<uuid>` |
 | Session: Ladung und Rückmeldungen | Kopfband, Versand, Versandprotokoll; Kopfband und Rückmeldungen | `gremiensitzung.<uuid>` |
 | Session: Vorlage | Kopfband, Inhalt (Beratungsfolge, Historie, Mitzeichnung, Anlagen, Fassungen) | `vorlage.<uuid>` |
+| Bürgerportal: öffentliche Sitzung am Tag der Sitzung und während der Übertragung | Kopfzeile, Tagesordnung, Niederschrift und Übertragung | ohne Socket, Abschnitt „Bürgerportal“ |
 
 Das Sitzungscockpit in Session fragt alle paar Sekunden selbst ab, solange keine Verbindung besteht oder der Server sein
 Thema nicht angenommen hat (`echtzeitAbonniert`), aber nur, solange der Tab sichtbar ist.
@@ -217,6 +219,60 @@ Quellen:
   Vorlage, wenn ein TOP sie wechselt), Anlagen, Mitzeichnungen, Fassungen. Zeitstempel, OParl-Verknüpfung, erkannter
   Text, Zeiten und Stimmen aus dem Cockpit melden allein nichts.
 
+## Bürgerportal
+
+Das Bürgerportal läuft in der eigenen Prozessrolle `web-public` (Issue #1593) ohne WebSockets. Den Live-Stand
+öffentlicher Sitzungen holt die Sitzungsseite deshalb mit einem **Abruf mit Versionsprüfung**
+(`insight_core/sitzung_stand.py`, `insight_core/views/sitzung_stand.py`, `frontend/js/sitzung-stand.ts`):
+
+- `GET /insight/termine/<uuid>/stand/` antwortet mit `{"version": "…", "nachfragen": true}` und einem `ETag`. Nennt
+  `If-None-Match` ihn schon, kommt 304 ohne Inhalt. Die Adresse trägt keine Inhalte und keine Zähler.
+- `GET /insight/termine/<uuid>/stand/teile/` liefert die Bereiche `sitzung-kopfzeile` (Beginn, Ort, Status, gerade
+  beratener Punkt), `sitzung-tagesordnung` (Punkte, Ergebnisse, Abstimmungen, Beschlüsse) und `sitzung-hinweise`
+  (Niederschrift, Teilnahme der Öffentlichkeit mit Live-Übertragung) aus `pages/meetings/_stand_teile.html`. Die Seite
+  tauscht sie über ihre Kennung aus. Es sind dieselben Bausteine wie beim Laden der Seite (`sitzung_teile_kontext`).
+- Die Seite fragt nur, solange die Sitzung heute stattfindet oder übertragen wird (`nachfragen`: Tag der Sitzung in
+  Ortszeit, sonst bis zwei Stunden nach dem Ende bzw. acht Stunden nach Beginn ohne Ende, also auch über
+  Mitternacht; abgesagte nie). Sonst setzt der Server `data-sitzung-stand` gar nicht. Ohne JavaScript bleibt die Seite,
+  wie sie war.
+- Abruf alle 20 Sekunden ±25 %, nur bei sichtbarem Tab; zurück im Vordergrund einmal, gestreut über bis zu
+  3 Sekunden. Fehler (Netz, 5xx, 429): 30 s, 1, 2, 5 Minuten, jeweils ±50 %, mindestens `Retry-After`. 404 (nicht
+  mehr öffentlich) und 410 (Veröffentlichung zurückgenommen, Issue #618) beenden das Nachfragen, ebenso
+  `nachfragen: false` nach dem letzten Austausch; 503 (Kommune vorübergehend abgeschaltet) wartet.
+- Austausch wie bei der Echtzeit in Work: Ein Bereich mit Tastaturfokus, offenem Dialog oder ungespeicherter Eingabe
+  wartet (`istBeschaeftigt`), aufgeklappte namentliche Stimmen bleiben aufgeklappt, kein Fokuswechsel, keine Ansage.
+  Den neuen Prüfwert übernimmt die Seite erst, wenn alle Bereiche getauscht sind.
+
+**Nur Öffentliches.** Die Version ist ein Prüfwert über genau die öffentlichen Angaben, die die Bereiche zeigen: Name,
+Zeit, Status, Absage und Ort der Sitzung, die öffentliche Niederschrift, den Stand der Übertragung und den gerade
+beratenen Punkt, je öffentlichem Tagesordnungspunkt Nummer, Titel, Ergebnis, Abstimmung und Beschlusstext. Sie liest
+nur den öffentlichen Bestand (Spiegel der Schnittstelle von Session, fremde RIS über den Ingestor); was Session nicht
+veröffentlicht, steht dort gar nicht. Punkte, die die Quelle als nichtöffentlich angibt (Spalte `public` oder
+Rohdaten), gelöschte und zurückgenommene Punkte zählen nicht mit, auch nicht als Anzahl. Zeitstempel zählen ebenso wenig
+(sie ändern sich auch mit Nichtöffentlichem). Gelöschte, zurückgenommene und nur als Termin veröffentlichte
+nichtöffentliche Sitzungen (`mandari:nonPublic`) haben keine Version (404). Den gerade beratenen Punkt liefert die
+Übertragung (`hub.live.selectors.live_verweis`, `top_id`); angezeigt wird er nur, wenn er öffentlich und sichtbar ist.
+
+**Warum kein SSE.** Ein Ereignisstrom hielte je Zuschauer eine Verbindung in `web-public` offen (ein Prozess mit
+begrenztem Pool) und bräuchte dort dieselbe Kanalschicht wie die WebSockets. Der Abruf ist zustandslos, geht durch jeden
+Proxy, lässt sich zwischenspeichern und verteilt sich auf beliebig viele Prozesse. Dafür kommt eine Änderung erst nach
+höchstens etwa 30 Sekunden an (Abstand plus Cache), für die Öffentlichkeit genug.
+
+**Last.** Die `SitzungsStandMiddleware` beantwortet beide Adressen vor Sitzung und Anmeldung (wie die öffentlichen
+Medien): kein Cookie, kein `Vary: Cookie`, keine Sitzung, die wegen `SESSION_SAVE_EVERY_REQUEST` bei jedem Abruf
+zurückgeschrieben würde. Die Version hält der Cache (Valkey) 5 Sekunden, die Teile je Version 10 Minuten
+(`Cache-Control: public, max-age=5`). Rechnung für 1.000 gleichzeitige Zuschauer einer Sitzung:
+
+| | Menge |
+|---|---|
+| Abrufe der Versionsadresse | 1.000 / 20 s = 50 je Sekunde, fast alle 304 ohne Inhalt; je Abruf zwei Lesezugriffe auf den Cache, keine Datenbank |
+| Datenbank | höchstens eine Neuberechnung je 5 s und Sitzung (vier bis fünf kleine Abfragen), gleich wie viele zuschauen |
+| Rechenzeit in `web-public` | geschätzt 2 bis 3 ms je Abruf, zusammen etwa 0,1 bis 0,15 Kerne |
+| Je Änderung | 1.000 Abrufe der Teile, verteilt über 15 bis 25 Sekunden (etwa 50 je Sekunde), einmal gerendert, sonst aus dem Cache; bei 40 Punkten etwa 8 KB komprimiert, zusammen rund 8 MB je Änderung |
+
+Auf eigenen Hosts eines Portals (`PORTAL_HOSTS`) und im Wartungsmodus nehmen die Adressen den regulären Weg durch alle
+Middlewares (gleiche Antworten, nur teurer).
+
 ### Bekannte Lücken
 
 - Dokumentenliste: Die Reihenfolge nach „zuletzt geändert“ folgt beim Tippen erst mit der nächsten anderen Änderung.
@@ -234,6 +290,8 @@ Quellen:
   laden: Das Board der Organisation bekommt nur Hinweise zu organisationsweiten Aufgaben.
 - `clear()` an einer Verknüpfung von der Gegenseite nennt die Betroffenen nicht und meldet nichts.
 - Die Zahl der TOPs in der Sitzungsliste folgt erst mit der nächsten Änderung an der Sitzung selbst.
+- Bürgerportal: Vorlagen und Dateien an den Punkten zählen nicht zur Version und folgen erst mit der nächsten
+  anderen Änderung. Die übrigen Seiten des Portals (Listen, Kalender, Vorgänge) laden nicht nach.
 
 ## Tests
 
@@ -244,6 +302,9 @@ Quellen:
 - Mitgliederverwaltung und Start: `apps/work/tests/test_echtzeit_verwaltung.py`.
 - Session: `apps/session/tests/test_sitzungscockpit.py` (Cockpit, Sitzung, Ladung, Rückmeldungen) und
   `apps/session/tests/test_echtzeit_vorlage.py`.
-- Browser: `frontend/js/test/echtzeit.test.mjs` (`npm run test:echtzeit`).
+- Bürgerportal: `insight_core/tests/test_sitzung_stand.py` (Version bei öffentlichen und nichtöffentlichen
+  Änderungen, 304, nur öffentliche Sitzungen, aus dem Cache ohne Datenbank und Cookie, Prozessrolle `web-public`).
+- Browser: `frontend/js/test/echtzeit.test.mjs` und `frontend/js/test/sitzung-stand.test.mjs`
+  (`npm run test:echtzeit`).
 - Für eigene Quellen: `django_capture_on_commit_callbacks(execute=True)` und `hinweise.senden` per `monkeypatch`
   ersetzen; in Tests mit `transaction=True` läuft der Postausgang wie im Betrieb.

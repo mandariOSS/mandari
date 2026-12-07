@@ -212,6 +212,9 @@ MIDDLEWARE = [
     # und ohne Cookie. Sonst schrieb jedes Bild die Sitzung zurück (SESSION_SAVE_EVERY_REQUEST) und
     # belegte eine Pool-Verbindung; Dutzende Fotos einer Seite scheiterten mit 400 (Issue #667).
     "mandari.media.PublicMediaMiddleware",
+    # Live-Stand öffentlicher Sitzungen (Issue #1821): Versionsadresse und Teile der Sitzungsseite ebenso vor Sitzung
+    # und Anmeldung, aus dem Cache; sonst schriebe jeder Abruf die Sitzung zurück (insight_core/sitzung_stand.py)
+    "insight_core.sitzung_stand.SitzungsStandMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     # Keine neuen Sitzungen für Crawler und Kalender-Abos ohne Cookie (Issue #1091); direkt hinter SessionMiddleware
     "insight_core.sitzung.KeineSitzungFuerCrawlerMiddleware",
