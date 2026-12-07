@@ -173,6 +173,7 @@ def liste_aus_bestand(
         year=auswahl.year,
         query=auswahl.query,
         extra_matches=extra.treffer if extra is not None else (),
+        without_public_note=intern or (),
     )
     zahlen = ris.implementation_stats(items, today, intern=intern)
     items = ris.filter_implementation(

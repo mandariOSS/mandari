@@ -153,6 +153,8 @@ ANFRAGEN: list[dict[str, str]] = [
     {"q": "grünflächen"},
     {"q": "radweg"},
     {"q": "geheim"},
+    # Nur in der veröffentlichten Meldung, die neben dem Vermerk der Verwaltung nicht erscheint: auf beiden Wegen nichts
+    {"q": "ausschreibung"},
 ]
 
 
@@ -278,7 +280,7 @@ def test_vergleichsbefehl_vor_dem_umschalten(aufbau: Aufbau) -> None:
     call_command("beschlusskontrolle_vergleich", organisation=aufbau.org.slug, stdout=ausgabe)
     zeile = ausgabe.getvalue()
 
-    assert "bisher 3, Bestand 3 (mit Angaben der Verwaltung 3), fehlen 0, abweichend 0" in zeile
+    assert "bisher 3, Bestand 3 (mit Angaben der Verwaltung 3), fehlen 0, zusätzlich 0, abweichend 0" in zeile
     assert "Zahlen bisher 1/1/0/0/1/3, Bestand 1/1/0/0/1/3" in zeile
 
     # Noch nicht gespiegelt (oder Schnittstelle nicht freigeschaltet): fehlt nach dem Umschalten in Work
@@ -287,8 +289,17 @@ def test_vergleichsbefehl_vor_dem_umschalten(aufbau: Aufbau) -> None:
     with pytest.raises(CommandError, match="1 Beschlüsse fehlen"):
         call_command("beschlusskontrolle_vergleich", organisation=aufbau.org.slug, kennungen=True, stdout=ausgabe)
     zeile = ausgabe.getvalue()
-    assert "fehlen 1, abweichend 0" in zeile
+    assert "fehlen 1, zusätzlich 0, abweichend 0" in zeile
     assert f"fehlt: {aufbau.spielplatz.pk}" in zeile
+
+    # Im Bestand, auf dem bisherigen Weg nicht (etwa vertagt, der Spiegel hinkt nach): nach dem Umschalten ohne Angaben
+    SessionAgendaItem.objects.filter(pk=aufbau.radweg.pk).update(vote_result="postponed")
+    ausgabe = io.StringIO()
+    with pytest.raises(CommandError, match="2 Beschlüsse fehlen"):
+        call_command("beschlusskontrolle_vergleich", organisation=aufbau.org.slug, kennungen=True, stdout=ausgabe)
+    zeile = ausgabe.getvalue()
+    assert "fehlen 1, zusätzlich 1, abweichend 0" in zeile
+    assert f"zusätzlich: {aufbau.radweg.pk}" in zeile
     # Nur Zahlen und Kennungen, keine Inhalte
     for text in ("Radweg", "Spielplatz", "Tiefbauamt", "Grünflächenamt", VERMERK_RADWEG, VERMERK_SPIELPLATZ, *GEHEIM):
         assert text not in zeile

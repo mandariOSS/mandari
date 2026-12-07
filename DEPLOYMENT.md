@@ -1830,9 +1830,10 @@ aus (mit `--kennungen` die Kennungen der betroffenen Session-Tagesordnungspunkte
 docker exec mandari python manage.py beschlusskontrolle_vergleich
 ```
 
-Je Organisation muss `fehlen 0, abweichend 0` stehen; die Zahlen im Bestand dürfen höher sein, wenn die Kommune
-Beschlüsse aus weiteren Quellen hat. Fehlen Beschlüsse, ist meist die OParl-Schnittstelle des Mandanten nicht
-freigeschaltet oder der Spiegel noch nicht gelaufen; erst danach umschalten. Dann `RIS_DECISION_TRACKING=bestand`
+Je Organisation muss `fehlen 0, zusätzlich 0, abweichend 0` stehen; die Zahlen im Bestand dürfen höher sein, wenn
+die Kommune Beschlüsse aus weiteren Quellen hat. Fehlen Beschlüsse, ist meist die OParl-Schnittstelle des Mandanten
+nicht freigeschaltet oder der Spiegel noch nicht gelaufen; stehen welche nur im Bestand, hat der Spiegel eine
+Vertagung, Absetzung oder Löschung noch nicht übernommen. Erst umschalten, wenn beides behoben ist. Dann `RIS_DECISION_TRACKING=bestand`
 setzen, die Anwendung neu starten und den Befehl erneut laufen lassen sowie Liste und Detailseite in Work stichprobenhaft
 mit den Zahlen von vorher vergleichen. **Rückweg:** `RIS_DECISION_TRACKING=session` und neu starten; nichts wird geschrieben, Adressen mit
 Bestandskennung führen dann wieder auf 404.

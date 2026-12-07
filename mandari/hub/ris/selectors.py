@@ -72,6 +72,11 @@ def _uuid(value: object) -> uuid.UUID | None:
         return None
 
 
+def _uuids(values: Iterable[object]) -> list[uuid.UUID]:
+    """Gültige Kennungen aus ``values``, ungültige fallen weg."""
+    return [pk for pk in (_uuid(value) for value in values) if pk is not None]
+
+
 # =============================================================================
 # Quellen
 # =============================================================================
@@ -477,12 +482,14 @@ def filter_decisions(
     year: object = "",
     query: str = "",
     extra_matches: Iterable[object] = (),
+    without_public_note: Iterable[object] = (),
 ) -> QuerySet[OParlAgendaItem]:
     """
     Beschlüsse nach Gremium (Kennung; eine ungültige ergibt eine leere Liste statt eines Fehlers), Jahr der Sitzung
     (außerhalb von 1 bis 9999 ohne Wirkung, wie ein fehlendes) und Text (Name, Beschlusstext, Beschlussnummer,
     veröffentlichte Statusmeldung). ``extra_matches``: Punkte, die der Text außerdem trifft, etwa in der Zuständigkeit,
-    die nur die Verwaltung kennt (wirkt nur mit ``query``).
+    die nur die Verwaltung kennt (wirkt nur mit ``query``). ``without_public_note``: Punkte, bei denen statt der
+    veröffentlichten Statusmeldung der Vermerk der Verwaltung erscheint; dort sucht der Text nicht in der Meldung.
     """
     if organization_id:
         pk = _uuid(organization_id)
@@ -497,9 +504,9 @@ def filter_decisions(
             Q(name__icontains=query)
             | Q(resolution_text__icontains=query)
             | Q(resolution_number__icontains=query)
-            | Q(implementation_public_note__icontains=query)
+            | (Q(implementation_public_note__icontains=query) & ~Q(pk__in=_uuids(without_public_note)))
         )
-        zusaetzlich = [pk for pk in (_uuid(value) for value in extra_matches) if pk is not None]
+        zusaetzlich = _uuids(extra_matches)
         if zusaetzlich:
             treffer |= Q(pk__in=zusaetzlich)
         items = items.filter(treffer)

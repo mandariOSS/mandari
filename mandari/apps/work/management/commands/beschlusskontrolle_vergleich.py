@@ -10,6 +10,9 @@ die Beschlüsse wie der bisherige Weg (``session``) und wie der Weg über den RI
 - ``fehlen``: Beschlüsse der Verwaltung, die im Bestand (noch) nicht stehen, etwa weil die OParl-Schnittstelle des
   Mandanten nicht freigeschaltet ist oder der Spiegel sie noch nicht übernommen hat. Sie wären nach dem Umschalten in
   Work nicht zu sehen.
+- ``zusätzlich``: Punkte im Bestand aus einem verknüpften Mandanten, die der bisherige Weg nicht zeigt, etwa weil der
+  Spiegel eine Vertagung, Absetzung oder Löschung noch nicht übernommen hat. Sie stünden nach dem Umschalten ohne die
+  Angaben der Verwaltung in der Liste.
 - ``abweichend``: Beschlüsse, deren Angaben (Ergebnis, Beschlussnummer, Stand, Frist, Vermerk, Zeitpunkt,
   Zuständigkeit) sich auf den beiden Wegen unterscheiden.
 - die Zahlen im Kopf der Liste auf beiden Wegen; im Bestand zählen auch Beschlüsse anderer Quellen der Kommunen mit.
@@ -82,8 +85,13 @@ class Command(BaseCommand):
             )
             beschluesse.anzeige_bestand(jetzt, angaben)
             je_session = {ris.session_agenda_item_id(punkt): punkt for punkt in jetzt}
+            verknuepft = (
+                {kennung for kennung, _ in ris.session_agenda_item_ids(alle, extra.bodies).values()} if extra else set()
+            )
 
             fehlen = [item.pk for item in bisher if item.pk not in je_session]
+            bisher_kennungen = {item.pk for item in bisher}
+            zusaetzlich = sorted(kennung for kennung in verknuepft if kennung not in bisher_kennungen)
             abweichend = [
                 item.pk for item in bisher if item.pk in je_session and _angaben(item) != _angaben(je_session[item.pk])
             ]
@@ -91,18 +99,21 @@ class Command(BaseCommand):
             zahlen_jetzt = ris.implementation_stats(alle, heute, intern=extra.intern if extra is not None else None)
             self.stdout.write(
                 f"{organisation.slug}: bisher {len(bisher)}, Bestand {len(jetzt)} "
-                f"(mit Angaben der Verwaltung {len(angaben)}), fehlen {len(fehlen)}, abweichend {len(abweichend)}, "
+                f"(mit Angaben der Verwaltung {len(angaben)}), fehlen {len(fehlen)}, zusätzlich {len(zusaetzlich)}, "
+                f"abweichend {len(abweichend)}, "
                 f"Zahlen bisher {_zahlen(zahlen_bisher)}, Bestand {_zahlen(zahlen_jetzt)}"
             )
             if options["kennungen"]:
-                for art, kennungen in (("fehlt", fehlen), ("weicht ab", abweichend)):
+                for art, kennungen in (("fehlt", fehlen), ("zusätzlich", zusaetzlich), ("weicht ab", abweichend)):
                     for kennung in kennungen:
                         self.stdout.write(f"  {art}: {kennung}")
-            probleme += len(fehlen) + len(abweichend)
+            probleme += len(fehlen) + len(zusaetzlich) + len(abweichend)
         if not verglichen:
             self.stdout.write("Keine Organisation mit verknüpfter Verwaltung in mandari Session.")
         if probleme:
-            raise CommandError(f"{probleme} Beschlüsse fehlen im Bestand oder weichen ab (siehe oben).")
+            raise CommandError(
+                f"{probleme} Beschlüsse fehlen im Bestand, stehen nur dort oder weichen ab (siehe oben)."
+            )
 
 
 def _zahlen(zahlen: dict[str, int]) -> str:

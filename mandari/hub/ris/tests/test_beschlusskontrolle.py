@@ -290,6 +290,13 @@ def test_suche_mit_treffern_der_verwaltung(welt: Welt) -> None:
         "Schulhof",
     ]
     assert _namen(ris.filter_decisions(items, extra_matches=[welt.schule.pk])) == _namen(items)
+    # Wo der Vermerk der Verwaltung statt der veröffentlichten Meldung erscheint, sucht der Text nicht in der Meldung
+    assert (
+        _namen(ris.filter_decisions(items, query="ausschreibung", without_public_note=[welt.radweg.pk, "kaputt"])) == []
+    )
+    assert _namen(ris.filter_decisions(items, query="radweg", without_public_note=[welt.radweg.pk])) == [
+        "Radweg Hafenstraße"
+    ]
 
 
 def test_session_kennung_aus_der_adresse_des_spiegels(welt: Welt) -> None:
