@@ -119,6 +119,7 @@ from .sitemap import (
     robots_txt,
     sitemap_index,
 )
+from .sitzung_stand import meeting_stand, meeting_stand_teile
 from .subscriptions import (
     SubscribeView,
     confirm_subscription,
@@ -193,6 +194,8 @@ __all__ = [
     "map_markers",
     "meeting_live",
     "meeting_live_kino",
+    "meeting_stand",
+    "meeting_stand_teile",
     "neighborhood_autocomplete",
     "neighborhood_results",
     "offene_daten",
