@@ -13,8 +13,7 @@ Kontext: UmfrageNeuView (apps/work/termine/umfrage_views.py): form (UmfrageForm 
 {% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
-<c-rahmen.kopfband titel="Neue Terminumfrage" dicht data-testid="umfrage-kopf"
-    text="Sie schlagen Zeitpunkte vor, die Gefragten antworten mit Ja, wenn nötig oder Nein und sehen dabei, was an dem Tag schon ansteht. Am Ende legen Sie einen Vorschlag fest.">
+<c-rahmen.kopfband titel="Neue Terminumfrage" dicht data-testid="umfrage-kopf">
     <c-slot name="oben"><c-insight.zurueck href="{% url 'work:meetings_calendar' org_slug=organization.slug %}">Kalender</c-insight.zurueck></c-slot>
 </c-rahmen.kopfband>
 {% endblock %}

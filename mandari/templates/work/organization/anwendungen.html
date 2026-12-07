@@ -14,7 +14,7 @@ OrganizationApplicationsView.
 {% block work_header %}
 {% if work_neues_design %}
 <c-rahmen.kopfband titel="Anwendungen" dicht
-    text="Eigene Oberflächen und Dienste von {{ organization.name }}, die sich über mandari anmelden und im Namen von Mitgliedern zugreifen." />
+    text="Eigene Dienste, die sich über mandari anmelden." />
 {% include "work/organization/neu/_reiter.html" with seite="anwendungen" %}
 {% else %}{{ block.super }}{% endif %}
 {% endblock %}

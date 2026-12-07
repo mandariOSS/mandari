@@ -152,10 +152,15 @@ def _abschnitt(
 
 @dataclass(frozen=True)
 class LiveVerweis:
-    """Verweis einer Sitzungsseite auf die Live-Seite: Adresse und Status der Übertragung."""
+    """
+    Verweis einer Sitzungsseite auf die Live-Seite: Adresse und Status der Übertragung, dazu der Tagesordnungspunkt, der
+    gerade beraten wird (nur während der Übertragung und nur, wenn der erkannte Abschnitt einem Punkt zugeordnet ist).
+    Ob der Punkt öffentlich und sichtbar ist, prüft der Aufrufer gegen seine Tagesordnung.
+    """
 
     url: str
     status: str
+    top_id: uuid.UUID | None = None
 
     @property
     def laeuft(self) -> bool:
@@ -184,7 +189,12 @@ def live_verweis(meeting: OParlMeeting) -> LiveVerweis | None:
     except KeyError:
         return None
     abgefragt = quelle.active and getattr(settings, "LIVE_UEBERTRAGUNG_AKTIV", False)
-    status = Broadcast.objects.filter(source=quelle, meeting=meeting).values_list("status", flat=True).first()
+    zeile = (
+        Broadcast.objects.filter(source=quelle, meeting=meeting)
+        .values_list("status", "current_section__agenda_item_id")
+        .first()
+    )
+    status, top_id = zeile if zeile is not None else (None, None)
     if status is None:
         if not abgefragt or meeting.cancelled or meeting.start is None:
             return None
@@ -197,7 +207,7 @@ def live_verweis(meeting: OParlMeeting) -> LiveVerweis | None:
         url = reverse("insight_core:insight:meeting_live", kwargs={"pk": meeting.pk})
     except NoReverseMatch:
         return None
-    return LiveVerweis(url=url, status=status)
+    return LiveVerweis(url=url, status=status, top_id=top_id if status == BroadcastStatus.LIVE else None)
 
 
 def _ohne_uebertragung(meeting: OParlMeeting) -> str:

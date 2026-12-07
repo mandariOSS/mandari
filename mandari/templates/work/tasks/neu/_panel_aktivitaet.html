@@ -1,0 +1,28 @@
+{% load member_tags %}
+{% comment %}
+Aktivität im Aufgaben-Panel, neues Erscheinungsbild (Issue #951): Kommentare mit Name, Zeit und Text, Änderungen als
+gedimmte Zeile mit kleinem Symbol, ohne Kästen und ohne Farbkreise. Verschlüsselte Kommentare wie bisher über
+work/e2e/_kommentar.html. Inhalt von #panel-activity (auch als Antwort und out of band). Kontext: task, activities.
+{% endcomment %}
+<ol class="space-y-3">
+    {% for activity in activities %}
+    {% if activity.activity_type == 'comment' %}
+    <li class="text-sm">
+        <p><span class="font-medium text-gray-900 dark:text-white">{{ activity.actor|member_name }}</span> <span class="text-[0.8125rem] text-gray-600 dark:text-gray-400">vor {{ activity.created_at|timesince }}</span></p>
+        {% if activity.ist_verschluesselt %}
+        {% include "work/e2e/_kommentar.html" with eintrag=activity art="aufgabe" ort=task.id %}
+        {% else %}
+        <p class="mt-0.5 text-gray-800 dark:text-gray-200 leading-relaxed wrap-break-word">{{ activity.content }}</p>
+        {% endif %}
+    </li>
+    {% else %}
+    <li class="flex items-start gap-2 text-[0.8125rem] text-gray-600 dark:text-gray-400">
+        <i data-lucide="{% if activity.activity_type == 'completed' %}check{% elif activity.activity_type == 'reopened' %}rotate-ccw{% elif activity.activity_type == 'attachment_added' %}paperclip{% elif activity.activity_type == 'attachment_removed' %}x{% elif activity.activity_type == 'checklist_item_added' or activity.activity_type == 'checklist_item_completed' or activity.activity_type == 'checklist_item_unchecked' %}check-square{% elif activity.activity_type == 'label_added' or activity.activity_type == 'label_removed' %}tag{% elif activity.activity_type == 'created' %}plus{% elif activity.activity_type == 'assigned' %}user-plus{% elif activity.activity_type == 'priority_changed' %}flag{% elif activity.activity_type == 'status_changed' %}arrow-right{% elif activity.activity_type == 'due_date_changed' %}calendar{% else %}edit-3{% endif %}" class="mt-0.5 w-3.5 h-3.5 shrink-0" aria-hidden="true"></i>
+        <span class="flex-1 min-w-0 wrap-break-word">{{ activity.description }}</span>
+        <span class="shrink-0 whitespace-nowrap">vor {{ activity.created_at|timesince }}</span>
+    </li>
+    {% endif %}
+    {% empty %}
+    <li class="text-sm text-gray-600 dark:text-gray-400">Noch keine Aktivität</li>
+    {% endfor %}
+</ol>

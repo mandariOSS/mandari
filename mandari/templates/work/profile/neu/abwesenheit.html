@@ -12,7 +12,7 @@ eigene Stellvertretungen als Listen mit Linien – keine Farbkästen und Pillen.
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Mein Profil" dicht data-testid="profil-kopf"
-    text="{% if current_absence %}Sie sind abwesend vom {{ current_absence.start_date|date:'d.m.Y' }} bis {{ current_absence.end_date|date:'d.m.Y' }}{% if current_absence.deputy %}, Stellvertretung: {{ current_absence.deputy.user.get_full_name|default:current_absence.deputy.user.email }}{% endif %}.{% else %}Sie sind verfügbar. Tragen Sie Abwesenheiten ein, damit Ihre Stellvertretung Bescheid weiß.{% endif %}" />
+    text="{% if current_absence %}Sie sind abwesend vom {{ current_absence.start_date|date:'d.m.Y' }} bis {{ current_absence.end_date|date:'d.m.Y' }}{% if current_absence.deputy %}, Stellvertretung: {{ current_absence.deputy.user.get_full_name|default:current_absence.deputy.user.email }}{% endif %}.{% else %}Sie sind verfügbar.{% endif %}" />
 {% include "work/profile/neu/_reiter.html" with reiter="benachrichtigungen" seite="abwesenheit" %}
 {% endblock %}
 

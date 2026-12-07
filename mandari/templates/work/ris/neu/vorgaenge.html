@@ -15,7 +15,7 @@ ohne den Button und leiten nie weiter). Fehlt die Nummer bei uns, sagt die Seite
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Vorgänge" dicht
-    text="{% if body %}{{ paginator.count }} Vorgang{{ paginator.count|pluralize:'e' }} aus {{ body.get_display_name }}{% if search_query or selected_type or selected_year %} für Ihre Auswahl{% endif %}, neueste zuerst. {% endif %}Volltext über alle Dokumente bietet die Suche." />
+    text="{% if body %}{{ paginator.count }} Vorgang{{ paginator.count|pluralize:'e' }} aus {{ body.get_display_name }}{% if search_query or selected_type or selected_year %} für Ihre Auswahl{% endif %}, neueste zuerst.{% endif %}" />
 {% endblock %}
 
 {% block work_content %}

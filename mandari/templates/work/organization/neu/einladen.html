@@ -12,7 +12,7 @@ Kontext: MemberInviteView.
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Mitglied einladen" dicht
-    text="Die Person erhält eine E-Mail mit einem Link, der 7 Tage gilt. Nach der Annahme ist sie Mitglied von {{ organization.name }}.">
+    text="Der Einladungslink gilt 7 Tage.">
     <c-slot name="oben"><c-insight.zurueck href="{% url 'work:members' org_slug=organization.slug %}">Mitglieder</c-insight.zurueck></c-slot>
 </c-rahmen.kopfband>
 {% include "work/organization/neu/_reiter.html" with seite="mitglieder" aktuell="true" %}
@@ -40,7 +40,7 @@ Kontext: MemberInviteView.
                     <div class="grid gap-x-6 gap-y-3 sm:grid-cols-2">
                         {% for role in available_roles %}
                         <c-form.checkbox name="roles" id="rolle-{{ role.id }}" value="{{ role.id }}" dicht>
-                            <span class="inline-flex items-center gap-1.5">{% include "work/organization/neu/_farbpunkt.html" with farbe=role.color %}{{ role.name }}{% if role.is_admin and role.name != "Administrator" %} <span class="text-gray-600 dark:text-gray-400">· Administrator</span>{% endif %}</span>
+                            <span>{{ role.name }}{% if role.is_admin and role.name != "Administrator" %} <span class="text-gray-600 dark:text-gray-400">· Administrator</span>{% endif %}</span>
                             {% if role.description %}<span class="text-gray-600 dark:text-gray-400">· {{ role.description|truncatewords:15 }}</span>{% endif %}
                         </c-form.checkbox>
                         {% endfor %}

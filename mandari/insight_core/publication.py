@@ -299,6 +299,9 @@ DETAIL_PAGES: dict[str, tuple[str, str]] = {
     # Live-Seite und Kinomodus einer Sitzung samt ihren Teilansichten
     "meeting_live": ("OParlMeeting", "pk"),
     "meeting_live_kino": ("OParlMeeting", "pk"),
+    # Live-Stand der Sitzungsseite (Issue #1821); auf dem kurzen Weg prüfen die Views den Stand selbst
+    "meeting_stand": ("OParlMeeting", "pk"),
+    "meeting_stand_teile": ("OParlMeeting", "pk"),
 }
 
 #: Seiten der gewählten Kommune (Liste, Kalender, Karte, Suche …) und ihre HTMX-Teile

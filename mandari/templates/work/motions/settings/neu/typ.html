@@ -10,8 +10,7 @@ form-behaviors.ts), Symbol und Farbe ohne Emojis. Kontext: MotionTypeCreateView,
 {% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
-<c-rahmen.kopfband titel="{% if is_new %}Neuer Dokumenttyp{% else %}{{ motion_type.name }}{% endif %}" dicht
-    text="{% if is_new %}Einen Dokumenttyp mit Symbol, Farbe, Freigabe und Standard-Checkliste anlegen.{% else %}Dokumenttyp bearbeiten.{% endif %}">
+<c-rahmen.kopfband titel="{% if is_new %}Neuer Dokumenttyp{% else %}{{ motion_type.name }}{% endif %}" dicht>
     <c-slot name="oben"><c-insight.zurueck href="{% url 'work:document_type_list' org_slug=organization.slug %}">Dokumenttypen</c-insight.zurueck></c-slot>
 </c-rahmen.kopfband>
 {% include "work/organization/neu/_reiter.html" with seite="typen" aktuell="true" %}

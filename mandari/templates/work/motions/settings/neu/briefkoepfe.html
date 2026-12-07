@@ -9,7 +9,7 @@ Kontext: LetterheadListView.
 {% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
-<c-rahmen.kopfband titel="Briefköpfe" dicht text="Briefköpfe für den Export, generiert aus dem Erscheinungsbild oder als PDF-Hintergrund.">
+<c-rahmen.kopfband titel="Briefköpfe" dicht>
     <c-slot name="aktionen"><c-ui.button href="{% url 'work:document_letterhead_create' org_slug=organization.slug %}" size="sm" icon="plus">Neuer Briefkopf</c-ui.button></c-slot>
 </c-rahmen.kopfband>
 {% include "work/organization/neu/_reiter.html" with seite="briefkoepfe" %}

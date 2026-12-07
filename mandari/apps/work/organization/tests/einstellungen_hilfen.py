@@ -17,6 +17,7 @@ from django.urls import reverse
 
 from apps.tenants.models import PartyGroup
 from apps.work.organization import einstellungen
+from apps.work.tests.gleichstand import ohne_recht
 
 from .gleichstand import fehlend, funktionen
 
@@ -160,7 +161,9 @@ def rechte_wie_bisher(
             neu: set[str] = set()
             for ansicht, antwort in antworten:
                 neu |= funktionen(html(antwort), ansicht)
-            luecken = fehlend(funktionen(html(alt), pfad), neu, ausnahmen_person)
+            bisher = funktionen(html(alt), pfad)
+            # Wege ohne Recht blendet die neue Vorlage aus (Issue #951, apps.work.wege)
+            luecken = fehlend(bisher, neu, ausnahmen_person | ohne_recht(bisher, person))
             assert luecken == [], (name, luecken)
         codes[name] = alt.status_code
     return codes

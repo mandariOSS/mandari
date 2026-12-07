@@ -22,6 +22,12 @@
 # der Version und dass keine Version fehlt.
 
 [[eintrag]]
+datum = 2026-12-07
+version = ""
+titel = "Die Seite einer laufenden Sitzung zeigt den aktuellen Stand ohne Neuladen."
+text = """Öffnen Sie am Tag einer öffentlichen Sitzung ihre Seite, bleibt sie von selbst auf dem Stand: Sie sehen, welcher Tagesordnungspunkt gerade beraten wird, welche Ergebnisse und Beschlüsse schon feststehen und ob die Sitzung live übertragen wird. Neues erscheint nach spätestens etwa einer halben Minute, solange die Seite geöffnet und sichtbar ist."""
+
+[[eintrag]]
 datum = 2026-12-06
 version = ""
 titel = "Die Suche versteht Anträge, Gremien, Jahre und Stadtteile in Ihrer Eingabe."

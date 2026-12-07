@@ -12,7 +12,7 @@ nicht per Tastatur erreichbare Klickzeile) und öffnet wie bisher die Dokumentan
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Dokumente" dicht
-    text="{% if body %}{{ total_count }} Dokument{{ total_count|pluralize:'e' }} aus {{ body.get_display_name }}{% if search_query %} zu „{{ search_query }}“{% endif %}, neueste zuerst. {% endif %}Volltext über alle Dokumente bietet die Suche." />
+    text="{% if body %}{{ total_count }} Dokument{{ total_count|pluralize:'e' }} aus {{ body.get_display_name }}{% if search_query %} zu „{{ search_query }}“{% endif %}, neueste zuerst.{% endif %}" />
 {% endblock %}
 
 {% block work_content %}
