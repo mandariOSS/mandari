@@ -516,7 +516,8 @@ Befehle beschreibt `DEPLOYMENT.md`.
 | Beschluss-Tracking in Work und Bürgerportal | – (Lese-Fassade `hub.ris.selectors`, Angaben der Verwaltung über die Abfragen `session.implementation.*`) | `RIS_DECISION_TRACKING` (`session`, `bestand`) | „Beschluss-Tracking aus dem RIS-Bestand“ | #538 |
 
 Ohne Umstellung eines alten Weges laufen außerdem die Abonnements `insight.urheber` (`URHEBER_SUBSCRIPTION`,
-Standard `aktiv`), `insight.indexnow` (mit `INDEXNOW_KEY`) und `insight.fraktionen_live` (Live-Übertragungen).
+Standard `aktiv`), `insight.indexnow` (mit `INDEXNOW_KEY`), `insight.fraktionen_live` (Live-Übertragungen) und
+`work.echtzeit` (Hinweise der Startseite zu Sitzungen aus dem RIS, ohne Schalter; `docs/ECHTZEIT.md`).
 Die Etappe 3 der Dokumentkette (Abonnement für den Abruf über Ereignisse) ist im Code noch nicht angelegt; Stand in
 #919 und ADR `docs/adr/20261007-dokumentkette.md`.
 

@@ -89,7 +89,7 @@ def test_vorlage_und_ihre_teile_melden_die_vorlage(gemeldet: Gemeldet) -> None:
         vorlage.status = "decided"
         vorlage.save(update_fields=["status"])
 
-    assert gemeldet(status) == {thema}
+    assert gemeldet(status) == {thema, session_echtzeit.vorlagenliste(tenant.pk)}, "Stand steht auch in der Liste"
     station: list[SessionConsultation] = []
     assert gemeldet(lambda: station.append(SessionConsultation.objects.create(paper=vorlage, organization=rat))) == {
         thema

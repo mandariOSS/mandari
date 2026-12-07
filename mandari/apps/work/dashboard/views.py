@@ -15,6 +15,7 @@ from django.views import View
 from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
+from apps.work import echtzeit
 from apps.work.befehle import ausfuehren
 from apps.work.befehle.persoenlich import HINWEIS_ZURUECKSTELLEN, ZWEI_FAKTOR
 from apps.work.dashboard import selectors
@@ -67,6 +68,8 @@ class DashboardView(WorkViewMixin, TemplateView):
 
         if neues_design(self.organization):
             context.update(self.get_start_context(context["upcoming_meetings"], my_committee_ids))
+        # Echtzeit (Issue #1821): Sitzungen und Tagesordnungen der Kommunen aus dem RIS (ris_sitzungen.<kommune>)
+        context["echtzeit_kommunen"] = echtzeit.themen_der_kommunen(self.organization)
         return context
 
     def get_start_context(self, sitzungen: list[dict[str, Any]], committee_ids: set[Any] | None) -> dict[str, Any]:
