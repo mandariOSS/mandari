@@ -7,7 +7,11 @@ Geprüft wird:
   (zweiter Tab) erscheint nie.
 - Wer keinen Kreis hat (Gast, andere Organisation) oder in einem anderen Kreis ist, sieht nichts und wird nicht gesehen.
 - Anwesenheit nur auf einem abonnierten Thema; ``raum: null`` und Trennen melden ab, Schweigen verfällt nach der Frist.
-- Fällt die Kanalschicht für die Anwesenheit aus, kommen die Hinweise trotzdem an.
+- Fällt die Kanalschicht für die Anwesenheit aus, kommen die Hinweise trotzdem an; scheitert sie bei der erneuten
+  Prüfung, bleibt die Verbindung offen, ohne Anwesenheit bis zur nächsten gelungenen Prüfung.
+- Den Kreis prüft der Consumer nach der Frist eigens, auch wenn die Seite fleißig neu abonniert; ohne Recht kommt auch
+  nach dem Gehen anderer keine Liste mehr. Wer den Raum verliert, bekommt eine leere Liste.
+- Auf „hallo“ antwortet nur, wer in der Frist ein Lebenszeichen geschickt hat, und nur für die restliche Frist.
 - ``themen.anwesenheitsgruppe``: Gruppe aus Thema und Kreis, ohne Kreis oder bei Fehlern keine.
 """
 
@@ -48,6 +52,14 @@ def kreise(monkeypatch: pytest.MonkeyPatch) -> dict[Any, Any]:
     return zuordnung
 
 
+@pytest.fixture
+def uhr(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Uhr des Consumers zum Vorstellen: ``uhr[0] += sekunden``."""
+    stand = [time.monotonic()]
+    monkeypatch.setattr(consumer_modul, "time", SimpleNamespace(monotonic=lambda: stand[0], time=time.time))
+    return stand
+
+
 def _person(vorname: str, nachname: str = "Muster") -> Any:
     return cast(Any, factories).UserFactory(first_name=vorname, last_name=nachname)
 
@@ -86,6 +98,12 @@ async def _bis(
         if personen == erwartet:
             return personen
     raise AssertionError(f"nicht angekommen: {erwartet}")
+
+
+ANNA = {"name": "Anna Muster", "bearbeitet": []}
+BERT = {"name": "Bert Muster", "bearbeitet": []}
+CARL = {"name": "Carl Muster", "bearbeitet": []}
+LEER = {"type": "anwesend", "raum": THEMA, "personen": []}
 
 
 async def _alles(kommunikator: WebsocketCommunicator) -> list[dict[str, Any]]:
@@ -281,12 +299,13 @@ def test_direkter_wechsel_in_einen_anderen_raum(kreise: dict[Any, Any]) -> None:
         await _alles(b)
         await _da(b, ANDERES)  # Bert öffnet im selben Tab die andere Seite
         bei_anna = await _bis(a, [])
-        bei_bert = await _bis(b, [], raum=ANDERES)
+        bei_bert = [n for n in await _alles(b) if n["type"] == "anwesend"]
         await a.disconnect()
         await b.disconnect()
         return [bei_anna, bei_bert]
 
-    assert asyncio.run(lauf()) == [[], []]
+    # Bert: erst die leere Liste des bisherigen Raums, dann die des neuen
+    assert asyncio.run(lauf()) == [[], [LEER, {"type": "anwesend", "raum": ANDERES, "personen": []}]]
 
 
 @pytest.mark.django_db(transaction=True)
@@ -381,3 +400,204 @@ def test_ausfall_der_kanalschicht_kostet_nur_die_anwesenheit(
 
     assert still, "keine Anwesenheit, aber auch kein Abbruch"
     assert hinweis == {"type": "geaendert", "thema": THEMA}
+
+
+@pytest.mark.django_db(transaction=True)
+def test_wiederholtes_abonnieren_ersetzt_die_kreispruefung_nicht(kreise: dict[Any, Any], uhr: list[float]) -> None:
+    """Bert verliert den Kreis, behält das Thema und abonniert neu: Sein nächstes Lebenszeichen prüft den Kreis trotzdem."""
+    anna, bert = _person("Anna"), _person("Bert")
+    kreise.update({anna.pk: "org-1", bert.pk: "org-1"})
+
+    async def lauf() -> dict[str, Any]:
+        a = await _verbinden(anna)
+        await _da(a)
+        await _anwesend(a)
+        b = await _verbinden(bert)
+        await _da(b)
+        await _bis(a, [BERT])
+        await _bis(b, [ANNA])
+        await _alles(b)
+        del kreise[bert.pk]
+        uhr[0] += consumer_modul.NEU_PRUEFEN + 1
+        # Ein neues Abo prüft Thema und Sitzung, nicht den Kreis (und setzt dessen Frist nicht zurück)
+        await b.send_json_to({"type": "abonnieren", "themen": [THEMA]})
+        abo = await b.receive_json_from()
+        await _da(b)
+        ergebnis = {"abo": abo, "anna": await _bis(a, []), "bert": await _alles(b)}
+        await a.disconnect()
+        await b.disconnect()
+        return ergebnis
+
+    ergebnis = asyncio.run(lauf())
+
+    assert ergebnis["abo"]["type"] == "abonniert"
+    assert ergebnis["anna"] == [], "Bert ist weg"
+    assert ergebnis["bert"] == [LEER], "Bert sieht Anna nicht mehr"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_ohne_recht_auch_nach_dem_gehen_anderer_keine_namen(kreise: dict[Any, Any], uhr: list[float]) -> None:
+    """Anna verliert den Kreis, Carl geht: Annas Verbindung bekommt nicht die übrigen Namen, nur die leere Liste."""
+    anna, bert, carl = _person("Anna"), _person("Bert"), _person("Carl")
+    kreise.update({anna.pk: "org-1", bert.pk: "org-1", carl.pk: "org-1"})
+
+    async def lauf() -> dict[str, Any]:
+        a = await _verbinden(anna)
+        await _da(a)
+        await _anwesend(a)
+        b = await _verbinden(bert)
+        await _da(b)
+        await _bis(a, [BERT])
+        c = await _verbinden(carl)
+        await _da(c)
+        await _bis(a, [BERT, CARL])
+        await _bis(b, [ANNA, CARL])
+        for k in (a, b, c):
+            await _alles(k)
+        del kreise[anna.pk]
+        uhr[0] += consumer_modul.NEU_PRUEFEN + 1
+        await c.disconnect()
+        ergebnis = {
+            "anna": [n for n in await _alles(a) if n["type"] == "anwesend"],
+            "bert": await _bis(b, []),
+        }
+        await a.disconnect()
+        await b.disconnect()
+        return ergebnis
+
+    ergebnis = asyncio.run(lauf())
+
+    assert ergebnis["anna"] == [LEER], "keine Namen mehr, nur die leere Liste beim Verlassen"
+    assert ergebnis["bert"] == [], "Carl ging, Anna ebenfalls"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_kanalschicht_scheitert_bei_der_erneuten_pruefung_die_verbindung_bleibt(
+    monkeypatch: pytest.MonkeyPatch, kreise: dict[Any, Any], uhr: list[float]
+) -> None:
+    anna, bert = _person("Anna"), _person("Bert")
+    kreise.update({anna.pk: "org-1", bert.pk: "org-1"})
+    layer = get_channel_layer()
+    echtes_add = type(layer).group_add
+    # Kanäle in der Reihenfolge, in der sie das Thema eintragen (Anna zuerst); scheitern soll nur Annas Verbindung
+    kanaele: list[str] = []
+    kaputt: dict[str, str | None] = {"kanal": None}
+
+    async def group_add(self: Any, gruppe: str, kanal: str) -> None:
+        if gruppe == themen.gruppe(THEMA):
+            if kanal not in kanaele:
+                kanaele.append(kanal)
+            if kanal == kaputt["kanal"]:
+                raise ConnectionError("Kanalschicht weg")
+        await echtes_add(self, gruppe, kanal)
+
+    monkeypatch.setattr(type(layer), "group_add", group_add)
+
+    async def lauf() -> dict[str, Any]:
+        a = await _verbinden(anna)
+        await _da(a)
+        await _anwesend(a)
+        b = await _verbinden(bert)
+        await _da(b)
+        await _bis(a, [BERT])
+        await _bis(b, [ANNA])
+        await _alles(a)
+        await _alles(b)
+        kaputt["kanal"] = kanaele[0]
+        uhr[0] += consumer_modul.NEU_PRUEFEN + 1
+        # Das Lebenszeichen löst die erneute Prüfung aus; die Kanalschicht scheitert dabei
+        await _da(a)
+        ergebnis: dict[str, Any] = {"lebenszeichen": await _alles(a), "bert": await _bis(b, [])}
+        # Hinweise kommen weiter an, die Verbindung ist offen
+        await layer.group_send(themen.gruppe(THEMA), {"type": "echtzeit.hinweis", "thema": THEMA, "tab": ""})
+        ergebnis["hinweis"] = await a.receive_json_from()
+        # Ein neues Abo der Seite behandelt den Fehler genauso
+        await a.send_json_to({"type": "abonnieren", "themen": [THEMA]})
+        ergebnis["abo"] = await _alles(a)
+        # Die Kanalschicht ist zurück: Das nächste Lebenszeichen prüft erneut und kehrt in den Raum zurück
+        kaputt["kanal"] = None
+        await _da(a)
+        ergebnis["wieder"] = await _bis(a, [BERT])
+        await a.disconnect()
+        await b.disconnect()
+        return ergebnis
+
+    ergebnis = asyncio.run(lauf())
+
+    assert ergebnis["lebenszeichen"] == [LEER, {"type": "abonniert", "themen": [], "abgelehnt": []}], (
+        "keine Anwesenheit, das Thema gilt als (noch) nicht eingetragen"
+    )
+    assert ergebnis["bert"] == [], "Anna hat den Raum verlassen"
+    assert ergebnis["hinweis"] == {"type": "geaendert", "thema": THEMA}
+    assert ergebnis["abo"] == [{"type": "abonniert", "themen": [], "abgelehnt": []}]
+    assert ergebnis["wieder"] == [BERT]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_raumverlust_leert_die_liste_der_eigenen_seite(kreise: dict[Any, Any]) -> None:
+    anna, bert = _person("Anna"), _person("Bert")
+    kreise.update({anna.pk: "org-1", bert.pk: "org-1"})
+
+    async def lauf() -> dict[str, Any]:
+        a = await _verbinden(anna)
+        await _da(a)
+        await _anwesend(a)
+        b = await _verbinden(bert, THEMA, ANDERES)
+        await _da(b)
+        await _bis(a, [BERT])
+        await _bis(b, [ANNA])
+        await _alles(b)
+        # Das Abo verliert das Thema des Raums (Seite gewechselt, Recht entzogen)
+        await b.send_json_to({"type": "abonnieren", "themen": [ANDERES]})
+        ergebnis = {"verlust": await _alles(b)}
+        # Ohne bisherigen Raum keine Liste
+        await b.send_json_to({"type": "abonnieren", "themen": [ANDERES]})
+        ergebnis["ohne_raum"] = await _alles(b)
+        await a.disconnect()
+        await b.disconnect()
+        return ergebnis
+
+    ergebnis = asyncio.run(lauf())
+
+    abo = {"type": "abonniert", "themen": [ANDERES], "abgelehnt": []}
+    assert ergebnis["verlust"] == [LEER, abo]
+    assert ergebnis["ohne_raum"] == [abo]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_hallo_erneuert_keine_abgelaufene_anwesenheit(
+    monkeypatch: pytest.MonkeyPatch, kreise: dict[Any, Any], uhr: list[float]
+) -> None:
+    anna, bert, carl = _person("Anna"), _person("Bert"), _person("Carl")
+    kreise.update({anna.pk: "org-1", bert.pk: "org-1", carl.pk: "org-1"})
+    monkeypatch.setattr(consumer_modul, "NEU_PRUEFEN", 10.0**9)  # nur die Frist, keine neue Rechteprüfung
+
+    async def lauf() -> dict[str, Any]:
+        a = await _verbinden(anna)
+        await _da(a)
+        await _anwesend(a)
+        # Annas Seite hängt: Nach der Frist ohne Lebenszeichen antwortet ihre Verbindung dem Neuen nicht
+        uhr[0] += consumer_modul.DA_FRIST + 1
+        b = await _verbinden(bert)
+        await _da(b)
+        ergebnis: dict[str, Any] = {"bert_allein": await _anwesend(b), "bert_still": await b.receive_nothing(0.3)}
+        # Beide melden sich; 30 Sekunden später kommt Carl: Die Antworten gelten nur noch 40 Sekunden
+        await _da(a)
+        await _bis(b, [ANNA])
+        uhr[0] += 30
+        c = await _verbinden(carl)
+        await _da(c)
+        ergebnis["carl"] = await _bis(c, [ANNA, BERT])
+        uhr[0] += consumer_modul.DA_FRIST - 30 + 1
+        await _da(c)
+        ergebnis["carl_danach"] = await _bis(c, [])
+        for k in (a, b, c):
+            await k.disconnect()
+        return ergebnis
+
+    ergebnis = asyncio.run(lauf())
+
+    assert ergebnis["bert_allein"] == []
+    assert ergebnis["bert_still"], "keine Antwort der hängenden Seite"
+    assert ergebnis["carl"] == [ANNA, BERT]
+    assert ergebnis["carl_danach"] == [], "die Antworten erneuern die Frist nicht"

@@ -192,11 +192,15 @@ seine eigene aus der Live-Kollaboration.
   unter der Grenze von 30 Nachrichten je Minute. Formulare gehen nur als Prüfsumme hinaus: SHA-256 aus Thema und Schlüssel des Formulars
   (`data-echtzeit-formular`, sonst `id`, `hx-post`/`hx-put`/`hx-patch` oder `action`), 16 Zeichen.
 - **Server:** Der Consumer prüft, ob das Thema abonniert ist (dieselben Rechte wie für Hinweise, nach 60 Sekunden neu,
-  auch wenn sich nur andere melden: Wer nichts mehr sehen darf, verlässt den Raum und antwortet niemandem), und bestimmt mit `themen.anwesenheitsgruppe` den Kreis. Die Verbindungen eines Kreises tauschen Anzeigename und
-  Prüfsummen über eine Gruppe der Kanalschicht aus: Wer kommt, ruft „hallo“, die anderen antworten ihm direkt; wer
+  auch wenn sich nur andere melden oder abmelden: Wer nichts mehr sehen darf, verlässt den Raum und antwortet niemandem),
+  und bestimmt mit `themen.anwesenheitsgruppe` den Kreis. Den Kreis prüft er nach 60 Sekunden eigens neu; ein neues Abo
+  der Seite ersetzt diese Prüfung nicht. Die Verbindungen eines Kreises tauschen Anzeigename und
+  Prüfsummen über eine Gruppe der Kanalschicht aus: Wer kommt, ruft „hallo“, die anderen antworten ihm direkt (nur,
+  wer in den letzten 70 Sekunden ein eigenes Lebenszeichen geschickt hat, und nur für den Rest dieser Frist); wer
   geht oder die Verbindung schließt, meldet sich ab; ohne Lebenszeichen gilt eine Verbindung nach 70 Sekunden als weg.
   Die Seite bekommt `{"type": "anwesend", "raum": ..., "personen": [{"name": ..., "bearbeitet": [...]}]}`, nur wenn
-  sich etwas ändert, ohne das eigene Konto (auch nicht aus einem zweiten Tab), höchstens 20 Personen.
+  sich etwas ändert, ohne das eigene Konto (auch nicht aus einem zweiten Tab), höchstens 20 Personen. Verliert die
+  Verbindung den Raum (Recht, Kreis, Abo, Wechsel), bekommt die Seite vorher eine leere Liste.
 - **Kreis:** In Work die Organisation des Objekts, wenn das Konto dort aktives Mitglied ohne Gaststatus ist; in
   Session der Mandant, wenn das Konto dort aktiv ist. Die Gruppe ist ein Hash aus Thema und Kreis. Gäste und
   Mitglieder anderer Organisationen (Einladung zu einem Termin, geteilte Inhalte) haben keinen Kreis: Sie erscheinen
@@ -205,12 +209,15 @@ seine eigene aus der Live-Kollaboration.
   kein Inhalt, kein Formularname. Nichts wird gespeichert, weder in der Datenbank noch im Cache: Der Stand liegt in den
   offenen Verbindungen und verschwindet mit ihnen.
 - **Ausfall:** Scheitert die Kanalschicht für die Anwesenheit, bleibt die Zeile leer; Hinweise und Seite arbeiten wie
-  zuvor. Ohne Verbindung bleibt die Zeile verborgen.
+  zuvor. Scheitert sie beim (erneuten) Eintragen der Abos, bleibt die Verbindung offen: Die Abos folgen den Rechten,
+  `abonniert` nennt nur eingetragene Themen, die Prüfung gilt als unvollständig und wiederholt sich mit der nächsten
+  Nachricht der Seite; bis dahin keine Anwesenheit. Ohne Verbindung bleibt die Zeile verborgen.
 - **Neue Art:** in `register()` `echtzeit.anwesenheit(ART, kreis)` mit einer Funktion `kreis(konto, kennung)`, die
   den Kreis oder `None` liefert, und die Zeile per `include` in den Kopf der Seite. Am Handy blendet die
   Fraktionssitzung die Zeile mit den übrigen Angaben unter dem Titel aus.
 - **Tests:** `apps/common/tests/test_echtzeit_anwesenheit.py` (Kreis, Consumer: sehen sich, eigenes Konto, Gast und
-  andere Organisation, nur abonniert, Abmelden, Frist, Ausfall der Kanalschicht),
+  andere Organisation, nur abonniert, Abmelden, Frist, Ausfall der Kanalschicht, Kreisprüfung trotz neuer Abos, Rechte
+  beim Gehen anderer, leere Liste beim Raumverlust, keine erneuerte Frist über „hallo“),
   `apps/session/tests/test_echtzeit_anwesenheit.py`, die Kreise und Seiten in
   `apps/work/faction/tests/test_echtzeit_sitzung.py` und `apps/work/tests/test_echtzeit_alltag.py`, die Seite in
   `frontend/js/test/echtzeit.test.mjs`.
