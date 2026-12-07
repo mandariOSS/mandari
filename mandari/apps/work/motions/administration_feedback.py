@@ -123,7 +123,12 @@ def anzeigestand(motion: Motion) -> Anzeigestand:
         return Anzeigestand(feedback_from_dict(stand.feedback), sitzungsdienst_aus=True, stand_vom=stand.erhalten_am)
     # Nur Anträge, die die Organisation des Dokuments eingereicht hat (prüft Session, Issue #1590)
     data = verwaltung_lokal.rueckmeldestand(motion.session_application_id, motion.organization_id)
-    return Anzeigestand(feedback_from_dict(data) if data is not None else None)
+    if data is None:
+        # Session gibt den Antrag nicht (mehr) für diese Organisation heraus: Dann darf ihn auch ein später
+        # ausgeschalteter Sitzungsdienst nicht als letzten Stand zeigen
+        _stand_verwerfen(motion, motion.session_application_id)
+        return Anzeigestand()
+    return Anzeigestand(feedback_from_dict(data))
 
 
 def letzter_stand(motion: Motion) -> LetzterRueckmeldestand | None:
@@ -176,25 +181,34 @@ def stand_nachtragen(motion: Motion) -> bool:
     application_id = motion.session_application_id
     if application_id is None or not verwaltung_lokal.sitzungsdienst_an():
         return False
-    data = verwaltung_lokal.rueckmeldestand(application_id, motion.organization_id, protokollieren=True)
-    if data is None:
-        _stand_verwerfen(motion)
-        return False
     with transaction.atomic():
         locked = Motion.objects.select_for_update().get(pk=motion.pk)
         if locked.session_application_id != application_id:
             return False  # inzwischen anders verknüpft: nichts festhalten
+        # Unter der Sperre abgefragt: Ein gleichzeitiger Abgleich überschreibt keinen neueren Stand mit einem älteren
+        data = verwaltung_lokal.rueckmeldestand(application_id, motion.organization_id, protokollieren=True)
+        if data is None:
+            _stand_verwerfen(locked, application_id)
+            return False
         _stand_festhalten(motion, application_id, data)
     return True
 
 
-def _stand_verwerfen(motion: Motion) -> None:
+def _stand_verwerfen(motion: Motion, application_id: Any) -> None:
     """
-    Festgehaltenen Stand verwerfen, wenn Session den Antrag bei eingeschaltetem Sitzungsdienst nicht (mehr) für die
-    Organisation des Dokuments herausgibt (Issue #1590): Er soll auch später nicht als letzter Stand erscheinen.
+    Festgehaltenen Stand verwerfen, wenn Session den Antrag ``application_id`` bei eingeschaltetem Sitzungsdienst nicht
+    (mehr) für die Organisation des Dokuments herausgibt (Issue #1590): Er soll auch später nicht als letzter Stand
+    erscheinen. Nur der Stand dieses Antrags; ist das Dokument inzwischen mit einem anderen verknüpft, bleibt dessen
+    Stand. Gelöscht wird unter der Sperre des Dokuments wie beim Festhalten.
     """
-    if verwaltung_lokal.sitzungsdienst_an():
-        LetzterRueckmeldestand.objects.filter(motion_id=motion.pk).delete()
+    if not verwaltung_lokal.sitzungsdienst_an():
+        return
+    staende = LetzterRueckmeldestand.objects.filter(motion_id=motion.pk, application_id=application_id)
+    if not staende.exists():
+        return  # der häufige Fall in der Anzeige: nichts festgehalten, nichts zu sperren
+    with transaction.atomic():
+        list(Motion.objects.select_for_update().filter(pk=motion.pk).values_list("pk", flat=True))
+        staende.delete()
 
 
 def stand_nachtragen_nach_commit(motion_id: Any) -> None:
@@ -508,17 +522,21 @@ def sync_application(application_id: Any) -> list[Event]:
     )
     if motion is None:
         return []
-    # Den Stand baut Session als Eigentümer; einen Antrag einer anderen Organisation gibt sie nicht heraus (protokolliert)
-    data = verwaltung_lokal.rueckmeldestand(application_id, motion.organization_id, protokollieren=True)
-    if data is None:
-        _stand_verwerfen(motion)
-        return []
-    feedback = feedback_from_dict(data)
     with transaction.atomic():
         locked = Motion.objects.select_for_update().get(pk=motion.pk)
+        if locked.session_application_id != motion.session_application_id:
+            return []  # inzwischen anders verknüpft: Der nächste Hinweis gilt dem neuen Antrag
+        # Den Stand baut Session als Eigentümer; einen Antrag einer anderen Organisation gibt sie nicht heraus
+        # (protokolliert). Abgefragt unter der Sperre des Dokuments (Issue #1590): Überlappen sich zwei Abgleiche,
+        # überschreibt der ältere Stand nicht den neueren, weder im Status noch im festgehaltenen Stand.
+        data = verwaltung_lokal.rueckmeldestand(application_id, motion.organization_id, protokollieren=True)
+        if data is None:
+            _stand_verwerfen(locked, locked.session_application_id)
+            return []
+        feedback = feedback_from_dict(data)
         _apply_status(locked, feedback)
         # Zuletzt bekannter Stand für einen später ausgeschalteten Sitzungsdienst (Issue #1590)
-        _stand_festhalten(motion, motion.session_application_id, data)
+        _stand_festhalten(motion, locked.session_application_id, data)
         # Erste Rückmeldung für ein Dokument, das vor Issue #316 eingereicht wurde: Stand übernehmen,
         # ohne alles Bisherige noch einmal zu melden.
         silent = not MotionAdministrationEvent.objects.filter(motion=locked).exists()

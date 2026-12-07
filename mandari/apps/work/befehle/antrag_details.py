@@ -22,6 +22,7 @@ from django.utils import timezone
 from hub.commands import CommandError, HandlerResult
 from hub.commands.fachfunktion import LEERE_ANGABE
 
+from .. import echtzeit
 from ..e2e import dienste as e2e_dienste
 from ..e2e import models as e2e_models
 from ..motions import ereignisse, references, vorschlaege
@@ -183,8 +184,11 @@ def verschieben(kontext: Kontext) -> HandlerResult:
     )
     if grund:
         raise CommandError.of(403, "keine-berechtigung", grund)
+    bisher = motion.folder_id
     motion.folder = ziel
     motion.save(update_fields=["folder", "updated_at"])
+    # Echtzeit (#1821): Wer das Dokument nur über den bisherigen Ordner sah, erfährt es ebenfalls
+    echtzeit.ordner_verlassen(motion.organization_id, [bisher])
     kontext.protokoll("update", motion, beschreibung=DOKUMENT, ordner=str(ziel.pk) if ziel else "")
     return kontext.quittung(motion)
 

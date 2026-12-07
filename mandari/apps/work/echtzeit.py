@@ -34,6 +34,16 @@ Themen
     Terminumfragen ohne Antwort (Aufgaben und eigene Dokumente kommen über ``ich.aufgaben`` und ``ich.dokumente``).
     ``mitglieder.<organisation>``: Verwaltung der Mitglieder (Liste mit offenen Einladungen und Registrierungen, Gäste,
     Seite eines Mitglieds, Rollen), für Mitglieder mit ``members.view`` oder ``organization.manage_roles``.
+    ``vorbereitung.<organisation>``: Vorbereitungsstand der Sitzungen aus dem Ratsinformationssystem auf der Startseite
+    (Positionen der Organisation), für Mitglieder mit ``dashboard.view``.
+    ``ris_sitzungen.<kommune>``: Sitzungen und Tagesordnungen einer Kommune aus dem Ratsinformationssystem (Startseite:
+    nächste Sitzungen, „Neu in Ihren Gremien“), für Mitglieder mit ``dashboard.view`` einer Organisation, die mit der
+    Kommune verknüpft ist. Gemeldet von der Zustellung ``work.echtzeit`` aus öffentlichen Ereignissen der
+    Datendrehscheibe (``ris_hinweise``), ohne Abfrage des RIS-Bestands.
+    ``geteilt.<organisation>``: „Mit uns geteilt“ (Freigaben anderer Organisationen, Koalitionen, „Von uns geteilt“) und
+    der Eintrag dazu in der Dokumentenliste, für Mitglieder mit ``motions.view``. ``geteilt_partei.<partei>``: Freigaben an
+    die ganze Partei, für Mitglieder mit ``motions.view`` einer Organisation, deren bestätigte Partei sie erreicht.
+    ``ich.geteilt``: persönliche Freigaben anderer Organisationen an die Person.
 
 Quellen
     Speichern und Löschen von Sitzung, Teilnahme, TOP, Beschluss und Protokolleintrag melden die Sitzung, die Sitzung
@@ -70,16 +80,27 @@ Quellen
     Für die Dokumentenliste meldet jedes Speichern eines Dokuments außer dem Tippen (Text und Stand der
     Live-Zusammenarbeit, ``TIPPFELDER``), dazu Themen, Mitarbeit, Checkliste, Freigabeanfragen, persönliche Freigaben,
     Ordner und deren Freigaben an Gäste. Ein Ordner, der gelöscht wird, hängt seine Dokumente per ``QuerySet.update``
-    um; das meldet der Ordner selbst.
+    um; das meldet der Ordner selbst. Wer viele Dokumente auf einmal ändert (Verschieben), sammelt mit
+    ``dokumente_gesammelt``: Die Hinweise entstehen dann am Ende mit wenigen Abfragen für alle.
+
+    Positionen zu Tagesordnungspunkten melden den Vorbereitungsstand ihrer Organisation. Freigaben an andere
+    Organisationen melden „Mit uns geteilt“ der Empfängerinnen (Organisation, Mitglieder einer Koalition, Partei oder die
+    Person) und der Eigentümerin; ebenso Dokumente und Ordner in einer solchen Freigabe, solange andere Organisationen sie
+    sehen (nicht privat, nicht in „Nichtöffentliche Vorgänge“), und Koalitionen mit ihren Mitgliedern.
 """
 
 from __future__ import annotations
 
+import logging
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any, Final
 
 from apps.common import echtzeit
+
+logger = logging.getLogger(__name__)
 
 FRAKTIONSSITZUNG: Final = "fraktionssitzung"
 FRAKTIONSSITZUNGEN: Final = "fraktionssitzungen"
@@ -94,6 +115,24 @@ DOKUMENT: Final = "dokument"
 DOKUMENTE: Final = "dokumente"
 MITGLIEDER: Final = "mitglieder"
 START: Final = "start"
+VORBEREITUNG: Final = "vorbereitung"
+RIS_SITZUNGEN: Final = "ris_sitzungen"
+GETEILT: Final = "geteilt"
+GETEILT_PARTEI: Final = "geteilt_partei"
+
+#: Ereignisse der Datendrehscheibe, die Sitzungen und Tagesordnungen aus dem Ratsinformationssystem ändern
+#: (Zustellung ``work.echtzeit``); ``ris.object.depublished`` nur für diese Objekttypen
+RIS_TYPEN: Final = (
+    "ris.meeting.scheduled",
+    "ris.meeting.changed",
+    "ris.agendaitem.changed",
+    "ris.consultation.changed",
+    "ris.object.depublished",
+)
+RIS_OBJEKTE: Final = frozenset({"Meeting", "AgendaItem", "Consultation"})
+#: Zustellung der Datendrehscheibe für ``ris_sitzungen`` und ihre Batchgröße (ein Hinweis je Kommune und Lauf)
+ABONNEMENT: Final = "work.echtzeit"
+ABONNEMENT_BATCH: Final = 500
 
 #: Felder, die der Dokument-Editor beim Tippen speichert (Text, Stand der Live-Zusammenarbeit): Ändert ein Speichern nur
 #: sie, meldet es der Dokumentenliste nichts. Sonst holten alle offenen Listen der Organisation alle paar Sekunden neu.
@@ -103,6 +142,8 @@ KONTO_OHNE_ANZEIGE: Final = ("last_login", "password", "settings", "personenschl
 
 #: Themen angemeldet (``register``, nur mit aktivem Work)? Sonst melden die Hilfen nichts.
 _angemeldet = False
+#: Gesammelte Dokumente (``dokumente_gesammelt``): Kennung → Dokument; ``None`` außerhalb
+_gesammelt: ContextVar[dict[Any, Any] | None] = ContextVar("echtzeit_dokumente_gesammelt", default=None)
 
 
 def fraktionssitzung(meeting_id: Any) -> str:
@@ -155,6 +196,53 @@ def mitglieder(organization_id: Any) -> str:
     return echtzeit.thema(MITGLIEDER, organization_id)
 
 
+def vorbereitung(organization_id: Any) -> str:
+    """Thema des Vorbereitungsstands der Sitzungen aus dem RIS einer Organisation (Startseite)."""
+    return echtzeit.thema(VORBEREITUNG, organization_id)
+
+
+def ris_sitzungen(body_id: Any) -> str:
+    """Thema der Sitzungen und Tagesordnungen einer Kommune aus dem Ratsinformationssystem."""
+    return echtzeit.thema(RIS_SITZUNGEN, body_id)
+
+
+def geteilt(organization_id: Any) -> str:
+    """Thema von „Mit uns geteilt“ einer Organisation."""
+    return echtzeit.thema(GETEILT, organization_id)
+
+
+def geteilt_partei(partei_id: Any) -> str:
+    """Thema der Freigaben an die ganze Partei."""
+    return echtzeit.thema(GETEILT_PARTEI, partei_id)
+
+
+def themen_der_kommunen(organization: Any) -> str:
+    """``ris_sitzungen.<kommune>`` aller Kommunen der Organisation, für ``data-echtzeit`` (höchstens zehn)."""
+    kennungen = sorted(str(pk) for pk in organization.get_all_bodies().values_list("pk", flat=True)[:10])
+    return " ".join(ris_sitzungen(pk) for pk in kennungen)
+
+
+def themen_mit_uns_geteilt(membership: Any) -> str:
+    """
+    Themen von „Mit uns geteilt“ für ``data-echtzeit``: die Organisation, ihre Parteien (Freigaben an die ganze Partei)
+    und die persönlichen Freigaben. Gäste lesen keine Freigaben anderer Organisationen und bekommen keine.
+    """
+    if membership is None or membership.is_guest:
+        return ""
+    themen = [geteilt(membership.organization_id), f"ich.{GETEILT}"]
+    themen += [geteilt_partei(partei) for partei in _parteien(membership.organization)]
+    return " ".join(themen)
+
+
+def _parteien(organization: Any) -> list[Any]:
+    """Kennungen der Parteien, deren Freigaben an die ganze Partei die Organisation erreichen (bestätigte Kette)."""
+    from apps.tenants.models import partei_kette, parteibaum
+
+    if not organization.partei_bestaetigt or not organization.party_group_id:
+        return []
+    return list(partei_kette(organization.party_group_id, parteibaum()))
+
+
 def mitglieder_melden(*organization_ids: Any) -> None:
     """Offene Seiten der Mitgliederverwaltung benachrichtigen (``None`` wird übersprungen)."""
     kennungen = {org for org in organization_ids if org is not None}
@@ -167,9 +255,12 @@ def _konto_melden(konto: Any) -> None:
     Name oder Adresse eines Kontos geändert: die Mitgliederverwaltung aller seiner Organisationen. Die Organisationen
     sucht erst der Commit heraus: Speichern eines Kontos bleibt eine Abfrage, und was zurückrollt, fragt nichts ab.
     """
-    from django.db import transaction
+    _konto_id_melden(konto.pk)
 
-    konto_id = konto.pk
+
+def _konto_id_melden(konto_id: Any) -> None:
+    """Wie ``_konto_melden`` für die Kennung eines Kontos (zweiter Faktor: Spalte der Mitgliederliste)."""
+    from django.db import transaction
 
     def nach_dem_commit() -> None:
         from apps.tenants.models import Membership
@@ -240,6 +331,24 @@ def _organisationen_mit(*rechte: str) -> Callable[[Any, list[uuid.UUID]], Iterab
         ]
 
     return pruefen
+
+
+def _ris_sitzungen_pruefen(konto: Any, kennungen: list[uuid.UUID]) -> Iterable[uuid.UUID]:
+    """Kommunen der Organisationen, in denen das Konto die Startseite sieht (``dashboard.view``)."""
+    erlaubt: set[uuid.UUID] = set()
+    for mitglied in _mitgliedschaften(konto).values():
+        if mitglied.has_permission("dashboard.view"):
+            erlaubt |= set(mitglied.organization.get_all_bodies().filter(pk__in=kennungen).values_list("pk", flat=True))
+    return erlaubt
+
+
+def _geteilt_partei_pruefen(konto: Any, kennungen: list[uuid.UUID]) -> Iterable[uuid.UUID]:
+    """Parteien, deren Freigaben an die ganze Partei eine Organisation des Kontos erreichen (mit ``motions.view``)."""
+    erlaubt: set[Any] = set()
+    for mitglied in _mitgliedschaften(konto).values():
+        if mitglied.has_permission("motions.view"):
+            erlaubt |= set(_parteien(mitglied.organization))
+    return [kennung for kennung in kennungen if kennung in erlaubt]
 
 
 def _support_pruefen(konto: Any, kennungen: list[uuid.UUID]) -> Iterable[uuid.UUID]:
@@ -416,20 +525,81 @@ def dokumentenliste_melden(motion: Any) -> None:
     Ordners). Entwürfe anderer sieht nicht jedes Mitglied; der Hinweis nennt kein Dokument, die Liste lädt mit den
     eigenen Rechten.
     """
+    sammlung = _gesammelt.get()
+    if sammlung is not None:
+        sammlung[motion.pk] = motion
+        return
+    _dokumentenlisten_melden([motion])
+
+
+@contextmanager
+def dokumente_gesammelt() -> Iterator[None]:
+    """
+    Viele Dokumente auf einmal ändern (Verschieben in der Mehrfachauswahl): Die Hinweise an die Dokumentenlisten
+    entstehen erst am Ende, gemeinsam für alle Dokumente (wenige Abfragen statt einiger je Dokument). Innerhalb der
+    Transaktion der Änderung aufrufen; gemeldet wird wie immer erst nach dem Commit.
+    """
+    if _gesammelt.get() is not None:
+        yield
+        return
+    sammlung: dict[Any, Any] = {}
+    token = _gesammelt.set(sammlung)
+    try:
+        yield
+    finally:
+        _gesammelt.reset(token)
+    if sammlung:
+        _ohne_risiko(_dokumentenlisten_melden, list(sammlung.values()))
+
+
+def _ohne_risiko(melder: Callable[..., None], *args: Any) -> None:
+    """
+    Hinweise bestimmen, ohne die Aktion zu gefährden (wie ``beobachten``): Ein Fehler kostet nur den Hinweis. Der
+    Sicherungspunkt hält einen Datenbankfehler aus der umgebenden Transaktion heraus.
+    """
+    from django.db import transaction
+
+    try:
+        with transaction.atomic():
+            melder(*args)
+    except Exception:  # noqa: BLE001 – die Aktion ist wichtiger als der Hinweis
+        logger.warning("Echtzeit: Hinweis zu %s nicht bestimmt", melder.__name__, exc_info=True)
+
+
+def _dokumentenlisten_melden(motions: list[Any]) -> None:
+    """Hinweise an die Dokumentenlisten für ``motions`` (``dokumentenliste_melden``), mit wenigen Abfragen für alle."""
     from .motions.models import FolderGuestShare, Motion, MotionShare
 
-    kette, nichtoeffentlich = _ordnerkette(motion.folder_id) if motion.folder_id else ([], False)
-    if motion.visibility == "organization" or motion.author_id is None or nichtoeffentlich:
-        echtzeit.melden(dokumente(motion.organization_id))
-    beteiligte = {motion.author_id, motion.responsible_id}
+    ketten = {ordner: _ordnerkette(ordner) for ordner in {motion.folder_id for motion in motions if motion.folder_id}}
+    kennungen = [motion.pk for motion in motions]
+    organisationen: set[Any] = set()
+    beteiligte: set[Any] = set()
+    gast_ordner: set[Any] = set()
+    sichtbar_fuer_andere: list[tuple[Any, list[Any]]] = []
+    for motion in motions:
+        kette, nichtoeffentlich = ketten.get(motion.folder_id, ([], False))
+        if motion.visibility == "organization" or motion.author_id is None or nichtoeffentlich:
+            organisationen.add(motion.organization_id)
+        beteiligte |= {motion.author_id, motion.responsible_id}
+        if kette and motion.visibility != "private":
+            gast_ordner |= set(kette)
+        if motion.visibility != "private" and not nichtoeffentlich:
+            sichtbar_fuer_andere.append((motion.pk, kette))
+    if organisationen:
+        echtzeit.melden(*(dokumente(org) for org in sorted(organisationen, key=str)))
     beteiligte |= set(
-        Motion.contributors.through.objects.filter(motion_id=motion.pk).values_list("membership_id", flat=True)
+        Motion.contributors.through.objects.filter(motion_id__in=kennungen).values_list("membership_id", flat=True)
     )
     konten = set(_konten(beteiligte))
-    konten |= set(MotionShare.objects.filter(motion_id=motion.pk, scope="user").values_list("user_id", flat=True))
-    if kette and motion.visibility != "private":
-        konten |= set(FolderGuestShare.objects.filter(folder_id__in=kette).values_list("user_id", flat=True))
+    konten |= set(MotionShare.objects.filter(motion_id__in=kennungen, scope="user").values_list("user_id", flat=True))
+    if gast_ordner:
+        konten |= set(FolderGuestShare.objects.filter(folder_id__in=gast_ordner).values_list("user_id", flat=True))
     echtzeit.melden_ich({konto for konto in konten if konto}, DOKUMENTE)
+    # „Mit uns geteilt“ anderer Organisationen: nur, was sie sehen (nicht privat, nicht nichtöffentlich)
+    if sichtbar_fuer_andere:
+        geteilt_der_inhalte(
+            [pk for pk, _ in sichtbar_fuer_andere], {ordner for _, kette in sichtbar_fuer_andere for ordner in kette}
+        )
 
 
 def _dokumentenliste_der(motion_id: Any) -> None:
@@ -449,6 +619,155 @@ def _dokumentfreigabe_melden(freigabe: Any) -> None:
     # Wem die Freigabe entzogen wurde, ist danach nicht mehr beteiligt: eigens melden
     if freigabe.user_id:
         echtzeit.melden_ich([freigabe.user_id], DOKUMENTE)
+
+
+def ordner_verlassen(organization_id: Any, folder_ids: Iterable[Any]) -> None:
+    """
+    Dokumente aus diesen Ordnern verschoben: Wer sie nur über den bisherigen Ordner sah, erfährt es (Gäste mit Freigabe
+    des Ordners oder eines Vorfahren, „Mit uns geteilt“ anderer Organisationen, aus „Nichtöffentliche Vorgänge“ alle
+    Vereidigten über die Liste der Organisation). Das Speichern meldet nur den neuen Ordner. Ein Fehler kostet nur den
+    Hinweis, nie das Verschieben.
+    """
+    if _angemeldet:
+        _ohne_risiko(_ordner_verlassen_melden, organization_id, list(folder_ids))
+
+
+def _ordner_verlassen_melden(organization_id: Any, folder_ids: list[Any]) -> None:
+    from .motions.models import FolderGuestShare
+
+    kette: set[Any] = set()
+    nichtoeffentlich = False
+    for ordner in {kennung for kennung in folder_ids if kennung}:
+        teil, noe = _ordnerkette(ordner)
+        # Aus „Nichtöffentliche Vorgänge“ nur die Liste der Organisation, die übrigen Ordner wie sonst (gemischte Auswahl)
+        if noe:
+            nichtoeffentlich = True
+        else:
+            kette |= set(teil)
+    if nichtoeffentlich:
+        echtzeit.melden(dokumente(organization_id))
+    if not kette:
+        return
+    echtzeit.melden_ich(
+        {k for k in FolderGuestShare.objects.filter(folder_id__in=kette).values_list("user_id", flat=True) if k},
+        DOKUMENTE,
+    )
+    geteilt_der_inhalte([], kette)
+
+
+# ---- „Mit uns geteilt“ ----------------------------------------------------------------------------------------------
+
+
+def geteilt_melden(freigaben: Iterable[Any]) -> None:
+    """
+    Freigaben an andere Organisationen geändert (oder etwas darin): „Mit uns geteilt“ der Empfängerinnen (Organisation,
+    aktive Mitglieder einer Koalition, die ganze Partei) bzw. der Person bei einer persönlichen Freigabe, und „Von uns
+    geteilt“ der Eigentümerin. Eine persönliche Freigabe sieht in der empfangenden Organisation nur die Person.
+    """
+    from .motions.models import KoalitionMitglied
+
+    themen: set[str] = set()
+    personen: set[Any] = set()
+    koalitionen: set[Any] = set()
+    for freigabe in freigaben:
+        themen.add(geteilt(freigabe.organization_id))
+        if freigabe.person_id:
+            personen.add(freigabe.person_id)
+        elif freigabe.partei_id:
+            themen.add(geteilt_partei(freigabe.partei_id))
+        elif freigabe.koalition_id:
+            koalitionen.add(freigabe.koalition_id)
+        elif freigabe.recipient_id:
+            themen.add(geteilt(freigabe.recipient_id))
+    if koalitionen:
+        themen |= {
+            geteilt(org)
+            for org in KoalitionMitglied.objects.filter(
+                koalition_id__in=koalitionen, status=KoalitionMitglied.AKTIV
+            ).values_list("organization_id", flat=True)
+        }
+    if themen:
+        echtzeit.melden(*sorted(themen))
+    if personen:
+        echtzeit.melden_ich(_konten(personen), GETEILT)
+
+
+def geteilt_der_inhalte(motion_ids: Iterable[Any], folder_ids: Iterable[Any]) -> None:
+    """Dokumente bzw. Ordner geändert: „Mit uns geteilt“ aller Freigaben, die sie erreichen (eine Abfrage)."""
+    from django.db.models import Q
+
+    from .motions.models import OrganizationShare
+
+    dokumente_ = list(motion_ids)
+    ordner = list(folder_ids)
+    if not dokumente_ and not ordner:
+        return
+    geteilt_melden(
+        OrganizationShare.objects.filter(Q(motion_id__in=dokumente_) | Q(folder_id__in=ordner)).only(
+            "organization_id", "person_id", "partei_id", "koalition_id", "recipient_id"
+        )
+    )
+
+
+def _ordner_geteilt_melden(ordner: Any) -> None:
+    """Ordner geändert (Name, verschoben, gelöscht): „Mit uns geteilt“ der Freigaben an ihn und seine Vorfahren."""
+    kette, nichtoeffentlich = _ordnerkette(ordner.pk)
+    if not kette:
+        # Gelöscht: Die Zeile ist schon weg, die Vorfahren kennt das Objekt noch
+        oben, nichtoeffentlich = _ordnerkette(ordner.parent_id) if ordner.parent_id else ([], False)
+        kette = [ordner.pk, *oben]
+        nichtoeffentlich = nichtoeffentlich or bool(getattr(ordner, "sworn_in_only", False))
+    if not nichtoeffentlich:
+        geteilt_der_inhalte([], kette)
+
+
+def _koalition_melden(koalition_id: Any) -> None:
+    """Koalition oder Mitgliedschaft darin geändert: „Mit uns geteilt“ und Koalitionen aller ihrer Organisationen."""
+    from .motions.models import KoalitionMitglied
+
+    orgs = set(KoalitionMitglied.objects.filter(koalition_id=koalition_id).values_list("organization_id", flat=True))
+    if orgs:
+        echtzeit.melden(*(geteilt(org) for org in sorted(orgs, key=str)))
+
+
+def _sicht_melden(motion: Any) -> None:
+    """
+    Sichtbarkeit eines Dokuments gewechselt: die Liste der Organisation (organisationsweit ↔ privat oder geteilt) und
+    „Mit uns geteilt“ anderer Organisationen, auch wenn es jetzt privat ist (dann verschwindet es dort).
+    """
+    echtzeit.melden(dokumente(motion.organization_id))
+    kette, nichtoeffentlich = _ordnerkette(motion.folder_id) if motion.folder_id else ([], False)
+    if not nichtoeffentlich:
+        geteilt_der_inhalte([motion.pk], kette)
+
+
+def _koalitionsmitglied_melden(mitglied: Any) -> None:
+    # Die Organisation selbst auch nach dem Austritt (sie gehört der Koalition dann nicht mehr an)
+    echtzeit.melden(geteilt(mitglied.organization_id))
+    _koalition_melden(mitglied.koalition_id)
+
+
+# ---- Startseite: Sitzungen aus dem Ratsinformationssystem ----------------------------------------------------------
+
+
+def ris_hinweise(ereignisse: list[Any], delivery: Any = None) -> None:
+    """
+    Zustellung ``work.echtzeit``: Ereignisse zu Sitzungen, Tagesordnungspunkten und Beratungen aus dem
+    Ratsinformationssystem melden ``ris_sitzungen.<kommune>``. Nur öffentliche Ereignisse mit Kommune; keine Abfrage,
+    die Kommune steht am Ereignis. Mehrere Ereignisse einer Kommune ergeben einen Hinweis (``echtzeit.gebuendelt`` je
+    Lauf der Zustellung).
+    """
+    if not _angemeldet:
+        return
+    kommunen: set[Any] = set()
+    for ereignis in ereignisse:
+        if ereignis.visibility != "oeffentlich" or not ereignis.body_id:
+            continue
+        if ereignis.type == "ris.object.depublished" and ereignis.aggregate_type not in RIS_OBJEKTE:
+            continue
+        kommunen.add(ereignis.body_id)
+    if kommunen:
+        echtzeit.melden(*(ris_sitzungen(body) for body in sorted(kommunen, key=str)))
 
 
 def start_melden(membership_ids: Iterable[Any]) -> None:
@@ -489,6 +808,7 @@ def register() -> None:
     global _angemeldet
     from django.contrib.auth import get_user_model
 
+    from apps.accounts.models import TwoFactorDevice
     from apps.tenants.models import Membership, Role, UserInvitation
 
     from .faction.models import (
@@ -498,14 +818,18 @@ def register() -> None:
         FactionMeeting,
         FactionProtocolEntry,
     )
+    from .meetings.models import AgendaItemPosition
     from .motions.models import (
         DocumentFolder,
         FolderGuestShare,
+        Koalition,
+        KoalitionMitglied,
         Motion,
         MotionApproval,
         MotionChecklistItem,
         MotionComment,
         MotionShare,
+        OrganizationShare,
     )
     from .organization.models import DataExport
     from .support.models import SupportTicket, SupportTicketAttachment, SupportTicketMessage
@@ -531,11 +855,16 @@ def register() -> None:
     echtzeit.registrieren(DOKUMENT, _dokument_pruefen)
     echtzeit.registrieren(DOKUMENTE, _organisationen_mit("motions.view"))
     echtzeit.registrieren(MITGLIEDER, _organisationen_mit("members.view", "organization.manage_roles"))
+    echtzeit.registrieren(VORBEREITUNG, _organisationen_mit("dashboard.view"))
+    echtzeit.registrieren(RIS_SITZUNGEN, _ris_sitzungen_pruefen)
+    echtzeit.registrieren(GETEILT, _organisationen_mit("motions.view"))
+    echtzeit.registrieren(GETEILT_PARTEI, _geteilt_partei_pruefen)
     echtzeit.ich_bereich(BENACHRICHTIGUNGEN)
     echtzeit.ich_bereich(DATENEXPORT)
     echtzeit.ich_bereich(AUFGABEN)
     echtzeit.ich_bereich(DOKUMENTE)
     echtzeit.ich_bereich(START)
+    echtzeit.ich_bereich(GETEILT)
 
     echtzeit.quelle(
         FactionMeeting, lambda sitzung: [*_sitzung(sitzung.pk), fraktionssitzungen(sitzung.organization_id)]
@@ -583,10 +912,9 @@ def register() -> None:
 
     # Dokumentenliste: jedes Speichern außer dem Tippen im Editor
     echtzeit.beobachten(Motion, dokumentenliste_melden, ignorieren=TIPPFELDER, kennung="liste")
-    # Wird ein organisationsweites Dokument privat oder geteilt, erfahren es die Listen der übrigen Mitglieder nur hier
-    echtzeit.beobachten(
-        Motion, lambda motion: echtzeit.melden(dokumente(motion.organization_id)), nur=["visibility"], kennung="sicht"
-    )
+    # Wird ein organisationsweites Dokument privat oder geteilt, erfahren es die Listen der übrigen Mitglieder und
+    # anderer Organisationen nur hier
+    echtzeit.beobachten(Motion, _sicht_melden, nur=["visibility"], kennung="sicht")
     echtzeit.verknuepfung(Motion, "topics", dokumentenliste_melden)
     # Wer aus der Mitarbeit gelöst wird, sieht ein privates Dokument danach nicht mehr: eigens melden
     echtzeit.verknuepfung(
@@ -599,6 +927,7 @@ def register() -> None:
         echtzeit.beobachten(dokumentteil, lambda teil: _dokumentenliste_der(teil.motion_id), kennung="liste")
     echtzeit.beobachten(MotionShare, _dokumentfreigabe_melden)
     echtzeit.quelle(DocumentFolder, lambda ordner: [dokumente(ordner.organization_id)])
+    echtzeit.beobachten(DocumentFolder, _ordner_geteilt_melden, kennung="geteilt")
     echtzeit.beobachten(FolderGuestShare, lambda freigabe: echtzeit.melden_ich([freigabe.user_id], DOKUMENTE))
 
     # „Für Sie“ auf der Startseite: Freigabeanfragen, Einladungen zu Terminen, Terminumfragen
@@ -618,7 +947,25 @@ def register() -> None:
         Role, "permissions", lambda rolle: mitglieder_melden(rolle.organization_id), kennung="mitglieder"
     )
     echtzeit.beobachten(get_user_model(), _konto_melden, ignorieren=KONTO_OHNE_ANZEIGE, kennung="mitglieder")
+    # Spalte „Zweiter Faktor“: Einrichten, Bestätigen, Abschalten (nicht jede Anmeldung, nicht neue Backup-Codes)
+    echtzeit.beobachten(
+        TwoFactorDevice,
+        lambda geraet: _konto_id_melden(geraet.user_id),
+        ignorieren=("last_used_at", "backup_codes_encrypted"),
+        kennung="mitglieder",
+    )
     echtzeit.beobachten(FolderGuestShare, _ordnerfreigabe_der_gaeste, kennung="mitglieder")
     echtzeit.beobachten(MotionShare, _dokumentfreigabe_der_gaeste, kennung="mitglieder")
+
+    # Startseite: Vorbereitungsstand der Sitzungen aus dem RIS (die Sitzungen selbst meldet ``ris_hinweise``)
+    echtzeit.quelle(
+        AgendaItemPosition,
+        lambda position: [vorbereitung(position.organization_id)] if position.organization_id else [],
+    )
+
+    # „Mit uns geteilt“: Freigaben an andere Organisationen und Koalitionen
+    echtzeit.beobachten(OrganizationShare, lambda freigabe: geteilt_melden([freigabe]))
+    echtzeit.beobachten(Koalition, lambda koalition: _koalition_melden(koalition.pk))
+    echtzeit.beobachten(KoalitionMitglied, _koalitionsmitglied_melden)
 
     _angemeldet = True

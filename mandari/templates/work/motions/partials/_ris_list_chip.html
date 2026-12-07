@@ -3,6 +3,6 @@
 <span class="inline-flex items-center gap-0.5 px-1 py-0.5 rounded-sm text-[10px] shrink-0 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300"
       title="{% firstof motion.session_application.tenant.reference_label motion.remote_submission.feedback.paper.reference_label %} bei {% firstof motion.session_application.tenant.name motion.remote_submission.tenant_name %}{% if motion.administration_reference_stand_vom %} – Sitzungsdienst ausgeschaltet, Stand vom {{ motion.administration_reference_stand_vom|date:"d.m.Y" }}{% endif %}" data-testid="liste-drucksachennummer">
     <i data-lucide="landmark" class="w-2.5 h-2.5"></i>
-    {{ motion.administration_reference }}
+    {{ motion.administration_reference }}{% if motion.administration_reference_stand_vom %}<span class="sr-only">, Sitzungsdienst ausgeschaltet, Stand vom {{ motion.administration_reference_stand_vom|date:"d.m.Y" }}</span>{% endif %}
 </span>
 {% endif %}

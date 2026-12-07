@@ -41,6 +41,7 @@ DOPPELZUSTELLUNG = {
     ),
     "suchindex": "insight_search/tests/test_suchindex_abonnement.py::test_wiederholung_und_veralteter_stand_schaden_nicht",
     "work.suche": "apps/work/tests/test_suche_eigene_inhalte.py::test_doppelte_zustellung_schreibt_einen_eintrag",
+    "work.echtzeit": "apps/work/tests/test_echtzeit_luecken.py::test_doppelte_zustellung_meldet_dieselben_kommunen",
 }
 #: Schalter, unter denen sich Abonnements registrieren (alle eingeschaltet, damit keines fehlt)
 SCHALTER = {

@@ -35,7 +35,9 @@
 # Job "Test" (Issue #935, #1113): sechs parallele Teile nach gemessenen Laufzeiten, jede
 # Testdatenbank als Kopie einer einmal migrierten Vorlage, Migrationstests in einem
 # eigenen Job (vier Teile); "Test-Ergebnis" führt die Coverage zusammen, prüft die Grenze
-# und dass jeder Test und jede Testdatei genau einmal lief.
+# und dass jeder Test und jede Testdatei genau einmal lief. Alte Migrationstests (sie prüfen
+# nur Migrationen des letzten Releases) laufen im Pull Request und in der Merge-Queue gegen
+# dev nicht mehr, nur im Nachtlauf und im Pull Request gegen main (Issue #1113).
 #
 # Kein workflow-weiter paths-Filter für Pull Requests: "CI-Ergebnis" muss in
 # jedem Pull Request berichten, damit es später Pflicht-Check werden kann.
@@ -125,6 +127,10 @@ jobs:
       sso: ${{ steps.ergebnis.outputs.sso }}
       testdauern: ${{ steps.testdauern.outputs.kennung }}
       vorlage: ${{ steps.vorlage.outputs.vorlage }}
+      # Job "Migrationstests" (Issue #1113): alle oder nur die neuen, und in wie vielen Teilen
+      migrationstests_modus: ${{ steps.migrationsauswahl.outputs.modus }}
+      migrationsteile: ${{ steps.migrationsauswahl.outputs.teile }}
+      migrationsteile_anzahl: ${{ steps.migrationsauswahl.outputs.teile_anzahl }}
     steps:
       # Pull Request und Merge-Queue: Die Queue vergleicht per git mit ihrem Basisstand (merge_group.base_sha),
       # der Schritt "Geänderte Migrationstests" liest die geänderten Testdateien. In jedem Lauf: Der Schritt
@@ -209,13 +215,14 @@ jobs:
               - '!**/Dockerfile'
               - '!.dockerignore'
               - '!mandari/docker-entrypoint.sh'
-            # Job "Migrationstests" (Issue #935): Migrationen sowie Erkennung, Auswahl und Datenbankvorlage der
-            # Migrationstests (Holen, Prüfen und Einspielen, Issue #1113). Geänderte Testdateien mit
-            # Migrationstests erkennt der Schritt danach am Inhalt.
+            # Job "Migrationstests" (Issue #935): Migrationen sowie Erkennung, Auswahl (alt oder neu) und
+            # Datenbankvorlage der Migrationstests (Holen, Prüfen und Einspielen, Issue #1113). Geänderte Testdateien
+            # mit Migrationstests erkennt der Schritt danach am Inhalt.
             migrationen:
               - 'mandari/**/migrations/**'
               - 'mandari/conftest.py'
               - 'mandari/apps/common/tests/testlauf.py'
+              - 'scripts/ci_migrationsauswahl.py'
               - 'scripts/testdb_vorlage.py'
               - 'scripts/ci_vorlage_holen.py'
               - 'scripts/_smoke_db.py'
@@ -534,6 +541,36 @@ jobs:
           echo "compose_installation=$installation" >> "$GITHUB_OUTPUT"
           echo "| compose_installation | $installation |" >> "$GITHUB_STEP_SUMMARY"
           echo "| CodeQL-Sprachen | \`$sprachen\` |" >> "$GITHUB_STEP_SUMMARY"
+
+      # Alte Migrationstests nur im Nachtlauf (Issue #1113, Entscheidung vom 07.12.2026): Im Pull Request und in der
+      # Merge-Queue gegen dev laufen nur die Migrationstests, die eine Migration nach dem letzten Release prüfen oder
+      # deren Testmodul der Pull Request ändert (Modus "neue", meist ein Teil), dazu der Rundlauf der neuen Migrationen
+      # (apps/common/tests/test_migrationen_rundlauf.py). Alle laufen im Nachtlauf, bei jedem anderen Volllauf, im Pull
+      # Request gegen main oder release/v* und wenn der Pull Request eine Migration des Releases ändert (Modus "alle",
+      # vier Teile). Das letzte Release ist der Stand von main; welche Tests alt sind, entscheidet pytest
+      # (apps/common/tests/testlauf.py, --migrationsauswahl) an den Migrationen, die ihr Modul nennt. Einmal je Lauf
+      # festgelegt, alle Teile nehmen dieselbe Datei (Artefakt migrationsauswahl). Scheitert der Abruf von main,
+      # scheitert der Schritt: Ohne den Stand des Releases ließe sich kein Test als alt erkennen.
+      - name: Migrationstests auswählen (alt oder neu)
+        id: migrationsauswahl
+        if: steps.ergebnis.outputs.migrationen == 'true'
+        env:
+          EREIGNIS: ${{ github.event_name }}
+          ZIELZWEIG: ${{ github.base_ref }}
+          BASIS: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: >-
+          python3 scripts/ci_migrationsauswahl.py --ereignis "$EREIGNIS" --zielzweig "$ZIELZWEIG" --basis "$BASIS"
+          --release main --holen --ausgabe "$RUNNER_TEMP/migrationsauswahl/migrationsauswahl.json"
+          --zusammenfassung "$GITHUB_STEP_SUMMARY" >> "$GITHUB_OUTPUT"
+
+      - name: Auswahl der Migrationstests ablegen
+        if: steps.ergebnis.outputs.migrationen == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: migrationsauswahl
+          path: ${{ runner.temp }}/migrationsauswahl/migrationsauswahl.json
+          retention-days: 7
+          if-no-files-found: error
 
       # Datenbankvorlage für "Test" und "Migrationstests" (Issues #1315, #1113): einmal je Lauf gewählt, alle Teile
       # holen genau diese; zehn Teile, die jeder selbst suchten, kosteten bis zu 100 Abrufe der API je Lauf. Exakt
@@ -1094,6 +1131,12 @@ jobs:
   # Verteilt wird wie bei "Test" nach den gemessenen Laufzeiten (Abschnitt "migrationen" des Artefakts testdauern).
   # Die Vorlage der Testdatenbanken kommt wie bei "Test" aus dem Vorrat, meist als Basis, auf der nur die neuen
   # Migrationen nachgezogen werden; das Migrieren mit den Betriebs-Settings läuft in Teil 1 neben den Tests.
+  #
+  # Alte Migrationstests nur im Nachtlauf (Issue #1113, Entscheidung vom 07.12.2026): Im Pull Request und in der
+  # Merge-Queue gegen dev laufen nur die neuen (Modus "neue", ein Teil, ab drei geänderten Testdateien mit
+  # Migrationstests zwei) samt dem Rundlauf der Migrationen seit dem letzten Release; vorher dauerte der Job in jedem
+  # Pull Request mit Migration 11 bis 17,5 Minuten. Alle laufen im Modus "alle" (vier Teile). Modus und Teile wählt der
+  # Job "Geänderte Bereiche" (Schritt "Migrationstests auswählen"), die Auswahl je Test pytest mit --migrationsauswahl.
   migrationstests:
     name: Migrationstests
     needs: changes
@@ -1107,7 +1150,8 @@ jobs:
       # Alle Teile laufen zu Ende, damit jeder rote Test auf einmal sichtbar ist
       fail-fast: false
       matrix:
-        teil: [1, 2, 3, 4]
+        # [1, 2, 3, 4] im Modus "alle", sonst [1] oder [1, 2] (scripts/ci_migrationsauswahl.py)
+        teil: ${{ fromJSON(needs.changes.outputs.migrationsteile) }}
     env:
       DATABASE_URL: postgresql://test:test@localhost:5432/test
       REDIS_URL: redis://localhost:6379
@@ -1194,10 +1238,18 @@ jobs:
             echo "TESTDAUERN=$GITHUB_WORKSPACE/mandari/testdauern.json" >> "$GITHUB_ENV"
           fi
 
+      # Alt oder neu (Issue #1113): dieselbe Auswahl in allen Teilen, einmal im Job "Geänderte Bereiche" festgelegt
+      - name: Auswahl der Migrationstests holen
+        uses: actions/download-artifact@v8
+        with:
+          name: migrationsauswahl
+          path: ${{ runner.temp }}/migrationsauswahl
+
       - name: Migrationstests
         env:
           MANDARI_TEST_DB_VORLAGE: mandari_testvorlage
           TEIL: ${{ matrix.teil }}
+          TEILE: ${{ needs.changes.outputs.migrationsteile_anzahl }}
         run: |
           cd mandari
           # Teil 1 migriert nebenher die leere Datenbank "test" mit den Betriebs-Settings (settings.py, DEBUG aus); die
@@ -1208,8 +1260,10 @@ jobs:
             betrieb=$!
           fi
           tests=0
-          # Tests von 5 s bis gut 500 s: worksteal gleicht die Last zwischen den Workern während des Laufs aus
-          pytest -n auto --dist worksteal -m migrationen --teil=${{ matrix.teil }}/4 --testdauern="$TESTDAUERN" \
+          # Tests von 5 s bis gut 500 s: worksteal gleicht die Last zwischen den Workern während des Laufs aus.
+          # --migrationsauswahl: im Modus "neue" ohne die alten Migrationstests (Issue #1113)
+          pytest -n auto --dist worksteal -m migrationen --teil=${{ matrix.teil }}/"$TEILE" --testdauern="$TESTDAUERN" \
+            --migrationsauswahl="$RUNNER_TEMP/migrationsauswahl/migrationsauswahl.json" \
             --teil-protokoll="$RUNNER_TEMP/testteil" -q -rfE \
             --durations=0 --cov=apps --cov=hub --cov=insight_core --cov-report= --ignore=tests_e2e || tests=$?
           if [ "$TEIL" = "1" ]; then
@@ -1220,10 +1274,21 @@ jobs:
             fi
             tail -n 20 "$RUNNER_TEMP/migrate-betrieb.log"
           fi
+          # Im Modus "neue" kann ein Teil leer sein (pytest endet dann mit 5): nur dann in Ordnung, wenn das Protokoll
+          # keinen Test für diesen Teil nennt. Dass jeder nötige Test in einem Teil lief, prüft "Test-Ergebnis".
+          leer=false
+          if [ "$tests" -eq 5 ] && jq -e '.ausgewaehlt == []' "$RUNNER_TEMP/testteil/auswahl.json" > /dev/null; then
+            echo "Teil $TEIL ohne Migrationstests (Modus neue, Issue #1113)"
+            tests=0
+            leer=true
+          fi
           if [ "$tests" -ne 0 ]; then
             exit "$tests"
           fi
-          mv .coverage "$RUNNER_TEMP/testteil/coverage-migrationstests.daten"
+          # Coverage-Daten fehlen nur einem leeren Teil; sonst bricht mv ab wie bisher
+          if [ "$leer" = false ] || [ -f .coverage ]; then
+            mv .coverage "$RUNNER_TEMP/testteil/coverage-migrationstests.daten"
+          fi
 
       - name: Protokoll und Coverage-Daten ablegen
         if: ${{ !cancelled() }}
@@ -1250,6 +1315,8 @@ jobs:
       TEST_ERGEBNIS: ${{ needs.test.result }}
       MIGRATIONSTESTS_ERGEBNIS: ${{ needs.migrationstests.result }}
       MIGRATIONEN_NOETIG: ${{ needs.changes.outputs.migrationen }}
+      # "alle" oder "neue" (Issue #1113), leer ohne Migrationstests
+      MIGRATIONEN_MODUS: ${{ needs.changes.outputs.migrationstests_modus }}
     steps:
       - name: Alle Teile bestanden
         run: |
@@ -1277,11 +1344,12 @@ jobs:
           path: ${{ runner.temp }}/teile
 
       # Belegt, dass über alle Teile jeder gesammelte Test und jede Testdatei genau einmal lief (je Job in genau einem
-      # Teil), und zeigt die Zahlen je Teil
+      # Teil), und zeigt die Zahlen je Teil. Migrationstests: im Modus "neue" ohne die alten, die alle Teile gleich
+      # auslassen (Zeile "alt" in der Tabelle); im Modus "alle" fehlt keiner (Issue #1113).
       - name: Jeder Test genau einmal (Tests je Teil)
         run: >-
           python scripts/ci_testteile.py "$RUNNER_TEMP/teile" --teile 6
-          --migrationen-noetig "$MIGRATIONEN_NOETIG" --testwurzel mandari
+          --migrationen-noetig "$MIGRATIONEN_NOETIG" --migrationen-modus "$MIGRATIONEN_MODUS" --testwurzel mandari
           --dauern-ausgabe "$RUNNER_TEMP/testdauern.json"
           --zusammenfassung "$GITHUB_STEP_SUMMARY"
 

@@ -1805,10 +1805,16 @@ Neustart der Anwendung.
 
 **Was sich mit `bestand` ändert:**
 
-- Work zeigt nur noch den veröffentlichten Umsetzungsstand mit der öffentlichen Statusmeldung. Zuständigkeit, interner
-  Erledigungsvermerk und ein nicht veröffentlichter Stand stehen nicht im Bestand und entfallen; solche Beschlüsse
-  stehen mit „kein Stand veröffentlicht“ in der Liste. Beschlüsse eines Session-Mandanten erscheinen erst, wenn sie im
-  Bestand angekommen sind (Abruf der Session-Schnittstelle bzw. später der RIS-Projektor, #537).
+- Für Kommunen mit aktivem Session-Mandanten kommen Zuständigkeit, interner Erledigungsvermerk und der noch nicht
+  veröffentlichte Umsetzungsstand über zwei Abfragen der Datendrehscheibe aus Session dazu
+  (`session.implementation.states`, `session.implementation.details`, Vertrag `hub/contracts/beschlussstand.py`, kein
+  Import von Session in Work). Liste, Filter, Zahlen und Detailseite zeigen dann dasselbe wie mit `session`; Work
+  speichert davon nichts. Ohne verknüpften Mandanten oder mit `MODUL_SESSION=aus` zeigt Work nur den veröffentlichten
+  Stand mit der öffentlichen Statusmeldung („kein Stand veröffentlicht“, wenn keiner freigegeben ist), ohne Fehler. Das
+  Bürgerportal zeigt immer nur Öffentliches.
+- Beschlüsse eines Session-Mandanten erscheinen erst, wenn sie im Bestand angekommen sind: Der Spiegel übernimmt sie
+  nur bei freigeschalteter OParl-Schnittstelle des Mandanten und mit dem nächsten Abruf (später der RIS-Projektor,
+  #537).
 - Im Bürgerportal heißt die Detailseite eines Beschlusses nach dem Tagesordnungspunkt im Bestand. Adressen mit der
   Kennung des Session-Beschlusses (Abo-Mails, Lesezeichen) zeigen weiter den Beschluss. Abos und ihre Mails bleiben an
   den Session-Beschluss gebunden; Beschlüsse aus fremden Quellen haben kein Abo. Archiv, Pause und Rücknahme folgen
@@ -1816,9 +1822,20 @@ Neustart der Anwendung.
 - Der Gremienfilter nennt die Gremien des Bestands; gespeicherte Filteradressen mit einer Gremienkennung aus Session
   ergeben eine leere Liste.
 
-**Einschalten:** Vorher in Work und im Bürgerportal für eine Kommune mit Session-Mandant vergleichen, ob dieselben
-Beschlüsse erscheinen (Zahlen im Kopf der Liste). Dann `RIS_DECISION_TRACKING=bestand` setzen und die Anwendung neu
-starten. **Rückweg:** `RIS_DECISION_TRACKING=session` und neu starten; nichts wird geschrieben, Adressen mit
+**Einschalten:** Vorher prüfen, ob für jede Organisation mit verknüpftem Session-Mandanten dieselben Beschlüsse mit
+denselben Angaben erscheinen. Der Befehl liest nur, vergleicht beide Wege unabhängig vom Schalter und gibt nur Zahlen
+aus (mit `--kennungen` die Kennungen der betroffenen Session-Tagesordnungspunkte):
+
+```bash
+docker exec mandari python manage.py beschlusskontrolle_vergleich
+```
+
+Je Organisation muss `fehlen 0, zusätzlich 0, abweichend 0` stehen; die Zahlen im Bestand dürfen höher sein, wenn
+die Kommune Beschlüsse aus weiteren Quellen hat. Fehlen Beschlüsse, ist meist die OParl-Schnittstelle des Mandanten
+nicht freigeschaltet oder der Spiegel noch nicht gelaufen; stehen welche nur im Bestand, hat der Spiegel eine
+Vertagung, Absetzung oder Löschung noch nicht übernommen. Erst umschalten, wenn beides behoben ist. Dann `RIS_DECISION_TRACKING=bestand`
+setzen, die Anwendung neu starten und den Befehl erneut laufen lassen sowie Liste und Detailseite in Work stichprobenhaft
+mit den Zahlen von vorher vergleichen. **Rückweg:** `RIS_DECISION_TRACKING=session` und neu starten; nichts wird geschrieben, Adressen mit
 Bestandskennung führen dann wieder auf 404.
 
 ### KI-Anbieter: eine Konfiguration, nur freigegebene Endpunkte

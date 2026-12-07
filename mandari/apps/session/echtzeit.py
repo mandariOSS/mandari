@@ -8,9 +8,19 @@ Themen
     ``vorlage.<vorlage>``: die Seite einer Vorlage (Stand und Freigabe, Beratungsfolge, Beratungshistorie, Mitzeichnung,
     Anlagen, Fassungen, Bezüge).
 
+    ``sitzungsmappe.<sitzung>``: die Sitzungsmappe in der Seitenleiste der Sitzung (Fassungen und ihr Stand). Eigenes
+    Thema, weil die Mappe beim Nachladen ihren Fingerabdruck neu bildet: Sie lädt nur, wenn sich eine Fassung ändert,
+    nicht bei jedem Hinweis zur Sitzung.
+
     Abonnieren darf, wer die Sitzung bzw. Vorlage sehen darf: aktives Konto in einem aktiven Mandanten, Sichtrecht,
     Nichtöffentliches nur mit dem NÖ-Recht (``visible_to`` wie die Seiten). Über den Socket geht kein Inhalt; jede
     Ansicht holt ihren Stand mit den eigenen Rechten.
+
+    ``gremiensitzungen.<mandant>`` und ``vorlagen.<mandant>``: die Listen der Sitzungen und Vorlagen, gemeldet nur für
+    öffentliche Sitzungen bzw. Vorlagen (für alle mit dem Sichtrecht im Mandanten). ``gremiensitzungen_noe.<mandant>``
+    und ``vorlagen_noe.<mandant>``: dieselben Listen für nichtöffentliche, nur für Personen, die alles Nichtöffentliche
+    der Sitzungen bzw. Vorlagen sehen (mandantenweites NÖ-Recht). Wer Nichtöffentliches nur in einzelnen Gremien sieht,
+    bekommt keinen Hinweis dazu: Er verriete, wann sich in anderen Gremien etwas Nichtöffentliches ändert.
 
 Quellen
     Die Signale der Sitzung (``signals.cockpit_post_save``/``cockpit_post_delete``) bündeln Änderungen je Sitzung und
@@ -22,6 +32,11 @@ Quellen
     Mitzeichnungen und Fassungen melden die Vorlage. Wechselt ein TOP oder eine Unternummer die Vorlage, erfährt es
     auch die bisherige (``_audit_old`` aus dem Audit-Signal). Technische Felder (Texterkennung, OParl-Verknüpfung,
     Zeitstempel) melden allein nichts; Massenanlagen (``bulk_create``, Demo- und Lastdaten) ebenfalls nicht.
+
+    Sitzungen und Vorlagen melden außerdem ihre Liste (``ignorieren`` wie oben, dazu Unterbrechung, Zugangsdaten und
+    interne Notizen einer Sitzung); wechselt eine zwischen öffentlich und nichtöffentlich, beide Listen. Fassungen der
+    Sitzungsmappe melden beim Anfordern und Löschen sich selbst, ihre Statuswechsel im Hintergrund
+    (``QuerySet.update``) ``mappe_melden``.
 
     Ist Session abgeschaltet (``MODUL_SESSION=aus``), meldet ``register`` nichts an, und ``sitzung_melden`` tut nichts.
 """
@@ -36,6 +51,11 @@ from apps.common import echtzeit
 
 GREMIENSITZUNG: Final = "gremiensitzung"
 VORLAGE: Final = "vorlage"
+SITZUNGSMAPPE: Final = "sitzungsmappe"
+GREMIENSITZUNGEN: Final = "gremiensitzungen"
+GREMIENSITZUNGEN_NOE: Final = "gremiensitzungen_noe"
+VORLAGEN: Final = "vorlagen"
+VORLAGEN_NOE: Final = "vorlagen_noe"
 #: Felder, deren alleinige Änderung keine Vorlagenseite ändert (Zeitstempel, OParl-Verknüpfung, erkannter Text)
 TECHNISCH: Final = ("updated_at", "public_modified_at", "nonpublic_updated_at", "oparl_paper", "oparl_file")
 ANLAGE_TECHNISCH: Final = (*TECHNISCH, "text_content")
@@ -62,6 +82,9 @@ TOP_OHNE_HISTORIE: Final = (
     "implementation_updated_by",
 )
 
+#: Felder einer Sitzung, die keine Liste zeigt (Unterbrechung im Cockpit, Zugangsdaten, interne Notizen)
+SITZUNG_OHNE_LISTE: Final = (*TECHNISCH, "interrupted_at", "remote_access_encrypted", "internal_notes_encrypted")
+
 #: Themen angemeldet (``register``, nur mit aktivem Session)? Sonst melden ``sitzung_melden``/``vorlagen_melden`` nichts.
 _angemeldet = False
 
@@ -74,6 +97,40 @@ def gremiensitzung(meeting_id: Any) -> str:
 def vorlage(paper_id: Any) -> str:
     """Thema einer Vorlage (Vorlagen: ``vorlage.<uuid>``)."""
     return echtzeit.thema(VORLAGE, paper_id)
+
+
+def sitzungsmappe(meeting_id: Any) -> str:
+    """Thema der Sitzungsmappe einer Sitzung (Vorlagen: ``sitzungsmappe.<uuid>``)."""
+    return echtzeit.thema(SITZUNGSMAPPE, meeting_id)
+
+
+def sitzungsliste(tenant_id: Any, *, oeffentlich: bool = True) -> str:
+    """Thema der Liste der Sitzungen eines Mandanten (öffentliche bzw. nichtöffentliche)."""
+    return echtzeit.thema(GREMIENSITZUNGEN if oeffentlich else GREMIENSITZUNGEN_NOE, tenant_id)
+
+
+def vorlagenliste(tenant_id: Any, *, oeffentlich: bool = True) -> str:
+    """Thema der Liste der Vorlagen eines Mandanten (öffentliche bzw. nichtöffentliche)."""
+    return echtzeit.thema(VORLAGEN if oeffentlich else VORLAGEN_NOE, tenant_id)
+
+
+def themen_der_liste(tenant_id: Any, zugriff: Any, *, vorlagen: bool = False) -> str:
+    """
+    Themen einer Liste für ``data-echtzeit``: die öffentlichen immer, die nichtöffentlichen nur mit mandantenweitem
+    NÖ-Recht (die Prüfung lehnte sie sonst ohnehin ab).
+    """
+    bilden = vorlagenliste if vorlagen else sitzungsliste
+    alles_noe = getattr(zugriff, "alle_noe_vorlagen" if vorlagen else "alle_noe_sitzungen", False)
+    themen = [bilden(tenant_id)]
+    if alles_noe:
+        themen.append(bilden(tenant_id, oeffentlich=False))
+    return " ".join(themen)
+
+
+def mappe_melden(meeting_id: Any) -> None:
+    """Fassung der Sitzungsmappe ohne Signal geändert (Statuswechsel per ``QuerySet.update``): die Mappe nachladen."""
+    if _angemeldet and meeting_id is not None:
+        echtzeit.melden(sitzungsmappe(meeting_id))
 
 
 def sitzung_melden(meeting_id: Any) -> None:
@@ -129,6 +186,57 @@ def _pruefung(modell_name: str, recht: str) -> Callable[[Any, list[uuid.UUID]], 
     return pruefen
 
 
+def _mandanten_mit(recht: str, noe: str | None = None) -> Callable[[Any, list[uuid.UUID]], Iterable[uuid.UUID]]:
+    """
+    Prüfung für Listen eines Mandanten: aktives Konto im aktiven Mandanten mit ``recht``, mit ``noe`` zusätzlich diese
+    Eigenschaft des Zugriffs (``alle_noe_sitzungen``, ``alle_noe_vorlagen``: Nichtöffentliches im ganzen Mandanten).
+    """
+
+    def pruefen(konto: Any, kennungen: list[uuid.UUID]) -> Iterable[uuid.UUID]:
+        from apps.session.models import SessionUser
+        from apps.session.rechte.pruefung import zugriff_fuer
+
+        erlaubt: list[uuid.UUID] = []
+        for konto_im_mandanten in (
+            SessionUser.objects.filter(
+                user_id=konto.pk, is_active=True, tenant__is_active=True, tenant_id__in=kennungen
+            )
+            .select_related("tenant")
+            .prefetch_related("roles")
+        ):
+            zugriff = zugriff_fuer(konto_im_mandanten)
+            if recht in zugriff and (noe is None or getattr(zugriff, noe)):
+                erlaubt.append(konto_im_mandanten.tenant_id)
+        return erlaubt
+
+    return pruefen
+
+
+def _oeffentlich_bisher_und_jetzt(instanz: Any) -> set[bool]:
+    """Öffentlich jetzt und vor dem Speichern (``_audit_old``): eine Liste oder, beim Wechsel, beide."""
+    from apps.session.visibility import SICHTBARKEITSFELD
+
+    jetzt = bool(getattr(instanz, SICHTBARKEITSFELD))
+    bisher = _bisher(instanz, SICHTBARKEITSFELD)
+    return {jetzt} if bisher is None else {jetzt, bool(bisher)}
+
+
+def _sitzungsliste_melden(meeting: Any) -> None:
+    """Sitzung gespeichert oder gelöscht: die Liste der Sitzungen ihres Mandanten (öffentlich bzw. nichtöffentlich)."""
+    if meeting.tenant_id:
+        echtzeit.melden(
+            *(sitzungsliste(meeting.tenant_id, oeffentlich=o) for o in sorted(_oeffentlich_bisher_und_jetzt(meeting)))
+        )
+
+
+def _vorlagenliste_melden(paper: Any) -> None:
+    """Vorlage gespeichert oder gelöscht: die Liste der Vorlagen ihres Mandanten (öffentlich bzw. nichtöffentlich)."""
+    if paper.tenant_id:
+        echtzeit.melden(
+            *(vorlagenliste(paper.tenant_id, oeffentlich=o) for o in sorted(_oeffentlich_bisher_und_jetzt(paper)))
+        )
+
+
 def _empfaenger_melden(empfaenger: Any) -> None:
     """Empfänger einer Ladung geändert: Sitzung des Versands melden (gebündelt je Transaktion)."""
     from apps.session.models import SessionInvitationDispatch, SessionInvitationRecipient
@@ -177,6 +285,8 @@ def register() -> None:
         SessionFile,
         SessionInvitationDispatch,
         SessionInvitationRecipient,
+        SessionMeeting,
+        SessionMeetingPackage,
         SessionPaper,
         SessionPaperVersion,
     )
@@ -184,6 +294,11 @@ def register() -> None:
 
     echtzeit.registrieren(GREMIENSITZUNG, _pruefung("SessionMeeting", VIEW_PERMISSION))
     echtzeit.registrieren(VORLAGE, _pruefung("SessionPaper", "view_papers"))
+    echtzeit.registrieren(SITZUNGSMAPPE, _pruefung("SessionMeeting", VIEW_PERMISSION))
+    echtzeit.registrieren(GREMIENSITZUNGEN, _mandanten_mit(VIEW_PERMISSION))
+    echtzeit.registrieren(GREMIENSITZUNGEN_NOE, _mandanten_mit(VIEW_PERMISSION, "alle_noe_sitzungen"))
+    echtzeit.registrieren(VORLAGEN, _mandanten_mit("view_papers"))
+    echtzeit.registrieren(VORLAGEN_NOE, _mandanten_mit("view_papers", "alle_noe_vorlagen"))
 
     echtzeit.beobachten(SessionInvitationDispatch, lambda versand: notify_on_commit(versand.meeting_id))
     echtzeit.beobachten(SessionInvitationRecipient, _empfaenger_melden)
@@ -193,4 +308,10 @@ def register() -> None:
     echtzeit.beobachten(SessionFile, _teil_melden, ignorieren=ANLAGE_TECHNISCH, kennung="vorlage")
     for teil in (SessionConsultation, SessionCosignature, SessionPaperVersion):
         echtzeit.beobachten(teil, _teil_melden, kennung="vorlage")
+
+    # Listen der Sitzungen und Vorlagen
+    echtzeit.beobachten(SessionMeeting, _sitzungsliste_melden, ignorieren=SITZUNG_OHNE_LISTE, kennung="liste")
+    echtzeit.beobachten(SessionPaper, _vorlagenliste_melden, ignorieren=TECHNISCH, kennung="liste")
+    # Sitzungsmappe: Anfordern und Löschen; Statuswechsel im Hintergrund melden ``mappe_melden``
+    echtzeit.quelle(SessionMeetingPackage, lambda fassung: [sitzungsmappe(fassung.meeting_id)])
     _angemeldet = True

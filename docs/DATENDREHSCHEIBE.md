@@ -513,10 +513,11 @@ Befehle beschreibt `DEPLOYMENT.md`.
 | Mails des Bürgerportals (Ratsfragen, Abos, Umsetzungsstand, Kontakt) | `insight.benachrichtigung` | `INSIGHT_NOTIFICATION_SUBSCRIPTION` (`aus`, `schatten` vergleicht nur, `aktiv`) | „Mails von Session und Bürgerportal als Abonnement“ | #529 |
 | Verortung und KI-Zusammenfassung nach neuem Text | `insight.verortung`, `insight.zusammenfassung` | `GEOREF_SUBSCRIPTION`, `SUMMARY_SUBSCRIPTION` (Schatten zählt nur) | „Nachfolger der Texterkennung“ | #919 |
 | Dokumentkette (Abruf und Erkennung) | – (Etappe 2 über Aufträge) | `TASKS_BACKEND=journal`, `TEXT_EXTRACTION_RUNNER=worker` | „Dokumentkette einschalten (Issue #919)“ | #919 |
-| Beschluss-Tracking in Work und Bürgerportal | – (Lese-Fassade `hub.ris.selectors`) | `RIS_DECISION_TRACKING` (`session`, `bestand`) | „Beschluss-Tracking aus dem RIS-Bestand“ | #538 |
+| Beschluss-Tracking in Work und Bürgerportal | – (Lese-Fassade `hub.ris.selectors`, Angaben der Verwaltung über die Abfragen `session.implementation.*`) | `RIS_DECISION_TRACKING` (`session`, `bestand`) | „Beschluss-Tracking aus dem RIS-Bestand“ | #538 |
 
 Ohne Umstellung eines alten Weges laufen außerdem die Abonnements `insight.urheber` (`URHEBER_SUBSCRIPTION`,
-Standard `aktiv`), `insight.indexnow` (mit `INDEXNOW_KEY`) und `insight.fraktionen_live` (Live-Übertragungen).
+Standard `aktiv`), `insight.indexnow` (mit `INDEXNOW_KEY`), `insight.fraktionen_live` (Live-Übertragungen) und
+`work.echtzeit` (Hinweise der Startseite zu Sitzungen aus dem RIS, ohne Schalter; `docs/ECHTZEIT.md`).
 Die Etappe 3 der Dokumentkette (Abonnement für den Abruf über Ereignisse) ist im Code noch nicht angelegt; Stand in
 #919 und ADR `docs/adr/20261007-dokumentkette.md`.
 
@@ -1137,11 +1138,19 @@ Regeln:
 | `session.application.submitted_list` | Session | die letzten Einreichungen einer Organisation (Einstellungen › Einreichung) |
 | `session.application.target_organizations` | Session | Gremien, an die sich ein Antrag richten kann |
 | `session.application.attachment_check` | Session | Gründe, aus denen Dateien nicht als Anhang angenommen würden |
+| `session.implementation.states` | Session | interner Umsetzungsstand und Frist der Beschlüsse einer Organisation, Treffer der Suche in der Zuständigkeit (Beschlusskontrolle aus dem Bestand, #538) |
+| `session.implementation.details` | Session | Zuständigkeit, interner Vermerk, Stand und Frist ausgewählter Beschlüsse (höchstens 200, eine Seite der Liste oder die Detailseite) |
 
 Typen, die Eigentümer und Leser teilen, liegen als Vertrag in der Drehscheibe, nicht in einem der Module: der
 Rückmeldestand (`Feedback`, `Station`, `Decision`) in `hub/contracts/rueckmeldestand.py`. Session baut ihn, Work liest
 ihn aus beiden Wegen (dieselbe Installation über die Abfrage, eine andere über die Session-API v1) mit derselben
 Funktion zurück.
+Ebenso der Beschlussstand der Verwaltung in `hub/contracts/beschlussstand.py` (#538): JSON-Schema je Abfrage und
+Version (`VERSION`), dazu die Typen `Staende` und `Angaben`. Session liefert nur öffentliche, entschiedene
+Tagesordnungspunkte öffentlicher Sitzungen der aktiven Mandanten, die mit den Kommunen der Organisation verknüpft
+sind. Work liest das Ergebnis nur über `staende_lesen` und `angaben_lesen`; ein Ergebnis, das nicht zum Schema passt,
+behandelt Work wie „nicht verbunden“ und zeigt nur den öffentlichen Stand. Eine neue, unverträgliche Fassung bekommt
+eine neue Version, Felder kommen nur mit neuer Version dazu.
 
 ### 7.1 Hinweise zwischen Modulen
 

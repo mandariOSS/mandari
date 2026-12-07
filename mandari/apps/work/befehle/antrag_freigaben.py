@@ -20,6 +20,7 @@ from django.core.exceptions import ValidationError
 
 from hub.commands import CommandError, HandlerResult, Problem
 
+from .. import echtzeit
 from ..motions import ereignisse, freigaben
 from ..motions.models import DocumentFolder, FolderGuestShare, Motion, MotionShare
 from ..motions.services import lock_for_save
@@ -231,18 +232,23 @@ def auswahl_verschieben(kontext: Kontext) -> HandlerResult:
         .exclude(status="deleted")
     )
     verschoben = 0
-    for motion in dokumente:
-        if motion.folder_move_denied(ziel):
-            continue
-        if (
-            motion.can_edit(kontext.membership)
-            and not motion.guest_folder_move_denied(ziel, kontext.membership)
-            and not motion.ki_folder_move_denied(ziel, kontext.membership)
-        ):
-            motion.folder = ziel
-            motion.save(update_fields=["folder", "updated_at"])
-            kontext.protokoll("update", motion, beschreibung=DOKUMENT, ordner=str(ziel.pk) if ziel else "")
-            verschoben += 1
+    bisherige: set[Any] = set()
+    # Echtzeit (#1821): Hinweise an die Dokumentenlisten am Ende gemeinsam bestimmen, nicht je Dokument
+    with echtzeit.dokumente_gesammelt():
+        for motion in dokumente:
+            if motion.folder_move_denied(ziel):
+                continue
+            if (
+                motion.can_edit(kontext.membership)
+                and not motion.guest_folder_move_denied(ziel, kontext.membership)
+                and not motion.ki_folder_move_denied(ziel, kontext.membership)
+            ):
+                bisherige.add(motion.folder_id)
+                motion.folder = ziel
+                motion.save(update_fields=["folder", "updated_at"])
+                kontext.protokoll("update", motion, beschreibung=DOKUMENT, ordner=str(ziel.pk) if ziel else "")
+                verschoben += 1
+        echtzeit.ordner_verlassen(kontext.organization.pk, bisherige)
     return HandlerResult(
         reference=str(ziel.pk) if ziel else str(kontext.organization.pk),
         aggregate_id=ziel.pk if ziel else None,

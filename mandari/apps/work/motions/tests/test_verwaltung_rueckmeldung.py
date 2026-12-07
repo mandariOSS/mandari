@@ -994,3 +994,42 @@ def test_rueckmeldestaende_nachtragen(
     sitzungsdienst_aus(monkeypatch)
     with pytest.raises(CommandError):
         call_command("rueckmeldestaende_nachtragen", "--ausfuehren")
+
+
+def test_abgelehnter_stand_wird_verworfen_und_spaeter_nicht_gezeigt(
+    motion: Motion,
+    author: Any,
+    tenant: SessionTenant,
+    gremien: dict[str, SessionOrganization],
+    commit: Commit,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Gibt Session den Antrag bei laufendem Sitzungsdienst nicht mehr heraus, verschwindet auch der letzte Stand."""
+    beraten(motion, author, tenant, gremien, commit)
+    assert LetzterRueckmeldestand.objects.filter(motion=motion).exists()
+
+    with monkeypatch.context() as m:
+        m.setattr(verwaltung_lokal, "rueckmeldestand", lambda *args, **kwargs: None)
+        assert administration_feedback.anzeigestand(motion) == administration_feedback.Anzeigestand()
+    assert not LetzterRueckmeldestand.objects.filter(motion=motion).exists()
+
+    sitzungsdienst_aus(monkeypatch)
+    anzeige = administration_feedback.anzeigestand(motion)
+    assert anzeige.sitzungsdienst_aus and anzeige.feedback is None and anzeige.stand_vom is None
+
+
+def test_verwerfen_trifft_nur_den_abgefragten_antrag(
+    motion: Motion,
+    author: Any,
+    tenant: SessionTenant,
+    gremien: dict[str, SessionOrganization],
+    commit: Commit,
+) -> None:
+    application, _paper = beraten(motion, author, tenant, gremien, commit)
+
+    # Eine verspätete Ablehnung für einen früher verknüpften Antrag lässt den Stand des jetzigen stehen
+    administration_feedback._stand_verwerfen(motion, uuid.uuid4())
+    assert LetzterRueckmeldestand.objects.filter(motion=motion, application_id=application.pk).exists()
+
+    administration_feedback._stand_verwerfen(motion, application.pk)
+    assert not LetzterRueckmeldestand.objects.filter(motion=motion).exists()
