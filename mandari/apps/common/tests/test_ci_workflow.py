@@ -529,6 +529,11 @@ def test_alte_migrationstests_nur_im_nachtlauf_und_gegen_main() -> None:
         "migrationstests"
     )
 
+    # Ein leerer Teil (Modus "neue") endet mit 5 und ist nur in Ordnung, wenn sein Protokoll keinen Test nennt
+    befehle = next(s["run"] for s in job["steps"] if re.search(r"^\s*pytest ", s.get("run", ""), re.M))
+    assert "[ \"$tests\" -eq 5 ] && jq -e '.ausgewaehlt == []'" in befehle
+    assert befehle.index('[ "$tests" -eq 5 ]') < befehle.index('exit "$tests"')
+
     ergebnis = _jobs()["test-ergebnis"]
     assert ergebnis["env"]["MIGRATIONEN_MODUS"] == "${{ needs.changes.outputs.migrationstests_modus }}"
     pruefung = next(s["run"] for s in ergebnis["steps"] if "ci_testteile.py" in s.get("run", ""))

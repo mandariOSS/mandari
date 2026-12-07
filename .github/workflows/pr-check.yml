@@ -1274,10 +1274,18 @@ jobs:
             fi
             tail -n 20 "$RUNNER_TEMP/migrate-betrieb.log"
           fi
+          # Im Modus "neue" kann ein Teil leer sein (pytest endet dann mit 5): nur dann in Ordnung, wenn das Protokoll
+          # keinen Test für diesen Teil nennt. Dass jeder nötige Test in einem Teil lief, prüft "Test-Ergebnis".
+          if [ "$tests" -eq 5 ] && jq -e '.ausgewaehlt == []' "$RUNNER_TEMP/testteil/auswahl.json" > /dev/null; then
+            echo "Teil $TEIL ohne Migrationstests (Modus neue, Issue #1113)"
+            tests=0
+          fi
           if [ "$tests" -ne 0 ]; then
             exit "$tests"
           fi
-          mv .coverage "$RUNNER_TEMP/testteil/coverage-migrationstests.daten"
+          if [ -f .coverage ]; then
+            mv .coverage "$RUNNER_TEMP/testteil/coverage-migrationstests.daten"
+          fi
 
       - name: Protokoll und Coverage-Daten ablegen
         if: ${{ !cancelled() }}
