@@ -84,4 +84,19 @@ kontextLauscher.toolactivated({ toolName: 'beschluss_abonnieren' })
 assert.deepEqual(einwilligungen.map((k) => k.checked), [false, false])
 assert.equal(fremd[0].checked, true)
 
+// Ältere Chrome-Fassungen melden toolactivated am Fenster
+const fensterLauscher = {}
+einwilligungen.forEach((k) => (k.checked = true))
+installWebmcpFormulare(
+  {
+    addEventListener: () => {},
+    querySelectorAll: (selektor) => (selektor === 'form[toolname]' ? [andere, abo] : []),
+    modelContext: {},
+  },
+  { addEventListener: (typ, fn) => (fensterLauscher[typ] = fn) },
+)
+fensterLauscher.toolactivated({ toolName: 'beschluss_abonnieren' })
+assert.deepEqual(einwilligungen.map((k) => k.checked), [false, false])
+assert.equal(fremd[0].checked, true)
+
 console.log('webmcp: alle Tests bestanden')

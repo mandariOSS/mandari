@@ -11,7 +11,7 @@
  * `action` mit den Feldern) bleibt. Für Menschen ändert sich nichts.
  *
  * Schreibende Formulare (Abo, Frage, Rückmeldung) haben kein `toolautosubmit`: Der Agent füllt aus, absenden muss die
- * Person. Hat der Agent ausgefüllt (Ereignis `toolactivated` an `document.modelContext`), setzt das Skript die
+ * Person. Hat der Agent ausgefüllt (Ereignis `toolactivated` an `document.modelContext` oder am Fenster), setzt das Skript die
  * Einwilligungen des Formulars zurück (Kästchen mit `data-einwilligung`): Sie gibt die Person selbst, ein vorab
  * gesetztes Häkchen wäre keine Einwilligung.
  */
@@ -42,7 +42,10 @@ function formularZu(doc: Pick<Document, 'querySelectorAll'>, name: string): Elem
 type WebmcpDokument = Pick<Document, 'addEventListener'> &
   Partial<Pick<Document, 'querySelectorAll'>> & { modelContext?: EventTarget }
 
-export function installWebmcpFormulare(doc: WebmcpDokument = document): void {
+export function installWebmcpFormulare(
+  doc: WebmcpDokument = document,
+  fenster: Pick<EventTarget, 'addEventListener'> | undefined = typeof window === 'undefined' ? undefined : window,
+): void {
   doc.addEventListener(
     'submit',
     (event) => {
@@ -51,10 +54,13 @@ export function installWebmcpFormulare(doc: WebmcpDokument = document): void {
     true,
   )
   const kontext = doc.modelContext
-  if (!kontext || typeof kontext.addEventListener !== 'function' || typeof doc.querySelectorAll !== 'function') return
+  if (!kontext || typeof doc.querySelectorAll !== 'function') return
   const suchen = doc.querySelectorAll.bind(doc) as Document['querySelectorAll']
-  kontext.addEventListener('toolactivated', (event) => {
+  const uebernommen = (event: Event): void => {
     const name = (event as WerkzeugEreignis).toolName
     if (name) einwilligungenZuruecksetzen(formularZu({ querySelectorAll: suchen }, name) ?? null)
-  })
+  }
+  // Chrome meldet toolactivated je nach Fassung am Model Context oder am Fenster; zweimal zurücksetzen schadet nicht.
+  if (typeof kontext.addEventListener === 'function') kontext.addEventListener('toolactivated', uebernommen)
+  fenster?.addEventListener('toolactivated', uebernommen)
 }
