@@ -1024,7 +1024,7 @@ def record_receipt(motion, membership, connection, application: dict[str, Any]) 
     Übergänge, erstes Rückmeldeereignis. ``False``, wenn das Dokument schon mit diesem Antrag verknüpft ist (eine
     Wiederholung). Befehl ``work.document.record_submission``.
     """
-    from .administration_feedback import SUBMISSION_VIA, record_submission, send_receipt
+    from .administration_feedback import SUBMISSION_VIA, record_submission, send_receipt, stand_nachtragen_nach_commit
     from .models import Motion
 
     application_id = uuid.UUID(str(application["id"]))
@@ -1057,4 +1057,6 @@ def record_receipt(motion, membership, connection, application: dict[str, Any]) 
 
     motion_id, membership_id = locked.pk, membership.pk
     transaction.on_commit(lambda: send_receipt(motion_id, membership_id), robust=True)
+    # Erster Stand für einen später ausgeschalteten Sitzungsdienst (Issue #1590); die Verwaltung meldet erst Änderungen
+    stand_nachtragen_nach_commit(motion_id)
     return True

@@ -64,6 +64,9 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
         allowed, block_reason = ris_submission.can_submit(motion, self.membership)
         # E-Mail-Weg (#580): nur ohne nutzbare Session-Verbindung und mit gepflegten Kontakten
         contacts = email_submission.contacts_for(self.organization)
+        # Öffentlich zulässiger Rückmeldestand der Verwaltung (Issue #316); bei ausgeschaltetem Sitzungsdienst der
+        # zuletzt bekannte mit Datum (Issue #1590)
+        feedback_stand = administration_feedback.anzeigestand(motion)
 
         context.update(
             {
@@ -77,8 +80,8 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
                 "block_reason": block_reason,
                 "can_manage_connection": self.membership.has_permission("faction.manage"),
                 "application": motion.session_application or administration_feedback.remote_application(motion),
-                # Öffentlich zulässiger Rückmeldestand der Verwaltung (Issue #316)
-                "feedback": administration_feedback.feedback_for(motion),
+                "feedback": feedback_stand.feedback,
+                "feedback_stand": feedback_stand,
                 "application_type_choices": APPLICATION_TYPE_CHOICES,
                 # Gremien einer Verwaltung in einer anderen Installation kennt Work nicht (Issue #542)
                 "target_organizations": (
