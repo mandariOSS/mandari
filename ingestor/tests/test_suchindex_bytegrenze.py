@@ -243,6 +243,9 @@ class _Speicher:
     async def standardzeilen(self, *_: Any) -> frozenset[str]:
         return frozenset()
 
+    async def vorgaenge_ohne_volltext(self, *_: Any) -> set[str]:
+        return set()
+
     async def iter_files_with_text(self, body_id: uuid.UUID, page_size: int | None = None, **kwargs: Any) -> Any:
         self.aufrufe.append(kwargs)
         yield [self.datei]

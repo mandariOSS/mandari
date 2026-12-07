@@ -15,6 +15,7 @@ import re
 from collections.abc import Collection
 from typing import Any
 
+from mandari_dokumente import personenbezug
 from mandari_dokumente.standardtexte import entfernen as ohne_standardzeilen
 
 # Felder, die nur die Portal-Indexierung (Django) setzt. Der Ingestor lässt sie weg;
@@ -55,7 +56,9 @@ FILE_TEXT_MAX_CHARS = 5_000_000
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 
-def paper_to_doc(paper, files=None, standard: Collection[str] = frozenset()) -> dict[str, Any]:
+def paper_to_doc(
+    paper, files=None, standard: Collection[str] = frozenset(), *, ohne_volltext: bool = False
+) -> dict[str, Any]:
     """Convert a Paper SQLAlchemy row to a partial Elasticsearch document (organization_names kommt von Django).
 
     Args:
@@ -64,6 +67,9 @@ def paper_to_doc(paper, files=None, standard: Collection[str] = frozenset()) -> 
                If None, file_contents_preview will be empty (no ORM auto-fetch in ingestor).
         standard: Standardzeilen der Kommune (``storage.standardzeilen``, Issue #1824); sie zählen wie in Django nicht
                für die Gewichtung.
+        ohne_volltext: Der Vorgang hat kritischen Personenbezug (``storage.vorgaenge_ohne_volltext``, Issue #1560).
+               Dann stehen wie in Django weder Texte noch Namen seiner Dokumente im Index, auch wenn Art, Titel und
+               die übergebenen Texte unauffällig sind; über Titel und Vorlagennummer bleibt er auffindbar.
     """
     file_names: list[str] = []
     file_texts: list[str] = []
@@ -84,6 +90,10 @@ def paper_to_doc(paper, files=None, standard: Collection[str] = frozenset()) -> 
     file_contents_preview = "\n\n".join(file_texts)
     if len(file_contents_preview) > max_total:
         file_contents_preview = file_contents_preview[:max_total]
+    texte = [f.text_content for f in files or []]
+    if ohne_volltext or personenbezug.ohne_volltext(paper.paper_type, paper.name, texte):
+        file_contents_preview = ""
+        file_names = []
 
     return {
         "id": str(paper.id),
@@ -146,26 +156,38 @@ def organization_to_doc(org) -> dict[str, Any]:
     }
 
 
-def file_to_doc(file, standard: Collection[str] = frozenset()) -> dict[str, Any]:
+def file_to_doc(
+    file, standard: Collection[str] = frozenset(), *, vorgang_ohne_volltext: bool = False
+) -> dict[str, Any]:
     """Convert a File SQLAlchemy row to a partial Elasticsearch document.
 
     access_url, paper_name/paper_reference und der Kontext (Gremien, Sitzung, TOP)
     kommen von Django und bleiben beim partiellen Update erhalten. Der Volltext ist auf
     ``FILE_TEXT_MAX_CHARS`` Zeichen gekürzt, ohne Steuerzeichen (außer Tabulator und Zeilenumbruch) und ohne die
     Standardzeilen der Kommune (``standard``, Issue #1824, wie in Django); die Vorschau ebenso.
+
+    Kritischer Personenbezug (Issue #1560, wie in Django): Gehört der Vorgang der Datei dazu
+    (``vorgang_ohne_volltext``, ``storage.vorgaenge_ohne_volltext``) oder nennt ihr eigener Text Angaben zu
+    Privatpersonen, stehen weder Text noch Dateiname im Index. Das partielle Update überschreibt dann auch einen früher
+    geschriebenen Text.
     """
-    text_content = _CONTROL_CHARS.sub("", (file.text_content or "")[:FILE_TEXT_MAX_CHARS])
-    text_content = ohne_standardzeilen(text_content, standard)
+    volltext = _CONTROL_CHARS.sub("", (file.text_content or "")[:FILE_TEXT_MAX_CHARS])
+    text_content = ohne_standardzeilen(volltext, standard)
     text_preview = text_content[:500].strip()
     if len(text_content) > 500:
         text_preview += "..."
+    name, file_name = file.name or "", file.file_name or ""
+    # Geprüft wird der Text vor dem Entfernen der Standardzeilen: Auch eine Formularzeile kann der Auslöser sein
+    if vorgang_ohne_volltext or personenbezug.im_text(volltext):
+        text_content = text_preview = ""
+        name, file_name = "Dokument", ""
 
     return {
         "id": str(file.id),
         "type": "file",
         "body_id": str(file.body_id) if file.body_id else None,
-        "name": file.name or "",
-        "file_name": file.file_name or "",
+        "name": name,
+        "file_name": file_name,
         "mime_type": file.mime_type or "",
         "text_content": text_content,
         "text_preview": text_preview,
