@@ -174,6 +174,28 @@ def test_abo_nur_fuer_mitglieder_der_fraktion(
     assert themen.erlaubte(mitglied.user, [thema]) == set()
 
 
+@pytest.mark.django_db
+def test_anwesenheit_nur_im_kreis_der_organisation(
+    org: Organization, make_member: Any, meeting: FactionMeeting, mitglied: Any, vorsitz: Any
+) -> None:
+    """Stufe 4: Mitglieder der Organisation sehen sich; Gäste und andere Organisationen haben keinen Kreis."""
+    thema = fraktionssitzung(meeting.pk)
+    andere = cast(Any, factories).OrganizationFactory(name="Andere Fraktion", slug="andere")
+    fremd = make_member(andere, VORSITZ, email="fremd@example.org")
+    gast = cast(Any, factories).MembershipFactory(
+        user=cast(Any, factories).UserFactory(email="gast@example.org"), organization=org, is_guest=True
+    )
+
+    gruppe = themen.anwesenheitsgruppe(mitglied.user, thema)
+    assert gruppe is not None
+    assert themen.anwesenheitsgruppe(vorsitz.user, thema) == gruppe
+    assert themen.anwesenheitsgruppe(gast.user, thema) is None, "Gast: weder sichtbar noch sieht er andere"
+    assert themen.anwesenheitsgruppe(fremd.user, thema) is None, "andere Organisation"
+    mitglied.is_active = False
+    mitglied.save(update_fields=["is_active"])
+    assert themen.anwesenheitsgruppe(mitglied.user, thema) is None
+
+
 # ---- Teilansichten ---------------------------------------------------------------------------------------------
 
 
@@ -229,6 +251,7 @@ def test_laufende_sitzung_traegt_ihre_themen(
 
     thema = f'data-echtzeit="{fraktionssitzung(meeting.pk)}"'
     assert html.count(thema) >= 2  # Anwesenheit und Tagesordnung
+    assert html.count(f'data-echtzeit-da="{fraktionssitzung(meeting.pk)}"') == 1, "Gerade hier (Stufe 4)"
     assert _teil(org, meeting, "anwesenheit") in html
     assert _teil(org, meeting, "tagesordnung") in html
     assert 'data-echtzeit="ich.benachrichtigungen"' in html
@@ -249,7 +272,8 @@ def test_protokoll_und_liste_laden_nach(
     assert 'data-testid="fs-protokoll"' in protokoll
     for kennung in ("fs-kopf", "fs-pr-neben", "agenda-container"):
         assert f'id="{kennung}"' in protokoll
-    assert protokoll.count(f'data-echtzeit="{fraktionssitzung(meeting.pk)}"') == 3
+    assert protokoll.count(f'data-echtzeit="{fraktionssitzung(meeting.pk)}"') == 4  # drei Bereiche, „Gerade hier“
+    assert protokoll.count(f'data-echtzeit-da="{fraktionssitzung(meeting.pk)}"') == 1
     assert sitzungen.count(f'data-echtzeit="{fraktionssitzungen(org.pk)}"') == 2  # Kopf und Liste
     assert 'id="fs-liste"' in sitzungen
 
@@ -275,6 +299,21 @@ def test_vorbereitung_laedt_die_seite_nach(
     for kennung in ("fs-kopf", "fs-vb-haupt", "fs-vb-neben"):
         assert f'id="{kennung}"' in html
     assert html.count('data-echtzeit-seite="1"') == 3
+    assert html.count(f'data-echtzeit-da="{fraktionssitzung(meeting.pk)}"') == 1
+
+
+@pytest.mark.django_db
+def test_altes_design_zeigt_gerade_hier(
+    org: Organization, meeting: FactionMeeting, mitglied: Any, client_for: Any
+) -> None:
+    Organization.objects.filter(pk=org.pk).update(work_new_design=False)
+    FactionMeeting.objects.filter(pk=meeting.pk).update(status="planned", start=timezone.now() + timedelta(days=3))
+    seite = reverse("work:faction_detail", kwargs={"org_slug": org.slug, "meeting_id": meeting.pk})
+
+    html = client_for(mitglied.user).get(seite).content.decode()
+
+    assert 'data-testid="sitzung-kopf"' in html, "altes Design"
+    assert html.count(f'data-echtzeit-da="{fraktionssitzung(meeting.pk)}"') == 1
 
 
 @pytest.mark.django_db

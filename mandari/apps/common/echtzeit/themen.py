@@ -11,10 +11,16 @@ bildet der Server aus dem angemeldeten Konto (``echtzeit.ich.<bereich>.<konto>``
 
 Über ein Thema geht nie Inhalt, nur der Hinweis „geändert“. Die Prüfung schützt trotzdem: Wer eine Sitzung nicht sehen
 darf, erfährt auch nicht, wann sich dort etwas ändert.
+
+Anwesenheit („Gerade hier: …“) gibt es nur für Arten, die sie mit einem Kreis anmelden (``anwesenheit``): Der Kreis ist
+die Organisation bzw. der Mandant, in dem ein Konto auf der Seite sichtbar ist und andere sieht. Wer keinen Kreis hat
+(Gäste, Mitglieder anderer Organisationen mit einer Freigabe), ist dort weder sichtbar noch sieht er andere. Die Gruppe
+der Anwesenheit (``anwesenheitsgruppe``) bildet der Server aus Thema und Kreis; sie verrät beides nicht.
 """
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 import uuid
@@ -40,6 +46,11 @@ _NAME_RE = re.compile(rf"^{_NAME}$")
 #: Prüfung einer Art: bekommt das Konto und die angefragten Kennungen, liefert die erlaubten. Läuft synchron (Datenbank)
 #: und einmal je Art und Abo, nicht je Kennung: Eine Abfrage für alle Kennungen.
 Pruefung = Callable[[Any, list[uuid.UUID]], Iterable[uuid.UUID]]
+#: Kreis der Anwesenheit einer Art: bekommt das Konto und die Kennung, liefert den Kreis (Organisation, Mandant), in dem
+#: das Konto dort anwesend sein darf, oder ``None`` (keine Anwesenheit). Läuft synchron (Datenbank).
+Kreis = Callable[[Any, uuid.UUID], Any]
+#: Präfix der Gruppen der Anwesenheit (mit „-“: kann keiner Art gehören)
+ANWESENHEIT: Final = f"{GRUPPE}-da"
 
 
 @dataclass(frozen=True)
@@ -50,6 +61,7 @@ class Art:
 
 _arten: dict[str, Art] = {}
 _ich_bereiche: set[str] = set()
+_kreise: dict[str, Kreis] = {}
 
 
 def registrieren(name: str, pruefen: Pruefung) -> Art:
@@ -59,6 +71,34 @@ def registrieren(name: str, pruefen: Pruefung) -> Art:
     art = Art(name=name, pruefen=pruefen)
     _arten[name] = art
     return art
+
+
+def anwesenheit(name: str, kreis: Kreis) -> None:
+    """Anwesenheit für die angemeldete Art ``name`` anmelden (nur Arten, deren Seiten sie zeigen)."""
+    if name not in _arten:
+        raise ValueError(f"Anwesenheit für eine nicht angemeldete Art: {name!r}")
+    _kreise[name] = kreis
+
+
+def anwesenheitsgruppe(konto: Any, text: Any) -> str | None:
+    """
+    Gruppe der Kanalschicht für die Anwesenheit von ``konto`` auf dem Thema ``text`` (synchron, liest die Datenbank);
+    ``None`` ohne Anwesenheit für die Art oder ohne Kreis. Setzt voraus, dass das Konto das Thema abonnieren darf
+    (``erlaubte``): Der Kreis grenzt nur weiter ein.
+    """
+    teile = zerlegen(text)
+    if teile is None or teile[0] not in _kreise:
+        return None
+    art, schluessel = teile
+    try:
+        kreis = _kreise[art](konto, uuid.UUID(schluessel))
+    except Exception:
+        logger.warning("Echtzeit: Kreis der Anwesenheit für %s gescheitert", art, exc_info=True)
+        return None
+    if kreis is None:
+        return None
+    kennung = hashlib.sha256(f"{text}|{kreis}".encode()).hexdigest()[:40]
+    return f"{ANWESENHEIT}.{kennung}"
 
 
 def ich_bereich(name: str) -> str:
@@ -137,3 +177,8 @@ def erlaubte(konto: Any, themen: Iterable[Any]) -> set[str]:
 def angemeldet() -> tuple[set[str], set[str]]:
     """Angemeldete Arten und persönliche Bereiche (für Tests und die Doku)."""
     return set(_arten), set(_ich_bereiche)
+
+
+def mit_anwesenheit() -> set[str]:
+    """Arten mit Anwesenheit (für Tests und die Doku)."""
+    return set(_kreise)

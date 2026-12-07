@@ -232,7 +232,7 @@ def auswahl_verschieben(kontext: Kontext) -> HandlerResult:
         .exclude(status="deleted")
     )
     verschoben = 0
-    bisherige: set[Any] = set()
+    bisherige: set[tuple[Any, str]] = set()
     # Echtzeit (#1821): Hinweise an die Dokumentenlisten am Ende gemeinsam bestimmen, nicht je Dokument
     with echtzeit.dokumente_gesammelt():
         for motion in dokumente:
@@ -243,7 +243,7 @@ def auswahl_verschieben(kontext: Kontext) -> HandlerResult:
                 and not motion.guest_folder_move_denied(ziel, kontext.membership)
                 and not motion.ki_folder_move_denied(ziel, kontext.membership)
             ):
-                bisherige.add(motion.folder_id)
+                bisherige.add((motion.folder_id, motion.visibility))
                 motion.folder = ziel
                 motion.save(update_fields=["folder", "updated_at"])
                 kontext.protokoll("update", motion, beschreibung=DOKUMENT, ordner=str(ziel.pk) if ziel else "")

@@ -344,7 +344,9 @@ def test_termin_und_umfrage_tragen_ihre_themen(neu: Organization, kalender: dict
         reverse("work:terminumfrage", kwargs={"org_slug": neu.slug, "umfrage_id": neue.pk})
     ).content
 
-    assert termin_html.decode().count(f'data-echtzeit="termin.{termin.pk}"') == 2  # Angaben und Eingeladene
+    # Angaben, Eingeladene und „Gerade hier“ (Stufe 4)
+    assert termin_html.decode().count(f'data-echtzeit="termin.{termin.pk}"') == 3
+    assert termin_html.decode().count(f'data-echtzeit-da="termin.{termin.pk}"') == 1
     assert umfrage_html.decode().count(f'data-echtzeit="terminumfrage.{neue.pk}"') == 2  # Antworten und Stand
     for kennung in ('id="tu-haupt"', 'id="tu-neben"'):
         assert kennung in umfrage_html.decode()
@@ -354,6 +356,23 @@ def test_neuer_termin_ohne_thema(neu: Organization, kalender: dict[str, Any], cl
     html = client_for(kalender["vera"].user).get(reverse("work:termin_neu", kwargs={"org_slug": neu.slug})).content
 
     assert b'data-echtzeit="termin.' not in html
+    assert b"data-echtzeit-da" not in html
+
+
+def test_termin_anwesenheit_nur_in_der_organisation(
+    org: Organization, kalender: dict[str, Any], make_member: Any
+) -> None:
+    thema = echtzeit.termin(_termin(org, kalender["vera"]).pk)
+    andere = cast(Any, factories).OrganizationFactory(name="Andere", slug="andere-kalender")
+    fremd = make_member(andere, LESEN, email="fremd-kalender@example.org")
+
+    gruppe = themen.anwesenheitsgruppe(kalender["lea"].user, thema)
+    assert gruppe is not None
+    assert themen.anwesenheitsgruppe(kalender["karim"].user, thema) == gruppe
+    assert themen.anwesenheitsgruppe(fremd.user, thema) is None
+    kalender["lea"].is_guest = True
+    kalender["lea"].save(update_fields=["is_guest"])
+    assert themen.anwesenheitsgruppe(kalender["lea"].user, thema) is None, "Gäste haben keinen Kreis"
 
 
 # ---- Dokumente -------------------------------------------------------------------------------------------------

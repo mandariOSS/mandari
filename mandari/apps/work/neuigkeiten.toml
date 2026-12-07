@@ -33,6 +33,13 @@
 [[eintrag]]
 datum = 2026-12-07
 version = ""
+bereich = "fraktionssitzungen"
+titel = "Sie sehen, wer eine Sitzung oder einen Termin gerade auch geöffnet hat."
+text = """Unter dem Titel einer Fraktionssitzung und eines Termins steht „Gerade hier“ mit den Namen der Mitglieder Ihrer Organisation, die die Seite gerade offen haben. Haben andere dort ungespeicherte Eingaben in einem Formular, das Sie auch gerade ausfüllen, sehen Sie darüber „… bearbeitet das gerade auch.“ So vermeiden Sie doppelte Arbeit. Gäste erscheinen dort nicht und sehen auch niemanden; gespeichert wird davon nichts."""
+
+[[eintrag]]
+datum = 2026-12-07
+version = ""
 bereich = "ueberall"
 titel = "Work zeigt nur noch Knöpfe, die Sie auch nutzen dürfen."
 text = """Im neuen Erscheinungsbild fehlen Knöpfe und Links zu Seiten, die Ihre Rolle nicht öffnen darf. Bisher standen sie gesperrt da oder führten auf eine Fehlerseite. Die Sätze unter den Seitentiteln sind kürzer, und Rollen stehen ohne Farbpunkt als Text."""

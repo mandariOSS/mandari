@@ -10,6 +10,7 @@
         <p class="fs-kopf-meta">
             {% if meeting.started_at %}Läuft seit {{ meeting.started_at|time:"H:i" }}{% else %}Beginn {{ meeting.start|time:"H:i" }}{% endif %}{% if meeting.location %}, {{ meeting.location }}{% endif %}{% if meeting.is_virtual and meeting.video_link %}{% if meeting.location %} und{% else %},{% endif %} <a href="{{ meeting.video_link }}" target="_blank" rel="noopener noreferrer">per Video</a>{% endif %}{% if meeting.minute_taker_name %}, Schriftführung: {{ meeting.minute_taker_name }}{% endif %}
         </p>
+        {% include "partials/echtzeit_da.html" with art="fraktionssitzung" schluessel=meeting.pk klasse="fs-kopf-meta" %}
     </div>
     <ol class="fs-stufen" aria-label="Ablauf der Sitzung">
         {% for stufe in stufen %}

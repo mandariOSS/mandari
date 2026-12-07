@@ -188,7 +188,7 @@ def verschieben(kontext: Kontext) -> HandlerResult:
     motion.folder = ziel
     motion.save(update_fields=["folder", "updated_at"])
     # Echtzeit (#1821): Wer das Dokument nur über den bisherigen Ordner sah, erfährt es ebenfalls
-    echtzeit.ordner_verlassen(motion.organization_id, [bisher])
+    echtzeit.ordner_verlassen(motion.organization_id, [(bisher, motion.visibility)])
     kontext.protokoll("update", motion, beschreibung=DOKUMENT, ordner=str(ziel.pk) if ziel else "")
     return kontext.quittung(motion)
 
