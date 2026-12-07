@@ -124,7 +124,7 @@ class OrganizationAdminForm(forms.ModelForm):
         model = Organization
         fields = "__all__"
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         # Allow selecting any active user as owner
         # This enables initial setup before members are added
