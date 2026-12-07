@@ -408,12 +408,29 @@ def wiederherstellen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(motion, status=motion.status)
 
 
+def _im_papierkorb_sperren(kennungen: list[Any]) -> set[Any]:
+    """
+    Dokumente im Papierkorb vor dem endgültigen Löschen sperren, in fester Reihenfolge (Issue #1820): Der stündliche
+    Lauf sperrt erst das Dokument, dann den Kettenkopf des Protokolls; dieselbe Reihenfolge verhindert Verklemmungen.
+    Ergebnis: die Kennungen, die noch im Papierkorb liegen.
+    """
+    return set(
+        Motion.objects.select_for_update()
+        .filter(pk__in=kennungen, status="deleted")
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+
+
 @befehl(ENDGUELTIG_LOESCHEN, recht="motions.edit")
 def endgueltig_loeschen(kontext: Kontext) -> HandlerResult:
     """Endgültig löschen: eigene Dokumente bzw. ``motions.delete`` (``Motion.can_delete``)."""
     motion = geloeschtes_dokument(kontext)
     if not motion.can_delete(kontext.membership):
         raise CommandError.of(403, "keine-berechtigung", ENDGUELTIG_NUR_BERECHTIGTE)
+    # Das Dokument vor dem Protokoll sperren, wie der automatische Lauf (``papierkorb``): erst Dokument, dann Kettenkopf
+    if not _im_papierkorb_sperren([motion.pk]):
+        raise CommandError.of(404, "nicht-gefunden", DOKUMENT_UNBEKANNT)
     quittung = kontext.quittung(motion)
     kontext.protokoll("delete", motion, beschreibung=DOKUMENT)
     motion.delete()
@@ -426,6 +443,9 @@ def papierkorb_leeren(kontext: Kontext) -> HandlerResult:
     zu_loeschen = [
         motion for motion in sichtbarer_papierkorb(kontext.membership) if motion.can_delete(kontext.membership)
     ]
+    # Wie beim einzelnen Dokument: erst die Dokumente sperren, dann protokollieren (nur, was noch im Papierkorb liegt)
+    gesperrt = _im_papierkorb_sperren([motion.pk for motion in zu_loeschen])
+    zu_loeschen = [motion for motion in zu_loeschen if motion.pk in gesperrt]
     for motion in zu_loeschen:
         kontext.protokoll("delete", motion, beschreibung=DOKUMENT)
     Motion.objects.filter(pk__in=[motion.pk for motion in zu_loeschen]).delete()

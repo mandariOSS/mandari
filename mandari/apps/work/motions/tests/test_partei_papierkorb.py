@@ -246,6 +246,34 @@ def test_teilen_seite_bietet_die_partei(welt: Welt) -> None:
     assert "an die ganze Partei „Partei X“" in eingang.content.decode()
 
 
+def test_gezieltes_speichern_schreibt_die_bestaetigung_beim_parteiwechsel_mit(welt: Welt) -> None:
+    """Auch mit ``update_fields=["party_group"]``: Widerruf bzw. neue Bestätigung landen in der Datenbank."""
+    _bestaetigen(welt.b)
+    welt.b.party_group = PartyGroup.objects.create(name="Neu", slug="neu")
+    welt.b.partei_bestaetigung_beenden()
+    welt.b.save(update_fields=["party_group"])
+    welt.b.refresh_from_db()
+    assert welt.b.partei_bestaetigt_am is None
+
+    neu = timezone.now()
+    welt.b.party_group = PartyGroup.objects.create(name="Neuer", slug="neuer")
+    welt.b.partei_bestaetigen(neu)
+    welt.b.save(update_fields=["party_group"])
+    welt.b.refresh_from_db()
+    assert welt.b.partei_bestaetigt_am == neu
+
+
+def test_gezielter_widerruf_prueft_offene_bearbeitungen(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
+    _bestaetigen(welt.a, welt.b)
+    assert _ok(_an_partei(welt))
+    geprueft: list[Any] = []
+    monkeypatch.setattr(freigaben, "recheck_open_editors", lambda **bezug: geprueft.extend(bezug.get("user_ids", [])))
+
+    welt.a.partei_bestaetigt_am = None
+    welt.a.save(update_fields=["partei_bestaetigt_am"])
+    assert welt.leser_b.user_id in geprueft
+
+
 def _admin_formular(org: Any, *, angezeigt: bool, haken: bool) -> Any:
     """Admin-Formular der Organisation, wie es abgeschickt wird: angezeigter Stand als verstecktes Feld, dazu der Haken."""
     from apps.tenants.admin import OrganizationAdminForm
@@ -371,6 +399,16 @@ def test_frist_nur_mit_einstellungsrecht(welt: Welt) -> None:
     assert _ok(_api(admin, "work.organization.update_trash_retention", {"days": None}))
     welt.a.refresh_from_db()
     assert welt.a.papierkorb_tage is None
+
+
+def test_ungueltige_frist_im_formular_ohne_serverfehler(welt: Welt) -> None:
+    admin = _mitglied(welt.a, "organization.view", "organization.edit")
+    adresse = reverse("work:organization_documents", kwargs={"org_slug": welt.a.slug})
+    for wert in ("²", "7", "abc"):
+        antwort = _client(admin).post(adresse, {"action": "update_trash_retention", "days": wert})
+        assert antwort.status_code < 500
+        welt.a.refresh_from_db()
+        assert welt.a.papierkorb_tage == 30
 
 
 def test_einstellungen_und_papierkorb_zeigen_die_frist(welt: Welt) -> None:

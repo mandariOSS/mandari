@@ -532,7 +532,8 @@ class OrganizationDocumentsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         """Frist des Papierkorbs speichern (einziges Formular dieser Seite mit Schreibweg)."""
         if request.POST.get("action") == "update_trash_retention":
             wert = request.POST.get("days", "").strip()
-            tage: int | str | None = int(wert) if wert.isdigit() else (wert or None)
+            # Nur die angebotenen Werte werden übersetzt; alles andere lehnt der Befehl ab (422), nie als „nie“
+            tage: int | str | None = {"30": 30, "90": 90, "": None}.get(wert, wert)
             ergebnis = ausfuehren(request, stammdaten.PAPIERKORB, {"days": tage})
             if ergebnis.ok:
                 messages.success(

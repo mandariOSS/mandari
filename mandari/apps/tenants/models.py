@@ -667,23 +667,32 @@ class Organization(models.Model):
         """
         Eine neue Partei ist nicht geprüft: Ändert sich ``party_group``, endet die Bestätigung (Issue #1820), gleich
         über welchen Weg (Admin, Bereitstellung aus dem ERP). Nur eine im selben Schritt ausdrücklich gesetzte
-        Bestätigung (``partei_bestaetigen``, der Haken im Admin) gilt für die neue Partei. War die bisherige Partei
-        bestätigt, prüfen offene Bearbeitungen über deren Freigaben ihren Zugriff in jedem Fall neu.
+        Bestätigung (``partei_bestaetigen``, der Haken im Admin) gilt für die neue Partei; bei einem Parteiwechsel wird
+        die Bestätigung immer mitgeschrieben. Endet eine Bestätigung (Wechsel der bisher bestätigten Partei oder
+        Widerruf, auch über gezielte ``update_fields``), prüfen offene Bearbeitungen über ihre Freigaben ihren Zugriff
+        neu (``_partei_bestaetigung_beendet``).
         """
         if self._state.adding:
             return
         felder = kwargs.get("update_fields")
-        if felder is not None and not {"party_group", "party_group_id"} & set(felder):
+        gesetzt = self._ausdruecklich_gesetzt()
+        schreibt_partei = felder is None or bool({"party_group", "party_group_id"} & set(felder))
+        schreibt_bestaetigung = "partei_bestaetigt_am" in (gesetzt if felder is None else set(felder))
+        if not (schreibt_partei or schreibt_bestaetigung):
             return
         bisher = type(self).objects.filter(pk=self.pk).values_list("party_group_id", "partei_bestaetigt_am").first()
-        if bisher is None or bisher[0] == self.party_group_id:
+        if bisher is None:
             return
-        if "partei_bestaetigt_am" not in self._ausdruecklich_gesetzt():
-            self.partei_bestaetigung_beenden()
-            if felder is not None:
+        partei_neu = schreibt_partei and bisher[0] != self.party_group_id
+        if partei_neu:
+            if "partei_bestaetigt_am" not in gesetzt:
+                self.partei_bestaetigung_beenden()
+            if felder is not None and "partei_bestaetigt_am" not in felder:
                 kwargs["update_fields"] = [*felder, "partei_bestaetigt_am"]
+            schreibt_bestaetigung = True
+        widerrufen = schreibt_bestaetigung and self.partei_bestaetigt_am is None
         # Für Work: Auch bei neu bestätigter Partei enden die Freigaben über die bisherige
-        self._partei_bestaetigung_beendet = bisher[1] is not None
+        self._partei_bestaetigung_beendet = bisher[1] is not None and (partei_neu or widerrufen)
 
     def papierkorb_frist_setzen(self, tage: int | None, jetzt: Any) -> bool:
         """
