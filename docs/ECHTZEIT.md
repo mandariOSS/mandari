@@ -102,7 +102,8 @@ in dieser Lücke nicht verloren geht:
 - `verbunden` nennt die Serverzeit. Die Seite rechnet damit ihre Ladezeit (Navigation oder ältester HTMX-Abruf seit dem
   letzten Abo) in Serverzeit um und schickt sie als `seit` mit dem Abo, eine Sekunde früher als Puffer.
 - Für neu abonnierte Themen, die sich seitdem geändert haben, schickt der Consumer sofort `geaendert`. Ist `seit` älter
-  als 15 Minuten, gelten alle als geändert.
+  als 15 Minuten, gelten alle als geändert. Scheitert das Eintragen der Gruppe eines neuen Themas (Kanalschicht), merkt
+  sich der Consumer dessen `seit` und gleicht ab, sobald das Eintragen bei einer späteren Prüfung gelingt.
 - Der Cache darf Einträge verdrängen (Valkey mit `allkeys-lru`). Eine Startmarke sagt, seit wann der Stand lückenlos ist.
   Fehlt sie (Cache geleert, neu gestartet, verdrängt), beginnt sie neu, und Seiten von davor gelten als geändert. Ein
   einzelner Stand aus den letzten Sekunden wird praktisch nie verdrängt: LRU verdrängt zuerst, was lange niemand
@@ -155,8 +156,10 @@ Ein Bereich trägt seine Themen und sagt, wie er sich auffrischt:
 - Scheitert ein Abruf (5xx, 429, Netz), versucht die Seite es bis zu fünfmal erneut, nach 2, 4, 8, 16 und 30 Sekunden,
   jeweils ±50 % gestreut.
 - Gibt es die Ergebnisseite einer Liste im Seitenmodus nicht mehr (404, etwa `?state=draft&page=2`, nachdem ein
-  Entwurf terminiert wurde), holt die Seite mit denselben Filtern die letzte Seite (`page=last`), sonst die erste, und
-  zieht die Adresse mit (`history.replaceState`).
+  Entwurf terminiert wurde), holt die Seite mit denselben Filtern die letzte Seite (`page=last`), sonst die erste,
+  tauscht alle Bereiche der Seite gegen die der neuen Ergebnisseite und zieht danach die Adresse mit
+  (`history.replaceState`). Ist dabei ein Bereich belegt (Eingabe, offenes Menü), bleiben Adresse und alle Bereiche, bis
+  er frei ist; dann bestimmt der nächste Versuch die Ersatzseite neu.
 - Nachladen setzt keinen Fokus und sagt nichts an (`htmx-setup.ts` erkennt den Kopf `X-Echtzeit`); Fehler beim
   Nachladen zeigen keine Meldung.
 - Bereiche mit eigenem Live-Zustand (Notizen mit Yjs, Text im Dokument-Editor, Editor der Tagesordnung in der Planung)
@@ -198,7 +201,9 @@ seine eigene aus der Live-Kollaboration.
   den verborgenen Feldern ohne CSRF, Idempotenzschlüssel und `geladen_*`), 16 Zeichen. Formulare mit demselben Ziel
   (die Fraktionssitzung schickt fast alles an `faction_action`) unterscheiden sich so über ihre verborgenen Felder;
   wo das nicht reicht, bekommen sie einen festen `data-echtzeit-formular` (TOP hinzufügen öffentlich/nichtöffentlich,
-  erneut terminieren in der Beratungsfolge).
+  im bisherigen Erscheinungsbild mit demselben Schlüssel am Dialog „TOP hinzufügen“, erneut terminieren in der
+  Beratungsfolge, Termin bearbeiten). Die Zeile zeigt eine Liste nur für den Raum, in dem die Seite gerade ist (`raum`
+  der Nachricht): Nach einem Wechsel erscheinen die Namen des alten Raums nicht mehr.
 - **Server:** Der Consumer prüft, ob das Thema abonniert ist (dieselben Rechte wie für Hinweise, nach 60 Sekunden neu,
   auch wenn sich nur andere melden oder abmelden: Wer nichts mehr sehen darf, verlässt den Raum und antwortet niemandem),
   und bestimmt mit `themen.anwesenheitsgruppe` den Kreis. Den Kreis prüft er nach 60 Sekunden eigens neu; ein neues Abo
@@ -210,23 +215,29 @@ seine eigene aus der Live-Kollaboration.
   sich etwas ändert, ohne das eigene Konto (auch nicht aus einem zweiten Tab), höchstens 20 Personen. Verliert die
   Verbindung den Raum (Recht, Kreis, Abo, Wechsel), bekommt die Seite vorher eine leere Liste.
 - **Kreis:** In Work die Organisation des Objekts, wenn das Konto dort aktives Mitglied ohne Gaststatus ist; in
-  Session der Mandant, wenn das Konto dort aktiv ist. Die Gruppe ist ein Hash aus Thema und Kreis. Gäste und
-  Mitglieder anderer Organisationen (Einladung zu einem Termin, geteilte Inhalte) haben keinen Kreis: Sie erscheinen
-  nicht und sehen niemanden, weil ihre Rechte die Mitglieder der Organisation sonst nirgends zeigen.
+  Session der Mandant, wenn das Konto dort aktiv ist und seine Person dort nicht nur als Gast geführt wird (laufende
+  Besetzungen in Gremien nur mit der Funktion „Gast“). Session verknüpft Konten und Personen noch nicht fest (#761):
+  Person des Kontos ist wie beim Mitwirkungsverbot jede mit derselben E-Mail-Adresse oder der verknüpften OParl-Person
+  (`visibility.personen_des_kontos`); mehr Treffer schränken mehr ein. Die Gruppe ist ein Hash aus Thema und Kreis.
+  Gäste und Mitglieder anderer Organisationen (Einladung zu einem Termin, geteilte Inhalte) haben keinen Kreis: Sie
+  erscheinen nicht und sehen niemanden, weil ihre Rechte die Mitglieder der Organisation sonst nirgends zeigen.
 - **Daten:** nur der Anzeigename (Vor- und Nachname, sonst „Eine weitere Person“, nie die Adresse) und Prüfsummen;
   kein Inhalt, kein Formularname. Nichts wird gespeichert, weder in der Datenbank noch im Cache: Der Stand liegt in den
   offenen Verbindungen und verschwindet mit ihnen.
 - **Ausfall:** Scheitert die Kanalschicht für die Anwesenheit, bleibt die Zeile leer; Hinweise und Seite arbeiten wie
-  zuvor. Scheitert sie beim (erneuten) Eintragen der Abos, bleibt die Verbindung offen: Die Abos folgen den Rechten,
-  `abonniert` nennt nur eingetragene Themen, die Prüfung gilt als unvollständig und wiederholt sich mit der nächsten
-  Nachricht der Seite; bis dahin keine Anwesenheit. Ohne Verbindung bleibt die Zeile verborgen.
+  zuvor. Scheitert sie nach dem Betreten des Raums (Rundruf oder erneutes Eintragen beim Lebenszeichen), verlässt die
+  Verbindung den Raum: Die Seite bekommt eine leere Liste, das nächste Lebenszeichen betritt den Raum neu. Scheitert
+  sie beim (erneuten) Eintragen der Abos, bleibt die Verbindung offen: Die Abos folgen den Rechten, `abonniert` nennt
+  nur eingetragene Themen, die Prüfung gilt als unvollständig und wiederholt sich mit der nächsten Nachricht der Seite;
+  bis dahin keine Anwesenheit. Ohne Verbindung bleibt die Zeile verborgen.
 - **Neue Art:** in `register()` `echtzeit.anwesenheit(ART, kreis)` mit einer Funktion `kreis(konto, kennung)`, die
   den Kreis oder `None` liefert, und die Zeile per `include` in den Kopf der Seite. Am Handy blendet die
   Fraktionssitzung die Zeile mit den übrigen Angaben unter dem Titel aus.
 - **Tests:** `apps/common/tests/test_echtzeit_anwesenheit.py` (Kreis, Consumer: sehen sich, eigenes Konto, Gast und
-  andere Organisation, nur abonniert, Abmelden, Frist, Ausfall der Kanalschicht, Kreisprüfung trotz neuer Abos, Rechte
-  beim Gehen anderer, leere Liste beim Raumverlust, keine erneuerte Frist über „hallo“),
-  `apps/session/tests/test_echtzeit_anwesenheit.py`, die Kreise und Seiten in
+  andere Organisation, nur abonniert, Abmelden, Frist, Ausfall der Kanalschicht, auch beim Rundruf nach dem Betreten,
+  nachgeholter Abgleich nach gescheitertem Eintragen, Kreisprüfung trotz neuer Abos, Rechte beim Gehen anderer, leere
+  Liste beim Raumverlust, keine erneuerte Frist über „hallo“), `apps/session/tests/test_echtzeit_anwesenheit.py`
+  (Mandant, Gäste), die Kreise und Seiten in
   `apps/work/faction/tests/test_echtzeit_sitzung.py` und `apps/work/tests/test_echtzeit_alltag.py`, die Seite in
   `frontend/js/test/echtzeit.test.mjs`.
 

@@ -4,8 +4,10 @@
 
 {# TOP anlegen / bearbeiten #}
 <c-ui.alpine-modal show="showItemModal">
+    {# Anwesenheit (Issue #1821): neuer TOP mit demselben Schlüssel wie im neuen Erscheinungsbild (neu/_vb_tagesordnung.html) #}
     <form hx-post="{% url 'work:faction_action' org_slug=organization.slug meeting_id=meeting.id %}"
           hx-target="#agenda-container" hx-swap="innerHTML"
+          x-bind:data-echtzeit-formular="itemMode === 'add' && !parentId ? (itemVisibility === 'internal' ? 'top-neu-nichtoeffentlich' : 'top-neu-oeffentlich') : null"
           @htmx:after-request="$event.detail.successful && (showItemModal = false)">
         {% csrf_token %}
         <input type="hidden" name="action" x-bind:value="itemMode === 'add' ? 'add_item' : 'edit_item'">

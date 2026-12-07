@@ -8,7 +8,10 @@ Geprüft wird:
 - Wer keinen Kreis hat (Gast, andere Organisation) oder in einem anderen Kreis ist, sieht nichts und wird nicht gesehen.
 - Anwesenheit nur auf einem abonnierten Thema; ``raum: null`` und Trennen melden ab, Schweigen verfällt nach der Frist.
 - Fällt die Kanalschicht für die Anwesenheit aus, kommen die Hinweise trotzdem an; scheitert sie bei der erneuten
-  Prüfung, bleibt die Verbindung offen, ohne Anwesenheit bis zur nächsten gelungenen Prüfung.
+  Prüfung, bleibt die Verbindung offen, ohne Anwesenheit bis zur nächsten gelungenen Prüfung. Scheitert der Rundruf
+  nach dem Betreten, leert sich die Liste der eigenen Seite; das nächste Lebenszeichen betritt den Raum neu.
+- Scheitert das erste Eintragen eines Themas, holt der Consumer den Abgleich mit ``seit`` nach dem gelungenen Eintragen
+  nach.
 - Den Kreis prüft der Consumer nach der Frist eigens, auch wenn die Seite fleißig neu abonniert; ohne Recht kommt auch
   nach dem Gehen anderer keine Liste mehr. Wer den Raum verliert, bekommt eine leere Liste.
 - Auf „hallo“ antwortet nur, wer in der Frist ein Lebenszeichen geschickt hat, und nur für die restliche Frist.
@@ -573,6 +576,110 @@ def test_gescheitertes_austragen_wird_beim_naechsten_abo_wiederholt(
     abo = {"type": "abonniert", "themen": [THEMA], "abgelehnt": []}
     assert ergebnis == {"gescheitert": [abo], "erneut": [abo], "danach": [abo]}
     assert len(versuche) == 2, "einmal gescheitert, einmal wiederholt, danach nicht mehr"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_gescheiterter_erstbeitritt_holt_den_abgleich_nach(
+    monkeypatch: pytest.MonkeyPatch, kreise: dict[Any, Any]
+) -> None:
+    """Das erste Eintragen scheitert: Den Abgleich mit dem ``seit`` dieses Abos gibt es nach dem gelungenen Eintragen."""
+    anna = _person("Anna")
+    kreise[anna.pk] = "org-1"
+    layer = get_channel_layer()
+    echtes_add = type(layer).group_add
+    kaputt = {"an": True}
+    abgleiche: list[tuple[list[str], int]] = []
+
+    async def group_add(self: Any, gruppe: str, kanal: str) -> None:
+        if gruppe == themen.gruppe(THEMA) and kaputt["an"]:
+            raise ConnectionError("Kanalschicht weg")
+        await echtes_add(self, gruppe, kanal)
+
+    def geaendert_seit(gruppen: dict[str, str], seit: int) -> list[str]:
+        abgleiche.append((sorted(gruppen), seit))
+        return sorted(gruppen)
+
+    monkeypatch.setattr(type(layer), "group_add", group_add)
+    monkeypatch.setattr(consumer_modul, "geaendert_seit", geaendert_seit)
+
+    async def lauf() -> dict[str, Any]:
+        a = WebsocketCommunicator(EchtzeitConsumer.as_asgi(), "/ws/echtzeit/")
+        a.scope["user"] = anna
+        assert (await a.connect())[0]
+        await a.receive_json_from()
+        await a.send_json_to({"type": "abonnieren", "themen": [THEMA, ANDERES], "seit": 1234})
+        ergebnis: dict[str, Any] = {"gescheitert": await _alles(a), "abgleich_sofort": list(abgleiche)}
+        kaputt["an"] = False
+        # Die erneute Prüfung kommt ohne ``seit`` (etwa mit dem nächsten Abo der Seite)
+        await a.send_json_to({"type": "abonnieren", "themen": [THEMA, ANDERES]})
+        ergebnis["nachgeholt"] = await _alles(a)
+        await a.send_json_to({"type": "abonnieren", "themen": [THEMA, ANDERES]})
+        ergebnis["danach"] = await _alles(a)
+        await a.disconnect()
+        return ergebnis
+
+    ergebnis = asyncio.run(lauf())
+
+    geaendert = {"type": "geaendert", "thema": THEMA}
+    abo = {"type": "abonniert", "themen": sorted([THEMA, ANDERES]), "abgelehnt": []}
+    assert ergebnis["gescheitert"] == [
+        {"type": "abonniert", "themen": [ANDERES], "abgelehnt": []},
+        {"type": "geaendert", "thema": ANDERES},
+    ], "das eingetragene Thema gleicht sofort ab, wie bisher"
+    assert ergebnis["abgleich_sofort"] == [([ANDERES], 1234)]
+    assert ergebnis["nachgeholt"] == [abo, geaendert], "nach dem Eintragen mit dem ursprünglichen seit"
+    assert ergebnis["danach"] == [abo], "nur einmal"
+    assert abgleiche == [([ANDERES], 1234), ([THEMA], 1234)]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_gescheiterter_rundruf_nach_dem_betreten_leert_die_liste(
+    monkeypatch: pytest.MonkeyPatch, kreise: dict[Any, Any]
+) -> None:
+    anna, bert = _person("Anna"), _person("Bert")
+    kreise.update({anna.pk: "org-1", bert.pk: "org-1"})
+    layer = get_channel_layer()
+    echtes_send = type(layer).group_send
+    # Kanal der ersten Verbindung im Raum (Anna); scheitern sollen nur ihre Rundrufe
+    kanaele: list[str] = []
+    kaputt: dict[str, str | None] = {"kanal": None}
+
+    async def group_send(self: Any, gruppe: str, nachricht: dict[str, Any]) -> None:
+        kanal = nachricht.get("kanal")
+        if gruppe.startswith(themen.ANWESENHEIT) and isinstance(kanal, str):
+            if kanal not in kanaele:
+                kanaele.append(kanal)
+            if kanal == kaputt["kanal"]:
+                raise ConnectionError("Kanalschicht weg")
+        await echtes_send(self, gruppe, nachricht)
+
+    monkeypatch.setattr(type(layer), "group_send", group_send)
+
+    async def lauf() -> dict[str, Any]:
+        a = await _verbinden(anna)
+        await _da(a)
+        await _anwesend(a)
+        b = await _verbinden(bert)
+        await _da(b)
+        await _bis(a, [BERT])
+        await _bis(b, [ANNA])
+        await _alles(a)
+        kaputt["kanal"] = kanaele[0]
+        # Lebenszeichen: Der Rundruf scheitert, Anna verlässt den Raum und sieht niemanden mehr
+        await _da(a)
+        ergebnis: dict[str, Any] = {"ausfall": await _alles(a)}
+        # Die Kanalschicht ist zurück: Das nächste Lebenszeichen betritt den Raum neu
+        kaputt["kanal"] = None
+        await _da(a)
+        ergebnis["wieder"] = await _bis(a, [BERT])
+        await a.disconnect()
+        await b.disconnect()
+        return ergebnis
+
+    ergebnis = asyncio.run(lauf())
+
+    assert ergebnis["ausfall"] == [LEER]
+    assert ergebnis["wieder"] == [BERT]
 
 
 @pytest.mark.django_db(transaction=True)
