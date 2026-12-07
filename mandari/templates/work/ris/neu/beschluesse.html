@@ -7,7 +7,8 @@ organization, year, status, overdue), Tabelle mit Linien statt Karte; Abstimmung
 Punkt mit Text statt Farbchip. Jeder Beschluss öffnet seine eigene Seite (work/ris/neu/beschluss.html). Seitenwahl
 c-liste.seiten (behält die Filter; die bisherige Seite hängte page mehrfach an). Die bisherige Seite bleibt
 work/ris/decisions.html. Angaben je Beschluss (gremium, sitzung_id, herausgeber, vermerk, stand, zustaendig) setzt der
-View für beide Quellen gleich; aus dem RIS-Bestand (aus_bestand, Issue #538) gibt es keine Zuständigkeit.
+View für beide Quellen gleich; aus dem RIS-Bestand (aus_bestand, Issue #538) gibt es eine Zuständigkeit nur mit
+verknüpfter Verwaltung in mandari Session (zustaendigkeit).
 {% endcomment %}
 
 {% block page_title %}Beschlüsse{% endblock %}
@@ -38,7 +39,7 @@ View für beide Quellen gleich; aus dem RIS-Bestand (aus_bestand, Issue #538) gi
 </c-rahmen.abschnitt>
 {% else %}
 <form method="get" role="search" class="flex flex-wrap items-center gap-x-4 gap-y-2" aria-label="Beschlüsse filtern">
-    <c-form.suche id="beschluesse-suche" wert="{{ search_query }}" label="Beschlüsse durchsuchen" platzhalter="Betreff, Beschlusstext, Nummer, {% if aus_bestand %}Stand{% else %}Amt{% endif %}" class="w-full sm:w-72" />
+    <c-form.suche id="beschluesse-suche" wert="{{ search_query }}" label="Beschlüsse durchsuchen" platzhalter="Betreff, Beschlusstext, Nummer, {% if aus_bestand and zustaendigkeit %}Amt, Stand{% elif aus_bestand %}Stand{% else %}Amt{% endif %}" class="w-full sm:w-72" />
     <c-form.select name="organization" id="beschluesse-gremium" label="Gremium" dicht zeile>
         <option value="">Alle Gremien</option>
         {% for org in organizations %}<option value="{{ org.id }}" {% if filter_organization == org.id|stringformat:"s" %}selected{% endif %}>{{ org.name }}</option>{% endfor %}
@@ -64,7 +65,7 @@ View für beide Quellen gleich; aus dem RIS-Bestand (aus_bestand, Issue #538) gi
                 <c-ui.th dicht>Beschluss</c-ui.th>
                 <c-ui.th dicht class="whitespace-nowrap max-md:hidden">Gremium, Sitzung</c-ui.th>
                 <c-ui.th dicht>Umsetzung</c-ui.th>
-                <c-ui.th dicht class="whitespace-nowrap max-lg:hidden">{% if aus_bestand %}Frist{% else %}Zuständig, Frist{% endif %}</c-ui.th>
+                <c-ui.th dicht class="whitespace-nowrap max-lg:hidden">{% if zustaendigkeit %}Zuständig, Frist{% else %}Frist{% endif %}</c-ui.th>
             </tr>
         </thead>
         <tbody class="divide-y divide-gray-200 dark:divide-gray-800">
@@ -95,7 +96,7 @@ View für beide Quellen gleich; aus dem RIS-Bestand (aus_bestand, Issue #538) gi
                 </td>
                 <td class="px-3 py-2.5 text-sm text-gray-800 dark:text-gray-200 max-lg:hidden">
                     {% if item.vote_result == 'approved' %}
-                    {% if not aus_bestand %}<p>{{ item.zustaendig|default:"–" }}</p>{% endif %}
+                    {% if zustaendigkeit %}<p>{{ item.zustaendig|default:"–" }}</p>{% endif %}
                     {% if item.implementation_deadline %}<p class="text-[0.8125rem] {% if item.implementation_overdue %}font-semibold text-red-700 dark:text-red-400{% else %}text-gray-600 dark:text-gray-400{% endif %}">Frist {{ item.implementation_deadline|date:"d.m.Y" }}</p>{% endif %}
                     {% endif %}
                 </td>

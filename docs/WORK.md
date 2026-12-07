@@ -163,12 +163,13 @@ sehen ohne Rückfrage Eingangsnummer, Bearbeitungsstatus und Beratungstermine (I
    Anzeige: Statusseite `documents/<id>/submit-ris/` (Eingang, Vorlagennummer, Beschluss,
    Beratungsfolge), Seitenleiste „Verwaltung“ und Kopfzeile im Editor, Dokumentenliste (Nummer am Titel).
 
-   **Sitzungsdienst ausgeschaltet** (Issue #1590): Jeden Stand, den Work über die Abfrage
-   `session.application.feedback` erhält, hält es als `LetzterRueckmeldestand` fest (bereinigte Form der Session-API v1,
-   verschlüsselt mit dem Mandantenschlüssel, Zeitpunkt des Erhalts), nach jeder Rückmeldung und beim Festhalten der
-   Einreichung. Ist Session in der Installation ausgeschaltet (`MODUL_SESSION=aus`), beantwortet niemand mehr die
+   **Sitzungsdienst ausgeschaltet** (Issue #1590): Bei jeder Rückmeldung der Verwaltung und beim Festhalten der
+   Einreichung hält Work den Stand aus der Abfrage `session.application.feedback` als `LetzterRueckmeldestand` fest
+   (bereinigte Form der Session-API v1, verschlüsselt mit dem Mandantenschlüssel, Zeitpunkt des Erhalts). Die Anzeige
+   selbst speichert nichts; gibt Session einen Antrag nicht mehr für die Organisation heraus, verwirft Work den
+   festgehaltenen Stand. Ist Session in der Installation ausgeschaltet (`MODUL_SESSION=aus`), beantwortet niemand mehr die
    Abfrage; Statusseite, Seitenleiste und Kopfzeile zeigen dann diesen Stand mit „Der Sitzungsdienst ist ausgeschaltet.
-   Stand vom <Datum>.“, die Liste die Nummer mit dem Datum im Titel. Ohne festgehaltenen Stand steht der Hinweis ohne
+   Stand vom <Datum>.“, die Liste die Nummer mit Hinweis und Datum (für Screenreader und im Titel). Ohne festgehaltenen Stand steht der Hinweis ohne
    Datum, Eingangsnummer und Status bleiben sichtbar. Für vorher eingereichte Anträge trägt
    `manage.py rueckmeldestaende_nachtragen --ausfuehren` den Stand einmal nach, solange Session läuft (ohne
    Benachrichtigungen).
