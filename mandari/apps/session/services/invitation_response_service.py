@@ -35,6 +35,7 @@ from apps.common import mail
 from apps.common.email import render_email
 from apps.common.feldverschluesselung import sortiert
 from apps.session import audit
+from apps.session import echtzeit as session_echtzeit
 from apps.session.models import (
     SessionAttendance,
     SessionInvitationDispatch,
@@ -773,6 +774,8 @@ def mark_letters_sent(dispatch: SessionInvitationDispatch) -> int:
     """Briefe eines Versands als zur Post gegeben vermerken (Zeitpunkt = jetzt)."""
     count = dispatch.recipients.filter(status="letter_pending").update(status="letter_sent", sent_at=timezone.now())
     if count:
+        # ``update`` sendet keine Signale: Ladung und Rückmeldungen selbst benachrichtigen (Issue #1821)
+        session_echtzeit.sitzung_melden(dispatch.meeting_id)
         _log_event(
             "update",
             dispatch.meeting,
@@ -862,10 +865,14 @@ def portal_recipient(person: SessionPerson, recipient_id: Any) -> SessionInvitat
 
 def acknowledge_meeting(person: SessionPerson, meeting: SessionMeeting, *, via: Source) -> int:
     """Alle offenen Versände einer Sitzung an die Person bestätigen (Portal: „Erhalt bestätigen“)."""
-    return int(
+    count = int(
         SessionInvitationRecipient.objects.filter(
             dispatch__meeting=meeting, person=person, acknowledged_at__isnull=True
         )
         .exclude(status__in=("failed", "letter_pending"))
         .update(acknowledged_at=timezone.now(), acknowledged_via=via)
     )
+    if count:
+        # ``update`` sendet keine Signale: offene Rückmeldungsseiten selbst benachrichtigen (Issue #1821)
+        session_echtzeit.sitzung_melden(meeting.pk)
+    return count

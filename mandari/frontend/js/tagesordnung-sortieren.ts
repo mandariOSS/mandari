@@ -6,9 +6,13 @@
  * Markup: ein Element mit `data-tagesordnung-reihenfolge="<URL>"` umschließt die Teile (`data-agenda-section`), deren
  * Zeilen `data-agenda-item="<id>"` tragen und ziehbar sind. Nach dem Ablegen geht die neue Reihenfolge aller Zeilen als
  * `order=<id>,<id>,…` an die URL (POST), danach lädt die Seite neu. Ohne Maus bleiben die Knöpfe „nach oben/unten“.
+ *
+ * Echtzeit (Issue #1821): Während des Ziehens hält `data-echtzeit-halt` den Austausch der Tagesordnung an; nach einem
+ * Austausch (`echtzeit:getauscht`) richtet sich die neue Tagesordnung ein. Jede Wurzel nur einmal (`data-sortieren`).
  */
 
 import { csrfToken } from './csrf'
+import { GETAUSCHT } from './echtzeit'
 
 /** Reihenfolge der Zeilen in Dokumentreihenfolge über alle Teile. */
 export function reihenfolge(wurzel: ParentNode): string[] {
@@ -37,12 +41,15 @@ async function speichern(url: string, wurzel: ParentNode): Promise<void> {
 
 function einrichten(wurzel: HTMLElement): void {
   const url = wurzel.dataset.tagesordnungReihenfolge
-  if (!url) return
+  if (!url || wurzel.dataset.sortieren) return
+  wurzel.dataset.sortieren = '1'
   let gezogen: HTMLElement | null = null
   for (const teil of Array.from(wurzel.querySelectorAll<HTMLElement>('[data-agenda-section]'))) {
     teil.addEventListener('dragstart', (event) => {
       gezogen = zeileVon(event.target)
-      if (gezogen && event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
+      if (!gezogen) return
+      wurzel.dataset.echtzeitHalt = '1'
+      if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
     })
     teil.addEventListener('dragover', (event) => {
       const zeile = zeileVon(event.target)
@@ -54,17 +61,28 @@ function einrichten(wurzel: HTMLElement): void {
     })
     teil.addEventListener('drop', (event) => {
       event.preventDefault()
-      if (gezogen) void speichern(url, wurzel)
+      if (!gezogen) return
+      wurzel.dataset.speichert = '1'
+      void speichern(url, wurzel)
     })
     teil.addEventListener('dragend', () => {
       gezogen = null
+      // Nach dem Ablegen lädt die Seite neu; bis dahin bleibt die neue Reihenfolge stehen
+      if (!wurzel.dataset.speichert) delete wurzel.dataset.echtzeitHalt
     })
   }
 }
 
-/** Alle Tagesordnungen der Seite einrichten (einmal beim Laden). */
-export function installTagesordnungSortieren(root: ParentNode = document): void {
+function allesEinrichten(root: ParentNode): void {
   for (const wurzel of Array.from(root.querySelectorAll<HTMLElement>('[data-tagesordnung-reihenfolge]'))) {
     einrichten(wurzel)
   }
+}
+
+/** Alle Tagesordnungen der Seite einrichten, beim Laden und nach jedem Austausch durch die Echtzeit-Aktualisierung. */
+export function installTagesordnungSortieren(root: Document | Element = document): void {
+  allesEinrichten(root)
+  root.addEventListener(GETAUSCHT, (event) => {
+    if (event.target instanceof Element) allesEinrichten(event.target)
+  })
 }

@@ -56,8 +56,8 @@ const KEIN_NEUVERSUCH = new Set([4401, 4403, 4429])
 const SITZUNG_ENDE = 4440
 const SELEKTOR = '[data-echtzeit]'
 const HALT = '[data-echtzeit-halt]'
-/** Offene Dialoge und Popups, die ein Austausch schlösse, und Komponenten, die anhalten */
-const OFFEN = `dialog[open], [aria-haspopup][aria-expanded="true"], ${HALT}`
+/** Offene Dialoge und Popups, die ein Austausch schlösse, aufgeklappte Eingaben und Komponenten, die anhalten */
+const OFFEN = `dialog[open], details[open][data-echtzeit-halt-offen], [aria-haspopup][aria-expanded="true"], ${HALT}`
 /** Formular, in das die Person etwas eingegeben hat (gelöscht beim Absenden oder nach der HTMX-Anfrage) */
 const GEAENDERT = 'data-echtzeit-geaendert'
 export const EREIGNIS = 'echtzeit'
@@ -97,7 +97,8 @@ export function wartezeit(versuch: number, zufall: number): number {
  *
  * Offen heißt: ein Popup (`aria-haspopup` mit `aria-expanded="true"`, also Menü, Liste oder Dialog), das der Austausch
  * schlösse. Aufklapper ohne Popup halten nicht an: Ihr Zustand kommt vom Server (der aufgeklappte TOP) oder liegt in
- * einer Komponente außerhalb (die Anwesenheit im Kopf). Wer einen Aufklapper schützen will, setzt `data-echtzeit-halt`.
+ * einer Komponente außerhalb (die Anwesenheit im Kopf). Wer einen Aufklapper schützen will, setzt `data-echtzeit-halt`
+ * (immer) oder an `<details>` `data-echtzeit-halt-offen` (solange aufgeklappt, etwa ein Formular zum Eintragen).
  */
 export function istBeschaeftigt(region: Element, aktiv: Element | null): boolean {
   if (aktiv && region.contains(aktiv) && (aktiv.matches(EINGABEN) || perTastatur(aktiv))) return true

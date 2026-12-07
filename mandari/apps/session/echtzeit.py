@@ -11,8 +11,10 @@ Themen
 
 Quellen
     Die Signale der Sitzung (``signals.cockpit_post_save``/``cockpit_post_delete``) bündeln Änderungen je Sitzung und
-    Transaktion (``cockpit_service.notify_on_commit``); ``cockpit_service.notify`` meldet das Thema. Ist Session
-    abgeschaltet (``MODUL_SESSION=aus``), meldet ``register`` nichts an, und ``sitzung_melden`` tut nichts.
+    Transaktion (``cockpit_service.notify_on_commit``); ``cockpit_service.notify`` meldet das Thema. Ebenso gebündelt
+    melden Ladungsversand und Empfänger (Zustellung, Empfangsbestätigung, Erinnerung) für Ladung und Rückmeldungen;
+    was per ``QuerySet.update`` speichert (Briefe zur Post, Bestätigung im Portal), ruft ``sitzung_melden`` selbst. Ist
+    Session abgeschaltet (``MODUL_SESSION=aus``), meldet ``register`` nichts an, und ``sitzung_melden`` tut nichts.
 """
 
 from __future__ import annotations
@@ -73,8 +75,30 @@ def _sitzungen_pruefen(konto: Any, kennungen: list[uuid.UUID]) -> Iterable[uuid.
     return erlaubt
 
 
+def _empfaenger_melden(empfaenger: Any) -> None:
+    """Empfänger einer Ladung geändert: Sitzung des Versands melden (gebündelt je Transaktion)."""
+    from apps.session.models import SessionInvitationDispatch, SessionInvitationRecipient
+    from apps.session.services.cockpit_service import notify_on_commit
+
+    feld = SessionInvitationRecipient._meta.get_field("dispatch")
+    if feld.is_cached(empfaenger):
+        meeting_id = feld.get_cached_value(empfaenger).meeting_id
+    else:
+        meeting_id = (
+            SessionInvitationDispatch.objects.filter(pk=empfaenger.dispatch_id)
+            .values_list("meeting_id", flat=True)
+            .first()
+        )
+    notify_on_commit(meeting_id)
+
+
 def register() -> None:
-    """Themenarten anmelden (aus ``SessionConfig.ready``, nur mit aktivem Session)."""
+    """Themenarten und Quellen anmelden (aus ``SessionConfig.ready``, nur mit aktivem Session)."""
     global _angemeldet
+    from apps.session.models import SessionInvitationDispatch, SessionInvitationRecipient
+    from apps.session.services.cockpit_service import notify_on_commit
+
     echtzeit.registrieren(GREMIENSITZUNG, _sitzungen_pruefen)
+    echtzeit.beobachten(SessionInvitationDispatch, lambda versand: notify_on_commit(versand.meeting_id))
+    echtzeit.beobachten(SessionInvitationRecipient, _empfaenger_melden)
     _angemeldet = True

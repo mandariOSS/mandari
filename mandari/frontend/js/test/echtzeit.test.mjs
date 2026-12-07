@@ -502,6 +502,9 @@ await test('offen sind nur Popups, Dialoge und Halt; Aufklapper und Links vom Se
   assert.equal(offen('button', { 'aria-haspopup': 'menu', 'aria-expanded': 'false' }), false, 'Menü zu')
   assert.equal(offen('dialog', { open: '' }), true)
   assert.equal(offen('div', { 'data-echtzeit-halt': '' }), true)
+  assert.equal(offen('details', { open: '', 'data-echtzeit-halt-offen': '' }), true, 'Eintragen aufgeklappt')
+  assert.equal(offen('details', { 'data-echtzeit-halt-offen': '' }), false, 'Eintragen zugeklappt')
+  assert.equal(offen('details', { open: '' }), false, 'gewöhnlicher Aufklapper')
   // Aufgeklappter TOP (vom Server) und Anwesenheit im Kopf (Komponente außerhalb) halten nicht an
   assert.equal(offen('a', { href: '?top=1', 'aria-expanded': 'true', 'aria-controls': 'd-1' }), false)
   assert.equal(offen('button', { 'aria-controls': 'fs-anwesenheit', 'aria-expanded': 'true' }), false)
