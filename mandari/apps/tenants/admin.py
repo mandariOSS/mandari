@@ -60,18 +60,18 @@ class OrganizationAdminForm(forms.ModelForm):
 
     def _bestaetigung_uebernehmen(self, obj: Organization) -> None:
         """
-        Haken „Parteizugehörigkeit bestätigt“ (Issue #1820) in ``partei_bestaetigt_am`` übernehmen. Wird die Partei im
-        selben Schritt geändert, bestätigt nur ein neu gesetzter Haken: Ein stehen gebliebener bestätigte sonst die neue
-        Partei ungeprüft (``Organization.save`` hebt die Bestätigung dann auf).
+        Haken „Parteizugehörigkeit bestätigt“ (Issue #1820) in ``partei_bestaetigt_am`` übernehmen, nur wenn er gegenüber
+        dem beim Öffnen angezeigten Stand geändert wurde (``show_hidden_initial``). Sonst gilt der Stand der Datenbank:
+        Ein altes Formular mit gesetztem Haken stellt eine inzwischen widerrufene Bestätigung nicht wieder her, und eine
+        im selben Schritt geänderte Partei bleibt unbestätigt (``Organization.save`` hebt die Bestätigung auf).
         """
         from django.utils import timezone
 
-        gewuenscht = bool(self.cleaned_data.get("partei_bestaetigt"))
-        partei_neu = "party_group" in self.changed_data
-        if gewuenscht and (obj.partei_bestaetigt_am is None or partei_neu):
-            if not partei_neu or "partei_bestaetigt" in self.changed_data:
-                obj.partei_bestaetigen(timezone.now())
-        elif not gewuenscht and obj.partei_bestaetigt_am is not None:
+        if "partei_bestaetigt" not in self.changed_data:
+            return
+        if self.cleaned_data.get("partei_bestaetigt"):
+            obj.partei_bestaetigen(timezone.now())
+        elif obj.partei_bestaetigt_am is not None:
             obj.partei_bestaetigung_beenden()
 
     def _papierkorb_uebernehmen(self, obj: Organization) -> None:
@@ -110,6 +110,8 @@ class OrganizationAdminForm(forms.ModelForm):
     )
     partei_bestaetigt = forms.BooleanField(
         required=False,
+        # Angezeigter Stand reist mit: Nur eine Änderung gegenüber ihm gilt (``_bestaetigung_uebernehmen``)
+        show_hidden_initial=True,
         label="Parteizugehörigkeit geprüft und bestätigt",
         help_text=(
             "Nur setzen, wenn geprüft ist, dass die Organisation zu dieser Partei gehört (die Partei aus einer Buchung "

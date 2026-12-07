@@ -246,6 +246,47 @@ def test_teilen_seite_bietet_die_partei(welt: Welt) -> None:
     assert "an die ganze Partei „Partei X“" in eingang.content.decode()
 
 
+def _admin_formular(org: Any, *, angezeigt: bool, haken: bool) -> Any:
+    """Admin-Formular der Organisation, wie es abgeschickt wird: angezeigter Stand als verstecktes Feld, dazu der Haken."""
+    from apps.tenants.admin import OrganizationAdminForm
+
+    daten = {"initial-partei_bestaetigt": str(angezeigt)}
+    if haken:
+        daten["partei_bestaetigt"] = "on"
+    formular = OrganizationAdminForm(data=daten, instance=org)
+    formular.cleaned_data = {"partei_bestaetigt": haken}
+    return formular
+
+
+def _im_admin_speichern(org: Any, *, angezeigt: bool, haken: bool) -> Any:
+    frisch = Organization.objects.get(pk=org.pk)  # der Admin lädt die Organisation beim Abschicken neu
+    _admin_formular(frisch, angezeigt=angezeigt, haken=haken)._bestaetigung_uebernehmen(frisch)
+    frisch.save()
+    frisch.refresh_from_db()
+    return frisch
+
+
+def test_admin_altes_formular_stellt_widerruf_nicht_wieder_her(welt: Welt) -> None:
+    """Formular mit gesetztem Haken geöffnet, inzwischen widerrufen, dann abgeschickt: Es bleibt widerrufen."""
+    from apps.tenants.admin import OrganizationAdminForm
+
+    _bestaetigen(welt.b)
+    # Beim Öffnen (ungebundenes Formular) reist der angezeigte Stand als verstecktes Feld mit
+    geoeffnet = OrganizationAdminForm(instance=Organization.objects.get(pk=welt.b.pk))
+    assert 'name="initial-partei_bestaetigt" value="True"' in str(geoeffnet["partei_bestaetigt"])
+
+    welt.b.partei_bestaetigung_beenden()
+    welt.b.save()
+    assert _im_admin_speichern(welt.b, angezeigt=True, haken=True).partei_bestaetigt_am is None
+
+    # Ausdrücklich gesetzt bzw. entfernt gilt dagegen
+    assert _im_admin_speichern(welt.b, angezeigt=False, haken=True).partei_bestaetigt
+    assert _im_admin_speichern(welt.b, angezeigt=True, haken=False).partei_bestaetigt_am is None
+    # Ein altes Formular ohne Haken widerruft eine inzwischen gesetzte Bestätigung nicht
+    _bestaetigen(welt.b)
+    assert _im_admin_speichern(welt.b, angezeigt=False, haken=False).partei_bestaetigt
+
+
 # =============================================================================
 # Papierkorb automatisch leeren
 # =============================================================================
