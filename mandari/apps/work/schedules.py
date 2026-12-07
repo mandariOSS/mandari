@@ -27,6 +27,8 @@ idempotent und durch eine Cache-Sperre gegen parallele Läufe geschützt:
   Schlüsselsicherungen und Tresore der Ende-zu-Ende-Verschlüsselung nach Ablauf ihrer Frist löschen (Issue #1697).
 - ``suchindex_aufraeumen``: täglich alte Grabsteine im Suchindex der eigenen Inhalte löschen (Issue #1698); tut
   nichts, solange ``WORK_SUCHE`` auf ``aus`` (Standard) steht.
+- ``papierkorb_leeren``: alle ``WORK_TRASH_INTERVAL_MINUTES`` (Standard 60) Minuten Dokumente endgültig löschen, die
+  länger im Papierkorb liegen, als ihre Organisation es eingestellt hat (Issue #1820, ``motions/papierkorb.py``).
 
 Die Erinnerung zum Eintragen von TOPs und die automatische Einladung zum festen Zeitpunkt einer Reihe
 (Issue #871) laufen im Einladungslauf mit.
@@ -129,3 +131,12 @@ def suchindex_aufraeumen() -> dict[str, int]:
     from .suche.ablage import grabsteine_aufraeumen
 
     return {"geloescht": grabsteine_aufraeumen()}
+
+
+@every(minutes=_minuten("WORK_TRASH_INTERVAL_MINUTES", 60))
+@task
+def papierkorb_leeren() -> dict[str, object]:
+    """Löscht Dokumente nach Ablauf der Frist des Papierkorbs ihrer Organisation endgültig (Issue #1820)."""
+    from .motions.papierkorb import automatisch_leeren
+
+    return automatisch_leeren()

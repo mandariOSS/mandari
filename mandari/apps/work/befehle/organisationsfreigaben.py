@@ -3,9 +3,11 @@
 Dokumente und Ordner mit anderen Organisationen teilen (Issue #582, ``docs/adr/20261203-freigabe-an-organisationen.md``).
 
 - ``work.organization_share.create``: Dokument oder Ordner einer Organisation derselben Partei, einer über ihren
-  Kurznamen benannten Organisation, nur einer Person dort (E-Mail-Adresse) oder einer Koalition der eigenen
-  Organisation freigeben, zum Lesen, Kommentieren oder Bearbeiten (bestehende Freigabe: Stufe, Ablauf und
-  Herunterladen ändern; eine niedrigere Stufe gilt sofort, auch in offenen Bearbeitungen).
+  Kurznamen benannten Organisation, nur einer Person dort (E-Mail-Adresse), einer Koalition der eigenen
+  Organisation oder der ganzen Partei (Issue #1820) freigeben, zum Lesen, Kommentieren oder Bearbeiten (bestehende
+  Freigabe: Stufe, Ablauf und Herunterladen ändern; eine niedrigere Stufe gilt sofort, auch in offenen
+  Bearbeitungen). An die ganze Partei nur mit bestätigter Partei, nur wer alle Freigaben verwaltet und höchstens
+  zum Kommentieren (``_partei``).
 - ``work.organization_share.revoke``: Freigabe entziehen (Eigentümerin).
 - ``work.organization_share.decline``: eingehende Freigabe entfernen (empfangende Organisation; eine persönliche
   Freigabe nur die Person selbst, auch ohne Rechte in ihrer Organisation). Freigaben an eine Koalition enden für die
@@ -77,6 +79,20 @@ PERSON_LEER: Final = (
 KOALITION_ODER_ORGANISATION: Final = (
     "Bitte wählen Sie entweder eine Koalition oder eine Organisation (wahlweise nur eine Person dort), nicht beides."
 )
+PARTEI_UNBEKANNT: Final = (
+    "Ihre Organisation gehört dieser Partei nicht an, oder der mandari-Support hat ihre Parteizugehörigkeit noch "
+    "nicht bestätigt."
+)
+PARTEI_ODER_ANDERE: Final = (
+    "Bitte wählen Sie entweder die ganze Partei oder eine Organisation, Person oder Koalition, nicht beides."
+)
+PARTEI_NUR_VERWALTUNG: Final = (
+    "Mit der ganzen Partei teilt nur, wer auch die Freigaben der Organisation verwaltet (Gastzugänge und Freigaben "
+    "verwalten)."
+)
+PARTEI_STUFE: Final = "Mit der ganzen Partei lässt sich nur zum Lesen oder Kommentieren teilen."
+#: Empfängerfelder des Befehls (genau eines bzw. mit ``share`` keines)
+EMPFAENGER_FELDER: Final = ("organization", "short_name", "coalition", "party")
 #: Grund im Protokoll, wenn die Person eine persönliche Freigabe selbst entfernt
 GRUND_PERSON: Final = "von_der_person_entfernt"
 
@@ -160,6 +176,29 @@ def _empfaenger(kontext: Kontext, bestehend: Any) -> tuple[Any, Any, Koalition |
     return organisation, person, None, None
 
 
+def _partei(kontext: Kontext) -> Any:
+    """
+    Partei einer Freigabe an die ganze Partei (``party``, Issue #1820): die bestätigte Partei der eigenen Organisation
+    oder eine übergeordnete, sonst 422 ohne Auskunft über andere Parteien. Neben ``party`` kein anderer Empfänger.
+    Teilen darf so nur, wer alle Freigaben der Organisation verwaltet (``dienst.verwaltet``).
+    """
+    from apps.tenants.models import PartyGroup
+
+    from ..motions.models import darf_an_partei
+
+    if _person(kontext) or any(kontext.inhalt.get(feld) for feld in ("organization", "short_name", "coalition")):
+        raise CommandError.rule(PARTEI_ODER_ANDERE, "party")
+    if not dienst.verwaltet(kontext.membership):
+        raise CommandError.of(403, "keine-berechtigung", PARTEI_NUR_VERWALTUNG)
+    try:
+        partei = PartyGroup.objects.filter(pk=str(kontext.inhalt["party"])).first()
+    except (ValueError, ValidationError):
+        partei = None
+    if partei is None or not darf_an_partei(kontext.organization, partei.pk):
+        raise CommandError.rule(PARTEI_UNBEKANNT, "party")
+    return partei
+
+
 def _person(kontext: Kontext) -> str:
     """
     E-Mail-Adresse aus ``person`` ohne Leerraum am Rand; ``""`` ohne das Feld. Ein vorhandenes, aber leeres Feld (auch
@@ -228,7 +267,7 @@ def _koalition_der_freigabe_sperren(kennung: Any, **bezug: Any) -> None:
 
 def _bestehende(kontext: Kontext, bestehend: Any) -> OrganizationShare:
     """Bestehende Freigabe dieses Dokuments oder Ordners der eigenen Organisation (``share``), sonst 422."""
-    if _person(kontext) or any(kontext.inhalt.get(feld) for feld in ("organization", "short_name", "coalition")):
+    if _person(kontext) or any(kontext.inhalt.get(feld) for feld in EMPFAENGER_FELDER):
         raise CommandError.rule(EMPFAENGER_WAEHLEN, "share")
     try:
         # Ohne select_related: Die Sperre (FOR UPDATE) verträgt keine äußeren Verknüpfungen auf nullbare Felder
@@ -269,13 +308,21 @@ def anlegen(kontext: Kontext) -> HandlerResult:
         organization=kontext.organization, motion=motion, folder=ordner
     )
     freigabe: OrganizationShare | None
+    partei: Any = None
     if kontext.inhalt.get("share"):
         # Bestehende Freigabe über ihre Kennung ändern (Stufe, Ablauf, Herunterladen), ohne Empfänger zu nennen; die
         # Koalition vor der Freigabe sperren (feste Reihenfolge)
-        if not _person(kontext) and not any(kontext.inhalt.get(f) for f in ("organization", "short_name", "coalition")):
+        if not _person(kontext) and not any(kontext.inhalt.get(f) for f in EMPFAENGER_FELDER):
             _koalition_der_freigabe_sperren(kontext.inhalt["share"], organization=kontext.organization)
         freigabe = _bestehende(kontext, bestehend)
-        empfaenger, person, koalition = freigabe.recipient, freigabe.person, freigabe.koalition
+        empfaenger, person, koalition, partei = freigabe.recipient, freigabe.person, freigabe.koalition, freigabe.partei
+        if partei is not None and not dienst.verwaltet(kontext.membership):
+            raise CommandError.of(403, "keine-berechtigung", PARTEI_NUR_VERWALTUNG)
+    elif kontext.inhalt.get("party"):
+        # Die ganze Partei (Issue #1820): kein Spiegel, keine Mitteilung, nur das Protokoll der Eigentümerin
+        partei = _partei(kontext)
+        empfaenger = person = koalition = None
+        freigabe = bestehend.filter(partei=partei).first()
     else:
         # Die Suche nach einer Person kommt nach allen anderen Prüfungen (``_empfaenger``): Keine spätere Meldung verrät
         # dann, ob die Adresse Mitglied ist (das Tageslimit gilt für neue persönliche Freigaben deshalb schon dort)
@@ -287,6 +334,12 @@ def anlegen(kontext: Kontext) -> HandlerResult:
                 bestehend = bestehend.filter(recipient=empfaenger, person=person, koalition__isnull=True)
             freigabe = bestehend.first()
 
+    # An die ganze Partei nie zum Bearbeiten (auch nicht, wenn eine bestehende Freigabe ihre Stufe behält)
+    if partei is not None and (stufe if "level" in kontext.inhalt or freigabe is None else freigabe.level) not in (
+        OrganizationShare.PARTEI_STUFEN
+    ):
+        raise CommandError.rule(PARTEI_STUFE, "level")
+
     # Eine neue Freigabe zählt, bevor der Befehl etwas schreibt und vor den Kettenköpfen: Die Zählung bleibt auch, wenn
     # er danach scheitert (``dienst.gedrosselt``)
     if freigabe is None and dienst.neue_gedrosselt(kontext.organization):
@@ -295,7 +348,10 @@ def anlegen(kontext: Kontext) -> HandlerResult:
     # Vor dem ersten Eintrag: die Kettenköpfe aller beteiligten Protokolle in fester Reihenfolge (gegen Verklemmungen)
     from apps.work.faction import audit
 
-    empfangende = koalition.aktive_organisationen() if koalition is not None else [empfaenger]
+    if koalition is not None:
+        empfangende = koalition.aktive_organisationen()
+    else:
+        empfangende = [empfaenger] if empfaenger is not None else []
     audit.kettenkoepfe_sperren([kontext.organization, *empfangende])
     if privat:
         motion.visibility = "shared"
@@ -305,6 +361,7 @@ def anlegen(kontext: Kontext) -> HandlerResult:
         "recipient": str(empfaenger.pk) if empfaenger is not None else None,
         "person": str(person.pk) if person is not None else None,
         "coalition": str(koalition.pk) if koalition is not None else None,
+        "party": str(partei.pk) if partei is not None else None,
     }
     if freigabe is None:
         freigabe = OrganizationShare(
@@ -314,6 +371,7 @@ def anlegen(kontext: Kontext) -> HandlerResult:
             recipient=empfaenger,
             person=person,
             koalition=koalition,
+            partei=partei,
             level=stufe,
             allow_download=bool(kontext.inhalt.get("allow_download", True)),
             expires_at=ablauf,

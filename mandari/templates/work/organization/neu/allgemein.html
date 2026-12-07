@@ -40,7 +40,7 @@ organization.edit nur lesend. Kommune, Partei und weitere Parteien sind immer nu
                 <dt>Kommune</dt>
                 <dd>{% if home_body %}{{ home_body.get_display_name }}{% else %}Nicht zugeordnet{% endif %}</dd>
                 <dt>Partei</dt>
-                <dd>{% if primary_party %}{{ primary_party.name }}{% else %}Nicht zugeordnet{% endif %}</dd>
+                <dd>{% if primary_party %}{{ primary_party.name }}{% if organization.partei_bestaetigt %}, bestätigt: Freigaben an die ganze Partei möglich{% else %}, noch nicht bestätigt{% endif %}{% else %}Nicht zugeordnet{% endif %}</dd>
                 {% if linked_parties %}
                 <dt>Weitere Parteien</dt>
                 <dd>{% for party in linked_parties %}{{ party.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</dd>

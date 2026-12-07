@@ -494,10 +494,15 @@ class OrganizationFactionSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateV
             messages.success(request, f"„{title}“ entfernt. Bereits angelegte Sitzungen behalten ihre TOPs.")
 
 
+#: Auswahl „Gelöschte Dokumente endgültig löschen nach“ (Issue #1820); leer = nie
+PAPIERKORB_WAHL = (("30", "30 Tagen"), ("90", "3 Monaten"), ("", "Nie (nur von Hand)"))
+
+
 class OrganizationDocumentsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
     """
     Einstellungen › Dokumente › Übersicht. Im neuen Erscheinungsbild die einzige Übersicht der Dokumente; die
-    Dokumenteinstellungen (``document_settings``) leiten seit Issue #1230 hierher weiter.
+    Dokumenteinstellungen (``document_settings``) leiten seit Issue #1230 hierher weiter. Dazu die Frist des
+    Papierkorbs (Issue #1820, Befehl ``work.organization.update_trash_retention``).
     """
 
     template_name = "work/organization/documents.html"
@@ -512,4 +517,32 @@ class OrganizationDocumentsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context.update(selectors.document_settings_context(self.organization))
         # Seit Issue #1230 die einzige Übersicht: dazu der Briefkopf aus den bisherigen Dokumenteinstellungen
         context.update(selectors.letterhead_overview(self.organization))
+        tage = self.organization.papierkorb_tage
+        context.update(
+            {
+                "papierkorb_wahl": PAPIERKORB_WAHL,
+                "papierkorb_wert": str(tage) if tage else "",
+                "papierkorb_text": dict(PAPIERKORB_WAHL).get(str(tage) if tage else "", ""),
+                "darf_papierkorb": selectors.permission_checker(self.membership).has_permission(stammdaten.BEARBEITEN),
+            }
+        )
         return context
+
+    def post(self, request, *args, **kwargs):
+        """Frist des Papierkorbs speichern (einziges Formular dieser Seite mit Schreibweg)."""
+        if request.POST.get("action") == "update_trash_retention":
+            wert = request.POST.get("days", "").strip()
+            # Nur die angebotenen Werte werden übersetzt; alles andere lehnt der Befehl ab (422), nie als „nie“
+            tage: int | str | None = {"30": 30, "90": 90, "": None}.get(wert, wert)
+            ergebnis = ausfuehren(request, stammdaten.PAPIERKORB, {"days": tage})
+            if ergebnis.ok:
+                messages.success(
+                    request,
+                    "Gespeichert. Gelöschte Dokumente bleiben im Papierkorb, bis Sie sie von Hand löschen."
+                    if tage is None
+                    else f"Gespeichert. Gelöschte Dokumente werden nach {dict(PAPIERKORB_WAHL).get(wert, wert)} "
+                    "endgültig gelöscht.",
+                )
+            else:
+                messages.error(request, ergebnis.meldung)
+        return redirect("work:organization_documents", org_slug=self.organization.slug)

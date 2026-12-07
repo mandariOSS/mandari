@@ -1047,6 +1047,8 @@ CASES: list[Case] = [
     # Ende-zu-Ende-Verschlüsselung der Organisation ein- oder ausschalten (Issue #1697)
     Case("e2e", data={"e2e_comments": "1"}),
     Case("organization", "update_discoverability", data={"action": "update_discoverability"}),
+    # Frist des Papierkorbs (Issue #1820)
+    Case("organization_documents", "update_trash_retention", data={"action": "update_trash_retention", "days": "30"}),
     Case(
         "organization_faction_settings",
         "speichern",

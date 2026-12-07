@@ -473,6 +473,7 @@ die diese Person nennen, im Journal geleert.
 | `work.organization.update_discoverability` | Befehl | 1 | `apps.work` | intern | Auffindbarkeit in der Partei ändern |
 | `work.organization.update_mail_delivery` | Befehl | 1 | `apps.work` | personenbezogen | E-Mail-Versand einstellen |
 | `work.organization.update_security` | Befehl | 1 | `apps.work` | intern | Anmeldesicherheit ändern |
+| `work.organization.update_trash_retention` | Befehl | 1 | `apps.work` | intern | Papierkorb automatisch leeren |
 | `work.organization_share.create` | Befehl | 1 | `apps.work` | intern, personenbezogen | Mit einer anderen Organisation teilen |
 | `work.organization_share.decline` | Befehl | 1 | `apps.work` | intern | Eingehende Freigabe entfernen |
 | `work.organization_share.revoke` | Befehl | 1 | `apps.work` | intern | Freigabe an eine Organisation entziehen |
@@ -13551,9 +13552,38 @@ Beispiel 1:
 }
 ```
 
+### work.organization.update_trash_retention v1
+
+**Papierkorb automatisch leeren.** Legt fest, nach wie vielen Tagen gelöschte Dokumente im Papierkorb endgültig gelöscht werden: 30 Tage, 90 Tage (3 Monate) oder nie (null). Wird die Frist kürzer oder neu eingeschaltet, gilt sie ab der Änderung: Was schon im Papierkorb liegt, bekommt die volle Frist ab jetzt, nichts verschwindet sofort. Gelöscht wird stündlich, nur in aktiven Organisationen, jedes Dokument mit Eintrag im Änderungsprotokoll (Issue #1820). Neue Organisationen beginnen mit 30 Tagen, bestehende mit nie. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.organization.update_trash_retention/v1.json`](../mandari/hub/contracts/schemas/work.organization.update_trash_retention/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `days` | ja | Code: `30`, `90`, `None` | 30 oder 90 Tage nach dem Löschen; null: nie automatisch. |
+
+Beispiel 1:
+
+```json
+{
+  "days": 30
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "days": null
+}
+```
+
 ### work.organization_share.create v1
 
-**Mit einer anderen Organisation teilen.** Gibt ein Dokument oder einen Ordner der Organisation einer anderen Organisation frei, zum Lesen, Kommentieren oder Bearbeiten (Issue #582). Genau eines von document und folder. Ohne share genau ein Empfänger: eine Organisation derselben Partei (organization, aus der Suche im Teilen-Dialog), eine ausdrücklich über ihren Kurznamen benannte Organisation (short_name, etwa ein Koalitionspartner) oder eine Koalition, der die eigene Organisation angehört (coalition). Mit person zu organization oder short_name erreicht die Freigabe nur diese Person der Organisation; ein leeres person (auch nur Leerzeichen) ergibt 422, nie eine Freigabe an die ganze Organisation. Koalition und Organisation bzw. Person zugleich: 422. Besteht die Freigabe an diesen Empfänger schon, ändert der Befehl Stufe, Ablauf und Herunterladen. Mit share wird eine bestehende Freigabe über ihre Kennung geändert; dann fehlen alle Empfängerfelder (organization, short_name, person, coalition), sonst 422. Eine niedrigere Stufe gilt sofort, auch in offenen Bearbeitungen. Ein privates Dokument wird nur mit make_shared auf „Geteilt“ gestellt, sonst 422. Drosseln, dauerhaft gezählt (Entziehen senkt nichts, abgelehnte Befehle zählen mit): höchstens 50 neue Freigaben je Organisation in 24 Stunden, höchstens 30 Anfragen mit person je Konto und Stunde. Nötig ist das Recht zum Teilen am Dokument bzw. die Verwaltung des Ordners und dazu Anträge anzeigen; „Nichtöffentliche Vorgänge“ lassen sich nie teilen. Die empfangende Organisation wird informiert (Mitglieder mit „Dokumente teilen“ und „Gastzugänge und Freigaben verwalten“, bei einer Koalition in jeder ihrer Organisationen, bei person nur die Person). Personenbezogen, weil person eine Person nennt: Idempotenz und Quittung hashen den Inhalt mit einem geheimen Schlüssel. Recht in der Organisation: Dokumente teilen. Handler: apps.work.
+**Mit einer anderen Organisation teilen.** Gibt ein Dokument oder einen Ordner der Organisation einer anderen Organisation frei, zum Lesen, Kommentieren oder Bearbeiten (Issue #582). Genau eines von document und folder. Ohne share genau ein Empfänger: eine Organisation derselben Partei (organization, aus der Suche im Teilen-Dialog), eine ausdrücklich über ihren Kurznamen benannte Organisation (short_name, etwa ein Koalitionspartner) eine Koalition, der die eigene Organisation angehört (coalition), oder die ganze Partei (party, Issue #1820). Mit person zu organization oder short_name erreicht die Freigabe nur diese Person der Organisation; ein leeres person (auch nur Leerzeichen) ergibt 422, nie eine Freigabe an die ganze Organisation. Koalition und Organisation bzw. Person zugleich: 422; ebenso party neben einem anderen Empfänger. An die ganze Partei teilt nur eine Organisation, deren Partei der mandari-Support bestätigt hat, nur wer dazu Gastzugänge und Freigaben verwaltet (sonst 403), und nur zum Lesen oder Kommentieren (edit: 422). Besteht die Freigabe an diesen Empfänger schon, ändert der Befehl Stufe, Ablauf und Herunterladen. Mit share wird eine bestehende Freigabe über ihre Kennung geändert; dann fehlen alle Empfängerfelder (organization, short_name, person, coalition, party), sonst 422. Eine niedrigere Stufe gilt sofort, auch in offenen Bearbeitungen. Ein privates Dokument wird nur mit make_shared auf „Geteilt“ gestellt, sonst 422. Drosseln, dauerhaft gezählt (Entziehen senkt nichts, abgelehnte Befehle zählen mit): höchstens 50 neue Freigaben je Organisation in 24 Stunden, höchstens 30 Anfragen mit person je Konto und Stunde. Nötig ist das Recht zum Teilen am Dokument bzw. die Verwaltung des Ordners und dazu Anträge anzeigen; „Nichtöffentliche Vorgänge“ lassen sich nie teilen. Die empfangende Organisation wird informiert (Mitglieder mit „Dokumente teilen“ und „Gastzugänge und Freigaben verwalten“, bei einer Koalition in jeder ihrer Organisationen, bei person nur die Person); bei party niemand, die Organisationen der Partei finden das Dokument unter „Mit uns geteilt“. Personenbezogen, weil person eine Person nennt: Idempotenz und Quittung hashen den Inhalt mit einem geheimen Schlüssel. Recht in der Organisation: Dokumente teilen. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -13568,6 +13598,7 @@ Beispiel 1:
 | `short_name` | nein, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Kurzname der empfangenden Organisation, wie in deren Adresse /work/&lt;kurzname&gt;/; für Organisationen außerhalb der eigenen Partei. |
 | `person` | nein, Inhalt | Zeichenkette (höchstens 254 Zeichen) | E-Mail-Adresse eines Mitglieds der mit organization oder short_name benannten Organisation: Nur diese Person erhält die Freigabe und sieht sie (nicht die übrige Organisation, auch nicht deren Verwaltung). Gefunden wird nur über die ganze Adresse; passen mehrere ältere Konten in unterschiedlicher Schreibweise, nur das der genauen Schreibweise, sonst keins. Jede Anfrage mit person zählt zur Drossel. Für die ganze Organisation das Feld weglassen; leer oder nur Leerzeichen: 422. |
 | `coalition` | nein | Zeichenkette (uuid) | Kennung einer Koalition, der die eigene Organisation angehört (statt organization und short_name): Die Freigabe erreicht alle Organisationen, die ihr gerade angehören. |
+| `party` | nein | Zeichenkette (uuid) | Kennung der Partei (statt organization, short_name, person und coalition): die bestätigte Partei der eigenen Organisation oder eine übergeordnete. Die Freigabe erreicht alle Organisationen, deren Partei bestätigt ist und in diesem Teilbaum liegt; wechselt eine Organisation die Partei, endet die Wirkung für sie sofort. |
 | `share` | nein | Zeichenkette (uuid) | Kennung einer bestehenden Freigabe dieses Dokuments oder Ordners der eigenen Organisation: ändert Stufe, Ablauf und Herunterladen, ohne den Empfänger zu nennen. Dann ohne organization, short_name, person und coalition, sonst 422. |
 | `level` | nein | Code: `view`, `comment`, `edit` | view (Lesen), comment (Kommentieren: Kommentare und Änderungsvorschläge; verschlüsselt die eigene Organisation Kommentare Ende-zu-Ende, sind die Kommentare der empfangenden Organisation es nicht und so gekennzeichnet, die verschlüsselten sieht sie nicht) oder edit (Bearbeiten: Titel und Text, auch gemeinsam live). Mitglieder der empfangenden Organisation erhalten höchstens, was ihre Rolle dort für Dokumente erlaubt; über einen Ordner an einem Dokument höchstens, was die freigebende Person daran selbst darf. Ohne Angabe: neu Lesen, bestehend unverändert. |
 | `expires_on` | nein | Zeichenkette oder null (date) | Letzter Tag der Freigabe; null oder ohne Angabe ohne Ablauf. |
@@ -13613,6 +13644,16 @@ Beispiel 4:
   "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
   "coalition": "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f",
   "level": "edit"
+}
+```
+
+Beispiel 5:
+
+```json
+{
+  "folder": "5b2d7c1e-8f3a-4e9b-a4c6-1d2e3f4a5b6c",
+  "party": "2e4f6a8c-1b3d-4f5e-8a7c-9d0e1f2a3b4c",
+  "level": "comment"
 }
 ```
 

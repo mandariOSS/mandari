@@ -67,6 +67,7 @@ FORMULAR_LEER: dict[str, Any] = {
     "short_name": "",
     "person": "",
     "coalition": "",
+    "party": "",
     "level": "view",
     "expires_on": "",
     "allow_download": True,
@@ -82,6 +83,18 @@ def _kommentare_e2e(organization: Any) -> bool:
     from apps.work.e2e.dienste import ist_aktiv
 
     return bool(ist_aktiv(organization))
+
+
+def _partei_angaben(organization: Any, membership: Any) -> dict[str, Any]:
+    """
+    Auswahl „An die ganze Partei“ (Issue #1820): die Parteien, an die geteilt werden kann (bestätigte Partei und
+    übergeordnete), nur für Mitglieder, die die Freigaben der Organisation verwalten. Ist die Partei gesetzt, aber
+    nicht bestätigt, sehen diese stattdessen einen Hinweis.
+    """
+    if not dienst.verwaltet(membership):
+        return {"parteien": [], "partei_unbestaetigt": False}
+    parteien = dienst.parteien_zum_teilen(organization)
+    return {"parteien": parteien, "partei_unbestaetigt": not parteien and bool(organization.party_group_id)}
 
 
 def _meldung(request: Any, ergebnis: Any, erfolg: str) -> None:
@@ -158,6 +171,8 @@ class TeilenMitOrganisationenView(NeueVorlageMixin, WorkViewMixin, TemplateView)
                 "stufen_erklaert": STUFEN_ERKLAERT,
                 # Koalitionen, denen die eigene Organisation angehört (als Empfängerin wählbar)
                 "koalitionen": dienst.koalitionen(ansicht.organization),
+                # Die ganze Partei (Issue #1820): nur mit bestätigter Partei und für die Verwaltung der Freigaben
+                **_partei_angaben(ansicht.organization, ansicht.membership),
                 # Kommentare von außen sind dann nicht Ende-zu-Ende verschlüsselt (Hinweis im Dialog)
                 "kommentare_e2e": _kommentare_e2e(ansicht.organization),
                 "zurueck": (
@@ -218,7 +233,11 @@ class TeilenMitOrganisationenView(NeueVorlageMixin, WorkViewMixin, TemplateView)
         zeigt sie das Formular mit den Eingaben wieder (statt sie zu verwerfen), samt Suche.
         """
         from apps.work.befehle.organisationsfreigaben import ANLEGEN as BEFEHL_ANLEGEN
-        from apps.work.befehle.organisationsfreigaben import KOALITION_ODER_ORGANISATION, PERSON_LEER
+        from apps.work.befehle.organisationsfreigaben import (
+            KOALITION_ODER_ORGANISATION,
+            PARTEI_ODER_ANDERE,
+            PERSON_LEER,
+        )
 
         post = request.POST
         formular = {
@@ -226,6 +245,7 @@ class TeilenMitOrganisationenView(NeueVorlageMixin, WorkViewMixin, TemplateView)
             "short_name": post.get("short_name", "").strip(),
             "person": post.get("person", ""),
             "coalition": post.get("coalition", ""),
+            "party": post.get("party", ""),
             "level": post.get("level") or "view",
             "expires_on": post.get("expires_on", ""),
             "allow_download": post.get("allow_download") == "1",
@@ -243,6 +263,11 @@ class TeilenMitOrganisationenView(NeueVorlageMixin, WorkViewMixin, TemplateView)
         # Keine Angabe stillschweigend verwerfen: Koalition und Organisation bzw. Person zugleich ist widersprüchlich
         # (sonst erhielte eine ganze Koalition, was für eine Person gedacht war). Die Seite lehnt es ab, der Befehl
         # ebenso. Treffer der Suche gehen wie bisher dem Kurznamen vor.
+        if formular["party"]:
+            andere = formular["organization"] or formular["short_name"] or formular["coalition"]
+            if andere or formular["person"].strip():
+                return abgelehnt(PARTEI_ODER_ANDERE)
+            inhalt["party"] = formular["party"]
         if formular["coalition"]:
             if formular["organization"] or formular["short_name"] or formular["person"].strip():
                 return abgelehnt(KOALITION_ODER_ORGANISATION)
@@ -266,7 +291,12 @@ class TeilenMitOrganisationenView(NeueVorlageMixin, WorkViewMixin, TemplateView)
         ergebnis = ausfuehren(request, BEFEHL_ANLEGEN, inhalt)
         if not ergebnis.ok:
             return abgelehnt(ergebnis.meldung)
-        messages.success(request, "Geteilt. Die Organisation findet es unter „Mit uns geteilt“.")
+        messages.success(
+            request,
+            "Geteilt. Die Organisationen der Partei finden es unter „Mit uns geteilt“."
+            if formular["party"]
+            else "Geteilt. Die Organisation findet es unter „Mit uns geteilt“.",
+        )
         return redirect(self._adresse())
 
 

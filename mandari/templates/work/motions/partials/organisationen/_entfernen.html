@@ -1,5 +1,5 @@
-{# Eingehende Freigabe entfernen (Befehl work.organization_share.decline): eine persönliche die Person selbst, sonst wer Freigaben verwaltet („Dokumente teilen“ und „Gastzugänge und Freigaben verwalten“); an eine Koalition nur über den Austritt #}
-{% if freigabe.person_id or darf_verwalten and not freigabe.koalition_id %}
+{# Eingehende Freigabe entfernen (Befehl work.organization_share.decline): eine persönliche die Person selbst, sonst wer Freigaben verwaltet („Dokumente teilen“ und „Gastzugänge und Freigaben verwalten“); an eine Koalition nur über den Austritt, an die ganze Partei gar nicht (Issue #1820) #}
+{% if freigabe.person_id or darf_verwalten and not freigabe.koalition_id and not freigabe.partei_id %}
 <form method="post">
     {% csrf_token %}
     <input type="hidden" name="aktion" value="entfernen">

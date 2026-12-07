@@ -332,12 +332,17 @@ def _organization_share_changed(
             user_ids=list(Membership.objects.filter(pk=instance.person_id).values_list("user_id", flat=True))
         )
         return
-    recheck_open_editors(user_ids=_mitglieder_der_empfaenger([instance.recipient_id], [instance.koalition_id]))
+    recheck_open_editors(
+        user_ids=_mitglieder_der_empfaenger([instance.recipient_id], [instance.koalition_id], [instance.partei_id])
+    )
 
 
-def _mitglieder_der_empfaenger(organisationen: Any, koalitionen: Any) -> list[Any]:
-    """Konten aller aktiven Mitglieder dieser Organisationen und der Organisationen dieser Koalitionen."""
-    from apps.tenants.models import Membership
+def _mitglieder_der_empfaenger(organisationen: Any, koalitionen: Any, parteien: Any = ()) -> list[Any]:
+    """
+    Konten aller aktiven Mitglieder dieser Organisationen, der Organisationen dieser Koalitionen und der Organisationen
+    mit bestätigter Partei im Teilbaum dieser Parteien (Issue #1820).
+    """
+    from apps.tenants.models import Membership, Organization, partei_teilbaum, parteibaum
 
     from .models import KoalitionMitglied
 
@@ -345,6 +350,15 @@ def _mitglieder_der_empfaenger(organisationen: Any, koalitionen: Any) -> list[An
         koalition_id__in=[k for k in koalitionen if k], status=KoalitionMitglied.AKTIV
     ).values_list("organization_id", flat=True)
     ziele = {o for o in organisationen if o} | set(in_koalitionen)
+    parteien = {p for p in parteien if p}
+    if parteien:
+        baum = parteibaum()
+        zweige = set().union(*(partei_teilbaum(partei, baum) for partei in parteien))
+        ziele |= set(
+            Organization.objects.filter(party_group_id__in=zweige, partei_bestaetigt_am__isnull=False).values_list(
+                "pk", flat=True
+            )
+        )
     if not ziele:
         return []
     return list(
@@ -447,12 +461,15 @@ def _organization_saved(
     sender: Any, instance: Any, created: bool, raw: bool = False, update_fields: Any = None, **kwargs: Any
 ) -> None:
     """
-    Organisation gesperrt oder beendet (``is_active``) oder mit Pflicht zum zweiten Faktor gespeichert (``require_2fa``).
+    Organisation gesperrt oder beendet (``is_active``), mit Pflicht zum zweiten Faktor gespeichert (``require_2fa``)
+    oder ihre Partei nicht mehr bestätigt (``partei_bestaetigt_am``, Issue #1820).
 
-    Die Mitgliedschaften bleiben in beiden Fällen aktiv, der Zugriff offener Verbindungen kann trotzdem enden: bei
-    der Sperre für alle, bei der Pflicht für Mitglieder ohne zweiten Faktor. Den früheren Stand kennt der Empfänger
-    nicht, deshalb prüfen die Verbindungen bei jedem Speichern mit gesetzter Pflicht neu (selten, und die Prüfung
-    ändert für Mitglieder mit Faktor nichts).
+    Die Mitgliedschaften bleiben in allen Fällen aktiv, der Zugriff offener Verbindungen kann trotzdem enden: bei
+    der Sperre für alle, bei der Pflicht für Mitglieder ohne zweiten Faktor, ohne bestätigte Partei für alles, was
+    über Freigaben an die ganze Partei kam oder ging. Den früheren Stand kennt der Empfänger nicht, deshalb prüfen die
+    Verbindungen bei jedem Speichern mit gesetzter Pflicht neu (selten, und die Prüfung ändert für Mitglieder mit
+    Faktor nichts); das Ende der Bestätigung meldet die Organisation selbst (``_partei_bestaetigung_beendet``), auch
+    wenn sie die Partei wechselt und die neue im selben Schritt bestätigt wird: Freigaben über die bisherige enden.
     """
     if created or raw:
         return
@@ -461,9 +478,12 @@ def _organization_saved(
         reasons.add("is_active")
     if instance.require_2fa:
         reasons.add("require_2fa")
+    if getattr(instance, "_partei_bestaetigung_beendet", False):
+        reasons.add("partei_bestaetigt_am")
     if not reasons:
         return
-    if update_fields is not None and not reasons & set(update_fields):
+    # Das Ende der Bestätigung meldet die Organisation nur, wenn es eingetreten ist; es gilt unabhängig von den Feldern
+    if update_fields is not None and not reasons & {*update_fields, "partei_bestaetigt_am"}:
         return
     from apps.tenants.models import Membership
 
@@ -472,17 +492,20 @@ def _organization_saved(
             Membership.objects.filter(organization=instance, is_active=True).values_list("user_id", flat=True)
         )
     )
-    if "is_active" in reasons:
-        # Gesperrt: Auch wer ihre Dokumente über eine Freigabe offen hat (Organisation, Person, Koalition), verliert den
-        # Zugriff sofort (Issue #582)
+    if reasons & {"is_active", "partei_bestaetigt_am"}:
+        # Gesperrt: Auch wer ihre Dokumente über eine Freigabe offen hat (Organisation, Person, Koalition, Partei),
+        # verliert den Zugriff sofort (Issue #582); ohne bestätigte Partei wer sie über die Partei offen hat
         from .models import OrganizationShare
 
-        empfaenger = list(
-            OrganizationShare.objects.filter(organization=instance).values_list("recipient_id", "koalition_id")
-        )
+        ausgehend = OrganizationShare.objects.filter(organization=instance)
+        if "is_active" not in reasons:
+            ausgehend = ausgehend.filter(partei__isnull=False)
+        empfaenger = list(ausgehend.values_list("recipient_id", "koalition_id", "partei_id"))
         if empfaenger:
             recheck_open_editors(
-                user_ids=_mitglieder_der_empfaenger([r for r, _ in empfaenger], [k for _, k in empfaenger])
+                user_ids=_mitglieder_der_empfaenger(
+                    [r for r, _, _ in empfaenger], [k for _, k, _ in empfaenger], [p for _, _, p in empfaenger]
+                )
             )
 
 

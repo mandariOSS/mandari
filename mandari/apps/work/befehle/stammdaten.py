@@ -11,6 +11,8 @@ Stammdaten der Organisation als Befehle (Issue #1590): Einstellungen › Allgeme
 - ``work.organization.update_security``: Zwei-Faktor-Pflicht für alle Mitglieder (Anmeldesicherheit, Issue #1230).
 - ``work.organization.update_discoverability``: in der Suche der eigenen Partei auffindbar oder ausgetragen (Teilen mit
   anderen Organisationen, Issue #582); über den Kurznamen bleibt die Organisation erreichbar.
+- ``work.organization.update_trash_retention``: Papierkorb nach 30 oder 90 Tagen automatisch leeren oder nie (Issue
+  #1820); eine kürzere Frist gilt ab der Änderung (``Organization.papierkorb_frist_setzen``).
 
 Rechte wie auf der Seite: Sie zu öffnen braucht „Organisation ansehen“, jede Änderung „Organisationseinstellungen
 bearbeiten“; fehlt es, kommt 403 mit dem Satz der Seite. Die Regeln stehen unverändert in den Diensten
@@ -34,6 +36,7 @@ PARTEIEN: Final = "work.organization.assign_parties"
 SICHERHEIT: Final = "work.organization.update_security"
 VERSCHLUESSELUNG: Final = "work.organization.configure_encryption"
 AUFFINDBAR: Final = "work.organization.update_discoverability"
+PAPIERKORB: Final = "work.organization.update_trash_retention"
 
 #: Recht, die Seite zu öffnen; jede Änderung prüft dazu „Organisationseinstellungen bearbeiten“
 SEITE: Final = "organization.view"
@@ -136,3 +139,15 @@ def auffindbar(kontext: Kontext) -> HandlerResult:
     services.update_party_search(organisation, listed=gelistet)
     kontext.protokoll("update", organisation, bereich="parteisuche", auffindbar=gelistet)
     return kontext.quittung(organisation, discoverable=gelistet)
+
+
+@befehl(PAPIERKORB, recht=SEITE, nur_person=True)
+def papierkorb(kontext: Kontext) -> HandlerResult:
+    """Frist, nach der gelöschte Dokumente im Papierkorb endgültig gelöscht werden (30, 90 Tage oder nie)."""
+    _darf_bearbeiten(kontext)
+    organisation = kontext.organization
+    tage = kontext.inhalt["days"]
+    geaendert, bisher = services.update_trash_retention(organisation, days=tage)
+    if geaendert:
+        kontext.protokoll("update", organisation, bereich="papierkorb", tage=tage, bisher=bisher)
+    return kontext.quittung(organisation, days=tage)

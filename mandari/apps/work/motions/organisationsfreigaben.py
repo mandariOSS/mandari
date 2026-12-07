@@ -27,6 +27,17 @@ Personen und Koalitionen (ADR 2026-12-03, Abschnitt 8)
     Mitglieder selbst pflegen (einladen, beitreten, umbenennen, austreten); eine Freigabe an sie erreicht alle
     Organisationen, die ihr gerade angehören.
 
+Die ganze Partei (Issue #1820)
+    Eine Freigabe kann alle Organisationen einer Partei erreichen (``OrganizationShare.partei``): die eigene Partei
+    oder eine übergeordnete (``parteien_zum_teilen``), samt allen Unterparteien. Die Zugehörigkeit legt allein die
+    Plattform fest und bestätigt sie ausdrücklich (``Organization.partei_bestaetigt_am`` im mandari-Admin); die Partei
+    aus einer Buchung, die die Kundin selbst ausfüllt, genügt nicht. Senden und empfangen nur Organisationen mit
+    bestätigter Partei; ändert sich die Partei, endet die Bestätigung und mit ihr jede Wirkung. Weil das ein großer
+    Kreis ist, teilt an die Partei nur, wer dazu alle Freigaben der Organisation verwaltet (``verwaltet``), und nur
+    zum Lesen oder Kommentieren. Es gibt weder Mitteilungen noch Spiegel in den Protokollen der empfangenden
+    Organisationen (sie haben keine bestimmten Empfängerinnen); das Protokoll der Eigentümerin hält Anlegen, Ändern
+    und Entziehen fest. Die Organisationen finden solche Dokumente unter „Mit uns geteilt“.
+
 Wer benachrichtigt wird
     In der empfangenden Organisation die Mitglieder, die Freigaben verwalten (``verwaltet``, üblich Vorsitz und
     Geschäftsführung), bei einer Koalition in jeder ihrer Organisationen; bei einer persönlichen Freigabe nur die
@@ -215,6 +226,20 @@ def neue_gedrosselt(organization: Any) -> bool:
     Grenze mit Entziehen und erneutem Teilen umgehen (gegen Massenversand von Mitteilungen).
     """
     return gedrosselt(Freigabezaehler.NEUE_FREIGABE, organization.pk, NEUE_JE_TAG)
+
+
+def parteien_zum_teilen(organization: Any) -> list[Any]:
+    """
+    Parteien, an die ``organization`` als Ganzes teilen kann (Issue #1820): ihre bestätigte Partei und alle
+    übergeordneten, von unten nach oben; ohne bestätigte Partei keine.
+    """
+    from apps.tenants.models import PartyGroup, partei_kette, parteibaum
+
+    if not organization.partei_bestaetigt:
+        return []
+    kette = partei_kette(organization.party_group_id, parteibaum())
+    nach_kennung = PartyGroup.objects.in_bulk(kette)
+    return [nach_kennung[kennung] for kennung in kette if kennung in nach_kennung]
 
 
 def partei_wurzeln(organization: Any) -> set[Any]:
@@ -558,20 +583,20 @@ def ausgehende(organization: Any, *, motion: Motion | None = None, folder: Any =
         abfrage = abfrage.filter(folder=folder)
     return list(
         abfrage.select_related(
-            "recipient", "person__user", "koalition", "motion", "folder", "created_by__user"
+            "recipient", "person__user", "koalition", "partei", "motion", "folder", "created_by__user"
         ).order_by("-created_at")
     )
 
 
 def eingehende(membership: Any) -> list[OrganizationShare]:
     """
-    Wirksame Freigaben anderer Organisationen, die ``membership`` erreichen (an ihre Organisation, an sie persönlich
-    oder an eine Koalition ihrer Organisation), nach Eigentümerin und Datum.
+    Wirksame Freigaben anderer Organisationen, die ``membership`` erreichen (an ihre Organisation, an sie persönlich,
+    an eine Koalition ihrer Organisation oder an ihre ganze Partei), nach Eigentümerin und Datum.
     """
     return list(
         OrganizationShare.objects.active()
         .fuer(membership)
-        .select_related("organization", "motion", "folder", "koalition", "person")
+        .select_related("organization", "motion", "folder", "koalition", "partei", "person")
         .order_by("organization__name", "-created_at")
     )
 
@@ -638,7 +663,9 @@ def benachrichtigte(recipient: Any) -> Iterable[Any]:
 def benachrichtigen(share: OrganizationShare) -> None:
     """
     Über eine neue Freigabe informieren: bei einer persönlichen Freigabe die Person, sonst die verwaltenden Mitglieder
-    der empfangenden Organisation bzw. jeder Organisation der Koalition.
+    der empfangenden Organisation bzw. jeder Organisation der Koalition. Eine Freigabe an die ganze Partei meldet
+    niemandem etwas (``empfangende_organisationen`` ist leer): Sie erreicht viele Organisationen, eine Mitteilung an
+    jede wäre Massenversand.
     """
     from apps.work.notifications.models import NotificationType
     from apps.work.notifications.services import NotificationHub
@@ -679,7 +706,8 @@ def benachrichtigen(share: OrganizationShare) -> None:
 def beteiligte(share: OrganizationShare) -> list[Any]:
     """
     Organisationen, in deren Prüfprotokoll ein Befehl zu dieser Freigabe schreibt: die Eigentümerin und jede
-    empfangende Organisation (für ``audit.kettenkoepfe_sperren``).
+    empfangende Organisation (für ``audit.kettenkoepfe_sperren``); bei einer Freigabe an die ganze Partei nur die
+    Eigentümerin.
     """
     return [share.organization, *share.empfangende_organisationen()]
 
@@ -694,6 +722,8 @@ def spiegel(share: OrganizationShare, aktion: str, *, rueckzug: bool = False, **
     Person, keinen Titel, keine Eigentümerin und auch keine handelnde Person, selbst wenn die Person sie selbst entfernt
     (``work.organization_share.decline``: dort ist dieser Spiegel der eigene Pflichteintrag der handelnden
     Organisation, ohne ``rueckzug``). Die Eigentümerin protokolliert die Kennung der Person wie bisher.
+
+    Eine Freigabe an die ganze Partei spiegelt nichts (``empfangende_organisationen`` ist leer, Issue #1820).
 
     Pflichteinträge (``audit.spiegeln``); die Kettenköpfe sperrt der Befehl vorab (``beteiligte``). Mit ``rueckzug``
     (die Eigentümerin entzieht, stellt privat oder tritt aus) scheitert der Befehl nicht am Protokoll der Empfängerin;
@@ -766,11 +796,12 @@ def bei_eigentuemerin(
 
 def angaben(share: OrganizationShare) -> dict[str, Any]:
     """
-    Angaben einer Freigabe für das Prüfprotokoll der Eigentümerin (ohne Titel; Person und Koalition nur mit Kennung,
-    das Protokoll ist eine Hash-Kette und ließe sich nicht bereinigen).
+    Angaben einer Freigabe für das Prüfprotokoll der Eigentümerin (ohne Titel; Person, Koalition und Partei nur mit
+    Kennung, das Protokoll ist eine Hash-Kette und ließe sich nicht bereinigen).
     """
+    art = "Partei" if share.partei_id else "Koalition"
     ergebnis: dict[str, Any] = {
-        "empfaenger": share.recipient.name if share.recipient is not None else "Koalition",
+        "empfaenger": share.recipient.name if share.recipient is not None else art,
         "stufe": share.level,
         "herunterladen": share.allow_download,
         "gilt_bis": share.expires_at.date().isoformat() if share.expires_at else "",
@@ -779,4 +810,6 @@ def angaben(share: OrganizationShare) -> dict[str, Any]:
         ergebnis["person"] = str(share.person_id)
     if share.koalition_id:
         ergebnis["koalition"] = str(share.koalition_id)
+    if share.partei_id:
+        ergebnis["partei"] = str(share.partei_id)
     return ergebnis
