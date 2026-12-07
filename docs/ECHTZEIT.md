@@ -188,10 +188,11 @@ seine eigene aus der Live-Kollaboration.
   verborgene Zeile mit `data-echtzeit-da` (und `data-echtzeit`, damit die Seite das Thema abonniert). `echtzeit.ts`
   meldet sich mit `{"type": "da", "raum": <thema>, "bearbeitet": [...]}` an, sobald das Thema abonniert ist, wenn
   sich die geänderten Formulare ändern (nach 1,5 s) und alle 25 Sekunden als Lebenszeichen; im Hintergrund mit
-  `raum: null`. Formulare gehen nur als Prüfsumme hinaus: SHA-256 aus Thema und Schlüssel des Formulars
+  `raum: null`. Höchstens eine Meldung je 3 Sekunden (`DA_ABSTAND_MS`): Schnelles Wechseln zwischen Fenstern bleibt so
+  unter der Grenze von 30 Nachrichten je Minute. Formulare gehen nur als Prüfsumme hinaus: SHA-256 aus Thema und Schlüssel des Formulars
   (`data-echtzeit-formular`, sonst `id`, `hx-post`/`hx-put`/`hx-patch` oder `action`), 16 Zeichen.
-- **Server:** Der Consumer prüft, ob das Thema abonniert ist (dieselben Rechte wie für Hinweise, nach 60 Sekunden neu),
-  und bestimmt mit `themen.anwesenheitsgruppe` den Kreis. Die Verbindungen eines Kreises tauschen Anzeigename und
+- **Server:** Der Consumer prüft, ob das Thema abonniert ist (dieselben Rechte wie für Hinweise, nach 60 Sekunden neu,
+  auch wenn sich nur andere melden: Wer nichts mehr sehen darf, verlässt den Raum und antwortet niemandem), und bestimmt mit `themen.anwesenheitsgruppe` den Kreis. Die Verbindungen eines Kreises tauschen Anzeigename und
   Prüfsummen über eine Gruppe der Kanalschicht aus: Wer kommt, ruft „hallo“, die anderen antworten ihm direkt; wer
   geht oder die Verbindung schließt, meldet sich ab; ohne Lebenszeichen gilt eine Verbindung nach 70 Sekunden als weg.
   Die Seite bekommt `{"type": "anwesend", "raum": ..., "personen": [{"name": ..., "bearbeitet": [...]}]}`, nur wenn

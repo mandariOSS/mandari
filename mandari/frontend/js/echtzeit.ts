@@ -75,6 +75,11 @@ export const GETAUSCHT = 'echtzeit:getauscht'
 export const DA_TAKT_MS = 25_000
 /** Eingaben in Formulare gesammelt melden (höchstens einmal je Abstand) */
 export const DA_FORMULARE_MS = 1500
+/**
+ * Mindestabstand zwischen zwei Meldungen der Anwesenheit: Schnelles Wechseln zwischen Fenstern bleibt so unter der
+ * Grenze des Servers (30 Nachrichten je Minute, sonst 4429 ohne neuen Versuch)
+ */
+export const DA_ABSTAND_MS = 3000
 const DA = '[data-echtzeit-da]'
 /** Hinweis „bearbeitet das gerade auch“ in einem Formular (setzt die Seite selbst) */
 const AUCH = 'data-echtzeit-auch'
@@ -334,6 +339,10 @@ export class Echtzeit {
   private daGesendet = ''
   private daTimer: number | null = null
   private formularTimer: number | null = null
+  /** Zeit der letzten Meldung, offenes Lebenszeichen, laufende Meldung (eine spätere ersetzt eine noch rechnende) */
+  private daZuletzt = 0
+  private daPuls = false
+  private daLauf = 0
   private personen: Person[] = []
   /** Zählt die Anzeigen der Anwesenheit (eine spätere ersetzt eine noch rechnende) */
   private anzeige = 0
@@ -463,6 +472,7 @@ export class Echtzeit {
       if (nachholen) this.seitOffen = null
       // Neue Verbindung, neuer Stand beim Server: Anwesenheit nach dem Abo neu melden, bis dahin niemand
       this.daGesendet = ''
+      this.daZuletzt = 0
       this.personenSetzen([])
       this.abonnieren()
       this.auffrischen()
@@ -579,23 +589,34 @@ export class Echtzeit {
    * geändert hat; `lebenszeichen` meldet einen Raum auch unverändert.
    */
   private async daMelden(lebenszeichen = false): Promise<void> {
+    if (lebenszeichen) this.daPuls = true
     if (!this.socket || !this.verbunden) return
+    const lauf = ++this.daLauf
     const raum = this.dokument.hidden ? null : this.raum()
     const bearbeitet = raum ? await this.bearbeitete(raum) : []
+    // Eine spätere Meldung läuft schon: Sie sendet den neueren Stand (und ein offenes Lebenszeichen)
+    if (lauf !== this.daLauf || !this.socket || !this.verbunden) return
     const text = raum ? [raum, ...bearbeitet].join(' ') : ''
-    if (!this.socket || !this.verbunden) return
-    if (text === this.daGesendet && !(lebenszeichen && raum)) return
+    if (text === this.daGesendet && !(this.daPuls && raum)) return
+    const warten = this.daZuletzt + DA_ABSTAND_MS - Date.now()
+    if (warten > 0) {
+      this.formulareBald(warten)
+      return
+    }
     this.socket.send(JSON.stringify({ type: 'da', raum, bearbeitet }))
     this.daGesendet = text
+    this.daPuls = false
+    this.daZuletzt = Date.now()
     if (!raum) this.personenSetzen([])
   }
 
-  private formulareBald(): void {
+  /** Anwesenheit bald melden: Eingaben, Sichtbarkeit und gedrosselte Meldungen sammeln sich in einem Zeitgeber. */
+  private formulareBald(verzoegerung = DA_FORMULARE_MS): void {
     if (this.formularTimer !== null) return
     this.formularTimer = window.setTimeout(() => {
       this.formularTimer = null
       void this.daMelden()
-    }, DA_FORMULARE_MS)
+    }, verzoegerung)
   }
 
   private personenSetzen(personen: Person[]): void {

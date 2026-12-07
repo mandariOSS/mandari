@@ -301,6 +301,7 @@ const {
   pruefsumme,
   DA_TAKT_MS,
   DA_FORMULARE_MS,
+  DA_ABSTAND_MS,
 } = require(ziel)
 
 /** Wartet auf echte Versprechen (Web Crypto rechnet außerhalb der nachgebildeten Uhr). */
@@ -819,6 +820,7 @@ await test('Anwesenheit: nach dem Abo melden, Lebenszeichen, „Gerade hier“, 
   await bisWahr(() => !zeile.hidden)
   assert.equal(zeile.textContent, 'Gerade hier: Anna Beispiel und Ben Muster')
 
+  await vorspulen(DA_ABSTAND_MS)
   dokument.hidden = true
   dokument.ausloesen('visibilitychange')
   await bisWahr(() => zuletzt(ws, 'da').raum === null)
@@ -856,6 +858,7 @@ await test('Anwesenheit: bearbeitete Formulare als Prüfsumme, Hinweis im selben
   ws.melden({ type: 'verbunden' })
   ws.melden({ type: 'abonniert', themen: [SITZUNG, 'ich.benachrichtigungen'], abgelehnt: [] })
   await bisWahr(() => zuletzt(ws, 'da'))
+  await vorspulen(DA_ABSTAND_MS)
 
   // Die Person tippt in „angaben“ und im Formular ohne Ziel
   for (const form of [angaben, ohneZiel]) {
@@ -894,6 +897,32 @@ await test('Anwesenheit: bearbeitete Formulare als Prüfsumme, Hinweis im selben
   ws.melden({ type: 'anwesend', raum: SITZUNG, personen: [] })
   await bisWahr(() => angaben.vorne.length === 0)
   assert.equal(dokument.da.hidden, true)
+})
+
+await test('Anwesenheit: schnelles Wechseln der Fenster bleibt unter der Grenze des Servers', async () => {
+  const dokument = seite()
+  dokument.da = daZeile(SITZUNG)
+  const echtzeit = new Echtzeit(dokument, () => 0)
+  echtzeit.starten()
+  const ws = Verbindung.alle[0]
+  ws.melden({ type: 'verbunden' })
+  ws.melden({ type: 'abonniert', themen: [SITZUNG], abgelehnt: [] })
+  await bisWahr(() => zuletzt(ws, 'da'))
+  const meldungen = () => ws.gesendet.filter((n) => n.type === 'da').length
+  const vorher = meldungen()
+
+  // 40 Wechsel in 20 Sekunden (ohne Drossel 40 Meldungen, der Server schlösse nach 30 je Minute)
+  for (let i = 0; i < 40; i++) {
+    dokument.hidden = !dokument.hidden
+    dokument.ausloesen('visibilitychange')
+    await vorspulen(500)
+  }
+  assert.ok(meldungen() - vorher <= Math.ceil(20_000 / DA_ABSTAND_MS) + 1, `zu viele: ${meldungen() - vorher}`)
+
+  // Am Ende stimmt der Stand: wieder im Vordergrund, also im Raum
+  await vorspulen(DA_ABSTAND_MS)
+  await bisWahr(() => zuletzt(ws, 'da').raum === SITZUNG)
+  assert.equal(dokument.hidden, false)
 })
 
 console.log(`\n${bestanden} bestanden, ${gescheitert} gescheitert`)

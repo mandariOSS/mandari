@@ -67,20 +67,33 @@ async def _da(kommunikator: WebsocketCommunicator, raum: str | None = THEMA, bea
     await kommunikator.send_json_to({"type": "da", "raum": raum, "bearbeitet": list(bearbeitet)})
 
 
-async def _anwesend(kommunikator: WebsocketCommunicator) -> list[dict[str, Any]]:
+async def _anwesend(kommunikator: WebsocketCommunicator, raum: str = THEMA) -> list[dict[str, Any]]:
+    """Nächste Anwesenheitsliste (Bestätigungen einer erneuten Rechteprüfung dazwischen überspringen)."""
     nachricht = await kommunikator.receive_json_from()
+    while nachricht["type"] == "abonniert":
+        nachricht = await kommunikator.receive_json_from()
     assert nachricht["type"] == "anwesend", nachricht
-    assert nachricht["raum"] == THEMA
+    assert nachricht["raum"] == raum
     return cast(list[dict[str, Any]], nachricht["personen"])
 
 
-async def _bis(kommunikator: WebsocketCommunicator, erwartet: list[dict[str, Any]]) -> list[dict[str, Any]]:
+async def _bis(
+    kommunikator: WebsocketCommunicator, erwartet: list[dict[str, Any]], raum: str = THEMA
+) -> list[dict[str, Any]]:
     """Liest Anwesenheitslisten, bis ``erwartet`` kommt (die Reihenfolge von Rundruf und Antwort ist nicht fest)."""
     for _ in range(5):
-        personen = await _anwesend(kommunikator)
+        personen = await _anwesend(kommunikator, raum)
         if personen == erwartet:
             return personen
     raise AssertionError(f"nicht angekommen: {erwartet}")
+
+
+async def _alles(kommunikator: WebsocketCommunicator) -> list[dict[str, Any]]:
+    """Alle Nachrichten, die gerade anstehen."""
+    nachrichten = []
+    while not await kommunikator.receive_nothing(timeout=0.3):
+        nachrichten.append(await kommunikator.receive_json_from())
+    return nachrichten
 
 
 # ---- Gruppe aus Thema und Kreis --------------------------------------------------------------------------------
@@ -251,6 +264,67 @@ def test_nur_auf_abonniertem_thema_und_null_meldet_ab(kreise: dict[Any, Any]) ->
     assert ergebnis["ohne_abo"]
     assert ergebnis["nach_null"] == []
     assert ergebnis["nach_wechsel"] == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_direkter_wechsel_in_einen_anderen_raum(kreise: dict[Any, Any]) -> None:
+    anna, bert = _person("Anna"), _person("Bert")
+    kreise.update({anna.pk: "org-1", bert.pk: "org-1"})
+
+    async def lauf() -> list[Any]:
+        a = await _verbinden(anna)
+        await _da(a)
+        await _anwesend(a)
+        b = await _verbinden(bert, THEMA, ANDERES)
+        await _da(b)
+        await _bis(a, [{"name": "Bert Muster", "bearbeitet": []}])
+        await _alles(b)
+        await _da(b, ANDERES)  # Bert öffnet im selben Tab die andere Seite
+        bei_anna = await _bis(a, [])
+        bei_bert = await _bis(b, [], raum=ANDERES)
+        await a.disconnect()
+        await b.disconnect()
+        return [bei_anna, bei_bert]
+
+    assert asyncio.run(lauf()) == [[], []]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_entzogenes_recht_verlaesst_den_raum_auch_ohne_eigenes_lebenszeichen(
+    monkeypatch: pytest.MonkeyPatch, kreise: dict[Any, Any]
+) -> None:
+    """Bert meldet sich nicht mehr (Tab hängt) und verliert den Kreis: Wer neu kommt, sieht ihn nicht."""
+    anna, bert, carl = _person("Anna"), _person("Bert"), _person("Carl")
+    kreise.update({anna.pk: "org-1", bert.pk: "org-1", carl.pk: "org-1"})
+
+    async def lauf() -> dict[str, Any]:
+        a = await _verbinden(anna)
+        await _da(a)
+        await _anwesend(a)
+        b = await _verbinden(bert)
+        await _da(b)
+        await _bis(a, [{"name": "Bert Muster", "bearbeitet": []}])
+        await _alles(b)
+        # Bert verliert die Mitgliedschaft; die Prüffrist ist vorbei
+        del kreise[bert.pk]
+        monkeypatch.setattr(consumer_modul, "NEU_PRUEFEN", -1.0)
+        c = await _verbinden(carl)
+        await _da(c)
+        ergebnis = {
+            "anna": await _bis(a, [{"name": "Carl Muster", "bearbeitet": []}]),
+            "carl": [n for n in await _alles(c) if n["type"] == "anwesend"],
+            "bert": [n for n in await _alles(b) if n["type"] == "anwesend"],
+        }
+        for k in (a, b, c):
+            await k.disconnect()
+        return ergebnis
+
+    ergebnis = asyncio.run(lauf())
+
+    assert ergebnis["anna"] == [{"name": "Carl Muster", "bearbeitet": []}], "Bert ist weg"
+    assert not any(p["name"] == "Bert Muster" for n in ergebnis["carl"] for p in n["personen"]), "Carl sieht Bert nie"
+    assert ergebnis["carl"][-1]["personen"] == [{"name": "Anna Muster", "bearbeitet": []}]
+    assert not any(p["name"] == "Carl Muster" for n in ergebnis["bert"] for p in n["personen"]), "Bert sieht Carl nicht"
 
 
 @pytest.mark.django_db(transaction=True)

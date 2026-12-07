@@ -207,17 +207,26 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
         """Gruppe der Anwesenheit und eigener Name (synchron, Datenbank); ``None`` ohne Anwesenheit."""
         return _themen.anwesenheitsgruppe(self.konto, raum), anzeigename(self.konto)
 
+    async def _noch_erlaubt(self) -> bool:
+        """
+        Nach ``NEU_PRUEFEN`` Sekunden Rechte, Sitzung und Kreis neu prüfen (auch wenn nur andere sich melden: Eine
+        Verbindung ohne eigene Nachrichten bliebe sonst im Raum); ``False``, wenn die Verbindung endet.
+        """
+        if not self.abos or time.monotonic() - self._geprueft_um <= NEU_PRUEFEN:
+            return True
+        if not await self._abonnieren(list(self.abos)):
+            return False
+        # Kreis neu bestimmen: Mitgliedschaft oder Rechte können sich geändert haben
+        if self.raum is not None:
+            gruppe, _ = await database_sync_to_async(self._raum_pruefen)(self.raum)
+            if gruppe != self.raum_gruppe:
+                await self._gehen()
+        return True
+
     async def _da(self, raum: str | None, bearbeitet: list[str]) -> None:
         """Anwesenheit setzen, ändern oder beenden (``raum`` ``None``)."""
-        faellig = self.abos and time.monotonic() - self._geprueft_um > NEU_PRUEFEN
-        if faellig:
-            if not await self._abonnieren(list(self.abos)):
-                return
-            # Kreis neu bestimmen: Mitgliedschaft oder Rechte können sich geändert haben
-            if self.raum is not None:
-                gruppe, _ = await database_sync_to_async(self._raum_pruefen)(self.raum)
-                if gruppe != self.raum_gruppe:
-                    await self._gehen()
+        if not await self._noch_erlaubt():
+            return
         if raum is None or raum not in self.abos or raum in self._ohne_raum:
             await self._gehen()
             return
@@ -234,6 +243,8 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
             await self._anwesende_senden()
             return
         self.bearbeitet = bearbeitet
+        # Erneut eintragen: Die Kanalschicht vergisst Mitglieder einer Gruppe nach einem Tag (wie bei den Abos)
+        await self._sicher(self.channel_layer.group_add(self.raum_gruppe, self.channel_name))
         await self._rundruf()
         if self._aufraeumen():
             await self._anwesende_senden()
@@ -317,6 +328,9 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
             or not isinstance(konto, str)
             or not isinstance(name, str)
         ):
+            return
+        # Wer nichts mehr sehen darf, sieht auch niemanden mehr und antwortet keinem
+        if not await self._noch_erlaubt() or event.get("gruppe") != self.raum_gruppe:
             return
         self.andere[kanal] = {
             "konto": konto,
