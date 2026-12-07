@@ -25,6 +25,7 @@ from django.conf import settings
 
 from apps.work.faction.models import FactionPublicApiAccess
 from apps.work.organization import einstellungen
+from apps.work.tests.gleichstand import ohne_recht
 
 from .einstellungen_hilfen import fixtures_uebernehmen
 from .einstellungen_hilfen import html as _html
@@ -96,7 +97,8 @@ def test_gleichstand_allgemein_nur_lesend(org: Any, leser: Any, client_for: Any)
     pfad = _url("organization", org)
     alt, neu = _vergleich(client, pfad, f"{pfad}?bereich=sicherheit")
     ausnahmen = AUSNAHMEN["organization"] | _unterpunkte_anderer_reiter(org, "organisation") | _ohne_zugriff(org, leser)
-    assert fehlend(alt, neu, ausnahmen) == []
+    # Wege, die die Person nicht gehen darf, zeigt die neue Vorlage nicht mehr (Issue #951)
+    assert fehlend(alt, neu, ausnahmen | ohne_recht(alt, leser)) == []
     html = _html(client.get(pfad))
     assert 'name="action"' not in html
     assert "Nur zum Lesen." in html

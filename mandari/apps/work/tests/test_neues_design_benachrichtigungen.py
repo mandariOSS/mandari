@@ -38,7 +38,8 @@ def org(org: Any) -> Any:
 
 @pytest.fixture
 def person(org: Any, make_member: Any) -> Any:
-    return make_member(org, ["dashboard.view"], email="vera@example.org")
+    # Mit tasks.view: „Anzeigen“ führt in die Aufgaben; ohne das Recht fehlt der Link im neuen Erscheinungsbild (#951)
+    return make_member(org, ["dashboard.view", "tasks.view"], email="vera@example.org")
 
 
 @pytest.fixture
