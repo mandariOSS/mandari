@@ -1992,6 +1992,9 @@ class SyncOrchestrator:
                     # Standardzeilen der Kommune (Formulartext, Issue #1824): fallen wie in Django aus dem Text
                     standard = await self.storage.standardzeilen(body_id)
 
+                    # Vorgänge mit kritischem Personenbezug in diesem Lauf (Issue #1560)
+                    gesperrte_vorgaenge: set[str] = set()
+
                     # Vorgänge mit den Texten ihrer Dateien (Gewichtung in der Suche, je Datei nur der Anfang)
                     async for papers in self.storage.iter_for_body(
                         body_id, PaperModel, page_size, updated_since=updated_since, with_changed_files=True
@@ -2002,8 +2005,17 @@ class SyncOrchestrator:
                         )
                         for f in paper_files:
                             files_by_paper.setdefault(str(f.paper_id), []).append(f)
+                        # Kritischer Personenbezug (Issue #1560): wie in Django ohne Texte der Dokumente
+                        gesperrt = await self.storage.vorgaenge_ohne_volltext([p.id for p in papers])
+                        gesperrte_vorgaenge |= gesperrt
                         docs = [
-                            paper_to_doc(p, files=files_by_paper.get(str(p.id), []), standard=standard) for p in papers
+                            paper_to_doc(
+                                p,
+                                files=files_by_paper.get(str(p.id), []),
+                                standard=standard,
+                                ohne_volltext=str(p.id) in gesperrt,
+                            )
+                            for p in papers
                         ]
                         await indexer.index_documents("papers", docs)
                         indexed_total += len(docs)
@@ -2024,11 +2036,28 @@ class SyncOrchestrator:
                     async for files in self.storage.iter_files_with_text(
                         body_id, page_size, updated_since=updated_since, max_chars=FILE_TEXT_MAX_CHARS
                     ):
-                        docs = [file_to_doc(f, standard=standard) for f in files]
+                        gesperrt = await self.storage.vorgaenge_ohne_volltext(
+                            list({f.paper_id for f in files if f.paper_id})
+                        )
+                        docs = [
+                            file_to_doc(f, standard=standard, vorgang_ohne_volltext=str(f.paper_id) in gesperrt)
+                            for f in files
+                        ]
                         await indexer.index_documents("files", docs)
                         indexed_total += len(docs)
                         # Texte nicht über das Laden der nächsten Seite hinaus festhalten
                         del files, docs
+
+                    # Inkrementell: Nennt eine neue Datei ein Geburtsdatum, verlieren auch die schon indexierten Dateien
+                    # ihres Vorgangs den Text (wie ``search_projection`` in Django). Der Text selbst wird dafür nicht
+                    # geladen (``max_chars=0``)
+                    if updated_since is not None and gesperrte_vorgaenge:
+                        async for files in self.storage.iter_files_with_text(
+                            body_id, page_size, max_chars=0, paper_ids=sorted(gesperrte_vorgaenge)
+                        ):
+                            docs = [file_to_doc(f, standard=standard, vorgang_ohne_volltext=True) for f in files]
+                            await indexer.index_documents("files", docs)
+                            indexed_total += len(docs)
 
                     stats["indexed"] = indexed_total
                     scope = "" if updated_since is None else f" (geändert seit {updated_since:%d.%m. %H:%M} UTC)"

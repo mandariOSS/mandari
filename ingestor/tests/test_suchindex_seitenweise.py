@@ -88,6 +88,9 @@ class _Speicher:
     async def standardzeilen(self, *_: Any) -> frozenset[str]:
         return frozenset()
 
+    async def vorgaenge_ohne_volltext(self, paper_ids: list[Any]) -> set[str]:
+        return {str(i) for i in paper_ids} & getattr(self, "gesperrt", set())
+
     async def iter_files_with_text(self, body_id: UUID, page_size: int | None = None, **_kwargs: Any) -> AsyncIterator:
         yield self.files
 
@@ -102,9 +105,13 @@ def indexer(monkeypatch: pytest.MonkeyPatch) -> type[_Indexer]:
     monkeypatch.setattr(
         document_builders,
         "paper_to_doc",
-        lambda p, files=None, standard=frozenset(): {"id": str(p.id), "files": len(files or [])},
+        lambda p, files=None, standard=frozenset(), **_: {"id": str(p.id), "files": len(files or [])},
     )
-    monkeypatch.setattr(document_builders, "file_to_doc", lambda f, standard=frozenset(): {"id": str(f.id)})
+    monkeypatch.setattr(
+        document_builders,
+        "file_to_doc",
+        lambda f, standard=frozenset(), vorgang_ohne_volltext=False: {"id": str(f.id), "ohne": vorgang_ohne_volltext},
+    )
     for name in ("meeting_to_doc", "person_to_doc", "organization_to_doc"):
         monkeypatch.setattr(document_builders, name, lambda row: {"id": str(row.id)})
     return _Indexer
@@ -256,6 +263,9 @@ class _AenderungsSpeicher:
     async def standardzeilen(self, *_: Any) -> frozenset[str]:
         return frozenset()
 
+    async def vorgaenge_ohne_volltext(self, paper_ids: list[Any]) -> set[str]:
+        return {str(i) for i in paper_ids} & getattr(self, "gesperrt", set())
+
     async def iter_files_with_text(
         self,
         body_id: UUID,
@@ -263,8 +273,12 @@ class _AenderungsSpeicher:
         *,
         updated_since: datetime | None = None,
         max_chars: int | None = None,
+        paper_ids: list[str] | None = None,
     ) -> AsyncIterator:
         rows = [f for f in self.files if updated_since is None or f.updated_at >= updated_since]
+        if paper_ids is not None:
+            self.max_chars.append(max_chars)
+            rows = [f for f in self.files if str(f.paper_id) in set(paper_ids)]
         if rows:
             yield rows
 
@@ -293,6 +307,23 @@ async def test_inkrementeller_lauf_indexiert_nur_geaendertes(indexer: type[_Inde
     assert all(a["since"] == SEIT for a in speicher.aufrufe)
     # Für die Gewichtung nur der Anfang je Datei
     assert speicher.max_chars and set(speicher.max_chars) == {document_builders.FILE_PREVIEW_CHARS}
+
+
+async def test_neu_gesperrter_vorgang_nimmt_auch_alten_dateien_den_text(indexer: type[_Indexer]) -> None:
+    """Nennt eine neue Datei ein Geburtsdatum (Issue #1560), verliert auch die alte Datei des Vorgangs den Text."""
+    speicher = _AenderungsSpeicher()
+    speicher.files.append(
+        SimpleNamespace(id=uuid4(), paper_id=speicher.papers[-1].id, text_content="alt", updated_at=SEIT - timedelta(1))
+    )
+    speicher.gesperrt = {str(speicher.papers[-1].id)}  # type: ignore[attr-defined]
+    stats: dict[str, Any] = {}
+    await _orchestrator(speicher)._index_body_elasticsearch(uuid4(), stats, {}, full=False, since=SEIT)
+
+    ohne_text = {d["id"] for d in indexer.docs["files"] if d["ohne"]}
+    assert ohne_text == {str(speicher.files[0].id), str(speicher.files[-1].id)}
+    # Die Datei eines anderen Vorgangs bleibt unberührt; der Text der gesperrten wird gar nicht erst geladen
+    assert str(speicher.files[1].id) not in {d["id"] for d in indexer.docs["files"]}
+    assert speicher.max_chars[-1] == 0
 
 
 async def test_vollabgleich_indexiert_alles(indexer: type[_Indexer]) -> None:
@@ -329,6 +360,27 @@ async def test_abfragen_filtern_nach_aenderung() -> None:
     # Ohne Zeitpunkt (Vollabgleich) kein Filter
     _ = [rows async for rows in storage.iter_for_body(uuid4(), OParlPaper)]
     assert "updated_at" not in _sql(statements[2]).split("WHERE")[1]
+
+
+async def test_personenbezug_der_vorgaenge_in_einer_abfrage() -> None:
+    """Art und Titel in Python, Angaben in den Dokumenten mit ``TEXT_MUSTER`` in PostgreSQL (Issue #1560)."""
+    statements: list[Any] = []
+    unauffaellig, bauantrag, mit_angaben = uuid4(), uuid4(), uuid4()
+    zeilen = [
+        SimpleNamespace(id=unauffaellig, paper_type="Beschlussvorlage", name="Neue Bänke", mit_angaben=False),
+        SimpleNamespace(id=bauantrag, paper_type="Bauantrag", name="Neubau", mit_angaben=False),
+        SimpleNamespace(id=mit_angaben, paper_type="Mitteilung", name="Ehrung", mit_angaben=True),
+    ]
+    storage = _speicher_mit([zeilen], statements)
+
+    assert await storage.vorgaenge_ohne_volltext([]) == set()
+    assert statements == []
+    assert await storage.vorgaenge_ohne_volltext([unauffaellig, bauantrag, mit_angaben]) == {
+        str(bauantrag),
+        str(mit_angaben),
+    }
+    sql = _sql(statements[0])
+    assert "oparl_files.text_content ~* " in sql and "EXISTS" in sql and "oparl_papers.id IN" in sql
 
 
 async def test_gewichtung_laedt_nur_den_anfang_der_texte() -> None:

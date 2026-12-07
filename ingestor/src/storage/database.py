@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Final
 from uuid import UUID
 
-from mandari_dokumente import MAX_TEXT_CHARS, truncation_note
+from mandari_dokumente import MAX_TEXT_CHARS, personenbezug, truncation_note
 from mandari_oparl import (
     IdBases,
     ProcessedAgendaItem,
@@ -4763,6 +4763,7 @@ class DatabaseStorage:
         updated_since: datetime | None = None,
         max_chars: int | None = None,
         max_bytes: int | None = None,
+        paper_ids: Sequence[UUID | str] | None = None,
     ) -> AsyncIterator[list[Any]]:
         """
         Dateien eines Bodies mit extrahiertem Text für den Suchindex, nach ``id``.
@@ -4772,7 +4773,7 @@ class DatabaseStorage:
         dann die Texte in Teilseiten von höchstens ``max_bytes`` Bytes (Vorgabe ``INDEX_TEXT_PAGE_BYTES``); ein
         einzelner größerer Text kommt allein. ``max_chars``: nur so viele Zeichen je Text aus der Datenbank
         (Kürzung für den Index, ``document_builders.FILE_TEXT_MAX_CHARS``). ``updated_since``: nur seitdem
-        geschriebene Dateien (inkrementeller Abgleich).
+        geschriebene Dateien (inkrementeller Abgleich). ``paper_ids``: nur Dateien dieser Vorgänge.
 
         Geliefert werden Zeilen mit den Feldern, die ``document_builders.file_to_doc`` liest.
         """
@@ -4789,6 +4790,8 @@ class DatabaseStorage:
                 )
                 if updated_since is not None:
                     stmt = stmt.where(OParlFile.updated_at >= updated_since)
+                if paper_ids is not None:
+                    stmt = stmt.where(OParlFile.paper_id.in_(list(paper_ids)))
                 if last_id is not None:
                     stmt = stmt.where(OParlFile.id > last_id)
                 heads = list((await session.execute(stmt.order_by(OParlFile.id).limit(size))).all())
@@ -4837,3 +4840,32 @@ class DatabaseStorage:
                 .order_by(OParlFile.id)
             )
             return list((await session.execute(stmt)).all())
+
+    async def vorgaenge_ohne_volltext(self, paper_ids: Sequence[UUID | str]) -> set[str]:
+        """
+        Vorgänge, deren Volltext nicht in den Suchindex gehört (kritischer Personenbezug, Issue #1560, Regeln:
+        ``mandari_dokumente.personenbezug``): nach Art und Titel oder weil ein Dokument des Vorgangs Angaben zu
+        Privatpersonen nennt. Geprüft wird dafür der ganze erkannte Text in der Datenbank (``TEXT_MUSTER``), wie in
+        Django (``personenbezug.mit_angaben_q``), in einer Abfrage je Seite. Kennungen als Text.
+        """
+        if not paper_ids:
+            return set()
+        mit_angaben = (
+            select(OParlFile.id)
+            .where(
+                OParlFile.paper_id == OParlPaper.id,
+                OParlFile.deleted == False,  # noqa: E712
+                OParlFile.text_content.op("~*")(personenbezug.TEXT_MUSTER),
+            )
+            .exists()
+        )
+        async with self.get_session() as session:
+            stmt = select(
+                OParlPaper.id, OParlPaper.paper_type, OParlPaper.name, mit_angaben.label("mit_angaben")
+            ).where(OParlPaper.id.in_(list(paper_ids)))
+            rows = (await session.execute(stmt)).all()
+        return {
+            str(row.id)
+            for row in rows
+            if personenbezug.ohne_volltext(row.paper_type, row.name, dokumente_mit_angaben=bool(row.mit_angaben))
+        }
