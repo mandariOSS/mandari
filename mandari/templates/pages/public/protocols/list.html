@@ -1,4 +1,5 @@
 {% extends "base_insight.html" %}
+{% load webmcp %}
 {% load static %}
 
 {% block title %}Öffentliche Protokolle{% if body %} - {{ body.name }}{% endif %}{% endblock %}
@@ -22,13 +23,13 @@
     {% if protocols %}
     <!-- Filters -->
     <div class="mb-6">
-        <form method="get" class="flex flex-col sm:flex-row gap-3">
+        <form {% webmcp_werkzeug "protokolle_suchen" %} method="get" class="flex flex-col sm:flex-row gap-3">
             <div class="relative flex-1 min-w-0">
                 <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" aria-hidden="true"></i>
                 <label for="search-protocols" class="sr-only">Protokoll suchen</label>
                 <input type="search"
                        id="search-protocols"
-                       name="q"
+                       name="q" {% webmcp_feld "protokolle_suchen" "q" %}
                        value="{{ search_query }}"
                        placeholder="Protokoll suchen..."
                        class="w-full pl-10 pr-4 py-2.5 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden">

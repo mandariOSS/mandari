@@ -1,4 +1,5 @@
 {% extends "base_insight.html" %}
+{% load webmcp %}
 
 {% block title %}Benachrichtigungen{% endblock %}
 
@@ -42,7 +43,7 @@
     </div>
 
     <!-- Form -->
-    <form method="post"
+    <form {% webmcp_werkzeug "benachrichtigung_einrichten" %} method="post"
           hx-post="{% url 'insight_core:insight:notifications' %}"
           hx-target="#subscribe-result"
           hx-swap="innerHTML"
@@ -96,7 +97,7 @@
                     <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">Benachrichtigung bei neuen Treffern f&uuml;r ein Stichwort</p>
                     <div class="relative">
                         <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400"></i>
-                        <input type="text" name="keyword"
+                        <input type="text" name="keyword" {% webmcp_feld "benachrichtigung_einrichten" "keyword" %}
                                x-model="keyword"
                                placeholder="z.B. Radweg, Spielplatz, Klimaschutz..."
                                class="w-full pl-9 pr-4 py-2.5 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden transition-all">

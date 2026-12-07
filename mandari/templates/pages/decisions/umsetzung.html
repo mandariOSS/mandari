@@ -1,4 +1,5 @@
 {% extends "base_insight.html" %}
+{% load webmcp %}
 {% comment %}
 Reiter „Umsetzung“ der Beschlüsse (Issue #48, seit Issue #1270 unter /insight/beschluesse/umsetzung/): Beschlüsse mit
 dem Umsetzungsstand, den die Verwaltung meldet. Der Reiter erscheint nur, wenn die Kommune solche Beschlüsse
@@ -43,21 +44,21 @@ der View gremium, aus Session oder aus dem RIS-Bestand (Issue #538).
         </a>
     </div>
 
-    <form method="get" class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 mb-4 flex flex-wrap items-center gap-2">
+    <form {% webmcp_werkzeug "umsetzung_filtern" %} method="get" class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 mb-4 flex flex-wrap items-center gap-2">
         <div class="relative flex-1 min-w-[200px]">
             <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400"></i>
-            <input type="search" name="q" value="{{ search_query }}" placeholder="Beschluss suchen…" aria-label="Beschlüsse durchsuchen"
+            <input type="search" name="q" {% webmcp_feld "umsetzung_filtern" "q" %} value="{{ search_query }}" placeholder="Beschluss suchen…" aria-label="Beschlüsse durchsuchen"
                    class="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-white">
         </div>
-        <select name="gremium" class="px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-white">
+        <select name="gremium" {% webmcp_feld "umsetzung_filtern" "gremium" %} class="px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-white">
             <option value="">Alle Gremien</option>
             {% for org in organizations %}<option value="{{ org.id }}" {% if filter_organization == org.id|stringformat:"s" %}selected{% endif %}>{{ org.name }}</option>{% endfor %}
         </select>
-        <select name="jahr" class="px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-white">
+        <select name="jahr" {% webmcp_feld "umsetzung_filtern" "jahr" %} class="px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-white">
             <option value="">Alle Jahre</option>
             {% for y in years %}<option value="{{ y }}" {% if filter_year == y|stringformat:"s" %}selected{% endif %}>{{ y }}</option>{% endfor %}
         </select>
-        <label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"><input type="checkbox" name="offen" value="1" {% if filter_open %}checked{% endif %} class="rounded-sm border-gray-300"> nur offene Beschlüsse</label>
+        <label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"><input type="checkbox" name="offen" {% webmcp_feld "umsetzung_filtern" "offen" %} value="1" {% if filter_open %}checked{% endif %} class="rounded-sm border-gray-300"> nur offene Beschlüsse</label>
         <button type="submit" class="px-4 py-2 text-sm font-medium rounded-lg bg-primary-600 text-white hover:bg-primary-700">Filtern</button>
         {% if has_filter %}<a href="{% url 'insight_core:insight:decision_tracking' %}" class="text-sm text-gray-500 hover:text-gray-900 dark:hover:text-white">Zurücksetzen</a>{% endif %}
     </form>

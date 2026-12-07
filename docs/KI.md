@@ -367,11 +367,23 @@ Liegt die Website vor der Anwendung (wie bei mandari.de), muss der Reverse-Proxy
 
 ### WebMCP an den Formularen
 
-Die lesenden Formulare des Bürgerportals tragen deklaratives WebMCP (`toolname`, `tooldescription`,
-`toolautosubmit`, an den Feldern `toolparamdescription`; `insight_core/templatetags/webmcp.py`): KI-Agenten im
-Browser können sie als Werkzeug aufrufen. `ratsinfo_suchen` ist die Suche (Kopfzeile, Übersicht oder Suchseite,
-je Seite einmal), `kommune_finden` der Kommunenwechsel auf der Auswahlseite (im Dialog ohne Werkzeug).
-Konto-, Kontakt- und Abo-Formulare bekommen kein Werkzeug. Browser ohne WebMCP übergehen die Attribute.
+Jedes Formular des Bürgerportals trägt deklaratives WebMCP (`toolname`, `tooldescription`, an den Feldern
+`toolparamdescription`; `{% webmcp_werkzeug "<name>" %}` aus `insight_core/templatetags/webmcp.py`): KI-Agenten
+im Browser können es als Werkzeug aufrufen. Browser ohne WebMCP übergehen die Attribute.
+
+- **Lesende Formulare** schickt der Agent selbst ab (`toolautosubmit`): die Suche `ratsinfo_suchen` (Kopfzeile,
+  Übersicht oder Suchseite, je Seite einmal), die Suche über alle Kommunen `ratsinfo_alle_suchen`,
+  `kommune_finden` und `umgebung_finden` auf Start- und Auswahlseite sowie die Filter der Listen
+  (`sitzungen_suchen`, `gremien_suchen`, `personen_suchen`, `mandatstraeger_suchen`, `vorgaenge_filtern`,
+  `beschluesse_filtern`, `umsetzung_filtern`, `protokolle_suchen`, `fragen_filtern`).
+- **Schreibende Formulare** füllt der Agent nur aus, absenden muss die Person (`schreibt`, ohne
+  `toolautosubmit`): `benachrichtigung_einrichten`, `beschluss_abonnieren`, `frage_stellen`, `seite_bewerten`,
+  `rueckmeldung_ergaenzen` und `fehler_melden`. Eine Einwilligung (`data-einwilligung` am Kontrollkästchen)
+  setzt `frontend/js/webmcp.ts` beim Ereignis `toolactivated` zurück: Sie muss von der Person kommen, nicht
+  vom Agenten.
+- **Ohne Werkzeug** bleiben nur Formulare, die eine Person über einen Link aus einer Mail erreicht (Abo
+  verwalten, Antwort der Fraktion, Bestätigung), Formulare in Dialogen und der KI-Chat. Der Test
+  `test_jedes_formular_des_buergerportals_ist_ein_werkzeug` prüft das für alle Vorlagen.
 
 Chrome meldet die Werkzeuge während des Origin-Trials nur mit einem Token für die Domain an:
 `WEBMCP_ORIGIN_TRIAL_TOKEN` setzt ihn als `<meta http-equiv="origin-trial">` in jede Insight-Seite.
