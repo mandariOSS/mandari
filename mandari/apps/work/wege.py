@@ -72,6 +72,16 @@ def ziel_erlaubt(request: Any, adresse: Any) -> bool:
     return speicher[teile.path]
 
 
+def pfad_erlaubt(pfad: str, membership: Any, organization: Any) -> bool:
+    """
+    Wie :func:`ziel_erlaubt`, aber für einen fertigen Pfad und ohne Anfrage: Der neue Rahmen
+    (:func:`apps.work.rahmen.navigation`) zeigt Bereiche, Unterpunkte und Reiter nur, wenn die Person sie öffnen darf.
+    """
+    if not pfad or membership is None or organization is None:
+        return True
+    return _erlaubt(pfad, membership, organization)
+
+
 def _erlaubt(pfad: str, membership: Any, organization: Any) -> bool:
     klasse, kwargs = _view_klasse(pfad)
     if klasse is None or not issubclass(klasse, PermissionRequiredMixin):

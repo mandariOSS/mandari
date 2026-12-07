@@ -359,16 +359,23 @@ def navigation(organization: Any, membership: Any, url_name: str) -> dict[str, A
     """
     Alles, was der neue Rahmen zum Zeichnen braucht: Bereiche der Seitenleiste und der Leiste unten, Reiter,
     Brotkrumen, Raumzeichen. Rechte wie im bisherigen Rahmen: Gäste sehen nur ihre Freigaben, Einstellungen nur
-    mit ``organization.view``.
+    mit ``organization.view``. Bereiche, Unterpunkte und Reiter, deren Seite die Person nicht öffnen darf, fehlen
+    (Issue #951, :func:`apps.work.wege.pfad_erlaubt`).
     """
+    from apps.work.wege import pfad_erlaubt
+
     slug = organization.slug
     ist_gast = bool(getattr(membership, "is_guest", False))
     bereich, reiter_key, seite = einordnen(url_name)
 
+    def erlaubt(eintraege: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        # Ohne Recht kein Eintrag (Issue #951): Was die Ziel-View abweisen würde, fehlt; „Start“ bleibt immer
+        return [e for e in eintraege if e["key"] == "start" or pfad_erlaubt(e["url"], membership, organization)]
+
     hauptbereiche = GAST_BEREICHE if ist_gast else BEREICHE
-    bereiche = [_eintrag(z, slug, z.key == bereich, url_name) for z in hauptbereiche]
+    bereiche = erlaubt([_eintrag(z, slug, z.key == bereich, url_name) for z in hauptbereiche])
     for eintrag in bereiche:
-        unterpunkte = [] if ist_gast else _unterpunkte(eintrag["key"], slug, url_name)
+        unterpunkte = [] if ist_gast else erlaubt(_unterpunkte(eintrag["key"], slug, url_name))
         eintrag["unterpunkte"] = unterpunkte
         # Die Zahl selbst kommt mit dem Abruf der Glocke; beim Seitenaufruf kostet sie keine Abfrage
         eintrag["zaehler"] = eintrag["key"] if not ist_gast and eintrag["key"] in ZAEHLER else ""
@@ -396,7 +403,7 @@ def navigation(organization: Any, membership: Any, url_name: str) -> dict[str, A
     # Reiter nur auf den Listen selbst; Detailseiten tragen den Weg in den Brotkrumen
     reiter_ziele = () if ist_gast else REITER.get(bereich or "", ())
     reiter_aktuell = next((z for z in reiter_ziele if _ist_seite(z, url_name)), None)
-    reiter = [_eintrag(z, slug, z is reiter_aktuell, url_name) for z in reiter_ziele] if reiter_aktuell else []
+    reiter = erlaubt([_eintrag(z, slug, z is reiter_aktuell, url_name) for z in reiter_ziele]) if reiter_aktuell else []
 
     neu: list[dict[str, Any]] = []
     if not ist_gast and membership is not None:

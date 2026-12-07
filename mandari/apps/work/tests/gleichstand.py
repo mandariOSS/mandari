@@ -256,7 +256,9 @@ def fehlt(alt: Funktionen, neu: Funktionen, ausnahmen: set[str] | frozenset[str]
     return luecken
 
 
-_WORK_PFAD = re.compile(r"(/work/[^\s?,]*)")
+#: Nur relative Work-Adressen (am Anfang, nach Leerzeichen oder Doppelpunkt der Kennung), nie der Pfad einer fremden
+#: Adresse wie ``https://…/work/…``
+_WORK_PFAD = re.compile(r"(?:^|[\s:])(/work/[^\s?#,:]*)")
 
 
 def ohne_recht(eintraege: Iterable[str], membership: Any) -> set[str]:

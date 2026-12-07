@@ -131,3 +131,36 @@ def test_seite_ohne_recht_kein_knopf_mit_recht_knopf(org: Any, make_member: Any,
     # Das bisherige Erscheinungsbild bleibt, wie es war: Dort steht der Knopf für alle
     bisher = client_for(lesen.user).get(_url("tasks", org), {"ansicht": "bisher"}).content.decode()
     assert 'data-gestaltung="neu"' not in bisher and ziel in bisher
+
+
+def test_knopf_mit_bestaetigtem_post(org: Any, make_member: Any) -> None:
+    """``c-ui.button`` prüft auch ``data-post`` (bestätigter POST, etwa „Wiederherstellen“ im Papierkorb)."""
+    from django.template.loader import render_to_string
+
+    lesen = make_member(org, ["motions.view"], email="lesen@example.org")
+    bearbeiten = make_member(org, ["motions.view", "motions.edit"], email="bearbeiten@example.org")
+    ziel = _url("document_restore", org, motion_id="00000000-0000-0000-0000-000000000000")
+
+    def knopf(membership: Any) -> str:
+        anfrage = RequestFactory().get("/")
+        anfrage.membership, anfrage.organization = membership, org  # type: ignore[attr-defined]
+        kontext = {"request": anfrage, "work_gestaltung": "neu", "data_post": ziel, "slot": "Wiederherstellen"}
+        return render_to_string("cotton/ui/button.html", kontext)
+
+    assert "Wiederherstellen" not in knopf(lesen)
+    assert "Wiederherstellen" in knopf(bearbeiten)
+
+
+def test_navigation_nur_bereiche_mit_recht(org: Any, make_member: Any) -> None:
+    """Seitenleiste, Leiste unten und „Mehr“ zeigen nur Bereiche, deren Seite die Person öffnen darf."""
+    from apps.work.rahmen import navigation
+
+    aufgaben = make_member(org, ["dashboard.view", "tasks.view"], email="aufgaben@example.org")
+    dokumente = make_member(org, ["dashboard.view", "tasks.view", "motions.view"], email="dok@example.org")
+    ohne = navigation(org, aufgaben, "tasks")
+    mit = navigation(org, dokumente, "tasks")
+    schluessel = {b["key"] for b in ohne["bereiche"]}
+    assert {"start", "aufgaben"} <= schluessel and "dokumente" not in schluessel
+    assert "dokumente" not in {b["key"] for b in ohne["mehr"] + ohne["leiste_unten"]}
+    assert "dokumente" in {b["key"] for b in mit["bereiche"]}
+    assert ohne["start_url"] == mit["start_url"]

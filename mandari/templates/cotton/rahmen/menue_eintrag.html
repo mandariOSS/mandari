@@ -6,10 +6,10 @@ als letzter Eintrag. Weitere Attribute (@click, target, rel, data-testid) gehen 
   <c-rahmen.menue-eintrag href="{{ editor_url }}" icon="file-pen-line">Öffnen</c-rahmen.menue-eintrag>
   <c-rahmen.menue-eintrag icon="user-plus" @click="dann('teilenDokument', '{{ motion.id }}')">Teilen …</c-rahmen.menue-eintrag>
   <c-rahmen.menue-eintrag icon="trash-2" gefahr @click="dann('inDenPapierkorb', ['{{ motion.id }}'])">In den Papierkorb</c-rahmen.menue-eintrag>
-Ohne Recht kein Eintrag (Issue #951, wie c-ui.button): Ziel aus href, hx-get oder hx-post; ``immer``.
+Ohne Recht kein Eintrag (Issue #951, wie c-ui.button): Ziel aus href, hx-get, hx-post oder data-post; ``immer``.
 {% endcomment %}
 <c-vars href="" icon="" gefahr="" immer="" />
-{% load work_wege %}{% weg_frei href hx_get hx_post immer=immer as frei %}{% if frei %}{% if href %}<a href="{{ href }}"{% else %}<button type="button"{% endif %} role="menuitem" {{ attrs }}
+{% load work_wege %}{% weg_frei href hx_get hx_post data_post immer=immer as frei %}{% if frei %}{% if href %}<a href="{{ href }}"{% else %}<button type="button"{% endif %} role="menuitem" {{ attrs }}
     class="flex w-full items-center gap-2 px-3 text-left hover:bg-band-grau focus:bg-band-grau focus:outline-hidden {% if gefahr %}mt-1 border-t border-gray-200 dark:border-gray-700 pt-2 pb-1.5 text-red-700 dark:text-red-400{% else %}py-1.5 text-gray-800 dark:text-gray-200{% endif %}">
     {% if icon %}<i data-lucide="{{ icon }}" class="w-4 h-4 shrink-0 {% if not gefahr %}text-gray-500 dark:text-gray-400{% endif %}" aria-hidden="true"></i>{% endif %}{{ slot }}
 {% if href %}</a>{% else %}</button>{% endif %}{% endif %}
