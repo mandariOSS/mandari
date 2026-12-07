@@ -102,9 +102,26 @@ def test_geaenderter_migrationstest_steht_in_der_auswahl(repo: Path) -> None:
 
 
 def test_ab_drei_geaenderten_migrationstests_zwei_teile(repo: Path) -> None:
-    tests = {f"mandari/apps/a/tests/test_m{i}.py": "call_command('migrate', 'a')\n" for i in range(3)}
+    tests = {
+        "mandari/apps/a/tests/test_m0.py": "def test_m():\n    call_command('migrate', 'a')\n",
+        "mandari/apps/a/tests/test_m1.py": "class TestM:\n    def test_m(self, e):\n        e.migrate([])\n",
+        "mandari/apps/a/tests/test_m2.py": "import pytest\n\npytestmark = pytest.mark.migrationen\n",
+    }
     _schreiben(repo, tests)
-    assert _auswahl(repo)["teile"] == 2
+    daten = _auswahl(repo)
+    assert daten["teile"] == 2 and daten["geaenderte_migrationstests"] == sorted(tests)
+
+
+def test_migrate_nur_in_zeichenketten_oder_hilfsfunktionen_zaehlt_nicht(repo: Path) -> None:
+    """Wie testlauf.py: Nur eine Testfunktion mit eigenem migrate-Aufruf oder das Kennzeichen macht den Migrationstest."""
+    tests = {
+        "mandari/apps/a/tests/test_w0.py": 'QUELLE = "executor.migrate([])"\n\ndef test_w():\n    assert QUELLE\n',
+        "mandari/apps/a/tests/test_w1.py": "def hilfe(e):\n    e.migrate([])\n\ndef test_w():\n    pass\n",
+        "mandari/apps/a/tests/test_w2.py": "def test_w():\n    assert 'pytest.mark.migrationen'\n",
+    }
+    _schreiben(repo, tests)
+    daten = _auswahl(repo)
+    assert daten["geaenderte_migrationstests"] == [] and daten["teile"] == 1
 
 
 @pytest.mark.parametrize("aenderung", ["aendern", "loeschen", "umbenennen"])

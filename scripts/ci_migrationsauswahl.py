@@ -28,6 +28,7 @@ endet das Skript mit einem Fehler: Ohne den Stand des Releases ließe sich kein 
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import re
 import subprocess
@@ -51,7 +52,7 @@ VIELE_GEAENDERTE_TESTDATEIEN = 3
 MIGRATIONSDATEI = re.compile(r"mandari/(?:[^/]+/)*migrations/(?!__init__\.py$)[^/]+\.py")
 #: python_files aus mandari/pyproject.toml
 TESTDATEI = re.compile(r"mandari/(?:[^/]+/)*(?:test_[^/]*|[^/]*_test)\.py")
-#: Wie im Schritt "Geänderte Migrationstests erkennen" und in testlauf.py: ….migrate( oder call_command("migrate", …)
+#: Vorprüfung und Rückfall bei Syntaxfehlern: ….migrate( oder call_command("migrate", …)
 MIGRATE_AUFRUF = re.compile(r"\.migrate\(|call_command\(\s*.migrate")
 
 
@@ -92,11 +93,56 @@ def geaenderte_dateien(repo: Path, basis: str, kopf: str = "HEAD") -> list[str]:
     )
 
 
+def _ist_migrate_aufruf(knoten: ast.AST) -> bool:
+    """Wie ``_ist_migrate_aufruf`` in testlauf.py: ``….migrate(...)`` oder ``call_command("migrate", ...)``."""
+    if not isinstance(knoten, ast.Call):
+        return False
+    ziel = knoten.func
+    if isinstance(ziel, ast.Attribute) and ziel.attr == "migrate":
+        return True
+    name = ziel.id if isinstance(ziel, ast.Name) else ziel.attr if isinstance(ziel, ast.Attribute) else ""
+    erstes = knoten.args[0] if knoten.args else None
+    return name == "call_command" and isinstance(erstes, ast.Constant) and erstes.value == "migrate"
+
+
+def _ist_kennzeichen_migrationen(knoten: ast.AST) -> bool:
+    """``pytest.mark.migrationen`` bzw. ``mark.migrationen`` im Code, nicht in einer Zeichenkette."""
+    if not isinstance(knoten, ast.Attribute) or knoten.attr != "migrationen":
+        return False
+    wert = knoten.value
+    return (isinstance(wert, ast.Attribute) and wert.attr == "mark") or (
+        isinstance(wert, ast.Name) and wert.id == "mark"
+    )
+
+
 def ist_migrationstest_datei(repo: Path, datei: str) -> bool:
+    """
+    Enthält die Testdatei einen Test, den testlauf.py als Migrationstest kennzeichnet?
+
+    Wie dort: Eine Testfunktion ruft selbst ``….migrate(...)`` oder ``call_command("migrate", ...)`` auf, oder die
+    Datei setzt ``pytest.mark.migrationen``. Zeichenketten zählen nicht, sonst zählten die Tests der CI-Werkzeuge mit
+    (Issue #1113). Lässt sich die Datei nicht zerlegen, entscheidet die Textsuche: lieber ein Teil zu viel.
+    """
     pfad = repo / datei
     if not TESTDATEI.fullmatch(datei) or not pfad.is_file():
         return False
-    return bool(MIGRATE_AUFRUF.search(pfad.read_text(encoding="utf-8", errors="replace")))
+    text = pfad.read_text(encoding="utf-8", errors="replace")
+    if "migrat" not in text:
+        return False
+    try:
+        baum = ast.parse(text)
+    except SyntaxError:
+        return bool(MIGRATE_AUFRUF.search(text))
+    for knoten in ast.walk(baum):
+        if _ist_kennzeichen_migrationen(knoten):
+            return True
+        if (
+            isinstance(knoten, ast.FunctionDef | ast.AsyncFunctionDef)
+            and knoten.name.startswith("test")
+            and any(_ist_migrate_aufruf(teil) for teil in ast.walk(knoten))
+        ):
+            return True
+    return False
 
 
 def auswahl(
