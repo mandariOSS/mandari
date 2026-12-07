@@ -9,8 +9,7 @@ Linien ohne farbige Symbolkreise. Kontext: ProfileActivityView; die bisherige Se
 {% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
-<c-rahmen.kopfband titel="Mein Profil" dicht data-testid="profil-kopf"
-    text="Was Sie in {{ organization.name }} beigetragen haben: Aufgaben, Anträge, Sitzungen und Kommentare." />
+<c-rahmen.kopfband titel="Mein Profil" dicht data-testid="profil-kopf" />
 {% include "work/profile/neu/_reiter.html" with reiter="daten" seite="aktivitaet" %}
 {% endblock %}
 

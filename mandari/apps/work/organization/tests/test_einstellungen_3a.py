@@ -99,7 +99,7 @@ def test_gleichstand_allgemein_nur_lesend(org: Any, leser: Any, client_for: Any)
     assert fehlend(alt, neu, ausnahmen) == []
     html = _html(client.get(pfad))
     assert 'name="action"' not in html
-    assert "Ändern darf, wer die Organisation bearbeiten darf" in html
+    assert "Nur zum Lesen." in html
 
 
 #: Antwortcodes je Rolle (einstellungen_hilfen.ROLLEN): unverändert gegenüber der bisherigen Vorlage

@@ -31,6 +31,20 @@
 # Version und dass keine Version fehlt.
 
 [[eintrag]]
+datum = 2026-12-07
+version = ""
+bereich = "ueberall"
+titel = "Work zeigt nur noch Knöpfe, die Sie auch nutzen dürfen."
+text = """Im neuen Erscheinungsbild fehlen Knöpfe und Links zu Seiten, die Ihre Rolle nicht öffnen darf. Bisher standen sie gesperrt da oder führten auf eine Fehlerseite. Die Sätze unter den Seitentiteln sind kürzer, und Rollen stehen ohne Farbpunkt als Text."""
+
+[[eintrag]]
+datum = 2026-12-07
+version = ""
+bereich = "aufgaben"
+titel = "Das Fenster einer Aufgabe ist übersichtlicher geordnet."
+text = """Öffnen Sie auf dem Aufgabenbrett eine Aufgabe, stehen Angaben, Labels, Checkliste, Anhänge und Aktivität in Abschnitten untereinander statt in Kästen. Labels erscheinen wie auf den Karten als farbiger Punkt mit Namen."""
+
+[[eintrag]]
 datum = 2026-12-06
 version = ""
 bereich = "recherche"

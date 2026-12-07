@@ -13,11 +13,11 @@ organization.edit nur lesend. Kommune, Partei und weitere Parteien sind immer nu
 {% block work_header %}
 {% if request.GET.bereich == "sicherheit" %}
 <c-rahmen.kopfband titel="Anmeldesicherheit" dicht
-    text="Wie sich die Mitglieder von {{ organization.name }} anmelden. Wer Mitglieder, Rollen, Einstellungen oder API-Zugänge verwaltet, nutzt immer einen zweiten Faktor." />
+    text="Wer Mitglieder, Rollen, Einstellungen oder API-Zugänge verwaltet, nutzt immer einen zweiten Faktor." />
 {% include "work/organization/neu/_reiter.html" with seite="sicherheit" %}
 {% else %}
 <c-rahmen.kopfband titel="Einstellungen" dicht
-    text="Name, Erscheinungsbild und Kontaktdaten von {{ organization.name }}{% if not can_edit %}. Ändern darf, wer die Organisation bearbeiten darf{% endif %}." />
+    text="{% if not can_edit %}Nur zum Lesen.{% endif %}" />
 {% include "work/organization/neu/_reiter.html" with seite="organisation" %}
 {% endif %}
 {% endblock %}

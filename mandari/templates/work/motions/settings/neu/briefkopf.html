@@ -12,8 +12,7 @@ Felder und Ziel wie bisher (work/motions/settings/letterhead_form.html). Kontext
 {% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
-<c-rahmen.kopfband titel="{% if is_new %}Neuer Briefkopf{% else %}{{ letterhead.name }}{% endif %}" dicht
-    text="{% if is_new %}Einen Briefkopf aus dem Erscheinungsbild erzeugen oder ein PDF als Hintergrund hinterlegen.{% else %}Briefkopf bearbeiten.{% endif %}">
+<c-rahmen.kopfband titel="{% if is_new %}Neuer Briefkopf{% else %}{{ letterhead.name }}{% endif %}" dicht>
     <c-slot name="oben"><c-insight.zurueck href="{% url 'work:document_letterhead_list' org_slug=organization.slug %}">Briefköpfe</c-insight.zurueck></c-slot>
 </c-rahmen.kopfband>
 {% include "work/organization/neu/_reiter.html" with seite="briefkoepfe" aktuell="true" %}

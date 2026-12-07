@@ -12,8 +12,7 @@ work/support/list.html.
 {% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
-<c-rahmen.kopfband titel="Hilfe und Support" dicht data-testid="hilfe-kopf"
-    text="Anleitungen und Antworten auf häufige Fragen stehen in der Dokumentation. Für Fehler, Wünsche und alles andere schreiben Sie uns ein Ticket.">
+<c-rahmen.kopfband titel="Hilfe und Support" dicht data-testid="hilfe-kopf">
     <c-slot name="aktionen">
         <c-ui.button href="{% hilfe_url 'start' %}" variant="secondary" size="sm" icon="book-open" target="_blank" rel="noopener noreferrer">Dokumentation<span class="sr-only"> (öffnet in neuem Fenster)</span></c-ui.button>
         <c-ui.button href="{% url 'work:support_create' org_slug=organization.slug %}" icon="plus">Neues Ticket</c-ui.button>

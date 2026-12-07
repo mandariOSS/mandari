@@ -12,7 +12,7 @@ alles andere 32–36 px (Maße der Arbeitsflächen).
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Anfrage beantworten" dicht data-testid="anfrage-kopf"
-    text="Aus einer Bürger- oder Presseanfrage entsteht ein Antwortentwurf, der seine Fundstellen aus den Ratsdaten als Fußnoten nennt. Sie prüfen und versenden selbst.">
+    text="Antwortentwurf mit Fundstellen aus den Ratsdaten. Sie prüfen und versenden selbst.">
     <c-slot name="aktionen"><c-ui.button href="{% url 'work:ris_anfrage_auswertung' org_slug=organization.slug %}" variant="secondary" size="sm" icon="list-ordered">Auswertung</c-ui.button></c-slot>
 </c-rahmen.kopfband>
 {% endblock %}

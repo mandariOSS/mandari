@@ -1,0 +1,125 @@
+{% comment %}
+Bearbeitbares Aufgaben-Panel im neuen Erscheinungsbild (Issue #951): Kopf mit Titel, Speichern und Schließen;
+darunter Beschreibung und Angaben (Status, Priorität, Zuständige, Fälligkeit, Sichtbarkeit) als Begriff und Feld, dann
+die Abschnitte Labels, Checkliste, Anhänge und Aktivität ohne Kästen. Automatisches Speichern wie bisher
+(task-update-form, Auslöser je Feld, Hüllen mit data-autosave-feld; frontend/js/htmx-setup.ts), Kommentar und Fuß
+außerhalb des Formulars. Alpine: autosaveAnzeige, kanbanBoard (closePanel, copyTaskLink, deleteTask).
+Kontext: task, form, organization, membership, shared_members, activities, autosave_abgelehnt.
+{% endcomment %}
+<div x-data="autosaveAnzeige"
+     {% if autosave_abgelehnt %}data-autosave-abgelehnt="task-update-form"{% endif %}
+     @task-autosaved.window="markSaved($event.detail)"
+     @task-autosaving.window="markSaving()"
+     @task-autosave-failed.window="markFailed($event.detail)"
+     class="flex-1 flex flex-col overflow-hidden" data-testid="aufgabe-panel">
+
+    {# Auslöser je Feld: „from:find“ hört nur auf das erste passende Element; mehrere Felder einer Art brauchen je einen Eintrag bzw. eine Hülle mit data-autosave-feld #}
+    <form id="task-update-form"
+          hx-post="{% url 'work:task_panel_action' org_slug=organization.slug task_id=task.id %}"
+          hx-trigger="change from:find select[name=status],
+                      change from:find select[name=priority],
+                      change from:find select[name=assigned_to],
+                      change from:find [data-autosave-feld=sichtbarkeit],
+                      change from:find [data-autosave-feld=weitere-zustaendige],
+                      focusout from:find input[name=title] changed delay:300ms,
+                      focusout from:find input[type=date] changed delay:300ms,
+                      focusout from:find textarea changed delay:300ms,
+                      autosave-erneut"
+          hx-swap="none"
+          hx-indicator=".autosave-indicator"
+          data-autosave="task"
+          class="flex-1 flex flex-col overflow-hidden">
+        <input type="hidden" name="action" value="update">
+
+        <div class="px-5 pt-4 pb-3 border-b border-gray-200 dark:border-gray-800">
+            <div class="flex items-start gap-2">
+                {# Aufgabe aus einem nichtöffentlichen TOP: Titel weichgezeichnet und erst nach dem Einblenden bedienbar (Issue #1201) #}
+                <div class="flex-1 min-w-0{% if task.noe_top %} fs-noe{% endif %}"{% if task.noe_top %}{% if not noe_sichtbar %} inert{% endif %} x-bind:inert="!$store.noe.sichtbar"{% endif %}>
+                    <label for="{{ form.title.id_for_label }}" class="sr-only">Aufgabentitel</label>
+                    {{ form.title }}
+                </div>
+                {% if task.noe_top %}<span class="sr-only fs-noe-ersatz">Nichtöffentlicher TOP, ausgeblendet</span>{% endif %}
+                <div class="flex items-center shrink-0">
+                    <span x-cloak x-show="saving" class="autosave-indicator inline-flex items-center justify-center w-8 h-8 text-gray-500 dark:text-gray-400"><i data-lucide="loader-2" class="w-4 h-4 animate-spin" aria-hidden="true"></i><span class="sr-only">Speichert …</span></span>
+                    <span x-cloak x-show="saved && !saving" class="inline-flex items-center justify-center w-8 h-8 text-green-700 dark:text-green-400"><i data-lucide="check" class="w-4 h-4" aria-hidden="true"></i><span class="sr-only">Gespeichert</span></span>
+                    <c-ui.symbolknopf icon="save" titel="Speichern" hx-post="{% url 'work:task_panel_action' org_slug=organization.slug task_id=task.id %}" hx-include="#task-update-form" hx-vals='{"action": "save"}' hx-target="#task-panel-container" hx-swap="innerHTML" />
+                    <c-ui.symbolknopf icon="x" titel="Schließen" @click="closePanel()" />
+                </div>
+            </div>
+            {% include "work/partials/_autosave_hinweis.html" %}
+            {% if form.errors %}
+            <ul class="mt-2 space-y-0.5 text-sm text-red-700 dark:text-red-400" role="alert">
+                {% for field, errors in form.errors.items %}{% for error in errors %}<li>{{ error }}</li>{% endfor %}{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <div id="task-panel-body" class="flex-1 overflow-y-auto">
+            {% if task.noe_top %}{% include "work/faction/sitzung/_noe_abdeckung.html" with klein=True was="Beschreibung, Angaben, Checkliste, Anhänge und Aktivität" %}<div class="fs-noe-inhalt">{% endif %}
+            <div class="px-5 py-4 space-y-6">
+                <c-form.textarea :field="form.description" label="Beschreibung" rows="3" maxlength="2000" placeholder="Was gehört zur Aufgabe?" dicht />
+
+                <c-ui.angaben class="items-center" data-testid="aufgabe-angaben">
+                    <dt><label for="{{ form.status.id_for_label }}">Status</label></dt>
+                    <dd><c-form.select :field="form.status" class="max-w-60" dicht /></dd>
+                    <dt><label for="{{ form.priority.id_for_label }}">Priorität</label></dt>
+                    <dd><c-form.select :field="form.priority" class="max-w-60" dicht /></dd>
+                    <dt><label for="{{ form.assigned_to.id_for_label }}">Zugewiesen an</label></dt>
+                    <dd><c-form.select :field="form.assigned_to" class="max-w-60" dicht /></dd>
+                    {# Weitere Zuständige (Issue #1462). Die Marke sagt dem Server, dass die Auswahl gilt, auch eine leere; der Stand nennt die Auswahl, die das Panel zuletzt kannte (forms.WEITERE_STAND) #}
+                    <dt class="self-start">Weitere Zuständige</dt>
+                    <dd data-testid="aufgabe-weitere-zustaendige">
+                        <input type="hidden" name="weitere_zustaendige_gesendet" value="1">
+                        <input type="hidden" id="weitere-zustaendige-stand" name="weitere_zustaendige_stand" value="{{ form.weitere_stand_wert }}">
+                        <ul class="max-h-32 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1" data-autosave-feld="weitere-zustaendige" aria-label="Weitere Zuständige">
+                            {% for wahl in form.weitere_zustaendige %}
+                            <li class="min-w-0"><c-form.checkbox name="weitere_zustaendige" id="{{ wahl.id_for_label }}" value="{{ wahl.data.value }}" label="{{ wahl.choice_label }}" checked="{% if wahl.data.selected %}1{% endif %}" dicht /></li>
+                            {% empty %}
+                            <li class="text-gray-600 dark:text-gray-400">Keine weiteren Mitglieder</li>
+                            {% endfor %}
+                        </ul>
+                    </dd>
+                    <dt><label for="{{ form.due_date.id_for_label }}">Fällig am</label></dt>
+                    <dd class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <c-form.field name="due_date" id="{{ form.due_date.id_for_label }}" type="date" value="{{ form.due_date.value|date:'Y-m-d'|default:form.due_date.value|default:'' }}" class="w-44" dicht />
+                        {% if task.is_overdue %}<span class="font-medium text-red-700 dark:text-red-400">überfällig</span>{% endif %}
+                    </dd>
+                    <dt class="self-start">Sichtbarkeit</dt>
+                    <dd>
+                        <div class="flex flex-wrap gap-x-5 gap-y-1" data-autosave-feld="sichtbarkeit" role="radiogroup" aria-label="Sichtbarkeit">
+                            {% for radio in form.visibility %}<c-form.radio name="visibility" id="{{ radio.id_for_label }}" value="{{ radio.data.value }}" label="{{ radio.choice_label }}" checked="{% if radio.data.selected %}1{% endif %}" required="{% if form.visibility.field.required %}1{% endif %}" />{% endfor %}
+                        </div>
+                    </dd>
+                    {% if task.visibility == 'shared' %}
+                    <dt>Geteilt mit</dt>
+                    <dd>{% for share in shared_members %}{{ share.membership.user.get_display_name }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-gray-600 dark:text-gray-400">noch niemand</span>{% endfor %}</dd>
+                    {% endif %}
+                    {% include "work/tasks/neu/_panel_herkunft.html" %}
+                </c-ui.angaben>
+
+                <div id="panel-labels">{% include "work/tasks/neu/_panel_labels.html" %}</div>
+                <div id="panel-checklist">{% include "work/tasks/neu/_panel_checkliste.html" %}</div>
+                <div id="panel-attachments">{% include "work/tasks/neu/_panel_anhaenge.html" %}</div>
+                <c-rahmen.abschnitt titel="Aktivität" titel_id="panel-aktivitaet-titel" zusatz="{% if activities %}{{ activities|length }}{% endif %}">
+                    <div id="panel-activity" class="mt-2">{% include "work/tasks/neu/_panel_aktivitaet.html" %}</div>
+                </c-rahmen.abschnitt>
+            </div>
+            {% if task.noe_top %}</div>{% endif %}
+        </div>
+    </form>
+
+    {# Kommentar außerhalb des Formulars mit automatischem Speichern #}
+    <div class="px-5 py-3 border-t border-gray-200 dark:border-gray-800">
+        {% include "work/tasks/neu/_panel_kommentar.html" with blur_after=True %}
+    </div>
+
+    <div class="flex items-center justify-between gap-3 px-5 py-2 border-t border-gray-200 dark:border-gray-800">
+        <c-ui.button variant="secondary" size="sm" icon="{% if task.is_completed %}rotate-ccw{% else %}check{% endif %}"
+            hx-post="{% url 'work:task_panel_action' org_slug=organization.slug task_id=task.id %}" hx-vals='{"action": "toggle_complete"}'
+            hx-target="#task-panel-container" hx-swap="innerHTML">{% if task.is_completed %}Wieder öffnen{% else %}Als erledigt markieren{% endif %}</c-ui.button>
+        <div class="flex items-center">
+            <c-ui.symbolknopf icon="link" titel="Link kopieren" @click="copyTaskLink('{% url 'work:tasks' org_slug=organization.slug %}?open={{ task.id }}')" />
+            <c-ui.symbolknopf icon="trash-2" titel="Aufgabe löschen" ton="gefahr" @click="deleteTask('{% url 'work:task_panel_action' org_slug=organization.slug task_id=task.id %}')" />
+        </div>
+    </div>
+</div>

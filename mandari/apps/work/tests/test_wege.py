@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Knöpfe ohne Recht ausblenden (Issue #951, Entscheidung 07.12.2026): ``apps.work.wege`` und ``{% weg_frei %}``.
+
+Im neuen Erscheinungsbild fehlen Knöpfe und Links der Bausteine, deren Ziel-View die Person abweist; mit Recht sind
+sie da. Das bisherige Erscheinungsbild bleibt unverändert, die Views prüfen die Rechte weiter selbst.
+"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from django.template import Context, Template
+from django.test import RequestFactory
+from django.urls import reverse
+
+from apps.common.tests.factories import MembershipFactory, OrganizationFactory, UserFactory
+from apps.work.wege import ziel_erlaubt
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def org(org: Any) -> Any:
+    org.work_new_design = True
+    org.save(update_fields=["work_new_design"])
+    return org
+
+
+def _url(name: str, org: Any, **kwargs: Any) -> str:
+    return reverse(f"work:{name}", kwargs={"org_slug": org.slug, **kwargs})
+
+
+def _anfrage(membership: Any, org: Any) -> SimpleNamespace:
+    return SimpleNamespace(membership=membership, organization=org)
+
+
+def test_ziel_mit_und_ohne_recht(org: Any, make_member: Any) -> None:
+    lesen = make_member(org, ["tasks.view"], email="lesen@example.org")
+    anlegen = make_member(org, ["tasks.view", "tasks.create"], email="anlegen@example.org")
+    neu = _url("task_create", org)
+    assert ziel_erlaubt(_anfrage(lesen, org), neu) is False
+    assert ziel_erlaubt(_anfrage(anlegen, org), neu) is True
+    # Parameter und Anker ändern nichts am Ziel
+    assert ziel_erlaubt(_anfrage(lesen, org), f"{neu}?status=todo#oben") is False
+    assert ziel_erlaubt(_anfrage(lesen, org), _url("tasks", org)) is True
+
+
+def test_eines_von_mehreren_rechten_genuegt(org: Any, make_member: Any) -> None:
+    from apps.work.e2e import dienste
+
+    recht = sorted(dienste.RECHTE_GRUPPE)[0]
+    mit = make_member(org, [recht], email="mit@example.org")
+    ohne = make_member(org, ["dashboard.view"], email="ohne@example.org")
+    ziel = _url("e2e_status", org)
+    assert ziel_erlaubt(_anfrage(mit, org), ziel) is True
+    assert ziel_erlaubt(_anfrage(ohne, org), ziel) is False
+
+
+def test_gaeste_nur_freigegebene_views(org: Any) -> None:
+    gast: Any = MembershipFactory(  # type: ignore[no-untyped-call]
+        user=UserFactory(email="gast@example.org"),  # type: ignore[no-untyped-call]
+        organization=org,
+        is_guest=True,
+    )
+    assert ziel_erlaubt(_anfrage(gast, org), _url("tasks", org)) is False
+    freigegeben = _url("document_comment", org, motion_id="00000000-0000-0000-0000-000000000000")
+    assert ziel_erlaubt(_anfrage(gast, org), freigegeben) is True
+
+
+@pytest.mark.parametrize(
+    "adresse",
+    ["", None, "#abschnitt", "https://example.org/work/x/tasks/new/", "mailto:info@example.org", "/hilfe/", "relativ/"],
+)
+def test_fremde_und_leere_ziele_bleiben(org: Any, make_member: Any, adresse: Any) -> None:
+    lesen = make_member(org, ["tasks.view"], email="lesen@example.org")
+    assert ziel_erlaubt(_anfrage(lesen, org), adresse) is True
+
+
+def test_andere_organisation_und_ohne_mitgliedschaft(org: Any, make_member: Any) -> None:
+    lesen = make_member(org, ["tasks.view"], email="lesen@example.org")
+    andere = OrganizationFactory(name="Andere Fraktion", slug="andere-fraktion")  # type: ignore[no-untyped-call]
+    # Dort entscheidet die View (Zugriffsgrenze der Organisation), nicht die Rolle hier
+    assert ziel_erlaubt(_anfrage(lesen, org), _url("task_create", andere)) is True
+    assert ziel_erlaubt(SimpleNamespace(membership=None, organization=org), _url("task_create", org)) is True
+
+
+def _zeichne(text: str, membership: Any, org: Any, **kontext: Any) -> str:
+    anfrage = RequestFactory().get("/")
+    anfrage.membership, anfrage.organization = membership, org  # type: ignore[attr-defined]
+    return Template("{% load work_wege %}" + text).render(Context({"request": anfrage, **kontext}))
+
+
+def test_tag_nur_im_neuen_erscheinungsbild(org: Any, make_member: Any) -> None:
+    lesen = make_member(org, ["tasks.view"], email="lesen@example.org")
+    ziel = _url("task_create", org)
+    vorlage = "{% weg_frei ziel as frei %}{{ frei }}"
+    assert _zeichne(vorlage, lesen, org, ziel=ziel, work_gestaltung="neu") == "False"
+    assert _zeichne(vorlage, lesen, org, ziel=ziel, work_gestaltung="bisher") == "True"
+    assert _zeichne(vorlage, lesen, org, ziel=ziel) == "True"
+    assert (
+        _zeichne("{% weg_frei ziel immer=1 as frei %}{{ frei }}", lesen, org, ziel=ziel, work_gestaltung="neu")
+        == "True"
+    )
+    # Mehrere Ziele: alle müssen erlaubt sein
+    zwei = "{% weg_frei a b as frei %}{{ frei }}"
+    assert _zeichne(zwei, lesen, org, a=_url("tasks", org), b=ziel, work_gestaltung="neu") == "False"
+    assert _zeichne(zwei, lesen, org, a=_url("tasks", org), b="", work_gestaltung="neu") == "True"
+
+
+def test_fragment_des_neuen_boards(org: Any, make_member: Any) -> None:
+    lesen = make_member(org, ["tasks.view"], email="lesen@example.org")
+    anfrage = RequestFactory().get("/", HTTP_X_WORK_GESTALTUNG="neu", HTTP_HX_REQUEST="true")
+    anfrage.membership, anfrage.organization = lesen, org  # type: ignore[attr-defined]
+    text = Template("{% load work_wege %}{% weg_frei ziel as frei %}{{ frei }}").render(
+        Context({"request": anfrage, "ziel": _url("task_create", org)})
+    )
+    assert text == "False"
+
+
+def test_seite_ohne_recht_kein_knopf_mit_recht_knopf(org: Any, make_member: Any, client_for: Any) -> None:
+    lesen = make_member(org, ["tasks.view"], email="lesen@example.org")
+    anlegen = make_member(org, ["tasks.view", "tasks.create"], email="anlegen@example.org")
+    ziel = f'href="{_url("task_create", org)}"'
+    ohne = client_for(lesen.user).get(_url("tasks", org)).content.decode()
+    mit = client_for(anlegen.user).get(_url("tasks", org)).content.decode()
+    assert 'data-gestaltung="neu"' in ohne and ziel not in ohne
+    assert ziel in mit
+    # Das bisherige Erscheinungsbild bleibt, wie es war: Dort steht der Knopf für alle
+    bisher = client_for(lesen.user).get(_url("tasks", org), {"ansicht": "bisher"}).content.decode()
+    assert 'data-gestaltung="neu"' not in bisher and ziel in bisher

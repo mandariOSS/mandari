@@ -15,7 +15,7 @@ Kontext: TaskCreateView; die bisherige Seite bleibt work/tasks/create.html.
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Neue Aufgabe" dicht data-testid="aufgabe-neu-kopf"
-    text="{% if from_protocol_entry %}Aus einem Protokolleintrag der Sitzung „{{ from_protocol_entry.meeting.title }}“.{% elif related_motion %}Wird mit dem Dokument „{{ related_motion.title }}“ verknüpft.{% else %}Was ist zu tun, bis wann und von wem?{% endif %}" />
+    text="{% if from_protocol_entry %}Aus einem Protokolleintrag der Sitzung „{{ from_protocol_entry.meeting.title }}“.{% elif related_motion %}Wird mit dem Dokument „{{ related_motion.title }}“ verknüpft.{% endif %}" />
 {% endblock %}
 
 {% block work_content %}

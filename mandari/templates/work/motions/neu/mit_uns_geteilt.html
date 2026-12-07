@@ -6,7 +6,7 @@
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Freigaben anderer Organisationen" dicht
-    text="{% if reiter == 'ausgang' %}Was {{ organization.name }} mit anderen Organisationen teilt. Entzogene Freigaben wirken sofort.{% elif reiter == 'koalitionen' %}Gruppen von Organisationen, die gemeinsam Freigaben empfangen.{% else %}Dokumente und Ordner, die andere Organisationen mit {{ organization.name }} zum Lesen teilen.{% endif %}" />
+    text="{% if reiter == 'ausgang' %}Entzogene Freigaben wirken sofort.{% elif reiter == 'koalitionen' %}Gruppen von Organisationen, die gemeinsam Freigaben empfangen.{% endif %}" />
 {% if darf_verwalten %}
 <div class="max-w-insight mx-auto px-4 sm:px-8">
     <c-rahmen.reiter label="Freigaben anderer Organisationen">

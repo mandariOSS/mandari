@@ -10,7 +10,7 @@ Blatt „Mehr“. Kontext: NeuigkeitenView; die bisherige Seite ist work/neuigke
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Was ist neu?" dicht data-testid="neuigkeiten-kopf"
-    text="Die Neuerungen in mandari Work je Version, das Neueste zuerst.{% if mandari_version %} Sie arbeiten mit Version {{ mandari_version }}.{% endif %}" />
+    text="{% if mandari_version %}Sie arbeiten mit Version {{ mandari_version }}.{% endif %}" />
 {% endblock %}
 
 {% block work_content %}

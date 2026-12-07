@@ -6,7 +6,7 @@
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Mit anderen Organisationen teilen" dicht
-    text="{% if ziel_ordner %}Ordner{% else %}Dokument{% endif %} „{{ ziel_titel }}“. Die Freigabe gilt mit der gewählten Stufe, bis Sie sie entziehen.">
+    text="{% if ziel_ordner %}Ordner{% else %}Dokument{% endif %} „{{ ziel_titel }}“.">
     <c-slot name="aktionen">
         <c-ui.button href="{{ zurueck }}" variant="secondary" size="sm" icon="arrow-left">Zurück</c-ui.button>
     </c-slot>

@@ -109,7 +109,7 @@ def test_aufbau_und_texte_wie_im_muster(org: Any, vorsitz: Any, reihe: Any, clie
     assert -1 not in stellen
     assert stellen == sorted(stellen), list(zip(reihenfolge, stellen, strict=True))
     for text in (
-        "Work speichert Änderungen sofort.",
+        "Änderungen werden sofort gespeichert.",
         "Gespeichert",
         "Zu einem festen Zeitpunkt einladen, ohne Freigabe",
         "Pausen, gelöschte Termine und Ausfallregeln …",
@@ -355,7 +355,7 @@ def test_mitglied_sieht_die_einstellungen_nur_zur_information(
         'value="add_schedule"',
         'value="add_exception"',
         'value="add_standard_item"',
-        "Work speichert Änderungen sofort.",
+        "Änderungen werden sofort gespeichert.",
     ):
         assert kein not in seite, kein
     # Reiter „Interne Sitzungen“ für Mitglieder mit Einstellungszugang sichtbar

@@ -219,6 +219,11 @@ def test_aufgaben_board(page: Any, live_server: Any, vorsitz: Any, axe: Any, pro
     expect(blatt).to_be_visible()
     titel = blatt.get_by_role("textbox", name="Aufgabentitel")
     expect(titel).to_have_value("Rede vorbereiten")
+    # Innen im neuen Stil (Entscheidung 07.12.2026): Abschnitte mit Überschrift statt Kästen, Label als Punkt mit Text
+    for abschnitt in ("Labels", "Checkliste", "Anhänge", "Aktivität"):
+        expect(blatt.get_by_role("heading", name=abschnitt).first).to_be_visible()
+    expect(blatt.locator("#panel-labels li", has_text="Presse").locator("span.rounded-full")).to_have_count(1)
+    assert not axe().failing, axe().describe()
 
     # Speichern im Panel tauscht die Karte in der neuen Fassung (OOB über X-Work-Gestaltung)
     titel.fill("Rede für den Rat vorbereiten")

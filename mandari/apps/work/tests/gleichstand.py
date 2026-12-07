@@ -20,16 +20,22 @@ Verglichen wird nur der Inhalt (``<main>``, ohne den Rahmen). Gesammelt werden:
 - Kennungen (``id``), an denen Skripte und HTMX-Ziele hängen
 
 ``fehlt(alt, neu, ausnahmen)`` nennt alles, was die neue Vorlage nicht mehr hat. Ausnahmen stehen begründet bei der
-jeweiligen Seite im Test.
+jeweiligen Seite im Test. ``ohne_recht(einträge, mitgliedschaft)`` nennt die Einträge, deren Work-Ziel die Person sicher
+nicht erreicht: Das neue Erscheinungsbild blendet sie aus (Entscheidung 07.12.2026, ``apps.work.wege``), ``vergleiche``
+nimmt sie deshalb aus.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
+from types import SimpleNamespace
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
+
+from apps.work.wege import ziel_erlaubt
 
 #: Aufrufe in Alpine-Ausdrücken, die keine Funktion der Seite sind
 KEINE_AKTION = {
@@ -250,6 +256,26 @@ def fehlt(alt: Funktionen, neu: Funktionen, ausnahmen: set[str] | frozenset[str]
     return luecken
 
 
+_WORK_PFAD = re.compile(r"(/work/[^\s?,]*)")
+
+
+def ohne_recht(eintraege: Iterable[str], membership: Any) -> set[str]:
+    """
+    Einträge (``Link /work/…``, ``Aktion HX-POST /work/…``, ``Formular POST /work/…``, ebenso die Kennungen aus
+    ``apps/work/organization/tests/gleichstand.py``), deren Ziel-View die Person sicher abweist. Die neue Vorlage
+    zeigt sie nicht mehr (Knöpfe ohne Recht ausblenden, Issue #951); ``test_wege.py`` prüft das Ausblenden selbst.
+    """
+    if membership is None:
+        return set()
+    anfrage = SimpleNamespace(membership=membership, organization=membership.organization)
+    ergebnis = set()
+    for eintrag in eintraege:
+        treffer = _WORK_PFAD.search(eintrag)
+        if treffer and not ziel_erlaubt(anfrage, treffer.group(1)):
+            ergebnis.add(eintrag)
+    return ergebnis
+
+
 def vergleiche(client: Any, url: str, ausnahmen: set[str] | frozenset[str] = frozenset()) -> tuple[Funktionen, Any]:
     """
     Seite einmal mit ``?ansicht=bisher`` (bisherige Vorlage) und einmal neu rendern und vergleichen. Liefert die
@@ -263,6 +289,8 @@ def vergleiche(client: Any, url: str, ausnahmen: set[str] | frozenset[str] = fro
     assert 'data-gestaltung="neu"' not in bisher.content.decode(), f"{url}: ?ansicht=bisher zeigt nicht die bisherige"
     pfad = urlsplit(url).path
     alt, jetzt = funktionen(bisher.content.decode(), pfad), funktionen(neu.content.decode(), pfad)
-    luecken = fehlt(alt, jetzt, ausnahmen)
+    mitglied = getattr(neu.wsgi_request, "membership", None)
+    formulare = {f"Formular {ziel}" for ziel, _felder in alt.formulare}
+    luecken = fehlt(alt, jetzt, set(ausnahmen) | ohne_recht(alt.alles() | formulare, mitglied))
     assert not luecken, f"{url}: in der neuen Vorlage fehlt\n" + "\n".join(luecken)
     return jetzt, neu

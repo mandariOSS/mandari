@@ -15,7 +15,7 @@ View für beide Quellen gleich; aus dem RIS-Bestand (aus_bestand, Issue #538) gi
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Beschlüsse" dicht
-    text="{% if body %}Umsetzungsstand der öffentlichen Beschlüsse aus {{ body.get_display_name }}.{% else %}Umsetzungsstand der Beschlüsse Ihrer Kommune.{% endif %}">
+    text="{% if body %}Öffentliche Beschlüsse aus {{ body.get_display_name }}.{% endif %}">
     {% if beschluss_filter %}
     <p class="text-sm text-gray-800 dark:text-gray-200" data-testid="beschluss-stand">
         {{ tracking_stats.total }} Beschl{{ tracking_stats.total|pluralize:"uss,üsse" }}{% if has_filter %} für Ihre Auswahl{% endif %}:

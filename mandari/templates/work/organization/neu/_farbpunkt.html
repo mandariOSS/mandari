@@ -1,6 +1,7 @@
 {% comment %}
-Kennfarbe als Punkt (Issue #951): Rollen, Ratsfraktionen und die Primärfarbe tragen frei gewählte Farben. Ein SVG mit
+Kennfarbe als Punkt (Issue #951): Ratsfraktionen und die Farben der Organisation tragen frei gewählte Farben (Rollen
+stehen seit der Entscheidung vom 07.12.2026 ohne Punkt). Ein SVG mit
 fill statt Inline-Stil mit Hintergrundfarbe (CSP-tauglich); ohne Farbe grau.
-  {% include "work/organization/neu/_farbpunkt.html" with farbe=role.color %}
+  {% include "work/organization/neu/_farbpunkt.html" with farbe=party.color %}
 {% endcomment %}
 <svg class="w-2.5 h-2.5 shrink-0" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><circle cx="5" cy="5" r="5" fill="{{ farbe|default:'#6b7280' }}"/></svg>

@@ -1,0 +1,41 @@
+{% comment %}
+Anhänge im Aufgaben-Panel, neues Erscheinungsbild (Issue #951): Abschnitt ohne Kasten, Dateien als Liste mit Größe;
+Klick öffnet die Vorschau in neuem Fenster. Mit Bearbeitungsrecht entfernen (delete_attachment mit Rückfrage) und eine
+Datei wählen oder ablegen (dropZone, upload_attachment). Ziel der Antworten: #panel-attachments. Kontext: task,
+attachments, can_edit, organization.
+{% endcomment %}
+<c-rahmen.abschnitt titel="Anhänge" titel_id="panel-anhaenge-titel" zusatz="{% if attachments %}{{ attachments|length }}{% endif %}">
+    {% if attachments %}
+    <ul class="mt-2">
+        {% for att in attachments %}
+        <li class="group flex items-center gap-2 min-h-8">
+            <i data-lucide="{{ att.icon_name }}" class="w-4 h-4 shrink-0 text-gray-600 dark:text-gray-400" aria-hidden="true"></i>
+            <a href="{% url 'work:task_attachment_download' org_slug=organization.slug task_id=task.id attachment_id=att.id %}?vorschau" target="_blank" rel="noopener"
+               class="min-w-0 truncate text-sm font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">{{ att.filename }}<span class="sr-only"> (öffnet in neuem Fenster)</span></a>
+            <span class="shrink-0 text-[0.8125rem] tabular-nums text-gray-600 dark:text-gray-400">{{ att.size_human }}</span>
+            {% if can_edit %}
+            <c-ui.symbolknopf icon="trash-2" titel="Anhang entfernen" label="Anhang {{ att.filename }} entfernen" ton="gefahr" class="ml-auto lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100"
+                hx-post="{% url 'work:task_panel_action' org_slug=organization.slug task_id=task.id %}" hx-vals='{"action": "delete_attachment", "attachment_id": "{{ att.id }}"}'
+                hx-target="#panel-attachments" hx-swap="innerHTML" hx-confirm="Anhang wirklich entfernen?" />
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if can_edit %}
+    {# Ablagefläche und Formular in einem Element: dropZone sucht Feld und Formular im nächsten div um das Ereignis #}
+    <div x-data="dropZone" @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="handleDrop($event)"
+         :class="dragging ? 'border-primary-600 bg-primary-50 dark:bg-primary-950' : 'border-gray-300 dark:border-gray-700'"
+         class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 min-h-10 px-3 py-2 rounded-md border border-dashed text-sm text-gray-600 dark:text-gray-400 focus-within:ring-2 focus-within:ring-primary-500">
+        <form hx-post="{% url 'work:task_panel_action' org_slug=organization.slug task_id=task.id %}" hx-target="#panel-attachments" hx-swap="innerHTML"
+              hx-encoding="multipart/form-data" id="attachment-upload-form-{{ task.id }}" class="contents">
+            <input type="hidden" name="action" value="upload_attachment">
+            <input type="file" name="file" @change="submitForm($event)" class="sr-only" id="attachment-file-input-{{ task.id }}" x-ref="dateiFeld">
+        </form>
+        <i data-lucide="paperclip" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+        <label for="attachment-file-input-{{ task.id }}" class="font-medium text-primary-700 dark:text-primary-300 cursor-pointer hover:underline underline-offset-4">Datei wählen</label>
+        <span>oder hierher ziehen</span>
+    </div>
+    {% endif %}
+</c-rahmen.abschnitt>

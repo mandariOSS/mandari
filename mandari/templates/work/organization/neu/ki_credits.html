@@ -10,7 +10,7 @@ gekauftes Guthaben, Richtwerte je Aufgabe und Aufladungen. „Credits nachkaufen
 
 {% block work_header %}
 <c-rahmen.kopfband titel="KI-Credits" dicht
-    text="Die KI-Funktionen in Work verbrauchen Credits. Jeden Monat stehen {{ credits.monat|floatformat:"0g" }} Credits frei zur Verfügung; gekauftes Guthaben gilt darüber hinaus.">
+    text="Jeden Monat {{ credits.monat|floatformat:"0g" }} Credits frei, gekauftes Guthaben gilt darüber hinaus."0g" }} Credits frei zur Verfügung; gekauftes Guthaben gilt darüber hinaus.">
     {% if kaufen_url and not eigener_schluessel %}
     <c-slot name="aktionen">
         <c-ui.button href="{{ kaufen_url }}" size="sm" icon="shopping-cart" target="_blank" rel="noopener">Credits nachkaufen</c-ui.button>

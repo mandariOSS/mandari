@@ -11,7 +11,7 @@ Kontext: apps/work/ris/neu.gremien; die bisherige Seite bleibt work/ris/organiza
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Gremien" dicht
-    text="{% if body %}{{ active_count|default:0 }} aktive von {{ all_count|default:0 }} Gremien in {{ body.get_display_name }}, Rat und Ausschüsse zuerst. {% endif %}Gremien, denen Sie folgen, sind als „Ihr Gremium“ markiert." />
+    text="{% if body %}{{ active_count|default:0 }} aktive von {{ all_count|default:0 }} Gremien in {{ body.get_display_name }}, Rat und Ausschüsse zuerst.{% endif %}" />
 {% endblock %}
 
 {% block work_content %}

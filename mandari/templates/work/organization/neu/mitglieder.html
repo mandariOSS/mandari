@@ -3,7 +3,7 @@
 Einstellungen › Mitglieder im neuen Erscheinungsbild (Issue #951): offene Einladungen und Registrierungen, aktive
 Mitglieder, Gäste und deaktivierte Mitglieder als Listen mit Linien. Aktionen, Rückfragen und Rechte wie bisher
 (work/organization/members.html): Einladung erneut senden oder zurückziehen, Registrierung freischalten oder mit
-Begründung ablehnen; „Gast einladen“ nur mit guests.invite. Rollen stehen als Text mit Farbpunkt statt als Pillen.
+Begründung ablehnen; „Gast einladen“ nur mit guests.invite. Rollen stehen als Text ohne Farbpunkt (Entscheidung 07.12.2026).
 Kontext: MemberListView. Echtzeit (Issue #1821): Kopfband und Listen laden über die Seite nach, sobald sich ein
 Mitglied, eine Einladung, eine Registrierung oder eine Rolle ändert (mitglieder.<organisation>).
 {% endcomment %}
@@ -41,7 +41,7 @@ Mitglied, eine Einladung, eine Registrierung oder eine Rolle ändert (mitglieder
                         <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400 truncate">{{ member.user.email }}{% if organization.owner == member.user %} · Eigentümer{% endif %}{% if member.is_sworn_in %} · vereidigt{% endif %}</p>
                     </div>
                     <p class="min-w-48 flex-1 text-[0.8125rem] text-gray-800 dark:text-gray-200">
-                        {% for role in member.roles.all %}<span class="inline-flex items-center gap-1.5 mr-3">{% include "work/organization/neu/_farbpunkt.html" with farbe=role.color %}{{ role.name }}</span>{% empty %}<span class="text-gray-600 dark:text-gray-400">Keine Rollen zugewiesen</span>{% endfor %}
+                        {% for role in member.roles.all %}{{ role.name }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-gray-600 dark:text-gray-400">Keine Rollen zugewiesen</span>{% endfor %}
                     </p>
                     <div class="flex items-center gap-4 text-[0.8125rem] text-gray-600 dark:text-gray-400">
                         {% if show_two_factor %}{% include "work/organization/partials/_zweiter_faktor.html" %}{% endif %}

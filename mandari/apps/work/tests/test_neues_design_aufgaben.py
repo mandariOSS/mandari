@@ -225,7 +225,9 @@ def test_panel_tauscht_die_karte_der_anfragenden_seite(
 
 def test_import_nur_mit_erstellrecht(org: Any, bestand: dict[str, Any], client_for: Any) -> None:
     html = client_for(bestand["kollegin"].user).get(_url("tasks", org)).content.decode()
-    assert "Exportieren" in html and "Aus Protokollen" not in html and "Neue Aufgabe" in html
+    assert "Exportieren" in html and "Aus Protokollen" not in html
+    # Ohne Erstellrecht weder „Neue Aufgabe“ noch Schnellanlage (Knöpfe ohne Recht ausblenden, Entscheidung 07.12.2026)
+    assert _url("task_create", org) not in html and "data-quick-add" not in html
 
 
 def test_schalter_rueckweg_und_rechte(

@@ -323,6 +323,13 @@ einem Fehler. Wer daraufhin pauschal umschaltet, dreht womöglich den beschlosse
   Ein- und Ausschalten.
 - **Rechte:** Das neue Design zeigt nichts, was die Rolle vorher nicht sehen durfte. Das Prüfskript meldet jeden
   Link, den eine Rolle sieht, der aber auf 403/404 führt; die Tests der Bereiche prüfen die Rechte je Rolle.
+- **Knöpfe ohne Recht** (Entscheidung 07.12.2026, #951): Im neuen Design fehlen sie, statt gesperrt dazustehen. Die
+  Bausteine mit Ziel (`c-ui.button`, `c-ui.symbolknopf`, `c-ui.textlink`, `c-rahmen.menue-eintrag`,
+  `c-rahmen.reiter-link`, `c-rahmen.blatt-link`) fragen `apps/work/wege.py`, ob die View hinter `href`, `hx-get`,
+  `hx-post` oder `formaction` die Person abweist (`permission_required`, bei Gästen `guest_allowed`). Rechte, die
+  erst die Aktion prüft (etwa die Schnellanlage im Aufgabenbrett), blendet die Vorlage mit derselben Bedingung aus.
+  Gesperrt bleibt ein Knopf nur, wenn er etwas mitteilt (Frist abgelaufen, Gastplätze belegt, Rechte eines Mitglieds
+  ohne Bearbeitungsrecht); `immer` am Baustein zeigt ihn trotzdem. Die Views prüfen weiter selbst.
 
 ### Verwaltungsbefehl `work_neues_design`
 

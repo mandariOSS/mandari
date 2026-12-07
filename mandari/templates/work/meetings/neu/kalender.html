@@ -20,7 +20,7 @@ Adresse (work:meetings_calendar_events). Die bisherige Seite bleibt work/meeting
 {% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
-<c-rahmen.kopfband titel="Kalender" dicht text="Sitzungen der Gremien, interne Sitzungen, Termine, Fristen und Aufgaben nach Monat, Woche oder als Liste. Ein Klick auf einen Eintrag öffnet ihn.">
+<c-rahmen.kopfband titel="Kalender" dicht>
     <c-slot name="aktionen">
         <c-ui.button href="{% url 'work:profile' org_slug=organization.slug %}#profil-kalender" variant="secondary" size="sm" icon="calendar-sync">Im eigenen Kalender abonnieren</c-ui.button>
         {% if darf_termin_anlegen %}

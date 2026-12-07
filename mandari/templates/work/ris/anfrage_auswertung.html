@@ -11,7 +11,7 @@ Themen dann nur dieses Monats. Schlagworte erscheinen erst ab zwei Entwürfen.
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Auswertung der Anfragen" dicht data-testid="auswertung-kopf"
-    text="Zahlen und Themen Ihrer Antwortentwürfe der letzten zwölf Monate. Gespeichert sind nur Zahlen und einzelne Schlagworte, nie die Anfrage, der Entwurf, die offenen Punkte oder wer ihn erstellt hat.">
+    text="Die letzten zwölf Monate. Gespeichert sind nur Zahlen und Schlagworte, nie Anfrage, Entwurf, offene Punkte oder wer ihn erstellt hat.">
     <c-slot name="aktionen"><c-ui.button href="{% url 'work:ris_anfrage' org_slug=organization.slug %}" variant="secondary" size="sm" icon="message-square-reply">Anfrage beantworten</c-ui.button></c-slot>
 </c-rahmen.kopfband>
 {% endblock %}

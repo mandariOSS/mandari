@@ -6,6 +6,7 @@ Textlink in der Kennfarbe für zweite Wege neben der einen Hauptaktion (Issue #8
   <c-ui.textlink href="{{ quelle }}" extern class="text-sm">Im Ratsinformationssystem</c-ui.textlink>
 Weitere Attribute (data-*, aria-*) werden durchgereicht. Die Datei endet ohne Zeilenumbruch, sonst stünde im
 Fließtext ein Leerzeichen vor dem folgenden Satzzeichen („Anträge .“); dafür in .pre-commit-config.yaml ausgenommen.
+Ohne Recht kein Link (Issue #951, wie c-ui.button); ``immer`` zeigt ihn trotzdem.
 {% endcomment %}
-<c-vars href="" extern="" class="" />
-<a href="{{ href }}"{% if extern %} target="_blank" rel="noopener noreferrer"{% endif %} class="font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4 {{ class }}" {{ attrs }}>{{ slot }}{% if extern %}<span class="sr-only"> (öffnet in neuem Fenster)</span>{% endif %}</a>
+<c-vars href="" extern="" class="" immer="" />
+{% load work_wege %}{% weg_frei href immer=immer as frei %}{% if frei %}<a href="{{ href }}"{% if extern %} target="_blank" rel="noopener noreferrer"{% endif %} class="font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4 {{ class }}" {{ attrs }}>{{ slot }}{% if extern %}<span class="sr-only"> (öffnet in neuem Fenster)</span>{% endif %}</a>{% endif %}

@@ -11,7 +11,7 @@ Stufe der Freigabe als Text. Alles wie bisher (work/motions/guest_documents.html
 
 {% block work_header %}
 <c-rahmen.kopfband titel="{% if current_folder %}{{ current_folder.name }}{% else %}Freigegebene Dokumente{% endif %}" dicht
-    text="{% if current_folder %}Freigegebener Ordner{% if folder_level_label %}, Stufe {{ folder_level_label }}{% endif %}.{% else %}Dokumente und Ordner, die für Sie in {{ organization.name }} freigegeben sind.{% endif %}{% if new_count or updated_count %} Seit Ihrer letzten Anmeldung: {% if new_count %}{{ new_count }} neu{% endif %}{% if new_count and updated_count %}, {% endif %}{% if updated_count %}{{ updated_count }} geändert{% endif %}.{% endif %}">
+    text="{% if current_folder %}Freigegebener Ordner{% if folder_level_label %}, Stufe {{ folder_level_label }}{% endif %}.{% endif %}{% if new_count or updated_count %}{% if current_folder %} {% endif %}Seit Ihrer letzten Anmeldung: {% if new_count %}{{ new_count }} neu{% endif %}{% if new_count and updated_count %}, {% endif %}{% if updated_count %}{{ updated_count }} geändert{% endif %}.{% endif %}">
     {% if current_folder %}
     <c-slot name="oben">
         <nav aria-label="Ordnerpfad" class="mb-2 text-sm">

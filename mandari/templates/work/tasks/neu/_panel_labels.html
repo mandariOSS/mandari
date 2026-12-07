@@ -1,0 +1,69 @@
+{% comment %}
+Labels im Aufgaben-Panel, neues Erscheinungsbild (Issue #951): Abschnitt ohne Kasten, jedes Label als Punkt mit Text.
+Mit Bearbeitungsrecht entfernt das x ein Label (toggle_label), „Label hinzufügen“ klappt die Labels der Organisation
+darunter auf (labelPicker.open, ohne schwebendes Menü); mit tasks.manage dort auch Löschen (deleteLabel mit Rückfrage)
+und ein neues Label anlegen (createLabel). Ziel der Antworten: #panel-labels. Kontext: task, available_labels,
+task_label_ids, can_edit, can_manage_labels, organization.
+{% endcomment %}
+<c-rahmen.abschnitt titel="Labels" titel_id="panel-labels-titel" zusatz="{% if not task.labels.all %}keine{% endif %}" x-data="labelPicker">
+    {% if can_edit %}<c-slot name="link"><c-ui.text-button dicht icon="plus" @click="open = !open" ::aria-expanded="open.toString()" aria-controls="panel-labels-auswahl">Label hinzufügen</c-ui.text-button></c-slot>{% endif %}
+    {% if task.labels.all %}
+    <ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-800 dark:text-gray-200">
+        {% for label in task.labels.all %}
+        <li class="inline-flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-{{ label.color }}-500" aria-hidden="true"></span>{{ label.name }}
+            {% if can_edit %}<c-ui.symbolknopf icon="x" titel="Label entfernen" label="Label {{ label.name }} entfernen" class="-ml-1 w-6 h-6"
+                hx-post="{% url 'work:task_panel_action' org_slug=organization.slug task_id=task.id %}" hx-vals='{"action": "toggle_label", "label_id": "{{ label.id }}"}'
+                hx-target="#panel-labels" hx-swap="innerHTML" />{% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if can_edit %}
+    <div id="panel-labels-auswahl" x-show="open" x-cloak class="mt-3">
+        <ul aria-label="Labels der Organisation">
+            {% for label in available_labels %}
+            <li class="flex items-center gap-1">
+                <button type="button" aria-pressed="{% if label.id in task_label_ids %}true{% else %}false{% endif %}"
+                        hx-post="{% url 'work:task_panel_action' org_slug=organization.slug task_id=task.id %}"
+                        hx-vals='{"action": "toggle_label", "label_id": "{{ label.id }}"}'
+                        hx-target="#panel-labels" hx-swap="innerHTML"
+                        class="flex-1 min-w-0 flex items-center gap-2 h-8 px-2 rounded-md text-left text-sm text-gray-800 dark:text-gray-200 hover:bg-band-grau focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600">
+                    <span class="w-2 h-2 shrink-0 rounded-full bg-{{ label.color }}-500" aria-hidden="true"></span>
+                    <span class="flex-1 truncate">{{ label.name }}</span>
+                    {% if label.id in task_label_ids %}<i data-lucide="check" class="w-4 h-4 text-primary-700 dark:text-primary-300" aria-hidden="true"></i>{% endif %}
+                </button>
+                {% if can_manage_labels %}
+                {# Label der Organisation löschen (Issue #585): Aufgaben verlieren es, bleiben erhalten #}
+                <c-ui.symbolknopf icon="trash-2" titel="Label löschen" label="Label {{ label.name }} löschen" ton="gefahr" @click.stop="deleteLabel($el)"
+                    data-label-url="{% url 'work:task_label_delete' org_slug=organization.slug label_id=label.id %}" data-label-id="{{ label.id }}" data-label-name="{{ label.name }}" />
+                {% endif %}
+            </li>
+            {% empty %}
+            <li class="px-2 text-sm text-gray-600 dark:text-gray-400">Noch keine Labels angelegt</li>
+            {% endfor %}
+        </ul>
+        {# Neues Label anlegen (Label-Verwaltung: tasks.manage) #}
+        {% if can_manage_labels %}
+        <form @submit.prevent="createLabel($event)" hx-post="{% url 'work:task_labels' org_slug=organization.slug %}" hx-swap="none"
+              class="mt-3 flex flex-wrap items-end gap-2" aria-label="Neues Label">
+            <c-form.field name="name" id="label-neu-{{ task.id }}" label="Neues Label" placeholder="Name" maxlength="50" required dicht class="flex-1 min-w-40" />
+            <c-form.select name="color" id="label-neu-farbe-{{ task.id }}" label="Farbe" dicht class="w-32">
+                <option value="blue">Blau</option>
+                <option value="green">Grün</option>
+                <option value="red">Rot</option>
+                <option value="orange">Orange</option>
+                <option value="amber">Gelb</option>
+                <option value="purple">Lila</option>
+                <option value="pink">Rosa</option>
+                <option value="teal">Türkis</option>
+                <option value="indigo">Indigo</option>
+                <option value="gray">Grau</option>
+            </c-form.select>
+            <c-ui.button type="submit" variant="secondary" size="sm" icon="plus">Anlegen</c-ui.button>
+        </form>
+        {% endif %}
+    </div>
+    {% endif %}
+</c-rahmen.abschnitt>

@@ -11,8 +11,7 @@ als Text statt farbiger Pillen. Kontext: ProfileView; die bisherige Seite bleibt
 {% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
-<c-rahmen.kopfband titel="Mein Profil" dicht data-testid="profil-kopf"
-    text="Ihre Angaben in {{ organization.name }}. Was andere Mitglieder davon im Team sehen, legen Sie unter Sichtbarkeit und Kontakt fest." />
+<c-rahmen.kopfband titel="Mein Profil" dicht data-testid="profil-kopf" />
 {% include "work/profile/neu/_reiter.html" with reiter="profil" seite="profil" %}
 {% endblock %}
 

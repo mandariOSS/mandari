@@ -12,8 +12,7 @@ RoleEditView.
 {% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
-<c-rahmen.kopfband titel="{% if is_edit %}{{ role.name }}{% else %}Neue Rolle{% endif %}" dicht
-    text="{% if is_edit %}Rolle bearbeiten: Name, Farbe, Priorität und Berechtigungen.{% else %}Neue Rolle mit Berechtigungen anlegen.{% endif %}">
+<c-rahmen.kopfband titel="{% if is_edit %}{{ role.name }}{% else %}Neue Rolle{% endif %}" dicht>
     <c-slot name="oben"><c-insight.zurueck href="{% url 'work:roles' org_slug=organization.slug %}">Rollen</c-insight.zurueck></c-slot>
 </c-rahmen.kopfband>
 {% include "work/organization/neu/_reiter.html" with seite="rollen" aktuell="true" %}
