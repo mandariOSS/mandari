@@ -13,6 +13,8 @@ importiert dafür weder Modelle noch Dienste von Session.
   abgeschaltet ist.
 - ``verbundene_verwaltung``: die Verwaltung, mit der eine Organisation aktiv und mit gültigem Token verbunden ist; die
   Voraussetzung für die Ladungen im Portal (Issue #225).
+- ``sitzungsdienst_an``: Beantwortet diese Installation den Rückmeldestand? Nein, wenn Session hier ausgeschaltet ist
+  (``MODUL_SESSION=aus``); dann zeigt Work den zuletzt bekannten Stand (``administration_feedback``).
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Final
 
-from hub.abfragen import abfragen
+from hub.abfragen import abfragen, angemeldet
 from hub.commands import CommandError
 
 TOKEN_STATUS: Final = "session.api_token.status"
@@ -104,6 +106,15 @@ def verbundene_verwaltung(organization: Any) -> Verwaltung | None:
 # =============================================================================
 # Einreichung und Rückmeldung (Issues #316, #540, #584)
 # =============================================================================
+
+
+def sitzungsdienst_an() -> bool:
+    """
+    Beantwortet diese Installation den Rückmeldestand eingereichter Anträge (``session.application.feedback``)? Nein,
+    wenn der Sitzungsdienst hier ausgeschaltet ist (``MODUL_SESSION=aus``, Issue #1594): Dann meldet Session ihre
+    Abfragen nicht an.
+    """
+    return angemeldet(APPLICATION_FEEDBACK)
 
 
 def rueckmeldestand(

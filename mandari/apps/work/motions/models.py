@@ -3457,6 +3457,40 @@ class RemoteSubmission(models.Model):
         self.set_feedback_encrypted(json.dumps(daten, ensure_ascii=False, sort_keys=True) if daten else "")
 
 
+class LetzterRueckmeldestand(Mandantenbezug, models.Model):
+    """
+    Zuletzt bekannter Rückmeldestand eines Antrags bei der Verwaltung in derselben Installation (Issue #1590).
+
+    Gegenstück zu ``RemoteSubmission.feedback`` (andere Installation): Work hält den öffentlich zulässigen Stand fest,
+    den es über die Abfrage ``session.application.feedback`` erhalten hat (nach jedem Hinweis
+    ``session.application.feedback_update`` und beim Festhalten der Einreichung), in der bereinigten Form der
+    Session-API v1. Angezeigt wird er nur, wenn der Sitzungsdienst in dieser Installation ausgeschaltet ist
+    (``MODUL_SESSION=aus``): Dann beantwortet niemand mehr die Abfrage, und Work zeigt diesen Stand mit Datum. Solange
+    Session läuft, gilt immer deren aktueller Stand. ``erhalten_am`` ist der Zeitpunkt, zu dem Work den Stand zuletzt
+    erhalten hat, auch wenn er sich nicht geändert hat.
+    """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "motion__organization"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    motion = models.OneToOneField(
+        Motion, on_delete=models.CASCADE, related_name="letzter_rueckmeldestand", verbose_name="Dokument"
+    )
+    # Kennung des Antrags in Session (kein Fremdschlüssel: Work kennt die Tabellen von Session nicht); gezeigt wird der
+    # Stand nur, solange das Dokument mit diesem Antrag verknüpft ist
+    application_id = models.UUIDField(verbose_name="Antrag bei der Verwaltung")
+    feedback = VerschluesseltesJSONFeld(default=dict, blank=True, verbose_name="Rückmeldestand")
+    erhalten_am = models.DateTimeField(verbose_name="Stand erhalten am")
+
+    class Meta:
+        verbose_name = "Letzter Rückmeldestand"
+        verbose_name_plural = "Letzte Rückmeldestände"
+
+    def __str__(self):
+        return f"Rückmeldestand {self.application_id}"
+
+
 class MotionAdministrationEvent(models.Model):
     """
     Bereits gemeldete Rückmeldung der Verwaltung zu einem eingereichten Antrag (Issue #316).

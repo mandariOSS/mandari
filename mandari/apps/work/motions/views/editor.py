@@ -529,7 +529,9 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         context["ris_application"] = motion.session_application or (
             administration_feedback.remote_application(motion) if motion.administration_status else None
         )
-        context["ris_feedback"] = administration_feedback.feedback_for(motion)
+        # Bei ausgeschaltetem Sitzungsdienst der zuletzt bekannte Stand mit Datum (Issue #1590)
+        context["ris_feedback_stand"] = administration_feedback.anzeigestand(motion)
+        context["ris_feedback"] = context["ris_feedback_stand"].feedback
         # Einreichung per E-Mail (Issue #580); nie eingereichte Dokumente ohne Abfrage (submitted_at
         # setzt jede Einreichung, auch die per E-Mail)
         context["email_submission"] = email_submission.latest_submission(motion) if motion.submitted_at else None

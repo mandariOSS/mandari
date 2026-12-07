@@ -163,6 +163,16 @@ sehen ohne Rückfrage Eingangsnummer, Bearbeitungsstatus und Beratungstermine (I
    Anzeige: Statusseite `documents/<id>/submit-ris/` (Eingang, Vorlagennummer, Beschluss,
    Beratungsfolge), Seitenleiste „Verwaltung“ und Kopfzeile im Editor, Dokumentenliste (Nummer am Titel).
 
+   **Sitzungsdienst ausgeschaltet** (Issue #1590): Jeden Stand, den Work über die Abfrage
+   `session.application.feedback` erhält, hält es als `LetzterRueckmeldestand` fest (bereinigte Form der Session-API v1,
+   verschlüsselt mit dem Mandantenschlüssel, Zeitpunkt des Erhalts), nach jeder Rückmeldung und beim Festhalten der
+   Einreichung. Ist Session in der Installation ausgeschaltet (`MODUL_SESSION=aus`), beantwortet niemand mehr die
+   Abfrage; Statusseite, Seitenleiste und Kopfzeile zeigen dann diesen Stand mit „Der Sitzungsdienst ist ausgeschaltet.
+   Stand vom <Datum>.“, die Liste die Nummer mit dem Datum im Titel. Ohne festgehaltenen Stand steht der Hinweis ohne
+   Datum, Eingangsnummer und Status bleiben sichtbar. Für vorher eingereichte Anträge trägt
+   `manage.py rueckmeldestaende_nachtragen --ausfuehren` den Stand einmal nach, solange Session läuft (ohne
+   Benachrichtigungen).
+
 6. **Admin**: Sammelaktionen für Anträge und Sitzungen speichern jedes Objekt einzeln, „Vorlage
    erstellen“ nutzt denselben Dienst wie das Session-Portal (`application_service.convert_to_paper`).
    So lösen auch Admin-Änderungen Audit-Log und Rückmeldung aus.
@@ -326,8 +336,10 @@ einem Fehler. Wer daraufhin pauschal umschaltet, dreht womöglich den beschlosse
 - **Knöpfe ohne Recht** (Entscheidung 07.12.2026, #951): Im neuen Design fehlen sie, statt gesperrt dazustehen. Die
   Bausteine mit Ziel (`c-ui.button`, `c-ui.symbolknopf`, `c-ui.textlink`, `c-rahmen.menue-eintrag`,
   `c-rahmen.reiter-link`, `c-rahmen.blatt-link`) fragen `apps/work/wege.py`, ob die View hinter `href`, `hx-get`,
-  `hx-post` oder `formaction` die Person abweist (`permission_required`, bei Gästen `guest_allowed`). Rechte, die
-  erst die Aktion prüft (etwa die Schnellanlage im Aufgabenbrett), blendet die Vorlage mit derselben Bedingung aus.
+  `hx-post`, `formaction` oder `data-post` die Person abweist (`permission_required`, bei Gästen `guest_allowed`).
+  Seitenleiste, Leiste unten, „Mehr“ und Reiter zeigen nur Bereiche, deren Seite die Person öffnen darf
+  (`rahmen.navigation` über `wege.pfad_erlaubt`; „Start“ bleibt immer). Rechte, die erst die Aktion prüft (etwa die
+  Schnellanlage im Aufgabenbrett), blendet die Vorlage mit derselben Bedingung aus.
   Gesperrt bleibt ein Knopf nur, wenn er etwas mitteilt (Frist abgelaufen, Gastplätze belegt, Rechte eines Mitglieds
   ohne Bearbeitungsrecht); `immer` am Baustein zeigt ihn trotzdem. Die Views prüfen weiter selbst.
 
