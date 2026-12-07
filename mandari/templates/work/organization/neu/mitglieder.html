@@ -3,7 +3,7 @@
 Einstellungen › Mitglieder im neuen Erscheinungsbild (Issue #951): offene Einladungen und Registrierungen, aktive
 Mitglieder, Gäste und deaktivierte Mitglieder als Listen mit Linien. Aktionen, Rückfragen und Rechte wie bisher
 (work/organization/members.html): Einladung erneut senden oder zurückziehen, Registrierung freischalten oder mit
-Begründung ablehnen; „Gast einladen“ nur mit guests.invite. Rollen stehen als Text mit Farbpunkt statt als Pillen.
+Begründung ablehnen; „Gast einladen“ nur mit guests.invite. Rollen stehen als Text ohne Farbpunkt (Entscheidung 07.12.2026).
 Kontext: MemberListView. Echtzeit (Issue #1821): Kopfband und Listen laden über die Seite nach, sobald sich ein
 Mitglied, eine Einladung, eine Registrierung oder eine Rolle ändert (mitglieder.<organisation>).
 {% endcomment %}
@@ -13,7 +13,7 @@ Mitglied, eine Einladung, eine Registrierung oder eine Rolle ändert (mitglieder
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Mitglieder" dicht id="mitglieder-kopf" data-echtzeit="mitglieder.{{ organization.pk }}" data-echtzeit-seite="1"
-    text="{{ members.count }} aktive Mitglieder{% if guests %} und {{ guest_count }} {% if guest_count == 1 %}Gast{% else %}Gäste{% endif %}{% endif %} in {{ organization.name }}.">
+    text="{{ members|length }} aktive Mitglieder{% if guests %} und {{ guest_count }} {% if guest_count == 1 %}Gast{% else %}Gäste{% endif %}{% endif %} in {{ organization.name }}.">
     <c-slot name="aktionen">
         {% if can_invite_guests %}<c-ui.button href="{% url 'work:guest_invite' org_slug=organization.slug %}" variant="secondary" size="sm" icon="user-round-plus">Gast einladen</c-ui.button>{% endif %}
         <c-ui.button href="{% url 'work:member_invite' org_slug=organization.slug %}" size="sm" icon="user-plus">Mitglied einladen</c-ui.button>
@@ -30,7 +30,7 @@ Mitglied, eine Einladung, eine Registrierung oder eine Rolle ändert (mitglieder
         {% include "work/organization/neu/_mitglieder_offen.html" %}
         {% endif %}
 
-        <c-rahmen.abschnitt titel="Aktive Mitglieder" titel_id="aktive-titel" zusatz="{{ members.count }}">
+        <c-rahmen.abschnitt titel="Aktive Mitglieder" titel_id="aktive-titel" zusatz="{{ members|length }}">
             {% if members %}
             <ul class="mt-3 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800" data-testid="mitglieder-liste">
                 {% for member in members %}
@@ -41,7 +41,7 @@ Mitglied, eine Einladung, eine Registrierung oder eine Rolle ändert (mitglieder
                         <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400 truncate">{{ member.user.email }}{% if organization.owner == member.user %} · Eigentümer{% endif %}{% if member.is_sworn_in %} · vereidigt{% endif %}</p>
                     </div>
                     <p class="min-w-48 flex-1 text-[0.8125rem] text-gray-800 dark:text-gray-200">
-                        {% for role in member.roles.all %}<span class="inline-flex items-center gap-1.5 mr-3">{% include "work/organization/neu/_farbpunkt.html" with farbe=role.color %}{{ role.name }}</span>{% empty %}<span class="text-gray-600 dark:text-gray-400">Keine Rollen zugewiesen</span>{% endfor %}
+                        {% for role in member.roles.all %}{{ role.name }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-gray-600 dark:text-gray-400">Keine Rollen zugewiesen</span>{% endfor %}
                     </p>
                     <div class="flex items-center gap-4 text-[0.8125rem] text-gray-600 dark:text-gray-400">
                         {% if show_two_factor %}{% include "work/organization/partials/_zweiter_faktor.html" %}{% endif %}

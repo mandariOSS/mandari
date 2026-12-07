@@ -426,4 +426,4 @@ def test_einstellungen_und_papierkorb_zeigen_die_frist(welt: Welt) -> None:
     seite = _client(admin).get(reverse("work:document_trash", kwargs={"org_slug": welt.a.slug})).content.decode()
     erwartet = timezone.localtime(papierkorb.loeschung_am(motion, welt.a)).strftime("%d.%m.%Y")
     assert f"wird am {erwartet} endgültig gelöscht" in seite
-    assert "Nach 3 Monaten im Papierkorb" in seite
+    assert "endgültig gelöscht nach 3 Monaten" in seite

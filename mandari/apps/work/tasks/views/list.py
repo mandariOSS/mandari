@@ -95,8 +95,9 @@ class TaskListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["priority_choices"] = Task.PRIORITY_CHOICES
         context["labels"] = selectors.labels_nach_name(self.organization)
         context["auto_open_task_id"] = params.get("open", "")
-        # Import (Datei/Protokolle) nur mit Erstell-Berechtigung anbieten
-        context["can_import"] = self.has_permission("tasks.create")
+        # Import (Datei/Protokolle) nur mit Erstell-Berechtigung anbieten; das neue Board zeigt die Schnellanlage
+        # ebenso nur mit diesem Recht (Knöpfe ohne Recht ausblenden, Issue #951)
+        context["can_create"] = context["can_import"] = self.has_permission("tasks.create")
 
         # Konfiguration der Alpine-Komponenten kanbanBoard/importManager/fileImportManager
         # (frontend/alpine/task-board.ts, task-import.ts), geht per json_script ins Template;

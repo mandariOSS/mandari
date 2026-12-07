@@ -11,7 +11,7 @@ Liste ist der gemeinsame Baustein von Insight (c-liste.sitzungen) mit der Spalte
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Sitzungen der Gremien" dicht
-    text="{% if body %}Alle Gremien von {{ body.get_display_name }}{% if paginator %}: {{ paginator.count }} {% if view_mode == 'past' %}vergangene{% elif view_mode == 'all' %}{% else %}kommende{% endif %} Sitzung{{ paginator.count|pluralize:'en' }}{% if selected_year %} in {{ selected_year }}{% endif %}{% endif %}.{% endif %} Vorbereiten können Sie direkt aus der Liste." />
+    text="{% if body %}Alle Gremien von {{ body.get_display_name }}{% if paginator %}: {{ paginator.count }} {% if view_mode == 'past' %}vergangene{% elif view_mode == 'all' %}{% else %}kommende{% endif %} Sitzung{{ paginator.count|pluralize:'en' }}{% if selected_year %} in {{ selected_year }}{% endif %}{% endif %}.{% endif %}" />
 {% endblock %}
 
 {% block work_content %}

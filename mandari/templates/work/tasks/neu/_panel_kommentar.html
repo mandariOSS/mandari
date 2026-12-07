@@ -1,0 +1,30 @@
+{% comment %}
+Kommentar im Aufgaben-Panel, neues Erscheinungsbild (Issue #951): ein Feld und „Senden“ (add_comment, Ziel
+#panel-activity). Verschlüsselt die Organisation Kommentare Ende-zu-Ende (e2e_aktiv, Issue #1697), verschlüsselt der
+Browser (e2eKommentarFormular, frontend/alpine/e2e.ts) und sendet nur das Chiffrat; während des Sendens ist das Feld
+gesperrt. Kontext: task, organization, e2e_aktiv. Optional: blur_after (Eingabe nach Erfolg verlassen).
+{% endcomment %}
+{% if e2e_aktiv %}
+<form x-data="e2eKommentarFormular" @submit.prevent="senden()" data-org="{{ organization.slug }}" data-aufgabe="{{ task.id }}"
+      data-url="{% url 'work:task_panel_action' org_slug=organization.slug task_id=task.id %}" data-e2e-formular>
+    <fieldset class="flex items-end gap-2" :disabled="sendet">
+        <c-form.field id="e2e-kommentar-{{ task.id }}" label="Kommentar, Ende-zu-Ende verschlüsselt" label_versteckt modell="text" required maxlength="10000" autocomplete="off" placeholder="Kommentar schreiben" dicht class="flex-1 min-w-0" />
+        <c-ui.button type="submit" size="sm" variant="secondary" icon="send" aria-label="Kommentar verschlüsselt senden">Senden</c-ui.button>
+    </fieldset>
+    <p class="mt-1.5 flex items-center gap-1 text-[0.8125rem] text-gray-600 dark:text-gray-400">
+        <i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nur der Text ist Ende-zu-Ende verschlüsselt; Aufgabe, Autor und Zeit sieht der Server.
+    </p>
+    <p class="mt-1 text-sm text-red-700 dark:text-red-400" role="alert" x-show="fehler" x-cloak>
+        <span x-text="fehler"></span>
+        <a x-show="einrichten" href="{% url 'work:e2e' org_slug=organization.slug %}" class="underline underline-offset-2">Jetzt einrichten</a>
+        <button type="button" x-show="neue.length" @click="neueBestaetigen()" class="underline underline-offset-2">Trotzdem senden</button>
+    </p>
+</form>
+{% else %}
+<form hx-post="{% url 'work:task_panel_action' org_slug=organization.slug task_id=task.id %}" hx-target="#panel-activity" hx-swap="innerHTML"
+      data-after-request="reset"{% if blur_after %} data-blur="input[name=content]"{% endif %} class="flex items-end gap-2">
+    <input type="hidden" name="action" value="add_comment">
+    <c-form.field name="content" id="kommentar-{{ task.id }}" label="Kommentar" label_versteckt required autocomplete="off" placeholder="Kommentar schreiben" dicht class="flex-1 min-w-0" />
+    <c-ui.button type="submit" size="sm" variant="secondary" icon="send" aria-label="Kommentar senden">Senden</c-ui.button>
+</form>
+{% endif %}

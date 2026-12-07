@@ -9,7 +9,7 @@ Anlegen (Passwort einmal sichtbar) und Entfernen. Kontext: KalenderAbgleichView 
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Kalenderprogramme verbinden" dicht
-    text="Ihre Termine aus {{ organization.name }} in beide Richtungen abgleichen: Was Sie im Kalenderprogramm anlegen oder ändern, erscheint in mandari und umgekehrt.">
+    text="Abgleich in beide Richtungen.">
     <c-slot name="oben"><c-insight.zurueck href="{% url 'work:meetings_calendar' org_slug=organization.slug %}">Kalender</c-insight.zurueck></c-slot>
 </c-rahmen.kopfband>
 {% endblock %}

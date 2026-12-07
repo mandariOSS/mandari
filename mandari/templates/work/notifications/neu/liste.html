@@ -15,7 +15,7 @@ die Glocke work/notifications/partials/dropdown_list.html.
 {% block work_header %}
 {% with nur_ungelesen=request.GET.filter|default:"all" %}
 <c-rahmen.kopfband titel="Benachrichtigungen" dicht data-testid="benachrichtigungen-kopf"
-    text="{% if total_count %}{{ unread_count }} ungelesen von {{ total_count }}.{% else %}Hier erscheint, was Sie in Work betrifft: Aufgaben, Freigaben, Sitzungen und Antworten.{% endif %}">
+    text="{% if total_count %}{{ unread_count }} ungelesen von {{ total_count }}.{% endif %}">
     <c-slot name="aktionen">
         <c-ui.button href="{% url 'work:profile_notifications' org_slug=organization.slug %}" variant="secondary" size="sm" icon="settings">Einstellungen</c-ui.button>
         {% if unread_count > 0 %}

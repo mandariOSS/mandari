@@ -4,10 +4,10 @@
 Aufgaben im neuen Erscheinungsbild (Issue #951, Teilpaket 4): Kopfband mit dem Stand im Satz und „Neue Aufgabe“ als
 Hauptaktion; Filterzeile mit Meine/Alle als Textlinks und Feldern c-form.* dicht (Parameter wie bisher: view, q,
 priority, label, assignee, overdue, completed). Drei Spalten ohne Farbrahmen, Karten mit Labels als Punkt mit Text,
-das Panel als gemeinsames Seitenblatt (c-ui.seitenblatt). Import und Export stehen unter „Weiteres“ statt in einem
+das Panel als gemeinsames Seitenblatt (c-ui.seitenblatt) mit Inhalt aus work/tasks/neu/_panel*.html. Import und Export stehen unter „Weiteres“ statt in einem
 eigenen Menü. Die Kopplung an kanbanBoard, SortableJS und die Board-API bleibt (frontend/alpine/task-board.ts): IDs
-column-*, count-*, task-card-*, #task-panel-container, data-quick-add. hx-headers fordert die Karten der Antworten in
-der neuen Fassung an (apps.work.rahmen.fragment_neu). Echtzeit (Issue #1821): Kopfband und Board laden über die
+column-*, count-*, task-card-*, #task-panel-container, data-quick-add (nur mit tasks.create). hx-headers fordert Karten und Panel der Antworten in
+der neuen Fassung an (apps.work.rahmen.fragment_neu; task-board.ts gibt die Köpfe bei htmx.ajax mit). Echtzeit (Issue #1821): Kopfband und Board laden über die
 Seite nach, sobald sich eine organisationsweite oder eigene Aufgabe ändert (aufgaben.<organisation>, ich.aufgaben;
 frontend/alpine/task-board.ts richtet danach SortableJS neu ein). Kontext: TaskListView; die bisherige Seite bleibt
 work/tasks/list.html.
@@ -31,8 +31,8 @@ work/tasks/list.html.
 
     <div class="kanban-board relative mt-5 grid grid-cols-1 md:grid-cols-3 gap-5" data-testid="aufgaben-board" id="aufgaben-board"
          data-echtzeit="aufgaben.{{ organization.pk }} ich.aufgaben" data-echtzeit-seite="1">
-        {% include "work/tasks/neu/_spalte.html" with status="todo" title="Zu erledigen" tasks=todo_tasks empty_text="Keine Aufgaben" quick_add=True %}
-        {% include "work/tasks/neu/_spalte.html" with status="in_progress" title="In Bearbeitung" tasks=in_progress_tasks empty_text="Keine aktiven Aufgaben" quick_add=True %}
+        {% include "work/tasks/neu/_spalte.html" with status="todo" title="Zu erledigen" tasks=todo_tasks empty_text="Keine Aufgaben" quick_add=can_create %}
+        {% include "work/tasks/neu/_spalte.html" with status="in_progress" title="In Bearbeitung" tasks=in_progress_tasks empty_text="Keine aktiven Aufgaben" quick_add=can_create %}
         {% include "work/tasks/neu/_spalte.html" with status="done" title="Erledigt" tasks=done_tasks empty_text="Noch nichts erledigt" quick_add=False %}
     </div>
 

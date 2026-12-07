@@ -13,6 +13,7 @@
  */
 
 import { defineComponent } from '../js/alpine/component'
+import { geerbteKoepfe } from '../js/hx-koepfe'
 
 type Maschinenmodul = typeof import('../e2e/maschine')
 type Ort = import('../e2e/maschine').Ort
@@ -139,6 +140,8 @@ export const e2eKommentarFormular = defineComponent(() => ({
       await window.htmx.ajax('post', daten.url || '', {
         target: '#panel-activity',
         swap: 'innerHTML',
+        // Im neuen Aufgaben-Board kommt der Verlauf in der neuen Fassung (hx-headers des Boards, Issue #951)
+        headers: geerbteKoepfe(this.$root as HTMLElement),
         values: { action: 'add_encrypted_comment', comment: kommentar, ciphertext: chiffrat },
       })
       // Gespeichert ist er erst, wenn er im Verlauf steht; sonst bleibt der Text im Feld

@@ -1,0 +1,58 @@
+{% comment %}
+Aufgaben-Panel zum Lesen im neuen Erscheinungsbild (Issue #951), ohne Bearbeitungsrecht: Titel, Beschreibung und
+Angaben als Text, Labels als Punkt mit Text, Checkliste und Anhänge nur wenn vorhanden, Aktivität mit Kommentar (das
+geht auch ohne Bearbeitungsrecht). Alpine: kanbanBoard (closePanel, copyTaskLink). Aufgabe aus einem nichtöffentlichen
+TOP: Titel weichgezeichnet, Inhalte hinter der Abdeckung (Issue #1201).
+Kontext: task, organization, membership, shared_members, checklist_items, attachments, activities, available_labels.
+{% endcomment %}
+<div class="flex items-start gap-2 px-5 pt-4 pb-3 border-b border-gray-200 dark:border-gray-800" data-testid="aufgabe-panel">
+    <h2 class="flex-1 min-w-0 pt-1 text-lg font-semibold leading-snug text-gray-900 dark:text-white wrap-break-word{% if task.is_completed %} line-through{% endif %}">
+        {% include "work/faction/sitzung/_noe_text.html" with text=task.title noe=task.noe_top %}
+    </h2>
+    <c-ui.symbolknopf icon="x" titel="Schließen" @click="closePanel()" />
+</div>
+
+<div id="task-panel-body" class="flex-1 overflow-y-auto">
+    {% if task.noe_top %}{% include "work/faction/sitzung/_noe_abdeckung.html" with klein=True was="Beschreibung, Angaben, Checkliste, Anhänge und Aktivität" %}<div class="fs-noe-inhalt">{% endif %}
+    <div class="px-5 py-4 space-y-6">
+        {% if task.description %}
+        <div class="text-sm leading-relaxed text-gray-800 dark:text-gray-200 wrap-break-word">{{ task.description|linebreaks }}</div>
+        {% endif %}
+
+        <c-ui.angaben data-testid="aufgabe-angaben">
+            <dt>Status</dt>
+            <dd>{{ task.get_status_display }}</dd>
+            <dt>Priorität</dt>
+            <dd>{% if task.priority == 'urgent' %}<span class="font-medium text-red-700 dark:text-red-400">{{ task.get_priority_display }}</span>{% else %}{{ task.get_priority_display }}{% endif %}</dd>
+            <dt>Zugewiesen an</dt>
+            <dd>{% if task.assigned_to %}{{ task.assigned_to.user.get_display_name }}{% else %}<span class="text-gray-600 dark:text-gray-400">niemand</span>{% endif %}</dd>
+            {% with weitere=task.weitere_namen %}{% if weitere %}
+            <dt>Weitere Zuständige</dt>
+            <dd data-testid="aufgabe-weitere-zustaendige">{{ weitere|join:", " }}</dd>
+            {% endif %}{% endwith %}
+            <dt>Fällig am</dt>
+            <dd>{% if task.due_date %}{{ task.due_date|date:"d.m.Y" }}{% if task.is_overdue %} <span class="font-medium text-red-700 dark:text-red-400">überfällig</span>{% endif %}{% else %}<span class="text-gray-600 dark:text-gray-400">ohne Frist</span>{% endif %}</dd>
+            <dt>Sichtbarkeit</dt>
+            <dd>{{ task.get_visibility_display }}</dd>
+            {% if task.visibility == 'shared' and shared_members %}
+            <dt>Geteilt mit</dt>
+            <dd>{% for share in shared_members %}{{ share.membership.user.get_display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</dd>
+            {% endif %}
+            {% include "work/tasks/neu/_panel_herkunft.html" %}
+        </c-ui.angaben>
+
+        <div id="panel-labels">{% include "work/tasks/neu/_panel_labels.html" %}</div>
+        {% if checklist_items %}<div id="panel-checklist">{% include "work/tasks/neu/_panel_checkliste.html" %}</div>{% endif %}
+        {% if attachments %}<div id="panel-attachments">{% include "work/tasks/neu/_panel_anhaenge.html" %}</div>{% endif %}
+
+        <c-rahmen.abschnitt titel="Aktivität" titel_id="panel-aktivitaet-titel" zusatz="{% if activities %}{{ activities|length }}{% endif %}">
+            <div id="panel-activity" class="mt-2">{% include "work/tasks/neu/_panel_aktivitaet.html" %}</div>
+            <div class="mt-4">{% include "work/tasks/neu/_panel_kommentar.html" %}</div>
+        </c-rahmen.abschnitt>
+    </div>
+    {% if task.noe_top %}</div>{% endif %}
+</div>
+
+<div class="flex items-center justify-end px-5 py-2 border-t border-gray-200 dark:border-gray-800">
+    <c-ui.symbolknopf icon="link" titel="Link kopieren" @click="copyTaskLink('{% url 'work:tasks' org_slug=organization.slug %}?open={{ task.id }}')" />
+</div>

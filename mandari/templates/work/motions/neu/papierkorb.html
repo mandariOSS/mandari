@@ -17,7 +17,7 @@ hält den Austausch an (ungespeichertes Formular). Kontext: MotionTrashView.
 {% block work_header %}
 <c-rahmen.kopfband titel="Papierkorb" dicht id="papierkorb-kopf"
     data-echtzeit="{% if not membership.is_guest %}dokumente.{{ organization.pk }} {% endif %}ich.dokumente" data-echtzeit-seite="1"
-    text="{{ trash_count }} gelöschte{% if trash_count == 1 %}s Dokument{% else %} Dokumente{% endif %}. {% if papierkorb_frist %}Nach {{ papierkorb_frist }} im Papierkorb werden sie endgültig gelöscht. {% endif %}Wiederhergestellte Dokumente kehren als Entwurf zurück.">
+    text="{{ trash_count }} gelöschte{% if trash_count == 1 %}s Dokument{% else %} Dokumente{% endif %}{% if papierkorb_frist %}, endgültig gelöscht nach {{ papierkorb_frist }}{% endif %}.">
     <c-slot name="aktionen">
         <c-ui.button href="{% url 'work:documents' org_slug=organization.slug %}" variant="secondary" size="sm" icon="arrow-left">Zurück zu den Dokumenten</c-ui.button>
         {% if trash_count > 0 %}

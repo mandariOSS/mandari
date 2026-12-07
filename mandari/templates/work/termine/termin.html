@@ -17,7 +17,7 @@ Person sie sehen darf).
 
 {% block work_header %}
 <c-rahmen.kopfband titel="{% if termin %}{{ termin.title }}{% else %}Neuer Termin{% endif %}" dicht data-testid="termin-kopf"
-    text="{% if termin %}{{ zeit }}{% if termin.location %} · {{ termin.location }}{% endif %}{% else %}Ortstermin, Pressegespräch, Klausur: alles, was keine Sitzung mit Tagesordnung ist.{% endif %}">
+    text="{% if termin %}{{ zeit }}{% if termin.location %} · {{ termin.location }}{% endif %}{% endif %}">
     <c-slot name="oben"><c-insight.zurueck href="{% url 'work:meetings_calendar' org_slug=organization.slug %}">Kalender</c-insight.zurueck></c-slot>
 </c-rahmen.kopfband>
 {% endblock %}
