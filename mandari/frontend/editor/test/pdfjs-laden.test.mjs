@@ -80,16 +80,43 @@ for (const datei of ['pdf.mjs', 'pdf.worker.mjs']) {
   }
 }
 assert.ok(module.size > 0, 'Legacy-Build bringt core-js-Ersatz mit')
-/** Von `modernerBuildMoeglich` erfasst (Stellvertreter je Gruppe) */
-const geprueft = [
-  /^es\.(weak-)?map\.get-or-insert(-computed)?$/,
-  /^es\.math\.sum-precise$/,
-  /^es\.promise\.try$/,
-  /^web\.url\.parse$/,
-  /^es\.uint8-array\./,
-  /^es\.set\.[a-z-]+\.v2$/,
-  /^es\.iterator\./,
-]
+/**
+ * Von `modernerBuildMoeglich` erfasst: je Gruppe prüft sie einen Stellvertreter, den alle Browser zusammen mit den
+ * übrigen Funktionen der Gruppe eingeführt haben. Bewusst als vollständige Liste der Namen: Ein neues Modul, auch
+ * eines aus einer bekannten Gruppe, fällt auf und muss hier mit Blick auf die Prüfung eingetragen werden.
+ */
+const geprueft = new Set([
+  'es.map.get-or-insert',
+  'es.map.get-or-insert-computed',
+  'es.weak-map.get-or-insert',
+  'es.weak-map.get-or-insert-computed',
+  'es.math.sum-precise',
+  'es.promise.try',
+  'web.url.parse',
+  'es.uint8-array.from-base64',
+  'es.uint8-array.set-from-base64',
+  'es.uint8-array.set-from-hex',
+  'es.uint8-array.to-base64',
+  'es.uint8-array.to-hex',
+  'es.set.difference.v2',
+  'es.set.intersection.v2',
+  'es.set.is-disjoint-from.v2',
+  'es.set.is-subset-of.v2',
+  'es.set.is-superset-of.v2',
+  'es.set.symmetric-difference.v2',
+  'es.set.union.v2',
+  'es.iterator.constructor',
+  'es.iterator.drop',
+  'es.iterator.every',
+  'es.iterator.filter',
+  'es.iterator.find',
+  'es.iterator.flat-map',
+  'es.iterator.for-each',
+  'es.iterator.map',
+  'es.iterator.some',
+  'es.iterator.take',
+  'es.iterator.to-array',
+])
 /** Ältere Funktionen bzw. Fehlerkorrekturen, die jeder Browser mit dem modernen Build hat */
 const ausgenommen = new Set([
   'es.array.includes',
@@ -100,7 +127,7 @@ const ausgenommen = new Set([
   'web.dom-exception.stack',
   'web.self',
 ])
-const offen = [...module].filter((m) => !ausgenommen.has(m) && !geprueft.some((muster) => muster.test(m)))
+const offen = [...module].filter((m) => !ausgenommen.has(m) && !geprueft.has(m))
 assert.deepEqual(offen, [], `Neuer Ersatz im Legacy-Build von pdf.js, Prüfung in pdfjs-laden.ts ergänzen: ${offen}`)
 
 console.log('pdfjs-laden: alle Tests bestanden')
