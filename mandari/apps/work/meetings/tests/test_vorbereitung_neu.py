@@ -102,7 +102,8 @@ def test_positionen_vier_gleichrangig_und_alle_uebrigen_unter_andere() -> None:
     andere = [code for code, _label in werte["positionen_andere"]]
 
     assert haupt == ["for", "against", "abstain", "open"]
-    # „Andere …“ ist das Freitextfeld selbst (Code ``other``), die übrigen festen Positionen sind Vorschläge
+    # Unter „Andere …“ stehen die übrigen festen Positionen und zuletzt „Eigener Text …“ (Code ``other``, #1856)
+    assert werte["eigene_position"] == "other"
     assert sorted([*haupt, *andere, "other"]) == sorted(code for code, _ in AgendaItemPosition.POSITION_CHOICES)
     assert [code for code, _label, _klasse in werte["positionen_alle"]] == [*haupt, *andere, "other"]
 
@@ -144,16 +145,20 @@ def test_schalter_an_zeigt_die_neue_vorbereitung(
     # Leiste: vier gleichrangige Positionen in fester Reihenfolge, die übrigen unter „Andere …“
     leiste = re.findall(r'name="position-leiste" value="(\w+)"', html)
     assert leiste == ["for", "against", "abstain", "open"]
-    # „Andere …“ ist ein Freitextfeld; die übrigen festen Positionen stehen als Vorschläge darunter
-    assert 'placeholder="Andere …" list="vb-andere-vorschlaege" maxlength="200"' in html
-    andere = re.search(r'<datalist id="vb-andere-vorschlaege">(.*?)</datalist>', html, re.S)
+    # „Andere …“ ist ein Auswahlfeld mit den übrigen festen Positionen und „Eigener Text …“; das Textfeld dazu hängt
+    # fest am gewählten TOP (#1856)
+    andere = re.search(r'<select class="wf-eingabe wf-auswahl vb-andere"[^>]*>(.*?)</select>', html, re.S)
     assert andere
-    assert re.findall(r'<option value="([^"]+)">', andere.group(1)) == [
-        "Vertagung",
-        "Verweisung",
-        "Mit Änderungsantrag",
-        "Kenntnisnahme",
+    assert re.findall(r'<option value="(\w*)">([^<]+)</option>', andere.group(1)) == [
+        ("", "Andere …"),
+        ("defer", "Vertagung"),
+        ("refer", "Verweisung"),
+        ("amended", "Mit Änderungsantrag"),
+        ("info", "Kenntnisnahme"),
+        ("other", "Eigener Text …"),
     ]
+    assert 'x-model="selectedItem.positionText" @input="positionTextGeaendert()"' in html
+    assert "datalist" not in html
     # Funktionen der bisherigen Seite bleiben erreichbar (Auszug; vollständig im E2E-Test)
     for merkmal in (
         'id="reasoning-input"',
