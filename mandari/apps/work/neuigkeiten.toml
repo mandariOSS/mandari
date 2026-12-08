@@ -31,6 +31,13 @@
 # Version und dass keine Version fehlt.
 
 [[eintrag]]
+datum = 2026-12-08
+version = ""
+bereich = "sitzungen"
+titel = "Unterlagen der Sitzungsvorbereitung erscheinen auch in älteren Browsern."
+text = """In der Vorbereitung einer Sitzung zeigte Safari vor Version 26.2 die PDF-Unterlagen nicht an. Jetzt erscheinen sie dort wie in anderen Browsern. Kann Ihr Browser die Blattansicht trotzdem nicht darstellen, zeigt er die Unterlage mit seinem eigenen PDF-Betrachter an derselben Stelle. „Im neuen Tab öffnen“ zeigt eigene PDF-Anlagen jetzt an, statt sie herunterzuladen."""
+
+[[eintrag]]
 datum = 2026-12-07
 version = ""
 bereich = "fraktionssitzungen"

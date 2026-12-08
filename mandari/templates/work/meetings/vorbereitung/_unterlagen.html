@@ -74,9 +74,12 @@ Anmerkungen je Seite rechts neben dem Blatt (organisationsweit, wie bisher). Am 
         <div class="vb-unterlage-koerper">
             <div class="vb-blatt" x-ref="blatt" tabindex="0" role="region" data-eigene-tasten
                  :aria-label="aktiveUnterlage ? 'Unterlage: ' + aktiveUnterlage.name : 'Unterlage'"
-                 :class="blattZustand === '' && 'leer'"></div>
+                 :class="(blattZustand === '' || ersatzVorschau) && 'leer'"></div>
             <p class="vb-laden" x-show="blattZustand === 'laedt'" x-cloak role="status">Unterlage wird geladen …</p>
-            <div class="vb-unterlage-leer" x-show="blattZustand === 'fehler'" x-cloak>
+            {# Scheitert pdf.js (ältere Browser), zeigt der PDF-Betrachter des Browsers die Unterlage; das iframe legt eingebettet an #}
+            <div class="vb-ersatz" x-data="eingebettet" data-quelle="ersatzVorschau" data-titel="Unterlage"
+                 x-show="ersatzVorschau" x-cloak></div>
+            <div class="vb-unterlage-leer" x-show="blattZustand === 'fehler' && !ersatzVorschau" x-cloak>
                 <p>Die Unterlage lässt sich hier nicht anzeigen.</p>
                 <a class="wf-knopf" :href="aktiveUnterlage ? aktiveUnterlage.oeffnen : '#'" target="_blank" rel="noopener noreferrer">Im neuen Tab öffnen</a>
             </div>
