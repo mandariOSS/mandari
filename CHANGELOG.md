@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+## [0.14.5] – 2026-12-08
+
 ### Behoben
 - Sitzungsvorbereitung, eigene Position (#1856): Der eigene Text unter „Andere …“ stand nach der ersten Eingabe auf jedem TOP, und wer danach in das Feld klickte und die Seite verbarg oder verließ, speicherte ihn am gerade offenen TOP. Das Feld hörte nach einer Eingabe mit Fokus auf, dem gewählten TOP zu folgen. „Andere …“ ist jetzt wieder ein Auswahlfeld mit Vertagung, Verweisung, Mit Änderungsantrag, Kenntnisnahme und „Eigener Text …“; beim eigenen Text steht daneben ein Textfeld, das fest zum gewählten TOP gehört und wie die Begründung je TOP speichert, auch direkt vor einem TOP-Wechsel. Leiste und Positionsblatt am Handy gleich; bei verdecktem nichtöffentlichem TOP bleibt der Text ausgeblendet. Außerdem überschreibt die Echtzeit den eigenen Text und die Begründung nicht mehr, solange sie noch auf das verzögerte Speichern warten: Ein Klick auf „endgültig“ direkt nach dem Tippen leerte beide bisher über das Echo der eigenen Speicherung.
 
