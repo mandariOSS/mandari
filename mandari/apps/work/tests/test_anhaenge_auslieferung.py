@@ -267,10 +267,12 @@ def test_vorbereitungs_dokument_nur_mit_vorbereitungsrecht(
     assert erlaubt.status_code == 200
     assert _inhalt(erlaubt) == INHALT
     assert erlaubt["Content-Disposition"].startswith("attachment")
-    # Die Vorschau zeigt PDF eingebettet
+    assert erlaubt["X-Frame-Options"] == "DENY"
+    # Die Vorschau zeigt PDF eingebettet, auch im iframe derselben Herkunft (Ersatz für pdf.js, #1853)
     vorschau = client_for(vorbereitung["mitglied"].user).get(url + "?vorschau=1")
     assert vorschau["Content-Disposition"].startswith("inline")
     assert vorschau["Content-Type"] == "application/pdf"
+    assert vorschau["X-Frame-Options"] == "SAMEORIGIN"
 
     assert client_for(vorbereitung["ohne_recht"].user).get(url).status_code == 403
     assert doc.display_url == url

@@ -135,7 +135,8 @@ def attachment_response(fieldfile: Any, filename: str = "", *, allow_pdf_inline:
     except (FileNotFoundError, ValueError, OSError):
         raise Http404("Datei nicht gefunden.") from None
     suffix = PurePosixPath(name).suffix.lower()
-    inline = is_embeddable(name) or (allow_pdf_inline and suffix == ".pdf")
+    pdf_vorschau = allow_pdf_inline and suffix == ".pdf"
+    inline = is_embeddable(name) or pdf_vorschau
     content_type = mimetypes.guess_type(name)[0] if inline else None
     response = FileResponse(
         handle,
@@ -144,6 +145,10 @@ def attachment_response(fieldfile: Any, filename: str = "", *, allow_pdf_inline:
         content_type=content_type or "application/octet-stream",
     )
     response["X-Content-Type-Options"] = "nosniff"
+    if pdf_vorschau:
+        # Die PDF-Vorschau steht in einem iframe derselben Herkunft (Vorbereitung, Fraktionssitzung). Ohne den
+        # Reverse Proxy (Kubernetes, Entwicklung) setzte die XFrameOptionsMiddleware sonst DENY.
+        response["X-Frame-Options"] = "SAMEORIGIN"
     response["Cache-Control"] = "private, no-store"
     return response
 
