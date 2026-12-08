@@ -177,25 +177,48 @@ class TestVorbereitungNeu:
         _warte_auf_top(page, str(tops[1].id))
         expect(page.locator(".vb-leiste input[value='against']")).to_be_checked()
 
-        # „Andere …“ ist ein Freitextfeld: ein eigener Text wird zur Position „Andere“, ein Vorschlag (auch klein
-        # geschrieben) zur festen Position
-        andere = page.locator(".vb-leiste input[data-eigene-position]")
+        # „Andere …“ ist ein Auswahlfeld; „Eigener Text …“ öffnet daneben ein Textfeld, dessen Text nur zu diesem
+        # TOP gehört (#1856)
+        andere = page.locator(".vb-leiste select.vb-andere")
+        eigene = page.locator(".vb-leiste input[data-eigene-position]")
         alles_gespeichert = (
             "() => { const d = window.Alpine.$data(document.querySelector('[x-data^=\"vorbereitung\"]'));"
             " return d.pendingSaves === 0 && Object.keys(d._timers).length === 0; }"
         )
-        andere.fill("Zustimmung mit Maßgabe")
-        andere.press("Tab")
+        expect(eigene).to_have_count(0)
+        andere.select_option("other")
+        expect(eigene).to_be_focused()
+        eigene.fill("Zustimmung mit Maßgabe")
         page.wait_for_function(alles_gespeichert, timeout=10000)
         position.refresh_from_db()
         assert position.position == "other"
         assert position.get_position_text_decrypted() == "Zustimmung mit Maßgabe"
         expect(page.locator(".vb-leiste input[value='against']")).not_to_be_checked()
-        expect(andere).to_have_value("Zustimmung mit Maßgabe")
-        andere.fill("vertagung")
-        andere.press("Tab")
+
+        # Nächster TOP: eigener Text unabhängig vom vorigen; das Feld zeigt nie den Text eines anderen TOPs
+        page.get_by_role("button", name="Nächster TOP").click()
+        _warte_auf_top(page, str(tops[2].id))
+        expect(andere).to_have_value("")
+        expect(eigene).to_have_count(0)
+        andere.select_option("other")
+        expect(eigene).to_have_value("")
+        eigene.fill("Kenntnisnahme, Bericht im Ausschuss erbeten")
+        # Wechsel direkt nach dem Tippen speichert noch am richtigen TOP
+        page.get_by_role("button", name="Voriger TOP").click()
+        _warte_auf_top(page, str(tops[1].id))
+        expect(eigene).to_have_value("Zustimmung mit Maßgabe")
         page.wait_for_function(alles_gespeichert, timeout=10000)
-        expect(andere).to_have_value("Vertagung")
+        zweite = AgendaItemPosition.objects.get(organization=admin.organization, agenda_item=tops[2])
+        assert zweite.position == "other"
+        assert zweite.get_position_text_decrypted() == "Kenntnisnahme, Bericht im Ausschuss erbeten"
+        position.refresh_from_db()
+        assert position.get_position_text_decrypted() == "Zustimmung mit Maßgabe"
+
+        # Feste Position aus der Auswahl: Textfeld weg, Text gelöscht
+        andere.select_option("defer")
+        page.wait_for_function(alles_gespeichert, timeout=10000)
+        expect(eigene).to_have_count(0)
+        expect(andere).to_have_value("defer")
         position.refresh_from_db()
         assert position.position == "defer"
         assert position.position_text_encrypted is None

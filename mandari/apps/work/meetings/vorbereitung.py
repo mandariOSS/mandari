@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 NEUE_VORLAGE = "work/meetings/vorbereitung/seite.html"
 #: Vier gleichrangige Positionen in der Leiste (in dieser Reihenfolge); alle übrigen stehen unter „Andere …“
 HAUPT_POSITIONEN = ("for", "against", "abstain", "open")
-#: „Andere …“ ist ein Freitextfeld; die übrigen festen Positionen stehen dort nur als Vorschläge
+#: Letzter Eintrag unter „Andere …“ („Eigener Text …“): daneben ein Textfeld für genau diesen TOP (#1856)
 EIGENE_POSITION = "other"
 #: Farbklasse des Positionspunkts (static/css/work-vorbereitung.css), immer zusammen mit dem Text
 POSITIONS_KLASSEN = {"for": "zustimmung", "against": "ablehnung", "abstain": "enthaltung", "open": "offen"}
@@ -41,6 +41,7 @@ class Positionen(TypedDict):
     positionen_haupt: list[tuple[str, str, str]]
     positionen_andere: list[tuple[str, str]]
     positionen_alle: list[tuple[str, str, str]]
+    eigene_position: str
 
 
 def neue_ansicht(organization: Any) -> bool:
@@ -58,6 +59,7 @@ def positionen_fuer_leiste() -> Positionen:
         "positionen_alle": [
             (code, labels[code], POSITIONS_KLASSEN.get(code, "andere")) for code in (*HAUPT_POSITIONEN, *andere)
         ],
+        "eigene_position": EIGENE_POSITION,
     }
 
 

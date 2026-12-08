@@ -562,14 +562,19 @@ export const preparationApp = defineComponent(() => {
       this.queue(prefix + '-' + item.id, () => fn(item), delay)
     },
 
-    /** Felder, die erst beim Verlassen speichern (neue Ansicht: „Andere …“), vor Wechsel oder Verlassen übernehmen */
-    eingabenUebernehmen(): void {},
+    /** Feld „Eigene Position“ (Text bei „Andere“) geändert: verzögert je TOP speichern wie die Begründung (#1856) */
+    positionTextGeaendert(): void {
+      const item = this.selectedItem
+      if (item)
+        this.queueItemSave('position-text', item, (it) =>
+          this.savePositionFields(it, { position_text: it.positionText }),
+        )
+    },
 
     // Anstehende Debounce-Saves beim TOP-Wechsel NICHT verwerfen, sondern
     // sofort ausfuehren — die Callbacks halten ihre TOP-Referenz, sodass die
     // Eingabe am korrekten (alten) TOP gespeichert wird.
     flushTimers(): void {
-      this.eingabenUebernehmen()
       for (const key of Object.keys(this._timers)) {
         window.clearTimeout(this._timers[key])
         delete this._timers[key]
@@ -1209,9 +1214,9 @@ export const preparationApp = defineComponent(() => {
           if ('reasoning' in p) stand.reasoning = p.reasoning || ''
           sicherung.serverstandSetzen({ top: item.id, bereich: 'position' }, stand)
           if (p.position) item.position = p.position
-          // Eigene Position nicht überschreiben, während hier getippt wird (bisherige Ansicht; die neue schützt das
-          // Feld selbst, solange es den Fokus hat)
-          if ('position_text' in p && active?.id !== 'position-text-input') {
+          // Eigene Position nicht überschreiben, während hier getippt wird (Textfeld beider Ansichten, #1856)
+          const tipptEigene = active instanceof HTMLElement && active.matches('[data-eigene-position]')
+          if ('position_text' in p && !tipptEigene) {
             item.positionText = p.position_text || ''
           }
           if ('is_final' in p) item.isFinal = !!p.is_final

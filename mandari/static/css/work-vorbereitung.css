@@ -223,8 +223,8 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 .vb-pos:has(input:checked) { border-color: var(--wf-work); background: var(--wf-work-flaeche); font-weight: 600; }
 .vb-pos:has(input:focus-visible) { outline: 2px solid var(--wf-work); outline-offset: 2px; }
 .vb-andere { width: 9.5rem; text-overflow: ellipsis; }
-/* „Andere …“ ist ein Freitextfeld: gewählt hervorgehoben wie die Optionsfelder */
-input.wf-eingabe.gewaehlt[data-eigene-position] { border-color: var(--wf-work); background-color: var(--wf-work-flaeche); font-weight: 600; }
+/* „Eigener Text …“: Textfeld für genau diesen TOP neben der Auswahl (#1856), gewählt hervorgehoben wie die Optionsfelder */
+.vb-eigene { width: 16rem; min-width: 8rem; flex: 0 1 auto; text-overflow: ellipsis; border-color: var(--wf-work); }
 .vb-pos-mobil { display: none; }
 .vb-stand { margin-left: auto; font-size: 13px; color: var(--wf-text2); white-space: nowrap; }
 .vb-stand .kurz { display: none; }
@@ -277,6 +277,7 @@ input.wf-eingabe.gewaehlt[data-eigene-position] { border-color: var(--wf-work); 
   .vb-liste:not(.blatt-offen) .wf-tl-zeile > .wf-punkt { margin-top: 0; }
   .vb-leiste .beschriftung { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .vb-andere { width: 7.5rem; }
+  .vb-eigene { width: 11rem; }
   .vb-stand .lang, .vb-reiter .lang { display: none; }
   .vb-stand .kurz, .vb-reiter .kurz { display: inline; }
   /* Fünf Reiter (mit Aufgaben) passen in die schmale Spalte: engerer Abstand, Bedienschrift 13 px */
@@ -342,7 +343,7 @@ input.wf-eingabe.gewaehlt[data-eigene-position] { border-color: var(--wf-work); 
   .vb-pos-blatt { display: block; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
   .vb-pos-blatt-inhalt { display: grid; gap: 14px; padding: 12px 16px 8px; }
   .vb-positionen.senkrecht { flex-direction: column; gap: 6px; }
-  .vb-positionen.senkrecht .vb-pos, .vb-positionen.senkrecht select { height: 44px; width: 100%; font-size: 15px; }
+  .vb-positionen.senkrecht .vb-pos, .vb-positionen.senkrecht select, .vb-positionen.senkrecht .vb-eigene { height: 44px; width: 100%; font-size: 15px; }
   .vb-leiste { flex-wrap: nowrap; gap: 8px; padding-left: 12px; }
   .vb-leiste-position, .vb-stand { display: none; }
   .vb-pos-mobil { display: inline-flex; flex: 1 1 auto; justify-content: flex-start; height: 40px; min-width: 0; overflow: hidden; }
