@@ -32,6 +32,15 @@
 
 [[eintrag]]
 datum = 2026-12-08
+version = "0.14.5"
+bereich = "sitzungen"
+titel = "Ein eigener Text zur Position gilt jetzt nur für seinen Tagesordnungspunkt."
+text = """In der Sitzungsvorbereitung wählen Sie unter „Andere …“ wieder aus einer Liste: Vertagung, Verweisung, \
+Mit Änderungsantrag, Kenntnisnahme oder „Eigener Text …“. Beim eigenen Text erscheint daneben ein Feld, dessen Text \
+nur zu diesem Tagesordnungspunkt gehört. Bisher konnte der zuletzt getippte Text auf anderen Punkten auftauchen."""
+
+[[eintrag]]
+datum = 2026-12-08
 version = ""
 bereich = "sitzungen"
 titel = "Unterlagen der Sitzungsvorbereitung erscheinen auch in älteren Browsern."
