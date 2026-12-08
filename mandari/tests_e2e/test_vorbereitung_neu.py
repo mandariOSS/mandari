@@ -33,7 +33,7 @@ from insight_core.models import (
     OParlSource,
 )
 from tests_e2e.conftest import ADMIN_PASSWORD as PASSWORD
-from tests_e2e.conftest import BrowserProblems, component_state, wait_for_component
+from tests_e2e.conftest import BrowserProblems, component_state, login_via_form, wait_for_component
 
 RIS = "https://ris.example.org"
 
@@ -232,6 +232,47 @@ class TestVorbereitungNeu:
         wait_for_component(page, "vorbereitung")
         screenshot("vorbereitung_neu_1920_dunkel")
         dark_mode(False)
+
+    def test_echo_leert_noch_nicht_gesendeten_text_nicht(
+        self, page: Any, asgi_server: Any, admin: Any, schalter_an: None, tmp_path: Path
+    ) -> None:
+        """
+        Der Server meldet jede Speicherung auch dem eigenen Browser (WebSocket). Das Echo von „endgültig“ trägt den
+        alten Stand und darf den eigenen Text und die Begründung nicht leeren, solange sie noch auf das verzögerte
+        Speichern warten; sonst schriebe das Speichern danach den leeren Wert (#1856).
+        """
+        meeting = _sitzung(admin, tmp_path)
+        top = OParlAgendaItem.objects.get(meeting=meeting, number="2")
+        page.set_viewport_size({"width": 1920, "height": 1080})
+        login_via_form(page, asgi_server.url, admin.user.email, PASSWORD)
+        page.goto(f"{asgi_server.url}/work/{admin.organization.slug}/meetings/{meeting.id}/prepare/#top-{top.id}")
+        wait_for_component(page, "vorbereitung")
+        _warte_auf_top(page, str(top.id))
+        page.wait_for_function(
+            "() => window.Alpine.$data(document.querySelector('[x-data^=\"vorbereitung\"]')).realtime === 'ws'",
+            timeout=10000,
+        )
+        alles_gespeichert = (
+            "() => { const d = window.Alpine.$data(document.querySelector('[x-data^=\"vorbereitung\"]'));"
+            " return d.pendingSaves === 0 && Object.keys(d._timers).length === 0; }"
+        )
+        page.locator(".vb-leiste select.vb-andere").select_option("other")
+        page.wait_for_function(alles_gespeichert, timeout=10000)
+        page.locator(".vb-leiste input[data-eigene-position]").fill("Zustimmung mit Maßgabe")
+        page.get_by_role("tab", name="Begründung").click()
+        page.locator("#reasoning-input").fill("Nur mit Deckungsvorschlag.")
+        # Sofort „endgültig“: Dessen Echo kommt, bevor Text und Begründung gesendet sind
+        page.locator(".vb-leiste .wf-haken input").check()
+        page.wait_for_timeout(300)
+        page.wait_for_function(alles_gespeichert, timeout=10000)
+        page.wait_for_timeout(500)
+        expect(page.locator(".vb-leiste input[data-eigene-position]")).to_have_value("Zustimmung mit Maßgabe")
+        expect(page.locator("#reasoning-input")).to_have_value("Nur mit Deckungsvorschlag.")
+        position = AgendaItemPosition.objects.get(organization=admin.organization, agenda_item=top)
+        assert position.is_final is True
+        assert position.position == "other"
+        assert position.get_position_text_decrypted() == "Zustimmung mit Maßgabe"
+        assert position.get_reasoning_decrypted() == "Nur mit Deckungsvorschlag."
 
     def test_lange_tagesordnung_81_tops(
         self, page: Any, goto: Any, login: Any, admin: Any, problems: BrowserProblems, schalter_an: None, tmp_path: Path
