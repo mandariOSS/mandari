@@ -114,6 +114,9 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 .vb-unterlage-koerper { flex: 1 1 auto; min-height: 0; display: flex; position: relative; }
 .vb-blatt { flex: 1 1 auto; min-width: 0; overflow: auto; background: var(--wf-papier); outline-offset: -2px; }
 .vb-blatt.leer { display: none; }
+/* PDF-Betrachter des Browsers, wenn pdf.js die Unterlage nicht zeigen kann (ältere Browser) */
+.vb-ersatz { flex: 1 1 auto; min-width: 0; background: var(--wf-papier); }
+.vb-ersatz iframe { display: block; width: 100%; height: 100%; border: 0; }
 .vb-seiten { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px 24px 40px; min-width: min-content; --scale-round-x: 1px; --scale-round-y: 1px; }
 .vb-seite { position: relative; flex: none; background: #fff; box-shadow: 0 1px 3px rgba(17, 24, 39, .14); }
 .vb-seite canvas { display: block; width: 100%; height: 100%; }

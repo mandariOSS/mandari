@@ -479,3 +479,62 @@ class TestVorbereitungNeu:
         assert len(versuche) == 3, versuche
         position = AgendaItemPosition.objects.get(organization=admin.organization, agenda_item=top)
         assert position.position == "for"
+
+    def test_aelterer_browser_bekommt_legacy_build(
+        self,
+        page: Any,
+        goto: Any,
+        login: Any,
+        admin: Any,
+        problems: BrowserProblems,
+        schalter_an: None,
+        tmp_path: Path,
+    ) -> None:
+        """Safari vor 26.2 kennt Map-Upsert und Math.sumPrecise nicht: Die Vorbereitung lädt den Legacy-Build."""
+        page.add_init_script(
+            "delete Map.prototype.getOrInsertComputed; delete WeakMap.prototype.getOrInsertComputed;"
+            " delete Map.prototype.getOrInsert; delete WeakMap.prototype.getOrInsert; delete Math.sumPrecise;"
+            " window.__vorher = [typeof Math.sumPrecise, typeof Map.prototype.getOrInsertComputed];"
+        )
+        meeting = _sitzung(admin, tmp_path)
+        top = OParlAgendaItem.objects.get(meeting=meeting, number="2")
+        page.set_viewport_size({"width": 1440, "height": 900})
+        login(admin.user.email, PASSWORD)
+        goto(f"/work/{admin.organization.slug}/meetings/{meeting.id}/prepare/#top-{top.id}")
+        wait_for_component(page, "vorbereitung")
+        _warte_auf_top(page, str(top.id))
+        assert page.evaluate("() => window.__vorher") == ["undefined", "undefined"]
+
+        # Seite gezeichnet und Text markierbar: Der moderne Build bräche hier in render() ab
+        expect(page.locator(".vb-seite canvas").first).to_be_visible(timeout=15000)
+        expect(page.locator(".vb-seite .textLayer").first).to_contain_text("Radweg")
+        expect(page.locator(".vb-ersatz")).to_be_hidden()
+        problems.assert_clean("Vorbereitung mit Legacy-Build von pdf.js")
+
+    def test_ohne_pdfjs_zeigt_der_browser_die_unterlage(
+        self,
+        page: Any,
+        goto: Any,
+        login: Any,
+        admin: Any,
+        problems: BrowserProblems,
+        schalter_an: None,
+        tmp_path: Path,
+    ) -> None:
+        """Lässt sich pdf.js nicht laden, zeigt der PDF-Betrachter des Browsers die Unterlage im selben Bereich."""
+        page.route("**/assets/pdf-*.js", lambda route: route.abort())
+        meeting = _sitzung(admin, tmp_path)
+        top = OParlAgendaItem.objects.get(meeting=meeting, number="2")
+        datei = OParlFile.objects.get(external_id=f"{RIS}/file/2")
+        page.set_viewport_size({"width": 1440, "height": 900})
+        login(admin.user.email, PASSWORD)
+        goto(f"/work/{admin.organization.slug}/meetings/{meeting.id}/prepare/#top-{top.id}")
+        wait_for_component(page, "vorbereitung")
+        _warte_auf_top(page, str(top.id))
+
+        rahmen = page.locator(".vb-ersatz iframe")
+        expect(rahmen).to_have_attribute("src", f"/insight/dokumente/{datei.id}/preview/", timeout=15000)
+        expect(page.locator(".vb-ersatz")).to_be_visible()
+        expect(page.get_by_text("Die Unterlage lässt sich hier nicht anzeigen.")).to_be_hidden()
+        expect(page.locator(".vb-blatt")).to_be_hidden()
+        problems.assert_clean("Vorbereitung ohne pdf.js")

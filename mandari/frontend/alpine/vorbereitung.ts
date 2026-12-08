@@ -166,7 +166,8 @@ export function unterlagenFuer(item: PreparedItem | null, docs: SupplementaryDoc
       istPdf,
       istLink,
       vorschau: istPdf ? String(d.preview_url || '') : '',
-      oeffnen: String(d.url || ''),
+      // PDF im neuen Tab ansehen: Die Adresse ohne `?vorschau` liefert die Datei als Download
+      oeffnen: istPdf && d.preview_url ? String(d.preview_url) : String(d.url || ''),
       ankerArt: d.preview_kind,
       ankerId: d.preview_id,
       quelle: d,
@@ -252,6 +253,11 @@ export function vorbereitung() {
     },
     get aktiveUnterlage(): Unterlage | null {
       return this.unterlagen[this.unterlageIndex] || null
+    },
+    /** Zeigt pdf.js die PDF-Unterlage nicht (ältere Browser, Ladefehler), übernimmt der PDF-Betrachter des Browsers */
+    get ersatzVorschau(): string {
+      const u = this.aktiveUnterlage
+      return this.blattZustand === 'fehler' && u?.istPdf ? u.vorschau : ''
     },
     get sichtbareUnterlagen(): Unterlage[] {
       const alle = this.unterlagen
