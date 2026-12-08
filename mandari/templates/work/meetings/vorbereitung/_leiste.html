@@ -1,6 +1,7 @@
 {% comment %}
-Leiste unten, fest: Position der Fraktion (vier gleichrangige Werte als Optionsfelder, „Andere …“ als Freitextfeld
-mit den übrigen Positionen als Vorschlägen, endgültig), Stand der Vorbereitung, voriger und nächster TOP. Am Handy: Knopf „Position“ (öffnet das Blatt) und
+Leiste unten, fest: Position der Fraktion (vier gleichrangige Werte als Optionsfelder, die übrigen und „Eigener Text …“
+unter „Andere …“, beim eigenen Text ein Textfeld für genau diesen TOP, #1856; endgültig), Stand der Vorbereitung, voriger
+und nächster TOP. Am Handy: Knopf „Position“ (öffnet das Blatt) und
 TOP-Wechsel. Die Positionspunkte stehen immer mit Text. Die Namen der TOP-Knöpfe nennen Nummer und Titel, sodass
 der sichtbare Text (am Handy nur die Nummer) im Namen steht (WCAG 2.5.3).
 {% endcomment %}
@@ -16,14 +17,17 @@ der sichtbare Text (am Handy nur die Nummer) im Namen steht (WCAG 2.5.3).
                 </label>
                 {% endfor %}
             </div>
-            <input type="text" class="wf-eingabe vb-andere" :class="{ gewaehlt: istAndere, 'fs-noe': noeVerdeckt(selectedItem) }" aria-label="Andere Position (eigener Text oder Vorschlag)"
-                   placeholder="Andere …" list="vb-andere-vorschlaege" maxlength="{{ position_text_max }}" autocomplete="off"
-                   x-effect="andereFeldAbgleichen($el)" :title="andereText"
-                   :readonly="noeVerdeckt(selectedItem)"
-                   @change="andereGeaendert" @focusout="andereFeldAbgleichen($el, true)" data-eigene-position>
-            <datalist id="vb-andere-vorschlaege">
-                {% for code, label in positionen_andere %}<option value="{{ label }}"></option>{% endfor %}
-            </datalist>
+            <select class="wf-eingabe wf-auswahl vb-andere" :class="istAndere && 'gewaehlt'" aria-label="Andere Position"
+                    :value="andereWahl" @change="andereGewaehlt">
+                <option value="">Andere …</option>
+                {% for code, label in positionen_andere %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+                <option value="{{ eigene_position }}">Eigener Text …</option>
+            </select>
+            <template x-if="eigenerTextSichtbar">
+                <input type="text" class="wf-eingabe vb-eigene" aria-label="Eigene Position zu diesem TOP"
+                       placeholder="Eigene Position, z. B. Zustimmung mit Maßgabe" maxlength="{{ position_text_max }}" autocomplete="off"
+                       x-model="selectedItem.positionText" @input="positionTextGeaendert()" :title="selectedItem.positionText" data-eigene-position>
+            </template>
             <label class="wf-haken">
                 <input type="checkbox" x-model="selectedItem.isFinal" @change="endgueltigSetzen()"> endgültig
             </label>

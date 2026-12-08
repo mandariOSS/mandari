@@ -580,8 +580,10 @@ export const preparationApp = defineComponent(() => {
       this.queue(prefix + '-' + item.id, () => fn(item), delay)
     },
 
-    /** Felder, die erst beim Verlassen speichern (neue Ansicht: „Andere …“), vor Wechsel oder Verlassen übernehmen */
-    eingabenUebernehmen(): void {},
+    /** Eigene Eingabe in diesem Feld des TOPs wartet noch auf das verzögerte Speichern (`queueItemSave`) */
+    eingabeWartet(prefix: string, item: PreparedItem): boolean {
+      return `${prefix}-${item.id}` in this._timers
+    },
 
     // ---------- Eingaben aus dem Template (CSP-Build von Alpine: ein Ausdruck, keine Pfeilfunktion, #172) ----------
     /** Feld „Position“ (eigener Text) geändert */
@@ -692,7 +694,6 @@ export const preparationApp = defineComponent(() => {
     // sofort ausfuehren — die Callbacks halten ihre TOP-Referenz, sodass die
     // Eingabe am korrekten (alten) TOP gespeichert wird.
     flushTimers(): void {
-      this.eingabenUebernehmen()
       for (const key of Object.keys(this._timers)) {
         window.clearTimeout(this._timers[key])
         delete this._timers[key]
@@ -1424,15 +1425,16 @@ export const preparationApp = defineComponent(() => {
           if ('reasoning' in p) stand.reasoning = p.reasoning || ''
           sicherung.serverstandSetzen({ top: item.id, bereich: 'position' }, stand)
           if (p.position) item.position = p.position
-          // Eigene Position nicht überschreiben, während hier getippt wird (bisherige Ansicht; die neue schützt das
-          // Feld selbst, solange es den Fokus hat)
-          if ('position_text' in p && active?.id !== 'position-text-input') {
+          // Eigenen Text und Begründung nicht überschreiben, während hier getippt wird oder die Eingabe noch auf das
+          // verzögerte Speichern wartet: Auch das Echo der eigenen Speicherung (etwa „endgültig“ direkt nach dem
+          // Tippen) trägt den alten Stand, und das Speichern danach schriebe ihn zurück (#1856)
+          const tipptEigene = active instanceof HTMLElement && active.matches('[data-eigene-position]')
+          if ('position_text' in p && !tipptEigene && !this.eingabeWartet('position-text', item)) {
             item.positionText = p.position_text || ''
           }
           if ('is_final' in p) item.isFinal = !!p.is_final
           if ('outcome' in p) item.outcome = p.outcome || ''
-          // Begründung nicht überschreiben, während hier getippt wird
-          if ('reasoning' in p && active?.id !== 'reasoning-input') {
+          if ('reasoning' in p && active?.id !== 'reasoning-input' && !this.eingabeWartet('reasoning', item)) {
             item.reasoning = p.reasoning || ''
           }
         } else {
