@@ -4,8 +4,8 @@ Akten der Ablage (Issue #154): automatisch angelegt, nach dem Aktenplan geordnet
 
 **Automatisch:** Jede Vorlage hat ihre Vorgangsakte, jede Sitzung ihre Sitzungsakte, jedes Gremium seine Gremienakte.
 Sie entstehen mit dem Objekt (Signal beim Anlegen, ``signale.py``); den Bestand legt die Migration ``session.0089`` an,
-nachträglich fehlende ``fehlende_anlegen`` (Verwaltungsbefehl ``session_akten_anlegen``). Freie Ordner legt die
-Verwaltung über Befehle an.
+nachträglich fehlende ``fehlende_anlegen`` (Verwaltungsbefehl ``session_akten_anlegen`` und nach jedem ``migrate``,
+``post_migrate_anlegen``). Freie Ordner legt die Verwaltung über Befehle an.
 
 **Dokumente einer Akte:** In Vorgangs- und Sitzungsakten liegen die Anlagen der Vorlage bzw. der Sitzung und ihrer
 TOPs (Anlagen an einer Vorlage gehören immer zur Vorgangsakte, auch wenn sie zusätzlich an einem TOP hängen, wie
@@ -26,12 +26,15 @@ Anlagen an einer Vorlage.
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from typing import Any, Final
 
+from django.db import connection, transaction
 from django.db.models import Q, QuerySet
+from django.utils import timezone
 
 from apps.session.models import (
     AKTE_GREMIUM,
@@ -53,6 +56,8 @@ from apps.session.models import (
     SessionTenant,
 )
 from apps.session.visibility import meeting_q, paper_q
+
+from . import aenderungen
 
 VORLAGEN_SEHEN: Final = "view_papers"
 SITZUNGEN_SEHEN: Final = "view_meetings"
@@ -96,18 +101,99 @@ def fehlende_anlegen(tenant: SessionTenant | None = None) -> int:
             SessionAkte(tenant_id=tenant_id, art=art, **{f"{feld}_id": pk})
             for pk, tenant_id in objekte.exclude(pk__in=vorhanden).values_list("pk", "tenant_id")
         ]
-        SessionAkte.objects.bulk_create(fehlend, batch_size=2000, ignore_conflicts=True)
-        # Bei einem Wettlauf mit dem Signal bleibt die schon vorhandene Akte; gezählt wird, was wirklich neu ist
-        angelegt = SessionAkte.objects.filter(pk__in=[akte.pk for akte in fehlend]).values_list("pk", "tenant_id")
-        eintraege = [
-            SessionAblageAenderung(
-                tenant_id=tenant_id, art=SessionAblageAenderung.AKTE, objekt=pk, aktion=SessionAblageAenderung.GEAENDERT
+        # Akten und ihre Einträge im Änderungsprotokoll gemeinsam: Bricht der Lauf ab, fehlt beides und eine
+        # Wiederholung holt beides nach
+        with transaction.atomic():
+            SessionAkte.objects.bulk_create(fehlend, batch_size=2000, ignore_conflicts=True)
+            # Bei einem Wettlauf mit dem Signal bleibt die schon vorhandene Akte; gezählt wird, was wirklich neu ist
+            angelegt = list(
+                SessionAkte.objects.filter(pk__in=[akte.pk for akte in fehlend]).values_list("pk", "tenant_id")
             )
-            for pk, tenant_id in angelegt
-        ]
-        SessionAblageAenderung.objects.bulk_create(eintraege, batch_size=2000)
-        neu += len(eintraege)
+            aenderungen.vermerken_viele([(tenant_id, SessionAblageAenderung.AKTE, pk) for pk, tenant_id in angelegt])
+        neu += len(angelegt)
     return neu
+
+
+def post_migrate_anlegen(sender: Any, **kwargs: Any) -> None:
+    """
+    Nach jedem ``migrate``: Akten für Objekte, die ein älteres Image während des Deploys ohne Akte angelegt hat
+    (zwischen der Migration ``session.0089`` und dem Umschalten). Idempotent; ein Fehler bricht den Deploy nicht ab.
+    """
+    import logging
+
+    try:
+        with transaction.atomic():
+            neu = fehlende_anlegen()
+    except Exception:
+        logging.getLogger(__name__).exception("Ablage: Abgleich der Akten nach migrate fehlgeschlagen.")
+        return
+    if neu:
+        logging.getLogger(__name__).info("Ablage: %s fehlende Akten angelegt.", neu)
+
+
+# =============================================================================
+# Änderungsprotokoll für abgeleitete Angaben
+# =============================================================================
+
+#: Feld des Gremiums, nach dem eine Regel je Aktenart auswählt (wie ``_merkmale``)
+_GREMIUM_FELD: Final = {
+    AKTE_VORGANG: "paper__main_organization_id",
+    AKTE_SITZUNG: "meeting__organization_id",
+    AKTE_GREMIUM: "organization_id",
+}
+
+
+def regel_q(regel: SessionAktenplanRegel) -> Q:
+    """Akten, für die diese Regel in Frage kommt (ohne Eintrag von Hand); reicht als Obermenge für das Protokoll."""
+    bedingung = Q(art=regel.aktenart, aktenplan__isnull=True)
+    if regel.paper_type:
+        bedingung &= Q(paper__paper_type=regel.paper_type)
+    if regel.organization_id and regel.aktenart in _GREMIUM_FELD:
+        bedingung &= Q(**{_GREMIUM_FELD[regel.aktenart]: regel.organization_id})
+    return bedingung
+
+
+def akten_der_regel(regel: SessionAktenplanRegel) -> QuerySet[SessionAkte]:
+    return SessionAkte.objects.filter(tenant_id=regel.tenant_id).filter(regel_q(regel))
+
+
+def akten_des_eintrags(eintrag: SessionAktenplanEintrag) -> QuerySet[SessionAkte]:
+    """Akten, die unter dem Eintrag stehen oder stehen könnten: von Hand zugeordnet oder über eine seiner Regeln."""
+    bedingung = Q(aktenplan_id=eintrag.pk)
+    for regel in SessionAktenplanRegel.objects.filter(eintrag_id=eintrag.pk):
+        bedingung |= regel_q(regel)
+    return SessionAkte.objects.filter(tenant_id=eintrag.tenant_id).filter(bedingung)
+
+
+def vermerken_mit_dokumenten(auswahl: QuerySet[SessionAkte], *, dokumente: bool = True) -> int:
+    """
+    Akten und alle ihre Dokumente ins Änderungsprotokoll, weil sich abgeleitete Angaben geändert haben (Titel,
+    Aktenzeichen, Aufbewahrung, Status, Vertraulichkeit); liefert die Zahl der Einträge. Ein angebundenes DMS liest
+    sie über den Feed nach. Lieber eine Akte zu viel als eine zu wenig.
+    """
+    eintraege: list[tuple[uuid.UUID, str, uuid.UUID]] = [
+        (tenant_id, aenderungen.AKTE, pk) for tenant_id, pk in auswahl.values_list("tenant_id", "pk")
+    ]
+    if not eintraege:
+        return 0
+    if dokumente:
+        sitzungen = auswahl.filter(art=AKTE_SITZUNG).values("meeting_id")
+        bedingung = (
+            Q(paper_id__in=auswahl.filter(art=AKTE_VORGANG).values("paper_id"))
+            | Q(paper__isnull=True, meeting_id__in=sitzungen)
+            | Q(paper__isnull=True, agenda_item__meeting_id__in=sitzungen)
+            | Q(
+                akte_id__in=auswahl.filter(art__in=(AKTE_GREMIUM, AKTE_ORDNER)).values("pk"),
+                paper__isnull=True,
+                meeting__isnull=True,
+                agenda_item__isnull=True,
+            )
+        )
+        eintraege += [
+            (tenant_id, aenderungen.DOKUMENT, pk)
+            for tenant_id, pk in SessionFile.objects.filter(bedingung).values_list("tenant_id", "pk").distinct()
+        ]
+    return aenderungen.vermerken_viele(eintraege)
 
 
 def akte_von(datei: SessionFile) -> SessionAkte | None:
@@ -129,6 +215,31 @@ def ist_abgelegt(datei: SessionFile) -> bool:
 # =============================================================================
 # Aktenplan
 # =============================================================================
+
+
+def aktenplan(tenant: SessionTenant, *, nur_aktive: bool = False, auch: uuid.UUID | None = None) -> list[Any]:
+    """
+    Einträge des Aktenplans nach Kennzeichen (verschlüsselt: die Datenbank kann nicht danach sortieren);
+    ``nur_aktive`` lässt inaktive weg, außer dem Eintrag ``auch`` (etwa die Zuordnung einer Akte von Hand).
+    """
+    eintraege = SessionAktenplanEintrag.objects.filter(tenant=tenant)
+    if nur_aktive:
+        eintraege = eintraege.filter(Q(is_active=True) | Q(pk=auch))
+    return sorted(eintraege, key=lambda eintrag: (str(eintrag.kennzeichen), str(eintrag.titel)))
+
+
+def kennzeichen_vergeben(eintrag: SessionAktenplanEintrag) -> bool:
+    """
+    Hat ein anderer Eintrag des Mandanten dieses Kennzeichen? Die Kennzeichen sind verschlüsselt; die Prüfung läuft
+    deshalb in Python, unter einer Sperre je Mandant bis zum Ende der Transaktion (zwei gleichzeitige Befehle sehen
+    sich so gegenseitig).
+    """
+    if connection.vendor == "postgresql":
+        schluessel = hashlib.blake2b(f"session.aktenplan:{eintrag.tenant_id}".encode(), digest_size=8).digest()
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(%s)", [int.from_bytes(schluessel, "big", signed=True)])
+    andere = SessionAktenplanEintrag.objects.filter(tenant_id=eintrag.tenant_id).exclude(pk=eintrag.pk)
+    return any(str(anderer.kennzeichen) == str(eintrag.kennzeichen) for anderer in andere)
 
 
 @dataclass(frozen=True)
@@ -215,7 +326,7 @@ def titel(akte: SessionAkte) -> str:
     if akte.art == AKTE_VORGANG and akte.paper is not None:
         return " ".join(teil for teil in (akte.paper.reference, str(akte.paper.name or "")) if teil)
     if akte.art == AKTE_SITZUNG and akte.meeting is not None:
-        datum = akte.meeting.start.strftime("%d.%m.%Y") if akte.meeting.start else ""
+        datum = timezone.localtime(akte.meeting.start).strftime("%d.%m.%Y") if akte.meeting.start else ""
         return f"{akte.meeting.name} am {datum}" if datum else str(akte.meeting.name)
     if akte.art == AKTE_GREMIUM and akte.organization is not None:
         return str(akte.organization.name)

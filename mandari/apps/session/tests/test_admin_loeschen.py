@@ -26,8 +26,10 @@ from django.utils import timezone
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
+    SessionAkte,
     SessionCircularResolution,
     SessionConsultation,
+    SessionFile,
     SessionLegislativeTerm,
     SessionMeeting,
     SessionOrganization,
@@ -143,6 +145,12 @@ class TestGremiumImAdmin:
             "Beratungsstation: V/1 – Jugendhilfeausschuss"
         ]
         assert gremium_admin.get_deleted_objects([umlauf], request)[3] == ["Umlaufbeschluss: Umlauf: Umlauf"]
+        # Ablage (Issue #154): Dokumente der Gremienakte blieben sonst ohne Akte zurück
+        abgelegt = _leeres_gremium(w, "Seniorenbeirat")
+        SessionFile.objects.create(
+            tenant=w.tenant, akte=SessionAkte.objects.get(organization=abgelegt), name="Satzung.pdf", size=1
+        )
+        assert gremium_admin.get_deleted_objects([abgelegt], request)[3] == ["Dokument der Gremienakte: Satzung.pdf"]
 
     def test_lange_liste_wird_gekuerzt(self, superuser: Any) -> None:
         w = welt()

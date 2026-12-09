@@ -57,7 +57,6 @@ from ..models import (
     ZIELSYSTEME,
     SessionAblageUebergabe,
     SessionAkte,
-    SessionAktenplanEintrag,
     SessionAktenplanRegel,
     SessionOrganization,
     SessionTenant,
@@ -212,7 +211,9 @@ class AkteView(_AblageMixin, TemplateView):
                 "dokumente": dokumente,
                 "darf_bearbeiten": darf_bearbeiten,
                 "ablage_akte": ablage,
-                "eintraege": SessionAktenplanEintrag.objects.filter(tenant=self.tenant, is_active=True),
+                # Aktive Einträge und der von Hand zugeordnete, auch wenn er inzwischen inaktiv ist: sonst ginge die
+                # Zuordnung beim nächsten Speichern von Titel oder Frist stillschweigend verloren
+                "eintraege": akten.aktenplan(self.tenant, nur_aktive=True, auch=akte.aktenplan_id),
                 "ziele": _ablageziele(self.tenant, rechte) if ablage else [],
                 "dokumentarten": DOKUMENTARTEN,
                 "status_wahl": ABLAGE_STATUS,
@@ -362,7 +363,7 @@ class AktenplanView(_AblageMixin, TemplateView):
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
-        eintraege = list(SessionAktenplanEintrag.objects.filter(tenant=self.tenant))
+        eintraege = akten.aktenplan(self.tenant)
         regeln: dict[Any, list[SessionAktenplanRegel]] = {}
         for regel in SessionAktenplanRegel.objects.filter(tenant=self.tenant).select_related("organization"):
             regeln.setdefault(regel.eintrag_id, []).append(regel)

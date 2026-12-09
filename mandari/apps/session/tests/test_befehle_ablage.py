@@ -664,3 +664,112 @@ def test_aenderungsprotokoll_und_cursor(welt: Welt) -> None:
     with pytest.raises(BadRequestError):
         aenderungen.lesen(welt.tenant, after="kein-cursor")
     assert SessionAblageAenderung.objects.filter(tenant=welt.fremd).count() == 0
+
+
+def test_feed_meldet_abgeleitete_angaben(welt: Welt) -> None:
+    """Titel, Aktenzeichen, Frist, Status und Vertraulichkeit folgen auch aus Fachobjekten und Aktenplan."""
+    vorgang, sitzung, gremium = welt.akte(welt.vorlage), welt.akte(welt.sitzung), welt.akte(welt.gremium)
+    anlage = _anlage(welt)
+    an_sitzung = SessionFile.objects.create(tenant=welt.tenant, meeting=welt.sitzung, name="einladung.txt", size=1)
+    top = SessionAgendaItem.objects.create(meeting=welt.sitzung, number="1", order=1, name="Radweg")
+    an_top = SessionFile.objects.create(tenant=welt.tenant, agenda_item=top, name="karte.txt", size=1)
+    stand = aenderungen.lesen(welt.tenant, after=None, limit=aenderungen.MAX_LIMIT).cursor
+
+    def neu() -> set[tuple[str, uuid.UUID]]:
+        nonlocal stand
+        seite = aenderungen.lesen(welt.tenant, after=stand, limit=aenderungen.MAX_LIMIT)
+        stand = seite.cursor
+        return {(e.art, e.objekt) for e in seite.eintraege}
+
+    AKTE, DOK = aenderungen.AKTE, aenderungen.DOKUMENT
+    vorgang_mit_anlage = {(AKTE, vorgang.pk), (DOK, anlage.pk)}
+
+    # Ohne Änderung eines beobachteten Felds: nichts (auch nicht mit dem entschlüsselten Namen)
+    welt.vorlage.refresh_from_db()
+    welt.vorlage.save()
+    welt.sitzung.save(update_fields=["updated_at"])
+    assert neu() == set()
+
+    # Vorlage umbenannt, freigegeben: Akte (Titel) und Anlagen (Status)
+    welt.vorlage.name = "Radweg Bahnhofstraße"
+    welt.vorlage.save()
+    assert neu() == vorgang_mit_anlage
+    welt.vorlage.status = "draft"
+    welt.vorlage.save(update_fields=["status"])
+    assert neu() == vorgang_mit_anlage
+
+    # Sitzung nichtöffentlich: Sitzungsakte und die Anlagen der Sitzung und ihrer TOPs
+    welt.sitzung.is_public = False
+    welt.sitzung.save()
+    assert neu() == {(AKTE, sitzung.pk), (DOK, an_sitzung.pk), (DOK, an_top.pk)}
+    # TOP nichtöffentlich: nur seine Anlagen
+    top.is_public = False
+    top.save()
+    assert neu() == {(DOK, an_top.pk)}
+    # Gremium umbenannt: nur der Titel der Gremienakte
+    welt.gremium.name = "Ausschuss für Bauen"
+    welt.gremium.save()
+    assert neu() == {(AKTE, gremium.pk)}
+
+    # Aktenplan: neue Regel, geänderter Eintrag, gelöschte Regel, gelöschter Eintrag
+    quittung = welt.befehl(ab.PLAN_ANLEGEN, {"kennzeichen": "022.10", "titel": "Anträge"})
+    eintrag = SessionAktenplanEintrag.objects.get(pk=quittung.aggregate_id)
+    assert neu() == set()
+    regel = welt.befehl(ab.REGEL_ANLEGEN, {"file_plan": str(eintrag.pk), "aktenart": AKTE_VORGANG})
+    assert neu() == vorgang_mit_anlage
+    welt.befehl(ab.PLAN_AENDERN, {"file_plan": str(eintrag.pk), "aufbewahrung_jahre": 30})
+    assert neu() == vorgang_mit_anlage
+    welt.befehl(ab.REGEL_LOESCHEN, {"file_plan_rule": str(regel.aggregate_id)})
+    assert neu() == vorgang_mit_anlage
+    welt.befehl(ab.AKTE_AENDERN, {"record": str(sitzung.pk), "file_plan": str(eintrag.pk)})
+    assert neu() == {(AKTE, sitzung.pk), (DOK, an_sitzung.pk), (DOK, an_top.pk)}
+    welt.befehl(ab.PLAN_LOESCHEN, {"file_plan": str(eintrag.pk)})
+    assert neu() == {(AKTE, sitzung.pk), (DOK, an_sitzung.pk), (DOK, an_top.pk)}
+    # Eine Akte nur mit einer DMS-Kennung: ihre Dokumente bleiben unberührt
+    vorgang.refresh_from_db()
+    vorgang.dms_kennung = "DMS-1"
+    vorgang.save(update_fields=["dms_kennung", "updated_at"])
+    assert neu() == {(AKTE, vorgang.pk)}
+
+
+def test_regeln_eindeutig_auch_ohne_gremium(welt: Welt) -> None:
+    from django.db import IntegrityError, transaction
+
+    from apps.session.models import SessionAktenplanRegel
+
+    eintrag = SessionAktenplanEintrag.objects.create(tenant=welt.tenant, kennzeichen="1", titel="Eins")
+    anderer = SessionAktenplanEintrag.objects.create(tenant=welt.tenant, kennzeichen="2", titel="Zwei")
+    SessionAktenplanRegel.objects.create(tenant=welt.tenant, eintrag=eintrag, aktenart=AKTE_VORGANG)
+    with pytest.raises(IntegrityError), transaction.atomic():
+        SessionAktenplanRegel.objects.create(tenant=welt.tenant, eintrag=anderer, aktenart=AKTE_VORGANG)
+    SessionAktenplanRegel.objects.create(
+        tenant=welt.tenant, eintrag=eintrag, aktenart=AKTE_VORGANG, organization=welt.gremium
+    )
+    with pytest.raises(IntegrityError), transaction.atomic():
+        SessionAktenplanRegel.objects.create(
+            tenant=welt.tenant, eintrag=anderer, aktenart=AKTE_VORGANG, organization=welt.gremium
+        )
+    # Die Datenbank entscheidet auch über den Befehl: 422 statt eines Serverfehlers
+    fehler = _fehler(lambda: welt.befehl(ab.REGEL_ANLEGEN, {"file_plan": str(anderer.pk), "aktenart": AKTE_VORGANG}))
+    assert (fehler.problem.status, fehler.problem.detail) == (422, ab.REGEL_DOPPELT)
+
+
+def test_akte_aendern_schreibt_nur_die_genannten_felder(welt: Welt) -> None:
+    ordner = welt.ordner()
+    veraltet = SessionAkte.objects.get(pk=ordner.pk)
+    welt.befehl(ab.AKTE_AENDERN, {"record": str(ordner.pk), "titel": "Ortsrecht"})
+    # Ein zweiter Befehl, der die Akte vor dem ersten gelesen hätte, setzt den Titel nicht zurück
+    veraltet.aufbewahrung_jahre = 30
+    veraltet.save(update_fields=["aufbewahrung_jahre", "updated_at"])
+    welt.befehl(ab.AKTE_AENDERN, {"record": str(ordner.pk), "aufbewahrung_jahre": 10})
+    ordner.refresh_from_db()
+    assert (ordner.titel, ordner.aufbewahrung_jahre) == ("Ortsrecht", 10)
+
+
+def test_akten_nach_migrate_nachholen(welt: Welt) -> None:
+    """Objekte, die ein älteres Image während des Deploys ohne Akte angelegt hat, bekommen sie nach ``migrate``."""
+    welt.akte(welt.vorlage).delete()
+    akten.post_migrate_anlegen(sender=None)
+    assert welt.akte(welt.vorlage).art == AKTE_VORGANG
+    akten.post_migrate_anlegen(sender=None)
+    assert SessionAkte.objects.filter(paper=welt.vorlage).count() == 1

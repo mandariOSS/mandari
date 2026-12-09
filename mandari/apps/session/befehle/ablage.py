@@ -144,16 +144,10 @@ def _plan_werte(kontext: Kontext, eintrag: SessionAktenplanEintrag) -> list[str]
 
 
 def _plan_speichern(eintrag: SessionAktenplanEintrag) -> None:
-    doppelt = SessionAktenplanEintrag.objects.filter(tenant=eintrag.tenant, kennzeichen=eintrag.kennzeichen).exclude(
-        pk=eintrag.pk
-    )
-    if doppelt.exists():
+    # Kennzeichen sind verschlüsselt: eindeutig je Mandant über die Prüfung unter einer Sperre (``akten``)
+    if akten.kennzeichen_vergeben(eintrag):
         raise CommandError.rule(KENNZEICHEN_VERGEBEN, "kennzeichen")
-    try:
-        with transaction.atomic():
-            eintrag.save()
-    except IntegrityError:
-        raise CommandError.rule(KENNZEICHEN_VERGEBEN, "kennzeichen") from None
+    eintrag.save()
 
 
 @befehl(REGEL_ANLEGEN, recht=EINSTELLUNGEN)
@@ -170,14 +164,14 @@ def regel_anlegen(kontext: Kontext) -> HandlerResult:
         gremium = SessionOrganization.objects.filter(tenant=kontext.tenant, pk=inhalt["organization"]).first()
         if gremium is None:
             raise CommandError.rule(GREMIUM_UNBEKANNT, "organization")
-    vorhanden = SessionAktenplanRegel.objects.filter(
-        tenant=kontext.tenant, aktenart=aktenart, paper_type=paper_type, organization=gremium
-    )
-    if vorhanden.exists():
-        raise CommandError.rule(REGEL_DOPPELT, "aktenart")
-    regel = SessionAktenplanRegel.objects.create(
-        tenant=kontext.tenant, eintrag=eintrag, aktenart=aktenart, paper_type=paper_type, organization=gremium
-    )
+    # Die Eindeutigkeit der Datenbank entscheidet auch bei zwei gleichzeitigen Befehlen (Sicherungspunkt)
+    try:
+        with transaction.atomic():
+            regel = SessionAktenplanRegel.objects.create(
+                tenant=kontext.tenant, eintrag=eintrag, aktenart=aktenart, paper_type=paper_type, organization=gremium
+            )
+    except IntegrityError:
+        raise CommandError.rule(REGEL_DOPPELT, "aktenart") from None
     kontext.protokoll(
         "create",
         regel,
@@ -219,7 +213,7 @@ def akte_anlegen(kontext: Kontext) -> HandlerResult:
 def akte_aendern(kontext: Kontext) -> HandlerResult:
     """Titel (nur Ordner), Eintrag im Aktenplan von Hand und Aufbewahrungsfrist; nur die genannten Felder."""
     inhalt = kontext.inhalt
-    akte = _akte(kontext, inhalt["record"])
+    akte = _akte(kontext, inhalt["record"], sperren=True)
     felder: list[str] = []
     if "titel" in inhalt:
         if akte.art != AKTE_ORDNER:
@@ -233,7 +227,8 @@ def akte_aendern(kontext: Kontext) -> HandlerResult:
     if "aufbewahrung_jahre" in inhalt:
         akte.aufbewahrung_jahre = inhalt["aufbewahrung_jahre"]
         felder.append("aufbewahrung_jahre")
-    akte.save()
+    # Nur die genannten Felder schreiben: ein gleichzeitiger Befehl auf ein anderes Feld bleibt erhalten
+    akte.save(update_fields=[*felder, "updated_at"])
     kontext.protokoll(
         "update",
         akte,
@@ -247,7 +242,8 @@ def akte_aendern(kontext: Kontext) -> HandlerResult:
 @befehl(AKTE_LOESCHEN, eines_von=BEARBEITEN)
 def akte_loeschen(kontext: Kontext) -> HandlerResult:
     """Leeren Ordner löschen; Vorgangs-, Sitzungs- und Gremienakten bleiben mit ihrem Objekt."""
-    akte = _akte(kontext, kontext.inhalt["record"])
+    # Gesperrt, damit kein gleichzeitiges Ablegen zwischen Leerprüfung und Löschen ein Dokument verwaist
+    akte = _akte(kontext, kontext.inhalt["record"], sperren=True)
     if akte.art != AKTE_ORDNER:
         raise CommandError.of(409, "nicht-loeschbar", NUR_ORDNER_LOESCHEN)
     if akten.alle_dokumente(akte).exists():
@@ -262,7 +258,7 @@ def akte_loeschen(kontext: Kontext) -> HandlerResult:
 def ablegen(kontext: Kontext) -> HandlerResult:
     """Dokument in einer Gremienakte oder einem Ordner ablegen; legt Fassung 1 an (wie eine Anlage)."""
     inhalt = kontext.inhalt
-    akte = _akte(kontext, inhalt["record"])
+    akte = _akte(kontext, inhalt["record"], sperren=True)
     if akte.art not in ABLAGE_AKTEN:
         raise CommandError.rule(NUR_ABLAGE_AKTEN, "record")
     datei = anlagen._datei(kontext)
@@ -295,7 +291,7 @@ def einordnen(kontext: Kontext) -> HandlerResult:
     if "record" in inhalt:
         if not akten.ist_abgelegt(dokument):
             raise CommandError.rule(NICHT_VERSCHIEBBAR, "record")
-        ziel = _akte(kontext, inhalt["record"])
+        ziel = _akte(kontext, inhalt["record"], sperren=True)
         if ziel.art not in ABLAGE_AKTEN:
             raise CommandError.rule(NUR_ABLAGE_AKTEN, "record")
         dokument.akte = ziel
@@ -331,10 +327,13 @@ def ablage_einstellen(kontext: Kontext) -> HandlerResult:
 # =============================================================================
 
 
-def _akte(kontext: Kontext, kennung: Any) -> SessionAkte:
-    """Akte, die die Person sieht (sonst 404), mit dem Bearbeitungsrecht ihrer Art (sonst 403)."""
+def _akte(kontext: Kontext, kennung: Any, *, sperren: bool = False) -> SessionAkte:
+    """
+    Akte, die die Person sieht (sonst 404), mit dem Bearbeitungsrecht ihrer Art (sonst 403); ``sperren`` hält die
+    Zeile bis zum Ende des Befehls (Ändern, Löschen, Ablegen gegen gleichzeitige Befehle auf dieselbe Akte).
+    """
     akte: SessionAkte = kontext.hole(
-        akten.sichtbare_akten(kontext.tenant, kontext.rechte), kennung, meldung=AKTE_UNBEKANNT
+        akten.sichtbare_akten(kontext.tenant, kontext.rechte), kennung, meldung=AKTE_UNBEKANNT, sperren=sperren
     )
     noetig = AKTEN_RECHTE.get(akte.art, BEARBEITEN)
     if not set(noetig) & kontext.rechte:

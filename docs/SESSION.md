@@ -526,7 +526,11 @@ Bereich `ablage` unter `/api/mandari/v1/ablage/{tenant_slug}/` (OpenAPI unter `/
 Aktenzeichen und Frist, Dokumente einer Akte mit allen Metadaten und SHA-256 der aktuellen Fassung, Inhalt der aktuellen
 Fassung und ein Änderungsfeed (`aenderungen/?after=<cursor>`; Akte oder Dokument geändert oder gelöscht, nie Inhalte;
 fremder Cursor oder einer, der älter als zwölf Monate ist, 410; `manage.py ablage_feed_aufraeumen` löscht ältere
-Einträge täglich). Jede Akte nennt eine laufende Übergabe (`uebergabe`). Anmeldung nur mit einem Dienstkonto (Client Credentials mit `private_key_jwt`), das an genau diesen
+Einträge täglich). Der Feed meldet auch abgeleitete Änderungen: Ändern sich Titel, Vorlagenart, Federführung, Status
+oder Öffentlichkeit einer Vorlage, Sitzung, eines TOPs oder Gremiums, ein Eintrag im Aktenplan oder eine
+Zuordnungsregel, stehen die betroffenen Akten und Dokumente im Feed. Die Folgenummern folgen der Reihenfolge des
+Festschreibens (Sperre je Mandant), ein Cursor überspringt also nie einen Eintrag. Jede Akte nennt eine laufende
+Übergabe (`uebergabe`). Anmeldung nur mit einem Dienstkonto (Client Credentials mit `private_key_jwt`), das an genau diesen
 Mandanten gebunden ist und den Scope `ablage:lesen` hat, und nur bei gewähltem Zielsystem. Das Dienstkonto sieht auch
 Nichtöffentliches; jeder Abruf von Akten, Dokumenten und Inhalten steht im Prüfprotokoll des Mandanten (Dienst,
 Anwendung, Kennungen). Höchstens 120 Anfragen je Mandant und Minute.

@@ -67,8 +67,13 @@ def speichern(tenant: SessionTenant, werte: Mapping[str, Any]) -> tuple[SessionA
     """
     Einstellung anlegen oder ändern; nur die genannten Felder ändern sich. Liefert die Einstellung und die Änderungen
     für das Prüfprotokoll. ``ValidationError`` mit ``params={"feld": …}`` bei ungültigen Angaben.
+
+    Läuft in der Transaktion des Befehls: Die Zeile ist gesperrt, bis er endet, und gespeichert werden nur die
+    geänderten Spalten. So überschreibt ein gleichzeitiger Befehl keine Angabe, die er nicht nennt, auch nicht beim
+    ersten Anlegen (``get_or_create`` fängt den Wettlauf um die eine Zeile je Mandant ab).
     """
-    einstellung = fuer_mandant(tenant) or SessionAblageEinstellung(tenant=tenant)
+    SessionAblageEinstellung.objects.get_or_create(tenant=tenant)
+    einstellung = SessionAblageEinstellung.objects.select_for_update().get(tenant=tenant)
     aenderungen: dict[str, Any] = {}
 
     if "ziel" in werte:
@@ -94,8 +99,8 @@ def speichern(tenant: SessionTenant, werte: Mapping[str, Any]) -> tuple[SessionA
             aenderungen["kopie_loeschen_monate"] = monate
             einstellung.kopie_loeschen_monate = monate
 
-    if einstellung._state.adding or aenderungen:
-        einstellung.save()
+    if aenderungen:
+        einstellung.save(update_fields=[*aenderungen, "updated_at"])
     return einstellung, aenderungen
 
 

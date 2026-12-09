@@ -241,3 +241,26 @@ def test_fachregeln_der_ablage_in_den_einstellungen(welt: Welt) -> None:
 
     _, meldungen = formular(welt.verwaltung, url, {"ziel": "", "kopie_loeschen_monate": "nie"})
     assert len(meldungen) == 1 and meldungen[0] != "Einstellungen der Ablage gespeichert."
+
+
+def test_inaktiver_eintrag_von_hand_bleibt_waehlbar(welt: Welt) -> None:
+    """Ein inaktiver, von Hand zugeordneter Eintrag steht weiter in der Auswahl, sonst ginge er beim Speichern verloren."""
+    vorgang = SessionAkte.objects.get(paper=welt.vorlage)
+    alt = SessionAktenplanEintrag.objects.create(tenant=welt.tenant, kennzeichen="022.90", titel="Altbestand")
+    SessionAktenplanEintrag.objects.create(tenant=welt.tenant, kennzeichen="022.91", titel="Ruht", is_active=False)
+    vorgang.aktenplan = alt
+    vorgang.save(update_fields=["aktenplan", "updated_at"])
+    alt.is_active = False
+    alt.save()
+
+    html = angemeldet(welt.verwaltung).get(welt.url(f"/ablage/{vorgang.pk}/")).content.decode()
+    assert f'<option value="{alt.pk}" selected>022.90 Altbestand (inaktiv)</option>' in html
+    assert "022.91 Ruht" not in html
+    # Speichern einer Frist behält die Zuordnung
+    formular(
+        welt.verwaltung,
+        welt.url(f"/ablage/{vorgang.pk}/"),
+        {"aktion": "akte", "file_plan": str(alt.pk), "aufbewahrung_jahre": "10"},
+    )
+    vorgang.refresh_from_db()
+    assert (vorgang.aktenplan_id, vorgang.aufbewahrung_jahre) == (alt.pk, 10)

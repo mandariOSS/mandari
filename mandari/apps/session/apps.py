@@ -34,6 +34,12 @@ class SessionConfig(AppConfig):
 
         post_migrate.connect(post_migrate_assign, sender=self, dispatch_uid="session_bodies_post_migrate")
 
+        # Ablage (Issue #154): Akten für Vorlagen, Sitzungen und Gremien, die ein älteres Image während des Deploys
+        # ohne Akte angelegt hat. Idempotent.
+        from .ablage.akten import post_migrate_anlegen
+
+        post_migrate.connect(post_migrate_anlegen, sender=self, dispatch_uid="session_ablage_akten_post_migrate")
+
         # Rollenzuweisungen (Issue #772): Spiegel von SessionUser.roles bei jeder Änderung und nach jedem migrate
         # nachführen (Änderungen eines älteren Images, Massenänderungen ohne Signal). Idempotent.
         from django.db.models.signals import m2m_changed

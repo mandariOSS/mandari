@@ -82,10 +82,11 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="sessionfile",
             name="dms_kennung",
-            field=models.CharField(
+            field=apps.common.feldverschluesselung.VerschluesseltesTextfeld(
                 blank=True,
                 db_default="",
                 default="",
+                einzeilig=True,
                 max_length=300,
                 verbose_name="Kennung im DMS",
             ),
@@ -291,9 +292,10 @@ class Migration(migrations.Migration):
                 ),
                 (
                     "dms_kennung",
-                    models.CharField(
+                    apps.common.feldverschluesselung.VerschluesseltesTextfeld(
                         blank=True,
                         default="",
+                        einzeilig=True,
                         max_length=300,
                         verbose_name="Kennung der E-Akte im DMS",
                     ),
@@ -386,13 +388,19 @@ class Migration(migrations.Migration):
                 ),
                 (
                     "kennzeichen",
-                    models.CharField(
+                    apps.common.feldverschluesselung.VerschluesseltesTextfeld(
+                        einzeilig=True,
                         help_text="z. B. 022.30",
                         max_length=40,
                         verbose_name="Kennzeichen",
                     ),
                 ),
-                ("titel", models.CharField(max_length=200, verbose_name="Titel")),
+                (
+                    "titel",
+                    apps.common.feldverschluesselung.VerschluesseltesTextfeld(
+                        einzeilig=True, max_length=200, verbose_name="Titel"
+                    ),
+                ),
                 (
                     "aufbewahrung_jahre",
                     models.PositiveSmallIntegerField(blank=True, null=True, verbose_name="Aufbewahrung (Jahre)"),
@@ -427,7 +435,7 @@ class Migration(migrations.Migration):
                 "verbose_name": "Eintrag im Aktenplan",
                 "verbose_name_plural": "Aktenplan",
                 "db_table": "session_aktenplan",
-                "ordering": ["kennzeichen"],
+                "ordering": ["created_at"],
             },
         ),
         migrations.AddField(
@@ -571,10 +579,19 @@ class Migration(migrations.Migration):
             },
         ),
         migrations.AddConstraint(
-            model_name="sessionaktenplaneintrag",
+            model_name="sessionaktenplanregel",
             constraint=models.UniqueConstraint(
-                fields=("tenant", "kennzeichen"),
-                name="uniq_session_aktenplan_kennzeichen",
+                condition=models.Q(("organization__isnull", False)),
+                fields=("tenant", "aktenart", "paper_type", "organization"),
+                name="uniq_session_aktenplan_regel_gremium",
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="sessionaktenplanregel",
+            constraint=models.UniqueConstraint(
+                condition=models.Q(("organization__isnull", True)),
+                fields=("tenant", "aktenart", "paper_type"),
+                name="uniq_session_aktenplan_regel_ohne_gremium",
             ),
         ),
         migrations.AddIndex(
