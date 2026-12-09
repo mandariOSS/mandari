@@ -22,7 +22,9 @@ from ..serializers import (
 from .api_agenda import (
     AgendaNotesAPIView,
     AgendaPositionAPIView,
+    AgendaVerlaufAPIView,
     PrivateNoteAPIView,
+    SpeechDocumentAPIView,
     SpeechLinkableDocumentsAPIView,
     SpeechNoteAPIView,
 )
@@ -57,6 +59,7 @@ __all__ = [
     "AgendaNotesAPIView",
     "AgendaPositionAPIView",
     "AgendaTasksAPIView",
+    "AgendaVerlaufAPIView",
     "FileAnnotationAPIView",
     "MeetingCalendarEventsView",
     "MeetingCalendarView",
@@ -66,6 +69,7 @@ __all__ = [
     "PaperCommentAPIView",
     "PreparationSummaryView",
     "PrivateNoteAPIView",
+    "SpeechDocumentAPIView",
     "SpeechLinkableDocumentsAPIView",
     "SpeechNoteAPIView",
     "SupplementaryDocumentAPIView",

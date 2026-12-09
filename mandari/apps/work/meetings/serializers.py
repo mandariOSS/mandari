@@ -508,3 +508,11 @@ def build_prepare_config(
             ),
         },
     }
+
+
+def sitzungsbezeichnung(meeting: OParlMeeting) -> str:
+    """„Rat, 12.03.2026“: Gremium bzw. Name der Sitzung und Datum (z. B. Ordner für Redebeiträge, #1861)."""
+    name = meeting.get_display_name()
+    if meeting.start is None:
+        return name
+    return f"{name}, {timezone.localdate(meeting.start):%d.%m.%Y}"

@@ -430,17 +430,26 @@ class TestVorbereitungNeu:
         expect(eintrag).to_be_visible()
         screenshot("vorbereitung_neu_2560_aufgaben")
 
-        # Handy: alle fünf Reiter erreichbar (kurze Beschriftung), Aufgabe und Formular ohne seitliches Überlaufen
+        # Handy: sechs Reiter mit kurzer Beschriftung. Passen sie nicht ganz in die Breite (hier mit festen
+        # Scrollbalken), scrollt die Leiste: der gewählte Reiter steht ganz im Blick, die übrigen sind erreichbar.
+        # Aufgabe und Formular ohne seitliches Überlaufen der Seite.
         page.set_viewport_size({"width": 390, "height": 844})
         reiter = page.get_by_role("tab", name="Aufgaben")
         expect(reiter).to_have_attribute("aria-selected", "true")
-        expect(page.get_by_role("tab", name="Rede")).to_be_visible()
+        page.wait_for_function(
+            "() => { const l = document.querySelector('.vb-reiter').getBoundingClientRect();"
+            " const r = document.getElementById('reiter-aufgaben').getBoundingClientRect();"
+            " return r.left >= l.left - 1 && r.right <= l.right + 1; }"
+        )
         leiste = page.evaluate(
             "() => { const l = document.querySelector('.vb-reiter');"
-            " return {voll: l.scrollWidth, sichtbar: l.clientWidth,"
-            " reiter: [...l.querySelectorAll('[role=tab]')].map((t) => Math.round(t.getBoundingClientRect().width))} }"
+            " return {voll: l.scrollWidth, sichtbar: l.clientWidth, ueberlauf: getComputedStyle(l).overflowX,"
+            " namen: [...l.querySelectorAll('[role=tab]')].map((t) => t.textContent.trim())} }"
         )
-        assert leiste["voll"] <= leiste["sichtbar"], leiste
+        assert leiste["voll"] <= leiste["sichtbar"] or leiste["ueberlauf"] == "auto", leiste
+        assert leiste["voll"] <= leiste["sichtbar"] + 60, leiste
+        for name in ("Rede", "Verlauf"):
+            expect(page.get_by_role("tab", name=name)).to_be_attached()
         eintrag.scroll_into_view_if_needed()
         expect(eintrag).to_be_in_viewport()
         expect(page.get_by_label("Neue Aufgabe")).to_be_visible()
@@ -479,3 +488,62 @@ class TestVorbereitungNeu:
         assert len(versuche) == 3, versuche
         position = AgendaItemPosition.objects.get(organization=admin.organization, agenda_item=top)
         assert position.position == "for"
+
+    def test_aelterer_browser_bekommt_legacy_build(
+        self,
+        page: Any,
+        goto: Any,
+        login: Any,
+        admin: Any,
+        problems: BrowserProblems,
+        schalter_an: None,
+        tmp_path: Path,
+    ) -> None:
+        """Safari vor 26.2 kennt Map-Upsert und Math.sumPrecise nicht: Die Vorbereitung lädt den Legacy-Build."""
+        page.add_init_script(
+            "delete Map.prototype.getOrInsertComputed; delete WeakMap.prototype.getOrInsertComputed;"
+            " delete Map.prototype.getOrInsert; delete WeakMap.prototype.getOrInsert; delete Math.sumPrecise;"
+            " window.__vorher = [typeof Math.sumPrecise, typeof Map.prototype.getOrInsertComputed];"
+        )
+        meeting = _sitzung(admin, tmp_path)
+        top = OParlAgendaItem.objects.get(meeting=meeting, number="2")
+        page.set_viewport_size({"width": 1440, "height": 900})
+        login(admin.user.email, PASSWORD)
+        goto(f"/work/{admin.organization.slug}/meetings/{meeting.id}/prepare/#top-{top.id}")
+        wait_for_component(page, "vorbereitung")
+        _warte_auf_top(page, str(top.id))
+        assert page.evaluate("() => window.__vorher") == ["undefined", "undefined"]
+
+        # Seite gezeichnet und Text markierbar: Der moderne Build bräche hier in render() ab
+        expect(page.locator(".vb-seite canvas").first).to_be_visible(timeout=15000)
+        expect(page.locator(".vb-seite .textLayer").first).to_contain_text("Radweg")
+        expect(page.locator(".vb-ersatz")).to_be_hidden()
+        problems.assert_clean("Vorbereitung mit Legacy-Build von pdf.js")
+
+    def test_ohne_pdfjs_zeigt_der_browser_die_unterlage(
+        self,
+        page: Any,
+        goto: Any,
+        login: Any,
+        admin: Any,
+        problems: BrowserProblems,
+        schalter_an: None,
+        tmp_path: Path,
+    ) -> None:
+        """Lässt sich pdf.js nicht laden, zeigt der PDF-Betrachter des Browsers die Unterlage im selben Bereich."""
+        page.route("**/assets/pdf-*.js", lambda route: route.abort())
+        meeting = _sitzung(admin, tmp_path)
+        top = OParlAgendaItem.objects.get(meeting=meeting, number="2")
+        datei = OParlFile.objects.get(external_id=f"{RIS}/file/2")
+        page.set_viewport_size({"width": 1440, "height": 900})
+        login(admin.user.email, PASSWORD)
+        goto(f"/work/{admin.organization.slug}/meetings/{meeting.id}/prepare/#top-{top.id}")
+        wait_for_component(page, "vorbereitung")
+        _warte_auf_top(page, str(top.id))
+
+        rahmen = page.locator(".vb-ersatz iframe")
+        expect(rahmen).to_have_attribute("src", f"/insight/dokumente/{datei.id}/preview/", timeout=15000)
+        expect(page.locator(".vb-ersatz")).to_be_visible()
+        expect(page.get_by_text("Die Unterlage lässt sich hier nicht anzeigen.")).to_be_hidden()
+        expect(page.locator(".vb-blatt")).to_be_hidden()
+        problems.assert_clean("Vorbereitung ohne pdf.js")
