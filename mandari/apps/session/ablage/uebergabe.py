@@ -449,8 +449,9 @@ def _einfrieren(
     Dokument aus der Erzeugung ablegen oder eine neue Fassung anlegen, wenn sich der Inhalt geändert hat. Läuft für das
     Dokument gerade eine Übergabe, bleibt es, wie es ist. ``None``, wenn das Erzeugen scheitert.
     """
+    # Nur die Zeile des Dokuments sperren: ``akte`` ist nullbar, und PostgreSQL sperrt keine Seite eines Outer Join
     datei = (
-        SessionFile.objects.select_for_update()
+        SessionFile.objects.select_for_update(of=("self",))
         .select_related("akte")
         .filter(tenant_id=akte.tenant_id, dokumentart=dokumentart, erzeugt_aus=bezug)
         .first()
