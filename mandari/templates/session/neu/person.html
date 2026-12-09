@@ -3,7 +3,7 @@
 Person im neuen Rahmen (Issue #944): Kopfband mit Namen (``display_name`` enthält den Titel schon), Anrede und Stand,
 daneben Bearbeiten, Auskunft (Art. 15 DSGVO, nur mit Einstellungsrecht) und Deaktivieren bzw. Reaktivieren.
 Darunter die Mitgliedschaften (ihre Zahl nur an der Überschrift) und die letzten Anwesenheiten als Listen, rechts
-Kontaktdaten und, nur mit dem Recht zu Sitzungsgeldern, die Bankdaten. Alle Aktionen der bisherigen Seite bleiben
+Kontaktdaten und, nur mit dem Recht zu Sitzungsgeldern, die Bankdaten und das Entschädigungsprofil (Issue #152). Alle Aktionen der bisherigen Seite bleiben
 erreichbar; Rechte und Kontext wie PersonDetailView. Die bisherige Seite bleibt session/persons/detail.html.
 {% endcomment %}
 
@@ -99,6 +99,7 @@ erreichbar; Rechte und Kontext wie PersonDetailView. Die bisherige Seite bleibt 
                 <dt>BIC</dt><dd class="font-mono">{{ bank_bic|default:"–" }}</dd>
             </c-ui.angaben>
         </c-rahmen.abschnitt>
+        {% include "session/neu/_person_entschaedigung.html" with profil=entschaedigung_profil %}
         {% endif %}
     </aside>
 </div>

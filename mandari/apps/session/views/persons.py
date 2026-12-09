@@ -8,6 +8,7 @@ Zurücksetzen von Genehmigungen nach einem neuen Empfängerkonto liegen beim Bef
 """
 
 from django.contrib import messages
+from django.core.exceptions import ObjectDoesNotExist
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.views import View
@@ -23,9 +24,10 @@ from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
 from ..befehle import ausfuehren
 from ..befehle import personen as befehle
 from ..befehle.personen import SessionPersonForm
-from ..models import SessionPerson
+from ..models import PERSONENGRUPPEN, SessionEntschaedigungsprofil, SessionPerson
 from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
+from ..services import entschaedigung_service
 from ..visibility import meeting_q
 
 # =============================================================================
@@ -95,8 +97,25 @@ class PersonDetailView(SessionViewMixin, DetailView):
             context["bank_account_holder"] = person.get_bank_account_holder_decrypted()
             context["bank_iban"] = person.get_bank_iban_decrypted()
             context["bank_bic"] = person.get_bank_bic_decrypted()
+            context.update(self._entschaedigung(person))
 
         return context
+
+    def _entschaedigung(self, person) -> dict:
+        """Entschädigungsprofil mit abgeleiteter Personengruppe (Issue #152), nur mit dem Recht zu Sitzungsgeldern."""
+        gruppe, festgelegt = entschaedigung_service.personengruppe(person)
+        try:
+            profil = person.entschaedigungsprofil
+        except ObjectDoesNotExist:
+            profil = None
+        return {
+            "entschaedigung_profil": profil,
+            "personengruppe_text": dict(PERSONENGRUPPEN).get(gruppe, gruppe),
+            "personengruppe_festgelegt": festgelegt,
+            "personengruppen": PERSONENGRUPPEN,
+            "verdienstausfall_arten": SessionEntschaedigungsprofil.VERDIENSTAUSFALL_CHOICES,
+            "verkehrsmittel_arten": SessionEntschaedigungsprofil.VERKEHRSMITTEL_CHOICES,
+        }
 
 
 class PersonFormMixin:

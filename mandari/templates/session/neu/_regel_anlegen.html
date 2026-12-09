@@ -1,0 +1,68 @@
+{% load befehle %}
+{% comment %}
+„Regel anlegen“ (Issue #152), zugeklappt unter der Liste der Regeln; ohne Regeln offen. Sichtbar sind die Angaben,
+die fast jede Regel braucht (Art, Betrag, gültig ab, Personengruppe, Anlass, Gremium, Nachweis). Grenzen, Zeitfenster,
+Wegezeit, Gremiumsart, Steuer und „gültig bis“ stehen in einem zweiten Aufklapper. Befehl session.allowance_rule.save
+über session:allowance_rule_save. Eingebunden aus session/neu/_sitzungsgelder_einstellungen.html.
+{% endcomment %}
+<details class="mt-4" data-testid="regel-anlegen" {% if not regeln %}open{% endif %}>
+    <summary class="cursor-pointer text-sm font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Regel anlegen</summary>
+    <form method="post" action="{% url 'session:allowance_rule_save' tenant_slug=tenant_slug %}" class="mt-3 max-w-4xl space-y-3">
+        {% csrf_token %}
+        {% idempotenzschluessel %}
+        <input type="hidden" name="from" value="{{ period_start|date:'Y-m-d' }}">
+        <input type="hidden" name="to" value="{{ period_end|date:'Y-m-d' }}">
+        <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_8rem_10rem]">
+            <c-form.select name="art" id="regel-art" label="Art" required dicht>
+                {% for value, label in postenarten %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </c-form.select>
+            <c-form.field name="betrag" id="regel-betrag" label="Betrag (€)" placeholder="30,00" inputmode="decimal" required dicht help="Je Sitzung, Stunde oder km" />
+            <c-form.field name="gueltig_ab" id="regel-ab" type="date" label="Gültig ab" value="{{ heute|date:'Y-m-d' }}" required dicht />
+        </div>
+        <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <c-form.select name="personengruppe" id="regel-gruppe" label="Personengruppe" dicht>
+                <option value="">Alle Personen</option>
+                {% for value, label in personengruppen %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </c-form.select>
+            <c-form.select name="anlass" id="regel-anlass" label="Anlass" dicht>
+                <option value="">Alle Anlässe</option>
+                {% for value, label in anlaesse %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </c-form.select>
+            <c-form.select name="organization" id="regel-gremium" label="Gremium" dicht>
+                <option value="">Alle Gremien</option>
+                {% for org in organizations %}<option value="{{ org.id }}">{{ org.name }}</option>{% endfor %}
+            </c-form.select>
+            <c-form.select name="nachweis" id="regel-nachweis" label="Nachweis" dicht>
+                {% for value, label in nachweisarten %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </c-form.select>
+        </div>
+        <details>
+            <summary class="cursor-pointer text-[0.8125rem] font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Grenzen, Zeiten und Steuer</summary>
+            <div class="mt-3 space-y-3">
+                <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                    <c-form.field name="hoechstbetrag" id="regel-hoechstbetrag" label="Höchstbetrag je Posten (€)" inputmode="decimal" dicht />
+                    <c-form.field name="hoechststunden_tag" id="regel-hoechststunden" label="Höchstens Stunden am Tag" inputmode="decimal" dicht />
+                    <c-form.field name="zuschlag_stunden" id="regel-wegezeit" label="Wegezeit (Stunden)" inputmode="decimal" dicht help="Zur Dauer der Sitzung addiert" />
+                    <c-form.select name="gremiumsart" id="regel-gremiumsart" label="Gremiumsart" dicht>
+                        <option value="">Alle Gremiumsarten</option>
+                        {% for value, label in gremiumsarten %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                    </c-form.select>
+                </div>
+                <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                    <c-form.field name="zeitfenster_von" id="regel-von" type="time" label="Anrechenbar ab" dicht />
+                    <c-form.field name="zeitfenster_bis" id="regel-bis" type="time" label="Anrechenbar bis" dicht />
+                    <c-form.field name="hoechstzahl_tag" id="regel-anzahl-tag" type="number" label="Höchstens am Tag" dicht />
+                    <c-form.field name="hoechstzahl_jahr" id="regel-anzahl-jahr" type="number" label="Höchstens im Jahr" dicht />
+                </div>
+                <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 sm:items-end">
+                    <c-form.select name="steuer" id="regel-steuer" label="Steuer" dicht>
+                        {% for value, label in steuerarten %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                    </c-form.select>
+                    <c-form.field name="gueltig_bis" id="regel-bis-tag" type="date" label="Gültig bis" dicht />
+                    <c-form.checkbox name="nur_werktags" id="regel-werktags" label="Nur werktags" class="sm:mb-2" />
+                </div>
+            </div>
+        </details>
+        <div><c-ui.button type="submit" variant="secondary" size="sm">Regel speichern</c-ui.button></div>
+    </form>
+</details>

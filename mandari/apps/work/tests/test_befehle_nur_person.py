@@ -23,6 +23,7 @@ from .befehlshilfen import api, mit_token
 #: Die vollständige Liste. Ein neuer Befehl dieser Art gehört hierher und an ``befehl(…, nur_person=True)``.
 ERWARTET = {
     # Session
+    "session.allowance_profile.save",
     "session.api_token.create",
     "session.api_token.renew",
     "session.api_token.revoke",

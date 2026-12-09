@@ -503,16 +503,39 @@ def subject_access_export(tenant, person, *, include_bank=False, permissions=Non
 
     data["sitzungsgelder"] = [
         {
-            "sitzung": titles.meeting(allowance.attendance.meeting),
-            "datum": timezone.localtime(allowance.attendance.meeting.start).date().isoformat(),
+            "sitzung": (
+                titles.meeting(allowance.attendance.meeting)
+                if allowance.attendance_id is not None
+                else allowance.anlass_text
+            ),
+            "datum": allowance.anlass_datum.isoformat() if allowance.anlass_datum else None,
+            "art": allowance.get_kind_display(),
+            "menge": str(allowance.menge) if allowance.menge is not None else None,
+            "satz": str(allowance.einzelsatz) if allowance.einzelsatz is not None else None,
+            "beschreibung": allowance.beschreibung,
+            "nachweis": allowance.get_nachweis_display() if allowance.nachweis else "",
             "betrag": str(allowance.amount),
             "waehrung": allowance.currency,
             "status": allowance.get_status_display(),
             "export_referenz": allowance.export_reference,
         }
-        for allowance in SessionAllowance.objects.filter(attendance__person=person).select_related(
-            "attendance__meeting"
+        for allowance in SessionAllowance.objects.filter(person=person).select_related(
+            "attendance__meeting", "fraktionsteilnahme__sitzung"
         )
+    ]
+    data["entschaedigungsprofil"] = _entschaedigungsprofil(person, include_bank=include_bank)
+    data["fraktionssitzungen"] = [
+        {
+            "fraktion": teilnahme.sitzung.fraktion.name,
+            "datum": teilnahme.sitzung.datum.isoformat(),
+            "beginn": teilnahme.sitzung.beginn.isoformat(timespec="minutes"),
+            "ende": teilnahme.sitzung.ende.isoformat(timespec="minutes"),
+            "ankunft": teilnahme.ankunft.isoformat(timespec="minutes") if teilnahme.ankunft else None,
+            "abgang": teilnahme.abgang.isoformat(timespec="minutes") if teilnahme.abgang else None,
+            "art": teilnahme.sitzung.get_art_display(),
+            "status": teilnahme.sitzung.get_status_display(),
+        }
+        for teilnahme in person.fraktionssitzung_teilnahmen.select_related("sitzung__fraktion")
     ]
 
     data["vorlagen_als_verfasser"] = [
@@ -533,6 +556,35 @@ def subject_access_export(tenant, person, *, include_bank=False, permissions=Non
 
 def _iso(value: Any) -> str | None:
     return value.isoformat() if value else None
+
+
+def _entschaedigungsprofil(person: Any, *, include_bank: bool) -> dict[str, Any] | None:
+    """
+    Entschädigungsprofil der Person (Issue #152); das Konto des Arbeitgebers wie die eigenen Bankdaten nur mit
+    ``include_bank``, sonst nur, ob es hinterlegt ist.
+    """
+    from apps.session.models import SessionEntschaedigungsprofil
+
+    profil = SessionEntschaedigungsprofil.objects.filter(person=person).first()
+    if profil is None:
+        return None
+    daten: dict[str, Any] = {
+        "personengruppe": profil.get_personengruppe_display() if profil.personengruppe else "",
+        "kreditornummer": profil.kreditornummer,
+        "verdienstausfall": profil.get_verdienstausfall_display() if profil.verdienstausfall else "",
+        "stundensatz": profil.stundensatz,
+        "nachweis_gueltig_bis": _iso(profil.nachweis_gueltig_bis),
+        "haushaltsfuehrung": profil.haushaltsfuehrung,
+        "arbeitgeber": profil.arbeitgeber_name,
+        "entfernung_km": profil.entfernung_km,
+        "verkehrsmittel": profil.get_verkehrsmittel_display() if profil.verkehrsmittel else "",
+    }
+    if include_bank:
+        daten["arbeitgeber_iban"] = profil.arbeitgeber_iban
+        daten["arbeitgeber_bic"] = profil.arbeitgeber_bic
+    else:
+        daten["arbeitgeber_konto_hinterlegt"] = bool(profil.arbeitgeber_iban)
+    return daten
 
 
 def _allowance_and_device_sections(person: Any) -> dict[str, Any]:

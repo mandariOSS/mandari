@@ -1,0 +1,40 @@
+{% load befehle %}
+{% comment %}
+„Posten hinzufügen“ unter den Positionen (Issue #152): Belege wie Fahrkarte, Kinderbetreuung oder Auslage und
+Korrekturen von Hand, zu einer Sitzung, einer anerkannten Fraktionssitzung oder nur zu einem Tag. Zugeklappt, weil der
+Abrechnungslauf die meisten Posten erzeugt. Befehl session.allowance.add über session:allowance_item_add.
+Eingebunden aus session/neu/sitzungsgelder.html.
+{% endcomment %}
+<details class="mt-4" data-testid="posten-hinzufuegen">
+    <summary class="cursor-pointer text-sm font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Posten hinzufügen</summary>
+    <form method="post" action="{% url 'session:allowance_item_add' tenant_slug=tenant_slug %}" class="mt-3 max-w-3xl space-y-3" x-data="{ anlass: '' }">
+        {% csrf_token %}
+        {% idempotenzschluessel %}
+        <input type="hidden" name="from" value="{{ period_start|date:'Y-m-d' }}">
+        <input type="hidden" name="to" value="{{ period_end|date:'Y-m-d' }}">
+        <c-rahmen.satz eng>Für Belege und Korrekturen. Der Posten ist danach ausstehend; wer ihn anlegt, genehmigt ihn nicht selbst.</c-rahmen.satz>
+        <div class="grid gap-2 sm:grid-cols-2">
+            <c-form.select name="person" id="posten-person" label="Person" required dicht>
+                <option value="">Bitte wählen</option>
+                {% for person in personen %}<option value="{{ person.id }}">{{ person.display_name }}</option>{% endfor %}
+            </c-form.select>
+            <c-form.select name="kind" id="posten-art" label="Art" required dicht>
+                {% for value, label in postenarten %}<option value="{{ value }}" {% if value == "fahrtkosten_beleg" %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </c-form.select>
+        </div>
+        <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_10rem]">
+            <c-form.select name="anlass" id="posten-anlass" label="Anlass" modell="anlass" dicht>
+                <option value="">Ohne Sitzung, nur ein Tag</option>
+                {% if anlass_sitzungen %}<optgroup label="Sitzungen im Zeitraum">{% for meeting in anlass_sitzungen %}<option value="sitzung:{{ meeting.id }}">{{ meeting.start|date:"d.m." }} {{ meeting.organization.short_name|default:meeting.organization.name }}: {{ meeting.label }}</option>{% endfor %}</optgroup>{% endif %}
+                {% if anlass_fraktionssitzungen %}<optgroup label="Anerkannte Fraktionssitzungen">{% for sitzung in anlass_fraktionssitzungen %}<option value="fraktion:{{ sitzung.id }}">{{ sitzung.datum|date:"d.m." }} {{ sitzung.fraktion.short_name|default:sitzung.fraktion.name }}: {{ sitzung.get_art_display }}</option>{% endfor %}</optgroup>{% endif %}
+            </c-form.select>
+            <c-form.field name="datum" id="posten-tag" type="date" label="Tag" value="{{ heute|date:'Y-m-d' }}" dicht x-show="anlass === ''" />
+        </div>
+        <div class="grid gap-2 sm:grid-cols-[10rem_minmax(0,1fr)]">
+            <c-form.field name="betrag" id="posten-betrag" label="Betrag (€)" placeholder="12,50" inputmode="decimal" required dicht />
+            <c-form.field name="beschreibung" id="posten-beschreibung" label="Beschreibung" placeholder="etwa Fahrkarte hin und zurück" maxlength="200" dicht />
+        </div>
+        <c-form.checkbox name="nachweis_liegt_vor" id="posten-nachweis" label="Nachweis liegt vor" />
+        <div><c-ui.button type="submit" variant="secondary" size="sm">Posten anlegen</c-ui.button></div>
+    </form>
+</details>

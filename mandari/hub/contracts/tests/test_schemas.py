@@ -338,6 +338,17 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.monthly_allowance.cancel": (COMMAND, "apps.session", frozenset({PB})),
     "session.monthly_allowance.export_sepa": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.monthly_allowance.export_csv": (COMMAND, "apps.session", frozenset({INTERN})),
+    # Entschädigung 2.0: Regeln, Profile, Fraktionssitzungen, Posten von Hand (Issue #152)
+    "session.allowance.add": (COMMAND, "apps.session", frozenset({PB})),
+    "session.allowance.update": (COMMAND, "apps.session", frozenset({PB})),
+    "session.allowance_profile.save": (COMMAND, "apps.session", frozenset({PB})),
+    "session.allowance_rule.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.allowance_rule.delete": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.faction_meeting.report": (COMMAND, "apps.session", frozenset({PB})),
+    "session.faction_meeting.update": (COMMAND, "apps.session", frozenset({PB})),
+    "session.faction_meeting.recognize": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.faction_meeting.reject": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.faction_meeting.delete": (COMMAND, "apps.session", frozenset({INTERN})),
     # Vorlagen, Fassungen und Freigabelauf (Issue #1589)
     "session.paper.create": (COMMAND, "apps.session", frozenset({NOE})),
     "session.paper.update": (COMMAND, "apps.session", frozenset({NOE})),
@@ -591,6 +602,30 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
 INHALTSFELDER: dict[str, list[str]] = {
+    # Entschädigung 2.0 (Issue #152)
+    "session.allowance.add": [
+        "#/properties/betrag",
+        "#/properties/menge",
+        "#/properties/einzelsatz",
+        "#/properties/beschreibung",
+    ],
+    "session.allowance.update": [
+        "#/properties/betrag",
+        "#/properties/menge",
+        "#/properties/einzelsatz",
+        "#/properties/beschreibung",
+    ],
+    "session.allowance_profile.save": [
+        "#/properties/kreditornummer",
+        "#/properties/stundensatz",
+        "#/properties/arbeitgeber_name",
+        "#/properties/arbeitgeber_iban",
+        "#/properties/arbeitgeber_bic",
+        "#/properties/entfernung_km",
+    ],
+    "session.faction_meeting.reject": ["#/properties/anmerkung"],
+    "session.faction_meeting.report": ["#/properties/bezeichnung"],
+    "session.faction_meeting.update": ["#/properties/bezeichnung"],
     "submission.submit": [
         "#/properties/title",
         "#/properties/resolution_proposal",
@@ -936,6 +971,30 @@ INHALTSFELDER: dict[str, list[str]] = {
 #: Genauer Zuschnitt der Inhaltsfelder: jedes Feld, das am Ende einen Wert trägt, mit ``maxLength``.
 #: Ein neues Unterfeld (etwa unter ``submitter``) oder eine höhere Grenze ist eine bewusste Entscheidung.
 INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
+    # Entschädigung 2.0 (Issue #152)
+    "session.allowance.add": {
+        "#/properties/betrag": 20,
+        "#/properties/menge": 20,
+        "#/properties/einzelsatz": 20,
+        "#/properties/beschreibung": 200,
+    },
+    "session.allowance.update": {
+        "#/properties/betrag": 20,
+        "#/properties/menge": 20,
+        "#/properties/einzelsatz": 20,
+        "#/properties/beschreibung": 200,
+    },
+    "session.allowance_profile.save": {
+        "#/properties/kreditornummer": 40,
+        "#/properties/stundensatz": 20,
+        "#/properties/arbeitgeber_name": 200,
+        "#/properties/arbeitgeber_iban": 42,
+        "#/properties/arbeitgeber_bic": 11,
+        "#/properties/entfernung_km": 20,
+    },
+    "session.faction_meeting.reject": {"#/properties/anmerkung": 2000},
+    "session.faction_meeting.report": {"#/properties/bezeichnung": 200},
+    "session.faction_meeting.update": {"#/properties/bezeichnung": 200},
     "submission.submit": {
         "#/properties/title": 500,
         "#/properties/resolution_proposal": 50000,

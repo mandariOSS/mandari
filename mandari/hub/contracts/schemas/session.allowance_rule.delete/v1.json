@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.allowance_rule.delete:v1",
+  "title": "Entschädigungsregel löschen",
+  "description": "Die Verwaltung löscht eine Regel, nach der noch nicht abgerechnet wurde; sonst 409 regel-in-gebrauch (dann „gültig bis“ setzen). Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "rule"
+  ],
+  "properties": {
+    "rule": {
+      "title": "Regel",
+      "description": "Kennung der Regel.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "rule": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c"
+    }
+  ]
+}
