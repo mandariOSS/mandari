@@ -17,7 +17,9 @@ Geschäftsregeln: Ob gezahlt oder abgelegt wird, entscheidet das Fachmodul, bevo
 - ``idempotency_key(event)``: Schlüssel je Zustellung. Ist er schon zugestellt oder abgelehnt, stellt der Adapter
   nichts mehr zu, auch nicht beim Nachspielen. Weil die Zustellung mindestens einmal geschieht (ein Prozess kann
   nach dem Senden und vor dem Protokoll ausfallen), prüft ``deliver`` den Schlüssel zusätzlich beim Fremdsystem,
-  wo es das kann (Referenzfeld eines Buchungsbelegs, Kennung eines Dokuments).
+  wo es das kann (Referenzfeld eines Buchungsbelegs, Kennung eines Dokuments). Gleichzeitig läuft je Schlüssel nur ein
+  Versuch: Ist einer als laufend vermerkt, wartet ein zweiter Prozess (``ParallelError``, bis ``LAUFZEIT``), auch
+  wenn der erste seine Lease verloren hat.
 
 Das Zustellprotokoll (``hub_delivery``) hält Status, Versuche, Code, HTTP-Status und Kennung im Fremdsystem fest,
 nie Inhalte. Die Haken ``zugestellt`` und ``abgelehnt`` geben das Ergebnis an das Fachmodul zurück (über dessen
@@ -34,6 +36,7 @@ import logging
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any, ClassVar, Final
 
 from django.db import IntegrityError, transaction
@@ -55,6 +58,11 @@ WARTESCHLANGE: Final = "adapter"
 STANDARD_BATCH: Final = 50
 #: Höchstlänge eines Codes (Feld ``code``)
 MAX_CODE: Final = 40
+#: So lange gilt ein als laufend vermerkter Versuch als noch in Arbeit (länger als jede Zustellung mit allen ihren
+#: Aufrufen). Erst danach versucht ein anderer Prozess denselben Schlüssel: Ein Worker, der seine Lease verloren hat,
+#: arbeitet weiter, und zwei gleichzeitige Versuche könnten im Fremdsystem doppelt anlegen. Ein abgestürzter Versuch
+#: wird so spätestens nach dieser Zeit wiederholt.
+LAUFZEIT: Final = timedelta(hours=1)
 
 
 class ZustellError(Exception):
@@ -65,6 +73,13 @@ class ZustellError(Exception):
         self.code = code[:MAX_CODE]
         self.dauerhaft = dauerhaft
         self.antwortcode = antwortcode
+
+
+class ParallelError(ZustellError):
+    """Für diesen Schlüssel läuft gerade ein Versuch in einem anderen Prozess; das Ereignis wird später wiederholt."""
+
+    def __init__(self) -> None:
+        super().__init__("laeuft_parallel")
 
 
 @dataclass(frozen=True)
@@ -198,6 +213,11 @@ class OutboundAdapter(ABC):
         except Exception as exc:
             _abschliessen(zeile, Zustellstatus.WIEDERHOLEN, _code_aus(exc))
             raise
+        except BaseException:
+            # Prozess bricht ab (etwa beim Neustart): nicht als laufend stehen lassen, sonst wartet der nächste Versuch
+            # bis ``LAUFZEIT``
+            _abschliessen(zeile, Zustellstatus.WIEDERHOLEN, "abgebrochen")
+            raise
         _abschliessen(
             zeile, Zustellstatus.ZUGESTELLT, "ok", antwortcode=quittung.antwortcode, referenz=quittung.referenz
         )
@@ -210,7 +230,10 @@ def _code_aus(exc: BaseException) -> str:
 
 
 def _versuch_beginnen(adapter: str, schluessel: str, ereignis: Event, mandant: str) -> Zustellung:
-    """Zeile anlegen oder den nächsten Versuch zählen (Status „wird zugestellt“)."""
+    """
+    Zeile anlegen oder den nächsten Versuch zählen (Status „wird zugestellt“). Läuft für den Schlüssel schon ein Versuch
+    (seit weniger als ``LAUFZEIT``), ``ParallelError``: Die Zeilensperre macht das zwischen Prozessen eindeutig.
+    """
     jetzt = timezone.now()
     werte = {
         "tenant_ref": mandant,
@@ -234,6 +257,8 @@ def _versuch_beginnen(adapter: str, schluessel: str, ereignis: Event, mandant: s
             except IntegrityError:
                 # Ein anderer Prozess hat die Zeile eben angelegt
                 zeile = Zustellung.objects.select_for_update().get(adapter=adapter, schluessel=schluessel)
+        if zeile.status == Zustellstatus.LAEUFT and zeile.letzter_versuch and zeile.letzter_versuch > jetzt - LAUFZEIT:
+            raise ParallelError
         for feld, wert in werte.items():
             setattr(zeile, feld, wert)
         zeile.status = Zustellstatus.LAEUFT

@@ -4,12 +4,14 @@
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 from typing import Any
 
 import httpx
 import pytest
 from django.core.exceptions import ValidationError
 from django.db import connection
+from django.utils import timezone
 
 from apps.events import registry
 from apps.events.models import Event
@@ -119,6 +121,35 @@ def test_unerwarteter_fehler_ohne_meldungstext_im_protokoll(adapter: Probeadapte
         adapter.verarbeiten([_ereignis()], LIVE)
     zeile = Zustellung.objects.get()
     assert (zeile.status, zeile.code) == (Zustellstatus.WIEDERHOLEN, "runtimeerror")
+
+
+@pytest.mark.django_db
+def test_laufender_versuch_wird_nicht_parallel_wiederholt(adapter: Probeadapter) -> None:
+    """Ein Worker mit verlorener Lease arbeitet weiter: Ein zweiter Prozess stellt denselben Schlüssel nicht zu."""
+    ereignis = _ereignis()
+    adapter.verarbeiten([ereignis], LIVE)
+    Zustellung.objects.update(status=Zustellstatus.LAEUFT, letzter_versuch=timezone.now())
+    vorher = Zustellung.objects.values().get()
+
+    adapter.fehler = []
+    with pytest.raises(ausgang.ParallelError):
+        adapter.verarbeiten([ereignis], LIVE)
+    assert Zustellung.objects.values().get() == vorher and len(adapter.gesendet) == 1
+
+    # Abgestürzt (länger als ``LAUFZEIT`` ohne Ergebnis): der nächste Versuch stellt zu
+    Zustellung.objects.update(letzter_versuch=timezone.now() - ausgang.LAUFZEIT - timedelta(minutes=1))
+    adapter.verarbeiten([ereignis], LIVE)
+    zeile = Zustellung.objects.get()
+    assert (zeile.status, zeile.versuche, len(adapter.gesendet)) == (Zustellstatus.ZUGESTELLT, 2, 2)
+
+
+@pytest.mark.django_db
+def test_abbruch_des_prozesses_bleibt_nicht_als_laufend_stehen(adapter: Probeadapter) -> None:
+    adapter.fehler = [KeyboardInterrupt()]
+    with pytest.raises(KeyboardInterrupt):
+        adapter.verarbeiten([_ereignis()], LIVE)
+    zeile = Zustellung.objects.get()
+    assert (zeile.status, zeile.code) == (Zustellstatus.WIEDERHOLEN, "abgebrochen")
 
 
 @pytest.mark.django_db
