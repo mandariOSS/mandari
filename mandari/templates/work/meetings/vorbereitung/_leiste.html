@@ -19,7 +19,8 @@ der sichtbare Text (am Handy nur die Nummer) im Namen steht (WCAG 2.5.3).
             </div>
             <select class="wf-eingabe wf-auswahl vb-andere" :class="istAndere && 'gewaehlt'" aria-label="Andere Position"
                     :value="andereWahl" @change="andereGewaehlt">
-                <option value="">Andere …</option>
+                <button><selectedcontent></selectedcontent></button>
+                <option value="" disabled hidden>Andere …</option>
                 {% for code, label in positionen_andere %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
                 <option value="{{ eigene_position }}">Eigener Text …</option>
             </select>
