@@ -28,6 +28,8 @@ from django.utils.safestring import SafeString, mark_safe
 from apps.common.formatting import human_size
 from apps.session.models import SessionPaper, SessionPaperVersion, SessionPaperVersionFile
 
+from . import vorlagen_inhalt
+
 _TOKEN_RE = re.compile(r"\s+|[^\s]+")
 #: Aufwandsgrenzen des Vergleichs. Der Aufwand eines Abschnitts ist das Produkt seiner Längen (Zeilen alt × Zeilen
 #: neu bzw. Wörter alt × Wörter neu), nachdem der gemeinsame Anfang und das gemeinsame Ende abgezogen sind. Der
@@ -324,6 +326,30 @@ def compare_files(
     return result
 
 
+def _abschnitte(version: SessionPaperVersion) -> list[tuple[str, str, str]]:
+    """(Kennung, Überschrift, Klartext) je Abschnitt; eine Fassung ohne Dokument mit ihren bisherigen Textfeldern."""
+    if version.content_html:
+        return [
+            (t.key, t.title or t.key, vorlagen_inhalt.klartext(t.html))
+            for t in vorlagen_inhalt.lesen(version.content_html)
+        ]
+    return [
+        ("beschlussvorschlag", "Beschlussvorschlag", version.resolution_text),
+        ("sachverhalt", "Sachverhalt", version.main_text),
+        ("finanzen", "Finanzielle Auswirkungen", version.financial_impact_note),
+    ]
+
+
+def _abschnittspaare(older: SessionPaperVersion, newer: SessionPaperVersion) -> list[tuple[str, str, str]]:
+    """Abschnitte beider Fassungen in der Reihenfolge der neueren; nur in der älteren vorhandene danach."""
+    alt = {key: (titel, text) for key, titel, text in _abschnitte(older)}
+    paare = []
+    for key, titel, text in _abschnitte(newer):
+        paare.append((titel, alt.pop(key, ("", ""))[1], text))
+    paare.extend((titel, text, "") for titel, text in alt.values())
+    return paare
+
+
 def compare(
     older: SessionPaperVersion,
     newer: SessionPaperVersion,
@@ -331,11 +357,18 @@ def compare(
     older_entries: Iterable[SessionPaperVersionFile],
     newer_entries: Iterable[SessionPaperVersionFile],
 ) -> Comparison:
-    """Zwei Fassungen vergleichen; die Einträge sind bereits auf das Sichtbare gefiltert."""
+    """
+    Zwei Fassungen vergleichen; die Einträge sind bereits auf das Sichtbare gefiltert. Hat eine der beiden ein Dokument
+    aus dem Vorlageneditor (Issue #150), vergleicht der Text je Abschnitt statt je Textfeld.
+    """
+    if older.content_html or newer.content_html:
+        paare = [("Betreff", older.name, newer.name), *_abschnittspaare(older, newer)]
+    else:
+        paare = [(label, getattr(older, name), getattr(newer, name)) for name, label in TEXT_FIELDS]
     texts = []
-    for name, label in TEXT_FIELDS:
-        before = _normalize(getattr(older, name))
-        after = _normalize(getattr(newer, name))
+    for label, alt, neu in paare:
+        before = _normalize(alt)
+        after = _normalize(neu)
         texts.append(
             TextComparison(
                 label=label,

@@ -35,8 +35,11 @@ export interface DokumentErweiterungsOptionen {
   ohneVerlauf?: boolean
 }
 
-/** StarterKit des Dokumenteditors */
-export function dokumentStarterKit(ohneVerlauf = false) {
+/**
+ * StarterKit des Dokumenteditors. `ohneDokument`: Den Dokumentknoten stellt ein eigenes Schema (Vorlagen in Session aus
+ * festen Abschnitten, frontend/editor/vorlage.ts).
+ */
+export function dokumentStarterKit(ohneVerlauf = false, ohneDokument = false) {
   return StarterKit.configure({
     heading: { levels: [1, 2, 3] },
     // Link und Underline konfigurieren wir selbst (siehe dokumentErweiterungen);
@@ -47,6 +50,7 @@ export function dokumentStarterKit(ohneVerlauf = false) {
     // Absatz aus absatzformat.ts (behält Tabulatoren treu übernommener PDFs, #1600)
     paragraph: false,
     ...(ohneVerlauf ? { undoRedo: false as const } : {}),
+    ...(ohneDokument ? { document: false as const } : {}),
   })
 }
 

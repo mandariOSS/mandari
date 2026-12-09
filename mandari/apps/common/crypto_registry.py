@@ -608,6 +608,18 @@ ENCRYPTED_FIELDS += (
     *_text("session.SessionStandardAgendaItem", "name", paths=_SESSION),
 )
 
+# --- Session: Vorlageneditor mit Vorlagenarten und Hausvorlagen (Issues #150, #1774) ---------------------------------
+# Das Dokument einer Vorlage kann eingebettete Bilder enthalten; Briefkopf, Gliederung und Regeln sind Inhalte der
+# Verwaltung und deshalb ebenso verschlüsselt
+ENCRYPTED_FIELDS += (
+    *_text("session.SessionPaper", "content_html", paths=_SESSION, batch_size=_LARGE),
+    *_text("session.SessionPaperVersion", "content_html", paths=_SESSION, batch_size=_LARGE),
+    *_text("session.SessionHouseTemplate", "name", "sender_line", "header_text", "footer_text", "font", paths=_SESSION),
+    *_text("session.SessionHouseTemplate", "info_fields", "sections", paths=_SESSION, form=Speicherform.JSON),
+    *_text("session.SessionPaperKind", "name", "short_name", paths=_SESSION),
+    *_text("session.SessionPaperKind", "rules", paths=_SESSION, form=Speicherform.JSON),
+)
+
 #: Binärfelder ohne verschlüsselten Inhalt – jeweils mit Begründung
 UNENCRYPTED_BINARY_FIELDS: dict[str, str] = {
     "insight_core.TileCache.tile_data": "Kartenkacheln aus öffentlichen Geodaten",

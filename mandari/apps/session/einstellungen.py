@@ -10,7 +10,7 @@ sechs); ein Reiter mit mehreren Seiten zeigt sie als Unterpunkte:
 - **Benutzer und Rechte**: Benutzer (mit Einladen), Rollen und Rechte, Vertretungen, Vier-Augen-Prinzip
 - **Sitzungen**: Sitzungsformate und Landesprofil (mit Ortsrecht je Körperschaft), Körperschaften, Wahlperioden,
   Textbausteine und Standard-TOPs
-- **Vorlagen**: Nummernkreise, Mitzeichnung und Ämter
+- **Vorlagen**: Vorlagenarten, Hausvorlagen (Issue #150), Nummernkreise, Mitzeichnung und Ämter
 - **Datenschutz und Zugänge**: Datenschutz, Einreichungs-Zugänge für Fraktionen, Anbindung an einen Protokolldienst,
   Anwendungen (nur mit eingeschalteter Anmeldung über mandari, Issue #1591)
 
@@ -77,6 +77,8 @@ REITER: tuple[Reiter, ...] = (
         "vorlagen",
         "Vorlagen",
         (
+            Seite("vorlagenarten", "Vorlagenarten", "settings_paper_kinds", SETTINGS),
+            Seite("hausvorlagen", "Hausvorlagen", "settings_house_templates", SETTINGS),
             Seite("nummernkreise", "Nummernkreise", "settings_numbering", SETTINGS),
             Seite("mitzeichnung", "Mitzeichnung und Ämter", "settings_cosign", SETTINGS),
         ),
@@ -103,6 +105,8 @@ UNTERSEITEN: dict[str, str] = {
     "settings_body_edit": "koerperschaften",
     "settings_local_rules": "formate",
     "portal_publication_end": "uebersicht",
+    "settings_paper_kind": "vorlagenarten",
+    "settings_house_template": "hausvorlagen",
 }
 
 _SEITEN: dict[str, tuple[Reiter, Seite]] = {s.key: (r, s) for r in REITER for s in r.seiten}

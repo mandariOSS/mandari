@@ -2,7 +2,7 @@
 """
 Weitere Formate eines Dokuments (Issue #1584): Word (.docx), OpenDocument (.odt), Markdown (.md) und Text (.txt).
 
-Alle lesen den bereinigten Inhalt einmal in das Dokumentmodell (``modell.py``) und schreiben ihn mit der Typografie
+Alle lesen den bereinigten Inhalt einmal in das Dokumentmodell (``apps/common/dokumentformate/modell.py``) und schreiben ihn mit der Typografie
 des Satzes: Grundschrift und -größe des Briefpapiers (Schriften des Satzes unter ihrem Office-Namen), Ränder, Zeichen-
 formate, Listen, Tabellen, Bilder, Links und Seitenumbrüche. Das PDF entsteht über die Satz-Kette
 (``export_service.export_to_pdf``).
@@ -14,8 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from apps.common import schriften
-
-from . import modell
+from apps.common.dokumentformate import modell
 
 if TYPE_CHECKING:
     from apps.work.motions.models import Motion
@@ -90,7 +89,7 @@ def exportieren(motion: Motion, format_schluessel: str) -> bytes:
     raender = motion_export_service._pdf_margins(letterhead)
 
     if exportformat.schluessel == "docx":
-        from .docx import docx_schreiben
+        from apps.common.dokumentformate.docx import docx_schreiben
 
         def kopf_und_fuss(doc, section) -> None:  # type: ignore[no-untyped-def]
             if letterhead:
@@ -98,7 +97,7 @@ def exportieren(motion: Motion, format_schluessel: str) -> bytes:
                 motion_export_service._docx_apply_footer(section, letterhead)
             if motion.draft_mark:
                 # Als Entwurf gekennzeichnet: Wasserzeichen in der Kopfzeile, wie Word es selbst anlegt (#1600)
-                from .wasserzeichen import ENTWURF, docx_wasserzeichen
+                from apps.common.dokumentformate.wasserzeichen import ENTWURF, docx_wasserzeichen
 
                 docx_wasserzeichen(doc, ENTWURF, schrift=schriftname)
 
@@ -112,7 +111,7 @@ def exportieren(motion: Motion, format_schluessel: str) -> bytes:
             schriftname=schriftname,
         )
     if exportformat.schluessel == "odt":
-        from .odt import odt_schreiben
+        from apps.common.dokumentformate.odt import odt_schreiben
 
         generiert = bool(letterhead and letterhead.is_generated)
         fuss = generated_letterhead_context(letterhead)["footer_lines"] if letterhead and generiert else []
@@ -128,7 +127,7 @@ def exportieren(motion: Motion, format_schluessel: str) -> bytes:
             schriftname=schriftname,
             wasserzeichen="Entwurf" if motion.draft_mark else "",
         )
-    from .text import markdown_schreiben, text_schreiben
+    from apps.common.dokumentformate.text import markdown_schreiben, text_schreiben
 
     if exportformat.schluessel == "md":
         return markdown_schreiben(bloecke, titel=motion.title, signatur=signatur).encode("utf-8")

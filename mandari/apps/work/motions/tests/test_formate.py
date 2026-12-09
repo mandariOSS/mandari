@@ -18,10 +18,11 @@ import pytest
 from django.urls import reverse
 
 from apps.common import schriften
-from apps.work.motions.formate import FORMATE, exportieren, modell
-from apps.work.motions.formate.docx import docx_schreiben
-from apps.work.motions.formate.odt import odt_schreiben
-from apps.work.motions.formate.text import markdown_schreiben, text_schreiben
+from apps.common.dokumentformate import modell
+from apps.common.dokumentformate.docx import docx_schreiben
+from apps.common.dokumentformate.odt import odt_schreiben
+from apps.common.dokumentformate.text import markdown_schreiben, text_schreiben
+from apps.work.motions.formate import FORMATE, exportieren
 from apps.work.motions.models import Motion, OrganizationLetterhead
 from apps.work.sanitize import sanitize_editor_html
 

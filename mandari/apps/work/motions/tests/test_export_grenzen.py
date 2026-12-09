@@ -268,7 +268,7 @@ def test_export_gibt_kein_vektorbild_an_die_umwandlung(org: Any, autorin: Any, m
 
 @pytest.mark.django_db
 def test_docx_export_bereinigt_altbestand(org: Any, autorin: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    from apps.work.motions.formate import modell
+    from apps.common.dokumentformate import modell
 
     gesehen: list[str] = []
     echt = modell.lesen
