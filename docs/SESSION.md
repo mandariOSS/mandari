@@ -595,7 +595,8 @@ ist.
     Dokument mit der Marke `mandari:<Kennung>:<Fassung>`; eine erneute Zustellung legt nichts doppelt an.
   - **xdomea 4.0.0:** je Übergabe eine Abgabe `Abgabe.Abgabe.0401` als ZIP im Austauschordner
     (`<Übergabe>_Abgabe.Abgabe.0401.zip`); übernommen, sobald das Paket dort liegt. Kennung im DMS ist die
-    `xdomeaUUID`.
+    `xdomeaUUID`. Eine Wiederholung legt dasselbe Paket (gleiche Prozess-ID und `xdomeaUUID`) erneut ab; bei der
+    Einrichtung prüfen, dass das DMS eine schon eingelesene Prozess-ID nicht ein zweites Mal importiert.
   - **Datei:** je Akte ein Ordner mit `akte.xml`, je Dokument die Datei der Fassung und eine XML mit den Metadaten
     (`urn:mandari:ablage:1`).
 - **Abholen:** kein Ereignis. Die Schnittstelle nennt je Akte die laufende Übergabe (`uebergabe`); das DMS meldet
