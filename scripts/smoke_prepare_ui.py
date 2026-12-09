@@ -184,7 +184,10 @@ check("WYSIWYG-Init (MandariEditor.createEditor)", "MandariEditor" in bundle and
 check("Editor-Modul eingebunden", "/static/dist/assets/" in html)
 check("Anhänge: RIS-Sektion", "Aus dem Ratsinformationssystem" in html)
 check("Anhänge: Eigene Anlagen getrennt", "Eigene Anlagen" in html)
-check("Vorlagen-Anker-Checkbox", "An der Vorlage speichern" in html)
+check(
+    "Vorlagen-Hinweis statt Haken (#1875)",
+    "Die Anlage steht in allen Gremien, die diese Vorlage beraten." in html and "An der Vorlage speichern" not in html,
+)
 check("Thread: Sichtbarkeits-Select", 'id="thread-visibility"' in html)
 check("Thread: 'Position der Fraktion'", "Position der Fraktion" in html)
 check("Auto-Save-Statuselement", 'id="autosave-status"' in html)
