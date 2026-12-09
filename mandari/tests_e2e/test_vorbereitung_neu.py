@@ -433,18 +433,26 @@ class TestVorbereitungNeu:
         expect(eintrag).to_be_visible()
         screenshot("vorbereitung_neu_2560_aufgaben")
 
-        # Handy: alle sechs Reiter erreichbar (kurze Beschriftung), Aufgabe und Formular ohne seitliches Überlaufen
+        # Handy: sechs Reiter mit kurzer Beschriftung. Passen sie nicht ganz in die Breite (hier mit festen
+        # Scrollbalken), scrollt die Leiste: der gewählte Reiter steht ganz im Blick, die übrigen sind erreichbar.
+        # Aufgabe und Formular ohne seitliches Überlaufen der Seite.
         page.set_viewport_size({"width": 390, "height": 844})
         reiter = page.get_by_role("tab", name="Aufgaben")
         expect(reiter).to_have_attribute("aria-selected", "true")
-        expect(page.get_by_role("tab", name="Rede")).to_be_visible()
-        expect(page.get_by_role("tab", name="Verlauf")).to_be_visible()
+        page.wait_for_function(
+            "() => { const l = document.querySelector('.vb-reiter').getBoundingClientRect();"
+            " const r = document.getElementById('reiter-aufgaben').getBoundingClientRect();"
+            " return r.left >= l.left - 1 && r.right <= l.right + 1; }"
+        )
         leiste = page.evaluate(
             "() => { const l = document.querySelector('.vb-reiter');"
-            " return {voll: l.scrollWidth, sichtbar: l.clientWidth,"
-            " reiter: [...l.querySelectorAll('[role=tab]')].map((t) => Math.round(t.getBoundingClientRect().width))} }"
+            " return {voll: l.scrollWidth, sichtbar: l.clientWidth, ueberlauf: getComputedStyle(l).overflowX,"
+            " namen: [...l.querySelectorAll('[role=tab]')].map((t) => t.textContent.trim())} }"
         )
-        assert leiste["voll"] <= leiste["sichtbar"], leiste
+        assert leiste["voll"] <= leiste["sichtbar"] or leiste["ueberlauf"] == "auto", leiste
+        assert leiste["voll"] <= leiste["sichtbar"] + 60, leiste
+        for name in ("Rede", "Verlauf"):
+            expect(page.get_by_role("tab", name=name)).to_be_attached()
         eintrag.scroll_into_view_if_needed()
         expect(eintrag).to_be_in_viewport()
         expect(page.get_by_label("Neue Aufgabe")).to_be_visible()

@@ -375,11 +375,10 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
   .vb-mobil-unterlagen .wf-knopf { height: 40px; flex: none; max-width: 78vw; }
   .vb-mobil-unterlagen .wf-knopf span { overflow: hidden; text-overflow: ellipsis; }
   .vb-feld { border-top: 1px solid var(--wf-linie); }
-  /* Sechs Reiter mit Kurznamen passen ab 390 px nebeneinander (Bedienschrift 13 px, gemessen mit Zahl an Aufgaben);
-     mit Punkten an mehreren Reitern oder darunter scrollt die Leiste zum gewählten */
+  /* Sechs Reiter mit Kurznamen (unten) brauchen gut 380 px (Bedienschrift 13 px, Zahl an Aufgaben): Auf Telefonen
+     ab 390 px stehen alle nebeneinander, darunter und mit festen Scrollbalken scrollt die Leiste; der gewählte Reiter
+     bleibt im Blick (reiterInDenBlick) */
   .vb-reiter { padding: 0 8px; gap: 8px; }
-  .vb-reiter .lang { display: none; }
-  .vb-reiter .kurz { display: inline; }
   .vb-reiter [role="tab"] { font-size: 13px; padding: 0; }
   .vb-feld-inhalt { overflow: visible; padding: 14px 16px 20px; }
   .vb-diskussion { overflow: visible; }

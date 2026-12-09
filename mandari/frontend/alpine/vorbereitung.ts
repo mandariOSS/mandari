@@ -257,6 +257,7 @@ export function vorbereitung() {
   let blatt: PdfBlatt | null = null
   let wurzel: HTMLElement | null = null
   let reiterBeobachter: ResizeObserver | null = null
+  let arbeitBeobachter: ResizeObserver | null = null
   let zurueckBeobachter: (() => void) | null = null
   /** Weg der Vorlage je TOP; zeigt beim erneuten Öffnen sofort den letzten Stand, während neu geladen wird */
   const verlaufGemerkt = new Map<string, WegDerVorlage>()
@@ -437,6 +438,7 @@ export function vorbereitung() {
       blatt?.beenden()
       blatt = null
       reiterBeobachter?.disconnect()
+      arbeitBeobachter?.disconnect()
       if (zurueckBeobachter) {
         document.removeEventListener('visibilitychange', zurueckBeobachter)
         window.removeEventListener('focus', zurueckBeobachter)
@@ -611,10 +613,19 @@ export function vorbereitung() {
       void this.$nextTick(() => document.getElementById(`unterlage-${neu}`)?.focus())
     },
 
-    /** Anzahl sichtbarer Unterlagen-Reiter aus der Breite der Leiste */
+    /**
+     * Anzahl sichtbarer Unterlagen-Reiter aus der Breite der Leiste; wird die Reiterleiste der Arbeitsspalte schmaler
+     * als ihre Reiter (Handy, schmales Fenster), bleibt der gewählte Reiter im Blick
+     */
     beobachteReiterleiste(): void {
+      if (typeof ResizeObserver === 'undefined') return
+      const arbeit = wurzel?.querySelector<HTMLElement>('.vb-reiter')
+      if (arbeit) {
+        arbeitBeobachter = new ResizeObserver(() => this.reiterInDenBlick())
+        arbeitBeobachter.observe(arbeit)
+      }
       const leiste = this.$refs.unterlagenleiste
-      if (!leiste || typeof ResizeObserver === 'undefined') return
+      if (!leiste) return
       reiterBeobachter = new ResizeObserver(() => {
         // Platz für Werkzeuge (A−, A+, Anmerkungen, Öffnen, Anlage) und „n weitere“
         const frei = leiste.clientWidth - 260
@@ -634,6 +645,17 @@ export function vorbereitung() {
       void this.$nextTick(() =>
         document.getElementById(`reiter-${reiter}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
       )
+    },
+
+    /** Gewählten Reiter der Arbeitsspalte waagerecht in den Blick holen, ohne die Seite zu scrollen */
+    reiterInDenBlick(): void {
+      const tab = document.getElementById(`reiter-${this.reiter}`)
+      const leiste = tab?.parentElement
+      if (!tab || !leiste || leiste.scrollWidth <= leiste.clientWidth) return
+      const rand = leiste.getBoundingClientRect()
+      const lage = tab.getBoundingClientRect()
+      if (lage.left < rand.left) leiste.scrollLeft -= rand.left - lage.left + 8
+      else if (lage.right > rand.right) leiste.scrollLeft += lage.right - rand.right + 8
     },
 
     /** Pfeiltasten in der Reiterleiste (Muster „Tabs“ der WAI-ARIA-Praxis) */
