@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Datenmigration 0087 (Issue #150): Jeder bestehende Mandant bekommt die heutigen festen Vorlagenarten als eigene Zeilen;
+Datenmigration 0090 (Issue #150): Jeder bestehende Mandant bekommt die heutigen festen Vorlagenarten als eigene Zeilen;
 bestehende Vorlagen bleiben unverändert (``paper_type`` bleibt der Schlüssel, ohne Art gilt die erste zur Grundart).
 """
 
@@ -10,8 +10,8 @@ import pytest
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
-VORHER = ("session", "0085_vorlage_anmerkung_zurueckweisung")
-NACHHER = ("session", "0087_vorlagenarten_anlegen")
+VORHER = ("session", "0088_entschaedigungsposten_pflichtfelder")
+NACHHER = ("session", "0090_vorlagenarten_anlegen")
 
 
 @pytest.mark.django_db(transaction=True)

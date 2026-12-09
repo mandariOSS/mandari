@@ -11,7 +11,7 @@ from apps.common.migration_rueckweg import rueckweg_sperre
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("session", "0085_vorlage_anmerkung_zurueckweisung"),
+        ("session", "0088_entschaedigungsposten_pflichtfelder"),
     ]
 
     operations = [

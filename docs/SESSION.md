@@ -486,7 +486,7 @@ Vorlage ist ein Dokument wie in Word: eine Seite im Hauslayout mit Briefkopf und
 - `SessionPaperKind` je Mandant: Name, Kürzel, Grundart (`paper_type` der Vorlage, für OParl und Auswertungen),
   Nummernkreis, Hausvorlage, Reihenfolge, aktiv. Regeln verschlüsselt in `rules`: Abschnitte samt Reihenfolge und
   Pflicht, Pflichtangaben, Standard-Beratungsfolge (Gremium und Rolle).
-- Migration `session.0087` legt je Mandant die zwölf Grundarten an (`vorlagenart_service.VORGABEN`); neue Mandanten
+- Migration `session.0090` legt je Mandant die zwölf Grundarten an (`vorlagenart_service.VORGABEN`); neue Mandanten
   bekommen sie beim Anlegen (`vorlagenart_service.ensure_defaults`).
 - Die Vorlage verweist mit `kind` auf ihre Art. Gibt es zu einer Grundart mehrere Arten, wählt das Formular
   „Angaben“ sie aus; sonst gilt die Art der Grundart.

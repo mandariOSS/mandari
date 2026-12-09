@@ -42,8 +42,8 @@ def anlegen(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("session", "0086_vorlagenarten_hausvorlagen"),
+        ("session", "0089_vorlagenarten_hausvorlagen"),
     ]
 
-    # Rückweg: Die Arten verschwinden mit dem Rückweg von 0086 samt Tabelle
+    # Rückweg: Die Arten verschwinden mit dem Rückweg von 0089 samt Tabelle
     operations = [migrations.RunPython(anlegen, migrations.RunPython.noop)]

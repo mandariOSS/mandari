@@ -18,6 +18,7 @@ from .views import anmeldedienst as anmeldedienst_views
 from .views import approvals as approval_views
 from .views import bodies as body_views
 from .views import cockpit as cockpit_views
+from .views import entschaedigung as entschaedigung_views
 from .views import invitation_responses as invitation_response_views
 from .views import leitstelle as leitstelle_views
 from .views import protokolldienst as protokolldienst_views
@@ -579,6 +580,62 @@ urlpatterns = [
         "<slug:tenant_slug>/allowances/year/",
         views.AllowanceYearView.as_view(),
         name="allowance_year",
+    ),
+    # Entschädigung 2.0 (Issue #152): Regeln, Profil, Fraktionssitzungen, Posten von Hand
+    path(
+        "<slug:tenant_slug>/allowances/rules/save/",
+        entschaedigung_views.RegelSpeichernView.as_view(),
+        name="allowance_rule_save",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/rules/<uuid:rule_id>/end/",
+        entschaedigung_views.RegelBeendenView.as_view(),
+        name="allowance_rule_end",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/rules/<uuid:rule_id>/delete/",
+        entschaedigung_views.RegelLoeschenView.as_view(),
+        name="allowance_rule_delete",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/profile/<uuid:person_id>/save/",
+        entschaedigung_views.ProfilSpeichernView.as_view(),
+        name="allowance_profile_save",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/faction-meetings/",
+        entschaedigung_views.FraktionssitzungenView.as_view(),
+        name="allowance_faction_meetings",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/faction-meetings/report/",
+        entschaedigung_views.FraktionssitzungMeldenView.as_view(),
+        name="allowance_faction_meeting_report",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/faction-meetings/<uuid:faction_meeting_id>/recognize/",
+        entschaedigung_views.FraktionssitzungAnerkennenView.as_view(),
+        name="allowance_faction_meeting_recognize",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/faction-meetings/<uuid:faction_meeting_id>/reject/",
+        entschaedigung_views.FraktionssitzungAblehnenView.as_view(),
+        name="allowance_faction_meeting_reject",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/faction-meetings/<uuid:faction_meeting_id>/delete/",
+        entschaedigung_views.FraktionssitzungLoeschenView.as_view(),
+        name="allowance_faction_meeting_delete",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/items/add/",
+        entschaedigung_views.PostenAnlegenView.as_view(),
+        name="allowance_item_add",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/items/<uuid:allowance_id>/evidence/",
+        entschaedigung_views.PostenNachweisView.as_view(),
+        name="allowance_item_evidence",
     ),
     # Wahlperioden (Issue #39)
     path(

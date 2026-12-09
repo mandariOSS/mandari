@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.allowance_rule.save:v1",
+  "title": "Entschädigungsregel speichern",
+  "description": "Die Verwaltung legt eine Regel nach Hauptsatzung und Landesrecht an oder ändert sie: Postenart, Betrag oder Satz, für wen und welchen Anlass sie gilt, Grenzen, Nachweis, Steuer und Gültigkeit. Gelten mehrere Regeln, zählt die genaueste. Wurde nach der Regel schon abgerechnet, ist nur noch „gültig bis“ änderbar (sonst 409 regel-in-gebrauch). Ungültige Angaben ergeben 422 unzulaessig. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "art",
+    "betrag",
+    "gueltig_ab"
+  ],
+  "properties": {
+    "rule": {
+      "title": "Regel",
+      "description": "Kennung einer vorhandenen Regel zum Ändern; ohne Angabe entsteht eine neue.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "art": {
+      "title": "Postenart",
+      "description": "Art der Posten, für die die Regel gilt.",
+      "type": "string",
+      "enum": [
+        "sitzungsgeld",
+        "wegepauschale",
+        "fahrtkosten_km",
+        "fahrtkosten_beleg",
+        "verdienstausfall_regel",
+        "verdienstausfall_nachweis",
+        "verdienstausfall_selbststaendig",
+        "arbeitgeber_erstattung",
+        "haushaltsfuehrung",
+        "betreuung",
+        "auslage"
+      ]
+    },
+    "personengruppe": {
+      "title": "Personengruppe",
+      "description": "Nur für diese Personengruppe; leer für alle.",
+      "type": "string",
+      "enum": [
+        "",
+        "ratsmitglied",
+        "sachkundig_buerger",
+        "sachkundig_einwohner",
+        "bezirksvertretung",
+        "hinzugewaehlt",
+        "beirat",
+        "sonstige"
+      ]
+    },
+    "anlass": {
+      "title": "Anlass",
+      "description": "gremium (Gremiensitzung), fraktion (Fraktionssitzung) oder leer für beide.",
+      "type": "string",
+      "enum": [
+        "",
+        "gremium",
+        "fraktion"
+      ]
+    },
+    "gremiumsart": {
+      "title": "Gremiumsart",
+      "description": "Nur für Sitzungen dieser Gremiumsart; leer für alle.",
+      "type": "string",
+      "enum": [
+        "",
+        "committee",
+        "council",
+        "local_council",
+        "faction",
+        "group",
+        "advisory",
+        "youth_council",
+        "commission",
+        "department",
+        "other"
+      ]
+    },
+    "organization": {
+      "title": "Gremium",
+      "description": "Nur für Sitzungen dieses Gremiums bzw. dieser Fraktion.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "betrag": {
+      "title": "Betrag oder Satz",
+      "description": "Euro je Sitzung, je Kilometer oder je Stunde, je nach Postenart, etwa 25,00; bei Verdienstausfall nach eigenem Satz der Höchstsatz je Stunde.",
+      "type": "string",
+      "maxLength": 20
+    },
+    "hoechstbetrag": {
+      "title": "Höchstbetrag je Posten",
+      "description": "Euro; leer ohne Grenze.",
+      "type": "string",
+      "maxLength": 20
+    },
+    "hoechststunden_tag": {
+      "title": "Höchstens Stunden je Tag",
+      "description": "Für Posten mit Stunden, über alle Sitzungen eines Tages; leer ohne Grenze.",
+      "type": "string",
+      "maxLength": 20
+    },
+    "zuschlag_stunden": {
+      "title": "Wegezeit",
+      "description": "Stunden, die zur Dauer der Sitzung hinzukommen, etwa 1,0.",
+      "type": "string",
+      "maxLength": 20
+    },
+    "zeitfenster_von": {
+      "title": "Anrechenbar ab",
+      "description": "Uhrzeit, ab der Stunden zählen, etwa 08:00.",
+      "type": "string",
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+    },
+    "zeitfenster_bis": {
+      "title": "Anrechenbar bis",
+      "description": "Uhrzeit, bis zu der Stunden zählen, etwa 19:00.",
+      "type": "string",
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+    },
+    "nur_werktags": {
+      "title": "Nur werktags",
+      "description": "Stunden nur montags bis freitags.",
+      "type": "boolean"
+    },
+    "hoechstzahl_tag": {
+      "title": "Höchstens je Tag",
+      "description": "Posten dieser Art je Person und Tag.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 366
+    },
+    "hoechstzahl_jahr": {
+      "title": "Höchstens je Jahr",
+      "description": "Posten dieser Art je Person und Jahr, etwa für Fraktionssitzungen.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 366
+    },
+    "nachweis": {
+      "title": "Nachweis",
+      "description": "Was die Person vorlegen muss; ohne Nachweis wird ein Posten nicht genehmigt.",
+      "type": "string",
+      "enum": [
+        "keiner",
+        "angabe",
+        "beleg",
+        "bescheinigung",
+        "erklaerung"
+      ]
+    },
+    "steuer": {
+      "title": "Steuer",
+      "description": "Steuerliche Einordnung für Jahresübersicht und Finanzverfahren.",
+      "type": "string",
+      "enum": [
+        "aufwand",
+        "steuerfrei",
+        "steuerpflichtig",
+        "arbeitgeber"
+      ]
+    },
+    "gueltig_ab": {
+      "title": "Gültig ab",
+      "description": "Erster Tag, an dem die Regel gilt.",
+      "type": "string",
+      "format": "date"
+    },
+    "gueltig_bis": {
+      "title": "Gültig bis",
+      "description": "Letzter Tag; leer ohne Ende.",
+      "type": "string",
+      "format": "date"
+    }
+  },
+  "examples": [
+    {
+      "art": "sitzungsgeld",
+      "personengruppe": "sachkundig_buerger",
+      "anlass": "fraktion",
+      "betrag": "25,00",
+      "hoechstzahl_jahr": 20,
+      "steuer": "aufwand",
+      "gueltig_ab": "2027-01-01"
+    },
+    {
+      "art": "verdienstausfall_regel",
+      "betrag": "11,00",
+      "zuschlag_stunden": "1,0",
+      "zeitfenster_von": "08:00",
+      "zeitfenster_bis": "19:00",
+      "nur_werktags": true,
+      "hoechststunden_tag": "8",
+      "steuer": "steuerpflichtig",
+      "gueltig_ab": "2027-01-01"
+    }
+  ]
+}

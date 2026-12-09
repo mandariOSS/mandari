@@ -18,7 +18,8 @@ Security:
 
 import uuid
 from collections.abc import Iterable
-from decimal import Decimal
+from datetime import date
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from django.conf import settings
@@ -5067,21 +5068,477 @@ class SessionAllowanceRate(models.Model):
         return f"{self.organization.name} / {self.get_role_display()}: {self.amount} {self.currency}"
 
 
-class SessionAllowance(Mandantenbezug, models.Model):
+# =============================================================================
+# ENTSCHÄDIGUNG 2.0 (Issue #152): Regeln, Profile, Fraktionssitzungen, Posten
+# =============================================================================
+# Konzept: docs/adr/20261209-session-entschaedigung-vorlagen-ablage.md, Teil A
+
+#: Personengruppen der Entschädigung: Satzung und Landesrecht unterscheiden Sätze und Ansprüche nach ihnen
+PERSONENGRUPPEN = [
+    ("ratsmitglied", "Ratsmitglied"),
+    ("sachkundig_buerger", "Sachkundige/r Bürger/in"),
+    ("sachkundig_einwohner", "Sachkundige/r Einwohner/in"),
+    ("bezirksvertretung", "Mitglied einer Bezirksvertretung bzw. eines Ortsrats"),
+    ("hinzugewaehlt", "Hinzugewähltes Mitglied"),
+    ("beirat", "Mitglied eines Beirats"),
+    ("sonstige", "Sonstige"),
+]
+
+#: Arten der Posten einer Abrechnung; ``sitzungsgeld`` ist die einzige Art aus der Zeit vor Issue #152
+POSTENARTEN = [
+    ("sitzungsgeld", "Sitzungsgeld"),
+    ("wegepauschale", "Wegepauschale"),
+    ("fahrtkosten_km", "Fahrtkosten Kfz"),
+    ("fahrtkosten_beleg", "Fahrtkosten Bus und Bahn"),
+    ("verdienstausfall_regel", "Verdienstausfall (Regelsatz)"),
+    ("verdienstausfall_nachweis", "Verdienstausfall (nachgewiesen)"),
+    ("verdienstausfall_selbststaendig", "Verdienstausfall (Selbstständige)"),
+    ("arbeitgeber_erstattung", "Erstattung an den Arbeitgeber"),
+    ("haushaltsfuehrung", "Haushaltsführung"),
+    ("betreuung", "Kinderbetreuung und Pflege"),
+    ("auslage", "Auslage"),
+]
+
+#: Art der Posten aus der Anwesenheit vor Issue #152 (Bestand)
+POSTENART_SITZUNGSGELD = "sitzungsgeld"
+
+#: Nachweis, den eine Regel verlangt
+NACHWEISARTEN = [
+    ("keiner", "Kein Nachweis"),
+    ("angabe", "Angabe der Person"),
+    ("beleg", "Beleg"),
+    ("bescheinigung", "Bescheinigung"),
+    ("erklaerung", "Erklärung der Person"),
+]
+
+#: Steuerliche Einordnung eines Postens (für Jahresbescheinigung und Finanzverfahren)
+STEUERARTEN = [
+    ("aufwand", "Aufwandsentschädigung"),
+    ("steuerfrei", "Steuerfreier Ersatz"),
+    ("steuerpflichtig", "Steuerpflichtig"),
+    ("arbeitgeber", "Sache des Arbeitgebers"),
+]
+
+
+class SessionEntschaedigungsregel(Mandantenbezug, models.Model):
     """
-    Allowance payment for meeting attendance.
+    Regel der Entschädigung nach Hauptsatzung und Landesrecht (Issue #152).
+
+    Eine Regel legt für eine Postenart den Betrag oder Satz fest, optional nur für eine Personengruppe, einen Anlass
+    (Gremien- oder Fraktionssitzung), eine Gremiumsart oder ein Gremium. Gelten mehrere Regeln, gilt die genaueste
+    (``entschaedigung_service.regel_fuer``). Eine Änderung der Satzung ist eine neue Regel mit „gültig ab“; jede
+    Sitzung wird nach der Regel abgerechnet, die an ihrem Tag galt. Regeln, nach denen schon abgerechnet wurde,
+    lassen sich nicht löschen, nur beenden (``gueltig_bis``).
     """
 
     #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
-    mandanten_pfad = "attendance__meeting__tenant"
+    mandanten_pfad = "tenant"
+
+    ANLASS_GREMIUM = "gremium"
+    ANLASS_FRAKTION = "fraktion"
+    ANLASS_CHOICES = [
+        ("", "Alle Anlässe"),
+        (ANLASS_GREMIUM, "Gremiensitzung"),
+        (ANLASS_FRAKTION, "Fraktionssitzung"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant, on_delete=models.CASCADE, related_name="entschaedigungsregeln", verbose_name="Mandant"
+    )
+    art = models.CharField(max_length=40, choices=POSTENARTEN, verbose_name="Postenart")
+    personengruppe = models.CharField(
+        max_length=40,
+        choices=[("", "Alle Personengruppen"), *PERSONENGRUPPEN],
+        blank=True,
+        default="",
+        verbose_name="Personengruppe",
+    )
+    anlass = models.CharField(max_length=20, choices=ANLASS_CHOICES, blank=True, default="", verbose_name="Anlass")
+    gremiumsart = models.CharField(
+        max_length=100,
+        choices=[("", "Alle Gremiumsarten"), *SessionOrganization._meta.get_field("organization_type").choices],
+        blank=True,
+        default="",
+        verbose_name="Gremiumsart",
+    )
+    organization = models.ForeignKey(
+        SessionOrganization,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="entschaedigungsregeln",
+        verbose_name="Nur für das Gremium",
+    )
+    betrag = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        verbose_name="Betrag oder Satz",
+        help_text="Je Sitzung, je Kilometer oder je Stunde, je nach Postenart",
+    )
+    hoechstbetrag = models.DecimalField(
+        max_digits=8, decimal_places=2, null=True, blank=True, verbose_name="Höchstbetrag je Posten"
+    )
+    hoechststunden_tag = models.DecimalField(
+        max_digits=4, decimal_places=1, null=True, blank=True, verbose_name="Höchstens Stunden je Tag"
+    )
+    zuschlag_stunden = models.DecimalField(
+        max_digits=4,
+        decimal_places=1,
+        default=Decimal("0.0"),
+        verbose_name="Wegezeit in Stunden",
+        help_text="Wird zur Dauer der Sitzung addiert",
+    )
+    zeitfenster_von = models.TimeField(null=True, blank=True, verbose_name="Anrechenbar ab")
+    zeitfenster_bis = models.TimeField(null=True, blank=True, verbose_name="Anrechenbar bis")
+    nur_werktags = models.BooleanField(default=False, verbose_name="Nur werktags")
+    hoechstzahl_tag = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="Höchstens je Tag")
+    hoechstzahl_jahr = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="Höchstens je Jahr")
+    nachweis = models.CharField(max_length=20, choices=NACHWEISARTEN, default="keiner", verbose_name="Nachweis")
+    steuer = models.CharField(max_length=20, choices=STEUERARTEN, default="aufwand", verbose_name="Steuer")
+    gueltig_ab = models.DateField(verbose_name="Gültig ab")
+    gueltig_bis = models.DateField(null=True, blank=True, verbose_name="Gültig bis")
+
+    created_by = models.ForeignKey(
+        SessionUser,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Angelegt von",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "session_entschaedigungsregeln"
+        verbose_name = "Entschädigungsregel"
+        verbose_name_plural = "Entschädigungsregeln"
+        ordering = ["art", "-gueltig_ab", "created_at"]
+        indexes = [models.Index(fields=["tenant", "art"], name="session_entsch_regel_art")]
+
+    def __str__(self):
+        return f"{self.get_art_display()}: {self.betrag} € ab {self.gueltig_ab:%d.%m.%Y}"
+
+
+class SessionEntschaedigungsprofil(Mandantenbezug, models.Model):
+    """
+    Angaben einer Person für ihre Entschädigung (Issue #152), alle Inhalte mit ihrem Personenschlüssel verschlüsselt.
+
+    Personengruppe (leer: aus den Mitgliedschaften), Kreditornummer im Finanzverfahren, Art des Verdienstausfalls mit
+    Stundensatz und Gültigkeit des Nachweises, Haushaltsführung, Arbeitgeber als Zahlungsempfänger, Entfernung zum
+    Sitzungsort und übliches Verkehrsmittel. Zahlen, Datum und Ja/Nein stehen als verschlüsselter Text und werden über
+    die Eigenschaften gelesen und gesetzt. Löscht der Löschlauf den Personenschlüssel, ist keine Angabe mehr lesbar,
+    auch nicht in Sicherungen.
+    """
+
+    #: Weg zum Mandanten (Protokoll); die Inhalte tragen den Personenschlüssel
+    mandanten_pfad = "tenant"
+
+    VERDIENSTAUSFALL_CHOICES = [
+        ("", "Kein Verdienstausfall"),
+        ("regel", "Regelsatz ohne Nachweis"),
+        ("nachweis", "Nachgewiesener Verdienstausfall"),
+        ("selbststaendig", "Selbstständig (Pauschale je Stunde)"),
+        ("arbeitgeber", "Erstattung an den Arbeitgeber"),
+    ]
+    VERKEHRSMITTEL_CHOICES = [
+        ("", "Keine Angabe"),
+        ("kfz", "Kfz"),
+        ("oepnv", "Bus und Bahn"),
+        ("fahrrad", "Fahrrad oder zu Fuß"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant, on_delete=models.CASCADE, related_name="entschaedigungsprofile", verbose_name="Mandant"
+    )
+    person = models.OneToOneField(
+        SessionPerson, on_delete=models.CASCADE, related_name="entschaedigungsprofil", verbose_name="Person"
+    )
+    personengruppe = VerschluesseltesTextfeld(
+        max_length=40,
+        choices=[("", "Aus den Mitgliedschaften"), *PERSONENGRUPPEN],
+        blank=True,
+        default="",
+        verbose_name="Personengruppe",
+        einzeilig=True,
+        person="person",
+    )
+    kreditornummer = VerschluesseltesTextfeld(
+        max_length=40, blank=True, default="", verbose_name="Kreditornummer", einzeilig=True, person="person"
+    )
+    verdienstausfall = VerschluesseltesTextfeld(
+        max_length=20,
+        choices=VERDIENSTAUSFALL_CHOICES,
+        blank=True,
+        default="",
+        verbose_name="Verdienstausfall",
+        einzeilig=True,
+        person="person",
+    )
+    stundensatz = VerschluesseltesTextfeld(
+        max_length=20, blank=True, default="", verbose_name="Stundensatz", einzeilig=True, person="person"
+    )
+    #: Datum als ISO-Text (verschlüsselt); lesen und setzen über :attr:`nachweis_gueltig_bis`
+    nachweis_bis = VerschluesseltesTextfeld(
+        max_length=10, blank=True, default="", verbose_name="Nachweis gültig bis", einzeilig=True, person="person"
+    )
+    #: „1“ oder leer (verschlüsselt); lesen und setzen über :attr:`haushaltsfuehrung`
+    haushalt = VerschluesseltesTextfeld(
+        max_length=1, blank=True, default="", verbose_name="Führt einen Haushalt", einzeilig=True, person="person"
+    )
+    arbeitgeber_name = VerschluesseltesTextfeld(
+        max_length=200, blank=True, default="", verbose_name="Arbeitgeber", einzeilig=True, person="person"
+    )
+    arbeitgeber_iban = VerschluesseltesTextfeld(
+        max_length=40, blank=True, default="", verbose_name="IBAN des Arbeitgebers", einzeilig=True, person="person"
+    )
+    arbeitgeber_bic = VerschluesseltesTextfeld(
+        max_length=20, blank=True, default="", verbose_name="BIC des Arbeitgebers", einzeilig=True, person="person"
+    )
+    entfernung_km = VerschluesseltesTextfeld(
+        max_length=10,
+        blank=True,
+        default="",
+        verbose_name="Entfernung zum Sitzungsort",
+        einzeilig=True,
+        person="person",
+    )
+    verkehrsmittel = VerschluesseltesTextfeld(
+        max_length=20,
+        choices=VERKEHRSMITTEL_CHOICES,
+        blank=True,
+        default="",
+        verbose_name="Verkehrsmittel",
+        einzeilig=True,
+        person="person",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "session_entschaedigungsprofile"
+        verbose_name = "Entschädigungsprofil"
+        verbose_name_plural = "Entschädigungsprofile"
+
+    def __str__(self):
+        return f"Entschädigungsprofil {self.person_id}"
+
+    @staticmethod
+    def _zahl(text: str) -> Decimal | None:
+        text = (text or "").strip().replace(",", ".")
+        if not text:
+            return None
+        try:
+            wert = Decimal(text)
+        except InvalidOperation:
+            return None
+        return wert if wert.is_finite() and wert >= 0 else None
+
+    @property
+    def stundensatz_betrag(self) -> Decimal | None:
+        """Stundensatz als Zahl (``None``: nicht angegeben oder unlesbar)."""
+        return self._zahl(self.stundensatz)
+
+    @property
+    def entfernung(self) -> Decimal | None:
+        """Entfernung zum Sitzungsort in Kilometern, einfache Strecke (``None``: nicht angegeben)."""
+        return self._zahl(self.entfernung_km)
+
+    @property
+    def nachweis_gueltig_bis(self) -> date | None:
+        """Bis wann der Nachweis im Profil gilt (``None``: keiner oder unlesbar)."""
+        try:
+            return date.fromisoformat(self.nachweis_bis) if self.nachweis_bis else None
+        except ValueError:
+            return None
+
+    @nachweis_gueltig_bis.setter
+    def nachweis_gueltig_bis(self, wert: date | None) -> None:
+        self.nachweis_bis = wert.isoformat() if wert else ""
+
+    @property
+    def haushaltsfuehrung(self) -> bool:
+        """Führt die Person einen Haushalt (Entschädigung für Haushaltsführung)?"""
+        return self.haushalt == "1"
+
+    @haushaltsfuehrung.setter
+    def haushaltsfuehrung(self, wert: bool) -> None:
+        self.haushalt = "1" if wert else ""
+
+
+class SessionFraktionssitzung(Mandantenbezug, models.Model):
+    """
+    Gemeldete Sitzung einer Fraktion oder Gruppe (Issue #152).
+
+    Sachkundige Bürger:innen und, je nach Satzung, Ratsmitglieder erhalten Sitzungsgeld auch für Fraktionssitzungen.
+    Die Fraktion meldet Datum, Zeit, Art und Teilnehmende; der Sitzungsdienst erkennt die Meldung an oder lehnt sie
+    ab. Erst anerkannte Sitzungen gehen in den Abrechnungslauf.
+    """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
+
+    ART_CHOICES = [
+        ("gesamt", "Gesamtfraktion"),
+        ("vorstand", "Fraktionsvorstand"),
+        ("arbeitskreis", "Arbeitskreis"),
+    ]
+    STATUS_GEMELDET = "gemeldet"
+    STATUS_ANERKANNT = "anerkannt"
+    STATUS_ABGELEHNT = "abgelehnt"
+    STATUS_CHOICES = [
+        (STATUS_GEMELDET, "Gemeldet"),
+        (STATUS_ANERKANNT, "Anerkannt"),
+        (STATUS_ABGELEHNT, "Abgelehnt"),
+    ]
+    QUELLE_CHOICES = [
+        ("erfassung", "Erfassung in Session"),
+        ("work", "mandari Work"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant, on_delete=models.CASCADE, related_name="fraktionssitzungen", verbose_name="Mandant"
+    )
+    fraktion = models.ForeignKey(
+        SessionOrganization, on_delete=models.CASCADE, related_name="fraktionssitzungen", verbose_name="Fraktion"
+    )
+    datum = models.DateField(verbose_name="Datum")
+    beginn = models.TimeField(verbose_name="Beginn")
+    ende = models.TimeField(verbose_name="Ende")
+    art = models.CharField(max_length=20, choices=ART_CHOICES, default="gesamt", verbose_name="Art")
+    bezeichnung = VerschluesseltesTextfeld(
+        max_length=200, blank=True, default="", verbose_name="Bezeichnung", einzeilig=True
+    )
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_GEMELDET, verbose_name="Status")
+    quelle = models.CharField(max_length=20, choices=QUELLE_CHOICES, default="erfassung", verbose_name="Quelle")
+    anmerkung = VerschluesseltesTextfeld(blank=True, default="", verbose_name="Anmerkung")
+    gemeldet_von = models.ForeignKey(
+        SessionUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="Gemeldet von"
+    )
+    entschieden_von = models.ForeignKey(
+        SessionUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="Entschieden von"
+    )
+    entschieden_am = models.DateTimeField(null=True, blank=True, verbose_name="Entschieden am")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "session_fraktionssitzungen"
+        verbose_name = "Fraktionssitzung"
+        verbose_name_plural = "Fraktionssitzungen"
+        ordering = ["-datum", "-beginn"]
+        indexes = [models.Index(fields=["tenant", "datum"], name="session_fraktsitz_datum")]
+
+    def __str__(self):
+        return f"{self.get_art_display()} am {self.datum:%d.%m.%Y}"
+
+
+class SessionFraktionssitzungTeilnahme(models.Model):
+    """Teilnahme einer Person an einer gemeldeten Fraktionssitzung, optional mit Ankunft und Abgang."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    sitzung = models.ForeignKey(
+        SessionFraktionssitzung, on_delete=models.CASCADE, related_name="teilnahmen", verbose_name="Fraktionssitzung"
+    )
+    person = models.ForeignKey(
+        SessionPerson, on_delete=models.CASCADE, related_name="fraktionssitzung_teilnahmen", verbose_name="Person"
+    )
+    ankunft = models.TimeField(null=True, blank=True, verbose_name="Ankunft")
+    abgang = models.TimeField(null=True, blank=True, verbose_name="Abgang")
+
+    class Meta:
+        db_table = "session_fraktionssitzung_teilnahmen"
+        verbose_name = "Teilnahme an einer Fraktionssitzung"
+        verbose_name_plural = "Teilnahmen an Fraktionssitzungen"
+        constraints = [models.UniqueConstraint(fields=["sitzung", "person"], name="uniq_session_fraktsitz_person")]
+
+    def __str__(self):
+        return f"{self.person_id} in {self.sitzung_id}"
+
+
+class SessionAllowance(Mandantenbezug, models.Model):
+    """
+    Posten einer Entschädigungsabrechnung (Issue #38, erweitert in Issue #152).
+
+    Bis Issue #152 war jeder Posten Sitzungsgeld für genau eine Anwesenheit. Seitdem hat ein Posten eine Art
+    (``kind``) und hängt an einer Anwesenheit (Gremiensitzung), einer Teilnahme an einer Fraktionssitzung oder, bei
+    Auslagen ohne Sitzung, nur an einem Tag (``datum``). Je Anwesenheit bzw. Teilnahme gibt es jede Art höchstens
+    einmal. Mandant und Person stehen am Posten selbst.
+    """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
+
+    ZAHLUNGSEMPFAENGER_CHOICES = [("person", "Person"), ("arbeitgeber", "Arbeitgeber")]
+    NACHWEIS_CHOICES = [("", "Nicht nötig"), ("fehlt", "Fehlt"), ("liegt_vor", "Liegt vor")]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
-    attendance = models.OneToOneField(
+    tenant = models.ForeignKey(
+        SessionTenant, on_delete=models.CASCADE, related_name="allowances", verbose_name="Mandant"
+    )
+    person = models.ForeignKey(
+        SessionPerson, on_delete=models.CASCADE, related_name="allowances", verbose_name="Person"
+    )
+    kind = models.CharField(
+        max_length=40,
+        choices=POSTENARTEN,
+        default=POSTENART_SITZUNGSGELD,
+        db_default=POSTENART_SITZUNGSGELD,
+        verbose_name="Art",
+    )
+
+    attendance = models.ForeignKey(
         SessionAttendance,
         on_delete=models.CASCADE,
-        related_name="allowance",
+        null=True,
+        blank=True,
+        related_name="allowances",
         verbose_name="Anwesenheit",
+    )
+    fraktionsteilnahme = models.ForeignKey(
+        SessionFraktionssitzungTeilnahme,
+        on_delete=models.RESTRICT,
+        null=True,
+        blank=True,
+        related_name="allowances",
+        verbose_name="Teilnahme an einer Fraktionssitzung",
+    )
+    datum = models.DateField(
+        null=True, blank=True, verbose_name="Tag", help_text="Nur bei Posten ohne Sitzung (etwa Auslagen)"
+    )
+    regel = models.ForeignKey(
+        SessionEntschaedigungsregel,
+        on_delete=models.RESTRICT,
+        null=True,
+        blank=True,
+        related_name="posten",
+        verbose_name="Regel",
+    )
+    menge = models.DecimalField(
+        max_digits=8, decimal_places=2, null=True, blank=True, verbose_name="Menge", help_text="Kilometer oder Stunden"
+    )
+    einzelsatz = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True, verbose_name="Satz")
+    steuer = models.CharField(
+        max_length=20, choices=STEUERARTEN, blank=True, default="", db_default="", verbose_name="Steuer"
+    )
+    zahlungsempfaenger = models.CharField(
+        max_length=20,
+        choices=ZAHLUNGSEMPFAENGER_CHOICES,
+        default="person",
+        db_default="person",
+        verbose_name="Zahlungsempfänger",
+    )
+    nachweis = models.CharField(
+        max_length=20, choices=NACHWEIS_CHOICES, blank=True, default="", db_default="", verbose_name="Nachweis"
+    )
+    beschreibung = VerschluesseltesTextfeld(
+        blank=True, default="", db_default="", verbose_name="Beschreibung", einzeilig=True
     )
 
     # Amount
@@ -5135,12 +5592,80 @@ class SessionAllowance(Mandantenbezug, models.Model):
 
     class Meta:
         db_table = "session_allowances"
-        verbose_name = "Sitzungsgeld"
-        verbose_name_plural = "Sitzungsgelder"
+        verbose_name = "Entschädigungsposten"
+        verbose_name_plural = "Entschädigungsposten"
         ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["attendance", "kind"],
+                condition=models.Q(attendance__isnull=False),
+                name="uniq_session_allowance_attendance_kind",
+            ),
+            models.UniqueConstraint(
+                fields=["fraktionsteilnahme", "kind"],
+                condition=models.Q(fraktionsteilnahme__isnull=False),
+                name="uniq_session_allowance_fraktion_kind",
+            ),
+        ]
+        indexes = [models.Index(fields=["tenant", "status"], name="session_allowance_status")]
 
     def __str__(self):
-        return f"{self.attendance.person}: {self.amount} {self.currency}"
+        return f"{self.person}: {self.get_kind_display()} {self.amount} {self.currency}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Mandant und Person aus Anwesenheit bzw. Teilnahme übernehmen, wenn sie fehlen (wie vor Issue #152)."""
+        if self.tenant_id is None or self.person_id is None:
+            if self.attendance_id is not None:
+                self.tenant_id = self.tenant_id or self.attendance.meeting.tenant_id
+                self.person_id = self.person_id or self.attendance.person_id
+            elif self.fraktionsteilnahme_id is not None:
+                self.tenant_id = self.tenant_id or self.fraktionsteilnahme.sitzung.tenant_id
+                self.person_id = self.person_id or self.fraktionsteilnahme.person_id
+        super().save(*args, **kwargs)
+
+    @property
+    def gremium(self) -> Any:
+        """Gremium der Sitzung bzw. Fraktion der Fraktionssitzung; ``None`` bei Posten ohne Sitzung."""
+        if self.attendance_id is not None:
+            return self.attendance.meeting.organization
+        if self.fraktionsteilnahme_id is not None:
+            return self.fraktionsteilnahme.sitzung.fraktion
+        return None
+
+    @property
+    def anlass_datum(self) -> Any:
+        """Tag des Anlasses: Sitzung, Fraktionssitzung oder der Tag am Posten."""
+        if self.attendance_id is not None:
+            return timezone.localtime(self.attendance.meeting.start).date()
+        if self.fraktionsteilnahme_id is not None:
+            return self.fraktionsteilnahme.sitzung.datum
+        return self.datum
+
+    @property
+    def funktion_text(self) -> str:
+        """Funktion in der Sitzung (nur bei Gremiensitzungen)."""
+        return str(self.attendance.get_role_display()) if self.attendance_id is not None else ""
+
+    @property
+    def anlass_text(self) -> str:
+        """Anlass ohne Gremiensitzung: Art der Fraktionssitzung bzw. Beschreibung oder Art des Postens."""
+        if self.fraktionsteilnahme_id is not None:
+            sitzung = self.fraktionsteilnahme.sitzung
+            art = str(sitzung.get_art_display())
+            return f"{art}: {sitzung.bezeichnung}" if sitzung.bezeichnung else art
+        return self.beschreibung or str(self.get_kind_display())
+
+    @property
+    def anlass_bezeichnung(self) -> str:
+        """
+        Anlass für Listen und Mitteilungen: Name der Sitzung aus der Annotation ``meeting_label`` der Abrechnung
+        (``allowance_service.meeting_label_expression``, achtet auf das Sichtrecht für nichtöffentliche Sitzungen),
+        ohne Annotation nur „Sitzung“ (über das Sichtrecht entscheidet allein die Abfrage); sonst :attr:`anlass_text`.
+        """
+        if self.attendance_id is None:
+            return self.anlass_text
+        label = getattr(self, "meeting_label", None)
+        return str(label) if label is not None else "Sitzung"
 
 
 # =============================================================================

@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.allowance.update:v1",
+  "title": "Entschädigungsposten ändern",
+  "description": "Die Verwaltung ändert einen ausstehenden Posten: Betrag, Menge, Satz, Beschreibung oder Nachweis. Wer Betrag, Menge oder Satz ändert, genehmigt den Posten danach nicht selbst. Genehmigte, exportierte oder ausgezahlte Posten: 409 nicht-aenderbar. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "allowance"
+  ],
+  "properties": {
+    "allowance": {
+      "title": "Posten",
+      "description": "Kennung des Postens.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "betrag": {
+      "title": "Betrag",
+      "description": "Euro.",
+      "type": "string",
+      "maxLength": 20,
+      "x-content": true
+    },
+    "menge": {
+      "title": "Menge",
+      "description": "Kilometer oder Stunden.",
+      "type": "string",
+      "maxLength": 20,
+      "x-content": true
+    },
+    "einzelsatz": {
+      "title": "Satz",
+      "description": "Euro je Kilometer oder Stunde.",
+      "type": "string",
+      "maxLength": 20,
+      "x-content": true
+    },
+    "beschreibung": {
+      "title": "Beschreibung",
+      "description": "Kurze Beschreibung.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "nachweis": {
+      "title": "Nachweis",
+      "description": "liegt_vor, fehlt oder leer (nicht nötig).",
+      "type": "string",
+      "enum": [
+        "",
+        "fehlt",
+        "liegt_vor"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "allowance": "a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d",
+      "nachweis": "liegt_vor"
+    }
+  ]
+}

@@ -298,6 +298,7 @@ def register() -> None:
         beschluesse,
         cockpit,
         einstellungen,
+        entschaedigung,
         freigaben,
         gremien,
         koerperschaften,
