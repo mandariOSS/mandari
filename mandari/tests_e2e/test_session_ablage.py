@@ -3,8 +3,8 @@
 Ablage des Sitzungsdienstes im Browser (Issue #154), neuer Rahmen mit den Demo-Daten.
 
 Die Verwaltung legt einen Ordner an, legt darin ein Dokument ab und sieht es in der Akte; Ablage, Akte, Vorgangsakte,
-Aktenplan und DMS-Anbindung laufen am Handy (390 px) und breit (1920 px) nicht seitlich über, ohne Fehler im Browser
-und ohne schwere axe-Befunde. Screenshots landen als CI-Artefakt.
+Aktenplan und DMS-Anbindung laufen bei 320, 390 und 1920 px nicht seitlich über, ohne Fehler im Browser und ohne
+schwere axe-Befunde. Screenshots landen als CI-Artefakt.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from tests_e2e.conftest import AxeResult, BrowserProblems, axe_einspielen, login
 
 PASSWORT = "E2e-Session-Ablage-1"
 MANDANT = "stadtverwaltung-musterstadt-demo"
-BREITEN = (390, 1920)
+BREITEN = (320, 390, 1920)
 UEBERLAUF = "() => ({scroll: document.documentElement.scrollWidth, breite: window.innerWidth})"
 
 
