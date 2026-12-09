@@ -769,11 +769,10 @@ class AgendaSupplementaryDocument(models.Model):
         Änderungsantrag aus dem Finanzausschuss steht auch am TOP des Rates). Eine Wahl „nur an diesem TOP“ gibt es
         nicht; ``share_across_committees`` entscheidet darüber nicht mehr.
         """
-        from hub.ris.selectors import consultations_of_papers_in_source
+        from hub.ris.selectors import agenda_items_of_papers_q
 
         paper_ids = list(paper_ids)
-        tops = consultations_of_papers_in_source(paper_ids).values("agenda_item_external_id")
-        return Q(paper_id__in=paper_ids) | Q(agenda_item__external_id__in=tops)
+        return Q(paper_id__in=paper_ids) | agenda_items_of_papers_q(paper_ids, prefix="agenda_item__")
 
     @classmethod
     def visible_for_item(cls, organization, agenda_item, paper_ids=None):

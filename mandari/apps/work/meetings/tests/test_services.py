@@ -564,3 +564,42 @@ def test_anlage_aus_dem_ausschuss_steht_auch_am_top_des_rates(
     andere_fraktion.body = body
     andere_fraktion.save(update_fields=["body"])
     assert selectors.documents_with_annotation_counts(andere_fraktion, rat_top) == []
+
+
+@pytest.mark.django_db
+def test_anlage_am_top_mit_genannter_beratung_steht_auch_im_rat(
+    org: Any, body: OParlBody, paper_item: tuple[OParlAgendaItem, OParlPaper], member: Any
+) -> None:
+    """SD.NET-Rückfall (#1523): Der Ausschuss-TOP nennt seine Beratung, die Beratung trägt noch keinen TOP."""
+    rat_top, vorlage = paper_item
+    ausschuss = OParlMeeting.objects.create(
+        external_id="https://ris.example.org/meeting/fa", body=body, name="Finanzausschuss", start=timezone.now()
+    )
+    fa_top = OParlAgendaItem.objects.create(
+        external_id="https://ris.example.org/meeting/fa/top/7",
+        meeting=ausschuss,
+        number="7",
+        name="TOP",
+        order=7,
+        raw_json={"consultation": {"id": "https://ris.example.org/consultation/fa-7"}},
+    )
+    OParlConsultation.objects.create(
+        external_id="https://ris.example.org/consultation/fa-7",
+        body=body,
+        paper=vorlage,
+        agenda_item_external_id=None,
+        meeting_external_id=ausschuss.external_id,
+    )
+    anlage = AgendaSupplementaryDocument.objects.create(
+        organization=org,
+        added_by=member,
+        agenda_item=fa_top,
+        document_type="link",
+        title="Änderungsantrag",
+        url="https://x.example/aa",
+    )
+
+    assert {d.id for d, _count in selectors.documents_with_annotation_counts(org, rat_top)} == {anlage.id}
+    data = selectors.load_preparation_data(org, member, rat_top.meeting)
+    eintrag = next(e for e in data.prepared_items if e.item == rat_top)
+    assert [d.id for d in eintrag.documents] == [anlage.id]

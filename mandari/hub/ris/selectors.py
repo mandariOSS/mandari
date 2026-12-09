@@ -557,18 +557,79 @@ def papers_of_agenda_item(agenda_item: OParlAgendaItem) -> QuerySet[OParlPaper]:
     return OParlPaper.objects.filter(id__in=consultations.values("paper_id")).distinct()
 
 
-def consultations_of_papers_in_source(paper_ids: Iterable[object]) -> QuerySet[OParlConsultation]:
-    """
-    Beratungen dieser Vorlagen (ohne zurückgenommene Beratungen und Vorlagen), wie ``OParlAgendaItem.get_consultations``
-    sie zählt: nur aus der Quelle ihres Tagesordnungspunkts. Etwa für Anlagen, die über die Vorlage in jedem Gremium
-    stehen, das sie berät (#1875).
-    """
+def _uuid_liste(values: Iterable[object]) -> list[uuid.UUID]:
+    """Gültige UUIDs aus ``values`` (anderes fällt weg)."""
+    return [pk for pk in map(_uuid, values) if pk is not None]
+
+
+def _consultations_of_papers(paper_ids: Iterable[object]) -> QuerySet[OParlConsultation]:
+    """Beratungen dieser Vorlagen ohne zurückgenommene Beratungen und Vorlagen (Grundlage der beiden Funktionen unten)."""
     return (
-        OParlConsultation.objects.filter(paper_id__in=[pk for pk in map(_uuid, paper_ids) if pk is not None])
-        .filter(consultation_agenda_item_in_source())
+        OParlConsultation.objects.filter(paper_id__in=_uuid_liste(paper_ids))
         .exclude(withdrawn_q())
         .exclude(withdrawn_q("paper"))
     )
+
+
+def agenda_items_of_papers_q(paper_ids: Iterable[object], prefix: str = "") -> Q:
+    """
+    Bedingung auf ``OParlAgendaItem`` (mit ``prefix`` über einen Bezug, etwa ``"agenda_item__"``): Der Punkt berät eine
+    dieser Vorlagen (ohne zurückgenommene Beratungen und Vorlagen). Über den Rückverweis der Beratung auf einen Punkt
+    ihrer Quelle, als Rückfall über die Beratung, die der Punkt selbst nennt (SD.NET, Issue #1523; Punkt aus der Quelle
+    der Beratung). Etwa für Anlagen, die in jedem Gremium stehen, das die Vorlage berät (#1875). Höchstens eine
+    Abfrage beim Aufbau (die Beratungen des Rückfalls), der Rest ist Unterabfrage.
+    """
+    beratungen = _consultations_of_papers(paper_ids)
+    unter_punkten = beratungen.filter(consultation_agenda_item_in_source()).values("agenda_item_external_id")
+    bedingung = Q(**{f"{prefix}external_id__in": unter_punkten})
+    genannt = list(
+        beratungen.filter(agenda_item_external_id__isnull=True, deleted=False).values_list(
+            "external_id", "body__source_id"
+        )
+    )
+    if genannt:
+        refs = [ref for ref, _quelle in genannt]
+        nennt = Q(**{f"{prefix}raw_json__consultation__in": refs}) | Q(
+            **{f"{prefix}raw_json__consultation__id__in": refs}
+        )
+        quellen = {quelle for _ref, quelle in genannt}
+        if None not in quellen:
+            nennt &= Q(**{f"{prefix}meeting__body__source_id__in": quellen})
+        bedingung |= nennt
+    return bedingung
+
+
+def papers_of_agenda_items_among(
+    agenda_items: Iterable[OParlAgendaItem], paper_ids: Iterable[object]
+) -> dict[uuid.UUID, set[uuid.UUID]]:
+    """
+    Welche der Vorlagen ``paper_ids`` jeder Punkt berät (Punkt → Vorlagen; Punkte ohne Treffer fehlen), nach denselben
+    Regeln wie ``agenda_items_of_papers_q``, für schon geladene Punkte. Eine Abfrage, zwei weitere nur, wenn ein Punkt
+    selbst eine Beratung nennt.
+    """
+    punkte = {item.id: item for item in agenda_items if item.external_id}
+    ids = _uuid_liste(paper_ids)
+    if not punkte or not ids:
+        return {}
+    beratungen = _consultations_of_papers(ids)
+    je_kennung: dict[str | None, set[uuid.UUID]] = {}
+    for kennung, paper_id in beratungen.filter(
+        consultation_agenda_item_in_source(),
+        agenda_item_external_id__in={item.external_id for item in punkte.values()},
+    ).values_list("agenda_item_external_id", "paper_id"):
+        je_kennung.setdefault(kennung, set()).add(paper_id)
+    ergebnis = {pk: set(je_kennung.get(item.external_id, ())) for pk, item in punkte.items()}
+
+    genannt = {pk: ref for pk, item in punkte.items() if (ref := agenda_item_consultation_reference(item)) is not None}
+    if genannt:
+        quelle_je_punkt = agenda_item_sources(punkte[pk].external_id for pk in genannt)
+        for ref, paper_id, quelle in beratungen.filter(
+            external_id__in=set(genannt.values()), agenda_item_external_id__isnull=True, deleted=False
+        ).values_list("external_id", "paper_id", "body__source_id"):
+            for pk, nennt in genannt.items():
+                if nennt == ref and (quelle is None or quelle == quelle_je_punkt.get(punkte[pk].external_id)):
+                    ergebnis[pk].add(paper_id)
+    return {pk: vorlagen for pk, vorlagen in ergebnis.items() if vorlagen}
 
 
 def paper_ids_of_agenda_items(agenda_item_ids: Iterable[object], *, public_only: bool = True) -> set[uuid.UUID]:
