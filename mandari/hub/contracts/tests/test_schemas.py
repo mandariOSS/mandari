@@ -403,6 +403,13 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.record.upload": (COMMAND, "apps.session", frozenset({NOE})),
     "session.file.classify": (COMMAND, "apps.session", frozenset({NOE})),
     "session.filing_settings.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    # Übergabe an das DMS über die Datendrehscheibe (Issue #154, Paket 5b)
+    "session.dms_connection.configure": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.dms_connection.check": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.record.transfer": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.record.confirm_transfer": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.record.reject": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.record.transfer_requested": (EVENT, "apps.session", frozenset({INTERN})),
     # Sitzungsmappe (Issue #1589)
     "session.meetingpackage.request": (COMMAND, "apps.session", frozenset({NOE})),
     # Nummernkreise (Issue #1589)
