@@ -64727,7 +64727,7 @@
         "properties": {
           "enabled": {
             "title": "Eingeschaltet",
-            "description": "Nur eingeschaltet lassen sich Posten an das Finanzverfahren übergeben.",
+            "description": "Nur eingeschaltet lassen sich Posten an das Finanzverfahren übergeben. Zum Ausschalten die übrigen Angaben unverändert mitschicken: Solange eine Buchung ungeklärt oder ein gebuchter Beleg noch nicht ausgezahlt ist, lassen sich Adresse und Buchungskreis weder ändern noch leeren (422).",
             "type": "boolean"
           },
           "base_url": {
@@ -64831,7 +64831,10 @@
           },
           {
             "enabled": false,
-            "base_url": "https://sap.example.org"
+            "base_url": "https://sap.example.org",
+            "company_code": "1010",
+            "gl_account": "61200000",
+            "user": "MANDARI_COMM"
           }
         ]
       },

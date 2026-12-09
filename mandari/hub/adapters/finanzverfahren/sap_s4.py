@@ -28,8 +28,9 @@ der Beleg trotzdem entstanden sein. Dann wiederholt der Rahmen die Zustellung (`
 dauerhaft); der nächste Versuch findet einen entstandenen Beleg über die Referenz. Die Posten bleiben so lange
 gebunden; nur eine eindeutige Ablehnung (Protokoll von SAP mit Schweregrad Fehler, kein Beleg) gibt sie frei. Auch eine
 Änderung der Anbindung macht daraus keine Ablehnung: Ist sie nach einem ersten Versuch ausgeschaltet, wartet der
-Auftrag, bis sie wieder eingeschaltet ist; System und Buchungskreis lassen sich solange nicht ändern
-(``ungeklaert``).
+Auftrag, bis sie wieder eingeschaltet ist. System und Buchungskreis lassen sich weder ändern noch leeren, solange ein
+Auftrag ungeklärt oder gebucht und noch nicht ausgezahlt ist (``ungeklaert``); der Abgleich liest nur das aktuelle
+Ziel.
 
 **Ein Ziel je Mandant:** Die Referenzen zählt jeder Mandant für sich. Deshalb gehört ein Buchungskreis eines Systems
 nur einem Mandanten, auch wenn dessen Anbindung ausgeschaltet ist oder er seitdem gewechselt hat (``ziel``, geprüft
@@ -216,19 +217,18 @@ class SapS4Adapter(OutboundAdapter):
 
     def ungeklaert(self, mandant: str) -> bool:
         """
-        Ungeklärt ist ein Auftrag, der in Session noch „angeordnet“ ist und dessen Zustellung läuft oder wiederholt
-        wird. Hat ihn jemand mit Recht inzwischen als gebucht oder abgelehnt gemeldet (nach Prüfung in SAP), zählt er
-        nicht mehr.
+        Offen ist ein Auftrag, der in Session noch „angeordnet“ ist und dessen Zustellung läuft oder wiederholt wird
+        (der Beleg kann im bisherigen Ziel entstanden sein), und einer, der gebucht, aber noch nicht ausgezahlt ist (der
+        Abgleich liest nur das aktuelle Ziel). Hat ihn jemand mit Recht inzwischen als gebucht, abgelehnt oder
+        ausgezahlt gemeldet (nach Prüfung in SAP), zählt er nicht mehr.
         """
-        offen = set(
+        laufend = set(
             Zustellung.objects.filter(
                 adapter=NAME, tenant_ref=mandant, status__in=(Zustellstatus.LAEUFT, Zustellstatus.WIEDERHOLEN)
             ).values_list("schluessel", flat=True)
         )
-        if not offen:
-            return False
         return any(
-            auftrag.get("status") == "angeordnet" and _schluessel(auftrag["payment_order"]) in offen
+            auftrag.get("status") == "uebergeben" or _schluessel(auftrag["payment_order"]) in laufend
             for auftraege in self._offene(mandant)
             for auftrag in auftraege
         )
@@ -455,7 +455,8 @@ def _text(wert: str) -> str:
 
 def _odata(
     http: httpx.Client, adresse: str, filter_: str, felder: str, *, top: int, skip: int = 0, ordnung: str = ""
-) -> list[dict[str, Any]]:
+) -> tuple[list[dict[str, Any]], bool]:
+    """Treffer einer Seite und ob SAP eine Fortsetzung anbietet (``__next``, Seitengröße des Servers)."""
     abfrage = f"$filter={quote(filter_)}&$select={felder}&$top={top}&$format=json"
     if ordnung:
         abfrage += f"&$orderby={quote(ordnung)}"
@@ -463,8 +464,9 @@ def _odata(
         abfrage += f"&$skip={skip}"
     _, inhalt = verbindung.aufrufen(http, "GET", f"{adresse}?{abfrage}")
     try:
-        return list(json.loads(inhalt)["d"]["results"])
-    except (ValueError, KeyError, TypeError):
+        seite = json.loads(inhalt)["d"]
+        return list(seite["results"]), bool(seite.get("__next"))
+    except (ValueError, KeyError, TypeError, AttributeError):
         raise ZustellError("antwort_unlesbar") from None
 
 
@@ -486,20 +488,23 @@ def _kreditorposten(
         "ClearingAccountingDocument,ClearingDate"
     )
     if not liste:
-        return _odata(http, adresse, " and ".join(bedingungen), felder, top=1)
+        return _odata(http, adresse, " and ".join(bedingungen), felder, top=1)[0]
     zeilen: list[dict[str, Any]] = []
-    for seite in range(POSTEN_SEITEN):
-        treffer = _odata(
+    for _ in range(POSTEN_SEITEN):
+        treffer, weiter = _odata(
             http,
             adresse,
             " and ".join(bedingungen),
             felder,
             top=POSTEN_SEITE,
-            skip=seite * POSTEN_SEITE,
+            skip=len(zeilen),
             ordnung="FiscalYear,AccountingDocument",
         )
+        if not treffer and weiter:
+            raise ZustellError("antwort_unlesbar")  # leere Seite mit Fortsetzung: Ende der Treffer unklar
         zeilen.extend(treffer)
-        if len(treffer) < POSTEN_SEITE:
+        # Eine kurze Seite ist nur dann die letzte, wenn SAP keine Fortsetzung anbietet (Seitengröße des Servers)
+        if not treffer or (len(treffer) < POSTEN_SEITE and not weiter):
             return zeilen
     raise ZustellError("zu_viele_treffer")
 

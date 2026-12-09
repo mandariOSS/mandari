@@ -283,9 +283,10 @@ Abweichungen und Grenzen:
   Ablehnung; unlesbare oder unvollständige Antworten sind ein unklarer Ausgang und werden wiederholt, die Posten bleiben
   gebunden. Die Suche nach dem Beleg liest alle Seiten der Treffer, auch wenn fremde Belege dieselbe Referenz tragen.
   Eine Änderung der Anbindung macht aus einem unklaren Ausgang keine Ablehnung: Ausgeschaltet nach einem ersten
-  Versuch wartet der Auftrag, und System und Buchungskreis (`OutboundAdapter.ziel`) lassen sich nicht ändern, solange
-  eine Zustellung ungeklärt ist (`OutboundAdapter.ungeklaert`; bei SAP: Auftrag noch angeordnet, Zustellung läuft oder
-  wird wiederholt). Der Adapter liest die Anbindung erst nach dem Vermerk des Versuchs im Protokoll und unter derselben
+  Versuch wartet der Auftrag, und System und Buchungskreis (`OutboundAdapter.ziel`) lassen sich weder ändern noch
+  leeren, solange etwas offen ist (`OutboundAdapter.ungeklaert`; bei SAP: Zustellung eines Auftrags läuft oder wird
+  wiederholt, oder ein gebuchter Beleg ist noch nicht ausgezahlt, weil der Abgleich nur das aktuelle Ziel liest).
+  Ausschalten mit stehenden Angaben und ein neues Kennwort gehen immer. Der Adapter liest die Anbindung erst nach dem Vermerk des Versuchs im Protokoll und unter derselben
   Zeilensperre wie das Speichern; ein gleichzeitiger Wechsel sieht den Versuch also immer. Ein Buchungskreis eines Systems gehört genau einem Mandanten, auch wenn dessen Anbindung
   ausgeschaltet ist oder er gewechselt hat, nachdem dort schon gebucht wurde (frühere Ziele verschlüsselt in der
   Anbindung), weil jeder Mandant seine Referenzen selbst zählt. Erfasser des Belegs (`CreatedByUser`) ist der

@@ -5580,7 +5580,7 @@ Beispiel 1:
 
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
-| `enabled` | ja | Wahrheitswert | Nur eingeschaltet lassen sich Posten an das Finanzverfahren übergeben. |
+| `enabled` | ja | Wahrheitswert | Nur eingeschaltet lassen sich Posten an das Finanzverfahren übergeben. Zum Ausschalten die übrigen Angaben unverändert mitschicken: Solange eine Buchung ungeklärt oder ein gebuchter Beleg noch nicht ausgezahlt ist, lassen sich Adresse und Buchungskreis weder ändern noch leeren (422). |
 | `base_url` | ja | Zeichenkette (höchstens 300 Zeichen) | Adresse des SAP-Systems, z. B. https://my000000-api.s4hana.ondemand.com. Leer entfernt die Adresse (dann nur ausgeschaltet). |
 | `company_code` | nein | Zeichenkette (Muster `^[0-9A-Za-z]{0,4}$`) | Buchungskreis der Kommune, z. B. 1010. |
 | `document_type` | nein | Zeichenkette (Muster `^[0-9A-Z]{0,2}$`) | Belegart der Kreditorenbelege; leer: KR. |
@@ -5615,7 +5615,10 @@ Beispiel 2:
 ```json
 {
   "enabled": false,
-  "base_url": "https://sap.example.org"
+  "base_url": "https://sap.example.org",
+  "company_code": "1010",
+  "gl_account": "61200000",
+  "user": "MANDARI_COMM"
 }
 ```
 

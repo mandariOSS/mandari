@@ -28,9 +28,9 @@ ZIEL_BELEGT = (
     "Bereich, etwa Buchungskreis), jetzt oder früher. Je Ziel ist nur ein Mandant möglich."
 )
 ZIEL_UNGEKLAERT = (
-    "Eine Zustellung über diese Anbindung ist noch nicht geklärt (etwa eine Buchung ohne lesbare Antwort). Bis dahin "
-    "lassen sich System und Bereich (etwa Buchungskreis) nicht ändern; Zugangsdaten und Kontierung schon, ausschalten "
-    "ebenso."
+    "Über diese Anbindung ist noch etwas offen (etwa eine Buchung ohne lesbare Antwort oder ein gebuchter, noch nicht "
+    "ausgezahlter Beleg). Bis dahin lassen sich System und Bereich (etwa Buchungskreis) weder ändern noch leeren. "
+    "Zugangsdaten und Kontierung lassen sich ändern; zum Ausschalten die übrigen Angaben stehen lassen."
 )
 
 

@@ -133,9 +133,10 @@ class OutboundAdapter(ABC):
     def ungeklaert(self, mandant: str) -> bool:
         """
         Hat der Mandant Zustellungen mit offenem Ausgang (laufen oder werden wiederholt)? Solange lehnt
-        ``anbindungen.speichern`` einen Wechsel des Ziels ab: Ein Versuch kann im bisherigen Ziel angekommen sein, und
-        der nächste fände ihn im neuen nicht. Adapter mit eigener Sicht auf den Stand (etwa ein von Hand geklärter
-        Auftrag) überschreiben das.
+        ``anbindungen.speichern`` einen Wechsel des Ziels ab, auch zu einem leeren: Ein Versuch kann im bisherigen Ziel
+        angekommen sein, und der nächste fände ihn im neuen nicht. Adapter mit eigener Sicht auf den Stand (etwa ein von
+        Hand geklärter Auftrag oder ein Beleg, dessen Zahlung der Abgleich im bisherigen Ziel noch sucht) überschreiben
+        das.
         """
         return Zustellung.objects.filter(
             adapter=self.name, tenant_ref=mandant, status__in=(Zustellstatus.LAEUFT, Zustellstatus.WIEDERHOLEN)

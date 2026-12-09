@@ -98,6 +98,8 @@ class Sap:
         #: fester HTTP-Status für jede Anfrage (Ausfall, Anmeldung abgelehnt)
         self.status: int | None = None
         self.anmeldungen: list[str] = []
+        #: Seitengröße des Servers: kürzere Seiten mit Fortsetzung (``__next``), wie SAP sie liefern kann
+        self.seitengroesse: int | None = None
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.anmeldungen.append(request.headers.get("authorization", ""))
@@ -111,7 +113,12 @@ class Sap:
             zeilen = [b for b in self.belege if f"'{b['DocumentReferenceID']}'" in filter_]
             anfang = int(request.url.params.get("$skip", "0"))
             ende = anfang + int(request.url.params.get("$top", str(len(zeilen))))
-            return httpx.Response(200, json={"d": {"results": zeilen[anfang:ende]}})
+            if self.seitengroesse is not None:
+                ende = min(ende, anfang + self.seitengroesse)
+            seite: dict[str, Any] = {"results": zeilen[anfang:ende]}
+            if self.seitengroesse is not None and ende < len(zeilen):
+                seite["__next"] = f"{request.url}&$skiptoken={ende}"
+            return httpx.Response(200, json={"d": seite})
         if "A_SupplierCompany" in pfad:
             treffer = re.search(r"Supplier='([^']*)'", unquote(pfad))
             eintrag = self.kreditoren.get(treffer.group(1) if treffer else "")
@@ -315,8 +322,13 @@ def test_buchung_in_sap_und_rueckmeldung_gebucht(stadt: Stadt, sap: Sap) -> None
     assert (zeile.status, zeile.referenz) == (Zustellstatus.ZUGESTELLT, "1010/2026/5100000001")
     # Das Protokoll trägt Schlüssel, Code und Belegnummer, nie Kreditor, Betrag oder Kennwort
     texte = Zustellung.objects.values_list("schluessel", "code", "referenz", "event_type", "tenant_ref").get()
-    assert texte[:3] == (f"auftrag:{auftrag.pk}", "ok", "1010/2026/5100000001")
-    assert not any(wert in text for text in texte for wert in ("4711", "30.00", "30,00", KENNWORT))
+    assert texte == (
+        f"auftrag:{auftrag.pk}",
+        "ok",
+        "1010/2026/5100000001",
+        "session.payment.ordered",
+        zahlungsauftrag_service.mandant_ref(stadt.tenant),
+    )
 
 
 def test_doppelte_zustellung_bucht_einmal(stadt: Stadt, sap: Sap) -> None:
@@ -914,7 +926,12 @@ def test_aenderung_der_anbindung_macht_unklaren_ausgang_nicht_zur_ablehnung(stad
     assert len(sap.buchungen) == 1
     auftrag.refresh_from_db()
     assert (auftrag.status, auftrag.belegnummer) == (SessionZahlungsauftrag.UEBERGEBEN, "1010/2026/5100000001")
-    assert _anbindung_aendern(stadt.tenant, buchungskreis="2020").aktiv  # jetzt geklärt
+    # Gebucht, aber nicht ausgezahlt: Der Abgleich sucht die Zahlung im bisherigen Buchungskreis
+    with pytest.raises(anbindungen.AnbindungError):
+        _anbindung_aendern(stadt.tenant, buchungskreis="2020")
+    sap.ausgleichen(auftrag.referenz)
+    call_command("finanzverfahren_abgleich")
+    assert _anbindung_aendern(stadt.tenant, buchungskreis="2020").aktiv  # jetzt abgeschlossen
 
 
 def test_geklaerter_auftrag_gibt_den_wechsel_frei(stadt: Stadt, sap: Sap) -> None:
@@ -972,6 +989,8 @@ def test_frueher_benutzter_buchungskreis_bleibt_zugeordnet(stadt: Stadt, sap: Sa
     genehmigt(stadt, "Rabe", kreditor="4711")
     uebergeben(stadt)
     zustellen(*auftraege())
+    sap.ausgleichen(SessionZahlungsauftrag.objects.get().referenz)
+    call_command("finanzverfahren_abgleich")
     eigene = _anbindung_aendern(stadt.tenant, buchungskreis="2020")
     assert eigene.daten()["ziele"] == ["sap.example.org:443|1010"]
     assert "ziele" not in anbindungen.ansicht(eigene)
@@ -1002,13 +1021,25 @@ def test_ausschalten_ohne_ziel_gibt_den_buchungskreis_nicht_frei(
     genehmigt(stadt, "Rabe", kreditor="4711")
     uebergeben(stadt)
     zustellen(*auftraege())
-    eigene = anbindungen.speichern(
-        zahlungsauftrag_service.mandant_ref(stadt.tenant),
-        zahlungsauftrag_service.ADAPTER,
-        aktiv=False,
-        adresse=adresse,
-        einstellungen={"buchungskreis": buchungskreis, "sachkonto": "61200000", "benutzer": "MANDARI"},
-    )
+
+    def ausschalten() -> Anbindung:
+        return anbindungen.speichern(
+            zahlungsauftrag_service.mandant_ref(stadt.tenant),
+            zahlungsauftrag_service.ADAPTER,
+            aktiv=False,
+            adresse=adresse,
+            einstellungen={"buchungskreis": buchungskreis, "sachkonto": "61200000", "benutzer": "MANDARI"},
+        )
+
+    # Solange der gebuchte Beleg nicht ausgezahlt ist, nur mit stehenden Angaben (Notschalter)
+    with pytest.raises(anbindungen.AnbindungError) as offen:
+        ausschalten()
+    assert offen.value.meldung == anbindungen.ZIEL_UNGEKLAERT
+    assert not _anbindung_aendern(stadt.tenant, aktiv=False).aktiv
+    _anbindung_aendern(stadt.tenant)
+    sap.ausgleichen(SessionZahlungsauftrag.objects.get().referenz)
+    call_command("finanzverfahren_abgleich")
+    eigene = ausschalten()
     assert eigene.daten()["ziele"] == ["sap.example.org:443|1010"]
     nachbar = SessionTenant.objects.create(name="Nachbarstadt", slug="nachbarstadt")
     with pytest.raises(anbindungen.AnbindungError) as belegt:
@@ -1016,9 +1047,16 @@ def test_ausschalten_ohne_ziel_gibt_den_buchungskreis_nicht_frei(
     assert belegt.value.meldung == anbindungen.ZIEL_BELEGT
 
 
-def test_dublettenpruefung_liest_alle_seiten(stadt: Stadt, sap: Sap, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Fremde Belege mit derselben Referenz füllen die ersten Seiten: Der eigene wird trotzdem gefunden."""
-    monkeypatch.setattr(sap_s4, "POSTEN_SEITE", 2)
+@pytest.mark.parametrize(("eigene_seite", "server_seite"), [(2, None), (100, 2)], ids=["skip", "server-next"])
+def test_dublettenpruefung_liest_alle_seiten(
+    stadt: Stadt, sap: Sap, monkeypatch: pytest.MonkeyPatch, eigene_seite: int, server_seite: int | None
+) -> None:
+    """
+    Fremde Belege mit derselben Referenz füllen die ersten Seiten: Der eigene wird trotzdem gefunden, auch wenn SAP
+    kürzere Seiten mit Fortsetzung (``__next``) liefert, als angefragt.
+    """
+    monkeypatch.setattr(sap_s4, "POSTEN_SEITE", eigene_seite)
+    sap.seitengroesse = server_seite
     anbinden(stadt.tenant)
     genehmigt(stadt, "Rabe", kreditor="4711")
     uebergeben(stadt)
