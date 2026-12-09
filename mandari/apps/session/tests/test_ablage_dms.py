@@ -51,6 +51,8 @@ from apps.session.models import (
     SessionProtocol,
     SessionTenant,
 )
+from apps.session.rechte.pruefung import zugriff_fuer
+from apps.session.rueckfall import ablage_uebergaben
 from apps.session.services import file_version_service, invitation_service, protocol_service, resolution_service
 from hub.abfragen import Datei, abfragen
 from hub.adapters import anbindungen, ausgang, verbindung
@@ -696,7 +698,9 @@ def test_beschluss_friert_den_beschlussauszug_ein(welt: Welt) -> None:
 def test_genehmigte_niederschrift_und_ladung(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
     welt.einstellen("abholen", zeitpunkt_sitzung="ladung")
     karte = welt.anlage("karte.pdf", b"%PDF-1.7 Karte", meeting=welt.sitzung)
+    assert ablage_uebergaben() == 0  # Rückfall auf ein älteres Image noch möglich
     (ladung,) = uebergabe.ladung_versandt(welt.sitzung, "invitation")
+    assert ablage_uebergaben() == 2  # die Übergabe und die eingefrorene Einladung
     einladung = SessionFile.objects.get(dokumentart="einladung", erzeugt_aus=welt.sitzung.pk)
     assert {d["file"] for d in ladung.dokumente} == {str(einladung.pk), str(karte.pk)}
     assert uebergabe.ladung_versandt(welt.sitzung, "reminder") == []
@@ -713,6 +717,38 @@ def test_genehmigte_niederschrift_und_ladung(welt: Welt, monkeypatch: pytest.Mon
     niederschrift = SessionFile.objects.get(dokumentart="niederschrift", erzeugt_aus=welt.sitzung.pk)
     assert genehmigt.dokumente == [{"file": str(niederschrift.pk), "version": 1}]
     assert genehmigt.akte_id == welt.akte(welt.sitzung).pk
+
+
+def test_eingefrorene_dokumente_folgen_den_rechten_ihrer_sitzung(welt: Welt) -> None:
+    """
+    Niederschrift und Beschlussauszug hängen nur an der Akte. Sehen darf sie, wer das Nichtöffentliche ihrer Sitzung
+    sieht, in Listen wie beim Abruf; das Nichtöffentliche aller Vorlagen genügt nicht.
+    """
+    welt.einstellen("abholen")
+    uebergabe.niederschrift_genehmigt(SessionProtocol.objects.create(meeting=welt.sitzung, status="approved"))
+    # Ein TOP einer weiteren Sitzung (die Tagesordnung der genehmigten ist gesperrt)
+    weitere = SessionMeeting.objects.create(
+        tenant=welt.tenant, name="Bauausschuss", organization=welt.gremium, start=timezone.now(), is_public=True
+    )
+    top = SessionAgendaItem.objects.create(meeting=weitere, number="2", order=2, name="Bericht", vote_result="noted")
+    auszug = uebergabe.beschlussauszug(top)
+    niederschrift = SessionFile.objects.get(dokumentart="niederschrift", erzeugt_aus=welt.sitzung.pk)
+    assert auszug is not None and not (niederschrift.is_public or auszug.is_public)
+    _, nur_vorlagen = konto(welt.tenant, can_view_papers=True, can_view_non_public_papers=True)
+    _, sitzungsdienst = konto(welt.tenant, can_view_meetings=True, can_view_non_public_meetings=True)
+    for person, sieht in ((nur_vorlagen, False), (sitzungsdienst, True)):
+        zugriff = zugriff_fuer(person)
+        for dokument in (niederschrift, auszug):
+            assert zugriff.sieht_anlage(dokument) is sieht
+        assert set(SessionFile.objects.filter(erzeugt_aus__isnull=False).visible_to(zugriff)) == (
+            {niederschrift, auszug} if sieht else set()
+        )
+
+    # Ohne die Sitzung, aus der es entstand, sieht ein eingefrorenes Dokument niemand mehr
+    top.delete()
+    zugriff = zugriff_fuer(sitzungsdienst)
+    assert not zugriff.sieht_anlage(SessionFile.objects.get(pk=auszug.pk))
+    assert set(SessionFile.objects.filter(erzeugt_aus__isnull=False).visible_to(zugriff)) == {niederschrift}
 
 
 def test_einfrieren_scheitert_ohne_den_fachlichen_schritt(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:

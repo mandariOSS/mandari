@@ -13,7 +13,7 @@ Bietet:
 import logging
 from collections.abc import Set
 from pathlib import PurePosixPath
-from typing import Any
+from typing import Any, Final
 
 from django.conf import settings
 from django.http import FileResponse
@@ -133,17 +133,52 @@ def scan_upload(uploaded_file) -> None:
     hook(uploaded_file)
 
 
+#: Beim Abschluss eingefrorene Dokumente der Ablage (``SessionFile.erzeugt_aus``, Issue #154): aus einer Sitzung …
+AUS_SITZUNG: Final = ("niederschrift", "einladung")
+#: … bzw. aus einem TOP (Kennung des TOPs)
+AUS_TOP: Final = ("beschlussauszug",)
+
+
 def file_parent(session_file: Any) -> Any:
-    """Elternobjekt einer Anlage (Vorlage, TOP, Sitzung oder eingereichter Antrag); None ohne Zuordnung."""
+    """
+    Elternobjekt einer Anlage (Vorlage, TOP, Sitzung oder eingereichter Antrag); None ohne Zuordnung. Ein beim
+    Abschluss eingefrorenes Dokument (Niederschrift, Einladung, Beschlussauszug) hängt nur an seiner Akte; für die
+    Rechte zählt die Sitzung, aus der es entstand (``eingefroren_aus``).
+    """
     if session_file.paper_id:
         return session_file.paper
     if session_file.agenda_item_id:
         return session_file.agenda_item
     if session_file.meeting_id:
         return session_file.meeting
+    if getattr(session_file, "erzeugt_aus", None):
+        return eingefroren_aus(session_file)
     if getattr(session_file, "application_id", None):
         return session_file.application
     return None
+
+
+def eingefroren_aus(session_file: Any) -> Any:
+    """
+    Sitzung, aus der ein eingefrorenes Dokument entstand (beim Beschlussauszug die des TOPs); None, wenn es sie nicht
+    mehr gibt. Je Objekt nur eine Abfrage.
+    """
+    if not hasattr(session_file, "_eingefroren_aus"):
+        from apps.session.models import SessionAgendaItem, SessionMeeting
+
+        kennung, art = session_file.erzeugt_aus, session_file.dokumentart
+        sitzung = None
+        if art in AUS_SITZUNG:
+            sitzung = SessionMeeting.objects.filter(tenant_id=session_file.tenant_id, pk=kennung).first()
+        elif art in AUS_TOP:
+            top = (
+                SessionAgendaItem.objects.filter(meeting__tenant_id=session_file.tenant_id, pk=kennung)
+                .select_related("meeting")
+                .first()
+            )
+            sitzung = top.meeting if top is not None else None
+        session_file._eingefroren_aus = sitzung
+    return session_file._eingefroren_aus
 
 
 def is_application_file(session_file: Any) -> bool:
