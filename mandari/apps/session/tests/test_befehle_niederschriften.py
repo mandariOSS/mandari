@@ -473,10 +473,17 @@ def test_ablage_ergebnis_der_niederschrift_und_direkte_veroeffentlichung(monkeyp
 
     beschlossen: list[str] = []
     genehmigt: list[str] = []
-    monkeypatch.setattr(uebergabe, "beschlossen", lambda item, **_: beschlossen.append(item.vote_result) or [])
-    monkeypatch.setattr(
-        uebergabe, "niederschrift_genehmigt", lambda protocol, **_: genehmigt.append(protocol.status) or []
-    )
+
+    def bei_beschluss(item: Any, **_: Any) -> list[Any]:
+        beschlossen.append(item.vote_result)
+        return []
+
+    def bei_genehmigung(protocol: Any, **_: Any) -> list[Any]:
+        genehmigt.append(protocol.status)
+        return []
+
+    monkeypatch.setattr(uebergabe, "beschlossen", bei_beschluss)
+    monkeypatch.setattr(uebergabe, "niederschrift_genehmigt", bei_genehmigung)
     monkeypatch.setattr(protocol_publication, "publish", lambda protocol, **_: None)
     monkeypatch.setattr(protocol_publication, "withdraw", lambda protocol: True)
     w = welt(status="draft", protocol_approval_mode="direct")
