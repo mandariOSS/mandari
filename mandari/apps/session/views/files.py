@@ -26,6 +26,7 @@ Ziel für Rechte und Rücksprung, lesen das Formular und rufen den Befehl auf; D
 """
 
 import hashlib
+from typing import Any
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
@@ -81,11 +82,6 @@ def _resolve_target(view, target_type: str, target_id):
     return get_object_or_404(qs.visible_to(view.session_permissions), pk=uuid_param(target_id))
 
 
-def _edit_permission(session_file: SessionFile) -> str:
-    """Benötigte Edit-Berechtigung für eine Anlage: die ihres Elternobjekts (wie im Befehl)."""
-    return anlagen.bearbeitungsrecht(session_file)
-
-
 def _editable_file(view, file_id) -> SessionFile:
     """
     Anlage zum Ändern, Ersetzen oder Löschen laden: Bearbeitungsrecht des Elternobjekts (sonst 403),
@@ -97,7 +93,7 @@ def _editable_file(view, file_id) -> SessionFile:
         pk=file_id,
         tenant=view.session_tenant,
     )
-    if _edit_permission(session_file) not in view.session_permissions:
+    if not anlagen.darf_bearbeiten(session_file, view.session_permissions):
         raise PermissionDenied("Fehlende Berechtigung")
     if not file_service.non_public_allowed(view.session_permissions, session_file):
         raise Http404("Anlage nicht gefunden")
@@ -360,7 +356,7 @@ class FileContentPurgeView(SessionViewMixin, View):
         return redirect("session:dashboard", tenant_slug=tenant_slug)
 
 
-def _mit_datei(request, name, inhalt, uploaded):
+def _mit_datei(request: Any, name: str, inhalt: dict[str, Any], uploaded: Any) -> Any:
     """Befehl mit einer hochgeladenen Datei als Anlage: Name, Größe und SHA-256 im Inhalt, die Datei daneben."""
     digest = hashlib.sha256()
     size = 0

@@ -137,6 +137,8 @@ class TestDiscovery:
             # Rückweg und Ereignisfeed eines gebundenen Protokolldienstes (#1592)
             "niederschrift:vorschlagen",
             "sitzungsereignisse:lesen",
+            # Abholen der Ablage durch ein gebundenes DMS (#154)
+            "ablage:lesen",
         }
         assert {"sub", "name", "email", "email_verified"} <= set(data["claims_supported"])
         # private_key_jwt (RFC 7523) für Anwendungen mit öffentlichen Schlüsseln (#565)

@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Änderungsprotokoll der Ablage (Issue #154) und der Änderungsfeed der Schnittstelle (``api``).
+
+Jede Änderung an einer Akte oder einem Dokument (Anlage) hinterlässt in derselben Transaktion einen Eintrag mit Art,
+Kennung, Aktion und Zeitpunkt, nie Inhalte (``SessionAblageAenderung``). Die Einträge entstehen an den Modellen
+(``signale.py``), damit jeder Weg zählt: Befehle, Fassungsdienst, Veröffentlichung der Niederschrift, Verwaltung.
+
+**Reihenfolge:** Die Einträge eines Mandanten entstehen nacheinander (``_nacheinander``, Advisory-Sperre je Mandant
+bis zum Ende der Transaktion). So vergibt die Datenbank ihre Folgenummern in der Reihenfolge des Festschreibens, und
+ein Cursor rückt nie über einen Eintrag hinweg, der noch festgeschrieben wird (er fehlte dem Abnehmer sonst für
+immer). Die Sperre nimmt erst der Eintrag selbst, am Ende der fachlichen Änderung; gleichzeitige Befehle eines
+Mandanten warten nur dort aufeinander.
+
+Der Feed gibt die Einträge eines Mandanten in ihrer Reihenfolge aus. Der Cursor ist opak und an den Mandanten gebunden
+(``hub.api.changes.encode_cursor`` mit eigenem Abschnitt): Ein Cursor eines anderen Mandanten oder Feeds gilt nicht
+(``CursorExpiredError``). Der Abnehmer liest danach Akte bzw. Dokument nach; Gelöschtes erfährt er als ``geloescht``.
+Ein eigener Feed statt der Ereignisse der Drehscheibe, weil die Ablage Nichtöffentliches und Dokumente ohne Ratsbezug
+enthält, die im kanonischen RIS-Modell nicht vorkommen, und weil er auch ohne ``SESSION_EVENTS`` gilt.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import uuid
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import Final
+
+from django.db import connection, transaction
+from django.utils import timezone
+
+from apps.session.models import SessionAblageAenderung, SessionTenant
+from hub.api import changes
+
+#: Abschnitt der Cursor dieses Feeds (``changes.encode_cursor``)
+EPOCH: Final = "ablage"
+DEFAULT_LIMIT: Final = 100
+MAX_LIMIT: Final = 1000
+
+AKTE: Final = SessionAblageAenderung.AKTE
+DOKUMENT: Final = SessionAblageAenderung.DOKUMENT
+GEAENDERT: Final = SessionAblageAenderung.GEAENDERT
+GELOESCHT: Final = SessionAblageAenderung.GELOESCHT
+
+
+def vermerken(tenant_id: uuid.UUID, art: str, objekt: uuid.UUID, aktion: str = GEAENDERT) -> None:
+    """Eintrag ins Änderungsprotokoll (in der laufenden Transaktion, nach den übrigen Einträgen des Mandanten)."""
+    with transaction.atomic():
+        _nacheinander([tenant_id])
+        SessionAblageAenderung.objects.create(tenant_id=tenant_id, art=art, objekt=objekt, aktion=aktion)
+
+
+def vermerken_viele(eintraege: Iterable[tuple[uuid.UUID, str, uuid.UUID]], aktion: str = GEAENDERT) -> int:
+    """Viele Einträge ``(Mandant, Art, Objekt)`` auf einmal (Bestand, Aktenplan); liefert ihre Zahl."""
+    zeilen = [
+        SessionAblageAenderung(tenant_id=tenant_id, art=art, objekt=objekt, aktion=aktion)
+        for tenant_id, art, objekt in eintraege
+    ]
+    if not zeilen:
+        return 0
+    with transaction.atomic():
+        _nacheinander({zeile.tenant_id for zeile in zeilen})
+        SessionAblageAenderung.objects.bulk_create(zeilen, batch_size=2000)
+    return len(zeilen)
+
+
+def _nacheinander(mandanten: Iterable[uuid.UUID]) -> None:
+    """
+    Einträge je Mandant nacheinander, bis die Transaktion endet (``pg_advisory_xact_lock``; mehrere Mandanten in fester
+    Reihenfolge, damit sich zwei Läufe nicht gegenseitig sperren). Nur PostgreSQL; SQLite (Tests) schreibt ohnehin
+    nacheinander.
+    """
+    if connection.vendor != "postgresql":
+        return
+    with connection.cursor() as cursor:
+        for kennung in sorted(_sperrkennung(mandant) for mandant in set(mandanten)):
+            cursor.execute("SELECT pg_advisory_xact_lock(%s)", [kennung])
+
+
+def _sperrkennung(mandant: uuid.UUID) -> int:
+    """Schlüssel der Advisory-Sperre (64 Bit mit Vorzeichen wie ``bigint``)."""
+    kennung = hashlib.blake2b(f"session.ablage.aenderung:{mandant}".encode(), digest_size=8).digest()
+    return int.from_bytes(kennung, "big", signed=True)
+
+
+@dataclass(frozen=True)
+class Eintrag:
+    cursor: str
+    art: str
+    objekt: uuid.UUID
+    aktion: str
+    zeitpunkt: object
+
+
+@dataclass(frozen=True)
+class Seite:
+    eintraege: list[Eintrag]
+    cursor: str
+    weitere: bool
+
+
+def cursor_fuer(tenant: SessionTenant, folgenummer: int) -> str:
+    return changes.encode_cursor(tenant.pk, folgenummer, timezone.localdate(), EPOCH)
+
+
+def lesen(tenant: SessionTenant, *, after: str | None, limit: int = DEFAULT_LIMIT) -> Seite:
+    """
+    Höchstens ``limit`` Einträge hinter ``after`` (ohne: ab dem ersten). Wirft ``hub.api.http.BadRequestError`` für
+    keinen Cursor und ``hub.api.changes.CursorExpiredError`` für einen fremden.
+    """
+    ab = changes.decode_cursor(tenant.pk, after, EPOCH).seq if after else 0
+    limit = max(1, min(int(limit), MAX_LIMIT))
+    zeilen = list(SessionAblageAenderung.objects.filter(tenant=tenant, id__gt=ab).order_by("id")[: limit + 1])
+    weitere = len(zeilen) > limit
+    zeilen = zeilen[:limit]
+    eintraege = [
+        Eintrag(
+            cursor=cursor_fuer(tenant, zeile.id),
+            art=zeile.art,
+            objekt=zeile.objekt,
+            aktion=zeile.aktion,
+            zeitpunkt=zeile.zeitpunkt,
+        )
+        for zeile in zeilen
+    ]
+    stand = eintraege[-1].cursor if eintraege else (after or cursor_fuer(tenant, 0))
+    return Seite(eintraege=eintraege, cursor=stand, weitere=weitere)

@@ -99,6 +99,7 @@ class TestEinstieg:
             "session-v1",
             "befehle",
             "protokolldienst",
+            "ablage",
             "work",
             "fraktionen",
         ]
@@ -172,6 +173,7 @@ class TestBeschreibung:
             "Session-API v1",
             "Befehle",
             "Protokolldienst",
+            "Ablage",
             "Work",
             "Fraktionen (öffentlich)",
         ]

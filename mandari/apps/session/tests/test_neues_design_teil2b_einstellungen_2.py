@@ -320,6 +320,7 @@ def test_reiter_und_unterpunkte_je_rolle() -> None:
         "Sitzungen",
         "Vorlagen",
         "Datenschutz und Zugänge",
+        "Ablage und DMS",
     ]
     assert [u["label"] for u in voll["unterpunkte"]] == [
         "Sitzungsformate",

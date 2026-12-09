@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.file_plan_rule.create:v1",
+  "title": "Zuordnungsregel anlegen",
+  "description": "Akten einer Art, wahlweise nur einer Vorlagenart (nur Vorgangsakten) oder eines Gremiums, stehen unter einem Eintrag des Aktenplans. Die genaueste Regel gewinnt. Eine Regel mit denselben Angaben gibt es nur einmal (sonst 422). Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "file_plan",
+    "aktenart"
+  ],
+  "properties": {
+    "file_plan": {
+      "title": "Eintrag",
+      "description": "Kennung des Eintrags im Aktenplan.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "aktenart": {
+      "title": "Akten",
+      "description": "Vorgangs-, Sitzungs- oder Gremienakten.",
+      "type": "string",
+      "enum": [
+        "vorgang",
+        "sitzung",
+        "gremium"
+      ]
+    },
+    "paper_type": {
+      "title": "Vorlagenart",
+      "description": "Grundart der Vorlage; leer oder fehlend: jede.",
+      "type": "string",
+      "enum": [
+        "",
+        "proposal",
+        "report",
+        "motion",
+        "inquiry",
+        "major_inquiry",
+        "answer",
+        "recommendation",
+        "amendment",
+        "resolution",
+        "bylaw",
+        "budget",
+        "other"
+      ]
+    },
+    "organization": {
+      "title": "Gremium",
+      "description": "Federführendes Gremium (Vorgangsakte), Gremium der Sitzung bzw. das Gremium selbst; null oder fehlend: jedes.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "file_plan": "3f2a1b6c-4e5d-4f7a-9b2d-1e0c3a5b7d9f",
+      "aktenart": "vorgang",
+      "paper_type": "proposal"
+    },
+    {
+      "file_plan": "3f2a1b6c-4e5d-4f7a-9b2d-1e0c3a5b7d9f",
+      "aktenart": "sitzung",
+      "organization": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f"
+    }
+  ]
+}

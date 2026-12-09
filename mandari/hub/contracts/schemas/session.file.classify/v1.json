@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.file.classify:v1",
+  "title": "Dokument einordnen",
+  "description": "Metadaten eines Dokuments der Ablage: Akte (nur Dokumente, die selbst in einer Gremienakte oder einem Ordner liegen), Dokumentart, Status Entwurf oder endgültig, Aufbewahrungsfrist; nur die genannten Felder ändern sich. Liegt das Original schon im DMS oder läuft die Übergabe, ist die Kopie schreibgeschützt (409). Recht im Mandanten: das Bearbeitungsrecht des Bezugs wie bei session.file.update, für abgelegte Dokumente Vorlagen bearbeiten oder Sitzungen bearbeiten. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "file"
+  ],
+  "properties": {
+    "file": {
+      "title": "Dokument",
+      "description": "Kennung des Dokuments (Anlage).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "record": {
+      "title": "Akte",
+      "description": "Gremienakte oder Ordner, in den das Dokument wandert.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "dokumentart": {
+      "title": "Dokumentart",
+      "description": "Art des Dokuments; leer: aus dem Bezug.",
+      "type": "string",
+      "enum": [
+        "",
+        "vorlage",
+        "anlage",
+        "einladung",
+        "sitzungsmappe",
+        "niederschrift",
+        "beschlussauszug",
+        "satzung",
+        "geschaeftsordnung",
+        "schriftverkehr",
+        "sonstiges"
+      ]
+    },
+    "ablage_status": {
+      "title": "Status",
+      "description": "Entwurf oder endgültig.",
+      "type": "string",
+      "enum": [
+        "entwurf",
+        "endgueltig"
+      ]
+    },
+    "aufbewahrung_jahre": {
+      "title": "Aufbewahrung (Jahre)",
+      "description": "Aufbewahrungsfrist des Dokuments; null: nach Akte und Aktenplan.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 200
+    }
+  },
+  "examples": [
+    {
+      "file": "5c1d9e2f-7a3b-4c8d-9e0f-1a2b3c4d5e6f",
+      "dokumentart": "schriftverkehr",
+      "ablage_status": "endgueltig"
+    },
+    {
+      "file": "5c1d9e2f-7a3b-4c8d-9e0f-1a2b3c4d5e6f",
+      "record": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f"
+    }
+  ]
+}

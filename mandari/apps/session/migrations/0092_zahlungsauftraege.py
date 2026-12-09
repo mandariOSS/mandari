@@ -9,7 +9,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("session", "0090_vorlagenarten_anlegen"),
+        ("session", "0091_ablage_akten_dms"),
     ]
 
     operations = [

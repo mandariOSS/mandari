@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.record.update:v1",
+  "title": "Akte ändern",
+  "description": "Titel (nur Ordner), Eintrag im Aktenplan von Hand (null: wieder nach den Zuordnungsregeln) und Aufbewahrungsfrist einer Akte; nur die genannten Felder ändern sich. Nur Akten, die die Person sehen darf (sonst 404). Recht im Mandanten: Vorlagen bearbeiten (Vorgangsakte), Sitzungen bearbeiten (Sitzungsakte) bzw. eines davon (Gremienakte, Ordner). Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "record"
+  ],
+  "properties": {
+    "record": {
+      "title": "Akte",
+      "description": "Kennung der Akte.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "titel": {
+      "title": "Titel",
+      "description": "Neuer Titel, nur für Ordner.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "x-content": true
+    },
+    "file_plan": {
+      "title": "Eintrag im Aktenplan",
+      "description": "Zuordnung von Hand; null: nach den Zuordnungsregeln.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "aufbewahrung_jahre": {
+      "title": "Aufbewahrung (Jahre)",
+      "description": "Aufbewahrungsfrist der Akte; null: nach Aktenplan.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 200
+    }
+  },
+  "examples": [
+    {
+      "record": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+      "file_plan": "3f2a1b6c-4e5d-4f7a-9b2d-1e0c3a5b7d9f"
+    },
+    {
+      "record": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+      "aufbewahrung_jahre": null
+    }
+  ]
+}

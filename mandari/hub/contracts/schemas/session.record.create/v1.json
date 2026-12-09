@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.record.create:v1",
+  "title": "Ordner in der Ablage anlegen",
+  "description": "Die Verwaltung legt einen freien Ordner an (Satzungen, Geschäftsordnung, Schriftverkehr). Vorgangs-, Sitzungs- und Gremienakten entstehen automatisch. Recht im Mandanten: Vorlagen bearbeiten oder Sitzungen bearbeiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "titel"
+  ],
+  "properties": {
+    "titel": {
+      "title": "Titel",
+      "description": "Titel des Ordners.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "x-content": true
+    },
+    "aufbewahrung_jahre": {
+      "title": "Aufbewahrung (Jahre)",
+      "description": "Aufbewahrungsfrist der Dokumente im Ordner; null: nach Aktenplan.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 200
+    }
+  },
+  "examples": [
+    {
+      "titel": "Satzungen",
+      "aufbewahrung_jahre": 30
+    }
+  ]
+}

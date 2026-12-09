@@ -43,6 +43,7 @@ DELEGIERT: dict[str, str] = {
     "work/support/views.py": "reicht an den Befehl work.support_ticket.* weiter (befehle/support.py, validate_upload)",
     "work/tasks/views/panel.py": "reicht an den Befehl work.task_attachment.create weiter (TaskAttachmentForm.clean_file)",
     "session/views/files.py": "nutzt session/services/file_service.validate_upload",
+    "session/views/ablage.py": "reicht als Anlage an den Befehl session.record.upload weiter (anlagen._pruefen)",
     "session/views/vorlageneditor.py": "reicht Word-Dateien an session/services/vorlage_ausgabe.word_import weiter (validate_upload)",
 }
 

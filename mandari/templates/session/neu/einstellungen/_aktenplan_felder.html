@@ -1,0 +1,12 @@
+{% comment %}
+Felder eines Eintrags im Aktenplan (Issue #154) für Anlegen und Bearbeiten: Kennzeichen, Titel, Frist, Aussonderung,
+beim Bearbeiten dazu „Aktiv“ (neue Einträge sind aktiv). Immer mit ``only``; ``praefix`` macht die IDs eindeutig.
+Kontext: e (Eintrag oder None), aussonderung_wahl, praefix.
+{% endcomment %}
+<c-form.field name="kennzeichen" id="kennzeichen-{{ praefix }}" label="Kennzeichen" value="{{ e.kennzeichen|default:'' }}" placeholder="022.30" maxlength="40" required dicht class="w-32" />
+<c-form.field name="titel" id="titel-{{ praefix }}" label="Titel" value="{{ e.titel|default:'' }}" placeholder="Ratsangelegenheiten" maxlength="200" required dicht class="min-w-0 flex-1 basis-full sm:basis-56" />
+{% include "session/neu/einstellungen/_zahlfeld.html" with name="aufbewahrung_jahre" id="frist-"|add:praefix label="Frist (Jahre)" value=e.aufbewahrung_jahre min=0 max=200 class="w-28" only %}
+<c-form.select name="aussonderung" id="aussonderung-{{ praefix }}" label="Danach" dicht class="min-w-0 w-48">
+    {% for wert, text in aussonderung_wahl %}<option value="{{ wert }}"{% if e and e.aussonderung == wert %} selected{% endif %}>{{ text }}</option>{% endfor %}
+</c-form.select>
+{% if e %}<c-form.checkbox name="is_active" id="aktiv-{{ praefix }}" label="Aktiv" checked="{% if e.is_active %}1{% endif %}" class="h-9" />{% endif %}
