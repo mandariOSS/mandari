@@ -253,7 +253,7 @@ Finanzverfahren mit SAP S/4HANA über die Datendrehscheibe (#593). Gebaut wie in
 Abweichungen und Grenzen:
 
 - **Weg über die Drehscheibe:** Session bündelt beim Übergeben die genehmigten Posten eines Zeitraums je Person zu
-  einem Zahlungsauftrag (`SessionZahlungsauftrag`, Migration `session.0089`) und schreibt je Auftrag das Ereignis
+  einem Zahlungsauftrag (`SessionZahlungsauftrag`, Migration `session.0091`) und schreibt je Auftrag das Ereignis
   `session.payment.ordered`, auch wenn die Session-Ereignisse sonst ausgeschaltet sind. Der Ausgangsadapter
   `finanzverfahren.sap_s4` (`hub/adapters/finanzverfahren/sap_s4.py`) liest den Auftrag über die Abfrage
   `session.payment_order.export` (Referenz, Kreditornummer, Beträge je Postenart und Steuerart, keine Namen und keine

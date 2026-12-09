@@ -1477,7 +1477,7 @@ MUSTER: dict[str, int] = {
     "^[a-z][a-z0-9_]{0,31}$": 32,  # Code
     "^[0-9a-f]{64}$": 64,  # SHA-256
     "^SG-[0-9]{4}-[0-9]{4,6}$": 14,  # Eingangsnummer
-    "^[a-z][a-z0-9_]{0,39}$": 40,  # fester Fehlercode eines Ausgangsadapters (hub.adapters, Issue #593)
+    "^SG-[0-9]{4}-[0-9]{4,8}$": 16,  # Referenz eines Zahlungsauftrags (session.payment.ordered, Issue #593)
     "^[0-9A-Za-z][0-9A-Za-z/_.-]{0,39}$": 40,  # Belegnummer im Finanzverfahren (Issue #593)
     "^[0-9A-Za-z]{0,10}$": 10,  # Sachkonto oder Kostenstelle im Finanzverfahren (Issue #593)
     "^[0-9A-Za-z]{0,4}$": 4,  # Buchungskreis (Issue #593)

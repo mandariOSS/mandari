@@ -9,7 +9,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("session", "0088_entschaedigungsposten_pflichtfelder"),
+        ("session", "0090_vorlagenarten_anlegen"),
     ]
 
     operations = [

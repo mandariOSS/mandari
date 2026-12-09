@@ -22,7 +22,7 @@ def entschaedigungsposten_neuer_art() -> int:
 
 @sperre(
     "session",
-    "0089_zahlungsauftraege",
+    "0091_zahlungsauftraege",
     "Entschädigungsposten im Stand „übergeben“ oder „Rückläufer“ oder Zahlungsaufträge, die gerade übergeben werden: "
     "Ältere Images kennen diese Stände nicht, zeigen sie weder in Listen noch in Summen und haben keinen Adapter, der "
     "angeordnete Aufträge zu Ende bucht; deren Posten blieben gebunden (Issue #593)",
