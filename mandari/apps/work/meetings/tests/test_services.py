@@ -603,3 +603,46 @@ def test_anlage_am_top_mit_genannter_beratung_steht_auch_im_rat(
     data = selectors.load_preparation_data(org, member, rat_top.meeting)
     eintrag = next(e for e in data.prepared_items if e.item == rat_top)
     assert [d.id for d in eintrag.documents] == [anlage.id]
+
+
+@pytest.mark.django_db
+def test_genannte_beratung_gilt_nur_in_ihrer_quelle(
+    org: Any, body: OParlBody, paper_item: tuple[OParlAgendaItem, OParlPaper], member: Any
+) -> None:
+    """Rückfall (#1523): Eine Beratung ohne Kommune hebt die Quellenbindung der anderen genannten Beratungen nicht auf."""
+    rat_top, vorlage = paper_item
+    ausschuss = OParlMeeting.objects.create(
+        external_id="https://ris.example.org/meeting/fa", body=body, name="Finanzausschuss", start=timezone.now()
+    )
+    andere_quelle = OParlSource.objects.create(name="Anderes RIS", url="https://ris.example.net/system")
+    anderer_body = OParlBody.objects.create(
+        external_id="https://ris.example.net/body/1", source=andere_quelle, name="Andere Stadt"
+    )
+
+    def top_nennt(nummer: str, beratung: str, beratung_body: OParlBody | None) -> AgendaSupplementaryDocument:
+        top = OParlAgendaItem.objects.create(
+            external_id=f"https://ris.example.org/meeting/fa/top/{nummer}",
+            meeting=ausschuss,
+            number=nummer,
+            name="TOP",
+            order=int(nummer),
+            raw_json={"consultation": beratung},
+        )
+        OParlConsultation.objects.create(
+            external_id=beratung, body=beratung_body, paper=vorlage, agenda_item_external_id=None
+        )
+        return AgendaSupplementaryDocument.objects.create(
+            organization=org,
+            added_by=member,
+            agenda_item=top,
+            document_type="link",
+            title=f"Anlage {nummer}",
+            url="https://x.example/a",
+        )
+
+    altbestand = top_nennt("7", "https://ris.example.org/consultation/ohne-kommune", None)
+    fremd = top_nennt("8", "https://ris.example.net/consultation/fremd", anderer_body)
+
+    am_rat = {d.id for d, _count in selectors.documents_with_annotation_counts(org, rat_top)}
+    assert am_rat == {altbestand.id}
+    assert fremd.id not in am_rat

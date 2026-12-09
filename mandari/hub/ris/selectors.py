@@ -699,19 +699,19 @@ def agenda_items_of_papers_q(paper_ids: Iterable[object], prefix: str = "") -> Q
     beratungen = _consultations_of_papers(paper_ids)
     unter_punkten = beratungen.filter(consultation_agenda_item_in_source()).values("agenda_item_external_id")
     bedingung = Q(**{f"{prefix}external_id__in": unter_punkten})
-    genannt = list(
-        beratungen.filter(agenda_item_external_id__isnull=True, deleted=False).values_list(
-            "external_id", "body__source_id"
-        )
+    genannt = beratungen.filter(agenda_item_external_id__isnull=True, deleted=False).values_list(
+        "external_id", "body__source_id"
     )
-    if genannt:
-        refs = [ref for ref, _quelle in genannt]
+    # Jede genannte Beratung nur für Punkte ihrer eigenen Quelle; ohne Kommune (Altbestand) für jeden Punkt
+    refs_je_quelle: dict[Any, list[str]] = {}
+    for ref, quelle in genannt:
+        refs_je_quelle.setdefault(quelle, []).append(ref)
+    for quelle, refs in refs_je_quelle.items():
         nennt = Q(**{f"{prefix}raw_json__consultation__in": refs}) | Q(
             **{f"{prefix}raw_json__consultation__id__in": refs}
         )
-        quellen = {quelle for _ref, quelle in genannt}
-        if None not in quellen:
-            nennt &= Q(**{f"{prefix}meeting__body__source_id__in": quellen})
+        if quelle is not None:
+            nennt &= Q(**{f"{prefix}meeting__body__source_id": quelle})
         bedingung |= nennt
     return bedingung
 
