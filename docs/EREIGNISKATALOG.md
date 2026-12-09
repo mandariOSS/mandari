@@ -8172,7 +8172,7 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `transfer` | ja | Zeichenkette (uuid) | Kennung der Übergabe. |
-| `code` | ja | Zeichenkette (Muster `^[a-z][a-z0-9_]{0,39}$`) | Fester Code ohne Inhalte, z. B. anmeldung oder ordner_fehlt. |
+| `code` | ja | Zeichenkette (Muster `^[a-z][a-z0-9_]{0,39}$`) | Fester Code ohne Inhalte, z. B. anmeldung oder ordner_fehlt. Einen Code, den Session nicht kennt, speichert es als sonstiges. |
 
 Beispiel 1:
 

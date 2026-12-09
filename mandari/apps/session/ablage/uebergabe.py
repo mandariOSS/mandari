@@ -12,8 +12,8 @@
   Das ist auch der Weg nach einer Ablehnung und für Akten, die vor der Anbindung abgeschlossen waren.
 
 **Einfrieren:** Niederschrift, Beschlussauszug und Einladung erzeugt mandari bisher bei jedem Abruf neu. Zum Abschluss
-legt es sie als Dokument der Akte ab (``SessionFile.erzeugt_aus``, intern und nichtöffentlich), mit den bestehenden
-PDF-Erzeugern und der vollständigen internen Fassung. Ein späterer Abschluss (Nachladung, berichtigtes Ergebnis) ergibt
+legt es sie als Dokument der Akte ab (``SessionFile.erzeugt_aus`` mit der Kennung der Sitzung oder des TOPs, intern
+und nichtöffentlich), mit den bestehenden PDF-Erzeugern und der vollständigen internen Fassung. Ein späterer Abschluss (Nachladung, berichtigtes Ergebnis) ergibt
 eine neue Fassung. Der Beschlussauszug liegt in der Vorgangsakte seiner Vorlage, ohne Vorlage in der Sitzungsakte.
 Noch nicht dabei: die Sitzungsmappe (entsteht erst im Hintergrund) und der Vorlagentext als PDF (mit dem Editor, #1863).
 Scheitert das Erzeugen, bleibt der fachliche Schritt gültig; das Protokoll nennt nur die Art.
@@ -49,6 +49,7 @@ from apps.session.models import (
     ENDGUELTIG,
     FUEHRT_MANDARI,
     IN_UEBERGABE,
+    UEBERGABE_FEHLERCODES,
     SessionAblageEinstellung,
     SessionAblageUebergabe,
     SessionAgendaItem,
@@ -65,6 +66,9 @@ from apps.session.models import (
 from . import akten, einstellungen, fuehrung
 
 logger = logging.getLogger(__name__)
+
+#: Feste Codes einer Ablehnung (``SessionAblageUebergabe.fehlercode``)
+FEHLERCODES: Final = frozenset(code for code, _ in UEBERGABE_FEHLERCODES)
 
 #: Auftrag an den Ausgangsadapter (Vertrag ``hub/contracts/schemas/session.record.transfer_requested``)
 EREIGNIS: Final = "session.record.transfer_requested"
@@ -381,7 +385,7 @@ def niederschrift(
     meeting = protocol.meeting
     return _einfrieren(
         akten.anlegen_fuer(meeting),
-        f"niederschrift:{meeting.pk}",
+        meeting.pk,
         f"Niederschrift {_sitzungsname(meeting)}.pdf",
         lambda: protocol_service.build_protocol_pdf(protocol, internal=True),
         dokumentart="niederschrift",
@@ -398,7 +402,7 @@ def einladung(
 
     return _einfrieren(
         akten.anlegen_fuer(meeting),
-        f"einladung:{meeting.pk}",
+        meeting.pk,
         f"Einladung {_sitzungsname(meeting)}.pdf",
         lambda: invitation_service.build_agenda_pdf(meeting, include_non_public=True, include_remote_access=False),
         dokumentart="einladung",
@@ -417,7 +421,7 @@ def beschlussauszug(
     akte = akten.anlegen_fuer(item.paper) if item.paper is not None else akten.anlegen_fuer(meeting)
     return _einfrieren(
         akte,
-        f"beschlussauszug:{item.pk}",
+        item.pk,
         f"Beschlussauszug TOP {item.number} {_sitzungsname(meeting)}.pdf",
         lambda: resolution_service.build_extract_pdf([item], internal=True),
         dokumentart="beschlussauszug",
@@ -433,7 +437,7 @@ def _sitzungsname(meeting: SessionMeeting) -> str:
 
 def _einfrieren(
     akte: SessionAkte,
-    schluessel: str,
+    bezug: uuid.UUID,
     name: str,
     erzeugen: Callable[[], bytes],
     *,
@@ -448,7 +452,7 @@ def _einfrieren(
     datei = (
         SessionFile.objects.select_for_update()
         .select_related("akte")
-        .filter(tenant_id=akte.tenant_id, erzeugt_aus=schluessel)
+        .filter(tenant_id=akte.tenant_id, dokumentart=dokumentart, erzeugt_aus=bezug)
         .first()
     )
     if datei is not None and (nur_fehlend or fuehrung.uebergabe_laeuft(datei)):
@@ -467,7 +471,7 @@ def _einfrieren(
                     is_public=False,
                     dokumentart=dokumentart,
                     ablage_status=ENDGUELTIG,
-                    erzeugt_aus=schluessel,
+                    erzeugt_aus=bezug,
                     created_by=von,
                 )
                 file_version_service.attach_upload(datei, inhalt, user=von)
@@ -526,7 +530,7 @@ def ablehnen(uebergabe: SessionAblageUebergabe, code: str) -> bool:
     for datei in _dateien_in_uebergabe(uebergabe):
         fuehrung.neue_fassung(datei)
     uebergabe.status = SessionAblageUebergabe.ABGELEHNT
-    uebergabe.fehlercode = code[:40]
+    uebergabe.fehlercode = code if code in FEHLERCODES else "sonstiges"
     uebergabe.abgeschlossen_am = timezone.now()
     uebergabe.save(update_fields=["status", "fehlercode", "abgeschlossen_am"])
     return True

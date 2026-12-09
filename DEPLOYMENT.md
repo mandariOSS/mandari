@@ -2383,6 +2383,7 @@ Ausgabe steht im Protokoll des Workers (`docker compose logs worker`).
 | `befehl:cache_files` | stündlich :40 | Dokument-Cache: `--limit 400`, liegen gebliebene Abrufe freigeben, fällige Wiederholungen und neueste fehlende Dateien zuerst, je Quelle höchstens `DOCUMENT_FETCH_MAX_QUEUED` (`docs/FILE_CACHE.md`) |
 | `befehl:tresor_abgleich` | stündlich :17 | `--nur-vernichten --apply`: vorgemerkte Vernichtungen von Personenschlüsseln nachholen, falls der Schlüsseltresor beim Löschen nicht erreichbar war (Issue #1696, `docs/BACKUP.md`) |
 | `befehl:finanzverfahren_abgleich` | täglich 06:20 | Zahlstand aus SAP S/4HANA abgleichen: ausgeglichene Kreditorenbelege übergebener Entschädigungen gelten als ausgezahlt; ohne eingeschaltete Anbindung ohne Wirkung (Issue #593) |
+| `befehl:ablage_feed_aufraeumen` | täglich 04:45 | Änderungsfeed der Ablage: Einträge älter als zwölf Monate löschen; ein älterer Cursor bekommt 410 und liest die Akten neu (Issue #154) |
 | `befehl:loeschabgleich` | stündlich :15 | Löschabgleich der Dokumente mit den Quellen (Issue #787, `docs/FILE_CACHE.md`; vor dem ersten Lauf `loeschabgleich --robots` ansehen) |
 | `befehl:dokumentablage` | stündlich :50 | Dokumentablage: `--aufraeumen`, mit Objektspeicher `--hochladen --aufraeumen` (Issue #788); hält mit `FILE_CACHE_MAX_TOTAL_GB` auch die Obergrenze des Dokument-Caches ein (Issue #961) |
 | `befehl:generate_alerts` | täglich 07:45 | Benachrichtigungen der Abos zu Themen und Orten; nur mit `INSIGHT_SUBSCRIPTIONS_ENABLED` |
@@ -2445,7 +2446,7 @@ läuft ohne Doppelläufe und ohne Lücke:
 
    ```bash
    crontab -l > ~/crontab-vor-zeitplaenen-$(date +%Y%m%d).txt
-   crontab -l | grep -v -E 'manage\.py (send_session_reminders|send_task_due_reminders|send_question_reminders|sync_plan_boundaries|cleanup_orphaned_accounts|sitzungen_aufraeumen|chat_nutzung_aufraeumen|demo_ablauf|anfragen_abholen|cache_files|loeschabgleich|dokumentablage|generate_alerts|send_digest|check_source_health|check_service_levels|datenabgleich|availability_report|verify_audit_chain|purge_login_attempts|purge_security_audit_log|session_privacy_purge|oidc_zugriffe_aufraeumen|einreichung_aufraeumen|build_meeting_packages|tresor_abgleich|finanzverfahren_abgleich)' | crontab -
+   crontab -l | grep -v -E 'manage\.py (send_session_reminders|send_task_due_reminders|send_question_reminders|sync_plan_boundaries|cleanup_orphaned_accounts|sitzungen_aufraeumen|chat_nutzung_aufraeumen|demo_ablauf|anfragen_abholen|cache_files|loeschabgleich|dokumentablage|generate_alerts|send_digest|check_source_health|check_service_levels|datenabgleich|availability_report|verify_audit_chain|purge_login_attempts|purge_security_audit_log|session_privacy_purge|oidc_zugriffe_aufraeumen|einreichung_aufraeumen|build_meeting_packages|tresor_abgleich|finanzverfahren_abgleich|ablage_feed_aufraeumen)' | crontab -
    crontab -l | grep 'manage\.py' || echo "keine Verwaltungsbefehle mehr in der Crontab"
    ```
 

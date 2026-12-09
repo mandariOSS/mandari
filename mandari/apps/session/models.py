@@ -5822,11 +5822,10 @@ class SessionFile(Mandantenbezug, models.Model):
     herkunft = models.CharField(
         max_length=20, choices=HERKUNFT, db_default=AUS_MANDARI, default=AUS_MANDARI, verbose_name="Herkunft"
     )
-    #: Beim Abschluss eingefrorenes Dokument (Issue #154, ``ablage.uebergabe``): Art und Bezug, etwa
-    #: ``niederschrift:<sitzung>`` oder ``beschlussauszug:<top>``; leer bei allen übrigen Dateien
-    erzeugt_aus = models.CharField(
-        max_length=80, blank=True, db_default="", default="", verbose_name="Beim Abschluss erzeugt aus"
-    )
+    #: Beim Abschluss eingefrorenes Dokument (Issue #154, ``ablage.uebergabe``): Kennung der Sitzung (Niederschrift,
+    #: Einladung) oder des TOPs (Beschlussauszug), zusammen mit ``dokumentart`` eindeutig je Mandant; leer bei allen
+    #: übrigen Dateien
+    erzeugt_aus = models.UUIDField(null=True, blank=True, verbose_name="Beim Abschluss erzeugt aus")
 
     class Meta:
         db_table = "session_files"
@@ -5835,8 +5834,8 @@ class SessionFile(Mandantenbezug, models.Model):
         ordering = ["-created_at"]
         constraints = [
             models.UniqueConstraint(
-                fields=["tenant", "erzeugt_aus"],
-                condition=~models.Q(erzeugt_aus=""),
+                fields=["tenant", "dokumentart", "erzeugt_aus"],
+                condition=models.Q(erzeugt_aus__isnull=False),
                 name="uniq_session_file_erzeugt_aus",
             ),
         ]
@@ -8083,7 +8082,26 @@ UEBERGABE_ANLAESSE: list[tuple[str, str]] = [
 ]
 
 
-class SessionAblageUebergabe(models.Model):
+#: Feste Codes, mit denen das DMS eine Übergabe ablehnt (Sätze für die Oberfläche: ``ablage.uebergabe.GRUENDE``);
+#: einen unbekannten Code speichert Session als ``sonstiges``
+UEBERGABE_FEHLERCODES: list[tuple[str, str]] = [
+    ("ausgeschaltet", "Anbindung ausgeschaltet"),
+    ("anmeldung", "Anmeldung abgelehnt"),
+    ("abgelehnt", "Anfrage abgelehnt"),
+    ("antwort_unlesbar", "Antwort nicht lesbar"),
+    ("repository_unbekannt", "Repository unbekannt"),
+    ("ordner_fehlt", "Zielordner fehlt"),
+    ("inhalt_fehlt", "Inhalt fehlt"),
+    ("nur_https", "Nur über https"),
+    ("verbindung", "Nicht erreichbar"),
+    ("zeitgrenze", "Zeitgrenze überschritten"),
+    ("dienstfehler", "Fehler im DMS"),
+    ("ueberlastet", "DMS überlastet"),
+    ("sonstiges", "Sonstiger Grund"),
+]
+
+
+class SessionAblageUebergabe(Mandantenbezug, models.Model):
     """
     Übergabe an das DMS (Issue #154, Paket 5b, ``ablage.uebergabe``): je Akte und Abschluss eine Zeile mit den
     übergebenen Dokumenten und ihren Fassungen (``dokumente``: Kennung und Fassung je Dokument, keine Inhalte).
@@ -8092,7 +8110,10 @@ class SessionAblageUebergabe(models.Model):
     Ausgangsadapter der Datendrehscheibe (CMIS, xdomea, Datei) oder beim Abholen das DMS selbst über die Befehle
     ``session.record.confirm_transfer`` (übernommen, mit den Kennungen im DMS) und ``session.record.reject``
     (abgelehnt, mit festem Code; die Dokumente führt wieder mandari). Das ist das Übergabeprotokoll der Akte.
+    Dokumentliste und Kennung im DMS stehen verschlüsselt wie jeder Text eines Mandanten.
     """
+
+    mandanten_pfad = "tenant"
 
     LAEUFT = "laeuft"
     UEBERGEBEN = "uebergeben"
@@ -8108,10 +8129,14 @@ class SessionAblageUebergabe(models.Model):
     anlass = models.CharField(max_length=20, choices=UEBERGABE_ANLAESSE, verbose_name="Anlass")
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=LAEUFT, verbose_name="Stand")
     #: ``[{"file": "<uuid>", "version": 2}, …]``: was übergeben wird, ohne Namen oder Inhalte
-    dokumente = models.JSONField(default=list, blank=True, verbose_name="Dokumente und Fassungen")
-    fehlercode = models.CharField(max_length=40, blank=True, default="", verbose_name="Fehlercode")
+    dokumente = VerschluesseltesJSONFeld(default=list, blank=True, verbose_name="Dokumente und Fassungen")
+    fehlercode = models.CharField(
+        max_length=40, choices=UEBERGABE_FEHLERCODES, blank=True, default="", verbose_name="Fehlercode"
+    )
     #: Kennung der E-Akte bzw. des Pakets im Zielsystem, sobald es die Übergabe bestätigt hat
-    dms_kennung = models.CharField(max_length=300, blank=True, default="", verbose_name="Kennung im DMS")
+    dms_kennung = VerschluesseltesTextfeld(
+        max_length=300, blank=True, default="", verbose_name="Kennung im DMS", einzeilig=True
+    )
     angelegt_von = models.ForeignKey(
         SessionUser,
         on_delete=models.SET_NULL,

@@ -69515,7 +69515,7 @@
           },
           "code": {
             "title": "Code",
-            "description": "Fester Code ohne Inhalte, z. B. anmeldung oder ordner_fehlt.",
+            "description": "Fester Code ohne Inhalte, z. B. anmeldung oder ordner_fehlt. Einen Code, den Session nicht kennt, speichert es als sonstiges.",
             "type": "string",
             "pattern": "^[a-z][a-z0-9_]{0,39}$"
           }

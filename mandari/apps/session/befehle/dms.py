@@ -203,4 +203,4 @@ def ablehnen(kontext: Kontext) -> HandlerResult:
         geaendert = uebergabe.ablehnen(gefunden, code)
     except uebergabe.UebergabeError as fehler:
         raise CommandError.of(fehler.status, fehler.art, fehler.meldung) from None
-    return _rueckmeldung(kontext, gefunden, geaendert, code=code)
+    return _rueckmeldung(kontext, gefunden, geaendert, code=gefunden.fehlercode)

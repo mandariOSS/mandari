@@ -302,6 +302,10 @@ Ausgangsadapter aus Paket 2a. Gebaut wie in Teil C beschrieben, mit diesen Entsc
   „An das DMS übergeben“ auf der Akte (`session.record.transfer`) legt eine neue Übergabe an. Eine neue Übergabe
   statt einer Wiederholung, weil das Zustellprotokoll einen abgeschlossenen Schlüssel nie erneut zustellt.
   Vorübergehende Fehler (Ausfall, Überlast) wiederholt die Warteschlange; die Übergabe läuft so lange weiter.
+- **Übergabeprotokoll ohne Klartext:** Je Übergabe stehen Zielsystem, Anlass, Stand und ein fester Fehlercode im
+  Klartext; einen unbekannten Code speichert Session als `sonstiges`. Die Liste der Dokumente mit Fassung und die
+  Kennung im DMS sind wie jeder Text des Mandanten verschlüsselt. Ein eingefrorenes Dokument nennt nur die Kennung
+  seiner Sitzung oder seines TOPs (`SessionFile.erzeugt_aus`), eindeutig zusammen mit der Dokumentart.
 - **Keine Doppelablage:** Je Übergabe genau eine Zustellung. CMIS markiert jedes Dokument mit
   `mandari:<Kennung>:<Fassung>` in `cmis:description`. Nach einem Ausfall zwischen Ablage und Rückmeldung meldet der
   Adapter deshalb die vorhandene Kennung, statt erneut anzulegen. xdomea und Datei legen unter festen Namen ab; eine

@@ -418,12 +418,21 @@ def test_cmis_doppelte_zustellung_legt_einmal_ab(welt: Welt, netz: Netz) -> None
     # Ausfall nach der Ablage: Protokoll, Stand und Rückmeldung fehlen, das Dokument liegt im DMS
     Zustellung.objects.all().delete()
     IdempotencyKey.objects.filter(key__startswith=str(neu.pk)).delete()
-    SessionAblageUebergabe.objects.update(status="laeuft", abgeschlossen_am=None, dms_kennung="")
-    SessionFile.objects.update(fuehrung=IN_UEBERGABE, dms_kennung="")
+    _ausfall_nach_der_ablage()
     zustellen("cmis", ereignis)
     assert netz.cmis.aktionen == ["createFolder", "createDocument"]
     gutachten.refresh_from_db()
     assert (gutachten.fuehrung, gutachten.dms_kennung) == (FUEHRT_DMS, "d-1")
+
+
+def _ausfall_nach_der_ablage() -> None:
+    """Stand vor der Rückmeldung wiederherstellen (verschlüsselte Felder über ``save``, nicht ``update``)."""
+    for eintrag in SessionAblageUebergabe.objects.all():
+        eintrag.status, eintrag.abgeschlossen_am, eintrag.dms_kennung = "laeuft", None, ""
+        eintrag.save(update_fields=["status", "abgeschlossen_am", "dms_kennung"])
+    for anlage in SessionFile.objects.all():
+        anlage.fuehrung, anlage.dms_kennung = IN_UEBERGABE, ""
+        anlage.save(update_fields=["fuehrung", "dms_kennung"])
 
 
 def test_cmis_neue_fassung_kommt_dazu(welt: Welt, netz: Netz) -> None:
@@ -665,7 +674,7 @@ def test_beschluss_friert_den_beschlussauszug_ein(welt: Welt) -> None:
     top.vote_result = "approved"
     top.save()
     (neu,) = uebergabe.beschlossen(top)
-    auszug = SessionFile.objects.get(erzeugt_aus=f"beschlussauszug:{top.pk}")
+    auszug = SessionFile.objects.get(dokumentart="beschlussauszug", erzeugt_aus=top.pk)
     assert (auszug.akte_id, auszug.is_public, auszug.mime_type) == (
         welt.akte(welt.vorlage).pk,
         False,
@@ -681,7 +690,7 @@ def test_genehmigte_niederschrift_und_ladung(welt: Welt, monkeypatch: pytest.Mon
     welt.einstellen("abholen", zeitpunkt_sitzung="ladung")
     karte = welt.anlage("karte.pdf", b"%PDF-1.7 Karte", meeting=welt.sitzung)
     (ladung,) = uebergabe.ladung_versandt(welt.sitzung, "invitation")
-    einladung = SessionFile.objects.get(erzeugt_aus=f"einladung:{welt.sitzung.pk}")
+    einladung = SessionFile.objects.get(dokumentart="einladung", erzeugt_aus=welt.sitzung.pk)
     assert {d["file"] for d in ladung.dokumente} == {str(einladung.pk), str(karte.pk)}
     assert uebergabe.ladung_versandt(welt.sitzung, "reminder") == []
     uebergabe.bestaetigen(ladung, akte_kennung="A", dokumente={str(einladung.pk): ("E", ""), str(karte.pk): ("K", "")})
@@ -694,7 +703,7 @@ def test_genehmigte_niederschrift_und_ladung(welt: Welt, monkeypatch: pytest.Mon
 
     protokoll = SessionProtocol.objects.create(meeting=welt.sitzung, status="approved")
     (genehmigt,) = uebergabe.niederschrift_genehmigt(protokoll)
-    niederschrift = SessionFile.objects.get(erzeugt_aus=f"niederschrift:{welt.sitzung.pk}")
+    niederschrift = SessionFile.objects.get(dokumentart="niederschrift", erzeugt_aus=welt.sitzung.pk)
     assert genehmigt.dokumente == [{"file": str(niederschrift.pk), "version": 1}]
     assert genehmigt.akte_id == welt.akte(welt.sitzung).pk
 
@@ -708,12 +717,12 @@ def test_einfrieren_scheitert_ohne_den_fachlichen_schritt(welt: Welt, monkeypatc
     monkeypatch.setattr(protocol_service, "build_protocol_pdf", kaputt)
     protokoll = SessionProtocol.objects.create(meeting=welt.sitzung, status="approved")
     assert uebergabe.niederschrift_genehmigt(protokoll) == []
-    assert not SessionFile.objects.filter(erzeugt_aus__startswith="niederschrift:").exists()
+    assert not SessionFile.objects.filter(dokumentart="niederschrift", erzeugt_aus__isnull=False).exists()
 
     # „An das DMS übergeben“ holt das Einfrieren nach, sobald es wieder geht
     monkeypatch.setattr(protocol_service, "build_protocol_pdf", lambda *a, **k: b"%PDF-1.7 Niederschrift")
     neu = uebergabe.von_hand(welt.akte(welt.sitzung))
-    niederschrift = SessionFile.objects.get(erzeugt_aus=f"niederschrift:{welt.sitzung.pk}")
+    niederschrift = SessionFile.objects.get(dokumentart="niederschrift", erzeugt_aus=welt.sitzung.pk)
     assert neu.dokumente == [{"file": str(niederschrift.pk), "version": 1}]
     with pytest.raises(uebergabe.UebergabeError) as nichts:
         uebergabe.von_hand(welt.akte(welt.sitzung))
@@ -772,6 +781,17 @@ def test_ablehnen_ist_wiederholbar_und_bestaetigen_danach_409(welt: Welt) -> Non
     assert _fehler(lambda: system(dms.BESTAETIGEN, welt, bestaetigt)).problem.status == 409
     eintraege = [e.changes for e in SessionAuditLog.objects.filter(object_id=neu.akte_id)]
     assert any(isinstance(e, dict) and e.get("dms_uebergabe", {}).get("code") == "ordner_fehlt" for e in eintraege)
+
+
+def test_unbekannter_code_steht_als_sonstiges_im_protokoll(welt: Welt) -> None:
+    """Der Code ist frei wählbar (Muster im Vertrag), gespeichert wird nur ein fester Wert."""
+    welt.einstellen("abholen")
+    welt.anlage()
+    (neu,) = uebergabe.vorlage_freigegeben(welt.vorlage)
+    system(dms.ABLEHNEN, welt, {"transfer": str(neu.pk), "code": "pruefung_im_dms"})
+    neu.refresh_from_db()
+    assert (neu.status, neu.fehlercode) == ("abgelehnt", "sonstiges")
+    assert uebergabe.grund(neu.fehlercode) == uebergabe.SONSTIGER_GRUND
 
 
 def test_abfragen_nur_fuer_die_adapter(welt: Welt) -> None:
