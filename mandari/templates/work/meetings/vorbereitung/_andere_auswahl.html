@@ -1,0 +1,12 @@
+{% comment %}
+Auswahl „Andere …“ der Position (#1856): die übrigen Positionen und „Eigener Text …“, gleich in der Leiste und im
+Positionsblatt am Handy. Der Platzhalter ist ausgeblendet und nicht wählbar; der Knopf mit selectedcontent hält den
+gewählten Eintrag im Feld (kürzt mit „…“ vor dem Pfeil, Chromium mit appearance: base-select).
+{% endcomment %}
+<select class="wf-eingabe wf-auswahl vb-andere" :class="istAndere && 'gewaehlt'" aria-label="Andere Position"
+        :value="andereWahl" @change="andereGewaehlt">
+    {# djlint:off H020 #}<button type="button"><selectedcontent></selectedcontent></button>{# djlint:on H020 #}
+    <option value="" disabled hidden>Andere …</option>
+    {% for code, label in positionen_andere %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+    <option value="{{ eigene_position }}">Eigener Text …</option>
+</select>
