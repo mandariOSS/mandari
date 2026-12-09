@@ -541,9 +541,11 @@ def versenden(kontext: Kontext) -> HandlerResult:
         )
     except invitation_service.InvitationError as fehler:
         raise CommandError.of(409, "versand-nicht-moeglich", fehler.user_message) from None
-    # Ablage (Issue #154): Einladung und Sitzungsunterlagen an das DMS, wenn mit der Ladung abgeschlossen
-    uebergabe.ladung_versandt(sitzung, art, von=kontext.session_user)
     stand = list(versand.recipients.values_list("status", flat=True))
+    # Ablage (Issue #154): Einladung und Sitzungsunterlagen an das DMS, wenn mit der Ladung abgeschlossen. Hat die
+    # Ladung niemanden erreicht, ist nichts abgeschlossen (wie beim Stand der Sitzung in ``invitation_service``).
+    if stand.count("sent") or stand.count("letter_pending"):
+        uebergabe.ladung_versandt(sitzung, art, von=kontext.session_user)
     return kontext.quittung(
         versand,
         versandart=art,
