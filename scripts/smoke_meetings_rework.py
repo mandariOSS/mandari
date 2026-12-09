@@ -17,7 +17,7 @@ Prüft:
 - Channels-Consumer (Zugriff + Broadcast bei Kommentar-POST)
 - Abgeleitetes is_prepared (Auto-Save statt Button)
 - Redebeitrag: HTML-Whitelist im Teleprompter + linked_document (403 ohne Zugriff)
-- Vorlagen-Anhang mit share_across_committees über Gremien hinweg / Org-Grenze
+- Vorlagen-Anhang über Gremien hinweg, immer (#1875; share_across_committees wirkt nicht mehr) / Org-Grenze
 - Summary zeigt alle Positionsarten
 """
 
@@ -510,7 +510,7 @@ resp = api_post(c_admin, speech_url, {"linked_document": None})
 resp = c_admin.get(speech_url)
 check("Verknüpfung lösen -> eigener Inhalt wieder da", resp.json()["own"]["content"] == clean_html)
 
-# --- 10. Vorlagen-Anhänge (share_across_committees) -------------------------------
+# --- 10. Vorlagen-Anhänge (immer übergreifend, #1875) ------------------------------
 print("=== 10. Vorlagen-Anhänge (übergreifend teilbar) ===")
 supp_url_m1 = f"{BASE_A}/{meeting_1.id}/supplementary/{item_m1_paper.id}/"
 supp_url_m2 = f"{BASE_A}/{meeting_2.id}/supplementary/{item_m2_paper.id}/"
@@ -534,19 +534,22 @@ resp = api_post(
     supp_url_m1,
     {
         "document_type": "link",
-        "title": "Nur hier sichtbar",
+        "title": "Ohne Flag angelegt",
         "url": "https://example.org/lokal.pdf",
         "paper_id": str(paper.id),
         "share_across_committees": False,
     },
 )
-check("Vorlagen-Anhang ohne Flag anlegen", resp.status_code == 200)
+check(
+    "Vorlagen-Anhang ohne Flag anlegen (trotzdem geteilt)",
+    resp.status_code == 200 and resp.json()["document"]["share_across_committees"] is True,
+)
 
 titles_m2 = [d["title"] for d in c_admin.get(supp_url_m2).json()["documents"]]
 check("Mit Flag: in zweiter Gremien-Vorbereitung sichtbar", "Geteiltes Gutachten" in titles_m2, str(titles_m2))
-check("Ohne Flag: nicht in zweiter Vorbereitung", "Nur hier sichtbar" not in titles_m2)
+check("Ohne Flag: trotzdem in zweiter Vorbereitung (#1875)", "Ohne Flag angelegt" in titles_m2, str(titles_m2))
 titles_m1 = [d["title"] for d in c_admin.get(supp_url_m1).json()["documents"]]
-check("Ohne Flag: im Ursprungs-TOP sichtbar", "Nur hier sichtbar" in titles_m1)
+check("Ohne Flag: im Ursprungs-TOP sichtbar", "Ohne Flag angelegt" in titles_m1)
 titles_foreign = [
     d["title"] for d in c_foreign.get(f"{BASE_B}/{meeting_2.id}/supplementary/{item_m2_paper.id}/").json()["documents"]
 ]
@@ -567,7 +570,8 @@ resp = api_post(
     },
 )
 doc = AgendaSupplementaryDocument.objects.get(title="Falscher Anker")
-check("Paper-Anker nur für tatsächlich beratene Vorlage", doc.paper_id is None and not doc.share_across_committees)
+# Der TOP berät eine Vorlage: Die Anlage gilt trotzdem für sie (#1875), nur der fremde Anker fällt weg
+check("Paper-Anker nur für tatsächlich beratene Vorlage", doc.paper_id is None and doc.share_across_committees)
 
 # --- 11. Summary: alle Positionsarten ----------------------------------------------
 print("=== 11. Summary (alle Positionsarten) ===")
