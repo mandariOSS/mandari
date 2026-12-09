@@ -958,6 +958,33 @@ def test_frueher_benutzter_buchungskreis_bleibt_zugeordnet(stadt: Stadt, sap: Sa
     assert _anbindung_aendern(stadt.tenant, buchungskreis="1010").aktiv
 
 
+@pytest.mark.parametrize(
+    ("adresse", "buchungskreis"),
+    [(ADRESSE, ""), ("", "1010"), ("", "")],
+    ids=["ohne-buchungskreis", "ohne-adresse", "leer"],
+)
+def test_ausschalten_ohne_ziel_gibt_den_buchungskreis_nicht_frei(
+    stadt: Stadt, sap: Sap, adresse: str, buchungskreis: str
+) -> None:
+    """Wer beim Ausschalten Adresse oder Buchungskreis leert, behält das benutzte Ziel; kein anderer bekommt es."""
+    anbinden(stadt.tenant)
+    genehmigt(stadt, "Rabe", kreditor="4711")
+    uebergeben(stadt)
+    zustellen(*auftraege())
+    eigene = anbindungen.speichern(
+        zahlungsauftrag_service.mandant_ref(stadt.tenant),
+        zahlungsauftrag_service.ADAPTER,
+        aktiv=False,
+        adresse=adresse,
+        einstellungen={"buchungskreis": buchungskreis, "sachkonto": "61200000", "benutzer": "MANDARI"},
+    )
+    assert eigene.daten()["ziele"] == ["sap.example.org:443|1010"]
+    nachbar = SessionTenant.objects.create(name="Nachbarstadt", slug="nachbarstadt")
+    with pytest.raises(anbindungen.AnbindungError) as belegt:
+        anbinden(nachbar)
+    assert belegt.value.meldung == anbindungen.ZIEL_BELEGT
+
+
 def test_dublettenpruefung_liest_alle_seiten(stadt: Stadt, sap: Sap, monkeypatch: pytest.MonkeyPatch) -> None:
     """Fremde Belege mit derselben Referenz füllen die ersten Seiten: Der eigene wird trotzdem gefunden."""
     monkeypatch.setattr(sap_s4, "POSTEN_SEITE", 2)
