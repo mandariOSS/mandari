@@ -89,7 +89,7 @@ from src.storage.database import (
 )
 from src.storage.events import start_correlation
 from src.storage.ris_events import content_fingerprint
-from src.sync import beratungen_nachladen, beratungen_per_titel
+from src.sync import beratungen_nachladen, beratungen_per_titel, ersetzte_sitzungen
 from src.sync.fortsetzung import CHANGES, FULL, RESUME, ResumeEntry, ResumeRun
 from src.sync.gremien_kalender import SCHLUESSEL as GREMIUM_WEB
 from src.sync.gremien_kalender import KalenderLauf, OhneGremium
@@ -1829,6 +1829,8 @@ class SyncOrchestrator:
         await self._beratungen_nachladen(client, source_id, body_id, body_external_id, body_name, stats)
         # Punkte anstehender Sitzungen ohne Beratung über den Titel der Vorlage zuordnen (ALLRIS, Issue #1578)
         await self._beratungen_per_titel(source_id, body_id, stats)
+        # Sitzungen, die die Quelle unter neuer Kennung weiterführt (more! rubin: ``ni_…``), als gelöscht markieren
+        await self._ersetzte_sitzungen(source_id, body_id, es_deletions, stats)
         terms_url = processed_body.legislative_term_list_url
         if wahlperioden is not None and terms_url and "legislativeterm" not in skip_lists:
             await self._sync_legislative_term_list(client, wahlperioden, terms_url, body_id, full, stats)
@@ -2675,6 +2677,41 @@ class SyncOrchestrator:
             f"{ergebnis.fehlgeschlagen}, zurückgestellt {ergebnis.zurueckgestellt}, {ergebnis.abrufe} Abrufe)"
             + (f", beendet: {ergebnis.abbruch}" if ergebnis.abbruch else "")
             + "[/dim]"
+        )
+
+    async def _ersetzte_sitzungen(
+        self,
+        source_id: UUID,
+        body_id: UUID,
+        es_deletions: dict[str, list[str]],
+        stats: dict[str, Any],
+    ) -> None:
+        """
+        Sitzungen, die die Quelle unter neuer Kennung weiterführt, samt ihren Punkten wie einen Tombstone markieren
+        (``src/sync/ersetzte_sitzungen.py``, Issue #868): Grund ``quelle_geloescht``, Ereignis, Suchindex. Nur Bestand,
+        keine Abrufe; gezählt in ``stats`` (``ersetzte_sitzungen``). Fehler halten den Abgleich nicht auf, der nächste
+        Lauf versucht es wieder.
+        """
+        try:
+            if not ersetzte_sitzungen.eingeschaltet(await self.storage.source_sync_config(source_id)):
+                return
+            ersetzt = await self.storage.superseded_meetings(body_id, ersetzte_sitzungen.VORSATZ)
+            sitzungen = punkte = 0
+            for sitzung, tagesordnung in ersetzt:
+                # Zuerst die Sitzung: Ihre Punkte stehen damit nicht mehr auf der Tagesordnung, auch wenn das Markieren
+                # der Punkte abbricht (``hub/ris/neuveroeffentlichung.py``)
+                sitzungen += await self._mark_deleted({"id": sitzung}, "meeting", es_deletions, body_id=body_id)
+                for punkt in tagesordnung:
+                    punkte += await self.storage.mark_entity_deleted("agendaitem", punkt, body_id=body_id) is not None
+        except Exception as e:  # noqa: BLE001 - das Markieren räumt nur auf, der Abgleich bleibt gültig
+            console.print(f"[yellow]  Ersetzte Sitzungen nicht markiert: {e}[/yellow]")
+            return
+        if not sitzungen and not punkte:
+            return
+        stats["ersetzte_sitzungen"] = {"sitzungen": sitzungen, "punkte": punkte}
+        console.print(
+            f"[dim]  Unter neuer Kennung weitergeführt, als gelöscht markiert: {sitzungen} Sitzung(en), "
+            f"{punkte} Punkt(e)[/dim]"
         )
 
     async def _beratungen_per_titel(self, source_id: UUID, body_id: UUID, stats: dict[str, Any]) -> None:
