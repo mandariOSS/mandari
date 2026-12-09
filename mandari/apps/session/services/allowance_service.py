@@ -1464,11 +1464,15 @@ def build_notice_pdf(tenant, person, allowances, period_start, period_end) -> by
     return html_to_pdf(html)
 
 
-def parse_period(raw_from, raw_to):
-    """Zeitraum aus Request-Parametern lesen (Default: laufender Monat)."""
+def laufender_monat() -> tuple[date, date]:
+    """Erster Tag des laufenden Monats bis heute (Vorgabe für Zeiträume der Abrechnung)."""
     today = timezone.localdate()
-    period_start = today.replace(day=1)
-    period_end = today
+    return today.replace(day=1), today
+
+
+def parse_period(raw_from: str, raw_to: str) -> tuple[date, date] | tuple[None, None]:
+    """Zeitraum aus Request-Parametern lesen (Default: laufender Monat)."""
+    period_start, period_end = laufender_monat()
     try:
         if raw_from:
             period_start = datetime.strptime(raw_from, "%Y-%m-%d").date()

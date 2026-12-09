@@ -5461,15 +5461,12 @@ class SessionAllowance(Mandantenbezug, models.Model):
         """
         Anlass für Listen und Mitteilungen: Name der Sitzung aus der Annotation ``meeting_label`` der Abrechnung
         (``allowance_service.meeting_label_expression``, achtet auf das Sichtrecht für nichtöffentliche Sitzungen),
-        ohne Annotation nur der Name öffentlicher Sitzungen; sonst :attr:`anlass_text`.
+        ohne Annotation nur „Sitzung“ (über das Sichtrecht entscheidet allein die Abfrage); sonst :attr:`anlass_text`.
         """
         if self.attendance_id is None:
             return self.anlass_text
         label = getattr(self, "meeting_label", None)
-        if label is not None:
-            return str(label)
-        meeting = self.attendance.meeting
-        return str(meeting.name) if meeting.is_public else "Nichtöffentliche Sitzung"
+        return str(label) if label is not None else "Sitzung"
 
 
 # =============================================================================

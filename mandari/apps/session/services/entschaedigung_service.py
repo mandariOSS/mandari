@@ -207,7 +207,9 @@ def _zeitpunkt(tag: date, uhrzeit: time) -> datetime:
     return timezone.make_aware(datetime.combine(tag, uhrzeit))
 
 
-def _zuschneiden(beginn: datetime, ende: datetime | None, tag: date, ankunft: Any, abgang: Any) -> tuple:
+def _zuschneiden(
+    beginn: datetime, ende: datetime | None, tag: date, ankunft: Any, abgang: Any
+) -> tuple[datetime, datetime | None]:
     """Zeitraum auf Ankunft und Abgang der Person begrenzen (Uhrzeiten ohne Datum gelten am Tag des Anlasses)."""
     if ankunft is not None:
         beginn = max(beginn, _zeitpunkt(tag, ankunft))
@@ -244,14 +246,14 @@ def anlass_aus_teilnahme(teilnahme: Any) -> Anlass:
     ende = _zeitpunkt(sitzung.datum, sitzung.ende)
     if ende <= beginn:
         ende += timedelta(days=1)
-    beginn, ende = _zuschneiden(beginn, ende, sitzung.datum, teilnahme.ankunft, teilnahme.abgang)
+    beginn, bis = _zuschneiden(beginn, ende, sitzung.datum, teilnahme.ankunft, teilnahme.abgang)
     return Anlass(
         person=teilnahme.person,
         art=ANLASS_FRAKTION,
         gremium=sitzung.fraktion,
         tag=sitzung.datum,
         beginn=beginn,
-        ende=ende,
+        ende=bis,
         teilnahme=teilnahme,
     )
 
@@ -312,8 +314,8 @@ class Vorschlag:
 class _Zaehler:
     """Posten und Stunden je Person für die Grenzen der Regeln (Bestand plus neue Posten des Laufs)."""
 
-    anzahl: Counter = field(default_factory=Counter)
-    stunden: defaultdict = field(default_factory=lambda: defaultdict(Decimal))
+    anzahl: Counter[tuple[Any, ...]] = field(default_factory=Counter)
+    stunden: defaultdict[tuple[Any, date], Decimal] = field(default_factory=lambda: defaultdict(Decimal))
 
     def zaehlen(self, person_id: Any, kind: str, art: str, tag: date | None, menge: Decimal | None) -> None:
         if tag is None:
@@ -338,7 +340,7 @@ class _Zaehler:
     def stunden_frei(self, person_id: Any, tag: date, gewuenscht: Decimal, regel: Any) -> Decimal:
         if regel.hoechststunden_tag is None:
             return gewuenscht
-        frei = max(regel.hoechststunden_tag - self.stunden[(person_id, tag)], NULL)
+        frei: Decimal = max(regel.hoechststunden_tag - self.stunden[(person_id, tag)], NULL)
         return min(gewuenscht, frei)
 
 
@@ -538,7 +540,9 @@ class Regelwerk:
 # =============================================================================
 
 
-def nachweis_fuer_neuen_posten(tenant: Any, art: str, anlass_art: str, gremium: Any, person: Any, tag: date) -> tuple:
+def nachweis_fuer_neuen_posten(
+    tenant: Any, art: str, anlass_art: str, gremium: Any, person: Any, tag: date
+) -> tuple[Any, str]:
     """Regel und Nachweis-Stand für einen Posten, den die Verwaltung von Hand anlegt."""
     from apps.session.models import SessionEntschaedigungsregel
 
@@ -566,7 +570,7 @@ def pruefhinweise(positionen: Iterable[Any]) -> dict[Any, list[str]]:
 
     hinweise: dict[Any, list[str]] = defaultdict(list)
     konten: dict[tuple[Any, str], bool] = {}
-    sitzungsgelder: Counter = Counter()
+    sitzungsgelder: Counter[tuple[Any, Any]] = Counter()
     liste = list(positionen)
     for posten in liste:
         if posten.kind == SITZUNGSGELD and posten.status != "cancelled" and posten.anlass_datum is not None:

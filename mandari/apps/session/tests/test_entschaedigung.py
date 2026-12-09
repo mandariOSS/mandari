@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from django.core.cache import cache
 from django.test import Client
+from django.urls import reverse
 
 from apps.accounts.models import User
 from apps.common.tests.factories import UserFactory
@@ -264,7 +265,7 @@ def test_verdienstausfall_mit_ankunft_sonntag_und_ohne_ende(stadt: Stadt) -> Non
     stats = stadt.lauf()
 
     verdienst = SessionAllowance.objects.get(person=person, kind="verdienstausfall_regel")
-    assert verdienst.attendance.meeting == werktag
+    assert verdienst.attendance is not None and verdienst.attendance.meeting == werktag
     assert verdienst.menge == Decimal("2.0")  # 10:10 bis 12:00, aufgerundet
     assert stats["without_duration"] == 1
 
@@ -278,7 +279,8 @@ def test_hoechststunden_je_tag_ueber_zwei_sitzungen(stadt: Stadt) -> None:
 
     stadt.lauf()
 
-    stunden = sorted(p.menge for p in SessionAllowance.objects.filter(person=person, kind="verdienstausfall_regel"))
+    posten = SessionAllowance.objects.filter(person=person, kind="verdienstausfall_regel")
+    stunden = sorted(cast(Decimal, p.menge) for p in posten)
     assert stunden == [Decimal("2.0"), Decimal("3.0")]
 
 
@@ -404,6 +406,7 @@ def test_fraktionssitzung_melden_anerkennen_abrechnen(stadt: Stadt) -> None:
     stats = stadt.lauf()
     assert (stats["created"], stats["skipped_limit"]) == (1, 1)  # höchstens eine im Jahr
     posten = SessionAllowance.objects.get(person=buerger, kind="sitzungsgeld")
+    assert posten.fraktionsteilnahme is not None
     assert posten.fraktionsteilnahme.sitzung == zweite  # die frühere Sitzung zuerst
     assert posten.gremium == stadt.fraktion and posten.anlass_text == "Arbeitskreis: AK Umwelt"
     assert allowance_service.period_allowances(stadt.tenant, VON, BIS, stadt.fraktion).count() == 1
@@ -583,3 +586,234 @@ def test_jahresuebersicht_nach_steuer(stadt: Stadt) -> None:
     assert zeile["tax"]["aufwand"] == Decimal("30.00") and zeile["tax"]["steuerfrei"] == Decimal("5.00")
     csv = allowance_service.year_summary_csv([zeile], 2026)
     assert csv.splitlines()[0].endswith("Aufwandsentschaedigung;Steuerfrei;Steuerpflichtig;An Arbeitgeber")
+
+
+# =============================================================================
+# Oberfläche im neuen Rahmen
+# =============================================================================
+
+
+def _seite(stadt: Stadt, konto_: tuple[User, SessionUser] | None = None) -> Client:
+    """Angemeldeter Client der Sachbearbeitung; der Mandant nutzt den neuen Rahmen."""
+    SessionTenant.objects.filter(pk=stadt.tenant.pk).update(session_new_design=True)
+    client = Client()
+    client.force_login((konto_ or stadt.sachbearbeitung)[0])
+    return client
+
+
+def _adresse(stadt: Stadt, name: str, **kw: Any) -> str:
+    return reverse(f"session:{name}", kwargs={"tenant_slug": stadt.tenant.slug, **kw})
+
+
+ZEITRAUM = {"from": VON.isoformat(), "to": BIS.isoformat()}
+
+
+def test_seite_zeigt_regeln_arten_und_pruefhinweise(stadt: Stadt) -> None:
+    stadt.regel("wegepauschale", "4.50", personengruppe="sachkundig_buerger", nachweis="angabe")
+    person = stadt.person("Ammer", rolle="expert_citizen")
+    SessionAllowance.objects.create(
+        tenant=stadt.tenant,
+        person=person,
+        kind="fahrtkosten_beleg",
+        datum=DIENSTAG,
+        amount=Decimal("8.40"),
+        nachweis="fehlt",
+        beschreibung="Fahrkarte",
+        status="pending",
+    )
+    antwort = _seite(stadt).get(_adresse(stadt, "allowances"), ZEITRAUM)
+    assert antwort.status_code == 200
+    html = antwort.content.decode()
+    assert "session/neu/sitzungsgelder.html" in {t.name for t in antwort.templates}
+    assert "Wegepauschale" in html and "Sachkundige/r Bürger/in" in html and "4,50 €" in html
+    assert "Fahrtkosten Bus und Bahn" in html and "Fahrkarte" in html
+    assert 'data-testid="pruefhinweis">Nachweis fehlt<' in html
+    assert "1 mit Prüfhinweis." in html
+    assert _adresse(stadt, "allowance_faction_meetings") in html
+    assert "Posten hinzufügen" in html and "Regel anlegen" in html
+
+
+def test_regel_ueber_formular_anlegen_beenden_und_loeschen(stadt: Stadt) -> None:
+    client = _seite(stadt)
+    antwort = client.post(
+        _adresse(stadt, "allowance_rule_save"),
+        {
+            **ZEITRAUM,
+            "art": "fahrtkosten_km",
+            "betrag": "0,30",
+            "gueltig_ab": "2026-01-01",
+            "personengruppe": "",
+            "anlass": "gremium",
+            "organization": "",
+            "nachweis": "keiner",
+            "zeitfenster_von": "",
+            "hoechstzahl_tag": "",
+            "hoechstzahl_jahr": "2",
+            "nur_werktags": "on",
+        },
+    )
+    assert antwort.status_code == 302 and antwort["Location"].endswith("#regeln-titel")
+    regel = SessionEntschaedigungsregel.objects.get(tenant=stadt.tenant)
+    assert (regel.betrag, regel.anlass, regel.hoechstzahl_jahr, regel.nur_werktags) == (
+        Decimal("0.30"),
+        "gremium",
+        2,
+        True,
+    )
+
+    # Nach einer Abrechnung: beenden ja, löschen nein
+    person = stadt.person("Brandt")
+    SessionAllowance.objects.create(
+        tenant=stadt.tenant, person=person, kind="fahrtkosten_km", datum=DIENSTAG, regel=regel, amount=Decimal("6")
+    )
+    client.post(_adresse(stadt, "allowance_rule_end", rule_id=regel.pk), {**ZEITRAUM, "gueltig_bis": "2026-12-31"})
+    regel.refresh_from_db()
+    assert regel.gueltig_bis == date(2026, 12, 31)
+    antwort = client.post(_adresse(stadt, "allowance_rule_delete", rule_id=regel.pk), ZEITRAUM, follow=True)
+    assert SessionEntschaedigungsregel.objects.filter(pk=regel.pk).exists()
+    assert "schon abgerechnet" in antwort.content.decode()
+
+    frei = stadt.regel("auslage", "50.00")
+    client.post(_adresse(stadt, "allowance_rule_delete", rule_id=frei.pk), ZEITRAUM)
+    assert not SessionEntschaedigungsregel.objects.filter(pk=frei.pk).exists()
+
+
+def test_regel_formular_meldet_ungueltige_hoechstzahl(stadt: Stadt) -> None:
+    antwort = _seite(stadt).post(
+        _adresse(stadt, "allowance_rule_save"),
+        {**ZEITRAUM, "art": "sitzungsgeld", "betrag": "20", "gueltig_ab": "2026-01-01", "hoechstzahl_tag": "x"},
+        follow=True,
+    )
+    assert "ganze Zahl von 1 bis 366" in antwort.content.decode()
+    assert not SessionEntschaedigungsregel.objects.exists()
+
+
+def test_fraktionssitzung_ueber_die_seite(stadt: Stadt) -> None:
+    ammer = stadt.person("Ammer", rolle="expert_citizen")
+    SessionOrganizationMembership.objects.create(organization=stadt.fraktion, person=ammer, role="member")
+    client = _seite(stadt)
+    seite = client.get(_adresse(stadt, "allowance_faction_meetings"), ZEITRAUM)
+    assert seite.status_code == 200
+    assert f'value="{ammer.pk}"' in seite.content.decode()
+
+    client.post(
+        _adresse(stadt, "allowance_faction_meeting_report"),
+        {
+            **ZEITRAUM,
+            "faction": str(stadt.fraktion.pk),
+            "datum": DONNERSTAG.isoformat(),
+            "beginn": "18:00",
+            "ende": "20:00",
+            "art": "gesamt",
+            "bezeichnung": "",
+            "teilnehmende": [str(ammer.pk), str(ammer.pk)],
+        },
+    )
+    sitzung = SessionFraktionssitzung.objects.get(tenant=stadt.tenant)
+    assert [t.person_id for t in sitzung.teilnahmen.all()] == [ammer.pk]
+    assert sitzung.status == "gemeldet"
+
+    client.post(_adresse(stadt, "allowance_faction_meeting_recognize", faction_meeting_id=sitzung.pk), ZEITRAUM)
+    sitzung.refresh_from_db()
+    assert sitzung.status == "anerkannt"
+    html = client.get(_adresse(stadt, "allowance_faction_meetings"), ZEITRAUM).content.decode()
+    assert "1 anerkannt" in html and "P Ammer" in html
+
+    # Ohne Begründung keine Ablehnung, mit Begründung schon
+    client.post(_adresse(stadt, "allowance_faction_meeting_reject", faction_meeting_id=sitzung.pk), ZEITRAUM)
+    sitzung.refresh_from_db()
+    assert sitzung.status == "anerkannt"
+    client.post(
+        _adresse(stadt, "allowance_faction_meeting_reject", faction_meeting_id=sitzung.pk),
+        {**ZEITRAUM, "anmerkung": "Doppelt gemeldet"},
+    )
+    sitzung.refresh_from_db()
+    assert (sitzung.status, sitzung.anmerkung) == ("abgelehnt", "Doppelt gemeldet")
+
+    client.post(_adresse(stadt, "allowance_faction_meeting_delete", faction_meeting_id=sitzung.pk), ZEITRAUM)
+    assert not SessionFraktionssitzung.objects.filter(pk=sitzung.pk).exists()
+
+
+def test_posten_von_hand_und_nachweis_ueber_die_seite(stadt: Stadt) -> None:
+    person = stadt.person("Ammer")
+    client = _seite(stadt)
+    antwort = client.post(
+        _adresse(stadt, "allowance_item_add"),
+        {
+            **ZEITRAUM,
+            "person": str(person.pk),
+            "kind": "fahrtkosten_beleg",
+            "anlass": "",
+            "datum": DIENSTAG.isoformat(),
+            "betrag": "8,40",
+            "beschreibung": "Fahrkarte",
+        },
+        follow=True,
+    )
+    posten = SessionAllowance.objects.get(person=person)
+    assert (posten.amount, posten.nachweis, posten.status) == (Decimal("8.40"), "fehlt", "pending")
+    assert "Der Nachweis fehlt noch" in antwort.content.decode()
+
+    client.post(_adresse(stadt, "allowance_item_evidence", allowance_id=posten.pk), ZEITRAUM)
+    posten.refresh_from_db()
+    assert posten.nachweis == "liegt_vor"
+
+    # Zu einer Sitzung ohne Anwesenheit der Person: Meldung statt Posten
+    sitzung = stadt.sitzung(DIENSTAG, time(17), time(19))
+    antwort = client.post(
+        _adresse(stadt, "allowance_item_add"),
+        {**ZEITRAUM, "person": str(person.pk), "kind": "auslage", "anlass": f"sitzung:{sitzung.pk}", "betrag": "5"},
+        follow=True,
+    )
+    assert "keine Anwesenheit" in antwort.content.decode()
+    assert SessionAllowance.objects.filter(person=person).count() == 1
+
+
+def test_profil_auf_der_personenseite(stadt: Stadt) -> None:
+    person = stadt.person("Ammer", rolle="expert_citizen")
+    client = _seite(stadt)
+    html = client.get(_adresse(stadt, "person_detail", person_id=person.pk)).content.decode()
+    assert 'data-testid="entschaedigung"' in html
+    assert "Sachkundige/r Bürger/in" in html and "(aus den Mitgliedschaften)" in html
+
+    antwort = client.post(
+        _adresse(stadt, "allowance_profile_save", person_id=person.pk),
+        {
+            "personengruppe": "",
+            "kreditornummer": "70001234",
+            "verdienstausfall": "arbeitgeber",
+            "stundensatz": "32,50",
+            "nachweis_gueltig_bis": "",
+            "arbeitgeber_name": "Muster GmbH",
+            "arbeitgeber_iban": IBAN_ARBEITGEBER,
+            "arbeitgeber_bic": "",
+            "entfernung_km": "12",
+            "verkehrsmittel": "kfz",
+        },
+    )
+    assert antwort.status_code == 302 and antwort["Location"].endswith("#entschaedigung-titel")
+    profil = SessionEntschaedigungsprofil.objects.get(person=person)
+    assert (profil.kreditornummer, profil.stundensatz_betrag, profil.arbeitgeber_iban, profil.entfernung) == (
+        "70001234",
+        Decimal("32.50"),
+        IBAN_ARBEITGEBER,
+        Decimal("12"),
+    )
+    assert profil.haushaltsfuehrung is False
+    html = client.get(_adresse(stadt, "person_detail", person_id=person.pk)).content.decode()
+    assert "Muster GmbH" in html and "Erstattung an den Arbeitgeber" in html and "12 km einfach" in html
+
+
+def test_entschaedigung_nur_mit_recht(stadt: Stadt) -> None:
+    user = cast(User, UserFactory())  # type: ignore[no-untyped-call]
+    SessionUser.objects.create(user=user, tenant=stadt.tenant, is_active=True)
+    person = stadt.person("Ammer")
+    client = _seite(stadt, (user, SessionUser.objects.get(user=user)))
+    assert client.get(_adresse(stadt, "allowance_faction_meetings")).status_code in (302, 403)
+    antwort = client.post(
+        _adresse(stadt, "allowance_rule_save"), {"art": "sitzungsgeld", "betrag": "20", "gueltig_ab": "2026-01-01"}
+    )
+    assert antwort.status_code in (302, 403)
+    assert not SessionEntschaedigungsregel.objects.exists()
+    client.post(_adresse(stadt, "allowance_profile_save", person_id=person.pk), {"kreditornummer": "1"})
+    assert not SessionEntschaedigungsprofil.objects.exists()

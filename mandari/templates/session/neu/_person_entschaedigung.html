@@ -1,0 +1,52 @@
+{% load befehle %}
+{% comment %}
+Entschädigungsprofil einer Person (Issue #152), nur mit dem Recht zu Sitzungsgeldern: Personengruppe (festgelegt oder
+aus den Mitgliedschaften), Kreditornummer, Verdienstausfall mit Stundensatz und Nachweis, Haushaltsführung,
+Arbeitgeber als Zahlungsempfänger und Weg zum Sitzungsort. Darunter zugeklappt „Angaben ändern“; Stundensatz und
+Arbeitgeber erscheinen nur, wenn die Art des Verdienstausfalls sie braucht. Befehl session.allowance_profile.save über
+session:allowance_profile_save. Eingebunden aus session/neu/person.html mit ``profil`` (oder leer).
+{% endcomment %}
+<c-rahmen.abschnitt titel="Entschädigung" titel_id="entschaedigung-titel" data-testid="entschaedigung">
+    <c-ui.angaben class="mt-2">
+        <dt>Personengruppe</dt>
+        <dd>{{ personengruppe_text }}{% if not personengruppe_festgelegt %} <span class="text-gray-600 dark:text-gray-400">(aus den Mitgliedschaften)</span>{% endif %}</dd>
+        {% if profil.kreditornummer %}<dt>Kreditornummer</dt><dd class="font-mono">{{ profil.kreditornummer }}</dd>{% endif %}
+        <dt>Verdienstausfall</dt>
+        <dd>{% if profil.verdienstausfall %}{{ profil.get_verdienstausfall_display }}{% if profil.stundensatz_betrag is not None %}, {{ profil.stundensatz_betrag|floatformat:2 }} € je Stunde{% endif %}{% if profil.nachweis_gueltig_bis %}<span class="block text-[0.8125rem] text-gray-600 dark:text-gray-400 tabular-nums">Nachweis gültig bis {{ profil.nachweis_gueltig_bis|date:"d.m.Y" }}</span>{% endif %}{% else %}Keiner{% endif %}</dd>
+        {% if profil.haushaltsfuehrung %}<dt>Haushalt</dt><dd>Führt einen Haushalt</dd>{% endif %}
+        {% if profil.verdienstausfall == "arbeitgeber" %}<dt>Arbeitgeber</dt><dd>{{ profil.arbeitgeber_name|default:"–" }}<span class="block font-mono">{{ profil.arbeitgeber_iban|default:"Keine IBAN" }}</span></dd>{% endif %}
+        {% if profil.entfernung_km or profil.verkehrsmittel %}<dt>Weg</dt><dd>{% if profil.entfernung is not None %}{{ profil.entfernung|floatformat:"-1" }} km einfach{% endif %}{% if profil.entfernung_km and profil.verkehrsmittel %}, {% endif %}{% if profil.verkehrsmittel %}{{ profil.get_verkehrsmittel_display }}{% endif %}</dd>{% endif %}
+    </c-ui.angaben>
+    <details class="mt-2">
+        <summary class="cursor-pointer text-sm font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Angaben ändern</summary>
+        <form method="post" action="{% url 'session:allowance_profile_save' tenant_slug=tenant_slug person_id=person.id %}" class="mt-3 space-y-3" x-data="{ verdienstausfall: '{{ profil.verdienstausfall|default:'' }}' }">
+            {% csrf_token %}
+            {% idempotenzschluessel %}
+            <c-form.select name="personengruppe" id="profil-gruppe" label="Personengruppe" dicht>
+                <option value="">Aus den Mitgliedschaften</option>
+                {% for value, label in personengruppen %}<option value="{{ value }}" {% if profil.personengruppe == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </c-form.select>
+            <c-form.field name="kreditornummer" id="profil-kreditor" label="Kreditornummer (optional)" value="{{ profil.kreditornummer|default:'' }}" maxlength="40" mono dicht />
+            <c-form.select name="verdienstausfall" id="profil-verdienstausfall" label="Verdienstausfall" modell="verdienstausfall" dicht>
+                {% for value, label in verdienstausfall_arten %}<option value="{{ value }}" {% if profil.verdienstausfall == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </c-form.select>
+            <div class="grid grid-cols-2 gap-2" x-show="verdienstausfall !== ''" {% if not profil.verdienstausfall %}x-cloak{% endif %}>
+                <c-form.field name="stundensatz" id="profil-stundensatz" label="Stundensatz (€)" value="{{ profil.stundensatz|default:'' }}" inputmode="decimal" dicht x-show="verdienstausfall === 'nachweis' || verdienstausfall === 'arbeitgeber'" x-cloak />
+                <c-form.field name="nachweis_gueltig_bis" id="profil-nachweis" type="date" label="Nachweis gültig bis" value="{{ profil.nachweis_gueltig_bis|date:'Y-m-d' }}" dicht />
+            </div>
+            <div class="space-y-3" x-show="verdienstausfall === 'arbeitgeber'" x-cloak>
+                <c-form.field name="arbeitgeber_name" id="profil-arbeitgeber" label="Arbeitgeber" value="{{ profil.arbeitgeber_name|default:'' }}" maxlength="200" dicht />
+                <c-form.field name="arbeitgeber_iban" id="profil-arbeitgeber-iban" label="IBAN des Arbeitgebers" value="{{ profil.arbeitgeber_iban|default:'' }}" maxlength="42" mono dicht />
+                <c-form.field name="arbeitgeber_bic" id="profil-arbeitgeber-bic" label="BIC (optional)" value="{{ profil.arbeitgeber_bic|default:'' }}" maxlength="11" mono dicht />
+            </div>
+            <c-form.checkbox name="haushaltsfuehrung" id="profil-haushalt" label="Führt einen Haushalt" checked="{% if profil.haushaltsfuehrung %}1{% endif %}" />
+            <div class="grid grid-cols-2 gap-2">
+                <c-form.field name="entfernung_km" id="profil-entfernung" label="Entfernung (km, einfach)" value="{{ profil.entfernung_km|default:'' }}" inputmode="decimal" dicht />
+                <c-form.select name="verkehrsmittel" id="profil-verkehrsmittel" label="Verkehrsmittel" dicht>
+                    {% for value, label in verkehrsmittel_arten %}<option value="{{ value }}" {% if profil.verkehrsmittel == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                </c-form.select>
+            </div>
+            <div><c-ui.button type="submit" variant="secondary" size="sm">Speichern</c-ui.button></div>
+        </form>
+    </details>
+</c-rahmen.abschnitt>

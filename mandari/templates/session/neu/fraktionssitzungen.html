@@ -1,0 +1,131 @@
+{% extends "session/base_session.html" %}
+{% load befehle %}
+{% comment %}
+Fraktionssitzungen (Issue #152), Unterseite der Sitzungsgelder: Sachkundige Bürger:innen und, je nach Satzung,
+Ratsmitglieder erhalten Sitzungsgeld auch für Fraktionssitzungen. Kopfband mit einem Satz zum Zeitraum, darunter der
+Zeitraum als Filter, die Meldungen als Liste (Datum und Zeit, Fraktion, Art, Teilnehmende, Stand; Anerkennen, Ablehnen
+mit Begründung, Löschen nur ohne Posten) und zugeklappt „Fraktionssitzung melden“ mit den Mitgliedern der gewählten
+Fraktion als Häkchen. Erst anerkannte Sitzungen gehen in den Abrechnungslauf. Rechte und Kontext wie
+views/entschaedigung.FraktionssitzungenView.
+{% endcomment %}
+
+{% block page_title %}Fraktionssitzungen{% endblock %}
+{% block gestaltung %}neu{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="Fraktionssitzungen" dicht>
+    <c-slot name="oben"><c-insight.zurueck href="{% url 'session:allowances' tenant_slug=tenant_slug %}?from={{ period_start|date:'Y-m-d' }}&to={{ period_end|date:'Y-m-d' }}">Sitzungsgelder</c-insight.zurueck></c-slot>
+    <p class="max-w-3xl text-sm text-gray-700 dark:text-gray-300" data-testid="fraktionssitzungen-satz">
+        {{ period_start|date:"d.m.Y" }} bis {{ period_end|date:"d.m.Y" }}: {{ sitzungen|length }} Meldung{{ sitzungen|length|pluralize:"en" }}{% if sitzungen %}, davon {{ gemeldet_anzahl }} offen, {{ anerkannt_anzahl }} anerkannt und {{ abgelehnt_anzahl }} abgelehnt{% endif %}. Erst anerkannte Sitzungen gehen in den Abrechnungslauf.
+    </p>
+</c-rahmen.kopfband>
+{% endblock %}
+
+{% block page_content %}
+<c-form.reihe method="get" aria-label="Zeitraum wählen" data-testid="fraktionssitzungen-filter">
+    <c-form.field name="from" id="zeitraum-von" type="date" label="Von" value="{{ period_start|date:'Y-m-d' }}" dicht class="w-40" />
+    <c-form.field name="to" id="zeitraum-bis" type="date" label="Bis" value="{{ period_end|date:'Y-m-d' }}" dicht class="w-40" />
+    <c-ui.button type="submit" variant="secondary" size="sm">Anzeigen</c-ui.button>
+</c-form.reihe>
+
+<div class="mt-8 space-y-10">
+    <c-rahmen.abschnitt titel="Meldungen" titel_id="meldungen-titel" data-testid="fraktionssitzungen">
+        {% if sitzungen %}
+        <c-rahmen.liste class="mt-2">
+            {% for sitzung in sitzungen %}
+            <li class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 py-2.5" data-testid="fraktionssitzung">
+                <div class="min-w-0 wrap-break-word">
+                    <p class="font-medium text-gray-900 dark:text-white"><span class="tabular-nums">{{ sitzung.datum|date:"d.m.Y" }}, {{ sitzung.beginn|time:"H:i" }}–{{ sitzung.ende|time:"H:i" }} Uhr</span> <span class="font-normal text-gray-600 dark:text-gray-400">· {{ sitzung.fraktion.short_name|default:sitzung.fraktion.name }}</span></p>
+                    <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ sitzung.get_art_display }}{% if sitzung.bezeichnung %}: {{ sitzung.bezeichnung }}{% endif %} · {{ sitzung.teilnehmende|length }} Teilnehmende: {% for person in sitzung.teilnehmende %}{{ person.display_name }}{% if not forloop.last %}, {% endif %}{% empty %}keine{% endfor %}</p>
+                    <p class="mt-0.5 flex flex-wrap gap-x-3 text-[0.8125rem] text-gray-700 dark:text-gray-300">
+                        <span>{% include "session/neu/_status.html" with wert=sitzung.status text=sitzung.get_status_display %}</span>
+                        {% if sitzung.quelle != "erfassung" %}<span>aus {{ sitzung.get_quelle_display }}</span>{% endif %}
+                        {% if sitzung.entschieden_am %}<span class="tabular-nums">{{ sitzung.entschieden_am|date:"d.m.Y" }}{% if sitzung.entschieden_von %} von {{ sitzung.entschieden_von.user.email }}{% endif %}</span>{% endif %}
+                        {% if sitzung.status == "abgelehnt" and sitzung.anmerkung %}<span>Begründung: {{ sitzung.anmerkung }}</span>{% endif %}
+                    </p>
+                    {% if sitzung.status != "abgelehnt" %}
+                    <details class="mt-1">
+                        <summary class="cursor-pointer text-[0.8125rem] font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Ablehnen</summary>
+                        <c-form.reihe method="post" action="{% url 'session:allowance_faction_meeting_reject' tenant_slug=tenant_slug faction_meeting_id=sitzung.id %}" class="mt-2">
+                            {% csrf_token %}
+                            {% idempotenzschluessel %}
+                            <input type="hidden" name="from" value="{{ period_start|date:'Y-m-d' }}">
+                            <input type="hidden" name="to" value="{{ period_end|date:'Y-m-d' }}">
+                            <c-form.field name="anmerkung" id="ablehnen-{{ sitzung.id }}" label="Begründung" placeholder="etwa keine Sitzung im Sinne der Satzung" maxlength="500" required dicht class="min-w-0 flex-1 basis-64" />
+                            <c-ui.button type="submit" variant="secondary" size="sm">Ablehnen</c-ui.button>
+                        </c-form.reihe>
+                        {% if sitzung.status == "anerkannt" %}<p class="mt-1 text-[0.8125rem] text-gray-600 dark:text-gray-400">Offene Posten dieser Sitzung werden storniert.</p>{% endif %}
+                    </details>
+                    {% endif %}
+                </div>
+                <div class="flex items-start gap-1 text-gray-600 dark:text-gray-400">
+                    {% if sitzung.status == "gemeldet" %}
+                    <form method="post" action="{% url 'session:allowance_faction_meeting_recognize' tenant_slug=tenant_slug faction_meeting_id=sitzung.id %}">
+                        {% csrf_token %}
+                        {% idempotenzschluessel %}
+                        <input type="hidden" name="from" value="{{ period_start|date:'Y-m-d' }}">
+                        <input type="hidden" name="to" value="{{ period_end|date:'Y-m-d' }}">
+                        <c-ui.button type="submit" variant="secondary" size="sm" icon="check">Anerkennen</c-ui.button>
+                    </form>
+                    {% endif %}
+                    {% if not sitzung.posten_anzahl %}
+                    <form method="post" action="{% url 'session:allowance_faction_meeting_delete' tenant_slug=tenant_slug faction_meeting_id=sitzung.id %}" data-confirm="Meldung löschen?">
+                        {% csrf_token %}
+                        {% idempotenzschluessel %}
+                        <input type="hidden" name="from" value="{{ period_start|date:'Y-m-d' }}">
+                        <input type="hidden" name="to" value="{{ period_end|date:'Y-m-d' }}">
+                        <c-ui.symbolknopf icon="trash-2" type="submit" titel="Meldung löschen" label="Meldung vom {{ sitzung.datum|date:'d.m.Y' }} löschen" ton="gefahr" />
+                    </form>
+                    {% endif %}
+                </div>
+            </li>
+            {% endfor %}
+        </c-rahmen.liste>
+        {% else %}
+        <c-rahmen.satz>Keine Fraktionssitzungen im Zeitraum gemeldet.</c-rahmen.satz>
+        {% endif %}
+    </c-rahmen.abschnitt>
+
+    <c-rahmen.abschnitt titel="Fraktionssitzung melden" titel_id="melden-titel" data-testid="fraktionssitzung-melden">
+        {% if fraktionen %}
+        <form method="post" action="{% url 'session:allowance_faction_meeting_report' tenant_slug=tenant_slug %}" class="mt-2 max-w-3xl space-y-3" x-data="{ fraktion: '{{ fraktionen.0.id }}' }">
+            {% csrf_token %}
+            {% idempotenzschluessel %}
+            <input type="hidden" name="from" value="{{ period_start|date:'Y-m-d' }}">
+            <input type="hidden" name="to" value="{{ period_end|date:'Y-m-d' }}">
+            <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_10rem_7rem_7rem]">
+                <c-form.select name="faction" id="melden-fraktion" label="Fraktion oder Gruppe" modell="fraktion" required dicht>
+                    {% for fraktion in fraktionen %}<option value="{{ fraktion.id }}">{{ fraktion.name }}</option>{% endfor %}
+                </c-form.select>
+                <c-form.field name="datum" id="melden-datum" type="date" label="Datum" value="{{ period_end|date:'Y-m-d' }}" required dicht />
+                <c-form.field name="beginn" id="melden-beginn" type="time" label="Beginn" required dicht />
+                <c-form.field name="ende" id="melden-ende" type="time" label="Ende" required dicht />
+            </div>
+            <div class="grid gap-2 sm:grid-cols-[12rem_minmax(0,1fr)]">
+                <c-form.select name="art" id="melden-art" label="Art" dicht>
+                    {% for value, label in arten %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                </c-form.select>
+                <c-form.field name="bezeichnung" id="melden-bezeichnung" label="Bezeichnung (optional)" placeholder="etwa Arbeitskreis Umwelt" maxlength="200" dicht />
+            </div>
+            {% for fraktion in fraktionen %}
+            <fieldset x-show="fraktion === '{{ fraktion.id }}'" :disabled="fraktion !== '{{ fraktion.id }}'" {% if not forloop.first %}x-cloak{% endif %} data-testid="teilnehmende-{{ fraktion.id }}">
+                <legend class="mb-1 text-sm font-medium text-gray-800 dark:text-gray-200">Teilnehmende aus {{ fraktion.short_name|default:fraktion.name }}</legend>
+                {% if fraktion.mitglieder %}
+                <div class="grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
+                    {% for person in fraktion.mitglieder %}
+                    <c-form.checkbox name="teilnehmende" id="teilnahme-{{ fraktion.id }}-{{ person.id }}" value="{{ person.id }}" label="{{ person.display_name }}" dicht />
+                    {% endfor %}
+                </div>
+                {% else %}
+                <c-rahmen.satz eng>Keine Mitglieder im Zeitraum. Mitgliedschaften pflegen Sie beim Gremium.</c-rahmen.satz>
+                {% endif %}
+            </fieldset>
+            {% endfor %}
+            <div><c-ui.button type="submit" variant="secondary" size="sm">Melden</c-ui.button></div>
+        </form>
+        {% else %}
+        <c-rahmen.satz>Es gibt noch keine Fraktion oder Gruppe. Legen Sie sie unter Gremien mit der Art „Fraktion“ oder „Gruppe“ an.</c-rahmen.satz>
+        {% endif %}
+    </c-rahmen.abschnitt>
+</div>
+{% endblock %}

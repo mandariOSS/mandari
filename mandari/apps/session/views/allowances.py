@@ -29,14 +29,22 @@ from apps.common.params import date_param, uuid_param
 
 from ..befehle import abrechnung, ausfuehren, sitzungsgeld
 from ..models import (
+    NACHWEISARTEN,
+    PERSONENGRUPPEN,
+    POSTENARTEN,
+    STEUERARTEN,
     SessionAllowance,
     SessionAllowanceRate,
+    SessionEntschaedigungsregel,
+    SessionFraktionssitzung,
+    SessionMeeting,
     SessionOrganization,
     SessionPerson,
 )
 from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
-from ..services import allowance_service
+from ..services import allowance_service, entschaedigung_service
+from . import entschaedigung as entschaedigung_views
 
 logger = logging.getLogger(__name__)
 
@@ -180,7 +188,49 @@ class AllowanceListView(SessionViewMixin, TemplateView):
         context["rate_roles"] = SessionAllowanceRate._meta.get_field("role").choices
         context["allowance_statuses"] = SessionAllowance._meta.get_field("status").choices
         context["debtor"] = allowance_service.debtor_settings(self.session_tenant)
+        context.update(self._entschaedigung(allowances, period_start, period_end))
         return context
+
+    def _entschaedigung(self, allowances, period_start, period_end) -> dict:
+        """Regeln, Prüfhinweise und Auswahl für „Posten hinzufügen“ (Entschädigung 2.0, Issue #152)."""
+        hinweise = entschaedigung_service.pruefhinweise(allowances)
+        for allowance in allowances:
+            allowance.hinweise = hinweise.get(allowance.pk, [])
+        tenant = self.session_tenant
+        sitzungen = (
+            SessionMeeting.objects.filter(
+                tenant=tenant, cancelled=False, start__date__gte=period_start, start__date__lte=period_end
+            )
+            .select_related("organization")
+            .annotate(label=allowance_service.meeting_label_expression(self.session_permissions, prefix=""))
+            .order_by("start")
+        )
+        fraktionssitzungen = (
+            SessionFraktionssitzung.objects.filter(
+                tenant=tenant,
+                status=SessionFraktionssitzung.STATUS_ANERKANNT,
+                datum__gte=period_start,
+                datum__lte=period_end,
+            )
+            .select_related("fraktion")
+            .order_by("datum", "beginn")
+        )
+        return {
+            "regeln": entschaedigung_views.regeln_fuer_liste(tenant),
+            "postenarten": POSTENARTEN,
+            "personengruppen": PERSONENGRUPPEN,
+            "anlaesse": SessionEntschaedigungsregel.ANLASS_CHOICES[1:],
+            "gremiumsarten": SessionOrganization._meta.get_field("organization_type").choices,
+            "nachweisarten": NACHWEISARTEN,
+            "steuerarten": STEUERARTEN,
+            "personen": sortiert(
+                SessionPerson.objects.filter(tenant=tenant, is_active=True), "family_name", "given_name"
+            ),
+            "anlass_sitzungen": sitzungen,
+            "anlass_fraktionssitzungen": fraktionssitzungen,
+            "pruefhinweise_anzahl": sum(1 for a in allowances if a.hinweise),
+            "heute": timezone.localdate(),
+        }
 
 
 class AllowanceRateSaveView(SessionViewMixin, View):

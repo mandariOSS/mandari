@@ -161,6 +161,11 @@ def _datum(inhalt: Any, feld: str) -> date | None:
     return date.fromisoformat(str(roh)) if roh else None
 
 
+def _auswahl(modell: Any, feld: str) -> list[tuple[str, str]]:
+    """Auswahlwerte eines Modellfelds (mit leerem Wert, wenn das Feld ihn kennt)."""
+    return list(modell._meta.get_field(feld).choices)
+
+
 def _wahl(inhalt: Any, feld: str, choices: Any, vorgabe: str = "") -> str:
     wert = str(inhalt.get(feld, vorgabe) or vorgabe)
     if wert not in _werte(choices):
@@ -215,9 +220,7 @@ def _regel_werte(kontext: Kontext) -> dict[str, Any]:
         "art": _wahl(inhalt, "art", POSTENARTEN),
         "personengruppe": _wahl(inhalt, "personengruppe", [("", ""), *PERSONENGRUPPEN]),
         "anlass": _wahl(inhalt, "anlass", SessionEntschaedigungsregel.ANLASS_CHOICES),
-        "gremiumsart": _wahl(
-            inhalt, "gremiumsart", [("", ""), *SessionOrganization._meta.get_field("organization_type").choices]
-        ),
+        "gremiumsart": _wahl(inhalt, "gremiumsart", _auswahl(SessionEntschaedigungsregel, "gremiumsart")),
         "organization": gremium,
         "betrag": _betrag(inhalt, "betrag", "Bitte einen gültigen Betrag angeben.", pflicht=True),
         "hoechstbetrag": _betrag(inhalt, "hoechstbetrag", "Bitte einen gültigen Höchstbetrag angeben."),
