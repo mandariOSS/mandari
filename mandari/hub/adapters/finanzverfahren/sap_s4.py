@@ -59,7 +59,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from itertools import chain
 from typing import TYPE_CHECKING, Any, Final
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 from xml.etree.ElementTree import Element, SubElement, tostring
 
 import httpx
@@ -456,21 +456,35 @@ def _text(wert: str) -> str:
     return "'" + wert.replace("'", "''") + "'"
 
 
-def _odata(
-    http: httpx.Client, adresse: str, filter_: str, felder: str, *, top: int, skip: int = 0, ordnung: str = ""
-) -> tuple[list[dict[str, Any]], bool]:
-    """Treffer einer Seite und ob SAP eine Fortsetzung anbietet (``__next``, Seitengröße des Servers)."""
+def _abfrage(adresse: str, filter_: str, felder: str, *, top: int, skip: int = 0, ordnung: str = "") -> str:
     abfrage = f"$filter={quote(filter_)}&$select={felder}&$top={top}&$format=json"
     if ordnung:
         abfrage += f"&$orderby={quote(ordnung)}"
     if skip:
         abfrage += f"&$skip={skip}"
-    _, inhalt = verbindung.aufrufen(http, "GET", f"{adresse}?{abfrage}")
+    return f"{adresse}?{abfrage}"
+
+
+def _odata(http: httpx.Client, anfrage: str) -> tuple[list[dict[str, Any]], str]:
+    """Treffer einer Seite und die Fortsetzung, die SAP anbietet (``__next``, sonst leer)."""
+    _, inhalt = verbindung.aufrufen(http, "GET", anfrage)
     try:
         seite = json.loads(inhalt)["d"]
-        return list(seite["results"]), bool(seite.get("__next"))
+        return list(seite["results"]), str(seite.get("__next") or "")
     except (ValueError, KeyError, TypeError, AttributeError):
         raise ZustellError("antwort_unlesbar") from None
+
+
+def _fortsetzung(anfrage: str, weiter: str) -> str:
+    """
+    Fortsetzungslink von SAP, aufgelöst gegen die Anfrage. Nur zu demselben Dienst (Schema, Rechner, Anschluss,
+    Pfad), damit keine Adresse aus der Antwort angefragt wird; sonst ``ZustellError`` zum Wiederholen.
+    """
+    ziel = urljoin(anfrage, weiter)
+    vorher, nachher = urlsplit(anfrage), urlsplit(ziel)
+    if (nachher.scheme, nachher.netloc, nachher.path) != (vorher.scheme, vorher.netloc, vorher.path):
+        raise ZustellError("antwort_unlesbar")
+    return ziel
 
 
 def _kreditorposten(
@@ -480,6 +494,11 @@ def _kreditorposten(
     Alle Kreditorposten im Buchungskreis mit einer der Referenzen, Seite für Seite (ohne Referenzen: irgendeiner, für
     die Prüfung der Verbindung). Wer daraus schließt, dass es keinen Beleg gibt, braucht alle Treffer, auch wenn fremde
     Belege dieselbe Referenz tragen; bei mehr als ``POSTEN_SEITEN`` Seiten ``ZustellError`` zum Wiederholen.
+
+    Bietet SAP eine Fortsetzung an (``__next``, Seitengröße des Servers), folgt die Suche ihr: Der Server setzt nach
+    dem zuletzt gelieferten Posten fort, auch wenn sich der Bestand dazwischen ändert. Nur eine volle Seite ohne
+    Fortsetzung setzt die Suche selbst mit ``$skip`` fort; Kreditorposten werden in der Finanzbuchhaltung nicht
+    gelöscht (nur durch einen neuen Beleg storniert), neue sortieren sich hinten ein.
     """
     bedingungen = [f"CompanyCode eq {_text(buchungskreis)}", "FinancialAccountType eq 'K'"]
     liste = [f"DocumentReferenceID eq {_text(referenz)}" for referenz in referenzen]
@@ -490,25 +509,21 @@ def _kreditorposten(
         "CompanyCode,FiscalYear,AccountingDocument,DocumentReferenceID,Supplier,AmountInTransactionCurrency,"
         "ClearingAccountingDocument,ClearingDate"
     )
+    filter_ = " and ".join(bedingungen)
     if not liste:
-        return _odata(http, adresse, " and ".join(bedingungen), felder, top=1)[0]
+        return _odata(http, _abfrage(adresse, filter_, felder, top=1))[0]
+    ordnung = "FiscalYear,AccountingDocument"
+    anfrage = _abfrage(adresse, filter_, felder, top=POSTEN_SEITE, ordnung=ordnung)
     zeilen: list[dict[str, Any]] = []
     for _ in range(POSTEN_SEITEN):
-        treffer, weiter = _odata(
-            http,
-            adresse,
-            " and ".join(bedingungen),
-            felder,
-            top=POSTEN_SEITE,
-            skip=len(zeilen),
-            ordnung="FiscalYear,AccountingDocument",
-        )
-        if not treffer and weiter:
-            raise ZustellError("antwort_unlesbar")  # leere Seite mit Fortsetzung: Ende der Treffer unklar
+        treffer, weiter = _odata(http, anfrage)
         zeilen.extend(treffer)
-        # Eine kurze Seite ist nur dann die letzte, wenn SAP keine Fortsetzung anbietet (Seitengröße des Servers)
-        if not treffer or (len(treffer) < POSTEN_SEITE and not weiter):
+        if weiter:
+            anfrage = _fortsetzung(anfrage, weiter)
+        elif len(treffer) < POSTEN_SEITE:
             return zeilen
+        else:
+            anfrage = _abfrage(adresse, filter_, felder, top=POSTEN_SEITE, skip=len(zeilen), ordnung=ordnung)
     raise ZustellError("zu_viele_treffer")
 
 

@@ -98,11 +98,19 @@ class Sap:
         #: fester HTTP-Status für jede Anfrage (Ausfall, Anmeldung abgelehnt)
         self.status: int | None = None
         self.anmeldungen: list[str] = []
-        #: Seitengröße des Servers: kürzere Seiten mit Fortsetzung (``__next``), wie SAP sie liefern kann
+        #: Seitengröße des Servers: kürzere Seiten mit Fortsetzung (``__next`` mit ``$skiptoken``), wie bei SAP
         self.seitengroesse: int | None = None
+        #: wird nach jeder gelieferten Seite der Belegposten aufgerufen (Bestand ändert sich während der Suche)
+        self.nach_seite: Any = None
+        self.fortsetzungen = 0
+        #: feste Fortsetzung für die Suche nach Belegen (leere Seite), etwa zu einem fremden Rechner
+        self.fortsetzung: str | None = None
+        #: alle angefragten Adressen
+        self.adressen: list[str] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.anmeldungen.append(request.headers.get("authorization", ""))
+        self.adressen.append(str(request.url))
         if self.status is not None:
             return httpx.Response(self.status)
         pfad = request.url.path
@@ -110,14 +118,27 @@ class Sap:
             filter_ = request.url.params.get("$filter", "")
             if "DocumentReferenceID" not in filter_:
                 return httpx.Response(200, json={"d": {"results": self.belege[:1]}})
+            if self.fortsetzung is not None:
+                return httpx.Response(200, json={"d": {"results": [], "__next": self.fortsetzung}})
             zeilen = [b for b in self.belege if f"'{b['DocumentReferenceID']}'" in filter_]
-            anfang = int(request.url.params.get("$skip", "0"))
+            if request.url.params.get("$orderby"):
+                zeilen.sort(key=lambda b: (b["FiscalYear"], b["AccountingDocument"]))
+            marke = request.url.params.get("$skiptoken")
+            if marke is not None:  # Fortsetzung des Servers: nach dem zuletzt gelieferten Beleg
+                self.fortsetzungen += 1
+                zeilen = [b for b in zeilen if b["AccountingDocument"] > marke]
+                anfang = 0
+            else:
+                anfang = int(request.url.params.get("$skip", "0"))
             ende = anfang + int(request.url.params.get("$top", str(len(zeilen))))
             if self.seitengroesse is not None:
                 ende = min(ende, anfang + self.seitengroesse)
             seite: dict[str, Any] = {"results": zeilen[anfang:ende]}
             if self.seitengroesse is not None and ende < len(zeilen):
-                seite["__next"] = f"{request.url}&$skiptoken={ende}"
+                letzter = zeilen[ende - 1]["AccountingDocument"]
+                seite["__next"] = str(request.url.copy_set_param("$skiptoken", letzter))
+            if self.nach_seite is not None:
+                self.nach_seite()
             return httpx.Response(200, json={"d": seite})
         if "A_SupplierCompany" in pfad:
             treffer = re.search(r"Supplier='([^']*)'", unquote(pfad))
@@ -1078,7 +1099,7 @@ def test_dublettenpruefung_liest_alle_seiten(
     uebergeben(stadt)
     referenz = SessionZahlungsauftrag.objects.get().referenz
     for nummer in range(5):
-        sap.beleg(referenz, "9999", "-30.00", f"519999999{nummer}")
+        sap.beleg(referenz, "9999", "-30.00", f"500000000{nummer}")  # sortieren vor dem eigenen Beleg
     sap.unklar = b"<soap-env:Envelope"
     with pytest.raises(ZustellError):
         zustellen(*auftraege())
@@ -1095,6 +1116,57 @@ def test_dublettenpruefung_liest_alle_seiten(
         zustellen(*auftraege())
     assert zu_viele.value.code == "zu_viele_treffer" and not zu_viele.value.dauerhaft
     assert len(sap.buchungen) == 1
+
+
+def test_dublettenpruefung_folgt_der_fortsetzung_des_servers(stadt: Stadt, sap: Sap) -> None:
+    """
+    Ändert sich der Bestand zwischen zwei Seiten (hier fallen die schon gelesenen fremden Belege heraus), überspränge
+    ``$skip`` den eigenen Beleg; die Fortsetzung des Servers setzt nach dem zuletzt gelieferten fort und findet ihn.
+    """
+    anbinden(stadt.tenant)
+    genehmigt(stadt, "Rabe", kreditor="4711")
+    uebergeben(stadt)
+    referenz = SessionZahlungsauftrag.objects.get().referenz
+    sap.beleg(referenz, "9999", "-30.00", "5000000001")
+    sap.beleg(referenz, "9999", "-30.00", "5000000002")
+    sap.unklar = b"<soap-env:Envelope"
+    with pytest.raises(ZustellError):
+        zustellen(*auftraege())
+    sap.unklar = None
+    sap.seitengroesse = 2
+
+    def fremde_fallen_heraus() -> None:
+        sap.belege[:] = [b for b in sap.belege if not b["AccountingDocument"].startswith("50")]
+        sap.nach_seite = None
+
+    sap.nach_seite = fremde_fallen_heraus
+    zustellen(*auftraege())
+
+    assert sap.fortsetzungen == 1
+    assert len(sap.buchungen) == 1
+    assert SessionZahlungsauftrag.objects.get().belegnummer == "1010/2026/5100000001"
+
+
+@pytest.mark.parametrize(
+    "fortsetzung",
+    [
+        "https://andere.example.org/sap/opu/odata/sap/API_OPLACCTGDOCITEMCUBE_SRV/A_OperationalAcctgDocItemCube?$skiptoken=1",
+        "/anderer/pfad?$skiptoken=1",
+    ],
+    ids=["anderer-rechner", "anderer-pfad"],
+)
+def test_fortsetzung_nur_zum_selben_dienst(stadt: Stadt, sap: Sap, fortsetzung: str) -> None:
+    """Eine Fortsetzung zu einem anderen Rechner oder Pfad fragt der Adapter nicht an; er bucht auch nicht."""
+    anbinden(stadt.tenant)
+    genehmigt(stadt, "Rabe", kreditor="4711")
+    uebergeben(stadt)
+    sap.fortsetzung = fortsetzung
+    with pytest.raises(ZustellError) as fehler:
+        zustellen(*auftraege())
+    assert (fehler.value.code, fehler.value.dauerhaft) == ("antwort_unlesbar", False)
+    assert not sap.buchungen
+    assert all(adresse.startswith(ADRESSE + "/sap/") for adresse in sap.adressen)
+    assert not any("anderer" in adresse or "andere." in adresse for adresse in sap.adressen)
 
 
 def test_posten_in_fremdwaehrung_bleiben_offen(stadt: Stadt, sap: Sap) -> None:
