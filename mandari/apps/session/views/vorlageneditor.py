@@ -162,7 +162,7 @@ class PaperWordImportView(_VorlageMixin, View):
             return JsonResponse({"ok": False, "meldung": " ".join(fehler.messages)}, status=400)
         except ValueError as fehler:
             logger.info("Word-Import in eine Vorlage nicht lesbar: %s", type(fehler.__cause__).__name__)
-            return JsonResponse({"ok": False, "meldung": str(fehler)}, status=400)
+            return JsonResponse({"ok": False, "meldung": vorlage_ausgabe.WORD_UNLESBAR}, status=400)
         return JsonResponse({"ok": True, **ergebnis})
 
 

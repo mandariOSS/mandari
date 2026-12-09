@@ -29,7 +29,13 @@ oder der Satz scheitert. Kontext aus apps/session/services/vorlage_ausgabe.einfa
     <h2>{{ titel }}</h2>
     <div class="dokument">{{ inhalt }}</div>
     {% empty %}
-    {% if paper.resolution_text %}<h2>Beschlussvorschlag</h2><p>{{ paper.resolution_text|linebreaksbr }}</p>{% endif %}
-    {% if paper.main_text %}<h2>Sachverhalt</h2><p>{{ paper.main_text|linebreaksbr }}</p>{% endif %}
+    {% if paper.resolution_text %}
+    <h2>Beschlussvorschlag</h2>
+    <p>{{ paper.resolution_text|linebreaksbr }}</p>
+    {% endif %}
+    {% if paper.main_text %}
+    <h2>Sachverhalt</h2>
+    <p>{{ paper.main_text|linebreaksbr }}</p>
+    {% endif %}
     {% endfor %}
 {% endblock %}

@@ -18,7 +18,7 @@ import logging
 import re
 from collections.abc import Collection
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from django.template.loader import render_to_string
 from django.utils.html import escape
@@ -42,6 +42,9 @@ STIL = "vorlage-dokument.css"
 #: Word-Import: nur .docx, höchstens so groß wie der Import in Work
 IMPORT_ENDUNGEN = frozenset({".docx"})
 IMPORT_MAX_BYTES = 25 * MB
+
+#: Meldung, wenn eine Word-Datei sich nicht lesen lässt (fest, ohne Text der Ausnahme)
+WORD_UNLESBAR: Final = "Die Word-Datei ließ sich nicht lesen."
 
 FORMATE: dict[str, tuple[str, str]] = {
     "docx": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"),
@@ -301,7 +304,7 @@ def word_import(upload: Any, gliederung: tuple[Abschnitt, ...]) -> dict[str, Any
     try:
         roh = dokumentimport.docx_to_html(upload.read())
     except Exception as fehler:  # python-docx wirft je nach Fehler unterschiedliche Ausnahmen
-        raise ValueError("Die Word-Datei ließ sich nicht lesen.") from fehler
+        raise ValueError(WORD_UNLESBAR) from fehler
     html = sanitize_editor_html(roh)
     titel = {a.title.casefold(): a.key for a in gliederung}
     abschnitte: dict[str, str] = {}
