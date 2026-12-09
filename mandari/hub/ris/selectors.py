@@ -557,6 +557,20 @@ def papers_of_agenda_item(agenda_item: OParlAgendaItem) -> QuerySet[OParlPaper]:
     return OParlPaper.objects.filter(id__in=consultations.values("paper_id")).distinct()
 
 
+def consultations_of_papers_in_source(paper_ids: Iterable[object]) -> QuerySet[OParlConsultation]:
+    """
+    Beratungen dieser Vorlagen (ohne zurückgenommene Beratungen und Vorlagen), wie ``OParlAgendaItem.get_consultations``
+    sie zählt: nur aus der Quelle ihres Tagesordnungspunkts. Etwa für Anlagen, die über die Vorlage in jedem Gremium
+    stehen, das sie berät (#1875).
+    """
+    return (
+        OParlConsultation.objects.filter(paper_id__in=[pk for pk in map(_uuid, paper_ids) if pk is not None])
+        .filter(consultation_agenda_item_in_source())
+        .exclude(withdrawn_q())
+        .exclude(withdrawn_q("paper"))
+    )
+
+
 def paper_ids_of_agenda_items(agenda_item_ids: Iterable[object], *, public_only: bool = True) -> set[uuid.UUID]:
     """
     Kennungen der Vorlagen, die unter diesen Tagesordnungspunkten beraten werden (ohne zurückgenommene Beratungen
