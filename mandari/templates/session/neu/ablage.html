@@ -1,0 +1,57 @@
+{% extends "session/base_session.html" %}
+{% load befehle %}
+{% comment %}
+Ablage im neuen Rahmen (Issue #154), Bereich Verwaltung: Kopfband mit einem Satz zum Phasenmodell (wer führt), darunter
+die Akten als Liste mit Linien (Titel als Link zur Akte, Art und Aktenzeichen als Text) mit Filter nach Art und
+Seitenwahl; rechts „Ordner anlegen“ als ruhiges Formular, nur mit einem Bearbeitungsrecht. Kontext AblageView.
+{% endcomment %}
+
+{% block page_title %}Ablage{% endblock %}
+{% block gestaltung %}neu{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="Ablage" text="Akten zu Vorlagen, Sitzungen und Gremien entstehen von selbst; freie Ordner nehmen Satzungen, Geschäftsordnung und Schriftverkehr auf." dicht>
+    <p class="text-sm text-gray-700 dark:text-gray-300" data-testid="ablage-fuehrung">{% if einstellung %}Abgeschlossenes Schriftgut geht an das DMS; mandari behält eine schreibgeschützte Kopie. Weg ins DMS: {{ einstellung.get_ziel_display }}.{% else %}Kein DMS angebunden: mandari führt die Akten.{% endif %}</p>
+</c-rahmen.kopfband>
+{% endblock %}
+
+{% block page_content %}
+<div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <div class="min-w-0">
+        <c-form.reihe method="get" role="search" aria-label="Akten filtern" data-testid="ablage-filter">
+            <c-form.select name="art" id="ablage-art" label="Art" dicht zeile>
+                <option value="">Alle Akten</option>
+                {% for wert, text in arten %}<option value="{{ wert }}"{% if art == wert %} selected{% endif %}>{{ text }}</option>{% endfor %}
+            </c-form.select>
+            <c-ui.button type="submit" variant="secondary" size="sm">Filtern</c-ui.button>
+        </c-form.reihe>
+
+        {% if akten %}
+        <c-rahmen.liste class="mt-4" data-testid="aktenliste">
+            {% for zeile in akten %}
+            <li class="relative py-2.5 pl-1 hover:bg-band-grau/60">
+                <a href="{% url 'session:ablage_akte' tenant_slug=tenant_slug akte_id=zeile.akte.id %}" class="font-medium text-gray-900 dark:text-white hover:underline underline-offset-4 wrap-break-word after:absolute after:inset-0">{{ zeile.titel|default:"Ohne Titel" }}</a>
+                <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ zeile.art_text }}{% if zeile.aktenzeichen %} · <span class="tabular-nums">{{ zeile.aktenzeichen }}</span>{% endif %}{% if zeile.akte.dms_kennung %} · im DMS{% endif %}</p>
+            </li>
+            {% endfor %}
+        </c-rahmen.liste>
+        {% include "session/neu/_seiten.html" %}
+        {% else %}
+        <c-rahmen.satz data-testid="ablage-leer">{% if art %}Keine Akten dieser Art.{% else %}Noch keine Akten.{% endif %}</c-rahmen.satz>
+        {% endif %}
+    </div>
+
+    {% if darf_ordner_anlegen %}
+    <aside class="min-w-0" aria-label="Ordner anlegen">
+        <c-rahmen.abschnitt titel="Ordner anlegen" titel_id="ordner-titel">
+            <form method="post" action="{% url 'session:ablage' tenant_slug=tenant_slug %}" class="mt-3 space-y-3" data-testid="ordner-anlegen">
+                {% csrf_token %}
+                {% idempotenzschluessel %}
+                <c-form.field name="titel" id="ordner-name" label="Titel" placeholder="z. B. Satzungen" maxlength="200" required dicht />
+                <c-ui.button type="submit" variant="secondary" size="sm" icon="folder-plus">Ordner anlegen</c-ui.button>
+            </form>
+        </c-rahmen.abschnitt>
+    </aside>
+    {% endif %}
+</div>
+{% endblock %}

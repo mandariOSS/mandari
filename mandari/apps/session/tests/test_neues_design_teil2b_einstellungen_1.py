@@ -458,13 +458,20 @@ def _navigation(html: str) -> _Navigation:
     return leser
 
 
-ALLE_REITER = ["Allgemein", "Benutzer und Rechte", "Sitzungen", "Vorlagen", "Datenschutz und Zugänge"]
+ALLE_REITER = [
+    "Allgemein",
+    "Benutzer und Rechte",
+    "Sitzungen",
+    "Vorlagen",
+    "Datenschutz und Zugänge",
+    "Ablage und DMS",
+]
 ALLE_UNTERPUNKTE = ["Benutzer", "Rollen und Rechte", "Vertretungen", "Vier-Augen-Prinzip"]
 
 
 def test_reiter_und_unterpunkte_nach_recht_mit_aria_current() -> None:
     """
-    Verwaltung: fünf Reiter, unter „Benutzer und Rechte“ vier Unterpunkte. Nur „Benutzer verwalten“: „Allgemein“ und
+    Verwaltung: sechs Reiter, unter „Benutzer und Rechte“ vier Unterpunkte. Nur „Benutzer verwalten“: „Allgemein“ und
     „Benutzer und Rechte“ ohne Vier-Augen-Prinzip. Nur „Einstellungen verwalten“: unter „Benutzer und Rechte“ nur das
     Vier-Augen-Prinzip, also keine Unterpunkte. Die geöffnete Seite trägt aria-current="page", ihr Reiter "page" nur
     auf seiner ersten Seite, sonst "true"; Unterseiten (Einladen, Veröffentlichung beenden) tragen "true".

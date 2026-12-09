@@ -659,3 +659,6 @@ for _model in (SessionAgendaItem, SessionAttendance, SessionAttendanceDisruption
     post_delete.connect(
         cockpit_post_delete, sender=_model, dispatch_uid=f"session_cockpit_{_model.__name__}_post_delete"
     )
+
+# Ablage (Issue #154): Akten mit Vorlage, Sitzung und Gremium anlegen, Änderungen für den Feed vermerken
+from apps.session.ablage import signale as ablage_signale  # noqa: E402, F401 – der Import verbindet die Signale

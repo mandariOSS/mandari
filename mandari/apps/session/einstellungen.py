@@ -3,7 +3,7 @@
 Reiter der Einstellungen des Sitzungsdienstes im neuen Erscheinungsbild (Issue #944, Teil 2b).
 
 Bisher führte die Übersicht ``session/settings/index.html`` über elf Kacheln zu den Einstellungsseiten, jede Seite mit
-eigenen Brotkrumen zurück. Im neuen Rahmen stehen die Seiten unter fünf Reitern (wie Work, Issue #951: höchstens
+eigenen Brotkrumen zurück. Im neuen Rahmen stehen die Seiten unter sechs Reitern (wie Work, Issue #951: höchstens
 sechs); ein Reiter mit mehreren Seiten zeigt sie als Unterpunkte:
 
 - **Allgemein**: Übersicht mit Mandant und Kontakt, Anmeldesicherheit, Erinnerungen, Bürgerportal und OParl-Schnittstelle
@@ -13,6 +13,8 @@ sechs); ein Reiter mit mehreren Seiten zeigt sie als Unterpunkte:
 - **Vorlagen**: Vorlagenarten, Hausvorlagen (Issue #150), Nummernkreise, Mitzeichnung und Ämter
 - **Datenschutz und Zugänge**: Datenschutz, Einreichungs-Zugänge für Fraktionen, Anbindung an einen Protokolldienst,
   Anwendungen (nur mit eingeschalteter Anmeldung über mandari, Issue #1591)
+- **Ablage und DMS**: Aktenplan mit Zuordnungsregeln, DMS-Anbindung (Zielsystem, Zeitpunkte der Übergabe, Löschfrist
+  der Kopie; Issue #154)
 
 Alle Adressen bleiben. Sichtbar ist ein Eintrag nur mit dem Recht, das seine Seite verlangt (``permission_required``
 der View); jede Seite prüft ihr Recht weiter selbst. Körperschaften zeigt der Reiter wie die bisherige Kachel erst ab
@@ -94,6 +96,15 @@ REITER: tuple[Reiter, ...] = (
             Seite("anmeldedienst", "Anmeldedienst (SSO)", "settings_sso", SETTINGS),
             # Eigene Anwendungen über die Anmeldung von mandari (Issue #1591), nur bei eingeschaltetem Anbieter
             Seite("anwendungen", "Anwendungen", "settings_applications", SETTINGS),
+        ),
+    ),
+    # Aktenplan mit Zuordnungsregeln und Übergabe an das DMS (Issue #154)
+    Reiter(
+        "ablage",
+        "Ablage und DMS",
+        (
+            Seite("aktenplan", "Aktenplan", "settings_aktenplan", SETTINGS),
+            Seite("dms", "DMS-Anbindung", "settings_dms", SETTINGS),
         ),
     ),
 )

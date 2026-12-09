@@ -145,11 +145,18 @@ die diese Person nennen, im Journal geleert.
 | `session.faction_meeting.reject` | Befehl | 1 | `apps.session` | intern | Fraktionssitzung ablehnen |
 | `session.faction_meeting.report` | Befehl | 1 | `apps.session` | personenbezogen | Fraktionssitzung melden |
 | `session.faction_meeting.update` | Befehl | 1 | `apps.session` | personenbezogen | Fraktionssitzung ändern |
+| `session.file.classify` | Befehl | 1 | `apps.session` | nichtoeffentlich | Dokument einordnen |
 | `session.file.delete` | Befehl | 1 | `apps.session` | nichtoeffentlich | Anlage löschen |
 | `session.file.replace` | Befehl | 1 | `apps.session` | nichtoeffentlich | Anlage ersetzen |
 | `session.file.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Anlage ändern |
 | `session.file.upload` | Befehl | 1 | `apps.session` | nichtoeffentlich | Anlage hochladen |
+| `session.file_plan.create` | Befehl | 1 | `apps.session` | intern | Eintrag im Aktenplan anlegen |
+| `session.file_plan.delete` | Befehl | 1 | `apps.session` | intern | Eintrag im Aktenplan löschen |
+| `session.file_plan.update` | Befehl | 1 | `apps.session` | intern | Eintrag im Aktenplan ändern |
+| `session.file_plan_rule.create` | Befehl | 1 | `apps.session` | intern | Zuordnungsregel anlegen |
+| `session.file_plan_rule.delete` | Befehl | 1 | `apps.session` | intern | Zuordnungsregel löschen |
 | `session.fileblob.purge` | Befehl | 1 | `apps.session` | nichtoeffentlich | Inhalt endgültig löschen |
+| `session.filing_settings.save` | Befehl | 1 | `apps.session` | intern | Fachregeln der Ablage speichern |
 | `session.four_eyes.configure` | Befehl | 1 | `apps.session` | intern | Vier-Augen-Prinzip einstellen |
 | `session.grant.changed` | Ereignis | 1 | `apps.session` | personenbezogen | Rollenzuweisung geändert |
 | `session.housetemplate.create` | Befehl | 1 | `apps.session` | intern | Hausvorlage anlegen |
@@ -238,6 +245,10 @@ die diese Person nennen, im Journal geleert.
 | `session.protocol_correction.propose` | Befehl | 1 | `apps.session` | nichtoeffentlich | Berichtigung der Niederschrift beantragen |
 | `session.protocol_correction.reject` | Befehl | 1 | `apps.session` | nichtoeffentlich | Berichtigung ablehnen |
 | `session.protocol_service.configure` | Befehl | 1 | `apps.session` | intern | Anbindung an einen Protokolldienst einrichten |
+| `session.record.create` | Befehl | 1 | `apps.session` | intern | Ordner in der Ablage anlegen |
+| `session.record.delete` | Befehl | 1 | `apps.session` | intern | Ordner löschen |
+| `session.record.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Akte ändern |
+| `session.record.upload` | Befehl | 1 | `apps.session` | nichtoeffentlich | Dokument in der Ablage ablegen |
 | `session.reference_label.save` | Befehl | 1 | `apps.session` | intern | Bezeichnung der Nummer speichern |
 | `session.reminder_settings.save` | Befehl | 1 | `apps.session` | intern | Erinnerungen einstellen |
 | `session.resolution_forwarding.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Übergabe eines Beschlussauszugs dokumentieren |
@@ -5131,6 +5142,42 @@ Beispiel 1:
 }
 ```
 
+### session.file.classify v1
+
+**Dokument einordnen.** Metadaten eines Dokuments der Ablage: Akte (nur Dokumente, die selbst in einer Gremienakte oder einem Ordner liegen), Dokumentart, Status Entwurf oder endgültig, Aufbewahrungsfrist; nur die genannten Felder ändern sich. Liegt das Original schon im DMS oder läuft die Übergabe, ist die Kopie schreibgeschützt (409). Recht im Mandanten: das Bearbeitungsrecht des Bezugs wie bei session.file.update, für abgelegte Dokumente Vorlagen bearbeiten oder Sitzungen bearbeiten. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.file.classify/v1.json`](../mandari/hub/contracts/schemas/session.file.classify/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `file` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Anlage). |
+| `record` | nein | Zeichenkette (uuid) | Gremienakte oder Ordner, in den das Dokument wandert. |
+| `dokumentart` | nein | Code: ``, `vorlage`, `anlage`, `einladung`, `sitzungsmappe`, `niederschrift`, `beschlussauszug`, `satzung`, `geschaeftsordnung`, `schriftverkehr`, `sonstiges` | Art des Dokuments; leer: aus dem Bezug. |
+| `ablage_status` | nein | Code: `entwurf`, `endgueltig` | Entwurf oder endgültig. |
+| `aufbewahrung_jahre` | nein | Ganzzahl oder null (0 bis 200) | Aufbewahrungsfrist des Dokuments; null: nach Akte und Aktenplan. |
+
+Beispiel 1:
+
+```json
+{
+  "file": "5c1d9e2f-7a3b-4c8d-9e0f-1a2b3c4d5e6f",
+  "dokumentart": "schriftverkehr",
+  "ablage_status": "endgueltig"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "file": "5c1d9e2f-7a3b-4c8d-9e0f-1a2b3c4d5e6f",
+  "record": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f"
+}
+```
+
 ### session.file.delete v1
 
 **Anlage löschen.** Die Anlage verschwindet; wer sie öffentlich kannte, erfährt die Rücknahme. Ab der Freigabe festgeschrieben (409). Recht im Mandanten: Bearbeitungsrecht des Elternobjekts (Vorlagen bzw. Sitzungen bearbeiten, Anträge bearbeiten). Handler: apps.session.
@@ -5249,6 +5296,148 @@ Beispiel 1:
 }
 ```
 
+### session.file_plan.create v1
+
+**Eintrag im Aktenplan anlegen.** Die Verwaltung legt einen Eintrag im Aktenplan an. Das Kennzeichen ist je Mandant eindeutig (sonst 422). Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.file_plan.create/v1.json`](../mandari/hub/contracts/schemas/session.file_plan.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `kennzeichen` | ja, Inhalt | Zeichenkette (höchstens 40 Zeichen) | Kennzeichen im Aktenplan, z. B. 022.30; je Mandant eindeutig. |
+| `titel` | ja, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Bezeichnung des Eintrags, z. B. Ratsangelegenheiten. |
+| `aufbewahrung_jahre` | nein | Ganzzahl oder null (0 bis 200) | Aufbewahrungsfrist der Akten unter diesem Eintrag; null: keine Angabe. |
+| `aussonderung` | nein | Code: `bewerten`, `archivieren`, `vernichten` | Bewertung für die Aussonderung ans Archiv. |
+| `is_active` | nein | Wahrheitswert | Regeln zu inaktiven Einträgen gelten nicht. |
+
+Beispiel 1:
+
+```json
+{
+  "kennzeichen": "022.30",
+  "titel": "Ratsangelegenheiten",
+  "aufbewahrung_jahre": 30,
+  "aussonderung": "archivieren"
+}
+```
+
+### session.file_plan.delete v1
+
+**Eintrag im Aktenplan löschen.** Die Verwaltung löscht einen Eintrag im Aktenplan samt seinen Zuordnungsregeln. Akten, die von Hand darunter standen, folgen danach wieder den Regeln. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.file_plan.delete/v1.json`](../mandari/hub/contracts/schemas/session.file_plan.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `file_plan` | ja | Zeichenkette (uuid) | Kennung des Eintrags im Aktenplan. |
+
+Beispiel 1:
+
+```json
+{
+  "file_plan": "3f2a1b6c-4e5d-4f7a-9b2d-1e0c3a5b7d9f"
+}
+```
+
+### session.file_plan.update v1
+
+**Eintrag im Aktenplan ändern.** Die Verwaltung ändert einen Eintrag im Aktenplan; nur die genannten Felder ändern sich. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.file_plan.update/v1.json`](../mandari/hub/contracts/schemas/session.file_plan.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `file_plan` | ja | Zeichenkette (uuid) | Kennung des Eintrags im Aktenplan. |
+| `kennzeichen` | nein, Inhalt | Zeichenkette (höchstens 40 Zeichen) | Kennzeichen im Aktenplan, z. B. 022.30; je Mandant eindeutig. |
+| `titel` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Bezeichnung des Eintrags, z. B. Ratsangelegenheiten. |
+| `aufbewahrung_jahre` | nein | Ganzzahl oder null (0 bis 200) | Aufbewahrungsfrist der Akten unter diesem Eintrag; null: keine Angabe. |
+| `aussonderung` | nein | Code: `bewerten`, `archivieren`, `vernichten` | Bewertung für die Aussonderung ans Archiv. |
+| `is_active` | nein | Wahrheitswert | Regeln zu inaktiven Einträgen gelten nicht. |
+
+Beispiel 1:
+
+```json
+{
+  "file_plan": "3f2a1b6c-4e5d-4f7a-9b2d-1e0c3a5b7d9f",
+  "titel": "Rat und Ausschüsse"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "file_plan": "3f2a1b6c-4e5d-4f7a-9b2d-1e0c3a5b7d9f",
+  "is_active": false
+}
+```
+
+### session.file_plan_rule.create v1
+
+**Zuordnungsregel anlegen.** Akten einer Art, wahlweise nur einer Vorlagenart (nur Vorgangsakten) oder eines Gremiums, stehen unter einem Eintrag des Aktenplans. Die genaueste Regel gewinnt. Eine Regel mit denselben Angaben gibt es nur einmal (sonst 422). Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.file_plan_rule.create/v1.json`](../mandari/hub/contracts/schemas/session.file_plan_rule.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `file_plan` | ja | Zeichenkette (uuid) | Kennung des Eintrags im Aktenplan. |
+| `aktenart` | ja | Code: `vorgang`, `sitzung`, `gremium` | Vorgangs-, Sitzungs- oder Gremienakten. |
+| `paper_type` | nein | Code: ``, `proposal`, `report`, `motion`, `inquiry`, `major_inquiry`, `answer`, `recommendation`, `amendment`, `resolution`, `bylaw`, `budget`, `other` | Grundart der Vorlage; leer oder fehlend: jede. |
+| `organization` | nein | Zeichenkette oder null (uuid) | Federführendes Gremium (Vorgangsakte), Gremium der Sitzung bzw. das Gremium selbst; null oder fehlend: jedes. |
+
+Beispiel 1:
+
+```json
+{
+  "file_plan": "3f2a1b6c-4e5d-4f7a-9b2d-1e0c3a5b7d9f",
+  "aktenart": "vorgang",
+  "paper_type": "proposal"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "file_plan": "3f2a1b6c-4e5d-4f7a-9b2d-1e0c3a5b7d9f",
+  "aktenart": "sitzung",
+  "organization": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f"
+}
+```
+
+### session.file_plan_rule.delete v1
+
+**Zuordnungsregel löschen.** Die Verwaltung löscht eine Zuordnungsregel; die Akten folgen danach der nächstgenauen Regel. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.file_plan_rule.delete/v1.json`](../mandari/hub/contracts/schemas/session.file_plan_rule.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `file_plan_rule` | ja | Zeichenkette (uuid) | Kennung der Zuordnungsregel. |
+
+Beispiel 1:
+
+```json
+{
+  "file_plan_rule": "5c1d9e2f-7a3b-4c8d-9e0f-1a2b3c4d5e6f"
+}
+```
+
 ### session.fileblob.purge v1
 
 **Inhalt endgültig löschen.** Datenschutz-Löschung eines gespeicherten Inhalts, auch aus gesicherten Fassungen; Prüfsumme und Größe bleiben als Nachweis, der Grund steht im Prüfprotokoll. Nicht für den aktuellen Inhalt einer Anlage und nicht für die beschlossene Fassung (409); ohne Grund 422. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
@@ -5269,6 +5458,42 @@ Beispiel 1:
 {
   "blob": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
   "reason": "Personenbezogene Daten versehentlich hochgeladen"
+}
+```
+
+### session.filing_settings.save v1
+
+**Fachregeln der Ablage speichern.** Die Verwaltung wählt das Zielsystem für abgeschlossenes Schriftgut (kein DMS, CMIS 1.1 Browser Binding, xdomea-Nachricht, Ablage als Datei mit Metadaten-XML oder Abholen über die Schnittstelle), je Dokumentart den Zeitpunkt der Übergabe und die Löschfrist der schreibgeschützten Kopie in mandari. Nur die genannten Felder ändern sich. Adresse und Zugang des DMS gehören zur Anbindung des Ausgangsadapters, nicht zu diesem Befehl. Recht im Mandanten: Einstellungen verwalten; nur die Person selbst. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.filing_settings.save/v1.json`](../mandari/hub/contracts/schemas/session.filing_settings.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `ziel` | ja | Code: ``, `cmis`, `xdomea`, `datei`, `abholen` | Leer: kein DMS, mandari bleibt führend. |
+| `zeitpunkt_vorlage` | nein | Code: `freigabe`, `beschluss`, `aus` | Zeitpunkt der Übergabe. |
+| `zeitpunkt_niederschrift` | nein | Code: `genehmigung`, `aus` | Zeitpunkt der Übergabe. |
+| `zeitpunkt_beschluss` | nein | Code: `beschluss`, `genehmigung`, `aus` | Zeitpunkt der Übergabe. |
+| `zeitpunkt_sitzung` | nein | Code: `genehmigung`, `ladung`, `aus` | Zeitpunkt der Übergabe. |
+| `kopie_loeschen_monate` | nein | Ganzzahl oder null (1 bis 600) | Die schreibgeschützte Kopie in mandari wird so viele Monate nach der Übergabe gelöscht; null: nie. |
+
+Beispiel 1:
+
+```json
+{
+  "ziel": "cmis",
+  "zeitpunkt_vorlage": "beschluss",
+  "kopie_loeschen_monate": null
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "ziel": ""
 }
 ```
 
@@ -7827,6 +8052,118 @@ Beispiel 2:
 {
   "enabled": false,
   "base_url": "https://protokoll.example.org"
+}
+```
+
+### session.record.create v1
+
+**Ordner in der Ablage anlegen.** Die Verwaltung legt einen freien Ordner an (Satzungen, Geschäftsordnung, Schriftverkehr). Vorgangs-, Sitzungs- und Gremienakten entstehen automatisch. Recht im Mandanten: Vorlagen bearbeiten oder Sitzungen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.record.create/v1.json`](../mandari/hub/contracts/schemas/session.record.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `titel` | ja, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Titel des Ordners. |
+| `aufbewahrung_jahre` | nein | Ganzzahl oder null (0 bis 200) | Aufbewahrungsfrist der Dokumente im Ordner; null: nach Aktenplan. |
+
+Beispiel 1:
+
+```json
+{
+  "titel": "Satzungen",
+  "aufbewahrung_jahre": 30
+}
+```
+
+### session.record.delete v1
+
+**Ordner löschen.** Die Verwaltung löscht einen leeren Ordner. Vorgangs-, Sitzungs- und Gremienakten gehören zu ihrem Objekt; ein Ordner mit Dokumenten bleibt (409). Recht im Mandanten: Vorlagen bearbeiten oder Sitzungen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.record.delete/v1.json`](../mandari/hub/contracts/schemas/session.record.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `record` | ja | Zeichenkette (uuid) | Kennung des Ordners. |
+
+Beispiel 1:
+
+```json
+{
+  "record": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f"
+}
+```
+
+### session.record.update v1
+
+**Akte ändern.** Titel (nur Ordner), Eintrag im Aktenplan von Hand (null: wieder nach den Zuordnungsregeln) und Aufbewahrungsfrist einer Akte; nur die genannten Felder ändern sich. Nur Akten, die die Person sehen darf (sonst 404). Recht im Mandanten: Vorlagen bearbeiten (Vorgangsakte), Sitzungen bearbeiten (Sitzungsakte) bzw. eines davon (Gremienakte, Ordner). Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.record.update/v1.json`](../mandari/hub/contracts/schemas/session.record.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `record` | ja | Zeichenkette (uuid) | Kennung der Akte. |
+| `titel` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Neuer Titel, nur für Ordner. |
+| `file_plan` | nein | Zeichenkette oder null (uuid) | Zuordnung von Hand; null: nach den Zuordnungsregeln. |
+| `aufbewahrung_jahre` | nein | Ganzzahl oder null (0 bis 200) | Aufbewahrungsfrist der Akte; null: nach Aktenplan. |
+
+Beispiel 1:
+
+```json
+{
+  "record": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+  "file_plan": "3f2a1b6c-4e5d-4f7a-9b2d-1e0c3a5b7d9f"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "record": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+  "aufbewahrung_jahre": null
+}
+```
+
+### session.record.upload v1
+
+**Dokument in der Ablage ablegen.** Eine Datei wird Dokument einer Gremienakte oder eines Ordners, mit Dokumentart und Vertraulichkeit (ohne Angabe nichtöffentlich); Fassung 1 entsteht. Vorgangs- und Sitzungsakten enthalten die Anlagen ihrer Vorlage bzw. Sitzung (session.file.upload). Recht im Mandanten: Vorlagen bearbeiten oder Sitzungen bearbeiten. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.record.upload/v1.json`](../mandari/hub/contracts/schemas/session.record.upload/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `record` | ja | Zeichenkette (uuid) | Kennung der Gremienakte oder des Ordners. |
+| `dokumentart` | nein | Code: ``, `vorlage`, `anlage`, `einladung`, `sitzungsmappe`, `niederschrift`, `beschlussauszug`, `satzung`, `geschaeftsordnung`, `schriftverkehr`, `sonstiges` | Art des Dokuments; leer: sonstiges. |
+| `vertraulichkeit` | nein | Code: `oeffentlich`, `nichtoeffentlich` | oeffentlich oder nichtoeffentlich; ohne Angabe nichtoeffentlich. Dokumente der Ablage erscheinen nie in der OParl-Schnittstelle. |
+| `upload` | ja, Inhalt | Objekt | Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan. |
+| `upload.name` | ja | Zeichenkette (höchstens 255 Zeichen) |  |
+| `upload.size` | ja | Ganzzahl (0 bis …) |  |
+| `upload.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) |  |
+
+Beispiel 1:
+
+```json
+{
+  "record": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+  "dokumentart": "satzung",
+  "vertraulichkeit": "oeffentlich",
+  "upload": {
+    "name": "Hauptsatzung.pdf",
+    "size": 48213,
+    "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+  }
 }
 ```
 

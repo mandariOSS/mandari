@@ -383,6 +383,18 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.file.replace": (COMMAND, "apps.session", frozenset({NOE})),
     "session.file.delete": (COMMAND, "apps.session", frozenset({NOE})),
     "session.fileblob.purge": (COMMAND, "apps.session", frozenset({NOE})),
+    # Ablage, Aktenplan und DMS-Anbindung (Issue #154)
+    "session.file_plan.create": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.file_plan.update": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.file_plan.delete": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.file_plan_rule.create": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.file_plan_rule.delete": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.record.create": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.record.update": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.record.delete": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.record.upload": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.file.classify": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.filing_settings.save": (COMMAND, "apps.session", frozenset({INTERN})),
     # Sitzungsmappe (Issue #1589)
     "session.meetingpackage.request": (COMMAND, "apps.session", frozenset({NOE})),
     # Nummernkreise (Issue #1589)
@@ -767,6 +779,12 @@ INHALTSFELDER: dict[str, list[str]] = {
     "session.cosignature.sign": ["#/properties/comment"],
     "session.cosignature.reject": ["#/properties/comment"],
     "session.file.upload": ["#/properties/upload"],
+    # Ablage (Issue #154)
+    "session.file_plan.create": ["#/properties/kennzeichen", "#/properties/titel"],
+    "session.file_plan.update": ["#/properties/kennzeichen", "#/properties/titel"],
+    "session.record.create": ["#/properties/titel"],
+    "session.record.update": ["#/properties/titel"],
+    "session.record.upload": ["#/properties/upload"],
     "session.file.update": ["#/properties/name"],
     "session.file.replace": ["#/properties/upload"],
     "session.fileblob.purge": ["#/properties/reason"],
@@ -1163,6 +1181,15 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/upload/properties/size": None,
         "#/properties/upload/properties/sha256": None,
     },
+    "session.record.upload": {
+        "#/properties/upload/properties/name": 255,
+        "#/properties/upload/properties/size": None,
+        "#/properties/upload/properties/sha256": None,
+    },
+    "session.file_plan.create": {"#/properties/kennzeichen": 40, "#/properties/titel": 200},
+    "session.file_plan.update": {"#/properties/kennzeichen": 40, "#/properties/titel": 200},
+    "session.record.create": {"#/properties/titel": 200},
+    "session.record.update": {"#/properties/titel": 200},
     "session.file.update": {"#/properties/name": 500},
     "session.file.replace": {
         "#/properties/upload/properties/name": 255,

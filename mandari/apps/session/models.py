@@ -5673,6 +5673,36 @@ class SessionAllowance(Mandantenbezug, models.Model):
 # =============================================================================
 
 
+#: Ablage (Issue #154): Art eines Dokuments in der E-Akte; leer heißt „aus dem Bezug“ (``ablage.dokumentart``)
+DOKUMENTARTEN: list[tuple[str, str]] = [
+    ("vorlage", "Vorlage"),
+    ("anlage", "Anlage"),
+    ("einladung", "Einladung"),
+    ("sitzungsmappe", "Sitzungsmappe"),
+    ("niederschrift", "Niederschrift"),
+    ("beschlussauszug", "Beschlussauszug"),
+    ("satzung", "Satzung"),
+    ("geschaeftsordnung", "Geschäftsordnung"),
+    ("schriftverkehr", "Schriftverkehr"),
+    ("sonstiges", "Sonstiges"),
+]
+ENTWURF = "entwurf"
+ENDGUELTIG = "endgueltig"
+ABLAGE_STATUS: list[tuple[str, str]] = [(ENTWURF, "Entwurf"), (ENDGUELTIG, "Endgültig")]
+#: Führung im Phasenmodell (Issue #154): mandari bis zum Abschluss, dann die Übergabe, danach das Original im DMS
+FUEHRT_MANDARI = "mandari"
+IN_UEBERGABE = "uebergabe"
+FUEHRT_DMS = "dms"
+FUEHRUNG: list[tuple[str, str]] = [
+    (FUEHRT_MANDARI, "mandari führt"),
+    (IN_UEBERGABE, "Übergabe an das DMS"),
+    (FUEHRT_DMS, "Original im DMS"),
+]
+AUS_MANDARI = "mandari"
+AUS_DMS = "dms"
+HERKUNFT: list[tuple[str, str]] = [(AUS_MANDARI, "mandari"), (AUS_DMS, "Aus dem DMS übernommen")]
+
+
 class SessionFile(Mandantenbezug, models.Model):
     """
     File/document attachment.
@@ -5785,6 +5815,41 @@ class SessionFile(Mandantenbezug, models.Model):
     public_modified_at = models.DateTimeField("Öffentlich geändert am", null=True, blank=True, editable=False)
     nonpublic_updated_at = models.DateTimeField(
         "Zuletzt nichtöffentlich geändert am", null=True, blank=True, editable=False
+    )
+
+    # Ablage (Issue #154, apps/session/ablage): Anlagen gehören über ihre Vorlage oder Sitzung zu deren Akte;
+    # ``akte`` nennt nur die Akte von Dokumenten ohne Vorlage, Sitzung oder TOP (Gremienakte, Ordner)
+    akte = models.ForeignKey(
+        "SessionAkte",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="dokumente",
+        verbose_name="Akte",
+    )
+    dokumentart = models.CharField(
+        max_length=30, choices=DOKUMENTARTEN, blank=True, db_default="", default="", verbose_name="Dokumentart"
+    )
+    ablage_status = models.CharField(
+        max_length=20, choices=ABLAGE_STATUS, db_default=ENTWURF, default=ENTWURF, verbose_name="Status in der Ablage"
+    )
+    #: Leer: Frist der Akte bzw. ihres Aktenplans
+    aufbewahrung_jahre = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="Aufbewahrung (Jahre)")
+    # Führung im Phasenmodell: bis zum Abschluss mandari, danach das Original in der E-Akte des DMS
+    fuehrung = models.CharField(
+        max_length=20, choices=FUEHRUNG, db_default=FUEHRT_MANDARI, default=FUEHRT_MANDARI, verbose_name="Führung"
+    )
+    dms_kennung = VerschluesseltesTextfeld(
+        max_length=300, blank=True, db_default="", default="", verbose_name="Kennung im DMS", einzeilig=True
+    )
+    # Adresse im DMS („Im DMS öffnen“), verschlüsselt: Sie verrät Hosts und Ablageort der Verwaltung
+    dms_adresse = VerschluesseltesTextfeld(
+        max_length=1000, blank=True, db_default="", default="", verbose_name="Adresse im DMS", einzeilig=True
+    )
+    uebergeben_am = models.DateTimeField(null=True, blank=True, verbose_name="An das DMS übergeben am")
+    uebergeben_fassung = models.PositiveIntegerField(null=True, blank=True, verbose_name="Übergebene Fassung")
+    herkunft = models.CharField(
+        max_length=20, choices=HERKUNFT, db_default=AUS_MANDARI, default=AUS_MANDARI, verbose_name="Herkunft"
     )
 
     class Meta:
@@ -7716,3 +7781,303 @@ class SessionSsoKonto(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user} bei {self.tenant}"
+
+
+# =============================================================================
+# ABLAGE UND DMS (Issue #154, Phasenmodell: apps/session/ablage)
+# =============================================================================
+
+#: Akten entstehen automatisch je Vorlage, Sitzung und Gremium; Ordner legt die Verwaltung frei an
+AKTE_VORGANG = "vorgang"
+AKTE_SITZUNG = "sitzung"
+AKTE_GREMIUM = "gremium"
+AKTE_ORDNER = "ordner"
+AKTENARTEN: list[tuple[str, str]] = [
+    (AKTE_VORGANG, "Vorgangsakte"),
+    (AKTE_SITZUNG, "Sitzungsakte"),
+    (AKTE_GREMIUM, "Gremienakte"),
+    (AKTE_ORDNER, "Ordner"),
+]
+#: Aussonderung nach Ablauf der Aufbewahrungsfrist (Bewertung des Archivs in xdomea)
+AUSSONDERUNG: list[tuple[str, str]] = [
+    ("bewerten", "Archiv bewertet"),
+    ("archivieren", "Archivwürdig"),
+    ("vernichten", "Vernichten"),
+]
+
+
+class SessionAktenplanEintrag(Mandantenbezug, models.Model):
+    """
+    Eintrag im Aktenplan eines Mandanten (Issue #154): Kennzeichen, Titel, Aufbewahrungsfrist und Aussonderung.
+
+    Welche Akte unter welchem Eintrag steht, folgt aus den Zuordnungsregeln (``SessionAktenplanRegel``), solange
+    niemand die Akte von Hand zuordnet (``ablage.akten.aktenplan``). Das Aktenzeichen einer Akte ist das Kennzeichen
+    ihres Eintrags. Kennzeichen und Titel stehen verschlüsselt wie jeder Text eines Mandanten; deshalb sortiert und
+    prüft Session sie in Python (``ablage.akten.aktenplan``, eindeutiges Kennzeichen unter einer Sperre je Mandant).
+    """
+
+    mandanten_pfad = "tenant"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant, on_delete=models.CASCADE, related_name="aktenplan", verbose_name="Mandant"
+    )
+    kennzeichen = VerschluesseltesTextfeld(
+        max_length=40, verbose_name="Kennzeichen", help_text="z. B. 022.30", einzeilig=True
+    )
+    titel = VerschluesseltesTextfeld(max_length=200, verbose_name="Titel", einzeilig=True)
+    aufbewahrung_jahre = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="Aufbewahrung (Jahre)")
+    aussonderung = models.CharField(
+        max_length=20, choices=AUSSONDERUNG, default="bewerten", verbose_name="Nach Ablauf der Frist"
+    )
+    is_active = models.BooleanField(default=True, verbose_name="Aktiv")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "session_aktenplan"
+        verbose_name = "Eintrag im Aktenplan"
+        verbose_name_plural = "Aktenplan"
+        ordering = ["created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.kennzeichen} {self.titel}"
+
+
+class SessionAktenplanRegel(models.Model):
+    """
+    Zuordnungsregel (Issue #154): Akten einer Art, wahlweise nur einer Vorlagenart oder eines Gremiums, stehen unter
+    einem Eintrag des Aktenplans. Die genaueste Regel gewinnt (Vorlagenart und Gremium vor einem von beiden vor
+    keinem); ``ablage.akten.passende_regel``.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant, on_delete=models.CASCADE, related_name="aktenplan_regeln", verbose_name="Mandant"
+    )
+    eintrag = models.ForeignKey(
+        SessionAktenplanEintrag, on_delete=models.CASCADE, related_name="regeln", verbose_name="Eintrag im Aktenplan"
+    )
+    aktenart = models.CharField(max_length=20, choices=AKTENARTEN[:3], default=AKTE_VORGANG, verbose_name="Akten")
+    #: Nur Vorgangsakten: Grundart der Vorlage (``SessionPaper.paper_type``); leer: jede
+    paper_type = models.CharField(
+        max_length=100, choices=VORLAGENARTEN, blank=True, default="", verbose_name="Vorlagenart"
+    )
+    #: Vorgangsakte: federführendes Gremium; Sitzungsakte: Gremium der Sitzung; Gremienakte: das Gremium; leer: jedes
+    organization = models.ForeignKey(
+        SessionOrganization,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="aktenplan_regeln",
+        verbose_name="Gremium",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "session_aktenplan_regeln"
+        verbose_name = "Zuordnungsregel"
+        verbose_name_plural = "Zuordnungsregeln"
+        ordering = ["aktenart", "created_at"]
+        # Je Angabe nur eine Regel; ohne Gremium gesondert, weil NULL in einer Eindeutigkeit nie gleich ist
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "aktenart", "paper_type", "organization"],
+                condition=models.Q(organization__isnull=False),
+                name="uniq_session_aktenplan_regel_gremium",
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "aktenart", "paper_type"],
+                condition=models.Q(organization__isnull=True),
+                name="uniq_session_aktenplan_regel_ohne_gremium",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.get_aktenart_display()} → {self.eintrag.kennzeichen}"
+
+
+class SessionAkte(Mandantenbezug, models.Model):
+    """
+    Akte der Ablage (Issue #154): Vorgangsakte je Vorlage, Sitzungsakte je Sitzung, Gremienakte je Gremium (alle
+    automatisch, ``ablage.akten``) und freie Ordner der Verwaltung (Satzungen, Geschäftsordnung, Schriftverkehr).
+
+    Dokumente einer Vorgangs- oder Sitzungsakte sind die Anlagen ihrer Vorlage bzw. Sitzung und ihrer TOPs; Dokumente
+    ohne Vorlage, Sitzung oder TOP nennen ihre Akte selbst (``SessionFile.akte``). ``aktenplan`` steht nur bei einer
+    Zuordnung von Hand, sonst gilt die Regel. ``dms_kennung`` ist die Kennung der E-Akte im DMS, sobald eine Übergabe
+    sie angelegt hat.
+    """
+
+    mandanten_pfad = "tenant"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(SessionTenant, on_delete=models.CASCADE, related_name="akten", verbose_name="Mandant")
+    art = models.CharField(max_length=20, choices=AKTENARTEN, verbose_name="Art")
+    #: Nur Ordner; die übrigen Akten heißen wie ihre Vorlage, Sitzung oder ihr Gremium
+    titel = VerschluesseltesTextfeld(max_length=200, blank=True, verbose_name="Titel", einzeilig=True)
+    paper = models.OneToOneField(
+        SessionPaper, on_delete=models.CASCADE, null=True, blank=True, related_name="akte", verbose_name="Vorlage"
+    )
+    meeting = models.OneToOneField(
+        SessionMeeting, on_delete=models.CASCADE, null=True, blank=True, related_name="akte", verbose_name="Sitzung"
+    )
+    organization = models.ForeignKey(
+        SessionOrganization,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="akten",
+        verbose_name="Gremium",
+    )
+    aktenplan = models.ForeignKey(
+        SessionAktenplanEintrag,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="akten",
+        verbose_name="Aktenplan (von Hand)",
+    )
+    aufbewahrung_jahre = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="Aufbewahrung (Jahre)")
+    dms_kennung = VerschluesseltesTextfeld(
+        max_length=300, blank=True, default="", verbose_name="Kennung der E-Akte im DMS", einzeilig=True
+    )
+    dms_adresse = VerschluesseltesTextfeld(max_length=1000, blank=True, verbose_name="Adresse im DMS", einzeilig=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "session_akten"
+        verbose_name = "Akte"
+        verbose_name_plural = "Akten"
+        ordering = ["art", "-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization"],
+                condition=models.Q(art="gremium"),
+                name="uniq_session_akte_gremium",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(art="vorgang", paper__isnull=False, meeting__isnull=True, organization__isnull=True)
+                    | models.Q(art="sitzung", meeting__isnull=False, paper__isnull=True, organization__isnull=True)
+                    | models.Q(art="gremium", organization__isnull=False, paper__isnull=True, meeting__isnull=True)
+                    | models.Q(art="ordner", paper__isnull=True, meeting__isnull=True, organization__isnull=True)
+                ),
+                name="session_akte_bezug_passt",
+            ),
+        ]
+        indexes = [models.Index(fields=["tenant", "art"], name="session_akte_art_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.get_art_display()} {self.pk}"
+
+
+#: Zielsystem der Übergabe (Issue #154); leer: kein DMS, mandari bleibt führend. Liefert mandari, übernimmt der
+#: Ausgangsadapter ``dms.<ziel>`` der Datendrehscheibe; Adresse und Zugang stehen in dessen Anbindung
+#: (``hub_adapter_anbindung``), nicht in Session.
+ZIELSYSTEME: list[tuple[str, str]] = [
+    ("", "Kein DMS"),
+    ("cmis", "CMIS 1.1 (Browser Binding)"),
+    ("xdomea", "xdomea-Nachricht über SFTP oder WebDAV"),
+    ("datei", "Ablage als Datei mit Metadaten-XML"),
+    ("abholen", "Das DMS holt über die Schnittstelle ab"),
+]
+ZEITPUNKTE_VORLAGE: list[tuple[str, str]] = [
+    ("freigabe", "Bei Freigabe der Vorlage"),
+    ("beschluss", "Nach dem Beschluss"),
+    ("aus", "Nicht übergeben"),
+]
+ZEITPUNKTE_NIEDERSCHRIFT: list[tuple[str, str]] = [
+    ("genehmigung", "Bei Genehmigung der Niederschrift"),
+    ("aus", "Nicht übergeben"),
+]
+ZEITPUNKTE_BESCHLUSS: list[tuple[str, str]] = [
+    ("beschluss", "Bei Beschlussfassung"),
+    ("genehmigung", "Mit Genehmigung der Niederschrift"),
+    ("aus", "Nicht übergeben"),
+]
+ZEITPUNKTE_SITZUNG: list[tuple[str, str]] = [
+    ("genehmigung", "Mit Genehmigung der Niederschrift"),
+    ("ladung", "Beim Versand der Ladung"),
+    ("aus", "Nicht übergeben"),
+]
+
+
+class SessionAblageEinstellung(models.Model):
+    """
+    Fachregeln der Ablage je Mandant (Issue #154, ``ablage.einstellungen``): Zielsystem, Zeitpunkt der Übergabe je
+    Dokumentart und Löschfrist der Kopie in mandari (leer: keine).
+
+    Adresse, Ablageort und Zugangsdaten des DMS gehören zur Anbindung des Ausgangsadapters in der Datendrehscheibe
+    (``hub.adapters.anbindungen``, verschlüsselt mit dem Hauptschlüssel); Session hält hier nur, wann was wohin geht.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.OneToOneField(
+        SessionTenant, on_delete=models.CASCADE, related_name="ablage_einstellung", verbose_name="Mandant"
+    )
+    ziel = models.CharField(max_length=20, choices=ZIELSYSTEME, blank=True, default="", verbose_name="Zielsystem")
+    zeitpunkt_vorlage = models.CharField(
+        max_length=20, choices=ZEITPUNKTE_VORLAGE, default="freigabe", verbose_name="Vorlagen mit Anlagen"
+    )
+    zeitpunkt_niederschrift = models.CharField(
+        max_length=20, choices=ZEITPUNKTE_NIEDERSCHRIFT, default="genehmigung", verbose_name="Niederschriften"
+    )
+    zeitpunkt_beschluss = models.CharField(
+        max_length=20, choices=ZEITPUNKTE_BESCHLUSS, default="beschluss", verbose_name="Beschlussauszüge"
+    )
+    zeitpunkt_sitzung = models.CharField(
+        max_length=20, choices=ZEITPUNKTE_SITZUNG, default="genehmigung", verbose_name="Einladung und Sitzungsmappe"
+    )
+    #: Leer: Die Kopie in mandari bleibt (Ratsarbeit, Veröffentlichung)
+    kopie_loeschen_monate = models.PositiveSmallIntegerField(
+        null=True, blank=True, verbose_name="Kopie in mandari löschen nach (Monaten)"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "session_ablage_einstellung"
+        verbose_name = "Einstellung der Ablage"
+        verbose_name_plural = "Einstellungen der Ablage"
+
+    def __str__(self) -> str:
+        return f"Ablage {self.tenant}"
+
+    @property
+    def eingerichtet(self) -> bool:
+        """Ein DMS ist angebunden (sonst bleibt mandari führend)."""
+        return bool(self.ziel)
+
+
+class SessionAblageAenderung(models.Model):
+    """
+    Änderungsprotokoll der Ablage (Issue #154) für den Änderungsfeed der Schnittstelle: welche Akte oder welches
+    Dokument sich wann geändert hat oder verschwunden ist, ohne Inhalte. Die Folgenummer (``id``) ist der Stand des
+    Feeds; Einträge entstehen in der Transaktion der Änderung (``ablage.aenderungen``).
+    """
+
+    AKTE = "akte"
+    DOKUMENT = "dokument"
+    GEAENDERT = "geaendert"
+    GELOESCHT = "geloescht"
+
+    id = models.BigAutoField(primary_key=True)
+    tenant = models.ForeignKey(
+        SessionTenant, on_delete=models.CASCADE, related_name="ablage_aenderungen", verbose_name="Mandant"
+    )
+    art = models.CharField(max_length=10, choices=[(AKTE, "Akte"), (DOKUMENT, "Dokument")], verbose_name="Art")
+    objekt = models.UUIDField(verbose_name="Kennung")
+    aktion = models.CharField(
+        max_length=10, choices=[(GEAENDERT, "Geändert"), (GELOESCHT, "Gelöscht")], verbose_name="Aktion"
+    )
+    zeitpunkt = models.DateTimeField(default=timezone.now, verbose_name="Zeitpunkt")
+
+    class Meta:
+        db_table = "session_ablage_aenderungen"
+        verbose_name = "Änderung der Ablage"
+        verbose_name_plural = "Änderungen der Ablage"
+        indexes = [models.Index(fields=["tenant", "id"], name="session_ablage_feed_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.art} {self.objekt} {self.aktion}"

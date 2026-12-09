@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.file_plan_rule.delete:v1",
+  "title": "Zuordnungsregel löschen",
+  "description": "Die Verwaltung löscht eine Zuordnungsregel; die Akten folgen danach der nächstgenauen Regel. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "file_plan_rule"
+  ],
+  "properties": {
+    "file_plan_rule": {
+      "title": "Regel",
+      "description": "Kennung der Zuordnungsregel.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "file_plan_rule": "5c1d9e2f-7a3b-4c8d-9e0f-1a2b3c4d5e6f"
+    }
+  ]
+}

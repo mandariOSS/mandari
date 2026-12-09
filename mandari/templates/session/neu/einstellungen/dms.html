@@ -1,0 +1,66 @@
+{% extends "session/base_session.html" %}
+{% load befehle %}
+{% comment %}
+Einstellungen › Ablage und DMS › DMS-Anbindung im neuen Rahmen (Issue #154, Phasenmodell): links das Zielsystem, je
+Dokumentart der Zeitpunkt der Übergabe und die Löschfrist der Kopie in einem Formular; rechts der Weg ins DMS. Beim
+Abholen nennt die Seite Adresse und Scope der Schnittstelle und die Dienstkonten; liefert mandari selbst (CMIS, xdomea,
+Datei), richtet der Ausgangsadapter der Datendrehscheibe Adresse und Zugang ein (Paket 5b), bis dahin ist „Verbindung
+prüfen“ noch aus. Formular an settings_dms; Kontext AblageEinstellungenView.
+{% endcomment %}
+
+{% block page_title %}DMS-Anbindung{% endblock %}
+{% block gestaltung %}neu{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="DMS-Anbindung" text="Bis zum Abschluss führt mandari. Danach geht das Original mit seinen Metadaten an die E-Akte im DMS; mandari behält eine schreibgeschützte Kopie mit Verweis." dicht />
+{% include "session/neu/einstellungen/_reiter.html" %}
+{% endblock %}
+
+{% block page_content %}
+<div class="lg:flex lg:gap-10">
+    {% include "session/neu/einstellungen/_unterpunkte.html" %}
+    <div class="min-w-0 flex-1 grid gap-x-12 gap-y-10 2xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <c-rahmen.abschnitt titel="Übergabe" titel_id="uebergabe-titel" class="min-w-0 max-w-3xl">
+            <form method="post" action="{% url 'session:settings_dms' tenant_slug=tenant_slug %}" class="mt-3 space-y-4" data-testid="dms-einstellungen">
+                {% csrf_token %}
+                {% idempotenzschluessel %}
+                <c-form.select name="ziel" id="dms-ziel" label="Zielsystem" dicht class="max-w-md">
+                    {% for wert, text in zielsysteme %}<option value="{{ wert }}"{% if ziel == wert %} selected{% endif %}>{{ text }}</option>{% endfor %}
+                </c-form.select>
+                <fieldset>
+                    <c-form.beschriftung als="legend">Übergabe je Dokumentart</c-form.beschriftung>
+                    <div class="mt-2 grid gap-3 sm:grid-cols-2">
+                        {% for feld, text, wahl, aktuell in zeitpunkte %}
+                        <c-form.select name="{{ feld }}" id="dms-{{ feld }}" label="{{ text }}" dicht>
+                            {% for wert, beschriftung in wahl %}<option value="{{ wert }}"{% if wert == aktuell %} selected{% endif %}>{{ beschriftung }}</option>{% endfor %}
+                        </c-form.select>
+                        {% endfor %}
+                    </div>
+                </fieldset>
+                {% include "session/neu/einstellungen/_zahlfeld.html" with name="kopie_loeschen_monate" id="dms-loeschfrist" label="Kopie in mandari löschen nach (Monaten)" value=einstellung.kopie_loeschen_monate min=1 max=600 hilfe="Leer: Die Kopie bleibt, etwa für Ratsarbeit und Veröffentlichung." class="w-72" only %}
+                <c-ui.button type="submit" variant="secondary" size="sm" icon="save">Speichern</c-ui.button>
+            </form>
+        </c-rahmen.abschnitt>
+
+        <c-rahmen.abschnitt titel="Weg ins DMS" titel_id="weg-titel" class="min-w-0 max-w-xl" data-testid="dms-weg">
+            {% if ziel == "abholen" %}
+            <c-rahmen.satz eng>Das DMS holt Akten, Dokumente und Änderungen über die Schnittstelle ab, mit einem Dienstkonto, das an diese Verwaltung gebunden ist (Scope <span class="font-mono">{{ scope }}</span>).</c-rahmen.satz>
+            <p class="mt-2 text-sm text-gray-900 dark:text-white break-all font-mono" data-testid="dms-adresse">{{ adresse }}</p>
+            {% if dienstkonten %}
+            <ul class="mt-3 space-y-1 text-sm text-gray-900 dark:text-white" data-testid="dms-dienstkonten">
+                {% for name in dienstkonten %}<li>{{ name }}</li>{% endfor %}
+            </ul>
+            {% else %}
+            <c-rahmen.satz data-testid="dms-ohne-dienstkonto">Noch kein Dienstkonto. Der Betrieb richtet es ein: Client Credentials mit öffentlichem Schlüssel, Bindung an diese Verwaltung.</c-rahmen.satz>
+            {% endif %}
+            {% elif ziel %}
+            <c-rahmen.satz eng>mandari liefert abgeschlossenes Schriftgut selbst an das DMS. Adresse, Ablageort und Zugang richtet ihr hier ein, sobald die Übergabe über die Datendrehscheibe freigeschaltet ist.</c-rahmen.satz>
+            <c-ui.button type="button" variant="secondary" size="sm" icon="plug" disabled aria-describedby="dms-pruefen-hinweis" class="mt-3">Verbindung prüfen</c-ui.button>
+            <c-form.hinweis id="dms-pruefen-hinweis">Folgt mit der Übergabe an das DMS.</c-form.hinweis>
+            {% else %}
+            <c-rahmen.satz eng>Kein DMS angebunden: mandari führt Akten und Dokumente selbst. Wählt ein Zielsystem, wenn eure Verwaltung eine E-Akte führt.</c-rahmen.satz>
+            {% endif %}
+        </c-rahmen.abschnitt>
+    </div>
+</div>
+{% endblock %}
