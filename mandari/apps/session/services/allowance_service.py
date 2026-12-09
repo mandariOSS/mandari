@@ -1433,7 +1433,7 @@ def year_summary_csv(rows: Iterable[dict[str, Any]], year: int) -> str:
                 csv_amount(row["session"]["total"]),
                 row["monthly"]["count"],
                 csv_amount(row["monthly"]["total"]),
-                *(csv_amount(row["tax"][key]) for key in YEAR_TAX_KEYS),
+                *(csv_amount(row.get("tax", _year_taxes())[key]) for key in YEAR_TAX_KEYS),
             ]
         )
     return buffer.getvalue()

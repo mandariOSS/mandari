@@ -5,7 +5,7 @@
   "description": "Die Verwaltung legt einen Posten von Hand an, etwa eine Fahrkarte, Kinderbetreuung oder eine Auslage, zu einer Sitzung (Anwesenheit der Person), einer Fraktionssitzung (Teilnahme) oder nur zu einem Tag. Betrag direkt oder als Menge mal Satz; ein Höchstbetrag der Regel gilt. Braucht die Art einen Nachweis, ist er „fehlt“, bis er vorliegt. Posten schon vorhanden: 409 posten-vorhanden. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
   "x-kind": "command",
   "x-owner": "apps.session",
-  "x-visibility": "intern",
+  "x-visibility": "personenbezogen",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -59,25 +59,29 @@
       "title": "Betrag",
       "description": "Euro, etwa 7,40.",
       "type": "string",
-      "maxLength": 20
+      "maxLength": 20,
+      "x-content": true
     },
     "menge": {
       "title": "Menge",
       "description": "Kilometer oder Stunden.",
       "type": "string",
-      "maxLength": 20
+      "maxLength": 20,
+      "x-content": true
     },
     "einzelsatz": {
       "title": "Satz",
       "description": "Euro je Kilometer oder Stunde.",
       "type": "string",
-      "maxLength": 20
+      "maxLength": 20,
+      "x-content": true
     },
     "beschreibung": {
       "title": "Beschreibung",
       "description": "Etwa „Fahrkarte VRR, Hin- und Rückfahrt“.",
       "type": "string",
-      "maxLength": 200
+      "maxLength": 200,
+      "x-content": true
     },
     "nachweis_liegt_vor": {
       "title": "Nachweis liegt vor",

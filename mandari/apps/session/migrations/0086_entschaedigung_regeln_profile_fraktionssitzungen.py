@@ -7,6 +7,7 @@ import django.db.models.deletion
 from django.db import migrations, models
 
 import apps.common.feldverschluesselung
+from apps.common.migration_rueckweg import rueckweg_sperre
 
 
 class Migration(migrations.Migration):
@@ -790,3 +791,4 @@ class Migration(migrations.Migration):
             constraint=models.UniqueConstraint(fields=("sitzung", "person"), name="uniq_session_fraktsitz_person"),
         ),
     ]
+    operations += [rueckweg_sperre("session", __name__, operations)]

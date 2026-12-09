@@ -24,7 +24,8 @@
       "description": "Warum die Sitzung nicht anerkannt wird.",
       "type": "string",
       "minLength": 1,
-      "maxLength": 2000
+      "maxLength": 2000,
+      "x-content": true
     }
   },
   "examples": [

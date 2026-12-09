@@ -79,7 +79,7 @@ die diese Person nennen, im Journal geleert.
 | `session.agendaitem.restore` | Befehl | 1 | `apps.session` | nichtoeffentlich | Absetzung eines Tagesordnungspunkts aufheben |
 | `session.agendaitem.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Tagesordnungspunkt ändern |
 | `session.agendaitem.withdraw` | Befehl | 1 | `apps.session` | nichtoeffentlich | Tagesordnungspunkt absetzen |
-| `session.allowance.add` | Befehl | 1 | `apps.session` | intern | Entschädigungsposten anlegen |
+| `session.allowance.add` | Befehl | 1 | `apps.session` | personenbezogen | Entschädigungsposten anlegen |
 | `session.allowance.approve` | Befehl | 1 | `apps.session` | intern | Sitzungsgeld genehmigen |
 | `session.allowance.approved` | Ereignis | 1 | `apps.session` | personenbezogen | Entschädigungsposten genehmigt |
 | `session.allowance.cancel` | Befehl | 1 | `apps.session` | personenbezogen | Sitzungsgeld-Position stornieren |
@@ -87,8 +87,8 @@ die diese Person nennen, im Journal geleert.
 | `session.allowance.export_sepa` | Befehl | 1 | `apps.session` | intern | SEPA-Datei Sitzungsgeld erzeugen |
 | `session.allowance.export_year_csv` | Befehl | 1 | `apps.session` | intern | Jahresübersicht Sitzungsgeld abrufen |
 | `session.allowance.generate` | Befehl | 1 | `apps.session` | intern | Abrechnungslauf Sitzungsgeld |
-| `session.allowance.update` | Befehl | 1 | `apps.session` | intern | Entschädigungsposten ändern |
-| `session.allowance_profile.save` | Befehl | 1 | `apps.session` | intern | Entschädigungsprofil speichern |
+| `session.allowance.update` | Befehl | 1 | `apps.session` | personenbezogen | Entschädigungsposten ändern |
+| `session.allowance_profile.save` | Befehl | 1 | `apps.session` | personenbezogen | Entschädigungsprofil speichern |
 | `session.allowance_rate.delete` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz löschen |
 | `session.allowance_rate.save` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz setzen |
 | `session.allowance_rule.delete` | Befehl | 1 | `apps.session` | intern | Entschädigungsregel löschen |
@@ -143,8 +143,8 @@ die diese Person nennen, im Journal geleert.
 | `session.faction_meeting.delete` | Befehl | 1 | `apps.session` | intern | Fraktionssitzung löschen |
 | `session.faction_meeting.recognize` | Befehl | 1 | `apps.session` | intern | Fraktionssitzung anerkennen |
 | `session.faction_meeting.reject` | Befehl | 1 | `apps.session` | intern | Fraktionssitzung ablehnen |
-| `session.faction_meeting.report` | Befehl | 1 | `apps.session` | intern | Fraktionssitzung melden |
-| `session.faction_meeting.update` | Befehl | 1 | `apps.session` | intern | Fraktionssitzung ändern |
+| `session.faction_meeting.report` | Befehl | 1 | `apps.session` | personenbezogen | Fraktionssitzung melden |
+| `session.faction_meeting.update` | Befehl | 1 | `apps.session` | personenbezogen | Fraktionssitzung ändern |
 | `session.file.delete` | Befehl | 1 | `apps.session` | nichtoeffentlich | Anlage löschen |
 | `session.file.replace` | Befehl | 1 | `apps.session` | nichtoeffentlich | Anlage ersetzen |
 | `session.file.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Anlage ändern |
@@ -3348,7 +3348,7 @@ Beispiel 2:
 
 - Art: Befehl
 - Eigentümer: `apps.session`
-- Sichtbarkeit: intern
+- Sichtbarkeit: personenbezogen
 - Schema: [`session.allowance.add/v1.json`](../mandari/hub/contracts/schemas/session.allowance.add/v1.json)
 
 | Feld | Pflicht | Typ | Beschreibung |
@@ -3358,10 +3358,10 @@ Beispiel 2:
 | `meeting` | nein | Zeichenkette (uuid) | Gremiensitzung, an der die Person teilgenommen hat. |
 | `faction_meeting` | nein | Zeichenkette (uuid) | Fraktionssitzung, an der die Person teilgenommen hat. |
 | `datum` | nein | Zeichenkette (date) | Tag des Postens ohne Sitzung. |
-| `betrag` | nein | Zeichenkette (höchstens 20 Zeichen) | Euro, etwa 7,40. |
-| `menge` | nein | Zeichenkette (höchstens 20 Zeichen) | Kilometer oder Stunden. |
-| `einzelsatz` | nein | Zeichenkette (höchstens 20 Zeichen) | Euro je Kilometer oder Stunde. |
-| `beschreibung` | nein | Zeichenkette (höchstens 200 Zeichen) | Etwa „Fahrkarte VRR, Hin- und Rückfahrt“. |
+| `betrag` | nein, Inhalt | Zeichenkette (höchstens 20 Zeichen) | Euro, etwa 7,40. |
+| `menge` | nein, Inhalt | Zeichenkette (höchstens 20 Zeichen) | Kilometer oder Stunden. |
+| `einzelsatz` | nein, Inhalt | Zeichenkette (höchstens 20 Zeichen) | Euro je Kilometer oder Stunde. |
+| `beschreibung` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Etwa „Fahrkarte VRR, Hin- und Rückfahrt“. |
 | `nachweis_liegt_vor` | nein | Wahrheitswert | Beleg oder Bescheinigung liegt der Verwaltung schon vor. |
 
 Beispiel 1:
@@ -3525,16 +3525,16 @@ Beispiel 1:
 
 - Art: Befehl
 - Eigentümer: `apps.session`
-- Sichtbarkeit: intern
+- Sichtbarkeit: personenbezogen
 - Schema: [`session.allowance.update/v1.json`](../mandari/hub/contracts/schemas/session.allowance.update/v1.json)
 
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `allowance` | ja | Zeichenkette (uuid) | Kennung des Postens. |
-| `betrag` | nein | Zeichenkette (höchstens 20 Zeichen) | Euro. |
-| `menge` | nein | Zeichenkette (höchstens 20 Zeichen) | Kilometer oder Stunden. |
-| `einzelsatz` | nein | Zeichenkette (höchstens 20 Zeichen) | Euro je Kilometer oder Stunde. |
-| `beschreibung` | nein | Zeichenkette (höchstens 200 Zeichen) | Kurze Beschreibung. |
+| `betrag` | nein, Inhalt | Zeichenkette (höchstens 20 Zeichen) | Euro. |
+| `menge` | nein, Inhalt | Zeichenkette (höchstens 20 Zeichen) | Kilometer oder Stunden. |
+| `einzelsatz` | nein, Inhalt | Zeichenkette (höchstens 20 Zeichen) | Euro je Kilometer oder Stunde. |
+| `beschreibung` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Kurze Beschreibung. |
 | `nachweis` | nein | Code: ``, `fehlt`, `liegt_vor` | liegt_vor, fehlt oder leer (nicht nötig). |
 
 Beispiel 1:
@@ -3552,22 +3552,22 @@ Beispiel 1:
 
 - Art: Befehl
 - Eigentümer: `apps.session`
-- Sichtbarkeit: intern
+- Sichtbarkeit: personenbezogen
 - Schema: [`session.allowance_profile.save/v1.json`](../mandari/hub/contracts/schemas/session.allowance_profile.save/v1.json)
 
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `person` | ja | Zeichenkette (uuid) | Kennung der Person. |
 | `personengruppe` | nein | Code: ``, `ratsmitglied`, `sachkundig_buerger`, `sachkundig_einwohner`, `bezirksvertretung`, `hinzugewaehlt`, `beirat`, `sonstige` | Festgelegte Personengruppe; leer, um sie aus den Mitgliedschaften abzuleiten. |
-| `kreditornummer` | nein | Zeichenkette (höchstens 40 Zeichen) | Nummer der Person im Finanzverfahren. |
+| `kreditornummer` | nein, Inhalt | Zeichenkette (höchstens 40 Zeichen) | Nummer der Person im Finanzverfahren. |
 | `verdienstausfall` | nein | Code: ``, `regel`, `nachweis`, `selbststaendig`, `arbeitgeber` | regel (Regelsatz ohne Nachweis), nachweis (eigener Satz mit Nachweis), selbststaendig (Pauschale je Stunde), arbeitgeber (Erstattung an den Arbeitgeber) oder leer. |
-| `stundensatz` | nein | Zeichenkette (höchstens 20 Zeichen) | Nachgewiesener Verdienstausfall bzw. Satz des Arbeitgebers je Stunde in Euro. |
+| `stundensatz` | nein, Inhalt | Zeichenkette (höchstens 20 Zeichen) | Nachgewiesener Verdienstausfall bzw. Satz des Arbeitgebers je Stunde in Euro. |
 | `nachweis_gueltig_bis` | nein | Zeichenkette oder null (date) | Letzter Tag, für den Bescheinigung oder Erklärung gelten; leer ohne Nachweis. |
 | `haushaltsfuehrung` | nein | Wahrheitswert | Die Person führt einen Haushalt (Entschädigung nach Satzung). |
-| `arbeitgeber_name` | nein | Zeichenkette (höchstens 200 Zeichen) | Name des Arbeitgebers als Zahlungsempfänger. |
-| `arbeitgeber_iban` | nein | Zeichenkette (höchstens 42 Zeichen) | Mit Prüfziffer. |
-| `arbeitgeber_bic` | nein | Zeichenkette (höchstens 11 Zeichen) | 8 oder 11 Zeichen. |
-| `entfernung_km` | nein | Zeichenkette (höchstens 20 Zeichen) | Kilometer zum Sitzungsort, einfache Strecke. |
+| `arbeitgeber_name` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Name des Arbeitgebers als Zahlungsempfänger. |
+| `arbeitgeber_iban` | nein, Inhalt | Zeichenkette (höchstens 42 Zeichen) | Mit Prüfziffer. |
+| `arbeitgeber_bic` | nein, Inhalt | Zeichenkette (höchstens 11 Zeichen) | 8 oder 11 Zeichen. |
+| `entfernung_km` | nein, Inhalt | Zeichenkette (höchstens 20 Zeichen) | Kilometer zum Sitzungsort, einfache Strecke. |
 | `verkehrsmittel` | nein | Code: ``, `kfz`, `oepnv`, `fahrrad` | kfz, oepnv, fahrrad oder leer. |
 
 Beispiel 1:
@@ -3670,8 +3670,8 @@ Beispiel 1:
 | `hoechstbetrag` | nein | Zeichenkette (höchstens 20 Zeichen) | Euro; leer ohne Grenze. |
 | `hoechststunden_tag` | nein | Zeichenkette (höchstens 20 Zeichen) | Für Posten mit Stunden, über alle Sitzungen eines Tages; leer ohne Grenze. |
 | `zuschlag_stunden` | nein | Zeichenkette (höchstens 20 Zeichen) | Stunden, die zur Dauer der Sitzung hinzukommen, etwa 1,0. |
-| `zeitfenster_von` | nein | Zeichenkette (Muster `^([01][0-9]\|2[0-3]):[0-5][0-9]$`) | Uhrzeit, ab der Stunden zählen, etwa 08:00. |
-| `zeitfenster_bis` | nein | Zeichenkette (Muster `^([01][0-9]\|2[0-3]):[0-5][0-9]$`) | Uhrzeit, bis zu der Stunden zählen, etwa 19:00. |
+| `zeitfenster_von` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Uhrzeit, ab der Stunden zählen, etwa 08:00. |
+| `zeitfenster_bis` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Uhrzeit, bis zu der Stunden zählen, etwa 19:00. |
 | `nur_werktags` | nein | Wahrheitswert | Stunden nur montags bis freitags. |
 | `hoechstzahl_tag` | nein | Ganzzahl (1 bis 366) | Posten dieser Art je Person und Tag. |
 | `hoechstzahl_jahr` | nein | Ganzzahl (1 bis 366) | Posten dieser Art je Person und Jahr, etwa für Fraktionssitzungen. |
@@ -5038,7 +5038,7 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `faction_meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
-| `anmerkung` | ja | Zeichenkette (höchstens 2000 Zeichen) | Warum die Sitzung nicht anerkannt wird. |
+| `anmerkung` | ja, Inhalt | Zeichenkette (höchstens 2000 Zeichen) | Warum die Sitzung nicht anerkannt wird. |
 
 Beispiel 1:
 
@@ -5055,21 +5055,21 @@ Beispiel 1:
 
 - Art: Befehl
 - Eigentümer: `apps.session`
-- Sichtbarkeit: intern
+- Sichtbarkeit: personenbezogen
 - Schema: [`session.faction_meeting.report/v1.json`](../mandari/hub/contracts/schemas/session.faction_meeting.report/v1.json)
 
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `faction` | ja | Zeichenkette (uuid) | Kennung der Fraktion oder Gruppe. |
 | `datum` | ja | Zeichenkette (date) | Tag der Fraktionssitzung. |
-| `beginn` | ja | Zeichenkette (Muster `^([01][0-9]\|2[0-3]):[0-5][0-9]$`) | Uhrzeit, etwa 18:00. |
-| `ende` | ja | Zeichenkette (Muster `^([01][0-9]\|2[0-3]):[0-5][0-9]$`) | Uhrzeit, etwa 20:30; früher als der Beginn heißt: am Folgetag. |
+| `beginn` | ja | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Uhrzeit, etwa 18:00. |
+| `ende` | ja | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Uhrzeit, etwa 20:30; früher als der Beginn heißt: am Folgetag. |
 | `art` | nein | Code: `gesamt`, `vorstand`, `arbeitskreis` | gesamt (Gesamtfraktion), vorstand oder arbeitskreis. |
-| `bezeichnung` | nein | Zeichenkette (höchstens 200 Zeichen) | Etwa der Name des Arbeitskreises. |
+| `bezeichnung` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Etwa der Name des Arbeitskreises. |
 | `teilnehmende` | ja | Liste aus Objekt (0 bis 200 Einträge) | Personen mit optionaler Ankunft und optionalem Abgang; beim Ändern die vollständige Liste. |
 | `teilnehmende[].person` | ja | Zeichenkette (uuid) | Kennung der Person. |
-| `teilnehmende[].ankunft` | nein | Zeichenkette (Muster `^([01][0-9]\|2[0-3]):[0-5][0-9]$`) | Uhrzeit, etwa 18:15. |
-| `teilnehmende[].abgang` | nein | Zeichenkette (Muster `^([01][0-9]\|2[0-3]):[0-5][0-9]$`) | Uhrzeit, etwa 20:30. |
+| `teilnehmende[].ankunft` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Uhrzeit, etwa 18:15. |
+| `teilnehmende[].abgang` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Uhrzeit, etwa 20:30. |
 
 Beispiel 1:
 
@@ -5098,7 +5098,7 @@ Beispiel 1:
 
 - Art: Befehl
 - Eigentümer: `apps.session`
-- Sichtbarkeit: intern
+- Sichtbarkeit: personenbezogen
 - Schema: [`session.faction_meeting.update/v1.json`](../mandari/hub/contracts/schemas/session.faction_meeting.update/v1.json)
 
 | Feld | Pflicht | Typ | Beschreibung |
@@ -5106,14 +5106,14 @@ Beispiel 1:
 | `faction_meeting` | ja | Zeichenkette (uuid) | Kennung der gemeldeten Fraktionssitzung. |
 | `faction` | nein | Zeichenkette (uuid) | Kennung der Fraktion oder Gruppe. |
 | `datum` | nein | Zeichenkette (date) | Tag der Fraktionssitzung. |
-| `beginn` | nein | Zeichenkette (Muster `^([01][0-9]\|2[0-3]):[0-5][0-9]$`) | Uhrzeit, etwa 18:00. |
-| `ende` | nein | Zeichenkette (Muster `^([01][0-9]\|2[0-3]):[0-5][0-9]$`) | Uhrzeit, etwa 20:30; früher als der Beginn heißt: am Folgetag. |
+| `beginn` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Uhrzeit, etwa 18:00. |
+| `ende` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Uhrzeit, etwa 20:30; früher als der Beginn heißt: am Folgetag. |
 | `art` | nein | Code: `gesamt`, `vorstand`, `arbeitskreis` | gesamt (Gesamtfraktion), vorstand oder arbeitskreis. |
-| `bezeichnung` | nein | Zeichenkette (höchstens 200 Zeichen) | Etwa der Name des Arbeitskreises. |
+| `bezeichnung` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Etwa der Name des Arbeitskreises. |
 | `teilnehmende` | nein | Liste aus Objekt (0 bis 200 Einträge) | Personen mit optionaler Ankunft und optionalem Abgang; beim Ändern die vollständige Liste. |
 | `teilnehmende[].person` | ja | Zeichenkette (uuid) | Kennung der Person. |
-| `teilnehmende[].ankunft` | nein | Zeichenkette (Muster `^([01][0-9]\|2[0-3]):[0-5][0-9]$`) | Uhrzeit, etwa 18:15. |
-| `teilnehmende[].abgang` | nein | Zeichenkette (Muster `^([01][0-9]\|2[0-3]):[0-5][0-9]$`) | Uhrzeit, etwa 20:30. |
+| `teilnehmende[].ankunft` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Uhrzeit, etwa 18:15. |
+| `teilnehmende[].abgang` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Uhrzeit, etwa 20:30. |
 
 Beispiel 1:
 

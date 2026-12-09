@@ -57807,7 +57807,7 @@
         "description": "Die Verwaltung legt einen Posten von Hand an, etwa eine Fahrkarte, Kinderbetreuung oder eine Auslage, zu einer Sitzung (Anwesenheit der Person), einer Fraktionssitzung (Teilnahme) oder nur zu einem Tag. Betrag direkt oder als Menge mal Satz; ein Höchstbetrag der Regel gilt. Braucht die Art einen Nachweis, ist er „fehlt“, bis er vorliegt. Posten schon vorhanden: 409 posten-vorhanden. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
         "x-kind": "command",
         "x-owner": "apps.session",
-        "x-visibility": "intern",
+        "x-visibility": "personenbezogen",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -57861,25 +57861,29 @@
             "title": "Betrag",
             "description": "Euro, etwa 7,40.",
             "type": "string",
-            "maxLength": 20
+            "maxLength": 20,
+            "x-content": true
           },
           "menge": {
             "title": "Menge",
             "description": "Kilometer oder Stunden.",
             "type": "string",
-            "maxLength": 20
+            "maxLength": 20,
+            "x-content": true
           },
           "einzelsatz": {
             "title": "Satz",
             "description": "Euro je Kilometer oder Stunde.",
             "type": "string",
-            "maxLength": 20
+            "maxLength": 20,
+            "x-content": true
           },
           "beschreibung": {
             "title": "Beschreibung",
             "description": "Etwa „Fahrkarte VRR, Hin- und Rückfahrt“.",
             "type": "string",
-            "maxLength": 200
+            "maxLength": 200,
+            "x-content": true
           },
           "nachweis_liegt_vor": {
             "title": "Nachweis liegt vor",
@@ -58124,7 +58128,7 @@
         "description": "Die Verwaltung ändert einen ausstehenden Posten: Betrag, Menge, Satz, Beschreibung oder Nachweis. Wer Betrag, Menge oder Satz ändert, genehmigt den Posten danach nicht selbst. Genehmigte, exportierte oder ausgezahlte Posten: 409 nicht-aenderbar. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
         "x-kind": "command",
         "x-owner": "apps.session",
-        "x-visibility": "intern",
+        "x-visibility": "personenbezogen",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -58141,25 +58145,29 @@
             "title": "Betrag",
             "description": "Euro.",
             "type": "string",
-            "maxLength": 20
+            "maxLength": 20,
+            "x-content": true
           },
           "menge": {
             "title": "Menge",
             "description": "Kilometer oder Stunden.",
             "type": "string",
-            "maxLength": 20
+            "maxLength": 20,
+            "x-content": true
           },
           "einzelsatz": {
             "title": "Satz",
             "description": "Euro je Kilometer oder Stunde.",
             "type": "string",
-            "maxLength": 20
+            "maxLength": 20,
+            "x-content": true
           },
           "beschreibung": {
             "title": "Beschreibung",
             "description": "Kurze Beschreibung.",
             "type": "string",
-            "maxLength": 200
+            "maxLength": 200,
+            "x-content": true
           },
           "nachweis": {
             "title": "Nachweis",
@@ -58184,7 +58192,7 @@
         "description": "Die Verwaltung pflegt die Angaben einer Person für ihre Entschädigung; nur übergebene Felder ändern sich. Alle Angaben liegen mit dem Schlüssel der Person verschlüsselt. Ändert sich das Konto des Arbeitgebers, verfallen Genehmigungen offener Posten an ihn. Nur die Person selbst sendet den Befehl, keine Anwendung. Ungültige IBAN oder BIC: 422 unzulaessig. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
         "x-kind": "command",
         "x-owner": "apps.session",
-        "x-visibility": "intern",
+        "x-visibility": "personenbezogen",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -58216,7 +58224,8 @@
             "title": "Kreditornummer",
             "description": "Nummer der Person im Finanzverfahren.",
             "type": "string",
-            "maxLength": 40
+            "maxLength": 40,
+            "x-content": true
           },
           "verdienstausfall": {
             "title": "Verdienstausfall",
@@ -58234,7 +58243,8 @@
             "title": "Stundensatz",
             "description": "Nachgewiesener Verdienstausfall bzw. Satz des Arbeitgebers je Stunde in Euro.",
             "type": "string",
-            "maxLength": 20
+            "maxLength": 20,
+            "x-content": true
           },
           "nachweis_gueltig_bis": {
             "title": "Nachweis gültig bis",
@@ -58254,25 +58264,29 @@
             "title": "Arbeitgeber",
             "description": "Name des Arbeitgebers als Zahlungsempfänger.",
             "type": "string",
-            "maxLength": 200
+            "maxLength": 200,
+            "x-content": true
           },
           "arbeitgeber_iban": {
             "title": "IBAN des Arbeitgebers",
             "description": "Mit Prüfziffer.",
             "type": "string",
-            "maxLength": 42
+            "maxLength": 42,
+            "x-content": true
           },
           "arbeitgeber_bic": {
             "title": "BIC des Arbeitgebers",
             "description": "8 oder 11 Zeichen.",
             "type": "string",
-            "maxLength": 11
+            "maxLength": 11,
+            "x-content": true
           },
           "entfernung_km": {
             "title": "Entfernung",
             "description": "Kilometer zum Sitzungsort, einfache Strecke.",
             "type": "string",
-            "maxLength": 20
+            "maxLength": 20,
+            "x-content": true
           },
           "verkehrsmittel": {
             "title": "Verkehrsmittel",
@@ -58502,13 +58516,13 @@
             "title": "Anrechenbar ab",
             "description": "Uhrzeit, ab der Stunden zählen, etwa 08:00.",
             "type": "string",
-            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+            "pattern": "^[0-2][0-9]:[0-5][0-9]$"
           },
           "zeitfenster_bis": {
             "title": "Anrechenbar bis",
             "description": "Uhrzeit, bis zu der Stunden zählen, etwa 19:00.",
             "type": "string",
-            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+            "pattern": "^[0-2][0-9]:[0-5][0-9]$"
           },
           "nur_werktags": {
             "title": "Nur werktags",
@@ -60879,7 +60893,8 @@
             "description": "Warum die Sitzung nicht anerkannt wird.",
             "type": "string",
             "minLength": 1,
-            "maxLength": 2000
+            "maxLength": 2000,
+            "x-content": true
           }
         },
         "examples": [
@@ -60894,7 +60909,7 @@
         "description": "Eine Fraktion oder der Sitzungsdienst meldet eine Fraktionssitzung mit Teilnehmenden; sie ist dann „gemeldet“ und zählt erst nach der Anerkennung für die Entschädigung. Nur für Fraktionen und Gruppen, sonst 422 unzulaessig. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
         "x-kind": "command",
         "x-owner": "apps.session",
-        "x-visibility": "intern",
+        "x-visibility": "personenbezogen",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -60921,13 +60936,13 @@
             "title": "Beginn",
             "description": "Uhrzeit, etwa 18:00.",
             "type": "string",
-            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+            "pattern": "^[0-2][0-9]:[0-5][0-9]$"
           },
           "ende": {
             "title": "Ende",
             "description": "Uhrzeit, etwa 20:30; früher als der Beginn heißt: am Folgetag.",
             "type": "string",
-            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+            "pattern": "^[0-2][0-9]:[0-5][0-9]$"
           },
           "art": {
             "title": "Art",
@@ -60943,7 +60958,8 @@
             "title": "Bezeichnung",
             "description": "Etwa der Name des Arbeitskreises.",
             "type": "string",
-            "maxLength": 200
+            "maxLength": 200,
+            "x-content": true
           },
           "teilnehmende": {
             "title": "Teilnehmende",
@@ -60967,13 +60983,13 @@
                   "title": "Ankunft",
                   "description": "Uhrzeit, etwa 18:15.",
                   "type": "string",
-                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  "pattern": "^[0-2][0-9]:[0-5][0-9]$"
                 },
                 "abgang": {
                   "title": "Abgang",
                   "description": "Uhrzeit, etwa 20:30.",
                   "type": "string",
-                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  "pattern": "^[0-2][0-9]:[0-5][0-9]$"
                 }
               }
             }
@@ -61003,7 +61019,7 @@
         "description": "Die Verwaltung ändert eine gemeldete Fraktionssitzung; nur übergebene Felder ändern sich, Teilnehmende als vollständige Liste. Anerkannte oder abgelehnte: 409 nicht-gemeldet. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
         "x-kind": "command",
         "x-owner": "apps.session",
-        "x-visibility": "intern",
+        "x-visibility": "personenbezogen",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -61032,13 +61048,13 @@
             "title": "Beginn",
             "description": "Uhrzeit, etwa 18:00.",
             "type": "string",
-            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+            "pattern": "^[0-2][0-9]:[0-5][0-9]$"
           },
           "ende": {
             "title": "Ende",
             "description": "Uhrzeit, etwa 20:30; früher als der Beginn heißt: am Folgetag.",
             "type": "string",
-            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+            "pattern": "^[0-2][0-9]:[0-5][0-9]$"
           },
           "art": {
             "title": "Art",
@@ -61054,7 +61070,8 @@
             "title": "Bezeichnung",
             "description": "Etwa der Name des Arbeitskreises.",
             "type": "string",
-            "maxLength": 200
+            "maxLength": 200,
+            "x-content": true
           },
           "teilnehmende": {
             "title": "Teilnehmende",
@@ -61078,13 +61095,13 @@
                   "title": "Ankunft",
                   "description": "Uhrzeit, etwa 18:15.",
                   "type": "string",
-                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  "pattern": "^[0-2][0-9]:[0-5][0-9]$"
                 },
                 "abgang": {
                   "title": "Abgang",
                   "description": "Uhrzeit, etwa 20:30.",
                   "type": "string",
-                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  "pattern": "^[0-2][0-9]:[0-5][0-9]$"
                 }
               }
             }

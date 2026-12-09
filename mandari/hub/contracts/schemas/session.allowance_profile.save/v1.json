@@ -5,7 +5,7 @@
   "description": "Die Verwaltung pflegt die Angaben einer Person für ihre Entschädigung; nur übergebene Felder ändern sich. Alle Angaben liegen mit dem Schlüssel der Person verschlüsselt. Ändert sich das Konto des Arbeitgebers, verfallen Genehmigungen offener Posten an ihn. Nur die Person selbst sendet den Befehl, keine Anwendung. Ungültige IBAN oder BIC: 422 unzulaessig. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
   "x-kind": "command",
   "x-owner": "apps.session",
-  "x-visibility": "intern",
+  "x-visibility": "personenbezogen",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -37,7 +37,8 @@
       "title": "Kreditornummer",
       "description": "Nummer der Person im Finanzverfahren.",
       "type": "string",
-      "maxLength": 40
+      "maxLength": 40,
+      "x-content": true
     },
     "verdienstausfall": {
       "title": "Verdienstausfall",
@@ -55,7 +56,8 @@
       "title": "Stundensatz",
       "description": "Nachgewiesener Verdienstausfall bzw. Satz des Arbeitgebers je Stunde in Euro.",
       "type": "string",
-      "maxLength": 20
+      "maxLength": 20,
+      "x-content": true
     },
     "nachweis_gueltig_bis": {
       "title": "Nachweis gültig bis",
@@ -75,25 +77,29 @@
       "title": "Arbeitgeber",
       "description": "Name des Arbeitgebers als Zahlungsempfänger.",
       "type": "string",
-      "maxLength": 200
+      "maxLength": 200,
+      "x-content": true
     },
     "arbeitgeber_iban": {
       "title": "IBAN des Arbeitgebers",
       "description": "Mit Prüfziffer.",
       "type": "string",
-      "maxLength": 42
+      "maxLength": 42,
+      "x-content": true
     },
     "arbeitgeber_bic": {
       "title": "BIC des Arbeitgebers",
       "description": "8 oder 11 Zeichen.",
       "type": "string",
-      "maxLength": 11
+      "maxLength": 11,
+      "x-content": true
     },
     "entfernung_km": {
       "title": "Entfernung",
       "description": "Kilometer zum Sitzungsort, einfache Strecke.",
       "type": "string",
-      "maxLength": 20
+      "maxLength": 20,
+      "x-content": true
     },
     "verkehrsmittel": {
       "title": "Verkehrsmittel",
