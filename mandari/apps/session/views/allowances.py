@@ -13,6 +13,7 @@ protokolliert der Befehl; die Datei baut die View danach mit einer Lesefunktion 
 """
 
 import logging
+from datetime import date
 from decimal import Decimal
 from urllib.parse import urlencode
 
@@ -334,6 +335,16 @@ class AllowanceGenerateView(SessionViewMixin, View):
             messages.info(
                 request,
                 f"{run['uebersprungen_grenze']} Posten nicht erzeugt: Höchstzahl je Tag oder Jahr laut Regel erreicht.",
+            )
+        if run.get("zu_hoch"):
+            faelle = ", ".join(
+                f"{dict(POSTENARTEN).get(fall['art'], fall['art'])} am {date.fromisoformat(fall['tag']):%d.%m.%Y}"
+                for fall in run["zu_hoch"][:5]
+            )
+            messages.warning(
+                request,
+                f"{len(run['zu_hoch'])} Posten nicht erzeugt, der Betrag läge über 999.999,99 € ({faelle}). Bitte "
+                "Satz und Höchstbetrag der Regel sowie die Entfernung im Entschädigungsprofil prüfen.",
             )
         if run.get("ohne_sitzungsende"):
             messages.warning(

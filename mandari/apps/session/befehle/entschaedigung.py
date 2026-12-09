@@ -23,7 +23,7 @@ from datetime import date, time
 from decimal import Decimal
 from typing import Any, Final
 
-from django.db.models import ProtectedError
+from django.db.models import ProtectedError, RestrictedError
 from django.utils import timezone
 
 from hub.commands import CommandError, HandlerResult
@@ -89,6 +89,12 @@ NICHT_LOESCHBAR: Final = (
 )
 POSTEN_VORHANDEN: Final = "Für diesen Anlass gibt es diesen Posten schon. Bitte den vorhandenen Posten ändern."
 POSTEN_NICHT_AENDERBAR: Final = "Nur ausstehende, noch nicht exportierte Posten lassen sich ändern."
+TEILNAHME_MIT_POSTEN: Final = (
+    "Für eine der entfernten Personen gibt es schon Posten zu dieser Fraktionssitzung. Bitte die Posten zuerst "
+    "stornieren."
+)
+BETRAG_ZU_HOCH: Final = "Der Betrag ist zu hoch (höchstens 999.999,99 €). Bitte Menge und Satz prüfen."
+NACHWEIS_NOETIG: Final = "Für diesen Posten ist ein Nachweis nötig. Bitte „fehlt“ oder „liegt vor“ wählen."
 ANLASS_FEHLT: Final = "Bitte eine Sitzung, eine Fraktionssitzung oder einen Tag angeben."
 
 #: Steuer eines Postens, den die Verwaltung ohne passende Regel von Hand anlegt
@@ -256,7 +262,7 @@ def regel_loeschen(kontext: Kontext) -> HandlerResult:
     quittung = kontext.quittung(regel)
     try:
         regel.delete()
-    except ProtectedError as exc:
+    except (ProtectedError, RestrictedError) as exc:
         raise CommandError.of(409, "regel-in-gebrauch", REGEL_IN_GEBRAUCH) from exc
     return quittung
 
@@ -449,7 +455,10 @@ def _teilnahmen_setzen(kontext: Kontext, sitzung: Any) -> None:
             "abgang": _uhrzeit(eintrag, "abgang"),
             "index": index,
         }
-    sitzung.teilnahmen.exclude(person_id__in=gewuenscht).delete()
+    entfallen = sitzung.teilnahmen.exclude(person_id__in=gewuenscht)
+    if SessionAllowance.objects.filter(fraktionsteilnahme__in=entfallen).exists():
+        raise CommandError.of(409, "posten-vorhanden", TEILNAHME_MIT_POSTEN)
+    entfallen.delete()
     vorhanden = {t.person_id: t for t in sitzung.teilnahmen.all()}
     for person_id, angaben in gewuenscht.items():
         teilnahme = vorhanden.get(person_id) or SessionFraktionssitzungTeilnahme(
@@ -510,6 +519,7 @@ def posten_anlegen(kontext: Kontext) -> HandlerResult:
         betrag = (menge * einzelsatz).quantize(Decimal("0.01"))
     if regel is not None and regel.hoechstbetrag is not None:
         betrag = min(betrag, regel.hoechstbetrag)
+    _betrag_speicherbar(betrag)
     posten = SessionAllowance.objects.create(
         tenant=kontext.tenant,
         person=person,
@@ -530,6 +540,12 @@ def posten_anlegen(kontext: Kontext) -> HandlerResult:
         created_by=kontext.session_user,
     )
     return kontext.quittung(posten, betrag=allowance_service.csv_amount(betrag), nachweis=nachweis)
+
+
+def _betrag_speicherbar(betrag: Decimal) -> None:
+    """Endbetrag (nach Menge × Satz und Höchstbetrag) muss in das Betragsfeld passen, sonst 422 statt 500."""
+    if betrag > allowance_service.MAX_AMOUNT:
+        raise CommandError.rule(BETRAG_ZU_HOCH, "betrag")
 
 
 def _anwesenheit(kontext: Kontext, person: Any) -> Any:
@@ -589,6 +605,7 @@ def posten_aendern(kontext: Kontext) -> HandlerResult:
         and posten.amount > posten.regel.hoechstbetrag
     ):
         posten.amount = posten.regel.hoechstbetrag
+    _betrag_speicherbar(posten.amount)
     if geaendert:
         posten.created_by = kontext.session_user
     if "beschreibung" in inhalt:
@@ -596,6 +613,8 @@ def posten_aendern(kontext: Kontext) -> HandlerResult:
         geaendert.append("beschreibung")
     if "nachweis" in inhalt:
         nachweis = _wahl(inhalt, "nachweis", SessionAllowance.NACHWEIS_CHOICES)
+        if not nachweis and entschaedigung_service.nachweis_noetig(posten):
+            raise CommandError.rule(NACHWEIS_NOETIG, "nachweis")
         if posten.nachweis != nachweis:
             posten.nachweis = nachweis
             geaendert.append("nachweis")

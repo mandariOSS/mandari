@@ -65,6 +65,12 @@ NACHWEIS_IM_PROFIL = frozenset({*VERDIENSTAUSFALL_ART.values(), HAUSHALTSFUEHRUN
 #: Nachweise, ohne die ein Posten nicht freigegeben wird
 NACHWEIS_PFLICHT = frozenset({"beleg", "bescheinigung", "erklaerung"})
 
+#: Nachweise, die als Unterlage mit Ablaufdatum im Profil liegen können; ein Beleg gehört dagegen zum einzelnen Posten
+NACHWEIS_DAUERHAFT = frozenset({"bescheinigung", "erklaerung"})
+
+#: Höchster Betrag eines Postens (``SessionAllowance.amount``: acht Stellen, zwei davon nach dem Komma)
+SPEICHERGRENZE = Decimal("999999.99")
+
 #: Postenarten, die nur von Hand entstehen (Betrag laut Beleg)
 NUR_VON_HAND = frozenset({"fahrtkosten_beleg", "betreuung", "auslage"})
 
@@ -107,27 +113,47 @@ def gruppe_aus(mitgliedschaften: Iterable[tuple[str, str]]) -> str:
     return next((gruppe for gruppe in GRUPPEN_VORRANG if gruppe in gefunden), "sonstige")
 
 
+#: Mitgliedschaft für die Personengruppe: Funktion, Gremiumsart, Beginn, Ende (leer: offen)
+Mitgliedschaft = tuple[str, str, date | None, date | None]
+
+
+def mitgliedschaften(tenant: Any, kennungen: Iterable[Any], start: date, ende: date) -> dict[Any, list[Mitgliedschaft]]:
+    """Mitgliedschaften je Person (Kennung), die den Zeitraum berühren, mit ihrer Gültigkeit (eine Abfrage)."""
+    from apps.session.models import SessionOrganizationMembership
+
+    zeilen: dict[Any, list[Mitgliedschaft]] = defaultdict(list)
+    abfrage = (
+        SessionOrganizationMembership.objects.filter(person_id__in=set(kennungen), organization__tenant=tenant)
+        .filter(Q(start_date__isnull=True) | Q(start_date__lte=ende))
+        .filter(Q(end_date__isnull=True) | Q(end_date__gte=start))
+        .values_list("person_id", "role", "organization__organization_type", "start_date", "end_date")
+    )
+    for person_id, rolle, art, von, bis in abfrage:
+        zeilen[person_id].append((rolle, art, von, bis))
+    return zeilen
+
+
+def gruppe_am(zeilen: Iterable[Mitgliedschaft], tag: date, profil: Any = None) -> str:
+    """Personengruppe am Tag: aus dem Profil, sonst aus den Mitgliedschaften, die an diesem Tag gelten."""
+    festgelegt = getattr(profil, "personengruppe", "")
+    if festgelegt:
+        return str(festgelegt)
+    return gruppe_aus(
+        (rolle, art) for rolle, art, von, bis in zeilen if (von is None or von <= tag) and (bis is None or bis >= tag)
+    )
+
+
 def personengruppen(
     tenant: Any, personen: Iterable[Any], start: date, ende: date, profile: dict[Any, Any] | None = None
 ) -> dict[Any, str]:
     """Personengruppe je Person (Kennung) im Zeitraum: aus dem Profil, sonst aus den Mitgliedschaften im Zeitraum."""
-    from apps.session.models import SessionOrganizationMembership
-
     kennungen = set(personen)
-    zeilen: dict[Any, list[tuple[str, str]]] = defaultdict(list)
-    mitgliedschaften = (
-        SessionOrganizationMembership.objects.filter(person_id__in=kennungen, organization__tenant=tenant)
-        .filter(Q(start_date__isnull=True) | Q(start_date__lte=ende))
-        .filter(Q(end_date__isnull=True) | Q(end_date__gte=start))
-        .values_list("person_id", "role", "organization__organization_type")
-    )
-    for person_id, rolle, art in mitgliedschaften:
-        zeilen[person_id].append((rolle, art))
+    zeilen = mitgliedschaften(tenant, kennungen, start, ende)
     profile = profile or {}
     ergebnis: dict[Any, str] = {}
     for kennung in kennungen:
         festgelegt = getattr(profile.get(kennung), "personengruppe", "")
-        ergebnis[kennung] = festgelegt or gruppe_aus(zeilen.get(kennung, ()))
+        ergebnis[kennung] = festgelegt or gruppe_aus((rolle, art) for rolle, art, _von, _bis in zeilen.get(kennung, ()))
     return ergebnis
 
 
@@ -210,13 +236,22 @@ def _zeitpunkt(tag: date, uhrzeit: time) -> datetime:
 def _zuschneiden(
     beginn: datetime, ende: datetime | None, tag: date, ankunft: Any, abgang: Any
 ) -> tuple[datetime, datetime | None]:
-    """Zeitraum auf Ankunft und Abgang der Person begrenzen (Uhrzeiten ohne Datum gelten am Tag des Anlasses)."""
+    """
+    Zeitraum auf Ankunft und Abgang der Person begrenzen.
+
+    Uhrzeiten ohne Datum gelten am Tag des Anlasses. Reicht der Anlass über Mitternacht, gehört eine Ankunft vor
+    seinem Beginn zum Folgetag (Sitzung 23:00 bis 2:00, Ankunft 0:30); ein Abgang vor der Ankunft ebenso.
+    """
+    folgetag = tag + timedelta(days=1)
     if ankunft is not None:
-        beginn = max(beginn, _zeitpunkt(tag, ankunft))
+        da = _zeitpunkt(tag, ankunft)
+        if da < beginn and ende is not None and _zeitpunkt(folgetag, ankunft) <= ende:
+            da = _zeitpunkt(folgetag, ankunft)
+        beginn = max(beginn, da)
     if abgang is not None and ende is not None:
         weg = _zeitpunkt(tag, abgang)
         if weg < beginn:
-            weg += timedelta(days=1)
+            weg = _zeitpunkt(folgetag, abgang)
         ende = min(ende, weg)
     return beginn, ende
 
@@ -245,7 +280,7 @@ def anlass_aus_teilnahme(teilnahme: Any) -> Anlass:
     beginn = _zeitpunkt(sitzung.datum, sitzung.beginn)
     ende = _zeitpunkt(sitzung.datum, sitzung.ende)
     if ende <= beginn:
-        ende += timedelta(days=1)
+        ende = _zeitpunkt(sitzung.datum + timedelta(days=1), sitzung.ende)
     beginn, bis = _zuschneiden(beginn, ende, sitzung.datum, teilnahme.ankunft, teilnahme.abgang)
     return Anlass(
         person=teilnahme.person,
@@ -362,18 +397,21 @@ class Regelwerk:
         regeln: Sequence[Any],
         saetze: dict[tuple[Any, str], Decimal],
         profile: dict[Any, Any],
-        gruppen: dict[Any, str],
+        mitgliedschaften: dict[Any, list[Mitgliedschaft]],
         zaehler: _Zaehler,
     ) -> None:
         self.regeln = regeln
         self.saetze = saetze
         self.profile = profile
-        self.gruppen = gruppen
+        self.mitgliedschaften = mitgliedschaften
         self.zaehler = zaehler
+        self._gruppen: dict[tuple[Any, date], str] = {}
         #: Anlässe, für die Stunden nicht berechenbar waren (Ende der Sitzung fehlt)
         self.ohne_dauer = 0
         #: Personen mit Verdienstausfall nach eigenem Satz, aber ohne Stundensatz im Profil
         self.ohne_satz = 0
+        #: Vorschläge über der Speichergrenze (Art, Tag, Regel): nicht angelegt, sondern gemeldet
+        self.zu_hoch: list[tuple[str, date, Any]] = []
 
     @classmethod
     def laden(cls, tenant: Any, personen: Iterable[Any], start: date, ende: date) -> Regelwerk:
@@ -399,7 +437,7 @@ class Regelwerk:
             profil.person_id: profil
             for profil in SessionEntschaedigungsprofil.objects.filter(tenant=tenant, person_id__in=kennungen)
         }
-        gruppen = personengruppen(tenant, kennungen, start, ende, profile)
+        zeilen = mitgliedschaften(tenant, kennungen, start, ende)
         zaehler = _Zaehler()
         mit_grenzen = any(
             r.hoechstzahl_tag is not None or r.hoechstzahl_jahr is not None or r.hoechststunden_tag is not None
@@ -419,15 +457,24 @@ class Regelwerk:
             )
             for person_id, kind, attendance_id, teilnahme_id, tag, menge in bestand:
                 zaehler.zaehlen(person_id, kind, _art_des_postens(attendance_id, teilnahme_id), tag, menge)
-        return cls(regeln, saetze, profile, gruppen, zaehler)
+        return cls(regeln, saetze, profile, zeilen, zaehler)
 
     # --- Rechnen -----------------------------------------------------------------------------------------------
+
+    def gruppe(self, person_id: Any, tag: date) -> str:
+        """Personengruppe am Tag des Anlasses (Profil vor Mitgliedschaften, die an diesem Tag gelten)."""
+        schluessel = (person_id, tag)
+        if schluessel not in self._gruppen:
+            self._gruppen[schluessel] = gruppe_am(
+                self.mitgliedschaften.get(person_id, ()), tag, self.profile.get(person_id)
+            )
+        return self._gruppen[schluessel]
 
     def regel(self, art: str, anlass: Anlass) -> Any | None:
         return regel_fuer(
             self.regeln,
             art,
-            gruppe=self.gruppen.get(anlass.person.pk, "sonstige"),
+            gruppe=self.gruppe(anlass.person.pk, anlass.tag),
             anlass=anlass.art,
             gremium=anlass.gremium,
             tag=anlass.tag,
@@ -436,25 +483,35 @@ class Regelwerk:
     def vorschlaege(self, anlass: Anlass) -> list[Vorschlag]:
         """Posten für einen Anlass: Sitzungsgeld, Fahrt und Zeit, soweit Regeln und Profil sie hergeben."""
         profil = self.profile.get(anlass.person.pk)
-        ergebnis = [self._sitzungsgeld(anlass)]
-        fahrt = self._fahrt(anlass, profil)
-        if fahrt is not None:
-            ergebnis.append(fahrt)
-        zeit = self._zeit(anlass, profil)
-        if zeit is not None:
-            ergebnis.append(zeit)
+        ergebnis: list[Vorschlag] = []
+        for vorschlag in (self._sitzungsgeld(anlass, profil), self._fahrt(anlass, profil), self._zeit(anlass, profil)):
+            if vorschlag is None:
+                continue
+            if vorschlag.amount > SPEICHERGRENZE:
+                # Regel oder Profil ergeben einen unmöglichen Betrag: melden statt kürzen und statt den Lauf scheitern lassen
+                self.zu_hoch.append((vorschlag.kind, anlass.tag, vorschlag.regel))
+                continue
+            ergebnis.append(vorschlag)
         return ergebnis
 
-    def _sitzungsgeld(self, anlass: Anlass) -> Vorschlag:
+    def _sitzungsgeld(self, anlass: Anlass, profil: Any) -> Vorschlag:
         regel = self.regel(SITZUNGSGELD, anlass)
-        steuer = regel.steuer if regel is not None else "aufwand"
-        if anlass.art == ANLASS_GREMIUM:
-            satz = self.saetze.get((anlass.gremium.pk, anlass.rolle))
-            if satz is not None:
-                return Vorschlag(SITZUNGSGELD, satz, regel=regel, steuer=steuer)
-        if regel is not None:
-            return Vorschlag(SITZUNGSGELD, regel.betrag, regel=regel, steuer=steuer)
-        return Vorschlag(SITZUNGSGELD, anlass.gremium.allowance_amount or NULL, steuer=steuer)
+        if regel is None:
+            betrag = anlass.gremium.allowance_amount or NULL
+            if anlass.art == ANLASS_GREMIUM:
+                betrag = self.saetze.get((anlass.gremium.pk, anlass.rolle), betrag)
+            return Vorschlag(SITZUNGSGELD, betrag, steuer="aufwand")
+        nachweis = self._nachweis(SITZUNGSGELD, regel, profil, anlass.tag)
+        satz = self.saetze.get((anlass.gremium.pk, anlass.rolle)) if anlass.art == ANLASS_GREMIUM else None
+        if satz is not None:
+            return Vorschlag(SITZUNGSGELD, satz, regel=regel, steuer=regel.steuer, nachweis=nachweis)
+        return Vorschlag(
+            SITZUNGSGELD,
+            _gedeckelt(regel.betrag, regel.hoechstbetrag),
+            regel=regel,
+            steuer=regel.steuer,
+            nachweis=nachweis,
+        )
 
     def _fahrt(self, anlass: Anlass, profil: Any) -> Vorschlag | None:
         km = profil.entfernung if profil is not None else None
@@ -520,11 +577,21 @@ class Regelwerk:
 
     @staticmethod
     def _nachweis(art: str, regel: Any, profil: Any, tag: date) -> str:
-        """Stand des Nachweises: leer (nicht nötig), ``liegt_vor`` (gültig im Profil) oder ``fehlt``."""
+        """
+        Stand des Nachweises: leer (nicht nötig), ``liegt_vor`` oder ``fehlt``.
+
+        ``liegt_vor`` nur, wenn die Regel eine Bescheinigung oder Erklärung verlangt und das Profil eine am Tag gültige
+        hat (Verdienstausfall, Haushaltsführung). Einen Beleg verlangt die Regel je Posten, den ersetzt das Profil nie.
+        """
         if regel.nachweis not in NACHWEIS_PFLICHT:
             return ""
         gueltig_bis = getattr(profil, "nachweis_gueltig_bis", None)
-        if art in NACHWEIS_IM_PROFIL and gueltig_bis is not None and gueltig_bis >= tag:
+        if (
+            regel.nachweis in NACHWEIS_DAUERHAFT
+            and art in NACHWEIS_IM_PROFIL
+            and gueltig_bis is not None
+            and gueltig_bis >= tag
+        ):
             return "liegt_vor"
         return "fehlt"
 
@@ -544,13 +611,21 @@ def nachweis_fuer_neuen_posten(
     tenant: Any, art: str, anlass_art: str, gremium: Any, person: Any, tag: date
 ) -> tuple[Any, str]:
     """Regel und Nachweis-Stand für einen Posten, den die Verwaltung von Hand anlegt."""
-    from apps.session.models import SessionEntschaedigungsregel
+    from apps.session.models import SessionEntschaedigungsprofil, SessionEntschaedigungsregel
 
     regeln = SessionEntschaedigungsregel.objects.filter(tenant=tenant, art=art)
-    gruppe = personengruppen(tenant, [person.pk], tag, tag)[person.pk]
+    profil = SessionEntschaedigungsprofil.objects.filter(tenant=tenant, person=person).first()
+    gruppe = personengruppen(tenant, [person.pk], tag, tag, {person.pk: profil} if profil else None)[person.pk]
     regel = regel_fuer(regeln, art, gruppe=gruppe, anlass=anlass_art, gremium=gremium, tag=tag)
     pflicht = regel.nachweis in NACHWEIS_PFLICHT if regel is not None else art in NUR_VON_HAND
     return regel, ("fehlt" if pflicht else "")
+
+
+def nachweis_noetig(posten: Any) -> bool:
+    """Braucht der Posten einen Nachweis (laut Regel, ohne Regel bei Belegposten)? Dann ist „nicht nötig“ keine Wahl."""
+    if posten.regel_id is not None:
+        return bool(posten.regel.nachweis in NACHWEIS_PFLICHT)
+    return bool(posten.kind in NUR_VON_HAND)
 
 
 # =============================================================================

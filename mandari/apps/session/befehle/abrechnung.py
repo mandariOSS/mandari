@@ -36,7 +36,7 @@ from apps.events import CanonicalRef, publish, tenant_ref
 from hub.commands import CommandError, HandlerResult
 
 from .. import hub_events
-from ..models import SessionAllowance, SessionMonthlyAllowance, SessionOrganization
+from ..models import SessionAllowance, SessionMonthlyAllowance, SessionOrganization, SessionTenant
 from ..services import allowance_service, four_eyes_service
 from . import BEREICH, Kontext, befehl
 
@@ -86,9 +86,16 @@ POSTEN_NICHT_STORNIERBAR: Final = (
 
 @befehl(LAUF, recht=RECHT)
 def abrechnungslauf(kontext: Kontext) -> HandlerResult:
-    """Positionen des Zeitraums aus den Anwesenheiten erzeugen und vorhandene abgleichen (Abrechnungslauf)."""
+    """
+    Positionen des Zeitraums aus den Anwesenheiten erzeugen und vorhandene abgleichen (Abrechnungslauf).
+
+    Läufe eines Mandanten laufen nacheinander (Zeilensperre am Mandanten bis zum Ende der Transaktion): Jeder Lauf
+    liest den Bestand für die Grenzen je Tag und Jahr erst, wenn der vorige fertig ist. ``FOR NO KEY UPDATE`` hält
+    Schreibzugriffe mit Fremdschlüssel auf den Mandanten nicht auf.
+    """
     start, ende = _zeitraum(kontext, ZEITRAUM_LAUF)
     gremium = _gremium(kontext)
+    SessionTenant.objects.select_for_update(no_key=True).filter(pk=kontext.tenant.pk).first()
     stats = allowance_service.generate_allowances(
         kontext.tenant, start, ende, organization=gremium, created_by=kontext.session_user
     )
@@ -101,10 +108,16 @@ def abrechnungslauf(kontext: Kontext) -> HandlerResult:
         "uebersprungen_satz_null": stats["skipped_zero"],
         "uebersprungen_grenze": stats["skipped_limit"],
         "ohne_sitzungsende": stats["without_duration"],
+        "uebersprungen_zu_hoch": len(stats["too_high"]),
     }
     lauf = {"zeitraum": _zeitraum_text(start, ende), "gremium": gremium.name if gremium else "alle"}
     kontext.protokoll("create", kontext.tenant, abrechnungslauf=lauf | zahlen)
-    return _quittung(kontext, **zahlen)
+    # Ohne Person: Art, Tag und Regel genügen, um Regel oder Profil zu prüfen
+    zu_hoch = [
+        {"art": art, "tag": tag.isoformat(), "regel": str(regel.pk) if regel is not None else None}
+        for art, tag, regel in stats["too_high"]
+    ]
+    return _quittung(kontext, **zahlen, zu_hoch=zu_hoch)
 
 
 @befehl(GENEHMIGEN, recht=RECHT)

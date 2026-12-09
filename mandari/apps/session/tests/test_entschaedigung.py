@@ -34,6 +34,7 @@ from apps.session.models import (
     SessionEntschaedigungsprofil,
     SessionEntschaedigungsregel,
     SessionFraktionssitzung,
+    SessionFraktionssitzungTeilnahme,
     SessionMeeting,
     SessionOrganization,
     SessionOrganizationMembership,
@@ -817,3 +818,317 @@ def test_entschaedigung_nur_mit_recht(stadt: Stadt) -> None:
     assert not SessionEntschaedigungsregel.objects.exists()
     client.post(_adresse(stadt, "allowance_profile_save", person_id=person.pk), {"kreditornummer": "1"})
     assert not SessionEntschaedigungsprofil.objects.exists()
+
+
+# =============================================================================
+# Korrekturen aus dem Review von PR #1860
+# =============================================================================
+
+
+def test_ankunft_nach_mitternacht_gehoert_zum_folgetag(stadt: Stadt) -> None:
+    person = stadt.person("Uhu")
+    sitzung = SessionFraktionssitzung(
+        tenant=stadt.tenant, fraktion=stadt.fraktion, datum=DIENSTAG, beginn=time(23), ende=time(2)
+    )
+    spaet = entschaedigung_service.anlass_aus_teilnahme(
+        SessionFraktionssitzungTeilnahme(sitzung=sitzung, person=person, ankunft=time(0, 30), abgang=time(1))
+    )
+    mittwoch = date(2026, 11, 18)
+    assert (spaet.beginn, spaet.ende) == (
+        datetime.combine(mittwoch, time(0, 30), tzinfo=BERLIN),
+        datetime.combine(mittwoch, time(1), tzinfo=BERLIN),
+    )
+    frueh = entschaedigung_service.anlass_aus_teilnahme(
+        SessionFraktionssitzungTeilnahme(sitzung=sitzung, person=person, ankunft=time(23, 30), abgang=time(1))
+    )
+    assert frueh.beginn == datetime.combine(DIENSTAG, time(23, 30), tzinfo=BERLIN)
+    assert frueh.ende == datetime.combine(mittwoch, time(1), tzinfo=BERLIN)
+    # Ohne Mitternacht bleibt eine frühe Ankunft beim Beginn der Sitzung
+    abend = SessionFraktionssitzung(
+        tenant=stadt.tenant, fraktion=stadt.fraktion, datum=DIENSTAG, beginn=time(18), ende=time(20)
+    )
+    vorher = entschaedigung_service.anlass_aus_teilnahme(
+        SessionFraktionssitzungTeilnahme(sitzung=abend, person=person, ankunft=time(17, 30))
+    )
+    assert vorher.beginn == datetime.combine(DIENSTAG, time(18), tzinfo=BERLIN)
+
+
+def test_sitzungsgeld_aus_regel_mit_hoechstbetrag_und_nachweis(stadt: Stadt) -> None:
+    stadt.regel("sitzungsgeld", "100.00", hoechstbetrag=Decimal("50.00"), nachweis="beleg")
+    person = stadt.person("Star")
+    SessionAttendance.objects.create(
+        meeting=stadt.sitzung(DIENSTAG, time(17), time(19)), person=person, status="present"
+    )
+    stadt.lauf()
+    posten = stadt.posten(person)["sitzungsgeld"]
+    assert (posten.amount, posten.nachweis) == (Decimal("50.00"), "fehlt")
+
+
+@pytest.mark.parametrize(("verlangt", "stand"), [("beleg", "fehlt"), ("bescheinigung", "liegt_vor")])
+def test_profil_ersetzt_keinen_beleg(stadt: Stadt, verlangt: str, stand: str) -> None:
+    stadt.regel("verdienstausfall_nachweis", "40.00", nachweis=verlangt)
+    person = stadt.person("Wiedehopf")
+    SessionEntschaedigungsprofil.objects.create(
+        tenant=stadt.tenant,
+        person=person,
+        verdienstausfall="nachweis",
+        stundensatz="30",
+        nachweis_gueltig_bis=date(2027, 6, 30),
+    )
+    SessionAttendance.objects.create(
+        meeting=stadt.sitzung(DIENSTAG, time(9), time(11)), person=person, status="present"
+    )
+    stadt.lauf()
+    assert stadt.posten(person)["verdienstausfall_nachweis"].nachweis == stand
+
+
+def test_betrag_ueber_der_speichergrenze_wird_gemeldet(stadt: Stadt) -> None:
+    regel = stadt.regel("fahrtkosten_km", "1000.00")
+    person = stadt.person("Zaunkoenig")
+    SessionEntschaedigungsprofil.objects.create(
+        tenant=stadt.tenant, person=person, entfernung_km="500", verkehrsmittel="kfz"
+    )
+    SessionAttendance.objects.create(
+        meeting=stadt.sitzung(DIENSTAG, time(17), time(19)), person=person, status="present"
+    )
+    stats = stadt.lauf()
+    assert stats["too_high"] == [("fahrtkosten_km", DIENSTAG, regel)]
+    assert set(stadt.posten(person)) == {"sitzungsgeld"}  # der Rest des Laufs bleibt
+
+
+def test_personengruppe_am_tag_des_anlasses(stadt: Stadt) -> None:
+    stadt.regel("sitzungsgeld", "50.00", personengruppe="ratsmitglied")
+    person = stadt.person("Zeisig", rolle="expert_citizen")
+    SessionOrganizationMembership.objects.create(
+        organization=stadt.rat, person=person, role="member", start_date=DONNERSTAG
+    )
+    vorher = stadt.sitzung(DIENSTAG, time(17), time(19))
+    nachher = stadt.sitzung(DONNERSTAG, time(17), time(19))
+    for sitzung in (vorher, nachher):
+        SessionAttendance.objects.create(meeting=sitzung, person=person, status="present")
+    stadt.lauf()
+    betraege = {
+        p.attendance.meeting_id: p.amount for p in SessionAllowance.objects.filter(person=person, kind="sitzungsgeld")
+    }
+    assert betraege == {vorher.pk: Decimal("30.00"), nachher.pk: Decimal("50.00")}
+
+
+def test_posten_von_hand_nach_profilgruppe(stadt: Stadt) -> None:
+    stadt.regel("betreuung", "20.00")
+    stadt.regel("betreuung", "20.00", personengruppe="ratsmitglied", nachweis="beleg")
+    person = stadt.person("Specht")
+    SessionEntschaedigungsprofil.objects.create(tenant=stadt.tenant, person=person, personengruppe="ratsmitglied")
+    antwort = api(
+        stadt.sachbearbeitung[0],
+        stadt.tenant,
+        e.POSTEN_ANLEGEN,
+        {"person": str(person.pk), "kind": "betreuung", "datum": DIENSTAG.isoformat(), "betrag": "18"},
+    )
+    assert antwort.status_code == 201, antwort.content
+    assert antwort.json()["data"]["nachweis"] == "fehlt"
+
+
+def test_posten_aendern_haelt_nachweispflicht_und_betragsgrenze(stadt: Stadt) -> None:
+    person = stadt.person("Taucher")
+    zu_hoch = api(
+        stadt.sachbearbeitung[0],
+        stadt.tenant,
+        e.POSTEN_ANLEGEN,
+        {
+            "person": str(person.pk),
+            "kind": "auslage",
+            "datum": DIENSTAG.isoformat(),
+            "menge": "9999",
+            "einzelsatz": "999999,99",
+        },
+    )
+    assert zu_hoch.status_code == 422, zu_hoch.content
+    antwort = api(
+        stadt.sachbearbeitung[0],
+        stadt.tenant,
+        e.POSTEN_ANLEGEN,
+        {"person": str(person.pk), "kind": "auslage", "datum": DIENSTAG.isoformat(), "betrag": "12"},
+    )
+    posten = antwort.json()["reference"]
+
+    def aendern(**inhalt: Any) -> Any:
+        return api(stadt.pruefung[0], stadt.tenant, e.POSTEN_AENDERN, {"allowance": posten, **inhalt})
+
+    assert aendern(nachweis="").status_code == 422
+    assert aendern(menge="9999", einzelsatz="999999,99").status_code == 422
+    assert aendern(nachweis="liegt_vor").status_code == 201
+    assert SessionAllowance.objects.get(pk=posten).nachweis == "liegt_vor"
+
+
+def test_storniert_belegposten_lebt_mit_der_anwesenheit_wieder_auf(stadt: Stadt) -> None:
+    person = stadt.person("Kiebitz")
+    sitzung = stadt.sitzung(DIENSTAG, time(17), time(19))
+    anwesenheit = SessionAttendance.objects.create(meeting=sitzung, person=person, status="present")
+    antwort = api(
+        stadt.sachbearbeitung[0],
+        stadt.tenant,
+        e.POSTEN_ANLEGEN,
+        {
+            "person": str(person.pk),
+            "kind": "fahrtkosten_beleg",
+            "meeting": str(sitzung.pk),
+            "betrag": "7,40",
+            "nachweis_liegt_vor": True,
+        },
+    )
+    beleg = SessionAllowance.objects.get(pk=antwort.json()["reference"])
+    stadt.lauf()
+
+    anwesenheit.status = "absent"
+    anwesenheit.save()
+    stadt.lauf()
+    beleg.refresh_from_db()
+    assert beleg.status == "cancelled"
+
+    anwesenheit.status = "present"
+    anwesenheit.save()
+    stats = stadt.lauf()
+    beleg.refresh_from_db()
+    assert stats["reactivated"] == 2  # Sitzungsgeld und Beleg
+    assert (beleg.status, beleg.amount, beleg.nachweis, beleg.approved_by) == (
+        "pending",
+        Decimal("7.40"),
+        "liegt_vor",
+        None,
+    )
+
+
+def test_mandant_mit_regelposten_und_fraktionsposten_loeschbar(stadt: Stadt) -> None:
+    stadt.regel("sitzungsgeld", "25.00", anlass="fraktion")
+    buerger = stadt.person("Pirol", rolle="expert_citizen")
+    sitzung = _melden(stadt, buerger)
+    anerkannt = api(stadt.pruefung[0], stadt.tenant, e.FRAKTION_ANERKENNEN, {"faction_meeting": str(sitzung.pk)})
+    assert anerkannt.status_code == 201, anerkannt.content
+    stadt.lauf()
+    assert SessionAllowance.objects.filter(person=buerger, regel__isnull=False, fraktionsteilnahme__isnull=False)
+
+    stadt.tenant.delete()
+    assert not SessionAllowance.objects.filter(person_id=buerger.pk).exists()
+
+
+def test_teilnahme_mit_posten_nicht_entfernbar(stadt: Stadt) -> None:
+    eins, zwei = stadt.person("Ammer"), stadt.person("Drossel")
+    sitzung = _melden(stadt, eins, zwei)
+    angelegt = api(
+        stadt.sachbearbeitung[0],
+        stadt.tenant,
+        e.POSTEN_ANLEGEN,
+        {"person": str(zwei.pk), "kind": "auslage", "faction_meeting": str(sitzung.pk), "betrag": "5"},
+    )
+    assert angelegt.status_code == 201, angelegt.content
+    antwort = api(
+        stadt.sachbearbeitung[0],
+        stadt.tenant,
+        e.FRAKTION_AENDERN,
+        {"faction_meeting": str(sitzung.pk), "teilnehmende": [{"person": str(eins.pk)}]},
+    )
+    assert antwort.status_code == 409, antwort.content
+
+
+def test_bericht_zaehlt_nur_sitzungen_und_auskunft_nennt_zeiten(stadt: Stadt) -> None:
+    from apps.session.services import privacy_service, report_service
+
+    stadt.regel("wegepauschale", "4.50")
+    person = stadt.person("Fink", rolle="expert_citizen")
+    SessionAttendance.objects.create(
+        meeting=stadt.sitzung(DIENSTAG, time(17), time(19)), person=person, status="present"
+    )
+    stadt.lauf()
+    zeilen, summen = report_service.allowance_stats(stadt.tenant, 2026)
+    assert (zeilen[0]["count"], zeilen[0]["amount"], summen["count"]) == (1, Decimal("34.50"), 1)
+
+    sitzung = _melden(stadt, person)
+    teilnahme = sitzung.teilnahmen.get()
+    teilnahme.ankunft, teilnahme.abgang = time(18, 15), time(19, 30)
+    teilnahme.save()
+    auskunft = privacy_service.subject_access_export(stadt.tenant, person)["fraktionssitzungen"][0]
+    assert (auskunft["beginn"], auskunft["ende"], auskunft["ankunft"], auskunft["abgang"]) == (
+        "18:00",
+        "20:30",
+        "18:15",
+        "19:30",
+    )
+
+
+def test_profil_ist_vollstaendig_mit_dem_personenschluessel_verschluesselt(stadt: Stadt) -> None:
+    from django.db import models
+    from django.db.models.functions import Cast
+
+    from apps.common.feldverschluesselung import ART_PERSON, PRAEFIX
+
+    person = stadt.person("Gimpel")
+    profil = SessionEntschaedigungsprofil.objects.create(
+        tenant=stadt.tenant,
+        person=person,
+        personengruppe="sachkundig_buerger",
+        verdienstausfall="selbststaendig",
+        nachweis_gueltig_bis=date(2027, 3, 31),
+        haushaltsfuehrung=True,
+        verkehrsmittel="oepnv",
+    )
+    for feld in ("personengruppe", "verdienstausfall", "nachweis_bis", "haushalt", "verkehrsmittel"):
+        roh = (
+            SessionEntschaedigungsprofil._base_manager.filter(pk=profil.pk)
+            .annotate(_roh=Cast(feld, output_field=models.TextField()))
+            .values_list("_roh", flat=True)
+            .get()
+        )
+        assert str(roh).startswith(f"{PRAEFIX}{ART_PERSON}:"), feld
+    geladen = SessionEntschaedigungsprofil.objects.get(pk=profil.pk)
+    assert (geladen.nachweis_gueltig_bis, geladen.haushaltsfuehrung, geladen.get_verkehrsmittel_display()) == (
+        date(2027, 3, 31),
+        True,
+        "Bus und Bahn",
+    )
+
+
+def test_rueckfall_gesperrt_bei_posten_neuer_art(stadt: Stadt) -> None:
+    from io import StringIO
+
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+
+    person = stadt.person("Girlitz")
+    SessionAttendance.objects.create(
+        meeting=stadt.sitzung(DIENSTAG, time(17), time(19)), person=person, status="present"
+    )
+    stadt.lauf()
+    call_command("rueckfall_pruefen", stdout=StringIO())  # nur Sitzungsgeld: ältere Images lesen es richtig
+
+    stadt.regel("wegepauschale", "4.50")
+    stadt.lauf()
+    ausgabe = StringIO()
+    with pytest.raises(CommandError):
+        call_command("rueckfall_pruefen", stdout=ausgabe)
+    assert "BRAUCHT session 0086_entschaedigung_regeln_profile_fraktionssitzungen" in ausgabe.getvalue().splitlines()
+
+
+def test_aelteres_image_legt_posten_ohne_mandant_und_person_an(stadt: Stadt) -> None:
+    """Der Trigger aus ``session.0088`` füllt beide Spalten aus der Anwesenheit (nur PostgreSQL)."""
+    from django.db import connection
+
+    if connection.vendor != "postgresql":
+        pytest.skip("Trigger nur auf PostgreSQL")
+    person = stadt.person("Hänfling")
+    anwesenheit = SessionAttendance.objects.create(
+        meeting=stadt.sitzung(DIENSTAG, time(17), time(19)), person=person, status="present"
+    )
+    kennung = uuid.uuid4()
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO session_allowances (id, attendance_id, amount, currency, status, export_reference, notes, "
+            "created_at, updated_at) VALUES (%s, %s, 30, 'EUR', 'pending', '', '', now(), now())",
+            [kennung, anwesenheit.pk],
+        )
+    posten = SessionAllowance.objects.get(pk=kennung)
+    assert (posten.tenant_id, posten.person_id, posten.kind, posten.steuer) == (
+        stadt.tenant.pk,
+        person.pk,
+        "sitzungsgeld",
+        "",
+    )

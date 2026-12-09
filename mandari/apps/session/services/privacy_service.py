@@ -511,6 +511,9 @@ def subject_access_export(tenant, person, *, include_bank=False, permissions=Non
             "datum": allowance.anlass_datum.isoformat() if allowance.anlass_datum else None,
             "art": allowance.get_kind_display(),
             "menge": str(allowance.menge) if allowance.menge is not None else None,
+            "satz": str(allowance.einzelsatz) if allowance.einzelsatz is not None else None,
+            "beschreibung": allowance.beschreibung,
+            "nachweis": allowance.get_nachweis_display() if allowance.nachweis else "",
             "betrag": str(allowance.amount),
             "waehrung": allowance.currency,
             "status": allowance.get_status_display(),
@@ -525,6 +528,10 @@ def subject_access_export(tenant, person, *, include_bank=False, permissions=Non
         {
             "fraktion": teilnahme.sitzung.fraktion.name,
             "datum": teilnahme.sitzung.datum.isoformat(),
+            "beginn": teilnahme.sitzung.beginn.isoformat(timespec="minutes"),
+            "ende": teilnahme.sitzung.ende.isoformat(timespec="minutes"),
+            "ankunft": teilnahme.ankunft.isoformat(timespec="minutes") if teilnahme.ankunft else None,
+            "abgang": teilnahme.abgang.isoformat(timespec="minutes") if teilnahme.abgang else None,
             "art": teilnahme.sitzung.get_art_display(),
             "status": teilnahme.sitzung.get_status_display(),
         }

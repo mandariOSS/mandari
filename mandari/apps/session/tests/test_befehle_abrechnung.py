@@ -395,6 +395,8 @@ class TestSchnittstelle:
             "uebersprungen_satz_null": 0,
             "uebersprungen_grenze": 0,
             "ohne_sitzungsende": 0,
+            "uebersprungen_zu_hoch": 0,
+            "zu_hoch": [],
         }
         # Mit der Browser-Sitzung gilt der Weg als Oberfläche; Anwendungen mit Access-Token prüft test_befehle_textbausteine
         assert _eintrag(kasse.tenant, "create").user_id == kasse.lauf[1].pk

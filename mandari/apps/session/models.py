@@ -18,6 +18,7 @@ Security:
 
 import uuid
 from collections.abc import Iterable
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -5074,8 +5075,10 @@ class SessionEntschaedigungsprofil(Mandantenbezug, models.Model):
     Angaben einer Person für ihre Entschädigung (Issue #152), alle Inhalte mit ihrem Personenschlüssel verschlüsselt.
 
     Personengruppe (leer: aus den Mitgliedschaften), Kreditornummer im Finanzverfahren, Art des Verdienstausfalls mit
-    Stundensatz und Gültigkeit des Nachweises, Arbeitgeber als Zahlungsempfänger, Entfernung zum Sitzungsort und
-    übliches Verkehrsmittel. Zahlen stehen als verschlüsselter Text und werden über die Eigenschaften gelesen.
+    Stundensatz und Gültigkeit des Nachweises, Haushaltsführung, Arbeitgeber als Zahlungsempfänger, Entfernung zum
+    Sitzungsort und übliches Verkehrsmittel. Zahlen, Datum und Ja/Nein stehen als verschlüsselter Text und werden über
+    die Eigenschaften gelesen und gesetzt. Löscht der Löschlauf den Personenschlüssel, ist keine Angabe mehr lesbar,
+    auch nicht in Sicherungen.
     """
 
     #: Weg zum Mandanten (Protokoll); die Inhalte tragen den Personenschlüssel
@@ -5102,24 +5105,38 @@ class SessionEntschaedigungsprofil(Mandantenbezug, models.Model):
     person = models.OneToOneField(
         SessionPerson, on_delete=models.CASCADE, related_name="entschaedigungsprofil", verbose_name="Person"
     )
-    personengruppe = models.CharField(
+    personengruppe = VerschluesseltesTextfeld(
         max_length=40,
         choices=[("", "Aus den Mitgliedschaften"), *PERSONENGRUPPEN],
         blank=True,
         default="",
         verbose_name="Personengruppe",
+        einzeilig=True,
+        person="person",
     )
     kreditornummer = VerschluesseltesTextfeld(
         max_length=40, blank=True, default="", verbose_name="Kreditornummer", einzeilig=True, person="person"
     )
-    verdienstausfall = models.CharField(
-        max_length=20, choices=VERDIENSTAUSFALL_CHOICES, blank=True, default="", verbose_name="Verdienstausfall"
+    verdienstausfall = VerschluesseltesTextfeld(
+        max_length=20,
+        choices=VERDIENSTAUSFALL_CHOICES,
+        blank=True,
+        default="",
+        verbose_name="Verdienstausfall",
+        einzeilig=True,
+        person="person",
     )
     stundensatz = VerschluesseltesTextfeld(
         max_length=20, blank=True, default="", verbose_name="Stundensatz", einzeilig=True, person="person"
     )
-    nachweis_gueltig_bis = models.DateField(null=True, blank=True, verbose_name="Nachweis gültig bis")
-    haushaltsfuehrung = models.BooleanField(default=False, verbose_name="Führt einen Haushalt")
+    #: Datum als ISO-Text (verschlüsselt); lesen und setzen über :attr:`nachweis_gueltig_bis`
+    nachweis_bis = VerschluesseltesTextfeld(
+        max_length=10, blank=True, default="", verbose_name="Nachweis gültig bis", einzeilig=True, person="person"
+    )
+    #: „1“ oder leer (verschlüsselt); lesen und setzen über :attr:`haushaltsfuehrung`
+    haushalt = VerschluesseltesTextfeld(
+        max_length=1, blank=True, default="", verbose_name="Führt einen Haushalt", einzeilig=True, person="person"
+    )
     arbeitgeber_name = VerschluesseltesTextfeld(
         max_length=200, blank=True, default="", verbose_name="Arbeitgeber", einzeilig=True, person="person"
     )
@@ -5137,8 +5154,14 @@ class SessionEntschaedigungsprofil(Mandantenbezug, models.Model):
         einzeilig=True,
         person="person",
     )
-    verkehrsmittel = models.CharField(
-        max_length=20, choices=VERKEHRSMITTEL_CHOICES, blank=True, default="", verbose_name="Verkehrsmittel"
+    verkehrsmittel = VerschluesseltesTextfeld(
+        max_length=20,
+        choices=VERKEHRSMITTEL_CHOICES,
+        blank=True,
+        default="",
+        verbose_name="Verkehrsmittel",
+        einzeilig=True,
+        person="person",
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -5172,6 +5195,27 @@ class SessionEntschaedigungsprofil(Mandantenbezug, models.Model):
     def entfernung(self) -> Decimal | None:
         """Entfernung zum Sitzungsort in Kilometern, einfache Strecke (``None``: nicht angegeben)."""
         return self._zahl(self.entfernung_km)
+
+    @property
+    def nachweis_gueltig_bis(self) -> date | None:
+        """Bis wann der Nachweis im Profil gilt (``None``: keiner oder unlesbar)."""
+        try:
+            return date.fromisoformat(self.nachweis_bis) if self.nachweis_bis else None
+        except ValueError:
+            return None
+
+    @nachweis_gueltig_bis.setter
+    def nachweis_gueltig_bis(self, wert: date | None) -> None:
+        self.nachweis_bis = wert.isoformat() if wert else ""
+
+    @property
+    def haushaltsfuehrung(self) -> bool:
+        """Führt die Person einen Haushalt (Entschädigung für Haushaltsführung)?"""
+        return self.haushalt == "1"
+
+    @haushaltsfuehrung.setter
+    def haushaltsfuehrung(self, wert: bool) -> None:
+        self.haushalt = "1" if wert else ""
 
 
 class SessionFraktionssitzung(Mandantenbezug, models.Model):
@@ -5308,7 +5352,7 @@ class SessionAllowance(Mandantenbezug, models.Model):
     )
     fraktionsteilnahme = models.ForeignKey(
         SessionFraktionssitzungTeilnahme,
-        on_delete=models.PROTECT,
+        on_delete=models.RESTRICT,
         null=True,
         blank=True,
         related_name="allowances",
@@ -5319,7 +5363,7 @@ class SessionAllowance(Mandantenbezug, models.Model):
     )
     regel = models.ForeignKey(
         SessionEntschaedigungsregel,
-        on_delete=models.PROTECT,
+        on_delete=models.RESTRICT,
         null=True,
         blank=True,
         related_name="posten",
@@ -5329,7 +5373,9 @@ class SessionAllowance(Mandantenbezug, models.Model):
         max_digits=8, decimal_places=2, null=True, blank=True, verbose_name="Menge", help_text="Kilometer oder Stunden"
     )
     einzelsatz = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True, verbose_name="Satz")
-    steuer = models.CharField(max_length=20, choices=STEUERARTEN, blank=True, default="", verbose_name="Steuer")
+    steuer = models.CharField(
+        max_length=20, choices=STEUERARTEN, blank=True, default="", db_default="", verbose_name="Steuer"
+    )
     zahlungsempfaenger = models.CharField(
         max_length=20,
         choices=ZAHLUNGSEMPFAENGER_CHOICES,
@@ -5340,7 +5386,9 @@ class SessionAllowance(Mandantenbezug, models.Model):
     nachweis = models.CharField(
         max_length=20, choices=NACHWEIS_CHOICES, blank=True, default="", db_default="", verbose_name="Nachweis"
     )
-    beschreibung = VerschluesseltesTextfeld(blank=True, default="", verbose_name="Beschreibung", einzeilig=True)
+    beschreibung = VerschluesseltesTextfeld(
+        blank=True, default="", db_default="", verbose_name="Beschreibung", einzeilig=True
+    )
 
     # Amount
     amount = models.DecimalField(max_digits=8, decimal_places=2, verbose_name="Betrag")

@@ -28,7 +28,7 @@ class Migration(migrations.Migration):
             model_name="sessionallowance",
             name="beschreibung",
             field=apps.common.feldverschluesselung.VerschluesseltesTextfeld(
-                blank=True, default="", einzeilig=True, verbose_name="Beschreibung"
+                blank=True, db_default="", default="", einzeilig=True, verbose_name="Beschreibung"
             ),
         ),
         migrations.AddField(
@@ -128,6 +128,7 @@ class Migration(migrations.Migration):
                     ("steuerpflichtig", "Steuerpflichtig"),
                     ("arbeitgeber", "Sache des Arbeitgebers"),
                 ],
+                db_default="",
                 default="",
                 max_length=20,
                 verbose_name="Steuer",
@@ -181,7 +182,7 @@ class Migration(migrations.Migration):
                 ),
                 (
                     "personengruppe",
-                    models.CharField(
+                    apps.common.feldverschluesselung.VerschluesseltesTextfeld(
                         blank=True,
                         choices=[
                             ("", "Aus den Mitgliedschaften"),
@@ -197,7 +198,9 @@ class Migration(migrations.Migration):
                             ("sonstige", "Sonstige"),
                         ],
                         default="",
+                        einzeilig=True,
                         max_length=40,
+                        person="person",
                         verbose_name="Personengruppe",
                     ),
                 ),
@@ -214,7 +217,7 @@ class Migration(migrations.Migration):
                 ),
                 (
                     "verdienstausfall",
-                    models.CharField(
+                    apps.common.feldverschluesselung.VerschluesseltesTextfeld(
                         blank=True,
                         choices=[
                             ("", "Kein Verdienstausfall"),
@@ -224,7 +227,9 @@ class Migration(migrations.Migration):
                             ("arbeitgeber", "Erstattung an den Arbeitgeber"),
                         ],
                         default="",
+                        einzeilig=True,
                         max_length=20,
+                        person="person",
                         verbose_name="Verdienstausfall",
                     ),
                 ),
@@ -240,12 +245,26 @@ class Migration(migrations.Migration):
                     ),
                 ),
                 (
-                    "nachweis_gueltig_bis",
-                    models.DateField(blank=True, null=True, verbose_name="Nachweis gültig bis"),
+                    "nachweis_bis",
+                    apps.common.feldverschluesselung.VerschluesseltesTextfeld(
+                        blank=True,
+                        default="",
+                        einzeilig=True,
+                        max_length=10,
+                        person="person",
+                        verbose_name="Nachweis gültig bis",
+                    ),
                 ),
                 (
-                    "haushaltsfuehrung",
-                    models.BooleanField(default=False, verbose_name="Führt einen Haushalt"),
+                    "haushalt",
+                    apps.common.feldverschluesselung.VerschluesseltesTextfeld(
+                        blank=True,
+                        default="",
+                        einzeilig=True,
+                        max_length=1,
+                        person="person",
+                        verbose_name="Führt einen Haushalt",
+                    ),
                 ),
                 (
                     "arbeitgeber_name",
@@ -293,7 +312,7 @@ class Migration(migrations.Migration):
                 ),
                 (
                     "verkehrsmittel",
-                    models.CharField(
+                    apps.common.feldverschluesselung.VerschluesseltesTextfeld(
                         blank=True,
                         choices=[
                             ("", "Keine Angabe"),
@@ -302,7 +321,9 @@ class Migration(migrations.Migration):
                             ("fahrrad", "Fahrrad oder zu Fuß"),
                         ],
                         default="",
+                        einzeilig=True,
                         max_length=20,
+                        person="person",
                         verbose_name="Verkehrsmittel",
                     ),
                 ),
@@ -571,7 +592,7 @@ class Migration(migrations.Migration):
             field=models.ForeignKey(
                 blank=True,
                 null=True,
-                on_delete=django.db.models.deletion.PROTECT,
+                on_delete=django.db.models.deletion.RESTRICT,
                 related_name="posten",
                 to="session.sessionentschaedigungsregel",
                 verbose_name="Regel",
@@ -752,7 +773,7 @@ class Migration(migrations.Migration):
             field=models.ForeignKey(
                 blank=True,
                 null=True,
-                on_delete=django.db.models.deletion.PROTECT,
+                on_delete=django.db.models.deletion.RESTRICT,
                 related_name="allowances",
                 to="session.sessionfraktionssitzungteilnahme",
                 verbose_name="Teilnahme an einer Fraktionssitzung",

@@ -519,7 +519,7 @@ def generate_allowances(tenant, period_start, period_end, *, organization=None, 
 
     Returns:
         dict: created, reactivated, cancelled, skipped_existing, skipped_zero, skipped_limit, without_duration,
-        total (Decimal)
+        too_high (Art, Tag, Regel je Vorschlag über der Speichergrenze, nicht angelegt), total (Decimal)
     """
     from apps.session import audit
     from apps.session.models import SessionAllowance, SessionAttendance, SessionFraktionssitzungTeilnahme
@@ -533,6 +533,7 @@ def generate_allowances(tenant, period_start, period_end, *, organization=None, 
         "skipped_zero": 0,
         "skipped_limit": 0,
         "without_duration": 0,
+        "too_high": [],
         "total": Decimal("0.00"),
     }
 
@@ -610,24 +611,8 @@ def generate_allowances(tenant, period_start, period_end, *, organization=None, 
             }
             revived = revivable.get(position_key)
             if revived is not None:
-                # Grundlage wieder da: neu festsetzen, die Genehmigung gilt nicht mehr (Vier-Augen-Prinzip)
-                # Dieselbe Person und derselbe Anlass, schon geladen – ohne Abfrage je Eintrag im Protokoll
-                revived.person = anlass.person
-                if anlass.attendance is not None:
-                    revived.attendance = anlass.attendance
-                else:
-                    revived.fraktionsteilnahme = anlass.teilnahme
-                before = copy.copy(revived)  # gespeicherter Stand für die Änderung im Protokoll
-                for name, value in werte.items():
-                    setattr(revived, name, value)
-                revived.status = "pending"
-                revived.created_by = created_by
-                revived.approved_by = None
-                revived.approved_at = None
-                revived.notes = ""
-                revived.updated_at = now  # bulk_update setzt auto_now nicht selbst
+                entries.append(_revive(revived, anlass, werte, created_by=created_by, now=now, tenant=tenant))
                 revived_list.append(revived)
-                entries.append(audit.changed_event(before, revived, tenant=tenant))
                 stats["reactivated"] += 1
             else:
                 allowance = SessionAllowance(
@@ -644,7 +629,17 @@ def generate_allowances(tenant, period_start, period_end, *, organization=None, 
                 entries.append(audit.created_event(allowance, tenant=tenant))
                 stats["created"] += 1
             stats["total"] += vorschlag.amount
+        for kind in sorted(entschaedigung_service.NUR_VON_HAND):
+            # Belegposten von Hand entstehen nicht aus Regeln: Mit der Grundlage leben sie mit Betrag und Nachweis wieder
+            # auf, von Hand stornierte nicht (``revivable`` kennt nur automatisch stornierte)
+            revived = revivable.get(key(attendance_id, teilnahme_id, kind))
+            if revived is not None:
+                entries.append(_revive(revived, anlass, {}, created_by=created_by, now=now, tenant=tenant))
+                revived_list.append(revived)
+                stats["reactivated"] += 1
+                stats["total"] += revived.amount
     stats["without_duration"] = regelwerk.ohne_dauer
+    stats["too_high"] = list(regelwerk.zu_hoch)
 
     if new or revived_list:
         with transaction.atomic():
@@ -653,6 +648,33 @@ def generate_allowances(tenant, period_start, period_end, *, organization=None, 
             audit.log_events(entries)
 
     return stats
+
+
+def _revive(revived: Any, anlass: Any, werte: dict[str, Any], *, created_by: Any, now: datetime, tenant: Any) -> Any:
+    """
+    Automatisch stornierten Posten wieder aufnehmen, weil seine Grundlage zurück ist; liefert den Protokolleintrag.
+
+    Er wird neu festgesetzt (``werte`` aus dem Vorschlag, leer bei Belegposten von Hand: Betrag und Nachweis bleiben),
+    die Genehmigung gilt nicht mehr (Vier-Augen-Prinzip). Person und Anlass sind schon geladen, damit der
+    Protokolleintrag keine Abfrage je Posten braucht.
+    """
+    from apps.session import audit
+
+    revived.person = anlass.person
+    if anlass.attendance is not None:
+        revived.attendance = anlass.attendance
+    else:
+        revived.fraktionsteilnahme = anlass.teilnahme
+    before = copy.copy(revived)  # gespeicherter Stand für die Änderung im Protokoll
+    for name, value in werte.items():
+        setattr(revived, name, value)
+    revived.status = "pending"
+    revived.created_by = created_by
+    revived.approved_by = None
+    revived.approved_at = None
+    revived.notes = ""
+    revived.updated_at = now  # bulk_update setzt auto_now nicht selbst
+    return audit.changed_event(before, revived, tenant=tenant)
 
 
 # =============================================================================

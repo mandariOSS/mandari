@@ -232,6 +232,13 @@ Gebaut wie oben beschrieben, mit diesen Abweichungen:
   Finanzverfahren (Paket 2). Bis dahin gilt der bisherige Ablauf: ausstehend, genehmigt (Vier-Augen-Prinzip),
   ausgezahlt; Posten mit verlangtem, aber fehlendem Nachweis werden nicht genehmigt.
 - **Körperschaft** an der Regel fehlt noch; eine Regel gilt für den Mandanten, eine Gremiumsart oder ein Gremium.
+- **Belege am Posten** fehlen noch. Paket 1 speichert je Posten nur den Stand des Nachweises (nicht nötig, fehlt,
+  liegt vor), keine Datei. Die Belegablage kommt mit der Dokumentenablage (#154) und der Selbstauskunft (Paket 3);
+  bis dahin liegen Belege außerhalb von mandari. Eine Bescheinigung oder Erklärung im Profil gilt bis zu ihrem
+  Ablaufdatum für Verdienstausfall und Haushaltsführung, einen verlangten Beleg ersetzt sie nicht.
+- **Rückfall auf ein älteres Image:** Ein Trigger füllt Mandant und Person aus der Anwesenheit, wenn ein älteres
+  Image Posten ohne sie anlegt (Migration `session.0088`). Gibt es Posten einer neuen Art oder ohne Anwesenheit,
+  sperrt `rueckfall_pruefen` den Rückfall (`apps/session/rueckfall.py`): Ältere Images zeigten sie als Sitzungsgeld.
 - Befehle: `session.allowance_rule.save|delete`, `session.allowance_profile.save`,
   `session.faction_meeting.report|update|recognize|reject|delete`, `session.allowance.add|update`.
   Oberfläche nur im neuen Rahmen: Regeln und „Posten hinzufügen“ auf der Seite Sitzungsgelder, eigene Seite
