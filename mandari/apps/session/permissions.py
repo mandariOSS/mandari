@@ -336,7 +336,7 @@ class SessionMixin(LoginRequiredMixin):
         """Hook für Berechtigungsprüfungen (Default: keine)."""
         return
 
-    def get_context_data(self, **kwargs):
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         """Add session context to templates."""
         context = super().get_context_data(**kwargs)
         context["session_tenant"] = self.session_tenant

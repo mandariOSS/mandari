@@ -19,9 +19,12 @@ from apps.session.models import (
     SessionAttendanceDisruption,
     SessionBody,
     SessionConsultation,
+    SessionEntschaedigungsprofil,
+    SessionEntschaedigungsregel,
     SessionFile,
     SessionFileBlob,
     SessionFileVersion,
+    SessionFraktionssitzung,
     SessionLegislativeTerm,
     SessionMeeting,
     SessionMeetingPackage,
@@ -70,6 +73,10 @@ AUDITED_MODELS = [
     SessionMonthlyAllowance,
     # Körperschaften (Issue #756): Anlegen, Bearbeiten, Standard festlegen
     SessionBody,
+    # Entschädigung 2.0 (Issue #152): Regeln, Profile (verschlüsselte Angaben nur als „geändert“), Fraktionssitzungen
+    SessionEntschaedigungsregel,
+    SessionEntschaedigungsprofil,
+    SessionFraktionssitzung,
 ]
 
 for _model in AUDITED_MODELS:

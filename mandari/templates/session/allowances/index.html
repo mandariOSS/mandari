@@ -173,10 +173,10 @@
                 <tbody class="divide-y divide-gray-200 dark:divide-gray-700 text-sm">
                     {% for allowance in allowances %}
                     <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
-                        <td class="px-4 py-2 text-gray-900 dark:text-white">{{ allowance.attendance.person.display_name }}</td>
-                        <td class="px-4 py-2 text-gray-600 dark:text-gray-400">{{ allowance.attendance.meeting.organization.short_name|default:allowance.attendance.meeting.organization.name }}: {{ allowance.meeting_label }}</td>
-                        <td class="px-4 py-2 text-gray-600 dark:text-gray-400">{{ allowance.attendance.meeting.start|date:"d.m.Y" }}</td>
-                        <td class="px-4 py-2 text-gray-600 dark:text-gray-400">{{ allowance.attendance.get_role_display }}</td>
+                        <td class="px-4 py-2 text-gray-900 dark:text-white">{{ allowance.person.display_name }}</td>
+                        <td class="px-4 py-2 text-gray-600 dark:text-gray-400">{% if allowance.gremium %}{{ allowance.gremium.short_name|default:allowance.gremium.name }}: {% endif %}{{ allowance.anlass_bezeichnung }}</td>
+                        <td class="px-4 py-2 text-gray-600 dark:text-gray-400">{{ allowance.anlass_datum|date:"d.m.Y" }}</td>
+                        <td class="px-4 py-2 text-gray-600 dark:text-gray-400">{{ allowance.funktion_text|default:allowance.get_kind_display }}</td>
                         <td class="px-4 py-2 text-right font-medium text-gray-900 dark:text-white">{{ allowance.amount }} €</td>
                         <td class="px-4 py-2">
                             {% if allowance.status == "pending" %}
@@ -194,7 +194,7 @@
                         </td>
                         <td class="px-4 py-2 text-xs text-gray-500 dark:text-gray-400">{{ allowance.export_reference|default:"—" }}</td>
                         <td class="px-4 py-2 text-right whitespace-nowrap">
-                            <a href="{% url 'session:allowance_notice_pdf' tenant_slug=tenant_slug person_id=allowance.attendance.person.id %}?from={{ period_start|date:'Y-m-d' }}&to={{ period_end|date:'Y-m-d' }}"
+                            <a href="{% url 'session:allowance_notice_pdf' tenant_slug=tenant_slug person_id=allowance.person_id %}?from={{ period_start|date:'Y-m-d' }}&to={{ period_end|date:'Y-m-d' }}"
                                title="Abrechnungsmitteilung (PDF)"
                                class="text-gray-400 hover:text-primary-600 dark:hover:text-primary-400 inline-flex">
                                 <i data-lucide="file-down" class="w-4 h-4"></i>

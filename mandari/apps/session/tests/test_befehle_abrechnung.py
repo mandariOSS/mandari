@@ -393,12 +393,21 @@ class TestSchnittstelle:
             "summe": "70.00",
             "uebersprungen_vorhanden": 0,
             "uebersprungen_satz_null": 0,
+            "uebersprungen_grenze": 0,
+            "ohne_sitzungsende": 0,
+            "uebersprungen_zu_hoch": 0,
+            "zu_hoch": [],
         }
         # Mit der Browser-Sitzung gilt der Weg als Oberfläche; Anwendungen mit Access-Token prüft test_befehle_textbausteine
         assert _eintrag(kasse.tenant, "create").user_id == kasse.lauf[1].pk
 
         gesperrt = api(lauf, kasse.tenant, a.GENEHMIGEN, kasse.inhalt)
-        assert gesperrt.json()["data"] == {"genehmigt": 0, "vier_augen_gesperrt": 2, "storniert": 0}
+        assert gesperrt.json()["data"] == {
+            "genehmigt": 0,
+            "vier_augen_gesperrt": 2,
+            "nachweis_fehlt": 0,
+            "storniert": 0,
+        }
         genehmigt = api(pruefung, kasse.tenant, a.GENEHMIGEN, kasse.inhalt)
         assert genehmigt.status_code == 201 and genehmigt.json()["data"]["genehmigt"] == 2
 
@@ -572,6 +581,7 @@ def test_ereignisse_genehmigt_und_exportiert(kasse: Kasse) -> None:
         "person": str(anwesenheit.person_id),
         "kind": "meeting",
         "meeting": str(anwesenheit.meeting_id),
+        "position_kind": "sitzungsgeld",
     }
     assert genehmigt[posten.pk].payload == {
         "allowance": str(posten.pk),
