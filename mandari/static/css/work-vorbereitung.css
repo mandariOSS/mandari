@@ -272,6 +272,32 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 .vb-pos:has(input:checked) { border-color: var(--wf-work); background: var(--wf-work-flaeche); font-weight: 600; }
 .vb-pos:has(input:focus-visible) { outline: 2px solid var(--wf-work); outline-offset: 2px; }
 .vb-andere { width: 9.5rem; text-overflow: ellipsis; }
+/* Liste von „Andere …“ im Stil der Fläche (Chromium ab 135, anpassbares <select>): Die Liste des Systems markierte im
+   dunklen Modus den Eintrag unter der Maus hellblau, die Schrift blieb aber hell (kaum lesbar). Jetzt Markierung in der
+   Kennfläche mit der normalen Schrift, Haken am gewählten Eintrag. Der Platzhalter „Andere …“ steht nicht in der Liste
+   (hidden). Andere Browser zeigen weiter die Liste des Systems. */
+@supports (appearance: base-select) {
+  select.vb-andere, select.vb-andere::picker(select) { appearance: base-select; }
+  /* Die gewählte Position steht in <button><selectedcontent> (in der Vorlage) und endet mit „…“ vor dem Pfeil;
+     ohne eigenen Knopf liefe langer Text wie „Mit Änderungsantrag“ über den Pfeil */
+  select.vb-andere > button {
+    display: block; flex: 1 1 auto; min-width: 0; margin: 0; padding: 0; border: 0; background: none; color: inherit;
+    font: inherit; text-align: start; cursor: inherit; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
+  select.vb-andere selectedcontent { display: inline; }
+  select.vb-andere::picker-icon { display: none; }   /* Pfeil kommt aus .wf-auswahl */
+  select.vb-andere::picker(select) {
+    margin-block: 4px; padding: 4px; border: 1px solid var(--wf-linie-stark); border-radius: 8px;
+    background: var(--wf-flaeche); color: var(--wf-tinte); box-shadow: 0 8px 24px rgb(17 24 39 / .18);
+  }
+  select.wf-auswahl.vb-andere option {
+    gap: 8px; min-height: 32px; padding: 6px 10px; border-radius: 6px; background: transparent; color: var(--wf-tinte);
+    font-size: 14px; font-weight: 400; white-space: nowrap; cursor: pointer;
+  }
+  select.wf-auswahl.vb-andere option:is(:hover, :focus-visible) { background: var(--wf-work-flaeche); outline: none; }
+  select.wf-auswahl.vb-andere option:checked { font-weight: 600; }
+  select.wf-auswahl.vb-andere option::checkmark { color: var(--wf-work); }
+}
 /* „Eigener Text …“: Textfeld für genau diesen TOP neben der Auswahl (#1856), gewählt hervorgehoben wie die Optionsfelder */
 .vb-eigene { width: 16rem; min-width: 8rem; flex: 0 1 auto; text-overflow: ellipsis; border-color: var(--wf-work); }
 .vb-pos-mobil { display: none; }
