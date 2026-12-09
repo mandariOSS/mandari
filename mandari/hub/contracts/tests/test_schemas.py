@@ -403,6 +403,13 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.record.upload": (COMMAND, "apps.session", frozenset({NOE})),
     "session.file.classify": (COMMAND, "apps.session", frozenset({NOE})),
     "session.filing_settings.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    # Übergabe an das DMS über die Datendrehscheibe (Issue #154, Paket 5b)
+    "session.dms_connection.configure": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.dms_connection.check": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.record.transfer": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.record.confirm_transfer": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.record.reject": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.record.transfer_requested": (EVENT, "apps.session", frozenset({INTERN})),
     # Sitzungsmappe (Issue #1589)
     "session.meetingpackage.request": (COMMAND, "apps.session", frozenset({NOE})),
     # Nummernkreise (Issue #1589)
@@ -1502,6 +1509,9 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
 MUSTER: dict[str, int] = {
     "^[a-z][A-Za-z0-9_]{0,63}$": 64,  # Feldname im kanonischen Modell bzw. im Fachmodul
     "^[a-z][a-z0-9_]{0,31}$": 32,  # Code
+    # Fester Fehlercode eines Ausgangsadapters, so lang wie ``hub.adapters.ausgang.MAX_CODE`` (session.record.reject,
+    # Issue #154); Session speichert einen unbekannten Code als sonstiges
+    "^[a-z][a-z0-9_]{0,39}$": 40,
     "^[0-9a-f]{64}$": 64,  # SHA-256
     "^SG-[0-9]{4}-[0-9]{4,6}$": 14,  # Eingangsnummer
     "^SG-[0-9]{4}-[0-9]{4,8}$": 16,  # Referenz eines Zahlungsauftrags (session.payment.ordered, Issue #593)

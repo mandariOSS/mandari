@@ -42,7 +42,7 @@ Arbeitsstände, Mitwirkungsverbot).
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable
+from collections.abc import Callable, Collection, Iterable
 from datetime import date
 from functools import cached_property
 from typing import Any, Final
@@ -309,7 +309,11 @@ class Zugriff(frozenset[str]):
             teile.append(an_vorlage)
             if self.mandantenweit(VORLAGE_NOE[1]):
                 ohne = cond(
-                    paper__isnull=True, agenda_item__isnull=True, meeting__isnull=True, application__isnull=True
+                    paper__isnull=True,
+                    agenda_item__isnull=True,
+                    meeting__isnull=True,
+                    application__isnull=True,
+                    erzeugt_aus__isnull=True,
                 )
                 if not self.alle_noe_vorlagen:
                     ohne &= cond(is_public=True)
@@ -324,12 +328,38 @@ class Zugriff(frozenset[str]):
             an_sitzung = cond(paper__isnull=True, agenda_item__isnull=True, meeting__isnull=False) & _und(
                 self._sitzung_grund_q(sitzung), self._sitzung_noe_q(sitzung, sitzung_oe)
             )
-            teile += [an_top, an_sitzung]
+            teile += [an_top, an_sitzung, self._eingefroren_q(cond)]
         if self.mandantenweit("antrag.sehen"):
             teile.append(
                 cond(paper__isnull=True, agenda_item__isnull=True, meeting__isnull=True, application__isnull=False)
             )
         return _oder(teile) or _leer(prefix)
+
+    def _eingefroren_q(self, cond: Callable[..., Q]) -> Q:
+        """
+        Beim Abschluss eingefrorene Dokumente der Ablage (Niederschrift, Einladung, Beschlussauszug; Issue #154) nach
+        der Regel für Anlagen an ihrer Sitzung: Grundrecht für Sitzungen und, wenn Dokument oder Sitzung
+        nichtöffentlich sind, deren Nichtöffentliches (wie ``file_service.eingefroren_aus`` für geladene Objekte).
+        """
+        from apps.session.models import SessionAgendaItem, SessionMeeting
+        from apps.session.services.file_service import AUS_SITZUNG, AUS_TOP
+
+        def ursprung(sitzungen_q: Q) -> Q:
+            sitzungen = SessionMeeting.objects.filter(sitzungen_q).values("pk")
+            tops = SessionAgendaItem.objects.filter(meeting__in=sitzungen).values("pk")
+            return cond(dokumentart__in=AUS_SITZUNG, erzeugt_aus__in=sitzungen) | cond(
+                dokumentart__in=AUS_TOP, erzeugt_aus__in=tops
+            )
+
+        grund = self._sitzung_grund_q("")
+        sichtbar = cond(is_public=True) & ursprung(_und(grund, Q(is_public=True)))
+        noe = Q() if self.alle_noe_sitzungen else sitzungen_der_gremien_q(self.sitzung_gremien)
+        if noe is not None:
+            sichtbar |= ursprung(_und(grund, noe))
+        eingefroren = cond(
+            paper__isnull=True, agenda_item__isnull=True, meeting__isnull=True, erzeugt_aus__isnull=False
+        )
+        return eingefroren & sichtbar
 
     # -- Prüfungen geladener Objekte -----------------------------------------------------------------------------
 
@@ -414,6 +444,9 @@ class Zugriff(frozenset[str]):
         if is_application_file(session_file):
             # Anträge sind intern: sichtbar nur mit dem Recht, Anträge zu sehen (#584), gleich ob öffentlich markiert
             return self.mandantenweit("antrag.sehen")
+        if eltern is None and getattr(session_file, "erzeugt_aus", None):
+            # Eingefrorenes Dokument, dessen Sitzung es nicht mehr gibt: wie in ``anlage_q`` für niemanden
+            return False
         if eltern is None:
             # Ohne Elternobjekt wie eine Anlage an einer Vorlage, also restriktiv
             if grundrecht and not self.mandantenweit(VORLAGE_NOE[1]):

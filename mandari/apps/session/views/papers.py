@@ -38,6 +38,7 @@ from apps.common.params import uuid_param
 from hub.commands.problems import RULE_KIND
 
 from .. import echtzeit
+from ..ablage import akten
 from ..befehle import ausfuehren, vorlagen
 from ..models import (
     SessionConsultation,
@@ -355,6 +356,13 @@ class PaperDetailView(SessionViewMixin, DetailView):
         # Datei-Views ab und werden deshalb gar nicht erst angeboten
         context["file_content_locked"] = paper_version_service.content_locked(paper)
         context["file_content_locked_message"] = paper_version_service.CONTENT_LOCKED_MESSAGE
+        # Vorgangsakte in der Ablage (Issue #154): Link „Akte“, nur wenn diese Rechte die Akte zeigen
+        context["akte_id"] = (
+            akten.sichtbare_akten(self.session_tenant, permissions)
+            .filter(paper=paper)
+            .values_list("pk", flat=True)
+            .first()
+        )
 
         # Beratungshistorie: TOPs, auf denen die Vorlage stand – NÖ-TOPs und TOPs in NÖ-Sitzungen
         # nur mit NÖ-Sichtrecht (sonst erschienen Betreff, Sitzung und Ergebnis)

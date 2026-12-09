@@ -29,6 +29,8 @@ ERWARTET = {
     "session.api_token.revoke",
     "session.delegation.create",
     "session.delegation.revoke",
+    # Zugang zum DMS (Benutzer und Kennwort der Anbindung, #154)
+    "session.dms_connection.configure",
     "session.fileblob.purge",
     "session.filing_settings.save",
     # Zugang zum Finanzverfahren (Benutzer und Kennwort der Kommunikationsvereinbarung, #593)

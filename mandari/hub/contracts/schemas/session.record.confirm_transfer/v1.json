@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.record.confirm_transfer:v1",
+  "title": "Übergabe an das DMS bestätigt",
+  "description": "Das DMS hat die Dokumente einer Übergabe übernommen: Das Original liegt ab da im DMS unter der genannten Kennung, mandari behält eine schreibgeschützte Kopie mit dem Weg „Im DMS öffnen“ (nur https). Jedes Dokument der Übergabe braucht seine Kennung (sonst 422). Wiederholt ändert sie nichts; nach einer Ablehnung: 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.dms.cmis, …xdomea, …datei) oder, wenn das DMS selbst abholt, eine Anwendung mit dem Recht Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "transfer",
+    "documents"
+  ],
+  "properties": {
+    "transfer": {
+      "title": "Übergabe",
+      "description": "Kennung der Übergabe (aus session.record.transfer_requested bzw. der Akte in der Schnittstelle der Ablage).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "record_id": {
+      "title": "Kennung der Akte im DMS",
+      "description": "Kennung der E-Akte bzw. des Ordners im DMS, falls es eine nennt.",
+      "type": "string",
+      "maxLength": 300
+    },
+    "documents": {
+      "title": "Dokumente",
+      "description": "Je Dokument der Übergabe seine Kennung im DMS.",
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "id"
+        ],
+        "properties": {
+          "file": {
+            "title": "Dokument",
+            "description": "Kennung des Dokuments in mandari.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "title": "Kennung im DMS",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "url": {
+            "title": "Im DMS öffnen",
+            "description": "Adresse des Dokuments im DMS (nur https wird als Verweis gezeigt).",
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "transfer": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
+      "record_id": "workspace://SpacesStore/2b8e1f",
+      "documents": [
+        {
+          "file": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+          "id": "workspace://SpacesStore/7c9d0e",
+          "url": "https://dms.example.org/dokument/7c9d0e"
+        }
+      ]
+    }
+  ]
+}

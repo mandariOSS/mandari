@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.dms_connection.configure:v1",
+  "title": "Anbindung an das DMS einrichten",
+  "description": "Die Verwaltung schaltet die Anbindung an ihr DMS für das gewählte Zielsystem (CMIS 1.1 Browser Binding, xdomea-Abgabe über WebDAV oder Datei mit Metadaten-XML über WebDAV) ein oder aus und hinterlegt Adresse, Zielordner, Benutzer und Kennwort, bei CMIS Repository und Adressmuster für „Im DMS öffnen“, bei xdomea den Namen der empfangenden Stelle. Ohne password bleibt das gespeicherte Kennwort stehen. Ohne ein Zielsystem, an das mandari liefert: 409. Die Adresse braucht https und einen öffentlichen Host; Hosts im Netz der Kommune gibt nur der Betrieb frei. Die Anbindung liegt verschlüsselt bei der Datendrehscheibe; die Quittung nennt nur die Namen der geänderten Angaben. Recht im Mandanten: Einstellungen verwalten, nur die Person selbst. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "enabled",
+    "base_url"
+  ],
+  "properties": {
+    "enabled": {
+      "title": "Eingeschaltet",
+      "description": "Nur eingeschaltet übergibt mandari Dokumente an das DMS.",
+      "type": "boolean"
+    },
+    "base_url": {
+      "title": "Adresse",
+      "description": "Bei CMIS die Adresse des Dienstdokuments (Browser Binding), sonst des WebDAV-Servers. Leer entfernt die Adresse (dann nur ausgeschaltet).",
+      "type": "string",
+      "maxLength": 300
+    },
+    "folder": {
+      "title": "Zielordner",
+      "description": "Pfad des Ordners, in den mandari ablegt (bei CMIS im Repository, sonst unter der Adresse); es muss ihn geben. Leer: die Wurzel.",
+      "type": "string",
+      "maxLength": 300
+    },
+    "repository": {
+      "title": "Repository",
+      "description": "Nur CMIS: Kennung des Repositorys; leer: das einzige oder erste.",
+      "type": "string",
+      "maxLength": 200
+    },
+    "open_url": {
+      "title": "Adressmuster „Im DMS öffnen“",
+      "description": "Nur CMIS: Adresse eines Dokuments im DMS mit {id} für seine Kennung, z. B. https://dms.example.org/dokument/{id}.",
+      "type": "string",
+      "maxLength": 500
+    },
+    "recipient": {
+      "title": "Empfangende Stelle",
+      "description": "Nur xdomea: Name der Stelle im Nachrichtenkopf; leer: DMS.",
+      "type": "string",
+      "maxLength": 200
+    },
+    "user": {
+      "title": "Benutzer",
+      "description": "Benutzer für die Anmeldung (Basic Auth); leer: ohne Anmeldung.",
+      "type": "string",
+      "maxLength": 200
+    },
+    "password": {
+      "title": "Kennwort",
+      "description": "Kennwort des Benutzers. Leer oder ohne Angabe bleibt das gespeicherte.",
+      "type": "string",
+      "maxLength": 500
+    }
+  },
+  "examples": [
+    {
+      "enabled": true,
+      "base_url": "https://dms.example.org/cmis/browser",
+      "folder": "/Ratsinformation",
+      "open_url": "https://dms.example.org/dokument/{id}",
+      "user": "mandari",
+      "password": "geheim"
+    }
+  ]
+}

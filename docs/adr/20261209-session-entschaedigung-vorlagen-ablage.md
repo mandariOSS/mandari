@@ -300,3 +300,67 @@ Abweichungen und Grenzen:
   folgen in Paket 2c.
 - **Grenzen:** Die Pfade der Dienste sind die Vorgaben von SAP S/4HANA Cloud und lassen sich je Anbindung ändern.
   Getestet ist gegen eine Nachbildung der Dienste. Ein Test gegen ein echtes SAP-System einer Kommune steht noch aus.
+
+## Umsetzung Paket 5b (Stand 09.12.2026)
+
+Übergabe an das DMS über die Datendrehscheibe (#154), aufbauend auf der Ablage aus Paket 5a und dem Rahmen für
+Ausgangsadapter aus Paket 2a. Gebaut wie in Teil C beschrieben, mit diesen Entscheidungen und Grenzen:
+
+- **Weg über die Drehscheibe:** Ein Abschluss (Freigabe der Vorlage, Beschluss, Genehmigung der Niederschrift,
+  Versand der Ladung, je nach Fachregel) legt je Akte eine Übergabe an (`SessionAblageUebergabe`, Migration
+  `session.0093`): welche Dokumente in welcher Fassung, Anlass, Stand. Ab da sind die Dokumente schreibgeschützt.
+  Schreibschutz, Übergabe und Ereignis entstehen in einer Transaktion. Liefert mandari selbst, entsteht das Ereignis
+  `session.record.transfer_requested`. Die Ausgangsadapter `dms.cmis`, `dms.xdomea` und `dms.datei`
+  (`hub/adapters/dms/`) lesen Angaben und Inhalte über die Abfragen `session.record_transfer.export` und
+  `session.record_transfer.file`; beide stehen nur den Adaptern offen. Zurück melden sie über
+  `session.record.confirm_transfer` (Kennungen im DMS, Adresse „Im DMS öffnen“) oder `session.record.reject` (fester
+  Code). Holt das DMS selbst ab, entsteht kein Ereignis: Die Schnittstelle der Ablage nennt die laufende Übergabe je
+  Akte (`uebergabe`), und das DMS meldet über dieselben Befehle mit dem Recht „Einstellungen verwalten“. Die
+  Anbindung je Zielsystem (Adresse, Zielordner, Benutzer, Kennwort; bei CMIS Repository und Adressmuster, bei xdomea
+  die empfangende Stelle) liegt verschlüsselt bei der Drehscheibe. Session nimmt nur das Formular entgegen
+  (`session.dms_connection.configure|check`). Wie der SAP-Adapter lesen die DMS-Adapter die Anbindung erst beim
+  Zustellen, nach dem Vermerk des Versuchs und unter der Sperre der Anbindung (`anbindungen.lesen_zum_zustellen`);
+  Zugangsdaten stehen so nie in der Nachricht.
+- **Ablehnung und neuer Versuch:** Lehnt das DMS ab, führt wieder mandari, und der Grund steht im Übergabeprotokoll.
+  „An das DMS übergeben“ auf der Akte (`session.record.transfer`) legt eine neue Übergabe an. Eine neue Übergabe
+  statt einer Wiederholung, weil das Zustellprotokoll einen abgeschlossenen Schlüssel nie erneut zustellt.
+  Vorübergehende Fehler (Ausfall, Überlast) wiederholt die Warteschlange; die Übergabe läuft so lange weiter.
+- **Übergabeprotokoll ohne Klartext:** Je Übergabe stehen Zielsystem, Anlass, Stand und ein fester Fehlercode im
+  Klartext; einen unbekannten Code speichert Session als `sonstiges`. Die Liste der Dokumente mit Fassung und die
+  Kennung im DMS sind wie jeder Text des Mandanten verschlüsselt. Ein eingefrorenes Dokument nennt nur die Kennung
+  seiner Sitzung oder seines TOPs (`SessionFile.erzeugt_aus`), eindeutig zusammen mit der Dokumentart.
+- **Keine Doppelablage:** Je Übergabe genau eine Zustellung. CMIS markiert jedes Dokument mit
+  `mandari:<Kennung>:<Fassung>` in `cmis:description`. Nach einem Ausfall zwischen Ablage und Rückmeldung meldet der
+  Adapter deshalb die vorhandene Kennung, statt erneut anzulegen. xdomea und Datei legen unter festen Namen ab; eine
+  erneute Zustellung überschreibt dieselben Dateien, das xdomea-Paket ist Byte für Byte gleich.
+- **Eingefrorene Dokumente:** Niederschrift (interne Fassung), Einladung (ohne Einwahldaten) und Beschlussauszug
+  entstehen beim Abschluss mit den vorhandenen PDF-Erzeugern. Sie werden nichtöffentliche Dokumente der Akte, der
+  Beschlussauszug in der Vorgangsakte seiner Vorlage. Ändert sich der Inhalt später (Nachladung), entsteht eine neue
+  Fassung. Scheitert das Erzeugen, bleibt der fachliche Schritt gültig, und „An das DMS übergeben“ holt fehlende
+  Dokumente nach. Nicht dabei: die Sitzungsmappe (sie entsteht im Hintergrund, beim Abschluss gibt es keinen
+  verlässlichen Erzeuger) und der Vorlagentext als PDF (kommt mit dem Editor, #1863).
+- **xdomea 4.0.0, Abgabe 0401:** Für die Übergabe an das DMS dient `Abgabe.Abgabe.0401`. Sie überträgt Schriftgut
+  mit Akte, Dokumenten und Fassungen an eine andere Stelle, so wie Session der E-Akte zuliefert, und die
+  xdomea-Importe der DMS lesen sie. Näher am laufenden Betrieb wäre `FVDaten.SGOAblegen.0605` (Fachverfahrensdaten
+  austauschen: ein Fachverfahren legt Dokumente in einer vorhandenen E-Akte ab, Antwort 0630 mit der Kennung im
+  DMS). 0605 braucht aber die Antwortnachricht und die Zuordnung der Kennungen. Sie kommt deshalb später als eigene
+  Funktion je Anbindung dazu, ebenso xdomea 5.0.0. Dafür sind Kopf, Akte, Dokument und Metadaten in `xdomea_paket`
+  gemeinsame Bausteine, und jede Nachricht hat ihre eigene Funktion. Mit der Abgabe gilt die Akte als übernommen,
+  sobald das Paket im Austauschordner liegt; als Kennung im DMS dient die `xdomeaUUID`. Die Importbestätigung 0402
+  wertet mandari noch nicht aus.
+- **Aussonderung 0503:** Auf der Akte lädt „Aussonderungspaket herunterladen“ die Nachricht
+  `Aussonderung.Aussonderung.0503` mit allen Dokumenten für das Archiv herunter. Das geht nur mit „Einstellungen
+  verwalten“ und nur für Personen, die jedes Dokument der Akte sehen; der Abruf steht immer im Prüfprotokoll. Das gilt
+  auch ohne DMS. Anbieten und Bewerten (0501, 0502), die Rückmeldung des Archivs (0506) und das Löschen nach der
+  Übernahme sind Folgepunkte.
+- **Nur WebDAV:** xdomea und Datei gehen über WebDAV (PROPFIND, MKCOL, PUT), ohne neue Abhängigkeit. SFTP ist ein
+  Folgepunkt.
+- **Feed:** Das Änderungsprotokoll hält zwölf Monate. Ein älterer Cursor ergibt 410, und das DMS liest dann den
+  Bestand neu. `manage.py ablage_feed_aufraeumen` löscht ältere Einträge täglich.
+- **Oberfläche:** Einstellungen › Ablage und DMS › DMS-Anbindung mit Anbindung, „Verbindung prüfen“ (liest nur,
+  legt nichts an) und den letzten Übergaben; das Kennwort erscheint nie wieder. Die Akte zeigt ihre Übergaben und
+  „An das DMS übergeben“. Die Anlagenliste an Vorlage und Sitzung zeigt den Führungsstatus und „Im DMS öffnen“ und
+  bietet bei schreibgeschützten Kopien kein Löschen und während der Übergabe kein Ersetzen an. Vorlage und Sitzung
+  verweisen auf ihre Akte.
+- **Grenzen:** Getestet gegen eine Nachbildung von CMIS-Repository und WebDAV-Server. Ein Test gegen ein echtes DMS
+  einer Kommune steht noch aus. Die Übernahme aus dem DMS (Teil C) ist noch nicht gebaut.

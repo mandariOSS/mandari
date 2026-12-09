@@ -759,6 +759,11 @@ urlpatterns = [
     path("<slug:tenant_slug>/ablage/", ablage_views.AblageView.as_view(), name="ablage"),
     path("<slug:tenant_slug>/ablage/<uuid:akte_id>/", ablage_views.AkteView.as_view(), name="ablage_akte"),
     path(
+        "<slug:tenant_slug>/ablage/<uuid:akte_id>/aussonderung/",
+        ablage_views.AussonderungView.as_view(),
+        name="ablage_aussonderung",
+    ),
+    path(
         "<slug:tenant_slug>/settings/aktenplan/",
         ablage_views.AktenplanView.as_view(),
         name="settings_aktenplan",

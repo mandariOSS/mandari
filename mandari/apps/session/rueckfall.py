@@ -46,3 +46,27 @@ def entschaedigungsposten_im_finanzverfahren() -> int:
         cursor.execute(abfrage, ["transferred", "returned"])
         zeile = cursor.fetchone()
     return int(zeile[0]) if zeile else 0
+
+
+@sperre(
+    "session",
+    "0093_ablage_uebergaben",
+    "Übergaben an das DMS oder beim Abschluss eingefrorene Dokumente: Ältere Images haben keinen Adapter und keinen "
+    "Rückmeldebefehl, laufende Übergaben hielten die Dokumente schreibgeschützt; ihr Modell kennt die Übergaben nicht, "
+    "deren Fremdschlüssel verhinderten dann das Löschen einer Akte, eines Kontos oder Mandanten; und eingefrorene "
+    "Niederschriften sähe dort, wer nur Nichtöffentliches von Vorlagen sehen darf (Issue #154)",
+)
+def ablage_uebergaben() -> int:
+    """In einer Anweisung (ein Datenbankstand), wie bei den Zahlungsaufträgen."""
+    from apps.session.models import SessionAblageUebergabe, SessionFile
+
+    uebergaben = SessionAblageUebergabe._meta.db_table
+    dateien = SessionFile._meta.db_table
+    abfrage = (
+        f"SELECT (SELECT count(*) FROM {uebergaben}) "  # noqa: S608 – Tabellen aus dem Modell
+        f"+ (SELECT count(*) FROM {dateien} WHERE erzeugt_aus IS NOT NULL)"
+    )
+    with connection.cursor() as cursor:
+        cursor.execute(abfrage)
+        zeile = cursor.fetchone()
+    return int(zeile[0]) if zeile else 0

@@ -166,7 +166,7 @@ def befehl(
     eines_von: Sequence[str] = (),
     version: int = 1,
     nur_person: bool | str = False,
-    systemauftrag: str = "",
+    systemauftrag: str | Sequence[str] = "",
 ) -> Callable[[Fachfunktion], Fachfunktion]:
     """
     Registriert eine Fachfunktion als Befehl von Session und gibt ihn für die Schnittstelle frei.
@@ -182,8 +182,14 @@ def befehl(
     ``systemauftrag``: Auch dieser technische Auslöser sendet den Befehl (genau ``system:<systemauftrag>``, nur im
     Prozess, nie über die Schnittstelle), etwa ein Ausgangsadapter der Drehscheibe mit seiner Rückmeldung
     (``hub.adapters.ausgang.OutboundAdapter.rueckmelden``). Er hat dann genau die nötigen Rechte und keine Person.
+    Mehrere Auslöser als Folge, etwa die Ausgangsadapter aller Zielsysteme eines Fachmoduls.
     """
     noetig = (recht,) if isinstance(recht, str) else tuple(recht)
+    auftraege = frozenset(
+        f"{SYSTEM_PREFIX}{auftrag}"
+        for auftrag in ((systemauftrag,) if isinstance(systemauftrag, str) else tuple(systemauftrag))
+        if auftrag
+    )
     eines = tuple(eines_von)
     _pruefe_rechte(name, noetig + eines)
 
@@ -198,7 +204,7 @@ def befehl(
             if nur_person and channel.von_anwendung():
                 meldung = nur_person if isinstance(nur_person, str) else channel.NUR_PERSON_MELDUNG
                 raise CommandError.of(403, "keine-berechtigung", meldung)
-            kontext = _systemkontext(command, noetig, systemauftrag) or kontext_fuer(command, noetig)
+            kontext = _systemkontext(command, noetig, auftraege) or kontext_fuer(command, noetig)
             if eines and not set(eines) & kontext.rechte:
                 raise CommandError.of(403, "keine-berechtigung", KEIN_RECHT)
             # Auch Einträge aus Model-Signalen nennen die Person, die den Befehl gesendet hat
@@ -229,9 +235,9 @@ def _mandant_des_befehls(command: Command) -> Any:
     return tenant
 
 
-def _systemkontext(command: Command, noetig: Sequence[str], systemauftrag: str) -> Kontext | None:
-    """Kontext für den freigegebenen technischen Auslöser, nur im Prozess; sonst ``None`` (dann gilt die Person)."""
-    if not systemauftrag or command.actor_ref != f"{SYSTEM_PREFIX}{systemauftrag}":
+def _systemkontext(command: Command, noetig: Sequence[str], auftraege: frozenset[str]) -> Kontext | None:
+    """Kontext für einen freigegebenen technischen Auslöser, nur im Prozess; sonst ``None`` (dann gilt die Person)."""
+    if command.actor_ref not in auftraege:
         return None
     if current_channel().kind != INTERN:
         return None
@@ -320,6 +326,7 @@ def register() -> None:
         beratungsfolge,
         beschluesse,
         cockpit,
+        dms,
         einstellungen,
         entschaedigung,
         finanzverfahren,

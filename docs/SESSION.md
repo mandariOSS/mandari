@@ -515,8 +515,8 @@ Vorlage ist ein Dokument wie in Word: eine Seite im Hauslayout mit Briefkopf und
 Issue #154, ADR „Ausbau Session“ Teil C (Phasenmodell). Bis zum Abschluss eines Vorgangs führt mandari: Entwurf,
 Beratung, Sitzungsmappe und Veröffentlichung laufen über die Ablage in Session mit einem Rechtemodell. Mit dem Abschluss
 geht das Original samt Metadaten an die E-Akte im DMS; in mandari bleibt eine schreibgeschützte, verknüpfte Kopie. Ohne
-DMS bleibt mandari führend. Dieser Abschnitt beschreibt Teil 1 (Ablage, Aktenplan, Fachregeln, Schnittstelle zum
-Abholen); die Übergabe an das DMS über die Ausgangsadapter der Datendrehscheibe folgt in Teil 2.
+DMS bleibt mandari führend. Teil 1 bringt Ablage, Aktenplan, Fachregeln und die Schnittstelle zum Abholen, Teil 2 die
+Übergabe an das DMS über die Ausgangsadapter der Datendrehscheibe (CMIS, xdomea, Datei) und das Aussonderungspaket.
 
 ### Akten
 
@@ -561,13 +561,53 @@ mandari. Die Befehle der Anlagen lehnen Umbenennen, Löschen und Einordnen schre
 
 ### Fachregeln je Mandant
 
-Unter Einstellungen › Ablage und DMS › DMS-Anbindung: Zielsystem (kein DMS, CMIS 1.1 Browser Binding, xdomea über SFTP
-oder WebDAV, Datei mit Metadaten-XML, Abholen über die Schnittstelle), Zeitpunkt der Übergabe je Dokumentart (Vorlage
-bei Freigabe oder Beschluss, Niederschrift bei Genehmigung, Beschluss bei Beschluss oder Genehmigung, Sitzung bei
-Genehmigung oder Ladung, jeweils auch „nicht übergeben“) und Löschfrist der Kopie (Standard: keine). Adresse und Zugang
-des DMS sind keine Fachregel: Sie liegen bei der Anbindung des Ausgangsadapters in der Datendrehscheibe
-(`hub_adapter_anbindung`, verschlüsselt, nur `https` auf freigegebene Hosts) und kommen mit Teil 2, ebenso „Verbindung
-prüfen“.
+Unter Einstellungen › Ablage und DMS › DMS-Anbindung: Zielsystem (kein DMS, CMIS 1.1 Browser Binding, xdomea-Nachricht
+über WebDAV, Dateien mit Metadaten-XML über WebDAV, Abholen über die Schnittstelle), Zeitpunkt der Übergabe je
+Dokumentart (Vorlage bei Freigabe oder Beschluss, Niederschrift bei Genehmigung, Beschluss bei Beschluss oder
+Genehmigung, Einladung und Sitzungsanlagen bei Genehmigung oder Ladung, jeweils auch „nicht übergeben“) und Löschfrist
+der Kopie (Standard: keine). Adresse und Zugang des DMS sind keine Fachregel: Sie liegen bei der Anbindung des
+Ausgangsadapters in der Datendrehscheibe (`hub_adapter_anbindung`, verschlüsselt, nur `https` auf freigegebene Hosts).
+Dieselbe Seite richtet sie ein, sobald ein liefernder Weg gewählt ist (Adresse, Zielordner, Benutzer und Kennwort; bei
+CMIS Repository und Adressmuster „Im DMS öffnen“ mit `{id}`, bei xdomea die empfangende Stelle), prüft die Verbindung
+(liest nur, legt nichts an) und zeigt die letzten Übergaben. Das Kennwort erscheint nie wieder, nur ob es hinterlegt
+ist.
+
+### Übergabe an das DMS
+
+- **Auslöser** sind die Abschlüsse nach den Fachregeln: Freigabe der Vorlage (`session.paper.approve`), Ergebnis eines
+  TOP (beschlossen, abgelehnt, zur Kenntnis genommen), Genehmigung der Niederschrift, Versand der Ladung oder
+  Nachladung. Je Akte entsteht eine Übergabe (`SessionAblageUebergabe`) mit den Dokumenten, die mandari führt und deren
+  Fassung noch nicht im DMS liegt (bei mehr als 1.000 Dokumenten mehrere). Sie sind ab da schreibgeschützt
+  („Übergabe läuft“).
+- **Eingefroren** werden dabei Niederschrift (interne Fassung), Einladung (ohne Einwahldaten; nur bei verschickter
+  Ladung) und Beschlussauszug, mit den vorhandenen PDF-Erzeugern, als nichtöffentliche Dokumente der Akte. Der
+  Beschlussauszug gehört zur Vorgangsakte seiner Vorlage, ohne Vorlage zur Sitzungsakte. Ein geänderter Inhalt (etwa
+  nach der Nachladung) ergibt eine neue Fassung. Liegt die Einladung bei einer Nachladung gerade in einer Übergabe,
+  folgt ihre neue Fassung nach der Bestätigung. Scheitert das Erzeugen, bleibt der fachliche Schritt gültig, und
+  „An das DMS übergeben“ holt die Fassung nach. Noch nicht dabei sind die Sitzungsmappe und der Vorlagentext als PDF
+  (#1863).
+- **Liefern** (CMIS, xdomea, Datei): Ereignis `session.record.transfer_requested`, zugestellt vom Ausgangsadapter
+  `dms.cmis`, `dms.xdomea` oder `dms.datei` mit Wiederholung bei vorübergehenden Fehlern. Er liest Angaben und Inhalte
+  über die Abfragen `session.record_transfer.export|file` (nur für die Adapter) und meldet mit
+  `session.record.confirm_transfer` oder `session.record.reject` zurück. Die Rückmeldung gehört zur Zustellung:
+  Scheitert sie vorübergehend, wird die Zustellung wiederholt, ohne doppelt abzulegen.
+  - **CMIS 1.1 Browser Binding:** je Akte ein Ordner im Zielordner (Aktenzeichen, Titel, Kurzkennung), je Fassung ein
+    Dokument mit der Marke `mandari:<Kennung>:<Fassung>`; eine erneute Zustellung legt nichts doppelt an.
+  - **xdomea 4.0.0:** je Übergabe eine Abgabe `Abgabe.Abgabe.0401` als ZIP im Austauschordner
+    (`<Übergabe>_Abgabe.Abgabe.0401.zip`); übernommen, sobald das Paket dort liegt. Kennung im DMS ist die
+    `xdomeaUUID`. Eine Wiederholung legt dasselbe Paket (gleiche Prozess-ID und `xdomeaUUID`) erneut ab; bei der
+    Einrichtung prüfen, dass das DMS eine schon eingelesene Prozess-ID nicht ein zweites Mal importiert.
+  - **Datei:** je Akte ein Ordner mit `akte.xml`, je Dokument die Datei der Fassung und eine XML mit den Metadaten
+    (`urn:mandari:ablage:1`).
+- **Abholen:** kein Ereignis. Die Schnittstelle nennt je Akte die laufende Übergabe (`uebergabe`); das DMS meldet
+  über die beiden Befehle mit dem Recht „Einstellungen verwalten“.
+- **Ergebnis:** Übernommen heißt „Original im DMS“ mit Kennung und, wenn bekannt, „Im DMS öffnen“ (nur `https`).
+  Abgelehnt heißt: Es führt wieder mandari, der Grund steht im Übergabeprotokoll, und „An das DMS übergeben“ auf der
+  Akte (`session.record.transfer`) startet eine neue Übergabe. Die holt auch fehlende eingefrorene Dokumente nach.
+- **Aussonderung:** Auf der Akte gibt es das Aussonderungspaket `Aussonderung.Aussonderung.0503` (ZIP, alle Dokumente)
+  für das Archiv, mit „Einstellungen verwalten“ und Sicht auf jedes Dokument; der Abruf steht immer im
+  Prüfprotokoll (sonst kein Paket). Dokumente, deren Inhalt aus Datenschutzgründen gelöscht ist, fehlen darin; ist ein
+  gespeicherter Inhalt nicht lesbar, entsteht kein Paket.
 
 ### Befehle
 
@@ -575,26 +615,36 @@ prüfen“.
 `session.record.create|update|delete` (Ordner, Eintrag im Aktenplan von Hand, Frist), `session.record.upload`
 (Dokument in Gremienakte oder Ordner, Datei als Anlage des Befehls wie bei `session.file.upload`),
 `session.file.classify` (Akte, Dokumentart, Status, Frist) und `session.filing_settings.save` (Fachregeln, nur die
-Person selbst). Verträge unter `hub/contracts/schemas/`, Katalog in `docs/EREIGNISKATALOG.md`.
+Person selbst). Für die Übergabe `session.dms_connection.configure` (nur die Person selbst) und
+`session.dms_connection.check` (Recht „Einstellungen verwalten“), `session.record.transfer` (Recht zum Bearbeiten der
+Akte), `session.record.confirm_transfer` und `session.record.reject` (Adapter im Prozess oder „Einstellungen
+verwalten“; Wiederholungen ändern nichts, eine Rückmeldung gegen den Stand ergibt 409). Verträge unter
+`hub/contracts/schemas/`, Katalog in `docs/EREIGNISKATALOG.md`.
 
 ### Schnittstelle zum Abholen
 
 Bereich `ablage` unter `/api/mandari/v1/ablage/{tenant_slug}/` (OpenAPI unter `/api/openapi.json`): Akten mit
 Aktenzeichen und Frist, Dokumente einer Akte mit allen Metadaten und SHA-256 der aktuellen Fassung, Inhalt der aktuellen
 Fassung und ein Änderungsfeed (`aenderungen/?after=<cursor>`; Akte oder Dokument geändert oder gelöscht, nie Inhalte;
-fremder Cursor 410). Der Feed meldet auch abgeleitete Änderungen: Ändern sich Titel, Vorlagenart, Federführung, Status
+fremder Cursor oder einer, der älter als zwölf Monate ist, 410; `manage.py ablage_feed_aufraeumen` löscht ältere
+Einträge täglich). Der Feed meldet auch abgeleitete Änderungen: Ändern sich Titel, Vorlagenart, Federführung, Status
 oder Öffentlichkeit einer Vorlage, Sitzung, eines TOPs oder Gremiums, ein Eintrag im Aktenplan oder eine
 Zuordnungsregel, stehen die betroffenen Akten und Dokumente im Feed. Die Folgenummern folgen der Reihenfolge des
-Festschreibens (Sperre je Mandant), ein Cursor überspringt also nie einen Eintrag. Anmeldung nur mit einem Dienstkonto (Client Credentials mit `private_key_jwt`), das an genau diesen
+Festschreibens (Sperre je Mandant), ein Cursor überspringt also nie einen Eintrag. Jede Akte nennt eine laufende
+Übergabe (`uebergabe`). Anmeldung nur mit einem Dienstkonto (Client Credentials mit `private_key_jwt`), das an genau diesen
 Mandanten gebunden ist und den Scope `ablage:lesen` hat, und nur bei gewähltem Zielsystem. Das Dienstkonto sieht auch
 Nichtöffentliches; jeder Abruf von Akten, Dokumenten und Inhalten steht im Prüfprotokoll des Mandanten (Dienst,
 Anwendung, Kennungen). Höchstens 120 Anfragen je Mandant und Minute.
 
 ### Dateien
 
-- Fachlogik `apps/session/ablage/` (`akten`, `fuehrung`, `einstellungen`, `aenderungen`, `signale`, `api`)
-- Befehle `apps/session/befehle/ablage.py`, Views `apps/session/views/ablage.py`
-- Templates `templates/session/neu/ablage.html`, `ablage_akte.html`, `einstellungen/aktenplan.html`,
-  `einstellungen/dms.html`
-- Migration `session/0091_ablage_akten_dms`, Verwaltungsbefehl `session_akten_anlegen`
-- Tests `test_befehle_ablage.py`, `test_ablage_api.py`, `test_ablage_oberflaeche.py`, `test_ablage_migration.py`
+- Fachlogik `apps/session/ablage/` (`akten`, `fuehrung`, `einstellungen`, `aenderungen`, `signale`, `api`,
+  `uebergabe`)
+- Befehle `apps/session/befehle/ablage.py`, `apps/session/befehle/dms.py`, Views `apps/session/views/ablage.py`
+- Ausgangsadapter `hub/adapters/dms/` (`gemeinsam`, `cmis`, `webdav`, `xdomea`, `xdomea_paket`, `datei`)
+- Templates `templates/session/neu/ablage.html`, `ablage_akte.html`, `_uebergaben.html`,
+  `einstellungen/aktenplan.html`, `einstellungen/dms.html`
+- Migrationen `session/0091_ablage_akten_dms`, `session/0093_ablage_uebergaben`, Verwaltungsbefehle
+  `session_akten_anlegen`, `ablage_feed_aufraeumen`
+- Tests `test_befehle_ablage.py`, `test_ablage_api.py`, `test_ablage_oberflaeche.py`, `test_ablage_migration.py`,
+  `test_ablage_dms.py`

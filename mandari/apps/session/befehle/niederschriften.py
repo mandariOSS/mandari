@@ -33,6 +33,7 @@ from typing import Any, Final, cast
 from hub.commands import CommandError, HandlerResult
 
 from .. import hub_events
+from ..ablage import uebergabe
 from ..models import SessionMeeting, SessionProtocol, SessionProtocolCorrection
 from ..rechte.pruefung import als_zugriff
 from ..services import (
@@ -164,7 +165,9 @@ def bearbeiten(kontext: Kontext) -> HandlerResult:
         if felder:
             protokoll.save(update_fields=[*felder, "updated_at"])
         tracked.agenda(sitzung)
-        gespeichert = _tops_speichern(sitzung, inhalt.get("items", ()), noe=noe, meldungen=meldungen)
+        gespeichert = _tops_speichern(
+            sitzung, inhalt.get("items", ()), noe=noe, meldungen=meldungen, von=kontext.session_user
+        )
     # TOPs, die es in der Sitzung nicht (mehr) gibt oder die die Person nicht sehen darf: die übrigen Änderungen gelten,
     # die Quittung nennt sie (ohne zu unterscheiden, warum)
     nicht_gespeichert = sorted({_kennung(top["agenda_item"]) for top in inhalt.get("items", ())} - gespeichert)
@@ -176,7 +179,9 @@ def _kennung(wert: Any) -> str:
     return str(uuid.UUID(str(wert)))
 
 
-def _tops_speichern(sitzung: SessionMeeting, eintraege: Any, *, noe: bool, meldungen: list[dict[str, str]]) -> set[str]:
+def _tops_speichern(
+    sitzung: SessionMeeting, eintraege: Any, *, noe: bool, meldungen: list[dict[str, str]], von: Any
+) -> set[str]:
     """Protokolltexte und Beschlussergebnisse je TOP (unter der Sperre der Sitzung); Ergebnis: gespeicherte TOPs."""
     je_top = {_kennung(eintrag["agenda_item"]): eintrag for eintrag in eintraege}
     if not je_top:
@@ -229,6 +234,9 @@ def _tops_speichern(sitzung: SessionMeeting, eintraege: Any, *, noe: bool, meldu
         if noe and "protocol_note_np" in werte:
             cast(Any, item).set_protocol_note_encrypted(werte["protocol_note_np"])
         item.save(update_fields=ITEM_FIELDS)
+        if item.vote_result != stored["vote_result"]:
+            # Ablage (Issue #154): wie bei der Abstimmung, mit dem Ergebnis nach der Ergebnisregel
+            uebergabe.beschlossen(item, von=von)
     return {str(item.pk) for item in items}
 
 
@@ -266,12 +274,21 @@ def _schritt(kontext: Kontext, action: str, daten: Mapping[str, Any]) -> Handler
     """Arbeitsschritt über ``protocol_service.perform_step``: Status, Vier-Augen-Prinzip und Vertretung."""
     sitzung = _sitzung(kontext)
     protokoll = _niederschrift(sitzung)
+    vorher = protokoll.status
     try:
         schritt = protocol_service.perform_step(
             protokoll, action, user=kontext.session_user, data=daten, permissions=kontext.rechte
         )
     except protocol_service.WorkflowError as exc:
         raise CommandError.of(409, "schritt-nicht-moeglich", exc.user_message) from None
+    genehmigt = (action == "approve" and schritt.status == "approved") or (
+        # Ohne Genehmigungsschritt (Issue #318) gibt die erste Veröffentlichung aus der Prüfung frei; eine spätere
+        # Veröffentlichung (nach dem Zurücknehmen) beginnt bei „genehmigt“ und schließt nichts neu ab
+        action == "publish" and vorher == "review" and schritt.status == "published"
+    )
+    if genehmigt:
+        # Ablage (Issue #154): Niederschrift, Beschlussauszüge und Sitzungsunterlagen an das DMS, wenn so eingestellt
+        uebergabe.niederschrift_genehmigt(protokoll, von=kontext.session_user)
     return kontext.quittung(
         protokoll,
         status=schritt.status,

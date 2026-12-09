@@ -141,6 +141,8 @@ die diese Person nennen, im Journal geleert.
 | `session.device_grant.cancel` | Befehl | 1 | `apps.session` | intern | Zuschuss stornieren |
 | `session.device_grant.create` | Befehl | 1 | `apps.session` | personenbezogen | Endgeräte-Zuschuss erfassen |
 | `session.device_grant.pay` | Befehl | 1 | `apps.session` | intern | Zuschuss als ausgezahlt markieren |
+| `session.dms_connection.check` | Befehl | 1 | `apps.session` | intern | Anbindung an das DMS prüfen |
+| `session.dms_connection.configure` | Befehl | 1 | `apps.session` | intern | Anbindung an das DMS einrichten |
 | `session.faction_meeting.delete` | Befehl | 1 | `apps.session` | intern | Fraktionssitzung löschen |
 | `session.faction_meeting.recognize` | Befehl | 1 | `apps.session` | intern | Fraktionssitzung anerkennen |
 | `session.faction_meeting.reject` | Befehl | 1 | `apps.session` | intern | Fraktionssitzung ablehnen |
@@ -253,8 +255,12 @@ die diese Person nennen, im Journal geleert.
 | `session.protocol_correction.propose` | Befehl | 1 | `apps.session` | nichtoeffentlich | Berichtigung der Niederschrift beantragen |
 | `session.protocol_correction.reject` | Befehl | 1 | `apps.session` | nichtoeffentlich | Berichtigung ablehnen |
 | `session.protocol_service.configure` | Befehl | 1 | `apps.session` | intern | Anbindung an einen Protokolldienst einrichten |
+| `session.record.confirm_transfer` | Befehl | 1 | `apps.session` | intern | Übergabe an das DMS bestätigt |
 | `session.record.create` | Befehl | 1 | `apps.session` | intern | Ordner in der Ablage anlegen |
 | `session.record.delete` | Befehl | 1 | `apps.session` | intern | Ordner löschen |
+| `session.record.reject` | Befehl | 1 | `apps.session` | intern | Übergabe an das DMS abgelehnt |
+| `session.record.transfer` | Befehl | 1 | `apps.session` | intern | Akte an das DMS übergeben |
+| `session.record.transfer_requested` | Ereignis | 1 | `apps.session` | intern | Übergabe an das DMS angefordert |
 | `session.record.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Akte ändern |
 | `session.record.upload` | Befehl | 1 | `apps.session` | nichtoeffentlich | Dokument in der Ablage ablegen |
 | `session.reference_label.save` | Befehl | 1 | `apps.session` | intern | Bezeichnung der Nummer speichern |
@@ -2350,6 +2356,31 @@ Beispiel 1:
 {
   "payment_order": "4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f",
   "reference": "SG-2026-0004"
+}
+```
+
+### session.record.transfer_requested v1
+
+**Übergabe an das DMS angefordert.** Dokumente einer Akte sind abgeschlossen (oder von Hand übergeben) und gehen an das DMS; ab da sind sie in mandari schreibgeschützt. Aggregat: RecordTransfer. Der Ausgangsadapter des Zielsystems liest Akte und Dokumente mit den Abfragen session.record_transfer.export und session.record_transfer.file und meldet über session.record.confirm_transfer bzw. session.record.reject zurück. Titel, Namen und Inhalte stehen nie im Ereignis. Entsteht unabhängig vom Schalter der Session-Ereignisse.
+
+- Art: Ereignis
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.record.transfer_requested/v1.json`](../mandari/hub/contracts/schemas/session.record.transfer_requested/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `transfer` | ja | Zeichenkette (uuid) | Kennung der Übergabe. |
+| `record` | ja | Zeichenkette (uuid) | Kennung der Akte. |
+| `target` | ja | Code: `cmis`, `xdomea`, `datei` | Zielsystem aus den Einstellungen der Ablage. |
+
+Beispiel 1:
+
+```json
+{
+  "transfer": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
+  "record": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+  "target": "xdomea"
 }
 ```
 
@@ -5054,6 +5085,56 @@ Beispiel 1:
 ```json
 {
   "device_grant": "9a0b1c2d-3e4f-4a5b-9c6d-7e8f9a0b1c2d"
+}
+```
+
+### session.dms_connection.check v1
+
+**Anbindung an das DMS prüfen.** Die Verwaltung prüft die Anbindung an ihr DMS: Erreichbarkeit, Anmeldung und Lesezugriff auf den Zielordner, ohne etwas abzulegen. Die Quittung nennt einen festen Code (ok, anmeldung, ordner_fehlt, verbindung, …), nie Antworten des Systems. Ohne Zielsystem, an das mandari liefert, oder ohne gespeicherte Anbindung: 409. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.dms_connection.check/v1.json`](../mandari/hub/contracts/schemas/session.dms_connection.check/v1.json)
+
+Keine Felder.
+
+Beispiel 1:
+
+```json
+{}
+```
+
+### session.dms_connection.configure v1
+
+**Anbindung an das DMS einrichten.** Die Verwaltung schaltet die Anbindung an ihr DMS für das gewählte Zielsystem (CMIS 1.1 Browser Binding, xdomea-Abgabe über WebDAV oder Datei mit Metadaten-XML über WebDAV) ein oder aus und hinterlegt Adresse, Zielordner, Benutzer und Kennwort, bei CMIS Repository und Adressmuster für „Im DMS öffnen“, bei xdomea den Namen der empfangenden Stelle. Ohne password bleibt das gespeicherte Kennwort stehen. Ohne ein Zielsystem, an das mandari liefert: 409. Die Adresse braucht https und einen öffentlichen Host; Hosts im Netz der Kommune gibt nur der Betrieb frei. Die Anbindung liegt verschlüsselt bei der Datendrehscheibe; die Quittung nennt nur die Namen der geänderten Angaben. Recht im Mandanten: Einstellungen verwalten, nur die Person selbst. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.dms_connection.configure/v1.json`](../mandari/hub/contracts/schemas/session.dms_connection.configure/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `enabled` | ja | Wahrheitswert | Nur eingeschaltet übergibt mandari Dokumente an das DMS. |
+| `base_url` | ja | Zeichenkette (höchstens 300 Zeichen) | Bei CMIS die Adresse des Dienstdokuments (Browser Binding), sonst des WebDAV-Servers. Leer entfernt die Adresse (dann nur ausgeschaltet). |
+| `folder` | nein | Zeichenkette (höchstens 300 Zeichen) | Pfad des Ordners, in den mandari ablegt (bei CMIS im Repository, sonst unter der Adresse); es muss ihn geben. Leer: die Wurzel. |
+| `repository` | nein | Zeichenkette (höchstens 200 Zeichen) | Nur CMIS: Kennung des Repositorys; leer: das einzige oder erste. |
+| `open_url` | nein | Zeichenkette (höchstens 500 Zeichen) | Nur CMIS: Adresse eines Dokuments im DMS mit {id} für seine Kennung, z. B. https://dms.example.org/dokument/{id}. |
+| `recipient` | nein | Zeichenkette (höchstens 200 Zeichen) | Nur xdomea: Name der Stelle im Nachrichtenkopf; leer: DMS. |
+| `user` | nein | Zeichenkette (höchstens 200 Zeichen) | Benutzer für die Anmeldung (Basic Auth); leer: ohne Anmeldung. |
+| `password` | nein | Zeichenkette (höchstens 500 Zeichen) | Kennwort des Benutzers. Leer oder ohne Angabe bleibt das gespeicherte. |
+
+Beispiel 1:
+
+```json
+{
+  "enabled": true,
+  "base_url": "https://dms.example.org/cmis/browser",
+  "folder": "/Ratsinformation",
+  "open_url": "https://dms.example.org/dokument/{id}",
+  "user": "mandari",
+  "password": "geheim"
 }
 ```
 
@@ -8272,6 +8353,40 @@ Beispiel 2:
 }
 ```
 
+### session.record.confirm_transfer v1
+
+**Übergabe an das DMS bestätigt.** Das DMS hat die Dokumente einer Übergabe übernommen: Das Original liegt ab da im DMS unter der genannten Kennung, mandari behält eine schreibgeschützte Kopie mit dem Weg „Im DMS öffnen“ (nur https). Jedes Dokument der Übergabe braucht seine Kennung (sonst 422). Wiederholt ändert sie nichts; nach einer Ablehnung: 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.dms.cmis, …xdomea, …datei) oder, wenn das DMS selbst abholt, eine Anwendung mit dem Recht Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.record.confirm_transfer/v1.json`](../mandari/hub/contracts/schemas/session.record.confirm_transfer/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `transfer` | ja | Zeichenkette (uuid) | Kennung der Übergabe (aus session.record.transfer_requested bzw. der Akte in der Schnittstelle der Ablage). |
+| `record_id` | nein | Zeichenkette (höchstens 300 Zeichen) | Kennung der E-Akte bzw. des Ordners im DMS, falls es eine nennt. |
+| `documents` | ja | Liste aus Objekt (0 bis 1000 Einträge) | Je Dokument der Übergabe seine Kennung im DMS. |
+| `documents[].file` | ja | Zeichenkette (uuid) | Kennung des Dokuments in mandari. |
+| `documents[].id` | ja | Zeichenkette (höchstens 300 Zeichen) |  |
+| `documents[].url` | nein | Zeichenkette (höchstens 1000 Zeichen) | Adresse des Dokuments im DMS (nur https wird als Verweis gezeigt). |
+
+Beispiel 1:
+
+```json
+{
+  "transfer": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
+  "record_id": "workspace://SpacesStore/2b8e1f",
+  "documents": [
+    {
+      "file": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+      "id": "workspace://SpacesStore/7c9d0e",
+      "url": "https://dms.example.org/dokument/7c9d0e"
+    }
+  ]
+}
+```
+
 ### session.record.create v1
 
 **Ordner in der Ablage anlegen.** Die Verwaltung legt einen freien Ordner an (Satzungen, Geschäftsordnung, Schriftverkehr). Vorgangs-, Sitzungs- und Gremienakten entstehen automatisch. Recht im Mandanten: Vorlagen bearbeiten oder Sitzungen bearbeiten. Handler: apps.session.
@@ -8307,6 +8422,50 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `record` | ja | Zeichenkette (uuid) | Kennung des Ordners. |
+
+Beispiel 1:
+
+```json
+{
+  "record": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f"
+}
+```
+
+### session.record.reject v1
+
+**Übergabe an das DMS abgelehnt.** Das DMS hat eine Übergabe nicht angenommen (etwa Anmeldung abgelehnt, Zielordner fehlt): Die Dokumente führt wieder mandari, sie lassen sich erneut übergeben (session.record.transfer). Wiederholt ändert sie nichts; nach einer Bestätigung: 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.dms.cmis, …xdomea, …datei) oder, wenn das DMS selbst abholt, eine Anwendung mit dem Recht Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.record.reject/v1.json`](../mandari/hub/contracts/schemas/session.record.reject/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `transfer` | ja | Zeichenkette (uuid) | Kennung der Übergabe. |
+| `code` | ja | Zeichenkette (Muster `^[a-z][a-z0-9_]{0,39}$`) | Fester Code ohne Inhalte, z. B. anmeldung oder ordner_fehlt. Einen Code, den Session nicht kennt, speichert es als sonstiges. |
+
+Beispiel 1:
+
+```json
+{
+  "transfer": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
+  "code": "ordner_fehlt"
+}
+```
+
+### session.record.transfer v1
+
+**Akte an das DMS übergeben.** Die Verwaltung übergibt alle Dokumente einer Akte, die noch nicht im DMS liegen, an das angebundene DMS, etwa nach einer Ablehnung oder für eine Akte, die vor der Anbindung abgeschlossen war. Fehlende eingefrorene Dokumente abgeschlossener Schritte (Niederschrift, Einladung, Beschlussauszüge) entstehen vorher. Ab da sind die Dokumente schreibgeschützt. Ohne DMS, ohne eingeschaltete Anbindung oder ohne offene Dokumente: 409. Recht im Mandanten: Vorlagen bearbeiten (Vorgangsakte), Sitzungen bearbeiten (Sitzungsakte) bzw. eines der beiden. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.record.transfer/v1.json`](../mandari/hub/contracts/schemas/session.record.transfer/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `record` | ja | Zeichenkette (uuid) | Kennung der Akte. |
 
 Beispiel 1:
 

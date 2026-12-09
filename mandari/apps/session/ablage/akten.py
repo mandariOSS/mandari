@@ -10,7 +10,9 @@ nachträglich fehlende ``fehlende_anlegen`` (Verwaltungsbefehl ``session_akten_a
 **Dokumente einer Akte:** In Vorgangs- und Sitzungsakten liegen die Anlagen der Vorlage bzw. der Sitzung und ihrer
 TOPs (Anlagen an einer Vorlage gehören immer zur Vorgangsakte, auch wenn sie zusätzlich an einem TOP hängen, wie
 ``file_service.file_parent``). Gremienakten und Ordner enthalten die Dokumente, die dort abgelegt sind
-(``SessionFile.akte``). Anhänge eingereichter Anträge gehören erst mit ihrer Vorlage dazu.
+(``SessionFile.akte``). Dazu kommen in jeder Akte die Dokumente, die mandari beim Abschluss eingefroren und dort abgelegt
+hat (Niederschrift, Einladung, Beschlussauszug; ``uebergabe``). Anhänge eingereichter Anträge gehören erst mit ihrer
+Vorlage dazu.
 
 **Aktenzeichen und Aufbewahrung:** Eine Akte steht unter dem Eintrag des Aktenplans, den die Verwaltung von Hand
 gewählt hat, sonst unter dem der genauesten Zuordnungsregel (``Regelwerk``). Das Aktenzeichen ist das Kennzeichen dieses
@@ -366,8 +368,7 @@ def dms_link(datei: SessionFile) -> str:
     Weg „Im DMS öffnen“: die Adresse, die das DMS bei der Übergabe genannt hat, nur mit ``https`` (eine andere Adresse,
     etwa ``javascript:``, erscheint nie als Link).
     """
-    adresse = str(datei.dms_adresse or "").strip()
-    return adresse if datei.dms_kennung and adresse.lower().startswith("https://") else ""
+    return datei.dms_link
 
 
 # =============================================================================
@@ -402,11 +403,13 @@ def sichtbare_akten(tenant: SessionTenant, rechte: Collection[str]) -> QuerySet[
 
 def dokumente_q(akte: SessionAkte) -> Q:
     """Bedingung für die Dokumente einer Akte (siehe Moduldokumentation)."""
+    abgelegt = Q(akte=akte, paper__isnull=True, meeting__isnull=True, agenda_item__isnull=True)
     if akte.art == AKTE_VORGANG:
-        return Q(paper_id=akte.paper_id)
+        return Q(paper_id=akte.paper_id) | abgelegt
     if akte.art == AKTE_SITZUNG:
-        return Q(paper__isnull=True) & (Q(meeting_id=akte.meeting_id) | Q(agenda_item__meeting_id=akte.meeting_id))
-    return Q(akte=akte, paper__isnull=True, meeting__isnull=True, agenda_item__isnull=True)
+        an_sitzung = Q(meeting_id=akte.meeting_id) | Q(agenda_item__meeting_id=akte.meeting_id)
+        return (Q(paper__isnull=True) & an_sitzung) | abgelegt
+    return abgelegt
 
 
 def dokumente(akte: SessionAkte, rechte: Collection[str]) -> QuerySet[SessionFile]:

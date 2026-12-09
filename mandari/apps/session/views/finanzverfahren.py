@@ -86,7 +86,7 @@ class FinanzverfahrenEinstellungenView(SessionViewMixin, TemplateView):
         inhalt: dict[str, Any] = {"enabled": request.POST.get("enabled") == "on"}
         for feld in TEXTFELDER:
             inhalt[feld] = str(request.POST.get(feld, "")).strip()
-        kennwort = str(request.POST.get("password", "")).strip()
+        kennwort = str(request.POST.get("password", ""))  # zeichengenau; leer lässt das gespeicherte stehen
         if kennwort:
             inhalt["password"] = kennwort
         konten: dict[str, dict[str, str]] = {}

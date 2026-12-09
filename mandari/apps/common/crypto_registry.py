@@ -559,6 +559,9 @@ ENCRYPTED_FIELDS += (
     # Ablage (Issue #154): Titel freier Ordner und Adresse der Akte im DMS
     *_text("session.SessionAkte", "titel", "dms_adresse", "dms_kennung", paths=_SESSION),
     *_text("session.SessionAktenplanEintrag", "kennzeichen", "titel", paths=_SESSION),
+    # Übergabe an das DMS (Issue #154, Paket 5b): Kennung im DMS und Liste der übergebenen Dokumente
+    *_text("session.SessionAblageUebergabe", "dms_kennung", paths=_SESSION),
+    *_text("session.SessionAblageUebergabe", "dokumente", paths=_SESSION, form=Speicherform.JSON),
 )
 
 # --- Session: Inhaltstexte von Vorlagen, Fassungen, TOPs und Sitzungen (Issue #1695, Schritt 2g) --------------------

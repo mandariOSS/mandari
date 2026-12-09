@@ -475,3 +475,34 @@ class TestBriefe:
 
 def _bearer(app: Any, user: User) -> dict[str, str]:
     return {"Authorization": f"Bearer {h.access_token(app, user, scope=f'openid {catalog.SITZUNG_SCHREIBEN}')}"}
+
+
+# =============================================================================
+# Ablage (Issue #154)
+# =============================================================================
+
+
+def test_ablage_nur_nach_einer_ladung_die_jemanden_erreicht(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Erreicht die Ladung niemanden, ist sie nicht abgeschlossen: Nichts wird eingefroren oder an das DMS übergeben."""
+    from apps.session.ablage import einstellungen
+    from apps.session.models import SessionAblageUebergabe, SessionFile
+
+    einstellungen.speichern(welt.tenant, {"ziel": "abholen", "zeitpunkt_sitzung": "ladung"})
+    SessionOrganizationMembership.objects.filter(person=welt.letter).delete()
+    zustellen = invitation_response_service.send_invitation_mail
+
+    def kaputt(*args: Any, **kwargs: Any) -> None:
+        raise OSError("Mailserver nicht erreichbar")
+
+    monkeypatch.setattr(invitation_response_service, "send_invitation_mail", kaputt)
+    antwort = api(welt.staff, welt.tenant, la.VERSENDEN, {"meeting": str(welt.meeting.pk)})
+    assert antwort.status_code == 201, antwort.content
+    assert antwort.json()["data"] == {"versandart": "invitation", "versandt": 0, "fehlgeschlagen": 2, "briefe": 0}
+    assert not SessionAblageUebergabe.objects.exists()
+    assert not SessionFile.objects.filter(dokumentart="einladung").exists()
+
+    monkeypatch.setattr(invitation_response_service, "send_invitation_mail", zustellen)
+    antwort = api(welt.staff, welt.tenant, la.VERSENDEN, {"meeting": str(welt.meeting.pk)})
+    assert antwort.status_code == 201, antwort.content
+    assert SessionAblageUebergabe.objects.get().anlass == "ladung"
+    assert SessionFile.objects.filter(dokumentart="einladung").exists()

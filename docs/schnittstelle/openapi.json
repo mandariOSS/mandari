@@ -6849,6 +6849,160 @@
         ]
       }
     },
+    "/api/mandari/v1/session/{mandant}/befehle/session.dms_connection.check/v1": {
+      "post": {
+        "operationId": "befehl_session_dms_connection_check_v1",
+        "summary": "Anbindung an das DMS prüfen",
+        "description": "Die Verwaltung prüft die Anbindung an ihr DMS: Erreichbarkeit, Anmeldung und Lesezugriff auf den Zielordner, ohne etwas abzulegen. Die Quittung nennt einen festen Code (ok, anmeldung, ordner_fehlt, verbindung, …), nie Antworten des Systems. Ohne Zielsystem, an das mandari liefert, oder ohne gespeicherte Anbindung: 409. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.dms_connection.check",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.dms_connection.check.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.dms_connection.configure/v1": {
+      "post": {
+        "operationId": "befehl_session_dms_connection_configure_v1",
+        "summary": "Anbindung an das DMS einrichten",
+        "description": "Die Verwaltung schaltet die Anbindung an ihr DMS für das gewählte Zielsystem (CMIS 1.1 Browser Binding, xdomea-Abgabe über WebDAV oder Datei mit Metadaten-XML über WebDAV) ein oder aus und hinterlegt Adresse, Zielordner, Benutzer und Kennwort, bei CMIS Repository und Adressmuster für „Im DMS öffnen“, bei xdomea den Namen der empfangenden Stelle. Ohne password bleibt das gespeicherte Kennwort stehen. Ohne ein Zielsystem, an das mandari liefert: 409. Die Adresse braucht https und einen öffentlichen Host; Hosts im Netz der Kommune gibt nur der Betrieb frei. Die Anbindung liegt verschlüsselt bei der Datendrehscheibe; die Quittung nennt nur die Namen der geänderten Angaben. Recht im Mandanten: Einstellungen verwalten, nur die Person selbst. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.dms_connection.configure",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.dms_connection.configure.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/session/{mandant}/befehle/session.faction_meeting.delete/v1": {
       "post": {
         "operationId": "befehl_session_faction_meeting_delete_v1",
@@ -15073,6 +15227,83 @@
         ]
       }
     },
+    "/api/mandari/v1/session/{mandant}/befehle/session.record.confirm_transfer/v1": {
+      "post": {
+        "operationId": "befehl_session_record_confirm_transfer_v1",
+        "summary": "Übergabe an das DMS bestätigt",
+        "description": "Das DMS hat die Dokumente einer Übergabe übernommen: Das Original liegt ab da im DMS unter der genannten Kennung, mandari behält eine schreibgeschützte Kopie mit dem Weg „Im DMS öffnen“ (nur https). Jedes Dokument der Übergabe braucht seine Kennung (sonst 422). Wiederholt ändert sie nichts; nach einer Ablehnung: 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.dms.cmis, …xdomea, …datei) oder, wenn das DMS selbst abholt, eine Anwendung mit dem Recht Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.record.confirm_transfer",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.record.confirm_transfer.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/session/{mandant}/befehle/session.record.create/v1": {
       "post": {
         "operationId": "befehl_session_record_create_v1",
@@ -15180,6 +15411,160 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/befehl.session.record.delete.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.record.reject/v1": {
+      "post": {
+        "operationId": "befehl_session_record_reject_v1",
+        "summary": "Übergabe an das DMS abgelehnt",
+        "description": "Das DMS hat eine Übergabe nicht angenommen (etwa Anmeldung abgelehnt, Zielordner fehlt): Die Dokumente führt wieder mandari, sie lassen sich erneut übergeben (session.record.transfer). Wiederholt ändert sie nichts; nach einer Bestätigung: 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.dms.cmis, …xdomea, …datei) oder, wenn das DMS selbst abholt, eine Anwendung mit dem Recht Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.record.reject",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.record.reject.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.record.transfer/v1": {
+      "post": {
+        "operationId": "befehl_session_record_transfer_v1",
+        "summary": "Akte an das DMS übergeben",
+        "description": "Die Verwaltung übergibt alle Dokumente einer Akte, die noch nicht im DMS liegen, an das angebundene DMS, etwa nach einer Ablehnung oder für eine Akte, die vor der Anbindung abgeschlossen war. Fehlende eingefrorene Dokumente abgeschlossener Schritte (Niederschrift, Einladung, Beschlussauszüge) entstehen vorher. Ab da sind die Dokumente schreibgeschützt. Ohne DMS, ohne eingeschaltete Anbindung oder ohne offene Dokumente: 409. Recht im Mandanten: Vorlagen bearbeiten (Vorgangsakte), Sitzungen bearbeiten (Sitzungsakte) bzw. eines der beiden. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.record.transfer",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.record.transfer.v1"
               }
             }
           }
@@ -53464,6 +53849,19 @@
             "description": "Kennung der Akte im DMS, falls schon übergeben",
             "title": "Dms Kennung"
           },
+          "uebergabe": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Laufende Übergabe an das DMS: Ihre Dokumente stehen auf Führung „uebergabe“. Das abholende DMS bestätigt sie mit dem Befehl session.record.confirm_transfer oder lehnt sie mit session.record.reject ab.",
+            "title": "Uebergabe"
+          },
           "angelegt_am": {
             "format": "date-time",
             "title": "Angelegt Am",
@@ -63751,6 +64149,92 @@
           }
         ]
       },
+      "befehl.session.dms_connection.check.v1": {
+        "title": "Anbindung an das DMS prüfen",
+        "description": "Die Verwaltung prüft die Anbindung an ihr DMS: Erreichbarkeit, Anmeldung und Lesezugriff auf den Zielordner, ohne etwas abzulegen. Die Quittung nennt einen festen Code (ok, anmeldung, ordner_fehlt, verbindung, …), nie Antworten des Systems. Ohne Zielsystem, an das mandari liefert, oder ohne gespeicherte Anbindung: 409. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {},
+        "examples": [
+          {}
+        ]
+      },
+      "befehl.session.dms_connection.configure.v1": {
+        "title": "Anbindung an das DMS einrichten",
+        "description": "Die Verwaltung schaltet die Anbindung an ihr DMS für das gewählte Zielsystem (CMIS 1.1 Browser Binding, xdomea-Abgabe über WebDAV oder Datei mit Metadaten-XML über WebDAV) ein oder aus und hinterlegt Adresse, Zielordner, Benutzer und Kennwort, bei CMIS Repository und Adressmuster für „Im DMS öffnen“, bei xdomea den Namen der empfangenden Stelle. Ohne password bleibt das gespeicherte Kennwort stehen. Ohne ein Zielsystem, an das mandari liefert: 409. Die Adresse braucht https und einen öffentlichen Host; Hosts im Netz der Kommune gibt nur der Betrieb frei. Die Anbindung liegt verschlüsselt bei der Datendrehscheibe; die Quittung nennt nur die Namen der geänderten Angaben. Recht im Mandanten: Einstellungen verwalten, nur die Person selbst. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled",
+          "base_url"
+        ],
+        "properties": {
+          "enabled": {
+            "title": "Eingeschaltet",
+            "description": "Nur eingeschaltet übergibt mandari Dokumente an das DMS.",
+            "type": "boolean"
+          },
+          "base_url": {
+            "title": "Adresse",
+            "description": "Bei CMIS die Adresse des Dienstdokuments (Browser Binding), sonst des WebDAV-Servers. Leer entfernt die Adresse (dann nur ausgeschaltet).",
+            "type": "string",
+            "maxLength": 300
+          },
+          "folder": {
+            "title": "Zielordner",
+            "description": "Pfad des Ordners, in den mandari ablegt (bei CMIS im Repository, sonst unter der Adresse); es muss ihn geben. Leer: die Wurzel.",
+            "type": "string",
+            "maxLength": 300
+          },
+          "repository": {
+            "title": "Repository",
+            "description": "Nur CMIS: Kennung des Repositorys; leer: das einzige oder erste.",
+            "type": "string",
+            "maxLength": 200
+          },
+          "open_url": {
+            "title": "Adressmuster „Im DMS öffnen“",
+            "description": "Nur CMIS: Adresse eines Dokuments im DMS mit {id} für seine Kennung, z. B. https://dms.example.org/dokument/{id}.",
+            "type": "string",
+            "maxLength": 500
+          },
+          "recipient": {
+            "title": "Empfangende Stelle",
+            "description": "Nur xdomea: Name der Stelle im Nachrichtenkopf; leer: DMS.",
+            "type": "string",
+            "maxLength": 200
+          },
+          "user": {
+            "title": "Benutzer",
+            "description": "Benutzer für die Anmeldung (Basic Auth); leer: ohne Anmeldung.",
+            "type": "string",
+            "maxLength": 200
+          },
+          "password": {
+            "title": "Kennwort",
+            "description": "Kennwort des Benutzers. Leer oder ohne Angabe bleibt das gespeicherte.",
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "examples": [
+          {
+            "enabled": true,
+            "base_url": "https://dms.example.org/cmis/browser",
+            "folder": "/Ratsinformation",
+            "open_url": "https://dms.example.org/dokument/{id}",
+            "user": "mandari",
+            "password": "geheim"
+          }
+        ]
+      },
       "befehl.session.faction_meeting.delete.v1": {
         "title": "Fraktionssitzung löschen",
         "description": "Die Verwaltung löscht eine Fraktionssitzung ohne Posten, etwa eine Doppelmeldung; mit Posten 409 posten-vorhanden (dann ablehnen). Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
@@ -70143,6 +70627,80 @@
           }
         ]
       },
+      "befehl.session.record.confirm_transfer.v1": {
+        "title": "Übergabe an das DMS bestätigt",
+        "description": "Das DMS hat die Dokumente einer Übergabe übernommen: Das Original liegt ab da im DMS unter der genannten Kennung, mandari behält eine schreibgeschützte Kopie mit dem Weg „Im DMS öffnen“ (nur https). Jedes Dokument der Übergabe braucht seine Kennung (sonst 422). Wiederholt ändert sie nichts; nach einer Ablehnung: 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.dms.cmis, …xdomea, …datei) oder, wenn das DMS selbst abholt, eine Anwendung mit dem Recht Einstellungen verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "transfer",
+          "documents"
+        ],
+        "properties": {
+          "transfer": {
+            "title": "Übergabe",
+            "description": "Kennung der Übergabe (aus session.record.transfer_requested bzw. der Akte in der Schnittstelle der Ablage).",
+            "type": "string",
+            "format": "uuid"
+          },
+          "record_id": {
+            "title": "Kennung der Akte im DMS",
+            "description": "Kennung der E-Akte bzw. des Ordners im DMS, falls es eine nennt.",
+            "type": "string",
+            "maxLength": 300
+          },
+          "documents": {
+            "title": "Dokumente",
+            "description": "Je Dokument der Übergabe seine Kennung im DMS.",
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "file",
+                "id"
+              ],
+              "properties": {
+                "file": {
+                  "title": "Dokument",
+                  "description": "Kennung des Dokuments in mandari.",
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "id": {
+                  "title": "Kennung im DMS",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "url": {
+                  "title": "Im DMS öffnen",
+                  "description": "Adresse des Dokuments im DMS (nur https wird als Verweis gezeigt).",
+                  "type": "string",
+                  "maxLength": 1000
+                }
+              }
+            }
+          }
+        },
+        "examples": [
+          {
+            "transfer": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
+            "record_id": "workspace://SpacesStore/2b8e1f",
+            "documents": [
+              {
+                "file": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+                "id": "workspace://SpacesStore/7c9d0e",
+                "url": "https://dms.example.org/dokument/7c9d0e"
+              }
+            ]
+          }
+        ]
+      },
       "befehl.session.record.create.v1": {
         "title": "Ordner in der Ablage anlegen",
         "description": "Die Verwaltung legt einen freien Ordner an (Satzungen, Geschäftsordnung, Schriftverkehr). Vorgangs-, Sitzungs- und Gremienakten entstehen automatisch. Recht im Mandanten: Vorlagen bearbeiten oder Sitzungen bearbeiten. Handler: apps.session.",
@@ -70196,6 +70754,64 @@
           "record": {
             "title": "Akte",
             "description": "Kennung des Ordners.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "record": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f"
+          }
+        ]
+      },
+      "befehl.session.record.reject.v1": {
+        "title": "Übergabe an das DMS abgelehnt",
+        "description": "Das DMS hat eine Übergabe nicht angenommen (etwa Anmeldung abgelehnt, Zielordner fehlt): Die Dokumente führt wieder mandari, sie lassen sich erneut übergeben (session.record.transfer). Wiederholt ändert sie nichts; nach einer Bestätigung: 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.dms.cmis, …xdomea, …datei) oder, wenn das DMS selbst abholt, eine Anwendung mit dem Recht Einstellungen verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "transfer",
+          "code"
+        ],
+        "properties": {
+          "transfer": {
+            "title": "Übergabe",
+            "description": "Kennung der Übergabe.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "title": "Code",
+            "description": "Fester Code ohne Inhalte, z. B. anmeldung oder ordner_fehlt. Einen Code, den Session nicht kennt, speichert es als sonstiges.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$"
+          }
+        },
+        "examples": [
+          {
+            "transfer": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
+            "code": "ordner_fehlt"
+          }
+        ]
+      },
+      "befehl.session.record.transfer.v1": {
+        "title": "Akte an das DMS übergeben",
+        "description": "Die Verwaltung übergibt alle Dokumente einer Akte, die noch nicht im DMS liegen, an das angebundene DMS, etwa nach einer Ablehnung oder für eine Akte, die vor der Anbindung abgeschlossen war. Fehlende eingefrorene Dokumente abgeschlossener Schritte (Niederschrift, Einladung, Beschlussauszüge) entstehen vorher. Ab da sind die Dokumente schreibgeschützt. Ohne DMS, ohne eingeschaltete Anbindung oder ohne offene Dokumente: 409. Recht im Mandanten: Vorlagen bearbeiten (Vorgangsakte), Sitzungen bearbeiten (Sitzungsakte) bzw. eines der beiden. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "record"
+        ],
+        "properties": {
+          "record": {
+            "title": "Akte",
+            "description": "Kennung der Akte.",
             "type": "string",
             "format": "uuid"
           }

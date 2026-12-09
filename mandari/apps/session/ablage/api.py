@@ -18,6 +18,12 @@ auch Nichtöffentliches; jeder Abruf von Akten, Dokumenten und Inhalten steht im
 - ``GET /{tenant_slug}/akten/{id}/`` und ``…/akten/{id}/dokumente/``: eine Akte und ihre Dokumente.
 - ``GET /{tenant_slug}/dokumente/{id}/`` und ``…/dokumente/{id}/inhalt/``: ein Dokument und seine aktuelle Fassung.
 - ``GET /{tenant_slug}/aenderungen/?after=&limit=``: was sich an Akten und Dokumenten geändert hat oder gelöscht ist.
+  Ein Cursor gilt zwölf Monate; danach 410 (Akten neu abgleichen, Feed ohne Cursor lesen).
+
+**Übernahme beim Abholen:** Ist ein Dokument abgeschlossen, steht es auf Führung ``uebergabe`` und die Akte nennt die
+laufende Übergabe (``uebergabe``). Das DMS bestätigt die Übernahme mit dem Befehl ``session.record.confirm_transfer``
+(Kennungen im DMS) oder lehnt sie mit ``session.record.reject`` ab, über die Befehle der Schnittstelle mit einer
+Anwendung, die „Einstellungen verwalten“ darf.
 
 **Anmeldung zuerst:** ungültiges, abgelaufenes oder widerrufenes Token 401; Person statt Dienst, fehlender Scope,
 anderer Mandant oder kein Zielsystem 403. Fehler nach RFC 9457 wie in allen Bereichen (``apps.common.api``).
@@ -53,7 +59,7 @@ from apps.session.services import file_service
 from hub.api.changes import CursorExpiredError
 from hub.api.http import BadRequestError
 
-from . import aenderungen, akten, einstellungen
+from . import aenderungen, akten, einstellungen, uebergabe
 
 REALM: Final = "mandari Ablage"
 SCOPE: Final = catalog.ABLAGE_LESEN
@@ -122,6 +128,13 @@ class AblageAkteOut(Schema):
     sitzung: UUID | None = Field(None, description="Kennung der Sitzung (Sitzungsakte)")
     gremium: UUID | None = Field(None, description="Kennung des Gremiums (Gremienakte)")
     dms_kennung: str | None = Field(None, description="Kennung der Akte im DMS, falls schon übergeben")
+    uebergabe: UUID | None = Field(
+        None,
+        description=(
+            "Laufende Übergabe an das DMS: Ihre Dokumente stehen auf Führung „uebergabe“. Das abholende DMS bestätigt "
+            "sie mit dem Befehl session.record.confirm_transfer oder lehnt sie mit session.record.reject ab."
+        ),
+    )
     angelegt_am: datetime
     geaendert_am: datetime
     dokumente: str = Field(description="Adresse der Dokumente dieser Akte")
@@ -311,7 +324,9 @@ def _weiter(request: HttpRequest, adresse: str, *, offset: int, limit: int, gesa
     return f"{adresse}?{'&'.join(teile)}"
 
 
-def _akte(request: HttpRequest, akte: SessionAkte, regelwerk: akten.Regelwerk) -> dict[str, Any]:
+def _akte(
+    request: HttpRequest, akte: SessionAkte, regelwerk: akten.Regelwerk, laufend: dict[UUID, UUID]
+) -> dict[str, Any]:
     eintrag = regelwerk.eintrag(akte)
     tenant = akte.tenant
     return {
@@ -326,6 +341,7 @@ def _akte(request: HttpRequest, akte: SessionAkte, regelwerk: akten.Regelwerk) -
         "sitzung": akte.meeting_id,
         "gremium": akte.organization_id,
         "dms_kennung": akte.dms_kennung or None,
+        "uebergabe": laufend.get(akte.pk),
         "angelegt_am": akte.created_at,
         "geaendert_am": akte.updated_at,
         "dokumente": _adresse(request, "dokumente_der_akte", tenant, akte_id=akte.pk),
@@ -436,10 +452,11 @@ def akten_lesen(
     gesamt = auswahl.count()
     seite = list(auswahl[offset : offset + limit])
     regelwerk = akten.Regelwerk.laden(tenant)
+    laufend = uebergabe.laufende(akte.pk for akte in seite)
     _protokollieren(request, tenant, zugriff, abruf="Akten", kennungen=(akte.pk for akte in seite))
     response["Cache-Control"] = "private, no-store"
     return {
-        "data": [_akte(request, akte, regelwerk) for akte in seite],
+        "data": [_akte(request, akte, regelwerk, laufend) for akte in seite],
         "gesamt": gesamt,
         "next": _weiter(
             request, _adresse(request, "akten", tenant), offset=offset, limit=limit, gesamt=gesamt, art=art or ""
@@ -453,7 +470,7 @@ def akte_lesen(request: HttpRequest, response: HttpResponse, tenant_slug: str, a
     akte = _hole_akte(tenant, akte_id)
     _protokollieren(request, tenant, zugriff, abruf="Akte", kennungen=[akte.pk])
     response["Cache-Control"] = "private, no-store"
-    return _akte(request, akte, akten.Regelwerk.laden(tenant))
+    return _akte(request, akte, akten.Regelwerk.laden(tenant), uebergabe.laufende([akte.pk]))
 
 
 @router.get(

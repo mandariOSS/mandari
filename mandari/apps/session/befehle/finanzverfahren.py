@@ -95,7 +95,7 @@ def einrichten(kontext: Kontext) -> HandlerResult:
         einstellungen[f"sachkonto.{art}"] = str(konto.get("gl_account") or "").strip()
         einstellungen[f"kostenstelle.{art}"] = str(konto.get("cost_center") or "").strip()
     einstellungen = {schluessel: wert for schluessel, wert in einstellungen.items() if wert}
-    kennwort = str(inhalt.get("password") or "").strip()
+    kennwort = str(inhalt.get("password") or "")  # zeichengenau (Leerzeichen am Rand gehören zum Kennwort)
     aktiv = bool(inhalt["enabled"])
     if aktiv:
         fehlt = [feld for feld in PFLICHT if not str(inhalt.get(feld) or "").strip()]

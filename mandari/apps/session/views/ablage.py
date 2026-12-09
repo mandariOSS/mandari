@@ -5,9 +5,12 @@ Ablage mit Akten und DMS-Anbindung in der Oberfläche (Issue #154, Phasenmodell)
 - ``AblageView``: Verwaltung › Ablage, alle Akten, die die Person sehen darf (Vorgangs-, Sitzungs-, Gremienakten und
   freie Ordner), mit Aktenzeichen; „Ordner anlegen“ mit einem Bearbeitungsrecht.
 - ``AkteView``: eine Akte mit ihren Dokumenten (Dokumentart, Status, Vertraulichkeit, Führungsstatus, „Im DMS
-  öffnen“), Angaben zur Akte, Dokument ablegen (Gremienakte, Ordner) und Einordnen je Dokument.
+  öffnen“), Angaben zur Akte, Dokument ablegen (Gremienakte, Ordner) und Einordnen je Dokument, Übergaben an das DMS
+  und „An das DMS übergeben“ (Paket 5b).
+- ``AussonderungView``: Aussonderungspaket einer Akte als xdomea-Nachricht 0503 (ZIP) zum Herunterladen.
 - ``AktenplanView``: Einstellungen › Ablage und DMS › Aktenplan mit Zuordnungsregeln.
-- ``AblageEinstellungenView``: Einstellungen › Ablage und DMS › DMS-Anbindung (Zielsystem, Zeitpunkte, Löschfrist).
+- ``AblageEinstellungenView``: Einstellungen › Ablage und DMS › DMS-Anbindung (Zielsystem, Zeitpunkte, Löschfrist,
+  Anbindung des Ausgangsadapters mit „Verbindung prüfen“, letzte Übergaben). Das Kennwort erscheint nie.
 
 Die Views lesen nur Formulare; jede Änderung ist ein Befehl aus ``apps.session.befehle.ablage`` (Rechte, Prüfung und
 Prüfprotokoll beim Befehl).
@@ -15,22 +18,28 @@ Prüfprotokoll beim Befehl).
 
 from __future__ import annotations
 
+import uuid
+from collections.abc import Iterable
 from typing import Any, cast
 
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.http import Http404, HttpRequest, HttpResponseBase
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase
 from django.shortcuts import redirect
 from django.urls import reverse
+from django.utils import timezone
+from django.views import View
 from django.views.generic import TemplateView
 
 from apps.accounts.oidc import bindings, catalog, selectors
 from apps.common.feldverschluesselung import sortiert
 
-from ..ablage import akten, einstellungen, fuehrung
+from .. import audit
+from ..ablage import akten, einstellungen, fuehrung, uebergabe
 from ..befehle import ablage as befehle
 from ..befehle import anlagen as anlagen_befehle
 from ..befehle import ausfuehren
+from ..befehle import dms as dms_befehle
 from ..models import (
     ABLAGE_STATUS,
     AKTE_GREMIUM,
@@ -46,6 +55,7 @@ from ..models import (
     ZEITPUNKTE_SITZUNG,
     ZEITPUNKTE_VORLAGE,
     ZIELSYSTEME,
+    SessionAblageUebergabe,
     SessionAkte,
     SessionAktenplanRegel,
     SessionOrganization,
@@ -67,6 +77,14 @@ FUEHRUNG_TEXT: dict[str, str] = {
     "uebergabe": "Übergabe an das DMS läuft",
     "dms": "Original im DMS",
 }
+#: Übergaben auf der Akte und in den Einstellungen
+UEBERGABEN_LISTE = 10
+#: Angaben der Anbindung im Formular → Schlüssel in ihren Einstellungen (wie ``befehle.dms.EINSTELLUNG``)
+ANBINDUNG_FELDER = dms_befehle.EINSTELLUNG
+AUSSONDERUNG_UNLESBAR = (
+    "Das Aussonderungspaket wurde nicht erstellt: Der Inhalt eines Dokuments ist gerade nicht lesbar. "
+    "Bitte später erneut versuchen; besteht der Fehler weiter, das Dokument prüfen lassen."
+)
 
 
 def _zahl_oder_leer(roh: Any) -> Any:
@@ -183,6 +201,9 @@ class AkteView(_AblageMixin, TemplateView):
             for datei in akten.dokumente(akte, rechte)
         ]
         ablage = akte.art in befehle.ABLAGE_AKTEN
+        einstellung = einstellungen.eingerichtet(self.tenant)
+        laufend = uebergabe.laufende([akte.pk]).get(akte.pk)
+        darf_bearbeiten = self.darf_bearbeiten(akte.art)
         context.update(
             {
                 "akte": akte,
@@ -192,7 +213,7 @@ class AkteView(_AblageMixin, TemplateView):
                 "nach_regel": None if akte.aktenplan_id else eintrag,
                 "aufbewahrung": regelwerk.aufbewahrung(akte),
                 "dokumente": dokumente,
-                "darf_bearbeiten": self.darf_bearbeiten(akte.art),
+                "darf_bearbeiten": darf_bearbeiten,
                 "ablage_akte": ablage,
                 # Aktive Einträge und der von Hand zugeordnete, auch wenn er inzwischen inaktiv ist: sonst ginge die
                 # Zuordnung beim nächsten Speichern von Titel oder Frist stillschweigend verloren
@@ -201,7 +222,12 @@ class AkteView(_AblageMixin, TemplateView):
                 "dokumentarten": DOKUMENTARTEN,
                 "status_wahl": ABLAGE_STATUS,
                 "bezug": _bezug(akte, self.tenant.slug),
-                "einstellung": einstellungen.eingerichtet(self.tenant),
+                "einstellung": einstellung,
+                # Übergaben an das DMS (Paket 5b): Protokoll, „An das DMS übergeben“, Aussonderungspaket
+                "uebergaben": _uebergaben(uebergabe.protokoll(self.tenant, akte=akte)[:UEBERGABEN_LISTE], {akte.pk}),
+                "uebergabe_laeuft": laufend is not None,
+                "darf_uebergeben": darf_bearbeiten and laufend is None and uebergabe.bereit(einstellung),
+                "darf_aussondern": "manage_settings" in rechte and len(dokumente) == akten.alle_dokumente(akte).count(),
             }
         )
         return context
@@ -248,9 +274,82 @@ class AkteView(_AblageMixin, TemplateView):
             ergebnis = ausfuehren(request, befehle.AKTE_LOESCHEN, {"record": str(akte.pk)})
             if _melden(request, ergebnis, "Ordner gelöscht."):
                 return redirect("session:ablage", tenant_slug=self.tenant.slug)
+        elif aktion == "uebergeben":
+            ergebnis = ausfuehren(request, dms_befehle.UEBERGEBEN, {"record": str(akte.pk)})
+            _melden(
+                request,
+                ergebnis,
+                "Die Dokumente gehen an das DMS. Bis zur Rückmeldung sind sie in mandari schreibgeschützt.",
+            )
         else:
             messages.error(request, "Unbekannte Aktion.")
         return zurueck
+
+
+class AussonderungView(_AblageMixin, View):
+    """
+    Aussonderungspaket einer Akte für das Archiv: xdomea-Nachricht 0503 (Fassung 4.0.0) mit allen Dokumenten als ZIP.
+
+    Recht „Einstellungen verwalten“, und die Person muss jedes Dokument der Akte sehen dürfen (das Paket enthält auch
+    die nichtöffentlichen); das Paket entsteht aus genau den geprüften Dokumenten. Der Abruf steht immer im
+    Prüfprotokoll, scheitert der Eintrag, gibt es kein Paket. Ist ein gespeicherter Inhalt nicht lesbar, gibt es
+    ebenfalls keins, sondern eine Meldung. Die Akte bleibt unverändert; Bewertung und Löschung nach der Übernahme durch
+    das Archiv sind Folgepunkte.
+    """
+
+    permission_required = "manage_settings"
+    http_method_names = ["get"]
+
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
+        from hub.adapters.dms import xdomea_paket
+
+        akte = akten.sichtbare_akten(self.tenant, self.session_permissions).filter(pk=self.kwargs["akte_id"]).first()
+        if akte is None:
+            raise Http404("Akte nicht gefunden")
+        sichtbar = set(akten.dokumente(akte, self.session_permissions).values_list("pk", flat=True))
+        if sichtbar != set(akten.alle_dokumente(akte).values_list("pk", flat=True)):
+            raise Http404("Akte nicht gefunden")
+        try:
+            kopf, dokumente, geloescht = uebergabe.aussonderung(akte, nur=sichtbar)
+        except uebergabe.AussonderungError:
+            messages.error(request, AUSSONDERUNG_UNLESBAR)
+            return redirect("session:ablage_akte", tenant_slug=self.tenant.slug, akte_id=akte.pk)
+        paket = xdomea_paket.aussonderung_0503(kopf, dokumente, prozess=str(uuid.uuid4()), zeitpunkt=timezone.now())
+        # Verbindlich wie beim Dateiabruf (views/files.py): ohne Eintrag im Prüfprotokoll kein Paket
+        audit.log_event(
+            "download",
+            akte,
+            tenant=self.tenant,
+            user=self.session_user,
+            request=request,
+            changes={
+                "dokument": "Aussonderungspaket (xdomea 0503)",
+                "dokumente": len(dokumente),
+                **({"ohne_inhalt": geloescht} if geloescht else {}),
+            },
+            object_repr=audit.read_reference(akte),
+        )
+        antwort = HttpResponse(paket.inhalt, content_type="application/zip")
+        antwort["Content-Disposition"] = f'attachment; filename="{paket.name}"'
+        return antwort
+
+
+def _uebergaben(auswahl: Iterable[SessionAblageUebergabe], sichtbar: set[Any]) -> list[dict[str, Any]]:
+    """Übergaben für Listen; den Titel einer Akte nennt die Liste nur, wenn die Person die Akte sehen darf."""
+    return [
+        {
+            "zeit": eintrag.created_at,
+            "akte_id": eintrag.akte_id if eintrag.akte_id in sichtbar else None,
+            "titel": akten.titel(eintrag.akte) if eintrag.akte_id in sichtbar else "",
+            "ziel": eintrag.get_ziel_display(),
+            "anlass": eintrag.get_anlass_display(),
+            "status": eintrag.status,
+            "status_text": eintrag.get_status_display(),
+            "grund": uebergabe.grund(eintrag.fehlercode) if eintrag.status == eintrag.ABGELEHNT else "",
+            "dokumente": len(eintrag.dokumente),
+        }
+        for eintrag in auswahl
+    ]
 
 
 def _ablageziele(tenant: SessionTenant, rechte: Any) -> list[dict[str, Any]]:
@@ -334,18 +433,35 @@ class AktenplanView(_AblageMixin, TemplateView):
 
 
 class AblageEinstellungenView(_AblageMixin, TemplateView):
-    """Einstellungen › Ablage und DMS › DMS-Anbindung: Zielsystem, Zeitpunkte der Übergabe, Löschfrist der Kopie."""
+    """
+    Einstellungen › Ablage und DMS › DMS-Anbindung: Zielsystem, Zeitpunkte der Übergabe, Löschfrist der Kopie; liefert
+    mandari selbst, die Anbindung des Ausgangsadapters (Adresse, Zielordner, Zugang) mit „Verbindung prüfen“ und die
+    letzten Übergaben. Formulare mit ``aktion=fachregeln|anbindung|pruefen``.
+    """
 
     template_name = "session/neu/einstellungen/dms.html"
     permission_required = "manage_settings"
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        from hub.adapters import anbindungen, verbindung
+
         context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
         einstellung = einstellungen.fuer_mandant(self.tenant)
+        ziel = einstellung.ziel if einstellung else ""
+        name = einstellungen.ADAPTER.get(ziel)
+        anbindung = anbindungen.holen(uebergabe.mandant_ref(self.tenant.pk), name) if name else None
+        ansicht = anbindungen.ansicht(anbindung)
+        werte = {feld: ansicht["einstellungen"].get(schluessel, "") for feld, schluessel in ANBINDUNG_FELDER.items()}
+        liste = list(uebergabe.protokoll(self.tenant)[:UEBERGABEN_LISTE])
+        sichtbar = set(
+            akten.sichtbare_akten(self.tenant, self.session_permissions)
+            .filter(pk__in=[eintrag.akte_id for eintrag in liste])
+            .values_list("pk", flat=True)
+        )
         context.update(
             {
                 "einstellung": einstellung,
-                "ziel": einstellung.ziel if einstellung else "",
+                "ziel": ziel,
                 "zielsysteme": ZIELSYSTEME,
                 "zeitpunkte": [
                     (feld, text, wahl, getattr(einstellung, feld) if einstellung else standard)
@@ -353,7 +469,7 @@ class AblageEinstellungenView(_AblageMixin, TemplateView):
                         ("zeitpunkt_vorlage", "Vorlagen mit Anlagen", ZEITPUNKTE_VORLAGE, "freigabe"),
                         ("zeitpunkt_niederschrift", "Niederschriften", ZEITPUNKTE_NIEDERSCHRIFT, "genehmigung"),
                         ("zeitpunkt_beschluss", "Beschlussauszüge", ZEITPUNKTE_BESCHLUSS, "beschluss"),
-                        ("zeitpunkt_sitzung", "Einladung und Sitzungsmappe", ZEITPUNKTE_SITZUNG, "genehmigung"),
+                        ("zeitpunkt_sitzung", "Einladung und Sitzungsanlagen", ZEITPUNKTE_SITZUNG, "genehmigung"),
                     )
                 ],
                 "dienstkonten": selectors.bound_services(
@@ -361,11 +477,31 @@ class AblageEinstellungenView(_AblageMixin, TemplateView):
                 ),
                 "scope": catalog.ABLAGE_LESEN,
                 "adresse": self.request.build_absolute_uri(f"/api/mandari/v1/ablage/{self.tenant.slug}/"),
+                # Anbindung des Ausgangsadapters (Paket 5b); vom Zugang nur, ob ein Kennwort hinterlegt ist
+                "liefert": name is not None,
+                "anbindung": ansicht,
+                "werte": {"base_url": ansicht["adresse"], **werte},
+                "kennwort_hinterlegt": "passwort" in ansicht["zugang_belegt"],
+                "geprueft_am": anbindung.geprueft_am if anbindung is not None else None,
+                "pruefergebnis": uebergabe.grund(ansicht["pruefergebnis"]) if ansicht.get("pruefergebnis") else "",
+                "pruefung_ok": ansicht.get("pruefergebnis") == "ok",
+                "freigegebene_hosts": sorted(verbindung.erlaubte_hosts()),
+                "uebergaben": _uebergaben(liste, sichtbar),
             }
         )
         return context
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
+        aktion = str(request.POST.get("aktion", "fachregeln"))
+        if aktion == "anbindung":
+            self._anbindung(request)
+        elif aktion == "pruefen":
+            self._pruefen(request)
+        else:
+            self._fachregeln(request)
+        return redirect("session:settings_dms", tenant_slug=self.tenant.slug)
+
+    def _fachregeln(self, request: HttpRequest) -> None:
         post = request.POST
         inhalt: dict[str, Any] = {
             "ziel": str(post.get("ziel", "")),
@@ -378,4 +514,29 @@ class AblageEinstellungenView(_AblageMixin, TemplateView):
         _melden(
             request, ausfuehren(request, befehle.ABLAGE_EINSTELLEN, inhalt), "Einstellungen der Ablage gespeichert."
         )
-        return redirect("session:settings_dms", tenant_slug=self.tenant.slug)
+
+    def _anbindung(self, request: HttpRequest) -> None:
+        post = request.POST
+        inhalt: dict[str, Any] = {
+            "enabled": post.get("enabled") == "on",
+            "base_url": str(post.get("base_url", "")).strip(),
+        }
+        for feld in ANBINDUNG_FELDER:
+            inhalt[feld] = str(post.get(feld, "")).strip()
+        kennwort = str(post.get("password", ""))  # zeichengenau; leer lässt das gespeicherte stehen
+        if kennwort:
+            inhalt["password"] = kennwort
+        _melden(
+            request, ausfuehren(request, dms_befehle.EINRICHTEN, inhalt), "Die Anbindung an das DMS ist gespeichert."
+        )
+
+    def _pruefen(self, request: HttpRequest) -> None:
+        ergebnis = ausfuehren(request, dms_befehle.PRUEFEN, {})
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+            return
+        code = str(ergebnis.quittung.data["ergebnis"])
+        if code == "ok":
+            messages.success(request, uebergabe.grund(code))
+        else:
+            messages.error(request, uebergabe.grund(code))
