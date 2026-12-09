@@ -16,6 +16,7 @@ Security:
 - Audit logging for all changes
 """
 
+import re
 import uuid
 from collections.abc import Iterable
 from datetime import date
@@ -5310,6 +5311,25 @@ class SessionFraktionssitzungTeilnahme(models.Model):
         return f"{self.person_id} in {self.sitzung_id}"
 
 
+#: Feste Codes, mit denen das Finanzverfahren einen Zahlungsauftrag ablehnt oder zurückgibt (Sätze für die Oberfläche:
+#: ``services.zahlungsauftrag_service.GRUENDE``); ein unbekannter Code zeigt den allgemeinen Grund
+FEHLERCODES: list[tuple[str, str]] = [
+    ("kreditor_unbekannt", "Kreditor unbekannt"),
+    ("kreditor_gesperrt", "Kreditor gesperrt"),
+    ("kontierung_fehlt", "Sachkonto fehlt"),
+    ("sap_abgelehnt", "Beleg abgelehnt"),
+    ("ausgeschaltet", "Anbindung ausgeschaltet"),
+    ("anmeldung", "Anmeldung abgelehnt"),
+    ("abgelehnt", "Anfrage abgelehnt"),
+    ("antwort_unlesbar", "Antwort nicht lesbar"),
+    ("nur_https", "Nur über https"),
+    ("verbindung", "Nicht erreichbar"),
+    ("zeitgrenze", "Zeitgrenze überschritten"),
+    ("dienstfehler", "Fehler im Finanzverfahren"),
+    ("ueberlastet", "Finanzverfahren überlastet"),
+]
+
+
 class SessionZahlungsauftrag(Mandantenbezug, models.Model):
     """
     Zahlungsauftrag an das angebundene Finanzverfahren (Issue #593, ADR 20261209, Teil A5).
@@ -5344,18 +5364,24 @@ class SessionZahlungsauftrag(Mandantenbezug, models.Model):
     person = models.ForeignKey(
         SessionPerson, on_delete=models.CASCADE, related_name="zahlungsauftraege", verbose_name="Person"
     )
-    referenz = models.CharField(
-        max_length=16, verbose_name="Referenz", help_text="Referenz im Beleg, z. B. SG-2026-0004"
-    )
+    #: Referenz im Beleg ``SG-<Jahr>-<Nummer>`` (``referenz``), als Zahlen gespeichert: eindeutig je Mandant und
+    #: kein Inhalt im Klartext
+    jahr = models.PositiveSmallIntegerField(verbose_name="Jahr der Referenz")
+    nummer = models.PositiveIntegerField(verbose_name="Nummer der Referenz")
     betrag = models.DecimalField(max_digits=10, decimal_places=2, verbose_name="Betrag")
     anzahl = models.PositiveIntegerField(default=0, verbose_name="Posten")
     zeitraum_von = models.DateField(verbose_name="Zeitraum von")
     zeitraum_bis = models.DateField(verbose_name="Zeitraum bis")
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=ANGEORDNET, verbose_name="Stand")
-    belegnummer = models.CharField(
-        max_length=40, blank=True, default="", verbose_name="Belegnummer", help_text="Buchungskreis/Jahr/Beleg"
+    belegnummer = VerschluesseltesTextfeld(
+        max_length=40,
+        blank=True,
+        default="",
+        verbose_name="Belegnummer",
+        help_text="Buchungskreis/Jahr/Beleg",
+        einzeilig=True,
     )
-    fehlercode = models.CharField(max_length=40, blank=True, default="", verbose_name="Fehlercode")
+    fehlercode = models.CharField(max_length=40, choices=FEHLERCODES, blank=True, default="", verbose_name="Fehlercode")
     angeordnet_von = models.ForeignKey(
         SessionUser,
         on_delete=models.SET_NULL,
@@ -5375,12 +5401,25 @@ class SessionZahlungsauftrag(Mandantenbezug, models.Model):
         verbose_name_plural = "Zahlungsaufträge"
         ordering = ["-angeordnet_am"]
         constraints = [
-            models.UniqueConstraint(fields=["tenant", "referenz"], name="uniq_session_zahlungsauftrag_referenz")
+            models.UniqueConstraint(fields=["tenant", "jahr", "nummer"], name="uniq_session_zahlungsauftrag_referenz")
         ]
         indexes = [models.Index(fields=["tenant", "status"], name="session_zahlungsauftrag_stand")]
 
     def __str__(self) -> str:
         return f"{self.referenz} ({self.get_status_display()})"
+
+    @property
+    def referenz(self) -> str:
+        """Referenz im Beleg, z. B. ``SG-2026-0004`` (höchstens 16 Zeichen wie das Referenzfeld in SAP)."""
+        return f"SG-{self.jahr}-{self.nummer:04d}" if self.jahr else ""
+
+    @staticmethod
+    def referenz_teile(referenz: str) -> dict[str, int]:
+        """``SG-2026-0004`` → ``{"jahr": 2026, "nummer": 4}`` (für ``objects.create``)."""
+        treffer = re.fullmatch(r"SG-(\d{4})-(\d{1,8})", referenz)
+        if treffer is None:
+            raise ValueError("Die Referenz eines Zahlungsauftrags hat die Form SG-<Jahr>-<Nummer>.")
+        return {"jahr": int(treffer[1]), "nummer": int(treffer[2])}
 
 
 #: Stände eines Entschädigungspostens; „übergeben“ und „Rückläufer“ seit dem Finanzverfahren (Issue #593)
