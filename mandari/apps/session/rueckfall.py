@@ -18,3 +18,15 @@ def entschaedigungsposten_neuer_art() -> int:
     from apps.session.models import POSTENART_SITZUNGSGELD, SessionAllowance
 
     return SessionAllowance.objects.filter(~Q(kind=POSTENART_SITZUNGSGELD) | Q(attendance__isnull=True)).count()
+
+
+@sperre(
+    "session",
+    "0089_zahlungsauftraege",
+    "Entschädigungsposten im Stand „übergeben“ oder „Rückläufer“: Ältere Images kennen diese Stände nicht und zeigen "
+    "sie weder in Listen noch in Summen (Issue #593)",
+)
+def entschaedigungsposten_im_finanzverfahren() -> int:
+    from apps.session.models import SessionAllowance
+
+    return SessionAllowance.objects.filter(status__in=("transferred", "returned")).count()

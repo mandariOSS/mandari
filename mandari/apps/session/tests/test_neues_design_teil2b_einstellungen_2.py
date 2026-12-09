@@ -343,6 +343,7 @@ def test_reiter_und_unterpunkte_je_rolle() -> None:
             "Datenschutz",
             "Einreichungs-Zugänge",
             "Protokolldienst",
+            "Finanzverfahren",
             "Anmeldedienst (SSO)",
         ], name
 

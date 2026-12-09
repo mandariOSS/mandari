@@ -87,6 +87,7 @@ die diese Person nennen, im Journal geleert.
 | `session.allowance.export_sepa` | Befehl | 1 | `apps.session` | intern | SEPA-Datei Sitzungsgeld erzeugen |
 | `session.allowance.export_year_csv` | Befehl | 1 | `apps.session` | intern | Jahresübersicht Sitzungsgeld abrufen |
 | `session.allowance.generate` | Befehl | 1 | `apps.session` | intern | Abrechnungslauf Sitzungsgeld |
+| `session.allowance.transfer` | Befehl | 1 | `apps.session` | intern | Entschädigung an das Finanzverfahren übergeben |
 | `session.allowance.update` | Befehl | 1 | `apps.session` | personenbezogen | Entschädigungsposten ändern |
 | `session.allowance_profile.save` | Befehl | 1 | `apps.session` | personenbezogen | Entschädigungsprofil speichern |
 | `session.allowance_rate.delete` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz löschen |
@@ -157,6 +158,8 @@ die diese Person nennen, im Journal geleert.
 | `session.file_plan_rule.delete` | Befehl | 1 | `apps.session` | intern | Zuordnungsregel löschen |
 | `session.fileblob.purge` | Befehl | 1 | `apps.session` | nichtoeffentlich | Inhalt endgültig löschen |
 | `session.filing_settings.save` | Befehl | 1 | `apps.session` | intern | Fachregeln der Ablage speichern |
+| `session.finance_connection.check` | Befehl | 1 | `apps.session` | intern | Anbindung an das Finanzverfahren prüfen |
+| `session.finance_connection.configure` | Befehl | 1 | `apps.session` | intern | Anbindung an das Finanzverfahren einrichten |
 | `session.four_eyes.configure` | Befehl | 1 | `apps.session` | intern | Vier-Augen-Prinzip einstellen |
 | `session.grant.changed` | Ereignis | 1 | `apps.session` | personenbezogen | Rollenzuweisung geändert |
 | `session.implementation.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Beschlusskontrolle pflegen |
@@ -220,6 +223,11 @@ die diese Person nennen, im Journal geleert.
 | `session.paperversion.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Fassung sichern |
 | `session.paperversion.restore` | Befehl | 1 | `apps.session` | nichtoeffentlich | Fassung wiederherstellen |
 | `session.payment.exported` | Ereignis | 1 | `apps.session` | personenbezogen | Zahlungsdatei erzeugt |
+| `session.payment.ordered` | Ereignis | 1 | `apps.session` | personenbezogen | Zahlungsauftrag an das Finanzverfahren |
+| `session.payment_order.confirm_payment` | Befehl | 1 | `apps.session` | personenbezogen | Zahlungsauftrag ausgezahlt |
+| `session.payment_order.confirm_transfer` | Befehl | 1 | `apps.session` | personenbezogen | Zahlungsauftrag gebucht |
+| `session.payment_order.reject` | Befehl | 1 | `apps.session` | personenbezogen | Zahlungsauftrag abgelehnt |
+| `session.payment_order.report_return` | Befehl | 1 | `apps.session` | personenbezogen | Rückläufer zum Zahlungsauftrag |
 | `session.person.create` | Befehl | 1 | `apps.session` | personenbezogen | Person anlegen |
 | `session.person.deactivate` | Befehl | 1 | `apps.session` | personenbezogen | Person deaktivieren |
 | `session.person.reactivate` | Befehl | 1 | `apps.session` | personenbezogen | Person reaktivieren |
@@ -2316,6 +2324,29 @@ Beispiel 1:
 }
 ```
 
+### session.payment.ordered v1
+
+**Zahlungsauftrag an das Finanzverfahren.** Die Verwaltung hat genehmigte Posten einer Person an das Finanzverfahren übergeben. Aggregat: PaymentOrder. Den Inhalt (Kreditornummer, Beträge je Postenart) liest der Adapter mit der Abfrage session.payment_order.export; Namen, Beträge und Bankdaten stehen nie im Ereignis.
+
+- Art: Ereignis
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.payment.ordered/v1.json`](../mandari/hub/contracts/schemas/session.payment.ordered/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `payment_order` | ja | Zeichenkette (uuid) | Kennung des Zahlungsauftrags. |
+| `reference` | ja | Zeichenkette (Muster `^SG-[0-9]{4}-[0-9]{4,6}$`) | Referenz im Beleg, z. B. SG-2026-0004. |
+
+Beispiel 1:
+
+```json
+{
+  "payment_order": "4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f",
+  "reference": "SG-2026-0004"
+}
+```
+
 ### submission.received v1
 
 **Einreichung eingegangen.** Ein Antrag oder eine Anfrage ist bei der Verwaltung eingegangen, egal über welchen Weg (Befehl submission.submit). Aggregat: Submission. Inhalte und Einreichende liest nur, wer berechtigt ist, beim Eigentümer.
@@ -3528,6 +3559,30 @@ Beispiel 1:
   "period_start": "2026-11-01",
   "period_end": "2026-11-30",
   "organization": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c"
+}
+```
+
+### session.allowance.transfer v1
+
+**Entschädigung an das Finanzverfahren übergeben.** Die Verwaltung übergibt die genehmigten, noch nicht exportierten Posten eines Zeitraums an das angebundene Finanzverfahren. Vorher werden offene Posten ohne Grundlage storniert. Je Person entsteht unter Sperre ein Zahlungsauftrag mit fortlaufender Referenz (SG-Jahr-Nummer) und das Ereignis session.payment.ordered; der Adapter der Datendrehscheibe bucht ihn als Kreditorenbeleg. Posten an den Arbeitgeber gehen weiter über die SEPA-Datei; Personen ohne Kreditornummer oder mit gerade nicht lesbarem Profil bleiben offen. Die Quittung nennt Aufträge, Posten, Summe und die Kennungen dieser Personen. Ohne eingeschaltete Anbindung: 409. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.allowance.transfer/v1.json`](../mandari/hub/contracts/schemas/session.allowance.transfer/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `period_start` | ja | Zeichenkette (date) | Erster Tag des Zeitraums (Tag des Anlasses). |
+| `period_end` | ja | Zeichenkette (date) | Letzter Tag des Zeitraums, nicht vor dem ersten. |
+| `organization` | nein | Zeichenkette (uuid) | Kennung des Gremiums; ohne Angabe alle Gremien. |
+
+Beispiel 1:
+
+```json
+{
+  "period_start": "2026-11-01",
+  "period_end": "2026-11-30"
 }
 ```
 
@@ -5491,6 +5546,73 @@ Beispiel 2:
 }
 ```
 
+### session.finance_connection.check v1
+
+**Anbindung an das Finanzverfahren prüfen.** Die Verwaltung prüft die Anbindung an das Finanzverfahren: Erreichbarkeit, Anmeldung und Lesezugriff auf die Belegposten, ohne etwas zu buchen. Die Quittung nennt einen festen Code (ok, anmeldung, verbindung, zeitgrenze, …), nie Antworten des Systems. Ohne Anbindung: 409. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.finance_connection.check/v1.json`](../mandari/hub/contracts/schemas/session.finance_connection.check/v1.json)
+
+Keine Felder.
+
+Beispiel 1:
+
+```json
+{}
+```
+
+### session.finance_connection.configure v1
+
+**Anbindung an das Finanzverfahren einrichten.** Die Verwaltung schaltet die Anbindung an das Finanzverfahren (SAP S/4HANA, Schnittstelle Journal Entry – Post) ein oder aus und hinterlegt Adresse, Buchungskreis, Belegart, Kontierung und den Kommunikationsbenutzer. Ohne password bleibt das gespeicherte Kennwort stehen. Einschalten geht nur mit Adresse, Buchungskreis, Sachkonto, Benutzer und Kennwort. Die Adresse braucht https und einen öffentlichen Host; Hosts im Netz der Kommune gibt nur der Betrieb frei. Die Anbindung liegt verschlüsselt bei der Datendrehscheibe; die Quittung nennt nur die Namen der geänderten Angaben. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.finance_connection.configure/v1.json`](../mandari/hub/contracts/schemas/session.finance_connection.configure/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `enabled` | ja | Wahrheitswert | Nur eingeschaltet lassen sich Posten an das Finanzverfahren übergeben. |
+| `base_url` | ja | Zeichenkette (höchstens 300 Zeichen) | Adresse des SAP-Systems, z. B. https://my000000-api.s4hana.ondemand.com. Leer entfernt die Adresse (dann nur ausgeschaltet). |
+| `company_code` | nein | Zeichenkette (Muster `^[0-9A-Za-z]{0,4}$`) | Buchungskreis der Kommune, z. B. 1010. |
+| `document_type` | nein | Zeichenkette (Muster `^[0-9A-Z]{0,2}$`) | Belegart der Kreditorenbelege; leer: KR. |
+| `gl_account` | nein | Zeichenkette (Muster `^[0-9A-Za-z]{0,10}$`) | Sachkonto (Aufwand) für alle Postenarten ohne eigenes. |
+| `cost_center` | nein | Zeichenkette (Muster `^[0-9A-Za-z]{0,10}$`) | Kostenstelle für alle Postenarten ohne eigene; leer: keine. |
+| `accounts` | nein | Objekt | Abweichende Kontierung je Postenart (sitzungsgeld, fahrtkosten_km, …). |
+| `user` | nein | Zeichenkette (höchstens 120 Zeichen) | Benutzer der Kommunikationsvereinbarung im SAP-System. |
+| `password` | nein | Zeichenkette (höchstens 500 Zeichen) | Kennwort des Kommunikationsbenutzers. Session gibt es an die Drehscheibe weiter, die es verschlüsselt speichert und nie zurückgibt. |
+
+Beispiel 1:
+
+```json
+{
+  "enabled": true,
+  "base_url": "https://sap.example.org",
+  "company_code": "1010",
+  "document_type": "KR",
+  "gl_account": "61200000",
+  "cost_center": "1000100",
+  "accounts": {
+    "fahrtkosten_km": {
+      "gl_account": "61210000"
+    }
+  },
+  "user": "MANDARI_COMM",
+  "password": "beispiel-kennwort"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "enabled": false,
+  "base_url": "https://sap.example.org"
+}
+```
+
 ### session.four_eyes.configure v1
 
 **Vier-Augen-Prinzip einstellen.** Die Verwaltung schaltet das Vier-Augen-Prinzip je Vorgangsart, für alle Vorgangsarten zugleich. Die Quittung nennt die geänderten Felder. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
@@ -7195,6 +7317,98 @@ Beispiel 1:
 {
   "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
   "number": 3
+}
+```
+
+### session.payment_order.confirm_payment v1
+
+**Zahlungsauftrag ausgezahlt.** Das Finanzverfahren hat den Beleg ausgeglichen (Zahlung ausgeführt): Der Auftrag und seine Posten stehen auf ausgezahlt. Wiederholt ändert sie nichts; passt sie nicht zum Stand des Auftrags, 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.finanzverfahren.sap_s4) oder eine Anwendung mit dem Recht Sitzungsgeld verwalten, etwa die Integrationsplattform der Kommune. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.payment_order.confirm_payment/v1.json`](../mandari/hub/contracts/schemas/session.payment_order.confirm_payment/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `payment_order` | ja | Zeichenkette (uuid) | Kennung des Zahlungsauftrags (aus session.payment.ordered). |
+| `paid_on` | ja | Zeichenkette (date) | Tag des Ausgleichs. |
+
+Beispiel 1:
+
+```json
+{
+  "payment_order": "4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f",
+  "paid_on": "2026-12-15"
+}
+```
+
+### session.payment_order.confirm_transfer v1
+
+**Zahlungsauftrag gebucht.** Das Finanzverfahren hat den Zahlungsauftrag als Beleg gebucht: Der Auftrag und seine Posten stehen auf übergeben, mit Belegnummer. Wiederholt ändert sie nichts; passt sie nicht zum Stand des Auftrags, 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.finanzverfahren.sap_s4) oder eine Anwendung mit dem Recht Sitzungsgeld verwalten, etwa die Integrationsplattform der Kommune. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.payment_order.confirm_transfer/v1.json`](../mandari/hub/contracts/schemas/session.payment_order.confirm_transfer/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `payment_order` | ja | Zeichenkette (uuid) | Kennung des Zahlungsauftrags (aus session.payment.ordered). |
+| `document` | ja | Zeichenkette (Muster `^[0-9A-Za-z][0-9A-Za-z/_.-]{0,39}$`) | Beleg im Finanzverfahren, z. B. Buchungskreis/Jahr/Beleg. |
+
+Beispiel 1:
+
+```json
+{
+  "payment_order": "4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f",
+  "document": "1010/2026/5100000123"
+}
+```
+
+### session.payment_order.reject v1
+
+**Zahlungsauftrag abgelehnt.** Das Finanzverfahren hat den Beleg abgelehnt (etwa Kreditor unbekannt oder Kontierung fehlt): Der Auftrag steht auf abgelehnt, seine Posten sind wieder genehmigt und offen, für eine neue Übergabe oder die SEPA-Datei. Wiederholt ändert sie nichts; passt sie nicht zum Stand des Auftrags, 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.finanzverfahren.sap_s4) oder eine Anwendung mit dem Recht Sitzungsgeld verwalten, etwa die Integrationsplattform der Kommune. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.payment_order.reject/v1.json`](../mandari/hub/contracts/schemas/session.payment_order.reject/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `payment_order` | ja | Zeichenkette (uuid) | Kennung des Zahlungsauftrags (aus session.payment.ordered). |
+| `code` | ja | Zeichenkette (Muster `^[a-z][a-z0-9_]{0,39}$`) | Fester Code ohne Inhalte, z. B. kreditor_unbekannt. |
+
+Beispiel 1:
+
+```json
+{
+  "payment_order": "4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f",
+  "code": "kreditor_unbekannt"
+}
+```
+
+### session.payment_order.report_return v1
+
+**Rückläufer zum Zahlungsauftrag.** Die Zahlung kam zurück (Rückläufer): Der Auftrag und seine Posten stehen auf Rückläufer. Ändert die Verwaltung danach das Konto, gehen die Posten zurück in die Genehmigung. Wiederholt ändert sie nichts; passt sie nicht zum Stand des Auftrags, 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.finanzverfahren.sap_s4) oder eine Anwendung mit dem Recht Sitzungsgeld verwalten, etwa die Integrationsplattform der Kommune. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.payment_order.report_return/v1.json`](../mandari/hub/contracts/schemas/session.payment_order.report_return/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `payment_order` | ja | Zeichenkette (uuid) | Kennung des Zahlungsauftrags (aus session.payment.ordered). |
+| `code` | ja | Zeichenkette (Muster `^[a-z][a-z0-9_]{0,39}$`) | Fester Code ohne Inhalte, z. B. kreditor_unbekannt. |
+
+Beispiel 1:
+
+```json
+{
+  "payment_order": "4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f",
+  "code": "konto_aufgeloest"
 }
 ```
 

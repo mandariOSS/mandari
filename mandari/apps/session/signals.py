@@ -6,6 +6,8 @@ Verbindet die Audit-Receiver (apps/session/audit.py) mit den zentralen
 Session-Models. Wird über SessionConfig.ready() geladen.
 """
 
+from typing import Any
+
 from django.db import transaction
 from django.db.models.signals import m2m_changed, post_delete, post_save, pre_delete, pre_save
 
@@ -90,6 +92,16 @@ for _model in AUDITED_MODELS:
 # verschwindenden Mandanten anlegen (IntegrityError/hängende Fremdschlüssel).
 pre_delete.connect(audit.tenant_pre_delete, sender=SessionTenant, dispatch_uid="session_audit_tenant_pre_delete")
 post_delete.connect(audit.tenant_post_delete, sender=SessionTenant, dispatch_uid="session_audit_tenant_post_delete")
+
+
+def anbindungen_entfernen(sender: Any, instance: SessionTenant, **kwargs: Any) -> None:
+    """Anbindungen des Mandanten an Fremdsysteme liegen bei der Drehscheibe (ohne Fremdschlüssel): mit löschen (#593)."""
+    from hub.adapters import anbindungen
+
+    anbindungen.mandant_entfernen(f"session:{instance.pk}")
+
+
+post_delete.connect(anbindungen_entfernen, sender=SessionTenant, dispatch_uid="session_tenant_anbindungen_entfernen")
 
 
 # =============================================================================

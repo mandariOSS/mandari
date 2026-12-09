@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.payment_order.report_return:v1",
+  "title": "Rückläufer zum Zahlungsauftrag",
+  "description": "Die Zahlung kam zurück (Rückläufer): Der Auftrag und seine Posten stehen auf Rückläufer. Ändert die Verwaltung danach das Konto, gehen die Posten zurück in die Genehmigung. Wiederholt ändert sie nichts; passt sie nicht zum Stand des Auftrags, 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.finanzverfahren.sap_s4) oder eine Anwendung mit dem Recht Sitzungsgeld verwalten, etwa die Integrationsplattform der Kommune. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payment_order",
+    "code"
+  ],
+  "properties": {
+    "payment_order": {
+      "title": "Zahlungsauftrag",
+      "description": "Kennung des Zahlungsauftrags (aus session.payment.ordered).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "code": {
+      "title": "Code",
+      "description": "Fester Code ohne Inhalte, z. B. kreditor_unbekannt.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,39}$"
+    }
+  },
+  "examples": [
+    {
+      "payment_order": "4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f",
+      "code": "konto_aufgeloest"
+    }
+  ]
+}

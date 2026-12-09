@@ -5310,6 +5310,90 @@ class SessionFraktionssitzungTeilnahme(models.Model):
         return f"{self.person_id} in {self.sitzung_id}"
 
 
+class SessionZahlungsauftrag(Mandantenbezug, models.Model):
+    """
+    Zahlungsauftrag an das angebundene Finanzverfahren (Issue #593, ADR 20261209, Teil A5).
+
+    Bündelt die genehmigten Posten einer Person aus einer Übergabe zu einem Kreditorenbeleg. Die Referenz kommt aus
+    demselben Zähler wie die SEPA-Exporte (``SG-2026-0004``) und steht im Referenzfeld des Belegs (SAP höchstens 16
+    Zeichen); an ihr erkennt der Adapter eine schon gebuchte Übergabe. Den Stand meldet der Adapter über Befehle
+    zurück: übergeben (mit Belegnummer), ausgezahlt (Ausgleich im Finanzverfahren), abgelehnt (die Posten sind dann
+    wieder offen) oder Rückläufer. Keine Namen, keine Bankdaten: Die Kreditornummer liest der Adapter beim Übergeben
+    aus dem Profil der Person.
+    """
+
+    mandanten_pfad = "tenant"
+
+    ANGEORDNET = "angeordnet"
+    UEBERGEBEN = "uebergeben"
+    AUSGEZAHLT = "ausgezahlt"
+    ABGELEHNT = "abgelehnt"
+    ZURUECK = "zurueck"
+    STATUS_CHOICES = [
+        (ANGEORDNET, "Wird übergeben"),
+        (UEBERGEBEN, "Übergeben"),
+        (AUSGEZAHLT, "Ausgezahlt"),
+        (ABGELEHNT, "Abgelehnt"),
+        (ZURUECK, "Rückläufer"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant, on_delete=models.CASCADE, related_name="zahlungsauftraege", verbose_name="Mandant"
+    )
+    person = models.ForeignKey(
+        SessionPerson, on_delete=models.CASCADE, related_name="zahlungsauftraege", verbose_name="Person"
+    )
+    referenz = models.CharField(
+        max_length=16, verbose_name="Referenz", help_text="Referenz im Beleg, z. B. SG-2026-0004"
+    )
+    betrag = models.DecimalField(max_digits=10, decimal_places=2, verbose_name="Betrag")
+    anzahl = models.PositiveIntegerField(default=0, verbose_name="Posten")
+    zeitraum_von = models.DateField(verbose_name="Zeitraum von")
+    zeitraum_bis = models.DateField(verbose_name="Zeitraum bis")
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=ANGEORDNET, verbose_name="Stand")
+    belegnummer = models.CharField(
+        max_length=40, blank=True, default="", verbose_name="Belegnummer", help_text="Buchungskreis/Jahr/Beleg"
+    )
+    fehlercode = models.CharField(max_length=40, blank=True, default="", verbose_name="Fehlercode")
+    angeordnet_von = models.ForeignKey(
+        SessionUser,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="zahlungsauftraege",
+        verbose_name="Übergeben von",
+    )
+    angeordnet_am = models.DateTimeField(default=timezone.now, verbose_name="Übergeben am")
+    uebergeben_am = models.DateTimeField(null=True, blank=True, verbose_name="Gebucht am")
+    ausgezahlt_am = models.DateField(null=True, blank=True, verbose_name="Ausgezahlt am")
+    geaendert_am = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "session_zahlungsauftraege"
+        verbose_name = "Zahlungsauftrag"
+        verbose_name_plural = "Zahlungsaufträge"
+        ordering = ["-angeordnet_am"]
+        constraints = [
+            models.UniqueConstraint(fields=["tenant", "referenz"], name="uniq_session_zahlungsauftrag_referenz")
+        ]
+        indexes = [models.Index(fields=["tenant", "status"], name="session_zahlungsauftrag_stand")]
+
+    def __str__(self) -> str:
+        return f"{self.referenz} ({self.get_status_display()})"
+
+
+#: Stände eines Entschädigungspostens; „übergeben“ und „Rückläufer“ seit dem Finanzverfahren (Issue #593)
+POSTEN_STATUS = [
+    ("pending", "Ausstehend"),
+    ("approved", "Genehmigt"),
+    ("transferred", "Übergeben"),
+    ("paid", "Ausgezahlt"),
+    ("returned", "Rückläufer"),
+    ("cancelled", "Storniert"),
+]
+
+
 class SessionAllowance(Mandantenbezug, models.Model):
     """
     Posten einer Entschädigungsabrechnung (Issue #38, erweitert in Issue #152).
@@ -5395,17 +5479,7 @@ class SessionAllowance(Mandantenbezug, models.Model):
     currency = models.CharField(max_length=3, default="EUR", verbose_name="Währung")
 
     # Status
-    status = models.CharField(
-        max_length=50,
-        choices=[
-            ("pending", "Ausstehend"),
-            ("approved", "Genehmigt"),
-            ("paid", "Ausgezahlt"),
-            ("cancelled", "Storniert"),
-        ],
-        default="pending",
-        verbose_name="Status",
-    )
+    status = models.CharField(max_length=50, choices=POSTEN_STATUS, default="pending", verbose_name="Status")
 
     # Vier-Augen-Prinzip (Issue #38): Wer den Abrechnungslauf erzeugt hat,
     # darf die entstandenen Positionen nicht selbst genehmigen
@@ -5433,6 +5507,15 @@ class SessionAllowance(Mandantenbezug, models.Model):
     # Export reference (for accounting systems)
     export_reference = models.CharField(max_length=100, blank=True, verbose_name="Export-Referenz")
     export_date = models.DateTimeField(blank=True, null=True, verbose_name="Export-Datum")
+    #: Zahlungsauftrag an das Finanzverfahren (Issue #593); leer bei SEPA-Datei und CSV
+    zahlungsauftrag = models.ForeignKey(
+        SessionZahlungsauftrag,
+        on_delete=models.RESTRICT,
+        null=True,
+        blank=True,
+        related_name="posten",
+        verbose_name="Zahlungsauftrag",
+    )
 
     notes = VerschluesseltesTextfeld(blank=True, verbose_name="Notizen")
 

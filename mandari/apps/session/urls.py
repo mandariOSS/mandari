@@ -20,6 +20,7 @@ from .views import approvals as approval_views
 from .views import bodies as body_views
 from .views import cockpit as cockpit_views
 from .views import entschaedigung as entschaedigung_views
+from .views import finanzverfahren as finanzverfahren_views
 from .views import invitation_responses as invitation_response_views
 from .views import leitstelle as leitstelle_views
 from .views import protokolldienst as protokolldienst_views
@@ -549,6 +550,12 @@ urlpatterns = [
         views.AllowanceSepaExportView.as_view(),
         name="allowance_export_sepa",
     ),
+    # Übergabe an das angebundene Finanzverfahren (Issue #593)
+    path(
+        "<slug:tenant_slug>/allowances/transfer/",
+        finanzverfahren_views.UebergabeView.as_view(),
+        name="allowance_transfer",
+    ),
     path(
         "<slug:tenant_slug>/allowances/notice/<uuid:person_id>.pdf",
         views.AllowanceNoticePdfView.as_view(),
@@ -743,6 +750,12 @@ urlpatterns = [
         "<slug:tenant_slug>/settings/protokolldienst/",
         protokolldienst_views.ProtokolldienstEinstellungenView.as_view(),
         name="settings_protokolldienst",
+    ),
+    # Anbindung an das Finanzverfahren für Entschädigungen (Issue #593)
+    path(
+        "<slug:tenant_slug>/settings/finanzverfahren/",
+        finanzverfahren_views.FinanzverfahrenEinstellungenView.as_view(),
+        name="settings_finanzverfahren",
     ),
     # Anmeldedienst: Single Sign-on über OpenID Connect oder SAML 2.0 (Issue #95, apps/session/sso)
     path(

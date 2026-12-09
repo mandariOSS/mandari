@@ -1,0 +1,102 @@
+{% extends "session/base_session.html" %}
+{% load befehle %}
+{% comment %}
+Einstellungen › Datenschutz und Zugänge › Finanzverfahren (Issue #593), nur im neuen Rahmen. Links die Anbindung an
+SAP S/4HANA (einschalten, Adresse, Buchungskreis, Belegart, Kontierung, Kommunikationsbenutzer; abweichende Kontierung
+je Postenart zugeklappt), darunter der Stand mit „Verbindung prüfen“; rechts, was die Übergabe tut, und der Stand der
+letzten Übergabe. Formulare an settings_finanzverfahren mit aktion=speichern|pruefen; Kontext
+FinanzverfahrenEinstellungenView. Das Kennwort erscheint nie.
+{% endcomment %}
+
+{% block page_title %}Finanzverfahren{% endblock %}
+{% block gestaltung %}neu{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="Finanzverfahren" text="Genehmigte Entschädigungen gehen als Kreditorenbeleg je Person an SAP S/4HANA; als ausgezahlt gelten sie erst nach dem Ausgleich dort." dicht />
+{% include "session/neu/einstellungen/_reiter.html" %}
+{% endblock %}
+
+{% block page_content %}
+<div class="lg:flex lg:gap-10">
+    {% include "session/neu/einstellungen/_unterpunkte.html" %}
+    <div class="min-w-0 flex-1 grid gap-x-12 gap-y-10 2xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <div class="min-w-0 max-w-3xl space-y-10">
+            <c-rahmen.abschnitt titel="Anbindung" titel_id="anbindung-titel">
+                <form method="post" action="{% url 'session:settings_finanzverfahren' tenant_slug=tenant_slug %}" class="mt-3 space-y-3" data-testid="finanzverfahren-anbindung">
+                    {% csrf_token %}
+                    {% idempotenzschluessel %}
+                    <input type="hidden" name="aktion" value="speichern">
+                    <c-form.checkbox name="enabled" id="finanz-ein" label="Anbindung eingeschaltet" checked="{% if anbindung.aktiv %}1{% endif %}" dicht />
+                    <c-form.field name="base_url" id="finanz-adresse" type="url" label="Adresse des SAP-Systems" value="{{ werte.base_url }}" placeholder="https://sap.example.org" maxlength="300" dicht
+                                  help="{% if freigegebene_hosts %}Freigegeben: {{ freigegebene_hosts|join:', ' }}{% else %}Nur https und ein öffentlicher Host; Systeme im Netz der Kommune gibt der Betrieb frei.{% endif %}" />
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <c-form.field name="company_code" id="finanz-buchungskreis" label="Buchungskreis" value="{{ werte.company_code }}" maxlength="4" mono dicht />
+                        <c-form.field name="document_type" id="finanz-belegart" label="Belegart" value="{{ werte.document_type }}" placeholder="KR" maxlength="2" mono dicht />
+                        <c-form.field name="gl_account" id="finanz-sachkonto" label="Sachkonto" value="{{ werte.gl_account }}" maxlength="10" mono dicht help="Für alle Postenarten ohne eigenes." />
+                        <c-form.field name="cost_center" id="finanz-kostenstelle" label="Kostenstelle (optional)" value="{{ werte.cost_center }}" maxlength="10" mono dicht />
+                    </div>
+                    <details class="mt-1" data-testid="finanzverfahren-kontierung">
+                        <summary class="cursor-pointer text-sm font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Abweichende Kontierung je Postenart</summary>
+                        <div class="mt-3 overflow-x-auto">
+                            <table class="w-full max-w-2xl text-sm">
+                                <thead>
+                                    <tr class="text-left text-gray-600 dark:text-gray-400">
+                                        <th scope="col" class="py-1 pr-4 font-medium">Postenart</th>
+                                        <th scope="col" class="py-1 pr-4 font-medium">Sachkonto</th>
+                                        <th scope="col" class="py-1 font-medium">Kostenstelle</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for zeile in kontierung %}
+                                    <tr>
+                                        <th scope="row" class="py-1 pr-4 font-normal text-gray-900 dark:text-white">{{ zeile.label }}</th>
+                                        <td class="py-1 pr-4"><input type="text" name="sachkonto_{{ zeile.art }}" value="{{ zeile.sachkonto }}" maxlength="10" aria-label="Sachkonto für {{ zeile.label }}" class="w-32 rounded-md border border-gray-300 bg-white px-2 py-1 font-mono text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white"></td>
+                                        <td class="py-1"><input type="text" name="kostenstelle_{{ zeile.art }}" value="{{ zeile.kostenstelle }}" maxlength="10" aria-label="Kostenstelle für {{ zeile.label }}" class="w-32 rounded-md border border-gray-300 bg-white px-2 py-1 font-mono text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white"></td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <c-form.field name="user" id="finanz-benutzer" label="Kommunikationsbenutzer" value="{{ werte.user }}" maxlength="120" autocomplete="off" dicht />
+                        <c-form.password name="password" id="finanz-kennwort" label="Kennwort" autocomplete="new-password" dicht
+                                         help="{% if kennwort_hinterlegt %}Hinterlegt. Leer lassen, um es zu behalten.{% else %}Aus der Kommunikationsvereinbarung (SAP_COM_0002).{% endif %}" />
+                    </div>
+                    <c-ui.button type="submit" variant="secondary" size="sm" icon="save">Speichern</c-ui.button>
+                </form>
+            </c-rahmen.abschnitt>
+
+            {% if anbindung.adresse %}
+            <c-rahmen.abschnitt titel="Stand" titel_id="stand-titel" data-testid="finanzverfahren-stand">
+                <c-ui.angaben class="mt-2">
+                    <dt>Zuletzt geprüft</dt>
+                    <dd class="tabular-nums">{% if geprueft_am %}{{ geprueft_am|date:"d.m.Y H:i" }} Uhr{% else %}noch nie{% endif %}</dd>
+                    {% if pruefergebnis %}<dt>Ergebnis</dt><dd>{{ pruefergebnis }}</dd>{% endif %}
+                </c-ui.angaben>
+                <form method="post" action="{% url 'session:settings_finanzverfahren' tenant_slug=tenant_slug %}" class="mt-3">
+                    {% csrf_token %}
+                    {% idempotenzschluessel %}
+                    <input type="hidden" name="aktion" value="pruefen">
+                    <c-ui.button type="submit" variant="secondary" size="sm" icon="plug">Verbindung prüfen</c-ui.button>
+                </form>
+            </c-rahmen.abschnitt>
+            {% endif %}
+        </div>
+
+        <c-rahmen.abschnitt titel="Übergabe" titel_id="uebergabe-titel" class="min-w-0 max-w-xl" data-testid="finanzverfahren-uebergabe">
+            <c-rahmen.satz eng>Unter Sitzungsgelder übergibt „An das Finanzverfahren übergeben“ die genehmigten Posten eines Zeitraums: je Person ein Beleg mit der Kreditornummer aus ihrem Entschädigungsprofil. Zahlungen an Arbeitgeber gehen weiter über die SEPA-Datei. Ausgezahlt gilt ein Beleg, sobald SAP ihn ausgeglichen hat; das gleicht mandari jeden Morgen ab.</c-rahmen.satz>
+            {% if letzte_uebergabe %}
+            <p class="mt-3 text-sm text-gray-900 dark:text-white" data-testid="finanzverfahren-letzte">
+                Letzte Übergabe am {{ letzte_uebergabe.zeit|date:"d.m.Y H:i" }} Uhr: {{ letzte_uebergabe.anzahl }} Beleg{{ letzte_uebergabe.anzahl|pluralize:"e" }}{% if letzte_uebergabe.gebucht %}, {{ letzte_uebergabe.gebucht }} gebucht{% endif %}{% if letzte_uebergabe.unterwegs %}, {{ letzte_uebergabe.unterwegs }} unterwegs{% endif %}{% if letzte_uebergabe.abgelehnt %}, {{ letzte_uebergabe.abgelehnt }} abgelehnt{% endif %}.
+            </p>
+            {% if letzte_uebergabe.gruende %}
+            <ul class="mt-1 list-disc pl-5 text-sm text-gray-700 dark:text-gray-300">
+                {% for text, anzahl in letzte_uebergabe.gruende %}<li>{{ text }} ({{ anzahl }})</li>{% endfor %}
+            </ul>
+            {% endif %}
+            {% endif %}
+        </c-rahmen.abschnitt>
+    </div>
+</div>
+{% endblock %}

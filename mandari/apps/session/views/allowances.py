@@ -15,6 +15,7 @@ protokolliert der Befehl; die Datei baut die View danach mit einer Lesefunktion 
 import logging
 from datetime import date
 from decimal import Decimal
+from typing import Any
 from urllib.parse import urlencode
 
 from django.contrib import messages
@@ -44,7 +45,7 @@ from ..models import (
 )
 from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
-from ..services import allowance_service, entschaedigung_service
+from ..services import allowance_service, entschaedigung_service, zahlungsauftrag_service
 from . import entschaedigung as entschaedigung_views
 
 logger = logging.getLogger(__name__)
@@ -70,7 +71,7 @@ def _allowance_queryset(view, period_start, period_end, organization_id="", stat
 _INVALID_ORGANIZATION = "Unbekanntes Gremium – bitte ein Gremium aus der Liste wählen."
 
 
-def _organization_param(view, raw):
+def _organization_param(view: Any, raw: Any) -> tuple[bool, Any]:
     """
     Gremium aus einem Formularwert: ``(gültig, Gremium)``. Leer heißt alle Gremien, also ``(True, None)``.
 
@@ -179,6 +180,12 @@ class AllowanceListView(SessionViewMixin, TemplateView):
         context["pending_count"] = sum(1 for a in allowances if a.status == "pending")
         context["approved_count"] = sum(1 for a in allowances if a.status == "approved")
         context["paid_count"] = sum(1 for a in allowances if a.status == "paid")
+        context["transferred_count"] = sum(1 for a in allowances if a.status == "transferred")
+        # Finanzverfahren (Issue #593): Übergabe nur mit eingeschalteter Anbindung, Stand der letzten Übergabe
+        context["finanzverfahren"] = zahlungsauftrag_service.anbindung_bereit(self.session_tenant)
+        context["letzte_uebergabe"] = (
+            zahlungsauftrag_service.letzte_uebergabe(self.session_tenant) if context["finanzverfahren"] else None
+        )
 
         context["organizations"] = sortiert(
             SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True), "name"
