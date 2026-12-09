@@ -32,6 +32,7 @@ PERSONENFELDER: dict[tuple[str, int], tuple[str, ...]] = {
 #: Personenbezogene Ereignisse ohne Personenfeld, mit Grund
 OHNE_PERSONENFELD: dict[str, str] = {
     "session.payment.exported": "nennt nur Abrechnungspositionen, deren Person steht in session.allowance.approved",
+    "session.payment.ordered": "nennt nur den Zahlungsauftrag; die Person liest allein der Adapter über session.payment_order.export",
 }
 
 

@@ -767,7 +767,8 @@ def reset_approvals_after_account_change(person: Any, changed_by: Any = None, *,
     deshalb zurück auf „ausstehend“ und brauchen eine neue Genehmigung. ``changed_by`` gilt danach als die Person,
     die die Auszahlung festgesetzt hat: Wer das Konto geändert hat, genehmigt sie nicht selbst (wie beim
     Wiederaufleben einer Position im Abrechnungslauf). Ausstehende, stornierte, exportierte und ausgezahlte
-    Positionen bleiben unverändert.
+    Positionen bleiben unverändert. Rückläufer aus dem Finanzverfahren (Issue #593) gehen ebenfalls zurück in die
+    Genehmigung, ohne ihre bisherige Referenz: Erst mit dem neuen Konto lassen sie sich wieder auszahlen.
 
     ``payee="arbeitgeber"``: Das Konto des Arbeitgebers im Entschädigungsprofil hat sich geändert; dann gilt das nur
     für Posten, die an den Arbeitgeber gehen (Issue #152).
@@ -782,7 +783,7 @@ def reset_approvals_after_account_change(person: Any, changed_by: Any = None, *,
     from apps.session.models import SessionAllowance, SessionDeviceGrant, SessionMonthlyAllowance
 
     positions = SessionAllowance.objects.filter(
-        person=person, status="approved", export_reference="", zahlungsempfaenger=payee
+        Q(status="approved", export_reference="") | Q(status="returned"), person=person, zahlungsempfaenger=payee
     )
     querysets: tuple[QuerySet[Any], ...] = (positions,)
     if payee == "person":
@@ -800,12 +801,18 @@ def reset_approvals_after_account_change(person: Any, changed_by: Any = None, *,
                 is_grant = isinstance(position, SessionDeviceGrant)
                 # Wer den Zuschuss bisher erfasst hatte, steht nach dem Wechsel nur noch im Audit-Eintrag unten
                 recorded_by = position.created_by if is_grant and changed_by is not None else None
+                felder = list(update_fields)
+                if getattr(position, "status", "") == "returned":
+                    position.export_reference = ""
+                    position.export_date = None
+                    position.zahlungsauftrag = None
+                    felder += ["export_reference", "export_date", "zahlungsauftrag"]
                 position.status = "pending"
                 position.approved_by = None
                 position.approved_at = None
                 if changed_by is not None:
                     position.created_by = changed_by
-                position.save(update_fields=update_fields)
+                position.save(update_fields=felder)
                 if is_grant:
                     # Zuschüsse laufen nicht über das Audit-Signal (die View protokolliert jeden Schritt selbst)
                     changes: dict[str, Any] = {
@@ -1339,7 +1346,7 @@ def _add_to_year(amounts: dict[str, Any], allowance: Any) -> None:
     amounts["total"] += allowance.amount
     if allowance.status == "paid":
         amounts["paid"] += allowance.amount
-    elif allowance.status == "approved":
+    elif allowance.status in ("approved", "transferred"):
         amounts["approved"] += allowance.amount
     else:
         amounts["pending"] += allowance.amount

@@ -246,3 +246,36 @@ Gebaut wie oben beschrieben, mit diesen Abweichungen:
   `session.faction_meeting.report|update|recognize|reject|delete`, `session.allowance.add|update`.
   Oberfläche nur im neuen Rahmen: Regeln und „Posten hinzufügen“ auf der Seite Sitzungsgelder, eigene Seite
   Fraktionssitzungen, Entschädigungsprofil auf der Personenseite.
+
+## Umsetzung Paket 2a (Stand 09.12.2026)
+
+Finanzverfahren mit SAP S/4HANA über die Datendrehscheibe (#593). Gebaut wie in A5 beschrieben, mit diesen
+Abweichungen und Grenzen:
+
+- **Weg über die Drehscheibe:** Session bündelt beim Übergeben die genehmigten Posten eines Zeitraums je Person zu
+  einem Zahlungsauftrag (`SessionZahlungsauftrag`, Migration `session.0089`) und schreibt je Auftrag das Ereignis
+  `session.payment.ordered`, auch wenn die Session-Ereignisse sonst ausgeschaltet sind. Der Ausgangsadapter
+  `finanzverfahren.sap_s4` (`hub/adapters/finanzverfahren/sap_s4.py`) liest den Auftrag über die Abfrage
+  `session.payment_order.export` (Referenz, Kreditornummer, Beträge je Postenart und Steuerart, keine Namen und keine
+  Bankdaten) und meldet das Ergebnis über die Befehle `session.payment_order.confirm_transfer`, `.confirm_payment`,
+  `.reject` und `.report_return` zurück. Diese Befehle sendet der Adapter als `system:adapter.finanzverfahren.sap_s4`, nur im Prozess;
+  über die Schnittstelle kann sie auch eine Integrationsplattform der Kommune mit dem Recht „Sitzungsgeld verwalten“
+  senden. Die Anbindung (Adresse, Buchungskreis, Belegart, Kontierung, Kommunikationsbenutzer und Kennwort) liegt
+  verschlüsselt bei der Drehscheibe (`hub_adapter_anbindung`); Session nimmt nur das Formular entgegen
+  (`session.finance_connection.configure|check`).
+- **Referenz** ist die bisherige Export-Referenz (`SG-2026-0004`, höchstens 16 Zeichen für das Referenzfeld des
+  Belegs). Die Posten tragen sie wie beim SEPA-Export; damit greifen alle Sperren gegen Storno und doppelten Export.
+- **Status:** Statt `confirmed` und `checked` kommen in Paket 2a nur `transferred` (übergeben, SAP hat gebucht) und
+  `returned` (Rückläufer). Bestätigung durch die Person und sachliche Prüfung folgen mit der Selbstauskunft
+  (Paket 3). Lehnt SAP ab (Kreditor unbekannt oder gesperrt, Kontierung fehlt, Beleg abgelehnt), sind die Posten
+  wieder genehmigt und offen; ein Rückläufer geht nach einer Kontoänderung zurück in die Genehmigung. Gibt es Posten
+  in den neuen Ständen, sperrt `rueckfall_pruefen` den Rückfall auf ein älteres Image.
+- **Keine Doppelbuchung:** Der Adapter sucht vor jeder Buchung einen Kreditorposten mit der Referenz; das
+  Zustellprotokoll verhindert eine zweite Zustellung desselben Auftrags.
+- **Ausgezahlt** meldet der tägliche Abgleich (`manage.py finanzverfahren_abgleich`, 06:20 Uhr) nach dem Ausgleich
+  des Kreditorpostens in SAP.
+- **Nicht über SAP:** Posten an den Arbeitgeber gehen weiter über die SEPA-Datei, ebenso Personen ohne
+  Kreditornummer. Monatspauschalen, SAP ECC (IDoc), SEPA-Zahlungsaufträge und der Kontoauszug-Import (camt.053)
+  folgen in Paket 2c.
+- **Grenzen:** Die Pfade der Dienste sind die Vorgaben von SAP S/4HANA Cloud und lassen sich je Anbindung ändern.
+  Getestet ist gegen eine Nachbildung der Dienste. Ein Test gegen ein echtes SAP-System einer Kommune steht noch aus.

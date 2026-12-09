@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.payment_order.reject:v1",
+  "title": "Zahlungsauftrag abgelehnt",
+  "description": "Das Finanzverfahren hat den Beleg abgelehnt (etwa Kreditor unbekannt oder Kontierung fehlt): Der Auftrag steht auf abgelehnt, seine Posten sind wieder genehmigt und offen, für eine neue Übergabe oder die SEPA-Datei. Wiederholt ändert sie nichts; passt sie nicht zum Stand des Auftrags, 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.finanzverfahren.sap_s4) oder eine Anwendung mit dem Recht Sitzungsgeld verwalten, etwa die Integrationsplattform der Kommune. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payment_order",
+    "code"
+  ],
+  "properties": {
+    "payment_order": {
+      "title": "Zahlungsauftrag",
+      "description": "Kennung des Zahlungsauftrags (aus session.payment.ordered).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "code": {
+      "title": "Code",
+      "description": "Fester Code ohne Inhalte, z. B. kreditor_unbekannt.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,39}$"
+    }
+  },
+  "examples": [
+    {
+      "payment_order": "4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f",
+      "code": "kreditor_unbekannt"
+    }
+  ]
+}

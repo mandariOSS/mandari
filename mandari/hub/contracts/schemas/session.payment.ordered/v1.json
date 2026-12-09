@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:event:session.payment.ordered:v1",
+  "title": "Zahlungsauftrag an das Finanzverfahren",
+  "description": "Die Verwaltung hat genehmigte Posten einer Person an das Finanzverfahren übergeben. Aggregat: PaymentOrder. Den Inhalt (Kreditornummer, Beträge je Postenart) liest der Adapter mit der Abfrage session.payment_order.export; Namen, Beträge und Bankdaten stehen nie im Ereignis.",
+  "x-kind": "event",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payment_order",
+    "reference"
+  ],
+  "properties": {
+    "payment_order": {
+      "description": "Kennung des Zahlungsauftrags.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "reference": {
+      "description": "Referenz im Beleg, z. B. SG-2026-0004.",
+      "type": "string",
+      "pattern": "^SG-[0-9]{4}-[0-9]{4,6}$"
+    }
+  },
+  "examples": [
+    {
+      "payment_order": "4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f",
+      "reference": "SG-2026-0004"
+    }
+  ]
+}

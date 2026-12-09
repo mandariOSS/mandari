@@ -28,6 +28,7 @@ from apps.events.tests.hilfen import Sicht, folgenummern, nur_postgres, roh_einf
 #: (``<Pfad>::<Testname>``, Pfad relativ zu ``mandari/``). Ein neues Abonnement braucht hier einen
 #: Eintrag; Zustellung mindestens einmal heißt, jeder Handler muss eine Wiederholung vertragen.
 DOPPELZUSTELLUNG = {
+    "adapter.finanzverfahren.sap_s4": "apps/session/tests/test_finanzverfahren.py::test_doppelte_zustellung_bucht_einmal",
     "benachrichtigung": (
         "apps/work/notifications/tests/test_benachrichtigung_abonnement.py::test_doppelte_zustellung_benachrichtigt_einmal"
     ),
