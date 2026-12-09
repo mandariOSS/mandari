@@ -346,6 +346,12 @@ class AllowanceGenerateView(SessionViewMixin, View):
                 f"{len(run['zu_hoch'])} Posten nicht erzeugt, der Betrag läge über 999.999,99 € ({faelle}). Bitte "
                 "Satz und Höchstbetrag der Regel sowie die Entfernung im Entschädigungsprofil prüfen.",
             )
+        if run.get("profil_nicht_lesbar"):
+            messages.warning(
+                request,
+                f"Für {run['profil_nicht_lesbar']} Person(en) ist das Entschädigungsprofil gerade nicht lesbar; für "
+                "sie hat der Lauf nichts angelegt. Bitte den Lauf später wiederholen.",
+            )
         if run.get("ohne_sitzungsende"):
             messages.warning(
                 request,

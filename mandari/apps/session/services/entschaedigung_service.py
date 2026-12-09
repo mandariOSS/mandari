@@ -34,6 +34,8 @@ from django.db.models import Q
 from django.db.models.functions import Coalesce, TruncDate
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import Unlesbar
+
 NULL = Decimal("0.00")
 
 ANLASS_GREMIUM = "gremium"
@@ -94,6 +96,23 @@ OHNE_GRUPPE = frozenset({"guest", "hvb", "municipal_director"})
 # =============================================================================
 
 
+class ProfilUnlesbarError(Exception):
+    """Das Entschädigungsprofil ist gerade nicht lesbar (Schlüsseltresor); nichts berechnen, später wiederholen."""
+
+
+def profil_unlesbar(profil: Any) -> bool:
+    """
+    Ist eine Angabe des Profils gerade nicht lesbar (``Unlesbar``: Tresor nicht erreichbar, Schlüssel fehlt)?
+
+    Dann darf nichts aus dem Profil gerechnet werden: Eine leer gelesene Personengruppe fiele auf die Mitgliedschaften
+    zurück, ein leeres Verkehrsmittel auf die Wegepauschale. Der Posten bliebe falsch, weil spätere Läufe vorhandene
+    Posten überspringen.
+    """
+    return profil is not None and any(
+        isinstance(getattr(profil, feld.attname), Unlesbar) for feld in profil._meta.concrete_fields
+    )
+
+
 def gruppe_aus(mitgliedschaften: Iterable[tuple[str, str]]) -> str:
     """Personengruppe aus Mitgliedschaften (Funktion, Gremiumsart); ohne passende Mitgliedschaft „sonstige“."""
     gefunden: set[str] = set()
@@ -148,8 +167,10 @@ def personengruppen(
 ) -> dict[Any, str]:
     """Personengruppe je Person (Kennung) im Zeitraum: aus dem Profil, sonst aus den Mitgliedschaften im Zeitraum."""
     kennungen = set(personen)
-    zeilen = mitgliedschaften(tenant, kennungen, start, ende)
     profile = profile or {}
+    if any(profil_unlesbar(profile.get(kennung)) for kennung in kennungen):
+        raise ProfilUnlesbarError
+    zeilen = mitgliedschaften(tenant, kennungen, start, ende)
     ergebnis: dict[Any, str] = {}
     for kennung in kennungen:
         festgelegt = getattr(profile.get(kennung), "personengruppe", "")
@@ -158,10 +179,16 @@ def personengruppen(
 
 
 def personengruppe(person: Any) -> tuple[str, bool]:
-    """Personengruppe einer Person heute und ob sie im Profil festgelegt ist (für die Personenseite)."""
+    """
+    Personengruppe einer Person heute und ob sie im Profil festgelegt ist (für die Personenseite); leer, solange das
+    Profil nicht lesbar ist.
+    """
     heute = timezone.localdate()
     profil = getattr(person, "entschaedigungsprofil", None) if _hat_profil(person) else None
-    gruppe = personengruppen(person.tenant, [person.pk], heute, heute, {person.pk: profil} if profil else None)
+    try:
+        gruppe = personengruppen(person.tenant, [person.pk], heute, heute, {person.pk: profil} if profil else None)
+    except ProfilUnlesbarError:
+        return "", False
     return gruppe[person.pk], bool(profil and profil.personengruppe)
 
 
@@ -412,6 +439,8 @@ class Regelwerk:
         self.ohne_satz = 0
         #: Vorschläge über der Speichergrenze (Art, Tag, Regel): nicht angelegt, sondern gemeldet
         self.zu_hoch: list[tuple[str, date, Any]] = []
+        #: Personen, deren Profil gerade nicht lesbar ist: für sie entsteht in diesem Lauf nichts
+        self.unlesbar = {person_id for person_id, profil in profile.items() if profil_unlesbar(profil)}
 
     @classmethod
     def laden(cls, tenant: Any, personen: Iterable[Any], start: date, ende: date) -> Regelwerk:
@@ -482,6 +511,8 @@ class Regelwerk:
 
     def vorschlaege(self, anlass: Anlass) -> list[Vorschlag]:
         """Posten für einen Anlass: Sitzungsgeld, Fahrt und Zeit, soweit Regeln und Profil sie hergeben."""
+        if anlass.person.pk in self.unlesbar:
+            return []
         profil = self.profile.get(anlass.person.pk)
         ergebnis: list[Vorschlag] = []
         for vorschlag in (self._sitzungsgeld(anlass, profil), self._fahrt(anlass, profil), self._zeit(anlass, profil)):
@@ -501,7 +532,7 @@ class Regelwerk:
             if anlass.art == ANLASS_GREMIUM:
                 betrag = self.saetze.get((anlass.gremium.pk, anlass.rolle), betrag)
             return Vorschlag(SITZUNGSGELD, betrag, steuer="aufwand")
-        nachweis = self._nachweis(SITZUNGSGELD, regel, profil, anlass.tag)
+        nachweis = self.nachweis_stand(SITZUNGSGELD, regel, profil, anlass.tag)
         satz = self.saetze.get((anlass.gremium.pk, anlass.rolle)) if anlass.art == ANLASS_GREMIUM else None
         if satz is not None:
             return Vorschlag(SITZUNGSGELD, satz, regel=regel, steuer=regel.steuer, nachweis=nachweis)
@@ -526,7 +557,7 @@ class Regelwerk:
                     menge=menge,
                     einzelsatz=regel.betrag,
                     steuer=regel.steuer,
-                    nachweis=self._nachweis(FAHRTKOSTEN_KM, regel, profil, anlass.tag),
+                    nachweis=self.nachweis_stand(FAHRTKOSTEN_KM, regel, profil, anlass.tag),
                 )
         regel = self.regel(WEGEPAUSCHALE, anlass)
         if regel is None:
@@ -536,7 +567,7 @@ class Regelwerk:
             _gedeckelt(regel.betrag, regel.hoechstbetrag),
             regel=regel,
             steuer=regel.steuer,
-            nachweis=self._nachweis(WEGEPAUSCHALE, regel, profil, anlass.tag),
+            nachweis=self.nachweis_stand(WEGEPAUSCHALE, regel, profil, anlass.tag),
         )
 
     def _zeit(self, anlass: Anlass, profil: Any) -> Vorschlag | None:
@@ -572,11 +603,11 @@ class Regelwerk:
             einzelsatz=satz,
             steuer=regel.steuer,
             zahlungsempfaenger="arbeitgeber" if art == ARBEITGEBER else "person",
-            nachweis=self._nachweis(art, regel, profil, anlass.tag),
+            nachweis=self.nachweis_stand(art, regel, profil, anlass.tag),
         )
 
     @staticmethod
-    def _nachweis(art: str, regel: Any, profil: Any, tag: date) -> str:
+    def nachweis_stand(art: str, regel: Any, profil: Any, tag: date) -> str:
         """
         Stand des Nachweises: leer (nicht nötig), ``liegt_vor`` oder ``fehlt``.
 
@@ -610,15 +641,20 @@ class Regelwerk:
 def nachweis_fuer_neuen_posten(
     tenant: Any, art: str, anlass_art: str, gremium: Any, person: Any, tag: date
 ) -> tuple[Any, str]:
-    """Regel und Nachweis-Stand für einen Posten, den die Verwaltung von Hand anlegt."""
+    """
+    Regel und Nachweis-Stand für einen Posten, den die Verwaltung von Hand anlegt: wie im Lauf, also mit der
+    Personengruppe und einer gültigen Bescheinigung oder Erklärung aus dem Profil; Belegposten ohne Regel brauchen
+    einen Nachweis. ``ProfilUnlesbarError``, solange das Profil nicht lesbar ist.
+    """
     from apps.session.models import SessionEntschaedigungsprofil, SessionEntschaedigungsregel
 
     regeln = SessionEntschaedigungsregel.objects.filter(tenant=tenant, art=art)
     profil = SessionEntschaedigungsprofil.objects.filter(tenant=tenant, person=person).first()
     gruppe = personengruppen(tenant, [person.pk], tag, tag, {person.pk: profil} if profil else None)[person.pk]
     regel = regel_fuer(regeln, art, gruppe=gruppe, anlass=anlass_art, gremium=gremium, tag=tag)
-    pflicht = regel.nachweis in NACHWEIS_PFLICHT if regel is not None else art in NUR_VON_HAND
-    return regel, ("fehlt" if pflicht else "")
+    if regel is None:
+        return None, ("fehlt" if art in NUR_VON_HAND else "")
+    return regel, Regelwerk.nachweis_stand(art, regel, profil, tag)
 
 
 def nachweis_noetig(posten: Any) -> bool:

@@ -90,8 +90,12 @@ NICHT_LOESCHBAR: Final = (
 POSTEN_VORHANDEN: Final = "Für diesen Anlass gibt es diesen Posten schon. Bitte den vorhandenen Posten ändern."
 POSTEN_NICHT_AENDERBAR: Final = "Nur ausstehende, noch nicht exportierte Posten lassen sich ändern."
 TEILNAHME_MIT_POSTEN: Final = (
-    "Für eine der entfernten Personen gibt es schon Posten zu dieser Fraktionssitzung. Bitte die Posten zuerst "
-    "stornieren."
+    "Für eine der entfernten Personen gibt es schon Posten zu dieser Fraktionssitzung. Ihre Teilnahme bleibt "
+    "deshalb bestehen, damit die Abrechnung nachvollziehbar bleibt."
+)
+PROFIL_UNLESBAR: Final = (
+    "Das Entschädigungsprofil der Person ist gerade nicht lesbar (Schlüsseltresor). Bitte in einigen Minuten erneut "
+    "versuchen."
 )
 BETRAG_ZU_HOCH: Final = "Der Betrag ist zu hoch (höchstens 999.999,99 €). Bitte Menge und Satz prüfen."
 NACHWEIS_NOETIG: Final = "Für diesen Posten ist ein Nachweis nötig. Bitte „fehlt“ oder „liegt vor“ wählen."
@@ -286,6 +290,9 @@ def profil_setzen(kontext: Kontext) -> HandlerResult:
     profil = SessionEntschaedigungsprofil.objects.select_for_update().filter(person=person).first()
     if profil is None:
         profil = SessionEntschaedigungsprofil(tenant=kontext.tenant, person=person)
+    elif entschaedigung_service.profil_unlesbar(profil):
+        # Sonst würde aus einem leer angezeigten Wert ein leerer gespeichert (wie bei Personen, #1696)
+        raise CommandError.of(409, "nicht-lesbar", PROFIL_UNLESBAR)
     konto_vorher = (profil.arbeitgeber_name, profil.arbeitgeber_iban, profil.arbeitgeber_bic)
     geaendert: list[str] = []
 
@@ -505,9 +512,12 @@ def posten_anlegen(kontext: Kontext) -> HandlerResult:
         raise CommandError.of(409, "posten-vorhanden", POSTEN_VORHANDEN)
     if teilnahme is not None and vorhanden.filter(fraktionsteilnahme=teilnahme).exists():
         raise CommandError.of(409, "posten-vorhanden", POSTEN_VORHANDEN)
-    regel, nachweis = entschaedigung_service.nachweis_fuer_neuen_posten(
-        kontext.tenant, art, anlass_art, gremium, person, tag
-    )
+    try:
+        regel, nachweis = entschaedigung_service.nachweis_fuer_neuen_posten(
+            kontext.tenant, art, anlass_art, gremium, person, tag
+        )
+    except entschaedigung_service.ProfilUnlesbarError as exc:
+        raise CommandError.of(503, "profil-nicht-lesbar", PROFIL_UNLESBAR) from exc
     if nachweis and inhalt.get("nachweis_liegt_vor"):
         nachweis = "liegt_vor"
     menge = _betrag(inhalt, "menge", "Bitte eine gültige Menge angeben.", maximum=MAX_KM)

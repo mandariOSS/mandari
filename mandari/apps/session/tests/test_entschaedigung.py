@@ -1132,3 +1132,52 @@ def test_aelteres_image_legt_posten_ohne_mandant_und_person_an(stadt: Stadt) -> 
         "sitzungsgeld",
         "",
     )
+
+
+def test_profil_nicht_lesbar_lauf_legt_nichts_an_und_befehle_warten(stadt: Stadt) -> None:
+    from apps.tresor import dienst
+    from apps.tresor.models import Personenschluessel
+
+    stadt.regel("sitzungsgeld", "50.00", personengruppe="ratsmitglied")
+    person = stadt.person("Kauz")
+    andere = stadt.person("Eule")
+    SessionEntschaedigungsprofil.objects.create(tenant=stadt.tenant, person=person, personengruppe="ratsmitglied")
+    sitzung = stadt.sitzung(DIENSTAG, time(17), time(19))
+    for teilnehmer in (person, andere):
+        SessionAttendance.objects.create(meeting=sitzung, person=teilnehmer, status="present")
+    Personenschluessel.objects.filter(pk=person.personenschluessel).delete()  # fehlt ohne Vernichtung
+    dienst.cache_leeren()
+
+    stats = stadt.lauf()
+    assert stats["profile_unreadable"] == 1
+    assert not SessionAllowance.objects.filter(person=person).exists()  # nicht als Sachkundige mit 30 € angelegt
+    assert set(stadt.posten(andere)) == {"sitzungsgeld"}
+    assert entschaedigung_service.personengruppe(SessionPerson.objects.get(pk=person.pk)) == ("", False)
+
+    anlegen = api(
+        stadt.sachbearbeitung[0],
+        stadt.tenant,
+        e.POSTEN_ANLEGEN,
+        {"person": str(person.pk), "kind": "sitzungsgeld", "meeting": str(sitzung.pk), "betrag": "30"},
+    )
+    assert anlegen.status_code == 503, anlegen.content
+    speichern = api(stadt.sachbearbeitung[0], stadt.tenant, e.PROFIL_SETZEN, {"person": str(person.pk)})
+    assert speichern.status_code == 409, speichern.content
+    assert not SessionAllowance.objects.filter(person=person).exists()
+
+
+def test_posten_von_hand_nutzt_bescheinigung_aus_dem_profil(stadt: Stadt) -> None:
+    stadt.regel("haushaltsfuehrung", "15.00", nachweis="erklaerung")
+    person = stadt.person("Ammer")
+    profil = SessionEntschaedigungsprofil(tenant=stadt.tenant, person=person)
+    profil.haushaltsfuehrung = True
+    profil.nachweis_gueltig_bis = date(2027, 6, 30)
+    profil.save()
+    antwort = api(
+        stadt.sachbearbeitung[0],
+        stadt.tenant,
+        e.POSTEN_ANLEGEN,
+        {"person": str(person.pk), "kind": "haushaltsfuehrung", "datum": DIENSTAG.isoformat(), "betrag": "15"},
+    )
+    assert antwort.status_code == 201, antwort.content
+    assert antwort.json()["data"]["nachweis"] == "liegt_vor"
