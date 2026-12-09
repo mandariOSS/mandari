@@ -23,6 +23,12 @@
 
 [[eintrag]]
 datum = 2026-12-09
+version = "0.14.7"
+titel = "Am Bürgerportal ändert sich mit dieser Version nichts."
+text = """Diese Version behebt in Work, der Anwendung für Fraktionen, zwei Fehler in der Sitzungsvorbereitung: Eigene Anlagen stehen jetzt in allen Gremien, die dieselbe Vorlage beraten, und die Auswahl „Andere …“ ist wieder gut lesbar. Am Bürgerportal bleibt alles, wie es war."""
+
+[[eintrag]]
+datum = 2026-12-09
 version = "0.14.6"
 titel = "Keine Änderungen am Bürgerportal."
 text = """Diese Version erweitert in Work, der Anwendung für Fraktionen, die Sitzungsvorbereitung um den Beratungsverlauf einer Vorlage und um Redebeiträge als Dokument. Am Bürgerportal bleibt alles, wie es war."""
