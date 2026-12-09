@@ -138,10 +138,17 @@ def test_rueckmelden_als_befehl_des_eigentuemers(adapter: Probeadapter, monkeypa
     from hub.commands import clients
 
     gesendet: list[Any] = []
-    monkeypatch.setattr(clients.InProcessClient, "send", lambda self, befehl: gesendet.append(befehl) or "quittung")
+    quittung = object()
+
+    def senden(self: Any, befehl: Any) -> Any:
+        gesendet.append(befehl)
+        return quittung
+
+    monkeypatch.setattr(clients.InProcessClient, "send", senden)
     mandant = "session:00000000-0000-0000-0000-000000000001"
 
-    assert adapter.rueckmelden("session.payment.transferred", mandant, {"beleg": "4711"}, "zahlung-1") == "quittung"
+    ergebnis: Any = adapter.rueckmelden("session.payment.transferred", mandant, {"beleg": "4711"}, "zahlung-1")
+    assert ergebnis is quittung
     (befehl,) = gesendet
     assert (befehl.name, befehl.body, befehl.idempotency_key, befehl.tenant_ref, befehl.actor_ref) == (
         "session.payment.transferred",
