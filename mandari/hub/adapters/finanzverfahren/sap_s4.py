@@ -217,18 +217,21 @@ class SapS4Adapter(OutboundAdapter):
 
     def ungeklaert(self, mandant: str) -> bool:
         """
-        Offen ist ein Auftrag, der in Session noch „angeordnet“ ist und dessen Zustellung läuft oder wiederholt wird
-        (der Beleg kann im bisherigen Ziel entstanden sein), und einer, der gebucht, aber noch nicht ausgezahlt ist (der
-        Abgleich liest nur das aktuelle Ziel). Hat ihn jemand mit Recht inzwischen als gebucht, abgelehnt oder
-        ausgezahlt gemeldet (nach Prüfung in SAP), zählt er nicht mehr.
+        Offen ist ein Auftrag, der in Session noch „angeordnet“ ist und dessen Zustellung läuft, wiederholt wird oder
+        schon zugestellt ist, während die Rückmeldung an Session noch aussteht (der Beleg kann im bisherigen Ziel
+        entstanden sein), und einer, der gebucht, aber noch nicht ausgezahlt ist (der Abgleich liest nur das aktuelle
+        Ziel). Hat ihn jemand mit Recht inzwischen als abgelehnt oder ausgezahlt gemeldet (nach Prüfung in SAP), zählt
+        er nicht mehr.
         """
-        laufend = set(
+        versucht = set(
             Zustellung.objects.filter(
-                adapter=NAME, tenant_ref=mandant, status__in=(Zustellstatus.LAEUFT, Zustellstatus.WIEDERHOLEN)
+                adapter=NAME,
+                tenant_ref=mandant,
+                status__in=(Zustellstatus.LAEUFT, Zustellstatus.WIEDERHOLEN, Zustellstatus.ZUGESTELLT),
             ).values_list("schluessel", flat=True)
         )
         return any(
-            auftrag.get("status") == "uebergeben" or _schluessel(auftrag["payment_order"]) in laufend
+            auftrag.get("status") == "uebergeben" or _schluessel(auftrag["payment_order"]) in versucht
             for auftraege in self._offene(mandant)
             for auftrag in auftraege
         )

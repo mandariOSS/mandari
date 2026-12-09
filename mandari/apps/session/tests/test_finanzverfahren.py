@@ -983,6 +983,22 @@ def test_zielwechsel_waehrend_eine_zustellung_beginnt(stadt: Stadt, sap: Sap) ->
     assert Anbindung.objects.get(tenant_ref=mandant).daten()["einstellungen"]["buchungskreis"] == "1010"
 
 
+def test_gebucht_ohne_rueckmeldung_haelt_den_buchungskreis(stadt: Stadt, sap: Sap) -> None:
+    """Zugestellt, die Rückmeldung an Session fehlt noch: Der Beleg liegt im bisherigen Buchungskreis, er bleibt fest."""
+    anbinden(stadt.tenant)
+    genehmigt(stadt, "Rabe", kreditor="4711")
+    uebergeben(stadt)
+    zustellen(*auftraege())
+    _zurueck_auf_angeordnet(SessionZahlungsauftrag.objects.get(), "gebucht")
+    assert Zustellung.objects.get().status == Zustellstatus.ZUGESTELLT
+
+    with pytest.raises(anbindungen.AnbindungError) as gesperrt:
+        _anbindung_aendern(stadt.tenant, buchungskreis="2020")
+    assert gesperrt.value.meldung == anbindungen.ZIEL_UNGEKLAERT
+    assert not _anbindung_aendern(stadt.tenant, aktiv=False).aktiv  # Notschalter
+    assert _anbindung_aendern(stadt.tenant, sachkonto="61299999").aktiv
+
+
 def test_frueher_benutzter_buchungskreis_bleibt_zugeordnet(stadt: Stadt, sap: Sap) -> None:
     """Nach einem Wechsel liegen die Belege des Mandanten im bisherigen Buchungskreis; kein anderer bekommt ihn."""
     anbinden(stadt.tenant)
