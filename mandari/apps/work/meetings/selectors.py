@@ -633,16 +633,11 @@ def _documents_by_item(
         for p in papers_by_item.get(item.id, []):
             items_by_paper.setdefault(p.id, []).append(item.id)
 
-    # Vorlagen der Ursprungs-TOPs (eine Abfrage): Darüber gehören Anlagen zu den TOPs dieser Sitzung
-    herkunft = {doc.agenda_item.external_id for doc in docs if doc.agenda_item is not None}
-    vorlagen_der_herkunft: dict[str | None, set[Any]] = {}
-    if herkunft and all_paper_ids:
-        for external_id, paper_id in (
-            ris.consultations_of_papers_in_source(all_paper_ids)
-            .filter(agenda_item_external_id__in=herkunft)
-            .values_list("agenda_item_external_id", "paper_id")
-        ):
-            vorlagen_der_herkunft.setdefault(external_id, set()).add(paper_id)
+    # Vorlagen der Ursprungs-TOPs: Darüber gehören Anlagen zu den TOPs dieser Sitzung (auch SD.NET-Rückfall, #1523)
+    herkunft = {doc.agenda_item.id: doc.agenda_item for doc in docs if doc.agenda_item is not None}
+    vorlagen_der_herkunft = (
+        ris.papers_of_agenda_items_among(herkunft.values(), all_paper_ids) if herkunft and all_paper_ids else {}
+    )
 
     docs_by_item: dict[Any, list[AgendaSupplementaryDocument]] = {}
     seen_by_item: dict[Any, set[Any]] = {}
@@ -650,7 +645,7 @@ def _documents_by_item(
         targets: set[Any] = set()
         if doc.agenda_item_id in item_ids:
             targets.add(doc.agenda_item_id)
-        vorlagen = set(vorlagen_der_herkunft.get(doc.agenda_item.external_id, ())) if doc.agenda_item else set()
+        vorlagen = set(vorlagen_der_herkunft.get(doc.agenda_item_id, ())) if doc.agenda_item_id else set()
         if doc.paper_id:
             vorlagen.add(doc.paper_id)
         for paper_id in vorlagen:
