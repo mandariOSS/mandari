@@ -31,6 +31,20 @@
 # Version und dass keine Version fehlt.
 
 [[eintrag]]
+datum = 2026-12-09
+version = ""
+bereich = "sitzungen"
+titel = "Der Weg einer Vorlage steht jetzt als eigener Reiter in der Vorbereitung."
+text = """In der Sitzungsvorbereitung finden Sie neben Begründung, Notiz und Diskussion den Reiter „Beratungsverlauf“. Er zeigt, wann die Vorlage eingebracht wurde, in welchen Gremien sie beraten wird oder wurde, mit welchem Ergebnis und mit welcher Position Ihrer Fraktion. Von jeder Beratung kommen Sie direkt in die Vorbereitung der jeweiligen Sitzung."""
+
+[[eintrag]]
+datum = 2026-12-09
+version = ""
+bereich = "sitzungen"
+titel = "Redebeiträge schreiben Sie jetzt als Dokument im vollen Editor."
+text = """Im Reiter „Redebeitrag“ legt „Redebeitrag schreiben“ ein Dokument an und öffnet es im Dokumenteditor. Es liegt unter Dokumente › Redebeiträge, geordnet nach Sitzung, und bleibt privat, bis Sie es mit der Organisation teilen. Sie können auch ein vorhandenes Dokument verknüpfen oder wie bisher kurz in der Vorbereitung notieren; dieser Editor scrollt jetzt mit sichtbarem Balken."""
+
+[[eintrag]]
 datum = 2026-12-08
 version = "0.14.5"
 bereich = "sitzungen"

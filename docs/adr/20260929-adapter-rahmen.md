@@ -145,6 +145,44 @@ abgeholt und bildet bei jedem Abruf aus dem Bestand ab; er ist kein Abonnement `
 `OutboundAdapter` und die Zustelltabelle `hub_delivery` aus der Entscheidung sind noch nicht angelegt. Sie
 entstehen mit dem ersten Adapter, der Ereignisse an ein Partnersystem zustellt.
 
+## Nachtrag vom 09.12.2026: Ausgangsadapter gebaut (Finanzverfahren, DMS)
+
+Mit dem Finanzverfahren für Entschädigungen (#593, SAP S/4HANA) und der Übergabe an die E-Akte (#154) entsteht der
+Ausgang nach dieser Entscheidung in `hub/adapters` (App `hub_adapters`). Jeder Ausgangsadapter nimmt denselben Weg
+durch die Drehscheibe:
+
+1. **Auslöser ist ein Ereignis mit Vertrag.** Das Fachmodul entscheidet nach seinen Regeln (Anordnung durch zwei
+   Menschen, Abschluss eines Vorgangs) und veröffentlicht dann ein Ereignis mit Kennungen. Der Adapter entscheidet
+   nichts.
+2. **Ein Abonnement je Adapter** (`adapter.<name>`, Warteschlange `adapter`, außerhalb einer Transaktion) über
+   `hub.adapters.ausgang.anmelden`. Wiederholung, Parken je Objekt, tote Ereignisse und Nachspielen kommen aus
+   `apps.events`. Vorübergehende Fehler parken das Ereignis; dauerhafte (Anmeldung, fachliche Ablehnung) beenden die
+   Zustellung und gehen über den Haken `abgelehnt` zurück an das Fachmodul.
+3. **Inhalte über Abfragen beim Eigentümer** (`hub.abfragen`, etwa `session.payment_order.export`) mit dem Auslöser
+   `system:adapter.<name>`. Der Eigentümer prüft seine Rechte; `hub.adapters` importiert keine Fachmodule
+   (import-linter, Schichtenvertrag).
+4. **Rückweg über Befehle des Eigentümers** (`OutboundAdapter.rueckmelden`, `hub.commands`): Belegnummer,
+   „ausgezahlt“, Rückläufer, Kennung im DMS. Dieselben Befehle stehen in der gemeinsamen Schnittstelle. Eine
+   Integrationsplattform der Kommune (etwa SAP Integration Suite oder der Workflow eines DMS) kann sie deshalb auch
+   selbst aufrufen, statt dass mandari abfragt.
+5. **Abholen bleibt gleichwertig:** Was ein Adapter liefert, steht auch in Änderungsfeed und Schnittstelle
+   (`/api/mandari/v1/…`, OpenAPI) für Hersteller, die selbst abholen.
+6. **Anbindungen liegen bei der Drehscheibe** (`hub_adapter_anbindung`): je Mandant (`tenant_ref`) und Adapter
+   Adresse, Einstellungen und Zugangsdaten, zusammen mit dem Hauptschlüssel verschlüsselt (Plattform-Verschlüsselung,
+   `crypto_registry`, Schlüsselwechsel). So hängt die Drehscheibe an keiner Tabelle eines Fachmoduls, und
+   Zugangsdaten verlassen sie nie. Das Fachmodul bietet die Anbindung in seinen Einstellungen an und schreibt sie über
+   seinen Befehl mit `hub.adapters.anbindungen` („Verbindung prüfen“ inklusive); löscht es einen Mandanten, entfernt
+   es dessen Anbindungen mit.
+7. **Ziele** wie beim Protokolldienst: nur `https`, ohne Weiterleitungen, Antworten begrenzt; Hosts im Netz der
+   Kommune nur aus `ADAPTER_ERLAUBTE_HOSTS`, sonst nur öffentliche Adressen (`hub.adapters.verbindung`).
+8. **Zustellprotokoll** `hub_delivery` je Adapter und Idempotenzschlüssel: Status, Versuche, fester Code,
+   HTTP-Status, Kennung im Fremdsystem, keine Inhalte. Ein Schlüssel wird höchstens einmal zugestellt; weil ein
+   Prozess nach dem Senden ausfallen kann, prüft der Adapter ihn zusätzlich beim Fremdsystem (Referenzfeld des
+   Belegs, Kennung des Dokuments). Im Schattenbetrieb baut der Adapter die Nachricht und vermerkt einen Probelauf,
+   ohne zuzustellen.
+
+Erste Adapter: `finanzverfahren.sap_s4` (#593) sowie `dms.cmis`, `dms.xdomea` und `dms.datei` (#154).
+
 ## Bezug
 
 - [A2 Ereignistechnik](20260929-ereignistechnik-postgres.md), [A5 Verträge](20260929-ereignisvertraege.md),

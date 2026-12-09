@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.agenda_speech_note.create_document:v1",
+  "title": "Redebeitrag als Dokument anlegen",
+  "description": "Legt für den eigenen Redebeitrag zu einem TOP ein Dokument im Ordner „Redebeiträge“ (darunter ein Ordner je Sitzung) mit dem Dokumenttyp „Redebeitrag“ an und verknüpft es; ein bisheriger Redetext wird in das Dokument übernommen und bleibt am Redebeitrag unverändert. Ist schon ein zugängliches Dokument verknüpft, legt der Befehl nichts an. Das Dokument ist nur für die Person sichtbar, für die Organisation nur bei geteiltem Redebeitrag eines öffentlichen TOPs und mit dem Recht, Sichtbarkeiten zu ändern. Rechte in der Organisation: Sitzungen vorbereiten und Dokumente anlegen. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des Redebeitrags, unter document die Kennung des Dokuments und unter created, ob es neu ist. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "agenda_item"
+  ],
+  "properties": {
+    "agenda_item": {
+      "title": "TOP",
+      "description": "Kennung des Tagesordnungspunkts im RIS.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+    }
+  ]
+}

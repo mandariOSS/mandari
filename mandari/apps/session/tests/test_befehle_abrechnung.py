@@ -396,6 +396,7 @@ class TestSchnittstelle:
             "uebersprungen_grenze": 0,
             "ohne_sitzungsende": 0,
             "uebersprungen_zu_hoch": 0,
+            "profil_nicht_lesbar": 0,
             "zu_hoch": [],
         }
         # Mit der Browser-Sitzung gilt der Weg als Oberfläche; Anwendungen mit Access-Token prüft test_befehle_textbausteine

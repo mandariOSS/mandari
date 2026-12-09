@@ -18,78 +18,50 @@ Kennung (``id``). Dieselbe Kennung bildet ``sitzung_kennung``.
 
 from __future__ import annotations
 
-import ipaddress
 import re
 import uuid
 from typing import Any, Final, cast
-from urllib.parse import urlsplit
 
-from django.conf import settings
 from django.core.exceptions import ValidationError
 
+from apps.common.zieladresse import EIGENES_NETZ as EIGENES_NETZ
+from apps.common.zieladresse import Zielregeln
 from apps.session.models import SessionAgendaItem, SessionMeeting, SessionProtokolldienst, SessionTenant
-
-#: Höchstlänge der Adresse (wie das Feld)
-MAX_ADRESSE: Final = 300
 
 UNGUELTIG: Final = "Bitte eine vollständige Adresse angeben, z. B. https://protokoll.example.org."
 NUR_HTTPS: Final = "Der Protokolldienst muss über https erreichbar sein."
-EIGENES_NETZ: Final = "Die Adresse zeigt ins eigene Netz. Solche Hosts gibt nur der Betrieb frei."
 NICHT_FREIGEGEBEN: Final = "Diese Installation lässt nur freigegebene Protokolldienste zu."
 EINSCHALTEN_UNVOLLSTAENDIG: Final = "Zum Einschalten braucht es Adresse und API-Schlüssel des Protokolldienstes."
 
 
+#: Freigaben über ``PROTOKOLLDIENST_ERLAUBTE_HOSTS`` und ``PROTOKOLLDIENST_HTTP_ERLAUBT`` (``apps.common.zieladresse``)
+REGELN: Final = Zielregeln(
+    hosts_einstellung="PROTOKOLLDIENST_ERLAUBTE_HOSTS",
+    http_einstellung="PROTOKOLLDIENST_HTTP_ERLAUBT",
+    ungueltig=UNGUELTIG,
+    nur_https=NUR_HTTPS,
+    nicht_freigegeben=NICHT_FREIGEGEBEN,
+)
+
+
 def erlaubte_hosts() -> frozenset[str]:
     """Hosts aus ``PROTOKOLLDIENST_ERLAUBTE_HOSTS`` (klein geschrieben); leer heißt: jeder öffentliche Host."""
-    eintraege = getattr(settings, "PROTOKOLLDIENST_ERLAUBTE_HOSTS", ()) or ()
-    return frozenset(str(host).strip().lower().rstrip(".") for host in eintraege if str(host).strip())
-
-
-def host_von(adresse: str) -> str:
-    return (urlsplit(adresse).hostname or "").lower().rstrip(".")
+    return REGELN.erlaubte_hosts()
 
 
 def freigegebener_host(adresse: str) -> bool:
     """Steht der Host der Adresse in ``PROTOKOLLDIENST_ERLAUBTE_HOSTS``?"""
-    return host_von(adresse) in erlaubte_hosts()
+    return REGELN.freigegebener_host(adresse)
 
 
 def http_erlaubt(adresse: str) -> bool:
     """Darf der Client ohne TLS verbinden? Nur zu freigegebenen Hosts und nur mit ``PROTOKOLLDIENST_HTTP_ERLAUBT``."""
-    return bool(getattr(settings, "PROTOKOLLDIENST_HTTP_ERLAUBT", False)) and freigegebener_host(adresse)
+    return REGELN.http_erlaubt(adresse)
 
 
 def adresse_pruefen(roh: str) -> str:
     """Adresse des Protokolldienstes ohne abschließenden Schrägstrich; wirft ``ValidationError`` mit fester Meldung."""
-    adresse = (roh or "").strip().rstrip("/")
-    try:
-        teile = urlsplit(adresse)
-    except ValueError:
-        raise ValidationError(UNGUELTIG) from None
-    host = (teile.hostname or "").lower().rstrip(".")
-    if not host or teile.scheme not in ("http", "https") or len(adresse) > MAX_ADRESSE or teile.query or teile.fragment:
-        raise ValidationError(UNGUELTIG)
-    if teile.username or teile.password:
-        raise ValidationError(UNGUELTIG)
-    freigegeben = erlaubte_hosts()
-    if freigegeben and host not in freigegeben:
-        raise ValidationError(NICHT_FREIGEGEBEN)
-    if teile.scheme != "https" and not http_erlaubt(adresse):
-        raise ValidationError(NUR_HTTPS)
-    if freigegeben:
-        return adresse
-    try:
-        ip = ipaddress.ip_address(host.strip("[]"))
-    except ValueError:
-        ip = None
-    if ip is not None:
-        if not ip.is_global:
-            raise ValidationError(EIGENES_NETZ)
-        return adresse
-    endung = host.rsplit(".", 1)[-1]
-    if "." not in host or host.endswith(".localhost") or not (endung.isalpha() or endung.startswith("xn--")):
-        raise ValidationError(EIGENES_NETZ)
-    return adresse
+    return REGELN.adresse_pruefen(roh)
 
 
 def fuer_mandant(tenant: SessionTenant) -> SessionProtokolldienst | None:

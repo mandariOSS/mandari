@@ -279,6 +279,7 @@ die diese Person nennen, im Journal geleert.
 | `work.agenda_item_note.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Beitrag zur Diskussion löschen |
 | `work.agenda_item_position.save` | Befehl | 1 | `apps.work` | nichtoeffentlich | Position zu einem TOP speichern |
 | `work.agenda_private_note.save` | Befehl | 1 | `apps.work` | nichtoeffentlich | Private Notiz zu einem TOP speichern |
+| `work.agenda_speech_note.create_document` | Befehl | 1 | `apps.work` | nichtoeffentlich | Redebeitrag als Dokument anlegen |
 | `work.agenda_speech_note.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Redebeitrag zu einem TOP löschen |
 | `work.agenda_speech_note.save` | Befehl | 1 | `apps.work` | nichtoeffentlich | Redebeitrag zu einem TOP speichern |
 | `work.application.create` | Befehl | 1 | `apps.work` | intern | Anwendung registrieren |
@@ -8954,6 +8955,27 @@ Beispiel 1:
 {
   "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
   "content": "Nachfragen zum Budget."
+}
+```
+
+### work.agenda_speech_note.create_document v1
+
+**Redebeitrag als Dokument anlegen.** Legt für den eigenen Redebeitrag zu einem TOP ein Dokument im Ordner „Redebeiträge“ (darunter ein Ordner je Sitzung) mit dem Dokumenttyp „Redebeitrag“ an und verknüpft es; ein bisheriger Redetext wird in das Dokument übernommen und bleibt am Redebeitrag unverändert. Ist schon ein zugängliches Dokument verknüpft, legt der Befehl nichts an. Das Dokument ist nur für die Person sichtbar, für die Organisation nur bei geteiltem Redebeitrag eines öffentlichen TOPs und mit dem Recht, Sichtbarkeiten zu ändern. Rechte in der Organisation: Sitzungen vorbereiten und Dokumente anlegen. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des Redebeitrags, unter document die Kennung des Dokuments und unter created, ob es neu ist. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.agenda_speech_note.create_document/v1.json`](../mandari/hub/contracts/schemas/work.agenda_speech_note.create_document/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts im RIS. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
 }
 ```
 
