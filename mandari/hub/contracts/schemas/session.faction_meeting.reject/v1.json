@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.faction_meeting.reject:v1",
+  "title": "Fraktionssitzung ablehnen",
+  "description": "Der Sitzungsdienst lehnt eine Fraktionssitzung mit Begründung ab; offene Posten werden storniert. Schon genehmigte, exportierte oder ausgezahlte Posten: 409 schon-abgerechnet. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "faction_meeting",
+    "anmerkung"
+  ],
+  "properties": {
+    "faction_meeting": {
+      "title": "Fraktionssitzung",
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "anmerkung": {
+      "title": "Begründung",
+      "description": "Warum die Sitzung nicht anerkannt wird.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    }
+  },
+  "examples": [
+    {
+      "faction_meeting": "a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d",
+      "anmerkung": "Kontingent für 2027 erschöpft."
+    }
+  ]
+}

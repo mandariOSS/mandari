@@ -79,6 +79,7 @@ die diese Person nennen, im Journal geleert.
 | `session.agendaitem.restore` | Befehl | 1 | `apps.session` | nichtoeffentlich | Absetzung eines Tagesordnungspunkts aufheben |
 | `session.agendaitem.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Tagesordnungspunkt ändern |
 | `session.agendaitem.withdraw` | Befehl | 1 | `apps.session` | nichtoeffentlich | Tagesordnungspunkt absetzen |
+| `session.allowance.add` | Befehl | 1 | `apps.session` | intern | Entschädigungsposten anlegen |
 | `session.allowance.approve` | Befehl | 1 | `apps.session` | intern | Sitzungsgeld genehmigen |
 | `session.allowance.approved` | Ereignis | 1 | `apps.session` | personenbezogen | Entschädigungsposten genehmigt |
 | `session.allowance.cancel` | Befehl | 1 | `apps.session` | personenbezogen | Sitzungsgeld-Position stornieren |
@@ -86,8 +87,12 @@ die diese Person nennen, im Journal geleert.
 | `session.allowance.export_sepa` | Befehl | 1 | `apps.session` | intern | SEPA-Datei Sitzungsgeld erzeugen |
 | `session.allowance.export_year_csv` | Befehl | 1 | `apps.session` | intern | Jahresübersicht Sitzungsgeld abrufen |
 | `session.allowance.generate` | Befehl | 1 | `apps.session` | intern | Abrechnungslauf Sitzungsgeld |
+| `session.allowance.update` | Befehl | 1 | `apps.session` | intern | Entschädigungsposten ändern |
+| `session.allowance_profile.save` | Befehl | 1 | `apps.session` | intern | Entschädigungsprofil speichern |
 | `session.allowance_rate.delete` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz löschen |
 | `session.allowance_rate.save` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz setzen |
+| `session.allowance_rule.delete` | Befehl | 1 | `apps.session` | intern | Entschädigungsregel löschen |
+| `session.allowance_rule.save` | Befehl | 1 | `apps.session` | intern | Entschädigungsregel speichern |
 | `session.api_token.create` | Befehl | 1 | `apps.session` | intern | Einreichungs-Zugang anlegen |
 | `session.api_token.renew` | Befehl | 1 | `apps.session` | intern | Einreichungs-Zugang erneuern |
 | `session.api_token.revoke` | Befehl | 1 | `apps.session` | intern | Einreichungs-Zugang zurückziehen |
@@ -135,6 +140,11 @@ die diese Person nennen, im Journal geleert.
 | `session.device_grant.cancel` | Befehl | 1 | `apps.session` | intern | Zuschuss stornieren |
 | `session.device_grant.create` | Befehl | 1 | `apps.session` | personenbezogen | Endgeräte-Zuschuss erfassen |
 | `session.device_grant.pay` | Befehl | 1 | `apps.session` | intern | Zuschuss als ausgezahlt markieren |
+| `session.faction_meeting.delete` | Befehl | 1 | `apps.session` | intern | Fraktionssitzung löschen |
+| `session.faction_meeting.recognize` | Befehl | 1 | `apps.session` | intern | Fraktionssitzung anerkennen |
+| `session.faction_meeting.reject` | Befehl | 1 | `apps.session` | intern | Fraktionssitzung ablehnen |
+| `session.faction_meeting.report` | Befehl | 1 | `apps.session` | intern | Fraktionssitzung melden |
+| `session.faction_meeting.update` | Befehl | 1 | `apps.session` | intern | Fraktionssitzung ändern |
 | `session.file.delete` | Befehl | 1 | `apps.session` | nichtoeffentlich | Anlage löschen |
 | `session.file.replace` | Befehl | 1 | `apps.session` | nichtoeffentlich | Anlage ersetzen |
 | `session.file.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Anlage ändern |
@@ -3332,6 +3342,41 @@ Beispiel 2:
 }
 ```
 
+### session.allowance.add v1
+
+**Entschädigungsposten anlegen.** Die Verwaltung legt einen Posten von Hand an, etwa eine Fahrkarte, Kinderbetreuung oder eine Auslage, zu einer Sitzung (Anwesenheit der Person), einer Fraktionssitzung (Teilnahme) oder nur zu einem Tag. Betrag direkt oder als Menge mal Satz; ein Höchstbetrag der Regel gilt. Braucht die Art einen Nachweis, ist er „fehlt“, bis er vorliegt. Posten schon vorhanden: 409 posten-vorhanden. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.allowance.add/v1.json`](../mandari/hub/contracts/schemas/session.allowance.add/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `person` | ja | Zeichenkette (uuid) | Kennung der Person. |
+| `kind` | ja | Code: `sitzungsgeld`, `wegepauschale`, `fahrtkosten_km`, `fahrtkosten_beleg`, `verdienstausfall_regel`, `verdienstausfall_nachweis`, `verdienstausfall_selbststaendig`, `arbeitgeber_erstattung`, `haushaltsfuehrung`, `betreuung`, `auslage` | Art des Postens. |
+| `meeting` | nein | Zeichenkette (uuid) | Gremiensitzung, an der die Person teilgenommen hat. |
+| `faction_meeting` | nein | Zeichenkette (uuid) | Fraktionssitzung, an der die Person teilgenommen hat. |
+| `datum` | nein | Zeichenkette (date) | Tag des Postens ohne Sitzung. |
+| `betrag` | nein | Zeichenkette (höchstens 20 Zeichen) | Euro, etwa 7,40. |
+| `menge` | nein | Zeichenkette (höchstens 20 Zeichen) | Kilometer oder Stunden. |
+| `einzelsatz` | nein | Zeichenkette (höchstens 20 Zeichen) | Euro je Kilometer oder Stunde. |
+| `beschreibung` | nein | Zeichenkette (höchstens 200 Zeichen) | Etwa „Fahrkarte VRR, Hin- und Rückfahrt“. |
+| `nachweis_liegt_vor` | nein | Wahrheitswert | Beleg oder Bescheinigung liegt der Verwaltung schon vor. |
+
+Beispiel 1:
+
+```json
+{
+  "person": "8e7d6c5b-4a39-4281-9f0e-1d2c3b4a5968",
+  "kind": "fahrtkosten_beleg",
+  "meeting": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c",
+  "betrag": "7,40",
+  "beschreibung": "Fahrkarte VRR",
+  "nachweis_liegt_vor": true
+}
+```
+
 ### session.allowance.approve v1
 
 **Sitzungsgeld genehmigen.** Die Verwaltung genehmigt die ausstehenden Positionen eines Zeitraums. Vorher werden offene Positionen ohne Grundlage storniert. Mit Vier-Augen-Prinzip (je Mandant schaltbar) bleiben Positionen ausstehend, die die Person selbst erzeugt oder deren Empfängerkonto sie geändert hat; die Quittung nennt genehmigte, so gesperrte und stornierte Positionen. Je genehmigter Position entsteht das Ereignis session.allowance.approved. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
@@ -3474,6 +3519,69 @@ Beispiel 1:
 }
 ```
 
+### session.allowance.update v1
+
+**Entschädigungsposten ändern.** Die Verwaltung ändert einen ausstehenden Posten: Betrag, Menge, Satz, Beschreibung oder Nachweis. Wer Betrag, Menge oder Satz ändert, genehmigt den Posten danach nicht selbst. Genehmigte, exportierte oder ausgezahlte Posten: 409 nicht-aenderbar. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.allowance.update/v1.json`](../mandari/hub/contracts/schemas/session.allowance.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `allowance` | ja | Zeichenkette (uuid) | Kennung des Postens. |
+| `betrag` | nein | Zeichenkette (höchstens 20 Zeichen) | Euro. |
+| `menge` | nein | Zeichenkette (höchstens 20 Zeichen) | Kilometer oder Stunden. |
+| `einzelsatz` | nein | Zeichenkette (höchstens 20 Zeichen) | Euro je Kilometer oder Stunde. |
+| `beschreibung` | nein | Zeichenkette (höchstens 200 Zeichen) | Kurze Beschreibung. |
+| `nachweis` | nein | Code: ``, `fehlt`, `liegt_vor` | liegt_vor, fehlt oder leer (nicht nötig). |
+
+Beispiel 1:
+
+```json
+{
+  "allowance": "a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d",
+  "nachweis": "liegt_vor"
+}
+```
+
+### session.allowance_profile.save v1
+
+**Entschädigungsprofil speichern.** Die Verwaltung pflegt die Angaben einer Person für ihre Entschädigung; nur übergebene Felder ändern sich. Alle Angaben liegen mit dem Schlüssel der Person verschlüsselt. Ändert sich das Konto des Arbeitgebers, verfallen Genehmigungen offener Posten an ihn. Nur die Person selbst sendet den Befehl, keine Anwendung. Ungültige IBAN oder BIC: 422 unzulaessig. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.allowance_profile.save/v1.json`](../mandari/hub/contracts/schemas/session.allowance_profile.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `person` | ja | Zeichenkette (uuid) | Kennung der Person. |
+| `personengruppe` | nein | Code: ``, `ratsmitglied`, `sachkundig_buerger`, `sachkundig_einwohner`, `bezirksvertretung`, `hinzugewaehlt`, `beirat`, `sonstige` | Festgelegte Personengruppe; leer, um sie aus den Mitgliedschaften abzuleiten. |
+| `kreditornummer` | nein | Zeichenkette (höchstens 40 Zeichen) | Nummer der Person im Finanzverfahren. |
+| `verdienstausfall` | nein | Code: ``, `regel`, `nachweis`, `selbststaendig`, `arbeitgeber` | regel (Regelsatz ohne Nachweis), nachweis (eigener Satz mit Nachweis), selbststaendig (Pauschale je Stunde), arbeitgeber (Erstattung an den Arbeitgeber) oder leer. |
+| `stundensatz` | nein | Zeichenkette (höchstens 20 Zeichen) | Nachgewiesener Verdienstausfall bzw. Satz des Arbeitgebers je Stunde in Euro. |
+| `nachweis_gueltig_bis` | nein | Zeichenkette oder null (date) | Letzter Tag, für den Bescheinigung oder Erklärung gelten; leer ohne Nachweis. |
+| `haushaltsfuehrung` | nein | Wahrheitswert | Die Person führt einen Haushalt (Entschädigung nach Satzung). |
+| `arbeitgeber_name` | nein | Zeichenkette (höchstens 200 Zeichen) | Name des Arbeitgebers als Zahlungsempfänger. |
+| `arbeitgeber_iban` | nein | Zeichenkette (höchstens 42 Zeichen) | Mit Prüfziffer. |
+| `arbeitgeber_bic` | nein | Zeichenkette (höchstens 11 Zeichen) | 8 oder 11 Zeichen. |
+| `entfernung_km` | nein | Zeichenkette (höchstens 20 Zeichen) | Kilometer zum Sitzungsort, einfache Strecke. |
+| `verkehrsmittel` | nein | Code: ``, `kfz`, `oepnv`, `fahrrad` | kfz, oepnv, fahrrad oder leer. |
+
+Beispiel 1:
+
+```json
+{
+  "person": "8e7d6c5b-4a39-4281-9f0e-1d2c3b4a5968",
+  "personengruppe": "sachkundig_buerger",
+  "verdienstausfall": "regel",
+  "entfernung_km": "12,5",
+  "verkehrsmittel": "kfz"
+}
+```
+
 ### session.allowance_rate.delete v1
 
 **Entschädigungssatz löschen.** Die Verwaltung löscht einen Satz; danach gilt der Standardsatz des Gremiums. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
@@ -3517,6 +3625,88 @@ Beispiel 1:
   "organization": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c",
   "role": "member",
   "amount": "25,00"
+}
+```
+
+### session.allowance_rule.delete v1
+
+**Entschädigungsregel löschen.** Die Verwaltung löscht eine Regel, nach der noch nicht abgerechnet wurde; sonst 409 regel-in-gebrauch (dann „gültig bis“ setzen). Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.allowance_rule.delete/v1.json`](../mandari/hub/contracts/schemas/session.allowance_rule.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `rule` | ja | Zeichenkette (uuid) | Kennung der Regel. |
+
+Beispiel 1:
+
+```json
+{
+  "rule": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c"
+}
+```
+
+### session.allowance_rule.save v1
+
+**Entschädigungsregel speichern.** Die Verwaltung legt eine Regel nach Hauptsatzung und Landesrecht an oder ändert sie: Postenart, Betrag oder Satz, für wen und welchen Anlass sie gilt, Grenzen, Nachweis, Steuer und Gültigkeit. Gelten mehrere Regeln, zählt die genaueste. Wurde nach der Regel schon abgerechnet, ist nur noch „gültig bis“ änderbar (sonst 409 regel-in-gebrauch). Ungültige Angaben ergeben 422 unzulaessig. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.allowance_rule.save/v1.json`](../mandari/hub/contracts/schemas/session.allowance_rule.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `rule` | nein | Zeichenkette (uuid) | Kennung einer vorhandenen Regel zum Ändern; ohne Angabe entsteht eine neue. |
+| `art` | ja | Code: `sitzungsgeld`, `wegepauschale`, `fahrtkosten_km`, `fahrtkosten_beleg`, `verdienstausfall_regel`, `verdienstausfall_nachweis`, `verdienstausfall_selbststaendig`, `arbeitgeber_erstattung`, `haushaltsfuehrung`, `betreuung`, `auslage` | Art der Posten, für die die Regel gilt. |
+| `personengruppe` | nein | Code: ``, `ratsmitglied`, `sachkundig_buerger`, `sachkundig_einwohner`, `bezirksvertretung`, `hinzugewaehlt`, `beirat`, `sonstige` | Nur für diese Personengruppe; leer für alle. |
+| `anlass` | nein | Code: ``, `gremium`, `fraktion` | gremium (Gremiensitzung), fraktion (Fraktionssitzung) oder leer für beide. |
+| `gremiumsart` | nein | Code: ``, `committee`, `council`, `local_council`, `faction`, `group`, `advisory`, `youth_council`, `commission`, `department`, `other` | Nur für Sitzungen dieser Gremiumsart; leer für alle. |
+| `organization` | nein | Zeichenkette (uuid) | Nur für Sitzungen dieses Gremiums bzw. dieser Fraktion. |
+| `betrag` | ja | Zeichenkette (höchstens 20 Zeichen) | Euro je Sitzung, je Kilometer oder je Stunde, je nach Postenart, etwa 25,00; bei Verdienstausfall nach eigenem Satz der Höchstsatz je Stunde. |
+| `hoechstbetrag` | nein | Zeichenkette (höchstens 20 Zeichen) | Euro; leer ohne Grenze. |
+| `hoechststunden_tag` | nein | Zeichenkette (höchstens 20 Zeichen) | Für Posten mit Stunden, über alle Sitzungen eines Tages; leer ohne Grenze. |
+| `zuschlag_stunden` | nein | Zeichenkette (höchstens 20 Zeichen) | Stunden, die zur Dauer der Sitzung hinzukommen, etwa 1,0. |
+| `zeitfenster_von` | nein | Zeichenkette (Muster `^([01][0-9]\|2[0-3]):[0-5][0-9]$`) | Uhrzeit, ab der Stunden zählen, etwa 08:00. |
+| `zeitfenster_bis` | nein | Zeichenkette (Muster `^([01][0-9]\|2[0-3]):[0-5][0-9]$`) | Uhrzeit, bis zu der Stunden zählen, etwa 19:00. |
+| `nur_werktags` | nein | Wahrheitswert | Stunden nur montags bis freitags. |
+| `hoechstzahl_tag` | nein | Ganzzahl (1 bis 366) | Posten dieser Art je Person und Tag. |
+| `hoechstzahl_jahr` | nein | Ganzzahl (1 bis 366) | Posten dieser Art je Person und Jahr, etwa für Fraktionssitzungen. |
+| `nachweis` | nein | Code: `keiner`, `angabe`, `beleg`, `bescheinigung`, `erklaerung` | Was die Person vorlegen muss; ohne Nachweis wird ein Posten nicht genehmigt. |
+| `steuer` | nein | Code: `aufwand`, `steuerfrei`, `steuerpflichtig`, `arbeitgeber` | Steuerliche Einordnung für Jahresübersicht und Finanzverfahren. |
+| `gueltig_ab` | ja | Zeichenkette (date) | Erster Tag, an dem die Regel gilt. |
+| `gueltig_bis` | nein | Zeichenkette (date) | Letzter Tag; leer ohne Ende. |
+
+Beispiel 1:
+
+```json
+{
+  "art": "sitzungsgeld",
+  "personengruppe": "sachkundig_buerger",
+  "anlass": "fraktion",
+  "betrag": "25,00",
+  "hoechstzahl_jahr": 20,
+  "steuer": "aufwand",
+  "gueltig_ab": "2027-01-01"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "art": "verdienstausfall_regel",
+  "betrag": "11,00",
+  "zuschlag_stunden": "1,0",
+  "zeitfenster_von": "08:00",
+  "zeitfenster_bis": "19:00",
+  "nur_werktags": true,
+  "hoechststunden_tag": "8",
+  "steuer": "steuerpflichtig",
+  "gueltig_ab": "2027-01-01"
 }
 ```
 
@@ -4791,6 +4981,146 @@ Beispiel 1:
 ```json
 {
   "device_grant": "9a0b1c2d-3e4f-4a5b-9c6d-7e8f9a0b1c2d"
+}
+```
+
+### session.faction_meeting.delete v1
+
+**Fraktionssitzung löschen.** Die Verwaltung löscht eine Fraktionssitzung ohne Posten, etwa eine Doppelmeldung; mit Posten 409 posten-vorhanden (dann ablehnen). Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.faction_meeting.delete/v1.json`](../mandari/hub/contracts/schemas/session.faction_meeting.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `faction_meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
+
+Beispiel 1:
+
+```json
+{
+  "faction_meeting": "a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d"
+}
+```
+
+### session.faction_meeting.recognize v1
+
+**Fraktionssitzung anerkennen.** Der Sitzungsdienst erkennt eine gemeldete Fraktionssitzung an; der nächste Abrechnungslauf legt die Posten der Teilnehmenden an. Nicht gemeldet: 409 nicht-gemeldet. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.faction_meeting.recognize/v1.json`](../mandari/hub/contracts/schemas/session.faction_meeting.recognize/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `faction_meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
+
+Beispiel 1:
+
+```json
+{
+  "faction_meeting": "a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d"
+}
+```
+
+### session.faction_meeting.reject v1
+
+**Fraktionssitzung ablehnen.** Der Sitzungsdienst lehnt eine Fraktionssitzung mit Begründung ab; offene Posten werden storniert. Schon genehmigte, exportierte oder ausgezahlte Posten: 409 schon-abgerechnet. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.faction_meeting.reject/v1.json`](../mandari/hub/contracts/schemas/session.faction_meeting.reject/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `faction_meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
+| `anmerkung` | ja | Zeichenkette (höchstens 2000 Zeichen) | Warum die Sitzung nicht anerkannt wird. |
+
+Beispiel 1:
+
+```json
+{
+  "faction_meeting": "a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d",
+  "anmerkung": "Kontingent für 2027 erschöpft."
+}
+```
+
+### session.faction_meeting.report v1
+
+**Fraktionssitzung melden.** Eine Fraktion oder der Sitzungsdienst meldet eine Fraktionssitzung mit Teilnehmenden; sie ist dann „gemeldet“ und zählt erst nach der Anerkennung für die Entschädigung. Nur für Fraktionen und Gruppen, sonst 422 unzulaessig. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.faction_meeting.report/v1.json`](../mandari/hub/contracts/schemas/session.faction_meeting.report/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `faction` | ja | Zeichenkette (uuid) | Kennung der Fraktion oder Gruppe. |
+| `datum` | ja | Zeichenkette (date) | Tag der Fraktionssitzung. |
+| `beginn` | ja | Zeichenkette (Muster `^([01][0-9]\|2[0-3]):[0-5][0-9]$`) | Uhrzeit, etwa 18:00. |
+| `ende` | ja | Zeichenkette (Muster `^([01][0-9]\|2[0-3]):[0-5][0-9]$`) | Uhrzeit, etwa 20:30; früher als der Beginn heißt: am Folgetag. |
+| `art` | nein | Code: `gesamt`, `vorstand`, `arbeitskreis` | gesamt (Gesamtfraktion), vorstand oder arbeitskreis. |
+| `bezeichnung` | nein | Zeichenkette (höchstens 200 Zeichen) | Etwa der Name des Arbeitskreises. |
+| `teilnehmende` | ja | Liste aus Objekt (0 bis 200 Einträge) | Personen mit optionaler Ankunft und optionalem Abgang; beim Ändern die vollständige Liste. |
+| `teilnehmende[].person` | ja | Zeichenkette (uuid) | Kennung der Person. |
+| `teilnehmende[].ankunft` | nein | Zeichenkette (Muster `^([01][0-9]\|2[0-3]):[0-5][0-9]$`) | Uhrzeit, etwa 18:15. |
+| `teilnehmende[].abgang` | nein | Zeichenkette (Muster `^([01][0-9]\|2[0-3]):[0-5][0-9]$`) | Uhrzeit, etwa 20:30. |
+
+Beispiel 1:
+
+```json
+{
+  "faction": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c",
+  "datum": "2027-01-12",
+  "beginn": "18:00",
+  "ende": "20:30",
+  "art": "gesamt",
+  "teilnehmende": [
+    {
+      "person": "8e7d6c5b-4a39-4281-9f0e-1d2c3b4a5968"
+    },
+    {
+      "person": "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f",
+      "ankunft": "18:30"
+    }
+  ]
+}
+```
+
+### session.faction_meeting.update v1
+
+**Fraktionssitzung ändern.** Die Verwaltung ändert eine gemeldete Fraktionssitzung; nur übergebene Felder ändern sich, Teilnehmende als vollständige Liste. Anerkannte oder abgelehnte: 409 nicht-gemeldet. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.faction_meeting.update/v1.json`](../mandari/hub/contracts/schemas/session.faction_meeting.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `faction_meeting` | ja | Zeichenkette (uuid) | Kennung der gemeldeten Fraktionssitzung. |
+| `faction` | nein | Zeichenkette (uuid) | Kennung der Fraktion oder Gruppe. |
+| `datum` | nein | Zeichenkette (date) | Tag der Fraktionssitzung. |
+| `beginn` | nein | Zeichenkette (Muster `^([01][0-9]\|2[0-3]):[0-5][0-9]$`) | Uhrzeit, etwa 18:00. |
+| `ende` | nein | Zeichenkette (Muster `^([01][0-9]\|2[0-3]):[0-5][0-9]$`) | Uhrzeit, etwa 20:30; früher als der Beginn heißt: am Folgetag. |
+| `art` | nein | Code: `gesamt`, `vorstand`, `arbeitskreis` | gesamt (Gesamtfraktion), vorstand oder arbeitskreis. |
+| `bezeichnung` | nein | Zeichenkette (höchstens 200 Zeichen) | Etwa der Name des Arbeitskreises. |
+| `teilnehmende` | nein | Liste aus Objekt (0 bis 200 Einträge) | Personen mit optionaler Ankunft und optionalem Abgang; beim Ändern die vollständige Liste. |
+| `teilnehmende[].person` | ja | Zeichenkette (uuid) | Kennung der Person. |
+| `teilnehmende[].ankunft` | nein | Zeichenkette (Muster `^([01][0-9]\|2[0-3]):[0-5][0-9]$`) | Uhrzeit, etwa 18:15. |
+| `teilnehmende[].abgang` | nein | Zeichenkette (Muster `^([01][0-9]\|2[0-3]):[0-5][0-9]$`) | Uhrzeit, etwa 20:30. |
+
+Beispiel 1:
+
+```json
+{
+  "faction_meeting": "a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d",
+  "ende": "21:00"
 }
 ```
 
