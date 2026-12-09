@@ -32,17 +32,24 @@
 
 [[eintrag]]
 datum = 2026-12-09
-version = ""
+version = "0.14.6"
 bereich = "sitzungen"
 titel = "Der Weg einer Vorlage steht jetzt als eigener Reiter in der Vorbereitung."
 text = """In der Sitzungsvorbereitung finden Sie neben Begründung, Notiz und Diskussion den Reiter „Beratungsverlauf“. Er zeigt, wann die Vorlage eingebracht wurde, in welchen Gremien sie beraten wird oder wurde, mit welchem Ergebnis und mit welcher Position Ihrer Fraktion. Von jeder Beratung kommen Sie direkt in die Vorbereitung der jeweiligen Sitzung."""
 
 [[eintrag]]
 datum = 2026-12-09
-version = ""
+version = "0.14.6"
 bereich = "sitzungen"
 titel = "Redebeiträge schreiben Sie jetzt als Dokument im vollen Editor."
 text = """Im Reiter „Redebeitrag“ legt „Redebeitrag schreiben“ ein Dokument an und öffnet es im Dokumenteditor. Es liegt unter Dokumente › Redebeiträge, geordnet nach Sitzung, und bleibt privat, bis Sie es mit der Organisation teilen. Sie können auch ein vorhandenes Dokument verknüpfen oder wie bisher kurz in der Vorbereitung notieren; dieser Editor scrollt jetzt mit sichtbarem Balken."""
+
+[[eintrag]]
+datum = 2026-12-09
+version = "0.14.6"
+bereich = "sitzungen"
+titel = "Unterlagen der Sitzungsvorbereitung erscheinen auch in älteren Browsern."
+text = """In der Vorbereitung einer Sitzung zeigte Safari vor Version 26.2 die PDF-Unterlagen nicht an. Jetzt erscheinen sie dort wie in anderen Browsern. Kann Ihr Browser die Blattansicht trotzdem nicht darstellen, zeigt er die Unterlage mit seinem eigenen PDF-Betrachter an derselben Stelle. „Im neuen Tab öffnen“ zeigt eigene PDF-Anlagen jetzt an, statt sie herunterzuladen."""
 
 [[eintrag]]
 datum = 2026-12-08
@@ -52,13 +59,6 @@ titel = "Ein eigener Text zur Position gilt jetzt nur für seinen Tagesordnungsp
 text = """In der Sitzungsvorbereitung wählen Sie unter „Andere …“ wieder aus einer Liste: Vertagung, Verweisung, \
 Mit Änderungsantrag, Kenntnisnahme oder „Eigener Text …“. Beim eigenen Text erscheint daneben ein Feld, dessen Text \
 nur zu diesem Tagesordnungspunkt gehört. Bisher konnte der zuletzt getippte Text auf anderen Punkten auftauchen."""
-
-[[eintrag]]
-datum = 2026-12-08
-version = ""
-bereich = "sitzungen"
-titel = "Unterlagen der Sitzungsvorbereitung erscheinen auch in älteren Browsern."
-text = """In der Vorbereitung einer Sitzung zeigte Safari vor Version 26.2 die PDF-Unterlagen nicht an. Jetzt erscheinen sie dort wie in anderen Browsern. Kann Ihr Browser die Blattansicht trotzdem nicht darstellen, zeigt er die Unterlage mit seinem eigenen PDF-Betrachter an derselben Stelle. „Im neuen Tab öffnen“ zeigt eigene PDF-Anlagen jetzt an, statt sie herunterzuladen."""
 
 [[eintrag]]
 datum = 2026-12-07
