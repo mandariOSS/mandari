@@ -63,6 +63,17 @@ unbekannte Organisation ergibt 404.
   Zahlen der Liste) und mit ``query`` die Beschlüsse, deren Zuständigkeit den Text enthält.
 - ``session.implementation.details``: Stand, Frist, Vermerk, Zuständigkeit und Zeitpunkt der letzten Änderung für
   höchstens 200 Beschlüsse (``items``); fremde und unbekannte fehlen im Ergebnis.
+
+**Finanzverfahren** (Issue #593): Nur der Ausgangsadapter der Drehscheibe fragt, als
+``system:adapter.finanzverfahren.sap_s4``; jeder andere Auslöser erhält 403.
+
+- ``session.payment_order.export``: Inhalt des Zahlungsauftrags ``payment_order`` zum Buchen
+  (``zahlungsauftrag_service.inhalt``: Referenz, Kreditornummer, Zeitraum, Beträge je Postenart und Steuerart; keine
+  Namen, keine Bankdaten). Unbekannt: 404; Profil gerade nicht lesbar: 503.
+- ``session.payment_order.open``: noch nicht abgeschlossene Aufträge für den Abgleich, mit Stand (``angeordnet``:
+  Rückmeldung der Buchung fehlt noch; ``uebergeben``: gebucht, noch nicht ausgezahlt) und Belegnummer. Seitenweise
+  nach Kennung: höchstens ``limit`` (Vorgabe 200), die nächste Seite mit ``after`` = ``next`` der vorigen; ``next``
+  fehlt auf der letzten Seite.
 """
 
 from __future__ import annotations
@@ -559,3 +570,56 @@ def _beschluesse(abfrage: Abfrage) -> tuple[list[str], Any]:
 
 def _tag(wert: date | None) -> str | None:
     return wert.isoformat() if wert is not None else None
+
+
+# =============================================================================
+# Finanzverfahren (Issue #593)
+# =============================================================================
+
+FINANZVERFAHREN_NUR_ADAPTER: Final = "Diese Abfrage beantwortet Session nur dem Adapter des Finanzverfahrens."
+ZAHLUNGSAUFTRAG_UNBEKANNT: Final = "Der Zahlungsauftrag ist nicht bekannt."
+PROFIL_NICHT_LESBAR: Final = "Das Entschädigungsprofil der Person ist gerade nicht lesbar."
+
+
+def _finanzverfahren(abfrage: Abfrage) -> SessionTenant:
+    from .services import zahlungsauftrag_service
+
+    if abfrage.akteur != f"system:{zahlungsauftrag_service.SYSTEMAUFTRAG}":
+        raise CommandError.of(403, "keine-berechtigung", FINANZVERFAHREN_NUR_ADAPTER)
+    return _mandant(abfrage)
+
+
+@abfrage_handler("session.payment_order.export")
+def zahlungsauftrag_inhalt(abfrage: Abfrage) -> dict[str, Any]:
+    from .models import SessionZahlungsauftrag
+    from .services import entschaedigung_service, zahlungsauftrag_service
+
+    tenant = _finanzverfahren(abfrage)
+    kennung = _uuid(abfrage.parameter.get("payment_order"))
+    auftrag = SessionZahlungsauftrag.objects.filter(tenant=tenant, pk=kennung).first() if kennung else None
+    if auftrag is None:
+        raise CommandError.of(404, "nicht-gefunden", ZAHLUNGSAUFTRAG_UNBEKANNT)
+    try:
+        return zahlungsauftrag_service.inhalt(auftrag)
+    except entschaedigung_service.ProfilUnlesbarError:
+        raise CommandError.of(503, "profil-nicht-lesbar", PROFIL_NICHT_LESBAR) from None
+
+
+@abfrage_handler("session.payment_order.open")
+def zahlungsauftraege_offen(abfrage: Abfrage) -> dict[str, Any]:
+    from .services import zahlungsauftrag_service
+
+    tenant = _finanzverfahren(abfrage)
+    try:
+        grenze = max(1, min(int(abfrage.parameter.get("limit", 200)), 1000))
+    except (TypeError, ValueError):
+        raise CommandError.rule("Ungültige Grenze.", "limit") from None
+    nach = abfrage.parameter.get("after")
+    nach_kennung = _uuid(nach) if nach else None
+    if nach and nach_kennung is None:
+        raise CommandError.rule("Ungültige Fortsetzung.", "after")
+    auftraege = zahlungsauftrag_service.offene(tenant, grenze=grenze, nach=nach_kennung)
+    ergebnis: dict[str, Any] = {"orders": auftraege}
+    if len(auftraege) == grenze:
+        ergebnis["next"] = auftraege[-1]["payment_order"]
+    return ergebnis

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.payment_order.confirm_transfer:v1",
+  "title": "Zahlungsauftrag gebucht",
+  "description": "Das Finanzverfahren hat den Zahlungsauftrag als Beleg gebucht: Der Auftrag und seine Posten stehen auf übergeben, mit Belegnummer. Wiederholt ändert sie nichts; passt sie nicht zum Stand des Auftrags, 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.finanzverfahren.sap_s4) oder eine Anwendung mit dem Recht Sitzungsgeld verwalten, etwa die Integrationsplattform der Kommune. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payment_order",
+    "document"
+  ],
+  "properties": {
+    "payment_order": {
+      "title": "Zahlungsauftrag",
+      "description": "Kennung des Zahlungsauftrags (aus session.payment.ordered).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "document": {
+      "title": "Belegnummer",
+      "description": "Beleg im Finanzverfahren, z. B. Buchungskreis/Jahr/Beleg.",
+      "type": "string",
+      "pattern": "^[0-9A-Za-z][0-9A-Za-z/_.-]{0,39}$"
+    }
+  },
+  "examples": [
+    {
+      "payment_order": "4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f",
+      "document": "1010/2026/5100000123"
+    }
+  ]
+}

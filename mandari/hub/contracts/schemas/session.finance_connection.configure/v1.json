@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.finance_connection.configure:v1",
+  "title": "Anbindung an das Finanzverfahren einrichten",
+  "description": "Die Verwaltung schaltet die Anbindung an das Finanzverfahren (SAP S/4HANA, Schnittstelle Journal Entry – Post) ein oder aus und hinterlegt Adresse, Buchungskreis, Belegart, Kontierung und den Kommunikationsbenutzer. Ohne password bleibt das gespeicherte Kennwort stehen. Einschalten geht nur mit Adresse, Buchungskreis, Sachkonto, Benutzer und Kennwort. Die Adresse braucht https und einen öffentlichen Host; Hosts im Netz der Kommune gibt nur der Betrieb frei. Die Anbindung liegt verschlüsselt bei der Datendrehscheibe; die Quittung nennt nur die Namen der geänderten Angaben. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "enabled",
+    "base_url"
+  ],
+  "properties": {
+    "enabled": {
+      "title": "Eingeschaltet",
+      "description": "Nur eingeschaltet lassen sich Posten an das Finanzverfahren übergeben. Zum Ausschalten die übrigen Angaben unverändert mitschicken: Solange eine Buchung ungeklärt oder ein gebuchter Beleg noch nicht ausgezahlt ist, lassen sich Adresse und Buchungskreis weder ändern noch leeren (422).",
+      "type": "boolean"
+    },
+    "base_url": {
+      "title": "Adresse",
+      "description": "Adresse des SAP-Systems, z. B. https://my000000-api.s4hana.ondemand.com. Leer entfernt die Adresse (dann nur ausgeschaltet).",
+      "type": "string",
+      "maxLength": 300
+    },
+    "company_code": {
+      "title": "Buchungskreis",
+      "description": "Buchungskreis der Kommune, z. B. 1010.",
+      "type": "string",
+      "pattern": "^[0-9A-Za-z]{0,4}$"
+    },
+    "document_type": {
+      "title": "Belegart",
+      "description": "Belegart der Kreditorenbelege; leer: KR.",
+      "type": "string",
+      "pattern": "^[0-9A-Z]{0,2}$"
+    },
+    "gl_account": {
+      "title": "Sachkonto",
+      "description": "Sachkonto (Aufwand) für alle Postenarten ohne eigenes.",
+      "type": "string",
+      "pattern": "^[0-9A-Za-z]{0,10}$"
+    },
+    "cost_center": {
+      "title": "Kostenstelle",
+      "description": "Kostenstelle für alle Postenarten ohne eigene; leer: keine.",
+      "type": "string",
+      "pattern": "^[0-9A-Za-z]{0,10}$"
+    },
+    "accounts": {
+      "title": "Kontierung je Postenart",
+      "description": "Abweichende Kontierung je Postenart (sitzungsgeld, fahrtkosten_km, …).",
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "sitzungsgeld",
+          "wegepauschale",
+          "fahrtkosten_km",
+          "fahrtkosten_beleg",
+          "verdienstausfall_regel",
+          "verdienstausfall_nachweis",
+          "verdienstausfall_selbststaendig",
+          "arbeitgeber_erstattung",
+          "haushaltsfuehrung",
+          "betreuung",
+          "auslage"
+        ]
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "gl_account": {
+            "title": "Sachkonto",
+            "description": "Sachkonto für diese Postenart; leer: das allgemeine.",
+            "type": "string",
+            "pattern": "^[0-9A-Za-z]{0,10}$"
+          },
+          "cost_center": {
+            "title": "Kostenstelle",
+            "description": "Kostenstelle für diese Postenart; leer: die allgemeine.",
+            "type": "string",
+            "pattern": "^[0-9A-Za-z]{0,10}$"
+          }
+        }
+      },
+      "maxProperties": 20
+    },
+    "user": {
+      "title": "Kommunikationsbenutzer",
+      "description": "Benutzer der Kommunikationsvereinbarung im SAP-System.",
+      "type": "string",
+      "maxLength": 120
+    },
+    "password": {
+      "title": "Kennwort",
+      "description": "Kennwort des Kommunikationsbenutzers. Session gibt es an die Drehscheibe weiter, die es verschlüsselt speichert und nie zurückgibt.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    }
+  },
+  "examples": [
+    {
+      "enabled": true,
+      "base_url": "https://sap.example.org",
+      "company_code": "1010",
+      "document_type": "KR",
+      "gl_account": "61200000",
+      "cost_center": "1000100",
+      "accounts": {
+        "fahrtkosten_km": {
+          "gl_account": "61210000"
+        }
+      },
+      "user": "MANDARI_COMM",
+      "password": "beispiel-kennwort"
+    },
+    {
+      "enabled": false,
+      "base_url": "https://sap.example.org",
+      "company_code": "1010",
+      "gl_account": "61200000",
+      "user": "MANDARI_COMM"
+    }
+  ]
+}

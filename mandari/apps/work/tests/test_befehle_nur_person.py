@@ -31,6 +31,8 @@ ERWARTET = {
     "session.delegation.revoke",
     "session.fileblob.purge",
     "session.filing_settings.save",
+    # Zugang zum Finanzverfahren (Benutzer und Kennwort der Kommunikationsvereinbarung, #593)
+    "session.finance_connection.configure",
     "session.four_eyes.configure",
     "session.oparl_access.save",
     "session.privacy_purge.run",

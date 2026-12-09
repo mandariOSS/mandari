@@ -757,7 +757,9 @@ def bank_account(person: Any) -> tuple[str, str, str]:
     )
 
 
-def reset_approvals_after_account_change(person: Any, changed_by: Any = None, *, payee: str = "person") -> int:
+def reset_approvals_after_account_change(
+    person: Any, changed_by: Any = None, *, payee: str = "person", nur_posten: bool = False
+) -> int:
     """
     Genehmigungen offener Auszahlungen an diese Person verfallen lassen, weil sich ihr Empfängerkonto geändert hat.
 
@@ -767,10 +769,20 @@ def reset_approvals_after_account_change(person: Any, changed_by: Any = None, *,
     deshalb zurück auf „ausstehend“ und brauchen eine neue Genehmigung. ``changed_by`` gilt danach als die Person,
     die die Auszahlung festgesetzt hat: Wer das Konto geändert hat, genehmigt sie nicht selbst (wie beim
     Wiederaufleben einer Position im Abrechnungslauf). Ausstehende, stornierte, exportierte und ausgezahlte
-    Positionen bleiben unverändert.
+    Positionen bleiben unverändert. Rückläufer aus dem Finanzverfahren (Issue #593) gehen ebenfalls zurück in die
+    Genehmigung, ohne ihre bisherige Referenz: Erst mit dem neuen Konto lassen sie sich wieder auszahlen.
+
+    Gleichzeitige Genehmigung: Zuerst werden die ausstehenden Positionen gesperrt (nicht geändert), danach die
+    genehmigten zurückgesetzt. Eine Genehmigung, die schon läuft, ist dann festgeschrieben und wird zurückgesetzt;
+    eine, die später kommt, wartet, bis die Kontoänderung festgeschrieben ist (``_approve`` prüft den gespeicherten
+    Stand unter Zeilensperre). Keine Genehmigung beruht so auf einem Konto, das bei ihrem Festschreiben schon
+    überholt war.
 
     ``payee="arbeitgeber"``: Das Konto des Arbeitgebers im Entschädigungsprofil hat sich geändert; dann gilt das nur
     für Posten, die an den Arbeitgeber gehen (Issue #152).
+
+    ``nur_posten``: nur Sitzungsgeld-Positionen, keine Monatspauschalen und Zuschüsse. So bei einer neuen
+    Kreditornummer (Issue #593): Nur diese Positionen gehen an das Finanzverfahren, die übrigen per SEPA an die IBAN.
 
     In der Transaktion aufrufen, die auch das Konto speichert, und zwar danach: Ein gleichzeitiger Export hält die
     Positionen gesperrt und sieht bis zu seinem Abschluss nur das bisherige Konto.
@@ -782,30 +794,42 @@ def reset_approvals_after_account_change(person: Any, changed_by: Any = None, *,
     from apps.session.models import SessionAllowance, SessionDeviceGrant, SessionMonthlyAllowance
 
     positions = SessionAllowance.objects.filter(
-        person=person, status="approved", export_reference="", zahlungsempfaenger=payee
+        Q(status="approved", export_reference="") | Q(status="returned"), person=person, zahlungsempfaenger=payee
     )
     querysets: tuple[QuerySet[Any], ...] = (positions,)
-    if payee == "person":
+    ausstehend: tuple[QuerySet[Any], ...] = (
+        SessionAllowance.objects.filter(person=person, zahlungsempfaenger=payee, status="pending", export_reference=""),
+    )
+    if payee == "person" and not nur_posten:
         querysets += (
             SessionMonthlyAllowance.objects.filter(person=person, status="approved", export_reference=""),
             SessionDeviceGrant.objects.filter(person=person, status="approved"),
         )
+        ausstehend += (SessionMonthlyAllowance.objects.filter(person=person, status="pending", export_reference=""),)
     update_fields = ["status", "approved_by", "approved_at", "updated_at"]
     if changed_by is not None:
         update_fields.append("created_by")
     count = 0
     with transaction.atomic():
+        for queryset in ausstehend:
+            list(queryset.select_for_update(of=("self",)).values_list("pk", flat=True))
         for queryset in querysets:
             for position in queryset.select_for_update(of=("self",)):
                 is_grant = isinstance(position, SessionDeviceGrant)
                 # Wer den Zuschuss bisher erfasst hatte, steht nach dem Wechsel nur noch im Audit-Eintrag unten
                 recorded_by = position.created_by if is_grant and changed_by is not None else None
+                felder = list(update_fields)
+                if getattr(position, "status", "") == "returned":
+                    position.export_reference = ""
+                    position.export_date = None
+                    position.zahlungsauftrag = None
+                    felder += ["export_reference", "export_date", "zahlungsauftrag"]
                 position.status = "pending"
                 position.approved_by = None
                 position.approved_at = None
                 if changed_by is not None:
                     position.created_by = changed_by
-                position.save(update_fields=update_fields)
+                position.save(update_fields=felder)
                 if is_grant:
                     # Zuschüsse laufen nicht über das Audit-Signal (die View protokolliert jeden Schritt selbst)
                     changes: dict[str, Any] = {
@@ -862,15 +886,26 @@ def next_export_reference(tenant: Any) -> str:
     nicht verbraucht. Der Zähler setzt mindestens auf der höchsten bereits vergebenen Nummer auf –
     so entstehen auch nach Exporten aus älteren Ständen keine Doppelungen.
     """
+    return next_export_references(tenant, 1)[0]
+
+
+def next_export_references(tenant: Any, anzahl: int) -> list[str]:
+    """
+    ``anzahl`` fortlaufende Export-Referenzen auf einmal (Zahlungsaufträge einer Übergabe): Der Bestand wird nur
+    einmal gelesen, der gesperrte Zähler um ``anzahl`` fortgeschrieben. Sonst wie :func:`next_export_reference`.
+    """
     from apps.session.models import SessionExportCounter
 
+    if anzahl < 1:
+        return []
     year = timezone.localdate().year
     prefix = f"SG-{year}-"
     with transaction.atomic():
         counter, _ = SessionExportCounter.objects.select_for_update().get_or_create(tenant=tenant, year=year)
-        counter.value = max(counter.value, _max_used_reference(tenant, prefix)) + 1
+        erste = max(counter.value, _max_used_reference(tenant, prefix)) + 1
+        counter.value = erste + anzahl - 1
         counter.save(update_fields=["value", "updated_at"])
-    return f"{prefix}{counter.value:04d}"
+    return [f"{prefix}{nummer:04d}" for nummer in range(erste, erste + anzahl)]
 
 
 def build_export_csv(allowances) -> str:
@@ -1339,7 +1374,7 @@ def _add_to_year(amounts: dict[str, Any], allowance: Any) -> None:
     amounts["total"] += allowance.amount
     if allowance.status == "paid":
         amounts["paid"] += allowance.amount
-    elif allowance.status == "approved":
+    elif allowance.status in ("approved", "transferred"):
         amounts["approved"] += allowance.amount
     else:
         amounts["pending"] += allowance.amount

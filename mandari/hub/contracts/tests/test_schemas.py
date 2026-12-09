@@ -69,6 +69,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "attendance.response_recorded": (EVENT, "apps.session", frozenset({PB})),
     "session.allowance.approved": (EVENT, "apps.session", frozenset({PB})),
     "session.payment.exported": (EVENT, "apps.session", frozenset({PB})),
+    "session.payment.ordered": (EVENT, "apps.session", frozenset({PB})),
     "session.grant.changed": (EVENT, "apps.session", frozenset({PB})),
     # Mails aus Ereignissen (Issue #529): nur Kennungen, Abonnements session.benachrichtigung bzw. insight.benachrichtigung
     "session.paper.submitted": (EVENT, "apps.session", frozenset({INTERN})),
@@ -330,6 +331,13 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.allowance.generate": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.allowance.approve": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.allowance.cancel": (COMMAND, "apps.session", frozenset({PB})),
+    "session.allowance.transfer": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.finance_connection.configure": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.finance_connection.check": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.payment_order.confirm_transfer": (COMMAND, "apps.session", frozenset({PB})),
+    "session.payment_order.confirm_payment": (COMMAND, "apps.session", frozenset({PB})),
+    "session.payment_order.reject": (COMMAND, "apps.session", frozenset({PB})),
+    "session.payment_order.report_return": (COMMAND, "apps.session", frozenset({PB})),
     "session.allowance.export_sepa": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.allowance.export_csv": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.allowance.export_year_csv": (COMMAND, "apps.session", frozenset({INTERN})),
@@ -1496,6 +1504,11 @@ MUSTER: dict[str, int] = {
     "^[a-z][a-z0-9_]{0,31}$": 32,  # Code
     "^[0-9a-f]{64}$": 64,  # SHA-256
     "^SG-[0-9]{4}-[0-9]{4,6}$": 14,  # Eingangsnummer
+    "^SG-[0-9]{4}-[0-9]{4,8}$": 16,  # Referenz eines Zahlungsauftrags (session.payment.ordered, Issue #593)
+    "^[0-9A-Za-z][0-9A-Za-z/_.-]{0,39}$": 40,  # Belegnummer im Finanzverfahren (Issue #593)
+    "^[0-9A-Za-z]{0,10}$": 10,  # Sachkonto oder Kostenstelle im Finanzverfahren (Issue #593)
+    "^[0-9A-Za-z]{0,4}$": 4,  # Buchungskreis (Issue #593)
+    "^[0-9A-Z]{0,2}$": 2,  # Belegart (Issue #593)
     "^[0-9]{1,3}(?:[.][0-9]{1,3}){0,3}$": 15,  # TOP-Nummer in Normalform (Live-Übertragung, Issue #915)
     "^[0-2][0-9]:[0-5][0-9]$": 5,  # Uhrzeit HH:MM (Störungsvermerke, Anwesenheit, Jahresplanung, Issue #1589)
     "^[0-9][0-9.,]{0,11}$": 12,  # Betrag wie auf der Seite, etwa 1.000,50 (Endgeräte-Zuschuss, Issue #1589)

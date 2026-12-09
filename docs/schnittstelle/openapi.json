@@ -2691,6 +2691,83 @@
         ]
       }
     },
+    "/api/mandari/v1/session/{mandant}/befehle/session.allowance.transfer/v1": {
+      "post": {
+        "operationId": "befehl_session_allowance_transfer_v1",
+        "summary": "Entschädigung an das Finanzverfahren übergeben",
+        "description": "Die Verwaltung übergibt die genehmigten, noch nicht exportierten Posten eines Zeitraums an das angebundene Finanzverfahren. Vorher werden offene Posten ohne Grundlage storniert. Je Person entsteht unter Sperre ein Zahlungsauftrag mit fortlaufender Referenz (SG-Jahr-Nummer) und das Ereignis session.payment.ordered; der Adapter der Datendrehscheibe bucht ihn als Kreditorenbeleg. Posten an den Arbeitgeber gehen weiter über die SEPA-Datei; Personen ohne Kreditornummer oder mit gerade nicht lesbarem Profil bleiben offen. Die Quittung nennt Aufträge, Posten, Summe und die Kennungen dieser Personen. Ohne eingeschaltete Anbindung: 409. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.allowance.transfer",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.allowance.transfer.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/session/{mandant}/befehle/session.allowance.update/v1": {
       "post": {
         "operationId": "befehl_session_allowance_update_v1",
@@ -8143,6 +8220,160 @@
         ]
       }
     },
+    "/api/mandari/v1/session/{mandant}/befehle/session.finance_connection.check/v1": {
+      "post": {
+        "operationId": "befehl_session_finance_connection_check_v1",
+        "summary": "Anbindung an das Finanzverfahren prüfen",
+        "description": "Die Verwaltung prüft die Anbindung an das Finanzverfahren: Erreichbarkeit, Anmeldung und Lesezugriff auf die Belegposten, ohne etwas zu buchen. Die Quittung nennt einen festen Code (ok, anmeldung, verbindung, zeitgrenze, …), nie Antworten des Systems. Ohne Anbindung: 409. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.finance_connection.check",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.finance_connection.check.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.finance_connection.configure/v1": {
+      "post": {
+        "operationId": "befehl_session_finance_connection_configure_v1",
+        "summary": "Anbindung an das Finanzverfahren einrichten",
+        "description": "Die Verwaltung schaltet die Anbindung an das Finanzverfahren (SAP S/4HANA, Schnittstelle Journal Entry – Post) ein oder aus und hinterlegt Adresse, Buchungskreis, Belegart, Kontierung und den Kommunikationsbenutzer. Ohne password bleibt das gespeicherte Kennwort stehen. Einschalten geht nur mit Adresse, Buchungskreis, Sachkonto, Benutzer und Kennwort. Die Adresse braucht https und einen öffentlichen Host; Hosts im Netz der Kommune gibt nur der Betrieb frei. Die Anbindung liegt verschlüsselt bei der Datendrehscheibe; die Quittung nennt nur die Namen der geänderten Angaben. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.finance_connection.configure",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.finance_connection.configure.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/session/{mandant}/befehle/session.four_eyes.configure/v1": {
       "post": {
         "operationId": "befehl_session_four_eyes_configure_v1",
@@ -13024,6 +13255,314 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/befehl.session.paperversion.restore.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.payment_order.confirm_payment/v1": {
+      "post": {
+        "operationId": "befehl_session_payment_order_confirm_payment_v1",
+        "summary": "Zahlungsauftrag ausgezahlt",
+        "description": "Das Finanzverfahren hat den Beleg ausgeglichen (Zahlung ausgeführt): Der Auftrag und seine Posten stehen auf ausgezahlt. Wiederholt ändert sie nichts; passt sie nicht zum Stand des Auftrags, 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.finanzverfahren.sap_s4) oder eine Anwendung mit dem Recht Sitzungsgeld verwalten, etwa die Integrationsplattform der Kommune. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.payment_order.confirm_payment",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.payment_order.confirm_payment.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.payment_order.confirm_transfer/v1": {
+      "post": {
+        "operationId": "befehl_session_payment_order_confirm_transfer_v1",
+        "summary": "Zahlungsauftrag gebucht",
+        "description": "Das Finanzverfahren hat den Zahlungsauftrag als Beleg gebucht: Der Auftrag und seine Posten stehen auf übergeben, mit Belegnummer. Wiederholt ändert sie nichts; passt sie nicht zum Stand des Auftrags, 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.finanzverfahren.sap_s4) oder eine Anwendung mit dem Recht Sitzungsgeld verwalten, etwa die Integrationsplattform der Kommune. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.payment_order.confirm_transfer",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.payment_order.confirm_transfer.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.payment_order.reject/v1": {
+      "post": {
+        "operationId": "befehl_session_payment_order_reject_v1",
+        "summary": "Zahlungsauftrag abgelehnt",
+        "description": "Das Finanzverfahren hat den Beleg abgelehnt (etwa Kreditor unbekannt oder Kontierung fehlt): Der Auftrag steht auf abgelehnt, seine Posten sind wieder genehmigt und offen, für eine neue Übergabe oder die SEPA-Datei. Wiederholt ändert sie nichts; passt sie nicht zum Stand des Auftrags, 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.finanzverfahren.sap_s4) oder eine Anwendung mit dem Recht Sitzungsgeld verwalten, etwa die Integrationsplattform der Kommune. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.payment_order.reject",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.payment_order.reject.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.payment_order.report_return/v1": {
+      "post": {
+        "operationId": "befehl_session_payment_order_report_return_v1",
+        "summary": "Rückläufer zum Zahlungsauftrag",
+        "description": "Die Zahlung kam zurück (Rückläufer): Der Auftrag und seine Posten stehen auf Rückläufer. Ändert die Verwaltung danach das Konto, gehen die Posten zurück in die Genehmigung. Wiederholt ändert sie nichts; passt sie nicht zum Stand des Auftrags, 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.finanzverfahren.sap_s4) oder eine Anwendung mit dem Recht Sitzungsgeld verwalten, etwa die Integrationsplattform der Kommune. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.payment_order.report_return",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.payment_order.report_return.v1"
               }
             }
           }
@@ -60477,6 +61016,45 @@
           }
         ]
       },
+      "befehl.session.allowance.transfer.v1": {
+        "title": "Entschädigung an das Finanzverfahren übergeben",
+        "description": "Die Verwaltung übergibt die genehmigten, noch nicht exportierten Posten eines Zeitraums an das angebundene Finanzverfahren. Vorher werden offene Posten ohne Grundlage storniert. Je Person entsteht unter Sperre ein Zahlungsauftrag mit fortlaufender Referenz (SG-Jahr-Nummer) und das Ereignis session.payment.ordered; der Adapter der Datendrehscheibe bucht ihn als Kreditorenbeleg. Posten an den Arbeitgeber gehen weiter über die SEPA-Datei; Personen ohne Kreditornummer oder mit gerade nicht lesbarem Profil bleiben offen. Die Quittung nennt Aufträge, Posten, Summe und die Kennungen dieser Personen. Ohne eingeschaltete Anbindung: 409. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "period_start",
+          "period_end"
+        ],
+        "properties": {
+          "period_start": {
+            "title": "Von",
+            "description": "Erster Tag des Zeitraums (Tag des Anlasses).",
+            "type": "string",
+            "format": "date"
+          },
+          "period_end": {
+            "title": "Bis",
+            "description": "Letzter Tag des Zeitraums, nicht vor dem ersten.",
+            "type": "string",
+            "format": "date"
+          },
+          "organization": {
+            "title": "Gremium",
+            "description": "Kennung des Gremiums; ohne Angabe alle Gremien.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "period_start": "2026-11-01",
+            "period_end": "2026-11-30"
+          }
+        ]
+      },
       "befehl.session.allowance.update.v1": {
         "title": "Entschädigungsposten ändern",
         "description": "Die Verwaltung ändert einen ausstehenden Posten: Betrag, Menge, Satz, Beschreibung oder Nachweis. Wer Betrag, Menge oder Satz ändert, genehmigt den Posten danach nicht selbst. Genehmigte, exportierte oder ausgezahlte Posten: 409 nicht-aenderbar. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
@@ -64117,6 +64695,146 @@
           },
           {
             "ziel": ""
+          }
+        ]
+      },
+      "befehl.session.finance_connection.check.v1": {
+        "title": "Anbindung an das Finanzverfahren prüfen",
+        "description": "Die Verwaltung prüft die Anbindung an das Finanzverfahren: Erreichbarkeit, Anmeldung und Lesezugriff auf die Belegposten, ohne etwas zu buchen. Die Quittung nennt einen festen Code (ok, anmeldung, verbindung, zeitgrenze, …), nie Antworten des Systems. Ohne Anbindung: 409. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {},
+        "examples": [
+          {}
+        ]
+      },
+      "befehl.session.finance_connection.configure.v1": {
+        "title": "Anbindung an das Finanzverfahren einrichten",
+        "description": "Die Verwaltung schaltet die Anbindung an das Finanzverfahren (SAP S/4HANA, Schnittstelle Journal Entry – Post) ein oder aus und hinterlegt Adresse, Buchungskreis, Belegart, Kontierung und den Kommunikationsbenutzer. Ohne password bleibt das gespeicherte Kennwort stehen. Einschalten geht nur mit Adresse, Buchungskreis, Sachkonto, Benutzer und Kennwort. Die Adresse braucht https und einen öffentlichen Host; Hosts im Netz der Kommune gibt nur der Betrieb frei. Die Anbindung liegt verschlüsselt bei der Datendrehscheibe; die Quittung nennt nur die Namen der geänderten Angaben. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled",
+          "base_url"
+        ],
+        "properties": {
+          "enabled": {
+            "title": "Eingeschaltet",
+            "description": "Nur eingeschaltet lassen sich Posten an das Finanzverfahren übergeben. Zum Ausschalten die übrigen Angaben unverändert mitschicken: Solange eine Buchung ungeklärt oder ein gebuchter Beleg noch nicht ausgezahlt ist, lassen sich Adresse und Buchungskreis weder ändern noch leeren (422).",
+            "type": "boolean"
+          },
+          "base_url": {
+            "title": "Adresse",
+            "description": "Adresse des SAP-Systems, z. B. https://my000000-api.s4hana.ondemand.com. Leer entfernt die Adresse (dann nur ausgeschaltet).",
+            "type": "string",
+            "maxLength": 300
+          },
+          "company_code": {
+            "title": "Buchungskreis",
+            "description": "Buchungskreis der Kommune, z. B. 1010.",
+            "type": "string",
+            "pattern": "^[0-9A-Za-z]{0,4}$"
+          },
+          "document_type": {
+            "title": "Belegart",
+            "description": "Belegart der Kreditorenbelege; leer: KR.",
+            "type": "string",
+            "pattern": "^[0-9A-Z]{0,2}$"
+          },
+          "gl_account": {
+            "title": "Sachkonto",
+            "description": "Sachkonto (Aufwand) für alle Postenarten ohne eigenes.",
+            "type": "string",
+            "pattern": "^[0-9A-Za-z]{0,10}$"
+          },
+          "cost_center": {
+            "title": "Kostenstelle",
+            "description": "Kostenstelle für alle Postenarten ohne eigene; leer: keine.",
+            "type": "string",
+            "pattern": "^[0-9A-Za-z]{0,10}$"
+          },
+          "accounts": {
+            "title": "Kontierung je Postenart",
+            "description": "Abweichende Kontierung je Postenart (sitzungsgeld, fahrtkosten_km, …).",
+            "type": "object",
+            "propertyNames": {
+              "enum": [
+                "sitzungsgeld",
+                "wegepauschale",
+                "fahrtkosten_km",
+                "fahrtkosten_beleg",
+                "verdienstausfall_regel",
+                "verdienstausfall_nachweis",
+                "verdienstausfall_selbststaendig",
+                "arbeitgeber_erstattung",
+                "haushaltsfuehrung",
+                "betreuung",
+                "auslage"
+              ]
+            },
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "gl_account": {
+                  "title": "Sachkonto",
+                  "description": "Sachkonto für diese Postenart; leer: das allgemeine.",
+                  "type": "string",
+                  "pattern": "^[0-9A-Za-z]{0,10}$"
+                },
+                "cost_center": {
+                  "title": "Kostenstelle",
+                  "description": "Kostenstelle für diese Postenart; leer: die allgemeine.",
+                  "type": "string",
+                  "pattern": "^[0-9A-Za-z]{0,10}$"
+                }
+              }
+            },
+            "maxProperties": 20
+          },
+          "user": {
+            "title": "Kommunikationsbenutzer",
+            "description": "Benutzer der Kommunikationsvereinbarung im SAP-System.",
+            "type": "string",
+            "maxLength": 120
+          },
+          "password": {
+            "title": "Kennwort",
+            "description": "Kennwort des Kommunikationsbenutzers. Session gibt es an die Drehscheibe weiter, die es verschlüsselt speichert und nie zurückgibt.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "examples": [
+          {
+            "enabled": true,
+            "base_url": "https://sap.example.org",
+            "company_code": "1010",
+            "document_type": "KR",
+            "gl_account": "61200000",
+            "cost_center": "1000100",
+            "accounts": {
+              "fahrtkosten_km": {
+                "gl_account": "61210000"
+              }
+            },
+            "user": "MANDARI_COMM",
+            "password": "beispiel-kennwort"
+          },
+          {
+            "enabled": false,
+            "base_url": "https://sap.example.org",
+            "company_code": "1010",
+            "gl_account": "61200000",
+            "user": "MANDARI_COMM"
           }
         ]
       },
@@ -68071,6 +68789,153 @@
           {
             "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
             "number": 3
+          }
+        ]
+      },
+      "befehl.session.payment_order.confirm_payment.v1": {
+        "title": "Zahlungsauftrag ausgezahlt",
+        "description": "Das Finanzverfahren hat den Beleg ausgeglichen (Zahlung ausgeführt): Der Auftrag und seine Posten stehen auf ausgezahlt. Wiederholt ändert sie nichts; passt sie nicht zum Stand des Auftrags, 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.finanzverfahren.sap_s4) oder eine Anwendung mit dem Recht Sitzungsgeld verwalten, etwa die Integrationsplattform der Kommune. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "payment_order",
+          "paid_on"
+        ],
+        "properties": {
+          "payment_order": {
+            "title": "Zahlungsauftrag",
+            "description": "Kennung des Zahlungsauftrags (aus session.payment.ordered).",
+            "type": "string",
+            "format": "uuid"
+          },
+          "paid_on": {
+            "title": "Ausgezahlt am",
+            "description": "Tag des Ausgleichs.",
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "examples": [
+          {
+            "payment_order": "4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f",
+            "paid_on": "2026-12-15"
+          }
+        ]
+      },
+      "befehl.session.payment_order.confirm_transfer.v1": {
+        "title": "Zahlungsauftrag gebucht",
+        "description": "Das Finanzverfahren hat den Zahlungsauftrag als Beleg gebucht: Der Auftrag und seine Posten stehen auf übergeben, mit Belegnummer. Wiederholt ändert sie nichts; passt sie nicht zum Stand des Auftrags, 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.finanzverfahren.sap_s4) oder eine Anwendung mit dem Recht Sitzungsgeld verwalten, etwa die Integrationsplattform der Kommune. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "payment_order",
+          "document"
+        ],
+        "properties": {
+          "payment_order": {
+            "title": "Zahlungsauftrag",
+            "description": "Kennung des Zahlungsauftrags (aus session.payment.ordered).",
+            "type": "string",
+            "format": "uuid"
+          },
+          "document": {
+            "title": "Belegnummer",
+            "description": "Beleg im Finanzverfahren, z. B. Buchungskreis/Jahr/Beleg.",
+            "type": "string",
+            "pattern": "^[0-9A-Za-z][0-9A-Za-z/_.-]{0,39}$"
+          }
+        },
+        "examples": [
+          {
+            "payment_order": "4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f",
+            "document": "1010/2026/5100000123"
+          }
+        ]
+      },
+      "befehl.session.payment_order.reject.v1": {
+        "title": "Zahlungsauftrag abgelehnt",
+        "description": "Das Finanzverfahren hat den Beleg abgelehnt (etwa Kreditor unbekannt oder Kontierung fehlt): Der Auftrag steht auf abgelehnt, seine Posten sind wieder genehmigt und offen, für eine neue Übergabe oder die SEPA-Datei. Wiederholt ändert sie nichts; passt sie nicht zum Stand des Auftrags, 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.finanzverfahren.sap_s4) oder eine Anwendung mit dem Recht Sitzungsgeld verwalten, etwa die Integrationsplattform der Kommune. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "payment_order",
+          "code"
+        ],
+        "properties": {
+          "payment_order": {
+            "title": "Zahlungsauftrag",
+            "description": "Kennung des Zahlungsauftrags (aus session.payment.ordered).",
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "title": "Code",
+            "description": "Fester Code ohne Inhalte, z. B. kreditor_unbekannt (Liste: apps.session.models.ABLEHNUNGSCODES). Nur endgültige Gründe: Ein unklarer Ausgang (Antwort nicht lesbar, nicht erreichbar, Zeitgrenze) ist keine Ablehnung, weil der Beleg entstanden sein kann.",
+            "type": "string",
+            "enum": [
+              "kreditor_unbekannt",
+              "kreditor_gesperrt",
+              "kontierung_fehlt",
+              "sap_abgelehnt",
+              "ausgeschaltet",
+              "anmeldung",
+              "abgelehnt",
+              "nur_https"
+            ]
+          }
+        },
+        "examples": [
+          {
+            "payment_order": "4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f",
+            "code": "kreditor_unbekannt"
+          }
+        ]
+      },
+      "befehl.session.payment_order.report_return.v1": {
+        "title": "Rückläufer zum Zahlungsauftrag",
+        "description": "Die Zahlung kam zurück (Rückläufer): Der Auftrag und seine Posten stehen auf Rückläufer. Ändert die Verwaltung danach das Konto, gehen die Posten zurück in die Genehmigung. Wiederholt ändert sie nichts; passt sie nicht zum Stand des Auftrags, 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.finanzverfahren.sap_s4) oder eine Anwendung mit dem Recht Sitzungsgeld verwalten, etwa die Integrationsplattform der Kommune. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "payment_order",
+          "code"
+        ],
+        "properties": {
+          "payment_order": {
+            "title": "Zahlungsauftrag",
+            "description": "Kennung des Zahlungsauftrags (aus session.payment.ordered).",
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "title": "Code",
+            "description": "Fester Code ohne Inhalte nach den Rückgabegründen im SEPA-Verfahren, z. B. konto_aufgeloest (Liste: apps.session.models.RUECKLAEUFERCODES).",
+            "type": "string",
+            "enum": [
+              "konto_aufgeloest",
+              "konto_ungueltig",
+              "konto_gesperrt",
+              "empfaenger_verstorben",
+              "sonstiger_grund"
+            ]
+          }
+        },
+        "examples": [
+          {
+            "payment_order": "4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f",
+            "code": "konto_aufgeloest"
           }
         ]
       },

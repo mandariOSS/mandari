@@ -286,6 +286,7 @@ ENCRYPTED_FIELDS += (
     *_text("session.SessionAttendance", "notes", "excuse_reason", paths=("meeting__tenant",)),
     *_text("session.SessionAttendanceDisruption", "note", paths=("attendance__meeting__tenant",)),
     *_text("session.SessionAllowance", "notes", "beschreibung", paths=_SESSION),
+    *_text("session.SessionZahlungsauftrag", "belegnummer", paths=_SESSION),
     *_text("session.SessionFraktionssitzung", "bezeichnung", "anmerkung", paths=_SESSION),
     *_text("session.SessionCosignature", "comment", paths=("paper__tenant",)),
     *_text("session.SessionPaper", "rejection_note", paths=_SESSION),
