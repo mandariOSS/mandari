@@ -278,7 +278,7 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
 
     def _eingebettet(self) -> bool:
         """Editor im Fenster der Sitzungsvorbereitung (Redebeitrag als Dokument): ohne Seitenleiste von Work, rahmbar."""
-        return self.request.GET.get("eingebettet") == "1"
+        return editor_neu.ist_eingebettet(self.request)
 
     def _dokument(self, motion_id: Any) -> Motion:
         """
