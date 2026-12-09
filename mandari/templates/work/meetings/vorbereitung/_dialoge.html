@@ -64,9 +64,7 @@ als Redebeitrag verknüpfen; dazu das Blatt „Position“ am Handy. Fokusfalle 
             <input type="url" class="wf-eingabe" x-model="newLinkUrl" placeholder="https://…" aria-label="Adresse des Links" @keydown.enter.prevent="addLink()">
             <button type="button" class="wf-knopf" @click="addLink()" :disabled="!newLinkTitle.trim() || !newLinkUrl.trim()">Link anhängen</button>
         </div>
-        <label class="wf-haken" x-show="selectedItem && selectedItem.paper">
-            <input type="checkbox" x-model="attachToPaper"> An der Vorlage speichern – in allen beratenden Gremien sichtbar
-        </label>
+        <p class="leise klein" x-show="selectedItem && selectedItem.paper">Die Anlage steht in allen Gremien, die diese Vorlage beraten.</p>
     </div>
 </c-ui.alpine-modal>
 
@@ -105,13 +103,7 @@ als Redebeitrag verknüpfen; dazu das Blatt „Position“ am Handy. Fokusfalle 
                     <span class="wf-punkt {{ klasse }}" aria-hidden="true"></span>{{ label }}
                 </label>
                 {% endfor %}
-                <select class="wf-eingabe wf-auswahl vb-andere" :class="istAndere && 'gewaehlt'" aria-label="Andere Position"
-                        :value="andereWahl" @change="andereGewaehlt">
-                    {# djlint:off H020 #}<button type="button"><selectedcontent></selectedcontent></button>{# djlint:on H020 #}
-                    <option value="" disabled hidden>Andere …</option>
-                    {% for code, label in positionen_andere %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
-                    <option value="{{ eigene_position }}">Eigener Text …</option>
-                </select>
+                {% include "work/meetings/vorbereitung/_andere_auswahl.html" %}
                 <template x-if="eigenerTextSichtbar">
                     <input type="text" class="wf-eingabe vb-eigene" aria-label="Eigene Position zu diesem TOP"
                            placeholder="Eigene Position, z. B. Zustimmung mit Maßgabe" maxlength="{{ position_text_max }}" autocomplete="off"

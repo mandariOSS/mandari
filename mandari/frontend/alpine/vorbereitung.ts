@@ -584,7 +584,6 @@ export function vorbereitung() {
 
     nachHinzufuegen(): void {
       this.anlageOffen = false
-      this.attachToPaper = false
       this.waehleUnterlage(this.unterlagen.length - 1)
     },
 

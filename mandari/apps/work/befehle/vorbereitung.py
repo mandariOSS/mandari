@@ -122,6 +122,8 @@ def _vorlage(inhalt: dict[str, Any], angaben: Mapping[str, Any]) -> None:
     vorlage = uuid_param(angaben.get("paper_id"))
     if vorlage:
         inhalt["paper"] = vorlage
+    # ``share_across_committees`` nimmt der Befehl weiter an (Vertrag v1), es wirkt nicht mehr: Anlagen an einem TOP mit
+    # Vorlage gelten immer für die Vorlage (#1875)
     if "share_across_committees" in angaben:
         inhalt["share_across_committees"] = _haken(angaben.get("share_across_committees"))
 
@@ -516,7 +518,7 @@ def kommentar_loeschen(kontext: Kontext) -> HandlerResult:
 
 @befehl(VERWEIS_ANLEGEN, recht=VORBEREITEN)
 def verweis_anlegen(kontext: Kontext) -> HandlerResult:
-    """Verweis als Anlage zu einem TOP; mit Vorlage des TOPs auf Wunsch über Gremien geteilt."""
+    """Verweis als Anlage zu einem TOP; berät der TOP eine Vorlage, steht er in allen Gremien dazu (#1875)."""
     top = _top(kontext)
     inhalt = kontext.inhalt
     angaben = {
@@ -524,7 +526,6 @@ def verweis_anlegen(kontext: Kontext) -> HandlerResult:
         "url": inhalt["url"],
         "description": inhalt.get("description", ""),
         "paper_id": inhalt.get("paper"),
-        "share_across_committees": inhalt.get("share_across_committees", False),
     }
     with _dienstfehler():
         anlage = services.add_document_link(kontext.organization, top.meeting, top, kontext.membership, angaben)
@@ -546,7 +547,6 @@ def datei_hochladen(kontext: Kontext) -> HandlerResult:
             datei,
             title=str(inhalt.get("title", "")).strip(),
             paper_id=inhalt.get("paper"),
-            share_flag=inhalt.get("share_across_committees", False),
             description=str(inhalt.get("description", "")),
         )
     kontext.protokoll("create", anlage, beschreibung=ANLAGE, art=anlage.document_type)
