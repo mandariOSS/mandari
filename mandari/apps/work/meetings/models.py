@@ -11,9 +11,12 @@ Org-weite Sitzungsvorbereitung mit 5 Sektionen:
 """
 
 import uuid
+from collections.abc import Iterable
+from typing import Any
 
 from django.core.validators import URLValidator
 from django.db import models
+from django.db.models import Q
 
 from apps.common.dateiverschluesselung import VerschluesseltesDateifeld
 from apps.common.encryption import EncryptedTextField, EncryptionMixin
@@ -779,23 +782,7 @@ class AgendaSupplementaryDocument(Mandantenbezug, models.Model):
         return ""
 
     @staticmethod
-    def beratungen_der_vorlagen(paper_ids):
-        """
-        Beratungen dieser Vorlagen (ohne zurückgenommene), wie ``OParlAgendaItem.get_consultations`` sie zählt: nur
-        aus der Quelle ihres Tagesordnungspunkts.
-        """
-        from hub.ris.selectors import consultation_agenda_item_in_source
-        from insight_core.models import OParlConsultation, withdrawn_q
-
-        return (
-            OParlConsultation.objects.filter(paper_id__in=list(paper_ids))
-            .filter(consultation_agenda_item_in_source())
-            .exclude(withdrawn_q())
-            .exclude(withdrawn_q("paper"))
-        )
-
-    @classmethod
-    def geteilt_zu_vorlagen_q(cls, paper_ids):
+    def geteilt_zu_vorlagen_q(paper_ids: Iterable[Any]) -> Q:
         """
         Anlagen zu diesen Vorlagen (#1875): am Vorlagen-Anker oder an einem TOP, der eine davon berät.
 
@@ -803,9 +790,10 @@ class AgendaSupplementaryDocument(Mandantenbezug, models.Model):
         Änderungsantrag aus dem Finanzausschuss steht auch am TOP des Rates). Eine Wahl „nur an diesem TOP“ gibt es
         nicht; ``share_across_committees`` entscheidet darüber nicht mehr.
         """
-        from django.db.models import Q
+        from hub.ris.selectors import consultations_of_papers_in_source
 
-        tops = cls.beratungen_der_vorlagen(paper_ids).values("agenda_item_external_id")
+        paper_ids = list(paper_ids)
+        tops = consultations_of_papers_in_source(paper_ids).values("agenda_item_external_id")
         return Q(paper_id__in=paper_ids) | Q(agenda_item__external_id__in=tops)
 
     @classmethod

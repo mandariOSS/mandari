@@ -634,11 +634,11 @@ def _documents_by_item(
             items_by_paper.setdefault(p.id, []).append(item.id)
 
     # Vorlagen der Ursprungs-TOPs (eine Abfrage): Darüber gehören Anlagen zu den TOPs dieser Sitzung
-    herkunft = {doc.agenda_item.external_id for doc in docs if doc.agenda_item_id}
-    vorlagen_der_herkunft: dict[str, set[Any]] = {}
+    herkunft = {doc.agenda_item.external_id for doc in docs if doc.agenda_item is not None}
+    vorlagen_der_herkunft: dict[str | None, set[Any]] = {}
     if herkunft and all_paper_ids:
         for external_id, paper_id in (
-            AgendaSupplementaryDocument.beratungen_der_vorlagen(all_paper_ids)
+            ris.consultations_of_papers_in_source(all_paper_ids)
             .filter(agenda_item_external_id__in=herkunft)
             .values_list("agenda_item_external_id", "paper_id")
         ):
@@ -650,7 +650,7 @@ def _documents_by_item(
         targets: set[Any] = set()
         if doc.agenda_item_id in item_ids:
             targets.add(doc.agenda_item_id)
-        vorlagen = set(vorlagen_der_herkunft.get(doc.agenda_item.external_id, ())) if doc.agenda_item_id else set()
+        vorlagen = set(vorlagen_der_herkunft.get(doc.agenda_item.external_id, ())) if doc.agenda_item else set()
         if doc.paper_id:
             vorlagen.add(doc.paper_id)
         for paper_id in vorlagen:

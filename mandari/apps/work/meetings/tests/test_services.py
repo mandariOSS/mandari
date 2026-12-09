@@ -10,7 +10,7 @@ Körperschaften, partielle Saves, abgeleiteter Vorbereitungsstatus, Thread-Routi
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from django.http import Http404
@@ -558,8 +558,9 @@ def test_anlage_aus_dem_ausschuss_steht_auch_am_top_des_rates(
 
     # Org-Grenze: Eine andere Fraktion derselben Kommune sieht nichts davon
     from apps.common.tests.factories import OrganizationFactory
+    from apps.tenants.models import Organization
 
-    andere_fraktion = OrganizationFactory(name="Andere Fraktion", slug="andere-fraktion")
+    andere_fraktion = cast(Organization, OrganizationFactory(name="Andere Fraktion", slug="andere-fraktion"))  # type: ignore[no-untyped-call]
     andere_fraktion.body = body
     andere_fraktion.save(update_fields=["body"])
     assert selectors.documents_with_annotation_counts(andere_fraktion, rat_top) == []
