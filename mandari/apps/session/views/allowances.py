@@ -280,6 +280,17 @@ class AllowanceGenerateView(SessionViewMixin, View):
             f"Abrechnungslauf: {run['erzeugt']} Position(en) über {run['summe']} EUR erzeugt "
             f"({run['uebersprungen_vorhanden']} bereits abgerechnet, {run['uebersprungen_satz_null']} ohne Satz).",
         )
+        if run.get("uebersprungen_grenze"):
+            messages.info(
+                request,
+                f"{run['uebersprungen_grenze']} Posten nicht erzeugt: Höchstzahl je Tag oder Jahr laut Regel erreicht.",
+            )
+        if run.get("ohne_sitzungsende"):
+            messages.warning(
+                request,
+                f"Für {run['ohne_sitzungsende']} Teilnahme(n) fehlt das Ende der Sitzung; Verdienstausfall ist dort "
+                "nicht berechnet. Bitte das Ende in der Sitzung eintragen und den Lauf wiederholen.",
+            )
         _report_corrections(request, run["storniert"], run["wieder_aufgenommen"])
         return back
 
@@ -316,9 +327,15 @@ class AllowanceApproveView(SessionViewMixin, View):
                 f"{stats['vier_augen_gesperrt']} Position(en) nicht genehmigt — Vier-Augen-Prinzip: "
                 "Sie haben den Abrechnungslauf selbst erzeugt oder das Empfängerkonto geändert.",
             )
+        if stats.get("nachweis_fehlt"):
+            messages.warning(
+                request,
+                f"{stats['nachweis_fehlt']} Posten nicht genehmigt — der Nachweis fehlt. Nach Eingang bitte beim "
+                "Posten „Nachweis liegt vor“ setzen.",
+            )
         if stats["genehmigt"]:
             messages.success(request, f"{stats['genehmigt']} Position(en) genehmigt.")
-        elif not stats["vier_augen_gesperrt"]:
+        elif not stats["vier_augen_gesperrt"] and not stats.get("nachweis_fehlt"):
             messages.info(request, "Keine ausstehenden Positionen im Zeitraum.")
         return back
 
@@ -337,16 +354,16 @@ class AllowanceCancelView(SessionViewMixin, View):
 
     def post(self, request, tenant_slug, allowance_id):
         allowance = get_object_or_404(
-            SessionAllowance.objects.select_related("attendance__person", "attendance__meeting"),
+            SessionAllowance.objects.select_related("person", "attendance__meeting", "fraktionsteilnahme__sitzung"),
             pk=allowance_id,
-            attendance__meeting__tenant=self.session_tenant,
+            tenant=self.session_tenant,
         )
         ergebnis = ausfuehren(request, abrechnung.STORNIEREN, {"allowance": str(allowance.pk)})
         if ergebnis.ok:
+            tag = allowance.anlass_datum
             messages.success(
                 request,
-                f"Position für {allowance.attendance.person.display_name} "
-                f"({timezone.localtime(allowance.attendance.meeting.start):%d.%m.%Y}) storniert.",
+                f"Position für {allowance.person.display_name}" + (f" ({tag:%d.%m.%Y})" if tag else "") + " storniert.",
             )
         else:
             messages.error(request, ergebnis.meldung)
@@ -479,7 +496,7 @@ class AllowanceNoticePdfView(SessionViewMixin, View):
             return HttpResponse(status=400)
 
         person = get_object_or_404(SessionPerson, pk=person_id, tenant=self.session_tenant)
-        allowances = list(_allowance_queryset(self, period_start, period_end).filter(attendance__person=person))
+        allowances = list(_allowance_queryset(self, period_start, period_end).filter(person=person))
         if not allowances:
             messages.warning(request, f"Keine Sitzungsgeld-Positionen für {person.display_name} im Zeitraum.")
             return redirect("session:allowances", tenant_slug=tenant_slug)

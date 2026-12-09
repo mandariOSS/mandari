@@ -8,8 +8,10 @@ Jahresübersicht:
 - **Sätze**: je Gremium/Funktion (SessionAllowanceRate), Fallback ist das
   Standard-Sitzungsgeld des Gremiums (SessionOrganization.allowance_amount).
 - **Abrechnungslauf**: erzeugt je anrechenbarer Anwesenheit (Status
-  present/joined_late/left_early, keine Gäste) im Zeitraum genau eine
-  Sitzungsgeld-Position (OneToOne auf die Anwesenheit — idempotent).
+  present/joined_late/left_early, keine Gäste) und je Teilnahme an einer anerkannten
+  Fraktionssitzung im Zeitraum die Posten nach den Regeln (Issue #152,
+  ``entschaedigung_service``): Sitzungsgeld, Fahrtkosten oder Wegepauschale, Verdienstausfall.
+  Je Anlass und Art höchstens ein Posten — idempotent.
 - **Vier-Augen-Prinzip**: Wer die Positionen erzeugt hat, darf sie nicht
   selbst genehmigen (je Mandant schaltbar, Standard: an – Issue #222).
 - **Exporte**: generisches CSV fürs Finanzverfahren und SEPA-pain.001-XML
@@ -35,7 +37,7 @@ from xml.etree.ElementTree import Element, SubElement, tostring
 from xml.sax.saxutils import escape  # noqa: F401  (Doku: Escaping via ElementTree)
 
 from django.db import transaction
-from django.db.models import Q, QuerySet
+from django.db.models import F, Q, QuerySet
 from django.utils import timezone
 
 from apps.common import csv_safety
@@ -184,7 +186,15 @@ def basis_q(prefix: str = "attendance__") -> Q:
 
 
 def has_basis(allowance: Any) -> bool:
-    """Hat die Position (noch) eine Grundlage? Gleiche Regel wie :func:`basis_q`, ohne Datenbankabfrage."""
+    """
+    Hat die Position (noch) eine Grundlage? Gleiche Regel wie :func:`basis_q`, ohne Datenbankabfrage.
+
+    Posten einer Fraktionssitzung brauchen deren Anerkennung; Posten ohne Sitzung (Auslagen) haben immer eine.
+    """
+    if allowance.attendance_id is None:
+        if allowance.fraktionsteilnahme_id is None:
+            return True
+        return bool(allowance.fraktionsteilnahme.sitzung.status == FRAKTION_ANERKANNT)
     attendance = allowance.attendance
     return (
         not attendance.meeting.cancelled
@@ -193,18 +203,59 @@ def has_basis(allowance: Any) -> bool:
     )
 
 
+#: Status einer Fraktionssitzung, deren Posten abgerechnet werden
+FRAKTION_ANERKANNT = "anerkannt"
+
+
+def zeitraum_q(period_start: date, period_end: date) -> Q:
+    """
+    Posten, deren Anlass im Zeitraum liegt: Tag der Sitzung, der Fraktionssitzung oder (ohne beides) Tag am Posten.
+
+    Für Posten einer Gremiensitzung gilt wie vor Issue #152 der aktuelle Tag der Sitzung: Wird sie verlegt, wandert
+    der Posten mit.
+    """
+    return (
+        Q(
+            attendance__isnull=False,
+            attendance__meeting__start__date__gte=period_start,
+            attendance__meeting__start__date__lte=period_end,
+        )
+        | Q(
+            fraktionsteilnahme__isnull=False,
+            fraktionsteilnahme__sitzung__datum__gte=period_start,
+            fraktionsteilnahme__sitzung__datum__lte=period_end,
+        )
+        | Q(attendance__isnull=True, fraktionsteilnahme__isnull=True, datum__gte=period_start, datum__lte=period_end)
+    )
+
+
+def gremium_q(organization_id: Any) -> Q:
+    """Posten aus Sitzungen eines Gremiums bzw. Sitzungen einer Fraktion."""
+    return Q(attendance__meeting__organization_id=organization_id) | Q(
+        fraktionsteilnahme__sitzung__fraktion_id=organization_id
+    )
+
+
 def period_allowances(tenant: Any, period_start: date, period_end: date, organization: Any = None) -> QuerySet[Any]:
-    """Sitzungsgeld-Positionen des Mandanten für Sitzungen im Zeitraum (optional eines Gremiums)."""
+    """Posten des Mandanten mit Anlass im Zeitraum (optional eines Gremiums bzw. einer Fraktion)."""
     from apps.session.models import SessionAllowance
 
-    qs = SessionAllowance.objects.filter(
-        attendance__meeting__tenant=tenant,
-        attendance__meeting__start__date__gte=period_start,
-        attendance__meeting__start__date__lte=period_end,
-    )
+    qs = SessionAllowance.objects.filter(tenant=tenant).filter(zeitraum_q(period_start, period_end))
     if organization is not None:
-        qs = qs.filter(attendance__meeting__organization=organization)
+        qs = qs.filter(gremium_q(organization.pk))
     return qs
+
+
+def without_basis(allowances: QuerySet[Any]) -> QuerySet[Any]:
+    """
+    Posten der Auswahl ohne Grundlage (:func:`has_basis`): Sitzung abgesagt, Anwesenheit korrigiert, Fraktionssitzung
+    nicht (mehr) anerkannt. Posten ohne Sitzung haben immer eine Grundlage.
+    """
+    gremium = allowances.filter(attendance__isnull=False).exclude(basis_q())
+    fraktion = allowances.filter(fraktionsteilnahme__isnull=False).exclude(
+        fraktionsteilnahme__sitzung__status=FRAKTION_ANERKANNT
+    )
+    return allowances.filter(Q(pk__in=gremium.values("pk")) | Q(pk__in=fraktion.values("pk")))
 
 
 def listed_allowances(
@@ -226,16 +277,25 @@ def listed_allowances(
     qs = (
         period_allowances(tenant, period_start, period_end)
         .select_related(
+            "person",
             "attendance__person",
             "attendance__meeting__organization",
+            "fraktionsteilnahme__sitzung__fraktion",
             "created_by__user",
             "approved_by__user",
         )
-        .order_by("attendance__meeting__start", "pk")  # Namen verschlüsselt (#1695)
+        # Namen verschlüsselt (#1695): nach Anlass und Art statt nach Namen
+        .order_by(
+            F("attendance__meeting__start").asc(nulls_last=True),
+            F("fraktionsteilnahme__sitzung__datum").asc(nulls_last=True),
+            F("datum").asc(nulls_last=True),
+            "kind",
+            "pk",
+        )
         .annotate(meeting_label=meeting_label_expression(permissions))
     )
     if organization_id is not None:
-        qs = qs.filter(attendance__meeting__organization_id=organization_id)
+        qs = qs.filter(gremium_q(organization_id))
     if status:
         qs = qs.filter(status=status)
     return qs
@@ -294,7 +354,12 @@ def meeting_label_expression(permissions: Any, prefix: str = "attendance__meetin
 
 
 def meeting_label(allowance: Any) -> str:
-    """Sitzungsname einer Position: die Annotation der Abrechnungsansichten, sonst der Name der Sitzung."""
+    """
+    Anlass einer Position: bei Gremiensitzungen die Annotation der Abrechnungsansichten bzw. der Name der Sitzung,
+    sonst die Art der Fraktionssitzung oder die Beschreibung des Postens (:attr:`SessionAllowance.anlass_text`).
+    """
+    if allowance.attendance_id is None:
+        return str(allowance.anlass_text)
     label = getattr(allowance, "meeting_label", None)
     return str(label if label is not None else allowance.attendance.meeting.name)
 
@@ -337,9 +402,10 @@ def remove_attendance(attendance: Any) -> str:
         locked = SessionAttendance.objects.select_for_update().filter(pk=attendance.pk).first()
         if locked is None:
             return ""
-        reason = _removal_block(SessionAllowance.objects.select_for_update().filter(attendance=locked).first())
-        if reason:
-            return reason
+        for allowance in SessionAllowance.objects.select_for_update().filter(attendance=locked):
+            reason = _removal_block(allowance)
+            if reason:
+                return reason
         locked.delete()
     return ""
 
@@ -352,12 +418,11 @@ def _stored_state(allowance: Any) -> dict[str, Any] | None:
     Beginn der Anfrage und kann überholt sein (inzwischen storniert, genehmigt oder exportiert). Die Sperre gilt
     bis zum Ende der umgebenden Transaktion – ein gleichzeitiger Export wartet oder ist schon festgeschrieben.
     """
+    fields = ["status", "export_reference", "created_by_id"]
+    if hasattr(allowance, "nachweis"):
+        fields.append("nachweis")
     state: dict[str, Any] | None = (
-        type(allowance)
-        .objects.select_for_update()
-        .filter(pk=allowance.pk)
-        .values("status", "export_reference", "created_by_id")
-        .first()
+        type(allowance).objects.select_for_update().filter(pk=allowance.pk).values(*fields).first()
     )
     return state
 
@@ -390,10 +455,10 @@ def cancel_allowances(allowances: Iterable[Any], *, note: str) -> int:
 
 def cancel_obsolete_allowances(tenant: Any, period_start: date, period_end: date, organization: Any = None) -> int:
     """Offene Positionen im Zeitraum stornieren, deren Grundlage entfallen ist (Absage, Anwesenheit korrigiert)."""
-    obsolete = (
-        period_allowances(tenant, period_start, period_end, organization)
-        .filter(status__in=OPEN_STATUSES, export_reference="")
-        .exclude(basis_q())
+    obsolete = without_basis(
+        period_allowances(tenant, period_start, period_end, organization).filter(
+            status__in=OPEN_STATUSES, export_reference=""
+        )
     )
     return cancel_allowances(obsolete, note=AUTO_CANCEL_NOTE)
 
@@ -402,17 +467,36 @@ def cancel_obsolete_allowances(tenant: Any, period_start: date, period_end: date
 BULK_BATCH_SIZE = 500
 
 #: Felder, die eine wieder aufgenommene Position neu festsetzt
-REVIVED_FIELDS = ("amount", "currency", "status", "created_by", "approved_by", "approved_at", "notes", "updated_at")
+REVIVED_FIELDS = (
+    "amount",
+    "currency",
+    "status",
+    "created_by",
+    "approved_by",
+    "approved_at",
+    "notes",
+    "updated_at",
+    "regel",
+    "menge",
+    "einzelsatz",
+    "steuer",
+    "zahlungsempfaenger",
+    "nachweis",
+)
 
 
 def generate_allowances(tenant, period_start, period_end, *, organization=None, created_by=None) -> dict:
     """
-    Abrechnungslauf: Sitzungsgeld-Positionen aus Anwesenheiten erzeugen und vorhandene abgleichen.
+    Abrechnungslauf: Posten aus Anwesenheiten und anerkannten Fraktionssitzungen erzeugen und vorhandene abgleichen.
 
-    Idempotent — Anwesenheiten mit vorhandener Position werden übersprungen
-    (OneToOne). Abgesagte Sitzungen zählen nicht. Offene Positionen, deren Grundlage inzwischen entfallen
-    ist, storniert der Lauf (``cancelled``); kehrt die Grundlage zurück, lebt eine so stornierte Position
-    als „ausstehend“ wieder auf (``reactivated``) und muss erneut genehmigt werden.
+    Idempotent — je Anlass (Anwesenheit bzw. Teilnahme an einer Fraktionssitzung) und Art gibt es höchstens einen
+    Posten; vorhandene werden übersprungen. Welche Posten entstehen, rechnet ``entschaedigung_service.Regelwerk``:
+    immer Sitzungsgeld, dazu Fahrtkosten oder Wegepauschale und Verdienstausfall bzw. Haushaltsführung, wenn Regeln
+    und Entschädigungsprofil sie hergeben (Issue #152). Ohne Regeln entsteht wie bisher nur Sitzungsgeld.
+    Abgesagte Sitzungen zählen nicht. Offene Positionen, deren Grundlage inzwischen entfallen ist, storniert der Lauf
+    (``cancelled``); kehrt die Grundlage zurück, lebt eine so stornierte Position als „ausstehend“ wieder auf
+    (``reactivated``) und muss erneut genehmigt werden. Posten über einer Grenze der Regel (höchstens je Tag bzw.
+    Jahr) entstehen nicht (``skipped_limit``).
 
     Neue und wieder aufgenommene Positionen speichert der Lauf gesammelt (Issue #715): ein Schreibzugriff je
     Stapel statt je Position und ein Anhängen an die Hash-Kette des Mandantenprotokolls für alle Einträge. Jede
@@ -434,10 +518,12 @@ def generate_allowances(tenant, period_start, period_end, *, organization=None, 
     fehl und lässt sich wiederholen.
 
     Returns:
-        dict: created, reactivated, cancelled, skipped_existing, skipped_zero, total (Decimal)
+        dict: created, reactivated, cancelled, skipped_existing, skipped_zero, skipped_limit, without_duration,
+        total (Decimal)
     """
     from apps.session import audit
-    from apps.session.models import SessionAllowance, SessionAllowanceRate, SessionAttendance
+    from apps.session.models import SessionAllowance, SessionAttendance, SessionFraktionssitzungTeilnahme
+    from apps.session.services import entschaedigung_service
 
     stats = {
         "created": 0,
@@ -445,6 +531,8 @@ def generate_allowances(tenant, period_start, period_end, *, organization=None, 
         "cancelled": cancel_obsolete_allowances(tenant, period_start, period_end, organization),
         "skipped_existing": 0,
         "skipped_zero": 0,
+        "skipped_limit": 0,
+        "without_duration": 0,
         "total": Decimal("0.00"),
     }
 
@@ -457,17 +545,34 @@ def generate_allowances(tenant, period_start, period_end, *, organization=None, 
         .filter(basis_q(prefix=""))
         .select_related("meeting__organization", "person")
     )
+    teilnahmen = (
+        SessionFraktionssitzungTeilnahme.objects.filter(
+            sitzung__tenant=tenant,
+            sitzung__status=FRAKTION_ANERKANNT,
+            sitzung__datum__gte=period_start,
+            sitzung__datum__lte=period_end,
+        )
+        .select_related("sitzung__fraktion", "person")
+        .order_by("sitzung__datum", "sitzung__beginn", "pk")
+    )
     if organization is not None:
         attendances = attendances.filter(meeting__organization=organization)
+        teilnahmen = teilnahmen.filter(sitzung__fraktion=organization)
+    anlaesse = [entschaedigung_service.anlass_aus_anwesenheit(a) for a in attendances]
+    anlaesse += [entschaedigung_service.anlass_aus_teilnahme(t) for t in teilnahmen]
+    regelwerk = entschaedigung_service.Regelwerk.laden(
+        tenant, {anlass.person.pk for anlass in anlaesse}, period_start, period_end
+    )
 
-    rates_map = {
-        (r.organization_id, r.role): r.amount for r in SessionAllowanceRate.objects.filter(organization__tenant=tenant)
-    }
+    def key(attendance_id: Any, teilnahme_id: Any, kind: str) -> tuple[str, Any, str]:
+        return ("a", attendance_id, kind) if attendance_id is not None else ("f", teilnahme_id, kind)
 
-    existing = SessionAllowance.objects.filter(attendance__meeting__tenant=tenant)
-    existing_ids = set(existing.values_list("attendance_id", flat=True))
+    existing = SessionAllowance.objects.filter(tenant=tenant).filter(
+        Q(attendance__isnull=False) | Q(fraktionsteilnahme__isnull=False)
+    )
+    existing_keys = {key(a, f, k) for a, f, k in existing.values_list("attendance_id", "fraktionsteilnahme_id", "kind")}
     revivable = {
-        allowance.attendance_id: allowance
+        key(allowance.attendance_id, allowance.fraktionsteilnahme_id, allowance.kind): allowance
         for allowance in existing.filter(status="cancelled", export_reference="")
         # Die Notiz ist verschlüsselt (#1695): Vergleich nach dem Laden
         if allowance.notes == AUTO_CANCEL_NOTE
@@ -477,43 +582,69 @@ def generate_allowances(tenant, period_start, period_end, *, organization=None, 
     revived_list: list[Any] = []
     entries: list[Any] = []  # Protokolleinträge in der Reihenfolge der Positionen
     now = timezone.now()
-    for attendance in attendances:
-        if attendance.pk in existing_ids and attendance.pk not in revivable:
-            stats["skipped_existing"] += 1
-            continue
-        org = attendance.meeting.organization
-        amount = rate_for(org, attendance.role, rates_map)
-        if amount <= 0:
-            stats["skipped_zero"] += 1
-            continue
-        revived = revivable.get(attendance.pk)
-        if revived is not None:
-            # Grundlage wieder da: neu festsetzen, die Genehmigung gilt nicht mehr (Vier-Augen-Prinzip)
-            before = copy.copy(revived)  # gespeicherter Stand für die Änderung im Protokoll
-            revived.attendance = attendance  # dieselbe Anwesenheit, mit Person – ohne Abfrage für den Eintrag
-            revived.amount = amount
-            revived.currency = org.allowance_currency or "EUR"
-            revived.status = "pending"
-            revived.created_by = created_by
-            revived.approved_by = None
-            revived.approved_at = None
-            revived.notes = ""
-            revived.updated_at = now  # bulk_update setzt auto_now nicht selbst
-            revived_list.append(revived)
-            entries.append(audit.changed_event(before, revived, tenant=tenant))
-            stats["reactivated"] += 1
-        else:
-            allowance = SessionAllowance(
-                attendance=attendance,
-                amount=amount,
-                currency=org.allowance_currency or "EUR",
-                status="pending",
-                created_by=created_by,
-            )
-            new.append(allowance)
-            entries.append(audit.created_event(allowance, tenant=tenant))
-            stats["created"] += 1
-        stats["total"] += amount
+    for anlass in anlaesse:
+        currency = (anlass.gremium.allowance_currency or "EUR") if anlass.gremium is not None else "EUR"
+        teilnahme_id = anlass.teilnahme.pk if anlass.teilnahme is not None else None
+        attendance_id = anlass.attendance.pk if anlass.attendance is not None else None
+        for vorschlag in regelwerk.vorschlaege(anlass):
+            position_key = key(attendance_id, teilnahme_id, vorschlag.kind)
+            if position_key in existing_keys and position_key not in revivable:
+                stats["skipped_existing"] += 1
+                continue
+            if vorschlag.amount <= 0:
+                stats["skipped_zero"] += 1
+                continue
+            if not regelwerk.erlaubt(anlass, vorschlag):
+                stats["skipped_limit"] += 1
+                continue
+            regelwerk.zaehlen(anlass, vorschlag)
+            werte = {
+                "amount": vorschlag.amount,
+                "currency": currency if vorschlag.kind == entschaedigung_service.SITZUNGSGELD else "EUR",
+                "regel": vorschlag.regel,
+                "menge": vorschlag.menge,
+                "einzelsatz": vorschlag.einzelsatz,
+                "steuer": vorschlag.steuer,
+                "zahlungsempfaenger": vorschlag.zahlungsempfaenger,
+                "nachweis": vorschlag.nachweis,
+            }
+            revived = revivable.get(position_key)
+            if revived is not None:
+                # Grundlage wieder da: neu festsetzen, die Genehmigung gilt nicht mehr (Vier-Augen-Prinzip)
+                # Dieselbe Person und derselbe Anlass, schon geladen – ohne Abfrage je Eintrag im Protokoll
+                revived.person = anlass.person
+                if anlass.attendance is not None:
+                    revived.attendance = anlass.attendance
+                else:
+                    revived.fraktionsteilnahme = anlass.teilnahme
+                before = copy.copy(revived)  # gespeicherter Stand für die Änderung im Protokoll
+                for name, value in werte.items():
+                    setattr(revived, name, value)
+                revived.status = "pending"
+                revived.created_by = created_by
+                revived.approved_by = None
+                revived.approved_at = None
+                revived.notes = ""
+                revived.updated_at = now  # bulk_update setzt auto_now nicht selbst
+                revived_list.append(revived)
+                entries.append(audit.changed_event(before, revived, tenant=tenant))
+                stats["reactivated"] += 1
+            else:
+                allowance = SessionAllowance(
+                    tenant=tenant,
+                    person=anlass.person,
+                    kind=vorschlag.kind,
+                    attendance=anlass.attendance,
+                    fraktionsteilnahme=anlass.teilnahme,
+                    status="pending",
+                    created_by=created_by,
+                    **werte,
+                )
+                new.append(allowance)
+                entries.append(audit.created_event(allowance, tenant=tenant))
+                stats["created"] += 1
+            stats["total"] += vorschlag.amount
+    stats["without_duration"] = regelwerk.ohne_dauer
 
     if new or revived_list:
         with transaction.atomic():
@@ -536,12 +667,13 @@ def approve_allowances(allowances, approver, *, four_eyes: bool = True, approved
     Positionen, die der/die Genehmigende selbst erzeugt hat, werden
     NICHT genehmigt (blocked_four_eyes). ``four_eyes=False`` nur, wenn der
     Mandant das Vier-Augen-Prinzip für Sitzungsgeld abgeschaltet hat (Issue #222).
+    Posten mit fehlendem Nachweis bleiben ausstehend (blocked_evidence, Issue #152).
     Positionen, deren Grundlage entfallen ist, storniert die Genehmigungs-View vorher mit
     :func:`cancel_obsolete_allowances` – sie kommen hier nicht mehr als „ausstehend“ an. ``approved`` sammelt auf
     Wunsch die genehmigten Positionen (für die Ereignisse des Befehls).
 
     Returns:
-        dict: approved, blocked_four_eyes
+        dict: approved, blocked_four_eyes; blocked_evidence nur, wenn ein Nachweis fehlte
     """
     return _approve_all(allowances, approver, four_eyes=four_eyes, approved=approved)
 
@@ -553,7 +685,7 @@ def _approve_all(allowances: Iterable[Any], approver: Any, *, four_eyes: bool, a
     for allowance in allowances:
         outcome = _approve(allowance, approver, now, four_eyes=four_eyes)
         if outcome:
-            stats[outcome] += 1
+            stats[outcome] = stats.get(outcome, 0) + 1
         if outcome == "approved" and approved is not None:
             approved.append(allowance)
     return stats
@@ -574,6 +706,8 @@ def _approve(allowance: Any, approver: Any, now: datetime, *, four_eyes: bool) -
             return ""
         if four_eyes and state["created_by_id"] is not None and state["created_by_id"] == approver.pk:
             return "blocked_four_eyes"
+        if state.get("nachweis") == "fehlt":
+            return "blocked_evidence"
         # Das Audit-Signal vergleicht das ganze Objekt mit dem gespeicherten Stand: Nach einer Kontoänderung
         # zwischen Laden und Genehmigen trüge es sonst die überholte festsetzende Person als Änderung ein
         allowance.created_by_id = state["created_by_id"]
@@ -598,7 +732,7 @@ def bank_account(person: Any) -> tuple[str, str, str]:
     )
 
 
-def reset_approvals_after_account_change(person: Any, changed_by: Any = None) -> int:
+def reset_approvals_after_account_change(person: Any, changed_by: Any = None, *, payee: str = "person") -> int:
     """
     Genehmigungen offener Auszahlungen an diese Person verfallen lassen, weil sich ihr Empfängerkonto geändert hat.
 
@@ -610,6 +744,9 @@ def reset_approvals_after_account_change(person: Any, changed_by: Any = None) ->
     Wiederaufleben einer Position im Abrechnungslauf). Ausstehende, stornierte, exportierte und ausgezahlte
     Positionen bleiben unverändert.
 
+    ``payee="arbeitgeber"``: Das Konto des Arbeitgebers im Entschädigungsprofil hat sich geändert; dann gilt das nur
+    für Posten, die an den Arbeitgeber gehen (Issue #152).
+
     In der Transaktion aufrufen, die auch das Konto speichert, und zwar danach: Ein gleichzeitiger Export hält die
     Positionen gesperrt und sieht bis zu seinem Abschluss nur das bisherige Konto.
 
@@ -619,11 +756,15 @@ def reset_approvals_after_account_change(person: Any, changed_by: Any = None) ->
     from apps.session import audit
     from apps.session.models import SessionAllowance, SessionDeviceGrant, SessionMonthlyAllowance
 
-    querysets: tuple[QuerySet[Any], ...] = (
-        SessionAllowance.objects.filter(attendance__person=person, status="approved", export_reference=""),
-        SessionMonthlyAllowance.objects.filter(person=person, status="approved", export_reference=""),
-        SessionDeviceGrant.objects.filter(person=person, status="approved"),
+    positions = SessionAllowance.objects.filter(
+        person=person, status="approved", export_reference="", zahlungsempfaenger=payee
     )
+    querysets: tuple[QuerySet[Any], ...] = (positions,)
+    if payee == "person":
+        querysets += (
+            SessionMonthlyAllowance.objects.filter(person=person, status="approved", export_reference=""),
+            SessionDeviceGrant.objects.filter(person=person, status="approved"),
+        )
     update_fields = ["status", "approved_by", "approved_at", "updated_at"]
     if changed_by is not None:
         update_fields.append("created_by")
@@ -669,9 +810,9 @@ def _max_used_reference(tenant: Any, prefix: str) -> int:
     from apps.session.models import SessionAllowance, SessionMonthlyAllowance
 
     refs = set(
-        SessionAllowance.objects.filter(
-            attendance__meeting__tenant=tenant, export_reference__startswith=prefix
-        ).values_list("export_reference", flat=True)
+        SessionAllowance.objects.filter(tenant=tenant, export_reference__startswith=prefix).values_list(
+            "export_reference", flat=True
+        )
     )
     refs.update(
         SessionMonthlyAllowance.objects.filter(tenant=tenant, export_reference__startswith=prefix).values_list(
@@ -712,8 +853,12 @@ def build_export_csv(allowances) -> str:
     Generisches CSV fürs Finanzverfahren (Semikolon, CRLF, UTF-8).
 
     Enthält Bankdaten (über die verschlüsselten Accessoren) — der Aufruf
-    ist auf die Berechtigung manage_allowances beschränkt.
+    ist auf die Berechtigung manage_allowances beschränkt. Die ersten zwölf Spalten behalten Position und Bedeutung
+    wie vor Issue #152; Art, Menge, Satz, Steuer, Zahlungsempfänger und Kreditornummer stehen dahinter. Geht ein
+    Posten an den Arbeitgeber, nennen Kontoinhaber, IBAN und BIC dessen Konto.
     """
+    allowances = list(allowances)
+    profile = profiles_for(_person_of(a).pk for a in allowances)
     buffer = io.StringIO()
     writer = csv_safety.writer(buffer, delimiter=";", lineterminator="\r\n")
     writer.writerow(
@@ -730,25 +875,40 @@ def build_export_csv(allowances) -> str:
             "IBAN",
             "BIC",
             "Export-Referenz",
+            "Art",
+            "Menge",
+            "Satz",
+            "Steuer",
+            "Zahlungsempfaenger",
+            "Kreditornummer",
         ]
     )
     for allowance in allowances:
-        attendance = allowance.attendance
-        person = attendance.person
+        person = _person_of(allowance)
+        holder, iban, bic = payee_account(allowance, profile)
+        gremium = allowance.gremium
+        tag = allowance.anlass_datum
+        profil = profile.get(person.pk)
         writer.writerow(
             [
                 person.display_name,
-                attendance.meeting.organization.name,
+                gremium.name if gremium is not None else "",
                 meeting_label(allowance),
-                timezone.localtime(attendance.meeting.start).strftime("%d.%m.%Y"),
-                attendance.get_role_display(),
+                tag.strftime("%d.%m.%Y") if tag else "",
+                allowance.funktion_text,
                 csv_amount(allowance.amount),
                 allowance.currency,
                 allowance.get_status_display(),
-                person.get_bank_account_holder_decrypted() or "",
-                person.get_bank_iban_decrypted() or "",
-                person.get_bank_bic_decrypted() or "",
+                holder,
+                iban,
+                bic,
                 allowance.export_reference,
+                allowance.get_kind_display(),
+                csv_amount(allowance.menge) if allowance.menge is not None else "",
+                csv_amount(allowance.einzelsatz) if allowance.einzelsatz is not None else "",
+                allowance.get_steuer_display() if allowance.steuer else "",
+                allowance.get_zahlungsempfaenger_display(),
+                profil.kreditornummer if profil is not None else "",
             ]
         )
     return buffer.getvalue()
@@ -765,21 +925,59 @@ def _sepa_text(value: str, max_length: int = 70) -> str:
 
 
 def _person_of(allowance: Any) -> Any:
-    """Empfänger einer Position: Sitzungsgeld hängt an der Anwesenheit, Pauschalen an der Person."""
-    return getattr(allowance, "person", None) or allowance.attendance.person
+    """Person einer Position (Entschädigungsposten und Monatspauschalen tragen sie selbst)."""
+    return allowance.person
 
 
-def _iban_of(person: Any) -> str:
-    """IBAN ohne Leerraum – leer heißt: nicht überweisbar (gleiche Regel für XML und Kennzeichnung)."""
-    return re.sub(r"\s+", "", person.get_bank_iban_decrypted() or "")
+def profiles_for(person_ids: Iterable[Any]) -> dict[Any, Any]:
+    """Entschädigungsprofile der Personen in einer Abfrage (Kreditornummer, Konto des Arbeitgebers)."""
+    from apps.session.models import SessionEntschaedigungsprofil
+
+    return {p.person_id: p for p in SessionEntschaedigungsprofil.objects.filter(person_id__in=set(person_ids))}
+
+
+def payee_account(allowance: Any, profiles: dict[Any, Any] | None = None) -> tuple[str, str, str]:
+    """
+    Kontoinhaber, IBAN und BIC des Zahlungsempfängers, wie gespeichert: die Person oder, bei Posten an den Arbeitgeber
+    (Issue #152), das Konto des Arbeitgebers aus dem Entschädigungsprofil. ``profiles`` aus :func:`profiles_for`
+    spart die Abfrage je Posten.
+    """
+    person = _person_of(allowance)
+    if getattr(allowance, "zahlungsempfaenger", "person") == "arbeitgeber":
+        profil = profiles.get(person.pk) if profiles is not None else profiles_for([person.pk]).get(person.pk)
+        if profil is None:
+            return "", "", ""
+        return profil.arbeitgeber_name or "", profil.arbeitgeber_iban or "", profil.arbeitgeber_bic or ""
+    return (
+        person.get_bank_account_holder_decrypted() or "",
+        person.get_bank_iban_decrypted() or "",
+        person.get_bank_bic_decrypted() or "",
+    )
+
+
+def _iban_of(allowance: Any, profiles: dict[Any, Any] | None = None) -> str:
+    """IBAN des Empfängers ohne Leerraum – leer heißt: nicht überweisbar (gleiche Regel für XML und Kennzeichnung)."""
+    return re.sub(r"\s+", "", payee_account(allowance, profiles)[1])
+
+
+def _payee_name(allowance: Any) -> str:
+    """Name des Empfängers für Rückmeldungen (Person, bei Posten an den Arbeitgeber mit Zusatz)."""
+    name = _person_of(allowance).display_name
+    if getattr(allowance, "zahlungsempfaenger", "person") == "arbeitgeber":
+        return f"{name} (Arbeitgeber)"
+    return name
 
 
 def _purpose(kind: str, entry: dict[str, Any], reference: str) -> str:
-    """Verwendungszweck je Art des Exports (Issue #428)."""
+    """Verwendungszweck je Art des Exports (Issue #428) und Empfänger (Issue #152)."""
     if kind == KIND_MONTHLY:
         months = ", ".join(f"{period:%m/%Y}" for period in sorted(entry["periods"]))
         return f"Monatspauschale {months} {reference}".strip()
-    return f"Sitzungsgeld {entry['count']} Sitzung(en) {reference}".strip()
+    if entry["payee"] == "arbeitgeber":
+        return f"Erstattung Verdienstausfall {entry['person'].display_name} {reference}".strip()
+    if entry["kinds"] <= {KIND_SESSION}:
+        return f"Sitzungsgeld {entry['count']} Sitzung(en) {reference}".strip()
+    return f"Entschaedigung {entry['count']} Posten {reference}".strip()
 
 
 def build_sepa_xml(
@@ -796,8 +994,8 @@ def build_sepa_xml(
     """
     SEPA-pain.001.001.03-Überweisungsdatei (Issue #38).
 
-    Je Person eine Sammel-Transaktion (Summe ihrer Positionen). Personen
-    ohne hinterlegte IBAN werden übersprungen und namentlich zurückgemeldet.
+    Je Empfänger eine Sammel-Transaktion (Summe seiner Positionen): die Person, bei Posten an den Arbeitgeber dessen
+    Konto (Issue #152). Empfänger ohne hinterlegte IBAN werden übersprungen und namentlich zurückgemeldet.
     ``kind`` bestimmt den Verwendungszweck (Sitzungsgeld oder Monatspauschale).
 
     Returns:
@@ -805,31 +1003,46 @@ def build_sepa_xml(
     """
     execution_date = execution_date or timezone.localdate()
 
-    # Je Person summieren (Bankdaten über die verschlüsselten Accessoren)
-    per_person: dict[Any, dict[str, Any]] = {}
+    # Je Empfänger summieren (Bankdaten über die verschlüsselten Accessoren)
+    allowances = list(allowances)
+    profiles = profiles_for(
+        _person_of(a).pk for a in allowances if getattr(a, "zahlungsempfaenger", "person") == "arbeitgeber"
+    )
+    per_payee: dict[Any, dict[str, Any]] = {}
     for allowance in allowances:
         person = _person_of(allowance)
-        entry = per_person.setdefault(
-            person.pk, {"person": person, "amount": Decimal("0.00"), "count": 0, "periods": set()}
+        payee = getattr(allowance, "zahlungsempfaenger", "person")
+        entry = per_payee.setdefault(
+            (person.pk, payee),
+            {
+                "person": person,
+                "payee": payee,
+                "first": allowance,
+                "amount": Decimal("0.00"),
+                "count": 0,
+                "periods": set(),
+                "kinds": set(),
+            },
         )
         entry["amount"] += allowance.amount
         entry["count"] += 1
+        entry["kinds"].add(getattr(allowance, "kind", KIND_SESSION))
         if getattr(allowance, "period", None) is not None:
             entry["periods"].add(allowance.period)
 
     transactions: list[dict[str, Any]] = []
     skipped: list[str] = []
-    for entry in per_person.values():
-        person = entry["person"]
-        iban = _iban_of(person)
+    for entry in per_payee.values():
+        holder, iban, bic = payee_account(entry["first"], profiles)
+        iban = re.sub(r"\s+", "", iban)
         if not iban:
-            skipped.append(person.display_name)
+            skipped.append(_payee_name(entry["first"]))
             continue
         transactions.append(
             {
-                "name": person.get_bank_account_holder_decrypted() or person.display_name,
+                "name": holder or entry["person"].display_name,
                 "iban": iban.upper(),
-                "bic": re.sub(r"\s+", "", person.get_bank_bic_decrypted() or "").upper(),
+                "bic": re.sub(r"\s+", "", bic).upper(),
                 "amount": entry["amount"],
                 "purpose": _purpose(kind, entry, reference),
             }
@@ -960,9 +1173,12 @@ def export_sepa(
         positions = list(allowances.select_for_update(of=("self",)).filter(status="approved", export_reference=""))
         if not positions:
             return SepaExport()
-        exportable = [a for a in positions if _iban_of(_person_of(a))]
-        # Personen ohne IBAN in der Reihenfolge ihrer ersten Position, wie build_sepa_xml sie überspringt
-        without_iban = {_person_of(a).pk: _person_of(a).display_name for a in positions if not _iban_of(_person_of(a))}
+        profiles = profiles_for(
+            _person_of(a).pk for a in positions if getattr(a, "zahlungsempfaenger", "") == "arbeitgeber"
+        )
+        exportable = [a for a in positions if _iban_of(a, profiles)]
+        # Empfänger ohne IBAN in der Reihenfolge ihrer ersten Position, wie build_sepa_xml sie überspringt
+        without_iban = {_person_of(a).pk: _payee_name(a) for a in positions if not _iban_of(a, profiles)}
         if not exportable:
             return SepaExport(skipped=list(without_iban.values()), skipped_persons=list(without_iban))
 
@@ -1001,9 +1217,18 @@ def exported_positions(tenant: Any, reference: str, *, kind: str) -> QuerySet[An
             .order_by("person__created_at", "rate__created_at")  # Namen verschlüsselt (#1695)
         )
     return (
-        SessionAllowance.objects.filter(attendance__meeting__tenant=tenant, export_reference=reference)
-        .select_related("attendance__person", "attendance__meeting__organization")
-        .order_by("attendance__person__created_at", "attendance__meeting__start")  # Namen verschlüsselt (#1695)
+        SessionAllowance.objects.filter(tenant=tenant, export_reference=reference)
+        .select_related(
+            "person", "attendance__person", "attendance__meeting__organization", "fraktionsteilnahme__sitzung__fraktion"
+        )
+        .order_by(  # Namen verschlüsselt (#1695)
+            "person__created_at",
+            F("attendance__meeting__start").asc(nulls_last=True),
+            F("fraktionsteilnahme__sitzung__datum").asc(nulls_last=True),
+            F("datum").asc(nulls_last=True),
+            "kind",
+            "pk",
+        )
     )
 
 
@@ -1070,9 +1295,17 @@ def last_export_reference(allowances: QuerySet[Any]) -> str:
 #: Beträge je Status in der Jahresübersicht (alles außer ausgezahlt/genehmigt gilt als ausstehend)
 _YEAR_AMOUNT_KEYS = ("total", "paid", "approved", "pending")
 
+#: Steuerliche Einordnung in der Jahresübersicht (Issue #152); Sitzungsgeld und Pauschalen ohne Angabe sind
+#: Aufwandsentschädigung
+YEAR_TAX_KEYS = ("aufwand", "steuerfrei", "steuerpflichtig", "arbeitgeber")
+
 
 def _year_amounts() -> dict[str, Any]:
     return {"count": 0, **{key: Decimal("0.00") for key in _YEAR_AMOUNT_KEYS}}
+
+
+def _year_taxes() -> dict[str, Decimal]:
+    return {key: Decimal("0.00") for key in YEAR_TAX_KEYS}
 
 
 def _add_to_year(amounts: dict[str, Any], allowance: Any) -> None:
@@ -1085,19 +1318,22 @@ def _add_to_year(amounts: dict[str, Any], allowance: Any) -> None:
         amounts["approved"] += allowance.amount
     else:
         amounts["pending"] += allowance.amount
+    if "tax" in amounts:
+        amounts["tax"][getattr(allowance, "steuer", "") or "aufwand"] += allowance.amount
 
 
 def year_summary(tenant: Any, year: int) -> list[dict[str, Any]]:
     """
     Jahresübersicht je Person (Grundlage Steuerbescheinigung, Issue #38).
 
-    Sitzungsgeld (Jahr der Sitzung) und Monatspauschalen (Jahr des Abrechnungsmonats) je Person,
+    Entschädigungsposten (Jahr des Anlasses) und Monatspauschalen (Jahr des Abrechnungsmonats) je Person,
     getrennt ausgewiesen und zusammengerechnet; stornierte Positionen zählen nicht. Zuschüsse
-    (z. B. für Endgeräte) sind nicht enthalten.
+    (z. B. für Endgeräte) sind nicht enthalten. ``tax`` teilt die Summe nach steuerlicher Einordnung
+    (:data:`YEAR_TAX_KEYS`, Issue #152).
 
     Returns:
         Liste von dicts: person, session und monthly (je count, total, paid, approved, pending)
-        sowie die Summen count, total, paid, approved, pending über beide Arten
+        sowie die Summen count, total, paid, approved, pending und tax über beide Arten
     """
     from apps.session.models import SessionAllowance, SessionMonthlyAllowance
 
@@ -1106,16 +1342,23 @@ def year_summary(tenant: Any, year: int) -> list[dict[str, Any]]:
     def entry_for(person: Any) -> dict[str, Any]:
         return per_person.setdefault(
             person.pk,
-            {"person": person, "session": _year_amounts(), "monthly": _year_amounts(), **_year_amounts()},
+            {
+                "person": person,
+                "session": _year_amounts(),
+                "monthly": _year_amounts(),
+                **_year_amounts(),
+                "tax": _year_taxes(),
+            },
         )
 
     allowances = (
-        SessionAllowance.objects.filter(attendance__meeting__tenant=tenant, attendance__meeting__start__year=year)
+        SessionAllowance.objects.filter(tenant=tenant)
+        .filter(zeitraum_q(date(year, 1, 1), date(year, 12, 31)))
         .exclude(status="cancelled")
-        .select_related("attendance__person")
+        .select_related("person")
     )
     for allowance in allowances:
-        entry = entry_for(allowance.attendance.person)
+        entry = entry_for(allowance.person)
         _add_to_year(entry["session"], allowance)
         _add_to_year(entry, allowance)
 
@@ -1134,7 +1377,7 @@ def year_summary(tenant: Any, year: int) -> list[dict[str, Any]]:
 
 def year_summary_totals(rows: Iterable[dict[str, Any]]) -> dict[str, Any]:
     """Gesamtsummen der Jahresübersicht (Sitzungsgeld, Pauschalen, je Status)."""
-    totals = {"session": _year_amounts(), "monthly": _year_amounts(), **_year_amounts()}
+    totals = {"session": _year_amounts(), "monthly": _year_amounts(), **_year_amounts(), "tax": _year_taxes()}
     for row in rows:
         for part in ("session", "monthly"):
             totals[part]["count"] += row[part]["count"]
@@ -1143,6 +1386,8 @@ def year_summary_totals(rows: Iterable[dict[str, Any]]) -> dict[str, Any]:
         totals["count"] += row["count"]
         for key in _YEAR_AMOUNT_KEYS:
             totals[key] += row[key]
+        for key in YEAR_TAX_KEYS:
+            totals["tax"][key] += row.get("tax", _year_taxes())[key]
     return totals
 
 
@@ -1151,7 +1396,7 @@ def year_summary_csv(rows: Iterable[dict[str, Any]], year: int) -> str:
     Jahresübersicht als CSV (Semikolon, CRLF).
 
     Die ersten Spalten behalten Position und Bedeutung (Summen über Sitzungsgeld und Pauschalen);
-    die getrennten Beträge stehen dahinter.
+    die getrennten Beträge stehen dahinter, danach die Summen nach steuerlicher Einordnung (Issue #152).
     """
     buffer = io.StringIO()
     writer = csv_safety.writer(buffer, delimiter=";", lineterminator="\r\n")
@@ -1168,6 +1413,10 @@ def year_summary_csv(rows: Iterable[dict[str, Any]], year: int) -> str:
             "Sitzungsgeld",
             "Monatspauschalen Positionen",
             "Monatspauschalen",
+            "Aufwandsentschaedigung",
+            "Steuerfrei",
+            "Steuerpflichtig",
+            "An Arbeitgeber",
         ]
     )
     for row in rows:
@@ -1184,6 +1433,7 @@ def year_summary_csv(rows: Iterable[dict[str, Any]], year: int) -> str:
                 csv_amount(row["session"]["total"]),
                 row["monthly"]["count"],
                 csv_amount(row["monthly"]["total"]),
+                *(csv_amount(row["tax"][key]) for key in YEAR_TAX_KEYS),
             ]
         )
     return buffer.getvalue()

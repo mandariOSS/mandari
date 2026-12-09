@@ -99,6 +99,8 @@ def abrechnungslauf(kontext: Kontext) -> HandlerResult:
         "summe": f"{stats['total']:.2f}",
         "uebersprungen_vorhanden": stats["skipped_existing"],
         "uebersprungen_satz_null": stats["skipped_zero"],
+        "uebersprungen_grenze": stats["skipped_limit"],
+        "ohne_sitzungsende": stats["without_duration"],
     }
     lauf = {"zeitraum": _zeitraum_text(start, ende), "gremium": gremium.name if gremium else "alle"}
     kontext.protokoll("create", kontext.tenant, abrechnungslauf=lauf | zahlen)
@@ -121,7 +123,11 @@ def genehmigen(kontext: Kontext) -> HandlerResult:
     )
     _genehmigt_melden(kontext, genehmigt)
     return _quittung(
-        kontext, genehmigt=stats["approved"], vier_augen_gesperrt=stats["blocked_four_eyes"], storniert=storniert
+        kontext,
+        genehmigt=stats["approved"],
+        vier_augen_gesperrt=stats["blocked_four_eyes"],
+        nachweis_fehlt=stats.get("blocked_evidence", 0),
+        storniert=storniert,
     )
 
 
@@ -133,10 +139,9 @@ def stornieren(kontext: Kontext) -> HandlerResult:
     Protokoll „Entschädigung storniert“ über das Audit-Signal; der nächste Abrechnungslauf nimmt sie nicht wieder auf.
     """
     position = kontext.hole(
-        SessionAllowance.objects.select_related("attendance__person", "attendance__meeting"),
+        SessionAllowance.objects.select_related("person", "attendance__meeting"),
         kontext.inhalt["allowance"],
         meldung=POSITION_UNBEKANNT,
-        attendance__meeting__tenant=kontext.tenant,
     )
     if not allowance_service.cancel_allowances([position], note=allowance_service.MANUAL_CANCEL_NOTE):
         raise CommandError.of(409, "nicht-stornierbar", POSITION_NICHT_STORNIERBAR)
@@ -374,12 +379,28 @@ def _genehmigt_melden(kontext: Kontext, positionen: Sequence[Any]) -> None:
     for position in positionen:
         if isinstance(position, SessionMonthlyAllowance):
             nutzlast = {"allowance": str(position.pk), "person": str(position.person_id), "kind": "monthly"}
+        elif position.attendance_id is not None:
+            nutzlast = {
+                "allowance": str(position.pk),
+                "person": str(position.person_id),
+                "kind": "meeting",
+                "meeting": str(position.attendance.meeting_id),
+                "position_kind": position.kind,
+            }
+        elif position.fraktionsteilnahme_id is not None:
+            nutzlast = {
+                "allowance": str(position.pk),
+                "person": str(position.person_id),
+                "kind": "faction_meeting",
+                "faction_meeting": str(position.fraktionsteilnahme.sitzung_id),
+                "position_kind": position.kind,
+            }
         else:
             nutzlast = {
                 "allowance": str(position.pk),
-                "person": str(position.attendance.person_id),
-                "kind": "meeting",
-                "meeting": str(position.attendance.meeting_id),
+                "person": str(position.person_id),
+                "kind": "expense",
+                "position_kind": position.kind,
             }
         ereignisse.append((CanonicalRef("Allowance", position.pk), nutzlast))
     _melden(kontext, GENEHMIGT, ereignisse)

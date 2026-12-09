@@ -80,7 +80,7 @@ die diese Person nennen, im Journal geleert.
 | `session.agendaitem.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Tagesordnungspunkt ändern |
 | `session.agendaitem.withdraw` | Befehl | 1 | `apps.session` | nichtoeffentlich | Tagesordnungspunkt absetzen |
 | `session.allowance.approve` | Befehl | 1 | `apps.session` | intern | Sitzungsgeld genehmigen |
-| `session.allowance.approved` | Ereignis | 1 | `apps.session` | personenbezogen | Sitzungsgeld genehmigt |
+| `session.allowance.approved` | Ereignis | 1 | `apps.session` | personenbezogen | Entschädigungsposten genehmigt |
 | `session.allowance.cancel` | Befehl | 1 | `apps.session` | personenbezogen | Sitzungsgeld-Position stornieren |
 | `session.allowance.export_csv` | Befehl | 1 | `apps.session` | intern | CSV-Datei Sitzungsgeld abrufen |
 | `session.allowance.export_sepa` | Befehl | 1 | `apps.session` | intern | SEPA-Datei Sitzungsgeld erzeugen |
@@ -2099,7 +2099,7 @@ Beispiel 2:
 
 ### session.allowance.approved v1
 
-**Sitzungsgeld genehmigt.** Ein Sitzungsgeld oder eine Monatspauschale wurde genehmigt. Aggregat: Allowance. Beträge und Bankdaten stehen nie im Ereignis.
+**Entschädigungsposten genehmigt.** Ein Entschädigungsposten (Sitzungsgeld, Fahrtkosten, Verdienstausfall, Auslage …) oder eine Monatspauschale wurde genehmigt. Aggregat: Allowance. Beträge und Bankdaten stehen nie im Ereignis.
 
 - Art: Ereignis
 - Eigentümer: `apps.session`
@@ -2110,8 +2110,10 @@ Beispiel 2:
 |---|---|---|---|
 | `allowance` | ja | Zeichenkette (uuid) | Kennung der Abrechnungsposition. |
 | `person` | ja, Person | Zeichenkette (uuid) | Empfangende Person. |
-| `kind` | ja | Code: `meeting`, `monthly` | meeting (Sitzungsgeld je Sitzung) oder monthly (Monatspauschale). |
+| `kind` | ja | Code: `meeting`, `monthly`, `faction_meeting`, `expense` | Anlass: meeting (Gremiensitzung), faction_meeting (Fraktionssitzung), expense (Posten ohne Sitzung, etwa eine Auslage) oder monthly (Monatspauschale). |
 | `meeting` | nein | Zeichenkette (uuid) | Sitzung (bei kind meeting). |
+| `faction_meeting` | nein | Zeichenkette (uuid) | Fraktionssitzung (bei kind faction_meeting). |
+| `position_kind` | nein | Code: `sitzungsgeld`, `wegepauschale`, `fahrtkosten_km`, `fahrtkosten_beleg`, `verdienstausfall_regel`, `verdienstausfall_nachweis`, `verdienstausfall_selbststaendig`, `arbeitgeber_erstattung`, `haushaltsfuehrung`, `betreuung`, `auslage` | Art des Postens (nicht bei Monatspauschalen). |
 
 Beispiel 1:
 
@@ -2120,7 +2122,8 @@ Beispiel 1:
   "allowance": "a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d",
   "person": "8e7d6c5b-4a39-4281-9f0e-1d2c3b4a5968",
   "kind": "meeting",
-  "meeting": "7c9e6679-7425-50de-944b-e07fc1f90ae7"
+  "meeting": "7c9e6679-7425-50de-944b-e07fc1f90ae7",
+  "position_kind": "sitzungsgeld"
 }
 ```
 
@@ -2131,6 +2134,18 @@ Beispiel 2:
   "allowance": "a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d",
   "person": "8e7d6c5b-4a39-4281-9f0e-1d2c3b4a5968",
   "kind": "monthly"
+}
+```
+
+Beispiel 3:
+
+```json
+{
+  "allowance": "b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e",
+  "person": "8e7d6c5b-4a39-4281-9f0e-1d2c3b4a5968",
+  "kind": "faction_meeting",
+  "faction_meeting": "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f",
+  "position_kind": "sitzungsgeld"
 }
 ```
 
