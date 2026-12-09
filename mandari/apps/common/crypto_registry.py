@@ -471,7 +471,7 @@ ENCRYPTED_FIELDS += (
     *_text("session.SessionAuditLog", "changes", paths=_SESSION, form=Speicherform.JSON),
     *_text("session.SessionCircularResolution", "title", paths=_SESSION),
     *_text("session.SessionDevice", "accessories", "inventory_number", "label", "serial_number", paths=_SESSION),
-    *_text("session.SessionFile", "name", "text_content", "dms_adresse", paths=_SESSION),
+    *_text("session.SessionFile", "name", "text_content", "dms_adresse", "dms_kennung", paths=_SESSION),
     *_text("session.SessionFileBlob", "purge_reason", paths=_SESSION),
     *_text("session.SessionFileVersion", "name", "note", paths=_SESSION),
     *_text("session.SessionInvitationDispatch", "subject", paths=("meeting__tenant",)),
@@ -556,7 +556,8 @@ ENCRYPTED_FIELDS += (
     *_text("session.SessionProtokolldienst", "base_url", paths=_SESSION),
     *_text("session.SessionProtokolldienstMeldung", "payload", paths=("meeting__tenant",), form=Speicherform.JSON),
     # Ablage (Issue #154): Titel freier Ordner und Adresse der Akte im DMS
-    *_text("session.SessionAkte", "titel", "dms_adresse", paths=_SESSION),
+    *_text("session.SessionAkte", "titel", "dms_adresse", "dms_kennung", paths=_SESSION),
+    *_text("session.SessionAktenplanEintrag", "kennzeichen", "titel", paths=_SESSION),
 )
 
 # --- Session: Inhaltstexte von Vorlagen, Fassungen, TOPs und Sitzungen (Issue #1695, Schritt 2g) --------------------

@@ -24,12 +24,13 @@ Anlagen an einer Vorlage.
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from typing import Any, Final
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
@@ -212,6 +213,31 @@ def ist_abgelegt(datei: SessionFile) -> bool:
 # =============================================================================
 # Aktenplan
 # =============================================================================
+
+
+def aktenplan(tenant: SessionTenant, *, nur_aktive: bool = False, auch: uuid.UUID | None = None) -> list[Any]:
+    """
+    Einträge des Aktenplans nach Kennzeichen (verschlüsselt: die Datenbank kann nicht danach sortieren);
+    ``nur_aktive`` lässt inaktive weg, außer dem Eintrag ``auch`` (etwa die Zuordnung einer Akte von Hand).
+    """
+    eintraege = SessionAktenplanEintrag.objects.filter(tenant=tenant)
+    if nur_aktive:
+        eintraege = eintraege.filter(Q(is_active=True) | Q(pk=auch))
+    return sorted(eintraege, key=lambda eintrag: (str(eintrag.kennzeichen), str(eintrag.titel)))
+
+
+def kennzeichen_vergeben(eintrag: SessionAktenplanEintrag) -> bool:
+    """
+    Hat ein anderer Eintrag des Mandanten dieses Kennzeichen? Die Kennzeichen sind verschlüsselt; die Prüfung läuft
+    deshalb in Python, unter einer Sperre je Mandant bis zum Ende der Transaktion (zwei gleichzeitige Befehle sehen
+    sich so gegenseitig).
+    """
+    if connection.vendor == "postgresql":
+        schluessel = hashlib.blake2b(f"session.aktenplan:{eintrag.tenant_id}".encode(), digest_size=8).digest()
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(%s)", [int.from_bytes(schluessel, "big", signed=True)])
+    andere = SessionAktenplanEintrag.objects.filter(tenant_id=eintrag.tenant_id).exclude(pk=eintrag.pk)
+    return any(str(anderer.kennzeichen) == str(eintrag.kennzeichen) for anderer in andere)
 
 
 @dataclass(frozen=True)

@@ -35,19 +35,20 @@ from apps.session.models import (
     SessionOrganization,
     SessionPaper,
 )
+from apps.session.visibility import SICHTBARKEITSFELD
 
 from . import aenderungen, akten
 
 #: Felder der Fachobjekte, aus denen Angaben einer Akte oder ihrer Dokumente folgen
 ABGELEITET: Final[dict[type[models.Model], tuple[str, ...]]] = {
     # Titel (Nummer, Betreff), Zuordnungsregel (Vorlagenart, Federführung), Status, Vertraulichkeit
-    SessionPaper: ("reference", "name", "paper_type", "main_organization", "status", "is_public"),
+    SessionPaper: ("reference", "name", "paper_type", "main_organization", "status", SICHTBARKEITSFELD),
     # Titel (Name, Datum), Zuordnungsregel (Gremium), Vertraulichkeit der Anlagen von Sitzung und TOPs
-    SessionMeeting: ("name", "start", "organization", "is_public"),
+    SessionMeeting: ("name", "start", "organization", SICHTBARKEITSFELD),
     # Titel der Gremienakte
     SessionOrganization: ("name",),
     # Vertraulichkeit der Anlagen am TOP
-    SessionAgendaItem: ("is_public",),
+    SessionAgendaItem: (SICHTBARKEITSFELD,),
 }
 #: Felder einer Akte, die auch Angaben ihrer Dokumente bestimmen (Aufbewahrung über den Eintrag oder die Akte)
 _AKTE_FUER_DOKUMENTE: Final = frozenset({"aktenplan", "aktenplan_id", "aufbewahrung_jahre"})

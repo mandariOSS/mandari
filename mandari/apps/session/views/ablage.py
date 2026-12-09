@@ -19,7 +19,6 @@ from typing import Any, cast
 
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import Q
 from django.http import Http404, HttpRequest, HttpResponseBase
 from django.shortcuts import redirect
 from django.urls import reverse
@@ -48,7 +47,6 @@ from ..models import (
     ZEITPUNKTE_VORLAGE,
     ZIELSYSTEME,
     SessionAkte,
-    SessionAktenplanEintrag,
     SessionAktenplanRegel,
     SessionOrganization,
     SessionTenant,
@@ -198,9 +196,7 @@ class AkteView(_AblageMixin, TemplateView):
                 "ablage_akte": ablage,
                 # Aktive Einträge und der von Hand zugeordnete, auch wenn er inzwischen inaktiv ist: sonst ginge die
                 # Zuordnung beim nächsten Speichern von Titel oder Frist stillschweigend verloren
-                "eintraege": SessionAktenplanEintrag.objects.filter(tenant=self.tenant).filter(
-                    Q(is_active=True) | Q(pk=akte.aktenplan_id)
-                ),
+                "eintraege": akten.aktenplan(self.tenant, nur_aktive=True, auch=akte.aktenplan_id),
                 "ziele": _ablageziele(self.tenant, rechte) if ablage else [],
                 "dokumentarten": DOKUMENTARTEN,
                 "status_wahl": ABLAGE_STATUS,
@@ -284,7 +280,7 @@ class AktenplanView(_AblageMixin, TemplateView):
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
-        eintraege = list(SessionAktenplanEintrag.objects.filter(tenant=self.tenant))
+        eintraege = akten.aktenplan(self.tenant)
         regeln: dict[Any, list[SessionAktenplanRegel]] = {}
         for regel in SessionAktenplanRegel.objects.filter(tenant=self.tenant).select_related("organization"):
             regeln.setdefault(regel.eintrag_id, []).append(regel)

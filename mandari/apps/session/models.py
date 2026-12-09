@@ -5688,7 +5688,9 @@ class SessionFile(Mandantenbezug, models.Model):
     fuehrung = models.CharField(
         max_length=20, choices=FUEHRUNG, db_default=FUEHRT_MANDARI, default=FUEHRT_MANDARI, verbose_name="Führung"
     )
-    dms_kennung = models.CharField(max_length=300, blank=True, db_default="", default="", verbose_name="Kennung im DMS")
+    dms_kennung = VerschluesseltesTextfeld(
+        max_length=300, blank=True, db_default="", default="", verbose_name="Kennung im DMS", einzeilig=True
+    )
     # Adresse im DMS („Im DMS öffnen“), verschlüsselt: Sie verrät Hosts und Ablageort der Verwaltung
     dms_adresse = VerschluesseltesTextfeld(
         max_length=1000, blank=True, db_default="", default="", verbose_name="Adresse im DMS", einzeilig=True
@@ -7651,21 +7653,26 @@ AUSSONDERUNG: list[tuple[str, str]] = [
 ]
 
 
-class SessionAktenplanEintrag(models.Model):
+class SessionAktenplanEintrag(Mandantenbezug, models.Model):
     """
     Eintrag im Aktenplan eines Mandanten (Issue #154): Kennzeichen, Titel, Aufbewahrungsfrist und Aussonderung.
 
     Welche Akte unter welchem Eintrag steht, folgt aus den Zuordnungsregeln (``SessionAktenplanRegel``), solange
     niemand die Akte von Hand zuordnet (``ablage.akten.aktenplan``). Das Aktenzeichen einer Akte ist das Kennzeichen
-    ihres Eintrags. Aktenpläne sind Ordnungsangaben der Verwaltung, kein Inhalt; deshalb unverschlüsselt.
+    ihres Eintrags. Kennzeichen und Titel stehen verschlüsselt wie jeder Text eines Mandanten; deshalb sortiert und
+    prüft Session sie in Python (``ablage.akten.aktenplan``, eindeutiges Kennzeichen unter einer Sperre je Mandant).
     """
+
+    mandanten_pfad = "tenant"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     tenant = models.ForeignKey(
         SessionTenant, on_delete=models.CASCADE, related_name="aktenplan", verbose_name="Mandant"
     )
-    kennzeichen = models.CharField(max_length=40, verbose_name="Kennzeichen", help_text="z. B. 022.30")
-    titel = models.CharField(max_length=200, verbose_name="Titel")
+    kennzeichen = VerschluesseltesTextfeld(
+        max_length=40, verbose_name="Kennzeichen", help_text="z. B. 022.30", einzeilig=True
+    )
+    titel = VerschluesseltesTextfeld(max_length=200, verbose_name="Titel", einzeilig=True)
     aufbewahrung_jahre = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="Aufbewahrung (Jahre)")
     aussonderung = models.CharField(
         max_length=20, choices=AUSSONDERUNG, default="bewerten", verbose_name="Nach Ablauf der Frist"
@@ -7678,10 +7685,7 @@ class SessionAktenplanEintrag(models.Model):
         db_table = "session_aktenplan"
         verbose_name = "Eintrag im Aktenplan"
         verbose_name_plural = "Aktenplan"
-        ordering = ["kennzeichen"]
-        constraints = [
-            models.UniqueConstraint(fields=["tenant", "kennzeichen"], name="uniq_session_aktenplan_kennzeichen"),
-        ]
+        ordering = ["created_at"]
 
     def __str__(self) -> str:
         return f"{self.kennzeichen} {self.titel}"
@@ -7781,7 +7785,9 @@ class SessionAkte(Mandantenbezug, models.Model):
         verbose_name="Aktenplan (von Hand)",
     )
     aufbewahrung_jahre = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="Aufbewahrung (Jahre)")
-    dms_kennung = models.CharField(max_length=300, blank=True, default="", verbose_name="Kennung der E-Akte im DMS")
+    dms_kennung = VerschluesseltesTextfeld(
+        max_length=300, blank=True, default="", verbose_name="Kennung der E-Akte im DMS", einzeilig=True
+    )
     dms_adresse = VerschluesseltesTextfeld(max_length=1000, blank=True, verbose_name="Adresse im DMS", einzeilig=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

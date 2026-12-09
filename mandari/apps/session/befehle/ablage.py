@@ -144,16 +144,10 @@ def _plan_werte(kontext: Kontext, eintrag: SessionAktenplanEintrag) -> list[str]
 
 
 def _plan_speichern(eintrag: SessionAktenplanEintrag) -> None:
-    doppelt = SessionAktenplanEintrag.objects.filter(tenant=eintrag.tenant, kennzeichen=eintrag.kennzeichen).exclude(
-        pk=eintrag.pk
-    )
-    if doppelt.exists():
+    # Kennzeichen sind verschlüsselt: eindeutig je Mandant über die Prüfung unter einer Sperre (``akten``)
+    if akten.kennzeichen_vergeben(eintrag):
         raise CommandError.rule(KENNZEICHEN_VERGEBEN, "kennzeichen")
-    try:
-        with transaction.atomic():
-            eintrag.save()
-    except IntegrityError:
-        raise CommandError.rule(KENNZEICHEN_VERGEBEN, "kennzeichen") from None
+    eintrag.save()
 
 
 @befehl(REGEL_ANLEGEN, recht=EINSTELLUNGEN)
