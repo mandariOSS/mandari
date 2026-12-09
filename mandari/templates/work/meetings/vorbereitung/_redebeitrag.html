@@ -1,14 +1,15 @@
 {% comment %}
 Eigener Redebeitrag zum TOP. Mit Recht auf Dokumente (#1861) ist der Hauptweg „Redebeitrag schreiben“: ein Dokument
-„Redebeitrag zu TOP …“ in Dokumente › Redebeiträge › <Sitzung>, geschrieben im Dokumenteditor (neuer Tab) und hier
-schreibgeschützt gezeigt (beim Zurückkehren neu geladen); ebenso ein vorhandenes Dokument verknüpfen. „Hier kurz
+„Redebeitrag zu TOP …“ in Dokumente › Redebeiträge › <Sitzung>, geschrieben im Dokumenteditor (im Fenster über der
+Vorbereitung, _dialoge.html) und hier schreibgeschützt gezeigt (nach dem Schließen neu geladen); ebenso ein vorhandenes
+Dokument verknüpfen. „Hier kurz
 notieren“ und ohne Recht auf Dokumente: Editor in der Vorbereitung (TipTap über window.MandariEditor). Titel, Dauer,
 Teilen mit der Organisation, Teleprompter, Löschen; darunter geteilte Redebeiträge anderer.
 {% endcomment %}
 <div class="vb-rede-start" x-show="redeStart">
     <p class="vb-feldname">Redebeitrag zu diesem TOP</p>
-    <p class="vb-rede-start-text">Als Dokument schreiben Sie mit dem vollen Editor; der Redebeitrag liegt dann unter
-        Dokumente › Redebeiträge und steht hier und im Teleprompter bereit.</p>
+    <p class="vb-rede-start-text">Als Dokument schreiben Sie mit dem vollen Editor im Fenster; der Redebeitrag liegt
+        dann unter Dokumente › Redebeiträge und steht hier und im Teleprompter bereit.</p>
     <div class="vb-rede-wege">
         <button type="button" class="wf-knopf wf-haupt" @click="redebeitragAlsDokument()" :disabled="redeDokumentSendet">
             <i data-lucide="file-pen-line" aria-hidden="true"></i><span x-text="redeDokumentSendet ? 'Wird angelegt …' : 'Redebeitrag schreiben'"></span>
@@ -26,17 +27,17 @@ Teilen mit der Organisation, Teleprompter, Löschen; darunter geteilte Redebeitr
         <i data-lucide="link" aria-hidden="true"></i>
         <span>Als Redebeitrag verknüpft:
             <template x-if="selectedItem.speechLinkedDocument.title">
-                <a class="wf-textlink" :href="dokumentUrl(selectedItem.speechLinkedDocument.id)" target="_blank" rel="noopener"
-                   x-text="selectedItem.speechLinkedDocument.title"></a>
+                <a class="wf-textlink" :href="dokumentUrl(selectedItem.speechLinkedDocument.id)"
+                   @click="dokumentLinkKlick($event)" x-text="selectedItem.speechLinkedDocument.title"></a>
             </template>
             <template x-if="!selectedItem.speechLinkedDocument.title"><em>Dokument ohne Zugriff</em></template>
             – hier schreibgeschützt, bearbeitet wird im Dokument.
         </span>
         <span class="vb-platz"></span>
         <template x-if="selectedItem.speechLinkedDocument.title">
-            <a class="wf-knopf wf-klein" :href="dokumentUrl(selectedItem.speechLinkedDocument.id)" target="_blank" rel="noopener">
-                <i data-lucide="file-pen-line" aria-hidden="true"></i>Im Editor öffnen
-            </a>
+            <button type="button" class="wf-knopf wf-klein" @click="redeDokumentBearbeiten()" aria-haspopup="dialog">
+                <i data-lucide="file-pen-line" aria-hidden="true"></i>Bearbeiten
+            </button>
         </template>
         <button type="button" class="wf-textlink" @click="unlinkDocument()">Verknüpfung lösen</button>
     </div>
@@ -59,8 +60,13 @@ Teilen mit der Organisation, Teleprompter, Löschen; darunter geteilte Redebeitr
                 @click="speechEditor && speechEditor.chain().focus().toggleOrderedList().run()"><i data-lucide="list-ordered" aria-hidden="true"></i></button>
     </div>
     <p class="vb-rede-hinweis" x-show="speechReadonly"><i data-lucide="lock" aria-hidden="true"></i> Schreibgeschützt – der Inhalt kommt aus dem verknüpften Dokument.</p>
-    <div class="vb-rede-text speech-editor" x-ref="speechEditorEl" @click="!speechReadonly && speechEditor && speechEditor.commands.focus()"></div>
+    {# Schreibgeschützt ist der Text kein Eingabefeld: das Feld selbst ist per Tastatur erreichbar und scrollt mit den Pfeiltasten #}
+    <div class="vb-rede-text speech-editor" x-ref="speechEditorEl" data-eigene-tasten
+         :tabindex="speechReadonly ? '0' : null" :role="speechReadonly ? 'region' : null"
+         :aria-label="speechReadonly ? 'Text des Redebeitrags (schreibgeschützt)' : null"
+         @click="!speechReadonly && speechEditor && speechEditor.commands.focus()"></div>
 </div>
+
 <div class="vb-rede-fuss">
     <label class="vb-klein-label">Dauer
         <input type="text" class="wf-eingabe vb-dauer" x-model="speechDurationText" @change="saveSpeechDuration()"

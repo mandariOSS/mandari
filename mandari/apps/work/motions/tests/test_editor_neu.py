@@ -337,6 +337,28 @@ class TestSchalter:
         response = client_for(autorin.user).get(url(org, motion, "?ansicht=bisher"))
         assert [t.name for t in response.templates][0] == "work/motions/editor.html"
 
+    def test_eingebettet_im_fenster_der_vorbereitung(
+        self, org: Any, motion: Motion, autorin: Any, client_for: Any, neues_design: None
+    ) -> None:
+        """
+        Editor im Fenster der Sitzungsvorbereitung (Redebeitrag als Dokument): Seiten derselben Herkunft dürfen ihn
+        rahmen, ohne Seitenleiste von Work und ohne Weg zur Dokumentliste. Ohne den Parameter bleibt es bei DENY.
+        """
+        client = client_for(autorin.user)
+        eingebettet = client.get(url(org, motion, "?eingebettet=1"))
+        html = eingebettet.content.decode()
+        assert eingebettet.status_code == 200
+        assert eingebettet.headers["X-Frame-Options"] == "SAMEORIGIN"
+        assert 'data-ansicht="neu"' in html
+        assert 'id="work-navigation"' not in html
+        assert "work-main min-h-screen" in html and " eingebettet " in html
+        assert f'href="/work/{org.slug}/documents/"' not in html
+
+        normal = client.get(url(org, motion))
+        assert normal.headers["X-Frame-Options"] == "DENY"
+        assert 'id="work-navigation"' in normal.content.decode()
+        assert f'href="/work/{org.slug}/documents/"' in normal.content.decode()
+
     def test_vorauswahl_stimmberechtigte_ohne_eigene_person(
         self, org: Any, motion: Motion, autorin: Any, make_member: Any, client_for: Any, neues_design: None
     ) -> None:
