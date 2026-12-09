@@ -287,6 +287,21 @@ post_save.connect(
 )
 
 
+def tenant_paper_kinds_post_save(sender, instance, created, **kwargs):
+    """Neuer Mandant bekommt sofort die Vorlagenarten der Grundarten (Issue #150) – wie die Datenmigration session/0087."""
+    if created and not kwargs.get("raw"):
+        from apps.session.services import vorlagenart_service
+
+        vorlagenart_service.ensure_defaults(instance)
+
+
+post_save.connect(
+    tenant_paper_kinds_post_save,
+    sender=SessionTenant,
+    dispatch_uid="session_tenant_paper_kinds_post_save",
+)
+
+
 # =============================================================================
 # Beratungsfolge (Issue #34): Beschlussergebnis an die Station zurückschreiben
 # =============================================================================

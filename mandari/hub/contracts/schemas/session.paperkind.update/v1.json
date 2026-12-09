@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.paperkind.update:v1",
+  "title": "Vorlagenart ändern",
+  "description": "Die Verwaltung ändert eine Vorlagenart; nur die genannten Felder ändern sich, die Grundart bleibt. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "paperkind"
+  ],
+  "properties": {
+    "paperkind": {
+      "title": "Vorlagenart",
+      "description": "Kennung der Vorlagenart.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "title": "Bezeichnung",
+      "description": "Bezeichnung der Art, z. B. Ergänzungsvorlage; leer: Bezeichnung der Grundart.",
+      "type": "string",
+      "maxLength": 100,
+      "x-content": true
+    },
+    "short_name": {
+      "title": "Kürzel",
+      "description": "Kürzel der Art, z. B. BV; leer: Kürzel der Grundart.",
+      "type": "string",
+      "maxLength": 20,
+      "x-content": true
+    },
+    "number_range": {
+      "title": "Nummernkreis",
+      "description": "Kennung eines Nummernkreises des Mandanten; leer: Nummernkreis nach Grundart und Körperschaft.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "house_template": {
+      "title": "Hausvorlage",
+      "description": "Kennung einer Hausvorlage des Mandanten; leer: Standard-Hausvorlage.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "sections": {
+      "title": "Abschnitte",
+      "description": "Kennungen der Abschnitte des Dokuments in ihrer Reihenfolge (aus der Gliederung der Hausvorlage); null: Vorgabe der Grundart.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 20,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z_]{0,39}$"
+      }
+    },
+    "required_sections": {
+      "title": "Pflichtabschnitte",
+      "description": "Abschnitte, die vor der Vorlage zur Freigabe ausgefüllt sein müssen (zusätzlich zu den Pflichtabschnitten der Hausvorlage); null: keine weiteren.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 20,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z_]{0,39}$"
+      }
+    },
+    "required_fields": {
+      "title": "Pflichtangaben",
+      "description": "Angaben, die vor der Vorlage zur Freigabe gesetzt sein müssen; null: keine.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 6,
+      "items": {
+        "type": "string",
+        "enum": [
+          "date",
+          "deadline",
+          "main_organization",
+          "lead_department",
+          "originator_organization",
+          "has_financial_impact"
+        ]
+      }
+    },
+    "consultations": {
+      "title": "Standard-Beratungsfolge",
+      "description": "Stationen, die eine neue Vorlage dieser Art bekommt: Gremium und Rolle; null: keine.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "organization"
+        ],
+        "properties": {
+          "organization": {
+            "title": "Gremium",
+            "description": "Kennung eines Gremiums des Mandanten.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "title": "Rolle",
+            "description": "Vorberatung, Anhörung, Entscheidung oder Kenntnisnahme; ohne Angabe Vorberatung.",
+            "type": "string",
+            "enum": [
+              "preliminary",
+              "hearing",
+              "decision",
+              "information"
+            ]
+          }
+        }
+      }
+    },
+    "order": {
+      "title": "Reihenfolge",
+      "description": "Position in der Auswahl, aufsteigend.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 999
+    },
+    "is_active": {
+      "title": "Aktiv",
+      "description": "Nur aktive Arten stehen beim Anlegen einer Vorlage zur Wahl.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "paperkind": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+      "short_name": "BV",
+      "required_sections": [
+        "begruendung"
+      ]
+    },
+    {
+      "paperkind": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+      "is_active": false
+    }
+  ]
+}

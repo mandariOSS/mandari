@@ -1,0 +1,66 @@
+{% extends "session/base_session.html" %}
+{% load befehle %}
+{% comment %}
+Einstellungen › Vorlagen › Hausvorlagen (Issue #1774): die Hausvorlagen des Mandanten als Liste. Ohne eigene
+Standard-Hausvorlage gilt die eingebaute (Logo und Name des Mandanten, Arimo 11 pt, übliche Abschnitte); sie steht
+mit ihrer Vorschau in der ersten Zeile. Vorschau öffnet die Druckansicht einer Beispielvorlage in einem neuen Tab.
+Kontext HouseTemplateListView (apps/session/views/vorlagen_einstellungen.py).
+{% endcomment %}
+
+{% block page_title %}Hausvorlagen{% endblock %}
+{% block gestaltung %}neu{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="Hausvorlagen" text="Die Hausvorlage legt fest, wie Vorlagen aussehen: Briefkopf, Ränder, Schrift, Infoblock und die Abschnitte mit Überschrift und Mustertext." dicht />
+{% include "session/neu/einstellungen/_reiter.html" %}
+{% endblock %}
+
+{% block page_content %}
+<div class="lg:flex lg:gap-10">
+    {% include "session/neu/einstellungen/_unterpunkte.html" %}
+    <div class="min-w-0 flex-1 max-w-4xl">
+        <c-rahmen.abschnitt titel="Hausvorlagen" titel_id="hausvorlagen-titel" zusatz="{{ hausvorlagen|length }}" data-testid="hausvorlagen">
+            <c-rahmen.liste class="mt-3">
+                {% if eingebaut %}
+                <li class="flex flex-wrap items-start justify-between gap-x-6 gap-y-1 py-2.5">
+                    <div class="min-w-0 flex-1 basis-64">
+                        <p class="text-sm font-medium text-gray-900 dark:text-white">Eingebaute Hausvorlage <span class="font-normal text-gray-600 dark:text-gray-400">(Standard)</span></p>
+                        <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">Gilt, solange keine eigene Hausvorlage Standard ist.</p>
+                    </div>
+                    <span class="text-gray-600 dark:text-gray-400"><c-ui.symbolknopf href="{% url 'session:settings_house_template_preview' tenant_slug=tenant_slug template_id='standard' %}" icon="eye" titel="Vorschau" label="Vorschau der eingebauten Hausvorlage" target="_blank" rel="noopener" /></span>
+                </li>
+                {% endif %}
+                {% for hv in hausvorlagen %}
+                <li class="flex flex-wrap items-start justify-between gap-x-6 gap-y-1 py-2.5">
+                    <div class="min-w-0 flex-1 basis-64">
+                        <p class="text-sm font-medium text-gray-900 dark:text-white wrap-break-word">{{ hv.name }}{% if hv.is_default %} <span class="font-normal text-gray-600 dark:text-gray-400">(Standard)</span>{% endif %}</p>
+                        <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">Geändert am <span class="tabular-nums">{{ hv.updated_at|date:"d.m.Y" }}</span></p>
+                    </div>
+                    <div class="flex shrink-0 items-center gap-1 text-gray-600 dark:text-gray-400">
+                        <c-ui.symbolknopf href="{% url 'session:settings_house_template_preview' tenant_slug=tenant_slug template_id=hv.id %}" icon="eye" titel="Vorschau" label="Vorschau von {{ hv.name }}" target="_blank" rel="noopener" />
+                        <c-ui.symbolknopf href="{% url 'session:settings_house_template' tenant_slug=tenant_slug template_id=hv.id %}" icon="pencil" titel="Bearbeiten" label="{{ hv.name }} bearbeiten" />
+                        <form method="post" action="{% url 'session:settings_house_template_delete' tenant_slug=tenant_slug template_id=hv.id %}" data-confirm="Hausvorlage „{{ hv.name }}“ löschen? Vorlagenarten mit dieser Hausvorlage nutzen danach den Standard.">
+                            {% csrf_token %}
+                            {% idempotenzschluessel %}
+                            <c-ui.symbolknopf type="submit" icon="trash-2" titel="Löschen" label="{{ hv.name }} löschen" ton="gefahr" />
+                        </form>
+                    </div>
+                </li>
+                {% endfor %}
+            </c-rahmen.liste>
+
+            <div x-data="{ offen: false }" class="mt-4">
+                <c-ui.text-button dicht icon="plus" @click="offen = !offen" ::aria-expanded="offen.toString()" aria-expanded="false" aria-controls="hausvorlage-neu">
+                    Hausvorlage anlegen
+                </c-ui.text-button>
+                <form id="hausvorlage-neu" method="post" action="{% url 'session:settings_house_template_create' tenant_slug=tenant_slug %}" x-show="offen" x-cloak class="mt-3 flex flex-wrap items-end gap-2 max-w-xl" data-testid="hausvorlage-anlegen">
+                    {% csrf_token %}
+                    {% idempotenzschluessel %}
+                    <c-form.field name="name" id="hausvorlage-name" label="Bezeichnung" maxlength="100" required dicht class="min-w-0 flex-1 basis-56" help="Sie beginnt mit den Angaben der eingebauten Hausvorlage." />
+                    <c-ui.button type="submit" variant="secondary" size="sm" icon="plus">Anlegen</c-ui.button>
+                </form>
+            </div>
+        </c-rahmen.abschnitt>
+    </div>
+</div>
+{% endblock %}

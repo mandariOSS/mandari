@@ -1,0 +1,35 @@
+{% extends "session/pdf/base_pdf.html" %}
+{% comment %}
+Vorlage als PDF ohne Satz-Kette (Issue #150): schlichte Fassung über xhtml2pdf, wenn Chromium nicht eingerichtet ist
+oder der Satz scheitert. Kontext aus apps/session/services/vorlage_ausgabe.einfacher_kontext.
+{% endcomment %}
+
+{% block extra_style %}
+    table.info td { font-size: 9.5pt; padding: 1pt 8pt 1pt 0; vertical-align: top; }
+    table.folge { width: 100%; margin-top: 6pt; }
+    table.folge th, table.folge td { font-size: 9.5pt; padding: 2pt 4pt; border-bottom: 0.5pt solid #cccccc; text-align: left; }
+    .dokument p { margin: 0 0 5pt 0; }
+    .dokument table td, .dokument table th { border: 0.5pt solid #999999; padding: 2pt 4pt; }
+{% endblock %}
+
+{% block content %}
+    {% if info %}
+    <table class="info">
+        {% for bezeichnung, wert in info %}<tr><td><strong>{{ bezeichnung }}:</strong></td><td>{{ wert }}</td></tr>{% endfor %}
+    </table>
+    {% endif %}
+    <h1>{{ paper.name }}</h1>
+    {% if stationen %}
+    <table class="folge">
+        <tr><th>Beratungsfolge</th><th>Termin</th><th>Zuständigkeit</th></tr>
+        {% for station in stationen %}<tr><td>{{ station.gremium }}</td><td>{{ station.termin }}</td><td>{{ station.rolle }}</td></tr>{% endfor %}
+    </table>
+    {% endif %}
+    {% for titel, inhalt in abschnitte %}
+    <h2>{{ titel }}</h2>
+    <div class="dokument">{{ inhalt }}</div>
+    {% empty %}
+    {% if paper.resolution_text %}<h2>Beschlussvorschlag</h2><p>{{ paper.resolution_text|linebreaksbr }}</p>{% endif %}
+    {% if paper.main_text %}<h2>Sachverhalt</h2><p>{{ paper.main_text|linebreaksbr }}</p>{% endif %}
+    {% endfor %}
+{% endblock %}

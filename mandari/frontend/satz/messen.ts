@@ -110,7 +110,8 @@ function artVon(node: PMNode): BlockArt | null {
   const name = node.type.name
   if (name === 'tableRow') return 'zeile'
   if (name === 'pageBreak') return 'umbruch'
-  if (name === 'heading') return 'kopf'
+  // Gesperrte Überschrift eines Vorlagenabschnitts (frontend/editor/vorlage.ts): bleibt beim folgenden Block
+  if (name === 'heading' || name === 'abschnittTitel') return 'kopf'
   if (node.isTextblock) return 'text'
   if (ATOME.has(name) || node.isAtom) return 'atom'
   return null

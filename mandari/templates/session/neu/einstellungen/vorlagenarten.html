@@ -1,0 +1,55 @@
+{% extends "session/base_session.html" %}
+{% load befehle %}
+{% comment %}
+Einstellungen › Vorlagen › Vorlagenarten (Issue #150): die Arten des Mandanten als Liste mit Kürzel, Grundart,
+Hausvorlage und Nummernkreis; der Stift öffnet das Formular der Art (vorlagenart.html). „Weitere Vorlagenart anlegen“
+klappt am Ende der Liste auf. Kontext PaperKindListView (apps/session/views/vorlagen_einstellungen.py).
+{% endcomment %}
+
+{% block page_title %}Vorlagenarten{% endblock %}
+{% block gestaltung %}neu{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="Vorlagenarten" text="Die Art einer Vorlage legt Kürzel, Nummernkreis, Hausvorlage, Abschnitte und die übliche Beratungsfolge fest." dicht />
+{% include "session/neu/einstellungen/_reiter.html" %}
+{% endblock %}
+
+{% block page_content %}
+<div class="lg:flex lg:gap-10">
+    {% include "session/neu/einstellungen/_unterpunkte.html" %}
+    <div class="min-w-0 flex-1 max-w-5xl">
+        <c-rahmen.abschnitt titel="Arten" titel_id="arten-titel" zusatz="{{ arten|length }}" data-testid="vorlagenarten">
+            <c-rahmen.liste class="mt-3">
+                {% for eintrag in arten %}{% with art=eintrag.art %}
+                <li class="flex flex-wrap items-start justify-between gap-x-6 gap-y-1 py-2.5">
+                    <div class="min-w-0 flex-1 basis-64 {% if not art.is_active %}text-gray-500 dark:text-gray-500{% endif %}">
+                        <p class="text-sm font-medium {% if art.is_active %}text-gray-900 dark:text-white{% endif %} wrap-break-word">
+                            <span class="font-mono tabular-nums">{{ eintrag.kuerzel }}</span> · {{ art.label }}{% if not art.is_active %} <span class="font-normal">(inaktiv)</span>{% endif %}
+                        </p>
+                        <p class="text-[0.8125rem] {% if art.is_active %}text-gray-600 dark:text-gray-400{% endif %} wrap-break-word">
+                            Grundart {{ art.get_paper_type_display }} · Hausvorlage {{ art.house_template.name|default:"Standard" }} · Nummernkreis {{ art.number_range.name|default:"nach Grundart" }}
+                        </p>
+                    </div>
+                    <span class="text-gray-600 dark:text-gray-400"><c-ui.symbolknopf href="{% url 'session:settings_paper_kind' tenant_slug=tenant_slug kind_id=art.id %}" icon="pencil" titel="Bearbeiten" label="Vorlagenart {{ art.label }} bearbeiten" /></span>
+                </li>
+                {% endwith %}{% endfor %}
+            </c-rahmen.liste>
+
+            <div x-data="{ offen: false }" class="mt-4">
+                <c-ui.text-button dicht icon="plus" @click="offen = !offen" ::aria-expanded="offen.toString()" aria-expanded="false" aria-controls="art-neu">
+                    Weitere Vorlagenart anlegen
+                </c-ui.text-button>
+                <form id="art-neu" method="post" action="{% url 'session:settings_paper_kind_create' tenant_slug=tenant_slug %}" x-show="offen" x-cloak class="mt-3 grid gap-3 sm:grid-cols-2 max-w-2xl" data-testid="vorlagenart-anlegen">
+                    {% csrf_token %}
+                    {% idempotenzschluessel %}
+                    <c-form.select name="paper_type" id="art-grundart" label="Grundart" required dicht>
+                        {% for wert, label in grundarten %}<option value="{{ wert }}">{{ label }}</option>{% endfor %}
+                    </c-form.select>
+                    <c-form.field name="name" id="art-name" label="Bezeichnung" maxlength="100" required dicht help="z. B. „Beschlussvorlage Jugendhilfe“" />
+                    <div class="sm:col-span-2"><c-ui.button type="submit" variant="secondary" size="sm" icon="plus">Anlegen</c-ui.button></div>
+                </form>
+            </div>
+        </c-rahmen.abschnitt>
+    </div>
+</div>
+{% endblock %}

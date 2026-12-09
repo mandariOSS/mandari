@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.paper.save_content:v1",
+  "title": "Dokument einer Vorlage speichern",
+  "description": "Die Verwaltung speichert das Dokument einer Vorlage aus dem Vorlageneditor: Abschnitte der Hausvorlage als HTML. Der Server bereinigt es über die Positivliste des Editors, setzt es in der Gliederung der Vorlagenart neu zusammen und leitet Sachverhalt, Beschlussvorschlag und Erläuterung der finanziellen Auswirkungen als Klartext daraus ab. Ab der Vorlage zur Freigabe ist der Inhalt festgeschrieben (409). Nennt der Editor den Stand, auf dem seine Änderung aufbaut, und hat inzwischen jemand anderes gespeichert, lehnt der Server ebenfalls ab (409), statt die fremde Änderung zu überschreiben. Recht im Mandanten: Vorlagen bearbeiten. Die Quittung nennt die Vorlage und leere Pflichtabschnitte. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "paper",
+    "content_html"
+  ],
+  "properties": {
+    "paper": {
+      "title": "Vorlage",
+      "description": "Kennung der Vorlage.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "content_html": {
+      "title": "Dokument",
+      "description": "Abschnitte als <section data-abschnitt=\"…\"> mit gesperrter Überschrift <h2 data-abschnitt-titel> und Inhalt aus dem Editor; Platzhalter als <span data-platzhalter=\"…\">.",
+      "type": "string",
+      "maxLength": 5000000,
+      "x-content": true
+    },
+    "stand": {
+      "title": "Stand",
+      "description": "Prüfwert des Dokuments, auf dem die Änderung aufbaut, wie ihn der Editor beim Öffnen und nach jedem Speichern erhält. Ohne Angabe speichert der Server ohne diese Prüfung.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$"
+    }
+  },
+  "examples": [
+    {
+      "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+      "content_html": "<section data-abschnitt=\"beschlussvorschlag\"><h2 data-abschnitt-titel=\"\">Beschlussvorschlag</h2><p>Der Rat beschließt die Sanierung.</p></section><section data-abschnitt=\"sachverhalt\"><h2 data-abschnitt-titel=\"\">Sachverhalt</h2><p>Die Vorlage <span data-platzhalter=\"vorlagennummer\">V/0001/2027</span> …</p></section>",
+      "stand": "3f9a0c1e7b2d4a68"
+    }
+  ]
+}

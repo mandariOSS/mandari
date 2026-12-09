@@ -518,7 +518,7 @@ class MotionExportView(WorkViewMixin, View):
             except ExportTooLargeError:
                 return JsonResponse({"error": PDF_TABLES_TOO_LARGE}, status=400)
             freigaben.log_guest_download(motion, self.membership, request, freigaben.DOWNLOAD_PDF)
-            return TemplateResponse(request, "work/motions/satz/druck.html", kontext)
+            return TemplateResponse(request, "satz/druck.html", kontext)
 
         if export_format == "pdf":
             try:

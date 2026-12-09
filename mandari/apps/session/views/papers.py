@@ -49,7 +49,17 @@ from ..models import (
 )
 from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
-from ..services import agenda_service, body_service, delegation_service, four_eyes_service, paper_version_service
+from ..services import (
+    agenda_service,
+    body_service,
+    delegation_service,
+    four_eyes_service,
+    hausvorlage_service,
+    paper_version_service,
+    vorlage_ausgabe,
+    vorlagen_inhalt,
+    vorlagenart_service,
+)
 from ..visibility import consultation_hidden, paper_visible
 from .bodies import BodyFilterMixin
 from .nexturl import safe_next_url
@@ -420,6 +430,10 @@ class PaperDetailView(SessionViewMixin, DetailView):
 
         # Fassungen (Issue #226): neueste und beschlossene Fassung für die Seitenleiste
         context.update(paper_version_service.detail_context(paper, permissions))
+        # Dokument im Hauslayout (Issue #150): Abschnitte statt Sachverhalt und Beschlussvorschlag, sobald es eines gibt
+        context["dokument_abschnitte"] = (
+            vorlage_ausgabe.mappe_abschnitte(vorlage_ausgabe.dokument(paper)) if paper.content_html else []
+        )
         return context
 
 
@@ -450,6 +464,48 @@ class PaperChildCreateView(SessionViewMixin, View):
             request, f"{label} angelegt – {self.session_tenant.reference_label} {child.display_reference}."
         )
         return redirect("session:paper_edit", tenant_slug=tenant_slug, paper_id=child.id)
+
+
+#: Text der Vorlage, solange sie kein Dokument im Hauslayout hat (danach leitet der Editor sie ab, Issue #150)
+TEXTFELDER_OHNE_DOKUMENT = ("main_text", "resolution_text")
+
+
+def _ohne_dokumentfelder(form: Any) -> Any:
+    """
+    Vorlage mit Dokument (Editor, Issue #150): Sachverhalt und Beschlussvorschlag nur noch im Editor, der Hinweis zu
+    den finanziellen Auswirkungen auch, wenn das Dokument einen Abschnitt dafür hat.
+    """
+    html = form.instance.content_html
+    if html:
+        for feld in TEXTFELDER_OHNE_DOKUMENT:
+            form.fields.pop(feld, None)
+        if vorlagen_inhalt.hat_abschnitt(html, hausvorlage_service.FINANZEN):
+            form.fields.pop("financial_impact_note", None)
+    return form
+
+
+def _vorlagenart_kontext(context: dict[str, Any], tenant: Any, paper: Any) -> dict[str, Any]:
+    """
+    Auswahl der Vorlagenart (Issue #150) nur, wenn es zu einer Grundart mehrere aktive Arten gibt; sonst folgt die Art
+    dem Typ.
+    """
+    arten = vorlagenart_service.arten(tenant)
+    mehrere = len(arten) > len({art.paper_type for art in arten})
+    aktuelle = paper.kind if paper is not None and paper.kind_id else None
+    context["vorlagenarten"] = vorlagenart_service.auswahl(tenant, aktuelle=aktuelle) if mehrere or aktuelle else []
+    context["vorlagenart_wert"] = str(aktuelle.pk) if aktuelle is not None else ""
+    return context
+
+
+def _vorlagenart_aus_formular(request: Any, paper: Any, inhalt: dict[str, Any]) -> dict[str, Any]:
+    """Gewählte Vorlagenart an den Befehl (nur, wenn das Formular die Auswahl zeigt und sie sich ändert)."""
+    if "kind" not in request.POST:
+        return inhalt
+    wert = request.POST.get("kind", "")
+    bisher = str(paper.kind_id) if paper is not None and paper.kind_id else ""
+    if wert != bisher:
+        inhalt["kind"] = wert or None
+    return inhalt
 
 
 def _auswahl_des_mandanten(form: Any, tenant: Any) -> None:
@@ -496,6 +552,7 @@ class PaperCreateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["text_blocks"] = _active_text_blocks(self.session_tenant)
+        _vorlagenart_kontext(context, self.session_tenant, None)
         return self._body_context(self._numbering_context(context))
 
     def get_form(self, form_class=None):
@@ -505,6 +562,7 @@ class PaperCreateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
 
     def form_valid(self, form):
         inhalt = vorlagen.inhalt_aus_formular(form, _gesendete_felder(form))
+        _vorlagenart_aus_formular(self.request, None, inhalt)
         return self._save_with_command(form, vorlagen.ANLEGEN, inhalt, "Vorlage wurde erstellt.")
 
     def get_success_url(self):
@@ -686,6 +744,7 @@ class PaperUpdateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
         context["text_blocks"] = _active_text_blocks(self.session_tenant)
         context["content_locked"] = self.content_locked
         context["content_locked_message"] = paper_version_service.CONTENT_LOCKED_MESSAGE
+        _vorlagenart_kontext(context, self.session_tenant, self.object)
         return self._body_context(self._numbering_context(context))
 
     def get_queryset(self):
@@ -698,12 +757,13 @@ class PaperUpdateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
         # Stand vor dem Binden: Das Formular schreibt beim Prüfen in form.instance
         self.content_locked = paper_version_service.content_locked(form.instance)
         _auswahl_des_mandanten(form, self.session_tenant)
-        return self._prepare_body(self._prepare_numbering(form))
+        return _ohne_dokumentfelder(self._prepare_body(self._prepare_numbering(form)))
 
     def form_valid(self, form):
         # Nur geänderte Felder: Festschreibung des Inhalts, Ö/NÖ und Status prüft der Befehl am gespeicherten Stand
         felder = [name for name in _gesendete_felder(form) if name in form.changed_data]
         inhalt = {"paper": str(self.object.pk), **vorlagen.inhalt_aus_formular(form, felder)}
+        _vorlagenart_aus_formular(self.request, self.object, inhalt)
         return self._save_with_command(form, vorlagen.AENDERN, inhalt, "Vorlage wurde aktualisiert.")
 
     def get_success_url(self):
