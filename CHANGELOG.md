@@ -6,6 +6,12 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+## [0.14.7] – 2026-12-09
+
+### Behoben
+- Sitzungsvorbereitung, Anlagen (#1875): Eine eigene Anlage an einem TOP mit Vorlage steht jetzt an jedem TOP der Fraktion, der dieselbe Vorlage berät, etwa ein Änderungsantrag aus TOP 7 im Finanzausschuss auch an TOP 25 im Rat. Bisher galt das nur mit dem Haken „An der Vorlage speichern“, der aus war; in Produktion standen so fast alle Anlagen nur an ihrem eigenen TOP. Der Haken entfällt, das Teilen ist immer an. Ältere Anlagen erscheinen ohne Nacharbeit in den anderen Gremien, auch bei mehreren Vorlagen je TOP. Andere Fraktionen derselben Kommune sehen weiterhin nichts. `share_across_committees` wird beim Anlegen weiter angenommen, wirkt aber nicht mehr.
+- Sitzungsvorbereitung, Auswahl „Andere …“ (Folge zu #1856): Die aufgeklappte Liste ist im dunklen Modus wieder lesbar. Chrome markierte den Eintrag unter der Maus hellblau mit heller Schrift. In Chromium-Browsern (Chrome, Edge) zeigt die Liste jetzt die Farben der Fläche und einen Haken am gewählten Eintrag, ein langer Eintrag endet im Feld mit „…“ vor dem Pfeil. Der Platzhalter „Andere …“ steht nicht mehr als wählbarer Eintrag in der Liste.
+
 ## [0.14.6] – 2026-12-09
 
 ### Hinzugefügt

@@ -584,7 +584,6 @@ export function vorbereitung() {
 
     nachHinzufuegen(): void {
       this.anlageOffen = false
-      this.attachToPaper = false
       this.waehleUnterlage(this.unterlagen.length - 1)
     },
 
@@ -892,7 +891,8 @@ export function vorbereitung() {
     // ---------- Position ----------
     /**
      * Auswahlfeld „Andere …“ geändert: feste Position übernehmen, bei „Eigener Text …“ das Textfeld daneben fokussieren,
-     * leer („Andere …“) zurück auf „Noch offen“. Den Text speichert das Textfeld selbst je TOP (`positionTextGeaendert`).
+     * leer zurück auf „Noch offen“ (der Platzhalter „Andere …“ ist nicht wählbar, nur zur Sicherheit). Den Text speichert
+     * das Textfeld selbst je TOP (`positionTextGeaendert`).
      */
     andereGewaehlt(event: Event): void {
       const auswahl = event.target as HTMLSelectElement

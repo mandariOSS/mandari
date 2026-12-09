@@ -66,7 +66,7 @@ Anmerkungen je Seite rechts neben dem Blatt (organisationsweit, wie bisher). Am 
             <p class="vb-unterlage-meta">
                 <span x-text="aktiveUnterlage.meta"></span>
                 <span x-show="aktiveUnterlage.eigene.is_from_other_item">· über die Vorlage aus einem anderen Gremium</span>
-                <span x-show="aktiveUnterlage.eigene.share_across_committees && !aktiveUnterlage.eigene.is_from_other_item">· an der Vorlage, in allen beratenden Gremien sichtbar</span>
+                <span x-show="selectedItem && selectedItem.paper && !aktiveUnterlage.eigene.is_from_other_item">· an der Vorlage, in allen beratenden Gremien sichtbar</span>
                 <button type="button" class="wf-textlink gefahr" @click="deleteDoc(aktiveUnterlage.eigene)"
                         x-show="aktiveUnterlage.eigene.added_by === currentUser && !aktiveUnterlage.eigene.is_from_other_item">Entfernen</button>
             </p>

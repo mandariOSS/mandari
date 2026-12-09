@@ -691,12 +691,18 @@ class PreparationData:
 def _documents_by_item(
     organization: Organization, agenda_items: list[OParlAgendaItem], papers_by_item: dict[Any, list[OParlPaper]]
 ) -> dict[Any, list[AgendaSupplementaryDocument]]:
-    """Direkte TOP-Anhänge plus über Gremien geteilte Vorlagen-Anhänge der eigenen Organisation."""
+    """
+    Direkte TOP-Anhänge plus alle Anlagen der eigenen Organisation zu den beratenen Vorlagen, auch aus dem TOP
+    eines anderen Gremiums (``AgendaSupplementaryDocument.geteilt_zu_vorlagen_q``, #1875).
+    """
     all_paper_ids = {p.id for papers in papers_by_item.values() for p in papers}
-    docs_qs = (
+    treffer = Q(agenda_item__in=agenda_items)
+    if all_paper_ids:
+        treffer |= AgendaSupplementaryDocument.geteilt_zu_vorlagen_q(all_paper_ids)
+    docs = list(
         AgendaSupplementaryDocument.objects.filter(organization=organization)
-        .filter(Q(agenda_item__in=agenda_items) | Q(paper_id__in=all_paper_ids, share_across_committees=True))
-        .select_related("organization", "added_by__user", "oparl_file")
+        .filter(treffer)
+        .select_related("organization", "added_by__user", "oparl_file", "agenda_item")
     )
     item_ids = {item.id for item in agenda_items}
     items_by_paper: dict[Any, list[Any]] = {}
@@ -704,14 +710,23 @@ def _documents_by_item(
         for p in papers_by_item.get(item.id, []):
             items_by_paper.setdefault(p.id, []).append(item.id)
 
+    # Vorlagen der Ursprungs-TOPs: Darüber gehören Anlagen zu den TOPs dieser Sitzung (auch SD.NET-Rückfall, #1523)
+    herkunft = {doc.agenda_item.id: doc.agenda_item for doc in docs if doc.agenda_item is not None}
+    vorlagen_der_herkunft = (
+        ris.papers_of_agenda_items_among(herkunft.values(), all_paper_ids) if herkunft and all_paper_ids else {}
+    )
+
     docs_by_item: dict[Any, list[AgendaSupplementaryDocument]] = {}
     seen_by_item: dict[Any, set[Any]] = {}
-    for doc in docs_qs:
+    for doc in docs:
         targets: set[Any] = set()
         if doc.agenda_item_id in item_ids:
             targets.add(doc.agenda_item_id)
-        if doc.paper_id and doc.share_across_committees:
-            targets.update(items_by_paper.get(doc.paper_id, []))
+        vorlagen = set(vorlagen_der_herkunft.get(doc.agenda_item_id, ())) if doc.agenda_item_id else set()
+        if doc.paper_id:
+            vorlagen.add(doc.paper_id)
+        for paper_id in vorlagen:
+            targets.update(items_by_paper.get(paper_id, []))
         for target_id in targets:
             seen = seen_by_item.setdefault(target_id, set())
             if doc.id not in seen:

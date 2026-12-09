@@ -10,7 +10,7 @@ Körperschaften, partielle Saves, abgeleiteter Vorbereitungsstatus, Thread-Routi
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from django.http import Http404
@@ -375,7 +375,8 @@ def test_add_document_link_validates_title_and_paper_anchor(
         {"title": "Fremde Vorlage", "url": "https://x.example", "paper_id": str(foreign_paper.id)},
     )
     assert doc.paper is None  # nicht von diesem TOP beraten -> kein Anker
-    assert doc.share_across_committees is False
+    # Geteilt trotzdem: Der TOP berät eine Vorlage, die Anlage gilt für sie (#1875)
+    assert doc.share_across_committees is True
 
     shared = services.add_document_link(
         org,
@@ -494,3 +495,154 @@ def test_group_positions_by_type_and_preparation_actions(
     assert decrypted(preparation, "notes") == "Notiz"
     assert preparation.is_prepared is True
     assert services.complete_preparation(org, meeting, member).prepared_by == member
+
+
+# ---------------------------------------------------------------------------
+# Anlagen gelten für die Vorlage, in allen beratenden Gremien (Issue #1875)
+# ---------------------------------------------------------------------------
+
+
+def _top_mit_vorlage(body: OParlBody, sitzung: OParlMeeting, nummer: str, paper: OParlPaper) -> OParlAgendaItem:
+    top = OParlAgendaItem.objects.create(
+        external_id=f"{sitzung.external_id}/top/{nummer}", meeting=sitzung, number=nummer, name="TOP", order=int(nummer)
+    )
+    OParlConsultation.objects.create(
+        external_id=f"{top.external_id}/beratung",
+        body=body,
+        paper=paper,
+        agenda_item_external_id=top.external_id,
+        meeting_external_id=sitzung.external_id,
+        role="Vorberatung",
+    )
+    return top
+
+
+@pytest.mark.django_db
+def test_anlage_aus_dem_ausschuss_steht_auch_am_top_des_rates(
+    org: Any, body: OParlBody, meeting: OParlMeeting, paper_item: tuple[OParlAgendaItem, OParlPaper], member: Any
+) -> None:
+    # TOP 7 im Finanzausschuss: Änderungsantrag der Koalition zu Vorlage XYZ; TOP 2 im Rat (paper_item) berät sie auch
+    rat_top, vorlage = paper_item
+    ausschuss = OParlMeeting.objects.create(
+        external_id="https://ris.example.org/meeting/fa", body=body, name="Finanzausschuss", start=timezone.now()
+    )
+    fa_top = _top_mit_vorlage(body, ausschuss, "7", vorlage)
+    andere = OParlPaper.objects.create(external_id="https://ris.example.org/paper/andere", body=body, name="Andere")
+    fremder_top = _top_mit_vorlage(body, ausschuss, "8", andere)
+
+    # Wie aus der Vorbereitung (ohne Haken, ohne Vorlagen-Anker) …
+    aenderungsantrag = services.add_document_link(
+        org, ausschuss, fa_top, member, {"title": "Änderungsantrag Koalition", "url": "https://x.example/aa"}
+    )
+    assert aenderungsantrag.share_across_committees is True
+    # … und wie eine ältere Anlage, die nie geteilt wurde (Haken war aus)
+    aelter = AgendaSupplementaryDocument.objects.create(
+        organization=org,
+        added_by=member,
+        agenda_item=fa_top,
+        document_type="link",
+        title="Stellungnahme",
+        url="https://x.example/st",
+    )
+
+    am_rat = {d.id for d, _count in selectors.documents_with_annotation_counts(org, rat_top)}
+    assert am_rat == {aenderungsantrag.id, aelter.id}
+    assert {d.id for d, _count in selectors.documents_with_annotation_counts(org, fa_top)} == am_rat
+    assert selectors.documents_with_annotation_counts(org, fremder_top) == []
+
+    # Ganze Sitzung (Seite der Vorbereitung): dieselben Anlagen am TOP des Rates, als aus einem anderen Gremium
+    data = selectors.load_preparation_data(org, member, meeting)
+    eintrag = next(e for e in data.prepared_items if e.item == rat_top)
+    assert {d.id for d in eintrag.documents} == am_rat
+    assert all(d.agenda_item_id != rat_top.id for d in eintrag.documents)
+
+    # Org-Grenze: Eine andere Fraktion derselben Kommune sieht nichts davon
+    from apps.common.tests.factories import OrganizationFactory
+    from apps.tenants.models import Organization
+
+    andere_fraktion = cast(Organization, OrganizationFactory(name="Andere Fraktion", slug="andere-fraktion"))  # type: ignore[no-untyped-call]
+    andere_fraktion.body = body
+    andere_fraktion.save(update_fields=["body"])
+    assert selectors.documents_with_annotation_counts(andere_fraktion, rat_top) == []
+
+
+@pytest.mark.django_db
+def test_anlage_am_top_mit_genannter_beratung_steht_auch_im_rat(
+    org: Any, body: OParlBody, paper_item: tuple[OParlAgendaItem, OParlPaper], member: Any
+) -> None:
+    """SD.NET-Rückfall (#1523): Der Ausschuss-TOP nennt seine Beratung, die Beratung trägt noch keinen TOP."""
+    rat_top, vorlage = paper_item
+    ausschuss = OParlMeeting.objects.create(
+        external_id="https://ris.example.org/meeting/fa", body=body, name="Finanzausschuss", start=timezone.now()
+    )
+    fa_top = OParlAgendaItem.objects.create(
+        external_id="https://ris.example.org/meeting/fa/top/7",
+        meeting=ausschuss,
+        number="7",
+        name="TOP",
+        order=7,
+        raw_json={"consultation": {"id": "https://ris.example.org/consultation/fa-7"}},
+    )
+    OParlConsultation.objects.create(
+        external_id="https://ris.example.org/consultation/fa-7",
+        body=body,
+        paper=vorlage,
+        agenda_item_external_id=None,
+        meeting_external_id=ausschuss.external_id,
+    )
+    anlage = AgendaSupplementaryDocument.objects.create(
+        organization=org,
+        added_by=member,
+        agenda_item=fa_top,
+        document_type="link",
+        title="Änderungsantrag",
+        url="https://x.example/aa",
+    )
+
+    assert {d.id for d, _count in selectors.documents_with_annotation_counts(org, rat_top)} == {anlage.id}
+    data = selectors.load_preparation_data(org, member, rat_top.meeting)
+    eintrag = next(e for e in data.prepared_items if e.item == rat_top)
+    assert [d.id for d in eintrag.documents] == [anlage.id]
+
+
+@pytest.mark.django_db
+def test_genannte_beratung_gilt_nur_in_ihrer_quelle(
+    org: Any, body: OParlBody, paper_item: tuple[OParlAgendaItem, OParlPaper], member: Any
+) -> None:
+    """Rückfall (#1523): Eine Beratung ohne Kommune hebt die Quellenbindung der anderen genannten Beratungen nicht auf."""
+    rat_top, vorlage = paper_item
+    ausschuss = OParlMeeting.objects.create(
+        external_id="https://ris.example.org/meeting/fa", body=body, name="Finanzausschuss", start=timezone.now()
+    )
+    andere_quelle = OParlSource.objects.create(name="Anderes RIS", url="https://ris.example.net/system")
+    anderer_body = OParlBody.objects.create(
+        external_id="https://ris.example.net/body/1", source=andere_quelle, name="Andere Stadt"
+    )
+
+    def top_nennt(nummer: str, beratung: str, beratung_body: OParlBody | None) -> AgendaSupplementaryDocument:
+        top = OParlAgendaItem.objects.create(
+            external_id=f"https://ris.example.org/meeting/fa/top/{nummer}",
+            meeting=ausschuss,
+            number=nummer,
+            name="TOP",
+            order=int(nummer),
+            raw_json={"consultation": beratung},
+        )
+        OParlConsultation.objects.create(
+            external_id=beratung, body=beratung_body, paper=vorlage, agenda_item_external_id=None
+        )
+        return AgendaSupplementaryDocument.objects.create(
+            organization=org,
+            added_by=member,
+            agenda_item=top,
+            document_type="link",
+            title=f"Anlage {nummer}",
+            url="https://x.example/a",
+        )
+
+    altbestand = top_nennt("7", "https://ris.example.org/consultation/ohne-kommune", None)
+    fremd = top_nennt("8", "https://ris.example.net/consultation/fremd", anderer_body)
+
+    am_rat = {d.id for d, _count in selectors.documents_with_annotation_counts(org, rat_top)}
+    assert am_rat == {altbestand.id}
+    assert fremd.id not in am_rat
