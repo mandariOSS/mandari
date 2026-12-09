@@ -17,79 +17,53 @@ ausdrücklichen Freigabe ``ADAPTER_HTTP_ERLAUBT``. Antworten werden höchstens `
 
 from __future__ import annotations
 
-import ipaddress
 from typing import Any, Final
 from urllib.parse import urlsplit
 
 import httpx
-from django.conf import settings
-from django.core.exceptions import ValidationError
+
+from apps.common.zieladresse import EIGENES_NETZ as EIGENES_NETZ
+from apps.common.zieladresse import Zielregeln
 
 from .ausgang import ZustellError
 
-#: Höchstlänge einer Adresse
-MAX_ADRESSE: Final = 300
 #: Größte Antwort, die gelesen wird
 MAX_ANTWORT: Final = 5 * 1024 * 1024
 TIMEOUT: Final = httpx.Timeout(30.0, connect=5.0)
 
 UNGUELTIG: Final = "Bitte eine vollständige Adresse angeben, z. B. https://sap.example.org."
 NUR_HTTPS: Final = "Das System muss über https erreichbar sein."
-EIGENES_NETZ: Final = "Die Adresse zeigt ins eigene Netz. Solche Hosts gibt nur der Betrieb frei."
 NICHT_FREIGEGEBEN: Final = "Diese Installation lässt nur freigegebene Systeme zu."
+
+
+#: Freigaben über ``ADAPTER_ERLAUBTE_HOSTS`` und ``ADAPTER_HTTP_ERLAUBT`` (``apps.common.zieladresse``)
+REGELN: Final = Zielregeln(
+    hosts_einstellung="ADAPTER_ERLAUBTE_HOSTS",
+    http_einstellung="ADAPTER_HTTP_ERLAUBT",
+    ungueltig=UNGUELTIG,
+    nur_https=NUR_HTTPS,
+    nicht_freigegeben=NICHT_FREIGEGEBEN,
+)
 
 
 def erlaubte_hosts() -> frozenset[str]:
     """Hosts aus ``ADAPTER_ERLAUBTE_HOSTS`` (klein geschrieben); leer heißt: jeder öffentliche Host."""
-    eintraege = getattr(settings, "ADAPTER_ERLAUBTE_HOSTS", ()) or ()
-    return frozenset(str(host).strip().lower().rstrip(".") for host in eintraege if str(host).strip())
-
-
-def host_von(adresse: str) -> str:
-    return (urlsplit(adresse).hostname or "").lower().rstrip(".")
+    return REGELN.erlaubte_hosts()
 
 
 def freigegebener_host(adresse: str) -> bool:
     """Steht der Host der Adresse in ``ADAPTER_ERLAUBTE_HOSTS``?"""
-    return host_von(adresse) in erlaubte_hosts()
+    return REGELN.freigegebener_host(adresse)
 
 
 def http_erlaubt(adresse: str) -> bool:
     """Darf der Client ohne TLS verbinden? Nur zu freigegebenen Hosts und nur mit ``ADAPTER_HTTP_ERLAUBT``."""
-    return bool(getattr(settings, "ADAPTER_HTTP_ERLAUBT", False)) and freigegebener_host(adresse)
+    return REGELN.http_erlaubt(adresse)
 
 
 def adresse_pruefen(roh: str) -> str:
     """Adresse ohne abschließenden Schrägstrich; wirft ``ValidationError`` mit fester Meldung (für Formulare)."""
-    adresse = (roh or "").strip().rstrip("/")
-    try:
-        teile = urlsplit(adresse)
-    except ValueError:
-        raise ValidationError(UNGUELTIG) from None
-    host = (teile.hostname or "").lower().rstrip(".")
-    if not host or teile.scheme not in ("http", "https") or len(adresse) > MAX_ADRESSE or teile.query or teile.fragment:
-        raise ValidationError(UNGUELTIG)
-    if teile.username or teile.password:
-        raise ValidationError(UNGUELTIG)
-    freigegeben = erlaubte_hosts()
-    if freigegeben and host not in freigegeben:
-        raise ValidationError(NICHT_FREIGEGEBEN)
-    if teile.scheme != "https" and not http_erlaubt(adresse):
-        raise ValidationError(NUR_HTTPS)
-    if freigegeben:
-        return adresse
-    try:
-        ip = ipaddress.ip_address(host.strip("[]"))
-    except ValueError:
-        ip = None
-    if ip is not None:
-        if not ip.is_global:
-            raise ValidationError(EIGENES_NETZ)
-        return adresse
-    endung = host.rsplit(".", 1)[-1]
-    if "." not in host or host.endswith(".localhost") or not (endung.isalpha() or endung.startswith("xn--")):
-        raise ValidationError(EIGENES_NETZ)
-    return adresse
+    return REGELN.adresse_pruefen(roh)
 
 
 def client(adresse: str, *, headers: dict[str, str] | None = None, **kwargs: Any) -> httpx.Client:

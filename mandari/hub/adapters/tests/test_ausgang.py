@@ -134,6 +134,24 @@ def test_dauerhafter_fehler_beendet_die_zustellung(adapter: Probeadapter) -> Non
     assert adapter.gesendet == []
 
 
+def test_rueckmelden_als_befehl_des_eigentuemers(adapter: Probeadapter, monkeypatch: pytest.MonkeyPatch) -> None:
+    from hub.commands import clients
+
+    gesendet: list[Any] = []
+    monkeypatch.setattr(clients.InProcessClient, "send", lambda self, befehl: gesendet.append(befehl) or "quittung")
+    mandant = "session:00000000-0000-0000-0000-000000000001"
+
+    assert adapter.rueckmelden("session.payment.transferred", mandant, {"beleg": "4711"}, "zahlung-1") == "quittung"
+    (befehl,) = gesendet
+    assert (befehl.name, befehl.body, befehl.idempotency_key, befehl.tenant_ref, befehl.actor_ref) == (
+        "session.payment.transferred",
+        {"beleg": "4711"},
+        "zahlung-1",
+        mandant,
+        "system:adapter.test.probe",
+    )
+
+
 @pytest.mark.django_db
 def test_ohne_nachricht_kein_protokoll(adapter: Probeadapter) -> None:
     adapter.ohne_nachricht = True
