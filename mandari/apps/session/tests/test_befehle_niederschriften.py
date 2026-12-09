@@ -499,3 +499,29 @@ def test_ablage_ergebnis_der_niederschrift_und_direkte_veroeffentlichung(monkeyp
         antwort = api(w.genehmiger, w.tenant, befehl, {"meeting": sitzung})
         assert antwort.status_code == 201, antwort.content
     assert genehmigt == ["published"]
+
+
+def test_ablage_ausgangsstand_unter_der_sperre_des_schritts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Gelesen „Entwurf“, gespeichert inzwischen „in Prüfung“: Die erste Veröffentlichung gibt trotzdem frei."""
+    from apps.session.ablage import uebergabe
+
+    genehmigt: list[str] = []
+
+    def bei_genehmigung(protocol: Any, **_: Any) -> list[Any]:
+        genehmigt.append(protocol.status)
+        return []
+
+    monkeypatch.setattr(uebergabe, "niederschrift_genehmigt", bei_genehmigung)
+    monkeypatch.setattr(protocol_publication, "publish", lambda protocol, **_: None)
+    w = welt(status="review", protocol_approval_mode="direct")
+    original = n._niederschrift
+
+    def vorher_gelesen(sitzung: Any) -> Any:
+        protokoll = original(sitzung)
+        protokoll.status = "draft"  # Stand vor einem gleichzeitigen „Zur Prüfung“
+        return protokoll
+
+    monkeypatch.setattr(n, "_niederschrift", vorher_gelesen)
+    antwort = api(w.genehmiger, w.tenant, n.VEROEFFENTLICHEN, {"meeting": str(w.sitzung.pk)})
+    assert antwort.status_code == 201, antwort.content
+    assert genehmigt == ["published"]

@@ -590,13 +590,15 @@ ist.
   `dms.cmis`, `dms.xdomea` oder `dms.datei` mit Wiederholung bei vorübergehenden Fehlern. Er liest Angaben und Inhalte
   über die Abfragen `session.record_transfer.export|file` (nur für die Adapter) und meldet mit
   `session.record.confirm_transfer` oder `session.record.reject` zurück. Die Rückmeldung gehört zur Zustellung:
-  Scheitert sie vorübergehend, wird die Zustellung wiederholt, ohne doppelt abzulegen.
+  Scheitert sie vorübergehend, wird die Zustellung wiederholt, ohne doppelt abzulegen; nimmt Session sie nicht an
+  (etwa eine zu lange Kennung), gilt die Übergabe als abgelehnt. Solange eine Übergabe wiederholt wird, lassen sich
+  Repository und Zielordner der Anbindung nicht ändern, Adresse und Zugangsdaten schon.
   - **CMIS 1.1 Browser Binding:** je Akte ein Ordner im Zielordner (Aktenzeichen, Titel, Kurzkennung), je Fassung ein
     Dokument mit der Marke `mandari:<Kennung>:<Fassung>`; eine erneute Zustellung legt nichts doppelt an.
   - **xdomea 4.0.0:** je Übergabe eine Abgabe `Abgabe.Abgabe.0401` als ZIP im Austauschordner
     (`<Übergabe>_Abgabe.Abgabe.0401.zip`); übernommen, sobald das Paket dort liegt. Kennung im DMS ist die
-    `xdomeaUUID`. Eine Wiederholung legt dasselbe Paket (gleiche Prozess-ID und `xdomeaUUID`) erneut ab; bei der
-    Einrichtung prüfen, dass das DMS eine schon eingelesene Prozess-ID nicht ein zweites Mal importiert.
+    `xdomeaUUID`. Eine Wiederholung legt ein Paket mit derselben Prozess-ID und denselben `xdomeaUUID` erneut ab;
+    bei der Einrichtung prüfen, dass das DMS eine schon eingelesene Prozess-ID nicht ein zweites Mal importiert.
   - **Datei:** je Akte ein Ordner mit `akte.xml`, je Dokument die Datei der Fassung und eine XML mit den Metadaten
     (`urn:mandari:ablage:1`).
 - **Abholen:** kein Ereignis. Die Schnittstelle nennt je Akte die laufende Übergabe (`uebergabe`); das DMS meldet

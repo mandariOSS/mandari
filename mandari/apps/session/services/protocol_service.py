@@ -14,6 +14,7 @@ Zentrale Logik für:
   PDF-Bausteine aus apps/common, amtlicher Briefkopf), mit Berichtigungen
 """
 
+import dataclasses
 import logging
 from collections.abc import Collection
 from dataclasses import dataclass
@@ -91,6 +92,8 @@ class Schritt:
     status: str
     vertreten: Any = None
     oeffentliche_fassung: bool = False
+    #: Status vor dem Schritt, gelesen unter derselben Sperre wie der Übergang
+    vorher: str = ""
 
     @property
     def meldung(self) -> str:
@@ -255,7 +258,9 @@ def perform_step(
     with transaction.atomic(), hub_events.track(meeting.tenant) as tracked:
         lock_protocol(protocol)
         tracked.protocol(meeting)
-        return _perform_action(protocol, action, user=user, data=data, request=request, permissions=permissions)
+        vorher = protocol.status
+        schritt = _perform_action(protocol, action, user=user, data=data, request=request, permissions=permissions)
+        return dataclasses.replace(schritt, vorher=vorher)
 
 
 def _perform_action(

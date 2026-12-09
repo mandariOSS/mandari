@@ -274,7 +274,6 @@ def _schritt(kontext: Kontext, action: str, daten: Mapping[str, Any]) -> Handler
     """Arbeitsschritt über ``protocol_service.perform_step``: Status, Vier-Augen-Prinzip und Vertretung."""
     sitzung = _sitzung(kontext)
     protokoll = _niederschrift(sitzung)
-    vorher = protokoll.status
     try:
         schritt = protocol_service.perform_step(
             protokoll, action, user=kontext.session_user, data=daten, permissions=kontext.rechte
@@ -284,7 +283,8 @@ def _schritt(kontext: Kontext, action: str, daten: Mapping[str, Any]) -> Handler
     genehmigt = (action == "approve" and schritt.status == "approved") or (
         # Ohne Genehmigungsschritt (Issue #318) gibt die erste Veröffentlichung aus der Prüfung frei; eine spätere
         # Veröffentlichung (nach dem Zurücknehmen) beginnt bei „genehmigt“ und schließt nichts neu ab
-        action == "publish" and vorher == "review" and schritt.status == "published"
+        # (Ausgangsstand unter der Sperre des Schritts gelesen, auch bei gleichzeitigen Befehlen)
+        action == "publish" and schritt.vorher == "review" and schritt.status == "published"
     )
     if genehmigt:
         # Ablage (Issue #154): Niederschrift, Beschlussauszüge und Sitzungsunterlagen an das DMS, wenn so eingestellt

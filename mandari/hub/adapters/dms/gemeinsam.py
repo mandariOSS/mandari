@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import logging
 from abc import abstractmethod
+from collections.abc import Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar, Final
@@ -37,6 +38,7 @@ from hub.commands import CommandError
 
 from .. import anbindungen, verbindung
 from ..ausgang import Nachricht, OutboundAdapter, Quittung, ZustellError
+from ..models import Zustellstatus, Zustellung
 
 if TYPE_CHECKING:
     from apps.events.models import Event
@@ -49,6 +51,8 @@ DATEI: Final = "session.record_transfer.file"
 BESTAETIGT: Final = "session.record.confirm_transfer"
 ABGELEHNT: Final = "session.record.reject"
 LAEUFT: Final = "laeuft"
+#: Session hat die Rückmeldung schon (Stand passt nicht mehr) oder kennt die Übergabe nicht mehr: erledigt
+ERLEDIGT: Final = (404, 409)
 
 #: Zustellung des laufenden Batches: Eine lange Übergabe (bis 1.000 Dokumente) gibt je Dokument ein Lebenszeichen,
 #: damit die Lease des Abonnements nicht abläuft und kein zweiter Worker dieselbe Übergabe gleichzeitig zustellt
@@ -79,6 +83,41 @@ class DmsAdapter(OutboundAdapter):
     zielsystem: ClassVar[str]
     types = (EREIGNIS,)
     batch = 10
+    ungeklaert_meldung = (
+        "Eine Übergabe an das DMS ist noch offen und wird wiederholt. Bis dahin lassen sich Repository und Zielordner "
+        "nicht ändern, sonst lägen Dokumente doppelt im DMS. Adresse und Zugangsdaten lassen sich ändern; ausschalten "
+        "geht, wenn die übrigen Angaben stehen bleiben."
+    )
+
+    def ablageort(self, adresse: str, einstellungen: Mapping[str, str]) -> str:
+        """
+        Repository und Zielordner: Dort sucht der Adapter, was schon abgelegt ist. Die Adresse zählt nicht: Sie zu
+        korrigieren ist der übliche Ausweg, wenn Zustellungen scheitern (dann ist nichts abgelegt), und sie führt zum
+        selben Repository.
+        """
+        if not adresse:
+            return ""
+        ordner = "/".join(teil for teil in str(einstellungen.get("ordner") or "").split("/") if teil.strip())
+        return f"{einstellungen.get('repository') or ''}|{ordner}"
+
+    def ungeklaert(self, mandant: str) -> bool:
+        """
+        Offen ist eine Zustellung, die läuft oder wiederholt wird, solange ihre Übergabe in Session noch läuft (eine
+        über die Schnittstelle oder von Hand zurückgemeldete zählt nicht mehr).
+        """
+        offen = Zustellung.objects.filter(
+            adapter=self.name, tenant_ref=mandant, status__in=(Zustellstatus.LAEUFT, Zustellstatus.WIEDERHOLEN)
+        ).values_list("schluessel", flat=True)
+        for schluessel in offen:
+            try:
+                angaben = abfragen(
+                    EXPORT, {"transfer": schluessel.removeprefix("uebergabe:")}, mandant=mandant, akteur=self.akteur
+                )
+            except CommandError:
+                continue
+            if angaben.get("status") == LAEUFT:
+                return True
+        return False
 
     @property
     def akteur(self) -> str:
@@ -125,7 +164,15 @@ class DmsAdapter(OutboundAdapter):
                 inhalt = {"transfer": kennung, "code": fehler.code}
                 self._melden(ABGELEHNT, nachricht.mandant, inhalt, f"{kennung}:abgelehnt")
             raise
-        self._melden(BESTAETIGT, nachricht.mandant, bestaetigung(kennung, quittung), f"{kennung}:bestaetigt")
+        try:
+            self._melden(BESTAETIGT, nachricht.mandant, bestaetigung(kennung, quittung), f"{kennung}:bestaetigt")
+        except ZustellError as fehler:
+            if fehler.dauerhaft:
+                # Session nimmt die Bestätigung nicht an (etwa eine zu lange Kennung): nicht als zugestellt abschließen,
+                # sondern ablehnen, damit die Dokumente wieder mandari führt
+                inhalt = {"transfer": kennung, "code": fehler.code}
+                self._melden(ABGELEHNT, nachricht.mandant, inhalt, f"{kennung}:abgelehnt")
+            raise
         return quittung
 
     @abstractmethod
@@ -155,14 +202,18 @@ class DmsAdapter(OutboundAdapter):
     def _melden(self, befehl: str, mandant: str, inhalt: dict[str, Any], schluessel: str) -> None:
         """
         Rückmeldung an Session (derselbe Schlüssel ergibt bei Wiederholung dieselbe Quittung). Vorübergehend
-        gescheitert: ``ZustellError("rueckmeldung")``, die Zustellung wird wiederholt; fachlich abgelehnt: nur Log.
+        gescheitert: ``ZustellError("rueckmeldung")``, die Zustellung wird wiederholt. Schon erledigt (404, 409): nur
+        Log. Sonst abgelehnt (etwa 422): dauerhaft ``rueckmeldung_ungueltig``.
         """
         try:
             self.rueckmelden(befehl, mandant, inhalt, schluessel)
         except CommandError as fehler:
-            if fehler.problem.status >= 500:
-                raise ZustellError("rueckmeldung", antwortcode=fehler.problem.status) from None
+            status = fehler.problem.status
+            if status >= 500:
+                raise ZustellError("rueckmeldung", antwortcode=status) from None
             logger.warning("Rückmeldung %s an %s abgelehnt: %s", befehl, mandant, fehler.problem.kind)
+            if status not in ERLEDIGT:
+                raise ZustellError("rueckmeldung_ungueltig", dauerhaft=True, antwortcode=status) from None
         except Exception as exc:  # noqa: BLE001 (Session nicht erreichbar, Datenbank weg: wiederholen)
             logger.warning("Rückmeldung %s an %s gescheitert: %s", befehl, mandant, type(exc).__name__)
             raise ZustellError("rueckmeldung") from None

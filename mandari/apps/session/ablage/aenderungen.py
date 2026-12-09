@@ -150,7 +150,26 @@ def _zeilen(tenant: SessionTenant, ab: int, limit: int) -> list[SessionAblageAen
 
 
 def aufraeumen() -> int:
-    """Einträge löschen, die älter als die Aufbewahrung (und einen Tag) sind; liefert ihre Zahl."""
+    """
+    Einträge löschen, die älter als die Aufbewahrung (und einen Tag) sind; liefert ihre Zahl.
+
+    Je Mandant nur ein lückenloser Anfang nach Folgenummer: Zeitpunkt und Folgenummer können sich bei gleichzeitigem
+    Schreiben überholen. Ein alter Eintrag hinter einem jüngeren bleibt, bis auch der alt ist. So nimmt jeder
+    gelöschte ungelesene Eintrag den zuletzt gelesenen mit, und ``lesen`` erkennt die Lücke (410).
+    """
     grenze = timezone.now() - timedelta(days=AUFBEWAHRUNG_TAGE + 1)
-    geloescht, _ = SessionAblageAenderung.objects.filter(zeitpunkt__lt=grenze).delete()
-    return int(geloescht)
+    alt = SessionAblageAenderung.objects.filter(zeitpunkt__lt=grenze)
+    geloescht = 0
+    for tenant_id in alt.values_list("tenant_id", flat=True).distinct():
+        auswahl = alt.filter(tenant_id=tenant_id)
+        erster_bleibender = (
+            SessionAblageAenderung.objects.filter(tenant_id=tenant_id, zeitpunkt__gte=grenze)
+            .order_by("id")
+            .values_list("id", flat=True)
+            .first()
+        )
+        if erster_bleibender is not None:
+            auswahl = auswahl.filter(id__lt=erster_bleibender)
+        anzahl, _ = auswahl.delete()
+        geloescht += anzahl
+    return geloescht
