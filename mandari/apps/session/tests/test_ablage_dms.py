@@ -1126,6 +1126,31 @@ def test_feed_cursor_nach_zwoelf_monaten_abgelaufen(welt: Welt) -> None:
     assert [e.objekt for e in aenderungen.lesen(welt.tenant, after=cursor_neu(welt)).eintraege] == [juenger.objekt]
 
 
+def test_feed_aufraeumen_nur_als_lueckenloser_anfang(welt: Welt) -> None:
+    """Zeitpunkt und Folgenummer überholt (gleichzeitiges Schreiben): kein alter Eintrag hinter einem jüngeren fällt weg."""
+    SessionAblageAenderung.objects.filter(tenant=welt.tenant).delete()
+    erster, zweiter, dritter = (
+        SessionAblageAenderung.objects.create(
+            tenant=welt.tenant, art=aenderungen.AKTE, objekt=uuid.uuid4(), aktion=aenderungen.GEAENDERT
+        )
+        for _ in range(3)
+    )
+    alt = timezone.now() - timedelta(days=400)
+    SessionAblageAenderung.objects.filter(pk__in=[erster.pk, dritter.pk]).update(zeitpunkt=alt)
+    cursor = aenderungen.cursor_fuer(welt.tenant, erster.id)  # gelesen bis zum ersten
+
+    call_command("ablage_feed_aufraeumen")
+    assert list(SessionAblageAenderung.objects.order_by("id").values_list("pk", flat=True)) == [
+        zweiter.pk,
+        dritter.pk,
+    ]
+    # Der erste ist weg, der zweite und dritte noch da: Neuabgleich, keine Lücke
+    with pytest.raises(changes.CursorExpiredError):
+        aenderungen.lesen(welt.tenant, after=cursor)
+    gelesen = aenderungen.lesen(welt.tenant, after=cursor_neu(welt))
+    assert [e.objekt for e in gelesen.eintraege] == [zweiter.objekt, dritter.objekt]
+
+
 def test_feed_aufraeumen_waehrend_des_lesens_ergibt_410(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
     """Das Aufräumen läuft zwischen Cursorprüfung und Seitenabruf: trotzdem Neuabgleich statt stiller Lücke."""
     for _ in range(2):
