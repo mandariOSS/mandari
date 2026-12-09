@@ -583,20 +583,17 @@ def delete_paper_comment(membership: Membership, comment_id: Any) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def resolve_paper_anchor(
-    agenda_item: OParlAgendaItem, paper_id: object, share_flag: object
-) -> tuple[OParlPaper | None, bool]:
+def resolve_paper_anchor(agenda_item: OParlAgendaItem, paper_id: object) -> tuple[OParlPaper | None, bool]:
     """
     Vorlagen-Anker validieren: Die Vorlage muss tatsächlich von diesem TOP beraten werden
     (sonst könnte man beliebige Papers verknüpfen). Liefert (paper, share_across_committees).
+
+    Geteilt ist jede Anlage an einem TOP, der eine Vorlage berät: Sie gilt für die Vorlage und steht in jedem Gremium
+    der Organisation, das sie berät (#1875). Eine Wahl gibt es nicht mehr; ``share_across_committees`` aus älteren
+    Aufrufen bleibt ohne Wirkung.
     """
-    if not paper_id:
-        return None, False
     papers = {str(p.id): p for p in selectors.papers_of_item(agenda_item)}
-    paper = papers.get(str(paper_id))
-    if paper is None:
-        return None, False
-    return paper, _truthy(share_flag)
+    return (papers.get(str(paper_id)) if paper_id else None), bool(papers)
 
 
 def _safe_link_url(url: str) -> bool:
@@ -631,9 +628,7 @@ def add_document_link(
         raise PreparationError("Der Titel ist zu lang.")
     if len(url) > (AgendaSupplementaryDocument._meta.get_field("url").max_length or 200):
         raise PreparationError("Die Adresse ist zu lang.")
-    paper, share_across = resolve_paper_anchor(
-        agenda_item, payload.get("paper_id"), payload.get("share_across_committees", False)
-    )
+    paper, share_across = resolve_paper_anchor(agenda_item, payload.get("paper_id"))
     doc = AgendaSupplementaryDocument.objects.create(
         organization=organization,
         added_by=membership,
@@ -658,7 +653,6 @@ def add_document_upload(
     *,
     title: str,
     paper_id: object,
-    share_flag: object,
     description: str,
 ) -> AgendaSupplementaryDocument:
     """Datei-Upload (max. 50 MB) als ergänzendes Dokument anlegen."""
@@ -670,7 +664,7 @@ def add_document_upload(
         validate_upload(uploaded_file, allowed=DOCUMENTS, max_bytes=MAX_UPLOAD_BYTES, bezeichnung="Datei")
     except ValidationError as exc:
         raise PreparationError(exc.messages[0]) from exc
-    paper, share_across = resolve_paper_anchor(agenda_item, paper_id, share_flag)
+    paper, share_across = resolve_paper_anchor(agenda_item, paper_id)
     doc = AgendaSupplementaryDocument.objects.create(
         organization=organization,
         added_by=membership,
