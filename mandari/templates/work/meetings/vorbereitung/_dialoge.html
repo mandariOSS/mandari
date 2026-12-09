@@ -105,9 +105,10 @@ als Redebeitrag verknüpfen; dazu das Blatt „Position“ am Handy. Fokusfalle 
                     <span class="wf-punkt {{ klasse }}" aria-hidden="true"></span>{{ label }}
                 </label>
                 {% endfor %}
-                <select class="wf-eingabe wf-auswahl" :class="istAndere && 'gewaehlt'" aria-label="Andere Position"
+                <select class="wf-eingabe wf-auswahl vb-andere" :class="istAndere && 'gewaehlt'" aria-label="Andere Position"
                         :value="andereWahl" @change="andereGewaehlt">
-                    <option value="">Andere …</option>
+                    {# djlint:off H020 #}<button type="button"><selectedcontent></selectedcontent></button>{# djlint:on H020 #}
+                    <option value="" disabled hidden>Andere …</option>
                     {% for code, label in positionen_andere %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
                     <option value="{{ eigene_position }}">Eigener Text …</option>
                 </select>

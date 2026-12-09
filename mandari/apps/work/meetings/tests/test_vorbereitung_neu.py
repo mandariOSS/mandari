@@ -149,8 +149,9 @@ def test_schalter_an_zeigt_die_neue_vorbereitung(
     # fest am gewählten TOP (#1856)
     andere = re.search(r'<select class="wf-eingabe wf-auswahl vb-andere"[^>]*>(.*?)</select>', html, re.S)
     assert andere
-    assert re.findall(r'<option value="(\w*)">([^<]+)</option>', andere.group(1)) == [
-        ("", "Andere …"),
+    # Der Platzhalter „Andere …“ steht nicht in der aufgeklappten Liste und ist nicht wählbar
+    assert '<option value="" disabled hidden>Andere …</option>' in andere.group(1)
+    assert re.findall(r'<option value="(\w+)">([^<]+)</option>', andere.group(1)) == [
         ("defer", "Vertagung"),
         ("refer", "Verweisung"),
         ("amended", "Mit Änderungsantrag"),
