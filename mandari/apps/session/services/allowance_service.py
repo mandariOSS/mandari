@@ -772,6 +772,12 @@ def reset_approvals_after_account_change(
     Positionen bleiben unverändert. Rückläufer aus dem Finanzverfahren (Issue #593) gehen ebenfalls zurück in die
     Genehmigung, ohne ihre bisherige Referenz: Erst mit dem neuen Konto lassen sie sich wieder auszahlen.
 
+    Gleichzeitige Genehmigung: Zuerst werden die ausstehenden Positionen gesperrt (nicht geändert), danach die
+    genehmigten zurückgesetzt. Eine Genehmigung, die schon läuft, ist dann festgeschrieben und wird zurückgesetzt;
+    eine, die später kommt, wartet, bis die Kontoänderung festgeschrieben ist (``_approve`` prüft den gespeicherten
+    Stand unter Zeilensperre). Keine Genehmigung beruht so auf einem Konto, das bei ihrem Festschreiben schon
+    überholt war.
+
     ``payee="arbeitgeber"``: Das Konto des Arbeitgebers im Entschädigungsprofil hat sich geändert; dann gilt das nur
     für Posten, die an den Arbeitgeber gehen (Issue #152).
 
@@ -791,16 +797,22 @@ def reset_approvals_after_account_change(
         Q(status="approved", export_reference="") | Q(status="returned"), person=person, zahlungsempfaenger=payee
     )
     querysets: tuple[QuerySet[Any], ...] = (positions,)
+    ausstehend: tuple[QuerySet[Any], ...] = (
+        SessionAllowance.objects.filter(person=person, zahlungsempfaenger=payee, status="pending", export_reference=""),
+    )
     if payee == "person" and not nur_posten:
         querysets += (
             SessionMonthlyAllowance.objects.filter(person=person, status="approved", export_reference=""),
             SessionDeviceGrant.objects.filter(person=person, status="approved"),
         )
+        ausstehend += (SessionMonthlyAllowance.objects.filter(person=person, status="pending", export_reference=""),)
     update_fields = ["status", "approved_by", "approved_at", "updated_at"]
     if changed_by is not None:
         update_fields.append("created_by")
     count = 0
     with transaction.atomic():
+        for queryset in ausstehend:
+            list(queryset.select_for_update(of=("self",)).values_list("pk", flat=True))
         for queryset in querysets:
             for position in queryset.select_for_update(of=("self",)):
                 is_grant = isinstance(position, SessionDeviceGrant)

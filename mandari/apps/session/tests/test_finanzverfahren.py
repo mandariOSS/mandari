@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import re
+import threading
+import time as uhr
 import uuid
 from datetime import date, time
 from decimal import Decimal
@@ -21,6 +23,7 @@ import httpx
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError as BefehlFehler
+from django.db import connection, transaction
 from django.urls import reverse
 
 from apps.events.models import Event, IdempotencyKey
@@ -33,6 +36,7 @@ from apps.session.models import (
     SessionAllowance,
     SessionAttendance,
     SessionEntschaedigungsprofil,
+    SessionOrganization,
     SessionPerson,
     SessionRole,
     SessionTenant,
@@ -89,8 +93,8 @@ class Sap:
         self.belege: list[dict[str, Any]] = []
         self.buchungen: list[str] = []
         self.ablehnen = False
-        #: Beleg entsteht, die Antwort darauf ist aber nicht lesbar (unklarer Ausgang)
-        self.unlesbar = False
+        #: Beleg entsteht, die Antwort darauf ist aber unklar (unklarer Ausgang): Inhalt der Antwort
+        self.unklar: bytes | None = None
         #: fester HTTP-Status für jede Anfrage (Ausfall, Anmeldung abgelehnt)
         self.status: int | None = None
         self.anmeldungen: list[str] = []
@@ -116,21 +120,34 @@ class Sap:
             if self.ablehnen:
                 return httpx.Response(200, content=BESTAETIGUNG.format(nummer="0000000000", schwere=3).encode())
             referenz = re.search(r"<DocumentReferenceID>([^<]*)<", inhalt)
+            kreditor = re.search(r"<Creditor>([^<]*)</Creditor>", inhalt)
+            betrag = re.search(r"<CreditorItem>.*<AmountInTransactionCurrency[^>]*>([^<]*)<", inhalt, re.S)
             nummer = f"51{len(self.buchungen):08d}"
-            self.belege.append(
-                {
-                    "CompanyCode": "1010",
-                    "FiscalYear": "2026",
-                    "AccountingDocument": nummer,
-                    "DocumentReferenceID": referenz.group(1) if referenz else "",
-                    "ClearingAccountingDocument": "",
-                    "ClearingDate": None,
-                }
+            self.beleg(
+                referenz.group(1) if referenz else "",
+                kreditor.group(1) if kreditor else "",
+                betrag.group(1) if betrag else "",
+                nummer,
             )
-            if self.unlesbar:
-                return httpx.Response(200, content=b"<soap-env:Envelope")
+            if self.unklar is not None:
+                return httpx.Response(200, content=self.unklar)
             return httpx.Response(200, content=BESTAETIGUNG.format(nummer=nummer, schwere=1).encode())
         return httpx.Response(404)
+
+    def beleg(self, referenz: str, kreditor: str, betrag: str, nummer: str) -> None:
+        """Kreditorposten wie in SAP (Kreditor mit führenden Nullen, Betrag im Haben negativ)."""
+        self.belege.append(
+            {
+                "CompanyCode": "1010",
+                "FiscalYear": "2026",
+                "AccountingDocument": nummer,
+                "DocumentReferenceID": referenz,
+                "Supplier": kreditor.zfill(10),
+                "AmountInTransactionCurrency": betrag,
+                "ClearingAccountingDocument": "",
+                "ClearingDate": None,
+            }
+        )
 
     def ausgleichen(self, referenz: str) -> None:
         for beleg in self.belege:
@@ -611,19 +628,27 @@ def test_seiten_nur_mit_recht_und_nur_im_eigenen_mandanten(stadt: Stadt, setting
     assert client.post(_adresse(stadt, "allowance_transfer"), ZEITRAUM).status_code in (302, 403)
     assert not SessionZahlungsauftrag.objects.exists()
 
-    # Mit allen Rechten in der Musterstadt, aber nicht Mitglied der Nachbarstadt
+    # Mit allen Rechten in der Musterstadt, aber nicht Mitglied der Nachbarstadt; dort sind Anbindung und ein
+    # übergabefähiger Posten vorhanden
     einstellungsrecht(stadt)
-    nachbar = SessionTenant.objects.create(name="Nachbarstadt", slug="nachbarstadt", session_new_design=True)
+    nachbar = _nachbarstadt()
+    SessionTenant.objects.filter(pk=nachbar.tenant.pk).update(session_new_design=True)
+    anbinden(nachbar.tenant, buchungskreis="2020")
+    genehmigt(nachbar, "Elster", kreditor="4712")
+    vorher = Anbindung.objects.get(tenant_ref=zahlungsauftrag_service.mandant_ref(nachbar.tenant))
     client = _seite(stadt)
-    seite = reverse("session:settings_finanzverfahren", kwargs={"tenant_slug": nachbar.slug})
-    uebergabe = reverse("session:allowance_transfer", kwargs={"tenant_slug": nachbar.slug})
+    seite = reverse("session:settings_finanzverfahren", kwargs={"tenant_slug": nachbar.tenant.slug})
+    uebergabe = reverse("session:allowance_transfer", kwargs={"tenant_slug": nachbar.tenant.slug})
     assert client.get(seite).status_code in (302, 403, 404)
-    assert client.post(seite, formular).status_code in (302, 403, 404)
-    assert client.post(uebergabe, ZEITRAUM).status_code in (302, 403, 404)
-    assert not Anbindung.objects.filter(tenant_ref=zahlungsauftrag_service.mandant_ref(nachbar)).exists()
+    client.post(seite, formular | {"company_code": "3030", "enabled": ""})
+    client.post(uebergabe, ZEITRAUM)
+    nachher = Anbindung.objects.get(pk=vorher.pk)
+    assert (nachher.aktiv, nachher.daten(), nachher.geaendert_am) == (True, vorher.daten(), vorher.geaendert_am)
     assert not SessionZahlungsauftrag.objects.exists()
-    eigene = Anbindung.objects.get()
-    assert eigene.tenant_ref == zahlungsauftrag_service.mandant_ref(stadt.tenant)
+    assert SessionAllowance.objects.get(tenant=nachbar.tenant).export_reference == ""
+    # Gegenprobe: in der eigenen Stadt wirkt derselbe Weg
+    client.post(_adresse(stadt, "allowance_transfer"), ZEITRAUM)
+    assert SessionZahlungsauftrag.objects.filter(tenant=stadt.tenant).count() == 1
 
 
 def test_ein_buchungskreis_gehoert_einem_mandanten(stadt: Stadt, settings: Any) -> None:
@@ -646,9 +671,17 @@ def test_ein_buchungskreis_gehoert_einem_mandanten(stadt: Stadt, settings: Any) 
         with pytest.raises(anbindungen.AnbindungError) as belegt:
             speichern(adresse, " 1010")
         assert belegt.value.meldung == anbindungen.ZIEL_BELEGT
+    with pytest.raises(anbindungen.AnbindungError):
+        speichern(ADRESSE, "1010", aktiv=False)  # auch ausgeschaltet nicht
     assert not Anbindung.objects.filter(tenant_ref=mandant).exists()
-    speichern(ADRESSE, "1010", aktiv=False)  # ausgeschaltet vorbereiten geht
+    assert not speichern(ADRESSE, "", aktiv=False).aktiv  # Entwurf ohne Buchungskreis geht
     assert speichern(ADRESSE, "2020").aktiv  # anderer Buchungskreis
+
+    # Schaltet die Musterstadt aus, bleibt ihr Buchungskreis ihr zugeordnet (ihre Belege tragen ihre Referenzen)
+    eigene = Anbindung.objects.get(tenant_ref=zahlungsauftrag_service.mandant_ref(stadt.tenant))
+    Anbindung.objects.filter(pk=eigene.pk).update(aktiv=False)
+    with pytest.raises(anbindungen.AnbindungError):
+        speichern(ADRESSE, "1010")
 
     # Über den Befehl: Meldung am Feld der Adresse
     nutzer = konto(nachbar)
@@ -660,11 +693,20 @@ def test_ein_buchungskreis_gehoert_einem_mandanten(stadt: Stadt, settings: Any) 
     assert Anbindung.objects.get(tenant_ref=mandant).daten()["einstellungen"]["buchungskreis"] == "2020"
 
 
-def test_unlesbare_antwort_gibt_die_posten_nicht_frei(stadt: Stadt, sap: Sap) -> None:
+@pytest.mark.parametrize(
+    "antwort",
+    [
+        b"<soap-env:Envelope",
+        b'<soap-env:Envelope xmlns:soap-env="http://schemas.xmlsoap.org/soap/envelope/"><soap-env:Body/></soap-env:Envelope>',
+        BESTAETIGUNG.format(nummer="0000000000", schwere=2).encode(),
+    ],
+    ids=["unlesbar", "ohne-beleg", "nur-warnung"],
+)
+def test_unklare_antwort_gibt_die_posten_nicht_frei(stadt: Stadt, sap: Sap, antwort: bytes) -> None:
     anbinden(stadt.tenant)
     person = genehmigt(stadt, "Rabe", kreditor="4711")
     uebergeben(stadt)
-    sap.unlesbar = True
+    sap.unklar = antwort
 
     with pytest.raises(ZustellError):
         zustellen(*auftraege())
@@ -677,7 +719,7 @@ def test_unlesbare_antwort_gibt_die_posten_nicht_frei(stadt: Stadt, sap: Sap) ->
     assert (zeile.status, zeile.code) == (Zustellstatus.WIEDERHOLEN, "antwort_unlesbar")
 
     # Der nächste Versuch findet den entstandenen Beleg und bucht nicht noch einmal
-    sap.unlesbar = False
+    sap.unklar = None
     zustellen(*auftraege())
     assert len(sap.buchungen) == 1
     auftrag.refresh_from_db()
@@ -781,3 +823,169 @@ def test_rueckmeldecodes_sind_feste_auswahlwerte(stadt: Stadt) -> None:
             system(befehl, stadt.tenant, {"payment_order": kennung, "code": "max_mustermann"})
         assert unbekannt.value.problem.status == 422
     assert SessionZahlungsauftrag.objects.get().fehlercode == ""
+
+
+def _nachbarstadt() -> Stadt:
+    """Zweiter Mandant mit eigenen Gremien und Konten (wie die Musterstadt)."""
+    tenant = SessionTenant.objects.create(name="Nachbarstadt", slug="nachbarstadt")
+    return Stadt(
+        tenant=tenant,
+        rat=SessionOrganization.objects.create(tenant=tenant, name="Rat", organization_type="council"),
+        bauausschuss=SessionOrganization.objects.create(
+            tenant=tenant, name="Bauausschuss", organization_type="committee", allowance_amount=Decimal("30.00")
+        ),
+        fraktion=SessionOrganization.objects.create(tenant=tenant, name="Fraktion A", organization_type="faction"),
+        sachbearbeitung=konto(tenant),
+        pruefung=konto(tenant),
+    )
+
+
+def test_fremder_beleg_mit_gleicher_referenz_zaehlt_nicht(stadt: Stadt, sap: Sap) -> None:
+    """Gleiche Referenz, anderer Kreditor oder Betrag: kein eigener Beleg, weder beim Buchen noch beim Abgleich."""
+    anbinden(stadt.tenant)
+    genehmigt(stadt, "Rabe", kreditor="4711")
+    uebergeben(stadt)
+    auftrag = SessionZahlungsauftrag.objects.get()
+    sap.beleg(auftrag.referenz, "9999", "-30.00", "5199999998")
+    sap.beleg(auftrag.referenz, "4711", "-99.00", "5199999999")
+    sap.ausgleichen(auftrag.referenz)  # beide fremden Belege sind ausgeglichen
+
+    zustellen(*auftraege())
+
+    assert len(sap.buchungen) == 1
+    auftrag.refresh_from_db()
+    assert (auftrag.status, auftrag.belegnummer) == (SessionZahlungsauftrag.UEBERGEBEN, "1010/2026/5100000001")
+    call_command("finanzverfahren_abgleich")
+    auftrag.refresh_from_db()
+    assert auftrag.status == SessionZahlungsauftrag.UEBERGEBEN  # der eigene Beleg ist noch offen
+
+
+# =============================================================================
+# Gleichzeitige Genehmigung und Kreditoränderung (nur PostgreSQL)
+# =============================================================================
+
+FRIST = 60.0
+
+
+def _wartet_jemand_auf_eine_sperre() -> bool:
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
+        )
+        zeile = cursor.fetchone()
+    return bool(zeile and zeile[0])
+
+
+def _nebenlaeufig(erster: Any, zweiter: Any) -> list[BaseException]:
+    """``erster`` läuft in einer Transaktion und hält seine Sperren, bis ``zweiter`` nachweislich darauf wartet."""
+    erster_fertig = threading.Event()
+    freigeben = threading.Event()
+    fehler: list[BaseException] = []
+
+    def lauf_erster() -> None:
+        try:
+            with transaction.atomic():
+                erster()
+                erster_fertig.set()
+                freigeben.wait(FRIST)
+        except BaseException as exc:  # noqa: BLE001 – im Hauptthread geprüft
+            fehler.append(exc)
+        finally:
+            connection.close()
+
+    def lauf_zweiter() -> None:
+        try:
+            with transaction.atomic():
+                zweiter()
+        except BaseException as exc:  # noqa: BLE001 – im Hauptthread geprüft
+            fehler.append(exc)
+        finally:
+            connection.close()
+
+    t1 = threading.Thread(target=lauf_erster, name="erster")
+    t2 = threading.Thread(target=lauf_zweiter, name="zweiter")
+    t1.start()
+    try:
+        assert erster_fertig.wait(FRIST)
+        t2.start()
+        ende = uhr.monotonic() + FRIST
+        while not _wartet_jemand_auf_eine_sperre() and uhr.monotonic() < ende:
+            uhr.sleep(0.01)
+        assert _wartet_jemand_auf_eine_sperre(), "Der zweite Vorgang wartet nicht auf den ersten."
+    finally:
+        freigeben.set()
+        t1.join(FRIST)
+        if t2.ident is not None:
+            t2.join(FRIST)
+    return fehler
+
+
+def _kreditor_setzen(person: SessionPerson, kreditor: str) -> None:
+    profil = SessionEntschaedigungsprofil.objects.get(person=person)
+    profil.kreditornummer = kreditor
+    profil.save()
+
+
+def _ausstehend(stadt: Stadt, kreditor: str) -> tuple[SessionPerson, SessionAllowance]:
+    person = genehmigt(stadt, "Rabe", kreditor=kreditor)
+    posten = SessionAllowance.objects.get(person=person)
+    SessionAllowance.objects.filter(pk=posten.pk).update(status="pending", approved_by=None, approved_at=None)
+    posten.refresh_from_db()
+    return person, posten
+
+
+@pytest.mark.django_db(transaction=True)
+def test_genehmigung_waehrend_kreditoraenderung_wartet(stadt: Stadt) -> None:
+    """
+    Die Kreditoränderung sperrt zuerst die ausstehenden Posten: Eine gleichzeitige Genehmigung wartet, bis die neue
+    Kreditornummer festgeschrieben ist, und beruht damit auf ihr (nicht auf der überholten).
+    """
+    if connection.vendor != "postgresql":
+        pytest.skip("Zeilensperren prüft nur PostgreSQL (CI)")
+    person, posten = _ausstehend(stadt, "4711")
+    ergebnis: dict[str, Any] = {}
+    gesehen: list[str] = []
+
+    def aendern() -> None:
+        _kreditor_setzen(person, "4712")
+        allowance_service.reset_approvals_after_account_change(
+            person, stadt.sachbearbeitung[1], payee="person", nur_posten=True
+        )
+
+    def genehmigen() -> None:
+        ergebnis.update(
+            allowance_service.approve_allowances([SessionAllowance.objects.get(pk=posten.pk)], stadt.pruefung[1])
+        )
+        gesehen.append(SessionEntschaedigungsprofil.objects.get(person=person).kreditornummer)
+
+    assert _nebenlaeufig(aendern, genehmigen) == []
+    assert (ergebnis["approved"], gesehen) == (1, ["4712"])
+    posten.refresh_from_db()
+    assert (posten.status, posten.approved_by_id) == ("approved", stadt.pruefung[1].pk)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_kreditoraenderung_waehrend_genehmigung_setzt_sie_zurueck(stadt: Stadt) -> None:
+    """Läuft die Genehmigung schon, wartet die Kreditoränderung und setzt sie danach zurück."""
+    if connection.vendor != "postgresql":
+        pytest.skip("Zeilensperren prüft nur PostgreSQL (CI)")
+    person, posten = _ausstehend(stadt, "4711")
+    zurueckgesetzt: list[int] = []
+
+    def genehmigen() -> None:
+        allowance_service.approve_allowances([SessionAllowance.objects.get(pk=posten.pk)], stadt.sachbearbeitung[1])
+
+    def aendern() -> None:
+        _kreditor_setzen(person, "4712")
+        zurueckgesetzt.append(
+            allowance_service.reset_approvals_after_account_change(
+                person, stadt.pruefung[1], payee="person", nur_posten=True
+            )
+        )
+
+    posten.created_by = stadt.pruefung[1]
+    posten.save(update_fields=["created_by"])
+    assert _nebenlaeufig(genehmigen, aendern) == []
+    assert zurueckgesetzt == [1]
+    posten.refresh_from_db()
+    assert (posten.status, posten.approved_by_id, posten.created_by_id) == ("pending", None, stadt.pruefung[1].pk)

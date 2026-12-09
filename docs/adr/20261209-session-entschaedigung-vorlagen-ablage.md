@@ -272,11 +272,15 @@ Abweichungen und Grenzen:
   in den neuen Ständen oder Aufträge, die gerade übergeben werden, sperrt `rueckfall_pruefen` den Rückfall auf ein
   älteres Image. Die Codes der Ablehnung und des Rückläufers sind feste Listen (Enum in den Verträgen).
 - **Kreditornummer:** Eine neue Kreditornummer setzt die Genehmigung offener Posten an die Person zurück (wie eine
-  Kontoänderung); während ein Auftrag der Person übergeben wird, ist sie gesperrt.
+  Kontoänderung); während ein Auftrag der Person übergeben wird, ist sie gesperrt. Ausstehende Posten sperrt die
+  Änderung vorher, damit eine gleichzeitige Genehmigung entweder zurückgesetzt wird oder erst nach der Änderung
+  festgeschrieben wird.
 - **Keine Doppelbuchung:** Der Adapter sucht vor jeder Buchung einen Kreditorposten mit der Referenz; das
-  Zustellprotokoll verhindert eine zweite Zustellung desselben Auftrags. Eine unlesbare Antwort auf eine Buchung gilt
-  als unklarer Ausgang und wird wiederholt; die Posten bleiben gebunden. Ein Buchungskreis eines Systems gehört genau
-  einer eingeschalteten Anbindung (`OutboundAdapter.ziel`), weil jeder Mandant seine Referenzen selbst zählt.
+  Zustellprotokoll verhindert eine zweite Zustellung desselben Auftrags. Als eigener Beleg zählt nur ein Kreditorposten
+  mit Referenz, Kreditor und Betrag des Auftrags. Eine Antwort ohne Beleg gilt nur mit Fehler im Protokoll von SAP als
+  Ablehnung; unlesbare oder unvollständige Antworten sind ein unklarer Ausgang und werden wiederholt, die Posten bleiben
+  gebunden. Ein Buchungskreis eines Systems gehört genau einem Mandanten, auch wenn dessen Anbindung ausgeschaltet ist
+  (`OutboundAdapter.ziel`), weil jeder Mandant seine Referenzen selbst zählt.
 - **Abgleich:** Der tägliche Abgleich (`manage.py finanzverfahren_abgleich`, 06:20 Uhr) geht seitenweise durch alle
   offenen Aufträge (`session.payment_order.open` mit `after`), meldet ausgeglichene Kreditorposten als ausgezahlt und
   holt Rückmeldungen nach, die nach der Zustellung nicht ankamen (aus dem Zustellprotokoll oder über den Beleg in

@@ -10,7 +10,8 @@ Referenzfeld des Belegs.
 
 **Keine Doppelbuchung:** Vor jeder Buchung sucht der Adapter einen Kreditorposten mit dieser Referenz im Buchungskreis
 (OData ``API_OPLACCTGDOCITEMCUBE_SRV``). Gibt es ihn schon (etwa nach einem Ausfall zwischen Buchung und Protokoll),
-meldet er dessen Belegnummer, statt erneut zu buchen.
+meldet er dessen Belegnummer, statt erneut zu buchen. Als eigener Beleg zählt nur ein Kreditorposten mit derselben
+Referenz, demselben Kreditor und demselben Betrag; beim Abgleich übergebener Aufträge zählt die gemeldete Belegnummer.
 
 **Kreditor:** Vor der Buchung prüft er die Kreditornummer im Buchungskreis (OData ``API_BUSINESS_PARTNER``,
 ``A_SupplierCompany``). Unbekannt oder für Buchungen gesperrt: abgelehnt mit festem Code, die Posten sind in Session
@@ -21,13 +22,15 @@ ausgeglichene Kreditorposten als ausgezahlt (Ausgleichsdatum). Er holt auch Rüc
 nicht ankamen (Auftrag noch „angeordnet“): aus dem Zustellprotokoll (gebucht mit Belegnummer oder abgelehnt mit Code)
 oder, wenn SAP einen Beleg mit der Referenz kennt, als gebucht. Gebucht wird dabei nie.
 
-**Unklarer Ausgang:** Ist die Antwort auf eine Buchung nicht lesbar, kann der Beleg trotzdem entstanden sein. Dann
-wiederholt der Rahmen die Zustellung (``antwort_unlesbar`` ist nie dauerhaft); der nächste Versuch findet einen
-entstandenen Beleg über die Referenz. Die Posten bleiben so lange gebunden; nur eine eindeutige Ablehnung gibt sie frei.
+**Unklarer Ausgang:** Ist die Antwort auf eine Buchung nicht lesbar oder fehlen darin Beleg und Fehlermeldung, kann
+der Beleg trotzdem entstanden sein. Dann wiederholt der Rahmen die Zustellung (``antwort_unlesbar`` ist nie
+dauerhaft); der nächste Versuch findet einen entstandenen Beleg über die Referenz. Die Posten bleiben so lange
+gebunden; nur eine eindeutige Ablehnung (Protokoll von SAP mit Schweregrad Fehler, kein Beleg) gibt sie frei.
 
-**Ein Ziel je Mandant:** Die Referenzen zählt jeder Mandant für sich. Deshalb darf ein Buchungskreis eines Systems nur
-einer eingeschalteten Anbindung gehören (``ziel``, geprüft in ``hub.adapters.anbindungen.speichern``); sonst hielte
-der Adapter einen fremden Beleg mit gleicher Referenz für den eigenen.
+**Ein Ziel je Mandant:** Die Referenzen zählt jeder Mandant für sich. Deshalb gehört ein Buchungskreis eines Systems
+nur einem Mandanten, auch wenn dessen Anbindung ausgeschaltet ist (``ziel``, geprüft in
+``hub.adapters.anbindungen.speichern``); sonst hielte der Adapter einen fremden Beleg mit gleicher Referenz für den
+eigenen. Die Prüfung von Kreditor und Betrag beim Wiederfinden sichert zusätzlich ab.
 
 **Einstellungen der Anbindung** (``hub.adapters.anbindungen``): ``buchungskreis``, ``belegart`` (Vorgabe ``KR``),
 ``sachkonto`` und ``kostenstelle`` (allgemein) sowie ``sachkonto.<postenart>`` und ``kostenstelle.<postenart>``,
@@ -47,7 +50,7 @@ import re
 import uuid
 from collections.abc import Iterable, Iterator, Mapping
 from datetime import UTC, date, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import quote, urlsplit
 from xml.etree.ElementTree import Element, SubElement, tostring
@@ -86,6 +89,8 @@ JE_ABFRAGE: Final = 20
 SEITE: Final = 500
 #: Leere Belegnummer in der Antwort von SAP: nicht gebucht
 KEIN_BELEG: Final = re.compile(r"^0*$")
+#: Schweregrad im Protokoll der Antwort ab dem SAP die Buchung abgelehnt hat (3 Fehler, 4 Abbruch)
+FEHLER_SCHWERE: Final = 3
 ODATA_DATUM: Final = re.compile(r"^/Date\((-?\d+)(?:[+-]\d+)?\)/$")
 #: Bezeichnung je Postenart im Belegtext (Session kennt die Arten; der Adapter nur ihre Codes)
 ARTEN: Final = {
@@ -119,11 +124,14 @@ class SapS4Adapter(OutboundAdapter):
         return _schluessel(str(event.payload.get("payment_order") or event.aggregate_id))
 
     def ziel(self, adresse: str, einstellungen: Mapping[str, str]) -> str:
-        """System (Rechner, Anschluss, Pfad) und Buchungskreis: nur eine eingeschaltete Anbindung je Ziel."""
+        """System (Rechner, Anschluss, Pfad) und Buchungskreis; leer, solange eins davon fehlt."""
         teile = urlsplit(adresse)
-        anschluss = teile.port or (443 if teile.scheme == "https" else 80)
+        rechner = (teile.hostname or "").lower()
         buchungskreis = str(einstellungen.get("buchungskreis") or "").strip().upper()
-        return f"{(teile.hostname or '').lower()}:{anschluss}{teile.path.rstrip('/')}|{buchungskreis}"
+        if not rechner or not buchungskreis:
+            return ""
+        anschluss = teile.port or (443 if teile.scheme == "https" else 80)
+        return f"{rechner}:{anschluss}{teile.path.rstrip('/')}|{buchungskreis}"
 
     def transform(self, event: Event) -> Nachricht | None:
         kennung = str(event.payload.get("payment_order") or event.aggregate_id)
@@ -146,7 +154,7 @@ class SapS4Adapter(OutboundAdapter):
         einstellungen = daten["einstellungen"]
         buchungskreis = einstellungen.get("buchungskreis", "")
         with _client(daten) as http:
-            vorhanden = _beleg_mit_referenz(http, daten, buchungskreis, auftrag["reference"])
+            vorhanden = _beleg_zum_auftrag(http, daten, buchungskreis, auftrag)
             if vorhanden:
                 return Quittung(referenz=vorhanden)
             _kreditor_pruefen(http, daten, buchungskreis, auftrag["creditor"])
@@ -177,7 +185,7 @@ class SapS4Adapter(OutboundAdapter):
         daten = anbindung.daten()
         buchungskreis = daten["einstellungen"].get("buchungskreis", "")
         with _client(daten) as http:
-            _beleg_mit_referenz(http, daten, buchungskreis, "")
+            _kreditorposten(http, daten, buchungskreis, [])
 
     def abgleichen(self, anbindung: Anbindung) -> int:
         """
@@ -227,7 +235,7 @@ class SapS4Adapter(OutboundAdapter):
             elif protokoll.referenz:
                 inhalt = {"payment_order": kennung, "document": protokoll.referenz}
                 if self._melden(GEBUCHT, mandant, inhalt, f"{kennung}:gebucht"):
-                    auftrag["status"] = "uebergeben"
+                    auftrag |= {"status": "uebergeben", "document": protokoll.referenz}
                     gemeldet += 1
         # Belege in SAP: gebucht (falls noch angeordnet) und ausgeglichen (ausgezahlt)
         for teil in _teile(sorted(offen), JE_ABFRAGE):
@@ -237,12 +245,19 @@ class SapS4Adapter(OutboundAdapter):
                     continue
                 auftrag = offen[referenz]
                 kennung = auftrag["payment_order"]
+                beleg = _beleg(zeile)
                 if auftrag.get("status") == "angeordnet":
-                    inhalt = {"payment_order": kennung, "document": _beleg(zeile)}
+                    # Ohne Protokoll: nur ein Beleg mit Kreditor und Betrag dieses Auftrags gilt als seine Buchung
+                    inhalt_auftrag = self._inhalt(mandant, kennung)
+                    if inhalt_auftrag is None or not _gehoert_zu(zeile, inhalt_auftrag):
+                        continue
+                    inhalt = {"payment_order": kennung, "document": beleg}
                     if not self._melden(GEBUCHT, mandant, inhalt, f"{kennung}:gebucht"):
                         continue
-                    auftrag["status"] = "uebergeben"
+                    auftrag |= {"status": "uebergeben", "document": beleg}
                     gemeldet += 1
+                elif beleg != auftrag.get("document"):
+                    continue  # anderer Beleg mit derselben Referenz
                 tag = _datum(zeile.get("ClearingDate"))
                 if not zeile.get("ClearingAccountingDocument") or tag is None:
                     continue
@@ -250,6 +265,15 @@ class SapS4Adapter(OutboundAdapter):
                 inhalt = {"payment_order": kennung, "paid_on": tag.isoformat()}
                 gemeldet += self._melden(AUSGEZAHLT, mandant, inhalt, f"{kennung}:ausgezahlt")
         return gemeldet
+
+    def _inhalt(self, mandant: str, kennung: str) -> dict[str, Any] | None:
+        """Inhalt eines noch angeordneten Auftrags (Kreditor, Betrag); ``None``, wenn Session ihn nicht liefert."""
+        try:
+            inhalt = abfragen(EXPORT, {"payment_order": kennung}, mandant=mandant, akteur=self.akteur)
+        except CommandError as fehler:
+            logger.warning("Auftrag für den Abgleich nicht lesbar: %s", fehler.problem.kind)
+            return None
+        return inhalt if inhalt.get("status") == "angeordnet" else None
 
     def _melden(self, befehl: str, mandant: str, inhalt: dict[str, Any], schluessel: str) -> bool:
         """
@@ -329,9 +353,10 @@ def _kopf(eltern: Element, jetzt: str) -> None:
 
 def belegnummer(antwort: bytes) -> str:
     """
-    Belegnummer (``Buchungskreis/Jahr/Beleg``) aus der Bestätigung von SAP. Ohne Beleg (Fehler im Protokoll der
-    Antwort) ``ZustellError("sap_abgelehnt", dauerhaft=True)``; die Meldungen von SAP bleiben draußen. Eine unlesbare
-    Antwort ist ein unklarer Ausgang (der Beleg kann entstanden sein): ``antwort_unlesbar`` zum Wiederholen.
+    Belegnummer (``Buchungskreis/Jahr/Beleg``) aus der Bestätigung von SAP. Ohne Beleg und mit Fehler im Protokoll
+    der Antwort (Schweregrad ab 3) ``ZustellError("sap_abgelehnt", dauerhaft=True)``; die Meldungen von SAP bleiben
+    draußen. Alles andere (unlesbar, ohne Beleg und ohne Fehler) ist ein unklarer Ausgang, weil der Beleg entstanden
+    sein kann: ``antwort_unlesbar`` zum Wiederholen.
     """
     try:
         wurzel = SicheresXml.fromstring(antwort)
@@ -339,9 +364,12 @@ def belegnummer(antwort: bytes) -> str:
         raise ZustellError("antwort_unlesbar") from None
     werte = {_lokal(element.tag): (element.text or "").strip() for element in wurzel.iter()}
     beleg = werte.get("AccountingDocument", "")
-    if KEIN_BELEG.match(beleg):
+    if beleg and not KEIN_BELEG.match(beleg):
+        return f"{werte.get('CompanyCode', '')}/{werte.get('FiscalYear', '')}/{beleg}"
+    schwere = werte.get("MaximumLogItemSeverityCode", "")
+    if schwere.isdigit() and int(schwere) >= FEHLER_SCHWERE:
         raise ZustellError("sap_abgelehnt", dauerhaft=True)
-    return f"{werte.get('CompanyCode', '')}/{werte.get('FiscalYear', '')}/{beleg}"
+    raise ZustellError("antwort_unlesbar")
 
 
 def _lokal(tag: Any) -> str:
@@ -393,18 +421,33 @@ def _kreditorposten(
         http,
         _adresse(daten, "pfad_belege", PFAD_BELEGE) + "/A_OperationalAcctgDocItemCube",
         " and ".join(bedingungen),
-        "CompanyCode,FiscalYear,AccountingDocument,DocumentReferenceID,ClearingAccountingDocument,ClearingDate",
+        "CompanyCode,FiscalYear,AccountingDocument,DocumentReferenceID,Supplier,AmountInTransactionCurrency,"
+        "ClearingAccountingDocument,ClearingDate",
         top=max(1, 5 * len(liste)),
     )
 
 
-def _beleg_mit_referenz(http: httpx.Client, daten: dict[str, Any], buchungskreis: str, referenz: str) -> str:
-    """Belegnummer eines schon gebuchten Kreditorpostens mit dieser Referenz, sonst leer."""
-    zeilen = _kreditorposten(http, daten, buchungskreis, [referenz] if referenz else [])
-    for zeile in zeilen:
-        if referenz and zeile.get("DocumentReferenceID") == referenz and zeile.get("AccountingDocument"):
+def _beleg_zum_auftrag(http: httpx.Client, daten: dict[str, Any], buchungskreis: str, auftrag: dict[str, Any]) -> str:
+    """Belegnummer eines schon gebuchten Kreditorpostens zu diesem Auftrag, sonst leer."""
+    for zeile in _kreditorposten(http, daten, buchungskreis, [auftrag["reference"]]):
+        if _gehoert_zu(zeile, auftrag):
             return _beleg(zeile)
     return ""
+
+
+def _gehoert_zu(zeile: dict[str, Any], auftrag: dict[str, Any]) -> bool:
+    """
+    Kreditorposten zum Auftrag: gleiche Referenz, gleicher Kreditor (ohne führende Nullen) und gleicher Betrag. Ein
+    Beleg mit derselben Referenz aus einem anderen Zusammenhang zählt nicht.
+    """
+    if not zeile.get("AccountingDocument") or zeile.get("DocumentReferenceID") != auftrag["reference"]:
+        return False
+    if str(zeile.get("Supplier") or "").lstrip("0") != str(auftrag["creditor"]).lstrip("0"):
+        return False
+    try:
+        return abs(Decimal(str(zeile.get("AmountInTransactionCurrency")))) == Decimal(str(auftrag["amount"]))
+    except (InvalidOperation, ValueError):
+        return False
 
 
 def _beleg(zeile: dict[str, Any]) -> str:

@@ -125,8 +125,8 @@ class OutboundAdapter(ABC):
     def ziel(self, adresse: str, einstellungen: Mapping[str, str]) -> str:
         """
         Bereich im Fremdsystem, in den nur ein Mandant zustellen darf (etwa ein Buchungskreis, wenn die Referenzen je
-        Mandant zählen); leer: beliebig teilbar. ``anbindungen.speichern`` lehnt eine zweite eingeschaltete Anbindung
-        eines anderen Mandanten mit demselben Ziel ab.
+        Mandant zählen); leer: beliebig teilbar. ``anbindungen.speichern`` lehnt eine Anbindung ab, wenn ein anderer
+        Mandant eine mit demselben Ziel hat, auch eine ausgeschaltete.
         """
         return ""
 

@@ -24,8 +24,8 @@ from .models import Anbindung
 MAX_FELDER = 30
 MAX_WERT = 2000
 ZIEL_BELEGT = (
-    "Dieses Ziel nutzt schon ein anderer Mandant dieser Installation (gleiches System und gleicher Bereich, etwa "
-    "Buchungskreis). Je Ziel ist nur eine eingeschaltete Anbindung möglich."
+    "Dieses Ziel ist schon einem anderen Mandanten dieser Installation zugeordnet (gleiches System und gleicher "
+    "Bereich, etwa Buchungskreis). Je Ziel ist nur ein Mandant möglich."
 )
 
 
@@ -95,16 +95,16 @@ def speichern(
     anbindung.aktiv = aktiv
     anbindung.daten_setzen(adresse=pruefbar, einstellungen=neue_einstellungen, zugang=neuer_zugang)
     with transaction.atomic():
-        if aktiv:
-            _ziel_frei(eintrag, mandant, pruefbar, neue_einstellungen)
+        _ziel_frei(eintrag, mandant, pruefbar, neue_einstellungen)
         anbindung.save()
     return anbindung
 
 
 def _ziel_frei(eintrag: OutboundAdapter, mandant: str, adresse: str, einstellungen: Mapping[str, str]) -> None:
     """
-    ``AnbindungError``, wenn eine eingeschaltete Anbindung eines anderen Mandanten dasselbe Ziel hat
-    (``OutboundAdapter.ziel``). Prüfen und Speichern laufen je Adapter nacheinander (Sperre bis zum Ende der
+    ``AnbindungError``, wenn eine Anbindung eines anderen Mandanten dasselbe Ziel hat (``OutboundAdapter.ziel``),
+    auch eine ausgeschaltete: Sonst könnte ein Mandant das Ziel übernehmen, sobald der bisherige ausschaltet, und
+    dessen Belege für eigene halten. Prüfen und Speichern laufen je Adapter nacheinander (Sperre bis zum Ende der
     Transaktion), damit zwei gleichzeitige Einrichtungen nicht beide durchkommen.
     """
     ziel = eintrag.ziel(adresse, einstellungen)
@@ -115,7 +115,7 @@ def _ziel_frei(eintrag: OutboundAdapter, mandant: str, adresse: str, einstellung
             cursor.execute(
                 "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [f"hub.anbindung.ziel:{eintrag.name}"]
             )
-    for andere in Anbindung.objects.filter(adapter=eintrag.name, aktiv=True).exclude(tenant_ref=mandant):
+    for andere in Anbindung.objects.filter(adapter=eintrag.name).exclude(tenant_ref=mandant):
         daten = andere.daten()
         if eintrag.ziel(daten["adresse"], daten["einstellungen"]) == ziel:
             raise AnbindungError("adresse", ZIEL_BELEGT)
