@@ -49,11 +49,25 @@ PaperCreateView/PaperUpdateView.
                     </select>
                     {% include "session/neu/_formular_feldfehler.html" with feld=form.paper_type %}
                 </div>
+                {% if vorlagenarten %}
+                {# Vorlagenart (Issue #150): Kürzel, Hausvorlage, Abschnitte; sie legt den Typ fest #}
+                <c-form.select name="kind" id="id_kind" label="Vorlagenart" help="Legt Hausvorlage, Abschnitte und Typ fest." dicht>
+                    <option value="">Nach Typ</option>
+                    {% for wert, label in vorlagenarten %}<option value="{{ wert }}" {% if wert == vorlagenart_wert %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                </c-form.select>
+                {% endif %}
             </div>
             {% include "session/neu/_formular_feld.html" with feld=form.name label="Titel" wert=form.name.value|default:'' platzhalter="Bezeichnung der Vorlage" pflicht=True nur_lesen=content_locked %}
         </div>
     </c-rahmen.abschnitt>
 
+    {% if object.content_html %}
+    {# Dokument im Hauslayout (Issue #150): Text, Beschlussvorschlag und Finanzhinweis stehen im Editor #}
+    <c-rahmen.abschnitt titel="Inhalt" titel_id="inhalt-titel">
+        <c-rahmen.satz eng>Der Text der Vorlage steht im Dokument.</c-rahmen.satz>
+        <c-ui.button href="{% url 'session:paper_editor' tenant_slug=tenant_slug paper_id=object.id %}" variant="secondary" size="sm" icon="file-pen-line" class="mt-3">Text bearbeiten</c-ui.button>
+    </c-rahmen.abschnitt>
+    {% else %}
     <c-rahmen.abschnitt titel="Inhalt" titel_id="inhalt-titel">
         {% if text_blocks %}<c-slot name="link">{% include "session/neu/_formular_textbaustein.html" %}</c-slot>{% endif %}
         <div class="mt-3 space-y-4">
@@ -61,6 +75,7 @@ PaperCreateView/PaperUpdateView.
             {% include "session/neu/_formular_feld.html" with feld=form.resolution_text label="Beschlussvorschlag" zeilen=4 wert=form.resolution_text.value|default:'' platzhalter="Der Rat/Ausschuss beschließt …" nur_lesen=content_locked %}
         </div>
     </c-rahmen.abschnitt>
+    {% endif %}
 
     {% include "session/neu/_formular_vorlage_zuordnung.html" %}
 

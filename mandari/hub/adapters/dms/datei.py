@@ -59,7 +59,7 @@ class DateiAdapter(DmsAdapter):
     """Legt die Dokumente einer Übergabe als Dateien mit Metadaten-XML in einen WebDAV-Ordner."""
 
     name = NAME
-    ziel = "datei"
+    zielsystem = "datei"
 
     def ablegen(self, mandant: str, uebergabe: dict[str, Any], daten: dict[str, Any]) -> DmsQuittung:
         einstellungen = daten["einstellungen"]

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Migration der Ablage (Issue #154, ``session.0089_ablage_akten_dms``): Akten für den Bestand, die Anlagen behalten jeden
+Migration der Ablage (Issue #154, ``session.0091_ablage_akten_dms``): Akten für den Bestand, die Anlagen behalten jeden
 Wert (der Bestand vorher gleich nachher), die neuen Spalten haben ihre Standardwerte.
 """
 
@@ -13,8 +13,8 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 
-VORHER = ("session", "0088_entschaedigungsposten_pflichtfelder")
-NACHHER = ("session", "0089_ablage_akten_dms")
+VORHER = ("session", "0090_vorlagenarten_anlegen")
+NACHHER = ("session", "0091_ablage_akten_dms")
 
 
 @pytest.mark.django_db(transaction=True)

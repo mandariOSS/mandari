@@ -164,6 +164,9 @@ die diese Person nennen, im Journal geleert.
 | `session.finance_connection.configure` | Befehl | 1 | `apps.session` | intern | Anbindung an das Finanzverfahren einrichten |
 | `session.four_eyes.configure` | Befehl | 1 | `apps.session` | intern | Vier-Augen-Prinzip einstellen |
 | `session.grant.changed` | Ereignis | 1 | `apps.session` | personenbezogen | Rollenzuweisung geändert |
+| `session.housetemplate.create` | Befehl | 1 | `apps.session` | intern | Hausvorlage anlegen |
+| `session.housetemplate.delete` | Befehl | 1 | `apps.session` | intern | Hausvorlage löschen |
+| `session.housetemplate.update` | Befehl | 1 | `apps.session` | intern | Hausvorlage ändern |
 | `session.implementation.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Beschlusskontrolle pflegen |
 | `session.implementation_tracking.save` | Befehl | 1 | `apps.session` | intern | Umsetzungsstand veröffentlichen |
 | `session.invitation.accept` | Befehl | 1 | `apps.session` | personenbezogen | Einladung annehmen |
@@ -219,9 +222,12 @@ die diese Person nennen, im Journal geleert.
 | `session.paper.derive` | Befehl | 1 | `apps.session` | nichtoeffentlich | Unternummer anlegen |
 | `session.paper.reject` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorlage zurückweisen |
 | `session.paper.rejected` | Ereignis | 1 | `apps.session` | intern | Vorlage zurückgewiesen |
+| `session.paper.save_content` | Befehl | 1 | `apps.session` | nichtoeffentlich | Dokument einer Vorlage speichern |
 | `session.paper.submit` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorlage zur Freigabe vorlegen |
 | `session.paper.submitted` | Ereignis | 1 | `apps.session` | intern | Vorlage zur Freigabe vorgelegt |
 | `session.paper.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorlage ändern |
+| `session.paperkind.create` | Befehl | 1 | `apps.session` | intern | Vorlagenart anlegen |
+| `session.paperkind.update` | Befehl | 1 | `apps.session` | intern | Vorlagenart ändern |
 | `session.paperversion.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Fassung sichern |
 | `session.paperversion.restore` | Befehl | 1 | `apps.session` | nichtoeffentlich | Fassung wiederherstellen |
 | `session.payment.exported` | Ereignis | 1 | `apps.session` | personenbezogen | Zahlungsdatei erzeugt |
@@ -2342,7 +2348,7 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `payment_order` | ja | Zeichenkette (uuid) | Kennung des Zahlungsauftrags. |
-| `reference` | ja | Zeichenkette (Muster `^SG-[0-9]{4}-[0-9]{4,6}$`) | Referenz im Beleg, z. B. SG-2026-0004. |
+| `reference` | ja | Zeichenkette (Muster `^SG-[0-9]{4}-[0-9]{4,8}$`) | Referenz im Beleg, z. B. SG-2026-0004. |
 
 Beispiel 1:
 
@@ -5655,7 +5661,7 @@ Beispiel 1:
 
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
-| `enabled` | ja | Wahrheitswert | Nur eingeschaltet lassen sich Posten an das Finanzverfahren übergeben. |
+| `enabled` | ja | Wahrheitswert | Nur eingeschaltet lassen sich Posten an das Finanzverfahren übergeben. Zum Ausschalten die übrigen Angaben unverändert mitschicken: Solange eine Buchung ungeklärt oder ein gebuchter Beleg noch nicht ausgezahlt ist, lassen sich Adresse und Buchungskreis weder ändern noch leeren (422). |
 | `base_url` | ja | Zeichenkette (höchstens 300 Zeichen) | Adresse des SAP-Systems, z. B. https://my000000-api.s4hana.ondemand.com. Leer entfernt die Adresse (dann nur ausgeschaltet). |
 | `company_code` | nein | Zeichenkette (Muster `^[0-9A-Za-z]{0,4}$`) | Buchungskreis der Kommune, z. B. 1010. |
 | `document_type` | nein | Zeichenkette (Muster `^[0-9A-Z]{0,2}$`) | Belegart der Kreditorenbelege; leer: KR. |
@@ -5690,7 +5696,10 @@ Beispiel 2:
 ```json
 {
   "enabled": false,
-  "base_url": "https://sap.example.org"
+  "base_url": "https://sap.example.org",
+  "company_code": "1010",
+  "gl_account": "61200000",
+  "user": "MANDARI_COMM"
 }
 ```
 
@@ -5718,6 +5727,139 @@ Beispiel 1:
   "four_eyes_protocols": true,
   "four_eyes_allowances": true,
   "four_eyes_forwardings": false
+}
+```
+
+### session.housetemplate.create v1
+
+**Hausvorlage anlegen.** Die Verwaltung legt eine Hausvorlage für Vorlagen an: Briefkopf, Ränder, Schrift, Infoblock und Gliederung. Recht im Mandanten: Einstellungen verwalten. Die Quittung nennt die Kennung der Hausvorlage. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.housetemplate.create/v1.json`](../mandari/hub/contracts/schemas/session.housetemplate.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Name der Hausvorlage in der Auswahl. |
+| `is_default` | nein | Wahrheitswert | Gilt für alle Vorlagenarten ohne eigene Hausvorlage; ersetzt die bisherige Standard-Hausvorlage. |
+| `show_logo` | nein | Wahrheitswert | Logo des Mandanten links im Briefkopf. |
+| `sender_line` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Kleine Zeile unter dem Briefkopf; Platzhalter erlaubt. |
+| `header_text` | nein, Inhalt | Zeichenkette (höchstens 1000 Zeichen) | Rechts im Briefkopf, eine Zeile je Absatz; Platzhalter erlaubt. |
+| `footer_text` | nein, Inhalt | Zeichenkette (höchstens 1000 Zeichen) | Fußzeile jeder Seite, eine Zeile je Absatz; Platzhalter erlaubt. |
+| `font` | nein | Zeichenkette (Muster `^[a-z0-9_-]{0,60}$`, höchstens 60 Zeichen) | Schlüssel einer Schrift des Satzes (etwa arimo oder tinos); leer: Standardschrift. |
+| `font_size` | nein | Ganzzahl (8 bis 16) | Grundschrift in Punkt. |
+| `margin_top` | nein | Ganzzahl (5 bis 60) | Oberer Rand der ersten Seite in mm (unter dem Briefkopf mindestens dessen Höhe). |
+| `margin_right` | nein | Ganzzahl (5 bis 60) | Rechter Rand in mm. |
+| `margin_bottom` | nein | Ganzzahl (5 bis 60) | Unterer Rand in mm. |
+| `margin_left` | nein | Ganzzahl (5 bis 60) | Linker Rand in mm. |
+| `info_fields` | nein | Liste aus Code: `vorlagenart`, `vorlagennummer`, `datum`, `federfuehrung`, `gremium`, `einreicher`, `frist`, `oeffentlichkeit`, `beratungsfolge` (0 bis 9 Einträge) | Angaben im Infoblock auf Seite 1 in ihrer Reihenfolge; beratungsfolge setzt die Tabelle unter den Betreff. null: Standard. |
+| `sections` | nein | Liste aus Objekt (0 bis 20 Einträge) | Abschnitte mit Kennung, Überschrift, Pflicht und Mustertext; null: Standardgliederung. |
+| `sections[].key` | ja | Zeichenkette (Muster `^[a-z][a-z_]{0,39}$`) | Kennung des Abschnitts aus Kleinbuchstaben und Unterstrich; beschlussvorschlag und finanzen haben feste Bedeutung. |
+| `sections[].title` | ja, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Überschrift, die im Dokument gesperrt steht. |
+| `sections[].required` | nein | Wahrheitswert | Muss vor der Vorlage zur Freigabe ausgefüllt sein. |
+| `sections[].template_text` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Text, mit dem ein leerer Abschnitt beginnt; Platzhalter wie {vorlagennummer} oder {gremium} zeigen den echten Wert. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Hausvorlage Stadt",
+  "is_default": true,
+  "sender_line": "Stadt Musterstadt · Markt 1 · 12345 Musterstadt",
+  "header_text": "Der Bürgermeister\nAmt für Ratsangelegenheiten",
+  "font": "arimo",
+  "font_size": 11
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "name": "Kurzfassung",
+  "sections": [
+    {
+      "key": "beschlussvorschlag",
+      "title": "Beschlussvorschlag",
+      "required": true
+    },
+    {
+      "key": "sachverhalt",
+      "title": "Sachverhalt",
+      "template_text": "Die Vorlage {vorlagennummer} betrifft …"
+    }
+  ]
+}
+```
+
+### session.housetemplate.delete v1
+
+**Hausvorlage löschen.** Die Verwaltung löscht eine Hausvorlage; Vorlagenarten mit ihr nehmen danach die Standard-Hausvorlage. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.housetemplate.delete/v1.json`](../mandari/hub/contracts/schemas/session.housetemplate.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `housetemplate` | ja | Zeichenkette (uuid) | Kennung der Hausvorlage. |
+
+Beispiel 1:
+
+```json
+{
+  "housetemplate": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+}
+```
+
+### session.housetemplate.update v1
+
+**Hausvorlage ändern.** Die Verwaltung ändert eine Hausvorlage; nur die genannten Felder ändern sich. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.housetemplate.update/v1.json`](../mandari/hub/contracts/schemas/session.housetemplate.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `housetemplate` | ja | Zeichenkette (uuid) | Kennung der Hausvorlage. |
+| `name` | nein, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Name der Hausvorlage in der Auswahl. |
+| `is_default` | nein | Wahrheitswert | Gilt für alle Vorlagenarten ohne eigene Hausvorlage; ersetzt die bisherige Standard-Hausvorlage. |
+| `show_logo` | nein | Wahrheitswert | Logo des Mandanten links im Briefkopf. |
+| `sender_line` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Kleine Zeile unter dem Briefkopf; Platzhalter erlaubt. |
+| `header_text` | nein, Inhalt | Zeichenkette (höchstens 1000 Zeichen) | Rechts im Briefkopf, eine Zeile je Absatz; Platzhalter erlaubt. |
+| `footer_text` | nein, Inhalt | Zeichenkette (höchstens 1000 Zeichen) | Fußzeile jeder Seite, eine Zeile je Absatz; Platzhalter erlaubt. |
+| `font` | nein | Zeichenkette (Muster `^[a-z0-9_-]{0,60}$`, höchstens 60 Zeichen) | Schlüssel einer Schrift des Satzes (etwa arimo oder tinos); leer: Standardschrift. |
+| `font_size` | nein | Ganzzahl (8 bis 16) | Grundschrift in Punkt. |
+| `margin_top` | nein | Ganzzahl (5 bis 60) | Oberer Rand der ersten Seite in mm (unter dem Briefkopf mindestens dessen Höhe). |
+| `margin_right` | nein | Ganzzahl (5 bis 60) | Rechter Rand in mm. |
+| `margin_bottom` | nein | Ganzzahl (5 bis 60) | Unterer Rand in mm. |
+| `margin_left` | nein | Ganzzahl (5 bis 60) | Linker Rand in mm. |
+| `info_fields` | nein | Liste aus Code: `vorlagenart`, `vorlagennummer`, `datum`, `federfuehrung`, `gremium`, `einreicher`, `frist`, `oeffentlichkeit`, `beratungsfolge` (0 bis 9 Einträge) | Angaben im Infoblock auf Seite 1 in ihrer Reihenfolge; beratungsfolge setzt die Tabelle unter den Betreff. null: Standard. |
+| `sections` | nein | Liste aus Objekt (0 bis 20 Einträge) | Abschnitte mit Kennung, Überschrift, Pflicht und Mustertext; null: Standardgliederung. |
+| `sections[].key` | ja | Zeichenkette (Muster `^[a-z][a-z_]{0,39}$`) | Kennung des Abschnitts aus Kleinbuchstaben und Unterstrich; beschlussvorschlag und finanzen haben feste Bedeutung. |
+| `sections[].title` | ja, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Überschrift, die im Dokument gesperrt steht. |
+| `sections[].required` | nein | Wahrheitswert | Muss vor der Vorlage zur Freigabe ausgefüllt sein. |
+| `sections[].template_text` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Text, mit dem ein leerer Abschnitt beginnt; Platzhalter wie {vorlagennummer} oder {gremium} zeigen den echten Wert. |
+
+Beispiel 1:
+
+```json
+{
+  "housetemplate": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "footer_text": "Stadt Musterstadt · www.musterstadt.de"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "housetemplate": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "is_default": true
 }
 ```
 
@@ -7189,6 +7331,7 @@ Beispiel 1:
 | `reference` | nein, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Nummer von Hand für Altbestände aus einem Vorsystem; nur vor der Vergabe und nur mit dem Recht Einstellungen verwalten. Leer: Die Nummer vergibt der Nummernkreis. |
 | `name` | ja, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Betreff der Vorlage. |
 | `paper_type` | nein | Code: `proposal`, `report`, `motion`, `inquiry`, `major_inquiry`, `answer`, `recommendation`, `amendment`, `resolution`, `bylaw`, `budget`, `other` | Art der Vorlage; ohne Angabe Beschlussvorlage. |
+| `kind` | nein | Zeichenkette oder null (uuid) | Kennung einer Vorlagenart des Mandanten (Issue #150); setzt auch die Grundart. Leer: erste aktive Art zur Grundart. |
 | `main_text` | nein, Inhalt | Zeichenkette (höchstens 1000000 Zeichen) | Sachverhalt bzw. Begründung (HTML aus dem Editor). |
 | `resolution_text` | nein, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | Beschlussvorschlag (HTML aus dem Editor). |
 | `is_public` | nein | Wahrheitswert | Öffentliche Vorlage; nichtöffentlich nur, wenn kein öffentlicher TOP sie zeigt. |
@@ -7279,6 +7422,31 @@ Beispiel 2:
 }
 ```
 
+### session.paper.save_content v1
+
+**Dokument einer Vorlage speichern.** Die Verwaltung speichert das Dokument einer Vorlage aus dem Vorlageneditor: Abschnitte der Hausvorlage als HTML. Der Server bereinigt es über die Positivliste des Editors, setzt es in der Gliederung der Vorlagenart neu zusammen und leitet Sachverhalt, Beschlussvorschlag und Erläuterung der finanziellen Auswirkungen als Klartext daraus ab. Ab der Vorlage zur Freigabe ist der Inhalt festgeschrieben (409). Nennt der Editor den Stand, auf dem seine Änderung aufbaut, und hat inzwischen jemand anderes gespeichert, lehnt der Server ebenfalls ab (409), statt die fremde Änderung zu überschreiben. Recht im Mandanten: Vorlagen bearbeiten. Die Quittung nennt die Vorlage und leere Pflichtabschnitte. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.paper.save_content/v1.json`](../mandari/hub/contracts/schemas/session.paper.save_content/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `paper` | ja | Zeichenkette (uuid) | Kennung der Vorlage. |
+| `content_html` | ja, Inhalt | Zeichenkette (höchstens 5000000 Zeichen) | Abschnitte als &lt;section data-abschnitt="…"&gt; mit gesperrter Überschrift &lt;h2 data-abschnitt-titel&gt; und Inhalt aus dem Editor; Platzhalter als &lt;span data-platzhalter="…"&gt;. |
+| `stand` | nein | Zeichenkette (Muster `^[0-9a-f]{16}$`) | Prüfwert des Dokuments, auf dem die Änderung aufbaut, wie ihn der Editor beim Öffnen und nach jedem Speichern erhält. Ohne Angabe speichert der Server ohne diese Prüfung. |
+
+Beispiel 1:
+
+```json
+{
+  "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+  "content_html": "<section data-abschnitt=\"beschlussvorschlag\"><h2 data-abschnitt-titel=\"\">Beschlussvorschlag</h2><p>Der Rat beschließt die Sanierung.</p></section><section data-abschnitt=\"sachverhalt\"><h2 data-abschnitt-titel=\"\">Sachverhalt</h2><p>Die Vorlage <span data-platzhalter=\"vorlagennummer\">V/0001/2027</span> …</p></section>",
+  "stand": "3f9a0c1e7b2d4a68"
+}
+```
+
 ### session.paper.submit v1
 
 **Vorlage zur Freigabe vorlegen.** Ein Entwurf geht in die Prüfung; die Mitzeichnungskette entsteht aus den Regeln des Mandanten, und alle Freigabeberechtigten erhalten eine E-Mail. Vorher muss feststehen, ob die Vorlage finanzielle Auswirkungen hat (sonst 409). Die Quittung nennt die Zahl der Mitzeichnungen. Recht im Mandanten: Vorlagen bearbeiten. Handler: apps.session.
@@ -7316,6 +7484,7 @@ Beispiel 1:
 | `reference` | nein, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Nummer von Hand für Altbestände aus einem Vorsystem; nur vor der Vergabe und nur mit dem Recht Einstellungen verwalten. Leer: Die Nummer vergibt der Nummernkreis. |
 | `name` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Betreff der Vorlage. |
 | `paper_type` | nein | Code: `proposal`, `report`, `motion`, `inquiry`, `major_inquiry`, `answer`, `recommendation`, `amendment`, `resolution`, `bylaw`, `budget`, `other` | Art der Vorlage; ohne Angabe Beschlussvorlage. |
+| `kind` | nein | Zeichenkette oder null (uuid) | Kennung einer Vorlagenart des Mandanten (Issue #150); setzt auch die Grundart. Leer: erste aktive Art zur Grundart. |
 | `main_text` | nein, Inhalt | Zeichenkette (höchstens 1000000 Zeichen) | Sachverhalt bzw. Begründung (HTML aus dem Editor). |
 | `resolution_text` | nein, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | Beschlussvorschlag (HTML aus dem Editor). |
 | `is_public` | nein | Wahrheitswert | Öffentliche Vorlage; nichtöffentlich nur, wenn kein öffentlicher TOP sie zeigt. |
@@ -7344,6 +7513,108 @@ Beispiel 2:
 {
   "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
   "status": "completed"
+}
+```
+
+### session.paperkind.create v1
+
+**Vorlagenart anlegen.** Die Verwaltung legt eine Vorlagenart zu einer Grundart an, mit Kürzel, Bezeichnung, Nummernkreis, Hausvorlage, Abschnitten, Pflichtabschnitten und -angaben und Standard-Beratungsfolge. Die Grundart bleibt danach fest. Recht im Mandanten: Einstellungen verwalten. Die Quittung nennt die Kennung der Art. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.paperkind.create/v1.json`](../mandari/hub/contracts/schemas/session.paperkind.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `paper_type` | ja | Code: `proposal`, `report`, `motion`, `inquiry`, `major_inquiry`, `answer`, `recommendation`, `amendment`, `resolution`, `bylaw`, `budget`, `other` | Feste Grundart, die als Schlüssel an der Vorlage und in OParl steht. |
+| `name` | nein, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Bezeichnung der Art, z. B. Ergänzungsvorlage; leer: Bezeichnung der Grundart. |
+| `short_name` | nein, Inhalt | Zeichenkette (höchstens 20 Zeichen) | Kürzel der Art, z. B. BV; leer: Kürzel der Grundart. |
+| `number_range` | nein | Zeichenkette oder null (uuid) | Kennung eines Nummernkreises des Mandanten; leer: Nummernkreis nach Grundart und Körperschaft. |
+| `house_template` | nein | Zeichenkette oder null (uuid) | Kennung einer Hausvorlage des Mandanten; leer: Standard-Hausvorlage. |
+| `sections` | nein | Liste aus Zeichenkette (Muster `^[a-z][a-z_]{0,39}$`) (0 bis 20 Einträge) | Kennungen der Abschnitte des Dokuments in ihrer Reihenfolge (aus der Gliederung der Hausvorlage); null: Vorgabe der Grundart. |
+| `required_sections` | nein | Liste aus Zeichenkette (Muster `^[a-z][a-z_]{0,39}$`) (0 bis 20 Einträge) | Abschnitte, die vor der Vorlage zur Freigabe ausgefüllt sein müssen (zusätzlich zu den Pflichtabschnitten der Hausvorlage); null: keine weiteren. |
+| `required_fields` | nein | Liste aus Code: `date`, `deadline`, `main_organization`, `lead_department`, `originator_organization`, `has_financial_impact` (0 bis 6 Einträge) | Angaben, die vor der Vorlage zur Freigabe gesetzt sein müssen; null: keine. |
+| `consultations` | nein | Liste aus Objekt (0 bis 12 Einträge) | Stationen, die eine neue Vorlage dieser Art bekommt: Gremium und Rolle; null: keine. |
+| `consultations[].organization` | ja | Zeichenkette (uuid) | Kennung eines Gremiums des Mandanten. |
+| `consultations[].role` | nein | Code: `preliminary`, `hearing`, `decision`, `information` | Vorberatung, Anhörung, Entscheidung oder Kenntnisnahme; ohne Angabe Vorberatung. |
+| `order` | nein | Ganzzahl (0 bis 999) | Position in der Auswahl, aufsteigend. |
+| `is_active` | nein | Wahrheitswert | Nur aktive Arten stehen beim Anlegen einer Vorlage zur Wahl. |
+
+Beispiel 1:
+
+```json
+{
+  "paper_type": "proposal",
+  "name": "Ergänzungsvorlage",
+  "short_name": "EV",
+  "sections": [
+    "beschlussvorschlag",
+    "sachverhalt"
+  ],
+  "required_fields": [
+    "lead_department"
+  ]
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "paper_type": "motion",
+  "consultations": [
+    {
+      "organization": "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f",
+      "role": "decision"
+    }
+  ]
+}
+```
+
+### session.paperkind.update v1
+
+**Vorlagenart ändern.** Die Verwaltung ändert eine Vorlagenart; nur die genannten Felder ändern sich, die Grundart bleibt. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.paperkind.update/v1.json`](../mandari/hub/contracts/schemas/session.paperkind.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `paperkind` | ja | Zeichenkette (uuid) | Kennung der Vorlagenart. |
+| `name` | nein, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Bezeichnung der Art, z. B. Ergänzungsvorlage; leer: Bezeichnung der Grundart. |
+| `short_name` | nein, Inhalt | Zeichenkette (höchstens 20 Zeichen) | Kürzel der Art, z. B. BV; leer: Kürzel der Grundart. |
+| `number_range` | nein | Zeichenkette oder null (uuid) | Kennung eines Nummernkreises des Mandanten; leer: Nummernkreis nach Grundart und Körperschaft. |
+| `house_template` | nein | Zeichenkette oder null (uuid) | Kennung einer Hausvorlage des Mandanten; leer: Standard-Hausvorlage. |
+| `sections` | nein | Liste aus Zeichenkette (Muster `^[a-z][a-z_]{0,39}$`) (0 bis 20 Einträge) | Kennungen der Abschnitte des Dokuments in ihrer Reihenfolge (aus der Gliederung der Hausvorlage); null: Vorgabe der Grundart. |
+| `required_sections` | nein | Liste aus Zeichenkette (Muster `^[a-z][a-z_]{0,39}$`) (0 bis 20 Einträge) | Abschnitte, die vor der Vorlage zur Freigabe ausgefüllt sein müssen (zusätzlich zu den Pflichtabschnitten der Hausvorlage); null: keine weiteren. |
+| `required_fields` | nein | Liste aus Code: `date`, `deadline`, `main_organization`, `lead_department`, `originator_organization`, `has_financial_impact` (0 bis 6 Einträge) | Angaben, die vor der Vorlage zur Freigabe gesetzt sein müssen; null: keine. |
+| `consultations` | nein | Liste aus Objekt (0 bis 12 Einträge) | Stationen, die eine neue Vorlage dieser Art bekommt: Gremium und Rolle; null: keine. |
+| `consultations[].organization` | ja | Zeichenkette (uuid) | Kennung eines Gremiums des Mandanten. |
+| `consultations[].role` | nein | Code: `preliminary`, `hearing`, `decision`, `information` | Vorberatung, Anhörung, Entscheidung oder Kenntnisnahme; ohne Angabe Vorberatung. |
+| `order` | nein | Ganzzahl (0 bis 999) | Position in der Auswahl, aufsteigend. |
+| `is_active` | nein | Wahrheitswert | Nur aktive Arten stehen beim Anlegen einer Vorlage zur Wahl. |
+
+Beispiel 1:
+
+```json
+{
+  "paperkind": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+  "short_name": "BV",
+  "required_sections": [
+    "begruendung"
+  ]
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "paperkind": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+  "is_active": false
 }
 ```
 
@@ -7459,7 +7730,7 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `payment_order` | ja | Zeichenkette (uuid) | Kennung des Zahlungsauftrags (aus session.payment.ordered). |
-| `code` | ja | Zeichenkette (Muster `^[a-z][a-z0-9_]{0,39}$`) | Fester Code ohne Inhalte, z. B. kreditor_unbekannt. |
+| `code` | ja | Code: `kreditor_unbekannt`, `kreditor_gesperrt`, `kontierung_fehlt`, `sap_abgelehnt`, `ausgeschaltet`, `anmeldung`, `abgelehnt`, `nur_https` | Fester Code ohne Inhalte, z. B. kreditor_unbekannt (Liste: apps.session.models.ABLEHNUNGSCODES). Nur endgültige Gründe: Ein unklarer Ausgang (Antwort nicht lesbar, nicht erreichbar, Zeitgrenze) ist keine Ablehnung, weil der Beleg entstanden sein kann. |
 
 Beispiel 1:
 
@@ -7482,7 +7753,7 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `payment_order` | ja | Zeichenkette (uuid) | Kennung des Zahlungsauftrags (aus session.payment.ordered). |
-| `code` | ja | Zeichenkette (Muster `^[a-z][a-z0-9_]{0,39}$`) | Fester Code ohne Inhalte, z. B. kreditor_unbekannt. |
+| `code` | ja | Code: `konto_aufgeloest`, `konto_ungueltig`, `konto_gesperrt`, `empfaenger_verstorben`, `sonstiger_grund` | Fester Code ohne Inhalte nach den Rückgabegründen im SEPA-Verfahren, z. B. konto_aufgeloest (Liste: apps.session.models.RUECKLAEUFERCODES). |
 
 Beispiel 1:
 

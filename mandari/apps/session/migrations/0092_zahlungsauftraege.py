@@ -9,7 +9,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("session", "0088_entschaedigungsposten_pflichtfelder"),
+        ("session", "0091_ablage_akten_dms"),
     ]
 
     operations = [
@@ -92,12 +92,12 @@ class Migration(migrations.Migration):
                             ("ausgeschaltet", "Anbindung ausgeschaltet"),
                             ("anmeldung", "Anmeldung abgelehnt"),
                             ("abgelehnt", "Anfrage abgelehnt"),
-                            ("antwort_unlesbar", "Antwort nicht lesbar"),
                             ("nur_https", "Nur über https"),
-                            ("verbindung", "Nicht erreichbar"),
-                            ("zeitgrenze", "Zeitgrenze überschritten"),
-                            ("dienstfehler", "Fehler im Finanzverfahren"),
-                            ("ueberlastet", "Finanzverfahren überlastet"),
+                            ("konto_aufgeloest", "Konto aufgelöst"),
+                            ("konto_ungueltig", "Konto ungültig"),
+                            ("konto_gesperrt", "Konto gesperrt"),
+                            ("empfaenger_verstorben", "Empfänger verstorben"),
+                            ("sonstiger_grund", "Sonstiger Grund"),
                         ],
                         default="",
                         max_length=40,

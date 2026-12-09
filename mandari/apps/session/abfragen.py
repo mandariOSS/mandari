@@ -70,8 +70,10 @@ unbekannte Organisation ergibt 404.
 - ``session.payment_order.export``: Inhalt des Zahlungsauftrags ``payment_order`` zum Buchen
   (``zahlungsauftrag_service.inhalt``: Referenz, Kreditornummer, Zeitraum, Beträge je Postenart und Steuerart; keine
   Namen, keine Bankdaten). Unbekannt: 404; Profil gerade nicht lesbar: 503.
-- ``session.payment_order.open``: übergebene, noch nicht ausgezahlte Aufträge mit Belegnummer für den Abgleich
-  (höchstens ``limit``, Vorgabe 200).
+- ``session.payment_order.open``: noch nicht abgeschlossene Aufträge für den Abgleich, mit Stand (``angeordnet``:
+  Rückmeldung der Buchung fehlt noch; ``uebergeben``: gebucht, noch nicht ausgezahlt) und Belegnummer. Seitenweise
+  nach Kennung: höchstens ``limit`` (Vorgabe 200), die nächste Seite mit ``after`` = ``next`` der vorigen; ``next``
+  fehlt auf der letzten Seite.
 
 **Übergabe an das DMS** (Issue #154): Nur die Ausgangsadapter der Ablage fragen, als ``system:adapter.dms.cmis``,
 ``system:adapter.dms.xdomea`` oder ``system:adapter.dms.datei``; jeder andere Auslöser erhält 403.
@@ -621,7 +623,15 @@ def zahlungsauftraege_offen(abfrage: Abfrage) -> dict[str, Any]:
         grenze = max(1, min(int(abfrage.parameter.get("limit", 200)), 1000))
     except (TypeError, ValueError):
         raise CommandError.rule("Ungültige Grenze.", "limit") from None
-    return {"orders": zahlungsauftrag_service.offene(tenant, grenze=grenze)}
+    nach = abfrage.parameter.get("after")
+    nach_kennung = _uuid(nach) if nach else None
+    if nach and nach_kennung is None:
+        raise CommandError.rule("Ungültige Fortsetzung.", "after")
+    auftraege = zahlungsauftrag_service.offene(tenant, grenze=grenze, nach=nach_kennung)
+    ergebnis: dict[str, Any] = {"orders": auftraege}
+    if len(auftraege) == grenze:
+        ergebnis["next"] = auftraege[-1]["payment_order"]
+    return ergebnis
 
 
 # =============================================================================

@@ -23,7 +23,7 @@ import pytest
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
-from apps.work.motions import import_text
+from apps.common import dokumentimport as import_text
 
 ZEITGRENZE = 3.0
 

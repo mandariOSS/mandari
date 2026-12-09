@@ -55,6 +55,15 @@
         "other"
       ]
     },
+    "kind": {
+      "title": "Vorlagenart des Mandanten",
+      "description": "Kennung einer Vorlagenart des Mandanten (Issue #150); setzt auch die Grundart. Leer: erste aktive Art zur Grundart.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
     "main_text": {
       "title": "Sachverhalt",
       "description": "Sachverhalt bzw. Begründung (HTML aus dem Editor).",

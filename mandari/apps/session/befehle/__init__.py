@@ -346,5 +346,6 @@ def register() -> None:
         tagesordnung,
         textbausteine,
         vorlagen,
+        vorlagenarten,
         zuweisungen,
     )

@@ -48,7 +48,7 @@ class CmisAdapter(DmsAdapter):
     """Legt die Dokumente einer Übergabe über CMIS 1.1 (Browser Binding) im Ordner ihrer Akte ab."""
 
     name = NAME
-    ziel = "cmis"
+    zielsystem = "cmis"
 
     def ablegen(self, mandant: str, uebergabe: dict[str, Any], daten: dict[str, Any]) -> DmsQuittung:
         einstellungen = daten["einstellungen"]

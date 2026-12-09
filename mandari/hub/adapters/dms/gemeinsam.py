@@ -5,8 +5,9 @@ Gemeinsamer Teil der DMS-Adapter (Issue #154): Ereignis, Abfragen, Rückmeldung.
 Je Übergabe (Ereignis ``session.record.transfer_requested`` mit ``transfer``, ``record`` und ``target``) genau eine
 Zustellung (``idempotency_key``); jeder Adapter nimmt nur die Übergaben seines Zielsystems. ``transform`` liest die
 Angaben der Übergabe (``session.record_transfer.export``); läuft sie nicht mehr (schon zurückgemeldet), ist nichts zu
-tun. ``ablegen`` stellt zu und liest die Inhalte je Dokument erst dabei (``session.record_transfer.file``), damit
-keine Dateien in der Warteschlange liegen.
+tun. ``deliver`` liest die Anbindung erst, wenn der Versuch vermerkt ist (``anbindungen.lesen_zum_zustellen``).
+``ablegen`` stellt zu und liest die Inhalte je Dokument erst dabei (``session.record_transfer.file``), damit keine
+Dateien in der Warteschlange liegen.
 
 Gelingt die Zustellung, meldet der Adapter die Kennungen im DMS (``session.record.confirm_transfer``); scheitert sie
 dauerhaft, den festen Code (``session.record.reject``). Lehnt Session die Rückmeldung ab, bleibt die Zustellung im
@@ -29,7 +30,7 @@ import httpx
 from hub.abfragen import Datei, abfragen
 from hub.commands import CommandError
 
-from .. import verbindung
+from .. import anbindungen, verbindung
 from ..ausgang import Nachricht, OutboundAdapter, Quittung, ZustellError
 
 if TYPE_CHECKING:
@@ -62,10 +63,11 @@ class DmsQuittung(Quittung):
 
 
 class DmsAdapter(OutboundAdapter):
-    """Basisklasse der DMS-Adapter; Unterklassen setzen ``name`` und ``ziel`` und schreiben ``ablegen``."""
+    """Basisklasse der DMS-Adapter; Unterklassen setzen ``name`` und ``zielsystem`` und schreiben ``ablegen``."""
 
-    #: Zielsystem in den Einstellungen der Ablage (``cmis``, ``xdomea``, ``datei``)
-    ziel: ClassVar[str]
+    #: Zielsystem in den Einstellungen der Ablage (``cmis``, ``xdomea``, ``datei``); nicht ``ziel``, das ist der Haken
+    #: des Rahmens für einen Bereich, den nur ein Mandant nutzen darf (bei einem DMS beliebig teilbar)
+    zielsystem: ClassVar[str]
     types = (EREIGNIS,)
     batch = 10
 
@@ -78,7 +80,7 @@ class DmsAdapter(OutboundAdapter):
         return f"uebergabe:{event.payload.get('transfer') or event.aggregate_id}"
 
     def transform(self, event: Event) -> Nachricht | None:
-        if event.payload.get("target") != self.ziel:
+        if event.payload.get("target") != self.zielsystem:
             return None
         kennung = str(event.payload.get("transfer") or event.aggregate_id)
         try:
@@ -89,12 +91,13 @@ class DmsAdapter(OutboundAdapter):
             raise
         if angaben.get("status") != LAEUFT:
             return None  # schon zurückgemeldet (etwa über die Schnittstelle)
-        anbindung = self.anbindung(event.tenant_ref)
-        daten = anbindung.daten() if anbindung is not None else None
-        return Nachricht(mandant=event.tenant_ref, inhalt={"uebergabe": angaben, "anbindung": daten})
+        return Nachricht(mandant=event.tenant_ref, inhalt={"uebergabe": angaben})
 
     def deliver(self, nachricht: Nachricht) -> Quittung:
-        daten = nachricht.inhalt["anbindung"]
+        # Die Anbindung erst hier lesen, nachdem der Rahmen den Versuch vermerkt hat, und unter der Sperre, die auch
+        # ``anbindungen.speichern`` nimmt: So geht jeder Versuch an die Adresse, die beim Zustellen gilt, und
+        # Zugangsdaten stehen nie in der Nachricht.
+        daten = anbindungen.lesen_zum_zustellen(nachricht.mandant, self.name)
         if not daten:
             raise ZustellError("ausgeschaltet", dauerhaft=True)
         return self.ablegen(nachricht.mandant, nachricht.inhalt["uebergabe"], daten)

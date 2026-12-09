@@ -253,7 +253,7 @@ Finanzverfahren mit SAP S/4HANA über die Datendrehscheibe (#593). Gebaut wie in
 Abweichungen und Grenzen:
 
 - **Weg über die Drehscheibe:** Session bündelt beim Übergeben die genehmigten Posten eines Zeitraums je Person zu
-  einem Zahlungsauftrag (`SessionZahlungsauftrag`, Migration `session.0089`) und schreibt je Auftrag das Ereignis
+  einem Zahlungsauftrag (`SessionZahlungsauftrag`, Migration `session.0092`) und schreibt je Auftrag das Ereignis
   `session.payment.ordered`, auch wenn die Session-Ereignisse sonst ausgeschaltet sind. Der Ausgangsadapter
   `finanzverfahren.sap_s4` (`hub/adapters/finanzverfahren/sap_s4.py`) liest den Auftrag über die Abfrage
   `session.payment_order.export` (Referenz, Kreditornummer, Beträge je Postenart und Steuerart, keine Namen und keine
@@ -269,13 +269,34 @@ Abweichungen und Grenzen:
   `returned` (Rückläufer). Bestätigung durch die Person und sachliche Prüfung folgen mit der Selbstauskunft
   (Paket 3). Lehnt SAP ab (Kreditor unbekannt oder gesperrt, Kontierung fehlt, Beleg abgelehnt), sind die Posten
   wieder genehmigt und offen; ein Rückläufer geht nach einer Kontoänderung zurück in die Genehmigung. Gibt es Posten
-  in den neuen Ständen, sperrt `rueckfall_pruefen` den Rückfall auf ein älteres Image.
+  in den neuen Ständen oder überhaupt Zahlungsaufträge, sperrt `rueckfall_pruefen` den Rückfall auf ein älteres Image
+  (dessen Modell kennt die Aufträge nicht, ihr Fremdschlüssel verhinderte das Löschen eines Mandanten); gezählt wird in
+  einer Anweisung. Die Codes der Ablehnung und des Rückläufers sind feste Listen (Enum in den Verträgen); abgelehnt
+  wird nur mit endgültigem Grund, ein unklarer Ausgang (nicht lesbar, nicht erreichbar) ist keine Ablehnung.
+- **Kreditornummer:** Eine neue Kreditornummer setzt die Genehmigung offener Posten an die Person zurück (wie eine
+  Kontoänderung); während ein Auftrag der Person übergeben wird, ist sie gesperrt. Ausstehende Posten sperrt die
+  Änderung vorher, damit eine gleichzeitige Genehmigung entweder zurückgesetzt wird oder erst nach der Änderung
+  festgeschrieben wird.
 - **Keine Doppelbuchung:** Der Adapter sucht vor jeder Buchung einen Kreditorposten mit der Referenz; das
-  Zustellprotokoll verhindert eine zweite Zustellung desselben Auftrags.
-- **Ausgezahlt** meldet der tägliche Abgleich (`manage.py finanzverfahren_abgleich`, 06:20 Uhr) nach dem Ausgleich
-  des Kreditorpostens in SAP.
+  Zustellprotokoll verhindert eine zweite Zustellung desselben Auftrags. Als eigener Beleg zählt nur ein Kreditorposten
+  mit Referenz, Kreditor und Betrag des Auftrags. Eine Antwort ohne Beleg gilt nur mit Fehler im Protokoll von SAP als
+  Ablehnung; unlesbare oder unvollständige Antworten sind ein unklarer Ausgang und werden wiederholt, die Posten bleiben
+  gebunden. Die Suche nach dem Beleg liest alle Seiten der Treffer, auch wenn fremde Belege dieselbe Referenz tragen.
+  Eine Änderung der Anbindung macht aus einem unklaren Ausgang keine Ablehnung: Ausgeschaltet nach einem ersten
+  Versuch wartet der Auftrag, und System und Buchungskreis (`OutboundAdapter.ziel`) lassen sich weder ändern noch
+  leeren, solange etwas offen ist (`OutboundAdapter.ungeklaert`; bei SAP: Zustellung eines Auftrags läuft oder wird
+  wiederholt, oder ein gebuchter Beleg ist noch nicht ausgezahlt, weil der Abgleich nur das aktuelle Ziel liest).
+  Ausschalten mit stehenden Angaben und ein neues Kennwort gehen immer. Der Adapter liest die Anbindung erst nach dem Vermerk des Versuchs im Protokoll und unter derselben
+  Zeilensperre wie das Speichern; ein gleichzeitiger Wechsel sieht den Versuch also immer. Ein Buchungskreis eines Systems gehört genau einem Mandanten, auch wenn dessen Anbindung
+  ausgeschaltet ist oder er gewechselt hat, nachdem dort schon gebucht wurde (frühere Ziele verschlüsselt in der
+  Anbindung), weil jeder Mandant seine Referenzen selbst zählt. Erfasser des Belegs (`CreatedByUser`) ist der
+  Kommunikationsbenutzer.
+- **Abgleich:** Der tägliche Abgleich (`manage.py finanzverfahren_abgleich`, 06:20 Uhr) geht seitenweise durch alle
+  offenen Aufträge (`session.payment_order.open` mit `after`), meldet ausgeglichene Kreditorposten als ausgezahlt und
+  holt Rückmeldungen nach, die nach der Zustellung nicht ankamen (aus dem Zustellprotokoll oder über den Beleg in
+  SAP). Scheitert er bei einer Anbindung oder nimmt Session eine Rückmeldung nicht an, endet der Lauf mit Fehler.
 - **Nicht über SAP:** Posten an den Arbeitgeber gehen weiter über die SEPA-Datei, ebenso Personen ohne
-  Kreditornummer. Monatspauschalen, SAP ECC (IDoc), SEPA-Zahlungsaufträge und der Kontoauszug-Import (camt.053)
+  Kreditornummer. Posten in einer anderen Währung als Euro bleiben offen (Aufträge und Belege sind in Euro). Monatspauschalen, SAP ECC (IDoc), SEPA-Zahlungsaufträge und der Kontoauszug-Import (camt.053)
   folgen in Paket 2c.
 - **Grenzen:** Die Pfade der Dienste sind die Vorgaben von SAP S/4HANA Cloud und lassen sich je Anbindung ändern.
   Getestet ist gegen eine Nachbildung der Dienste. Ein Test gegen ein echtes SAP-System einer Kommune steht noch aus.
@@ -287,7 +308,7 @@ Ausgangsadapter aus Paket 2a. Gebaut wie in Teil C beschrieben, mit diesen Entsc
 
 - **Weg über die Drehscheibe:** Ein Abschluss (Freigabe der Vorlage, Beschluss, Genehmigung der Niederschrift,
   Versand der Ladung, je nach Fachregel) legt je Akte eine Übergabe an (`SessionAblageUebergabe`, Migration
-  `session.0090`): welche Dokumente in welcher Fassung, Anlass, Stand. Ab da sind die Dokumente schreibgeschützt.
+  `session.0093`): welche Dokumente in welcher Fassung, Anlass, Stand. Ab da sind die Dokumente schreibgeschützt.
   Schreibschutz, Übergabe und Ereignis entstehen in einer Transaktion. Liefert mandari selbst, entsteht das Ereignis
   `session.record.transfer_requested`. Die Ausgangsadapter `dms.cmis`, `dms.xdomea` und `dms.datei`
   (`hub/adapters/dms/`) lesen Angaben und Inhalte über die Abfragen `session.record_transfer.export` und
@@ -297,7 +318,9 @@ Ausgangsadapter aus Paket 2a. Gebaut wie in Teil C beschrieben, mit diesen Entsc
   Akte (`uebergabe`), und das DMS meldet über dieselben Befehle mit dem Recht „Einstellungen verwalten“. Die
   Anbindung je Zielsystem (Adresse, Zielordner, Benutzer, Kennwort; bei CMIS Repository und Adressmuster, bei xdomea
   die empfangende Stelle) liegt verschlüsselt bei der Drehscheibe. Session nimmt nur das Formular entgegen
-  (`session.dms_connection.configure|check`).
+  (`session.dms_connection.configure|check`). Wie der SAP-Adapter lesen die DMS-Adapter die Anbindung erst beim
+  Zustellen, nach dem Vermerk des Versuchs und unter der Sperre der Anbindung (`anbindungen.lesen_zum_zustellen`);
+  Zugangsdaten stehen so nie in der Nachricht.
 - **Ablehnung und neuer Versuch:** Lehnt das DMS ab, führt wieder mandari, und der Grund steht im Übergabeprotokoll.
   „An das DMS übergeben“ auf der Akte (`session.record.transfer`) legt eine neue Übergabe an. Eine neue Übergabe
   statt einer Wiederholung, weil das Zustellprotokoll einen abgeschlossenen Schlüssel nie erneut zustellt.

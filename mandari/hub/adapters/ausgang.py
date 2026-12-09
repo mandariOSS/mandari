@@ -32,6 +32,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, Final
 
@@ -120,6 +121,26 @@ class OutboundAdapter(ABC):
     def verbindung_pruefen(self, anbindung: Anbindung) -> None:
         """Erreichbarkeit und Anmeldung prüfen, ohne etwas zu schreiben; wirft ``ZustellError``."""
         raise ZustellError("nicht_pruefbar", dauerhaft=True)
+
+    def ziel(self, adresse: str, einstellungen: Mapping[str, str]) -> str:
+        """
+        Bereich im Fremdsystem, in den nur ein Mandant zustellen darf (etwa ein Buchungskreis, wenn die Referenzen je
+        Mandant zählen); leer: beliebig teilbar. ``anbindungen.speichern`` lehnt eine Anbindung ab, wenn ein anderer
+        Mandant eine mit demselben Ziel hat, auch eine ausgeschaltete, oder eins, das dieser Mandant früher benutzt hat.
+        """
+        return ""
+
+    def ungeklaert(self, mandant: str) -> bool:
+        """
+        Hat der Mandant Zustellungen mit offenem Ausgang (laufen oder werden wiederholt)? Solange lehnt
+        ``anbindungen.speichern`` einen Wechsel des Ziels ab, auch zu einem leeren: Ein Versuch kann im bisherigen Ziel
+        angekommen sein, und der nächste fände ihn im neuen nicht. Adapter mit eigener Sicht auf den Stand (etwa ein von
+        Hand geklärter Auftrag oder ein Beleg, dessen Zahlung der Abgleich im bisherigen Ziel noch sucht) überschreiben
+        das.
+        """
+        return Zustellung.objects.filter(
+            adapter=self.name, tenant_ref=mandant, status__in=(Zustellstatus.LAEUFT, Zustellstatus.WIEDERHOLEN)
+        ).exists()
 
     def anbindung(self, mandant: str) -> Anbindung | None:
         """Anbindung des Mandanten an diesen Adapter, wenn sie eingeschaltet und vollständig ist."""

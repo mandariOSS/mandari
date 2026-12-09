@@ -88,6 +88,7 @@ RESTORED_FIELDS = (
     "deadline",
     "main_text",
     "resolution_text",
+    "content_html",
     "has_financial_impact",
     "financial_impact_note",
 )
@@ -145,6 +146,8 @@ def _fields(paper: SessionPaper) -> dict[str, Any]:
         "deadline": paper.deadline,
         "main_text": paper.main_text,
         "resolution_text": paper.resolution_text,
+        # Dokument aus dem Vorlageneditor (Issue #150)
+        "content_html": paper.content_html,
         "has_financial_impact": paper.has_financial_impact,
         "financial_impact_note": paper.financial_impact_note,
         "details": _details(paper),
@@ -178,7 +181,10 @@ def _entries(paper: SessionPaper) -> list[dict[str, Any]]:
 
 def _fingerprint(fields: dict[str, Any], entries: list[dict[str, Any]]) -> str:
     payload = {
-        "fields": {key: value for key, value in fields.items() if key != "status"},
+        # Ohne Dokument aus dem Vorlageneditor bleibt der Fingerabdruck wie vor Issue #150
+        "fields": {
+            key: value for key, value in fields.items() if key != "status" and not (key == "content_html" and not value)
+        },
         "files": [[str(e["attachment_id"]), e["sha256"], e["name"], e["is_public"]] for e in entries],
     }
     raw = json.dumps(payload, sort_keys=True, default=str, ensure_ascii=False)

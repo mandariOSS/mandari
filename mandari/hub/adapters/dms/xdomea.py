@@ -29,7 +29,7 @@ class XdomeaAdapter(DmsAdapter):
     """Liefert Übergaben als xdomea-Abgabe in einen WebDAV-Austauschordner."""
 
     name = NAME
-    ziel = "xdomea"
+    zielsystem = "xdomea"
 
     def ablegen(self, mandant: str, uebergabe: dict[str, Any], daten: dict[str, Any]) -> DmsQuittung:
         einstellungen = daten["einstellungen"]

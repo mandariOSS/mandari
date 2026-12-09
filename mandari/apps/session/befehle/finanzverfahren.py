@@ -181,6 +181,7 @@ def uebergeben(kontext: Kontext) -> HandlerResult:
         "posten": ergebnis.posten,
         "summe": f"{ergebnis.summe:.2f}",
         "an_arbeitgeber": ergebnis.an_arbeitgeber,
+        "andere_waehrung": ergebnis.andere_waehrung,
         "storniert": storniert,
     }
     if ergebnis.auftraege or storniert:

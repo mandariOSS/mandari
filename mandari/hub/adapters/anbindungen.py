@@ -13,15 +13,25 @@ from collections.abc import Mapping
 from typing import Any
 
 from django.core.exceptions import ValidationError
+from django.db import connection, transaction
 from django.utils import timezone
 
 from . import verbindung
-from .ausgang import ZustellError, adapter
-from .models import Anbindung
+from .ausgang import OutboundAdapter, ZustellError, adapter
+from .models import Anbindung, Zustellstatus, Zustellung
 
 #: Höchstzahl der Einträge in ``einstellungen`` und ``zugang`` (Schutz vor beliebig großen Inhalten)
 MAX_FELDER = 30
 MAX_WERT = 2000
+ZIEL_BELEGT = (
+    "Dieses Ziel ist schon einem anderen Mandanten dieser Installation zugeordnet (gleiches System und gleicher "
+    "Bereich, etwa Buchungskreis), jetzt oder früher. Je Ziel ist nur ein Mandant möglich."
+)
+ZIEL_UNGEKLAERT = (
+    "Über diese Anbindung ist noch etwas offen (etwa eine Buchung ohne lesbare Antwort oder ein gebuchter, noch nicht "
+    "ausgezahlter Beleg). Bis dahin lassen sich System und Bereich (etwa Buchungskreis) weder ändern noch leeren. "
+    "Zugangsdaten und Kontierung lassen sich ändern; zum Ausschalten die übrigen Angaben stehen lassen."
+)
 
 
 class AnbindungError(ValueError):
@@ -64,7 +74,8 @@ def speichern(
     Anbindung anlegen oder ändern. In ``zugang`` lässt ein leerer Wert das gespeicherte Geheimnis stehen (Formulare
     zeigen Geheimnisse nie an); ``None`` lässt alle stehen. Wirft ``AnbindungError``.
     """
-    if adapter(name) is None:
+    eintrag = adapter(name)
+    if eintrag is None:
         raise AnbindungError("adapter", "Diese Anbindung gibt es in dieser Installation nicht.")
     pruefbar = (adresse or "").strip()
     if pruefbar:
@@ -74,22 +85,84 @@ def speichern(
             raise AnbindungError("adresse", str(fehler.messages[0])) from None
     elif aktiv:
         raise AnbindungError("adresse", "Zum Einschalten braucht es die Adresse des Systems.")
-    anbindung = holen(mandant, name) or Anbindung(tenant_ref=mandant, adapter=name)
-    bisher = anbindung.daten()
-    if bisher["adresse"] != pruefbar:
-        anbindung.geprueft_am = None
-        anbindung.pruefergebnis = ""
-    neue_einstellungen = (
-        _werte("einstellungen", einstellungen) if einstellungen is not None else bisher["einstellungen"]
-    )
-    neuer_zugang = dict(bisher["zugang"])
-    for schluessel, wert in _werte("zugang", zugang).items():
-        if wert:
-            neuer_zugang[schluessel] = wert
-    anbindung.aktiv = aktiv
-    anbindung.daten_setzen(adresse=pruefbar, einstellungen=neue_einstellungen, zugang=neuer_zugang)
-    anbindung.save()
+    with transaction.atomic():
+        # Zeilensperre wie beim Beginn einer Zustellung (``lesen_zum_zustellen``): Ein Wechsel des Ziels sieht jeden
+        # Versuch, der die bisherige Anbindung schon gelesen hat, und jeder spätere liest die neue
+        anbindung = Anbindung.objects.select_for_update().filter(tenant_ref=mandant, adapter=name).first() or Anbindung(
+            tenant_ref=mandant, adapter=name
+        )
+        bisher = anbindung.daten()
+        if bisher["adresse"] != pruefbar:
+            anbindung.geprueft_am = None
+            anbindung.pruefergebnis = ""
+        neue_einstellungen = (
+            _werte("einstellungen", einstellungen) if einstellungen is not None else bisher["einstellungen"]
+        )
+        neuer_zugang = dict(bisher["zugang"])
+        for schluessel, wert in _werte("zugang", zugang).items():
+            if wert:
+                neuer_zugang[schluessel] = wert
+        ziel = eintrag.ziel(pruefbar, neue_einstellungen)
+        ziele = _ziele(eintrag, mandant, bisher, ziel)
+        anbindung.aktiv = aktiv
+        anbindung.daten_setzen(adresse=pruefbar, einstellungen=neue_einstellungen, zugang=neuer_zugang, ziele=ziele)
+        _ziel_frei(eintrag, mandant, ziel)
+        anbindung.save()
     return anbindung
+
+
+def lesen_zum_zustellen(mandant: str, name: str) -> dict[str, Any] | None:
+    """
+    Daten der Anbindung für einen Zustellversuch, gelesen unter der Zeilensperre, die auch ``speichern`` nimmt (nur
+    für die Dauer des Lesens). Aufruf in ``deliver``, also nachdem der Rahmen den Versuch im Protokoll vermerkt hat:
+    Entweder sieht ein gleichzeitiger Wechsel des Ziels diesen Versuch und wird abgelehnt
+    (``OutboundAdapter.ungeklaert``), oder der Versuch liest schon das neue Ziel. ``None``, wenn die Anbindung fehlt
+    oder nicht eingeschaltet und vollständig ist.
+    """
+    with transaction.atomic():
+        anbindung = Anbindung.objects.select_for_update().filter(tenant_ref=mandant, adapter=name).first()
+        return anbindung.daten() if anbindung is not None and anbindung.bereit else None
+
+
+def _ziele(eintrag: OutboundAdapter, mandant: str, bisher: Mapping[str, Any], ziel: str) -> list[str]:
+    """
+    Früher benutzte Ziele nach dieser Änderung. Wechselt das Ziel, nachdem der Adapter für den Mandanten schon
+    zugestellt hat, bleibt das bisherige ihm zugeordnet: Dort liegen seine Belege, und ein anderer Mandant mit eigenen
+    Referenzen könnte sie für seine halten. Solange eine Zustellung ungeklärt ist, ist der Wechsel gesperrt
+    (``OutboundAdapter.ungeklaert``); ein Ausschalten bleibt möglich.
+    """
+    ziele = list(bisher.get("ziele") or [])
+    vorher = eintrag.ziel(bisher["adresse"], bisher["einstellungen"])
+    if not vorher or vorher == ziel:
+        return ziele
+    if eintrag.ungeklaert(mandant):
+        raise AnbindungError("adresse", ZIEL_UNGEKLAERT)
+    zugestellt = (
+        Zustellung.objects.filter(adapter=eintrag.name, tenant_ref=mandant).exclude(status=Zustellstatus.PROBE).exists()
+    )
+    if zugestellt and vorher not in ziele:
+        ziele.append(vorher)
+    return ziele
+
+
+def _ziel_frei(eintrag: OutboundAdapter, mandant: str, ziel: str) -> None:
+    """
+    ``AnbindungError``, wenn ein anderer Mandant dasselbe Ziel hat (``OutboundAdapter.ziel``), auch mit
+    ausgeschalteter Anbindung, oder es früher benutzt hat: Sonst könnte ein Mandant das Ziel übernehmen, sobald der
+    bisherige ausschaltet oder wechselt, und dessen Belege für eigene halten. Prüfen und Speichern laufen je Adapter
+    nacheinander (Sperre bis zum Ende der Transaktion), damit zwei gleichzeitige Einrichtungen nicht beide durchkommen.
+    """
+    if not ziel:
+        return
+    if connection.vendor == "postgresql":
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [f"hub.anbindung.ziel:{eintrag.name}"]
+            )
+    for andere in Anbindung.objects.filter(adapter=eintrag.name).exclude(tenant_ref=mandant):
+        daten = andere.daten()
+        if ziel == eintrag.ziel(daten["adresse"], daten["einstellungen"]) or ziel in daten["ziele"]:
+            raise AnbindungError("adresse", ZIEL_BELEGT)
 
 
 def pruefen(anbindung: Anbindung) -> str:

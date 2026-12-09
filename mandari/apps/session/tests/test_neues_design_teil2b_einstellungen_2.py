@@ -336,7 +336,12 @@ def test_reiter_und_unterpunkte_je_rolle() -> None:
     assert benutzer["url"] == _adresse(tenant, "settings_four_eyes")
     for name in ("nummernkreise", "mitzeichnung"):
         navi = _navi(client.get(welt["seiten"][name]))
-        assert [u["label"] for u in navi["unterpunkte"]] == ["Nummernkreise", "Mitzeichnung und Ämter"], name
+        assert [u["label"] for u in navi["unterpunkte"]] == [
+            "Vorlagenarten",
+            "Hausvorlagen",
+            "Nummernkreise",
+            "Mitzeichnung und Ämter",
+        ], name
     for name in ("datenschutz", "zugaenge"):
         navi = _navi(client.get(welt["seiten"][name]))
         assert [u["label"] for u in navi["unterpunkte"]] == [

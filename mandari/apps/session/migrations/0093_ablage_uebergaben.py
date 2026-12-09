@@ -11,8 +11,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("insight_core", "0081_kontaktanfrage_ticket_als_kennung"),
-        ("session", "0089_ablage_akten_dms"),
-        ("session", "0089_zahlungsauftraege"),
+        ("session", "0092_zahlungsauftraege"),
     ]
 
     operations = [

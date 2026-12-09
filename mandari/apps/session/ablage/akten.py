@@ -3,7 +3,7 @@
 Akten der Ablage (Issue #154): automatisch angelegt, nach dem Aktenplan geordnet, nach der zentralen Prüfung sichtbar.
 
 **Automatisch:** Jede Vorlage hat ihre Vorgangsakte, jede Sitzung ihre Sitzungsakte, jedes Gremium seine Gremienakte.
-Sie entstehen mit dem Objekt (Signal beim Anlegen, ``signale.py``); den Bestand legt die Migration ``session.0089`` an,
+Sie entstehen mit dem Objekt (Signal beim Anlegen, ``signale.py``); den Bestand legt die Migration ``session.0091`` an,
 nachträglich fehlende ``fehlende_anlegen`` (Verwaltungsbefehl ``session_akten_anlegen`` und nach jedem ``migrate``,
 ``post_migrate_anlegen``). Freie Ordner legt die Verwaltung über Befehle an.
 
@@ -117,7 +117,7 @@ def fehlende_anlegen(tenant: SessionTenant | None = None) -> int:
 def post_migrate_anlegen(sender: Any, **kwargs: Any) -> None:
     """
     Nach jedem ``migrate``: Akten für Objekte, die ein älteres Image während des Deploys ohne Akte angelegt hat
-    (zwischen der Migration ``session.0089`` und dem Umschalten). Idempotent; ein Fehler bricht den Deploy nicht ab.
+    (zwischen der Migration ``session.0091`` und dem Umschalten). Idempotent; ein Fehler bricht den Deploy nicht ab.
     """
     import logging
 

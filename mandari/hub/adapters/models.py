@@ -99,15 +99,29 @@ class Anbindung(models.Model):
         return f"{self.adapter} ({self.tenant_ref})"
 
     def daten(self) -> dict[str, Any]:
-        """Entschlüsselt: ``adresse`` (Text), ``einstellungen`` und ``zugang`` (je Wörterbuch)."""
+        """
+        Entschlüsselt: ``adresse`` (Text), ``einstellungen`` und ``zugang`` (je Wörterbuch), ``ziele`` (früher benutzte
+        Ziele des Adapters, ``OutboundAdapter.ziel``; Liste, fehlt bei Anbindungen ohne).
+        """
         roh = self.daten_verschluesselt
         if not roh:
-            return {"adresse": "", "einstellungen": {}, "zugang": {}}
+            return {"adresse": "", "einstellungen": {}, "zugang": {}, "ziele": []}
         werte: dict[str, Any] = json.loads(decrypt_key(bytes(roh)).decode("utf-8"))
+        werte.setdefault("ziele", [])
         return werte
 
-    def daten_setzen(self, *, adresse: str, einstellungen: dict[str, str], zugang: dict[str, str]) -> None:
-        klartext = json.dumps({"adresse": adresse, "einstellungen": einstellungen, "zugang": zugang}, sort_keys=True)
+    def daten_setzen(
+        self,
+        *,
+        adresse: str,
+        einstellungen: dict[str, str],
+        zugang: dict[str, str],
+        ziele: list[str] | None = None,
+    ) -> None:
+        werte: dict[str, Any] = {"adresse": adresse, "einstellungen": einstellungen, "zugang": zugang}
+        if ziele:
+            werte["ziele"] = sorted(set(ziele))
+        klartext = json.dumps(werte, sort_keys=True)
         self.daten_verschluesselt = encrypt_key(klartext.encode("utf-8"))
 
     @property

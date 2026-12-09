@@ -1,0 +1,194 @@
+/*
+ * Vorlagen in Session (Issues #150, #1774): Kopf der Hausvorlage und feste Abschnitte.
+ *
+ * Gilt im Editor (templates/session/neu/vorlage_editor.html), in der Druckansicht und im PDF der Satz-Kette
+ * (templates/satz/druck.html über zusatz_css). Maße in mm und pt wie dokument-satz.css: Das Blatt ist immer weiß,
+ * die Farben des Papiers sind deshalb fest (auch im dunklen Modus).
+ */
+
+/* Infoblock rechts unter dem Briefkopf: Vorlagenart, Nummer, Datum, Federführung … */
+.satz-kopf .vorlage-info {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.6mm 4mm;
+  width: 75mm;
+  margin: 6mm 0 0 auto;
+  font-size: 9pt;
+  line-height: 1.35;
+}
+.satz-kopf .vorlage-info > div {
+  display: contents;
+}
+.satz-kopf .vorlage-info dt {
+  color: #4b5563;
+}
+.satz-kopf .vorlage-info dd {
+  margin: 0;
+  color: #111827;
+  overflow-wrap: anywhere;
+}
+
+/* Betreff der Vorlage */
+.satz-kopf .vorlage-betreff {
+  margin: 7mm 0 0;
+  font-size: 13pt;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #111827;
+}
+
+/* Beratungsfolge als Tabelle */
+.satz-kopf .vorlage-beratungsfolge {
+  width: 100%;
+  margin: 4mm 0 0;
+  border-collapse: collapse;
+  font-size: 9pt;
+  line-height: 1.35;
+  color: #111827;
+}
+.satz-kopf .vorlage-beratungsfolge th,
+.satz-kopf .vorlage-beratungsfolge td {
+  padding: 1mm 2mm 1mm 0;
+  border-bottom: 0.5pt solid #9ca3af;
+  text-align: left;
+  vertical-align: top;
+}
+.satz-kopf .vorlage-beratungsfolge th {
+  font-weight: 700;
+}
+
+/* Abschnitt: kein eigener Abstand, die Überschrift trägt ihn */
+#editor-container .tiptap.dokument-satz section.vorlage-abschnitt,
+#editor-container .tiptap section.vorlage-abschnitt {
+  display: block;
+  margin: 0;
+  padding: 0;
+}
+
+/* Gesperrte Überschrift aus der Hausvorlage: wie h2 des Satzes, nicht bearbeitbar */
+#editor-container .tiptap h2.vorlage-abschnitt-titel {
+  cursor: default;
+  user-select: none;
+}
+/* Erste Überschrift des Dokuments ohne Abstand darüber (wie das erste Element in dokument-satz.css) */
+#editor-container .tiptap.dokument-satz > section.vorlage-abschnitt:first-child > h2:first-child {
+  padding-top: 0;
+}
+
+/* Platzhalter: echter Wert, im Editor leicht hinterlegt (im Druck wie Text). Farben aus der Textfarbe, damit sie
+   auf dem Blatt und in der Textansicht (hell und dunkel) passen. */
+#editor-container .tiptap .vorlage-platzhalter {
+  border-radius: 2px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent);
+}
+#editor-container .tiptap.ProseMirror[contenteditable="false"] .vorlage-platzhalter {
+  background: none;
+  box-shadow: none;
+}
+#editor-container .tiptap .vorlage-platzhalter.ProseMirror-selectednode {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+
+/* Leerer Abschnitt im Editor: Hinweis statt leerer Zeile (nur Bildschirm, ändert die Höhe nicht) */
+#editor-container .tiptap.ProseMirror[contenteditable="true"] section.vorlage-abschnitt > p:only-of-type:has(> br.ProseMirror-trailingBreak:only-child)::before {
+  content: "Text eingeben …";
+  float: left;
+  height: 0;
+  color: color-mix(in srgb, currentColor 45%, transparent);
+  pointer-events: none;
+}
+
+/* Textansicht ohne Seiten (schmale Bildschirme oder auf Wunsch): ruhige Lesespalte in der Schrift der Oberfläche */
+.vorlage-editor:not(.vorlage-seiten) #editor-container .tiptap {
+  max-width: 46rem;
+  min-height: 50vh;
+  margin: 0 auto;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+  outline: none;
+}
+.vorlage-editor:not(.vorlage-seiten) #editor-container .tiptap h2.vorlage-abschnitt-titel {
+  margin: 1.75rem 0 0.5rem;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.vorlage-editor:not(.vorlage-seiten) #editor-container .tiptap > section:first-child > h2:first-child {
+  margin-top: 0;
+}
+.vorlage-editor:not(.vorlage-seiten) #editor-container .tiptap :is(p, ul, ol, table, blockquote) {
+  margin: 0 0 0.75em;
+}
+.vorlage-editor:not(.vorlage-seiten) #editor-container .tiptap :is(ul, ol) {
+  padding-left: 1.5em;
+}
+.vorlage-editor:not(.vorlage-seiten) #editor-container .tiptap ul {
+  list-style: disc;
+}
+.vorlage-editor:not(.vorlage-seiten) #editor-container .tiptap ol {
+  list-style: decimal;
+}
+.vorlage-editor:not(.vorlage-seiten) #editor-container .tiptap h3 {
+  margin: 1rem 0 0.25rem;
+  font-weight: 600;
+}
+.vorlage-editor:not(.vorlage-seiten) #editor-container .tiptap table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.vorlage-editor:not(.vorlage-seiten) #editor-container .tiptap :is(td, th) {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  vertical-align: top;
+}
+.vorlage-editor:not(.vorlage-seiten) #editor-container .tiptap blockquote {
+  padding-left: 0.75rem;
+  border-left: 3px solid color-mix(in srgb, currentColor 30%, transparent);
+}
+/* Seitenansicht: die Hülle trägt die gezoomte Größe des Seitenstapels (frontend/satz/steuerung.ts) */
+.vorlage-editor.vorlage-seiten .satz-huelle {
+  position: relative;
+  margin: 0 auto;
+}
+.vorlage-editor .satz-bogen {
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent);
+}
+
+/* Abschnitte auf der Seite der Vorlage (templates/session/neu/vorlage.html): bereinigtes HTML aus dem Editor */
+.vorlage-text > :last-child {
+  margin-bottom: 0;
+}
+.vorlage-text :is(p, ul, ol, table, blockquote) {
+  margin: 0 0 0.75em;
+}
+.vorlage-text :is(ul, ol) {
+  padding-left: 1.5em;
+}
+.vorlage-text ul {
+  list-style: disc;
+}
+.vorlage-text ol {
+  list-style: decimal;
+}
+.vorlage-text :is(h1, h2, h3) {
+  margin: 1em 0 0.25em;
+  font-weight: 600;
+}
+.vorlage-text table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.vorlage-text :is(td, th) {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  vertical-align: top;
+  text-align: left;
+}
+.vorlage-text blockquote {
+  padding-left: 0.75rem;
+  border-left: 3px solid color-mix(in srgb, currentColor 30%, transparent);
+}

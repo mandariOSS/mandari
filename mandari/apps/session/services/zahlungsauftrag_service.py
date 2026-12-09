@@ -9,7 +9,8 @@ nur (``hub.adapters``, Adapter ``finanzverfahren.sap_s4``). Der Weg:
    Person zu einem Zahlungsauftrag gebündelt. Jeder Auftrag erhält eine Referenz aus dem Zähler der SEPA-Exporte; die
    Posten tragen sie als Export-Referenz (so greifen alle bisherigen Sperren gegen Storno und doppelten Export) und
    bleiben genehmigt, bis das Finanzverfahren gebucht hat. Posten an den Arbeitgeber gehen weiter über die SEPA-Datei;
-   Personen ohne Kreditornummer oder mit gerade nicht lesbarem Profil bleiben offen und werden gemeldet.
+   Personen ohne Kreditornummer oder mit gerade nicht lesbarem Profil bleiben offen und werden gemeldet, ebenso
+   Posten in einer anderen Währung als Euro (Aufträge und Belege sind in Euro).
 2. **Inhalt** (:func:`inhalt`): Der Adapter liest den Auftrag über die Abfrage ``session.payment_order.export``:
    Referenz, Kreditornummer, Zeitraum und je Postenart und Steuerart Betrag und Zahl. Keine Namen, keine Bankdaten.
 3. **Rückmeldung** über Befehle (:func:`gebucht`, :func:`ausgezahlt`, :func:`abgelehnt`, :func:`zurueckgekommen`):
@@ -88,6 +89,8 @@ class Uebergabe:
     profil_nicht_lesbar: list[Any] = field(default_factory=list)
     #: Posten an den Arbeitgeber (gehen weiter über die SEPA-Datei)
     an_arbeitgeber: int = 0
+    #: Posten in einer anderen Währung als Euro (bleiben genehmigt und offen)
+    andere_waehrung: int = 0
 
 
 def _kreditor(profil: Any) -> str | None:
@@ -118,20 +121,24 @@ def uebergeben(tenant: Any, auswahl: QuerySet[Any], *, zeitraum: tuple[date, dat
         )
         an_person = [p for p in posten if p.zahlungsempfaenger != "arbeitgeber"]
         ergebnis.an_arbeitgeber = len(posten) - len(an_person)
+        in_euro = [p for p in an_person if (p.currency or "EUR").upper() == "EUR"]
+        ergebnis.andere_waehrung = len(an_person) - len(in_euro)
         je_person: dict[Any, list[Any]] = defaultdict(list)
-        for eintrag in an_person:
+        for eintrag in in_euro:
             je_person[eintrag.person_id].append(eintrag)
         profile = allowance_service.profiles_for(je_person)
         jetzt = timezone.now()
+        mit_kreditor: list[tuple[Any, list[Any]]] = []
         for person_id, liste in je_person.items():
             kreditor = _kreditor(profile.get(person_id))
             if kreditor is None:
                 ergebnis.profil_nicht_lesbar.append(person_id)
-                continue
-            if not kreditor:
+            elif not kreditor:
                 ergebnis.ohne_kreditor.append(person_id)
-                continue
-            referenz = allowance_service.next_export_reference(tenant)
+            else:
+                mit_kreditor.append((person_id, liste))
+        referenzen = allowance_service.next_export_references(tenant, len(mit_kreditor))
+        for (person_id, liste), referenz in zip(mit_kreditor, referenzen, strict=True):
             summe = sum((p.amount for p in liste), Decimal("0.00"))
             auftrag = SessionZahlungsauftrag.objects.create(
                 tenant=tenant,
@@ -250,14 +257,24 @@ def zurueckgekommen(auftrag: Any, code: str) -> bool:
     return True
 
 
-def offene(tenant: Any, *, grenze: int) -> list[dict[str, str]]:
-    """Übergebene, noch nicht ausgezahlte Aufträge mit Belegnummer (für den Abgleich des Adapters), älteste zuerst."""
+def offene(tenant: Any, *, grenze: int, nach: Any = None) -> list[dict[str, str]]:
+    """
+    Noch nicht abgeschlossene Aufträge für den Abgleich des Adapters: angeordnet (Rückmeldung der Buchung fehlt noch)
+    und übergeben (gebucht, noch nicht ausgezahlt), mit Stand und Belegnummer. Seitenweise nach Kennung, damit der
+    Abgleich alle erreicht, auch wenn die ältesten lange offen bleiben; ``nach`` ist die letzte Kennung der vorigen
+    Seite.
+    """
     from apps.session.models import SessionZahlungsauftrag
 
-    auftraege = SessionZahlungsauftrag.objects.filter(tenant=tenant, status=SessionZahlungsauftrag.UEBERGEBEN).order_by(
-        "uebergeben_am", "pk"
-    )[:grenze]
-    return [{"payment_order": str(a.pk), "reference": a.referenz, "document": a.belegnummer} for a in auftraege]
+    auftraege = SessionZahlungsauftrag.objects.filter(
+        tenant=tenant, status__in=(SessionZahlungsauftrag.ANGEORDNET, SessionZahlungsauftrag.UEBERGEBEN)
+    )
+    if nach is not None:
+        auftraege = auftraege.filter(pk__gt=nach)
+    return [
+        {"payment_order": str(a.pk), "status": a.status, "reference": a.referenz, "document": a.belegnummer}
+        for a in auftraege.order_by("pk")[:grenze]
+    ]
 
 
 def letzte_uebergabe(tenant: Any) -> dict[str, Any] | None:

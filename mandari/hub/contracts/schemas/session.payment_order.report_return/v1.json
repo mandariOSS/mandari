@@ -21,9 +21,15 @@
     },
     "code": {
       "title": "Code",
-      "description": "Fester Code ohne Inhalte, z. B. kreditor_unbekannt.",
+      "description": "Fester Code ohne Inhalte nach den Rückgabegründen im SEPA-Verfahren, z. B. konto_aufgeloest (Liste: apps.session.models.RUECKLAEUFERCODES).",
       "type": "string",
-      "pattern": "^[a-z][a-z0-9_]{0,39}$"
+      "enum": [
+        "konto_aufgeloest",
+        "konto_ungueltig",
+        "konto_gesperrt",
+        "empfaenger_verstorben",
+        "sonstiger_grund"
+      ]
     }
   },
   "examples": [
