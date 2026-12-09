@@ -42,14 +42,8 @@ class Migration(migrations.Migration):
                         serialize=False,
                     ),
                 ),
-                (
-                    "referenz",
-                    models.CharField(
-                        help_text="Referenz im Beleg, z. B. SG-2026-0004",
-                        max_length=16,
-                        verbose_name="Referenz",
-                    ),
-                ),
+                ("jahr", models.PositiveSmallIntegerField(verbose_name="Jahr der Referenz")),
+                ("nummer", models.PositiveIntegerField(verbose_name="Nummer der Referenz")),
                 (
                     "betrag",
                     models.DecimalField(decimal_places=2, max_digits=10, verbose_name="Betrag"),
@@ -77,9 +71,10 @@ class Migration(migrations.Migration):
                 ),
                 (
                     "belegnummer",
-                    models.CharField(
+                    apps.common.feldverschluesselung.VerschluesseltesTextfeld(
                         blank=True,
                         default="",
+                        einzeilig=True,
                         help_text="Buchungskreis/Jahr/Beleg",
                         max_length=40,
                         verbose_name="Belegnummer",
@@ -87,7 +82,27 @@ class Migration(migrations.Migration):
                 ),
                 (
                     "fehlercode",
-                    models.CharField(blank=True, default="", max_length=40, verbose_name="Fehlercode"),
+                    models.CharField(
+                        blank=True,
+                        choices=[
+                            ("kreditor_unbekannt", "Kreditor unbekannt"),
+                            ("kreditor_gesperrt", "Kreditor gesperrt"),
+                            ("kontierung_fehlt", "Sachkonto fehlt"),
+                            ("sap_abgelehnt", "Beleg abgelehnt"),
+                            ("ausgeschaltet", "Anbindung ausgeschaltet"),
+                            ("anmeldung", "Anmeldung abgelehnt"),
+                            ("abgelehnt", "Anfrage abgelehnt"),
+                            ("antwort_unlesbar", "Antwort nicht lesbar"),
+                            ("nur_https", "Nur über https"),
+                            ("verbindung", "Nicht erreichbar"),
+                            ("zeitgrenze", "Zeitgrenze überschritten"),
+                            ("dienstfehler", "Fehler im Finanzverfahren"),
+                            ("ueberlastet", "Finanzverfahren überlastet"),
+                        ],
+                        default="",
+                        max_length=40,
+                        verbose_name="Fehlercode",
+                    ),
                 ),
                 (
                     "angeordnet_am",
@@ -159,7 +174,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="sessionzahlungsauftrag",
             constraint=models.UniqueConstraint(
-                fields=("tenant", "referenz"),
+                fields=("tenant", "jahr", "nummer"),
                 name="uniq_session_zahlungsauftrag_referenz",
             ),
         ),

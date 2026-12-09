@@ -136,7 +136,7 @@ def uebergeben(tenant: Any, auswahl: QuerySet[Any], *, zeitraum: tuple[date, dat
             auftrag = SessionZahlungsauftrag.objects.create(
                 tenant=tenant,
                 person_id=person_id,
-                referenz=referenz,
+                **SessionZahlungsauftrag.referenz_teile(referenz),
                 betrag=summe,
                 anzahl=len(liste),
                 zeitraum_von=zeitraum[0],
