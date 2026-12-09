@@ -30,6 +30,7 @@ Zustand, Speichern und Echtzeit: Alpine-Komponente `vorbereitung` (frontend/alpi
 {% elif meeting %}
 {{ prepare_config|json_script:"prepare-config" }}
 {{ aufgaben_config|json_script:"vorbereitung-aufgaben" }}
+{{ rede_config|json_script:"vorbereitung-rede" }}
 <div class="vb wf" x-data="vorbereitung" @keydown.window="handleKeydown($event)">
     {% include "work/meetings/vorbereitung/_kopf.html" %}
     <div class="vb-flaeche">

@@ -216,6 +216,18 @@ urlpatterns = [
         meetings_views.SpeechNoteAPIView.as_view(),
         name="meeting_speech_api",
     ),
+    # Redebeitrag als Dokument im Dokumenteditor (Issue #1861)
+    path(
+        "<slug:org_slug>/meetings/<uuid:meeting_id>/speech/<uuid:item_id>/dokument/",
+        meetings_views.SpeechDocumentAPIView.as_view(),
+        name="meeting_speech_document_api",
+    ),
+    # Weg der Vorlage für den Reiter „Beratungsverlauf“ (Issue #1855)
+    path(
+        "<slug:org_slug>/meetings/<uuid:meeting_id>/verlauf/<uuid:item_id>/",
+        meetings_views.AgendaVerlaufAPIView.as_view(),
+        name="meeting_verlauf_api",
+    ),
     # Aufgaben aus einem TOP (neue Vorbereitung, #856)
     path(
         "<slug:org_slug>/meetings/<uuid:meeting_id>/tasks/<uuid:item_id>/",

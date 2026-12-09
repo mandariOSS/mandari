@@ -433,11 +433,12 @@ class TestVorbereitungNeu:
         expect(eintrag).to_be_visible()
         screenshot("vorbereitung_neu_2560_aufgaben")
 
-        # Handy: alle fünf Reiter erreichbar (kurze Beschriftung), Aufgabe und Formular ohne seitliches Überlaufen
+        # Handy: alle sechs Reiter erreichbar (kurze Beschriftung), Aufgabe und Formular ohne seitliches Überlaufen
         page.set_viewport_size({"width": 390, "height": 844})
         reiter = page.get_by_role("tab", name="Aufgaben")
         expect(reiter).to_have_attribute("aria-selected", "true")
         expect(page.get_by_role("tab", name="Rede")).to_be_visible()
+        expect(page.get_by_role("tab", name="Verlauf")).to_be_visible()
         leiste = page.evaluate(
             "() => { const l = document.querySelector('.vb-reiter');"
             " return {voll: l.scrollWidth, sichtbar: l.clientWidth,"
