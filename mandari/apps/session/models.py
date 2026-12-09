@@ -5313,7 +5313,8 @@ class SessionFraktionssitzungTeilnahme(models.Model):
 
 #: Feste Codes, mit denen das Finanzverfahren einen Zahlungsauftrag ablehnt oder zurückgibt (Sätze für die Oberfläche:
 #: ``services.zahlungsauftrag_service.GRUENDE``); ein unbekannter Code zeigt den allgemeinen Grund
-FEHLERCODES: list[tuple[str, str]] = [
+#: Codes der Ablehnung eines Zahlungsauftrags (``session.payment_order.reject``, Enum im Vertrag)
+ABLEHNUNGSCODES: list[tuple[str, str]] = [
     ("kreditor_unbekannt", "Kreditor unbekannt"),
     ("kreditor_gesperrt", "Kreditor gesperrt"),
     ("kontierung_fehlt", "Sachkonto fehlt"),
@@ -5328,6 +5329,15 @@ FEHLERCODES: list[tuple[str, str]] = [
     ("dienstfehler", "Fehler im Finanzverfahren"),
     ("ueberlastet", "Finanzverfahren überlastet"),
 ]
+#: Codes eines Rückläufers (``session.payment_order.report_return``), nach den Rückgabegründen im SEPA-Verfahren
+RUECKLAEUFERCODES: list[tuple[str, str]] = [
+    ("konto_aufgeloest", "Konto aufgelöst"),
+    ("konto_ungueltig", "Konto ungültig"),
+    ("konto_gesperrt", "Konto gesperrt"),
+    ("empfaenger_verstorben", "Empfänger verstorben"),
+    ("sonstiger_grund", "Sonstiger Grund"),
+]
+FEHLERCODES: list[tuple[str, str]] = [*ABLEHNUNGSCODES, *RUECKLAEUFERCODES]
 
 
 class SessionZahlungsauftrag(Mandantenbezug, models.Model):

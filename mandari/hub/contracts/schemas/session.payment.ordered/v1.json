@@ -21,7 +21,7 @@
     "reference": {
       "description": "Referenz im Beleg, z. B. SG-2026-0004.",
       "type": "string",
-      "pattern": "^SG-[0-9]{4}-[0-9]{4,6}$"
+      "pattern": "^SG-[0-9]{4}-[0-9]{4,8}$"
     }
   },
   "examples": [

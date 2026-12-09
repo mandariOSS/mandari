@@ -269,11 +269,18 @@ Abweichungen und Grenzen:
   `returned` (Rückläufer). Bestätigung durch die Person und sachliche Prüfung folgen mit der Selbstauskunft
   (Paket 3). Lehnt SAP ab (Kreditor unbekannt oder gesperrt, Kontierung fehlt, Beleg abgelehnt), sind die Posten
   wieder genehmigt und offen; ein Rückläufer geht nach einer Kontoänderung zurück in die Genehmigung. Gibt es Posten
-  in den neuen Ständen, sperrt `rueckfall_pruefen` den Rückfall auf ein älteres Image.
+  in den neuen Ständen oder Aufträge, die gerade übergeben werden, sperrt `rueckfall_pruefen` den Rückfall auf ein
+  älteres Image. Die Codes der Ablehnung und des Rückläufers sind feste Listen (Enum in den Verträgen).
+- **Kreditornummer:** Eine neue Kreditornummer setzt die Genehmigung offener Posten an die Person zurück (wie eine
+  Kontoänderung); während ein Auftrag der Person übergeben wird, ist sie gesperrt.
 - **Keine Doppelbuchung:** Der Adapter sucht vor jeder Buchung einen Kreditorposten mit der Referenz; das
-  Zustellprotokoll verhindert eine zweite Zustellung desselben Auftrags.
-- **Ausgezahlt** meldet der tägliche Abgleich (`manage.py finanzverfahren_abgleich`, 06:20 Uhr) nach dem Ausgleich
-  des Kreditorpostens in SAP.
+  Zustellprotokoll verhindert eine zweite Zustellung desselben Auftrags. Eine unlesbare Antwort auf eine Buchung gilt
+  als unklarer Ausgang und wird wiederholt; die Posten bleiben gebunden. Ein Buchungskreis eines Systems gehört genau
+  einer eingeschalteten Anbindung (`OutboundAdapter.ziel`), weil jeder Mandant seine Referenzen selbst zählt.
+- **Abgleich:** Der tägliche Abgleich (`manage.py finanzverfahren_abgleich`, 06:20 Uhr) geht seitenweise durch alle
+  offenen Aufträge (`session.payment_order.open` mit `after`), meldet ausgeglichene Kreditorposten als ausgezahlt und
+  holt Rückmeldungen nach, die nach der Zustellung nicht ankamen (aus dem Zustellprotokoll oder über den Beleg in
+  SAP). Scheitert er bei einer Anbindung, endet der Lauf mit Fehler.
 - **Nicht über SAP:** Posten an den Arbeitgeber gehen weiter über die SEPA-Datei, ebenso Personen ohne
   Kreditornummer. Monatspauschalen, SAP ECC (IDoc), SEPA-Zahlungsaufträge und der Kontoauszug-Import (camt.053)
   folgen in Paket 2c.

@@ -5,7 +5,8 @@ Zahlstand aus dem Finanzverfahren abgleichen (Issue #593): täglich als Zeitplan
 Für jede eingeschaltete Anbindung an SAP S/4HANA fragt der Befehl die übergebenen, noch nicht ausgezahlten
 Zahlungsaufträge beim Fachmodul ab, liest ihre Kreditorposten in SAP und meldet ausgeglichene als ausgezahlt zurück
 (``hub.adapters.finanzverfahren.sap_s4``). Fehler einer Anbindung halten die übrigen nicht auf; ausgegeben werden nur
-Anzahlen und feste Codes.
+Anzahlen und feste Codes. Scheitert der Abgleich einer Anbindung, endet der Befehl danach mit einem Fehler (Exit-Code
+ungleich 0), damit der Zeitplan den Lauf als gescheitert meldet; angenommene Rückmeldungen bleiben bestehen.
 
     python manage.py finanzverfahren_abgleich
 """
@@ -16,6 +17,7 @@ import logging
 from typing import Any
 
 from django.core.management.base import BaseCommand
+from django.core.management.base import CommandError as BefehlFehler
 
 from apps.common.einmalig import EinmaligMixin
 from hub.adapters.ausgang import ZustellError
@@ -44,4 +46,8 @@ class Command(EinmaligMixin, BaseCommand):
                 fehler += 1
                 code = exc.code if isinstance(exc, ZustellError) else exc.problem.kind
                 logger.warning("Abgleich mit dem Finanzverfahren für %s gescheitert: %s", anbindung.tenant_ref, code)
-        self.stdout.write(f"Anbindungen: {len(anbindungen)}, ausgezahlt gemeldet: {gemeldet}, Fehler: {fehler}")
+        self.stdout.write(f"Anbindungen: {len(anbindungen)}, Rückmeldungen: {gemeldet}, Fehler: {fehler}")
+        if fehler:
+            raise BefehlFehler(
+                f"Abgleich mit dem Finanzverfahren bei {fehler} von {len(anbindungen)} Anbindungen gescheitert"
+            )

@@ -13,15 +13,20 @@ from collections.abc import Mapping
 from typing import Any
 
 from django.core.exceptions import ValidationError
+from django.db import connection, transaction
 from django.utils import timezone
 
 from . import verbindung
-from .ausgang import ZustellError, adapter
+from .ausgang import OutboundAdapter, ZustellError, adapter
 from .models import Anbindung
 
 #: Höchstzahl der Einträge in ``einstellungen`` und ``zugang`` (Schutz vor beliebig großen Inhalten)
 MAX_FELDER = 30
 MAX_WERT = 2000
+ZIEL_BELEGT = (
+    "Dieses Ziel nutzt schon ein anderer Mandant dieser Installation (gleiches System und gleicher Bereich, etwa "
+    "Buchungskreis). Je Ziel ist nur eine eingeschaltete Anbindung möglich."
+)
 
 
 class AnbindungError(ValueError):
@@ -64,7 +69,8 @@ def speichern(
     Anbindung anlegen oder ändern. In ``zugang`` lässt ein leerer Wert das gespeicherte Geheimnis stehen (Formulare
     zeigen Geheimnisse nie an); ``None`` lässt alle stehen. Wirft ``AnbindungError``.
     """
-    if adapter(name) is None:
+    eintrag = adapter(name)
+    if eintrag is None:
         raise AnbindungError("adapter", "Diese Anbindung gibt es in dieser Installation nicht.")
     pruefbar = (adresse or "").strip()
     if pruefbar:
@@ -88,8 +94,31 @@ def speichern(
             neuer_zugang[schluessel] = wert
     anbindung.aktiv = aktiv
     anbindung.daten_setzen(adresse=pruefbar, einstellungen=neue_einstellungen, zugang=neuer_zugang)
-    anbindung.save()
+    with transaction.atomic():
+        if aktiv:
+            _ziel_frei(eintrag, mandant, pruefbar, neue_einstellungen)
+        anbindung.save()
     return anbindung
+
+
+def _ziel_frei(eintrag: OutboundAdapter, mandant: str, adresse: str, einstellungen: Mapping[str, str]) -> None:
+    """
+    ``AnbindungError``, wenn eine eingeschaltete Anbindung eines anderen Mandanten dasselbe Ziel hat
+    (``OutboundAdapter.ziel``). Prüfen und Speichern laufen je Adapter nacheinander (Sperre bis zum Ende der
+    Transaktion), damit zwei gleichzeitige Einrichtungen nicht beide durchkommen.
+    """
+    ziel = eintrag.ziel(adresse, einstellungen)
+    if not ziel:
+        return
+    if connection.vendor == "postgresql":
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [f"hub.anbindung.ziel:{eintrag.name}"]
+            )
+    for andere in Anbindung.objects.filter(adapter=eintrag.name, aktiv=True).exclude(tenant_ref=mandant):
+        daten = andere.daten()
+        if eintrag.ziel(daten["adresse"], daten["einstellungen"]) == ziel:
+            raise AnbindungError("adresse", ZIEL_BELEGT)
 
 
 def pruefen(anbindung: Anbindung) -> str:

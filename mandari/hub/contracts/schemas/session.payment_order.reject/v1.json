@@ -21,9 +21,23 @@
     },
     "code": {
       "title": "Code",
-      "description": "Fester Code ohne Inhalte, z. B. kreditor_unbekannt.",
+      "description": "Fester Code ohne Inhalte, z. B. kreditor_unbekannt (Liste: apps.session.models.ABLEHNUNGSCODES).",
       "type": "string",
-      "pattern": "^[a-z][a-z0-9_]{0,39}$"
+      "enum": [
+        "kreditor_unbekannt",
+        "kreditor_gesperrt",
+        "kontierung_fehlt",
+        "sap_abgelehnt",
+        "ausgeschaltet",
+        "anmeldung",
+        "abgelehnt",
+        "antwort_unlesbar",
+        "nur_https",
+        "verbindung",
+        "zeitgrenze",
+        "dienstfehler",
+        "ueberlastet"
+      ]
     }
   },
   "examples": [

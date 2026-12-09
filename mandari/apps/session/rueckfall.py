@@ -23,10 +23,12 @@ def entschaedigungsposten_neuer_art() -> int:
 @sperre(
     "session",
     "0089_zahlungsauftraege",
-    "Entschädigungsposten im Stand „übergeben“ oder „Rückläufer“: Ältere Images kennen diese Stände nicht und zeigen "
-    "sie weder in Listen noch in Summen (Issue #593)",
+    "Entschädigungsposten im Stand „übergeben“ oder „Rückläufer“ oder Zahlungsaufträge, die gerade übergeben werden: "
+    "Ältere Images kennen diese Stände nicht, zeigen sie weder in Listen noch in Summen und haben keinen Adapter, der "
+    "angeordnete Aufträge zu Ende bucht; deren Posten blieben gebunden (Issue #593)",
 )
 def entschaedigungsposten_im_finanzverfahren() -> int:
-    from apps.session.models import SessionAllowance
+    from apps.session.models import SessionAllowance, SessionZahlungsauftrag
 
-    return SessionAllowance.objects.filter(status__in=("transferred", "returned")).count()
+    posten = SessionAllowance.objects.filter(status__in=("transferred", "returned")).count()
+    return posten + SessionZahlungsauftrag.objects.filter(status=SessionZahlungsauftrag.ANGEORDNET).count()

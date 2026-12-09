@@ -41,6 +41,7 @@ from ..models import (
     SessionFraktionssitzungTeilnahme,
     SessionOrganization,
     SessionPerson,
+    SessionZahlungsauftrag,
 )
 from ..services import allowance_service, entschaedigung_service
 from . import Kontext, befehl
@@ -92,6 +93,10 @@ POSTEN_NICHT_AENDERBAR: Final = "Nur ausstehende, noch nicht exportierte Posten 
 TEILNAHME_MIT_POSTEN: Final = (
     "Für eine der entfernten Personen gibt es schon Posten zu dieser Fraktionssitzung. Ihre Teilnahme bleibt "
     "deshalb bestehen, damit die Abrechnung nachvollziehbar bleibt."
+)
+KREDITOR_IN_UEBERGABE: Final = (
+    "Für diese Person läuft gerade eine Übergabe an das Finanzverfahren. Die Kreditornummer lässt sich ändern, "
+    "sobald das Finanzverfahren die Buchung bestätigt oder abgelehnt hat."
 )
 PROFIL_UNLESBAR: Final = (
     "Das Entschädigungsprofil der Person ist gerade nicht lesbar (Schlüsseltresor). Bitte in einigen Minuten erneut "
@@ -282,8 +287,11 @@ def profil_setzen(kontext: Kontext) -> HandlerResult:
     Entschädigungsprofil einer Person speichern; nur die übergebenen Felder ändern sich.
 
     IBAN und BIC des Arbeitgebers mit Prüfziffer; ändert sich das Konto, verfallen Genehmigungen offener Posten an
-    den Arbeitgeber (Vier-Augen-Prinzip wie beim Konto der Person). Im Protokoll stehen nur die Namen der geänderten
-    Felder, nie die Werte.
+    den Arbeitgeber (Vier-Augen-Prinzip wie beim Konto der Person). Ebenso bei einer neuen Kreditornummer für die
+    Posten an die Person (Issue #593): Das Finanzverfahren zahlt an den Kreditor, die Genehmigung galt dem bisherigen.
+    Läuft für die Person gerade eine Übergabe (Auftrag „wird übergeben“), bleibt die Kreditornummer bis zur
+    Rückmeldung gesperrt (409), weil der Adapter sie beim Buchen liest. Im Protokoll stehen nur die Namen der
+    geänderten Felder, nie die Werte.
     """
     inhalt = kontext.inhalt
     person = kontext.hole(SessionPerson, inhalt["person"], meldung=PERSON_UNBEKANNT)
@@ -294,6 +302,7 @@ def profil_setzen(kontext: Kontext) -> HandlerResult:
         # Sonst würde aus einem leer angezeigten Wert ein leerer gespeichert (wie bei Personen, #1696)
         raise CommandError.of(409, "nicht-lesbar", PROFIL_UNLESBAR)
     konto_vorher = (profil.arbeitgeber_name, profil.arbeitgeber_iban, profil.arbeitgeber_bic)
+    kreditor_vorher = profil.kreditornummer
     geaendert: list[str] = []
 
     def setzen(feld: str, wert: Any) -> None:
@@ -341,6 +350,13 @@ def profil_setzen(kontext: Kontext) -> HandlerResult:
         zurueckgesetzt = allowance_service.reset_approvals_after_account_change(
             person, kontext.session_user, payee="arbeitgeber"
         )
+    if profil.kreditornummer != kreditor_vorher:
+        zurueckgesetzt += allowance_service.reset_approvals_after_account_change(
+            person, kontext.session_user, payee="person", nur_posten=True
+        )
+        # Nach dem Zurücksetzen prüfen: Es sperrt die Posten; eine gleichzeitige Übergabe ist dann schon sichtbar
+        if SessionZahlungsauftrag.objects.filter(person=person, status=SessionZahlungsauftrag.ANGEORDNET).exists():
+            raise CommandError.of(409, "uebergabe-laeuft", KREDITOR_IN_UEBERGABE)
     return kontext.quittung(profil, geaendert=sorted(geaendert), genehmigungen_zurueckgesetzt=zurueckgesetzt)
 
 

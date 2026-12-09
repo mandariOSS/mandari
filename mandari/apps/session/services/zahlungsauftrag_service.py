@@ -250,14 +250,24 @@ def zurueckgekommen(auftrag: Any, code: str) -> bool:
     return True
 
 
-def offene(tenant: Any, *, grenze: int) -> list[dict[str, str]]:
-    """Übergebene, noch nicht ausgezahlte Aufträge mit Belegnummer (für den Abgleich des Adapters), älteste zuerst."""
+def offene(tenant: Any, *, grenze: int, nach: Any = None) -> list[dict[str, str]]:
+    """
+    Noch nicht abgeschlossene Aufträge für den Abgleich des Adapters: angeordnet (Rückmeldung der Buchung fehlt noch)
+    und übergeben (gebucht, noch nicht ausgezahlt), mit Stand und Belegnummer. Seitenweise nach Kennung, damit der
+    Abgleich alle erreicht, auch wenn die ältesten lange offen bleiben; ``nach`` ist die letzte Kennung der vorigen
+    Seite.
+    """
     from apps.session.models import SessionZahlungsauftrag
 
-    auftraege = SessionZahlungsauftrag.objects.filter(tenant=tenant, status=SessionZahlungsauftrag.UEBERGEBEN).order_by(
-        "uebergeben_am", "pk"
-    )[:grenze]
-    return [{"payment_order": str(a.pk), "reference": a.referenz, "document": a.belegnummer} for a in auftraege]
+    auftraege = SessionZahlungsauftrag.objects.filter(
+        tenant=tenant, status__in=(SessionZahlungsauftrag.ANGEORDNET, SessionZahlungsauftrag.UEBERGEBEN)
+    )
+    if nach is not None:
+        auftraege = auftraege.filter(pk__gt=nach)
+    return [
+        {"payment_order": str(a.pk), "status": a.status, "reference": a.referenz, "document": a.belegnummer}
+        for a in auftraege.order_by("pk")[:grenze]
+    ]
 
 
 def letzte_uebergabe(tenant: Any) -> dict[str, Any] | None:

@@ -8,21 +8,28 @@ SAP ist mit ``httpx.MockTransport`` nachgebildet (Journal Entry – Post, Belegp
 
 from __future__ import annotations
 
+import json
 import re
 import uuid
 from datetime import date, time
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
 import httpx
 import pytest
 from django.core.management import call_command
+from django.core.management.base import CommandError as BefehlFehler
+from django.urls import reverse
 
 from apps.events.models import Event, IdempotencyKey
 from apps.events.registry import Delivery
+from apps.session.befehle import entschaedigung as e
 from apps.session.befehle import finanzverfahren as f
 from apps.session.models import (
+    ABLEHNUNGSCODES,
+    RUECKLAEUFERCODES,
     SessionAllowance,
     SessionAttendance,
     SessionEntschaedigungsprofil,
@@ -44,6 +51,7 @@ from apps.session.tests.test_entschaedigung import (
     _adresse,
     _seite,
     api,
+    konto,
 )
 from hub.abfragen import abfragen
 from hub.adapters import anbindungen, ausgang, verbindung
@@ -81,6 +89,8 @@ class Sap:
         self.belege: list[dict[str, Any]] = []
         self.buchungen: list[str] = []
         self.ablehnen = False
+        #: Beleg entsteht, die Antwort darauf ist aber nicht lesbar (unklarer Ausgang)
+        self.unlesbar = False
         #: fester HTTP-Status für jede Anfrage (Ausfall, Anmeldung abgelehnt)
         self.status: int | None = None
         self.anmeldungen: list[str] = []
@@ -117,6 +127,8 @@ class Sap:
                     "ClearingDate": None,
                 }
             )
+            if self.unlesbar:
+                return httpx.Response(200, content=b"<soap-env:Envelope")
             return httpx.Response(200, content=BESTAETIGUNG.format(nummer=nummer, schwere=1).encode())
         return httpx.Response(404)
 
@@ -525,3 +537,247 @@ def test_mandant_loeschen_entfernt_anbindung_und_auftraege(stadt: Stadt) -> None
     stadt.tenant.delete()
     assert not Anbindung.objects.exists()
     assert not SessionZahlungsauftrag.objects.exists()
+
+
+# =============================================================================
+# Korrekturen aus dem Review von PR #1869
+# =============================================================================
+
+
+def _zurueck_auf_angeordnet(auftrag: SessionZahlungsauftrag, rueckmeldung: str) -> None:
+    """Stand wie nach einer Rückmeldung, die nicht ankam: Auftrag angeordnet, Posten gebunden, Schlüssel frei."""
+    SessionZahlungsauftrag.objects.filter(pk=auftrag.pk).update(
+        status=SessionZahlungsauftrag.ANGEORDNET, belegnummer="", fehlercode=""
+    )
+    SessionAllowance.objects.filter(person=auftrag.person).update(
+        status="approved", export_reference=auftrag.referenz, zahlungsauftrag=auftrag
+    )
+    IdempotencyKey.objects.filter(key__startswith=f"{auftrag.pk}:{rueckmeldung}").delete()
+
+
+def test_rueckfall_gesperrt_solange_auftraege_uebergeben_werden(stadt: Stadt, sap: Sap) -> None:
+    anbinden(stadt.tenant)
+    genehmigt(stadt, "Rabe", kreditor="4711")
+    uebergeben(stadt)
+    assert entschaedigungsposten_im_finanzverfahren() == 1  # Auftrag angeordnet, Posten noch „genehmigt“
+    sap.ablehnen = True
+    zustellen(*auftraege())
+    assert entschaedigungsposten_im_finanzverfahren() == 0  # abgelehnt: Posten wieder offen
+
+
+def test_neue_kreditornummer_braucht_neue_genehmigung(stadt: Stadt) -> None:
+    anbinden(stadt.tenant)
+    person = genehmigt(stadt, "Rabe", kreditor="4711")
+    monat = SessionAllowance.objects.get(person=person)
+    pruefung = stadt.pruefung[0]
+
+    antwort = api(pruefung, stadt.tenant, e.PROFIL_SETZEN, {"person": str(person.pk), "kreditornummer": "4712"})
+    assert antwort.status_code == 201, antwort.content
+    assert antwort.json()["data"]["genehmigungen_zurueckgesetzt"] == 1
+    monat.refresh_from_db()
+    assert (monat.status, monat.approved_by, monat.created_by) == ("pending", None, stadt.pruefung[1])
+    assert uebergeben(stadt)["auftraege"] == 0
+
+    # Während einer Übergabe bleibt die Kreditornummer gesperrt (der Adapter liest sie beim Buchen)
+    SessionAllowance.objects.filter(pk=monat.pk).update(status="approved", approved_by=stadt.sachbearbeitung[1])
+    assert uebergeben(stadt)["auftraege"] == 1
+    antwort = api(pruefung, stadt.tenant, e.PROFIL_SETZEN, {"person": str(person.pk), "kreditornummer": "4713"})
+    assert antwort.status_code == 409, antwort.content
+    assert SessionEntschaedigungsprofil.objects.get(person=person).kreditornummer == "4712"
+    assert SessionAllowance.objects.get(pk=monat.pk).status == "approved"
+
+
+def test_seiten_nur_mit_recht_und_nur_im_eigenen_mandanten(stadt: Stadt, settings: Any) -> None:
+    settings.ADAPTER_ERLAUBTE_HOSTS = ["sap.example.org"]
+    formular = {
+        "aktion": "speichern",
+        "enabled": "on",
+        "base_url": ADRESSE,
+        "company_code": "1010",
+        "gl_account": "61200000",
+        "user": "MANDARI",
+        "password": KENNWORT,
+    }
+    genehmigt(stadt, "Rabe", kreditor="4711")
+
+    # Ohne Recht „Einstellungen verwalten“ keine Anbindung, ohne „Sitzungsgeld verwalten“ keine Übergabe
+    ohne_recht = konto(stadt.tenant)
+    ohne_recht[1].roles.clear()
+    client = _seite(stadt, ohne_recht)
+    assert client.get(_adresse(stadt, "settings_finanzverfahren")).status_code in (302, 403)
+    assert client.post(_adresse(stadt, "settings_finanzverfahren"), formular).status_code in (302, 403)
+    assert not Anbindung.objects.exists()
+    anbinden(stadt.tenant)
+    assert client.post(_adresse(stadt, "allowance_transfer"), ZEITRAUM).status_code in (302, 403)
+    assert not SessionZahlungsauftrag.objects.exists()
+
+    # Mit allen Rechten in der Musterstadt, aber nicht Mitglied der Nachbarstadt
+    einstellungsrecht(stadt)
+    nachbar = SessionTenant.objects.create(name="Nachbarstadt", slug="nachbarstadt", session_new_design=True)
+    client = _seite(stadt)
+    seite = reverse("session:settings_finanzverfahren", kwargs={"tenant_slug": nachbar.slug})
+    uebergabe = reverse("session:allowance_transfer", kwargs={"tenant_slug": nachbar.slug})
+    assert client.get(seite).status_code in (302, 403, 404)
+    assert client.post(seite, formular).status_code in (302, 403, 404)
+    assert client.post(uebergabe, ZEITRAUM).status_code in (302, 403, 404)
+    assert not Anbindung.objects.filter(tenant_ref=zahlungsauftrag_service.mandant_ref(nachbar)).exists()
+    assert not SessionZahlungsauftrag.objects.exists()
+    eigene = Anbindung.objects.get()
+    assert eigene.tenant_ref == zahlungsauftrag_service.mandant_ref(stadt.tenant)
+
+
+def test_ein_buchungskreis_gehoert_einem_mandanten(stadt: Stadt, settings: Any) -> None:
+    settings.ADAPTER_ERLAUBTE_HOSTS = ["sap.example.org"]
+    anbinden(stadt.tenant)
+    nachbar = SessionTenant.objects.create(name="Nachbarstadt", slug="nachbarstadt")
+    mandant = zahlungsauftrag_service.mandant_ref(nachbar)
+
+    def speichern(adresse: str, buchungskreis: str, *, aktiv: bool = True) -> Anbindung:
+        return anbindungen.speichern(
+            mandant,
+            zahlungsauftrag_service.ADAPTER,
+            aktiv=aktiv,
+            adresse=adresse,
+            einstellungen={"buchungskreis": buchungskreis, "sachkonto": "61200000", "benutzer": "NACHBAR"},
+            zugang={"passwort": KENNWORT},
+        )
+
+    for adresse in (ADRESSE, "https://SAP.example.org:443/"):
+        with pytest.raises(anbindungen.AnbindungError) as belegt:
+            speichern(adresse, " 1010")
+        assert belegt.value.meldung == anbindungen.ZIEL_BELEGT
+    assert not Anbindung.objects.filter(tenant_ref=mandant).exists()
+    speichern(ADRESSE, "1010", aktiv=False)  # ausgeschaltet vorbereiten geht
+    assert speichern(ADRESSE, "2020").aktiv  # anderer Buchungskreis
+
+    # Über den Befehl: Meldung am Feld der Adresse
+    nutzer = konto(nachbar)
+    rolle = SessionRole.objects.create(tenant=nachbar, name="Einstellungen", can_manage_settings=True)
+    nutzer[1].roles.add(rolle)
+    inhalt = {"enabled": True, "base_url": ADRESSE, "company_code": "1010", "gl_account": "1", "user": "N"}
+    antwort = api(nutzer[0], nachbar, f.EINRICHTEN, inhalt)
+    assert antwort.status_code == 422, antwort.content
+    assert Anbindung.objects.get(tenant_ref=mandant).daten()["einstellungen"]["buchungskreis"] == "2020"
+
+
+def test_unlesbare_antwort_gibt_die_posten_nicht_frei(stadt: Stadt, sap: Sap) -> None:
+    anbinden(stadt.tenant)
+    person = genehmigt(stadt, "Rabe", kreditor="4711")
+    uebergeben(stadt)
+    sap.unlesbar = True
+
+    with pytest.raises(ZustellError):
+        zustellen(*auftraege())
+
+    auftrag = SessionZahlungsauftrag.objects.get()
+    assert auftrag.status == SessionZahlungsauftrag.ANGEORDNET
+    posten = SessionAllowance.objects.get(person=person)
+    assert (posten.export_reference, posten.zahlungsauftrag) == (auftrag.referenz, auftrag)
+    zeile = Zustellung.objects.get()
+    assert (zeile.status, zeile.code) == (Zustellstatus.WIEDERHOLEN, "antwort_unlesbar")
+
+    # Der nächste Versuch findet den entstandenen Beleg und bucht nicht noch einmal
+    sap.unlesbar = False
+    zustellen(*auftraege())
+    assert len(sap.buchungen) == 1
+    auftrag.refresh_from_db()
+    assert (auftrag.status, auftrag.belegnummer) == (SessionZahlungsauftrag.UEBERGEBEN, "1010/2026/5100000001")
+
+
+def test_abgleich_holt_ausstehende_rueckmeldungen_nach(stadt: Stadt, sap: Sap) -> None:
+    anbinden(stadt.tenant)
+    rabe = genehmigt(stadt, "Rabe", kreditor="4711")
+    kauz = genehmigt(stadt, "Kauz", kreditor="4799")  # in SAP unbekannt
+    uebergeben(stadt)
+    zustellen(*auftraege())
+    gebucht = SessionZahlungsauftrag.objects.get(person=rabe)
+    abgelehnt = SessionZahlungsauftrag.objects.get(person=kauz)
+    assert (gebucht.status, abgelehnt.status) == (SessionZahlungsauftrag.UEBERGEBEN, SessionZahlungsauftrag.ABGELEHNT)
+
+    # Zustellung abgeschlossen, Rückmeldungen an Session aber nicht angekommen
+    _zurueck_auf_angeordnet(gebucht, "gebucht")
+    _zurueck_auf_angeordnet(abgelehnt, "abgelehnt")
+    zustellen(*auftraege())  # die Zustellung überspringt abgeschlossene Aufträge
+    assert SessionZahlungsauftrag.objects.filter(status=SessionZahlungsauftrag.ANGEORDNET).count() == 2
+
+    call_command("finanzverfahren_abgleich")
+
+    gebucht.refresh_from_db()
+    abgelehnt.refresh_from_db()
+    assert (gebucht.status, gebucht.belegnummer) == (SessionZahlungsauftrag.UEBERGEBEN, "1010/2026/5100000001")
+    assert (abgelehnt.status, abgelehnt.fehlercode) == (SessionZahlungsauftrag.ABGELEHNT, "kreditor_unbekannt")
+    posten = SessionAllowance.objects.get(person=kauz)
+    assert (posten.status, posten.export_reference, posten.zahlungsauftrag) == ("approved", "", None)
+    assert len(sap.buchungen) == 1  # nur die erste Buchung
+
+
+def test_abgleich_bestaetigt_beleg_ohne_protokoll(stadt: Stadt, sap: Sap) -> None:
+    """Beleg in SAP, Protokoll und Rückmeldung fehlen (Ausfall direkt nach der Buchung): gebucht und ausgezahlt."""
+    anbinden(stadt.tenant)
+    person = genehmigt(stadt, "Rabe", kreditor="4711")
+    uebergeben(stadt)
+    zustellen(*auftraege())
+    auftrag = SessionZahlungsauftrag.objects.get()
+    Zustellung.objects.all().delete()
+    _zurueck_auf_angeordnet(auftrag, "gebucht")
+    sap.ausgleichen(auftrag.referenz)
+
+    call_command("finanzverfahren_abgleich")
+
+    auftrag.refresh_from_db()
+    assert (auftrag.status, auftrag.belegnummer) == (SessionZahlungsauftrag.AUSGEZAHLT, "1010/2026/5100000001")
+    assert SessionAllowance.objects.get(person=person).status == "paid"
+    assert len(sap.buchungen) == 1
+
+
+def test_abgleich_laeuft_ueber_alle_seiten(stadt: Stadt, sap: Sap, monkeypatch: pytest.MonkeyPatch) -> None:
+    anbinden(stadt.tenant)
+    personen = [genehmigt(stadt, name, kreditor="4711") for name in ("Rabe", "Kauz", "Uhu")]
+    uebergeben(stadt)
+    zustellen(*auftraege())
+    mandant = zahlungsauftrag_service.mandant_ref(stadt.tenant)
+    erste = abfragen(sap_s4.OFFENE, {"limit": 2}, mandant=mandant, akteur=SYSTEM)
+    zweite = abfragen(sap_s4.OFFENE, {"limit": 2, "after": erste["next"]}, mandant=mandant, akteur=SYSTEM)
+    assert (len(erste["orders"]), len(zweite["orders"]), "next" in zweite) == (2, 1, False)
+    assert {a["status"] for a in erste["orders"] + zweite["orders"]} == {"uebergeben"}
+    with pytest.raises(CommandError) as falsch:
+        abfragen(sap_s4.OFFENE, {"after": "kein-cursor"}, mandant=mandant, akteur=SYSTEM)
+    assert falsch.value.problem.status == 422
+
+    # Nur der Auftrag auf der letzten Seite ist ausgeglichen; die Seiten davor bleiben offen
+    monkeypatch.setattr(sap_s4, "SEITE", 1)
+    letzter = SessionZahlungsauftrag.objects.order_by("pk").last()
+    assert letzter is not None
+    sap.ausgleichen(letzter.referenz)
+    call_command("finanzverfahren_abgleich")
+    stand = {a.person_id: a.status for a in SessionZahlungsauftrag.objects.all()}
+    assert sorted(stand.values()) == ["ausgezahlt", "uebergeben", "uebergeben"]
+    assert stand[letzter.person_id] == SessionZahlungsauftrag.AUSGEZAHLT
+    assert len(personen) == 3
+
+
+def test_gescheiterter_abgleich_endet_mit_fehler(stadt: Stadt, sap: Sap) -> None:
+    anbinden(stadt.tenant)
+    genehmigt(stadt, "Rabe", kreditor="4711")
+    uebergeben(stadt)
+    zustellen(*auftraege())
+    sap.status = 503
+    with pytest.raises(BefehlFehler):
+        call_command("finanzverfahren_abgleich")
+
+
+def test_rueckmeldecodes_sind_feste_auswahlwerte(stadt: Stadt) -> None:
+    schemas = Path(sap_s4.__file__).resolve().parents[2] / "contracts" / "schemas"
+    for vertrag, codes in ((f.ABGELEHNT, ABLEHNUNGSCODES), (f.ZURUECK, RUECKLAEUFERCODES)):
+        schema = json.loads((schemas / vertrag / "v1.json").read_text(encoding="utf-8"))
+        assert schema["properties"]["code"]["enum"] == [code for code, _ in codes]
+
+    anbinden(stadt.tenant)
+    genehmigt(stadt, "Rabe", kreditor="4711")
+    uebergeben(stadt)
+    kennung = str(SessionZahlungsauftrag.objects.get().pk)
+    for befehl in (f.ABGELEHNT, f.ZURUECK):
+        with pytest.raises(CommandError) as unbekannt:
+            system(befehl, stadt.tenant, {"payment_order": kennung, "code": "max_mustermann"})
+        assert unbekannt.value.problem.status == 422
+    assert SessionZahlungsauftrag.objects.get().fehlercode == ""

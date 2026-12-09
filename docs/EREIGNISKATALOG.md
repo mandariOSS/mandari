@@ -2325,7 +2325,7 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `payment_order` | ja | Zeichenkette (uuid) | Kennung des Zahlungsauftrags. |
-| `reference` | ja | Zeichenkette (Muster `^SG-[0-9]{4}-[0-9]{4,6}$`) | Referenz im Beleg, z. B. SG-2026-0004. |
+| `reference` | ja | Zeichenkette (Muster `^SG-[0-9]{4}-[0-9]{4,8}$`) | Referenz im Beleg, z. B. SG-2026-0004. |
 
 Beispiel 1:
 
@@ -7153,7 +7153,7 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `payment_order` | ja | Zeichenkette (uuid) | Kennung des Zahlungsauftrags (aus session.payment.ordered). |
-| `code` | ja | Zeichenkette (Muster `^[a-z][a-z0-9_]{0,39}$`) | Fester Code ohne Inhalte, z. B. kreditor_unbekannt. |
+| `code` | ja | Code: `kreditor_unbekannt`, `kreditor_gesperrt`, `kontierung_fehlt`, `sap_abgelehnt`, `ausgeschaltet`, `anmeldung`, `abgelehnt`, `antwort_unlesbar`, `nur_https`, `verbindung`, `zeitgrenze`, `dienstfehler`, `ueberlastet` | Fester Code ohne Inhalte, z. B. kreditor_unbekannt (Liste: apps.session.models.ABLEHNUNGSCODES). |
 
 Beispiel 1:
 
@@ -7176,7 +7176,7 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `payment_order` | ja | Zeichenkette (uuid) | Kennung des Zahlungsauftrags (aus session.payment.ordered). |
-| `code` | ja | Zeichenkette (Muster `^[a-z][a-z0-9_]{0,39}$`) | Fester Code ohne Inhalte, z. B. kreditor_unbekannt. |
+| `code` | ja | Code: `konto_aufgeloest`, `konto_ungueltig`, `konto_gesperrt`, `empfaenger_verstorben`, `sonstiger_grund` | Fester Code ohne Inhalte nach den Rückgabegründen im SEPA-Verfahren, z. B. konto_aufgeloest (Liste: apps.session.models.RUECKLAEUFERCODES). |
 
 Beispiel 1:
 

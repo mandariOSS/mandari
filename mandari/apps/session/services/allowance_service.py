@@ -757,7 +757,9 @@ def bank_account(person: Any) -> tuple[str, str, str]:
     )
 
 
-def reset_approvals_after_account_change(person: Any, changed_by: Any = None, *, payee: str = "person") -> int:
+def reset_approvals_after_account_change(
+    person: Any, changed_by: Any = None, *, payee: str = "person", nur_posten: bool = False
+) -> int:
     """
     Genehmigungen offener Auszahlungen an diese Person verfallen lassen, weil sich ihr Empfängerkonto geändert hat.
 
@@ -773,6 +775,9 @@ def reset_approvals_after_account_change(person: Any, changed_by: Any = None, *,
     ``payee="arbeitgeber"``: Das Konto des Arbeitgebers im Entschädigungsprofil hat sich geändert; dann gilt das nur
     für Posten, die an den Arbeitgeber gehen (Issue #152).
 
+    ``nur_posten``: nur Sitzungsgeld-Positionen, keine Monatspauschalen und Zuschüsse. So bei einer neuen
+    Kreditornummer (Issue #593): Nur diese Positionen gehen an das Finanzverfahren, die übrigen per SEPA an die IBAN.
+
     In der Transaktion aufrufen, die auch das Konto speichert, und zwar danach: Ein gleichzeitiger Export hält die
     Positionen gesperrt und sieht bis zu seinem Abschluss nur das bisherige Konto.
 
@@ -786,7 +791,7 @@ def reset_approvals_after_account_change(person: Any, changed_by: Any = None, *,
         Q(status="approved", export_reference="") | Q(status="returned"), person=person, zahlungsempfaenger=payee
     )
     querysets: tuple[QuerySet[Any], ...] = (positions,)
-    if payee == "person":
+    if payee == "person" and not nur_posten:
         querysets += (
             SessionMonthlyAllowance.objects.filter(person=person, status="approved", export_reference=""),
             SessionDeviceGrant.objects.filter(person=person, status="approved"),

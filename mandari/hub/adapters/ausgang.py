@@ -32,6 +32,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, Final
 
@@ -120,6 +121,14 @@ class OutboundAdapter(ABC):
     def verbindung_pruefen(self, anbindung: Anbindung) -> None:
         """Erreichbarkeit und Anmeldung prüfen, ohne etwas zu schreiben; wirft ``ZustellError``."""
         raise ZustellError("nicht_pruefbar", dauerhaft=True)
+
+    def ziel(self, adresse: str, einstellungen: Mapping[str, str]) -> str:
+        """
+        Bereich im Fremdsystem, in den nur ein Mandant zustellen darf (etwa ein Buchungskreis, wenn die Referenzen je
+        Mandant zählen); leer: beliebig teilbar. ``anbindungen.speichern`` lehnt eine zweite eingeschaltete Anbindung
+        eines anderen Mandanten mit demselben Ziel ab.
+        """
+        return ""
 
     def anbindung(self, mandant: str) -> Anbindung | None:
         """Anbindung des Mandanten an diesen Adapter, wenn sie eingeschaltet und vollständig ist."""
