@@ -45,6 +45,8 @@ def registrieren(ziel: ScheduleRegistry | None = None) -> None:
     befehl_als_zeitplan(
         "tresor_abgleich", crontab="17 * * * *", argumente=["--nur-vernichten", "--apply"], zeitgrenze=600, ziel=ziel
     )
+    # Änderungsfeed der Ablage nach zwölf Monaten aufräumen; ältere Cursor gelten nicht mehr (Issue #154)
+    befehl_als_zeitplan("ablage_feed_aufraeumen", crontab="45 4 * * *", zeitgrenze=1800, ziel=ziel)
     # Zahlstand aus dem Finanzverfahren (SAP S/4HANA) zurückmelden: ausgeglichene Belege gelten als ausgezahlt (#593)
     befehl_als_zeitplan("finanzverfahren_abgleich", crontab="20 6 * * *", zeitgrenze=1800, ziel=ziel)
     # Weitergeleitete Anfragen abholen (Issue #1488, Schritt 5); ohne Postfach räumt er nur täglich auf. Die Plattform

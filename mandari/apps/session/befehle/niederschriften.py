@@ -33,6 +33,7 @@ from typing import Any, Final, cast
 from hub.commands import CommandError, HandlerResult
 
 from .. import hub_events
+from ..ablage import uebergabe
 from ..models import SessionMeeting, SessionProtocol, SessionProtocolCorrection
 from ..rechte.pruefung import als_zugriff
 from ..services import (
@@ -272,6 +273,9 @@ def _schritt(kontext: Kontext, action: str, daten: Mapping[str, Any]) -> Handler
         )
     except protocol_service.WorkflowError as exc:
         raise CommandError.of(409, "schritt-nicht-moeglich", exc.user_message) from None
+    if action == "approve" and schritt.status == "approved":
+        # Ablage (Issue #154): Niederschrift, Beschlussauszüge und Sitzungsunterlagen an das DMS, wenn so eingestellt
+        uebergabe.niederschrift_genehmigt(protokoll, von=kontext.session_user)
     return kontext.quittung(
         protokoll,
         status=schritt.status,

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.dms_connection.check:v1",
+  "title": "Anbindung an das DMS prüfen",
+  "description": "Die Verwaltung prüft die Anbindung an ihr DMS: Erreichbarkeit, Anmeldung und Lesezugriff auf den Zielordner, ohne etwas abzulegen. Die Quittung nennt einen festen Code (ok, anmeldung, ordner_fehlt, verbindung, …), nie Antworten des Systems. Ohne Zielsystem, an das mandari liefert, oder ohne gespeicherte Anbindung: 409. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {},
+  "examples": [
+    {}
+  ]
+}

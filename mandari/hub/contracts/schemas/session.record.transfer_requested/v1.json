@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:event:session.record.transfer_requested:v1",
+  "title": "Übergabe an das DMS angefordert",
+  "description": "Dokumente einer Akte sind abgeschlossen (oder von Hand übergeben) und gehen an das DMS; ab da sind sie in mandari schreibgeschützt. Aggregat: RecordTransfer. Der Ausgangsadapter des Zielsystems liest Akte und Dokumente mit den Abfragen session.record_transfer.export und session.record_transfer.file und meldet über session.record.confirm_transfer bzw. session.record.reject zurück. Titel, Namen und Inhalte stehen nie im Ereignis. Entsteht unabhängig vom Schalter der Session-Ereignisse.",
+  "x-kind": "event",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "transfer",
+    "record",
+    "target"
+  ],
+  "properties": {
+    "transfer": {
+      "description": "Kennung der Übergabe.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "record": {
+      "description": "Kennung der Akte.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "target": {
+      "description": "Zielsystem aus den Einstellungen der Ablage.",
+      "type": "string",
+      "enum": [
+        "cmis",
+        "xdomea",
+        "datei"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "transfer": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
+      "record": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+      "target": "xdomea"
+    }
+  ]
+}

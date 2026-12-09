@@ -1,0 +1,21 @@
+{% comment %}
+Übergaben an das DMS als Liste (Issue #154, Paket 5b), für die Akte und Einstellungen › DMS-Anbindung: je Übergabe Akte
+(nur mit Sichtrecht, sonst ohne Titel), Zeitpunkt, Anlass, Zahl der Dokumente und Stand, bei einer Ablehnung der Grund.
+Kontext: uebergaben (views.ablage._uebergaben), tenant_slug; ohne_akte blendet die Akte aus (Seite der Akte).
+{% endcomment %}
+<c-rahmen.liste class="mt-2">
+    {% for eintrag in uebergaben %}
+    <li class="py-2 text-sm">
+        {% if not ohne_akte %}
+        {% if eintrag.akte_id %}<c-ui.textlink href="{% url 'session:ablage_akte' tenant_slug=tenant_slug akte_id=eintrag.akte_id %}" class="wrap-break-word">{{ eintrag.titel }}</c-ui.textlink>{% else %}<span class="text-gray-700 dark:text-gray-300">Akte ohne Sichtrecht</span>{% endif %}
+        {% endif %}
+        <p class="{% if not ohne_akte %}mt-0.5 {% endif %}flex flex-wrap gap-x-2 text-[0.8125rem] text-gray-600 dark:text-gray-400">
+            <span class="tabular-nums">{{ eintrag.zeit|date:"d.m.Y H:i" }} Uhr</span>
+            <span>{{ eintrag.anlass }}</span>
+            <span class="tabular-nums">{{ eintrag.dokumente }} Dokument{{ eintrag.dokumente|pluralize:"e" }}</span>
+            <span class="{% if eintrag.status == 'abgelehnt' %}font-medium text-red-700 dark:text-red-400{% else %}text-gray-800 dark:text-gray-200{% endif %}">{{ eintrag.status_text }}</span>
+        </p>
+        {% if eintrag.grund %}<p class="mt-0.5 text-[0.8125rem] text-gray-700 dark:text-gray-300">{{ eintrag.grund }}</p>{% endif %}
+    </li>
+    {% endfor %}
+</c-rahmen.liste>

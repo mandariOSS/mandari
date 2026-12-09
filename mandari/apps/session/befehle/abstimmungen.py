@@ -29,6 +29,7 @@ from django.utils import timezone
 from hub.commands import CommandError, HandlerResult
 
 from .. import hub_events
+from ..ablage import uebergabe
 from ..models import (
     SessionAgendaItem,
     SessionCircularResolution,
@@ -186,6 +187,9 @@ def _erfassen(kontext: Kontext, item: SessionAgendaItem) -> HandlerResult:
         befangen=[p.display_name for p in tally["excluded"]],
         stimmen=tally["changed"],
     )
+    if item.vote_result != stored_result:
+        # Ablage (Issue #154): Beschlussauszug und Anlagen der Vorlage gehen an das DMS, wenn so eingestellt
+        uebergabe.beschlossen(item, von=kontext.session_user)
     # Offene Cockpit-Ansichten holen den neuen Stand nach dem Commit ab (Signal des TOP, Issue #140)
     return kontext.quittung(
         item,

@@ -30,6 +30,7 @@ from django.utils import timezone
 from hub.commands import CommandError, HandlerResult
 
 from .. import audit, hub_events
+from ..ablage import uebergabe
 from ..models import SessionBody, SessionOrganization, SessionPaper, SessionPaperVersion, SessionPerson
 from ..services import body_service, cosign_service, four_eyes_service, paper_mail, paper_version_service
 from ..services.numbering_service import ART_JE_BEZUG, NumberingError
@@ -331,6 +332,8 @@ def freigeben(kontext: Kontext) -> HandlerResult:
             paper.save()  # Audit: approve-Aktion über Signal; vergibt ggf. die Nummer (Issue #150)
     except NumberingError as exc:
         raise CommandError.of(409, "nummernkreis", f"Freigabe nicht möglich: {exc}") from None
+    # Ablage (Issue #154): Mit der Freigabe abgeschlossen gehen die Anlagen an das DMS, wenn so eingestellt
+    uebergabe.vorlage_freigegeben(paper, von=kontext.session_user)
     return kontext.quittung(paper, status=paper.status, **_vertretung(vertreten))
 
 

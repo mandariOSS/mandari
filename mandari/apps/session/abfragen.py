@@ -72,6 +72,15 @@ unbekannte Organisation ergibt 404.
   Namen, keine Bankdaten). Unbekannt: 404; Profil gerade nicht lesbar: 503.
 - ``session.payment_order.open``: übergebene, noch nicht ausgezahlte Aufträge mit Belegnummer für den Abgleich
   (höchstens ``limit``, Vorgabe 200).
+
+**Übergabe an das DMS** (Issue #154): Nur die Ausgangsadapter der Ablage fragen, als ``system:adapter.dms.cmis``,
+``system:adapter.dms.xdomea`` oder ``system:adapter.dms.datei``; jeder andere Auslöser erhält 403.
+
+- ``session.record_transfer.export``: die Übergabe ``transfer`` mit Stand, Zielsystem, Akte (Titel, Aktenzeichen,
+  Aufbewahrung, Aussonderung, Kennung im DMS) und Dokumenten (Name, Typ, Größe, SHA-256, Fassung, Dokumentart,
+  Vertraulichkeit; ``uebergabe.angaben``), keine Inhalte. Unbekannt: 404.
+- ``session.record_transfer.file``: Inhalt des Dokuments ``file`` dieser Übergabe in der übergebenen Fassung. Gehört
+  es nicht zur Übergabe: 404; Inhalt nicht mehr gespeichert oder inzwischen eine andere Fassung: 410.
 """
 
 from __future__ import annotations
@@ -613,3 +622,62 @@ def zahlungsauftraege_offen(abfrage: Abfrage) -> dict[str, Any]:
     except (TypeError, ValueError):
         raise CommandError.rule("Ungültige Grenze.", "limit") from None
     return {"orders": zahlungsauftrag_service.offene(tenant, grenze=grenze)}
+
+
+# =============================================================================
+# Übergabe an das DMS (Issue #154)
+# =============================================================================
+
+DMS_NUR_ADAPTER: Final = "Diese Abfrage beantwortet Session nur dem Adapter des DMS."
+UEBERGABE_UNBEKANNT: Final = "Die Übergabe ist nicht bekannt."
+DOKUMENT_NICHT_IN_UEBERGABE: Final = "Das Dokument gehört nicht zu dieser Übergabe."
+INHALT_NICHT_MEHR_DA: Final = "Diese Fassung des Dokuments ist nicht mehr gespeichert."
+
+
+def _uebergabe(abfrage: Abfrage) -> Any:
+    from .ablage import einstellungen
+    from .models import SessionAblageUebergabe
+
+    erlaubt = {f"system:adapter.{name}" for name in einstellungen.ADAPTER.values()}
+    if abfrage.akteur not in erlaubt:
+        raise CommandError.of(403, "keine-berechtigung", DMS_NUR_ADAPTER)
+    tenant = _mandant(abfrage)
+    kennung = _uuid(abfrage.parameter.get("transfer"))
+    gefunden = (
+        SessionAblageUebergabe.objects.filter(tenant=tenant, pk=kennung)
+        .select_related("akte__tenant", "akte__paper", "akte__meeting", "akte__organization", "akte__aktenplan")
+        .first()
+        if kennung
+        else None
+    )
+    if gefunden is None:
+        raise CommandError.of(404, "nicht-gefunden", UEBERGABE_UNBEKANNT)
+    return gefunden
+
+
+@abfrage_handler("session.record_transfer.export")
+def uebergabe_angaben(abfrage: Abfrage) -> dict[str, Any]:
+    from .ablage import uebergabe
+
+    return uebergabe.angaben(_uebergabe(abfrage))
+
+
+@abfrage_handler("session.record_transfer.file")
+def uebergabe_datei(abfrage: Abfrage) -> Datei:
+    from .ablage import uebergabe
+    from .models import SessionFile
+
+    gefunden = _uebergabe(abfrage)
+    kennung = _uuid(abfrage.parameter.get("file"))
+    fassungen = {eintrag["file"]: eintrag["version"] for eintrag in gefunden.dokumente}
+    datei = (
+        SessionFile.objects.filter(tenant_id=gefunden.tenant_id, pk=kennung).defer("text_content").first()
+        if kennung is not None and str(kennung) in fassungen
+        else None
+    )
+    if datei is None:
+        raise CommandError.of(404, "nicht-gefunden", DOKUMENT_NICHT_IN_UEBERGABE)
+    inhalt = uebergabe.inhalt(datei) if datei.version == fassungen[str(kennung)] else None
+    if inhalt is None:
+        raise CommandError.of(410, "inhalt-fehlt", INHALT_NICHT_MEHR_DA)
+    return Datei(name=str(datei.name or "dokument"), inhalt=inhalt, typ=datei.mime_type or "application/octet-stream")

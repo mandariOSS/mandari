@@ -28,6 +28,9 @@ from apps.events.tests.hilfen import Sicht, folgenummern, nur_postgres, roh_einf
 #: (``<Pfad>::<Testname>``, Pfad relativ zu ``mandari/``). Ein neues Abonnement braucht hier einen
 #: Eintrag; Zustellung mindestens einmal heißt, jeder Handler muss eine Wiederholung vertragen.
 DOPPELZUSTELLUNG = {
+    "adapter.dms.cmis": "apps/session/tests/test_ablage_dms.py::test_cmis_doppelte_zustellung_legt_einmal_ab",
+    "adapter.dms.datei": "apps/session/tests/test_ablage_dms.py::test_datei_doppelte_zustellung_legt_einmal_ab",
+    "adapter.dms.xdomea": "apps/session/tests/test_ablage_dms.py::test_xdomea_doppelte_zustellung_legt_einmal_ab",
     "adapter.finanzverfahren.sap_s4": "apps/session/tests/test_finanzverfahren.py::test_doppelte_zustellung_bucht_einmal",
     "benachrichtigung": (
         "apps/work/notifications/tests/test_benachrichtigung_abonnement.py::test_doppelte_zustellung_benachrichtigt_einmal"

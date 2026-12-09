@@ -31,6 +31,7 @@ from apps.common.feldverschluesselung import auswahl_sortieren, sortiert, treffe
 from apps.common.params import date_param, uuid_param
 
 from .. import echtzeit
+from ..ablage import akten
 from ..befehle import ausfuehren
 from ..befehle import sitzungen as befehle
 from ..models import (
@@ -420,6 +421,13 @@ class MeetingDetailView(SessionViewMixin, DetailView):
         for session_file in context["files"]:
             session_file.from_protocol = session_file.pk == protocol_file_id
         context["file_can_edit"] = self.has_permission("edit_meetings")
+        # Sitzungsakte in der Ablage (Issue #154): Link „Akte“, nur wenn diese Rechte die Akte zeigen
+        context["akte_id"] = (
+            akten.sichtbare_akten(self.session_tenant, self.session_permissions)
+            .filter(meeting=meeting)
+            .values_list("pk", flat=True)
+            .first()
+        )
 
         # Sitzungsformat (Issue #138): nur für hybride und digitale Sitzungen oder mit Übertragung
         if meeting.format != SessionMeeting.FORMAT_PRESENCE or meeting.public_access_url or meeting.public_access_note:

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.record.reject:v1",
+  "title": "Übergabe an das DMS abgelehnt",
+  "description": "Das DMS hat eine Übergabe nicht angenommen (etwa Anmeldung abgelehnt, Zielordner fehlt): Die Dokumente führt wieder mandari, sie lassen sich erneut übergeben (session.record.transfer). Wiederholt ändert sie nichts; nach einer Bestätigung: 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.dms.cmis, …xdomea, …datei) oder, wenn das DMS selbst abholt, eine Anwendung mit dem Recht Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "transfer",
+    "code"
+  ],
+  "properties": {
+    "transfer": {
+      "title": "Übergabe",
+      "description": "Kennung der Übergabe.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "code": {
+      "title": "Code",
+      "description": "Fester Code ohne Inhalte, z. B. anmeldung oder ordner_fehlt.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,39}$"
+    }
+  },
+  "examples": [
+    {
+      "transfer": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
+      "code": "ordner_fehlt"
+    }
+  ]
+}

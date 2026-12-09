@@ -5,8 +5,10 @@ Eine Akte im neuen Rahmen (Issue #154): Kopfband mit Art und Aktenzeichen, recht
 die Dokumente als Liste (Name zum Herunterladen, Dokumentart, Status, Vertraulichkeit, Fassung, Aufbewahrung und
 Führungsstatus als Text, „Im DMS öffnen“ nur mit https-Adresse aus dem DMS); „Einordnen“ klappt je Dokument ein ruhiges
 Formular auf (details, ohne Skript), nicht bei schreibgeschützten Kopien. Rechts die Angaben zur Akte, das Formular für
-Aktenplan und Frist, „Dokument ablegen“ (nur Gremienakte und Ordner) und „Ordner löschen“ (nur leere Ordner). Formulare
-an ablage_akte mit aktion=akte|ablegen|einordnen|loeschen; Kontext AkteView.
+Aktenplan und Frist, die Übergaben an das DMS mit „An das DMS übergeben“ (Paket 5b), das Aussonderungspaket für das
+Archiv (Recht „Einstellungen verwalten“, nur wer alle Dokumente sieht), „Dokument ablegen“ (nur Gremienakte und Ordner)
+und „Ordner löschen“ (nur leere Ordner). Formulare an ablage_akte mit aktion=akte|ablegen|einordnen|loeschen|uebergeben;
+Kontext AkteView.
 {% endcomment %}
 
 {% block page_title %}{{ titel|default:"Akte" }}{% endblock %}
@@ -95,6 +97,33 @@ an ablage_akte mit aktion=akte|ablegen|einordnen|loeschen; Kontext AkteView.
             </details>
             {% endif %}
         </c-rahmen.abschnitt>
+
+        {% if einstellung or uebergaben %}
+        <c-rahmen.abschnitt titel="Übergabe an das DMS" titel_id="dms-titel" data-testid="akte-dms">
+            {% if uebergabe_laeuft %}<c-rahmen.satz eng>Eine Übergabe läuft. Bis zur Rückmeldung des DMS sind ihre Dokumente schreibgeschützt.</c-rahmen.satz>{% endif %}
+            {% if uebergaben %}
+            {% include "session/neu/_uebergaben.html" with ohne_akte=True %}
+            {% elif not uebergabe_laeuft %}
+            <c-rahmen.satz eng>Noch keine Übergabe. Abgeschlossene Dokumente gehen zu den Zeitpunkten aus den Einstellungen an das DMS.</c-rahmen.satz>
+            {% endif %}
+            {% if darf_uebergeben %}
+            <form method="post" action="{% url 'session:ablage_akte' tenant_slug=tenant_slug akte_id=akte.id %}" class="mt-3" data-testid="akte-uebergeben">
+                {% csrf_token %}
+                {% idempotenzschluessel %}
+                <input type="hidden" name="aktion" value="uebergeben">
+                <c-ui.button type="submit" variant="secondary" size="sm" icon="send" aria-describedby="uebergeben-hinweis">An das DMS übergeben</c-ui.button>
+                <c-form.hinweis id="uebergeben-hinweis">Alle Dokumente, die noch nicht im DMS liegen, mit Niederschrift, Einladung und Beschlussauszügen abgeschlossener Schritte.</c-form.hinweis>
+            </form>
+            {% endif %}
+        </c-rahmen.abschnitt>
+        {% endif %}
+
+        {% if darf_aussondern and dokumente %}
+        <c-rahmen.abschnitt titel="Aussonderung" titel_id="aussonderung-titel" data-testid="akte-aussonderung">
+            <c-rahmen.satz eng>Paket für das Archiv: xdomea-Nachricht 0503 mit allen Dokumenten und Metadaten der Akte. Der Abruf steht im Prüfprotokoll.</c-rahmen.satz>
+            <c-ui.button href="{% url 'session:ablage_aussonderung' tenant_slug=tenant_slug akte_id=akte.id %}" variant="secondary" size="sm" icon="archive" class="mt-3">Aussonderungspaket herunterladen</c-ui.button>
+        </c-rahmen.abschnitt>
+        {% endif %}
 
         {% if ablage_akte and darf_bearbeiten %}
         <c-rahmen.abschnitt titel="Dokument ablegen" titel_id="ablegen-titel">

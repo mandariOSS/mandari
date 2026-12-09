@@ -11,7 +11,16 @@ from __future__ import annotations
 from typing import Final
 
 from .ausgang import anmelden
+from .dms.cmis import CmisAdapter
+from .dms.datei import DateiAdapter
+from .dms.xdomea import XdomeaAdapter
 from .finanzverfahren.sap_s4 import SapS4Adapter
 
 SAP_S4: Final = SapS4Adapter()
 anmelden(SAP_S4)
+DMS_CMIS: Final = CmisAdapter()
+anmelden(DMS_CMIS)
+DMS_XDOMEA: Final = XdomeaAdapter()
+anmelden(DMS_XDOMEA)
+DMS_DATEI: Final = DateiAdapter()
+anmelden(DMS_DATEI)

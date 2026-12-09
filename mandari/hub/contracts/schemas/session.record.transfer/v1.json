@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.record.transfer:v1",
+  "title": "Akte an das DMS übergeben",
+  "description": "Die Verwaltung übergibt alle Dokumente einer Akte, die noch nicht im DMS liegen, an das angebundene DMS, etwa nach einer Ablehnung oder für eine Akte, die vor der Anbindung abgeschlossen war. Fehlende eingefrorene Dokumente abgeschlossener Schritte (Niederschrift, Einladung, Beschlussauszüge) entstehen vorher. Ab da sind die Dokumente schreibgeschützt. Ohne DMS, ohne eingeschaltete Anbindung oder ohne offene Dokumente: 409. Recht im Mandanten: Vorlagen bearbeiten (Vorgangsakte), Sitzungen bearbeiten (Sitzungsakte) bzw. eines der beiden. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "record"
+  ],
+  "properties": {
+    "record": {
+      "title": "Akte",
+      "description": "Kennung der Akte.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "record": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f"
+    }
+  ]
+}

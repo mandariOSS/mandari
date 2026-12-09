@@ -1,7 +1,7 @@
 {% load befehle %}
 {% comment %}
 Rechte Spalte der Sitzung im neuen Rahmen (Issue #944): Angaben, Unterlagen (Tagesordnung als PDF, Termin als ICS,
-Beschlussauszüge, Beschlussnummern vergeben), Niederschrift, Sitzungsmappe (lädt per HTMX nach) und Anlagen. Eine
+Beschlussauszüge, Sitzungsakte der Ablage, Beschlussnummern vergeben), Niederschrift, Sitzungsmappe (lädt per HTMX nach) und Anlagen. Eine
 Ebene: Abschnitte mit Überschrift (c-rahmen.abschnitt), keine Kästen. Kontext wie MeetingDetailView. Echtzeit
 (Issue #1821): Angaben und Niederschrift laden über die Seite nach (gremiensitzung.<sitzung>); die Sitzungsmappe hat ein
 eigenes Thema und lädt nur ihren Teil (session/partials/meeting_package.html, sitzungsmappe.<sitzung>).
@@ -40,6 +40,7 @@ eigenes Thema und lädt nur ihren Teil (session/partials/meeting_package.html, s
             <li><c-ui.textlink href="{% url 'session:meeting_agenda_pdf' tenant_slug=tenant_slug meeting_id=meeting.id %}" class="inline-flex items-center gap-2 min-h-6"><i data-lucide="file-down" class="w-4 h-4" aria-hidden="true"></i>Tagesordnung als PDF</c-ui.textlink></li>
             <li><c-ui.textlink href="{% url 'session:meeting_ics' tenant_slug=tenant_slug meeting_id=meeting.id %}" class="inline-flex items-center gap-2 min-h-6"><i data-lucide="calendar-plus" class="w-4 h-4" aria-hidden="true"></i>Termin als ICS</c-ui.textlink></li>
             <li><c-ui.textlink href="{% url 'session:resolutions_meeting_pdf' tenant_slug=tenant_slug meeting_id=meeting.id %}" class="inline-flex items-center gap-2 min-h-6"><i data-lucide="gavel" class="w-4 h-4" aria-hidden="true"></i>Beschlussauszüge (PDF)</c-ui.textlink></li>
+            {% if akte_id %}<li><c-ui.textlink href="{% url 'session:ablage_akte' tenant_slug=tenant_slug akte_id=akte_id %}" class="inline-flex items-center gap-2 min-h-6" data-testid="sitzung-akte"><i data-lucide="archive" class="w-4 h-4" aria-hidden="true"></i>Akte</c-ui.textlink></li>{% endif %}
             {% if "edit_meetings" in permission_checker.permissions %}
             <li>
                 <form method="post" action="{% url 'session:resolutions_generate' tenant_slug=tenant_slug meeting_id=meeting.id %}">

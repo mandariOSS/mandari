@@ -5781,12 +5781,24 @@ class SessionFile(Mandantenbezug, models.Model):
     herkunft = models.CharField(
         max_length=20, choices=HERKUNFT, db_default=AUS_MANDARI, default=AUS_MANDARI, verbose_name="Herkunft"
     )
+    #: Beim Abschluss eingefrorenes Dokument (Issue #154, ``ablage.uebergabe``): Art und Bezug, etwa
+    #: ``niederschrift:<sitzung>`` oder ``beschlussauszug:<top>``; leer bei allen übrigen Dateien
+    erzeugt_aus = models.CharField(
+        max_length=80, blank=True, db_default="", default="", verbose_name="Beim Abschluss erzeugt aus"
+    )
 
     class Meta:
         db_table = "session_files"
         verbose_name = "Datei"
         verbose_name_plural = "Dateien"
         ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "erzeugt_aus"],
+                condition=~models.Q(erzeugt_aus=""),
+                name="uniq_session_file_erzeugt_aus",
+            ),
+        ]
 
     def __str__(self):
         return self.name
@@ -5795,6 +5807,15 @@ class SessionFile(Mandantenbezug, models.Model):
     def size_human(self) -> str:
         """Human-readable file size."""
         return human_size(self.size)
+
+    @property
+    def dms_link(self) -> str:
+        """
+        Weg „Im DMS öffnen“ (Issue #154): die Adresse, die das DMS bei der Übergabe genannt hat, nur mit ``https``; eine
+        andere Adresse, etwa ``javascript:``, erscheint nie als Link.
+        """
+        adresse = str(self.dms_adresse or "").strip()
+        return adresse if self.dms_kennung and adresse.lower().startswith("https://") else ""
 
 
 # =============================================================================
@@ -7889,8 +7910,8 @@ class SessionAkte(Mandantenbezug, models.Model):
 ZIELSYSTEME: list[tuple[str, str]] = [
     ("", "Kein DMS"),
     ("cmis", "CMIS 1.1 (Browser Binding)"),
-    ("xdomea", "xdomea-Nachricht über SFTP oder WebDAV"),
-    ("datei", "Ablage als Datei mit Metadaten-XML"),
+    ("xdomea", "xdomea-Nachricht über WebDAV"),
+    ("datei", "Dateien mit Metadaten-XML über WebDAV"),
     ("abholen", "Das DMS holt über die Schnittstelle ab"),
 ]
 ZEITPUNKTE_VORLAGE: list[tuple[str, str]] = [
@@ -7938,7 +7959,7 @@ class SessionAblageEinstellung(models.Model):
         max_length=20, choices=ZEITPUNKTE_BESCHLUSS, default="beschluss", verbose_name="Beschlussauszüge"
     )
     zeitpunkt_sitzung = models.CharField(
-        max_length=20, choices=ZEITPUNKTE_SITZUNG, default="genehmigung", verbose_name="Einladung und Sitzungsmappe"
+        max_length=20, choices=ZEITPUNKTE_SITZUNG, default="genehmigung", verbose_name="Einladung und Sitzungsanlagen"
     )
     #: Leer: Die Kopie in mandari bleibt (Ratsarbeit, Veröffentlichung)
     kopie_loeschen_monate = models.PositiveSmallIntegerField(
@@ -7992,3 +8013,67 @@ class SessionAblageAenderung(models.Model):
 
     def __str__(self) -> str:
         return f"{self.art} {self.objekt} {self.aktion}"
+
+
+#: Anlass einer Übergabe an das DMS (Issue #154, ``ablage.uebergabe``)
+UEBERGABE_ANLAESSE: list[tuple[str, str]] = [
+    ("freigabe", "Freigabe der Vorlage"),
+    ("beschluss", "Beschluss"),
+    ("genehmigung", "Genehmigung der Niederschrift"),
+    ("ladung", "Versand der Ladung"),
+    ("von_hand", "Von Hand"),
+]
+
+
+class SessionAblageUebergabe(models.Model):
+    """
+    Übergabe an das DMS (Issue #154, Paket 5b, ``ablage.uebergabe``): je Akte und Abschluss eine Zeile mit den
+    übergebenen Dokumenten und ihren Fassungen (``dokumente``: Kennung und Fassung je Dokument, keine Inhalte).
+
+    Solange sie läuft, sind die Dokumente schreibgeschützt (``fuehrung = uebergabe``). Den Ausgang meldet der
+    Ausgangsadapter der Datendrehscheibe (CMIS, xdomea, Datei) oder beim Abholen das DMS selbst über die Befehle
+    ``session.record.confirm_transfer`` (übernommen, mit den Kennungen im DMS) und ``session.record.reject``
+    (abgelehnt, mit festem Code; die Dokumente führt wieder mandari). Das ist das Übergabeprotokoll der Akte.
+    """
+
+    LAEUFT = "laeuft"
+    UEBERGEBEN = "uebergeben"
+    ABGELEHNT = "abgelehnt"
+    STATUS_CHOICES = [(LAEUFT, "Läuft"), (UEBERGEBEN, "Übernommen"), (ABGELEHNT, "Abgelehnt")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant, on_delete=models.CASCADE, related_name="ablage_uebergaben", verbose_name="Mandant"
+    )
+    akte = models.ForeignKey(SessionAkte, on_delete=models.CASCADE, related_name="uebergaben", verbose_name="Akte")
+    ziel = models.CharField(max_length=20, choices=ZIELSYSTEME, verbose_name="Zielsystem")
+    anlass = models.CharField(max_length=20, choices=UEBERGABE_ANLAESSE, verbose_name="Anlass")
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=LAEUFT, verbose_name="Stand")
+    #: ``[{"file": "<uuid>", "version": 2}, …]``: was übergeben wird, ohne Namen oder Inhalte
+    dokumente = models.JSONField(default=list, blank=True, verbose_name="Dokumente und Fassungen")
+    fehlercode = models.CharField(max_length=40, blank=True, default="", verbose_name="Fehlercode")
+    #: Kennung der E-Akte bzw. des Pakets im Zielsystem, sobald es die Übergabe bestätigt hat
+    dms_kennung = models.CharField(max_length=300, blank=True, default="", verbose_name="Kennung im DMS")
+    angelegt_von = models.ForeignKey(
+        SessionUser,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="ablage_uebergaben",
+        verbose_name="Ausgelöst von",
+    )
+    created_at = models.DateTimeField(default=timezone.now, verbose_name="Ausgelöst am")
+    abgeschlossen_am = models.DateTimeField(null=True, blank=True, verbose_name="Abgeschlossen am")
+
+    class Meta:
+        db_table = "session_ablage_uebergaben"
+        verbose_name = "Übergabe an das DMS"
+        verbose_name_plural = "Übergaben an das DMS"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["tenant", "-created_at"], name="session_uebergabe_mandant"),
+            models.Index(fields=["akte", "-created_at"], name="session_uebergabe_akte"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Übergabe {self.akte_id} ({self.status})"

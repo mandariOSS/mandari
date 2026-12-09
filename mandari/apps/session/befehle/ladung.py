@@ -36,6 +36,7 @@ from django.utils import timezone
 from apps.common.formatting import format_money, parse_money
 from hub.commands import CommandError, HandlerResult
 
+from ..ablage import uebergabe
 from ..models import (
     SessionAttendance,
     SessionAttendanceDisruption,
@@ -540,6 +541,8 @@ def versenden(kontext: Kontext) -> HandlerResult:
         )
     except invitation_service.InvitationError as fehler:
         raise CommandError.of(409, "versand-nicht-moeglich", fehler.user_message) from None
+    # Ablage (Issue #154): Einladung und Sitzungsunterlagen an das DMS, wenn mit der Ladung abgeschlossen
+    uebergabe.ladung_versandt(sitzung, art, von=kontext.session_user)
     stand = list(versand.recipients.values_list("status", flat=True))
     return kontext.quittung(
         versand,

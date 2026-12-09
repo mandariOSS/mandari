@@ -8,7 +8,9 @@ Kennung, Aktion und Zeitpunkt, nie Inhalte (``SessionAblageAenderung``). Die Ein
 
 Der Feed gibt die Einträge eines Mandanten in ihrer Reihenfolge aus. Der Cursor ist opak und an den Mandanten gebunden
 (``hub.api.changes.encode_cursor`` mit eigenem Abschnitt): Ein Cursor eines anderen Mandanten oder Feeds gilt nicht
-(``CursorExpiredError``). Der Abnehmer liest danach Akte bzw. Dokument nach; Gelöschtes erfährt er als ``geloescht``.
+(``CursorExpiredError``), ebenso einer, der älter als die Aufbewahrung von zwölf Monaten ist (``AUFBEWAHRUNG_TAGE``).
+Einträge danach löscht ``aufraeumen`` (Verwaltungsbefehl ``ablage_feed_aufraeumen``, täglich); ein Abnehmer, der so
+lange nicht gelesen hat, gleicht die Akten neu ab und liest den Feed ohne Cursor. Der Abnehmer liest danach Akte bzw. Dokument nach; Gelöschtes erfährt er als ``geloescht``.
 Ein eigener Feed statt der Ereignisse der Drehscheibe, weil die Ablage Nichtöffentliches und Dokumente ohne Ratsbezug
 enthält, die im kanonischen RIS-Modell nicht vorkommen, und weil er auch ohne ``SESSION_EVENTS`` gilt.
 """
@@ -17,6 +19,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Final
 
 from django.utils import timezone
@@ -28,6 +31,8 @@ from hub.api import changes
 EPOCH: Final = "ablage"
 DEFAULT_LIMIT: Final = 100
 MAX_LIMIT: Final = 1000
+#: Gültigkeit eines Cursors; Einträge bleiben einen Tag länger, damit ein gültiger Cursor nichts verpasst
+AUFBEWAHRUNG_TAGE: Final = 365
 
 AKTE: Final = SessionAblageAenderung.AKTE
 DOKUMENT: Final = SessionAblageAenderung.DOKUMENT
@@ -65,7 +70,12 @@ def lesen(tenant: SessionTenant, *, after: str | None, limit: int = DEFAULT_LIMI
     Höchstens ``limit`` Einträge hinter ``after`` (ohne: ab dem ersten). Wirft ``hub.api.http.BadRequestError`` für
     keinen Cursor und ``hub.api.changes.CursorExpiredError`` für einen fremden.
     """
-    ab = changes.decode_cursor(tenant.pk, after, EPOCH).seq if after else 0
+    ab = 0
+    if after:
+        cursor = changes.decode_cursor(tenant.pk, after, EPOCH)
+        if (timezone.localdate() - cursor.day).days > AUFBEWAHRUNG_TAGE:
+            raise changes.CursorExpiredError
+        ab = cursor.seq
     limit = max(1, min(int(limit), MAX_LIMIT))
     zeilen = list(SessionAblageAenderung.objects.filter(tenant=tenant, id__gt=ab).order_by("id")[: limit + 1])
     weitere = len(zeilen) > limit
@@ -82,3 +92,10 @@ def lesen(tenant: SessionTenant, *, after: str | None, limit: int = DEFAULT_LIMI
     ]
     stand = eintraege[-1].cursor if eintraege else (after or cursor_fuer(tenant, 0))
     return Seite(eintraege=eintraege, cursor=stand, weitere=weitere)
+
+
+def aufraeumen() -> int:
+    """Einträge löschen, die älter als die Aufbewahrung (und einen Tag) sind; liefert ihre Zahl."""
+    grenze = timezone.now() - timedelta(days=AUFBEWAHRUNG_TAGE + 1)
+    geloescht, _ = SessionAblageAenderung.objects.filter(zeitpunkt__lt=grenze).delete()
+    return int(geloescht)
