@@ -39,11 +39,13 @@ from .models import (
 )
 from .serializers import (
     TRUE_VALUES,
+    decrypted,
     serialize_agenda_note,
     serialize_file_annotation,
     serialize_paper_comment_as_note,
     serialize_position,
     set_encrypted,
+    sitzungsbezeichnung,
 )
 
 if TYPE_CHECKING:
@@ -281,6 +283,139 @@ def save_speech_note(
 def delete_speech_note(membership: Membership, item_id: Any) -> None:
     """Eigenen Redebeitrag zu einem TOP löschen."""
     AgendaSpeechNote.objects.filter(author=membership, agenda_item_id=item_id).delete()
+
+
+# ---------------------------------------------------------------------------
+# Redebeitrag als Dokument (Issue #1861)
+# ---------------------------------------------------------------------------
+
+#: Dokumenttyp der Redebeiträge je Organisation (legt Work beim ersten Redebeitrag an)
+REDE_TYP_SLUG = "redebeitrag"
+REDE_TYP_NAME = "Redebeitrag"
+#: Ordner auf der Wurzelebene der Dokumente; darunter ein Ordner je Sitzung („Rat, 20.02.2026“)
+REDE_ORDNER = "Redebeiträge"
+#: Längen wie ``DocumentFolder.name`` und ``AgendaSpeechNote.title``
+ORDNERNAME_MAX = 100
+REDE_TITEL_MAX = 200
+
+
+def _rede_dokumenttyp(organization: Organization) -> Any:
+    """Dokumenttyp „Redebeitrag“ (nicht einreichbar, ohne Freigabe); ausgeschaltet bleibt er ausgeschaltet."""
+    from apps.work.motions.models import MotionType
+
+    typ, _neu = MotionType.objects.get_or_create(
+        organization=organization,
+        slug=REDE_TYP_SLUG,
+        defaults={
+            "name": REDE_TYP_NAME,
+            "description": "Redebeiträge aus der Sitzungsvorbereitung",
+            "icon": "mic",
+            "requires_approval": False,
+            "is_submittable": False,
+            "sort_order": 95,
+        },
+    )
+    return typ if typ.is_active else None
+
+
+def _ordner(organization: Organization, membership: Membership, name: str, parent: Any) -> Any:
+    """
+    Ordner dieses Namens unter ``parent`` (``None``: Wurzelebene), sonst neu. Der Name ist verschlüsselt gespeichert
+    (#1695), deshalb wird im Speicher verglichen; „Nichtöffentliche Vorgänge“ kommt nie in Frage.
+    """
+    from apps.work.motions.models import DocumentFolder
+
+    name = name[:ORDNERNAME_MAX]
+    for ordner in DocumentFolder.objects.filter(organization=organization, parent=parent, sworn_in_only=False):
+        if str(ordner.name or "").strip() == name:
+            return ordner
+    return DocumentFolder.objects.create(organization=organization, name=name, parent=parent, created_by=membership)
+
+
+def _rede_titel(agenda_item: OParlAgendaItem) -> str:
+    """Titel des Dokuments; bei nichtöffentlichen TOPs ohne den Titel des TOPs (er stünde sonst in der Ablage)."""
+    nummer = f"TOP {agenda_item.number}" if agenda_item.number else "TOP"
+    if agenda_item.public is False:
+        return f"Redebeitrag zu {nummer} (nichtöffentlich)"
+    return f"Redebeitrag zu {nummer}: {agenda_item.name or 'Ohne Titel'}"[:REDE_TITEL_MAX]
+
+
+def _ist_rededokument(dokument: Any, membership: Membership) -> bool:
+    """Von Work angelegtes Dokument dieser Person für ihren Redebeitrag."""
+    typ = dokument.document_type
+    return dokument.author_id == membership.pk and typ is not None and typ.slug == REDE_TYP_SLUG
+
+
+@transaction.atomic
+def create_speech_document(
+    organization: Organization, agenda_item: OParlAgendaItem, membership: Membership
+) -> tuple[AgendaSpeechNote, Any, bool]:
+    """
+    Redebeitrag als Dokument: (Redebeitrag, Dokument, neu angelegt).
+
+    Legt bei Bedarf den Dokumenttyp „Redebeitrag“ und die Ordner „Redebeiträge“ / „<Sitzung>“ an, darin das Dokument
+    der Person (Entwurf, sie ist Autorin und federführend), und verknüpft es als Redebeitrag des TOPs. Steht schon
+    Text im bisherigen Redebeitrag, wird er in das Dokument übernommen; der bisherige Text bleibt unverändert
+    gespeichert. Ist schon ein zugängliches Dokument verknüpft, bleibt es dabei (zweiter Klick legt nichts an).
+
+    Sichtbar ist das Dokument nur für die Person; ist der Redebeitrag geteilt und darf sie Sichtbarkeiten ändern, für
+    die Organisation. Nichtöffentliche TOPs bleiben immer privat.
+    """
+    from apps.work.motions.models import Motion
+
+    note, _ = AgendaSpeechNote.objects.select_for_update().get_or_create(
+        author=membership, agenda_item=agenda_item, defaults={"organization": organization}
+    )
+    vorhanden = note.linked_document
+    if vorhanden is not None and vorhanden.status != "deleted" and vorhanden.can_access(membership):
+        return note, vorhanden, False
+
+    meeting = agenda_item.meeting
+    ordner = _ordner(organization, membership, REDE_ORDNER, None)
+    if meeting is not None:
+        ordner = _ordner(organization, membership, sitzungsbezeichnung(meeting), ordner)
+    dokument = Motion(
+        organization=organization,
+        author=membership,
+        responsible=membership,
+        title=_rede_titel(agenda_item),
+        status="draft",
+        visibility="private",
+        motion_type="statement",
+        document_type=_rede_dokumenttyp(organization),
+        folder=ordner,
+        related_meeting=meeting,
+    )
+    cast(Any, dokument).set_content_encrypted(sanitize_editor_html(decrypted(note, "content")))
+    dokument.save()
+    cast(Any, dokument).apply_default_checklist()
+
+    note.linked_document = dokument
+    note.save(update_fields=["linked_document", "updated_at"])
+    # Erst nach dem Speichern: Die Rechte am Dokument prüfen Freigaben, die es vorher nicht gibt
+    sync_speech_document_visibility(note, membership)
+    record_activity(organization, agenda_item.meeting, membership)
+    return note, dokument, True
+
+
+def sync_speech_document_visibility(note: AgendaSpeechNote, membership: Membership) -> Any:
+    """
+    „Mit Organisation teilen“ am Redebeitrag schaltet die Sichtbarkeit des Dokuments mit, das Work dafür angelegt hat:
+    geteilt für die Organisation, sonst privat. Nur mit dem Recht, Sichtbarkeiten zu ändern, nie bei
+    nichtöffentlichen TOPs und nie bei Dokumenten, die für einzelne Personen freigegeben sind. Liefert das geänderte
+    Dokument, sonst ``None``.
+    """
+    dokument = note.linked_document
+    if dokument is None or not _ist_rededokument(dokument, membership) or note.agenda_item.public is False:
+        return None
+    if dokument.visibility not in ("private", "organization") or not cast(Any, dokument).can_share(membership):
+        return None
+    ziel = "organization" if note.is_shared else "private"
+    if dokument.visibility == ziel:
+        return None
+    dokument.visibility = ziel
+    dokument.save(update_fields=["visibility", "updated_at"])
+    return dokument
 
 
 def delete_private_member_notes(membership: Membership) -> int:

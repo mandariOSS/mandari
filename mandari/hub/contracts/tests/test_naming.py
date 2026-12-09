@@ -438,6 +438,7 @@ BEFEHLE = [
     "work.agenda_private_note.save",
     "work.agenda_speech_note.save",
     "work.agenda_speech_note.delete",
+    "work.agenda_speech_note.create_document",
     "work.agenda_item_note.create",
     "work.encrypted_agenda_item_note.create",
     "work.agenda_item_note.delete",

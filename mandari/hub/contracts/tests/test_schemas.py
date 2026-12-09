@@ -546,6 +546,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.agenda_private_note.save": (COMMAND, "apps.work", frozenset({NOE})),
     "work.agenda_speech_note.save": (COMMAND, "apps.work", frozenset({NOE})),
     "work.agenda_speech_note.delete": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.agenda_speech_note.create_document": (COMMAND, "apps.work", frozenset({NOE})),
     "work.agenda_item_note.create": (COMMAND, "apps.work", frozenset({NOE})),
     "work.encrypted_agenda_item_note.create": (COMMAND, "apps.work", frozenset({NOE})),
     "work.agenda_item_note.delete": (COMMAND, "apps.work", frozenset({NOE})),

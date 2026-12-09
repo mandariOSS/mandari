@@ -1,9 +1,28 @@
 {% comment %}
-Eigener Redebeitrag zum TOP (TipTap über window.MandariEditor, schreibgeschützt bei verknüpftem Dokument), Titel,
-Dauer, Teilen mit der Organisation, Teleprompter, Löschen; darunter geteilte Redebeiträge anderer.
+Eigener Redebeitrag zum TOP. Mit Recht auf Dokumente (#1861) ist der Hauptweg „Redebeitrag schreiben“: ein Dokument
+„Redebeitrag zu TOP …“ in Dokumente › Redebeiträge › <Sitzung>, geschrieben im Dokumenteditor (neuer Tab) und hier
+schreibgeschützt gezeigt (beim Zurückkehren neu geladen); ebenso ein vorhandenes Dokument verknüpfen. „Hier kurz
+notieren“ und ohne Recht auf Dokumente: Editor in der Vorbereitung (TipTap über window.MandariEditor). Titel, Dauer,
+Teilen mit der Organisation, Teleprompter, Löschen; darunter geteilte Redebeiträge anderer.
 {% endcomment %}
+<div class="vb-rede-start" x-show="redeStart">
+    <p class="vb-feldname">Redebeitrag zu diesem TOP</p>
+    <p class="vb-rede-start-text">Als Dokument schreiben Sie mit dem vollen Editor; der Redebeitrag liegt dann unter
+        Dokumente › Redebeiträge und steht hier und im Teleprompter bereit.</p>
+    <div class="vb-rede-wege">
+        <button type="button" class="wf-knopf wf-haupt" @click="redebeitragAlsDokument()" :disabled="redeDokumentSendet">
+            <i data-lucide="file-pen-line" aria-hidden="true"></i><span x-text="redeDokumentSendet ? 'Wird angelegt …' : 'Redebeitrag schreiben'"></span>
+        </button>
+        <button type="button" class="wf-knopf" @click="dokumentWahlOeffnen()">
+            <i data-lucide="link" aria-hidden="true"></i>Vorhandenes Dokument verknüpfen
+        </button>
+        <button type="button" class="wf-textlink" @click="redeHierNotieren()">Hier kurz notieren</button>
+    </div>
+</div>
+<p class="vb-fehler" x-show="redeFehler" x-text="redeFehler" role="alert"></p>
+<div class="vb-rede-arbeit" x-show="!redeStart">
 <template x-if="selectedItem.speechLinkedDocument">
-    <p class="vb-rede-verknuepft">
+    <div class="vb-rede-verknuepft">
         <i data-lucide="link" aria-hidden="true"></i>
         <span>Als Redebeitrag verknüpft:
             <template x-if="selectedItem.speechLinkedDocument.title">
@@ -11,10 +30,16 @@ Dauer, Teilen mit der Organisation, Teleprompter, Löschen; darunter geteilte Re
                    x-text="selectedItem.speechLinkedDocument.title"></a>
             </template>
             <template x-if="!selectedItem.speechLinkedDocument.title"><em>Dokument ohne Zugriff</em></template>
-            – der Inhalt wird schreibgeschützt übernommen.
+            – hier schreibgeschützt, bearbeitet wird im Dokument.
         </span>
+        <span class="vb-platz"></span>
+        <template x-if="selectedItem.speechLinkedDocument.title">
+            <a class="wf-knopf wf-klein" :href="dokumentUrl(selectedItem.speechLinkedDocument.id)" target="_blank" rel="noopener">
+                <i data-lucide="file-pen-line" aria-hidden="true"></i>Im Editor öffnen
+            </a>
+        </template>
         <button type="button" class="wf-textlink" @click="unlinkDocument()">Verknüpfung lösen</button>
-    </p>
+    </div>
 </template>
 <input type="text" class="wf-eingabe" x-model="selectedItem.speechTitle" aria-label="Titel des Redebeitrags"
        @input="redetitelGeaendert"
@@ -48,10 +73,13 @@ Dauer, Teilen mit der Organisation, Teleprompter, Löschen; darunter geteilte Re
     <span class="vb-platz"></span>
     <a id="teleprompter-link" class="wf-textlink" :href="teleprompterUrl()" target="_blank" rel="noopener"
        x-show="selectedItem.hasSpeechNote || selectedItem.speechLinkedDocument">Teleprompter</a>
+    <button type="button" class="wf-textlink" x-show="!selectedItem.speechLinkedDocument && redeConfig.darfDokument"
+            @click="redebeitragAlsDokument()" :disabled="redeDokumentSendet">Als Dokument weiterschreiben</button>
     <button type="button" class="wf-textlink" x-show="!selectedItem.speechLinkedDocument"
             @click="dokumentWahlOeffnen">Dokument verknüpfen</button>
     <button type="button" class="wf-textlink gefahr" x-show="selectedItem.hasSpeechNote || selectedItem.speechLinkedDocument"
             @click="deleteSpeech()">Redebeitrag löschen</button>
+</div>
 </div>
 <template x-if="selectedItem.sharedSpeeches && selectedItem.sharedSpeeches.length > 0">
     <div class="vb-rede-geteilt">
