@@ -12,12 +12,14 @@ Kontext: motion, ablauf, can_edit, is_guest, organization; Alpine-Komponente doc
         {% else %}
         {% url 'work:documents' org_slug=organization.slug as zurueck_url %}
         {% endif %}
+        {% if not eingebettet %}{# Im Fenster der Sitzungsvorbereitung führt kein Weg aus dem Editor (dort: „Fertig“) #}
         <a href="{{ zurueck_url }}" class="ke-symbol hidden lg:inline-flex" aria-label="{% if ist_extern %}Zu „Mit uns geteilt“{% else %}Zu den Dokumenten{% endif %}">
             <i data-lucide="file-text" class="w-[22px] h-[22px]" aria-hidden="true"></i>
         </a>
         <a href="{{ zurueck_url }}" class="ke-wz lg:hidden" aria-label="{% if ist_extern %}Zurück zu „Mit uns geteilt“{% else %}Zurück zu den Dokumenten{% endif %}">
             <i data-lucide="chevron-left" class="w-5 h-5" aria-hidden="true"></i>
         </a>
+        {% endif %}
         <div class="ke-titelblock">
             <div class="ke-titelzeile">
                 {% if can_edit %}

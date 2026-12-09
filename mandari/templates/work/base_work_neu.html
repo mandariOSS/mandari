@@ -58,10 +58,11 @@
     {% if demo_instance %}{% include "partials/demo_hinweis.html" with ueber_leiste=True %}{% endif %}
     <a href="#inhalt" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-100 focus:rounded-md focus:bg-primary-600 focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white">Zum Inhalt springen</a>
 
-    {% include "work/rahmen/_leiste.html" %}
+    {# eingebettet: Seite im Fenster einer anderen Seite (Dokumenteditor in der Sitzungsvorbereitung), ohne Seitenleiste #}
+    {% if not eingebettet %}{% include "work/rahmen/_leiste.html" %}{% endif %}
 
     {# Seitliche Safe-Area (Querformat mit Aussparung); unten Platz für die Leiste am Handy; im Druck nur der Inhalt #}
-    <div class="work-main min-h-screen flex flex-col pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] lg:pl-60 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0 print:p-0! print:min-h-0">
+    <div class="work-main min-h-screen flex flex-col pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]{% if eingebettet %} eingebettet{% else %} lg:pl-60 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0{% endif %} print:p-0! print:min-h-0">
         {% comment %}Kopfzeile: Brotkrumen, Suche (Strg+K), Sichtschutz, Glocke, Dunkelmodus; am Handy Raum, Suche, Sichtschutz und Glocke. Seiten mit
         eigener Kopfzeile (Antragseditor, #856) ersetzen den Block und bringen Glocke, Suche und Dunkelmodus selbst mit.{% endcomment %}
         {% block rahmen_kopf %}
@@ -134,14 +135,16 @@
         </main>
     </div>
 
+    {% if not eingebettet %}
     {% include "work/rahmen/_leiste_unten.html" %}
     {% include "work/rahmen/_raum_dialog.html" %}
+    {% endif %}
     {% include "work/rahmen/_kuerzel_dialog.html" %}
     {% include "components/document_viewer.html" %}
     {% include "work/rahmen/_bestaetigung.html" %}
     {% include "partials/toasts.html" %}
     {% include "pwa/register_sw.html" %}
-    {% include "pwa/ios_install_hint.html" %}
+    {% if not eingebettet %}{% include "pwa/ios_install_hint.html" %}{% endif %}
 
     {% block extra_scripts %}{% endblock %}
 </body>

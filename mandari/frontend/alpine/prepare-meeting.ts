@@ -677,9 +677,9 @@ export const preparationApp = defineComponent(() => {
       return `${base}/${meetingId}/prepare/`
     },
 
-    /** Dokument in Work */
+    /** Dokument in Work (Editor; die alte Adresse /motions/<id>/ leitete nur weiter und verlor dabei die Parameter) */
     dokumentUrl(dokumentId: string): string {
-      return `/work/${this.orgSlug}/motions/${dokumentId}/`
+      return `/work/${this.orgSlug}/documents/${dokumentId}/`
     },
 
     /** Breite des Fortschrittsbalkens „positioniert“ */
@@ -1015,6 +1015,8 @@ export const preparationApp = defineComponent(() => {
           element: el,
           content: '',
           editable: true,
+          // Redetext ist Fließtext: ohne A4-Seitenlücken, sonst scrollt das Feld nicht (Redebeitrag-Reiter)
+          ohneSeiten: true,
           placeholder: 'Redetext verfassen — mit / öffnen Sie das Einfüge-Menü...',
           onUpdate: (html) => {
             if (this._suppressEditorSave) return

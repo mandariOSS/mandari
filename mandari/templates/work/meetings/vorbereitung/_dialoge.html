@@ -1,6 +1,8 @@
 {% comment %}
 Dialoge der Vorbereitung: Sitzungsnotizen der Organisation, Zusammenfassung, Legende, Anlage hinzufügen, Dokument
 als Redebeitrag verknüpfen; dazu das Blatt „Position“ am Handy. Fokusfalle und Escape über <c-ui.alpine-modal>.
+Der Dokumenteditor des Redebeitrags steht in einem eigenen Fenster fast in Bildschirmgröße: die Editorseite im Rahmen
+(?eingebettet=1, ohne Seitenleiste); „Fertig“ sichert erst die letzten Eingaben, dann lädt die Vorschau im Reiter neu.
 {% endcomment %}
 <c-ui.alpine-modal show="sitzungsnotizenOffen" size="md" labelledby="sitzungsnotizen-titel">
     <div class="wf-dialog">
@@ -116,4 +118,19 @@ als Redebeitrag verknüpfen; dazu das Blatt „Position“ am Handy. Fokusfalle 
             <button type="button" class="wf-textlink" @click="zurBegruendung">Begründung schreiben</button>
         </div>
     </template>
+</section>
+
+<section class="vb-editor-fenster" x-show="editorFenster" x-cloak role="dialog" aria-modal="true" aria-labelledby="editor-fenster-titel"
+         x-trap.inert.noscroll="editorFenster !== ''" @keydown.escape="editorFensterSchliessen()">
+    <div class="vb-editor-kasten">
+        <div class="vb-editor-kopf">
+            <h2 id="editor-fenster-titel" x-text="editorFensterTitel"></h2>
+            <p class="vb-fehler" x-show="editorFensterFehler" x-text="editorFensterFehler" role="alert"></p>
+            <button type="button" class="wf-knopf wf-haupt" @click="editorFensterSchliessen()" :disabled="editorFensterSichert">
+                <span x-text="editorFensterSichert ? 'Wird gespeichert …' : 'Fertig'"></span>
+            </button>
+        </div>
+        {# Das iframe legt eingebettet an (der CSP-Build von Alpine wertet :src am iframe nicht aus); leer = entfernt #}
+        <div class="vb-editor-rahmen" x-data="eingebettet" data-quelle="editorFenster" data-titel="Dokumenteditor"></div>
+    </div>
 </section>

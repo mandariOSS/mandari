@@ -33,6 +33,12 @@ export interface DokumentErweiterungsOptionen {
   onSearchUpdate?: (current: number, total: number) => void
   /** Ohne Rückgängig (Kollaboration: Yjs übernimmt) */
   ohneVerlauf?: boolean
+  /**
+   * Fließtext ohne Seiten (Redebeitrag in der Sitzungsvorbereitung): keine Seitenlücken. Die Lücken setzten dem
+   * umgebenden Feld eine Mindesthöhe von ganzen A4-Seiten; ein Feld mit fester Höhe schnitt den Text dann ab, statt zu
+   * scrollen.
+   */
+  ohneSeiten?: boolean
 }
 
 /**
@@ -108,8 +114,8 @@ export function dokumentErweiterungen(options: DokumentErweiterungsOptionen) {
     Indent,
     // Abstände, Zeilenabstand und Einzüge treu übernommener PDFs (#1600)
     Absatzformat,
-    // Seiten: echte Seiten über die Satz-Kette oder (bisheriger Editor) geschätzte Lücken
-    ...(options.satz ? [Satz] : [PageBreaks.configure({ onPageCount: options.onPageCount })]),
+    // Seiten: echte Seiten über die Satz-Kette oder (bisheriger Editor) geschätzte Lücken; Fließtext ohne Seiten
+    ...(options.ohneSeiten ? [] : options.satz ? [Satz] : [PageBreaks.configure({ onPageCount: options.onPageCount })]),
     // Manueller Seitenumbruch (Strg+Enter, Toolbar, /-Menü)
     PageBreakNode,
     // Suchen & Ersetzen (lokale Decorations, kollaborationssicher)

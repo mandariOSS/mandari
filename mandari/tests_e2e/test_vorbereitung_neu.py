@@ -12,6 +12,7 @@ das Handy mit Blättern und Aufgaben aus dem TOP (anlegen, abhaken). Dazu axe-co
 from __future__ import annotations
 
 import mimetypes
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -21,7 +22,9 @@ from playwright.sync_api import expect
 
 from apps.common.feldverschluesselung import pks_wo
 from apps.common.management.commands.setup_demo_environment import _minimal_pdf
-from apps.work.meetings.models import AgendaItemPosition, AgendaPrivateNote
+from apps.work.meetings.models import AgendaItemPosition, AgendaPrivateNote, AgendaSpeechNote
+from apps.work.meetings.serializers import decrypted
+from apps.work.motions.models import Motion
 from apps.work.tasks.models import Task
 from insight_core.models import (
     OParlAgendaItem,
@@ -550,3 +553,130 @@ class TestVorbereitungNeu:
         expect(page.get_by_text("Die Unterlage lässt sich hier nicht anzeigen.")).to_be_hidden()
         expect(page.locator(".vb-blatt")).to_be_hidden()
         problems.assert_clean("Vorbereitung ohne pdf.js")
+
+    def test_redebeitrag_scrollt_und_editor_im_fenster(
+        self,
+        page: Any,
+        goto: Any,
+        login: Any,
+        admin: Any,
+        problems: BrowserProblems,
+        axe: Any,
+        screenshot: Any,
+        schalter_an: None,
+        tmp_path: Path,
+    ) -> None:
+        """
+        Ein langer Redebeitrag scrollt im Reiter bis zum letzten Absatz: Der Editor setzte als Dokumenteditor dem Feld
+        eine Mindesthöhe von einer A4-Seite, das Feld schnitt den Text ab. Bearbeitet wird im Dokumenteditor im Fenster
+        über der Vorbereitung (ohne Seitenleiste); „Fertig“ sichert, die Vorschau zeigt den neuen Stand.
+        """
+        meeting = _sitzung(admin, tmp_path)
+        verknuepft_top = OParlAgendaItem.objects.get(meeting=meeting, number="2")
+        neuer_top = OParlAgendaItem.objects.get(meeting=meeting, number="3")
+        dokument = Motion.objects.create(
+            organization=admin.organization, author=admin, title="Rede zur Nordtangente", visibility="organization"
+        )
+        satz = "Die Busse sind fünf bis sechs Minuten schneller und deutlich pünktlicher. "
+        cast_dokument: Any = dokument
+        cast_dokument.set_content_encrypted("".join(f"<p>Absatz {nr}: {satz * 3}</p>" for nr in range(1, 31)))
+        dokument.save()
+        AgendaSpeechNote.objects.create(
+            organization=admin.organization, author=admin, agenda_item=verknuepft_top, linked_document=dokument
+        )
+        page.set_viewport_size({"width": 1440, "height": 900})
+        login(admin.user.email, PASSWORD)
+        goto(f"/work/{admin.organization.slug}/meetings/{meeting.id}/prepare/#top-{verknuepft_top.id}")
+        wait_for_component(page, "vorbereitung")
+        _warte_auf_top(page, str(verknuepft_top.id))
+
+        page.get_by_role("tab", name="Rede").click()
+        text = page.locator("#feld-rede .vb-rede-text")
+        letzter = text.locator("p", has_text="Absatz 30:")
+        expect(letzter).to_be_attached(timeout=10000)
+        # Keine Seitenlücken des Dokumenteditors und keine Mindesthöhe am Feld: Es ist kleiner als sein Inhalt und scrollt
+        assert text.evaluate("(el) => el.style.minHeight") == ""
+        expect(text.locator(".page-gap")).to_have_count(0)
+        assert text.evaluate("(el) => el.scrollHeight > el.clientHeight + 100")
+        _scrolle_ans_ende(page, text)
+        _sichtbar_in(letzter, text)
+
+        # Bearbeiten: der Dokumenteditor im Fenster über der Vorbereitung, ohne Seitenleiste von Work
+        page.locator("#feld-rede .vb-rede-verknuepft").get_by_role("button", name="Bearbeiten").click()
+        fenster = page.get_by_role("dialog", name="Rede zur Nordtangente")
+        expect(fenster).to_be_visible()
+        rahmen = page.frame_locator(".vb-editor-rahmen iframe")
+        editor = rahmen.locator("#editor-container .ProseMirror")
+        expect(editor).to_contain_text("Absatz 30:", timeout=15000)
+        expect(rahmen.locator("#work-navigation")).to_have_count(0)
+        _editor_im_fenster_bereit(page)
+        editor.click()
+        page.keyboard.press("Control+End")
+        page.keyboard.type(" Neuer Schluss im Fenster.")
+        befunde = axe()
+        assert not befunde.failing, befunde.describe()
+        screenshot("vorbereitung_neu_1440_redebeitrag_editor")
+        # „Fertig“ sichert die letzten Eingaben vor dem Schließen; die Vorschau lädt den neuen Stand
+        fenster.get_by_role("button", name="Fertig").click()
+        expect(fenster).to_be_hidden()
+        expect(text).to_contain_text("Neuer Schluss im Fenster.")
+        dokument.refresh_from_db()
+        assert "Neuer Schluss im Fenster." in decrypted(dokument, "content")
+
+        # Neuer Redebeitrag: „Redebeitrag schreiben“ legt das Dokument an und öffnet es gleich im Fenster
+        page.get_by_role("button", name="Nächster TOP").click()
+        _warte_auf_top(page, str(neuer_top.id))
+        page.get_by_role("button", name="Redebeitrag schreiben").click()
+        fenster = page.get_by_role("dialog", name=re.compile(r"^Redebeitrag zu TOP 3"))
+        expect(fenster).to_be_visible()
+        editor = page.frame_locator(".vb-editor-rahmen iframe").locator("#editor-container .ProseMirror")
+        expect(editor).to_be_visible(timeout=15000)
+        _editor_im_fenster_bereit(page)
+        editor.click()
+        page.keyboard.type("Sehr geehrte Damen und Herren,")
+        fenster.get_by_role("button", name="Fertig").click()
+        expect(fenster).to_be_hidden()
+        expect(text).to_contain_text("Sehr geehrte Damen und Herren,")
+        assert AgendaSpeechNote.objects.get(author=admin, agenda_item=neuer_top).linked_document_id is not None
+
+        # Handy: das Feld hat eine feste Höhe und scrollt bis zum letzten Absatz
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.get_by_role("button", name="Voriger TOP").click()
+        _warte_auf_top(page, str(verknuepft_top.id))
+        expect(letzter).to_be_attached(timeout=10000)
+        text.evaluate("(el) => el.scrollIntoView({block: 'center'})")
+        assert text.evaluate("(el) => el.scrollHeight > el.clientHeight + 100")
+        _scrolle_ans_ende(page, text)
+        _sichtbar_in(letzter, text)
+        problems.assert_clean("Vorbereitung, Redebeitrag im Editor-Fenster")
+
+
+def _editor_im_fenster_bereit(page: Any) -> None:
+    """Der Dokumenteditor im Fenster hat seinen Anfangsstand geladen (in den Tests ohne Verbindung für Yjs)."""
+    rahmen = page.locator(".vb-editor-rahmen iframe").element_handle().content_frame()
+    rahmen.wait_for_function(
+        "() => !!window.Alpine && Alpine.$data(document.querySelector('.editor-wrapper')).collabEnabled === false"
+    )
+
+
+def _scrolle_ans_ende(page: Any, feld: Any) -> None:
+    """Mit dem Mausrad über dem Feld nach unten scrollen, bis es am Ende steht (wie ein Mensch, nicht per Skript)."""
+    feld.hover()
+    for _ in range(40):
+        page.mouse.wheel(0, 600)
+        page.wait_for_timeout(50)
+        if feld.evaluate("(el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 2"):
+            return
+    raise AssertionError("Das Feld des Redebeitrags lässt sich nicht bis zum Ende scrollen")
+
+
+def _sichtbar_in(element: Any, feld: Any) -> None:
+    """Das Element steht ganz im sichtbaren Bereich des Felds und des Fensters."""
+    lage = element.evaluate(
+        "(el, feld) => { const e = el.getBoundingClientRect(), f = feld.getBoundingClientRect();"
+        " return {unten: e.bottom, feldUnten: f.bottom, oben: e.top, feldOben: f.top, fenster: window.innerHeight}; }",
+        feld.element_handle(),
+    )
+    assert lage["oben"] >= lage["feldOben"] - 1, lage
+    assert lage["unten"] <= lage["feldUnten"] + 1, lage
+    assert lage["unten"] <= lage["fenster"], lage

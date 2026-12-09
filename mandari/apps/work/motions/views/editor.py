@@ -276,6 +276,10 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
     def get_template_names(self) -> list[str]:
         return [EDITOR_NEU if self._neuer_editor() else EDITOR_BISHER]
 
+    def _eingebettet(self) -> bool:
+        """Editor im Fenster der Sitzungsvorbereitung (Redebeitrag als Dokument): ohne Seitenleiste von Work, rahmbar."""
+        return editor_neu.ist_eingebettet(self.request)
+
     def _dokument(self, motion_id: Any) -> Motion:
         """
         Dokument der Organisation, sonst eines einer anderen Organisation, das die Person über eine Freigabe an ihre
@@ -299,7 +303,12 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         if motion.is_external_for(self.membership) and self._get_access_level(motion) == "view":
             # Nur Lesen: die Leseansicht unter „Mit uns geteilt“ (Issue #582)
             return redirect("work:geteiltes_dokument", org_slug=self.organization.slug, motion_id=motion.id)
-        return super().get(request, *args, **kwargs)
+        response = super().get(request, *args, **kwargs)
+        if self._eingebettet():
+            # Nur Seiten derselben Herkunft dürfen den Editor rahmen (wie frame-ancestors 'self' der CSP); sonst bleibt
+            # die Voreinstellung DENY der XFrameOptionsMiddleware
+            response["X-Frame-Options"] = "SAMEORIGIN"
+        return response
 
     def _kontext_extern(self, context: dict[str, Any], motion: Motion, access_level: str) -> dict[str, Any]:
         """
@@ -408,6 +417,7 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["active_nav"] = "documents"
+        context["eingebettet"] = self._eingebettet()
 
         motion = self._dokument(kwargs.get("motion_id"))
 

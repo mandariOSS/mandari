@@ -57,6 +57,8 @@ export interface EditorOptions {
    * eine SatzSteuerung, sobald die Seitenansicht an ist.
    */
   satz?: boolean
+  /** Fließtext ohne Seitenlücken (Redebeitrag), siehe DokumentErweiterungsOptionen */
+  ohneSeiten?: boolean
   /** Suchen & Ersetzen: wird bei Änderung der Trefferliste aufgerufen */
   onSearchUpdate?: (current: number, total: number) => void
   placeholder?: string
