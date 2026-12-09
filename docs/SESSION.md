@@ -590,7 +590,9 @@ ist.
   `dms.cmis`, `dms.xdomea` oder `dms.datei` mit Wiederholung bei vorübergehenden Fehlern. Er liest Angaben und Inhalte
   über die Abfragen `session.record_transfer.export|file` (nur für die Adapter) und meldet mit
   `session.record.confirm_transfer` oder `session.record.reject` zurück. Die Rückmeldung gehört zur Zustellung:
-  Scheitert sie vorübergehend, wird die Zustellung wiederholt, ohne doppelt abzulegen.
+  Scheitert sie vorübergehend, wird die Zustellung wiederholt, ohne doppelt abzulegen; nimmt Session sie nicht an
+  (etwa eine zu lange Kennung), gilt die Übergabe als abgelehnt. Solange eine Übergabe wiederholt wird, lassen sich
+  Repository und Zielordner der Anbindung nicht ändern, Adresse und Zugangsdaten schon.
   - **CMIS 1.1 Browser Binding:** je Akte ein Ordner im Zielordner (Aktenzeichen, Titel, Kurzkennung), je Fassung ein
     Dokument mit der Marke `mandari:<Kennung>:<Fassung>`; eine erneute Zustellung legt nichts doppelt an.
   - **xdomea 4.0.0:** je Übergabe eine Abgabe `Abgabe.Abgabe.0401` als ZIP im Austauschordner

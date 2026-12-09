@@ -82,8 +82,8 @@ LADUNG: Final = "ladung"
 VON_HAND: Final = "von_hand"
 #: Versandarten, nach denen die Einladung abgeschlossen ist (Ladung und Nachladung)
 LADUNGEN: Final = frozenset({"invitation", "supplementary"})
-#: Empfänger, die eine Ladung erreicht hat (Mail versandt oder Brief bereit)
-ERREICHT: Final = ("sent", "letter_pending")
+#: Empfänger, die eine Ladung erreicht hat (Mail versandt, Brief bereit oder schon verschickt)
+ERREICHT: Final = ("sent", "letter_pending", "letter_sent")
 #: Höchstens so viele Dokumente je Übergabe: so viele nimmt ``session.record.confirm_transfer`` (``maxItems``); eine
 #: größere Akte geht in mehreren Übergaben
 MAX_DOKUMENTE: Final = 1000
@@ -740,10 +740,16 @@ def aussonderung(
     geloescht = 0
     for datei in dateien:
         fassung = file_version_service.ensure_current_version(datei)
+        if fassung is None and datei.file.name:
+            # Altbestand mit Dateiverweis, dessen Inhalt sich nicht lesen ließ: kein Löschen, sondern ein Fehler
+            raise AussonderungError(str(datei.pk))
         if fassung is None or fassung.blob is None or fassung.blob.purged_at is not None:
             geloescht += 1
             continue
-        daten = _gelesen(fassung)
+        try:
+            daten = _gelesen(fassung)
+        except (OSError, ValueError):  # etwa ein beschädigter Abschnitt, der erst beim Lesen auffällt
+            raise AussonderungError(str(datei.pk)) from None
         if daten is None:
             raise AussonderungError(str(datei.pk))
         dokumente.append((dokument_angaben(datei, akte, regelwerk, pruefsummen), daten))

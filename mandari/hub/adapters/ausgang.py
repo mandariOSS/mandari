@@ -145,6 +145,18 @@ class OutboundAdapter(ABC):
         """
         return ""
 
+    #: Meldung, wenn ``anbindungen.speichern`` einen Wechsel ablehnt, solange etwas ungeklärt ist (leer: die allgemeine)
+    ungeklaert_meldung: ClassVar[str] = ""
+
+    def ablageort(self, adresse: str, einstellungen: Mapping[str, str]) -> str:
+        """
+        Ort im Fremdsystem, an dem der Adapter erkennt, was schon angekommen ist (etwa ein Ordner, in dem er seine
+        Marken sucht), unabhängig davon, ob ihn ein Mandant allein nutzt (``ziel``). Wechselt er, solange etwas
+        ungeklärt ist, lehnt ``anbindungen.speichern`` ab: Der nächste Versuch fände dort nicht, was der vorige schon
+        abgelegt hat. Leer: nur ``ziel`` zählt.
+        """
+        return ""
+
     def ungeklaert(self, mandant: str) -> bool:
         """
         Hat der Mandant Zustellungen mit offenem Ausgang (laufen oder werden wiederholt)? Solange lehnt

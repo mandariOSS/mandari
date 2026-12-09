@@ -141,6 +141,8 @@ class Cmis:
         self.status: int | None = None
         #: ``rootFolderUrl`` im Dienstdokument
         self.wurzel = BASIS + WURZEL
+        #: Vorsatz neuer Dokumentkennungen (etwa eine zu lange ``objectId``)
+        self.vorsatz = ""
 
     @staticmethod
     def _objekt(kennung: str, **weitere: str) -> dict[str, Any]:
@@ -183,7 +185,7 @@ class Cmis:
             neu = f"f-{len(self.ordner)}"
             self.ordner[f"{eltern}/{eigenschaften['cmis:name']}".strip("/")] = neu
             return httpx.Response(201, json=self._objekt(neu))
-        neu = f"d-{len(self.dokumente) + 1}"
+        neu = f"{self.vorsatz}d-{len(self.dokumente) + 1}"
         self.dokumente[neu] = {
             "ordner": kennung,
             "name": eigenschaften["cmis:name"],
@@ -713,6 +715,49 @@ def test_gescheiterte_ablehnung_wird_wiederholt(welt: Welt, netz: Netz, monkeypa
     assert Zustellung.objects.get().status == Zustellstatus.ABGELEHNT
 
 
+def test_ablageort_bleibt_bei_offener_zustellung(welt: Welt, netz: Netz) -> None:
+    """Repository und Zielordner nicht wechseln, solange eine Übergabe wiederholt wird; Adresse und Zugang schon."""
+    welt.einstellen("cmis")
+    welt.anbinden("cmis")
+    welt.anlage()
+    (offen,) = uebergabe.vorlage_freigegeben(welt.vorlage)
+    netz.cmis.status = 503
+    with pytest.raises(ZustellError):
+        zustellen("cmis")
+
+    def aendern(**werte: str) -> Any:
+        einstellungen = {"benutzer": "mandari", "ordner": "Ratsinformation", **werte}
+        return anbindungen.speichern(
+            welt.mandant, cmis.NAME, aktiv=True, adresse=ADRESSE["cmis"], einstellungen=einstellungen, zugang={}
+        )
+
+    with pytest.raises(anbindungen.AnbindungError) as fehler:
+        aendern(ordner="Archiv")
+    assert fehler.value.meldung == cmis.CmisAdapter.ungeklaert_meldung
+    with pytest.raises(anbindungen.AnbindungError):
+        aendern(repository="anderes")
+    aendern(benutzer="neu")  # Zugang und übrige Angaben bleiben änderbar
+
+    # Über die Schnittstelle zurückgemeldet: nichts mehr offen, der Wechsel geht
+    system(dms.ABLEHNEN, welt, {"transfer": str(offen.pk), "code": "abgelehnt"})
+    aendern(ordner="Archiv")
+
+
+def test_abgelehnte_bestaetigung_endet_als_ablehnung(welt: Welt, netz: Netz) -> None:
+    """Nimmt Session die Bestätigung nicht an (Kennung länger als im Vertrag), gilt die Übergabe als abgelehnt."""
+    welt.einstellen("cmis")
+    welt.anbinden("cmis")
+    gutachten = welt.anlage()
+    (laufend,) = uebergabe.vorlage_freigegeben(welt.vorlage)
+    netz.cmis.vorsatz = "x" * 300
+    zustellen("cmis")
+    zeile = Zustellung.objects.get()
+    assert (zeile.status, zeile.code, zeile.antwortcode) == (Zustellstatus.ABGELEHNT, "rueckmeldung_ungueltig", 422)
+    laufend.refresh_from_db()
+    gutachten.refresh_from_db()
+    assert laufend.status == "abgelehnt" and gutachten.fuehrung == FUEHRT_MANDARI
+
+
 def test_ausgeschaltete_anbindung_und_fehlender_inhalt(welt: Welt, netz: Netz) -> None:
     welt.einstellen("datei")
     anbindung = welt.anbinden("datei")
@@ -847,6 +892,8 @@ def test_nachladung_waehrend_der_uebergabe_folgt_nach_der_bestaetigung(
     assert _versenden(welt, "supplementary") == []
     einladung.refresh_from_db()
     assert (einladung.version, einladung.fuehrung) == (1, IN_UEBERGABE)
+    assert uebergabe.einladung_veraltet(welt.sitzung)
+    SessionInvitationRecipient.objects.update(status="letter_sent")  # „Briefe versandt“
     assert uebergabe.einladung_veraltet(welt.sitzung)
 
     # Nach der Bestätigung entsteht die neue Fassung und geht an das DMS
@@ -1251,6 +1298,24 @@ def test_aussonderung_aus_der_geprueften_menge_und_nie_unvollstaendig(
     assert [str(m) for m in antwort.context["messages"]] == [ablage_views.AUSSONDERUNG_UNLESBAR]
     assert not SessionAuditLog.objects.filter(object_id=akte.pk, action="download").exists()
     monkeypatch.undo()
+
+    # Altbestand mit Dateiverweis, aber ohne lesbaren Inhalt, und ein Fehler erst beim Lesen: ebenso kein Paket
+    def unlesbar(fassung: Any) -> bytes:
+        raise OSError("Abschnitt beschädigt")
+
+    def ohne_fassung(datei: Any) -> None:
+        return None
+
+    stoerungen: list[tuple[Any, str, Any]] = [
+        (file_version_service, "ensure_current_version", ohne_fassung),
+        (uebergabe, "_gelesen", unlesbar),
+    ]
+    for modul, name, ersatz in stoerungen:
+        monkeypatch.setattr(modul, name, ersatz)
+        antwort = angemeldet(user).get(adresse, follow=True)
+        assert [str(m) for m in antwort.context["messages"]] == [ablage_views.AUSSONDERUNG_UNLESBAR]
+        monkeypatch.undo()
+    assert not SessionAuditLog.objects.filter(object_id=akte.pk, action="download").exists()
 
     # Aus Datenschutzgründen gelöscht: fehlt im Paket, das Protokoll nennt die Zahl
     SessionFileBlob.objects.filter(file_versions__session_file=gutachten).update(purged_at=timezone.now())

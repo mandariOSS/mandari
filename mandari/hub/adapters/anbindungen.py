@@ -103,6 +103,7 @@ def speichern(
         for schluessel, wert in _werte("zugang", zugang, zeichengenau=True).items():
             if wert:
                 neuer_zugang[schluessel] = wert
+        _ablageort_pruefen(eintrag, mandant, bisher, pruefbar, neue_einstellungen)
         ziel = eintrag.ziel(pruefbar, neue_einstellungen)
         ziele = _ziele(eintrag, mandant, bisher, ziel)
         anbindung.aktiv = aktiv
@@ -125,6 +126,15 @@ def lesen_zum_zustellen(mandant: str, name: str) -> dict[str, Any] | None:
         return anbindung.daten() if anbindung is not None and anbindung.bereit else None
 
 
+def _ablageort_pruefen(
+    eintrag: OutboundAdapter, mandant: str, bisher: Mapping[str, Any], adresse: str, einstellungen: Mapping[str, str]
+) -> None:
+    """Wechsel des Ablageorts (``OutboundAdapter.ablageort``) ablehnen, solange eine Zustellung ungeklärt ist."""
+    vorher = eintrag.ablageort(bisher["adresse"], bisher["einstellungen"])
+    if vorher and vorher != eintrag.ablageort(adresse, einstellungen) and eintrag.ungeklaert(mandant):
+        raise AnbindungError("adresse", eintrag.ungeklaert_meldung or ZIEL_UNGEKLAERT)
+
+
 def _ziele(eintrag: OutboundAdapter, mandant: str, bisher: Mapping[str, Any], ziel: str) -> list[str]:
     """
     Früher benutzte Ziele nach dieser Änderung. Wechselt das Ziel, nachdem der Adapter für den Mandanten schon
@@ -137,7 +147,7 @@ def _ziele(eintrag: OutboundAdapter, mandant: str, bisher: Mapping[str, Any], zi
     if not vorher or vorher == ziel:
         return ziele
     if eintrag.ungeklaert(mandant):
-        raise AnbindungError("adresse", ZIEL_UNGEKLAERT)
+        raise AnbindungError("adresse", eintrag.ungeklaert_meldung or ZIEL_UNGEKLAERT)
     zugestellt = (
         Zustellung.objects.filter(adapter=eintrag.name, tenant_ref=mandant).exclude(status=Zustellstatus.PROBE).exists()
     )
