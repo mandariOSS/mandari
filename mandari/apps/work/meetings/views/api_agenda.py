@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-JSON-APIs der Sitzungsvorbereitung je TOP: Position, private Notiz, Redebeitrag,
-Diskussions-Thread. Die Views parsen die Anfrage, prüfen Mitgliedschaft und
+JSON-APIs der Sitzungsvorbereitung je TOP: Position, private Notiz, Redebeitrag (auch als Dokument),
+Diskussions-Thread und Beratungsverlauf. Die Views parsen die Anfrage, prüfen Mitgliedschaft und
 Org-Grenze, lesen über ``selectors`` und senden jede Änderung als Befehl
 (``apps/work/befehle/vorbereitung.py``, Issue #1590).
 """
 
 from django.http import JsonResponse
+from django.urls import reverse
 from django.views import View
 
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren
 from apps.work.befehle import vorbereitung as befehle
 
-from .. import selectors
+from .. import selectors, verlauf
 from ..models import PaperComment
 from ..serializers import (
     decrypted,
@@ -153,6 +154,58 @@ class SpeechNoteAPIView(WorkViewMixin, View):
         if not ergebnis.ok:
             return befehl_fehler(ergebnis)
         return JsonResponse({"success": True})
+
+
+class SpeechDocumentAPIView(WorkViewMixin, View):
+    """
+    API: Redebeitrag als Dokument (Issue #1861). POST sendet ``work.agenda_speech_note.create_document`` und liefert
+    den Redebeitrag mit dem verknüpften Dokument und die Adresse des Dokumenteditors. Ein zweiter Aufruf legt nichts
+    an, sondern liefert das schon verknüpfte Dokument.
+    """
+
+    permission_required = "meetings.prepare"
+
+    def post(self, request, *args, **kwargs):
+        if not self.membership:
+            return unauthorized()
+        agenda_item = selectors.get_org_agenda_item_or_404(self.organization, self.kwargs["item_id"])
+        ergebnis = ausfuehren(
+            request, befehle.REDEBEITRAG_ALS_DOKUMENT, befehle.inhalt_redebeitrag_dokument(agenda_item.id)
+        )
+        if ergebnis.quittung is None:
+            return befehl_fehler(ergebnis)
+        note = selectors.get_own_speech(self.membership, agenda_item)
+        daten = ergebnis.quittung.data
+        dokument = daten["document"]
+        return JsonResponse(
+            {
+                "success": True,
+                "created": bool(daten["created"]),
+                "speech": serialize_speech_note(note, self.membership),
+                "editor_url": reverse(
+                    "work:document_editor", kwargs={"org_slug": self.organization.slug, "motion_id": dokument}
+                ),
+            }
+        )
+
+
+class AgendaVerlaufAPIView(WorkViewMixin, View):
+    """
+    API: Weg der Vorlage eines TOPs für den Reiter „Beratungsverlauf“ (Issue #1855): Stand-Satz, Einbringung,
+    Stationen mit Ergebnis und Position der Organisation. Nur lesen; geladen erst beim Öffnen des Reiters.
+    """
+
+    permission_required = "meetings.prepare"
+
+    def get(self, request, *args, **kwargs):
+        if not self.membership:
+            return unauthorized()
+        bodies = selectors.organization_bodies(self.organization)
+        if bodies is None:
+            return unauthorized()
+        meeting = selectors.get_meeting_or_404(bodies, self.kwargs["meeting_id"])
+        agenda_item = selectors.get_agenda_item_or_404(self.kwargs["item_id"], meeting)
+        return JsonResponse(verlauf.weg_der_vorlage(self.organization, agenda_item))
 
 
 class SpeechLinkableDocumentsAPIView(WorkViewMixin, View):

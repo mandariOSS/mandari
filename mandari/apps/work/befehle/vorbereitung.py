@@ -11,7 +11,8 @@ gelten nur aus den Körperschaften der Organisation, Anlagen und Anmerkungen nur
 - **Vorbereitung der Sitzung:** ``work.meeting_preparation.update_notes``, ``.complete`` und ``.reopen``. Die
   Vorbereitung entsteht mit dem ersten Befehl, der etwas zur Sitzung speichert, nie beim Ansehen der Seite.
 - **Je TOP:** ``work.agenda_item_position.save`` (Position der Organisation), ``work.agenda_private_note.save`` (nur
-  für die Person), ``work.agenda_speech_note.save`` und ``.delete`` (Redebeitrag), ``work.agenda_item_note.create``
+  für die Person), ``work.agenda_speech_note.save``, ``.delete`` und ``.create_document`` (Redebeitrag, als Dokument
+  im Dokumenteditor, Issue #1861), ``work.agenda_item_note.create``
   und ``.delete`` (Diskussion; ein TOP mit Vorlage schreibt einen Kommentar zur Vorlage),
   ``work.supplementary_document.add_link``, ``.upload`` und ``.delete`` (Anlagen) und
   ``work.task.create_from_agenda_item``.
@@ -49,6 +50,7 @@ POSITION_SPEICHERN: Final = "work.agenda_item_position.save"
 NOTIZ_SPEICHERN: Final = "work.agenda_private_note.save"
 REDEBEITRAG_SPEICHERN: Final = "work.agenda_speech_note.save"
 REDEBEITRAG_LOESCHEN: Final = "work.agenda_speech_note.delete"
+REDEBEITRAG_ALS_DOKUMENT: Final = "work.agenda_speech_note.create_document"
 BEITRAG_SCHREIBEN: Final = "work.agenda_item_note.create"
 BEITRAG_LOESCHEN: Final = "work.agenda_item_note.delete"
 KOMMENTAR_SCHREIBEN: Final = "work.paper_comment.create"
@@ -61,6 +63,7 @@ ANMERKUNG_LOESCHEN: Final = "work.file_annotation.delete"
 AUFGABE_AUS_TOP: Final = "work.task.create_from_agenda_item"
 
 VORBEREITEN: Final = "meetings.prepare"
+DOKUMENTE_ANLEGEN: Final = "motions.create"
 AUFGABEN_ERSTELLEN: Final = "tasks.create"
 
 SITZUNG_UNBEKANNT: Final = "Die Sitzung ist nicht bekannt."
@@ -78,6 +81,7 @@ BEITRAG: Final = "Beitrag zur Diskussion eines TOPs"
 KOMMENTAR: Final = "Kommentar zu einer Vorlage"
 ANLAGE: Final = "Anlage zu einem TOP"
 ANMERKUNG: Final = "Anmerkung an einer Datei"
+DOKUMENT: Final = "Dokument"
 AUFGABE: Final = "Aufgabe"
 
 #: Felder, die die Befehle zum Speichern nur ändern, wenn der Inhalt sie nennt
@@ -160,6 +164,11 @@ def inhalt_redebeitrag(top: Any, angaben: Mapping[str, Any]) -> dict[str, Any]:
         dokument = angaben.get("linked_document")
         inhalt["linked_document"] = str(dokument) if dokument else None
     return inhalt
+
+
+def inhalt_redebeitrag_dokument(top: Any) -> dict[str, Any]:
+    """Inhalt von ``work.agenda_speech_note.create_document``: nur der TOP."""
+    return {"agenda_item": str(top)}
 
 
 def inhalt_beitrag(top: Any, angaben: Mapping[str, Any]) -> dict[str, Any]:
@@ -329,7 +338,25 @@ def redebeitrag_speichern(kontext: Kontext) -> HandlerResult:
     angaben = {feld: kontext.inhalt[feld] for feld in REDEFELDER if feld in kontext.inhalt}
     with _dienstfehler("linked_document"):
         redebeitrag = services.save_speech_note(kontext.organization, top, kontext.membership, angaben)
+    if "is_shared" in angaben:
+        # Das Dokument, das Work für den Redebeitrag angelegt hat, teilt mit (#1861)
+        dokument = services.sync_speech_document_visibility(redebeitrag, kontext.membership)
+        if dokument is not None:
+            kontext.protokoll("update", dokument, beschreibung=DOKUMENT, sichtbarkeit=dokument.visibility)
     return kontext.quittung(redebeitrag, is_shared=redebeitrag.is_shared)
+
+
+@befehl(REDEBEITRAG_ALS_DOKUMENT, recht=(VORBEREITEN, DOKUMENTE_ANLEGEN))
+def redebeitrag_als_dokument(kontext: Kontext) -> HandlerResult:
+    """
+    Redebeitrag als Dokument (#1861): Work legt ein Dokument im Ordner „Redebeiträge“ an und verknüpft es; ein
+    bisheriger Redetext wird übernommen. Ist schon ein Dokument verknüpft, bleibt es dabei.
+    """
+    top = _top(kontext)
+    redebeitrag, dokument, neu = services.create_speech_document(kontext.organization, top, kontext.membership)
+    if neu:
+        kontext.protokoll("create", dokument, beschreibung=DOKUMENT)
+    return kontext.quittung(redebeitrag, document=str(dokument.pk), created=neu)
 
 
 @befehl(REDEBEITRAG_LOESCHEN, recht=VORBEREITEN)

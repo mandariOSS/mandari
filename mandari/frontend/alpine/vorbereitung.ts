@@ -8,7 +8,11 @@
  *
  * - Unterlagen des TOPs als Reiter (Vorlage, Anlagen, eigene Anlagen; Überlauf „n weitere“) mit
  *   Blattansicht über pdf.js und Schriftgröße A−/A+ (frontend/alpine/pdf-blatt.ts)
- * - Reiter der Arbeitsspalte (Begründung, Notiz, Diskussion, Redebeitrag, Aufgaben), gemerkt im Browser
+ * - Reiter der Arbeitsspalte (Begründung, Notiz, Diskussion, Beratungsverlauf, Redebeitrag, Aufgaben), gemerkt im
+ *   Browser
+ * - Reiter „Beratungsverlauf“: Weg der Vorlage mit Positionen der Organisation, geladen erst beim Öffnen (#1855)
+ * - Redebeitrag als Dokument: anlegen bzw. öffnen im Dokumenteditor, Inhalt beim Zurückkehren neu laden (#1861;
+ *   `{{ rede_config|json_script:"vorbereitung-rede" }}`)
  * - Aufgaben aus dem TOP (Liste, Anlegen, Abhaken über das Aufgabenboard;
  *   `{{ aufgaben_config|json_script:"vorbereitung-aufgaben" }}`)
  * - Leiste unten: Position, voriger und nächster TOP, Stand der Vorbereitung
@@ -54,7 +58,7 @@ export interface Unterlage {
   eigene: SupplementaryDoc | null
 }
 
-export type Reiter = 'begruendung' | 'notiz' | 'diskussion' | 'rede' | 'aufgaben'
+export type Reiter = 'begruendung' | 'notiz' | 'diskussion' | 'verlauf' | 'rede' | 'aufgaben'
 export type Blatt = '' | 'tagesordnung' | 'unterlagen' | 'position'
 
 /** Reiter „Aufgaben“: Rechte, Zahl je TOP, Zuweisungsliste (aus dem View) */
@@ -81,6 +85,48 @@ export interface Aufgabe {
   sendet?: boolean
 }
 
+/** Position der Organisation an einer Station des Beratungsverlaufs (`apps.work.meetings.verlauf`) */
+export interface StationPosition {
+  code: string
+  label: string
+  endgueltig: boolean
+  ergebnis: string
+  begruendung: string
+}
+
+/** Eine Beratung der Vorlage im Reiter „Beratungsverlauf“ */
+export interface Station {
+  gremium: string
+  datum: string
+  voraussichtlich: string
+  /** past, latest, upcoming, cancelled, undated, expected (`insight_core.services.paper_status.timeline`) */
+  zustand: string
+  zustandText: string
+  /** „TOP 5.1, Entscheidung, nichtöffentlich“ */
+  detail: string
+  ergebnis: string
+  entscheidet: boolean
+  oeffentlich: boolean
+  /** Die Station dieser Sitzung */
+  hier: boolean
+  /** Vorbereitung der dortigen Sitzung, leer für diese Sitzung */
+  vorbereitungUrl: string
+  position: StationPosition | null
+}
+
+/** Antwort von `AgendaVerlaufAPIView`: Weg der Vorlage eines TOPs */
+export interface WegDerVorlage {
+  vorlage: { name: string; reference: string; paperType: string; url: string } | null
+  stand: string
+  eingebracht: { datum: string; art: string } | null
+  stationen: Station[]
+}
+
+/** Reiter „Redebeitrag“: Recht, Dokumente anzulegen (aus dem View) */
+export interface RedeConfig {
+  darfDokument: boolean
+}
+
 const KEINE_AUFGABEN: AufgabenConfig = {
   darfSehen: false,
   darfAnlegen: false,
@@ -102,7 +148,9 @@ export const ZOOM = [0.6, 0.75, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.5]
 const ZOOM_NORMAL = 3
 const SPEICHER_ZOOM = 'mandari.vorbereitung.zoom'
 const SPEICHER_REITER = 'mandari.vorbereitung.reiter'
-const REITER: Reiter[] = ['begruendung', 'notiz', 'diskussion', 'rede', 'aufgaben']
+const REITER: Reiter[] = ['begruendung', 'notiz', 'diskussion', 'verlauf', 'rede', 'aufgaben']
+/** Höchstens so lange wartet „Redebeitrag schreiben“ auf laufendes Speichern des Redetexts */
+const SPEICHERN_WARTEN_MS = 5000
 /** Unter dieser Breite der Fläche (CSS: 60rem) gilt die Handy-Anordnung: ein TOP je Bildschirm */
 const SCHMAL = 960
 /**
@@ -209,12 +257,17 @@ export function vorbereitung() {
   let blatt: PdfBlatt | null = null
   let wurzel: HTMLElement | null = null
   let reiterBeobachter: ResizeObserver | null = null
+  let arbeitBeobachter: ResizeObserver | null = null
+  let zurueckBeobachter: (() => void) | null = null
+  /** Weg der Vorlage je TOP; zeigt beim erneuten Öffnen sofort den letzten Stand, während neu geladen wird */
+  const verlaufGemerkt = new Map<string, WegDerVorlage>()
 
   const gespeicherterZoom = Number.parseInt(lesen(SPEICHER_ZOOM) || '', 10)
   const gespeicherterReiter = lesen(SPEICHER_REITER) as Reiter | null
   const aufgabenConfig = readJsonScript<AufgabenConfig>('vorbereitung-aufgaben') || KEINE_AUFGABEN
   const reiterListe = REITER.filter((r) => r !== 'aufgaben' || aufgabenConfig.darfSehen)
   const meetingsBasis = `/work/${basis.orgSlug}/meetings`
+  const redeConfig = readJsonScript<RedeConfig>('vorbereitung-rede') || { darfDokument: false }
 
   return erweitere(basis, {
     unterlageIndex: 0,
@@ -238,8 +291,15 @@ export function vorbereitung() {
     aufgabeFaellig: '',
     aufgabeFehler: '',
     aufgabeSendet: false,
+    verlaufDaten: null as WegDerVorlage | null,
+    verlaufLaedt: false,
+    verlaufFehler: '',
+    redeConfig,
+    /** „Hier kurz notieren“ gewählt: der Editor in der Vorbereitung statt eines Dokuments */
+    redeHier: false,
+    redeDokumentSendet: false,
+    redeFehler: '',
     blatt: '' as Blatt,
-    kopfOffen: false,
     menueOffen: false,
     weitereOffen: false,
     sitzungsnotizenOffen: false,
@@ -334,13 +394,10 @@ export function vorbereitung() {
         { titel: 'Nichtöffentlicher Teil', items: liste.filter((i) => i.isPublic === false) },
       ].filter((g) => g.items.length > 0)
     },
-    /** Beratungsfolge der Vorlage (alle Gremien, die sie beraten) */
-    get beratungsfolge(): Array<Record<string, unknown>> {
-      return (this.selectedItem?.paper?.consultations || []) as Array<Record<string, unknown>>
-    },
     /** Rolle dieser Sitzung in der Beratungsfolge (z. B. „Entscheidung“) */
     get rolleHier(): string {
-      const hier = this.beratungsfolge.find((c) => c.isCurrent)
+      const folge = (this.selectedItem?.paper?.consultations || []) as Array<Record<string, unknown>>
+      const hier = folge.find((c) => c.isCurrent)
       return hier ? String(hier.role || '') : ''
     },
     /** Art, Aktenzeichen und Rolle dieser Sitzung; der Titel der Vorlage nur, wenn er vom TOP abweicht */
@@ -354,9 +411,15 @@ export function vorbereitung() {
     get verlauf(): Array<Record<string, unknown>> {
       return (this.selectedItem?.crossPositions || []) as Array<Record<string, unknown>>
     },
-    /** Kopf ausklappbar, wenn es mehr als eine Zeile Verlauf oder eine Beratungsfolge gibt */
-    get kopfHatMehr(): boolean {
-      return this.verlauf.length > 1 || this.beratungsfolge.length > 1
+    /**
+     * Reiter „Redebeitrag“ ohne Inhalt: Auswahl zeigen (als Dokument schreiben, Dokument verknüpfen, hier notieren).
+     * Ohne Recht auf Dokumente gleich der Editor hier.
+     */
+    get redeStart(): boolean {
+      const item = this.selectedItem
+      return (
+        !!item && this.redeConfig.darfDokument && !this.redeHier && !item.hasSpeechNote && !item.speechLinkedDocument
+      )
     },
 
     // ---------- Start ----------
@@ -368,12 +431,19 @@ export function vorbereitung() {
       else if (this.items.length > 0) this.selectItem(this.items[0].id)
       this.startSpeicherwache()
       this.beobachteReiterleiste()
+      this.beobachteRueckkehr()
     },
 
     destroy(): void {
       blatt?.beenden()
       blatt = null
       reiterBeobachter?.disconnect()
+      arbeitBeobachter?.disconnect()
+      if (zurueckBeobachter) {
+        document.removeEventListener('visibilitychange', zurueckBeobachter)
+        window.removeEventListener('focus', zurueckBeobachter)
+        zurueckBeobachter = null
+      }
       this.teardownRealtime()
     },
 
@@ -394,8 +464,13 @@ export function vorbereitung() {
       if (!wechsel) return
       this.unterlageIndex = 0
       this._gezeigt = ''
-      this.kopfOffen = false
       this.weitereOffen = false
+      this.redeHier = false
+      this.redeFehler = ''
+      this.verlaufDaten = null
+      this.verlaufFehler = ''
+      this.verlaufLaedt = false
+      if (this.reiter === 'verlauf') void this.ladeVerlauf()
       if (this.blatt === 'tagesordnung' || this.blatt === 'position') this.blatt = ''
       this.zeigeUnterlage()
       this.aufgaben = []
@@ -538,10 +613,19 @@ export function vorbereitung() {
       void this.$nextTick(() => document.getElementById(`unterlage-${neu}`)?.focus())
     },
 
-    /** Anzahl sichtbarer Unterlagen-Reiter aus der Breite der Leiste */
+    /**
+     * Anzahl sichtbarer Unterlagen-Reiter aus der Breite der Leiste; wird die Reiterleiste der Arbeitsspalte schmaler
+     * als ihre Reiter (Handy, schmales Fenster), bleibt der gewählte Reiter im Blick
+     */
     beobachteReiterleiste(): void {
+      if (typeof ResizeObserver === 'undefined') return
+      const arbeit = wurzel?.querySelector<HTMLElement>('.vb-reiter')
+      if (arbeit) {
+        arbeitBeobachter = new ResizeObserver(() => this.reiterInDenBlick())
+        arbeitBeobachter.observe(arbeit)
+      }
       const leiste = this.$refs.unterlagenleiste
-      if (!leiste || typeof ResizeObserver === 'undefined') return
+      if (!leiste) return
       reiterBeobachter = new ResizeObserver(() => {
         // Platz für Werkzeuge (A−, A+, Anmerkungen, Öffnen, Anlage) und „n weitere“
         const frei = leiste.clientWidth - 260
@@ -556,10 +640,22 @@ export function vorbereitung() {
       merken(SPEICHER_REITER, reiter)
       if (reiter === 'rede') void this.syncSpeechEditor()
       if (reiter === 'aufgaben') void this.ladeAufgaben()
+      if (reiter === 'verlauf') void this.ladeVerlauf()
       // Am Handy passen nicht alle Reiter in die Breite: den gewählten in den Blick holen
       void this.$nextTick(() =>
         document.getElementById(`reiter-${reiter}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
       )
+    },
+
+    /** Gewählten Reiter der Arbeitsspalte waagerecht in den Blick holen, ohne die Seite zu scrollen */
+    reiterInDenBlick(): void {
+      const tab = document.getElementById(`reiter-${this.reiter}`)
+      const leiste = tab?.parentElement
+      if (!tab || !leiste || leiste.scrollWidth <= leiste.clientWidth) return
+      const rand = leiste.getBoundingClientRect()
+      const lage = tab.getBoundingClientRect()
+      if (lage.left < rand.left) leiste.scrollLeft -= rand.left - lage.left + 8
+      else if (lage.right > rand.right) leiste.scrollLeft += lage.right - rand.right + 8
     },
 
     /** Pfeiltasten in der Reiterleiste (Muster „Tabs“ der WAI-ARIA-Praxis) */
@@ -575,6 +671,136 @@ export function vorbereitung() {
       e.stopPropagation()
       this.reiterWaehlen(reiterListe[neu])
       void this.$nextTick(() => document.getElementById(`reiter-${reiterListe[neu]}`)?.focus())
+    },
+
+    // ---------- Beratungsverlauf (#1855) ----------
+    /** Weg der Vorlage des gewählten TOPs laden; der zuletzt geladene Stand steht sofort da */
+    async ladeVerlauf(): Promise<void> {
+      const item = this.selectedItem
+      if (!item) return
+      const gemerkt = verlaufGemerkt.get(item.id)
+      if (gemerkt) this.verlaufDaten = gemerkt
+      this.verlaufLaedt = true
+      this.verlaufFehler = ''
+      try {
+        const data = await this.fetchJson(`${meetingsBasis}/${this.meetingId}/verlauf/${item.id}/`)
+        if (this.selectedItemId !== item.id) return
+        if (!data) {
+          if (!gemerkt) this.verlaufFehler = 'Der Beratungsverlauf ließ sich nicht laden. Bitte erneut versuchen.'
+          return
+        }
+        const weg = data as WegDerVorlage
+        verlaufGemerkt.set(item.id, weg)
+        this.verlaufDaten = weg
+      } finally {
+        if (this.selectedItemId === item.id) this.verlaufLaedt = false
+      }
+    },
+
+    /** „20.02.2026“, „voraussichtlich 12.03.2026“ oder „Termin unbekannt“ */
+    stationDatum(s: Station): string {
+      if (s.datum) return s.datum
+      if (s.voraussichtlich) return `voraussichtlich ${s.voraussichtlich}`
+      return 'Termin unbekannt'
+    },
+
+    /** Zustand als Wort neben dem Datum; „beraten“ und „voraussichtlich“ (steht schon am Datum) ohne */
+    stationZustand(s: Station): string {
+      if (s.zustand === 'past' || s.zustand === 'expected' || s.zustand === 'undated') return ''
+      return s.zustandText
+    },
+
+    /**
+     * Position an einer Station als Text. Für diese Sitzung gilt die Position aus der Leiste (auch ungespeichert
+     * aktuell), sonst die gespeicherte Position der dortigen Vorbereitung.
+     */
+    stationPosition(s: Station): { code: string; text: string } | null {
+      if (s.hier) {
+        const item = this.selectedItem
+        if (!item?.position || item.position === 'open') return null
+        const zusatz = item.isFinal ? ', endgültig' : ''
+        return { code: item.position, text: `${this.posText(item)}${zusatz}` }
+      }
+      const p = s.position
+      if (!p?.code || p.code === 'open') return null
+      return { code: p.code, text: `${p.label}${p.endgueltig ? ', endgültig' : ''}` }
+    },
+
+    // ---------- Redebeitrag als Dokument (#1861) ----------
+    /**
+     * Redebeitrag im Dokumenteditor schreiben: legt beim ersten Mal ein Dokument „Redebeitrag zu TOP …“ in
+     * „Redebeiträge / <Sitzung>“ an (Text aus der Vorbereitung wird übernommen) und verknüpft es; danach öffnet es das
+     * verknüpfte Dokument. Der Editor öffnet in einem neuen Tab, die Vorbereitung bleibt offen.
+     */
+    async redebeitragAlsDokument(): Promise<void> {
+      const item = this.selectedItem
+      if (!item || this.redeDokumentSendet || !this.redeConfig.darfDokument) return
+      // Das Fenster gleich mit dem Klick öffnen: nach der Anfrage hielte der Browser es für ein Werbefenster
+      const fenster = window.open('', '_blank')
+      if (fenster) fenster.opener = null
+      this.redeDokumentSendet = true
+      this.redeFehler = ''
+      try {
+        // Eben getippter Redetext gehört ins Dokument: laufendes Speichern abwarten
+        await this.speichernAbwarten()
+        const resp = await fetch(`${meetingsBasis}/${this.meetingId}/speech/${item.id}/dokument/`, {
+          method: 'POST',
+          headers: { 'X-CSRFToken': csrfToken() },
+        })
+        const data = (await resp.json().catch(() => null)) as {
+          speech?: { linked_document: { id: string; title: string } | null; content: string; is_shared: boolean }
+          editor_url?: string
+          error?: string
+        } | null
+        if (!resp.ok || !data?.speech || !data.editor_url) {
+          fenster?.close()
+          this.redeFehler = data?.error || 'Das Dokument konnte nicht angelegt werden. Bitte erneut versuchen.'
+          return
+        }
+        item.speechLinkedDocument = data.speech.linked_document
+        item.speechShared = data.speech.is_shared
+        item.hasSpeechNote = true
+        if (this.selectedItemId === item.id) {
+          this.speechReadonly = true
+          this.redeHier = false
+          this.applyEditorContent(data.speech.content || '')
+        }
+        if (fenster) fenster.location.href = data.editor_url
+        else window.location.href = data.editor_url
+      } catch {
+        fenster?.close()
+        this.redeFehler = 'Keine Verbindung. Bitte erneut versuchen.'
+      } finally {
+        this.redeDokumentSendet = false
+      }
+    },
+
+    /** Anstehendes Speichern sofort senden und abwarten (höchstens einige Sekunden) */
+    async speichernAbwarten(): Promise<void> {
+      this.flushTimers()
+      const ende = Date.now() + SPEICHERN_WARTEN_MS
+      while (this.pendingSaves > 0 && Date.now() < ende) {
+        await new Promise((fertig) => window.setTimeout(fertig, 100))
+      }
+    },
+
+    /** Redebeitrag ohne Dokument in der Vorbereitung notieren */
+    redeHierNotieren(): void {
+      this.redeHier = true
+      void this.syncSpeechEditor(true)
+    },
+
+    /**
+     * Zurück aus dem Dokumenteditor (Tab wieder sichtbar): Inhalt des verknüpften Dokuments neu laden, damit Vorschau
+     * und Teleprompter-Link den geschriebenen Text zeigen.
+     */
+    beobachteRueckkehr(): void {
+      zurueckBeobachter = () => {
+        if (document.visibilityState !== 'visible') return
+        if (this.reiter === 'rede' && this.selectedItem?.speechLinkedDocument) void this.syncSpeechEditor()
+      }
+      document.addEventListener('visibilitychange', zurueckBeobachter)
+      window.addEventListener('focus', zurueckBeobachter)
     },
 
     // ---------- Aufgaben aus dem TOP ----------

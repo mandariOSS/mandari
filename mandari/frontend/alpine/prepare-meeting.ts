@@ -887,6 +887,24 @@ export const preparationApp = defineComponent(() => {
       return `${base}/${this.meetingId}/teleprompter/${this.selectedItemId}/`
     },
 
+    /** Vorbereitung einer anderen Sitzung */
+    vorbereitungUrl(meetingId: string): string {
+      return `${base}/${meetingId}/prepare/`
+    },
+
+    /** Dokument in Work */
+    dokumentUrl(dokumentId: string): string {
+      return `/work/${this.orgSlug}/motions/${dokumentId}/`
+    },
+
+    /** Dialog „Dokument verknüpfen“ leer öffnen und die ersten Treffer laden */
+    dokumentWahlOeffnen(): void {
+      this.docModalOpen = true
+      this.docQuery = ''
+      this.docResults = []
+      void this.searchDocs()
+    },
+
     openSpeech(): void {
       this.speechOpen = true
       void this.syncSpeechEditor(true)

@@ -163,7 +163,8 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 .vb-reiter { flex: none; display: flex; gap: 18px; min-height: 40px; padding: 0 16px 0 20px; border-bottom: 1px solid var(--wf-linie); overflow-x: auto; scrollbar-width: none; }
 .vb-reiter [role="tab"] { font-size: 14px; }
 .vb-reiter [role="tab"][aria-selected="true"] { color: var(--wf-tinte); font-weight: 600; border-bottom-color: var(--wf-work); }
-.vb-reiter .vb-zahl-klein { margin-left: 2px; }
+/* Punkt und Zahl im Reiter: Abstand kommt aus dem gap des Reiters (.wf-reiter [role="tab"]) */
+.vb-reiter .vb-zahl-klein, .vb-reiter .vb-punkt-hinweis { margin-left: 0; }
 .vb-reiter .kurz { display: none; }
 .vb-feld-koerper { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .vb-feld-inhalt { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 14px 20px 16px; }
@@ -187,14 +188,25 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 
 /* Redebeitrag (Werkzeugleiste: .wf-wz-knopf, .wf-wz-trenn) */
 .vb-rede { gap: 10px; }
-.vb-rede-verknuepft { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 8px 10px; border-radius: 6px; background: var(--wf-work-flaeche); font-size: 13px; }
-.vb-rede-verknuepft svg { width: 14px; height: 14px; margin-top: 3px; flex: none; }
-.vb-rede-editor { flex: 1 1 auto; min-height: 14rem; display: flex; flex-direction: column; border: 1px solid var(--wf-linie-stark); border-radius: 6px; overflow: hidden; }
+.vb-rede-verknuepft { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0; padding: 8px 10px; border-radius: 6px; background: var(--wf-work-flaeche); font-size: 13px; }
+.vb-rede-verknuepft > svg { width: 14px; height: 14px; flex: none; }
+.vb-rede-verknuepft > span:not(.vb-platz) { flex: 1 1 16rem; min-width: 0; }
+.vb-rede-verknuepft .vb-platz { display: none; }
+/* Arbeitsbereich ohne eigenes Kästchen: Editor und Fuß bleiben Teil der Spalte (Abstände über .vb-rede) */
+.vb-rede-arbeit { display: contents; }
+/* Ohne Redebeitrag: Auswahl des Wegs (#1861), Hauptweg ist das Dokument */
+.vb-rede-start { display: flex; flex-direction: column; gap: 8px; }
+.vb-rede-start .vb-feldname { margin: 0; }
+.vb-rede-start-text { margin: 0; max-width: 60ch; font-size: 13.5px; color: var(--wf-text2); }
+.vb-rede-wege { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 4px; }
+/* Die Höhe kommt aus der Spalte (flex-basis 0), nicht aus dem Text: langer Redetext scrollt im Editor, die
+   Werkzeugleiste bleibt stehen. Scrollbalken immer sichtbar Platz (Rückmeldung „keine Scrollbar“, #1861). */
+.vb-rede-editor { flex: 1 1 0; min-height: 14rem; display: flex; flex-direction: column; border: 1px solid var(--wf-linie-stark); border-radius: 6px; overflow: hidden; }
 .vb-rede-editor.nur-lesen { background: var(--wf-grau-hell); }
 .vb-rede-wz { flex: none; display: flex; align-items: center; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--wf-linie); }
 .vb-rede-hinweis { flex: none; display: flex; align-items: center; gap: 6px; margin: 0; padding: 6px 10px; font-size: 12.5px; color: var(--wf-text2); border-bottom: 1px solid var(--wf-linie); }
 .vb-rede-hinweis svg { width: 14px; height: 14px; }
-.vb-rede-text { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 10px 14px; cursor: text; }
+.vb-rede-text { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; scrollbar-width: thin; overscroll-behavior: contain; padding: 10px 14px; cursor: text; }
 .vb-rede-text .ProseMirror { min-height: 100%; outline: none; font-size: 15px; line-height: 1.6; }
 .vb-rede-text .ProseMirror p { margin: 0 0 .6em; }
 .vb-rede-text .ProseMirror ul { list-style: disc; padding-left: 1.4em; margin: 0 0 .6em; }
@@ -209,6 +221,40 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 .vb-rede-geteilt ul { list-style: none; margin: 0; padding: 0; }
 .vb-rede-geteilt li { padding: 6px 0; border-top: 1px solid var(--wf-linie); font-size: 13px; }
 .vb-rede-geteilt p { margin: 2px 0 0; color: var(--wf-text2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Beratungsverlauf (#1855): Weg der Vorlage als Zeitstrahl; Zustände der Marken wie c-insight.timeline-entry
+   (zuletzt gefüllt, geplant Ring in der Kennfarbe, voraussichtlich gestrichelt), die Station dieser Sitzung hinterlegt */
+.vb-vorlagenweg { gap: 12px; }
+.vb-fehler .wf-textlink { margin-left: 6px; }
+.vb-weg { display: flex; flex-direction: column; gap: 14px; }
+.vb-weg-stand { margin: 0; max-width: 62ch; font-size: 14px; line-height: 1.5; }
+.vb-weg-stand b { font-weight: 600; }
+.vb-weg-liste { list-style: none; margin: 0; padding: 0; }
+.vb-station { position: relative; display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 0 12px; padding-bottom: 16px; }
+.vb-station:last-child { padding-bottom: 0; }
+.vb-station::before { content: ""; position: absolute; left: 6px; top: 20px; bottom: 2px; width: 2px; background: var(--wf-linie); }
+.vb-station:last-child::before { display: none; }
+.vb-station .marke { margin-top: 4px; width: 14px; height: 14px; border-radius: 50%; background: var(--wf-flaeche); box-shadow: inset 0 0 0 2px var(--wf-linie-stark); }
+.vb-station.latest .marke { background: var(--wf-work); box-shadow: none; }
+.vb-station.upcoming .marke { box-shadow: inset 0 0 0 2px var(--wf-work); }
+.vb-station.expected .marke { box-shadow: none; border: 2px dashed var(--wf-work); }
+.vb-station.eingebracht .marke { background: var(--wf-linie-stark); box-shadow: none; }
+.vb-station .inhalt { min-width: 0; }
+.vb-station.hier .inhalt { margin: -4px 0 0 -6px; padding: 4px 8px 6px; border-radius: 6px; background: var(--wf-work-flaeche); }
+.vb-station p { margin: 0; }
+.vb-station .kopf { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 12.5px; color: var(--wf-text2); font-variant-numeric: tabular-nums; }
+.vb-station .datum.abgesagt { text-decoration: line-through; }
+.vb-station .zustand, .vb-station .hier-marke { color: var(--wf-work-text); font-weight: 600; }
+.vb-station .wo { font-size: 14.5px; font-weight: 600; color: var(--wf-tinte); overflow-wrap: anywhere; }
+.vb-station .wo a { color: inherit; text-decoration: none; }
+.vb-station .wo a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.vb-station .detail { font-size: 13px; color: var(--wf-text2); }
+.vb-station .detail b { color: var(--wf-tinte); font-weight: 600; }
+.vb-station .position { display: flex; align-items: baseline; gap: 6px; margin-top: 3px; font-size: 13px; }
+.vb-station .position .wf-punkt { align-self: center; }
+.vb-station .position b { font-weight: 600; }
+.vb-station .begruendung { margin-top: 2px; font-size: 13px; color: var(--wf-text2); overflow-wrap: anywhere; }
+.vb-weg-fuss { margin: 0; font-size: 13px; }
 
 /* Aufgaben aus dem TOP (.wf-aufgaben, .wf-aufgabe-neu) */
 .vb-fehler { margin: 0; font-size: 13px; color: var(--wf-abl); }
@@ -283,7 +329,7 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
   .vb-eigene { width: 11rem; }
   .vb-stand .lang, .vb-reiter .lang { display: none; }
   .vb-stand .kurz, .vb-reiter .kurz { display: inline; }
-  /* Fünf Reiter (mit Aufgaben) passen in die schmale Spalte: engerer Abstand, Bedienschrift 13 px */
+  /* Sechs Reiter (mit Aufgaben) in der schmalen Spalte: Kurznamen, engerer Abstand, Bedienschrift 13 px */
   .vb-reiter { gap: 12px; padding: 0 12px; }
   .vb-reiter [role="tab"] { font-size: 13px; }
   .vb .wf-aufgabe-neu { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -328,13 +374,16 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
   .vb-mobil-unterlagen .wf-knopf { height: 40px; flex: none; max-width: 78vw; }
   .vb-mobil-unterlagen .wf-knopf span { overflow: hidden; text-overflow: ellipsis; }
   .vb-feld { border-top: 1px solid var(--wf-linie); }
-  /* Fünf Reiter passen ab 390 px nebeneinander (Bedienschrift 13 px); darunter scrollt die Leiste zum gewählten */
-  .vb-reiter { padding: 0 12px; gap: 10px; }
+  /* Sechs Reiter mit Kurznamen (unten) brauchen gut 380 px (Bedienschrift 13 px, Zahl an Aufgaben): Auf Telefonen
+     ab 390 px stehen alle nebeneinander, darunter und mit festen Scrollbalken scrollt die Leiste; der gewählte Reiter
+     bleibt im Blick (reiterInDenBlick) */
+  .vb-reiter { padding: 0 8px; gap: 8px; }
   .vb-reiter [role="tab"] { font-size: 13px; padding: 0; }
   .vb-feld-inhalt { overflow: visible; padding: 14px 16px 20px; }
   .vb-diskussion { overflow: visible; }
   .vb-wachsend { min-height: 11rem; }
-  .vb-rede-editor { min-height: 16rem; }
+  /* Am Handy scrollt die Seite: der Editor bekommt eine feste Höhe und scrollt in sich, statt mit dem Text zu wachsen */
+  .vb-rede-editor { flex: none; height: min(62dvh, 34rem); min-height: 16rem; }
   .vb-liste.blatt-offen, .vb-unterlagen.blatt-offen, .vb-pos-blatt {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; border-radius: 12px 12px 0 0; border: 0;
     background: var(--wf-flaeche); box-shadow: 0 -8px 24px rgba(17, 24, 39, .14);
