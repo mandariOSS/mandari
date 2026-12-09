@@ -85,26 +85,43 @@ def speichern(
             raise AnbindungError("adresse", str(fehler.messages[0])) from None
     elif aktiv:
         raise AnbindungError("adresse", "Zum Einschalten braucht es die Adresse des Systems.")
-    anbindung = holen(mandant, name) or Anbindung(tenant_ref=mandant, adapter=name)
-    bisher = anbindung.daten()
-    if bisher["adresse"] != pruefbar:
-        anbindung.geprueft_am = None
-        anbindung.pruefergebnis = ""
-    neue_einstellungen = (
-        _werte("einstellungen", einstellungen) if einstellungen is not None else bisher["einstellungen"]
-    )
-    neuer_zugang = dict(bisher["zugang"])
-    for schluessel, wert in _werte("zugang", zugang).items():
-        if wert:
-            neuer_zugang[schluessel] = wert
-    ziel = eintrag.ziel(pruefbar, neue_einstellungen)
-    ziele = _ziele(eintrag, mandant, bisher, ziel)
-    anbindung.aktiv = aktiv
-    anbindung.daten_setzen(adresse=pruefbar, einstellungen=neue_einstellungen, zugang=neuer_zugang, ziele=ziele)
     with transaction.atomic():
+        # Zeilensperre wie beim Beginn einer Zustellung (``lesen_zum_zustellen``): Ein Wechsel des Ziels sieht jeden
+        # Versuch, der die bisherige Anbindung schon gelesen hat, und jeder spätere liest die neue
+        anbindung = Anbindung.objects.select_for_update().filter(tenant_ref=mandant, adapter=name).first() or Anbindung(
+            tenant_ref=mandant, adapter=name
+        )
+        bisher = anbindung.daten()
+        if bisher["adresse"] != pruefbar:
+            anbindung.geprueft_am = None
+            anbindung.pruefergebnis = ""
+        neue_einstellungen = (
+            _werte("einstellungen", einstellungen) if einstellungen is not None else bisher["einstellungen"]
+        )
+        neuer_zugang = dict(bisher["zugang"])
+        for schluessel, wert in _werte("zugang", zugang).items():
+            if wert:
+                neuer_zugang[schluessel] = wert
+        ziel = eintrag.ziel(pruefbar, neue_einstellungen)
+        ziele = _ziele(eintrag, mandant, bisher, ziel)
+        anbindung.aktiv = aktiv
+        anbindung.daten_setzen(adresse=pruefbar, einstellungen=neue_einstellungen, zugang=neuer_zugang, ziele=ziele)
         _ziel_frei(eintrag, mandant, ziel)
         anbindung.save()
     return anbindung
+
+
+def lesen_zum_zustellen(mandant: str, name: str) -> dict[str, Any] | None:
+    """
+    Daten der Anbindung für einen Zustellversuch, gelesen unter der Zeilensperre, die auch ``speichern`` nimmt (nur
+    für die Dauer des Lesens). Aufruf in ``deliver``, also nachdem der Rahmen den Versuch im Protokoll vermerkt hat:
+    Entweder sieht ein gleichzeitiger Wechsel des Ziels diesen Versuch und wird abgelehnt
+    (``OutboundAdapter.ungeklaert``), oder der Versuch liest schon das neue Ziel. ``None``, wenn die Anbindung fehlt
+    oder nicht eingeschaltet und vollständig ist.
+    """
+    with transaction.atomic():
+        anbindung = Anbindung.objects.select_for_update().filter(tenant_ref=mandant, adapter=name).first()
+        return anbindung.daten() if anbindung is not None and anbindung.bereit else None
 
 
 def _ziele(eintrag: OutboundAdapter, mandant: str, bisher: Mapping[str, Any], ziel: str) -> list[str]:

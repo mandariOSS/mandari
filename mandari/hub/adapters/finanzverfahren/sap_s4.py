@@ -68,7 +68,7 @@ from django.utils import timezone
 from hub.abfragen import abfragen
 from hub.commands import CommandError
 
-from .. import verbindung
+from .. import anbindungen, verbindung
 from ..ausgang import Nachricht, OutboundAdapter, Quittung, ZustellError
 from ..models import Anbindung, Zustellstatus, Zustellung
 
@@ -168,12 +168,12 @@ class SapS4Adapter(OutboundAdapter):
             raise
         if auftrag.get("status") != "angeordnet":
             return None  # schon gebucht oder abgeschlossen (etwa über die Schnittstelle zurückgemeldet)
-        anbindung = self.anbindung(event.tenant_ref)
-        daten = anbindung.daten() if anbindung is not None else None
-        return Nachricht(mandant=event.tenant_ref, inhalt={"auftrag": auftrag, "anbindung": daten})
+        return Nachricht(mandant=event.tenant_ref, inhalt={"auftrag": auftrag})
 
     def deliver(self, nachricht: Nachricht) -> Quittung:
-        auftrag, daten = nachricht.inhalt["auftrag"], nachricht.inhalt["anbindung"]
+        auftrag = nachricht.inhalt["auftrag"]
+        # Erst jetzt lesen (der Versuch steht im Protokoll), unter der Sperre der Anbindung: siehe ``ungeklaert``
+        daten = anbindungen.lesen_zum_zustellen(nachricht.mandant, NAME)
         if not daten:
             # Vor dem ersten Versuch ausgeschaltet: nichts gesendet, die Posten sind frei. Lief schon ein Versuch, kann
             # der Beleg entstanden sein: warten, bis die Anbindung wieder an ist (der nächste Versuch findet ihn)

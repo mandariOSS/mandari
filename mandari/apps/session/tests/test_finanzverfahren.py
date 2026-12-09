@@ -935,6 +935,37 @@ def test_geklaerter_auftrag_gibt_den_wechsel_frei(stadt: Stadt, sap: Sap) -> Non
     assert _anbindung_aendern(stadt.tenant, buchungskreis="2020").aktiv
 
 
+@pytest.mark.django_db(transaction=True)
+def test_zielwechsel_waehrend_eine_zustellung_beginnt(stadt: Stadt, sap: Sap) -> None:
+    """
+    Ein Versuch steht im Protokoll und hat die bisherige Anbindung gelesen (unter ihrer Sperre). Ein gleichzeitiger
+    Wechsel des Buchungskreises wartet darauf und wird dann abgelehnt, statt die Wiederholung umzulenken.
+    """
+    if connection.vendor != "postgresql":
+        pytest.skip("Zeilensperren prüft nur PostgreSQL (CI)")
+    anbinden(stadt.tenant)
+    genehmigt(stadt, "Rabe", kreditor="4711")
+    uebergeben(stadt)
+    (ereignis,) = auftraege()
+    adapter = ausgang.adapter(sap_s4.NAME)
+    assert adapter is not None
+    mandant = zahlungsauftrag_service.mandant_ref(stadt.tenant)
+    gelesen: list[dict[str, Any] | None] = []
+
+    def zustellung_beginnt() -> None:
+        ausgang._versuch_beginnen(sap_s4.NAME, adapter.idempotency_key(ereignis), ereignis, mandant)
+        gelesen.append(anbindungen.lesen_zum_zustellen(mandant, sap_s4.NAME))
+
+    def wechseln() -> None:
+        _anbindung_aendern(stadt.tenant, buchungskreis="2020")
+
+    (fehler,) = _nebenlaeufig(zustellung_beginnt, wechseln)
+    assert isinstance(fehler, anbindungen.AnbindungError) and fehler.meldung == anbindungen.ZIEL_UNGEKLAERT
+    (daten,) = gelesen
+    assert daten is not None and daten["einstellungen"]["buchungskreis"] == "1010"
+    assert Anbindung.objects.get(tenant_ref=mandant).daten()["einstellungen"]["buchungskreis"] == "1010"
+
+
 def test_frueher_benutzter_buchungskreis_bleibt_zugeordnet(stadt: Stadt, sap: Sap) -> None:
     """Nach einem Wechsel liegen die Belege des Mandanten im bisherigen Buchungskreis; kein anderer bekommt ihn."""
     anbinden(stadt.tenant)
