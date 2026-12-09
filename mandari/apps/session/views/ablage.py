@@ -19,6 +19,7 @@ from typing import Any, cast
 
 from django.contrib import messages
 from django.core.paginator import Paginator
+from django.db.models import Q
 from django.http import Http404, HttpRequest, HttpResponseBase
 from django.shortcuts import redirect
 from django.urls import reverse
@@ -195,7 +196,11 @@ class AkteView(_AblageMixin, TemplateView):
                 "dokumente": dokumente,
                 "darf_bearbeiten": self.darf_bearbeiten(akte.art),
                 "ablage_akte": ablage,
-                "eintraege": SessionAktenplanEintrag.objects.filter(tenant=self.tenant, is_active=True),
+                # Aktive Einträge und der von Hand zugeordnete, auch wenn er inzwischen inaktiv ist: sonst ginge die
+                # Zuordnung beim nächsten Speichern von Titel oder Frist stillschweigend verloren
+                "eintraege": SessionAktenplanEintrag.objects.filter(tenant=self.tenant).filter(
+                    Q(is_active=True) | Q(pk=akte.aktenplan_id)
+                ),
                 "ziele": _ablageziele(self.tenant, rechte) if ablage else [],
                 "dokumentarten": DOKUMENTARTEN,
                 "status_wahl": ABLAGE_STATUS,

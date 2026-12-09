@@ -7722,6 +7722,19 @@ class SessionAktenplanRegel(models.Model):
         verbose_name = "Zuordnungsregel"
         verbose_name_plural = "Zuordnungsregeln"
         ordering = ["aktenart", "created_at"]
+        # Je Angabe nur eine Regel; ohne Gremium gesondert, weil NULL in einer Eindeutigkeit nie gleich ist
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "aktenart", "paper_type", "organization"],
+                condition=models.Q(organization__isnull=False),
+                name="uniq_session_aktenplan_regel_gremium",
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "aktenart", "paper_type"],
+                condition=models.Q(organization__isnull=True),
+                name="uniq_session_aktenplan_regel_ohne_gremium",
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"{self.get_aktenart_display()} → {self.eintrag.kennzeichen}"

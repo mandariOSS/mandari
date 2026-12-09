@@ -87,7 +87,7 @@ an ablage_akte mit aktion=akte|ablegen|einordnen|loeschen; Kontext AkteView.
                     {% if akte.art == "ordner" %}<c-form.field name="titel" id="akte-titel" label="Titel" value="{{ akte.titel }}" maxlength="200" required dicht />{% endif %}
                     <c-form.select name="file_plan" id="akte-aktenplan" label="Eintrag im Aktenplan" dicht>
                         <option value="">{% if akte.art == "ordner" %}Keiner{% else %}Nach den Zuordnungsregeln{% endif %}</option>
-                        {% for e in eintraege %}<option value="{{ e.id }}"{% if von_hand and akte.aktenplan_id == e.id %} selected{% endif %}>{{ e.kennzeichen }} {{ e.titel }}</option>{% endfor %}
+                        {% for e in eintraege %}<option value="{{ e.id }}"{% if von_hand and akte.aktenplan_id == e.id %} selected{% endif %}>{{ e.kennzeichen }} {{ e.titel }}{% if not e.is_active %} (inaktiv){% endif %}</option>{% endfor %}
                     </c-form.select>
                     {% include "session/neu/einstellungen/_zahlfeld.html" with name="aufbewahrung_jahre" id="akte-frist" label="Aufbewahrung (Jahre)" value=akte.aufbewahrung_jahre min=0 max=200 hilfe="Leer: nach dem Aktenplan." class="w-40" only %}
                     <c-ui.button type="submit" variant="secondary" size="sm" icon="save">Speichern</c-ui.button>

@@ -39,6 +39,7 @@ from apps.common.admin_mixins import (
 
 from . import audit
 from .models import (
+    AKTE_GREMIUM,
     SessionAgendaItem,
     SessionAnmeldedienst,
     SessionAPIToken,
@@ -788,8 +789,8 @@ class SessionOrganizationAdmin(
         tracked.memberships(obj)
 
     delete_blocked_message = (
-        "Gremien mit Sitzungen, Beratungsfolgen, Umlaufbeschlüssen oder Mitzeichnungen lassen sich nicht "
-        "löschen. Deaktivieren Sie das Gremium stattdessen (Status → Aktiv)."
+        "Gremien mit Sitzungen, Beratungsfolgen, Umlaufbeschlüssen, Mitzeichnungen oder Dokumenten in ihrer "
+        "Gremienakte lassen sich nicht löschen. Deaktivieren Sie das Gremium stattdessen (Status → Aktiv)."
     )
 
     def delete_usages(self, pks):
@@ -814,6 +815,12 @@ class SessionOrganizationAdmin(
                 "Mitzeichnung",
                 SessionCosignature.objects.filter(department__in=pks).select_related("paper", "department"),
                 lambda cosignature: f"{cosignature.paper.display_reference} – {cosignature.department.name}",
+            ),
+            # Ablage (Issue #154): Mit dem Gremium ginge seine Gremienakte; ihre Dokumente blieben ohne Akte zurück
+            (
+                "Dokument der Gremienakte",
+                SessionFile.objects.filter(akte__organization__in=pks, akte__art=AKTE_GREMIUM).defer("text_content"),
+                lambda datei: str(datei.name or ""),
             ),
         ]
 

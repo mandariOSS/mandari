@@ -429,6 +429,7 @@ def akten_lesen(
 ) -> dict[str, Any]:
     """Akten des Mandanten in der Reihenfolge ihres Anlegens, mit Aktenzeichen und Aufbewahrungsfrist."""
     tenant, _, zugriff = _angemeldet(request)
+    limit = zugriff.page_size(limit)
     auswahl = _akten(tenant).order_by("created_at", "id")
     if art:
         auswahl = auswahl.filter(art=art)
@@ -471,6 +472,7 @@ def dokumente_lesen(
 ) -> dict[str, Any]:
     """Alle Dokumente der Akte, auch nichtöffentliche, neueste zuerst."""
     tenant, _, zugriff = _angemeldet(request)
+    limit = zugriff.page_size(limit)
     akte = _hole_akte(tenant, akte_id)
     auswahl = akten.alle_dokumente(akte).select_related("tenant").order_by("-created_at", "id")
     gesamt = auswahl.count()
@@ -549,7 +551,8 @@ def aenderungen_lesen(
     Inhalte. Ein Eintrag kann wiederkommen; maßgeblich ist der Stand beim Abruf des Objekts. Ein fremder oder zu alter
     Cursor ergibt 410.
     """
-    tenant, _, _ = _angemeldet(request)
+    tenant, _, zugriff = _angemeldet(request)
+    limit = zugriff.page_size(limit)
     try:
         seite = aenderungen.lesen(tenant, after=(after or "").strip() or None, limit=limit)
     except BadRequestError as exc:

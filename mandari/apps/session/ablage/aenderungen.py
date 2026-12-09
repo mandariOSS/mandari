@@ -6,6 +6,12 @@ Jede Änderung an einer Akte oder einem Dokument (Anlage) hinterlässt in dersel
 Kennung, Aktion und Zeitpunkt, nie Inhalte (``SessionAblageAenderung``). Die Einträge entstehen an den Modellen
 (``signale.py``), damit jeder Weg zählt: Befehle, Fassungsdienst, Veröffentlichung der Niederschrift, Verwaltung.
 
+**Reihenfolge:** Die Einträge eines Mandanten entstehen nacheinander (``_nacheinander``, Advisory-Sperre je Mandant
+bis zum Ende der Transaktion). So vergibt die Datenbank ihre Folgenummern in der Reihenfolge des Festschreibens, und
+ein Cursor rückt nie über einen Eintrag hinweg, der noch festgeschrieben wird (er fehlte dem Abnehmer sonst für
+immer). Die Sperre nimmt erst der Eintrag selbst, am Ende der fachlichen Änderung; gleichzeitige Befehle eines
+Mandanten warten nur dort aufeinander.
+
 Der Feed gibt die Einträge eines Mandanten in ihrer Reihenfolge aus. Der Cursor ist opak und an den Mandanten gebunden
 (``hub.api.changes.encode_cursor`` mit eigenem Abschnitt): Ein Cursor eines anderen Mandanten oder Feeds gilt nicht
 (``CursorExpiredError``). Der Abnehmer liest danach Akte bzw. Dokument nach; Gelöschtes erfährt er als ``geloescht``.
@@ -15,10 +21,13 @@ enthält, die im kanonischen RIS-Modell nicht vorkommen, und weil er auch ohne `
 
 from __future__ import annotations
 
+import hashlib
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Final
 
+from django.db import connection, transaction
 from django.utils import timezone
 
 from apps.session.models import SessionAblageAenderung, SessionTenant
@@ -36,8 +45,43 @@ GELOESCHT: Final = SessionAblageAenderung.GELOESCHT
 
 
 def vermerken(tenant_id: uuid.UUID, art: str, objekt: uuid.UUID, aktion: str = GEAENDERT) -> None:
-    """Eintrag ins Änderungsprotokoll (in der laufenden Transaktion)."""
-    SessionAblageAenderung.objects.create(tenant_id=tenant_id, art=art, objekt=objekt, aktion=aktion)
+    """Eintrag ins Änderungsprotokoll (in der laufenden Transaktion, nach den übrigen Einträgen des Mandanten)."""
+    with transaction.atomic():
+        _nacheinander([tenant_id])
+        SessionAblageAenderung.objects.create(tenant_id=tenant_id, art=art, objekt=objekt, aktion=aktion)
+
+
+def vermerken_viele(eintraege: Iterable[tuple[uuid.UUID, str, uuid.UUID]], aktion: str = GEAENDERT) -> int:
+    """Viele Einträge ``(Mandant, Art, Objekt)`` auf einmal (Bestand, Aktenplan); liefert ihre Zahl."""
+    zeilen = [
+        SessionAblageAenderung(tenant_id=tenant_id, art=art, objekt=objekt, aktion=aktion)
+        for tenant_id, art, objekt in eintraege
+    ]
+    if not zeilen:
+        return 0
+    with transaction.atomic():
+        _nacheinander({zeile.tenant_id for zeile in zeilen})
+        SessionAblageAenderung.objects.bulk_create(zeilen, batch_size=2000)
+    return len(zeilen)
+
+
+def _nacheinander(mandanten: Iterable[uuid.UUID]) -> None:
+    """
+    Einträge je Mandant nacheinander, bis die Transaktion endet (``pg_advisory_xact_lock``; mehrere Mandanten in fester
+    Reihenfolge, damit sich zwei Läufe nicht gegenseitig sperren). Nur PostgreSQL; SQLite (Tests) schreibt ohnehin
+    nacheinander.
+    """
+    if connection.vendor != "postgresql":
+        return
+    with connection.cursor() as cursor:
+        for kennung in sorted(_sperrkennung(mandant) for mandant in set(mandanten)):
+            cursor.execute("SELECT pg_advisory_xact_lock(%s)", [kennung])
+
+
+def _sperrkennung(mandant: uuid.UUID) -> int:
+    """Schlüssel der Advisory-Sperre (64 Bit mit Vorzeichen wie ``bigint``)."""
+    kennung = hashlib.blake2b(f"session.ablage.aenderung:{mandant}".encode(), digest_size=8).digest()
+    return int.from_bytes(kennung, "big", signed=True)
 
 
 @dataclass(frozen=True)

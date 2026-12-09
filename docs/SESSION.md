@@ -487,7 +487,10 @@ Person selbst). Verträge unter `hub/contracts/schemas/`, Katalog in `docs/EREIG
 Bereich `ablage` unter `/api/mandari/v1/ablage/{tenant_slug}/` (OpenAPI unter `/api/openapi.json`): Akten mit
 Aktenzeichen und Frist, Dokumente einer Akte mit allen Metadaten und SHA-256 der aktuellen Fassung, Inhalt der aktuellen
 Fassung und ein Änderungsfeed (`aenderungen/?after=<cursor>`; Akte oder Dokument geändert oder gelöscht, nie Inhalte;
-fremder Cursor 410). Anmeldung nur mit einem Dienstkonto (Client Credentials mit `private_key_jwt`), das an genau diesen
+fremder Cursor 410). Der Feed meldet auch abgeleitete Änderungen: Ändern sich Titel, Vorlagenart, Federführung, Status
+oder Öffentlichkeit einer Vorlage, Sitzung, eines TOPs oder Gremiums, ein Eintrag im Aktenplan oder eine
+Zuordnungsregel, stehen die betroffenen Akten und Dokumente im Feed. Die Folgenummern folgen der Reihenfolge des
+Festschreibens (Sperre je Mandant), ein Cursor überspringt also nie einen Eintrag. Anmeldung nur mit einem Dienstkonto (Client Credentials mit `private_key_jwt`), das an genau diesen
 Mandanten gebunden ist und den Scope `ablage:lesen` hat, und nur bei gewähltem Zielsystem. Das Dienstkonto sieht auch
 Nichtöffentliches; jeder Abruf von Akten, Dokumenten und Inhalten steht im Prüfprotokoll des Mandanten (Dienst,
 Anwendung, Kennungen). Höchstens 120 Anfragen je Mandant und Minute.

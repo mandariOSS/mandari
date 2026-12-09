@@ -577,6 +577,22 @@ class Migration(migrations.Migration):
                 name="uniq_session_aktenplan_kennzeichen",
             ),
         ),
+        migrations.AddConstraint(
+            model_name="sessionaktenplanregel",
+            constraint=models.UniqueConstraint(
+                condition=models.Q(("organization__isnull", False)),
+                fields=("tenant", "aktenart", "paper_type", "organization"),
+                name="uniq_session_aktenplan_regel_gremium",
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="sessionaktenplanregel",
+            constraint=models.UniqueConstraint(
+                condition=models.Q(("organization__isnull", True)),
+                fields=("tenant", "aktenart", "paper_type"),
+                name="uniq_session_aktenplan_regel_ohne_gremium",
+            ),
+        ),
         migrations.AddIndex(
             model_name="sessionakte",
             index=models.Index(fields=["tenant", "art"], name="session_akte_art_idx"),
