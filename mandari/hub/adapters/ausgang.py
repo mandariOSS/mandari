@@ -126,9 +126,20 @@ class OutboundAdapter(ABC):
         """
         Bereich im Fremdsystem, in den nur ein Mandant zustellen darf (etwa ein Buchungskreis, wenn die Referenzen je
         Mandant zählen); leer: beliebig teilbar. ``anbindungen.speichern`` lehnt eine Anbindung ab, wenn ein anderer
-        Mandant eine mit demselben Ziel hat, auch eine ausgeschaltete.
+        Mandant eine mit demselben Ziel hat, auch eine ausgeschaltete, oder eins, das dieser Mandant früher benutzt hat.
         """
         return ""
+
+    def ungeklaert(self, mandant: str) -> bool:
+        """
+        Hat der Mandant Zustellungen mit offenem Ausgang (laufen oder werden wiederholt)? Solange lehnt
+        ``anbindungen.speichern`` einen Wechsel des Ziels ab: Ein Versuch kann im bisherigen Ziel angekommen sein, und
+        der nächste fände ihn im neuen nicht. Adapter mit eigener Sicht auf den Stand (etwa ein von Hand geklärter
+        Auftrag) überschreiben das.
+        """
+        return Zustellung.objects.filter(
+            adapter=self.name, tenant_ref=mandant, status__in=(Zustellstatus.LAEUFT, Zustellstatus.WIEDERHOLEN)
+        ).exists()
 
     def anbindung(self, mandant: str) -> Anbindung | None:
         """Anbindung des Mandanten an diesen Adapter, wenn sie eingeschaltet und vollständig ist."""

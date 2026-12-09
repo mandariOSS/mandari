@@ -9,9 +9,10 @@ die Kreditorzeile mit der Kreditornummer der Person. Die Referenz des Auftrags (
 Referenzfeld des Belegs.
 
 **Keine Doppelbuchung:** Vor jeder Buchung sucht der Adapter einen Kreditorposten mit dieser Referenz im Buchungskreis
-(OData ``API_OPLACCTGDOCITEMCUBE_SRV``). Gibt es ihn schon (etwa nach einem Ausfall zwischen Buchung und Protokoll),
-meldet er dessen Belegnummer, statt erneut zu buchen. Als eigener Beleg zählt nur ein Kreditorposten mit derselben
-Referenz, demselben Kreditor und demselben Betrag; beim Abgleich übergebener Aufträge zählt die gemeldete Belegnummer.
+(OData ``API_OPLACCTGDOCITEMCUBE_SRV``, alle Seiten der Treffer). Gibt es ihn schon (etwa nach einem Ausfall zwischen
+Buchung und Protokoll), meldet er dessen Belegnummer, statt erneut zu buchen. Als eigener Beleg zählt nur ein
+Kreditorposten mit derselben Referenz, demselben Kreditor und demselben Betrag; beim Abgleich übergebener Aufträge
+zählt die gemeldete Belegnummer.
 
 **Kreditor:** Vor der Buchung prüft er die Kreditornummer im Buchungskreis (OData ``API_BUSINESS_PARTNER``,
 ``A_SupplierCompany``). Unbekannt oder für Buchungen gesperrt: abgelehnt mit festem Code, die Posten sind in Session
@@ -25,21 +26,24 @@ oder, wenn SAP einen Beleg mit der Referenz kennt, als gebucht. Gebucht wird dab
 **Unklarer Ausgang:** Ist die Antwort auf eine Buchung nicht lesbar oder fehlen darin Beleg und Fehlermeldung, kann
 der Beleg trotzdem entstanden sein. Dann wiederholt der Rahmen die Zustellung (``antwort_unlesbar`` ist nie
 dauerhaft); der nächste Versuch findet einen entstandenen Beleg über die Referenz. Die Posten bleiben so lange
-gebunden; nur eine eindeutige Ablehnung (Protokoll von SAP mit Schweregrad Fehler, kein Beleg) gibt sie frei.
+gebunden; nur eine eindeutige Ablehnung (Protokoll von SAP mit Schweregrad Fehler, kein Beleg) gibt sie frei. Auch eine
+Änderung der Anbindung macht daraus keine Ablehnung: Ist sie nach einem ersten Versuch ausgeschaltet, wartet der
+Auftrag, bis sie wieder eingeschaltet ist; System und Buchungskreis lassen sich solange nicht ändern
+(``ungeklaert``).
 
 **Ein Ziel je Mandant:** Die Referenzen zählt jeder Mandant für sich. Deshalb gehört ein Buchungskreis eines Systems
-nur einem Mandanten, auch wenn dessen Anbindung ausgeschaltet ist (``ziel``, geprüft in
-``hub.adapters.anbindungen.speichern``); sonst hielte der Adapter einen fremden Beleg mit gleicher Referenz für den
+nur einem Mandanten, auch wenn dessen Anbindung ausgeschaltet ist oder er seitdem gewechselt hat (``ziel``, geprüft
+in ``hub.adapters.anbindungen.speichern``); sonst hielte der Adapter einen fremden Beleg mit gleicher Referenz für den
 eigenen. Die Prüfung von Kreditor und Betrag beim Wiederfinden sichert zusätzlich ab.
 
 **Einstellungen der Anbindung** (``hub.adapters.anbindungen``): ``buchungskreis``, ``belegart`` (Vorgabe ``KR``),
 ``sachkonto`` und ``kostenstelle`` (allgemein) sowie ``sachkonto.<postenart>`` und ``kostenstelle.<postenart>``,
-``benutzer``; Zugang ``passwort`` (Basic Auth des Kommunikationsbenutzers). Pfade der Dienste mit Vorgaben für
+``benutzer`` (Kommunikationsbenutzer, auch Erfasser des Belegs); Zugang ``passwort`` (Basic Auth). Pfade der Dienste mit Vorgaben für
 SAP S/4HANA Cloud, für andere Installationen über ``pfad_buchung``, ``pfad_belege`` und ``pfad_kreditoren``.
 
 Fehler als feste Codes, nie mit Antworttexten (sie können Namen und Beträge enthalten): ``sap_abgelehnt``,
-``kreditor_unbekannt``, ``kreditor_gesperrt``, ``kontierung_fehlt``, ``antwort_unlesbar``, ``ausgeschaltet`` sowie die
-Codes von ``hub.adapters.verbindung``.
+``kreditor_unbekannt``, ``kreditor_gesperrt``, ``kontierung_fehlt``, ``ausgeschaltet``; zum Wiederholen
+``antwort_unlesbar`` und ``zu_viele_treffer``; dazu die Codes von ``hub.adapters.verbindung``.
 """
 
 from __future__ import annotations
@@ -49,8 +53,10 @@ import logging
 import re
 import uuid
 from collections.abc import Iterable, Iterator, Mapping
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
+from itertools import chain
 from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import quote, urlsplit
 from xml.etree.ElementTree import Element, SubElement, tostring
@@ -87,6 +93,10 @@ SFIN: Final = "http://sap.com/xi/SAPSCORE/SFIN"
 JE_ABFRAGE: Final = 20
 #: Aufträge je Seite der Abfrage ``session.payment_order.open``
 SEITE: Final = 500
+#: Kreditorposten je Abfrage in SAP (``$top``, weitere Seiten über ``$skip``)
+POSTEN_SEITE: Final = 100
+#: Höchstens so viele Seiten je Suche; mehr Treffer sind kein normaler Bestand (abgebrochen, zum Wiederholen)
+POSTEN_SEITEN: Final = 50
 #: Leere Belegnummer in der Antwort von SAP: nicht gebucht
 KEIN_BELEG: Final = re.compile(r"^0*$")
 #: Schweregrad im Protokoll der Antwort ab dem SAP die Buchung abgelehnt hat (3 Fehler, 4 Abbruch)
@@ -106,6 +116,21 @@ ARTEN: Final = {
     "betreuung": "Betreuung",
     "auslage": "Auslage",
 }
+
+
+@dataclass
+class Abgleich:
+    """Ergebnis von ``SapS4Adapter.abgleichen``: von Session angenommene und gescheiterte Rückmeldungen."""
+
+    gemeldet: int = 0
+    gescheitert: int = 0
+
+    def zaehlen(self, angenommen: bool) -> bool:
+        if angenommen:
+            self.gemeldet += 1
+        else:
+            self.gescheitert += 1
+        return angenommen
 
 
 class SapS4Adapter(OutboundAdapter):
@@ -150,7 +175,9 @@ class SapS4Adapter(OutboundAdapter):
     def deliver(self, nachricht: Nachricht) -> Quittung:
         auftrag, daten = nachricht.inhalt["auftrag"], nachricht.inhalt["anbindung"]
         if not daten:
-            raise ZustellError("ausgeschaltet", dauerhaft=True)
+            # Vor dem ersten Versuch ausgeschaltet: nichts gesendet, die Posten sind frei. Lief schon ein Versuch, kann
+            # der Beleg entstanden sein: warten, bis die Anbindung wieder an ist (der nächste Versuch findet ihn)
+            raise ZustellError("ausgeschaltet", dauerhaft=not _schon_versucht(nachricht.schluessel))
         einstellungen = daten["einstellungen"]
         buchungskreis = einstellungen.get("buchungskreis", "")
         with _client(daten) as http:
@@ -187,25 +214,53 @@ class SapS4Adapter(OutboundAdapter):
         with _client(daten) as http:
             _kreditorposten(http, daten, buchungskreis, [])
 
-    def abgleichen(self, anbindung: Anbindung) -> int:
+    def ungeklaert(self, mandant: str) -> bool:
+        """
+        Ungeklärt ist ein Auftrag, der in Session noch „angeordnet“ ist und dessen Zustellung läuft oder wiederholt
+        wird. Hat ihn jemand mit Recht inzwischen als gebucht oder abgelehnt gemeldet (nach Prüfung in SAP), zählt er
+        nicht mehr.
+        """
+        offen = set(
+            Zustellung.objects.filter(
+                adapter=NAME, tenant_ref=mandant, status__in=(Zustellstatus.LAEUFT, Zustellstatus.WIEDERHOLEN)
+            ).values_list("schluessel", flat=True)
+        )
+        if not offen:
+            return False
+        return any(
+            auftrag.get("status") == "angeordnet" and _schluessel(auftrag["payment_order"]) in offen
+            for auftraege in self._offene(mandant)
+            for auftrag in auftraege
+        )
+
+    def abgleichen(self, anbindung: Anbindung) -> Abgleich:
         """
         Offene Aufträge des Mandanten seitenweise abgleichen: ausstehende Rückmeldungen nachholen, ausgeglichene
-        Kreditorposten als ausgezahlt melden. Gibt die Zahl der Rückmeldungen zurück, die Session angenommen hat.
+        Kreditorposten als ausgezahlt melden. Zählt angenommene und gescheiterte Rückmeldungen; eine gescheiterte hält
+        die übrigen nicht auf.
         """
         mandant = anbindung.tenant_ref
-        seite = abfragen(OFFENE, {"limit": SEITE}, mandant=mandant, akteur=self.akteur)
-        if not seite["orders"]:
-            return 0
+        stand = Abgleich()
+        seiten = self._offene(mandant)
+        erste = next(seiten)
+        if not erste:
+            return stand
         daten = anbindung.daten()
         buchungskreis = daten["einstellungen"].get("buchungskreis", "")
-        gemeldet = 0
         with _client(daten) as http:
-            while True:
-                gemeldet += self._seite_abgleichen(http, daten, buchungskreis, mandant, seite["orders"])
-                weiter = seite.get("next")
-                if not weiter:
-                    return gemeldet
-                seite = abfragen(OFFENE, {"limit": SEITE, "after": weiter}, mandant=mandant, akteur=self.akteur)
+            for auftraege in chain([erste], seiten):
+                self._seite_abgleichen(http, daten, buchungskreis, mandant, auftraege, stand)
+        return stand
+
+    def _offene(self, mandant: str) -> Iterator[list[dict[str, Any]]]:
+        """Offene Aufträge (``session.payment_order.open``) Seite für Seite; die erste auch leer."""
+        seite = abfragen(OFFENE, {"limit": SEITE}, mandant=mandant, akteur=self.akteur)
+        while True:
+            yield list(seite["orders"])
+            weiter = seite.get("next")
+            if not weiter:
+                return
+            seite = abfragen(OFFENE, {"limit": SEITE, "after": weiter}, mandant=mandant, akteur=self.akteur)
 
     def _seite_abgleichen(
         self,
@@ -214,8 +269,8 @@ class SapS4Adapter(OutboundAdapter):
         buchungskreis: str,
         mandant: str,
         auftraege: list[dict[str, Any]],
-    ) -> int:
-        gemeldet = 0
+        stand: Abgleich,
+    ) -> None:
         offen = {auftrag["reference"]: dict(auftrag) for auftrag in auftraege}
         angeordnet = {
             _schluessel(auftrag["payment_order"]): auftrag
@@ -231,12 +286,11 @@ class SapS4Adapter(OutboundAdapter):
             if protokoll.status == Zustellstatus.ABGELEHNT:
                 offen.pop(auftrag["reference"])
                 inhalt = {"payment_order": kennung, "code": protokoll.code}
-                gemeldet += self._melden(ABGELEHNT, mandant, inhalt, f"{kennung}:abgelehnt")
+                stand.zaehlen(self._melden(ABGELEHNT, mandant, inhalt, f"{kennung}:abgelehnt"))
             elif protokoll.referenz:
                 inhalt = {"payment_order": kennung, "document": protokoll.referenz}
-                if self._melden(GEBUCHT, mandant, inhalt, f"{kennung}:gebucht"):
+                if stand.zaehlen(self._melden(GEBUCHT, mandant, inhalt, f"{kennung}:gebucht")):
                     auftrag |= {"status": "uebergeben", "document": protokoll.referenz}
-                    gemeldet += 1
         # Belege in SAP: gebucht (falls noch angeordnet) und ausgeglichen (ausgezahlt)
         for teil in _teile(sorted(offen), JE_ABFRAGE):
             for zeile in _kreditorposten(http, daten, buchungskreis, teil):
@@ -252,10 +306,9 @@ class SapS4Adapter(OutboundAdapter):
                     if inhalt_auftrag is None or not _gehoert_zu(zeile, inhalt_auftrag):
                         continue
                     inhalt = {"payment_order": kennung, "document": beleg}
-                    if not self._melden(GEBUCHT, mandant, inhalt, f"{kennung}:gebucht"):
+                    if not stand.zaehlen(self._melden(GEBUCHT, mandant, inhalt, f"{kennung}:gebucht")):
                         continue
                     auftrag |= {"status": "uebergeben", "document": beleg}
-                    gemeldet += 1
                 elif beleg != auftrag.get("document"):
                     continue  # anderer Beleg mit derselben Referenz
                 tag = _datum(zeile.get("ClearingDate"))
@@ -263,8 +316,7 @@ class SapS4Adapter(OutboundAdapter):
                     continue
                 offen.pop(referenz)
                 inhalt = {"payment_order": kennung, "paid_on": tag.isoformat()}
-                gemeldet += self._melden(AUSGEZAHLT, mandant, inhalt, f"{kennung}:ausgezahlt")
-        return gemeldet
+                stand.zaehlen(self._melden(AUSGEZAHLT, mandant, inhalt, f"{kennung}:ausgezahlt"))
 
     def _inhalt(self, mandant: str, kennung: str) -> dict[str, Any] | None:
         """Inhalt eines noch angeordneten Auftrags (Kreditor, Betrag); ``None``, wenn Session ihn nicht liefert."""
@@ -312,6 +364,7 @@ def buchung(auftrag: dict[str, Any], einstellungen: dict[str, str], *, heute: da
         ("AccountingDocumentType", einstellungen.get("belegart") or "KR"),
         ("DocumentReferenceID", auftrag["reference"]),
         ("DocumentHeaderText", f"Entschädigung {zeitraum:%m/%Y}"),
+        ("CreatedByUser", einstellungen.get("benutzer", "")),
         ("CompanyCode", einstellungen.get("buchungskreis", "")),
         ("DocumentDate", heute.isoformat()),
         ("PostingDate", heute.isoformat()),
@@ -400,8 +453,14 @@ def _text(wert: str) -> str:
     return "'" + wert.replace("'", "''") + "'"
 
 
-def _odata(http: httpx.Client, adresse: str, filter_: str, felder: str, *, top: int) -> list[dict[str, Any]]:
+def _odata(
+    http: httpx.Client, adresse: str, filter_: str, felder: str, *, top: int, skip: int = 0, ordnung: str = ""
+) -> list[dict[str, Any]]:
     abfrage = f"$filter={quote(filter_)}&$select={felder}&$top={top}&$format=json"
+    if ordnung:
+        abfrage += f"&$orderby={quote(ordnung)}"
+    if skip:
+        abfrage += f"&$skip={skip}"
     _, inhalt = verbindung.aufrufen(http, "GET", f"{adresse}?{abfrage}")
     try:
         return list(json.loads(inhalt)["d"]["results"])
@@ -412,19 +471,37 @@ def _odata(http: httpx.Client, adresse: str, filter_: str, felder: str, *, top: 
 def _kreditorposten(
     http: httpx.Client, daten: dict[str, Any], buchungskreis: str, referenzen: Iterable[str]
 ) -> list[dict[str, Any]]:
-    """Kreditorposten im Buchungskreis mit einer der Referenzen (ohne Referenzen: irgendeiner, für die Prüfung)."""
+    """
+    Alle Kreditorposten im Buchungskreis mit einer der Referenzen, Seite für Seite (ohne Referenzen: irgendeiner, für
+    die Prüfung der Verbindung). Wer daraus schließt, dass es keinen Beleg gibt, braucht alle Treffer, auch wenn fremde
+    Belege dieselbe Referenz tragen; bei mehr als ``POSTEN_SEITEN`` Seiten ``ZustellError`` zum Wiederholen.
+    """
     bedingungen = [f"CompanyCode eq {_text(buchungskreis)}", "FinancialAccountType eq 'K'"]
     liste = [f"DocumentReferenceID eq {_text(referenz)}" for referenz in referenzen]
     if liste:
         bedingungen.append("(" + " or ".join(liste) + ")")
-    return _odata(
-        http,
-        _adresse(daten, "pfad_belege", PFAD_BELEGE) + "/A_OperationalAcctgDocItemCube",
-        " and ".join(bedingungen),
+    adresse = _adresse(daten, "pfad_belege", PFAD_BELEGE) + "/A_OperationalAcctgDocItemCube"
+    felder = (
         "CompanyCode,FiscalYear,AccountingDocument,DocumentReferenceID,Supplier,AmountInTransactionCurrency,"
-        "ClearingAccountingDocument,ClearingDate",
-        top=max(1, 5 * len(liste)),
+        "ClearingAccountingDocument,ClearingDate"
     )
+    if not liste:
+        return _odata(http, adresse, " and ".join(bedingungen), felder, top=1)
+    zeilen: list[dict[str, Any]] = []
+    for seite in range(POSTEN_SEITEN):
+        treffer = _odata(
+            http,
+            adresse,
+            " and ".join(bedingungen),
+            felder,
+            top=POSTEN_SEITE,
+            skip=seite * POSTEN_SEITE,
+            ordnung="FiscalYear,AccountingDocument",
+        )
+        zeilen.extend(treffer)
+        if len(treffer) < POSTEN_SEITE:
+            return zeilen
+    raise ZustellError("zu_viele_treffer")
 
 
 def _beleg_zum_auftrag(http: httpx.Client, daten: dict[str, Any], buchungskreis: str, auftrag: dict[str, Any]) -> str:
@@ -458,6 +535,11 @@ def _beleg(zeile: dict[str, Any]) -> str:
 def _schluessel(auftrag: str) -> str:
     """Schlüssel der Zustellung je Zahlungsauftrag (``idempotency_key``, Suche im Zustellprotokoll)."""
     return f"auftrag:{auftrag}"
+
+
+def _schon_versucht(schluessel: str) -> bool:
+    """Lief vor diesem Versuch (der Rahmen hat ihn schon gezählt) schon einer für diese Zustellung?"""
+    return Zustellung.objects.filter(adapter=NAME, schluessel=schluessel, versuche__gt=1).exists()
 
 
 def _kreditor_pruefen(http: httpx.Client, daten: dict[str, Any], buchungskreis: str, kreditor: str) -> None:

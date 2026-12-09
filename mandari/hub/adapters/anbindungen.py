@@ -18,14 +18,19 @@ from django.utils import timezone
 
 from . import verbindung
 from .ausgang import OutboundAdapter, ZustellError, adapter
-from .models import Anbindung
+from .models import Anbindung, Zustellstatus, Zustellung
 
 #: Höchstzahl der Einträge in ``einstellungen`` und ``zugang`` (Schutz vor beliebig großen Inhalten)
 MAX_FELDER = 30
 MAX_WERT = 2000
 ZIEL_BELEGT = (
     "Dieses Ziel ist schon einem anderen Mandanten dieser Installation zugeordnet (gleiches System und gleicher "
-    "Bereich, etwa Buchungskreis). Je Ziel ist nur ein Mandant möglich."
+    "Bereich, etwa Buchungskreis), jetzt oder früher. Je Ziel ist nur ein Mandant möglich."
+)
+ZIEL_UNGEKLAERT = (
+    "Eine Zustellung über diese Anbindung ist noch nicht geklärt (etwa eine Buchung ohne lesbare Antwort). Bis dahin "
+    "lassen sich System und Bereich (etwa Buchungskreis) nicht ändern; Zugangsdaten und Kontierung schon, ausschalten "
+    "ebenso."
 )
 
 
@@ -92,22 +97,44 @@ def speichern(
     for schluessel, wert in _werte("zugang", zugang).items():
         if wert:
             neuer_zugang[schluessel] = wert
+    ziel = eintrag.ziel(pruefbar, neue_einstellungen)
+    ziele = _ziele(eintrag, mandant, bisher, ziel)
     anbindung.aktiv = aktiv
-    anbindung.daten_setzen(adresse=pruefbar, einstellungen=neue_einstellungen, zugang=neuer_zugang)
+    anbindung.daten_setzen(adresse=pruefbar, einstellungen=neue_einstellungen, zugang=neuer_zugang, ziele=ziele)
     with transaction.atomic():
-        _ziel_frei(eintrag, mandant, pruefbar, neue_einstellungen)
+        _ziel_frei(eintrag, mandant, ziel)
         anbindung.save()
     return anbindung
 
 
-def _ziel_frei(eintrag: OutboundAdapter, mandant: str, adresse: str, einstellungen: Mapping[str, str]) -> None:
+def _ziele(eintrag: OutboundAdapter, mandant: str, bisher: Mapping[str, Any], ziel: str) -> list[str]:
     """
-    ``AnbindungError``, wenn eine Anbindung eines anderen Mandanten dasselbe Ziel hat (``OutboundAdapter.ziel``),
-    auch eine ausgeschaltete: Sonst könnte ein Mandant das Ziel übernehmen, sobald der bisherige ausschaltet, und
-    dessen Belege für eigene halten. Prüfen und Speichern laufen je Adapter nacheinander (Sperre bis zum Ende der
-    Transaktion), damit zwei gleichzeitige Einrichtungen nicht beide durchkommen.
+    Früher benutzte Ziele nach dieser Änderung. Wechselt das Ziel, nachdem der Adapter für den Mandanten schon
+    zugestellt hat, bleibt das bisherige ihm zugeordnet: Dort liegen seine Belege, und ein anderer Mandant mit eigenen
+    Referenzen könnte sie für seine halten. Solange eine Zustellung ungeklärt ist, ist der Wechsel gesperrt
+    (``OutboundAdapter.ungeklaert``); ein Ausschalten bleibt möglich.
     """
-    ziel = eintrag.ziel(adresse, einstellungen)
+    ziele = list(bisher.get("ziele") or [])
+    vorher = eintrag.ziel(bisher["adresse"], bisher["einstellungen"])
+    if not vorher or vorher == ziel:
+        return ziele
+    if eintrag.ungeklaert(mandant):
+        raise AnbindungError("adresse", ZIEL_UNGEKLAERT)
+    zugestellt = (
+        Zustellung.objects.filter(adapter=eintrag.name, tenant_ref=mandant).exclude(status=Zustellstatus.PROBE).exists()
+    )
+    if zugestellt and vorher not in ziele:
+        ziele.append(vorher)
+    return ziele
+
+
+def _ziel_frei(eintrag: OutboundAdapter, mandant: str, ziel: str) -> None:
+    """
+    ``AnbindungError``, wenn ein anderer Mandant dasselbe Ziel hat (``OutboundAdapter.ziel``), auch mit
+    ausgeschalteter Anbindung, oder es früher benutzt hat: Sonst könnte ein Mandant das Ziel übernehmen, sobald der
+    bisherige ausschaltet oder wechselt, und dessen Belege für eigene halten. Prüfen und Speichern laufen je Adapter
+    nacheinander (Sperre bis zum Ende der Transaktion), damit zwei gleichzeitige Einrichtungen nicht beide durchkommen.
+    """
     if not ziel:
         return
     if connection.vendor == "postgresql":
@@ -117,7 +144,7 @@ def _ziel_frei(eintrag: OutboundAdapter, mandant: str, adresse: str, einstellung
             )
     for andere in Anbindung.objects.filter(adapter=eintrag.name).exclude(tenant_ref=mandant):
         daten = andere.daten()
-        if eintrag.ziel(daten["adresse"], daten["einstellungen"]) == ziel:
+        if ziel == eintrag.ziel(daten["adresse"], daten["einstellungen"]) or ziel in daten["ziele"]:
             raise AnbindungError("adresse", ZIEL_BELEGT)
 
 

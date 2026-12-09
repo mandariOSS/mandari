@@ -160,4 +160,10 @@ class UebergabeView(SessionViewMixin, View):
             messages.info(
                 request, f"{daten['an_arbeitgeber']} Posten an Arbeitgeber bitte über die SEPA-Datei auszahlen."
             )
+        if daten["andere_waehrung"]:
+            messages.warning(
+                request,
+                f"{daten['andere_waehrung']} Posten in einer anderen Währung als Euro nicht übergeben (bleiben "
+                "genehmigt); das Finanzverfahren bucht hier nur Euro.",
+            )
         return zurueck

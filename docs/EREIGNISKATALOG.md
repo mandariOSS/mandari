@@ -7421,7 +7421,7 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `payment_order` | ja | Zeichenkette (uuid) | Kennung des Zahlungsauftrags (aus session.payment.ordered). |
-| `code` | ja | Code: `kreditor_unbekannt`, `kreditor_gesperrt`, `kontierung_fehlt`, `sap_abgelehnt`, `ausgeschaltet`, `anmeldung`, `abgelehnt`, `antwort_unlesbar`, `nur_https`, `verbindung`, `zeitgrenze`, `dienstfehler`, `ueberlastet` | Fester Code ohne Inhalte, z. B. kreditor_unbekannt (Liste: apps.session.models.ABLEHNUNGSCODES). |
+| `code` | ja | Code: `kreditor_unbekannt`, `kreditor_gesperrt`, `kontierung_fehlt`, `sap_abgelehnt`, `ausgeschaltet`, `anmeldung`, `abgelehnt`, `nur_https` | Fester Code ohne Inhalte, z. B. kreditor_unbekannt (Liste: apps.session.models.ABLEHNUNGSCODES). Nur endgültige Gründe: Ein unklarer Ausgang (Antwort nicht lesbar, nicht erreichbar, Zeitgrenze) ist keine Ablehnung, weil der Beleg entstanden sein kann. |
 
 Beispiel 1:
 

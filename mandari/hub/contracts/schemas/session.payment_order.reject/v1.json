@@ -21,7 +21,7 @@
     },
     "code": {
       "title": "Code",
-      "description": "Fester Code ohne Inhalte, z. B. kreditor_unbekannt (Liste: apps.session.models.ABLEHNUNGSCODES).",
+      "description": "Fester Code ohne Inhalte, z. B. kreditor_unbekannt (Liste: apps.session.models.ABLEHNUNGSCODES). Nur endgültige Gründe: Ein unklarer Ausgang (Antwort nicht lesbar, nicht erreichbar, Zeitgrenze) ist keine Ablehnung, weil der Beleg entstanden sein kann.",
       "type": "string",
       "enum": [
         "kreditor_unbekannt",
@@ -31,12 +31,7 @@
         "ausgeschaltet",
         "anmeldung",
         "abgelehnt",
-        "antwort_unlesbar",
-        "nur_https",
-        "verbindung",
-        "zeitgrenze",
-        "dienstfehler",
-        "ueberlastet"
+        "nur_https"
       ]
     }
   },

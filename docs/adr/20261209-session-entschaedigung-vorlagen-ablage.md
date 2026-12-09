@@ -269,8 +269,10 @@ Abweichungen und Grenzen:
   `returned` (Rückläufer). Bestätigung durch die Person und sachliche Prüfung folgen mit der Selbstauskunft
   (Paket 3). Lehnt SAP ab (Kreditor unbekannt oder gesperrt, Kontierung fehlt, Beleg abgelehnt), sind die Posten
   wieder genehmigt und offen; ein Rückläufer geht nach einer Kontoänderung zurück in die Genehmigung. Gibt es Posten
-  in den neuen Ständen oder Aufträge, die gerade übergeben werden, sperrt `rueckfall_pruefen` den Rückfall auf ein
-  älteres Image. Die Codes der Ablehnung und des Rückläufers sind feste Listen (Enum in den Verträgen).
+  in den neuen Ständen oder überhaupt Zahlungsaufträge, sperrt `rueckfall_pruefen` den Rückfall auf ein älteres Image
+  (dessen Modell kennt die Aufträge nicht, ihr Fremdschlüssel verhinderte das Löschen eines Mandanten); gezählt wird in
+  einer Anweisung. Die Codes der Ablehnung und des Rückläufers sind feste Listen (Enum in den Verträgen); abgelehnt
+  wird nur mit endgültigem Grund, ein unklarer Ausgang (nicht lesbar, nicht erreichbar) ist keine Ablehnung.
 - **Kreditornummer:** Eine neue Kreditornummer setzt die Genehmigung offener Posten an die Person zurück (wie eine
   Kontoänderung); während ein Auftrag der Person übergeben wird, ist sie gesperrt. Ausstehende Posten sperrt die
   Änderung vorher, damit eine gleichzeitige Genehmigung entweder zurückgesetzt wird oder erst nach der Änderung
@@ -279,14 +281,20 @@ Abweichungen und Grenzen:
   Zustellprotokoll verhindert eine zweite Zustellung desselben Auftrags. Als eigener Beleg zählt nur ein Kreditorposten
   mit Referenz, Kreditor und Betrag des Auftrags. Eine Antwort ohne Beleg gilt nur mit Fehler im Protokoll von SAP als
   Ablehnung; unlesbare oder unvollständige Antworten sind ein unklarer Ausgang und werden wiederholt, die Posten bleiben
-  gebunden. Ein Buchungskreis eines Systems gehört genau einem Mandanten, auch wenn dessen Anbindung ausgeschaltet ist
-  (`OutboundAdapter.ziel`), weil jeder Mandant seine Referenzen selbst zählt.
+  gebunden. Die Suche nach dem Beleg liest alle Seiten der Treffer, auch wenn fremde Belege dieselbe Referenz tragen.
+  Eine Änderung der Anbindung macht aus einem unklaren Ausgang keine Ablehnung: Ausgeschaltet nach einem ersten
+  Versuch wartet der Auftrag, und System und Buchungskreis (`OutboundAdapter.ziel`) lassen sich nicht ändern, solange
+  eine Zustellung ungeklärt ist (`OutboundAdapter.ungeklaert`; bei SAP: Auftrag noch angeordnet, Zustellung läuft oder
+  wird wiederholt). Ein Buchungskreis eines Systems gehört genau einem Mandanten, auch wenn dessen Anbindung
+  ausgeschaltet ist oder er gewechselt hat, nachdem dort schon gebucht wurde (frühere Ziele verschlüsselt in der
+  Anbindung), weil jeder Mandant seine Referenzen selbst zählt. Erfasser des Belegs (`CreatedByUser`) ist der
+  Kommunikationsbenutzer.
 - **Abgleich:** Der tägliche Abgleich (`manage.py finanzverfahren_abgleich`, 06:20 Uhr) geht seitenweise durch alle
   offenen Aufträge (`session.payment_order.open` mit `after`), meldet ausgeglichene Kreditorposten als ausgezahlt und
   holt Rückmeldungen nach, die nach der Zustellung nicht ankamen (aus dem Zustellprotokoll oder über den Beleg in
-  SAP). Scheitert er bei einer Anbindung, endet der Lauf mit Fehler.
+  SAP). Scheitert er bei einer Anbindung oder nimmt Session eine Rückmeldung nicht an, endet der Lauf mit Fehler.
 - **Nicht über SAP:** Posten an den Arbeitgeber gehen weiter über die SEPA-Datei, ebenso Personen ohne
-  Kreditornummer. Monatspauschalen, SAP ECC (IDoc), SEPA-Zahlungsaufträge und der Kontoauszug-Import (camt.053)
+  Kreditornummer. Posten in einer anderen Währung als Euro bleiben offen (Aufträge und Belege sind in Euro). Monatspauschalen, SAP ECC (IDoc), SEPA-Zahlungsaufträge und der Kontoauszug-Import (camt.053)
   folgen in Paket 2c.
 - **Grenzen:** Die Pfade der Dienste sind die Vorgaben von SAP S/4HANA Cloud und lassen sich je Anbindung ändern.
   Getestet ist gegen eine Nachbildung der Dienste. Ein Test gegen ein echtes SAP-System einer Kommune steht noch aus.

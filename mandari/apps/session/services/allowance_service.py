@@ -886,15 +886,26 @@ def next_export_reference(tenant: Any) -> str:
     nicht verbraucht. Der Zähler setzt mindestens auf der höchsten bereits vergebenen Nummer auf –
     so entstehen auch nach Exporten aus älteren Ständen keine Doppelungen.
     """
+    return next_export_references(tenant, 1)[0]
+
+
+def next_export_references(tenant: Any, anzahl: int) -> list[str]:
+    """
+    ``anzahl`` fortlaufende Export-Referenzen auf einmal (Zahlungsaufträge einer Übergabe): Der Bestand wird nur
+    einmal gelesen, der gesperrte Zähler um ``anzahl`` fortgeschrieben. Sonst wie :func:`next_export_reference`.
+    """
     from apps.session.models import SessionExportCounter
 
+    if anzahl < 1:
+        return []
     year = timezone.localdate().year
     prefix = f"SG-{year}-"
     with transaction.atomic():
         counter, _ = SessionExportCounter.objects.select_for_update().get_or_create(tenant=tenant, year=year)
-        counter.value = max(counter.value, _max_used_reference(tenant, prefix)) + 1
+        erste = max(counter.value, _max_used_reference(tenant, prefix)) + 1
+        counter.value = erste + anzahl - 1
         counter.save(update_fields=["value", "updated_at"])
-    return f"{prefix}{counter.value:04d}"
+    return [f"{prefix}{nummer:04d}" for nummer in range(erste, erste + anzahl)]
 
 
 def build_export_csv(allowances) -> str:

@@ -109,7 +109,9 @@ class Sap:
             if "DocumentReferenceID" not in filter_:
                 return httpx.Response(200, json={"d": {"results": self.belege[:1]}})
             zeilen = [b for b in self.belege if f"'{b['DocumentReferenceID']}'" in filter_]
-            return httpx.Response(200, json={"d": {"results": zeilen}})
+            anfang = int(request.url.params.get("$skip", "0"))
+            ende = anfang + int(request.url.params.get("$top", str(len(zeilen))))
+            return httpx.Response(200, json={"d": {"results": zeilen[anfang:ende]}})
         if "A_SupplierCompany" in pfad:
             treffer = re.search(r"Supplier='([^']*)'", unquote(pfad))
             eintrag = self.kreditoren.get(treffer.group(1) if treffer else "")
@@ -302,6 +304,7 @@ def test_buchung_in_sap_und_rueckmeldung_gebucht(stadt: Stadt, sap: Sap) -> None
     assert f"<DocumentReferenceID>{auftrag.referenz}</DocumentReferenceID>" in buchung
     assert "<CompanyCode>1010</CompanyCode>" in buchung and "<GLAccount>61210000</GLAccount>" in buchung
     assert "<CostCenter>1000100</CostCenter>" in buchung and "<Creditor>4711</Creditor>" in buchung
+    assert "<CreatedByUser>MANDARI</CreatedByUser><CompanyCode>" in buchung  # Pflichtfeld, vor dem Buchungskreis
     assert '<AmountInTransactionCurrency currencyCode="EUR">-30.00</AmountInTransactionCurrency>' in buchung
     assert "Rabe" not in buchung  # keine Namen im Beleg
     assert sap.anmeldungen and all(anmeldung.startswith("Basic ") for anmeldung in sap.anmeldungen)
@@ -310,8 +313,10 @@ def test_buchung_in_sap_und_rueckmeldung_gebucht(stadt: Stadt, sap: Sap) -> None
     assert SessionAllowance.objects.get(person=person).status == "transferred"
     zeile = Zustellung.objects.get(adapter=sap_s4.NAME)
     assert (zeile.status, zeile.referenz) == (Zustellstatus.ZUGESTELLT, "1010/2026/5100000001")
-    werte = " ".join(str(wert) for wert in Zustellung.objects.values().get().values())
-    assert "4711" not in werte and "30.00" not in werte and KENNWORT not in werte
+    # Das Protokoll trägt Schlüssel, Code und Belegnummer, nie Kreditor, Betrag oder Kennwort
+    texte = Zustellung.objects.values_list("schluessel", "code", "referenz", "event_type", "tenant_ref").get()
+    assert texte[:3] == (f"auftrag:{auftrag.pk}", "ok", "1010/2026/5100000001")
+    assert not any(wert in text for text in texte for wert in ("4711", "30.00", "30,00", KENNWORT))
 
 
 def test_doppelte_zustellung_bucht_einmal(stadt: Stadt, sap: Sap) -> None:
@@ -457,7 +462,7 @@ def test_rueckmeldungen_vom_adapter_oder_mit_recht(stadt: Stadt) -> None:
     system(f.ZURUECK, stadt.tenant, {"payment_order": kennung, "code": "konto_aufgeloest"})
     posten.refresh_from_db()
     assert (posten.status, posten.paid_at) == ("returned", None)
-    assert entschaedigungsposten_im_finanzverfahren() == 1
+    assert entschaedigungsposten_im_finanzverfahren() == 2  # Posten „Rückläufer“ und der Auftrag
     assert allowance_service.reset_approvals_after_account_change(person) == 1
     posten.refresh_from_db()
     assert (posten.status, posten.export_reference, posten.zahlungsauftrag) == ("pending", "", None)
@@ -579,7 +584,10 @@ def test_rueckfall_gesperrt_solange_auftraege_uebergeben_werden(stadt: Stadt, sa
     assert entschaedigungsposten_im_finanzverfahren() == 1  # Auftrag angeordnet, Posten noch „genehmigt“
     sap.ablehnen = True
     zustellen(*auftraege())
-    assert entschaedigungsposten_im_finanzverfahren() == 0  # abgelehnt: Posten wieder offen
+    # Abgelehnt sind die Posten wieder offen, der Auftrag bleibt (das Modell älterer Images kennt ihn nicht)
+    assert entschaedigungsposten_im_finanzverfahren() == 1
+    SessionZahlungsauftrag.objects.all().delete()
+    assert entschaedigungsposten_im_finanzverfahren() == 0
 
 
 def test_neue_kreditornummer_braucht_neue_genehmigung(stadt: Stadt) -> None:
@@ -778,6 +786,8 @@ def test_abgleich_laeuft_ueber_alle_seiten(stadt: Stadt, sap: Sap, monkeypatch: 
     uebergeben(stadt)
     zustellen(*auftraege())
     mandant = zahlungsauftrag_service.mandant_ref(stadt.tenant)
+    nummern = sorted(int(a.referenz.rsplit("-", 1)[1]) for a in SessionZahlungsauftrag.objects.all())
+    assert nummern == list(range(nummern[0], nummern[0] + 3))  # ein Block aus dem Zähler
     erste = abfragen(sap_s4.OFFENE, {"limit": 2}, mandant=mandant, akteur=SYSTEM)
     zweite = abfragen(sap_s4.OFFENE, {"limit": 2, "after": erste["next"]}, mandant=mandant, akteur=SYSTEM)
     assert (len(erste["orders"]), len(zweite["orders"]), "next" in zweite) == (2, 1, False)
@@ -818,10 +828,11 @@ def test_rueckmeldecodes_sind_feste_auswahlwerte(stadt: Stadt) -> None:
     genehmigt(stadt, "Rabe", kreditor="4711")
     uebergeben(stadt)
     kennung = str(SessionZahlungsauftrag.objects.get().pk)
-    for befehl in (f.ABGELEHNT, f.ZURUECK):
+    for befehl, code in ((f.ABGELEHNT, "max_mustermann"), (f.ZURUECK, "max_mustermann"), (f.ABGELEHNT, "zeitgrenze")):
         with pytest.raises(CommandError) as unbekannt:
-            system(befehl, stadt.tenant, {"payment_order": kennung, "code": "max_mustermann"})
+            system(befehl, stadt.tenant, {"payment_order": kennung, "code": code})
         assert unbekannt.value.problem.status == 422
+    assert "antwort_unlesbar" not in dict(ABLEHNUNGSCODES)  # unklarer Ausgang: Beleg kann entstanden sein
     assert SessionZahlungsauftrag.objects.get().fehlercode == ""
 
 
@@ -860,6 +871,159 @@ def test_fremder_beleg_mit_gleicher_referenz_zaehlt_nicht(stadt: Stadt, sap: Sap
     assert auftrag.status == SessionZahlungsauftrag.UEBERGEBEN  # der eigene Beleg ist noch offen
 
 
+def _anbindung_aendern(tenant: SessionTenant, *, aktiv: bool = True, **einstellungen: str) -> Anbindung:
+    """Anbindung ändern wie im Formular (Kennwort leer: das gespeicherte bleibt)."""
+    return anbindungen.speichern(
+        zahlungsauftrag_service.mandant_ref(tenant),
+        zahlungsauftrag_service.ADAPTER,
+        aktiv=aktiv,
+        adresse=ADRESSE,
+        einstellungen={"buchungskreis": "1010", "sachkonto": "61200000", "benutzer": "MANDARI", **einstellungen},
+        zugang={"passwort": ""},
+    )
+
+
+def test_aenderung_der_anbindung_macht_unklaren_ausgang_nicht_zur_ablehnung(stadt: Stadt, sap: Sap) -> None:
+    """
+    SAP hat gebucht, die Antwort war unlesbar. Ausschalten gibt die Posten nicht frei, der Auftrag wartet; System und
+    Buchungskreis bleiben fest, bis die Buchung geklärt ist. Zugangsdaten und Kontierung lassen sich ändern.
+    """
+    anbinden(stadt.tenant)
+    person = genehmigt(stadt, "Rabe", kreditor="4711")
+    uebergeben(stadt)
+    sap.unklar = b"<soap-env:Envelope"
+    with pytest.raises(ZustellError):
+        zustellen(*auftraege())
+    sap.unklar = None
+
+    _anbindung_aendern(stadt.tenant, aktiv=False)
+    with pytest.raises(ZustellError) as fehler:
+        zustellen(*auftraege())
+    assert (fehler.value.code, fehler.value.dauerhaft) == ("ausgeschaltet", False)
+    auftrag = SessionZahlungsauftrag.objects.get()
+    assert auftrag.status == SessionZahlungsauftrag.ANGEORDNET
+    assert SessionAllowance.objects.get(person=person).zahlungsauftrag == auftrag
+    assert Zustellung.objects.get().status == Zustellstatus.WIEDERHOLEN
+
+    for aenderung in ({"buchungskreis": "2020"}, {"buchungskreis": "2020", "aktiv": True}):
+        with pytest.raises(anbindungen.AnbindungError) as gesperrt:
+            _anbindung_aendern(stadt.tenant, **aenderung)
+        assert gesperrt.value.meldung == anbindungen.ZIEL_UNGEKLAERT
+    _anbindung_aendern(stadt.tenant, sachkonto="61299999")  # Kontierung geht, eingeschaltet wieder
+    zustellen(*auftraege())  # findet den Beleg im bisherigen Buchungskreis
+    assert len(sap.buchungen) == 1
+    auftrag.refresh_from_db()
+    assert (auftrag.status, auftrag.belegnummer) == (SessionZahlungsauftrag.UEBERGEBEN, "1010/2026/5100000001")
+    assert _anbindung_aendern(stadt.tenant, buchungskreis="2020").aktiv  # jetzt geklärt
+
+
+def test_geklaerter_auftrag_gibt_den_wechsel_frei(stadt: Stadt, sap: Sap) -> None:
+    """Hat jemand mit Recht den Auftrag nach Prüfung in SAP abgelehnt, ist der Wechsel des Ziels wieder möglich."""
+    anbinden(stadt.tenant)
+    genehmigt(stadt, "Rabe", kreditor="4711")
+    uebergeben(stadt)
+    sap.status = 503
+    with pytest.raises(ZustellError):
+        zustellen(*auftraege())
+    with pytest.raises(anbindungen.AnbindungError):
+        _anbindung_aendern(stadt.tenant, buchungskreis="2020")
+    auftrag = SessionZahlungsauftrag.objects.get()
+    antwort = api(
+        stadt.sachbearbeitung[0], stadt.tenant, f.ABGELEHNT, {"payment_order": str(auftrag.pk), "code": "sap_abgelehnt"}
+    )
+    assert antwort.status_code == 201, antwort.content
+    assert _anbindung_aendern(stadt.tenant, buchungskreis="2020").aktiv
+
+
+def test_frueher_benutzter_buchungskreis_bleibt_zugeordnet(stadt: Stadt, sap: Sap) -> None:
+    """Nach einem Wechsel liegen die Belege des Mandanten im bisherigen Buchungskreis; kein anderer bekommt ihn."""
+    anbinden(stadt.tenant)
+    genehmigt(stadt, "Rabe", kreditor="4711")
+    uebergeben(stadt)
+    zustellen(*auftraege())
+    eigene = _anbindung_aendern(stadt.tenant, buchungskreis="2020")
+    assert eigene.daten()["ziele"] == ["sap.example.org:443|1010"]
+    assert "ziele" not in anbindungen.ansicht(eigene)
+
+    nachbar = SessionTenant.objects.create(name="Nachbarstadt", slug="nachbarstadt")
+    with pytest.raises(anbindungen.AnbindungError) as belegt:
+        anbinden(nachbar)  # Buchungskreis 1010
+    assert belegt.value.meldung == anbindungen.ZIEL_BELEGT
+    assert anbinden(nachbar, buchungskreis="3030").aktiv
+    # Ohne Zustellung bleibt nichts hängen: ein vertippter Buchungskreis ist nach dem Wechsel wieder frei
+    _anbindung_aendern(nachbar, buchungskreis="3031")
+    assert Anbindung.objects.get(tenant_ref=zahlungsauftrag_service.mandant_ref(nachbar)).daten()["ziele"] == []
+    _anbindung_aendern(stadt.tenant, buchungskreis="3030")
+    # Die Musterstadt darf zu ihrem früheren Buchungskreis zurück
+    assert _anbindung_aendern(stadt.tenant, buchungskreis="1010").aktiv
+
+
+def test_dublettenpruefung_liest_alle_seiten(stadt: Stadt, sap: Sap, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fremde Belege mit derselben Referenz füllen die ersten Seiten: Der eigene wird trotzdem gefunden."""
+    monkeypatch.setattr(sap_s4, "POSTEN_SEITE", 2)
+    anbinden(stadt.tenant)
+    genehmigt(stadt, "Rabe", kreditor="4711")
+    uebergeben(stadt)
+    referenz = SessionZahlungsauftrag.objects.get().referenz
+    for nummer in range(5):
+        sap.beleg(referenz, "9999", "-30.00", f"519999999{nummer}")
+    sap.unklar = b"<soap-env:Envelope"
+    with pytest.raises(ZustellError):
+        zustellen(*auftraege())
+    sap.unklar = None
+
+    zustellen(*auftraege())
+
+    assert len(sap.buchungen) == 1
+    assert SessionZahlungsauftrag.objects.get().belegnummer == "1010/2026/5100000001"
+    monkeypatch.setattr(sap_s4, "POSTEN_SEITEN", 2)
+    _zurueck_auf_angeordnet(SessionZahlungsauftrag.objects.get(), "gebucht")
+    Zustellung.objects.all().delete()
+    with pytest.raises(ZustellError) as zu_viele:
+        zustellen(*auftraege())
+    assert zu_viele.value.code == "zu_viele_treffer" and not zu_viele.value.dauerhaft
+    assert len(sap.buchungen) == 1
+
+
+def test_posten_in_fremdwaehrung_bleiben_offen(stadt: Stadt, sap: Sap) -> None:
+    anbinden(stadt.tenant)
+    rabe = genehmigt(stadt, "Rabe", kreditor="4711")
+    kauz = genehmigt(stadt, "Kauz", kreditor="4712")
+    SessionAllowance.objects.filter(person=kauz).update(currency="CHF")
+
+    daten = uebergeben(stadt)
+
+    assert (daten["auftraege"], daten["posten"], daten["andere_waehrung"]) == (1, 1, 1)
+    assert SessionZahlungsauftrag.objects.get().person == rabe
+    posten = SessionAllowance.objects.get(person=kauz)
+    assert (posten.status, posten.export_reference, posten.zahlungsauftrag) == ("approved", "", None)
+
+
+def test_abgleich_mit_gescheiterter_rueckmeldung_endet_mit_fehler(
+    stadt: Stadt, sap: Sap, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    anbinden(stadt.tenant)
+    rabe = genehmigt(stadt, "Rabe", kreditor="4711")
+    kauz = genehmigt(stadt, "Kauz", kreditor="4712")
+    uebergeben(stadt)
+    zustellen(*auftraege())
+    for auftrag in SessionZahlungsauftrag.objects.all():
+        sap.ausgleichen(auftrag.referenz)
+    gescheitert = str(SessionZahlungsauftrag.objects.get(person=rabe).pk)
+    original = sap_s4.SapS4Adapter._melden
+
+    def melden(self: Any, befehl: str, mandant: str, inhalt: dict[str, Any], schluessel: str) -> bool:
+        if inhalt["payment_order"] == gescheitert:
+            return False  # etwa ein Datenbankfehler in Session
+        return original(self, befehl, mandant, inhalt, schluessel)
+
+    monkeypatch.setattr(sap_s4.SapS4Adapter, "_melden", melden)
+    with pytest.raises(BefehlFehler):
+        call_command("finanzverfahren_abgleich")
+    stand = {a.person_id: a.status for a in SessionZahlungsauftrag.objects.all()}
+    assert stand == {rabe.pk: SessionZahlungsauftrag.UEBERGEBEN, kauz.pk: SessionZahlungsauftrag.AUSGEZAHLT}
+
+
 # =============================================================================
 # Gleichzeitige Genehmigung und Kreditoränderung (nur PostgreSQL)
 # =============================================================================
@@ -867,23 +1031,33 @@ def test_fremder_beleg_mit_gleicher_referenz_zaehlt_nicht(stadt: Stadt, sap: Sap
 FRIST = 60.0
 
 
-def _wartet_jemand_auf_eine_sperre() -> bool:
+def _blockiert(erster: int, zweiter: int) -> bool:
+    """Wartet die Verbindung ``zweiter`` auf eine Sperre der Verbindung ``erster`` (Backend-PIDs)?"""
     with connection.cursor() as cursor:
-        cursor.execute(
-            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
-        )
+        cursor.execute("SELECT %s = ANY(pg_blocking_pids(%s))", [erster, zweiter])
         zeile = cursor.fetchone()
     return bool(zeile and zeile[0])
+
+
+def _pid() -> int:
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_backend_pid()")
+        zeile = cursor.fetchone()
+    assert zeile is not None
+    return int(zeile[0])
 
 
 def _nebenlaeufig(erster: Any, zweiter: Any) -> list[BaseException]:
     """``erster`` läuft in einer Transaktion und hält seine Sperren, bis ``zweiter`` nachweislich darauf wartet."""
     erster_fertig = threading.Event()
+    zweiter_bereit = threading.Event()
     freigeben = threading.Event()
     fehler: list[BaseException] = []
+    pids: dict[str, int] = {}
 
     def lauf_erster() -> None:
         try:
+            pids["erster"] = _pid()
             with transaction.atomic():
                 erster()
                 erster_fertig.set()
@@ -895,6 +1069,8 @@ def _nebenlaeufig(erster: Any, zweiter: Any) -> list[BaseException]:
 
     def lauf_zweiter() -> None:
         try:
+            pids["zweiter"] = _pid()
+            zweiter_bereit.set()
             with transaction.atomic():
                 zweiter()
         except BaseException as exc:  # noqa: BLE001 – im Hauptthread geprüft
@@ -908,10 +1084,11 @@ def _nebenlaeufig(erster: Any, zweiter: Any) -> list[BaseException]:
     try:
         assert erster_fertig.wait(FRIST)
         t2.start()
+        assert zweiter_bereit.wait(FRIST)
         ende = uhr.monotonic() + FRIST
-        while not _wartet_jemand_auf_eine_sperre() and uhr.monotonic() < ende:
+        while not _blockiert(pids["erster"], pids["zweiter"]) and uhr.monotonic() < ende:
             uhr.sleep(0.01)
-        assert _wartet_jemand_auf_eine_sperre(), "Der zweite Vorgang wartet nicht auf den ersten."
+        assert _blockiert(pids["erster"], pids["zweiter"]), "Der zweite Vorgang wartet nicht auf den ersten."
     finally:
         freigeben.set()
         t1.join(FRIST)
