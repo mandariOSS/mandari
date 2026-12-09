@@ -288,6 +288,7 @@ def register() -> None:
     """Mandantenbereich anmelden und die Befehle registrieren (aus ``SessionConfig.ready``)."""
     register_tenant_area(MANDANTEN)
     from . import (  # noqa: F401 – der Import registriert die Befehle
+        ablage,
         abrechnung,
         abstimmungen,
         anlagen,

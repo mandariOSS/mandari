@@ -30,6 +30,7 @@ ERWARTET = {
     "session.delegation.create",
     "session.delegation.revoke",
     "session.fileblob.purge",
+    "session.filing_settings.save",
     "session.four_eyes.configure",
     "session.oparl_access.save",
     "session.privacy_purge.run",

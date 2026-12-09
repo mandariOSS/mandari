@@ -39,6 +39,10 @@
       "description": "Rückweg eines angebundenen Protokolldienstes je Session-Mandant: freigegebene Entwürfe der Niederschrift je TOP als Vorschlag für die Protokollführung, dazu der Ereignisfeed der Sitzungen (Planung, Ablauf im Cockpit, Ergebnisse, Rückmeldung zu den Vorschlägen; nur Öffentliches). Anmeldung mit einem an den Mandanten gebundenen Dienstkonto (Scopes niederschrift:vorschlagen und sitzungsereignisse:lesen)."
     },
     {
+      "name": "Ablage",
+      "description": "Akten und Dokumente je Session-Mandant für sein DMS: Metadaten nach Aktenplan, Inhalte der aktuellen Fassung und ein Änderungsfeed zum Abholen. Anmeldung mit einem an den Mandanten gebundenen Dienstkonto (Scope ablage:lesen), nur bei gewähltem Zielsystem in den Einstellungen der Ablage."
+    },
+    {
       "name": "Work",
       "description": "Abfragen von Work im Namen einer Person: ihre Organisationen mit Rollen und Rechten, Aufgaben, Anträge und Anfragen, Fraktionssitzungen mit Tagesordnung und Termine, soweit sie sie sehen darf; nie Nichtöffentliches. Scope work:lesen; geschrieben wird über die Befehle von Work (work:schreiben)."
     },
@@ -151,6 +155,437 @@
         },
         "tags": [
           "Einstieg"
+        ]
+      }
+    },
+    "/api/mandari/v1/ablage/{tenant_slug}/": {
+      "get": {
+        "operationId": "apps_session_ablage_api_einstieg",
+        "summary": "Verbindung prüfen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_slug",
+            "schema": {
+              "title": "Tenant Slug",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AblageEinstiegOut"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Ablage"
+        ],
+        "security": [
+          {
+            "mandariAblage": [
+              "ablage:lesen"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/mandari/v1/ablage/{tenant_slug}/aenderungen/": {
+      "get": {
+        "operationId": "apps_session_ablage_api_aenderungen_lesen",
+        "summary": "Änderungen lesen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_slug",
+            "schema": {
+              "title": "Tenant Slug",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Cursor aus einer früheren Antwort (cursor); ohne: ab dem ersten Eintrag",
+              "title": "After"
+            },
+            "required": false,
+            "description": "Cursor aus einer früheren Antwort (cursor); ohne: ab dem ersten Eintrag"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100,
+              "description": "Einträge je Seite",
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "required": false,
+            "description": "Einträge je Seite"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AblageAenderungenOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Welche Akte oder welches Dokument sich geändert hat oder gelöscht ist, in der Reihenfolge der Änderungen, ohne\nInhalte. Ein Eintrag kann wiederkommen; maßgeblich ist der Stand beim Abruf des Objekts. Ein fremder oder zu alter\nCursor ergibt 410.",
+        "tags": [
+          "Ablage"
+        ],
+        "security": [
+          {
+            "mandariAblage": [
+              "ablage:lesen"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/mandari/v1/ablage/{tenant_slug}/akten/": {
+      "get": {
+        "operationId": "apps_session_ablage_api_akten_lesen",
+        "summary": "Akten lesen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_slug",
+            "schema": {
+              "title": "Tenant Slug",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "art",
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "vorgang",
+                    "sitzung",
+                    "gremium",
+                    "ordner"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Nur Akten dieser Art",
+              "title": "Art"
+            },
+            "required": false,
+            "description": "Nur Akten dieser Art"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "description": "Einträge je Seite",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "required": false,
+            "description": "Einträge je Seite"
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "description": "Einträge überspringen",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            },
+            "required": false,
+            "description": "Einträge überspringen"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AblageAktenOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Akten des Mandanten in der Reihenfolge ihres Anlegens, mit Aktenzeichen und Aufbewahrungsfrist.",
+        "tags": [
+          "Ablage"
+        ],
+        "security": [
+          {
+            "mandariAblage": [
+              "ablage:lesen"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/mandari/v1/ablage/{tenant_slug}/akten/{akte_id}/": {
+      "get": {
+        "operationId": "apps_session_ablage_api_akte_lesen",
+        "summary": "Akte lesen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_slug",
+            "schema": {
+              "title": "Tenant Slug",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "akte_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AblageAkteOut"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Ablage"
+        ],
+        "security": [
+          {
+            "mandariAblage": [
+              "ablage:lesen"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/mandari/v1/ablage/{tenant_slug}/akten/{akte_id}/dokumente/": {
+      "get": {
+        "operationId": "apps_session_ablage_api_dokumente_lesen",
+        "summary": "Dokumente einer Akte lesen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_slug",
+            "schema": {
+              "title": "Tenant Slug",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "akte_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "description": "Einträge je Seite",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "required": false,
+            "description": "Einträge je Seite"
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "description": "Einträge überspringen",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            },
+            "required": false,
+            "description": "Einträge überspringen"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AblageDokumenteOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Alle Dokumente der Akte, auch nichtöffentliche, neueste zuerst.",
+        "tags": [
+          "Ablage"
+        ],
+        "security": [
+          {
+            "mandariAblage": [
+              "ablage:lesen"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/mandari/v1/ablage/{tenant_slug}/dokumente/{dokument_id}/": {
+      "get": {
+        "operationId": "apps_session_ablage_api_dokument_lesen",
+        "summary": "Dokument lesen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_slug",
+            "schema": {
+              "title": "Tenant Slug",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "dokument_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Dokument Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AblageDokumentOut"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Ablage"
+        ],
+        "security": [
+          {
+            "mandariAblage": [
+              "ablage:lesen"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/mandari/v1/ablage/{tenant_slug}/dokumente/{dokument_id}/inhalt/": {
+      "get": {
+        "operationId": "apps_session_ablage_api_inhalt_lesen",
+        "summary": "Inhalt eines Dokuments abholen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_slug",
+            "schema": {
+              "title": "Tenant Slug",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "dokument_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Dokument Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "200": {
+            "description": "Inhalt der aktuellen Fassung, immer als Download",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "description": "Inhalt der aktuellen Fassung (``fassung``); der Dateiname steht in ``Content-Disposition``.",
+        "tags": [
+          "Ablage"
+        ],
+        "security": [
+          {
+            "mandariAblage": [
+              "ablage:lesen"
+            ]
+          }
         ]
       }
     },
@@ -6722,6 +7157,83 @@
         ]
       }
     },
+    "/api/mandari/v1/session/{mandant}/befehle/session.file.classify/v1": {
+      "post": {
+        "operationId": "befehl_session_file_classify_v1",
+        "summary": "Dokument einordnen",
+        "description": "Metadaten eines Dokuments der Ablage: Akte (nur Dokumente, die selbst in einer Gremienakte oder einem Ordner liegen), Dokumentart, Status Entwurf oder endgültig, Aufbewahrungsfrist; nur die genannten Felder ändern sich. Liegt das Original schon im DMS oder läuft die Übergabe, ist die Kopie schreibgeschützt (409). Recht im Mandanten: das Bearbeitungsrecht des Bezugs wie bei session.file.update, für abgelegte Dokumente Vorlagen bearbeiten oder Sitzungen bearbeiten. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.file.classify",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.file.classify.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/session/{mandant}/befehle/session.file.delete/v1": {
       "post": {
         "operationId": "befehl_session_file_delete_v1",
@@ -7092,6 +7604,391 @@
         ]
       }
     },
+    "/api/mandari/v1/session/{mandant}/befehle/session.file_plan.create/v1": {
+      "post": {
+        "operationId": "befehl_session_file_plan_create_v1",
+        "summary": "Eintrag im Aktenplan anlegen",
+        "description": "Die Verwaltung legt einen Eintrag im Aktenplan an. Das Kennzeichen ist je Mandant eindeutig (sonst 422). Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.file_plan.create",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.file_plan.create.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.file_plan.delete/v1": {
+      "post": {
+        "operationId": "befehl_session_file_plan_delete_v1",
+        "summary": "Eintrag im Aktenplan löschen",
+        "description": "Die Verwaltung löscht einen Eintrag im Aktenplan samt seinen Zuordnungsregeln. Akten, die von Hand darunter standen, folgen danach wieder den Regeln. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.file_plan.delete",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.file_plan.delete.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.file_plan.update/v1": {
+      "post": {
+        "operationId": "befehl_session_file_plan_update_v1",
+        "summary": "Eintrag im Aktenplan ändern",
+        "description": "Die Verwaltung ändert einen Eintrag im Aktenplan; nur die genannten Felder ändern sich. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.file_plan.update",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.file_plan.update.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.file_plan_rule.create/v1": {
+      "post": {
+        "operationId": "befehl_session_file_plan_rule_create_v1",
+        "summary": "Zuordnungsregel anlegen",
+        "description": "Akten einer Art, wahlweise nur einer Vorlagenart (nur Vorgangsakten) oder eines Gremiums, stehen unter einem Eintrag des Aktenplans. Die genaueste Regel gewinnt. Eine Regel mit denselben Angaben gibt es nur einmal (sonst 422). Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.file_plan_rule.create",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.file_plan_rule.create.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.file_plan_rule.delete/v1": {
+      "post": {
+        "operationId": "befehl_session_file_plan_rule_delete_v1",
+        "summary": "Zuordnungsregel löschen",
+        "description": "Die Verwaltung löscht eine Zuordnungsregel; die Akten folgen danach der nächstgenauen Regel. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.file_plan_rule.delete",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.file_plan_rule.delete.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/session/{mandant}/befehle/session.fileblob.purge/v1": {
       "post": {
         "operationId": "befehl_session_fileblob_purge_v1",
@@ -7122,6 +8019,83 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/befehl.session.fileblob.purge.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.filing_settings.save/v1": {
+      "post": {
+        "operationId": "befehl_session_filing_settings_save_v1",
+        "summary": "Fachregeln der Ablage speichern",
+        "description": "Die Verwaltung wählt das Zielsystem für abgeschlossenes Schriftgut (kein DMS, CMIS 1.1 Browser Binding, xdomea-Nachricht, Ablage als Datei mit Metadaten-XML oder Abholen über die Schnittstelle), je Dokumentart den Zeitpunkt der Übergabe und die Löschfrist der schreibgeschützten Kopie in mandari. Nur die genannten Felder ändern sich. Adresse und Zugang des DMS gehören zur Anbindung des Ausgangsadapters, nicht zu diesem Befehl. Recht im Mandanten: Einstellungen verwalten; nur die Person selbst. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.filing_settings.save",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.filing_settings.save.v1"
               }
             }
           }
@@ -13051,6 +14025,345 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/befehl.session.protocol_service.configure.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.record.create/v1": {
+      "post": {
+        "operationId": "befehl_session_record_create_v1",
+        "summary": "Ordner in der Ablage anlegen",
+        "description": "Die Verwaltung legt einen freien Ordner an (Satzungen, Geschäftsordnung, Schriftverkehr). Vorgangs-, Sitzungs- und Gremienakten entstehen automatisch. Recht im Mandanten: Vorlagen bearbeiten oder Sitzungen bearbeiten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.record.create",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.record.create.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.record.delete/v1": {
+      "post": {
+        "operationId": "befehl_session_record_delete_v1",
+        "summary": "Ordner löschen",
+        "description": "Die Verwaltung löscht einen leeren Ordner. Vorgangs-, Sitzungs- und Gremienakten gehören zu ihrem Objekt; ein Ordner mit Dokumenten bleibt (409). Recht im Mandanten: Vorlagen bearbeiten oder Sitzungen bearbeiten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.record.delete",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.record.delete.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.record.update/v1": {
+      "post": {
+        "operationId": "befehl_session_record_update_v1",
+        "summary": "Akte ändern",
+        "description": "Titel (nur Ordner), Eintrag im Aktenplan von Hand (null: wieder nach den Zuordnungsregeln) und Aufbewahrungsfrist einer Akte; nur die genannten Felder ändern sich. Nur Akten, die die Person sehen darf (sonst 404). Recht im Mandanten: Vorlagen bearbeiten (Vorgangsakte), Sitzungen bearbeiten (Sitzungsakte) bzw. eines davon (Gremienakte, Ordner). Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.record.update",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.record.update.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.record.upload/v1": {
+      "post": {
+        "operationId": "befehl_session_record_upload_v1",
+        "summary": "Dokument in der Ablage ablegen",
+        "description": "Eine Datei wird Dokument einer Gremienakte oder eines Ordners, mit Dokumentart und Vertraulichkeit (ohne Angabe nichtöffentlich); Fassung 1 entsteht. Vorgangs- und Sitzungsakten enthalten die Anlagen ihrer Vorlage bzw. Sitzung (session.file.upload). Recht im Mandanten: Vorlagen bearbeiten oder Sitzungen bearbeiten. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.record.upload",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.record.upload.v1"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "body"
+                ],
+                "properties": {
+                  "body": {
+                    "description": "Inhalt des Befehls als JSON-Objekt",
+                    "contentMediaType": "application/json",
+                    "contentSchema": {
+                      "$ref": "#/components/schemas/befehl.session.record.upload.v1"
+                    }
+                  },
+                  "attachment": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "description": "Die Dateien, die der Inhalt in upload mit Name, Größe und SHA-256 nennt, je Datei ein Teil; zusammen höchstens 100 MB.",
+                    "items": {
+                      "type": "string",
+                      "contentMediaType": "application/octet-stream"
+                    }
+                  }
+                }
+              },
+              "encoding": {
+                "body": {
+                  "contentType": "application/json"
+                }
               }
             }
           }
@@ -50872,6 +52185,508 @@
       }
     },
     "schemas": {
+      "AblageAenderungOut": {
+        "properties": {
+          "cursor": {
+            "description": "Stand hinter diesem Eintrag; als after weiterlesen",
+            "title": "Cursor",
+            "type": "string"
+          },
+          "art": {
+            "enum": [
+              "akte",
+              "dokument"
+            ],
+            "title": "Art",
+            "type": "string"
+          },
+          "id": {
+            "description": "Kennung der Akte bzw. des Dokuments",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "aktion": {
+            "enum": [
+              "geaendert",
+              "geloescht"
+            ],
+            "title": "Aktion",
+            "type": "string"
+          },
+          "zeitpunkt": {
+            "format": "date-time",
+            "title": "Zeitpunkt",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cursor",
+          "art",
+          "id",
+          "aktion",
+          "zeitpunkt"
+        ],
+        "title": "AblageAenderungOut",
+        "type": "object"
+      },
+      "AblageAenderungenOut": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AblageAenderungOut"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "cursor": {
+            "description": "Stand hinter dem letzten Eintrag (ohne Einträge: der angefragte Stand)",
+            "title": "Cursor",
+            "type": "string"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Adresse der nächsten Seite, solange weitere Einträge vorliegen",
+            "title": "Next"
+          }
+        },
+        "required": [
+          "data",
+          "cursor"
+        ],
+        "title": "AblageAenderungenOut",
+        "type": "object"
+      },
+      "AblageAkteOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "art": {
+            "description": "Vorgangs-, Sitzungs-, Gremienakte oder freier Ordner",
+            "enum": [
+              "vorgang",
+              "sitzung",
+              "gremium",
+              "ordner"
+            ],
+            "title": "Art",
+            "type": "string"
+          },
+          "titel": {
+            "description": "Nummer und Betreff der Vorlage, Name und Datum der Sitzung, Gremium bzw. Ordner",
+            "title": "Titel",
+            "type": "string"
+          },
+          "aktenzeichen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kennzeichen im Aktenplan (von Hand oder nach Regel)",
+            "title": "Aktenzeichen"
+          },
+          "aktenplan_titel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Titel des Eintrags im Aktenplan",
+            "title": "Aktenplan Titel"
+          },
+          "aufbewahrung_jahre": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Aufbewahrungsfrist der Akte (sonst des Aktenplans)",
+            "title": "Aufbewahrung Jahre"
+          },
+          "aussonderung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nach Ablauf der Frist: bewerten, archivieren, vernichten",
+            "title": "Aussonderung"
+          },
+          "vorlage": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kennung der Vorlage (Vorgangsakte)",
+            "title": "Vorlage"
+          },
+          "sitzung": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kennung der Sitzung (Sitzungsakte)",
+            "title": "Sitzung"
+          },
+          "gremium": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kennung des Gremiums (Gremienakte)",
+            "title": "Gremium"
+          },
+          "dms_kennung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kennung der Akte im DMS, falls schon übergeben",
+            "title": "Dms Kennung"
+          },
+          "angelegt_am": {
+            "format": "date-time",
+            "title": "Angelegt Am",
+            "type": "string"
+          },
+          "geaendert_am": {
+            "format": "date-time",
+            "title": "Geaendert Am",
+            "type": "string"
+          },
+          "dokumente": {
+            "description": "Adresse der Dokumente dieser Akte",
+            "title": "Dokumente",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "art",
+          "titel",
+          "angelegt_am",
+          "geaendert_am",
+          "dokumente"
+        ],
+        "title": "AblageAkteOut",
+        "type": "object"
+      },
+      "AblageAktenOut": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AblageAkteOut"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "gesamt": {
+            "description": "Anzahl aller Akten der Auswahl",
+            "title": "Gesamt",
+            "type": "integer"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Adresse der nächsten Seite",
+            "title": "Next"
+          }
+        },
+        "required": [
+          "data",
+          "gesamt"
+        ],
+        "title": "AblageAktenOut",
+        "type": "object"
+      },
+      "AblageDokumentOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "akte": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kennung der Akte",
+            "title": "Akte"
+          },
+          "name": {
+            "description": "Dateiname",
+            "title": "Name",
+            "type": "string"
+          },
+          "mime_type": {
+            "title": "Mime Type",
+            "type": "string"
+          },
+          "size": {
+            "description": "Größe der aktuellen Fassung in Bytes",
+            "title": "Size",
+            "type": "integer"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SHA-256 der aktuellen Fassung",
+            "title": "Sha256"
+          },
+          "fassung": {
+            "description": "Nummer der aktuellen Fassung",
+            "title": "Fassung",
+            "type": "integer"
+          },
+          "dokumentart": {
+            "description": "vorlage, anlage, einladung, niederschrift, beschlussauszug, …",
+            "title": "Dokumentart",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "entwurf",
+              "endgueltig"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "vertraulichkeit": {
+            "enum": [
+              "oeffentlich",
+              "nichtoeffentlich"
+            ],
+            "title": "Vertraulichkeit",
+            "type": "string"
+          },
+          "aufbewahrung_jahre": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Aufbewahrungsfrist (Dokument, sonst Akte, sonst Plan)",
+            "title": "Aufbewahrung Jahre"
+          },
+          "fuehrung": {
+            "description": "mandari führt, Übergabe an das DMS läuft, oder das Original liegt im DMS",
+            "enum": [
+              "mandari",
+              "uebergabe",
+              "dms"
+            ],
+            "title": "Fuehrung",
+            "type": "string"
+          },
+          "dms_kennung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kennung im DMS, falls übergeben",
+            "title": "Dms Kennung"
+          },
+          "uebergeben_am": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uebergeben Am"
+          },
+          "uebergeben_fassung": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Die Fassung, die im DMS liegt",
+            "title": "Uebergeben Fassung"
+          },
+          "herkunft": {
+            "enum": [
+              "mandari",
+              "dms"
+            ],
+            "title": "Herkunft",
+            "type": "string"
+          },
+          "angelegt_am": {
+            "format": "date-time",
+            "title": "Angelegt Am",
+            "type": "string"
+          },
+          "geaendert_am": {
+            "format": "date-time",
+            "title": "Geaendert Am",
+            "type": "string"
+          },
+          "inhalt": {
+            "description": "Adresse des Inhalts der aktuellen Fassung",
+            "title": "Inhalt",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "mime_type",
+          "size",
+          "fassung",
+          "dokumentart",
+          "status",
+          "vertraulichkeit",
+          "fuehrung",
+          "herkunft",
+          "angelegt_am",
+          "geaendert_am",
+          "inhalt"
+        ],
+        "title": "AblageDokumentOut",
+        "type": "object"
+      },
+      "AblageDokumenteOut": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AblageDokumentOut"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "gesamt": {
+            "title": "Gesamt",
+            "type": "integer"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          }
+        },
+        "required": [
+          "data",
+          "gesamt"
+        ],
+        "title": "AblageDokumenteOut",
+        "type": "object"
+      },
+      "AblageEinstiegOut": {
+        "properties": {
+          "tenant": {
+            "title": "Tenant",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ziel": {
+            "description": "Zielsystem aus den Einstellungen der Ablage (cmis, xdomea, datei, abholen)",
+            "title": "Ziel",
+            "type": "string"
+          },
+          "akten": {
+            "description": "Adresse der Akten",
+            "title": "Akten",
+            "type": "string"
+          },
+          "aenderungen": {
+            "description": "Adresse des Änderungsfeeds",
+            "title": "Aenderungen",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenant",
+          "name",
+          "ziel",
+          "akten",
+          "aenderungen"
+        ],
+        "title": "AblageEinstiegOut",
+        "type": "object"
+      },
       "AbstimmungIn": {
         "properties": {
           "yes": {
@@ -61114,6 +62929,80 @@
           }
         ]
       },
+      "befehl.session.file.classify.v1": {
+        "title": "Dokument einordnen",
+        "description": "Metadaten eines Dokuments der Ablage: Akte (nur Dokumente, die selbst in einer Gremienakte oder einem Ordner liegen), Dokumentart, Status Entwurf oder endgültig, Aufbewahrungsfrist; nur die genannten Felder ändern sich. Liegt das Original schon im DMS oder läuft die Übergabe, ist die Kopie schreibgeschützt (409). Recht im Mandanten: das Bearbeitungsrecht des Bezugs wie bei session.file.update, für abgelegte Dokumente Vorlagen bearbeiten oder Sitzungen bearbeiten. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "title": "Dokument",
+            "description": "Kennung des Dokuments (Anlage).",
+            "type": "string",
+            "format": "uuid"
+          },
+          "record": {
+            "title": "Akte",
+            "description": "Gremienakte oder Ordner, in den das Dokument wandert.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "dokumentart": {
+            "title": "Dokumentart",
+            "description": "Art des Dokuments; leer: aus dem Bezug.",
+            "type": "string",
+            "enum": [
+              "",
+              "vorlage",
+              "anlage",
+              "einladung",
+              "sitzungsmappe",
+              "niederschrift",
+              "beschlussauszug",
+              "satzung",
+              "geschaeftsordnung",
+              "schriftverkehr",
+              "sonstiges"
+            ]
+          },
+          "ablage_status": {
+            "title": "Status",
+            "description": "Entwurf oder endgültig.",
+            "type": "string",
+            "enum": [
+              "entwurf",
+              "endgueltig"
+            ]
+          },
+          "aufbewahrung_jahre": {
+            "title": "Aufbewahrung (Jahre)",
+            "description": "Aufbewahrungsfrist des Dokuments; null: nach Akte und Aktenplan.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 200
+          }
+        },
+        "examples": [
+          {
+            "file": "5c1d9e2f-7a3b-4c8d-9e0f-1a2b3c4d5e6f",
+            "dokumentart": "schriftverkehr",
+            "ablage_status": "endgueltig"
+          },
+          {
+            "file": "5c1d9e2f-7a3b-4c8d-9e0f-1a2b3c4d5e6f",
+            "record": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f"
+          }
+        ]
+      },
       "befehl.session.file.delete.v1": {
         "title": "Anlage löschen",
         "description": "Die Anlage verschwindet; wer sie öffentlich kannte, erfährt die Rücknahme. Ab der Freigabe festgeschrieben (409). Recht im Mandanten: Bearbeitungsrecht des Elternobjekts (Vorlagen bzw. Sitzungen bearbeiten, Anträge bearbeiten). Handler: apps.session.",
@@ -61316,6 +63205,263 @@
           }
         ]
       },
+      "befehl.session.file_plan.create.v1": {
+        "title": "Eintrag im Aktenplan anlegen",
+        "description": "Die Verwaltung legt einen Eintrag im Aktenplan an. Das Kennzeichen ist je Mandant eindeutig (sonst 422). Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kennzeichen",
+          "titel"
+        ],
+        "properties": {
+          "kennzeichen": {
+            "title": "Kennzeichen",
+            "description": "Kennzeichen im Aktenplan, z. B. 022.30; je Mandant eindeutig.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "x-content": true
+          },
+          "titel": {
+            "title": "Titel",
+            "description": "Bezeichnung des Eintrags, z. B. Ratsangelegenheiten.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "x-content": true
+          },
+          "aufbewahrung_jahre": {
+            "title": "Aufbewahrung (Jahre)",
+            "description": "Aufbewahrungsfrist der Akten unter diesem Eintrag; null: keine Angabe.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 200
+          },
+          "aussonderung": {
+            "title": "Nach Ablauf der Frist",
+            "description": "Bewertung für die Aussonderung ans Archiv.",
+            "type": "string",
+            "enum": [
+              "bewerten",
+              "archivieren",
+              "vernichten"
+            ]
+          },
+          "is_active": {
+            "title": "Aktiv",
+            "description": "Regeln zu inaktiven Einträgen gelten nicht.",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "kennzeichen": "022.30",
+            "titel": "Ratsangelegenheiten",
+            "aufbewahrung_jahre": 30,
+            "aussonderung": "archivieren"
+          }
+        ]
+      },
+      "befehl.session.file_plan.delete.v1": {
+        "title": "Eintrag im Aktenplan löschen",
+        "description": "Die Verwaltung löscht einen Eintrag im Aktenplan samt seinen Zuordnungsregeln. Akten, die von Hand darunter standen, folgen danach wieder den Regeln. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file_plan"
+        ],
+        "properties": {
+          "file_plan": {
+            "title": "Eintrag",
+            "description": "Kennung des Eintrags im Aktenplan.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "file_plan": "3f2a1b6c-4e5d-4f7a-9b2d-1e0c3a5b7d9f"
+          }
+        ]
+      },
+      "befehl.session.file_plan.update.v1": {
+        "title": "Eintrag im Aktenplan ändern",
+        "description": "Die Verwaltung ändert einen Eintrag im Aktenplan; nur die genannten Felder ändern sich. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file_plan"
+        ],
+        "properties": {
+          "file_plan": {
+            "title": "Eintrag",
+            "description": "Kennung des Eintrags im Aktenplan.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "kennzeichen": {
+            "title": "Kennzeichen",
+            "description": "Kennzeichen im Aktenplan, z. B. 022.30; je Mandant eindeutig.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "x-content": true
+          },
+          "titel": {
+            "title": "Titel",
+            "description": "Bezeichnung des Eintrags, z. B. Ratsangelegenheiten.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "x-content": true
+          },
+          "aufbewahrung_jahre": {
+            "title": "Aufbewahrung (Jahre)",
+            "description": "Aufbewahrungsfrist der Akten unter diesem Eintrag; null: keine Angabe.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 200
+          },
+          "aussonderung": {
+            "title": "Nach Ablauf der Frist",
+            "description": "Bewertung für die Aussonderung ans Archiv.",
+            "type": "string",
+            "enum": [
+              "bewerten",
+              "archivieren",
+              "vernichten"
+            ]
+          },
+          "is_active": {
+            "title": "Aktiv",
+            "description": "Regeln zu inaktiven Einträgen gelten nicht.",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "file_plan": "3f2a1b6c-4e5d-4f7a-9b2d-1e0c3a5b7d9f",
+            "titel": "Rat und Ausschüsse"
+          },
+          {
+            "file_plan": "3f2a1b6c-4e5d-4f7a-9b2d-1e0c3a5b7d9f",
+            "is_active": false
+          }
+        ]
+      },
+      "befehl.session.file_plan_rule.create.v1": {
+        "title": "Zuordnungsregel anlegen",
+        "description": "Akten einer Art, wahlweise nur einer Vorlagenart (nur Vorgangsakten) oder eines Gremiums, stehen unter einem Eintrag des Aktenplans. Die genaueste Regel gewinnt. Eine Regel mit denselben Angaben gibt es nur einmal (sonst 422). Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file_plan",
+          "aktenart"
+        ],
+        "properties": {
+          "file_plan": {
+            "title": "Eintrag",
+            "description": "Kennung des Eintrags im Aktenplan.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "aktenart": {
+            "title": "Akten",
+            "description": "Vorgangs-, Sitzungs- oder Gremienakten.",
+            "type": "string",
+            "enum": [
+              "vorgang",
+              "sitzung",
+              "gremium"
+            ]
+          },
+          "paper_type": {
+            "title": "Vorlagenart",
+            "description": "Grundart der Vorlage; leer oder fehlend: jede.",
+            "type": "string",
+            "enum": [
+              "",
+              "proposal",
+              "report",
+              "motion",
+              "inquiry",
+              "major_inquiry",
+              "answer",
+              "recommendation",
+              "amendment",
+              "resolution",
+              "bylaw",
+              "budget",
+              "other"
+            ]
+          },
+          "organization": {
+            "title": "Gremium",
+            "description": "Federführendes Gremium (Vorgangsakte), Gremium der Sitzung bzw. das Gremium selbst; null oder fehlend: jedes.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "file_plan": "3f2a1b6c-4e5d-4f7a-9b2d-1e0c3a5b7d9f",
+            "aktenart": "vorgang",
+            "paper_type": "proposal"
+          },
+          {
+            "file_plan": "3f2a1b6c-4e5d-4f7a-9b2d-1e0c3a5b7d9f",
+            "aktenart": "sitzung",
+            "organization": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f"
+          }
+        ]
+      },
+      "befehl.session.file_plan_rule.delete.v1": {
+        "title": "Zuordnungsregel löschen",
+        "description": "Die Verwaltung löscht eine Zuordnungsregel; die Akten folgen danach der nächstgenauen Regel. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file_plan_rule"
+        ],
+        "properties": {
+          "file_plan_rule": {
+            "title": "Regel",
+            "description": "Kennung der Zuordnungsregel.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "file_plan_rule": "5c1d9e2f-7a3b-4c8d-9e0f-1a2b3c4d5e6f"
+          }
+        ]
+      },
       "befehl.session.fileblob.purge.v1": {
         "title": "Inhalt endgültig löschen",
         "description": "Datenschutz-Löschung eines gespeicherten Inhalts, auch aus gesicherten Fassungen; Prüfsumme und Größe bleiben als Nachweis, der Grund steht im Prüfprotokoll. Nicht für den aktuellen Inhalt einer Anlage und nicht für die beschlossene Fassung (409); ohne Grund 422. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
@@ -61347,6 +63493,91 @@
           {
             "blob": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
             "reason": "Personenbezogene Daten versehentlich hochgeladen"
+          }
+        ]
+      },
+      "befehl.session.filing_settings.save.v1": {
+        "title": "Fachregeln der Ablage speichern",
+        "description": "Die Verwaltung wählt das Zielsystem für abgeschlossenes Schriftgut (kein DMS, CMIS 1.1 Browser Binding, xdomea-Nachricht, Ablage als Datei mit Metadaten-XML oder Abholen über die Schnittstelle), je Dokumentart den Zeitpunkt der Übergabe und die Löschfrist der schreibgeschützten Kopie in mandari. Nur die genannten Felder ändern sich. Adresse und Zugang des DMS gehören zur Anbindung des Ausgangsadapters, nicht zu diesem Befehl. Recht im Mandanten: Einstellungen verwalten; nur die Person selbst. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ziel"
+        ],
+        "properties": {
+          "ziel": {
+            "title": "Zielsystem",
+            "description": "Leer: kein DMS, mandari bleibt führend.",
+            "type": "string",
+            "enum": [
+              "",
+              "cmis",
+              "xdomea",
+              "datei",
+              "abholen"
+            ]
+          },
+          "zeitpunkt_vorlage": {
+            "title": "Vorlagen mit Anlagen",
+            "description": "Zeitpunkt der Übergabe.",
+            "type": "string",
+            "enum": [
+              "freigabe",
+              "beschluss",
+              "aus"
+            ]
+          },
+          "zeitpunkt_niederschrift": {
+            "title": "Niederschriften",
+            "description": "Zeitpunkt der Übergabe.",
+            "type": "string",
+            "enum": [
+              "genehmigung",
+              "aus"
+            ]
+          },
+          "zeitpunkt_beschluss": {
+            "title": "Beschlussauszüge",
+            "description": "Zeitpunkt der Übergabe.",
+            "type": "string",
+            "enum": [
+              "beschluss",
+              "genehmigung",
+              "aus"
+            ]
+          },
+          "zeitpunkt_sitzung": {
+            "title": "Einladung und Sitzungsmappe",
+            "description": "Zeitpunkt der Übergabe.",
+            "type": "string",
+            "enum": [
+              "genehmigung",
+              "ladung",
+              "aus"
+            ]
+          },
+          "kopie_loeschen_monate": {
+            "title": "Löschfrist der Kopie (Monate)",
+            "description": "Die schreibgeschützte Kopie in mandari wird so viele Monate nach der Übergabe gelöscht; null: nie.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 600
+          }
+        },
+        "examples": [
+          {
+            "ziel": "cmis",
+            "zeitpunkt_vorlage": "beschluss",
+            "kopie_loeschen_monate": null
+          },
+          {
+            "ziel": ""
           }
         ]
       },
@@ -65715,6 +67946,213 @@
           {
             "enabled": false,
             "base_url": "https://protokoll.example.org"
+          }
+        ]
+      },
+      "befehl.session.record.create.v1": {
+        "title": "Ordner in der Ablage anlegen",
+        "description": "Die Verwaltung legt einen freien Ordner an (Satzungen, Geschäftsordnung, Schriftverkehr). Vorgangs-, Sitzungs- und Gremienakten entstehen automatisch. Recht im Mandanten: Vorlagen bearbeiten oder Sitzungen bearbeiten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "titel"
+        ],
+        "properties": {
+          "titel": {
+            "title": "Titel",
+            "description": "Titel des Ordners.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "x-content": true
+          },
+          "aufbewahrung_jahre": {
+            "title": "Aufbewahrung (Jahre)",
+            "description": "Aufbewahrungsfrist der Dokumente im Ordner; null: nach Aktenplan.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 200
+          }
+        },
+        "examples": [
+          {
+            "titel": "Satzungen",
+            "aufbewahrung_jahre": 30
+          }
+        ]
+      },
+      "befehl.session.record.delete.v1": {
+        "title": "Ordner löschen",
+        "description": "Die Verwaltung löscht einen leeren Ordner. Vorgangs-, Sitzungs- und Gremienakten gehören zu ihrem Objekt; ein Ordner mit Dokumenten bleibt (409). Recht im Mandanten: Vorlagen bearbeiten oder Sitzungen bearbeiten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "record"
+        ],
+        "properties": {
+          "record": {
+            "title": "Akte",
+            "description": "Kennung des Ordners.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "record": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f"
+          }
+        ]
+      },
+      "befehl.session.record.update.v1": {
+        "title": "Akte ändern",
+        "description": "Titel (nur Ordner), Eintrag im Aktenplan von Hand (null: wieder nach den Zuordnungsregeln) und Aufbewahrungsfrist einer Akte; nur die genannten Felder ändern sich. Nur Akten, die die Person sehen darf (sonst 404). Recht im Mandanten: Vorlagen bearbeiten (Vorgangsakte), Sitzungen bearbeiten (Sitzungsakte) bzw. eines davon (Gremienakte, Ordner). Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "record"
+        ],
+        "properties": {
+          "record": {
+            "title": "Akte",
+            "description": "Kennung der Akte.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "titel": {
+            "title": "Titel",
+            "description": "Neuer Titel, nur für Ordner.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "x-content": true
+          },
+          "file_plan": {
+            "title": "Eintrag im Aktenplan",
+            "description": "Zuordnung von Hand; null: nach den Zuordnungsregeln.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "aufbewahrung_jahre": {
+            "title": "Aufbewahrung (Jahre)",
+            "description": "Aufbewahrungsfrist der Akte; null: nach Aktenplan.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 200
+          }
+        },
+        "examples": [
+          {
+            "record": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+            "file_plan": "3f2a1b6c-4e5d-4f7a-9b2d-1e0c3a5b7d9f"
+          },
+          {
+            "record": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+            "aufbewahrung_jahre": null
+          }
+        ]
+      },
+      "befehl.session.record.upload.v1": {
+        "title": "Dokument in der Ablage ablegen",
+        "description": "Eine Datei wird Dokument einer Gremienakte oder eines Ordners, mit Dokumentart und Vertraulichkeit (ohne Angabe nichtöffentlich); Fassung 1 entsteht. Vorgangs- und Sitzungsakten enthalten die Anlagen ihrer Vorlage bzw. Sitzung (session.file.upload). Recht im Mandanten: Vorlagen bearbeiten oder Sitzungen bearbeiten. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "record",
+          "upload"
+        ],
+        "properties": {
+          "record": {
+            "title": "Akte",
+            "description": "Kennung der Gremienakte oder des Ordners.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "dokumentart": {
+            "title": "Dokumentart",
+            "description": "Art des Dokuments; leer: sonstiges.",
+            "type": "string",
+            "enum": [
+              "",
+              "vorlage",
+              "anlage",
+              "einladung",
+              "sitzungsmappe",
+              "niederschrift",
+              "beschlussauszug",
+              "satzung",
+              "geschaeftsordnung",
+              "schriftverkehr",
+              "sonstiges"
+            ]
+          },
+          "vertraulichkeit": {
+            "title": "Vertraulichkeit",
+            "description": "oeffentlich oder nichtoeffentlich; ohne Angabe nichtoeffentlich. Dokumente der Ablage erscheinen nie in der OParl-Schnittstelle.",
+            "type": "string",
+            "enum": [
+              "oeffentlich",
+              "nichtoeffentlich"
+            ]
+          },
+          "upload": {
+            "title": "Datei",
+            "description": "Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "size",
+              "sha256"
+            ],
+            "x-content": true,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          }
+        },
+        "examples": [
+          {
+            "record": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+            "dokumentart": "satzung",
+            "vertraulichkeit": "oeffentlich",
+            "upload": {
+              "name": "Hauptsatzung.pdf",
+              "size": 48213,
+              "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+            }
           }
         ]
       },
@@ -79432,6 +81870,18 @@
             "tokenUrl": "/oauth/token/",
             "scopes": {
               "sitzung:lesen": "Alle Sitzungsdaten des gebundenen Mandanten lesen, auch Nichtöffentliches (nur für gebundene Dienste)"
+            }
+          }
+        }
+      },
+      "mandariAblage": {
+        "type": "oauth2",
+        "description": "Access-Token des OpenID-Connect-Anbieters im Header Authorization: Bearer, für ein Dienstkonto mit Client Credentials und private_key_jwt (RFC 7523), Scope ablage:lesen, gebunden an genau den Mandanten der Adresse. Das Dienstkonto richtet der Betrieb ein.",
+        "flows": {
+          "clientCredentials": {
+            "tokenUrl": "/oauth/token/",
+            "scopes": {
+              "ablage:lesen": "Akten und Dokumente der Ablage des gebundenen Mandanten lesen und abholen, auch Nichtöffentliches (nur für gebundene Dienste wie ein DMS)"
             }
           }
         }

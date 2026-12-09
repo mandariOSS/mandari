@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.file_plan.delete:v1",
+  "title": "Eintrag im Aktenplan löschen",
+  "description": "Die Verwaltung löscht einen Eintrag im Aktenplan samt seinen Zuordnungsregeln. Akten, die von Hand darunter standen, folgen danach wieder den Regeln. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "file_plan"
+  ],
+  "properties": {
+    "file_plan": {
+      "title": "Eintrag",
+      "description": "Kennung des Eintrags im Aktenplan.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "file_plan": "3f2a1b6c-4e5d-4f7a-9b2d-1e0c3a5b7d9f"
+    }
+  ]
+}

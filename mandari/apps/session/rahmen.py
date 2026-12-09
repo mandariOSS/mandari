@@ -103,6 +103,8 @@ VERWALTUNG_SEITEN: tuple[Ziel, ...] = (
     Ziel("sitzungsgelder", "Sitzungsgelder", "session:allowances", "banknote", ("manage_allowances",)),
     Ziel("endgeraete", "Endgeräte", "session:devices", "tablet", ("manage_devices",)),
     Ziel("berichte", "Berichte", "session:reports", "chart-column", MEETINGS),
+    # Akten, Aktenplan und Übergabe an das DMS (Issue #154)
+    Ziel("ablage", "Ablage", "session:ablage", "archive", ("view_papers", "view_meetings")),
     Ziel("audit", "Audit-Log", "session:audit_log", "shield-check", ("view_audit_log",)),
 )
 EINSTELLUNGEN = Ziel(
@@ -186,6 +188,7 @@ PRAEFIXE: tuple[tuple[str, str], ...] = (
     ("allowance", "sitzungsgelder"),
     ("monthly", "sitzungsgelder"),
     ("device", "endgeraete"),
+    ("ablage", "ablage"),
     ("settings", "einstellungen"),
     ("user", "einstellungen"),
     ("role", "einstellungen"),

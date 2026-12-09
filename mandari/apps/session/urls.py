@@ -14,6 +14,7 @@ from .api import nichtoeffentlich as oparl_noe_views
 from .api import oparl as oparl_api_views
 from .api import views as api_views
 from .sso import views as sso_views
+from .views import ablage as ablage_views
 from .views import anmeldedienst as anmeldedienst_views
 from .views import approvals as approval_views
 from .views import bodies as body_views
@@ -723,6 +724,19 @@ urlpatterns = [
         "<slug:tenant_slug>/settings/api-tokens/<uuid:token_id>/revoke/",
         views.APITokenRevokeView.as_view(),
         name="settings_api_tokens_revoke",
+    ),
+    # Ablage mit Aktenplan und DMS-Anbindung (Issue #154)
+    path("<slug:tenant_slug>/ablage/", ablage_views.AblageView.as_view(), name="ablage"),
+    path("<slug:tenant_slug>/ablage/<uuid:akte_id>/", ablage_views.AkteView.as_view(), name="ablage_akte"),
+    path(
+        "<slug:tenant_slug>/settings/aktenplan/",
+        ablage_views.AktenplanView.as_view(),
+        name="settings_aktenplan",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/dms/",
+        ablage_views.AblageEinstellungenView.as_view(),
+        name="settings_dms",
     ),
     # Anbindung an einen Protokolldienst (docs/PROTOKOLLDIENST.md)
     path(

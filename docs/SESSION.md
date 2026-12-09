@@ -1,4 +1,4 @@
-# Session: Nummernkreise, Vier-Augen-Prinzip, Sitzungscockpit, Erinnerungen, Beschlusskontrolle
+# Session: Nummernkreise, Vier-Augen-Prinzip, Sitzungscockpit, Erinnerungen, Beschlusskontrolle, Ablage
 
 Implementierungsnotizen zu Funktionen des Sitzungsdienstes (mandari Session). Mandanten, Körperschaften und
 Leitstelle stehen in [SESSION_MANDANTEN.md](SESSION_MANDANTEN.md), Umstieg und Stammdaten in
@@ -414,3 +414,89 @@ verfügbar“ (410).
 - Session: `views/settings.py` (`ImplementationPublishView`), `views/resolutions.py`, `resolutions/register.html`
 - Migrationen `session/0024_beschluss_tracking_veroeffentlichung`, `insight_core/0026_decision_subscription`
 - Test `scripts/smoke_insight_decisions.py`
+
+## 6. Ablage und DMS-Anbindung
+
+Issue #154, ADR „Ausbau Session“ Teil C (Phasenmodell). Bis zum Abschluss eines Vorgangs führt mandari: Entwurf,
+Beratung, Sitzungsmappe und Veröffentlichung laufen über die Ablage in Session mit einem Rechtemodell. Mit dem Abschluss
+geht das Original samt Metadaten an die E-Akte im DMS; in mandari bleibt eine schreibgeschützte, verknüpfte Kopie. Ohne
+DMS bleibt mandari führend. Dieser Abschnitt beschreibt Teil 1 (Ablage, Aktenplan, Fachregeln, Schnittstelle zum
+Abholen); die Übergabe an das DMS über die Ausgangsadapter der Datendrehscheibe folgt in Teil 2.
+
+### Akten
+
+- **Automatisch:** jede Vorlage ihre Vorgangsakte, jede Sitzung ihre Sitzungsakte, jedes Gremium seine Gremienakte. Sie
+  entstehen mit dem Objekt (Signal, auf jedem Weg: Befehle, Import, Demodaten), den Bestand legt die Migration
+  `session.0089` an. Für Bestände an den Signalen vorbei (`bulk_create`, Lastdaten) gibt es
+  `manage.py session_akten_anlegen [--mandant <kurzname>]`; er lässt sich gefahrlos wiederholen.
+- **Freie Ordner** legt die Verwaltung an (Satzungen, Geschäftsordnung, Schriftverkehr). Gelöscht werden nur leere
+  Ordner; die übrigen Akten gehören zu ihrem Objekt.
+- **Dokumente:** In Vorgangs- und Sitzungsakten liegen die Anlagen der Vorlage bzw. der Sitzung und ihrer TOPs (eine
+  Anlage an Vorlage und TOP gehört zur Vorgangsakte). In Gremienakten und Ordnern liegen die dort abgelegten Dokumente.
+  Anhänge eingereichter Anträge gehören erst mit ihrer Vorlage dazu. Abgelegte Dokumente erscheinen nie in OParl.
+- **Sichtbarkeit** nach der zentralen Prüfung: Vorgangsakten wie Vorlagen, Sitzungsakten wie Sitzungen, Gremienakten
+  und Ordner mit „Vorlagen ansehen“ oder „Sitzungen ansehen“. Abgelegte Dokumente zählen wie Anlagen an einer Vorlage
+  (Nichtöffentliches nur mit dem NÖ-Recht für Vorlagen). Bearbeiten: Vorgangsakten mit „Vorlagen bearbeiten“,
+  Sitzungsakten mit „Sitzungen bearbeiten“, Gremienakten und Ordner mit einem der beiden.
+
+### Metadaten und Aktenplan
+
+Je Dokument: Dokumentart (gesetzt, sonst „Anlage“ bzw. „Sonstiges“), Status Entwurf oder endgültig (endgültig auch,
+wenn die Vorlage freigegeben ist oder das Original im DMS liegt), Vertraulichkeit nach der Regel für Anlagen und
+Aufbewahrungsfrist (die des Dokuments, sonst der Akte, sonst des Aktenplans).
+
+Den Aktenplan pflegt die Verwaltung unter Einstellungen › Ablage und DMS › Aktenplan: Einträge mit Kennzeichen (je
+Mandant eindeutig), Titel, Aufbewahrungsfrist und Aussonderung. Zuordnungsregeln ordnen Akten einer Art, wahlweise nur
+einer Vorlagenart oder eines Gremiums, einem Eintrag zu. Es gilt die genaueste Regel (Vorlagenart und Gremium vor
+Vorlagenart vor Gremium vor keinem), Regeln inaktiver Einträge zählen nicht. Eine Zuordnung von Hand an der Akte geht
+vor. Das Aktenzeichen ist das Kennzeichen des Eintrags; es folgt Änderungen am Plan und wird erst bei der Übergabe an
+das DMS festgeschrieben.
+
+### Führungsstatus
+
+| Status | Bedeutung | Kopie in mandari |
+|---|---|---|
+| mandari führt | bis zum Abschluss | ändern, ersetzen, löschen wie bisher |
+| Übergabe läuft | Abschluss erreicht, Übergabe ausgelöst | schreibgeschützt, auch keine neue Fassung |
+| Original im DMS | Das DMS hat das Dokument unter seiner Kennung übernommen | schreibgeschützt, „Im DMS öffnen“ (nur `https`) |
+
+Eine Änderung nach der Übergabe geht nur als neue Fassung (Anlage ersetzen); dann führt wieder mandari, bis die neue
+Fassung übergeben ist. Öffentlich oder nichtöffentlich bleibt umstellbar, das betrifft nur die Veröffentlichung in
+mandari. Die Befehle der Anlagen lehnen Umbenennen, Löschen und Einordnen schreibgeschützter Kopien mit 409 ab.
+
+### Fachregeln je Mandant
+
+Unter Einstellungen › Ablage und DMS › DMS-Anbindung: Zielsystem (kein DMS, CMIS 1.1 Browser Binding, xdomea über SFTP
+oder WebDAV, Datei mit Metadaten-XML, Abholen über die Schnittstelle), Zeitpunkt der Übergabe je Dokumentart (Vorlage
+bei Freigabe oder Beschluss, Niederschrift bei Genehmigung, Beschluss bei Beschluss oder Genehmigung, Sitzung bei
+Genehmigung oder Ladung, jeweils auch „nicht übergeben“) und Löschfrist der Kopie (Standard: keine). Adresse und Zugang
+des DMS sind keine Fachregel: Sie liegen bei der Anbindung des Ausgangsadapters in der Datendrehscheibe
+(`hub_adapter_anbindung`, verschlüsselt, nur `https` auf freigegebene Hosts) und kommen mit Teil 2, ebenso „Verbindung
+prüfen“.
+
+### Befehle
+
+`session.file_plan.create|update|delete`, `session.file_plan_rule.create|delete` (Recht „Einstellungen verwalten“),
+`session.record.create|update|delete` (Ordner, Eintrag im Aktenplan von Hand, Frist), `session.record.upload`
+(Dokument in Gremienakte oder Ordner, Datei als Anlage des Befehls wie bei `session.file.upload`),
+`session.file.classify` (Akte, Dokumentart, Status, Frist) und `session.filing_settings.save` (Fachregeln, nur die
+Person selbst). Verträge unter `hub/contracts/schemas/`, Katalog in `docs/EREIGNISKATALOG.md`.
+
+### Schnittstelle zum Abholen
+
+Bereich `ablage` unter `/api/mandari/v1/ablage/{tenant_slug}/` (OpenAPI unter `/api/openapi.json`): Akten mit
+Aktenzeichen und Frist, Dokumente einer Akte mit allen Metadaten und SHA-256 der aktuellen Fassung, Inhalt der aktuellen
+Fassung und ein Änderungsfeed (`aenderungen/?after=<cursor>`; Akte oder Dokument geändert oder gelöscht, nie Inhalte;
+fremder Cursor 410). Anmeldung nur mit einem Dienstkonto (Client Credentials mit `private_key_jwt`), das an genau diesen
+Mandanten gebunden ist und den Scope `ablage:lesen` hat, und nur bei gewähltem Zielsystem. Das Dienstkonto sieht auch
+Nichtöffentliches; jeder Abruf von Akten, Dokumenten und Inhalten steht im Prüfprotokoll des Mandanten (Dienst,
+Anwendung, Kennungen). Höchstens 120 Anfragen je Mandant und Minute.
+
+### Dateien
+
+- Fachlogik `apps/session/ablage/` (`akten`, `fuehrung`, `einstellungen`, `aenderungen`, `signale`, `api`)
+- Befehle `apps/session/befehle/ablage.py`, Views `apps/session/views/ablage.py`
+- Templates `templates/session/neu/ablage.html`, `ablage_akte.html`, `einstellungen/aktenplan.html`,
+  `einstellungen/dms.html`
+- Migration `session/0089_ablage_akten_dms`, Verwaltungsbefehl `session_akten_anlegen`
+- Tests `test_befehle_ablage.py`, `test_ablage_api.py`, `test_ablage_oberflaeche.py`, `test_ablage_migration.py`
