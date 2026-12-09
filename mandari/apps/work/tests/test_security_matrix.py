@@ -362,6 +362,8 @@ CASES: list[Case] = [
         method="json",
     ),
     Case("meeting_speech_api", "loeschen", path=RIS_ITEM, method="delete"),
+    # Redebeitrag als Dokument (#1861): legt ein Dokument an und verknüpft es mit dem eigenen Redebeitrag
+    Case("meeting_speech_document_api", path=RIS_ITEM),
     Case("meeting_supplementary_api", "link", path=RIS_ITEM, data=LINK, method="json"),
     Case("meeting_supplementary_api", "upload", path=RIS_ITEM, data={"title": "Anlage"}, files={"file": "anlage.pdf"}),
     Case("meeting_supplementary_delete", path={"doc_id": "supp_doc"}, method="delete"),

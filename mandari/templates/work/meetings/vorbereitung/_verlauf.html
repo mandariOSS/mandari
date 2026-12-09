@@ -1,0 +1,65 @@
+{% comment %}
+Reiter „Beratungsverlauf“ (#1855): der Weg der Vorlage des TOPs. Stand in einem Satz, Einbringung, jede Beratung mit
+Datum, Zustand, Gremium, TOP und Rolle, Ergebnis und der Position der eigenen Organisation (Punkt immer mit Text). Die
+Station dieser Sitzung ist hervorgehoben und zeigt die Position aus der Leiste; die übrigen führen in die dortige
+Vorbereitung. Daten: ladeVerlauf() über AgendaVerlaufAPIView, erst beim Öffnen des Reiters. Nichtöffentlicher TOP:
+weichgezeichnet und nicht bedienbar, solange Nichtöffentliches verdeckt ist (#1201). Gestaltung: .vb-weg in
+static/css/work-vorbereitung.css.
+{% endcomment %}
+<p class="vb-leer-text klein" x-show="verlaufLaedt && !verlaufDaten" role="status">Beratungsverlauf wird geladen …</p>
+<p class="vb-fehler" x-show="verlaufFehler" role="alert">
+    <span x-text="verlaufFehler"></span>
+    <button type="button" class="wf-textlink" @click="ladeVerlauf()">Erneut laden</button>
+</p>
+<template x-if="verlaufDaten && !verlaufDaten.vorlage">
+    <p class="vb-leer-text">Zu diesem TOP gibt es keine Vorlage im Ratsinformationssystem und damit keinen Beratungsverlauf.</p>
+</template>
+<template x-if="verlaufDaten && verlaufDaten.vorlage">
+    <div class="vb-weg" :class="{ 'fs-noe': selectedItem.isPublic === false }" :inert="noeVerdeckt(selectedItem)">
+        <p class="vb-weg-stand" x-show="verlaufDaten.stand"><b>Stand:</b> <span x-text="verlaufDaten.stand"></span></p>
+        <ol class="vb-weg-liste" aria-label="Weg der Vorlage">
+            <template x-if="verlaufDaten.eingebracht">
+                <li class="vb-station eingebracht">
+                    <span class="marke" aria-hidden="true"></span>
+                    <div class="inhalt">
+                        <p class="kopf"><span class="datum" x-text="verlaufDaten.eingebracht.datum"></span></p>
+                        <p class="wo" x-text="verlaufDaten.eingebracht.art + ' eingebracht'"></p>
+                    </div>
+                </li>
+            </template>
+            <template x-for="(s, si) in verlaufDaten.stationen" :key="si">
+                <li class="vb-station" :class="[s.zustand, s.hier ? 'hier' : '']" :aria-current="s.hier ? 'step' : null">
+                    <span class="marke" aria-hidden="true"></span>
+                    <div class="inhalt">
+                        <p class="kopf">
+                            <span class="datum" :class="s.zustand === 'cancelled' && 'abgesagt'" x-text="stationDatum(s)"></span>
+                            <span class="zustand" x-show="stationZustand(s)" x-text="stationZustand(s)"></span>
+                            <span class="hier-marke" x-show="s.hier">diese Sitzung</span>
+                        </p>
+                        <p class="wo">
+                            <template x-if="s.vorbereitungUrl">
+                                <a :href="s.vorbereitungUrl" x-text="s.gremium" :title="'Vorbereitung: ' + s.gremium"></a>
+                            </template>
+                            <template x-if="!s.vorbereitungUrl"><span x-text="s.gremium"></span></template>
+                        </p>
+                        <p class="detail" x-show="s.detail || s.ergebnis">
+                            <span x-show="s.detail" x-text="s.detail + '.'"></span>
+                            <template x-if="s.ergebnis"><span>Ergebnis: <b x-text="s.ergebnis"></b></span></template>
+                        </p>
+                        <template x-if="stationPosition(s)">
+                            <p class="position">
+                                <span class="wf-punkt" :class="positionsKlasse(stationPosition(s).code)"></span>
+                                <span>Position der Fraktion: <b x-text="stationPosition(s).text"></b></span>
+                            </p>
+                        </template>
+                        <template x-if="!s.hier && s.position && s.position.begruendung">
+                            <p class="begruendung" x-text="'„' + s.position.begruendung + '“'"></p>
+                        </template>
+                    </div>
+                </li>
+            </template>
+        </ol>
+        <p class="vb-leer-text klein" x-show="verlaufDaten.stationen.length === 0">Zu dieser Vorlage ist noch keine Beratung bekannt.</p>
+        <p class="vb-weg-fuss"><a class="wf-textlink" :href="verlaufDaten.vorlage.url">Vorgang in der Recherche</a></p>
+    </div>
+</template>

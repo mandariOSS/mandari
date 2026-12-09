@@ -670,6 +670,7 @@ class TestAblehnungen:
         (v.NOTIZ_SPEICHERN, v.notiz_speichern),
         (v.REDEBEITRAG_SPEICHERN, v.redebeitrag_speichern),
         (v.REDEBEITRAG_LOESCHEN, v.redebeitrag_loeschen),
+        (v.REDEBEITRAG_ALS_DOKUMENT, v.redebeitrag_als_dokument),
         (v.BEITRAG_SCHREIBEN, v.beitrag_schreiben),
         (v.BEITRAG_LOESCHEN, v.beitrag_loeschen),
         (v.KOMMENTAR_SCHREIBEN, v.kommentar_schreiben),

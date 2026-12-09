@@ -109,6 +109,7 @@ def abrechnungslauf(kontext: Kontext) -> HandlerResult:
         "uebersprungen_grenze": stats["skipped_limit"],
         "ohne_sitzungsende": stats["without_duration"],
         "uebersprungen_zu_hoch": len(stats["too_high"]),
+        "profil_nicht_lesbar": stats["profile_unreadable"],
     }
     lauf = {"zeitraum": _zeitraum_text(start, ende), "gremium": gremium.name if gremium else "alle"}
     kontext.protokoll("create", kontext.tenant, abrechnungslauf=lauf | zahlen)

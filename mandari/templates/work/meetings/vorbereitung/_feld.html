@@ -1,6 +1,7 @@
 {% comment %}
 Arbeit der Fraktion zum TOP, eine Ebene mit Reitern (Muster „Tabs“, Pfeiltasten wechseln): Begründung der Position
-und Ergebnis, eigene Notiz, Diskussion der Organisation, Redebeitrag, Aufgaben aus dem TOP (mit Recht auf Aufgaben).
+und Ergebnis, eigene Notiz, Diskussion der Organisation, Beratungsverlauf (Weg der Vorlage, #1855), Redebeitrag,
+Aufgaben aus dem TOP (mit Recht auf Aufgaben).
 Der gewählte Reiter bleibt beim TOP-Wechsel.
 Position selbst steht in der Leiste unten.
 {% endcomment %}
@@ -17,6 +18,10 @@ Position selbst steht in der Leiste unten.
         <button type="button" role="tab" id="reiter-diskussion" aria-controls="feld-diskussion" @click="reiterWaehlen('diskussion')"
                 :aria-selected="reiter === 'diskussion' ? 'true' : 'false'" :tabindex="reiter === 'diskussion' ? 0 : -1">
             Diskussion<span class="vb-zahl-klein" x-show="selectedItem && selectedItem.notesCount > 0" x-text="selectedItem ? selectedItem.notesCount : ''"></span>
+        </button>
+        <button type="button" role="tab" id="reiter-verlauf" aria-controls="feld-verlauf" @click="reiterWaehlen('verlauf')"
+                :aria-selected="reiter === 'verlauf' ? 'true' : 'false'" :tabindex="reiter === 'verlauf' ? 0 : -1">
+            <span class="lang">Beratungsverlauf</span><span class="kurz">Verlauf</span>
         </button>
         <button type="button" role="tab" id="reiter-rede" aria-controls="feld-rede" @click="reiterWaehlen('rede')"
                 :aria-selected="reiter === 'rede' ? 'true' : 'false'" :tabindex="reiter === 'rede' ? 0 : -1">
@@ -49,6 +54,9 @@ Position selbst steht in der Leiste unten.
             </div>
             <div id="feld-diskussion" role="tabpanel" aria-labelledby="reiter-diskussion" class="vb-feld-inhalt vb-diskussion" x-show="reiter === 'diskussion'" x-cloak>
                 {% include "work/meetings/vorbereitung/_diskussion.html" %}
+            </div>
+            <div id="feld-verlauf" role="tabpanel" aria-labelledby="reiter-verlauf" class="vb-feld-inhalt vb-vorlagenweg" x-show="reiter === 'verlauf'" x-cloak>
+                {% include "work/meetings/vorbereitung/_verlauf.html" %}
             </div>
             <div id="feld-rede" role="tabpanel" aria-labelledby="reiter-rede" class="vb-feld-inhalt vb-rede" x-show="reiter === 'rede'" x-cloak>
                 {% include "work/meetings/vorbereitung/_redebeitrag.html" %}
