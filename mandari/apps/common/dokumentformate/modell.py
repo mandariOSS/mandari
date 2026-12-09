@@ -2,7 +2,7 @@
 """
 Dokumentmodell für die Exporte eines Dokuments (Issue #1584): Word, OpenDocument, Markdown und Text.
 
-Der Editor speichert HTML (TipTap, Positivliste ``apps/work/sanitize.py``). Alle Exporte lesen es einmal in dieses
+Der Editor speichert HTML (TipTap, Positivliste ``apps/common/editor_html.py``). Alle Exporte lesen es einmal in dieses
 Modell und schreiben es dann in ihr Format; so tragen sie dieselben Zeichenformate, Listen, Tabellen und Bilder.
 
 - ``Lauf``: Text mit Zeichenformat (fett, kursiv, unterstrichen, durchgestrichen, hoch/tief, Code, Farbe,

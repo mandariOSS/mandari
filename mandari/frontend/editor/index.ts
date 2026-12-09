@@ -30,6 +30,7 @@ import {
 import { preparationApp } from '../alpine/prepare-meeting'
 import { type NotizenFormat, sitzungsNotizen } from '../alpine/session-notes'
 import { vorbereitung } from '../alpine/vorbereitung'
+import { vorlagenEditor } from '../alpine/vorlagen-editor'
 import { SatzSteuerung } from '../satz/steuerung'
 import { dokumentErweiterungen, dokumentStarterKit } from './basis'
 import type { CollabOptions, CollabResult, CollabStatus, CollabUser, ReloadReason } from './collaboration'
@@ -481,3 +482,5 @@ Alpine.data('anwesenheitsListe', anwesenheitsListe)
 Alpine.data('topNeu', topNeu)
 Alpine.data('zustaendigAuswahl', zustaendigAuswahl)
 Alpine.data('sitzungsNotizen', sitzungsNotizen)
+// Vorlageneditor in Session: Dokument im Hauslayout mit festen Abschnitten (Issue #150)
+Alpine.data('vorlagenEditor', vorlagenEditor)

@@ -3,7 +3,7 @@
  * Satz der Dokumente (Issue #1584): eine Typografie für die Seitenansicht des Editors und für das PDF.
  *
  * Gilt für den Text, sobald die Satz-Kette ihn setzt (frontend/satz/steuerung.ts: Klasse .dokument-satz am Textelement,
- * .satz-aktiv am Rahmen #editor-container). Die Druckansicht (templates/work/motions/satz/druck.html) hat dieselbe
+ * .satz-aktiv am Rahmen #editor-container). Die Druckansicht (templates/satz/druck.html) hat dieselbe
  * Struktur; deshalb stimmen Zeilen- und Seitenumbrüche überein.
  *
  * Regeln für den Satz:

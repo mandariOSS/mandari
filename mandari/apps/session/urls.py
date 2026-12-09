@@ -23,6 +23,8 @@ from .views import entschaedigung as entschaedigung_views
 from .views import invitation_responses as invitation_response_views
 from .views import leitstelle as leitstelle_views
 from .views import protokolldienst as protokolldienst_views
+from .views import vorlagen_einstellungen as vorlagen_einstellungen_views
+from .views import vorlageneditor as vorlageneditor_views
 
 app_name = "session"
 
@@ -307,6 +309,27 @@ urlpatterns = [
         "<slug:tenant_slug>/papers/<uuid:paper_id>/unternummer/",
         views.PaperChildCreateView.as_view(),
         name="paper_child_create",
+    ),
+    # Vorlageneditor wie Word mit Hausvorlage (Issue #150)
+    path(
+        "<slug:tenant_slug>/papers/<uuid:paper_id>/dokument/",
+        vorlageneditor_views.PaperEditorView.as_view(),
+        name="paper_editor",
+    ),
+    path(
+        "<slug:tenant_slug>/papers/<uuid:paper_id>/dokument/speichern/",
+        vorlageneditor_views.PaperEditorSaveView.as_view(),
+        name="paper_editor_save",
+    ),
+    path(
+        "<slug:tenant_slug>/papers/<uuid:paper_id>/dokument/import/",
+        vorlageneditor_views.PaperWordImportView.as_view(),
+        name="paper_editor_import",
+    ),
+    path(
+        "<slug:tenant_slug>/papers/<uuid:paper_id>/dokument/<str:format_schluessel>/",
+        vorlageneditor_views.PaperDocumentDownloadView.as_view(),
+        name="paper_document",
     ),
     # Fassungen einer Vorlage (Issue #226)
     path(
@@ -938,6 +961,47 @@ urlpatterns = [
         "<slug:tenant_slug>/settings/numbering/save/",
         views.NumberingSaveView.as_view(),
         name="settings_numbering_save",
+    ),
+    # Vorlagenarten und Hausvorlagen (Issues #150, #1774)
+    path(
+        "<slug:tenant_slug>/settings/vorlagenarten/",
+        vorlagen_einstellungen_views.PaperKindListView.as_view(),
+        name="settings_paper_kinds",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/vorlagenarten/neu/",
+        vorlagen_einstellungen_views.PaperKindCreateView.as_view(),
+        name="settings_paper_kind_create",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/vorlagenarten/<uuid:kind_id>/",
+        vorlagen_einstellungen_views.PaperKindEditView.as_view(),
+        name="settings_paper_kind",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/hausvorlagen/",
+        vorlagen_einstellungen_views.HouseTemplateListView.as_view(),
+        name="settings_house_templates",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/hausvorlagen/neu/",
+        vorlagen_einstellungen_views.HouseTemplateCreateView.as_view(),
+        name="settings_house_template_create",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/hausvorlagen/<uuid:template_id>/",
+        vorlagen_einstellungen_views.HouseTemplateEditView.as_view(),
+        name="settings_house_template",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/hausvorlagen/<uuid:template_id>/loeschen/",
+        vorlagen_einstellungen_views.HouseTemplateDeleteView.as_view(),
+        name="settings_house_template_delete",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/hausvorlagen/<str:template_id>/vorschau/",
+        vorlagen_einstellungen_views.HouseTemplatePreviewView.as_view(),
+        name="settings_house_template_preview",
     ),
     # Textbausteine und Standard-TOPs (Issue #85)
     path(

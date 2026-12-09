@@ -1,4 +1,4 @@
-# Session: Nummernkreise, Vier-Augen-Prinzip, Sitzungscockpit, Erinnerungen, Beschlusskontrolle, Ablage
+# Session: Nummernkreise, Vier-Augen-Prinzip, Sitzungscockpit, Erinnerungen, Beschlusskontrolle, Vorlageneditor, Ablage
 
 Implementierungsnotizen zu Funktionen des Sitzungsdienstes (mandari Session). Mandanten, Körperschaften und
 Leitstelle stehen in [SESSION_MANDANTEN.md](SESSION_MANDANTEN.md), Umstieg und Stammdaten in
@@ -415,7 +415,102 @@ verfügbar“ (410).
 - Migrationen `session/0024_beschluss_tracking_veroeffentlichung`, `insight_core/0026_decision_subscription`
 - Test `scripts/smoke_insight_decisions.py`
 
-## 6. Ablage und DMS-Anbindung
+## 6. Vorlageneditor, Vorlagenarten und Hausvorlagen
+
+Issues #150 und #1774 (Vorlagenteil), Konzept im ADR zu Entschädigung, Vorlagen und Ablage (Teil B). Der Text einer
+Vorlage ist ein Dokument wie in Word: eine Seite im Hauslayout mit Briefkopf und echten Seiten. Die Angaben der Vorlage
+(Betreff, Art, Federführung, Beratungsfolge, Öffentlichkeit) pflegt weiter das Formular „Angaben“.
+
+### Dokument
+
+- Aufbau: Briefkopf, Infoblock und Betreff kommen aus der Hausvorlage und den Angaben (`hausvorlage_service.kopf_html`),
+  die Beratungsfolge steht als Tabelle darunter. Eine Station, die die lesende Person nicht sehen darf
+  (nichtöffentliche Sitzung ohne NÖ-Sichtrecht), steht dort nur als „Nichtöffentliche Beratung“, wie auf der
+  Vorlagenseite und in OParl. Darunter folgen die Abschnitte der Gliederung.
+- Abschnitte sind feste Blöcke (`<section data-abschnitt="…">` mit gesperrter Überschrift `<h2 data-abschnitt-titel>`).
+  Im Editor lassen sie sich weder löschen noch verschieben oder umbenennen (TipTap, `frontend/editor/vorlage.ts`,
+  Strukturschutz per `filterTransaction`); geschrieben wird nur im Inhalt. Neue Abschnitte kommen aus der Gliederung,
+  nicht aus dem Editor.
+- Platzhalter (`<span data-platzhalter="vorlagennummer">`) zeigen im Editor und in jeder Ausgabe den echten Wert
+  (`hausvorlage_service.platzhalter_werte`); gespeichert wird nur die Kennung.
+- Abgeleitete Felder (`vorlagen_inhalt.ableiten`): `resolution_text` aus „Beschlussvorschlag“
+  (`beschlussvorschlag`), `financial_impact_note` aus „Finanzielle Auswirkungen“ (`finanzen`, nur wenn die
+  Gliederung ihn hat), `main_text` aus allen übrigen Abschnitten. Suche, OParl, Beschlüsse und Work lesen diese
+  Felder wie bisher. Platzhalter stehen darin mit dem aktuellen Wert (`vorlage_ausgabe.felder_ableiten`): neu
+  abgeleitet beim Speichern im Editor, bei geänderten Angaben vor der Festschreibung und bei der Vergabe der Nummer
+  (`SessionPaper.save`), sodass Niederschrift und OParl die Nummer statt „Nummer folgt“ tragen. Hat eine Vorlage
+  ein Dokument, blendet das Formular „Angaben“ diese Textfelder aus, und `session.paper.update` lehnt geänderte
+  Textfelder ab (422), statt Dokument und Felder auseinanderlaufen zu lassen.
+- Speichern: Befehl `session.paper.save_content` (Recht `edit_papers`, Schema
+  `hub/contracts/schemas/session.paper.save_content/v1.json`). Der Server bereinigt das HTML
+  (`apps/common/editor_html.py`), setzt die Gliederung neu zusammen (`vorlagen_inhalt.normalisieren`) und lehnt
+  gesperrte Vorlagen ab (409, der Editor schaltet dann auf Lesen). Eingaben, die nicht aus Abschnitten bestehen oder
+  Inhalt außerhalb eines Abschnitts haben, lehnt er ab (422), statt Text still zu verwerfen. Der Editor nennt den
+  Stand, auf dem er aufbaut (`stand`, Prüfwert mit Schlüssel über Dokument und Textfelder aus
+  `vorlagen_inhalt.stand`, der neue steht in der Quittung); hat inzwischen jemand anderes gespeichert, im Editor oder
+  bei einer Vorlage ohne Dokument im Formular „Angaben“, lehnt der Server ebenfalls mit 409 ab, statt dessen
+  Änderung zu überschreiben, und der Editor sagt das dauerhaft an.
+  Das Dokument liegt verschlüsselt in `SessionPaper.content_html`, Fassungen in `SessionPaperVersion.content_html`;
+  der Fassungsvergleich vergleicht Abschnitt für Abschnitt (`paper_version_diff`).
+- Pflichtabschnitte: `session.paper.submit` lehnt die Freigabe ab, solange ein Pflichtabschnitt leer ist
+  (`vorlagen_inhalt.pflichtluecken`); der Editor zeigt das vorher in der Kopfzeile und in der Gliederung.
+
+### Editor
+
+- Adresse `<tenant>/papers/<id>/dokument/` (Lesen mit `view_papers`, Schreiben mit `edit_papers`), im neuen Rahmen
+  (`templates/session/neu/vorlage_editor.html`, Alpine-Komponente `vorlagenEditor` in
+  `frontend/alpine/vorlagen-editor.ts`).
+- Seiten wie im Druck über die Satz-Kette (`frontend/satz/`), dieselbe Seitenaufteilung wie im PDF. Unter 900 px Breite
+  startet der Editor ohne Seiten (Textansicht); der Knopf „Seiten“ schaltet um.
+- Eine Werkzeugleiste: Fett, Kursiv, Unterstrichen, Listen, Tabelle, Platzhalter, Textbausteine des Mandanten,
+  Rückgängig, Word-Import. Links die Gliederung (Sprung zum Abschnitt, „Pflicht, leer“).
+- Speichern 1,5 s nach der letzten Eingabe, mit Strg+S und beim Verlassen der Seite; der Stand steht in der Kopfzeile
+  („Gespeichert“, „Nicht gespeichert“, „Speichert …“, Fehler mit „Erneut versuchen“). Größer, als Django eine
+  Anfrage liest (`DATA_UPLOAD_MAX_MEMORY_SIZE`, 2,5 MB, wie die Befehlsschnittstelle), antwortet der Server mit 413
+  und einer Meldung; meist sind eingebettete Bilder der Grund.
+- Word-Import (`<…>/dokument/import/`, nur `.docx`, höchstens 25 MB, `validate_upload`): Überschriften, die wie ein
+  Abschnitt heißen, teilen den Text auf die Abschnitte auf; Text davor landet an der Schreibmarke
+  (`vorlage_ausgabe.word_import`, Umwandlung in `apps/common/dokumentimport.py` wie in Work).
+
+### Ausgabe
+
+- `<…>/dokument/pdf/`, `docx/`, `odt/` (`vorlage_ausgabe.datei`). PDF über die Satz-Kette (Chromium), ohne sie über
+  xhtml2pdf mit derselben Gliederung. DOCX und ODT mit Briefkopf und Fußzeile aus der Hausvorlage
+  (`apps/common/dokumentformate/`, gemeinsam mit Work).
+- `?drucken=1` öffnet die Druckansicht des Browsers.
+- Vorlagenseite und Sitzungsmappe zeigen die Abschnitte mit ihren Überschriften (`vorlage_ausgabe.mappe_abschnitte`);
+  Vorlagen ohne Dokument wie bisher mit Sachverhalt und Beschlussvorschlag.
+
+### Vorlagenarten (Einstellungen → Vorlagenarten)
+
+- `SessionPaperKind` je Mandant: Name, Kürzel, Grundart (`paper_type` der Vorlage, für OParl und Auswertungen),
+  Nummernkreis, Hausvorlage, Reihenfolge, aktiv. Regeln verschlüsselt in `rules`: Abschnitte samt Reihenfolge und
+  Pflicht, Pflichtangaben, Standard-Beratungsfolge (Gremium und Rolle).
+- Migration `session.0090` legt je Mandant die zwölf Grundarten an (`vorlagenart_service.VORGABEN`); neue Mandanten
+  bekommen sie beim Anlegen (`vorlagenart_service.ensure_defaults`).
+- Die Vorlage verweist mit `kind` auf ihre Art. Gibt es zu einer Grundart mehrere Arten, wählt das Formular
+  „Angaben“ sie aus; sonst gilt die Art der Grundart.
+- Befehle `session.paperkind.create` und `session.paperkind.update` (Recht `manage_settings`).
+
+### Hausvorlagen (Einstellungen → Hausvorlagen)
+
+- `SessionHouseTemplate` je Mandant: Logo im Briefkopf, Absenderzeile, Kopf- und Fußtext, Schrift (aus den
+  Schriften der Satz-Kette), Schriftgröße, Ränder, Felder des Infoblocks und Gliederung (Kennung, Überschrift,
+  Pflicht, Mustertext mit `{platzhalter}`). Texte verschlüsselt. Ohne eigene gilt die eingebaute Hausvorlage
+  (`hausvorlage_service.standard`).
+- Vorschau mit Beispielwerten (`<…>/settings/hausvorlagen/<id|standard>/vorschau/`).
+- Befehle `session.housetemplate.create`, `update` und `delete` (Recht `manage_settings`); nach dem Löschen nehmen
+  die Vorlagenarten, die sie nutzten, die Standard-Hausvorlage des Mandanten.
+
+### Noch nicht umgesetzt
+
+- Gemeinsames Schreiben in Echtzeit im Dokument. Heute schützt der Stand vor dem Überschreiben; wer später
+  speichert, kopiert seine Änderung und lädt neu.
+- Dokumentenablage (eigene Spur).
+- Mustertexte der Hausvorlage zählen als Inhalt: Ein Pflichtabschnitt mit unverändertem Mustertext gilt nicht als
+  leer. Mustertexte sind als Vorgabetext gedacht, nicht als Ausfüllhinweis.
+
+## 7. Ablage und DMS-Anbindung
 
 Issue #154, ADR „Ausbau Session“ Teil C (Phasenmodell). Bis zum Abschluss eines Vorgangs führt mandari: Entwurf,
 Beratung, Sitzungsmappe und Veröffentlichung laufen über die Ablage in Session mit einem Rechtemodell. Mit dem Abschluss
@@ -427,7 +522,7 @@ Abholen); die Übergabe an das DMS über die Ausgangsadapter der Datendrehscheib
 
 - **Automatisch:** jede Vorlage ihre Vorgangsakte, jede Sitzung ihre Sitzungsakte, jedes Gremium seine Gremienakte. Sie
   entstehen mit dem Objekt (Signal, auf jedem Weg: Befehle, Import, Demodaten), den Bestand legt die Migration
-  `session.0089` an. Für Bestände an den Signalen vorbei (`bulk_create`, Lastdaten) gibt es
+  `session.0091` an. Für Bestände an den Signalen vorbei (`bulk_create`, Lastdaten) gibt es
   `manage.py session_akten_anlegen [--mandant <kurzname>]`; er lässt sich gefahrlos wiederholen.
 - **Freie Ordner** legt die Verwaltung an (Satzungen, Geschäftsordnung, Schriftverkehr). Gelöscht werden nur leere
   Ordner; die übrigen Akten gehören zu ihrem Objekt.
@@ -501,5 +596,5 @@ Anwendung, Kennungen). Höchstens 120 Anfragen je Mandant und Minute.
 - Befehle `apps/session/befehle/ablage.py`, Views `apps/session/views/ablage.py`
 - Templates `templates/session/neu/ablage.html`, `ablage_akte.html`, `einstellungen/aktenplan.html`,
   `einstellungen/dms.html`
-- Migration `session/0089_ablage_akten_dms`, Verwaltungsbefehl `session_akten_anlegen`
+- Migration `session/0091_ablage_akten_dms`, Verwaltungsbefehl `session_akten_anlegen`
 - Tests `test_befehle_ablage.py`, `test_ablage_api.py`, `test_ablage_oberflaeche.py`, `test_ablage_migration.py`

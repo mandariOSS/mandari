@@ -8220,6 +8220,237 @@
         ]
       }
     },
+    "/api/mandari/v1/session/{mandant}/befehle/session.housetemplate.create/v1": {
+      "post": {
+        "operationId": "befehl_session_housetemplate_create_v1",
+        "summary": "Hausvorlage anlegen",
+        "description": "Die Verwaltung legt eine Hausvorlage für Vorlagen an: Briefkopf, Ränder, Schrift, Infoblock und Gliederung. Recht im Mandanten: Einstellungen verwalten. Die Quittung nennt die Kennung der Hausvorlage. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.housetemplate.create",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.housetemplate.create.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.housetemplate.delete/v1": {
+      "post": {
+        "operationId": "befehl_session_housetemplate_delete_v1",
+        "summary": "Hausvorlage löschen",
+        "description": "Die Verwaltung löscht eine Hausvorlage; Vorlagenarten mit ihr nehmen danach die Standard-Hausvorlage. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.housetemplate.delete",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.housetemplate.delete.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.housetemplate.update/v1": {
+      "post": {
+        "operationId": "befehl_session_housetemplate_update_v1",
+        "summary": "Hausvorlage ändern",
+        "description": "Die Verwaltung ändert eine Hausvorlage; nur die genannten Felder ändern sich. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.housetemplate.update",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.housetemplate.update.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/session/{mandant}/befehle/session.implementation.update/v1": {
       "post": {
         "operationId": "befehl_session_implementation_update_v1",
@@ -12301,6 +12532,83 @@
         ]
       }
     },
+    "/api/mandari/v1/session/{mandant}/befehle/session.paper.save_content/v1": {
+      "post": {
+        "operationId": "befehl_session_paper_save_content_v1",
+        "summary": "Dokument einer Vorlage speichern",
+        "description": "Die Verwaltung speichert das Dokument einer Vorlage aus dem Vorlageneditor: Abschnitte der Hausvorlage als HTML. Der Server bereinigt es über die Positivliste des Editors, setzt es in der Gliederung der Vorlagenart neu zusammen und leitet Sachverhalt, Beschlussvorschlag und Erläuterung der finanziellen Auswirkungen als Klartext daraus ab. Ab der Vorlage zur Freigabe ist der Inhalt festgeschrieben (409). Nennt der Editor den Stand, auf dem seine Änderung aufbaut, und hat inzwischen jemand anderes gespeichert, lehnt der Server ebenfalls ab (409), statt die fremde Änderung zu überschreiben. Recht im Mandanten: Vorlagen bearbeiten. Die Quittung nennt die Vorlage und leere Pflichtabschnitte. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.paper.save_content",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.paper.save_content.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/session/{mandant}/befehle/session.paper.submit/v1": {
       "post": {
         "operationId": "befehl_session_paper_submit_v1",
@@ -12408,6 +12716,160 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/befehl.session.paper.update.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.paperkind.create/v1": {
+      "post": {
+        "operationId": "befehl_session_paperkind_create_v1",
+        "summary": "Vorlagenart anlegen",
+        "description": "Die Verwaltung legt eine Vorlagenart zu einer Grundart an, mit Kürzel, Bezeichnung, Nummernkreis, Hausvorlage, Abschnitten, Pflichtabschnitten und -angaben und Standard-Beratungsfolge. Die Grundart bleibt danach fest. Recht im Mandanten: Einstellungen verwalten. Die Quittung nennt die Kennung der Art. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.paperkind.create",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.paperkind.create.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.paperkind.update/v1": {
+      "post": {
+        "operationId": "befehl_session_paperkind_update_v1",
+        "summary": "Vorlagenart ändern",
+        "description": "Die Verwaltung ändert eine Vorlagenart; nur die genannten Felder ändern sich, die Grundart bleibt. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.paperkind.update",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.paperkind.update.v1"
               }
             }
           }
@@ -63708,6 +64170,398 @@
           }
         ]
       },
+      "befehl.session.housetemplate.create.v1": {
+        "title": "Hausvorlage anlegen",
+        "description": "Die Verwaltung legt eine Hausvorlage für Vorlagen an: Briefkopf, Ränder, Schrift, Infoblock und Gliederung. Recht im Mandanten: Einstellungen verwalten. Die Quittung nennt die Kennung der Hausvorlage. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "title": "Bezeichnung",
+            "description": "Name der Hausvorlage in der Auswahl.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "x-content": true
+          },
+          "is_default": {
+            "title": "Standard",
+            "description": "Gilt für alle Vorlagenarten ohne eigene Hausvorlage; ersetzt die bisherige Standard-Hausvorlage.",
+            "type": "boolean"
+          },
+          "show_logo": {
+            "title": "Logo im Briefkopf",
+            "description": "Logo des Mandanten links im Briefkopf.",
+            "type": "boolean"
+          },
+          "sender_line": {
+            "title": "Absenderzeile",
+            "description": "Kleine Zeile unter dem Briefkopf; Platzhalter erlaubt.",
+            "type": "string",
+            "maxLength": 200,
+            "x-content": true
+          },
+          "header_text": {
+            "title": "Kopfzeile",
+            "description": "Rechts im Briefkopf, eine Zeile je Absatz; Platzhalter erlaubt.",
+            "type": "string",
+            "maxLength": 1000,
+            "x-content": true
+          },
+          "footer_text": {
+            "title": "Fußzeile",
+            "description": "Fußzeile jeder Seite, eine Zeile je Absatz; Platzhalter erlaubt.",
+            "type": "string",
+            "maxLength": 1000,
+            "x-content": true
+          },
+          "font": {
+            "title": "Schrift",
+            "description": "Schlüssel einer Schrift des Satzes (etwa arimo oder tinos); leer: Standardschrift.",
+            "type": "string",
+            "maxLength": 60,
+            "pattern": "^[a-z0-9_-]{0,60}$"
+          },
+          "font_size": {
+            "title": "Schriftgröße",
+            "description": "Grundschrift in Punkt.",
+            "type": "integer",
+            "minimum": 8,
+            "maximum": 16
+          },
+          "margin_top": {
+            "title": "Rand oben",
+            "description": "Oberer Rand der ersten Seite in mm (unter dem Briefkopf mindestens dessen Höhe).",
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 60
+          },
+          "margin_right": {
+            "title": "Rand rechts",
+            "description": "Rechter Rand in mm.",
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 60
+          },
+          "margin_bottom": {
+            "title": "Rand unten",
+            "description": "Unterer Rand in mm.",
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 60
+          },
+          "margin_left": {
+            "title": "Rand links",
+            "description": "Linker Rand in mm.",
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 60
+          },
+          "info_fields": {
+            "title": "Infoblock",
+            "description": "Angaben im Infoblock auf Seite 1 in ihrer Reihenfolge; beratungsfolge setzt die Tabelle unter den Betreff. null: Standard.",
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 9,
+            "items": {
+              "type": "string",
+              "enum": [
+                "vorlagenart",
+                "vorlagennummer",
+                "datum",
+                "federfuehrung",
+                "gremium",
+                "einreicher",
+                "frist",
+                "oeffentlichkeit",
+                "beratungsfolge"
+              ]
+            }
+          },
+          "sections": {
+            "title": "Gliederung",
+            "description": "Abschnitte mit Kennung, Überschrift, Pflicht und Mustertext; null: Standardgliederung.",
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "key",
+                "title"
+              ],
+              "properties": {
+                "key": {
+                  "title": "Kennung",
+                  "description": "Kennung des Abschnitts aus Kleinbuchstaben und Unterstrich; beschlussvorschlag und finanzen haben feste Bedeutung.",
+                  "type": "string",
+                  "pattern": "^[a-z][a-z_]{0,39}$"
+                },
+                "title": {
+                  "title": "Überschrift",
+                  "description": "Überschrift, die im Dokument gesperrt steht.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "x-content": true
+                },
+                "required": {
+                  "title": "Pflicht",
+                  "description": "Muss vor der Vorlage zur Freigabe ausgefüllt sein.",
+                  "type": "boolean"
+                },
+                "template_text": {
+                  "title": "Mustertext",
+                  "description": "Text, mit dem ein leerer Abschnitt beginnt; Platzhalter wie {vorlagennummer} oder {gremium} zeigen den echten Wert.",
+                  "type": "string",
+                  "maxLength": 5000,
+                  "x-content": true
+                }
+              }
+            }
+          }
+        },
+        "examples": [
+          {
+            "name": "Hausvorlage Stadt",
+            "is_default": true,
+            "sender_line": "Stadt Musterstadt · Markt 1 · 12345 Musterstadt",
+            "header_text": "Der Bürgermeister\nAmt für Ratsangelegenheiten",
+            "font": "arimo",
+            "font_size": 11
+          },
+          {
+            "name": "Kurzfassung",
+            "sections": [
+              {
+                "key": "beschlussvorschlag",
+                "title": "Beschlussvorschlag",
+                "required": true
+              },
+              {
+                "key": "sachverhalt",
+                "title": "Sachverhalt",
+                "template_text": "Die Vorlage {vorlagennummer} betrifft …"
+              }
+            ]
+          }
+        ]
+      },
+      "befehl.session.housetemplate.delete.v1": {
+        "title": "Hausvorlage löschen",
+        "description": "Die Verwaltung löscht eine Hausvorlage; Vorlagenarten mit ihr nehmen danach die Standard-Hausvorlage. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "housetemplate"
+        ],
+        "properties": {
+          "housetemplate": {
+            "title": "Hausvorlage",
+            "description": "Kennung der Hausvorlage.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "housetemplate": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+          }
+        ]
+      },
+      "befehl.session.housetemplate.update.v1": {
+        "title": "Hausvorlage ändern",
+        "description": "Die Verwaltung ändert eine Hausvorlage; nur die genannten Felder ändern sich. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "housetemplate"
+        ],
+        "properties": {
+          "housetemplate": {
+            "title": "Hausvorlage",
+            "description": "Kennung der Hausvorlage.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "title": "Bezeichnung",
+            "description": "Name der Hausvorlage in der Auswahl.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "x-content": true
+          },
+          "is_default": {
+            "title": "Standard",
+            "description": "Gilt für alle Vorlagenarten ohne eigene Hausvorlage; ersetzt die bisherige Standard-Hausvorlage.",
+            "type": "boolean"
+          },
+          "show_logo": {
+            "title": "Logo im Briefkopf",
+            "description": "Logo des Mandanten links im Briefkopf.",
+            "type": "boolean"
+          },
+          "sender_line": {
+            "title": "Absenderzeile",
+            "description": "Kleine Zeile unter dem Briefkopf; Platzhalter erlaubt.",
+            "type": "string",
+            "maxLength": 200,
+            "x-content": true
+          },
+          "header_text": {
+            "title": "Kopfzeile",
+            "description": "Rechts im Briefkopf, eine Zeile je Absatz; Platzhalter erlaubt.",
+            "type": "string",
+            "maxLength": 1000,
+            "x-content": true
+          },
+          "footer_text": {
+            "title": "Fußzeile",
+            "description": "Fußzeile jeder Seite, eine Zeile je Absatz; Platzhalter erlaubt.",
+            "type": "string",
+            "maxLength": 1000,
+            "x-content": true
+          },
+          "font": {
+            "title": "Schrift",
+            "description": "Schlüssel einer Schrift des Satzes (etwa arimo oder tinos); leer: Standardschrift.",
+            "type": "string",
+            "maxLength": 60,
+            "pattern": "^[a-z0-9_-]{0,60}$"
+          },
+          "font_size": {
+            "title": "Schriftgröße",
+            "description": "Grundschrift in Punkt.",
+            "type": "integer",
+            "minimum": 8,
+            "maximum": 16
+          },
+          "margin_top": {
+            "title": "Rand oben",
+            "description": "Oberer Rand der ersten Seite in mm (unter dem Briefkopf mindestens dessen Höhe).",
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 60
+          },
+          "margin_right": {
+            "title": "Rand rechts",
+            "description": "Rechter Rand in mm.",
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 60
+          },
+          "margin_bottom": {
+            "title": "Rand unten",
+            "description": "Unterer Rand in mm.",
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 60
+          },
+          "margin_left": {
+            "title": "Rand links",
+            "description": "Linker Rand in mm.",
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 60
+          },
+          "info_fields": {
+            "title": "Infoblock",
+            "description": "Angaben im Infoblock auf Seite 1 in ihrer Reihenfolge; beratungsfolge setzt die Tabelle unter den Betreff. null: Standard.",
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 9,
+            "items": {
+              "type": "string",
+              "enum": [
+                "vorlagenart",
+                "vorlagennummer",
+                "datum",
+                "federfuehrung",
+                "gremium",
+                "einreicher",
+                "frist",
+                "oeffentlichkeit",
+                "beratungsfolge"
+              ]
+            }
+          },
+          "sections": {
+            "title": "Gliederung",
+            "description": "Abschnitte mit Kennung, Überschrift, Pflicht und Mustertext; null: Standardgliederung.",
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "key",
+                "title"
+              ],
+              "properties": {
+                "key": {
+                  "title": "Kennung",
+                  "description": "Kennung des Abschnitts aus Kleinbuchstaben und Unterstrich; beschlussvorschlag und finanzen haben feste Bedeutung.",
+                  "type": "string",
+                  "pattern": "^[a-z][a-z_]{0,39}$"
+                },
+                "title": {
+                  "title": "Überschrift",
+                  "description": "Überschrift, die im Dokument gesperrt steht.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "x-content": true
+                },
+                "required": {
+                  "title": "Pflicht",
+                  "description": "Muss vor der Vorlage zur Freigabe ausgefüllt sein.",
+                  "type": "boolean"
+                },
+                "template_text": {
+                  "title": "Mustertext",
+                  "description": "Text, mit dem ein leerer Abschnitt beginnt; Platzhalter wie {vorlagennummer} oder {gremium} zeigen den echten Wert.",
+                  "type": "string",
+                  "maxLength": 5000,
+                  "x-content": true
+                }
+              }
+            }
+          }
+        },
+        "examples": [
+          {
+            "housetemplate": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+            "footer_text": "Stadt Musterstadt · www.musterstadt.de"
+          },
+          {
+            "housetemplate": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+            "is_default": true
+          }
+        ]
+      },
       "befehl.session.implementation.update.v1": {
         "title": "Beschlusskontrolle pflegen",
         "description": "Die Verwaltung pflegt Umsetzungsstand, Zuständigkeit, Frist und Vermerke eines angenommenen Beschlusses. Nur die genannten Felder ändern sich. Verstößt der Inhalt gegen eine fachliche Regel (Beschluss nicht angenommen), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Sitzungen bearbeiten, für nichtöffentliche TOPs dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.",
@@ -66372,6 +67226,15 @@
               "other"
             ]
           },
+          "kind": {
+            "title": "Vorlagenart des Mandanten",
+            "description": "Kennung einer Vorlagenart des Mandanten (Issue #150); setzt auch die Grundart. Leer: erste aktive Art zur Grundart.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "main_text": {
             "title": "Sachverhalt",
             "description": "Sachverhalt bzw. Begründung (HTML aus dem Editor).",
@@ -66553,6 +67416,47 @@
           }
         ]
       },
+      "befehl.session.paper.save_content.v1": {
+        "title": "Dokument einer Vorlage speichern",
+        "description": "Die Verwaltung speichert das Dokument einer Vorlage aus dem Vorlageneditor: Abschnitte der Hausvorlage als HTML. Der Server bereinigt es über die Positivliste des Editors, setzt es in der Gliederung der Vorlagenart neu zusammen und leitet Sachverhalt, Beschlussvorschlag und Erläuterung der finanziellen Auswirkungen als Klartext daraus ab. Ab der Vorlage zur Freigabe ist der Inhalt festgeschrieben (409). Nennt der Editor den Stand, auf dem seine Änderung aufbaut, und hat inzwischen jemand anderes gespeichert, lehnt der Server ebenfalls ab (409), statt die fremde Änderung zu überschreiben. Recht im Mandanten: Vorlagen bearbeiten. Die Quittung nennt die Vorlage und leere Pflichtabschnitte. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "paper",
+          "content_html"
+        ],
+        "properties": {
+          "paper": {
+            "title": "Vorlage",
+            "description": "Kennung der Vorlage.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "content_html": {
+            "title": "Dokument",
+            "description": "Abschnitte als <section data-abschnitt=\"…\"> mit gesperrter Überschrift <h2 data-abschnitt-titel> und Inhalt aus dem Editor; Platzhalter als <span data-platzhalter=\"…\">.",
+            "type": "string",
+            "maxLength": 5000000,
+            "x-content": true
+          },
+          "stand": {
+            "title": "Stand",
+            "description": "Prüfwert des Dokuments, auf dem die Änderung aufbaut, wie ihn der Editor beim Öffnen und nach jedem Speichern erhält. Ohne Angabe speichert der Server ohne diese Prüfung.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$"
+          }
+        },
+        "examples": [
+          {
+            "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+            "content_html": "<section data-abschnitt=\"beschlussvorschlag\"><h2 data-abschnitt-titel=\"\">Beschlussvorschlag</h2><p>Der Rat beschließt die Sanierung.</p></section><section data-abschnitt=\"sachverhalt\"><h2 data-abschnitt-titel=\"\">Sachverhalt</h2><p>Die Vorlage <span data-platzhalter=\"vorlagennummer\">V/0001/2027</span> …</p></section>",
+            "stand": "3f9a0c1e7b2d4a68"
+          }
+        ]
+      },
       "befehl.session.paper.submit.v1": {
         "title": "Vorlage zur Freigabe vorlegen",
         "description": "Ein Entwurf geht in die Prüfung; die Mitzeichnungskette entsteht aus den Regeln des Mandanten, und alle Freigabeberechtigten erhalten eine E-Mail. Vorher muss feststehen, ob die Vorlage finanzielle Auswirkungen hat (sonst 409). Die Quittung nennt die Zahl der Mitzeichnungen. Recht im Mandanten: Vorlagen bearbeiten. Handler: apps.session.",
@@ -66638,6 +67542,15 @@
               "budget",
               "other"
             ]
+          },
+          "kind": {
+            "title": "Vorlagenart des Mandanten",
+            "description": "Kennung einer Vorlagenart des Mandanten (Issue #150); setzt auch die Grundart. Leer: erste aktive Art zur Grundart.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "main_text": {
             "title": "Sachverhalt",
@@ -66749,6 +67662,345 @@
           {
             "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
             "status": "completed"
+          }
+        ]
+      },
+      "befehl.session.paperkind.create.v1": {
+        "title": "Vorlagenart anlegen",
+        "description": "Die Verwaltung legt eine Vorlagenart zu einer Grundart an, mit Kürzel, Bezeichnung, Nummernkreis, Hausvorlage, Abschnitten, Pflichtabschnitten und -angaben und Standard-Beratungsfolge. Die Grundart bleibt danach fest. Recht im Mandanten: Einstellungen verwalten. Die Quittung nennt die Kennung der Art. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "paper_type"
+        ],
+        "properties": {
+          "paper_type": {
+            "title": "Grundart",
+            "description": "Feste Grundart, die als Schlüssel an der Vorlage und in OParl steht.",
+            "type": "string",
+            "enum": [
+              "proposal",
+              "report",
+              "motion",
+              "inquiry",
+              "major_inquiry",
+              "answer",
+              "recommendation",
+              "amendment",
+              "resolution",
+              "bylaw",
+              "budget",
+              "other"
+            ]
+          },
+          "name": {
+            "title": "Bezeichnung",
+            "description": "Bezeichnung der Art, z. B. Ergänzungsvorlage; leer: Bezeichnung der Grundart.",
+            "type": "string",
+            "maxLength": 100,
+            "x-content": true
+          },
+          "short_name": {
+            "title": "Kürzel",
+            "description": "Kürzel der Art, z. B. BV; leer: Kürzel der Grundart.",
+            "type": "string",
+            "maxLength": 20,
+            "x-content": true
+          },
+          "number_range": {
+            "title": "Nummernkreis",
+            "description": "Kennung eines Nummernkreises des Mandanten; leer: Nummernkreis nach Grundart und Körperschaft.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "house_template": {
+            "title": "Hausvorlage",
+            "description": "Kennung einer Hausvorlage des Mandanten; leer: Standard-Hausvorlage.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "sections": {
+            "title": "Abschnitte",
+            "description": "Kennungen der Abschnitte des Dokuments in ihrer Reihenfolge (aus der Gliederung der Hausvorlage); null: Vorgabe der Grundart.",
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z_]{0,39}$"
+            }
+          },
+          "required_sections": {
+            "title": "Pflichtabschnitte",
+            "description": "Abschnitte, die vor der Vorlage zur Freigabe ausgefüllt sein müssen (zusätzlich zu den Pflichtabschnitten der Hausvorlage); null: keine weiteren.",
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z_]{0,39}$"
+            }
+          },
+          "required_fields": {
+            "title": "Pflichtangaben",
+            "description": "Angaben, die vor der Vorlage zur Freigabe gesetzt sein müssen; null: keine.",
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 6,
+            "items": {
+              "type": "string",
+              "enum": [
+                "date",
+                "deadline",
+                "main_organization",
+                "lead_department",
+                "originator_organization",
+                "has_financial_impact"
+              ]
+            }
+          },
+          "consultations": {
+            "title": "Standard-Beratungsfolge",
+            "description": "Stationen, die eine neue Vorlage dieser Art bekommt: Gremium und Rolle; null: keine.",
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "organization"
+              ],
+              "properties": {
+                "organization": {
+                  "title": "Gremium",
+                  "description": "Kennung eines Gremiums des Mandanten.",
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "role": {
+                  "title": "Rolle",
+                  "description": "Vorberatung, Anhörung, Entscheidung oder Kenntnisnahme; ohne Angabe Vorberatung.",
+                  "type": "string",
+                  "enum": [
+                    "preliminary",
+                    "hearing",
+                    "decision",
+                    "information"
+                  ]
+                }
+              }
+            }
+          },
+          "order": {
+            "title": "Reihenfolge",
+            "description": "Position in der Auswahl, aufsteigend.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999
+          },
+          "is_active": {
+            "title": "Aktiv",
+            "description": "Nur aktive Arten stehen beim Anlegen einer Vorlage zur Wahl.",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "paper_type": "proposal",
+            "name": "Ergänzungsvorlage",
+            "short_name": "EV",
+            "sections": [
+              "beschlussvorschlag",
+              "sachverhalt"
+            ],
+            "required_fields": [
+              "lead_department"
+            ]
+          },
+          {
+            "paper_type": "motion",
+            "consultations": [
+              {
+                "organization": "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f",
+                "role": "decision"
+              }
+            ]
+          }
+        ]
+      },
+      "befehl.session.paperkind.update.v1": {
+        "title": "Vorlagenart ändern",
+        "description": "Die Verwaltung ändert eine Vorlagenart; nur die genannten Felder ändern sich, die Grundart bleibt. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "paperkind"
+        ],
+        "properties": {
+          "paperkind": {
+            "title": "Vorlagenart",
+            "description": "Kennung der Vorlagenart.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "title": "Bezeichnung",
+            "description": "Bezeichnung der Art, z. B. Ergänzungsvorlage; leer: Bezeichnung der Grundart.",
+            "type": "string",
+            "maxLength": 100,
+            "x-content": true
+          },
+          "short_name": {
+            "title": "Kürzel",
+            "description": "Kürzel der Art, z. B. BV; leer: Kürzel der Grundart.",
+            "type": "string",
+            "maxLength": 20,
+            "x-content": true
+          },
+          "number_range": {
+            "title": "Nummernkreis",
+            "description": "Kennung eines Nummernkreises des Mandanten; leer: Nummernkreis nach Grundart und Körperschaft.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "house_template": {
+            "title": "Hausvorlage",
+            "description": "Kennung einer Hausvorlage des Mandanten; leer: Standard-Hausvorlage.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "sections": {
+            "title": "Abschnitte",
+            "description": "Kennungen der Abschnitte des Dokuments in ihrer Reihenfolge (aus der Gliederung der Hausvorlage); null: Vorgabe der Grundart.",
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z_]{0,39}$"
+            }
+          },
+          "required_sections": {
+            "title": "Pflichtabschnitte",
+            "description": "Abschnitte, die vor der Vorlage zur Freigabe ausgefüllt sein müssen (zusätzlich zu den Pflichtabschnitten der Hausvorlage); null: keine weiteren.",
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z_]{0,39}$"
+            }
+          },
+          "required_fields": {
+            "title": "Pflichtangaben",
+            "description": "Angaben, die vor der Vorlage zur Freigabe gesetzt sein müssen; null: keine.",
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 6,
+            "items": {
+              "type": "string",
+              "enum": [
+                "date",
+                "deadline",
+                "main_organization",
+                "lead_department",
+                "originator_organization",
+                "has_financial_impact"
+              ]
+            }
+          },
+          "consultations": {
+            "title": "Standard-Beratungsfolge",
+            "description": "Stationen, die eine neue Vorlage dieser Art bekommt: Gremium und Rolle; null: keine.",
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "organization"
+              ],
+              "properties": {
+                "organization": {
+                  "title": "Gremium",
+                  "description": "Kennung eines Gremiums des Mandanten.",
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "role": {
+                  "title": "Rolle",
+                  "description": "Vorberatung, Anhörung, Entscheidung oder Kenntnisnahme; ohne Angabe Vorberatung.",
+                  "type": "string",
+                  "enum": [
+                    "preliminary",
+                    "hearing",
+                    "decision",
+                    "information"
+                  ]
+                }
+              }
+            }
+          },
+          "order": {
+            "title": "Reihenfolge",
+            "description": "Position in der Auswahl, aufsteigend.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999
+          },
+          "is_active": {
+            "title": "Aktiv",
+            "description": "Nur aktive Arten stehen beim Anlegen einer Vorlage zur Wahl.",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "paperkind": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+            "short_name": "BV",
+            "required_sections": [
+              "begruendung"
+            ]
+          },
+          {
+            "paperkind": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+            "is_active": false
           }
         ]
       },

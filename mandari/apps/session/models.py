@@ -3427,6 +3427,135 @@ VORLAGENARTEN: list[tuple[str, str]] = [
 ]
 
 
+class SessionHouseTemplate(Mandantenbezug, models.Model):
+    """
+    Hausvorlage für Vorlagen (Issues #150 und #1774): Briefkopf, Seitenränder, Schrift, Infoblock und Gliederung.
+
+    Der Editor setzt eine Vorlage damit wie ein Word-Dokument im Hauslayout; dieselben Angaben gelten für PDF, DOCX
+    und ODT (``services/hausvorlage_service.py``). Ohne eigene Zeile gilt die eingebaute Standard-Hausvorlage
+    (``hausvorlage_service.STANDARD``), damit alles ohne Einrichtung funktioniert.
+    """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant,
+        on_delete=models.CASCADE,
+        related_name="house_templates",
+        verbose_name="Mandant",
+    )
+    name = VerschluesseltesTextfeld(max_length=100, verbose_name="Bezeichnung", einzeilig=True)
+    is_default = models.BooleanField(
+        default=False, verbose_name="Standard", help_text="Gilt für alle Vorlagenarten ohne eigene Hausvorlage"
+    )
+    # Briefkopf
+    show_logo = models.BooleanField(default=True, verbose_name="Logo im Briefkopf")
+    sender_line = VerschluesseltesTextfeld(
+        max_length=200, blank=True, verbose_name="Absenderzeile", einzeilig=True, help_text="z. B. Stadt Musterstadt"
+    )
+    header_text = VerschluesseltesTextfeld(
+        blank=True, verbose_name="Kopfzeile", help_text="Rechts im Briefkopf, z. B. Dienststelle und Anschrift"
+    )
+    footer_text = VerschluesseltesTextfeld(blank=True, verbose_name="Fußzeile", help_text="Eine Zeile je Absatz")
+    font = VerschluesseltesTextfeld(
+        max_length=60, blank=True, verbose_name="Schrift", einzeilig=True, help_text="Leer: Standardschrift"
+    )
+    font_size = models.PositiveSmallIntegerField(default=11, verbose_name="Schriftgröße (pt)")
+    margin_top = models.PositiveSmallIntegerField(default=25, verbose_name="Rand oben (mm)")
+    margin_right = models.PositiveSmallIntegerField(default=20, verbose_name="Rand rechts (mm)")
+    margin_bottom = models.PositiveSmallIntegerField(default=20, verbose_name="Rand unten (mm)")
+    margin_left = models.PositiveSmallIntegerField(default=25, verbose_name="Rand links (mm)")
+    #: Angaben im Infoblock (Schlüssel aus ``hausvorlage_service.INFOFELDER``); ``None``: Standard
+    info_fields = VerschluesseltesJSONFeld(null=True, blank=True, verbose_name="Infoblock")
+    #: Gliederung: Liste von ``{"key", "title", "required", "template_text"}``; ``None``: Standardgliederung
+    sections = VerschluesseltesJSONFeld(null=True, blank=True, verbose_name="Gliederung")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "session_house_templates"
+        verbose_name = "Hausvorlage"
+        verbose_name_plural = "Hausvorlagen"
+        ordering = ["-is_default", "created_at"]  # Bezeichnung verschlüsselt (#1695)
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant"], condition=models.Q(is_default=True), name="uniq_session_house_template_default"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return str(self.name)
+
+
+class SessionPaperKind(Mandantenbezug, models.Model):
+    """
+    Vorlagenart eines Mandanten (Issue #150): Kürzel, Bezeichnung, Nummernkreis, Hausvorlage, Gliederung,
+    Pflichtabschnitte und -angaben sowie die Standard-Beratungsfolge.
+
+    Jede Art gehört zu einer der festen Grundarten (``VORLAGENARTEN``), die als Schlüssel an der Vorlage
+    (``SessionPaper.paper_type``), in OParl und in den Mitzeichnungsregeln bleiben. Regeln ohne eigenen Wert nehmen
+    die Vorgabe der Grundart (``services/vorlagenart_service.py``).
+    """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant,
+        on_delete=models.CASCADE,
+        related_name="paper_kinds",
+        verbose_name="Mandant",
+    )
+    paper_type = models.CharField(max_length=100, choices=VORLAGENARTEN, verbose_name="Grundart")
+    #: Leer: Bezeichnung der Grundart
+    name = VerschluesseltesTextfeld(max_length=100, blank=True, verbose_name="Bezeichnung", einzeilig=True)
+    short_name = VerschluesseltesTextfeld(max_length=20, blank=True, verbose_name="Kürzel", einzeilig=True)
+    number_range = models.ForeignKey(
+        SessionNumberRange,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="paper_kinds",
+        verbose_name="Nummernkreis",
+        help_text="Leer: Nummernkreis nach Grundart und Körperschaft",
+    )
+    house_template = models.ForeignKey(
+        SessionHouseTemplate,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="paper_kinds",
+        verbose_name="Hausvorlage",
+        help_text="Leer: Standard-Hausvorlage",
+    )
+    #: ``{"sections", "required_sections", "required_fields", "consultations"}``; ``None`` oder fehlender Schlüssel:
+    #: Vorgabe der Grundart
+    rules = VerschluesseltesJSONFeld(null=True, blank=True, verbose_name="Regeln")
+    order = models.PositiveSmallIntegerField(default=0, verbose_name="Reihenfolge")
+    is_active = models.BooleanField(default=True, verbose_name="Aktiv")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "session_paper_kinds"
+        verbose_name = "Vorlagenart"
+        verbose_name_plural = "Vorlagenarten"
+        ordering = ["order", "created_at"]
+
+    def __str__(self) -> str:
+        return str(self.name or dict(VORLAGENARTEN).get(self.paper_type, self.paper_type))
+
+    @property
+    def label(self) -> str:
+        """Bezeichnung für die Oberfläche: eigene oder die der Grundart."""
+        return str(self)
+
+
 class SessionPaper(EncryptionMixin, models.Model):
     """
     Paper/Vorlage within Session RIS.
@@ -3502,10 +3631,22 @@ class SessionPaper(EncryptionMixin, models.Model):
         default="proposal",
         verbose_name="Vorlagenart",
     )
+    # Vorlagenart des Mandanten (Issue #150); leer: die erste aktive Art zur Grundart ``paper_type``
+    kind = models.ForeignKey(
+        SessionPaperKind,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="papers",
+        verbose_name="Vorlagenart des Mandanten",
+    )
 
     # Content
     main_text = VerschluesseltesTextfeld(blank=True, verbose_name="Sachverhalt")
     resolution_text = VerschluesseltesTextfeld(blank=True, verbose_name="Beschlussvorschlag")
+    #: Dokument aus dem Vorlageneditor (Issue #150): Abschnitte der Hausvorlage als bereinigtes HTML. Sachverhalt,
+    #: Beschlussvorschlag und Erläuterung der Finanzen leitet ``vorlagen_inhalt`` beim Speichern daraus ab.
+    content_html = VerschluesseltesTextfeld(blank=True, default="", db_default="", verbose_name="Dokument")
 
     # Non-public content (encrypted)
     confidential_text_encrypted = EncryptedTextField(blank=True, null=True, verbose_name="Vertraulicher Inhalt")
@@ -3691,9 +3832,19 @@ class SessionPaper(EncryptionMixin, models.Model):
             bestand = not self._state.adding
             vergeben = numbering_service.assign_if_due(self)
             if vergeben:
+                felder = {"reference", "reference_assigned_at", "sub_number"}
+                if self.content_html:
+                    from .services import vorlage_ausgabe
+
+                    # Platzhalter {vorlagennummer} im Dokument: Die Textfelder (Niederschrift, OParl) tragen jetzt
+                    # die Nummer statt „Nummer folgt“, auch wenn der Inhalt schon festgeschrieben ist (Issue #150)
+                    abgeleitet = vorlage_ausgabe.felder_ableiten(self)
+                    for feld, wert in abgeleitet.items():
+                        setattr(self, feld, wert)
+                    felder |= set(abgeleitet)
                 update_fields = kwargs.get("update_fields")
                 if update_fields is not None:
-                    kwargs["update_fields"] = {*update_fields, "reference", "reference_assigned_at", "sub_number"}
+                    kwargs["update_fields"] = {*update_fields, *felder}
             super().save(*args, **kwargs)
             if vergeben and bestand:
                 from .services import agenda_service
@@ -5956,6 +6107,8 @@ class SessionPaperVersion(Mandantenbezug, ImmutableRecord):
     deadline = models.DateField(null=True, blank=True, verbose_name="Frist")
     main_text = VerschluesseltesTextfeld(blank=True, verbose_name="Sachverhalt")
     resolution_text = VerschluesseltesTextfeld(blank=True, verbose_name="Beschlussvorschlag")
+    #: Dokument aus dem Vorlageneditor (Issue #150); leer bei Fassungen ohne Dokument
+    content_html = VerschluesseltesTextfeld(blank=True, default="", db_default="", verbose_name="Dokument")
     has_financial_impact = models.BooleanField(null=True, blank=True, verbose_name="Finanzielle Auswirkungen")
     financial_impact_note = VerschluesseltesTextfeld(
         blank=True, verbose_name="Erläuterung der finanziellen Auswirkungen"

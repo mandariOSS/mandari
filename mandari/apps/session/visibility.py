@@ -101,6 +101,11 @@ def agenda_item_visible(permissions: Collection[str], item: Any) -> bool:
     return als_zugriff(permissions).sieht_top(item)
 
 
+def oeffentlichkeit(objekt: Any) -> str:
+    """Öffentlichkeit einer Vorlage oder Sitzung als Wort (Infoblock der Hausvorlage, Issue #150); keine Prüfung."""
+    return "öffentlich" if objekt.is_public else "nichtöffentlich"
+
+
 def paper_visible(permissions: Collection[str], paper: Any) -> bool:
     """Einzelne Vorlage nach :func:`paper_q` (für bereits geladene Objekte)."""
     return als_zugriff(permissions).sieht_vorlage(paper)
