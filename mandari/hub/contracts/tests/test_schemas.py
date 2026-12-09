@@ -606,6 +606,12 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.change_request.withdraw": (COMMAND, "apps.work", frozenset({PB})),
     "work.change_request.approve": (COMMAND, "apps.work", frozenset({PB})),
     "work.change_request.reject": (COMMAND, "apps.work", frozenset({PB})),
+    "session.housetemplate.create": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.housetemplate.delete": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.housetemplate.update": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.paper.save_content": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.paperkind.create": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.paperkind.update": (COMMAND, "apps.session", frozenset({INTERN})),
 }
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
@@ -974,6 +980,25 @@ INHALTSFELDER: dict[str, list[str]] = {
     "work.membership.leave": ["#/properties/password"],
     "work.change_request.submit": ["#/properties/reason"],
     "work.change_request.reject": ["#/properties/comment"],
+    "session.housetemplate.create": [
+        "#/properties/name",
+        "#/properties/sender_line",
+        "#/properties/header_text",
+        "#/properties/footer_text",
+        "#/properties/sections/items/properties/title",
+        "#/properties/sections/items/properties/template_text",
+    ],
+    "session.housetemplate.update": [
+        "#/properties/name",
+        "#/properties/sender_line",
+        "#/properties/header_text",
+        "#/properties/footer_text",
+        "#/properties/sections/items/properties/title",
+        "#/properties/sections/items/properties/template_text",
+    ],
+    "session.paper.save_content": ["#/properties/content_html"],
+    "session.paperkind.create": ["#/properties/name", "#/properties/short_name"],
+    "session.paperkind.update": ["#/properties/name", "#/properties/short_name"],
 }
 
 #: Genauer Zuschnitt der Inhaltsfelder: jedes Feld, das am Ende einen Wert trägt, mit ``maxLength``.
@@ -1424,6 +1449,25 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     "work.membership.leave": {"#/properties/password": 1000},
     "work.change_request.submit": {"#/properties/reason": 5000},
     "work.change_request.reject": {"#/properties/comment": 2000},
+    "session.housetemplate.create": {
+        "#/properties/name": 100,
+        "#/properties/sender_line": 200,
+        "#/properties/header_text": 1000,
+        "#/properties/footer_text": 1000,
+        "#/properties/sections/items/properties/title": 200,
+        "#/properties/sections/items/properties/template_text": 5000,
+    },
+    "session.housetemplate.update": {
+        "#/properties/name": 100,
+        "#/properties/sender_line": 200,
+        "#/properties/header_text": 1000,
+        "#/properties/footer_text": 1000,
+        "#/properties/sections/items/properties/title": 200,
+        "#/properties/sections/items/properties/template_text": 5000,
+    },
+    "session.paper.save_content": {"#/properties/content_html": 5000000},
+    "session.paperkind.create": {"#/properties/name": 100, "#/properties/short_name": 20},
+    "session.paperkind.update": {"#/properties/name": 100, "#/properties/short_name": 20},
 }
 
 #: Die einzigen Muster in den ausgelieferten Schemas. „Verankert und ohne Leerraum“ schließt Sätze
@@ -1451,6 +1495,8 @@ MUSTER: dict[str, int] = {
     "^(?:alle|(?:rolle|thema):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$": 42,
     # Kennung einer Vorlage oder leer: Bindung eines Ende-zu-Ende verschlüsselten Beitrags (Issue #1697)
     "^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$": 36,
+    "^[a-z0-9_-]{0,60}$": 60,  # Schlüssel einer Schrift der Hausvorlage (Issue #150)
+    "^[a-z][a-z_]{0,39}$": 40,  # Kennung eines Abschnitts der Vorlagenart bzw. Hausvorlage (Issue #150)
 }
 
 _FELDNAME = re.compile(r"[a-z][a-z0-9_]{0,39}")

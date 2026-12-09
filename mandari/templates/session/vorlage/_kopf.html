@@ -1,0 +1,24 @@
+{% comment %}
+Kopf der ersten Seite einer Vorlage in der Hausvorlage (Issues #150, #1774): Briefkopf, Infoblock, Betreff und
+Beratungsfolge. Editor, Druckansicht und PDF zeigen ihn gleich (Satz-Kette, briefpapier.kopf_html), deshalb Maße in
+mm und pt (static/css/vorlage-dokument.css). Kontext aus apps/session/services/hausvorlage_service.kopf_html.
+{% endcomment %}
+<div class="satz-kopf-zeile">
+    <div class="satz-kopf-logo">{% if logo_src %}<img src="{{ logo_src }}" alt="">{% endif %}</div>
+    <div class="satz-kopf-adresse">{% for zeile in kopfzeilen %}{{ zeile }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</div>
+</div>
+{% if absender %}<p class="satz-kopf-absender">{{ absender }}</p>{% endif %}
+{% if info %}
+<dl class="vorlage-info">
+    {% for bezeichnung, wert in info %}<div><dt>{{ bezeichnung }}</dt><dd>{{ wert }}</dd></div>{% endfor %}
+</dl>
+{% endif %}
+{% if betreff %}<p class="vorlage-betreff">{{ betreff }}</p>{% endif %}
+{% if stationen %}
+<table class="vorlage-beratungsfolge">
+    <thead><tr><th>Beratungsfolge</th><th>Termin</th><th>Zuständigkeit</th></tr></thead>
+    <tbody>
+        {% for station in stationen %}<tr><td>{{ station.gremium }}</td><td>{{ station.termin }}</td><td>{{ station.rolle }}</td></tr>{% endfor %}
+    </tbody>
+</table>
+{% endif %}

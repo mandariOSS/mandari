@@ -19,7 +19,7 @@ from django.conf import settings
 from django.test import override_settings
 from django.urls import reverse
 
-from apps.common import pdf_chromium, schriften
+from apps.common import pdf_chromium, satz_druck, schriften
 from apps.common.feldverschluesselung import pks_wo
 from apps.work.motions import druck
 from apps.work.motions.export_service import motion_export_service
@@ -184,12 +184,12 @@ def test_verwendete_schriften_aus_dem_text() -> None:
     inhalt = sanitize_editor_html(
         '<p><span style="font-family: &quot;Noto Serif&quot;">a</span><span style="font-family: Tinos">b</span></p>'
     )
-    namen = [s.schluessel for s in druck.verwendete_schriften(inhalt, "arimo")]
+    namen = [s.schluessel for s in satz_druck.verwendete_schriften(inhalt, "arimo")]
     assert namen == ["arimo", "noto-serif", "tinos"]
 
 
 def test_schriften_css_mit_flachen_namen() -> None:
-    css = druck.schriften_css([schriften.aufloesen("Arial"), schriften.aufloesen("Calibri")])
+    css = satz_druck.schriften_css([schriften.aufloesen("Arial"), schriften.aufloesen("Calibri")])
     assert 'src: url("arimo-400.woff2") format("woff2")' in css
     assert 'src: url("carlito-700-kursiv.ttf") format("truetype")' in css
     assert "/" not in css.replace("font-family", "").split("url(")[1].split(")")[0].strip('"')
@@ -287,7 +287,7 @@ def chromium(monkeypatch: pytest.MonkeyPatch) -> type[_Client]:
     _Client.anfragen = []
     _Client.antwort = _Antwort(200, b"%PDF-1.7 chromium")
     monkeypatch.setattr("apps.common.pdf_chromium.httpx.Client", _Client)
-    monkeypatch.setattr(druck, "druck_skript", lambda: b"// satz")
+    monkeypatch.setattr(satz_druck, "druck_skript", lambda: b"// satz")
     return _Client
 
 
@@ -326,7 +326,7 @@ def test_titel_steht_beim_generierten_briefkopf_in_der_konfiguration(org: Any, a
 
 
 def test_cousine_fuer_code_im_druckpaket() -> None:
-    namen = [s.schluessel for s in druck.verwendete_schriften("<p><code>x</code></p>", "arimo")]
+    namen = [s.schluessel for s in satz_druck.verwendete_schriften("<p><code>x</code></p>", "arimo")]
     assert namen == ["arimo", "cousine"]
 
 
@@ -423,7 +423,7 @@ def test_unlesbare_druckdatei_faellt_zurueck(
     def kaputt() -> bytes:
         raise druck.DruckNichtMoeglichError("nicht lesbar")
 
-    monkeypatch.setattr(druck, "druck_skript", kaputt)
+    monkeypatch.setattr(satz_druck, "druck_skript", kaputt)
     with override_settings(GOTENBERG_URL="http://gotenberg:3000"):
         pdf = motion_export_service.export_to_pdf(_dokument(org, autorin, "<p>Text</p>"))
     assert pdf.startswith(b"%PDF") and chromium.anfragen == []
@@ -439,4 +439,4 @@ def test_statische_datei_nicht_lesbar(monkeypatch: pytest.MonkeyPatch, tmp_path:
 
     monkeypatch.setattr(Path, "read_bytes", verweigert)
     with pytest.raises(druck.DruckNichtMoeglichError):
-        druck._statisch("css/x.css")
+        satz_druck.statisch("css/x.css")

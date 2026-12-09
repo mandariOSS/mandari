@@ -1,5 +1,5 @@
 {% extends "session/pdf/package_base.html" %}
-{% comment %}Vorlage als Dokument der Sitzungsmappe und des ZIP-Pakets (Issue #218).{% endcomment %}
+{% comment %}Vorlage als Dokument der Sitzungsmappe und des ZIP-Pakets (Issue #218); mit Dokument aus dem Vorlageneditor dessen Abschnitte (Issue #150).{% endcomment %}
 
 {% block content %}
     <p class="kicker">{{ paper.get_paper_type_display }}</p>
@@ -18,6 +18,10 @@
         {% endif %}
     </table>
 
+    {% for titel, inhalt in abschnitte %}
+    <h2>{{ titel }}</h2>
+    <div class="dokument">{{ inhalt }}</div>
+    {% empty %}
     {% if paper.main_text %}
     <h2>Sachverhalt</h2>
     <p>{{ paper.main_text|linebreaksbr }}</p>
@@ -27,13 +31,14 @@
     <h2>Beschlussvorschlag</h2>
     <p>{{ paper.resolution_text|linebreaksbr }}</p>
     {% endif %}
+    {% endfor %}
 
     {% if paper.has_financial_impact is not None %}
     <h2>Finanzielle Auswirkungen</h2>
-    <p>{% if paper.has_financial_impact %}Ja{% if paper.financial_impact_note %} – {{ paper.financial_impact_note|linebreaksbr }}{% endif %}{% else %}Keine{% endif %}</p>
+    <p>{% if paper.has_financial_impact %}Ja{% if paper.financial_impact_note and not finanzen_im_dokument %} – {{ paper.financial_impact_note|linebreaksbr }}{% endif %}{% else %}Keine{% endif %}</p>
     {% endif %}
 
-    {% if not paper.main_text and not paper.resolution_text %}
+    {% if not abschnitte and not paper.main_text and not paper.resolution_text %}
     <p class="muted">Zu dieser Vorlage ist kein Text erfasst; maßgeblich sind die Anlagen.</p>
     {% endif %}
 {% endblock %}

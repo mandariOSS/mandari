@@ -1,5 +1,5 @@
 /**
- * Druck der Satz-Kette (Issue #1584): Vite-Einstieg der Druckansicht (templates/work/motions/satz/druck.html).
+ * Druck der Satz-Kette (Issue #1584): Vite-Einstieg der Druckansicht (templates/satz/druck.html).
  *
  * Setzt den Text mit denselben Erweiterungen und derselben Kette wie die Seitenansicht des Editors, nur ohne Lücke
  * zwischen den Seiten und ohne Briefpapier-Bild (das legt der Server als Vektor unter das PDF). Danach meldet die Seite
@@ -10,6 +10,7 @@
 
 import { Editor } from '@tiptap/core'
 import { dokumentErweiterungen, dokumentStarterKit } from '../editor/basis'
+import { vorlagenErweiterungen } from '../editor/vorlage'
 import { SatzSteuerung } from './steuerung'
 import type { SatzKonfig } from './vertrag'
 
@@ -41,7 +42,14 @@ async function setzen(): Promise<void> {
     element: rahmen,
     editable: false,
     content: inhaltEl.innerHTML,
-    extensions: [dokumentStarterKit(), ...dokumentErweiterungen({ satz: true, placeholder: '' })],
+    // Vorlagen in Session: Dokument aus festen Abschnitten mit gesperrten Überschriften (frontend/editor/vorlage.ts)
+    extensions: konfig.vorlage
+      ? [
+          dokumentStarterKit(false, true),
+          ...vorlagenErweiterungen(),
+          ...dokumentErweiterungen({ satz: true, placeholder: '' }),
+        ]
+      : [dokumentStarterKit(), ...dokumentErweiterungen({ satz: true, placeholder: '' })],
   })
   const satz = new SatzSteuerung(editor, rahmen, { luecke: 0, druck: true })
   const ergebnis = await satz.setzen(konfig)

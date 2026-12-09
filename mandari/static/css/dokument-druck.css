@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
- * Druckansicht der Satz-Kette (Issue #1584, templates/work/motions/satz/druck.html): eine Seite je Bogen ohne Rand.
+ * Druckansicht der Satz-Kette (Issue #1584, templates/satz/druck.html): eine Seite je Bogen ohne Rand.
  * Im Browser stehen die Bögen mittig auf grauer Fläche, im Druck (und im PDF) ohne Schatten.
  */
 @page {

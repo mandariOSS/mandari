@@ -44,7 +44,7 @@ from django.utils import timezone
 from apps.common.feldverschluesselung import fuer_update
 
 if TYPE_CHECKING:
-    from apps.session.models import SessionBody, SessionNumberRange, SessionPaper, SessionTenant
+    from apps.session.models import SessionBody, SessionNumberRange, SessionPaper, SessionPaperKind, SessionTenant
 
 TOKEN_RE = re.compile(r"\{(\w+)(?::(\d{1,2}))?\}")
 HAUPT_PLATZHALTER = {"lfd", "jahr", "jj", "wp", "prefix", "gremium", "koerperschaft"}
@@ -183,16 +183,26 @@ def _scope(number_range: SessionNumberRange, werte: dict[str, Any]) -> str:
     return "|".join(teile)
 
 
-def range_for(tenant: SessionTenant, paper_type: str, body: SessionBody | None = None) -> SessionNumberRange | None:
+def range_for(
+    tenant: SessionTenant,
+    paper_type: str,
+    body: SessionBody | None = None,
+    *,
+    kind: SessionPaperKind | None = None,
+) -> SessionNumberRange | None:
     """
     Aktiver Nummernkreis für eine Vorlagenart in einer Körperschaft; None ohne Kreis.
 
-    Vorrang (Issue #756): Kreis der Körperschaft vor dem Kreis für alle Körperschaften, jeweils der Kreis der
-    Vorlagenart vor dem für alle Arten. Kreise anderer Körperschaften gelten nie. Ohne ``body`` (Vorschau ohne
+    Vorrang: der Kreis der Vorlagenart des Mandanten (``kind``, Issue #150), wenn er aktiv ist und für die Körperschaft
+    gilt; dann (Issue #756) der Kreis der Körperschaft vor dem Kreis für alle Körperschaften, jeweils der Kreis der
+    Grundart vor dem für alle Arten. Kreise anderer Körperschaften gelten nie. Ohne ``body`` (Vorschau ohne
     Vorlage) zählen nur die Kreise für alle Körperschaften.
     """
-    kandidaten: dict[tuple[bool, bool], SessionNumberRange] = {}
     body_id = body.pk if body is not None else None
+    eigener = kind.number_range if kind is not None and kind.number_range_id is not None else None
+    if eigener is not None and eigener.is_active and eigener.body_id in (None, body_id):
+        return eigener
+    kandidaten: dict[tuple[bool, bool], SessionNumberRange] = {}
     for rng in tenant.number_ranges.filter(is_active=True).order_by("order", "created_at"):
         if rng.body_id is not None and rng.body_id != body_id:
             continue
@@ -271,7 +281,9 @@ def assign_if_due(paper: SessionPaper) -> bool:
         return False
     if paper.parent_paper_id and paper.relation_type:
         return _assign_sub_number(paper)
-    number_range = range_for(paper.tenant, paper.paper_type, paper.body)
+    from . import vorlagenart_service
+
+    number_range = range_for(paper.tenant, paper.paper_type, paper.body, kind=vorlagenart_service.art_fuer(paper))
     if number_range is None or not is_due(number_range, paper):
         return False
     stichtag = timezone.localdate()

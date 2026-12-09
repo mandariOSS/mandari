@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.paperkind.create:v1",
+  "title": "Vorlagenart anlegen",
+  "description": "Die Verwaltung legt eine Vorlagenart zu einer Grundart an, mit Kürzel, Bezeichnung, Nummernkreis, Hausvorlage, Abschnitten, Pflichtabschnitten und -angaben und Standard-Beratungsfolge. Die Grundart bleibt danach fest. Recht im Mandanten: Einstellungen verwalten. Die Quittung nennt die Kennung der Art. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "paper_type"
+  ],
+  "properties": {
+    "paper_type": {
+      "title": "Grundart",
+      "description": "Feste Grundart, die als Schlüssel an der Vorlage und in OParl steht.",
+      "type": "string",
+      "enum": [
+        "proposal",
+        "report",
+        "motion",
+        "inquiry",
+        "major_inquiry",
+        "answer",
+        "recommendation",
+        "amendment",
+        "resolution",
+        "bylaw",
+        "budget",
+        "other"
+      ]
+    },
+    "name": {
+      "title": "Bezeichnung",
+      "description": "Bezeichnung der Art, z. B. Ergänzungsvorlage; leer: Bezeichnung der Grundart.",
+      "type": "string",
+      "maxLength": 100,
+      "x-content": true
+    },
+    "short_name": {
+      "title": "Kürzel",
+      "description": "Kürzel der Art, z. B. BV; leer: Kürzel der Grundart.",
+      "type": "string",
+      "maxLength": 20,
+      "x-content": true
+    },
+    "number_range": {
+      "title": "Nummernkreis",
+      "description": "Kennung eines Nummernkreises des Mandanten; leer: Nummernkreis nach Grundart und Körperschaft.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "house_template": {
+      "title": "Hausvorlage",
+      "description": "Kennung einer Hausvorlage des Mandanten; leer: Standard-Hausvorlage.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "sections": {
+      "title": "Abschnitte",
+      "description": "Kennungen der Abschnitte des Dokuments in ihrer Reihenfolge (aus der Gliederung der Hausvorlage); null: Vorgabe der Grundart.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 20,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z_]{0,39}$"
+      }
+    },
+    "required_sections": {
+      "title": "Pflichtabschnitte",
+      "description": "Abschnitte, die vor der Vorlage zur Freigabe ausgefüllt sein müssen (zusätzlich zu den Pflichtabschnitten der Hausvorlage); null: keine weiteren.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 20,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z_]{0,39}$"
+      }
+    },
+    "required_fields": {
+      "title": "Pflichtangaben",
+      "description": "Angaben, die vor der Vorlage zur Freigabe gesetzt sein müssen; null: keine.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 6,
+      "items": {
+        "type": "string",
+        "enum": [
+          "date",
+          "deadline",
+          "main_organization",
+          "lead_department",
+          "originator_organization",
+          "has_financial_impact"
+        ]
+      }
+    },
+    "consultations": {
+      "title": "Standard-Beratungsfolge",
+      "description": "Stationen, die eine neue Vorlage dieser Art bekommt: Gremium und Rolle; null: keine.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "organization"
+        ],
+        "properties": {
+          "organization": {
+            "title": "Gremium",
+            "description": "Kennung eines Gremiums des Mandanten.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "title": "Rolle",
+            "description": "Vorberatung, Anhörung, Entscheidung oder Kenntnisnahme; ohne Angabe Vorberatung.",
+            "type": "string",
+            "enum": [
+              "preliminary",
+              "hearing",
+              "decision",
+              "information"
+            ]
+          }
+        }
+      }
+    },
+    "order": {
+      "title": "Reihenfolge",
+      "description": "Position in der Auswahl, aufsteigend.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 999
+    },
+    "is_active": {
+      "title": "Aktiv",
+      "description": "Nur aktive Arten stehen beim Anlegen einer Vorlage zur Wahl.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "paper_type": "proposal",
+      "name": "Ergänzungsvorlage",
+      "short_name": "EV",
+      "sections": [
+        "beschlussvorschlag",
+        "sachverhalt"
+      ],
+      "required_fields": [
+        "lead_department"
+      ]
+    },
+    {
+      "paper_type": "motion",
+      "consultations": [
+        {
+          "organization": "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f",
+          "role": "decision"
+        }
+      ]
+    }
+  ]
+}

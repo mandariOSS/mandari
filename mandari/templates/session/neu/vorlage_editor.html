@@ -1,0 +1,140 @@
+{% extends "session/base_session.html" %}
+{% load static django_vite %}
+{% comment %}
+Vorlageneditor (Issue #150, Svens Entscheidung vom 09.12.2026: „ein Dokument wie Word“): die Vorlage auf Seiten im
+Hauslayout mit Briefkopf, Infoblock und Beratungsfolge. Die Abschnitte der Hausvorlage stehen fest, ihre Überschriften
+sind gesperrt; Platzhalter zeigen echte Werte. Eine Kopfzeile (zurück, Titel, Speicherstand, Ansicht, Herunterladen),
+eine Werkzeugleiste, links die Gliederung mit den Pflichtabschnitten. Alpine-Komponente vorlagenEditor
+(frontend/alpine/vorlagen-editor.ts), Daten aus PaperEditorView (apps/session/views/vorlageneditor.py).
+{% endcomment %}
+
+{% block page_title %}{{ paper.name }}{% endblock %}
+{% block gestaltung %}neu{% endblock %}
+{% block brotkrumen_aktuell %}<c-rahmen.brotkrume href="{% url 'session:paper_detail' tenant_slug=tenant_slug paper_id=paper.id %}">{{ paper.display_reference|default:paper.name|truncatechars:60 }}</c-rahmen.brotkrume><c-rahmen.brotkrume>Dokument</c-rahmen.brotkrume>{% endblock %}
+
+{% block extra_head %}
+{% vite_asset 'frontend/editor/index.ts' %}
+{# Schriften und Satz der Seiten: dieselben Dateien wie im PDF (Issue #1584) #}
+<link rel="stylesheet" href="{% static 'vendor/schriften/schriften.css' %}">
+<link rel="stylesheet" href="{% static 'css/dokument-satz.css' %}">
+<link rel="stylesheet" href="{% static 'css/vorlage-dokument.css' %}">
+{% endblock %}
+
+{% block page_content %}
+{{ editor_daten|json_script:"vorlage-editor-daten" }}
+<div class="vorlage-editor -mt-6 flex flex-col text-sm text-gray-900 dark:text-gray-100" x-data="vorlagenEditor"
+     :class="{ 'vorlage-seiten': seitenansicht }" @click.outside="menueSchliessen()" data-testid="vorlageneditor">
+
+    {# Kopfzeile: zurück, Titel und Stand links; Ansicht und Herunterladen rechts #}
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 border-b border-gray-200 dark:border-gray-700">
+        <c-ui.symbolknopf href="{% url 'session:paper_detail' tenant_slug=tenant_slug paper_id=paper.id %}" icon="arrow-left" titel="Zur Vorlage" />
+        <div class="min-w-0 flex-1">
+            <h1 class="m-0 truncate text-base font-semibold">{{ paper.name }}</h1>
+            <p class="m-0 flex flex-wrap gap-x-3 text-xs text-gray-600 dark:text-gray-400">
+                <span class="tabular-nums">{{ paper.display_reference|default:"ohne Nummer" }} · {{ dok.art.label|default:paper.get_paper_type_display }}</span>
+                <span role="status" aria-live="polite" data-testid="speicherstand">
+                    <span x-text="zustandText">{% if bearbeitbar %}Gespeichert{% else %}Nur lesen{% endif %}</span><template x-if="wiederholbar"><button type="button" class="ml-1 underline" @click="speichern()">Erneut versuchen</button></template>
+                </span>
+                <span x-show="seitenansicht" x-text="seitenText" class="hidden sm:inline tabular-nums"></span>
+                <span x-show="pflichtText" x-cloak x-text="pflichtText" class="text-amber-800 dark:text-amber-300"></span>
+            </p>
+        </div>
+        <button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-md px-2 hover:bg-band-grau focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600"
+                @click="ansichtWechseln()" :aria-pressed="seitenansicht.toString()" title="Seiten wie im PDF oder nur den Text zeigen">
+            <i data-lucide="file-text" class="w-4 h-4" aria-hidden="true"></i><span class="hidden sm:inline">Seiten</span>
+        </button>
+        <div class="relative" x-data="{ offen: false }" @keydown.escape="offen = false" @click.outside="offen = false">
+            <button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-md px-2 hover:bg-band-grau focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600"
+                    @click="offen = !offen" :aria-expanded="offen.toString()" aria-controls="vorlage-herunterladen" aria-haspopup="true">
+                <i data-lucide="download" class="w-4 h-4" aria-hidden="true"></i><span class="hidden sm:inline">Herunterladen</span>
+            </button>
+            <div id="vorlage-herunterladen" x-show="offen" x-cloak role="menu" aria-label="Herunterladen"
+                 class="absolute right-0 top-full z-40 mt-1 w-56 rounded-lg bg-band-hell py-1.5 shadow-xl ring-1 ring-gray-900/10 dark:ring-white/10">
+                <c-rahmen.menue-eintrag href="{% url 'session:paper_document' tenant_slug=tenant_slug paper_id=paper.id format_schluessel='pdf' %}" icon="file-text">PDF</c-rahmen.menue-eintrag>
+                <c-rahmen.menue-eintrag href="{% url 'session:paper_document' tenant_slug=tenant_slug paper_id=paper.id format_schluessel='docx' %}" icon="file-type">Word (.docx)</c-rahmen.menue-eintrag>
+                <c-rahmen.menue-eintrag href="{% url 'session:paper_document' tenant_slug=tenant_slug paper_id=paper.id format_schluessel='odt' %}" icon="file-type">OpenDocument (.odt)</c-rahmen.menue-eintrag>
+                <c-rahmen.menue-eintrag href="{% url 'session:paper_document' tenant_slug=tenant_slug paper_id=paper.id format_schluessel='druck' %}?drucken=1" icon="printer" target="_blank" rel="noopener">Drucken …</c-rahmen.menue-eintrag>
+            </div>
+        </div>
+    </div>
+
+    {% if gesperrt %}
+    <p class="m-0 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 bg-band-grau">Die Vorlage ist zur Freigabe vorgelegt oder freigegeben. Der Text lässt sich nur noch lesen.</p>
+    {% endif %}
+    <p x-show="sperrgrund" x-cloak x-text="sperrgrund" role="alert" class="m-0 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 bg-band-grau"></p>
+
+    {% if bearbeitbar %}
+    {# Eine Werkzeugleiste (40 px); am Handy scrollt sie waagerecht #}
+    <div class="relative border-b border-gray-200 dark:border-gray-700">
+        <div role="toolbar" aria-label="Text formatieren" class="flex h-10 items-center gap-0.5 overflow-x-auto">
+            <c-ui.symbolknopf icon="undo-2" titel="Rückgängig (Strg+Z)" @click="format('rueckgaengig')" />
+            <c-ui.symbolknopf icon="redo-2" titel="Wiederholen (Strg+Y)" @click="format('wiederholen')" />
+            <span class="mx-1 h-5 w-px shrink-0 bg-gray-200 dark:bg-gray-700" aria-hidden="true"></span>
+            <c-ui.symbolknopf icon="bold" titel="Fett (Strg+B)" @click="format('fett')" ::aria-pressed="fett.toString()" ::class="fett && 'bg-band-grau'" />
+            <c-ui.symbolknopf icon="italic" titel="Kursiv (Strg+I)" @click="format('kursiv')" ::aria-pressed="kursiv.toString()" ::class="kursiv && 'bg-band-grau'" />
+            <c-ui.symbolknopf icon="underline" titel="Unterstrichen (Strg+U)" @click="format('unterstrichen')" ::aria-pressed="unterstrichen.toString()" ::class="unterstrichen && 'bg-band-grau'" />
+            <span class="mx-1 h-5 w-px shrink-0 bg-gray-200 dark:bg-gray-700" aria-hidden="true"></span>
+            <c-ui.symbolknopf icon="list" titel="Aufzählung" @click="format('aufzaehlung')" ::aria-pressed="aufzaehlung.toString()" ::class="aufzaehlung && 'bg-band-grau'" />
+            <c-ui.symbolknopf icon="list-ordered" titel="Nummerierung" @click="format('nummerierung')" ::aria-pressed="nummerierung.toString()" ::class="nummerierung && 'bg-band-grau'" />
+            <c-ui.symbolknopf icon="table" titel="Tabelle einfügen" @click="format('tabelle')" />
+            <span class="mx-1 h-5 w-px shrink-0 bg-gray-200 dark:bg-gray-700" aria-hidden="true"></span>
+            <button type="button" class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 hover:bg-band-grau focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600"
+                    @click="menueUmschalten('platzhalter')" :aria-expanded="(menue === 'platzhalter').toString()" aria-controls="vorlage-platzhalter" aria-haspopup="true">
+                <i data-lucide="braces" class="w-4 h-4" aria-hidden="true"></i>Platzhalter
+            </button>
+            {% if editor_daten.bausteine %}
+            <button type="button" class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 hover:bg-band-grau focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600"
+                    @click="menueUmschalten('bausteine')" :aria-expanded="(menue === 'bausteine').toString()" aria-controls="vorlage-bausteine" aria-haspopup="true">
+                <i data-lucide="text-quote" class="w-4 h-4" aria-hidden="true"></i>Textbausteine
+            </button>
+            {% endif %}
+            <button type="button" class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 hover:bg-band-grau focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600 disabled:opacity-50"
+                    @click="wordWaehlen()" :disabled="importLaeuft" title="Text aus einer Word-Datei übernehmen">
+                <i data-lucide="file-up" class="w-4 h-4" aria-hidden="true"></i>Word-Datei
+            </button>
+            <input type="file" x-ref="wordDatei" class="hidden" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" @change="wordImportieren($event)" aria-label="Word-Datei wählen">
+        </div>
+        <div id="vorlage-platzhalter" x-show="menue === 'platzhalter'" x-cloak role="menu" aria-label="Platzhalter einfügen"
+             class="absolute left-0 top-full z-40 mt-1 max-h-80 w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg bg-band-hell py-1.5 shadow-xl ring-1 ring-gray-900/10 dark:ring-white/10">
+            <template x-for="eintrag in platzhalter" :key="eintrag.key">
+                <button type="button" role="menuitem" class="flex w-full items-baseline justify-between gap-3 px-3 py-1.5 text-left hover:bg-band-grau focus:bg-band-grau focus:outline-hidden"
+                        @click="platzhalterEinfuegen(eintrag.key)">
+                    <span x-text="eintrag.label"></span><span class="truncate text-xs text-gray-600 dark:text-gray-400" x-text="eintrag.wert || 'noch leer'"></span>
+                </button>
+            </template>
+        </div>
+        <div id="vorlage-bausteine" x-show="menue === 'bausteine'" x-cloak role="menu" aria-label="Textbaustein einfügen"
+             class="absolute left-0 top-full z-40 mt-1 max-h-80 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg bg-band-hell py-1.5 shadow-xl ring-1 ring-gray-900/10 dark:ring-white/10">
+            <template x-for="(baustein, index) in bausteine" :key="index">
+                <button type="button" role="menuitem" class="block w-full px-3 py-1.5 text-left hover:bg-band-grau focus:bg-band-grau focus:outline-hidden"
+                        @click="bausteinEinfuegen(index)" x-text="baustein.titel"></button>
+            </template>
+        </div>
+    </div>
+    {% endif %}
+
+    {# Gliederung links (ab 1024 px), Dokument mittig #}
+    <div class="grid items-start gap-x-8 pt-6 pb-24 lg:grid-cols-[12rem_minmax(0,1fr)]">
+        <nav class="hidden lg:block sticky top-4 text-[13px]" aria-label="Gliederung">
+            <h2 class="mb-1.5 text-xs font-medium text-gray-600 dark:text-gray-400">Gliederung</h2>
+            <ul class="m-0 list-none p-0">
+                <template x-for="eintrag in gliederung" :key="eintrag.key">
+                    <li>
+                        <a href="#" class="flex items-baseline justify-between gap-2 rounded py-1 text-gray-700 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white"
+                           @click.prevent="zuAbschnitt(eintrag.key)">
+                            <span x-text="eintrag.titel"></span>
+                            <span x-show="eintrag.pflicht && eintrag.leer" class="shrink-0 text-xs text-amber-800 dark:text-amber-300">Pflicht, leer</span>
+                        </a>
+                    </li>
+                </template>
+            </ul>
+        </nav>
+        <div class="min-w-0" data-vorlage-blatt>
+            {# Hülle der Seitenansicht: trägt die gezoomte Größe des Seitenstapels (frontend/satz/steuerung.ts) #}
+            <div class="satz-huelle">
+                <div id="editor-container" class="editor-page"></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
