@@ -32,6 +32,20 @@
 
 [[eintrag]]
 datum = 2026-12-09
+version = "0.14.7"
+bereich = "sitzungen"
+titel = "Eigene Anlagen stehen in jedem Gremium, das die Vorlage berät."
+text = """Legen Sie in der Sitzungsvorbereitung eine Datei oder einen Link an einem TOP mit Vorlage ab, finden Sie die Anlage jetzt auch in den anderen Gremien, die dieselbe Vorlage beraten: Der Änderungsantrag aus dem Finanzausschuss steht so auch im Rat. Das gilt auch für bereits abgelegte Anlagen. Ein Haken ist dafür nicht mehr nötig, andere Fraktionen sehen Ihre Anlagen weiterhin nicht."""
+
+[[eintrag]]
+datum = 2026-12-09
+version = "0.14.7"
+bereich = "sitzungen"
+titel = "Die Auswahl „Andere …“ ist im dunklen Modus wieder gut lesbar."
+text = """In der Sitzungsvorbereitung zeigt die aufgeklappte Auswahl „Andere …“ ihre Einträge jetzt in den Farben der Seite und markiert den gewählten mit einem Haken. Der Platzhalter „Andere …“ steht nicht mehr als Eintrag in der Liste, und ein langer Eintrag wird im Feld sauber gekürzt."""
+
+[[eintrag]]
+datum = 2026-12-09
 version = "0.14.6"
 bereich = "sitzungen"
 titel = "Der Weg einer Vorlage steht jetzt als eigener Reiter in der Vorbereitung."
