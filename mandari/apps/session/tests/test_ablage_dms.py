@@ -1079,6 +1079,28 @@ def test_feed_cursor_nach_zwoelf_monaten_abgelaufen(welt: Welt) -> None:
     assert [e.objekt for e in aenderungen.lesen(welt.tenant, after=cursor_neu(welt)).eintraege] == [juenger.objekt]
 
 
+def test_feed_aufraeumen_waehrend_des_lesens_ergibt_410(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Das Aufräumen läuft zwischen Cursorprüfung und Seitenabruf: trotzdem Neuabgleich statt stiller Lücke."""
+    for _ in range(2):
+        SessionAblageAenderung.objects.create(
+            tenant=welt.tenant, art=aenderungen.AKTE, objekt=uuid.uuid4(), aktion=aenderungen.GEAENDERT
+        )
+    erste = aenderungen.lesen(welt.tenant, after=None, limit=1)
+    SessionAblageAenderung.objects.filter(tenant=welt.tenant).update(zeitpunkt=timezone.now() - timedelta(days=400))
+    SessionAblageAenderung.objects.create(
+        tenant=welt.tenant, art=aenderungen.AKTE, objekt=uuid.uuid4(), aktion=aenderungen.GEAENDERT
+    )
+    original = aenderungen._zeilen
+
+    def gleichzeitig(*args: Any) -> list[SessionAblageAenderung]:
+        aenderungen.aufraeumen()
+        return original(*args)
+
+    monkeypatch.setattr(aenderungen, "_zeilen", gleichzeitig)
+    with pytest.raises(changes.CursorExpiredError):
+        aenderungen.lesen(welt.tenant, after=erste.cursor)
+
+
 # =============================================================================
 # Oberfläche
 # =============================================================================

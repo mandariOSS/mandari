@@ -119,13 +119,15 @@ def lesen(tenant: SessionTenant, *, after: str | None, limit: int = DEFAULT_LIMI
         cursor = changes.decode_cursor(tenant.pk, after, EPOCH)
         if (timezone.localdate() - cursor.day).days > AUFBEWAHRUNG_TAGE:
             raise changes.CursorExpiredError
-        # Der zuletzt gelesene Eintrag ist schon aufgeräumt: Dahinter kann ungelesen etwas fehlen (ein Abnehmer, der
-        # einen Rückstand seitenweise liest, hat einen frischen Cursor auf alte Einträge), also Neuabgleich
-        if cursor.seq and not SessionAblageAenderung.objects.filter(tenant=tenant, id=cursor.seq).exists():
-            raise changes.CursorExpiredError
         ab = cursor.seq
     limit = max(1, min(int(limit), MAX_LIMIT))
-    zeilen = list(SessionAblageAenderung.objects.filter(tenant=tenant, id__gt=ab).order_by("id")[: limit + 1])
+    zeilen = _zeilen(tenant, ab, limit)
+    # Der zuletzt gelesene Eintrag ist schon aufgeräumt: Dahinter kann ungelesen etwas fehlen (ein Abnehmer, der einen
+    # Rückstand seitenweise liest, hat einen frischen Cursor auf alte Einträge), also Neuabgleich. Geprüft nach dem
+    # Lesen der Seite: Aufgeräumt wird nach Alter, ein gelöschter ungelesener Eintrag nimmt den älteren zuletzt
+    # gelesenen mit; so fällt auch ein Aufräumen auf, das gleichzeitig läuft
+    if ab and not SessionAblageAenderung.objects.filter(tenant=tenant, id=ab).exists():
+        raise changes.CursorExpiredError
     weitere = len(zeilen) > limit
     zeilen = zeilen[:limit]
     eintraege = [
@@ -140,6 +142,11 @@ def lesen(tenant: SessionTenant, *, after: str | None, limit: int = DEFAULT_LIMI
     ]
     stand = eintraege[-1].cursor if eintraege else (after or cursor_fuer(tenant, 0))
     return Seite(eintraege=eintraege, cursor=stand, weitere=weitere)
+
+
+def _zeilen(tenant: SessionTenant, ab: int, limit: int) -> list[SessionAblageAenderung]:
+    """Höchstens ``limit + 1`` Einträge hinter der Folgenummer ``ab`` (der letzte zeigt nur, ob es weitere gibt)."""
+    return list(SessionAblageAenderung.objects.filter(tenant=tenant, id__gt=ab).order_by("id")[: limit + 1])
 
 
 def aufraeumen() -> int:
