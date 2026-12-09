@@ -307,7 +307,7 @@ def test_nachweis_fehlt_sperrt_genehmigung(stadt: Stadt) -> None:
         person=person,
         verdienstausfall="nachweis",
         stundensatz="52,00",
-        nachweis_gueltig_bis=date(2026, 6, 30),
+        nachweis_bis="2026-06-30",
     )
     SessionAttendance.objects.create(
         meeting=stadt.sitzung(DIENSTAG, time(9), time(11)), person=person, status="present"
@@ -873,7 +873,7 @@ def test_profil_ersetzt_keinen_beleg(stadt: Stadt, verlangt: str, stand: str) ->
         person=person,
         verdienstausfall="nachweis",
         stundensatz="30",
-        nachweis_gueltig_bis=date(2027, 6, 30),
+        nachweis_bis="2027-06-30",
     )
     SessionAttendance.objects.create(
         meeting=stadt.sitzung(DIENSTAG, time(9), time(11)), person=person, status="present"
@@ -907,9 +907,11 @@ def test_personengruppe_am_tag_des_anlasses(stadt: Stadt) -> None:
     for sitzung in (vorher, nachher):
         SessionAttendance.objects.create(meeting=sitzung, person=person, status="present")
     stadt.lauf()
-    betraege = {
-        p.attendance.meeting_id: p.amount for p in SessionAllowance.objects.filter(person=person, kind="sitzungsgeld")
-    }
+    betraege = dict(
+        SessionAllowance.objects.filter(person=person, kind="sitzungsgeld").values_list(
+            "attendance__meeting_id", "amount"
+        )
+    )
     assert betraege == {vorher.pk: Decimal("30.00"), nachher.pk: Decimal("50.00")}
 
 
@@ -1039,7 +1041,7 @@ def test_bericht_zaehlt_nur_sitzungen_und_auskunft_nennt_zeiten(stadt: Stadt) ->
         meeting=stadt.sitzung(DIENSTAG, time(17), time(19)), person=person, status="present"
     )
     stadt.lauf()
-    zeilen, summen = report_service.allowance_stats(stadt.tenant, 2026)
+    zeilen, summen = report_service.allowance_stats(stadt.tenant, 2026)  # type: ignore[no-untyped-call]
     assert (zeilen[0]["count"], zeilen[0]["amount"], summen["count"]) == (1, Decimal("34.50"), 1)
 
     sitzung = _melden(stadt, person)
@@ -1062,15 +1064,13 @@ def test_profil_ist_vollstaendig_mit_dem_personenschluessel_verschluesselt(stadt
     from apps.common.feldverschluesselung import ART_PERSON, PRAEFIX
 
     person = stadt.person("Gimpel")
-    profil = SessionEntschaedigungsprofil.objects.create(
-        tenant=stadt.tenant,
-        person=person,
-        personengruppe="sachkundig_buerger",
-        verdienstausfall="selbststaendig",
-        nachweis_gueltig_bis=date(2027, 3, 31),
-        haushaltsfuehrung=True,
-        verkehrsmittel="oepnv",
+    profil = SessionEntschaedigungsprofil(
+        tenant=stadt.tenant, person=person, personengruppe="sachkundig_buerger", verdienstausfall="selbststaendig"
     )
+    profil.nachweis_gueltig_bis = date(2027, 3, 31)
+    profil.haushaltsfuehrung = True
+    profil.verkehrsmittel = "oepnv"
+    profil.save()
     for feld in ("personengruppe", "verdienstausfall", "nachweis_bis", "haushalt", "verkehrsmittel"):
         roh = (
             SessionEntschaedigungsprofil._base_manager.filter(pk=profil.pk)
