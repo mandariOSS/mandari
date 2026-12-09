@@ -2146,6 +2146,53 @@ class DatabaseStorage:
 
     # ========== Meeting Operations ==========
 
+    async def superseded_meetings(self, body_id: UUID, vorsatz: str) -> list[tuple[str, list[str]]]:
+        """
+        Sitzungen der Kommune, die die Quelle unter neuer Kennung weiterführt, mit den Kennungen ihrer noch nicht
+        markierten Tagesordnungspunkte (Issue #868, Regeln in ``src/sync/ersetzte_sitzungen.py``): Eine nicht
+        markierte Sitzung derselben Kommune steht unter der Kennung mit ``vorsatz`` vor dem letzten Teil, beginnt am
+        selben Tag, und die Quelle hat die alte Fassung zuletzt vor der neuen geändert. Nur lesend.
+        """
+        alt = aliased(OParlMeeting)
+        neu = aliased(OParlMeeting)
+        # Letzter Teil der Adresse bekommt den Vorsatz; Kennungen, die ihn schon tragen, haben keinen Nachfolger
+        nachfolger = func.regexp_replace(alt.external_id, r"/([^/?#]+)$", rf"/{vorsatz}\1")
+        async with self.get_session() as session:
+            result = await session.execute(
+                select(alt.id, alt.external_id)
+                .join(
+                    neu,
+                    and_(
+                        neu.external_id == nachfolger,
+                        neu.body_id == alt.body_id,
+                        neu.deleted == False,  # noqa: E712
+                    ),
+                )
+                .where(
+                    alt.body_id == body_id,
+                    alt.deleted == False,  # noqa: E712
+                    alt.external_id.op("!~")(rf"/{vorsatz}[^/?#]+$"),
+                    func.date(alt.start) == func.date(neu.start),
+                    alt.oparl_modified < neu.oparl_modified,
+                )
+                .order_by(alt.external_id)
+            )
+            sitzungen = [(row[0], row[1]) for row in result.all()]
+            if not sitzungen:
+                return []
+            punkte: dict[UUID, list[str]] = {meeting_id: [] for meeting_id, _ in sitzungen}
+            result = await session.execute(
+                select(OParlAgendaItem.meeting_id, OParlAgendaItem.external_id)
+                .where(
+                    OParlAgendaItem.meeting_id.in_(list(punkte)),
+                    OParlAgendaItem.deleted == False,  # noqa: E712
+                )
+                .order_by(OParlAgendaItem.external_id)
+            )
+            for meeting_id, external_id in result.all():
+                punkte[meeting_id].append(external_id)
+        return [(external_id, punkte[meeting_id]) for meeting_id, external_id in sitzungen]
+
     async def upsert_meeting(
         self,
         meeting: ProcessedMeeting,
