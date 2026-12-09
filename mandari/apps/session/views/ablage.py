@@ -81,6 +81,10 @@ FUEHRUNG_TEXT: dict[str, str] = {
 UEBERGABEN_LISTE = 10
 #: Angaben der Anbindung im Formular → Schlüssel in ihren Einstellungen (wie ``befehle.dms.EINSTELLUNG``)
 ANBINDUNG_FELDER = dms_befehle.EINSTELLUNG
+AUSSONDERUNG_UNLESBAR = (
+    "Das Aussonderungspaket wurde nicht erstellt: Der Inhalt eines Dokuments ist gerade nicht lesbar. "
+    "Bitte später erneut versuchen; besteht der Fehler weiter, das Dokument prüfen lassen."
+)
 
 
 def _zahl_oder_leer(roh: Any) -> Any:
@@ -287,8 +291,10 @@ class AussonderungView(_AblageMixin, View):
     Aussonderungspaket einer Akte für das Archiv: xdomea-Nachricht 0503 (Fassung 4.0.0) mit allen Dokumenten als ZIP.
 
     Recht „Einstellungen verwalten“, und die Person muss jedes Dokument der Akte sehen dürfen (das Paket enthält auch
-    die nichtöffentlichen). Der Abruf steht immer im Prüfprotokoll. Die Akte bleibt unverändert; Bewertung und
-    Löschung nach der Übernahme durch das Archiv sind Folgepunkte.
+    die nichtöffentlichen); das Paket entsteht aus genau den geprüften Dokumenten. Der Abruf steht immer im
+    Prüfprotokoll, scheitert der Eintrag, gibt es kein Paket. Ist ein gespeicherter Inhalt nicht lesbar, gibt es
+    ebenfalls keins, sondern eine Meldung. Die Akte bleibt unverändert; Bewertung und Löschung nach der Übernahme durch
+    das Archiv sind Folgepunkte.
     """
 
     permission_required = "manage_settings"
@@ -300,18 +306,28 @@ class AussonderungView(_AblageMixin, View):
         akte = akten.sichtbare_akten(self.tenant, self.session_permissions).filter(pk=self.kwargs["akte_id"]).first()
         if akte is None:
             raise Http404("Akte nicht gefunden")
-        if akten.dokumente(akte, self.session_permissions).count() != akten.alle_dokumente(akte).count():
+        sichtbar = set(akten.dokumente(akte, self.session_permissions).values_list("pk", flat=True))
+        if sichtbar != set(akten.alle_dokumente(akte).values_list("pk", flat=True)):
             raise Http404("Akte nicht gefunden")
-        kopf, dokumente = uebergabe.aussonderung(akte)
+        try:
+            kopf, dokumente, geloescht = uebergabe.aussonderung(akte, nur=sichtbar)
+        except uebergabe.AussonderungError:
+            messages.error(request, AUSSONDERUNG_UNLESBAR)
+            return redirect("session:ablage_akte", tenant_slug=self.tenant.slug, akte_id=akte.pk)
         paket = xdomea_paket.aussonderung_0503(kopf, dokumente, prozess=str(uuid.uuid4()), zeitpunkt=timezone.now())
-        audit.log_read(
-            request,
+        # Verbindlich wie beim Dateiabruf (views/files.py): ohne Eintrag im Prüfprotokoll kein Paket
+        audit.log_event(
+            "download",
             akte,
             tenant=self.tenant,
             user=self.session_user,
-            action="download",
-            changes={"dokument": "Aussonderungspaket (xdomea 0503)", "dokumente": len(dokumente)},
-            respect_setting=False,
+            request=request,
+            changes={
+                "dokument": "Aussonderungspaket (xdomea 0503)",
+                "dokumente": len(dokumente),
+                **({"ohne_inhalt": geloescht} if geloescht else {}),
+            },
+            object_repr=audit.read_reference(akte),
         )
         antwort = HttpResponse(paket.inhalt, content_type="application/zip")
         antwort["Content-Disposition"] = f'attachment; filename="{paket.name}"'
@@ -507,7 +523,7 @@ class AblageEinstellungenView(_AblageMixin, TemplateView):
         }
         for feld in ANBINDUNG_FELDER:
             inhalt[feld] = str(post.get(feld, "")).strip()
-        kennwort = str(post.get("password", "")).strip()
+        kennwort = str(post.get("password", ""))  # zeichengenau; leer lässt das gespeicherte stehen
         if kennwort:
             inhalt["password"] = kennwort
         _melden(

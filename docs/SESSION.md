@@ -577,16 +577,20 @@ ist.
 - **Auslöser** sind die Abschlüsse nach den Fachregeln: Freigabe der Vorlage (`session.paper.approve`), Ergebnis eines
   TOP (beschlossen, abgelehnt, zur Kenntnis genommen), Genehmigung der Niederschrift, Versand der Ladung oder
   Nachladung. Je Akte entsteht eine Übergabe (`SessionAblageUebergabe`) mit den Dokumenten, die mandari führt und deren
-  Fassung noch nicht im DMS liegt. Sie sind ab da schreibgeschützt („Übergabe läuft“).
+  Fassung noch nicht im DMS liegt (bei mehr als 1.000 Dokumenten mehrere). Sie sind ab da schreibgeschützt
+  („Übergabe läuft“).
 - **Eingefroren** werden dabei Niederschrift (interne Fassung), Einladung (ohne Einwahldaten; nur bei verschickter
   Ladung) und Beschlussauszug, mit den vorhandenen PDF-Erzeugern, als nichtöffentliche Dokumente der Akte. Der
   Beschlussauszug gehört zur Vorgangsakte seiner Vorlage, ohne Vorlage zur Sitzungsakte. Ein geänderter Inhalt (etwa
-  nach der Nachladung) ergibt eine neue Fassung. Scheitert das Erzeugen, bleibt der fachliche Schritt gültig. Noch
-  nicht dabei sind die Sitzungsmappe und der Vorlagentext als PDF (#1863).
+  nach der Nachladung) ergibt eine neue Fassung. Liegt die Einladung bei einer Nachladung gerade in einer Übergabe,
+  folgt ihre neue Fassung nach der Bestätigung. Scheitert das Erzeugen, bleibt der fachliche Schritt gültig, und
+  „An das DMS übergeben“ holt die Fassung nach. Noch nicht dabei sind die Sitzungsmappe und der Vorlagentext als PDF
+  (#1863).
 - **Liefern** (CMIS, xdomea, Datei): Ereignis `session.record.transfer_requested`, zugestellt vom Ausgangsadapter
   `dms.cmis`, `dms.xdomea` oder `dms.datei` mit Wiederholung bei vorübergehenden Fehlern. Er liest Angaben und Inhalte
   über die Abfragen `session.record_transfer.export|file` (nur für die Adapter) und meldet mit
-  `session.record.confirm_transfer` oder `session.record.reject` zurück.
+  `session.record.confirm_transfer` oder `session.record.reject` zurück. Die Rückmeldung gehört zur Zustellung:
+  Scheitert sie vorübergehend, wird die Zustellung wiederholt, ohne doppelt abzulegen.
   - **CMIS 1.1 Browser Binding:** je Akte ein Ordner im Zielordner (Aktenzeichen, Titel, Kurzkennung), je Fassung ein
     Dokument mit der Marke `mandari:<Kennung>:<Fassung>`; eine erneute Zustellung legt nichts doppelt an.
   - **xdomea 4.0.0:** je Übergabe eine Abgabe `Abgabe.Abgabe.0401` als ZIP im Austauschordner
@@ -601,7 +605,8 @@ ist.
   Akte (`session.record.transfer`) startet eine neue Übergabe. Die holt auch fehlende eingefrorene Dokumente nach.
 - **Aussonderung:** Auf der Akte gibt es das Aussonderungspaket `Aussonderung.Aussonderung.0503` (ZIP, alle Dokumente)
   für das Archiv, mit „Einstellungen verwalten“ und Sicht auf jedes Dokument; der Abruf steht immer im
-  Prüfprotokoll.
+  Prüfprotokoll (sonst kein Paket). Dokumente, deren Inhalt aus Datenschutzgründen gelöscht ist, fehlen darin; ist ein
+  gespeicherter Inhalt nicht lesbar, entsteht kein Paket.
 
 ### Befehle
 

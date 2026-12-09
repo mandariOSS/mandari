@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from typing import Any, Final
 
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -56,6 +56,7 @@ from apps.session.models import (
     SessionAkte,
     SessionFile,
     SessionFileVersion,
+    SessionInvitationDispatch,
     SessionMeeting,
     SessionPaper,
     SessionProtocol,
@@ -81,6 +82,11 @@ LADUNG: Final = "ladung"
 VON_HAND: Final = "von_hand"
 #: Versandarten, nach denen die Einladung abgeschlossen ist (Ladung und Nachladung)
 LADUNGEN: Final = frozenset({"invitation", "supplementary"})
+#: Empfänger, die eine Ladung erreicht hat (Mail versandt oder Brief bereit)
+ERREICHT: Final = ("sent", "letter_pending")
+#: Höchstens so viele Dokumente je Übergabe: so viele nimmt ``session.record.confirm_transfer`` (``maxItems``); eine
+#: größere Akte geht in mehreren Übergaben
+MAX_DOKUMENTE: Final = 1000
 #: Ergebnisse eines entschiedenen TOP (wie ``resolution_service.DECIDED_RESULTS``)
 ENTSCHIEDEN: Final = ("approved", "rejected", "noted")
 #: Höchstzahl der Übergaben in Listen
@@ -221,7 +227,8 @@ def von_hand(akte: SessionAkte, *, von: SessionUser | None = None) -> SessionAbl
     """
     Alle Dokumente der Akte, die noch nicht im DMS liegen, an das DMS übergeben. Fehlende eingefrorene Dokumente
     (Niederschrift, Einladung, Beschlussauszüge abgeschlossener Schritte) entstehen vorher, schon vorhandene bleiben,
-    wie sie sind. ``UebergabeError`` ohne DMS, ohne bereite Anbindung oder wenn nichts zu übergeben ist.
+    wie sie sind; nur eine Einladung, nach der noch eine Ladung jemanden erreicht hat, bekommt ihre neue Fassung
+    (``einladung_veraltet``). ``UebergabeError`` ohne DMS, ohne bereite Anbindung oder wenn nichts zu übergeben ist.
     """
     einstellung = einstellungen.eingerichtet(akte.tenant)
     if einstellung is None:
@@ -260,9 +267,8 @@ class _Sammlung:
         uebergaben = []
         for akte, dateien in self.akten.values():
             offen = [datei for datei in dateien.values() if _zu_uebergeben(datei)]
-            neu = _beginnen(einstellung, akte, offen, anlass=anlass, von=von) if offen else None
-            if neu is not None:
-                uebergaben.append(neu)
+            if offen:
+                uebergaben += _beginnen(einstellung, akte, offen, anlass=anlass, von=von)
         return uebergaben
 
 
@@ -280,31 +286,35 @@ def _beginnen(
     *,
     anlass: str,
     von: SessionUser | None,
-) -> SessionAblageUebergabe | None:
+) -> list[SessionAblageUebergabe]:
     """
-    Übergabe anlegen: Schreibschutz, Übergabe und Ereignis in einer Transaktion. Die Dokumente werden gesperrt und
-    erneut geprüft, damit zwei gleichzeitige Abschlüsse dieselbe Fassung nicht zweimal übergeben; ``None``, wenn
-    danach nichts mehr offen ist.
+    Übergaben anlegen: Schreibschutz, Übergaben und Ereignisse in einer Transaktion. Die Dokumente werden gesperrt und
+    erneut geprüft, damit zwei gleichzeitige Abschlüsse dieselbe Fassung nicht zweimal übergeben; leer, wenn danach
+    nichts mehr offen ist. Je ``MAX_DOKUMENTE`` Dokumente eine Übergabe.
     """
     reihenfolge = {datei.pk: nummer for nummer, datei in enumerate(dateien)}
+    uebergaben = []
     with transaction.atomic():
         gesperrt = SessionFile.objects.select_for_update().defer("text_content").filter(pk__in=list(reihenfolge))
         offen = sorted((datei for datei in gesperrt if _zu_uebergeben(datei)), key=lambda d: reihenfolge[d.pk])
-        if not offen:
-            return None
         for datei in offen:
             fuehrung.uebergabe_beginnen(datei)
-        uebergabe = SessionAblageUebergabe.objects.create(
-            tenant_id=akte.tenant_id,
-            akte=akte,
-            ziel=einstellung.ziel,
-            anlass=anlass,
-            dokumente=[{"file": str(datei.pk), "version": datei.version} for datei in offen],
-            angelegt_von=von,
-        )
-        if einstellung.ziel != einstellungen.ABHOLEN:
-            _ereignis(uebergabe)
-    return uebergabe
+        for anfang in range(0, len(offen), MAX_DOKUMENTE):
+            uebergabe = SessionAblageUebergabe.objects.create(
+                tenant_id=akte.tenant_id,
+                akte=akte,
+                ziel=einstellung.ziel,
+                anlass=anlass,
+                dokumente=[
+                    {"file": str(datei.pk), "version": datei.version}
+                    for datei in offen[anfang : anfang + MAX_DOKUMENTE]
+                ],
+                angelegt_von=von,
+            )
+            if einstellung.ziel != einstellungen.ABHOLEN:
+                _ereignis(uebergabe)
+            uebergaben.append(uebergabe)
+    return uebergaben
 
 
 def _ereignis(uebergabe: SessionAblageUebergabe) -> None:
@@ -365,10 +375,55 @@ def _nachholen(akte: SessionAkte, einstellung: SessionAblageEinstellung, *, von:
     if protocol is not None and einstellung.zeitpunkt_niederschrift != aus:
         niederschrift(protocol, von=von, nur_fehlend=True)
     if meeting.invitation_sent_at and einstellung.zeitpunkt_sitzung != aus:
-        einladung(meeting, von=von, nur_fehlend=True)
+        einladung(meeting, von=von, nur_fehlend=not einladung_veraltet(meeting))
     if einstellung.zeitpunkt_beschluss != aus:
         for item in _entschiedene_tops(meeting).filter(paper__isnull=True):
             beschlussauszug(item, von=von, nur_fehlend=True)
+
+
+def einladung_veraltet(meeting: SessionMeeting) -> bool:
+    """
+    Hat nach der aktuellen Fassung der eingefrorenen Einladung noch eine Ladung jemanden erreicht? Etwa eine
+    Nachladung, während die Einladung in einer Übergabe lag (die bleibt dann, wie sie ist), oder eine, deren neue
+    Fassung sich nicht erzeugen ließ. Fehlt die Einladung ganz, ``False``: Das Nachholen legt sie ohnehin an.
+    """
+    from apps.session.services import file_version_service
+
+    datei = SessionFile.objects.filter(
+        tenant_id=meeting.tenant_id, dokumentart="einladung", erzeugt_aus=meeting.pk
+    ).first()
+    if datei is None:
+        return False
+    fassung = file_version_service.ensure_current_version(datei)
+    if fassung is None:
+        return True
+    return SessionInvitationDispatch.objects.filter(
+        meeting=meeting,
+        dispatch_type__in=LADUNGEN,
+        sent_at__gt=fassung.created_at,
+        recipients__status__in=ERREICHT,
+    ).exists()
+
+
+def _nachladung_nachholen(akte: SessionAkte) -> None:
+    """
+    Nach der Bestätigung einer Sitzungsakte: Hat während der Übergabe eine Nachladung jemanden erreicht, blieb die
+    Einladung darin unverändert. Jetzt entsteht ihre neue Fassung und geht wie beim Versand selbst an das DMS. Ein
+    Fehler dabei lässt die Bestätigung gelten; „An das DMS übergeben“ holt die Fassung nach.
+    """
+    if akte.art != AKTE_SITZUNG or akte.meeting is None or not einladung_veraltet(akte.meeting):
+        return
+    letzte = (
+        akte.meeting.invitation_dispatches.filter(dispatch_type__in=LADUNGEN)
+        .order_by("-sent_at")
+        .values_list("dispatch_type", flat=True)
+        .first()
+    )
+    try:
+        with transaction.atomic():
+            ladung_versandt(akte.meeting, str(letzte or "supplementary"))
+    except Exception as exc:  # noqa: BLE001 – die Bestätigung bleibt gültig
+        logger.warning("Ablage: Nachladung ließ sich nicht nachholen (%s).", type(exc).__name__)
 
 
 # =============================================================================
@@ -518,6 +573,7 @@ def bestaetigen(
     uebergabe.dms_kennung = akte_kennung
     uebergabe.abgeschlossen_am = timezone.now()
     uebergabe.save(update_fields=["status", "dms_kennung", "abgeschlossen_am"])
+    _nachladung_nachholen(uebergabe.akte)
     return True
 
 
@@ -648,7 +704,12 @@ def inhalt(datei: SessionFile) -> bytes | None:
     """Inhalt der aktuellen Fassung; ``None``, wenn er nicht (mehr) gespeichert ist."""
     from apps.session.services import file_version_service
 
-    fassung = file_version_service.ensure_current_version(datei)
+    return _gelesen(file_version_service.ensure_current_version(datei))
+
+
+def _gelesen(fassung: Any) -> bytes | None:
+    from apps.session.services import file_version_service
+
     handle = file_version_service.open_blob(fassung.blob) if fassung is not None else None
     if handle is None:
         return None
@@ -656,21 +717,38 @@ def inhalt(datei: SessionFile) -> bytes | None:
         return bytes(handle.read())
 
 
-def aussonderung(akte: SessionAkte) -> tuple[dict[str, Any], list[tuple[dict[str, Any], bytes]]]:
+class AussonderungError(Exception):
+    """Ein gespeicherter Inhalt ist nicht lesbar; das Paket wäre unvollständig."""
+
+
+def aussonderung(
+    akte: SessionAkte, *, nur: Collection[Any]
+) -> tuple[dict[str, Any], list[tuple[dict[str, Any], bytes]], int]:
     """
-    Angaben und Inhalte für das Aussonderungspaket (xdomea 0503) einer Akte: alle Dokumente mit gespeichertem Inhalt in
-    ihrer aktuellen Fassung. Fehlt ein Inhalt (Datenschutz-Löschung), fehlt das Dokument im Paket.
+    Angaben und Inhalte für das Aussonderungspaket (xdomea 0503) einer Akte in der aktuellen Fassung jedes Dokuments.
+
+    ``nur`` sind die Dokumente, deren Sichtbarkeit der Aufrufer geprüft hat; eins, das erst danach dazukam, fehlt. Ist
+    ein Inhalt aus Datenschutzgründen gelöscht, fehlt das Dokument (ihre Zahl ist der dritte Wert, die Oberfläche
+    nennt sie). Ist ein gespeicherter Inhalt nicht lesbar, bricht die Paketbildung ab (``AussonderungError``).
     """
+    from apps.session.services import file_version_service
+
     regelwerk = akten.Regelwerk.laden(akte.tenant)
-    dateien = list(akten.alle_dokumente(akte).order_by("created_at"))
+    dateien = list(akten.alle_dokumente(akte).filter(pk__in=list(nur)).order_by("created_at"))
     pruefsummen = _pruefsummen(dateien)
     dokumente = []
+    geloescht = 0
     for datei in dateien:
-        daten = inhalt(datei)
-        if daten is not None:
-            dokumente.append((dokument_angaben(datei, akte, regelwerk, pruefsummen), daten))
+        fassung = file_version_service.ensure_current_version(datei)
+        if fassung is None or fassung.blob is None or fassung.blob.purged_at is not None:
+            geloescht += 1
+            continue
+        daten = _gelesen(fassung)
+        if daten is None:
+            raise AussonderungError(str(datei.pk))
+        dokumente.append((dokument_angaben(datei, akte, regelwerk, pruefsummen), daten))
     kopf = {
         "tenant": {"id": str(akte.tenant_id), "name": str(akte.tenant.name)},
         "record": akte_angaben(akte, regelwerk),
     }
-    return kopf, dokumente
+    return kopf, dokumente, geloescht

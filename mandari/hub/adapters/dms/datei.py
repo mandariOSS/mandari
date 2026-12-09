@@ -19,6 +19,7 @@ Einstellungen der Anbindung: Adresse des WebDAV-Servers, ``ordner`` (Zielordner,
 from __future__ import annotations
 
 from collections.abc import Mapping
+from pathlib import PurePosixPath
 from typing import Any, Final
 from xml.etree.ElementTree import Element, SubElement, tostring
 
@@ -71,7 +72,7 @@ class DateiAdapter(DmsAdapter):
             webdav.ablegen(http, webdav.adresse(ordner, "akte.xml"), metadaten("akte", akte, AKTE), XML)
             for dokument in uebergabe["documents"]:
                 stamm = f"{dokument['file']}_v{dokument['version']}"
-                name = f"{stamm}_{webdav.abschnitt(str(dokument.get('name') or 'dokument'))}"
+                name = dateiname(stamm, str(dokument.get("name") or "dokument"))
                 inhalt = self.inhalt(mandant, uebergabe, dokument)
                 webdav.ablegen(http, webdav.adresse(ordner, name), inhalt, str(dokument.get("mime_type") or ""))
                 xml = metadaten("dokument", dokument, DOKUMENT, akte=str(akte["id"]))
@@ -86,6 +87,19 @@ class DateiAdapter(DmsAdapter):
             webdav.pruefen(
                 http, webdav.adresse(daten["adresse"], str(daten["einstellungen"].get("ordner") or "")) + "/"
             )
+
+
+def dateiname(stamm: str, name: str) -> str:
+    """
+    ``<Stamm>_<Name>`` als ein Abschnitt des Pfads, höchstens ``webdav.LAENGE`` Zeichen: ein langer Name wird vor seiner
+    Endung gekürzt. So bleibt die Kennung im DMS gleich dem Namen, unter dem die Datei liegt.
+    """
+    rest = webdav.LAENGE - len(stamm) - 1
+    sauber = webdav.UNERLAUBT.sub("_", name).strip(" .") or "_"
+    if len(sauber) > rest:
+        endung = PurePosixPath(sauber).suffix[:16]
+        sauber = sauber[: rest - len(endung)] + endung
+    return webdav.abschnitt(f"{stamm}_{sauber}")
 
 
 def metadaten(art: str, angaben: Mapping[str, Any], felder: Mapping[str, str], **zusatz: str) -> bytes:

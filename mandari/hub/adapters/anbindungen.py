@@ -47,14 +47,15 @@ def holen(mandant: str, name: str) -> Anbindung | None:
     return Anbindung.objects.filter(tenant_ref=mandant, adapter=name).first()
 
 
-def _werte(feld: str, roh: Mapping[str, Any] | None) -> dict[str, str]:
+def _werte(feld: str, roh: Mapping[str, Any] | None, *, zeichengenau: bool = False) -> dict[str, str]:
+    """Angaben als Text; ``zeichengenau`` für Geheimnisse (ein Kennwort darf mit Leerzeichen beginnen oder enden)."""
     if roh is None:
         return {}
     if len(roh) > MAX_FELDER:
         raise AnbindungError(feld, "Zu viele Angaben.")
     werte: dict[str, str] = {}
     for schluessel, wert in roh.items():
-        text = "" if wert is None else str(wert).strip()
+        text = "" if wert is None else str(wert) if zeichengenau else str(wert).strip()
         if len(str(schluessel)) > 80 or len(text) > MAX_WERT:
             raise AnbindungError(feld, "Eine Angabe ist zu lang.")
         werte[str(schluessel)] = text
@@ -99,7 +100,7 @@ def speichern(
             _werte("einstellungen", einstellungen) if einstellungen is not None else bisher["einstellungen"]
         )
         neuer_zugang = dict(bisher["zugang"])
-        for schluessel, wert in _werte("zugang", zugang).items():
+        for schluessel, wert in _werte("zugang", zugang, zeichengenau=True).items():
             if wert:
                 neuer_zugang[schluessel] = wert
         ziel = eintrag.ziel(pruefbar, neue_einstellungen)

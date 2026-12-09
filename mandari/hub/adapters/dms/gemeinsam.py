@@ -10,8 +10,11 @@ tun. ``deliver`` liest die Anbindung erst, wenn der Versuch vermerkt ist (``anbi
 Dateien in der Warteschlange liegen.
 
 Gelingt die Zustellung, meldet der Adapter die Kennungen im DMS (``session.record.confirm_transfer``); scheitert sie
-dauerhaft, den festen Code (``session.record.reject``). Lehnt Session die Rückmeldung ab, bleibt die Zustellung im
-Protokoll und das Log nennt nur die Art des Fehlers.
+dauerhaft, den festen Code (``session.record.reject``). Die Rückmeldung gehört zur Zustellung (``deliver``, nicht die
+Haken danach): Scheitert sie vorübergehend (Session nicht erreichbar, Status ab 500), wird die ganze Zustellung
+wiederholt (``rueckmeldung``) und legt dank der Marken nichts doppelt ab; erst mit der Rückmeldung ist sie
+abgeschlossen. Lehnt Session die Rückmeldung fachlich ab (4xx, etwa schon über die Schnittstelle zurückgemeldet),
+bleibt die Zustellung im Protokoll und das Log nennt nur die Art des Fehlers.
 
 **Einstellungen der Anbindung** (``hub.adapters.anbindungen``): Adresse, ``benutzer`` und Zugang ``passwort`` (Basic
 Auth), ``ordner`` (Zielordner), bei CMIS ``repository`` und ``oeffnen`` (Adressmuster „Im DMS öffnen“ mit ``{id}``),
@@ -22,11 +25,13 @@ from __future__ import annotations
 
 import logging
 from abc import abstractmethod
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar, Final
 
 import httpx
 
+from apps.events.registry import Delivery
 from hub.abfragen import Datei, abfragen
 from hub.commands import CommandError
 
@@ -44,6 +49,10 @@ DATEI: Final = "session.record_transfer.file"
 BESTAETIGT: Final = "session.record.confirm_transfer"
 ABGELEHNT: Final = "session.record.reject"
 LAEUFT: Final = "laeuft"
+
+#: Zustellung des laufenden Batches: Eine lange Übergabe (bis 1.000 Dokumente) gibt je Dokument ein Lebenszeichen,
+#: damit die Lease des Abonnements nicht abläuft und kein zweiter Worker dieselbe Übergabe gleichzeitig zustellt
+_LAUF: ContextVar[Delivery | None] = ContextVar("dms_lauf", default=None)
 
 
 @dataclass(frozen=True)
@@ -75,6 +84,13 @@ class DmsAdapter(OutboundAdapter):
     def akteur(self) -> str:
         return f"system:{self.abonnement}"
 
+    def verarbeiten(self, ereignisse: list[Event], delivery: Delivery) -> None:
+        marke = _LAUF.set(delivery)
+        try:
+            super().verarbeiten(ereignisse, delivery)
+        finally:
+            _LAUF.reset(marke)
+
     def idempotency_key(self, event: Event) -> str:
         """Je Übergabe genau eine Zustellung, auch wenn das Ereignis nachgespielt wird."""
         return f"uebergabe:{event.payload.get('transfer') or event.aggregate_id}"
@@ -97,10 +113,20 @@ class DmsAdapter(OutboundAdapter):
         # Die Anbindung erst hier lesen, nachdem der Rahmen den Versuch vermerkt hat, und unter der Sperre, die auch
         # ``anbindungen.speichern`` nimmt: So geht jeder Versuch an die Adresse, die beim Zustellen gilt, und
         # Zugangsdaten stehen nie in der Nachricht.
-        daten = anbindungen.lesen_zum_zustellen(nachricht.mandant, self.name)
-        if not daten:
-            raise ZustellError("ausgeschaltet", dauerhaft=True)
-        return self.ablegen(nachricht.mandant, nachricht.inhalt["uebergabe"], daten)
+        uebergabe = nachricht.inhalt["uebergabe"]
+        kennung = str(uebergabe["transfer"])
+        try:
+            daten = anbindungen.lesen_zum_zustellen(nachricht.mandant, self.name)
+            if not daten:
+                raise ZustellError("ausgeschaltet", dauerhaft=True)
+            quittung = self.ablegen(nachricht.mandant, uebergabe, daten)
+        except ZustellError as fehler:
+            if fehler.dauerhaft:
+                inhalt = {"transfer": kennung, "code": fehler.code}
+                self._melden(ABGELEHNT, nachricht.mandant, inhalt, f"{kennung}:abgelehnt")
+            raise
+        self._melden(BESTAETIGT, nachricht.mandant, bestaetigung(kennung, quittung), f"{kennung}:bestaetigt")
+        return quittung
 
     @abstractmethod
     def ablegen(self, mandant: str, uebergabe: dict[str, Any], daten: dict[str, Any]) -> DmsQuittung:
@@ -108,6 +134,9 @@ class DmsAdapter(OutboundAdapter):
 
     def inhalt(self, mandant: str, uebergabe: dict[str, Any], dokument: dict[str, Any]) -> bytes:
         """Inhalt eines Dokuments der Übergabe; nicht mehr gespeichert: dauerhaft ``inhalt_fehlt``."""
+        lauf = _LAUF.get()
+        if lauf is not None:
+            lauf.alive()
         try:
             datei = abfragen(
                 DATEI,
@@ -123,33 +152,35 @@ class DmsAdapter(OutboundAdapter):
             raise ZustellError("inhalt_fehlt", dauerhaft=True)
         return datei.inhalt
 
-    def zugestellt(self, event: Event, nachricht: Nachricht, quittung: Quittung) -> None:
-        uebergabe = nachricht.inhalt["uebergabe"]["transfer"]
-        dokumente = quittung.dokumente if isinstance(quittung, DmsQuittung) else ()
-        inhalt: dict[str, Any] = {
-            "transfer": uebergabe,
-            "documents": [
-                {"file": eintrag.datei, "id": eintrag.kennung, **({"url": eintrag.adresse} if eintrag.adresse else {})}
-                for eintrag in dokumente
-            ],
-        }
-        if quittung.referenz:
-            inhalt["record_id"] = quittung.referenz
-        self._melden(BESTAETIGT, event.tenant_ref, inhalt, f"{uebergabe}:bestaetigt")
-
-    def abgelehnt(self, event: Event, fehler: ZustellError) -> None:
-        uebergabe = str(event.payload.get("transfer") or event.aggregate_id)
-        self._melden(
-            ABGELEHNT, event.tenant_ref, {"transfer": uebergabe, "code": fehler.code}, f"{uebergabe}:abgelehnt"
-        )
-
-    def _melden(self, befehl: str, mandant: str, inhalt: dict[str, Any], schluessel: str) -> bool:
+    def _melden(self, befehl: str, mandant: str, inhalt: dict[str, Any], schluessel: str) -> None:
+        """
+        Rückmeldung an Session (derselbe Schlüssel ergibt bei Wiederholung dieselbe Quittung). Vorübergehend
+        gescheitert: ``ZustellError("rueckmeldung")``, die Zustellung wird wiederholt; fachlich abgelehnt: nur Log.
+        """
         try:
             self.rueckmelden(befehl, mandant, inhalt, schluessel)
         except CommandError as fehler:
+            if fehler.problem.status >= 500:
+                raise ZustellError("rueckmeldung", antwortcode=fehler.problem.status) from None
             logger.warning("Rückmeldung %s an %s abgelehnt: %s", befehl, mandant, fehler.problem.kind)
-            return False
-        return True
+        except Exception as exc:  # noqa: BLE001 (Session nicht erreichbar, Datenbank weg: wiederholen)
+            logger.warning("Rückmeldung %s an %s gescheitert: %s", befehl, mandant, type(exc).__name__)
+            raise ZustellError("rueckmeldung") from None
+
+
+def bestaetigung(uebergabe: str, quittung: Quittung) -> dict[str, Any]:
+    """Inhalt von ``session.record.confirm_transfer`` aus der Quittung."""
+    dokumente = quittung.dokumente if isinstance(quittung, DmsQuittung) else ()
+    inhalt: dict[str, Any] = {
+        "transfer": uebergabe,
+        "documents": [
+            {"file": eintrag.datei, "id": eintrag.kennung, **({"url": eintrag.adresse} if eintrag.adresse else {})}
+            for eintrag in dokumente
+        ],
+    }
+    if quittung.referenz:
+        inhalt["record_id"] = quittung.referenz
+    return inhalt
 
 
 def client(daten: dict[str, Any], **kwargs: Any) -> httpx.Client:

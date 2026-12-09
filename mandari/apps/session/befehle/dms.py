@@ -50,6 +50,7 @@ KEINE_ANBINDUNG: Final = "Für das gewählte Zielsystem ist noch keine Anbindung
 UEBERGABE_UNBEKANNT: Final = "Die Übergabe ist nicht bekannt."
 ADRESSE_FEHLT: Final = "Zum Einschalten braucht es die Adresse des DMS."
 KENNWORT_FEHLT: Final = "Zum Benutzer gehört ein Kennwort."
+KENNUNG_LEER: Final = "Jedes Dokument braucht seine Kennung im DMS."
 OEFFNEN_UNGUELTIG: Final = "Das Adressmuster beginnt mit https:// und enthält {id} für die Kennung im DMS."
 
 #: Angaben des Formulars → Schlüssel in den Einstellungen der Anbindung (``hub.adapters.dms``)
@@ -89,7 +90,9 @@ def einrichten(kontext: Kontext) -> HandlerResult:
     oeffnen = werte.get("oeffnen", "")
     if oeffnen and (not oeffnen.lower().startswith("https://") or "{id}" not in oeffnen):
         raise CommandError.rule(OEFFNEN_UNGUELTIG, "open_url")
-    kennwort = str(inhalt.get("password") or "").strip()
+    # Das Kennwort zeichengenau übernehmen (Leerzeichen am Rand gehören dazu); nur eine leere Eingabe lässt das
+    # gespeicherte stehen
+    kennwort = str(inhalt.get("password") or "")
     aktiv = bool(inhalt["enabled"])
     if aktiv and not str(inhalt.get("base_url") or "").strip():
         raise CommandError.rule(ADRESSE_FEHLT, "base_url")
@@ -179,10 +182,13 @@ def _rueckmeldung(kontext: Kontext, gefunden: SessionAblageUebergabe, geaendert:
 def bestaetigen(kontext: Kontext) -> HandlerResult:
     """Das DMS hat die Dokumente übernommen (Kennung der Akte und je Dokument die Kennung im DMS)."""
     gefunden = _uebergabe(kontext)
-    dokumente = {
-        str(uuid.UUID(str(eintrag["file"]))): (str(eintrag["id"]), str(eintrag.get("url") or ""))
-        for eintrag in kontext.inhalt.get("documents", ())
-    }
+    dokumente = {}
+    for eintrag in kontext.inhalt.get("documents", ()):
+        # Der Vertrag verlangt nur ein Zeichen; nur Leerraum ist keine Kennung (422 statt eines Fehlers beim Speichern)
+        kennung = str(eintrag["id"]).strip()
+        if not kennung:
+            raise CommandError.rule(KENNUNG_LEER, "documents")
+        dokumente[str(uuid.UUID(str(eintrag["file"])))] = (kennung, str(eintrag.get("url") or "").strip())
     try:
         geaendert = uebergabe.bestaetigen(
             gefunden, akte_kennung=str(kontext.inhalt.get("record_id") or ""), dokumente=dokumente

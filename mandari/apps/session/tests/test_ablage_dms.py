@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, cast
-from urllib.parse import parse_qs, unquote
+from urllib.parse import parse_qs, quote, unquote
 from xml.etree import ElementTree
 
 import httpx
@@ -33,6 +33,7 @@ from django.utils import timezone
 
 from apps.events.models import Event, IdempotencyKey
 from apps.events.registry import Delivery
+from apps.session import audit as session_audit
 from apps.session.ablage import aenderungen, akten, einstellungen, uebergabe
 from apps.session.befehle import dms
 from apps.session.models import (
@@ -45,19 +46,23 @@ from apps.session.models import (
     SessionAuditLog,
     SessionFile,
     SessionFileBlob,
+    SessionInvitationDispatch,
+    SessionInvitationRecipient,
     SessionMeeting,
     SessionOrganization,
     SessionPaper,
+    SessionPerson,
     SessionProtocol,
     SessionTenant,
 )
 from apps.session.rechte.pruefung import zugriff_fuer
 from apps.session.rueckfall import ablage_uebergaben
 from apps.session.services import file_version_service, invitation_service, protocol_service, resolution_service
+from apps.session.views import ablage as ablage_views
 from hub.abfragen import Datei, abfragen
 from hub.adapters import anbindungen, ausgang, verbindung
 from hub.adapters.ausgang import ZustellError
-from hub.adapters.dms import cmis, datei, gemeinsam, xdomea, xdomea_paket
+from hub.adapters.dms import cmis, datei, gemeinsam, webdav, xdomea, xdomea_paket
 from hub.adapters.models import Zustellstatus, Zustellung
 from hub.api import changes
 from hub.commands import CommandError
@@ -134,6 +139,8 @@ class Cmis:
         self.anmeldungen: list[str] = []
         #: fester HTTP-Status für jede Anfrage (Ausfall, Anmeldung abgelehnt)
         self.status: int | None = None
+        #: ``rootFolderUrl`` im Dienstdokument
+        self.wurzel = BASIS + WURZEL
 
     @staticmethod
     def _objekt(kennung: str, **weitere: str) -> dict[str, Any]:
@@ -145,7 +152,7 @@ class Cmis:
             return httpx.Response(self.status)
         pfad = unquote(request.url.path)
         if pfad == "/cmis/browser":
-            return httpx.Response(200, json={"repo": {"repositoryId": "repo", "rootFolderUrl": BASIS + WURZEL}})
+            return httpx.Response(200, json={"repo": {"repositoryId": "repo", "rootFolderUrl": self.wurzel}})
         if not pfad.startswith(WURZEL):
             return httpx.Response(404)
         parameter = dict(request.url.params)
@@ -574,6 +581,8 @@ def test_datei_doppelte_zustellung_legt_einmal_ab(welt: Welt, netz: Netz) -> Non
     [
         ("cmis", lambda netz: netz.cmis.ordner.pop("Ratsinformation"), "ordner_fehlt"),
         ("cmis", lambda netz: setattr(netz.cmis, "status", 401), "anmeldung"),
+        # Wurzel auf einem anderen Ziel als die eingestellte Adresse: kein Folgeaufruf dorthin
+        ("cmis", lambda netz: setattr(netz.cmis, "wurzel", "http://127.0.0.1:8000/intern"), "antwort_unlesbar"),
         ("xdomea", lambda netz: netz.webdav.ordner.discard("/webdav/Ratsinformation"), "abgelehnt"),
         ("datei", lambda netz: setattr(netz.webdav, "status", 403), "anmeldung"),
     ],
@@ -599,6 +608,7 @@ def test_ablehnung_und_neuer_versuch(welt: Welt, netz: Netz, ziel: str, stoeren:
     # Behoben: „An das DMS übergeben“ ist eine neue Übergabe, die alte bleibt im Protokoll
     netz.cmis.ordner, netz.webdav.ordner = zustand
     netz.cmis.status = netz.webdav.status = None
+    netz.cmis.wurzel = BASIS + WURZEL
     zweite = uebergabe.von_hand(akte)
     assert zweite.pk != erste.pk
     zustellen(ziel)
@@ -625,6 +635,84 @@ def test_voruebergehender_fehler_wird_wiederholt(welt: Welt, netz: Netz) -> None
     assert SessionAblageUebergabe.objects.get().status == "uebergeben"
 
 
+def test_lebenszeichen_je_dokument(welt: Welt, netz: Netz) -> None:
+    """Eine lange Übergabe hält die Lease: ein Lebenszeichen je Ereignis und je Dokument."""
+    welt.einstellen("cmis")
+    welt.anbinden("cmis")
+    welt.anlage()
+    welt.anlage("plan.pdf", b"%PDF-1.7 Plan")
+    uebergabe.vorlage_freigegeben(welt.vorlage)
+    adapter = ausgang.adapter(ADAPTER["cmis"])
+    assert adapter is not None
+    zeichen: list[int] = []
+    lauf = Delivery(subscription=adapter.abonnement, shadow=False, progress=lambda: zeichen.append(1))
+    adapter.verarbeiten(ereignisse(), lauf)
+    assert len(netz.cmis.dokumente) == 2
+    assert len(zeichen) == 3
+
+
+@pytest.mark.parametrize(
+    "ausfall",
+    [CommandError.of(503, "unavailable", "Session nicht erreichbar"), RuntimeError("Datenbank weg")],
+    ids=["status_503", "ausnahme"],
+)
+def test_gescheiterte_rueckmeldung_wird_wiederholt(
+    welt: Welt, netz: Netz, monkeypatch: pytest.MonkeyPatch, ausfall: Exception
+) -> None:
+    """Abgelegt, aber Session nimmt die Rückmeldung gerade nicht an: Zustellung wiederholen, nichts doppelt ablegen."""
+    welt.einstellen("cmis")
+    welt.anbinden("cmis")
+    gutachten = welt.anlage()
+    (laufend,) = uebergabe.vorlage_freigegeben(welt.vorlage)
+    original = gemeinsam.DmsAdapter.rueckmelden
+
+    def gestoert(self: Any, *args: Any, **kwargs: Any) -> Any:
+        raise ausfall
+
+    monkeypatch.setattr(gemeinsam.DmsAdapter, "rueckmelden", gestoert)
+    with pytest.raises(ZustellError):
+        zustellen("cmis")
+    zeile = Zustellung.objects.get()
+    assert (zeile.status, zeile.code) == (Zustellstatus.WIEDERHOLEN, "rueckmeldung")
+    laufend.refresh_from_db()
+    gutachten.refresh_from_db()
+    assert (laufend.status, gutachten.fuehrung) == ("laeuft", IN_UEBERGABE)
+    assert len(netz.cmis.dokumente) == 1
+
+    monkeypatch.setattr(gemeinsam.DmsAdapter, "rueckmelden", original)
+    zustellen("cmis")
+    laufend.refresh_from_db()
+    gutachten.refresh_from_db()
+    assert laufend.status == "uebergeben"
+    assert gutachten.dms_kennung == next(iter(netz.cmis.dokumente))
+    assert netz.cmis.aktionen.count("createDocument") == 1
+    assert Zustellung.objects.get().status == Zustellstatus.ZUGESTELLT
+
+
+def test_gescheiterte_ablehnung_wird_wiederholt(welt: Welt, netz: Netz, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Auch die Ablehnung gehört zur Zustellung: ohne sie bliebe die Akte schreibgeschützt in der Übergabe."""
+    welt.einstellen("cmis")
+    welt.anbinden("cmis")
+    welt.anlage()
+    (laufend,) = uebergabe.vorlage_freigegeben(welt.vorlage)
+    netz.cmis.status = 401
+    original = gemeinsam.DmsAdapter.rueckmelden
+
+    def gestoert(self: Any, *args: Any, **kwargs: Any) -> Any:
+        raise CommandError.of(500, "internal", "Fehler")
+
+    monkeypatch.setattr(gemeinsam.DmsAdapter, "rueckmelden", gestoert)
+    with pytest.raises(ZustellError):
+        zustellen("cmis")
+    assert (Zustellung.objects.get().status, laufend.status) == (Zustellstatus.WIEDERHOLEN, "laeuft")
+
+    monkeypatch.setattr(gemeinsam.DmsAdapter, "rueckmelden", original)
+    zustellen("cmis")
+    laufend.refresh_from_db()
+    assert (laufend.status, laufend.fehlercode) == ("abgelehnt", "anmeldung")
+    assert Zustellung.objects.get().status == Zustellstatus.ABGELEHNT
+
+
 def test_ausgeschaltete_anbindung_und_fehlender_inhalt(welt: Welt, netz: Netz) -> None:
     welt.einstellen("datei")
     anbindung = welt.anbinden("datei")
@@ -647,6 +735,21 @@ def test_ausgeschaltete_anbindung_und_fehlender_inhalt(welt: Welt, netz: Netz) -
 # =============================================================================
 # Abschlüsse und eingefrorene Dokumente
 # =============================================================================
+
+
+def test_grosse_akte_geht_in_mehreren_uebergaben(welt: Welt, netz: Netz, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Je Übergabe höchstens so viele Dokumente, wie die Rückmeldung annimmt (``maxItems`` 1.000, hier 2)."""
+    monkeypatch.setattr(uebergabe, "MAX_DOKUMENTE", 2)
+    welt.einstellen("cmis")
+    welt.anbinden("cmis")
+    for nummer in range(3):
+        welt.anlage(f"teil{nummer}.pdf", f"%PDF-1.7 Teil {nummer}".encode())
+    teile = uebergabe.vorlage_freigegeben(welt.vorlage)
+    assert [len(teil.dokumente) for teil in teile] == [2, 1]
+    assert len(ereignisse()) == 2
+    zustellen("cmis")
+    assert {u.status for u in SessionAblageUebergabe.objects.all()} == {"uebergeben"}
+    assert set(SessionFile.objects.values_list("fuehrung", flat=True)) == {FUEHRT_DMS}
 
 
 def test_ohne_dms_oder_mit_anderem_zeitpunkt_keine_uebergabe(welt: Welt) -> None:
@@ -717,6 +820,64 @@ def test_genehmigte_niederschrift_und_ladung(welt: Welt, monkeypatch: pytest.Mon
     niederschrift = SessionFile.objects.get(dokumentart="niederschrift", erzeugt_aus=welt.sitzung.pk)
     assert genehmigt.dokumente == [{"file": str(niederschrift.pk), "version": 1}]
     assert genehmigt.akte_id == welt.akte(welt.sitzung).pk
+
+
+def _versenden(welt: Welt, art: str) -> list[SessionAblageUebergabe]:
+    """Ladung, die eine Person erreicht (Brief bereit), und der Abschluss danach wie in ``session.invitation.send``."""
+    person, _ = SessionPerson.objects.get_or_create(tenant=welt.tenant, given_name="Rita", family_name="Rat")
+    versand = SessionInvitationDispatch.objects.create(meeting=welt.sitzung, dispatch_type=art)
+    SessionInvitationRecipient.objects.create(
+        dispatch=versand, person=person, name="Rita Rat", channel="letter", status="letter_pending"
+    )
+    SessionMeeting.objects.filter(pk=welt.sitzung.pk).update(invitation_sent_at=timezone.now())
+    welt.sitzung.refresh_from_db()
+    return uebergabe.ladung_versandt(welt.sitzung, art)
+
+
+def test_nachladung_waehrend_der_uebergabe_folgt_nach_der_bestaetigung(
+    welt: Welt, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    welt.einstellen("abholen", zeitpunkt_sitzung="ladung")
+    (erste,) = _versenden(welt, "invitation")
+    einladung = SessionFile.objects.get(dokumentart="einladung", erzeugt_aus=welt.sitzung.pk)
+    assert not uebergabe.einladung_veraltet(welt.sitzung)
+
+    # Nachladung, solange die Erstfassung in der Übergabe liegt: Die bleibt, wie sie ist
+    monkeypatch.setattr(invitation_service, "build_agenda_pdf", lambda *a, **k: b"%PDF-1.7 Einladung neu")
+    assert _versenden(welt, "supplementary") == []
+    einladung.refresh_from_db()
+    assert (einladung.version, einladung.fuehrung) == (1, IN_UEBERGABE)
+    assert uebergabe.einladung_veraltet(welt.sitzung)
+
+    # Nach der Bestätigung entsteht die neue Fassung und geht an das DMS
+    uebergabe.bestaetigen(erste, akte_kennung="A", dokumente={str(einladung.pk): ("E-1", "")})
+    einladung.refresh_from_db()
+    nachgeholt = SessionAblageUebergabe.objects.exclude(pk=erste.pk).get()
+    assert einladung.version == 2 and nachgeholt.dokumente == [{"file": str(einladung.pk), "version": 2}]
+    assert nachgeholt.anlass == uebergabe.LADUNG and not uebergabe.einladung_veraltet(welt.sitzung)
+
+
+def test_gescheiterte_neue_einladungsfassung_holt_die_uebergabe_von_hand_nach(
+    welt: Welt, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    welt.einstellen("abholen", zeitpunkt_sitzung="ladung")
+    (erste,) = _versenden(welt, "invitation")
+    einladung = SessionFile.objects.get(dokumentart="einladung", erzeugt_aus=welt.sitzung.pk)
+    uebergabe.bestaetigen(erste, akte_kennung="A", dokumente={str(einladung.pk): ("E-1", "")})
+
+    def kaputt(*args: Any, **kwargs: Any) -> bytes:
+        raise RuntimeError("Rendern gescheitert")
+
+    # Die Nachladung gilt, ihre Fassung der Einladung ließ sich nicht erzeugen
+    monkeypatch.setattr(invitation_service, "build_agenda_pdf", kaputt)
+    assert _versenden(welt, "supplementary") == []
+    einladung.refresh_from_db()
+    assert einladung.version == 1 and uebergabe.einladung_veraltet(welt.sitzung)
+
+    monkeypatch.setattr(invitation_service, "build_agenda_pdf", lambda *a, **k: b"%PDF-1.7 Einladung neu")
+    von_hand = uebergabe.von_hand(welt.akte(welt.sitzung))
+    einladung.refresh_from_db()
+    assert von_hand.dokumente == [{"file": str(einladung.pk), "version": 2}]
 
 
 def test_eingefrorene_dokumente_folgen_den_rechten_ihrer_sitzung(welt: Welt) -> None:
@@ -801,6 +962,9 @@ def test_rueckmeldungen_vom_adapter(welt: Welt, akteur: str) -> None:
         lambda: system(dms.BESTAETIGEN, welt, {"transfer": kennung, "documents": []}, akteur=akteur)
     )
     assert unvollstaendig.problem.status == 422
+    leer = {"transfer": kennung, "documents": [{"file": str(gutachten.pk), "id": "  "}]}
+    nur_leerraum = _fehler(lambda: system(dms.BESTAETIGEN, welt, leer, akteur=akteur))
+    assert (nur_leerraum.problem.status, nur_leerraum.problem.detail) == (422, dms.KENNUNG_LEER)
 
     assert dict(system(dms.BESTAETIGEN, welt, bestaetigt, akteur=akteur).data) == {
         "stand": "uebergeben",
@@ -884,6 +1048,11 @@ def test_abfragen_nur_fuer_die_adapter(welt: Welt) -> None:
 # =============================================================================
 
 
+def cursor_neu(welt: Welt) -> str:
+    """Cursor für den Neuabgleich: vor dem ersten Eintrag, von heute."""
+    return aenderungen.cursor_fuer(welt.tenant, 0)
+
+
 def test_feed_cursor_nach_zwoelf_monaten_abgelaufen(welt: Welt) -> None:
     alt = changes.encode_cursor(welt.tenant.pk, 0, timezone.localdate() - timedelta(days=366), aenderungen.EPOCH)
     with pytest.raises(changes.CursorExpiredError):
@@ -891,12 +1060,23 @@ def test_feed_cursor_nach_zwoelf_monaten_abgelaufen(welt: Welt) -> None:
     noch = changes.encode_cursor(welt.tenant.pk, 0, timezone.localdate() - timedelta(days=365), aenderungen.EPOCH)
     assert aenderungen.lesen(welt.tenant, after=noch).eintraege
 
+    # Rückstand seitenweise lesen: Der Cursor ist frisch, die Einträge sind alt
+    SessionAblageAenderung.objects.create(
+        tenant=welt.tenant, art=aenderungen.AKTE, objekt=uuid.uuid4(), aktion=aenderungen.GEAENDERT
+    )
+    erste = aenderungen.lesen(welt.tenant, after=None, limit=1)
+    assert erste.weitere
+
     SessionAblageAenderung.objects.filter(tenant=welt.tenant).update(zeitpunkt=timezone.now() - timedelta(days=400))
     juenger = SessionAblageAenderung.objects.create(
         tenant=welt.tenant, art=aenderungen.AKTE, objekt=uuid.uuid4(), aktion=aenderungen.GEAENDERT
     )
     call_command("ablage_feed_aufraeumen")
     assert list(SessionAblageAenderung.objects.values_list("pk", flat=True)) == [juenger.pk]
+    # Ungelesenes ist aufgeräumt: kein stilles Weiterlesen, sondern Neuabgleich
+    with pytest.raises(changes.CursorExpiredError):
+        aenderungen.lesen(welt.tenant, after=erste.cursor)
+    assert [e.objekt for e in aenderungen.lesen(welt.tenant, after=cursor_neu(welt)).eintraege] == [juenger.objekt]
 
 
 # =============================================================================
@@ -932,6 +1112,11 @@ def test_einstellungen_anbindung_und_verbindung_pruefen(welt: Welt, netz: Netz) 
     assert gespeichert is not None and gespeichert.daten()["zugang"] == {"passwort": KENNWORT}
     _, meldungen = formular(user, url, {**daten, "open_url": "javascript:alert(1)"})
     assert meldungen == [dms.OEFFNEN_UNGUELTIG]
+    # Leerzeichen am Rand gehören zum Kennwort
+    formular(user, url, {**daten, "password": f" {KENNWORT} "})
+    gespeichert.refresh_from_db()
+    assert gespeichert.daten()["zugang"] == {"passwort": f" {KENNWORT} "}
+    formular(user, url, {**daten, "password": KENNWORT})
 
     _, meldungen = formular(user, url, {"aktion": "pruefen"})
     assert meldungen == [uebergabe.grund("ok")]
@@ -1025,6 +1210,41 @@ def test_aussonderungspaket(welt: Welt) -> None:
     assert angemeldet(einsteller).get(adresse).status_code == 404
 
 
+def test_aussonderung_aus_der_geprueften_menge_und_nie_unvollstaendig(
+    welt: Welt, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gutachten = welt.anlage()
+    akte = welt.akte(welt.vorlage)
+    adresse = welt.url(f"/ablage/{akte.pk}/aussonderung/")
+    user = welt.verwaltung[0]
+
+    # Nach der Sichtprüfung hinzugekommen (etwa eine nichtöffentliche Anlage): nicht im Paket
+    welt.anlage("intern.pdf", b"%PDF-1.7 Intern")
+    _, dokumente, geloescht = uebergabe.aussonderung(akte, nur={gutachten.pk})
+    assert [angaben["file"] for angaben, _ in dokumente] == [str(gutachten.pk)] and geloescht == 0
+
+    # Inhalt gespeichert, aber nicht lesbar: kein Paket, eine Meldung, kein Abruf im Protokoll
+    monkeypatch.setattr(uebergabe, "_gelesen", lambda fassung: None)
+    antwort = angemeldet(user).get(adresse, follow=True)
+    assert [str(m) for m in antwort.context["messages"]] == [ablage_views.AUSSONDERUNG_UNLESBAR]
+    assert not SessionAuditLog.objects.filter(object_id=akte.pk, action="download").exists()
+    monkeypatch.undo()
+
+    # Aus Datenschutzgründen gelöscht: fehlt im Paket, das Protokoll nennt die Zahl
+    SessionFileBlob.objects.filter(file_versions__session_file=gutachten).update(purged_at=timezone.now())
+    assert angemeldet(user).get(adresse).status_code == 200
+    eintrag = SessionAuditLog.objects.get(object_id=akte.pk, action="download")
+    assert eintrag.changes["dokumente"] == 1 and eintrag.changes["ohne_inhalt"] == 1
+
+    # Scheitert der Eintrag im Prüfprotokoll, gibt es kein Paket
+    def kaputt(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("Protokoll nicht erreichbar")
+
+    monkeypatch.setattr(session_audit, "log_event", kaputt)
+    with pytest.raises(RuntimeError):
+        angemeldet(user).get(adresse)
+
+
 def test_xdomea_pakete_sind_reproduzierbar() -> None:
     kopf = {
         "transfer": "7f1c3f9e-0000-4000-8000-000000000001",
@@ -1065,3 +1285,13 @@ def test_xdomea_pakete_sind_reproduzierbar() -> None:
     assert eins.inhalt == zwei.inhalt and eins.name == zwei.name
     assert eins.kennungen == {"f": "f"}
     assert eins.name == "7f1c3f9e-0000-4000-8000-000000000001_Abgabe.Abgabe.0401.zip"
+
+
+def test_lange_dateinamen_sind_kennung_und_pfad_zugleich() -> None:
+    """Datei mit Metadaten: ein langer Name wird einmal gekürzt (Endung bleibt), Kennung = Name im Ordner."""
+    stamm = f"{uuid.uuid4()}_v12"
+    name = datei.dateiname(stamm, "Stellungnahme " * 30 + ".pdf")
+    assert len(name) == webdav.LAENGE
+    assert name.startswith(f"{stamm}_Stellungnahme") and name.endswith(".pdf")
+    assert webdav.adresse("https://dav.example.org/ablage", "akte", name).rsplit("/", 1)[1] == quote(name, safe="")
+    assert datei.dateiname(stamm, "plan.pdf") == f"{stamm}_plan.pdf"

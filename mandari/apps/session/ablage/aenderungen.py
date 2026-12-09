@@ -119,6 +119,10 @@ def lesen(tenant: SessionTenant, *, after: str | None, limit: int = DEFAULT_LIMI
         cursor = changes.decode_cursor(tenant.pk, after, EPOCH)
         if (timezone.localdate() - cursor.day).days > AUFBEWAHRUNG_TAGE:
             raise changes.CursorExpiredError
+        # Der zuletzt gelesene Eintrag ist schon aufgeräumt: Dahinter kann ungelesen etwas fehlen (ein Abnehmer, der
+        # einen Rückstand seitenweise liest, hat einen frischen Cursor auf alte Einträge), also Neuabgleich
+        if cursor.seq and not SessionAblageAenderung.objects.filter(tenant=tenant, id=cursor.seq).exists():
+            raise changes.CursorExpiredError
         ab = cursor.seq
     limit = max(1, min(int(limit), MAX_LIMIT))
     zeilen = list(SessionAblageAenderung.objects.filter(tenant=tenant, id__gt=ab).order_by("id")[: limit + 1])

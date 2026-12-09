@@ -24,6 +24,8 @@ from ..ausgang import ZustellError
 #: Ordner gibt es schon (RFC 4918, 9.3.1)
 VORHANDEN: Final = 405
 UNERLAUBT: Final = re.compile(r'[\\/:*?"<>|\x00-\x1f]+')
+#: Längster Abschnitt eines Pfads (Zeichen)
+LAENGE: Final = 150
 PROPFIND: Final = (
     b'<?xml version="1.0" encoding="utf-8"?><propfind xmlns="DAV:"><prop><resourcetype/></prop></propfind>'
 )
@@ -32,7 +34,7 @@ PROPFIND: Final = (
 def abschnitt(name: str) -> str:
     """Ein Abschnitt eines Pfads: ohne Trenner und Steuerzeichen, nie ``.`` oder ``..``."""
     sauber = UNERLAUBT.sub("_", name).strip(" .")
-    return sauber[:150] or "_"
+    return sauber[:LAENGE] or "_"
 
 
 def adresse(basis: str, *teile: str) -> str:

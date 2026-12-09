@@ -27,7 +27,7 @@ import json
 import re
 from collections.abc import Mapping
 from typing import Any, Final
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urljoin, urlsplit
 
 import httpx
 
@@ -110,7 +110,24 @@ def _wurzel(http: httpx.Client, daten: Mapping[str, Any]) -> str:
     wurzel = repository.get("rootFolderUrl")
     if not isinstance(wurzel, str) or not wurzel:
         raise ZustellError("antwort_unlesbar", dauerhaft=True)
+    adresse = str(daten["adresse"])
+    wurzel = urljoin(adresse, wurzel)
+    # Alle weiteren Aufrufe gehen an diese Adresse: nur derselbe Ursprung wie die eingestellte Adresse, sonst könnte ein
+    # (freigegebenes) DMS den Adapter an ein anderes Ziel lenken
+    if _ursprung(wurzel) != _ursprung(adresse):
+        raise ZustellError("antwort_unlesbar", dauerhaft=True)
     return wurzel.rstrip("/")
+
+
+def _ursprung(adresse: str) -> tuple[str, str, int | None]:
+    """Schema, Host und Port (mit dem Standardport des Schemas)."""
+    try:
+        teile = urlsplit(adresse)
+        port = teile.port
+    except ValueError:
+        raise ZustellError("antwort_unlesbar", dauerhaft=True) from None
+    schema = teile.scheme.lower()
+    return schema, (teile.hostname or "").lower(), port or {"https": 443, "http": 80}.get(schema)
 
 
 def _kennung(objekt: Mapping[str, Any]) -> str:
