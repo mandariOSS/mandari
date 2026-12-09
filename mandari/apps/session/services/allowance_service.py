@@ -519,7 +519,8 @@ def generate_allowances(tenant, period_start, period_end, *, organization=None, 
 
     Returns:
         dict: created, reactivated, cancelled, skipped_existing, skipped_zero, skipped_limit, without_duration,
-        too_high (Art, Tag, Regel je Vorschlag über der Speichergrenze, nicht angelegt), total (Decimal)
+        too_high (Art, Tag, Regel je Vorschlag über der Speichergrenze, nicht angelegt), profile_unreadable
+        (Personen, deren Profil gerade nicht lesbar ist: für sie entsteht nichts), total (Decimal)
     """
     from apps.session import audit
     from apps.session.models import SessionAllowance, SessionAttendance, SessionFraktionssitzungTeilnahme
@@ -534,6 +535,7 @@ def generate_allowances(tenant, period_start, period_end, *, organization=None, 
         "skipped_limit": 0,
         "without_duration": 0,
         "too_high": [],
+        "profile_unreadable": 0,
         "total": Decimal("0.00"),
     }
 
@@ -640,6 +642,7 @@ def generate_allowances(tenant, period_start, period_end, *, organization=None, 
                 stats["total"] += revived.amount
     stats["without_duration"] = regelwerk.ohne_dauer
     stats["too_high"] = list(regelwerk.zu_hoch)
+    stats["profile_unreadable"] = len(regelwerk.unlesbar)
 
     if new or revived_list:
         with transaction.atomic():

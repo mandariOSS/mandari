@@ -234,8 +234,11 @@ Gebaut wie oben beschrieben, mit diesen Abweichungen:
 - **Körperschaft** an der Regel fehlt noch; eine Regel gilt für den Mandanten, eine Gremiumsart oder ein Gremium.
 - **Belege am Posten** fehlen noch. Paket 1 speichert je Posten nur den Stand des Nachweises (nicht nötig, fehlt,
   liegt vor), keine Datei. Die Belegablage kommt mit der Dokumentenablage (#154) und der Selbstauskunft (Paket 3);
-  bis dahin liegen Belege außerhalb von mandari. Eine Bescheinigung oder Erklärung im Profil gilt bis zu ihrem
-  Ablaufdatum für Verdienstausfall und Haushaltsführung, einen verlangten Beleg ersetzt sie nicht.
+  bis dahin liegen Belege außerhalb von mandari. Zu einer Bescheinigung oder Erklärung hält das Profil nur fest,
+  bis wann sie gilt, nicht das Dokument selbst. Bis zu diesem Datum gilt der Nachweis für Verdienstausfall und
+  Haushaltsführung als erbracht, im Lauf wie bei Posten von Hand. Einen Beleg, den eine Regel je Posten verlangt,
+  ersetzt sie nicht. Ist das Profil gerade nicht lesbar (Tresor nicht erreichbar), legt der Lauf für die Person
+  nichts an und meldet das; „Posten hinzufügen“ antwortet mit 503.
 - **Rückfall auf ein älteres Image:** Ein Trigger füllt Mandant und Person aus der Anwesenheit, wenn ein älteres
   Image Posten ohne sie anlegt (Migration `session.0088`). Gibt es Posten einer neuen Art oder ohne Anwesenheit,
   sperrt `rueckfall_pruefen` den Rückfall (`apps/session/rueckfall.py`): Ältere Images zeigten sie als Sitzungsgeld.
