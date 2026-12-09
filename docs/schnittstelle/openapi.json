@@ -1717,6 +1717,83 @@
         ]
       }
     },
+    "/api/mandari/v1/session/{mandant}/befehle/session.allowance.add/v1": {
+      "post": {
+        "operationId": "befehl_session_allowance_add_v1",
+        "summary": "Entschädigungsposten anlegen",
+        "description": "Die Verwaltung legt einen Posten von Hand an, etwa eine Fahrkarte, Kinderbetreuung oder eine Auslage, zu einer Sitzung (Anwesenheit der Person), einer Fraktionssitzung (Teilnahme) oder nur zu einem Tag. Betrag direkt oder als Menge mal Satz; ein Höchstbetrag der Regel gilt. Braucht die Art einen Nachweis, ist er „fehlt“, bis er vorliegt. Posten schon vorhanden: 409 posten-vorhanden. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.allowance.add",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.allowance.add.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/session/{mandant}/befehle/session.allowance.approve/v1": {
       "post": {
         "operationId": "befehl_session_allowance_approve_v1",
@@ -2179,6 +2256,160 @@
         ]
       }
     },
+    "/api/mandari/v1/session/{mandant}/befehle/session.allowance.update/v1": {
+      "post": {
+        "operationId": "befehl_session_allowance_update_v1",
+        "summary": "Entschädigungsposten ändern",
+        "description": "Die Verwaltung ändert einen ausstehenden Posten: Betrag, Menge, Satz, Beschreibung oder Nachweis. Wer Betrag, Menge oder Satz ändert, genehmigt den Posten danach nicht selbst. Genehmigte, exportierte oder ausgezahlte Posten: 409 nicht-aenderbar. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.allowance.update",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.allowance.update.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.allowance_profile.save/v1": {
+      "post": {
+        "operationId": "befehl_session_allowance_profile_save_v1",
+        "summary": "Entschädigungsprofil speichern",
+        "description": "Die Verwaltung pflegt die Angaben einer Person für ihre Entschädigung; nur übergebene Felder ändern sich. Alle Angaben liegen mit dem Schlüssel der Person verschlüsselt. Ändert sich das Konto des Arbeitgebers, verfallen Genehmigungen offener Posten an ihn. Nur die Person selbst sendet den Befehl, keine Anwendung. Ungültige IBAN oder BIC: 422 unzulaessig. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.allowance_profile.save",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.allowance_profile.save.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/session/{mandant}/befehle/session.allowance_rate.delete/v1": {
       "post": {
         "operationId": "befehl_session_allowance_rate_delete_v1",
@@ -2286,6 +2517,160 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/befehl.session.allowance_rate.save.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.allowance_rule.delete/v1": {
+      "post": {
+        "operationId": "befehl_session_allowance_rule_delete_v1",
+        "summary": "Entschädigungsregel löschen",
+        "description": "Die Verwaltung löscht eine Regel, nach der noch nicht abgerechnet wurde; sonst 409 regel-in-gebrauch (dann „gültig bis“ setzen). Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.allowance_rule.delete",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.allowance_rule.delete.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.allowance_rule.save/v1": {
+      "post": {
+        "operationId": "befehl_session_allowance_rule_save_v1",
+        "summary": "Entschädigungsregel speichern",
+        "description": "Die Verwaltung legt eine Regel nach Hauptsatzung und Landesrecht an oder ändert sie: Postenart, Betrag oder Satz, für wen und welchen Anlass sie gilt, Grenzen, Nachweis, Steuer und Gültigkeit. Gelten mehrere Regeln, zählt die genaueste. Wurde nach der Regel schon abgerechnet, ist nur noch „gültig bis“ änderbar (sonst 409 regel-in-gebrauch). Ungültige Angaben ergeben 422 unzulaessig. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.allowance_rule.save",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.allowance_rule.save.v1"
               }
             }
           }
@@ -5905,6 +6290,391 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/befehl.session.device_grant.pay.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.faction_meeting.delete/v1": {
+      "post": {
+        "operationId": "befehl_session_faction_meeting_delete_v1",
+        "summary": "Fraktionssitzung löschen",
+        "description": "Die Verwaltung löscht eine Fraktionssitzung ohne Posten, etwa eine Doppelmeldung; mit Posten 409 posten-vorhanden (dann ablehnen). Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.faction_meeting.delete",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.faction_meeting.delete.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.faction_meeting.recognize/v1": {
+      "post": {
+        "operationId": "befehl_session_faction_meeting_recognize_v1",
+        "summary": "Fraktionssitzung anerkennen",
+        "description": "Der Sitzungsdienst erkennt eine gemeldete Fraktionssitzung an; der nächste Abrechnungslauf legt die Posten der Teilnehmenden an. Nicht gemeldet: 409 nicht-gemeldet. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.faction_meeting.recognize",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.faction_meeting.recognize.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.faction_meeting.reject/v1": {
+      "post": {
+        "operationId": "befehl_session_faction_meeting_reject_v1",
+        "summary": "Fraktionssitzung ablehnen",
+        "description": "Der Sitzungsdienst lehnt eine Fraktionssitzung mit Begründung ab; offene Posten werden storniert. Schon genehmigte, exportierte oder ausgezahlte Posten: 409 schon-abgerechnet. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.faction_meeting.reject",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.faction_meeting.reject.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.faction_meeting.report/v1": {
+      "post": {
+        "operationId": "befehl_session_faction_meeting_report_v1",
+        "summary": "Fraktionssitzung melden",
+        "description": "Eine Fraktion oder der Sitzungsdienst meldet eine Fraktionssitzung mit Teilnehmenden; sie ist dann „gemeldet“ und zählt erst nach der Anerkennung für die Entschädigung. Nur für Fraktionen und Gruppen, sonst 422 unzulaessig. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.faction_meeting.report",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.faction_meeting.report.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.faction_meeting.update/v1": {
+      "post": {
+        "operationId": "befehl_session_faction_meeting_update_v1",
+        "summary": "Fraktionssitzung ändern",
+        "description": "Die Verwaltung ändert eine gemeldete Fraktionssitzung; nur übergebene Felder ändern sich, Teilnehmende als vollständige Liste. Anerkannte oder abgelehnte: 409 nicht-gemeldet. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.faction_meeting.update",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.faction_meeting.update.v1"
               }
             }
           }
@@ -57032,6 +57802,106 @@
           }
         ]
       },
+      "befehl.session.allowance.add.v1": {
+        "title": "Entschädigungsposten anlegen",
+        "description": "Die Verwaltung legt einen Posten von Hand an, etwa eine Fahrkarte, Kinderbetreuung oder eine Auslage, zu einer Sitzung (Anwesenheit der Person), einer Fraktionssitzung (Teilnahme) oder nur zu einem Tag. Betrag direkt oder als Menge mal Satz; ein Höchstbetrag der Regel gilt. Braucht die Art einen Nachweis, ist er „fehlt“, bis er vorliegt. Posten schon vorhanden: 409 posten-vorhanden. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "person",
+          "kind"
+        ],
+        "properties": {
+          "person": {
+            "title": "Person",
+            "description": "Kennung der Person.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "title": "Art",
+            "description": "Art des Postens.",
+            "type": "string",
+            "enum": [
+              "sitzungsgeld",
+              "wegepauschale",
+              "fahrtkosten_km",
+              "fahrtkosten_beleg",
+              "verdienstausfall_regel",
+              "verdienstausfall_nachweis",
+              "verdienstausfall_selbststaendig",
+              "arbeitgeber_erstattung",
+              "haushaltsfuehrung",
+              "betreuung",
+              "auslage"
+            ]
+          },
+          "meeting": {
+            "title": "Sitzung",
+            "description": "Gremiensitzung, an der die Person teilgenommen hat.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "faction_meeting": {
+            "title": "Fraktionssitzung",
+            "description": "Fraktionssitzung, an der die Person teilgenommen hat.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "datum": {
+            "title": "Tag",
+            "description": "Tag des Postens ohne Sitzung.",
+            "type": "string",
+            "format": "date"
+          },
+          "betrag": {
+            "title": "Betrag",
+            "description": "Euro, etwa 7,40.",
+            "type": "string",
+            "maxLength": 20,
+            "x-content": true
+          },
+          "menge": {
+            "title": "Menge",
+            "description": "Kilometer oder Stunden.",
+            "type": "string",
+            "maxLength": 20,
+            "x-content": true
+          },
+          "einzelsatz": {
+            "title": "Satz",
+            "description": "Euro je Kilometer oder Stunde.",
+            "type": "string",
+            "maxLength": 20,
+            "x-content": true
+          },
+          "beschreibung": {
+            "title": "Beschreibung",
+            "description": "Etwa „Fahrkarte VRR, Hin- und Rückfahrt“.",
+            "type": "string",
+            "maxLength": 200,
+            "x-content": true
+          },
+          "nachweis_liegt_vor": {
+            "title": "Nachweis liegt vor",
+            "description": "Beleg oder Bescheinigung liegt der Verwaltung schon vor.",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "person": "8e7d6c5b-4a39-4281-9f0e-1d2c3b4a5968",
+            "kind": "fahrtkosten_beleg",
+            "meeting": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c",
+            "betrag": "7,40",
+            "beschreibung": "Fahrkarte VRR",
+            "nachweis_liegt_vor": true
+          }
+        ]
+      },
       "befehl.session.allowance.approve.v1": {
         "title": "Sitzungsgeld genehmigen",
         "description": "Die Verwaltung genehmigt die ausstehenden Positionen eines Zeitraums. Vorher werden offene Positionen ohne Grundlage storniert. Mit Vier-Augen-Prinzip (je Mandant schaltbar) bleiben Positionen ausstehend, die die Person selbst erzeugt oder deren Empfängerkonto sie geändert hat; die Quittung nennt genehmigte, so gesperrte und stornierte Positionen. Je genehmigter Position entsteht das Ereignis session.allowance.approved. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
@@ -57253,6 +58123,193 @@
           }
         ]
       },
+      "befehl.session.allowance.update.v1": {
+        "title": "Entschädigungsposten ändern",
+        "description": "Die Verwaltung ändert einen ausstehenden Posten: Betrag, Menge, Satz, Beschreibung oder Nachweis. Wer Betrag, Menge oder Satz ändert, genehmigt den Posten danach nicht selbst. Genehmigte, exportierte oder ausgezahlte Posten: 409 nicht-aenderbar. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "allowance"
+        ],
+        "properties": {
+          "allowance": {
+            "title": "Posten",
+            "description": "Kennung des Postens.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "betrag": {
+            "title": "Betrag",
+            "description": "Euro.",
+            "type": "string",
+            "maxLength": 20,
+            "x-content": true
+          },
+          "menge": {
+            "title": "Menge",
+            "description": "Kilometer oder Stunden.",
+            "type": "string",
+            "maxLength": 20,
+            "x-content": true
+          },
+          "einzelsatz": {
+            "title": "Satz",
+            "description": "Euro je Kilometer oder Stunde.",
+            "type": "string",
+            "maxLength": 20,
+            "x-content": true
+          },
+          "beschreibung": {
+            "title": "Beschreibung",
+            "description": "Kurze Beschreibung.",
+            "type": "string",
+            "maxLength": 200,
+            "x-content": true
+          },
+          "nachweis": {
+            "title": "Nachweis",
+            "description": "liegt_vor, fehlt oder leer (nicht nötig).",
+            "type": "string",
+            "enum": [
+              "",
+              "fehlt",
+              "liegt_vor"
+            ]
+          }
+        },
+        "examples": [
+          {
+            "allowance": "a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d",
+            "nachweis": "liegt_vor"
+          }
+        ]
+      },
+      "befehl.session.allowance_profile.save.v1": {
+        "title": "Entschädigungsprofil speichern",
+        "description": "Die Verwaltung pflegt die Angaben einer Person für ihre Entschädigung; nur übergebene Felder ändern sich. Alle Angaben liegen mit dem Schlüssel der Person verschlüsselt. Ändert sich das Konto des Arbeitgebers, verfallen Genehmigungen offener Posten an ihn. Nur die Person selbst sendet den Befehl, keine Anwendung. Ungültige IBAN oder BIC: 422 unzulaessig. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "person"
+        ],
+        "properties": {
+          "person": {
+            "title": "Person",
+            "description": "Kennung der Person.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "personengruppe": {
+            "title": "Personengruppe",
+            "description": "Festgelegte Personengruppe; leer, um sie aus den Mitgliedschaften abzuleiten.",
+            "type": "string",
+            "enum": [
+              "",
+              "ratsmitglied",
+              "sachkundig_buerger",
+              "sachkundig_einwohner",
+              "bezirksvertretung",
+              "hinzugewaehlt",
+              "beirat",
+              "sonstige"
+            ]
+          },
+          "kreditornummer": {
+            "title": "Kreditornummer",
+            "description": "Nummer der Person im Finanzverfahren.",
+            "type": "string",
+            "maxLength": 40,
+            "x-content": true
+          },
+          "verdienstausfall": {
+            "title": "Verdienstausfall",
+            "description": "regel (Regelsatz ohne Nachweis), nachweis (eigener Satz mit Nachweis), selbststaendig (Pauschale je Stunde), arbeitgeber (Erstattung an den Arbeitgeber) oder leer.",
+            "type": "string",
+            "enum": [
+              "",
+              "regel",
+              "nachweis",
+              "selbststaendig",
+              "arbeitgeber"
+            ]
+          },
+          "stundensatz": {
+            "title": "Stundensatz",
+            "description": "Nachgewiesener Verdienstausfall bzw. Satz des Arbeitgebers je Stunde in Euro.",
+            "type": "string",
+            "maxLength": 20,
+            "x-content": true
+          },
+          "nachweis_gueltig_bis": {
+            "title": "Nachweis gültig bis",
+            "description": "Letzter Tag, für den Bescheinigung oder Erklärung gelten; leer ohne Nachweis.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "haushaltsfuehrung": {
+            "title": "Haushaltsführung",
+            "description": "Die Person führt einen Haushalt (Entschädigung nach Satzung).",
+            "type": "boolean"
+          },
+          "arbeitgeber_name": {
+            "title": "Arbeitgeber",
+            "description": "Name des Arbeitgebers als Zahlungsempfänger.",
+            "type": "string",
+            "maxLength": 200,
+            "x-content": true
+          },
+          "arbeitgeber_iban": {
+            "title": "IBAN des Arbeitgebers",
+            "description": "Mit Prüfziffer.",
+            "type": "string",
+            "maxLength": 42,
+            "x-content": true
+          },
+          "arbeitgeber_bic": {
+            "title": "BIC des Arbeitgebers",
+            "description": "8 oder 11 Zeichen.",
+            "type": "string",
+            "maxLength": 11,
+            "x-content": true
+          },
+          "entfernung_km": {
+            "title": "Entfernung",
+            "description": "Kilometer zum Sitzungsort, einfache Strecke.",
+            "type": "string",
+            "maxLength": 20,
+            "x-content": true
+          },
+          "verkehrsmittel": {
+            "title": "Verkehrsmittel",
+            "description": "kfz, oepnv, fahrrad oder leer.",
+            "type": "string",
+            "enum": [
+              "",
+              "kfz",
+              "oepnv",
+              "fahrrad"
+            ]
+          }
+        },
+        "examples": [
+          {
+            "person": "8e7d6c5b-4a39-4281-9f0e-1d2c3b4a5968",
+            "personengruppe": "sachkundig_buerger",
+            "verdienstausfall": "regel",
+            "entfernung_km": "12,5",
+            "verkehrsmittel": "kfz"
+          }
+        ]
+      },
       "befehl.session.allowance_rate.delete.v1": {
         "title": "Entschädigungssatz löschen",
         "description": "Die Verwaltung löscht einen Satz; danach gilt der Standardsatz des Gremiums. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
@@ -57316,6 +58373,232 @@
             "organization": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c",
             "role": "member",
             "amount": "25,00"
+          }
+        ]
+      },
+      "befehl.session.allowance_rule.delete.v1": {
+        "title": "Entschädigungsregel löschen",
+        "description": "Die Verwaltung löscht eine Regel, nach der noch nicht abgerechnet wurde; sonst 409 regel-in-gebrauch (dann „gültig bis“ setzen). Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "rule"
+        ],
+        "properties": {
+          "rule": {
+            "title": "Regel",
+            "description": "Kennung der Regel.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "rule": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c"
+          }
+        ]
+      },
+      "befehl.session.allowance_rule.save.v1": {
+        "title": "Entschädigungsregel speichern",
+        "description": "Die Verwaltung legt eine Regel nach Hauptsatzung und Landesrecht an oder ändert sie: Postenart, Betrag oder Satz, für wen und welchen Anlass sie gilt, Grenzen, Nachweis, Steuer und Gültigkeit. Gelten mehrere Regeln, zählt die genaueste. Wurde nach der Regel schon abgerechnet, ist nur noch „gültig bis“ änderbar (sonst 409 regel-in-gebrauch). Ungültige Angaben ergeben 422 unzulaessig. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "art",
+          "betrag",
+          "gueltig_ab"
+        ],
+        "properties": {
+          "rule": {
+            "title": "Regel",
+            "description": "Kennung einer vorhandenen Regel zum Ändern; ohne Angabe entsteht eine neue.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "art": {
+            "title": "Postenart",
+            "description": "Art der Posten, für die die Regel gilt.",
+            "type": "string",
+            "enum": [
+              "sitzungsgeld",
+              "wegepauschale",
+              "fahrtkosten_km",
+              "fahrtkosten_beleg",
+              "verdienstausfall_regel",
+              "verdienstausfall_nachweis",
+              "verdienstausfall_selbststaendig",
+              "arbeitgeber_erstattung",
+              "haushaltsfuehrung",
+              "betreuung",
+              "auslage"
+            ]
+          },
+          "personengruppe": {
+            "title": "Personengruppe",
+            "description": "Nur für diese Personengruppe; leer für alle.",
+            "type": "string",
+            "enum": [
+              "",
+              "ratsmitglied",
+              "sachkundig_buerger",
+              "sachkundig_einwohner",
+              "bezirksvertretung",
+              "hinzugewaehlt",
+              "beirat",
+              "sonstige"
+            ]
+          },
+          "anlass": {
+            "title": "Anlass",
+            "description": "gremium (Gremiensitzung), fraktion (Fraktionssitzung) oder leer für beide.",
+            "type": "string",
+            "enum": [
+              "",
+              "gremium",
+              "fraktion"
+            ]
+          },
+          "gremiumsart": {
+            "title": "Gremiumsart",
+            "description": "Nur für Sitzungen dieser Gremiumsart; leer für alle.",
+            "type": "string",
+            "enum": [
+              "",
+              "committee",
+              "council",
+              "local_council",
+              "faction",
+              "group",
+              "advisory",
+              "youth_council",
+              "commission",
+              "department",
+              "other"
+            ]
+          },
+          "organization": {
+            "title": "Gremium",
+            "description": "Nur für Sitzungen dieses Gremiums bzw. dieser Fraktion.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "betrag": {
+            "title": "Betrag oder Satz",
+            "description": "Euro je Sitzung, je Kilometer oder je Stunde, je nach Postenart, etwa 25,00; bei Verdienstausfall nach eigenem Satz der Höchstsatz je Stunde.",
+            "type": "string",
+            "maxLength": 20
+          },
+          "hoechstbetrag": {
+            "title": "Höchstbetrag je Posten",
+            "description": "Euro; leer ohne Grenze.",
+            "type": "string",
+            "maxLength": 20
+          },
+          "hoechststunden_tag": {
+            "title": "Höchstens Stunden je Tag",
+            "description": "Für Posten mit Stunden, über alle Sitzungen eines Tages; leer ohne Grenze.",
+            "type": "string",
+            "maxLength": 20
+          },
+          "zuschlag_stunden": {
+            "title": "Wegezeit",
+            "description": "Stunden, die zur Dauer der Sitzung hinzukommen, etwa 1,0.",
+            "type": "string",
+            "maxLength": 20
+          },
+          "zeitfenster_von": {
+            "title": "Anrechenbar ab",
+            "description": "Uhrzeit, ab der Stunden zählen, etwa 08:00.",
+            "type": "string",
+            "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+          },
+          "zeitfenster_bis": {
+            "title": "Anrechenbar bis",
+            "description": "Uhrzeit, bis zu der Stunden zählen, etwa 19:00.",
+            "type": "string",
+            "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+          },
+          "nur_werktags": {
+            "title": "Nur werktags",
+            "description": "Stunden nur montags bis freitags.",
+            "type": "boolean"
+          },
+          "hoechstzahl_tag": {
+            "title": "Höchstens je Tag",
+            "description": "Posten dieser Art je Person und Tag.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 366
+          },
+          "hoechstzahl_jahr": {
+            "title": "Höchstens je Jahr",
+            "description": "Posten dieser Art je Person und Jahr, etwa für Fraktionssitzungen.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 366
+          },
+          "nachweis": {
+            "title": "Nachweis",
+            "description": "Was die Person vorlegen muss; ohne Nachweis wird ein Posten nicht genehmigt.",
+            "type": "string",
+            "enum": [
+              "keiner",
+              "angabe",
+              "beleg",
+              "bescheinigung",
+              "erklaerung"
+            ]
+          },
+          "steuer": {
+            "title": "Steuer",
+            "description": "Steuerliche Einordnung für Jahresübersicht und Finanzverfahren.",
+            "type": "string",
+            "enum": [
+              "aufwand",
+              "steuerfrei",
+              "steuerpflichtig",
+              "arbeitgeber"
+            ]
+          },
+          "gueltig_ab": {
+            "title": "Gültig ab",
+            "description": "Erster Tag, an dem die Regel gilt.",
+            "type": "string",
+            "format": "date"
+          },
+          "gueltig_bis": {
+            "title": "Gültig bis",
+            "description": "Letzter Tag; leer ohne Ende.",
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "examples": [
+          {
+            "art": "sitzungsgeld",
+            "personengruppe": "sachkundig_buerger",
+            "anlass": "fraktion",
+            "betrag": "25,00",
+            "hoechstzahl_jahr": 20,
+            "steuer": "aufwand",
+            "gueltig_ab": "2027-01-01"
+          },
+          {
+            "art": "verdienstausfall_regel",
+            "betrag": "11,00",
+            "zuschlag_stunden": "1,0",
+            "zeitfenster_von": "08:00",
+            "zeitfenster_bis": "19:00",
+            "nur_werktags": true,
+            "hoechststunden_tag": "8",
+            "steuer": "steuerpflichtig",
+            "gueltig_ab": "2027-01-01"
           }
         ]
       },
@@ -59533,6 +60816,301 @@
         "examples": [
           {
             "device_grant": "9a0b1c2d-3e4f-4a5b-9c6d-7e8f9a0b1c2d"
+          }
+        ]
+      },
+      "befehl.session.faction_meeting.delete.v1": {
+        "title": "Fraktionssitzung löschen",
+        "description": "Die Verwaltung löscht eine Fraktionssitzung ohne Posten, etwa eine Doppelmeldung; mit Posten 409 posten-vorhanden (dann ablehnen). Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "faction_meeting"
+        ],
+        "properties": {
+          "faction_meeting": {
+            "title": "Fraktionssitzung",
+            "description": "Kennung der Fraktionssitzung.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "faction_meeting": "a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d"
+          }
+        ]
+      },
+      "befehl.session.faction_meeting.recognize.v1": {
+        "title": "Fraktionssitzung anerkennen",
+        "description": "Der Sitzungsdienst erkennt eine gemeldete Fraktionssitzung an; der nächste Abrechnungslauf legt die Posten der Teilnehmenden an. Nicht gemeldet: 409 nicht-gemeldet. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "faction_meeting"
+        ],
+        "properties": {
+          "faction_meeting": {
+            "title": "Fraktionssitzung",
+            "description": "Kennung der Fraktionssitzung.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "faction_meeting": "a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d"
+          }
+        ]
+      },
+      "befehl.session.faction_meeting.reject.v1": {
+        "title": "Fraktionssitzung ablehnen",
+        "description": "Der Sitzungsdienst lehnt eine Fraktionssitzung mit Begründung ab; offene Posten werden storniert. Schon genehmigte, exportierte oder ausgezahlte Posten: 409 schon-abgerechnet. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "faction_meeting",
+          "anmerkung"
+        ],
+        "properties": {
+          "faction_meeting": {
+            "title": "Fraktionssitzung",
+            "description": "Kennung der Fraktionssitzung.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "anmerkung": {
+            "title": "Begründung",
+            "description": "Warum die Sitzung nicht anerkannt wird.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "x-content": true
+          }
+        },
+        "examples": [
+          {
+            "faction_meeting": "a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d",
+            "anmerkung": "Kontingent für 2027 erschöpft."
+          }
+        ]
+      },
+      "befehl.session.faction_meeting.report.v1": {
+        "title": "Fraktionssitzung melden",
+        "description": "Eine Fraktion oder der Sitzungsdienst meldet eine Fraktionssitzung mit Teilnehmenden; sie ist dann „gemeldet“ und zählt erst nach der Anerkennung für die Entschädigung. Nur für Fraktionen und Gruppen, sonst 422 unzulaessig. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "faction",
+          "datum",
+          "beginn",
+          "ende",
+          "teilnehmende"
+        ],
+        "properties": {
+          "faction": {
+            "title": "Fraktion",
+            "description": "Kennung der Fraktion oder Gruppe.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "datum": {
+            "title": "Datum",
+            "description": "Tag der Fraktionssitzung.",
+            "type": "string",
+            "format": "date"
+          },
+          "beginn": {
+            "title": "Beginn",
+            "description": "Uhrzeit, etwa 18:00.",
+            "type": "string",
+            "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+          },
+          "ende": {
+            "title": "Ende",
+            "description": "Uhrzeit, etwa 20:30; früher als der Beginn heißt: am Folgetag.",
+            "type": "string",
+            "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+          },
+          "art": {
+            "title": "Art",
+            "description": "gesamt (Gesamtfraktion), vorstand oder arbeitskreis.",
+            "type": "string",
+            "enum": [
+              "gesamt",
+              "vorstand",
+              "arbeitskreis"
+            ]
+          },
+          "bezeichnung": {
+            "title": "Bezeichnung",
+            "description": "Etwa der Name des Arbeitskreises.",
+            "type": "string",
+            "maxLength": 200,
+            "x-content": true
+          },
+          "teilnehmende": {
+            "title": "Teilnehmende",
+            "description": "Personen mit optionaler Ankunft und optionalem Abgang; beim Ändern die vollständige Liste.",
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "person"
+              ],
+              "properties": {
+                "person": {
+                  "title": "Person",
+                  "description": "Kennung der Person.",
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "ankunft": {
+                  "title": "Ankunft",
+                  "description": "Uhrzeit, etwa 18:15.",
+                  "type": "string",
+                  "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+                },
+                "abgang": {
+                  "title": "Abgang",
+                  "description": "Uhrzeit, etwa 20:30.",
+                  "type": "string",
+                  "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+                }
+              }
+            }
+          }
+        },
+        "examples": [
+          {
+            "faction": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c",
+            "datum": "2027-01-12",
+            "beginn": "18:00",
+            "ende": "20:30",
+            "art": "gesamt",
+            "teilnehmende": [
+              {
+                "person": "8e7d6c5b-4a39-4281-9f0e-1d2c3b4a5968"
+              },
+              {
+                "person": "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f",
+                "ankunft": "18:30"
+              }
+            ]
+          }
+        ]
+      },
+      "befehl.session.faction_meeting.update.v1": {
+        "title": "Fraktionssitzung ändern",
+        "description": "Die Verwaltung ändert eine gemeldete Fraktionssitzung; nur übergebene Felder ändern sich, Teilnehmende als vollständige Liste. Anerkannte oder abgelehnte: 409 nicht-gemeldet. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "faction_meeting"
+        ],
+        "properties": {
+          "faction_meeting": {
+            "title": "Fraktionssitzung",
+            "description": "Kennung der gemeldeten Fraktionssitzung.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "faction": {
+            "title": "Fraktion",
+            "description": "Kennung der Fraktion oder Gruppe.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "datum": {
+            "title": "Datum",
+            "description": "Tag der Fraktionssitzung.",
+            "type": "string",
+            "format": "date"
+          },
+          "beginn": {
+            "title": "Beginn",
+            "description": "Uhrzeit, etwa 18:00.",
+            "type": "string",
+            "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+          },
+          "ende": {
+            "title": "Ende",
+            "description": "Uhrzeit, etwa 20:30; früher als der Beginn heißt: am Folgetag.",
+            "type": "string",
+            "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+          },
+          "art": {
+            "title": "Art",
+            "description": "gesamt (Gesamtfraktion), vorstand oder arbeitskreis.",
+            "type": "string",
+            "enum": [
+              "gesamt",
+              "vorstand",
+              "arbeitskreis"
+            ]
+          },
+          "bezeichnung": {
+            "title": "Bezeichnung",
+            "description": "Etwa der Name des Arbeitskreises.",
+            "type": "string",
+            "maxLength": 200,
+            "x-content": true
+          },
+          "teilnehmende": {
+            "title": "Teilnehmende",
+            "description": "Personen mit optionaler Ankunft und optionalem Abgang; beim Ändern die vollständige Liste.",
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "person"
+              ],
+              "properties": {
+                "person": {
+                  "title": "Person",
+                  "description": "Kennung der Person.",
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "ankunft": {
+                  "title": "Ankunft",
+                  "description": "Uhrzeit, etwa 18:15.",
+                  "type": "string",
+                  "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+                },
+                "abgang": {
+                  "title": "Abgang",
+                  "description": "Uhrzeit, etwa 20:30.",
+                  "type": "string",
+                  "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+                }
+              }
+            }
+          }
+        },
+        "examples": [
+          {
+            "faction_meeting": "a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d",
+            "ende": "21:00"
           }
         ]
       },

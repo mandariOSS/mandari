@@ -13,20 +13,20 @@ Enthält KEINE Bankdaten — nur Positionen und Summen.
     <tr><td>Positionen:</td><td>{{ allowances|length }}</td></tr>
 </table>
 
-<div class="section-title">Abgerechnete Sitzungen</div>
+<div class="section-title">Abgerechnete Posten</div>
 <table class="agenda">
     <tr>
         <td><strong>Datum</strong></td>
-        <td><strong>Gremium / Sitzung</strong></td>
-        <td><strong>Funktion</strong></td>
+        <td><strong>Gremium / Anlass</strong></td>
+        <td><strong>Art</strong></td>
         <td><strong>Status</strong></td>
         <td style="text-align: right;"><strong>Betrag</strong></td>
     </tr>
     {% for allowance in allowances %}
     <tr>
-        <td>{{ allowance.attendance.meeting.start|date:"d.m.Y" }}</td>
-        <td>{{ allowance.attendance.meeting.organization.name }} — {{ allowance.meeting_label }}</td>
-        <td>{{ allowance.attendance.get_role_display }}</td>
+        <td>{{ allowance.anlass_datum|date:"d.m.Y" }}</td>
+        <td>{% if allowance.gremium %}{{ allowance.gremium.name }} — {% endif %}{{ allowance.anlass_bezeichnung }}</td>
+        <td>{{ allowance.get_kind_display }}{% if allowance.menge is not None %} ({{ allowance.menge }}{% if allowance.einzelsatz is not None %} × {{ allowance.einzelsatz }}{% endif %}){% endif %}{% if allowance.funktion_text %}, {{ allowance.funktion_text }}{% endif %}</td>
         <td>{{ allowance.get_status_display }}{% if allowance.export_reference %} ({{ allowance.export_reference }}){% endif %}</td>
         <td style="text-align: right;">{{ allowance.amount }} {{ allowance.currency }}</td>
     </tr>

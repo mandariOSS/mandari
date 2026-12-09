@@ -1,12 +1,53 @@
 {% load befehle %}
 {% comment %}
-Einstellungen der Sitzungsgelder im neuen Rahmen (Issues #38, #944): Entschädigungssätze je Gremium und Funktion als
-Liste mit Entfernen und einer Zeile zum Anlegen, daneben das Auftraggeberkonto für die SEPA-Datei. Formulare und Felder
-wie session/allowances/_settings.html. Eingebunden aus session/neu/sitzungsgelder.html.
+Einstellungen der Sitzungsgelder im neuen Rahmen (Issues #38, #944, #152): Regeln nach Hauptsatzung und Landesrecht
+(Liste mit Beenden und Löschen, darunter zugeklappt „Regel anlegen“ mit selten gebrauchten Grenzen in einem zweiten
+Aufklapper), Entschädigungssätze je Gremium und Funktion als Liste mit Entfernen und einer Zeile zum Anlegen, daneben
+das Auftraggeberkonto für die SEPA-Datei. Eingebunden aus session/neu/sitzungsgelder.html.
 {% endcomment %}
+<c-rahmen.abschnitt titel="Regeln" titel_id="regeln-titel" data-testid="entschaedigungsregeln">
+    <c-rahmen.satz eng>Beträge nach Hauptsatzung und Landesrecht, je Personengruppe und Anlass. Gelten mehrere Regeln, gilt die genaueste. Ändert sich die Satzung, die alte Regel beenden und eine neue mit „gültig ab“ anlegen.</c-rahmen.satz>
+    {% if regeln %}
+    <c-rahmen.liste class="mt-2">
+        {% for regel in regeln %}
+        <li class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 py-2 text-sm" data-testid="regel">
+            <div class="min-w-0 wrap-break-word">
+                <p class="text-gray-900 dark:text-white"><span class="font-medium">{{ regel.get_art_display }}</span> <span class="text-gray-600 dark:text-gray-400">· {% if regel.personengruppe %}{{ regel.get_personengruppe_display }}{% else %}alle Personen{% endif %}{% if regel.anlass %}, {{ regel.get_anlass_display }}{% endif %}{% if regel.organization %}, nur {{ regel.organization.name }}{% elif regel.gremiumsart %}, {{ regel.get_gremiumsart_display }}{% endif %}</span></p>
+                <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400"><span class="tabular-nums">ab {{ regel.gueltig_ab|date:"d.m.Y" }}{% if regel.gueltig_bis %} bis {{ regel.gueltig_bis|date:"d.m.Y" }}{% endif %}</span>{% if regel.beendet %} (beendet){% endif %}{% if regel.nachweis != "keiner" %} · {{ regel.get_nachweis_display }}{% endif %}{% if regel.hoechstbetrag is not None %} · höchstens {{ regel.hoechstbetrag }} €{% endif %}{% if regel.hoechststunden_tag is not None %} · höchstens {{ regel.hoechststunden_tag|floatformat:"-1" }} Std. am Tag{% endif %}{% if regel.zuschlag_stunden %} · Wegezeit {{ regel.zuschlag_stunden|floatformat:"-1" }} Std.{% endif %}{% if regel.zeitfenster_von or regel.zeitfenster_bis %} · {{ regel.zeitfenster_von|time:"H:i"|default:"0:00" }}–{{ regel.zeitfenster_bis|time:"H:i"|default:"24:00" }} Uhr{% endif %}{% if regel.nur_werktags %} · nur werktags{% endif %}{% if regel.hoechstzahl_tag %} · höchstens {{ regel.hoechstzahl_tag }} am Tag{% endif %}{% if regel.hoechstzahl_jahr %} · höchstens {{ regel.hoechstzahl_jahr }} im Jahr{% endif %}{% if regel.steuer != "aufwand" %} · {{ regel.get_steuer_display }}{% endif %}</p>
+                <details class="mt-1">
+                    <summary class="cursor-pointer text-[0.8125rem] font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">{% if regel.gueltig_bis %}Ende ändern{% else %}Beenden{% endif %}</summary>
+                    <c-form.reihe method="post" action="{% url 'session:allowance_rule_end' tenant_slug=tenant_slug rule_id=regel.id %}" class="mt-2">
+                        {% csrf_token %}
+                        {% idempotenzschluessel %}
+                        <input type="hidden" name="from" value="{{ period_start|date:'Y-m-d' }}">
+                        <input type="hidden" name="to" value="{{ period_end|date:'Y-m-d' }}">
+                        <c-form.field name="gueltig_bis" id="regel-ende-{{ regel.id }}" type="date" label="Gültig bis" value="{{ regel.gueltig_bis|date:'Y-m-d' }}" dicht class="w-40" />
+                        <c-ui.button type="submit" variant="secondary" size="sm">Speichern</c-ui.button>
+                    </c-form.reihe>
+                </details>
+            </div>
+            <div class="flex items-start gap-1">
+                <span class="pt-1.5 font-medium tabular-nums text-gray-900 dark:text-white whitespace-nowrap">{{ regel.betrag }} €{% if regel.einheit %} <span class="font-normal text-gray-600 dark:text-gray-400">{{ regel.einheit }}</span>{% endif %}</span>
+                {% if not regel.in_gebrauch %}
+                <form method="post" action="{% url 'session:allowance_rule_delete' tenant_slug=tenant_slug rule_id=regel.id %}" class="text-gray-600 dark:text-gray-400" data-confirm="Regel löschen?">
+                    {% csrf_token %}
+                    {% idempotenzschluessel %}
+                    <input type="hidden" name="from" value="{{ period_start|date:'Y-m-d' }}">
+                    <input type="hidden" name="to" value="{{ period_end|date:'Y-m-d' }}">
+                    <c-ui.symbolknopf icon="x" type="submit" titel="Regel löschen" label="Regel {{ regel.get_art_display }} ab {{ regel.gueltig_ab|date:'d.m.Y' }} löschen" ton="gefahr" />
+                </form>
+                {% endif %}
+            </div>
+        </li>
+        {% endfor %}
+    </c-rahmen.liste>
+    {% endif %}
+    {% include "session/neu/_regel_anlegen.html" %}
+</c-rahmen.abschnitt>
+
 <div class="grid gap-x-12 gap-y-10 xl:grid-cols-2">
     <c-rahmen.abschnitt titel="Entschädigungssätze" titel_id="saetze-titel" data-testid="entschaedigungssaetze">
-        <c-rahmen.satz eng>Satz je Gremium und Funktion. Ohne Satz für die Funktion gilt das Sitzungsgeld des Gremiums aus den Stammdaten.</c-rahmen.satz>
+        <c-rahmen.satz eng>Sitzungsgeld je Gremium und Funktion. Es geht den Regeln vor; ohne beides gilt das Sitzungsgeld des Gremiums aus den Stammdaten.</c-rahmen.satz>
         {% if rates %}
         <c-rahmen.liste class="mt-2">
             {% for rate in rates %}
