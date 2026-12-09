@@ -170,7 +170,7 @@ def test_schalter_an_zeigt_die_neue_vorbereitung(
         "Zusammenfassung",
         "Legende",
         "Anlage hinzufügen",
-        "An der Vorlage speichern",
+        "Die Anlage steht in allen Gremien, die diese Vorlage beraten.",
         "Dokument als Redebeitrag verknüpfen",
         "Mit Organisation teilen",
         "Position der Fraktion",

@@ -64,9 +64,7 @@ als Redebeitrag verknüpfen; dazu das Blatt „Position“ am Handy. Fokusfalle 
             <input type="url" class="wf-eingabe" x-model="newLinkUrl" placeholder="https://…" aria-label="Adresse des Links" @keydown.enter.prevent="addLink()">
             <button type="button" class="wf-knopf" @click="addLink()" :disabled="!newLinkTitle.trim() || !newLinkUrl.trim()">Link anhängen</button>
         </div>
-        <label class="wf-haken" x-show="selectedItem && selectedItem.paper">
-            <input type="checkbox" x-model="attachToPaper"> An der Vorlage speichern – in allen beratenden Gremien sichtbar
-        </label>
+        <p class="leise klein" x-show="selectedItem && selectedItem.paper">Die Anlage steht in allen Gremien, die diese Vorlage beraten.</p>
     </div>
 </c-ui.alpine-modal>
 

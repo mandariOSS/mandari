@@ -757,16 +757,44 @@ class AgendaSupplementaryDocument(models.Model):
             return self.oparl_file.access_url
         return ""
 
+    @staticmethod
+    def beratungen_der_vorlagen(paper_ids):
+        """
+        Beratungen dieser Vorlagen (ohne zurückgenommene), wie ``OParlAgendaItem.get_consultations`` sie zählt: nur
+        aus der Quelle ihres Tagesordnungspunkts.
+        """
+        from hub.ris.selectors import consultation_agenda_item_in_source
+        from insight_core.models import OParlConsultation, withdrawn_q
+
+        return (
+            OParlConsultation.objects.filter(paper_id__in=list(paper_ids))
+            .filter(consultation_agenda_item_in_source())
+            .exclude(withdrawn_q())
+            .exclude(withdrawn_q("paper"))
+        )
+
+    @classmethod
+    def geteilt_zu_vorlagen_q(cls, paper_ids):
+        """
+        Anlagen zu diesen Vorlagen (#1875): am Vorlagen-Anker oder an einem TOP, der eine davon berät.
+
+        Eine Anlage an einem TOP mit Vorlage gilt für die Vorlage, also in jedem Gremium, das sie berät (ein
+        Änderungsantrag aus dem Finanzausschuss steht auch am TOP des Rates). Eine Wahl „nur an diesem TOP“ gibt es
+        nicht; ``share_across_committees`` entscheidet darüber nicht mehr.
+        """
+        from django.db.models import Q
+
+        tops = cls.beratungen_der_vorlagen(paper_ids).values("agenda_item_external_id")
+        return Q(paper_id__in=paper_ids) | Q(agenda_item__external_id__in=tops)
+
     @classmethod
     def visible_for_item(cls, organization, agenda_item, paper_ids=None):
         """
         Sichtbare Dokumente einer Vorbereitung zu einem TOP.
 
-        Liefert: direkte TOP-Anhänge der Organisation PLUS Vorlagen-Anhänge
-        derselben Organisation mit share_across_committees=True zu den vom
-        TOP beratenen Vorlagen (auch wenn sie in der Vorbereitung eines
-        anderen Gremiums hochgeladen wurden). Ohne Flag bleibt ein
-        Vorlagen-Anhang auf seinen Ursprungs-TOP beschränkt.
+        Liefert: direkte TOP-Anhänge der Organisation PLUS alle Anlagen derselben Organisation zu den vom TOP
+        beratenen Vorlagen, auch wenn sie in der Vorbereitung eines anderen Gremiums hochgeladen wurden
+        (``geteilt_zu_vorlagen_q``).
         Die ORG-GRENZE ist strikt: fremde Organisationen sehen nie etwas.
         """
         from django.db.models import Q
@@ -776,7 +804,7 @@ class AgendaSupplementaryDocument(models.Model):
 
         q = Q(agenda_item=agenda_item)
         if paper_ids:
-            q |= Q(paper_id__in=paper_ids, share_across_committees=True)
+            q |= cls.geteilt_zu_vorlagen_q(paper_ids)
 
         return (
             cls.objects.filter(organization=organization)

@@ -386,7 +386,6 @@ export const preparationApp = defineComponent(() => {
     docsLoading: false,
     newLinkTitle: '',
     newLinkUrl: '',
-    attachToPaper: false,
     uploading: false,
 
     // PDF-Vorschau (Muster RIS-Dokumentvorschau) + Anmerkungen
@@ -513,7 +512,6 @@ export const preparationApp = defineComponent(() => {
       this.speechOpen = !!(item.hasSpeechNote || item.speechLinkedDocument)
       this.speechDurationText = this.formatDuration(item.speechDuration || 0)
       this.speechReadonly = !!item.speechLinkedDocument
-      this.attachToPaper = false
       this.thread = []
       this.docs = []
 
@@ -1384,12 +1382,13 @@ export const preparationApp = defineComponent(() => {
       }
     },
 
-    _paperAnchorPayload(): { paper_id?: string; share_across_committees?: boolean } {
+    /**
+     * Vorlage des TOPs als Anker der Anlage. Geteilt ist jede Anlage an einem TOP mit Vorlage ohnehin: Sie steht in
+     * allen Gremien der Organisation, die die Vorlage beraten (#1875, entscheidet der Server).
+     */
+    _paperAnchorPayload(): { paper_id?: string } {
       const item = this.selectedItem
-      if (this.attachToPaper && item?.paper) {
-        return { paper_id: item.paper.id, share_across_committees: true }
-      }
-      return {}
+      return item?.paper ? { paper_id: item.paper.id } : {}
     },
 
     async addLink(): Promise<void> {
@@ -1425,10 +1424,7 @@ export const preparationApp = defineComponent(() => {
         form.append('file', file)
         form.append('title', file.name)
         const anchor = this._paperAnchorPayload()
-        if (anchor.paper_id) {
-          form.append('paper_id', anchor.paper_id)
-          form.append('share_across_committees', 'true')
-        }
+        if (anchor.paper_id) form.append('paper_id', anchor.paper_id)
         const data = await this.apiSave(this.supplementaryUrl(item), form)
         if (data?.success) {
           this.docs.push({
