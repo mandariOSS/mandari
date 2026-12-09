@@ -151,6 +151,8 @@ INSTALLED_APPS = [
     "hub.live",
     # Datendrehscheibe: RIS-Bestand, ohne Modelle – Abruf der Dateien (Issue #919), Befehl dokumentkette
     "hub.ris",
+    # Datendrehscheibe: Adapter zu Fremdsystemen, Zustellprotokoll der Ausgangsadapter (docs/adr/20260929-adapter-rahmen.md)
+    "hub.adapters",
     "apps.provisioning",
     "apps.work",
     # Mandari Session RIS (OSS - AGPL-3.0-or-later)
@@ -1377,6 +1379,13 @@ PROTOKOLLDIENST_ERLAUBTE_HOSTS = [
 ]
 # http zu diesen Hosts nur mit dieser ausdrücklichen Freigabe: Der API-Schlüssel ginge im Klartext über das Netz
 PROTOKOLLDIENST_HTTP_ERLAUBT = os.environ.get("PROTOKOLLDIENST_HTTP_ERLAUBT", "false").lower() in ("1", "true", "yes")
+# Ausgangsadapter (hub/adapters, Finanzverfahren und DMS): Hosts im Netz der Kommune, die Mandanten als Adresse
+# eintragen dürfen (kommagetrennt). Leer: jeder öffentliche Host über https. Gesetzt: nur diese Hosts
+ADAPTER_ERLAUBTE_HOSTS = [
+    h.strip().lower() for h in os.environ.get("ADAPTER_ERLAUBTE_HOSTS", "").split(",") if h.strip()
+]
+# http zu diesen Hosts nur mit dieser ausdrücklichen Freigabe: Zugangsdaten gingen im Klartext über das Netz
+ADAPTER_HTTP_ERLAUBT = os.environ.get("ADAPTER_HTTP_ERLAUBT", "false").lower() in ("1", "true", "yes")
 # Anmeldedienst je Session-Mandant (Single Sign-on, Issue #95, apps/session/sso): Hosts im eigenen Netz, die Mandanten
 # als Identitätsdienst eintragen dürfen (kommagetrennt). Andere Hosts nur öffentlich und über https.
 SSO_ERLAUBTE_HOSTS = [h.strip().lower() for h in os.environ.get("SSO_ERLAUBTE_HOSTS", "").split(",") if h.strip()]

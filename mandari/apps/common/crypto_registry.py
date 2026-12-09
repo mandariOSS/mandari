@@ -135,6 +135,8 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
     EncryptedField("common.MailOutbox", "payload_platform_encrypted", KeyKind.MASTER, batch_size=_LARGE),
     # Personenschlüssel im Tresor (Issue #1696), eingepackt mit dem Hauptschlüssel
     EncryptedField("tresor.Personenschluessel", "eingepackt", KeyKind.MASTER),
+    # Anbindungen der Ausgangsadapter an Fremdsysteme (SAP, DMS): Adresse, Einstellungen, Zugangsdaten
+    EncryptedField("hub_adapters.Anbindung", "daten_verschluesselt", KeyKind.MASTER),
     # --- Zweiter Faktor ------------------------------------------------------------------------
     EncryptedField("accounts.TwoFactorDevice", "secret_encrypted", KeyKind.TWO_FACTOR),
     EncryptedField("accounts.TwoFactorDevice", "backup_codes_encrypted", KeyKind.TWO_FACTOR),
