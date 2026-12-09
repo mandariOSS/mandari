@@ -506,6 +506,9 @@ def test_xdomea_doppelte_zustellung_legt_einmal_ab(welt: Welt, netz: Netz) -> No
     welt.anlage()
     (neu,) = uebergabe.vorlage_freigegeben(welt.vorlage)
     (ereignis,) = ereignisse()
+    # Stand vor der Bestätigung; sie schreibt ``updated_at`` von Akte und Dokumenten, die im Paket stehen
+    akte = welt.akte(welt.vorlage)
+    vorher = (akte.updated_at, dict(SessionFile.objects.values_list("pk", "updated_at")))
     zustellen("xdomea", ereignis)
     zustellen("xdomea", ereignis)
     assert len(netz.webdav.puts) == 1
@@ -515,6 +518,10 @@ def test_xdomea_doppelte_zustellung_legt_einmal_ab(welt: Welt, netz: Netz) -> No
     IdempotencyKey.objects.filter(key__startswith=str(neu.pk)).delete()
     SessionAblageUebergabe.objects.update(status="laeuft", abgeschlossen_am=None)
     SessionFile.objects.update(fuehrung=IN_UEBERGABE)
+    # Wie nach einem Versuch, der nicht abgeschlossen wurde: keine Bestätigung dazwischen
+    type(akte).objects.filter(pk=akte.pk).update(updated_at=vorher[0])
+    for kennung, zeitpunkt in vorher[1].items():
+        SessionFile.objects.filter(pk=kennung).update(updated_at=zeitpunkt)
     zustellen("xdomea", ereignis)
     assert netz.webdav.dateien == erstes
     assert SessionAblageUebergabe.objects.get().status == "uebergeben"
