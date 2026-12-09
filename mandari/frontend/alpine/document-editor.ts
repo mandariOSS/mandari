@@ -2207,8 +2207,14 @@ export const documentEditor = defineComponent(() => {
      * vorbelegten Feldern): erst sichern, dann ohne Rückfrage gehen. Mit Kollaborationsverbindung speichert der Server
      * sonst nur alle zehn Sekunden; die Zielseite hätte den letzten Satz nicht, und der Browser fragte „Website
      * verlassen?“. Lässt sich nicht sichern, entscheidet die Person, ob sie trotzdem geht.
+     * Im Fenster der Sitzungsvorbereitung (eingebettet, #1881) öffnet das Ziel eine neue Registerkarte: Im Rahmen ließe
+     * sich die Zielseite nicht anzeigen, und der Editor bleibt mit seinem Stand offen (er speichert weiter selbst).
      */
     async sichernUndGehen(ziel: string): Promise<void> {
+      if (window.self !== window.top) {
+        window.open(ziel, '_blank', 'noopener')
+        return
+      }
       if (!(await this._vorNeuladenSichern(null))) {
         const trotzdem = await confirmAction({
           title: 'Änderungen nicht gespeichert',
@@ -2701,6 +2707,15 @@ export const documentEditor = defineComponent(() => {
         this.chatMessages.push({ role: 'ai', content: text })
       }
       this.closeAiPreview()
+    },
+
+    /**
+     * Vor dem Schließen des Editorfensters der Sitzungsvorbereitung (Redebeitrag als Dokument, #1881): ein laufendes
+     * Speichern abwarten, danach den aktuellen Stand sichern. true nur, wenn er gesichert ist; ohne eigenen Hinweis,
+     * das Fenster meldet selbst.
+     */
+    vorDemSchliessenSichern(): Promise<boolean> {
+      return this._vorNeuladenSichern(null)
     },
 
     /**

@@ -342,7 +342,8 @@ class TestSchalter:
     ) -> None:
         """
         Editor im Fenster der Sitzungsvorbereitung (Redebeitrag als Dokument): Seiten derselben Herkunft dürfen ihn
-        rahmen, ohne Seitenleiste von Work und ohne Weg zur Dokumentliste. Ohne den Parameter bleibt es bei DENY.
+        rahmen, ohne Seitenleiste von Work, ohne Weg zur Dokumentliste und ohne Umschalten auf die bisherige Ansicht.
+        Ohne den Parameter bleibt es bei DENY.
         """
         client = client_for(autorin.user)
         eingebettet = client.get(url(org, motion, "?eingebettet=1"))
@@ -353,11 +354,13 @@ class TestSchalter:
         assert 'id="work-navigation"' not in html
         assert "work-main min-h-screen" in html and " eingebettet " in html
         assert f'href="/work/{org.slug}/documents/"' not in html
+        assert 'href="?ansicht=bisher"' not in html
 
         normal = client.get(url(org, motion))
         assert normal.headers["X-Frame-Options"] == "DENY"
         assert 'id="work-navigation"' in normal.content.decode()
         assert f'href="/work/{org.slug}/documents/"' in normal.content.decode()
+        assert 'href="?ansicht=bisher"' in normal.content.decode()
 
     def test_vorauswahl_stimmberechtigte_ohne_eigene_person(
         self, org: Any, motion: Motion, autorin: Any, make_member: Any, client_for: Any, neues_design: None

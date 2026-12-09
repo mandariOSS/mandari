@@ -151,13 +151,17 @@ const SPEICHER_REITER = 'mandari.vorbereitung.reiter'
 const REITER: Reiter[] = ['begruendung', 'notiz', 'diskussion', 'verlauf', 'rede', 'aufgaben']
 /** Höchstens so lange wartet „Redebeitrag schreiben“ auf laufendes Speichern des Redetexts */
 const SPEICHERN_WARTEN_MS = 5000
+/** So lange wartet „Fertig“ im Editorfenster auf das Sichern (laufendes Speichern und den aktuellen Stand) */
+const SPEICHERN_FENSTER_MS = 10000
 
 type RahmenFenster = Window & { Alpine?: { $data: (el: Element) => unknown } }
-type EditorImRahmen = { hasUnsavedChanges?: () => boolean; save?: () => Promise<boolean> }
+type EditorImRahmen = { hasUnsavedChanges?: () => boolean; vorDemSchliessenSichern?: () => Promise<boolean> }
 
 /**
  * Letzte Eingaben des Dokumenteditors im Fenster sichern (Rahmen derselben Herkunft, Alpine-Komponente
- * `documentEditor`). true: nichts offen oder gesichert; mit Verbindung zählt wie im Editor die Bestätigung des Servers.
+ * `documentEditor`): Der Editor wartet ein laufendes Speichern ab und sichert dann den aktuellen Stand; ein Erfolg für
+ * einen älteren Stand genügt nicht. true: nichts offen oder gesichert; mit Verbindung zählt wie im Editor die
+ * Bestätigung des Servers.
  */
 async function editorImRahmenSichern(): Promise<boolean> {
   const rahmen = document.querySelector<HTMLIFrameElement>('.vb-editor-rahmen iframe')
@@ -170,10 +174,9 @@ async function editorImRahmenSichern(): Promise<boolean> {
   const el = fenster?.document?.querySelector('[x-data="documentEditor"]')
   if (!fenster?.Alpine || !el) return true // Editor noch nicht geladen: nichts zu sichern
   const editor = fenster.Alpine.$data(el) as EditorImRahmen
-  if (!editor.hasUnsavedChanges?.() || !editor.save) return true
-  const frist = new Promise<boolean>((fertig) => window.setTimeout(() => fertig(false), SPEICHERN_WARTEN_MS))
-  const ok = await Promise.race([editor.save(), frist])
-  return ok || !editor.hasUnsavedChanges()
+  if (!editor.vorDemSchliessenSichern) return !editor.hasUnsavedChanges?.()
+  const frist = new Promise<boolean>((fertig) => window.setTimeout(() => fertig(false), SPEICHERN_FENSTER_MS))
+  return Promise.race([editor.vorDemSchliessenSichern(), frist])
 }
 /** Unter dieser Breite der Fläche (CSS: 60rem) gilt die Handy-Anordnung: ein TOP je Bildschirm */
 const SCHMAL = 960
