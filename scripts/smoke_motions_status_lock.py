@@ -115,6 +115,10 @@ editall_role.permissions.add(p_view, p_view_drafts, p_edit, p_comment, p_edit_al
 author_user = User.objects.create_user(email="autor-sl@example.org", password="test1234!")
 author_ms = Membership.objects.create(user=author_user, organization=org)
 author_ms.roles.add(edit_role)
+# Abschnitt 4 setzt „Freigegeben“: Das verlangt „Anträge freigeben“, unabhängig von den Bearbeitungsstufen
+freigabe_role = Role.objects.create(organization=org, name="Freigabe", is_admin=False)
+freigabe_role.permissions.add(perm("motions.approve", "Anträge freigeben", "motions"))
+author_ms.roles.add(freigabe_role)
 
 member_user = User.objects.create_user(email="mitglied-sl@example.org", password="test1234!")
 member_ms = Membership.objects.create(user=member_user, organization=org)

@@ -53,7 +53,10 @@ def _mitglied(make_member: Any, org: Any, email: str, permissions: list[str]) ->
 
 @pytest.fixture
 def autorin(db: Any, org: Any, make_member: Any) -> Any:
-    return _mitglied(make_member, org, "autorin-neu@example.org", [*PERMISSIONS, "voting.participate"])
+    # Führt den Ablauf bis zur Einreichung: „Freigegeben“ verlangt „Anträge freigeben“
+    return _mitglied(
+        make_member, org, "autorin-neu@example.org", [*PERMISSIONS, "voting.participate", "motions.approve"]
+    )
 
 
 @pytest.fixture

@@ -89,6 +89,7 @@ def kontext(
         offene_kommentare=offene_kommentare,
         offene_vorschlaege=offene_vorschlaege,
         darf_steuern=darf_steuern,
+        darf_freigeben=membership.has_permission("motions.approve"),
     )
     # Dialog „Zur Abstimmung geben“: nur, wer das Dokument sehen darf oder es durch die Anfrage sehen dürfte
     kreis = ablauf.abstimmung_kreis(motion, membership) if stand.aktion == "abstimmung" else None
