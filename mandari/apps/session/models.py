@@ -6115,7 +6115,9 @@ class SessionFileVersion(Mandantenbezug, ImmutableRecord):
     Fassung einer Anlage (Issue #226): jeder gespeicherte Inhalt mit Nummer, Zeitpunkt und Urheber.
 
     Beim Ersetzen entsteht eine neue Fassung, die bisherige bleibt abrufbar. Sichtbar ist eine
-    Fassung genau für die, die die Anlage selbst sehen dürfen (``file_service.file_visible``).
+    Fassung für die, die die Anlage selbst sehen dürfen (``file_service.file_visible``); eine Fassung, die abgelöst
+    wurde, während die Anlage oder ihr Elternobjekt nichtöffentlich war, zusätzlich nur mit NÖ-Sichtrecht – auch nach
+    einer späteren Freigabe (``vorgaenger_nichtoeffentlich`` an der nächsten Fassung).
     Anlagen aus der Zeit vor der Versionierung werden beim ersten Bedarf nachträglich erfasst
     (``file_version_service.ensure_current_version``) – ältere Inhalte kennt das System dann nicht.
     Mit der Anlage verschwindet ihr Verlauf; Inhalte, die in einer Fassung der Vorlage stecken,
@@ -6158,6 +6160,12 @@ class SessionFileVersion(Mandantenbezug, ImmutableRecord):
         verbose_name="Erfasst von",
     )
     created_at = models.DateTimeField(default=timezone.now, verbose_name="Erfasst am")
+    #: Stand beim Ablösen der vorigen Fassung (steht hier, weil Fassungen unveränderlich sind): War die Anlage oder ihr
+    #: Elternobjekt da nichtöffentlich, bleibt deren Inhalt dem NÖ-Sichtrecht vorbehalten. Leer bei Fassungen aus der
+    #: Zeit davor und bei der ersten Fassung; leer gilt vorsichtshalber als nichtöffentlich.
+    vorgaenger_nichtoeffentlich = models.BooleanField(
+        null=True, blank=True, editable=False, verbose_name="Vorige Fassung nichtöffentlich abgelöst"
+    )
 
     class Meta:
         db_table = "session_file_versions"

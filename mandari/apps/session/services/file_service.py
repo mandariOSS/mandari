@@ -10,6 +10,7 @@ Bietet:
   Rasterbilder, alles andere als Download; immer ``nosniff``, außer bei PDF eine Sandbox-CSP
 """
 
+import copy
 import logging
 from collections.abc import Set
 from pathlib import PurePosixPath
@@ -246,6 +247,19 @@ def file_visible(permissions: Set[str], session_file: Any) -> bool:
     from apps.session.rechte.pruefung import als_zugriff
 
     return als_zugriff(permissions).sieht_anlage(session_file)
+
+
+def file_visible_as_non_public(permissions: Set[str], session_file: Any) -> bool:
+    """
+    Sähe, wer diese Rechte hat, die Anlage auch, wenn sie nichtöffentlich wäre?
+
+    Für Fassungen, die abgelöst wurden, während die Anlage oder ihr Elternobjekt nichtöffentlich war
+    (``file_version_service.nur_mit_noe``): Ihr Inhalt bleibt dem NÖ-Sichtrecht vorbehalten, auch wenn die Anlage
+    später freigegeben wurde. Dieselbe Regel wie :func:`file_visible`, nur mit der Anlage als nichtöffentlich.
+    """
+    als_noe = copy.copy(session_file)
+    als_noe.is_public = False
+    return file_visible(permissions, als_noe)
 
 
 def download_name(session_file: Any) -> str:
