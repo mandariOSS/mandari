@@ -1559,6 +1559,10 @@ def save_email_settings(organization: Organization, data: EmailSettingsInput) ->
             "updated_at",
         ],
     )
+    # Geänderte Einstellungen gelten sofort: eine Pause des bisherigen Servers aufheben
+    from apps.common.mail.delivery import pause_aufheben
+
+    pause_aufheben(str(organization.slug))
     return mode == "smtp" and not organization.smtp_host
 
 

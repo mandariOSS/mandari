@@ -558,3 +558,65 @@ def test_mails_im_aufruf_bleiben_die_ausnahme() -> None:
         if anzahl and pfad.parts[:3] != ("apps", "common", "mail"):
             gefunden[pfad] = anzahl
     assert gefunden == SOFORT
+
+
+# =============================================================================
+# Pause des eigenen SMTP nach einem langsamen Fehlschlag
+# =============================================================================
+
+
+class Stumm(BaseEmailBackend):
+    """Server, der nicht antwortet: Jeder Versuch endet erst an der Zeitgrenze."""
+
+    versuche = 0
+
+    def send_messages(self, email_messages: Any) -> int:
+        Stumm.versuche += 1
+        raise TimeoutError("timed out")
+
+
+@pytest.fixture
+def _ohne_pause(org: Any) -> Iterator[None]:
+    from apps.common.mail import delivery
+
+    Stumm.versuche = 0
+    delivery.pause_aufheben(str(org.slug))
+    yield
+    delivery.pause_aufheben(str(org.slug))
+
+
+@pytest.mark.usefixtures("_ohne_pause")
+def test_langsam_scheiterndes_eigenes_smtp_wird_ausgesetzt(org: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ein stummer Server kostet je Organisation einen Versuch, nicht einen je Mail; Speichern hebt die Pause auf."""
+    from apps.common.mail import delivery
+
+    # Jeder Fehlschlag gilt als langsam, ohne im Test wirklich zu warten
+    monkeypatch.setattr(delivery, "ORG_SMTP_LANGSAM", 0.0)
+    _eigenes_smtp(org)
+    with mock.patch("apps.common.mail.config.organization_backend", return_value=Stumm()):
+        for _ in range(3):
+            assert _senden(kind="work.zugang.invitation", organization=org) is True
+        assert Stumm.versuche == 1
+        assert len(django_mail.outbox) == 3
+
+        delivery.pause_aufheben(str(org.slug))
+        assert _senden(kind="work.zugang.invitation", organization=org) is True
+        assert Stumm.versuche == 2
+
+    _eigenes_smtp(org, ersatzweg=False)
+    with (
+        mock.patch("apps.common.mail.config.organization_backend", return_value=Stumm()),
+        pytest.raises(OrgMailError),
+    ):
+        _senden(kind="work.testmail", organization=org)
+    assert Stumm.versuche == 2
+
+
+@pytest.mark.usefixtures("_ohne_pause")
+def test_schneller_fehlschlag_setzt_das_eigene_smtp_nicht_aus(org: Any) -> None:
+    _eigenes_smtp(org)
+    versuche = mock.Mock(side_effect=lambda organisation: Kaputt())
+    with mock.patch("apps.common.mail.config.organization_backend", versuche):
+        assert _senden(kind="work.zugang.invitation", organization=org) is True
+        assert _senden(kind="work.zugang.invitation", organization=org) is True
+    assert versuche.call_count == 2
