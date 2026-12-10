@@ -59,6 +59,7 @@ from _smoke_db import prepare_database  # noqa: E402
 prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
+from apps.session.audit import read_reference  # noqa: E402
 from apps.session.models import (  # noqa: E402
     SessionAuditLog,
     SessionMeeting,
@@ -248,7 +249,9 @@ check("Audit: Fremd-Tenant-Eintrag existiert", entries(tenant=tenant2).exists())
 resp = client.get(f"/session/{tenant.slug}/audit/")
 check("Audit-Ansicht für Admin -> 200", resp.status_code == 200, f"got {resp.status_code}")
 html = resp.content.decode("utf-8")
-check("Audit-Ansicht zeigt eigene Einträge", "Umbenannte Sitzung" in html)
+# Inhaltsobjekte erscheinen neutral mit Nummer oder Datum, nie mit Betreff oder Titel
+check("Audit-Ansicht zeigt eigene Einträge", "Vorlage V/2026/0001" in html and read_reference(meeting) in html)
+check("Audit-Ansicht nennt keine Titel von Inhaltsobjekten", "Umbenannte Sitzung" not in html)
 check("Audit-Ansicht zeigt KEINE fremden Einträge", "Geheimer Fremdausschuss XYZ" not in html)
 
 # Filter: Aktion
@@ -256,7 +259,8 @@ resp = client.get(f"/session/{tenant.slug}/audit/", {"action": "approve"})
 check("Filter action=approve -> 200", resp.status_code == 200)
 check(
     "Filter liefert nur approve-Einträge",
-    b"Testvorlage" in resp.content and b"Umbenannte Sitzung" not in resp.content,
+    "Vorlage V/2026/0001" in resp.content.decode("utf-8")
+    and read_reference(meeting) not in resp.content.decode("utf-8"),
 )
 
 # Filter: Objekt-Typ

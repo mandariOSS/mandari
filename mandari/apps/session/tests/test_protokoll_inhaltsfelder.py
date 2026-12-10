@@ -163,3 +163,44 @@ def test_kontrollrolle_liest_keine_texte_in_ansicht_und_export() -> None:
     assert MARKE not in seite.content.decode()
     assert MARKE not in inhalt.decode("utf-8")
     assert "resolution_text" in inhalt.decode("utf-8")
+
+
+def test_objektbeschreibung_nennt_keinen_titel() -> None:
+    w = welt(status="review")
+    vorlage = SessionPaper.objects.create(tenant=w.tenant, name=f"{MARKE} Grundstück", is_public=False)
+    vorlage.status = "review"
+    vorlage.save()
+    top = SessionAgendaItem.objects.get(pk=w.top_noe.pk)
+    top.name = f"{MARKE} Verkauf"
+    top.save()
+    # Direkte Einträge ohne Objekt-Beschreibung (etwa Abstimmung, Mitzeichnung) gehen denselben Weg
+    audit.log_event("update", top, changes={"vote_result": {"alt": "approved", "neu": "rejected"}})
+
+    werte = _protokollwerte(w)
+    # Auch der beim Anlegen protokollierte Betreff des NÖ-TOP aus ``welt`` steht nicht darin
+    assert MARKE not in werte and "GEHEIMTOP" not in werte
+    assert _letzter(w, "SessionAgendaItem").object_repr.startswith(f"TOP {top.number}")
+    assert _letzter(w, "SessionPaper").object_repr.startswith("Vorlage ")
+
+
+def test_ansicht_verdeckt_inhalte_aelterer_eintraege() -> None:
+    w = welt(status="review")
+    top = SessionAgendaItem.objects.get(pk=w.top_noe.pk)
+    # Eintrag wie aus der Zeit vor der Maskierung: Die Werte stehen so weiter in der Hash-Kette
+    audit.log_event(
+        "update",
+        top,
+        changes={
+            "resolution_text": {"alt": "", "neu": f"{MARKE} Beschluss"},
+            "name": {"alt": "Grundstück", "neu": f"{MARKE} Titel"},
+            "vote_result": {"alt": "approved", "neu": "rejected"},
+        },
+    )
+    revision = nutzer(w.tenant, "revision", "view_audit_log")
+
+    seite = client(revision).get(f"{base(w)}/audit/")
+
+    assert seite.status_code == 200
+    inhalt = seite.content.decode()
+    assert MARKE not in inhalt
+    assert audit.CHANGED in inhalt and "rejected" in inhalt
