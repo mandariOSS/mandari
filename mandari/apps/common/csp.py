@@ -122,11 +122,12 @@ def from_extension(report: dict[str, str]) -> bool:
     return any(report[feld].startswith(EXTENSION_SCHEMES) for feld in ("source-file", "blocked-uri"))
 
 
-def _rate_limited(request: HttpRequest) -> bool:
+def _rate_limited(request: HttpRequest, anzahl: int = 1) -> bool:
+    """Drossel je Meldung: Jede Meldung einer Anfrage zählt einzeln, eine Anfrage ohne Meldung als eine."""
     key = f"csp-report:{client_ip(request)}"
     cache.add(key, 0, 60)
     try:
-        return int(cache.incr(key)) > RATE_LIMIT
+        return int(cache.incr(key, max(anzahl, 1))) > RATE_LIMIT
     except ValueError:
         return False
 
@@ -137,9 +138,10 @@ def csp_report(request: HttpRequest) -> HttpResponse:
     """Verstoßmeldung entgegennehmen: immer 204, Auswertung über Protokoll und Metriken."""
     if int(request.META.get("CONTENT_LENGTH") or 0) > MAX_BODY or len(request.body) > MAX_BODY:
         return HttpResponse(status=204)
-    if _rate_limited(request):
+    reports = parse_reports(request.body, request.content_type or "")
+    if _rate_limited(request, len(reports)):
         return HttpResponse(status=204)
-    for report in parse_reports(request.body, request.content_type or ""):
+    for report in reports:
         if from_extension(report):
             continue
         directive = directive_label(report["effective-directive"])
