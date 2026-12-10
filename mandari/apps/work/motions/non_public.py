@@ -12,8 +12,9 @@ Ordner „Nichtöffentliche Vorgänge“ abgelegt (``DocumentFolder.non_public_f
 - Die Texterkennung läuft nur im eigenen Betrieb (pypdf, Tesseract), nie über einen externen Dienst.
 - Ablage und Lesezugriffe stehen in der Änderungshistorie der Fraktionssitzungen (``FactionAuditLog``, als
   nichtöffentlich gekennzeichnet): Aufruf im Editor, Verbindung zur Live-Bearbeitung (sie liefert den Editorzustand
-  auch ohne vorherigen Editoraufruf), Einreichungsvorschau, frühere Fassungen, Download, Export und die TOP-Auswahl
-  der Fraktionssitzung. Kommentare laufen im bereits protokollierten Editoraufruf.
+  auch ohne vorherigen Editoraufruf), Einreichungsvorschau, frühere Fassungen, Download, Export, die TOP-Auswahl
+  der Fraktionssitzung, der Reiter „Unterlagen“ der Sitzungsansicht und der Datenexport der eigenen Daten.
+  Kommentare laufen im bereits protokollierten Editoraufruf.
 """
 
 from __future__ import annotations
@@ -49,6 +50,8 @@ ACCESS_REVISION = "frühere Fassung geöffnet"
 ACCESS_PROPOSALS = "zur TOP-Auswahl geöffnet"
 ACCESS_COLLABORATION = "zur Live-Bearbeitung verbunden"
 ACCESS_SUBMISSION_PREVIEW = "in der Einreichungsvorschau geöffnet"
+ACCESS_SESSION = "in der Sitzungsansicht geöffnet"
+ACCESS_DATA_EXPORT = "im Datenexport ausgegeben"
 
 #: Feste Meldungen
 UNREADABLE = "Die Datei konnte nicht gelesen werden. Bitte prüfen Sie, ob es eine unbeschädigte PDF-Datei ist."

@@ -735,6 +735,7 @@ class DsgvoExportService:
     # -------------------------------------------------------------------------
 
     def _collect_motions(self, membership, organization) -> list:
+        from apps.work.motions import non_public
         from apps.work.motions.models import (
             Motion,
             MotionApproval,
@@ -743,12 +744,15 @@ class DsgvoExportService:
             MotionRevision,
             MotionShare,
             exclude_sworn_in_only,
+            sworn_in_only_q,
         )
 
         # Nichtöffentliche Unterlagen nur, solange die Person vereidigt ist (Issue #873)
         motions = exclude_sworn_in_only(
             Motion.objects.filter(organization=organization, author=membership), membership
         ).order_by("-created_at")
+        # Ihre Ausgabe im Export steht wie jeder andere Lesezugriff in der Änderungshistorie
+        nichtoeffentlich = set(motions.filter(sworn_in_only_q()).values_list("pk", flat=True))
 
         result = []
         for m in motions:
@@ -786,6 +790,8 @@ class DsgvoExportService:
 
             # Decrypt content safely
             content = _safe_decrypt(m, "content")
+            if m.pk in nichtoeffentlich:
+                non_public.log_access(m, membership, None, non_public.ACCESS_DATA_EXPORT)
 
             revisions = MotionRevision.objects.filter(motion=m).order_by("version")
             approvals = MotionApproval.objects.filter(motion=m).select_related("approver__user")
