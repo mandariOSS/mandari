@@ -155,6 +155,26 @@ class TestBefehl:
         tenant.refresh_from_db()
         assert tenant.ags == "05999001", "leere Angaben werden ergänzt"
 
+    def test_offene_einladung_einer_person_vergibt_danach_die_einrichtung(self) -> None:
+        """Ergänzt die Einrichtung die Administrator-Rolle, verleiht die Annahme sie auch ohne Recht der Person dazu."""
+        from apps.session.befehle.benutzer import _rollen_der_einladung
+
+        _stadtstaat()
+        tenant = SessionTenant.objects.get(slug="musterbezirk")
+        lesen = filtern(tenant.roles, name="Lesezugriff").get()
+        person = SessionUser.objects.create(user=cast(Any, UserFactory)(), tenant=tenant, is_active=True)
+        person.roles.add(lesen)
+        einladung = SessionInvitation.objects.get(tenant=tenant)
+        einladung.invited_by = person
+        einladung.save(update_fields=["invited_by"])
+        einladung.roles.set([lesen])
+
+        _stadtstaat()
+
+        einladung.refresh_from_db()
+        assert einladung.invited_by_id is None
+        assert {rolle.name for rolle in _rollen_der_einladung(einladung)} == {"Lesezugriff", "Administrator"}
+
     def test_pruefauf_speichert_nichts(self) -> None:
         ausgabe = _stadtstaat("--dry-run")
 

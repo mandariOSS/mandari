@@ -421,6 +421,20 @@ class TestAnnehmen:
         ohne_einladung.refresh_from_db()
         assert ohne_einladung.accepted_at is None
 
+    def test_nur_rollen_im_heutigen_umfang_der_einladenden_person(self, tenant: SessionTenant) -> None:
+        """Verliert die einladende Person nach dem Einladen Rechte, verleiht ihre offene Einladung sie nicht mehr."""
+        einladende = konto(tenant, is_admin=True, can_manage_users=True)
+        benutzer, revision = rolle(tenant, can_manage_users=True), rolle(tenant, can_view_audit_log=True)
+        person = cast(User, UserFactory(email="zweit@example.org"))  # type: ignore[no-untyped-call]
+        einladung = _einladung(tenant, "zweit@example.org", invited_by=einladende, roles=[benutzer, revision])
+        # Herabgestuft: weiter Benutzerverwaltung, aber keine Administration mehr
+        einladende.roles.set([rolle(tenant, can_manage_users=True)])
+
+        assert _client(person).post(f"/session/invite/{cast(Any, einladung).plain_token}/").status_code == 302
+
+        zugang = SessionUser.objects.get(tenant=tenant, user=person)
+        assert list(zugang.roles.all()) == [benutzer]
+
 
 # =============================================================================
 # Rollen, deaktivieren, reaktivieren
