@@ -381,6 +381,31 @@ def test_nur_unterlagen_aus_dem_ordner_und_offene_sitzungen(
     assert not FactionAgendaItem.objects.filter(meeting=sitzung).exists()
 
 
+@pytest.mark.django_db
+def test_genehmigtes_protokoll_nimmt_keine_tops_aus_unterlagen_auf(
+    org: Any, sitzung: FactionMeeting, vorsitz: Any, client_for: Any
+) -> None:
+    """Nach genehmigtem Protokoll ist die Tagesordnung fest, auch wenn die Sitzung noch läuft (Issue #63)."""
+    client = client_for(vorsitz.user)
+    _hochladen(client, org, sitzung, _text_pdf())
+    unterlage = Motion.objects.get(organization=org)
+    FactionMeeting.objects.filter(pk=sitzung.pk).update(
+        status="ongoing", protocol_approved=True, protocol_status="approved"
+    )
+    sitzung.refresh_from_db()
+
+    antwort = client.post(
+        _uebernehmen_url(org, sitzung, unterlage), {"nr": ["N 1"], "titel": [TITEL_1], "auswahl": ["0"]}
+    )
+    auswahl = internal_documents.selected_proposals(numbers=["N 1"], titles=[TITEL_1], chosen=["0"])
+
+    assert antwort.status_code == 302
+    assert not internal_documents.is_editable(sitzung)
+    # Auch der Dienst selbst legt unter der Sperre nichts an
+    assert internal_documents.confirm_items(sitzung, vorsitz, unterlage, auswahl) == []
+    assert not FactionAgendaItem.objects.filter(meeting=sitzung).exists()
+
+
 # =============================================================================
 # Lesewege der übernommenen TOPs
 # =============================================================================
