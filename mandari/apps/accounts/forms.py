@@ -216,6 +216,16 @@ class SetPasswordForm(DjangoSetPasswordForm):
         label="Passwort bestätigen",
     )
 
+    def save(self, commit: bool = True) -> Any:
+        """
+        Nur das Passwort schreiben. Das Konto wurde beim Prüfen des Links gelesen; ein vollständiges Speichern
+        schriebe eine inzwischen gesetzte Sperre oder entzogene Plattformrechte aus diesem Stand zurück.
+        """
+        user = super().save(commit=False)
+        if commit:
+            user.save(update_fields=["password"])
+        return user
+
 
 class RegistrationForm(forms.Form):
     """Registration form for invited users."""
