@@ -221,6 +221,35 @@ def test_wartende_antwort_beeinflusst_weder_suche_noch_reihenfolge(body: OParlBo
     assert reihenfolge == [veroeffentlicht.pk, wartend.pk]
 
 
+def test_wartende_antwort_steht_unter_offen_wie_eine_frage_ohne_antwort(body: OParlBody, client: Client) -> None:
+    """Die Sortierung „offen“ ordnet eine wartende Antwort nach dem Datum ein wie eine Frage ohne Antwort."""
+    anna = im_amt(_person(body, "Anna Rat"))
+    jetzt = timezone.now()
+    wartend = _frage(
+        body,
+        anna,
+        "Schule",
+        answer_text="Entwurf",
+        answer_status="pending",
+        answered_at=jetzt - timedelta(hours=1),
+        published_at=jetzt - timedelta(days=8),
+    )
+    ohne_antwort = _frage(body, anna, "Bad", published_at=jetzt - timedelta(days=3))
+    beantwortet = _frage(
+        body,
+        anna,
+        "Park",
+        answer_text="Ja.",
+        answer_status="published",
+        answered_at=jetzt - timedelta(days=2),
+        published_at=jetzt - timedelta(days=9),
+    )
+    url = reverse("insight_core:insight:question_portal")
+
+    reihenfolge = [f.pk for f in client.get(url, {"sort": "offen"}).context["questions"]]
+    assert reihenfolge == [wartend.pk, ohne_antwort.pk, beantwortet.pk]
+
+
 # --- Suche über alle Kommunen ---------------------------------------------------------------------------
 
 
