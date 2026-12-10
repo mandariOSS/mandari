@@ -4,7 +4,8 @@
 
 - Scheitert der Versand, bekommt die Person dieselbe Antwort wie sonst; der Fehler steht im Protokoll.
 - Mit dem Backend ``journal`` geht die Mail als Auftrag raus, auch ohne ``MAIL_QUEUE``.
-- Ohne ``journal`` bleibt es beim Versand im Aufruf.
+- Ohne ``journal`` geht die Mail ohne Postausgang raus, aber erst nach dem Senden der Antwort: Suche und Versand
+  liefen sonst nur für Adressen mit Konto in der Anfrage, die Antwortzeit verriete es.
 """
 
 from __future__ import annotations
@@ -17,11 +18,14 @@ from unittest import mock
 import pytest
 from django.core import mail as django_mail
 from django.core.cache import cache
+from django.core.signals import request_finished
+from django.db import close_old_connections
 from django.tasks import task_backends
-from django.test import Client
+from django.test import Client, RequestFactory
 from django.urls import reverse
 
 from apps.accounts.models import User
+from apps.accounts.views import PasswordResetView
 from apps.common import mail
 from apps.common.models import MailOutbox, SiteSettings
 from apps.events.task_runner import run_pending
@@ -99,3 +103,25 @@ def test_ohne_journal_geht_die_mail_weiter_sofort_raus(konto: Any) -> None:
     [nachricht] = django_mail.outbox
     assert nachricht.to == [ADRESSE]
     assert not MailOutbox.objects.exists()
+
+
+def test_ohne_journal_erst_nach_der_antwort_versendet(konto: Any, rf: RequestFactory) -> None:
+    """Die Ansicht antwortet, bevor sie das Konto sucht und versendet; das geschieht erst in ``close``."""
+    assert not mail.queue_enabled("konto.passwort")
+    anfrage = rf.post(reverse("accounts:password_reset"), {"email": ADRESSE})
+    anfrage._dont_enforce_csrf_checks = True  # type: ignore[attr-defined]
+
+    with mock.patch("apps.common.mail.delivery.deliver") as versand:
+        antwort = PasswordResetView.as_view()(anfrage)
+        assert antwort.status_code == 302
+        assert antwort["Location"] == reverse("accounts:password_reset_done")
+        versand.assert_not_called()
+
+        # Wie der Test-Client von Django: Das Ende der Anfrage schließt hier keine Datenbankverbindung des Tests
+        request_finished.disconnect(close_old_connections)
+        try:
+            antwort.close()
+        finally:
+            request_finished.connect(close_old_connections)
+
+    versand.assert_called_once()

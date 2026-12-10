@@ -10,7 +10,9 @@ Provides views for:
 import contextlib
 import hashlib
 import ipaddress
+import logging
 import time
+from collections.abc import Callable
 from datetime import timedelta
 from urllib.parse import quote, urlencode
 
@@ -73,6 +75,8 @@ from .two_factor_policy import (
     two_factor_reasons,
     two_factor_required,
 )
+
+logger = logging.getLogger(__name__)
 
 # Anmeldeseite auch für Angemeldete zeigen: erneute Anmeldung auf Wunsch einer Anwendung (OIDC, Issue #1206)
 REAUTH_PARAM = "erneut"
@@ -704,6 +708,29 @@ class DemoAbgelaufenView(View):
 # =============================================================================
 
 
+class _UmleitungMitNacharbeit(HttpResponseRedirect):
+    """
+    Umleitung, die nach dem Senden noch Arbeit erledigt: ``close`` ruft der Server erst, wenn die Antwort beim
+    Browser ist (WSGI wie ASGI), der Test-Client am Ende jeder Anfrage.
+    """
+
+    def __init__(self, url: str, nacharbeit: list[Callable[[], None]]) -> None:
+        super().__init__(url)
+        self._nacharbeit = nacharbeit
+
+    def close(self) -> None:
+        aufgaben, self._nacharbeit = self._nacharbeit, []
+        try:
+            for aufgabe in aufgaben:
+                try:
+                    aufgabe()
+                except Exception:
+                    # Die Antwort ist schon draußen; Versandfehler selbst fängt der Mail-Dienst ab (fail_silently)
+                    logger.exception("Nacharbeit nach dem Senden der Antwort gescheitert")
+        finally:
+            super().close()
+
+
 class PasswordResetView(DjangoPasswordResetView):
     """Request password reset."""
 
@@ -727,7 +754,11 @@ class PasswordResetView(DjangoPasswordResetView):
             per_address=PASSWORD_RESET_MAILS_PER_ADDRESS_PER_HOUR,
         ):
             return HttpResponseRedirect(self.get_success_url())
-        return super().form_valid(form)
+        # Konto suchen und Mail versenden erst nach dem Senden der Antwort: Ohne Postausgang (TASKS_BACKEND
+        # immediate) liefe der Versand sonst nur für Adressen mit Konto in der Anfrage, die Antwortzeit verriete es
+        form.nach_der_antwort = []
+        antwort = super().form_valid(form)
+        return _UmleitungMitNacharbeit(antwort["Location"], form.nach_der_antwort)
 
 
 class PasswordResetDoneView(DjangoPasswordResetDoneView):
