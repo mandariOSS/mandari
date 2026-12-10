@@ -8,6 +8,7 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ### Sicherheit
 - Betrieb, sichere Voreinstellung (Teil von #1887): `DEBUG` ist ohne Umgebungsvariable aus, eine vergessene Variable zeigt keine Fehlerseiten mit Einstellungen mehr. Wer die Anwendung außerhalb der Container startet, setzt `DEBUG=true` in der `.env` (Block „DEVELOPMENT SETTINGS“, CONTRIBUTING.md); Compose, Helm und die CI setzen den Wert schon ausdrücklich.
+- Mandantentrennung, Prüflauf über alle Routen (Teil von #1883): `scripts/smoke_mandantentrennung.py` läuft mit den Smoke-Tests. Die Demo-Umgebung ist Organisation B, dazu kommt eine leere Organisation A in derselben Kommune. Ein Konto von A ruft jede Route von Work und Session mit Objekten aus B auf, lesend und schreibend; ein Fund ist eine Kennung aus B in der Antwort, eine Schreibanweisung mit einem Objekt aus B oder eine erfolgreiche Antwort, die sich von einer Leerprobe mit unbekannter Kennung unterscheidet. Geprüft sind 400 von 509 Routen; die übrigen stehen in `scripts/smoke_mandantentrennung_offen.txt`, und eine neue Route ohne Prüfung lässt die CI scheitern. Anleitung: `docs/MANDANTENTRENNUNG.md`.
 
 ## [0.15.0] – 2026-12-12
 
