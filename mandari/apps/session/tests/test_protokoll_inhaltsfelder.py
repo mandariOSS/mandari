@@ -204,3 +204,17 @@ def test_ansicht_verdeckt_inhalte_aelterer_eintraege() -> None:
     inhalt = seite.content.decode()
     assert MARKE not in inhalt
     assert audit.CHANGED in inhalt and "rejected" in inhalt
+
+
+def test_einwilligungsangaben_stehen_nicht_im_diff() -> None:
+    w = welt(status="review")
+    person = SessionPerson.objects.create(tenant=w.tenant, given_name="P", family_name="Einwilligung")
+    person.contact_publish = True
+    person.contact_consent_date = date(2019, 5, 1)
+    person.save()
+
+    # Der Löschlauf leert beide Angaben; ein früherer Diff hielte sie sonst über die Löschung hinaus fest
+    eintrag = _letzter(w, "SessionPerson")
+    assert eintrag.changes["contact_publish"] == GEAENDERT
+    assert eintrag.changes["contact_consent_date"] == GEAENDERT
+    assert "2019-05-01" not in _protokollwerte(w)

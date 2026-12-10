@@ -64,7 +64,7 @@ CONTENT_FIELDS: dict[str, frozenset[str]] = {
     "SessionProtocol": frozenset({"content"}),
     "SessionApplication": frozenset({"justification", "resolution_proposal", "financial_impact"}),
     "SessionFile": frozenset({"text_content"}),
-    "SessionPerson": frozenset({"email", "contact_consent_evidence"}),
+    "SessionPerson": frozenset({"email", "contact_publish", "contact_consent_date", "contact_consent_evidence"}),
     "SessionAttendanceDisruption": frozenset({"note"}),
 }
 
