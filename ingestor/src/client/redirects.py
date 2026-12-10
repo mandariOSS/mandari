@@ -18,8 +18,9 @@ ohne automatische Weiterleitung und folgen ihr hier:
 Die erste Anfrage prüft und taktet der Aufrufer selbst, wie bisher.
 
 Antworten, die ganz in den Speicher kommen (robots.txt, Seiten der Scraper), liest :func:`read_limited`: höchstens
-eine feste Menge entpackter Bytes. :class:`Deadline` begrenzt dazu die Zeit, die ein Abruf insgesamt im Netz
-verbringt.
+eine feste Menge entpackter Bytes. Antworten, die stückweise weitergehen (Dateien der Texterkennung), liest
+:func:`aiter_decoded`: entpackt nie mehr als ein Stück auf einmal. :class:`Deadline` begrenzt dazu die Zeit, die ein
+Abruf insgesamt im Netz verbringt.
 """
 
 from __future__ import annotations
@@ -147,6 +148,11 @@ class _Inflater:
     def finished(self) -> bool:
         return self._inflater.eof
 
+    @property
+    def unconsumed_tail(self) -> bytes:
+        """Gelesene, wegen ``max_length`` noch nicht entpackte Bytes des letzten Stücks."""
+        return self._inflater.unconsumed_tail
+
 
 def _content_encoding(response: httpx.Response) -> str | None:
     """Das eine Kompressionsverfahren der Antwort (``None``: keines); sonst ``httpx.DecodingError``."""
@@ -202,6 +208,43 @@ async def read_limited(response: httpx.Response, limit: int, *, deadline: Deadli
         return bytes(body)
     finally:
         await response.aclose()
+
+
+async def aiter_decoded(response: httpx.Response, piece: int = READ_CHUNK_BYTES) -> AsyncIterator[bytes]:
+    """
+    Entpackte Stücke einer gestreamten Antwort, je höchstens ``piece`` Bytes; der Aufrufer zählt und hört an seiner
+    Grenze auf.
+
+    Ersatz für ``response.aiter_bytes``: ``httpx`` entpackt dort jedes gelesene Stück ohne Obergrenze, bevor der
+    Aufrufer das erste Byte zählen kann. Hier kommen die rohen Bytes stückweise (``aiter_raw``), entpackt wird
+    höchstens eine Lage und nie mehr als ``piece`` auf einmal. Mehrere Lagen, ein unbekanntes Verfahren und
+    fehlerhafte Daten enden mit ``httpx.DecodingError``.
+    """
+    if response.is_stream_consumed:
+        # Schon ganz gelesene Antwort (``httpx.Response(content=…)``, etwa aus einem Ersatz-Transport): Der Inhalt
+        # liegt bereits entpackt im Speicher, es gibt nichts mehr zu begrenzen. Gestreamte Abrufe kommen nie hierher.
+        inhalt = response.content
+        for start in range(0, len(inhalt), piece):
+            yield inhalt[start : start + piece]
+        return
+    encoding = _content_encoding(response)
+    inflater = _Inflater(encoding) if encoding is not None else None
+    async for raw in response.aiter_raw(READ_CHUNK_BYTES):
+        if inflater is None:
+            yield raw
+            continue
+        data = raw
+        while data and not inflater.finished:
+            try:
+                decoded = inflater.feed(data, piece)
+            except zlib.error as exc:
+                raise httpx.DecodingError(f"Antwort nicht entpackbar: {exc}", request=response.request) from exc
+            # Unter ``max_length`` verbraucht zlib das ganze Stück; sonst bleibt der Rest für die nächste Runde
+            data = inflater.unconsumed_tail
+            if decoded:
+                yield decoded
+        if inflater.finished:
+            return
 
 
 def check_and_pace(

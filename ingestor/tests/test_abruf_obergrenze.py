@@ -3,7 +3,8 @@
 Antworten fremder Server, die ganz in den Speicher kommen, haben eine Obergrenze und eine Gesamtfrist.
 
 Die robots.txt jedes Hosts und jede Seite der Scraper liest der Ingestor über ``redirects.read_limited``: gestreamt,
-höchstens eine feste Menge entpackter Bytes, höchstens eine Kompressionslage. ``redirects.Deadline`` begrenzt die
+höchstens eine feste Menge entpackter Bytes, höchstens eine Kompressionslage. Dateien der Texterkennung liest er über
+``redirects.aiter_decoded``: Die Größengrenze greift beim Entpacken, nicht erst danach. ``redirects.Deadline`` begrenzt die
 Zeit, die ein Abruf insgesamt im Netz verbringt; das Zeitlimit von ``httpx`` gilt nur je Lesevorgang.
 
 Keine Abrufe fremder Server: Die Antworten kommen als Strom aus ``httpx.MockTransport``.
@@ -17,6 +18,7 @@ import gzip
 import tracemalloc
 import zlib
 from collections.abc import AsyncIterator, Callable
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -25,6 +27,7 @@ from mandari_oparl.robots import KIND_API, MAX_BYTES
 
 from src.client import redirects, robots
 from src.client.robots import RobotsGate
+from src.extraction.extractor import DownloadedFile, FileTooLargeError, TextExtractor
 from src.scrapers import politeness
 from src.scrapers.politeness import PoliteFetcher
 
@@ -329,3 +332,68 @@ async def test_tropfende_seite_endet_mit_der_gesamtfrist(monkeypatch: pytest.Mon
 
     assert text is None and fetcher.last_status is None
     assert strom.gelesen < 50 and strom.geschlossen
+
+
+# --- Dateiabruf der Texterkennung --------------------------------------------------------------------------
+
+
+async def _datei_laden(antwort: httpx.Response, monkeypatch: pytest.MonkeyPatch, grenze: int) -> DownloadedFile:
+    """Wie ``_process_file``: gestreamt in eine temporäre Datei, mit der Größengrenze des Extraktors."""
+    echter_client = httpx.AsyncClient
+
+    def client_mit_transport(*args: Any, **kwargs: Any) -> httpx.AsyncClient:
+        werte = {k: v for k, v in kwargs.items() if k != "transport"}
+        return echter_client(transport=httpx.MockTransport(lambda request: antwort), **werte)
+
+    monkeypatch.setattr("src.extraction.extractor.httpx.AsyncClient", client_mit_transport)
+    extraktor = TextExtractor(SimpleNamespace())
+    extraktor.max_size_bytes = grenze
+
+    async def keine_weiterleitung(_ziel: str) -> None:
+        raise AssertionError("keine Weiterleitung erwartet")
+
+    return await extraktor._download_to_file(URL, None, before_redirect=keine_weiterleitung)
+
+
+async def test_gepackte_datei_endet_an_der_groessengrenze(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Der Server antwortet trotz ``identity`` gepackt: entpackt wird nur bis zur Grenze, nicht Stück für Stück ganz."""
+    strom = _Strom(_in_stuecken(_gzip_nullen(256)))
+
+    tracemalloc.start()
+    try:
+        with pytest.raises(FileTooLargeError):
+            await _datei_laden(
+                httpx.Response(200, headers={"Content-Encoding": "gzip"}, stream=strom), monkeypatch, MIB
+            )
+        _, spitze = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    # Ein gelesenes Stück von 64 KiB ergäbe entpackt rund 64 MiB
+    assert spitze < 8 * MIB, f"Speicherspitze {spitze / MIB:.1f} MiB"
+    assert strom.gelesen < len(strom.stuecke), "nach der Grenze wird nicht weitergelesen"
+    assert strom.geschlossen
+
+
+async def test_gepackte_datei_unter_der_grenze_wird_entpackt(monkeypatch: pytest.MonkeyPatch) -> None:
+    inhalt = b"%PDF-1.4 Beschlussvorlage " * 20_000
+    strom = _Strom(_in_stuecken(gzip.compress(inhalt), 1000))
+
+    geladen = await _datei_laden(
+        httpx.Response(200, headers={"Content-Encoding": "gzip"}, stream=strom), monkeypatch, 4 * MIB
+    )
+    try:
+        assert geladen.path.read_bytes() == inhalt
+        assert geladen.size == len(inhalt) and geladen.head == inhalt[:512]
+    finally:
+        geladen.discard()
+
+
+async def test_ungepackte_datei_wird_unveraendert_geladen(monkeypatch: pytest.MonkeyPatch) -> None:
+    inhalt = b"%PDF-1.4 " + bytes(range(256)) * 400
+
+    geladen = await _datei_laden(httpx.Response(200, stream=_Strom(_in_stuecken(inhalt, 5000))), monkeypatch, MIB)
+    try:
+        assert geladen.path.read_bytes() == inhalt
+    finally:
+        geladen.discard()

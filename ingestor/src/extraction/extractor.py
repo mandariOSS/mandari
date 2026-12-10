@@ -796,7 +796,9 @@ class TextExtractor:
                         declared = response.headers.get("content-length")
                         if declared and declared.isdigit() and int(declared) > self.max_size_bytes:
                             raise FileTooLargeError
-                        async for chunk in response.aiter_bytes(256 * 1024):
+                        # Entpackt nie mehr als ein Stück auf einmal: Die Grenze greift, bevor ein Server, der trotz
+                        # ``identity`` gepackt antwortet, den Speicher füllt
+                        async for chunk in redirects.aiter_decoded(response, 256 * 1024):
                             size += len(chunk)
                             if size > self.max_size_bytes:
                                 raise FileTooLargeError
