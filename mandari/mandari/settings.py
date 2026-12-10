@@ -1561,6 +1561,16 @@ LOGOUT_REDIRECT_URL = "/accounts/logged-out/"  # Nach Logout zur Abmeldung-Seite
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 30  # 30 Tage
 SESSION_SAVE_EVERY_REQUEST = True  # Session bei jeder Anfrage verlängern
 
+# Passwort-Speicherung (#1885): Argon2id mit OWASP-Parametern (apps/accounts/hashers.py). Die übrigen Verfahren
+# bleiben nur zum Prüfen alter Hashes; Django ersetzt sie bei der nächsten erfolgreichen Anmeldung.
+PASSWORD_HASHERS = [
+    "apps.accounts.hashers.MandariArgon2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher",
+    "django.contrib.auth.hashers.BCryptSHA256PasswordHasher",
+    "django.contrib.auth.hashers.ScryptPasswordHasher",
+]
+
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [
     {
