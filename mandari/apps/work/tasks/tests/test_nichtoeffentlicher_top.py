@@ -545,3 +545,42 @@ def test_uebernahme_bietet_eintraege_ohne_top_nur_vereidigten_an(
     assert "Vertraulicher Nachtrag zur Vergabe" in vorbelegt(vorsitz, nachtrag)
     assert services.import_protocol_entries(org, vorsitz, [str(ohne_top.id)]) == 1
     assert Task.objects.get(related_protocol_entry=ohne_top).title == "Vertrauliche Rückfrage beim Rechtsamt"
+
+
+def test_sammeluebernahme_prueft_die_eingetragene_person_erneut(
+    org: Any,
+    vorsitz: Any,
+    person: Any,
+    unvereidigt: Any,
+    sitzung: FactionMeeting,
+    top: FactionAgendaItem,
+    noe_top: FactionAgendaItem,
+    client_for: Any,
+) -> None:
+    """
+    Wie die Einzelübernahme: Ein älterer Eintrag ohne TOP oder an einem nichtöffentlichen TOP geht nicht an eine
+    Person, die ihn nicht lesen darf (nie vereidigt oder Vereidigung inzwischen entzogen). Die Aufgabe geht dann an
+    die übernehmende Person; der Eintragstext erreicht die eingetragene Person auch nicht über die Aufgabe.
+    """
+    ohne_top = _eintrag(
+        sitzung, "Vertrauliche Rückfrage beim Rechtsamt", entry_type="action", action_assignee=unvereidigt
+    )
+    am_noe_top = _eintrag(sitzung, "Angebot nachverhandeln", noe_top, entry_type="action", action_assignee=person)
+    am_top = _eintrag(sitzung, "Stellungnahme zum Haushalt", top, entry_type="action", action_assignee=unvereidigt)
+    vereidigt = _eintrag(sitzung, "Rückruf beim Kämmerer", entry_type="action", action_assignee=person)
+
+    # Normalfall zuerst: Die Person ist bei der Übernahme vereidigt
+    assert services.import_protocol_entries(org, vorsitz, [str(am_top.id), str(vereidigt.id)]) == 2
+    # Danach verliert sie die Vereidigung, bevor der Eintrag am nichtöffentlichen TOP übernommen wird
+    _entziehen(person)
+    assert services.import_protocol_entries(org, vorsitz, [str(ohne_top.id), str(am_noe_top.id)]) == 2
+
+    aufgabe = Task.objects.get(related_protocol_entry=ohne_top)
+    assert aufgabe.assigned_to_id == vorsitz.pk
+    assert not aufgabe.can_access(_frisch(unvereidigt))
+    assert _panel(client_for(unvereidigt.user), org, aufgabe).status_code in (403, 404)
+    assert Task.objects.get(related_protocol_entry=am_noe_top).assigned_to_id == vorsitz.pk
+
+    # Normalfall: Einträge an öffentlichen TOPs und Vereidigte als eingetragene Person bleiben, wie sie waren
+    assert Task.objects.get(related_protocol_entry=am_top).assigned_to_id == unvereidigt.pk
+    assert Task.objects.get(related_protocol_entry=vereidigt).assigned_to_id == person.pk
