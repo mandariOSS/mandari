@@ -453,7 +453,7 @@ async def test_im_fenster_endet_jeder_abruf_mit_dem_fenster(monkeypatch: pytest.
     echter_client = httpx.AsyncClient
     monkeypatch.setattr(
         "src.client.oparl_client.httpx.AsyncClient",
-        lambda *args, **kwargs: echter_client(transport=httpx.MockTransport(ris), **kwargs),
+        lambda *args, **kwargs: echter_client(**{**kwargs, "transport": httpx.MockTransport(ris)}),
     )
     fenster = fenster_um_jetzt(offen=True)
     speicher = _Speicher({"sync_window": fenster})

@@ -17,6 +17,9 @@ ohne automatische Weiterleitung und folgen ihr hier:
 
 Die erste Anfrage prüft und taktet der Aufrufer selbst, wie bisher.
 
+Alle Clients dieser Abrufe verbinden nur mit geprüften Adressen (:func:`pinned_transport`): Listen-, Folge- und
+Objektadressen, Dateien und Ziele von Weiterleitungen nennt die Quelle selbst.
+
 Antworten, die ganz in den Speicher kommen (robots.txt, Seiten der Scraper), liest :func:`read_limited`: höchstens
 eine feste Menge entpackter Bytes. Antworten, die stückweise weitergehen (Dateien der Texterkennung), liest
 :func:`aiter_decoded`: entpackt nie mehr als ein Stück auf einmal. :class:`Deadline` begrenzt dazu die Zeit, die ein
@@ -30,10 +33,11 @@ import contextlib
 import time
 import zlib
 from collections.abc import AsyncIterator, Awaitable, Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import httpx
 from mandari_oparl.robots import Decision, RobotsOverride
+from mandari_oparl.ziel import PinnedAsyncTransport
 
 if TYPE_CHECKING:
     from src.client.host_pacing import HostSlot
@@ -44,6 +48,23 @@ MAX_REDIRECTS = 5
 READ_CHUNK_BYTES = 64 * 1024
 #: Kompressionsverfahren, die :func:`read_limited` entpackt (``x-gzip`` ist der alte Name von ``gzip``)
 SUPPORTED_ENCODINGS = frozenset({"gzip", "x-gzip", "deflate"})
+
+
+def pinned_transport(**kwargs: Any) -> PinnedAsyncTransport:
+    """
+    Transport für jeden Abruf bei einer Quelle oder einem Host, den sie nennt (OParl-Abgleich, Scraper, robots.txt,
+    Dateien): löst den Namen einmal auf, prüft die Adressen und verbindet nur mit der geprüften
+    (``mandari_oparl.ziel``). Private Netze nur mit ``INSIGHT_FETCH_ALLOW_PRIVATE_NETWORKS`` (Selbstbetrieb im
+    Intranet), einzelne interne Hostnamen über ``INGESTOR_FETCH_INTERNAL_HOSTS``; Loopback und Link-Local nie.
+    ``kwargs`` gehen an den Transport (etwa ``limits``: Ein eigener Transport übernimmt die des Clients nicht).
+    """
+    from src.config import settings
+
+    return PinnedAsyncTransport(
+        allow_private=settings.fetch_allow_private_networks,
+        allowed_hosts=[host for host in settings.fetch_internal_hosts.split(",") if host.strip()],
+        **kwargs,
+    )
 
 
 class RedirectRefusedError(Exception):

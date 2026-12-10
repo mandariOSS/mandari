@@ -46,9 +46,7 @@ from mandari_oparl.robots import (
     host_key,
     robots_url,
 )
-from mandari_oparl.ziel import BlockedDestinationError, PinnedAsyncTransport, UnresolvableHostError
-
-from src.config import settings
+from mandari_oparl.ziel import BlockedDestinationError, UnresolvableHostError
 
 logger = logging.getLogger(__name__)
 
@@ -240,7 +238,7 @@ class RobotsGate:
         ``ROBOTS_DEADLINE`` (``httpx.ReadTimeout``): Die Datei eines fremden Hosts belegt weder beliebig viel Speicher
         noch hält sie den Abruf beliebig lange offen.
         """
-        from src.client.redirects import Deadline, pace_only, read_limited, send
+        from src.client.redirects import Deadline, pace_only, pinned_transport, read_limited, send
 
         # Nur gzip anbieten: Das entpackt read_limited selbst, mit Obergrenze
         headers = {"User-Agent": user_agent, "Accept": "text/plain", "Accept-Encoding": "gzip"}
@@ -259,11 +257,7 @@ class RobotsGate:
             return await fetch(client, client.build_request("GET", target, headers=headers, timeout=ROBOTS_TIMEOUT))
         # Ohne Client der Quelle geht es um Dateien und Ziele von Weiterleitungen, deren Adressen die Quelle nennt:
         # Auch ihre robots.txt rufen wir nur bei öffentlichen Adressen ab (mandari_oparl.ziel)
-        transport = PinnedAsyncTransport(
-            allow_private=settings.fetch_allow_private_networks,
-            allowed_hosts=[host for host in settings.fetch_internal_hosts.split(",") if host.strip()],
-        )
-        async with httpx.AsyncClient(timeout=ROBOTS_TIMEOUT, transport=transport) as own:
+        async with httpx.AsyncClient(timeout=ROBOTS_TIMEOUT, transport=pinned_transport()) as own:
             return await fetch(own, own.build_request("GET", target, headers=headers))
 
     def seed(self, url: str, robots: RobotsTxt, *, user_agent: str | None = None) -> None:

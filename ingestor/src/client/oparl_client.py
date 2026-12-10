@@ -538,9 +538,12 @@ class OParlClient:
         self._semaphore = asyncio.Semaphore(self.max_concurrent)
         self._client = httpx.AsyncClient(
             timeout=httpx.Timeout(self.timeout),
-            limits=httpx.Limits(
-                max_connections=self.max_concurrent * 2,
-                max_keepalive_connections=self.max_concurrent,
+            # Nur geprüfte Adressen: Listen-, Folge- und Objektadressen stehen in den Antworten der Quelle
+            transport=redirects.pinned_transport(
+                limits=httpx.Limits(
+                    max_connections=self.max_concurrent * 2,
+                    max_keepalive_connections=self.max_concurrent,
+                ),
             ),
             headers={
                 "Accept": "application/json",
