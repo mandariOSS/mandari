@@ -222,6 +222,30 @@ def _clear_np_items_and_corrections(meeting, *, dry_run: bool) -> list[str]:
     return cleared
 
 
+def purge_orphaned_archives(*, now: Any = None, dry_run: bool = False) -> list[str]:
+    """
+    Archivpakete des Audit-Logs gelöschter Mandanten nach der Schonfrist ``AUDIT_ARCHIVE_ORPHAN_DAYS`` löschen.
+
+    Die Frist ``archive_years`` gilt nur, solange der Mandant besteht; ohne diesen Schritt blieben seine Pakete
+    unbefristet im Archivspeicher (Löschkonzept: Mit dem Mandanten werden alle abhängigen Daten gelöscht).
+    """
+    import datetime as dt
+
+    from django.conf import settings as django_settings
+
+    from apps.common import audit_archive, audit_chain
+    from apps.session.models import SessionTenant
+
+    tage = max(int(getattr(django_settings, "AUDIT_ARCHIVE_ORPHAN_DAYS", 90)), 0)
+    return audit_archive.purge_orphaned_archives(
+        audit_chain.SESSION,
+        SessionTenant.objects.values_list("pk", flat=True),
+        now or timezone.now(),
+        dt.timedelta(days=tage),
+        dry_run=dry_run,
+    )
+
+
 def run_privacy_purge(
     tenant, *, now=None, dry_run=False, user=None, request=None, audit_limit=None, allow_backfill=False, angaben=None
 ) -> dict:
