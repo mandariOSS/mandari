@@ -110,13 +110,12 @@ _ERROR_BODY_MAX_BYTES = 16 * 1024
 _LIST_FILTERS = frozenset({"created_since", "created_until", "modified_since", "modified_until"})
 
 
-def _error_body(response: httpx.Response) -> Any:
+def _error_body(content: bytes) -> Any:
     """JSON einer Fehlerantwort, sonst ``None``."""
-    content = response.content
     if not content or len(content) > _ERROR_BODY_MAX_BYTES:
         return None
     try:
-        return response.json()
+        return json.loads(content)
     except ValueError:
         return None
 
@@ -485,6 +484,8 @@ class OParlClient:
         self.carry_modified_since = carry_modified_since
         self.max_retries = settings.oparl_max_retries
         self.retry_backoff = settings.oparl_retry_backoff
+        # Höchstens so viele entpackte Bytes je Antwort (``_do_fetch``)
+        self.max_response_bytes = settings.oparl_max_response_mb * 1024 * 1024
         self.source_name = source_name or "unknown"
         # Je Quelle überschreibbar (OParlSource.user_agent); leer = Standard
         self.user_agent = (user_agent or "").strip() or settings.user_agent
@@ -653,11 +654,12 @@ class OParlClient:
             async with host_pacer.limit(url, self.effective_interval):
                 await self._throttle(url)
                 start = time.time()
-                response = await self._client.get(
-                    url,
-                    headers={"User-Agent": NEUTRAL_USER_AGENT, "Accept": "application/json"},
-                    follow_redirects=False,
+                request = self._client.build_request(
+                    "GET", url, headers={"User-Agent": NEUTRAL_USER_AGENT, "Accept": "application/json"}
                 )
+                # Nur Status und Kopfzeilen zählen: Den Rumpf der Antwort lesen wir gar nicht erst
+                response = await self._client.send(request, stream=True, follow_redirects=False)
+                await response.aclose()
         except httpx.HTTPError as exc:
             return None, f"Zugriff verweigert; Vergleichsanfrage fehlgeschlagen ({type(exc).__name__}), Sperre unklar"
         self.stats.http_requests += 1
@@ -988,6 +990,8 @@ class OParlClient:
         assert self._client is not None
 
         headers: dict[str, str] = {"Accept": "text/html,application/xhtml+xml"} if as_text else {}
+        # Nur Verfahren, die ``redirects.read_limited`` begrenzt entpackt
+        headers["Accept-Encoding"] = "gzip, deflate"
 
         # Add caching headers
         if use_cache:
@@ -1016,12 +1020,17 @@ class OParlClient:
                         pace=self._pace_robots,
                         slot=slot,
                     ),
+                    stream=True,
                 )
             except redirects.RedirectRefusedError as refused:
                 if quiet:
                     return FetchResult(url=url, data=None, status_code=0, error=refused.decision.reason)
                 return self._robots_refusal(url, refused.url, refused.decision)
+            # Gestreamt und begrenzt entpackt gelesen: Die Antwort der Quelle kommt nie ganz ungeprüft in den Speicher
+            content = await redirects.read_limited(response, self.max_response_bytes + 1)
             fetch_time = time.time() - start
+        if len(content) > self.max_response_bytes:
+            raise httpx.DecodingError(f"Antwort größer als {self.max_response_bytes // (1024 * 1024)} MiB")
         with contextlib.suppress(RuntimeError):  # Antwort ohne Anfrage (Testattrappen)
             self._note_https_redirect(url, str(response.request.url))
 
@@ -1050,7 +1059,7 @@ class OParlClient:
                 status_code=404,
                 error="Not found",
                 fetch_time=fetch_time,
-                error_data=_error_body(response),
+                error_data=_error_body(content),
             )
 
         # Not modified - cache hit
@@ -1078,12 +1087,12 @@ class OParlClient:
                 data=None,
                 status_code=response.status_code,
                 fetch_time=fetch_time,
-                text=response.text,
+                text=content.decode(response.encoding or "utf-8", errors="replace"),
             )
 
         return FetchResult(
             url=url,
-            data=response.json(),
+            data=json.loads(content),
             status_code=response.status_code,
             fetch_time=fetch_time,
         )

@@ -4,7 +4,8 @@ Antworten fremder Server, die ganz in den Speicher kommen, haben eine Obergrenze
 
 Die robots.txt jedes Hosts und jede Seite der Scraper liest der Ingestor über ``redirects.read_limited``: gestreamt,
 höchstens eine feste Menge entpackter Bytes, höchstens eine Kompressionslage. Dateien der Texterkennung liest er über
-``redirects.aiter_decoded``: Die Größengrenze greift beim Entpacken, nicht erst danach. ``redirects.Deadline`` begrenzt die
+``redirects.aiter_decoded``: Die Größengrenze greift beim Entpacken, nicht erst danach. Antworten des OParl-Abgleichs
+liest der Client ebenso über ``read_limited`` (``INGESTOR_OPARL_MAX_RESPONSE_MB``). ``redirects.Deadline`` begrenzt die
 Zeit, die ein Abruf insgesamt im Netz verbringt; das Zeitlimit von ``httpx`` gilt nur je Lesevorgang.
 
 Keine Abrufe fremder Server: Die Antworten kommen als Strom aus ``httpx.MockTransport``.
@@ -15,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import gzip
+import json
 import tracemalloc
 import zlib
 from collections.abc import AsyncIterator, Callable
@@ -26,6 +28,7 @@ import pytest
 from mandari_oparl.robots import KIND_API, MAX_BYTES
 
 from src.client import redirects, robots
+from src.client.oparl_client import FetchResult, OParlClient
 from src.client.robots import RobotsGate
 from src.extraction.extractor import DownloadedFile, FileTooLargeError, TextExtractor
 from src.scrapers import politeness
@@ -397,3 +400,53 @@ async def test_ungepackte_datei_wird_unveraendert_geladen(monkeypatch: pytest.Mo
         assert geladen.path.read_bytes() == inhalt
     finally:
         geladen.discard()
+
+
+# --- Antworten des OParl-Abgleichs -------------------------------------------------------------------------
+
+OPARL_URL = "https://rat.example.de/oparl/v1/body/1/paper"
+
+
+async def _oparl_abruf(antwort: httpx.Response, grenze: int) -> FetchResult:
+    """Ein Abruf wie im Abgleich (``_do_fetch``), ohne Drossel und mit der Antwort aus ``httpx.MockTransport``."""
+    async with OParlClient(max_concurrent=1, wait_time=0, request_interval=0) as client:
+        assert client._client is not None
+        await client._client.aclose()
+        client._client = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: antwort))
+        client.max_response_bytes = grenze
+        return await client._do_fetch(OPARL_URL, False, True)
+
+
+async def test_oparl_antwort_endet_an_der_grenze() -> None:
+    strom = _Strom(_in_stuecken(_gzip_nullen(256)))
+
+    tracemalloc.start()
+    try:
+        with pytest.raises(httpx.DecodingError):
+            await _oparl_abruf(httpx.Response(200, headers={"Content-Encoding": "gzip"}, stream=strom), MIB)
+        _, spitze = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert spitze < 8 * MIB, f"Speicherspitze {spitze / MIB:.1f} MiB"
+    assert strom.gelesen < len(strom.stuecke), "nach der Grenze wird nicht weitergelesen"
+    assert strom.geschlossen
+
+
+async def test_oparl_seite_unter_der_grenze_wird_ausgewertet() -> None:
+    seite = {"data": [{"id": "https://rat.example.de/oparl/v1/paper/1", "name": "Vorlage"}], "links": {}}
+    gepackt = gzip.compress(json.dumps(seite).encode())
+
+    ergebnis = await _oparl_abruf(
+        httpx.Response(200, headers={"Content-Encoding": "gzip"}, stream=_Strom(_in_stuecken(gepackt, 7))), MIB
+    )
+
+    assert ergebnis.status_code == 200 and ergebnis.data == seite
+
+
+async def test_oparl_fehlerantwort_wird_weiter_gelesen() -> None:
+    fehler = {"type": "https://schema.oparl.org/1.1/Error", "message": "keine Treffer"}
+
+    ergebnis = await _oparl_abruf(httpx.Response(404, json=fehler), MIB)
+
+    assert ergebnis.status_code == 404 and ergebnis.error_data == fehler
