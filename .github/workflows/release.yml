@@ -47,6 +47,10 @@ env:
   REGISTRY: ghcr.io
   IMAGE_OWNER: mandarioss
 
+# Nur lesen als Vorgabe; jeder Job nennt selbst, was er zusätzlich braucht.
+permissions:
+  contents: read
+
 jobs:
   # Jede veröffentlichte Version bleibt über einen eigenen Zweig erreichbar (docs/RELEASE_POLITIK.md,
   # Abschnitt 1): release/<Tag> zeigt auf den Commit des Release, auch bei Patch-Versionen. Der Zweig
@@ -89,13 +93,17 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.14'
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '26'
+          # Kein Paket-Cache im Release: Ein Cache aus PR-Läufen darf nicht in veröffentlichte Artefakte gelangen
+          package-manager-cache: false
       - name: Werkzeuge
         run: |
           pip install cyclonedx-bom==7.1.0
@@ -103,7 +111,7 @@ jobs:
           echo "$HOME/.local/bin" >> $GITHUB_PATH
       - name: SBOM erzeugen
         run: sh scripts/build_sbom.sh sbom
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: sbom-${{ github.event.release.tag_name || github.event.inputs.tag }}
           path: sbom/*.cdx.json
@@ -111,7 +119,8 @@ jobs:
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" sbom/*.cdx.json --clobber
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$RELEASE_TAG" sbom/*.cdx.json --clobber
 
   build:
     name: Build and Push
@@ -127,13 +136,15 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -141,7 +152,9 @@ jobs:
 
       - name: Release-Tag passt zu den Versionsangaben
         if: github.event_name == 'release'
-        run: python scripts/check_version_consistency.py --tag "${{ github.event.release.tag_name }}"
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: python scripts/check_version_consistency.py --tag "$RELEASE_TAG"
 
       # Vor dem ersten Bau: Die Images installieren nichts ohne Hash-Prüfung, auch nicht das Build-Backend der
       # lokalen Pakete (scripts/check_image_hashes.py).
@@ -152,6 +165,9 @@ jobs:
         id: tags
         env:
           GH_TOKEN: ${{ github.token }}
+          # Werte aus dem Ereignis nur über die Umgebung, nie direkt in den Befehl (zizmor: template-injection)
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          EINGABE_TAG: ${{ github.event.inputs.tag }}
         run: |
           SHORT_SHA=$(git rev-parse --short HEAD)
           BRANCH="${GITHUB_REF_NAME}"
@@ -161,7 +177,7 @@ jobs:
             # Release: Versions-Tag; latest nur, wenn es die höchste veröffentlichte Version ist. Eine Patch-Version
             # einer Pflegelinie (etwa v0.12.3 nach v0.16.0) darf latest nicht zurücksetzen (docs/RELEASE_POLITIK.md).
             set -o pipefail
-            VERSION="${{ github.event.release.tag_name }}"
+            VERSION="$RELEASE_TAG"
             VEROEFFENTLICHT=$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate \
               --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' | sort -V)
             HOECHSTE=$(echo "$VEROEFFENTLICHT" | tail -n 1)
@@ -210,7 +226,7 @@ jobs:
 
           elif [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
             # Manual: custom tag
-            TAG="${{ github.event.inputs.tag }}"
+            TAG="$EINGABE_TAG"
             MANDARI_TAGS="${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/mandari:${TAG}"
             INGESTOR_TAGS="${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/ingestor:${TAG}"
 
@@ -257,7 +273,7 @@ jobs:
       # =====================================================================
 
       - name: Build and push mandari image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           file: ./mandari/Dockerfile
@@ -272,7 +288,7 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
 
       - name: Scan mandari image for vulnerabilities
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/mandari:${{ steps.tags.outputs.scan_tag }}
           severity: 'CRITICAL,HIGH'
@@ -280,7 +296,7 @@ jobs:
           format: 'table'
 
       - name: Build and push ingestor image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           file: ./ingestor/Dockerfile
@@ -295,7 +311,7 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
 
       - name: Scan ingestor image for vulnerabilities
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/ingestor:${{ steps.tags.outputs.scan_tag }}
           severity: 'CRITICAL,HIGH'
@@ -344,7 +360,7 @@ jobs:
       # =====================================================================
       - name: SBOM (CycloneDX) für Quellcode und Abhängigkeiten erzeugen
         if: ${{ !cancelled() && steps.tags.outcome == 'success' }}
-        uses: anchore/sbom-action@v0
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
         with:
           path: .
           format: cyclonedx-json

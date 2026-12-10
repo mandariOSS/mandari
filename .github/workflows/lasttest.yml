@@ -137,8 +137,9 @@ jobs:
       # in den die Pull Requests gehen. Die Workflow-Datei selbst kommt dabei immer von main.
       # Sonst (leer): der Stand, der den Lauf ausgelöst hat (Pull Request, Branch des Handstarts).
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           ref: ${{ github.event_name == 'schedule' && 'dev' || '' }}
 
       - name: Laufparameter aus loadtest/budgets.json
@@ -178,13 +179,13 @@ jobs:
           sudo apt-get install -y --no-install-recommends libcairo2-dev libpango1.0-dev libffi-dev shared-mime-info pkg-config poppler-utils
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.14'
           cache: 'pip'
           cache-dependency-path: mandari/uv.lock
 
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
       - name: Install dependencies
         run: |
           sh scripts/export_requirements.sh /tmp/requirements.lock
@@ -198,7 +199,7 @@ jobs:
       - name: Auswertung prüfen (Unit-Tests ohne Datenbank)
         run: cd mandari && pytest apps/common/tests/test_lasttest_auswertung.py -q -p no:cacheprovider
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '26'
           cache: npm
@@ -323,7 +324,7 @@ jobs:
 
       - name: Ergebnisse als Artefakt
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: lasttest-${{ env.LAUF_NAME }}
           path: loadtest/results/
