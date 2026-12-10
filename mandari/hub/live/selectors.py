@@ -15,7 +15,8 @@ Lesezugriffe auf die Live-Übertragungen (Issue #915).
 - ``wortmeldungen_mit_fraktion(...)``: Kennungen vorhandener Wortmeldungen mit Person und gelesener Fraktion, in
   zeitlicher Folge (Fraktionen nachträglich ableiten, etwa für eingespielte Protokolle).
 
-Personenseiten werden nur bei eindeutiger Zuordnung verlinkt; sonst steht nur der gelesene Name da.
+Personenseiten werden nur bei eindeutiger Zuordnung verlinkt; sonst steht nur der gelesene Name da. Wortmeldungen
+einer als gelöscht markierten Person (in der Quelle gelöscht oder zurückgenommen) erscheinen nicht (``_sichtbar``).
 """
 
 from __future__ import annotations
@@ -97,6 +98,18 @@ def quelle_fuer_sitzung(meeting: OParlMeeting) -> BroadcastSource | None:
         .order_by("-active", "created_at")
         .first()
     )
+
+
+def _sichtbar(speech: BroadcastSpeech) -> bool:
+    """
+    Darf die Wortmeldung auf der Live-Seite erscheinen? Nicht, wenn ihre Person als gelöscht markiert ist (in der
+    Quelle gelöscht oder zurückgenommen): Name, Fraktion und Funktion sind Kopien als Freitext und nennten die Person
+    sonst bis zum endgültigen Löschen (``purge_deleted``) weiter. Dieselbe Regel wie für Personen im ganzen
+    Bürgerportal (``insight_core.services.personen_sichtbarkeit``). Wortmeldungen ohne Verweis auf eine Person
+    erreicht die Prüfung nicht; ``purge_deleted`` nennt sie zum Prüfen von Hand.
+    """
+    person = speech.person
+    return person is None or not person.deleted
 
 
 def _wortmeldung(speech: BroadcastSpeech) -> WortmeldungStand:
@@ -232,7 +245,7 @@ def live_stand(meeting_id: uuid.UUID) -> LiveStand | None:
         return None
     broadcast = (
         Broadcast.objects.filter(source=quelle, meeting=meeting)
-        .select_related("current_section", "current_speech")
+        .select_related("current_section", "current_speech", "current_speech__person")
         .first()
     )
     if broadcast is None and not (quelle.active and getattr(settings, "LIVE_UEBERTRAGUNG_AKTIV", False)):
@@ -248,7 +261,7 @@ def live_stand(meeting_id: uuid.UUID) -> LiveStand | None:
     am_wort: WortmeldungStand | None = None
     if broadcast is not None:
         abschnitte = list(broadcast.sections.select_related("agenda_item").order_by("started_at"))
-        sprecher = list(broadcast.speeches.order_by("started_at"))
+        sprecher = [s for s in broadcast.speeches.select_related("person").order_by("started_at") if _sichtbar(s)]
         vorlagen = _vorlagen(abschnitte)
         je_abschnitt: dict[uuid.UUID | None, list[BroadcastSpeech]] = {}
         for s in sprecher:
@@ -261,7 +274,7 @@ def live_stand(meeting_id: uuid.UUID) -> LiveStand | None:
                     (v for a, v in zip(abschnitte, verlauf, strict=True) if a.pk == broadcast.current_section_id),
                     None,
                 )
-            if broadcast.current_speech is not None:
+            if broadcast.current_speech is not None and _sichtbar(broadcast.current_speech):
                 am_wort = _wortmeldung(broadcast.current_speech)
 
     return LiveStand(

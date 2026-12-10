@@ -75,14 +75,24 @@ def _nur_bericht() -> dict[str, list[str]]:
 
 def _version(stand: live.LiveStand) -> str:
     """
-    Kurzer Stand des Live-Teils; ändert sich mit Status, TOP, Wortmeldungen und dem, was die Abschnitte zeigen
-    (Nummer, Titel, Verweis auf Tagesordnungspunkt und Vorlage). Nimmt der Herausgeber einen Punkt zurück oder
-    wird ein Abschnitt neu zugeordnet, laden geöffnete Seiten den Live-Teil neu, statt den alten Titel und die
-    alten Verweise weiter zu zeigen.
+    Kurzer Stand des Live-Teils; ändert sich mit Status, TOP, Wortmeldungen und dem, was die Abschnitte und
+    Wortmeldungen zeigen (Nummer, Titel, Verweis auf Tagesordnungspunkt und Vorlage; Name, Fraktion, Funktion und
+    Verweis auf die Person, auch „Am Wort“). Nimmt der Herausgeber einen Punkt oder eine Person zurück oder wird ein
+    Abschnitt neu zugeordnet, laden geöffnete Seiten den Live-Teil neu, statt die alten Angaben weiter zu zeigen.
     """
     wortmeldungen = sum(len(a.wortmeldungen) for a in stand.verlauf) + len(stand.ohne_abschnitt)
     abschnitte = [*stand.verlauf, *([stand.jetzt_abschnitt] if stand.jetzt_abschnitt else [])]
-    gezeigt = repr([(a.nummer, a.titel, str(a.agenda_item_id or ""), str(a.paper_id or "")) for a in abschnitte])
+    personen = [
+        *(w for a in abschnitte for w in a.wortmeldungen),
+        *stand.ohne_abschnitt,
+        *([stand.am_wort] if stand.am_wort else []),
+    ]
+    gezeigt = repr(
+        (
+            [(a.nummer, a.titel, str(a.agenda_item_id or ""), str(a.paper_id or "")) for a in abschnitte],
+            [(w.name, w.fraktion, w.funktion, str(w.person_id or "")) for w in personen],
+        )
+    )
     inhalt = hashlib.sha256(gezeigt.encode()).hexdigest()[:12]
     jetzt = stand.jetzt_abschnitt.nummer if stand.jetzt_abschnitt else ""
     return f"{stand.status}.{len(stand.verlauf)}.{wortmeldungen}.{inhalt}.{jetzt}"
