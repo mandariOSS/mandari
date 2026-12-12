@@ -85,12 +85,17 @@ def _stimmen(text: str) -> tuple[int | None, int | None]:
     if ziffer is None or bezeichnung is None:
         return None, None
     muster = _ZAHL_ZUERST if ziffer.start() < bezeichnung.start() else _BEZEICHNUNG_ZUERST
-    if len(_JA_WORT.findall(text)) > 1 or len(_NEIN_WORT.findall(text)) > 1:
+    if _mehrere_abstimmungen(text):
         return None, None
     ja, nein = _zahlen(text, muster["ja"]), _zahlen(text, muster["nein"])
     if len(ja) > 1 or len(nein) > 1:
         return None, None
     return (ja[0] if ja else None), (nein[0] if nein else None)
+
+
+def _mehrere_abstimmungen(text: str) -> bool:
+    """Steht „Ja“ oder „Nein“ mehr als einmal da, nennt der Text mehrere Abstimmungen; das geht jedem Ergebnis vor."""
+    return len(_JA_WORT.findall(text)) > 1 or len(_NEIN_WORT.findall(text)) > 1
 
 
 def _zahlen(text: str, muster: tuple[re.Pattern[str], ...]) -> list[int]:
@@ -104,7 +109,7 @@ def abgeleitetes_ergebnis(text: Any) -> str | None:
     if not isinstance(text, str):
         return None
     norm = " ".join(text.lower().split())[:_ANFANG]
-    if not norm or _KEIN_ERGEBNIS.search(norm):
+    if not norm or _KEIN_ERGEBNIS.search(norm) or _mehrere_abstimmungen(norm):
         return None
     norm = _VERNEINT.sub("abgelehnt", norm)
     genannt = {code for code, regel in _ERGEBNISSE if regel.search(norm)}
