@@ -32,6 +32,15 @@
 
 [[eintrag]]
 datum = 2026-12-12
+version = "0.15.2"
+bereich = "ueberall"
+titel = "Diese Version bereitet die Beschlusskontrolle für jede Kommune vor."
+text = """An der Bedienung von Work ändert sich nichts. Viele Ratsinformationssysteme nennen das Ergebnis einer \
+Abstimmung nur als Text, etwa „einstimmig beschlossen“. mandari liest das Ergebnis jetzt auch aus diesem Text ab. Damit \
+kann die Beschlusskontrolle künftig die Beschlüsse jeder Kommune zeigen, nicht nur die aus mandari Session."""
+
+[[eintrag]]
+datum = 2026-12-12
 version = "0.15.1"
 bereich = "recherche"
 titel = "Der Filter „Art“ findet auch Anfragen ohne eigene Vorlage."
