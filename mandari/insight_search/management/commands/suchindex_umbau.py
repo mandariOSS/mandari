@@ -142,6 +142,13 @@ class Command(BaseCommand):
                 f"  {zeile.index:14} → {hinter:16} ({art}, Abbildung {zeile.abbildung_live})  "
                 f"{zeile.live_dokumente:>10} Dokumente  {_mb(zeile.live_bytes):>10}"
             )
+            if zeile.nachlauf_ab is not None:
+                self.stdout.write(
+                    self.style.WARNING(
+                        f"      Nachlauf nach dem Wechsel steht ab Folgenummer {zeile.nachlauf_ab} aus: "
+                        "den letzten Befehl (umstellen bzw. zurueck) oder nachholen wiederholen"
+                    )
+                )
             for weiterer in zeile.weitere:
                 meta = weiterer["meta"]
                 angaben = ", ".join(
@@ -180,7 +187,7 @@ class Command(BaseCommand):
             kommunen=kommunen,
             ersetzen=options["neu"],
         )
-        unvollstaendig = False
+        nicht_verfuegbar = abgelehnt = 0
         for werte in ergebnisse.values():
             zahlen = ", ".join(
                 f"{name} {anzahl}"
@@ -188,8 +195,14 @@ class Command(BaseCommand):
                 if name not in ("name", "stand", "vollstaendig") and anzahl
             )
             self.stdout.write(f"  {werte['name']:18} Stand {werte['stand']}  {zahlen or 'nichts'}")
-            unvollstaendig = unvollstaendig or not werte["vollstaendig"]
-        if unvollstaendig:
+            nicht_verfuegbar += int(werte.get("unavailable") or 0)
+            abgelehnt += int(werte.get("rejected") or 0)
+        if abgelehnt:
+            raise CommandError(
+                f"Elasticsearch hat {abgelehnt} Dokumente abgelehnt (Log: „Suchindex: Dokument abgelehnt“). "
+                "Ursache beheben, dann mit --neu noch einmal aufbauen; so lässt sich der Index nicht umstellen."
+            )
+        if nicht_verfuegbar:
             raise CommandError("Elasticsearch war zeitweise nicht verfügbar; mit --neu noch einmal aufbauen.")
         if kommunen:
             self.stdout.write("Teilaufbau (nur gewählte Kommunen): zum Prüfen, nicht zum Umstellen.")
@@ -200,11 +213,13 @@ class Command(BaseCommand):
         self._nachholen_ausgeben("Nachgeholt", ergebnis)
 
     def _nachholen_ausgeben(self, titel: str, ergebnis: dict[str, Any]) -> None:
+        if ergebnis.get("nachlauf"):
+            self._nachholen_ausgeben("Nachlauf nach dem Wechsel", ergebnis["nachlauf"])
         if ergebnis.get("von") is None:
             self.stdout.write(f"{titel}: nichts (kein Index offen)")
             return
         zahlen = ", ".join(
-            f"{name} {anzahl}" for name, anzahl in ergebnis.items() if name not in ("von", "bis") and anzahl
+            f"{name} {anzahl}" for name, anzahl in ergebnis.items() if name not in ("von", "bis", "nachlauf") and anzahl
         )
         self.stdout.write(f"{titel}: Folgenummern {ergebnis['von']} bis {ergebnis['bis']}, {zahlen or 'nichts'}")
 

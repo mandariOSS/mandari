@@ -26,25 +26,36 @@ abgebrochener Aufbau hinterlässt nur einen Index, den niemand liest. Doppelt sc
 Indizes gebunden. Die Lücke um den Wechsel schließt das zweite Nachholen: Es liest den Bestand nach dem Wechsel und
 schreibt mit ``external_gte``; das Abonnement schreibt mit ``external`` und verliert bei gleicher Version.
 
-Nichts geht verloren, solange die Ereignisse seit ``_meta.stand`` noch im Journal stehen (``JournalLueckeError``); ein
-Aufbau, der älter ist als die Aufbewahrung, muss neu gebaut werden.
+Nichts geht verloren, solange die Ereignisse seit ``_meta.stand`` noch im Journal stehen (``JournalLueckeError``,
+geprüft an der festgehaltenen Grenze des Aufräumens, vor und nach dem Nachholen); ein Aufbau, der älter ist als die
+Aufbewahrung, muss neu gebaut werden. Lehnt Elasticsearch Dokumente ab, gilt ein Aufbau als unvollständig und ein
+Nachholen als gescheitert; ``_meta.stand`` bleibt dann stehen, die Wiederholung stellt dieselben Ereignisse noch einmal zu.
+
+**Wiederholbar:** Alles, was zum Wechsel gehört (Klon, dessen ``_meta``, ``_meta.nachlauf_ab`` im Ziel), steht vor dem
+Aufruf von ``_aliases`` fest. Scheitert ein Schritt davor, räumt ``_aufraeumen`` Sperre und Klon dieses Versuchs weg.
+Scheitert der Nachlauf danach, bleibt ``nachlauf_ab`` im live gestellten Index stehen: Ein erneutes ``umstellen``,
+``zurueck`` oder ``nachholen`` schließt ihn ab. Die Schritte, die Indizes anlegen, löschen oder Namen umlegen, prüfen
+die Belegung unter einer gemeinsamen Sperre (``_sperre``).
 """
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import random
 import uuid
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import asdict, dataclass, field
 from typing import Any, Final
 
 from django.conf import settings
+from django.db import connection, transaction
 from django.utils import timezone
 
+from apps.events import pruning
 from apps.events.dispatch import head_seq
-from apps.events.models import Event, Subscription
+from apps.events.models import Subscription
 from insight_search import abonnement
 from insight_search.indices import (
     ABBILDUNG_ALT,
@@ -71,6 +82,10 @@ _GROSSE_FELDER: Final = ("text_content", "file_contents_preview")
 ZUSCHLAG: Final = 1.3
 #: Warten auf den Klon des alten Index
 _KLON_WARTEN: Final = "5m"
+#: ``_meta`` des live gestellten Index: Der Nachlauf nach dem Wechsel steht ab dieser Folgenummer noch aus
+NACHLAUF: Final = "nachlauf_ab"
+#: Schlüssel der Sperre der Umbauschritte (``pg_try_advisory_xact_lock``, "umbau" in ASCII)
+SPERRE: Final = 0x756D626175
 
 
 class UmbauError(Exception):
@@ -79,6 +94,32 @@ class UmbauError(Exception):
 
 class JournalLueckeError(UmbauError):
     """Ereignisse seit dem Stand des Index stehen nicht mehr im Journal."""
+
+
+def _sperre_frei() -> bool:
+    """Nimmt die Sperre der Umbauschritte bis zum Ende der Transaktion, ohne zu warten; ``False``: Sie ist belegt."""
+    if connection.vendor != "postgresql":
+        return True  # SQLite (Tests) läuft nicht nebenläufig
+    with connection.cursor() as abfrage:
+        abfrage.execute("SELECT pg_try_advisory_xact_lock(%s)", [SPERRE])
+        zeile = abfrage.fetchone()
+    return bool(zeile and zeile[0])
+
+
+@contextlib.contextmanager
+def _sperre() -> Iterator[None]:
+    """
+    Schritte, die Indizes anlegen, löschen oder Namen umlegen, nacheinander: von der Prüfung der Belegung bis zur
+    Änderung. Sonst könnte ``loeschen`` einen Index als inaktiv lesen, ``zurueck`` den Namen darauf legen und
+    ``loeschen`` danach den Index löschen, aus dem die Suche liest. Läuft schon ein Schritt, scheitert der zweite sofort.
+    """
+    with transaction.atomic():
+        if not _sperre_frei():
+            raise UmbauError(
+                "Ein anderer Umbauschritt (aufbauen, umstellen, zurueck, loeschen) ändert gerade die Indizes; "
+                "danach wiederholen"
+            )
+        yield
 
 
 # --- Stand ----------------------------------------------------------------------------------------------------------
@@ -93,6 +134,8 @@ class IndexStand:
     abbildung_live: int
     live_dokumente: int = 0
     live_bytes: int = 0
+    #: Nachlauf nach einem Wechsel steht ab dieser Folgenummer aus (``umstellen`` bzw. ``zurueck`` wiederholen)
+    nachlauf_ab: int | None = None
     #: weitere Indizes dieses Namens (``papers_v2``, ``papers_v3``) mit Dokumenten, Größe und ``_meta``
     weitere: list[dict[str, Any]] = field(default_factory=list)
 
@@ -157,6 +200,7 @@ def stand(es: Any) -> Stand:
             if eintrag.physisch is not None:
                 zeile.live_dokumente, zeile.live_bytes = _groesse(es, eintrag.physisch)
                 ergebnis.bedarf_bytes += int(zeile.live_bytes * ZUSCHLAG)
+                zeile.nachlauf_ab = _nachlauf_ab(eintrag)
             for name, meta in sorted(alle.items()):
                 teile = parse_physical(name)
                 if teile is None or teile[0] != index or name == eintrag.physisch:
@@ -193,7 +237,8 @@ def _auswahl(indizes: Iterable[str] | None) -> list[str]:
     return gewaehlt
 
 
-def _neu_anlegen(es: Any, index: str, version: int, *, ersetzen: bool) -> str:
+def _neu_anlegen(es: Any, index: str, version: int, *, ersetzen: bool) -> tuple[str, str]:
+    """Legt ``<index>_v<version>`` an; gibt den Namen und die Kennung dieses Aufbaus (``_meta.aufbau_id``) zurück."""
     name = physical_name(index, version)
     if es.indices.exists(index=name):
         if not ersetzen:
@@ -201,9 +246,18 @@ def _neu_anlegen(es: Any, index: str, version: int, *, ersetzen: bool) -> str:
         es.indices.delete(index=name)
     config = index_configs(synonyms(), version)[index]
     einstellungen = {**config["settings"], "refresh_interval": "-1"}
-    mappings = {**config["mappings"], "_meta": {"abbildung": version, "aufbau": "laeuft"}}
+    kennung = uuid.uuid4().hex
+    mappings = {**config["mappings"], "_meta": {"abbildung": version, "aufbau": "laeuft", "aufbau_id": kennung}}
     es.indices.create(index=name, settings=einstellungen, mappings=mappings)
-    return name
+    return name, kennung
+
+
+def _noch_derselbe(es: Any, name: str, kennung: str) -> bool:
+    """
+    Steht unter ``name`` noch der Index dieses Aufbaus? Wird er währenddessen gelöscht, legt Elasticsearch ihn beim
+    nächsten Schreiben selbst wieder an, mit erratenen Feldtypen und ohne ``_meta``.
+    """
+    return bool(es.indices.exists(index=name)) and _meta(es, name).get("aufbau_id") == kennung
 
 
 def aufbauen(
@@ -227,14 +281,21 @@ def aufbauen(
     for index in gewaehlt:
         # Vor dem Lesen: Alles danach holt ``nachholen`` nach
         folgenummer = head_seq()
-        name = _neu_anlegen(es, index, version, ersetzen=ersetzen)
+        with _sperre():
+            # Unter der Sperre noch einmal: Hat ``umstellen`` oder ``zurueck`` den Namen inzwischen hierher gelegt?
+            if belegung(es, (index,))[index].physisch == physical_name(index, version):
+                raise UmbauError(f"{physical_name(index, version)} ist schon live; erst zurück, dann neu bauen")
+            name, kennung = _neu_anlegen(es, index, version, ersetzen=ersetzen)
         logger.info("Suchindex-Umbau: %s wird aufgebaut (Stand %s)", name, folgenummer)
         tally = abonnement.vollbau(
             es, index, list(kommunen or []), folgenummer, shadow=False, ziel=name, abbildung=version
         )
+        if not _noch_derselbe(es, name, kennung):
+            raise UmbauError(f"{name} wurde während des Aufbaus gelöscht oder ersetzt; mit --neu noch einmal aufbauen")
         es.indices.put_settings(index=name, settings={"index": {"refresh_interval": None}})
         es.indices.refresh(index=name)
-        vollstaendig = not tally.unavailable
+        # Abgelehnte Dokumente fehlen im Index; kommt zu ihnen kein Ereignis mehr, ergänzt sie auch kein Nachholen
+        vollstaendig = not tally.unavailable and not tally.rejected
         meta_setzen(
             es,
             name,
@@ -259,12 +320,11 @@ def _meta(es: Any, name: str) -> dict[str, Any]:
 
 def journal_reicht(von: int) -> bool:
     """
-    Stehen alle Ereignisse nach ``von`` noch im Journal? Die Aufbewahrung löscht die ältesten zuerst: Steht noch ein
-    Ereignis bis ``von`` darin, fehlt keines danach. Ein leeres Journal oder ``von`` 0 reicht immer.
+    Stehen alle Ereignisse nach ``von`` noch im Journal? Maßgeblich ist die festgehaltene Grenze des Aufräumens
+    (``apps.events.pruning``): Aus den verbliebenen Zeilen lässt es sich nicht ablesen, denn die Aufbewahrung lässt die
+    Zeilen geparkter Ereignisse einzeln stehen, auch unterhalb gelöschter.
     """
-    if von <= 0 or not Event.objects.exists():
-        return True
-    return Event.objects.filter(seq__isnull=False, seq__lte=von).exists()
+    return pruning.pruned_through(von + 1) is None
 
 
 def _nachholen_in(
@@ -276,15 +336,15 @@ def _nachholen_in(
 ) -> dict[str, Any]:
     """
     Ereignisse nach dem kleinsten Stand der ``ziele`` (Index → (Name, Abbildung, Stand)) bis ``bis`` (Standard: die
-    höchste Folgenummer jetzt) in diese Indizes nachholen; danach steht ``bis`` als ``_meta.stand`` darin.
+    höchste Folgenummer jetzt) in diese Indizes nachholen; danach steht ``bis`` als ``_meta.stand`` darin, und ein
+    ausstehender Nachlauf (``_meta.nachlauf_ab``) ist erledigt. Scheitert ein Dokument, bleibt beides stehen.
     """
     if not ziele:
         return {"von": None, "bis": None}
     von = min(eintrag[2] for eintrag in ziele.values())
+    luecke = f"Ereignisse seit Folgenummer {von} stehen nicht mehr im Journal; die Indizes neu aufbauen"
     if not journal_reicht(von):
-        raise JournalLueckeError(
-            f"Ereignisse seit Folgenummer {von} stehen nicht mehr im Journal; die Indizes neu aufbauen"
-        )
+        raise JournalLueckeError(luecke)
     bis = head_seq() if bis is None else bis
     tally = abonnement.Tally()
     if bis > von:
@@ -298,10 +358,41 @@ def _nachholen_in(
         )
     if tally.unavailable:
         raise UmbauError(f"Elasticsearch nicht verfügbar, {tally.unavailable} Dokumente nicht geschrieben; wiederholen")
+    if tally.rejected:
+        raise UmbauError(
+            f"Elasticsearch hat {tally.rejected} Dokumente abgelehnt (Log: „Suchindex: Dokument abgelehnt“); "
+            f"der Stand bleibt bei {von}. Ursache beheben, dann wiederholen"
+        )
+    # Hat das Aufräumen des Journals während des Lesens Ereignisse gelöscht, fehlen sie womöglich
+    if not journal_reicht(von):
+        raise JournalLueckeError(luecke)
     for name, _, _ in ziele.values():
-        meta_setzen(es, name, stand=bis)
+        meta_setzen(es, name, stand=bis, **{NACHLAUF: None})
         es.indices.refresh(index=name)
     return {"von": von, "bis": bis, **tally.as_dict()}
+
+
+def _nachlauf_ab(eintrag: Belegung) -> int | None:
+    """Folgenummer, ab der der Nachlauf eines Wechsels für den live gestellten Index noch aussteht."""
+    wert = eintrag.meta.get(NACHLAUF)
+    return wert if eintrag.alias and isinstance(wert, int) and not isinstance(wert, bool) else None
+
+
+def _mit_nachlauf(stand: int, meta: Mapping[str, Any]) -> int:
+    """Stand eines Index, der nicht live ist: Stand ein Nachlauf noch aus, als er abgelöst wurde, fehlt alles ab dort."""
+    ab = meta.get(NACHLAUF)
+    return min(stand, ab) if isinstance(ab, int) and not isinstance(ab, bool) else stand
+
+
+def _ausstehende(belegt: Mapping[str, Belegung], indizes: Iterable[str]) -> dict[str, tuple[str, int, int]]:
+    """Live gestellte Indizes, deren Nachlauf nach dem Wechsel aussteht (Index → (Name, Abbildung, Stand))."""
+    ziele: dict[str, tuple[str, int, int]] = {}
+    for index in indizes:
+        eintrag = belegt[index]
+        ab = _nachlauf_ab(eintrag)
+        if ab is not None and eintrag.physisch is not None:
+            ziele[index] = (eintrag.physisch, eintrag.abbildung, ab)
+    return ziele
 
 
 def _aufgebaute(es: Any, version: int, indizes: Iterable[str], *, ganz: bool) -> dict[str, tuple[str, int, int]]:
@@ -316,10 +407,11 @@ def _aufgebaute(es: Any, version: int, indizes: Iterable[str], *, ganz: bool) ->
             raise UmbauError(f"{name} ist nicht fertig aufgebaut (aufbau={meta.get('aufbau')}); neu aufbauen")
         if ganz and meta.get("kommunen"):
             raise UmbauError(f"{name} enthält nur einen Teil der Kommunen; ohne --kommune neu aufbauen")
-        # War der Index schon einmal live (umgestellt und zurück), steht in ihm alles bis zum Rückweg
+        # War der Index schon einmal live (umgestellt und zurück), steht in ihm alles bis zum Rückweg, außer ein
+        # Nachlauf nach seinem Wechsel steht noch aus
         abgeloest = meta.get("abgeloest_bei")
         stand = abgeloest if isinstance(abgeloest, int) and abgeloest > meta["stand"] else meta["stand"]
-        ziele[index] = (name, version, int(stand))
+        ziele[index] = (name, version, _mit_nachlauf(int(stand), meta))
     return ziele
 
 
@@ -330,11 +422,20 @@ def nachholen(
     indizes: Iterable[str] | None = None,
     alive: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
-    """Ereignisse seit dem Aufbau in die (noch nicht live gestellten) Indizes der Abbildung ``version`` nachholen."""
+    """
+    Ereignisse seit dem Aufbau in die (noch nicht live gestellten) Indizes der Abbildung ``version`` nachholen; dazu
+    den ausstehenden Nachlauf eines Wechsels, der danach scheiterte (``_meta.nachlauf_ab`` im live gestellten Index).
+    """
     gewaehlt = _auswahl(indizes)
     belegt = belegung(es, tuple(gewaehlt))
     offen = [index for index in gewaehlt if belegt[index].physisch != physical_name(index, version)]
-    return _nachholen_in(es, _aufgebaute(es, version, offen, ganz=False), alive=alive)
+    ausstehend = _ausstehende(belegt, gewaehlt)
+    # Zuerst der Nachlauf des live gestellten Index (je Index ein Ziel je Durchgang)
+    nachlauf = _nachholen_in(es, ausstehend, alive=alive) if ausstehend else None
+    ergebnis = _nachholen_in(es, _aufgebaute(es, version, offen, ganz=False), alive=alive)
+    if nachlauf is not None:
+        ergebnis["nachlauf"] = nachlauf
+    return ergebnis
 
 
 # --- Vergleichen ----------------------------------------------------------------------------------------------------
@@ -364,6 +465,7 @@ class IndexVergleich:
             self.alt_dokumente == self.neu_dokumente
             and not self.kommunen_abweichend
             and not self.fehlt
+            and not self.aelter
             and not self.abweichend
         )
 
@@ -494,11 +596,16 @@ def _schreibsperre(es: Any, name: str, *, an: bool) -> None:
     es.indices.put_settings(index=name, settings={"index": {"blocks": {"write": True if an else None}}})
 
 
-def _klonen(es: Any, index: str, quelle: str, version: int) -> str:
-    """Klont den Index ohne Alias (schreibgesperrt) nach ``<index>_v<version>`` (gleiche Abbildung, harte Links)."""
+def _klonen(es: Any, index: str, quelle: str, version: int, angelegt: dict[str, str]) -> str:
+    """
+    Klont den Index ohne Alias (schreibgesperrt) nach ``<index>_v<version>`` (gleiche Abbildung, harte Links). Der Klon
+    steht schon vor dem Aufruf in ``angelegt``: Scheitert danach etwas, auch das Warten auf ihn, räumt ``_aufraeumen``
+    ihn weg, statt dass er die Wiederholung blockiert.
+    """
     ziel = physical_name(index, version)
     if es.indices.exists(index=ziel):
         raise UmbauError(f"{ziel} existiert schon; für den Rückweg wird {quelle} dorthin geklont. Erst prüfen/löschen")
+    angelegt[index] = ziel
     es.indices.clone(index=quelle, target=ziel, wait_for_active_shards="1", timeout=_KLON_WARTEN)
     es.cluster.health(index=ziel, wait_for_status="yellow", timeout=_KLON_WARTEN)
     return ziel
@@ -519,8 +626,8 @@ def _aktionen(index: str, vorher: Belegung, nachher: str) -> list[dict[str, Any]
 def _aufraeumen(es: Any, gesperrt: list[str], klone: Mapping[str, str]) -> None:
     """
     Nach einem gescheiterten Wechsel: Liegt der alte Index noch unter dem Namen (``_aliases`` gilt ganz oder gar
-    nicht), den Klon löschen (sonst scheitert die Wiederholung an ihm) und die Sperre lösen. Ist der Wechsel doch
-    geschehen (Antwort verloren), bleibt der Klon als Rückweg stehen.
+    nicht), den Klon dieses Versuchs löschen (sonst scheitert die Wiederholung an ihm) und die Sperre lösen. Ist der
+    Wechsel doch geschehen (Antwort verloren), bleibt der Klon als Rückweg stehen.
     """
     try:
         jetzt = belegung(es, tuple(gesperrt)) if gesperrt else {}
@@ -533,6 +640,24 @@ def _aufraeumen(es: Any, gesperrt: list[str], klone: Mapping[str, str]) -> None:
             _schreibsperre(es, index, an=False)
     except Exception:
         logger.exception("Suchindex-Umbau: Aufräumen nach gescheitertem Wechsel unvollständig; Sperren/Klone prüfen")
+
+
+def _unveraendert(es: Any, belegt: Mapping[str, Belegung], indizes: list[str]) -> None:
+    """Unter der Sperre: Liegt hinter den Namen noch derselbe Index wie beim Lesen? Sonst hat ein anderer Schritt sie umgelegt."""
+    jetzt = belegung(es, tuple(indizes))
+    for index in indizes:
+        if (jetzt[index].physisch, jetzt[index].alias) != (belegt[index].physisch, belegt[index].alias):
+            raise UmbauError(f"Hinter {index} liegt inzwischen {jetzt[index].physisch or 'kein Index'}; wiederholen")
+
+
+def _nur_nachlauf(
+    es: Any, version: int, ausstehend: Mapping[str, tuple[str, int, int]], alive: Callable[[], None] | None
+) -> Wechsel:
+    """Die Namen liegen schon richtig, aber der Nachlauf eines früheren Wechsels steht aus: ihn abschließen."""
+    logger.warning("Suchindex-Umbau: Nachlauf nach dem Wechsel abschließen (%s)", ", ".join(ausstehend))
+    wechsel = Wechsel(version=version)
+    wechsel.nachholen_nachher = _nachholen_in(es, ausstehend, alive=alive)
+    return wechsel
 
 
 def _vorbereiten_ohne_abonnement(ohne_abonnement: bool) -> None:
@@ -556,13 +681,17 @@ def umstellen(
 
     Vorher wird nachgeholt; liegt unter einem Namen noch ein Index ohne Alias, wird er schreibgesperrt und nach
     ``<index>_v2`` geklont. Während der Sperre wartet das Abonnement (``TargetUnavailableError``), die Suche liest
-    weiter. Nach dem Wechsel holt ein zweites Nachholen nach, was das Abonnement um den Wechsel herum schrieb.
+    weiter. Nach dem Wechsel holt ein zweites Nachholen nach, was das Abonnement um den Wechsel herum schrieb. Scheitert
+    es, schließt ein erneuter Aufruf es ab (``_meta.nachlauf_ab``).
     """
     _vorbereiten_ohne_abonnement(ohne_abonnement)
     gewaehlt = _auswahl(indizes)
     belegt = belegung(es, tuple(gewaehlt))
     offen = [index for index in gewaehlt if belegt[index].physisch != physical_name(index, version)]
+    ausstehend = _ausstehende(belegt, [index for index in gewaehlt if index not in offen])
     if not offen:
+        if ausstehend:
+            return _nur_nachlauf(es, version, ausstehend, alive)
         raise UmbauError(f"Alle gewählten Indizes stehen schon auf der Abbildung {version}")
     ziele = _aufgebaute(es, version, offen, ganz=True)
     wechsel = Wechsel(version=version)
@@ -573,45 +702,47 @@ def umstellen(
         if belegt[index].abbildung == version:
             raise UmbauError(f"{index} hat schon die Abbildung {version}, aber keinen Alias; von Hand prüfen")
     gesperrt: list[str] = []
-    try:
-        for index in ohne_alias:
-            _schreibsperre(es, index, an=True)
-            gesperrt.append(index)
-        # Nach der Sperre steht alles bis zum Cursor im alten Index; danach schreibt niemand mehr hinein
-        wechsel.cursor = cursor()
-        for index in ohne_alias:
-            wechsel.klone[index] = _klonen(es, index, index, belegt[index].abbildung)
-        aktionen: list[dict[str, Any]] = []
-        for index in offen:
-            aktionen.extend(_aktionen(index, belegt[index], ziele[index][0]))
-        es.indices.update_aliases(actions=aktionen)
-    except Exception:
-        _aufraeumen(es, gesperrt, wechsel.klone)
-        raise
+    von = 0
+    with _sperre():
+        _unveraendert(es, belegt, offen)
+        try:
+            for index in ohne_alias:
+                _schreibsperre(es, index, an=True)
+                gesperrt.append(index)
+            # Nach der Sperre steht alles bis zum Cursor im alten Index; danach schreibt niemand mehr hinein
+            wechsel.cursor = cursor()
+            # Nach dem Wechsel nachholen: was das Abonnement nach dem ersten Nachholen nur in den alten Index schrieb
+            # (bis zum Cursor) und was es um den Wechsel herum noch in alter Abbildung schrieb (danach)
+            von = int(wechsel.nachholen_vorher.get("bis") or 0)
+            if wechsel.cursor is not None:
+                von = min(von, wechsel.cursor)
+            for index in ohne_alias:
+                _schreibsperre(es, _klonen(es, index, index, belegt[index].abbildung, wechsel.klone), an=False)
+            # Alles, was zum Wechsel gehört, steht vor ihm fest; danach bleibt nur der Nachlauf, den eine Wiederholung
+            # abschließt. ``abgeloest_bei`` zählt erst, wenn der Index nicht mehr live ist
+            for index in offen:
+                verlassen = wechsel.klone.get(index, belegt[index].physisch)
+                if verlassen is not None:
+                    meta_setzen(
+                        es,
+                        verlassen,
+                        abbildung=belegt[index].abbildung,
+                        abgeloest_bei=wechsel.cursor,
+                        aufbau="fertig",
+                    )
+                meta_setzen(es, ziele[index][0], **{NACHLAUF: von})
+            aktionen: list[dict[str, Any]] = []
+            for index in offen:
+                aktionen.extend(_aktionen(index, belegt[index], ziele[index][0]))
+            es.indices.update_aliases(actions=aktionen)
+        except Exception:
+            _aufraeumen(es, gesperrt, wechsel.klone)
+            raise
     for index in offen:
-        vorher = belegt[index].physisch
-        verlassen = wechsel.klone.get(index, vorher)
-        if index in wechsel.klone:
-            _schreibsperre(es, wechsel.klone[index], an=False)
-        if verlassen is not None:
-            meta_setzen(
-                es,
-                verlassen,
-                abbildung=belegt[index].abbildung,
-                abgeloest_bei=wechsel.cursor,
-                aufbau="fertig",
-            )
-        meta_setzen(es, ziele[index][0], abgeloest_bei=None)
-        wechsel.indizes[index] = (vorher, ziele[index][0])
+        wechsel.indizes[index] = (belegt[index].physisch, ziele[index][0])
     logger.warning("Suchindex-Umbau: Namen auf Abbildung %s umgestellt (%s)", version, ", ".join(offen))
-    # Was das Abonnement nach dem ersten Nachholen nur in den alten Index schrieb (bis zum Cursor) und was es um den
-    # Wechsel herum noch in alter Abbildung schrieb (danach), kommt jetzt in der neuen an
-    von = int(wechsel.nachholen_vorher.get("bis") or 0)
-    if wechsel.cursor is not None:
-        von = min(von, wechsel.cursor)
-    wechsel.nachholen_nachher = _nachholen_in(
-        es, {index: (name, abb, von) for index, (name, abb, _) in ziele.items()}, alive=alive
-    )
+    nachher = {index: (name, abb, von) for index, (name, abb, _) in ziele.items()}
+    wechsel.nachholen_nachher = _nachholen_in(es, {**nachher, **ausstehend}, alive=alive)
     return wechsel
 
 
@@ -624,12 +755,16 @@ def zurueck(
 ) -> Wechsel:
     """
     Legt die Namen wieder auf die Indizes der Abbildung ``auf`` (Standard 2) und holt nach, was sie seit dem Wechsel
-    verpasst haben (ab ``_meta.abgeloest_bei``).
+    verpasst haben (ab ``_meta.abgeloest_bei``). Wie beim Umstellen nur auf einen ganzen, fertigen Bestand; scheitert
+    der Nachlauf, schließt ein erneuter Aufruf ihn ab.
     """
     gewaehlt = _auswahl(indizes)
     belegt = belegung(es, tuple(gewaehlt))
     offen = [index for index in gewaehlt if belegt[index].physisch != physical_name(index, auf)]
+    ausstehend = _ausstehende(belegt, [index for index in gewaehlt if index not in offen])
     if not offen:
+        if ausstehend:
+            return _nur_nachlauf(es, auf, ausstehend, alive)
         raise UmbauError(f"Alle gewählten Indizes stehen schon auf der Abbildung {auf}")
     ziele: dict[str, tuple[str, int, int]] = {}
     for index in offen:
@@ -639,38 +774,50 @@ def zurueck(
         if not es.indices.exists(index=name):
             raise UmbauError(f"{name} fehlt; Rückweg nicht möglich")
         meta = _meta(es, name)
+        if meta.get("kommunen"):
+            raise UmbauError(f"{name} enthält nur einen Teil der Kommunen; ohne --kommune neu aufbauen")
+        if meta.get("aufbau") not in (None, "fertig"):
+            raise UmbauError(f"{name} ist nicht fertig aufgebaut (aufbau={meta.get('aufbau')}); neu aufbauen")
         abgeloest = meta.get("abgeloest_bei", meta.get("stand"))
         if not isinstance(abgeloest, int):
             raise UmbauError(f"{name} nennt keinen Stand (_meta.abgeloest_bei); neu aufbauen statt zurückstellen")
-        ziele[index] = (name, auf, abgeloest)
+        ziele[index] = (name, auf, _mit_nachlauf(abgeloest, meta))
     if not journal_reicht(min(ziel[2] for ziel in ziele.values())):
         raise JournalLueckeError("Ereignisse seit dem Wechsel stehen nicht mehr im Journal; neu aufbauen")
-    wechsel = Wechsel(version=auf, cursor=cursor())
-    aktionen: list[dict[str, Any]] = []
+    wechsel = Wechsel(version=auf)
+    with _sperre():
+        _unveraendert(es, belegt, offen)
+        wechsel.cursor = cursor()
+        # Wie beim Umstellen: alles vor dem Wechsel festhalten, danach bleibt nur der Nachlauf
+        for index in offen:
+            vorher = belegt[index].physisch
+            if vorher is not None:
+                meta_setzen(es, vorher, abgeloest_bei=wechsel.cursor)
+            meta_setzen(es, ziele[index][0], **{NACHLAUF: ziele[index][2]})
+        aktionen: list[dict[str, Any]] = []
+        for index in offen:
+            aktionen.extend(_aktionen(index, belegt[index], ziele[index][0]))
+        es.indices.update_aliases(actions=aktionen)
     for index in offen:
-        aktionen.extend(_aktionen(index, belegt[index], ziele[index][0]))
-    es.indices.update_aliases(actions=aktionen)
-    for index in offen:
-        vorher = belegt[index].physisch
-        if vorher is not None:
-            meta_setzen(es, vorher, abgeloest_bei=wechsel.cursor)
-        meta_setzen(es, ziele[index][0], abgeloest_bei=None)
-        wechsel.indizes[index] = (vorher, ziele[index][0])
+        wechsel.indizes[index] = (belegt[index].physisch, ziele[index][0])
     logger.warning("Suchindex-Umbau: Namen zurück auf Abbildung %s (%s)", auf, ", ".join(offen))
-    wechsel.nachholen_nachher = _nachholen_in(es, ziele, alive=alive)
+    wechsel.nachholen_nachher = _nachholen_in(es, {**ziele, **ausstehend}, alive=alive)
     return wechsel
 
 
 def loeschen(es: Any, *, version: int, indizes: Iterable[str] | None = None) -> list[str]:
     """Löscht die Indizes ``<index>_v<version>``, die nicht live sind; gibt die gelöschten zurück."""
     gewaehlt = _auswahl(indizes)
-    belegt = belegung(es, tuple(gewaehlt))
     geloescht: list[str] = []
-    for index in gewaehlt:
-        name = physical_name(index, version)
-        if belegt[index].physisch == name:
-            raise UmbauError(f"{name} ist live und wird nicht gelöscht")
-        if es.indices.exists(index=name):
-            es.indices.delete(index=name)
-            geloescht.append(name)
+    # Unter der Sperre: Kein ``zurueck`` legt einen Namen zwischen Prüfung und Löschen auf einen dieser Indizes
+    with _sperre():
+        belegt = belegung(es, tuple(gewaehlt))
+        for index in gewaehlt:
+            if belegt[index].physisch == physical_name(index, version):
+                raise UmbauError(f"{physical_name(index, version)} ist live und wird nicht gelöscht")
+        for index in gewaehlt:
+            name = physical_name(index, version)
+            if es.indices.exists(index=name):
+                es.indices.delete(index=name)
+                geloescht.append(name)
     return geloescht

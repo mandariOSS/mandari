@@ -58,8 +58,8 @@ zeigt, ob die Ereignisse alles abdecken (``manage.py suchindex_schatten vergleic
 
 **Abbildung** (Issue #940): Je Batch fragt der Handler, welche Abbildung hinter den Namen der Live-Indizes liegt
 (``indices.belegung``), und baut die Dokumente dafür (``search_projection.iter_documents``, Felder der Abbildung 3 nur
-dort). Mit der Abbildung 3 betrifft auch das Ergebnis eines Tagesordnungspunkts die Vorgänge, die unter ihm beraten
-werden, und deren Dateien (Feld ``stand``). Ein Dokument mit ``oeffentlich: false`` schreibt er nie, er löscht es.
+dort). Mit der Abbildung 3 (bei ``papers`` oder ``files``) betreffen auch das Ergebnis eines Tagesordnungspunkts sowie
+Absage und Beginn einer Sitzung die Vorgänge, die dort beraten werden, und deren Dateien (Feld ``stand``). Ein Dokument mit ``oeffentlich: false`` schreibt er nie, er löscht es.
 ``nachholen`` stellt Ereignisse eines Bereichs von Folgenummern noch einmal in bestimmte Indizes zu (Neuaufbau einer
 neuen Abbildung, ``insight_search.umbau``).
 
@@ -104,7 +104,7 @@ from insight_core.services.search_projection import (
     iter_all_documents,
     iter_documents,
     meetings_of_organizations,
-    papers_of_agenda_items,
+    papers_consulted_in,
     papers_of_organizations,
     related_file_ids,
     related_paper_ids,
@@ -161,9 +161,16 @@ _CONTEXT_FIELDS: Final[Mapping[str, frozenset[str]]] = {
     "AgendaItem": frozenset({"number", "name"}),
     "Consultation": frozenset({"meeting", "agendaItem", "agendaitem", "authoritative"}),
 }
-#: Felder eines Tagesordnungspunkts, die den Stand der dort beratenen Vorgänge ändern (Abbildung 3, Feld ``stand``)
-_STAND_FIELDS: Final = frozenset({"result", "public"})
-_AGENDA_ITEM_CHANGED: Final = "ris.agendaitem.changed"
+#: Felder je Objekttyp, die den Stand der dort beratenen Vorgänge ändern (Abbildung 3, Feld ``stand``,
+#: ``search_zusatz.stand_aus``): beim Tagesordnungspunkt Ergebnis und Öffentlichkeit, bei der Sitzung die Absage (auch
+#: über den Namen, Issue #1441) und der Beginn (welche Beratung die letzte ist)
+_STAND_FIELDS: Final[Mapping[str, frozenset[str]]] = {
+    "AgendaItem": frozenset({"result", "public"}),
+    "Meeting": frozenset({"cancelled", "start", "name"}),
+}
+_STAND_EVENTS: Final = frozenset({"ris.agendaitem.changed", "ris.meeting.scheduled", "ris.meeting.changed"})
+#: Indizes, deren Dokumente in der Abbildung 3 den Stand tragen (Dateien den ihres Vorgangs)
+_MIT_STAND: Final = ("papers", "files")
 #: Arten einer Änderung (Feld ``change``), die den Kontext immer betreffen bzw. nie
 _CONTEXT_CHANGES: Final = frozenset({"added", "scheduled", "deleted"})
 _CONTEXT_NEUTRAL: Final = frozenset({"moved", "withdrawn"})
@@ -334,23 +341,30 @@ def changes_context(ereignis: Event) -> bool:
 
 def changes_stand(ereignis: Event) -> bool:
     """
-    Ändert das Ereignis das Ergebnis eines Tagesordnungspunkts und damit den Stand der Vorgänge, die unter ihm beraten
-    werden (Abbildung 3)? Ja bei einer Rücknahme, einem neuen oder gelöschten Punkt und wenn ``result`` oder ``public``
-    geändert ist; ohne Feldliste im Zweifel ja, außer bei einem verschobenen Punkt.
+    Ändert das Ereignis den Stand der Vorgänge, die unter einem Tagesordnungspunkt bzw. in einer Sitzung beraten werden
+    (Abbildung 3)? Ja bei einer Rücknahme, einem neuen oder gelöschten Objekt und wenn ein Feld aus ``_STAND_FIELDS``
+    geändert ist (Ergebnis des Punkts; Absage oder Beginn der Sitzung); ohne Feldliste im Zweifel ja, außer bei einem
+    verschobenen Punkt.
     """
-    if ereignis.aggregate_type != "AgendaItem":
+    felder = _STAND_FIELDS.get(ereignis.aggregate_type)
+    if felder is None:
         return False
     if ereignis.type == _DEPUBLISHED:
         return True
-    if ereignis.type != _AGENDA_ITEM_CHANGED:
+    if ereignis.type not in _STAND_EVENTS:
         return False
     nutzlast = _nutzlast(ereignis)
     if nutzlast.get("change") in _CONTEXT_CHANGES:
         return True
     geaendert = nutzlast.get("changed")
     if isinstance(geaendert, list):
-        return bool(_STAND_FIELDS.intersection(geaendert))
+        return bool(felder.intersection(geaendert))
     return nutzlast.get("change") != "moved"
+
+
+def mit_stand(abbildung: Mapping[str, int]) -> bool:
+    """Trägt einer der Zielindizes den Stand (Abbildung 3 bei ``papers`` oder ``files``, je für sich umstellbar)?"""
+    return any(abbildung.get(index, ABBILDUNG_ALT) >= ABBILDUNG_NEU for index in _MIT_STAND)
 
 
 def organization_change(ereignis: Event) -> str | None:
@@ -375,8 +389,8 @@ def affected(
 
     ``bodies``: nur Ereignisse dieser Kommunen (Kennungen klein geschrieben); ``None`` = alle.
     Welche Sichtbarkeiten zählen, steht je Typ in ``_VISIBILITY_BY_TYPE`` (``relevant``).
-    ``stand``: Die Vorgänge tragen ihren Stand (Abbildung 3): Ein geändertes Ergebnis eines Tagesordnungspunkts betrifft
-    die dort beratenen Vorgänge und ihre Dateien (``changes_stand``).
+    ``stand``: Vorgänge oder Dateien tragen den Stand (Abbildung 3): Ein geändertes Ergebnis eines Tagesordnungspunkts,
+    eine abgesagte oder verlegte Sitzung betrifft die dort beratenen Vorgänge und ihre Dateien (``changes_stand``).
     """
     ziele: dict[Target, int] = {}
     uebergangen = 0
@@ -384,7 +398,7 @@ def affected(
     besitzer: dict[str, dict[uuid.UUID, int]] = {}
     kontext: dict[str, dict[uuid.UUID, int]] = {}
     gremien: dict[str, dict[uuid.UUID, int]] = {}
-    ergebnisse: dict[uuid.UUID, int] = {}
+    staende: dict[str, dict[uuid.UUID, int]] = {}
 
     def merken(ziel: Target, seq: int) -> None:
         if ziele.get(ziel, -1) < seq:
@@ -427,7 +441,7 @@ def affected(
         if aenderung is not None:
             vormerken(gremien, aenderung, objekt, seq)
         if stand and changes_stand(ereignis):
-            ergebnisse[objekt] = max(ergebnisse.get(objekt, -1), seq)
+            vormerken(staende, art, objekt, seq)
 
     # Gremien: Ein umbenanntes Gremium ändert seine Sitzungen (deren Dokument, ihre Dateien und die
     # Dateien der dort beratenen Vorgänge), ein neues wie ein umbenanntes die Vorgänge, die es nennen
@@ -442,10 +456,12 @@ def affected(
             nennende[gremium] = max(nennende.get(gremium, -1), seq)
     for vorgang, gremium in papers_of_organizations(nennende):
         merken(Target("papers", vorgang), nennende[gremium])
-    # Ergebnis eines Tagesordnungspunkts (Abbildung 3): der Stand der dort beratenen Vorgänge und ihrer Dateien
-    for vorgang, punkt in papers_of_agenda_items(ergebnisse):
-        merken(Target("papers", vorgang), ergebnisse[punkt])
-        vormerken(besitzer, "Paper", vorgang, ergebnisse[punkt])
+    # Ergebnis eines Tagesordnungspunkts, Absage oder Beginn einer Sitzung (Abbildung 3): der Stand der dort beratenen
+    # Vorgänge und ihrer Dateien
+    for art, objekte in staende.items():
+        for vorgang, objekt in papers_consulted_in(art, objekte):
+            merken(Target("papers", vorgang), objekte[objekt])
+            vormerken(besitzer, "Paper", vorgang, objekte[objekt])
     # Der Vorgang laut Bestand (die Nutzlast nennt ihn nicht immer, etwa bei einer Rücknahme, bei erkanntem Text oder
     # beim Löschabgleich). Bei einer Datei auch seine übrigen Dateien (Issue #1560, wie oben), aber nur, wenn ihr Text
     # jetzt Angaben zu Privatpersonen nennt oder sie keinen Text mehr trägt (verworfen oder nach Frist gelöscht, Issue
@@ -665,7 +681,7 @@ def nachholen(
     bleibt (Konflikt, ``stale``). Alle Kommunen; Ereignisse anderer Typen als ``TYPES`` zählen nicht.
     """
     tally = Tally()
-    stand = abbildung.get("papers", ABBILDUNG_ALT) >= ABBILDUNG_NEU
+    stand = mit_stand(abbildung)
     cursor = von
     while cursor < bis:
         block = list(
@@ -738,7 +754,7 @@ def suchindex(events: list[Event], delivery: Delivery) -> None:
     abbildung: dict[str, int] = {}
     if not shadow:
         _mit_ziel(lambda: abbildung.update(abbildungen(client())))
-    ziele, uebergangen = affected(events, bodies, stand=abbildung.get("papers", ABBILDUNG_ALT) >= ABBILDUNG_NEU)
+    ziele, uebergangen = affected(events, bodies, stand=mit_stand(abbildung))
     delivery.alive()
     tally = Tally(skipped_body=uebergangen)
     ziel = "schatten" if shadow else "live"

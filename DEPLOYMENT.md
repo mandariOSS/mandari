@@ -1525,7 +1525,11 @@ dem Lesen (`_meta.stand` im neuen Index). `nachholen` stellt die Ereignisse dana
 Indizes und mit `external_gte`. Das Abonnement schreibt währenddessen weiter nur die Live-Indizes und hängt an keinem
 zweiten Ziel: Ein Fehler im neuen Index hält die Live-Suche nicht an. Das Journal hält die Ereignisse 90 Tage. Steht der
 Stand eines Aufbaus nicht mehr darin, brechen `nachholen` und `umstellen` ab, und es braucht einen neuen Aufbau
-(`aufbauen --neu`).
+(`aufbauen --neu`). Lehnt Elasticsearch Dokumente ab (Log „Suchindex: Dokument abgelehnt“), bleibt der Stand stehen:
+Ein Aufbau gilt dann als unvollständig und lässt sich nicht umstellen (Ursache beheben, `aufbauen --neu`), `nachholen`
+bricht ab und stellt beim nächsten Aufruf dieselben Ereignisse noch einmal zu. Aufbauen, Umstellen, Rückweg und Löschen
+legen Indizes nie gleichzeitig an oder um (Sperre in PostgreSQL); ein zweiter Aufruf bricht ab und lässt sich danach
+wiederholen.
 
 **Ablauf in Produktion** (Eintrag im Betriebskalender, außerhalb der Hauptlast):
 
@@ -1546,7 +1550,9 @@ Stand eines Aufbaus nicht mehr darin, brechen `nachholen` und `umstellen` ab, un
    Abonnement wartet, die Suche liest weiter), nach `<index>_v2` geklont und im selben `_aliases`-Aufruf entfernt
    (`remove_index`), in dem der Alias entsteht (`add`). Danach holt der Befehl nach, was das Abonnement um den Wechsel
    herum schrieb. Das Abonnement erkennt die neue Abbildung ab dem nächsten Batch, die Suche nach höchstens einer
-   Minute. Scheitert der Aufruf, bleibt alles wie vorher (Sperre gelöst, Klon entfernt); dann wiederholen.
+   Minute. Scheitert der Aufruf, bleibt alles wie vorher (Sperre gelöst, Klon entfernt); dann wiederholen. Scheitert
+   erst das Nachholen danach, gilt der Wechsel schon: `status` nennt den ausstehenden Nachlauf (`_meta.nachlauf_ab`),
+   ein erneutes `umstellen` oder `nachholen` schließt ihn ab.
 6. Prüfen: Stichproben in der Suche (etwa „Radwege“ findet auch Vorgänge, in denen nur „Radweg“ steht),
    `vergleichen` (jetzt gegen `<index>_v2`), Rückstand des Abonnements. Dann `INSIGHT_SEARCH_FACETTEN=true` und
    `INSIGHT_SEARCH_ABSICHT_ERWEITERT=true` in die `.env`, `docker compose up -d mandari`. Für Neuinstallationen
@@ -1554,11 +1560,12 @@ Stand eines Aufbaus nicht mehr darin, brechen `nachholen` und `umstellen` ab, un
 7. Nach einer Woche ohne Rückweg: `suchindex_umbau loeschen --version 2 --ja`.
 
 **Rückweg:** `suchindex_umbau zurueck --ja` legt die Namen wieder auf `<index>_v2` und holt nach, was dort seit dem
-Wechsel fehlt (ab `_meta.abgeloest_bei`, dem Cursor des Abonnements beim Wechsel). Die Facetten schalten sich mit der
-Abbildung 2 selbst ab; `INSIGHT_SEARCH_FACETTEN` trotzdem auf `false` setzen. Ein späteres `umstellen` holt in
-`<index>_v3` ab dem Rückweg nach. **Messen ohne Betrieb:** Der Workflow „Suchqualität messen“ baut den Zweig in beiden
-Abbildungen (`<index>_v2` und `<index>_v3` hinter dem Alias) und misst den Bewertungssatz sowie Anfragen nach Komposita
-(`komposita_gefunden_prozent`).
+Wechsel fehlt (ab `_meta.abgeloest_bei`, dem Cursor des Abonnements beim Wechsel), nur auf einen ganzen, fertigen
+Bestand (kein Teilaufbau mit `--kommune`); einen ausstehenden Nachlauf schließt ein erneuter Aufruf ab. Die Facetten
+schalten sich mit der Abbildung 2 selbst ab; `INSIGHT_SEARCH_FACETTEN` trotzdem auf `false` setzen. Ein späteres
+`umstellen` holt in `<index>_v3` ab dem Rückweg nach. **Messen ohne Betrieb:** Der Workflow „Suchqualität messen“
+baut den Zweig in beiden Abbildungen (`<index>_v2` und `<index>_v3` hinter dem Alias) und misst den Bewertungssatz
+sowie Anfragen nach Komposita (`komposita_gefunden_prozent`).
 
 ### Vektorsuche und hybride Suche (`VEKTORSUCHE`, `SUCHE_HYBRID`)
 

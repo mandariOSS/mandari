@@ -108,9 +108,19 @@ jobs:
           if [ -z "$VARIANTEN" ] && [ -f "$DATEI" ]; then VARIANTEN=$(cat "$DATEI"); fi
           mkdir -p ergebnis
           KOMPOSITA="$GITHUB_WORKSPACE/komposita.json"
-          # Abbildungen nur, wenn der Zweig sie kennt (indexieren hat dann <index>_v2 und <index>_v3 angelegt)
-          ALT=(); NEU=()
-          if curl -fsS "http://localhost:9200/papers_v3" >/dev/null 2>&1; then ALT=(--abbildung 2); NEU=(--abbildung 3); fi
+          # Abbildungen nur, wenn der Zweig sie kennt (indexieren hat dann <index>_v2 und <index>_v3 angelegt). Nur 404
+          # heißt „ohne Versionen“; ein gescheiterter Zugriff bricht ab, statt ohne Abbildung 2 zu vergleichen
+          ALT=(); NEU=(); status=""
+          for _ in $(seq 1 5); do
+            status=$(curl -sS -o /dev/null -w '%{http_code}' "http://localhost:9200/papers_v3" || true)
+            case "$status" in 200|404) break ;; esac
+            sleep 5
+          done
+          case "$status" in
+            200) ALT=(--abbildung 2); NEU=(--abbildung 3) ;;
+            404) ;;
+            *) echo "::error::Abbildungen nicht feststellbar (Elasticsearch antwortet mit ${status:-nichts})"; exit 1 ;;
+          esac
           messe() {
             local stand="$1" name="$2"; shift 2
             (cd "$stand/mandari" && PYTHONPATH=../shared python "$SKRIPT" messen --datensatz "$DATEN" \

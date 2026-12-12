@@ -128,18 +128,22 @@ class Command(BaseCommand):
             eintrag = belegt[index_name]
             self.stdout.write(f"\nKonfiguriere Index: {index_name} (Abbildung {eintrag.abbildung})")
             physisch = eintrag.physisch
+            mit_alias = eintrag.alias or eintrag.abbildung >= ABBILDUNG_NEU
+            anlegen_als = physical_name(index_name, eintrag.abbildung) if mit_alias else index_name
 
             if options.get("reset"):
                 self._reset_index(client, physisch or index_name)
-                physisch = None
+                self._neu_nach_reset(
+                    client, index_name, configs[eintrag.abbildung][index_name], anlegen_als, eintrag.abbildung
+                )
+                continue
 
-            mit_alias = eintrag.alias or eintrag.abbildung >= ABBILDUNG_NEU
             self._configure_index(
                 client,
                 index_name,
                 configs[eintrag.abbildung][index_name],
                 physisch=physisch,
-                anlegen_als=physical_name(index_name, eintrag.abbildung) if mit_alias else index_name,
+                anlegen_als=anlegen_als,
             )
 
         self.stdout.write(self.style.SUCCESS("\nAlle Indizes konfiguriert!"))
@@ -157,6 +161,34 @@ class Command(BaseCommand):
         self.stdout.write(f"  Lösche Index: {index_name}")
         with contextlib.suppress(Exception):
             client.indices.delete(index=index_name, ignore=[404])
+
+    def _neu_nach_reset(self, client: Any, name: str, config: dict[str, Any], anlegen_als: str, abbildung: int) -> None:
+        """
+        Nach dem Löschen neu anlegen, mit der bisherigen Abbildung. Schreibt das Abonnement in der Lücke an den Namen,
+        legt Elasticsearch ihn selbst als Index an (erratene Feldtypen, ohne ``_meta.abbildung``, beim Alias sogar an
+        seiner Stelle). Den löschen und noch einmal anlegen; erfolgreich erst, wenn der Name auf den neuen Index zeigt.
+        """
+        body: dict[str, Any] = {"settings": config["settings"], "mappings": config["mappings"]}
+        if anlegen_als != name:
+            body["aliases"] = {name: {}}
+        for _versuch in range(3):
+            dazwischen = belegung(client, (name,))[name].physisch
+            if dazwischen is not None:
+                self.stdout.write(self.style.WARNING(f"  {dazwischen} während des Resets angelegt, wird gelöscht"))
+                client.indices.delete(index=dazwischen)
+            self.stdout.write(f"  Erstelle Index: {anlegen_als}")
+            try:
+                client.indices.create(index=anlegen_als, body=body)
+            except Exception as exc:
+                self.stdout.write(self.style.WARNING(f"  Anlegen von {anlegen_als} gescheitert: {exc}"))
+                continue
+            jetzt = belegung(client, (name,))[name]
+            if jetzt.physisch == anlegen_als and jetzt.abbildung == abbildung:
+                self.stdout.write(self.style.SUCCESS(f"  {anlegen_als} konfiguriert"))
+                return
+        raise CommandError(
+            f"{name} zeigt nach dem Reset nicht auf {anlegen_als} (Abbildung {abbildung}); Abonnement anhalten, wiederholen"
+        )
 
     def _configure_index(
         self,

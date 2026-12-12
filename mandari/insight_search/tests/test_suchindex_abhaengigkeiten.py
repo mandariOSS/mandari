@@ -108,6 +108,47 @@ def test_sitzung_aktualisiert_die_dateien_der_beratenen_vorgaenge(
     assert Target("files", anlage.pk) in abonnement.affected([neu])[0]
 
 
+@pytest.mark.parametrize(
+    ("aggregat", "geaendert"),
+    [("Meeting", ["cancelled"]), ("Meeting", ["start"]), ("AgendaItem", ["result"]), ("AgendaItem", ["public"])],
+)
+@pytest.mark.django_db
+def test_stand_der_beratenen_vorgaenge_folgt_punkt_und_sitzung(
+    kommune: Kommune, aggregat: str, geaendert: list[str]
+) -> None:
+    body = kommune("Beispielstadt")
+    sitzung = _sitzung(body)
+    punkt = _punkt(sitzung, "5")
+    vorgang = _vorgang(body, name="Radweg")
+    _beratung(body, vorgang, sitzung, agenda_item_external_id=punkt.external_id)
+    anlage = _datei(body, vorgang)
+    basis = {"meeting": str(sitzung.pk)}
+    if aggregat == "Meeting":
+        ereignis = _ereignis("ris.meeting.changed", sitzung, body, payload={**basis, "changed": geaendert})
+    else:
+        nutzlast = {**basis, "agenda_item": str(punkt.pk), "change": "changed", "changed": geaendert}
+        ereignis = _ereignis("ris.agendaitem.changed", punkt, body, payload=nutzlast)
+
+    ziele = abonnement.affected([ereignis], stand=True)[0]
+
+    # Abgesagt, verlegt, beschlossen: Der Stand des Vorgangs und seiner Dateien ändert sich
+    assert ziele[Target("papers", vorgang.pk)] == ziele[Target("files", anlage.pk)] == ereignis.seq
+    # Ohne Abbildung 3 kennt kein Dokument den Stand
+    assert Target("papers", vorgang.pk) not in abonnement.affected([ereignis])[0]
+
+
+@pytest.mark.django_db
+def test_stand_bleibt_bei_anderen_feldern_der_sitzung(kommune: Kommune) -> None:
+    body = kommune("Beispielstadt")
+    sitzung = _sitzung(body)
+    vorgang = _vorgang(body, name="Radweg")
+    _beratung(body, vorgang, sitzung)
+    nutzlast = {"meeting": str(sitzung.pk), "changed": ["agendaItem"]}
+    ereignis = _ereignis("ris.meeting.changed", sitzung, body, payload=nutzlast)
+
+    assert abonnement.affected([ereignis], stand=True)[0].keys() == {Target("meetings", sitzung.pk)}
+
+
 @pytest.mark.django_db
 def test_tagesordnungspunkt_auch_nichtoeffentlich_aktualisiert_die_nummer(
     settings: Any, leeres_register: dict[str, Subscriber], es: FakeElasticsearch, kommune: Kommune

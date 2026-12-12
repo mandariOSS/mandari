@@ -304,8 +304,11 @@ def _zeitraum_an(
             return (start, start + 1, start + 2), f"{erstes} {MONATE[m - 1]} {j}", date(j, m, 1), None
         if (j := jahr(start + 1)) is not None:
             return (start, start + 1), f"{erstes} {j}", date(j, 1, 1), None
-    # „bis 2023“, „vor 2020“
+    # „bis 2023“, „vor 2020“; nicht das Ende eines verworfenen Bereichs („2024 bis 2022“: Ein gültiger Bereich wäre
+    # schon an seinem ersten Jahr erkannt)
     if erstes in ("bis", "vor") and (j := jahr(start + 1)) is not None:
+        if erstes == "bis" and start > 0 and jahr(start - 1) is not None:
+            return None
         if erstes == "bis":
             return (start, start + 1), f"bis {j}", None, date(j, 12, 31)
         return (start, start + 1), f"vor {j}", None, date(j - 1, 12, 31)

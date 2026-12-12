@@ -84,6 +84,16 @@ def indexieren(args: argparse.Namespace) -> None:
         erfolg, fehler = helpers.bulk(client, aktionen, chunk_size=200, raise_on_error=False)
         client.indices.refresh(index=",".join(f"{i}_v{version}" if version else i for i in INDIZES))
         print(f"Abbildung {version or '-'}: {erfolg} Dokumente geschrieben, {len(fehler)} Fehler", file=sys.stderr)
+        if fehler:
+            # Sonst mäßen die Abbildungen verschiedene Bestände, und fehlende Dokumente erschienen als Unterschied der
+            # Suchqualität: abbrechen, bevor Aliasse gesetzt und Messungen gestartet werden
+            for eintrag in fehler[:5]:
+                info = next(iter(eintrag.values()), {})
+                art = info.get("error", {}).get("type") if isinstance(info.get("error"), dict) else info.get("error")
+                print(f"  abgelehnt: {info.get('_index')}/{info.get('_id')} ({art})", file=sys.stderr)
+            raise SystemExit(
+                f"Abbildung {version or '-'}: {len(fehler)} Dokumente nicht geschrieben; Messung abgebrochen"
+            )
     if versionen != (None,):
         _alias(client, max(v for v in versionen if v))
     if args.komposita:

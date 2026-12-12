@@ -568,23 +568,31 @@ def context_file_ids(aggregate_type: str, ids: Iterable[uuid.UUID]) -> list[tupl
     return dateien
 
 
-def papers_of_agenda_items(ids: Iterable[uuid.UUID]) -> list[tuple[uuid.UUID, uuid.UUID]]:
+def papers_consulted_in(aggregate_type: str, ids: Iterable[uuid.UUID]) -> list[tuple[uuid.UUID, uuid.UUID]]:
     """
-    Vorgänge, die unter den Tagesordnungspunkten beraten werden, als (Vorgang, Punkt): Ihr Stand (Feld ``stand`` der
-    Abbildung 3, ``search_zusatz``) hängt vom Ergebnis des Punkts ab. Nur Beratungen aus der Quelle des Punkts.
+    Vorgänge, die unter den Tagesordnungspunkten bzw. in den Sitzungen beraten werden, als (Vorgang, Objekt): Ihr Stand
+    (Feld ``stand`` der Abbildung 3, ``search_zusatz``) hängt vom Ergebnis des Punkts ab, von der Absage und vom Beginn
+    der Sitzung. Nur Beratungen aus der Quelle des Punkts bzw. der Sitzung.
     """
-    from hub.ris.selectors import consultation_agenda_item_in_source
+    from hub.ris.selectors import consultation_agenda_item_in_source, consultation_meeting_in_source
 
     kennungen = list(ids)
     if not kennungen:
         return []
-    beratungen = OParlConsultation.objects.filter(paper_id__isnull=False).filter(consultation_agenda_item_in_source())
-    punkt_je_kennung = dict(_pairs(OParlAgendaItem.objects.all(), "pk", kennungen, ("external_id", "pk")))
+    beratungen = OParlConsultation.objects.filter(paper_id__isnull=False)
+    modell: type[OParlMeeting] | type[OParlAgendaItem]
+    if aggregate_type == "AgendaItem":
+        modell, feld = OParlAgendaItem, "agenda_item_external_id"
+        beratungen = beratungen.filter(consultation_agenda_item_in_source())
+    elif aggregate_type == "Meeting":
+        modell, feld = OParlMeeting, "meeting_external_id"
+        beratungen = beratungen.filter(consultation_meeting_in_source())
+    else:
+        return []
+    objekt_je_kennung = dict(_pairs(modell.objects.all(), "pk", kennungen, ("external_id", "pk")))
     return [
-        (vorgang, punkt_je_kennung[kennung])
-        for kennung, vorgang in _pairs(
-            beratungen, "agenda_item_external_id", punkt_je_kennung, ("agenda_item_external_id", "paper_id")
-        )
+        (vorgang, objekt_je_kennung[kennung])
+        for kennung, vorgang in _pairs(beratungen, feld, objekt_je_kennung, (feld, "paper_id"))
     ]
 
 

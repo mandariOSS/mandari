@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import io
 import re
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -251,6 +252,55 @@ def test_ohne_suchdienst_datenbanksuche_im_selben_format(
     # Eigener Antrag zuerst, Links in Work
     assert treffer.index("Radweg am Bahnhof") < treffer.index("Radweg Hauptstraße") < treffer.index("Radweg-Begehung")
     assert f"/work/{org.slug}/ris/papers/{vorgaenge[1].pk}/" in treffer and "Eigener Antrag" in treffer
+
+
+class _MitFacetten:
+    """Suchdienst mit Abbildung 3 und eingeschalteten Facetten (``_Dienst.facetten`` ist dort die Liste der Aufrufe)."""
+
+    def __init__(self, vorgaenge: list[OParlPaper]) -> None:
+        self.dienst = _Dienst(vorgaenge)
+
+    def facetten_aktiv(self) -> bool:
+        return True
+
+    def facetten(self, query: str, **kwargs: Any) -> dict[str, dict[str, int]]:
+        return {"stand": {"beschlossen": 2}, "gremien": {}}
+
+    def facet_counts(self, query: str, **kwargs: Any) -> dict[str, Any]:
+        return self.dienst.facet_counts(query, **kwargs)
+
+    def search_grouped(self, query: str, **kwargs: Any) -> dict[str, Any]:
+        return self.dienst.search_grouped(query, **kwargs)
+
+
+class _OhneSuchdienst(_Dienst):
+    def facet_counts(self, query: str, **kwargs: Any) -> dict[str, Any]:
+        raise ConnectionError("kein Elasticsearch")
+
+    def search_grouped(self, query: str, **kwargs: Any) -> dict[str, Any]:
+        raise ConnectionError("kein Elasticsearch")
+
+
+@pytest.mark.parametrize(("dienst_art", "gezeigt"), [(_MitFacetten, True), (_Dienst, False), (_OhneSuchdienst, False)])
+@pytest.mark.django_db
+def test_stand_nur_als_filter_gezeigt_wenn_er_wirkt(
+    org: Any,
+    mitglied: Any,
+    client_for: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    settings: Any,
+    vorgaenge: list[OParlPaper],
+    dienst_art: Callable[[list[OParlPaper]], Any],
+    gezeigt: bool,
+) -> None:
+    # Vor der Umstellung (Abbildung 2) und in der Datenbanksuche filtert der Stand nicht: kein Filter-Chip dafür
+    settings.INSIGHT_SEARCH_FACETTEN = True
+    fake = dienst_art(vorgaenge)
+    monkeypatch.setattr(search_service, "get_search_service", lambda: fake)
+
+    html = client_for(mitglied.user).get(_url(org), {"q": "Radweg", "stand": "beschlossen"}).content.decode()
+
+    assert ("Stand: Beschlossen" in html) is gezeigt
 
 
 @pytest.mark.django_db

@@ -140,6 +140,7 @@ class TestSchalter:
             # Vollbauten der Suche: .iterator() über ganze Tabellen braucht serverseitige Cursor
             ("reindex_elasticsearch", []),
             ("suchindex_schatten", ["aufbauen"]),
+            ("suchindex_umbau", ["aufbauen"]),
             ("vektorindex", ["aufbauen"]),
         ],
     )

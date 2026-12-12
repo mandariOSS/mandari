@@ -244,10 +244,17 @@ def paper_list_feed(request: HttpRequest) -> HttpResponse:
 
 
 def _suchtreffer(params: Any, body: OParlBody | None, body_ids: list[Any]) -> list[OParlPaper]:
-    """Vorgänge unter den Treffern, neueste zuerst; ohne Suchdienst die Suche in Titel und Nummer."""
+    """
+    Vorgänge unter den Treffern, neueste zuerst; ohne Suchdienst die Suche in Titel und Nummer, mit einem aus der Eingabe
+    erkannten Zeitraum. Einen gewählten Stand oder ein gewähltes Gremium (Facetten) kennt sie nicht: Dann bleibt der
+    Feed leer, statt Vorgänge außerhalb der Auswahl zu zeigen.
+    """
     from ..services.search_presentation import normalize_paper_type
 
     kennungen: list[str] | None
+    gewaehlt = von, bis = params.date_range(timezone.localdate())
+    facetten_gewaehlt = bool(params.committee or params.stand)
+    filter_: dict[str, Any] = {}
     try:
         from django.conf import settings
 
@@ -255,8 +262,6 @@ def _suchtreffer(params: Any, body: OParlBody | None, body_ids: list[Any]) -> li
         from ..services.search_service import get_search_service
 
         dienst = get_search_service()
-        von, bis = params.date_range(timezone.localdate())
-        filter_: dict[str, Any] = {}
         if body is not None and getattr(settings, "INSIGHT_SEARCH_ABSICHT", True):
             # Gremium, Art und Zeitraum aus der Eingabe wie auf der Seite (Issue #940); Jahr, Stadtteil und Person
             # ordnen nur, der Feed sortiert nach Datum
@@ -272,6 +277,9 @@ def _suchtreffer(params: Any, body: OParlBody | None, body_ids: list[Any]) -> li
                 zaehlen=False,
             )
             von, bis = params.date_range(timezone.localdate())
+        if params.committee and "organization_name" not in filter_:
+            # Gewähltes Gremium (Facette) auch ohne Erkennung der Absicht, wie auf der Suchseite
+            filter_["organization_name"] = params.committee
         if params.stand and not dienst.facetten_aktiv():
             filter_.pop("stand", None)  # vor der Umstellung trägt der Index keinen Stand
         elif params.stand:
@@ -292,9 +300,17 @@ def _suchtreffer(params: Any, body: OParlBody | None, body_ids: list[Any]) -> li
     except Exception:  # Suchdienst nicht erreichbar: Datenbanksuche wie auf der Suchseite
         kennungen = None
     bereich = ris_selectors.public_papers([body] if body is not None else body_ids).only(*_VORGANG_FELDER)
-    if kennungen is None:
-        papers = list(ris_selectors.search_papers_in(bereich, params.query)[:VORGAENGE_HOECHSTENS])
-    else:
+    papers: list[OParlPaper] = []  # gewählte Facetten ohne Suchdienst: lieber nichts als ungefiltert
+    if kennungen is None and not facetten_gewaehlt:
+        treffer = ris_selectors.search_papers_in(bereich, params.query)
+        if (von, bis) != gewaehlt:
+            # Die Eingabe sucht ohne die Wörter eines erkannten Zeitraums (Suche Stufe 2): seine Grenzen hier auch
+            if von:
+                treffer = treffer.filter(date__gte=von)
+            if bis:
+                treffer = treffer.filter(date__lte=bis)
+        papers = list(treffer[:VORGAENGE_HOECHSTENS])
+    elif kennungen is not None:
         papers = list(bereich.filter(pk__in=kennungen))
     if params.paper_types:
         slug = (body.slug or "") if body is not None else ""
@@ -534,10 +550,11 @@ def _feed_der_anfrage(roh: str) -> dict[str, Any] | None:
         return None
     if treffer.namespace != _NAMESPACE or treffer.url_name not in FEED_NAMEN:
         return None
-    werte = dict(parse_qsl(teile.query)[:20])
-    abfrage = urlencode(werte)
+    # Als Paare: Mehrfach gewählte Werte (``stand``, ``paper_type``) bleiben alle erhalten
+    paare = parse_qsl(teile.query)[:20]
+    abfrage = urlencode(paare)
     pfad = teile.path + (f"?{abfrage}" if abfrage else "")
-    titel, seite = _titel_und_seite(str(treffer.url_name), treffer.kwargs, werte)
+    titel, seite = _titel_und_seite(str(treffer.url_name), treffer.kwargs, paare)
     if not titel:
         return None
     return {"url": _basis() + pfad, "pfad": pfad, "titel": titel, "seite": seite}
@@ -551,7 +568,7 @@ def _veroeffentlicht(body_id: Any) -> bool:
     return stand is None or not (stand.paused or stand.withdrawn)
 
 
-def _titel_und_seite(name: str, kwargs: Mapping[str, Any], werte: Mapping[str, str]) -> tuple[str, str]:
+def _titel_und_seite(name: str, kwargs: Mapping[str, Any], paare: list[tuple[str, str]]) -> tuple[str, str]:
     """
     Was abonniert wird (Satz für die Anleitung) und die Seite dazu; leer, wenn es das Ziel nicht gibt oder seine
     Kommune es nicht zeigt. Zurückgenommene Einträge (Session, Ö→NÖ) und Einträge abgeschalteter bzw. zurückgenommener
@@ -571,14 +588,14 @@ def _titel_und_seite(name: str, kwargs: Mapping[str, Any], werte: Mapping[str, s
         return f"Neues aus „{gremium.name or 'Gremium'}“", reverse(
             f"{_NAMESPACE}:organization_detail", kwargs={"pk": gremium.pk}
         )
-    if not _veroeffentlicht(werte.get("kommune")):
+    if not _veroeffentlicht(dict(paare).get("kommune")):
         return "", ""
-    filter_ = {k: v for k, v in werte.items() if k != "kommune"}
+    ohne_kommune = [(k, v) for k, v in paare if k != "kommune"]
     if name == "search_feed":
-        return "Neue Treffer dieser Suche", reverse(f"{_NAMESPACE}:search") + "?" + urlencode(filter_)
+        return "Neue Treffer dieser Suche", reverse(f"{_NAMESPACE}:search") + "?" + urlencode(ohne_kommune)
     if name == "decision_feed":
         return "Neue Beschlüsse", reverse(f"{_NAMESPACE}:decision_list")
-    abfrage = _abfrage(vorgangsfilter(filter_))
+    abfrage = _abfrage(vorgangsfilter(dict(ohne_kommune)))
     return "Neue Vorgänge dieser Auswahl", reverse(f"{_NAMESPACE}:paper_list") + (f"?{abfrage}" if abfrage else "")
 
 

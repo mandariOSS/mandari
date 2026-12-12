@@ -502,7 +502,7 @@ DATABASE_URL = DATABASE_URL.replace("postgresql+asyncpg://", "postgresql://")
 # sie gestartet werden (update.sh, install.sh, deploy.sh, von Hand). Fehlt DB_DIRECT_URL, laufen sie
 # über den Pooler; jede Migration ist eine eigene Transaktion, das geht, ist aber nicht der Normalfall.
 # Ebenso events_after_restore: backup.sh startet es bei der Wiederherstellung, wenn nur postgres läuft
-# und PgBouncer noch nicht. Und die Vollbauten der Suche (reindex_elasticsearch, suchindex_schatten,
+# und PgBouncer noch nicht. Und die Vollbauten der Suche (reindex_elasticsearch, suchindex_schatten, suchindex_umbau,
 # vektorindex): Sie lesen ganze Tabellen mit .iterator(). Über den Pooler gibt es keine serverseitigen Cursor,
 # dann lädt psycopg jede Abfrage ganz in den Speicher (656.040 Vorgänge: Abbruch bei 2 GB, 12.12.2026).
 DB_PGBOUNCER = os.environ.get("DB_PGBOUNCER", "false").strip().lower() in ("true", "1", "yes")
@@ -513,6 +513,7 @@ DB_DIRECT_COMMANDS = (
     "events_after_restore",
     "reindex_elasticsearch",
     "suchindex_schatten",
+    "suchindex_umbau",
     "vektorindex",
 )
 if DB_PGBOUNCER and DB_DIRECT_URL and len(sys.argv) > 1 and sys.argv[1] in DB_DIRECT_COMMANDS:

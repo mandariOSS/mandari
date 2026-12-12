@@ -73,8 +73,12 @@ def test_zeitraum_ohne_suchwort_und_abgewaehlt_kein_filter() -> None:
     assert "zeitraum" not in _arten(erkennen("Radweg seit 2024", heute=HEUTE, erweitert=True, zeitraum_gewaehlt=True))
 
 
-@pytest.mark.parametrize("eingabe", ["Radweg seit 1850", "Radweg bis 2099", "Radweg zwischen 2024 und 2022"])
+@pytest.mark.parametrize(
+    "eingabe",
+    ["Radweg seit 1850", "Radweg bis 2099", "Radweg zwischen 2024 und 2022", "Radweg 2024 bis 2022"],
+)
 def test_kein_zeitraum_ausserhalb_des_bereichs(eingabe: str) -> None:
+    # Auch nicht teilweise: „bis 2022“ aus dem verworfenen Bereich „2024 bis 2022“ wäre ein falscher Filter
     assert erkennen(eingabe, heute=HEUTE, erweitert=True).get("zeitraum") is None
 
 
@@ -301,6 +305,21 @@ def test_gremium_genau_ueber_keyword_erst_mit_abbildung_3(dienst: ElasticsearchS
     _mit_abbildung(dienst.client, 3)  # type: ignore[arg-type]
     nachher = dienst._filter_clauses(None, "papers", organization_name="Rat")
     assert {"term": {"organization_names.keyword": "Rat"}} in nachher
+
+
+def test_gremium_genau_je_index_nach_dessen_abbildung(dienst: ElasticsearchService, settings: Any) -> None:
+    # Mitten im Umbau (je Index umstellbar): ``papers`` schon auf der Abbildung 3, ``meetings`` und ``files`` noch nicht
+    settings.INSIGHT_SEARCH_FACETTEN = True
+    _mit_abbildung(dienst.client, 3)  # type: ignore[arg-type]
+    for index in ("meetings", "files"):
+        dienst.client.indices.create(index=index, mappings={})
+
+    assert {"term": {"organization_names.keyword": "Rat"}} in dienst._filter_clauses(
+        None, "papers", organization_name="Rat"
+    )
+    for index in ("meetings", "files"):
+        klauseln = dienst._filter_clauses(None, index, organization_name="Rat")
+        assert {"match_phrase": {"organization_names": "Rat"}} in klauseln, index
 
 
 def test_stand_filtert_vorgaenge_und_dokumente_sonst_nichts(dienst: ElasticsearchService) -> None:

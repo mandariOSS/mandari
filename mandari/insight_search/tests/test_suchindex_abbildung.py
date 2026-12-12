@@ -201,6 +201,27 @@ def test_neuinstallation_mit_abbildung_3_hinter_alias(settings: Any, es: FakeEla
     assert es.geschlossen == []  # Analyse unverändert: offen geblieben
 
 
+def test_reset_legt_den_alias_auch_nach_schreiben_in_der_luecke_an(settings: Any, es: FakeElasticsearch) -> None:
+    settings.SEARCH_INDEX_ABBILDUNG = 3
+    _einrichten()
+    loeschen = es.indices.delete
+
+    def loeschen_dann_schreiben(**kwargs: Any) -> dict[str, Any]:
+        ergebnis = loeschen(**kwargs)
+        if kwargs["index"] == "papers_v3":
+            # Das Abonnement schreibt in der Lücke an den Namen: Elasticsearch legt ``papers`` selbst als Index an
+            kopf = {"_index": "papers", "_id": "1", "version": 1, "version_type": "external"}
+            es.bulk(operations=[{"index": kopf}, {"id": "1"}])
+        return ergebnis
+
+    es.indices.delete = loeschen_dann_schreiben  # type: ignore[method-assign]
+
+    call_command("setup_elasticsearch", "--no-synonyms", "--reset", "--index", "papers", stdout=StringIO())
+
+    assert es.alias_ziele("papers") == ["papers_v3"] and "papers" not in es.indizes
+    assert belegung(es)["papers"].abbildung == 3 and "stand" in es.indizes["papers_v3"].mappings["properties"]
+
+
 def test_bestehender_index_bleibt_in_seiner_abbildung(settings: Any, es: FakeElasticsearch) -> None:
     settings.SEARCH_INDEX_ABBILDUNG = 3
     es.indices.create(index="papers", mappings=index_configs([], 2)["papers"]["mappings"])

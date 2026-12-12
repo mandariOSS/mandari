@@ -21,17 +21,20 @@ from typing import Any
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.utils import timezone
 
-from apps.events import TargetUnavailableError
+from apps.events import TargetUnavailableError, pruning
 from apps.events.dispatch import deliver_batch, ensure_subscription, head_seq
 from apps.events.models import Event, ParkedEvent, Subscription, SubscriptionState
 from apps.events.registry import Subscriber, get
 from apps.events.tests.hilfen import nummeriert
-from insight_core.models import OParlBody, OParlPaper
+from insight_core.models import OParlBody, OParlMeeting, OParlPaper
 from insight_search import abonnement, subscribers, umbau
-from insight_search.indices import INDEXES, belegung, index_configs, synonyms
+from insight_search.indices import INDEXES, STAND_OFFEN, belegung, index_configs, meta_setzen, synonyms
 from insight_search.management.commands import suchindex_umbau as befehl
 from insight_search.tests.fake_es import FakeElasticsearch, FakeError
+from insight_search.tests.test_suchindex_abhaengigkeiten import _beratung, _punkt, _sitzung
+from insight_search.tests.test_suchindex_abonnement import _datei, _ereignis
 
 Kommune = Callable[[str], OParlBody]
 
@@ -277,16 +280,237 @@ def test_journal_luecke_verlangt_neuen_aufbau(spec: Subscriber, alt: FakeElastic
     umbau.aufbauen(alt)
     _gemeldet(_vorgang(body, "Spielplatz"))
     _gemeldet(_vorgang(body, "Haushalt"))
-    # Die Aufbewahrung hat alles bis zum Stand des Aufbaus und eines danach gelöscht
     stand = _meta(alt, "papers_v3")["stand"]
-    Event.objects.filter(seq__lte=stand + 1).delete()
+    assert umbau.journal_reicht(stand) and umbau.journal_reicht(0)
+    # Die Aufbewahrung hat das erste Ereignis nach dem Stand gelöscht und das festgehalten; die Zeile davor blieb
+    # stehen (etwa ein geparktes Ereignis) und belegt nichts
+    Event.objects.filter(seq=stand + 1).delete()
+    pruning.record(stand + 1, timezone.now())
+    assert Event.objects.filter(seq__lte=stand).exists()
 
-    assert not umbau.journal_reicht(stand)
+    assert not umbau.journal_reicht(stand) and not umbau.journal_reicht(0)
     with pytest.raises(umbau.JournalLueckeError):
         umbau.nachholen(alt)
-    # Vorsichtig: Erst wenn ein Ereignis bis zum Stand im Journal steht, fehlt sicher keines danach
-    assert not umbau.journal_reicht(stand + 1)
-    assert umbau.journal_reicht(stand + 2) and umbau.journal_reicht(0)
+    assert umbau.journal_reicht(stand + 1)
+
+
+@pytest.mark.django_db
+def test_nachholen_nur_der_dateien_fuehrt_ihren_stand_nach(
+    spec: Subscriber, alt: FakeElasticsearch, kommune: Kommune
+) -> None:
+    # Nur ``files`` auf der Abbildung 3 (je Index umstellbar): Auch dann folgt ihr Stand der Absage der Sitzung
+    body = kommune("Beispielstadt")
+    sitzung = _sitzung(body)
+    punkt = _punkt(sitzung, "5", result="beschlossen")
+    vorgang = _vorgang(body, "Radweg")
+    _beratung(body, vorgang, sitzung, agenda_item_external_id=punkt.external_id)
+    anlage = _datei(body, vorgang)
+    umbau.aufbauen(alt, indizes=["files"])
+    assert alt.indizes["files_v3"].docs[str(anlage.pk)].source["stand"] == "beschlossen"
+    OParlMeeting.objects.filter(pk=sitzung.pk).update(cancelled=True)
+    _ereignis("ris.meeting.changed", sitzung, body, payload={"meeting": str(sitzung.pk), "changed": ["cancelled"]})
+
+    umbau.nachholen(alt, indizes=["files"])
+
+    assert alt.indizes["files_v3"].docs[str(anlage.pk)].source["stand"] == STAND_OFFEN
+
+
+@pytest.mark.django_db
+def test_aufbau_mit_abgelehnten_dokumenten_laesst_sich_nicht_umstellen(
+    spec: Subscriber, alt: FakeElasticsearch, kommune: Kommune
+) -> None:
+    vorgang = _vorgang(kommune("Beispielstadt"), "Radweg")
+    _gemeldet(vorgang)
+    _zustellen(spec)
+    alt.ablehnen[str(vorgang.pk)] = 400  # etwa ein Feldtyp, den die neue Abbildung nicht annimmt
+
+    ergebnis = umbau.aufbauen(alt, indizes=["papers"])
+
+    assert ergebnis["papers"]["rejected"] == 1 and not ergebnis["papers"]["vollstaendig"]
+    assert _meta(alt, "papers_v3")["aufbau"] == "unvollstaendig"
+    with pytest.raises(umbau.UmbauError, match="nicht fertig"):
+        umbau.umstellen(alt, indizes=["papers"])
+    with pytest.raises(CommandError, match="abgelehnt"):
+        call_command("suchindex_umbau", "aufbauen", "--index", "papers", "--neu", stdout=StringIO())
+
+
+@pytest.mark.django_db
+def test_nachholen_mit_abgelehnten_dokumenten_haelt_den_stand(
+    spec: Subscriber, alt: FakeElasticsearch, kommune: Kommune
+) -> None:
+    body = kommune("Beispielstadt")
+    _gemeldet(_vorgang(body, "Radweg"))
+    _zustellen(spec)
+    umbau.aufbauen(alt)
+    stand = _meta(alt, "papers_v3")["stand"]
+    zweiter = _vorgang(body, "Spielplatz")
+    _gemeldet(zweiter)
+    _zustellen(spec)
+    alt.ablehnen[str(zweiter.pk)] = 400
+
+    with pytest.raises(umbau.UmbauError, match="abgelehnt"):
+        umbau.nachholen(alt)
+
+    # Der Stand bleibt: Nach der Korrektur stellt die Wiederholung dasselbe Ereignis noch einmal zu
+    assert _meta(alt, "papers_v3")["stand"] == stand
+    alt.ablehnen.clear()
+    assert umbau.nachholen(alt)["von"] == stand
+    assert _name(alt, "papers_v3", zweiter) == "Spielplatz"
+
+
+@pytest.mark.django_db
+def test_vergleichen_wertet_aeltere_treffer_als_abweichung(
+    spec: Subscriber, alt: FakeElasticsearch, kommune: Kommune
+) -> None:
+    vorgang = _vorgang(kommune("Beispielstadt"), "Radweg")
+    _gemeldet(vorgang)
+    _zustellen(spec)
+    umbau.aufbauen(alt, indizes=["papers"])
+    vorgang.name = "Radweg (geändert)"
+    vorgang.save()
+    _gemeldet(vorgang)
+    _zustellen(spec)
+
+    (vergleich,) = umbau.vergleichen(alt, indizes=["papers"])
+
+    assert (vergleich.alt_dokumente, vergleich.neu_dokumente, vergleich.fehlt, vergleich.abweichend) == (1, 1, 0, 0)
+    assert vergleich.aelter == 1 and not vergleich.gleich
+    with pytest.raises(SystemExit):
+        call_command("suchindex_umbau", "vergleichen", "--index", "papers", "--streng", stdout=StringIO())
+    umbau.nachholen(alt, indizes=["papers"])
+    assert all(v.gleich for v in umbau.vergleichen(alt, indizes=["papers"]))
+
+
+@pytest.mark.django_db
+def test_klon_wird_auch_nach_fehler_beim_warten_entfernt(
+    spec: Subscriber, alt: FakeElasticsearch, kommune: Kommune
+) -> None:
+    _gemeldet(_vorgang(kommune("Beispielstadt"), "Radweg"))
+    _zustellen(spec)
+    umbau.aufbauen(alt)
+
+    def zeitueberschreitung(**_: Any) -> dict[str, Any]:
+        raise FakeError(500, "Zeitüberschreitung")
+
+    alt.cluster.health = zeitueberschreitung  # type: ignore[method-assign]
+
+    with pytest.raises(FakeError):
+        umbau.umstellen(alt)
+
+    assert not [name for name in alt.indizes if name.endswith("_v2")]
+    assert belegung(alt)["papers"].physisch == "papers" and not alt.indizes["papers"].schreibsperre
+    del alt.cluster.health
+    assert umbau.umstellen(alt).klone["papers"] == "papers_v2"
+
+
+@pytest.mark.parametrize("wiederholung", ["umstellen", "nachholen"])
+@pytest.mark.django_db
+def test_nachlauf_nach_dem_wechsel_laesst_sich_abschliessen(
+    spec: Subscriber, alt: FakeElasticsearch, kommune: Kommune, wiederholung: str
+) -> None:
+    body = kommune("Beispielstadt")
+    _gemeldet(_vorgang(body, "Radweg"))
+    _zustellen(spec)
+    umbau.aufbauen(alt)
+    dritter = _vorgang(body, "Lärmschutzwand Weseler Straße")
+    umlegen = alt.indices.update_aliases
+
+    def umlegen_dann_ablehnen(*, actions: list[dict[str, Any]]) -> dict[str, Any]:
+        # Um den Wechsel herum kommt ein Ereignis an; danach lehnt Elasticsearch sein Dokument vorerst ab
+        _gemeldet(dritter)
+        ergebnis = umlegen(actions=actions)
+        alt.ablehnen[str(dritter.pk)] = 400
+        return ergebnis
+
+    alt.indices.update_aliases = umlegen_dann_ablehnen  # type: ignore[method-assign]
+
+    with pytest.raises(umbau.UmbauError, match="abgelehnt"):
+        umbau.umstellen(alt)
+
+    # Der Wechsel gilt, der Nachlauf steht aus, und der Status sagt es
+    del alt.indices.update_aliases
+    alt.ablehnen.clear()
+    assert alt.alias_ziele("papers") == ["papers_v3"] and _name(alt, "papers_v3", dritter) is None
+    assert isinstance(_meta(alt, "papers_v3")[umbau.NACHLAUF], int)
+    assert next(z for z in umbau.stand(alt).indizes if z.index == "papers").nachlauf_ab is not None
+    ausgabe = StringIO()
+    call_command("suchindex_umbau", "status", stdout=ausgabe)
+    assert "Nachlauf nach dem Wechsel steht ab" in ausgabe.getvalue()
+
+    if wiederholung == "umstellen":
+        wieder = umbau.umstellen(alt)
+        assert not wieder.indizes and wieder.nachholen_nachher["bis"] == head_seq()
+    else:
+        assert umbau.nachholen(alt)["nachlauf"]["bis"] == head_seq()
+
+    assert _name(alt, "papers_v3", dritter) == "Lärmschutzwand Weseler Straße"
+    assert umbau.NACHLAUF not in _meta(alt, "papers_v3")
+    with pytest.raises(umbau.UmbauError, match="schon auf der Abbildung"):
+        umbau.umstellen(alt)
+
+
+@pytest.mark.django_db
+def test_zurueck_nur_auf_einen_ganzen_fertigen_bestand(
+    spec: Subscriber, es: FakeElasticsearch, kommune: Kommune
+) -> None:
+    # Neuinstallation: Die Namen liegen schon hinter Aliassen auf der Abbildung 3
+    for index in INDEXES:
+        es.indices.create(
+            index=f"{index}_v3", mappings=index_configs(synonyms(), 3)[index]["mappings"], aliases={index: {}}
+        )
+    body = kommune("Beispielstadt")
+    _gemeldet(_vorgang(body, "Radweg"))
+    _zustellen(spec)
+    umbau.aufbauen(es, version=2, indizes=["papers"], kommunen=[body.pk])
+
+    with pytest.raises(umbau.UmbauError, match="Teil der Kommunen"):
+        umbau.zurueck(es, indizes=["papers"])
+    meta_setzen(es, "papers_v2", kommunen=None, aufbau="unvollstaendig")
+    with pytest.raises(umbau.UmbauError, match="nicht fertig"):
+        umbau.zurueck(es, indizes=["papers"])
+
+    assert es.alias_ziele("papers") == ["papers_v3"]
+
+
+@pytest.mark.django_db
+def test_umbauschritte_pruefen_und_aendern_unter_einer_sperre(
+    spec: Subscriber, alt: FakeElasticsearch, kommune: Kommune, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _gemeldet(_vorgang(kommune("Beispielstadt"), "Radweg"))
+    _zustellen(spec)
+    umbau.aufbauen(alt)
+    umbau.umstellen(alt)
+    # Ein anderer Schritt hält die Sperre (etwa ``zurueck``, während ``loeschen --version 2`` prüft)
+    monkeypatch.setattr(umbau, "_sperre_frei", lambda: False)
+
+    for schritt in (
+        lambda: umbau.loeschen(alt, version=2),
+        lambda: umbau.zurueck(alt),
+        lambda: umbau.aufbauen(alt, version=2, indizes=["papers"], ersetzen=True),
+    ):
+        with pytest.raises(umbau.UmbauError, match="anderer Umbauschritt"):
+            schritt()
+
+    assert alt.alias_ziele("papers") == ["papers_v3"] and "papers_v2" in alt.indizes
+
+
+@pytest.mark.django_db
+def test_aufbau_merkt_einen_waehrenddessen_geloeschten_index(
+    spec: Subscriber, alt: FakeElasticsearch, kommune: Kommune, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _gemeldet(_vorgang(kommune("Beispielstadt"), "Radweg"))
+    _zustellen(spec)
+    vollbau = abonnement.vollbau
+
+    def mit_loeschen(es: Any, index: str, *args: Any, **kwargs: Any) -> abonnement.Tally:
+        # Ein zweiter Betreiber löscht den Index mitten im Aufbau; das nächste Schreiben legt ihn ohne Abbildung an
+        es.indices.delete(index=kwargs["ziel"])
+        return vollbau(es, index, *args, **kwargs)
+
+    monkeypatch.setattr(abonnement, "vollbau", mit_loeschen)
+
+    with pytest.raises(umbau.UmbauError, match="gelöscht oder ersetzt"):
+        umbau.aufbauen(alt, indizes=["papers"])
 
 
 @pytest.mark.django_db

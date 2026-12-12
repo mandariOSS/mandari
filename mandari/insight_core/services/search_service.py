@@ -7,7 +7,8 @@ Bietet Volltextsuche über Elasticsearch für alle OParl-Entitäten.
 Suche Stufe 2 (Issue #940): Die Namen ``papers``, ``files`` … können Aliasse auf ``<index>_v3`` sein; Abfragen auf
 ``_index`` vergleichen deshalb Namen und Präfix (``_index_klausel``). Facetten für Stand und Gremium (``facetten``) und
 der genaue Gremium-Filter gelten nur mit ``INSIGHT_SEARCH_FACETTEN`` und der Abbildung 3 hinter ``papers``
-(``facetten_aktiv``): Vorher fehlen die Felder ``stand`` und ``organization_names.keyword``.
+(``facetten_aktiv``): Vorher fehlen die Felder ``stand`` und ``organization_names.keyword``. Der Gremium-Filter fragt
+die Abbildung je Zielindex (``meetings`` und ``files`` lassen sich einzeln umstellen).
 """
 
 import logging
@@ -95,22 +96,22 @@ def _index_klausel(index_name: str) -> dict[str, Any]:
     }
 
 
-def abbildung_der_suche(client: Any) -> int:
-    """Abbildung des Index hinter ``papers`` (``insight_search.indices``), eine Minute zwischengespeichert; 2 im
-    Zweifel (keine Antwort)."""
+def abbildung_der_suche(client: Any, index: str = "papers") -> int:
+    """Abbildung des Index hinter dem Namen ``index`` (``insight_search.indices``), eine Minute zwischengespeichert; 2
+    im Zweifel (keine Antwort)."""
     from insight_search.indices import ABBILDUNG_ALT, belegung
 
     jetzt = time.monotonic()
-    gemerkt = _abbildung_stand.get("papers")
+    gemerkt = _abbildung_stand.get(index)
     if gemerkt is not None and jetzt - gemerkt[0] < _ABBILDUNG_SEKUNDEN:
         return gemerkt[1]
     try:
-        eintrag = belegung(client, ("papers",))["papers"]
+        eintrag = belegung(client, (index,))[index]
         abbildung = eintrag.abbildung if eintrag.physisch is not None else ABBILDUNG_ALT
     except Exception as e:  # ohne Antwort wie bisher
-        logger.warning(f"Abbildung des Suchindex nicht ermittelbar: {e}")
+        logger.warning(f"Abbildung des Suchindex {index} nicht ermittelbar: {e}")
         abbildung = ABBILDUNG_ALT
-    _abbildung_stand["papers"] = (jetzt, abbildung)
+    _abbildung_stand[index] = (jetzt, abbildung)
     return abbildung
 
 
@@ -287,6 +288,12 @@ class ElasticsearchService:
         if not getattr(settings, "INSIGHT_SEARCH_FACETTEN", False):
             return False
         return abbildung_der_suche(self.client) >= ABBILDUNG_NEU
+
+    def _gremium_genau(self, index_name: str) -> bool:
+        """Gremium genau über ``organization_names.keyword``: mit den Facetten und der Abbildung 3 im Zielindex."""
+        from insight_search.indices import ABBILDUNG_NEU
+
+        return self.facetten_aktiv() and abbildung_der_suche(self.client, index_name) >= ABBILDUNG_NEU
 
     def __init__(self) -> None:
         """Initialisiert den Elasticsearch-Client."""
@@ -1377,9 +1384,10 @@ class ElasticsearchService:
             filter_clauses.append({"range": {date_field: range_clause}})
 
         # Gremium-Filter: organization_names ist ein analysiertes Textfeld, daher match_phrase statt term. Mit den
-        # Facetten (Abbildung 3) genau der Name wie in der Facette („Rat“ ohne „Rat der Stadt“)
+        # Facetten genau der Name wie in der Facette („Rat“ ohne „Rat der Stadt“), aber nur, wo der Zielindex die
+        # Abbildung 3 hat: Erst dort gibt es ``organization_names.keyword``
         if organization_name and index_name in ("papers", "meetings", "files"):
-            if self.facetten_aktiv():
+            if self._gremium_genau(index_name):
                 filter_clauses.append({"term": {"organization_names.keyword": organization_name}})
             else:
                 filter_clauses.append({"match_phrase": {"organization_names": organization_name}})
