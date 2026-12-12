@@ -74,7 +74,7 @@ verknüpfter Verwaltung in mandari Session (zustaendigkeit).
                 <td class="px-3 py-2.5 text-sm">
                     <p class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.8125rem] text-gray-600 dark:text-gray-400">
                         {% if item.resolution_number %}<span class="tabular-nums">{{ item.resolution_number }}</span>{% endif %}
-                        <span class="inline-flex items-center gap-1.5 text-gray-800 dark:text-gray-200"><span class="w-2 h-2 shrink-0 rounded-full {% if item.vote_result == 'approved' %}bg-green-600{% elif item.vote_result == 'rejected' %}bg-red-600{% else %}bg-gray-400{% endif %}" aria-hidden="true"></span>{{ item.get_vote_result_display }}</span>
+                        <span class="inline-flex items-center gap-1.5 text-gray-800 dark:text-gray-200"><span class="w-2 h-2 shrink-0 rounded-full {% if item.ergebnis == 'approved' %}bg-green-600{% elif item.ergebnis == 'rejected' %}bg-red-600{% else %}bg-gray-400{% endif %}" aria-hidden="true"></span>{{ item.ergebnis_label }}{% if item.ergebnis_abgeleitet %}<span class="text-gray-500 dark:text-gray-400" title="Abgeleitet aus dem Ergebnistext des Ratsinformationssystems: {{ item.result }}">&nbsp;(laut Ergebnistext)</span>{% endif %}</span>
                     </p>
                     <a href="{% url 'work:ris_decision_detail' org_slug=organization.slug item_id=item.pk %}" class="mt-0.5 block font-medium text-gray-900 dark:text-white hover:text-primary-700 dark:hover:text-primary-300 hover:underline underline-offset-4 wrap-break-word">TOP {{ item.number }} · {{ item.name }}</a>
                     {% if item.resolution_text %}<p class="mt-0.5 text-gray-600 dark:text-gray-400 line-clamp-2">{{ item.resolution_text }}</p>{% endif %}
@@ -86,7 +86,7 @@ verknüpfter Verwaltung in mandari Session (zustaendigkeit).
                     <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ item.meeting.start|date:"d.m.Y" }}{% if mehrere_herausgeber %} · {{ item.herausgeber }}{% endif %}</p>
                 </td>
                 <td class="px-3 py-2.5 text-sm">
-                    {% if item.vote_result == 'approved' %}
+                    {% if item.ergebnis == 'approved' %}
                     {% include "work/ris/neu/_umsetzung.html" %}
                     {% if item.vermerk %}<p class="mt-0.5 text-[0.8125rem] text-gray-600 dark:text-gray-400 line-clamp-2">{{ item.vermerk }}</p>{% endif %}
                     {% if item.stand %}<p class="mt-0.5 text-[0.8125rem] text-gray-600 dark:text-gray-400">Stand {{ item.stand|date:"d.m.Y" }}</p>{% endif %}
@@ -95,7 +95,7 @@ verknüpfter Verwaltung in mandari Session (zustaendigkeit).
                     {% endif %}
                 </td>
                 <td class="px-3 py-2.5 text-sm text-gray-800 dark:text-gray-200 max-lg:hidden">
-                    {% if item.vote_result == 'approved' %}
+                    {% if item.ergebnis == 'approved' %}
                     {% if zustaendigkeit %}<p>{{ item.zustaendig|default:"–" }}</p>{% endif %}
                     {% if item.implementation_deadline %}<p class="text-[0.8125rem] {% if item.implementation_overdue %}font-semibold text-red-700 dark:text-red-400{% else %}text-gray-600 dark:text-gray-400{% endif %}">Frist {{ item.implementation_deadline|date:"d.m.Y" }}</p>{% endif %}
                     {% endif %}

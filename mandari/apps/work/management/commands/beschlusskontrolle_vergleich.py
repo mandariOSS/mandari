@@ -40,9 +40,9 @@ ZAHLEN = ("open", "in_progress", "done", "deferred", "overdue", "total")
 
 def _angaben(item: Any) -> tuple[Any, ...]:
     """Was die Seiten je Beschluss zeigen; Umsetzung (Stand, Frist) nur bei angenommenen."""
-    angenommen = item.vote_result == "approved"
+    angenommen = item.ergebnis == "approved"  # geltendes Ergebnis, im Bestand auch abgeleitet (Issue #538)
     return (
-        item.vote_result,
+        item.ergebnis,
         item.resolution_number or "",
         item.implementation_status if angenommen else None,
         item.implementation_deadline if angenommen else None,

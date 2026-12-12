@@ -433,15 +433,23 @@ IMPLEMENTATION_CHOICES: Final = tuple(IMPLEMENTATION_LABELS.items())
 DECISIONS_ORDERING: Final = ("-meeting__start", "meeting_id", "order", "number", "id")
 
 
+def ergebnis_q(*codes: str) -> Q:
+    """
+    Geltendes Ergebnis in ``codes``: das der Quelle (``vote_result``), ohne es das aus dem Ergebnistext abgeleitete
+    (``vote_result_derived``, Issue #538). Eine Angabe der Quelle geht immer vor, auch wenn sie nicht passt.
+    """
+    return Q(vote_result__in=codes) | Q(vote_result__isnull=True, vote_result_derived__in=codes)
+
+
 def _decided(bodies: Bodies | None, *, published_only: bool) -> QuerySet[OParlAgendaItem]:
     """Auswahl der Beschlüsse ohne Laden und Reihenfolge; ``bodies=None``: alle Kommunen."""
     items = OParlAgendaItem.objects.filter(
-        meeting__deleted=False, deleted=False, public=True, vote_result__in=DECIDED_RESULTS
+        ergebnis_q(*DECIDED_RESULTS), meeting__deleted=False, deleted=False, public=True
     )
     if bodies is not None:
         items = items.filter(meeting__body__in=bodies)
     if published_only:
-        items = items.filter(vote_result="approved", implementation_status__in=list(IMPLEMENTATION_LABELS))
+        items = items.filter(ergebnis_q("approved"), implementation_status__in=list(IMPLEMENTATION_LABELS))
     return items
 
 
@@ -528,7 +536,7 @@ _NOT_DONE: Final = tuple(status for status in IMPLEMENTATION_LABELS if status !=
 
 def implementation_overdue_q(today: date) -> Q:
     """Angenommen, Frist überschritten und mit einem Stand, der nicht erledigt ist (wie ``implementation_overdue``)."""
-    return Q(vote_result="approved", implementation_deadline__lt=today, implementation_status__in=_NOT_DONE)
+    return ergebnis_q("approved") & Q(implementation_deadline__lt=today, implementation_status__in=_NOT_DONE)
 
 
 @dataclass(frozen=True)
@@ -569,14 +577,14 @@ def filter_implementation(
     """
     if status in IMPLEMENTATION_LABELS:
         items = items.filter(
-            Q(vote_result="approved")
+            ergebnis_q("approved")
             & _stand_q(Q(implementation_status=status), intern, lambda stand: stand.status == status)
         )
     if open_only:
         items = items.filter(_stand_q(~Q(implementation_status="done"), intern, lambda stand: stand.status != "done"))
     if overdue_only:
         items = items.filter(
-            Q(vote_result="approved")
+            ergebnis_q("approved")
             & _stand_q(implementation_overdue_q(today), intern, lambda stand: stand.overdue(today))
         )
     return items
@@ -590,7 +598,7 @@ def implementation_stats(
     ``deferred``), überfällige (``overdue``) und alle (``total``). Punkte in ``intern`` zählen nach ihrem internen
     Stand (eine zweite Abfrage, nur Kennung und Ergebnis).
     """
-    approved = Q(vote_result="approved")
+    approved = ergebnis_q("approved")
     rest = items.exclude(pk__in=list(intern)) if intern else items
     counts = rest.order_by().aggregate(
         **{status: Count("pk", filter=approved & Q(implementation_status=status)) for status in IMPLEMENTATION_LABELS},
@@ -599,10 +607,11 @@ def implementation_stats(
     )
     zahlen = {key: int(value or 0) for key, value in counts.items()}
     if intern:
-        for pk, ergebnis in items.filter(pk__in=list(intern)).order_by().values_list("pk", "vote_result"):
+        zeilen = items.filter(pk__in=list(intern)).order_by().values_list("pk", "vote_result", "vote_result_derived")
+        for pk, ergebnis, abgeleitet in zeilen:
             zahlen["total"] += 1
             stand = intern[pk]
-            if ergebnis == "approved" and stand.status in IMPLEMENTATION_LABELS:
+            if (ergebnis or abgeleitet) == "approved" and stand.status in IMPLEMENTATION_LABELS:
                 zahlen[stand.status] += 1
                 zahlen["overdue"] += int(stand.overdue(today))
     return zahlen

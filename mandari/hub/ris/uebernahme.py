@@ -19,6 +19,7 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime
 from typing import Any, Final
 
+from mandari_oparl.ergebnistext import DERIVED_AGENDA_ITEM_COLUMNS, derived_agenda_item_columns
 from mandari_oparl.extensions import AGENDA_ITEM_COLUMNS, MEETING_COLUMNS, agenda_item_columns, meeting_columns
 
 Daten = Mapping[str, Any]
@@ -166,6 +167,8 @@ def agenda_item(data: Daten) -> dict[str, Any]:
         "resolution_text": data.get("resolutionText"),
         # Beschlussfassung: Nummer, Abstimmung, Einzelstimmen, Umsetzung (Issue #525)
         **agenda_item_columns(data),
+        # Ergebnis aus dem Ergebnistext, falls die Quelle keine Abstimmung nennt (Issue #538)
+        **derived_agenda_item_columns(data),
     }
 
 
@@ -251,7 +254,16 @@ SPALTEN: Final[dict[str, tuple[str, ...]]] = {
         "location_address",
         *MEETING_COLUMNS,
     ),
-    "agendaitem": ("number", "order", "name", "public", "result", "resolution_text", *AGENDA_ITEM_COLUMNS),
+    "agendaitem": (
+        "number",
+        "order",
+        "name",
+        "public",
+        "result",
+        "resolution_text",
+        *AGENDA_ITEM_COLUMNS,
+        *DERIVED_AGENDA_ITEM_COLUMNS,
+    ),
     "paper": ("name", "reference", "paper_type", "date"),
     "file": ("name", "file_name", "mime_type", "size", "access_url", "download_url", "file_date"),
     "consultation": (

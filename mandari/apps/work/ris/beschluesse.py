@@ -221,6 +221,9 @@ def beschluss_aus_bestand(bodies: QuerySet[OParlBody], item_id: object, organiza
 def anzeige_session(items: Iterable[Any]) -> None:
     """Angaben je Beschluss aus einem Session-Beschluss (interner Stand der Verwaltung)."""
     for item in items:
+        item.ergebnis = item.vote_result
+        item.ergebnis_label = item.get_vote_result_display()
+        item.ergebnis_abgeleitet = False
         item.gremium = item.meeting.organization.name if item.meeting.organization_id else ""
         item.sitzung_id = item.meeting.oparl_meeting_id
         item.herausgeber = item.meeting.tenant.name
@@ -235,8 +238,14 @@ def anzeige_bestand(items: Iterable[Any], angaben: Mapping[Any, beschlussstand.A
     Angaben der Verwaltung (``angaben``, je Punkt im Bestand) wie auf dem bisherigen Weg: Stand und Frist der
     Verwaltung, interner Vermerk, Zeitpunkt und Zuständigkeit. Stand und Frist gelten dann nur für die Anzeige; Work
     speichert Punkte des Bestands nie.
+
+    Das Ergebnis ist das der Quelle, sonst das aus dem Ergebnistext abgeleitete (Issue #538, ``ergebnis_abgeleitet``
+    kennzeichnet es in der Anzeige).
     """
     for item in items:
+        item.ergebnis = item.beschluss_ergebnis
+        item.ergebnis_label = item.beschluss_ergebnis_label
+        item.ergebnis_abgeleitet = item.beschluss_ergebnis_abgeleitet
         item.gremium = ", ".join(o.name for o in item.meeting.organizations.all() if o.name)
         item.sitzung_id = item.meeting_id
         item.herausgeber = item.meeting.body.get_display_name()
