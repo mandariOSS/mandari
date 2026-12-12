@@ -28,11 +28,13 @@ DERIVED_AGENDA_ITEM_COLUMNS: Final[tuple[str, ...]] = ("vote_result_derived",)
 #: Nur der Anfang zählt: Manche Quellen hängen den ganzen Beschlusstext an, und der kann „abgelehnt“ enthalten
 _ANFANG: Final = 160
 
-#: Keine Entscheidung dieses Gremiums oder nicht eindeutig: dann bleibt das Ergebnis leer
+#: Keine Entscheidung dieses Gremiums oder nicht eindeutig: dann bleibt das Ergebnis leer. Verneint sind nur
+#: Zustimmungen eindeutig (``_VERNEINT``); „nicht abgelehnt“ oder „nicht zurückgezogen“ sagen nicht, was geschah.
 _KEIN_ERGEBNIS: Final = re.compile(
     r"empf(?:ohlen|iehlt|ehlung)|verwiesen|überwiesen|verweis|eingebracht|lesung|nichtbefassung|teilweise|"
     r"getrennte abstimmung|nicht (?:beraten|behandelt|befasst|abgestimmt)|keine (?:beschlussfassung|abstimmung)|"
-    r"ohne (?:votum|abstimmung)"
+    r"ohne (?:votum|abstimmung)|"
+    r"nicht (?:abgelehnt|zurückgewiesen|zurückgezogen|abgesetzt|vertagt|zurückgestellt|verschoben|geschoben)"
 )
 #: Verneinte Zustimmung („nicht beschlossen“) zählt als abgelehnt, nicht zusätzlich als beschlossen
 _VERNEINT: Final = re.compile(r"nicht (?:beschlossen|zugestimmt|angenommen|genehmigt)")
@@ -70,20 +72,29 @@ _ZIFFER: Final = re.compile(r"\d")
 
 
 def _stimmen(text: str) -> tuple[int | None, int | None]:
-    """Ja- und Nein-Stimmen in der Schreibweise, mit der der Text beginnt (``None``, wenn eine Zahl fehlt)."""
+    """
+    Ja- und Nein-Stimmen in der Schreibweise, mit der der Text beginnt (``None``, wenn eine Zahl fehlt).
+
+    Nennt der Text mehrere Abstimmungen („Ja-Stimmen: 10 Nein-Stimmen: 2; Ja-Stimmen: 1 Nein-Stimmen: 11“), ist er
+    nicht eindeutig: beide Zahlen ``None``.
+    """
     ziffer, bezeichnung = _ZIFFER.search(text), _BEZEICHNUNG.search(text)
     if ziffer is None or bezeichnung is None:
         return None, None
     muster = _ZAHL_ZUERST if ziffer.start() < bezeichnung.start() else _BEZEICHNUNG_ZUERST
-    return _zahl(text, muster["ja"]), _zahl(text, muster["nein"])
+    ja, nein = _zahlen(text, muster["ja"]), _zahlen(text, muster["nein"])
+    if len(ja) > 1 or len(nein) > 1:
+        return None, None
+    return (ja[0] if ja else None), (nein[0] if nein else None)
 
 
-def _zahl(text: str, muster: tuple[re.Pattern[str], ...]) -> int | None:
+def _zahlen(text: str, muster: tuple[re.Pattern[str], ...]) -> list[int]:
+    """Alle Zahlen zur ersten Regel, die im Text vorkommt."""
     for regel in muster:
-        treffer = regel.search(text)
+        treffer = [int(zahl) for zahl in regel.findall(text)]
         if treffer:
-            return int(treffer.group(1))
-    return None
+            return treffer
+    return []
 
 
 def abgeleitetes_ergebnis(text: Any) -> str | None:
