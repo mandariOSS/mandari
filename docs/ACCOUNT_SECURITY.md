@@ -62,6 +62,11 @@ Faktor: ja/nein“ nur der Administration und Mitgliedern mit
 - **Passwortrichtlinie:** Registrierung, Einladung, Passwortwechsel und Zurücksetzen
   prüfen gegen `AUTH_PASSWORD_VALIDATORS` (mindestens 12 Zeichen, keine gängigen
   oder rein numerischen Passwörter).
+- **Passwort-Speicherung:** Argon2id mit den OWASP-Parametern 19 MiB, zwei Durchläufe,
+  ein Faden (`apps/accounts/hashers.py`, `PASSWORD_HASHERS`). Ein Hash dauert rund
+  30 ms und belegt 19 MiB nur für diese Zeit. Ältere Hashes (PBKDF2, Argon2 mit
+  anderen Parametern) bleiben prüfbar und werden bei der nächsten erfolgreichen
+  Anmeldung ersetzt, ohne Migration und ohne Zurücksetzen.
 - **„Passwort vergessen“:** höchstens 3 Mails je Adresse und 10 je IP-Adresse und
   Stunde; darüber dieselbe Antwort ohne Versand.
 - **„Sitzung beenden“** löscht die Sitzung über den eingestellten Sitzungsspeicher
