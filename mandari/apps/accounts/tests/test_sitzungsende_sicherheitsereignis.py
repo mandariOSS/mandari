@@ -31,7 +31,7 @@ from apps.accounts.admin import UserAdmin
 from apps.accounts.models import User, UserSession
 from apps.accounts.oidc import audit as oidc_audit
 from apps.accounts.oidc import services as oidc_services
-from apps.accounts.services import TwoFactorService
+from apps.accounts.services import SessionService, TwoFactorService
 from apps.accounts.signals import sessions_ended
 
 pytestmark = pytest.mark.django_db
@@ -141,6 +141,22 @@ class TestZweiterFaktorAbgeschaltet:
         assert not angemeldet(fremd)
         assert angemeldet(eigen)
 
+    def test_scheitert_das_sitzungsende_bleibt_der_faktor(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Gemeinsam oder gar nicht: Sonst fände ein neuer Versuch kein Gerät und ließe die Sitzungen stehen."""
+        user = konto()
+        fremd = anmelden(user, "198.51.100.1")
+        zweiten_faktor_einrichten(user)
+
+        def scheitern(*args: Any, **kwargs: Any) -> int:
+            raise RuntimeError("Sitzungsspeicher nicht erreichbar")
+
+        monkeypatch.setattr(SessionService, "end_sessions_after_security_event", scheitern)
+        with pytest.raises(RuntimeError):
+            TwoFactorService().disable_2fa(User.objects.get(pk=user.pk))
+
+        assert TwoFactorService().is_2fa_enabled(User.objects.get(pk=user.pk))
+        assert angemeldet(fremd)
+
     def test_ohne_zweiten_faktor_endet_nichts(self, signale: list[Any]) -> None:
         user = konto()
         fremd = anmelden(user, "198.51.100.1")
@@ -190,6 +206,22 @@ class TestPasswortPerLink:
         assert not UserSession.objects.filter(user=user).exists()
         assert widerrufe == [oidc_audit.BY_PASSWORD_CHANGE]
         assert signale == [user.pk]
+
+    def test_angemeldeter_browser_loest_den_link_fuer_das_eigene_konto_ein(self) -> None:
+        """Auch seine Sitzung endet; die Antwort leitet trotzdem weiter (kein Fehler beim Speichern der Sitzung)."""
+        user = konto()
+        browser = anmelden(user, "198.51.100.1")
+        user.refresh_from_db()
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        token = default_token_generator.make_token(user)
+        formular = browser.get(reverse("accounts:password_reset_confirm", kwargs={"uidb64": uid, "token": token}))
+        antwort = browser.post(formular["Location"], {"new_password1": NEUES_PASSWORT, "new_password2": NEUES_PASSWORT})
+
+        assert antwort.status_code == 302
+        assert antwort["Location"] == reverse("accounts:password_reset_complete")
+        assert "_auth_user_id" not in browser.session
+        assert not UserSession.objects.filter(user=user).exists()
+        assert User.objects.get(pk=user.pk).check_password(NEUES_PASSWORT)
 
 
 # ---------------------------------------------------------------- Konto gesperrt

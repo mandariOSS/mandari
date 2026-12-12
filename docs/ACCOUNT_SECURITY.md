@@ -84,8 +84,15 @@ Faktor: ja/nein“ nur der Administration und Mitgliedern mit
   | Zweiter Faktor per `reset_two_factor` zurückgesetzt | alle |
   | Konto im Admin gesperrt (`is_active` aus) | alle |
 
-  Eine eigene Meldung „Sitzungen beendet“ gibt es dabei nicht; der Hinweis zum
-  Ereignis nennt das Ende.
+  Eine eigene Meldung „Sitzungen beendet“ gibt es dabei nicht. Die Hinweise zum
+  Abschalten und Zurücksetzen des zweiten Faktors nennen das Ende, die Hinweise zum
+  Passwort nennen es nicht, und eine Sperre legt keinen Hinweis an.
+
+  Die Live-Verbindung `ws/echtzeit/` tritt der Gruppe ihres Kontos bei
+  (`apps/common/echtzeit/sitzung.py`). Bei jedem Sitzungsende des Kontos prüft sie
+  ihre Sitzung sofort und schließt mit 4440, wenn sie nicht mehr gilt; die übrigen
+  Verbindungen (Bearbeiten, Vorbereitung, Protokollnotizen) tun das über ihre
+  Gruppe je Person.
 
 ## Sicherheitsschlüssel und Passkeys (WebAuthn/FIDO2)
 

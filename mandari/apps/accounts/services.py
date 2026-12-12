@@ -401,12 +401,15 @@ class TwoFactorService:
             device = user.totp_device
         except TwoFactorDevice.DoesNotExist:
             return False
-        device.delete()
-        # Sicherheitsschlüssel setzen die Authenticator-App als Rückfall voraus
-        WebAuthnCredential.objects.filter(user=user).delete()
-        SessionService.end_sessions_after_security_event(
-            user, by=oidc_audit.BY_PERSON, except_current=except_current, request=request
-        )
+        # Gemeinsam oder gar nicht: Scheitert das Beenden der Sitzungen, bleibt der Faktor, und ein neuer Versuch
+        # beendet sie dann (sonst fände er kein Gerät mehr und ließe die Sitzungen stehen)
+        with transaction.atomic():
+            device.delete()
+            # Sicherheitsschlüssel setzen die Authenticator-App als Rückfall voraus
+            WebAuthnCredential.objects.filter(user=user).delete()
+            SessionService.end_sessions_after_security_event(
+                user, by=oidc_audit.BY_PERSON, except_current=except_current, request=request
+            )
 
         security_notifications.notify(
             user,

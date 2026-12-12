@@ -17,6 +17,7 @@ from datetime import timedelta
 from urllib.parse import quote, urlencode
 
 from django.contrib import messages
+from django.contrib.auth import SESSION_KEY
 from django.contrib.auth import login as auth_login
 from django.contrib.auth import logout as auth_logout
 from django.contrib.auth.hashers import make_password
@@ -781,6 +782,10 @@ class PasswordResetConfirmView(DjangoPasswordResetConfirmView):
         # Mit dem alten Passwort gilt keine Sitzung mehr: Sie enden samt Einträgen der Geräteliste, offenen
         # WebSocket-Verbindungen und Zugängen verbundener Anwendungen (Issues #1215, #1885)
         SessionService.end_sessions_after_security_event(user, by=oidc_audit.BY_PASSWORD_CHANGE, request=self.request)
+        if str(self.request.session.get(SESSION_KEY, "")) == str(user.pk):
+            # Der Browser war selbst mit diesem Konto angemeldet: Seine Sitzung ist eben mit geendet. Ohne Leeren
+            # speicherte die Antwort sie erneut und scheiterte an der gelöschten Zeile (SessionInterrupted, 400).
+            self.request.session.flush()
         confirm_email(user)
         security_notifications.notify(
             user,
