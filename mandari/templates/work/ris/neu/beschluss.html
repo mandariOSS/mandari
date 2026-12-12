@@ -20,7 +20,7 @@ und mit der veröffentlichten Statusmeldung als Vermerk, außer die Verwaltung i
         <span>TOP {{ item.number }}</span>
         {% if item.resolution_number %}<span class="tabular-nums">Beschluss {{ item.resolution_number }}</span>{% endif %}
         <span>{{ item.gremium|default:"Gremium" }}, {{ item.meeting.start|date:"j. F Y" }}</span>
-        <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 shrink-0 rounded-full {% if item.vote_result == 'approved' %}bg-green-600{% elif item.vote_result == 'rejected' %}bg-red-600{% else %}bg-gray-400{% endif %}" aria-hidden="true"></span>{{ item.get_vote_result_display }}</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 shrink-0 rounded-full {% if item.ergebnis == 'approved' %}bg-green-600{% elif item.ergebnis == 'rejected' %}bg-red-600{% else %}bg-gray-400{% endif %}" aria-hidden="true"></span>{{ item.ergebnis_label }}{% if item.ergebnis_abgeleitet %}<span class="text-gray-500 dark:text-gray-400" title="Abgeleitet aus dem Ergebnistext des Ratsinformationssystems: {{ item.result }}">&nbsp;(laut Ergebnistext)</span>{% endif %}</span>
     </p>
     {% endif %}
 </c-rahmen.kopfband>
@@ -43,7 +43,7 @@ und mit der veröffentlichten Statusmeldung als Vermerk, außer die Verwaltung i
 
     <aside class="min-w-0 space-y-8" aria-label="Umsetzung und Sitzung">
         <c-rahmen.band ton="grau" dicht titel="Umsetzung" titel_id="umsetzung-titel" data-testid="umsetzung">
-            {% if item.vote_result == 'approved' %}
+            {% if item.ergebnis == 'approved' %}
             <p class="mt-2 text-sm">{% include "work/ris/neu/_umsetzung.html" %}</p>
             <c-ui.angaben class="mt-3">
                 {% if zustaendigkeit %}<dt>Zuständig</dt><dd>{{ item.zustaendig|default:"–" }}</dd>{% endif %}
@@ -52,7 +52,7 @@ und mit der veröffentlichten Statusmeldung als Vermerk, außer die Verwaltung i
             </c-ui.angaben>
             {% if item.vermerk %}<p class="mt-3 text-sm text-gray-800 dark:text-gray-200 whitespace-pre-line wrap-break-word">{{ item.vermerk }}</p>{% endif %}
             {% else %}
-            <c-rahmen.satz>{{ item.get_vote_result_display }}: keine Umsetzung.</c-rahmen.satz>
+            <c-rahmen.satz>{{ item.ergebnis_label }}: keine Umsetzung.</c-rahmen.satz>
             {% endif %}
         </c-rahmen.band>
 

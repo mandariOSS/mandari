@@ -33,6 +33,7 @@ from mandari_oparl import (
     ProcessedPaper,
     ProcessedPerson,
 )
+from mandari_oparl.ergebnistext import DERIVED_AGENDA_ITEM_COLUMNS
 from mandari_oparl.extensions import AGENDA_ITEM_COLUMNS, MEETING_COLUMNS
 from mandari_oparl.utils import parse_datetime
 from sqlalchemy import Text, and_, bindparam, case, func, literal, literal_column, or_, select, text, update
@@ -3059,7 +3060,7 @@ class DatabaseStorage:
                 raw_json=item.raw_json,
                 created_at=func.now(),
                 updated_at=func.now(),
-                **_extension_columns(item.decision, AGENDA_ITEM_COLUMNS),
+                **_extension_columns(item.decision, AGENDA_ITEM_COLUMNS + DERIVED_AGENDA_ITEM_COLUMNS),
             )
             update_set = {
                 "meeting_id": meeting_id,
@@ -3069,7 +3070,7 @@ class DatabaseStorage:
                 "public": stmt.excluded.public,
                 "result": stmt.excluded.result,
                 "resolution_text": stmt.excluded.resolution_text,
-                **{name: getattr(stmt.excluded, name) for name in AGENDA_ITEM_COLUMNS},
+                **{name: getattr(stmt.excluded, name) for name in AGENDA_ITEM_COLUMNS + DERIVED_AGENDA_ITEM_COLUMNS},
                 "oparl_created": stmt.excluded.oparl_created,
                 "raw_json": stmt.excluded.raw_json,
                 # Markierung aufheben, außer bei einer Rücknahme aus Datenschutzgründen
