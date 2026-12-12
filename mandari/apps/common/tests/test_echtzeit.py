@@ -11,8 +11,9 @@ Echtzeit-Plattform (Issue #1821): Themen, Hinweise nach dem Commit, Postausgang 
   Seite geändert hat, und alles, wenn diese Zeit vergessen ist.
 - WebSocket: ohne Anmeldung kein Aufbau; ``verbunden`` nennt die Serverzeit; fremde Themen und Nicht-Texte abgelehnt;
   der eigene Tab bekommt seinen Hinweis nicht; ein Abo mit ``seit`` meldet sofort, was sich in der Lücke geändert hat;
-  nach Ablauf der Prüffrist zählt das aktuelle Recht, und endet dabei die Sitzung, kommt kein Hinweis mehr; zu viele
-  Nachrichten schließen die Verbindung.
+  nach Ablauf der Prüffrist zählt das aktuelle Recht, und endet dabei die Sitzung, kommt kein Hinweis mehr; endet eine
+  Sitzung des Kontos (``sessions_ended``), prüft jede Verbindung des Kontos sofort und nur die beendete schließt
+  (Issue #1885); zu viele Nachrichten schließen die Verbindung.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ from django.test import RequestFactory
 
 from apps.accounts.websocket import CLOSE_SESSION_ENDED
 from apps.common.echtzeit import consumer as consumer_modul
-from apps.common.echtzeit import hinweise, themen
+from apps.common.echtzeit import hinweise, sitzung, themen
 from apps.common.echtzeit.consumer import CLOSE_UNAUTHENTICATED, CLOSE_ZU_VIELE, EchtzeitConsumer
 from apps.common.tests import factories
 
@@ -613,6 +614,105 @@ def test_endet_die_sitzung_kommt_kein_hinweis_mehr(monkeypatch: pytest.MonkeyPat
 
     assert asyncio.run(lauf()) == [{"type": "websocket.close", "code": CLOSE_SESSION_ENDED}]
     assert themen.gruppe(thema) in ausgetragen, "Gruppe vor dem Schließen ausgetragen, nicht erst nach Ablauf"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_sitzungsende_des_kontos_schliesst_sofort(monkeypatch: pytest.MonkeyPatch, freigaben: dict[str, Any]) -> None:
+    """Ohne Hinweis und vor Ablauf der Prüffrist: Die Nachricht an die Gruppe des Kontos lässt sofort prüfen."""
+    konto: Any = cast(Any, factories).UserFactory()
+    thema = f"{ART}.{ERLAUBT}"
+
+    async def lauf() -> list[dict[str, Any]]:
+        kommunikator = await _verbinden(konto)
+        await kommunikator.send_json_to({"type": "abonnieren", "themen": [thema]})
+        await kommunikator.receive_json_from()
+        monkeypatch.setattr(consumer_modul, "session_valid", lambda consumer, konto: False)
+        await get_channel_layer().group_send(sitzung.konto_gruppe(konto.pk), dict(sitzung.EREIGNIS))
+        ausgaben = [await kommunikator.receive_output()]
+        # Auch ein Hinweis danach kommt nicht mehr an: Die Gruppe des Themas ist ausgetragen
+        await _hinweis(thema)
+        assert await kommunikator.receive_nothing(timeout=0.2)
+        await kommunikator.disconnect()
+        return ausgaben
+
+    assert asyncio.run(lauf()) == [{"type": "websocket.close", "code": CLOSE_SESSION_ENDED}]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_gilt_die_eigene_sitzung_bleibt_die_verbindung(freigaben: dict[str, Any]) -> None:
+    """Die Sitzung, aus der die Person den Schritt ausgelöst hat, bleibt verbunden und bekommt weiter Hinweise."""
+    konto: Any = cast(Any, factories).UserFactory()
+    thema = f"{ART}.{ERLAUBT}"
+
+    async def lauf() -> dict[str, Any]:
+        kommunikator = await _verbinden(konto)
+        await kommunikator.send_json_to({"type": "abonnieren", "themen": [thema]})
+        await kommunikator.receive_json_from()
+        await get_channel_layer().group_send(sitzung.konto_gruppe(konto.pk), dict(sitzung.EREIGNIS))
+        assert await kommunikator.receive_nothing(timeout=0.2)
+        await _hinweis(thema)
+        nachricht: dict[str, Any] = await kommunikator.receive_json_from()
+        await kommunikator.disconnect()
+        return nachricht
+
+    assert asyncio.run(lauf()) == {"type": "geaendert", "thema": thema}
+
+
+@pytest.mark.django_db(transaction=True)
+def test_ohne_gruppe_des_kontos_prueft_jeder_hinweis(
+    monkeypatch: pytest.MonkeyPatch, freigaben: dict[str, Any]
+) -> None:
+    """Scheitert das Eintragen in die Gruppe des Kontos, prüft jede Zustellung sofort, nicht erst nach der Frist."""
+    konto: Any = cast(Any, factories).UserFactory()
+    thema = f"{ART}.{ERLAUBT}"
+    layer = get_channel_layer()
+    eintragen = layer.group_add
+
+    async def ohne_konto(gruppe: str, kanal: str) -> None:
+        if gruppe == sitzung.konto_gruppe(konto.pk):
+            raise ConnectionError("Kanalschicht weg")
+        await eintragen(gruppe, kanal)
+
+    monkeypatch.setattr(layer, "group_add", ohne_konto)
+
+    async def lauf() -> list[dict[str, Any]]:
+        kommunikator = await _verbinden(konto)
+        await kommunikator.send_json_to({"type": "abonnieren", "themen": [thema]})
+        await kommunikator.receive_json_from()
+        # Innerhalb der Prüffrist, die Nachricht beim Sitzungsende erreicht die Verbindung nicht
+        monkeypatch.setattr(consumer_modul, "session_valid", lambda consumer, konto: False)
+        await _hinweis(thema)
+        ausgaben = [await kommunikator.receive_output()]
+        await kommunikator.disconnect()
+        return ausgaben
+
+    assert asyncio.run(lauf()) == [{"type": "websocket.close", "code": CLOSE_SESSION_ENDED}]
+
+
+@pytest.mark.django_db
+def test_sitzungsende_meldet_die_gruppe_des_kontos_nach_dem_commit(
+    monkeypatch: pytest.MonkeyPatch, django_capture_on_commit_callbacks: Any
+) -> None:
+    from apps.accounts.signals import announce_sessions_ended
+
+    gesendet: list[str] = []
+    monkeypatch.setattr(sitzung, "senden", gesendet.append)
+    konto = SimpleNamespace(pk=uuid.uuid4())
+
+    with django_capture_on_commit_callbacks(execute=True):
+        announce_sessions_ended(konto)
+        assert gesendet == [], "erst nach dem Commit"
+
+    assert gesendet == [sitzung.konto_gruppe(konto.pk)]
+
+
+def test_sitzungsende_ueberlebt_ausfall_der_kanalschicht(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Kaputt:
+        async def group_send(self, gruppe: str, nachricht: dict[str, Any]) -> None:
+            raise ConnectionError("Kanalschicht weg")
+
+    monkeypatch.setattr("channels.layers.get_channel_layer", lambda *args, **kwargs: Kaputt())
+    sitzung.senden(sitzung.konto_gruppe(uuid.uuid4()))
 
 
 @pytest.mark.django_db(transaction=True)

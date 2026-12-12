@@ -35,5 +35,10 @@ class CommonConfig(AppConfig):
 
         admin_protokoll_neutral()
 
+        # Endet eine Sitzung, prüfen die Verbindungen ws/echtzeit/ des Kontos sofort nach (Issue #1885)
+        from .echtzeit import sitzung as echtzeit_sitzung
+
+        echtzeit_sitzung.register()
+
         # Widersprüche der Schalter auch in manage.py check --deploy (Issue #964)
         from .doctor import schalter  # noqa: F401 – der Import registriert die Prüfung

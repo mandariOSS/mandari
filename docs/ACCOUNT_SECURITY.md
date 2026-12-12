@@ -71,6 +71,28 @@ Faktor: ja/nein“ nur der Administration und Mitgliedern mit
   Stunde; darüber dieselbe Antwort ohne Versand.
 - **„Sitzung beenden“** löscht die Sitzung über den eingestellten Sitzungsspeicher
   (bei `cached_db` auch aus dem Cache).
+- **Sitzungen enden bei Sicherheitsereignissen** (Issue #1885,
+  `SessionService.end_sessions_after_security_event`). Mit ihnen enden ihre Einträge
+  in der Geräteliste, offene WebSocket-Verbindungen (Signal `sessions_ended`) und die
+  Zugänge verbundener Anwendungen (OpenID Connect, mit Auslöser im Prüfprotokoll):
+
+  | Ereignis | Welche Sitzungen enden |
+  |---|---|
+  | Passwort im Profil geändert | alle außer der, in der gewechselt wurde |
+  | Passwort über den Link aus der Mail neu gesetzt | alle |
+  | Zweiter Faktor im Profil abgeschaltet | alle außer der, in der abgeschaltet wurde |
+  | Zweiter Faktor per `reset_two_factor` zurückgesetzt | alle |
+  | Konto im Admin gesperrt (`is_active` aus) | alle |
+
+  Eine eigene Meldung „Sitzungen beendet“ gibt es dabei nicht. Die Hinweise zum
+  Abschalten und Zurücksetzen des zweiten Faktors nennen das Ende, die Hinweise zum
+  Passwort nennen es nicht, und eine Sperre legt keinen Hinweis an.
+
+  Die Live-Verbindung `ws/echtzeit/` tritt der Gruppe ihres Kontos bei
+  (`apps/common/echtzeit/sitzung.py`). Bei jedem Sitzungsende des Kontos prüft sie
+  ihre Sitzung sofort und schließt mit 4440, wenn sie nicht mehr gilt; die übrigen
+  Verbindungen (Bearbeiten, Vorbereitung, Protokollnotizen) tun das über ihre
+  Gruppe je Person.
 
 ## Sicherheitsschlüssel und Passkeys (WebAuthn/FIDO2)
 
@@ -123,8 +145,8 @@ nicht vertrauenswürdige Clients). Ohne Proxy wird `REMOTE_ADDR` verwendet.
   python manage.py reset_two_factor person@example.org --reason "Ticket 123, Identität per Rückruf geprüft"
   ```
 
-  Entfernt werden Authenticator-App, Backup-Codes und Sicherheitsschlüssel;
-  beim nächsten Login folgt die erneute Einrichtung.
+  Entfernt werden Authenticator-App, Backup-Codes und Sicherheitsschlüssel, und
+  alle Sitzungen des Kontos enden; beim nächsten Login folgt die erneute Einrichtung.
   Die Person erhält darüber einen Sicherheitshinweis per E-Mail.
 
 ## Sicherheitshinweise
