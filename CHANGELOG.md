@@ -28,9 +28,6 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 ### Abgekündigt
 - Suche, alte Wege der Indexierung (#527): Die Signale in `insight_core/signals.py` und die Indexierung im Ingestor entfallen frühestens vier Wochen nach dieser Ankündigung, also nicht vor Mitte Januar 2027, mit einer MINOR-Version. Danach schreibt nur noch das Abonnement `suchindex` den Suchindex, und `SEARCH_INDEX_SUBSCRIPTION` kennt nur noch `aktiv`. Ohne Einstellung steht der Schalter heute auf `aus`, dann schreiben die alten Wege. Selbstbetreiber stellen vorher um: Worker mit Ereignistechnik betreiben (`manage.py doctor`, Prüfung `schalter`), dann wie in DEPLOYMENT.md, „Suchindex als Abonnement“, Abschnitt „Umschalten“ (pausieren, Schalter `aktiv`, Neustart, fortsetzen, einmal `reindex_elasticsearch`). Auf mandari.de läuft das Abonnement seit 12.12.2026.
 
-### Behoben
-- Vektorsuche, Einbettung über den Anbieter (Teil von #1694): `VEKTOR_DOKUMENTE=anbieter` verlangte bisher „KI im Bürgerportal“. Damit hätte die Erstbefüllung den Assistenten und die Zusammenfassungen im Bürgerportal mit eingeschaltet. Jetzt nimmt sie Schlüssel und Adresse aus den KI-Einstellungen mit denselben Prüfungen wie jeder Aufruf (Positivliste der Hosts), die Schalter der Funktionen bleiben, wie sie sind. Es gehen weiterhin nur öffentliche Dokumente des RIS an den Anbieter, Suchanfragen nie. Die Schätzformel für den Platz in DEPLOYMENT.md zählte Dateien ohne Text mit 5 Mio. Zeichen und ist korrigiert.
-
 ## [0.15.1] – 2026-12-12
 
 ### Sicherheit
