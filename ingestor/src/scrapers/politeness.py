@@ -100,6 +100,8 @@ class PoliteFetcher:
             timeout=httpx.Timeout(self.timeout),
             headers={"User-Agent": self.user_agent},
             follow_redirects=False,
+            # Nur geprüfte Adressen: Folgeseiten und Verweise stehen in den Seiten der Quelle
+            transport=redirects.pinned_transport(),
         )
         return self
 

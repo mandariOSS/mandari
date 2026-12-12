@@ -5,6 +5,7 @@ Abrufe bei fremden Servern: Ziel, Größe und robots.txt.
 - Datei-Downloads gehen nur an öffentliche Adressen; geprüft wird die Adresse, mit der die Verbindung entsteht
   (eine Namensauflösung je Verbindung). Nicht auflösbare Namen, interne Adressen und Weiterleitungen dorthin enden
   ohne Anfrage, die Datei gilt als übersprungen.
+- Dieselbe Bindung gilt für den OParl-Abgleich und die Scraper: Listen-, Folge- und Objektadressen nennt die Quelle.
 - Dateien werden unkomprimiert angefordert; mehrfach kodierte Antworten gelten als zu groß.
 - Regeln der robots.txt werden ohne regulären Ausdruck abgeglichen, in linearer Zeit.
 """
@@ -23,9 +24,11 @@ import pytest
 from mandari_oparl import ziel
 from mandari_oparl.robots import Rule
 
+from src.client.oparl_client import OParlClient
 from src.config import settings
 from src.extraction import extractor
 from src.extraction.extractor import TextExtractor
+from src.scrapers.politeness import PoliteFetcher
 
 OEFFENTLICH = "93.184.215.14"
 
@@ -245,6 +248,35 @@ async def test_download_fordert_unkomprimiert_an_und_weist_mehrfach_kodiertes_ab
     assert gesehen[0].headers["accept-encoding"] == "identity"
     # Die angefangene Datei bleibt nicht liegen
     assert list(tmp_path.rglob("*.part")) == []
+
+
+# --- OParl-Abgleich und Scraper ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def ohne_verbindung(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Jeder Name löst auf Loopback auf, und keine Verbindung darf entstehen."""
+    monkeypatch.setattr(settings, "fetch_allow_private_networks", False)
+    monkeypatch.setattr(settings, "fetch_internal_hosts", "")
+    _aufloesung(monkeypatch, ["127.0.0.1"])
+    monkeypatch.setattr(httpcore.AnyIOBackend, "connect_tcp", lambda *a, **k: pytest.fail("keine Verbindung erlaubt"))
+
+
+@pytest.mark.parametrize(
+    "adresse", ["http://intern.example.org/oparl/body/1/paper?page=2", "http://169.254.169.254/latest/meta-data/"]
+)
+async def test_oparl_abgleich_verbindet_nur_mit_geprueften_adressen(ohne_verbindung: None, adresse: str) -> None:
+    async with OParlClient(max_concurrent=1, wait_time=0) as client:
+        assert client._client is not None
+        with pytest.raises(ziel.BlockedDestinationError):
+            await client._client.get(adresse)
+
+
+async def test_scraper_verbindet_nur_mit_geprueften_adressen(ohne_verbindung: None) -> None:
+    async with PoliteFetcher(rate_limit_seconds=0) as fetcher:
+        assert fetcher._client is not None
+        with pytest.raises(ziel.BlockedDestinationError):
+            await fetcher._client.get("http://intern.example.org/bi/si0040.asp")
 
 
 # --- robots.txt ------------------------------------------------------------------------------------------

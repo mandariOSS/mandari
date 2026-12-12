@@ -1082,6 +1082,7 @@ Ingestor (`ingestor/src/config.py`; Groß- und Kleinschreibung egal):
 | `INGESTOR_HOST_MAX_CONCURRENT` | `2` | offene Anfragen je Server und Prozess; `0` = ohne Grenze |
 | `INGESTOR_MODIFIED_SINCE_MARGIN_MINUTES` | `120` | Sicherheitsabstand des Änderungsfensters |
 | `INGESTOR_USER_AGENT` (älter: `SCRAPER_USER_AGENT`) | siehe [Kennung](#kennung) | User-Agent des Ingestors (Abgleich, Scraper, Texterkennung, Sondierung) |
+| `INGESTOR_OPARL_MAX_RESPONSE_MB` | `64` | höchstens so viele MiB liest der Ingestor entpackt je Antwort einer Quelle (OParl-JSON, HTML-Seiten); eine größere Antwort zählt als Abruffehler |
 | `OPARL_REQUEST_TIMEOUT` | `60` | Zeitgrenze in Sekunden je Verbindungsaufbau und Lesevorgang |
 | `OPARL_MAX_RETRIES`, `OPARL_RETRY_BACKOFF` | `3`, `2.0` | Versuche bei Netzfehler und 5xx; Pausen `OPARL_RETRY_BACKOFF` hoch 0, 1, … Sekunden |
 | `OPARL_UA_PROBE_ENABLED` | `true` | Vergleichsanfrage nach HTTP 403 (Abgleich und `probe-ris`) |
