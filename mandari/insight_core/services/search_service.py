@@ -176,6 +176,15 @@ def _datei_passt(source: Mapping[str, Any], erlaubt: set[str], arten: set[str]) 
     return bool(arten) and source.get("art") in arten
 
 
+def _mit_vorgang_oder_art(es_query: dict[str, Any], arten: set[str]) -> dict[str, Any]:
+    """Dateien unter dem Filter „Art“: mit Vorgang (dessen Art prüft ``file_paper_filter`` nach) oder ohne Vorgang mit
+    einer der abgeleiteten ``arten``."""
+    erlaubt: list[dict[str, Any]] = [{"exists": {"field": "paper_id"}}]
+    if arten:
+        erlaubt.append({"terms": {"art": sorted(arten)}})
+    return {"bool": {"must": [es_query], "filter": [{"bool": {"should": erlaubt, "minimum_should_match": 1}}]}}
+
+
 def _nur_ohne_vorgang(es_query: dict[str, Any]) -> dict[str, Any]:
     """Nur Unterlagen ohne Vorgang mit abgeleiteter Art."""
     return {
@@ -316,8 +325,12 @@ class ElasticsearchService:
         ranking: str | None = None,
         sources: Mapping[str, list[str]] | None = None,
         boost: RelationBoost | None = None,
+        file_arten: set[str] | None = None,
     ) -> RankedHits:
         """Schritt 1: Rangfolge der besten ``depth`` Treffer je Index, gemischt; ohne Dokumentinhalte.
+
+        ``file_arten`` (Filter „Art“): Dateien nur mit Vorgang oder mit einer dieser abgeleiteten Arten
+        (``search_arten``), schon in der Abfrage, damit andere Unterlagen ohne Vorgang die Tiefe nicht verbrauchen.
 
         ``depth`` gilt für alle Indexe oder je Index; ``sources`` nennt je Index Felder, die schon dieser
         Schritt liefert (etwa ``paper_id`` der Dateien für die Gruppierung). ``boost`` gewichtet nach dem Bezug
@@ -329,7 +342,7 @@ class ElasticsearchService:
         name_part_is_rare = version == "v2" and bool(query) and self._name_part_is_rare(query, body_id, body_ids)
 
         def build(index_name: str, fuzzy: bool) -> dict[str, Any]:
-            return self._build_query(
+            es_query = self._build_query(
                 query,
                 body_id,
                 index_name,
@@ -342,6 +355,9 @@ class ElasticsearchService:
                 fuzzy=fuzzy,
                 name_part_is_rare=name_part_is_rare,
             )
+            if file_arten is not None and index_name == INDEX_FILES:
+                return _mit_vorgang_oder_art(es_query, file_arten)
+            return es_query
 
         depths = depth if isinstance(depth, Mapping) else dict.fromkeys(index_names, depth)
         felder = sources or {}
@@ -566,6 +582,7 @@ class ElasticsearchService:
             ranking=ranking,
             sources={INDEX_FILES: ["paper_id", "meeting_id", "art"]},
             boost=boost,
+            file_arten=(file_arten or set()) if file_paper_filter is not None else None,
         )
         if file_paper_filter is not None and INDEX_FILES in ranked.hits_by_index:
             files = ranked.hits_by_index[INDEX_FILES]
@@ -671,24 +688,26 @@ class ElasticsearchService:
                 date_from=date_from,
                 date_to=date_to,
             )
-            unterlagen: dict[str, Any] = {}
+        except Exception as e:  # ohne Zähler bleiben die Filter nutzbar
+            logger.warning(f"Filterzähler nicht ermittelbar: {e}")
+            return leer
+        unterlagen: dict[str, Any] = {}
+        try:
             if self.client.indices.exists(index=INDEX_FILES):
                 art = {"art": {"terms": {"field": "art", "size": 20}, "aggs": _JE_PUNKT}}
                 unterlagen = self._zaehlen(
                     INDEX_FILES,
-                    lambda **datum: _nur_ohne_vorgang(
-                        self._build_query(query, body_id, INDEX_FILES, **datum, **bereich)
-                    ),
+                    lambda **datum: self._build_query(query, body_id, INDEX_FILES, **datum, **bereich),
                     art,
                     {"zeitraum": {**_zeitraeume("meeting_date", today), "aggs": art}},
                     version,
                     query,
                     date_from=date_from,
                     date_to=date_to,
+                    einschraenken=_nur_ohne_vorgang,
                 )
-        except Exception as e:  # ohne Zähler bleiben die Filter nutzbar
-            logger.warning(f"Filterzähler nicht ermittelbar: {e}")
-            return leer
+        except Exception as e:  # etwa ``art`` ohne Zuordnung als keyword: die Vorgänge zählen trotzdem
+            logger.warning(f"Filterzähler der Unterlagen ohne Vorgang nicht ermittelbar: {e}")
         perioden = vorgaenge["zeitraum"]["buckets"]
         ohne_vorgang = unterlagen.get("zeitraum", {}).get("buckets", {})
         return {
@@ -712,25 +731,40 @@ class ElasticsearchService:
         *,
         date_from: str | None,
         date_to: str | None,
+        einschraenken: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Aggregationen ``im_zeitraum`` mit dem gewählten Zeitraum, ``je_zeitraum`` ohne ihn; ohne gewählten Zeitraum
-        in einer Abfrage. ``abfrage`` baut die Abfrage aus ``date_from``/``date_to``."""
+        in einer Abfrage. ``abfrage`` baut die Abfrage aus ``date_from``/``date_to``; ``einschraenken`` gilt nur für
+        die Aggregation, die Mindestrelevanz kommt aus der Abfrage selbst (dieselbe Treffermenge wie die Liste)."""
+
+        def zaehlen(es_query: dict[str, Any], aggs: dict[str, Any]) -> dict[str, Any]:
+            gezaehlt = einschraenken(es_query) if einschraenken is not None else es_query
+            return self._aggregieren(index_name, gezaehlt, aggs, version, query, probe=es_query)
+
         if not (date_from or date_to):
-            return self._aggregieren(index_name, abfrage(), {**im_zeitraum, **je_zeitraum}, version, query)
-        gewaehlt = self._aggregieren(
-            index_name, abfrage(date_from=date_from, date_to=date_to), im_zeitraum, version, query
-        )
-        return {**gewaehlt, **self._aggregieren(index_name, abfrage(), je_zeitraum, version, query)}
+            return zaehlen(abfrage(), {**im_zeitraum, **je_zeitraum})
+        gewaehlt = zaehlen(abfrage(date_from=date_from, date_to=date_to), im_zeitraum)
+        return {**gewaehlt, **zaehlen(abfrage(), je_zeitraum)}
 
     def _aggregieren(
-        self, index_name: str, es_query: dict[str, Any], aggs: dict[str, Any], version: str, query: str
+        self,
+        index_name: str,
+        es_query: dict[str, Any],
+        aggs: dict[str, Any],
+        version: str,
+        query: str,
+        *,
+        probe: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Aggregationen mit derselben Mindestrelevanz wie die Liste (v2 mit Suchbegriff)."""
+        """Aggregationen mit derselben Mindestrelevanz wie die Liste (v2 mit Suchbegriff); ``probe`` ist die Abfrage,
+        deren bester Treffer die Schwelle bestimmt (Standard: ``es_query``)."""
         relevanz = float(getattr(settings, "SEARCH_MIN_RELEVANCE", 0.05)) if version == "v2" and query else 0.0
         body: dict[str, Any] = {"query": es_query, "size": 0, "aggs": aggs}
         if relevanz > 0:
-            probe = self.client.search(index=index_name, body={"query": es_query, "size": 1, "_source": False})
-            bester = float(probe["hits"].get("max_score") or 0)
+            antwort = self.client.search(
+                index=index_name, body={"query": probe or es_query, "size": 1, "_source": False}
+            )
+            bester = float(antwort["hits"].get("max_score") or 0)
             if bester > 0:
                 body["min_score"] = bester * relevanz
         return dict(self.client.search(index=index_name, body=body)["aggregations"])
