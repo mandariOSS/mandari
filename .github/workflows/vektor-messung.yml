@@ -32,7 +32,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Postgres-Image mit pgvector bauen
         run: docker build -t mandari-postgres:messung deploy/postgres
@@ -47,7 +49,7 @@ jobs:
           docker run -d --name es --network host -e discovery.type=single-node -e xpack.security.enabled=false \
             -e xpack.ml.enabled=false -e ES_JAVA_OPTS="-Xms2g -Xmx2g" "$ES_IMAGE"
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
 
@@ -78,7 +80,7 @@ jobs:
             --ausgabe skalierung.json
           docker stats --no-stream >> maschine.txt
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: skalierung
@@ -91,8 +93,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
       - run: pip install httpx
@@ -100,7 +104,7 @@ jobs:
         run: |
           python scripts/vektorsuche_messung/daten.py --kommune 3ae1b038-cf57-5305-a49b-83108c0d6b96 \
             --seiten 5 --dateien 1 --vorgaben mandari/insight_search/bewertung/semantisch.json --ziel datensatz.json
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: datensatz
           path: datensatz.json
@@ -116,7 +120,9 @@ jobs:
       matrix:
         modell: [bge-m3, qwen3-0.6b, granite-278m]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Elasticsearch starten (Wörter, BM25)
         run: |
@@ -124,7 +130,7 @@ jobs:
           docker run -d --name es --network host -e discovery.type=single-node -e xpack.security.enabled=false \
             -e xpack.ml.enabled=false -e ES_JAVA_OPTS="-Xms1g -Xmx1g" "$ES_IMAGE"
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
 
@@ -133,7 +139,7 @@ jobs:
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install "sentence-transformers>=3.3" "transformers>=4.51" numpy "elasticsearch>=8.15,<9"
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: datensatz
 
@@ -150,7 +156,7 @@ jobs:
           python scripts/vektorsuche_messung/qualitaet.py --datensatz datensatz.json --modell "$MODELL" \
             --es http://localhost:9200 --ausgabe "qualitaet-$MODELL.json"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: qualitaet-${{ matrix.modell }}

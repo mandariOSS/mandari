@@ -43,7 +43,9 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Image bauen
         run: docker build --pull -t mandari-postgres:pruefung deploy/postgres
@@ -76,7 +78,7 @@ jobs:
 
       - name: Bei GHCR anmelden
         if: github.event_name != 'pull_request'
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -97,7 +99,7 @@ jobs:
 
       - name: Auf Schwachstellen prüfen
         if: github.event_name != 'pull_request'
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ steps.tags.outputs.fest }}
           severity: "CRITICAL,HIGH"
