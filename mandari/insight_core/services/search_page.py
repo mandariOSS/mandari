@@ -346,30 +346,40 @@ def art_zaehler(
 ) -> tuple[dict[str, int], dict[str, list[str]]]:
     """Zahlen je Art (zusammengefasst) und Originalwerte je Art aus den Filterzählern.
 
-    Unterlagen ohne Vorgang mit abgeleiteter Art (``search_arten``) zählen bei der Art derselben Klasse mit: zuerst bei
-    einer gewählten, dann bei einer der Vorgänge (im gewählten Zeitraum, sonst in irgendeinem), sonst unter eigenem
-    Namen. So bleibt eine gewählte Art angehakt, auch wenn im Zeitraum nur Unterlagen ohne Vorgang sie tragen.
+    Arten derselben Anfrageklasse (``search_arten``: „Große Anfragen“ der Vorgänge, „Große Anfrage“ der Unterlagen
+    ohne Vorgang) stehen unter einer Bezeichnung: zuerst einer gewählten, dann der häufigsten der Vorgänge (im
+    gewählten Zeitraum, sonst in irgendeinem), sonst der eigenen. So bleibt eine gewählte Art angehakt und zählt alles,
+    was sie findet, auch wenn im Zeitraum nur Unterlagen ohne Vorgang sie tragen.
     """
-    art_counts: dict[str, int] = {}
-    raw_by_label: dict[str, list[str]] = {}
+    je_label: dict[str, int] = {}
+    originale: dict[str, list[str]] = {}
     for raw, n in facets["paper_types"].items():
         label = normalize_paper_type(raw, slug) or raw
-        art_counts[label] = art_counts.get(label, 0) + n
-        raw_by_label.setdefault(label, []).append(raw)
-    abgeleitet: dict[str, int] = facets.get("arten_ohne_vorgang") or {}
-    if abgeleitet:
-        bekannt = [
-            *gewaehlt,
-            *sorted(art_counts, key=lambda label: -art_counts[label]),
-            *(
-                normalize_paper_type(raw, slug) or raw
-                for je in (facets.get("periods_by_type") or {}).values()
-                for raw in je
-            ),
-        ]
-        for art, n in abgeleitet.items():
-            label = next((b for b in bekannt if klasse_der_art(b) == art), "") or normalize_paper_type(art, slug) or art
-            art_counts[label] = art_counts.get(label, 0) + n
+        je_label[label] = je_label.get(label, 0) + n
+        originale.setdefault(label, []).append(raw)
+    bekannt = [
+        *gewaehlt,
+        *sorted(je_label, key=lambda label: -je_label[label]),
+        *(
+            normalize_paper_type(raw, slug) or raw
+            for je in (facets.get("periods_by_type") or {}).values()
+            for raw in je
+        ),
+    ]
+
+    def bezeichnung(art: str) -> str:
+        klasse = klasse_der_art(art)
+        return next((b for b in bekannt if klasse_der_art(b) == klasse), art) if klasse else art
+
+    art_counts: dict[str, int] = {}
+    raw_by_label: dict[str, list[str]] = {}
+    for label, n in je_label.items():
+        ziel = bezeichnung(label)
+        art_counts[ziel] = art_counts.get(ziel, 0) + n
+        raw_by_label.setdefault(ziel, []).extend(originale[label])
+    for art, n in (facets.get("arten_ohne_vorgang") or {}).items():
+        ziel = bezeichnung(art)
+        art_counts[ziel] = art_counts.get(ziel, 0) + n
     return art_counts, raw_by_label
 
 

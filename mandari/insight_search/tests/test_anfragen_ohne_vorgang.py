@@ -13,6 +13,10 @@ zählte im gewählten Zeitraum, sodass jeder andere 0 zeigte. Geprüft wird:
   Tagesordnungspunkt.
 - Die Suchseite nimmt die Unterlagen ohne Vorgang in den Filter „Art“ auf, zählt sie bei der Art derselben Klasse und im
   Zeitraum mit, und eine gewählte Art bleibt angehakt.
+- Der Filter „Art“ wirkt bei Dateien schon in der Abfrage (vor der Tiefe); die Zähler der Unterlagen nehmen ihre
+  Schwelle aus derselben Treffermenge wie die Liste.
+- Das Abonnement baut die Unterlagen an einem umbenannten Tagesordnungspunkt neu, und der Vollbau ersetzt Dokumente
+  derselben Version.
 """
 
 from __future__ import annotations
@@ -31,7 +35,10 @@ from insight_core.services.search_arten import art_ohne_vorgang, klasse_der_art,
 from insight_core.services.search_documents import file_to_doc
 from insight_core.services.search_filters import SearchQuery
 from insight_core.services.search_page import build_context, raw_types
+from insight_core.services.search_projection import context_file_ids
 from insight_core.services.search_service import ElasticsearchService, _datei_passt
+from insight_search import abonnement
+from insight_search.tests.fake_es import FakeElasticsearch
 
 # ---- Art aus dem Namen ------------------------------------------------------------------------------------------
 
@@ -93,6 +100,8 @@ def _punkt_mit_dateien(body: OParlBody, name: str) -> tuple[OParlAgendaItem, OPa
             name=teil,
             file_name=f"{teil}.pdf",
             mime_type="application/pdf",
+            text_content=f"{teil}: Text",
+            text_extraction_status="completed",
         )
         for teil in ("SV-2026-0815", "Antwort")
     )
@@ -130,8 +139,38 @@ def test_suchindex_ohne_art_bei_vorgang_und_bei_sammelpunkt(kommune: Callable[[s
         mime_type="application/pdf",
     )
     doc = file_to_doc(OParlFile.objects.get(pk=datei.pk))
-    # Mit Vorgang gilt dessen Art (Filter über ``papers_of_types``), keine eigene
+    # Mit Vorgang gilt dessen Art (Filter über ``papers_of_types`` und ``paper_type`` im Index), keine eigene
     assert doc["art"] is None and doc["agenda_item_id"] is None
+    assert doc["paper_type"] == "Große Anfragen"
+
+
+@pytest.mark.django_db
+def test_umbenannter_punkt_baut_seine_unterlagen_neu(kommune: Callable[[str], OParlBody]) -> None:
+    body = kommune("Anfragestadt")
+    punkt, anfrage, antwort = _punkt_mit_dateien(body, "Bericht der Verwaltung")
+
+    assert "name" in abonnement._CONTEXT_FIELDS["AgendaItem"]
+    assert sorted(context_file_ids("AgendaItem", [punkt.pk])) == sorted(
+        [(anfrage.pk, punkt.pk), (antwort.pk, punkt.pk)]
+    )
+
+
+def test_vollbau_ersetzt_dokumente_derselben_version(monkeypatch: pytest.MonkeyPatch) -> None:
+    es = FakeElasticsearch()
+    tally = abonnement.Tally()
+    abonnement.write(es, [abonnement.Operation("files", "d1", 5, {"id": "d1"})], tally)
+    monkeypatch.setattr(
+        abonnement, "iter_all_documents", lambda index, kommunen: iter([{"id": "d1", "art": "Anfrage"}])
+    )
+
+    # Ein Vollbau mit derselben Folgenummer (keine Ereignisse seit dem letzten) schreibt trotzdem
+    vollbau = abonnement.vollbau(es, "files", [], 5, shadow=False)
+
+    assert vollbau.indexed == 1 and vollbau.stale == 0
+    assert es.indizes["files"].docs["d1"].source["art"] == "Anfrage"
+    # Ein Ereignis derselben Folgenummer (nachgespielt) verliert weiter
+    abonnement.write(es, [abonnement.Operation("files", "d1", 5, {"id": "d1"})], tally)
+    assert tally.stale == 1 and es.indizes["files"].docs["d1"].source["art"] == "Anfrage"
 
 
 # ---- Filterzähler -----------------------------------------------------------------------------------------------
@@ -142,6 +181,7 @@ class _Zaehlindex:
 
     def __init__(self) -> None:
         self.abfragen: list[tuple[str, dict[str, Any]]] = []
+        self.proben: list[tuple[str, dict[str, Any]]] = []
         self.indices = self
 
     def exists(self, index: str) -> bool:
@@ -149,6 +189,7 @@ class _Zaehlindex:
 
     def search(self, index: str, body: dict[str, Any]) -> dict[str, Any]:
         if body.get("size") == 1:
+            self.proben.append((index, body))
             return {"hits": {"max_score": 10.0, "hits": []}}
         self.abfragen.append((index, body))
         aggs: dict[str, Any] = {}
@@ -204,6 +245,9 @@ def test_filterzaehler_zeitraum_ohne_gewaehlten_zeitraum(settings: Any) -> None:
     for body in dateien:
         assert body["query"]["bool"]["must_not"] == [{"exists": {"field": "paper_id"}}]
         assert body["query"]["bool"]["filter"] == [{"exists": {"field": "art"}}]
+    # Die Schwelle kommt aus allen Dateitreffern, wie in der Liste
+    proben = [body for name, body in index.proben if name == "files"]
+    assert len(proben) == 2 and all("must_not" not in json.dumps(body["query"]) for body in proben)
 
     assert facetten["paper_types"] == {"Antrag": 7}
     assert facetten["periods"] == {"12m": 7, "2y": 9, "5y": 20, "older": 61}
@@ -226,6 +270,70 @@ def test_filterzaehler_ohne_zeitraum_eine_abfrage_je_index(settings: Any) -> Non
     ]
 
 
+def test_filterzaehler_der_vorgaenge_bleiben_ohne_zuordnung_der_art(settings: Any) -> None:
+    settings.SEARCH_MIN_RELEVANCE = 0.05
+    index = _Zaehlindex()
+    suche = index.search
+
+    def ohne_art(index: str, body: dict[str, Any]) -> dict[str, Any]:
+        if index == "files" and body.get("size") == 0:
+            raise RuntimeError("illegal_argument_exception: Text fields are not optimised for terms aggregations")
+        return suche(index=index, body=body)
+
+    index.search = ohne_art  # type: ignore[method-assign]
+
+    facetten = _dienst(index).facet_counts("anfragen", body_id="b1", ranking="v2")
+
+    assert facetten["paper_types"] == {"Antrag": 7} and facetten["arten_ohne_vorgang"] == {}
+
+
+def test_artfilter_wirkt_bei_dateien_schon_in_der_abfrage(monkeypatch: pytest.MonkeyPatch) -> None:
+    dienst = ElasticsearchService.__new__(ElasticsearchService)
+    gebaut: dict[str, dict[str, Any]] = {}
+
+    class AbbruchError(Exception):
+        pass
+
+    def rangfolge(index_names: list[str], build: Callable[[str, bool], dict[str, Any]], *_: Any) -> Any:
+        gebaut.update({name: build(name, False) for name in index_names})
+        raise AbbruchError
+
+    monkeypatch.setattr(dienst, "_rank", rangfolge)
+    monkeypatch.setattr(dienst, "_name_part_is_rare", lambda *_args: False)
+
+    ohne_art_im_index = {
+        "bool": {"filter": [{"exists": {"field": "paper_id"}}], "must_not": [{"exists": {"field": "paper_type"}}]}
+    }
+    with pytest.raises(AbbruchError):
+        dienst.rank_hits(
+            "anfragen",
+            index_names=["papers", "files"],
+            ranking="v2",
+            paper_type=["Große Anfragen"],
+            file_arten={"Große Anfrage"},
+        )
+    # Dateien zu Vorgängen anderer Art und Unterlagen anderer Art entfallen schon in der Abfrage
+    assert gebaut["files"]["bool"]["filter"][0]["bool"]["should"] == [
+        {"terms": {"paper_type": ["Große Anfragen"]}},
+        ohne_art_im_index,
+        {"terms": {"art": ["Große Anfrage"]}},
+    ]
+    # Die Vorgänge selbst filtert ``paper_type`` wie bisher, ohne die Bedingung der Dateien
+    assert '{"terms": {"art"' not in json.dumps(gebaut["papers"], ensure_ascii=False)
+
+    with pytest.raises(AbbruchError):
+        dienst.rank_hits("anfragen", index_names=["files"], ranking="v2", paper_type=["Antrag"], file_arten=set())
+    assert gebaut["files"]["bool"]["filter"][0]["bool"]["should"] == [
+        {"terms": {"paper_type": ["Antrag"]}},
+        ohne_art_im_index,
+    ]
+
+    # Ohne Art der Vorgänge (nur aus Work denkbar): jede Datei mit Vorgang
+    with pytest.raises(AbbruchError):
+        dienst.rank_hits("anfragen", index_names=["files"], ranking="v2", file_arten=set())
+    assert gebaut["files"]["bool"]["filter"][0]["bool"]["should"] == [{"exists": {"field": "paper_id"}}]
+
+
 def test_datei_ohne_vorgang_passt_nur_mit_gewaehlter_art() -> None:
     assert _datei_passt({"paper_id": "p1"}, {"p1"}, set())
     assert not _datei_passt({"paper_id": "p2"}, {"p1"}, {"Große Anfrage"})
@@ -241,11 +349,14 @@ def test_datei_ohne_vorgang_passt_nur_mit_gewaehlter_art() -> None:
 class _Suchdienst:
     """Suchdienst mit den Zählern einer Kommune, die Große Anfragen seit Jahren nur als Tagesordnungspunkt liefert."""
 
-    def __init__(self, paper_types: dict[str, int]) -> None:
+    def __init__(self, paper_types: dict[str, int], abgeleitet: bool = True) -> None:
         self.paper_types = paper_types
+        self.abgeleitet = abgeleitet
         self.suchen: list[dict[str, Any]] = []
 
     def facet_counts(self, query: str, **_: Any) -> dict[str, Any]:
+        if not self.abgeleitet:
+            return {"paper_types": self.paper_types, "periods": {}, "periods_by_type": {}}
         return {
             "paper_types": self.paper_types,
             "periods": {"12m": 7, "2y": 9, "5y": 20, "older": 213},
@@ -313,6 +424,19 @@ def test_art_ohne_vorgang_erscheint_unter_der_art_der_vorgaenge() -> None:
     assert zeitraum["12m"] == "7" and zeitraum["older"] == "213"
     suche = dienst.suchen[0]
     assert suche["file_arten"] is None and suche["kinds"] is None
+
+
+@pytest.mark.parametrize("abgeleitet", [True, False])
+def test_gewaehlte_bezeichnung_fasst_die_klasse_zusammen(abgeleitet: bool) -> None:
+    # Gewählt ist die Einzahl der Unterlagen, im Zeitraum stehen auch Vorlagen „Große Anfragen“: eine Option
+    dienst = _Suchdienst({"Antrag": 7, "Große Anfragen": 2}, abgeleitet=abgeleitet)
+
+    kontext = _kontext(dienst, "q=anfragen&paper_type=Gro%C3%9Fe+Anfrage")
+
+    arten = {o["value"]: o for o in kontext["art_options"]}
+    assert "Große Anfragen" not in arten
+    assert arten["Große Anfrage"]["checked"] and arten["Große Anfrage"]["count"] == ("7" if abgeleitet else "2")
+    assert dienst.suchen[0]["paper_type"] == ["Große Anfragen"]
 
 
 def test_andere_art_laesst_unterlagen_ohne_vorgang_draussen() -> None:
