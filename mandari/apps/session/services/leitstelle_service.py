@@ -43,6 +43,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.common.encryption import EncryptedTextField
+from apps.common.feldverschluesselung import treffer_im_speicher
 from apps.common.params import text_param
 from apps.session import audit
 from apps.session.models import (
@@ -509,8 +510,10 @@ def normalize_query(raw: str) -> str:
 
 def search(membership: SessionTenantGroupMembership, user: Any, query: str) -> SearchResult:
     """
-    Einfache Datenbanksuche über Betreff und Nummer (Vorlagen), Name (Sitzungen) sowie Betreff und
-    Beschlussnummer (TOPs) aller Mandanten der Gruppe, je Trefferart begrenzt.
+    Einfache Suche über Betreff und Nummer (Vorlagen), Name (Sitzungen) sowie Betreff und Beschlussnummer (TOPs)
+    aller Mandanten der Gruppe, je Trefferart begrenzt. Betreff und Name sind verschlüsselt (#1695) und werden im
+    Speicher verglichen, unter den sichtbaren Zeilen in der Reihenfolge der Liste und nur bis zur Grenze; Nummern
+    sucht die Datenbank.
 
     Nichtöffentliches erscheint nur aus Mandanten, in denen die Person über ihre eigene Mitgliedschaft
     das NÖ-Sichtrecht hat – andernfalls wird es gar nicht erst abgefragt.
@@ -524,20 +527,31 @@ def search(membership: SessionTenantGroupMembership, user: Any, query: str) -> S
     np_papers = [access.tenant.pk for access in accesses if access.sees_non_public_papers]
     np_meetings = [access.tenant.pk for access in accesses if access.sees_non_public_meetings]
 
-    papers = (
+    sichtbare_vorlagen = (
         SessionPaper.objects.filter(tenant_id__in=ids)
-        .filter(Q(name__icontains=query) | Q(reference__icontains=query))
         .filter(Q(is_public=True) | Q(tenant_id__in=np_papers))
+        .order_by("-created_at", "pk")
+    )
+    papers = (
+        sichtbare_vorlagen.filter(
+            Q(reference__icontains=query)
+            | Q(pk__in=treffer_im_speicher(sichtbare_vorlagen, query, "name", grenze=SEARCH_LIMIT))
+        )
         .select_related("main_organization")
-        .defer(*_deferred(SessionPaper))
-        .order_by("-created_at", "pk")[:SEARCH_LIMIT]
+        .defer(*_deferred(SessionPaper))[:SEARCH_LIMIT]
     )
     result.papers = [_paper_row(by_id[p.tenant_id], p, when=p.date or p.created_at) for p in papers]
 
+    sichtbare_sitzungen = (
+        SessionMeeting.objects.filter(tenant_id__in=ids)
+        .filter(Q(is_public=True) | Q(tenant_id__in=np_meetings))
+        .order_by("-start", "pk")
+    )
     meetings = list(
         SessionMeeting.with_joint_flag(
-            SessionMeeting.objects.filter(tenant_id__in=ids, name__icontains=query)
-            .filter(Q(is_public=True) | Q(tenant_id__in=np_meetings))
+            sichtbare_sitzungen.filter(
+                pk__in=treffer_im_speicher(sichtbare_sitzungen, query, "name", grenze=SEARCH_LIMIT)
+            )
             .select_related("organization")
             .defer(*_deferred(SessionMeeting))
         ).order_by("-start", "pk")[:SEARCH_LIMIT]
@@ -545,13 +559,20 @@ def search(membership: SessionTenantGroupMembership, user: Any, query: str) -> S
     joint_meeting_service.prefetch_joint(meetings)
     result.meetings = [_meeting_row(by_id[m.tenant_id], m, when=m.start) for m in meetings]
 
-    items = (
+    sichtbare_tops = (
         SessionAgendaItem.objects.filter(meeting__tenant_id__in=ids)
-        .filter(Q(name__icontains=query) | Q(resolution_number__icontains=query))
         .filter(Q(is_public=True, meeting__is_public=True) | Q(meeting__tenant_id__in=np_meetings))
+        .order_by(*SEARCH_ITEM_ORDERING)
+    )
+    items = (
+        sichtbare_tops.filter(
+            Q(resolution_number__icontains=query)
+            | Q(pk__in=treffer_im_speicher(sichtbare_tops, query, "name", grenze=SEARCH_LIMIT))
+        )
         .select_related("meeting__organization")
-        .defer(*_deferred(SessionAgendaItem), *(f"meeting__{name}" for name in _deferred(SessionMeeting)))
-        .order_by(*SEARCH_ITEM_ORDERING)[:SEARCH_LIMIT]
+        .defer(*_deferred(SessionAgendaItem), *(f"meeting__{name}" for name in _deferred(SessionMeeting)))[
+            :SEARCH_LIMIT
+        ]
     )
     for item in items:
         meeting = item.meeting

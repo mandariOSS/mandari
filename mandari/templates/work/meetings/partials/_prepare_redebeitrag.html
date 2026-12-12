@@ -33,7 +33,7 @@
                                         <span class="text-gray-700 dark:text-gray-200 min-w-0 flex-1">
                                             Als Redebeitrag verknüpft:
                                             <template x-if="selectedItem.speechLinkedDocument.title">
-                                                <a :href="`/work/${orgSlug}/motions/${selectedItem.speechLinkedDocument.id}/`" target="_blank" rel="noopener"
+                                                <a :href="dokumentUrl(selectedItem.speechLinkedDocument.id)" target="_blank" rel="noopener"
                                                    class="font-medium text-primary-700 dark:text-primary-300 hover:underline"
                                                    x-text="selectedItem.speechLinkedDocument.title"></a>
                                             </template>
@@ -51,7 +51,7 @@
 
                                 <!-- Titel -->
                                 <input type="text" x-model="selectedItem.speechTitle"
-                                       @input="queueItemSave('speech-title', selectedItem, item => saveSpeechFields(item, { title: item.speechTitle }))"
+                                       @input="redetitelGeaendert"
                                        class="w-full px-3 py-2 text-sm bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden dark:text-gray-100"
                                        placeholder="Titel des Redebeitrags (optional)">
 
@@ -112,7 +112,7 @@
                                         Mit Organisation teilen
                                     </label>
                                     <div class="flex-1"></div>
-                                    <button type="button" @click="docModalOpen = true; docQuery = ''; docResults = []; searchDocs()"
+                                    <button type="button" @click="dokumentWahlOeffnen"
                                             x-show="!selectedItem.speechLinkedDocument"
                                             class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
                                         <i data-lucide="link" class="w-3.5 h-3.5"></i>

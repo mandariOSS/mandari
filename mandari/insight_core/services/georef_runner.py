@@ -14,6 +14,9 @@ Neuer Text stößt die Verortung zusätzlich direkt an (Issue #919, ADR Dokument
 ``TASKS_BACKEND=journal`` den Auftrag ``verortung_vorgang`` ein, der genau diesen Vorgang wie der Zeitplan
 verortet. Der Zeitplan bleibt das Sicherheitsnetz. Zeitplan und Auftrag beanspruchen einen Vorgang nur aus
 ``pending`` (``processing``), keiner verortet ihn also doppelt.
+
+Wird eine Anlage nach der Verortung gesperrt, nimmt jeder Lauf die aus dem Text abgeleiteten Orte zurück, auch bei
+abgeschalteter Verortung (``orte_gesperrter_anlagen_entfernen``).
 """
 
 from __future__ import annotations
@@ -36,6 +39,11 @@ NICHT_ZU_TUN: Final = "nicht_zu_tun"
 OHNE_STRASSEN: Final = "ohne_strassenverzeichnis"
 ABGESCHALTET: Final = "abgeschaltet"
 
+#: Herkunft von Verortungen, die nicht aus dem Text der Anlagen stammen; sie bleiben beim Aufräumen stehen
+NICHT_AUS_DEM_TEXT: Final = ("oparl", "manual", "plan_boundary")
+#: Höchstzahl der Vorgänge, die ein Lauf aufräumt (der nächste Lauf macht weiter)
+AUFRAEUMEN_JE_LAUF: Final = 200
+
 
 def auto_georef_enabled() -> bool:
     """Läuft die automatische Verortung (``GEOREF_ENABLED`` und ``GEOREF_AUTO_ENABLED``)?"""
@@ -57,6 +65,63 @@ def has_text_q() -> Any:
             source_missing_since__isnull=True,
         ).exclude(text_content="")
     )
+
+
+def orte_gesperrter_anlagen_entfernen(
+    limit: int | None = AUFRAEUMEN_JE_LAUF, *, nur_seit_verortung: bool = True
+) -> int:
+    """
+    Orte aus dem Text inzwischen gesperrter Anlagen zurücknehmen; Rückgabe: Zahl der aufgeräumten Vorgänge.
+
+    Gesperrt ist eine Anlage, die in der Quelle gelöscht, zurückgenommen oder verschwunden ist (``deleted``,
+    ``source_missing_since``). Ihr Text fließt in keine neue Verortung mehr ein (``has_text_q``,
+    ``collect_paper_text``); Orte, die vor der Sperre aus ihm abgeleitet wurden, stünden sonst weiter auf
+    Vorgangsseite und Karte und in der Umkreissuche. Der Ingestor sperrt per SQL ohne Signale, deshalb sucht der
+    Zeitplan solche Vorgänge selbst: automatische Orte aus dem Text und eine Anlage, die nach der letzten Verortung
+    gesperrt wurde. Entfernt werden alle automatischen Orte aus dem Text, auch die der KI; OParl-Orte, Einträge von
+    Hand, Punkte im Umring eines Bebauungsplans und im Admin bestätigte Orte bleiben. Der Vorgang geht auf
+    ``pending``: Hat er Text aus freien Anlagen, verortet ihn der nächste Lauf neu.
+
+    ``nur_seit_verortung=False`` nimmt auch Anlagen, die schon vor der letzten Verortung gesperrt waren (einmalig für
+    den Bestand, ``limit=None`` ohne Grenze).
+    """
+    from django.db.models import Exists, OuterRef, Q
+
+    from insight_core.models import OParlFile, OParlPaper, PaperLocation
+    from insight_core.services.paper_locations import sync_paper_locations
+
+    if nur_seit_verortung:
+        gesperrt = Q(deleted=True, deleted_at__gte=OuterRef("georef_extracted_at")) | Q(
+            source_missing_since__gte=OuterRef("georef_extracted_at")
+        )
+    else:
+        gesperrt = Q(deleted=True) | Q(source_missing_since__isnull=False)
+    anlagen = OParlFile.objects.filter(gesperrt, paper=OuterRef("pk"))
+    aus_dem_text = PaperLocation.objects.filter(paper=OuterRef("pk"), status=PaperLocation.STATUS_AUTO).exclude(
+        source__in=NICHT_AUS_DEM_TEXT
+    )
+    vorgaenge = (
+        OParlPaper.objects.filter(Exists(aus_dem_text), Exists(anlagen))
+        .exclude(georef_status="processing")
+        .order_by("pk")
+    )
+    if limit is not None:
+        vorgaenge = vorgaenge[:limit]
+
+    anzahl = 0
+    for paper in vorgaenge:
+        bisher = paper.locations if isinstance(paper.locations, list) else []
+        paper.locations = [
+            loc for loc in bisher if isinstance(loc, dict) and loc.get("source") in NICHT_AUS_DEM_TEXT
+        ] or None
+        paper.georef_status = "pending"
+        paper.save(update_fields=["locations", "georef_status", "updated_at"])
+        # Tabelle nachziehen: automatische Zeilen ohne Eintrag im JSON verschwinden, bestätigte bleiben
+        sync_paper_locations(paper)
+        anzahl += 1
+    if anzahl:
+        logger.info("Verortung: Orte aus gesperrten Anlagen bei %d Vorgängen zurückgenommen", anzahl)
+    return anzahl
 
 
 def _georef_one(paper: Any, stats: dict) -> bool:
@@ -132,6 +197,11 @@ def run_auto_georef_pass(limit: int | None = None) -> dict:
     Returns:
         Statistik-Dict (processed, completed, oparl_backfilled, skipped-Grund).
     """
+    # Vor den Schaltern: Die öffentlichen Ausgaben zeigen vorhandene Orte auch bei abgeschalteter Verortung
+    try:
+        orte_gesperrter_anlagen_entfernen()
+    except Exception:
+        logger.exception("Aufräumen der Orte gesperrter Anlagen fehlgeschlagen")
     if not getattr(settings, "GEOREF_ENABLED", True):
         return {"skipped": "GEOREF_ENABLED=False"}
     if not getattr(settings, "GEOREF_AUTO_ENABLED", True):

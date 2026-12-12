@@ -7,7 +7,7 @@
  *
  * - `colorPicker`: `data-color` (Startfarbe), `data-fallback-color` (wenn leer).
  *   Markup: `work/organization/settings.html`, `work/organization/role_form.html`,
- *   `work/organization/neu/_farbwahl.html`, `work/organization/neu/_farbe.html`.
+ *   `cotton/form/farbe.html` (c-form.farbe).
  * - `logoPreview`: `work/organization/settings.html`.
  * - `permissionsManager`: `data-is-admin="true|false"`; Kategorien über `data-category`
  *   an den Rechte-Checkboxen. Markup: `work/organization/role_form.html`.
@@ -68,6 +68,20 @@ export const logoPreview = defineComponent(() => ({
     if (!file) return
     this.removeLogo = false
     this.previewUrl = URL.createObjectURL(file)
+  },
+
+  /** Logo entfernen bzw. das Entfernen zurücknehmen; beim Entfernen fällt auch eine neu gewählte Datei weg. */
+  entfernenUmschalten() {
+    this.removeLogo = !this.removeLogo
+    if (!this.removeLogo) return
+    this.previewUrl = ''
+    const feld = this.$refs.logoInput as HTMLInputElement | undefined
+    if (feld) feld.value = ''
+  },
+
+  /** Klick auf die Vorschau öffnet die Dateiauswahl, solange das Logo nicht zum Entfernen vorgemerkt ist. */
+  dateiWaehlen() {
+    if (!this.removeLogo) (this.$refs.logoInput as HTMLInputElement | undefined)?.click()
   },
 }))
 

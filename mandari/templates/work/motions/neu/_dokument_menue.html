@@ -1,0 +1,33 @@
+{% comment %}
+Menü je Dokument in Tabelle und Kacheln (Issue #1820, wie in einem Cloud-Speicher): Öffnen, in neuem Tab öffnen, Teilen,
+Verschieben nach, Herunterladen als PDF oder Word, In den Papierkorb. Welche Punkte erscheinen, sagt motion.ablage
+(apps/work/motions/ablage.py, Zeilenaktionen); die Befehle prüfen die Rechte. Das Menü steht fest am Knopf
+(documentManager.menueAnKnopf), damit die Tabelle mit waagerechtem Scrollen es nicht abschneidet (#1018).
+Alpine: menue + documentManager (teilenDokument, verschiebenOeffnen, inDenPapierkorb). Kontext: motion, organization
+{% endcomment %}
+{% url 'work:document_editor' org_slug=organization.slug motion_id=motion.id as editor_url %}
+{% url 'work:document_export' org_slug=organization.slug motion_id=motion.id as export_url %}
+<div x-data="menue" class="relative" @keydown.escape="open = false"
+     @scroll.window.capture="open && menueAnKnopf($refs.knopf, $refs.menue)" @resize.window="open && menueAnKnopf($refs.knopf, $refs.menue)">
+    <button type="button" x-ref="knopf" @click="umschaltenUnd('menueAnKnopf', $refs.knopf, $refs.menue)" :aria-expanded="open.toString()" aria-haspopup="menu"
+            aria-label="Aktionen für „{{ motion.title|truncatechars:60 }}“" data-testid="dokument-menue"
+            class="inline-flex items-center justify-center w-8 h-8 rounded-md text-gray-600 dark:text-gray-400 hover:bg-white dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white lg:opacity-0 lg:group-hover:opacity-100 lg:focus:opacity-100" :class="open && 'lg:opacity-100'">
+        <i data-lucide="ellipsis-vertical" class="w-4 h-4" aria-hidden="true"></i>
+    </button>
+    <c-rahmen.menue x-show="open" x-ref="menue" x-cloak @click.outside="open = false" role="menu" aria-label="Aktionen für „{{ motion.title|truncatechars:60 }}“"
+         class="w-56 text-sm">
+        <c-rahmen.menue-eintrag href="{{ editor_url }}" icon="file-pen-line">Öffnen</c-rahmen.menue-eintrag>
+        <c-rahmen.menue-eintrag href="{{ editor_url }}" icon="external-link" target="_blank" rel="noopener">In neuem Tab öffnen</c-rahmen.menue-eintrag>
+        {% if motion.ablage.teilen %}
+        <c-rahmen.menue-eintrag icon="user-plus" @click="dann('teilenDokument', '{{ motion.id }}')" data-testid="menue-teilen">Teilen …</c-rahmen.menue-eintrag>
+        {% endif %}
+        {% if motion.ablage.verschieben %}
+        <c-rahmen.menue-eintrag icon="folder-input" @click="dann('verschiebenOeffnen', ['{{ motion.id }}'], '{{ motion.title|truncatechars:60|escapejs }}', '{{ motion.folder_id|default_if_none:'' }}')" data-testid="menue-verschieben">Verschieben nach …</c-rahmen.menue-eintrag>
+        {% endif %}
+        <c-rahmen.menue-eintrag href="{{ export_url }}?format=pdf" icon="download">Als PDF herunterladen</c-rahmen.menue-eintrag>
+        <c-rahmen.menue-eintrag href="{{ export_url }}?format=docx" icon="file-type">Als Word herunterladen</c-rahmen.menue-eintrag>
+        {% if motion.ablage.loeschen %}
+        <c-rahmen.menue-eintrag icon="trash-2" gefahr @click="dann('inDenPapierkorb', ['{{ motion.id }}'])" data-testid="menue-papierkorb">In den Papierkorb</c-rahmen.menue-eintrag>
+        {% endif %}
+    </c-rahmen.menue>
+</div>

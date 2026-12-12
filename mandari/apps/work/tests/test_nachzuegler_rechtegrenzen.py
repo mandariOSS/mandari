@@ -17,6 +17,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.faction.models import FactionAgendaItem, FactionMeeting
 from apps.work.motions.models import DocumentFolder, Motion
 from apps.work.tasks import import_service
@@ -95,7 +96,9 @@ def test_import_legt_labels_nur_mit_verwaltungsrecht_an(org: Any, make_member: A
     gefunden = aufloesung.resolve(["haushalt", "Neu erfunden"])
 
     assert [label.name for label in gefunden] == ["Haushalt"]
-    assert not TaskLabel.objects.filter(organization=org, name="Neu erfunden").exists()
+    assert not TaskLabel.objects.filter(
+        pk__in=pks_wo(TaskLabel.objects.filter(organization=org), "name", lambda w: w == ("Neu erfunden"))
+    ).exists()
     assert "Neu erfunden" in aufloesung.warning() and "verwalten" in aufloesung.warning()
 
     aufloesung = import_service._LabelResolver(org, mit)

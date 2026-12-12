@@ -1,7 +1,7 @@
 # API-first ohne Ausnahme: Jede Datenänderung ist ein Befehl, die Oberfläche ein Client
 
-- Status: angenommen
-- Datum: 2026-11-28
+- Status: angenommen, umgesetzt (02.12.2026)
+- Datum: 2026-11-28, ergänzt am 30.11. und 02.12.2026 (Abgrenzung, Prüfung je Befehl, Stand der Umsetzung)
 - Issue: #1588 (Teil von #489), Datendrehscheibe #476
 - Paket: Drehscheibe und Plattform
 - Erweitert: [Eine Schnittstelle: API-first](20261105-eine-schnittstelle-api-first.md)
@@ -45,10 +45,14 @@ Die Projektleitung hat am 28.11.2026 entschieden: **mandari wird API-first ohne 
 5. **Ein Scope öffnet nur den Weg.** Rechte prüft immer der Handler, so wie für die Oberfläche. Ein Token im Namen einer
    Person darf nie mehr als die Person. Dienste ohne Person schreiben nicht über diesen Weg. Ein Modul darf den Zugang
    über Anwendungen an ein eigenes Recht knüpfen (Session: „API-Zugang“), damit der Mandant entscheidet, ob seine Leute
-   über Anwendungen arbeiten.
+   über Anwendungen arbeiten. Der Rückweg eines angebundenen Dienstes ohne Person ist trotzdem ein Befehl mit Vertrag,
+   Dispatcher und Quittung, nur mit eigenem Endpunkt und einem Dienstkonto, das an einen Mandanten gebunden ist
+   (Protokolldienst: `session.minutes_draft.propose`, #1592). Er ist der einzige Handler ohne Freigabe.
 6. **Die CI setzt das durch.** Ein Ratchet zählt die ORM-Schreibzugriffe in Views je Datei; der Bestand darf nur
-   sinken (`scripts/check_view_writes_ratchet.py`, Kennzahl K9). Die Befehlsparität im Job „Schnittstelle“ verlangt
-   für jeden Befehl eine Operation; die Liste der Ausnahmen ist leer und darf nicht wachsen.
+   sinken (`scripts/check_view_writes_ratchet.py`, Kennzahl K9, seit 02.12.2026 null). Die Befehlsparität im Job
+   „Schnittstelle“ verlangt für jeden Befehl eine Operation, ohne Ausnahmeliste. Ein Test prüft je freigegebenem
+   Befehl, dass Oberfläche und Schnittstelle denselben Handler erreichen und keine Fachfunktion an ihm vorbei
+   aufgerufen wird (Abschnitt „Prüfung“).
 
 ### Kriterien für eigene Dienste
 
@@ -59,12 +63,12 @@ Dienst dieselben Befehle über den `HttpClient` aus A6 an. An Verträgen, Handle
 nichts. Messbar ist das an den Kennzahlen K1, K5, K7 und K9 für den Teil, die alle bei null stehen müssen. Ein eigener
 Dienst nur der Ordnung halber kostet Betrieb, Latenz und Fehlerfälle und wird nicht gebaut.
 
-### Abgrenzung: was kein Befehl ist (Nachtrag 30.11.2026)
+### Abgrenzung: was kein Befehl ist
 
 Befehle gelten für Fachdaten, die eine angemeldete Person in einem Mandanten (Session, Work, später ein eigenes
-Bürgerportal) ändert. Drei Arten von Schreibzugriffen sind keine Befehle, weil sie ohne Person oder vor der Anmeldung
-laufen oder die Anmeldung selbst schützen. Auch sie schreiben nie in Views, sondern über den Dienst ihres Eigentümers
-(K9 zählt sie mit und steht bei null):
+Bürgerportal) ändert. Vier Arten von Schreibzugriffen sind keine Befehle, weil sie ohne Person oder vor der Anmeldung
+laufen, die Anmeldung selbst schützen oder nur das Lesen festhalten. Auch sie schreiben nie in Views, sondern über den
+Dienst ihres Eigentümers (K9 zählt sie mit und steht bei null):
 
 - **Identitätsanbieter (`apps.accounts`):** Anmeldung und Anmeldeversuche, Abmelden, Registrierung, Bestätigung der
   E-Mail-Adresse, Passwort zurücksetzen, Sitzungen und Sicherheitsschlüssel des eigenen Kontos. Sie folgen den
@@ -76,6 +80,17 @@ laufen oder die Anmeldung selbst schützen. Auch sie schreiben nie in Views, son
 - **Betriebsdaten und Bereitstellung:** Messwerte wie die Nutzung des KI-Assistenten und Anmeldeversuche sowie die
   Bereitstellung aus dem Kundenportal (Dienstkonto, kein Auftrag einer Person; Punkt 5). Sie schreibt über die
   Mandantenverwaltung (`apps/tenants/schreiben.py`).
+- **Lesen mit Nachweis:** Downloads und Einsichten, die nur festhalten, wer was gelesen hat (Prüfprotokoll von Session,
+  Leitstelle, Betroffenenauskunft, Abruf einer Exportdatei). Der Eintrag entsteht über das Protokoll des Eigentümers
+  (`apps.session.audit`). Ein Export, der Daten ändert (etwa Positionen als ausgezahlt kennzeichnet), ist dagegen ein
+  Befehl (`session.allowance.export_sepa`); die Datei liest die Oberfläche danach.
+
+Ebenso kein eigener Befehl sind Zwischenablagen ohne fachliche Wirkung: Dateien, die eine Anwendung für das Profil
+Einreichung vorab hochlädt (`SessionSubmissionUpload`), wirken erst mit dem Befehl `submission.submit`, der sie einer
+Einreichung zuordnet. Der letzte Zugriff einer Person (`SessionUser.last_access`) ist ein Messwert wie oben.
+
+Diese Abgrenzung stand zuerst als Nachtrag vom 30.11.2026 unter dem ADR und ist seit dem 02.12.2026 Teil der
+Entscheidung.
 
 ### Verhältnis zu bestehenden Entscheidungen
 
@@ -89,8 +104,10 @@ laufen oder die Anmeldung selbst schützen. Auch sie schreiben nie in Views, son
   „Oberfläche ruft die eigene HTTP-Schnittstelle auf“ bleibt verworfen; die Oberfläche ruft den Dispatcher im Prozess.
 - **A5 (Verträge)** gilt unverändert. Befehle der internen Bereiche (`session.*`, `work.*`) haben den Eigentümer ihres
   Moduls und sind nie `oeffentlich`. Ihr Vertrag nennt je Feld einen `title`; die Oberfläche zeigt ihn in Meldungen.
-- **Lesen** bleibt bei den Abfragen des Eigentümers (Selektoren, OParl-Ausgaben). Eine eigene Abfrage-Schicht mit
-  Listen, Filtern und Seiten folgt in einem eigenen Schritt (#1588).
+- **Lesen** bleibt bei den Abfragen des Eigentümers (Selektoren, OParl-Ausgaben je Mandant, Profil Einreichung). Für
+  Listen nutzen alle Bereiche dieselben Seiten wie OParl (`apps/common/api/pages.py`). Lesende Operationen für
+  Anwendungen mit Scopes je Bereich, auch für Dateien wie Exporte und Anlagen, gehören zur Schnittstelle für eigene
+  Oberflächen (#1591); sie ändern nichts und brauchen deshalb keinen Befehl.
 
 ## Alternativen
 
@@ -123,17 +140,72 @@ laufen oder die Anmeldung selbst schützen. Auch sie schreiben nie in Views, son
 
 ## Umsetzung
 
-- **Fundament (#1588):** `hub.commands` (Freigabe `Exposure`, Mandantenbereiche, `ausfuehren` und `Ergebnis`),
-  `hub.api.befehle` (Operation, Anmeldung, Beschreibung), `apps.session.befehle` (Helfer `@befehl` mit Rechten nach dem
-  Rechtemodell von Session, `Kontext`), Scope `sitzung:schreiben`, Ratchet K9, Beispiel Textbausteine. Anleitung:
-  [DATENDREHSCHEIBE.md, Abschnitt 6](../DATENDREHSCHEIBE.md#6-einen-befehl-anlegen).
-- **Session und Work bereichsweise:** Folge-Issues mit der Liste der Schreibstellen je Bereich. Work bekommt zuerst
-  denselben Helfer (`apps/work/befehle`, Rechte über die Mitgliedschaft, eigener Scope).
-- **Fertig**, wenn K9 bei null steht und K1, K5 und K7 bei null sind.
+- **Fundament (#1588, 28.11.2026):** `hub.commands` (Freigabe `Exposure`, Mandantenbereiche, `ausfuehren` und
+  `Ergebnis`), `hub.api.befehle` (Operation, Anmeldung, Beschreibung), `apps.session.befehle` (Helfer `@befehl` mit
+  Rechten nach dem Rechtemodell von Session, `Kontext`), Scope `sitzung:schreiben`, Ratchet K9, Beispiel
+  Textbausteine. Anleitung: [DATENDREHSCHEIBE.md, Abschnitt 6](../DATENDREHSCHEIBE.md#6-einen-befehl-anlegen).
+- **Session (#1589):** alle Bereiche umgestellt, 174 freigegebene Befehle und der Rückweg des Protokolldienstes. Keine
+  Session-View schreibt mehr über das ORM.
+- **Work (#1590):** derselbe Helfer in `apps/work/befehle` (Rechte über die Mitgliedschaft, Scope `work:schreiben`),
+  237 freigegebene Befehle. Keine Work-View schreibt mehr über das ORM.
+- **Stand 02.12.2026:** K9 von 204 auf 0, 411 freigegebene Befehle, Befehlsparität ohne Ausnahmeliste, Prüfung je
+  Befehl (`hub/api/tests/test_befehle_ein_weg.py`). Damit ist die Befehlsschicht fertig: Neue Änderungen entstehen nur
+  noch als Befehl, sonst bricht die CI ab.
+- **Was bleibt, ist Trennung der Module, nicht Befehlsschicht:** K1 (Session schreibt beim Veröffentlichen in den
+  RIS-Bestand), K5 (Session-Spiegel liest `OParl*.objects`) und K7 (Importe zwischen Session, Work und Bürgerportal).
+  Sie stehen im Epic der Datendrehscheibe (#476) mit #537 (Session-Spiegel), #1590 und #538 (Work und Session) und
+  sind für einen Teil Voraussetzung, bevor er ein eigener Dienst wird (Kriterien oben).
 
 ## Prüfung (Fitnessfunktion)
 
-- `scripts/check_view_writes_ratchet.py` im Job „Qualität“: ORM-Schreibzugriffe in Views dürfen je Datei nur sinken.
-- `scripts/check_schnittstelle.py` im Job „Schnittstelle“: Jeder Befehl im Register hat eine Operation.
-- `hub/api/tests/test_befehle.py`: Für jeden freigegebenen Befehl gibt es die Operation mit `x-mandari-command`, und
-  derselbe Befehl aus Oberfläche und Schnittstelle erreicht denselben Handler.
+- `scripts/check_view_writes_ratchet.py` im Job „Qualität“: ORM-Schreibzugriffe in Views dürfen je Datei nur sinken
+  (Stand 0).
+- `scripts/check_schnittstelle.py` im Job „Schnittstelle“: Jeder Befehl im Register hat eine Operation, jede Operation
+  nennt einen Befehl des Registers. Eine Ausnahmeliste gibt es nicht mehr.
+- `hub/api/tests/test_schnittstelle.py`: Jede Version eines Befehls mit Handler hat ihre Operation, jeder Vertrag eines
+  Befehls einen Handler.
+- `hub/api/tests/test_befehle.py`: Für jeden freigegebenen Befehl gibt es die Operation mit `x-mandari-command`, sie
+  verlangt Anmeldung; Anmeldung, Idempotenz und Fehler der Operation.
+- `hub/api/tests/test_befehle_ein_weg.py`, je freigegebenem Befehl mit dem ersten Beispiel des Vertrags: Aufruf aus der
+  Oberfläche, über HTTP mit der Browser-Sitzung und über HTTP mit einem Access-Token gelangen bis zu demselben Handler
+  mit demselben Befehl und derselben Quittung (was der Handler dann entscheidet, prüfen die Tests der Module). Dazu
+  statisch: Kein Code außerhalb des eigenen Moduls verweist auf eine Fachfunktion; Fachfunktionen ruft nur der
+  Dispatcher. Dass der Handler im Paket des Eigentümers liegt, erzwingt die Registrierung (`Dispatcher.register`).
+
+## Nachtrag 06.12.2026: Lesen zwischen Modulen über Abfragen (#1590)
+
+„Lesen bleibt bei den Abfragen des Eigentümers“ ließ offen, wie ein Fachmodul die Abfragen eines anderen erreicht,
+ohne dessen Selektoren zu importieren (Vertrag „Fachmodule kennen sich nicht“). Work las deshalb Ladungen,
+Einreichungen und Rückmeldestände über Modelle und Dienste von Session.
+
+- **Abfragen der Drehscheibe** (`hub/abfragen.py`): Der Eigentümer meldet eine Abfrage mit
+  `@abfrage_handler("<modul>.<objekt>.<sicht>")` beim Start an, der Aufrufer stellt sie mit `abfragen(name, parameter,
+  mandant=…, akteur=…)`. Name, Mandant, Auslöser und Fehler (RFC 9457) wie bei Befehlen; der Bereich des Namens nennt
+  den Eigentümer, der Handler liegt in dessen Paket. Rechte prüft der Eigentümer im Handler.
+- **Ergebnis nur aus JSON-Werten** (Dateien als `Datei`): dieselbe Form wie über die Schnittstelle, nie Modellobjekte.
+  So kann eine Abfrage später ohne Umbau über HTTP laufen, wie heute schon der Rückmeldestand zwischen Installationen.
+- **Kein Befehl:** Abfragen ändern nichts, haben keinen Idempotenzschlüssel und keine Quittung und laufen in der
+  Transaktion des Aufrufers. Was festhalten muss, wer etwas gelesen hat, bleibt ein Befehl (Abschnitt „Abgrenzung“).
+- **Erste Abfragen:** Session beantwortet den Stand des Einreichungs-Tokens einer Verbindung und die Ladungen im Portal
+  von Work (`apps/session/abfragen.py`); Work fragt nur darüber (`apps/work/motions/verwaltung_lokal.py`,
+  `apps/work/meetings/ladungen.py`).
+
+Verworfen: die Selektoren des Eigentümers in die Drehscheibe verschieben (die Drehscheibe kennte dann die Tabellen der
+Fachmodule, A1) und eine HTTP-Schnittstelle im eigenen Prozess (A6, „Immer HTTP“).
+
+### Zweiter Teil: Einreichung und Rückmeldung (#1590)
+
+Auch Einreichung und Rückmeldung lesen über Abfragen (`session.application.*`, `session.api_token.lookup`). Zwei Dinge
+kamen dazu:
+
+- **Hinweise** (`hub/hinweise.py`): Bisher meldete Work Signale auf den Modellen von Session an, um die Rückmeldung im
+  selben Request anzustoßen. Jetzt melden die Signale in Session einen Hinweis, Work empfängt ihn und fragt nach dem
+  Commit den Stand ab. Ein Ereignis über den Ausgang hätte die Rückmeldung und ihre Benachrichtigungen in den Worker
+  verschoben (später und asynchron); das war ausdrücklich nicht gewollt.
+- **Geteilte Typen als Vertrag** (`hub/contracts/rueckmeldestand.py`): Den Rückmeldestand bauen Session und liest
+  Work; die Klassen liegen deshalb in der Drehscheibe. Verworfen: eine Kopie in Work (doppelter Code, zwei Stände
+  derselben Form) und das Zurückfallen auf Wörterbücher in den Vorlagen.
+
+Bewusst geblieben sind Lesezugriffe über Fremdschlüssel, die kein Import sind (`Motion.session_application` in der
+Eingangsbestätigung, `AdministrationConnection.tenant` für den Namen der Verwaltung). Sie fallen mit Stufe 2 der
+Installationsprofile (#1594), wenn die Fremdschlüssel zu Kennungen werden.

@@ -105,12 +105,12 @@ def an_treffer(treffer: list[dict[str, Any]]) -> None:
     Setzt ``vorschau`` an den Vorgangstreffern der Suche (``search_presentation.present_groups``): zwei Abfragen für
     die ganze Seite, keine ohne Vorgangstreffer.
     """
-    from ..models import OParlPaper
+    from hub.ris import selectors as ris_selectors
 
     kennungen = [t["pk"] for t in treffer if t.get("kind") == "vorgang" and _ist_uuid(t.get("pk"))]
     if not kennungen:
         return
-    vorgaenge = OParlPaper.objects.filter(pk__in=kennungen, summary__isnull=False).only(
+    vorgaenge = ris_selectors.papers_with_summary(kennungen).only(
         "pk", "summary", "summary_stand", "summary_prompt_fassung", "paper_type", "name"
     )
     gefunden = vorschauen(vorgaenge)

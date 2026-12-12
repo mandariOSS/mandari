@@ -22,12 +22,14 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
 from django.test import Client
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import pks_wo, verschluesseln
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -79,6 +81,14 @@ def _upload(name: str, data: bytes) -> SimpleUploadedFile:
     return SimpleUploadedFile(name, data, content_type="text/plain")
 
 
+def _klartexte(media: Path) -> set[bytes]:
+    """Klartext aller Dateien im Speicher; Inhalte liegen verschlüsselt (#1695) und werden über ihr Feld gelesen."""
+    namen = [p.relative_to(media).as_posix() for p in media.rglob("*") if p.is_file()]
+    inhalte = {str(blob.file.name): blob for blob in SessionFileBlob.objects.filter(file__in=namen)}
+    assert set(namen) == set(inhalte), "Datei im Speicher ohne Inhaltseintrag"
+    return {bytes(blob.file.read()) for blob in inhalte.values()}
+
+
 @dataclass
 class Welt:
     tenant: SessionTenant
@@ -102,7 +112,9 @@ class Welt:
             payload["is_public"] = "on"
         response = client.post(f"{self.base}/files/upload/", payload)
         assert response.status_code == 302
-        return SessionFile.objects.filter(tenant=self.tenant, name=name).latest("created_at")
+        return SessionFile.objects.filter(
+            pk__in=pks_wo(SessionFile.objects.filter(tenant=self.tenant), "name", lambda w: w == (name))
+        ).latest("created_at")
 
     def replace(self, client: Client, session_file: SessionFile, name: str, data: bytes) -> Any:
         return client.post(f"{self.base}/files/{session_file.pk}/replace/", {"file": _upload(name, data)})
@@ -188,6 +200,29 @@ class TestAnlagenFassungen:
             assert status == 403, f"{url}: NÖ-Verlauf für Leser sichtbar"
             assert b"GEHEIM" not in data
 
+    def test_altinhalt_aus_noe_zeit_bleibt_nach_der_freigabe_geschuetzt(self, welt: Welt) -> None:
+        anlage = welt.upload(welt.clerk, "personalie.txt", b"GEHEIM alt", public=False)
+        welt.replace(welt.clerk, anlage, "bericht.txt", b"Bericht neu")
+        # Danach freigegeben: Die Freigabe gilt dem aktuellen Inhalt, nicht dem Altinhalt aus der NÖ-Zeit
+        SessionFile.objects.filter(pk=anlage.pk).update(is_public=True)
+
+        status, data, _ = _download(welt.viewer, f"{welt.base}/files/{anlage.pk}/fassungen/1/")
+        assert status == 404 and b"GEHEIM" not in data
+        verlauf = welt.viewer.get(f"{welt.base}/files/{anlage.pk}/fassungen/")
+        assert verlauf.status_code == 200 and b"personalie.txt" not in verlauf.content
+        assert _download(welt.viewer, f"{welt.base}/files/{anlage.pk}/download/")[:2] == (200, b"Bericht neu")
+        # Mit NÖ-Sichtrecht bleibt der Verlauf vollständig
+        status, data, _ = _download(welt.clerk, f"{welt.base}/files/{anlage.pk}/fassungen/1/")
+        assert (status, data) == (200, b"GEHEIM alt")
+        assert b"personalie.txt" in welt.clerk.get(f"{welt.base}/files/{anlage.pk}/fassungen/").content
+
+    def test_erst_freigegeben_dann_ersetzt_bleibt_fuer_leser_abrufbar(self, welt: Welt) -> None:
+        anlage = welt.upload(welt.clerk, "plan.txt", b"Plan alt")
+        welt.replace(welt.clerk, anlage, "plan.txt", b"Plan neu")
+
+        status, data, _ = _download(welt.viewer, f"{welt.base}/files/{anlage.pk}/fassungen/1/")
+        assert (status, data) == (200, b"Plan alt")
+
     def test_gleiche_datei_ersetzt_nichts(self, welt: Welt) -> None:
         anlage = welt.upload(welt.clerk, "plan.txt", b"Plan")
         response = welt.replace(welt.clerk, anlage, "plan.txt", b"Plan")
@@ -221,14 +256,14 @@ class TestSpeicher:
 
     def test_bestand_wird_nachtraeglich_erfasst_und_zusammengefuehrt(self, welt: Welt, media: Path) -> None:
         vorhanden = welt.upload(welt.clerk, "neu.txt", b"INHALT")
-        alt = SessionFile.objects.create(
-            tenant=welt.tenant,
-            paper=welt.paper,
-            name="altbestand.txt",
-            file=_upload("altbestand.txt", b"INHALT"),
-            version=3,
+        # Anlage aus der Zeit vor der Versionierung: Datei im Speicher ohne Inhaltseintrag (über das Feld
+        # gespeichert, ginge sie schon über den Inhalt, #1695)
+        alter_name = SessionFile._meta.get_field("file").storage.save(
+            "session/files/2025/01/altbestand.txt", ContentFile(b"INHALT")
         )
-        alter_name = alt.file.name
+        alt = SessionFile.objects.create(
+            tenant=welt.tenant, paper=welt.paper, name="altbestand.txt", file=alter_name, version=3
+        )
         assert alter_name != vorhanden.file.name
         with transaction.atomic():
             version = file_version_service.ensure_current_version(alt)
@@ -253,8 +288,9 @@ class TestSpeicher:
             welt.clerk.post(f"{welt.base}/files/{gesichert.pk}/delete/")
             welt.clerk.post(f"{welt.base}/files/{fluechtig.pk}/delete/")
 
-        inhalte = {p.read_bytes() for p in media.rglob("*") if p.is_file()}
-        assert inhalte == {b"IN DER FASSUNG"}, "Inhalt der Fassung gelöscht oder Ungesichertes liegen geblieben"
+        assert _klartexte(media) == {b"IN DER FASSUNG"}, (
+            "Inhalt der Fassung gelöscht oder Ungesichertes liegen geblieben"
+        )
         assert SessionFileVersion.objects.count() == 0
         # Die Fassung bleibt vollständig: nur mit NÖ-Recht, weil die Anlage nicht mehr existiert
         url = f"{welt.base}/papers/{welt.paper.pk}/fassungen/1/anlagen/{entry.pk}/"
@@ -443,7 +479,10 @@ class TestBeschlosseneFassung:
         )
         top = SessionAgendaItem.objects.create(meeting=sitzung, number="3", name="Radweg", paper=welt.paper)
         # Das Objekt am TOP ist veraltet; gesichert wird der Stand aus der Datenbank
-        SessionPaper.objects.filter(pk=welt.paper.pk).update(status="scheduled", name="Aktueller Betreff")
+        SessionPaper.objects.filter(pk=welt.paper.pk).update(
+            status="scheduled",
+            name=verschluesseln(welt.paper.tenant, "session.SessionPaper.name", "Aktueller Betreff"),
+        )
         top.vote_result = "approved"
         top.save()
         version = Version.objects.get(paper=welt.paper)
@@ -726,7 +765,10 @@ class TestGespeicherterStand:
         fassung = paper_version_service.snapshot(welt.paper, trigger=Version.TRIGGER_MANUAL)
         gelesen = SessionPaper.objects.select_related("tenant").get(pk=welt.paper.pk)
         # Nach dem Laden stellt jemand die Vorlage auf nichtöffentlich und ändert den Text
-        SessionPaper.objects.filter(pk=welt.paper.pk).update(is_public=False, resolution_text="Anderer Text")
+        SessionPaper.objects.filter(pk=welt.paper.pk).update(
+            is_public=False,
+            resolution_text=verschluesseln(welt.paper.tenant, "session.SessionPaper.resolution_text", "Anderer Text"),
+        )
 
         paper_version_service.restore(gelesen, fassung, user=None)
 
@@ -737,7 +779,12 @@ class TestGespeicherterStand:
     def test_wiederherstellen_nach_vorlegen_wird_abgewiesen(self, welt: Welt) -> None:
         fassung = paper_version_service.snapshot(welt.paper, trigger=Version.TRIGGER_MANUAL)
         gelesen = SessionPaper.objects.select_related("tenant").get(pk=welt.paper.pk)
-        SessionPaper.objects.filter(pk=welt.paper.pk).update(status="review", resolution_text="Vorgelegter Text")
+        SessionPaper.objects.filter(pk=welt.paper.pk).update(
+            status="review",
+            resolution_text=verschluesseln(
+                welt.paper.tenant, "session.SessionPaper.resolution_text", "Vorgelegter Text"
+            ),
+        )
 
         with pytest.raises(paper_version_service.RestoreRefusedError):
             paper_version_service.restore(gelesen, fassung, user=None)

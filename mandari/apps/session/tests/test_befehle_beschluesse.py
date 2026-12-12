@@ -15,6 +15,7 @@ from collections.abc import Iterator
 import pytest
 from django.core.cache import cache
 
+from apps.common.feldverschluesselung import verschluesseln
 from apps.session import befehle
 from apps.session.befehle import beschluesse as b
 from apps.session.models import SessionAgendaItem, SessionAuditLog, SessionResolutionForwarding, SessionUser
@@ -185,7 +186,10 @@ class TestBeschlusskontrolle:
 
     def test_schnittstelle_nur_genannte_felder(self, w: Welt) -> None:
         SessionAgendaItem.objects.filter(pk=w.top.pk).update(
-            implementation_recipient="Bauamt", implementation_deadline="2027-01-01"
+            implementation_recipient=verschluesseln(
+                w.tenant, "session.SessionAgendaItem.implementation_recipient", "Bauamt"
+            ),
+            implementation_deadline="2027-01-01",
         )
         response = api(w.genehmiger, w.tenant, b.BESCHLUSSKONTROLLE, {"agenda_item": str(w.top.pk), "status": "done"})
         assert response.status_code == 201, response.content

@@ -1,0 +1,20 @@
+{% load befehle %}
+{% comment %}
+Übernahme der Work-Daten aus einer früheren Veröffentlichung dieser Sitzung (Issue #868) in der Vorbereitung (neues
+Erscheinungsbild): unter dem Kopf, bei einer Sitzung ohne Tagesordnung unter dem Seitentitel. Kontext wie
+work/ris/partials/uebernahme.html; nach dem Zurücknehmen geht es zurück auf die Vorbereitung.
+{% endcomment %}
+{% if uebernahme %}
+<div class="vb-hinweis" role="status" data-testid="ris-uebernahme">
+    Das Ratsinformationssystem hat diese Sitzung unter neuer Kennung veröffentlicht. Work hat am {{ uebernahme.erfolgt_am|date:"d.m.Y" }} Vorbereitung, Redebeiträge, Aufgaben und Dokumente der Fraktion von der früheren Veröffentlichung übernommen.
+    {% if darf_zuruecknehmen %}
+    <form method="post" action="{% url 'work:ris_uebernahme_zuruecknehmen' org_slug=organization.slug meeting_id=meeting.id %}">
+        {% csrf_token %}
+        {% idempotenzschluessel %}
+        <input type="hidden" name="uebernahme" value="{{ uebernahme.pk }}">
+        <input type="hidden" name="zurueck" value="vorbereitung">
+        <button type="submit" class="wf-textlink">Übernahme zurücknehmen</button>
+    </form>
+    {% endif %}
+</div>
+{% endif %}

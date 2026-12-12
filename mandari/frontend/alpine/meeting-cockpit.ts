@@ -1,13 +1,16 @@
 /**
  * Sitzungscockpit des Session RIS (Issue #140): Stand live halten.
  *
- * Markup: `templates/session/cockpit/page.html` (`x-data="meetingCockpit"`, `data-ws-path`). Der Stand
- * `#cockpit-stand` ist ein HTMX-Fragment mit `hx-trigger="cockpit:refresh"`; diese Komponente löst das
- * Ereignis aus:
+ * Markup: `templates/session/cockpit/page.html` und `session/neu/cockpit.html` (`x-data="meetingCockpit"` mit
+ * `data-echtzeit="gremiensitzung.<sitzung>"`). Der Stand `#cockpit-stand` ist ein HTMX-Fragment mit
+ * `hx-trigger="cockpit:refresh"`; diese Komponente löst das Ereignis aus:
  *
- * - bei jedem Hinweis über den WebSocket (`{"type": "stand"}`) – der Socket trägt bewusst keinen Inhalt,
- *   jede Ansicht holt ihren Stand mit den eigenen Rechten ab; dicht folgende Hinweise ergeben einen Abruf;
- * - ohne Verbindung alle zwei Sekunden (Polling-Rückfall), mit Verbindung zur Sicherheit alle 30 Sekunden;
+ * - bei jedem Hinweis über die gemeinsame Verbindung der Echtzeit-Aktualisierung (Issue #1821, Ereignis `echtzeit`
+ *   aus `frontend/js/echtzeit.ts`) – sie trägt bewusst keinen Inhalt, jede Ansicht holt ihren Stand mit den eigenen
+ *   Rechten ab; dicht folgende Hinweise ergeben einen Abruf. Nach einem Wiederverbinden meldet `echtzeit.ts` jeden
+ *   Bereich einmal, Änderungen zwischen Seitenaufbau und Verbindung der Server;
+ * - ohne Verbindung oder solange der Server das Thema nicht angenommen hat alle zwei Sekunden (Polling-Rückfall),
+ *   nur solange die Seite sichtbar ist;
  * - nach einer abgewiesenen Aktion (`cockpit:nachladen` aus dem `HX-Trigger` der Antwort).
  *
  * Der Server antwortet mit 204, solange sich nichts geändert hat (`?v=` im Fragment).
@@ -21,12 +24,12 @@
  */
 
 import { defineComponent } from '../js/alpine/component'
+import { EREIGNIS, echtzeitAbonniert, themenVon } from '../js/echtzeit'
 
+/** Takt der Anzeige der Verbindung und, ohne Verbindung, des Polling-Rückfalls */
 export const POLL_MS = 2000
-export const SAFETY_POLL_MS = 30000
 /** Hinweise, die so dicht folgen (eine Aktion speichert mehrere Objekte), ergeben einen Abruf */
 export const COALESCE_MS = 100
-const RECONNECT_MS = [1000, 2000, 5000, 10000, 30000]
 const STATE_ID = 'cockpit-stand'
 /** Ereignis aus dem `HX-Trigger` einer abgewiesenen Aktion */
 const RELOAD_EVENT = 'cockpit:nachladen'
@@ -43,12 +46,6 @@ export interface FieldInput {
 
 /** Ungespeicherte Eingaben je Formularschlüssel (`data-cockpit-form`). */
 export type UnsavedInput = Map<string, FieldInput[]>
-
-/** WebSocket-Adresse zum Pfad aus `data-ws-path` (gleicher Host, ws/wss wie die Seite). */
-export function socketUrl(path: string, location: Pick<Location, 'protocol' | 'host'>): string {
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws'
-  return `${proto}://${location.host}${path}`
-}
 
 /** Tippt jemand gerade in einem Feld des Stands? Dann später aktualisieren. */
 export function isEditing(container: Element | null, active: Element | null): boolean {
@@ -127,14 +124,9 @@ interface SwapDetail {
 }
 
 export const meetingCockpit = defineComponent(() => {
-  let socket: WebSocket | null = null
   let timer: number | null = null
-  let reconnectTimer: number | null = null
   let queued: number | null = null
-  let attempts = 0
   let pending = false
-  let stopped = false
-  let wsPath = ''
   let unsaved: UnsavedInput | null = null
   const listeners: Array<[EventTarget, string, EventListener]> = []
 
@@ -142,7 +134,6 @@ export const meetingCockpit = defineComponent(() => {
     live: 'connecting' as LiveMode,
 
     init() {
-      wsPath = this.$el.dataset.wsPath ?? ''
       const listen = (target: EventTarget, type: string, handler: EventListener) => {
         target.addEventListener(type, handler)
         listeners.push([target, type, handler])
@@ -170,67 +161,32 @@ export const meetingCockpit = defineComponent(() => {
         unsaved = null
       })
       listen(this.$el, RELOAD_EVENT, () => this.refresh())
-      this.schedule(POLL_MS)
-      this.connect()
+      // Hinweis über die gemeinsame Verbindung (data-echtzeit an dieser Komponente)
+      listen(this.$el, EREIGNIS, () => this.queueRefresh())
+      timer = window.setInterval(() => this.tick(), POLL_MS)
     },
 
     destroy() {
-      stopped = true
       for (const [target, type, handler] of listeners) target.removeEventListener(type, handler)
       listeners.length = 0
       if (timer !== null) window.clearInterval(timer)
-      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer)
       if (queued !== null) window.clearTimeout(queued)
-      if (socket) {
-        socket.onclose = null
-        socket.close()
-      }
     },
 
-    connect() {
-      if (stopped || !wsPath || typeof WebSocket === 'undefined') {
-        this.live = 'poll'
+    /**
+     * Alle zwei Sekunden: Anzeige der Verbindung nachführen; ohne Verbindung oder ohne angenommenes Thema (vom Server
+     * abgelehnt, etwa nach entzogenem Recht) den Stand abfragen, solange die Seite sichtbar ist. Im Hintergrund schließt
+     * `echtzeit.ts` die Verbindung; zurück im Vordergrund meldet es jeden Bereich einmal, das Cockpit holt dann seinen
+     * Stand.
+     */
+    tick() {
+      const themen = themenVon(this.$el)
+      if (themen.length && themen.every((thema) => echtzeitAbonniert(thema))) {
+        this.live = 'ws'
         return
       }
-      let ws: WebSocket
-      try {
-        ws = new WebSocket(socketUrl(wsPath, window.location))
-      } catch {
-        this.live = 'poll'
-        return
-      }
-      socket = ws
-      ws.onmessage = (event: MessageEvent) => {
-        let message: { type?: string } = {}
-        try {
-          message = JSON.parse(String(event.data)) as { type?: string }
-        } catch {
-          return
-        }
-        if (message.type === 'connected') {
-          attempts = 0
-          this.live = 'ws'
-          this.schedule(SAFETY_POLL_MS)
-          // Was zwischen Seitenaufbau und Verbindung geschah, sofort nachholen
-          this.refresh()
-        } else if (message.type === 'stand') {
-          this.queueRefresh()
-        }
-      }
-      ws.onclose = () => {
-        if (socket === ws) socket = null
-        if (stopped) return
-        this.live = 'poll'
-        this.schedule(POLL_MS)
-        const delay = RECONNECT_MS[Math.min(attempts, RECONNECT_MS.length - 1)]
-        attempts += 1
-        reconnectTimer = window.setTimeout(() => this.connect(), delay)
-      }
-    },
-
-    schedule(interval: number) {
-      if (timer !== null) window.clearInterval(timer)
-      timer = window.setInterval(() => this.refresh(), interval)
+      this.live = 'poll'
+      if (!document.hidden) this.refresh()
     },
 
     queueRefresh() {

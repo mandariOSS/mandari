@@ -112,6 +112,12 @@
 <div class="content-block"><strong>{{ f.article }} ({{ f.created_at }}):</strong> {% if f.is_helpful %}Hilfreich{% else %}Nicht hilfreich{% endif %}{% if f.comment %} &ndash; {{ f.comment }}{% endif %}</div>
 {% endfor %}
 {% endif %}
+{% if data.account_extras.forwarded_inquiries %}
+<h3>Weitergeleitete Anfragen</h3>
+{% for a in data.account_extras.forwarded_inquiries %}
+<div class="content-block"><strong>{{ a.subject }} ({{ a.received_at }}):</strong> {{ a.text|linebreaksbr }}</div>
+{% endfor %}
+{% endif %}
 
 
 <!-- 16. Activity records -->

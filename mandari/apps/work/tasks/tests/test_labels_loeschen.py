@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 from django.urls import reverse
 
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import OrganizationFactory
 from apps.work.tasks.models import Task, TaskLabel
 
@@ -107,4 +108,4 @@ def test_panel_bietet_loeschen_nur_der_label_verwaltung(
 def test_karten_kennzeichnen_ihre_labels(org: Any, mitglied: Any, aufgabe: Task, client_for: Any) -> None:
     """Das Board entfernt die Label-Chips gelöschter Labels ohne Neuladen (``data-card-label``)."""
     html = client_for(mitglied.user).get(reverse("work:tasks", kwargs={"org_slug": org.slug})).content.decode()
-    assert f'data-card-label="{aufgabe.labels.get(name="Haushalt").id}"' in html
+    assert f'data-card-label="{filtern(aufgabe.labels, name="Haushalt").get().id}"' in html

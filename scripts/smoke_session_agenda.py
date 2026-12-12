@@ -58,6 +58,7 @@ from _smoke_db import prepare_database  # noqa: E402
 prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import filtern  # noqa: E402
 from apps.session.models import (  # noqa: E402
     SessionAgendaItem,
     SessionAuditLog,
@@ -141,7 +142,7 @@ check(
     nums,
 )
 
-item_haushalt = meeting.agenda_items.get(name="Haushalt")
+item_haushalt = filtern(meeting.agenda_items, name="Haushalt").get()
 check(
     "Audit: create-Einträge für TOPs",
     SessionAuditLog.objects.filter(object_id=item_haushalt.id, action="create").exists(),
@@ -153,7 +154,7 @@ resp = clerk.post(
     {"name": "Haushaltssatzung", "is_public": "on", "parent": str(item_haushalt.id), "paper": str(paper.id)},
 )
 check("Unterpunkt angelegt", resp.status_code in (204, 302), f"got {resp.status_code}")
-sub = meeting.agenda_items.get(name="Haushaltssatzung")
+sub = filtern(meeting.agenda_items, name="Haushaltssatzung").get()
 check("Unterpunkt nummeriert als 2.1", sub.number == "2.1", f"got {sub.number}")
 check("Unterpunkt mit Vorlage verknüpft", sub.paper_id == paper.id)
 
@@ -181,7 +182,7 @@ check(
 )
 
 # Ö -> NÖ verschieben: Neu-Nummerierung beider Teile
-item_versch = meeting.agenda_items.get(name="Verschiedenes")
+item_versch = filtern(meeting.agenda_items, name="Verschiedenes").get()
 resp = clerk.post(f"{base}/agenda/{item_versch.id}/edit/", {"name": "Verschiedenes"})
 item_versch.refresh_from_db()
 check("TOP in NÖ-Teil verschoben", not item_versch.is_public)
@@ -201,7 +202,7 @@ check("Eröffnung jetzt TOP 2", nums["Eröffnung"] == "2", nums)
 check("Unterpunkt folgt Eltern-TOP (1.1)", nums["Haushaltssatzung 2026"] == "1.1", nums)
 
 # Reorder-Endpoint (Drag-and-drop): Reihenfolge im Ö-Teil zurückdrehen
-item_eroeff = meeting.agenda_items.get(name="Eröffnung")
+item_eroeff = filtern(meeting.agenda_items, name="Eröffnung").get()
 resp = clerk.post(
     f"{base}/meetings/{meeting.id}/agenda/reorder/",
     {"order": f"{item_eroeff.id},{item_haushalt.id}"},
@@ -219,7 +220,7 @@ check("NÖ-Nummerierung unverändert getrennt", nums["Grundstücksverkauf"].star
 print()
 print("=== Phase D: Absetzen + Löschen ===")
 
-item_grund = meeting.agenda_items.get(name="Grundstücksverkauf")
+item_grund = filtern(meeting.agenda_items, name="Grundstücksverkauf").get()
 resp = clerk.post(f"{base}/agenda/{item_grund.id}/withdraw/", {"reason": "Vertagung auf nächste Sitzung"})
 item_grund.refresh_from_db()
 check("TOP abgesetzt", item_grund.is_withdrawn)
@@ -236,7 +237,7 @@ item_grund.refresh_from_db()
 check("Absetzung aufhebbar", not item_grund.is_withdrawn)
 
 # Löschen inkl. Neu-Nummerierung
-item_pers = meeting.agenda_items.get(name="Personalangelegenheit")
+item_pers = filtern(meeting.agenda_items, name="Personalangelegenheit").get()
 pers_id = item_pers.id
 resp = clerk.post(f"{base}/agenda/{item_pers.id}/delete/")
 check("TOP gelöscht", not SessionAgendaItem.objects.filter(id=pers_id).exists())
@@ -255,7 +256,7 @@ meeting.invitation_sent_at = timezone.now()
 meeting.save()
 
 resp = clerk.post(f"{base}/meetings/{meeting.id}/agenda/add/", {"name": "Dringlicher Antrag", "is_public": "on"})
-nachtrag = meeting.agenda_items.get(name="Dringlicher Antrag")
+nachtrag = filtern(meeting.agenda_items, name="Dringlicher Antrag").get()
 check("TOP nach Ladungsversand als Nachtrag gekennzeichnet", nachtrag.is_supplementary)
 
 resp = clerk.get(f"{base}/meetings/{meeting.id}/")
@@ -282,7 +283,7 @@ check("Viewer sieht keinen NÖ-Abschnitt", "Nichtöffentlicher Teil" not in html
 # Mutationen ohne edit_meetings -> 403 und keine Änderung
 resp = viewer.post(f"{base}/meetings/{meeting.id}/agenda/add/", {"name": "Einschleuser", "is_public": "on"})
 check("TOP-Anlage ohne Berechtigung -> 403", resp.status_code == 403, f"got {resp.status_code}")
-check("Kein TOP angelegt", not meeting.agenda_items.filter(name="Einschleuser").exists())
+check("Kein TOP angelegt", not filtern(meeting.agenda_items, name="Einschleuser").exists())
 
 resp = viewer.post(f"{base}/agenda/{item_eroeff.id}/delete/")
 check("TOP-Löschung ohne Berechtigung -> 403", resp.status_code == 403, f"got {resp.status_code}")

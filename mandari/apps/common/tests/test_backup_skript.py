@@ -83,8 +83,10 @@ def test_pruefung_nach_wiederherstellung_nennt_nur_container_aus_compose(tmp_pat
     geprueft = log.read_text(encoding="utf-8").split()
     # Je Container zwei Abfragen (Zustand, Gesundheit); jeder Eintrag ist ein Container aus docker-compose.yml
     assert set(geprueft) <= _compose_container("muster"), geprueft
-    # Jeder Dienst außer den optionalen (PgBouncer, Gotenberg für PDFs), auch die Worker (Issue #962)
-    assert set(geprueft) == _compose_container("muster") - {"muster-pgbouncer", "muster-gotenberg"}, geprueft
+    # Jeder Dienst außer den optionalen (PgBouncer, Gotenberg für PDFs, Einbettungen, Prozessrolle web-public), auch
+    # die Worker (Issue #962)
+    optional = {"muster-pgbouncer", "muster-gotenberg", "muster-einbettung", "muster-web-public"}
+    assert set(geprueft) == _compose_container("muster") - optional, geprueft
     assert "missing" not in ausgabe, ausgabe
     zeilen = [z for z in ausgabe.splitlines() if z.strip()]
     assert len(zeilen) == len(set(geprueft)), ausgabe

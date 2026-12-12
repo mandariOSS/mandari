@@ -15,7 +15,7 @@
 <div class="space-y-6">
     <!-- DSGVO Data Export -->
     <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700"
-         x-data="dataExport"
+         x-data="dataExport" data-echtzeit="ich.datenexport"
          data-active="{{ has_active_export|yesno:'true,false' }}"
          data-status-url="{% url 'work:export_status' org_slug=organization.slug export_id='00000000-0000-0000-0000-000000000000' %}"
          data-delete-url="{% url 'work:export_delete' org_slug=organization.slug export_id='00000000-0000-0000-0000-000000000000' %}">

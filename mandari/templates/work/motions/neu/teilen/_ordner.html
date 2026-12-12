@@ -1,0 +1,36 @@
+{% comment %}
+Dialog „Teilen“ eines Ordners (Issue #1820): Gäste hinzufügen, Gäste mit Zugriff (direkt und über übergeordnete Ordner,
+diese nur zur Ansicht) und Freigaben an andere Organisationen. Eine Ordner-Freigabe gilt für alle Unterordner, auch
+künftige, und dort für die organisationsweiten Dokumente und Ihre geteilten Dokumente, nie für private (Issue #582).
+Mitglieder sehen Dokumente über deren Sichtbarkeit. Jede Aktion geht an FolderShareDialogView (aktion).
+Kontext: siehe ablage.ordner_freigaben und FolderShareDialogView.angaben, dazu meldung, fehler, einladen, erstaufruf.
+{% endcomment %}
+<div class="p-5" data-testid="teilen-ordner">
+    {% include "work/motions/neu/teilen/_kopf.html" with titel="Ordner „"|add:folder.name|add:"“ mit Gästen teilen" %}
+    <c-form.hinweis>Gäste sehen in diesem Ordner und allen Unterordnern die Dokumente der ganzen Organisation und Ihre geteilten Dokumente, nie private. Mitglieder sehen Dokumente über deren Sichtbarkeit.</c-form.hinweis>
+    {% include "work/motions/neu/teilen/_hinzufuegen.html" with platzhalter="E-Mail-Adresse des Gasts" %}
+
+    <h3 class="mt-5 text-sm font-semibold text-gray-900 dark:text-white">Gäste mit Zugriff</h3>
+    {% if gaeste or geerbt %}
+    <ul class="mt-1 divide-y divide-gray-200 dark:divide-gray-800" data-testid="teilen-personen">
+        {% for person in gaeste %}
+        {% include "work/motions/neu/teilen/_person.html" %}
+        {% endfor %}
+        {% for gast in geerbt %}
+        <li class="flex items-center justify-between gap-3 py-2">
+            <p class="text-sm text-gray-900 dark:text-white">{{ gast.name }} <span class="ml-1 rounded-sm bg-band-grau px-1.5 py-0.5 text-[0.75rem] font-medium text-gray-700 dark:text-gray-300">Gast</span></p>
+            <span class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ gast.stufe }} über Ordner „{{ gast.ordner }}“</span>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <c-form.hinweis>Noch für keinen Gast freigegeben.</c-form.hinweis>
+    {% endif %}
+
+    {% if darf_organisationen %}{% include "work/motions/neu/teilen/_organisationen.html" %}{% endif %}
+
+    <div class="mt-5 flex flex-wrap items-center justify-between gap-2">
+        {% if darf_organisationen %}<c-ui.button href="{{ organisationen_url }}" variant="secondary" size="sm" icon="building-2">Mit anderen Organisationen teilen</c-ui.button>{% endif %}
+        <c-ui.button size="sm" @click="teilenSchliessen()" class="ml-auto">Fertig</c-ui.button>
+    </div>
+</div>

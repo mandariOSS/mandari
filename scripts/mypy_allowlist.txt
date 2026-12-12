@@ -125,7 +125,6 @@ apps.work.motions.import_service
 apps.work.motions.models
 apps.work.motions.ris_submission
 apps.work.motions.services
-apps.work.motions.signals
 apps.work.motions.tests.test_access_control
 apps.work.motions.views._helpers
 apps.work.motions.views.actions

@@ -15,8 +15,8 @@ sortiert, die Beschreibung hängt nicht vom Host einer Anfrage ab: Sie ist als D
 brechende Änderungen gegenüber ``dev``.
 
 Ein Endpunkt, der einen Befehl nach A6 annimmt, nennt ihn in ``x-mandari-command`` (Name des Befehls im
-Register ``hub.contracts``). Jeder registrierte Befehl braucht einen solchen Endpunkt, Ausnahmen stehen in
-``befehle_ohne_endpunkt.json`` (Liste, die nur kürzer werden darf).
+Register ``hub.contracts``). Jeder registrierte Befehl braucht einen solchen Endpunkt, ohne Ausnahmen (#1588,
+``scripts/check_schnittstelle.py``).
 """
 
 from __future__ import annotations

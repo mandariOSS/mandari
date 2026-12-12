@@ -7,7 +7,8 @@
 # Richtet im PostgreSQL-Container ein, was der Backup-Container für den WAL-Empfang
 # und die Basissicherung braucht. Werte aus der .env des Backup-Stacks:
 #   1. Rolle BACKUP_PITR_REPL_USER mit REPLICATION und dem Passwort
-#      BACKUP_PITR_REPL_PASSWORD (als SCRAM-Kennwort gespeichert)
+#      BACKUP_PITR_REPL_PASSWORD (als SCRAM-Kennwort gespeichert), Mitglied von
+#      pg_read_all_settings (WAL-G liest vor der Basissicherung data_directory)
 #   2. eine Zeile in pg_hba.conf: Replikationsverbindungen dieser Rolle aus den
 #      Netzen des Datenbank-Containers (samenet), nur mit Passwort (scram-sha-256)
 #   3. max_slot_wal_keep_size = BACKUP_PITR_SLOT_MAX_WAL: Steht der Empfänger, hält
@@ -73,7 +74,8 @@ changed=0
 note() { echo "  $*"; }
 
 # --- 1. Rolle ---------------------------------------------------------------
-role_state=$(sql -c "select case when rolreplication and rolcanlogin then 'bereit' else 'unvollständig' end
+role_state=$(sql -c "select case when rolreplication and rolcanlogin
+        and pg_has_role(oid, 'pg_read_all_settings', 'member') then 'bereit' else 'unvollständig' end
     from pg_roles where rolname = '$ROLE'") || fail "Rollen nicht lesbar"
 if [ "$check_only" -eq 1 ]; then
     note "Rolle $ROLE: ${role_state:-fehlt}"
@@ -89,6 +91,9 @@ set password_encryption = 'scram-sha-256';
 select format('create role %I login replication', :'role')
  where not exists (select 1 from pg_roles where rolname = :'role') \gexec
 alter role :"role" with login replication password :'pw';
+-- WAL-G (BACKUP_PITR_ZIEL=s3) liest vor der Basissicherung Einstellungen wie data_directory
+set client_min_messages = warning;
+grant pg_read_all_settings to :"role";
 SQL
     if [ "$role_state" = bereit ]; then
         note "Rolle $ROLE: vorhanden, Passwort aus der .env gesetzt"
@@ -172,6 +177,18 @@ if pg sh -c 'PGPASSWORD="$PITR_PASSWORD" PGCONNECT_TIMEOUT=10 psql -X -Atq \
     note "Replikationsanmeldung als $ROLE über das Netz: gelingt"
 else
     problem "Replikationsanmeldung als $ROLE über das Netz scheitert (Rolle, Passwort oder pg_hba.conf)"
+fi
+# Mit Ablage in S3 meldet sich WAL-G vor der Basissicherung zusätzlich normal an der Datenbank
+# postgres an und liest Einstellungen; das deckt die Standardzeile "host all all all" des Images
+# shellcheck disable=SC2016  # läuft in der Shell des Containers
+if pg sh -c 'PGPASSWORD="$PITR_PASSWORD" PGCONNECT_TIMEOUT=10 psql -X -Atq \
+        "host=$(hostname -i | cut -d" " -f1) user=$PITR_ROLE dbname=postgres" \
+        -c "show data_directory" >/dev/null' 2>/dev/null; then
+    note "Anmeldung als $ROLE an der Datenbank postgres (für WAL-G): gelingt"
+elif [ "$(env_value BACKUP_PITR_ZIEL)" = s3 ]; then
+    problem "Anmeldung als $ROLE an der Datenbank postgres scheitert; WAL-G braucht sie (pg_hba.conf: host postgres $ROLE samenet scram-sha-256)"
+else
+    note "Anmeldung als $ROLE an der Datenbank postgres scheitert (nur für BACKUP_PITR_ZIEL=s3 nötig)"
 fi
 
 if [ "$problems" -gt 0 ]; then

@@ -18,6 +18,7 @@ from django.views.generic import TemplateView, View
 
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import aufgaben, ausfuehren, formulare
+from apps.work.e2e import dienste as e2e_dienste
 from apps.work.files import attachment_response
 from apps.work.rahmen import fragment_neu
 from hub.commands import Ergebnis
@@ -40,16 +41,35 @@ def panel_context(task, organization, membership) -> dict:
         "checklist_items": task.checklist_items.all(),
         "attachments": task.attachments.all(),
         "activities": selectors.task_activities(task),
-        "available_labels": selectors.labels_for_organization(organization),
+        "available_labels": selectors.labels_nach_name(organization),
         "task_label_ids": selectors.task_label_ids(task),
         # Labels anlegen und löschen: Label-Verwaltung der Organisation (Issue #585)
         "can_manage_labels": membership.has_permission("tasks.manage"),
         "checklist_form": TaskChecklistItemForm(),
         "shared_members": selectors.task_shares(task),
+        # Ende-zu-Ende verschlüsselte Kommentare (Issue #1697): Eingabefeld verschlüsselt im Browser
+        "e2e_aktiv": e2e_dienste.ist_aktiv(organization),
     }
     if can_edit:
         context["form"] = TaskPanelForm(instance=task, organization=organization)
     return context
+
+
+# Panel im neuen Erscheinungsbild (Issue #951): Das neue Board fordert seine Fragmente mit dem Kopf
+# ``X-Work-Gestaltung: neu`` an (apps.work.rahmen.fragment_neu); ohne Kopf bleibt die bisherige Fassung.
+PANEL_VORLAGEN = {
+    "panel": ("work/tasks/_panel.html", "work/tasks/neu/_panel.html"),
+    "checkliste": ("work/tasks/_panel_checklist.html", "work/tasks/neu/_panel_checkliste.html"),
+    "anhaenge": ("work/tasks/_panel_attachments.html", "work/tasks/neu/_panel_anhaenge.html"),
+    "labels": ("work/tasks/_panel_labels.html", "work/tasks/neu/_panel_labels.html"),
+    "aktivitaet": ("work/tasks/_panel_activity.html", "work/tasks/neu/_panel_aktivitaet.html"),
+}
+
+
+def panel_vorlage(request, teil: str) -> str:
+    """Vorlage eines Panel-Teils in der Fassung, die das anfragende Board zeigt."""
+    bisher, neu = PANEL_VORLAGEN[teil]
+    return neu if fragment_neu(request) else bisher
 
 
 def oob_activity(html: str) -> str:
@@ -62,6 +82,9 @@ class TaskPanelView(WorkViewMixin, TemplateView):
 
     template_name = "work/tasks/_panel.html"
     permission_required = "tasks.view"
+
+    def get_template_names(self):
+        return [panel_vorlage(self.request, "panel")]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -111,7 +134,7 @@ class TaskPanelActionView(WorkViewMixin, View):
             context["form"] = form
         # Automatisches Speichern abgelehnt: Das neu gezeichnete Panel zeigt „Nicht gespeichert“ (#854)
         context["autosave_abgelehnt"] = autosave_abgelehnt
-        return self._render("work/tasks/_panel.html", context)
+        return self._render(panel_vorlage(self.request, "panel"), context)
 
     def _render_oob_card(self, task):
         task = selectors.reload_for_card(task)
@@ -130,7 +153,7 @@ class TaskPanelActionView(WorkViewMixin, View):
             "can_edit": True,
             "organization": self.organization,
         }
-        return self._render("work/tasks/_panel_checklist.html", context)
+        return self._render(panel_vorlage(self.request, "checkliste"), context)
 
     def _render_attachments(self, task):
         context = {
@@ -139,22 +162,22 @@ class TaskPanelActionView(WorkViewMixin, View):
             "can_edit": True,
             "organization": self.organization,
         }
-        return self._render("work/tasks/_panel_attachments.html", context)
+        return self._render(panel_vorlage(self.request, "anhaenge"), context)
 
     def _render_labels(self, task):
         context = {
             "task": task,
-            "available_labels": selectors.labels_for_organization(self.organization),
+            "available_labels": selectors.labels_nach_name(self.organization),
             "task_label_ids": selectors.task_label_ids(task),
             "can_edit": True,
             "can_manage_labels": self.membership.has_permission("tasks.manage"),
             "organization": self.organization,
         }
-        return self._render("work/tasks/_panel_labels.html", context)
+        return self._render(panel_vorlage(self.request, "labels"), context)
 
     def _render_activity(self, task):
         context = {"task": task, "activities": selectors.task_activities(task), "organization": self.organization}
-        return self._render("work/tasks/_panel_activity.html", context)
+        return self._render(panel_vorlage(self.request, "aktivitaet"), context)
 
     def _make_response(self, html, toast_message, toast_type="success"):
         response = HttpResponse(html)
@@ -173,6 +196,7 @@ class TaskPanelActionView(WorkViewMixin, View):
         "update": "_handle_update",
         "save": "_handle_save",
         "add_comment": "_handle_add_comment",
+        "add_encrypted_comment": "_handle_add_encrypted_comment",
         "toggle_complete": "_handle_toggle_complete",
         "delete": "_handle_delete",
         "upload_attachment": "_handle_upload_attachment",
@@ -184,7 +208,7 @@ class TaskPanelActionView(WorkViewMixin, View):
         "reorder_checklist": "_handle_reorder_checklist",
     }
     # Aktionen, die auch ohne Bearbeitungsrecht erlaubt sind (nur Zugriff nötig)
-    READ_ACTIONS = {"add_comment"}
+    READ_ACTIONS = {"add_comment", "add_encrypted_comment"}
 
     def post(self, request, *args, **kwargs):
         action = request.POST.get("action")
@@ -286,6 +310,19 @@ class TaskPanelActionView(WorkViewMixin, View):
         if not ergebnis.ok:
             return self._abgelehnt(ergebnis)
         return self._make_response(self._render_activity(task), "Kommentar hinzugefügt.")
+
+    def _handle_add_encrypted_comment(self, request, task):
+        """Ende-zu-Ende verschlüsselter Kommentar (Issue #1697): nur Chiffrat aus dem Browser, Kennung vom Browser."""
+        felder = request.POST.dict()
+        inhalt = {
+            "task": str(task.pk),
+            "comment": felder.pop("comment", "").strip(),
+            "ciphertext": felder.pop("ciphertext", ""),
+        }
+        ergebnis = self._befehl(aufgaben.VERSCHLUESSELT_KOMMENTIEREN, inhalt)
+        if not ergebnis.ok:
+            return self._make_response(self._render_activity(task), ergebnis.meldung, "error")
+        return self._make_response(self._render_activity(task), "Kommentar verschlüsselt gespeichert.")
 
     def _handle_toggle_complete(self, request, task):
         ergebnis = self._befehl(aufgaben.ERLEDIGEN, {"task": str(task.pk), "reopen_status": "in_progress"})

@@ -57,7 +57,7 @@ from hub.commands import (
     register_tenant_area,
 )
 from hub.commands import ausfuehren as _ausfuehren
-from hub.commands.channel import SCHNITTSTELLE, current_channel
+from hub.commands.channel import INTERN, SCHNITTSTELLE, current_channel
 
 #: Mandantenbereich der Adressen: ``/api/mandari/v1/session/<kurzname>/befehle/…``
 BEREICH: Final = "session"
@@ -66,6 +66,7 @@ FREIGABE: Final = Exposure(area=BEREICH, scopes=(catalog.SITZUNG_SCHREIBEN,))
 #: Recht, ohne das Anwendungen (Access-Token) im Mandanten nichts ändern
 API_ZUGANG: Final = "access_api"
 USER_PREFIX: Final = "user:"
+SYSTEM_PREFIX: Final = "system:"
 
 #: Feste Meldungen (nie mit Werten aus dem Inhalt)
 MANDANT_UNBEKANNT: Final = "Der Mandant ist nicht bekannt oder deaktiviert."
@@ -83,6 +84,7 @@ class Kontext:
     command: Command
     tenant: Any
     session_user: Any
+    #: Zugriff der Person (``apps.session.rechte.pruefung``): bisherige Rechtenamen und Geltungsbereiche
     rechte: frozenset[str] = field(default_factory=frozenset)
 
     @property
@@ -164,6 +166,7 @@ def befehl(
     eines_von: Sequence[str] = (),
     version: int = 1,
     nur_person: bool | str = False,
+    systemauftrag: str | Sequence[str] = "",
 ) -> Callable[[Fachfunktion], Fachfunktion]:
     """
     Registriert eine Fachfunktion als Befehl von Session und gibt ihn für die Schnittstelle frei.
@@ -175,8 +178,18 @@ def befehl(
 
     ``nur_person``: Nur die Person selbst sendet den Befehl, nie eine Anwendung mit Access-Token in ihrem Namen
     (eigene Meldung als Text statt ``True``; Zugänge, Rollen, Sicherheit, Löschläufe; ``hub.commands.channel.NUR_PERSON``).
+
+    ``systemauftrag``: Auch dieser technische Auslöser sendet den Befehl (genau ``system:<systemauftrag>``, nur im
+    Prozess, nie über die Schnittstelle), etwa ein Ausgangsadapter der Drehscheibe mit seiner Rückmeldung
+    (``hub.adapters.ausgang.OutboundAdapter.rueckmelden``). Er hat dann genau die nötigen Rechte und keine Person.
+    Mehrere Auslöser als Folge, etwa die Ausgangsadapter aller Zielsysteme eines Fachmoduls.
     """
     noetig = (recht,) if isinstance(recht, str) else tuple(recht)
+    auftraege = frozenset(
+        f"{SYSTEM_PREFIX}{auftrag}"
+        for auftrag in ((systemauftrag,) if isinstance(systemauftrag, str) else tuple(systemauftrag))
+        if auftrag
+    )
     eines = tuple(eines_von)
     _pruefe_rechte(name, noetig + eines)
 
@@ -191,7 +204,7 @@ def befehl(
             if nur_person and channel.von_anwendung():
                 meldung = nur_person if isinstance(nur_person, str) else channel.NUR_PERSON_MELDUNG
                 raise CommandError.of(403, "keine-berechtigung", meldung)
-            kontext = kontext_fuer(command, noetig)
+            kontext = _systemkontext(command, noetig, auftraege) or kontext_fuer(command, noetig)
             if eines and not set(eines) & kontext.rechte:
                 raise CommandError.of(403, "keine-berechtigung", KEIN_RECHT)
             # Auch Einträge aus Model-Signalen nennen die Person, die den Befehl gesendet hat
@@ -212,16 +225,32 @@ def _pruefe_rechte(name: str, noetig: tuple[str, ...]) -> None:
         raise ImproperlyConfigured(f"Befehl {name}: Recht fehlt oder ist unbekannt ({', '.join(unbekannt) or '–'})")
 
 
-def kontext_fuer(command: Command, noetig: Sequence[str] = ()) -> Kontext:
-    """Mandant, Person und Rechte des Befehls prüfen (siehe Moduldokumentation)."""
-    from apps.session.models import SessionTenant, SessionUser
-    from apps.session.permissions import SessionPermissionChecker
-    from apps.session.services.delegation_service import annotate_active
+def _mandant_des_befehls(command: Command) -> Any:
+    from apps.session.models import SessionTenant
 
     art, _, kennung = command.tenant_ref.partition(":")
     tenant = SessionTenant.objects.filter(pk=kennung, is_active=True).first() if art == BEREICH else None
     if tenant is None:
         raise CommandError.of(404, "mandant-unbekannt", MANDANT_UNBEKANNT)
+    return tenant
+
+
+def _systemkontext(command: Command, noetig: Sequence[str], auftraege: frozenset[str]) -> Kontext | None:
+    """Kontext für einen freigegebenen technischen Auslöser, nur im Prozess; sonst ``None`` (dann gilt die Person)."""
+    if command.actor_ref not in auftraege:
+        return None
+    if current_channel().kind != INTERN:
+        return None
+    return Kontext(command=command, tenant=_mandant_des_befehls(command), session_user=None, rechte=frozenset(noetig))
+
+
+def kontext_fuer(command: Command, noetig: Sequence[str] = ()) -> Kontext:
+    """Mandant, Person und Rechte des Befehls prüfen (siehe Moduldokumentation)."""
+    from apps.session.models import SessionUser
+    from apps.session.rechte.pruefung import zugriff_fuer
+    from apps.session.services.delegation_service import annotate_active
+
+    tenant = _mandant_des_befehls(command)
     user_id = _user_id(command.actor_ref)
     session_user = (
         annotate_active(SessionUser.objects.select_related("tenant", "user").prefetch_related("roles"))
@@ -232,7 +261,7 @@ def kontext_fuer(command: Command, noetig: Sequence[str] = ()) -> Kontext:
     )
     if session_user is None:
         raise CommandError.of(403, "keine-berechtigung", KEIN_ZUGANG)
-    rechte = frozenset(SessionPermissionChecker(session_user).permissions)
+    rechte = zugriff_fuer(session_user)
     if not set(noetig) <= rechte:
         raise CommandError.of(403, "keine-berechtigung", KEIN_RECHT)
     if current_channel().kind == SCHNITTSTELLE and API_ZUGANG not in rechte:
@@ -287,15 +316,20 @@ def register() -> None:
     """Mandantenbereich anmelden und die Befehle registrieren (aus ``SessionConfig.ready``)."""
     register_tenant_area(MANDANTEN)
     from . import (  # noqa: F401 – der Import registriert die Befehle
+        ablage,
         abrechnung,
         abstimmungen,
         anlagen,
+        anmeldedienst,
         antraege,
         benutzer,
         beratungsfolge,
         beschluesse,
         cockpit,
+        dms,
         einstellungen,
+        entschaedigung,
+        finanzverfahren,
         freigaben,
         gremien,
         koerperschaften,
@@ -312,4 +346,6 @@ def register() -> None:
         tagesordnung,
         textbausteine,
         vorlagen,
+        vorlagenarten,
+        zuweisungen,
     )

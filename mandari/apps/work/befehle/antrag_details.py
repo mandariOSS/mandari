@@ -22,10 +22,14 @@ from django.utils import timezone
 from hub.commands import CommandError, HandlerResult
 from hub.commands.fachfunktion import LEERE_ANGABE
 
+from .. import echtzeit
+from ..e2e import dienste as e2e_dienste
+from ..e2e import models as e2e_models
 from ..motions import ereignisse, references, vorschlaege
+from ..motions import organisationsfreigaben as freigabe_dienst
 from ..motions.models import DocumentFolder, Motion, MotionApproval, MotionChecklistItem, MotionComment, MotionShare
-from . import Kontext, befehl
-from .antraege import DOKUMENT, KEINE_BERECHTIGUNG, TITEL_FEHLT, bearbeitbar, dokument
+from . import Kontext, befehl, e2e
+from .antraege import DOKUMENT, KEINE_BERECHTIGUNG, TITEL_FEHLT, bearbeitbar, dokument, zugaengliches_dokument
 
 logger = logging.getLogger("apps.work.motions")
 
@@ -40,6 +44,7 @@ PUNKT_ANLEGEN: Final = "work.checklistitem.create"
 PUNKT_UMSCHALTEN: Final = "work.checklistitem.toggle"
 PUNKT_LOESCHEN: Final = "work.checklistitem.delete"
 KOMMENTIEREN: Final = "work.comment.create"
+VERSCHLUESSELT_KOMMENTIEREN: Final = "work.encrypted_comment.create"
 KOMMENTAR_ERLEDIGEN: Final = "work.comment.resolve"
 FREIGABE_ANFRAGEN: Final = "work.approval.request"
 FREIGABE_ENTSCHEIDEN: Final = "work.approval.decide"
@@ -49,6 +54,13 @@ ORDNER_UNBEKANNT: Final = "Ordner nicht gefunden"
 PUNKT_UNBEKANNT: Final = "Der Punkt der Checkliste ist nicht bekannt."
 KOMMENTAR_UNBEKANNT: Final = "Der Kommentar ist nicht bekannt."
 ANTWORT_OHNE_KOMMENTAR: Final = "Die Antwort gehört zu keinem Kommentar dieses Dokuments."
+#: Ende-zu-Ende-Verschlüsselung eingeschaltet (Issue #1697): Mitglieder der Gruppe schreiben nur verschlüsselt
+NUR_VERSCHLUESSELT: Final = (
+    "Diese Organisation verschlüsselt Kommentare Ende-zu-Ende; mandari nimmt Ihre Kommentare nur verschlüsselt an."
+)
+KOMMENTAR_VORHANDEN: Final = "Einen Kommentar mit dieser Kennung gibt es schon."
+#: Beschreibung im Prüfprotokoll der Eigentümerin für Kommentare von Mitgliedern anderer Organisationen (ohne Titel)
+KOMMENTAR_EXTERN: Final = "Kommentar einer anderen Organisation zu einem Dokument"
 FREIGABE_UNBEKANNT: Final = "Die Freigabe-Anfrage ist nicht bekannt."
 ZUWEISUNG_VERWEIGERT: Final = (
     "Die Person hat keinen Zugriff auf dieses Dokument; zuweisen darf nur, wer das Dokument teilen darf."
@@ -165,11 +177,18 @@ def verschieben(kontext: Kontext) -> HandlerResult:
     ziel = zielordner(kontext, kontext.inhalt.get("folder"))
     # „Nichtöffentliche Vorgänge“: weder heraus noch hinein (#873); in einen für Gäste freigegebenen Ordner nur mit
     # Freigaberecht
-    grund = motion.folder_move_denied(ziel) or motion.guest_folder_move_denied(ziel, kontext.membership)
+    grund = (
+        motion.folder_move_denied(ziel)
+        or motion.guest_folder_move_denied(ziel, kontext.membership)
+        or motion.ki_folder_move_denied(ziel, kontext.membership)
+    )
     if grund:
         raise CommandError.of(403, "keine-berechtigung", grund)
+    bisher = motion.folder_id
     motion.folder = ziel
     motion.save(update_fields=["folder", "updated_at"])
+    # Echtzeit (#1821): Wer das Dokument nur über den bisherigen Ordner sah, erfährt es ebenfalls
+    echtzeit.ordner_verlassen(motion.organization_id, [(bisher, motion.visibility)])
     kontext.protokoll("update", motion, beschreibung=DOKUMENT, ordner=str(ziel.pk) if ziel else "")
     return kontext.quittung(motion)
 
@@ -283,13 +302,42 @@ def kommentieren(kontext: Kontext) -> HandlerResult:
     Ein Vorschlag gilt nur für einen Kommentar mit markierter Stelle, nicht für Antworten. Ohne eigene Notiz beschreibt
     der Kommentartext den Vorschlag. Kommentieren darf, wer mindestens die Stufe „Kommentieren“ hat (auch Gäste).
     """
+    # Auch ein Dokument einer anderen Organisation, das mit der eigenen geteilt ist (Issue #582)
+    motion = zugaengliches_dokument(kontext)
+    if not motion.can_comment(kontext.membership):
+        raise CommandError.of(403, "keine-berechtigung", KEINE_BERECHTIGUNG)
+    # Wer zur Gruppe der Ende-zu-Ende-Verschlüsselung gehört, schreibt nur verschlüsselt (Issue #1697); Gäste und
+    # Mitglieder anderer Organisationen gehören nicht dazu und kommentieren wie bisher, gekennzeichnet als nicht
+    # Ende-zu-Ende verschlüsselt (ADR 2026-12-02, ADR 2026-12-03 Nachtrag 05.12.)
+    if e2e_dienste.ist_aktiv(motion.organization) and e2e_dienste.darf_teilnehmen(
+        _gruppenmitgliedschaft(kontext, motion)
+    ):
+        raise CommandError.of(409, "ende-zu-ende", NUR_VERSCHLUESSELT)
+    return _kommentar_anlegen(kontext, motion, None, None)
+
+
+def _gruppenmitgliedschaft(kontext: Kontext, motion: Motion) -> Any:
+    """
+    Mitgliedschaft der Person in der Eigentümerin des Dokuments, für die Prüfung der Ende-zu-Ende-Gruppe: die eigene
+    oder, wer über eine andere Organisation kommt (Issue #582), eine aktive in der Eigentümerin. Wer dort zur Gruppe
+    gehört, schreibt auch über die andere Organisation keinen Klartext. ``None`` ohne Mitgliedschaft dort.
+    """
+    if motion.organization_id == kontext.organization.pk:
+        return kontext.membership
+    from apps.tenants.models import Membership
+
+    return Membership.objects.filter(
+        user_id=kontext.membership.user_id, organization_id=motion.organization_id, is_active=True
+    ).first()
+
+
+def _kommentar_anlegen(
+    kontext: Kontext, motion: Motion, kennung: uuid.UUID | None, e2e_inhalt: dict[str, Any] | None
+) -> HandlerResult:
+    """Gemeinsamer Teil beider Befehle: Regeln für Antworten, Marken und Vorschläge, Speichern, Benachrichtigen."""
     from apps.work.notifications.services import NotificationHub
 
     inhalt = kontext.inhalt
-    motion = dokument(kontext)
-    if not motion.can_comment(kontext.membership):
-        raise CommandError.of(403, "keine-berechtigung", KEINE_BERECHTIGUNG)
-
     markiert = str(inhalt.get("selected_text") or "")
     text = str(inhalt.get("content") or "").strip()
     vorschlag: str | None = None
@@ -298,14 +346,15 @@ def kommentieren(kontext: Kontext) -> HandlerResult:
         grund = vorschlaege.fehler(markiert, vorschlag)
         if grund:
             raise CommandError.rule(grund, "suggestion")
-        if not text:
+        if not text and e2e_inhalt is None:
             text = vorschlaege.beschreibung(markiert, vorschlag)
-    if not text:
-        raise CommandError.invalid(LEERE_ANGABE, {"content": "fehlt"})
+    if e2e_inhalt is None and not text:
+        raise CommandError.invalid(LEERE_ANGABE, {"ciphertext" if kennung else "content": "fehlt"})
 
     antwort_auf = None
     if inhalt.get("parent"):
-        antwort_auf = MotionComment.objects.filter(pk=inhalt["parent"], motion=motion).first()
+        # Nur auf Kommentare, die die Person sieht (Mitglieder anderer Organisationen: Motion.comments_for)
+        antwort_auf = motion.comments_for(kontext.membership).filter(pk=inhalt["parent"]).first()
         if antwort_auf is None:
             raise CommandError.rule(ANTWORT_OHNE_KOMMENTAR, "parent")
 
@@ -313,6 +362,7 @@ def kommentieren(kontext: Kontext) -> HandlerResult:
         motion=motion,
         author=kontext.membership,
         content=text,
+        e2e_inhalt=e2e_inhalt or None,
         parent=antwort_auf,
         selection_start=inhalt.get("selection_start"),
         selection_end=inhalt.get("selection_end"),
@@ -324,13 +374,56 @@ def kommentieren(kontext: Kontext) -> HandlerResult:
     # Inline-Kommentar: Marke aus dem Editor oder eine neue
     if kommentar.selected_text:
         kommentar.mark_id = uuid.UUID(inhalt["mark"]) if inhalt.get("mark") else uuid.uuid4()
-    kommentar.save()
-    kontext.protokoll("create", kommentar, beschreibung="Kommentar zu einem Dokument")
+    if kennung is not None:
+        kommentar.pk = kennung
+        if MotionComment.objects.filter(pk=kennung).exists():
+            raise CommandError.of(409, "schon-vorhanden", KOMMENTAR_VORHANDEN)
+    kommentar.save(force_insert=True)
+    extern = motion.is_external_for(kontext.membership)
+    if extern:
+        from apps.work.faction import audit
+
+        # Zwei Protokolle (eigenes und das der Eigentümerin): Kettenköpfe vorab in fester Reihenfolge
+        audit.kettenkoepfe_sperren([kontext.organization, motion.organization])
+    kontext.protokoll(
+        "create",
+        kommentar,
+        beschreibung="Verschlüsselter Kommentar zu einem Dokument" if e2e_inhalt else "Kommentar zu einem Dokument",
+    )
+    if extern:
+        # Auch im Prüfprotokoll der Eigentümerin, ohne Inhalt und ohne IP-Adresse (Issue #582)
+        freigabe_dienst.bei_eigentuemerin("create", kommentar, motion, kontext.organization, KOMMENTAR_EXTERN)
     # Beteiligte informieren (Autor:in und bisherige Kommentierende, Issue #75)
     if not ereignisse.melden(ereignisse.KOMMENTIERT, motion, kontext.membership, comment=kommentar.id):
         membership = kontext.membership
         benachrichtigen(lambda: NotificationHub.notify_motion_comment(kommentar, membership))
     return kontext.quittung(kommentar, mark=str(kommentar.mark_id) if kommentar.mark_id else None)
+
+
+@befehl(VERSCHLUESSELT_KOMMENTIEREN, recht="motions.comment", nur_person=e2e.NUR_PERSON)
+def verschluesselt_kommentieren(kontext: Kontext) -> HandlerResult:
+    """
+    Ende-zu-Ende verschlüsselter Kommentar, Antwort oder Änderungsvorschlag an einem Dokument (Issue #1697). Der Text
+    ist Megolm-Chiffrat aus dem Browser, die Kennung erzeugt der Browser. Ein Vorschlag bleibt lesbar (er ändert den
+    Dokumenttext); verschlüsselt ist nur die Notiz dazu, ohne Notiz steht die Beschreibung aus dem Dokumenttext da.
+    Nur für Mitglieder der Gruppe einer Organisation, die verschlüsselt; Prüfprotokoll und Quittung ohne Inhalt.
+    """
+    motion = dokument(kontext)
+    if not motion.can_comment(kontext.membership):
+        raise CommandError.of(403, "keine-berechtigung", KEINE_BERECHTIGUNG)
+    if motion.organization_id != kontext.organization.pk:
+        raise CommandError.of(409, "ende-zu-ende", e2e_dienste.KEIN_TEILNEHMER)
+    with e2e.fachfehler():
+        e2e_dienste.pruefe_teilnahme(kontext.organization, kontext.membership)
+        chiffrat = kontext.inhalt.get("ciphertext")
+        inhalt = (
+            e2e_dienste.kommentar_pruefen(e2e_dienste.json_aus(str(chiffrat), e2e_dienste.MAX_KOMMENTAR))
+            if chiffrat
+            else None
+        )
+    # Ohne Chiffrat (Vorschlag ohne Notiz) gibt es nichts zu verschlüsseln: Die Beschreibung stammt aus dem Dokument
+    e2e_inhalt = {"absender": e2e_models.matrix_kennung(kontext.membership.pk), "inhalt": inhalt} if inhalt else None
+    return _kommentar_anlegen(kontext, motion, uuid.UUID(str(kontext.inhalt["comment"])), e2e_inhalt)
 
 
 @befehl(KOMMENTAR_ERLEDIGEN, recht="motions.comment", gaeste=True)
@@ -342,16 +435,11 @@ def kommentar_erledigen(kontext: Kontext) -> HandlerResult:
     gerade bearbeiten darf. Ein schon entschiedener Vorschlag bleibt, wie er ist; die Quittung sagt das
     (``already_decided``), der Editor ändert den Text dann nur, wenn die gespeicherte Entscheidung seine eigene ist.
     """
-    kommentar: MotionComment = kontext.hole(
-        MotionComment.objects.select_related("motion"),
-        kontext.inhalt["comment"],
-        meldung=KOMMENTAR_UNBEKANNT,
-        sperren=True,
-        motion__organization=kontext.organization,
-    )
+    kommentar = _kommentar_fuer_person(kontext)
     membership = kontext.membership
     if not kommentar.motion.can_access(membership):
         raise CommandError.of(403, "keine-berechtigung", KEINE_BERECHTIGUNG)
+    extern = kommentar.motion.is_external_for(membership)
 
     entscheidung = ENTSCHEIDUNGEN.get(str(kontext.inhalt.get("decision") or ""), "")
     if kommentar.vorschlag is not None and entscheidung:
@@ -367,13 +455,19 @@ def kommentar_erledigen(kontext: Kontext) -> HandlerResult:
                 own=kommentar.resolved_by_id == membership.id,
             )
         kommentar.vorschlag_angenommen = entscheidung == vorschlaege.ANNEHMEN
-    elif kommentar.author_id != membership.id and not membership.has_permission("motions.edit_all"):
+    elif kommentar.author_id != membership.id and (extern or not membership.has_permission("motions.edit_all")):
+        # „Alle Anträge bearbeiten“ gilt nur in der eigenen Organisation: Mitglieder anderer Organisationen erledigen
+        # nur ihre eigenen Kommentare (Issue #582)
         raise CommandError.of(403, "keine-berechtigung", KEINE_BERECHTIGUNG)
 
     kommentar.is_resolved = True
     kommentar.resolved_by = membership
     kommentar.resolved_at = timezone.now()
     kommentar.save()
+    if extern:
+        from apps.work.faction import audit
+
+        audit.kettenkoepfe_sperren([kontext.organization, kommentar.motion.organization])
     kontext.protokoll(
         "update",
         kommentar,
@@ -381,6 +475,16 @@ def kommentar_erledigen(kontext: Kontext) -> HandlerResult:
         erledigt=True,
         vorschlag_angenommen=kommentar.vorschlag_angenommen,
     )
+    if extern:
+        freigabe_dienst.bei_eigentuemerin(
+            "update",
+            kommentar,
+            kommentar.motion,
+            kontext.organization,
+            KOMMENTAR_EXTERN,
+            erledigt=True,
+            vorschlag_angenommen=kommentar.vorschlag_angenommen,
+        )
     return kontext.quittung(
         kommentar,
         mark=str(kommentar.mark_id) if kommentar.mark_id else None,
@@ -388,6 +492,28 @@ def kommentar_erledigen(kontext: Kontext) -> HandlerResult:
         already_decided=False,
         own=True,
     )
+
+
+def _kommentar_fuer_person(kontext: Kontext) -> MotionComment:
+    """
+    Kommentar an einem Dokument der Organisation oder – über eine Freigabe an die eigene Organisation – an einem
+    Dokument einer anderen, den die Person dort sieht (``Motion.comments_for``, Issue #582); sonst 404. Gesperrt bis
+    zum Ende des Befehls.
+    """
+    kennung = kontext.inhalt["comment"]
+    gefunden = MotionComment.objects.select_for_update(of=("self",)).select_related("motion").filter(pk=kennung).first()
+    if gefunden is None:
+        raise CommandError.of(404, "nicht-gefunden", KOMMENTAR_UNBEKANNT)
+    motion = gefunden.motion
+    if motion.organization_id == kontext.organization.pk:
+        return gefunden
+    if (
+        kontext.membership is None
+        or motion.access_level(kontext.membership, status_lock=False) == "none"
+        or not motion.comments_for(kontext.membership).filter(pk=gefunden.pk).exists()
+    ):
+        raise CommandError.of(404, "nicht-gefunden", KOMMENTAR_UNBEKANNT)
+    return gefunden
 
 
 # =============================================================================

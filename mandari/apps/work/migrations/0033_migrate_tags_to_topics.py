@@ -31,7 +31,16 @@ def migrate_tags_to_topics(apps, schema_editor):
             key = (motion.organization_id, name.lower())
             topic = topic_cache.get(key)
             if topic is None:
-                topic = Topic.objects.filter(organization_id=motion.organization_id, name__iexact=name).first()
+                # Im Speicher verglichen: läuft die Funktion mit den heutigen Modellen (Smoke-Test), ist der Name
+                # verschlüsselt (#1695) und name__iexact fände nichts
+                topic = next(
+                    (
+                        vorhanden
+                        for vorhanden in Topic.objects.filter(organization_id=motion.organization_id)
+                        if vorhanden.name.casefold() == name.casefold()
+                    ),
+                    None,
+                )
                 if topic is None:
                     counter = org_counters.get(motion.organization_id)
                     if counter is None:

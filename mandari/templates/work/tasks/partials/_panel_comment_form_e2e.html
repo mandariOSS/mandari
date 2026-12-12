@@ -1,0 +1,33 @@
+{% comment %}
+Kommentar-Eingabe bei Ende-zu-Ende-Verschlüsselung (Issue #1697, Alpine e2eKommentarFormular in frontend/alpine/e2e.ts):
+Der Browser verschlüsselt und sendet die Panel-Aktion add_encrypted_comment mit dem Chiffrat; der Klartext verlässt das
+Gerät nicht. Kontext wie _panel_comment_form.html.
+{% endcomment %}
+<form x-data="e2eKommentarFormular" @submit.prevent="senden()"
+      data-org="{{ organization.slug }}" data-aufgabe="{{ task.id }}"
+      data-url="{% url 'work:task_panel_action' org_slug=organization.slug task_id=task.id %}"
+      class="{{ form_class|default:'' }}" data-e2e-formular>
+    <div class="flex items-center gap-2">
+        <div class="w-7 h-7 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center shrink-0">
+            <span class="text-xs font-semibold text-primary-600 dark:text-primary-400">{{ membership.user.get_display_name|slice:":1" }}</span>
+        </div>
+        <label for="e2e-kommentar-{{ task.id }}" class="sr-only">Kommentar, Ende-zu-Ende verschlüsselt</label>
+        <input id="e2e-kommentar-{{ task.id }}" type="text" x-model="text" required autocomplete="off" maxlength="10000"
+               :disabled="sendet"
+               class="flex-1 min-w-0 px-3 py-2 text-sm bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl focus:border-primary-400 focus:ring-2 focus:ring-primary-500/20 outline-hidden placeholder-gray-400 dark:placeholder-gray-500 transition-all"
+               placeholder="Kommentar schreiben...">
+        <button type="submit" aria-label="Kommentar verschlüsselt senden" :disabled="sendet"
+                class="p-2 text-white bg-primary-600 hover:bg-primary-700 rounded-lg transition-colors shrink-0 shadow-xs disabled:opacity-50">
+            <i data-lucide="send" class="w-4 h-4" aria-hidden="true"></i>
+        </button>
+    </div>
+    <p class="mt-1.5 flex items-center gap-1 text-[11px] text-gray-400 dark:text-gray-500">
+        <i data-lucide="lock" class="w-3 h-3" aria-hidden="true"></i>
+        Nur der Text ist Ende-zu-Ende verschlüsselt; Aufgabe, Autor und Zeit sieht der Server.
+    </p>
+    <p class="mt-1 text-xs text-red-600 dark:text-red-400" role="alert" x-show="fehler" x-cloak>
+        <span x-text="fehler"></span>
+        <a x-show="einrichten" href="{% url 'work:e2e' org_slug=organization.slug %}" class="underline underline-offset-2">Jetzt einrichten</a>
+        <button type="button" x-show="neue.length" @click="neueBestaetigen()" class="underline underline-offset-2">Trotzdem senden</button>
+    </p>
+</form>

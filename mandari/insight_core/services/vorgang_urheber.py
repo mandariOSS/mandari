@@ -38,6 +38,8 @@ from django.db.models import Count, Exists, OuterRef, Q
 from django.db.models.functions import Right
 from django.utils import timezone
 
+from hub.ris import anreicherung
+
 from ..models import (
     FraktionsBezeichnung,
     FraktionsZugehoerigkeit,
@@ -352,6 +354,7 @@ def _speichern(ergebnisse: dict[Any, erkennung.Ergebnis], koerperschaft: dict[An
         for paper_id, ergebnis in ergebnisse.items()
     ]
     with transaction.atomic():
+        vorher = _stand_je_vorgang(VorgangUrheber.objects.filter(paper_id__in=list(ergebnisse)))
         VorgangUrheber.objects.filter(paper_id__in=list(ergebnisse)).delete()
         VorgangUrheber.objects.bulk_create(zeilen)
         VorgangUrheberStand.objects.bulk_create(
@@ -360,6 +363,21 @@ def _speichern(ergebnisse: dict[Any, erkennung.Ergebnis], koerperschaft: dict[An
             unique_fields=["paper_id"],
             update_fields=["body_id", "version", "herkunft", "ermittelt"],
         )
+        # Die Schnittstelle gibt die Antragsteller an der Vorlage aus (``originatorOrganization``,
+        # ``mandari:originator…``): Geänderte melden (Issue #1229)
+        nachher = _stand_je_vorgang(zeilen)
+        geaendert = [paper_id for paper_id in ergebnisse if vorher.get(paper_id) != nachher.get(paper_id)]
+        anreicherung.papers(geaendert, anreicherung.ORIGINATOR_FIELDS)
+
+
+def _stand_je_vorgang(zeilen: Iterable[VorgangUrheber]) -> dict[Any, tuple[tuple[str, ...], ...]]:
+    """Was die Ausgabe je Vorgang aus den Antragstellern macht, vergleichbar: Organisation, Name, Kurzform, Art, Weg."""
+    stand: dict[Any, list[tuple[str, ...]]] = defaultdict(list)
+    for zeile in zeilen:
+        stand[zeile.paper_id].append(
+            (str(zeile.organisation_id or ""), zeile.bezeichnung, zeile.kurzform, zeile.art, zeile.herkunft)
+        )
+    return {paper_id: tuple(sorted(eintraege)) for paper_id, eintraege in stand.items()}
 
 
 # =============================================================================
@@ -576,11 +594,31 @@ def gepflegte_fraktionen(
 # =============================================================================
 
 
+def _nur_eigene_angaben(event: Event) -> bool:
+    """
+    Meldet das Ereignis nur Angaben, die mandari selbst ergänzt (``hub.ris.anreicherung``, etwa die Zusammenfassung oder
+    die Antragsteller selbst)? Dann ändert sich nichts, woraus die Erkennung liest.
+    """
+    payload = event.payload if isinstance(event.payload, dict) else {}
+    changed = payload.get("changed")
+    return (
+        event.type == "ris.paper.changed"
+        and isinstance(changed, list)
+        and bool(changed)
+        and set(changed) <= anreicherung.OWN_PAPER_FIELDS
+    )
+
+
 def _vorgaenge(events: list[Event]) -> set[uuid.UUID]:
-    """Betroffene Vorgänge: die Vorlage selbst oder der Vorgang der Datei mit neuem Text."""
+    """
+    Betroffene Vorgänge: die Vorlage selbst oder der Vorgang der Datei mit neuem Text; ohne Meldungen, die nur von
+    mandari ergänzte Angaben nennen (``_nur_eigene_angaben``).
+    """
     vorgaenge: set[uuid.UUID] = set()
     dateien: set[uuid.UUID] = set()
     for event in events:
+        if _nur_eigene_angaben(event):
+            continue
         roh = event.aggregate_id
         try:
             kennung = uuid.UUID(str(roh))

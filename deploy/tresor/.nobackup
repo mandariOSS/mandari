@@ -1,0 +1,2 @@
+# Marke für deploy/backup (restic --exclude-if-present .nobackup): Dieses Verzeichnis gehört NICHT in die
+# allgemeine Sicherung. Der Tresor hat seine eigene, kurze Sicherung (Issue #1696, deploy/tresor/README.md).

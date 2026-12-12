@@ -15,6 +15,7 @@ from django.core.cache import cache
 from django.core.management import call_command
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.session.models import SessionAuditLog, SessionTenant
 from apps.session.services import insight_service, portal_publication, tenant_provisioning
 from apps.session.tests._niederschrift import client as angemeldet
@@ -107,7 +108,13 @@ class TestService:
         portal_publication.resume_publication(_frisch(welt))
 
         eintraege = list(
-            SessionAuditLog.objects.filter(tenant=welt["tenant"], object_repr="Veröffentlichung im Bürgerportal")
+            SessionAuditLog.objects.filter(
+                pk__in=pks_wo(
+                    SessionAuditLog.objects.filter(tenant=welt["tenant"]),
+                    "object_repr",
+                    lambda w: w == ("Veröffentlichung im Bürgerportal"),
+                )
+            )
             .order_by("seq")
             .values_list("action", "changes")
         )

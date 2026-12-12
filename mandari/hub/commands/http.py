@@ -208,16 +208,22 @@ def problem_for(
 ) -> HttpResponse:
     """
     ``application/problem+json``, nie zwischengespeichert. Eine 401 trägt ``WWW-Authenticate`` (sofern ``headers`` den
-    Header nicht schon nennen), die Erweiterung ``allow`` wird zum Header ``Allow``.
+    Header nicht schon nennen), die Erweiterungen ``allow`` und ``retry_after`` werden zu den Headern ``Allow`` und
+    ``Retry-After`` (Sekunden).
     """
     merged = {"Cache-Control": "no-store", **(headers or {})}
     if problem.status == 401:
         merged.setdefault("WWW-Authenticate", f'Bearer realm="{realm}"')
-    allow = problem.extensions.get("allow")
-    if allow:
-        merged["Allow"] = str(allow)
-        problem = replace(problem, extensions={k: v for k, v in problem.extensions.items() if k != "allow"})
+    for extension, header in _HEADER_EXTENSIONS.items():
+        value = problem.extensions.get(extension)
+        if value:
+            merged[header] = str(value)
+            problem = replace(problem, extensions={k: v for k, v in problem.extensions.items() if k != extension})
     return problem_response(problem, instance=request.path, headers=merged)
+
+
+#: Erweiterungen eines Problems, die als Header der Antwort gehen
+_HEADER_EXTENSIONS: Final = {"allow": "Allow", "retry_after": "Retry-After"}
 
 
 def _raw_body(request: HttpRequest) -> bytes:

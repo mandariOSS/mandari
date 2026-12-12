@@ -30,6 +30,7 @@ from django.utils import timezone
 
 from apps.accounts.oidc.models import OAuthApplication
 from apps.accounts.tests import oidc_hilfen as h
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import MembershipFactory, OrganizationFactory, RoleFactory, UserFactory
 from apps.events.models import IdempotencyKey
 from apps.session.api import einreichung
@@ -404,7 +405,11 @@ class TestEinreichen:
 
     def test_pruefprotokoll_nennt_person_und_anwendung(self, welt: Welt) -> None:
         assert _post(SUBMISSIONS, _antrag(), welt.headers("k-1")).status_code == 201
-        eintrag = SessionAuditLog.objects.filter(changes__aktion="Einreichung").get()
+        eintrag = SessionAuditLog.objects.filter(
+            pk__in=pks_wo(
+                SessionAuditLog.objects.filter(), "changes", lambda w: (w or {}).get("aktion") == ("Einreichung")
+            )
+        ).get()
         assert eintrag.changes["anwendung"] == welt.app.client_id
         assert eintrag.changes["person"] == f"user:{welt.mitglied.user.pk}"
         assert "Lindenstraße" not in json.dumps(eintrag.changes)

@@ -62,6 +62,8 @@ from django.tasks.signals import task_finished, task_started
 from django.utils import timezone
 from django.utils.module_loading import import_string
 
+from apps.common import echtzeit
+
 from . import leases
 from .models import Task as TaskRow
 from .models import TaskStatus
@@ -252,7 +254,11 @@ def execute(claimed: ClaimedTask, *, backend_alias: str = "default", worker_id: 
     start = time.monotonic()
     try:
         # Ereignisse eines Auftrags gehören zu einem Vorgang: Korrelation = Kennung des Auftrags (#510)
-        with event_context(correlation_id=claimed.id, actor_ref=_ausloeser(claimed.task_path)):
+        # Echtzeit-Hinweise (Issue #1821) je Auftrag bündeln statt je Commit
+        with (
+            event_context(correlation_id=claimed.id, actor_ref=_ausloeser(claimed.task_path)),
+            echtzeit.gebuendelt(),
+        ):
             if ziel.takes_context:
                 ziel.call(TaskContext(task_result=ergebnis), *claimed.args, **claimed.kwargs)
             else:

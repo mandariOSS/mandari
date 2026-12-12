@@ -32,6 +32,7 @@ from django.test import Client
 from django.utils import timezone
 from mandari_oparl.ids import canonical_id
 
+from apps.common.feldverschluesselung import filtern
 from apps.common.models import IdentifierBase
 from apps.common.tests.factories import UserFactory
 from apps.events.models import Event
@@ -235,7 +236,15 @@ class TestAbstimmung:
             ("ris.object.depublished", "oeffentlich", "delete"),
             ("ris.agendaitem.changed", "oeffentlich", "upsert"),
         ]
-        assert events[0].payload == {"object_type": "Voting", "object": abstimmung(top), "reason": "zurueckgenommen"}
+        # Der Punkt bleibt öffentlich: Die Rücknahme nennt ihn und seine Sitzung, damit der Änderungsfeed ihn als
+        # geändert meldet (Issue #538)
+        assert events[0].payload == {
+            "object_type": "Voting",
+            "object": abstimmung(top),
+            "reason": "zurueckgenommen",
+            "agenda_item": kennung("agendaitem", top.pk),
+            "meeting": kennung("meeting", top.meeting_id),
+        }
         assert events[1].payload["changed"] == ["result"]
 
     def test_nichtoeffentlicher_top_nur_nichtoeffentlich(self, welt: Welt) -> None:
@@ -527,7 +536,7 @@ class TestErneuerungNachDemCommit:
     def test_top_nachtraeglich_nichtoeffentlich(self, welt: Welt) -> None:
         protokoll = self._veroeffentlicht(welt)
         alt = protokoll.public_file_id
-        top = SessionAgendaItem.objects.get(meeting=welt.sitzung, name="Spielplatz")
+        top = filtern(SessionAgendaItem.objects, meeting=welt.sitzung, name="Spielplatz").get()
         seit = _start()
         welt.top_bearbeiten(top, oeffentlich=False)
         protokoll.refresh_from_db()

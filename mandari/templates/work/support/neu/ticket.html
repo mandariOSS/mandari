@@ -61,10 +61,11 @@ Hilfe. Kontext: SupportDetailView; die bisherige Seite bleibt work/support/detai
             {% endif %}
         </section>
 
-        <c-rahmen.abschnitt titel="Nachrichten" titel_id="ticket-nachrichten-titel" zusatz="aktualisiert sich alle fünf Sekunden" class="mt-8">
-            <div id="message-thread" x-data="ticketVerlauf"
+        {# Echtzeit (Issue #1821): Neue Nachrichten laden nach dem Hinweis „support.<ticket>“ statt alle fünf Sekunden #}
+        <c-rahmen.abschnitt titel="Nachrichten" titel_id="ticket-nachrichten-titel" zusatz="aktualisiert sich automatisch" class="mt-8">
+            <div id="message-thread" x-data="ticketVerlauf" data-echtzeit="support.{{ ticket.pk }}"
                  hx-get="{% url 'work:support_messages_partial' org_slug=organization.slug ticket_id=ticket.id %}?count={{ ticket_messages|length }}"
-                 hx-trigger="every 5s" hx-swap="innerHTML" hx-target="#message-thread-content"
+                 hx-trigger="echtzeit" hx-swap="innerHTML" hx-target="#message-thread-content"
                  hx-headers='{"X-Work-Gestaltung": "neu"}' class="mt-3">
                 <div id="message-thread-content" aria-live="polite">
                     {% include "work/support/neu/_nachrichten.html" %}

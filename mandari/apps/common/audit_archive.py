@@ -12,6 +12,8 @@ Export und Archivpakete für Protokolle mit Hash-Kette (Issue #221).
   Einträge bilden immer ein Anfangsstück der Kette. Sie werden beim Schreiben des Pakets geprüft
   (eine manipulierte Kette wird nie gelöscht), das Paket landet im Archivspeicher, dann werden
   die Einträge gelöscht und der Kettenanker gesetzt – ab ihm beginnt künftig die Prüfung.
+- **Pakete gelöschter Bereiche** (:func:`purge_orphaned_archives`): Ist der Mandant gelöscht, erreicht ihn seine Frist
+  nicht mehr; sein Ordner wird nach einer plattformweiten Schonfrist ab dem ersten Fund geleert.
 - **Frist für Archivpakete** (:func:`purge_archives`, Issue #366): Pakete eines Bereichs, die vor einem
   Stichtag entstanden sind, werden aus dem Archivspeicher gelöscht. Maßgeblich ist der Zeitstempel am
   Anfang des Dateinamens (UTC, beim Ablegen gesetzt), nicht die Änderungszeit des Speichers.
@@ -33,6 +35,7 @@ from typing import IO, Any
 
 from django.conf import settings
 from django.core.files import File
+from django.core.files.base import ContentFile
 from django.core.files.storage import FileSystemStorage, Storage, storages
 from django.db import transaction
 from django.db.models import Min
@@ -485,6 +488,71 @@ def list_archives(spec: audit_chain.ChainSpec, scope_id: Any, *, storage: Storag
         if stamp is not None:
             found.append(StoredArchive(name=f"{folder}/{file_name}", created_at=stamp))
     return sorted(found, key=lambda item: (item.created_at, item.name))
+
+
+#: Merkdatei im Ordner eines Bereichs, den es nicht mehr gibt (gelöschter Mandant): seit wann (UTC) er verwaist ist
+ORPHAN_MARKER = "verwaist-seit.txt"
+
+
+def _orphaned_since(target: Storage, marker: str) -> dt.datetime | None:
+    """Zeitpunkt aus der Merkdatei; ``None``, wenn sie unlesbar ist (dann wird nichts gelöscht)."""
+    with target.open(marker, "rb") as handle:
+        data = handle.read(64)
+    text = (data if isinstance(data, str) else bytes(data).decode("ascii", "replace")).strip()
+    try:
+        return dt.datetime.strptime(text[:ARCHIVE_STAMP_LENGTH], ARCHIVE_STAMP_FORMAT).replace(tzinfo=dt.UTC)
+    except ValueError:
+        return None
+
+
+def purge_orphaned_archives(
+    spec: audit_chain.ChainSpec,
+    existing_ids: Iterable[Any],
+    now: dt.datetime,
+    grace: dt.timedelta,
+    *,
+    storage: Storage | None = None,
+    dry_run: bool = False,
+) -> list[str]:
+    """
+    Archivpakete von Bereichen löschen, die es nicht mehr gibt (gelöschter Mandant), nach einer Schonfrist.
+
+    Die Frist der Pakete hängt an den Einstellungen des Mandanten (:func:`purge_archives`); nach seiner Löschung
+    erreicht sie sie nicht mehr. Ein Ordner ohne bestehenden Bereich bekommt beim ersten Fund eine Merkdatei mit dem
+    Zeitpunkt; ist ``grace`` seitdem verstrichen, werden seine Archivpakete und die Merkdatei gelöscht. Die Schonfrist
+    lässt Zeit, die Pakete vorher an die Kommune zu übergeben. Andere Dateien und Ordner bestehender Bereiche bleiben.
+
+    Returns: die gelöschten (bei ``dry_run``: die zu löschenden) Pakete.
+    """
+    if spec.scope_field is None:
+        return []
+    target = storage or archive_storage()
+    try:
+        folders, _files = target.listdir(spec.key)
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+    bestehend = {str(scope_id) for scope_id in existing_ids}
+    deleted: list[str] = []
+    for folder_name in sorted(folders):
+        if folder_name in bestehend:
+            continue
+        folder = archive_folder(spec, folder_name)
+        marker = f"{folder}/{ORPHAN_MARKER}"
+        if not target.exists(marker):
+            if not dry_run:
+                target.save(marker, ContentFile(now.astimezone(dt.UTC).strftime(ARCHIVE_STAMP_FORMAT).encode()))
+            continue
+        since = _orphaned_since(target, marker)
+        if since is None or now - since < grace:
+            continue
+        _dirs, files = target.listdir(folder)
+        packages = [f"{folder}/{name}" for name in sorted(files) if _stamp(name) is not None]
+        if not dry_run:
+            for name in packages:
+                target.delete(name)
+            target.delete(marker)
+        deleted.extend(packages)
+    return deleted
 
 
 def purge_archives(

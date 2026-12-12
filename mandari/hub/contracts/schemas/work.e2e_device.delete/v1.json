@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.e2e_device.delete:v1",
+  "title": "Gerät entfernen (Ende-zu-Ende)",
+  "description": "Entfernt ein eigenes Gerät samt seinen Schlüsseln und wartenden Nachrichten; die übrigen Geräte der Gruppe wechseln danach den Gruppenschlüssel. Nur Eigenes der Person (aktive Mitgliedschaft genügt), auch bei ausgeschalteter Verschlüsselung. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "device_id"
+  ],
+  "properties": {
+    "device_id": {
+      "title": "Gerät",
+      "description": "Kennung des Geräts (Browser-Profil), vom Gerät selbst erzeugt, etwa ABCDEFGHIJ.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    }
+  },
+  "examples": [
+    {
+      "device_id": "ABCDEFGHIJ"
+    }
+  ]
+}

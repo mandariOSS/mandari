@@ -1,0 +1,126 @@
+{% extends "session/base_session.html" %}
+{% load befehle %}
+{% comment %}
+Einstellungen › Ablage und DMS › DMS-Anbindung im neuen Rahmen (Issue #154, Phasenmodell): links das Zielsystem, je
+Dokumentart der Zeitpunkt der Übergabe und die Löschfrist der Kopie (aktion=fachregeln); liefert mandari selbst (CMIS,
+xdomea, Datei), darunter die Anbindung des Ausgangsadapters der Datendrehscheibe (aktion=anbindung: Adresse,
+Zielordner, Zugang; bei CMIS Repository und Adressmuster „Im DMS öffnen“, bei xdomea die empfangende Stelle) und der
+Stand mit „Verbindung prüfen“ (aktion=pruefen) wie Einstellungen › Finanzverfahren. Rechts der Weg ins DMS (beim
+Abholen Adresse, Scope und Dienstkonten) und die letzten Übergaben. Formulare an settings_dms; Kontext
+AblageEinstellungenView. Das Kennwort erscheint nie, nur ob es hinterlegt ist.
+{% endcomment %}
+
+{% block page_title %}DMS-Anbindung{% endblock %}
+{% block gestaltung %}neu{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="DMS-Anbindung" text="Bis zum Abschluss führt mandari. Danach geht das Original mit seinen Metadaten an die E-Akte im DMS; mandari behält eine schreibgeschützte Kopie mit Verweis." dicht />
+{% include "session/neu/einstellungen/_reiter.html" %}
+{% endblock %}
+
+{% block page_content %}
+<div class="lg:flex lg:gap-10">
+    {% include "session/neu/einstellungen/_unterpunkte.html" %}
+    <div class="min-w-0 flex-1 grid gap-x-12 gap-y-10 2xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <div class="min-w-0 max-w-3xl space-y-10">
+            <c-rahmen.abschnitt titel="Übergabe" titel_id="uebergabe-titel">
+                <form method="post" action="{% url 'session:settings_dms' tenant_slug=tenant_slug %}" class="mt-3 space-y-4" data-testid="dms-einstellungen">
+                    {% csrf_token %}
+                    {% idempotenzschluessel %}
+                    <input type="hidden" name="aktion" value="fachregeln">
+                    <c-form.select name="ziel" id="dms-ziel" label="Zielsystem" dicht class="max-w-md">
+                        {% for wert, text in zielsysteme %}<option value="{{ wert }}"{% if ziel == wert %} selected{% endif %}>{{ text }}</option>{% endfor %}
+                    </c-form.select>
+                    <fieldset>
+                        <c-form.beschriftung als="legend">Übergabe je Dokumentart</c-form.beschriftung>
+                        <div class="mt-2 grid gap-3 sm:grid-cols-2">
+                            {% for feld, text, wahl, aktuell in zeitpunkte %}
+                            <c-form.select name="{{ feld }}" id="dms-{{ feld }}" label="{{ text }}" dicht>
+                                {% for wert, beschriftung in wahl %}<option value="{{ wert }}"{% if wert == aktuell %} selected{% endif %}>{{ beschriftung }}</option>{% endfor %}
+                            </c-form.select>
+                            {% endfor %}
+                        </div>
+                    </fieldset>
+                    {% include "session/neu/einstellungen/_zahlfeld.html" with name="kopie_loeschen_monate" id="dms-loeschfrist" label="Kopie in mandari löschen nach (Monaten)" value=einstellung.kopie_loeschen_monate min=1 max=600 hilfe="Leer: Die Kopie bleibt, etwa für Ratsarbeit und Veröffentlichung." class="w-72" only %}
+                    <c-ui.button type="submit" variant="secondary" size="sm" icon="save">Speichern</c-ui.button>
+                </form>
+            </c-rahmen.abschnitt>
+
+            {% if liefert %}
+            <c-rahmen.abschnitt titel="Anbindung" titel_id="anbindung-titel">
+                <form method="post" action="{% url 'session:settings_dms' tenant_slug=tenant_slug %}" class="mt-3 space-y-3" data-testid="dms-anbindung">
+                    {% csrf_token %}
+                    {% idempotenzschluessel %}
+                    <input type="hidden" name="aktion" value="anbindung">
+                    <c-form.checkbox name="enabled" id="dms-ein" label="Anbindung eingeschaltet" checked="{% if anbindung.aktiv %}1{% endif %}" dicht />
+                    <c-form.field name="base_url" id="dms-adresse-feld" type="url" label="{% if ziel == 'cmis' %}Adresse des Browser Binding{% else %}Adresse des WebDAV-Servers{% endif %}" value="{{ werte.base_url }}" placeholder="{% if ziel == 'cmis' %}https://dms.example.org/cmis/browser{% else %}https://dms.example.org/webdav{% endif %}" maxlength="300" dicht
+                                  help="{% if freigegebene_hosts %}Freigegeben: {{ freigegebene_hosts|join:', ' }}{% else %}Nur https und ein öffentlicher Host; Systeme im Netz der Kommune gibt der Betrieb frei.{% endif %}" />
+                    <c-form.field name="folder" id="dms-ordner" label="{% if ziel == 'xdomea' %}Austauschordner{% elif ziel == 'cmis' %}Zielordner im Repository{% else %}Zielordner{% endif %}" value="{{ werte.folder }}" placeholder="/Ratsinformation" maxlength="300" dicht help="Den Ordner muss es im DMS schon geben. Leer: die oberste Ebene." />
+                    {% if ziel == "cmis" %}
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <c-form.field name="repository" id="dms-repository" label="Repository (optional)" value="{{ werte.repository }}" maxlength="200" mono dicht help="Leer: das erste Repository." />
+                        <c-form.field name="open_url" id="dms-oeffnen" type="url" label="Adresse „Im DMS öffnen“ (optional)" value="{{ werte.open_url }}" placeholder="https://dms.example.org/dokument/{id}" maxlength="500" dicht help="{id} steht für die Kennung des Dokuments im DMS." />
+                    </div>
+                    {% elif ziel == "xdomea" %}
+                    <c-form.field name="recipient" id="dms-empfaenger" label="Empfangende Stelle (optional)" value="{{ werte.recipient }}" maxlength="200" dicht help="Name im Kopf der xdomea-Nachricht. Leer: DMS." class="max-w-md" />
+                    {% endif %}
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <c-form.field name="user" id="dms-benutzer" label="Benutzer" value="{{ werte.user }}" maxlength="200" autocomplete="off" dicht help="Leer: ohne Anmeldung." />
+                        <c-form.password name="password" id="dms-kennwort" label="Kennwort" autocomplete="new-password" dicht
+                                         help="{% if kennwort_hinterlegt %}Hinterlegt. Leer lassen, um es zu behalten.{% else %}Gehört zum Benutzer.{% endif %}" />
+                    </div>
+                    <c-ui.button type="submit" variant="secondary" size="sm" icon="save">Speichern</c-ui.button>
+                </form>
+            </c-rahmen.abschnitt>
+
+            {% if anbindung.adresse %}
+            <c-rahmen.abschnitt titel="Stand" titel_id="stand-titel" data-testid="dms-stand">
+                <c-ui.angaben class="mt-2">
+                    <dt>Zuletzt geprüft</dt>
+                    <dd class="tabular-nums">{% if geprueft_am %}{{ geprueft_am|date:"d.m.Y H:i" }} Uhr{% else %}noch nie{% endif %}</dd>
+                    {% if pruefergebnis %}<dt>Ergebnis</dt><dd{% if not pruefung_ok %} class="text-red-700 dark:text-red-400"{% endif %}>{{ pruefergebnis }}</dd>{% endif %}
+                </c-ui.angaben>
+                <form method="post" action="{% url 'session:settings_dms' tenant_slug=tenant_slug %}" class="mt-3">
+                    {% csrf_token %}
+                    {% idempotenzschluessel %}
+                    <input type="hidden" name="aktion" value="pruefen">
+                    <c-ui.button type="submit" variant="secondary" size="sm" icon="plug">Verbindung prüfen</c-ui.button>
+                </form>
+            </c-rahmen.abschnitt>
+            {% endif %}
+            {% endif %}
+        </div>
+
+        <div class="min-w-0 max-w-xl space-y-10">
+            <c-rahmen.abschnitt titel="Weg ins DMS" titel_id="weg-titel" data-testid="dms-weg">
+                {% if ziel == "abholen" %}
+                <c-rahmen.satz eng>Das DMS holt Akten, Dokumente und Änderungen über die Schnittstelle ab, mit einem Dienstkonto, das an diese Verwaltung gebunden ist (Scope <span class="font-mono">{{ scope }}</span>). Übernahme oder Ablehnung meldet es über die Befehle der Ablage zurück.</c-rahmen.satz>
+                <p class="mt-2 text-sm text-gray-900 dark:text-white break-all font-mono" data-testid="dms-adresse">{{ adresse }}</p>
+                {% if dienstkonten %}
+                <ul class="mt-3 space-y-1 text-sm text-gray-900 dark:text-white" data-testid="dms-dienstkonten">
+                    {% for name in dienstkonten %}<li>{{ name }}</li>{% endfor %}
+                </ul>
+                {% else %}
+                <c-rahmen.satz data-testid="dms-ohne-dienstkonto">Noch kein Dienstkonto. Der Betrieb richtet es ein: Client Credentials mit öffentlichem Schlüssel, Bindung an diese Verwaltung.</c-rahmen.satz>
+                {% endif %}
+                {% elif ziel == "cmis" %}
+                <c-rahmen.satz eng>mandari legt je Akte einen Ordner im Zielordner an und darin jedes abgeschlossene Dokument mit seinen Metadaten, jede Fassung als eigenes Dokument. Die Kennungen aus dem DMS stehen danach an der Kopie in mandari.</c-rahmen.satz>
+                {% elif ziel == "xdomea" %}
+                <c-rahmen.satz eng>Je Übergabe geht eine xdomea-Nachricht 0401 (Abgabe, Fassung 4.0.0) als ZIP-Paket in den Austauschordner. Als übernommen gilt die Akte, sobald das Paket dort liegt.</c-rahmen.satz>
+                {% elif ziel == "datei" %}
+                <c-rahmen.satz eng>mandari legt je Akte einen Ordner an, darin jedes abgeschlossene Dokument und daneben eine XML-Datei mit seinen Metadaten.</c-rahmen.satz>
+                {% else %}
+                <c-rahmen.satz eng>Kein DMS angebunden: mandari führt Akten und Dokumente selbst. Wählt ein Zielsystem, wenn eure Verwaltung eine E-Akte führt.</c-rahmen.satz>
+                {% endif %}
+                {% if liefert %}<c-rahmen.satz>Lehnt das DMS eine Übergabe ab, führt wieder mandari. Auf der Akte startet „An das DMS übergeben“ einen neuen Versuch.</c-rahmen.satz>{% endif %}
+            </c-rahmen.abschnitt>
+
+            {% if uebergaben %}
+            <c-rahmen.abschnitt titel="Letzte Übergaben" titel_id="uebergaben-titel" data-testid="dms-uebergaben">
+                {% include "session/neu/_uebergaben.html" %}
+            </c-rahmen.abschnitt>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

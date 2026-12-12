@@ -28,6 +28,10 @@ from apps.events.tests.hilfen import Sicht, folgenummern, nur_postgres, roh_einf
 #: (``<Pfad>::<Testname>``, Pfad relativ zu ``mandari/``). Ein neues Abonnement braucht hier einen
 #: Eintrag; Zustellung mindestens einmal heißt, jeder Handler muss eine Wiederholung vertragen.
 DOPPELZUSTELLUNG = {
+    "adapter.dms.cmis": "apps/session/tests/test_ablage_dms.py::test_cmis_doppelte_zustellung_legt_einmal_ab",
+    "adapter.dms.datei": "apps/session/tests/test_ablage_dms.py::test_datei_doppelte_zustellung_legt_einmal_ab",
+    "adapter.dms.xdomea": "apps/session/tests/test_ablage_dms.py::test_xdomea_doppelte_zustellung_legt_einmal_ab",
+    "adapter.finanzverfahren.sap_s4": "apps/session/tests/test_finanzverfahren.py::test_doppelte_zustellung_bucht_einmal",
     "benachrichtigung": (
         "apps/work/notifications/tests/test_benachrichtigung_abonnement.py::test_doppelte_zustellung_benachrichtigt_einmal"
     ),
@@ -40,6 +44,8 @@ DOPPELZUSTELLUNG = {
         "apps/session/tests/test_ris_projektor.py::test_doppelte_zustellung_aendert_die_schatten_quelle_nicht"
     ),
     "suchindex": "insight_search/tests/test_suchindex_abonnement.py::test_wiederholung_und_veralteter_stand_schaden_nicht",
+    "work.suche": "apps/work/tests/test_suche_eigene_inhalte.py::test_doppelte_zustellung_schreibt_einen_eintrag",
+    "work.echtzeit": "apps/work/tests/test_echtzeit_luecken.py::test_doppelte_zustellung_meldet_dieselben_kommunen",
 }
 #: Schalter, unter denen sich Abonnements registrieren (alle eingeschaltet, damit keines fehlt)
 SCHALTER = {
@@ -51,6 +57,7 @@ SCHALTER = {
     "GEOREF_SUBSCRIPTION": "aktiv",
     "SUMMARY_SUBSCRIPTION": "aktiv",
     "URHEBER_SUBSCRIPTION": "aktiv",
+    "WORK_SUCHE": "aktiv",
 }
 
 

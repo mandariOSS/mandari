@@ -64,13 +64,14 @@ ADMIN_DENIED_HTML = (
 GetResponse = Callable[[HttpRequest], HttpResponseBase]
 
 
-def open_requirement(user: object) -> str:
+def open_requirement(user: object, sitzung: object = None) -> str:
     """Offene Pflicht des Kontos: ``"totp"``, ``"security_key"`` oder ``""``, ohne Zwischenspeicher.
 
     Auch der OpenID-Connect-Anbieter fragt das vor jeder Freigabe ab (``apps.accounts.oidc.views``): Eine
-    Sitzung mit offener Pflicht gilt dort nicht als angemeldet.
+    Sitzung mit offener Pflicht gilt dort nicht als angemeldet. ``sitzung`` ist die Sitzung der Anfrage: Eine
+    Anmeldung über den Anmeldedienst eines Mandanten kann dessen Gründe erfüllen (``two_factor_reasons``, #95).
     """
-    if two_factor_required(user) and not TwoFactorService().is_2fa_enabled(user):
+    if two_factor_required(user, sitzung) and not TwoFactorService().is_2fa_enabled(user):
         return "totp"
     if security_key_required(user) and not has_credentials(user):
         return "security_key"
@@ -124,7 +125,7 @@ class TwoFactorEnforcementMiddleware:
             and now - int(cached.get("at", 0)) < POLICY_CACHE_SECONDS
         ):
             return str(cached.get("need", ""))
-        need = open_requirement(user)
+        need = open_requirement(user, request.session)
         request.session[POLICY_CACHE_SESSION_KEY] = {"user": user_id, "at": now, "need": need}
         return need
 

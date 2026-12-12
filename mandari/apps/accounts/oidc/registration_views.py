@@ -23,7 +23,7 @@ from django.shortcuts import redirect
 
 from apps.common.hilfe import docs_url
 
-from . import bindings, catalog, provider_enabled, registration
+from . import bindings, catalog, provider_enabled, registration, usage
 from .models import OAuthApplication
 
 #: Art der Anwendung im Formular
@@ -90,6 +90,8 @@ class OwnedApplication:
     scopes: list[str]
     redirect_uris: list[str]
     confidential: bool
+    #: die jüngsten Aufrufe der Schnittstelle (Prüfprotokoll je Token), mit Person
+    recent_uses: list[Any]
 
 
 def _display(application: OAuthApplication) -> OwnedApplication:
@@ -98,6 +100,7 @@ def _display(application: OAuthApplication) -> OwnedApplication:
         scopes=list(application.scope_list),
         redirect_uris=str(application.redirect_uris).split(),
         confidential=application.client_type == OAuthApplication.CLIENT_CONFIDENTIAL,
+        recent_uses=usage.for_application(application),
     )
 
 

@@ -247,6 +247,17 @@ class AISettings(models.Model):
         verbose_name="KI in Work aktiviert",
         help_text="Schreibhilfe und Co-Editor in Work. Aus: Die KI in Work ist aus, auch mit Schlüssel.",
     )
+    work_eigene_quellen = models.BooleanField(
+        default=False,
+        db_default=False,
+        verbose_name="Eigene Quellen der Organisationen zulassen",
+        help_text=(
+            "Abschnitte aus Ordnern, die eine Organisation ausdrücklich als Quelle für Entwürfe freigibt, gehen mit an "
+            "den KI-Dienst für Work (Antwortentwurf, Fragen an die Ratsdaten, Schreibhilfe). Nur einschalten, wenn der "
+            "Anbieter oben für Inhalte der Organisationen zugelassen ist (Verarbeitung in Europa, Vertrag zur "
+            "Auftragsverarbeitung). Organisationen mit eigenem Schlüssel entscheiden selbst."
+        ),
+    )
     provider = models.CharField(
         max_length=20,
         # Als Aufruf: Eine neue Vorlage braucht keine Migration (Issue #1046)
@@ -678,6 +689,25 @@ class AuditChainHead(models.Model):
 
     def __str__(self) -> str:
         return f"{self.scope} (Nr. {self.last_seq})"
+
+
+class Indexschluessel(models.Model):
+    """
+    Zufälliger Schlüssel für Blind-Indizes ohne Mandanten, etwa die Adresse eines Kontos (Issue #1696), eingepackt mit
+    dem Hauptschlüssel (:func:`apps.common.feldverschluesselung.blind_index_plattform`). Ein Wechsel des
+    Hauptschlüssels packt ihn nur neu ein; die Indizes bleiben dieselben.
+    """
+
+    zweck = models.CharField(max_length=50, unique=True, verbose_name="Zweck")
+    eingepackt = models.BinaryField(verbose_name="Schlüssel (eingepackt)")
+    erzeugt_am = models.DateTimeField(auto_now_add=True, verbose_name="Erzeugt am")
+
+    class Meta:
+        verbose_name = "Indexschlüssel"
+        verbose_name_plural = "Indexschlüssel"
+
+    def __str__(self) -> str:
+        return self.zweck
 
 
 class IdentifierBase(models.Model):

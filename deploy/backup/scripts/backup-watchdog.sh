@@ -9,7 +9,8 @@
 #   - letzte erfolgreiche Sicherung älter als BACKUP_MAX_AGE_HOURS
 #   - Integritätsprüfung oder Wiederherstellungstest fehlgeschlagen
 #   - mit BACKUP_PITR=1: WAL-Empfang steht, Slot staut WAL, Basissicherung älter als
-#     BACKUP_PITR_BASE_MAX_AGE_HOURS, WAL-Übertragung überfällig, WAL-Kette unterbrochen
+#     BACKUP_PITR_BASE_MAX_AGE_HOURS, WAL-Übertragung überfällig (WAL-Archiv steht; mit
+#     BACKUP_PITR_ZIEL=s3 schon nach 30 Minuten), WAL-Kette unterbrochen
 # Solange ein Problem besteht, höchstens eine Mail je 6 Stunden.
 #
 #   scripts/backup-watchdog.sh          # prüfen (Exit 1 bei Problemen)
@@ -100,7 +101,14 @@ done
 # Container mit jeder WAL-Übertragung in die Statusdateien.
 if [ "$(env_value BACKUP_PITR)" = 1 ]; then
     base_max_hours="$(env_value BACKUP_PITR_BASE_MAX_AGE_HOURS)"; base_max_hours="${base_max_hours:-26}"
-    wal_max_minutes="$(env_value BACKUP_PITR_WAL_MAX_AGE_MINUTES)"; wal_max_minutes="${wal_max_minutes:-90}"
+    # Mit S3 wird jede Minute übertragen, unabhängig von den restic-Läufen
+    if [ "$(env_value BACKUP_PITR_ZIEL)" = s3 ]; then
+        wal_target="nach S3"
+        wal_max_minutes="$(env_value BACKUP_PITR_WAL_MAX_AGE_MINUTES)"; wal_max_minutes="${wal_max_minutes:-30}"
+    else
+        wal_target="in die Repositorys"
+        wal_max_minutes="$(env_value BACKUP_PITR_WAL_MAX_AGE_MINUTES)"; wal_max_minutes="${wal_max_minutes:-90}"
+    fi
     [ -f "$STATUS_DIR/.pitr-installed" ] || touch "$STATUS_DIR/.pitr-installed"
 
     # Alter in Minuten; ohne die Datei zählt die Zeit seit dem Einschalten
@@ -133,7 +141,7 @@ if [ "$(env_value BACKUP_PITR)" = 1 ]; then
 
     age=$(pitr_age pitr_wal_last_success)
     if [ "$age" -ge "$wal_max_minutes" ]; then
-        problems+=("PITR: Das WAL wurde seit $age Minuten nicht in die Repositorys übertragen.")
+        problems+=("PITR: Das WAL-Archiv steht: Das WAL wurde seit $age Minuten nicht $wal_target übertragen.")
     fi
     if pitr_error_after pitr_wal_last_error pitr_wal_last_success; then
         problems+=("PITR: Die letzte WAL-Übertragung endete mit einem Fehler: $(head -c 1500 "$STATUS_DIR/pitr_wal_last_error")")

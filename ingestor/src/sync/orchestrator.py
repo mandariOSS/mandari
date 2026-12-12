@@ -89,7 +89,7 @@ from src.storage.database import (
 )
 from src.storage.events import start_correlation
 from src.storage.ris_events import content_fingerprint
-from src.sync import beratungen_nachladen, beratungen_per_titel
+from src.sync import beratungen_nachladen, beratungen_per_titel, ersetzte_sitzungen
 from src.sync.fortsetzung import CHANGES, FULL, RESUME, ResumeEntry, ResumeRun
 from src.sync.gremien_kalender import SCHLUESSEL as GREMIUM_WEB
 from src.sync.gremien_kalender import KalenderLauf, OhneGremium
@@ -1829,6 +1829,8 @@ class SyncOrchestrator:
         await self._beratungen_nachladen(client, source_id, body_id, body_external_id, body_name, stats)
         # Punkte anstehender Sitzungen ohne Beratung über den Titel der Vorlage zuordnen (ALLRIS, Issue #1578)
         await self._beratungen_per_titel(source_id, body_id, stats)
+        # Sitzungen, die die Quelle unter neuer Kennung weiterführt (more! rubin: ``ni_…``), als gelöscht markieren
+        await self._ersetzte_sitzungen(source_id, body_id, es_deletions, stats)
         terms_url = processed_body.legislative_term_list_url
         if wahlperioden is not None and terms_url and "legislativeterm" not in skip_lists:
             await self._sync_legislative_term_list(client, wahlperioden, terms_url, body_id, full, stats)
@@ -1989,6 +1991,11 @@ class SyncOrchestrator:
                     # Läufe schreiben nur, was seit dem vorigen Abgleich geändert wurde.
                     page_size = settings.elasticsearch_batch_size
                     updated_since = None if full else since
+                    # Standardzeilen der Kommune (Formulartext, Issue #1824): fallen wie in Django aus dem Text
+                    standard = await self.storage.standardzeilen(body_id)
+
+                    # Vorgänge mit kritischem Personenbezug in diesem Lauf (Issue #1560)
+                    gesperrte_vorgaenge: set[str] = set()
 
                     # Vorgänge mit den Texten ihrer Dateien (Gewichtung in der Suche, je Datei nur der Anfang)
                     async for papers in self.storage.iter_for_body(
@@ -2000,7 +2007,18 @@ class SyncOrchestrator:
                         )
                         for f in paper_files:
                             files_by_paper.setdefault(str(f.paper_id), []).append(f)
-                        docs = [paper_to_doc(p, files=files_by_paper.get(str(p.id), [])) for p in papers]
+                        # Kritischer Personenbezug (Issue #1560): wie in Django ohne Texte der Dokumente
+                        gesperrt = await self.storage.vorgaenge_ohne_volltext([p.id for p in papers])
+                        gesperrte_vorgaenge |= gesperrt
+                        docs = [
+                            paper_to_doc(
+                                p,
+                                files=files_by_paper.get(str(p.id), []),
+                                standard=standard,
+                                ohne_volltext=str(p.id) in gesperrt,
+                            )
+                            for p in papers
+                        ]
                         await indexer.index_documents("papers", docs)
                         indexed_total += len(docs)
 
@@ -2020,11 +2038,28 @@ class SyncOrchestrator:
                     async for files in self.storage.iter_files_with_text(
                         body_id, page_size, updated_since=updated_since, max_chars=FILE_TEXT_MAX_CHARS
                     ):
-                        docs = [file_to_doc(f) for f in files]
+                        gesperrt = await self.storage.vorgaenge_ohne_volltext(
+                            list({f.paper_id for f in files if f.paper_id})
+                        )
+                        docs = [
+                            file_to_doc(f, standard=standard, vorgang_ohne_volltext=str(f.paper_id) in gesperrt)
+                            for f in files
+                        ]
                         await indexer.index_documents("files", docs)
                         indexed_total += len(docs)
                         # Texte nicht über das Laden der nächsten Seite hinaus festhalten
                         del files, docs
+
+                    # Inkrementell: Nennt eine neue Datei ein Geburtsdatum, verlieren auch die schon indexierten Dateien
+                    # ihres Vorgangs den Text (wie ``search_projection`` in Django). Der Text selbst wird dafür nicht
+                    # geladen (``max_chars=0``)
+                    if updated_since is not None and gesperrte_vorgaenge:
+                        async for files in self.storage.iter_files_with_text(
+                            body_id, page_size, max_chars=0, paper_ids=sorted(gesperrte_vorgaenge)
+                        ):
+                            docs = [file_to_doc(f, standard=standard, vorgang_ohne_volltext=True) for f in files]
+                            await indexer.index_documents("files", docs)
+                            indexed_total += len(docs)
 
                     stats["indexed"] = indexed_total
                     scope = "" if updated_since is None else f" (geändert seit {updated_since:%d.%m. %H:%M} UTC)"
@@ -2642,6 +2677,41 @@ class SyncOrchestrator:
             f"{ergebnis.fehlgeschlagen}, zurückgestellt {ergebnis.zurueckgestellt}, {ergebnis.abrufe} Abrufe)"
             + (f", beendet: {ergebnis.abbruch}" if ergebnis.abbruch else "")
             + "[/dim]"
+        )
+
+    async def _ersetzte_sitzungen(
+        self,
+        source_id: UUID,
+        body_id: UUID,
+        es_deletions: dict[str, list[str]],
+        stats: dict[str, Any],
+    ) -> None:
+        """
+        Sitzungen, die die Quelle unter neuer Kennung weiterführt, samt ihren Punkten wie einen Tombstone markieren
+        (``src/sync/ersetzte_sitzungen.py``, Issue #868): Grund ``quelle_geloescht``, Ereignis, Suchindex. Nur Bestand,
+        keine Abrufe; gezählt in ``stats`` (``ersetzte_sitzungen``). Fehler halten den Abgleich nicht auf, der nächste
+        Lauf versucht es wieder.
+        """
+        try:
+            if not ersetzte_sitzungen.eingeschaltet(await self.storage.source_sync_config(source_id)):
+                return
+            ersetzt = await self.storage.superseded_meetings(body_id, ersetzte_sitzungen.VORSATZ)
+            sitzungen = punkte = 0
+            for sitzung, tagesordnung in ersetzt:
+                # Zuerst die Sitzung: Ihre Punkte stehen damit nicht mehr auf der Tagesordnung, auch wenn das Markieren
+                # der Punkte abbricht (``hub/ris/neuveroeffentlichung.py``)
+                sitzungen += await self._mark_deleted({"id": sitzung}, "meeting", es_deletions, body_id=body_id)
+                for punkt in tagesordnung:
+                    punkte += await self.storage.mark_entity_deleted("agendaitem", punkt, body_id=body_id) is not None
+        except Exception as e:  # noqa: BLE001 - das Markieren räumt nur auf, der Abgleich bleibt gültig
+            console.print(f"[yellow]  Ersetzte Sitzungen nicht markiert: {e}[/yellow]")
+            return
+        if not sitzungen and not punkte:
+            return
+        stats["ersetzte_sitzungen"] = {"sitzungen": sitzungen, "punkte": punkte}
+        console.print(
+            f"[dim]  Unter neuer Kennung weitergeführt, als gelöscht markiert: {sitzungen} Sitzung(en), "
+            f"{punkte} Punkt(e)[/dim]"
         )
 
     async def _beratungen_per_titel(self, source_id: UUID, body_id: UUID, stats: dict[str, Any]) -> None:

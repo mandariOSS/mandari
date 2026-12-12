@@ -212,10 +212,19 @@ def normalize_json(value: Any) -> Any:
     return _canonical(json.loads(json.dumps(value if value is not None else {}, cls=DjangoJSONEncoder)))
 
 
+#: IP-Felder, die verschlüsselt als Text gespeichert sind (#1695): wie GenericIPAddressField normalisieren, sonst
+#: wichen verkettete Altzeilen (etwa ``::ffff:a.b.c.d``) beim Prüfen von ihrem Hash ab
+IP_FELDER: frozenset[str] = frozenset({"ip_address"})
+
+
+def _ist_ip(model_field: Any, name: str) -> bool:
+    return isinstance(model_field, models.GenericIPAddressField) or name in IP_FELDER
+
+
 def _field_value(entry: models.Model, name: str) -> Any:
     model_field = entry._meta.get_field(name)
     value = getattr(entry, getattr(model_field, "attname", name))
-    if isinstance(model_field, models.GenericIPAddressField):
+    if _ist_ip(model_field, name):
         return normalize_ip(value)
     return _canonical(value)
 
@@ -290,7 +299,7 @@ def _prepare(spec: ChainSpec, entry: models.Model) -> None:
         model_field = entry._meta.get_field(name)
         if isinstance(model_field, models.JSONField):
             setattr(record, name, normalize_json(getattr(record, name)))
-        elif isinstance(model_field, models.GenericIPAddressField):
+        elif _ist_ip(model_field, name):
             setattr(record, name, normalize_ip(getattr(record, name)))
         elif isinstance(model_field, models.CharField | models.TextField):
             text = getattr(record, name)

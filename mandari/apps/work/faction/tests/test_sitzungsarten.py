@@ -22,6 +22,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import OrganizationFactory, UserFactory
 from apps.tenants.models import Organization
 from apps.work.faction.generation import generate_meetings_for_schedule, renumber_upcoming
@@ -266,7 +267,9 @@ def test_von_hand_angelegte_sitzung_bekommt_die_standardart(
     antwort = client_for(vorsitz.user).post(reverse("work:faction", kwargs={"org_slug": org.slug}), daten)
 
     assert antwort.status_code == 302
-    neu = FactionMeeting.objects.get(organization=org, title="Fraktionssitzung")
+    neu = FactionMeeting.objects.get(
+        pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == "Fraktionssitzung")
+    )
     assert neu.meeting_type == standardart
     assert neu.meeting_number == 3
     assert neu.previous_meeting == fraktion

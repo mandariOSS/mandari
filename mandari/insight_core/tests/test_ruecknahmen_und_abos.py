@@ -9,8 +9,8 @@ Zurückgenommenes und Wartendes bestimmt keine öffentliche Ausgabe mehr, und Ab
 - Die Suche über „alle Kommunen“ findet nichts, wenn keine Kommune durchsuchbar ist.
 - Das Abo-Formular antwortet für jede Adresse gleich; ein abgemeldetes Abo wird erst mit der Bestätigung wieder
   aktiv.
-- Die Verortung liest nur Anlagen, die noch veröffentlicht sind; das Straßenverzeichnis bleibt bei vielen
-  Nennungen schnell.
+- Die Verortung liest nur Anlagen, die noch veröffentlicht sind, und nimmt Orte aus später gesperrten Anlagen
+  zurück; das Straßenverzeichnis bleibt bei vielen Nennungen schnell.
 """
 
 from __future__ import annotations
@@ -37,11 +37,13 @@ from insight_core.models import (
     OParlPaper,
     OParlPerson,
     OParlSource,
+    PaperLocation,
     PublicQuestion,
 )
 from insight_core.services import gazetteer, georef_runner
 from insight_core.services.gazetteer import StreetGazetteer
 from insight_core.services.georeferencing import collect_paper_text
+from insight_core.services.paper_locations import sync_paper_locations
 from insight_core.services.search_service import ElasticsearchService
 from insight_core.tests.amt import im_amt
 from insight_core.tests.conftest import CENTER_LAT, CENTER_LON
@@ -219,6 +221,35 @@ def test_wartende_antwort_beeinflusst_weder_suche_noch_reihenfolge(body: OParlBo
     assert reihenfolge == [veroeffentlicht.pk, wartend.pk]
 
 
+def test_wartende_antwort_steht_unter_offen_wie_eine_frage_ohne_antwort(body: OParlBody, client: Client) -> None:
+    """Die Sortierung „offen“ ordnet eine wartende Antwort nach dem Datum ein wie eine Frage ohne Antwort."""
+    anna = im_amt(_person(body, "Anna Rat"))
+    jetzt = timezone.now()
+    wartend = _frage(
+        body,
+        anna,
+        "Schule",
+        answer_text="Entwurf",
+        answer_status="pending",
+        answered_at=jetzt - timedelta(hours=1),
+        published_at=jetzt - timedelta(days=8),
+    )
+    ohne_antwort = _frage(body, anna, "Bad", published_at=jetzt - timedelta(days=3))
+    beantwortet = _frage(
+        body,
+        anna,
+        "Park",
+        answer_text="Ja.",
+        answer_status="published",
+        answered_at=jetzt - timedelta(days=2),
+        published_at=jetzt - timedelta(days=9),
+    )
+    url = reverse("insight_core:insight:question_portal")
+
+    reihenfolge = [f.pk for f in client.get(url, {"sort": "offen"}).context["questions"]]
+    assert reihenfolge == [wartend.pk, ohne_antwort.pk, beantwortet.pk]
+
+
 # --- Suche über alle Kommunen ---------------------------------------------------------------------------
 
 
@@ -312,6 +343,67 @@ def test_verortung_liest_nur_veroeffentlichte_anlagen(body: OParlBody) -> None:
     _anlage(nur_gesperrt, "Text", deleted=True)
     mit_text = set(OParlPaper.objects.filter(georef_runner.has_text_q()).values_list("pk", flat=True))
     assert mit_text == {vorgang.pk}
+
+
+def _verorteter_vorgang(body: OParlBody, name: str, verortet: Any) -> OParlPaper:
+    """Vorgang mit einem Ort aus dem Text einer Anlage und einem OParl-Ort, verortet zum Zeitpunkt ``verortet``."""
+    vorgang = OParlPaper.objects.create(
+        external_id=_kennung("paper"),
+        body=body,
+        name=name,
+        georef_status="completed",
+        georef_extracted_at=verortet,
+        locations=[
+            {"lat": CENTER_LAT, "lon": CENTER_LON, "name": "Geheimgasse 7", "source": "address_match"},
+            {"lat": CENTER_LAT + 0.01, "lon": CENTER_LON, "name": "Rathausplatz", "source": "oparl"},
+        ],
+    )
+    sync_paper_locations(vorgang)
+    return vorgang
+
+
+def test_orte_einer_nach_der_verortung_gesperrten_anlage_verschwinden(
+    body: OParlBody, client: Client, settings: Any
+) -> None:
+    """
+    Sperrt die Quelle eine Anlage nach der Verortung (Ingestor: per SQL, ohne Signale), nimmt der nächste Lauf die
+    aus ihrem Text abgeleiteten Orte zurück, auch bei abgeschalteter Verortung. Der OParl-Ort bleibt, und ein
+    Vorgang, dessen Anlage schon vor der Verortung gesperrt war, behält seine Orte bis zum einmaligen Aufräumen.
+    """
+    settings.GEOREF_ENABLED = False
+    jetzt = timezone.now()
+    vorgang = _verorteter_vorgang(body, "Bauantrag", jetzt - timedelta(hours=1))
+    anlage = _anlage(vorgang, "Text zur Geheimgasse 7.")
+    frueher = _verorteter_vorgang(body, "Älterer Antrag", jetzt - timedelta(hours=1))
+    _anlage(frueher, "Text zur Geheimgasse 7.", deleted=True, deleted_at=jetzt - timedelta(hours=2))
+    seite = reverse("insight_core:insight:paper_detail", args=[vorgang.pk])
+    # Ohne Hausnummer, falls der Ortsschutz greift (Issue #1269)
+    assert "Geheimgasse" in client.get(seite).content.decode()
+
+    OParlFile.objects.filter(pk=anlage.pk).update(deleted=True, deleted_at=jetzt)
+    georef_runner.run_auto_georef_pass()
+
+    vorgang.refresh_from_db()
+    assert [loc["name"] for loc in vorgang.locations or []] == ["Rathausplatz"]
+    assert vorgang.georef_status == "pending"
+    assert set(PaperLocation.objects.filter(paper=vorgang).values_list("name", flat=True)) == {"Rathausplatz"}
+    assert "Geheimgasse" not in client.get(seite).content.decode()
+    # Ein zweiter Lauf findet nichts mehr; der andere Vorgang bleibt unberührt
+    assert georef_runner.orte_gesperrter_anlagen_entfernen() == 0
+    assert PaperLocation.objects.filter(paper=frueher, name="Geheimgasse 7").exists()
+    # Einmalig für den Bestand: auch Anlagen, die schon vor der Verortung gesperrt waren
+    assert georef_runner.orte_gesperrter_anlagen_entfernen(None, nur_seit_verortung=False) == 1
+    assert not PaperLocation.objects.filter(paper=frueher, name="Geheimgasse 7").exists()
+
+
+def test_verschwundene_anlage_nimmt_ihre_orte_mit(body: OParlBody) -> None:
+    """Auch eine aus der Quelle verschwundene Anlage (``source_missing_since``) nimmt die Orte aus ihrem Text mit."""
+    jetzt = timezone.now()
+    vorgang = _verorteter_vorgang(body, "Bauantrag", jetzt - timedelta(hours=1))
+    _anlage(vorgang, "Text zur Geheimgasse 7.", source_missing_since=jetzt)
+
+    assert georef_runner.orte_gesperrter_anlagen_entfernen() == 1
+    assert not PaperLocation.objects.filter(paper=vorgang, name="Geheimgasse 7").exists()
 
 
 @pytest.mark.parametrize("je_muster", [500, 1])

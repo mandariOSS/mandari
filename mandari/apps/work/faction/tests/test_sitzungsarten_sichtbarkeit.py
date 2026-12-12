@@ -23,6 +23,7 @@ from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import MembershipFactory, RoleFactory, UserFactory
 from apps.tenants.models import Membership, Role
 from apps.work.faction import sitzungsarten
@@ -422,7 +423,7 @@ def test_benachrichtigungen_nur_an_wer_die_sitzung_sieht(
     assert not Notification.objects.filter(recipient=mitglied).exists()
 
     # Genehmigung des Protokolls: nur Teilnehmende und Eingeladene
-    ProtocolApprovalService._notify_protocol_approved(geheim, verwaltung)  # type: ignore[no-untyped-call]
+    ProtocolApprovalService._notify_protocol_approved(geheim, verwaltung)
     genehmigt = NotificationType.FACTION_PROTOCOL_APPROVED
     assert Notification.objects.filter(recipient=kern, notification_type=genehmigt).exists()
     assert not Notification.objects.filter(recipient=mitglied, notification_type=genehmigt).exists()
@@ -504,7 +505,7 @@ def test_protokollversand_und_freigabehinweis(
 
     # Freigabe-Hinweis: Vorsitz ohne Rolle „Kernteam“ und ohne faction.manage erfährt nichts von der Sitzung
     vorsitz = make_member(org, ANSICHT, email="vorsitz@example.org")
-    vorsitz_rolle = Role.objects.get(organization=org, name="Fraktionsvorsitz")
+    vorsitz_rolle = filtern(Role.objects, organization=org, name="Fraktionsvorsitz").get()
     vorsitz_rolle.permissions.clear()
     vorsitz.roles.add(vorsitz_rolle)
     mail.outbox.clear()

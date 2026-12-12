@@ -131,14 +131,37 @@ def test_jobs_fragen_nur_vorhandene_bereiche_ab() -> None:
     assert abgefragt <= ausgaben, f"Unbekannte Bereiche: {sorted(abgefragt - ausgaben)}"
 
 
+#: Ausgaben mit eigener Regel außerhalb der Schleife über die Bereiche: die CodeQL-Sprachliste, der
+#: Kubernetes-Rauchtest (Issue #963) und die frische Compose-Installation (Issue #962), die weder dem Sicherheitsnetz
+#: noch der Merge-Queue folgen, und die Kennungen der Artefakte mit den Laufzeiten für die Aufteilung von "Test" und
+#: der Datenbankvorlage (Issue #1113)
+_EIGENE_REGEL = {
+    "codeql",
+    "kubernetes_rauchtest",
+    "compose_installation",
+    "testdauern",
+    "vorlage",
+    # Auswahl der Migrationstests (Issue #1113, Schritt "Migrationstests auswählen")
+    "migrationstests_modus",
+    "migrationsteile",
+    "migrationsteile_anzahl",
+}
+
+
 def test_jeder_bereich_hat_filter_und_ausgabe() -> None:
-    ausgaben = set(_jobs()["changes"]["outputs"]) - {"codeql"}
+    ausgaben = set(_jobs()["changes"]["outputs"]) - _EIGENE_REGEL
     schleife = set(_bereiche_im_ergebnis_schritt())
     filter_ = set(_filter())
     assert schleife == ausgaben, "Ausgaben von changes und Schleife im Ergebnis-Schritt laufen auseinander"
     assert schleife <= filter_, f"Bereiche ohne Filter: {sorted(schleife - filter_)}"
-    # Übrige Filter: das Sicherheitsnetz und die CodeQL-Sprachen, die zur Sprachliste werden
-    assert filter_ - schleife == {"sicherheitsnetz", "codeql_python", "codeql_js"}
+    # Übrige Filter: das Sicherheitsnetz, die CodeQL-Sprachen, die zur Sprachliste werden, und der Rauchtest
+    assert filter_ - schleife == {
+        "sicherheitsnetz",
+        "codeql_python",
+        "codeql_js",
+        "kubernetes_rauchtest",
+        "compose_installation",
+    }
 
 
 def test_pull_requests_ohne_workflow_weiten_pfadfilter() -> None:
@@ -233,6 +256,57 @@ def test_e2e_in_der_merge_queue_bei_jeder_aenderung_am_anwendungscode(tmp_path: 
     assert _ergebnis_schritt_ausfuehren(tmp_path / "text", "merge_group", '{"test": "true"}')["e2e"] == "false"
 
 
+def _codeql_sprachen(tmp_path: Path, ereignis: str, filter_json: str) -> list[str]:
+    bash = _bash()
+    if bash is None or shutil.which("jq") is None:
+        pytest.skip("bash oder jq nicht vorhanden (in der CI beides da)")
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    skript = tmp_path / "ergebnis.sh"
+    skript.write_text(_schritt("changes", "ergebnis")["run"], encoding="utf-8", newline="\n")
+    ausgabe = tmp_path / "output"
+    env = {
+        **os.environ,
+        "EREIGNIS": ereignis,
+        "ZIELZWEIG": "dev",
+        "FILTER": filter_json,
+        "MIGRATIONSTESTS": "",
+        "CODEQL_ERWEITERT": "true",
+        "GITHUB_OUTPUT": str(ausgabe),
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+    }
+    subprocess.run([bash, "-e", str(skript)], env=env, check=True, capture_output=True, timeout=60)  # noqa: S603
+    werte = dict(zeile.split("=", 1) for zeile in ausgabe.read_text(encoding="utf-8").splitlines())
+    sprachen: list[str] = json.loads(werte["codeql"])
+    return sprachen
+
+
+def test_codeql_im_pull_request_aber_nicht_in_der_merge_queue(tmp_path: Path) -> None:
+    """Issue #1113: In der Queue hält CodeQL keinen Merge auf, kostete aber Runner und warf Einträge hinaus."""
+    python = '{"codeql_python": "true", "codeql_js": "true"}'
+    assert _codeql_sprachen(tmp_path / "pr", "pull_request", python) == ["javascript-typescript", "python"]
+    assert _codeql_sprachen(tmp_path / "queue", "merge_group", python) == []
+    # Auch das Sicherheitsnetz (Änderung an .github/) startet CodeQL in der Queue nicht
+    assert _codeql_sprachen(tmp_path / "netz", "merge_group", '{"sicherheitsnetz": "true"}') == []
+    assert "actions" in _codeql_sprachen(tmp_path / "netz-pr", "pull_request", '{"sicherheitsnetz": "true"}')
+
+
+def test_installationsprofile_in_einem_job_mit_allen_profilen() -> None:
+    """Issue #1113: Die vier Profile migrieren gleichzeitig auf einem Runner statt auf vier."""
+    job = _jobs()["installationsprofile"]
+    assert "strategy" not in job
+    assert job["env"]["PROFILE"].split() == ["alle", "session", "work", "portal"]
+    skripte = "\n".join(s.get("run", "") for s in job["steps"])
+    for befehl in ("manage.py check", "manage.py migrate", "manage.py collectstatic", "installationsprofil_pruefen"):
+        assert befehl in skripte, f"{befehl} fehlt im Job Installationsprofile"
+    for profil, schalter in {
+        "alle": "session=an; work=an; portal=an",
+        "session": "session=an",
+        "work": "work=an",
+        "portal": "portal=an",
+    }.items():
+        assert f"{profil}) {schalter}" in skripte
+
+
 @pytest.mark.parametrize("ereignis", ["pull_request", "merge_group"])
 @pytest.mark.parametrize(
     ("filter_json", "migrationstests", "erwartet"),
@@ -248,6 +322,68 @@ def test_migrationstests_im_pull_request_und_in_der_queue_nach_derselben_regel(
 ) -> None:
     werte = _ergebnis_schritt_ausfuehren(tmp_path, ereignis, filter_json, migrationstests)
     assert werte["migrationen"] == erwartet
+
+
+@pytest.mark.parametrize(
+    ("ereignis", "filter_json", "zielzweig", "erwartet"),
+    [
+        # Nachtlauf (workflow_dispatch auf dev) und Wochenlauf
+        ("workflow_dispatch", "{}", "", "true"),
+        ("schedule", "{}", "", "true"),
+        # Pull Request, der Chart oder Installer ändert
+        ("pull_request", '{"kubernetes": "true", "kubernetes_rauchtest": "true"}', "dev", "true"),
+        # Compose oder Dockerfile: nur die statische Prüfung, der Rauchtest nutzt veröffentlichte Images
+        ("pull_request", '{"kubernetes": "true"}', "dev", "false"),
+        # Sicherheitsnetz (Dependabot, .github/): kein Rauchtest
+        ("pull_request", '{"sicherheitsnetz": "true"}', "dev", "false"),
+        # Release-PR gegen main: ja; Merge-Queue und push auf main: nein
+        ("pull_request", '{"verweise": "true"}', "main", "true"),
+        ("merge_group", '{"kubernetes": "true", "kubernetes_rauchtest": "true"}', "", "false"),
+        ("push", "{}", "", "false"),
+    ],
+)
+def test_kubernetes_rauchtest_nach_eigener_regel(
+    tmp_path: Path, ereignis: str, filter_json: str, zielzweig: str, erwartet: str
+) -> None:
+    """Issue #963: Der Rauchtest mit k3d (rund 15 Minuten) läuft nachts und bei Änderungen am Chart."""
+    werte = _ergebnis_schritt_ausfuehren(tmp_path, ereignis, filter_json, zielzweig=zielzweig)
+    assert werte["kubernetes_rauchtest"] == erwartet
+
+
+@pytest.mark.parametrize(
+    ("ereignis", "filter_json", "zielzweig", "erwartet"),
+    [
+        ("workflow_dispatch", "{}", "", "true"),
+        ("pull_request", '{"compose_installation": "true"}', "dev", "true"),
+        ("pull_request", '{"sicherheitsnetz": "true"}', "dev", "false"),
+        ("pull_request", '{"verweise": "true"}', "main", "true"),
+        ("merge_group", '{"compose_installation": "true"}', "", "false"),
+    ],
+)
+def test_compose_installation_nach_eigener_regel(
+    tmp_path: Path, ereignis: str, filter_json: str, zielzweig: str, erwartet: str
+) -> None:
+    """Issue #962: Die frische Installation mit install.sh läuft nachts und bei Änderungen an Installer und Compose."""
+    werte = _ergebnis_schritt_ausfuehren(tmp_path, ereignis, filter_json, zielzweig=zielzweig)
+    assert werte["compose_installation"] == erwartet
+
+
+def test_compose_installation_nutzt_install_und_update() -> None:
+    job = _jobs()["compose-installation"]
+    assert job["if"] == "needs.changes.outputs.compose_installation == 'true'"
+    assert "deploy/scripts/installation_rauchtest.sh" in " ".join(s.get("run", "") for s in job["steps"])
+    skript = (REPO / "deploy" / "scripts" / "installation_rauchtest.sh").read_text(encoding="utf-8")
+    assert "./install.sh --unattended" in skript and "./update.sh" in skript and "manage.py doctor" in skript
+
+
+def test_kubernetes_rauchtest_nutzt_das_skript_und_den_installer() -> None:
+    job = _jobs()["kubernetes-rauchtest"]
+    assert job["if"] == "needs.changes.outputs.kubernetes_rauchtest == 'true'"
+    schritte = " ".join(s.get("run", "") for s in job["steps"])
+    assert "deploy/kubernetes/rauchtest.sh" in schritte
+    assert "install-k8s.sh" in (REPO / "deploy" / "kubernetes" / "rauchtest.sh").read_text(encoding="utf-8")
+    # Feste Versionen mit Prüfsumme wie im Job "Kubernetes-Chart"
+    assert job["env"]["K3D_SHA256"] and job["env"]["HELM_SHA256"] == _jobs()["kubernetes"]["env"]["HELM_SHA256"]
 
 
 @pytest.mark.parametrize("ereignis", ["push", "schedule", "workflow_dispatch"])
@@ -285,9 +421,20 @@ def test_test_job_in_teilen_ohne_migrationstests_mit_vorlage() -> None:
     assert "--teil-protokoll=" in aufruf and "--cov=apps" in aufruf
     vorlage = [s for s in job["steps"] if "MANDARI_TEST_DB_VORLAGE" in s.get("env", {})]
     assert len(vorlage) == 1 and "pytest " in vorlage[0]["run"]
-    # Das Ergebnis prüft genau so viele Teile, wie die Matrix startet
+    # Das Ergebnis prüft genau so viele Teile, wie die Matrix startet, und dass jede Testdatei gesammelt wurde
     pruefung = [s["run"] for s in _jobs()["test-ergebnis"]["steps"] if "ci_testteile.py" in s.get("run", "")]
     assert len(pruefung) == 1 and f"--teile {len(teile)}" in pruefung[0]
+    assert "--testwurzel mandari" in pruefung[0]
+
+
+def test_e2e_in_teilen_wie_die_matrix() -> None:
+    """Issue #1113: Jeder Teil der Browsertests rechnet mit der Zahl der Teile, die die Matrix startet."""
+    job = _jobs()["e2e"]
+    teile = job["strategy"]["matrix"]["teil"]
+    assert teile == list(range(1, len(teile) + 1)) and len(teile) >= 2
+    assert job["strategy"]["fail-fast"] is False
+    aufruf = next(s["run"] for s in job["steps"] if "pytest tests_e2e" in s.get("run", ""))
+    assert f"--teil=${{{{ matrix.teil }}}}/{len(teile)}" in aufruf
 
 
 def test_migrationstests_im_eigenen_job() -> None:
@@ -298,6 +445,103 @@ def test_migrationstests_im_eigenen_job() -> None:
     assert "postgres" in job["services"]
 
 
+def test_migrationstests_pruefen_die_betriebs_settings_auch_bei_rotem_test() -> None:
+    """Issue #1113: Teil 1 migriert nebenher mit settings.py; scheitert das, ist der Job rot, auch wenn Tests scheitern."""
+    schritt = next(s for s in _jobs()["migrationstests"]["steps"] if re.search(r"^\s*pytest ", s.get("run", ""), re.M))
+    befehle = schritt["run"]
+    assert schritt["env"]["TEIL"] == "${{ matrix.teil }}"
+    start = befehle.index("python manage.py migrate --noinput")
+    assert "DJANGO_SETTINGS_MODULE" not in befehle, "Betriebs-Settings, nicht die Test-Settings"
+    # Gestartet vor pytest, abgewartet danach; der Fehlercode von pytest bricht den Schritt nicht vorher ab
+    assert start < befehle.index("pytest ") < befehle.index('wait "$betrieb"')
+    assert "|| tests=$?" in befehle and 'exit "$tests"' in befehle
+    assert befehle.index('wait "$betrieb"') < befehle.index('exit "$tests"')
+    # Die Coverage-Daten nur nach bestandenen Tests (wie bisher); ohne sie fehlte der Teil im Ergebnis nicht
+    assert befehle.index('exit "$tests"') < befehle.index("mv .coverage")
+
+
+def test_migrationstests_nehmen_die_vorlage_aus_dem_vorrat() -> None:
+    """Issue #1113: Wie der Job Test: exakte Vorlage oder Basis von dev, eingespielt mit pg_restore im Container."""
+    for name in ("test", "migrationstests"):
+        job = _jobs()[name]
+        holen = [
+            s for s in job["steps"] if "ci_vorlage_holen.py" in s.get("run", "") and "$RUNNER_TEMP/vorrat" in s["run"]
+        ]
+        assert len(holen) == 1 and "--vorlage-nach-kennung" in holen[0]["run"], name
+        vorlage = [s for s in job["steps"] if "testdb_vorlage.py" in s.get("run", "")]
+        assert len(vorlage) == 1 and "--aus-abbild" in vorlage[0]["run"], name
+        assert vorlage[0]["env"]["MANDARI_PG_CONTAINER"] == "${{ job.services.postgres.id }}", name
+        assert job["permissions"]["actions"] == "read", name
+
+
+def test_migrationstests_in_teilen_nach_den_gewaehlten_laufzeiten() -> None:
+    """Issue #1113: Teile mit denselben Laufzeiten wie "Test"; jeder Teil legt sein eigenes Protokoll ab."""
+    job = _jobs()["migrationstests"]
+    # Zahl der Teile je nach Modus, gewählt im Job "Geänderte Bereiche" (alle: vier, neue: einer oder zwei)
+    assert job["strategy"]["matrix"]["teil"] == "${{ fromJSON(needs.changes.outputs.migrationsteile) }}"
+    assert job["strategy"]["fail-fast"] is False
+    aufruf = _pytest_aufruf("migrationstests")
+    schritt = next(s for s in job["steps"] if re.search(r"^\s*pytest ", s.get("run", ""), re.M))
+    assert schritt["env"]["TEILE"] == "${{ needs.changes.outputs.migrationsteile_anzahl }}"
+    assert '--teil=${{ matrix.teil }}/"$TEILE"' in aufruf and '--testdauern="$TESTDAUERN"' in aufruf
+    holen = [s for s in job["steps"] if "--nach-kennung" in s.get("run", "")]
+    assert len(holen) == 1 and holen[0]["env"]["KENNUNG"] == "${{ needs.changes.outputs.testdauern }}"
+    assert job["permissions"]["actions"] == "read"
+    ablegen = [s for s in job["steps"] if str(s.get("with", {}).get("name", "")).startswith("testteil-")]
+    assert len(ablegen) == 1 and ablegen[0]["with"]["name"] == "testteil-migrationstests-${{ matrix.teil }}"
+    # Test-Ergebnis sammelt alle Protokolle, auch die der Teile der Migrationstests
+    sammeln = [s for s in _jobs()["test-ergebnis"]["steps"] if s.get("with", {}).get("pattern") == "testteil-*"]
+    assert len(sammeln) == 1
+
+
+def test_alte_migrationstests_nur_im_nachtlauf_und_gegen_main() -> None:
+    """
+    Issue #1113: Der Job "Geänderte Bereiche" wählt einmal je Lauf, ob alle Migrationstests laufen oder nur die neuen,
+    und in wie vielen Teilen; alle Teile nehmen dieselbe Auswahl, Test-Ergebnis prüft sie gegen den gewählten Modus.
+    """
+    changes = _jobs()["changes"]
+    schritt = _schritt("changes", "migrationsauswahl")
+    assert schritt["if"] == "steps.ergebnis.outputs.migrationen == 'true'"
+    befehl = " ".join(schritt["run"].split())
+    assert befehl.startswith("python3 scripts/ci_migrationsauswahl.py ")
+    for teil in ('--ereignis "$EREIGNIS"', '--zielzweig "$ZIELZWEIG"', '--basis "$BASIS"', "--release main", "--holen"):
+        assert teil in befehl
+    assert befehl.endswith('>> "$GITHUB_OUTPUT"')
+    assert schritt["env"]["EREIGNIS"] == "${{ github.event_name }}"
+    assert schritt["env"]["ZIELZWEIG"] == "${{ github.base_ref }}"
+    assert "merge_group.base_sha" in schritt["env"]["BASIS"] and "pull_request.base.sha" in schritt["env"]["BASIS"]
+    schritte = [s.get("id") or s.get("name") for s in changes["steps"]]
+    assert schritte.index("ergebnis") < schritte.index("migrationsauswahl")
+    ablegen = [s for s in changes["steps"] if s.get("with", {}).get("name") == "migrationsauswahl"]
+    assert len(ablegen) == 1 and ablegen[0]["with"]["if-no-files-found"] == "error"
+    assert ablegen[0]["if"] == schritt["if"]
+    for ausgabe, quelle in {
+        "migrationstests_modus": "modus",
+        "migrationsteile": "teile",
+        "migrationsteile_anzahl": "teile_anzahl",
+    }.items():
+        assert changes["outputs"][ausgabe] == f"${{{{ steps.migrationsauswahl.outputs.{quelle} }}}}"
+
+    job = _jobs()["migrationstests"]
+    holen = [s for s in job["steps"] if s.get("with", {}).get("name") == "migrationsauswahl"]
+    assert len(holen) == 1 and holen[0]["uses"].startswith("actions/download-artifact@")
+    assert '--migrationsauswahl="$RUNNER_TEMP/migrationsauswahl/migrationsauswahl.json"' in _pytest_aufruf(
+        "migrationstests"
+    )
+
+    # Ein leerer Teil (Modus "neue") endet mit 5 und ist nur in Ordnung, wenn sein Protokoll keinen Test nennt
+    befehle = next(s["run"] for s in job["steps"] if re.search(r"^\s*pytest ", s.get("run", ""), re.M))
+    assert "[ \"$tests\" -eq 5 ] && jq -e '.ausgewaehlt == []'" in befehle
+    assert befehle.index('[ "$tests" -eq 5 ]') < befehle.index('exit "$tests"')
+    # Nur einem leeren Teil dürfen die Coverage-Daten fehlen (Prüfung zu #1113)
+    assert 'if [ "$leer" = false ] || [ -f .coverage ]; then' in befehle
+
+    ergebnis = _jobs()["test-ergebnis"]
+    assert ergebnis["env"]["MIGRATIONEN_MODUS"] == "${{ needs.changes.outputs.migrationstests_modus }}"
+    pruefung = next(s["run"] for s in ergebnis["steps"] if "ci_testteile.py" in s.get("run", ""))
+    assert '--migrationen-modus "$MIGRATIONEN_MODUS"' in pruefung
+
+
 def test_test_ergebnis_prueft_coverage_auch_ohne_migrationsjob() -> None:
     """Ohne !cancelled() übersprünge GitHub den Job mit dem nicht nötigen Migrationsjob – samt Coverage-Grenze."""
     job = _jobs()["test-ergebnis"]
@@ -305,7 +549,7 @@ def test_test_ergebnis_prueft_coverage_auch_ohne_migrationsjob() -> None:
     assert job["if"].startswith("${{ !cancelled() && (")
     assert "needs.changes.outputs.test == 'true' || needs.changes.outputs.journal == 'true'" in job["if"]
     befehle = "\n".join(s.get("run", "") for s in job["steps"])
-    grenze = re.search(r"coverage report .*--fail-under=(\d+)", befehle)
+    grenze = re.search(r"coverage (?:report|xml) .*--fail-under=(\d+)", befehle)
     assert grenze, "Coverage-Grenze fehlt im Job Test-Ergebnis"
     # Issue #157: Die Schwelle darf nur steigen
     assert int(grenze.group(1)) >= 38
@@ -469,16 +713,21 @@ def test_reuse_workflow_prueft_blockierend() -> None:
             "mandari/hub/contracts/schemas/ris.paper.changed/v1.json",
             {"qualitaet", "vertrag", "test", "smoke", "oparl", "schnittstelle"},
         ),
-        # Eingecheckte OpenAPI-Beschreibung, Prüfskript und Ausnahmeliste: Job "Schnittstelle" (Issue #1205)
+        # Eingecheckte OpenAPI-Beschreibung, Prüfskript und Liste ohne Scopes: Job "Schnittstelle" (Issue #1205)
         ("docs/schnittstelle/openapi.json", {"qualitaet", "test", "schnittstelle"}),
         ("scripts/check_schnittstelle.py", {"qualitaet", "test", "schnittstelle", "codeql_python"}),
         (
-            "mandari/hub/api/openapi/befehle_ohne_endpunkt.json",
+            "mandari/hub/api/openapi/operationen_ohne_scope.json",
             {"qualitaet", "test", "smoke", "oparl", "schnittstelle"},
         ),
         ("scripts/check_event_contracts.py", {"qualitaet", "vertrag", "test", "codeql_python"}),
         ("scripts/smoke_tombstones.py", {"qualitaet", "test", "smoke", "codeql_python"}),
         ("mandari/Dockerfile", {"qualitaet", "docker", "kubernetes"}),
+        # Chart und Installer: statische Prüfung und Rauchtest mit k3d (Issue #963)
+        ("deploy/kubernetes/helm/mandari/values.yaml", {"qualitaet", "test", "kubernetes", "kubernetes_rauchtest"}),
+        ("install-k8s.sh", {"qualitaet", "test", "kubernetes", "kubernetes_rauchtest"}),
+        # Installer und Caddyfile: frische Installation mit Compose (Issue #962)
+        ("install.sh", {"qualitaet", "test", "compose_installation"}),
         # Backup-Stack: Rundlauf mit Zeitpunkt-Probe (Issue #1303)
         ("deploy/backup/scripts/mandari-backup.sh", {"qualitaet", "test", "sicherung"}),
         ("deploy/backup/Dockerfile", {"qualitaet", "kubernetes", "sicherung"}),
@@ -488,6 +737,12 @@ def test_reuse_workflow_prueft_blockierend() -> None:
             {"qualitaet", "python", "test", "migrationen", "smoke", "codeql_python"},
         ),
         ("mandari/conftest.py", {"qualitaet", "python", "test", "migrationen", "smoke", "e2e", "codeql_python"}),
+        # Holen, Prüfen und Einspielen der Datenbankvorlage, die auch die Migrationstests nehmen (Issue #1113)
+        ("scripts/testdb_vorlage.py", {"qualitaet", "test", "migrationen", "codeql_python"}),
+        ("scripts/ci_vorlage_holen.py", {"qualitaet", "test", "migrationen", "codeql_python"}),
+        ("scripts/_smoke_db.py", {"qualitaet", "test", "migrationen", "smoke", "oparl", "codeql_python"}),
+        # Auswahl der Migrationstests, alt oder neu (Issue #1113)
+        ("scripts/ci_migrationsauswahl.py", {"qualitaet", "test", "migrationen", "codeql_python"}),
         (".github/workflows/pr-check.yml", {"sicherheitsnetz", "qualitaet", "test"}),
         # Lock-Datei der Django-Anwendung und ihr Export: Daraus installieren alle Jobs (Sicherheitsnetz); dazu
         # die SHACL-Prüfung der Datenkataloge, weil ein Update von rdflib die Serialisierung ändern kann

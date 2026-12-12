@@ -25,6 +25,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -106,7 +107,11 @@ def _welt_3(tenant: SessionTenant) -> dict[str, Any]:
 
     ordnungsamt = SessionOrganization.objects.create(tenant=tenant, name="Ordnungsamt", organization_type="department")
     leitung = SessionUser.objects.create(user=cast(Any, UserFactory)(email="leitung@example.org"), tenant=tenant)
-    leitung.roles.add(SessionRole.objects.get(tenant=tenant, name="Administrator"))
+    leitung.roles.add(
+        SessionRole.objects.get(
+            pk__in=pks_wo(SessionRole.objects.filter(tenant=tenant), "name", lambda w: w == ("Administrator"))
+        )
+    )
     leitung.departments.add(ordnungsamt)
 
     eigene = SessionPaper.objects.create(
@@ -245,13 +250,17 @@ def _konten(
     (Umfang „Freigaben“ und „Arbeitsvorrat“). ``konten`` merkt sich das Konto je Rolle für ``vorher``.
     """
     konten: dict[str, SessionUser] = {}
-    aemter = list(SessionOrganization.objects.filter(tenant=tenant, name__in=("Bauamt", "Rechtsamt")))
+    aemter = list(filtern(SessionOrganization.objects, tenant=tenant, name__in=("Bauamt", "Rechtsamt")))
     heute = timezone.localdate()
 
     def client_fuer(raum: SessionTenant, rolle: str) -> Client:
         user = cast(Any, UserFactory)()
         konto = SessionUser.objects.create(user=user, tenant=raum)
-        konto.roles.add(SessionRole.objects.get(tenant=raum, name=rolle))
+        konto.roles.add(
+            SessionRole.objects.get(
+                pk__in=pks_wo(SessionRole.objects.filter(tenant=raum), "name", lambda w: w == (rolle))
+            )
+        )
         konto.departments.add(*aemter)
         SessionDelegation.objects.create(
             tenant=raum,
@@ -459,7 +468,9 @@ def test_aktionen_wirken_wie_bisher() -> None:
     client = client_fuer(tenant, "Administrator")
     _vorher(welt, konten)("Administrator", "zu_pruefen")
     bruecke = welt["vorlage_obj"]
-    station = SessionCosignature.objects.get(paper=bruecke, department__name="Bauamt")
+    station = SessionCosignature.objects.get(
+        paper=bruecke, department__in=filtern(SessionOrganization.objects, tenant=tenant, name="Bauamt")
+    )
     antwort = client.post(
         reverse(
             "session:cosignature_action", kwargs={"tenant_slug": tenant.slug, "cosign_id": station.pk, "action": "sign"}
@@ -501,7 +512,7 @@ def test_vertretung_ohne_umfang_arbeitsvorrat() -> None:
         vorher=_vorher(welt, konten),
     )
     assert not fehlt, "\n".join(fehlt)
-    eigene = SessionPaper.objects.get(tenant=tenant, name="Eigene Vorlage")
+    eigene = filtern(SessionPaper.objects, tenant=tenant, name="Eigene Vorlage").get()
     station = SessionCosignature.objects.get(paper=eigene)
     signieren = reverse(
         "session:cosignature_action", kwargs={"tenant_slug": tenant.slug, "cosign_id": station.pk, "action": "sign"}

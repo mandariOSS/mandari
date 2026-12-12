@@ -68,7 +68,7 @@
                 </button>
             </form>
             <form method="post" action="{% url 'work:document_folder_share_remove' org_slug=organization.slug share_id=share.id %}"
-                  x-data @submit.prevent="confirmAction({title: 'Ordner-Freigabe entziehen', message: 'Ordner-Freigabe „{{ share.folder.name|escapejs }}“ entziehen?', confirmText: 'Entziehen', variant: 'danger'}).then(ok => ok && $el.submit())">
+                  x-data @submit.prevent="$bestaetigtAbsenden({title: 'Ordner-Freigabe entziehen', message: 'Ordner-Freigabe „{{ share.folder.name|escapejs }}“ entziehen?', confirmText: 'Entziehen', variant: 'danger'})">
                 {% csrf_token %}
                 {% idempotenzschluessel %}
                 <input type="hidden" name="next" value="{% url 'work:member_detail' org_slug=organization.slug member_id=member.id %}#guest-shares">
@@ -104,7 +104,7 @@
                 </button>
             </form>
             <form method="post" action="{% url 'work:document_share_remove' org_slug=organization.slug share_id=share.id %}"
-                  x-data @submit.prevent="confirmAction({title: 'Freigabe entziehen', message: 'Freigabe für „{{ share.motion.title|escapejs }}“ entziehen?', confirmText: 'Entziehen', variant: 'danger'}).then(ok => ok && $el.submit())">
+                  x-data @submit.prevent="$bestaetigtAbsenden({title: 'Freigabe entziehen', message: 'Freigabe für „{{ share.motion.title|escapejs }}“ entziehen?', confirmText: 'Entziehen', variant: 'danger'})">
                 {% csrf_token %}
                 {% idempotenzschluessel %}
                 <input type="hidden" name="next" value="{% url 'work:member_detail' org_slug=organization.slug member_id=member.id %}#guest-shares">

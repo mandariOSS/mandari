@@ -144,9 +144,13 @@ class FeedbackPaper(Schema):
 class FeedbackStation(Schema):
     """Station der Beratungsfolge. Nicht-öffentliche Stationen tragen nur ``order``, ``public`` und ``label``."""
 
+    key: str | None = Field(
+        None, description="Stabile Kennung der Station (Beratung oder Tagesordnungspunkt), nur bei öffentlichen"
+    )
     order: int
     public: bool
     label: str | None = Field(None, description="„nicht-öffentlich beraten“ bei nicht-öffentlichen Stationen")
+    meeting: str | None = Field(None, description="Kennung der Sitzung, nur bei öffentlichen Stationen mit Termin")
     organization: str | None = None
     role: str | None = None
     role_label: str | None = None
@@ -162,6 +166,7 @@ class FeedbackStation(Schema):
 
 
 class FeedbackDecision(Schema):
+    station: str | None = Field(None, description="Kennung der Station, aus der das Ergebnis stammt")
     result: Literal["approved", "rejected", "noted", "withdrawn"]
     result_label: str
     organization: str
@@ -173,6 +178,7 @@ class ApplicationFeedbackOut(Schema):
     """Rückmeldestand eines eingereichten Antrags – nur öffentlich zulässige Angaben (Issue #316)."""
 
     id: UUID
+    tenant_name: str | None = Field(None, description="Name der Verwaltung (Mandant)")
     reference: str = Field(description="Eingangsnummer")
     status: str
     status_label: str

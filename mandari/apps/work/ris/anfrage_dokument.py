@@ -84,7 +84,9 @@ def siegel(entwurf: anfragen.Entwurf, organization: Any, membership: Any) -> str
         "anrede": entwurf.anrede,
         "betreff": entwurf.betreff,
         "absaetze": [[absatz.text_belegt, absatz.liste, list(absatz.hinweise)] for absatz in entwurf.absaetze],
-        "fundstellen": [[eintrag.nummer, eintrag.titel, eintrag.oeffentlich] for eintrag in entwurf.fundstellen],
+        "fundstellen": [
+            [eintrag.nummer, eintrag.verzeichnis_titel, eintrag.oeffentlich] for eintrag in entwurf.fundstellen
+        ],
         "offen": list(entwurf.offen),
         "absender": list(entwurf.absender),
     }

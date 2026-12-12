@@ -1,0 +1,108 @@
+{% extends "session/base_session.html" %}
+{% load befehle %}
+{% comment %}
+Einstellungen › Ablage und DMS › Aktenplan im neuen Rahmen (Issue #154): links die Einträge als Liste mit Linien
+(Kennzeichen, Titel, Frist und Aussonderung als Text, inaktive gedimmt), darunter je Eintrag seine Zuordnungsregeln mit
+Löschen als Symbolknopf. „Bearbeiten“ und „Regel hinzufügen“ klappen je Eintrag auf (details, ohne Skript). Rechts
+„Eintrag anlegen“ als ruhiges Formular. Formulare an settings_aktenplan mit
+aktion=anlegen|aendern|loeschen|regel|regel_loeschen; Kontext AktenplanView.
+{% endcomment %}
+
+{% block page_title %}Aktenplan{% endblock %}
+{% block gestaltung %}neu{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="Aktenplan" text="Kennzeichen und Aufbewahrungsfristen der Akten. Zuordnungsregeln setzen das Aktenzeichen nach Akte, Vorlagenart und Gremium; die genaueste Regel gilt." dicht />
+{% include "session/neu/einstellungen/_reiter.html" %}
+{% endblock %}
+
+{% block page_content %}
+<div class="lg:flex lg:gap-10">
+    {% include "session/neu/einstellungen/_unterpunkte.html" %}
+    <div class="min-w-0 flex-1 grid gap-x-12 gap-y-10 2xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <c-rahmen.abschnitt titel="Einträge" titel_id="eintraege-titel" zusatz="{% if eintraege %}{{ eintraege|length }}{% endif %}" class="min-w-0" data-testid="aktenplan">
+            {% if eintraege %}
+            <c-rahmen.liste class="mt-2">
+                {% for zeile in eintraege %}{% with e=zeile.eintrag %}
+                <li class="py-2.5" data-testid="aktenplan-eintrag">
+                    <div class="flex items-start gap-2">
+                        <div class="min-w-0 flex-1 {% if not e.is_active %}text-gray-500 dark:text-gray-500{% endif %}">
+                            <p class="text-sm wrap-break-word"><span class="font-medium tabular-nums {% if e.is_active %}text-gray-900 dark:text-white{% endif %}">{{ e.kennzeichen }}</span> <span class="{% if e.is_active %}text-gray-900 dark:text-white{% endif %}">{{ e.titel }}</span></p>
+                            <p class="text-[0.8125rem] {% if e.is_active %}text-gray-600 dark:text-gray-400{% endif %}">{% if e.aufbewahrung_jahre is not None %}aufbewahren <span class="tabular-nums">{{ e.aufbewahrung_jahre }}</span> Jahre{% else %}ohne Frist{% endif %} · Aussonderung: {{ e.get_aussonderung_display }}{% if not e.is_active %} · inaktiv{% endif %}</p>
+                        </div>
+                        <form method="post" action="{% url 'session:settings_aktenplan' tenant_slug=tenant_slug %}" data-confirm="Eintrag {{ e.kennzeichen }} mit seinen Regeln löschen?" class="shrink-0 text-gray-600 dark:text-gray-400">
+                            {% csrf_token %}
+                            {% idempotenzschluessel %}
+                            <input type="hidden" name="aktion" value="loeschen">
+                            <input type="hidden" name="file_plan" value="{{ e.id }}">
+                            <c-ui.symbolknopf type="submit" icon="trash-2" titel="Löschen" label="Eintrag {{ e.kennzeichen }} löschen" ton="gefahr" />
+                        </form>
+                    </div>
+                    {% if zeile.regeln %}
+                    <ul class="mt-1 space-y-0.5" aria-label="Zuordnungsregeln zu {{ e.kennzeichen }}">
+                        {% for regel in zeile.regeln %}
+                        <li class="flex items-center gap-1 text-[0.8125rem] text-gray-700 dark:text-gray-300">
+                            <span class="min-w-0 flex-1 wrap-break-word">{{ regel.get_aktenart_display }}{% if regel.paper_type %} · {{ regel.get_paper_type_display }}{% endif %}{% if regel.organization %} · {{ regel.organization.name }}{% endif %}</span>
+                            <form method="post" action="{% url 'session:settings_aktenplan' tenant_slug=tenant_slug %}" class="shrink-0 text-gray-600 dark:text-gray-400">
+                                {% csrf_token %}
+                                {% idempotenzschluessel %}
+                                <input type="hidden" name="aktion" value="regel_loeschen">
+                                <input type="hidden" name="file_plan_rule" value="{{ regel.id }}">
+                                <c-ui.symbolknopf type="submit" icon="x" titel="Regel löschen" label="Regel {{ regel.get_aktenart_display }} zu {{ e.kennzeichen }} löschen" />
+                            </form>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
+                    <details class="mt-1.5">
+                        <summary class="cursor-pointer text-[0.8125rem] leading-6 font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Regel hinzufügen<span class="sr-only"> zu {{ e.kennzeichen }}</span></summary>
+                        <form method="post" action="{% url 'session:settings_aktenplan' tenant_slug=tenant_slug %}" class="mt-2 mb-1 flex flex-wrap items-end gap-2" data-testid="regel-anlegen">
+                            {% csrf_token %}
+                            {% idempotenzschluessel %}
+                            <input type="hidden" name="aktion" value="regel">
+                            <input type="hidden" name="file_plan" value="{{ e.id }}">
+                            <c-form.select name="aktenart" id="regel-art-{{ e.id }}" label="Akten" dicht class="min-w-0 w-40">
+                                {% for wert, text in aktenarten %}<option value="{{ wert }}">{{ text }}</option>{% endfor %}
+                            </c-form.select>
+                            <c-form.select name="paper_type" id="regel-vorlagenart-{{ e.id }}" label="Vorlagenart" dicht class="min-w-0 w-48">
+                                <option value="">Jede</option>
+                                {% for wert, text in vorlagenarten %}<option value="{{ wert }}">{{ text }}</option>{% endfor %}
+                            </c-form.select>
+                            <c-form.select name="organization" id="regel-gremium-{{ e.id }}" label="Gremium" dicht class="min-w-0 w-48">
+                                <option value="">Jedes</option>
+                                {% for org in gremien %}<option value="{{ org.id }}">{{ org.name }}</option>{% endfor %}
+                            </c-form.select>
+                            <c-ui.button type="submit" variant="secondary" size="sm" icon="plus">Regel hinzufügen</c-ui.button>
+                        </form>
+                    </details>
+                    <details class="mt-1">
+                        <summary class="cursor-pointer text-[0.8125rem] leading-6 font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Bearbeiten<span class="sr-only">: {{ e.kennzeichen }}</span></summary>
+                        <form method="post" action="{% url 'session:settings_aktenplan' tenant_slug=tenant_slug %}" class="mt-2 mb-1 flex flex-wrap items-end gap-2" data-testid="eintrag-aendern">
+                            {% csrf_token %}
+                            {% idempotenzschluessel %}
+                            <input type="hidden" name="aktion" value="aendern">
+                            <input type="hidden" name="file_plan" value="{{ e.id }}">
+                            {% include "session/neu/einstellungen/_aktenplan_felder.html" with e=e aussonderung_wahl=aussonderung_wahl praefix=e.id|stringformat:"s" only %}
+                            <c-ui.button type="submit" variant="secondary" size="sm" icon="save">Speichern</c-ui.button>
+                        </form>
+                    </details>
+                </li>
+                {% endwith %}{% endfor %}
+            </c-rahmen.liste>
+            {% else %}
+            <c-rahmen.satz>Noch kein Aktenplan. Legt die Einträge an, unter denen Rat und Ausschüsse bei euch geführt werden, etwa 022.30 Ratsangelegenheiten.</c-rahmen.satz>
+            {% endif %}
+        </c-rahmen.abschnitt>
+
+        <c-rahmen.abschnitt titel="Eintrag anlegen" titel_id="anlegen-titel" class="min-w-0">
+            <form method="post" action="{% url 'session:settings_aktenplan' tenant_slug=tenant_slug %}" class="mt-3 flex flex-wrap items-end gap-2" data-testid="eintrag-anlegen">
+                {% csrf_token %}
+                {% idempotenzschluessel %}
+                <input type="hidden" name="aktion" value="anlegen">
+                {% include "session/neu/einstellungen/_aktenplan_felder.html" with e=None aussonderung_wahl=aussonderung_wahl praefix="neu" only %}
+                <c-ui.button type="submit" variant="secondary" size="sm" icon="plus">Anlegen</c-ui.button>
+            </form>
+        </c-rahmen.abschnitt>
+    </div>
+</div>
+{% endblock %}

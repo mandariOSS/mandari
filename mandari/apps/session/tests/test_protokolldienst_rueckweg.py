@@ -23,6 +23,7 @@ from django.utils import timezone
 from apps.accounts.oidc import bindings, catalog
 from apps.accounts.oidc.models import OAuthApplication
 from apps.accounts.tests import oidc_hilfen as h
+from apps.common.feldverschluesselung import filtern
 from apps.session.models import (
     SessionAgendaItem,
     SessionAuditLog,
@@ -522,7 +523,7 @@ def test_einstellungsseite(neu: bool) -> None:
     assert c.get(adresse).status_code == 200
     # Adresse im eigenen Netz: abgewiesen, nichts gespeichert
     c.post(adresse, {"aktion": "speichern", "base_url": "https://10.0.0.1", "api_key": "k", "enabled": "on"})
-    assert not SessionProtokolldienst.objects.filter(tenant=w.tenant, base_url__contains="10.0.0.1").exists()
+    assert not filtern(SessionProtokolldienst.objects.filter(tenant=w.tenant), base_url__contains="10.0.0.1").exists()
     c.post(adresse, {"aktion": "speichern", "base_url": "https://protokoll.example.org", "api_key": "geheim"})
     konfiguration = SessionProtokolldienst.objects.get(tenant=w.tenant)
     assert konfiguration.base_url == "https://protokoll.example.org" and not konfiguration.enabled

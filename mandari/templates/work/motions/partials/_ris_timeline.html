@@ -1,7 +1,8 @@
 {% comment %}
 Beratungsfolge eines eingereichten Antrags (Issue #316): je Station Gremium, Rolle, Sitzung und Ergebnis.
 Nicht-öffentliche Stationen erscheinen nur als „nicht-öffentlich beraten“ – ohne Gremium, Sitzung oder Ergebnis.
-Kontext: feedback (apps.session.services.application_feedback.Feedback), compact (optional, für die Seitenleiste)
+Kontext: feedback (apps.session.services.application_feedback.Feedback), compact (optional, für die Seitenleiste),
+feedback_stand (optional: Sitzungsdienst ausgeschaltet, Issue #1590)
 {% endcomment %}
 {% if feedback.stations %}
 <ol class="relative border-l border-gray-200 dark:border-gray-700 ml-2 {% if compact %}space-y-3 mt-2{% else %}space-y-5{% endif %}" data-testid="beratungsfolge">
@@ -32,6 +33,10 @@ Kontext: feedback (apps.session.services.application_feedback.Feedback), compact
     </li>
     {% endfor %}
 </ol>
+{% elif not compact and feedback_stand.sitzungsdienst_aus %}
+<p class="text-sm text-gray-500 dark:text-gray-400" data-testid="beratungsfolge-sitzungsdienst-aus">
+    {% if feedback %}Bis zu diesem Stand war keine Beratung terminiert.{% else %}Angaben zur Beratung liegen nicht vor.{% endif %}
+</p>
 {% elif not compact %}
 <p class="text-sm text-gray-500 dark:text-gray-400">
     Noch keine Beratung terminiert. Sobald die Verwaltung den Antrag einer Sitzung zuordnet, erscheinen hier Gremium

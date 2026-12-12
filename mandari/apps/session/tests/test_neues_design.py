@@ -26,6 +26,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.common.api.idempotency import FORM_FIELD
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session import rahmen
 from apps.session.models import (
@@ -77,7 +78,11 @@ def _client(
     for raum in (tenant, *auch):
         session_user = SessionUser.objects.create(user=user, tenant=raum)
         if rolle:
-            session_user.roles.add(SessionRole.objects.get(tenant=raum, name=rolle))
+            session_user.roles.add(
+                SessionRole.objects.get(
+                    pk__in=pks_wo(SessionRole.objects.filter(tenant=raum), "name", lambda w: w == (rolle))
+                )
+            )
     if leitstelle is not None:
         SessionTenantGroupMembership.objects.create(group=leitstelle, user=user)
     client = Client()
@@ -462,7 +467,8 @@ def test_keine_funktion_der_bisherigen_seiten_entfaellt() -> None:
     }
     fehlt: list[str] = []
     gesehen: set[Aktion] = set()
-    for rolle in [definition["name"] for definition in SessionRole.default_role_definitions().values()]:
+    # Fach- und Kontrollrollen; die Rollen der Verwaltung (#775) mischen nur dieselben Häkchen
+    for rolle in [d["name"] for d in {**SessionRole.BASE_ROLES, **SessionRole.CONTROL_ROLES}.values()]:
         client = _client(tenant, rolle, auch=(nachbar,), leitstelle=leitstelle)
         for status in ("draft", "review", "approved"):
             SessionPaper.objects.filter(pk=welt["vorlage_obj"].pk).update(status=status)
@@ -571,6 +577,20 @@ def test_unterseiten_fuehren_in_den_brotkrumen_zur_elternseite() -> None:
         html = antwort.content.decode()
         assert "session/base_session_neu.html" in _vorlagen(antwort), seite
         assert f'href="{eltern}"' in _brotkrumen(html), f"{seite} → {eltern}"
+
+
+def test_bisherige_sitzungsseite_sortiert_ohne_inline_skript() -> None:
+    """Schalter aus: Ziehen zum Umsortieren über frontend/js/tagesordnung-sortieren.ts wie im neuen Rahmen (#172)."""
+    tenant = _mandant("bisher-sortieren", neu=False)
+    welt = _welt(tenant)
+    kw = {"tenant_slug": tenant.slug, "meeting_id": welt["sitzung_obj"].pk}
+    antwort = _client(tenant, "Administrator").get(welt["sitzung"])
+    html = antwort.content.decode()
+    assert "session/base_session_alt.html" in _vorlagen(antwort)
+    assert f'data-tagesordnung-reihenfolge="{reverse("session:agenda_reorder", kwargs=kw)}"' in html
+    assert "data-agenda-section" in html and "function submitOrder" not in html
+    lesen = _client(tenant, "Lesezugriff").get(welt["sitzung"]).content.decode()
+    assert "data-tagesordnung-reihenfolge" not in lesen
 
 
 def test_lesezugriff_sieht_keine_bearbeitung() -> None:

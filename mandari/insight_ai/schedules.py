@@ -3,8 +3,10 @@
 Zeitpläne der KI-Funktionen (``apps.events.schedule``).
 
 - ``zusammenfassungen_nacharbeiten``: täglich um 20:00 Uhr (``TIME_ZONE``) am Abruf gescheiterte Anlagen der
-  Kommunen im Tagesbatch neu einreihen (``zusammenfassung_batch.nacharbeiten``), damit die Texterkennung über Nacht
-  läuft und ihr Text zum nächsten Tagesbatch vorliegt (Issue #1220).
+  Kommunen im Tagesbatch neu einreihen bzw. wieder fällig machen (``zusammenfassung_batch.nacharbeiten``), damit
+  Abruf und Texterkennung über Nacht laufen und ihr Text zum nächsten Tagesbatch vorliegt (Issue #1220).
+- ``zusammenfassungen_texterkennung``: stündlich um :50, nach dem Lauf des Dokument-Caches (``cache_files`` um :40),
+  die Erkennung abgelegter Anlagen dieser Kommunen mit Vorrang einplanen (``zusammenfassung_batch.texterkennung_vorziehen``).
 - ``zusammenfassungen_einreichen``: täglich um 06:30 Uhr der Tagesbatch: Vorgänge der ausgewählten Kommunen ohne
   Zusammenfassung, deren Text vollständig erkannt ist, als Message Batch bei der Claude API einreichen, sofern sie
   für die Zusammenfassungen eingerichtet, der Batch eingeschaltet, kein Batch offen und Budget übrig ist
@@ -33,6 +35,15 @@ def zusammenfassungen_nacharbeiten() -> int:
     from .services.zusammenfassung_batch import nacharbeiten
 
     return nacharbeiten()
+
+
+@cron("50 * * * *")
+@task
+def zusammenfassungen_texterkennung() -> int:
+    """Erkennung abgelegter Anlagen der Kommunen im Tagesbatch mit Vorrang einplanen; Rückgabe: Zahl der Aufträge."""
+    from .services.zusammenfassung_batch import texterkennung_vorziehen
+
+    return texterkennung_vorziehen()
 
 
 @cron("30 6 * * *")

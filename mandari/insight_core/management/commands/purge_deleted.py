@@ -17,6 +17,11 @@ Usage:
     python manage.py purge_deleted --body muenster --yes
 
 Hinweise:
+- Aus Datenschutzgründen zurückgenommene Objekte (Grund ``datenschutz``) bleiben
+  als Markierung stehen, auch mit --yes: Der Abgleich lässt diese Markierung
+  stehen, solange die Quelle das Objekt weiter liefert. Ohne Zeile legte der
+  nächste Abgleich das Objekt mit allen Angaben neu an. Erst wenn die Quelle
+  es nicht mehr liefert, löscht --auch-datenschutz auch sie.
 - Es werden NUR als gelöscht markierte Objekte entfernt. FK-Kaskaden können
   abhängige (unmarkierte) Kind-Objekte mitentfernen (z. B. TOPs einer
   gelöschten Sitzung) — das Command löscht Kind-Tabellen zuerst, damit die
@@ -61,6 +66,7 @@ from django.utils import timezone
 from hub.live.models import namensgleiche_wortmeldungen, wortmeldungen_zu_personen
 from insight_core import publication
 from insight_core.models import (
+    REASON_PRIVACY,
     OParlAgendaItem,
     OParlBody,
     OParlConsultation,
@@ -192,6 +198,15 @@ class Command(BaseCommand):
             help="Nur diese Objekt-UUIDs löschen (müssen als gelöscht markiert sein).",
         )
         parser.add_argument(
+            "--auch-datenschutz",
+            action="store_true",
+            dest="auch_datenschutz",
+            help=(
+                "Auch aus Datenschutzgründen zurückgenommene Objekte löschen. Nur, wenn die Quelle sie nicht mehr "
+                "liefert: Sonst legt der nächste Abgleich sie neu an."
+            ),
+        )
+        parser.add_argument(
             "--yes",
             action="store_true",
             help="Löschung tatsächlich ausführen (ohne dieses Flag nur Dry-Run).",
@@ -202,6 +217,7 @@ class Command(BaseCommand):
         older_than = options.get("older_than")
         ids = options.get("ids")
         execute = options.get("yes", False)
+        include_privacy = options.get("auch_datenschutz", False)
 
         if not body_slug and not ids:
             raise CommandError("Bitte --body <slug> und/oder --ids <uuid ...> angeben.")
@@ -230,6 +246,10 @@ class Command(BaseCommand):
         # Verweise anderer Module geschützt. Die Querysets bleiben lazy: Beim Löschen wird die Prüfung
         # je Batch neu ausgewertet und berücksichtigt damit auch bereits gelöschte Kind-Objekte.
         steps = []
+        # Aus Datenschutzgründen zurückgenommene Objekte: Ihre Markierung ist die Sperre gegen den nächsten Abgleich
+        # (``keeps_withdrawal`` im Ingestor). Ohne Zeile legte er sie neu an, solange die Quelle sie liefert.
+        held = []
+        marked_persons_qs = OParlPerson.objects.none()
         for name, model, body_path in ENTITY_STEPS:
             qs = model.objects.filter(deleted=True)
             if body is not None:
@@ -238,6 +258,11 @@ class Command(BaseCommand):
                 qs = qs.filter(pk__in=id_set)
             if cutoff is not None:
                 qs = qs.filter(deleted_at__lte=cutoff)
+            if name == "persons":
+                marked_persons_qs = qs
+            if not include_privacy:
+                held.append((name, qs.filter(deletion_reason=REASON_PRIVACY)))
+                qs = qs.exclude(deletion_reason=REASON_PRIVACY)
             deletable, protected = split_by_references(qs)
             steps.append((name, qs, deletable, protected))
 
@@ -245,11 +270,8 @@ class Command(BaseCommand):
         # Verweise: Der Verweis einer Wortmeldung hielte die Person sonst zurück. Das gilt auch, wenn die Person aus
         # anderem Grund erhalten bleibt. Wortmeldungen ohne Verweis mit gleich gelesenem Namen werden nur genannt:
         # Ob die markierte oder eine namensgleiche andere Person gesprochen hat, lässt sich nicht sagen.
-        marked_persons = list(
-            next(qs for name, qs, _, _ in steps if name == "persons").only(
-                "id", "body_id", "name", "given_name", "family_name"
-            )
-        )
+        # Auch für Personen, deren Zeile als Sperre stehen bleibt: Die Wortmeldungen sind Kopien ihrer Angaben.
+        marked_persons = list(marked_persons_qs.only("id", "body_id", "name", "given_name", "family_name"))
         same_name = list(
             namensgleiche_wortmeldungen(marked_persons)
             .select_related("broadcast__meeting")
@@ -309,10 +331,28 @@ class Command(BaseCommand):
                 protected_total += protected_count
                 self._write_protected(protected, protected_count)
 
+        held_total = 0
+        for name, held_qs in held:
+            held_count = held_qs.count()
+            if not held_count:
+                continue
+            held_total += held_count
+            self.stdout.write(
+                self.style.WARNING(
+                    f"  {name}: {held_count} aus Datenschutzgründen zurückgenommen – bleiben als Markierung stehen, "
+                    "damit der nächste Abgleich sie nicht neu anlegt (--auch-datenschutz, wenn die Quelle sie nicht "
+                    "mehr liefert)"
+                )
+            )
+            for obj in held_qs[:LIST_LIMIT]:
+                self.stdout.write(f"    = {obj.pk} ({obj})")
+
         if id_set is not None:
             found = set()
             for _, qs, _, _ in steps:
                 found.update(qs.values_list("pk", flat=True))
+            for _, held_qs in held:
+                found.update(held_qs.values_list("pk", flat=True))
             missing = id_set - found
             for pk in sorted(missing, key=str):
                 self.stdout.write(

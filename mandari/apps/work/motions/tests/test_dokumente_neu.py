@@ -139,6 +139,8 @@ def _vorlagen(antwort: Any) -> set[str]:
 #: Aufrufe in Alpine-Ausdrücken, die keine Funktion der Seite sind
 _KEINE_AKTION = {"if", "confirm", "submit", "trim", "includes", "toLowerCase", "toString", "preventDefault"}
 _AUFRUF = re.compile(r"([A-Za-z_$][\w$]*)\s*\(")
+#: Menüpunkte rufen Methoden der Seite über das Menü auf (``dann('methode', …)``, csp-helfer ``menue``)
+_MENUE_AUFRUF = re.compile(r"\b(?:dann|umschaltenUnd)\(\s*'([A-Za-z_$][\w$]*)'")
 
 
 class _Funktionen(HTMLParser):
@@ -174,6 +176,7 @@ class _Funktionen(HTMLParser):
         for name, wert in a.items():
             if name.startswith(("@", "x-on:")) or name in ("x-init",):
                 self.aufrufe |= {f for f in _AUFRUF.findall(wert) if f not in _KEINE_AKTION}
+                self.aufrufe |= set(_MENUE_AUFRUF.findall(wert))
         if "x-data" in a and re.fullmatch(r"[A-Za-z_]\w*", a["x-data"].strip()):
             self.komponenten.add(a["x-data"].strip())
         if tag == "script" and a.get("type") == "application/json" and a.get("id"):
@@ -216,14 +219,22 @@ def _funktionen(html: str, pfad: str) -> _Funktionen:
 #: Was die neue Vorlage bewusst nicht übernimmt (Begründung im Kommentar)
 AUSNAHMEN: dict[str, set[str]] = {
     # Der Teilen-Dialog der bisherigen Liste hatte keinen Auslöser (openShareModal ruft keine Vorlage auf); geteilt
-    # wird im Editor, die Endpunkte bleiben. $watch und die Modelle gehören zu diesem Dialog.
+    # wird im Editor, die Endpunkte bleiben. Die Komponente freigabeHerunterladen und die Modelle gehören zu diesem
+    # Dialog. $gehe öffnet in der bisherigen Raster- und Tabellenansicht den Editor per Klick auf die Zeile; die neue
+    # Liste verlinkt den Titel (CSP-Build, #172).
     "documents": {
         "closeShareModal",
-        "$watch",
+        "$gehe",
+        "komponente:freigabeHerunterladen",
         "modell:addUserEmail",
         "modell:herunterladen",
         "modell:shareVisibility",
-        "form:post:alpine:`/work/fraktion-test/documents/${shareMotionId}/share/update/`",
+        "form:post:alpine:'/work/fraktion-test/documents/' + shareMotionId + '/share/update/'",
+        # Verschieben läuft über den Dialog „Verschieben nach“ und Ziehen auf einen Ordner (Issue #1820):
+        # documentManager.verschiebenAusfuehren bzw. das Ablegen rufen moveDocuments selbst auf, die Auswahlliste der
+        # Leiste (bulkTargetFolder) ersetzt der Dialog.
+        "moveDocuments",
+        "modell:bulkTargetFolder",
     },
 }
 
@@ -251,7 +262,9 @@ def _gleichstand(client: Any, url: str, schluessel: str) -> tuple[_Funktionen, _
     fehlt += [f"Link {link}" for link in sorted(alt.links - jetzt.links) if link not in ausnahmen]
     fehlt += [f"Aktion {aktion}" for aktion in sorted(alt.aktionen - jetzt.aktionen) if aktion not in ausnahmen]
     fehlt += [f"Aufruf {aufruf}()" for aufruf in sorted(alt.aufrufe - jetzt.aufrufe) if aufruf not in ausnahmen]
-    fehlt += [f"Komponente {k}" for k in sorted(alt.komponenten - jetzt.komponenten)]
+    fehlt += [
+        f"Komponente {k}" for k in sorted(alt.komponenten - jetzt.komponenten) if f"komponente:{k}" not in ausnahmen
+    ]
     fehlt += [f"JSON {j}" for j in sorted(alt.json_skripte - jetzt.json_skripte)]
     fehlt += [f"Modell {m}" for m in sorted(alt.modelle - jetzt.modelle) if f"modell:{m}" not in ausnahmen]
     fehlt += [f"Ref {r}" for r in sorted(alt.refs - jetzt.refs)]
@@ -265,7 +278,9 @@ def test_gleichstand_liste(
 ) -> None:
     client = client_for(autorin.user)
     alt, neu = _gleichstand(client, _url("documents", org), "documents")
-    assert {"openFolderCreate", "openFolderEdit", "moveDocuments", "setViewMode", "toggleFolderPanel"} <= neu.aufrufe
+    assert {"openFolderCreate", "openFolderEdit", "setViewMode", "toggleFolderPanel"} <= neu.aufrufe
+    # Wie in einem Cloud-Speicher (Issue #1820): Verschieben, Papierkorb und Teilen aus Menü und Auswahl
+    assert {"verschiebenOeffnen", "verschiebenAusfuehren", "inDenPapierkorb"} <= neu.aufrufe
     _gleichstand(client, f"{_url('documents', org)}?ordner={ordner.id}&status=internal_review&q=Spiel", "documents")
 
 

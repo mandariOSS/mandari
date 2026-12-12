@@ -24,6 +24,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from apps.common import audit_chain
+from apps.common.audit_core import MASKED
 from apps.common.models import AuditChainHead
 from apps.common.tests.factories import UserFactory
 from apps.session import audit
@@ -279,7 +280,8 @@ def test_eintraege_wie_beim_speichern_einzeln() -> None:
     assert tatsaechlich[-1]["changes"] == {
         "status": {"alt": "cancelled", "neu": "pending"},
         "created_by": {"alt": "<erstes>", "neu": "<zweites>"},
-        "notes": {"alt": allowance_service.AUTO_CANCEL_NOTE, "neu": ""},
+        # Die Notiz ist verschlüsselt (#1695): Das Protokoll nennt nur, dass sie sich änderte
+        "notes": {"alt": MASKED, "neu": MASKED},
     }
 
     position = SessionAllowance.objects.get(attendance=gesammelt.anwesenheiten[1])

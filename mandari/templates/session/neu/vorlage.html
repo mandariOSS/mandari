@@ -1,26 +1,37 @@
 {% extends "session/base_session.html" %}
+{% load static %}
 {% comment %}
 Vorlage im neuen Rahmen (Issue #944): Kopfband mit Nummer, Art, Titel, Stand und Gremium; darin der nächste Schritt
 des Freigabelaufs als eine Hauptaktion (zur Freigabe vorlegen bzw. freigeben, daneben zurückweisen mit Anmerkung) und
 „Bearbeiten“. Darunter Sachverhalt, Beschlussvorschlag, Mitzeichnung und finanzielle Auswirkungen, Beratungsfolge,
 Beratungshistorie (Zeitstrahl c-insight.timeline) und Anlagen; rechts Angaben, Bezüge, Fassungen und Herkunft
 (session/neu/_vorlage_seite.html). Alle Aktionen der bisherigen Seite bleiben erreichbar; Rechte und Kontext wie
-PaperDetailView. Die bisherige Seite bleibt session/papers/detail.html.
+PaperDetailView. Die bisherige Seite bleibt session/papers/detail.html. Echtzeit (Issue #1821): Kopfband und Inhalt
+laden über die Seite nach, sobald sich die Vorlage, ihre Beratungsfolge, ein TOP darauf, eine Anlage, Mitzeichnung oder
+Fassung ändert (vorlage.<vorlage>); aufgeklappte Bearbeitungen und begonnene Eingaben halten den Austausch an.
 {% endcomment %}
 
 {% block page_title %}{{ paper.name }}{% endblock %}
 {% block gestaltung %}neu{% endblock %}
+{% block extra_head %}{% if dokument_abschnitte %}<link rel="stylesheet" href="{% static 'css/vorlage-dokument.css' %}">{% endif %}{% endblock %}
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume>{{ paper.display_reference|default:paper.name|truncatechars:60 }}</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}
-<c-rahmen.kopfband titel="{{ paper.name }}" dicht>
+<c-rahmen.kopfband titel="{{ paper.name }}" dicht id="vorlage-kopf" data-echtzeit="vorlage.{{ paper.id }}" data-echtzeit-seite="1">
     <c-slot name="oben">
         <c-insight.zurueck href="{% url 'session:papers' tenant_slug=tenant_slug %}">Vorlagen</c-insight.zurueck>
         <p class="mb-1 text-sm text-gray-600 dark:text-gray-400 tabular-nums" data-testid="vorlagennummer">{{ session_tenant.reference_label }} {{ paper.display_reference }} · {{ paper.get_paper_type_display }}</p>
     </c-slot>
-    {% if "edit_papers" in permission_checker.permissions %}
-    <c-slot name="aktionen"><c-ui.button href="{% url 'session:paper_edit' tenant_slug=tenant_slug paper_id=paper.id %}" variant="secondary" size="sm" icon="pencil">Bearbeiten</c-ui.button></c-slot>
-    {% endif %}
+    <c-slot name="aktionen">
+        {% if "edit_papers" in permission_checker.permissions and not file_content_locked %}
+        <c-ui.button href="{% url 'session:paper_editor' tenant_slug=tenant_slug paper_id=paper.id %}" variant="secondary" size="sm" icon="file-pen-line" data-testid="dokument-bearbeiten">Text bearbeiten</c-ui.button>
+        {% else %}
+        <c-ui.button href="{% url 'session:paper_editor' tenant_slug=tenant_slug paper_id=paper.id %}" variant="secondary" size="sm" icon="file-text" data-testid="dokument-oeffnen">Dokument</c-ui.button>
+        {% endif %}
+        {% if "edit_papers" in permission_checker.permissions %}
+        <c-ui.button href="{% url 'session:paper_edit' tenant_slug=tenant_slug paper_id=paper.id %}" variant="secondary" size="sm" icon="pencil">Angaben</c-ui.button>
+        {% endif %}
+    </c-slot>
     <p class="flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-gray-700 dark:text-gray-300">
         <span>{% include "session/neu/_status.html" with wert=paper.status text=paper.get_status_display %}</span>
         {% if paper.main_organization %}<span>{{ paper.main_organization.name }}</span>{% endif %}
@@ -28,12 +39,19 @@ PaperDetailView. Die bisherige Seite bleibt session/papers/detail.html.
         {% if not paper.is_public %}<span class="inline-flex items-center gap-1"><i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nichtöffentlich</span>{% endif %}
     </p>
     {% include "session/neu/_freigabe.html" %}
+    {% include "partials/echtzeit_da.html" with art="vorlage" schluessel=paper.id %}
 </c-rahmen.kopfband>
 {% endblock %}
 
 {% block page_content %}
-<div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
+<div id="vorlage-inhalt" data-echtzeit="vorlage.{{ paper.id }}" data-echtzeit-seite="1" class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
     <div class="min-w-0 space-y-10">
+        {% for titel, inhalt in dokument_abschnitte %}
+        {# Dokument im Hauslayout (Issue #150): Abschnitte in ihrer Reihenfolge, bereinigtes HTML #}
+        <c-rahmen.abschnitt titel="{{ titel }}" titel_id="abschnitt-{{ forloop.counter }}-titel">
+            <div class="vorlage-text mt-2 max-w-3xl text-[0.9375rem] leading-relaxed text-gray-800 dark:text-gray-200 wrap-break-word">{{ inhalt }}</div>
+        </c-rahmen.abschnitt>
+        {% empty %}
         {% if paper.main_text %}
         <c-rahmen.abschnitt titel="Sachverhalt" titel_id="sachverhalt-titel">
             <div class="mt-2 max-w-3xl text-[0.9375rem] leading-relaxed text-gray-800 dark:text-gray-200 whitespace-pre-wrap wrap-break-word">{{ paper.main_text }}</div>
@@ -45,6 +63,7 @@ PaperDetailView. Die bisherige Seite bleibt session/papers/detail.html.
             <div class="mt-2 max-w-3xl text-[0.9375rem] leading-relaxed text-gray-800 dark:text-gray-200 whitespace-pre-wrap wrap-break-word">{{ paper.resolution_text }}</div>
         </c-rahmen.abschnitt>
         {% endif %}
+        {% endfor %}
 
         {% if paper.has_financial_impact is not None or cosignatures %}
         {% include "session/neu/_mitzeichnung.html" %}

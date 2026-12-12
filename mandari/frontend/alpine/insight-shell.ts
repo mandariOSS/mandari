@@ -8,10 +8,8 @@
  */
 
 import { defineComponent } from '../js/alpine/component'
+import { dokumentAnsichtZustand } from './dokument-ansicht'
 import { zuletztMerken } from './kommunen-wahl'
-
-/** Nach dieser Zeit ohne Ladeereignis zeigt die Dokumentansicht einen Fehler statt eines Ladekreises. */
-export const DOC_TIMEOUT_MS = 30_000
 
 function readDarkMode(): boolean {
   try {
@@ -36,14 +34,7 @@ export const insightShell = defineComponent(() => ({
   /** Inhalt des Kommunenwechsels erst beim ersten Öffnen aufbauen (`x-if` im Dialog), danach bleibt er stehen */
   kommunenWahlBereit: false,
   activeBodyId: '',
-  docViewerUrl: '',
-  docViewerName: '',
-  docViewerMeta: '',
-  /** Original im Ratsinformationssystem (Issue #1259); leer, wenn die Zeile keine Adresse mitgibt */
-  docViewerQuelle: '',
-  docViewerLoading: false,
-  docViewerError: false,
-  _docTimeout: undefined as ReturnType<typeof setTimeout> | undefined,
+  ...dokumentAnsichtZustand(),
 
   init() {
     const data = (this.$el as HTMLElement).dataset
@@ -76,21 +67,5 @@ export const insightShell = defineComponent(() => ({
 
   closeCityModal() {
     this.cityModalOpen = false
-  },
-
-  openDoc(url: string, name?: string, meta?: string, quelle?: string) {
-    this.docViewerUrl = url
-    this.docViewerName = name || 'Dokument'
-    this.docViewerMeta = meta || ''
-    this.docViewerQuelle = quelle || ''
-    this.docViewerLoading = true
-    this.docViewerError = false
-    clearTimeout(this._docTimeout)
-    this._docTimeout = setTimeout(() => {
-      if (this.docViewerLoading) {
-        this.docViewerLoading = false
-        this.docViewerError = true
-      }
-    }, DOC_TIMEOUT_MS)
   },
 }))

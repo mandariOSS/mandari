@@ -135,10 +135,10 @@ Vorschau „wird geladen“ (HTTP 503, `Retry-After: 15`), der Löschabgleich ü
 | Inhalt abgelegt | `ok` | Zähler zurück, im selben Abruf in den Objektspeicher |
 | Zeitüberschreitung, Verbindung, 429, 5xx, leere Antwort, robots.txt nicht erreichbar | `retry` | nach 15 min, 1 h, 6 h, 24 h, 72 h; danach `error` |
 | 404/410 in den ersten sieben Tagen nach unserer Erfassung | `retry` | wie oben; die Quelle veröffentlicht das Objekt oft vor der Datei |
-| 404/410 später oder nach allen Wiederholungen | `missing` | Löschabgleich übernimmt |
+| 404/410 später oder nach allen Wiederholungen | `missing` | Löschabgleich übernimmt; für Vorgänge der Kommunen im Tagesbatch der Zusammenfassungen ein Versuch am Tag, 30 Tage nach der Erfassung (Nacharbeit um 20:00 Uhr, Issue #1220) |
 | HTML-Seite statt der Datei (Bot-Schutz), robots.txt verbietet | `refused` | erst nach Freigabe (`robots_override` bzw. `dokumentkette freigeben`) |
 | größer als `FILE_CACHE_MAX_MB` | `too_large` | – |
-| sonstige Fehler (etwa 403, nicht öffentliches Ziel) | `error` | neuer Versuch nach einer Woche |
+| sonstige Fehler (etwa 401, 403, nicht öffentliches Ziel) | `error` | neuer Versuch nach einer Woche; Kommunen im Tagesbatch täglich, 30 Tage nach der Erfassung (nicht nach wiederholtem Abbruch) |
 | Platte unter `FILE_CACHE_MIN_FREE_GB`, Ablage gestört, Takt belegt, Quelle in Schonung | unverändert | kein Versuch gezählt, kein Abruf bei der Quelle |
 
 - **Felder:** `fetch_attempts` (Fehlschläge in Folge), `fetch_next_at` (nächster Versuch; bei `fetching` das Ende

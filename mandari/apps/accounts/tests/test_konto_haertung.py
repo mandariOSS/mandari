@@ -180,7 +180,7 @@ class TestPasswortrichtlinie:
             },
         )
         assert antwort.status_code == 200
-        assert not User.objects.filter(email="neu@example.org").exists()
+        assert not User.objects.mit_email("neu@example.org").exists()
 
     @pytest.mark.parametrize("passwort", SCHWACH)
     def test_einladungsregistrierung_lehnt_schwache_passwoerter_ab(self, passwort: str) -> None:

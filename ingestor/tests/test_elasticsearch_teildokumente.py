@@ -184,6 +184,12 @@ class StubStorage:
     ) -> list[SimpleNamespace]:
         return [f for f in self.files if f.paper_id in paper_ids]
 
+    async def standardzeilen(self, *_: Any) -> frozenset[str]:
+        return frozenset()
+
+    async def vorgaenge_ohne_volltext(self, *_: Any) -> set[str]:
+        return set()
+
     async def iter_files_with_text(
         self, body_id: UUID, page_size: int | None = None, **_kwargs: Any
     ) -> AsyncIterator[list[SimpleNamespace]]:

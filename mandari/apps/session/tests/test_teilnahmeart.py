@@ -17,12 +17,14 @@ from typing import Any
 import pytest
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.session.models import (
     SessionAgendaItem,
     SessionAttendance,
     SessionAttendanceDisruption,
     SessionAuditLog,
     SessionMeeting,
+    SessionPerson,
     SessionStateProfile,
 )
 from apps.session.services import (
@@ -53,7 +55,7 @@ def _hybrid(w: Welt, profil: str = "NI") -> Welt:
 
 
 def _zeile(w: Welt, name: str) -> SessionAttendance:
-    return SessionAttendance.objects.get(meeting=w.sitzung, person__family_name=name)
+    return SessionAttendance.objects.get(meeting=w.sitzung, person__in=filtern(SessionPerson.objects, family_name=name))
 
 
 def _zuschalten(w: Welt, name: str = "Buche", *, von: time | None = None, bis: time | None = None) -> SessionAttendance:

@@ -5,13 +5,15 @@ Namen als Link zum Herunterladen, Größe, Fassung und Sichtbarkeit als Text, re
 (klappt unter der Zeile auf) und Löschen als Knöpfe mit 32 px. Hochladen kompakt in einer Zeile: Dateifeld (mehrere
 Dateien, auch per Ziehen auf das Feld), „Öffentlich“ und ein Knopf ohne Füllfarbe. Formulare und Felder wie
 session/partials/file_section.html; Kontext ebenso (files, file_target_type, file_target_id, file_can_edit,
-file_content_locked, file_content_locked_message, tenant_slug).
+file_content_locked, file_content_locked_message, tenant_slug). Echtzeit (Issue #1821): Ein aufgeklapptes Ersetzen hält
+den Austausch an (data-echtzeit-halt). Phasenmodell der Ablage (Issue #154): Liegt das Original im DMS, ist die Kopie
+schreibgeschützt (kein Löschen, „Im DMS öffnen“ nur mit https); während der Übergabe auch kein Ersetzen.
 {% endcomment %}
 <c-rahmen.abschnitt titel="Anlagen" titel_id="anlagen-titel" zusatz="{% if files %}{{ files|length }}{% endif %}" data-testid="anlagen">
     {% if files %}
     <c-rahmen.liste class="mt-2">
         {% for file in files %}
-        <li class="py-2" x-data="{ ersetzen: false }">
+        <li class="py-2" x-data="{ ersetzen: false }" :data-echtzeit-halt="ersetzen">
             <div class="flex items-start gap-2">
                 <div class="min-w-0 flex-1">
                     <a href="{% url 'session:file_download' tenant_slug=tenant_slug file_id=file.id %}" class="text-sm font-medium text-gray-900 dark:text-white hover:underline underline-offset-4 wrap-break-word">{{ file.name }}</a>
@@ -20,6 +22,7 @@ file_content_locked, file_content_locked_message, tenant_slug).
                         {% if file.version > 1 %}<a href="{% url 'session:file_versions' tenant_slug=tenant_slug file_id=file.id %}" class="whitespace-nowrap hover:underline underline-offset-4" title="Frühere Fassungen dieser Anlage">Version {{ file.version }} (Verlauf)</a>{% endif %}
                         {% if file.from_protocol %}<span data-testid="anlage-aus-niederschrift">Öffentliche Fassung der Niederschrift</span>{% endif %}
                         {% if file.is_public %}<span>Öffentlich</span>{% else %}<span class="inline-flex items-center gap-1 text-gray-800 dark:text-gray-200"><i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nichtöffentlich</span>{% endif %}
+                        {% if file.fuehrung == "uebergabe" %}<span data-testid="anlage-fuehrung">Übergabe an das DMS läuft</span>{% elif file.fuehrung == "dms" %}<span data-testid="anlage-fuehrung">Original im DMS{% if file.dms_link %}: <a href="{{ file.dms_link }}" target="_blank" rel="noopener noreferrer" class="hover:underline underline-offset-4">Im DMS öffnen</a>{% endif %}</span>{% endif %}
                     </p>
                 </div>
                 {% if file_can_edit and not file.from_protocol %}
@@ -31,7 +34,10 @@ file_content_locked, file_content_locked_message, tenant_slug).
                         <c-ui.symbolknopf icon="{% if file.is_public %}eye-off{% else %}eye{% endif %}" type="submit" titel="{% if file.is_public %}Auf nichtöffentlich setzen{% else %}Auf öffentlich setzen{% endif %}" label="{{ file.name }} {% if file.is_public %}auf nichtöffentlich setzen{% else %}auf öffentlich setzen{% endif %}" />
                     </form>
                     {% if not file_content_locked %}
+                    {% if file.fuehrung != "uebergabe" %}
                     <c-ui.symbolknopf icon="refresh-cw" type="button" @click="ersetzen = !ersetzen" ::aria-expanded="ersetzen.toString()" aria-expanded="false" aria-controls="anlage-ersetzen-{{ file.id }}" titel="Ersetzen" label="{{ file.name }} ersetzen" />
+                    {% endif %}
+                    {% if file.fuehrung == "mandari" %}
                     <form method="post" action="{% url 'session:file_delete' tenant_slug=tenant_slug file_id=file.id %}"
                           data-confirm="Anlage {{ file.name }} wirklich löschen?{% if file_target_type == 'paper' %} Stände in gesicherten Fassungen der Vorlage bleiben dort erhalten.{% endif %}">
                         {% csrf_token %}
@@ -39,10 +45,11 @@ file_content_locked, file_content_locked_message, tenant_slug).
                         <c-ui.symbolknopf icon="trash-2" type="submit" titel="Löschen" label="{{ file.name }} löschen" ton="gefahr" />
                     </form>
                     {% endif %}
+                    {% endif %}
                 </div>
                 {% endif %}
             </div>
-            {% if file_can_edit and not file_content_locked and not file.from_protocol %}
+            {% if file_can_edit and not file_content_locked and not file.from_protocol and file.fuehrung != "uebergabe" %}
             <form id="anlage-ersetzen-{{ file.id }}" method="post" action="{% url 'session:file_replace' tenant_slug=tenant_slug file_id=file.id %}" enctype="multipart/form-data"
                   x-show="ersetzen" x-cloak class="mt-2 flex flex-wrap items-center gap-2">
                 {% csrf_token %}

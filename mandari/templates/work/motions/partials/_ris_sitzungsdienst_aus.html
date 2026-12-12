@@ -1,0 +1,6 @@
+{% comment %}
+Hinweistext, wenn der Sitzungsdienst dieser Installation ausgeschaltet ist (Issue #1590): Angezeigt wird der zuletzt
+bekannte Rückmeldestand der Verwaltung mit seinem Datum. Nur der Text; die einbindende Stelle gibt den Rahmen.
+Kontext: stand (administration_feedback.Anzeigestand)
+{% endcomment %}
+{% if stand.sitzungsdienst_aus %}Der Sitzungsdienst ist ausgeschaltet. {% if stand.stand_vom %}Stand vom {{ stand.stand_vom|date:"d.m.Y" }}.{% else %}Ein Stand der Beratung liegt nicht vor.{% endif %}{% endif %}

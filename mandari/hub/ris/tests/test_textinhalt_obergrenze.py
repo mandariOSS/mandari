@@ -341,7 +341,8 @@ def test_unterlage_der_fraktionssitzung_zeigt_nur_den_anfang() -> None:
     vorgang = _vorgang([WORT * 30_000])
     datei = OParlFile.objects.defer("text_content", "raw_json").get(paper=vorgang)
 
-    kontext = unterlage_kontext(sitzung.Unterlage(f"r-{datei.pk}", "ris_datei", "Anlage", datei, vorgang))
+    # RIS-Dateien sind öffentlich: kein Eintrag im Zugriffsprotokoll, deshalb ohne Mitglied und Anfrage
+    kontext = unterlage_kontext(sitzung.Unterlage(f"r-{datei.pk}", "ris_datei", "Anlage", datei, vorgang), None, None)
 
     assert _volltext_geladen([datei]) == []
     je_datei = getattr(ris, "TEXTANFANG_ZEICHEN", 100_000)

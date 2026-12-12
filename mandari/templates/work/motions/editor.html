@@ -95,20 +95,24 @@
                 <button type="button" @click="sidebarTab = 'comments'" class="sidebar-tab" :class="{ 'active': sidebarTab === 'comments' }">
                     Kommentare
                 </button>
+                {% if not ist_extern %}{# Mitglieder anderer Organisationen: nur Kommentare (Issue #582) #}
                 <button type="button" @click="sidebarTab = 'details'" class="sidebar-tab" :class="{ 'active': sidebarTab === 'details' }">
                     Details
                 </button>
                 <button type="button" @click="sidebarTab = 'tasks'" class="sidebar-tab" :class="{ 'active': sidebarTab === 'tasks' }">
                     Aufgaben
                 </button>
+                {% endif %}
                 {% if can_edit and not is_guest and not is_sworn_in_only %}
                 <button type="button" @click="sidebarTab = 'ai'" class="sidebar-tab" :class="{ 'active': sidebarTab === 'ai' }">
                     KI
                 </button>
                 {% endif %}
+                {% if not ist_extern %}
                 <button type="button" @click="sidebarTab = 'history'" class="sidebar-tab" :class="{ 'active': sidebarTab === 'history' }">
                     Verlauf
                 </button>
+                {% endif %}
                 <!-- Mobile close button -->
                 <button type="button" @click="showMobileSidebar = false" class="xl:hidden ml-auto p-2 rounded-sm hover:bg-gray-100 dark:hover:bg-gray-700 mr-2" aria-label="Seitenspalte schließen">
                     <i data-lucide="x" class="w-5 h-5"></i>
@@ -120,6 +124,7 @@
                 {% include "work/motions/partials/_comments_sidebar.html" %}
             </div>
 
+            {% if not ist_extern %}
             <!-- Details Tab (Zuständigkeit, Themen, Frist, Freigaben) -->
             <div x-show="sidebarTab === 'details'" x-cloak class="flex-1 flex flex-col min-h-0">
                 {% include "work/motions/partials/_details_sidebar.html" %}
@@ -129,6 +134,7 @@
             <div x-show="sidebarTab === 'tasks'" x-cloak class="flex-1 flex flex-col min-h-0">
                 {% include "work/motions/partials/_tasks_sidebar.html" %}
             </div>
+            {% endif %}
 
             <!-- AI Tab -->
             {% if can_edit and not is_guest and not is_sworn_in_only %}
@@ -137,10 +143,12 @@
             </div>
             {% endif %}
 
+            {% if not ist_extern %}
             <!-- History Tab — scrollable version list, diff shows in main editor area -->
             <div x-show="sidebarTab === 'history'" x-cloak class="flex-1 flex flex-col min-h-0">
                 {% include "work/motions/partials/_editor_history_panel.html" %}
             </div>
+            {% endif %}
         </div>
 
         <!-- Mobile Sidebar Overlay -->

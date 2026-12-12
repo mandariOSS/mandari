@@ -879,6 +879,8 @@ DEFAULT_ROLES = {
             "motions.edit",
             "motions.edit_all",
             "motions.delete",  # Anträge anderer löschen (wie bisher mit edit_all)
+            # Freigeben und einreichen (docs/prozesse/ANTRAGSLAUF.md); der Status „Freigegeben“ verlangt das Recht
+            "motions.approve",
             "motions.submit_to_ris",
             "motions.share",
             "motions.comment",

@@ -33,10 +33,19 @@ export interface DokumentErweiterungsOptionen {
   onSearchUpdate?: (current: number, total: number) => void
   /** Ohne Rückgängig (Kollaboration: Yjs übernimmt) */
   ohneVerlauf?: boolean
+  /**
+   * Fließtext ohne Seiten (Redebeitrag in der Sitzungsvorbereitung): keine Seitenlücken. Die Lücken setzten dem
+   * umgebenden Feld eine Mindesthöhe von ganzen A4-Seiten; ein Feld mit fester Höhe schnitt den Text dann ab, statt zu
+   * scrollen.
+   */
+  ohneSeiten?: boolean
 }
 
-/** StarterKit des Dokumenteditors */
-export function dokumentStarterKit(ohneVerlauf = false) {
+/**
+ * StarterKit des Dokumenteditors. `ohneDokument`: Den Dokumentknoten stellt ein eigenes Schema (Vorlagen in Session aus
+ * festen Abschnitten, frontend/editor/vorlage.ts).
+ */
+export function dokumentStarterKit(ohneVerlauf = false, ohneDokument = false) {
   return StarterKit.configure({
     heading: { levels: [1, 2, 3] },
     // Link und Underline konfigurieren wir selbst (siehe dokumentErweiterungen);
@@ -47,6 +56,7 @@ export function dokumentStarterKit(ohneVerlauf = false) {
     // Absatz aus absatzformat.ts (behält Tabulatoren treu übernommener PDFs, #1600)
     paragraph: false,
     ...(ohneVerlauf ? { undoRedo: false as const } : {}),
+    ...(ohneDokument ? { document: false as const } : {}),
   })
 }
 
@@ -104,8 +114,8 @@ export function dokumentErweiterungen(options: DokumentErweiterungsOptionen) {
     Indent,
     // Abstände, Zeilenabstand und Einzüge treu übernommener PDFs (#1600)
     Absatzformat,
-    // Seiten: echte Seiten über die Satz-Kette oder (bisheriger Editor) geschätzte Lücken
-    ...(options.satz ? [Satz] : [PageBreaks.configure({ onPageCount: options.onPageCount })]),
+    // Seiten: echte Seiten über die Satz-Kette oder (bisheriger Editor) geschätzte Lücken; Fließtext ohne Seiten
+    ...(options.ohneSeiten ? [] : options.satz ? [Satz] : [PageBreaks.configure({ onPageCount: options.onPageCount })]),
     // Manueller Seitenumbruch (Strg+Enter, Toolbar, /-Menü)
     PageBreakNode,
     // Suchen & Ersetzen (lokale Decorations, kollaborationssicher)

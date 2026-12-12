@@ -209,9 +209,13 @@ def _bauen() -> Welt:
     welt = Welt(tenant=tenant, werte={})
     for name, rechte in ROLLEN.items():
         welt.clients[name] = _konto(welt, name, rechte)
-    admin = SessionUser.objects.get(tenant=tenant, user__email="lauf-admin@example.org")
-    sachbearbeitung = SessionUser.objects.get(tenant=tenant, user__email="lauf-sachbearbeitung@example.org")
-    freigabe = SessionUser.objects.get(tenant=tenant, user__email="lauf-freigabe@example.org")
+    admin = SessionUser.objects.get(tenant=tenant, user__email_index=User.objects.email_index("lauf-admin@example.org"))
+    sachbearbeitung = SessionUser.objects.get(
+        tenant=tenant, user__email_index=User.objects.email_index("lauf-sachbearbeitung@example.org")
+    )
+    freigabe = SessionUser.objects.get(
+        tenant=tenant, user__email_index=User.objects.email_index("lauf-freigabe@example.org")
+    )
 
     jetzt = timezone.now()
     ha = SessionOrganization.objects.create(tenant=tenant, name="Hauptausschuss", short_name="HA")
@@ -335,6 +339,8 @@ def _bauen() -> Welt:
         "entry_id": [eintrag.id],
         "file_id": [datei.id],
         "blob_id": [eintrag.blob_id],
+        # Druckansicht zuerst (ohne Druckdienst); Word und unbekannte Formate nur, wenn ein Test alle Werte nimmt
+        "format_schluessel": ["druck", "docx", "unbekannt"],
         "action:paper_workflow": ["submit", "approve", "reject", "unbekannt"],
         "action:cosignature_action": ["sign", "reject", "unbekannt"],
     }
@@ -405,6 +411,7 @@ def test_bereich_hat_routen_und_alle_parameter_sind_belegt() -> None:
         "entry_id",
         "file_id",
         "blob_id",
+        "format_schluessel",
         "action",
     }
     offen = {(m.name, name) for m in routen for name in _parameter(m) if name not in bekannt}

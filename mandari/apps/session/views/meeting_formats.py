@@ -118,7 +118,7 @@ class MeetingFormatSettingsView(SessionViewMixin, TemplateView):
             )
         # Je Körperschaft: Ortsrecht und Warnung vor dem Ablauf eines Notlagenbeschlusses
         context["local_rules"] = []
-        for body in body_service.bodies(self.tenant, include_inactive=False):
+        for body in body_service.rangfolge(body_service.bodies(self.tenant, include_inactive=False)):
             rules = LocalRules.of(body)
             context["local_rules"].append((body, rules, state_law_service.emergency_warning(rules)))
         # Ausgenommene Ausschussarten (z. B. NRW): Welche Gremien sind eingeordnet, welche nicht?

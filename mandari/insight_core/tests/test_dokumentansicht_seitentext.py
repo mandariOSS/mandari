@@ -105,7 +105,7 @@ class TestDetailseiten:
         html = response.content.decode()
         # Die Seite bietet die Dokumentansicht an („Ansehen“), der Betrachter ist eingebunden – ebenso der
         # Kommunenwechsel, dessen Zeilen für Kommunen ohne Daten „noch nicht verfügbar“ zeigen
-        assert "openDoc(" in html and 'title="Dokumentvorschau"' in html
+        assert "openDoc(" in html and 'x-data="dokumentRahmen"' in html
         assert 'x-data="kommunenWahl"' in html
         _ohne_zustandstexte(html)
 
@@ -117,7 +117,7 @@ class TestDetailseiten:
         response = Client().get(f"/insight/termine/{meeting.id}/")
         assert response.status_code == 200
         html = response.content.decode()
-        assert 'title="Dokumentvorschau"' in html
+        assert 'x-data="dokumentRahmen"' in html
         _ohne_zustandstexte(html)
 
 

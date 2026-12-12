@@ -51,6 +51,9 @@ Kontext wie im Editor; Alpine-Komponente documentEditor.
         </article>
     </template>
     <p class="ke-rand-leer" x-show="!randKarten.length">Keine offenen Kommentare oder Vorschläge an Textstellen.</p>
+    {% if ist_extern and kommentare_e2e and can_comment %}
+    <p class="ke-rand-leer" data-testid="kommentar-unverschluesselt">{{ eigentuemerin.name }} verschlüsselt Kommentare Ende-zu-Ende. Ihre Kommentare sind es nicht und dort so gekennzeichnet; verschlüsselte Kommentare von {{ eigentuemerin.name }} sehen Sie nicht.</p>
+    {% endif %}
 </div>
 {% endpartialdef %}
 
@@ -64,19 +67,23 @@ Kontext wie im Editor; Alpine-Komponente documentEditor.
     <div class="ke-panel-inhalt" x-show="panel === 'kommentare'" data-kommentar-liste>
         {% include "work/motions/partials/_comments_sidebar.html" %}
     </div>
+    {% if not ist_extern %}{# Mitglieder anderer Organisationen: nur Kommentare (Issue #582) #}
     <div class="ke-panel-inhalt" x-show="panel === 'details'">
         {% include "work/motions/partials/_details_sidebar.html" %}
     </div>
     <div class="ke-panel-inhalt" x-show="panel === 'aufgaben'">
         {% include "work/motions/partials/_tasks_sidebar.html" %}
     </div>
+    {% endif %}
     {% if can_edit and not is_guest and not is_sworn_in_only %}
     <div class="ke-panel-inhalt" x-show="panel === 'ki'">
         {% include "work/motions/partials/_editor_ai_panel.html" %}
     </div>
     {% endif %}
+    {% if not ist_extern %}
     <div class="ke-panel-inhalt" x-show="panel === 'verlauf'">
         {% include "work/motions/partials/_editor_history_panel.html" %}
     </div>
+    {% endif %}
 </aside>
 {% endpartialdef %}

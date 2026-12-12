@@ -8,17 +8,18 @@ import logging
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.views.generic import TemplateView, View
 
 logger = logging.getLogger("apps.work.motions")
 
+from apps.common.feldverschluesselung import treffer_im_speicher
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import antraege, ausfuehren
 from apps.work.rahmen import NeueVorlageMixin
 
+from .. import papierkorb
 from ..models import (
     Motion,
 )
@@ -59,12 +60,17 @@ class MotionTrashView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["active_nav"] = "documents"
 
         # Get only deleted motions
-        deleted_motions = _visible_trash(self.membership).select_related("author__user").order_by("-deleted_at")
+        deleted_motions = (
+            _visible_trash(self.membership).select_related("author__user", "folder").order_by("-deleted_at")
+        )
 
         # Search
         search = self.request.GET.get("q", "").strip()
         if search:
-            deleted_motions = deleted_motions.filter(Q(title__icontains=search) | Q(summary__icontains=search))
+            # Die Zusammenfassung ist verschlüsselt (#1695): im Speicher suchen
+            deleted_motions = deleted_motions.filter(
+                pk__in=treffer_im_speicher(deleted_motions, search, "title", "summary")
+            )
             context["search_query"] = search
 
         # Pagination
@@ -75,6 +81,13 @@ class MotionTrashView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         # „Endgültig löschen“ nur anbieten, wo es erlaubt ist (Motion.can_delete)
         context["purgeable_ids"] = {motion.id for motion in context["motions"] if _can_purge(self.membership, motion)}
         context["trash_count"] = _visible_trash(self.membership).count()
+        # Mehrfachauswahl (Issue #1820): Wiederherstellen und endgültig Löschen verlangen „Eigene Anträge bearbeiten“
+        context["auswahl_erlaubt"] = self.membership.has_permission("motions.edit")
+        # Automatisch leeren (Issue #1820): je Dokument, wann es endgültig gelöscht wird
+        for motion in context["motions"]:
+            motion.loeschung_am = papierkorb.loeschung_am(motion, self.organization)
+        tage = self.organization.papierkorb_tage
+        context["papierkorb_frist"] = "3 Monaten" if tage == 90 else f"{tage} Tagen" if tage else ""
 
         return context
 

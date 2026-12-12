@@ -21,6 +21,7 @@ from typing import Any, cast
 
 import pytest
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.motions.models import Motion, MotionComment
 from tests_e2e.conftest import wait_for_bundle
 
@@ -119,7 +120,9 @@ class TestEditorSpeichern:
         wait_for_bundle(page)
         page.wait_for_selector(PROSEMIRROR)
         page.wait_for_function(f"() => {ALPINE_EDITOR}.collabEnabled === false")
-        motion = Motion.objects.get(title="Antrag Radweg Hauptstraße")
+        motion = Motion.objects.get(
+            pk__in=pks_wo(Motion.objects.filter(), "title", lambda w: w == "Antrag Radweg Hauptstraße")
+        )
         assert motion.summary == "Kurzfassung des Antrags"
 
         expect(page.locator(STATUSBAR)).to_contain_text("Nicht gespeichert", use_inner_text=True)
@@ -242,7 +245,8 @@ class TestKommentare:
         mark = page.locator(f"{PROSEMIRROR} [data-comment-id]")
         expect(mark).to_have_count(1)
         expect(page.locator(".editor-sidebar")).to_contain_text("Bitte Kosten prüfen")
-        comment = MotionComment.objects.get(motion=motion, content="Bitte Kosten prüfen")
+        # Der Kommentar ist verschlüsselt (#1695): Vergleich nach dem Laden
+        comment = next(k for k in MotionComment.objects.filter(motion=motion) if k.content == "Bitte Kosten prüfen")
         assert comment.selected_text.strip()
         assert str(comment.mark_id) == mark.get_attribute("data-comment-id")
         assert comment.is_resolved is False

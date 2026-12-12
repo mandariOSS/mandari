@@ -190,7 +190,7 @@ def check_ris_rules(schedule, date, rules=None) -> str | None:
         return None
 
     org_names = {rule.ris_organization_id: rule.ris_organization.name for rule in rules}
-    matched = ris_meeting.organizations.filter(id__in=org_names.keys()).first()
+    matched = next((org for org in ris_meeting.organizations.all() if org.id in org_names), None)
     name = org_names.get(matched.id) if matched else "RIS-Gremium"
     when = timezone.localtime(ris_meeting.start).strftime("%d.%m.%Y")
     return f"Entfällt nach Sitzung von {name} am {when}"

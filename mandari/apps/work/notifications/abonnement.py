@@ -7,7 +7,18 @@ Statt die Benachrichtigung in der Anfrage anzulegen, meldet die Fachfunktion ein
 ``apps.work.notifications.ereignisse``); dieses Abonnement legt daraus die Benachrichtigungen an und reiht die
 Mail als Auftrag ein. Regeln je Modul stehen in ``REGELN`` (Ereignistyp → Regel): für Aufgaben (zugewiesen,
 erledigt, kommentiert) und Dokumente (kommentiert, Federführung, Freigabe angefragt bzw. entschieden, für eine
-Person freigegeben), die häufigsten Quellen von Benachrichtigungen.
+Person freigegeben), die häufigsten Quellen von Benachrichtigungen, dazu Beitritte (Hinweis an die Freigebenden),
+Support-Tickets (Statuswechsel, Antwort des Supports) und Fraktionssitzungen (``apps.work.faction.ereignisse``:
+Einladung und Aktualisierung, „Offene erinnern“, Änderung durch die Reihe, Protokoll genehmigt, TOP-Vorschlag
+eingereicht bzw. entschieden).
+
+- **Mails der Fraktionssitzungen als Auftrag:** Einladung und Erinnerung haben Anhänge und ein Versandergebnis je
+  Person. Die Regel legt die Hinweise in Work an und reiht je Ereignis einen Auftrag ein
+  (``fraktionssitzung_einladen_task``, ``fraktionssitzung_offene_erinnern_task``), der die Mails versendet und das
+  Ergebnis je Person festhält. Wer die aktuelle Fassung der Einladung (ICS-SEQUENCE der Sitzung) schon bekam
+  (Wiederholung des Auftrags, bisheriger Weg beim Umschalten, Auftrag einer späteren Aktualisierung), bekommt sie
+  nicht noch einmal; eine neuere, noch nicht zugestellte Fassung geht immer raus. Wer seit dem Ereignis schon an die
+  Rückmeldung erinnert wurde, bekommt keine weitere Erinnerung.
 
 - **Eine Benachrichtigung je Ereignis und Empfänger:** Der Schlüssel ``<event_id>:<mitgliedschaft>``
   steht eindeutig an der Benachrichtigung (``event_key``) und ist der Idempotenzschlüssel des
@@ -37,7 +48,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Mapping
 from datetime import timedelta
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, cast
 
 from django.conf import settings
 from django.db import transaction
@@ -55,6 +66,11 @@ BATCH: Final = 100
 QUEUE: Final = "default"
 #: Im Schatten zählt eine Benachrichtigung des bisherigen Weges, die so kurz vor dem Ereignis entstand
 SCHATTEN_FENSTER: Final = timedelta(minutes=5)
+#: Beitritte und Support-Tickets: Der bisherige Weg legt seine Benachrichtigungen in derselben Anfrage nach dem Ereignis
+#: an, auch bei mehreren Empfängern mit Mail nacheinander binnen Sekunden. Nur so kurz davor zählt eine Benachrichtigung
+#: als die des bisherigen Weges; mit fünf Minuten unterdrückte im Übergang die Benachrichtigung eines früheren,
+#: gleichartigen Vorgangs (Ticket geschlossen, wieder geöffnet, wieder geschlossen) die spätere.
+NUR_DIESE_ANFRAGE: Final = timedelta(seconds=60)
 
 ERGEBNIS = Counter(
     "mandari_notification_subscription_total",
@@ -274,6 +290,249 @@ def dokument_freigegeben(event: Event, **optionen: Any) -> list[Any]:
     return [benachrichtigung] if benachrichtigung else []
 
 
+def mitglied_beigetreten(event: Event, **optionen: Any) -> list[Any]:
+    """``work.membership.joined``: wer Zugänge freigibt (``members.invite``), außer der neuen Person und wer freigeschaltet
+    hat. Ist die Mitgliedschaft inzwischen wieder inaktiv oder entfernt, entsteht nichts."""
+    from apps.tenants.models import Membership
+
+    mitglied = (
+        Membership.objects.select_related("user", "organization")
+        .filter(pk=_uuid(event.payload.get("membership")), organization_id=_uuid(event.payload.get("organization")))
+        .first()
+    )
+    if mitglied is None or not mitglied.is_active:
+        return []
+    inviter = (
+        _mitgliedschaft(event.payload["inviter"], mitglied.organization_id) if event.payload.get("inviter") else None
+    )
+    return list(
+        _hub().notify_member_joined(
+            mitglied.organization, mitglied, inviter=inviter, event_key=str(event.event_id), **optionen
+        )
+    )
+
+
+def _ticket(event: Event) -> Any:
+    from apps.work.support.models import SupportTicket
+
+    return (
+        SupportTicket.objects.select_related("organization", "created_by__user")
+        .filter(pk=_uuid(event.payload.get("ticket")), organization_id=_uuid(event.payload.get("organization")))
+        .first()
+    )
+
+
+def ticket_status_geaendert(event: Event, **optionen: Any) -> list[Any]:
+    """``work.support_ticket.status_changed``: die Person, die das Ticket angelegt hat (wie bisher auch bei eigenem
+    Schließen oder Wiederöffnen)."""
+    ticket = _ticket(event)
+    if ticket is None:
+        return []
+    benachrichtigung = _hub().notify_support_ticket_status_change(
+        ticket,
+        str(event.payload.get("old_status", "")),
+        str(event.payload.get("new_status", "")),
+        event_key=str(event.event_id),
+        **optionen,
+    )
+    return [benachrichtigung] if benachrichtigung else []
+
+
+def ticket_beantwortet(event: Event, **optionen: Any) -> list[Any]:
+    """``work.support_ticket.replied``: die Person, die das Ticket angelegt hat; nie zu einer internen Notiz."""
+    from apps.work.support.models import SupportTicketMessage
+
+    ticket = _ticket(event)
+    if ticket is None:
+        return []
+    nachricht = SupportTicketMessage.objects.filter(
+        pk=_uuid(event.payload.get("message")), ticket=ticket, is_internal=False
+    ).first()
+    if nachricht is None:
+        return []
+    benachrichtigung = _hub().notify_support_ticket_reply(
+        ticket, nachricht, is_staff_reply=True, event_key=str(event.event_id), **optionen
+    )
+    return [benachrichtigung] if benachrichtigung else []
+
+
+def _fraktionssitzung(event: Event) -> Any:
+    """Die Sitzung des Ereignisses; ``None``, wenn sie gelöscht oder abgesagt ist."""
+    from apps.work.faction.models import FactionMeeting
+
+    return (
+        FactionMeeting.objects.select_related("organization", "meeting_type", "protocol_approved_by__user")
+        .filter(
+            pk=_uuid(event.payload.get("faction_meeting")), organization_id=_uuid(event.payload.get("organization"))
+        )
+        .exclude(status="cancelled")
+        .first()
+    )
+
+
+def _auftrag(task: Any, event: Event, meeting: Any, *argumente: Any, **optionen: Any) -> list[Any]:
+    """Auftrag zur Sitzung einreihen, einmal je Ereignis (``seit`` = Zeitpunkt des Ereignisses); im Schatten keiner.
+
+    Liefert den Auftrag als Liste, damit der Handler ihn als angelegt zählt.
+    """
+    from apps.events.tasks_backend import enqueue_once
+
+    if not optionen.get("send_email", True):
+        return []
+    schluessel = f"{event.type}:{event.event_id}"
+    einreihen = cast(Any, enqueue_once)  # Argumente je Auftrag verschieden
+    return [einreihen(task, schluessel, str(meeting.id), *argumente, event.occurred_at.isoformat(), schluessel)]
+
+
+def fraktion_eingeladen(event: Event, **optionen: Any) -> list[Any]:
+    """``work.factionmeeting.invited``: Hinweis in Work an die Eingeladenen, Mails als Auftrag.
+
+    Beim Erstversand nur, wer vor dem Versand eingeladen war; später Nachgetragene schreibt der Einladungslauf an. Eine
+    Vertretung bekommt den Hinweis wie ohne Abonnement mit Mail (im Schatten ohne).
+    """
+    from apps.work.background_tasks import fraktionssitzung_einladen_task
+    from apps.work.faction.invitations import _notify_invitations
+
+    meeting = _fraktionssitzung(event)
+    if meeting is None:
+        return []
+    update = event.payload.get("update") is True
+    angelegt = _notify_invitations(
+        meeting,
+        update=update,
+        nur_bis=None if update else meeting.invitation_sent_at,
+        event_key=str(event.event_id),
+        direct_since=optionen.get("direct_since"),
+        send_email=optionen.get("send_email", True),
+    )
+    return [*angelegt, *_auftrag(fraktionssitzung_einladen_task, event, meeting, update, **optionen)]
+
+
+def fraktion_offene_erinnert(event: Event, **optionen: Any) -> list[Any]:
+    """``work.factionmeeting.rsvp_reminded``: Erinnerung an alle ohne Rückmeldung als Auftrag (keine Hinweise in Work,
+    wie bisher)."""
+    from apps.work.background_tasks import fraktionssitzung_offene_erinnern_task
+
+    meeting = _fraktionssitzung(event)
+    if meeting is None:
+        return []
+    return _auftrag(fraktionssitzung_offene_erinnern_task, event, meeting, **optionen)
+
+
+#: Änderungen der Reihe, nach denen die Nachricht bittet, die Zu- oder Absage zu prüfen (anderer Tag, anderer Beginn)
+TERMIN_GEAENDERT: Final = frozenset({"termin", "beginn"})
+
+
+def fraktion_verlegt(event: Event, **optionen: Any) -> list[Any]:
+    """``work.factionmeeting.rescheduled`` (Issue #1227): Eingeladene über die Änderung durch die Reihe informieren,
+    mit den gespeicherten Angaben der Sitzung (nie Inhalte von TOPs).
+
+    Ändern sich Tag oder Beginn (``termin``, ``beginn`` in ``changes``), bittet die Nachricht immer, die Zu- oder
+    Absage zu prüfen, auch ohne ``date_changed``; ein anderes Ende allein nicht."""
+    from django.utils.dateparse import parse_datetime
+
+    from apps.work.faction import reihe
+    from apps.work.faction.invitations import notify_invitees_of_change
+    from apps.work.faction.models import FactionMeetingSchedule
+
+    meeting = _fraktionssitzung(event)
+    vorher = parse_datetime(str(event.payload.get("before", "")))
+    if meeting is None or vorher is None:
+        return []
+    schedule = FactionMeetingSchedule.objects.filter(
+        pk=_uuid(event.payload.get("schedule")), organization_id=meeting.organization_id
+    ).first()
+    codes = [str(code) for code in event.payload.get("changes", [])]
+    aenderungen = reihe.hinweise_der_sitzung(meeting, codes)
+    if schedule is None or not aenderungen:
+        return []
+    return list(
+        notify_invitees_of_change(
+            meeting,
+            schedule.name,
+            reihe.wann(vorher),
+            aenderungen,
+            date_changed=event.payload.get("date_changed") is True or not TERMIN_GEAENDERT.isdisjoint(codes),
+            actor=_actor(event, meeting.organization_id),
+            event_key=str(event.event_id),
+            **optionen,
+        )
+    )
+
+
+def fraktion_protokoll_genehmigt(event: Event, **optionen: Any) -> list[Any]:
+    """``work.factionmeeting.protocol_approved``: Hinweis in Work an Teilnehmende und Eingeladene (ohne Mail)."""
+    from apps.work.faction.services import ProtocolApprovalService
+
+    meeting = _fraktionssitzung(event)
+    if meeting is None or not meeting.protocol_approved:
+        return []
+    genehmigt_von = meeting.protocol_approved_by or _actor(event, meeting.organization_id)
+    if genehmigt_von is None:
+        return []
+    return list(
+        cast(Any, ProtocolApprovalService)._notify_protocol_approved(
+            meeting, genehmigt_von, event_key=str(event.event_id), **optionen
+        )
+    )
+
+
+def _top(event: Event) -> Any:
+    """Der TOP des Ereignisses samt Sitzung; ``None``, wenn er gelöscht ist."""
+    from apps.work.faction.models import FactionAgendaItem
+
+    return (
+        FactionAgendaItem.objects.select_related("meeting__organization", "proposed_by__user", "reviewed_by__user")
+        .filter(
+            pk=_uuid(event.payload.get("agenda_item")),
+            meeting__pk=_uuid(event.payload.get("faction_meeting")),
+            meeting__organization_id=_uuid(event.payload.get("organization")),
+        )
+        .first()
+    )
+
+
+def top_vorgeschlagen(event: Event, **optionen: Any) -> list[Any]:
+    """``work.factionagendaitem.proposed``: wer über Vorschläge entscheidet, solange der Vorschlag offen ist."""
+    from apps.work.faction.services import AgendaProposalService
+
+    item = _top(event)
+    if item is None or item.proposal_status != "proposed" or item.proposed_by is None:
+        return []
+    return list(
+        cast(Any, AgendaProposalService)._notify_managers(
+            item.meeting, item, item.proposed_by, event_key=str(event.event_id), **optionen
+        )
+    )
+
+
+def top_entschieden(event: Event, **optionen: Any) -> list[Any]:
+    """``work.factionagendaitem.proposal_decided``: vorschlagende Person und übrige Genehmigende, außer wer entschieden
+    hat; die Begründung einer Ablehnung liest die Regel am TOP.
+
+    Die Hinweise auf den Vorschlag gelten schon in der Anfrage der Entscheidung als gelesen. Hat
+    :func:`top_vorgeschlagen` den Vorschlag gerade noch offen gelesen und seine Hinweise erst danach festgeschrieben,
+    blieben sie ungelesen stehen; das Ereignis der Entscheidung folgt dem des Vorschlags, also räumt diese Regel sie ab.
+    """
+    from apps.work.faction.services import AgendaProposalService
+
+    item = _top(event)
+    if item is None:
+        return []
+    if item.proposal_status != "proposed":
+        cast(Any, AgendaProposalService)._proposal_notices_read(item)
+    angenommen = event.payload.get("accepted") is True
+    entscheidung = item.reviewed_by or _actor(event, item.meeting.organization_id)
+    if entscheidung is None or item.proposal_status != ("active" if angenommen else "rejected"):
+        return []
+    grund = "" if angenommen else str(item.rejection_reason or "")
+    return list(
+        cast(Any, AgendaProposalService).notify_proposal_decided(
+            item, entscheidung, accepted=angenommen, reason=grund, event_key=str(event.event_id), **optionen
+        )
+    )
+
+
 #: Regeln je Modul: Ereignistyp → Regel
 REGELN: Final[Mapping[str, Regel]] = {
     "work.task.assigned": aufgabe_zugewiesen,
@@ -284,8 +543,40 @@ REGELN: Final[Mapping[str, Regel]] = {
     "work.document.approval_requested": freigabe_angefragt,
     "work.document.approval_decided": freigabe_entschieden,
     "work.document.shared": dokument_freigegeben,
+    "work.membership.joined": mitglied_beigetreten,
+    "work.support_ticket.status_changed": ticket_status_geaendert,
+    "work.support_ticket.replied": ticket_beantwortet,
+    "work.factionmeeting.invited": fraktion_eingeladen,
+    "work.factionmeeting.rsvp_reminded": fraktion_offene_erinnert,
+    "work.factionmeeting.rescheduled": fraktion_verlegt,
+    "work.factionmeeting.protocol_approved": fraktion_protokoll_genehmigt,
+    "work.factionagendaitem.proposed": top_vorgeschlagen,
+    "work.factionagendaitem.proposal_decided": top_entschieden,
 }
 TYPES: Final = tuple(REGELN)
+
+#: Ereignistypen mit dem engen Fenster ``NUR_DIESE_ANFRAGE`` statt ``SCHATTEN_FENSTER``. Fraktionssitzungen: Im
+#: Schatten entsteht das Ereignis erst nach dem bisherigen Weg, trägt aber den Zeitpunkt davor
+#: (``apps.work.faction.ereignisse``); dessen Hinweise und Mails liegen also nach dem Ereignis. Mit fünf Minuten
+#: unterdrückte eine frühere, gleichartige Nachricht zur selben Sitzung die spätere.
+ENGES_FENSTER: Final = frozenset(
+    {
+        "work.membership.joined",
+        "work.support_ticket.status_changed",
+        "work.support_ticket.replied",
+        "work.factionmeeting.invited",
+        "work.factionmeeting.rsvp_reminded",
+        "work.factionmeeting.rescheduled",
+        "work.factionmeeting.protocol_approved",
+        "work.factionagendaitem.proposed",
+        "work.factionagendaitem.proposal_decided",
+    }
+)
+
+
+def _seit(event: Event) -> Any:
+    """Ab wann eine Benachrichtigung ohne Ereignis als die des bisherigen Weges zu diesem Ereignis zählt."""
+    return event.occurred_at - (NUR_DIESE_ANFRAGE if event.type in ENGES_FENSTER else SCHATTEN_FENSTER)
 
 
 def _vergleichen(event: Event, regel: Regel) -> None:
@@ -295,7 +586,7 @@ def _vergleichen(event: Event, regel: Regel) -> None:
         geplant = [(n.recipient_id, n.notification_type, n.metadata) for n in regel(event, send_email=False)]
     finally:
         transaction.savepoint_rollback(punkt)
-    seit = event.occurred_at - SCHATTEN_FENSTER
+    seit = _seit(event)
     for empfaenger, art, metadata in geplant:
         vorhanden = _hub().already_direct(empfaenger, art, metadata, seit)
         ERGEBNIS.labels(type=event.type, result="gleich" if vorhanden else "fehlt").inc()
@@ -314,5 +605,5 @@ def benachrichtigung(events: list[Event], delivery: Delivery) -> None:
         if delivery.shadow and not _schalter_aktiv():
             _vergleichen(event, regel)
             continue
-        angelegt = regel(event, direct_since=event.occurred_at - SCHATTEN_FENSTER)
+        angelegt = regel(event, direct_since=_seit(event))
         ERGEBNIS.labels(type=event.type, result="angelegt" if angelegt else "keine").inc()

@@ -10,7 +10,7 @@ passwordStrength) als schmaler Balken mit Text. Kontext: password_requirements.
         <div>
             <c-form.password name="new_password" label="Neues Passwort" autocomplete="new-password" dicht required
                              help="Mindestens {{ password_requirements.min_length }} Zeichen{% if password_requirements.require_uppercase %}, Großbuchstaben{% endif %}{% if password_requirements.require_lowercase %}, Kleinbuchstaben{% endif %}{% if password_requirements.require_digit %}, Zahlen{% endif %}{% if password_requirements.require_special %}, Sonderzeichen{% endif %}."
-                             @input="newPassword = $event.target.value; checkPasswordStrength()" />
+                             @input="passwortEingabe" />
             <div class="mt-2" x-show="newPassword.length > 0" x-cloak aria-live="polite">
                 <div class="flex items-center gap-3">
                     <div class="flex-1 h-1 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden">

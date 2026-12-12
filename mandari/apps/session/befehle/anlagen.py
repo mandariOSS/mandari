@@ -11,6 +11,10 @@ Anlagen als Befehle (Issues #25, #226, Befehlsschicht #1589): hochladen, ändern
   Größe und SHA-256, der Eigentümer prüft, dass die Datei dazu passt, dazu Dateityp, Größe und Virenscan
   (``file_service.validate_upload``). Über die Schnittstelle kommt die Datei als Teil ``attachment`` einer Anfrage
   mit ``multipart/form-data`` (``hub.commands.http``); ohne Datei lehnt der Befehl mit 422 ab.
+- **Ablage (Issue #154):** Liegt das Original im DMS oder läuft die Übergabe, ist die Kopie schreibgeschützt: kein
+  Umbenennen, kein Löschen (409). Ersetzen legt eine neue Fassung an; danach führt wieder mandari, bis sie übergeben ist.
+  Während der Übergabe geht auch das nicht (409). Abgelegte Dokumente (Gremienakte, Ordner) ändert, wer Vorlagen oder
+  Sitzungen bearbeiten darf.
 - ``session.fileblob.purge``: Datenschutz-Löschung eines gespeicherten Inhalts (Recht „Einstellungen verwalten“), mit
   Grund im Prüfprotokoll.
 
@@ -29,6 +33,7 @@ from django.core.files.uploadedfile import UploadedFile
 from hub.commands import CommandError, HandlerResult
 
 from .. import hub_events
+from ..ablage import fuehrung
 from ..models import SessionAgendaItem, SessionFile, SessionFileBlob, SessionMeeting, SessionPaper
 from ..services import file_service, file_version_service, paper_version_service
 from . import Kontext, befehl
@@ -49,13 +54,15 @@ ZIEL_UNBEKANNT: Final = "Das Ziel der Anlage ist nicht bekannt."
 INHALT_UNBEKANNT: Final = "Der Inhalt ist nicht bekannt."
 FEHLENDES_RECHT: Final = "Fehlende Berechtigung"
 DATEI_FEHLT: Final = (
-    "Die Datei liegt dem Befehl nicht bei. Dateien gehen nur aus der Oberfläche mit, bis die Schnittstelle Anlagen "
-    "überträgt."
+    "Die Datei liegt dem Befehl nicht bei. Über die Schnittstelle kommt sie als Teil „attachment“ einer Anfrage mit "
+    "multipart/form-data."
 )
 DATEI_PASST_NICHT: Final = "Die Datei passt nicht zu Größe und SHA-256 im Inhalt."
 GRUND_FEHLT: Final = "Bitte einen Grund für die Löschung angeben."
 #: Art der Absage, wenn der Inhalt der Vorlage inzwischen festgeschrieben ist (die Oberfläche bricht dann ab)
 FESTGESCHRIEBEN: Final = "festgeschrieben"
+#: Art der Absage, wenn das Original im DMS liegt oder die Übergabe läuft (Issue #154)
+SCHREIBGESCHUETZT: Final = "schreibgeschuetzt"
 
 _BLOCK: Final = 1024 * 1024
 
@@ -101,6 +108,8 @@ def aendern(kontext: Kontext) -> HandlerResult:
         umbenannt = name != session_file.name
         if umbenannt and paper_version_service.content_locked(session_file.paper):
             raise CommandError.of(409, FESTGESCHRIEBEN, paper_version_service.CONTENT_LOCKED_MESSAGE)
+        if umbenannt and fuehrung.schreibgeschuetzt(session_file):
+            raise CommandError.of(409, SCHREIBGESCHUETZT, fuehrung.SCHREIBGESCHUETZT)
         session_file.name = name
     if "is_public" in kontext.inhalt:
         # Anhänge eines Antrags bleiben nichtöffentlich, bis sie an einer Vorlage hängen (#584)
@@ -123,6 +132,8 @@ def ersetzen(kontext: Kontext) -> HandlerResult:
     session_file = _anlage(kontext, kontext.inhalt["file"])
     if paper_version_service.content_locked(session_file.paper):
         raise CommandError.of(409, FESTGESCHRIEBEN, paper_version_service.CONTENT_LOCKED_MESSAGE)
+    if fuehrung.uebergabe_laeuft(session_file):
+        raise CommandError.of(409, SCHREIBGESCHUETZT, fuehrung.UEBERGABE_LAEUFT)
     datei = _datei(kontext)
     _pruefen(datei)
     alt_name, alt_version = session_file.name, session_file.version
@@ -138,6 +149,8 @@ def ersetzen(kontext: Kontext) -> HandlerResult:
         )
     if neu is None:
         return kontext.quittung(session_file, version=session_file.version, replaced=False)
+    # Neue Fassung eines übergebenen Dokuments: mandari führt, bis sie im DMS liegt (Issue #154)
+    fuehrung.neue_fassung(session_file)
     kontext.protokoll(
         "replace",
         session_file,
@@ -153,6 +166,8 @@ def loeschen(kontext: Kontext) -> HandlerResult:
     session_file = _anlage(kontext, kontext.inhalt["file"])
     if paper_version_service.content_locked(session_file.paper):
         raise CommandError.of(409, FESTGESCHRIEBEN, paper_version_service.CONTENT_LOCKED_MESSAGE)
+    if fuehrung.schreibgeschuetzt(session_file):
+        raise CommandError.of(409, SCHREIBGESCHUETZT, fuehrung.SCHREIBGESCHUETZT)
     quittung = kontext.quittung(session_file)
     # Drehscheibe (Issue #534): Wer die Anlage öffentlich kannte, erfährt die Rücknahme
     with hub_events.track(kontext.tenant) as tracked:
@@ -194,6 +209,16 @@ def bearbeitungsrecht(session_file: SessionFile) -> str:
     return "edit_meetings"
 
 
+def darf_bearbeiten(session_file: SessionFile, rechte: Any) -> bool:
+    """
+    Bearbeitungsrecht für eine Anlage: das ihres Elternobjekts; abgelegte Dokumente einer Gremienakte oder eines
+    Ordners (Issue #154) mit „Vorlagen bearbeiten“ oder „Sitzungen bearbeiten“.
+    """
+    if session_file.akte_id and not (session_file.paper_id or session_file.meeting_id or session_file.agenda_item_id):
+        return bool({"edit_papers", "edit_meetings"} & set(rechte))
+    return bearbeitungsrecht(session_file) in rechte
+
+
 def _anlage(kontext: Kontext, kennung: Any) -> SessionFile:
     """
     Anlage zum Ändern, Ersetzen oder Löschen: Bearbeitungsrecht des Elternobjekts (sonst 403), nichtöffentliche Anlage
@@ -201,9 +226,9 @@ def _anlage(kontext: Kontext, kennung: Any) -> SessionFile:
     """
     queryset = SessionFile.objects.select_related("paper", "meeting", "agenda_item__meeting")
     session_file: SessionFile = kontext.hole(queryset, kennung, meldung=UNBEKANNT)
-    if bearbeitungsrecht(session_file) not in kontext.rechte:
+    if not darf_bearbeiten(session_file, kontext.rechte):
         raise CommandError.of(403, "keine-berechtigung", FEHLENDES_RECHT)
-    if not file_service.non_public_allowed(set(kontext.rechte), session_file):
+    if not file_service.non_public_allowed(kontext.rechte, session_file):
         raise CommandError.of(404, "nicht-gefunden", UNBEKANNT)
     if file_service.is_public_protocol_file(session_file):
         raise CommandError.of(403, "keine-berechtigung", file_service.PROTOCOL_FILE_MESSAGE)
@@ -219,7 +244,7 @@ def _ziel(kontext: Kontext, art: str, kennung: Any) -> Any:
         queryset = SessionMeeting.objects.filter(tenant=kontext.tenant)
     else:
         queryset = SessionAgendaItem.objects.filter(meeting__tenant=kontext.tenant)
-    ziel = queryset.visible_to(set(kontext.rechte)).filter(pk=kennung).first()
+    ziel = queryset.visible_to(kontext.rechte).filter(pk=kennung).first()
     if ziel is None:
         raise CommandError.of(404, "nicht-gefunden", ZIEL_UNBEKANNT)
     return ziel
@@ -231,7 +256,8 @@ def _datei(kontext: Kontext) -> UploadedFile[bytes]:
     anlagen = kontext.command.attachments
     handle = anlagen.get(angabe["sha256"])
     if handle is None:
-        raise CommandError.rule(DATEI_FEHLT, "upload")
+        # Eine Datei liegt bei, aber mit anderem Inhalt als angegeben: passt nicht, statt „fehlt“
+        raise CommandError.rule(DATEI_PASST_NICHT if anlagen else DATEI_FEHLT, "upload")
     if set(anlagen) != {angabe["sha256"]} or _messen(handle) != (angabe["size"], angabe["sha256"]):
         raise CommandError.rule(DATEI_PASST_NICHT, "upload")
     if isinstance(handle, UploadedFile):

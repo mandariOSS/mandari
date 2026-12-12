@@ -20,6 +20,7 @@ from apps.common.mixins import WorkViewMixin
 from apps.common.params import json_body
 from apps.work.befehle import ausfuehren
 from apps.work.befehle import vorbereitung as befehle
+from apps.work.ris import verknuepfungen
 
 from .. import selectors, vorbereitung
 from ..models import AgendaItemNote, AgendaItemPosition
@@ -64,6 +65,11 @@ class MeetingPrepareView(WorkViewMixin, TemplateView):
 
         if not self.membership:
             return context
+
+        # Übernahme der Work-Daten aus einer früheren Veröffentlichung dieser Sitzung (Issue #868), wie auf der
+        # Sitzungsseite der Recherche; zurücknehmen darf, wer die Organisation bearbeiten darf
+        context["uebernahme"] = verknuepfungen.uebernahme_der_sitzung(self.organization, meeting.pk)
+        context["darf_zuruecknehmen"] = context["uebernahme"] is not None and self.has_permission("organization.edit")
 
         # Org-weite Preparation (eine pro Org+Meeting); ``None``, solange niemand etwas gespeichert hat
         preparation = selectors.get_preparation(self.organization, meeting)

@@ -29,6 +29,7 @@ from django.contrib.messages import get_messages
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.tenants.models import Organization
 from apps.work.faction.models import FactionAgendaItem, FactionAttendance, FactionMeeting
 from apps.work.notifications.models import Notification, NotificationType
@@ -126,7 +127,8 @@ def _html(antwort: Any) -> str:
 _AKTION_HX = re.compile(r"""["']action["']\s*:\s*["'](\w+)["']""")
 _AKTION_FELD = re.compile(r"""name=["']action["'][^>]*value=["'](\w+)["']""")
 _AKTION_BIND = re.compile(r"""itemMode === 'add' \? '(\w+)' : '(\w+)'""")
-_EREIGNIS = re.compile(r"""\$dispatch\(\s*'(open-[a-z-]+)'""")
+# Dialoge öffnen per $dispatch, im neuen Rahmen auch über Menü und Panel (menue.melden, weiterAn; CSP-Build #172)
+_EREIGNIS = re.compile(r"""(?:\$dispatch|melden|weiterAn)\(\s*'(open-[a-z-]+)'""")
 _LINK = re.compile(r"""href=["'](/work/[^"'?#]+)""")
 #: TOP anlegen je Teil: bisher Dialog mit Sichtbarkeit, neu Formular mit festem Feld oder Auswahl
 _ANLEGEN_ALT = re.compile(r"""open-add-item',\s*\{\s*visibility:\s*'(public|internal)'""")
@@ -548,7 +550,7 @@ def test_aenderung_ohne_aktualisierung_uebernehmen(welt: dict[str, Any], client_
     assert "Tagesordnung geändert." not in html and "Eingeladen" in html
 
     # Die nächste Änderung meldet sich wieder
-    neu = meeting.agenda_items.get(title="Neu")
+    neu = filtern(meeting.agenda_items, title="Neu").get()
     neu.title = "Neu und anders"
     neu.save()
     assert "Tagesordnung geändert." in _html(_seite(welt, client_for, "vorsitz"))
@@ -581,7 +583,7 @@ OFFENER_VORSCHLAG = "Radweg am Musterweg"
 def _aufnehmen(
     welt: dict[str, Any], client_for: Any, titel: str = OFFENER_VORSCHLAG, *, teil: str = "", **kopf: str
 ) -> Any:
-    vorschlag = welt["meeting"].agenda_items.get(title=titel)
+    vorschlag = filtern(welt["meeting"].agenda_items, title=titel).get()
     daten = {"action": "accept_proposal", "item_id": str(vorschlag.pk)}
     if teil:
         daten["visibility"] = teil
@@ -603,7 +605,7 @@ def test_vorschlag_nach_dem_versand_wird_gespeichert_und_aufgenommen(welt: dict[
         _aktion(welt), {"action": "propose", "title": titel, "description": "Bitte beraten"}
     )
     assert antwort.status_code == 302
-    vorschlag = welt["meeting"].agenda_items.get(title=titel)
+    vorschlag = filtern(welt["meeting"].agenda_items, title=titel).get()
     assert vorschlag.proposal_status == "proposed" and vorschlag.get_description_decrypted() == "Bitte beraten"
     assert f"Ihr Vorschlag „{titel}“ wartet auf Genehmigung." in _html(_seite(welt, client_for, "sachkundig"))
 
@@ -619,7 +621,7 @@ def test_vorschlag_nach_dem_versand_wird_gespeichert_und_aufgenommen(welt: dict[
 def test_aufnahme_steht_am_top_nur_fuer_genehmigende(welt: dict[str, Any], client_for: Any) -> None:
     """Issue #1512: Wer einen Vorschlag aufgenommen hat, sehen nur Personen mit ``agenda.approve``."""
     assert _aufnehmen(welt, client_for).status_code == 302
-    vorschlag = welt["meeting"].agenda_items.get(title=OFFENER_VORSCHLAG)
+    vorschlag = filtern(welt["meeting"].agenda_items, title=OFFENER_VORSCHLAG).get()
 
     vorsitz = _html(_seite(welt, client_for, "vorsitz", ansicht="tagesordnung", top=str(vorschlag.pk)))
     assert "Vorschlag von Klara Kopie, aufgenommen von Vera Beispiel" in vorsitz
@@ -639,7 +641,7 @@ def test_vor_dem_versand_eingegangener_vorschlag_zaehlt_nach_der_aufnahme_als_ae
     assert _aufnehmen(welt, client_for).status_code == 302
     meeting = welt["meeting"]
     meeting.refresh_from_db()
-    vorschlag = meeting.agenda_items.get(title=OFFENER_VORSCHLAG)
+    vorschlag = filtern(meeting.agenda_items, title=OFFENER_VORSCHLAG).get()
     # Die Annahme lässt updated_at stehen: Nur reviewed_at zeigt, dass sich die Tagesordnung geändert hat
     assert vorschlag.updated_at < meeting.invitation_sent_at < vorschlag.reviewed_at
     assert "Tagesordnung geändert." in _html(_seite(welt, client_for, "vorsitz"))
@@ -651,7 +653,7 @@ def test_vor_dem_versand_eingegangener_vorschlag_zaehlt_nach_der_aufnahme_als_ae
 
 def test_abgelehnter_vorschlag_aendert_die_tagesordnung_nicht(welt: dict[str, Any], client_for: Any) -> None:
     _einladen(welt, client_for)
-    vorschlag = welt["meeting"].agenda_items.get(title=OFFENER_VORSCHLAG)
+    vorschlag = filtern(welt["meeting"].agenda_items, title=OFFENER_VORSCHLAG).get()
     client_for(welt["vorsitz"].user).post(_aktion(welt), {"action": "reject_proposal", "item_id": str(vorschlag.pk)})
     html = _html(_seite(welt, client_for, "vorsitz"))
     assert "Tagesordnung geändert." not in html and 'data-testid="fs-vorschlaege"' not in html
@@ -681,7 +683,7 @@ def test_vereidigte_schlagen_auch_nichtoeffentlich_vor(welt: dict[str, Any], cli
 
     titel = "Grundstücksangelegenheit"
     client_for(sachkundig.user).post(_aktion(welt), {"action": "propose", "title": titel, "visibility": "internal"})
-    vorschlag = welt["meeting"].agenda_items.get(title=titel)
+    vorschlag = filtern(welt["meeting"].agenda_items, title=titel).get()
     assert vorschlag.visibility == "internal" and vorschlag.proposal_status == "proposed"
 
 
@@ -704,7 +706,7 @@ def test_aufnehmen_legt_den_vorschlag_in_den_gewaehlten_teil(welt: dict[str, Any
 
     assert _aufnehmen(welt, client_for, teil="internal").status_code == 302
 
-    vorschlag = welt["meeting"].agenda_items.get(title=OFFENER_VORSCHLAG)
+    vorschlag = filtern(welt["meeting"].agenda_items, title=OFFENER_VORSCHLAG).get()
     assert vorschlag.visibility == "internal" and vorschlag.proposal_status == "active"
     assert vorschlag.number == "NÖ 2"
     assert OFFENER_VORSCHLAG not in _html(_seite(welt, client_for, "sachkundig"))
@@ -720,12 +722,12 @@ def test_aufnehmen_legt_den_vorschlag_in_den_gewaehlten_teil(welt: dict[str, Any
 
 def test_aufnehmen_ohne_auswahl_behaelt_den_teil_des_vorschlags(welt: dict[str, Any], client_for: Any) -> None:
     assert _aufnehmen(welt, client_for).status_code == 302
-    vorschlag = welt["meeting"].agenda_items.get(title=OFFENER_VORSCHLAG)
+    vorschlag = filtern(welt["meeting"].agenda_items, title=OFFENER_VORSCHLAG).get()
     assert vorschlag.visibility == "public" and vorschlag.number == "3"
 
 
 def test_nichtoeffentlicher_vorschlag_ist_beim_aufnehmen_vorausgewaehlt(welt: dict[str, Any], client_for: Any) -> None:
-    welt["meeting"].agenda_items.filter(title=OFFENER_VORSCHLAG).update(visibility="internal")
+    filtern(welt["meeting"].agenda_items, title=OFFENER_VORSCHLAG).update(visibility="internal")
     html = _html(_seite(welt, client_for, "vorsitz"))
     assert '<option value="internal" selected>nichtöffentlich</option>' in html
 
@@ -734,7 +736,7 @@ def test_nicht_vereidigte_nehmen_nicht_in_den_nichtoeffentlichen_teil_auf(
     welt: dict[str, Any], client_for: Any, make_member: Any
 ) -> None:
     genehmigend = make_member(welt["org"], ["faction.view_public", "agenda.approve"], email="gerda@example.org")
-    vorschlag = welt["meeting"].agenda_items.get(title=OFFENER_VORSCHLAG)
+    vorschlag = filtern(welt["meeting"].agenda_items, title=OFFENER_VORSCHLAG).get()
     html = _html(client_for(genehmigend.user).get(_adresse(welt)))
     assert OFFENER_VORSCHLAG in html and 'id="vs-teil-' not in html
 
@@ -748,7 +750,7 @@ def test_nicht_vereidigte_nehmen_nicht_in_den_nichtoeffentlichen_teil_auf(
 
 def test_wechsel_des_teils_im_panel_nummeriert_beide_teile_neu(welt: dict[str, Any], client_for: Any) -> None:
     meeting = welt["meeting"]
-    termine = meeting.agenda_items.get(title="Beschlüsse")
+    termine = filtern(meeting.agenda_items, title="Beschlüsse").get()
     url = reverse(
         "work:faction_item_panel_action",
         kwargs={"org_slug": welt["org"].slug, "meeting_id": meeting.pk, "item_id": termine.pk},
@@ -856,7 +858,7 @@ def test_vereidigtes_mitglied_traegt_nichtoeffentlichen_top_ein(welt: dict[str, 
         _aktion(welt), {"action": "add_item", "title": "Vertrauliches", "visibility": "internal"}
     )
     assert antwort.status_code == 302
-    assert welt["meeting"].agenda_items.get(title="Vertrauliches").visibility == "internal"
+    assert filtern(welt["meeting"].agenda_items, title="Vertrauliches").get().visibility == "internal"
     # Nicht vereidigt: keine Auswahl
     assert '<option value="internal">' not in _html(_seite(welt, client_for, "sachkundig"))
 

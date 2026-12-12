@@ -22,6 +22,24 @@
 # der Version und dass keine Version fehlt.
 
 [[eintrag]]
+datum = 2026-12-12
+version = "0.15.0"
+titel = "Die Seite einer laufenden Sitzung zeigt den aktuellen Stand ohne Neuladen."
+text = """Öffnen Sie am Tag einer öffentlichen Sitzung ihre Seite, bleibt sie von selbst auf dem Stand: Sie sehen, welcher Tagesordnungspunkt gerade beraten wird, welche Ergebnisse und Beschlüsse schon feststehen und ob die Sitzung live übertragen wird. Neues erscheint nach spätestens etwa einer halben Minute, solange die Seite geöffnet und sichtbar ist."""
+
+[[eintrag]]
+datum = 2026-12-12
+version = "0.15.0"
+titel = "Die Suche versteht Anträge, Gremien, Jahre und Stadtteile in Ihrer Eingabe."
+text = """Suchen Sie nach „Anträge Radweg“, zeigt die Suche nur Anträge. Nennen Sie ein Gremium, sucht sie in dessen Beratungen. Jahreszahlen und Stadtteile stellen passende Treffer nach oben, ohne andere auszublenden. Über der Trefferliste steht, was die Suche erkannt hat; jede Angabe lässt sich mit einem Klick wieder entfernen. Außerdem findet „Rad weg“ jetzt auch „Radweg“ und „Kreisel“ auch „Kreisverkehr“."""
+
+[[eintrag]]
+datum = 2026-12-12
+version = "0.15.0"
+titel = "Von der Seite einer Sitzung kommen Sie direkt zur Live-Übertragung."
+text = """Wird eine Sitzung live übertragen, steht auf ihrer Seite unter „Teilnahme der Öffentlichkeit“ der Knopf „Live-Übertragung“. Er führt zur Live-Seite mit dem Video, dem gerade beratenen Tagesordnungspunkt und dem bisherigen Verlauf. Das gibt es bisher in ersten Kommunen."""
+
+[[eintrag]]
 datum = 2026-12-09
 version = "0.14.7"
 titel = "Am Bürgerportal ändert sich mit dieser Version nichts."

@@ -28,6 +28,7 @@ from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import UserFactory
 from apps.session.models import SessionInvitation, SessionRole, SessionTenant, SessionUser
 from apps.tenants.models import Membership
@@ -63,7 +64,7 @@ def unbestaetigt(org: Any) -> User:
         },
     )
     assert antwort.status_code == 200
-    konto = cast(User, User.objects.get(email=ADRESSE))
+    konto = cast(User, User.objects.mit_email(ADRESSE).get())
     assert not konto.email_verified
     mail.outbox.clear()
     return konto
@@ -100,7 +101,7 @@ def test_session_einladung_uebernimmt_unbestaetigtes_konto_nicht(
     verwaltung.post(reverse("session:user_invite", kwargs={"tenant_slug": tenant.slug}), {"email": ADRESSE})
 
     assert not SessionUser.objects.filter(user=unbestaetigt, tenant=tenant).exists()
-    einladung = SessionInvitation.objects.get(tenant=tenant, email=ADRESSE)
+    einladung = filtern(SessionInvitation.objects, tenant=tenant, email=ADRESSE).get()
     assert [m.to for m in mail.outbox] == [[ADRESSE]]
     assert f"/session/invite/{einladung.token}/" not in mail.outbox[0].body, "Link mit dem Hash statt dem Token"
     assert "/session/invite/" in mail.outbox[0].body
@@ -131,7 +132,7 @@ def test_neues_konto_ueber_einladung_ist_bestaetigt(tenant: SessionTenant) -> No
         {"password": EIGENES_PASSWORT, "password_confirm": EIGENES_PASSWORT, "first_name": "N", "last_name": "N"},
     )
 
-    assert User.objects.get(email="neu@stadt-x.example").email_verified
+    assert User.objects.mit_email("neu@stadt-x.example").get().email_verified
 
 
 # ---------------------------------------------------------------- Session: Mandant anlegen
@@ -159,7 +160,7 @@ def test_mandant_anlegen_macht_unbestaetigtes_konto_nicht_zum_admin(unbestaetigt
 
     tenant = SessionTenant.objects.get(slug="musterstadt")
     assert not SessionUser.objects.filter(user=unbestaetigt, tenant=tenant).exists()
-    einladung = SessionInvitation.objects.get(tenant=tenant, email=ADRESSE)
+    einladung = filtern(SessionInvitation.objects, tenant=tenant, email=ADRESSE).get()
     assert einladung.roles.filter(is_admin=True).exists()
     assert [m.to for m in mail.outbox] == [[ADRESSE]]
 

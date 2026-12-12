@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime as dt
 import io
+import uuid
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, cast
@@ -97,6 +98,50 @@ class TestPurgeArchives:
 
         (paket,) = audit_archive.list_archives(audit_chain.SESSION, tenant.pk)
         assert vorher <= paket.created_at <= timezone.now()
+
+
+# =============================================================================
+# Gelöschte Mandanten: Ihre Frist erreicht die Pakete nicht mehr
+# =============================================================================
+
+
+class TestGeloeschteMandanten:
+    def test_pakete_eines_geloeschten_mandanten_nach_der_schonfrist(self, tmp_path: Path) -> None:
+        storage = FileSystemStorage(location=str(tmp_path))
+        bestehend = _tenant()
+        paket_bleibt = _paket(tmp_path, _ordner(bestehend), "20200105-101500")
+        # Ordner eines Mandanten, den es nicht mehr gibt
+        verwaist = audit_archive.archive_folder(audit_chain.SESSION, uuid.uuid4())
+        paket = _paket(tmp_path, verwaist, "20200105-101500")
+        notiz = tmp_path / verwaist / "LIESMICH.txt"
+        notiz.write_text("bleibt")
+        marke = tmp_path / verwaist / audit_archive.ORPHAN_MARKER
+        ids = list(SessionTenant.objects.values_list("pk", flat=True))
+        jetzt, frist = dt.datetime(2027, 1, 1, tzinfo=dt.UTC), dt.timedelta(days=90)
+
+        def lauf(moment: dt.datetime, **kwargs: Any) -> list[str]:
+            return audit_archive.purge_orphaned_archives(
+                audit_chain.SESSION, ids, moment, frist, storage=storage, **kwargs
+            )
+
+        # Erster Fund: nur die Merkdatei; innerhalb der Schonfrist bleibt alles
+        assert lauf(jetzt) == [] and paket.exists() and marke.exists()
+        assert lauf(jetzt + dt.timedelta(days=89)) == [] and paket.exists()
+        spaeter = jetzt + dt.timedelta(days=90)
+        assert lauf(spaeter, dry_run=True) == [f"{verwaist}/{paket.name}"] and paket.exists()
+
+        assert lauf(spaeter) == [f"{verwaist}/{paket.name}"]
+        assert not paket.exists() and not marke.exists()
+        assert notiz.exists() and paket_bleibt.exists()
+
+    def test_loeschlauf_ueber_alle_mandanten_raeumt_verwaiste_ordner_auf(self, archiv: Path) -> None:
+        verwaist = audit_archive.archive_folder(audit_chain.SESSION, uuid.uuid4())
+        paket = _paket(archiv, verwaist, "20200105-101500")
+        with override_settings(AUDIT_ARCHIVE_ORPHAN_DAYS=0):
+            call_command("session_privacy_purge", stdout=io.StringIO())
+            assert paket.exists(), "der erste Fund setzt nur die Merkdatei"
+            call_command("session_privacy_purge", stdout=io.StringIO())
+        assert not paket.exists()
 
 
 # =============================================================================

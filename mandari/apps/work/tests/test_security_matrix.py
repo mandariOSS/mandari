@@ -55,6 +55,7 @@ from django.utils import timezone
 
 import apps.work.urls as work_urls
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import filtern
 from apps.common.models import AISettings, SiteSettings
 from apps.common.tests.factories import DEFAULT_PASSWORD, MembershipFactory, OrganizationFactory, UserFactory
 from apps.common.tests.festgeschriebene_testdaten import sicherheitsprotokoll_zuruecksetzen
@@ -85,6 +86,8 @@ from apps.work.meetings.models import AgendaItemNote, FileAnnotation
 from apps.work.motions.models import (
     DocumentFolder,
     FolderGuestShare,
+    Koalition,
+    KoalitionMitglied,
     Motion,
     MotionApproval,
     MotionChecklistItem,
@@ -95,6 +98,7 @@ from apps.work.motions.models import (
     MotionTemplate,
     MotionType,
     OrganizationLetterhead,
+    OrganizationShare,
 )
 from apps.work.notifications.models import Notification, NotificationType
 from apps.work.organization.models import DataExport, MemberAbsence, MemberChangeRequest
@@ -148,6 +152,8 @@ PRUEFAKTIONEN = frozenset({"profile_requests:approve_request", "profile_requests
 NICHT_IN_MATRIX: dict[str, str] = {
     "accept_invitation": "öffentliche Annahme einer Einladung per Token, ohne Org-Slug",
     "submission_confirm": "öffentliche Eingangsbestätigung der Verwaltung per signiertem Token, ohne Org-Slug (#580)",
+    "umfrage_gast": "Terminumfrage für Gäste ohne Konto per Token, ohne Org-Slug (#1489)",
+    "umfrage_gast_antwort": "eigene Antwort eines Gastes in einer Terminumfrage per Token, ohne Org-Slug (#1489)",
 }
 
 #: Unterobjekte von Pfad-Objekten: bei fremden Pfad-Objekten stammen sie aus derselben Organisation wie der Pfad
@@ -400,6 +406,9 @@ CASES: list[Case] = [
     ),
     # Entwurf als Dokument übernehmen (Issue #1488, Schritt 2): ohne gültig signiertes Paket entsteht nichts
     Case("ris_anfrage_dokument", data={"siegel": "ungueltig"}),
+    # Eingang per Weiterleitung (Issue #1488, Schritt 5): Einstellen nur mit Verwaltungsrecht, Verwerfen nur eigene
+    Case("ris_anfrage_eingang", data={"aktiv": "1"}),
+    Case("ris_anfrage_eingang_verwerfen", data={"eingang": "{unbekannt}"}),
     # Übernahme aus einer früheren Veröffentlichung der Sitzung zurücknehmen (Issue #868)
     Case(
         "ris_uebernahme_zuruecknehmen",
@@ -441,6 +450,79 @@ CASES: list[Case] = [
         data={"folder": "{folder2}", "motion_ids": ["{motion}"]},
         foreign={"ordner": {"folder": "{a_folder}"}, "dokument": {"motion_ids": ["{a_motion}"]}},
     ),
+    # Dokumente wie in einem Cloud-Speicher (Issue #1820): Auswahl in den Papierkorb, zentraler Dialog „Teilen“
+    Case(
+        "document_trash_selected",
+        data={"motion_ids": ["{motion}"]},
+        foreign={"dokument": {"motion_ids": ["{a_motion}"]}},
+    ),
+    Case("document_share_dialog", "zugriff", path=MOTION, data={"aktion": "zugriff", "visibility": "shared"}),
+    Case(
+        "document_share_dialog",
+        "person",
+        path=MOTION,
+        data={"aktion": "person", "email": "{member_email}", "level": "comment", "allow_download": "1"},
+    ),
+    Case(
+        "document_share_dialog",
+        "stufe",
+        path=MOTION,
+        data={"aktion": "stufe", "share": "{share}", "level": "edit"},
+        foreign={"freigabe": {"share": "{a_share}"}},
+    ),
+    Case(
+        "document_share_dialog",
+        "herunterladen",
+        path=MOTION,
+        data={"aktion": "herunterladen", "share": "{share}", "allow_download": "0"},
+        foreign={"freigabe": {"share": "{a_share}"}},
+    ),
+    Case(
+        "document_share_dialog",
+        "entziehen",
+        path=MOTION,
+        data={"aktion": "entziehen", "share": "{share}"},
+        foreign={"freigabe": {"share": "{a_share}"}},
+    ),
+    Case(
+        "document_share_dialog",
+        "einladen",
+        path=MOTION,
+        data={"aktion": "einladen", "email": "neu.gast@example.org", "level": "view", "allow_download": "1"},
+    ),
+    Case(
+        "document_folder_share_dialog",
+        "person",
+        path={"folder_id": "folder"},
+        data={"aktion": "person", "email": "{guest_email}", "level": "comment", "allow_download": "1"},
+    ),
+    Case(
+        "document_folder_share_dialog",
+        "stufe",
+        path={"folder_id": "folder"},
+        data={"aktion": "stufe", "share": "{folder_share}", "level": "edit"},
+        foreign={"freigabe": {"share": "{a_folder_share}"}},
+    ),
+    Case(
+        "document_folder_share_dialog",
+        "herunterladen",
+        path={"folder_id": "folder"},
+        data={"aktion": "herunterladen", "share": "{folder_share}", "allow_download": "0"},
+        foreign={"freigabe": {"share": "{a_folder_share}"}},
+    ),
+    Case(
+        "document_folder_share_dialog",
+        "entziehen",
+        path={"folder_id": "folder"},
+        data={"aktion": "entziehen", "share": "{folder_share}"},
+        foreign={"freigabe": {"share": "{a_folder_share}"}},
+    ),
+    Case(
+        "document_folder_share_dialog",
+        "einladen",
+        path={"folder_id": "folder"},
+        data={"aktion": "einladen", "email": "neu.gast@example.org", "level": "view", "allow_download": "1"},
+    ),
     Case("document_ai", data={"action": "title", "text": "Radweg an der Hauptstraße"}),
     Case(
         "document_editor",
@@ -454,6 +536,74 @@ CASES: list[Case] = [
         "document_share_update",
         path=MOTION,
         data={"visibility": "shared", "add_user_email": "{member_email}", "level": "comment"},
+    ),
+    # Freigaben an andere Organisationen (Issue #582)
+    Case(
+        "document_organisationen",
+        "anlegen",
+        path=MOTION,
+        data={"aktion": "anlegen", "short_name": "matrix-fraktion-b", "allow_download": "1"},
+    ),
+    Case(
+        "document_organisationen",
+        "entziehen",
+        path=MOTION,
+        data={"aktion": "entziehen", "share": "{org_share}"},
+        foreign={"freigabe": {"share": "{a_org_share}"}},
+    ),
+    # Stufe einer Freigabe ändern (Issue #582, Teil 2); die Fälle an der Organisationsgrenze selbst (ohne Freigabe,
+    # abgelaufen, widerrufen, ausgetreten) prüft apps/work/motions/tests/test_freigabe_stufen.py
+    Case(
+        "document_organisationen",
+        "stufe",
+        path=MOTION,
+        data={"aktion": "stufe", "share": "{org_share}", "level": "edit"},
+        foreign={"freigabe": {"share": "{a_org_share}"}},
+    ),
+    Case(
+        "folder_organisationen",
+        "anlegen",
+        path={"folder_id": "folder"},
+        data={"aktion": "anlegen", "short_name": "matrix-fraktion-b"},
+    ),
+    Case(
+        "organisationsfreigaben",
+        "entziehen",
+        data={"aktion": "entziehen", "share": "{org_share}"},
+        foreign={"freigabe": {"share": "{a_org_share}"}},
+    ),
+    Case("organisationsfreigaben", "entfernen", data={"aktion": "entfernen", "share": "{incoming_share}"}),
+    # Koalitionen (Issue #582, Teil 3): Wer nicht dabei ist, ändert nichts an einer fremden Koalition
+    Case("organisationsfreigaben", "koalition_gruenden", data={"aktion": "koalition_gruenden", "name": "Matrix-Ampel"}),
+    Case(
+        "organisationsfreigaben",
+        "koalition_einladen",
+        data={"aktion": "koalition_einladen", "coalition": "{koalition}", "short_name": "matrix-unbekannt"},
+        foreign={"koalition": {"coalition": "{a_koalition}"}},
+    ),
+    Case(
+        "organisationsfreigaben",
+        "koalition_beitreten",
+        data={"aktion": "koalition_beitreten", "coalition": "{koalition}"},
+        foreign={"koalition": {"coalition": "{a_koalition}"}},
+    ),
+    Case(
+        "organisationsfreigaben",
+        "koalition_austreten",
+        data={"aktion": "koalition_austreten", "coalition": "{koalition}"},
+        foreign={"koalition": {"coalition": "{a_koalition}"}},
+    ),
+    Case(
+        "organisationsfreigaben",
+        "koalition_ablehnen",
+        data={"aktion": "koalition_ablehnen", "coalition": "{koalition}"},
+        foreign={"koalition": {"coalition": "{a_koalition}"}},
+    ),
+    Case(
+        "organisationsfreigaben",
+        "koalition_umbenennen",
+        data={"aktion": "koalition_umbenennen", "coalition": "{koalition}", "name": "Matrix-Kenia"},
+        foreign={"koalition": {"coalition": "{a_koalition}"}},
     ),
     Case("document_share_remove", path={"share_id": "share"}),
     Case("document_share_download", path={"share_id": "share"}, data={"allow_download": "0"}),
@@ -548,6 +698,19 @@ CASES: list[Case] = [
     Case("document_empty_trash"),
     Case("document_restore", path={"motion_id": "motion_trash"}),
     Case("document_permanent_delete", path={"motion_id": "motion_trash"}),
+    # Auswahl im Papierkorb (Issue #1820)
+    Case(
+        "document_trash_selection",
+        "restore",
+        data={"aktion": "restore", "motion_ids": ["{motion_trash}"]},
+        foreign={"dokument": {"motion_ids": ["{a_motion_trash}"]}},
+    ),
+    Case(
+        "document_trash_selection",
+        "purge",
+        data={"aktion": "purge", "motion_ids": ["{motion_trash}"]},
+        foreign={"dokument": {"motion_ids": ["{a_motion_trash}"]}},
+    ),
     Case("document_revision_restore", path={"motion_id": "motion", "revision_id": "revision"}),
     # --- Dokument-Einstellungen ---
     Case("document_type_create", data={"name": "Anfrage", "slug": "anfrage-neu"}),
@@ -618,6 +781,8 @@ CASES: list[Case] = [
         foreign={
             "ratssitzung": {"ris_meeting_id": "{a_ris_meeting}", "punkt": "{a_ris_item}"},
             "eltern_top": {"parent_id": "{a_fitem}"},
+            # Vorlagen ohne Ratspunkt samt Änderungsantrag (Issue #1819)
+            "vorlage": {"ris_meeting_id": "", "punkt": "", "vorlage": "{a_paper}", "antrag": "{a_paper}"},
         },
     ),
     _fraktion("remind_open"),
@@ -818,6 +983,10 @@ CASES: list[Case] = [
         data={"vorschlag": "{vorschlag}", "als": "sitzung"},
     ),
     Case("terminumfrage_loeschen", path=UMFRAGE),
+    Case("terminumfrage_gaeste", "link", path=UMFRAGE, data={"aktion": "link"}),
+    Case("terminumfrage_gaeste", "widerrufen", path=UMFRAGE, data={"aktion": "widerrufen"}),
+    # Zugänge für Kalenderprogramme (CalDAV, Issue #1489): nur eigene; ohne Recht 403
+    Case("kalender_abgleich", "anlegen", data={"aktion": "anlegen", "name": "iPhone"}),
     Case("task_labels", data={"name": "Neu", "color": "green"}),
     Case("task_label_delete", path={"label_id": "label"}, method="delete"),
     Case(
@@ -877,6 +1046,11 @@ CASES: list[Case] = [
         },
     ),
     Case("organization", "update_security", data={"action": "update_security", "require_2fa": "on"}),
+    # Ende-zu-Ende-Verschlüsselung der Organisation ein- oder ausschalten (Issue #1697)
+    Case("e2e", data={"e2e_comments": "1"}),
+    Case("organization", "update_discoverability", data={"action": "update_discoverability"}),
+    # Frist des Papierkorbs (Issue #1820)
+    Case("organization_documents", "update_trash_retention", data={"action": "update_trash_retention", "days": "30"}),
     Case(
         "organization_faction_settings",
         "speichern",
@@ -1431,7 +1605,7 @@ class _Builder:
             organization=org, email=f"eingeladen-{tag}@matrix.example.org", invited_by=admin_user
         )
         role = Role.objects.create(organization=org, name="Matrix Sonderrolle")
-        role_std = Role.objects.filter(organization=org, name="Parteimitglied").first()
+        role_std = filtern(Role.objects, organization=org, name="Parteimitglied").first()
         assert role_std is not None, "Standardrolle 'Parteimitglied' fehlt"
         role_std.description = "angepasst"
         role_std.save(update_fields=["description"])
@@ -1587,6 +1761,20 @@ def world(django_db_setup: None, django_db_blocker: Any, tmp_path_factory: pytes
         org_a, ids_a = builder.organization("A")
         org_b, ids_b = builder.organization("B")
 
+        # Freigaben an andere Organisationen (Issue #582): A teilt ein Dokument mit B, B eines mit A
+        for eigene, eigene_ids, andere, andere_ids in ((org_a, ids_a, org_b, ids_b), (org_b, ids_b, org_a, ids_a)):
+            freigabe = OrganizationShare.objects.create(
+                organization=eigene, motion_id=eigene_ids["motion"], recipient=andere
+            )
+            eigene_ids["org_share"] = str(freigabe.pk)
+            andere_ids["incoming_share"] = str(freigabe.pk)
+            # Koalition, der nur die eigene Organisation angehört (Issue #582, Teil 3)
+            koalition = Koalition.objects.create(organization=eigene, name=f"Matrix-Koalition {eigene.name}")
+            KoalitionMitglied.objects.create(
+                koalition=koalition, organization=eigene, status=KoalitionMitglied.AKTIV, beigetreten_am=timezone.now()
+            )
+            eigene_ids["koalition"] = str(koalition.pk)
+
         # Plattformweite Objekte: Partei
         party_group = PartyGroup.objects.create(name="Matrix-Partei", slug="matrix-partei")
         for ids in (ids_a, ids_b):
@@ -1600,7 +1788,7 @@ def world(django_db_setup: None, django_db_blocker: Any, tmp_path_factory: pytes
         ohne_rechte = _membership(
             builder.user("ohne-rechte@matrix.example.org"), org_a, [builder.role(org_a, "Matrix ohne Rechte", [])]
         )
-        basis_role = Role.objects.get(organization=org_a, name="Matrix Basis")
+        basis_role = filtern(Role.objects, organization=org_a, name="Matrix Basis").get()
         basis = _membership(builder.user("basis@matrix.example.org"), org_a, [basis_role])
         admin_b = Membership.objects.get(pk=ids_b["admin"])
 
@@ -1609,7 +1797,8 @@ def world(django_db_setup: None, django_db_blocker: Any, tmp_path_factory: pytes
             "basis": _login(basis.user),
             "admin_b": _login(admin_b.user),
         }
-        global_keys = {"party_group", "unbekannt"}
+        # incoming_share ist die Freigabe der anderen Organisation, kein Objekt von A
+        global_keys = {"party_group", "unbekannt", "incoming_share"}
         org_a_refs = frozenset({str(org_a.pk), *(value for key, value in ids_a.items() if key not in global_keys)})
         built = World(ids={"A": ids_a, "B": ids_b}, clients=clients, org_a_refs=org_a_refs)
         built.baseline = _snapshot()

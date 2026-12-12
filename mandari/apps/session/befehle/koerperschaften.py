@@ -72,10 +72,11 @@ class SessionBodyForm(forms.ModelForm):  # type: ignore[type-arg]
             self.templates = vorlagen()
             choices = [(key, vorlage.label) for key, vorlage in self.templates.items()]
             self.fields["template"].choices = [("", "Ohne Vorlage"), *choices]  # type: ignore[attr-defined]
-        parents = SessionBody.objects.filter(tenant=tenant).order_by("-is_default", "name")
+        parents = SessionBody.objects.filter(tenant=tenant)
         if self.instance.pk:
             parents = parents.exclude(pk=self.instance.pk)
         self.fields["parent"].queryset = parents  # type: ignore[attr-defined]
+        body_service.auswahl_sortieren(self.fields["parent"])
         self.fields["slug"].required = False
         self.fields["slug"].help_text = (
             "Leer lassen: bleibt unverändert"

@@ -1,0 +1,16 @@
+{% comment %}
+Kopf des Dialogs „Teilen“ (Issue #1820): Titel, Schließen und die Rückmeldung der letzten Aktion (meldung oder fehler)
+als Status bzw. Alarm. Kontext: titel, meldung, fehler
+{% endcomment %}
+<div class="flex items-start justify-between gap-4">
+    <h2 id="teilen-titel" class="text-base leading-6 font-semibold text-gray-900 dark:text-white wrap-break-word">{{ titel }}</h2>
+    <button type="button" @click="teilenSchliessen()" aria-label="Dialog schließen"
+            class="-mr-1 -mt-1 inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-md text-gray-600 dark:text-gray-400 hover:bg-band-grau hover:text-gray-900 dark:hover:text-white">
+        <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
+    </button>
+</div>
+{% if fehler %}
+<p role="alert" class="mt-2 text-sm text-red-700 dark:text-red-400" data-testid="teilen-fehler">{{ fehler }}</p>
+{% elif meldung %}
+<p role="status" class="mt-2 text-sm text-green-800 dark:text-green-300" data-testid="teilen-meldung">{{ meldung }}</p>
+{% endif %}

@@ -109,7 +109,7 @@ spec:
               from django.contrib.auth import get_user_model
               User = get_user_model()
               email = os.environ['ADMIN_EMAIL']
-              if not User.objects.filter(email=email).exists():
+              if not User.objects.mit_email(email).exists():
                   User.objects.create_superuser(email=email, password=os.environ['ADMIN_PASSWORD'])
                   print('Admin-Konto angelegt:', email)
               else:

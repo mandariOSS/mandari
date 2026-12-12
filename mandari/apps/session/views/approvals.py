@@ -21,6 +21,8 @@ from django.shortcuts import get_object_or_404, redirect
 from django.views import View
 from django.views.generic import TemplateView
 
+from apps.common.feldverschluesselung import sortiert
+
 from ..befehle import ausfuehren
 from ..befehle import freigaben as befehle
 from ..models import SessionDelegation, SessionTenant, SessionUser
@@ -124,10 +126,8 @@ class DelegationListView(SessionViewMixin, TemplateView):
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
         context["overview"] = delegation_service.overview(cast(SessionTenant, self.session_tenant))
-        context["tenant_users"] = (
-            SessionUser.objects.filter(tenant=self.session_tenant, is_active=True)
-            .select_related("user")
-            .order_by("user__email")
+        context["tenant_users"] = sortiert(
+            SessionUser.objects.filter(tenant=self.session_tenant, is_active=True).select_related("user"), "user__email"
         )
         context["scopes"] = list(delegation_service.SCOPES.items())
         return context

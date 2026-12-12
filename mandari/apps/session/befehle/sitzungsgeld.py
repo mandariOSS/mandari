@@ -21,6 +21,7 @@ from typing import Any, Final
 
 from django.db.models import ProtectedError
 
+from apps.common.feldverschluesselung import filtern
 from hub.commands import CommandError, HandlerResult
 
 from ..models import (
@@ -223,7 +224,8 @@ def _pauschale_speichern(kontext: Kontext, pauschale: SessionMonthlyRate | None)
         # Neu angelegt ist eine Pauschale aktiv; beim Ändern entscheidet is_active
         "is_active": True if pauschale is None else bool(inhalt.get("is_active", pauschale.is_active)),
     }
-    doppelt = SessionMonthlyRate.objects.filter(tenant=kontext.tenant, name__iexact=name, is_active=True)
+    # Der Name ist verschlüsselt (#1695): verglichen wird nach dem Laden
+    doppelt = filtern(SessionMonthlyRate.objects.filter(tenant=kontext.tenant, is_active=True), name__iexact=name)
     if pauschale is not None:
         doppelt = doppelt.exclude(pk=pauschale.pk)
     if werte["is_active"] and doppelt.exists():

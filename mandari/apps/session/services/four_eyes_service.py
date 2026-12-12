@@ -110,6 +110,7 @@ PAPER_CONTENT_FIELDS = (
     "paper_type",
     "main_text",
     "resolution_text",
+    "content_html",
     "has_financial_impact",
     "financial_impact_note",
     "confidential_text_encrypted",

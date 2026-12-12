@@ -3,6 +3,7 @@
 Mitzeichnung und finanzielle Auswirkungen einer Vorlage im neuen Rahmen (Issues #81, #944): Angaben als Begriff und
 Wert, darunter die Stationen des Mitzeichnungslaufs mit Mitzeichnen und Zurückweisen (Grund Pflicht, klappt auf).
 Formulare und Felder wie session/papers/detail.html. Kontext: paper, cosignatures (mit actionable), tenant_slug.
+Echtzeit (Issue #1821): Ein aufgeklapptes Zurückweisen hält den Austausch an (data-echtzeit-halt).
 {% endcomment %}
 <c-rahmen.abschnitt titel="Mitzeichnung und finanzielle Auswirkungen" titel_id="mitzeichnung-titel" data-testid="mitzeichnung">
     <dl class="mt-2 grid grid-cols-[minmax(0,12rem)_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
@@ -30,7 +31,7 @@ Formulare und Felder wie session/papers/detail.html. Kontext: paper, cosignature
                 {% if cosign.comment %}<p class="mt-0.5 text-[0.8125rem] text-gray-700 dark:text-gray-300 wrap-break-word">„{{ cosign.comment }}“</p>{% endif %}
             </div>
             {% if cosign.actionable %}
-            <div x-data="{ rejectOpen: false }" class="flex flex-col sm:items-end gap-2">
+            <div x-data="{ rejectOpen: false }" :data-echtzeit-halt="rejectOpen" class="flex flex-col sm:items-end gap-2">
                 <div class="flex flex-wrap items-center gap-2">
                     <form method="post" action="{% url 'session:cosignature_action' tenant_slug=tenant_slug cosign_id=cosign.id action='sign' %}">
                         {% csrf_token %}

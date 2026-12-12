@@ -6,7 +6,7 @@ Kontext: motion_rows, folder_entries, organization sowie die Filtervariablen fü
     {% for row in motion_rows %}
     {% with motion=row.motion %}
     <div class="group bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 hover:border-primary-300 dark:hover:border-primary-700 hover:shadow-md transition-all cursor-pointer {% if row.is_amendment %}border-l-4 border-l-primary-300 dark:border-l-primary-700{% endif %}"
-         @click="window.location.href='{% url 'work:document_editor' org_slug=organization.slug motion_id=motion.id %}'">
+         @click="$gehe('{% url 'work:document_editor' org_slug=organization.slug motion_id=motion.id %}')">
         <div class="flex items-start gap-2 mb-2">
             <input type="checkbox" value="{{ motion.id }}" x-model="selectedIds" @click.stop
                    class="mt-1 rounded-sm border-gray-300 text-primary-600 focus:ring-primary-500 shrink-0"

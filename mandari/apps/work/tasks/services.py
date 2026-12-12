@@ -347,7 +347,14 @@ def import_protocol_entries(organization: Organization, membership: Membership, 
 
     Schon übernommene oder erledigte Einträge werden übersprungen – ein erneutes Absenden legt
     keine doppelten Aufgaben an. Die Aufgabe merkt sich ihre Herkunft (``related_protocol_entry``).
+
+    Die eingetragene Person wird wie bei der Einzelübernahme (``befehle.protokoll.aufgabe_anlegen``) erneut geprüft
+    (``darf_zustaendig_sein``): Der Eintrag kann älter sein als die Regel, oder die Vereidigung wurde inzwischen
+    entzogen. Darf sie einen Eintrag ohne TOP oder an einem nichtöffentlichen TOP nicht lesen, geht die Aufgabe an die
+    übernehmende Person, die den Eintrag sieht.
     """
+    from apps.work.faction import services as faction_services
+
     imported_ids, legacy_keys = selectors.protocol_import_state(organization)
     created = 0
     for entry_id in entry_ids:
@@ -362,16 +369,21 @@ def import_protocol_entries(organization: Organization, membership: Membership, 
         # Unter der Sperre des Eintrags erneut prüfen: Der Stand oben kann vor einer gleichzeitigen Übernahme liegen
         if _protocol_entry_taken(entry, organization):
             continue
+        zustaendig = entry.action_assignee
+        if zustaendig is not None and not faction_services.darf_zustaendig_sein(zustaendig, entry.agenda_item):
+            zustaendig = None
         task = Task.objects.create(
             organization=organization,
             title=entry.content[:500] if entry.content else "Protokoll-Aufgabe",
             created_by=membership,
-            assigned_to=entry.action_assignee or membership,
+            assigned_to=zustaendig or membership,
             due_date=entry.action_due_date,
             status="todo",
             priority="medium",
             position=selectors.next_position(organization, "todo"),
             related_faction_meeting=entry.meeting,
+            # Wie die Einzelübernahme: Aufgaben aus einem nichtöffentlichen TOP bleiben im nichtöffentlichen Teil
+            related_faction_agenda_item=entry.agenda_item,
             related_protocol_entry=entry,
         )
         log_activity(task, membership, "created")
@@ -638,6 +650,29 @@ def add_comment(task: Task, membership: Membership, content: str) -> TaskActivit
     return activity
 
 
+def add_encrypted_comment(
+    task: Task, membership: Membership, kommentar_id: uuid.UUID, inhalt: dict[str, Any]
+) -> TaskActivity:
+    """
+    Ende-zu-Ende verschlüsselten Kommentar anlegen (Issue #1697): ``inhalt`` ist Megolm-Chiffrat, die Kennung erzeugt
+    der Browser (sie steht auch im verschlüsselten Text und bindet ihn an diese Stelle). Benachrichtigt wie ein
+    gewöhnlicher Kommentar, aber ohne Text.
+    """
+    from apps.work.e2e.models import matrix_kennung
+
+    activity = TaskActivity.objects.create(
+        id=kommentar_id,
+        task=task,
+        actor=membership,
+        activity_type="comment",
+        content="",
+        e2e_inhalt={"absender": matrix_kennung(membership.pk), "inhalt": inhalt},
+    )
+    if not ereignisse.melden(ereignisse.KOMMENTIERT, task, membership, comment=activity.id):
+        _hub().notify_task_comment(task, activity, membership)
+    return activity
+
+
 @transaction.atomic
 def delete_task(task: Task) -> None:
     """
@@ -672,7 +707,7 @@ def add_attachment(
 @transaction.atomic
 def remove_attachment(task: Task, membership: Membership, attachment: TaskAttachment) -> str:
     """Anhang samt Datei löschen; liefert den Dateinamen für die Rückmeldung."""
-    filename = attachment.filename
+    filename = str(attachment.filename)
     attachment.file.delete(save=False)
     attachment.delete()
     log_activity(task, membership, "attachment_removed", details={"filename": filename})

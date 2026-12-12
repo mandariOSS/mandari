@@ -10,7 +10,7 @@
                @focus="isOpen = true"
                @click.outside="isOpen = false"
                @keydown.escape="isOpen = false"
-               @keydown.enter="if(query.length >= 2) window.location.href = '{% url 'insight_core:insight:search' %}?q=' + encodeURIComponent(query)"
+               @keydown.enter="query.length >= 2 && $gehe($url('{% url 'insight_core:insight:search' %}', { q: query }))"
                hx-get="{% url 'insight_core:insight:search_results' %}?dropdown=1"
                hx-trigger="keyup changed delay:300ms"
                hx-target="#search-dropdown"

@@ -9,12 +9,15 @@ Nebius-Schlüssels werden geleert, freigegebene Anbieter bleiben, und der Rückw
 from __future__ import annotations
 
 import importlib
+import io
 
 import pytest
 from django.apps import apps as django_apps
 from django.core.cache import cache
+from django.core.management import call_command
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
+from django.test import override_settings
 
 from apps.common.models import AISettings, SiteSettings, _encrypt_platform_secret
 from apps.tenants.models import Organization
@@ -83,6 +86,9 @@ class TestDatenumstellung:
 @pytest.mark.django_db(transaction=True)
 def test_migrationen_vor_und_zurueck(org: Organization) -> None:
     """Echter Lauf: Stand vor den Migrationen anlegen, vorwärts umstellen, Rückweg ohne Fehler."""
+    # Zurück über die Verschlüsselungs-Migrationen (tenants.0037, #1695) wie im Betrieb: erst entschlüsseln
+    with override_settings(FELDVERSCHLUESSELUNG=False):
+        call_command("inhalte_verschluesseln", "--rueckwaerts", stdout=io.StringIO())
     executor = MigrationExecutor(connection)
     executor.migrate(VORHER)
     alt = executor.loader.project_state(VORHER).apps

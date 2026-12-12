@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Smoke-Test: Organisations-Logo — Upload, Anzeige und Media-Auslieferung.
+Smoke-Test: Organisations-Logo — Upload, Anzeige und Auslieferung.
 
 Läuft gegen eine frische SQLite-Instanz:
     python scripts/smoke_org_logo.py
@@ -13,9 +13,10 @@ unabhängig von DEBUG.
 
 Geprüft wird der komplette Flow:
   1. Org-Admin lädt PNG über die Organisationseinstellungen hoch
-  2. Organization.logo ist gesetzt, Datei liegt in MEDIA_ROOT
-  3. Einstellungsseite und Work-Sidebar rendern <img src="/media/...">
-  4. GET auf die Media-URL liefert 200 (+ Cache-Control)
+  2. Organization.logo ist gesetzt, Datei liegt verschlüsselt in MEDIA_ROOT (#1695)
+  3. Einstellungsseite und Work-Sidebar rendern <img src="/work/<org>/logo/?v=…">
+  4. Die Logo-Ansicht liefert Mitgliedern das entschlüsselte Bild (+ Cache-Control),
+     über /media/ und ohne Anmeldung gibt es nichts
   5. Party-Fallback: Org ohne eigenes Logo erbt PartyGroup-Logo
      (effective_logo) in der Sidebar
   6. Ungültiger Dateityp wird abgelehnt, remove_logo entfernt das Logo
@@ -146,30 +147,36 @@ check(
     "Datei existiert in MEDIA_ROOT",
     bool(org.logo) and Path(org.logo.path).is_file(),
 )
-logo_url = org.logo.url if org.logo else ""
-check("Logo-URL beginnt mit /media/", logo_url.startswith("/media/"), f"url={logo_url}")
+check(
+    "Datei liegt verschlüsselt (kein PNG im Speicher)",
+    bool(org.logo) and PNG_BYTES[:8] not in Path(org.logo.path).read_bytes(),
+)
+logo_url = org.logo_url
+check("Logo-Adresse ist die Logo-Ansicht", logo_url.startswith(f"/work/{org.slug}/logo/?v="), f"url={logo_url}")
 
 print("=== 3. Anzeige: Einstellungsseite + Work-Sidebar ===")
 resp = client.get(SETTINGS_URL)
 content = resp.content.decode("utf-8")
-check("Einstellungsseite rendert <img src=/media/...>", f'src="{logo_url}"' in content)
+check("Einstellungsseite rendert <img src=/work/…/logo/>", f'src="{logo_url}"' in content)
 # Die Sidebar (work-org-logo in base_work.html) rendert effective_logo
 check(
     "Work-Sidebar rendert Logo",
     f'<img src="{logo_url}" alt="{org.name}">' in content,
 )
 
-print("=== 4. Media-Auslieferung bei DEBUG=false (der Prod-Bug) ===")
+print("=== 4. Auslieferung: entschlüsselt an Mitglieder, nicht über /media/ ===")
 resp = client.get(logo_url)
-check("GET auf Media-URL -> 200", resp.status_code == 200, f"status={resp.status_code}")
+check("GET auf Logo-Ansicht -> 200", resp.status_code == 200, f"status={resp.status_code}")
 if resp.status_code == 200:
     body = b"".join(resp.streaming_content) if resp.streaming else resp.content
     check("Antwort enthält die PNG-Bytes", body == PNG_BYTES)
     check(
         "Cache-Control gesetzt",
-        resp.headers.get("Cache-Control") == "public, max-age=3600",
+        resp.headers.get("Cache-Control") == f"private, max-age={7 * 24 * 3600}",
         f"cache={resp.headers.get('Cache-Control')!r}",
     )
+check("Verschlüsselte Datei über /media/ -> 404", client.get(f"/media/{org.logo.name}").status_code == 404)
+check("Logo-Ansicht ohne Anmeldung liefert kein Bild", Client().get(logo_url).status_code != 200)
 check("Unbekannte Media-Datei -> 404", client.get("/media/gibt/es/nicht.png").status_code == 404)
 
 print("=== 5. Party-Fallback (effective_logo) ===")
@@ -205,7 +212,7 @@ resp = client.post(
     },
 )
 org.refresh_from_db()
-check("SVG-Upload wird abgelehnt, Logo unverändert", bool(org.logo) and org.logo.url == logo_url)
+check("SVG-Upload wird abgelehnt, Logo unverändert", bool(org.logo) and org.logo_url == logo_url)
 
 resp = client.post(
     SETTINGS_URL,

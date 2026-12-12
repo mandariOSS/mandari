@@ -60,6 +60,7 @@ from _smoke_db import prepare_database  # noqa: E402
 prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import pks_wo
 from apps.session.models import (  # noqa: E402
     SessionAgendaItem,
     SessionAttendance,
@@ -247,7 +248,11 @@ resp = approver.post(f"{prot_url}/reject/", {"comment": "Bitte TOP 1 präzisiere
 protocol.refresh_from_db()
 check("Zurückgewiesen -> Entwurf", protocol.status == "draft")
 reject_entry = SessionAuditLog.objects.filter(
-    tenant=tenant, model_name="SessionProtocol", changes__has_key="zurueckweisungs_kommentar"
+    pk__in=pks_wo(
+        SessionAuditLog.objects.filter(tenant=tenant, model_name="SessionProtocol"),
+        "changes",
+        lambda w: isinstance(w, dict) and ("zurueckweisungs_kommentar") in w,
+    )
 ).first()
 check("Audit: Zurückweisung mit Kommentar", reject_entry is not None and "präzisieren" in str(reject_entry.changes))
 

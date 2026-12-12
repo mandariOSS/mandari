@@ -10,6 +10,9 @@ schweigen (Issue #527); steht das Abonnement dann noch auf ``schatten``, hält d
 auf ``aktiv`` steht. Ein neues Abonnement beginnt am Ende des Journals; den Bestand davor liefert der
 Vollbau (``manage.py suchindex_schatten aufbauen`` bzw. ``reindex_elasticsearch`` mit ``aktiv``), ältere
 Ereignisse holt ``manage.py events_dispatch --replay suchindex --from-seq N`` nach.
+
+``vektorindex`` (``insight_search.vektor.abonnement``, Vektorsuche, Issue #1694) wird nur mit
+``VEKTORSUCHE=aktiv`` registriert; den Bestand davor liefert ``manage.py vektorindex aufbauen``.
 """
 
 from __future__ import annotations
@@ -36,4 +39,22 @@ def register() -> bool:
     return True
 
 
+def register_vektorindex() -> bool:
+    """Registriert ``vektorindex`` (Issue #1694) mit ``VEKTORSUCHE=aktiv``; ``True``, wenn registriert."""
+    if settings.VEKTORSUCHE != "aktiv":
+        return False
+    from insight_search.vektor import abonnement as vektor
+
+    subscriber(
+        vektor.NAME,
+        types=vektor.TYPES,
+        batch=vektor.BATCH,
+        queue=vektor.QUEUE,
+        # Schreibt Abschnitte und ruft den Einbettungsdienst: keine Transaktion um den ganzen Batch
+        transactional=False,
+    )(vektor.vektorindex)
+    return True
+
+
 register()
+register_vektorindex()

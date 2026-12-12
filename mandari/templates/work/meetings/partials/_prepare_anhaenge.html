@@ -17,7 +17,7 @@
                                     <div class="flex items-center gap-2.5 px-3 py-2 rounded-lg border border-gray-100 dark:border-gray-700 group">
                                         <i :data-lucide="doc.document_type === 'file' ? 'file' : 'link'" class="w-4 h-4 text-amber-500 shrink-0"></i>
                                         <a :href="doc.url" target="_blank" rel="noopener"
-                                           @click="if (doc.is_pdf) { $event.preventDefault(); previewDoc(doc); }"
+                                           @click="anhangOeffnen($event, doc)"
                                            class="flex-1 min-w-0 text-sm text-gray-700 dark:text-gray-200 truncate hover:underline"
                                            :title="doc.title" x-text="doc.title"></a>
                                         <span x-show="doc.annotations > 0"

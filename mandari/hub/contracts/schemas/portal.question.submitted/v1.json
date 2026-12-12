@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:event:portal.question.submitted:v1",
+  "title": "Ratsfrage eingereicht",
+  "description": "Eine Ratsfrage wurde im Bürgerportal eingereicht und wartet auf die Bestätigung aus dem Postfach der fragenden Person; die Mail mit dem Bestätigungslink geht aus dem Abonnement. Aggregat: PublicQuestion. Nur Kennungen, nie Namen, Adressen oder Texte; die Mail liest sie beim Versand (Abonnement insight.benachrichtigung, Issue #529).",
+  "x-kind": "event",
+  "x-owner": "apps.portal",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "question"
+  ],
+  "properties": {
+    "question": {
+      "description": "Kennung der Ratsfrage (PublicQuestion).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "sent_in_request": {
+      "description": "Nur im Schattenbetrieb: Die Anfrage hat die Mail selbst versendet; das Abonnement vergleicht nur und versendet nichts.",
+      "type": "boolean",
+      "const": true
+    }
+  },
+  "examples": [
+    {
+      "question": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a"
+    }
+  ]
+}

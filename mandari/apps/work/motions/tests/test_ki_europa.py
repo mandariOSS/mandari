@@ -19,6 +19,7 @@ import pytest
 from django.core.cache import cache
 from django.urls import reverse
 
+from apps.common.feldverschluesselung import fuer_update
 from apps.common.models import AISettings
 from apps.common.tests.verbindungsprobe import Verbindungsprobe
 from apps.tenants.models import Organization
@@ -161,10 +162,15 @@ def test_organisation_mit_gesperrter_adresse_ohne_rueckfall(org: Organization, a
     org.set_ai_api_key("org-testschluessel-geheim")
     org.save()
     Organization.objects.filter(pk=org.pk).update(
-        ai_provider="eigener",
-        ai_base_url="https://api.openai.com/v1",
-        ai_anzeigename="Fremd",
-        ai_verarbeitungsort="unbekannt",
+        **fuer_update(
+            org,
+            {
+                "ai_provider": "eigener",
+                "ai_base_url": "https://api.openai.com/v1",
+                "ai_anzeigename": "Fremd",
+                "ai_verarbeitungsort": "unbekannt",
+            },
+        )
     )
     org.refresh_from_db()
     dienst = MotionAIService(organization=org)

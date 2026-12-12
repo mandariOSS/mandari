@@ -88,7 +88,7 @@ def _angemeldet(client: Client) -> bool:
 
 
 def _konto() -> User:
-    return cast(User, User.objects.get(email=ADRESSE))
+    return cast(User, User.objects.mit_email(ADRESSE).get())
 
 
 def test_bestaetigung_ohne_anmeldung_bestaetigt_nichts(offen: Any) -> None:

@@ -5,9 +5,11 @@
 # Seit Issue #935 startet ein Push auf dev keine CI mehr: Die Merge-Queue prüft
 # genau das Commit, das danach auf dev landet. Pull Requests und die Queue lassen
 # die Migrationstests aus, wenn weder Migrationen noch Migrationstests geändert
-# sind. Dieser Lauf startet deshalb jede Nacht die CI (pr-check.yml) mit
-# workflow_dispatch auf dev: alle Jobs, auch die Migrationstests. Ein grüner Lauf
-# zählt zudem für die Staging-Aktualisierung (deploy/scripts/staging_update.sh).
+# sind, und gegen dev seit Issue #1113 immer die alten Migrationstests (sie prüfen
+# nur Migrationen des letzten Releases). Dieser Lauf startet deshalb jede Nacht die
+# CI (pr-check.yml) mit workflow_dispatch auf dev: alle Jobs, auch alle
+# Migrationstests. Ein grüner Lauf zählt zudem für die Staging-Aktualisierung
+# (deploy/scripts/staging_update.sh).
 #
 # Zeitpläne laufen immer auf dem Standardzweig (main); der Lauf selbst nennt dev
 # deshalb ausdrücklich. Kein Checkout, keine Geheimnisse; das Token darf nur

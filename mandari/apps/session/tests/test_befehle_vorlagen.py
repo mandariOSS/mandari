@@ -17,6 +17,7 @@ import pytest
 from django.core import mail
 from django.core.cache import cache
 
+from apps.common.feldverschluesselung import pks_wo, verschluesseln
 from apps.session.befehle import vorlagen as vo
 from apps.session.models import (
     SessionAuditLog,
@@ -294,7 +295,13 @@ class TestFreigabelauf:
         paper.refresh_from_db()
         assert paper.status == "draft"
         assert [nachricht.to for nachricht in mail.outbox] == [[sachbearbeitung[0].email]]
-        eintrag = SessionAuditLog.objects.get(object_id=paper.pk, changes__has_key="zurueckweisungs_kommentar")
+        eintrag = SessionAuditLog.objects.get(
+            pk__in=pks_wo(
+                SessionAuditLog.objects.filter(object_id=paper.pk),
+                "changes",
+                lambda w: isinstance(w, dict) and ("zurueckweisungs_kommentar") in w,
+            )
+        )
         # Mit der Browser-Sitzung ist der Weg die eigene Oberfläche, auch über die Adresse der Schnittstelle
         assert eintrag.changes["weg"] == "oberflaeche"
         assert SessionCosignature.objects.filter(paper=paper).count() == 1
@@ -352,7 +359,9 @@ def test_fassung_sichern_und_wiederherstellen_ueber_beide_wege(tenant: SessionTe
     erste = SessionPaperVersion.objects.get(paper=paper, number=1)
     assert (erste.note, erste.created_by_id) == ("Stand A", session_user.pk)
 
-    SessionPaper.objects.filter(pk=paper.pk).update(main_text="<p>Zweite Fassung</p>")
+    SessionPaper.objects.filter(pk=paper.pk).update(
+        main_text=verschluesseln(paper.tenant, "session.SessionPaper.main_text", "<p>Zweite Fassung</p>")
+    )
     antwort = api(user, tenant, vo.FASSUNG_SICHERN, {"paper": str(paper.pk)})
     assert antwort.status_code == 201, antwort.content
     assert antwort.json()["data"] == {"number": 2}

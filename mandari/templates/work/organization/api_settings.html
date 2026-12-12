@@ -112,6 +112,10 @@
                 Schema: <a href="{{ api_openapi_url }}" class="text-primary-600 hover:underline" target="_blank" rel="noopener">OpenAPI (JSON)</a>
                 · <a href="{{ docs_url }}" class="text-primary-600 hover:underline" target="_blank" rel="noopener">Dokumentation & Tutorial</a>
             </p>
+            <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                Die bisherige Adresse <code class="font-mono break-all">{{ api_v1_url }}</code> funktioniert noch bis zum {{ api_v1_sunset|date:"d.m.Y" }}.
+                Bitte stellen Sie Ihre Webseite bis dahin auf die Basis-URL oben um; die Felder heißen dort anders (Anleitung in der Dokumentation). Am einfachsten ersetzen Sie Ihr Snippet durch das neue unten.
+            </p>
         </div>
 
         <!-- Fertiges Einbindungs-Snippet -->
@@ -119,7 +123,7 @@
             <div class="flex items-center justify-between gap-2 mb-1">
                 <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Einbindungs-Snippet für Ihre Webseite</label>
                 <button type="button"
-                        @click="navigator.clipboard.writeText($refs.snippet.textContent).then(() => { copied = true; setTimeout(() => copied = false, 2000); })"
+                        @click="$kopieren($refs.snippet.textContent)"
                         class="text-xs text-primary-600 dark:text-primary-400 hover:underline">
                     <span x-show="!copied">Kopieren</span>
                     <span x-show="copied" x-cloak>Kopiert ✓</span>

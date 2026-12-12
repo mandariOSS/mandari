@@ -53,6 +53,7 @@ from _smoke_db import prepare_database  # noqa: E402
 prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import pks_wo
 from apps.session.models import SessionRole, SessionTenant, SessionUser  # noqa: E402
 from apps.session.permissions import HIDDEN_ROLE_FLAGS  # noqa: E402
 from apps.session.views.roles import permission_fields  # noqa: E402
@@ -124,7 +125,9 @@ resp = admin.post(
         "can_manage_allowances": "1",
     },
 )
-role = SessionRole.objects.filter(tenant=tenant, name="Kämmerei").first()
+role = SessionRole.objects.filter(
+    pk__in=pks_wo(SessionRole.objects.filter(tenant=tenant), "name", lambda w: w == ("Kämmerei"))
+).first()
 check("Rolle angelegt", role is not None and role.can_manage_allowances and not role.is_admin)
 check("Nicht angehakte Rechte aus", role.can_view_meetings is False and role.can_manage_devices is False)
 
@@ -136,7 +139,13 @@ check("Weiterhin kein Endgeräte-Zugriff", resp.status_code == 403, f"got {resp.
 
 # Duplikat
 resp = admin.post(f"{base}/settings/roles/save/", {"name": "Kämmerei"})
-check("Namens-Duplikat abgelehnt", SessionRole.objects.filter(tenant=tenant, name="Kämmerei").count() == 1)
+check(
+    "Namens-Duplikat abgelehnt",
+    SessionRole.objects.filter(
+        pk__in=pks_wo(SessionRole.objects.filter(tenant=tenant), "name", lambda w: w == ("Kämmerei"))
+    ).count()
+    == 1,
+)
 
 # =============================================================================
 print()

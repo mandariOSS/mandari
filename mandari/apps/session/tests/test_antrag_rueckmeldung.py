@@ -235,8 +235,10 @@ class TestAufbereitung:
         application = antrag(tenant, processing_notes="Intern: Amt 61 fragen")
         daten = application_feedback.build(application).as_dict()
         assert "Amt 61" not in str(daten)
+        # Name der Verwaltung für die Meldungen einer anderen Installation (Issue #542), keine Interna
         assert set(daten) == {
             "id",
+            "tenant_name",
             "reference",
             "status",
             "status_label",

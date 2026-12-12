@@ -7,14 +7,18 @@ Bezug: BSI IT-Grundschutz **CON.1 Kryptokonzept**, Parameterwahl abgeglichen mit
 **BSI TR-02102-1** (kryptografische Verfahren) und **TR-02102-2** (TLS).
 
 Stand: erstellt am 16.09.2026, Schlüsselwechsel (Abschnitt 5) überarbeitet am 26.09.2026,
-Zahl der verschlüsselten Felder (Abschnitt 1) abgeglichen im November 2026.
+Zahl der verschlüsselten Felder (Abschnitt 1) abgeglichen im November 2026, Inventar aller Inhalte einer
+Organisation und Fahrplan zur Vollverschlüsselung (Abschnitte 1.1 bis 1.3) am 02.12.2026 (Issue #1695).
 
 ---
 
 ## 1. Schutzbedarf je Datenart
 
-mandari verarbeitet Daten mit deutlich unterschiedlichem Schutzbedarf. Die
-Verschlüsselung folgt dieser Unterscheidung, statt pauschal alles zu verschlüsseln.
+mandari verarbeitet Daten mit deutlich unterschiedlichem Schutzbedarf. Bis November 2026 folgte die
+Verschlüsselung dieser Unterscheidung und schützte ausgewählte Felder. **Seit dem 02.12.2026 gilt: Alles, was
+eine Organisation oder ein Session-Mandant erstellt, wird verschlüsselt gespeichert** (Issue #1695). Klartext
+bleiben nur Metadaten, die technisch zwingend lesbar sein müssen (Kennungen, Zeitstempel, Fremdschlüssel,
+Rechte und Schalter), jeweils mit Grund. Inventar, Fahrplan und Prüfung stehen in den Abschnitten 1.1 bis 1.3.
 
 | Datenart | Schutz | Begründung |
 |---|---|---|
@@ -25,12 +29,13 @@ Verschlüsselung folgt dieser Unterscheidung, statt pauschal alles zu verschlüs
 | Zugangstoken (Einladungs-, Bestätigungs- und Feed-Links, API-Tokens) | **SHA-256-Hash, nicht umkehrbar** | Zufallswerte mit mindestens 122 Bit; zum Prüfen genügt der Hash, eine abgeflossene Datenbank enthält keine nutzbaren Links |
 | Zweiter Faktor (TOTP-Geheimnis, Backup-Codes) | **Feldverschlüsselung** | Ein Klartext-Geheimnis entwertet den zweiten Faktor |
 | Öffentliche Ratsinformationen (OParl-Bestand) | **keine** | Sind per Gesetz öffentlich; Verschlüsselung brächte keinen Schutz, aber Kosten bei Suche und Auslieferung |
-| Protokolle und Audit-Log | **keine Inhaltsverschlüsselung** | Enthalten bewusst keine personenbezogenen Inhalte; Schutz über Zugriffsrechte |
+| Protokolle der Anwendung | **keine Inhaltsverschlüsselung** | Enthalten bewusst keine personenbezogenen Inhalte; Schutz über Zugriffsrechte |
+| Prüfprotokolle einer Organisation bzw. eines Mandanten | **Feldverschlüsselung (geplant)** | Enthalten Akteur, Objektbeschreibung und Änderungen; stehen in der offenen Liste (Abschnitt 1.1) |
 
-Insgesamt sind **48 Felder** verschlüsselt:
+Insgesamt sind **52 Felder** verschlüsselt (Stand 03.12.2026):
 
-- **41 mit dem Mandantenschlüssel**: Work (20, u. a. Sitzungsvorbereitung, Fraktionsarbeit, Termine,
-  Anträge mit dem Zustand des gemeinsamen Editors), Verwaltungs-RIS (18, davon 3 für die Anbindung an einen
+- **45 mit dem Mandantenschlüssel**: Work (24, u. a. Sitzungsvorbereitung, Fraktionsarbeit, Termine,
+  Anträge mit dem Zustand des gemeinsamen Editors, der Suchindex), Verwaltungs-RIS (18, davon 3 für die Anbindung an einen
   Protokolldienst: dessen API-Schlüssel und Entwürfe der Niederschrift), SMTP-Passwort und
   KI-Schlüssel der Organisation (2) und die Mail-Warteschlange (1)
 - **5 mit dem Hauptschlüssel**: plattformweite Zugangsdaten, nämlich SMTP-Passwort und früherer
@@ -46,6 +51,12 @@ fehlt. Ein weiterer Test schlägt an, sobald ein Feld, dessen Name nach Passwort
 Schlüssel klingt, weder verschlüsselt eingetragen noch begründet ausgenommen ist
 (etwa der Passwort-Hash).
 
+**Suchindex der eigenen Inhalte** (Issue #1698, [ADR](adr/20261203-work-suche-verschluesselt.md)): Er enthält
+Texte, Stämme und Vektoren aus Inhalten der Organisation und liegt deshalb nie im Klartext in der Datenbank. Je
+Objekt sind Suchteil und Text mit dem Mandantenschlüssel verschlüsselt, der Schnappschuss des ganzen Index in Teilen
+ebenso; lesbar bleiben nur Art, Kennung und Zeitpunkt einer Änderung. Entschlüsselt wird nur im Arbeitsspeicher der
+Anwendung, die sucht. Vektoren gelten wie Text als Inhalt, weil sich aus ihnen Text teilweise zurückgewinnen lässt.
+
 Die Geheimnisse der Systemeinstellungen und der Editor-Zustand der Dokumente sind seit dem
 26.09.2026 verschlüsselt. Die Migrationen `common/0006` und `work/0057` verschlüsseln den
 Bestand und leeren die früheren Spalten; die Spalten selbst entfallen mit einer Folgeversion.
@@ -58,6 +69,468 @@ aussichtslos, und ohne Salz findet das Token seinen Datensatz über einen Index.
 Modul führt die Token, die bewusst im Klartext bleiben, mit Begründung – etwa Abmeldelinks,
 die jede Mail erneut enthält, oder das absichtlich öffentliche Token der Fraktions-API. Ein
 Test schlägt an, sobald ein Token-Feld in keiner der beiden Listen steht.
+
+
+### 1.1 Inventar der Daten einer Organisation
+
+Maßgeblich ist der Code; diese Übersicht ist der Stand vom 02.12.2026 und lässt sich jederzeit neu erzeugen:
+`python manage.py krypto_inventar` (Zähler) bzw. `python manage.py krypto_inventar --markdown` (Tabelle).
+
+**Was zählt.** Inhaltsfeld ist jedes Text-, Zeichen-, JSON-, Datei- und IP-Adressfeld ohne feste Auswahlwerte eines
+Modells der Apps `work`, `tenants` und `session` oder eines Modells mit Fremdschlüssel auf ein Modell dieser Apps.
+Jedes steht an genau einer von drei Stellen:
+
+| Stelle | Datei | Bedeutung |
+|---|---|---|
+| verschlüsselt | `mandari/apps/common/crypto_registry.py` | Feld mit Schlüsselart; der Schlüsselwechsel arbeitet nur damit. Dazu `DATEI_VERWEISE`: Dateifelder ohne eigenen Inhalt, die nur den Speichernamen einer verschlüsselten Datei nennen und über sie lesen (Anlagen in Session) |
+| Klartext mit Grund | `mandari/apps/common/crypto_inventar.py` (`KLARTEXT_BEGRUENDET`) | technisch zwingende Metadaten (siehe Gründe unten); **wächst nur mit Freigabe der Projektleitung** (Label `klartext-freigabe`) |
+| noch offen | `mandari/apps/common/klartext_offen.json` | Inhalte, die noch verschlüsselt werden; **die Liste darf nur kürzer werden** |
+
+Nicht als Inhaltsfeld zählen Zeitstempel, Zahlen, Wahrheitswerte, Fremdschlüssel und Felder mit festen
+Auswahlwerten (Status, Art, Rolle); sie tragen keinen freien Inhalt. Modelle dieser Apps, die keine Daten
+einer Organisation sind (Landesprofile, Parteienverzeichnis, Rechtekatalog, Hilfeartikel der Plattform),
+stehen mit Grund in `PLATTFORMMODELLE`. Ein umbenanntes Feld oder Modell gilt als neu: Umbenennen heißt
+verschlüsseln.
+
+**Gründe für Klartext.** Kennung (Kurzname in Adressen, Nummer, amtlicher Schlüssel: zum Nachschlagen und für
+Eindeutigkeit), Prüfwert (Prüfsumme, Fingerabdruck, Hash oder Zufallswert eines Tokens), Darstellung (Farbe,
+Symbol), Technik (vom Programm erzeugt: MIME-Typ, Fehlerklasse, Auftrag), Schalter (Regeln, die das Programm bei
+jeder Anfrage auswertet), Protokollkette (Hash-Kette des Prüfprotokolls), Betreiber (Abrechnung, Bereitstellung),
+der Kundenname (für Betrieb, Abrechnung und Unterstützung nötig) und Öffentlich (wird auch ohne Anmeldung
+ausgeliefert: das Logo des Session-Mandanten im Bürgerportal und auf den Anmeldeseiten). Die Metadaten der
+Benachrichtigungen in Work (`work.Notification.metadata`) bleiben Klartext: Sie enthalten Kennungen, Status, Zähler
+und Schalter, und Abfragen filtern per JSON darauf (Entscheidung 03.12.2026). Bei Ankündigungen (#857) steht dort
+zudem der Linktext des Betreibers (`manage.py work_ankuendigung`), ein Plattformtext für alle Empfänger und kein
+Inhalt von Organisationen oder Personen (Entscheidung 05.12.2026); deren Texte stehen verschlüsselt in Titel und
+Nachricht der Benachrichtigung. Das Logo einer Organisation in Work (`tenants.Organization.logo`) ist dagegen
+verschlüsselt, weil es nur intern erscheint.
+
+**Stand 02.12.2026** (vor Schritt 2; mit der ersten Feldgruppe aus Schritt 2 sind 95 Felder verschlüsselt und 221
+offen):
+
+| Bereich | verschlüsselt | Klartext mit Grund | noch offen |
+|---|---|---|---|
+| Work | 21 | 33 | 108 |
+| Organisation | 2 | 11 | 29 |
+| Session | 18 | 56 | 129 |
+| Gemeinsam (Postausgang, Kontaktanfragen, Beschluss-Abos) | 1 | 5 | 8 |
+| **Summe** | **42** | **105** | **274** |
+
+Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste) und abgeleitete Daten:
+
+| Abgeleitete Daten | Stand |
+|---|---|
+| Dateien im Datei- und Objektspeicher (Anhänge, Dokumente, Briefköpfe, Sitzungspakete, Exporte) | Work-Anhänge, Unterlagen, Briefköpfe und Logos sowie in Session die Inhalte der Anlagen samt Fassungen, Sitzungsmappen und Einreichungs-Uploads mit Umschlag je Datei (Schritt 3); Exporte und Profilbilder folgen |
+| Extrahierter Text von Dateien (`text_content`) | verschlüsselt (`MotionDocument`, `SessionFile`) |
+| Dokumente samt Fassungen und gemeinsamer Bearbeitung (Editor-Zustand) | verschlüsselt (`Motion`, `MotionRevision`, `FactionNotesState`), auch Titel, Zusammenfassung, Kommentare und Schlagwörter |
+| Postausgang (Mails mit Anhängen bis zum Versand) | verschlüsselt |
+| Ereignisjournal, Idempotenzschlüssel, Aufträge | enthalten keine Inhalte, nur Kennungen und Namen geänderter Felder (Vertrag A5) |
+| Zwischenspeicher (Redis/Valkey) | nur flüchtig, ohne Persistenz und ohne Sicherung: Zähler und Kennungen, Sitzungen (`cached_db`), der Channels-Layer überträgt Änderungen des gemeinsamen Editors |
+| Suchindex | Work hat keinen; die Suche über eigene Inhalte (#1698) legt nur einen mit dem Mandantenschlüssel verschlüsselten Index ab (Abschnitt 1.3) |
+| KI-Funktionen | bekommen Inhalte entschlüsselt nur im Speicher für die Anfrage; Verläufe werden nicht gespeichert, protokolliert werden nur Zähler |
+| Protokolle der Anwendung | ohne Inhalte (`docs/PROTOKOLLIERUNG.md`) |
+| Prüfprotokolle der Organisation (`FactionAuditLog`, `SessionAuditLog`) | verschlüsselt (Akteur bzw. Objektbeschreibung, Änderungen, IP-Adresse, User-Agent); die Hash-Kette rechnet über die entschlüsselten Werte und bleibt prüfbar |
+
+<details>
+<summary>Tabelle je Modell (Stand 02.12.2026)</summary>
+
+**Work**
+| Modell | verschlüsselt | Klartext mit Grund | noch offen |
+|---|---|---|---|
+| `AdministrationConnection` | – | `token_hash` (Prüfwert), `token_prefix` (Prüfwert) | – |
+| `AgendaItemNote` | `content_encrypted` | – | – |
+| `AgendaItemPosition` | `reasoning_encrypted`, `position_text_encrypted` | – | – |
+| `AgendaPrivateNote` | `content_encrypted` | – | – |
+| `AgendaSpeechNote` | `content_encrypted` | – | `title`, `content` |
+| `AgendaSupplementaryDocument` | – | `mime_type` (Technik) | `title`, `description`, `url`, `file`, `filename` |
+| `CalendarFeedToken` | – | `token` (Prüfwert) | – |
+| `DataExport` | – | `file_path` (Technik), `error_message` (Technik) | – |
+| `DocumentFolder` | – | – | `name` |
+| `FactionAgendaItem` | `description_encrypted`, `decision_encrypted`, `notes_encrypted` | `number` (Kennung) | `title`, `reference_links`, `rejection_reason` |
+| `FactionAgendaItemAttachment` | – | `mime_type` (Technik) | `file`, `filename` |
+| `FactionAttendance` | – | – | `member_name_snapshot`, `guest_name`, `confirmed_final_by_name_snapshot`, `response_message`, `invitation_error`, `rsvp_reminder_error`, `reminder_error` |
+| `FactionAttendanceCertificate` | – | `token` (Prüfwert), `checksum` (Prüfwert) | – |
+| `FactionAuditLog` | – | `model_name` (Protokollkette), `prev_hash` (Protokollkette), `entry_hash` (Protokollkette) | `actor_label`, `ip_address`, `user_agent`, `object_repr`, `changes` |
+| `FactionDecision` | – | – | `decision_text`, `notes` |
+| `FactionMeeting` | `protocol_encrypted` | – | `title`, `description`, `cancellation_reason`, `chaired_by_name_snapshot`, `minute_taker_name_snapshot`, `location`, `video_link` |
+| `FactionMeetingException` | – | – | `reason`, `created_by_name` |
+| `FactionMeetingSchedule` | – | – | `name`, `default_location`, `default_video_link` |
+| `FactionMeetingType` | – | – | `name`, `settings` |
+| `FactionNotesState` | `yjs_encrypted` | `stand` (Prüfwert) | – |
+| `FactionProtocolEntry` | `content_encrypted` | – | `speaker_name_snapshot`, `action_assignee_name_snapshot` |
+| `FactionPublicApiAccess` | – | `token` (Prüfwert), `allowed_origins` (Schalter) | – |
+| `FactionStandardAgendaItem` | – | – | `title` |
+| `FileAnnotation` | `content_encrypted` | – | – |
+| `KiGuthabenBuchung` | – | `referenz` (Betreiber), `notiz` (Betreiber) | – |
+| `MeetingPreparation` | `notes_encrypted` | – | – |
+| `MemberAbsence` | – | – | `reason` |
+| `MemberChangeRequest` | – | – | `request_data`, `reason`, `decision_comment` |
+| `Motion` | `content_encrypted`, `yjs_document_encrypted` | – | `title`, `summary`, `tags` |
+| `MotionAdministrationEvent` | – | `key` (Technik) | – |
+| `MotionApproval` | – | – | `comment` |
+| `MotionChecklistItem` | – | – | `title` |
+| `MotionComment` | – | – | `selected_text`, `vorschlag`, `content` |
+| `MotionDocument` | – | `mime_type` (Technik) | `file`, `filename`, `text_content` |
+| `MotionEmailRecipient` | – | `confirmation_nonce` (Prüfwert) | `label`, `email` |
+| `MotionEmailSubmission` | – | – | `submitted_by_name`, `submitted_by_email`, `subject`, `attachment_names` |
+| `MotionRevision` | `content_encrypted` | – | `change_summary` |
+| `MotionShare` | – | – | `message` |
+| `MotionTemplate` | – | – | `name`, `description`, `content_template`, `structure_hints`, `signature_block` |
+| `MotionType` | – | `slug` (Kennung), `icon` (Darstellung), `color` (Darstellung) | `name`, `description`, `default_checklist` |
+| `Notification` | – | `event_key` (Technik) | `title`, `message`, `link`, `metadata` |
+| `NotificationPreference` | – | `type_settings` (Schalter) | – |
+| `OrganizationLetterhead` | – | – | `name`, `description`, `pdf_file`, `sender_line`, `address_block`, `footer_text`, `font_family`, `satz` |
+| `PaperComment` | `content_encrypted` | – | – |
+| `RisAnker` | – | `kennung` (Kennung) | `zurueckgelassen`, `frueherer_titel` |
+| `RisNeuzuordnung` | – | `ergebnis` (Technik), `verschoben` (Technik), `konflikte` (Technik), `juenger` (Technik) | – |
+| `SupportTicket` | `description_encrypted` | – | `subject`, `on_hold_reason` |
+| `SupportTicketAttachment` | – | `mime_type` (Technik) | `file`, `filename` |
+| `SupportTicketMessage` | `content_encrypted` | – | – |
+| `Task` | – | – | `title`, `description`, `tags` |
+| `TaskActivity` | – | – | `content`, `details` |
+| `TaskAttachment` | – | `mime_type` (Technik) | `file`, `filename` |
+| `TaskChecklistItem` | – | – | `title` |
+| `TaskComment` | – | – | `content` |
+| `TaskLabel` | – | – | `name` |
+| `Termin` | `description_encrypted` | – | `title`, `location`, `video_url` |
+| `Terminumfrage` | `description_encrypted` | – | `title`, `location` |
+
+**Organisation**
+| Modell | verschlüsselt | Klartext mit Grund | noch offen |
+|---|---|---|---|
+| `AdministrationContact` | – | – | `label`, `email` |
+| `CouncilParty` | – | `color` (Darstellung) | `name`, `short_name`, `email`, `contact_name`, `contact_phone` |
+| `Organization` | `smtp_password_encrypted`, `ai_api_key_encrypted` | `name` (Kundenname), `slug` (Kennung), `primary_color` (Darstellung), `secondary_color` (Darstellung), `registration_email_domains` (Schalter), `plan` (Betreiber), `billing_reference` (Betreiber), `provisioning_ref` (Betreiber) | `description`, `logo`, `contact_email`, `contact_phone`, `website`, `address`, `administration_email`, `coalition_name`, `smtp_host`, `smtp_username`, `smtp_from_email`, `smtp_from_name`, `ai_base_url`, `ai_anzeigename`, `ai_verarbeitungsort`, `ai_model`, `settings` |
+| `Role` | – | `color` (Darstellung) | `name`, `description` |
+| `Topic` | – | – | `name` |
+| `UserInvitation` | – | `token` (Prüfwert) | `email`, `message` |
+
+**Session**
+| Modell | verschlüsselt | Klartext mit Grund | noch offen |
+|---|---|---|---|
+| `SessionAPIToken` | – | `token` (Prüfwert), `token_prefix` (Prüfwert), `allowed_ips` (Schalter) | `name`, `description`, `last_used_ip` |
+| `SessionAgendaItem` | `resolution_text_encrypted`, `protocol_note_encrypted` | `number` (Kennung), `resolution_number` (Kennung) | `name`, `withdrawn_reason`, `resolution_text`, `protocol_note`, `implementation_recipient`, `implementation_note`, `implementation_public_note` |
+| `SessionAllowance` | – | `currency` (Schalter), `export_reference` (Kennung) | `notes` |
+| `SessionAllowanceRate` | – | `currency` (Schalter) | – |
+| `SessionAnmeldedienst` | `oidc_client_secret_encrypted` | `display_name` (Darstellung), `oidc_issuer` (Kennung), `oidc_client_id` (Kennung), `oidc_scopes` (Schalter), `saml_metadata_url` (Kennung), `saml_metadata` (Technik), `saml_idp_entity_id` (Kennung), `email_attribute` (Schalter), `groups_attribute` (Schalter), `allowed_domains` (Schalter), `confirmed_domains` (Betreiber), `group_roles` (Schalter), `mfa_values` (Schalter) | – |
+| `SessionApplication` | `additional_info_encrypted` | `reference` (Kennung), `content_digest` (Prüfwert) | `title`, `justification`, `resolution_proposal`, `financial_impact`, `submitter_name`, `submitter_email`, `submitter_phone`, `co_signers`, `processing_notes`, `urgency_reason` |
+| `SessionAttendance` | `response_reason_encrypted` | – | `interruptions`, `notes`, `excuse_reason` |
+| `SessionAttendanceDisruption` | – | – | `note` |
+| `SessionAuditLog` | – | `model_name` (Protokollkette), `prev_hash` (Protokollkette), `entry_hash` (Protokollkette) | `ip_address`, `user_agent`, `object_repr`, `changes` |
+| `SessionBody` | – | `slug` (Kennung), `ags` (Kennung), `rgs` (Kennung) | `name`, `short_name`, `local_rules` |
+| `SessionCircularResolution` | – | `reference` (Kennung) | `title`, `resolution_text`, `result_note` |
+| `SessionCosignature` | – | – | `comment` |
+| `SessionCosignatureRule` | – | – | `paper_type` |
+| `SessionDevice` | – | – | `label`, `serial_number`, `inventory_number`, `accessories`, `note` |
+| `SessionDeviceGrant` | – | – | `note` |
+| `SessionDeviceLog` | – | – | `note` |
+| `SessionFile` | – | `mime_type` (Technik) | `name`, `file`, `text_content` |
+| `SessionFileBlob` | – | `sha256` (Prüfwert) | `file`, `purge_reason` |
+| `SessionFileVersion` | – | `mime_type` (Technik) | `name`, `note` |
+| `SessionInvitation` | – | `token` (Prüfwert) | `email` |
+| `SessionInvitationDispatch` | – | – | `subject`, `message` |
+| `SessionInvitationRecipient` | – | `response_nonce` (Prüfwert) | `name`, `email`, `membership_role`, `error` |
+| `SessionLegislativeTerm` | – | – | `name` |
+| `SessionMeeting` | `internal_notes_encrypted`, `remote_access_encrypted` | – | `name`, `location`, `room`, `street_address`, `postal_code`, `locality`, `format_reason`, `public_access_url`, `public_access_note`, `cancellation_reason`, `invitation_text` |
+| `SessionMeetingPackage` | – | `fingerprint` (Prüfwert), `contents` (Technik), `error` (Technik) | `pdf_file`, `zip_file` |
+| `SessionMonthlyAllowance` | – | `export_reference` (Kennung) | – |
+| `SessionMonthlyRate` | – | – | `name`, `legal_basis` |
+| `SessionNiederschriftVorschlag` | `draft_text_encrypted`, `resolution_text_encrypted` | – | `vote_result` |
+| `SessionNumberCounter` | – | `scope` (Kennung) | – |
+| `SessionNumberRange` | – | `prefix` (Kennung), `pattern` (Schalter), `paper_types` (Schalter), `sub_pattern` (Schalter) | `name` |
+| `SessionOParlTombstone` | – | `oparl_type` (Technik) | – |
+| `SessionOrganization` | – | `allowance_currency` (Schalter) | `name`, `short_name`, `default_meeting_location`, `meeting_frequency` |
+| `SessionPaper` | `confidential_text_encrypted` | `reference` (Kennung) | `name`, `main_text`, `resolution_text`, `financial_impact_note` |
+| `SessionPaperVersion` | – | `status` (Technik), `previous_status` (Technik), `fingerprint` (Prüfwert), `reference` (Kennung) | `note`, `name`, `paper_type`, `main_text`, `resolution_text`, `financial_impact_note`, `details` |
+| `SessionPaperVersionFile` | – | `mime_type` (Technik), `sha256` (Prüfwert) | `name` |
+| `SessionPerson` | `phone_encrypted`, `address_encrypted`, `bank_account_holder_encrypted`, `bank_iban_encrypted`, `bank_bic_encrypted` | – | `title`, `given_name`, `family_name`, `form_of_address`, `email`, `contact_consent_evidence` |
+| `SessionProtocol` | `content_encrypted` | – | `content`, `approval_note`, `chair_name`, `recorder_name` |
+| `SessionProtocolCorrection` | `reason_encrypted`, `payload_encrypted` | – | `reason`, `changes`, `decision_note` |
+| `SessionProtokolldienst` | `api_key_encrypted` | `last_error` (Technik) | `base_url` |
+| `SessionProtokolldienstMeldung` | – | `error_code` (Technik) | `payload` |
+| `SessionReminderLog` | – | `dedup_key` (Technik) | `recipients` |
+| `SessionResolutionForwarding` | – | – | `recipient`, `note` |
+| `SessionRole` | – | `color` (Darstellung) | `name`, `description` |
+| `SessionRoleAssignment` | – | – | `note` |
+| `SessionSsoKonto` | – | `issuer` (Kennung), `subject` (Kennung), `roles` (Technik) | – |
+| `SessionStandardAgendaItem` | – | – | `name` |
+| `SessionSubmissionUpload` | – | `client_id` (Technik), `mime_type` (Technik), `sha256` (Prüfwert), `used_for_key` (Technik) | `name`, `file` |
+| `SessionTenant` | – | `name` (Kundenname), `slug` (Kennung), `ags` (Kennung), `primary_color` (Darstellung), `secondary_color` (Darstellung), `dcat_contributor_id` (Kennung), `reminder_settings` (Schalter) | `short_name`, `description`, `logo`, `contact_email`, `contact_phone`, `website`, `address`, `settings`, `oparl_license`, `reference_label`, `hybrid_basis_reference` |
+| `SessionTextBlock` | – | – | `title`, `content` |
+| `SessionUser` | – | `settings` (Schalter) | – |
+
+**Gemeinsam**
+| Modell | verschlüsselt | Klartext mit Grund | noch offen |
+|---|---|---|---|
+| `MailOutbox` | `payload_encrypted` | `kind` (Technik), `idempotency_key` (Technik), `task_id` (Technik), `route` (Technik), `error_code` (Technik) | – |
+| `ContactRequest` | – | – | `name`, `email`, `organization_name`, `message`, `admin_notes`, `ip_address`, `user_agent` |
+| `DecisionSubscription` | – | – | `email` |
+
+</details>
+
+### 1.2 Fahrplan zur Vollverschlüsselung
+
+Jeder Schritt ist abwärtskompatibel und hat einen Rückweg; die Datenmigration ist ein eigener Befehl mit
+Trockenlauf und Zähler, nie Teil einer Schema-Migration. Ausgeführt wird sie im Betrieb nach dem Deploy.
+
+| Schritt | Inhalt | Rückweg |
+|---|---|---|
+| 1 | Inventar, CI-Prüfung gegen neue Klartextfelder (`test_crypto_inventar.py`, `scripts/check_klartext_ratchet.py`) | – |
+| 2 | Felder: Text- und JSON-Felder bleiben in ihrer Spalte, der Wert wird als Geheimtext mit Kennzeichen gespeichert. Zeichenfelder werden dafür Textspalten (der Geheimtext ist länger als `max_length`, das weiter für Formulare gilt); Eindeutigkeitsregeln, Indizes und `Meta.ordering` auf verschlüsselten Spalten entfallen bzw. werden durch Blind-Indizes ersetzt. Lesen versteht Klartext und Geheimtext, Schreiben verschlüsselt. Suchen und Sortieren im Speicher je Organisation, Gleichheit über Blind-Index. Bestand per Befehl mit `--dry-run` und Zähler | derselbe Befehl mit `--rueckwaerts` schreibt Klartext zurück, bevor ein älterer Stand eingespielt wird |
+| 3 | Dateien: Umschlag je Datei (eigener Datenschlüssel, eingepackt mit dem Mandanten- oder, etwa beim Profilbild, dem Personenschlüssel), Auslieferung und Verarbeitung entschlüsseln im Speicher; Bestand per Befehl | Befehl entschlüsselt zurück |
+| 4 | Personenbezogene Angaben zusätzlich mit einem Schlüssel je Person, Löschen vernichtet den Schlüssel (Issue #1696, [ADR](adr/20261202-personenschluessel-tresor.md)) | Personenschlüssel bleiben bis zur Löschung erhalten |
+
+Der Schlüsselwechsel (`rotate_encryption`, Abschnitt 5) deckt jedes neu verschlüsselte Feld ab, weil jedes im
+Verzeichnis steht.
+
+**Stand Schritt 2 (Dezember 2026):** Die Technik ist da (`mandari/apps/common/feldverschluesselung.py`), die erste
+Gruppe von 53 Feldern ist umgestellt: Freitexte in Work (Aufgabenbeschreibung und -kommentare, Kommentare und
+Zusammenfassung von Dokumenten, Freigaben, Vorlagen für Dokumente, Beschlüsse und Absagegründe der Fraktionssitzung,
+Abwesenheiten, Änderungsanträge, Nachrichten von Benachrichtigungen und Einladungen) und in Session (Begründung und
+Beschlussvorschlag eingereichter Anträge, Notizen zu Anwesenheit, Sitzungsgeld, Geräten und Rollen, Einladungstexte,
+Umlaufbeschlüsse, Textbausteine, Absetzungsgründe, Erledigungsvermerke). Zweite Gruppe (17 Felder): Titel von Aufgaben,
+Dokumenten, Checklistenpunkten, Fraktionssitzungen, Terminen und Terminumfragen, Orte und Videolinks, Titel und Links
+der Sitzungsunterlagen, Betreffs von Support-Tickets, Titel von Benachrichtigungen und Redenotizen. Suchen und Sortieren
+nach diesen Titeln laufen im Speicher. Namen und Bezeichnungen, nach denen Formulare und Listen in der Datenbank
+sortieren (Ordner, Rollen, Dokumentarten, Vorlagen), folgen in einer weiteren Gruppe.
+
+#### Format
+
+```
+enc:v1:<art>:<mandant>:<Base64url(Nonce ‖ Geheimtext ‖ Tag)>
+```
+
+`art` ist `o` (Organisation) oder `s` (Session-Mandant), `mandant` dessen Kennung. AES-256-GCM mit dem
+Mandantenschlüssel; Feld (`app.Modell.feld`) und Mandant gehen als zusätzliche authentifizierte Daten ein, ein
+Geheimtext lässt sich also weder in ein anderes Feld noch zu einem anderen Mandanten kopieren. JSON-Felder speichern
+denselben Text als JSON-String. Werte ohne Kennzeichen sind Altbestand im Klartext und werden unverändert gelesen.
+
+Grenzen: Das Prüfprotokoll hat bis zur Umstellung alte und neue Werte dieser Felder im Klartext festgehalten; die
+Einträge bleiben (die Hash-Kette lässt sich nicht umschreiben) und laufen mit der Frist des Protokolls aus. Neue Einträge
+nennen nur, dass sich ein verschlüsseltes Feld geändert hat. Datenmigrationen (`RunPython`) mit historischen Modellen
+können diese Felder nicht schreiben (dort fehlt der Weg zum Mandanten); sie gehören in einen Befehl wie
+`inhalte_verschluesseln`. Fixtures (`loaddata`) mit Klartext in diesen Feldern werden abgewiesen.
+
+Für Entwickler: `VerschluesseltesTextfeld` (ersetzt `TextField` und, mit `einzeilig=True`, `CharField`) und
+`VerschluesseltesJSONFeld`; den Mandanten liefert `get_encryption_organization()` oder die Klasse `Mandantenbezug`
+mit `mandanten_pfad`. Eintrag im Verzeichnis mit `_text(…)`. `QuerySet.update()` und `bulk_update()` nehmen keinen
+Klartext an (`KlartextSchreibError`); `bulk_update` nach `fuer_massenschreiben()`. Suche im Speicher mit
+`treffer_im_speicher()`.
+
+- **Länge:** Ein früheres `CharField` (`einzeilig=True`) nimmt beim Speichern wie zuvor `varchar(n)` höchstens
+  `max_length` Zeichen auf (`DataError`, ohne den Wert zu nennen), auch bei `FELDVERSCHLUESSELUNG=aus`. Sonst stünde
+  ein längerer Wert in der Textspalte, den der Rückweg auf `varchar(n)` still kürzte.
+- **Eindeutigkeit:** `unique_together` auf einem verschlüsselten Feld greift nicht (der Geheimtext ist jedes Mal
+  anders). Die Klasse `EindeutigVerschluesselt` mit `eindeutig_verschluesselt = (("organization", "name"),)` ersetzt
+  sie: `save()` sperrt die Zeile der Organisation bis zum Ende der Transaktion und weist einen gleichen
+  entschlüsselten Wert ab (`IntegrityError` wie zuvor die Datenbank), `validate_unique()` meldet ihn im Formular.
+  `bulk_create()` und `update()` prüfen nicht. So bei Rolle, Thema und Ratsfraktion (`tenants.0037`).
+- **Admin:** Listen sortieren nicht nach verschlüsselten Spalten (`GeheimtextNichtSortierbarMixin`); der Test
+  `test_admin_geheimtext.py` prüft alle Admin-Klassen.
+
+#### Bestand umstellen (Betrieb)
+
+Nach dem Deploy, im Anwendungscontainer:
+
+1. `python manage.py inhalte_verschluesseln --dry-run` – zählt je Feld leer, Klartext, verschlüsselt, ohne Mandant
+   und unlesbar. „unlesbar“ muss 0 sein.
+2. `python manage.py inhalte_verschluesseln` – verschlüsselt den Klartext seitenweise (eine Transaktion je Seite,
+   jederzeit abbrechbar und wiederholbar; eine zwischenzeitliche Änderung der Anwendung gewinnt).
+3. Erneut `--dry-run`: „Klartext“ ist überall 0.
+
+Ausgegeben werden nur Anzahlen und Datensatzkennungen. Vor dem Lauf gehört wie immer eine frische Sicherung dazu.
+
+#### Rückweg
+
+Lesen versteht beides, deshalb ist ein Rückweg nur nötig, wenn ein Programmstand **vor** Schritt 2 wieder
+eingespielt werden soll:
+
+1. `FELDVERSCHLUESSELUNG=aus` in der Umgebung **aller** Dienste (Anwendung, alle Worker, Migrationsjob, Cron), neu
+   starten. Ab jetzt wird Klartext geschrieben.
+2. `python manage.py inhalte_verschluesseln --rueckwaerts` (verweigert ohne Schritt 1).
+3. `python manage.py inhalte_verschluesseln --dry-run`: „verschl.“ muss überall 0 sein. Sonst schreibt noch ein Dienst
+   mit eingeschaltetem Schalter; ihn umstellen und Schritt 2 wiederholen.
+4. Älteren Stand einspielen. Die Schema-Migrationen (`work.0110`, `session.0074`, `tenants.0035`) ändern nur den
+   Spaltentyp von Zeichen- zu Textspalten; der ältere Stand arbeitet mit Textspalten.
+   Ausnahmen mit eigener Sperre: `accounts.0016` (Konto), `session.0078` (Session-Person), `tenants.0036` und
+   `session.0079` (Adressen von Einladungen), `tenants.0037` (Organisation, Rollen, Themen, Ratsfraktionen,
+   Verwaltungskontakte), `session.0080` (Session-Mandant, Protokolldienst), `session.0081` (Inhalte in Session),
+   `session.0082` (Titel in Session) und `session.0083` (Namen der Stammdaten in Session) lassen sich erst
+   zurücknehmen, wenn
+   Schritt 2 gelaufen ist. `tenants.0037` legt beim Zurücknehmen die Eindeutigkeit von Rollen- und Themennamen und
+   Kurznamen der Ratsfraktionen je Organisation wieder als `unique_together` an; die Sperre bricht vorher ab, wenn ein
+   Wert doppelt vorkommt (dann zusammenführen oder umbenennen). `session.0081` bis `session.0083` brechen außerdem ab,
+   solange ein einzeiliger Wert länger ist als seine frühere Spalte: Der Typwechsel zurück auf `varchar(n)` kürzte ihn still.
+   `session.0078` legt neue Spalten für Kontakt- und Bankdaten an, die das
+   Zurücknehmen löscht, und der Typwechsel zurück auf `varchar` würde Geheimtext kürzen; beide brechen deshalb ab,
+   solange noch verschlüsselte Werte stehen. Bei `FELDVERSCHLUESSELUNG=aus` schreibt die Session-Person Kontakt- und
+   Bankdaten wieder mit dem Mandantenschlüssel in die bisherige Ablage, nie im Klartext.
+
+Wer die Migrationen selbst zurücknimmt (`migrate <app> <ältere Nummer>`), macht aus den Textspalten wieder
+`varchar(n)`. PostgreSQL kürzt dabei Geheimtext und zu lange Klartexte ohne Fehler. Deshalb endet jede
+Verschlüsselungsmigration mit einer Rückweg-Sperre (`apps/common/migration_rueckweg.py`, `rueckweg_sperre`). Sie
+bricht ab, solange in einem ihrer Felder noch Geheimtext steht oder ein einzeiliger Wert länger als `max_length` ist.
+Genannt werden nur Modell und Feld. Der Test `test_migration_rueckweg.py` prüft, dass keine Migration ohne Sperre
+ein Feld umstellt. `tresor.0001` bricht zurück ab, solange der Tresor vergebene Personenschlüssel hält (die Tabelle
+zu löschen wäre das Löschen jeder Person). `work.0111` hängt deshalb an `accounts.0015`: Wer den Personenschlüssel
+des Kontos zurücknimmt, nimmt vorher die Felder zurück, die mit ihm verschlüsselt sind.
+
+**Stand Schritt 3 (Dezember 2026):** Dateien bekommen einen Umschlag (`mandari/apps/common/dateiverschluesselung.py`).
+Erste Gruppe: Anhänge von Aufgaben, Fraktions-TOPs, Support-Tickets und Dokumenten, Unterlagen der
+Sitzungsvorbereitung und Briefköpfe.
+
+- Je Datei ein zufälliger Datenschlüssel (256 Bit). Im Datei- bzw. Objektspeicher liegt
+  `MANDARI-ENC2\n ‖ Abschnittsgröße ‖ Abschnitte`: der Inhalt in Abschnitten zu 1 MiB, jeder für sich mit
+  AES-256-GCM versiegelt (eigene Nonce und Tag); Feld (`app.Modell.feld`), Abschnittsgröße, Nummer und „letzter
+  Abschnitt“ sind zusätzliche authentifizierte Daten. Vertauschte, fehlende, angehängte oder veränderte Abschnitte
+  fallen beim Lesen auf, ein abgeschnittenes Ende schon beim Öffnen (der letzte Abschnitt ist immer kürzer als ein
+  voller, notfalls leer, und wird beim Öffnen gleich geprüft). Der Datenschlüssel steht, eingepackt mit dem Mandantenschlüssel, in der Spalte
+  `<feld>_schluessel` neben dem Dateifeld (Migration `work.0112`). Dateien im ersten Format
+  (`MANDARI-ENC1\n ‖ AES-256-GCM(Datenschlüssel, Inhalt)`, bis Dezember 2026) bleiben lesbar.
+- Ein Wechsel des Mandantenschlüssels packt nur diese Spalte neu ein (sie steht im Verzeichnis wie jedes Binärfeld);
+  die Dateien bleiben unverändert.
+- Lesen über das Feld (`open("rb")`, `read()`, `chunks()`, `lesen()` für einen eigenen Handle, Auslieferung über
+  `attachment_response`) liefert Klartext, auch für Dateien aus der Zeit davor (ohne Kennzeichen). Gelesen wird
+  abschnittsweise und mit Sprüngen (`seek`, etwa für den PDF-Leser): Im Speicher liegt höchstens ein Abschnitt, auch
+  bei einer großen Sitzungsmappe. Geschrieben wird über eine temporäre Datei (bis 8 MiB im Speicher, darüber auf der
+  Platte); `size` ist die Größe des Klartexts.
+- Wer am Feld vorbei direkt in den Speicher schreibt (`storage.save`), schreibt Klartext.
+
+Bestand umstellen, nach dem Deploy im Anwendungscontainer: `python manage.py dateien_verschluesseln --dry-run`, dann
+ohne `--dry-run`, dann erneut `--dry-run` („Klartext“ 0). Jede Datei wird unter einem neuen Namen geschrieben; der
+Datensatz wird nur umgestellt, wenn er noch auf die alte Datei zeigt. Die alte Datei wird erst gelöscht, wenn kein
+Datensatz sie mehr nennt. Rückweg wie bei den Feldern: `FELDVERSCHLUESSELUNG=aus` für alle Dienste, dann
+`dateien_verschluesseln --rueckwaerts`, Trockenlauf prüfen – **erst danach** die Migration `work.0112` zurücknehmen
+(sie löscht die Spalten mit den Datenschlüsseln; ihre Rückweg-Sperre bricht ab, solange dort noch ein Schlüssel
+steht). Eine Sicherung des Dateispeichers vor dem Lauf gehört dazu.
+
+Ob eine Datei verschlüsselt ist, entscheidet die Schlüsselspalte, nicht der Dateianfang: Ist ein Datenschlüssel
+gesetzt, muss die Datei dazu passen, sonst wird sie nicht ausgeliefert (404) und der Befehl meldet sie als Fehler. Wer
+im Speicher eine Datei durch eigenen Klartext ersetzt, kann sie so nicht als echt ausliefern lassen. Dateien im ersten
+Format werden zum Lesen noch ganz in den Speicher geladen; `dateien_verschluesseln` schreibt nur das neue Format.
+
+**Dateien in Session** (`session.0084`, Entscheidung 4 vom 05.12.2026): Verschlüsselt wird der Inhalt
+(`SessionFileBlob.file`), den das Speicherkonzept (#226) je Mandant nur einmal ablegt, unter einem Zufallsnamen
+(der Dateiname einer Anlage ist selbst Inhalt und steht verschlüsselt in der Datenbank). Die Anlage
+(`SessionFile.file`) nennt nur den Speichernamen ihres aktuellen Inhalts und liest und schreibt über ihn
+(`InhaltsverweisFeld`, `mandari/apps/session/dateiverweis.py`): Download, OParl, Fassungen, Suche und Sitzungsmappe
+bekommen Klartext, ohne den Inhalt zu kennen; `SessionFile(file=…)` legt den Inhalt dedupliziert und verschlüsselt ab.
+Die Prüfsumme (`sha256`) gilt dem Klartext; dedupliziert wird wie bisher je Mandant. Eigene verschlüsselte Dateien
+haben die Sitzungsmappen (`pdf_file`, `zip_file`; sie enthalten ggf. nichtöffentliche Inhalte) und die vorab
+hochgeladenen Anlagen der Einreichung. Die Datenschutz-Löschung eines Inhalts löscht Datei und Datenschlüssel.
+`dateien_verschluesseln` erfasst vorher Anlagen aus der Zeit vor der Versionierung (Datei ohne Inhalt) als Fassung
+und zieht die Anlagen mit, wenn ihr Inhalt einen neuen Namen bekommt; ebenso auf dem Rückweg, damit ein älterer
+Programmstand die Datei der Anlage direkt lesen kann. Die Migration `session.0084` geht erst zurück, wenn kein
+Datenschlüssel mehr gesetzt ist (Rückweg-Sperre). Damit steht kein Inhaltsfeld mehr in der offenen Liste.
+
+**Logos der Work-Organisationen** (`tenants.0038`): Sie erscheinen nur in Work, also nur für Mitglieder, und liegen
+deshalb verschlüsselt wie die Anhänge (`VerschluesseltesBildfeld`, Spalte `logo_schluessel`). Ausgeliefert werden
+sie über `/work/<organisation>/logo/` (`work:organization_logo`): nur an Mitglieder, auch an Gäste und
+Mitgliedschaften im Auslauf, nur wenn der Inhalt an der Signatur ein Rasterbild ist, mit `Cache-Control: private`.
+Die Adresse (`Organization.logo_url`) wechselt mit jedem Hochladen. Die Einladungsseite (noch kein Mitglied) bettet
+das Logo als `data:`-Adresse ein; Briefkopf-Export (PDF, DOCX) liest es über das Feld. Unter `/media/` sind
+`organizations/logos/` geschützt, auch für Altbestand im Klartext vor `dateien_verschluesseln`. Ein ersetztes Logo
+wird erst gelöscht, wenn das neue samt Schlüssel gespeichert ist. Logos der Parteien
+(`tenants.PartyGroup`) gehören zur Plattform und bleiben unverschlüsselt, ebenso das öffentlich gezeigte Logo des
+Session-Mandanten (Grund „Öffentlich“).
+
+`save(update_fields=[…])` mit einer neuen Datei in einem verschlüsselten Dateifeld, aber ohne dessen Spalte
+`<feld>_schluessel`, bricht mit einem Fehler ab, bevor etwas geschrieben wird (ein unverändertes Feld in der Liste,
+etwa aus `update_or_create`, ist harmlos): Sonst stünde die neue Datei ohne ihren Datenschlüssel in der
+Datenbank und wäre verloren. Wer eine Datei über das Feld löscht oder ihren Namen leert („Löschen“-Haken im
+Formular), leert beim Speichern auch die Schlüsselspalte; die Rückweg-Sperre zählt nur Zeilen mit Datei.
+`dateien_verschluesseln` hält neue Dateinamen in der Länge der Spalte und lässt eine Zeile, die die Datenbank abweist,
+unverändert (als Fehler gemeldet, die übrigen laufen weiter).
+
+### 1.3 Schnittstelle für Suche und KI
+
+Funktionen, die Inhalte auswerten (Suche über eigene Inhalte #1698, KI), arbeiten auf dem Server mit
+entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext und protokollieren keine Inhalte.
+
+- **Lesen:** Verschlüsselte Felder liefern am Modell, in `values()` und `values_list()` den Klartext (die
+  transparent verschlüsselten Felder aus Schritt 2 ohne Änderung am lesenden Code). Abfragen mit `filter(…__icontains=…)` oder `order_by()` auf
+  verschlüsselten Feldern sind nicht möglich; gefiltert und sortiert wird nach dem Laden je Organisation.
+- **Abgeleitete Daten ablegen** (etwa ein Suchindex): als Binärwert, verschlüsselt mit dem Mandantenschlüssel über
+  `TenantEncryption(organisation).encrypt_bytes()` und `decrypt_bytes()` (`apps/common/encryption.py`), Feld im
+  Verzeichnis `crypto_registry.py` eintragen.
+- **Gleichheit ohne Klartext** (Blind-Index): HMAC-SHA-256 über den normalisierten Wert mit einem Schlüssel, der
+  zweckgebunden aus dem Mandantenschlüssel abgeleitet wird
+  (`apps.common.feldverschluesselung.blind_index(mandant, wert, zweck=…)`). Ein Blind-Index verrät, welche Werte
+  gleich sind, sonst nichts; er taugt nicht für Teilworte oder Sortierung.
+- **Blind-Index ohne Mandanten** (Issue #1696): Die Adresse eines Kontos ist mit dem Personenschlüssel verschlüsselt;
+  Anmeldung, Einladungen und Suche nach Adresse laufen über `accounts.User.email_index`
+  (`User.objects.email_index(adresse)`, `mit_email()`, `find_by_email()`), HMAC-SHA-256 der klein geschriebenen
+  Adresse mit einem zufälligen Schlüssel je Zweck (`common.Indexschluessel`, mit dem Hauptschlüssel eingepackt,
+  `blind_index_plattform()`). Ein Wechsel des Hauptschlüssels packt ihn nur neu ein; die Indizes bleiben gültig.
+  Namen und Adressen werden im Speicher sortiert (`sortiert(objekte, "user__last_name", …)`).
+  Grenze: Nach dem Löschen eines Kontos bleiben `email_index` (in den Sicherungen bis zu deren Frist) und der
+  Indexschlüssel bestehen. Die Adresse ist dann nicht mehr lesbar; wer Hauptschlüssel und Sicherung hat, könnte
+  aber eine vermutete Adresse daran prüfen.
+- **Session-Person** (Issue #1696): Adresse, Telefon, Anschrift und Bankverbindung mit dem Personenschlüssel
+  (`telefon`, `anschrift`, `kontoinhaber`, `iban`, `bic`; die binäre Altablage `*_encrypted` zieht
+  `inhalte_verschluesseln` um). Namen, Titel und Anrede mit dem Mandantenschlüssel: Sie bleiben nach dem
+  Löschlauf für ausgeschiedene Personen lesbar, weil Niederschriften und Abrechnungen sie aufbewahren.
+- **Bürgerdaten in Insight** (Issue #1696): Kontaktanfragen (Name, Adresse, Organisation, Nachricht, interne
+  Notizen, IP-Adresse, Browser) und Beschluss-Abos (Adresse) haben je Datensatz einen eigenen Personenschlüssel im
+  Tresor (`person=SELBST`, Migration `insight_core.0080`). Wird eine Anfrage oder ein Abo gelöscht, auch als
+  Kaskade mit dem Tagesordnungspunkt, wird sein Schlüssel vernichtet (Anlass „Bürgerdaten gelöscht“). Ein Abo wird
+  über den Blind-Index `email_index` der klein geschriebenen Adresse wiedergefunden, eindeutig je
+  Tagesordnungspunkt. Für den Bestand trägt `inhalte_verschluesseln` ihn nach; bis dahin vergleicht das Eintragen
+  die wenigen Abos ohne Index nach dem Entschlüsseln. Die Admin-Suche der Kontaktanfragen vergleicht im Speicher.
+  Alle Inhaber eines Personenschlüssels stehen in einer Liste (`apps/tresor/dienst.py`, `INHABER`); sonst würde
+  ihr Schlüssel beim Löschen nicht vernichtet und nach einer Wiederherstellung des Tresors nicht als vergeben erkannt.
+  Ein Test prüft jedes Modell mit `PersonenschluesselFeld`. Eine Adresse, deren Schlüssel gerade nicht zu haben ist,
+  bekommt keine Statusmail (Warnung im Log) und behält beim Speichern ihren Index.
+- **Einladungen** (Work und Session): Die Adresse ist mit dem Mandantenschlüssel verschlüsselt. Gesucht wird nur
+  unter den offenen Einladungen, und das nach dem Entschlüsseln (`mit_adresse(queryset, adresse)`, ohne Rand und
+  Schreibweise). Es sind wenige Zeilen, deshalb gibt es keinen zusätzlichen Index; ein nicht lesbarer
+  Mandantenschlüssel bricht die Suche ab, statt eine Einladung zu übergehen (verwaiste Konten bleiben dann stehen).
+- **Die Organisation selbst** (`tenants.Organization`) verschlüsselt ihre Inhalte mit dem eigenen Schlüssel
+  (`paths=(SELF,)`): Beschreibung, Kontakt, Anschrift, Website, Absender und Zugang des eigenen Mailservers, eigene
+  KI-Anbindung, Einstellungen. Der Name bleibt Klartext (Kundenname für Betrieb und Abrechnung). Eine neue
+  Organisation bekommt ihren Schlüssel schon beim Anlegen (`Organization.save()`), damit diese Felder beim ersten
+  Speichern verschlüsselt werden können. Folge für das Löschen per Schlüssel (#1697): Wer den Schlüssel einer
+  Organisation vernichtet, muss auch ihre Zeile löschen oder leeren. Sonst scheitert jedes Laden der Organisation
+  an ihren eigenen Feldern. Dasselbe gilt für den **Session-Mandanten** (`session.SessionTenant`): Kurzname,
+  Beschreibung, Kontakt, Anschrift, Website, Lizenz der offenen Daten, Bezeichnung der Vorlagennummer, Fundstelle
+  der Hybridregel und Einstellungen; Name und Slug bleiben Klartext (Kennung in Adressen und OParl). Mit dem
+  Mandantenschlüssel verschlüsselt sind auch die Adresse des Protokolldienstes und die Nutzdaten seiner Meldungen,
+  solange sie auf die Zustellung warten.
+- **Inhalte in Session** (`session.0081`): Sachverhalt, Beschlussvorschlag und finanzielle Auswirkungen der
+  Vorlagen und ihrer Fassungen, Beschlusstexte, Protokollvermerke und Umsetzungsangaben der Tagesordnungspunkte,
+  Ort, Anschrift und Zugang der Sitzungen, Standardort und Turnus der Gremien, Ortsrecht der Körperschaft. Das gilt
+  auch für öffentliche Vorlagen und Sitzungen: Öffentlich oder nicht entscheidet in Session ein Schalter je Zeile,
+  nicht die Spalte, und die öffentliche Kopie liegt ohnehin im RIS-Bestand (bewusst Klartext, Abschnitt 1). Gesucht
+  wird mit `treffer_im_speicher` unter den schon eingegrenzten Zeilen (Mandant, Rechte, Filter); Aktenzeichen und
+  Beschlussnummer bleiben Kennungen im Klartext.
+- **Titel in Session** (`session.0082`): Name der Sitzung, Betreff von Tagesordnungspunkt, Vorlage und Fassung. Ein
+  nichtöffentlicher Betreff verrät oft schon den Inhalt (Personal-, Grundstücks- und Vergabesachen). Listen
+  sortieren nach Datum, Nummer und Position, nie nach dem Titel; gesucht wird im Speicher. Wo eine Suche über
+  viele Mandanten läuft (Leitstelle), entschlüsselt `treffer_im_speicher(…, grenze=…)` in der Reihenfolge der
+  Liste und hört nach so vielen Treffern auf, wie die Liste zeigt. Ohne serverseitige Cursor (hinter PgBouncer)
+  überträgt die Datenbank die eingegrenzten Kandidaten trotzdem vollständig. Die Vorlagenart von Fassung und Mitzeichnungsregel ist
+  kein Inhalt, sondern ein Schlüssel aus denselben festen Auswahlwerten wie bei der Vorlage (`VORLAGENARTEN`).
+- **Namen der Stammdaten in Session** (`session.0083`): Name und Kurzname von Körperschaft und Gremium, Name von
+  Wahlperiode, Nummernkreis und Standard-TOP. Auch ein Gremienname kann den Inhalt verraten (Arbeitskreise,
+  Findungs- und Personalkommissionen). `Meta.ordering` sortiert nach Anlage statt nach Namen; Auswahlfelder und
+  Übersichten sortieren nach dem Laden (`sortiert()`, `auswahl_sortieren()`, für Körperschaften
+  `body_service.rangfolge()`: Standard zuerst, dann nach Namen). Der Slug der Körperschaft bleibt Kennung im
+  Klartext (Adresse der Seite).
+- **Suche im Speicher:** `treffer_im_speicher(queryset, suchtext, *felder)` liefert die Kennungen der Zeilen eines
+  schon eingegrenzten Querysets, deren entschlüsselte Felder den Suchtext enthalten. Gemessen (lokal, Beschlüsse mit
+  rund 2.000 Zeichen Text): rund 0,1 ms je Zeile, also 0,2 s bei 2.000 und 1 s bei 10.000 Beschlüssen. Ohne Anmeldung
+  (öffentliche Beschlüsse und Fraktionsprotokolle in Insight) ist sie deshalb je IP-Adresse gedrosselt
+  (`INSIGHT_SEARCH_PER_IP_MINUTE`, Vorgabe 20 je Minute); darüber sucht Insight nur noch nach der Beschlussnummer
+  bzw. findet keine Protokolle und sagt das.
+- **Mandanten anlegen:** Organisation und Session-Mandant verschlüsseln eigene Felder mit dem eigenen Schlüssel. Ihn
+  legt `save()` an und ebenso `bulk_create()` (`MandantenManager`); `bulk_create()` mit `update_conflicts` oder
+  `ignore_conflicts` wird abgewiesen, weil die bestehende Zeile ihren Schlüssel behielte; `post_save` (etwa die
+  Standardrollen) läuft bei `bulk_create()` wie immer nicht. Frühere URL- und E-Mail-Felder behalten im
+  Formular `forms.URLField` (ergänzt `https://`) bzw. `forms.EmailField`.
+- **Nach einem Wechsel des Mandantenschlüssels** sind Blind-Indizes und abgeleitete Indizes mit dem alten
+  Schlüssel nicht mehr passend. Sie müssen sich aus den Inhalten neu aufbauen lassen; `rotate_encryption` sendet
+  je Mandant das Signal `apps.common.feldverschluesselung.mandantenschluessel_gewechselt` (`sender` ist das
+  Mandantenmodell, `mandant_pk` die Kennung), nach dem neuen Schlüssel und nach dem Abschluss.
 
 ## 2. Eingesetzte Verfahren
 
@@ -138,8 +611,23 @@ ENCRYPTION_MASTER_KEY          (32 Byte, aus der Umgebung, nie in der Datenbank)
         │
         ├── verschlüsselt ──► plattformweite Zugangsdaten (Systemeinstellungen, KI-Anbieter)
         │
+        ├── verschlüsselt ──► Personenschlüssel je Person (nur im Schlüsseltresor, eigener Server)
+        │                           └──► personenbezogene Angaben (Telefon, Abwesenheitsgründe, …)
+        │
         └── abgeleitet ────► 2FA-Schlüssel ──► TOTP-Geheimnisse, Backup-Codes
 ```
+
+**Personenschlüssel (Issue #1696, [ADR](adr/20261202-personenschluessel-tresor.md)):** zufällig je Person (Konto
+oder in Session erfasste Person), eingepackt mit dem Hauptschlüssel, gespeichert **nur** im Schlüsseltresor
+(`apps/tresor`, eigene Datenbank `TRESOR_DATABASE_URL`). Die Hauptdatenbank kennt nur die Kennung (am Konto bzw. an
+der Person, `personenschluessel`, und im Geheimtext `enc:v1:p:<kennung>:…`). Löschen der Person vernichtet den
+Schlüssel (nach dem erfolgreichen Ende der Transaktion, protokolliert im Tresor und im Sicherheitsprotokoll); ab dann
+sind ihre Angaben auch in jeder Sicherung der Hauptdatenbank unlesbar. Bei Session-Personen vernichtet der Löschlauf
+nach Fristende den Schlüssel, der Name bleibt (Niederschriften, Beschlüsse). Erstes umgestelltes Bündel: Telefon des
+Kontos, Abwesenheitsgründe, Änderungsanträge zu den eigenen Daten, Einwilligungsnachweis der Session-Person
+(`KeyKind.PERSON` im Verzeichnis). Ein Wechsel des Hauptschlüssels packt die Personenschlüssel neu ein; die
+Personenschlüssel selbst wechseln nicht. Betrieb, Sicherung und Wiederherstellung: `docs/BACKUP.md`, Abschnitt
+„Schlüsseltresor“.
 
 Der 2FA-Schlüssel wird nicht gespeichert, sondern zweckgebunden aus dem Hauptschlüssel
 abgeleitet (SHA-256 mit festem Kontext) und mit Fernet genutzt (AES-128-CBC mit
@@ -163,7 +651,7 @@ Mandantenschlüssel nicht die Daten anderer Organisationen betrifft.
 | Erzeugung Mandantenschlüssel | Automatisch beim Anlegen einer Organisation |
 | Aufbewahrung | Hauptschlüssel in der Umgebung, getrennt vom Server gesichert |
 | Wechsel | `manage.py rotate_encryption` — Hauptschlüssel-Ebene und Mandantenschlüssel getrennt oder gemeinsam, ohne Ausfallzeit; Ablauf in Abschnitt 5 |
-| Vernichtung | Mit dem Löschen der Organisation entfällt der Mandantenschlüssel; ein vorheriger Mandantenschlüssel wird mit dem Abschluss eines Wechsels gelöscht |
+| Vernichtung | Mit dem Löschen der Organisation entfällt der Mandantenschlüssel im laufenden Bestand; ein vorheriger Mandantenschlüssel wird mit dem Abschluss eines Wechsels gelöscht. Sicherungen der Hauptdatenbank enthalten ihn bis zum Ablauf ihrer Frist ([DATENSCHUTZ.md](DATENSCHUTZ.md), Abschnitt 3.6); nur Personenschlüssel liegen allein im Tresor |
 
 ## 5. Schlüsselwechsel (Routine und Notfall)
 
@@ -243,7 +731,8 @@ gehört eine frische Datenbanksicherung dazu.
    verschlüsselt alle Inhalte neu. Der bisherige Schlüssel bleibt vorerst zum Lesen
    erhalten.
 3. Anwendung neu starten. Danach schreibt keine Instanz mehr mit einem Schlüssel, den sie
-   vor dem Wechsel geladen hat.
+   vor dem Wechsel geladen hat. (Entpackte Mandantenschlüssel hält ein Prozess höchstens 60 Sekunden; der
+   Neustart bleibt trotzdem Pflicht.)
 4. `python manage.py rotate_encryption --finalize` – verschlüsselt Nachzügler neu und
    löscht die bisherigen Mandantenschlüssel. Die Prüfung am Ende muss für beide
    Schlüsselarten 0 melden.
@@ -316,6 +805,25 @@ Der zweite Faktor ist bewusst **nicht** im Django-Admin sichtbar. Ein Zurückset
 erfolgt über `manage.py reset_two_factor --reason`, wobei der Anlass protokolliert
 wird; ins Protokoll gelangt dabei nur die Anzahl entfernter Einträge, nie ein
 Datensatz.
+
+**Admin-Protokoll** (`django_admin_log`, Teil von #1695): Django trüge bei jeder Änderung im Admin die Bezeichnung
+des Objekts (`str(obj)`) ein, bei verschlüsselten Inhalten also Klartext. `apps/common/admin_protokoll.py` ersetzt
+das für alle Modelle durch Art und Kennung und nimmt die Bezeichnungen von Inline-Objekten aus der Änderungsnachricht;
+`manage.py admin_protokoll_neutralisieren` setzt den Bestand ebenso. Ältere Sicherungen enthalten die Bezeichnungen,
+bis ihre Aufbewahrungsfrist abläuft.
+
+**Freigaben an andere Organisationen** (Work, Issue #582, ADR
+[Freigabe an andere Organisationen](adr/20261203-freigabe-an-organisationen.md)): Eine Freigabe ist eine
+Berechtigung, kein Schlüssel. Geteilte Dokumente bleiben unter dem Mandantenschlüssel der Eigentümerin; die
+Anwendung entschlüsselt sie für Mitglieder der empfangenden Organisation erst nach der Rechteprüfung, wie für die
+eigenen Mitglieder. Kein Mandantenschlüssel wird weitergegeben, nichts wird umgeschlüsselt oder kopiert; ein
+Entzug braucht deshalb kein Umschlüsseln. Mit den Stufen „Kommentieren“ und „Bearbeiten“ (Nachtrag 05.12.2026)
+speichert die Anwendung, was Mitglieder der empfangenden Organisation schreiben (Text, Kommentare), ebenfalls unter
+dem Schlüssel der Eigentümerin. Ende-zu-Ende verschlüsselte Kommentare der Eigentümerin erreichen sie nicht; ihre
+eigenen Kommentare sind dann nicht Ende-zu-Ende verschlüsselt und so gekennzeichnet. Freigaben an einzelne Personen
+und an Koalitionen (Nachtrag 06.12.2026) ändern daran nichts: Sie sind ebenfalls nur Berechtigungen. Der Name einer
+Koalition liegt unter dem Mandantenschlüssel der pflegenden Organisation (`work.Koalition.name`); tritt sie aus, wird
+er mit dem Schlüssel der Nachfolgerin neu verschlüsselt.
 
 ## 7. Notfallvorsorge
 

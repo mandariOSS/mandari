@@ -119,9 +119,9 @@ from .sitemap import (
     robots_txt,
     sitemap_index,
 )
+from .sitzung_stand import meeting_stand, meeting_stand_teile
 from .subscriptions import (
     SubscribeView,
-    _send_confirmation_email,
     confirm_subscription,
     manage_subscription,
     unsubscribe,
@@ -167,7 +167,6 @@ __all__ = [
     "_check_rate_limit",
     "_file_proxy_error",
     "_get_client_ip",
-    "_send_confirmation_email",
     "body_sitemap",
     "body_sitemap_seite",
     "indexnow_schluessel",
@@ -195,6 +194,8 @@ __all__ = [
     "map_markers",
     "meeting_live",
     "meeting_live_kino",
+    "meeting_stand",
+    "meeting_stand_teile",
     "neighborhood_autocomplete",
     "neighborhood_results",
     "offene_daten",

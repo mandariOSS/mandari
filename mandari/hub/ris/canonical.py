@@ -115,6 +115,12 @@ def with_limited_text(queryset: QuerySet[Any]) -> QuerySet[Any]:
     ``MAX_TEXT_CHARS`` Zeichen, gekürzt in der Datenbank (Attribut ``text_begrenzt``), auch wenn ein älterer, längerer
     gespeichert ist; den Volltext lädt die Abfrage nicht. Ausgegeben wird er mit ``file_text``.
     """
+    from apps.common.feldverschluesselung import VERSCHLUESSELTE_FELDKLASSEN
+
+    if isinstance(queryset.model._meta.get_field("text_content"), VERSCHLUESSELTE_FELDKLASSEN):
+        # Verschlüsselt (Session-Anlagen, #1695): In der Datenbank gekürzt käme Geheimtext heraus; gekürzt wird nach
+        # dem Entschlüsseln (file_text)
+        return queryset
     begrenzt: QuerySet[Any] = queryset.defer("text_content").annotate(
         text_begrenzt=Substr("text_content", 1, MAX_TEXT_CHARS)
     )

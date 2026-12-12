@@ -20,14 +20,16 @@ from django.views.generic import TemplateView, View
 
 logger = logging.getLogger("apps.work.motions")
 
+from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
 from apps.common.mixins import WorkViewMixin
 from apps.common.next_url import safe_next_url
 from apps.work.befehle import antrag_freigaben, ausfuehren
 from apps.work.rahmen import NeueVorlageMixin
+from apps.work.ris import wissensbasis
 from apps.work.stats_text import documents_sentence, documents_sentence_links
 
-from .. import freigaben
-from ..administration_feedback import with_administration_reference
+from .. import ablage, freigaben
+from ..administration_feedback import fill_references
 from ..models import (
     DocumentFolder,
     FolderGuestShare,
@@ -78,6 +80,36 @@ def _stand_nach_status(visible: QuerySet[Motion], today: date) -> dict[str, int]
     }
 
 
+def _ablage_kontext(context: dict[str, Any], membership: Any, flattened: list[Any], seite: int) -> None:
+    """
+    Angaben für die Ablage wie in einem Cloud-Speicher (Issue #1820): Aktionen je Zeile, Unterordner des geöffneten
+    Ordners oben in der Liste (nur auf Seite 1 und ohne Suche oder Filter), der Ordnerbaum für Verschieben und Ziehen.
+    """
+    gesperrt = ablage.gesperrte_ordner(flattened)
+    ablage.Zeilenaktionen(membership, gesperrt).anheften([row["motion"] for row in context["motion_rows"]])
+    ordner_teilen = membership.has_permission("guests.manage") or membership.has_permission("motions.share")
+    for eintrag in context["folder_entries"]:
+        eintrag["locked"] = eintrag["folder"].id in gesperrt
+        eintrag["can_share"] = eintrag["can_manage"] and ordner_teilen and not eintrag["locked"]
+    context["ordner_mit_organisationen"] = membership.has_permission("motions.share")
+    aktuell = context["current_folder"]
+    context["aktueller_eintrag"] = next(
+        (
+            eintrag
+            for eintrag in context["folder_entries"]
+            if aktuell is not None and eintrag["folder"].id == aktuell.id
+        ),
+        None,
+    )
+    alle_unterordner = ablage.unterordner(aktuell, context["folder_entries"])
+    context["hat_unterordner"] = bool(alle_unterordner)
+    zeigen = seite == 1 and not context["mit_unterordnern"]
+    context["unterordner"] = alle_unterordner if zeigen else []
+    config = context["document_manager_config"]
+    config["folders"] = ablage.ordner_daten(context["folder_entries"], gesperrt)
+    config["documents"] = [str(row["motion"].id) for row in context["motion_rows"]]
+
+
 class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
     """List of documents (formerly motions)."""
 
@@ -96,13 +128,18 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         visible = Motion.visible_to(self.membership)
         motions = visible
 
-        # Ordner-Filter (?ordner=<id>): Ordner inkl. aller Unterordner.
-        # Fremde/ungültige Ordner → 404 (Org-Grenze).
+        # Ordner (?ordner=<id>) wie in einem Cloud-Speicher (Issue #1820): die eigenen Dokumente des Ordners; Suche,
+        # Filter und ?unterordner=1 erfassen auch alle Unterordner. Die bisherige Vorlage hat weder Unterordner noch
+        # den Schalter und zeigt deshalb weiter den ganzen Teilbaum. Fremde/ungültige Ordner → 404 (Org-Grenze).
         current_folder = None
+        subtree_ids: list[Any] | None = None
         folder_param = self.request.GET.get("ordner")
+        context["mit_unterordnern"] = not self.neue_ansicht() or ablage.mit_unterordnern(self.request.GET)
         if folder_param:
             current_folder = _get_org_folder_or_404(self.organization, folder_param, self.membership)
-            subtree_ids = [current_folder.id] + [f.id for f in current_folder.get_descendants()]
+            subtree_ids = [current_folder.id]
+            if context["mit_unterordnern"]:
+                subtree_ids += [f.id for f in current_folder.get_descendants()]
             motions = motions.filter(folder_id__in=subtree_ids)
         context["current_folder"] = current_folder
         context["folder_breadcrumbs"] = current_folder.get_ancestors() if current_folder else []
@@ -138,7 +175,8 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         # Search
         search = self.request.GET.get("q", "").strip()
         if search:
-            motions = motions.filter(Q(title__icontains=search) | Q(summary__icontains=search))
+            # Die Zusammenfassung ist verschlüsselt (#1695): im Speicher suchen
+            motions = motions.filter(pk__in=treffer_im_speicher(motions, search, "title", "summary"))
             context["search_query"] = search
 
         # Filter by author (only own motions)
@@ -148,20 +186,28 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
         # Order
         order = self.request.GET.get("order", "-updated_at")
-        if order in ["-updated_at", "-created_at", "title", "-title", "due_date"]:
+        # Nicht nach Titel: Er ist verschlüsselt (#1695), die Datenbank sortierte nach Geheimtext
+        if order in ["-updated_at", "-created_at", "due_date"]:
             motions = motions.order_by(order)
 
         motions = motions.distinct()
 
         # Select/prefetch related for tracker, chips and progress columns
-        related = ("author__user", "responsible__user", "document_type", "template", "session_application__tenant")
+        related = (
+            "author__user",
+            "responsible__user",
+            "document_type",
+            "template",
+            "session_application__tenant",
+            "remote_submission",
+        )
         prefetches = ("topics", "checklist_items", "approvals")
 
         # Hauptanträge paginieren, Änderungsanträge (parent_motion) unter
         # ihrem Hauptantrag eingerückt anzeigen; Drucksachennummer der Verwaltung (Issue #316).
         # Steht der Bezugsantrag nicht in der Liste (nicht sichtbar oder ausgefiltert), erscheint
         # der Änderungsantrag als eigener Eintrag (Issue #616).
-        parents = with_administration_reference(
+        parents = (
             motions.filter(Q(parent_motion__isnull=True) | ~Q(parent_motion__in=motions.values("pk")))
             .select_related(*related)
             .prefetch_related(*prefetches)
@@ -173,16 +219,20 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["motions"] = page_obj
         context["paginator"] = paginator
 
-        # Kinder der Seite laden und gruppiert anhängen
-        amendments = with_administration_reference(
-            visible.filter(parent_motion__in=list(page_obj))
-            .select_related(*related)
-            .prefetch_related(*prefetches)
-            .order_by("-updated_at")
-        )
+        # Kinder der Seite laden und gruppiert anhängen. Im geöffneten Ordner der neuen Ansicht (Issue #1820) ohne die
+        # Änderungsanträge, die selbst in einem anderen Ordner liegen; ohne eigenen Ordner gehören sie zu ihrem
+        # Hauptantrag. Die bisherige Ansicht zeigt wie vorher alle sichtbaren.
+        kinder = visible.filter(parent_motion__in=list(page_obj))
+        if subtree_ids is not None and self.neue_ansicht():
+            kinder = kinder.filter(Q(folder_id__in=subtree_ids) | Q(folder__isnull=True))
+        amendments = list(kinder.select_related(*related).prefetch_related(*prefetches).order_by("-updated_at"))
         amendments_by_parent = {}
         for amendment in amendments:
             amendments_by_parent.setdefault(amendment.parent_motion_id, []).append(amendment)
+
+        # Drucksachennummern der Verwaltung für die ganze Seite: eine Abfrage an Session, Einreichungen bei einer
+        # anderen Installation aus dem abgerufenen Stand (verschlüsselt, Issues #316, #542, #1590)
+        fill_references([*page_obj, *amendments], self.organization)
 
         motion_rows = []
         for motion in page_obj:
@@ -209,15 +259,15 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
         # Also get custom document types for this organization
         context["document_types"] = MotionType.objects.filter(organization=self.organization, is_active=True).order_by(
-            "sort_order", "name"
+            "sort_order", "created_at"
         )
 
         # Filter-Dropdowns: Themen und Mitglieder der Organisation
         context["org_topics"] = Topic.objects.filter(organization=self.organization)
-        context["org_members"] = (
-            Membership.objects.filter(organization=self.organization, is_active=True)
-            .select_related("user")
-            .order_by("user__first_name", "user__last_name")
+        context["org_members"] = sortiert(
+            Membership.objects.filter(organization=self.organization, is_active=True).select_related("user"),
+            "user__first_name",
+            "user__last_name",
         )
 
         # === Ordner-Spalte ===
@@ -251,11 +301,33 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["root_document_count"] = visible.count()
         context["can_create_folder"] = self.membership.has_permission("motions.create")
         context["folder_color_choices"] = DocumentFolder.COLOR_CHOICES
+        # Schalter „Als Quelle für Entwürfe freigeben“ nur mit zugelassenem KI-Endpunkt (Wissensbasis, #1488)
+        context["ki_quellen_zugelassen"] = wissensbasis.zugelassen(self.organization)
+        # Ohne Zulassung bleibt der Schalter, solange ein Ordner freigegeben ist: Die Freigabe lässt sich zurücknehmen
+        context["ki_quellen_moeglich"] = context["ki_quellen_zugelassen"] or any(
+            eintrag["folder"].ki_quelle for eintrag in context["folder_entries"]
+        )
+        # Freigaben an andere Organisationen (Issue #582): „Mit uns geteilt“ und den geöffneten Ordner teilen
+        from apps.work.befehle.antrag_freigaben import ordner_verwalten_erlaubt
 
-        # Aktive Filter (ohne ordner/page) für Ordner-Links erhalten
+        from .. import organisationsfreigaben
+        from ..models import OrganizationShare
+
+        context["zeige_mit_uns_geteilt"] = organisationsfreigaben.verwaltet(self.membership) or (
+            OrganizationShare.objects.active().fuer(self.membership).exists()
+        )
+        context["ordner_teilen_erlaubt"] = bool(
+            current_folder is not None
+            and not current_folder.is_sworn_in_only()
+            and self.membership.has_permission("motions.share")
+            and ordner_verwalten_erlaubt(self.membership, current_folder)
+        )
+
+        # Aktive Filter (ohne ordner/page/unterordner) für Ordner-Links erhalten
         preserved = self.request.GET.copy()
         preserved.pop("ordner", None)
         preserved.pop("page", None)
+        preserved.pop("unterordner", None)
         context["filter_query"] = preserved.urlencode()
 
         # Konfiguration der Alpine-Komponente `documentManager` (frontend/alpine/document-manager.ts),
@@ -269,8 +341,14 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
                 "folderUpdate": reverse("work:document_folder_update", kwargs=folder_kwargs),
                 "folderDelete": reverse("work:document_folder_delete", kwargs=folder_kwargs),
                 "moveToFolder": reverse("work:document_move_to_folder", kwargs=org_kwargs),
+                "trashSelected": reverse("work:document_trash_selected", kwargs=org_kwargs),
+                "shareDialog": reverse(
+                    "work:document_share_dialog", kwargs={**org_kwargs, "motion_id": FOLDER_URL_PLACEHOLDER}
+                ),
+                "folderShareDialog": reverse("work:document_folder_share_dialog", kwargs=folder_kwargs),
             },
         }
+        _ablage_kontext(context, self.membership, flattened, page_obj.number)
 
         return context
 
@@ -324,17 +402,22 @@ class DocumentFolderUpdateView(WorkViewMixin, View):
         name = request.POST.get("name", "").strip()
         if name:
             inhalt["name"] = name
-        # Ohne Angabe ist die Farbe leer (wie bisher); unbekannte Farben ändern nichts
-        color = request.POST.get("color", "").strip()
-        if color in dict(DocumentFolder.COLOR_CHOICES) or color == "":
-            inhalt["color"] = color
+        # Ohne Feld bleibt die Farbe (Verschieben sendet nur das Ziel, Issue #1820); leer = keine Farbe, unbekannte
+        # Farben ändern nichts
+        if "color" in request.POST:
+            color = request.POST.get("color", "").strip()
+            if color in dict(DocumentFolder.COLOR_CHOICES) or color == "":
+                inhalt["color"] = color
         # Verschieben: "" = Wurzelebene, sonst Ziel-Ordner der Organisation
         if "parent" in request.POST:
             inhalt["parent"] = request.POST.get("parent", "").strip() or None
 
         list_url = reverse("work:documents", kwargs={"org_slug": self.organization.slug})
         # Die Kennung stammt aus der Adresse (<uuid:…>); das Ziel bleibt trotzdem nachweislich auf dem eigenen Host
-        back_url = safe_next_url(request, f"{list_url}?ordner={folder_id}", fallback=list_url)
+        # Verschieben per Ziehen oder Dialog (Issue #1820) führt mit ``next`` zurück auf die Seite, von der es kam
+        back_url = safe_next_url(
+            request, request.POST.get("next") or f"{list_url}?ordner={folder_id}", fallback=list_url
+        )
         ergebnis = ausfuehren(request, antrag_freigaben.ORDNER_AENDERN, inhalt)
         if not ergebnis.ok:
             _ordner_unbekannt(ergebnis)
@@ -342,6 +425,16 @@ class DocumentFolderUpdateView(WorkViewMixin, View):
             return redirect(back_url)
 
         folder = DocumentFolder.objects.get(pk=folder_id)
+        # Wissensbasis (#1488): nur wenn der Dialog den Schalter angeboten hat, sonst bleibt die Freigabe, wie sie ist
+        if request.POST.get("ki_quelle_angezeigt") == "1":
+            gewuenscht = request.POST.get("ki_quelle") == "on"
+            if folder.ki_quelle != gewuenscht:
+                quelle = ausfuehren(
+                    request, antrag_freigaben.ORDNER_KI_QUELLE, {"folder": folder_id, "source": gewuenscht}
+                )
+                if not quelle.ok:
+                    messages.error(request, quelle.meldung)
+                    return redirect(back_url)
         messages.success(request, f"Ordner '{folder.name}' aktualisiert.")
         return redirect(back_url)
 
@@ -369,7 +462,9 @@ class DocumentFolderDeleteView(WorkViewMixin, View):
         messages.success(request, f"Ordner '{name}' gelöscht. Inhalte wurden nach '{target}' verschoben.")
 
         list_url = reverse("work:documents", kwargs={"org_slug": self.organization.slug})
-        return redirect(f"{list_url}?ordner={parent.id}" if parent else list_url)
+        zurueck = f"{list_url}?ordner={parent.id}" if parent else list_url
+        # Aus dem Menü eines anderen Ordners (Issue #1820) bleibt die Liste, wo sie war
+        return redirect(safe_next_url(request, request.POST.get("next"), fallback=zurueck))
 
 
 class FolderGuestShareUpdateView(WorkViewMixin, View):
@@ -486,7 +581,14 @@ class MotionFolderMoveView(WorkViewMixin, View):
         moved = int(ergebnis.quittung.data.get("moved", 0))
 
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
-            return JsonResponse({"success": True, "moved": moved})
+            # Meldung für die neu geladene Liste (Issue #1820): verschoben und abgelehnt getrennt
+            target = folder.name if folder else "Alle Dokumente"
+            denied = len(inhalt["documents"]) - moved
+            satz = f"{moved} Dokument{'' if moved == 1 else 'e'} nach „{target}“ verschoben." if moved else ""
+            if denied:
+                satz += f" {denied} Dokument{'' if denied == 1 else 'e'} {'darf' if denied == 1 else 'dürfen'} Sie nicht dorthin verschieben."
+            (messages.success if moved else messages.error)(request, satz.strip())
+            return JsonResponse({"success": True, "moved": moved, "denied": denied})
 
         target = folder.name if folder else "Alle Dokumente"
         messages.success(request, f"{moved} Dokument(e) nach '{target}' verschoben.")

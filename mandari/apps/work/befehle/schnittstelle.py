@@ -10,7 +10,8 @@ Zugänge und Anwendungen der Organisation als Befehle (Issue #1590): Einstellung
 
 Verbindung zur Verwaltung (Einreichungs-Token aus mandari Session, Recht „Fraktionssitzungen verwalten“):
 
-- ``work.submission_connection.connect``: Token prüfen und die Verbindung anlegen oder umstellen.
+- ``work.submission_connection.connect``: Token prüfen und die Verbindung anlegen oder umstellen; mit ``address`` zu
+  einer Verwaltung in einer anderen mandari-Installation (Issue #542, ``motions.verwaltung_entfernt``).
 - ``work.submission_connection.disconnect``: Verbindung trennen; die Quittung nennt unter ``disconnected``, ob eine
   bestand.
 
@@ -107,14 +108,23 @@ def verbinden(kontext: Kontext) -> HandlerResult:
     """Einreichungs-Token der Verwaltung prüfen und die Verbindung anlegen oder auf die neue Verwaltung umstellen."""
     from apps.work.motions import ris_submission
 
+    adresse = str(kontext.inhalt.get("address") or "").strip()
     try:
-        verbindung = ris_submission.connect_with_token(
-            kontext.organization, str(kontext.inhalt["token"]), kontext.membership
-        )
+        if adresse:
+            verbindung = ris_submission.connect_remote(
+                kontext.organization, str(kontext.inhalt["token"]), kontext.membership, adresse
+            )
+        else:
+            verbindung = ris_submission.connect_with_token(
+                kontext.organization, str(kontext.inhalt["token"]), kontext.membership
+            )
     except ris_submission.SubmissionError as fehler:
-        raise CommandError.rule(str(fehler), "token") from None
-    kontext.protokoll("update", verbindung, beschreibung="Verbindung zur Verwaltung", verbunden=True)
-    return kontext.quittung(verbindung, tenant=str(verbindung.tenant_id))
+        raise CommandError.rule(str(fehler), "address" if adresse else "token") from None
+    kontext.protokoll(
+        "update", verbindung, beschreibung="Verbindung zur Verwaltung", verbunden=True, betriebsart=verbindung.mode
+    )
+    mandant = verbindung.remote_tenant if verbindung.is_remote else str(verbindung.tenant_id)
+    return kontext.quittung(verbindung, tenant=mandant)
 
 
 @befehl(TRENNEN, recht=FRAKTION, nur_person=True)

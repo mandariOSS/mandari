@@ -26,6 +26,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.session.models import (
     SessionAgendaItem,
     SessionMeeting,
@@ -110,7 +111,9 @@ def _welt_formulare(tenant: SessionTenant) -> dict[str, Any]:
     SessionPaper.objects.filter(pk=ohne_nummer.pk).update(reference="", reference_assigned_at=None)
     ohne_nummer.refresh_from_db()
     SessionRole.objects.create(tenant=tenant, name=STAMMDATEN, can_view_meetings=True, can_manage_organizations=True)
-    person = SessionPerson.objects.get(tenant=tenant, family_name="Amberg")
+    person = SessionPerson.objects.get(
+        pk__in=pks_wo(SessionPerson.objects.filter(tenant=tenant), "family_name", lambda w: w == ("Amberg"))
+    )
     top = SessionAgendaItem.objects.get(meeting=sitzung, number="2")
     beschlossen = SessionAgendaItem.objects.get(meeting=vergangen, number="1")
 

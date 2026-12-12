@@ -22,6 +22,7 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -146,7 +147,9 @@ def _welt_fassungen(tenant: SessionTenant) -> dict[str, Any]:
             for datei in (bericht, vermerk, anlagen["plan.txt"], anlagen["einladung.txt"], antrag_anhang)
         },
     }
-    eintrag_b = SessionPaperVersionFile.objects.get(version=f2, name="bericht.txt")
+    eintrag_b = SessionPaperVersionFile.objects.get(
+        pk__in=pks_wo(SessionPaperVersionFile.objects.filter(version=f2), "name", lambda w: w == ("bericht.txt"))
+    )
     welt["erwartet"] = {
         ("POST", adresse("paper_version_create", **v)),
         ("GET", vergleich),

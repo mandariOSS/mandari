@@ -25,11 +25,9 @@ from django.views.generic import TemplateView
 
 from ..befehle import ausfuehren, rollen
 from ..models import SessionRole, SessionUser
-from ..permissions import (
-    SessionViewMixin,
-    is_admin_user,
-)
+from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
+from ..rechte.rollen import ist_administration
 from ..services.role_service import permission_fields
 
 
@@ -54,7 +52,11 @@ class RoleListView(SessionViewMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        roles = list(SessionRole.objects.filter(tenant=self.session_tenant).order_by("-is_admin", "name"))
+        # Der Name ist verschlüsselt (#1695): sortiert wird nach dem Laden
+        roles = sorted(
+            SessionRole.objects.filter(tenant=self.session_tenant),
+            key=lambda rolle: (not rolle.is_admin, (rolle.name or "").casefold()),
+        )
         member_counts = {
             role.pk: SessionUser.objects.filter(tenant=self.session_tenant, roles=role).count() for role in roles
         }
@@ -76,7 +78,7 @@ class RoleListView(SessionViewMixin, TemplateView):
                 # Serverseitig angekreuzt (vorher Inline-Skript mit JSON-Liste, #172)
                 "edit_role_permissions": set(edit_role_permissions),
                 "permission_groups": permission_fields(),
-                "grants_everything": is_admin_user(self.session_user),
+                "grants_everything": ist_administration(self.session_user),
             }
         )
         return context

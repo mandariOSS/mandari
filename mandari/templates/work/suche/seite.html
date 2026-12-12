@@ -1,0 +1,23 @@
+{% extends "work/base_work.html" %}
+{% comment %}
+Suche über eigene Inhalte und Ratsdaten (Issue #1698), in beiden Erscheinungsbildern dieselbe Vorlage: Kopf mit
+Suchfeld, darunter der Ergebnisbereich (work/suche/_ergebnis.html). Ohne JavaScript ein GET-Formular; mit HTMX sucht
+das Feld beim Tippen und tauscht nur #suchergebnis aus. Daten: apps/work/suche/views.py.
+{% endcomment %}
+
+{% block page_title %}{% if query %}„{{ query }}“ – Suche{% else %}Suche{% endif %}{% endblock %}
+{% block gestaltung %}neu{% endblock %}
+
+{% block work_header %}
+<header class="work-page-header">
+    <h1 class="work-page-title">{% if query %}„{{ query }}“{% else %}Suche{% endif %}</h1>
+    <p class="work-page-subtitle">Dokumente, Dateien, Aufgaben, interne Sitzungen, Notizen, Kommentare und Termine Ihrer Organisation, dazu die Ratsdaten.</p>
+    <div class="mt-3">
+        {% if query %}<c-suche.feld adresse="{{ suche_adresse }}" :wert="query" platzhalter="Wort, Thema oder Aktenzeichen" dicht />{% else %}<c-suche.feld adresse="{{ suche_adresse }}" :wert="query" platzhalter="Wort, Thema oder Aktenzeichen" dicht fokus />{% endif %}
+    </div>
+</header>
+{% endblock %}
+
+{% block work_content %}
+<div id="suchergebnis" aria-live="polite">{% include "work/suche/_ergebnis.html" %}</div>
+{% endblock %}

@@ -79,6 +79,7 @@ vertrauenswürdig markiert werden und kommen ohne Zustimmungsseite aus. Fremde A
 | `mandari:bereitstellung` | Bereitstellung von Organisationen und Mandanten (folgt) | nein | ja |
 | `ratsdaten:nichtoeffentlich` | Nichtöffentliches lesen, soweit die Person es selbst sehen darf (nichtöffentliche Ausgabe); Anmeldung mit zweitem Faktor Pflicht, höchstens 7 Tage danach | ja | nein |
 | `sitzung:lesen` | Alle Sitzungsdaten des gebundenen Mandanten einschließlich Nichtöffentlichem (nichtöffentliche Ausgabe); nur für Dienste mit Bindung an einen Mandanten | nein | ja |
+| `ablage:lesen` | Akten und Dokumente der [Ablage](../SESSION.md#7-ablage-und-dms-anbindung) des gebundenen Mandanten einschließlich Nichtöffentlichem lesen und abholen (Bereich `ablage`), etwa für ein DMS; nur für Dienste mit Bindung an einen Mandanten | nein | ja |
 | `sitzung:schreiben` | [Befehle](../SCHNITTSTELLE.md#befehle-1588) von Session im Namen einer Person, soweit sie selbst darf und im Mandanten „API-Zugang“ hat; Anmeldung mit zweitem Faktor Pflicht, höchstens 7 Tage danach | ja | nein |
 | `niederschrift:vorschlagen` | Entwürfe der Niederschrift als Vorschlag übergeben ([Protokolldienst](../PROTOKOLLDIENST.md)); nur für Dienste mit Bindung an einen Mandanten | nein | ja |
 | `sitzungsereignisse:lesen` | [Ereignisfeed](../PROTOKOLLDIENST.md#ereignisfeed-sitzungen-aus-dem-feed-statt-abfrage) des gebundenen Mandanten: Planung, Ablauf im Cockpit, Ergebnisse, Rückmeldung zu eigenen Vorschlägen; nie Nichtöffentliches; nur für Dienste mit Bindung an einen Mandanten | nein | ja |
@@ -86,8 +87,9 @@ vertrauenswürdig markiert werden und kommen ohne Zustimmungsseite aus. Fremde A
 Welche Operation welchen Scope verlangt, steht in der Beschreibung der Schnittstelle an der Operation (`security` in
 `/api/openapi.json`); jeder dort genannte Scope genügt. Eine Operation, die einen Befehl annimmt, verlangt immer einen
 Scope zum Schreiben. Ein Token im Namen einer Person darf nie mehr als die Person selbst. Nichtöffentliches gibt es nur
-mit `ratsdaten:nichtoeffentlich` und `sitzung:lesen` und nur über die [nichtöffentliche Ausgabe](#nichtöffentliches-die-nichtöffentliche-ausgabe); beide
-Scopes muss die Plattform-Administration einer Anwendung ausdrücklich erlauben. Nimmt die Plattform-Administration einer
+mit `ratsdaten:nichtoeffentlich` und `sitzung:lesen` und nur über die [nichtöffentliche Ausgabe](#nichtöffentliches-die-nichtöffentliche-ausgabe),
+dazu für ein angebundenes DMS mit `ablage:lesen` die Akten und Dokumente der Ablage (Bereich `ablage`); diese Scopes muss
+die Plattform-Administration einer Anwendung ausdrücklich erlauben. Nimmt die Plattform-Administration einer
 Anwendung einen Scope weg, gilt er auch für ihre bestehenden Tokens sofort nicht mehr, ebenso bei `userinfo` und
 in neuen Tokens aus bestehenden Refresh-Tokens. Für gesperrte Konten gibt es keine neuen Tokens.
 
@@ -286,6 +288,10 @@ nicht sehen darf, fehlt in Listen und Einbettungen und ergibt am Objekt 404.
 
 **Dienste je Mandant** (Scope `sitzung:lesen`, Client Credentials mit `private_key_jwt`): Die Anwendung ist an genau
 einen Session-Mandanten gebunden und liest alles Nichtöffentliche dieses Mandanten, nie das eines anderen (403).
+
+**Bereich der Anwendung:** Wie an allen Eingängen der Schnittstelle gilt eine Anwendung, die eine Kommune selbst
+registriert hat, nur bei dieser Kommune (403 „Die Anwendung ist für eine andere Kommune registriert.“). Den Scope
+`ratsdaten:nichtoeffentlich` können solche Anwendungen heute nicht erhalten; die Prüfung steht trotzdem am Eingang.
 
 **Antworten** tragen `Cache-Control: private, no-store` und `Vary: Authorization`, keine CORS-Freigabe und keinen
 `ETag`. Fehler kommen als `application/problem+json`:

@@ -12,6 +12,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.urls import reverse
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests import factories
 from apps.tenants.models import Organization
 from apps.work.notifications import ankuendigung
@@ -197,7 +198,9 @@ class TestBefehl:
         assert aufgerufen == []
         assert mail.outbox == []
         assert not ankuendigungen(email_sent=True).exists()
-        assert not Notification.objects.filter(title__startswith="[Vertretung]").exists()
+        assert not Notification.objects.filter(
+            pk__in=pks_wo(Notification.objects.filter(), "title", lambda w: (w or "").startswith("[Vertretung]"))
+        ).exists()
 
 
 def rahmen_einstellen(organisation: Any, rahmen: str) -> None:

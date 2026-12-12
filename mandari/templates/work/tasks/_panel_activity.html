@@ -1,5 +1,6 @@
 {% load i18n %}
 {% load member_tags %}
+{% load work_e2e %}
 <div class="space-y-1">
     {% for activity in activities %}
     {% if activity.activity_type == 'comment' %}
@@ -15,7 +16,11 @@
                 <span class="text-sm font-semibold text-gray-900 dark:text-white">{{ activity.actor|member_name }}</span>
                 <span class="text-[11px] text-gray-400 dark:text-gray-500">{{ activity.created_at|timesince }} her</span>
             </div>
+            {% if activity.ist_verschluesselt %}
+            {% include "work/e2e/_kommentar.html" with eintrag=activity art="aufgabe" ort=task.id %}
+            {% else %}
             <p class="text-sm text-gray-600 dark:text-gray-300 leading-relaxed">{{ activity.content }}</p>
+            {% endif %}
         </div>
     </div>
     {% else %}

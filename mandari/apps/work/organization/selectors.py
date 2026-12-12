@@ -11,13 +11,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 
 from django.db.models import Count, Q, QuerySet
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from apps.accounts.models import EmailVerificationToken, TwoFactorDevice, User, UserSession
+from apps.common.feldverschluesselung import erster_mit, filtern, sortiert, treffer_im_speicher
 from apps.tenants.models import (
     AdministrationContact,
     CouncilParty,
@@ -30,22 +34,19 @@ from apps.tenants.models import (
     UserInvitation,
 )
 from hub.ris import selectors as ris
-from insight_core.models import OParlBody, OParlOrganization, OParlPerson, withdrawn_q
 
 from .models import DATA_EXPORT_STALE_AFTER, DataExport, MemberAbsence, MemberChangeRequest
 
 if TYPE_CHECKING:
-    from apps.session.models import SessionApplication
     from apps.work.faction.models import CalendarFeedToken, FactionMeetingSchedule, FactionMeetingType
     from apps.work.motions.models import (
         DocumentFolder,
         FolderGuestShare,
         Motion,
         MotionShare,
-        MotionTemplate,
         MotionType,
-        OrganizationLetterhead,
     )
+    from insight_core.models import OParlBody, OParlOrganization, OParlPerson
 
 REVIEW_PERMISSIONS = ("members.edit", "organization.manage_roles")
 
@@ -84,19 +85,20 @@ def attach(obj: object, **attrs: Any) -> None:
 # ---------------------------------------------------------------------------
 
 
-def roles_for_organization(organization: Organization) -> QuerySet[Role]:
-    """Rollen der Organisation alphabetisch."""
-    return Role.objects.filter(organization=organization).order_by("name")
+def roles_for_organization(organization: Organization) -> list[Role]:
+    """Rollen der Organisation alphabetisch (Namen verschlüsselt, #1695: sortiert im Speicher)."""
+    return sortiert(Role.objects.filter(organization=organization), "name")
 
 
-def roles_with_member_count(organization: Organization) -> QuerySet[Role]:
-    """Rollen mit Berechtigungen und Mitgliederzahl für die Rollenverwaltung."""
-    return (
+def roles_with_member_count(organization: Organization) -> list[Role]:
+    """Rollen mit Berechtigungen und Mitgliederzahl für die Rollenverwaltung, nach Priorität und Name."""
+    rollen = (
         Role.objects.filter(organization=organization)
         .prefetch_related("permissions")
         .annotate(member_count=Count("memberships"))
-        .order_by("-priority", "name")
     )
+    # Namen verschlüsselt (#1695): sortiert im Speicher
+    return sorted(rollen, key=lambda rolle: (-rolle.priority, str(rolle.name).casefold()))
 
 
 @dataclass(frozen=True)
@@ -139,7 +141,7 @@ def letterhead_overview(organization: Organization) -> dict[str, Any]:
 
     primary_letterhead = (
         OrganizationLetterhead.objects.filter(organization=organization, is_active=True)
-        .order_by("-is_default", "name")
+        .order_by("-is_default", "created_at")
         .first()
     )
     if primary_letterhead is None:
@@ -158,10 +160,11 @@ def get_role_or_404(organization: Organization, role_id: Any) -> Role:
 
 def role_name_exists(organization: Organization, name: str, *, exclude_id: Any = None) -> bool:
     """Gibt es bereits eine Rolle mit diesem Namen (optional ohne eine bestimmte Rolle)?"""
-    queryset = Role.objects.filter(organization=organization, name=name)
+    queryset = Role.objects.filter(organization=organization)
     if exclude_id is not None:
         queryset = queryset.exclude(id=exclude_id)
-    return queryset.exists()
+    # Namen verschlüsselt (#1695): Vergleich nach dem Laden
+    return erster_mit(queryset, "name", name) is not None
 
 
 def roles_by_ids(organization: Organization, role_ids: list[str]) -> QuerySet[Role]:
@@ -235,7 +238,7 @@ def active_members(organization: Organization) -> QuerySet[Membership]:
         Membership.objects.filter(organization=organization, is_active=True, is_guest=False)
         .select_related("user")
         .prefetch_related("roles")
-        .order_by("user__first_name", "user__last_name")
+        .order_by("user__date_joined")  # Namen sind verschlüsselt (#1696): Anzeigen sortieren nach dem Laden
     )
 
 
@@ -266,10 +269,10 @@ def guests_with_share_counts(organization: Organization) -> list[Membership]:
     """Aktive Gäste mit Anzahl freigegebener Dokumente und Ordner (``shared_document_count`` u. a.)."""
     from apps.work.motions.models import FolderGuestShare, MotionShare
 
-    guests = list(
-        Membership.objects.filter(organization=organization, is_active=True, is_guest=True)
-        .select_related("user")
-        .order_by("user__first_name", "user__last_name")
+    guests = sortiert(
+        Membership.objects.filter(organization=organization, is_active=True, is_guest=True).select_related("user"),
+        "user__first_name",
+        "user__last_name",
     )
     user_ids = [g.user_id for g in guests]
     doc_counts = dict(
@@ -376,8 +379,8 @@ def find_user_by_email(email: str) -> User | None:
     So findet eine Einladung an ``otto.gross@…`` auch das Konto ``Otto.Gross@…`` und legt kein zweites
     an. Gibt es (aus der Zeit vor dieser Regel) mehrere Schreibweisen, gilt die exakte, sonst die älteste.
     """
-    konten = User.objects.filter(email__iexact=email)
-    return konten.filter(email=email).first() or konten.order_by("date_joined").first()
+    # Über den Blind-Index der Adresse (#1696); Schreibvarianten ohne Index wie bei der Anmeldung
+    return cast(User | None, User.objects.find_by_email(email))
 
 
 def admin_members(organization: Organization, *, exclude: Membership) -> list[Membership]:
@@ -391,7 +394,7 @@ def available_deputies(organization: Organization, membership: Membership) -> Qu
         Membership.objects.filter(organization=organization, is_active=True, is_guest=False)
         .exclude(id=membership.id)
         .select_related("user")
-        .order_by("user__first_name", "user__last_name")
+        .order_by("user__date_joined")  # Namen sind verschlüsselt (#1696)
     )
 
 
@@ -406,16 +409,15 @@ def team_members(organization: Organization, search_query: str) -> QuerySet[Memb
         Membership.objects.filter(organization=organization, is_active=True)
         .select_related("user")
         .prefetch_related("roles", "oparl_committees")
-        .order_by("user__last_name", "user__first_name")
+        .order_by("user__date_joined")
     )
     if search_query:
-        # Ohne gespeicherte Angabe gilt der Standard „zeigen“; ein verneinter Vergleich träfe diese Konten nicht
+        # Namen und Adresse sind verschlüsselt (#1696): im Speicher suchen. Ohne gespeicherte Angabe gilt der Standard
+        # „zeigen“; ein verneinter Vergleich träfe diese Konten nicht
         shows_email = Q(user__settings__profile__show_email__isnull=True) | Q(user__settings__profile__show_email=True)
-        members = members.filter(
-            Q(user__first_name__icontains=search_query)
-            | Q(user__last_name__icontains=search_query)
-            | (Q(user__email__icontains=search_query) & shows_email)
-        )
+        nach_namen = treffer_im_speicher(members, search_query, "user__first_name", "user__last_name")
+        nach_adresse = treffer_im_speicher(members.filter(shows_email), search_query, "user__email")
+        members = members.filter(pk__in=[*nach_namen, *nach_adresse])
     return members
 
 
@@ -426,62 +428,50 @@ def team_members(organization: Organization, search_query: str) -> QuerySet[Memb
 
 def active_committees(bodies: QuerySet[OParlBody], today: date) -> QuerySet[OParlOrganization]:
     """Gremien ohne Enddatum oder mit Enddatum in der Zukunft; von mandari Session zurückgenommene gibt es nicht."""
-    return ris.active_organizations(bodies, on=today).exclude(withdrawn_q()).order_by("name")
+    return ris.active_committees(bodies, on=today)
 
 
 def inactive_committees(bodies: QuerySet[OParlBody], today: date) -> QuerySet[OParlOrganization]:
     """Gremien, deren Enddatum überschritten ist; von mandari Session zurückgenommene gibt es nicht."""
-    return ris.organizations(bodies).filter(end_date__lt=today).exclude(withdrawn_q()).order_by("name")
+    return ris.inactive_committees(bodies, on=today)
 
 
 def committees_by_ids(bodies: QuerySet[OParlBody], committee_ids: list[str]) -> QuerySet[OParlOrganization]:
-    """Gremien der Körperschaften zu einer ID-Liste (fremde IDs fallen weg)."""
-    return ris.organizations(bodies).filter(id__in=committee_ids)
+    """Gremien der Körperschaften zu einer ID-Liste (fremde und ungültige IDs fallen weg)."""
+    return ris.organizations_in_bodies_by_ids(bodies, committee_ids)
 
 
 def all_ris_organizations(organization: Organization) -> QuerySet[OParlOrganization]:
     """Alle OParl-Gremien der verknüpften Kommune(n)."""
-    return ris.organizations(organization_bodies(organization)).order_by("name")
+    return ris.organizations_by_name(organization_bodies(organization))
 
 
 def find_matching_persons(user: User, bodies: QuerySet[OParlBody]) -> list[OParlPerson]:
-    """Findet OParl-Personen anhand des Benutzernamens (max. 5 Vorschläge)."""
-    first = user.first_name.strip() if user.first_name else ""
-    last = user.last_name.strip() if user.last_name else ""
-    if not first and not last:
-        return []
-
-    query = Q()
-    if first and last:
-        query &= (
-            Q(given_name__iexact=first, family_name__iexact=last)
-            | Q(name__icontains=f"{first} {last}")
-            | Q(name__icontains=f"{last}, {first}")
-        )
-    elif last:
-        query &= Q(family_name__iexact=last) | Q(name__icontains=last)
-    # Ohne Personen, die mandari Session aus der Veröffentlichung zurückgenommen hat (wie die RIS-Ansicht)
-    return list(ris.persons(bodies).filter(query).exclude(withdrawn_q())[:5])
+    """
+    Findet OParl-Personen anhand des Benutzernamens (max. 5 Vorschläge), ohne Personen, die mandari Session aus der
+    Veröffentlichung zurückgenommen hat (wie die RIS-Ansicht).
+    """
+    return ris.persons_named(bodies, given_name=user.first_name or "", family_name=user.last_name or "", limit=5)
 
 
 def suggested_committees(
     oparl_person: OParlPerson, bodies: QuerySet[OParlBody], today: date
 ) -> list[OParlOrganization]:
-    """Aktive Gremienmitgliedschaften einer OParl-Person innerhalb der Körperschaften."""
-    memberships = (
-        ris.memberships_of_person(oparl_person, bodies=bodies)
-        .filter(Q(end_date__isnull=True) | Q(end_date__gte=today))
-        # Zurückgenommene Mitgliedschaften und Gremien schlägt die Mitgliederverwaltung nicht vor
-        .exclude(withdrawn_q())
-        .exclude(withdrawn_q("organization"))
-        .select_related("organization")
-    )
-    return [m.organization for m in memberships if m.organization.is_active]
+    """
+    Aktive Gremienmitgliedschaften einer OParl-Person innerhalb der Körperschaften; zurückgenommene Mitgliedschaften
+    und Gremien schlägt die Mitgliederverwaltung nicht vor.
+    """
+    return [
+        gremium for gremium in ris.current_committees_of_person(oparl_person, bodies, on=today) if gremium.is_active
+    ]
 
 
 def get_oparl_person_or_404(bodies: QuerySet[OParlBody], person_id: Any) -> OParlPerson:
     """RIS-Person innerhalb der Körperschaften oder 404; von mandari Session zurückgenommene gibt es hier nicht."""
-    return get_object_or_404(ris.persons(bodies).exclude(withdrawn_q()), id=person_id)
+    person = ris.not_withdrawn_person(bodies, person_id)
+    if person is None:
+        raise Http404
+    return person
 
 
 def committee_context(organization: Organization, member: Membership) -> dict[str, Any]:
@@ -709,8 +699,12 @@ def pending_invitations(organization: Organization) -> QuerySet[UserInvitation]:
 
 def find_pending_invitation(organization: Organization, email: str) -> UserInvitation | None:
     """Offene, nicht abgelaufene Einladung für eine E-Mail-Adresse."""
-    return UserInvitation.objects.filter(
-        organization=organization, email=email, accepted_at__isnull=True, expires_at__gt=timezone.now()
+    # Adresse verschlüsselt (#1695): Vergleich nach dem Laden
+    return filtern(
+        UserInvitation.objects.filter(
+            organization=organization, accepted_at__isnull=True, expires_at__gt=timezone.now()
+        ),
+        email=email,
     ).first()
 
 
@@ -779,9 +773,10 @@ def change_request_form_context(organization: Organization, membership: Membersh
 # ---------------------------------------------------------------------------
 
 
-def council_parties(organization: Organization) -> QuerySet[CouncilParty]:
-    """Ratsfraktionen der Organisation in Koalitionsreihenfolge."""
-    return CouncilParty.objects.filter(organization=organization).order_by("coalition_order", "name")
+def council_parties(organization: Organization) -> list[CouncilParty]:
+    """Ratsfraktionen der Organisation in Koalitionsreihenfolge, dann nach Name (verschlüsselt, #1695: im Speicher)."""
+    parteien = CouncilParty.objects.filter(organization=organization)
+    return sorted(parteien, key=lambda partei: (partei.coalition_order, str(partei.name).casefold()))
 
 
 def admin_contacts(organization: Organization) -> QuerySet[AdministrationContact]:
@@ -796,10 +791,11 @@ def find_party(organization: Organization, party_id: Any) -> CouncilParty | None
 
 def party_short_name_exists(organization: Organization, short_name: str, *, exclude_id: Any = None) -> bool:
     """Ist der Kurzname in der Organisation bereits vergeben?"""
-    queryset = CouncilParty.objects.filter(organization=organization, short_name=short_name)
+    queryset = CouncilParty.objects.filter(organization=organization)
     if exclude_id is not None:
         queryset = queryset.exclude(id=exclude_id)
-    return queryset.exists()
+    # Kurznamen verschlüsselt (#1695): Vergleich nach dem Laden
+    return erster_mit(queryset, "short_name", short_name) is not None
 
 
 # ---------------------------------------------------------------------------
@@ -1113,38 +1109,65 @@ def document_settings_context(organization: Organization) -> dict[str, Any]:
     from apps.work.motions.models import MotionTemplate, MotionType, OrganizationLetterhead
 
     motion_types: QuerySet[MotionType] = MotionType.objects.filter(organization=organization).order_by(
-        "sort_order", "name"
+        "sort_order", "created_at"
     )
-    templates: QuerySet[MotionTemplate] = (
-        MotionTemplate.objects.filter(organization=organization).select_related("motion_type").order_by("name")
-    )
-    letterheads: QuerySet[OrganizationLetterhead] = OrganizationLetterhead.objects.filter(
-        organization=organization
-    ).order_by("name")
+    # Namen sind verschlüsselt (#1695): sortiert wird nach dem Laden
+    templates = sortiert(MotionTemplate.objects.filter(organization=organization).select_related("motion_type"), "name")
+    letterheads = sortiert(OrganizationLetterhead.objects.filter(organization=organization), "name")
     return {
         "motion_types": motion_types,
         "templates": templates,
         "letterheads": letterheads,
         "type_count": motion_types.count(),
-        "template_count": templates.count(),
-        "letterhead_count": letterheads.count(),
+        "template_count": len(templates),
+        "letterhead_count": len(letterheads),
     }
 
 
-def submitted_applications(organization: Organization) -> QuerySet[SessionApplication]:
-    """An die Verwaltung eingereichte Anträge (neueste zuerst, max. 20)."""
-    from apps.session.models import SessionApplication
+def submitted_applications(organization: Organization) -> list[SimpleNamespace]:
+    """
+    An Verwaltungen dieser Installation eingereichte Anträge (neueste zuerst, max. 20), mit dem Dokument in Work.
+
+    Die Anträge nennt Session (``session.application.submitted_list``, Issue #1590); die Einträge tragen die Namen,
+    die die Seiten lesen (wie die Einreichungen bei einer anderen Installation).
+    """
+    from apps.work.motions.models import Motion
+    from apps.work.motions.verwaltung_lokal import einreichungen
+
+    antraege = einreichungen(organization.pk)
+    dokumente = {
+        str(motion.session_application_id): motion
+        for motion in Motion.objects.filter(session_application_id__in=[antrag["id"] for antrag in antraege])
+    }
+    return [
+        SimpleNamespace(
+            title=antrag["title"],
+            work_motion=dokumente.get(str(antrag["id"])),
+            reference=antrag["reference"],
+            tenant=SimpleNamespace(name=antrag["tenant_name"]),
+            submitted_at=parse_datetime(antrag["submitted_at"]) if antrag["submitted_at"] else None,
+            get_status_display=antrag["status_label"],
+        )
+        for antrag in antraege
+    ]
+
+
+def remote_submissions(organization: Organization) -> QuerySet[Any]:
+    """Einreichungen bei einer Verwaltung in einer anderen Installation (Issue #542), neueste zuerst, max. 20."""
+    from apps.work.motions.models import RemoteSubmission
 
     return (
-        SessionApplication.objects.filter(submitting_organization=organization)
-        .select_related("tenant", "work_motion")
+        RemoteSubmission.objects.filter(motion__organization=organization)
+        .select_related("motion__organization")
         .order_by("-submitted_at")[:20]
     )
 
 
-def registration_roles(organization: Organization) -> QuerySet[Role]:
+def registration_roles(organization: Organization) -> list[Role]:
     """Rollen für das Standardrollen-Dropdown der Selbstregistrierung (nie Administrator-Rollen)."""
-    return organization.roles.exclude(is_admin=True).order_by("priority", "name")
+    rollen = organization.roles.exclude(is_admin=True)
+    # Namen verschlüsselt (#1695): sortiert im Speicher
+    return sorted(rollen, key=lambda rolle: (rolle.priority, str(rolle.name).casefold()))
 
 
 def find_role(organization: Organization, role_id: Any) -> Role | None:

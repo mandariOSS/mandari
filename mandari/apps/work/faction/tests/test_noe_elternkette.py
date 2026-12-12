@@ -158,7 +158,8 @@ def test_anlage_und_beschluss_bleiben_nicht_lesbar_wenn_der_top_nichtoeffentlich
     cast(Any, faction_services).record_decision(top, vorsitz, decision_text="Vergabe offen", **stimmen)
     cast(Any, faction_services).record_decision(top, vorsitz, decision_text=BESCHLUSS, **stimmen)
     vorher = _historie(client_for, pruefer)
-    assert DATEI in vorher and BESCHLUSS in vorher
+    # Der Beschlusstext ist verschlüsselt (#1695): Das Prüfprotokoll nennt ihn nie, auch vorher nicht
+    assert DATEI in vorher and BESCHLUSS not in vorher
 
     agenda.move_to_part(meeting, top, "internal")
 
@@ -167,7 +168,7 @@ def test_anlage_und_beschluss_bleiben_nicht_lesbar_wenn_der_top_nichtoeffentlich
     html = _historie(client_for, pruefer)
     assert DATEI not in html and BESCHLUSS not in html and "Winterdienst" not in html
     sicht_vorsitz = _historie(client_for, vorsitz)
-    assert DATEI in sicht_vorsitz and BESCHLUSS in sicht_vorsitz
+    assert DATEI in sicht_vorsitz
 
 
 @pytest.mark.django_db

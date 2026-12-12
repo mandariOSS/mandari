@@ -653,6 +653,7 @@ KI-Anbieter in [DEPLOYMENT.md](DEPLOYMENT.md). Für die Arbeit am Code wichtig:
     /gremien/<uuid>/            # Organization-Detail
     /personen/<uuid>/           # Person-Detail
 /api/, /oparl/, /data/dcat/     # Schnittstellen (docs/SCHNITTSTELLE.md)
+/data/ckan/api/3/action/        # CKAN-kompatible Lese-Endpunkte über den Datenkatalog
 /admin/                         # Django Admin (Unfold Theme)
 /accounts/                      # Authentifizierung
     /login/

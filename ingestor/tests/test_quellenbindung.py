@@ -223,7 +223,7 @@ def netz(monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
 
         monkeypatch.setattr(
             "src.client.oparl_client.httpx.AsyncClient",
-            lambda *args, **kwargs: echter_client(transport=httpx.MockTransport(verteilen), **kwargs),
+            lambda *args, **kwargs: echter_client(**{**kwargs, "transport": httpx.MockTransport(verteilen)}),
         )
 
     return einrichten

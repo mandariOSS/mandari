@@ -1,0 +1,12 @@
+{% comment %}
+Abschluss des Dialogs „Teilen“, wenn die letzte Aktion der Person selbst den Zugriff nahm, etwa die eigene Freigabe
+entzogen (Issue #1820): Rückmeldung ohne Angaben zum Dokument oder Ordner; die Liste lädt beim Schließen neu.
+Kontext: titel, meldung, fehler (_TeilenDialog.ohne_zugriff)
+{% endcomment %}
+<div class="p-5" data-testid="teilen-ohne-zugriff">
+    {% include "work/motions/neu/teilen/_kopf.html" %}
+    <c-form.hinweis>Sie haben jetzt selbst keinen Zugriff mehr darauf.</c-form.hinweis>
+    <div class="mt-5 flex justify-end">
+        <c-ui.button size="sm" @click="teilenSchliessen()">Fertig</c-ui.button>
+    </div>
+</div>

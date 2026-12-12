@@ -46,6 +46,10 @@ from .models import (
 
 logger = logging.getLogger(__name__)
 
+#: Zähler der Glocke im Cache; der Stand, zu dem gezählt wurde, lebt länger als jeder Eintrag (Issue #1821)
+COUNT_CACHE_SEKUNDEN = 30
+COUNT_STAND_SEKUNDEN = 24 * 60 * 60
+
 
 def _as_uuid(value: Any) -> uuid.UUID | None:
     """Kennung aus ``Notification.metadata`` (dort als Text) oder ``None``, wenn sie keine ist."""
@@ -81,6 +85,7 @@ class NotificationHub:
         event_key: str | None = None,
         direct_since: datetime | None = None,
         vertretung_nicht: Collection[Any] = (),
+        vertretung_mail: bool | None = None,
     ) -> Notification | None:
         """
         Send a notification to a single user.
@@ -101,6 +106,10 @@ class NotificationHub:
                 Anfrage dieselbe seit diesem Zeitpunkt schon angelegt hat
             vertretung_nicht: Kennungen von Mitgliedschaften, die diese Nachricht nicht als Vertretung bekommen
                 (Issue #1512): Sie erhalten sie schon selbst oder sollen sie gar nicht erhalten
+            vertretung_mail: Mail an eine Vertretung; ohne Angabe aus einem Ereignis wie beim Empfänger (im Schatten
+                keine), sonst immer. Aufrufer, die ihre Mail selbst an den Empfänger versenden (Einladung, Protokoll),
+                geben im Abonnement ``benachrichtigung`` hier an, ob die Vertretung die Mail wie bisher bekommt
+                (Issue #529)
 
         Returns:
             The created Notification instance, or None if filtered out
@@ -124,7 +133,7 @@ class NotificationHub:
                     metadata=metadata,
                     event_key=f"{event_key}:vertretung" if event_key else None,
                     direct_since=direct_since,
-                    send_email=send_email if event_key else True,
+                    send_email=cls._vertretung_mail(send_email, event_key, vertretung_mail),
                     vertretung_nicht=vertretung_nicht,
                 )
             return None
@@ -196,14 +205,22 @@ class NotificationHub:
                 metadata=metadata,
                 event_key=f"{event_key}:vertretung" if event_key else None,
                 direct_since=direct_since,
-                # Aus einem Ereignis: Mail wie beim Empfänger (im Schatten keine). Sonst wie bisher immer mit
-                # Mail – Aufrufer ohne Mail (Einladung, Erinnerung, Gast-Freigabe) versenden ihre Mail selbst
-                # an den Empfänger, nicht an die Vertretung.
-                send_email=send_email if event_key else True,
+                send_email=cls._vertretung_mail(send_email, event_key, vertretung_mail),
                 vertretung_nicht=vertretung_nicht,
             )
 
         return notification
+
+    @staticmethod
+    def _vertretung_mail(send_email: bool, event_key: str | None, vertretung_mail: bool | None) -> bool:
+        """
+        Bekommt die Vertretung die Mail? Ausdrücklich angegeben (``vertretung_mail``) wie angegeben. Sonst aus einem
+        Ereignis wie beim Empfänger (im Schatten keine), ohne Ereignis wie bisher immer: Aufrufer ohne Mail (Einladung,
+        Erinnerung, Gast-Freigabe) versenden ihre Mail selbst an den Empfänger, nicht an die Vertretung.
+        """
+        if vertretung_mail is not None:
+            return vertretung_mail
+        return send_email if event_key else True
 
     @staticmethod
     def _sitzung_verborgen(recipient, notification_type: str, metadata: dict | None) -> bool:
@@ -399,7 +416,10 @@ class NotificationHub:
         Nachrichten zu einem Dokument erhält nur, wer es öffnen darf (``can_access``, Issue #529; bisher nur für
         Unterlagen aus „Nichtöffentliche Vorgänge“). Aufgaben zu einer solchen Unterlage oder aus einem
         nichtöffentlichen TOP einer Fraktionssitzung erhält nur, wer den Bezug öffnen darf.
-        Einladungen zu eigenen Terminen erhält nur, wer den Termin sehen darf (``termine.sichtbare``).
+        Einladungen zu eigenen Terminen erhält nur, wer den Termin sehen darf (``termine.sichtbare``). Mitteilungen über
+        Freigaben anderer Organisationen erhält nur, wer Dokument bzw. Ordner selbst öffnet (Issue #582; eine
+        persönliche Freigabe gilt nur für die Person). Mitteilungen über eine Koalition erhält nur, wer wie im Reiter
+        „Koalitionen“ alle Freigaben der Organisation verwaltet.
         Lässt sich der Bezug nicht mehr auflösen, wird nicht weitergeleitet. Alles andere geht wie bisher an die
         Vertretung, auch gewöhnliche private Aufgaben: Die Sperre reicht nicht weiter als beim Empfänger selbst.
         """
@@ -439,6 +459,23 @@ class NotificationHub:
                 from apps.work.termine import umfrage
 
                 return umfrage.beteiligt(deputy, metadata["umfrage_id"])
+            if metadata.get("organization_share_id"):
+                # Freigabe einer anderen Organisation (Issue #582): nur an eine Vertretung, die Dokument bzw. Ordner
+                # selbst öffnen darf; eine persönliche Freigabe gilt nur für die Person
+                from apps.work.motions.organisationsfreigaben import oeffnet
+
+                return oeffnet(deputy, metadata["organization_share_id"])
+            if metadata.get("koalition_id"):
+                # Koalition (Issue #582): Name, Einladungen und Beitritte nur an eine Vertretung, die selbst den Reiter
+                # „Koalitionen“ sieht (alle Freigaben der Organisation verwalten) und deren Organisation noch dabei ist
+                from apps.work.motions.models import KoalitionMitglied
+                from apps.work.motions.organisationsfreigaben import verwaltet
+
+                return verwaltet(deputy) and bool(
+                    KoalitionMitglied.objects.filter(
+                        koalition_id=metadata["koalition_id"], organization_id=org_id
+                    ).exists()
+                )
         except (ValueError, TypeError, ValidationError):
             return False
         return True
@@ -457,6 +494,7 @@ class NotificationHub:
         event_key: str | None = None,
         direct_since: datetime | None = None,
         vertretung_nicht: Collection[Any] = (),
+        vertretung_mail: bool | None = None,
     ) -> list:
         """
         Send notifications to multiple users.
@@ -472,6 +510,7 @@ class NotificationHub:
             send_email: Whether to send emails
             vertretung_nicht: Wer die Nachricht nicht als Vertretung bekommt (siehe ``send``); Empfänger der Liste
                 erhalten sie dann nur einmal, wenn sie zugleich eine andere Person der Liste vertreten
+            vertretung_mail: Mail an eine Vertretung (siehe ``send``)
 
         Returns:
             List of created Notification instances
@@ -491,6 +530,7 @@ class NotificationHub:
                 event_key=event_key,
                 direct_since=direct_since,
                 vertretung_nicht=vertretung_nicht,
+                vertretung_mail=vertretung_mail,
             )
             if notification:
                 notifications.append(notification)
@@ -648,15 +688,20 @@ class NotificationHub:
         if not recipients:
             return []
 
-        preview = (comment.content or "").strip()
-        if len(preview) > 100:
-            preview = preview[:100] + "…"
+        if getattr(comment, "e2e_inhalt", None):
+            # Ende-zu-Ende verschlüsselt (Issue #1697): Den Text kennt der Server nicht, Mail und App nennen ihn nie
+            message = f'Neuer verschlüsselter Kommentar zu "{task.title}". Lesbar nur in mandari auf Ihren Geräten.'
+        else:
+            preview = (comment.content or "").strip()
+            if len(preview) > 100:
+                preview = preview[:100] + "…"
+            message = f'Neuer Kommentar zu "{task.title}": {preview}'
 
         return cls.send_bulk(
             recipients=list(recipients),
             notification_type=NotificationType.TASK_COMMENT,
             title="Neuer Kommentar zur Aufgabe",
-            message=f'Neuer Kommentar zu "{task.title}": {preview}',
+            message=message,
             link=f"/work/{task.organization.slug}/tasks/?open={task.id}",
             actor=commenter,
             metadata={"task_id": str(task.id), "comment_id": str(comment.id)},
@@ -853,7 +898,12 @@ class NotificationHub:
             if prev.author is not None:  # Kommentare ehemaliger Mitglieder
                 recipients.setdefault(prev.author_id, prev.author)
 
-        excerpt = " ".join((comment.content or "").split())[:140]
+        # Ende-zu-Ende verschlüsselt (Issue #1697): kein Text in App und Mail
+        excerpt = (
+            "Verschlüsselter Kommentar"
+            if getattr(comment, "e2e_inhalt", None)
+            else " ".join((comment.content or "").split())[:140]
+        )
         if actor is None:
             actor_name = "Jemand"
         elif hasattr(actor.user, "get_display_name"):
@@ -866,12 +916,16 @@ class NotificationHub:
             # (Freigabe entzogen, Dokument privat gestellt, Recht genommen), erfährt weder Titel noch Auszug.
             if not recipient.is_active or not motion.can_access(recipient):
                 continue
+            # Mitglieder anderer Organisationen (Freigabe, Issue #582) erfahren nur von Kommentaren, die sie sehen
+            # (Motion.comments_for), und öffnen das Dokument im eigenen Arbeitsbereich
+            if motion.is_external_for(recipient) and not motion.comments_for(recipient).filter(pk=comment.pk).exists():
+                continue
             notification = cls.send(
                 recipient=recipient,
                 notification_type=NotificationType.MOTION_COMMENT,
                 title="Neuer Kommentar",
                 message=f"{actor_name} hat „{motion.title}“ kommentiert: „{excerpt}“",
-                link=f"/work/{motion.organization.slug}/documents/{motion.id}/",
+                link=f"/work/{recipient.organization.slug}/documents/{motion.id}/",
                 actor=actor,
                 metadata={"motion_id": str(motion.id), "comment_id": str(comment.id)},
                 event_key=event_key,
@@ -1032,8 +1086,12 @@ class NotificationHub:
         organization,
         new_member,  # Membership
         inviter=None,  # Membership (optional)
+        **optionen: Any,
     ):
-        """Mitglieder benachrichtigen, die Zugänge verwalten dürfen (members.invite), wenn jemand beitritt."""
+        """Mitglieder benachrichtigen, die Zugänge verwalten dürfen (members.invite), wenn jemand beitritt.
+
+        ``optionen`` (``event_key``, ``send_email``, ``direct_since``) gibt das Abonnement ``benachrichtigung`` mit.
+        """
         from apps.work.organization.selectors import registration_reviewers
 
         excluded = {new_member.id, inviter.id if inviter else None}
@@ -1047,6 +1105,7 @@ class NotificationHub:
             link=f"/work/{organization.slug}/organization/members/",
             actor=inviter,
             metadata={"member_id": str(new_member.id)},
+            **optionen,
         )
 
     # =========================================================================
@@ -1074,6 +1133,7 @@ class NotificationHub:
         message,
         replier=None,  # Membership or None for staff
         is_staff_reply: bool = False,
+        **optionen: Any,
     ):
         """
         Notify the ticket creator when staff replies.
@@ -1086,6 +1146,7 @@ class NotificationHub:
                 message=f'Ihr Ticket "{ticket.subject}" hat eine neue Antwort erhalten.',
                 link=f"/work/{ticket.organization.slug}/support/{ticket.id}/",
                 metadata={"ticket_id": str(ticket.id), "message_id": str(message.id)},
+                **optionen,
             )
         return None
 
@@ -1095,6 +1156,7 @@ class NotificationHub:
         ticket,
         old_status: str,
         new_status: str,
+        **optionen: Any,
     ):
         """
         Notify the ticket creator when status changes.
@@ -1130,6 +1192,7 @@ class NotificationHub:
                 "old_status": old_status,
                 "new_status": new_status,
             },
+            **optionen,
         )
 
     # =========================================================================
@@ -1144,6 +1207,18 @@ class NotificationHub:
     @staticmethod
     def _count_cache_key_for_id(membership_id: Any) -> str:
         return f"notif_count_{membership_id}"
+
+    @staticmethod
+    def _count_stand_key_for_id(membership_id: Any) -> str:
+        return f"notif_count_stand_{membership_id}"
+
+    @classmethod
+    def _neuer_count_stand(cls, membership_ids: Iterable[Any]) -> None:
+        """Gezählte Zahlen dieser Mitgliedschaften gelten nicht mehr, auch die eines Abrufs, der gerade zählt."""
+        cache.set_many(
+            {cls._count_stand_key_for_id(kennung): uuid.uuid4().hex for kennung in membership_ids},
+            COUNT_STAND_SEKUNDEN,
+        )
 
     @classmethod
     def for_recipient(cls, membership: Any) -> QuerySet[Notification]:
@@ -1258,26 +1333,51 @@ class NotificationHub:
 
     @classmethod
     def get_unread_count(cls, membership) -> int:
-        """Get count of unread notifications for a user (cached for 30 seconds)."""
+        """
+        Ungelesene der Person, 30 Sekunden im Cache.
+
+        Der Eintrag trägt den Stand, zu dem gezählt wurde (``_count_stand_key_for_id``). Verwirft
+        ``invalidate_count_cache`` den Zähler, während ein Abruf noch zählt, gilt dessen Ergebnis danach nicht mehr:
+        Er speichert es unter dem alten Stand (Issue #1821). Der Stand wird vor dem Zählen gelesen.
+        """
         cache_key = cls._get_count_cache_key(membership)
-        count = cache.get(cache_key)
-        if count is None:
-            count = cls.for_recipient(membership).filter(is_read=False).count()
-            cache.set(cache_key, count, 30)  # 30 seconds TTL
+        stand_key = cls._count_stand_key_for_id(membership.id)
+        werte = cache.get_many([cache_key, stand_key])
+        stand = werte.get(stand_key)
+        eintrag = werte.get(cache_key)
+        if stand is not None and isinstance(eintrag, tuple) and len(eintrag) == 2 and eintrag[0] == stand:
+            return int(eintrag[1])
+        if stand is None:
+            stand = uuid.uuid4().hex
+            if not cache.add(stand_key, stand, COUNT_STAND_SEKUNDEN):
+                stand = cache.get(stand_key, stand)
+        count = cls.for_recipient(membership).filter(is_read=False).count()
+        cache.set(cache_key, (stand, count), COUNT_CACHE_SEKUNDEN)
         return count
 
     @classmethod
     def invalidate_count_cache(cls, membership):
         """Invalidate the notification count cache for a user."""
-        cache_key = cls._get_count_cache_key(membership)
-        cache.delete(cache_key)
+        cls._neuer_count_stand([membership.id])
+        # Nach dem Commit noch einmal: Ein Abruf, der vor dem Commit gezählt hat, speichert den alten Stand unter dem
+        # Stand von jetzt. Vor dem Hinweis angemeldet, also auch vor ihm ausgeführt (Issue #1821).
+        transaction.on_commit(lambda: cls._neuer_count_stand([membership.id]), robust=True)
+        # Offene Seiten der Person laden Glocke und Zahlen nach dem Commit neu (Echtzeit, Issue #1821)
+        from apps.work.echtzeit import benachrichtigungen_melden
+
+        benachrichtigungen_melden([getattr(membership, "user_id", None)])
 
     @classmethod
     def invalidate_count_caches(cls, membership_ids: Iterable[Any]) -> None:
         """Zähler mehrerer Mitgliedschaften verwerfen (Kennungen genügen)."""
-        keys = [cls._count_cache_key_for_id(membership_id) for membership_id in set(membership_ids)]
-        if keys:
-            cache.delete_many(keys)
+        kennungen = set(membership_ids)
+        if kennungen:
+            cls._neuer_count_stand(kennungen)
+            transaction.on_commit(lambda: cls._neuer_count_stand(kennungen), robust=True)
+            from apps.tenants.models import Membership
+            from apps.work.echtzeit import benachrichtigungen_melden
+
+            benachrichtigungen_melden(Membership.objects.filter(pk__in=kennungen).values_list("user_id", flat=True))
 
     @classmethod
     def mark_all_as_read(cls, membership, *, bis: datetime | None = None) -> int:

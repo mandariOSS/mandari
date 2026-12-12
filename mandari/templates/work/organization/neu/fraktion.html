@@ -16,7 +16,7 @@ steht alles gesperrt im fieldset, mit Hinweis wie im Muster. Kontext: Organizati
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Einstellungen" dicht
-    text="Gilt für alle internen Sitzungen von {{ organization.name }}.{% if not nur_lesen %} Work speichert Änderungen sofort.{% endif %}">
+    text="Gilt für alle internen Sitzungen.{% if not nur_lesen %} Änderungen werden sofort gespeichert.{% endif %}">
     {% if not nur_lesen %}
     <c-slot name="aktionen">
         <span class="fs-einst-status" x-data="einstellungenSofort" data-testid="fs-einst-status" role="status" aria-live="polite"

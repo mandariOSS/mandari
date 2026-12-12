@@ -136,11 +136,12 @@ def _uuid(wert: Any) -> uuid.UUID | None:
 
 def _freigegebene_kommunen() -> set[str]:
     """Gelistete Kommunen, deren Veröffentlichung weder pausiert noch beendet ist (wie im Sitemap-Index)."""
+    from hub.ris import selectors as ris_selectors
+
     from .. import publication
-    from ..models import OParlBody
 
     freigegeben = set()
-    for body_id in OParlBody.objects.listed().values_list("id", flat=True):
+    for body_id in ris_selectors.listed_body_ids():
         stand = publication.body_state(str(body_id))
         if stand is None or not (stand.paused or stand.withdrawn):
             freigegeben.add(str(body_id))
@@ -178,10 +179,11 @@ def _personen_ohne_index(kennungen: list[uuid.UUID]) -> set[uuid.UUID]:
     """Personen, deren Seite ``noindex`` trägt: vorhanden, aber ohne laufende Mitgliedschaft (``indexierung``)."""
     if not kennungen:
         return set()
-    from ..models import OParlPerson
+    from hub.ris import selectors as ris_selectors
+
     from .indexierung import mit_laufender_mitgliedschaft
 
-    bestand = OParlPerson.objects.filter(id__in=kennungen, deleted=False)
+    bestand = ris_selectors.existing_persons_by_ids(kennungen)
     laufend = set(mit_laufender_mitgliedschaft(bestand, timezone.localdate()).values_list("id", flat=True))
     return set(bestand.values_list("id", flat=True)) - laufend
 
@@ -190,10 +192,11 @@ def _sitzungen_ohne_index(kennungen: list[uuid.UUID]) -> set[uuid.UUID]:
     """Sitzungen, deren Seite ``noindex`` trägt: vorhanden, aber ohne Inhalt (``indexierung``, Issue #1145)."""
     if not kennungen:
         return set()
-    from ..models import OParlMeeting
+    from hub.ris import selectors as ris_selectors
+
     from .indexierung import sitzungen_mit_inhalt
 
-    bestand = OParlMeeting.objects.filter(id__in=kennungen, deleted=False)
+    bestand = ris_selectors.existing_meetings_by_ids(kennungen)
     mit_inhalt = set(sitzungen_mit_inhalt(bestand, timezone.now()).values_list("id", flat=True))
     return set(bestand.values_list("id", flat=True)) - mit_inhalt
 

@@ -14,8 +14,8 @@
         <div class="sm:mx-auto sm:w-full sm:max-w-md">
             <!-- Logo/Header -->
             <div class="text-center">
-                {% if organization.logo %}
-                <img src="{{ organization.logo.url }}" alt="{{ organization.name }}" class="mx-auto h-16 w-auto">
+                {% if logo_daten %}
+                <img src="{{ logo_daten }}" alt="{{ organization.name }}" class="mx-auto h-16 w-auto">
                 {% else %}
                 <div class="mx-auto w-16 h-16 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center">
                     <svg class="w-8 h-8 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">

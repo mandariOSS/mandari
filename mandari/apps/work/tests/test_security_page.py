@@ -44,7 +44,7 @@ def test_security_page_provides_json_requirements_and_no_inline_script(
     assert 'name="confirm_password"' in html
     assert 'value="setup_2fa"' not in html  # 2FA-Einrichtung läuft per fetch in der Komponente
     assert "function securitySettings" not in html
-    assert "checkPasswordStrength()" in html
+    assert "passwortEingabe" in html
     assert not re.search(r"<c-[a-z]", html)
 
     used_templates = {t.name for t in response.templates if t.name}

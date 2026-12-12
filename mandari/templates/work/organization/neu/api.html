@@ -2,7 +2,8 @@
 {% load befehle %}
 {% comment %}
 Einstellungen › Sitzungen › Veröffentlichung im neuen Erscheinungsbild (Issue #951, bis Issue #1230 „API“ unter
-„Allgemein“): öffentliche Fraktions-API v1 mit Stand,
+„Allgemein“): öffentliche Sitzungen in der gemeinsamen Schnittstelle (Issue #1590; die Fraktions-API v1 ist
+abgekündigt, ihre Adresse steht als Hinweis mit Datum des Wegfalls) mit Stand,
 Optionen (section=api_save), Basis-URL, Einbindungs-Snippet und Token erneuern (section=api_regenerate mit Rückfrage).
 Felder und Formulare wie bisher (work/organization/api_settings.html); Abrufzahlen stehen als Angaben statt Kacheln.
 Kontext: OrganizationApiSettingsView.
@@ -13,7 +14,7 @@ Kontext: OrganizationApiSettingsView.
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Veröffentlichung" dicht
-    text="Öffentliche Sitzungstermine und Tagesordnungen von {{ organization.name }} als JSON für die eigene Webseite. Nicht-öffentliche Inhalte, Protokolle und Teilnehmende liefert die API nie aus." />
+    text="Öffentliche Termine und Tagesordnungen als JSON für die eigene Webseite. Nichtöffentliche Inhalte, Protokolle und Teilnehmende liefert die API nie aus." />
 {% include "work/organization/neu/_reiter.html" with seite="api" %}
 {% endblock %}
 
@@ -55,13 +56,15 @@ Kontext: OrganizationApiSettingsView.
         <c-rahmen.abschnitt titel="Zugang und Einbindung" titel_id="einbindung-titel">
             <div class="mt-3 space-y-5">
                 <div>
-                    <label for="api-basis-url" class="block text-sm font-medium text-gray-800 dark:text-gray-200 mb-1">Basis-URL Ihres API-Zugangs</label>
-                    <input id="api-basis-url" type="text" readonly value="{{ api_base_url }}" data-action="select"
-                           class="w-full h-9 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-grau text-sm font-mono text-gray-800 dark:text-gray-200">
+                    <c-form.kopierfeld id="api-basis-url" label="Basis-URL Ihres API-Zugangs" wert="{{ api_base_url }}" />
                     <c-form.hinweis>
                         <c-ui.textlink href="{{ api_openapi_url }}" extern>Schema (OpenAPI, JSON)</c-ui.textlink>
                         <span class="mx-1" aria-hidden="true">·</span>
                         <c-ui.textlink href="{{ docs_url }}" extern>Dokumentation und Anleitung</c-ui.textlink>
+                    </c-form.hinweis>
+                    <c-form.hinweis>
+                        Die bisherige Adresse <code class="font-mono break-all">{{ api_v1_url }}</code> funktioniert noch bis zum {{ api_v1_sunset|date:"d.m.Y" }}.
+                        Bitte stellen Sie Ihre Webseite bis dahin auf die Basis-URL oben um; die Felder heißen dort anders (Anleitung in der Dokumentation). Am einfachsten ersetzen Sie Ihr Snippet durch das neue unten.
                     </c-form.hinweis>
                 </div>
 
@@ -69,7 +72,7 @@ Kontext: OrganizationApiSettingsView.
                     <div class="flex items-center justify-between gap-2 mb-1">
                         <p id="snippet-titel" class="text-sm font-medium text-gray-800 dark:text-gray-200">Einbindungs-Snippet für Ihre Webseite</p>
                         <c-ui.text-button dicht
-                                @click="navigator.clipboard.writeText($refs.snippet.textContent).then(() => { copied = true; setTimeout(() => copied = false, 2000); })">
+                                @click="$kopieren($refs.snippet.textContent)">
                             <span x-show="!copied">Kopieren</span><span x-show="copied" x-cloak aria-live="polite">Kopiert</span>
                         </c-ui.text-button>
                     </div>

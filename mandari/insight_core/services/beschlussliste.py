@@ -41,24 +41,17 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from django.core.paginator import Page, Paginator
-from django.db.models import Exists, OuterRef, QuerySet
+from django.db.models import QuerySet
 from django.http import QueryDict
 from django.urls import reverse
 from django.utils import timezone
 
-from ..models import (
-    OParlAgendaItem,
-    OParlBody,
-    OParlConsultation,
-    OParlLegislativeTerm,
-    OParlMeeting,
-    OParlOrganization,
-    VorgangUrheber,
-    withdrawn_q,
-)
+from hub.ris import selectors as ris_selectors
+
+from ..models import VorgangUrheber
 from ..ranking import RANKING_RULES
 from .ergebnis import (
     ABGELEHNT,
@@ -73,6 +66,9 @@ from .ergebnis import (
     einordnen,
     ergebnis,
 )
+
+if TYPE_CHECKING:
+    from ..models import OParlAgendaItem, OParlBody
 
 # =============================================================================
 # Formalien
@@ -190,7 +186,7 @@ def gremien_der_kommune(body: OParlBody) -> dict[str, Gremium]:
     from .urheber_erkennung import ist_fraktion
 
     gremien: dict[str, Gremium] = {}
-    for org_id, name, kurz, art, klasse in OParlOrganization.objects.filter(body=body, deleted=False).values_list(
+    for org_id, name, kurz, art, klasse in ris_selectors.public_organizations([body], include_ended=True).values_list(
         "id", "name", "short_name", "organization_type", "classification"
     ):
         anzeige = " ".join(str(name or kurz or "").split())
@@ -332,15 +328,7 @@ def _spanne(von: date, bis: date) -> str:
 
 def wahlperiode_beginn(body: OParlBody, heute: date | None = None) -> date | None:
     """Beginn der laufenden Wahlperiode der Kommune (``OParlLegislativeTerm``), ``None`` ohne Angabe. Eine Abfrage."""
-    heute = heute or timezone.localdate()
-    return (
-        OParlLegislativeTerm.objects.filter(
-            OParlLegislativeTerm.of_body(body.pk), deleted=False, start_date__isnull=False, start_date__lte=heute
-        )
-        .order_by("-start_date")
-        .values_list("start_date", flat=True)
-        .first()
-    )
+    return ris_selectors.current_legislative_term_start(body, heute or timezone.localdate())
 
 
 def zeitraum(schluessel: str, *, wahlperiode: date | None, jetzt: datetime | None = None) -> Zeitraum:
@@ -366,17 +354,6 @@ def zeitraum(schluessel: str, *, wahlperiode: date | None, jetzt: datetime | Non
 # Abfrage
 # =============================================================================
 
-_SITZUNG_GREMIUM = OParlMeeting.organizations.through
-
-
-def _sitzungen_der_gremien(gremium_ids: Iterable[Any]) -> QuerySet[Any]:
-    return _SITZUNG_GREMIUM.objects.filter(oparlorganization_id__in=list(gremium_ids)).values("oparlmeeting_id")
-
-
-def _beratung_mit(**bedingungen: Any) -> Exists:
-    """Der Punkt hat eine Beratung eines Vorgangs mit diesen Bedingungen (``paper__…``)."""
-    return Exists(OParlConsultation.objects.filter(agenda_item_external_id=OuterRef("external_id"), **bedingungen))
-
 
 def punkte(
     body: OParlBody,
@@ -390,34 +367,22 @@ def punkte(
     Tagesordnungspunkte mit Ergebnis für die Auswahl, ohne Formalien. ``fraktions_bezeichnungen``: gespeicherte
     Bezeichnungen der gewählten Fraktion (``vorgang_urheber.bezeichnungen_fuer``), nur für ``von`` mit einer Fraktion.
     """
-    qs = (
-        OParlAgendaItem.objects.filter(
-            meeting__body=body,
-            meeting__deleted=False,
-            meeting__cancelled=False,
-            meeting__start__gte=zeit.beginn,
-            meeting__start__lte=zeit.ende,
-            public=True,
-            deleted=False,
-        )
-        .exclude(result__isnull=True)
-        .exclude(result="")
-        .exclude(name__iregex=FORMALIEN)
-    )
+    qs = ris_selectors.public_results_between(body, start=zeit.beginn, end=zeit.ende).exclude(name__iregex=FORMALIEN)
+    sitzungen_der_gremien = ris_selectors.meeting_ids_of_organizations
     if auswahl.gruppe:
         qs = qs.filter(
-            meeting_id__in=_sitzungen_der_gremien(g.id for g in gremien.values() if g.gruppe == auswahl.gruppe)
+            meeting_id__in=sitzungen_der_gremien(g.id for g in gremien.values() if g.gruppe == auswahl.gruppe)
         )
     if auswahl.gremium:
         gremium = gremien.get(auswahl.gremium)
-        qs = qs.filter(meeting_id__in=_sitzungen_der_gremien([gremium.id])) if gremium else qs.none()
+        qs = qs.filter(meeting_id__in=sitzungen_der_gremien([gremium.id])) if gremium else qs.none()
     if auswahl.von == VON_VERWALTUNG:
-        qs = qs.filter(_beratung_mit(paper__paper_type__iregex=_VERWALTUNG_RE))
+        qs = qs.filter(ris_selectors.consults_paper(paper_type_regex=_VERWALTUNG_RE))
     elif auswahl.von == VON_EINWOHNER:
-        qs = qs.filter(_beratung_mit(paper__paper_type__iregex=_EINWOHNER_RE))
+        qs = qs.filter(ris_selectors.consults_paper(paper_type_regex=_EINWOHNER_RE))
     elif auswahl.von:
         vorgaenge = VorgangUrheber.objects.filter(body_id=body.pk, bezeichnung__in=list(fraktions_bezeichnungen))
-        qs = qs.filter(_beratung_mit(paper_id__in=vorgaenge.values("paper_id")))
+        qs = qs.filter(ris_selectors.consults_paper(paper_ids=vorgaenge.values("paper_id")))
     if auswahl.ergebnis:
         qs = qs.filter(result__in=_ergebnistexte(qs, auswahl.ergebnis))
     return qs
@@ -432,16 +397,7 @@ def _ergebnistexte(qs: QuerySet[OParlAgendaItem], schluessel: str) -> list[str]:
 
 def gremien_im_zeitraum(body: OParlBody, zeit: Zeitraum, gremien: Mapping[str, Gremium]) -> list[Gremium]:
     """Gremien mit einer Sitzung im Zeitraum für die Auswahlliste, wichtige zuerst. Eine Abfrage."""
-    ids = set(
-        _SITZUNG_GREMIUM.objects.filter(
-            oparlmeeting__body=body,
-            oparlmeeting__deleted=False,
-            oparlmeeting__start__gte=zeit.beginn,
-            oparlmeeting__start__lte=zeit.ende,
-        )
-        .values_list("oparlorganization_id", flat=True)
-        .distinct()
-    )
+    ids = ris_selectors.organization_ids_meeting_between(body, start=zeit.beginn, end=zeit.ende)
     auswahl = [g for g in gremien.values() if g.id in ids]
     return sorted(auswahl, key=lambda g: (_rang(g.name), g.name.casefold()))
 
@@ -510,10 +466,7 @@ def seite(
     Seite ``nummer`` der Sitzungen mit Punkten aus ``qs``, neueste zuerst, und die Sitzungen mit ihren Einträgen.
     Ungültige oder zu große Seitenzahlen ergeben die nächstgelegene Seite.
     """
-    sitzungen_qs = (
-        OParlMeeting.objects.filter(pk__in=qs.values("meeting_id")).order_by("-start", "pk").only("id", "start", "name")
-    )
-    blatt = Paginator(sitzungen_qs, SITZUNGEN_JE_SEITE).get_page(nummer)
+    blatt = Paginator(ris_selectors.meetings_of_agenda_items(qs), SITZUNGEN_JE_SEITE).get_page(nummer)
     sitzungen = list(blatt.object_list)
     if not sitzungen:
         return blatt, []
@@ -521,18 +474,16 @@ def seite(
     alle_punkte = list(
         qs.filter(meeting_id__in=ids).only("id", "external_id", "meeting_id", "number", "order", "name", "result")
     )
-    vorgaenge = _vorgaenge_der_punkte(alle_punkte)
+    vorgaenge = ris_selectors.paper_rows_of_agenda_items(p.external_id for p in alle_punkte)
     urheber = _urheber({v["paper_id"] for liste in vorgaenge.values() for v in liste})
     namen = _gremiennamen(ids, gremien)
-
-    from hub.ris.selectors import agenda_number_key
 
     je_sitzung: dict[Any, list[OParlAgendaItem]] = defaultdict(list)
     for punkt in alle_punkte:
         je_sitzung[punkt.meeting_id].append(punkt)
     ergebnis_liste = []
     for sitzung in sitzungen:
-        reihe = sorted(je_sitzung[sitzung.pk], key=lambda p: (agenda_number_key(p.number), p.order or 0))
+        reihe = sorted(je_sitzung[sitzung.pk], key=lambda p: (ris_selectors.agenda_number_key(p.number), p.order or 0))
         eintraege = [_eintrag(p, vorgaenge.get(p.external_id, []), urheber) for p in reihe]
         eintraege = _vertagungen_buendeln(_stellungnahmen_buendeln(eintraege))
         ergebnis_liste.append(
@@ -549,44 +500,11 @@ def seite(
 def _gremiennamen(sitzung_ids: list[Any], gremien: Mapping[str, Gremium]) -> dict[Any, str]:
     """Gremien je Sitzung als Überschrift („Rat“, „Ausschuss A und Ausschuss B“). Eine Abfrage."""
     je_sitzung: dict[Any, list[str]] = defaultdict(list)
-    for sitzung_id, gremium_id in _SITZUNG_GREMIUM.objects.filter(oparlmeeting_id__in=sitzung_ids).values_list(
-        "oparlmeeting_id", "oparlorganization_id"
-    ):
+    for sitzung_id, gremium_id in ris_selectors.organization_ids_of_meetings(sitzung_ids):
         gremium = gremien.get(str(gremium_id))
         if gremium is not None:
             je_sitzung[sitzung_id].append(gremium.name)
     return {sid: " und ".join(sorted(set(namen), key=lambda n: (_rang(n), n))) for sid, namen in je_sitzung.items()}
-
-
-def _vorgaenge_der_punkte(alle_punkte: list[OParlAgendaItem]) -> dict[str, list[dict[str, Any]]]:
-    """Beratene Vorgänge je Punkt (Kennung der Quelle), wie die Sitzungsseite (``papers_of_agenda_items``)."""
-    from hub.ris.selectors import consultation_agenda_item_in_source
-
-    kennungen = [p.external_id for p in alle_punkte if p.external_id]
-    if not kennungen:
-        return {}
-    zeilen = (
-        OParlConsultation.objects.filter(agenda_item_external_id__in=kennungen, paper__isnull=False)
-        .filter(consultation_agenda_item_in_source())
-        .exclude(withdrawn_q())
-        .exclude(withdrawn_q("paper"))
-        .order_by("paper__reference", "paper__name", "paper_id")
-        .values(
-            "agenda_item_external_id",
-            "paper_id",
-            "paper__name",
-            "paper__reference",
-            "paper__paper_type",
-            "paper__external_id",
-            "paper__raw_json__superordinatedPaper",
-        )
-    )
-    je_punkt: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for zeile in zeilen:
-        liste = je_punkt[zeile["agenda_item_external_id"] or ""]
-        if all(v["paper_id"] != zeile["paper_id"] for v in liste):
-            liste.append(dict(zeile))
-    return je_punkt
 
 
 def _urheber(vorgang_ids: set[Any]) -> dict[Any, list[str]]:

@@ -171,6 +171,11 @@ export const fsTagesordnung = defineComponent(() => {
     /** Ansage für Vorleser (Verschieben) */
     ansage: '',
     angebote: [] as Angebot[],
+
+    /** Angebote zur Übernahme als ein Satz (Hinweis „Nicht gespeicherte Eingaben …“) */
+    get angeboteText(): string {
+      return this.angebote.map((angebot) => angebot.text).join('; ')
+    },
     /** Nach dem Austausch fokussieren (Verschieben per Tastatur) */
     _fokusNach: '',
     _ansageNach: false,

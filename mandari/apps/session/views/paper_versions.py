@@ -28,8 +28,9 @@ from django.views.generic.base import ContextMixin
 from .. import audit
 from ..befehle import ausfuehren, vorlagen
 from ..models import SessionPaper, SessionPaperVersion, SessionPaperVersionFile, SessionTenant, SessionUser
-from ..permissions import SessionPermissionChecker, SessionViewMixin
+from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
+from ..rechte.pruefung import Zugriff, als_zugriff
 from ..services import file_service, file_version_service, paper_version_diff, paper_version_service
 
 _log_event = cast(Any, audit).log_event
@@ -48,13 +49,12 @@ class _PaperVersionView(SessionViewMixin, ContextMixin, View):
     def user(self) -> SessionUser:
         return cast(SessionUser, self.session_user)
 
-    def permissions(self) -> set[str]:
-        return cast(set[str], cast(Any, SessionPermissionChecker)(self.user).permissions)
+    def permissions(self) -> Zugriff:
+        """Zugriff der Person (zentrale Prüfung, #773), einmal je Anfrage."""
+        return self.session_permissions
 
     def get_paper(self) -> SessionPaper:
-        qs = SessionPaper.objects.filter(tenant=self.tenant)
-        if "view_non_public_papers" not in self.permissions():
-            qs = qs.filter(is_public=True)
+        qs = SessionPaper.objects.filter(tenant=self.tenant).visible_to(self.permissions())
         return get_object_or_404(qs, pk=self.kwargs["paper_id"])
 
     def get_version(self, paper: SessionPaper, number: Any) -> SessionPaperVersion:
@@ -123,7 +123,7 @@ class PaperVersionDetailView(_PaperVersionView):
         permissions = self.permissions()
         visible = paper_version_service.visible_entries(permissions, paper, version)
         older = SessionPaperVersion.objects.filter(paper=paper, number__lt=version.number)
-        if "view_non_public_papers" not in permissions:
+        if not als_zugriff(permissions).sieht_noe_vorlage(paper):
             older = older.filter(is_public=True)
         if not paper.is_public or not version.is_public:
             # Lesezugriff auf eine nichtöffentliche Fassung (Issue #221): nur Objekt, nie Inhalt

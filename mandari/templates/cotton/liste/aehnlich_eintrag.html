@@ -1,0 +1,11 @@
+{# djlint:off H026 – leere Vorgabewerte in <c-vars> sind Komponentenparameter #}
+{% comment %}
+Eintrag der Liste „Ähnliche Vorgänge“ in Work (Issue #1694): Verweis mit dem Titel im Slot, darunter eine graue Zeile.
+  <c-liste.aehnlich-eintrag href="…" testid="aehnlicher-top">Titel<c-slot name="zeile">Art · Datum</c-slot></c-liste.aehnlich-eintrag>
+Parameter: href, testid (optional, als data-testid am Eintrag), Slot ``zeile``.
+{% endcomment %}
+<c-vars href="" testid="" />
+<li class="wrap-break-word"{% if testid %} data-testid="{{ testid }}"{% endif %}>
+    <a href="{{ href }}" class="font-medium text-gray-900 dark:text-white underline-offset-4 hover:underline">{{ slot }}</a>
+    <span class="block text-xs text-gray-600 dark:text-gray-400">{{ zeile }}</span>
+</li>

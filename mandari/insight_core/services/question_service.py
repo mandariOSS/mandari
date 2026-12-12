@@ -10,6 +10,13 @@ Service für öffentliche Ratsfragen (Abgeordnetenwatch-Stil).
 Pausiert (``INSIGHT_QUESTIONS_ENABLED``, Standard aus, Issue #734) sind die Ratsfragen eingefroren:
 Freischalten und Erinnern ändern nichts, keine Funktion hier verschickt eine Mail. Die Seiten zeigen
 die bisherigen Fragen ohne Antwortquoten (``views/questions.py``).
+
+Mails aus Ereignissen (Issue #529): Jeder Schritt, der eine Mail auslöst (eingereicht, bestätigt, freigeschaltet,
+beantwortet, Antwort freigeschaltet, Erinnerung aus dem Admin), meldet mit ``INSIGHT_NOTIFICATION_SUBSCRIPTION=aktiv``
+nur ein Ereignis ``portal.question.*`` mit der Kennung der Frage, in derselben Transaktion wie die Änderung. Die Mails
+versendet dann das Abonnement ``insight.benachrichtigung`` (``benachrichtigung_abonnement``) mit denselben Funktionen;
+Name und Adresse der fragenden Person stehen nie im Ereignis. Ohne Schalter versenden die Schritte selbst, wie bisher
+erst nach dem Speichern (die Verteiler ``*_melden`` speichern und melden in einer Transaktion und versenden danach).
 """
 
 import logging
@@ -18,8 +25,11 @@ from datetime import timedelta
 from typing import Any
 
 from django.conf import settings
+from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Q
 from django.utils import timezone
+
+from . import benachrichtigung
 
 logger = logging.getLogger(__name__)
 
@@ -107,13 +117,12 @@ def mandate_memberships(person_ref):
     Hauptorgan (ohne Verwaltungs-/Protokollrollen). ``person_ref`` kann eine
     Person oder ein OuterRef("pk") sein.
     """
-    from ..models import OParlMembership, withdrawn_q
+    from hub.ris import selectors as ris_selectors
 
     faction = _faction_org_q()
     qs = (
         # Nur sichtbare Mitgliedschaften: ohne gelöschte Mitgliedschaften und Gremien und ohne zurückgenommene
-        OParlMembership.objects.filter(person=person_ref, deleted=False, organization__deleted=False)
-        .exclude(withdrawn_q("organization"))
+        ris_selectors.visible_memberships_of(person_ref)
         .filter(_active_membership_q())
         .filter(faction | _council_org_q())
     )
@@ -129,10 +138,10 @@ def is_mandate_holder(person) -> bool:
 
 def mandate_holders_queryset(body):
     """Alle aktuellen Mandatsträger:innen einer Kommune."""
-    from ..models import OParlPerson
+    from hub.ris import selectors as ris_selectors
 
     return (
-        OParlPerson.objects.filter(body=body, deleted=False)
+        ris_selectors.existing_persons([body])
         .annotate(has_mandate=Exists(mandate_memberships(OuterRef("pk"))))
         .filter(has_mandate=True)
     )
@@ -143,14 +152,9 @@ def _faction_memberships() -> Any:
     Laufende, sichtbare Fraktionsmitgliedschaften: ohne gelöschte Mitgliedschaften und Fraktionen und ohne von
     mandari Session zurückgenommene Fraktionen (Issue #841 – vorher erschienen sie als Fraktion der Person).
     """
-    from ..models import OParlMembership, withdrawn_q
+    from hub.ris import selectors as ris_selectors
 
-    return (
-        OParlMembership.objects.filter(deleted=False, organization__deleted=False)
-        .filter(_active_membership_q())
-        .filter(_faction_org_q())
-        .exclude(withdrawn_q("organization"))
-    )
+    return ris_selectors.visible_memberships().filter(_active_membership_q()).filter(_faction_org_q())
 
 
 def get_faction(person: Any) -> Any:
@@ -181,12 +185,11 @@ def get_faction_map(persons) -> dict:
 
 def get_council_role(person) -> str | None:
     """Rolle im Hauptorgan (z. B. „Ratsmitglied“), falls vorhanden."""
-    from ..models import OParlMembership, withdrawn_q
+    from hub.ris import selectors as ris_selectors
 
     m = (
         # Nur sichtbare Mitgliedschaften (wie die Fraktion der Person, Issue #841)
-        OParlMembership.objects.filter(person=person, deleted=False, organization__deleted=False)
-        .exclude(withdrawn_q("organization"))
+        ris_selectors.visible_memberships_of(person)
         .filter(_active_membership_q())
         .filter(_council_org_q())
         .exclude(role__isnull=True)
@@ -278,11 +281,10 @@ def get_topic_counts(body) -> list[dict]:
 
 def get_top_recipients(body, limit: int = 5):
     """Mandatsträger:innen mit den meisten veröffentlichten Fragen, nur mit laufendem Amt (Issue #1560)."""
-    from ..models import OParlPerson
-    from .personen_sichtbarkeit import nur_oeffentliche
+    from hub.ris import selectors as ris_selectors
 
     return (
-        nur_oeffentliche(OParlPerson.objects.filter(body=body))
+        ris_selectors.public_persons([body])
         .annotate(
             question_count=Count("public_questions", filter=Q(public_questions__status="published")),
             answered_count=Count(
@@ -309,10 +311,19 @@ def publish_question(question, user=None) -> bool:
     question.published_at = now
     question.moderated_by = user if getattr(user, "pk", None) else None
     question.moderated_at = now
-    question.save(update_fields=["status", "published_at", "moderated_by", "moderated_at", "updated_at"])
+    freigeschaltet_melden(question, ["status", "published_at", "moderated_by", "moderated_at", "updated_at"])
+    return True
+
+
+def freigeschaltet_melden(question: Any, felder: list[str]) -> None:
+    """Frage freigeschaltet speichern, Ratsmitglied und fragende Person informieren (Ereignis oder nach dem
+    Speichern selbst)."""
+    with transaction.atomic():
+        question.save(update_fields=felder)
+        if benachrichtigung.frage(benachrichtigung.FRAGE_FREIGESCHALTET, question):
+            return
     send_question_notification_to_recipient(question)
     send_question_published_to_questioner(question)
-    return True
 
 
 def reject_question(question, user=None, reason: str = "") -> bool:
@@ -332,8 +343,53 @@ def publish_answer(question) -> bool:
     if question.answer_status != "pending" or _paused("Freischalten einer Antwort"):
         return False
     question.answer_status = "published"
-    question.save(update_fields=["answer_status", "updated_at"])
+    antwort_freigeschaltet_melden(question, ["answer_status", "updated_at"])
+    return True
+
+
+def antwort_freigeschaltet_melden(question: Any, felder: list[str]) -> None:
+    """Antwort freigeschaltet speichern und die fragende Person informieren (Ereignis oder nach dem Speichern selbst)."""
+    with transaction.atomic():
+        question.save(update_fields=felder)
+        if benachrichtigung.frage(benachrichtigung.ANTWORT_FREIGESCHALTET, question):
+            return
     send_answer_notification_to_questioner(question)
+
+
+def erinnern(question: Any) -> bool:
+    """
+    Erinnerung an das Ratsmitglied aus dem Admin; ``True``, wenn sie versendet oder als Ereignis angefordert ist. Den
+    Zeitpunkt (``reminder_sent_at``) setzt, wer versendet: ohne Abonnement hier, sonst das Abonnement. Das Ereignis
+    nennt den Zeitpunkt der letzten Erinnerung beim Anfordern: Geht vor dem Auftrag eine andere raus (täglicher Lauf),
+    entfällt diese (:func:`schon_erinnert`).
+    """
+    if _paused("Erinnerung") or question.status != "published" or question.answer_status != "none":
+        return False
+    letzte = question.reminder_sent_at.isoformat() if question.reminder_sent_at else None
+    with transaction.atomic():
+        if benachrichtigung.frage(benachrichtigung.ERINNERUNG, question, reminder_sent_at=letzte):
+            return True
+    return erinnerung_senden(question)
+
+
+def schon_erinnert(question: Any, letzte: str | None) -> bool:
+    """
+    Ist seit dem Anfordern (``letzte``: Zeitpunkt der letzten Erinnerung damals, ISO 8601, ``None`` ohne) schon eine
+    Erinnerung rausgegangen, etwa aus dem täglichen Lauf oder aus einem früheren Versuch desselben Auftrags?
+    """
+    from django.utils.dateparse import parse_datetime
+
+    if question.reminder_sent_at is None:
+        return False
+    return letzte is None or parse_datetime(letzte) != question.reminder_sent_at
+
+
+def erinnerung_senden(question: Any, *, idempotency_key: str | None = None) -> bool:
+    """Erinnerung versenden und vermerken; ``False``, wenn sie nicht rausging."""
+    if not send_answer_reminder(question, idempotency_key=idempotency_key):
+        return False
+    question.reminder_sent_at = timezone.now()
+    question.save(update_fields=["reminder_sent_at"])
     return True
 
 
@@ -349,7 +405,15 @@ def get_moderator_emails() -> list[str]:
 # =============================================================================
 
 
-def send_verification_email(question) -> bool:
+def _teil(schluessel: str | None, teil: str) -> str | None:
+    """
+    Idempotenzschlüssel einer Mail aus dem Schlüssel des Ereignisses (nur aus dem Abonnement). Mit Schlüssel gehen
+    Fehler beim Versand an den Auftrag (``fail_silently`` nur ohne), der dann wiederholt wird.
+    """
+    return f"{schluessel}:{teil}" if schluessel else None
+
+
+def send_verification_email(question, *, idempotency_key: str | None = None) -> bool:
     """
     Sendet Verifizierungs-E-Mail an Fragesteller:in.
 
@@ -369,11 +433,12 @@ def send_verification_email(question) -> bool:
         template_name="emails/questions/verification",
         context={"question": question, "verify_url": verify_url, "site_url": site_url},
         to=[question.questioner_email],
-        fail_silently=True,
+        idempotency_key=_teil(idempotency_key, "bestaetigung"),
+        fail_silently=idempotency_key is None,
     )
 
 
-def send_question_notification_to_recipient(question) -> bool:
+def send_question_notification_to_recipient(question, *, idempotency_key: str | None = None) -> bool:
     """Benachrichtigt Ratsmitglied über freigeschaltete Frage."""
     from apps.common import mail
 
@@ -395,11 +460,12 @@ def send_question_notification_to_recipient(question) -> bool:
             "site_url": site_url,
         },
         to=[question.recipient.email],
-        fail_silently=True,
+        idempotency_key=_teil(idempotency_key, "ratsmitglied"),
+        fail_silently=idempotency_key is None,
     )
 
 
-def send_question_published_to_questioner(question) -> bool:
+def send_question_published_to_questioner(question, *, idempotency_key: str | None = None) -> bool:
     """Fragesteller:in: Frage ist jetzt öffentlich (mit Link)."""
     from apps.common import mail
 
@@ -416,11 +482,12 @@ def send_question_published_to_questioner(question) -> bool:
             "site_url": site_url,
         },
         to=[question.questioner_email],
-        fail_silently=True,
+        idempotency_key=_teil(idempotency_key, "fragende"),
+        fail_silently=idempotency_key is None,
     )
 
 
-def send_answer_notification_to_questioner(question) -> bool:
+def send_answer_notification_to_questioner(question, *, idempotency_key: str | None = None) -> bool:
     """Benachrichtigt Fragesteller:in über veröffentlichte Antwort."""
     from apps.common import mail
 
@@ -437,11 +504,12 @@ def send_answer_notification_to_questioner(question) -> bool:
             "site_url": site_url,
         },
         to=[question.questioner_email],
-        fail_silently=True,
+        idempotency_key=_teil(idempotency_key, "fragende"),
+        fail_silently=idempotency_key is None,
     )
 
 
-def send_answer_reminder(question) -> bool:
+def send_answer_reminder(question, *, idempotency_key: str | None = None) -> bool:
     """Sendet Erinnerung an Ratsmitglied."""
     from apps.common import mail
 
@@ -461,17 +529,23 @@ def send_answer_reminder(question) -> bool:
             "site_url": site_url,
         },
         to=[question.recipient.email],
-        fail_silently=True,
+        idempotency_key=_teil(idempotency_key, "erinnerung"),
+        fail_silently=idempotency_key is None,
     )
 
 
-def send_moderation_notification(question, kind: str = "question") -> bool:
+def send_moderation_notification(question, kind: str = "question", *, idempotency_key: str | None = None) -> bool:
     """Moderator:innen: neue Frage bzw. neue Antwort wartet auf Freigabe."""
     from apps.common import mail
 
     if _paused("Moderations-Hinweis"):
         return False
     recipients = get_moderator_emails()
+    if idempotency_key:  # aus dem Abonnement: unlesbare Adressen (Tresor) wiederholen statt auslassen
+        from apps.common.mail import ereignisse
+
+        ereignisse.lesbar(*recipients)
+    recipients = [adresse for adresse in recipients if adresse]
     if not recipients:
         logger.info("Keine Moderations-Empfänger konfiguriert — Hinweis-E-Mail entfällt.")
         return False
@@ -492,7 +566,8 @@ def send_moderation_notification(question, kind: str = "question") -> bool:
             "site_url": site_url,
         },
         to=recipients,
-        fail_silently=True,
+        idempotency_key=_teil(idempotency_key, "moderation"),
+        fail_silently=idempotency_key is None,
     )
 
 
@@ -540,25 +615,62 @@ def check_rate_limit(email: str, max_per_day: int = 3) -> bool:
 
 
 def frage_einreichen(form: Any, recipient: Any) -> Any:
-    """Frage aus dem Formular an ein Ratsmitglied speichern; sie wartet auf die Bestätigung aus dem Postfach."""
+    """Frage aus dem Formular an ein Ratsmitglied speichern; sie wartet auf die Bestätigung aus dem Postfach, um die
+    eine Mail mit Link bittet."""
     question = form.save(commit=False)
     question.recipient = recipient
     question.body = recipient.body
     question.status = "unverified"
     question.issue_token()
-    question.save()
+    eingereicht_melden(question)
     return question
 
 
+def eingereicht_melden(question: Any) -> None:
+    """Neue Frage speichern und um Bestätigung bitten (Ereignis oder nach dem Speichern selbst). Das Abonnement stellt
+    einen eigenen Link aus (``bestaetigungslink_ausstellen``)."""
+    with transaction.atomic():
+        question.save()
+        if benachrichtigung.frage(benachrichtigung.FRAGE_EINGEREICHT, question):
+            return
+    send_verification_email(question)
+
+
+def bestaetigungslink_ausstellen(question: Any, schluessel: str) -> None:
+    """
+    Link zur Bestätigung für die Mail aus dem Abonnement: Gespeichert ist nur der Hash des Tokens aus der Anfrage,
+    deshalb ein neues Token. Es ist aus dem Schlüssel des Ereignisses abgeleitet: Ein wiederholter Auftrag stellt
+    dasselbe aus, der Link in der (vom Postausgang nur einmal angenommenen) Mail bleibt gültig.
+    """
+    import base64
+
+    from django.utils.crypto import salted_hmac
+
+    roh = salted_hmac("insight.ratsfrage.bestaetigung", schluessel, algorithm="sha256").digest()
+    question.issue_token(base64.urlsafe_b64encode(roh).decode().rstrip("="))
+    question.save(update_fields=[question.token_field])
+
+
 def frage_bestaetigen(question: Any) -> None:
-    """Bestätigung aus dem Postfach: Die Frage geht in die Moderation."""
+    """Bestätigung aus dem Postfach: Die Frage geht in die Moderation, die davon erfährt."""
     question.status = "pending"
-    question.save(update_fields=["status", "updated_at"])
+    zur_moderation_melden(question, "question", ["status", "updated_at"])
 
 
 def antwort_einreichen(question: Any, text: str) -> None:
-    """Antwort des Ratsmitglieds über den Link aus der Mail; sie geht in die Moderation."""
+    """Antwort des Ratsmitglieds über den Link aus der Mail; sie geht in die Moderation, die davon erfährt."""
     question.answer_text = text
     question.answered_at = timezone.now()
     question.answer_status = "pending"
-    question.save(update_fields=["answer_text", "answered_at", "answer_status", "updated_at"])
+    zur_moderation_melden(question, "answer", ["answer_text", "answered_at", "answer_status", "updated_at"])
+
+
+def zur_moderation_melden(question: Any, kind: str, felder: list[str]) -> None:
+    """Neue Frage (``question``) bzw. Antwort (``answer``) speichern; sie wartet auf Freigabe: Moderation informieren
+    (Ereignis oder nach dem Speichern selbst)."""
+    typ = benachrichtigung.FRAGE_BESTAETIGT if kind == "question" else benachrichtigung.ANTWORT_EINGEREICHT
+    with transaction.atomic():
+        question.save(update_fields=felder)
+        if benachrichtigung.frage(typ, question):
+            return
+    send_moderation_notification(question, kind=kind)

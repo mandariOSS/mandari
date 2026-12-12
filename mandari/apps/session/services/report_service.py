@@ -16,6 +16,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from ..models import (
+    POSTENART_SITZUNGSGELD,
     SessionAgendaItem,
     SessionAllowance,
     SessionAttendance,
@@ -50,7 +51,7 @@ def attendance_stats(tenant, year, organization=None, *, include_non_public):
             excused=Count("id", filter=Q(status__in=("excused", "declined"))),
             absent=Count("id", filter=Q(status="absent")),
         )
-        .order_by("person__family_name", "person__given_name")
+        .order_by("person_id")
     )
     result = []
     for row in rows:
@@ -58,6 +59,7 @@ def attendance_stats(tenant, year, organization=None, *, include_non_public):
         result.append(
             {
                 "name": f"{row['person__given_name']} {row['person__family_name']}".strip(),
+                "_sortierung": (str(row["person__family_name"]).casefold(), str(row["person__given_name"]).casefold()),
                 "invited": row["invited"],
                 "present": row["present"],
                 "excused": row["excused"],
@@ -65,6 +67,7 @@ def attendance_stats(tenant, year, organization=None, *, include_non_public):
                 "rate": rate,
             }
         )
+    result.sort(key=lambda zeile: zeile.pop("_sortierung"))  # Namen verschlüsselt (#1696): nach Nachnamen
     return result
 
 
@@ -109,15 +112,16 @@ def allowance_stats(tenant, year):
     Entschädigungs-Summen je Person (ohne Stornierungen):
     Sitzungsgelder + monatliche Pauschalen (EntschVO NRW).
     """
+    from datetime import date
+
     from ..models import SessionMonthlyAllowance
+    from .allowance_service import zeitraum_q
 
     rows = (
-        SessionAllowance.objects.filter(
-            attendance__meeting__tenant=tenant,
-            attendance__meeting__start__year=year,
-        )
+        SessionAllowance.objects.filter(tenant=tenant)
+        .filter(zeitraum_q(date(year, 1, 1), date(year, 12, 31)))
         .exclude(status="cancelled")
-        .select_related("attendance__person")
+        .select_related("person")
     )
     per_person: dict = {}
 
@@ -131,10 +135,12 @@ def allowance_stats(tenant, year):
         return per_person.setdefault(person.pk, {"name": person.display_name, **_amounts()})
 
     for allowance in rows:
-        entry = _entry(allowance.attendance.person)
-        entry["count"] += 1
+        entry = _entry(allowance.person)
+        # Gezählt werden Sitzungen (Sitzungsgeld); Wegepauschale, Verdienstausfall und Auslagen nur im Betrag
+        if allowance.kind == POSTENART_SITZUNGSGELD:
+            entry["count"] += 1
+            totals["count"] += 1
         entry["amount"] += allowance.amount
-        totals["count"] += 1
         totals["amount"] += allowance.amount
         if allowance.status == "paid":
             entry["paid"] += allowance.amount

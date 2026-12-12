@@ -62,6 +62,7 @@ from _smoke_db import prepare_database  # noqa: E402
 prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.session.models import (  # noqa: E402
     SessionAuditLog,
     SessionInvitation,
@@ -144,7 +145,7 @@ resp = admin.post(
     },
 )
 check("Gremium angelegt -> Redirect", resp.status_code == 302, f"got {resp.status_code}")
-org = SessionOrganization.objects.get(tenant=tenant, name="Hauptausschuss")
+org = filtern(SessionOrganization.objects, tenant=tenant, name="Hauptausschuss").get()
 check("Sitzungsturnus gespeichert", org.meeting_frequency == "monatlich")
 check("Ladungsfrist gespeichert", org.invitation_period_days == 10)
 check("Soll-Mitgliederzahl gespeichert", org.target_member_count == 15)
@@ -175,7 +176,7 @@ resp = clerk.post(
     },
 )
 check("Gremium-Anlage ohne manage_organizations -> 403", resp.status_code == 403, f"got {resp.status_code}")
-check("Kein Gremium angelegt", not SessionOrganization.objects.filter(name="Schattenausschuss").exists())
+check("Kein Gremium angelegt", not filtern(SessionOrganization.objects, name="Schattenausschuss").exists())
 
 # =============================================================================
 # Phase B: Personen-CRUD (verschlüsselt, Bankdaten nur für Berechtigte)
@@ -199,16 +200,19 @@ resp = admin.post(
     },
 )
 check("Person angelegt -> Redirect", resp.status_code == 302, f"got {resp.status_code}")
-person = SessionPerson.objects.get(tenant=tenant, family_name="Mustermann")
+person = SessionPerson.objects.get(
+    pk__in=pks_wo(SessionPerson.objects.filter(tenant=tenant), "family_name", lambda w: w == ("Mustermann"))
+)
 check("Telefon über Accessor entschlüsselbar", person.get_phone_decrypted() == "0251 4920")
 check("IBAN über Accessor entschlüsselbar", person.get_bank_iban_decrypted() == IBAN)
 
 # DB-Rohwert: kein Klartext
 with connection.cursor() as cur:
-    cur.execute("SELECT bank_iban_encrypted, phone_encrypted FROM session_persons WHERE id = %s", [person.id.hex])
+    # Mit dem Personenschlüssel in den Feldern iban/telefon (Issue #1696)
+    cur.execute("SELECT iban, telefon FROM session_persons WHERE id = %s", [person.id.hex])
     raw_iban, raw_phone = cur.fetchone()
-check("IBAN in DB nicht im Klartext", raw_iban and IBAN.encode() not in bytes(raw_iban))
-check("Telefon in DB nicht im Klartext", raw_phone and b"0251 4920" not in bytes(raw_phone))
+check("IBAN in DB nicht im Klartext", raw_iban.startswith("enc:v1:p:") and IBAN not in raw_iban)
+check("Telefon in DB nicht im Klartext", raw_phone.startswith("enc:v1:p:") and "0251 4920" not in raw_phone)
 
 # Bankdaten-Sichtbarkeit: Admin sieht sie, Clerk (ohne manage_allowances)... clerk hat manage_attendance
 resp = admin.get(f"{base}/persons/{person.id}/")
@@ -251,7 +255,9 @@ resp = admin.post(
     f"{base}/persons/create/",
     {"given_name": "Max", "family_name": "Beispiel", "email": "max@example.org", "is_active": "on"},
 )
-person2 = SessionPerson.objects.get(tenant=tenant, family_name="Beispiel")
+person2 = SessionPerson.objects.get(
+    pk__in=pks_wo(SessionPerson.objects.filter(tenant=tenant), "family_name", lambda w: w == ("Beispiel"))
+)
 
 # =============================================================================
 # Phase C: Besetzungs-CRUD + Nachrücker
@@ -341,7 +347,7 @@ check(
     not SessionUser.objects.filter(user=existing, tenant=tenant).exists(),
 )
 check("Einheitliche Meldung", "Einladung an bestand@example.org wurde versendet" in resp.content.decode("utf-8"))
-invitation_existing = SessionInvitation.objects.get(tenant=tenant, email="bestand@example.org")
+invitation_existing = filtern(SessionInvitation.objects, tenant=tenant, email="bestand@example.org").get()
 # In der Datenbank steht nur der Hash; das Token gibt es nur im Link der Mail
 token_existing = _invite_token_aus_mail("bestand@example.org")
 check("Einladung: nur der Hash gespeichert", bool(token_existing) and invitation_existing.token != token_existing)
@@ -358,7 +364,7 @@ resp = admin.post(
     f"{base}/settings/users/invite/",
     {"email": "neu@example.org", "roles": [str(roles["recorder"].id)]},
 )
-invitation = SessionInvitation.objects.get(tenant=tenant, email="neu@example.org")
+invitation = filtern(SessionInvitation.objects, tenant=tenant, email="neu@example.org").get()
 check("Einladung angelegt", invitation.is_valid)
 check("Einladungs-E-Mail versendet", len(mail.outbox) == 1 and "neu@example.org" in mail.outbox[0].to)
 token_neu = _invite_token_aus_mail("neu@example.org")
@@ -381,7 +387,7 @@ resp = anon.post(
     },
 )
 check("Annahme -> Redirect ins Dashboard", resp.status_code == 302, f"got {resp.status_code}")
-new_user = User.objects.filter(email="neu@example.org").first()
+new_user = User.objects.mit_email("neu@example.org").first()
 check("Konto angelegt", new_user is not None)
 su_new = SessionUser.objects.filter(user=new_user, tenant=tenant).first()
 check("SessionUser angelegt", su_new is not None and su_new.is_active)
@@ -419,7 +425,7 @@ resp = viewer.get(f"{base}/settings/users/")
 check("Benutzerliste ohne manage_users -> 403", resp.status_code == 403, f"got {resp.status_code}")
 resp = viewer.post(f"{base}/settings/users/invite/", {"email": "boese@example.org"})
 check("Einladen ohne Berechtigung -> 403", resp.status_code == 403, f"got {resp.status_code}")
-check("Keine Einladung angelegt", not SessionInvitation.objects.filter(email="boese@example.org").exists())
+check("Keine Einladung angelegt", not filtern(SessionInvitation.objects, email="boese@example.org").exists())
 
 # =============================================================================
 # Phase E: Lebenszyklus komplett ohne Django-Admin (Akzeptanzkriterium)

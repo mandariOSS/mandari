@@ -13,6 +13,7 @@ from django.utils import timezone
 from django.views.generic import TemplateView
 
 from apps.common import local_time
+from apps.common.feldverschluesselung import treffer_im_speicher
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, fraktionssitzungen
 from apps.work.rahmen import NeueVorlageMixin
@@ -79,7 +80,8 @@ class FactionMeetingListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         # Search
         search = self.request.GET.get("q", "").strip()
         if search:
-            meetings = meetings.filter(Q(title__icontains=search) | Q(description__icontains=search))
+            # Die Beschreibung ist verschlüsselt (#1695): im Speicher suchen
+            meetings = meetings.filter(pk__in=treffer_im_speicher(meetings, search, "title", "description"))
             context["search_query"] = search
 
         # Order

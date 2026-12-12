@@ -4,7 +4,8 @@
 #   sh deploy/scripts/deploy.sh plan     <tag>   Images ziehen, migrate --plan, check
 #   sh deploy/scripts/deploy.sh apply    <tag>   Sicherung, Migration, Umschalten, Pruefung, bei Fehlschlag Rueckfall
 #   sh deploy/scripts/deploy.sh verify           nur die Pruefung (Anwendung + Worker) gegen den laufenden Stand
-#   sh deploy/scripts/deploy.sh rollback <tag>   von Hand auf einen frueheren Stand
+#   sh deploy/scripts/deploy.sh rollback <tag>   von Hand auf einen frueheren Stand (gesperrt wie der automatische
+#                                                Rueckfall, siehe unten; bewusst trotzdem: RUECKFALL_TROTZDEM=1)
 #   sh deploy/scripts/deploy.sh migrate          zurueckgehaltene Migrationen gegen den laufenden Stand nachholen
 #
 # Nicht interaktiv, fuer Cron/CI/Betrieb. Alles Installationsspezifische kommt aus der
@@ -45,6 +46,12 @@
 # darf keine Migration offen sein. Ohne diesen Schritt fehlten in 0.14 die Spalten aus
 # common.0017, die nur wegen ihrer Abhaengigkeit von common.0016 (after_deploy) zurueckgehalten
 # wurden, und jeder Zugriff auf die KI-Einstellungen endete mit 500 (Betriebskalender Nr. 508, #1675).
+#
+# Rueckfall gesperrt: Manche Daten liest ein aelteres Image falsch, etwa persoenliche Freigaben (#582, work.0120) als
+# Freigabe an die ganze Organisation. Direkt vor jedem Rueckfall fragt das Skript deshalb das laufende Image
+# (manage.py rueckfall_pruefen), welche Migrationen das Ziel kennen muss, und das Ziel-Image (showmigrations), ob es
+# sie kennt. Wenn nicht, oder wenn sich das nicht pruefen laesst, faellt es nicht zurueck: Der laufende Stand bleibt,
+# Protokoll "rollback-gesperrt", Meldung an NOTIFY_EMAIL, Exit 1. Vorgehen: DEPLOYMENT.md, Abschnitt Rollback.
 set -eu
 # Alles, was das Skript anlegt (Datenbank-Sicherungen, die Zwischenkopie der .env), ist nur für das eigene Konto
 # lesbar: Die Sicherung enthält die ganze Datenbank, die .env alle Schlüssel.
@@ -56,6 +63,9 @@ MANDARI_DIR="${MANDARI_DIR:-/opt/mandari}"
 COMPOSE_FILES="${COMPOSE_FILES:-docker-compose.yml}"
 APP_SERVICE="${APP_SERVICE:-mandari}"
 WORKER_SERVICES="${WORKER_SERVICES:-}"
+# Weitere Webprozesse mit dem Anwendungs-Image, die mit der Anwendung umschalten (Issue #1593); leer = die
+# Prozessrolle web-public, wenn Compose sie kennt (Profil web-public aktiv)
+WEB_SERVICES="${WEB_SERVICES:-}"
 WORKER_CHECK_SECONDS="${WORKER_CHECK_SECONDS:-60}"
 WORKER_HEALTH_SECONDS="${WORKER_HEALTH_SECONDS:-120}"
 DB_SERVICE="${DB_SERVICE:-postgres}"
@@ -86,6 +96,11 @@ if [ -z "$WORKER_SERVICES" ]; then
   done
   WORKER_SERVICES="${WORKER_SERVICES# } ingestor"
   WORKER_SERVICES="${WORKER_SERVICES# }"
+fi
+if [ -z "$WEB_SERVICES" ]; then
+  if $DC config --services < /dev/null 2>/dev/null | grep -x web-public > /dev/null; then
+    WEB_SERVICES="web-public"
+  fi
 fi
 OLD_TAG=$(grep -E '^IMAGE_TAG=' .env | cut -d= -f2)
 [ -n "$OLD_TAG" ] || { echo "FEHLER: IMAGE_TAG fehlt in .env"; exit 1; }
@@ -133,14 +148,114 @@ migrieren() {
   done
 }
 
+# Eigener Schlüsseltresor (Issue #1696, deploy/tresor/README.md): Seine Tabellen liegen in einer eigenen
+# Datenbank, "migrate" ohne --database erreicht sie nicht. Erkannt an einer URL in TRESOR_DATABASE_URL der .env.
+tresor_eingerichtet() {
+  grep -Eq '^TRESOR_DATABASE_URL=["'"'"']?[a-z][a-z0-9+]*://' .env
+}
+
+tresor_migrieren() {
+  # Vor dem Umschalten: Die Migrationen des Tresors legen nur an, der alte Stand kennt sie nicht
+  tresor_eingerichtet || return 0
+  echo "--- migrate --database tresor"
+  migrieren /tmp/deploy_migrate_tresor.log migrate --database tresor --noinput || return 1
+  run_manage /tmp/deploy_migrate_tresor_check.log migrate --database tresor --check
+}
+
 nachmigrieren() {
   # Nach bestandener Pruefung: zurueckgehaltene Migrationen (Safe.after_deploy und was davon
   # abhaengt) einspielen. Erst jetzt, weil ein Rueckfall auf den alten Stand danach nicht mehr
   # sicher waere. Danach darf keine Migration offen sein (migrate --check).
+  tresor_migrieren || return 1
   echo "--- migrate (nach dem Umschalten)"
   migrieren /tmp/deploy_migrate_nach.log migrate --noinput || return 1
   echo "--- migrate --check"
   run_manage /tmp/deploy_migrate_check.log migrate --check
+}
+
+rueckfall_erlaubt() {
+  # Darf das Image $2 (Ziel) nach dem laufenden Image $1 starten? Das laufende nennt mit rueckfall_pruefen (Exit 3) je
+  # Datenart die Migration, die ein Image kennen muss, um sie richtig zu lesen ("BRAUCHT <app> <migration>"); das Ziel
+  # muss alle kennen. 0 = erlaubt, sonst 1 mit Begruendung. Laesst sich nichts pruefen: nur, wenn das Ziel jede
+  # eingespielte Migration seiner Apps kennt (ziel_kennt_alle_migrationen).
+  laufend="$1"; ziel="$2"
+  pruefung=/tmp/deploy_rueckfall.log
+  echo "--- rueckfall_pruefen ($laufend -> $ziel)"
+  rc=0
+  IMAGE_TAG="$laufend" $DC run --rm --no-deps -T "$APP_SERVICE" python manage.py rueckfall_pruefen < /dev/null > "$pruefung" 2>&1 || rc=$?
+  grep -vE '^\{"ts"' "$pruefung" | tail -20 || true
+  [ "$rc" -ne 0 ] || return 0
+  if grep -q "Unknown command: 'rueckfall_pruefen'" "$pruefung"; then
+    # Ein Stand vor dieser Pruefung kennt auch die Daten nicht, die sie meldet: Er liest sie schon jetzt so wie das Ziel
+    echo "  $laufend kennt rueckfall_pruefen nicht; nichts zu pruefen"
+    return 0
+  fi
+  if [ "$rc" -ne 3 ]; then
+    # Nicht pruefbar (etwa ein Image, das nicht startet): Kennt das Ziel jede eingespielte Migration seiner Apps, gibt
+    # es keine Daten, die es falsch laese (sie braeuchten eine Migration, die es nicht kennt)
+    echo "  Rueckfallpruefung mit $laufend nicht moeglich (Exit $rc, Log $pruefung)"
+    ziel_kennt_alle_migrationen "$ziel"
+    return
+  fi
+  if ! grep -q '^BRAUCHT ' "$pruefung"; then
+    echo "  FEHLER: Exit 3 ohne BRAUCHT-Zeile, nichts pruefbar (Log $pruefung)"
+    return 1
+  fi
+  fehlt=0
+  for app in $(awk '$1 == "BRAUCHT" { print $2 }' "$pruefung" | sort -u); do
+    migrationen=/tmp/deploy_rueckfall_ziel_$app.log
+    if ! IMAGE_TAG="$ziel" $DC run --rm --no-deps -T "$APP_SERVICE" python manage.py showmigrations "$app" < /dev/null > "$migrationen" 2>&1; then
+      echo "  FEHLER: Migrationen von $app in $ziel nicht lesbar (Log $migrationen)"
+      fehlt=1
+      continue
+    fi
+    for migration in $(awk -v app="$app" '$1 == "BRAUCHT" && $2 == app { print $3 }' "$pruefung"); do
+      if grep -Eq "\] $migration\$" "$migrationen"; then
+        echo "  OK   $ziel kennt $app.$migration"
+      else
+        echo "  FAIL $ziel kennt $app.$migration nicht"
+        fehlt=1
+      fi
+    done
+  done
+  [ "$fehlt" -eq 0 ]
+}
+
+# Fuer "manage.py shell -c" im Ziel-Image: Zahl der eingespielten Migrationen seiner Apps, die es nicht kennt
+UNBEKANNTE_MIGRATIONEN_PY='from django.db import connection; from django.db.migrations.loader import MigrationLoader; from django.db.migrations.recorder import MigrationRecorder; l = MigrationLoader(connection, ignore_no_migrations=True); bekannt = set(l.disk_migrations) | {r for m in l.disk_migrations.values() for r in m.replaces}; print("UNBEKANNTE_MIGRATIONEN", len({k for k in MigrationRecorder(connection).applied_migrations() if k[0] in l.migrated_apps} - bekannt))'
+
+ziel_kennt_alle_migrationen() {
+  unbekannt=/tmp/deploy_rueckfall_unbekannt.log
+  if IMAGE_TAG="$1" $DC run --rm --no-deps -T "$APP_SERVICE" python manage.py shell -c "$UNBEKANNTE_MIGRATIONEN_PY" < /dev/null > "$unbekannt" 2>&1 \
+    && grep -qx "UNBEKANNTE_MIGRATIONEN 0" "$unbekannt"; then
+    echo "  OK   $1 kennt alle eingespielten Migrationen"
+    return 0
+  fi
+  echo "  FAIL $1 kennt nicht alle eingespielten Migrationen oder ist nicht pruefbar (Log $unbekannt)"
+  return 1
+}
+
+rueckfall_angehalten_pruefen() {
+  # rueckfall_erlaubt bei angehaltener Anwendung: Waehrend der Pruefung entstehen keine Daten mehr, die das Ziel falsch
+  # laese. Gesperrt: die Anwendung (Stand laut .env) wieder starten, 1. Laesst sie sich nicht anhalten, koennten
+  # zwischen Pruefung und Umschalten noch solche Daten entstehen: dann nur zurueck, wenn das Ziel jede eingespielte
+  # Migration kennt (dann gibt es nichts, was es falsch laese)
+  if ! $DC stop "$APP_SERVICE" < /dev/null; then
+    echo "  FAIL $APP_SERVICE liess sich nicht anhalten: Rueckfall nur, wenn $2 jede eingespielte Migration kennt"
+    if ziel_kennt_alle_migrationen "$2"; then
+      return 0
+    fi
+    echo "RUECKFALL GESPERRT: $APP_SERVICE laesst sich nicht anhalten, und $2 kennt nicht alle eingespielten Migrationen"
+    $DC up -d --no-deps --wait "$APP_SERVICE" < /dev/null \
+      || echo "WARNUNG: $APP_SERVICE nach der Rueckfallpruefung nicht gesund. Pruefen: $DC logs $APP_SERVICE"
+    return 1
+  fi
+  if rueckfall_erlaubt "$1" "$2"; then
+    return 0
+  fi
+  $DC up -d --no-deps --wait "$APP_SERVICE" < /dev/null \
+    || echo "WARNUNG: $APP_SERVICE nach der Rueckfallpruefung nicht gesund. Pruefen: $DC logs $APP_SERVICE"
+  return 1
 }
 
 verify() {
@@ -321,6 +436,13 @@ switch_to() {
   # shellcheck disable=SC2086
   $DC up -d --no-deps $WORKER_SERVICES < /dev/null
   $DC up -d --no-deps --wait "$APP_SERVICE" < /dev/null
+  # Danach die Prozessrolle web-public (Issue #1593) auf denselben Stand, auch beim Rueckfall. Wird sie nicht
+  # gesund, beantwortet die Anwendung das Portal (zweites Ziel in PORTAL_UPSTREAMS); das bricht nichts ab.
+  if [ -n "$WEB_SERVICES" ]; then
+    # shellcheck disable=SC2086
+    $DC up -d --no-deps --wait $WEB_SERVICES < /dev/null \
+      || echo "WARNUNG: $WEB_SERVICES nicht gesund – das Portal beantwortet $APP_SERVICE. Pruefen: $DC logs $WEB_SERVICES"
+  fi
 }
 
 protokoll() {
@@ -341,6 +463,9 @@ case "$MODE" in
     docker pull -q "$REGISTRY/mandari:$NEW_TAG"
     docker pull -q "$REGISTRY/ingestor:$NEW_TAG" || echo "(kein Ingestor-Image mit diesem Tag)"
     echo "--- migrate --plan"; run_manage /tmp/deploy_plan.log migrate --plan
+    if tresor_eingerichtet; then
+      echo "--- migrate --database tresor --plan"; run_manage /tmp/deploy_plan_tresor.log migrate --database tresor --plan
+    fi
     echo "--- check";          run_manage /tmp/deploy_check.log check
     df -h "$MANDARI_DIR" | tail -1
     ;;
@@ -365,8 +490,17 @@ case "$MODE" in
     [ -n "$NEW_TAG" ] || { echo "Tag fehlt"; exit 1; }
     log "Rueckfall $OLD_TAG -> $NEW_TAG"
     START=$(date +%s)
+    ERGEBNIS=rollback-manuell
+    if [ "${RUECKFALL_TROTZDEM:-}" = 1 ]; then
+      log "WARNUNG: RUECKFALL_TROTZDEM=1, Rueckfallpruefung uebergangen. $NEW_TAG liest Daten von $OLD_TAG womoeglich falsch (DEPLOYMENT.md, Abschnitt Rollback)"
+      ERGEBNIS=rollback-manuell-trotz-sperre
+    elif ! rueckfall_angehalten_pruefen "$OLD_TAG" "$NEW_TAG"; then
+      protokoll "$OLD_TAG" "$NEW_TAG" "rollback-gesperrt" "" "$(( $(date +%s) - START ))"
+      log "RUECKFALL GESPERRT: $NEW_TAG wuerde vorhandene Daten falsch lesen oder liess sich nicht pruefen (Log /tmp/deploy_rueckfall*.log), $OLD_TAG laeuft weiter. Erst bereinigen (DEPLOYMENT.md, Abschnitt Rollback), dann erneut; bewusst trotzdem: RUECKFALL_TROTZDEM=1 sh $0 rollback $NEW_TAG"
+      exit 1
+    fi
     switch_to "$NEW_TAG"
-    protokoll "$OLD_TAG" "$NEW_TAG" "rollback-manuell" "" "$(( $(date +%s) - START ))"
+    protokoll "$OLD_TAG" "$NEW_TAG" "$ERGEBNIS" "" "$(( $(date +%s) - START ))"
     verify || true
     ;;
 
@@ -400,13 +534,19 @@ case "$MODE" in
 
     # shellcheck disable=SC2086
     $DC stop $WORKER_SERVICES < /dev/null
-    echo "--- safemigrate"
-    if ! migrieren /tmp/deploy_migrate.log safemigrate --noinput; then
+    if ! tresor_migrieren; then
+      MIGRATE_LOG=/tmp/deploy_migrate_tresor.log
+    else
+      echo "--- safemigrate"
+      MIGRATE_LOG=/tmp/deploy_migrate.log
+      migrieren "$MIGRATE_LOG" safemigrate --noinput && MIGRATE_LOG=""
+    fi
+    if [ -n "$MIGRATE_LOG" ]; then
       echo "Migration fehlgeschlagen – Code bleibt auf $OLD_TAG"
       # shellcheck disable=SC2086
       $DC up -d --no-deps $WORKER_SERVICES < /dev/null
       protokoll "$OLD_TAG" "$NEW_TAG" "migration-fehlgeschlagen" "" "$(( $(date +%s) - START ))"
-      notify "[deploy] Migration fehlgeschlagen ($NEW_TAG)" "Migration auf $NEW_TAG fehlgeschlagen, Code bleibt auf $OLD_TAG. Log: /tmp/deploy_migrate.log"
+      notify "[deploy] Migration fehlgeschlagen ($NEW_TAG)" "Migration auf $NEW_TAG fehlgeschlagen, Code bleibt auf $OLD_TAG. Log: $MIGRATE_LOG"
       exit 1
     fi
 
@@ -433,7 +573,15 @@ case "$MODE" in
       log "Deploy $NEW_TAG bestanden. Rueckfall: sh $0 rollback $OLD_TAG  (Sicherung $BACKUP)"
     else
       log "PRUEFUNG FEHLGESCHLAGEN ($GRUND) – Rueckfall auf $OLD_TAG"
+      # Direkt vor dem Umschalten, bei angehaltener Anwendung: Liest $OLD_TAG Daten falsch, die es inzwischen gibt
+      # (etwa persoenliche Freigaben, #582), startet es nicht; der neue Stand laeuft weiter
       T1=$(date +%s)
+      if ! rueckfall_angehalten_pruefen "$NEW_TAG" "$OLD_TAG"; then
+        protokoll "$OLD_TAG" "$NEW_TAG" "rollback-gesperrt" "$UNTERBRECHUNG" "$(( $(date +%s) - START ))"
+        log "RUECKFALL GESPERRT: $OLD_TAG wuerde vorhandene Daten falsch lesen oder liess sich nicht pruefen, $NEW_TAG laeuft weiter (ungeprueft). Vorgehen: DEPLOYMENT.md, Abschnitt Rollback"
+        notify "[deploy] Rueckfall gesperrt ($NEW_TAG)" "Deploy $NEW_TAG hat $GRUND nicht bestanden. Der automatische Rueckfall auf $OLD_TAG ist gesperrt: $OLD_TAG wuerde vorhandene Daten falsch lesen, oder das liess sich nicht pruefen (Logs /tmp/deploy_rueckfall*.log). $NEW_TAG laeuft weiter und ist nicht geprueft. Bitte sofort pruefen und nach DEPLOYMENT.md, Abschnitt Rollback, vorgehen. Sicherung: $BACKUP"
+        exit 1
+      fi
       switch_to "$OLD_TAG"
       R=$(warte_auf_live "$T1")
       protokoll "$OLD_TAG" "$NEW_TAG" "rollback-automatisch" "$UNTERBRECHUNG+$R" "$(( $(date +%s) - START ))"

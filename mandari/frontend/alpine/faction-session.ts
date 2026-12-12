@@ -152,6 +152,11 @@ export const fraktionssitzung = defineComponent(() => ({
   /** Breite der Unterlagen in Prozent der Arbeitsfläche (Trenner) */
   untBreite: UNT_STANDARD,
 
+  /** Breite der Unterlagen als ganze Zahl (aria-valuenow des Trenners) */
+  get untBreiteGerundet(): number {
+    return Math.round(this.untBreite)
+  },
+
   init() {
     this.aktuell = this.$el.dataset.aktuell ?? ''
     this.unterlagenZu = window.localStorage.getItem(UNT_ZU_KEY) === '1'

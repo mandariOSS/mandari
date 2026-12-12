@@ -1,0 +1,15 @@
+{% extends "work/base_work.html" %}
+{# Mit anderen Organisationen teilen, bisheriges Erscheinungsbild (Issue #582); Inhalt: partials/organisationen/_teilen.html #}
+
+{% block page_title %}Mit anderen Organisationen teilen{% endblock %}
+{% block header_title %}Mit anderen Organisationen teilen{% endblock %}
+{% block header_subtitle %}
+<p class="work-page-subtitle">{% if ziel_ordner %}Ordner{% else %}Dokument{% endif %} „{{ ziel_titel }}“</p>
+{% endblock %}
+{% block header_actions %}
+<c-ui.button href="{{ zurueck }}" variant="secondary" size="sm" icon="arrow-left">Zurück</c-ui.button>
+{% endblock %}
+
+{% block work_content %}
+{% include "work/motions/partials/organisationen/_teilen.html" %}
+{% endblock %}

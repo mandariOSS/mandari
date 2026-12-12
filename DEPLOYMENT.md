@@ -39,7 +39,10 @@ brechen sonst mit einer Meldung ab, bevor sie etwas verändern.
 (Beispiel im [README](README.md#installation)) und ist für Automatisierung gedacht. Er richtet nur
 eine **neue** Installation ein: Liegt im Verzeichnis bereits eine `.env`, bricht er mit Exit-Code 1
 ab, ohne Container, Daten oder Konfiguration anzufassen. Eine bestehende Installation wird mit
-`./update.sh` aktualisiert.
+`./update.sh` aktualisiert. Den Mailserver übernimmt er aus `EMAIL_HOST`, `EMAIL_PORT` (Standard 587; 465 = SSL,
+sonst STARTTLS, abweichend über `EMAIL_USE_TLS`/`EMAIL_USE_SSL`), `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` und
+`DEFAULT_FROM_EMAIL`; ohne `EMAIL_HOST` bleibt er für später offen. Benutzer und Passwort stehen in einfachen
+Anführungszeichen in der `.env` und dürfen deshalb kein `'` enthalten und nicht auf `\` enden.
 
 Soll eine Installation ohne Rückfragen verworfen und neu aufgesetzt werden (z. B. eine
 Testumgebung), muss das ausdrücklich angegeben werden:
@@ -274,6 +277,12 @@ kann `GITHUB_TOKEN` ein Token ohne jede Berechtigung enthalten.
   zeigt die Zeitpläne (Abschnitt „Geplante Aufgaben“); in der Crontab nur Aufgaben des Betriebssystems
 - [ ] Testmail aus den Systemeinstellungen: Message-ID endet auf die eigene Domain, nicht auf eine
   Container-ID (Abschnitt „Mailversand: Message-ID und EHLO“)
+- [ ] Mailserver eingerichtet (Systemeinstellungen im Admin oder `EMAIL_*`), `doctor --nur smtp` meldet „Anmeldung
+  angenommen“; ohne Mailserver gehen keine Einladungen und Passwort-Links hinaus
+- [ ] Absender: Systemeinstellungen oder `DEFAULT_FROM_EMAIL` mit einer Adresse der eigenen Domain (SPF, DKIM)
+- [ ] Objektspeicher nur, wenn gewollt: mit `OBJ_ENABLED=true` alle vier Zugangswerte, `doctor --nur objektspeicher`
+- [ ] KI nur, wenn gewollt: Host in `KI_ERLAUBTE_HOSTS`, Anbieter, Modell und Schlüssel in den KI-Einstellungen,
+  `doctor --nur ki` meldet die Modelle als angeboten ([docs/KI.md](docs/KI.md))
 
 ### Konfiguration prüfen: `manage.py doctor`
 
@@ -300,11 +309,25 @@ ebenso und zeigt, was dort ankommt.
 | `umgebung` | `SECRET_KEY`, `ENCRYPTION_MASTER_KEY`, `DATABASE_URL`, `REDIS_URL` und `SITE_URL` sind gesetzt, keine trägt noch den Platzhalter aus `.env.example`, der Hauptschlüssel ist ein gültiger Schlüssel |
 | `umgebung-datei` | nur mit `--env-datei`: Jede Zuweisung der `.env` ist im Prozess angekommen und hat dort denselben Wert. Abweichen dürfen nur Werte, die `docker-compose.yml` selbst setzt. Ein anderer Wert heißt meist: Die Dienste wurden nach der Änderung nicht neu erstellt (`docker compose up -d`, ein `restart` liest die Datei nicht neu). Gemeldet werden nur Namen |
 | `datenbank` | Datenbank erreichbar |
+| `tresor` | Schlüsseltresor für Personenschlüssel (Issue #1696): eigener Tresor eingerichtet und erreichbar, Vorrat gesicherter Schlüssel; ohne eigenen Tresor Warnung, mit `TRESOR_PFLICHT=an` Fehler |
 | `cache` | Redis erreichbar (Leseprobe); ohne Redis übersprungen |
 | `smtp` | Mailserver der Plattform (Systemeinstellungen, sonst `EMAIL_*`): Verbindung, Verschlüsselung und Anmeldung, ohne eine Mail zu senden; ohne Mailserver übersprungen |
 | `objektspeicher` | mit `OBJ_ENABLED=true`: alle vier Zugangswerte gesetzt (sonst bleibt der Objektspeicher stillschweigend aus) und der Bucket antwortet auf `HeadBucket` |
+| `suchindex` | Elasticsearch antwortet (`/_cluster/health`): grün und gelb (ein Knoten) sind ok, rot ein Fehler; ohne `ELASTICSEARCH_URL` übersprungen, mit `HEALTH_READY_OPTIONAL=elasticsearch` nur eine Warnung |
+| `ingestor` | Lebenszeichen des Ingestor-Daemons in Redis; ohne aktive Quelle übersprungen (es gibt nichts abzurufen), mit aktiven Quellen ohne Lebenszeichen ein Fehler |
 | `aufgaben` | das Backend der Aufträge lädt (`TASKS_BACKEND`), mit `journal` ist dessen Tabelle lesbar; `MAIL_QUEUE` ohne `journal` wirkt nicht |
 | `worker` | laufende Worker bedienen alle Rollen und Warteschlangen, die die Installation braucht (wie `/health/ready/`) |
+| `schalter` | keine Widersprüche zwischen den Schaltern der Datendrehscheibe: Abonnements ohne Ereignisse der Erzeuger (`SEARCH_INDEX_SUBSCRIPTION`, `GEOREF_SUBSCRIPTION`, `SUMMARY_SUBSCRIPTION` ohne `INGESTOR_EVENTS_ENABLED`), Änderungsfeed (`OPARL_CHANGES_ENABLED`) ganz ohne Ereignisse, `EVENTS_WORKER_REQUIRED=false` trotz Bedarf. Dieselbe Prüfung läuft in `manage.py check --deploy` (Warnung `mandari.W964`) |
+| `ki` | KI-Anbieter der KI-Einstellungen: Host freigegeben, Schlüssel lesbar, Modellliste (`GET …/models`, ohne Kosten) nimmt den Schlüssel an und enthält die eingetragenen Modelle; mit Claude für die Zusammenfassungen auch deren Models API. Ohne Anbieter übersprungen. Einen Testaufruf je Modell macht `manage.py ki_anbieter pruefen` |
+| `texterkennung` | `tesseract` und `pdftoppm` im Container, Sprachpaket `deu` installiert; fehlt etwas, ist das mit `TEXT_EXTRACTION_RUNNER=worker` ein Fehler, sonst eine Warnung |
+| `texterkennung-extern` | Mistral-kompatible Texterkennung: mit `MISTRAL_API_KEY` auch `MISTRAL_BASE_URL` gesetzt und deren Host in `KI_ERLAUBTE_HOSTS`, Modellliste nimmt den Schlüssel an; ohne Schlüssel übersprungen |
+| `geodienste` | nur mit Bürgerportal: Photon (mit `GEOREF_ENABLED`), Nominatim und die Kartenkacheln von OpenStreetMap antworten, abgefragt mit der Kennung von mandari und im Takt je Host; ein Ausfall ist eine Warnung |
+
+Dieselben Prüfungen zeigt der Admin unter **System › Integrationen** (nur für Superuser) auf Knopfdruck, mit
+Verweisen auf die Dokumentation und die Testknöpfe (Testmail in den Systemeinstellungen, Verbindungsprüfung in den
+KI-Einstellungen); der Abgleich mit der `.env` fehlt dort, weil die Datei nicht im Container liegt. `install.sh` und
+`update.sh` rufen den Befehl am Ende mit `--env-datei` auf und zeigen das Ergebnis; ein Fehler bricht weder die
+Installation noch das Update ab.
 
 ---
 
@@ -318,6 +341,29 @@ sh deploy/scripts/deploy.sh rollback v0.11.0  # bestimmte Version
 ./backup.sh --restore <Sicherungsdatei>       # Daten aus einer Sicherung zurückspielen
 ```
 
+**Rückfall gesperrt** (`manage.py rueckfall_pruefen`): Manche Daten liest ein älteres Image falsch. Direkt vor jedem
+Rückfall halten `deploy.sh` (automatisch nach einer gescheiterten Prüfung und bei `rollback <tag>`) und `update.sh`
+(automatisch und bei `--rollback`) die Anwendung an, damit währenddessen nichts Neues entsteht, und fragen das laufende
+Image, welche Migrationen ein Image kennen muss, um die vorhandenen Daten richtig zu lesen (Ausgabe
+`BRAUCHT <app> <migration>`, Exit 3), und das Ziel-Image mit `showmigrations`, ob es sie kennt. Lässt sich das laufende
+Image nicht fragen (es startet etwa nicht), fällt das Skript nur zurück, wenn das Ziel jede eingespielte Migration
+seiner Apps kennt. Sonst fällt es **nicht** zurück: Die Anwendung startet wieder mit dem laufenden Stand (auch einem
+ungeprüften neuen), `deploy.sh` schreibt `rollback-gesperrt` ins Protokoll und meldet es an `NOTIFY_EMAIL`, beide
+enden mit Exit 1. Nicht geprüft wird ein „Update“ auf eine ältere Version (`deploy.sh apply <älterer tag>`,
+`./update.sh --tag <ältere Version>`): Zurück immer mit `rollback` bzw. `--rollback`. Ist ein Rückfall gesperrt:
+
+1. Den laufenden Stand prüfen (`sh deploy/scripts/deploy.sh verify`, Logs). Lässt sich der Fehler beheben, etwa mit
+   einem korrigierten Image, ist das der bessere Weg.
+2. Muss es doch das ältere Image sein: die gemeldeten Daten mit dem **laufenden** Image bereinigen (siehe die
+   Abschnitte unten je Migration), `docker compose run --rm --no-deps mandari python manage.py rueckfall_pruefen` muss
+   danach mit Exit 0 enden, dann `sh deploy/scripts/deploy.sh rollback <tag>` bzw. `./update.sh --rollback`.
+3. Nur bewusst und mit dem Wissen, dass das ältere Image die Daten falsch liest:
+   `RUECKFALL_TROTZDEM=1 sh deploy/scripts/deploy.sh rollback <tag>` bzw. `RUECKFALL_TROTZDEM=1 ./update.sh --rollback`.
+   `deploy.sh` protokolliert das als `rollback-manuell-trotz-sperre`.
+
+Neue Sperren meldet eine App in `<app>/rueckfall.py` an (`apps.common.rueckfall.sperre`: Migration, Beschreibung ohne
+Personendaten, Zählung).
+
 Zurück auf ein Image vor der Dokumentkette (Migration `insight_core.0059`, Issue #919): **vorher** mit dem
 laufenden Image `docker exec mandari python manage.py dokumentkette zuruecksetzen` ausführen (idempotent, nur
 Zustandsspalten). Ein älteres Image kennt die Zustände `retry`, `fetching` und `refused` nicht; danach stehen sie
@@ -330,6 +376,19 @@ Zurück auf ein Image vor `common.0007`, etwa `v0.11.0` (Issue #604): **vorher**
 `site_name` und `site_description` mit ihren Standardwerten wieder an; ohne sie scheitert in diesen Images jeder Zugriff
 auf die Systemeinstellungen. Der automatische Rückfall von `update.sh` macht das nicht von selbst. Images ab `common.0007`
 brauchen die Spalten nicht.
+
+Zurück auf ein Image ohne persönliche Freigaben und Koalitionen (Migration `work.0120`, Issue #582): Ältere Images
+kennen die Spalte `OrganizationShare.person` nicht und behandeln eine persönliche Freigabe als Freigabe an die ganze
+Organisation: Alle Mitglieder dort mit „Anträge anzeigen“ läsen mit. Solange es persönliche Freigaben gibt, sperren die
+Skripte deshalb jeden Rückfall auf ein solches Image (siehe oben); auf ein Image ab `work.0120` bleibt der Rückfall
+frei. Freigaben an Koalitionen bleiben in älteren Images wirkungslos und sperren nichts. Ist ein Rückfall unvermeidbar,
+mit dem laufenden Image die persönlichen Freigaben beenden (`docker exec mandari python manage.py shell -c "from
+apps.work.motions.models import OrganizationShare; OrganizationShare.objects.filter(person__isnull=False).delete()"`)
+und die Betroffenen informieren. Eine Rückmigration (`migrate work 0119`) hilft nicht: Sie entfernt nur die Spalte, die
+Zeilen blieben als Freigaben an die ganze Organisation stehen. Aus demselben Grund laufen alte und neue Images bei
+diesem Update nicht nebeneinander: Docker Compose tauscht die Anwendung in einem Schritt; in Kubernetes
+(`RollingUpdate`) erst nach abgeschlossenem Rollout persönlich teilen. Ein Rückfall in Kubernetes (`helm rollback`)
+prüft nichts davon: vorher `rueckfall_pruefen` im laufenden Pod.
 
 Zurück auf ein Image vor dem Rückbau der Protokollierung (Migration `common.0016`): Sie hat die Tabellen des früheren
 Moduls `minutes` gelöscht und seine Einträge in `django_migrations` gestrichen. **Nach** dem Rückfall mit dem
@@ -376,6 +435,7 @@ alle Optionen. Verschlüsselte Sicherung an zwei Standorten mit restic: [docs/BA
 | Dokument-Cache (`/app/files`, Volume `mandari_files`) | `files.tar` | `--no-files` bzw. `BACKUP_NO_FILES=true` |
 | Konfiguration (`.env`) | `config.env.enc`, nur verschlüsselt | ohne Passphrase ausgelassen |
 | Suchindex, Redis, TLS-Zertifikate | nicht enthalten | Index wird bei der Wiederherstellung neu aufgebaut, Caddy holt neue Zertifikate |
+| Vektoren der Suche (Tabelle `suche_abschnitt`, nur die Daten) | nicht enthalten | abgeleitet; nach der Wiederherstellung `vektorindex aufbauen` und `einbetten` („Vektorsuche“) |
 
 Die Datei-Volumes liest ein kurzlebiger Container des Anwendungsdienstes (`docker compose run`),
 also mit denselben Volumes bzw. Bind-Mounts wie im Betrieb. Der Dokument-Cache kann je Kommune
@@ -631,6 +691,25 @@ LIMIT 10;"
   `pg_read_all_stats` hat; andere Rollen sehen dort `<insufficient privilege>`.
 - Kosten: gering, ein Eintrag je Abfrageform im gemeinsamen Speicher (höchstens 5.000,
   `pg_stat_statements.max`; seltene fallen zuerst heraus).
+
+Wiederholbar und ohne SQL von Hand (Issue #1113): `manage.py teure_abfragen` zeigt die Abfragen der
+eigenen Datenbank als Tabelle, nur lesend, und setzt die Statistik nie zurück. Mit `--ablegen` als JSON
+sichern und später mit `--vergleich` gegenüberstellen, etwa vor und nach einem Deploy, ohne zwischendurch
+zurückzusetzen. Den Stand dafür unter `REPORTS_ROOT` ablegen (Vorgabe `/app/media/berichte`, im Medien-Volume):
+Ein Pfad im Container selbst überlebt den Deploy nicht. Der Befehl läuft in einem eigenen Wegwerf-Container
+(`run --rm`), nicht im laufenden Webcontainer, dessen Speichergrenze er sonst mit dem Webserver teilt.
+
+```bash
+docker compose run --rm --no-deps -T mandari python manage.py teure_abfragen --nach gesamt --anzahl 20
+docker compose run --rm --no-deps -T mandari python manage.py teure_abfragen --nach mittel
+docker compose run --rm --no-deps -T mandari python manage.py teure_abfragen --ablegen /app/media/berichte/abfragen-vorher.json
+# … Deploy …
+docker compose run --rm --no-deps -T mandari python manage.py teure_abfragen --vergleich /app/media/berichte/abfragen-vorher.json
+```
+
+Sortierung mit `--nach`: `gesamt` (Gesamtzeit), `mittel` (mittlere Zeit), `aufrufe` oder `gelesen`
+(von der Platte gelesene Blöcke). Der Vergleich nennt je Abfrage Aufrufe und Zeit im Zeitraum und die
+mittlere Zeit vorher und im Zeitraum; wurde die Statistik dazwischen zurückgesetzt, sagt er das.
 
 ## ✉️ Mailversand: Message-ID und EHLO
 
@@ -1052,6 +1131,9 @@ Auftrag an, auch mit mehreren Workern; ein verpasster Termin wird einmal nachgeh
 | `apps.work.schedules.fraktionsprotokolle_versenden` | alle `FACTION_PROTOCOL_INTERVAL_MINUTES` (15) min | automatischer Protokollversand, wenn die Organisation ihn eingeschaltet hat |
 | `apps.work.schedules.terminumfragen_erinnern` | alle `WORK_POLL_REMINDER_INTERVAL_MINUTES` (60) min | Terminumfragen: Endet die Antwortfrist morgen oder heute, bekommen die Gefragten ohne Antwort eine Erinnerung, einmal je Umfrage (Issue #1489) |
 | `apps.work.schedules.mitgliedschaften_auslaufen` | alle `WORK_MEMBER_EXPIRY_INTERVAL_MINUTES` (60) min | Mitgliedschaften „Nur Lesen, Löschung nach 30 Tagen“: Erinnerungen 7 und 3 Tage vorher, Löschung am Löschtag (Issue #1237) |
+| `apps.work.schedules.verwaltung_rueckmeldungen_abrufen` | alle `WORK_VERWALTUNG_RUECKMELDUNG_INTERVAL_MINUTES` (15) min | Rückmeldestand von Einreichungen bei einer Verwaltung in einer anderen mandari-Installation über deren Session-API v1, mit Wartezeiten der Gegenstelle (Issue #542) |
+| `apps.work.schedules.e2e_fruehere_sicherungen_loeschen` | alle `WORK_E2E_CLEANUP_INTERVAL_MINUTES` (360) min | Ende-zu-Ende-Verschlüsselung: frühere Schlüsselsicherung und früheren Tresor nach dem Neueinrichten nach 30 Tagen löschen (Issue #1697) |
+| `apps.work.schedules.suchindex_aufraeumen` | täglich | Suchindex der eigenen Inhalte: Grabsteine löschen, die älter als zwei Tage und als der Schnappschuss ihrer Organisation sind; nur mit `WORK_SUCHE=aktiv` (Issue #1698, `docs/WORK.md` Abschnitt 4) |
 | `apps.events.schedules.idempotenzschluessel_aufraeumen` | täglich 03:40 | Idempotenzschlüssel nach `EVENTS_IDEMPOTENCY_RETENTION_DAYS` |
 | `apps.events.schedules.auftraege_aufraeumen` | täglich 03:50 | beendete Aufträge: erledigte nach `EVENTS_TASKS_DONE_RETENTION_DAYS` (14), tote und fehlgeschlagene nach `EVENTS_TASKS_DEAD_RETENTION_DAYS` (90) Tagen |
 | `befehl:events_purge` | täglich 04:10, nur mit `EVENTS_JOURNAL_PURGE_ENABLED` (Standard aus) | Journal nach `EVENTS_JOURNAL_RETENTION_DAYS` (90), nie über den kleinsten Cursor; `docs/MONITORING.md`, „Nachspielen und Aufräumen des Journals“ |
@@ -1286,11 +1368,23 @@ betroffen. `loeschen` verweigert sich, solange das Abonnement noch in den Schatt
 dafür bereitsteht (Schalter `schatten` oder Zustand `schatten`); `--abonnement` zusätzlich, solange es
 überhaupt zugestellt wird.
 
-**Vor dem Umschalten bekannt (Issue #527):** Der Löschabgleich (`manage.py loeschabgleich`,
-`insight_core/services/file_reconcile.py`) sperrt, entsperrt und ersetzt Dokumente ohne Ereignis. Bisher
-nahmen die Signale eine gesperrte Datei sofort aus dem Index; mit `aktiv` bliebe sie darin, bis ein anderes
-Ereignis sie neu baut oder ein Neuaufbau läuft. Im Vergleich zeigt sich das als überzählige Datei im
-Schattenindex.
+**Löschabgleich (Issue #527):** Der Löschabgleich (`manage.py loeschabgleich`,
+`insight_core/services/file_reconcile.py`) meldet jede Änderung, die Ausgabe oder Index betrifft (sperren,
+entsperren, neuer Inhalt, neue Prüfsumme, Löschen nach Frist), als `ris.file.changed` mit `change: enriched`
+(seit #1229), in derselben Transaktion wie die Änderung. Die Abonnements `suchindex` und `vektorindex` bauen
+daraus die Datei und ihren Vorgang neu, dessen übrige Dateien nur, wenn der Text der Datei jetzt Angaben zu
+Privatpersonen nennt oder wegfällt (#1560). Eine gesperrte Datei fällt aus Suche und
+Vektorindex, eine entsperrte kommt zurück, ein ersetzter Inhalt verlässt den Index sofort, der neu erkannte
+kommt mit `ris.file.text_extracted`. Ein eigenes internes Ereignis gibt es dafür nicht: Es löste dieselben
+Neubauten ein zweites Mal aus. Die zwei überzähligen Dateien im Vergleich vom 27.11.2026 stammen aus der Zeit
+vor #1229 (Sperre ohne Ereignis) und liegen nur im Schattenindex; den Live-Index haben die Signale bereinigt. Ein
+Vollbau (`suchindex_schatten aufbauen`, `reindex_elasticsearch`) überschreibt nur und löscht nichts. Solche Reste
+verschwinden mit dem Ereignis beim Löschen nach Frist oder mit einem frischen Schattenindex
+(`suchindex_schatten loeschen --ja`, dann `aufbauen`). Bleibt ein Ereignis des Löschabgleichs geparkt oder tot,
+steht die Datei ebenso weiter im Index, bis die Zustellung es nachholt oder ein späteres Ereignis sie neu baut.
+Voraussetzung ist `INGESTOR_EVENTS_ENABLED=true` im Container, der `loeschabgleich` ausführt (Worker mit
+Zeitplänen bzw. Host-Cron), nicht nur im Ingestor: Ohne meldet der Löschabgleich nichts
+(`manage.py doctor`, Prüfung `schalter`).
 
 ### RIS-Projektor für Session-Mandanten (Schattenbetrieb)
 
@@ -1375,18 +1469,167 @@ wird, und gibt neueren Treffern einen begrenzten Bonus. `v1` ist die bisherige A
 | `SEARCH_RANKING` | `v2` (Standard) oder `v1` (Rückfall) |
 | `SEARCH_RECENCY_WEIGHT` | Aktualitätsbonus: neue Treffer zählen höchstens (1 + Wert)-fach, Standard `1.0`, `0` = aus |
 | `SEARCH_MIN_RELEVANCE` | Treffer unter diesem Anteil des besten Werts ihres Index entfallen, Standard `0.05`, `0` = aus |
+| `INSIGHT_SEARCH_ABSICHT` | Absicht der Eingabe im Bürgerportal (Gremium, Art, Jahr, Stadtteil), Standard `true`, `false` = aus |
 
 Es gibt keinen neuen Index und keine Neuindizierung. Abbildung, Schattenindizes und Abonnement bleiben
 unberührt. **Rückfall:** `SEARCH_RANKING=v1` in der `.env`, dann `docker compose up -d mandari worker`.
 **Messen** (nur lesend, gibt nur Zahlen und Aktenzeichen aus):
 `docker exec mandari python manage.py suchqualitaet messen --ranking v1 --ranking v2`.
 
+**Komposita und Absicht der Eingabe (Issue #940)** wirken nur zur Suchzeit; Abbildung und Analyzer bleiben, es gibt
+nichts neu zu indizieren. Die gepflegte Liste `insight_search/komposita.py` ergänzt Lesarten mit geringerem Gewicht
+(„Rad weg“ → „radweg“, „Radweg“ → „Radwegenetz“, „Kreisel“ ↔ „Kreisverkehr“). Im Bürgerportal erkennt
+`insight_core/services/search_absicht.py` Gremium und Art als Filter, Jahr und Stadtteil als Gewichtung, sichtbar
+über der Liste und einzeln abwählbar (Gremien und Ortsteile aus der eigenen Datenbank, eine Stunde im Cache).
+**Rückfall:** `INSIGHT_SEARCH_ABSICHT=false`, dann `docker compose up -d mandari`. **Messen ohne Betrieb:**
+Workflow „Suchqualität messen“ (`.github/workflows/suchqualitaet-messung.yml`, von Hand oder per Push auf
+`messung/suchqualitaet*`) ruft eine Stichprobe über die öffentliche OParl-Schnittstelle ab, indiziert sie in ein
+leeres Elasticsearch und misst den Bewertungssatz mit dem Code von `dev` und dem des Zweigs, dazu Varianten der
+Gewichte (`--setze search_ranking.PRAEFIX_BOOST=0.3`). Nach dem Umschalten der neuen Abbildung (#527) gehört die
+Liste in deren Analyzer (Zerlegung im Index statt Lesarten zur Suchzeit).
+
+### Vektorsuche und hybride Suche (`VEKTORSUCHE`, `SUCHE_HYBRID`)
+
+Die Suche findet neben Wörtern auch die Bedeutung: „Radwege an Schulen“ findet „Sichere Schulwege für den
+Fahrradverkehr“. Vorgänge, Sitzungen, öffentliche Tagesordnungspunkte (je Punkt ein Abschnitt mit Sitzung, Gremium
+und Vorlage) und der Text der Texterkennung der Dateien (vollständig) stehen in Abschnitten mit je einem Vektor in
+PostgreSQL (pgvector); Bürgerportal und Recherche in Work mischen die Treffer nach Bedeutung per Rangfusion zu den
+Wörtern (ein Tagesordnungspunkt zeigt seine Sitzung und springt zu ihm), an Vorgängen stehen „Ähnliche Vorgänge“
+(dazu ähnliche Tagesordnungspunkte ohne Vorlage), der KI-Assistent hat die Werkzeuge
+`fundstellen_nach_bedeutung` und `aehnliche_vorgaenge`. Entscheidung und Messung:
+[docs/adr/20261203-vektorsuche.md](docs/adr/20261203-vektorsuche.md).
+
+| Einstellung | Bedeutung |
+|---|---|
+| `POSTGRES_IMAGE` | `ghcr.io/mandarioss/mandari-postgres:16-pgvector0.8.7`: dasselbe PostgreSQL 16 auf Alpine mit pgvector (`deploy/postgres`); Standard bleibt `postgres:16-alpine` |
+| `VEKTORSUCHE` | `aus` (Standard) oder `aktiv`: Abonnement `vektorindex` hält Abschnitte und Vektoren aktuell |
+| `SUCHE_HYBRID` | `aus` (Standard) oder `aktiv`: Suche nach Bedeutung in Bürgerportal, Work und KI-Assistent |
+| `VEKTOR_LOKAL_URL` | eigener Einbettungsdienst, etwa `http://einbettung:80/v1` (Profil `vektor`); bettet die Suchanfragen ein |
+| `VEKTOR_DOKUMENTE` | `lokal` (Standard) oder `anbieter`: Dokumente über den KI-Anbieter des Bürgerportals (nur öffentliche Daten) |
+| `VEKTOR_ANBIETER_MODELL` | Name des Einbettungsmodells beim Anbieter, Standard `bge-m3` |
+| `VEKTOR_MODELL`, `VEKTOR_DIMENSIONEN` | Modell der gespeicherten Vektoren (`bge-m3`, `1024`); ein Wechsel bettet alles neu ein |
+| `SUCHE_HYBRID_GEWICHT` | Gewicht der Bedeutung in der Rangfusion, Standard `1.0` |
+| `COMPOSE_PROFILES=vektor` | startet den Dienst `einbettung` (text-embeddings-inference mit bge-m3 auf dem Prozessor) |
+
+Suchanfragen verlassen den Betrieb nie: Sie bettet nur der eigene Dienst ein. Dokumente des Ratsinformationssystems
+sind öffentlich und dürfen über den KI-Anbieter laufen (`VEKTOR_DOKUMENTE=anbieter`, Host in `KI_ERLAUBTE_HOSTS`,
+„KI im Bürgerportal“ an); für die Erstbefüllung ist das Stunden statt Monate.
+
+**Platz und Speicher:** je Abschnitt rund 3,4 KB auf der Platte (Vektor als `halfvec`, Vorzeichen-Bits, HNSW-Index
+über die Bits), ein Abschnitt je rund 1.000 Zeichen Text. Vorher schätzen:
+`SELECT sum(least(length(text_content), 5000000)) / 1000 AS abschnitte FROM oparl_files WHERE NOT deleted AND
+text_extraction_status = 'completed';` (dazu ein Abschnitt je Vorgang, Sitzung und öffentlichem Tagesordnungspunkt:
+`SELECT count(*) FROM oparl_agenda_items WHERE public AND NOT deleted;`). Der Index über die Bits
+(rund 0,4 KB je Abschnitt) sollte in den Arbeitsspeicher von PostgreSQL passen. Der Dienst `einbettung` braucht
+rund 3 GB Arbeitsspeicher (`EINBETTUNG_MEM_LIMIT`, Standard 4g) und 2 Kerne (`EINBETTUNG_CPUS`).
+
+**Einschalten:**
+
+1. Image wechseln: `POSTGRES_IMAGE=ghcr.io/mandarioss/mandari-postgres:16-pgvector0.8.7` in die `.env`,
+   `docker compose up -d postgres` (startet nur die Datenbank neu, Sekunden; Datenverzeichnis und Sortierung
+   bleiben, weil beide Images Alpine sind), dann `docker compose run --rm mandari python manage.py vektorindex
+   einrichten` (Erweiterung, Spalten, Index; dasselbe macht die Migration, wenn pgvector beim Migrieren schon da ist).
+2. Einbettungsdienst: `COMPOSE_PROFILES=vektor` (mit anderen Profilen kommagetrennt) und
+   `VEKTOR_LOKAL_URL=http://einbettung:80/v1`, `docker compose up -d einbettung` (lädt beim ersten Start das Modell,
+   2,3 GB), danach `manage.py vektorindex pruefen`. Für die Dokumente optional `VEKTOR_DOKUMENTE=anbieter`.
+3. `VEKTORSUCHE=aktiv`, Anwendung und Worker neu starten. Das Abonnement beginnt am Ende des Journals. Es gleicht
+   erst ab (Abschnitte schreiben und löschen) und bettet dann ein; ist der Dienst gerade nicht erreichbar, wartet die
+   Zustellung, fehlt er oder lehnt er ab, bleiben Abschnitte ausstehend, und der Zeitplan `vektorindex_nachholen`
+   (alle 15 Minuten, höchstens 200 Objekte) holt sie nach.
+4. Bestand: als eigener Prozess (nicht im Worker) `manage.py vektorindex aufbauen` (schreibt nur Abschnitte, ohne
+   Einbettung; Vorgänge, Sitzungen, Tagesordnungspunkte `tops`, Dateien) und danach `manage.py vektorindex einbetten
+   --parallel 4`. Beides lässt sich abbrechen und neu starten; `vektorindex status` zeigt Fortschritt und Platz.
+   Eine Instanz, die Abschnitte vor den eigenen Abschnitten der Tagesordnungspunkte gebaut hat (Test, Staging):
+   `vektorindex aufbauen --index meetings --index tops`, dann `einbetten` (die Sitzungen verlieren ihre alten
+   Abschnitte mit der Tagesordnung, ihre Kopfzeile behält den Vektor). `aufbauen --index tops` entfernt auch
+   Abschnitte von Punkten, die inzwischen nichtöffentlich, gelöscht oder ohne Namen sind.
+5. Messen: `manage.py suchqualitaet bedeutung` (Pflichtfälle, nur Wörter gegen hybrid, unabhängig vom Schalter)
+   und `manage.py suchqualitaet messen` (wörtlicher Satz). Erst wenn hybrid bei den Pflichtfällen deutlich vorn
+   liegt und der wörtliche Satz nicht schlechter wird: `SUCHE_HYBRID=aktiv`, Anwendung neu starten.
+
+**Rückweg:** `SUCHE_HYBRID=aus` und Neustart (Suche wie vorher, sofort). Ganz zurück: `VEKTORSUCHE=aus`, Abonnement
+im Admin entfernen, `TRUNCATE suche_abschnitt` gibt den Platz frei; das Image kann bleiben (pgvector schadet nicht)
+oder mit `POSTGRES_IMAGE=postgres:16-alpine` zurück, nachdem die Spalten mit `ALTER TABLE suche_abschnitt DROP COLUMN
+bits, DROP COLUMN vektor` und `DROP EXTENSION vector` entfernt sind.
+
+**Sicherung:** Die tägliche Sicherung lässt die Daten von `suche_abschnitt` aus (abgeleitet, sonst einige Gigabyte je
+Dump); nach einer Wiederherstellung Schritt 4. Der Backup-Stack braucht dann dasselbe Image wie die Datenbank
+(`BACKUP_POSTGRES_IMAGE` in `deploy/backup/.env`), sonst scheitert der Wiederherstellungstest an der Erweiterung.
+
+### Standardtexte je Kommune (Issue #1824)
+
+Vorlagen einer Stadt folgen festen Formularen („Beschlussvorschlag“, „Auskunft erteilt“, „Relevanz für
+Querschnittsthemen: Demographie, Gleichstellung, Inklusion, Klimaschutz, Migration“, die Unterschrift des
+Oberbürgermeisters). Diese Zeilen machen jedes Dokument zum Treffer für „Klimaschutz“ oder den Namen des
+Oberbürgermeisters. Für eine Kommune gelernt, fallen sie vor dem Suchindex (Volltext, Vorschau des Vorgangs), den
+Abschnitten der Vektorsuche und den Fundstellen der KI-Recherche aus dem Text, in der Anwendung wie im Ingestor
+(`mandari_dokumente.standardtexte`, Tabelle `suche_standardtext`). Ohne gelernte Zeilen bleibt alles wie bisher.
+
+```bash
+# Erst ansehen, was gelernt würde (neueste 5000 Dokumente, Zeilen in ≥ 5 % und ≥ 30 Dokumenten)
+docker compose run --rm web python manage.py standardtexte lernen --kommune <BODY-UUID> --trocken
+# Speichern, danach den Index der Kommune neu aufbauen
+docker compose run --rm web python manage.py standardtexte lernen --kommune <BODY-UUID>
+docker compose run --rm web python manage.py reindex_elasticsearch --body <BODY-UUID>
+docker compose run --rm web python manage.py vektorindex aufbauen --kommune <BODY-UUID>   # nur mit Vektorsuche
+# Übersicht und Rücknahme (danach ebenfalls neu aufbauen)
+docker compose run --rm web python manage.py standardtexte zeigen [--kommune <BODY-UUID>]
+docker compose run --rm web python manage.py standardtexte vergessen --kommune <BODY-UUID>
+```
+
+Nie gelernt werden Zeilen, die eine Fraktion, Partei oder Gruppe nennen (auch „Ratsfraktion“, „Wählergruppe“): Wer
+einen Antrag stellt, bleibt auffindbar. Ebenso Zeilen mit einem Wert, etwa Abstimmungsergebnisse („einstimmig
+angenommen“), Beträge („Gesamtkosten: 1.250.000 €“) und Bezüge auf andere Vorlagen. Die Prüfung auf Angaben zu
+Privatpersonen (Issue #1560) sieht den Text vor dem Entfernen. Laufende Prozesse laden die Zeilen einer Kommune
+spätestens nach fünf Minuten neu. Prüfung an 1.496 Münster-Dokumenten: 68 Zeilen, 1,8 % des Texts; „Klimaschutz“ trifft 103 statt 206 Dokumente, „Beschlussvorschlag“
+62 statt 484, Fachbegriffe wie „Radverkehr“ oder „Kita“ unverändert.
+
 ### Benachrichtigungen als Abonnement
 
 Benachrichtigungen entstehen künftig aus Ereignissen der Datendrehscheibe statt in der Anfrage
 (Issue #529). Umgestellt sind Aufgaben (`work.task.assigned`, `work.task.completed`,
-`work.task.commented`) und Dokumente (`work.document.commented`, `work.document.assigned`,
-`work.document.approval_requested`, `work.document.approval_decided`, `work.document.shared`). Das
+`work.task.commented`), Dokumente (`work.document.commented`, `work.document.assigned`,
+`work.document.approval_requested`, `work.document.approval_decided`, `work.document.shared`), Beitritte
+(`work.membership.joined`: Hinweis an die Freigebenden) und Support-Tickets
+(`work.support_ticket.status_changed`, `work.support_ticket.replied`, auch aus dem Admin). Die Zugangs-Mail an
+die neue Person geht weiter aus der Anfrage, ebenso der automatische Abschluss gelöster Tickets (ohnehin ein
+Auftrag).
+
+Dazu kommen die Fraktionssitzungen: Einladung und aktualisierte Einladung aus „Einladen“ bzw. der Freigabe nach dem
+geplanten Versandzeitpunkt (`work.factionmeeting.invited`), „Offene erinnern“ (`work.factionmeeting.rsvp_reminded`),
+Änderungen durch die Sitzungsreihe (`work.factionmeeting.rescheduled`), das genehmigte Protokoll
+(`work.factionmeeting.protocol_approved`) und TOP-Vorschläge (`work.factionagendaitem.proposed`,
+`work.factionagendaitem.proposal_decided`). Einladung und Erinnerung reiht das Abonnement als eigenen Auftrag ein
+(`fraktionssitzung_einladen_task`, `fraktionssitzung_offene_erinnern_task`, Warteschlange `default`); er versendet
+wie bisher je Person (mit Tagesordnung und Kalenderdatei) und vermerkt das Ergebnis an der Teilnahme. Die
+Oberfläche meldet dann „Die Einladungen werden jetzt versendet“ bzw. nach der Freigabe „Versand gestartet“, das
+Ergebnis steht kurz danach im Versandergebnis. Jede Teilnahme merkt sich die Fassung der Einladung (ICS-SEQUENCE der
+Sitzung), die zuletzt an sie ging (Feld `invitation_mailed_sequence`): Wer die aktuelle Fassung schon hat, bekommt
+sie nicht noch einmal; eine neuere, noch nicht zugestellte Fassung geht immer raus, auch wenn der Auftrag einer
+früheren Aktualisierung die Person erst nach der späteren Änderung anschreibt. Teilnahmen, die ihre Einladung vor
+diesem Feld bekamen, zählen wie bisher nach dem Zeitpunkt des Versands. Jede Mail trägt einen Idempotenzschlüssel je
+Teilnahme und Fassung; die Wiederholung eines Auftrags nach einer Aktualisierung verschickt also die neue Fassung,
+statt sie im Postausgang als schon verschickt zu übergehen. Vertretungen bekommen den Hinweis zur Einladung und zum genehmigten Protokoll wie
+bisher als Mail „[Vertretung] …“, einmal je Ereignis. Ändert die Reihe Tag oder Beginn einer Sitzung, bittet der
+Hinweis immer, die Zu- oder Absage zu prüfen. Die Testmail der Einladung bleibt in der
+Anfrage (`sofort`), der geplante Einladungslauf und die Erinnerungen vor der Sitzung sind ohnehin Aufträge.
+Im Schatten schreibt die Anfrage das Ereignis der Fraktionssitzungen erst nach dem bisherigen Weg, mit dem
+Zeitpunkt davor: Ein Worker, der beim Umschalten schon `aktiv` liest, findet die Mails in derselben Fassung und die
+Hinweise als seit dem Ereignis versendet und schickt nichts doppelt, auch nicht an Vertretungen. Im Schatten selbst
+geht keine Mail aus dem Abonnement raus. Scheitert der Auftrag als Ganzes (etwa die Tagesordnung als PDF), steht der
+Grund im Versandergebnis je Person; der Auftrag wird wie jeder andere wiederholt. Die Anmeldung im Opt-out-Modus
+macht beim Erstversand erst der Auftrag; bis dahin steht an der Sitzung der Merker
+`invitation_registration_pending`. Scheitert der Auftrag und lädt danach jemand erneut ein (die Sitzung steht schon auf
+„eingeladen“, also als Aktualisierung), holt diese die Anmeldung nach, wie sie der Erstversand gemacht hätte, auch
+nach dem Rückweg auf `aus`; gespeicherte Zu- und Absagen bleiben. Lief der Erstversand im Opt-in-Modus oder ohne Zu-
+und Absagen, steht kein Merker, und ein späterer Wechsel meldet niemanden an.
+
+**Update einer Installation, die schon auf `aktiv` steht:** Die neuen Ereignistypen kennt erst der neue Worker;
+ein alter Worker überspringt sie, und die Einladungen dazu gingen nicht raus. Deshalb beim Update mit diesen
+Ereignissen **erst den Worker, dann die Anwendung** neu starten. Mit `aus` oder `schatten` ist die Reihenfolge
+egal (im Schatten fehlen sonst nur Vergleiche).
+
+Das
 Abonnement `benachrichtigung` (Worker, Rolle `dispatch`, Warteschlange `default`) legt daraus die
 Benachrichtigungen an – eine je Ereignis und Empfänger – und reiht die Mail mit demselben
 Idempotenzschlüssel als Auftrag ein (Warteschlange `mail`). Passt `work.benachrichtigung` zu `MAIL_QUEUE`,
@@ -1418,6 +1661,60 @@ Anwendung mit `schatten` oder `aktiv` nicht (sonst liefe der Mailversand in der 
 **Rückweg:** `aus` und Neustart; Benachrichtigungen entstehen wieder in der Anfrage. Ereignisse, die das
 Abonnement noch nicht zugestellt hat, bleiben im Journal liegen (ohne Benachrichtigung); vor dem
 Umschalten deshalb warten, bis der Rückstand des Abonnements null ist.
+
+### Mails von Session und Bürgerportal als Abonnement (Issue #529)
+
+Zwei weitere Schalter nach demselben Muster, je für sich umschaltbar. Die Fachfunktion meldet ein Ereignis mit
+Kennungen (nie Namen, Adressen oder Texte), das Abonnement (Worker, Rolle `dispatch`, Warteschlange `default`)
+reiht je Ereignis einen Auftrag ein (Warteschlange `mail`), der den Stand frisch lädt und die Mail versendet; jede
+Mail trägt einen Idempotenzschlüssel für den Postausgang (`MAIL_QUEUE`). Ablauf im Code:
+`apps/common/mail/ereignisse.py`.
+
+| Schalter | Abonnement | Mails |
+|---|---|---|
+| `SESSION_NOTIFICATION_SUBSCRIPTION` | `session.benachrichtigung` | Vorlagen-Freigabelauf: zur Freigabe vorgelegt, zurückgewiesen (Freigabelauf oder Mitzeichnungsstation) |
+| `INSIGHT_NOTIFICATION_SUBSCRIPTION` | `insight.benachrichtigung` | Ratsfragen (Bitte um Bestätigung, Moderation, freigeschaltet, Antwort, Erinnerung aus dem Admin), Bestätigung der Insight- und Beschluss-Abos, neuer Umsetzungsstand an die Abos; das Kontaktformular als Auftrag ohne Ereignis |
+
+| Stand | Bedeutung |
+|---|---|
+| `aus` (Standard) | wie bisher: die Mail geht aus der Anfrage, keine Ereignisse, das Abonnement ist nicht registriert |
+| `schatten` | die Mail wie bisher aus der Anfrage, dazu das Ereignis mit dem Vermerk `sent_in_request`; das Abonnement prüft nur, ob es den Bezug findet (`mandari_mail_subscription_total{result="gleich"\|"fehlt"}`), und versendet nichts |
+| `aktiv` | nur das Ereignis, in derselben Transaktion wie die Änderung; die Mail aus dem Abonnement |
+
+Bewusst weiter in der Anfrage: die Ladung samt Erinnerungen und die Einladung in den Sitzungsdienst (Session).
+
+**Ohne Doppel und ohne Lücke:** Ob die Anfrage schon versendet hat, steht im Ereignis selbst (`sent_in_request`),
+nicht im Schalter des Workers: Was die Anwendung mit `aktiv` meldet, versendet das Abonnement auch, wenn der
+Worker noch `schatten` liest; was sie mit `schatten` meldet, nie. Solange der Worker das Abonnement noch nicht
+angelegt hat (Zeile in „Ereignistechnik → Abonnements“) oder solange es dort pausiert ist, versendet die
+Anwendung trotz `aktiv` selbst und meldet das Ereignis mit Vermerk; ein neues Abonnement beginnt am Ende des
+Journals. Lässt sich das Ereignis nicht schreiben, versendet die Anfrage ebenfalls selbst (Log-Eintrag „nicht
+geschrieben, Versand aus der Anfrage“). Je Ereignis entsteht höchstens ein Auftrag. Ist eine Adresse gerade nicht
+zu entschlüsseln (Tresor), scheitert der Auftrag und wird wiederholt (höchstens acht Versuche, dann „tot“ im Admin
+„Aufträge“); im Schatten zählt der Vergleich das nur (`result="unlesbar"`).
+
+**Einschalten:** Voraussetzungen `TASKS_BACKEND=journal` (sonst startet die Anwendung mit `schatten` oder `aktiv`
+nicht) und für `aktiv` ein `MAIL_QUEUE`, das die Mailarten des Moduls abdeckt (Session `session.vorlage`,
+Bürgerportal `insight.fragen`, `insight.abo`, `insight.beschluss`, `insight.kontakt`; etwa `session.*,insight.*`
+oder `*`), sonst startet die Anwendung mit `aktiv` nicht: Erst der Postausgang nimmt eine Mail bei einer
+Wiederholung des Auftrags nur einmal an. `schatten` setzen, Worker und Anwendung neu starten, einige Tage
+beobachten (`result="fehlt"` und `result="unlesbar"` bleiben klein,
+`mandari_events_lag_seconds{subscription="session.benachrichtigung"}` bzw.
+`{subscription="insight.benachrichtigung"}` klein). Dann `aktiv` setzen und **erst den Worker, dann die
+Anwendung** neu starten. Doppel oder verlorene Mails entstehen in keiner Reihenfolge; steht aber die Anwendung
+schon auf `aktiv`, während ein Worker mit `aus` läuft und die Zeile des Abonnements von früher noch steht, bleiben
+die Mails bis zum Neustart des Workers liegen. Dasselbe gilt beim Wiedereinschalten nach einem Rückweg.
+
+**Rückweg:** zuerst die Anwendung auf `schatten` (oder `aus`) stellen und neu starten. Den Worker weiterlaufen lassen,
+bis das Abonnement alles zugestellt hat, dann erst ihn umstellen. Dazu einige Minuten warten: Der Rückstand
+(`mandari_events_lag_seconds`) zählt nur Ereignisse, die der Sequenzierer schon nummeriert hat, die zuletzt
+gemeldeten noch nicht. Danach muss der Rückstand von `session.benachrichtigung` bzw. `insight.benachrichtigung` null
+sein, und `python manage.py events_dispatch --list` darf für das Abonnement keine wiederholten, blockierten oder
+toten Ereignisse zeigen (geparkte sieht der Rückstand nicht, die Zustellung ist über sie schon hinweg): geparkte mit
+`events_dispatch --retry-parked <ID>` zustellen und erneut prüfen, nur bewusst mit `--discard-parked <ID>` verwerfen
+(dann fehlt diese Mail). Mit `aus` ist das Abonnement nicht registriert; noch nicht zugestellte oder geparkte
+Ereignisse blieben sonst bis zum nächsten Einschalten liegen. Schon eingereihte Aufträge (Warteschlange `mail`)
+laufen auch danach weiter.
 
 ### Nachfolger der Texterkennung
 
@@ -1508,10 +1805,16 @@ Neustart der Anwendung.
 
 **Was sich mit `bestand` ändert:**
 
-- Work zeigt nur noch den veröffentlichten Umsetzungsstand mit der öffentlichen Statusmeldung. Zuständigkeit, interner
-  Erledigungsvermerk und ein nicht veröffentlichter Stand stehen nicht im Bestand und entfallen; solche Beschlüsse
-  stehen mit „kein Stand veröffentlicht“ in der Liste. Beschlüsse eines Session-Mandanten erscheinen erst, wenn sie im
-  Bestand angekommen sind (Abruf der Session-Schnittstelle bzw. später der RIS-Projektor, #537).
+- Für Kommunen mit aktivem Session-Mandanten kommen Zuständigkeit, interner Erledigungsvermerk und der noch nicht
+  veröffentlichte Umsetzungsstand über zwei Abfragen der Datendrehscheibe aus Session dazu
+  (`session.implementation.states`, `session.implementation.details`, Vertrag `hub/contracts/beschlussstand.py`, kein
+  Import von Session in Work). Liste, Filter, Zahlen und Detailseite zeigen dann dasselbe wie mit `session`; Work
+  speichert davon nichts. Ohne verknüpften Mandanten oder mit `MODUL_SESSION=aus` zeigt Work nur den veröffentlichten
+  Stand mit der öffentlichen Statusmeldung („kein Stand veröffentlicht“, wenn keiner freigegeben ist), ohne Fehler. Das
+  Bürgerportal zeigt immer nur Öffentliches.
+- Beschlüsse eines Session-Mandanten erscheinen erst, wenn sie im Bestand angekommen sind: Der Spiegel übernimmt sie
+  nur bei freigeschalteter OParl-Schnittstelle des Mandanten und mit dem nächsten Abruf (später der RIS-Projektor,
+  #537).
 - Im Bürgerportal heißt die Detailseite eines Beschlusses nach dem Tagesordnungspunkt im Bestand. Adressen mit der
   Kennung des Session-Beschlusses (Abo-Mails, Lesezeichen) zeigen weiter den Beschluss. Abos und ihre Mails bleiben an
   den Session-Beschluss gebunden; Beschlüsse aus fremden Quellen haben kein Abo. Archiv, Pause und Rücknahme folgen
@@ -1519,9 +1822,20 @@ Neustart der Anwendung.
 - Der Gremienfilter nennt die Gremien des Bestands; gespeicherte Filteradressen mit einer Gremienkennung aus Session
   ergeben eine leere Liste.
 
-**Einschalten:** Vorher in Work und im Bürgerportal für eine Kommune mit Session-Mandant vergleichen, ob dieselben
-Beschlüsse erscheinen (Zahlen im Kopf der Liste). Dann `RIS_DECISION_TRACKING=bestand` setzen und die Anwendung neu
-starten. **Rückweg:** `RIS_DECISION_TRACKING=session` und neu starten; nichts wird geschrieben, Adressen mit
+**Einschalten:** Vorher prüfen, ob für jede Organisation mit verknüpftem Session-Mandanten dieselben Beschlüsse mit
+denselben Angaben erscheinen. Der Befehl liest nur, vergleicht beide Wege unabhängig vom Schalter und gibt nur Zahlen
+aus (mit `--kennungen` die Kennungen der betroffenen Session-Tagesordnungspunkte):
+
+```bash
+docker exec mandari python manage.py beschlusskontrolle_vergleich
+```
+
+Je Organisation muss `fehlen 0, zusätzlich 0, abweichend 0` stehen; die Zahlen im Bestand dürfen höher sein, wenn
+die Kommune Beschlüsse aus weiteren Quellen hat. Fehlen Beschlüsse, ist meist die OParl-Schnittstelle des Mandanten
+nicht freigeschaltet oder der Spiegel noch nicht gelaufen; stehen welche nur im Bestand, hat der Spiegel eine
+Vertagung, Absetzung oder Löschung noch nicht übernommen. Erst umschalten, wenn beides behoben ist. Dann `RIS_DECISION_TRACKING=bestand`
+setzen, die Anwendung neu starten und den Befehl erneut laufen lassen sowie Liste und Detailseite in Work stichprobenhaft
+mit den Zahlen von vorher vergleichen. **Rückweg:** `RIS_DECISION_TRACKING=session` und neu starten; nichts wird geschrieben, Adressen mit
 Bestandskennung führen dann wieder auf 404.
 
 ### KI-Anbieter: eine Konfiguration, nur freigegebene Endpunkte
@@ -1620,6 +1934,30 @@ Hand der Admin unter „KI-Guthaben-Buchungen“. Mit `KI_CREDITS_KAUFEN_URL` (h
 Organisation › KI-Credits den Knopf „Credits nachkaufen“. Organisationen mit eigenem KI-Schlüssel verbrauchen keine
 Credits.
 
+**Eingang per Weiterleitung für „Anfrage beantworten“ (Issue #1488, Schritt 5):** Mitglieder leiten Bürger- und
+Presseanfragen an eine Adresse ihrer Organisation weiter; Work holt sie per IMAP ab. Dafür braucht es ein Postfach mit
+Unteradressen (`lokal+kennung@domain`, bei Stalwart Standard) und diese Variablen:
+
+| Variable | Bedeutung |
+|---|---|
+| `WORK_ANFRAGEN_ADRESSE` | Adresse des Postfachs, etwa `anfragen@mandari.de`; Organisationen bekommen `anfragen+<kennung>@mandari.de` |
+| `WORK_ANFRAGEN_IMAP_HOST`, `WORK_ANFRAGEN_IMAP_PORT` | IMAP-Server, nur über TLS (Standard 993), Zertifikat wird geprüft |
+| `WORK_ANFRAGEN_IMAP_BENUTZER`, `WORK_ANFRAGEN_IMAP_PASSWORT` | Zugang zum Postfach (Geheimnis, nur in der Umgebung) |
+| `WORK_ANFRAGEN_IMAP_ORDNER` | Ordner im Postfach, Standard `INBOX` |
+| `WORK_ANFRAGEN_PRUEFER` | Kennung (authserv-id) des eigenen Mailservers in `Authentication-Results`, etwa `mail.mandari.de` |
+
+Fehlt eine Angabe, gibt es keinen Eingang, und die Seite zeigt ihn nicht. **Das Postfach dient nur diesem Zweck:** Der
+Zeitplan `befehl:anfragen_abholen` holt alle fünf Minuten jede noch nicht gelöschte Nachricht, legt angenommene
+verschlüsselt ab und löscht jede bearbeitete im Postfach, auch abgelehnte (Nachrichten über 2 MB ungelesen; eine
+Nachricht ohne Größenangabe oder Inhalt oder eine, deren Verarbeitung scheitert, bleibt für höchstens drei Versuche
+liegen). Bei jedem Lauf löscht er außerdem Anfragen, die älter als 30 Tage sind. Angenommen wird nur, was von der
+Anmeldeadresse eines aktiven Mitglieds an die eingeschaltete Adresse der Organisation geht und laut
+`Authentication-Results` des eigenen Servers (`WORK_ANFRAGEN_PRUEFER`) DMARC für die Absenderdomain bestanden oder
+eine gültige DKIM-Signatur der Absenderdomain hat; höchstens 50 je Organisation und 20 je Person und Tag. Es zählt
+nur die oberste dieser Kopfzeilen: Der Mailserver muss sie für jede eingehende Nachricht oben setzen (Stalwart tut
+das) und sollte mitgeschickte Kopfzeilen mit seiner Kennung entfernen. Work antwortet nie auf Nachrichten. Ohne Postfach läuft der Zeitplan nur täglich um 04:35
+und löscht alte Anfragen.
+
 **Zusammenfassungen mit der Claude API (Anthropic, Issue #1208):** Nur die Zusammenfassungen im Bürgerportal
 können statt des Endpunkts oben die Claude API nutzen (Standardmodell `claude-haiku-5-5`). KI-Assistent und
 KI-Verortung bleiben beim Endpunkt oben. Anthropic verarbeitet auch außerhalb der EU (USA). Deshalb eignet sich der
@@ -1645,7 +1983,8 @@ Verarbeitungsort. Die Datenschutzerklärung des Betreibers sollte Anthropic als 
    `ki_anbieter zusammenfassung --wie-buergerportal`. Im Admin stehen dieselben Felder unter „KI-Einstellungen →
    Zusammenfassungen“.
 3. Tagesbatch (#1220): Die Zeitpläne `zusammenfassungen_nacharbeiten` (täglich 20:00 Uhr),
-   `zusammenfassungen_einreichen` (täglich 06:30 Uhr) und `zusammenfassungen_abholen` (alle 10 Minuten) laufen im
+   `zusammenfassungen_texterkennung` (stündlich um :50), `zusammenfassungen_einreichen` (täglich 06:30 Uhr) und
+   `zusammenfassungen_abholen` (alle 10 Minuten) laufen im
    Worker mit der Rolle `scheduler` (`TASKS_BACKEND=journal`). Eingereicht werden nur Vorgänge der ausgewählten
    Kommunen ab ihrem Stichtag, ohne Auswahl nichts:
 
@@ -1655,7 +1994,11 @@ Verarbeitungsort. Die Datenschutzerklärung des Betreibers sollte Anthropic als 
    ```
 
    Ein Vorgang kommt erst, wenn der Text aller aktuellen Anlagen erkannt ist (Texterkennung ist Pflicht); am Abruf
-   gescheiterte Anlagen dieser Kommunen reiht der Lauf um 20:00 Uhr neu ein. Mit Prüfung der Verortung (Standard,
+   gescheiterte Anlagen dieser Kommunen macht der Lauf um 20:00 Uhr wieder fällig, auch nach 404/410 oder 401/403
+   (ein Versuch am Tag, 30 Tage nach der Erfassung), und ihre Erkennung bekommt Vorrang (stündlich nach dem Lauf des
+   Dokument-Caches, mit `TEXT_EXTRACTION_RUNNER=worker`). `tagesbatch liste` zeigt je Kommune, worauf die Vorgänge
+   warten (`texterkennung`, `abruf`, `abruf_auf_anforderung` bei `file_downloads = "bei_bedarf"`, `verortung`) und
+   wie viele Anlagen am Abruf gescheitert sind. Mit Prüfung der Verortung (Standard,
    `--ohne-verortung` schaltet sie ab, #1222) prüft Claude in derselben Anfrage die gefundenen Orte; Fehltreffer
    verschwinden von der Karte und stehen im Admin unter „Verortungen“, Filter „KI-Prüfung“. Neueste zuerst,
    höchstens 500 je Batch und nur ein Batch zur Zeit. Kommunen mit pausierter oder zurückgenommener Veröffentlichung
@@ -2035,8 +2378,12 @@ Ausgabe steht im Protokoll des Workers (`docker compose logs worker`).
 | `befehl:cleanup_orphaned_accounts` | täglich 03:45 | verwaiste Konten nach Frist löschen (Issue #238) |
 | `befehl:sitzungen_aufraeumen` | täglich 04:25 | abgelaufene Sitzungen in Blöcken löschen (Issue #1091) |
 | `befehl:chat_nutzung_aufraeumen` | täglich 04:35 | Nutzung des KI-Assistenten im Bürgerportal nach acht Tagen löschen, alte Fragetexte leeren (Issue #1767) |
+| `befehl:anfragen_abholen` | alle 5 Minuten, ohne Postfach täglich 04:35 | weitergeleitete Anfragen aus dem Postfach holen (`WORK_ANFRAGEN_*`, Issue #1488), Anfragen nach 30 Tagen und Zeilen der Auswertung nach 13 Monaten löschen |
 | `befehl:demo_ablauf` | stündlich :05 | Demo-Organisationen nach ihrer Laufzeit sperren (Daten bleiben, Issue #1406), mit `DEMO_LOESCHFRIST_TAGE` (leer = nie löschen) die Administratoren 7 Tage und 24 Stunden vor der Löschung erinnern und nicht verlängerte Demos nach der Frist endgültig löschen (höchstens 5 je Lauf, Issue #1575). Hinweis „Demozeit abgelaufen“: Adresse `DEMO_KONTAKT_EMAIL` (leer: Absender der Plattform), Buchungslink `DEMO_VERLAENGERN_URL` (leer: kein Knopf) |
 | `befehl:cache_files` | stündlich :40 | Dokument-Cache: `--limit 400`, liegen gebliebene Abrufe freigeben, fällige Wiederholungen und neueste fehlende Dateien zuerst, je Quelle höchstens `DOCUMENT_FETCH_MAX_QUEUED` (`docs/FILE_CACHE.md`) |
+| `befehl:tresor_abgleich` | stündlich :17 | `--nur-vernichten --apply`: vorgemerkte Vernichtungen von Personenschlüsseln nachholen, falls der Schlüsseltresor beim Löschen nicht erreichbar war (Issue #1696, `docs/BACKUP.md`) |
+| `befehl:finanzverfahren_abgleich` | täglich 06:20 | Zahlstand aus SAP S/4HANA abgleichen: ausgeglichene Kreditorenbelege übergebener Entschädigungen gelten als ausgezahlt; ohne eingeschaltete Anbindung ohne Wirkung (Issue #593) |
+| `befehl:ablage_feed_aufraeumen` | täglich 04:45 | Änderungsfeed der Ablage: Einträge älter als zwölf Monate löschen; ein älterer Cursor bekommt 410 und liest die Akten neu (Issue #154) |
 | `befehl:loeschabgleich` | stündlich :15 | Löschabgleich der Dokumente mit den Quellen (Issue #787, `docs/FILE_CACHE.md`; vor dem ersten Lauf `loeschabgleich --robots` ansehen) |
 | `befehl:dokumentablage` | stündlich :50 | Dokumentablage: `--aufraeumen`, mit Objektspeicher `--hochladen --aufraeumen` (Issue #788); hält mit `FILE_CACHE_MAX_TOTAL_GB` auch die Obergrenze des Dokument-Caches ein (Issue #961) |
 | `befehl:generate_alerts` | täglich 07:45 | Benachrichtigungen der Abos zu Themen und Orten; nur mit `INSIGHT_SUBSCRIPTIONS_ENABLED` |
@@ -2099,7 +2446,7 @@ läuft ohne Doppelläufe und ohne Lücke:
 
    ```bash
    crontab -l > ~/crontab-vor-zeitplaenen-$(date +%Y%m%d).txt
-   crontab -l | grep -v -E 'manage\.py (send_session_reminders|send_task_due_reminders|send_question_reminders|sync_plan_boundaries|cleanup_orphaned_accounts|sitzungen_aufraeumen|chat_nutzung_aufraeumen|demo_ablauf|cache_files|loeschabgleich|dokumentablage|generate_alerts|send_digest|check_source_health|check_service_levels|datenabgleich|availability_report|verify_audit_chain|purge_login_attempts|purge_security_audit_log|session_privacy_purge|einreichung_aufraeumen|build_meeting_packages)' | crontab -
+   crontab -l | grep -v -E 'manage\.py (send_session_reminders|send_task_due_reminders|send_question_reminders|sync_plan_boundaries|cleanup_orphaned_accounts|sitzungen_aufraeumen|chat_nutzung_aufraeumen|demo_ablauf|anfragen_abholen|cache_files|loeschabgleich|dokumentablage|generate_alerts|send_digest|check_source_health|check_service_levels|datenabgleich|availability_report|verify_audit_chain|purge_login_attempts|purge_security_audit_log|session_privacy_purge|oidc_zugriffe_aufraeumen|einreichung_aufraeumen|build_meeting_packages|tresor_abgleich|finanzverfahren_abgleich|ablage_feed_aufraeumen)' | crontab -
    crontab -l | grep 'manage\.py' || echo "keine Verwaltungsbefehle mehr in der Crontab"
    ```
 
@@ -2548,6 +2895,63 @@ Die Startzeile nennt die Rechnung („je Prozess bis zu DB_POOL_MAX=… Datenban
 **Mehrere Server:** `APP_PROCESSES` gilt je web-Server (`deploy/roles/web.yml`); im Budget zählen
 Prozesse × Server. **Kubernetes (Helm):** Dort skaliert `app.replicas` die Pods, je Pod ein Prozess
 (`APP_PROCESSES` bleibt ungesetzt).
+
+## Eigene Prozessrolle für das Bürgerportal (Issue #1593)
+
+Ein Image, mehrere Rollen: Neben der Anwendung (`mandari`, Rolle `web-app`) kann ein eigener Dienst `web-public`
+die Seiten des Bürgerportals beantworten. Er hat einen eigenen Datenbank-Pool, eine eigene Zahl an Prozessen und
+eine eigene Speichergrenze. So halten viele Besucher oder Crawler im Portal die Arbeitsbereiche von Work und
+Session nicht auf, und umgekehrt. Ohne Einschalten bleibt alles wie bisher.
+
+| | `mandari` (`web-app`) | `web-public` |
+|---|---|---|
+| Adressen | alle | nur die des Bürgerportals (`/insight/`, `/public/`, `/sitemap-insight-…`) und die Betriebsadressen (`/health/`, `/metrics/`, `/static/`, `/media/`); alles andere 404, auch bei direktem Zugriff |
+| WebSocket | Work und Session | keine (das Portal hat keine) |
+| Prozesse, Pool, Speicher | `APP_PROCESSES`, `MANDARI_DB_POOL_MAX`, `MANDARI_MEM_LIMIT` | `WEB_PUBLIC_PROCESSES`, `WEB_PUBLIC_DB_POOL_MAX`, `WEB_PUBLIC_MEM_LIMIT` (Vorgaben 1, 10, `1g`) |
+| Datenbank, Cache, Sitzungen, Ablagen | gemeinsam | gemeinsam (über PgBouncer, wenn die Anwendung ihn nutzt) |
+
+Die Rolle stellt die Umgebungsvariable `PROZESSROLLE` ein (`web-app` oder `web-public`, `apps/common/prozessrolle.py`);
+die Systemprüfung meldet `web-public` ohne Bürgerportal (`MODUL_PORTAL=aus`). Anmeldung, Merkliste und Abos
+funktionieren über beide Rollen hinweg, weil beide dieselbe Sitzung lesen; Anmelden selbst geht über `mandari`.
+
+### Einschalten (Docker Compose)
+
+1. Verbindungsbudget prüfen: `web-public` belegt zusätzlich `WEB_PUBLIC_PROCESSES` × `WEB_PUBLIC_DB_POOL_MAX`
+   Verbindungen (Rechnung wie in „Mehrere Anwendungsprozesse“, „Verbindungsbudget“).
+2. In der `.env` ergänzen (mehrere Profile mit Komma, etwa `COMPOSE_PROFILES=pgbouncer,web-public`):
+   ```
+   COMPOSE_PROFILES=web-public
+   PORTAL_UPSTREAMS="web-public:8000 mandari:8000"
+   ```
+3. Dienst starten, dann Caddy mit der neuen Weiche: `docker compose up -d web-public` und, sobald er gesund ist
+   (`docker compose ps web-public`), `docker compose up -d caddy`.
+4. Prüfen: `docker compose ps web-public` zeigt `healthy`; Aufrufe von Seiten des Portals erscheinen in
+   `docker compose logs web-public`, `/work/` weiter in denen von `mandari`. Direkt am Dienst antwortet
+   `docker compose exec web-public curl -s -o /dev/null -w "%{http_code}" http://localhost:8000/work/` mit 404.
+
+Caddy schickt die Adressen des Portals an das erste gesunde Ziel aus `PORTAL_UPSTREAMS` (`lb_policy first`, Prüfung
+über `/health/`). Fällt `web-public` aus oder wird neu erstellt, beantwortet `mandari` das Portal, bis er wieder
+gesund ist.
+
+**Rückweg:** `web-public` aus `COMPOSE_PROFILES` nehmen (die Zeile entfernen, wenn es das einzige Profil war) und
+`PORTAL_UPSTREAMS` entfernen, `docker compose up -d caddy`, dann `docker compose rm -sf web-public`.
+
+**Updates:** `update.sh` und `deploy/scripts/deploy.sh` bringen `web-public` direkt nach der Anwendung auf den neuen
+Stand und beim Rückfall mit ihr zurück, sobald Compose den Dienst kennt (Profil aktiv). Wird er nach dem Tausch nicht
+gesund, läuft das Update weiter, und `mandari` beantwortet das Portal.
+
+**Eigene Hosts (`PORTAL_HOSTS`):** Einen ganzen Host eines Portals nicht an `web-public` schicken, sondern wie im
+mitgelieferten Caddyfile nur dessen Portal-Adressen: `/robots.txt`, `/feedback/` oder das Manifest beantwortet nur
+`mandari`.
+
+**Mehrere Server:** `web-public` läuft mit `deploy/roles/web.yml` auf den web-Servern, mit denselben Verbindungen
+wie `mandari` (`DATA_HOST`, `DATA_PG_PORT`); auf data- und worker-Servern ist er aus. Im Verbindungsbudget zählen
+seine Pools je web-Server.
+
+**Kubernetes (Helm):** `webPublic.enabled=true` legt Deployment und Service `<release>-web-public` an (Pod wie die
+Anwendung, mit Webserver davor), `webPublic.replicas`, `webPublic.resources` und `webPublic.dbPoolMax` stellen
+Pods, Grenzen und Pool ein. Der Ingress schickt `/insight` und `/public` dorthin; die Sitemaps
+(`/sitemap-insight-…`) beantwortet weiter die Anwendung, weil ein Ingress nur ganze Pfadabschnitte vergleicht.
 
 ## Protokolle
 

@@ -25,6 +25,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session import befehle
 from apps.session.befehle import sitzungen as s
@@ -300,7 +301,7 @@ class TestAendern:
         for kennung in (noe.pk, fremde.pk):
             antwort = api(bearbeitung, tenant, s.AENDERN, {"meeting": str(kennung), "name": "Gekapert"})
             assert antwort.status_code == 404 and antwort.json()["detail"] == s.SITZUNG_UNBEKANNT
-        assert SessionMeeting.objects.filter(name="Gekapert").count() == 0
+        assert filtern(SessionMeeting.objects, name="Gekapert").count() == 0
 
     def test_regel_am_feld(self, tenant: SessionTenant, rat: SessionOrganization, verwaltung: User) -> None:
         vorhanden = sitzung(tenant, rat)
@@ -330,7 +331,13 @@ class TestSerie:
         assert meldungen == ["3 Sitzungstermine für Rat als Entwurf angelegt."]
         neu = SessionMeeting.objects.filter(tenant=tenant)
         assert neu.count() == 3 and all(m.meeting_state == "draft" and m.is_public for m in neu)
-        eintrag = SessionAuditLog.objects.get(tenant=tenant, object_id=rat.pk, changes__has_key="sitzungsserie")
+        eintrag = SessionAuditLog.objects.get(
+            pk__in=pks_wo(
+                SessionAuditLog.objects.filter(tenant=tenant, object_id=rat.pk),
+                "changes",
+                lambda w: isinstance(w, dict) and ("sitzungsserie") in w,
+            )
+        )
         assert eintrag.changes["anzahl"] == 3 and eintrag.changes["weg"] == "oberflaeche"
 
     def test_schnittstelle_und_regeln(self, tenant: SessionTenant, rat: SessionOrganization, verwaltung: User) -> None:
@@ -378,7 +385,11 @@ class TestSitzungsformate:
         tenant.refresh_from_db()
         assert (tenant.state_profile_id, tenant.hybrid_basis_reference) == ("NI", "§ 7 Hauptsatzung")
         eintrag = SessionAuditLog.objects.get(
-            tenant=tenant, model_name="SessionTenant", changes__has_key="sitzungsformate"
+            pk__in=pks_wo(
+                SessionAuditLog.objects.filter(tenant=tenant, model_name="SessionTenant"),
+                "changes",
+                lambda w: isinstance(w, dict) and ("sitzungsformate") in w,
+            )
         )
         assert eintrag.changes["sitzungsformate"]["state_profile"] == {"alt": "", "neu": str(tenant.state_profile)}
         assert eintrag.changes["weg"] == "oberflaeche"
@@ -421,7 +432,13 @@ class TestOrtsrecht:
             "rules_reference": "Amtsblatt 2022 Nr. 3",
             "invitation_days": 7,
         }
-        eintrag = SessionAuditLog.objects.get(tenant=tenant, object_id=koerperschaft.pk, changes__has_key="ortsrecht")
+        eintrag = SessionAuditLog.objects.get(
+            pk__in=pks_wo(
+                SessionAuditLog.objects.filter(tenant=tenant, object_id=koerperschaft.pk),
+                "changes",
+                lambda w: isinstance(w, dict) and ("ortsrecht") in w,
+            )
+        )
         assert eintrag.changes["ortsrecht"]["invitation_days"] == {"alt": "", "neu": 7}
 
     def test_formular_und_schnittstelle_mit_regelverstoss(

@@ -5,14 +5,16 @@ Suchfeld einer Filterzeile in Work (Issue #951): Lupe, Beschriftung nur für Bil
 c-suche.feld.
   <c-form.suche id="team-suche" wert="{{ search_query }}" label="Name oder E-Mail suchen" platzhalter="Name oder E-Mail" />
 Parameter: name (Standard q), id, wert, label (für Bildschirmleser), platzhalter. ``class`` und weitere Attribute gehen
-an die umgebende Fläche (etwa die Breite).
+an die umgebende Fläche (etwa die Breite). ``modell`` filtert ohne Formular im Browser (Alpine-Modell am Feld, ohne
+Namen, damit ein umgebendes Formular den Wert nicht mitsendet):
+  <c-form.suche id="freigaben-suche" modell="q" label="Freigaben durchsuchen" platzhalter="Dokumente durchsuchen" />
 {% endcomment %}
-<c-vars name="q" id="" wert="" label="Suchen" platzhalter="" class="" />
+<c-vars name="q" id="" wert="" label="Suchen" platzhalter="" class="" modell="" />
 {% with auto_id="suche-"|add:name %}{% firstof id auto_id as fid %}
 <div class="relative {{ class }}" {{ attrs }}>
     <label for="{{ fid }}" class="sr-only">{{ label }}</label>
     <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 dark:text-gray-400 pointer-events-none" aria-hidden="true"></i>
-    <input id="{{ fid }}" type="search" name="{{ name }}" value="{{ wert }}"{% if platzhalter %} placeholder="{{ platzhalter }}"{% endif %} enterkeyhint="search"
+    <input id="{{ fid }}" type="search"{% if not modell %} name="{{ name }}"{% endif %} value="{{ wert }}"{% if platzhalter %} placeholder="{{ platzhalter }}"{% endif %} enterkeyhint="search"{% if modell %} x-model="{{ modell }}"{% endif %}
            class="w-full h-9 pl-9 pr-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
 </div>
 {% endwith %}

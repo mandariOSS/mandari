@@ -29,6 +29,9 @@ Vor jedem Modellaufruf gibt der Dienst die Datenbankverbindung an den Pool zurü
 dauert mehrere Runden zu je Sekunden bis Minuten, die Werkzeuge dazwischen holen sich eine neue.
 
 Einstellungen: ``INSIGHT_CHAT_MAX_TOOL_ROUNDS`` und ``INSIGHT_CHAT_TIME_LIMIT_SECONDS``.
+
+Work zeigt die Schritte einer Recherche, während sie läuft (Issue #1823): ``bei_werkzeug`` wird nach jedem
+ausgeführten Werkzeug mit Name und Argumenten aufgerufen. Ein Fehler darin bricht die Antwort nie ab.
 """
 
 from __future__ import annotations
@@ -36,6 +39,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
@@ -47,7 +51,7 @@ from apps.common.db_connections import release_idle_thread_connections
 from insight_ai.providers import OpenAIKompatiblerProvider, get_insight_provider
 from insight_ai.providers.base import ToolCall, ToolChatProvider, ToolChatResponse
 from insight_ai.services import werkzeugtext
-from insight_ai.services.chat_tools import TOOL_NAMES, TOOLS, ToolContext, context_for, run_tool, select_sources
+from insight_ai.services.chat_tools import TOOL_NAMES, ToolContext, context_for, run_tool, select_sources
 from insight_ai.services.prompts import build_chat_system_prompt
 
 if TYPE_CHECKING:
@@ -198,6 +202,27 @@ def _nachfragen(
     return gelesen.text.strip() or NO_ANSWER
 
 
+def _argumente(arguments: str | Mapping[str, Any] | None) -> dict[str, Any]:
+    """Argumente eines Werkzeugaufrufs als Wörterbuch (für ``bei_werkzeug``); Unlesbares wird leer."""
+    if isinstance(arguments, Mapping):
+        return dict(arguments)
+    try:
+        parsed = json.loads(arguments or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def _melden(bei_werkzeug: Callable[[str, dict[str, Any]], None] | None, call: ToolCall) -> None:
+    """Schritt an den Aufrufer melden; die Anzeige darf die Antwort nie gefährden."""
+    if bei_werkzeug is None:
+        return
+    try:
+        bei_werkzeug(call.name, _argumente(call.arguments))
+    except Exception:  # noqa: BLE001 – nur die Anzeige der Schritte, nie die Antwort
+        logger.warning("KI-Assistent: Anzeige des Schritts %s gescheitert", call.name)
+
+
 def process_chat_message(
     message: str,
     history: list[dict[str, Any]],
@@ -207,6 +232,7 @@ def process_chat_message(
     endpunkt: KiEndpunkt | None = None,
     tool_context: ToolContext | None = None,
     system_prompt: str | None = None,
+    bei_werkzeug: Callable[[str, dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     """
     Eine Frage beantworten: Werkzeugrunden über die Ratsdaten der Kommune, dann die Antwort.
@@ -222,6 +248,8 @@ def process_chat_message(
         tool_context: eigener Werkzeugkontext statt dem der Kommune ``body_id`` (Work: Links auf Work-Seiten,
             Issue #853); wird so verwendet, wie er ist
         system_prompt: eigener Systemprompt statt dem des Bürgerportals (Work)
+        bei_werkzeug: wird nach jedem ausgeführten Werkzeug mit Name und Argumenten aufgerufen (Schritte der
+            Recherche in Work, Issue #1823)
 
     Returns:
         ``{"response", "sources", "tokens_used", "prompt_tokens", "completion_tokens", "rounds", "tool_calls"}``
@@ -240,7 +268,8 @@ def process_chat_message(
     deadline = started + time_limit
 
     ctx = tool_context if tool_context is not None else (context_for(body_id, now=now) if body_id else None)
-    tools = TOOLS if ctx is not None else None
+    tools = ctx.werkzeuge() if ctx is not None else None
+    werkzeugnamen = frozenset(tool["function"]["name"] for tool in tools) if tools else TOOL_NAMES
 
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": system_prompt or build_chat_system_prompt(now, ctx.body_name if ctx else None)}
@@ -275,7 +304,7 @@ def process_chat_message(
         calls, text, echo, unlesbar = response.tool_calls, response.content, response.message, False
         if not calls:
             # Aufruf als Text statt strukturiert (Issue #1436): ausführen, wenn er lesbar ist; nie als Antwort zeigen
-            gelesen = werkzeugtext.lesen(response.content, TOOL_NAMES)
+            gelesen = werkzeugtext.lesen(response.content, werkzeugnamen)
             text = gelesen.text
             if gelesen.aufrufe and ctx is not None:
                 calls, echo = _aufrufe_aus_text(gelesen, _round)
@@ -292,6 +321,7 @@ def process_chat_message(
         for index, call in enumerate(calls):
             if index < MAX_CALLS_PER_ROUND:
                 result = run_tool(call.name, call.arguments, ctx)
+                _melden(bei_werkzeug, call)
             else:
                 result = '{"fehler":"Zu viele Werkzeugaufrufe in einer Runde; bitte gezielter fragen."}'
             messages.append({"role": "tool", "tool_call_id": call.id, "content": result})

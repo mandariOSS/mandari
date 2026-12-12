@@ -17,6 +17,7 @@ from django.views.generic import TemplateView
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, einladungen
 from apps.work.befehle._dienste import angabe, ist_hinweis
+from apps.work.pdf_bilder import file_data_uri
 from apps.work.rahmen import NeueVorlageMixin
 
 from .. import selectors, services
@@ -225,6 +226,8 @@ class AcceptInvitationView(NeueVorlageMixin, TemplateView):
         invitation = selectors.find_invitation_by_token(self.kwargs.get("token"))
         context["invitation"] = invitation
         context["organization"] = invitation.organization if invitation else None
+        # Das Logo liegt verschlüsselt und geht sonst nur an Mitglieder: Wer die Einladung hat, sieht es eingebettet
+        context["logo_daten"] = file_data_uri(invitation.organization.logo) if invitation else ""
         return context
 
     def post(self, request, *args, **kwargs):

@@ -29,6 +29,7 @@ from django.utils import timezone
 from django.views import View
 from django.views.generic import TemplateView
 
+from apps.common.feldverschluesselung import sortiert
 from apps.common.formatting import parse_iso_date
 from apps.common.params import uuid_param
 
@@ -112,12 +113,14 @@ class MonthlyAllowanceView(SessionViewMixin, TemplateView):
         if period is None:
             messages.error(self.request, f"{_INVALID_PERIOD} Angezeigt wird der laufende Monat.")
             period = timezone.localdate().replace(day=1)
-        allowances = list(_period_allowances(self, period))
+        allowances = sortiert(_period_allowances(self, period), "person__family_name", "rate__name")
 
-        assignments = (
-            SessionPersonMonthlyRate.objects.filter(person__tenant=self.session_tenant)
-            .select_related("person", "rate")
-            .order_by("person__family_name", "rate__name")
+        assignments = sortiert(
+            SessionPersonMonthlyRate.objects.filter(person__tenant=self.session_tenant).select_related(
+                "person", "rate"
+            ),
+            "person__family_name",
+            "rate__name",
         )
         context.update(
             {
@@ -129,8 +132,10 @@ class MonthlyAllowanceView(SessionViewMixin, TemplateView):
                 "sum_approved": sum((a.amount for a in allowances if a.status == "approved"), Decimal("0.00")),
                 "sum_paid": sum((a.amount for a in allowances if a.status == "paid"), Decimal("0.00")),
                 "open_statuses": allowance_service.OPEN_STATUSES,
-                "persons": SessionPerson.objects.filter(tenant=self.session_tenant, is_active=True).order_by(
-                    "family_name", "given_name"
+                "persons": sortiert(  # Namen verschlüsselt (#1696)
+                    SessionPerson.objects.filter(tenant=self.session_tenant, is_active=True),
+                    "family_name",
+                    "given_name",
                 ),
                 "months": range(1, 13),
                 "years": range(timezone.localdate().year - 2, timezone.localdate().year + 2),

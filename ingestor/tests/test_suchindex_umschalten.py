@@ -67,6 +67,9 @@ class _Speicher:
         return
         yield
 
+    async def standardzeilen(self, *_: Any) -> frozenset[str]:
+        return frozenset()
+
     async def iter_files_with_text(self, *_: Any, **__: Any) -> Any:
         return
         yield

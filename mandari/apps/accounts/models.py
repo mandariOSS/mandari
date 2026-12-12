@@ -15,10 +15,22 @@ from typing import Any
 
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.db import IntegrityError, models
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import (
+    PRAEFIX,
+    SELBST,
+    PersonenschluesselFeld,
+    Unlesbar,
+    VerschluesseltesTextfeld,
+    blind_index_plattform,
+)
 from apps.common.tokens import HashedTokenMixin, unusable_token_hash
+
+#: Zweck des Blind-Index der Konto-Adresse (``common.Indexschluessel``)
+EMAIL_INDEX_ZWECK = "konto-email"
 
 
 class UserManager(BaseUserManager):
@@ -34,22 +46,65 @@ class UserManager(BaseUserManager):
         """
         return (email or "").strip().lower()
 
+    @classmethod
+    def email_index(cls, email: str | None) -> str | None:
+        """
+        Blind-Index der Adresse (klein geschrieben) für Anmeldung und Suche (Issue #1696): Die Adresse selbst ist mit
+        dem Personenschlüssel verschlüsselt. ``None`` ohne Adresse.
+        """
+        wert = cls.normalize_email(email)
+        return blind_index_plattform(wert, zweck=EMAIL_INDEX_ZWECK) if wert else None
+
+    def mit_email(self, *emails: str | None) -> Any:
+        """Konten mit diesen Adressen, ohne Beachtung der Groß-/Kleinschreibung (statt ``filter(email__iexact=…)``)."""
+        indizes = [index for index in (self.email_index(email) for email in emails) if index]
+        ohne = [k.pk for email in emails for k in self.ohne_index(self.normalize_email(email), schreibweise_egal=True)]
+        if not ohne:
+            return self.filter(email_index__in=indizes)
+        # Konten ohne Index (Bestand vor inhalte_verschluesseln, Schreibvarianten aus der Zeit vor #1397) zählen mit
+        return self.filter(models.Q(email_index__in=indizes) | models.Q(pk__in=ohne))
+
+    def ohne_index(self, adresse: str, *, schreibweise_egal: bool = False) -> list[Any]:
+        """
+        Konten ohne Blind-Index mit dieser Adresse: Bestand vor ``inhalte_verschluesseln`` (Klartext, über die
+        Datenbank) und Schreibvarianten aus der Zeit vor #1397, die keinen Index bekamen (verschlüsselt, wenige,
+        verglichen nach dem Laden).
+        """
+        if not adresse:
+            return []
+        klartext = self.filter(email_index__isnull=True).exclude(email__startswith=PRAEFIX)
+        treffer = list(klartext.filter(email__iexact=adresse) if schreibweise_egal else klartext.filter(email=adresse))
+        gesucht = adresse.lower() if schreibweise_egal else adresse
+        for konto in self.filter(email_index__isnull=True, email__startswith=PRAEFIX):
+            if (str(konto.email).lower() if schreibweise_egal else konto.email) == gesucht:
+                treffer.append(konto)
+        return treffer
+
     def get_by_natural_key(self, email: str | None) -> Any:
         """
-        Konto zur Adresse der Anmeldung, ohne Beachtung der Groß-/Kleinschreibung (Issue #1397).
+        Konto zur Adresse der Anmeldung, ohne Beachtung der Groß-/Kleinschreibung (Issues #1397, #1696).
 
-        Die exakte Schreibweise hat Vorrang. So bleiben zwei Konten aus der Zeit vor dieser Regel, die sich
-        nur in der Schreibweise unterscheiden, je mit ihrer eigenen Schreibweise erreichbar; passt keine
-        genau und kommen mehrere in Frage, gilt keins.
+        Gesucht wird über den Blind-Index der klein geschriebenen Adresse. Konten ohne Index (Schreibvarianten aus der
+        Zeit vor #1397, Bestand vor ``inhalte_verschluesseln``) gelten wie bisher: Die exakte Schreibweise hat Vorrang;
+        passt keine genau und kommen mehrere in Frage, gilt keins.
         """
-        email = (email or "").strip()
-        for kandidat in dict.fromkeys((email, self.normalize_email(email))):
-            konto = self.filter(email=kandidat).first()
-            if konto is not None:
-                return konto
-        konten = list(self.filter(email__iexact=email)[:2])
-        if len(konten) == 1:
-            return konten[0]
+        eingabe = (email or "").strip()
+        normalisiert = self.normalize_email(eingabe)
+        # Genaue Schreibweise eines Kontos ohne Index hat Vorrang (nur nötig, wenn die Eingabe Großbuchstaben hat)
+        if eingabe != normalisiert:
+            genau = self.ohne_index(eingabe)
+            if genau:
+                return genau[0]
+        index = self.email_index(normalisiert)
+        konto = self.filter(email_index=index).first() if index else None
+        if konto is not None:
+            return konto
+        genau = self.ohne_index(normalisiert)
+        if genau:
+            return genau[0]
+        aehnlich = self.ohne_index(normalisiert, schreibweise_egal=True)
+        if len(aehnlich) == 1:
+            return aehnlich[0]
         raise self.model.DoesNotExist(f"{self.model._meta.object_name} matching query does not exist.")
 
     def find_by_email(self, email: str | None) -> Any:
@@ -93,14 +148,27 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
-    # Basic info
-    email = models.EmailField(unique=True, verbose_name="E-Mail")
-    first_name = models.CharField(max_length=150, blank=True, verbose_name="Vorname")
-    last_name = models.CharField(max_length=150, blank=True, verbose_name="Nachname")
+    # Basic info: mit dem Personenschlüssel verschlüsselt (Issue #1696); Anmeldung und Suche über ``email_index``
+    # ``unique`` verlangt Django für das Anmeldefeld (auth.E003); über Geheimtext mit zufälliger Nonce prüft es nichts,
+    # die Eindeutigkeit der Adresse sichert ``email_index``
+    email = VerschluesseltesTextfeld(
+        max_length=254, unique=True, verbose_name="E-Mail", einzeilig=True, validators=[validate_email], person=SELBST
+    )
+    #: Blind-Index der klein geschriebenen Adresse (``UserManager.email_index``), eindeutig wie bisher die Adresse
+    email_index = models.CharField(
+        max_length=64, unique=True, null=True, blank=True, editable=False, verbose_name="E-Mail (Index)"
+    )
+    first_name = VerschluesseltesTextfeld(
+        max_length=150, blank=True, verbose_name="Vorname", einzeilig=True, person=SELBST
+    )
+    last_name = VerschluesseltesTextfeld(
+        max_length=150, blank=True, verbose_name="Nachname", einzeilig=True, person=SELBST
+    )
 
     # Profile
     avatar = models.ImageField(upload_to="avatars/", blank=True, null=True, verbose_name="Profilbild")
-    phone = models.CharField(max_length=50, blank=True, verbose_name="Telefon")
+    # Mit dem Personenschlüssel verschlüsselt (Issue #1696): nach dem Löschen des Kontos auch in Sicherungen unlesbar
+    phone = VerschluesseltesTextfeld(max_length=50, blank=True, verbose_name="Telefon", einzeilig=True, person=SELBST)
 
     # Status
     is_active = models.BooleanField(default=True, verbose_name="Aktiv")
@@ -115,6 +183,11 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     # Settings
     settings = models.JSONField(default=dict, blank=True, verbose_name="Einstellungen")
+    #: Kennung des Personenschlüssels im Tresor (Issue #1696); der Schlüssel selbst liegt nie in dieser Datenbank.
+    #: Steht als letztes Feld: Ein verschlüsseltes Feld davor vergibt ihn beim ersten Speichern.
+    personenschluessel = PersonenschluesselFeld(
+        null=True, blank=True, unique=True, editable=False, verbose_name="Personenschlüssel (Kennung)"
+    )
 
     objects = UserManager()
 
@@ -124,10 +197,11 @@ class User(AbstractBaseUser, PermissionsMixin):
     class Meta:
         verbose_name = "Benutzer"
         verbose_name_plural = "Benutzer"
-        ordering = ["email"]
+        # Adresse und Namen sind verschlüsselt (#1696): nicht danach sortieren
+        ordering = ["date_joined"]
 
-    def __str__(self):
-        return self.email
+    def __str__(self) -> str:
+        return str(self.email)
 
     def _normalize_email(self, *, check_all: bool) -> None:
         """
@@ -143,15 +217,24 @@ class User(AbstractBaseUser, PermissionsMixin):
         nur, wenn die Adresse Großbuchstaben enthält: Der gewöhnliche Fall kostet keine Abfrage.
         """
         manager = type(self).objects
+        if isinstance(self.email, Unlesbar):
+            return  # Tresor gerade nicht erreichbar: Adresse und Index bleiben, wie sie sind
         wanted = manager.normalize_email(self.email)
-        if wanted == self.email and not check_all:
+        if wanted == self.email and not check_all and self.email_index:
             return
-        if manager.filter(email__iexact=wanted).exclude(pk=self.pk).exists():
+        index = manager.email_index(wanted)
+        andere_ohne_index = [k for k in manager.ohne_index(wanted, schreibweise_egal=True) if k.pk != self.pk]
+        if index and (manager.filter(email_index=index).exclude(pk=self.pk).exists() or andere_ohne_index):
             stored = None if self._state.adding else manager.filter(pk=self.pk).values_list("email", flat=True).first()
             if stored is not None and stored == self.email:
+                # Bestand aus der Zeit vor #1397 (accounts.0012 übersprungen): behält seine Schreibweise; den Index
+                # behält nur, wer ihn schon trägt
+                if self.email_index != index:
+                    self.email_index = None
                 return
             raise ValidationError({"email": "Ein Konto mit dieser E-Mail-Adresse gibt es bereits."})
         self.email = wanted
+        self.email_index = index
 
     def clean(self) -> None:
         """Vor der Eindeutigkeitsprüfung der Formulare: Adresse klein schreiben, andere Schreibweisen ablehnen."""
@@ -168,6 +251,8 @@ class User(AbstractBaseUser, PermissionsMixin):
                 self._normalize_email(check_all=changed)
             except ValidationError as error:
                 raise IntegrityError("accounts.User: Adresse gibt es in anderer Schreibweise schon") from error
+            if update_fields is not None and "email_index" not in update_fields:
+                kwargs["update_fields"] = [*update_fields, "email_index"]
         super().save(*args, **kwargs)
         if writes_email:
             self._loaded_email = self.email
@@ -526,6 +611,7 @@ from .oidc.models import (  # noqa: E402
     OAuthGrant,
     OAuthIDToken,
     OAuthRefreshToken,
+    OAuthTokenUse,
 )
 
 __all__ = [
@@ -538,6 +624,7 @@ __all__ = [
     "OAuthGrant",
     "OAuthIDToken",
     "OAuthRefreshToken",
+    "OAuthTokenUse",
     "SecurityAuditLog",
     "SecurityNotification",
     "TwoFactorDevice",

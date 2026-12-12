@@ -20,6 +20,7 @@ Die Regeln am Token-Endpunkt (private_key_jwt, sieben Tage, zweiter Faktor) prü
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import re
 import secrets
@@ -533,6 +534,33 @@ class TestScope:
         # Das Token nennt den Scope, die Anwendung darf ihn nicht (mehr): er gilt nicht
         antwort = abruf(f"{NOE}meetings/", token_fuer(user, app=app))
         assert antwort.status_code == 403
+
+    def test_anwendung_einer_anderen_kommune(self, welt: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
+        """
+        Eine Anwendung einer Kommune gilt nur bei ihr (#1591). Heute kann sie den Scope gar nicht haben; der Test nimmt
+        an, die Fachschicht melde ihn für Kommunen an, und prüft die Regel am Eingang selbst.
+        """
+        monkeypatch.setitem(
+            bindings._KINDS,
+            bindings.TENANT,
+            dataclasses.replace(
+                nichtoeffentlich.BINDUNG, scopes=(*nichtoeffentlich.KOMMUNE_SCOPES, catalog.RATSDATEN_NICHTOEFFENTLICH)
+            ),
+        )
+        user, _ = konto(welt["tenant"], ALLE_NOE)
+        andere = SessionTenant.objects.create(name="Stadt Nachbarort", slug="nachbarort")
+        fremd = ratsapp()
+        OAuthApplication.objects.filter(pk=fremd.pk).update(owner=f"{bindings.TENANT}:{andere.pk}")
+        fremd.refresh_from_db()
+        antwort = abruf(f"{NOE}meetings/", token_fuer(user, app=fremd))
+        assert antwort.status_code == 403
+        assert "andere Kommune" in antwort.json()["detail"]
+        privat(antwort)
+
+        eigene = ratsapp()
+        OAuthApplication.objects.filter(pk=eigene.pk).update(owner=f"{bindings.TENANT}:{welt['tenant'].pk}")
+        eigene.refresh_from_db()
+        assert abruf(f"{NOE}meetings/", token_fuer(user, app=eigene)).status_code == 200
 
     def test_ohne_zweiten_faktor_gilt_der_scope_nicht(self, welt: dict[str, Any]) -> None:
         user, _ = konto(welt["tenant"], ALLE_NOE, zwei_faktoren=False)

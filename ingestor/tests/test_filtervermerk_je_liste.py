@@ -210,7 +210,7 @@ def netz(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., Netz]]:
         verteiler = Netz(*quellen)
         monkeypatch.setattr(
             "src.client.oparl_client.httpx.AsyncClient",
-            lambda *args, **kwargs: echter_client(transport=httpx.MockTransport(verteiler), **kwargs),
+            lambda *args, **kwargs: echter_client(**{**kwargs, "transport": httpx.MockTransport(verteiler)}),
         )
         return verteiler
 

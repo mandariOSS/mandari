@@ -168,7 +168,9 @@ def test_ergebnisbereich_und_kontext_wie_im_buergerportal(
     html = antwort.content.decode().split('id="inhalt"', 1)[1]
     # Im Rahmen von Work: Abschnitt ohne Band des Bürgerportals, kein Abo-Link des Bürgerportals
     abschnitt = re.search(r"<section[^>]*treffer-titel[^>]*>", html)
-    assert abschnitt and "class=" not in abschnitt.group(0) and "max-w-insight" not in html
+    # Das Kopfband teilt die Suche mit den übrigen Seiten der Recherche (Issue #1823), der Ergebnisbereich hat keins
+    ergebnis = html.split('id="suchergebnis"', 1)[1]
+    assert abschnitt and "class=" not in abschnitt.group(0) and "max-w-insight" not in ergebnis
     assert "/insight/benachrichtigungen" not in html and "Bei neuen Treffern" not in html
     assert 'value="frei"' in html  # Option „Eigener Zeitraum“
 
@@ -216,8 +218,9 @@ def test_htmx_tauscht_nur_den_ergebnisbereich(org: Any, mitglied: Any, client_fo
     weiter = client.get(_url(org), {"q": "Radweg", "page": "2"}, headers={"HX-Request": "true"}).content.decode()
     assert "<ol" not in weiter and 'hx-swap-oob="true"' in weiter
 
-    leer = client.get(_url(org), {"q": "R"}, headers={"HX-Request": "true"})
-    assert leer.content == b""
+    # Zu kurz oder geleert: der Leerzustand mit Filtern und Übersicht (Issue #1823)
+    leer = client.get(_url(org), {"q": "R"}, headers={"HX-Request": "true"}).content.decode()
+    assert "<html" not in leer and 'data-testid="recherche-start"' in leer
     ganz = client.get(_url(org), {"q": "Radweg"}, headers={"HX-Request": "true", "HX-History-Restore-Request": "true"})
     assert "<html" in ganz.content.decode()
 
@@ -251,6 +254,36 @@ def test_ohne_suchdienst_datenbanksuche_im_selben_format(
 
 
 @pytest.mark.django_db
+def test_datenbanksuche_beachtet_die_gewaehlten_arten(
+    org: Any,
+    body: OParlBody,
+    mitglied: Any,
+    client_for: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    vorgaenge: list[OParlPaper],
+) -> None:
+    """Ohne Suchdienst gelten gewählte Arten wie im Suchdienst: zusammengefasst und mehrfach (Issue #1823)."""
+
+    class Kaputt:
+        def facet_counts(self, *args: Any, **kwargs: Any) -> Any:
+            raise ConnectionError("kein Elasticsearch")
+
+    monkeypatch.setattr(search_service, "get_search_service", lambda: Kaputt())
+    for n, (name, art) in enumerate(
+        (("Radweg Prüfauftrag", "Antrag"), ("Radweg Fraktionsidee", "Antrag der Fraktion"))
+    ):
+        OParlPaper.objects.create(
+            external_id=f"{RIS}/paper/a{n}", body=body, name=name, reference=f"A/{n}", paper_type=art
+        )
+
+    html = client_for(mitglied.user).get(_url(org), {"q": "Radweg", "paper_type": "Antrag"}).content.decode()
+
+    treffer = html.split('id="treffer-liste"', 1)[1]
+    assert "Radweg Prüfauftrag" in treffer and "Radweg Fraktionsidee" in treffer
+    assert "Radweg Hauptstraße" not in treffer and "Radweg am Bahnhof" not in treffer
+
+
+@pytest.mark.django_db
 def test_ohne_schalter_bleibt_die_bisherige_seite(
     org: Any, body: OParlBody, mitglied: Any, client_for: Any, dienst: _Dienst
 ) -> None:
@@ -269,6 +302,8 @@ def test_ohne_schalter_bleibt_die_bisherige_seite(
 @pytest.mark.django_db
 def test_demo_findet_trinkwasser_auch_ohne_suchdienst(client_for: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     """Die Demo hat keinen Suchdienst; nach dem nächtlichen Neuaufbau (setup_demo_environment) findet sie trotzdem."""
+    from apps.accounts.models import User
+    from apps.common.feldverschluesselung import filtern
     from apps.common.management.commands.setup_demo_environment import DEMO_ORG_SLUG
     from apps.tenants.models import Membership
 
@@ -278,7 +313,9 @@ def test_demo_findet_trinkwasser_auch_ohne_suchdienst(client_for: Any, monkeypat
 
     monkeypatch.setattr(search_service, "get_search_service", lambda: Kaputt())
     call_command("setup_demo_environment", stdout=io.StringIO())
-    vorsitz = Membership.objects.get(organization__slug=DEMO_ORG_SLUG, user__email__startswith="demo-vorsitz@")
+    vorsitz = Membership.objects.get(
+        organization__slug=DEMO_ORG_SLUG, user__in=filtern(User.objects, email__startswith="demo-vorsitz@")
+    )
 
     html = client_for(vorsitz.user).get(
         reverse("work:ris_search", kwargs={"org_slug": DEMO_ORG_SLUG}), {"q": "Trinkwasser"}

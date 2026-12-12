@@ -28,6 +28,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.accounts.models import SecurityAuditLog
+from apps.common.feldverschluesselung import filtern, pks_wo, verschluesseln
 from apps.common.models import IdentifierBase
 from apps.events import registry
 from apps.events.dispatch import deliver_batch, ensure_subscription, rewind
@@ -280,7 +281,9 @@ def test_nichts_nichtoeffentliches_in_der_schatten_quelle(welt: Welt) -> None:
         ("paper", welt.entwurf.pk),
     ]:
         assert quelle.adresse(art, pk) not in adressen, art
-    for datei in SessionFile.objects.filter(name__in=["Intern", "Angebot"]):
+    for datei in SessionFile.objects.filter(
+        pk__in=pks_wo(SessionFile.objects.filter(), "name", lambda w: w in (["Intern", "Angebot"]))
+    ):
         assert quelle.adresse("file", datei.pk) not in adressen, datei.name
     # Vom veröffentlichten Termin nur der Termin: ohne Ort
     termin = RisSchatten.objects.get(external_id=quelle.adresse("meeting", welt.termin.pk))
@@ -336,7 +339,9 @@ def test_aenderungen_aus_session_halten_schatten_und_spiegel_gleich(
         welt.vorlage.save()
 
     def anlage_loeschen(tracked: Any) -> None:
-        anlage = SessionFile.objects.get(name="Lageplan")
+        anlage = SessionFile.objects.get(
+            pk__in=pks_wo(SessionFile.objects.filter(), "name", lambda w: w == ("Lageplan"))
+        )
         tracked.file(anlage)
         anlage.delete()
 
@@ -391,7 +396,9 @@ def test_stammdaten_ereignisweg_gleicht_vollbau_und_spiegel(
 
     spec = _start(welt)
     tenant = welt.tenant
-    petra = SessionPerson.objects.get(tenant=tenant, family_name="Muster")
+    petra = SessionPerson.objects.get(
+        pk__in=pks_wo(SessionPerson.objects.filter(tenant=tenant), "family_name", lambda w: w == ("Muster"))
+    )
     periode = SessionLegislativeTerm.objects.get(tenant=tenant)
 
     def schritt(aenderung: Callable[[Any], None]) -> None:
@@ -420,7 +427,7 @@ def test_stammdaten_ereignisweg_gleicht_vollbau_und_spiegel(
         petra.save()
         karl = SessionPerson.objects.create(tenant=tenant, given_name="Karl", family_name="Neu")
         tracked.person(karl, created=True)
-        jugend = SessionOrganization.objects.get(tenant=tenant, name="Jugendbeirat")
+        jugend = filtern(SessionOrganization.objects, tenant=tenant, name="Jugendbeirat").get()
         sitz = SessionOrganizationMembership.objects.create(
             organization=jugend, person=karl, role="chair", start_date=date(2026, 1, 1)
         )
@@ -432,7 +439,7 @@ def test_stammdaten_ereignisweg_gleicht_vollbau_und_spiegel(
         periode.save()
 
     def periode_loeschen(tracked: Any) -> None:
-        leer = SessionLegislativeTerm.objects.get(tenant=tenant, name="Probe")
+        leer = filtern(SessionLegislativeTerm.objects, tenant=tenant, name="Probe").get()
         tracked.legislative_term(leer)
         leer.delete()
 
@@ -486,7 +493,10 @@ def test_stammdaten_ereignisweg_gleicht_vollbau_und_spiegel(
 def test_vergleich_zeigt_eine_aenderung_ohne_ereignis(welt: Welt) -> None:
     """Der Vergleich ist nicht blind: Ändert sich der Bestand ohne Ereignis, weicht der Schatten ab."""
     _start(welt)
-    SessionMeeting.objects.filter(pk=welt.sitzung.pk).update(name="Umbenannt ohne Meldung", updated_at=timezone.now())
+    SessionMeeting.objects.filter(pk=welt.sitzung.pk).update(
+        name=verschluesseln(welt.sitzung.tenant, "session.SessionMeeting.name", "Umbenannt ohne Meldung"),
+        updated_at=timezone.now(),
+    )
     SessionPaper.objects.filter(pk=welt.entwurf.pk).update(status="approved", updated_at=timezone.now())
     _spiegeln(welt)
 
@@ -620,7 +630,10 @@ def test_befehl_aufbauen_vergleichen_loeschen(welt: Welt, settings: Any) -> None
 
 def test_befehl_vergleichen_streng_bei_abweichung(welt: Welt) -> None:
     _start(welt)
-    SessionMeeting.objects.filter(pk=welt.sitzung.pk).update(name="Ohne Meldung", updated_at=timezone.now())
+    SessionMeeting.objects.filter(pk=welt.sitzung.pk).update(
+        name=verschluesseln(welt.sitzung.tenant, "session.SessionMeeting.name", "Ohne Meldung"),
+        updated_at=timezone.now(),
+    )
     _spiegeln(welt)
     with pytest.raises(SystemExit) as ende:
         _befehl("vergleichen", "--mandant", str(welt.tenant.pk), "--streng")

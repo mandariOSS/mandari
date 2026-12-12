@@ -20,16 +20,22 @@ Verglichen wird nur der Inhalt (``<main>``, ohne den Rahmen). Gesammelt werden:
 - Kennungen (``id``), an denen Skripte und HTMX-Ziele hängen
 
 ``fehlt(alt, neu, ausnahmen)`` nennt alles, was die neue Vorlage nicht mehr hat. Ausnahmen stehen begründet bei der
-jeweiligen Seite im Test.
+jeweiligen Seite im Test. ``ohne_recht(einträge, mitgliedschaft)`` nennt die Einträge, deren Work-Ziel die Person sicher
+nicht erreicht: Das neue Erscheinungsbild blendet sie aus (Entscheidung 07.12.2026, ``apps.work.wege``), ``vergleiche``
+nimmt sie deshalb aus.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
+from types import SimpleNamespace
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
+
+from apps.work.wege import ziel_erlaubt
 
 #: Aufrufe in Alpine-Ausdrücken, die keine Funktion der Seite sind
 KEINE_AKTION = {
@@ -59,7 +65,29 @@ KEINE_AKTION = {
     "$nextTick",
     "$dispatch",
     "dispatch",
+    # Bausteine für den CSP-Build von Alpine (frontend/js/alpine/csp-helfer.ts, #172): Menü und Dialog sind Mechanik
+    # wie showModal; was `dann('name', …)` bzw. `ausMenue('name', …)` aufruft, zählt als Aufruf von name
+    "$dialogOeffnen",
+    "dialog",
+    "melden",
+    "setzen",
+    "dann",
+    "umschaltenUnd",
+    "ausMenue",
+    "ausMenueSetzen",
+    "ausMenueMelden",
 }
+#: Gleichwertige Aufrufe: `$bestaetigtAbsenden` ist die CSP-taugliche Form von `confirmAction(…).then(…)`
+GLEICHWERTIG = {"$bestaetigtAbsenden": "confirmAction"}
+_UMWEG = re.compile(r"(?:dann|ausMenue|umschaltenUnd)\(\s*'(\w+)'")
+
+
+def alpine_aufrufe(wert: str, keine: set[str]) -> set[str]:
+    """Namen der Funktionen, die ein Alpine-Ausdruck aufruft (ohne Mechanik, Umwege über Menüs aufgelöst)."""
+    namen = {GLEICHWERTIG.get(f, f) for f in _AUFRUF.findall(wert)} | set(_UMWEG.findall(wert))
+    return {f for f in namen if f not in keine}
+
+
 _AUFRUF = re.compile(r"([A-Za-z_$][\w$]*)\s*\(")
 #: Feste Werte gehören zur Aktion („action=confirm“ ist etwas anderes als „action=decline“)
 _FESTE_WERTE = {"hidden", "submit", "button", "radio"}
@@ -141,7 +169,7 @@ class _Sammler(HTMLParser):
         e = self.ergebnis
         for name, wert in a.items():
             if name.startswith(("@", "x-on:")) or name == "x-init":
-                e.aufrufe |= {f for f in _AUFRUF.findall(wert) if f not in KEINE_AKTION}
+                e.aufrufe |= alpine_aufrufe(wert, KEINE_AKTION)
             elif name.split(".")[0] in ("x-model", "x-model.number") and wert.strip():
                 e.modelle.add(wert.strip())
             elif name.startswith("hx-") and name[3:] in ("get", "post", "put", "patch", "delete") and wert:
@@ -155,7 +183,8 @@ class _Sammler(HTMLParser):
                     e.aktionen.add(name)
             elif name.startswith((":", "x-bind:")) and name.split(":")[-1] in _BINDUNGEN:
                 e.bindungen.add(f"{name.split(':')[-1]}={' '.join(wert.split())}")
-        if "x-data" in a and re.fullmatch(r"[A-Za-z_]\w*", a["x-data"].strip()):
+        # Das Aufklappmenü `menue` ersetzt Inline-Objekte wie `{ open: false }`, die nicht zählen
+        if "x-data" in a and re.fullmatch(r"[A-Za-z_]\w*", a["x-data"].strip()) and a["x-data"].strip() != "menue":
             e.komponenten.add(a["x-data"].strip())
         if a.get("x-ref"):
             e.refs.add(a["x-ref"])
@@ -227,6 +256,28 @@ def fehlt(alt: Funktionen, neu: Funktionen, ausnahmen: set[str] | frozenset[str]
     return luecken
 
 
+#: Nur relative Work-Adressen (am Anfang, nach Leerzeichen oder Doppelpunkt der Kennung), nie der Pfad einer fremden
+#: Adresse wie ``https://…/work/…``
+_WORK_PFAD = re.compile(r"(?:^|[\s:])(/work/[^\s?#,:]*)")
+
+
+def ohne_recht(eintraege: Iterable[str], membership: Any) -> set[str]:
+    """
+    Einträge (``Link /work/…``, ``Aktion HX-POST /work/…``, ``Formular POST /work/…``, ebenso die Kennungen aus
+    ``apps/work/organization/tests/gleichstand.py``), deren Ziel-View die Person sicher abweist. Die neue Vorlage
+    zeigt sie nicht mehr (Knöpfe ohne Recht ausblenden, Issue #951); ``test_wege.py`` prüft das Ausblenden selbst.
+    """
+    if membership is None:
+        return set()
+    anfrage = SimpleNamespace(membership=membership, organization=membership.organization)
+    ergebnis = set()
+    for eintrag in eintraege:
+        treffer = _WORK_PFAD.search(eintrag)
+        if treffer and not ziel_erlaubt(anfrage, treffer.group(1)):
+            ergebnis.add(eintrag)
+    return ergebnis
+
+
 def vergleiche(client: Any, url: str, ausnahmen: set[str] | frozenset[str] = frozenset()) -> tuple[Funktionen, Any]:
     """
     Seite einmal mit ``?ansicht=bisher`` (bisherige Vorlage) und einmal neu rendern und vergleichen. Liefert die
@@ -240,6 +291,8 @@ def vergleiche(client: Any, url: str, ausnahmen: set[str] | frozenset[str] = fro
     assert 'data-gestaltung="neu"' not in bisher.content.decode(), f"{url}: ?ansicht=bisher zeigt nicht die bisherige"
     pfad = urlsplit(url).path
     alt, jetzt = funktionen(bisher.content.decode(), pfad), funktionen(neu.content.decode(), pfad)
-    luecken = fehlt(alt, jetzt, ausnahmen)
+    mitglied = getattr(neu.wsgi_request, "membership", None)
+    formulare = {f"Formular {ziel}" for ziel, _felder in alt.formulare}
+    luecken = fehlt(alt, jetzt, set(ausnahmen) | ohne_recht(alt.alles() | formulare, mitglied))
     assert not luecken, f"{url}: in der neuen Vorlage fehlt\n" + "\n".join(luecken)
     return jetzt, neu

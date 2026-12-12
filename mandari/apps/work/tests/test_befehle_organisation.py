@@ -24,9 +24,11 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.accounts.oidc import catalog
 from apps.accounts.tests import oidc_hilfen as h
 from apps.accounts.tests.test_login_2fa import enable_2fa
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import MembershipFactory, OrganizationFactory, PermissionFactory, UserFactory
 from apps.tenants.models import Membership, Role, Topic, UserInvitation
 from apps.work import befehle
@@ -412,7 +414,7 @@ class TestEinladungen:
 
         assert antwort.url == reverse("work:members", kwargs={"org_slug": org.slug})
         assert ("success", "Einladung an neu@example.org wurde versendet.") in _meldungen(antwort)
-        einladung = UserInvitation.objects.get(organization=org, email="neu@example.org")
+        einladung = filtern(UserInvitation.objects, organization=org, email="neu@example.org").get()
         assert einladung.message == "Hallo"
         assert [nachricht.to for nachricht in mail.outbox] == [["neu@example.org"]]
 
@@ -422,7 +424,7 @@ class TestEinladungen:
             _api(verwaltung.user, org, einladungen.EINLADEN, {"email": "neu@example.org", "roles": [str(beisitz.pk)]})
         )
 
-        einladung = UserInvitation.objects.get(organization=org, email="neu@example.org")
+        einladung = filtern(UserInvitation.objects, organization=org, email="neu@example.org").get()
         assert quittung["reference"] == str(einladung.pk)
         assert quittung["data"] == {"result": "eingeladen", "mail": True}
         assert list(einladung.roles.all()) == [beisitz]
@@ -531,13 +533,13 @@ class TestGaeste:
         antwort = _seite(verwaltung.user, "guest_invite", org, {"email": "gast@example.org", "share_level": "egal"})
 
         assert ("success", "Gastzugang für gast@example.org wurde eingerichtet.") in _meldungen(antwort)
-        gast = Membership.objects.get(organization=org, user__email="gast@example.org")
+        gast = Membership.objects.get(organization=org, user__email_index=User.objects.email_index("gast@example.org"))
         assert gast.is_guest is True
         assert [nachricht.to for nachricht in mail.outbox] == [["gast@example.org"]]
 
     def test_gast_ueber_die_schnittstelle(self, org: Any, verwaltung: Any) -> None:
         quittung = _ok(_api(verwaltung.user, org, einladungen.GAST_EINLADEN, {"email": "gast@example.org"}))
-        gast = Membership.objects.get(organization=org, user__email="gast@example.org")
+        gast = Membership.objects.get(organization=org, user__email_index=User.objects.email_index("gast@example.org"))
         assert quittung["reference"] == str(gast.pk)
         assert quittung["data"] == {"documents": 0, "folders": 0}
 
@@ -661,7 +663,7 @@ class TestRollen:
         daten = {"name": " Presse ", "color": "#2563eb", "priority": "40", "permissions": ["motions.view"]}
         antwort = _seite(verwaltung.user, "role_create", org, daten)
         assert ("success", "Rolle 'Presse' wurde erstellt.") in _meldungen(antwort)
-        rolle = Role.objects.get(organization=org, name="Presse")
+        rolle = filtern(Role.objects, organization=org, name="Presse").get()
         assert (rolle.color, rolle.priority) == ("#2563eb", 40)
         assert list(rolle.permissions.values_list("codename", flat=True)) == ["motions.view"]
 
@@ -731,7 +733,7 @@ class TestRollen:
 
     def test_zuruecksetzen_auf_beiden_wegen(self, org: Any, verwaltung: Any) -> None:
         # Die Standardrollen legt die Organisation beim Anlegen selbst an
-        vorsitz = Role.objects.get(organization=org, name="Fraktionsvorsitz")
+        vorsitz = filtern(Role.objects, organization=org, name="Fraktionsvorsitz").get()
         Role.objects.filter(pk=vorsitz.pk).update(color="#000000")
 
         antwort = _seite(verwaltung.user, "role_reset", org, role_id=vorsitz.pk)
@@ -754,15 +756,15 @@ class TestRollen:
 
     def test_standardrollen_ergaenzen_auf_beiden_wegen(self, org: Any, verwaltung: Any) -> None:
         # Die Standardrollen legt die Organisation beim Anlegen selbst an; eine fehlt
-        Role.objects.filter(organization=org, name="Fraktionsvorsitz").delete()
+        filtern(Role.objects, organization=org, name="Fraktionsvorsitz").delete()
         quittung = _ok(_api(verwaltung.user, org, rollen.STANDARD_ERGAENZEN, {"only_missing": True}))
-        neu = Role.objects.get(organization=org, name="Fraktionsvorsitz")
+        neu = filtern(Role.objects, organization=org, name="Fraktionsvorsitz").get()
         assert quittung["data"] == {"roles": [str(neu.pk)]}
 
         antwort = _seite(verwaltung.user, "roles_restore_defaults", org)
         assert ("info", "Alle Standard-Rollen sind bereits vorhanden.") in _meldungen(antwort)
 
-        Role.objects.filter(organization=org, name="Fraktionsvorsitz").delete()
+        filtern(Role.objects, organization=org, name="Fraktionsvorsitz").delete()
         antwort = _seite(verwaltung.user, "roles_restore_defaults", org)
         assert ("success", "1 Standard-Rolle(n) angelegt: Fraktionsvorsitz.") in _meldungen(antwort)
 
@@ -779,7 +781,7 @@ class TestThemen:
     def test_anlegen_aendern_loeschen_ueber_die_seite(self, org: Any, verwaltung: Any) -> None:
         antwort = _seite(verwaltung.user, "document_topic_list", org, {"name": " Verkehr ", "color": "lila"})
         assert ("success", "Thema 'Verkehr' erstellt.") in _meldungen(antwort)
-        thema = Topic.objects.get(organization=org, name="Verkehr")
+        thema = filtern(Topic.objects, organization=org, name="Verkehr").get()
         # Unbekannte Farbe wie bisher: Blau
         assert (thema.color, thema.sort_order) == ("blue", 0)
         eintrag = FactionAuditLog.objects.get(organization=org, object_id=thema.pk, action="create")

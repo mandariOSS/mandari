@@ -1,3 +1,4 @@
+{% load webmcp %}
 {% load page_feedback %}
 {% comment %}
 Rückmeldung am Seitenende des Bürgerportals (eingebunden in base_insight.html).
@@ -12,7 +13,7 @@ Die Teile danke, ergaenzt und hinweis liefert views/feedback.py.
 <section id="rueckmeldung" aria-label="Rückmeldung zu dieser Seite"
          class="mt-16 rounded-2xl bg-gray-100 dark:bg-gray-800/60 px-5 sm:px-8 py-6">
     <div id="rueckmeldung-inhalt" aria-live="polite">
-        <form method="post" action="{% url 'insight_core:insight:page_feedback' %}"
+        <form {% webmcp_werkzeug "seite_bewerten" %} method="post" action="{% url 'insight_core:insight:page_feedback' %}"
               hx-post="{% url 'insight_core:insight:page_feedback' %}" hx-target="#rueckmeldung-inhalt" hx-swap="innerHTML"
               class="flex flex-wrap items-center gap-x-5 gap-y-3">
             {% csrf_token %}
@@ -38,7 +39,7 @@ Die Teile danke, ergaenzt und hinweis liefert views/feedback.py.
 {% partialdef danke %}
 <p tabindex="-1" autofocus class="text-[1.0625rem] font-semibold text-gray-900 dark:text-white focus:outline-hidden">Danke für Ihre Rückmeldung.</p>
 {% if token %}
-<form method="post" action="{% url 'insight_core:insight:page_feedback' %}"
+<form {% webmcp_werkzeug "rueckmeldung_ergaenzen" %} method="post" action="{% url 'insight_core:insight:page_feedback' %}"
       hx-post="{% url 'insight_core:insight:page_feedback' %}" hx-target="#rueckmeldung-inhalt" hx-swap="innerHTML"
       class="mt-4 max-w-2xl">
     {% csrf_token %}

@@ -1,0 +1,12 @@
+{% comment %}
+Schlagworte der Auswertung mit Zahl (Issue #1488, Schritt 6). Kontext: themen (Liste aus (Schlagwort, Zahl)).
+{% endcomment %}
+{% if themen %}
+<ol class="mt-2 divide-y divide-gray-200 dark:divide-gray-800 text-sm">
+    {% for thema, zahl in themen %}
+    <li class="flex items-baseline justify-between gap-4 py-1.5"><span class="min-w-0 wrap-break-word">{{ thema }}</span><span class="tabular-nums text-gray-600 dark:text-gray-400">{{ zahl }}</span></li>
+    {% endfor %}
+</ol>
+{% else %}
+<c-form.hinweis>Noch kein Schlagwort aus mindestens zwei Entwürfen.</c-form.hinweis>
+{% endif %}

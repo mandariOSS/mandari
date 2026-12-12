@@ -49,6 +49,7 @@ from .session import (
     FactionSessionActionView,
     FactionSessionDocumentView,
     FactionSessionItemView,
+    FactionSessionPartView,
 )
 from .settings import (
     FactionSettingsView,
@@ -73,6 +74,7 @@ __all__ = [
     "FactionSessionActionView",
     "FactionSessionDocumentView",
     "FactionSessionItemView",
+    "FactionSessionPartView",
     "FactionSettingsView",
     "PersonalCalendarFeedView",
     "_get_meeting_context",

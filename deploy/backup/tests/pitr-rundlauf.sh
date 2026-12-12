@@ -126,6 +126,7 @@ BACKUP_SRC_CADDY=$T/src/caddy
 BACKUP_SRC_JOURNAL=$T/src/journal
 BACKUP_SSH_DIR=$T/ssh
 BACKUP_PASSWORD_FILE=$T/secrets/restic_password
+BACKUP_SECRETS_DIR=$T/secrets
 BACKUP_STATUS_DIR=$T/status
 BACKUP_WORK_DIR=$T/work
 BACKUP_PITR_DIR=$T/pitr

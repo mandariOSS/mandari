@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.allowance_profile.save:v1",
+  "title": "Entschädigungsprofil speichern",
+  "description": "Die Verwaltung pflegt die Angaben einer Person für ihre Entschädigung; nur übergebene Felder ändern sich. Alle Angaben liegen mit dem Schlüssel der Person verschlüsselt. Ändert sich das Konto des Arbeitgebers, verfallen Genehmigungen offener Posten an ihn. Nur die Person selbst sendet den Befehl, keine Anwendung. Ungültige IBAN oder BIC: 422 unzulaessig. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "person"
+  ],
+  "properties": {
+    "person": {
+      "title": "Person",
+      "description": "Kennung der Person.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "personengruppe": {
+      "title": "Personengruppe",
+      "description": "Festgelegte Personengruppe; leer, um sie aus den Mitgliedschaften abzuleiten.",
+      "type": "string",
+      "enum": [
+        "",
+        "ratsmitglied",
+        "sachkundig_buerger",
+        "sachkundig_einwohner",
+        "bezirksvertretung",
+        "hinzugewaehlt",
+        "beirat",
+        "sonstige"
+      ]
+    },
+    "kreditornummer": {
+      "title": "Kreditornummer",
+      "description": "Nummer der Person im Finanzverfahren.",
+      "type": "string",
+      "maxLength": 40,
+      "x-content": true
+    },
+    "verdienstausfall": {
+      "title": "Verdienstausfall",
+      "description": "regel (Regelsatz ohne Nachweis), nachweis (eigener Satz mit Nachweis), selbststaendig (Pauschale je Stunde), arbeitgeber (Erstattung an den Arbeitgeber) oder leer.",
+      "type": "string",
+      "enum": [
+        "",
+        "regel",
+        "nachweis",
+        "selbststaendig",
+        "arbeitgeber"
+      ]
+    },
+    "stundensatz": {
+      "title": "Stundensatz",
+      "description": "Nachgewiesener Verdienstausfall bzw. Satz des Arbeitgebers je Stunde in Euro.",
+      "type": "string",
+      "maxLength": 20,
+      "x-content": true
+    },
+    "nachweis_gueltig_bis": {
+      "title": "Nachweis gültig bis",
+      "description": "Letzter Tag, für den Bescheinigung oder Erklärung gelten; leer ohne Nachweis.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "haushaltsfuehrung": {
+      "title": "Haushaltsführung",
+      "description": "Die Person führt einen Haushalt (Entschädigung nach Satzung).",
+      "type": "boolean"
+    },
+    "arbeitgeber_name": {
+      "title": "Arbeitgeber",
+      "description": "Name des Arbeitgebers als Zahlungsempfänger.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "arbeitgeber_iban": {
+      "title": "IBAN des Arbeitgebers",
+      "description": "Mit Prüfziffer.",
+      "type": "string",
+      "maxLength": 42,
+      "x-content": true
+    },
+    "arbeitgeber_bic": {
+      "title": "BIC des Arbeitgebers",
+      "description": "8 oder 11 Zeichen.",
+      "type": "string",
+      "maxLength": 11,
+      "x-content": true
+    },
+    "entfernung_km": {
+      "title": "Entfernung",
+      "description": "Kilometer zum Sitzungsort, einfache Strecke.",
+      "type": "string",
+      "maxLength": 20,
+      "x-content": true
+    },
+    "verkehrsmittel": {
+      "title": "Verkehrsmittel",
+      "description": "kfz, oepnv, fahrrad oder leer.",
+      "type": "string",
+      "enum": [
+        "",
+        "kfz",
+        "oepnv",
+        "fahrrad"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "person": "8e7d6c5b-4a39-4281-9f0e-1d2c3b4a5968",
+      "personengruppe": "sachkundig_buerger",
+      "verdienstausfall": "regel",
+      "entfernung_km": "12,5",
+      "verkehrsmittel": "kfz"
+    }
+  ]
+}

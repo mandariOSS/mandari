@@ -9,7 +9,8 @@ Befehle, die sie aufrufen. Alle verlangen „Öffentliche Sitzungen anzeigen“ 
 - **Termine:** ``work.appointment.create`` (Recht „Termine im Kalender anlegen“), ``.update`` und ``.delete`` (wer
   angelegt hat oder alle Termine verwaltet), ``.respond`` (nur die eigene Einladung).
 - **Terminumfragen:** ``work.appointment_poll.create`` (Recht „Termine im Kalender anlegen“), ``.respond`` (die
-  Gefragten), ``.add_proposal``, ``.decide`` und ``.delete`` (wer angelegt hat oder alle Termine verwaltet).
+  Gefragten), ``.add_proposal``, ``.decide``, ``.delete``, ``.share_link`` und ``.revoke_link`` (Link für Gäste ohne
+  Konto) (wer angelegt hat oder alle Termine verwaltet). Gäste antworten ohne Befehl über ``apps.work.termine.gaeste``.
 
 Ein Termin oder eine Umfrage, die die Person nicht sieht, ist 404. Benachrichtigungen gehen wie bisher erst nach dem
 Commit hinaus (``apps.work.termine.meldungen``). Das Prüfprotokoll nennt nur Art und Kennung, nie Titel oder Texte.
@@ -26,7 +27,7 @@ from hub.commands import CommandError, HandlerResult
 
 from ..termine import termine, umfrage
 from ..termine.models import Termin, Terminumfrage
-from . import KEIN_RECHT, Kontext, befehl, formulare
+from . import EIGENES, KEIN_RECHT, Kontext, befehl, formulare
 
 TERMIN_ANLEGEN: Final = "work.appointment.create"
 TERMIN_AENDERN: Final = "work.appointment.update"
@@ -37,6 +38,10 @@ UMFRAGE_ANTWORTEN: Final = "work.appointment_poll.respond"
 UMFRAGE_ERGAENZEN: Final = "work.appointment_poll.add_proposal"
 UMFRAGE_FESTLEGEN: Final = "work.appointment_poll.decide"
 UMFRAGE_LOESCHEN: Final = "work.appointment_poll.delete"
+UMFRAGE_LINK: Final = "work.appointment_poll.share_link"
+UMFRAGE_LINK_WIDERRUFEN: Final = "work.appointment_poll.revoke_link"
+GERAET_ANLEGEN: Final = "work.calendar_device.create"
+GERAET_ENTFERNEN: Final = "work.calendar_device.delete"
 
 SEHEN: Final = "meetings.view"
 
@@ -54,6 +59,14 @@ NICHT_GEFRAGT: Final = (
     "nennt keinen Vorschlag der Umfrage."
 )
 NICHT_FESTGELEGT: Final = "Der Vorschlag ließ sich nicht festlegen."
+UMFRAGE_KEIN_LINK: Final = "Keine Berechtigung, Gäste zu dieser Terminumfrage einzuladen."
+LINK_GESCHLOSSEN: Final = "Die Umfrage ist abgeschlossen; ein Link für Gäste ist nicht mehr möglich."
+LINK_NUR_PERSON: Final = "Den Link für Gäste erzeugt nur die Person selbst, nicht eine Anwendung in ihrem Namen."
+GERAET_UNBEKANNT: Final = "Dieser Zugang ist nicht bekannt."
+GERAET_NAME_FEHLT: Final = "Bitte geben Sie dem Zugang einen Namen, etwa „iPhone“."
+GERAET_NUR_PERSON: Final = (
+    "Zugänge für Kalenderprogramme legt nur die Person selbst an, nicht eine Anwendung in ihrem Namen."
+)
 
 #: Ergebnis von ``work.appointment_poll.decide``
 ALS_TERMIN: Final = "appointment"
@@ -85,6 +98,7 @@ UMFRAGE_ZUM_FORMULAR: Final = {
     "ask": "wen",
     "meeting_type": "meeting_type",
     "asked": "gefragte",
+    "results_visibility": "ergebnis_sichtbar",
 }
 UMFRAGE_ZUM_VERTRAG: Final = {formular: vertrag for vertrag, formular in UMFRAGE_ZUM_FORMULAR.items()}
 #: Teile eines Vorschlags im Vertrag -> Formularfelder (Zeilen der neuen Umfrage, Ergänzen)
@@ -139,7 +153,17 @@ def termin_anlegen(kontext: Kontext) -> HandlerResult:
     daten = _formulardaten(kontext.inhalt, TERMIN_ZUM_FORMULAR, {"visibility": Termin.ALLE})
     form = termine.TerminForm(_als_formular(daten), membership=kontext.membership)
     formulare.pruefen(form, TERMIN_ZUM_VERTRAG)
+    # Aus einem Kalenderprogramm (CalDAV): dessen Kennung und Dateiname, verschlüsselt (Issue #1489, Schritt 3)
+    uid = str(kontext.inhalt.get("calendar_uid") or "")
+    datei = str(kontext.inhalt.get("calendar_resource") or "")
+    if datei and (fehler := termine.dateiname_fehler(kontext.organization.pk, datei)):
+        raise CommandError.rule(fehler, "calendar_resource")
     termin = form.speichern(termine.neu(kontext.organization, kontext.membership))
+    if uid or datei:
+        ablage: Any = termin
+        ablage.set_ical_uid_encrypted(uid)
+        ablage.set_ical_name_encrypted(datei)
+        termin.save(update_fields=["ical_uid_encrypted", "ical_name_encrypted"])
     kontext.protokoll("create", termin, beschreibung="Termin", sichtbarkeit=termin.visibility)
     return kontext.quittung(termin)
 
@@ -270,4 +294,76 @@ def umfrage_loeschen(kontext: Kontext) -> HandlerResult:
     quittung = kontext.quittung(gefunden)
     kontext.protokoll("delete", gefunden, beschreibung="Terminumfrage")
     gefunden.delete()
+    return quittung
+
+
+@befehl(UMFRAGE_LINK, recht=SEHEN, nur_person=LINK_NUR_PERSON)
+def umfrage_link(kontext: Kontext) -> HandlerResult:
+    """
+    Link für Gäste ohne Konto einschalten (Issue #1489); ein neuer Link ersetzt den bisherigen. Der Link ist signiert
+    (``apps.work.termine.gaeste``), es wird kein Token gespeichert. Die Quittung sagt, ob es schon einen Link gab
+    (``renewed``).
+    """
+    from ..termine import gaeste
+
+    gefunden = _umfrage(kontext, bearbeiten=UMFRAGE_KEIN_LINK)
+    if gefunden.abgeschlossen_am is not None:
+        raise CommandError.rule(LINK_GESCHLOSSEN)
+    erneuert = gefunden.gast_link_seit is not None
+    gaeste.link_setzen(gefunden)
+    kontext.protokoll("update", gefunden, beschreibung="Terminumfrage", gast_link="erneuert" if erneuert else "neu")
+    return kontext.quittung(gefunden, renewed=erneuert)
+
+
+@befehl(UMFRAGE_LINK_WIDERRUFEN, recht=SEHEN)
+def umfrage_link_widerrufen(kontext: Kontext) -> HandlerResult:
+    """Link für Gäste widerrufen; auch die eigenen Links der Gäste gelten nicht mehr, ihre Antworten bleiben."""
+    from ..termine import gaeste
+
+    gefunden = _umfrage(kontext, bearbeiten=UMFRAGE_KEIN_LINK)
+    widerrufen = gaeste.link_widerrufen(gefunden)
+    if widerrufen:
+        kontext.protokoll("update", gefunden, beschreibung="Terminumfrage", gast_link="widerrufen")
+    return kontext.quittung(gefunden, revoked=widerrufen)
+
+
+# =============================================================================
+# Zugänge für Kalenderprogramme (CalDAV, Issue #1489, Schritt 3)
+# =============================================================================
+
+
+@befehl(GERAET_ANLEGEN, recht=SEHEN, nur_person=GERAET_NUR_PERSON)
+def geraet_anlegen(kontext: Kontext) -> HandlerResult:
+    """
+    Zugang für ein Kalenderprogramm anlegen. Das Passwort ist signiert und wird nicht gespeichert; die Seite zeigt es
+    einmal (``apps.work.termine.caldav_zugang.passwort``). Die Quittung nennt die Kennung des Zugangs.
+    """
+    from ..termine.models import KalenderGeraet
+
+    name = str(kontext.inhalt.get("name") or "").strip()
+    if not name:
+        raise CommandError.rule(GERAET_NAME_FEHLT, "name")
+    geraet = KalenderGeraet(membership=kontext.membership)
+    ablage: Any = geraet
+    ablage.set_name_encrypted(name[:100])
+    geraet.save()
+    kontext.protokoll("create", geraet, beschreibung="Zugang für ein Kalenderprogramm")
+    return kontext.quittung(geraet)
+
+
+@befehl(GERAET_ENTFERNEN, recht=EIGENES, nur_person=GERAET_NUR_PERSON)
+def geraet_entfernen(kontext: Kontext) -> HandlerResult:
+    """Eigenen Zugang für ein Kalenderprogramm entfernen; das Passwort gilt sofort nicht mehr."""
+    from ..termine.models import KalenderGeraet
+
+    geraet: KalenderGeraet = kontext.hole(
+        KalenderGeraet,
+        kontext.inhalt["device"],
+        meldung=GERAET_UNBEKANNT,
+        sperren=True,
+        membership=kontext.membership,
+    )
+    quittung = kontext.quittung(geraet)
+    kontext.protokoll("delete", geraet, beschreibung="Zugang für ein Kalenderprogramm")
+    geraet.delete()
     return quittung

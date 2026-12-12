@@ -4,7 +4,8 @@ Beschlusskontrolle für Mandatsträger (Issue #37, Sichtbarkeit in Work).
 
 Zeigt die öffentlichen Beschlüsse der Kommunen der Organisation mit ihrem Umsetzungsstand. Nicht-öffentliche TOPs und
 Sitzungen erscheinen hier nie. Woher die Beschlüsse kommen (Session-Mandanten oder RIS-Bestand), bestimmt der Schalter
-``RIS_DECISION_TRACKING`` (Issue #538, ``apps.work.ris.beschluesse``). Aus dem RIS-Bestand zeigen Adressen aus der Zeit
+``RIS_DECISION_TRACKING`` (Issue #538, ``apps.work.ris.beschluesse``); aus dem RIS-Bestand kommen für Kommunen mit
+verknüpfter Verwaltung deren interne Angaben über die Drehscheibe dazu. Aus dem RIS-Bestand zeigen Adressen aus der Zeit
 vor der Umstellung (Kennung eines Session-Beschlusses) weiter den bisherigen Beschluss.
 
 Im neuen Erscheinungsbild (Issue #951) zeigt die Liste ``work/ris/neu/beschluesse.html``; jeder Beschluss hat dort eine
@@ -44,9 +45,9 @@ class RISDecisionsView(RISBodiesMixin, WorkViewMixin, TemplateView):
 
         auswahl = beschluesse.Auswahl.aus_anfrage(self.request.GET)
         today = timezone.localdate()
+        anzeige: beschluesse.Anzeige
         if beschluesse.aus_bestand():
-            qs, angaben = beschluesse.liste_aus_bestand(bodies, auswahl, today)
-            anzeige = beschluesse.anzeige_bestand
+            qs, angaben, anzeige = beschluesse.liste_aus_bestand(bodies, auswahl, today, self.organization)
         else:
             tenants = selectors.session_tenants(bodies)
             context["tenants"] = tenants
@@ -60,6 +61,7 @@ class RISDecisionsView(RISBodiesMixin, WorkViewMixin, TemplateView):
                 query=auswahl.query,
             )
             angaben = {
+                "zustaendigkeit": True,
                 "tracking_stats": selectors.tracking_stats(qs, today),
                 "mehrere_herausgeber": len(tenants) > 1,
                 "organizations": selectors.decision_organizations(tenants),
@@ -96,7 +98,7 @@ class RISDecisionDetailView(RISBodiesMixin, WorkViewMixin, TemplateView):
             return context
 
         if beschluesse.aus_bestand():
-            gefunden = beschluesse.beschluss_aus_bestand(bodies, kwargs["item_id"])
+            gefunden = beschluesse.beschluss_aus_bestand(bodies, kwargs["item_id"], self.organization)
             if gefunden is not None:
                 context |= gefunden
                 return context
@@ -112,5 +114,5 @@ class RISDecisionDetailView(RISBodiesMixin, WorkViewMixin, TemplateView):
         if item is None:
             raise Http404("Beschluss nicht gefunden")
         beschluesse.anzeige_session([item])
-        context |= {"item": item, "mehrere_herausgeber": len(tenants) > 1}
+        context |= {"item": item, "zustaendigkeit": True, "mehrere_herausgeber": len(tenants) > 1}
         return context

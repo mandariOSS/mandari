@@ -98,7 +98,7 @@ MODULE: Final[Mapping[str, Modul]] = {
             # Öffentliche Protokolle von Fraktionssitzungen im Bürgerportal lesen Work
             "insight_core.views.protocols",
         ),
-        pfade=("work/", "nachweis/", "kalender/feed/", "api/public/v1/"),
+        pfade=("work/", "nachweis/", "kalender/feed/", "api/public/v1/", "api/mandari/v1/fraktionen/"),
         pakete=("apps.work",),
     ),
     PORTAL: Modul(

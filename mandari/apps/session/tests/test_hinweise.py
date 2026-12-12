@@ -28,6 +28,7 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.common import audit_chain, hilfe
+from apps.common.feldverschluesselung import filtern, fuer_update
 from apps.common.models import AuditChainHead
 from apps.common.tests.factories import UserFactory
 from apps.events.schedule import autodiscover, registry
@@ -232,7 +233,9 @@ def test_meldung_nach_dem_loeschlauf(admin: bool, demo: bool, mit_befehl: bool, 
     tenant = _mandant(False)
     client = _client(_nutzer(tenant, "datenschutz", *VERWALTUNG, admin=admin))
     _altbestand(tenant)
-    SessionTenant.objects.filter(pk=tenant.pk).update(settings={"privacy": {"audit_years": 1}})
+    SessionTenant.objects.filter(pk=tenant.pk).update(
+        **fuer_update(tenant, {"settings": {"privacy": {"audit_years": 1}}})
+    )
     with override_settings(DEMO_INSTANCE=demo):
         text = _meldungen(client.post(_adresse(tenant, "privacy_purge")))
     assert "Altbestand noch nicht verkettet" in text, text
@@ -245,7 +248,9 @@ def test_der_monatliche_lauf_holt_die_verkettung_wirklich_nach() -> None:
     tenant = _mandant(False)
     _nutzer(tenant, "datenschutz", *VERWALTUNG)
     _altbestand(tenant)
-    SessionTenant.objects.filter(pk=tenant.pk).update(settings={"privacy": {"audit_years": 1}})
+    SessionTenant.objects.filter(pk=tenant.pk).update(
+        **fuer_update(tenant, {"settings": {"privacy": {"audit_years": 1}}})
+    )
     call_command(BEFEHL_DATENSCHUTZ, tenant=tenant.slug, stdout=io.StringIO())
     kopf = AuditChainHead.objects.get(scope=audit_chain.SESSION.scope_key(tenant.pk))
     assert kopf.initialized is True
@@ -288,7 +293,7 @@ def _fristen(tenant: SessionTenant) -> None:
             is_public=True,
         )
     SessionAgendaItem.objects.create(
-        meeting=SessionMeeting.objects.get(tenant=tenant, name="Sitzung spaeter"),
+        meeting=filtern(SessionMeeting.objects, tenant=tenant, name="Sitzung spaeter").get(),
         number="1",
         name="Spielplatz",
         vote_result="approved",

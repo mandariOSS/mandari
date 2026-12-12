@@ -20,6 +20,11 @@ Vorgänge mit älterem Text verortet der Zeitplan ``verortung_automatisch`` wie 
 und nach neuem Text ihrer Anlagen die antragstellenden Fraktionen (Issue #1138). Schalter ``URHEBER_SUBSCRIPTION``
 (Standard ``aktiv``; ``schatten`` zählt nur, ``aus`` registriert nichts). Den Bestand bearbeitet
 ``manage.py vorgang_urheber_ermitteln``.
+
+``insight.benachrichtigung`` (``insight_core.services.benachrichtigung_abonnement``) versendet die Mails des
+Bürgerportals (Ratsfragen, Bestätigung von Abos, neuer Umsetzungsstand eines Beschlusses) aus Ereignissen (Issue #529).
+Schalter ``INSIGHT_NOTIFICATION_SUBSCRIPTION`` (Standard ``aus``: nicht registriert, die Mails gehen aus der Anfrage);
+Ablauf in ``apps.common.mail.ereignisse``.
 """
 
 from __future__ import annotations
@@ -29,7 +34,14 @@ import logging
 from django.conf import settings
 
 from apps.events import subscriber
-from insight_core.services import fraktionen_live, georef_abonnement, indexnow, vorgang_urheber
+from insight_core.services import (
+    benachrichtigung,
+    benachrichtigung_abonnement,
+    fraktionen_live,
+    georef_abonnement,
+    indexnow,
+    vorgang_urheber,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -97,7 +109,24 @@ def register_urheber() -> bool:
     return True
 
 
+def register_benachrichtigung() -> bool:
+    """Registriert ``insight.benachrichtigung`` je nach Schalter; ``True``, wenn registriert."""
+    modus = benachrichtigung.schalter()
+    if modus == "aus":
+        return False
+    subscriber(
+        benachrichtigung_abonnement.NAME,
+        types=benachrichtigung_abonnement.TYPES,
+        batch=benachrichtigung_abonnement.BATCH,
+        queue=benachrichtigung_abonnement.QUEUE,
+        transactional=True,
+        shadow=modus == "schatten",
+    )(benachrichtigung_abonnement.benachrichtigung_handler)
+    return True
+
+
 register()
 register_indexnow()
 register_verortung()
 register_urheber()
+register_benachrichtigung()

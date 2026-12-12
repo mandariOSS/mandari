@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Lesende Abfragen des OpenID-Connect-Anbieters (Issue #1206): verbundene Anwendungen einer Person, mit dem Bereich, der
-eine Anwendung registriert hat (Kommune oder Fraktion, Issue #1591).
+eine Anwendung registriert hat (Kommune oder Fraktion, Issue #1591), und ihren Aufrufen aus dem Prüfprotokoll je Token.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from typing import Any
 
 from django.utils import timezone
 
-from . import access, bindings, catalog
+from . import access, bindings, catalog, usage
 from .models import OAuthAccessToken, OAuthApplication, OAuthRefreshToken
 
 
@@ -27,14 +27,23 @@ class ConnectedApplication:
     last_issued: datetime
     #: Bereich, der die Anwendung registriert hat (etwa „Organisation Fraktion X“); leer: der Betreiber
     registered_by: str = ""
+    #: letzter Aufruf der Schnittstelle im Namen der Person (Prüfprotokoll je Token, #1591); ``None``: noch keiner
+    last_used: datetime | None = None
+    #: die jüngsten Aufrufe (nur mit ``with_uses``), Einträge von ``OAuthTokenUse``
+    recent_uses: tuple[Any, ...] = ()
 
 
-def connected_applications(user: Any) -> list[ConnectedApplication]:
+#: Aufrufe je Anwendung auf der Kontoseite „Verbundene Anwendungen“
+RECENT_USES = 10
+
+
+def connected_applications(user: Any, *, with_uses: bool = False) -> list[ConnectedApplication]:
     """
     Anwendungen mit einem gültigen Access-Token oder einem nicht widerrufenen Refresh-Token der Person.
 
     ``scopes`` sind die Beschreibungen der Scopes dieser Tokens; ``connected_since`` und ``last_issued`` sind das
-    älteste bzw. jüngste dieser Tokens.
+    älteste bzw. jüngste dieser Tokens. ``last_used`` nennt den letzten Aufruf aus dem Prüfprotokoll je Token; mit
+    ``with_uses`` stehen die jüngsten :data:`RECENT_USES` Aufrufe dabei.
     """
     now = timezone.now()
     rows: dict[int, dict[str, Any]] = {}
@@ -56,6 +65,7 @@ def connected_applications(user: Any) -> list[ConnectedApplication]:
         pk: (name, owner)
         for pk, name, owner in OAuthApplication.objects.filter(pk__in=rows).values_list("pk", "name", "owner")
     }
+    last_used = usage.last_use_by_application(user) if rows else {}
     result = [
         ConnectedApplication(
             application_id=application_id,
@@ -64,6 +74,8 @@ def connected_applications(user: Any) -> list[ConnectedApplication]:
             connected_since=row["first"],
             last_issued=row["last"],
             registered_by=registered_by(str(applications[application_id][1] or "")),
+            last_used=last_used.get(application_id),
+            recent_uses=tuple(usage.for_person(user, application_id, limit=RECENT_USES)) if with_uses else (),
         )
         for application_id, row in rows.items()
         if application_id in applications

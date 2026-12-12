@@ -9,7 +9,9 @@ import uuid
 
 from django.db import models
 
+from apps.common.dateiverschluesselung import VerschluesseltesDateifeld
 from apps.common.encryption import EncryptedTextField, EncryptionMixin
+from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesTextfeld
 from apps.work.files import support_attachment_path
 
 
@@ -53,7 +55,7 @@ class SupportTicket(EncryptionMixin, models.Model):
     )
 
     # Ticket info
-    subject = models.CharField(max_length=500, verbose_name="Betreff")
+    subject = VerschluesseltesTextfeld(max_length=500, verbose_name="Betreff", einzeilig=True)
     description_encrypted = EncryptedTextField(verbose_name="Beschreibung")
 
     category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default="question", verbose_name="Kategorie")
@@ -90,7 +92,9 @@ class SupportTicket(EncryptionMixin, models.Model):
     last_customer_reply_at = models.DateTimeField(blank=True, null=True, verbose_name="Letzte Kundenantwort")
 
     # On hold reason
-    on_hold_reason = models.CharField(max_length=500, blank=True, verbose_name="Grund für Zurückstellung")
+    on_hold_reason = VerschluesseltesTextfeld(
+        max_length=500, blank=True, verbose_name="Grund für Zurückstellung", einzeilig=True
+    )
 
     class Meta:
         verbose_name = "Support-Ticket"
@@ -186,10 +190,13 @@ class SupportTicketMessage(EncryptionMixin, models.Model):
             return "[Inhalt konnte nicht entschlüsselt werden]"
 
 
-class SupportTicketAttachment(models.Model):
+class SupportTicketAttachment(Mandantenbezug, models.Model):
     """
     File attachment on a support ticket or message.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "ticket__organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
@@ -205,8 +212,10 @@ class SupportTicketAttachment(models.Model):
         verbose_name="Nachricht",
     )
 
-    file = models.FileField(upload_to=support_attachment_path, verbose_name="Datei")
-    filename = models.CharField(max_length=255, verbose_name="Dateiname")
+    file = VerschluesseltesDateifeld(upload_to=support_attachment_path, verbose_name="Datei")
+    # Eingepackter Datenschlüssel der Datei (Issue #1695, apps/common/dateiverschluesselung.py)
+    file_schluessel = models.BinaryField(null=True, blank=True, editable=False)
+    filename = VerschluesseltesTextfeld(max_length=255, verbose_name="Dateiname", einzeilig=True)
     mime_type = models.CharField(max_length=100, verbose_name="MIME-Typ")
     file_size = models.PositiveIntegerField(default=0, verbose_name="Dateigröße (Bytes)")
 

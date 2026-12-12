@@ -12,7 +12,7 @@
             <div class="flex-1 overflow-y-auto p-2 max-h-[60vh] xl:max-h-none" role="list">
                 <template x-for="item in filteredItems" :key="item.id">
                     <button type="button" :id="'nav-item-' + item.id" role="listitem"
-                            @click="selectItem(item.id); mobileTab = 'main'"
+                            @click="topMobilWaehlen(item.id)"
                             :aria-current="selectedItemId === item.id ? 'true' : 'false'"
                             :class="selectedItemId === item.id
                                 ? 'bg-primary-50 dark:bg-primary-900/25 border-primary-300 dark:border-primary-700'

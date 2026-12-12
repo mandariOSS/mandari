@@ -4,7 +4,8 @@ Sichtbarkeit, Freigaben und Ordner der Dokumente als Befehle (Issue #1590).
 
 - Dokumente teilen: Sichtbarkeit, persönliche Freigaben an Mitglieder und Gäste, „Herunterladen erlauben“
   (Issue #582). Der Wechsel auf „Privat“ beendet persönliche Gast-Freigaben nur auf ausdrückliche Wahl.
-- Ordner anlegen, ändern, verschieben, löschen; Dokumente in Ordner verschieben; Ordner für Gäste freigeben.
+- Ordner anlegen, ändern, verschieben, löschen; Dokumente in Ordner verschieben; Ordner für Gäste freigeben; Ordner
+  als Quelle für KI-Entwürfe freigeben (Wissensbasis, Issue #1488).
 
 Rechte wie bisher an den Views (``apps/work/motions/views/actions.py``, ``list.py``): Teilen braucht das
 Freigaberecht am Dokument (``Motion.can_share``), Ordner verwaltet die Person, die ihn angelegt hat, mit dem Recht
@@ -19,6 +20,7 @@ from django.core.exceptions import ValidationError
 
 from hub.commands import CommandError, HandlerResult, Problem
 
+from .. import echtzeit
 from ..motions import ereignisse, freigaben
 from ..motions.models import DocumentFolder, FolderGuestShare, Motion, MotionShare
 from ..motions.services import lock_for_save
@@ -33,6 +35,7 @@ AUSWAHL_VERSCHIEBEN: Final = "work.document.move_selection"
 ORDNER_ANLEGEN: Final = "work.folder.create"
 ORDNER_AENDERN: Final = "work.folder.update"
 ORDNER_LOESCHEN: Final = "work.folder.delete"
+ORDNER_KI_QUELLE: Final = "work.folder.set_ki_source"
 ORDNERFREIGABE_SPEICHERN: Final = "work.foldershare.save"
 ORDNERFREIGABE_ENTZIEHEN: Final = "work.foldershare.delete"
 ORDNERFREIGABE_AENDERN: Final = "work.foldershare.update"
@@ -46,6 +49,9 @@ FREIGABE_UNBEKANNT: Final = "Die Freigabe ist nicht bekannt."
 ORDNER_UNBEKANNT: Final = "Ordner nicht gefunden"
 KEIN_ORDNERRECHT: Final = "Keine Berechtigung für diesen Ordner."
 NAME_FEHLT: Final = "Name ist erforderlich."
+NICHTOEFFENTLICH_KEINE_QUELLE: Final = (
+    "Ordner mit nichtöffentlichen Vorgängen und Ordner darunter lassen sich nicht als Quelle für Entwürfe freigeben."
+)
 NUR_GAESTE: Final = "Ordner-Freigaben gelten nur für Gastzugänge. Mitglieder sehen Dokumente über die Sichtbarkeit."
 
 
@@ -104,7 +110,7 @@ def _download(kontext: Kontext) -> dict[str, bool]:
 @befehl(TEILEN, recht="motions.share")
 def teilen(kontext: Kontext) -> HandlerResult:
     """
-    Sichtbarkeit ändern und bei „Geteilt“ eine Person mit Stufe freigeben (Teilen-Dialog).
+    Sichtbarkeit ändern und bei „Geteilt“ oder „Organisation“ eine Person mit Stufe freigeben (Teilen-Dialog).
 
     Der Wechsel auf „Privat“ an einem nicht privaten Dokument mit persönlichen Gast-Freigaben braucht die Wahl
     ``guest_shares`` (beenden oder behalten), sonst 409 mit den Namen der Gäste (``guests``) und ohne Änderung.
@@ -136,6 +142,10 @@ def teilen(kontext: Kontext) -> HandlerResult:
                 raise CommandError.of(409, GAESTE_WAEHLEN_ART, satz, guests=namen)
             if wahl == freigaben.GUEST_SHARES_REVOKE:
                 freigaben.revoke_shares(gast_freigaben)
+            # Freigaben an andere Organisationen enden mit „Privat“ immer (privat heißt privat, Issue #582)
+            from .organisationsfreigaben import bei_privat_entziehen
+
+            bei_privat_entziehen(kontext, motion)
         vorher = motion.visibility
         motion.visibility = sichtbarkeit
         # Nur die Sichtbarkeit: Ein gleichzeitig geänderter Status oder Ordner bleibt, wie er ist
@@ -144,7 +154,10 @@ def teilen(kontext: Kontext) -> HandlerResult:
             kontext.protokoll("update", motion, beschreibung=DOKUMENT, sichtbarkeit=sichtbarkeit)
 
     adresse = str(kontext.inhalt.get("email") or "").strip()
-    if sichtbarkeit == "shared" and adresse:
+    # Personen erhalten eine Freigabe an geteilten und an organisationsweiten Dokumenten (Issue #1820): Gäste öffnen ein
+    # organisationsweites Dokument nur über ihre persönliche Freigabe, Mitglieder bekommen damit eine höhere Stufe. Ohne
+    # Angabe zählt die gespeicherte Sichtbarkeit; ein privates Dokument wird über „Geteilt“ freigegeben.
+    if adresse and (sichtbarkeit or motion.visibility) in ("shared", "organization"):
         ziel = _mitglied_zur_adresse(kontext, adresse)
         stufe = kontext.inhalt.get("level") or "view"
         bisher = MotionShare.objects.filter(motion=motion, scope="user", user=ziel.user).first()
@@ -219,14 +232,23 @@ def auswahl_verschieben(kontext: Kontext) -> HandlerResult:
         .exclude(status="deleted")
     )
     verschoben = 0
-    for motion in dokumente:
-        if motion.folder_move_denied(ziel):
-            continue
-        if motion.can_edit(kontext.membership) and not motion.guest_folder_move_denied(ziel, kontext.membership):
-            motion.folder = ziel
-            motion.save(update_fields=["folder", "updated_at"])
-            kontext.protokoll("update", motion, beschreibung=DOKUMENT, ordner=str(ziel.pk) if ziel else "")
-            verschoben += 1
+    bisherige: set[tuple[Any, str]] = set()
+    # Echtzeit (#1821): Hinweise an die Dokumentenlisten am Ende gemeinsam bestimmen, nicht je Dokument
+    with echtzeit.dokumente_gesammelt():
+        for motion in dokumente:
+            if motion.folder_move_denied(ziel):
+                continue
+            if (
+                motion.can_edit(kontext.membership)
+                and not motion.guest_folder_move_denied(ziel, kontext.membership)
+                and not motion.ki_folder_move_denied(ziel, kontext.membership)
+            ):
+                bisherige.add((motion.folder_id, motion.visibility))
+                motion.folder = ziel
+                motion.save(update_fields=["folder", "updated_at"])
+                kontext.protokoll("update", motion, beschreibung=DOKUMENT, ordner=str(ziel.pk) if ziel else "")
+                verschoben += 1
+        echtzeit.ordner_verlassen(kontext.organization.pk, bisherige)
     return HandlerResult(
         reference=str(ziel.pk) if ziel else str(kontext.organization.pk),
         aggregate_id=ziel.pk if ziel else None,
@@ -306,6 +328,25 @@ def ordner_aendern(kontext: Kontext) -> HandlerResult:
     _pruefen_und_speichern(ordner, mover=kontext.membership)
     kontext.protokoll("update", ordner)
     return kontext.quittung(ordner)
+
+
+@befehl(ORDNER_KI_QUELLE, recht=("motions.create", "organization.edit"), alle=False)
+def ordner_ki_quelle(kontext: Kontext) -> HandlerResult:
+    """
+    Ordner als Quelle für KI-Entwürfe freigeben oder die Freigabe zurücknehmen (Wissensbasis, Issue #1488, Schritt 4):
+    Abschnitte der organisationsweiten Dokumente darin und darunter dürfen dann an den KI-Dienst gehen
+    (``apps.work.ris.wissensbasis``). Verwaltet wird wie jeder Ordner; „Nichtöffentliche Vorgänge“ und Ordner darunter
+    nie.
+    """
+    ordner = _verwaltbar(kontext, _ordner(kontext, sperren=True))
+    freigeben = bool(kontext.inhalt["source"])
+    if freigeben and ordner.is_sworn_in_only():
+        raise CommandError.rule(NICHTOEFFENTLICH_KEINE_QUELLE, "source")
+    if ordner.ki_quelle != freigeben:
+        ordner.ki_quelle = freigeben
+        ordner.save(update_fields=["ki_quelle"])
+        kontext.protokoll("update", ordner)
+    return kontext.quittung(ordner, source=freigeben)
 
 
 @befehl(ORDNER_LOESCHEN, recht=("motions.create", "organization.edit"), alle=False)

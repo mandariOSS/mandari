@@ -27,6 +27,11 @@ os.environ.setdefault("REDIS_URL", "")
 from .settings import *  # noqa: E402, F403
 
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+# Kanalschicht im Prozess, auch wenn REDIS_URL gesetzt ist (CI, Issue #1113): Über Redis teilten sich alle
+# xdist-Worker die Gruppen gleichen Namens, und eine Nachricht aus einem Test erreichte einen anderen. Jede Nachricht
+# geht trotzdem durch msgpack wie im Betrieb (apps/common/tests/kanalschicht.py). Die Schicht mit Redis selbst prüfen
+# test_channel_layers.py (Einstellungen) und test_app_processes.py (echte Prozesse).
+CHANNEL_LAYERS = {"default": {"BACKEND": "apps.common.tests.kanalschicht.SerialisierendeKanalschicht"}}
 SESSION_ENGINE = "django.contrib.sessions.backends.db"
 MAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 MAILERS = {"default": {"BACKEND": MAIL_BACKEND, "OPTIONS": {}}}

@@ -10,6 +10,7 @@ from typing import Any
 
 from ..models import SessionRole, SessionUser
 from ..permissions import HIDDEN_ROLE_FLAGS
+from ..rechte.rollen import administration_q
 
 # Gruppierung der Rechte für die Matrix; unbekannte can_*-Felder landen
 # automatisch unter „Sonstiges" (zukunftssicher bei neuen Rechten).
@@ -114,6 +115,6 @@ def is_last_admin_role(tenant: Any, role: Any) -> bool:
     if not has_admins_via_role:
         return False
     other_admin_access = (
-        SessionUser.objects.filter(tenant=tenant, is_active=True, roles__is_admin=True).exclude(roles=role).exists()
+        SessionUser.objects.filter(administration_q(), tenant=tenant, is_active=True).exclude(roles=role).exists()
     )
     return not other_admin_access

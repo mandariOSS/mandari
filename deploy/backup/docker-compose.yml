@@ -11,8 +11,10 @@
 #
 # Wahlweise (BACKUP_PITR=1): Wiederherstellung auf einen Zeitpunkt. Der Container
 # empfängt dann fortlaufend das WAL der Datenbank, erstellt nachts zusätzlich eine
-# physische Basissicherung und überträgt das WAL alle 15 Minuten. Vorher die
-# Datenbank einmal vorbereiten: scripts/pitr-db-einrichten.sh (docs/BACKUP.md).
+# physische Basissicherung und überträgt das WAL alle 15 Minuten in die Repositorys,
+# mit BACKUP_PITR_ZIEL=s3 stattdessen jedes Segment binnen einer Minute in einen
+# eigenen Bucket (WAL-G, verschlüsselt). Vorher die Datenbank einmal vorbereiten:
+# scripts/pitr-db-einrichten.sh (docs/BACKUP.md).
 #
 #   cp .env.example .env              # Werte eintragen
 #   docker compose build
@@ -68,9 +70,21 @@ services:
       BACKUP_PITR_COMPRESS: ${BACKUP_PITR_COMPRESS:-6}
       BACKUP_PITR_CHECKPOINT: ${BACKUP_PITR_CHECKPOINT:-spread}
       BACKUP_PITR_SLOT_WARN_MB: ${BACKUP_PITR_SLOT_WARN_MB:-512}
+      # Ablage für PITR: restic (dieselben Repositorys) oder s3 (eigener Bucket über WAL-G)
+      BACKUP_PITR_ZIEL: ${BACKUP_PITR_ZIEL:-restic}
+      BACKUP_PITR_S3_PREFIX: ${BACKUP_PITR_S3_PREFIX:-}
+      BACKUP_PITR_S3_ENDPOINT: ${BACKUP_PITR_S3_ENDPOINT:-}
+      BACKUP_PITR_S3_REGION: ${BACKUP_PITR_S3_REGION:-}
+      BACKUP_PITR_S3_ACCESS_KEY: ${BACKUP_PITR_S3_ACCESS_KEY:-}
+      BACKUP_PITR_S3_SECRET_KEY: ${BACKUP_PITR_S3_SECRET_KEY:-}
+      BACKUP_PITR_S3_PATH_STYLE: ${BACKUP_PITR_S3_PATH_STYLE:-true}
+      BACKUP_PITR_S3_KOMPRESSION: ${BACKUP_PITR_S3_KOMPRESSION:-zstd}
+      BACKUP_PITR_S3_PRUEFSUMMEN: ${BACKUP_PITR_S3_PRUEFSUMMEN:-when_supported}
     volumes:
       - ${BACKUP_SSH_DIR:-./ssh}:/root/.ssh:ro
       - ${BACKUP_PASSWORD_FILE:-./secrets/restic_password}:/run/secrets/restic_password:ro
+      # Weitere Schlüssel, z. B. secrets/pitr_schluessel für die Ablage in S3
+      - ${BACKUP_SECRETS_DIR:-./secrets}:/run/secrets/backup:ro
       - ${BACKUP_STATUS_DIR:-./status}:/status
       - ${BACKUP_WORK_DIR:-./work}:/work
       # WAL-Archiv und Zwischenablage der Basissicherung; ohne BACKUP_PITR=1 bleibt es leer

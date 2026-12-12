@@ -1,5 +1,6 @@
 {% comment %}
-Rechte Spalte der Vorlage im neuen Rahmen (Issue #944): Angaben, Bezüge, Fassungen und Herkunft aus einem Antrag.
+Rechte Spalte der Vorlage im neuen Rahmen (Issue #944): Angaben (mit dem Weg zur Vorgangsakte, Issue #154), Bezüge,
+Fassungen und Herkunft aus einem Antrag.
 Eine Ebene: Abschnitte mit Überschrift, keine Kästen. Kontext wie PaperDetailView.
 {% endcomment %}
 <aside class="min-w-0 space-y-8" aria-label="Angaben zur Vorlage">
@@ -27,6 +28,7 @@ Eine Ebene: Abschnitte mit Überschrift, keine Kästen. Kontext wie PaperDetailV
             {% endif %}
             <dt>Sichtbarkeit</dt>
             <dd>{% if paper.is_public %}Öffentlich{% else %}Nichtöffentlich{% endif %}</dd>
+            {% if akte_id %}<dt>Akte</dt><dd><c-ui.textlink href="{% url 'session:ablage_akte' tenant_slug=tenant_slug akte_id=akte_id %}" data-testid="vorlage-akte">Vorgangsakte öffnen</c-ui.textlink></dd>{% endif %}
             {% if paper.created_by %}<dt>Erstellt von</dt><dd>{{ paper.created_by.user.email }}</dd>{% endif %}
             {% if paper.content_edited_by and paper.content_edited_by_id != paper.created_by_id %}<dt>Zuletzt bearbeitet</dt><dd>{{ paper.content_edited_by.user.email }}</dd>{% endif %}
             {% if paper.approved_by %}

@@ -22,6 +22,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.common.api.idempotency import FORM_FIELD
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import OrganizationFactory
 from apps.work import befehle
 from apps.work.befehle import aufgaben
@@ -209,7 +210,10 @@ class TestOberflaeche:
 
         kommentar = _panel(mitglied.user, org, aufgabe, action="add_comment", content="Liegt im Ordner.")
         assert json.loads(kommentar["HX-Trigger"])["show-toast"]["message"] == "Kommentar hinzugefügt."
-        assert TaskActivity.objects.filter(task=aufgabe, activity_type="comment", content="Liegt im Ordner.").exists()
+        # Der Inhalt ist verschlüsselt (#1695): Vergleich nach dem Laden
+        assert "Liegt im Ordner." in [
+            a.content for a in TaskActivity.objects.filter(task=aufgabe, activity_type="comment")
+        ]
 
         geloescht = _panel(mitglied.user, org, aufgabe, action="delete")
         assert json.loads(geloescht["HX-Trigger"])["taskDeleted"] == {"taskId": str(aufgabe.pk)}
@@ -342,7 +346,10 @@ class TestOberflaeche:
         eingelesen = client.post(url, {"file": SimpleUploadedFile("aufgaben.csv", csv)})
         bericht = eingelesen.json()["report"]
         assert (bericht["created"], bericht["preview"]) == (1, ["Neue Aufgabe"])
-        assert Task.objects.filter(organization=org, title="Neue Aufgabe").exists()
+        assert Task.objects.filter(
+            organization=org,
+            pk__in=pks_wo(Task.objects.filter(organization=org), "title", lambda w: w == "Neue Aufgabe"),
+        ).exists()
 
 
 def aufgabe_eintraege(org: Any, task: Task) -> Any:
@@ -441,7 +448,12 @@ class TestSchnittstelle:
         eingelesen = api(person.user, org, aufgaben.IMPORTIEREN, datei)
         assert eingelesen.status_code == 201, eingelesen.content
         assert eingelesen.json()["data"] == {"total": 1, "created": 1, "updated": 0, "skipped": 0, "failed": 0}
-        assert Task.objects.get(organization=org, title="Aus der Datei").status == "done"
+        assert (
+            Task.objects.get(
+                pk__in=pks_wo(Task.objects.filter(organization=org), "title", lambda w: w == "Aus der Datei")
+            ).status
+            == "done"
+        )
 
         kaputt = api(person.user, org, aufgaben.IMPORTIEREN, {"filename": "aufgaben.csv", "content": "Name\nx\n"})
         assert kaputt.status_code == 422

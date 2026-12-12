@@ -16,7 +16,7 @@
  *   Seite neu laden; Formular zurücksetzen (optional `data-blur="<Selektor>"`); dem eigenen
  *   `href` folgen, sonst `notification:marked-read` auslösen; Benachrichtigung als gelesen
  *   darstellen (Hervorhebung und Punkt im Elternelement `data-parent` entfernen – im neuen Erscheinungsbild
- *   `data-ungelesen` und `[data-ungelesen-punkt]` –, Button entfernen);
+ *   `data-ungelesen` und `[data-ungelesen-punkt]` –, Button entfernen, Glocke über `notification:marked-read`);
  *   das umgebende `<dialog>` schließen.
  */
 
@@ -80,6 +80,16 @@ interface RequestDetail {
   successful?: boolean
   elt?: Element
   xhr?: XMLHttpRequest
+}
+
+/**
+ * Auffrischung durch die Echtzeit-Aktualisierung (frontend/js/echtzeit.ts, Issue #1821): Abruf mit Kopf `X-Echtzeit`
+ * bzw. Austausch mit `eventInfo.echtzeit`. Sie läuft im Hintergrund: kein Fokuswechsel, keine Ansage, keine Fehlermeldung.
+ */
+function ausEchtzeit(event: Event): boolean {
+  const detail = (event as CustomEvent<{ echtzeit?: boolean; requestConfig?: { headers?: Record<string, string> } }>)
+    .detail
+  return Boolean(detail?.echtzeit || detail?.requestConfig?.headers?.['X-Echtzeit'])
 }
 
 function requestSource(event: Event): HTMLElement | null {
@@ -174,6 +184,8 @@ function afterRequest(el: HTMLElement): void {
       parent?.removeAttribute('data-ungelesen')
       for (const punkt of parent?.querySelectorAll('[data-ungelesen-punkt]') ?? []) punkt.remove()
       el.remove()
+      // Zahl an der Glocke: Diesem Tab schickt der Server keinen Echtzeit-Hinweis (er hat die Antwort schon)
+      window.dispatchEvent(new CustomEvent('notification:marked-read'))
       break
     }
     default:
@@ -264,6 +276,7 @@ export function setupHtmx(): void {
   // Ein Hook für alles Nachgelagerte: Icons werden per MutationObserver ersetzt,
   // hier bleiben Fokus und die Ankündigung für Screenreader.
   document.body.addEventListener('htmx:afterSettle', (event) => {
+    if (ausEchtzeit(event)) return
     focusSwapped(event.target)
     announce('Inhalt wurde aktualisiert')
   })
@@ -277,11 +290,11 @@ export function setupHtmx(): void {
   // (automatisches Speichern zeigt Fehler selbst am Formular, siehe meldeAutosave)
   document.body.addEventListener('htmx:responseError', (event) => {
     const status = (event as CustomEvent<{ xhr: XMLHttpRequest }>).detail?.xhr?.status
-    if (autosaveFormular(event)) return
+    if (autosaveFormular(event) || ausEchtzeit(event)) return
     if (status && status >= 500) showToast('Der Server hat einen Fehler gemeldet. Bitte erneut versuchen.', 'error')
   })
   document.body.addEventListener('htmx:sendError', (event) => {
-    if (autosaveFormular(event)) return
+    if (autosaveFormular(event) || ausEchtzeit(event)) return
     showToast('Keine Verbindung zum Server.', 'error')
   })
 

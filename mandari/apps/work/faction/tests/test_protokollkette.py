@@ -19,6 +19,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.faction import agenda, kette, protokoll, sitzung, vorbereiten
 from apps.work.faction.generation import generate_meetings_for_schedule, run_faction_schedule_pass
 from apps.work.faction.models import (
@@ -142,7 +143,9 @@ def test_von_hand_eingeschobene_sitzung_reiht_sich_ein(org: Any, make_member: An
     antwort = client_for(vorsitz.user).post(reverse("work:faction", kwargs={"org_slug": org.slug}), daten)
 
     assert antwort.status_code == 302
-    sonder = FactionMeeting.objects.get(organization=org, title="Sondersitzung")
+    sonder = FactionMeeting.objects.get(
+        pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == "Sondersitzung")
+    )
     assert _vorherige(erste, sonder, zweite) == [None, erste.pk, sonder.pk]
     assert _top(sonder).approves_meeting_id == erste.pk
     assert _top(sonder).title == MIT_PROTOKOLL

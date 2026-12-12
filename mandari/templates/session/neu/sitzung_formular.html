@@ -1,5 +1,5 @@
 {% extends "session/base_session.html" %}
-{% load befehle %}
+{% load befehle verschluesselung %}
 {% comment %}
 Sitzung anlegen und bearbeiten im neuen Rahmen (Issue #944): eine ruhige Formularspalte mit Abschnitten statt Kasten
 (Sitzung, Termin und Ort, Öffentlichkeit, Sitzungsformat, beim Bearbeiten Stand und Absage, Einladung), Felder dicht.
@@ -53,7 +53,7 @@ session/meetings/form.html, die bisherige Seite bleibt. Kontext wie MeetingCreat
                 <c-form.beschriftung als="legend">Weitere beteiligte Gremien (gemeinsame Sitzung)</c-form.beschriftung>
                 <c-form.hinweis>Optional. Geladen werden die Mitglieder aller beteiligten Gremien. Wer mehreren angehört, erhält eine Ladung und hat eine Stimme.</c-form.hinweis>
                 <div class="mt-2 grid gap-x-4 gap-y-2 sm:grid-cols-2">
-                    {% for org in form.joint_organizations.field.queryset %}
+                    {% for org in form.joint_organizations.field.queryset|sortiert %}
                     <c-form.checkbox name="joint_organizations" id="id_joint_organizations_{{ forloop.counter0 }}" value="{{ org.id }}" checked="{% if org.id|stringformat:'s' in joint_selected %}1{% endif %}" dicht>{{ org.name }}{% if body_choice.active and org.body %} <span class="text-gray-600 dark:text-gray-400">({{ org.body.label }})</span>{% endif %}</c-form.checkbox>
                     {% endfor %}
                 </div>

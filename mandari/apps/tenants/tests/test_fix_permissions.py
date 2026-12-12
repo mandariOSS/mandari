@@ -18,6 +18,7 @@ import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
+from apps.common.feldverschluesselung import filtern
 from apps.common.permissions import DEFAULT_ROLES
 from apps.common.tests.factories import MembershipFactory, OrganizationFactory, UserFactory
 from apps.tenants.models import Membership, Organization, Permission, Role
@@ -57,15 +58,15 @@ def org() -> Organization:
 @pytest.fixture
 def angepasste_org(org: Organization) -> Organization:
     """Organisation mit angepassten Standardrollen, einer gelöschten Standardrolle und Lücke im Katalog."""
-    mitglied = Role.objects.get(organization=org, name=ANGEPASST)
+    mitglied = filtern(Role.objects, organization=org, name=ANGEPASST).get()
     mitglied.description = "Eigene Beschreibung"
     mitglied.priority = 42
     mitglied.color = "#123456"
     mitglied.save()
     mitglied.permissions.remove(*mitglied.permissions.filter(codename__startswith="motions."))
 
-    Role.objects.get(organization=org, name=GELEERT).permissions.clear()
-    Role.objects.filter(organization=org, name=GELOESCHT).delete()
+    filtern(Role.objects, organization=org, name=GELEERT).get().permissions.clear()
+    filtern(Role.objects, organization=org, name=GELOESCHT).delete()
     Permission.objects.filter(codename=FEHLENDES_RECHT).delete()
     return org
 
@@ -98,29 +99,29 @@ def test_probelauf_aendert_nichts_und_nennt_die_ergaenzungen(angepasste_org: Org
 
 
 def test_fix_ergaenzt_fehlendes_und_laesst_anpassungen_stehen(angepasste_org: Organization) -> None:
-    angepasst_vorher = Role.objects.get(organization=angepasste_org, name=ANGEPASST)
+    angepasst_vorher = filtern(Role.objects, organization=angepasste_org, name=ANGEPASST).get()
     rechte_vorher = _codes(angepasst_vorher)
 
     ausgabe = _run("--fix")
 
     # Fehlendes ist ergänzt
     assert Permission.objects.filter(codename=FEHLENDES_RECHT).exists()
-    wieder_da = Role.objects.get(organization=angepasste_org, name=GELOESCHT)
+    wieder_da = filtern(Role.objects, organization=angepasste_org, name=GELOESCHT).get()
     definition = next(c for c in DEFAULT_ROLES.values() if c["name"] == GELOESCHT)
     assert _codes(wieder_da) == set(cast(list[str], definition["permissions"]))
 
     # Angepasste Standardrollen bleiben unverändert
-    angepasst = Role.objects.get(organization=angepasste_org, name=ANGEPASST)
+    angepasst = filtern(Role.objects, organization=angepasste_org, name=ANGEPASST).get()
     assert (angepasst.description, angepasst.priority, angepasst.color) == ("Eigene Beschreibung", 42, "#123456")
     assert _codes(angepasst) == rechte_vorher
     assert not any(code.startswith("motions.") for code in _codes(angepasst))
-    assert _codes(Role.objects.get(organization=angepasste_org, name=GELEERT)) == set()
+    assert _codes(filtern(Role.objects, organization=angepasste_org, name=GELEERT).get()) == set()
     assert "bleiben unverändert" in ausgabe
 
     # Zweiter Lauf: nichts mehr zu ergänzen, die Anpassungen stehen weiter
     zweiter = _run("--fix")
     assert "Nichts zu ergänzen." in zweiter
-    assert _codes(Role.objects.get(organization=angepasste_org, name=ANGEPASST)) == rechte_vorher
+    assert _codes(filtern(Role.objects, organization=angepasste_org, name=ANGEPASST).get()) == rechte_vorher
 
 
 def test_fix_vergibt_keine_rollen_an_mitgliedschaften(org: Organization) -> None:
@@ -175,7 +176,7 @@ def test_assign_role_verweigert_vollzugriff_und_fehlende_organisation(org: Organ
 
 def test_angepasste_rolle_mit_vollzugriff_wird_nicht_vergeben(org: Organization) -> None:
     """Auch eine Standardrolle, die eine Organisation zur Vollzugriffsrolle gemacht hat, wird nicht vergeben."""
-    Role.objects.filter(organization=org, name="Parteimitglied").update(is_admin=True)
+    filtern(Role.objects, organization=org, name="Parteimitglied").update(is_admin=True)
     ohne_rolle = _mitglied(org, "ohne-rolle@example.org")
 
     with pytest.raises(CommandError, match="Vollzugriff"):
@@ -185,7 +186,7 @@ def test_angepasste_rolle_mit_vollzugriff_wird_nicht_vergeben(org: Organization)
 
 def test_fehlende_standardrechte_nur_als_hinweis(org: Organization) -> None:
     """Issue #872: ``agenda.approve`` für die Geschäftsführung nennt der Befehl, ergänzt es aber nicht."""
-    geschaeftsfuehrung = Role.objects.get(organization=org, name="Geschäftsführung")
+    geschaeftsfuehrung = filtern(Role.objects, organization=org, name="Geschäftsführung").get()
     geschaeftsfuehrung.permissions.remove(*geschaeftsfuehrung.permissions.filter(codename="agenda.approve"))
     vorher = _stand(org)
 
@@ -194,4 +195,4 @@ def test_fehlende_standardrechte_nur_als_hinweis(org: Organization) -> None:
     assert "Geschäftsführung: agenda.approve" in ausgabe
     assert "Nichts zu ergänzen." in ausgabe
     assert _stand(org) == vorher
-    assert "agenda.approve" not in _codes(Role.objects.get(organization=org, name="Geschäftsführung"))
+    assert "agenda.approve" not in _codes(filtern(Role.objects, organization=org, name="Geschäftsführung").get())

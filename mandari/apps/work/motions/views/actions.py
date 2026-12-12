@@ -12,6 +12,7 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
+from django.template.loader import render_to_string
 from django.utils.http import content_disposition_header, url_has_allowed_host_and_scheme
 from django.views.generic import TemplateView, View
 
@@ -60,6 +61,8 @@ class MotionAIAssistantView(WorkViewMixin, View):
             return JsonResponse({"error": "Ungueltige Anfrage"}, status=400)
 
         action = form.cleaned_data["action"]
+        if action == "ratsdaten":
+            return self._ratsdaten(request, form.cleaned_data.get("instruction", ""), motion_ai_service)
         text = form.cleaned_data.get("text", "")
         instruction = form.cleaned_data.get("instruction", "")
         motion_type = form.cleaned_data.get("motion_type", "motion")
@@ -108,6 +111,51 @@ class MotionAIAssistantView(WorkViewMixin, View):
             logger.exception(f"[MotionAI] Action failed: {e}")
             return JsonResponse({"error": "KI-Aktion fehlgeschlagen."}, status=500)
 
+    def _ratsdaten(self, request: Any, frage: str, dienst: MotionAIService) -> JsonResponse:
+        """
+        Recherche der Schreibhilfe in den öffentlichen Ratsdaten (Issue #1488, Schritt 3): dieselbe Antwort wie bei
+        „Fragen an die Ratsdaten“ (``apps.work.ris.fragen``), mit Fußnoten, offenen Punkten und Belegprüfung. An den
+        KI-Dienst geht nur die Frage, weder das Dokument noch die Markierung; mitgeschickter Text wird nicht gelesen.
+
+        Antwort: ``html`` (Darstellung im KI-Bereich, vom Server maskiert wie jede Seite), ``vorschlag`` (dieselbe
+        Antwort in einem Absatz mit Quellen, für einen Änderungsvorschlag der KI an der markierten Stelle, mit
+        ``notiz``: Zeile „Belegprüfung“), ``einfuegen`` (Absätze mit ``[1]`` und Quellenverzeichnis mit öffentlichen
+        Adressen, für den Editor bereinigt, „Direkt übernehmen“) und ``text`` (dasselbe als Text zum Kopieren). Ist
+        keine Antwort möglich, steht der Grund in ``hinweis``.
+        """
+        from apps.work.motions import vorschlaege
+        from apps.work.ris import fragen, selectors
+
+        if not self.membership.has_permission("ris.view"):
+            return JsonResponse({"error": "Ihnen fehlt das Recht, Ratsdaten zu sehen."}, status=403)
+        antwort = fragen.beantworten(
+            self.organization,
+            self.membership,
+            frage,
+            selectors.primary_body(self.organization),
+            zweck=fragen.SCHREIBHILFE,
+        )
+        inhalt: dict[str, Any] = {"success": True, "ai_generated": True, "quota": dienst.get_quota_status()}
+        if antwort.hinweis:
+            return JsonResponse({**inhalt, "hinweis": antwort.hinweis})
+        html = render_to_string(
+            "work/motions/partials/_ki_ratsdaten.html",
+            {"antwort": antwort, "praefix": f"ki-{uuid.uuid4().hex[:8]}"},
+            request=request,
+        )
+        if not antwort.absaetze:  # nur offene Punkte: nichts einzufügen
+            return JsonResponse({**inhalt, "html": html, "vorschlag": "", "notiz": "", "einfuegen": "", "text": ""})
+        return JsonResponse(
+            {
+                **inhalt,
+                "html": html,
+                "vorschlag": antwort.vorschlagstext(vorschlaege.VORSCHLAG_MAX),
+                "notiz": f"Recherche in den Ratsdaten. {antwort.belegpruefung_text}",
+                "einfuegen": antwort.editor_html(),
+                "text": antwort.kopiertext(),
+            }
+        )
+
 
 class MotionCommentView(WorkViewMixin, View):
     """API endpoint for motion comments (Befehl ``work.comment.create``)."""
@@ -138,7 +186,15 @@ class MotionCommentView(WorkViewMixin, View):
             if post.get("ki") == "1":
                 inhalt["ai_generated"] = True
 
-        ergebnis = ausfuehren(request, antrag_details.KOMMENTIEREN, inhalt)
+        # Ende-zu-Ende verschlüsselt (Issue #1697): Chiffrat und Kennung kommen aus dem Browser, kein Klartext
+        befehl = antrag_details.KOMMENTIEREN
+        if post.get("e2e") == "1":
+            befehl = antrag_details.VERSCHLUESSELT_KOMMENTIEREN
+            inhalt.pop("content", None)
+            inhalt["comment"] = post.get("comment", "")
+            if post.get("ciphertext"):
+                inhalt["ciphertext"] = post["ciphertext"]
+        ergebnis = ausfuehren(request, befehl, inhalt)
         if not ergebnis.ok:
             return befehl_fehler(ergebnis)
         comment = MotionComment.objects.select_related("author__user").get(pk=ergebnis.quittung.reference)
@@ -462,7 +518,7 @@ class MotionExportView(WorkViewMixin, View):
             except ExportTooLargeError:
                 return JsonResponse({"error": PDF_TABLES_TOO_LARGE}, status=400)
             freigaben.log_guest_download(motion, self.membership, request, freigaben.DOWNLOAD_PDF)
-            return TemplateResponse(request, "work/motions/satz/druck.html", kontext)
+            return TemplateResponse(request, "satz/druck.html", kontext)
 
         if export_format == "pdf":
             try:
@@ -533,7 +589,7 @@ class MotionImportView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         context["active_nav"] = "documents"
         context["document_types"] = MotionType.objects.filter(organization=self.organization, is_active=True).order_by(
-            "sort_order", "name"
+            "sort_order", "created_at"
         )
         context["import_max_mb"] = IMPORT_MAX_BYTES // MB
         context["import_ocr_max_pages"] = import_ocr_max_pages()

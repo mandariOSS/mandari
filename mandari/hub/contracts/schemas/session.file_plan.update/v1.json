@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.file_plan.update:v1",
+  "title": "Eintrag im Aktenplan ändern",
+  "description": "Die Verwaltung ändert einen Eintrag im Aktenplan; nur die genannten Felder ändern sich. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "file_plan"
+  ],
+  "properties": {
+    "file_plan": {
+      "title": "Eintrag",
+      "description": "Kennung des Eintrags im Aktenplan.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "kennzeichen": {
+      "title": "Kennzeichen",
+      "description": "Kennzeichen im Aktenplan, z. B. 022.30; je Mandant eindeutig.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "x-content": true
+    },
+    "titel": {
+      "title": "Titel",
+      "description": "Bezeichnung des Eintrags, z. B. Ratsangelegenheiten.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "x-content": true
+    },
+    "aufbewahrung_jahre": {
+      "title": "Aufbewahrung (Jahre)",
+      "description": "Aufbewahrungsfrist der Akten unter diesem Eintrag; null: keine Angabe.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 200
+    },
+    "aussonderung": {
+      "title": "Nach Ablauf der Frist",
+      "description": "Bewertung für die Aussonderung ans Archiv.",
+      "type": "string",
+      "enum": [
+        "bewerten",
+        "archivieren",
+        "vernichten"
+      ]
+    },
+    "is_active": {
+      "title": "Aktiv",
+      "description": "Regeln zu inaktiven Einträgen gelten nicht.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "file_plan": "3f2a1b6c-4e5d-4f7a-9b2d-1e0c3a5b7d9f",
+      "titel": "Rat und Ausschüsse"
+    },
+    {
+      "file_plan": "3f2a1b6c-4e5d-4f7a-9b2d-1e0c3a5b7d9f",
+      "is_active": false
+    }
+  ]
+}

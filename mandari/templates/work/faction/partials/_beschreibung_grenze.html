@@ -12,8 +12,7 @@ Kontext: feld (id des Textfelds, das aria-describedby="<feld>-grenze" trägt), z
 max_text.
 {% endcomment %}
 <p class="fs-meta fs-grenze" id="{{ feld }}-grenze" data-testid="fs-beschreibung-grenze"
-   x-data="{ n: 0, zaehle(t) { return [...String(t || '').replace(/\r\n/g, '\n').trim()].length } }"
-   x-init="const f = document.getElementById('{{ feld }}'); if (f) { n = zaehle(f.value); f.addEventListener('input', () => { n = zaehle(f.value) }) }"{% if modell %}
+   x-data="beschreibungGrenze" data-feld="{{ feld }}"{% if modell %}
    x-effect="n = zaehle({{ modell }})"{% endif %}>
     <span class="fs-grenze-zahl" :class="{ 'zu-lang': n > {{ max }} }" x-show="n > {{ max }} * 0.8" x-cloak
           x-text="(n > {{ max }} ? 'Zu lang: ' : '') + n.toLocaleString('de-DE') + ' von {{ max_text }} Zeichen.'"></span>
@@ -22,5 +21,5 @@ max_text.
     {% elif ziel == "neu" %}Antragstexte und lange Begründungen hängen Sie nach dem Anlegen als Anhang an.
     {% else %}Antragstexte und lange Begründungen gehören als Anhang an den TOP{% if ziel == "panel" %}:
     <button type="button" class="wf-textlink" @click="$dispatch('open-item-panel', { id: '{{ item_id }}' })">Anhang hinzufügen</button>{% elif ziel == "anker" %}:
-    <button type="button" class="wf-textlink" @click="document.getElementById('{{ anker }}')?.scrollIntoView({ block: 'start' })">zu den Anhängen</button>{% endif %}.{% endif %}
+    <button type="button" class="wf-textlink" @click="zuAnker('{{ anker }}')">zu den Anhängen</button>{% endif %}.{% endif %}
 </p>

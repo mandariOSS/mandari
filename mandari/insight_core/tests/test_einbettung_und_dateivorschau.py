@@ -112,6 +112,26 @@ class TestJsonLd:
         assert "</script>" not in labels
         assert json.loads(labels) == [AUSBRUCH]
 
+    def test_admin_startseite_diagramme_ohne_inline_skript(
+        self, body: OParlBody, admin_client: Client, tmp_path: Path, monkeypatch: Any
+    ) -> None:
+        """Die Werte stehen als JSON-Block auf der Seite, static/js/admin-diagramme.js zeichnet (#172)."""
+        monkeypatch.setattr(file_cache, "cache_root", lambda: tmp_path)
+        monkeypatch.setattr(file_cache, "disk_free_bytes", lambda: 500 * 1024**3)
+        body.name = AUSBRUCH
+        body.save()
+        OParlPaper.objects.create(external_id="https://ris.fremd.example/oparl/paper/3", body=body, name="X")
+        html = admin_client.get("/admin/").content.decode()
+        assert "</script><script>alert(document.domain)" not in html
+        bloecke = [inhalt for attribute, inhalt in SCRIPT_RE.findall(html) if 'id="admin-diagramme"' in attribute]
+        assert len(bloecke) == 1
+        werte = json.loads(bloecke[0])
+        assert werte["kommunen"] == [AUSBRUCH]
+        assert werte["kommunen_vorgaenge"] == [1]
+        assert set(werte) == {"monate", "vorgaenge", "sitzungen", "kommunen", "kommunen_vorgaenge"}
+        assert "js/admin-diagramme.js" in html
+        assert "new Chart(" not in _ausfuehrbare_skripte(html)
+
 
 class TestSitzungsortInDerKarte:
     def test_ortsname_nicht_als_quelltext_im_skript(self, body: OParlBody) -> None:

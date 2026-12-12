@@ -20,6 +20,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAPIToken,
@@ -131,7 +132,7 @@ class TestEinladungen:
         rolle = _rolle(tenant, "Sachbearbeitung", "view_meetings")
         client = _client(admin)
         client.post(f"/session/{tenant.slug}/settings/users/invite/", {"email": "neu@example.org", "roles": [rolle.pk]})
-        einladung = SessionInvitation.objects.get(email="neu@example.org")
+        einladung = filtern(SessionInvitation.objects, email="neu@example.org").get()
         self._erneut(client, tenant, einladung)
         client.post(f"/session/{tenant.slug}/settings/invitations/{einladung.pk}/cancel/")
         eintraege = SessionAuditLog.objects.filter(model_name="SessionInvitation").order_by("seq")

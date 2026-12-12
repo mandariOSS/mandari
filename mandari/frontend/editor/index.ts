@@ -8,13 +8,13 @@
  * Sitzungsansicht (frontend/alpine/faction-session.ts, frontend/alpine/session-notes.ts).
  */
 
+import Alpine from '@alpinejs/csp'
 import { Editor } from '@tiptap/core'
 import { isChangeOrigin } from '@tiptap/extension-collaboration'
 import Link from '@tiptap/extension-link'
 import Underline from '@tiptap/extension-underline'
 import { Placeholder } from '@tiptap/extensions'
 import StarterKit from '@tiptap/starter-kit'
-import Alpine from 'alpinejs'
 import { documentEditor } from '../alpine/document-editor'
 import {
   anwesenheitsListe,
@@ -30,6 +30,7 @@ import {
 import { preparationApp } from '../alpine/prepare-meeting'
 import { type NotizenFormat, sitzungsNotizen } from '../alpine/session-notes'
 import { vorbereitung } from '../alpine/vorbereitung'
+import { vorlagenEditor } from '../alpine/vorlagen-editor'
 import { SatzSteuerung } from '../satz/steuerung'
 import { dokumentErweiterungen, dokumentStarterKit } from './basis'
 import type { CollabOptions, CollabResult, CollabStatus, CollabUser, ReloadReason } from './collaboration'
@@ -56,6 +57,8 @@ export interface EditorOptions {
    * eine SatzSteuerung, sobald die Seitenansicht an ist.
    */
   satz?: boolean
+  /** Fließtext ohne Seitenlücken (Redebeitrag), siehe DokumentErweiterungsOptionen */
+  ohneSeiten?: boolean
   /** Suchen & Ersetzen: wird bei Änderung der Trefferliste aufgerufen */
   onSearchUpdate?: (current: number, total: number) => void
   placeholder?: string
@@ -481,3 +484,5 @@ Alpine.data('anwesenheitsListe', anwesenheitsListe)
 Alpine.data('topNeu', topNeu)
 Alpine.data('zustaendigAuswahl', zustaendigAuswahl)
 Alpine.data('sitzungsNotizen', sitzungsNotizen)
+// Vorlageneditor in Session: Dokument im Hauslayout mit festen Abschnitten (Issue #150)
+Alpine.data('vorlagenEditor', vorlagenEditor)

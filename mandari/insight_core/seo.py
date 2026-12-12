@@ -15,8 +15,9 @@ Alle Angaben kommen aus dem, was die Views ohnehin laden; hier entstehen keine A
 schon genutzten Beziehungen (``body``, vorgeladene Gremien). Ausnahme ist der Ort einer Sitzung
 (``services.sitzungsort``): höchstens je eine kleine Abfrage, wenn die Sitzung ihn nur verweist bzw. keinen nennt.
 
-Der Seitentitel (``<title>``) hat höchstens ``TITEL_MAX`` Zeichen (Issue #939, Bing: „Title too long“) und auf
-Detailseiten und Stadtseiten keinen Zusatz „| mandari Insight“; die Marke steht in ``og:site_name``. Wird es eng,
+Der Seitentitel (``<title>``) hat höchstens ``TITEL_MAX`` Zeichen (Issue #939, Bing: „Title too long“). Detail- und
+Stadtseiten tragen statt „| mandari Insight“ den kurzen Zusatz „| mandari“, nur wenn er noch passt (Issue #1309,
+``templates/partials/titel_marke.html``); die Marke steht außerdem in ``og:site_name``. Wird es eng,
 fallen zuerst Zusätze weg (die Art vor der Drucksachennummer), dann wird das Thema gekürzt – ohne Füllwort vor dem
 „…“; die Kommune bleibt (``seitentitel``). ``og:title`` und die Namen in den strukturierten Daten bleiben ausführlich.
 

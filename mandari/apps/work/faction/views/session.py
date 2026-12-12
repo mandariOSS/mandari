@@ -55,6 +55,9 @@ UNTERLAGEN = "work/faction/sitzung/_unterlagen.html"
 UNTEN = "work/faction/sitzung/_unten.html"
 AUFGABEN = "work/faction/sitzung/_aufgaben.html"
 ANWESENHEIT = "work/faction/sitzung/_anwesenheit.html"
+TAGESORDNUNG = "work/faction/sitzung/_tagesordnung.html"
+#: Ereignis (``HX-Trigger``), wenn ein Teil nicht mehr zur offenen Seite passt: Die Seite bietet „Neu laden“ an
+VERALTET = "echtzeit-veraltet"
 
 #: Feste Meldungen (nie Ausnahmetexte an den Browser)
 KEINE_BERECHTIGUNG = "Keine Berechtigung für diese Aktion."
@@ -85,6 +88,13 @@ def _urls(meeting: FactionMeeting) -> dict[str, str]:
         ),
         "seite": reverse("work:faction_detail", kwargs={"org_slug": org_slug, "meeting_id": meeting.pk}),
         "platzhalter": platzhalter,
+        # Teile zum Nachladen nach einem Echtzeit-Hinweis (Issue #1821)
+        "anwesenheit": reverse(
+            "work:faction_session_part", kwargs={"org_slug": org_slug, "meeting_id": meeting.pk, "teil": "anwesenheit"}
+        ),
+        "tagesordnung": reverse(
+            "work:faction_session_part", kwargs={"org_slug": org_slug, "meeting_id": meeting.pk, "teil": "tagesordnung"}
+        ),
     }
 
 
@@ -247,13 +257,18 @@ def top_kontext(
         "heute_plus_woche": (timezone.localdate() + timedelta(days=7)).isoformat(),
     }
     if unterlagen:
-        kontext |= unterlage_kontext(unterlagen[0])
+        kontext |= unterlage_kontext(unterlagen[0], membership, getattr(view, "request", None))
         kontext["aktive_unterlage"] = unterlagen[0].schluessel
     return kontext
 
 
-def unterlage_kontext(unterlage: sitzung.Unterlage) -> dict[str, Any]:
-    """Inhalt eines Reiters: Text der RIS-Datei, Dokumentinhalt, Vorschau der Anlage oder Links."""
+def unterlage_kontext(unterlage: sitzung.Unterlage, membership: Any, request: Any) -> dict[str, Any]:
+    """
+    Inhalt eines Reiters: Text der RIS-Datei, Dokumentinhalt, Vorschau der Anlage oder Links.
+
+    Den Inhalt einer Unterlage aus „Nichtöffentliche Vorgänge“ gibt sie nur mit Eintrag in der Änderungshistorie
+    heraus, wie der Editor (Issue #873); das gilt für den Reiter, den TOP und die ganze Seite.
+    """
     kontext: dict[str, Any] = {
         "unterlage": unterlage,
         "text": "",
@@ -275,6 +290,10 @@ def unterlage_kontext(unterlage: sitzung.Unterlage) -> dict[str, Any]:
         kontext["ist_pdf"] = not art or "pdf" in art or dateiname.endswith(".pdf")
     elif unterlage.art == "dokument":
         kontext["html"] = safe_editor_html(objekt.get_content_decrypted())
+        if objekt.is_sworn_in_only():
+            from apps.work.motions import non_public
+
+            non_public.log_access(objekt, membership, request, non_public.ACCESS_SESSION)
     elif unterlage.art == "anlage":
         name = (objekt.filename or "").lower()
         kontext["ist_pdf"] = name.endswith(".pdf")
@@ -332,6 +351,34 @@ class FactionSessionItemView(_SitzungsView):
         return HttpResponse(render_to_string(TOP, kontext, request=request))
 
 
+class FactionSessionPartView(_SitzungsView):
+    """
+    GET: ein Teil der laufenden Sitzung zum Nachladen nach einem Echtzeit-Hinweis (Issue #1821).
+
+    ``anwesenheit``: Anwesenheit mit Beschlussfähigkeit, dazu der Kopf (oob), wie nach einer Aktion der Schriftführung.
+    ``tagesordnung``: Inhalt der Tagesordnung links (neue, verschobene, besprochene TOPs, offene Vorschläge). Den TOP in
+    der Mitte lädt die Seite nicht nach: Seine Notizen laufen live über das Mitschreiben.
+
+    Läuft die Sitzung nicht mehr (beendet, abgesagt, Start zurückgenommen), passt die offene Seite nicht mehr: 204 mit dem
+    Ereignis ``echtzeit-veraltet``, die Seite bietet „Neu laden“ an, statt Eingaben durch ein Neuladen zu verwerfen.
+    """
+
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        meeting = _sitzung_oder_404(self, kwargs["meeting_id"])
+        teil = kwargs["teil"]
+        if teil not in ("anwesenheit", "tagesordnung"):
+            raise Http404
+        if not sitzung.zeigt_sitzungsansicht(meeting, None):
+            return HttpResponse(status=204, headers={"HX-Trigger": VERALTET})
+        kontext = _basis(self, meeting)
+        ordnung = sitzung.tagesordnung(meeting, self.mitglied)
+        if teil == "tagesordnung":
+            kontext["ordnung"] = ordnung
+            return HttpResponse(render_to_string(TAGESORDNUNG, kontext, request=request))
+        kontext |= _kopf_kontext(meeting, ordnung, kontext["quorum"], kontext["rechte"]) | {"oob_kopf": True}
+        return HttpResponse(render_to_string(ANWESENHEIT, kontext, request=request))
+
+
 class FactionSessionDocumentView(_SitzungsView):
     """GET: Inhalt eines Reiters unter „Unterlagen“ (HTMX-Teil)."""
 
@@ -341,7 +388,9 @@ class FactionSessionDocumentView(_SitzungsView):
         unterlage = sitzung.unterlage_finden(item, self.mitglied, kwargs["schluessel"])
         if unterlage is None:
             raise Http404
-        kontext = {"meeting": meeting, "item": item, "org_slug": self.org.slug} | unterlage_kontext(unterlage)
+        kontext = {"meeting": meeting, "item": item, "org_slug": self.org.slug} | unterlage_kontext(
+            unterlage, self.mitglied, request
+        )
         return HttpResponse(render_to_string(UNTERLAGE, kontext, request=request))
 
 
@@ -540,7 +589,7 @@ class FactionSessionActionView(_SitzungsView):
         kontext = self._top_basis(meeting, item)
         neu = next((u for u in kontext["unterlagen"] if u.schluessel == schluessel), None)
         if neu is not None:
-            kontext |= unterlage_kontext(neu) | {"aktive_unterlage": neu.schluessel}
+            kontext |= unterlage_kontext(neu, self.mitglied, request) | {"aktive_unterlage": neu.schluessel}
         # Erste Unterlage eines TOPs: die Spalte „Unterlagen“ entsteht erst, deshalb der ganze TOP
         vorlage = TOP if _wert(request, "ziel") == "fokus" else UNTERLAGEN
         return _mit_meldung(self._render(request, vorlage, kontext), meldung)

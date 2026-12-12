@@ -20,6 +20,7 @@ from django.core.cache import cache
 from django.test import Client
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session import befehle
 from apps.session.befehle import rollen as r
@@ -106,7 +107,9 @@ def test_keine_rechteausweitung_ohne_administrator(tenant: SessionTenant) -> Non
     eigenes_recht = api(verwaltung, tenant, r.ANLEGEN, {"name": "Neu", "permissions": ["manage_users"]})
     assert eigenes_recht.status_code == 201, eigenes_recht.content
     assert set(SessionRole.objects.filter(tenant=tenant).values_list("name", flat=True)) >= {"Neu"}
-    assert not SessionRole.objects.filter(tenant=tenant, name="Neu", can_edit_meetings=True).exists()
+    assert not SessionRole.objects.filter(
+        pk__in=pks_wo(SessionRole.objects.filter(tenant=tenant, can_edit_meetings=True), "name", lambda w: w == ("Neu"))
+    ).exists()
 
 
 def test_letzter_administrator_zugang(tenant: SessionTenant) -> None:

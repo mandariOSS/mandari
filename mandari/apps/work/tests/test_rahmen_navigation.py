@@ -29,14 +29,15 @@ from apps.work import rahmen
 ALT_RAHMEN = ("base_work_alt_leiste.html", "base_work_alt_kopf.html")
 # Seit Issue #1548 mit dem Kalender als eigenem Bereich
 BEREICHE = ["Start", "Kalender", "Sitzungen", "Interne Sitzungen", "Dokumente", "Aufgaben", "Team", "Recherche"]
-RECHERCHE_UNTERPUNKTE = {
+#: Reiter der Recherche (Issue #1823): die Suche als Startseite, dann die Listen; keine Unterpunkte in der Seitenleiste
+RECHERCHE_REITER = {
+    "ris_search": "Suche",
     "ris_papers": "Vorgänge",
     "ris_decisions": "Beschlüsse",
     "ris_organizations": "Gremien",
     "ris_persons": "Personen",
     "ris_files": "Dokumente",
     "ris_map": "Karte",
-    "ris_search": "Suche",
 }
 
 
@@ -159,7 +160,8 @@ def test_uebersicht_der_tastaturkuerzel_passt_zum_rahmen(neu: Organization, make
         "Neu anlegen",
         "Bereich der Seitenleiste öffnen",
     ]
-    assert re.findall(r"<kbd[^>]*>([^<]+)</kbd>", liste) == ["?", "/", "Strg K", "N", "1", "8"]
+    # Ziffern bis zur Zahl der Bereiche, die die Person öffnen darf (Bereiche ohne Recht fehlen, Issue #951)
+    assert re.findall(r"<kbd[^>]*>([^<]+)</kbd>", liste) == ["?", "/", "Strg K", "N", "1", "3"]
     # Erreichbar auch ohne die Taste: Eintrag im Personenmenü; abschaltbar in der Übersicht (WCAG 2.1.4)
     assert 'aria-controls="kuerzel-dialog"' in _leiste(html) and 'x-model="kuerzelAn"' in html
 
@@ -224,27 +226,26 @@ def test_sitzungen_haben_die_reiter_fuer_mich_und_alle_gremien(
 
 
 @pytest.mark.django_db
-def test_recherche_zugeklappt_ausserhalb_ihrer_seiten(neu: Organization, admin: Any, client_for: Any) -> None:
+def test_recherche_ohne_unterpunkte_in_der_seitenleiste(neu: Organization, admin: Any, client_for: Any) -> None:
+    """Wie „Sitzungen“: ein Eintrag in der Seitenleiste, die Seiten als Reiter (Issue #1823, KERN: eine Navigation
+    je Ebene, am Handy gibt es ohnehin nur die Reiter)."""
     leiste = _leiste(_html(client_for(admin.user).get(_url("dashboard", neu))))
-    knopf = _oeffnendes_tag(leiste, 'aria-controls="leiste-recherche"')
-    assert 'aria-expanded="false"' in knopf and 'aria-label="Unterpunkte von Recherche"' in knopf
-    liste = _oeffnendes_tag(leiste, 'id="leiste-recherche"')
-    assert "x-cloak" in liste and 'x-show="offen"' in liste
-    unterpunkte = _teil(leiste, 'id="leiste-recherche"', "</ul>")
-    # Alle Seiten des Ratsinformationssystems stehen als Unterpunkte bereit, keiner ist aktuell
-    for name, label in RECHERCHE_UNTERPUNKTE.items():
-        assert _current(unterpunkte, _url(name, neu)) == [""], name
-        assert f">{label}</a>" in unterpunkte, label
+    assert 'id="leiste-recherche"' not in leiste and 'aria-controls="leiste-recherche"' not in leiste
+    assert _current(leiste, _url("ris_search", neu)) == [""]
+    for name in RECHERCHE_REITER:
+        if name != "ris_search":
+            assert f'href="{_url(name, neu)}"' not in leiste, name
 
 
 @pytest.mark.django_db
-def test_recherche_offen_auf_ihren_seiten(neu: Organization, admin: Any, client_for: Any) -> None:
-    leiste = _leiste(_html(client_for(admin.user).get(_url("ris_search", neu))))
-    assert 'aria-expanded="true"' in _oeffnendes_tag(leiste, 'aria-controls="leiste-recherche"')
-    assert "x-cloak" not in _oeffnendes_tag(leiste, 'id="leiste-recherche"')
-    unterpunkte = _teil(leiste, 'id="leiste-recherche"', "</ul>")
-    assert _current(unterpunkte, _url("ris_search", neu)) == ["page"]
-    assert _current(leiste.split('id="leiste-recherche"', 1)[0], _url("ris_overview", neu)) == ["true"]
+def test_recherche_reiter_auf_ihren_seiten(neu: Organization, admin: Any, client_for: Any) -> None:
+    html = _html(client_for(admin.user).get(_url("ris_search", neu)))
+    assert _current(_leiste(html), _url("ris_search", neu)) == ["page"]
+    reiter = _teil(html, '<nav aria-label="Recherche"', "</nav>")
+    assert re.findall(r'whitespace-nowrap[^"]*">([^<]+)</a>', reiter) == list(RECHERCHE_REITER.values())
+    assert _current(reiter, _url("ris_search", neu)) == ["page"]
+    # „Anfrage beantworten“ ist eine Aktion (Menü „Neu“), kein Reiter
+    assert f'href="{_url("ris_anfrage", neu)}"' not in reiter
 
 
 # ---- aria-current: Bereich (true) und Seite (page) -------------------------------------------------------------
@@ -260,9 +261,10 @@ def test_recherche_offen_auf_ihren_seiten(neu: Organization, admin: Any, client_
         ("meeting_prepare", "sitzungen", "true", None, None),
         ("faction", "fraktionssitzungen", "page", None, None),
         ("faction_detail", "fraktionssitzungen", "true", None, None),
-        ("ris_overview", "recherche", "page", None, None),
-        ("ris_papers", "recherche", "true", "Vorgänge", "page"),
-        ("ris_paper_detail", "recherche", "true", "Vorgänge", "true"),
+        ("ris_search", "recherche", "page", None, None),
+        ("ris_overview", "recherche", "true", None, None),
+        ("ris_papers", "recherche", "true", None, None),
+        ("ris_paper_detail", "recherche", "true", None, None),
         ("ris_meetings", "sitzungen", "true", None, None),
         ("ris_meeting_detail", "sitzungen", "true", None, None),
     ],
@@ -282,8 +284,8 @@ def test_aria_current_unterscheidet_bereich_und_seite(
     recherche = next(b for b in nav["bereiche"] if b["key"] == "recherche")
     unter = {u["label"]: u["current"] for u in recherche["unterpunkte"] if u["current"]}
     assert unter == ({unterpunkt: wert_unterpunkt} if unterpunkt else {})
-    # Offen, wo die Seite in der Recherche liegt oder einer ihrer Unterpunkte sie zeigt
-    assert recherche["offen"] is bool(bereich == "recherche" or unterpunkt)
+    # Die Recherche hat keine Unterpunkte mehr (Issue #1823): nichts aufzuklappen
+    assert recherche["unterpunkte"] == [] and recherche["offen"] is False
 
 
 def test_brotkrume_ohne_adresse_ist_nicht_die_aktuelle_seite() -> None:
@@ -367,10 +369,16 @@ def test_bisherige_ziele_werden_gefunden() -> None:
 def test_kein_eintrag_der_bisherigen_navigation_fehlt(neu: Organization, admin: Any, client_for: Any) -> None:
     client = client_for(admin.user)
     html = _html(client.get(_url("dashboard", neu)))
-    ziele = [name for name in _bisherige_ziele() if name != "guest_documents"]  # nur für Gäste, Test unten
-    # „Ratsinformation › Sitzungen“ steht nur an einer Stelle: Reiter „Alle Gremien“ auf „Sitzungen“ (Issue #951)
+    # guest_documents nur für Gäste (Test unten); suche nur mit WORK_SUCHE=aktiv, im neuen Rahmen dann über das
+    # Suchfeld und Strg K (test_suche_eigene_inhalte.py); die Übersicht der Recherche ist der Leerzustand ihrer Suche
+    # (Issue #1823), die Adresse leitet dorthin
+    ziele = [name for name in _bisherige_ziele() if name not in ("guest_documents", "suche", "ris_overview")]
+    # „Ratsinformation › Sitzungen“ steht nur an einer Stelle: Reiter „Alle Gremien“ auf „Sitzungen“ (Issue #951);
+    # die Seiten der Recherche sind Reiter auf ihrer Suche (Issue #1823)
     reiter_sitzungen = _teil(_html(client.get(_url("meetings", neu))), '<nav aria-label="Sitzungen"', "</nav>")
-    fehlend = [name for name in ziele if f'"{_url(name, neu)}"' not in html + reiter_sitzungen]
+    reiter_recherche = _teil(_html(client.get(_url("ris_search", neu))), '<nav aria-label="Recherche"', "</nav>")
+    reiter = reiter_sitzungen + reiter_recherche
+    fehlend = [name for name in ziele if f'"{_url(name, neu)}"' not in html + reiter]
     assert fehlend == [], fehlend
     # Das Logo der Organisation führte auf die Startseite von mandari: jetzt im Raum-Dialog
     raum_dialog = html.split('id="raum-dialog"', 1)[1]
@@ -396,7 +404,7 @@ def test_gast_behaelt_freigaben_und_profil(neu: Organization, client_for: Any) -
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("name", ["dashboard", "ris_overview", "ris_papers", "ris_meetings"])
+@pytest.mark.parametrize("name", ["dashboard", "ris_search", "ris_papers", "ris_meetings"])
 def test_sitzungen_der_gremien_nur_unter_sitzungen(neu: Organization, admin: Any, client_for: Any, name: str) -> None:
     """Die Recherche verweist nicht ein zweites Mal auf die Sitzungen der Gremien; der Weg ist „Sitzungen › Alle
     Gremien“."""

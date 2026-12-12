@@ -34,6 +34,6 @@ def test_antwort_ohne_einladungslink(monkeypatch: pytest.MonkeyPatch, settings: 
     assert daten["slug"] == "fraktion-neu" and daten["invitation_sent"] is True
     assert "invitation_url" not in daten
     assert "/work/invitation/" not in response.content.decode()
-    assert Organization.objects.filter(slug="fraktion-neu").exists()
+    assert Organization.objects.get(slug="fraktion-neu").work_new_design is True, "neues Erscheinungsbild (#1773)"
     assert len(mail.outbox) == 1 and mail.outbox[0].to == ["vorsitz@example.org"]
     assert "/work/invitation/" in mail.outbox[0].body, "der Link steht in der Mail"

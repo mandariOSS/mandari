@@ -247,7 +247,7 @@ class TestSelbstregistrierung:
         assert response.status_code == 200
         assert not is_logged_in(client)
         assert not Membership.objects.filter(user=victim, organization=org).exists()
-        assert User.objects.filter(email__iexact="opfer@example.org").count() == 1
+        assert User.objects.mit_email("opfer@example.org").count() == 1
         victim.refresh_from_db()
         assert victim.check_password(PASSWORD)
 
@@ -258,7 +258,7 @@ class TestSelbstregistrierung:
             self._data("neu@example.org"),
         )
         assert response.status_code == 200
-        user = User.objects.get(email="neu@example.org")
+        user = User.objects.mit_email("neu@example.org").get()
         # Ohne bestätigte Adresse weder Sitzung noch Mitgliedschaft (sonst Domain-Allowlist mit fremder Adresse umgehbar)
         assert not is_logged_in(client)
         assert not Membership.objects.filter(user=user, organization=org).exists()

@@ -10,7 +10,9 @@ Provides views for:
 import contextlib
 import hashlib
 import ipaddress
+import logging
 import time
+from collections.abc import Callable
 from datetime import timedelta
 from urllib.parse import quote, urlencode
 
@@ -42,7 +44,9 @@ from django.views.generic import TemplateView
 from apps.common import module
 from apps.common.next_url import safe_next_url
 
-from . import known_device, security_audit, security_notifications, webauthn_service
+from . import anmeldeschritt, known_device, security_audit, security_notifications, webauthn_service
+from .anmeldeschritt import PENDING_2FA_MAX_AGE_SECONDS
+from .anmeldeschritt import PENDING_2FA_SESSION_KEY as PENDING_2FA_SESSION_KEY  # bisheriger Ort, weiter importierbar
 from .forms import LoginForm, PasswordResetForm, RegistrationForm, SetPasswordForm
 from .models import LoginAttempt
 from .registration_notice import send_existing_account_notice
@@ -72,12 +76,12 @@ from .two_factor_policy import (
     two_factor_required,
 )
 
+logger = logging.getLogger(__name__)
+
 # Anmeldeseite auch für Angemeldete zeigen: erneute Anmeldung auf Wunsch einer Anwendung (OIDC, Issue #1206)
 REAUTH_PARAM = "erneut"
 
-# Zweiter Anmeldeschritt: Passwort ist geprüft, angemeldet wird erst nach gültigem Code
-PENDING_2FA_SESSION_KEY = "auth_2fa_pending"
-PENDING_2FA_MAX_AGE_SECONDS = 300
+# Zweiter Anmeldeschritt: Passwort ist geprüft, angemeldet wird erst nach gültigem Code (Zustand: anmeldeschritt)
 MAX_2FA_FAILURES = MAX_FAILURES
 # Pflicht-Einrichtung nach dem Passwort: etwas mehr Zeit für App-Installation und Scan
 PENDING_ENROLL_MAX_AGE_SECONDS = 900
@@ -85,20 +89,8 @@ ENROLL_SETUP_SESSION_KEY = "auth_2fa_enroll"
 
 
 def _pending_state(user, remember: bool, next_url: str, *, enroll: bool = False) -> dict:
-    """
-    Zustand zwischen Passwort und zweitem Schritt. ``auth`` bindet ihn an das geprüfte Passwort: Ändert sich das
-    Passwort des Kontos (Zurücksetzen, Entwerten bei einer Einladung), gilt der Zustand nicht mehr.
-    """
-    state = {
-        "user_id": str(user.pk),
-        "remember": remember,
-        "next": next_url or "",
-        "started": int(time.time()),
-        "auth": user.get_session_auth_hash(),
-    }
-    if enroll:
-        state["enroll"] = True
-    return state
+    """Zustand zwischen Passwort und zweitem Schritt (``anmeldeschritt.pending_state``)."""
+    return anmeldeschritt.pending_state(user, remember, next_url, enroll=enroll)
 
 
 def _pending_user(request, data: dict):
@@ -716,6 +708,29 @@ class DemoAbgelaufenView(View):
 # =============================================================================
 
 
+class _UmleitungMitNacharbeit(HttpResponseRedirect):
+    """
+    Umleitung, die nach dem Senden noch Arbeit erledigt: ``close`` ruft der Server erst, wenn die Antwort beim
+    Browser ist (WSGI wie ASGI), der Test-Client am Ende jeder Anfrage.
+    """
+
+    def __init__(self, url: str, nacharbeit: list[Callable[[], None]]) -> None:
+        super().__init__(url)
+        self._nacharbeit = nacharbeit
+
+    def close(self) -> None:
+        aufgaben, self._nacharbeit = self._nacharbeit, []
+        try:
+            for aufgabe in aufgaben:
+                try:
+                    aufgabe()
+                except Exception:
+                    # Die Antwort ist schon draußen; Versandfehler selbst fängt der Mail-Dienst ab (fail_silently)
+                    logger.exception("Nacharbeit nach dem Senden der Antwort gescheitert")
+        finally:
+            super().close()
+
+
 class PasswordResetView(DjangoPasswordResetView):
     """Request password reset."""
 
@@ -739,7 +754,11 @@ class PasswordResetView(DjangoPasswordResetView):
             per_address=PASSWORD_RESET_MAILS_PER_ADDRESS_PER_HOUR,
         ):
             return HttpResponseRedirect(self.get_success_url())
-        return super().form_valid(form)
+        # Konto suchen und Mail versenden erst nach dem Senden der Antwort: Ohne Postausgang (TASKS_BACKEND
+        # immediate) liefe der Versand sonst nur für Adressen mit Konto in der Anfrage, die Antwortzeit verriete es
+        form.nach_der_antwort = []
+        antwort = super().form_valid(form)
+        return _UmleitungMitNacharbeit(antwort["Location"], form.nach_der_antwort)
 
 
 class PasswordResetDoneView(DjangoPasswordResetDoneView):
@@ -873,7 +892,7 @@ class RegisterView(View):
         """Gibt es schon ein Konto zur eingeladenen Adresse, ohne Beachtung der Groß-/Kleinschreibung?"""
         from .models import User
 
-        return User.objects.filter(email__iexact=invitation.email).exists()
+        return User.objects.mit_email(invitation.email).exists()
 
     def get_invitation(self, token):
         """Get and validate the invitation."""
@@ -1004,7 +1023,7 @@ class SelfRegisterView(View):
 
         if request.user.is_authenticated:
             mail_sent = organization_services.start_self_registration(self.org, request.user)
-        elif User.objects.filter(email__iexact=email).exists():
+        elif User.objects.mit_email(email).exists():
             # Ein bestehendes Konto wird nie ohne Anmeldung übernommen (sonst Kontoübernahme per E-Mail-Adresse).
             # Die Antwort ist dieselbe wie für eine neue Adresse, auch in der Rechenzeit für das Passwort: Dass es
             # das Konto gibt, steht nur in der Mail an die Adresse.

@@ -13,6 +13,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAPIToken,
@@ -130,7 +131,7 @@ class TestVisibility:
 
     def test_token_flags_grant_only_public_reads(self, client: Client, tenant: SessionTenant) -> None:
         # „Öffentliche Sitzungen/Vorlagen lesen“: Ein Token erhält nie Nichtöffentliches, auch mit allen Häkchen
-        geheim = SessionMeeting.objects.get(tenant=tenant, name="GEHEIM")
+        geheim = filtern(SessionMeeting.objects, tenant=tenant, name="GEHEIM").get()
         cast(Any, geheim).set_internal_notes_encrypted("INTERNE-NOTIZ")
         geheim.save()
         auth = bearer(make_token(tenant, can_read_meetings=True, can_read_papers=True, can_submit_applications=True))
@@ -358,7 +359,7 @@ class TestLesezugriffe:
         assert len(self.reads(tenant)) == 1
 
         client.get(f"{BASE}/{tenant.slug}/meetings/")
-        meeting = SessionMeeting.objects.get(tenant=tenant, name="GEHEIM")
+        meeting = filtern(SessionMeeting.objects, tenant=tenant, name="GEHEIM").get()
         sitzungen = self.reads(tenant)[-1]
         assert sitzungen.object_repr == "Sitzungen (Session-API v1)"
         assert sitzungen.changes["kennungen"] == [str(meeting.id)]

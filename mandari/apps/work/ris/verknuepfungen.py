@@ -12,7 +12,8 @@ Ablauf (Zeitplan ``ris_verknuepfungen_abgleichen`` im Worker, Befehl ``ris_verkn
    ruhen, und Vorlagen, die sich geändert haben oder entfallen sind. Bei unveränderten Sitzungen gilt die Kennung
    weiter als bestätigt (``bestaetigt_am``).
 3. **Umhängen:** Hat ein Punkt bzw. eine Vorlage genau einen Nachfolger, wandern die Datensätze der Organisation
-   dorthin (nur der Fremdschlüssel; verschlüsselte Inhalte bleiben unberührt, ``updated_at`` auch). Es wandern nur
+   dorthin (nur der Fremdschlüssel; verschlüsselte Inhalte bleiben unberührt, ``updated_at`` auch, bei Ende-zu-Ende
+   verschlüsselten Beiträgen auch ``e2e_ort``: Der Browser zeigt sie dann mit ihrer Herkunft, #1697). Es wandern nur
    Datensätze, die zum beschriebenen Stand gehören. Am alten Objekt bleiben – als ``zurueckgelassen`` und nie
    wieder automatisch umgehängt –
    - Datensätze, deren Gegenstück am Ziel schon steht (private Notiz, Redebeitrag, Position derselben Person bzw.
@@ -55,6 +56,7 @@ from django.db import DatabaseError, IntegrityError, models, transaction
 from django.db.models.signals import post_save
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import fuer_update
 from hub.ris import neuveroeffentlichung as ris_neu
 from hub.ris.neuveroeffentlichung import (
     DateiKennung,
@@ -343,7 +345,7 @@ def _reste_pruefen(art: str, anker: RisAnker) -> None:
         felder: dict[str, Any] = {"zurueckgelassen": bleiben}
         if not bleiben:
             felder["frueherer_titel"] = ""
-        RisAnker.objects.filter(pk=anker.pk).update(**felder)
+        RisAnker.objects.filter(pk=anker.pk).update(**fuer_update(anker, felder))
 
 
 def _anker_pflegen(art: str, bericht: Bericht, jetzt: datetime) -> None:
@@ -446,6 +448,7 @@ def _umhaengen(
                     ergebnis[von].verschoben.setdefault(name, []).append(str(pk))
                 elif nummer in geblieben:
                     ergebnis[von].konflikte.setdefault(name, []).append(str(pk))
+            _suche_melden(tabelle, name, ergebnis)
             continue
 
         # Schlüssel, die am jeweiligen Objekt belegt sind: im Endzustand nur die bleibenden, sonst die heutigen
@@ -475,7 +478,18 @@ def _umhaengen(
             offen = rest
         for pk, von, _ in offen:
             ergebnis[von].konflikte.setdefault(name, []).append(str(pk))
+        _suche_melden(tabelle, name, ergebnis)
     return ergebnis, dict(vorher)
+
+
+def _suche_melden(tabelle: Any, name: str, ergebnis: Mapping[Any, Any]) -> None:
+    """Umgehängte Datensätze dem Suchindex der eigenen Inhalte melden (Issue #1698): ``QuerySet.update`` sendet kein
+    Signal, der Eintrag nennt aber Sitzung, TOP bzw. Vorlage. Ohne ``WORK_SUCHE=aktiv`` nichts."""
+    from apps.work.suche import ereignisse as suche_ereignisse
+
+    kennungen = [pk for umhaengung in ergebnis.values() for pk in umhaengung.verschoben.get(name, ())]
+    if kennungen:
+        suche_ereignisse.melden_fuer(tabelle, kennungen)
 
 
 Werte = tuple[Any, ...]
@@ -616,7 +630,7 @@ def _bewerten(
         elif status == RisAnker.MEHRDEUTIG:
             bericht.mehrdeutig += 1
     _status_setzen(felder, anker, status, jetzt)
-    RisAnker.objects.filter(pk=anker.pk).update(**felder)
+    RisAnker.objects.filter(pk=anker.pk).update(**fuer_update(anker, felder))
 
 
 def _nach_umzug(anker: RisAnker, umhaengung: _Umhaengung, zuzug: Any, heute: Any, jetzt: datetime) -> None:
@@ -637,7 +651,7 @@ def _nach_umzug(anker: RisAnker, umhaengung: _Umhaengung, zuzug: Any, heute: Any
     else:
         # Gelöscht bzw. nicht mehr auf der Tagesordnung: Es hängt nur noch Zurückgelassenes daran.
         _status_setzen(felder, anker, RisAnker.ENTFALLEN, jetzt)
-    RisAnker.objects.filter(pk=anker.pk).update(**felder)
+    RisAnker.objects.filter(pk=anker.pk).update(**fuer_update(anker, felder))
 
 
 def _mit_zuzug(anker: RisAnker, zuordnung: Zuordnung, zuzug: Any, hier: Datensaetze, jetzt: datetime) -> None:
@@ -650,7 +664,7 @@ def _mit_zuzug(anker: RisAnker, zuordnung: Zuordnung, zuzug: Any, hier: Datensae
         reste = _vereinen(anker.zurueckgelassen, hier)
         felder.update(zurueckgelassen=reste, frueherer_titel=_titel(anker) if reste else anker.frueherer_titel)
     _status_setzen(felder, anker, RisAnker.AKTUELL, jetzt)
-    RisAnker.objects.filter(pk=anker.pk).update(**felder)
+    RisAnker.objects.filter(pk=anker.pk).update(**fuer_update(anker, felder))
 
 
 def _anwenden(
@@ -767,7 +781,7 @@ def _bestaetigen(entscheidungen: list[tuple[RisAnker, Zuordnung]], jetzt: dateti
         felder: dict[str, Any] = {"geprueft_am": jetzt, "bestaetigt_am": jetzt}
         if zuordnung.kennung is not None:
             felder["kennung"] = zuordnung.kennung.as_dict()
-        RisAnker.objects.filter(pk=anker.pk).update(**felder)
+        RisAnker.objects.filter(pk=anker.pk).update(**fuer_update(anker, felder))
 
 
 def _teil_anwenden(
@@ -1075,11 +1089,12 @@ def _festhalten(eintrag: RisNeuzuordnung, datensaetze: Datensaetze) -> None:
         organization_id=eintrag.organization_id, art=eintrag.art, objekt=eintrag.von
     ).first()
     if anker is not None:
-        RisAnker.objects.filter(pk=anker.pk).update(
-            zurueckgelassen=_vereinen(anker.zurueckgelassen, datensaetze),
-            frueherer_titel=anker.frueherer_titel or _titel(anker),
-            geprueft_am=None,
-        )
+        felder = {
+            "zurueckgelassen": _vereinen(anker.zurueckgelassen, datensaetze),
+            "frueherer_titel": anker.frueherer_titel or _titel(anker),
+            "geprueft_am": None,
+        }
+        RisAnker.objects.filter(pk=anker.pk).update(**fuer_update(anker, felder))
         return
     kennung = _kennungen(eintrag.art, [eintrag.von]).get(eintrag.von)
     RisAnker.objects.create(

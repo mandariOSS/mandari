@@ -11,7 +11,9 @@ Zeitpläne im Worker (``insight_ai/schedules.py``):
   Monatsbudget nach der Schätzung trägt (``insight_ai.kosten``). Solange ein Batch offen ist, kommt kein zweiter.
   **Texterkennung ist Pflicht:** Ein Vorgang kommt erst, wenn der Text aller aktuellen Anlagen erkannt ist und (mit
   Prüfung der Verortung) der Verortungslauf danach gelaufen ist (``summary_store.tagesbatch_wartet``); wartende
-  Vorgänge zählt das Protokoll. Am Abruf gescheiterte Anlagen dieser Kommunen reiht ``nacharbeiten()`` vorher neu ein.
+  Vorgänge zählt das Protokoll je Grund. Am Abruf gescheiterte Anlagen dieser Kommunen macht ``nacharbeiten()`` am
+  Vorabend wieder fällig (ein Versuch am Tag, auch nach 404/410 und 401/403, 30 Tage lang); ihre Erkennung bekommt Vorrang
+  (``texterkennung_vorziehen()``, stündlich nach dem Lauf des Dokument-Caches).
 - **Veraltete Zusammenfassungen (Issue #1257):** Nach den Vorgängen ohne Zusammenfassung kommen die derselben
   Kommunen, deren Zusammenfassung einen älteren Beratungsstand kennt (``summary_store.veraltete``, etwa: erstellt
   vor dem Beschluss). Die neue ersetzt sie bei der Übernahme, sofern sie inzwischen niemand neu erstellt hat; die
@@ -81,6 +83,14 @@ PAUSE_NACH: Final = frozenset({"succeeded", "errored"})
 ZUSATZ_AUSGABE_VERORTUNG: Final = 1500
 #: Zusatz zum Anbieterhinweis, wenn Claude in derselben Anfrage auch die Verortung geprüft hat
 HINWEIS_VERORTUNG: Final = "; prüfte auch die Orte auf der Karte"
+#: Priorität der Erkennung für den Tagesbatch: vor Zeitplan und Ereignissen (0), nach dem Klick einer Person
+#: auf „Zusammenfassen“ (``summarizer.EXTRACTION_PRIORITY``)
+VORRANG_PRIORITAET: Final = 50
+#: Höchstens so viele Anlagen je Lauf mit Vorrang zur ersten Stufe (Textebene, schnell)
+VORRANG_JE_LAUF: Final = 200
+#: Höchstens so viele Aufträge mit Vorrang warten zugleich in ``ocr`` (ein Platz, bis 30 min je Auftrag), Klicks
+#: auf „Zusammenfassen“ eingerechnet: Der Tagesbatch belegt die Erkennung aus dem Bild nie für mehrere Stunden
+VORRANG_OCR_WARTEND: Final = 1
 
 
 def kommunen() -> tuple[dict[Any, Any], set[Any]]:
@@ -89,22 +99,60 @@ def kommunen() -> tuple[dict[Any, Any], set[Any]]:
     return {kommune: ab for kommune, ab, _ in auswahl}, {kommune for kommune, _, pruefen in auswahl if pruefen}
 
 
+def _auswahl_mit_batch() -> dict[Any, Any]:
+    """Stichtage der ausgewählten Kommunen, wenn der Batch eingerichtet und eingeschaltet ist; sonst leer."""
+    endpunkt = claude_fuer_zusammenfassung()
+    if endpunkt is None or not endpunkt.batch:
+        return {}
+    return kommunen()[0]
+
+
 def nacharbeiten() -> int:
     """
-    Am Abruf gescheiterte Anlagen der ausgewählten Kommunen neu einreihen (``summary_store.abrufe_nacharbeiten``),
-    damit ihr Text vor dem nächsten Tagesbatch vorliegt; Rückgabe: Zahl der zurückgesetzten Anlagen. Nur mit
-    eingeschaltetem Batch und Auswahl.
+    Am Abruf gescheiterte Anlagen der ausgewählten Kommunen neu einreihen bzw. wieder fällig machen
+    (``summary_store.abrufe_nacharbeiten``), damit ihr Text vor dem nächsten Tagesbatch vorliegt, und die Erkennung
+    schon abgelegter mit Vorrang einplanen (``texterkennung_vorziehen``); Rückgabe: Zahl der nachgearbeiteten Anlagen.
+    Nur mit eingeschaltetem Batch und Auswahl.
     """
     from insight_core.services import summary_store
 
-    endpunkt = claude_fuer_zusammenfassung()
-    stichtage, _ = kommunen()
-    if endpunkt is None or not endpunkt.batch or not stichtage:
+    stichtage = _auswahl_mit_batch()
+    if not stichtage:
         return 0
     anzahl = summary_store.abrufe_nacharbeiten(stichtage)
     if anzahl:
-        logger.info("Tagesbatch: %d am Abruf gescheiterte Anlagen neu eingereiht", anzahl)
+        logger.info("Tagesbatch: %d am Abruf gescheiterte Anlagen neu eingereiht bzw. wieder fällig", anzahl)
+    texterkennung_vorziehen()
     return anzahl
+
+
+def texterkennung_vorziehen() -> int:
+    """
+    Ausstehende Erkennung abgelegter Anlagen der ausgewählten Kommunen mit Vorrang einplanen (Issue #1220): höchstens
+    ``VORRANG_JE_LAUF`` je Lauf für die erste Stufe, neueste zuerst, mit ``VORRANG_PRIORITAET``. Stufe und Grenzen
+    bestimmt die Dokumentkette (``hub.ris.erkennung.mit_vorrang_einplanen``): Die erste Stufe nimmt alle, die
+    Erkennung aus dem Bild (``ocr``) nur, solange dort höchstens ``VORRANG_OCR_WARTEND`` Aufträge mit Vorrang warten.
+    Wartet für eine Anlage schon ein Auftrag mit Vorrang, entsteht kein zweiter. Nur mit eingeschaltetem Batch und
+    Auswahl und nur, wenn der Worker den Text erkennt (``summarizer.priority_extraction_enabled``). Rückgabe: Zahl der
+    eingereihten Aufträge.
+    """
+    from insight_core import background_tasks
+    from insight_core.services import summary_store
+
+    from .summarizer import priority_extraction_enabled
+
+    stichtage = _auswahl_mit_batch()
+    if not stichtage or not priority_extraction_enabled():
+        return 0
+    dateien = summary_store.texterkennung_ausstehend(stichtage, limit=VORRANG_JE_LAUF, ocr=VORRANG_OCR_WARTEND)
+    if not dateien:
+        return 0
+    eingereiht = background_tasks.texterkennung_mit_vorrang(
+        dateien, priority=VORRANG_PRIORITAET, max_wartend=VORRANG_OCR_WARTEND
+    )
+    if eingereiht:
+        logger.info("Tagesbatch: Erkennung von %d Anlagen mit Vorrang eingeplant", eingereiht)
+    return eingereiht
 
 
 def _pause_schluessel(vorgang_id: Any) -> str:

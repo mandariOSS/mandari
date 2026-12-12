@@ -28,6 +28,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -76,7 +77,7 @@ def _sitzung(tenant: SessionTenant, rat: SessionOrganization, name: str, *, oeff
     ):
         SessionAgendaItem.objects.create(meeting=meeting, number=nummer, name=titel, order=order, is_public=public)
     for nachname in ("Amsel", "Buche", "Carl"):
-        person = SessionPerson.objects.get(tenant=tenant, family_name=nachname)
+        person = filtern(SessionPerson.objects.filter(tenant=tenant), family_name=nachname).get()
         SessionAttendance.objects.create(
             meeting=meeting,
             person=person,
@@ -113,7 +114,7 @@ def _welt_cockpit(tenant: SessionTenant, monkeypatch: pytest.MonkeyPatch) -> dic
     leitung = SessionUser.objects.create(user=cast(Any, UserFactory)(), tenant=tenant)
 
     vorher = _sitzung(tenant, rat, "Vor Beginn")
-    carl = SessionAttendance.objects.get(meeting=vorher, person__family_name="Carl")
+    carl = SessionAttendance.objects.get(meeting=vorher, person__in=filtern(SessionPerson.objects, family_name="Carl"))
     SessionAttendanceDisruption.objects.create(
         attendance=carl, started_at=time(17, 50), cause="technical", note="Vermerk"
     )
@@ -139,7 +140,9 @@ def _welt_cockpit(tenant: SessionTenant, monkeypatch: pytest.MonkeyPatch) -> dic
         ergebnis, leitung, "abstimmung_schliessen", item=_top(ergebnis, "1").pk,
         votes_yes=2, votes_no=1, votes_abstain=0, vote_result="approved",
     )  # fmt: skip
-    SessionAttendance.objects.filter(meeting=ergebnis, person__family_name="Buche").update(status="left_early")
+    SessionAttendance.objects.filter(
+        meeting=ergebnis, person__in=filtern(SessionPerson.objects, family_name="Buche")
+    ).update(status="left_early")
 
     geschlossen = _sitzung(tenant, rat, "Geschlossen")
     _tun(geschlossen, leitung, "sitzung_eroeffnen")
@@ -157,13 +160,19 @@ def _welt_cockpit(tenant: SessionTenant, monkeypatch: pytest.MonkeyPatch) -> dic
     _tun(noe, leitung, "abstimmung_oeffnen", item=_top(noe, "N1").pk, voting_method="secret")
 
     # Abstimmung erfassen: Einzelstimmen mit einer beratenden Person und einer früheren Stimme ohne Anwesenheit
-    dorn = SessionPerson.objects.get(tenant=tenant, family_name="Dorn")
+    dorn = SessionPerson.objects.get(
+        pk__in=pks_wo(SessionPerson.objects.filter(tenant=tenant), "family_name", lambda w: w == ("Dorn"))
+    )
     SessionAttendance.objects.create(
         meeting=einzeln, person=dorn, status="present", role="expert", has_voting_rights=False
     )
     SessionVote.objects.create(agenda_item=_top(einzeln, "2"), person=dorn, vote="yes")
     SessionVote.objects.create(
-        agenda_item=_top(einzeln, "2"), person=SessionPerson.objects.get(tenant=tenant, family_name="Amsel"), vote="no"
+        agenda_item=_top(einzeln, "2"),
+        person=SessionPerson.objects.get(
+            pk__in=pks_wo(SessionPerson.objects.filter(tenant=tenant), "family_name", lambda w: w == ("Amsel"))
+        ),
+        vote="no",
     )
 
     def cockpit(meeting: SessionMeeting) -> str:
@@ -308,7 +317,11 @@ def _welt_leitstelle() -> dict[str, Any]:
 def _leitstellen_client(welt: dict[str, Any], rolle: str) -> Client:
     user = cast(Any, UserFactory)()
     konto = SessionUser.objects.create(user=user, tenant=welt["nord"])
-    konto.roles.add(SessionRole.objects.get(tenant=welt["nord"], name="Sachbearbeiter"))
+    konto.roles.add(
+        SessionRole.objects.get(
+            pk__in=pks_wo(SessionRole.objects.filter(tenant=welt["nord"]), "name", lambda w: w == ("Sachbearbeiter"))
+        )
+    )
     SessionTenantGroupMembership.objects.create(group=welt["gruppe"], user=user, role=rolle)
     SessionTenantGroupMembership.objects.create(group=welt["andere"], user=user)
     client = Client()

@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:event:session.grant.changed:v1",
+  "title": "Rollenzuweisung geändert",
+  "description": "Eine Rollenzuweisung in Session wurde vergeben, ist abgelaufen oder wurde aufgehoben (ADR „Rechte mit Geltungsbereich“, Issue #775). Ein Ereignis je Zuweisung, nicht je Recht; auch für die Zuweisungen, die die Rollen eines Zugangs spiegeln. Ob ein Recht wirkt, hängt zusätzlich vom Zugang ab (deaktiviert, gelöscht): Diese Änderungen meldet das Ereignis nicht. Nur Kennungen und Codes. Aggregat: RoleAssignment.",
+  "x-kind": "event",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "assignment",
+    "user",
+    "session_user",
+    "role",
+    "scope_type",
+    "source",
+    "change"
+  ],
+  "properties": {
+    "assignment": {
+      "description": "Kennung der Zuweisung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "user": {
+      "description": "Konto der Person (User).",
+      "x-person": true,
+      "type": "string",
+      "format": "uuid"
+    },
+    "session_user": {
+      "description": "Zugang der Person im Session-Mandanten (SessionUser).",
+      "x-person": true,
+      "type": "string",
+      "format": "uuid"
+    },
+    "role": {
+      "description": "Kennung der Rolle.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "scope_type": {
+      "description": "Art des Geltungsbereichs: mandant (ganzer Mandant), koerperschaft, gremium oder amt.",
+      "type": "string",
+      "enum": [
+        "mandant",
+        "koerperschaft",
+        "gremium",
+        "amt"
+      ]
+    },
+    "scope_id": {
+      "description": "Kennung des Geltungsbereichs; fehlt beim ganzen Mandanten.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "source": {
+      "description": "Quelle der Zuweisung: manuell, mandat, stelle, vertretung, migration.",
+      "type": "string",
+      "enum": [
+        "manuell",
+        "mandat",
+        "stelle",
+        "vertretung",
+        "migration"
+      ]
+    },
+    "change": {
+      "description": "granted (vergeben; ab wann sie wirkt, sagt valid_from), expired (abgelaufen), revoked (aufgehoben).",
+      "type": "string",
+      "enum": [
+        "granted",
+        "expired",
+        "revoked"
+      ]
+    },
+    "valid_from": {
+      "description": "Beginn der Gültigkeit (einschließlich); fehlt bei sofortiger Wirkung.",
+      "type": "string",
+      "format": "date"
+    },
+    "valid_until": {
+      "description": "Ende der Gültigkeit (einschließlich); fehlt bei unbefristeten Zuweisungen.",
+      "type": "string",
+      "format": "date"
+    }
+  },
+  "examples": [
+    {
+      "assignment": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a",
+      "user": "01234567-89ab-4cde-8f01-23456789abcd",
+      "session_user": "fedcba98-7654-4321-8fed-cba987654321",
+      "role": "89abcdef-0123-4567-89ab-cdef01234567",
+      "scope_type": "mandant",
+      "source": "manuell",
+      "change": "granted"
+    },
+    {
+      "assignment": "6c2e8b4f-3d5a-4f9b-8c7e-1a2b3c4d5e6f",
+      "user": "01234567-89ab-4cde-8f01-23456789abcd",
+      "session_user": "fedcba98-7654-4321-8fed-cba987654321",
+      "role": "89abcdef-0123-4567-89ab-cdef01234567",
+      "scope_type": "amt",
+      "scope_id": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "source": "manuell",
+      "change": "revoked",
+      "valid_until": "2027-03-31"
+    }
+  ]
+}

@@ -15,7 +15,7 @@ kind: Job
 metadata:
   name: mandari-migrate
   labels:
-    helm.sh/chart: mandari-1.1.0
+    helm.sh/chart: mandari-1.2.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -165,6 +165,9 @@ spec:
               value: "ingestor"
             # Live-Übertragungen (docs/LIVE_UEBERTRAGUNG.md); aus = keine Anfragen an Streaming-Anbieter
             - name: LIVE_UEBERTRAGUNG_AKTIV
+              value: "false"
+            # Dokumente liefert der Webserver im Pod aus (proxy.fileAccel, docs/FILE_CACHE.md)
+            - name: FILE_ACCEL_REDIRECT
               value: "false"
             # Adressraum je Tesseract-Unterprozess (Import, Aufträge in ocr)
             - name: OCR_MEMORY_LIMIT_MB

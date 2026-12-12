@@ -56,6 +56,7 @@ from _smoke_db import prepare_database  # noqa: E402
 prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import pks_wo
 from apps.session.models import (  # noqa: E402
     SessionMonthlyAllowance,
     SessionMonthlyRate,
@@ -136,8 +137,12 @@ resp = admin.post(
     {"name": "Zulage Fraktionsvorsitz", "amount": "874.00", "legal_basis": "§ 5 Abs. 6 EntschVO NRW"},
 )
 check("2 Pauschalen angelegt", SessionMonthlyRate.objects.filter(tenant=tenant).count() == 2)
-teilpauschale = SessionMonthlyRate.objects.get(name__contains="Teilpauschale")
-zulage = SessionMonthlyRate.objects.get(name__contains="Fraktionsvorsitz")
+teilpauschale = SessionMonthlyRate.objects.get(
+    pk__in=pks_wo(SessionMonthlyRate.objects.filter(), "name", lambda w: ("Teilpauschale") in (w or ""))
+)
+zulage = SessionMonthlyRate.objects.get(
+    pk__in=pks_wo(SessionMonthlyRate.objects.filter(), "name", lambda w: ("Fraktionsvorsitz") in (w or ""))
+)
 check("Komma-Betrag geparst", teilpauschale.amount == Decimal("322.50"), str(teilpauschale.amount))
 
 resp = admin.post(f"{base}/allowances/monthly/rate/", {"name": "Kaputt", "amount": "abc"})

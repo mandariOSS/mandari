@@ -120,6 +120,20 @@
         "null"
       ],
       "format": "uuid"
+    },
+    "calendar_uid": {
+      "title": "Kennung im Kalenderprogramm",
+      "description": "Kennung (UID) des Termins in einem Kalenderprogramm, das über CalDAV abgleicht; liegt verschlüsselt.",
+      "type": "string",
+      "maxLength": 255,
+      "x-content": true
+    },
+    "calendar_resource": {
+      "title": "Dateiname im Kalenderprogramm",
+      "description": "Name der Datei des Termins beim Abgleich über CalDAV; liegt verschlüsselt.",
+      "type": "string",
+      "maxLength": 255,
+      "x-content": true
     }
   },
   "examples": [

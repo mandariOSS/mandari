@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from apps.common.feldverschluesselung import filtern
 from apps.tenants.models import UserInvitation
 from hub.commands import channel, get_dispatcher
 
@@ -22,11 +23,18 @@ from .befehlshilfen import api, mit_token
 #: Die vollständige Liste. Ein neuer Befehl dieser Art gehört hierher und an ``befehl(…, nur_person=True)``.
 ERWARTET = {
     # Session
+    "session.allowance_profile.save",
     "session.api_token.create",
+    "session.api_token.renew",
     "session.api_token.revoke",
     "session.delegation.create",
     "session.delegation.revoke",
+    # Zugang zum DMS (Benutzer und Kennwort der Anbindung, #154)
+    "session.dms_connection.configure",
     "session.fileblob.purge",
+    "session.filing_settings.save",
+    # Zugang zum Finanzverfahren (Benutzer und Kennwort der Kommunikationsvereinbarung, #593)
+    "session.finance_connection.configure",
     "session.four_eyes.configure",
     "session.oparl_access.save",
     "session.privacy_purge.run",
@@ -36,7 +44,11 @@ ERWARTET = {
     "session.role.create",
     "session.role.delete",
     "session.role.update",
+    "session.role_assignment.create",
+    "session.role_assignment.revoke",
+    "session.scoped_permissions.save",
     "session.sepa_debtor.save",
+    "session.sso.configure",
     "session.two_factor_policy.save",
     "session.user.assign_roles",
     "session.user.deactivate",
@@ -47,9 +59,31 @@ ERWARTET = {
     "work.application.lock",
     "work.application.renew_secret",
     "work.application.unlock",
+    "work.appointment_poll.share_link",
+    "work.calendar_device.create",
+    "work.calendar_device.delete",
     "work.calendar_feed.regenerate",
+    "work.coalition.accept",
+    "work.coalition.create",
+    "work.coalition.invite",
+    "work.coalition.leave",
+    "work.coalition.rename",
     "work.data_export.create",
     "work.data_export.delete",
+    # Live-Bearbeitung im Editor: ohne Konfliktprüfung, Anwendungen speichern mit work.document.save (Issue #1590)
+    "work.document.save_live",
+    "work.e2e_backup.create",
+    "work.e2e_backup.discard_previous",
+    "work.e2e_backup.store_keys",
+    "work.e2e_device.delete",
+    "work.e2e_device.upload_keys",
+    "work.e2e_identity.upload",
+    "work.e2e_key.claim",
+    "work.e2e_to_device.acknowledge",
+    "work.e2e_to_device.send",
+    "work.e2e_vault.store",
+    "work.encrypted_agenda_item_note.create",
+    "work.encrypted_comment.create",
     "work.guest.invite",
     "work.guest.resend_access",
     "work.invitation.cancel",
@@ -64,9 +98,12 @@ ERWARTET = {
     "work.membership.remove",
     "work.membership.schedule_deletion",
     "work.membership.update_permissions",
+    "work.organization.configure_encryption",
     "work.organization.configure_registration",
     "work.organization.transfer_ownership",
     "work.organization.update_mail_delivery",
+    "work.organization.update_discoverability",
+    "work.organization.update_trash_retention",
     "work.organization.update_security",
     "work.public_api_access.regenerate_token",
     "work.public_api_access.update",
@@ -77,6 +114,7 @@ ERWARTET = {
     "work.role.update",
     "work.submission_connection.connect",
     "work.submission_connection.disconnect",
+    "work.task.add_encrypted_comment",
 }
 
 
@@ -94,11 +132,11 @@ class TestEinladung:
 
         assert antwort.status_code == 403, antwort.content
         assert antwort.json()["detail"] == channel.NUR_PERSON_MELDUNG
-        assert not UserInvitation.objects.filter(organization=org, email="neu@example.org").exists()
+        assert not filtern(UserInvitation.objects, organization=org, email="neu@example.org").exists()
 
     def test_mit_der_browser_sitzung_der_person(self, org: Any, make_member: Any) -> None:
         admin = make_member(org, permissions=["members.invite"])
         antwort = api(admin.user, org, "work.invitation.create", {"email": "neu@example.org"})
 
         assert antwort.status_code == 201, antwort.content
-        assert UserInvitation.objects.filter(organization=org, email="neu@example.org").exists()
+        assert filtern(UserInvitation.objects, organization=org, email="neu@example.org").exists()

@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 from playwright.sync_api import expect
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.tasks.models import Task
 from tests_e2e.conftest import ADMIN_PASSWORD, BrowserProblems, wait_for_component
 
@@ -95,6 +96,8 @@ def test_neue_aufgabe_mit_weiteren_zustaendigen(
     page.get_by_role("button", name="Aufgabe erstellen").click()
     page.wait_for_url(lambda url: "/tasks/create" not in url)
 
-    aufgabe = Task.objects.get(title="Pressemitteilung abstimmen")
+    aufgabe = Task.objects.get(
+        pk__in=pks_wo(Task.objects.filter(), "title", lambda w: w == "Pressemitteilung abstimmen")
+    )
     assert _weitere(aufgabe) == {kollegin.pk}
     problems.assert_clean("Neue Aufgabe")

@@ -59,6 +59,11 @@ def session_valid(consumer: Any, user: Any) -> bool:
     store = import_module(settings.SESSION_ENGINE).SessionStore(session_key=session_key)
     if str(store.get(SESSION_KEY, "")) != str(user.pk):
         return False
+    # Anmeldung über einen Anmeldedienst nach ihrer Höchstdauer (Issue #95)
+    from .anmeldeschritt import abgelaufen
+
+    if abgelaufen(store):
+        return False
     stored_hash = str(store.get(HASH_SESSION_KEY, ""))
     current = get_user_model()._default_manager.filter(pk=user.pk, is_active=True).first()
     if not stored_hash or current is None:

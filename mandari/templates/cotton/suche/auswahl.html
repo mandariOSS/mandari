@@ -4,7 +4,8 @@ Filter der Suche als Auswahlliste (Work, Issue #853): für lange Listen wie Grem
 Kästchen zu lang würden. Gehört per form="suche-form" zum Suchformular; mit HTMX wirkt eine Änderung sofort.
   <c-suche.auswahl id="suche-gremium" name="gremium" titel="Gremium" leer="Alle Gremien" :optionen="gremium_options" adresse="…" />
 Parameter: id, name (Parameter wie in SearchQuery), titel (Beschriftung), leer (Text der Option ohne Filter),
-optionen (Liste von {value, label, checked}), adresse (Ziel der Anfrage), dicht (32 px hoch, Schrift 14 px wie die
+optionen (Liste von {value, label, checked, gruppe}; aufeinanderfolgende mit derselben Gruppe stehen als optgroup
+zusammen, ohne gruppe ohne Überschrift), adresse (Ziel der Anfrage), dicht (32 px hoch, Schrift 14 px wie die
 übrigen Felder einer Arbeitsplattform; ohne dicht 44 px).
 {% endcomment %}
 <c-vars id="" name="" titel="" leer="" optionen="" adresse="" dicht="" />
@@ -16,6 +17,7 @@ optionen (Liste von {value, label, checked}), adresse (Ziel der Anfrage), dicht 
             hx-include="#suche-form, [form='suche-form']"
             class="{% if dicht %}min-h-8 text-sm{% else %}min-h-11{% endif %} min-w-0 max-w-[16rem] 2xl:mt-1 2xl:w-full 2xl:max-w-none {% if dicht %}pl-2 pr-7 rounded-md{% else %}pl-3 pr-8 rounded-lg{% endif %} border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-white truncate">
         <option value="">{{ leer }}</option>
-        {% for o in optionen %}<option value="{{ o.value }}" {% if o.checked %}selected{% endif %}>{{ o.label }}</option>{% endfor %}
+        {% regroup optionen by gruppe as gruppen %}
+        {% for g in gruppen %}{% if g.grouper %}<optgroup label="{{ g.grouper }}">{% endif %}{% for o in g.list %}<option value="{{ o.value }}" {% if o.checked %}selected{% endif %}>{{ o.label }}</option>{% endfor %}{% if g.grouper %}</optgroup>{% endif %}{% endfor %}
     </select>
 </div>

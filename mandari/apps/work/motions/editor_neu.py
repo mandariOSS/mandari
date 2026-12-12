@@ -10,7 +10,18 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.http import HttpRequest
+
 from . import ablauf, vorschlaege
+
+#: Parameter der Editorseite im Fenster der Sitzungsvorbereitung (Redebeitrag als Dokument, #1881)
+EINGEBETTET = "eingebettet"
+
+
+def ist_eingebettet(request: HttpRequest) -> bool:
+    """Editor im Fenster einer anderen Seite derselben Herkunft: ohne Seitenleiste von Work, rahmbar."""
+    return request.GET.get(EINGEBETTET) == "1"
+
 
 #: Menüleiste in der Kopfzeile (Schlüssel, Beschriftung)
 MENUE_LEISTE: tuple[tuple[str, str], ...] = (
@@ -78,6 +89,7 @@ def kontext(
         offene_kommentare=offene_kommentare,
         offene_vorschlaege=offene_vorschlaege,
         darf_steuern=darf_steuern,
+        darf_freigeben=membership.has_permission("motions.approve"),
     )
     # Dialog „Zur Abstimmung geben“: nur, wer das Dokument sehen darf oder es durch die Anfrage sehen dürfte
     kreis = ablauf.abstimmung_kreis(motion, membership) if stand.aktion == "abstimmung" else None

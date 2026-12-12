@@ -6,6 +6,8 @@ Provides wrapped versions of insight_core views with organization context,
 giving users access to their municipality's council information system.
 """
 
+from typing import Any
+
 from django.core.paginator import Paginator
 from django.http import HttpResponseRedirect
 from django.urls import reverse
@@ -13,8 +15,22 @@ from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
 
-from .. import neu, selectors, services
+from .. import fragen, neu, selectors, services
 from ._mixins import RISBodiesMixin
+
+
+def aehnliche_vorgaenge(bodies: Any, paper: Any, anzahl: int = 5) -> dict[str, list[Any]]:
+    """
+    Inhaltlich verwandte Vorgänge der Kommunen der Fraktion aus der Suche nach Bedeutung, dazu ähnliche öffentliche
+    Tagesordnungspunkte ohne Vorlage mit ihrer Sitzung (Issue #1694).
+    """
+    from insight_search.vektor import suche as vektorsuche
+
+    kennungen = vektorsuche.aehnliche(paper.pk, [str(body.pk) for body in bodies], limit=anzahl)
+    return {
+        "aehnliche_vorgaenge": selectors.papers_in_order(bodies, kennungen.vorgaenge),
+        "aehnliche_punkte": selectors.public_agenda_items_in_order(bodies, kennungen.tagesordnungspunkte),
+    }
 
 
 class RISPapersView(RISBodiesMixin, WorkViewMixin, TemplateView):
@@ -89,9 +105,13 @@ class RISPaperDetailView(RISBodiesMixin, WorkViewMixin, TemplateView):
                 context, selectors.withdrawn_paper(bodies, kwargs["paper_id"]), "work:ris_papers"
             )
         context["paper"] = paper
+        context |= aehnliche_vorgaenge(bodies, paper)
         if self.neu:
             # Stand-Satz, Zeitstrahl, Dokumentzeilen und „Für die Fraktion“ (die alte Beratungsfolge braucht es nicht)
             context |= neu.vorgang(self.organization, self.membership, paper)
+            # „Fragen zu dieser Vorlage“ (Issue #1823): KI-Recherche mit dem Vorgang als Bezug
+            context["fragen_verfuegbar"] = fragen.verfuegbar(self.organization)
+            context["ki_vorschlaege"] = fragen.VORSCHLAEGE_VORLAGE
             return context
 
         files, from_raw_json = selectors.paper_files(paper)

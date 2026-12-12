@@ -107,7 +107,10 @@ class TestFehlerseiten:
         html = antwort.content.decode()
         assert 'data-portal="insight"' in html, "Grün des Bürgerportals statt Violett"
         assert "Seite nicht gefunden" in html
-        assert re.search(r'<form action="/insight/suche/" method="get" role="search"', html)
+        assert re.search(
+            r'<form toolname="ratsinfo_suchen" [^>]*toolautosubmit action="/insight/suche/" method="get" role="search"',
+            html,
+        )
         assert 'name="q"' in html
         assert 'href="/insight/termine/"' in html and 'href="/insight/vorgaenge/"' in html
         text = _ohne_tags(html)
@@ -125,7 +128,10 @@ class TestFehlerseiten:
         html = antwort.content.decode()
         assert 'data-portal="insight"' in html
         assert "Diesen Eintrag gibt es nicht mehr" in html and "Fehler 410" in html
-        assert re.search(r'<form action="/insight/suche/" method="get" role="search"', html)
+        assert re.search(
+            r'<form toolname="ratsinfo_suchen" [^>]*toolautosubmit action="/insight/suche/" method="get" role="search"',
+            html,
+        )
         assert '<meta name="robots" content="noindex, nofollow">' in html
         assert not re.search(r"\b(du|dir|dein)\b", _ohne_tags(html))
 

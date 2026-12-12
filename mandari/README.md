@@ -10,7 +10,7 @@ beide liegen in `../shared/` (OParl-Typen, Texterkennung).
 | Verzeichnis | Inhalt |
 |-------------|--------|
 | `mandari/` | Projekt: Einstellungen (`settings.py`, `settings_test.py`), URLs, ASGI |
-| `apps/` | Fachmodule `session`, `work` und `minutes` (Protokollierung); Plattform `accounts`, `tenants`, `common`, `events` (Ereignisse, Aufträge, Zeitpläne, Worker) und `provisioning` |
+| `apps/` | Fachmodule `session` und `work`; Plattform `accounts`, `tenants`, `common`, `events` (Ereignisse, Aufträge, Zeitpläne, Worker) und `provisioning` |
 | `hub/` | Datendrehscheibe: Verträge, Befehle, RIS-Modell, Sichten, Adapter, offene OParl-Schnittstelle |
 | `insight_core/` | OParl-Datenmodelle, Views und Services des Bürgerportals |
 | `insight_search/`, `insight_ai/`, `insight_sync/` | Elasticsearch-Anbindung, KI-Funktionen, Steuerung des Abgleichs |

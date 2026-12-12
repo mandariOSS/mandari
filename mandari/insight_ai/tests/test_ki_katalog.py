@@ -5,16 +5,18 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 from typing import Any
 
 import pytest
+from django.conf import settings
 from django.core.cache import cache
 from django.test import Client
 from django.urls import reverse
 
 from insight_ai import mcp
 from insight_core.models import OParlBody
-from insight_core.templatetags.webmcp import WERKZEUGE
+from insight_core.templatetags.webmcp import WERKZEUGE, webmcp_werkzeug
 
 from .musterstadt import FakeSuche, Musterstadt, baue_musterstadt
 
@@ -154,6 +156,49 @@ class TestWebmcp:
 
     def test_beschreibungen_ohne_feldaufzaehlung(self) -> None:
         # Chrome: tooldescription sagt, was das Werkzeug tut und wann; die Felder nennt der Browser selbst
-        for werkzeug in WERKZEUGE.values():
-            assert len(str(werkzeug["beschreibung"])) <= 300
-            assert "q" in werkzeug["felder"]  # type: ignore[operator]
+        for name, werkzeug in WERKZEUGE.items():
+            assert re.fullmatch(r"[a-z_]+", name)
+            assert 40 <= len(str(werkzeug["beschreibung"])) <= 300
+            assert isinstance(werkzeug["felder"], dict)
+
+    def test_schreibende_werkzeuge_schickt_die_person_ab(self) -> None:
+        assert "toolautosubmit" in webmcp_werkzeug("ratsinfo_suchen")
+        for name, werkzeug in WERKZEUGE.items():
+            if werkzeug.get("schreibt"):
+                assert "toolautosubmit" not in webmcp_werkzeug(name), name
+
+    def test_jedes_formular_des_buergerportals_ist_ein_werkzeug(self) -> None:
+        """Lighthouse („Agentisches Browsing“) meldet jedes Formular ohne Werkzeug. Ausgenommen sind Seiten, die nur
+        ein Link aus einer Mail öffnet, der KI-Chat (eigene Oberfläche) und der Kommunenwechsel im Dialog."""
+        ohne = {
+            "pages/subscription_manage.html",
+            "pages/questions/answer_form.html",
+            "pages/link_confirm.html",
+            "pages/chat.html",
+        }
+        vorlagen = Path(settings.BASE_DIR) / "templates"
+        dateien = [
+            *vorlagen.glob("pages/**/*.html"),
+            *vorlagen.glob("partials/*.html"),
+            vorlagen / "errors/insight_suche.html",
+            vorlagen / "feedback/report.html",
+            vorlagen / "base_insight.html",
+            vorlagen / "components/kommunen_wahl.html",
+        ]
+        fehlend = []
+        for datei in dateien:
+            name = datei.relative_to(vorlagen).as_posix()
+            if name in ohne:
+                continue
+            for formular in re.findall(r"<form\b[^>]*>", datei.read_text(encoding="utf-8")):
+                if "webmcp_werkzeug" not in formular and "im_dialog" not in formular:
+                    fehlend.append(f"{name}: {formular[:80]}")
+        assert not fehlend, fehlend
+
+    def test_werkzeuge_mit_feldbeschreibung_gibt_es(self) -> None:
+        vorlagen = Path(settings.BASE_DIR) / "templates"
+        genutzt = set()
+        for datei in vorlagen.rglob("*.html"):
+            genutzt |= set(re.findall(r'webmcp_werkzeug "([a-z_]+)"', datei.read_text(encoding="utf-8")))
+        assert genutzt <= set(WERKZEUGE)
+        assert set(WERKZEUGE) <= genutzt, set(WERKZEUGE) - genutzt

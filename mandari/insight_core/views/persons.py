@@ -13,7 +13,6 @@ from django.views.generic import DetailView, ListView
 from hub.ris import selectors as ris_selectors
 
 from ..models import (
-    OParlPerson,
     PublicQuestion,
     withdrawn_q,
 )
@@ -38,7 +37,6 @@ COUNCIL_ROLES = [
 class PersonListView(FilterInAdresseMixin, ActiveBodyRequiredMixin, BegrenzteSeitenMixin, ListView):
     """Liste aller Personen mit Ratsrolle-Annotation."""
 
-    model = OParlPerson
     template_name = "pages/persons/list.html"
     context_object_name = "persons"
     paginate_by = 50
@@ -100,9 +98,15 @@ class PersonListView(FilterInAdresseMixin, ActiveBodyRequiredMixin, BegrenzteSei
 class PersonDetailView(DetailView):
     """Detailseite einer Person."""
 
-    model = OParlPerson
     template_name = "pages/persons/detail.html"
     context_object_name = "person"
+
+    def get_object(self, queryset=None):
+        # In jedem Zustand: Zurückgenommenes zeigt ``get`` als solches an
+        person = ris_selectors.person_by_id(self.kwargs.get(self.pk_url_kwarg))
+        if person is None:
+            raise Http404("Person nicht gefunden")
+        return person
 
     def get(self, request, *args, **kwargs):
         # Von mandari Session zurückgenommen (auf Antrag gelöscht, Mandant deaktiviert): kein Inhalt

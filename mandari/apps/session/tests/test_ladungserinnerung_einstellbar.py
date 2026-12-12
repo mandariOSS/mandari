@@ -18,6 +18,7 @@ from django.core.cache import cache
 from django.test import Client
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -207,7 +208,13 @@ class TestAbschalten:
         assert 'data-testid="erinnerung-aus"' in seite.content.decode()
         assert _knopf(welt) == set()
         assert _lauf(welt) == set()
-        assert not SessionAuditLog.objects.filter(changes__has_key="erinnerung_ladung").exists()
+        assert not SessionAuditLog.objects.filter(
+            pk__in=pks_wo(
+                SessionAuditLog.objects.filter(),
+                "changes",
+                lambda w: isinstance(w, dict) and ("erinnerung_ladung") in w,
+            )
+        ).exists()
         # Die Ladung selbst bleibt: Nachladung geht weiter raus (mit einem Nachtrags-TOP)
         mail.outbox = []
         SessionAgendaItem.objects.create(
@@ -263,7 +270,13 @@ class TestEinstellungen:
         config = SessionTenant.objects.get(pk=welt.tenant.pk).reminder_config()
         assert (config["rsvp_reason"], config["rsvp_audience"], config["rsvp_days"]) == (BOTH, VOTING, [7, 2])
         assert config["rsvp_days_before"] == 7
-        assert SessionAuditLog.objects.filter(tenant=welt.tenant, changes__has_key="erinnerungen").exists()
+        assert SessionAuditLog.objects.filter(
+            pk__in=pks_wo(
+                SessionAuditLog.objects.filter(tenant=welt.tenant),
+                "changes",
+                lambda w: isinstance(w, dict) and ("erinnerungen") in w,
+            )
+        ).exists()
         inhalt = welt.client.get("/session/beispiel/settings/").content.decode()
         assert 'value="7, 2"' in inhalt
         assert f'value="{VOTING}" selected' in inhalt

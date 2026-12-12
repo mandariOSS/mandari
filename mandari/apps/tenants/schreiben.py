@@ -26,6 +26,8 @@ from typing import Any, cast
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import mit_adresse
+
 from .models import (
     AdministrationContact,
     CouncilParty,
@@ -112,11 +114,10 @@ def erinnerung_vormerken(member: Membership, days: int) -> bool:
 
 def offene_einladungen_verwerfen(organization: Organization, user: Any) -> int:
     """Offene Einladungen an die Person und von ihr in der Organisation löschen; liefert ihre Zahl."""
-    geloescht, _ = (
-        UserInvitation.objects.filter(organization=organization, accepted_at__isnull=True)
-        .filter(Q(email__iexact=user.email) | Q(invited_by=user))
-        .delete()
-    )
+    offene = UserInvitation.objects.filter(organization=organization, accepted_at__isnull=True)
+    # Adressen verschlüsselt (#1695): Vergleich nach dem Laden
+    an_die_person = list(mit_adresse(offene, user.email).values_list("pk", flat=True))
+    geloescht, _ = offene.filter(Q(pk__in=an_die_person) | Q(invited_by=user)).delete()
     return int(geloescht)
 
 

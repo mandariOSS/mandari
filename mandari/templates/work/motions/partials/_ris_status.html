@@ -1,9 +1,13 @@
 {% comment %}
 Statusseite eines eingereichten Antrags (Issues #40, #316): Eingang, Vorlagennummer, Beschluss und Beratungsfolge.
-Kontext: application (SessionApplication), feedback (öffentlich zulässiger Rückmeldestand oder None)
+Kontext: application (SessionApplication), feedback (öffentlich zulässiger Rückmeldestand oder None),
+feedback_stand (administration_feedback.Anzeigestand: Sitzungsdienst ausgeschaltet, Stand vom, Issue #1590)
 {% endcomment %}
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <div class="lg:col-span-2 space-y-6">
+        {% if feedback_stand.sitzungsdienst_aus %}
+        <c-ui.alert variant="info" icon="info" data-testid="sitzungsdienst-aus">{% include "work/motions/partials/_ris_sitzungsdienst_aus.html" with stand=feedback_stand %}</c-ui.alert>
+        {% endif %}
         <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
             <div class="flex items-start justify-between gap-4 flex-wrap">
                 <div>

@@ -3,16 +3,18 @@
 Reiter der Einstellungen des Sitzungsdienstes im neuen Erscheinungsbild (Issue #944, Teil 2b).
 
 Bisher führte die Übersicht ``session/settings/index.html`` über elf Kacheln zu den Einstellungsseiten, jede Seite mit
-eigenen Brotkrumen zurück. Im neuen Rahmen stehen die Seiten unter fünf Reitern (wie Work, Issue #951: höchstens
+eigenen Brotkrumen zurück. Im neuen Rahmen stehen die Seiten unter sechs Reitern (wie Work, Issue #951: höchstens
 sechs); ein Reiter mit mehreren Seiten zeigt sie als Unterpunkte:
 
 - **Allgemein**: Übersicht mit Mandant und Kontakt, Anmeldesicherheit, Erinnerungen, Bürgerportal und OParl-Schnittstelle
 - **Benutzer und Rechte**: Benutzer (mit Einladen), Rollen und Rechte, Vertretungen, Vier-Augen-Prinzip
 - **Sitzungen**: Sitzungsformate und Landesprofil (mit Ortsrecht je Körperschaft), Körperschaften, Wahlperioden,
   Textbausteine und Standard-TOPs
-- **Vorlagen**: Nummernkreise, Mitzeichnung und Ämter
+- **Vorlagen**: Vorlagenarten, Hausvorlagen (Issue #150), Nummernkreise, Mitzeichnung und Ämter
 - **Datenschutz und Zugänge**: Datenschutz, Einreichungs-Zugänge für Fraktionen, Anbindung an einen Protokolldienst,
   Anwendungen (nur mit eingeschalteter Anmeldung über mandari, Issue #1591)
+- **Ablage und DMS**: Aktenplan mit Zuordnungsregeln, DMS-Anbindung (Zielsystem, Zeitpunkte der Übergabe, Löschfrist
+  der Kopie; Issue #154)
 
 Alle Adressen bleiben. Sichtbar ist ein Eintrag nur mit dem Recht, das seine Seite verlangt (``permission_required``
 der View); jede Seite prüft ihr Recht weiter selbst. Körperschaften zeigt der Reiter wie die bisherige Kachel erst ab
@@ -77,6 +79,8 @@ REITER: tuple[Reiter, ...] = (
         "vorlagen",
         "Vorlagen",
         (
+            Seite("vorlagenarten", "Vorlagenarten", "settings_paper_kinds", SETTINGS),
+            Seite("hausvorlagen", "Hausvorlagen", "settings_house_templates", SETTINGS),
             Seite("nummernkreise", "Nummernkreise", "settings_numbering", SETTINGS),
             Seite("mitzeichnung", "Mitzeichnung und Ämter", "settings_cosign", SETTINGS),
         ),
@@ -88,8 +92,21 @@ REITER: tuple[Reiter, ...] = (
             Seite("datenschutz", "Datenschutz", "privacy_settings", SETTINGS),
             Seite("zugaenge", "Einreichungs-Zugänge", "settings_api_tokens", SETTINGS),
             Seite("protokolldienst", "Protokolldienst", "settings_protokolldienst", SETTINGS),
+            # Anbindung an das Finanzverfahren für Entschädigungen (Issue #593)
+            Seite("finanzverfahren", "Finanzverfahren", "settings_finanzverfahren", SETTINGS),
+            # Single Sign-on über den Identitätsdienst der Verwaltung (Issue #95)
+            Seite("anmeldedienst", "Anmeldedienst (SSO)", "settings_sso", SETTINGS),
             # Eigene Anwendungen über die Anmeldung von mandari (Issue #1591), nur bei eingeschaltetem Anbieter
             Seite("anwendungen", "Anwendungen", "settings_applications", SETTINGS),
+        ),
+    ),
+    # Aktenplan mit Zuordnungsregeln und Übergabe an das DMS (Issue #154)
+    Reiter(
+        "ablage",
+        "Ablage und DMS",
+        (
+            Seite("aktenplan", "Aktenplan", "settings_aktenplan", SETTINGS),
+            Seite("dms", "DMS-Anbindung", "settings_dms", SETTINGS),
         ),
     ),
 )
@@ -101,6 +118,8 @@ UNTERSEITEN: dict[str, str] = {
     "settings_body_edit": "koerperschaften",
     "settings_local_rules": "formate",
     "portal_publication_end": "uebersicht",
+    "settings_paper_kind": "vorlagenarten",
+    "settings_house_template": "hausvorlagen",
 }
 
 _SEITEN: dict[str, tuple[Reiter, Seite]] = {s.key: (r, s) for r in REITER for s in r.seiten}

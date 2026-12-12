@@ -21,6 +21,7 @@ from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.session.models import SessionAPIToken, SessionTenant
 from apps.tenants.models import AdministrationContact
 from apps.work.motions import email_submission, ris_submission
@@ -279,10 +280,22 @@ def test_link_bestaetigt_erst_mit_klick_und_benachrichtigt(
     assert "Der Eingang ist bestätigt." in bestaetigt.content.decode()
     empfaenger.refresh_from_db()
     assert empfaenger.confirmed_at is not None
-    assert Notification.objects.filter(recipient=autorin, title="Eingang bestätigt").count() == 1
+    assert (
+        Notification.objects.filter(
+            recipient=autorin,
+            pk__in=pks_wo(Notification.objects.filter(recipient=autorin), "title", lambda w: w == "Eingang bestätigt"),
+        ).count()
+        == 1
+    )
 
     verwaltung.post(url)  # zweiter Klick: keine zweite Benachrichtigung
-    assert Notification.objects.filter(recipient=autorin, title="Eingang bestätigt").count() == 1
+    assert (
+        Notification.objects.filter(
+            recipient=autorin,
+            pk__in=pks_wo(Notification.objects.filter(recipient=autorin), "title", lambda w: w == "Eingang bestätigt"),
+        ).count()
+        == 1
+    )
     status = client_for(autorin.user).get(_url(org, antrag)).content.decode()
     assert "Eingang bestätigt am" in status
 

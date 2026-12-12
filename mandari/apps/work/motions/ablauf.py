@@ -26,6 +26,7 @@ from typing import Any
 from django.db.models import Q
 from django.utils import formats
 
+from apps.common.feldverschluesselung import sortiert
 from apps.common.permissions import STIMMRECHT
 
 #: Stufen des Ablaufs (Schlüssel, Beschriftung, Untertitel solange sie noch nicht dran sind)
@@ -156,12 +157,14 @@ def ablauf_fuer(
     offene_kommentare: int,
     darf_steuern: bool,
     offene_vorschlaege: int = 0,
+    darf_freigeben: bool = True,
 ) -> Ablauf:
     """
     Ablauf eines Dokuments für Kopfzeile, Infozeile und Menü „Ablauf“.
 
     ``darf_steuern``: Die Person darf den Status ändern (Bearbeitungsrecht, kein Gast) – nur dann gibt es einen
     nächsten Schritt als Knopf. Ob der Übergang erlaubt ist, entscheidet die Übergangsmatrix des Dokuments.
+    ``darf_freigeben``: Die Person hat „Anträge freigeben“; ohne das Recht gibt es den Schritt „Freigeben“ nicht.
     """
     status = str(motion.status)
     eingereicht = bool(motion.submitted_at) or status in EINGEREICHT_STATUS
@@ -192,7 +195,7 @@ def ablauf_fuer(
     if darf_steuern:
         if aktuell == ENTWURF and "internal_review" in erlaubt:
             aktion, aktion_label = "abstimmung", "Zur Abstimmung geben …"
-        elif aktuell == ABSTIMMUNG and "approved" in erlaubt:
+        elif aktuell == ABSTIMMUNG and "approved" in erlaubt and darf_freigeben:
             aktion, aktion_label = "freigeben", "Freigeben …"
         elif aktuell == EINREICHUNG and status == "approved" and "submitted" in erlaubt:
             aktion, aktion_label = "einreichen", "Einreichen …"
@@ -293,12 +296,13 @@ def abstimmung_kreis(motion: Any, membership: Any) -> AbstimmungKreis:
     from apps.tenants.models import Membership
     from apps.work.faction.visibility import is_sworn_member
 
-    kandidaten = list(
+    kandidaten = sortiert(
         Membership.objects.filter(organization_id=motion.organization_id, is_active=True, is_guest=False)
         .exclude(id=membership.id)
         .select_related("user")
-        .prefetch_related("roles__permissions", "individual_permissions", "denied_permissions")
-        .order_by("user__first_name", "user__last_name")
+        .prefetch_related("roles__permissions", "individual_permissions", "denied_permissions"),
+        "user__first_name",
+        "user__last_name",
     )
     nur_vereidigte = motion.is_sworn_in_only()
     darf_teilen = motion.can_share(membership)

@@ -29,6 +29,10 @@ class _Result:
     def scalar_one_or_none(self) -> None:
         return None
 
+    def first(self) -> None:
+        """Stand vor dem Update (``update_file_text`` meldet nur Änderungen): keine Zeile."""
+        return
+
 
 class _Session:
     def __init__(self, calls: list[Any]) -> None:
@@ -41,7 +45,9 @@ class _Session:
         return None
 
     async def execute(self, stmt: Any) -> _Result:
-        self.calls.append(stmt.compile().params)
+        # Nur Schreibzugriffe festhalten; den Stand davor liest ``update_file_text`` vorab (Issue #1229)
+        if not getattr(stmt, "is_select", False):
+            self.calls.append(stmt.compile().params)
         return _Result()
 
     async def commit(self) -> None:

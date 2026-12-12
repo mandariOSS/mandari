@@ -6,7 +6,9 @@ Satz statt farbigem Kasten, daneben „Rückmeldungen“, sobald etwas versandt 
 Anschreiben; „An … Empfänger senden“ als die eine Hauptaktion, gesperrt ohne zustellbare Empfänger, bei abgesagter
 Sitzung nur der Grund) und das Versandprotokoll als Liste je Versand mit den Empfängern zum Aufklappen. Rechts der
 Empfängerkreis aus der Besetzung und die Vorschau (Einladungs-PDF, Nachtrags-PDF, ICS). Formular, Optionen und Links
-wie session/meetings/invitation.html (bleibt die bisherige Seite); Kontext wie MeetingInvitationView.
+wie session/meetings/invitation.html (bleibt die bisherige Seite); Kontext wie MeetingInvitationView. Echtzeit
+(Issue #1821): Kopfband, Versand und Versandprotokoll laden über die Seite nach, sobald jemand lädt oder sich eine
+Zustellung ändert (gremiensitzung.<sitzung>); ein begonnenes Anschreiben hält den Austausch an.
 {% endcomment %}
 
 {% block page_title %}Ladung: {{ meeting.name }}{% endblock %}
@@ -15,7 +17,7 @@ wie session/meetings/invitation.html (bleibt die bisherige Seite); Kontext wie M
 {% block brotkrumen_aktuell %}{% include "session/rahmen/_krume_sitzung.html" %}<c-rahmen.brotkrume>Ladung</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}
-<c-rahmen.kopfband titel="Ladung" dicht>
+<c-rahmen.kopfband titel="Ladung" dicht id="ladung-kopf" data-echtzeit="gremiensitzung.{{ meeting.id }}" data-echtzeit-seite="1">
     <c-slot name="oben">
         <c-insight.zurueck href="{% url 'session:meeting_detail' tenant_slug=tenant_slug meeting_id=meeting.id %}">{{ meeting.name }}</c-insight.zurueck>
         <p class="mb-1 text-sm text-gray-600 dark:text-gray-400 wrap-break-word">{{ meeting.name }} · <span class="tabular-nums">{{ meeting.start|date:"d.m.Y, H:i" }} Uhr</span></p>
@@ -34,7 +36,7 @@ wie session/meetings/invitation.html (bleibt die bisherige Seite); Kontext wie M
 {% block page_content %}
 <div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]">
     <div class="min-w-0 space-y-10">
-        <c-rahmen.abschnitt titel="{% if meeting.invitation_sent_at %}Nachladung oder erneuter Versand{% else %}Ladung versenden{% endif %}" titel_id="versand-titel">
+        <c-rahmen.abschnitt titel="{% if meeting.invitation_sent_at %}Nachladung oder erneuter Versand{% else %}Ladung versenden{% endif %}" titel_id="versand-titel" id="ladung-versand" data-echtzeit="gremiensitzung.{{ meeting.id }}" data-echtzeit-seite="1">
             {% if dispatch_blocker %}
             <c-rahmen.satz data-testid="ladung-gesperrt">{{ dispatch_blocker }}</c-rahmen.satz>
             {% else %}
@@ -63,7 +65,7 @@ wie session/meetings/invitation.html (bleibt die bisherige Seite); Kontext wie M
             {% endif %}
         </c-rahmen.abschnitt>
 
-        <c-rahmen.abschnitt titel="Versandprotokoll" titel_id="protokoll-titel" zusatz="{% if dispatches %}{{ dispatches|length }}{% endif %}" data-testid="versandprotokoll">
+        <c-rahmen.abschnitt titel="Versandprotokoll" titel_id="protokoll-titel" zusatz="{% if dispatches %}{{ dispatches|length }}{% endif %}" data-testid="versandprotokoll" id="ladung-protokoll" data-echtzeit="gremiensitzung.{{ meeting.id }}" data-echtzeit-seite="1">
             {% if dispatches %}
             <c-rahmen.liste class="mt-2">
                 {% for dispatch in dispatches %}

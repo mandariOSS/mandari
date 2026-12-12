@@ -23,7 +23,7 @@ from insight_core.models import (
     OParlSource,
     PublicQuestion,
 )
-from tests_e2e.conftest import AXE_PATH, AxeResult, BrowserProblems
+from tests_e2e.conftest import AxeResult, BrowserProblems, axe_einspielen
 
 playwright_sync = pytest.importorskip("playwright.sync_api")
 expect = playwright_sync.expect
@@ -49,7 +49,7 @@ def _kommune(nummer: int, name: str, hinweis: str = "") -> OParlBody:
 
 def _assert_axe_clean(page: Any, selektor: str, wo: str) -> None:
     """axe-core nur für den Hinweis selbst; die übrigen Befunde der Seite gehören nicht zu diesem Test."""
-    page.add_script_tag(content=AXE_PATH.read_text(encoding="utf-8"))
+    axe_einspielen(page)
     ergebnis = page.evaluate(
         "async (selektor) => await axe.run(selektor, { resultTypes: ['violations'], runOnly: { type: 'tag',"
         " values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] } })",

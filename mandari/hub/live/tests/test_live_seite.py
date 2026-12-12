@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Öffentliche Live-Seite einer Sitzung (Issue #915): Status, Zwei-Klick-Player, TOP und Person mit Links, Verlauf,
-Aktualisierung per htmx, ``noindex``, 404 ohne Quelle, kein Link aus der Sitzungsseite.
+Aktualisierung per htmx, ``noindex``, 404 ohne Quelle. Den Link aus den Sitzungsseiten prüft test_live_verweis.py.
 """
 
 from __future__ import annotations
@@ -19,7 +19,14 @@ from hub.live import selectors
 from hub.live.models import Broadcast, BroadcastSection, BroadcastSpeech, BroadcastStatus
 from hub.live.services import WIEDERAUFNAHME
 from hub.live.tests.conftest import EMBED_ID, Welt, kennung
-from insight_core.models import OParlAgendaItem, OParlMeeting, OParlOrganization
+from insight_core.models import (
+    REASON_DELETED_AT_SOURCE,
+    REASON_WITHDRAWN,
+    OParlAgendaItem,
+    OParlMeeting,
+    OParlOrganization,
+    OParlPerson,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -170,11 +177,6 @@ def test_inaktive_quelle_ohne_uebertragung_404(client: Client, welt: Welt, setti
     assert client.get(_url(welt.sitzung)).status_code == 404, "Schalter aus: keine Seite ohne Übertragung"
 
 
-def test_sitzungsseite_verlinkt_die_live_seite_nicht(client: Client, welt: Welt, laufend: Broadcast) -> None:
-    html = client.get(reverse("insight_core:insight:meeting_detail", args=[welt.sitzung.pk])).content.decode()
-    assert _url(welt.sitzung) not in html
-
-
 def test_sitzungsseite_hat_sprungmarken_je_tagesordnungspunkt(client: Client, welt: Welt) -> None:
     """Ziel der TOP-Links der Live-Seite: je Tagesordnungspunkt eine stabile Sprungmarke unter dem festen Kopf."""
     html = client.get(reverse("insight_core:insight:meeting_detail", args=[welt.sitzung.pk])).content.decode()
@@ -276,3 +278,47 @@ def test_zurueckgenommener_punkt_ohne_titel_verweis_und_vorlage(client: Client, 
     abschnitte = [*stand.verlauf, *([stand.jetzt_abschnitt] if stand.jetzt_abschnitt else [])]
     assert abschnitte
     assert all((a.titel, a.agenda_item_id, a.paper_id) == ("", None, None) for a in abschnitte)
+
+
+@pytest.mark.parametrize("grund", [REASON_DELETED_AT_SOURCE, REASON_WITHDRAWN])
+def test_wortmeldung_einer_geloeschten_person_erscheint_nicht(
+    client: Client, welt: Welt, laufend: Broadcast, grund: str
+) -> None:
+    """
+    Wird die Person in der Quelle gelöscht oder zurückgenommen, nennen Live-Seite, Live-Teil und Kinomodus ihren
+    gelesenen Namen und ihre Fraktion nicht mehr, auch nicht unter „Am Wort“; andere Wortmeldungen bleiben.
+    """
+    vorher = client.get(_url(welt.sitzung), {"teil": "stand"}).content.decode()
+    assert "Erika Muster" in vorher
+    version = re.search(r"v=([^\"&]+)\"", vorher)
+    assert version is not None
+
+    OParlPerson.objects.filter(pk=welt.muster.pk).update(deleted=True, deletion_reason=grund)
+
+    # Eine geöffnete Seite mit dem bisherigen Stand bekommt den Live-Teil neu (kein 204 mit dem alten Namen)
+    assert client.get(_url(welt.sitzung), {"teil": "stand", "v": version.group(1)}).status_code == 200
+    kino = reverse("insight_core:insight:meeting_live_kino", args=[welt.sitzung.pk])
+    for url, parameter in ((_url(welt.sitzung), {}), (_url(welt.sitzung), {"teil": "stand"}), (kino, {})):
+        html = client.get(url, parameter).content.decode()
+        assert "Erika Muster" not in html
+        assert "Fraktion A" not in html
+        assert reverse("insight_core:insight:person_detail", args=[welt.muster.pk]) not in html
+    html = client.get(_url(welt.sitzung)).content.decode()
+    assert "Gisela Gast, Bürgermeisterin" in html, "Wortmeldungen anderer bleiben"
+    stand = selectors.live_stand(welt.sitzung.pk)
+    assert stand is not None
+    assert stand.am_wort is None
+
+
+def test_version_aendert_sich_mit_der_person_am_wort(welt: Welt, laufend: Broadcast) -> None:
+    """Wechselt „Am Wort“ zu einer schon erfassten Wortmeldung, lädt eine geöffnete Seite den Live-Teil neu."""
+    from insight_core.views.live import _version
+
+    stand = selectors.live_stand(welt.sitzung.pk)
+    assert stand is not None
+    assert laufend.current_speech_id is not None
+    andere = BroadcastSpeech.objects.filter(broadcast=laufend).exclude(pk=laufend.current_speech_id).get()
+    Broadcast.objects.filter(pk=laufend.pk).update(current_speech=andere)
+    danach = selectors.live_stand(welt.sitzung.pk)
+    assert danach is not None
+    assert _version(danach) != _version(stand)

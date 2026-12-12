@@ -7,7 +7,7 @@
  * Registrierung auf Top-Level: main.ts startet Alpine erst bei DOMContentLoaded.
  */
 
-import Alpine from 'alpinejs'
+import Alpine from '@alpinejs/csp'
 
 // Beispiel: import { taskBoard } from '../alpine/task-board'
 // Alpine.data('taskBoard', taskBoard)
@@ -15,12 +15,21 @@ import Alpine from 'alpinejs'
 export { Alpine }
 
 // ---- Satz A (#174): Dokumentenliste, Aufgaben-Kanban, Konto-Sicherheit ----------
-import { documentManager } from '../alpine/document-manager'
+import {
+  documentManager,
+  freigabeHerunterladen,
+  papierkorbAuswahl,
+  teilenHerunterladen,
+} from '../alpine/document-manager'
 import { securitySettings } from '../alpine/security-settings'
 import { dropZone, kanbanBoard, labelPicker } from '../alpine/task-board'
 import { fileImportManager, importManager } from '../alpine/task-import'
 
 Alpine.data('documentManager', documentManager)
+Alpine.data('papierkorbAuswahl', papierkorbAuswahl)
+// Schalter „Herunterladen“ im Dialog „Freigeben“ (Liste und Editor), vorher Inline-Objekt (#172)
+Alpine.data('freigabeHerunterladen', freigabeHerunterladen)
+Alpine.data('teilenHerunterladen', teilenHerunterladen)
 Alpine.data('kanbanBoard', kanbanBoard)
 Alpine.data('dropZone', dropZone)
 Alpine.data('labelPicker', labelPicker)
@@ -40,11 +49,15 @@ Alpine.data('documentText', documentText)
 
 // ---- Satz B (#174): Fraktionssitzung, TOP-Panel, Fraktions-Einstellungen ----------
 import { agendaItemPanel } from '../alpine/agenda-item-panel'
+import { beschreibungGrenze } from '../alpine/beschreibung-grenze'
 import { deleteConfirmation } from '../alpine/delete-confirmation'
 import { factionDetail } from '../alpine/faction-detail'
 import { factionTitlePreview } from '../alpine/faction-title-preview'
 import { fsTagesordnung } from '../alpine/fs-tagesordnung'
 import { fsTopEntwurf } from '../alpine/fs-top-entwurf'
+import { fsVorlagenImport } from '../alpine/fs-vorlagen-import'
+import { iosInstallHint } from '../alpine/ios-hinweis'
+import { tagListe } from '../alpine/tag-liste'
 
 Alpine.data('agendaItemPanel', agendaItemPanel)
 Alpine.data('deleteConfirmation', deleteConfirmation)
@@ -52,6 +65,14 @@ Alpine.data('factionDetail', factionDetail)
 Alpine.data('factionTitlePreview', factionTitlePreview)
 Alpine.data('fsTagesordnung', fsTagesordnung)
 Alpine.data('fsTopEntwurf', fsTopEntwurf)
+// Auswahl im Dialog „Vorlagen in die Tagesordnung importieren“ (Issue #1819)
+Alpine.data('fsVorlagenImport', fsVorlagenImport)
+// Zähler unter der TOP-Beschreibung, vorher Inline-Objekt mit Methode (#172)
+Alpine.data('beschreibungGrenze', beschreibungGrenze)
+// Tags beim Anlegen einer Aufgabe, vorher Inline-Objekt mit JSON.parse (#172)
+Alpine.data('tagListe', tagListe)
+// Hinweis „Zum Home-Bildschirm“ in Safari auf iOS, vorher Inline-Skript (#172)
+Alpine.data('iosInstallHint', iosInstallHint)
 
 // ---- Ausgelagerte Inline-Skripte (#172, CSP ohne unsafe-inline) ----------------------------
 import { letterheadForm } from '../alpine/letterhead-form'
@@ -80,6 +101,7 @@ import { registerNoeStore } from '../alpine/noe-sichtschutz'
 registerNoeStore(Alpine)
 
 // ---- Neuer Rahmen (#852): Leiste, Raum-Dialog, Blatt „Mehr“, Glocke, Personenmenü -----------------
+import { workAltRahmen } from '../alpine/dokument-ansicht'
 import { workGlocke, workGruppe, workNeu, workPerson, workRahmen } from '../alpine/work-rahmen'
 
 Alpine.data('workRahmen', workRahmen)
@@ -87,6 +109,8 @@ Alpine.data('workGruppe', workGruppe)
 Alpine.data('workGlocke', workGlocke)
 Alpine.data('workPerson', workPerson)
 Alpine.data('workNeu', workNeu)
+// Bisheriger Rahmen (templates/work/base_work_alt.html): Seitenleiste und Dokumentansicht, vorher Inline-Objekt (#172)
+Alpine.data('workAltRahmen', workAltRahmen)
 
 // ---- Anzeige automatisch speichernder htmx-Formulare (Aufgaben-Panel, #854) ----------------------
 import { autosaveAnzeige } from '../alpine/autosave-anzeige'
@@ -103,12 +127,18 @@ import { risKarte } from '../alpine/ris-karte'
 
 Alpine.data('risKarte', risKarte)
 
-// ---- Sitzungskalender im neuen Erscheinungsbild (#951): FullCalendar ohne Inline-Skript und Inline-CSS ------------
-import { sitzungsKalender } from '../alpine/sitzungs-kalender'
-
-Alpine.data('sitzungsKalender', sitzungsKalender)
+// Sitzungskalender (#951) registriert main.ts, Insight nutzt ihn auch (#172)
 
 // ---- Terminumfrage (#1489): weitere Zeile für einen Vorschlag ---------------------------------------------------
 import { terminVorschlaege } from '../alpine/termin-umfrage'
 
 Alpine.data('terminVorschlaege', terminVorschlaege)
+
+// ---- Ende-zu-Ende-Verschlüsselung (#1697): Kommentare, Eingabe, Einrichtung; Bibliothek erst bei Bedarf ----------
+import { e2eEinrichtung, e2eKommentar, e2eKommentarFormular } from '../alpine/e2e'
+import { abmeldenBeobachten } from '../e2e/lokal'
+
+Alpine.data('e2eKommentar', e2eKommentar)
+Alpine.data('e2eKommentarFormular', e2eKommentarFormular)
+Alpine.data('e2eEinrichtung', e2eEinrichtung)
+abmeldenBeobachten()

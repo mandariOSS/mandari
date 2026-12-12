@@ -140,7 +140,9 @@ def test_demo_zeigt_punkte_auch_nach_dem_neuaufbau(client_for: Any) -> None:
 
     from django.core.management import call_command
 
+    from apps.accounts.models import User
     from apps.common.demo_stadt import demo_umfang, stadtplan
+    from apps.common.feldverschluesselung import filtern
     from apps.common.management.commands.setup_demo_environment import DEMO_ORG_SLUG, DEMO_ORTE, aufbautag
     from apps.tenants.models import Membership
 
@@ -150,7 +152,9 @@ def test_demo_zeigt_punkte_auch_nach_dem_neuaufbau(client_for: Any) -> None:
 
     call_command("setup_demo_environment", stdout=io.StringIO())
     call_command("setup_demo_environment", stdout=io.StringIO())
-    vorsitz = Membership.objects.get(organization__slug=DEMO_ORG_SLUG, user__email__startswith="demo-vorsitz@")
+    vorsitz = Membership.objects.get(
+        organization__slug=DEMO_ORG_SLUG, user__in=filtern(User.objects, email__startswith="demo-vorsitz@")
+    )
 
     daten = client_for(vorsitz.user).get(reverse("work:ris_map_data", kwargs={"org_slug": DEMO_ORG_SLUG})).json()
 

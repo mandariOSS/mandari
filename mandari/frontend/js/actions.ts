@@ -97,7 +97,7 @@ function meldeKopiert(status: Element | null, text: string): void {
 }
 
 /** Text in die Zwischenablage; `false`, wenn der Browser es nicht erlaubt (ohne HTTPS, ohne Berechtigung). */
-async function inZwischenablage(text: string): Promise<boolean> {
+export async function inZwischenablage(text: string): Promise<boolean> {
   if (!text || !navigator.clipboard) return false
   try {
     await navigator.clipboard.writeText(text)

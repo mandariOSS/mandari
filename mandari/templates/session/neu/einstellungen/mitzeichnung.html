@@ -1,5 +1,5 @@
 {% extends "session/base_session.html" %}
-{% load befehle %}
+{% load befehle verschluesselung %}
 {% comment %}
 Einstellungen › Vorlagen › Mitzeichnung und Ämter im neuen Rahmen (Issues #43, #944): links die Mitzeichnungsregeln als
 geordnete Liste (Reihenfolge, Amt, Vorlagenart), Löschen als Symbolknopf mit Rückfrage, „Hinzufügen“ am Ende; ohne Ämter
@@ -74,7 +74,7 @@ department_assignment); Kontext CosignSettingsView.
                     <div class="min-w-0 flex-1 basis-56">
                         <p class="text-sm liste-name">{{ su.user.email }}</p>
                         <div class="flex flex-wrap items-center gap-x-3 text-[0.8125rem] text-gray-700 dark:text-gray-300">
-                            {% for dep in su.departments.all %}
+                            {% for dep in su.departments.all|sortiert %}
                             {% if can_assign_departments %}
                             <form method="post" action="{% url 'session:department_assignment' tenant_slug=tenant_slug %}" class="inline-flex items-center">
                                 {% csrf_token %}

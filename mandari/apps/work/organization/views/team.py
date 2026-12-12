@@ -24,6 +24,7 @@ from apps.work.befehle._dienste import angabe
 from apps.work.faction import deletion, reihe
 from apps.work.faction.models import FactionMeetingSchedule
 from apps.work.faction.visibility import can_view_internal
+from apps.work.motions import organisationsfreigaben
 from apps.work.rahmen import NeueVorlageMixin
 from hub.commands import Ergebnis
 
@@ -109,6 +110,8 @@ class OrganizationSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         # Weitere Parteien (read-only wie die Kommunen: Die Zuordnung pflegt die Plattform über mandari-Admin und ERP;
         # andere Parteien der Plattform sieht die Organisation nicht)
         context["linked_parties"] = selectors.linked_parties(self.organization)
+        # Teilen mit anderen Organisationen (Issue #582): in der Suche der eigenen Partei auffindbar (Standard: ja)
+        context["in_parteisuche"] = organisationsfreigaben.in_parteisuche(self.organization)
         # Anmeldesicherheit (Issue #1230): alle Rollen mit ihrer Zwei-Faktor-Pflicht
         if einstellungen.ist_sicherheit(self.request):
             context["rollen_zweiter_faktor"] = selectors.roles_two_factor(self.organization)
@@ -121,6 +124,7 @@ class OrganizationSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
             "update_general": self._update_general,
             "update_contact": self._update_contact,
             "update_security": self._update_security,
+            "update_discoverability": self._update_discoverability,
         }.get(request.POST.get("action"))
         if aktion is not None:
             name, inhalt, erfolg, anlagen = aktion(request)
@@ -160,6 +164,16 @@ class OrganizationSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         # Ungesetzte Checkboxen fehlen im POST ganz; die Anwesenheit des Feldes genügt
         inhalt = {"require_2fa": "require_2fa" in request.POST}
         return stammdaten.SICHERHEIT, inhalt, "Anmeldesicherheit gespeichert.", {}
+
+    @staticmethod
+    def _update_discoverability(request) -> tuple[str, dict[str, Any], str, dict[str, Any]]:
+        inhalt = {"discoverable": "discoverable" in request.POST}
+        erfolg = (
+            "Ihre Organisation ist in der Suche der Partei auffindbar."
+            if inhalt["discoverable"]
+            else ("Ihre Organisation ist aus der Suche der Partei ausgetragen.")
+        )
+        return stammdaten.AUFFINDBAR, inhalt, erfolg, {}
 
 
 def _kennung(request, feld: str) -> str | None:
@@ -480,10 +494,15 @@ class OrganizationFactionSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateV
             messages.success(request, f"„{title}“ entfernt. Bereits angelegte Sitzungen behalten ihre TOPs.")
 
 
+#: Auswahl „Gelöschte Dokumente endgültig löschen nach“ (Issue #1820); leer = nie
+PAPIERKORB_WAHL = (("30", "30 Tagen"), ("90", "3 Monaten"), ("", "Nie (nur von Hand)"))
+
+
 class OrganizationDocumentsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
     """
     Einstellungen › Dokumente › Übersicht. Im neuen Erscheinungsbild die einzige Übersicht der Dokumente; die
-    Dokumenteinstellungen (``document_settings``) leiten seit Issue #1230 hierher weiter.
+    Dokumenteinstellungen (``document_settings``) leiten seit Issue #1230 hierher weiter. Dazu die Frist des
+    Papierkorbs (Issue #1820, Befehl ``work.organization.update_trash_retention``).
     """
 
     template_name = "work/organization/documents.html"
@@ -498,4 +517,32 @@ class OrganizationDocumentsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context.update(selectors.document_settings_context(self.organization))
         # Seit Issue #1230 die einzige Übersicht: dazu der Briefkopf aus den bisherigen Dokumenteinstellungen
         context.update(selectors.letterhead_overview(self.organization))
+        tage = self.organization.papierkorb_tage
+        context.update(
+            {
+                "papierkorb_wahl": PAPIERKORB_WAHL,
+                "papierkorb_wert": str(tage) if tage else "",
+                "papierkorb_text": dict(PAPIERKORB_WAHL).get(str(tage) if tage else "", ""),
+                "darf_papierkorb": selectors.permission_checker(self.membership).has_permission(stammdaten.BEARBEITEN),
+            }
+        )
         return context
+
+    def post(self, request, *args, **kwargs):
+        """Frist des Papierkorbs speichern (einziges Formular dieser Seite mit Schreibweg)."""
+        if request.POST.get("action") == "update_trash_retention":
+            wert = request.POST.get("days", "").strip()
+            # Nur die angebotenen Werte werden übersetzt; alles andere lehnt der Befehl ab (422), nie als „nie“
+            tage: int | str | None = {"30": 30, "90": 90, "": None}.get(wert, wert)
+            ergebnis = ausfuehren(request, stammdaten.PAPIERKORB, {"days": tage})
+            if ergebnis.ok:
+                messages.success(
+                    request,
+                    "Gespeichert. Gelöschte Dokumente bleiben im Papierkorb, bis Sie sie von Hand löschen."
+                    if tage is None
+                    else f"Gespeichert. Gelöschte Dokumente werden nach {dict(PAPIERKORB_WAHL).get(wert, wert)} "
+                    "endgültig gelöscht.",
+                )
+            else:
+                messages.error(request, ergebnis.meldung)
+        return redirect("work:organization_documents", org_slug=self.organization.slug)

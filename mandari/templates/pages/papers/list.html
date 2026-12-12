@@ -1,4 +1,5 @@
 {% extends "base_insight.html" %}
+{% load webmcp %}
 {% load static %}
 
 {% block title %}Vorgänge{% if page_obj.number > 1 %} – Seite {{ page_obj.number }}{% endif %}{% endblock %}
@@ -7,7 +8,7 @@
 <c-insight.kopfband titel="Vorgänge" text="{% if active_body %}Vorlagen, Anträge und Anfragen von {{ active_body.get_display_name }} mit Beratungsverlauf und Dokumenten.{% else %}Bitte wählen Sie eine Kommune aus.{% endif %}">
     <!-- Filters -->
     <div class="mb-4">
-        <form method="get" role="search" class="flex flex-col sm:flex-row gap-3 max-w-4xl" id="paper-filter-form" hx-history="false">
+        <form {% webmcp_werkzeug "vorgaenge_filtern" %} method="get" role="search" class="flex flex-col sm:flex-row gap-3 max-w-4xl" id="paper-filter-form" hx-history="false">
             {% comment %}Eingabetaste: genau ein passender Treffer für eine Vorlagennummer öffnet den Vorgang (Issue #1102). Suche und Filter stehen in der Adresse (hx-push-url, Issue #1260); „direkt“ nicht, ein geteilter Link öffnet die Liste. Ohne Schnappschuss im Verlauf (hx-history), „Zurück“ lädt die Auswahl aus der Adresse{% endcomment %}
             <input type="hidden" name="direkt" value="1">
             <div class="relative flex-1 min-w-0">
@@ -15,7 +16,7 @@
                 <label for="search-papers" class="sr-only">Vorgang suchen</label>
                 <input type="search"
                        id="search-papers"
-                       name="q"
+                       name="q" {% webmcp_feld "vorgaenge_filtern" "q" %}
                        value="{{ request.GET.q }}"
                        placeholder="Titel oder Vorlagen-Nr."
                        hx-get="{{ request.path }}"

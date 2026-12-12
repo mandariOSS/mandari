@@ -1,0 +1,46 @@
+{% comment %}
+Ein Dokument einer anderen Organisation lesen (Issue #582), gemeinsam für beide Erscheinungsbilder: Angaben, Text wie
+in der Druckansicht (bereinigt, druck_inhalt), Anhänge und Export, soweit die Freigabe Herunterladen erlaubt. Keine
+Versionen, Kommentare, Freigabelisten oder Verwaltung. Kontext: GeteiltesDokumentView.
+{% endcomment %}
+<div class="max-w-[820px]">
+    <dl class="flex flex-wrap gap-x-8 gap-y-1 text-[0.8125rem] text-gray-600 dark:text-gray-400">
+        <div><dt class="inline">Gehört</dt> <dd class="inline font-medium text-gray-900 dark:text-white">{{ eigentuemerin.name }}</dd></div>
+        <div><dt class="inline">Art</dt> <dd class="inline text-gray-900 dark:text-white">{{ motion.get_type_display }}</dd></div>
+        <div><dt class="inline">Stand</dt> <dd class="inline text-gray-900 dark:text-white">{{ motion.get_status_display }}</dd></div>
+        <div><dt class="inline">Geteilt seit</dt> <dd class="inline text-gray-900 dark:text-white">{{ geteilt_seit|date:"d.m.Y" }}{% if gilt_bis %}, bis {{ gilt_bis|date:"d.m.Y" }}{% endif %}</dd></div>
+    </dl>
+    {% if darf_herunterladen %}
+    <div class="mt-4 flex flex-wrap gap-2">
+        <c-ui.button href="{% url 'work:geteiltes_dokument_export' org_slug=organization.slug motion_id=motion.id %}?format=pdf" variant="secondary" size="sm" icon="file-down">PDF herunterladen</c-ui.button>
+        <c-ui.button href="{% url 'work:geteiltes_dokument_export' org_slug=organization.slug motion_id=motion.id %}?format=docx" variant="secondary" size="sm" icon="file-text">Word herunterladen</c-ui.button>
+    </div>
+    {% endif %}
+
+    <article class="mt-6 border-t border-gray-200 dark:border-gray-800 pt-6 prose prose-sm dark:prose-invert max-w-none" aria-label="Text des Dokuments" data-testid="geteilter-text">
+        {% if zu_gross %}
+        <p>Der Text ist für die Ansicht zu umfangreich. {% if darf_herunterladen %}Laden Sie das Dokument als Word-Datei herunter.{% endif %}</p>
+        {% else %}
+        {{ inhalt|safe }}
+        {% endif %}
+    </article>
+
+    {% if anhaenge %}
+    <c-rahmen.abschnitt titel="Anhänge" titel_id="anhaenge-titel" class="mt-8">
+        <ul class="mt-2 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800">
+            {% for anhang in anhaenge %}
+            <li class="flex items-center gap-3 py-2.5 text-sm">
+                <c-ui.icon name="paperclip" class="shrink-0 text-gray-500 dark:text-gray-400" />
+                {% if darf_herunterladen %}
+                <a href="{% url 'work:geteilter_anhang' org_slug=organization.slug motion_id=motion.id document_id=anhang.id %}" class="flex-1 min-w-0 truncate font-medium text-gray-900 dark:text-white hover:underline underline-offset-4">{{ anhang.filename }}</a>
+                {% else %}
+                <span class="flex-1 min-w-0 truncate text-gray-900 dark:text-white">{{ anhang.filename }}</span>
+                {% endif %}
+                <span class="shrink-0 text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ anhang.file_size|filesizeformat }}</span>
+            </li>
+            {% endfor %}
+        </ul>
+        {% if not darf_herunterladen %}<c-rahmen.satz>{{ eigentuemerin.name }} hat das Herunterladen für diese Freigabe nicht erlaubt.</c-rahmen.satz>{% endif %}
+    </c-rahmen.abschnitt>
+    {% endif %}
+</div>

@@ -121,6 +121,8 @@ export interface SatzKonfig {
   treu_einzelzeilen?: boolean
   /** Titel des Dokuments: steht beim generierten Briefkopf im Kopf der ersten Seite */
   titel?: string
+  /** Vorlage in Session (Issue #150): Dokument aus festen Abschnitten (frontend/editor/vorlage.ts) */
+  vorlage?: boolean
   /** Wasserzeichen quer über jeder Seite, etwa „Entwurf“ (Dokument als Entwurf gekennzeichnet, #1600); leer: keines */
   wasserzeichen?: string
   /** Schriftdateien (Schlüssel → CSS-Familie), die der Text braucht */

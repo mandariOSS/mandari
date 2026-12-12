@@ -35,7 +35,7 @@
                     </button>
                 </form>
                 {% if can_delete_schedules %}
-                <button type="button" x-data @click="document.getElementById('delete-schedule-{{ schedule.id }}').showModal()"
+                <button type="button" x-data @click="$dialogOeffnen('delete-schedule-{{ schedule.id }}')"
                         aria-haspopup="dialog" aria-controls="delete-schedule-{{ schedule.id }}"
                         class="px-2.5 py-1.5 text-xs font-medium text-red-600 bg-red-50 rounded-lg hover:bg-red-100">Löschen …</button>
                 {% endif %}

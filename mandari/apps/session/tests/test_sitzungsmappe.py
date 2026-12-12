@@ -38,6 +38,7 @@ from reportlab.lib.pagesizes import A4, landscape
 from reportlab.pdfgen import canvas
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import verschluesseln
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -124,8 +125,14 @@ def _build(meeting: SessionMeeting, variant: str) -> Package:
     return package
 
 
+def _gelesen(datei: Any) -> bytes:
+    """Inhalt über das Feld: Im Speicher liegen Mappen und Anlagen verschlüsselt (Issue #1695)."""
+    with datei.lesen() as handle:
+        return bytes(handle.read())
+
+
 def _pdf_of(package: Package) -> PdfReader:
-    return PdfReader(io.BytesIO(Path(package.pdf_file.path).read_bytes()))
+    return PdfReader(io.BytesIO(_gelesen(package.pdf_file)))
 
 
 def _texts(reader: PdfReader) -> list[str]:
@@ -149,7 +156,7 @@ def _outline(reader: PdfReader) -> list[tuple[str, int]]:
 
 
 def _zip_of(package: Package) -> zipfile.ZipFile:
-    return zipfile.ZipFile(io.BytesIO(Path(package.zip_file.path).read_bytes()))
+    return zipfile.ZipFile(io.BytesIO(_gelesen(package.zip_file)))
 
 
 def _client(tenant: SessionTenant, name: str, perms: set[str], *, admin: bool = False) -> Client:
@@ -543,7 +550,9 @@ class TestFassungen:
 
 class TestZip:
     def test_umlaute_sonderzeichen_und_bereinigte_pfade(self, welt: Welt) -> None:
-        SessionAgendaItem.objects.filter(pk=welt.top1.pk).update(name="Haushalt 2026/2027: Änderungen?")
+        SessionAgendaItem.objects.filter(pk=welt.top1.pk).update(
+            name=verschluesseln(welt.tenant, "session.SessionAgendaItem.name", "Haushalt 2026/2027: Änderungen?")
+        )
         _attach(welt.tenant, "Ärger über Öffnungszeiten <Entwurf>.pdf", _pdf("AERGER"), paper=welt.paper)
         _attach(welt.tenant, "..\\..\\boese.pdf", _pdf("BOESE"), paper=welt.paper)
         _attach(welt.tenant, "Plan.PDF", _pdf("ZWEITER-PLAN"), paper=welt.paper)
@@ -563,7 +572,7 @@ class TestZip:
             assert ".." not in info.filename.split("/"), info.filename
             if not info.filename.isascii():
                 assert info.flag_bits & 0x800, f"UTF-8-Flag fehlt: {info.filename}"
-        assert archive.read(f"{ordner}/Plan (2).pdf") == Path(welt.plan_pdf.file.path).read_bytes()
+        assert archive.read(f"{ordner}/Plan (2).pdf") == _gelesen(welt.plan_pdf.file)
         assert archive.testzip() is None
 
     @pytest.mark.parametrize(

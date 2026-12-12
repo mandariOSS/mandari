@@ -1,0 +1,26 @@
+{% load befehle %}
+{% comment %}
+Formular „Rolle zuweisen“ der Seite „Rechte mit Geltungsbereich“ (Issue #775), gemeinsam für beide
+Erscheinungsbilder (session/neu/einstellungen/zuweisungen.html, session/settings/user_assignments.html).
+Kontext: available_roles, bereiche {art: [(kennung, name)]}. Ziel: UserAssignmentsView (Befehl
+session.role_assignment.create).
+{% endcomment %}
+<form method="post" class="mt-3 space-y-4">
+    <div class="grid gap-4 sm:grid-cols-2">
+        <c-form.select name="role" id="zuweisen-rolle" label="Rolle" required dicht>
+            {% for role in available_roles %}<option value="{{ role.id }}">{{ role.name }}</option>{% endfor %}
+        </c-form.select>
+        <c-form.select name="bereich" id="zuweisen-bereich" label="Geltungsbereich" required dicht>
+            {% if bereiche.koerperschaft %}<optgroup label="Körperschaft">{% for kennung, name in bereiche.koerperschaft %}<option value="koerperschaft:{{ kennung }}">{{ name }}</option>{% endfor %}</optgroup>{% endif %}
+            {% if bereiche.gremium %}<optgroup label="Gremium">{% for kennung, name in bereiche.gremium %}<option value="gremium:{{ kennung }}">{{ name }}</option>{% endfor %}</optgroup>{% endif %}
+            {% if bereiche.amt %}<optgroup label="Amt mit den Sachgebieten darunter">{% for kennung, name in bereiche.amt %}<option value="amt:{{ kennung }}">{{ name }}</option>{% endfor %}</optgroup>{% endif %}
+            <optgroup label="Ganzer Mandant"><option value="mandant:">Ganzer Mandant, nur mit Ende</option></optgroup>
+        </c-form.select>
+        <c-form.field name="gueltig_von" id="zuweisen-von" type="date" label="Gültig ab" help="Ohne Angabe sofort." dicht />
+        <c-form.field name="gueltig_bis" id="zuweisen-bis" type="date" label="Gültig bis" help="Ohne Angabe unbefristet." dicht />
+    </div>
+    <c-form.field name="note" id="zuweisen-anlass" label="Anlass" help="Steht im Prüfprotokoll, z. B. Vertretung oder Zuständigkeit." maxlength="500" required dicht />
+    <c-ui.button type="submit" variant="secondary" size="sm" icon="shield-check">Zuweisen</c-ui.button>
+    {% csrf_token %}
+    {% idempotenzschluessel %}
+</form>

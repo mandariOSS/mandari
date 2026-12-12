@@ -51,7 +51,7 @@ def umfrage_inhalt(post: Any) -> dict[str, Any]:
             inhalt[vertrag] = post.getlist(formular)
         elif vertrag in ("answer_by", "meeting_type"):
             inhalt[vertrag] = str(post.get(formular, "")).strip() or None
-        elif vertrag == "ask":
+        elif vertrag in ("ask", "results_visibility"):
             if post.get(formular):
                 inhalt[vertrag] = str(post[formular])
         else:
@@ -115,8 +115,10 @@ class UmfrageView(WorkViewMixin, TemplateView):
         context["umfrage"] = gefunden
         context["beschreibung"] = gefunden.get_description_decrypted() or ""
         context["uebersicht"] = umfrage.uebersicht(gefunden, eigene.membership)
-        context["darf_antworten"] = gefunden.abgeschlossen_am is None and umfrage.ist_gefragt(
-            gefunden, eigene.membership
+        context["darf_antworten"] = (
+            gefunden.abgeschlossen_am is None
+            and not umfrage.frist_sperrt(gefunden)
+            and umfrage.ist_gefragt(gefunden, eigene.membership)
         )
         context["darf_aendern"] = umfrage.darf_aendern(eigene.membership, gefunden)
         # Der Weg zum festgelegten Termin nur für die, die ihn sehen (er gehört den Gefragten)
@@ -124,6 +126,12 @@ class UmfrageView(WorkViewMixin, TemplateView):
             gefunden.termin_id and termine.finden(eigene.membership, gefunden.termin_id) is not None
         )
         context.update(umfrage.sitzung_kontext(gefunden, eigene.membership))
+        # Link für Gäste (Issue #1489): signiert, für alle sichtbar, die die Umfrage ändern dürfen
+        from . import gaeste
+
+        context["gast_link"] = (
+            gaeste.link(gefunden) if context["darf_aendern"] and gefunden.gast_link_seit is not None else ""
+        )
         return context
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
@@ -226,3 +234,28 @@ class UmfrageLoeschenView(WorkViewMixin, View):
             return redirect("work:terminumfrage", org_slug=ansicht.organization.slug, umfrage_id=gefunden.pk)
         messages.success(request, "Terminumfrage gelöscht.")
         return _kalender(ansicht)
+
+
+class UmfrageGaesteView(WorkViewMixin, View):
+    """
+    Link für Gäste ohne Konto einschalten, erneuern oder widerrufen (Issue #1489, Befehle
+    ``work.appointment_poll.share_link`` und ``.revoke_link``).
+    """
+
+    permission_required = "meetings.view"
+
+    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        ansicht: Any = self
+        gefunden = _gefunden(ansicht, kwargs["umfrage_id"])
+        if not umfrage.darf_aendern(ansicht.membership, gefunden):
+            raise PermissionDenied("Keine Berechtigung, Gäste zu dieser Terminumfrage einzuladen.")
+        widerrufen = request.POST.get("aktion") == "widerrufen"
+        name = befehle.UMFRAGE_LINK_WIDERRUFEN if widerrufen else befehle.UMFRAGE_LINK
+        ergebnis = ausfuehren(request, name, {"appointment_poll": str(gefunden.pk)})
+        if not ergebnis.ok:
+            messages.error(request, ergebnis.meldung)
+        elif widerrufen:
+            messages.success(request, "Link für Gäste widerrufen. Antworten von Gästen bleiben in der Umfrage.")
+        else:
+            messages.success(request, "Der Link für Gäste steht in der Nebenspalte. Ein früherer Link gilt nicht mehr.")
+        return redirect("work:terminumfrage", org_slug=ansicht.organization.slug, umfrage_id=gefunden.pk)

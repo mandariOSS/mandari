@@ -25,6 +25,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import reverse
 
+from apps.accounts.models import User
 from apps.common.tests.factories import MembershipFactory, UserFactory
 from apps.tenants.models import Membership
 from apps.work.faction.models import FactionAuditLog
@@ -347,8 +348,18 @@ def test_teilen_dialog_und_einladung_setzen_den_schalter(org: Any, freigebende: 
         folder_ids=[str(ordner.id)],
         allow_download=False,
     )
-    assert MotionShare.objects.get(motion=eigenes, user__email="neu@example.org").allow_download is False
-    assert FolderGuestShare.objects.get(folder=ordner, user__email="neu@example.org").allow_download is False
+    assert (
+        MotionShare.objects.get(
+            motion=eigenes, user__email_index=User.objects.email_index("neu@example.org")
+        ).allow_download
+        is False
+    )
+    assert (
+        FolderGuestShare.objects.get(
+            folder=ordner, user__email_index=User.objects.email_index("neu@example.org")
+        ).allow_download
+        is False
+    )
 
 
 @pytest.mark.django_db
@@ -413,7 +424,9 @@ def test_freigabe_findet_konten_in_jeder_schreibweise(org: Any, freigebende: Any
     dokument = Motion.objects.create(organization=org, author=freigebende, title="Antrag", visibility="shared")
     ordner = DocumentFolder.objects.create(organization=org, name="Extern", created_by=freigebende)
     gast = _gast(org)
-    type(gast.user).objects.filter(pk=gast.user.pk).update(email="Gast.Person@example.org")
+    # Altbestand vor #1397 und vor der Verschlüsselung (#1696): Klartext ohne Blind-Index
+    with override_settings(FELDVERSCHLUESSELUNG=False):
+        type(gast.user).objects.filter(pk=gast.user.pk).update(email="Gast.Person@example.org", email_index=None)
     client = client_for(freigebende.user)
 
     client.post(
@@ -431,8 +444,9 @@ def test_freigabe_findet_konten_in_jeder_schreibweise(org: Any, freigebende: Any
     # Zwei Gäste, deren Adressen sich nur in der Schreibweise unterscheiden: Eine dritte Schreibweise trifft
     # keinen von beiden, die genaue trifft genau das gemeinte Konto.
     erster, zweiter = _gast(org, "paar-a@example.org"), _gast(org, "paar-b@example.org")
-    type(erster.user).objects.filter(pk=erster.user.pk).update(email="Paar.Gast@example.org")
-    type(zweiter.user).objects.filter(pk=zweiter.user.pk).update(email="PAAR.gast@example.org")
+    with override_settings(FELDVERSCHLUESSELUNG=False):
+        type(erster.user).objects.filter(pk=erster.user.pk).update(email="Paar.Gast@example.org", email_index=None)
+        type(zweiter.user).objects.filter(pk=zweiter.user.pk).update(email="PAAR.gast@example.org", email_index=None)
     ordner_url = _url("document_folder_share", org, folder_id=ordner.id)
 
     assert client.post(ordner_url, {"email": "paar.gast@example.org", "level": "view"}).status_code == 400

@@ -14,7 +14,7 @@ Kontext: is_2fa_enabled, two_factor_required.
         <c-ui.button href="{% url 'accounts:security_keys' %}?next={{ request.path|urlencode }}" variant="secondary" size="sm" icon="key-round">Sicherheitsschlüssel</c-ui.button>
         {% if not two_factor_required %}
         <c-ui.button variant="ghost" size="sm" class="text-red-700 dark:text-red-400"
-                     @click="confirmAction({ title: '2FA deaktivieren', message: 'Das Deaktivieren von 2FA verringert die Sicherheit Ihres Kontos erheblich. Sind Sie sicher?', confirmText: 'Deaktivieren', variant: 'danger' }).then(ok => { if(ok) showDisable2faModal = true })">Abschalten</c-ui.button>
+                     @click="zweiFaktorAbschalten">Abschalten</c-ui.button>
         {% endif %}
     </div>
     {% if two_factor_required %}<c-rahmen.satz>Für Ihr Konto vorgeschrieben, abschalten ist nicht möglich.</c-rahmen.satz>{% endif %}

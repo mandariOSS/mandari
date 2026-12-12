@@ -143,17 +143,15 @@ def last_access(member: Membership) -> str | None:
     """
     from apps.work.faction.models import FactionAuditLog
 
-    changes = (
+    # Die Änderungen sind verschlüsselt (#1695): den jüngsten Eintrag mit „Zugang“ nach dem Laden suchen
+    eintraege = (
         FactionAuditLog.objects.filter(
-            organization_id=member.organization_id,
-            model_name=type(member).__name__,
-            object_id=member.pk,
-            changes__has_key="Zugang",
+            organization_id=member.organization_id, model_name=type(member).__name__, object_id=member.pk
         )
         .order_by("-created_at", "-seq")
         .values_list("changes", flat=True)
-        .first()
     )
+    changes = next((c for c in eintraege.iterator(chunk_size=200) if isinstance(c, dict) and "Zugang" in c), None)
     if not isinstance(changes, dict) or not isinstance(changes.get("Zugang"), dict):
         return None
     new = changes["Zugang"].get("neu")

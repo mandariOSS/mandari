@@ -12,7 +12,7 @@ lesbar – mit Hinweis und ohne Antwortquoten je Person und Fraktion. Stellen, B
 antworten mit 404.
 """
 
-from django.db.models import Case, Count, F, Q, Value, When
+from django.db.models import Case, Count, F, IntegerField, Q, Value, When
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -22,7 +22,7 @@ from apps.common.params import uuid_param
 from hub.ris import selectors as ris_selectors
 
 from .. import throttle
-from ..models import OParlPerson, PublicQuestion
+from ..models import PublicQuestion
 from ..services import personen_liste, personen_sichtbarkeit, question_service
 from ._helpers import ActiveBodyRequiredMixin, get_active_body, link_confirmation
 
@@ -109,7 +109,13 @@ class QuestionPortalView(ActiveBodyRequiredMixin, ListView):
 
         sort = get.get("sort", "neu")
         if sort == "offen":
-            qs = qs.order_by("answer_status", "published_at")
+            # Nur die veröffentlichte Antwort zählt: Eine Antwort, die auf die Moderation wartet, steht wie eine Frage
+            # ohne Antwort (nach ``answer_status`` sortiert, käme sie hinter alle offenen und verriete sich)
+            qs = qs.annotate(
+                antwort_veroeffentlicht=Case(
+                    When(answer_status="published", then=Value(1)), default=Value(0), output_field=IntegerField()
+                )
+            ).order_by("antwort_veroeffentlicht", "published_at")
         elif sort == "beantwortet":
             # Der Zeitpunkt einer noch nicht veröffentlichten Antwort zählt nicht für die Reihenfolge
             qs = qs.annotate(
@@ -271,7 +277,9 @@ class AskQuestionView(QuestionsEnabledRequiredMixin, FormView):
 
     def dispatch(self, request, *args, **kwargs):
         self.active_body = get_active_body(request)
-        self.person = get_object_or_404(OParlPerson, pk=kwargs["pk"], deleted=False)
+        self.person = ris_selectors.existing_persons_by_ids([kwargs["pk"]]).first()
+        if self.person is None:
+            raise Http404
         if self.active_body and self.person.body_id != self.active_body.id:
             raise Http404
         if not question_service.is_mandate_holder(self.person) or not personen_sichtbarkeit.ist_oeffentlich(
@@ -311,9 +319,8 @@ class AskQuestionView(QuestionsEnabledRequiredMixin, FormView):
             form.add_error(None, "Es wurden gerade zu viele Fragen gestellt. Bitte versuchen Sie es später erneut.")
             return self.form_invalid(form)
 
-        question = question_service.frage_einreichen(form, self.person)
-
-        question_service.send_verification_email(question)
+        # Speichert die Frage und bittet per Mail um Bestätigung (aus der Anfrage oder aus dem Abonnement, #529)
+        question_service.frage_einreichen(form, self.person)
         return redirect("insight_core:insight:question_submitted")
 
 
@@ -338,8 +345,7 @@ class VerifyQuestionView(QuestionsEnabledRequiredMixin, View):
 
     def post(self, request, token):
         question = self._question_or_404(token)
-        question_service.frage_bestaetigen(question)
-        question_service.send_moderation_notification(question, kind="question")
+        question_service.frage_bestaetigen(question)  # informiert auch die Moderation (#529)
         return render(request, "pages/questions/verified.html", {"question": question})
 
 
@@ -368,8 +374,8 @@ class AnswerQuestionView(QuestionsEnabledRequiredMixin, FormView):
         return context
 
     def form_valid(self, form):
+        # informiert auch die Moderation (#529)
         question_service.antwort_einreichen(self.question, form.cleaned_data["answer_text"])
-        question_service.send_moderation_notification(self.question, kind="answer")
         return render(self.request, "pages/questions/answer_submitted.html", {"question": self.question})
 
 

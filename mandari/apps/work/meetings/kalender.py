@@ -131,18 +131,6 @@ def _eintrag(art: str, kennung: Any, titel: str, url: str, **felder: Any) -> dic
     }
 
 
-def _eigene_bedingung(eigene: set[Any], eigene_adressen: set[str]) -> Q:
-    """
-    Sitzung eines eigenen Gremiums: zugeordnet oder (ohne Zuordnung) mit dessen Adresse an erster oder zweiter Stelle
-    im Rohdatensatz, wie ``OParlMeeting.get_display_name`` die Gremien liest.
-    """
-    bedingung = Q(organizations__in=list(eigene))
-    if eigene_adressen:
-        adressen = list(eigene_adressen)
-        bedingung |= Q(raw_json__organization__0__in=adressen) | Q(raw_json__organization__1__in=adressen)
-    return bedingung
-
-
 def _sitzungen(
     organization: Any, start: datetime, end: datetime, eigene: set[Any], wahl: set[str]
 ) -> list[dict[str, Any]]:
@@ -157,12 +145,9 @@ def _sitzungen(
     bodies = selectors.organization_bodies(organization)
     if bodies is None:
         return []
-    alle = selectors.meetings_between(bodies, start, end).order_by("start", "pk")
-    if eigene:
-        eigene_sitzungen = alle.filter(_eigene_bedingung(eigene, ris.organization_external_ids(eigene))).distinct()
-        abfragen = {"sitzung": eigene_sitzungen, "gremium": alle.exclude(pk__in=eigene_sitzungen.values("pk"))}
-    else:
-        abfragen = {"sitzung": alle}
+    # Eigene Gremien: zugeordnet oder mit ihrer Adresse im Rohdatensatz (``ris.calendar_meetings``)
+    eigene_sitzungen, weitere = ris.calendar_meetings(bodies, start, end, eigene)
+    abfragen = {"sitzung": eigene_sitzungen} if weitere is None else {"sitzung": eigene_sitzungen, "gremium": weitere}
     eintraege = []
     for art, abfrage in abfragen.items():
         if art not in wahl:

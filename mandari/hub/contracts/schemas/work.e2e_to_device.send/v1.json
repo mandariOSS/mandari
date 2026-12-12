@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.e2e_to_device.send:v1",
+  "title": "Nachricht an Geräte senden (Ende-zu-Ende)",
+  "description": "Stellt Nachrichten an Geräte der Gruppe zu (sendToDevice): Olm-Chiffrat mit Gruppenschlüsseln oder Schritte einer Verifizierung, die kein Geheimnis enthalten. Die Quittung nennt unter count die Zahl zugestellter Nachrichten. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_type",
+    "messages"
+  ],
+  "properties": {
+    "event_type": {
+      "title": "Art",
+      "description": "Art der Nachricht im Matrix-Format.",
+      "type": "string",
+      "enum": [
+        "m.room.encrypted",
+        "m.room_key.withheld",
+        "m.room_key_request",
+        "m.secret.request",
+        "m.key.verification.request",
+        "m.key.verification.ready",
+        "m.key.verification.start",
+        "m.key.verification.accept",
+        "m.key.verification.key",
+        "m.key.verification.mac",
+        "m.key.verification.cancel",
+        "m.key.verification.done"
+      ]
+    },
+    "messages": {
+      "title": "Nachrichten",
+      "description": "JSON-Text {Identität: {Gerät oder *: Inhalt}}.",
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 1000000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "event_type": "m.room.encrypted",
+      "messages": "{\"@3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c:e2e.mandari\":{\"ABCDEFGHIJ\":{\"algorithm\":\"m.olm.v1.curve25519-aes-sha2\",\"ciphertext\":{}}}}"
+    }
+  ]
+}

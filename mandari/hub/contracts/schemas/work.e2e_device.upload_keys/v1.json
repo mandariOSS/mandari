@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.e2e_device.upload_keys:v1",
+  "title": "Geräteschlüssel hochladen (Ende-zu-Ende)",
+  "description": "Lädt öffentliche Geräteschlüssel, Einmal- und Ersatzschlüssel eines Geräts der eigenen Identität hoch (Format der Matrix-Schnittstelle, keys/upload). Ein neues Gerät entsteht mit seinen Geräteschlüsseln. Die Quittung nennt unter one_time_key_counts die Zahl freier Einmalschlüssel je Algorithmus. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "device_id",
+    "keys"
+  ],
+  "properties": {
+    "device_id": {
+      "title": "Gerät",
+      "description": "Kennung des Geräts (Browser-Profil), vom Gerät selbst erzeugt, etwa ABCDEFGHIJ.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "display_name": {
+      "title": "Bezeichnung",
+      "description": "Name des Geräts für die eigene Geräteliste, etwa Firefox unter Windows.",
+      "type": "string",
+      "maxLength": 100
+    },
+    "keys": {
+      "title": "Schlüssel",
+      "description": "JSON-Text mit device_keys, one_time_keys und fallback_keys (nur öffentliche Schlüssel).",
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 200000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "device_id": "ABCDEFGHIJ",
+      "display_name": "Firefox unter Windows",
+      "keys": "{\"one_time_keys\":{\"signed_curve25519:AAAAAQ\":{\"key\":\"zKbLg+NrIjpnagy+pIY6uPL4ZwEG2v+8F9lmgsnlZzs\",\"signatures\":{}}}}"
+    }
+  ]
+}

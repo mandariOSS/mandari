@@ -29,6 +29,18 @@ spec:
     - host: {{ .Values.domain | quote }}
       http:
         paths:
+          {{- if .Values.webPublic.enabled }}
+          # Bürgerportal an die Prozessrolle web-public (Issue #1593); die längeren Pfade gewinnen vor "/"
+          {{- range list "/insight" "/public" }}
+          - path: {{ . }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "mandari.fullname" $ }}-web-public
+                port:
+                  number: {{ $.Values.service.port }}
+          {{- end }}
+          {{- end }}
           - path: /
             pathType: Prefix
             backend:
@@ -58,12 +70,12 @@ metadata:
   labels:
     {{- include "mandari.labels" . | nindent 4 }}
 spec:
-  # Datenbank, Cache und Suchindex nehmen nur Verbindungen aus dieser Installation an.
+  # Datenbank, Cache, Suchindex und Gotenberg nehmen nur Verbindungen aus dieser Installation an.
   podSelector:
     matchExpressions:
       - key: app.kubernetes.io/component
         operator: In
-        values: [postgres, redis, elasticsearch]
+        values: [postgres, redis, elasticsearch, gotenberg]
       - key: app.kubernetes.io/instance
         operator: In
         values: [{{ .Release.Name }}]

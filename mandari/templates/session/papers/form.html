@@ -1,4 +1,4 @@
-{% extends "session/base_session.html" %}{% load befehle %}
+{% extends "session/base_session.html" %}{% load befehle verschluesselung %}
 
 {% block page_title %}{% if object %}Vorlage bearbeiten{% else %}Neue Vorlage{% endif %}{% endblock %}
 
@@ -136,7 +136,7 @@
                         <select name="main_organization" id="id_main_organization"
                                 class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
                             <option value="">Kein Gremium</option>
-                            {% include "session/partials/organization_options.html" with groups=main_organization_groups organizations=form.main_organization.field.queryset selected=form.main_organization.value %}
+                            {% include "session/partials/organization_options.html" with groups=main_organization_groups organizations=form.main_organization.field.queryset|sortiert selected=form.main_organization.value %}
                         </select>
                         {% if form.main_organization.errors %}<p class="mt-1 text-sm text-red-600">{{ form.main_organization.errors.0 }}</p>{% endif %}
                     </div>
@@ -150,7 +150,7 @@
                         <select name="lead_department" id="id_lead_department"
                                 class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
                             <option value="">Kein Amt</option>
-                            {% for dep in form.lead_department.field.queryset %}
+                            {% for dep in form.lead_department.field.queryset|sortiert %}
                             <option value="{{ dep.id }}" {% if form.lead_department.value|stringformat:"s" == dep.id|stringformat:"s" %}selected{% endif %}>
                                 {{ dep.name }}
                             </option>
@@ -189,7 +189,7 @@
                             <select name="originator_organization" id="id_originator_organization"
                                     class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
                                 <option value="">Keine</option>
-                                {% for org in form.originator_organization.field.queryset %}
+                                {% for org in form.originator_organization.field.queryset|sortiert %}
                                 <option value="{{ org.id }}" {% if form.originator_organization.value|stringformat:"s" == org.id|stringformat:"s" %}selected{% endif %}>
                                     {{ org.name }}
                                 </option>
@@ -205,7 +205,7 @@
                             <select name="originator_person" id="id_originator_person"
                                     class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
                                 <option value="">Keine</option>
-                                {% for person in form.originator_person.field.queryset %}
+                                {% for person in form.originator_person.field.queryset|sortiert:"family_name,given_name" %}
                                 <option value="{{ person.id }}" {% if form.originator_person.value|stringformat:"s" == person.id|stringformat:"s" %}selected{% endif %}>
                                     {{ person.display_name }}
                                 </option>

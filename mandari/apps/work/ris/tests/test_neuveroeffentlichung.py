@@ -1129,6 +1129,53 @@ def test_zurueckdrehen(org: Any, ris: Ris, mitglied: Any, uhr: Uhr) -> None:
     assert RisAnker.objects.get(objekt=alt.id).status == RisAnker.ENTFALLEN
 
 
+def test_ende_zu_ende_verschluesselte_beitraege_nennen_ihre_herkunft(
+    org: Any, ris: Ris, mitglied: Any, uhr: Uhr
+) -> None:
+    """
+    Ende-zu-Ende verschlüsselte Beiträge (Issue #1697) ziehen mit; Chiffrat und Stelle beim Verschlüsseln bleiben. Der
+    Thread meldet die Herkunft, damit der Browser sie gegen den Klartext prüfen und anzeigen kann; der Rückweg nimmt
+    die Meldung wieder weg.
+    """
+    from apps.work.meetings.serializers import e2e_angaben
+
+    chiffrat = {
+        "absender": "@1:e2e.mandari",
+        "inhalt": {"algorithm": "m.megolm.v1.aes-sha2", "ciphertext": "AwgAEnAC", "session_id": "hOUL2nDj"},
+    }
+    sitzung = ris.sitzung()
+    vorlage = ris.vorlage("paper/1", "V/1", "Radweg")
+    alt = ris.top(sitzung, "top/1", "1", "Haushalt")
+    notiz = _verschluesselt(
+        AgendaItemNote, organization=org, agenda_item=alt, author=mitglied, e2e_inhalt=chiffrat, e2e_ort=alt.id
+    )
+    kommentar = _verschluesselt(
+        PaperComment, organization=org, paper=vorlage, author=mitglied, e2e_inhalt=chiffrat, e2e_ort=vorlage.id
+    )
+    uhr.lauf()
+    eingeschaltet = timezone.now()
+    neu = _republiziert(ris, alt, "top/1b")
+    vorlage.mark_deleted()
+    neue_vorlage = ris.vorlage("paper/1b", "V/1", "Radweg")
+    uhr.abruf(sitzung, vorlage)
+    uhr.lauf()
+
+    notiz = AgendaItemNote.objects.get(pk=notiz.pk)
+    kommentar = PaperComment.objects.get(pk=kommentar.pk)
+    assert (notiz.agenda_item_id, notiz.e2e_ort, notiz.e2e_inhalt) == (neu.id, alt.id, chiffrat)
+    assert (kommentar.paper_id, kommentar.e2e_ort, kommentar.e2e_inhalt) == (neue_vorlage.id, vorlage.id, chiffrat)
+    angaben = e2e_angaben(notiz, "notiz", notiz.agenda_item_id)
+    assert angaben is not None and angaben["ort"] == str(neu.id) and angaben["umgehaengt"] == {"von": str(alt.id)}
+    angaben = e2e_angaben(kommentar, "vorgang", kommentar.paper_id)
+    assert angaben is not None and angaben["umgehaengt"] == {"von": str(vorlage.id)}
+
+    call_command("ris_neuzuordnung_zurueckdrehen", "--seit", eingeschaltet.isoformat(), stdout=StringIO())
+    notiz = AgendaItemNote.objects.get(pk=notiz.pk)
+    kommentar = PaperComment.objects.get(pk=kommentar.pk)
+    assert "umgehaengt" not in (e2e_angaben(notiz, "notiz", notiz.agenda_item_id) or {"umgehaengt": 1})
+    assert "umgehaengt" not in (e2e_angaben(kommentar, "vorgang", kommentar.paper_id) or {"umgehaengt": 1})
+
+
 def test_alle_verknuepfungen_erfasst() -> None:
     """Jedes Feld aus Work auf einen Tagesordnungspunkt, eine Vorlage, Sitzung oder Datei folgt einer Neuveröffentlichung."""
     from django.apps import apps

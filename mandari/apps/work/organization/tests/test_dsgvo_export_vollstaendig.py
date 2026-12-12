@@ -15,6 +15,7 @@ Modell mit Personenbezug fällt so auf.
 from __future__ import annotations
 
 import json
+import uuid
 from datetime import timedelta
 from typing import Any, cast
 
@@ -32,7 +33,7 @@ from apps.work.meetings.models import (
     FileAnnotation,
     MeetingPreparation,
 )
-from apps.work.motions.models import Motion, MotionComment
+from apps.work.motions.models import Motion, MotionComment, RemoteSubmission
 from apps.work.organization.export_service import IM_EXPORT, NICHT_IM_EXPORT, VERMERKE, dsgvo_export_service
 from apps.work.support.models import SupportTicket, SupportTicketMessage
 from apps.work.tasks import services as task_services
@@ -137,6 +138,27 @@ def test_kommentare_und_rollen_an_dokumenten_anderer(org: Any, make_member: Any,
     assert beteiligung["roles"] == ["Federführung"]
     assert [c["content"] for c in beteiligung["comments"]] == ["Bitte Quelle ergänzen"]
     assert "Fremder Kommentar" not in json.dumps(daten, default=str)
+
+
+@pytest.mark.django_db
+def test_einreichung_bei_einer_anderen_installation_steht_in_der_auskunft(
+    org: Any, make_member: Any, andere: Any
+) -> None:
+    """Wer ein fremdes Dokument bei einer Verwaltung in einer anderen Installation einreicht (#542), erfährt das."""
+    person = make_member(
+        org, ["dashboard.view", "motions.view", "motions.view_drafts"], email="einreichend@example.org"
+    )
+    motion = Motion.objects.create(organization=org, author=andere, title="Spielplatz", visibility="organization")
+    # Die Setter der verschlüsselten Felder entstehen zur Laufzeit
+    vormerkung = cast(Any, RemoteSubmission(motion=motion, application_id=uuid.uuid4(), eingereicht_von=person))
+    vormerkung.set_remote_url_encrypted("https://verwaltung.example.org")
+    vormerkung.set_reference_encrypted("")
+    vormerkung.set_tenant_name_encrypted("Stadt Beispiel")
+    vormerkung.save()
+
+    (beteiligung,) = _export(org, person)["document_involvement"]
+    assert beteiligung["title"] == "Spielplatz"
+    assert beteiligung["roles"] == ["Eingereicht bei einer Verwaltung"]
 
 
 @pytest.fixture

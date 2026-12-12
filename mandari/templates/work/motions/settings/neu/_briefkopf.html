@@ -14,7 +14,7 @@ Dokumente und die Liste der Briefköpfe. Kontext: letterhead, organization.
         <c-ui.button href="{% url 'work:document_letterhead_file' org_slug=organization.slug letterhead_id=letterhead.id %}" target="_blank" rel="noopener" size="sm" variant="ghost" icon="external-link">PDF<span class="sr-only"> von {{ letterhead.name }} anzeigen (öffnet in neuem Fenster)</span></c-ui.button>
         {% endif %}
         <form method="post" action="{% url 'work:document_letterhead_delete' org_slug=organization.slug letterhead_id=letterhead.id %}"
-              x-data @submit.prevent="confirmAction({title: 'Briefkopf löschen', message: 'Möchten Sie diesen Briefkopf wirklich löschen?', confirmText: 'Löschen', variant: 'danger'}).then(ok => ok && $el.submit())">
+              x-data @submit.prevent="$bestaetigtAbsenden({title: 'Briefkopf löschen', message: 'Möchten Sie diesen Briefkopf wirklich löschen?', confirmText: 'Löschen', variant: 'danger'})">
             {% csrf_token %}
             <c-ui.button type="submit" size="sm" variant="ghost" icon="trash-2" class="text-red-700 dark:text-red-400">Löschen<span class="sr-only">: {{ letterhead.name }}</span></c-ui.button>
         </form>

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Eigener Einstellungs-Reiter „API" für die öffentliche Fraktions-API v1.
+Eigener Einstellungs-Reiter „API" für die öffentlichen Sitzungen der Fraktion in der gemeinsamen Schnittstelle
+(``/api/mandari/v1/fraktionen/``, Issue #1590; vorher Fraktions-API v1, abgekündigt).
 
 Bündelt alle API-Optionen (bisher ein Abschnitt in den
 Fraktionssitzungs-Einstellungen) und erweitert sie:
@@ -16,11 +17,13 @@ import contextlib
 from django.conf import settings as django_settings
 from django.contrib import messages
 from django.shortcuts import redirect
+from django.utils import timezone
 from django.views.generic import TemplateView
 
 from apps.common.hilfe import docs_url
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import _dienste, ausfuehren, schnittstelle
+from apps.work.faction.fraktions_api import ABKUENDIGUNG_V1, ADRESSE
 from apps.work.faction.models import FactionPublicApiAccess
 from apps.work.rahmen import NeueVorlageMixin
 
@@ -42,13 +45,16 @@ class OrganizationApiSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView)
 
         access = FactionPublicApiAccess.for_organization(self.organization)
         site_url = getattr(django_settings, "SITE_URL", "").rstrip("/")
-        api_base_url = f"{site_url}/api/public/v1/fraktionen/{access.token}/"
+        # Gemeinsame Schnittstelle (Issue #1590); die Fraktions-API v1 gilt bis zu ihrem Wegfall weiter
+        api_base_url = f"{site_url}{ADRESSE}/{access.token}/"
         context.update(
             {
                 "api_access": access,
                 "api_base_url": api_base_url,
-                "api_meetings_url": f"{api_base_url}sitzungen/",
-                "api_openapi_url": f"{site_url}/api/public/v1/openapi.json",
+                "api_meetings_url": f"{api_base_url}sitzungen/?zeitraum=kommende",
+                "api_openapi_url": f"{site_url}/api/openapi.json",
+                "api_v1_url": f"{site_url}/api/public/v1/fraktionen/{access.token}/",
+                "api_v1_sunset": timezone.localtime(ABKUENDIGUNG_V1.sunset).date(),
                 "docs_url": docs_url("fraktions_api"),
             }
         )

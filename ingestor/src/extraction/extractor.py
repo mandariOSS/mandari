@@ -71,7 +71,7 @@ from mandari_dokumente import (
 )
 from mandari_oparl.abgleich import looks_like_html
 from mandari_oparl.robots import KIND_FILES, RETRY_UNREACHABLE_SECONDS
-from mandari_oparl.ziel import BlockedDestinationError, PinnedAsyncTransport, UnresolvableHostError
+from mandari_oparl.ziel import BlockedDestinationError, UnresolvableHostError
 
 from src.client import redirects
 from src.client.host_pacing import host_pacer
@@ -109,14 +109,7 @@ CANCEL_RELEASE_SECONDS = 5.0
 
 def _download_transport() -> httpx.AsyncHTTPTransport:
     """Transport für Datei-Downloads: verbindet nur mit geprüften, öffentlichen Adressen (``mandari_oparl.ziel``)."""
-    return PinnedAsyncTransport(
-        allow_private=settings.fetch_allow_private_networks,
-        allowed_hosts=_internal_hosts(),
-    )
-
-
-def _internal_hosts() -> list[str]:
-    return [host for host in settings.fetch_internal_hosts.split(",") if host.strip()]
+    return redirects.pinned_transport()
 
 
 def _content_encodings(response: httpx.Response) -> list[str]:
@@ -796,7 +789,9 @@ class TextExtractor:
                         declared = response.headers.get("content-length")
                         if declared and declared.isdigit() and int(declared) > self.max_size_bytes:
                             raise FileTooLargeError
-                        async for chunk in response.aiter_bytes(256 * 1024):
+                        # Entpackt nie mehr als ein Stück auf einmal: Die Grenze greift, bevor ein Server, der trotz
+                        # ``identity`` gepackt antwortet, den Speicher füllt
+                        async for chunk in redirects.aiter_decoded(response, 256 * 1024):
                             size += len(chunk)
                             if size > self.max_size_bytes:
                                 raise FileTooLargeError

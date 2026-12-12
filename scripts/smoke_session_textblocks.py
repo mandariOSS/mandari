@@ -56,6 +56,7 @@ from _smoke_db import prepare_database  # noqa: E402
 prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.session.models import (  # noqa: E402
     SessionAuditLog,
     SessionMeeting,
@@ -133,7 +134,7 @@ resp = admin.post(
 check("4 Standard-TOPs angelegt", SessionStandardAgendaItem.objects.filter(tenant=tenant).count() == 4)
 check(
     "NÖ-Flag gespeichert",
-    SessionStandardAgendaItem.objects.get(name="STD-NUR-RAT-NOE").is_public is False,
+    filtern(SessionStandardAgendaItem.objects, name="STD-NUR-RAT-NOE").get().is_public is False,
 )
 check(
     "Audit: Standard-TOP angelegt",
@@ -175,7 +176,7 @@ resp = admin.post(
         "is_public": "on",
     },
 )
-meeting = SessionMeeting.objects.filter(tenant=tenant, name="SITZUNG-MIT-STANDARD").first()
+meeting = filtern(SessionMeeting.objects, tenant=tenant, name="SITZUNG-MIT-STANDARD").first()
 check("Sitzung angelegt", meeting is not None, f"status {resp.status_code}")
 items = list(meeting.agenda_items.order_by("order")) if meeting else []
 check("4 Standard-TOPs übernommen (Rat)", len(items) == 4, f"got {len(items)}")
@@ -208,12 +209,12 @@ resp = admin.post(
         "is_public": "on",
     },
 )
-meeting_bau = SessionMeeting.objects.filter(tenant=tenant, name="SITZUNG-BAU").first()
+meeting_bau = filtern(SessionMeeting.objects, tenant=tenant, name="SITZUNG-BAU").first()
 check(
     "Gremiumsspezifischer TOP nicht im Bauausschuss",
     meeting_bau is not None
     and meeting_bau.agenda_items.count() == 3
-    and not meeting_bau.agenda_items.filter(name="STD-NUR-RAT-NOE").exists(),
+    and not filtern(meeting_bau.agenda_items, name="STD-NUR-RAT-NOE").exists(),
 )
 
 # Fremd-Mandant: Sitzung dort bekommt keine TOPs dieses Mandanten
@@ -243,7 +244,7 @@ resp = admin.post(
         "action": "create",
     },
 )
-serie = SessionMeeting.objects.filter(tenant=tenant, name="SERIE-MIT-TOPS")
+serie = filtern(SessionMeeting.objects, tenant=tenant, name="SERIE-MIT-TOPS")
 check("Serie angelegt", serie.count() == 2, f"got {serie.count()}")
 check(
     "Serien-Sitzungen mit Standard-TOPs",
@@ -267,13 +268,15 @@ check("Protokoll-Formular zeigt Protokoll-Baustein", "TB-PROTOKOLL" in html)
 check("Beschluss-Baustein nicht im Protokoll-Formular", "TB-EINSTIMMIG" not in html)
 
 # Löschen
-block = SessionTextBlock.objects.get(title="TB-PROTOKOLL")
+block = SessionTextBlock.objects.get(
+    pk__in=pks_wo(SessionTextBlock.objects.filter(), "title", lambda w: w == ("TB-PROTOKOLL"))
+)
 resp = admin.post(
     f"{base}/settings/textblocks/block/",
     {"block_id": str(block.id), "action": "delete"},
 )
 check("Textbaustein gelöscht", not SessionTextBlock.objects.filter(pk=block.id).exists())
-std = SessionStandardAgendaItem.objects.get(name="STD-ANFRAGEN")
+std = filtern(SessionStandardAgendaItem.objects, name="STD-ANFRAGEN").get()
 resp = admin.post(
     f"{base}/settings/textblocks/standard/",
     {"item_id": str(std.id), "action": "delete"},

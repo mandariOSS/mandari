@@ -5,7 +5,7 @@
     <div class="space-y-4">
         {% if not is_self and not is_owner %}
             {% if member.is_active and can_remove %}
-            <form method="post" x-data @submit.prevent="confirmAction({title: 'Mitglied deaktivieren', message: 'Das Mitglied kann sich danach nicht mehr anmelden.', confirmText: 'Deaktivieren', variant: 'warning'}).then(ok => ok && $el.submit())">
+            <form method="post" x-data @submit.prevent="$bestaetigtAbsenden({title: 'Mitglied deaktivieren', message: 'Das Mitglied kann sich danach nicht mehr anmelden.', confirmText: 'Deaktivieren', variant: 'warning'})">
                 {% csrf_token %}
                 {% idempotenzschluessel %}
                 <input type="hidden" name="action" value="deactivate">
@@ -49,7 +49,7 @@
                 </button>
             </form>
             {% elif can_remove and not member.is_guest and not member.registration_requested_at %}
-            <form method="post" x-data @submit.prevent="confirmAction({title: 'Nur Lesen, Löschung nach 30 Tagen', message: 'Die Person sieht ab sofort keine Inhalte mehr und kann nichts ändern. 30 Tage lang kann sie sich noch anmelden und ihre eigenen Daten herunterladen; sie erhält dazu eine E-Mail und Erinnerungen 7 und 3 Tage vorher. Danach wird die Mitgliedschaft gelöscht: Beiträge für die Fraktion bleiben als „Ehemaliges Mitglied“, Namen in Protokollen und Anwesenheitslisten bleiben; persönliche Daten, private Dokumente und Entwürfe werden gelöscht, das Konto ebenfalls, wenn es sonst nirgends gebraucht wird. Bis dahin können Sie die Löschung zurücknehmen.', confirmText: 'Löschung planen', variant: 'danger'}).then(ok => ok && $el.submit())">
+            <form method="post" x-data @submit.prevent="$bestaetigtAbsenden({title: 'Nur Lesen, Löschung nach 30 Tagen', message: 'Die Person sieht ab sofort keine Inhalte mehr und kann nichts ändern. 30 Tage lang kann sie sich noch anmelden und ihre eigenen Daten herunterladen; sie erhält dazu eine E-Mail und Erinnerungen 7 und 3 Tage vorher. Danach wird die Mitgliedschaft gelöscht: Beiträge für die Fraktion bleiben als „Ehemaliges Mitglied“, Namen in Protokollen und Anwesenheitslisten bleiben; persönliche Daten, private Dokumente und Entwürfe werden gelöscht, das Konto ebenfalls, wenn es sonst nirgends gebraucht wird. Bis dahin können Sie die Löschung zurücknehmen.', confirmText: 'Löschung planen', variant: 'danger'})">
                 {% csrf_token %}
                 {% idempotenzschluessel %}
                 <input type="hidden" name="action" value="schedule_deletion">
@@ -65,7 +65,7 @@
             {% endif %}
 
             {% if can_remove %}
-            <form method="post" x-data @submit.prevent="confirmAction({title: 'Mitglied entfernen', message: 'Das Mitglied wird komplett aus der Organisation entfernt. Dokumente, Aufgaben, Sitzungen und Tickets bleiben erhalten und zeigen danach „Ehemaliges Mitglied“, Protokolle und Anwesenheitslisten weiter den Namen; persönliche Notizen und Einstellungen werden gelöscht. Diese Aktion kann nicht rückgängig gemacht werden.', confirmText: 'Entfernen', variant: 'danger'}).then(ok => ok && $el.submit())">
+            <form method="post" x-data @submit.prevent="$bestaetigtAbsenden({title: 'Mitglied entfernen', message: 'Das Mitglied wird komplett aus der Organisation entfernt. Dokumente, Aufgaben, Sitzungen und Tickets bleiben erhalten und zeigen danach „Ehemaliges Mitglied“, Protokolle und Anwesenheitslisten weiter den Namen; persönliche Notizen und Einstellungen werden gelöscht. Diese Aktion kann nicht rückgängig gemacht werden.', confirmText: 'Entfernen', variant: 'danger'})">
                 {% csrf_token %}
                 {% idempotenzschluessel %}
                 <input type="hidden" name="action" value="remove">
@@ -82,7 +82,7 @@
         {% endif %}
 
         {% if request.user == organization.owner and not is_self and member.is_active %}
-        <form method="post" x-data @submit.prevent="confirmAction({title: 'Eigentümerschaft übertragen', message: 'Sind Sie sicher? Sie können diese Aktion nicht selbst rückgängig machen.', confirmText: 'Übertragen', variant: 'danger'}).then(ok => ok && $el.submit())">
+        <form method="post" x-data @submit.prevent="$bestaetigtAbsenden({title: 'Eigentümerschaft übertragen', message: 'Sind Sie sicher? Sie können diese Aktion nicht selbst rückgängig machen.', confirmText: 'Übertragen', variant: 'danger'})">
             {% csrf_token %}
             {% idempotenzschluessel %}
             <input type="hidden" name="action" value="transfer_ownership">

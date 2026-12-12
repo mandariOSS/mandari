@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.scoped_permissions.save:v1",
+  "title": "Rechte mit Geltungsbereich ein- oder ausschalten",
+  "description": "Die Administration des Mandanten schaltet „Rechte mit Geltungsbereich“ ein oder aus (ADR „Rechte mit Geltungsbereich“, Issue #775). Eingeschaltet wirken Rollenzuweisungen für eine Körperschaft, ein Gremium oder ein Amt und befristete Zuweisungen; ausgeschaltet gelten nur die Rollen im ganzen Mandanten, die Zuweisungen bleiben gespeichert. Nur für Personen mit Administrator-Rolle (403). Die Änderung steht im Prüfprotokoll. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "enabled"
+  ],
+  "properties": {
+    "enabled": {
+      "title": "Eingeschaltet",
+      "description": "Rechte mit Geltungsbereich im Mandanten auswerten.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "enabled": true
+    }
+  ]
+}

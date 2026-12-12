@@ -14,13 +14,13 @@ from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect
 from django.views.generic import TemplateView
 
+from apps.common.feldverschluesselung import sortiert
 from apps.common.mixins import WorkViewMixin
-from apps.session.services.application_service import ApplicationService
 from apps.work.befehle import ausfuehren, einreichung
 from apps.work.rahmen import NeueVorlageMixin
 from apps.work.sanitize import safe_editor_html
 
-from .. import administration_feedback, email_submission, non_public, ris_submission
+from .. import administration_feedback, email_submission, non_public, ris_submission, verwaltung_lokal
 from ..models import Motion
 
 APPLICATION_TYPE_CHOICES = [
@@ -42,7 +42,7 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
 
     def _get_motion(self):
         motion = get_object_or_404(
-            Motion.objects.select_related("document_type", "session_application__tenant"),
+            Motion.objects.select_related("document_type", "session_application__tenant", "remote_submission"),
             id=self.kwargs["motion_id"],
             organization=self.organization,
         )
@@ -64,6 +64,9 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
         allowed, block_reason = ris_submission.can_submit(motion, self.membership)
         # E-Mail-Weg (#580): nur ohne nutzbare Session-Verbindung und mit gepflegten Kontakten
         contacts = email_submission.contacts_for(self.organization)
+        # Öffentlich zulässiger Rückmeldestand der Verwaltung (Issue #316); bei ausgeschaltetem Sitzungsdienst der
+        # zuletzt bekannte mit Datum (Issue #1590)
+        feedback_stand = administration_feedback.anzeigestand(motion)
 
         context.update(
             {
@@ -76,12 +79,15 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
                 "can_submit_now": usable and allowed,
                 "block_reason": block_reason,
                 "can_manage_connection": self.membership.has_permission("faction.manage"),
-                "application": motion.session_application,
-                # Öffentlich zulässiger Rückmeldestand der Verwaltung (Issue #316)
-                "feedback": administration_feedback.feedback_for(motion),
+                "application": motion.session_application or administration_feedback.remote_application(motion),
+                "feedback": feedback_stand.feedback,
+                "feedback_stand": feedback_stand,
                 "application_type_choices": APPLICATION_TYPE_CHOICES,
+                # Gremien einer Verwaltung in einer anderen Installation kennt Work nicht (Issue #542)
                 "target_organizations": (
-                    ApplicationService.get_target_organizations(connection.tenant) if connection else []
+                    verwaltung_lokal.zielgremien(connection.tenant_id)
+                    if connection is not None and not connection.is_remote and connection.tenant_id
+                    else []
                 ),
                 "email_submission": email_submission.latest_submission(motion),
                 "email_mode": not usable and bool(contacts),
@@ -124,7 +130,7 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
                 ergebnis = ausfuehren(
                     request, einreichung.FESTHALTEN, einreichung.inhalt(motion, submission.pk, einreichung.EMAIL)
                 )
-                recipients = list(submission.recipients.all())
+                recipients = sortiert(submission.recipients.all(), "label", "email")
                 delivered = [r for r in recipients if r.delivered]
                 messages.success(
                     request,
@@ -157,17 +163,32 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
 
         if not errors:
             skipped: list[str] = []
+            # Der Weg steht vor dem Senden fest und gilt auch für das Festhalten (Issue #542)
+            connection = ris_submission.get_connection(self.organization)
+            remote = connection is not None and connection.is_remote
             try:
                 # Befehl submission.submit an mandari Session, danach work.document.record_submission in Work
-                receipt = ris_submission.send_submission(motion, self.membership, form, skipped=skipped)
+                receipt = ris_submission.send_submission(
+                    motion, self.membership, form, skipped=skipped, connection=connection
+                )
             except ris_submission.SubmissionError as exc:
                 errors.append(str(exc))
             else:
-                ergebnis = ausfuehren(request, einreichung.FESTHALTEN, einreichung.inhalt(motion, receipt.aggregate_id))
+                via = ris_submission.via_for(connection)
+                ergebnis = ausfuehren(
+                    request, einreichung.FESTHALTEN, einreichung.inhalt(motion, receipt.aggregate_id, via)
+                )
                 if not ergebnis.ok:
-                    errors.append(ergebnis.meldung)
+                    # Die Verwaltung hat den Antrag schon; nur der Stand in Work fehlt (Wiederholung hält ihn fest)
+                    errors.append(
+                        f"{ergebnis.meldung} Der Antrag ist bei der Verwaltung eingegangen "
+                        f"(Eingangsnummer {receipt.reference})."
+                    )
                 else:
-                    self._submitted(request, receipt, skipped)
+                    if remote:
+                        self._submitted_remote(request, receipt, connection, skipped)
+                    else:
+                        self._submitted(request, receipt, skipped)
                     return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.id)
 
         for error in errors:
@@ -175,16 +196,33 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
         context = self.get_context_data(motion=motion, form=form)
         return self.render_to_response(context)
 
+    def _submitted_remote(self, request, receipt, connection, skipped):
+        """Meldungen nach der Einreichung bei einer anderen Installation (Issue #542): Eingangsnummer aus der Quittung."""
+        messages.success(
+            request, f"Antrag eingereicht. Eingangsnummer bei {connection.remote_tenant_name}: {receipt.reference}."
+        )
+        if skipped:
+            messages.warning(
+                request,
+                "Nicht übermittelt: " + "; ".join(skipped) + ". Bitte bei Bedarf direkt nachreichen.",
+            )
+
     def _submitted(self, request, receipt, skipped):
         """Meldungen nach der Einreichung: Eingangsnummer, Zahl der Anhänge, nicht übernommene Anhänge."""
-        application = ris_submission.application_for(receipt)
-        # Die automatisch erzeugte Antragsfassung (PDF) zählt nicht als Anhang
-        anhaenge = application.files.exclude(is_application_pdf=True).count()
-        hinweis = f" Mit {anhaenge} Anhang." if anhaenge == 1 else (f" Mit {anhaenge} Anhängen." if anhaenge else "")
-        messages.success(
-            request,
-            f"Antrag eingereicht. Eingangsnummer bei {application.tenant.name}: {application.reference}.{hinweis}",
-        )
+        application = ris_submission.application_for(receipt, self.organization, request.user)
+        if application is None:
+            messages.success(request, "Antrag eingereicht.")
+        else:
+            # Die automatisch erzeugte Antragsfassung (PDF) zählt nicht als Anhang (zählt Session)
+            anhaenge = int(application.get("attachments", 0))
+            hinweis = (
+                f" Mit {anhaenge} Anhang." if anhaenge == 1 else (f" Mit {anhaenge} Anhängen." if anhaenge else "")
+            )
+            messages.success(
+                request,
+                f"Antrag eingereicht. Eingangsnummer bei {application['tenant_name']}: {application['reference']}."
+                f"{hinweis}",
+            )
         if skipped:
             # Namen und Gründe stammen aus festen Texten der Prüfung, nicht aus Ausnahmen
             messages.warning(

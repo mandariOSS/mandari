@@ -24,7 +24,7 @@ from typing import Any
 from cryptography.fernet import InvalidToken, MultiFernet
 from django.conf import settings
 from django.contrib.auth import SESSION_KEY, update_session_auth_hash
-from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.password_validation import password_changed, validate_password
 from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import transaction
@@ -39,6 +39,7 @@ from .device_names import device_name
 from .models import (
     LoginAttempt,
     TwoFactorDevice,
+    User,
     UserSession,
     WebAuthnCredential,
 )
@@ -674,9 +675,20 @@ class PasswordService:
         except ValidationError as exc:
             return False, " ".join(exc.messages)
 
-        # Set new password
+        # Nur das Passwort schreiben und nur, solange der gelesene Hash noch gilt. Das Konto stammt vom Beginn der
+        # Anfrage: Ein vollständiges Speichern schriebe Sperre und Plattformrechte aus diesem Stand zurück, und ein
+        # inzwischen geschriebener Wechsel oder ein Zurücksetzen per Link würde wieder aufgehoben.
+        gelesen = user.password
         user.set_password(new_password)
-        user.save()
+        # Über das Modell, nicht type(user): Aus der Ansicht kommt request.user als SimpleLazyObject
+        geschrieben = User.objects.filter(pk=user.pk, password=gelesen).update(password=user.password)
+        if not geschrieben:
+            user.password = gelesen
+            user._password = None
+            return False, "Das Passwort wurde inzwischen geändert. Bitte melde dich erneut an."
+        # Wie AbstractBaseUser.save nach set_password: Prüfregeln über den Wechsel informieren
+        password_changed(new_password, user)
+        user._password = None
         revoke_oidc_after_password_change(request, user)
         # Mit dem alten Passwort gilt keine Sitzung mehr, also auch keine ihrer offenen WebSocket-Verbindungen
         announce_sessions_ended(user)

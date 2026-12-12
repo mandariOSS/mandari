@@ -33,6 +33,8 @@ from django.db.models import Q
 from django.db.models.deletion import Collector
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import mit_adresse
+
 from .models import Membership, Organization, UserInvitation
 
 logger = logging.getLogger(__name__)
@@ -163,9 +165,10 @@ def abgelaufene_demo_fuer(user: Any, jetzt: datetime | None = None) -> Organizat
         return None
     # Eine offene Einladung in eine andere Organisation braucht die Anmeldung, um sie anzunehmen
     einladungen = UserInvitation.objects.filter(
-        email__iexact=user.email, accepted_at__isnull=True, expires_at__gt=jetzt, organization__is_active=True
+        accepted_at__isnull=True, expires_at__gt=jetzt, organization__is_active=True
     ).exclude(abgelaufen_q(jetzt, prefix="organization__"))
-    if einladungen.exists():
+    # Adressen verschlüsselt (#1695): Vergleich nach dem Laden
+    if mit_adresse(einladungen, user.email).exists():
         return None
     return demo.organization
 

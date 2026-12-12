@@ -19,6 +19,7 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import MembershipFactory, UserFactory
 from apps.work.faction.models import FactionAuditLog
 from apps.work.motions import non_public
@@ -235,6 +236,27 @@ def test_editor_download_export_und_versionen_nur_fuer_vereidigte(
     assert sorted(eintrag["zugriff"] for eintrag in zugriffe) == sorted(
         [non_public.ACCESS_OPENED, non_public.ACCESS_DOWNLOADED, non_public.ACCESS_EXPORTED]
     )
+
+
+@pytest.mark.django_db
+def test_nachladen_der_offenen_seite_protokolliert_gedrosselt(
+    org: Any, unterlage: Motion, vereidigt: Any, client_for: Any
+) -> None:
+    """
+    Echtzeit (Issue #1821): Das Nachladen der offenen Seite (Kopf ``X-Echtzeit``) schreibt höchstens einen Eintrag je
+    Person und Dokument in zehn Minuten, wie die Live-Kollaboration; jedes Öffnen ohne den Kopf weiter einen.
+    """
+    from django.core.cache import cache
+
+    cache.delete(f"work:noe-zugriff:echtzeit:{vereidigt.pk}:{unterlage.pk}")
+    client = client_for(vereidigt.user)
+    url = _url("document_editor", org, motion_id=unterlage.id)
+
+    for _ in range(3):
+        assert client.get(url, HTTP_X_ECHTZEIT="1").status_code == 200
+    assert FactionAuditLog.objects.filter(action="internal_document_access").count() == 1
+    client.get(url)
+    assert FactionAuditLog.objects.filter(action="internal_document_access").count() == 2
 
 
 @pytest.mark.django_db
@@ -455,8 +477,10 @@ def test_neues_dokument_im_ordner_nur_fuer_vereidigte(
     client_for(nicht_vereidigt.user).post(anlegen, {"title": "Versuch", "folder": str(ordner.id)})
     client_for(vereidigt.user).post(anlegen, {"title": GEHEIM, "folder": str(ordner.id)})
 
-    assert not Motion.objects.filter(title="Versuch", folder=ordner).exists()
-    neu = Motion.objects.get(title=GEHEIM)
+    assert not Motion.objects.filter(
+        folder=ordner, pk__in=pks_wo(Motion.objects.filter(folder=ordner), "title", lambda w: w == "Versuch")
+    ).exists()
+    neu = Motion.objects.get(pk__in=pks_wo(Motion.objects.filter(), "title", lambda w: w == GEHEIM))
     assert neu.folder_id == ordner.id and neu.visibility == "private"
     # Alle Vereidigten sehen es über den Ordner, niemand sonst
     assert neu.can_access(vereidigt2) and cast(Any, Motion).visible_to(vereidigt2).filter(pk=neu.pk).exists()

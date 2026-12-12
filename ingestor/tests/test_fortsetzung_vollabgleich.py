@@ -475,7 +475,7 @@ def _kommunenliste(monkeypatch: pytest.MonkeyPatch) -> None:
     echter_client = httpx.AsyncClient
     monkeypatch.setattr(
         "src.client.oparl_client.httpx.AsyncClient",
-        lambda *args, **kwargs: echter_client(transport=httpx.MockTransport(ris), **kwargs),
+        lambda *args, **kwargs: echter_client(**{**kwargs, "transport": httpx.MockTransport(ris)}),
     )
 
 

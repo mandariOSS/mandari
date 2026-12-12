@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.inquiry.dismiss:v1",
+  "title": "Weitergeleitete Anfrage verwerfen",
+  "description": "Löscht eine weitergeleitete Anfrage aus dem Eingang für „Anfrage beantworten“, etwa nach dem Entwurf. Nur die Person, die sie weitergeleitet hat; für alle anderen ist sie unbekannt (404). Recht in der Organisation: RIS-Daten anzeigen. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "inquiry"
+  ],
+  "properties": {
+    "inquiry": {
+      "title": "Anfrage",
+      "description": "Kennung der weitergeleiteten Anfrage.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "inquiry": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+    }
+  ]
+}

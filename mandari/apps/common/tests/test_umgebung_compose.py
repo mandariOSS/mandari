@@ -43,7 +43,7 @@ INGESTOR_EINSTELLUNGEN = WURZEL / "ingestor" / "src" / "config.py"
 NICHT_DURCHSUCHEN = {".venv", "node_modules", "__pycache__", "tests", "tests_e2e", "static", "staticfiles"}
 
 #: Dienste aus den Anwendungs-Images, die die .env über env_file lesen
-MIT_ENV_FILE = ("mandari", "worker", "worker-heavy", "worker-live")
+MIT_ENV_FILE = ("mandari", "web-public", "worker", "worker-heavy", "worker-live")
 #: Dienste aus den Anwendungs-Images mit ausdrücklicher Liste ihrer Variablen
 OHNE_ENV_FILE = ("ingestor",)
 ANWENDUNGSDIENSTE = MIT_ENV_FILE + OHNE_ENV_FILE
@@ -70,6 +70,7 @@ COMPOSE_EIGENE = {"COMPOSE_PROJECT_NAME", "COMPOSE_FILE", "COMPOSE_PROFILES", "C
 EIGENE_WERTE_JE_DIENST = {
     ("worker-heavy", "OCR_MEMORY_LIMIT_MB"): "eigene Grenze WORKER_HEAVY_OCR_MEMORY_LIMIT_MB",
     ("ingestor", "TEXT_LAYER_MEMORY_LIMIT_MB"): "eigene Grenze INGESTOR_TEXT_LAYER_MEMORY_LIMIT_MB",
+    ("web-public", "APP_PROCESSES"): "eigene Zahl WEB_PUBLIC_PROCESSES (Prozessrolle für das Bürgerportal, #1593)",
 }
 
 VARIABLE = re.compile(r"^#?\s*([A-Z][A-Z0-9_]*)=")

@@ -43,6 +43,7 @@ from apps.tenants.models import (
 )
 
 from . import audit, emails, selectors
+from . import ereignisse as mitglieder_ereignisse
 from .models import DATA_EXPORT_FAILED_MESSAGE, DATA_EXPORT_STALE_AFTER, DataExport, MemberAbsence, MemberChangeRequest
 
 if TYPE_CHECKING:
@@ -335,8 +336,9 @@ def invite_member_result(
                 raise ServiceError(f"{email} ist bereits Mitglied dieser Organisation.", message_levels.WARNING)
             variant = _access_variant(existing_membership)
             _restore_membership(organization, existing_membership, actor)
+            gemeldet = _beitritt_melden(existing_membership, variant, actor)
             erledigt = "freigeschaltet" if variant == "approved" else "reaktiviert"
-            sent = _announce_access(existing_membership, variant, actor)
+            sent = _announce_access(existing_membership, variant, actor, beitritt_gemeldet=gemeldet)
             return InviteResult(erledigt, existing_membership, sent, invite_message(email, erledigt, sent))
 
     if selectors.find_pending_invitation(organization, email):
@@ -381,7 +383,7 @@ def resend_invitation(organization: Organization, invitation: UserInvitation) ->
 
 def cancel_invitation(invitation: UserInvitation) -> str:
     """Offene Einladung löschen; liefert die betroffene E-Mail-Adresse."""
-    email = invitation.email
+    email = str(invitation.email)  # verschlüsseltes Feld, im Typ Any
     invitation.delete()
     return email
 
@@ -926,15 +928,27 @@ def _access_variant(member: Membership) -> emails.AccessVariant:
     return "approved" if member.registration_requested_at else "reactivated"
 
 
-def _announce_access(member: Membership, variant: emails.AccessVariant, actor: Membership | None) -> bool:
+def _beitritt_melden(member: Membership, variant: emails.AccessVariant, actor: Membership | None) -> bool:
+    """
+    Beitritt einer freigeschalteten Anfrage als Ereignis melden (Issue #529), in der Transaktion, die die Mitgliedschaft
+    aktiviert: Mitgliedschaft und Ereignis werden zusammen festgeschrieben oder gar nicht. ``True``, wenn das Abonnement
+    ``benachrichtigung`` die Hinweise an die Freigebenden übernimmt (``aktiv``).
+    """
+    return variant == "approved" and mitglieder_ereignisse.beigetreten(member, actor)
+
+
+def _announce_access(
+    member: Membership, variant: emails.AccessVariant, actor: Membership | None, *, beitritt_gemeldet: bool
+) -> bool:
     """
     Benachrichtigen, dass ein Zugang (wieder) aktiv ist – einziger Weg für Freischalten, Reaktivieren
     und „Mitglied einladen“, damit dasselbe Ereignis überall dieselben Nachrichten auslöst.
 
-    Die Person erhält die Zugangs-Mail. Ist sie neu dabei (freigeschaltete Anfrage), erfahren es
-    auch die übrigen Freigebenden in der App. Liefert, ob die Mail rausging.
+    Die Person erhält die Zugangs-Mail, unabhängig vom Worker. Ist sie neu dabei (freigeschaltete Anfrage), erfahren es
+    auch die übrigen Freigebenden in der App: über das Abonnement, wenn :func:`_beitritt_melden` das übernommen hat
+    (``beitritt_gemeldet``), sonst hier. Liefert, ob die Mail rausging.
     """
-    if variant == "approved":
+    if variant == "approved" and not beitritt_gemeldet:
         _hub().notify_member_joined(member.organization, member, inviter=actor)
     return emails.send_access_granted(member, variant)
 
@@ -942,8 +956,10 @@ def _announce_access(member: Membership, variant: emails.AccessVariant, actor: M
 def reactivate_member(organization: Organization, member: Membership, actor: Membership) -> bool:
     """Mitglied reaktivieren (:func:`_restore_membership`) und benachrichtigen; liefert, ob die Mail rausging."""
     variant = _access_variant(member)
-    _restore_membership(organization, member, actor)
-    return _announce_access(member, variant, actor)
+    with transaction.atomic():
+        _restore_membership(organization, member, actor)
+        gemeldet = _beitritt_melden(member, variant, actor)
+    return _announce_access(member, variant, actor, beitritt_gemeldet=gemeldet)
 
 
 @transaction.atomic
@@ -1091,8 +1107,10 @@ def join_by_self_registration(organization: Organization, user: User) -> Members
                 audit.log_member_roles(
                     membership, [], [default_role.name], actor=membership, reason="Selbstregistrierung (Standardrolle)"
                 )
+        # Sofortiger Zugang: Beitritt als Ereignis in derselben Transaktion (Issue #529)
+        gemeldet = created and membership.is_active and mitglieder_ereignisse.beigetreten(membership)
     if created:
-        announce_self_registration(membership)
+        announce_self_registration(membership, beitritt_gemeldet=gemeldet)
     return membership
 
 
@@ -1118,12 +1136,18 @@ def confirm_self_registration(organization: Organization, token: EmailVerificati
     return join_by_self_registration(organization, user)
 
 
-def announce_self_registration(membership: Membership) -> None:
-    """Nach dem Beitritt per Selbstregistrierung: Mail an die Person, bei offener Anfrage auch an die Freigebenden."""
+def announce_self_registration(membership: Membership, *, beitritt_gemeldet: bool) -> None:
+    """
+    Nach dem Beitritt per Selbstregistrierung: Mail an die Person, bei offener Anfrage auch an die Freigebenden.
+
+    ``beitritt_gemeldet``: Das Ereignis des Beitritts (sofortiger Zugang) steht schon mit der Mitgliedschaft fest, und
+    das Abonnement ``benachrichtigung`` benachrichtigt die Freigebenden (Issue #529); sonst geschieht das hier.
+    """
     organization = membership.organization
     if membership.is_active:
         emails.send_access_granted(membership, "welcome")
-        _hub().notify_member_joined(organization, membership)
+        if not beitritt_gemeldet:
+            _hub().notify_member_joined(organization, membership)
         return
 
     emails.send_registration_received(membership)
@@ -1171,7 +1195,8 @@ def approve_registration(membership: Membership, actor: Membership | None = None
         audit.log_member_access(
             membership, before, "aktiv", roles_after=roles, actor=actor, reason="Registrierungsanfrage freigeschaltet"
         )
-    return _announce_access(membership, "approved", actor)
+        gemeldet = _beitritt_melden(membership, "approved", actor)
+    return _announce_access(membership, "approved", actor, beitritt_gemeldet=gemeldet)
 
 
 def reject_registration(membership: Membership, reason: str = "") -> tuple[str, bool]:
@@ -1448,7 +1473,7 @@ def update_party(organization: Organization, party: CouncilParty, data: PartyInp
 
 def delete_party(party: CouncilParty) -> str:
     """Ratsfraktion löschen; liefert den Namen für die Meldung."""
-    name = party.name
+    name = str(party.name)  # verschlüsseltes Feld, im Typ Any
     schreiben.ratsfraktion_loeschen(party)
     return name
 
@@ -1534,6 +1559,10 @@ def save_email_settings(organization: Organization, data: EmailSettingsInput) ->
             "updated_at",
         ],
     )
+    # Geänderte Einstellungen gelten sofort: eine Pause des bisherigen Servers aufheben
+    from apps.common.mail.delivery import pause_aufheben
+
+    pause_aufheben(str(organization.slug))
     return mode == "smtp" and not organization.smtp_host
 
 
@@ -1736,6 +1765,41 @@ def update_two_factor_requirement(organization: Organization, *, required: bool)
         _save_organization(organization, update_fields=["require_2fa"])
 
 
+def update_party_search(organization: Organization, *, listed: bool) -> None:
+    """
+    In der Suche der eigenen Partei auffindbar sein oder nicht (Teilen mit anderen Organisationen, Issue #582).
+
+    Liegt in ``Organization.settings``; gelesen und geschrieben unter Sperre, damit andere Schlüssel der Einstellungen
+    nicht aus einem älteren Stand zurückgeschrieben werden.
+    """
+    from apps.work.motions.organisationsfreigaben import IN_PARTEISUCHE
+
+    with transaction.atomic():
+        frisch = Organization.objects.select_for_update().get(pk=organization.pk)
+        einstellungen = dict(frisch.settings or {})
+        einstellungen[IN_PARTEISUCHE] = bool(listed)
+        frisch.settings = einstellungen
+        _save_organization(frisch, update_fields=["settings"])
+    organization.settings = einstellungen
+
+
+def update_trash_retention(organization: Organization, *, days: int | None) -> tuple[bool, int | None]:
+    """
+    Frist des Papierkorbs (Issue #1820): 30 oder 90 Tage, ``None`` = nie. Unter Sperre gelesen und geschrieben; eine
+    kürzere Frist gilt ab jetzt (``Organization.papierkorb_frist_setzen``). Ergebnis: geändert (``False``, wenn sie
+    schon galt) und die unter der Sperre gelesene bisherige Frist (fürs Protokoll).
+    """
+    with transaction.atomic():
+        frisch = Organization.objects.select_for_update().get(pk=organization.pk)
+        bisher = frisch.papierkorb_tage
+        geaendert = frisch.papierkorb_frist_setzen(days, timezone.now())
+        if geaendert:
+            _save_organization(frisch, update_fields=["papierkorb_tage", "papierkorb_frist_seit"])
+    organization.papierkorb_tage = frisch.papierkorb_tage
+    organization.papierkorb_frist_seit = frisch.papierkorb_frist_seit
+    return geaendert, bisher
+
+
 def disconnect_ris(organization: Organization) -> bool:
     """Verbindung zur Verwaltung trennen; ``False``, wenn keine besteht."""
     from apps.work.motions import ris_submission
@@ -1744,7 +1808,9 @@ def disconnect_ris(organization: Organization) -> bool:
     if connection is None:
         return False
     connection.is_active = False
-    connection.save(update_fields=["is_active"])
+    # Der Token einer anderen Installation (Issue #542) wird nicht mehr gebraucht und nicht aufbewahrt
+    connection.token_encrypted = None
+    connection.save(update_fields=["is_active", "token_encrypted"])
     return True
 
 
@@ -2169,7 +2235,7 @@ def delete_role(role: Role) -> str:
             f"Die Rolle '{role.name}' ist noch {member_count} Mitglied(ern) zugewiesen. "
             "Entfernen Sie zuerst die Zuweisungen."
         )
-    name = role.name
+    name = str(role.name)  # verschlüsseltes Feld, im Typ Any
     audit.log_role("delete", role, audit.role_state(role), None)
     role.delete()
     return name
@@ -2235,17 +2301,20 @@ def update_general_settings(
     if secondary_color and HEX_COLOR_RE.match(secondary_color):
         organization.secondary_color = secondary_color
         felder.append("secondary_color")
+    altes_logo = str(organization.logo.name or "")
+    speicher = organization.logo.storage
     if logo is not None:
         _pruefe_bild(logo, "Logo")
-        if organization.logo:
-            organization.logo.delete(save=False)
         organization.logo = logo
-        felder.append("logo")
+        felder += ["logo", "logo_schluessel"]  # das Logo liegt verschlüsselt, sein Datenschlüssel gehört dazu
     if remove_logo and organization.logo:
-        organization.logo.delete(save=False)
-        organization.logo = None
-        felder.append("logo")
+        organization.logo = None  # leert beim Speichern auch den Datenschlüssel
+        felder += ["logo", "logo_schluessel"]
     _save_organization(organization, update_fields=felder)
+    if altes_logo and altes_logo != str(organization.logo.name or ""):
+        # Erst wenn das neue Logo samt Schlüssel gespeichert ist: Scheitert das Verschlüsseln oder die Datenbank,
+        # zeigt die Organisation weiter auf ihr bisheriges Logo
+        transaction.on_commit(lambda: speicher.delete(altes_logo))
 
 
 def update_contact_settings(
@@ -2806,7 +2875,7 @@ def delete_schedule(organization: Organization, membership: Membership, form: Ma
     if not deletion.can_delete(membership):
         raise PermissionDenied(deletion.NOT_ALLOWED)
     schedule = _schedule(organization, form.get("schedule_id"))
-    name = schedule.name
+    name = str(schedule.name)
     try:
         deletion.delete_schedule(schedule, membership, form.get("confirmation", ""))
     except deletion.DeletionNotConfirmedError as exc:

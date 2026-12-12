@@ -31,66 +31,29 @@ from typing import TYPE_CHECKING, Any, Final
 
 from django.core.cache import cache
 from django.db.models import Q
+from mandari_dokumente import personenbezug as _regeln
 
 from . import ortsschutz
 
 if TYPE_CHECKING:
     from insight_core.models import OParlPaper
 
-PERSONAL: Final = "personal"
-EINWENDUNGEN: Final = "einwendungen"
-EINZELFALL: Final = "einzelfall"
+# Regeln gemeinsam mit dem Ingestor (``mandari_dokumente.personenbezug``): Schreibt er den Suchindex, gelten sie dort
+# genauso
+PERSONAL: Final = _regeln.PERSONAL
+EINWENDUNGEN: Final = _regeln.EINWENDUNGEN
+EINZELFALL: Final = _regeln.EINZELFALL
 TEXT: Final = "text"
 
-#: Personalangelegenheiten und Vorschlagslisten mit Privatpersonen (Schöffinnen und Schöffen)
-_PERSONAL: Final = re.compile(
-    r"personalangelegenheit|personalsache|stellenbesetzung|höhergruppierung|beförderung\s+(?:von|der|des)|"
-    r"einstellung\s+(?:einer|eines|von)\s|abmahnung|disziplinar|dienstaufsichtsbeschwerde|"
-    r"versetzung\s+in\s+den\s+ruhestand|schöff|vorschlagsliste",
-    re.IGNORECASE,
-)
-#: Einwendungen und Stellungnahmen aus der Öffentlichkeit (Bauleitplanung, Planfeststellung)
-_EINWENDUNGEN: Final = re.compile(
-    r"einwendung|einwender|abwägung|stellungnahmen?\s+(?:aus\s+)?der\s+öffentlichkeit|"
-    r"anregungen\s+(?:aus\s+)?der\s+öffentlichkeit",
-    re.IGNORECASE,
-)
-#: Einzelfälle mit Privatpersonen: Forderungen, Widersprüche, Grundstücksgeschäfte, Hilfen
-_EINZELFALL: Final = re.compile(
-    r"stundung|niederschlagung|erlass\s+(?:von|einer)\s+forderung|widerspruch\s+(?:gegen|des|der|von)\s|"
-    r"vorkaufsrecht|grundstücks\s*(?:-\s*)?(?:angelegenheit|verkauf|ankauf|kauf|tausch)|erbbaurecht|"
-    r"einbürgerung|härtefall|zwangsvollstreckung|zwangsversteigerung",
-    re.IGNORECASE,
-)
-
-#: Angaben zu Privatpersonen im Text eines Dokuments. PostgreSQL (``~*``), SQLite (Tests) und Python lesen das Muster
-#: gleich: nur Zeichenklassen, ``\s``, Wiederholungen und Alternativen, keine Wortgrenzen und Rückbezüge
-TEXT_MUSTER: Final = (
-    r"geb(\.|oren)\s+am\s+[0-9]|geburtsdatum|geburtsname|wohnhaft|"
-    r"iban\s*:?\s*[a-z]{2}[0-9]{2}|"
-    r"steuer-?id|steueridentifikationsnummer|sozialversicherungsnummer|personalausweisnummer|"
-    r"unterschriftenliste|"
-    r"@(gmx|web|gmail|googlemail|t-online|yahoo|hotmail|outlook|freenet|arcor|aol|icloud|posteo|mailbox)\.[a-z]"
-)
-_TEXT: Final = re.compile(TEXT_MUSTER, re.IGNORECASE)
+_PERSONAL: Final = _regeln.PERSONAL_MUSTER
+_EINWENDUNGEN: Final = _regeln.EINWENDUNGEN_MUSTER
+_EINZELFALL: Final = _regeln.EINZELFALL_MUSTER
+TEXT_MUSTER: Final = _regeln.TEXT_MUSTER
+grund_nach_art = _regeln.grund_nach_art
+im_text = _regeln.im_text
 
 #: So lange gilt das Ergebnis der Prüfung der Dokumente eines Vorgangs
 _MERKEN_SEKUNDEN: Final = 6 * 3600
-
-
-def grund_nach_art(paper_type: str | None, name: str | None) -> str:
-    """Grund des Personenbezugs nach Art und Titel, sonst leer. Ohne Datenbankzugriff, für Listen und den Index."""
-    eigener = ortsschutz.grund_nach_art(paper_type, name)
-    if eigener:
-        return eigener
-    worte = f"{paper_type or ''} {name or ''}"
-    if _PERSONAL.search(worte):
-        return PERSONAL
-    if _EINWENDUNGEN.search(worte):
-        return EINWENDUNGEN
-    if _EINZELFALL.search(worte):
-        return EINZELFALL
-    return ""
 
 
 def nach_art_q() -> Q:
@@ -115,11 +78,6 @@ def mit_angaben_q(prefix: str = "") -> Q:
     """Bedingung „der erkannte Text nennt Angaben zu Privatpersonen“ für Querysets von Dateien (``TEXT_MUSTER``)."""
     feld = f"{prefix}__" if prefix else ""
     return Q(**{f"{feld}text_content__iregex": TEXT_MUSTER})
-
-
-def im_text(text: str | None) -> bool:
-    """Nennt der Text Angaben zu Privatpersonen (``TEXT_MUSTER``)?"""
-    return bool(text) and _TEXT.search(text or "") is not None
 
 
 def _dokumente_mit_angaben(paper: OParlPaper) -> bool:
@@ -185,9 +143,8 @@ def ohne_volltext(paper: Any, texte: Any = (), dokumente_mit_angaben: bool | Non
     Index ermittelt es je Abschnitt in derselben Abfrage, ``search_projection``); sonst eine eigene Abfrage
     (``_dokumente_mit_angaben``).
     """
-    if paper is not None and grund_nach_art(getattr(paper, "paper_type", None), getattr(paper, "name", None)):
-        return True
-    if any(im_text(text) for text in texte):
+    art, titel = (getattr(paper, "paper_type", None), getattr(paper, "name", None)) if paper is not None else ("", "")
+    if _regeln.ohne_volltext(art, titel, texte):
         return True
     if dokumente_mit_angaben is not None:
         return dokumente_mit_angaben

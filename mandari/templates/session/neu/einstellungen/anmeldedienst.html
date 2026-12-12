@@ -1,0 +1,20 @@
+{% extends "session/base_session.html" %}
+{% comment %}
+Einstellungen › Datenschutz und Zugänge › Anmeldedienst (SSO) im neuen Rahmen; Inhalt gemeinsam mit dem bisherigen
+Rahmen (session/settings/_anmeldedienst_inhalt.html). Kontext AnmeldedienstEinstellungenView (Issue #95).
+{% endcomment %}
+
+{% block page_title %}Anmeldedienst (SSO){% endblock %}
+{% block gestaltung %}neu{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="Anmeldedienst (SSO)" text="Beschäftigte melden sich mit dem Konto der Verwaltung an, etwa über Entra ID, Keycloak oder den Dienst des kommunalen Rechenzentrums." dicht />
+{% include "session/neu/einstellungen/_reiter.html" %}
+{% endblock %}
+
+{% block page_content %}
+<div class="lg:flex lg:gap-10">
+    {% include "session/neu/einstellungen/_unterpunkte.html" %}
+    {% include "session/settings/_anmeldedienst_inhalt.html" %}
+</div>
+{% endblock %}

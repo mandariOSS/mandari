@@ -4,14 +4,16 @@ Einstellungen › Mitglieder › Mitglied im neuen Erscheinungsbild (Issue #951)
 Gremien und RIS-Person, Fachgebiete, Gast-Freigaben und die Aktionen zur Mitgliedschaft (deaktivieren, reaktivieren,
 entfernen, Eigentum übertragen). Alle 12 Formularaktionen, Rückfragen und Rechte wie bisher
 (work/organization/member_detail.html mit Partials): Rollen nur mit members.manage_roles, Entfernen und Deaktivieren
-nur mit members.remove, Eigentum übertragen nur für den Eigentümer. Kontext: MemberDetailView.
+nur mit members.remove, Eigentum übertragen nur für den Eigentümer. Kontext: MemberDetailView. Echtzeit (Issue #1821):
+Kopfband und Inhalt laden über die Seite nach, sobald sich in der Mitgliederverwaltung etwas ändert
+(mitglieder.<organisation>); begonnene Eingaben und aufgeklappte Berechtigungen halten den Austausch an.
 {% endcomment %}
 
 {% block page_title %}{{ member.user.get_full_name|default:member.user.email }}{% endblock %}
 {% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
-<c-rahmen.kopfband titel="{{ member.user.get_full_name|default:member.user.email }}" dicht
+<c-rahmen.kopfband titel="{{ member.user.get_full_name|default:member.user.email }}" dicht id="mitglied-kopf" data-echtzeit="mitglieder.{{ organization.pk }}" data-echtzeit-seite="1"
     text="{{ member.user.email }}{% if member.is_guest %} · Gast{% endif %}{% if is_owner %} · Eigentümer{% endif %}{% if member.deletion_pending %} · Löschung am {{ member.deletion_scheduled_at|date:'d.m.Y' }}{% elif not member.is_active %} · deaktiviert{% endif %}. Mitglied seit {{ member.joined_at|date:'d.m.Y' }}{% if member.invited_by %}, eingeladen von {{ member.invited_by.get_full_name|default:member.invited_by.email }}{% endif %}.">
     <c-slot name="oben"><c-insight.zurueck href="{% url 'work:members' org_slug=organization.slug %}">Mitglieder</c-insight.zurueck></c-slot>
 </c-rahmen.kopfband>
@@ -19,7 +21,7 @@ nur mit members.remove, Eigentum übertragen nur für den Eigentümer. Kontext: 
 {% endblock %}
 
 {% block work_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-10" id="mitglied-inhalt" data-echtzeit="mitglieder.{{ organization.pk }}" data-echtzeit-seite="1">
     {% include "work/organization/neu/_unterpunkte.html" with seite="mitglieder" aktuell="true" %}
     <div class="min-w-0 flex-1 grid grid-cols-1 gap-x-12 gap-y-10 2xl:grid-cols-2">
         <div class="space-y-10 min-w-0">

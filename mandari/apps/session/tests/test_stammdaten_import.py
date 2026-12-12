@@ -20,7 +20,10 @@ from typing import Any, cast
 
 import pytest
 from django.core.management import CommandError, call_command
+from django.db import models
+from django.db.models.functions import Cast
 
+from apps.common.feldverschluesselung import ART_PERSON, PRAEFIX, filtern, pks_wo
 from apps.session.models import (
     SessionAuditLog,
     SessionBody,
@@ -153,40 +156,57 @@ def test_import_legt_alles_an_und_ist_wiederholbar(tenant: SessionTenant, daten:
 
     term = SessionLegislativeTerm.objects.get(tenant=tenant, number=19)
     assert term.start_date == date(2021, 11, 1)
-    rat = SessionOrganization.objects.get(tenant=tenant, name="Rat der Gemeinde Musterdorf")
+    rat = filtern(SessionOrganization.objects, tenant=tenant, name="Rat der Gemeinde Musterdorf").get()
     assert rat.organization_type == "council"
     assert rat.target_member_count == 15
-    va = SessionOrganization.objects.get(tenant=tenant, name="Verwaltungsausschuss")
+    va = filtern(SessionOrganization.objects, tenant=tenant, name="Verwaltungsausschuss").get()
     assert va.organization_type == "committee"
     assert va.committee_kind == SessionOrganization.COMMITTEE_KIND_MAIN
     assert va.parent == rat
     assert va.invitation_period_days == 3
-    fin = SessionOrganization.objects.get(tenant=tenant, name="Ausschuss für Finanzen")
+    fin = filtern(SessionOrganization.objects, tenant=tenant, name="Ausschuss für Finanzen").get()
     assert fin.committee_kind == SessionOrganization.COMMITTEE_KIND_FINANCE
-    assert SessionOrganization.objects.get(tenant=tenant, name="Gruppe B/C").organization_type == "faction"
-    amt = SessionOrganization.objects.get(tenant=tenant, name="Amt für Ratsangelegenheiten")
+    assert filtern(SessionOrganization.objects, tenant=tenant, name="Gruppe B/C").get().organization_type == "faction"
+    amt = filtern(SessionOrganization.objects, tenant=tenant, name="Amt für Ratsangelegenheiten").get()
     assert amt.organization_type == "department"
     assert amt.parent is not None and amt.parent.name == "Fachbereich Zentrale Dienste"
 
-    erika = SessionPerson.objects.get(tenant=tenant, family_name="Musterfrau")
+    erika = SessionPerson.objects.get(
+        pk__in=pks_wo(SessionPerson.objects.filter(tenant=tenant), "family_name", lambda w: w == ("Musterfrau"))
+    )
     person = cast(Any, erika)
     assert erika.title == "Dr."
     assert erika.delivery_channel == "portal"
     assert person.get_bank_iban_decrypted() == IBAN
     assert person.get_phone_decrypted() == "0123 4567"
-    assert IBAN.encode() not in bytes(erika.bank_iban_encrypted or b"")
-    assert SessionPerson.objects.get(tenant=tenant, family_name="Beispiel").delivery_channel == "letter"
+    # Mit dem Personenschlüssel (#1696); die bisherige Ablage mit dem Mandantenschlüssel bleibt leer
+    assert erika.bank_iban_encrypted is None
+    roh = (
+        SessionPerson.objects.filter(pk=erika.pk)
+        .annotate(roh=Cast("iban", output_field=models.TextField()))
+        .values_list("roh", flat=True)
+        .get()
+    )
+    assert str(roh).startswith(f"{PRAEFIX}{ART_PERSON}:") and IBAN not in str(roh)
+    assert (
+        SessionPerson.objects.get(
+            pk__in=pks_wo(SessionPerson.objects.filter(tenant=tenant), "family_name", lambda w: w == ("Beispiel"))
+        ).delivery_channel
+        == "letter"
+    )
 
     memberships = SessionOrganizationMembership.objects.filter(organization__tenant=tenant)
     chair = memberships.get(organization=rat, person=erika)
     assert chair.role == "chair"
     assert chair.has_voting_rights is True
     assert chair.legislative_term == term  # nach dem Beginn
-    lena = SessionPerson.objects.get(tenant=tenant, family_name="Beispiel")
+    lena = SessionPerson.objects.get(
+        pk__in=pks_wo(SessionPerson.objects.filter(tenant=tenant), "family_name", lambda w: w == ("Beispiel"))
+    )
     advisor = memberships.get(organization=rat, person=lena)
     assert advisor.role == "advisor"
     assert advisor.has_voting_rights is False
-    deputy = memberships.get(organization=va, person__family_name="Mustermann")
+    deputy = memberships.get(organization=va, person__in=filtern(SessionPerson.objects, family_name="Mustermann"))
     assert deputy.role == "deputy_chair"
     assert deputy.end_date == date(2026, 10, 31)
     substitute = memberships.get(organization=va, person=lena)
@@ -236,7 +256,12 @@ def test_aenderungen_werden_gemeldet_und_leere_zellen_aendern_nichts(tenant: Ses
     assert "Erika Musterfrau – E-Mail, IBAN" in out
     assert IBAN_NEU not in out
 
-    erika = cast(Any, SessionPerson.objects.get(tenant=tenant, family_name="Musterfrau"))
+    erika = cast(
+        Any,
+        SessionPerson.objects.get(
+            pk__in=pks_wo(SessionPerson.objects.filter(tenant=tenant), "family_name", lambda w: w == ("Musterfrau"))
+        ),
+    )
     assert erika.email == "erika.neu@example.org"
     assert erika.get_bank_iban_decrypted() == IBAN_NEU
     assert erika.get_phone_decrypted() == "0123 4567"
@@ -245,7 +270,9 @@ def test_aenderungen_werden_gemeldet_und_leere_zellen_aendern_nichts(tenant: Ses
 
 def test_import_nennt_zurueckgesetzte_genehmigungen_nach_kontoaenderung(tenant: SessionTenant, daten: Path) -> None:
     run("--tenant", "musterdorf", str(daten))
-    erika = SessionPerson.objects.get(tenant=tenant, family_name="Musterfrau")
+    erika = SessionPerson.objects.get(
+        pk__in=pks_wo(SessionPerson.objects.filter(tenant=tenant), "family_name", lambda w: w == ("Musterfrau"))
+    )
     zuschuss = SessionDeviceGrant.objects.create(
         tenant=tenant, person=erika, amount=Decimal("400.00"), status="approved"
     )
@@ -594,8 +621,10 @@ def test_vorlagen_aus_dem_ris_bestand_lassen_sich_importieren(tenant: SessionTen
         "personen": 4,
         "besetzungen": 7,
     }
-    assert SessionOrganization.objects.filter(tenant=tenant, name="=Sonderausschuss").exists()
-    heide = SessionPerson.objects.get(tenant=tenant, family_name="von der Heide")
+    assert filtern(SessionOrganization.objects, tenant=tenant, name="=Sonderausschuss").exists()
+    heide = SessionPerson.objects.get(
+        pk__in=pks_wo(SessionPerson.objects.filter(tenant=tenant), "family_name", lambda w: w == ("von der Heide"))
+    )
     assert heide.given_name == "Hans"
     terms = SessionOrganizationMembership.objects.filter(organization__tenant=tenant).values_list(
         "legislative_term__name", flat=True
@@ -604,7 +633,8 @@ def test_vorlagen_aus_dem_ris_bestand_lassen_sich_importieren(tenant: SessionTen
 
     # Stellvertretung ohne vertretene Person: ohne Stimmrecht, sonst zählte sie zur Beschlussfähigkeit
     vertretung = SessionOrganizationMembership.objects.get(
-        organization__tenant=tenant, organization__name="Verwaltungsausschuss", person__family_name="Beispiel"
+        organization__in=filtern(SessionOrganization.objects, tenant=tenant, name="Verwaltungsausschuss"),
+        person__in=filtern(SessionPerson.objects, family_name="Beispiel"),
     )
     assert (vertretung.role, vertretung.has_voting_rights) == ("member", False)
     assert "stellvertretendes Mitglied ohne vertretung_fuer" in out
@@ -702,9 +732,9 @@ def test_stellvertretung_ohne_vertretene_person_hat_kein_stimmrecht(tenant: Sess
     )
     run("--tenant", "musterdorf", str(daten))
     votes = dict(
-        SessionOrganizationMembership.objects.filter(organization__name="Verwaltungsausschuss").values_list(
-            "person__family_name", "has_voting_rights"
-        )
+        SessionOrganizationMembership.objects.filter(
+            organization__in=filtern(SessionOrganization.objects, name="Verwaltungsausschuss")
+        ).values_list("person__family_name", "has_voting_rights")
     )
     # Ausdrückliche Angabe gilt
     assert votes == {"Beispiel": False, "Mustermann": True}
@@ -748,7 +778,7 @@ def test_hinzugewaehlte_haben_ohne_angabe_kein_stimmrecht(tenant: SessionTenant,
     assert "ohne Stimmrecht übernommen (§ 71 Abs. 7 NKomVG)" in out
     assert "„ja“ angeben (Zeile 2)." in out
     assert "das Stimmrecht hängt vom Landesrecht ab – bitte prüfen und in stimmrecht angeben (Zeile 4)." in out
-    hinzu = SessionOrganizationMembership.objects.get(person__family_name="Hinzu")
+    hinzu = SessionOrganizationMembership.objects.get(person__in=filtern(SessionPerson.objects, family_name="Hinzu"))
     assert hinzu.role == "expert_citizen"
 
 
@@ -843,7 +873,7 @@ def test_mehrdeutige_namen_im_bestand_sind_fehler(tenant: SessionTenant, tmp_pat
     with pytest.raises(CommandError, match="Fehler – nichts geschrieben"):
         run("--tenant", "musterdorf", str(tmp_path))
     # Nichts angefasst: der inaktive Bauausschuss bleibt inaktiv
-    assert SessionOrganization.objects.filter(tenant=tenant, name="Bauausschuss", is_active=False).exists()
+    assert filtern(SessionOrganization.objects, tenant=tenant, name="Bauausschuss", is_active=False).exists()
 
 
 # ---------------------------------------------------------------- Körperschaften (Spalte koerperschaft, #756)
@@ -1006,7 +1036,7 @@ def test_uebergeordnetes_gremium_aus_anderer_koerperschaft_gibt_hinweis(tenant: 
         "die Körperschaft des Gremiums angeben."
     ]
     run("--tenant", "musterdorf", str(tmp_path))
-    ausschuss = SessionOrganization.objects.get(tenant=tenant, name="Verwaltungsausschuss")
+    ausschuss = filtern(SessionOrganization.objects, tenant=tenant, name="Verwaltungsausschuss").get()
     assert ausschuss.body == body_service.default_body(tenant)
     assert ausschuss.parent is not None and ausschuss.parent.body == zweite
 

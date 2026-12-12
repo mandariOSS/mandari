@@ -14,6 +14,7 @@ from django.http import QueryDict
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.work import schedules
 from apps.work.dashboard import selectors
 from apps.work.notifications.models import Notification, NotificationType
@@ -132,19 +133,24 @@ def test_erinnerung_vor_der_frist_einmal_und_nur_ohne_antwort(
     erster = morgen.vorschlaege.order_by("start")[0]
     assert umfrage.antworten(morgen, lea, {f"wahl-{erster.pk}": "nein"}) == 1
 
-    erinnerungen = Notification.objects.filter(
-        notification_type=NotificationType.TERMIN_UMFRAGE, message__startswith="Erinnerung:"
-    )
+    def erinnerungen() -> Any:
+        # Die Nachricht ist verschlüsselt (#1695): nach dem Laden vergleichen, erst nach dem Lauf auswerten
+        return filtern(
+            Notification.objects, notification_type=NotificationType.TERMIN_UMFRAGE, message__startswith="Erinnerung:"
+        )
+
     assert umfrage.erinnern() == {"umfragen": 1, "erinnert": 1}
     # Nur Karim: Lea hat geantwortet, Vera hat gefragt; die übrigen Umfragen sind nicht fällig oder abgeschlossen
-    assert [(meldung.recipient_id, "endet morgen" in meldung.message) for meldung in erinnerungen] == [(karim.pk, True)]
+    assert [(meldung.recipient_id, "endet morgen" in meldung.message) for meldung in erinnerungen()] == [
+        (karim.pk, True)
+    ]
     morgen.refresh_from_db()
     assert morgen.erinnert_am is not None
 
     # Ein zweiter Lauf erinnert nicht noch einmal, auch nicht am Tag der Frist
     assert umfrage.erinnern() == {"umfragen": 0, "erinnert": 0}
     assert umfrage.erinnern(heute=timezone.localdate() + timedelta(days=1)) == {"umfragen": 0, "erinnert": 0}
-    assert erinnerungen.count() == 1
+    assert erinnerungen().count() == 1
 
 
 def test_zeitplan_ist_eingetragen() -> None:

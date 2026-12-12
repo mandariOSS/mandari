@@ -29,6 +29,7 @@ from django.utils import timezone
 from hub.commands import CommandError, HandlerResult
 
 from .. import hub_events
+from ..ablage import uebergabe
 from ..models import (
     SessionAgendaItem,
     SessionCircularResolution,
@@ -38,7 +39,7 @@ from ..models import (
     SessionVote,
 )
 from ..services import cockpit_service, participation_service, protocol_lock, voting_service
-from ..visibility import meeting_q
+from ..visibility import circular_q
 from . import Kontext, befehl
 
 ABSTIMMEN: Final = "session.voting.record"
@@ -186,6 +187,9 @@ def _erfassen(kontext: Kontext, item: SessionAgendaItem) -> HandlerResult:
         befangen=[p.display_name for p in tally["excluded"]],
         stimmen=tally["changed"],
     )
+    if item.vote_result != stored_result:
+        # Ablage (Issue #154): Beschlussauszug und Anlagen der Vorlage gehen an das DMS, wenn so eingestellt
+        uebergabe.beschlossen(item, von=kontext.session_user)
     # Offene Cockpit-Ansichten holen den neuen Stand nach dem Commit ab (Signal des TOP, Issue #140)
     return kontext.quittung(
         item,
@@ -226,7 +230,7 @@ def _vertagen(kontext: Kontext, item: SessionAgendaItem) -> HandlerResult:
 
 def _umlaeufe(kontext: Kontext) -> Any:
     """Umläufe des Mandanten; nichtöffentliche nur mit dem NÖ-Sichtrecht für Sitzungen."""
-    return SessionCircularResolution.objects.filter(meeting_q(kontext.rechte), tenant=kontext.tenant)
+    return SessionCircularResolution.objects.filter(circular_q(kontext.rechte), tenant=kontext.tenant)
 
 
 def _umlauf(kontext: Kontext) -> SessionCircularResolution:

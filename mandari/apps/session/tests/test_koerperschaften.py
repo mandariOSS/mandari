@@ -40,7 +40,11 @@ from apps.session.services.joint_meeting_service import JointOrganizationError
 from apps.session.services.numbering_service import NumberingError
 
 pytestmark = pytest.mark.django_db
-JAHR = timezone.localdate().year
+
+
+def jahr() -> int:
+    """Das laufende Jahr, bei jedem Aufruf neu: nicht beim Import rechnen (test_testdaten_ohne_importdatum.py)."""
+    return timezone.localdate().year
 
 
 def _samtgemeinde(slug: str = "sg-muster") -> tuple[SessionTenant, SessionBody, SessionBody]:
@@ -285,8 +289,8 @@ class TestNummernkreise:
         md_rat = SessionOrganization.objects.create(tenant=tenant, name="Rat Musterdorf", body=mitglied)
         sg = SessionPaper.objects.create(tenant=tenant, name="Haushalt")
         md = SessionPaper.objects.create(tenant=tenant, name="Spielplatz", main_organization=md_rat)
-        assert sg.reference == f"V/{JAHR}/0001"
-        assert md.reference == f"MD/{JAHR}/001"
+        assert sg.reference == f"V/{jahr()}/0001"
+        assert md.reference == f"MD/{jahr()}/001"
 
     def test_kreis_fremder_koerperschaft_gilt_nie(self) -> None:
         tenant, samtgemeinde, mitglied = _samtgemeinde()
@@ -318,16 +322,16 @@ class TestNummernkreise:
             for i, body in enumerate([samtgemeinde, mitglied, samtgemeinde, mitglied, mitglied])
         ]
         assert refs == [
-            f"SG/{JAHR}/001",
-            f"MD/{JAHR}/001",
-            f"SG/{JAHR}/002",
-            f"MD/{JAHR}/002",
-            f"MD/{JAHR}/003",
+            f"SG/{jahr()}/001",
+            f"MD/{jahr()}/001",
+            f"SG/{jahr()}/002",
+            f"MD/{jahr()}/002",
+            f"MD/{jahr()}/003",
         ]
         kreis = SessionNumberRange.objects.get(tenant=tenant)
         assert sorted(kreis.counters.values_list("scope", "value")) == [
-            (f"{JAHR}|ks:MD", 3),
-            (f"{JAHR}|ks:SG", 2),
+            (f"{jahr()}|ks:MD", 3),
+            (f"{jahr()}|ks:SG", 2),
         ]
 
     def test_platzhalter_ohne_kurzname_klarer_fehler_vorschau_mit_platzhalter(self) -> None:
@@ -339,7 +343,7 @@ class TestNummernkreise:
         mitglied.refresh_from_db()
         with pytest.raises(NumberingError, match="Kurznamen"):
             SessionPaper.objects.create(tenant=tenant, name="Spielplatz", body=mitglied)
-        assert numbering_service.preview(kreis) == f"KS/{JAHR}/1"
+        assert numbering_service.preview(kreis) == f"KS/{jahr()}/1"
         assert numbering_service.validate_pattern("{koerperschaft}/{jahr}/{lfd}", "yearly") == []
 
     def test_startwert_nur_fuer_kreis_einer_koerperschaft(self) -> None:
@@ -354,7 +358,7 @@ class TestNummernkreise:
         )
         numbering_service.set_next_number(eigener, 50)
         assert SessionPaper.objects.create(tenant=tenant, name="Spielplatz", body=mitglied).reference == (
-            f"MD-{JAHR}-50"
+            f"MD-{jahr()}-50"
         )
 
     def test_preset_laesst_kreise_einzelner_koerperschaften_unberuehrt(self) -> None:
@@ -376,7 +380,7 @@ class TestNummernkreise:
         ergaenzung = SessionPaper.objects.create(
             tenant=tenant, name="Ergänzung", parent_paper=bezug, relation_type="supplement", body=mitglied
         )
-        assert ergaenzung.reference == f"MD/{JAHR}/1-E1"
+        assert ergaenzung.reference == f"MD/{jahr()}/1-E1"
 
 
 # =============================================================================

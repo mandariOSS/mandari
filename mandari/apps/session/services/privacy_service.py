@@ -8,7 +8,7 @@ DSGVO-Paket für das Session RIS (Issue #43).
   * audit_years: Audit-Log-Einträge
   * archive_years: Archivpakete des Audit-Logs (ab Ablage des Pakets, Issue #366)
   * np_content_years: nicht-öffentliche Inhalte (NÖ-Protokollteil,
-    interne Sitzungsnotizen)
+    NÖ-Texte der TOPs, NÖ-Angaben der Berichtigungen, interne Sitzungsnotizen)
 - **Anonymisierungs-/Löschlauf** (:func:`run_privacy_purge`): entfernt
   nach Fristablauf Kontakt- und Bankdaten ausgeschiedener Personen —
   der NAME bleibt erhalten, damit historische Beschlüsse und Protokolle
@@ -23,9 +23,11 @@ docs/DATENSCHUTZ.md#2-technische-und-organisatorische-maßnahmen-tom.
 
 import contextlib
 import logging
-from typing import Any
+from typing import Any, cast
 
 from django.utils import timezone
+
+from apps.common.feldverschluesselung import sortiert
 
 logger = logging.getLogger(__name__)
 
@@ -141,7 +143,107 @@ def _anonymize_person(person) -> list[str]:
 
     if SessionAttendanceDisruption.objects.filter(attendance__person=person).exclude(note="").update(note=""):
         cleared.append("Vermerke zu Störungen")
+    # Personenschlüssel vernichten (Issue #1696): Was mit ihm verschlüsselt war, ist dann auch in jeder Sicherung
+    # unlesbar. Der Name bleibt (historische Beschlüsse und Protokolle) und hängt nicht an diesem Schlüssel.
+    if person.personenschluessel is not None:
+        from apps.tresor import dienst as tresor
+        from apps.tresor.models import Vernichtung
+
+        tresor.vernichtung_vormerken(person.personenschluessel, Vernichtung.Anlass.LOESCHFRIST)
+        type(person).objects.filter(pk=person.pk).update(personenschluessel=None)
+        person.personenschluessel = None
     return cleared
+
+
+def _clear_np_items_and_corrections(meeting, *, dry_run: bool) -> list[str]:
+    """
+    Nichtöffentliche Texte der TOPs und nichtöffentliche Angaben der Berichtigungen einer Sitzung leeren.
+
+    Gehört zur Frist für nichtöffentliche Inhalte (``np_content_years``) wie der allgemeine NÖ-Teil der
+    Niederschrift: NÖ-Protokolltext und NÖ-Beschlusstext je TOP, der verschlüsselte Grund einer Berichtigung und die
+    alten und neuen Werte nichtöffentlicher Felder in ihrem verschlüsselten Verlauf. Die Niederschrift selbst
+    (öffentliche Felder, Ergebnisse, Stimmen) und die Anzeige der Berichtigungen bleiben.
+
+    Geschrieben wird über ``QuerySet.update``: Die fristgerechte Löschung ist keine Bearbeitung der Niederschrift
+    (keine Sperre der genehmigten Niederschrift, kein Bearbeitervermerk, kein neues ``modified`` in OParl). Den
+    Nachweis führt der Eintrag des Laufs an der Sitzung.
+
+    Returns:
+        Bezeichnungen der geleerten Inhalte (leer: nichts zu tun)
+    """
+    import json
+
+    from apps.session.models import SessionAgendaItem, SessionProtocolCorrection
+    from apps.session.services import protocol_correction_service
+
+    cleared: list[str] = []
+    item_ids = [
+        pk
+        for pk, note, resolution in SessionAgendaItem.objects.filter(meeting=meeting).values_list(
+            "pk", "protocol_note_encrypted", "resolution_text_encrypted"
+        )
+        if note or resolution
+    ]
+    if item_ids:
+        cleared.append("NÖ-Texte der Tagesordnungspunkte")
+        if not dry_run:
+            SessionAgendaItem.objects.filter(pk__in=item_ids).update(
+                protocol_note_encrypted=None, resolution_text_encrypted=None
+            )
+
+    np_fields = {
+        spec.name
+        for spec in (*protocol_correction_service.ITEM_FIELDS, *protocol_correction_service.GENERAL_NP_FIELDS)
+        if spec.encrypted
+    }
+    corrections_cleared = False
+    for correction in SessionProtocolCorrection.objects.filter(protocol__meeting=meeting).select_related(
+        "protocol__meeting__tenant"
+    ):
+        payload = json.loads(cast(Any, correction).get_payload_decrypted() or "{}")
+        if not isinstance(payload, dict):
+            payload = {}
+        np_values = any(name in (payload.get(side) or {}) for side in ("alt", "neu") for name in np_fields)
+        if not (correction.reason_encrypted or np_values):
+            continue
+        corrections_cleared = True
+        if dry_run:
+            continue
+        for side in ("alt", "neu"):
+            values = payload.get(side)
+            if isinstance(values, dict):
+                payload[side] = {name: value for name, value in values.items() if name not in np_fields}
+        cast(Any, correction).set_payload_encrypted(json.dumps(payload, ensure_ascii=False))
+        SessionProtocolCorrection.objects.filter(pk=correction.pk).update(
+            reason_encrypted=None, payload_encrypted=correction.payload_encrypted
+        )
+    if corrections_cleared:
+        cleared.append("NÖ-Angaben der Berichtigungen")
+    return cleared
+
+
+def purge_orphaned_archives(*, now: Any = None, dry_run: bool = False) -> list[str]:
+    """
+    Archivpakete des Audit-Logs gelöschter Mandanten nach der Schonfrist ``AUDIT_ARCHIVE_ORPHAN_DAYS`` löschen.
+
+    Die Frist ``archive_years`` gilt nur, solange der Mandant besteht; ohne diesen Schritt blieben seine Pakete
+    unbefristet im Archivspeicher (Löschkonzept: Mit dem Mandanten werden alle abhängigen Daten gelöscht).
+    """
+    import datetime as dt
+
+    from django.conf import settings as django_settings
+
+    from apps.common import audit_archive, audit_chain
+    from apps.session.models import SessionTenant
+
+    tage = max(int(getattr(django_settings, "AUDIT_ARCHIVE_ORPHAN_DAYS", 90)), 0)
+    return audit_archive.purge_orphaned_archives(
+        audit_chain.SESSION,
+        SessionTenant.objects.values_list("pk", flat=True),
+        now or timezone.now(),
+        dt.timedelta(days=tage),
+        dry_run=dry_run,
+    )
 
 
 def run_privacy_purge(
@@ -216,7 +318,7 @@ def run_privacy_purge(
     else:
         stats["skipped"].append("Personendaten (Frist deaktiviert)")
 
-    # 2) Nicht-öffentliche Inhalte: NÖ-Protokollteil + interne Notizen
+    # 2) Nicht-öffentliche Inhalte: NÖ-Protokollteil, NÖ-Texte der TOPs und Berichtigungen, interne Notizen
     if settings["np_content_years"] > 0:
         cutoff_dt = years_before(now, settings["np_content_years"])
         meetings = SessionMeeting.objects.filter(tenant=tenant, start__lte=cutoff_dt)
@@ -233,6 +335,7 @@ def run_privacy_purge(
                     protocol.set_content_encrypted("")
                     with protocol_lock.permit(meeting.pk):
                         protocol.save(update_fields=["content_encrypted", "updated_at"])
+            cleared += _clear_np_items_and_corrections(meeting, dry_run=dry_run)
             if meeting.get_internal_notes_decrypted():
                 cleared.append("Interne Notizen")
                 if not dry_run:
@@ -492,16 +595,39 @@ def subject_access_export(tenant, person, *, include_bank=False, permissions=Non
 
     data["sitzungsgelder"] = [
         {
-            "sitzung": titles.meeting(allowance.attendance.meeting),
-            "datum": timezone.localtime(allowance.attendance.meeting.start).date().isoformat(),
+            "sitzung": (
+                titles.meeting(allowance.attendance.meeting)
+                if allowance.attendance_id is not None
+                else allowance.anlass_text
+            ),
+            "datum": allowance.anlass_datum.isoformat() if allowance.anlass_datum else None,
+            "art": allowance.get_kind_display(),
+            "menge": str(allowance.menge) if allowance.menge is not None else None,
+            "satz": str(allowance.einzelsatz) if allowance.einzelsatz is not None else None,
+            "beschreibung": allowance.beschreibung,
+            "nachweis": allowance.get_nachweis_display() if allowance.nachweis else "",
             "betrag": str(allowance.amount),
             "waehrung": allowance.currency,
             "status": allowance.get_status_display(),
             "export_referenz": allowance.export_reference,
         }
-        for allowance in SessionAllowance.objects.filter(attendance__person=person).select_related(
-            "attendance__meeting"
+        for allowance in SessionAllowance.objects.filter(person=person).select_related(
+            "attendance__meeting", "fraktionsteilnahme__sitzung"
         )
+    ]
+    data["entschaedigungsprofil"] = _entschaedigungsprofil(person, include_bank=include_bank)
+    data["fraktionssitzungen"] = [
+        {
+            "fraktion": teilnahme.sitzung.fraktion.name,
+            "datum": teilnahme.sitzung.datum.isoformat(),
+            "beginn": teilnahme.sitzung.beginn.isoformat(timespec="minutes"),
+            "ende": teilnahme.sitzung.ende.isoformat(timespec="minutes"),
+            "ankunft": teilnahme.ankunft.isoformat(timespec="minutes") if teilnahme.ankunft else None,
+            "abgang": teilnahme.abgang.isoformat(timespec="minutes") if teilnahme.abgang else None,
+            "art": teilnahme.sitzung.get_art_display(),
+            "status": teilnahme.sitzung.get_status_display(),
+        }
+        for teilnahme in person.fraktionssitzung_teilnahmen.select_related("sitzung__fraktion")
     ]
 
     data["vorlagen_als_verfasser"] = [
@@ -522,6 +648,35 @@ def subject_access_export(tenant, person, *, include_bank=False, permissions=Non
 
 def _iso(value: Any) -> str | None:
     return value.isoformat() if value else None
+
+
+def _entschaedigungsprofil(person: Any, *, include_bank: bool) -> dict[str, Any] | None:
+    """
+    Entschädigungsprofil der Person (Issue #152); das Konto des Arbeitgebers wie die eigenen Bankdaten nur mit
+    ``include_bank``, sonst nur, ob es hinterlegt ist.
+    """
+    from apps.session.models import SessionEntschaedigungsprofil
+
+    profil = SessionEntschaedigungsprofil.objects.filter(person=person).first()
+    if profil is None:
+        return None
+    daten: dict[str, Any] = {
+        "personengruppe": profil.get_personengruppe_display() if profil.personengruppe else "",
+        "kreditornummer": profil.kreditornummer,
+        "verdienstausfall": profil.get_verdienstausfall_display() if profil.verdienstausfall else "",
+        "stundensatz": profil.stundensatz,
+        "nachweis_gueltig_bis": _iso(profil.nachweis_gueltig_bis),
+        "haushaltsfuehrung": profil.haushaltsfuehrung,
+        "arbeitgeber": profil.arbeitgeber_name,
+        "entfernung_km": profil.entfernung_km,
+        "verkehrsmittel": profil.get_verkehrsmittel_display() if profil.verkehrsmittel else "",
+    }
+    if include_bank:
+        daten["arbeitgeber_iban"] = profil.arbeitgeber_iban
+        daten["arbeitgeber_bic"] = profil.arbeitgeber_bic
+    else:
+        daten["arbeitgeber_konto_hinterlegt"] = bool(profil.arbeitgeber_iban)
+    return daten
 
 
 def _allowance_and_device_sections(person: Any) -> dict[str, Any]:
@@ -565,7 +720,7 @@ def _allowance_and_device_sections(person: Any) -> dict[str, Any]:
                 "seriennummer": device.serial_number,
                 "ausgegeben_am": _iso(device.issued_at),
             }
-            for device in person.devices.order_by("label")
+            for device in sortiert(person.devices.all(), "label")
         ],
         "endgeraete_historie": [
             {

@@ -75,8 +75,8 @@ class CouncilPartyListView(_KontakteMixin, NeueVorlageMixin, WorkViewMixin, Temp
 
         parties = selectors.council_parties(self.organization)
         context["parties"] = parties
-        context["coalition_parties"] = parties.filter(is_coalition_member=True)
-        context["other_parties"] = parties.filter(is_coalition_member=False)
+        context["coalition_parties"] = [partei for partei in parties if partei.is_coalition_member]
+        context["other_parties"] = [partei for partei in parties if not partei.is_coalition_member]
         context["admin_contacts"] = selectors.admin_contacts(self.organization)
         context["coalition_name"] = self.organization.coalition_name
         return context

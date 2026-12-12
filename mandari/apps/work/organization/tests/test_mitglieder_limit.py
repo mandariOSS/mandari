@@ -15,6 +15,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import MembershipFactory, UserFactory
 from apps.tenants.models import Membership, UserInvitation
 from apps.work.organization import services
@@ -50,10 +51,10 @@ def test_einladung_ueber_dem_limit_wird_abgelehnt(org: Any, admin: Any) -> None:
         services.invite_member(org, admin.user, "zweite@example.org", [], "")
     assert "Mitglieder-Limit erreicht (2)" in str(excinfo.value)
     assert "offene Einladungen" in str(excinfo.value)
-    assert not UserInvitation.objects.filter(organization=org, email="zweite@example.org").exists()
+    assert not filtern(UserInvitation.objects, organization=org, email="zweite@example.org").exists()
 
     # Zurückgezogene Einladung gibt den Platz frei
-    services.cancel_invitation(UserInvitation.objects.get(organization=org, email="erste@example.org"))
+    services.cancel_invitation(filtern(UserInvitation.objects, organization=org, email="erste@example.org").get())
     services.invite_member(org, admin.user, "zweite@example.org", [], "")
 
 
@@ -169,7 +170,7 @@ def test_freischalten_in_der_oberflaeche_zeigt_die_meldung(client_for: Any, org:
     request.refresh_from_db()
     assert request.is_active is False
     assert any("Mitglieder-Limit erreicht" in str(message) for message in get_messages(response.wsgi_request))
-    assert User.objects.filter(email="anfrage@example.org").exists()
+    assert User.objects.mit_email("anfrage@example.org").exists()
 
 
 @pytest.mark.django_db
@@ -214,7 +215,7 @@ def test_limitpruefungen_laufen_gesperrt_in_einer_transaktion(
     org.save()
 
     services.invite_member(org, admin.user, "neu@example.org", [], "")
-    invitation = UserInvitation.objects.get(organization=org, email="neu@example.org")
+    invitation = filtern(UserInvitation.objects, organization=org, email="neu@example.org").get()
     services.accept_invitation(invitation, cast(Any, UserFactory)(email="neu@example.org"))
     inactive = cast(Any, MembershipFactory)(organization=org, is_active=False)
     services.reactivate_member(org, inactive, admin)

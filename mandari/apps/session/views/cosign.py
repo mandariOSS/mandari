@@ -16,6 +16,8 @@ from django.shortcuts import get_object_or_404, redirect
 from django.views import View
 from django.views.generic import TemplateView
 
+from apps.common.feldverschluesselung import sortiert
+
 from ..befehle import ausfuehren
 from ..befehle import mitzeichnung as befehle
 from ..models import (
@@ -126,18 +128,23 @@ class CosignSettingsView(SessionViewMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        departments = SessionOrganization.objects.filter(
-            tenant=self.session_tenant, organization_type="department", is_active=True
-        ).order_by("name")
+        departments = sortiert(
+            SessionOrganization.objects.filter(
+                tenant=self.session_tenant, organization_type="department", is_active=True
+            ),
+            "name",
+        )
         context.update(
             {
                 "rules": SessionCosignatureRule.objects.filter(tenant=self.session_tenant).select_related("department"),
                 "departments": departments,
                 "paper_type_choices": SessionPaper._meta.get_field("paper_type").choices,
-                "session_users": SessionUser.objects.filter(tenant=self.session_tenant, is_active=True)
-                .select_related("user")
-                .prefetch_related("departments")
-                .order_by("user__email"),
+                "session_users": sortiert(
+                    SessionUser.objects.filter(tenant=self.session_tenant, is_active=True)
+                    .select_related("user")
+                    .prefetch_related("departments"),
+                    "user__email",
+                ),
                 # Amts-Zuordnungen ändert die Benutzerverwaltung (DepartmentAssignmentView) – ohne das Recht
                 # nur lesend, statt Knöpfe anzubieten, die mit 403 enden
                 "can_assign_departments": self.has_permission("manage_users"),

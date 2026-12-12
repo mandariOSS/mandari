@@ -15,6 +15,9 @@ Grenzen je Anwendung (#1591): :func:`authenticate` zählt jede Anfrage über all
 begrenzt Listen auf ``max_page_size`` Einträge je Seite. ``OAuthAccess.owner`` nennt den Bereich, der die Anwendung
 registriert hat (Kommune oder Fraktion); bei Ressourcen derselben Art gilt sie nur dort (``bindings.allows``).
 
+Prüfprotokoll je Token (#1591): Jedes gültige Token, das :func:`authenticate` prüft, steht mit Methode, Pfad und Status
+der Antwort im Protokoll der Zugriffe (:mod:`.usage`).
+
 Tokens tragen ein Präfix (``mandari_at_`` bzw. ``mandari_rt_``). So erkennen Secret-Scanner sie, und die
 Session-API unterscheidet sie ohne Datenbankzugriff von ihren eigenen API-Tokens (64 Zeichen ohne Präfix).
 """
@@ -27,7 +30,7 @@ import secrets
 from dataclasses import dataclass
 from typing import Any
 
-from . import bindings, catalog, provider_enabled, throttle
+from . import bindings, catalog, provider_enabled, throttle, usage
 
 ACCESS_TOKEN_PREFIX = "mandari_at_"
 REFRESH_TOKEN_PREFIX = "mandari_rt_"
@@ -150,7 +153,11 @@ def authenticate(raw: str, *, resource_uri: str = "") -> OAuthAccess:
     from .models import OAuthAccessToken
 
     digest = checksum(raw)
-    token = OAuthAccessToken.objects.select_related("application", "user").filter(token_checksum=digest).first()
+    token = (
+        OAuthAccessToken.objects.select_related("application", "user", "source_refresh_token", "refresh_token")
+        .filter(token_checksum=digest)
+        .first()
+    )
     if token is None or not hmac.compare_digest(str(token.token_checksum), digest) or token.is_expired():
         raise InvalidAccessToken
     application = token.application
@@ -162,6 +169,8 @@ def authenticate(raw: str, *, resource_uri: str = "") -> OAuthAccess:
     if token.resource and not (resource_uri and token.allows_audience(resource_uri)):
         raise InvalidAccessToken
     scopes = effective_scopes(str(token.scope), application, user)
+    # Prüfprotokoll je Token (#1591): die Middleware schreibt den Eintrag mit dem Status der Antwort
+    usage.note(token, scopes)
     if throttle.application_exceeded(int(application.pk), int(application.rate_limit_per_minute or 0)):
         raise RateLimited(throttle.seconds_until_next_window())
     return OAuthAccess(

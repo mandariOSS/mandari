@@ -134,10 +134,10 @@ class MotionTemplateForm(forms.ModelForm):
         if organization:
             self.fields["motion_type"].queryset = MotionType.objects.filter(
                 organization=organization, is_active=True
-            ).order_by("sort_order", "name")
+            ).order_by("sort_order", "created_at")
             self.fields["letterhead"].queryset = OrganizationLetterhead.objects.filter(
                 organization=organization, is_active=True
-            ).order_by("-is_default", "name")
+            ).order_by("-is_default", "created_at")
 
 
 class AIAssistantForm(forms.Form):
@@ -151,6 +151,8 @@ class AIAssistantForm(forms.Form):
         ("expand", "Stichpunkte ausformulieren"),
         ("summary", "Zusammenfassung erstellen"),
         ("chat", "Dokumenten-Chat"),
+        # Recherche der Schreibhilfe (Issue #1488, Schritt 3): nur die Frage geht an den KI-Dienst
+        ("ratsdaten", "Recherche in den Ratsdaten"),
     ]
 
     action = forms.ChoiceField(choices=ACTION_CHOICES, widget=forms.HiddenInput())

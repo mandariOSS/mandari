@@ -151,6 +151,33 @@ const SPEICHER_REITER = 'mandari.vorbereitung.reiter'
 const REITER: Reiter[] = ['begruendung', 'notiz', 'diskussion', 'verlauf', 'rede', 'aufgaben']
 /** Höchstens so lange wartet „Redebeitrag schreiben“ auf laufendes Speichern des Redetexts */
 const SPEICHERN_WARTEN_MS = 5000
+/** So lange wartet „Fertig“ im Editorfenster auf das Sichern (laufendes Speichern und den aktuellen Stand) */
+const SPEICHERN_FENSTER_MS = 10000
+
+type RahmenFenster = Window & { Alpine?: { $data: (el: Element) => unknown } }
+type EditorImRahmen = { hasUnsavedChanges?: () => boolean; vorDemSchliessenSichern?: () => Promise<boolean> }
+
+/**
+ * Letzte Eingaben des Dokumenteditors im Fenster sichern (Rahmen derselben Herkunft, Alpine-Komponente
+ * `documentEditor`): Der Editor wartet ein laufendes Speichern ab und sichert dann den aktuellen Stand; ein Erfolg für
+ * einen älteren Stand genügt nicht. true: nichts offen oder gesichert; mit Verbindung zählt wie im Editor die
+ * Bestätigung des Servers.
+ */
+async function editorImRahmenSichern(): Promise<boolean> {
+  const rahmen = document.querySelector<HTMLIFrameElement>('.vb-editor-rahmen iframe')
+  let fenster: RahmenFenster | null = null
+  try {
+    fenster = rahmen?.contentWindow as RahmenFenster | null
+  } catch {
+    return true
+  }
+  const el = fenster?.document?.querySelector('[x-data="documentEditor"]')
+  if (!fenster?.Alpine || !el) return true // Editor noch nicht geladen: nichts zu sichern
+  const editor = fenster.Alpine.$data(el) as EditorImRahmen
+  if (!editor.vorDemSchliessenSichern) return !editor.hasUnsavedChanges?.()
+  const frist = new Promise<boolean>((fertig) => window.setTimeout(() => fertig(false), SPEICHERN_FENSTER_MS))
+  return Promise.race([editor.vorDemSchliessenSichern(), frist])
+}
 /** Unter dieser Breite der Fläche (CSS: 60rem) gilt die Handy-Anordnung: ein TOP je Bildschirm */
 const SCHMAL = 960
 /**
@@ -299,6 +326,11 @@ export function vorbereitung() {
     redeHier: false,
     redeDokumentSendet: false,
     redeFehler: '',
+    /** Dokumenteditor im Fenster: Adresse der eingebetteten Editorseite, leer = Fenster zu */
+    editorFenster: '',
+    editorFensterTitel: '',
+    editorFensterSichert: false,
+    editorFensterFehler: '',
     blatt: '' as Blatt,
     menueOffen: false,
     weitereOffen: false,
@@ -492,6 +524,8 @@ export function vorbereitung() {
       // In der Blattansicht scrollen die Pfeiltasten das Dokument
       if (ziel?.closest?.('[data-eigene-tasten]')) return
       if (this.blatt || this.sitzungsnotizenOffen || this.anlageOffen || this.menueOffen || this.weitereOffen) return
+      // Im Fenster des Dokumenteditors wechseln Tasten nicht den TOP dahinter
+      if (this.editorFenster) return
       basisKeydown.call(this, e)
     },
 
@@ -729,14 +763,11 @@ export function vorbereitung() {
     /**
      * Redebeitrag im Dokumenteditor schreiben: legt beim ersten Mal ein Dokument „Redebeitrag zu TOP …“ in
      * „Redebeiträge / <Sitzung>“ an (Text aus der Vorbereitung wird übernommen) und verknüpft es; danach öffnet es das
-     * verknüpfte Dokument. Der Editor öffnet in einem neuen Tab, die Vorbereitung bleibt offen.
+     * verknüpfte Dokument. Der Editor öffnet im Fenster über der Vorbereitung.
      */
     async redebeitragAlsDokument(): Promise<void> {
       const item = this.selectedItem
       if (!item || this.redeDokumentSendet || !this.redeConfig.darfDokument) return
-      // Das Fenster gleich mit dem Klick öffnen: nach der Anfrage hielte der Browser es für ein Werbefenster
-      const fenster = window.open('', '_blank')
-      if (fenster) fenster.opener = null
       this.redeDokumentSendet = true
       this.redeFehler = ''
       try {
@@ -752,7 +783,6 @@ export function vorbereitung() {
           error?: string
         } | null
         if (!resp.ok || !data?.speech || !data.editor_url) {
-          fenster?.close()
           this.redeFehler = data?.error || 'Das Dokument konnte nicht angelegt werden. Bitte erneut versuchen.'
           return
         }
@@ -764,10 +794,10 @@ export function vorbereitung() {
           this.redeHier = false
           this.applyEditorContent(data.speech.content || '')
         }
-        if (fenster) fenster.location.href = data.editor_url
-        else window.location.href = data.editor_url
+        if (this.selectedItemId === item.id) {
+          this.editorImFensterOeffnen(data.editor_url, data.speech.linked_document?.title || 'Redebeitrag')
+        }
       } catch {
-        fenster?.close()
         this.redeFehler = 'Keine Verbindung. Bitte erneut versuchen.'
       } finally {
         this.redeDokumentSendet = false
@@ -781,6 +811,59 @@ export function vorbereitung() {
       while (this.pendingSaves > 0 && Date.now() < ende) {
         await new Promise((fertig) => window.setTimeout(fertig, 100))
       }
+    },
+
+    /** Verknüpftes Dokument des Redebeitrags im Editor-Fenster bearbeiten */
+    redeDokumentBearbeiten(): void {
+      const dokument = this.selectedItem?.speechLinkedDocument
+      if (dokument?.title) this.editorImFensterOeffnen(this.dokumentUrl(dokument.id), dokument.title)
+    },
+
+    /** Klick auf den Titel des verknüpften Dokuments: im Fenster; mit Strg/Umschalt/⌘ wie gewohnt im neuen Tab */
+    dokumentLinkKlick(e: MouseEvent): void {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return
+      e.preventDefault()
+      this.redeDokumentBearbeiten()
+    },
+
+    /**
+     * Dokumenteditor im Fenster über der Vorbereitung: die Editorseite derselben Herkunft im Rahmen, ohne Seitenleiste
+     * (?eingebettet=1). Die Vorbereitung bleibt dahinter offen.
+     */
+    editorImFensterOeffnen(url: string, titel: string): void {
+      const adresse = new URL(url, window.location.origin)
+      adresse.searchParams.set('eingebettet', '1')
+      this.editorFensterTitel = titel || 'Redebeitrag'
+      this.editorFensterFehler = ''
+      this.editorFenster = adresse.pathname + adresse.search
+      // Geladen: Fokus in den Rahmen, damit die Tastatur gleich im Editor ist
+      void this.$nextTick(() => {
+        const rahmen = document.querySelector<HTMLIFrameElement>('.vb-editor-rahmen iframe')
+        rahmen?.addEventListener('load', () => rahmen.focus(), { once: true })
+      })
+    },
+
+    /**
+     * „Fertig“: erst die letzten Eingaben im Editor sichern (sonst gingen sie mit dem Rahmen verloren), dann schließen
+     * und die Vorschau im Reiter neu laden.
+     */
+    async editorFensterSchliessen(): Promise<void> {
+      if (!this.editorFenster || this.editorFensterSichert) return
+      this.editorFensterSichert = true
+      this.editorFensterFehler = ''
+      let gesichert = false
+      try {
+        gesichert = await editorImRahmenSichern()
+      } finally {
+        this.editorFensterSichert = false
+      }
+      if (!gesichert) {
+        this.editorFensterFehler =
+          'Die letzten Änderungen sind noch nicht gespeichert. Bitte erneut auf „Fertig“ klicken.'
+        return
+      }
+      this.editorFenster = ''
+      if (this.selectedItem?.speechLinkedDocument) void this.syncSpeechEditor()
     },
 
     /** Redebeitrag ohne Dokument in der Vorbereitung notieren */
@@ -950,6 +1033,12 @@ export function vorbereitung() {
     legendeOeffnen(): void {
       this.menueOffen = false
       this.showLegend = true
+    },
+
+    /** Blatt „Position“ schließen und die Begründung schreiben */
+    zurBegruendung(): void {
+      this.schliesseBlatt()
+      this.reiterWaehlen('begruendung')
     },
   })
 }

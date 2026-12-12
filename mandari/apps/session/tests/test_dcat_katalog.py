@@ -23,6 +23,7 @@ from django.test import Client, override_settings
 from rdflib import Graph, Literal, Namespace, URIRef
 from rdflib.namespace import DCAT, DCTERMS, FOAF, RDF, XSD
 
+from apps.common.feldverschluesselung import fuer_update
 from apps.session.models import SessionMeeting, SessionOrganization, SessionPaper, SessionPerson, SessionTenant
 from apps.session.tests._niederschrift import client as angemeldet
 from apps.session.tests._niederschrift import nutzer
@@ -40,7 +41,11 @@ VCARD = Namespace("http://www.w3.org/2006/vcard/ns#")
 
 @pytest.fixture(autouse=True)
 def _einstellungen() -> Iterator[None]:
+    from apps.common.models import IdentifierBase
+
     cache.clear()
+    # Basis der Kennungen wie bei einer Installation, die unter SITE angelegt wurde (Issue #733)
+    IdentifierBase.objects.update_or_create(pk=1, defaults={"url": SITE})
     with override_settings(
         SITE_URL=SITE,
         OPARL_API_RATE_LIMIT=0,
@@ -122,14 +127,32 @@ def test_katalog_des_mandanten(tenant: SessionTenant) -> None:
     assert len(list(g.objects(dienst, DCAT.servesDataset))) == 3
 
 
+def test_kennungen_aus_der_festgeschriebenen_basis(tenant: SessionTenant) -> None:
+    """Nach einem Domainwechsel bleiben die Kennungen (Issue #733); abgerufen wird unter der aktuellen Domain."""
+    from apps.common.models import IdentifierBase
+
+    IdentifierBase.objects.update_or_create(pk=1, defaults={"url": "https://alt.example"})
+    g = _graph()
+    basis = f"https://alt.example{KATALOG}"
+    assert (URIRef(basis), RDF.type, DCAT.Catalog) in g
+    assert g.value(URIRef(f"{basis}#sitzungen"), DCTERMS.identifier) == Literal(f"{basis}#sitzungen")
+    # Alle eigenen Knoten (Datensätze, Distributionen, Herausgeber, Kontakt, Dienst) unter der Basis
+    eigene = {str(s) for s in g.subjects() if isinstance(s, URIRef) and "/api/dcat/" in str(s)}
+    assert {f"{basis}#herausgeber", f"{basis}#kontakt", f"{basis}#oparl"} <= eigene
+    assert all(k.startswith("https://alt.example/") for k in eigene)
+    # Abrufbares unter der aktuellen Domain
+    assert {str(o) for o in g.objects(None, DCAT.accessURL)} >= {f"{OPARL}meetings/"}
+    assert g.value(URIRef(f"{basis}#oparl"), DCAT.endpointURL) == URIRef(OPARL)
+    assert f"<{SITE}{KATALOG}.ttl>" in Client().get(f"{KATALOG}.ttl")["Link"]
+
+
 def test_ungueltige_angaben_des_mandanten_brechen_den_katalog_nicht(tenant: SessionTenant) -> None:
     """
     Webseite und Kontaktadresse prüft derselbe Helfer wie im Aggregator: Was keine gültige IRI ergibt (etwa ein am
     Formular vorbei gespeicherter Wert), fällt weg; alle drei Formen bleiben lesbar. Ohne beides kein Kontakt.
     """
-    SessionTenant.objects.filter(pk=tenant.pk).update(
-        website="https://www.musterstadt.example/rat haus", contact_email="rats buero@musterstadt.example"
-    )
+    werte = {"website": "https://www.musterstadt.example/rat haus", "contact_email": "rats buero@musterstadt.example"}
+    SessionTenant.objects.filter(pk=tenant.pk).update(**fuer_update(tenant, werte))
     for endung in ("ttl", "rdf", "jsonld"):
         g = _graph(endung)
         sitzungen = URIRef(f"{SITE}{KATALOG}#sitzungen")
@@ -243,6 +266,11 @@ def test_aggregator_leitet_auf_den_katalog_des_mandanten_weiter(spiegel: OParlBo
         assert antwort.status_code == 302, pfad
         assert antwort["Location"] == ziel
         assert antwort["Cache-Control"] == "max-age=3600"
+    # Weitergeleitet wird unter der aktuellen Domain, auch wenn die Basis der Kennungen eine andere ist (Issue #733)
+    from apps.common.models import IdentifierBase
+
+    IdentifierBase.objects.update_or_create(pk=1, defaults={"url": "https://alt.example"})
+    assert Client().get(f"/data/dcat/body/{spiegel.pk}/catalog.ttl")["Location"] == f"{SITE}{KATALOG}.ttl"
 
 
 @pytest.mark.parametrize("aenderung", [{"is_listed": False}, {"deleted": True}])

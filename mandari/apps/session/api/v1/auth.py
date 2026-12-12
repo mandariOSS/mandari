@@ -31,7 +31,7 @@ Auth-Klasse lehnt deshalb nie ab; Endpunkte, die Rechte brauchen, werfen selbst 
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, cast
 
 from django.core.cache import cache
@@ -42,6 +42,7 @@ from apps.accounts.oidc import access as oidc_access
 from apps.accounts.oidc import bindings, catalog
 from apps.session.models import SessionAPIToken, SessionTenant, SessionUser
 from apps.session.permissions import SessionPermissionChecker
+from apps.session.rechte.pruefung import Zugriff, zugriff_fuer
 
 from .problems import Problem
 
@@ -110,6 +111,19 @@ class Principal:
     #: ``session_user``, sofern sie „API-Zugang“ hat; ein Dienst-Token (oder eine Person ohne dieses Recht) liest
     #: wie ein anonymer Aufruf.
     oidc: oidc_access.OAuthAccess | None = None
+    _zugriff: Zugriff | None = field(default=None, init=False, repr=False, compare=False)
+
+    @property
+    def zugriff(self) -> Zugriff:
+        """
+        Zugriff für Ö/NÖ nach der zentralen Prüfung (#773): API-Token und Access-Tokens nie Nichtöffentliches, eine
+        Person mit eigener Anmeldung und „API-Zugang“ wie in der Oberfläche (samt Geltungsbereichen).
+        """
+        if self.token is not None or self.oidc is not None or self.session_user is None:
+            return Zugriff()
+        if self._zugriff is None:
+            self._zugriff = zugriff_fuer(self.session_user)
+        return self._zugriff
 
     @property
     def kind(self) -> str:
@@ -281,7 +295,10 @@ def api_session_user(request: HttpRequest, tenant: SessionTenant) -> SessionUser
 def _session_user_with_api_access(user: Any, tenant: SessionTenant) -> SessionUser | None:
     """Aktiver Session-Nutzer des Kontos im Mandanten mit „API-Zugang“, sonst ``None``."""
     session_user = (
-        SessionUser.objects.filter(user=user, tenant=tenant, is_active=True).prefetch_related("roles").first()
+        SessionUser.objects.filter(user=user, tenant=tenant, is_active=True)
+        .select_related("tenant")
+        .prefetch_related("roles")
+        .first()
     )
     if session_user is None:
         return None

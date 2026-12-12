@@ -3,7 +3,8 @@
 Einstellungen › Benutzer und Rechte › Benutzer im neuen Rahmen (Issues #27, #944 Teil 2b), ersetzt
 session/settings/users.html. Hauptaktion „Benutzer einladen“ im Kopfband; offene Einladungen und die Benutzer als Listen
 mit Linien statt Tabelle (session/neu/einstellungen/_benutzer_einladungen.html, _benutzer_zeile.html). Den bisherigen
-Knopf „Vertretungen“ trägt jetzt der Unterpunkt. Seitenwahl wie die übrigen Listen (session/neu/_seiten.html).
+Knopf „Vertretungen“ trägt jetzt der Unterpunkt. Seitenwahl wie die übrigen Listen (session/neu/_seiten.html). Für die
+Administration darunter der Schalter „Rechte mit Geltungsbereich“ (_benutzer_geltungsbereich.html, Issue #775).
 Kontext: UserListView.
 {% endcomment %}
 
@@ -37,6 +38,10 @@ Kontext: UserListView.
             <c-rahmen.satz>Es sind noch keine Benutzer vorhanden.</c-rahmen.satz>
             {% endif %}
         </c-rahmen.abschnitt>
+
+        {% if permission_checker.schaltet_geltungsbereich %}
+        {% include "session/neu/einstellungen/_benutzer_geltungsbereich.html" %}
+        {% endif %}
     </div>
 </div>
 {% endblock %}

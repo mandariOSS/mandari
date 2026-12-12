@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.e2e_backup.discard_previous:v1",
+  "title": "Frühere Schlüsselsicherung verwerfen (Ende-zu-Ende)",
+  "description": "Löscht die frühere Schlüsselsicherung und den früheren Tresor, die nach einem Neueinrichten 30 Tage bleiben. Nur Eigenes der Person (aktive Mitgliedschaft genügt). Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {},
+  "examples": [
+    {}
+  ]
+}

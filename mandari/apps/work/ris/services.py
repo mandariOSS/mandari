@@ -14,14 +14,13 @@ import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from django.utils import timezone
 from django.utils.html import escape
 from django.utils.safestring import SafeString, mark_safe
 
 from hub.ris import vorlagennummer
-from insight_core.models import OParlBody
 from insight_core.services import karten_punkte
 
 # ``SearchQuery`` und ``RESULT_TYPES`` liegen seit 10/2026 in ``search_filters`` (Issue #853); die Namen bleiben hier
@@ -30,6 +29,9 @@ from insight_core.services.search_filters import SearchQuery as SearchQuery
 
 from . import selectors
 from .selectors import Bodies
+
+if TYPE_CHECKING:
+    from insight_core.models import OParlBody
 
 logger = logging.getLogger(__name__)
 

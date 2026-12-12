@@ -9,4 +9,7 @@ Daten; der Adapter liest es über die Drehscheibe und gibt es im fremden Format 
 - ``hub.adapters.dcat``: Katalog der offenen Daten je Kommune nach DCAT-AP.de 3.0 für Open-Data-Portale
   (GovData, Landesportale, CKAN mit ckanext-dcat). Die Portale holen den Katalog ab; es gibt keine
   Zustellung und deshalb kein Abonnement auf Ereignisse.
+- ``hub.adapters.ausgang``: Grundlage der Ausgangsadapter (``OutboundAdapter``), die Ereignisse an Fremdsysteme
+  zustellen (Finanzverfahren, DMS), mit Zustellprotokoll ``hub_delivery``; ``hub.adapters.anbindungen`` und
+  ``hub.adapters.verbindung`` für Anbindungen je Mandant und den geprüften Verbindungsaufbau.
 """

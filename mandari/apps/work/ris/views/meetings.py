@@ -17,6 +17,7 @@ from django.views.generic import TemplateView, View
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren
 from apps.work.befehle.ris import ZURUECKNEHMEN, inhalt_zuruecknehmen
+from hub.live import selectors as live_selectors
 
 from .. import neu, selectors, verknuepfungen
 from ._mixins import RISBodiesMixin
@@ -27,6 +28,8 @@ TEILWEISE = (
     "Übernahme zurückgenommen. Einzelne Datensätze bleiben an dieser Sitzung, weil an der früheren Veröffentlichung "
     "schon ein Gegenstück steht."
 )
+#: Wert von ``zurueck`` im Formular der Sitzungsvorbereitung: nach dem Zurücknehmen dorthin zurück
+VORBEREITUNG = "vorbereitung"
 
 
 class RISMeetingsView(RISBodiesMixin, WorkViewMixin, TemplateView):
@@ -98,6 +101,8 @@ class RISMeetingDetailView(RISBodiesMixin, WorkViewMixin, TemplateView):
             )
         context["meeting"] = meeting
         context["organizations"] = meeting.organizations.all()
+        # Live-Seite in Insight, wenn die Sitzung übertragen wird, wurde oder werden kann (Issue #951)
+        context["live"] = live_selectors.live_verweis(meeting)
         # Übernahme der Work-Daten aus einer früheren Veröffentlichung dieser Sitzung (Issue #868)
         context["uebernahme"] = verknuepfungen.uebernahme_der_sitzung(self.organization, meeting.pk)
         context["darf_zuruecknehmen"] = (
@@ -131,4 +136,7 @@ class RISUebernahmeView(WorkViewMixin, View):
             messages.warning(request, TEILWEISE)
         else:
             messages.success(request, ZURUECKGENOMMEN)
-        return redirect("work:ris_meeting_detail", org_slug=ansicht.organization.slug, meeting_id=kwargs["meeting_id"])
+        # Aus der Sitzungsvorbereitung zurück dorthin, sonst zur Sitzungsseite der Recherche
+        zur_vorbereitung = request.POST.getlist("zurueck") == [VORBEREITUNG]
+        ziel = "work:meeting_prepare" if zur_vorbereitung else "work:ris_meeting_detail"
+        return redirect(ziel, org_slug=ansicht.organization.slug, meeting_id=kwargs["meeting_id"])

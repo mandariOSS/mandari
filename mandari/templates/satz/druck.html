@@ -1,0 +1,33 @@
+{% load static %}<!DOCTYPE html>
+{% comment %}
+Druckansicht eines Dokuments (Satz-Kette, Issue #1584): frontend/satz/druck.ts setzt den Text mit derselben Kette wie
+die Seitenansicht des Editors. Als Paket (paket=True) mit flachen Dateinamen für headless Chromium
+(apps/common/satz_druck.py), sonst mit Adressen der Ablage zum Ansehen im Browser. Gemeinsam für Dokumente in Work
+(apps/work/motions/druck.py) und Vorlagen in Session (apps/session/services/vorlage_ausgabe.py, Issue #150).
+Kontext: title, konfig (SatzKonfig), inhalt (bereinigtes HTML), paket, zusatz_css (Dateinamen weiterer Stile unter
+static/css/, etwa die Abschnitte einer Vorlage). Das Skript ist ein klassisches Bündel (static/dist/satz-druck.js):
+Aus Dateien lädt Chromium keine ES-Module.
+{% endcomment %}
+<html lang="de">
+<head>
+    <meta charset="utf-8">
+    <title>{{ title }}</title>
+    {% if paket %}
+    <link rel="stylesheet" href="schriften.css">
+    <link rel="stylesheet" href="dokument-satz.css">
+    <link rel="stylesheet" href="dokument-druck.css">
+    {% for datei in zusatz_css %}<link rel="stylesheet" href="{{ datei }}">{% endfor %}
+    {% else %}
+    <link rel="stylesheet" href="{% static 'vendor/schriften/schriften.css' %}">
+    <link rel="stylesheet" href="{% static 'css/dokument-satz.css' %}">
+    <link rel="stylesheet" href="{% static 'css/dokument-druck.css' %}">
+    {% for datei in zusatz_css %}<link rel="stylesheet" href="{% static 'css/'|add:datei %}">{% endfor %}
+    {% endif %}
+</head>
+<body>
+    <div id="editor-container"></div>
+    {{ konfig|json_script:"satz-konfig" }}
+    <template id="satz-inhalt">{{ inhalt|safe }}</template>
+    <script src="{% if paket %}satz-druck.js{% else %}{% static 'dist/satz-druck.js' %}{% endif %}"></script>
+</body>
+</html>

@@ -25,46 +25,24 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any, Final
 
+from mandari_dokumente import personenbezug as _regeln
+
 if TYPE_CHECKING:
     from insight_core.models import OParlBody, OParlPaper
 
-EINWOHNERSCHAFT: Final = "einwohnerschaft"
-BAUORDNUNG: Final = "bauordnung"
+EINWOHNERSCHAFT: Final = _regeln.EINWOHNERSCHAFT
+BAUORDNUNG: Final = _regeln.BAUORDNUNG
 
 #: Ersatz für eine ausgelassene Hausnummer in Titeln und Texten
 OHNE_NR: Final = "[Hausnummer ausgelassen]"
 
 # --- Vorgangsarten ---------------------------------------------------------------------------------------------------
 
-#: Vorgangsart (OParl ``paperType``) einer Eingabe aus der Einwohnerschaft; „Bürgerbegehren“ ist ein förmliches
-#: Verfahren ohne Privatanschrift und zählt nicht. Bindestrich als ``\s*(?:-\s*)?`` statt ``\s*-?\s*``: Zwei Läufe
-#: ``\s*`` direkt hintereinander ließen lange Leerraumfolgen polynomiell lange prüfen (ReDoS)
-_EINWOHNER_ART: Final = re.compile(
-    r"bürger\s*(?:-\s*)?(?:antr[aä]g|brief|eingabe|anregung|frage)|"
-    r"einwohner\s*(?:-\s*)?(?:antr[aä]g|frage|anfrage|eingabe|anregung)|anregung|beschwerde|\beingabe|petition",
-    re.IGNORECASE,
-)
-#: Titel einer Eingabe aus der Einwohnerschaft (strenger als die Art: „Anregung“ allein kommt in vielen Titeln vor)
-_EINWOHNER_TITEL: Final = re.compile(
-    r"bürger\s*(?:-\s*)?(?:antr[aä]g|brief|eingabe|anregung)|"
-    r"einwohner\s*(?:-\s*)?(?:antr[aä]g|frage|anfrage|eingabe)|"
-    r"anregungen?\s+(?:und|u\.|&|bzw\.?)\s+beschwerden?|(?:anregung|beschwerde|eingabe)\s+(?:gem\.?|gemäß|nach)\s*§|"
-    r"§\s*24\s*go\b|petition",
-    re.IGNORECASE,
-)
-#: Vorgangsart der Bauordnung (Bauantrag, Voranfrage, Vorbescheid, Fällgenehmigung)
-_BAU_ART: Final = re.compile(
-    r"bau\s*(?:-\s*)?(?:antr[aä]g|voranfrage|vorbescheid|genehmigung|ordnung|aufsicht)|"
-    r"fäll\s*(?:-\s*)?(?:genehmigung|antrag)",
-    re.IGNORECASE,
-)
-#: Titel eines Vorgangs zu einem privaten Bauvorhaben
-_BAU_TITEL: Final = re.compile(
-    r"bau\s*(?:-\s*)?(?:antr[aä]g|voranfrage|vorbescheid|genehmigung)|nutzungsänderung|"
-    r"§\s*3[1456]\s*(?:abs\.?\s*\d\s*)?baugb|einvernehmen\s+(?:der\s+(?:gemeinde|stadt)\s+)?(?:gem\.?|gemäß|nach)\s*§\s*36|"
-    r"befreiung\s+von\s+(?:den\s+)?festsetzungen|fäll\s*(?:-\s*)?(?:genehmigung|antrag)",
-    re.IGNORECASE,
-)
+#: Vorgangsarten und Titel mit Privatanschrift: gemeinsam mit dem Ingestor (``mandari_dokumente.personenbezug``)
+_EINWOHNER_ART: Final = _regeln.EINWOHNER_ART
+_EINWOHNER_TITEL: Final = _regeln.EINWOHNER_TITEL
+_BAU_ART: Final = _regeln.BAU_ART
+_BAU_TITEL: Final = _regeln.BAU_TITEL
 #: Federführendes Amt mit privaten Grundstücken (Bauordnung, Bauaufsicht, Untere Naturschutzbehörde)
 _AMT_PRIVAT: Final = re.compile(r"bauordnung|bauaufsicht|naturschutzbehörde", re.IGNORECASE)
 
@@ -74,13 +52,7 @@ def grund_nach_art(paper_type: str | None, name: str | None) -> str:
     ``EINWOHNERSCHAFT`` oder ``BAUORDNUNG``, wenn Art oder Titel auf eine Privatanschrift schließen lassen, sonst leer.
     Ohne Datenbankzugriff, für Listen.
     """
-    art = paper_type or ""
-    titel = name or ""
-    if _EINWOHNER_ART.search(art) or _EINWOHNER_TITEL.search(titel):
-        return EINWOHNERSCHAFT
-    if _BAU_ART.search(art) or _BAU_TITEL.search(titel):
-        return BAUORDNUNG
-    return ""
+    return _regeln.ort_nach_art(paper_type, name)
 
 
 def _kennungen(werte: Any) -> list[str]:

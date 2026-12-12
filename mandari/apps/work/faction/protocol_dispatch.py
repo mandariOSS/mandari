@@ -202,9 +202,9 @@ def _candidates(now: datetime) -> Iterator[tuple[Any, dict[str, Any]]]:
     from .models import FactionMeetingType
 
     on = ["after_completion", "after_approval"]
-    meeting_types = FactionMeetingType.objects.filter(organization__is_active=True).filter(
-        Q(organization__settings__faction__protocol_dispatch__in=on) | Q(settings__protocol_dispatch__in=on)
-    )
+    # Die Regeln der Art sind verschlüsselt (#1695): entschieden wird nach dem Laden über
+    # get_protocol_dispatch_settings; die Datenbank grenzt nur auf aktive Organisationen ein
+    meeting_types = FactionMeetingType.objects.filter(organization__is_active=True)
     for meeting_type in meeting_types.select_related("organization"):
         settings = get_protocol_dispatch_settings(meeting_type)
         if settings["protocol_dispatch"] not in on:

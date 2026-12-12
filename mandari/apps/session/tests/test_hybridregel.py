@@ -27,6 +27,7 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.session.models import (
     SessionAgendaItem,
     SessionAttendance,
@@ -64,7 +65,9 @@ def _sitzung(w: Welt, profil: str = "NI", sitzungsformat: str = HYBRID) -> Welt:
 
 
 def _zuschalten(w: Welt, name: str = "Buche", *, status: str = "present", von: time | None = None) -> SessionAttendance:
-    zeile = SessionAttendance.objects.get(meeting=w.sitzung, person__family_name=name)
+    zeile = SessionAttendance.objects.get(
+        meeting=w.sitzung, person__in=filtern(SessionPerson.objects, family_name=name)
+    )
     zeile.participation_mode = SessionAttendance.PARTICIPATION_REMOTE
     zeile.status = status
     zeile.arrival_time = von
@@ -400,9 +403,9 @@ def test_merkmal_geheimhaltungspflichtig_beim_anlegen() -> None:
     assert 'name="requires_secrecy"' in anlage.get(url).content.decode()
 
     anlage.post(url, {"name": "Öffentlich und geheim", "is_public": "on", "requires_secrecy": "on"})
-    assert not SessionAgendaItem.objects.filter(meeting=w.sitzung, name="Öffentlich und geheim").exists()
+    assert not filtern(SessionAgendaItem.objects, meeting=w.sitzung, name="Öffentlich und geheim").exists()
     anlage.post(url, {"name": "Geheimhaltungspflichtig", "requires_secrecy": "on"})
-    neu = SessionAgendaItem.objects.get(meeting=w.sitzung, name="Geheimhaltungspflichtig")
+    neu = filtern(SessionAgendaItem.objects, meeting=w.sitzung, name="Geheimhaltungspflichtig").get()
     assert neu.requires_secrecy and not neu.is_public
 
 

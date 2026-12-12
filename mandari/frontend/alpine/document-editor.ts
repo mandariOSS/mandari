@@ -10,6 +10,7 @@
  */
 
 import type { Editor } from '@tiptap/core'
+import type { E2EAngaben } from '../e2e/kommentare'
 import { type AiTarget, applyAiSuggestion, captureAiTarget, textOfRange } from '../editor/ai-range'
 import type { CollabUser, FlushErgebnis } from '../editor/collaboration'
 import type { FormatState } from '../editor/index'
@@ -25,6 +26,7 @@ import { defineComponent } from '../js/alpine/component'
 import { confirmAction } from '../js/alpine/confirm-dialog'
 import { showToast } from '../js/alpine/toast'
 import { csrfToken, csrfTokenAktuell } from '../js/csrf'
+import { zeigeNeuLaden } from '../js/echtzeit'
 import { readJsonScript } from '../js/json-script'
 import { bereinigeKiHtml } from '../js/ki-ausgabe'
 import { installMotionTracking } from '../js/motion-tracking'
@@ -79,6 +81,9 @@ export interface SchriftEintrag {
 export interface InlineCommentReply {
   id: string
   content: string
+  /** Ende-zu-Ende verschlüsselt (Issue #1697): Angaben zum Entschlüsseln; `content` füllt der Browser */
+  e2e?: E2EAngaben | null
+  e2e_hinweis?: string
   author_name: string
   author_initials: string
   created_at: string
@@ -86,6 +91,9 @@ export interface InlineCommentReply {
 
 export interface InlineComment {
   id: string
+  /** Ende-zu-Ende verschlüsselt (Issue #1697): Angaben zum Entschlüsseln; `content` füllt der Browser */
+  e2e?: E2EAngaben | null
+  e2e_hinweis?: string
   /** Mitgliedschaft der Verfasserin bzw. des Verfassers (erledigen darf sie bzw. er) */
   author_id?: string
   mark_id: string
@@ -130,6 +138,8 @@ export interface DocumentEditorConfig {
   /** Schriftauswahl und Größen für die Werkzeugleiste */
   schriften?: { liste: SchriftEintrag[]; groessen: number[] }
   inlineComments: InlineComment[]
+  /** Ende-zu-Ende-Verschlüsselung der Kommentare (Issue #1697): aktiv = diese Person schreibt nur verschlüsselt */
+  e2e?: { aktiv: boolean; org: string; ort: string } | null
   /** „neu“: Antragseditor mit Kommentaren am Rand und Ablauf in der Kopfzeile (Teil von #856); sonst „bisher“ */
   ansicht?: 'neu' | 'bisher'
   /** Status des Dokuments beim Laden */
@@ -213,6 +223,14 @@ export interface ChatMessage {
   targetId?: number | null
   /** Hinweis unter dem Vorschlag, z. B. warum er sich nicht übernehmen lässt */
   hint?: string
+  /** Recherche in den Ratsdaten (#1488): Absätze mit [1] und Quellenverzeichnis für den Editor (vom Server bereinigt) */
+  einfuegen?: string | null
+  /** Recherche in den Ratsdaten: dieselbe Antwort als Text mit Quellen (zum Kopieren) */
+  kopiertext?: string
+  /** Recherche in den Ratsdaten: Antwort in einem Absatz mit Quellen für einen Änderungsvorschlag am Rand */
+  vorschlag?: string | null
+  /** Recherche in den Ratsdaten: Notiz am Vorschlag (Zeile „Belegprüfung“) */
+  notiz?: string
 }
 
 export interface Revision {
@@ -227,6 +245,8 @@ type CollabStatus = 'connecting' | 'connected' | 'disconnected'
 type JsonResponse = Record<string, any>
 
 const CONFIG_ID = 'document-editor-config'
+/** Echtzeit (Issue #1821): Schreibt die Person gerade einen Kommentar, so oft erneut prüfen */
+const KOMMENTAR_RUHE_MS = 2000
 const PLACEHOLDER = 'Beginnen Sie hier mit dem Schreiben...'
 /** Vorauswahl „Wer stimmt ab“ im Dialog „Zur Abstimmung geben“ (json_script im neuen Editor) */
 const ABSTIMMUNG_ID = 'editor-abstimmung-vorauswahl'
@@ -496,6 +516,8 @@ export const documentEditor = defineComponent(() => {
     aiQuotaUsed: config.aiQuotaUsed,
     chatMessages: [] as ChatMessage[],
     userMessage: '',
+    /** Schreibhilfe antwortet aus den Ratsdaten mit Fundstellen; dann geht nur die Frage an den KI-Dienst (#1488) */
+    kiRatsdaten: false,
     aiPreviewActive: false,
     aiPreviewContent: '',
     aiOriginalContent: '',
@@ -631,6 +653,10 @@ export const documentEditor = defineComponent(() => {
     seitenansicht: gespeicherteEinstellung(SPEICHER_SEITENANSICHT, window.matchMedia('(min-width: 768px)').matches),
     randAntwort: '',
     randSendet: false,
+    // Echtzeit (Issue #1821): ein Abruf zur Zeit; ein Hinweis währenddessen lädt danach noch einmal
+    _echtzeitLaeuft: false,
+    _echtzeitNochmal: false,
+    _echtzeitTimer: 0,
     abstimmungAuswahl: [] as string[],
     abstimmungArt: 'council',
     ablaufLaeuft: false,
@@ -645,6 +671,7 @@ export const documentEditor = defineComponent(() => {
     init(): void {
       if (this._editorInitialized) return
       this._editorInitialized = true
+      this._kommentareEntschluesseln()
       // Aktionen der Seitenleiste laden neu: vorher sichern und ohne Rückfrage gehen (#1018)
       installMotionTracking(config.urls.checklist, {
         sichern: () => this._vorNeuladenSichern(),
@@ -1350,6 +1377,7 @@ export const documentEditor = defineComponent(() => {
       formData.append('selection_start', String(this._selectionFrom))
       formData.append('selection_end', String(this._selectionTo))
       formData.append('mark_id', markId)
+      const inlineText = this.inlineCommentText.trim()
 
       const revertMark = () => {
         if (markApplied && editor) {
@@ -1362,6 +1390,11 @@ export const documentEditor = defineComponent(() => {
       }
 
       try {
+        if (!(await this._e2eVorbereiten(formData, inlineText))) {
+          revertMark()
+          this.commentSubmitting = false
+          return
+        }
         const response = await fetch(config.urls.comment, {
           method: 'POST',
           headers: formHeaders(),
@@ -1374,7 +1407,7 @@ export const documentEditor = defineComponent(() => {
           this.inlineCommentsData.push({
             id: String(data.comment.id),
             mark_id: markId,
-            content: String(data.comment.content),
+            content: String(data.comment.content) || inlineText,
             selected_text: this.inlineSelectedText,
             author_name: String(data.comment.author),
             author_initials: String(data.comment.author).substring(0, 2).toUpperCase(),
@@ -1412,6 +1445,10 @@ export const documentEditor = defineComponent(() => {
       }
 
       try {
+        if (!(await this._e2eVorbereiten(formData, this.newCommentContent.trim()))) {
+          this.commentSubmitting = false
+          return
+        }
         const response = await fetch(config.urls.comment, {
           method: 'POST',
           headers: formHeaders(),
@@ -1435,6 +1472,97 @@ export const documentEditor = defineComponent(() => {
       }
 
       this.commentSubmitting = false
+    },
+
+    /**
+     * Ende-zu-Ende verschlüsselte Kommentare im Browser entschlüsseln (Issue #1697); die Randspalte zeichnet der
+     * Server, dort entschlüsselt die Komponente e2eKommentar.
+     */
+    _kommentareEntschluesseln(): void {
+      if (!config.e2e || !this.inlineCommentsData.some((c) => c.e2e || c.replies.some((a) => a.e2e))) return
+      const { org, ort } = config.e2e
+      void import('../e2e/kommentare').then(({ bezugFuer, kommentareEntschluesseln }) =>
+        kommentareEntschluesseln(org, this.inlineCommentsData, async (c, eltern) => ({
+          art: 'dokument',
+          ort,
+          // Genaue Stelle, wie der Rand sie zeigt: Antworten unter ihrem Kommentar, sonst Marke, Text, Vorschlag
+          bezug: await bezugFuer(
+            eltern
+              ? { antwortAuf: eltern.id }
+              : { stelle: c.mark_id, markiert: c.selected_text, vorschlag: c.vorschlag },
+          ),
+        })),
+      )
+    },
+
+    /** Schreibt die Person gerade einen Kommentar oder eine Antwort (oder schickt sie ab)? */
+    _kommentarInArbeit(): boolean {
+      const aktiv = document.activeElement
+      const imFeld =
+        aktiv instanceof HTMLElement &&
+        aktiv.matches('textarea, input:not([type=checkbox]):not([type=radio])') &&
+        !aktiv.closest('#editor-container')
+      const entwurf = [this.randAntwort, this.inlineCommentText, this.markReplyText, this.newCommentContent]
+      return (
+        imFeld ||
+        entwurf.some((text) => text.trim() !== '') ||
+        this.commentSubmitting ||
+        this.randSendet ||
+        this.markReplySubmitting
+      )
+    },
+
+    /**
+     * Echtzeit (Issue #1821, `data-echtzeit="dokument.<id>"`): Andere haben kommentiert, eine Freigabe beantwortet oder
+     * den Status geändert. Kommentare am Rand und in der Liste laden nach; ändern sich Status oder die eigene Stufe,
+     * bietet die Seite „Neu laden“ an (der Editor lädt nie von selbst neu). Der Text läuft über die Kollaboration.
+     */
+    async dokumentGeaendert(): Promise<void> {
+      if (this._echtzeitLaeuft) {
+        this._echtzeitNochmal = true
+        return
+      }
+      window.clearTimeout(this._echtzeitTimer)
+      if (this._kommentarInArbeit()) {
+        this._echtzeitTimer = window.setTimeout(() => void this.dokumentGeaendert(), KOMMENTAR_RUHE_MS)
+        return
+      }
+      this._echtzeitLaeuft = true
+      try {
+        const antwort = await fetch(window.location.href, {
+          headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Echtzeit': '1' },
+          credentials: 'same-origin',
+        })
+        // Kein Zugriff mehr oder umgeleitet (etwa zur Leseansicht): nichts austauschen
+        if (!antwort.ok || new URL(antwort.url).pathname !== window.location.pathname) return
+        const neu = new DOMParser().parseFromString(await antwort.text(), 'text/html')
+        const stand = (wurzel: ParentNode) => wurzel.querySelector('[data-stand]')?.getAttribute('data-stand') ?? ''
+        const rohKonfig = neu.getElementById(CONFIG_ID)?.textContent
+        const neueKonfig = rohKonfig ? (JSON.parse(rohKonfig) as DocumentEditorConfig) : null
+        if (stand(neu) !== stand(document) || (neueKonfig && neueKonfig.accessLevel !== this.accessLevel)) {
+          zeigeNeuLaden()
+        }
+        // Während des Abrufs mit einem Kommentar begonnen: später
+        if (this._kommentarInArbeit()) {
+          this._echtzeitNochmal = true
+          return
+        }
+        const liste = neu.querySelector('[data-kommentar-liste]')
+        const jetzt = document.querySelector('[data-kommentar-liste]')
+        if (liste && jetzt && liste.innerHTML !== jetzt.innerHTML) jetzt.innerHTML = liste.innerHTML
+        if (neueKonfig?.inlineComments) {
+          this.inlineCommentsData = neueKonfig.inlineComments
+          this._kommentareEntschluesseln()
+        }
+      } catch {
+        // Netz weg: Beim Wiederverbinden kommt ein neuer Hinweis
+      } finally {
+        this._echtzeitLaeuft = false
+        if (this._echtzeitNochmal) {
+          this._echtzeitNochmal = false
+          void this.dokumentGeaendert()
+        }
+      }
     },
 
     async reloadCommentsSidebar(): Promise<void> {
@@ -2079,8 +2207,14 @@ export const documentEditor = defineComponent(() => {
      * vorbelegten Feldern): erst sichern, dann ohne Rückfrage gehen. Mit Kollaborationsverbindung speichert der Server
      * sonst nur alle zehn Sekunden; die Zielseite hätte den letzten Satz nicht, und der Browser fragte „Website
      * verlassen?“. Lässt sich nicht sichern, entscheidet die Person, ob sie trotzdem geht.
+     * Im Fenster der Sitzungsvorbereitung (eingebettet, #1881) öffnet das Ziel eine neue Registerkarte: Im Rahmen ließe
+     * sich die Zielseite nicht anzeigen, und der Editor bleibt mit seinem Stand offen (er speichert weiter selbst).
      */
     async sichernUndGehen(ziel: string): Promise<void> {
+      if (window.self !== window.top) {
+        window.open(ziel, '_blank', 'noopener')
+        return
+      }
       if (!(await this._vorNeuladenSichern(null))) {
         const trotzdem = await confirmAction({
           title: 'Änderungen nicht gespeichert',
@@ -2319,7 +2453,7 @@ export const documentEditor = defineComponent(() => {
       const msg = this.userMessage.trim()
       this.chatMessages.push({ role: 'user', content: escapeHtml(msg) })
       this.userMessage = ''
-      void this.aiAction('chat', msg)
+      void this.aiAction(this.kiRatsdaten ? 'ratsdaten' : 'chat', msg)
     },
 
     async aiAction(action: string, instruction = ''): Promise<void> {
@@ -2332,21 +2466,26 @@ export const documentEditor = defineComponent(() => {
       // Vorschläge (alles außer dem Chat) gelten für die markierte Stelle: Nur sie geht an die KI, und nur
       // sie wird beim Übernehmen ersetzt. Ohne Markierung liest die KI den ganzen Text wie bisher, ihr
       // Vorschlag lässt sich dann aber nicht übernehmen (nie das ganze Dokument ersetzen, Teil von #856).
-      const isSuggestion = action !== 'chat'
-      const target = editor ? captureAiTarget(editor) : null
-      const text = isSuggestion && target ? target.text : editor ? this.getContent() : ''
+      // Recherche in den Ratsdaten (#1488, Schritt 3): An den KI-Dienst geht nur die Frage, weder das Dokument noch
+      // die Markierung noch der bisherige Verlauf
+      const recherche = action === 'ratsdaten'
+      const isSuggestion = action !== 'chat' && !recherche
+      const target = editor && !recherche ? captureAiTarget(editor) : null
+      const text = recherche ? '' : isSuggestion && target ? target.text : editor ? this.getContent() : ''
       const selectedText = target ? target.text : ''
       let targetUsed = false
-      const historyPayload = this.chatMessages
-        .filter((m) => m.role === 'user' || m.role === 'ai')
-        .slice(-8)
-        .map((m) => ({
-          role: m.role === 'ai' ? 'assistant' : 'user',
-          content: String(m.content || '')
-            .replace(/<[^>]+>/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim(),
-        }))
+      const historyPayload = recherche
+        ? []
+        : this.chatMessages
+            .filter((m) => m.role === 'user' || m.role === 'ai')
+            .slice(-8)
+            .map((m) => ({
+              role: m.role === 'ai' ? 'assistant' : 'user',
+              content: String(m.content || '')
+                .replace(/<[^>]+>/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim(),
+            }))
 
       try {
         const response = await fetch(config.urls.ai, {
@@ -2375,7 +2514,22 @@ export const documentEditor = defineComponent(() => {
           let targetId: number | null = null
           let hint = ''
 
-          if (data.content) {
+          if (recherche) {
+            // Vom Server gerendert und maskiert wie jede Seite (partials/_ki_ratsdaten.html); Fußnoten, Belegprüfung
+            // und Verzeichnis brauchen ihre Klassen, die bereinigeKiHtml entfernen würde
+            if (data.html) {
+              this.chatMessages.push({
+                role: 'ai',
+                content: String(data.html),
+                einfuegen: data.einfuegen ? String(data.einfuegen) : null,
+                kopiertext: data.text ? String(data.text) : '',
+                vorschlag: data.vorschlag ? String(data.vorschlag) : null,
+                notiz: data.notiz ? String(data.notiz) : '',
+              })
+            } else {
+              this.chatMessages.push({ role: 'ai', content: escapeHtml(String(data.hinweis || 'Keine Antwort.')) })
+            }
+          } else if (data.content) {
             content = bereinigeKiHtml(String(data.content).replace(/\n/g, '<br>'))
             actionContent = data.content
             if (isSuggestion && target) {
@@ -2394,9 +2548,10 @@ export const documentEditor = defineComponent(() => {
             }
             content += '</ul>'
           }
-          if (!content) content = 'Keine Vorschlaege verfuegbar.'
-
-          this.chatMessages.push({ role: 'ai', content, hasAction, actionContent, targetId, hint })
+          if (!recherche) {
+            if (!content) content = 'Keine Vorschlaege verfuegbar.'
+            this.chatMessages.push({ role: 'ai', content, hasAction, actionContent, targetId, hint })
+          }
         } else {
           this.chatMessages.push({
             role: 'ai',
@@ -2438,6 +2593,67 @@ export const documentEditor = defineComponent(() => {
       this.aiPreviewTargetId = targetId
       this.previewMode = 'suggested'
       this.aiPreviewActive = true
+    },
+
+    /**
+     * Antwort der Recherche als Änderungsvorschlag der KI an der markierten Stelle (#1488, wie jedes KI-Ergebnis seit
+     * #1584): eine Fassung in einem Absatz mit Fußnoten und Quellen, die Zeile „Belegprüfung“ als Notiz. Markiert wird
+     * erst jetzt; die Markierung ging nie an den KI-Dienst.
+     */
+    async kiBelegAlsVorschlag(index: number): Promise<void> {
+      const nachricht = this.chatMessages[index]
+      if (!nachricht?.vorschlag || !editor || editor.isDestroyed) return
+      const target = captureAiTarget(editor)
+      if (!target) {
+        showToast(
+          'Markieren Sie die Stelle, an der die Antwort stehen soll, und wählen Sie dann „Als Vorschlag“.',
+          'info',
+        )
+        return
+      }
+      try {
+        if (await this._kiAlsVorschlag(target, escapeHtml(nachricht.vorschlag), nachricht.notiz ?? '')) {
+          nachricht.vorschlag = null
+          nachricht.einfuegen = null
+          this.chatMessages.push({
+            role: 'ai',
+            content: 'Der Vorschlag steht jetzt am Rand und wartet auf Ihre Entscheidung.',
+          })
+        }
+      } finally {
+        target.release()
+      }
+    },
+
+    /**
+     * Antwort der Recherche an der Schreibmarke einfügen: Absätze mit Fußnoten [1] und Quellenverzeichnis (#1488;
+     * im neuen Editor „Direkt übernehmen“). Nur im Modus „Bearbeiten“; sonst bleiben Vorschlag und Kopieren.
+     */
+    kiBelegEinfuegen(index: number): void {
+      const nachricht = this.chatMessages[index]
+      if (!nachricht?.einfuegen || !editor || editor.isDestroyed) return
+      if (!editor.isEditable) {
+        showToast('Übernehmen geht nur beim Bearbeiten. Sie können die Antwort kopieren.', 'info')
+        return
+      }
+      // An der Schreibmarke: Eine Markierung (etwa für „Als Vorschlag“) wird nicht überschrieben
+      const ende = editor.state.selection.to
+      editor.chain().focus().setTextSelection(ende).insertContent(bereinigeKiHtml(nachricht.einfuegen)).run()
+      nachricht.einfuegen = null
+      nachricht.vorschlag = null
+      this.chatMessages.push({ role: 'ai', content: 'Die Antwort steht mit Quellenverzeichnis an der Schreibmarke.' })
+    },
+
+    /** Antwort der Recherche als Text mit Quellen in die Zwischenablage */
+    async kiBelegKopieren(index: number): Promise<void> {
+      const text = this.chatMessages[index]?.kopiertext
+      if (!text) return
+      try {
+        await navigator.clipboard.writeText(text)
+        showToast('Antwort mit Quellen kopiert.', 'success')
+      } catch {
+        showToast('Kopieren war nicht möglich.', 'error')
+      }
     },
 
     closeAiPreview(): void {
@@ -2491,6 +2707,15 @@ export const documentEditor = defineComponent(() => {
         this.chatMessages.push({ role: 'ai', content: text })
       }
       this.closeAiPreview()
+    },
+
+    /**
+     * Vor dem Schließen des Editorfensters der Sitzungsvorbereitung (Redebeitrag als Dokument, #1881): ein laufendes
+     * Speichern abwarten, danach den aktuellen Stand sichern. true nur, wenn er gesichert ist; ohne eigenen Hinweis,
+     * das Fenster meldet selbst.
+     */
+    vorDemSchliessenSichern(): Promise<boolean> {
+      return this._vorNeuladenSichern(null)
     },
 
     /**
@@ -2703,6 +2928,77 @@ export const documentEditor = defineComponent(() => {
       this.menue = ''
     },
 
+    // ---------- Ausdrücke aus dem Template (CSP-Build von Alpine: ein Ausdruck je Handler, #172) ----------
+    /** Menüpunkt: Menü schließen, dann eine Methode des Editors aufrufen (`@click="ausMenue('save')"`) */
+    ausMenue(methode: string, ...argumente: unknown[]): void {
+      this.menueSchliessen()
+      const ziel = (this as unknown as Record<string, unknown>)[methode]
+      if (typeof ziel === 'function') ziel.apply(this, argumente)
+      else console.error(`Alpine Expression Error: ${methode} is not defined (ausMenue)`)
+    },
+
+    /** Menüpunkt: Menü schließen und ein Feld setzen (Dialog öffnen, Dunkelmodus des Rahmens) */
+    ausMenueSetzen(feld: string, wert: unknown): void {
+      this.menueSchliessen()
+      ;(this as unknown as Record<string, unknown>)[feld] = wert
+    },
+
+    /** Menüpunkt: Menü schließen und einen Befehl an den Editor senden (Farbe, Tabelle) */
+    ausMenueMelden(name: string, detail?: unknown): void {
+      this.menueSchliessen()
+      this.$dispatch(name, detail)
+    },
+
+    /** Initialen einer Person in der Leiste der Mitarbeitenden („Anna Beispiel“ → „AB“) */
+    initialen(name: string): string {
+      return name
+        .split(/[\s@.]+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((teil) => teil.charAt(0))
+        .join('')
+        .toUpperCase()
+    },
+
+    /** Schrift im Knopf „Schriftart“ in ihrer eigenen Gestalt */
+    schriftStil(name: string): { fontFamily: string } {
+      return { fontFamily: JSON.stringify(name) }
+    },
+
+    /** Schriften einer Art (ohne Serifen, mit Serifen, gleiche Zeichenbreite) für das Menü */
+    schriftenDerArt(art: string): SchriftEintrag[] {
+      return this.schriftListe.filter((schrift) => schrift.art === art)
+    },
+
+    /** Schriftgröße mit deutschem Komma („10,5“) */
+    punktText(pt: number): string {
+      return String(pt).replace('.', ',')
+    },
+
+    /** Werkzeugleiste beobachten, sobald sie gerendert ist */
+    werkzeugBeobachtenSpaeter(leiste: HTMLElement): void {
+      this.$nextTick(() => this.werkzeugBeobachten(leiste))
+    },
+
+    /** Dialog „Bild einfügen“ schließen und leeren */
+    bildDialogSchliessen(): void {
+      this.showImageModal = false
+      this.imageUrl = ''
+      this.imageAlt = ''
+    },
+
+    /** Suche: Groß- und Kleinschreibung beachten umschalten und neu suchen */
+    grossKleinUmschalten(): void {
+      this.searchMatchCase = !this.searchMatchCase
+      this.runSearch()
+    },
+
+    /** Verbleibende KI-Credits als Satz (leer ohne Grenze) */
+    get aiCreditsText(): string {
+      if (this.aiQuotaLimit === null) return ''
+      return `KI-Credits: ${Math.max(0, this.aiQuotaLimit - this.aiQuotaUsed).toLocaleString('de-DE')} übrig`
+    },
+
     /** Pfeiltasten in der Menüleiste und in geöffneten Menüs (Fokus wandert, Escape schließt) */
     menueTaste(event: KeyboardEvent): void {
       const target = event.target as HTMLElement | null
@@ -2894,6 +3190,11 @@ export const documentEditor = defineComponent(() => {
         if (markGesetzt && editor) editor.commands.unsetCommentMark(markId)
       }
       try {
+        if (!(await this._e2eVorbereiten(daten, notiz))) {
+          zuruecknehmen()
+          this.vorschlagSendet = false
+          return false
+        }
         const response = await fetch(config.urls.comment, { method: 'POST', headers: formHeaders(), body: daten })
         const antwort: JsonResponse = await response.json().catch(() => ({}))
         if (antwort.success && antwort.comment) {
@@ -2901,7 +3202,7 @@ export const documentEditor = defineComponent(() => {
             id: String(antwort.comment.id),
             author_id: config.membershipId ?? '',
             mark_id: markId,
-            content: String(antwort.comment.content),
+            content: String(antwort.comment.content) || notiz,
             selected_text: alt,
             author_name: String(antwort.comment.author),
             author_initials: String(antwort.comment.author).substring(0, 2).toUpperCase(),
@@ -2946,7 +3247,7 @@ export const documentEditor = defineComponent(() => {
     },
 
     /** Vorschlag der KI für die gemerkte Stelle anlegen; false, wenn es nicht ging (mit Hinweis) */
-    async _kiAlsVorschlag(target: AiTarget, inhalt: string): Promise<boolean> {
+    async _kiAlsVorschlag(target: AiTarget, inhalt: string, notiz = ''): Promise<boolean> {
       if (!editor || target.editor !== editor || editor.isDestroyed) return false
       const from = target.from.position
       const to = target.to.position
@@ -2973,7 +3274,7 @@ export const documentEditor = defineComponent(() => {
       this._selectionTo = to
       this.inlineSelectedText = target.text
       this.vorschlagText = neu
-      this.vorschlagNotiz = ''
+      this.vorschlagNotiz = notiz
       return this.vorschlagSenden(true)
     },
 
@@ -3461,6 +3762,81 @@ export const documentEditor = defineComponent(() => {
       }
     },
 
+    /**
+     * Ende-zu-Ende-Verschlüsselung (Issue #1697): Schreibt diese Person verschlüsselt, ersetzt der Browser den Text im
+     * Formular durch Chiffrat und Kennung des Kommentars. ``false``: abgebrochen oder gescheitert (mit Meldung).
+     */
+    async _e2eVorbereiten(daten: URLSearchParams, text: string): Promise<boolean> {
+      if (!config.e2e?.aktiv) return true
+      daten.delete('content')
+      daten.set('e2e', '1')
+      if (!text) {
+        // Vorschlag ohne Notiz: nichts zu verschlüsseln, die Beschreibung entsteht aus dem Dokumenttext
+        daten.set('comment', crypto.randomUUID())
+        return true
+      }
+      // Die Marke vergibt der Browser, damit sie mitverschlüsselt werden kann (sonst vergäbe sie der Server)
+      if (daten.get('selected_text')?.trim() && !daten.get('mark_id')) daten.set('mark_id', crypto.randomUUID())
+      try {
+        const { bezugFuer, kommentarVerschluesseln } = await import('../e2e/kommentare')
+        const bezug = await bezugFuer({
+          antwortAuf: daten.get('parent'),
+          stelle: daten.get('selected_text')?.trim() ? daten.get('mark_id') : null,
+          markiert: daten.get('selected_text'),
+          vorschlag: daten.has('vorschlag') ? daten.get('vorschlag') : null,
+        })
+        const ergebnis = await kommentarVerschluesseln(
+          config.e2e.org,
+          { art: 'dokument', ort: config.e2e.ort, bezug },
+          text,
+        )
+        if (!ergebnis) return false
+        daten.set('comment', ergebnis.kommentar)
+        daten.set('ciphertext', ergebnis.chiffrat)
+        return true
+      } catch (fehler) {
+        showToast(fehler instanceof Error ? fehler.message : 'Verschlüsseln gescheitert.', 'error')
+        return false
+      }
+    },
+
+    /**
+     * Antwortformular der Kommentarliste (`_comments_sidebar.html`): Schreibt diese Person verschlüsselt, sendet der
+     * Browser statt des Formulars Chiffrat und lädt die Liste neu; sonst geht das Formular wie bisher.
+     */
+    async antwortFormular(event: SubmitEvent): Promise<void> {
+      if (!config.e2e?.aktiv) return
+      event.preventDefault()
+      const formular = event.target as HTMLFormElement
+      // Doppelklick während des Verschlüsselns: nur einmal senden
+      if (formular.dataset.sendet) return
+      formular.dataset.sendet = '1'
+      try {
+        await this._antwortSenden(formular)
+      } finally {
+        delete formular.dataset.sendet
+      }
+    },
+
+    async _antwortSenden(formular: HTMLFormElement): Promise<void> {
+      const daten = new URLSearchParams()
+      for (const [name, wert] of new FormData(formular)) if (typeof wert === 'string') daten.append(name, wert)
+      const text = (daten.get('content') || '').trim()
+      if (!text || !(await this._e2eVorbereiten(daten, text))) return
+      try {
+        const response = await fetch(formular.action, { method: 'POST', headers: formHeaders(), body: daten })
+        const data: JsonResponse = await response.json().catch(() => ({}))
+        if (data.success) {
+          this.replyingToComment = null
+          await this.reloadCommentsSidebar()
+          return
+        }
+      } catch (error) {
+        console.error('Reply error:', error)
+      }
+      showToast('Fehler beim Speichern der Antwort.', 'error')
+    },
+
     /** Antwort auf einen Inline-Kommentar speichern und lokal ergänzen */
     async _kommentarAntworten(comment: InlineComment, text: string): Promise<boolean> {
       const formData = new URLSearchParams()
@@ -3468,12 +3844,13 @@ export const documentEditor = defineComponent(() => {
       formData.append('content', text)
       formData.append('parent', comment.id)
       try {
+        if (!(await this._e2eVorbereiten(formData, text))) return false
         const response = await fetch(config.urls.comment, { method: 'POST', headers: formHeaders(), body: formData })
         const data: JsonResponse = await response.json()
         if (data.success && data.comment) {
           comment.replies.push({
             id: data.comment.id,
-            content: data.comment.content,
+            content: data.comment.content || text,
             author_name: data.comment.author,
             author_initials: String(data.comment.author).substring(0, 2).toUpperCase(),
             created_at: data.comment.created_at,

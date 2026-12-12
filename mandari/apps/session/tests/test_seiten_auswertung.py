@@ -33,6 +33,8 @@ from apps.session.models import (
     SessionAllowanceRate,
     SessionApplication,
     SessionAttendance,
+    SessionEntschaedigungsregel,
+    SessionFraktionssitzung,
     SessionLegislativeTerm,
     SessionMeeting,
     SessionMonthlyAllowance,
@@ -200,8 +202,17 @@ def _bestand(tenant: SessionTenant) -> dict[str, str]:
         submitter_email="f@example.org",
         target_organization=rat,
     )
+    regel = SessionEntschaedigungsregel.objects.create(
+        tenant=tenant, art="wegepauschale", betrag=Decimal("4.50"), gueltig_ab=date(2026, 1, 1)
+    )
+    fraktion = SessionOrganization.objects.create(tenant=tenant, name="Fraktion Amsel", organization_type="faction")
+    fraktionssitzung = SessionFraktionssitzung.objects.create(
+        tenant=tenant, fraktion=fraktion, datum=heute, beginn=time(18), ende=time(20)
+    )
     return {
         "allowance_id": str(position.pk),
+        "rule_id": str(regel.pk),
+        "faction_meeting_id": str(fraktionssitzung.pk),
         "rate_id": str(SessionAllowanceRate.objects.get(organization=rat).pk),
         "person_id": str(person.pk),
         "monthly_rate_id": str(pauschale.pk),
@@ -234,7 +245,8 @@ def welt() -> Welt:
     # Nur Sitzungsgeld, ohne die voreingestellten Lese-Rechte
     kaemmerei = SessionRole.objects.create(
         tenant=a,
-        name="Kämmerei",
+        # Nicht „Kämmerei“: so heißt eine mitgelieferte Rolle (Issue #775)
+        name="Nur Sitzungsgeld",
         can_view_dashboard=True,
         can_manage_allowances=True,
         can_view_meetings=False,

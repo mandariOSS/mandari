@@ -2,7 +2,7 @@
 Glocke in der Kopfzeile (Issue #852, vorher Inline-Objekt im Layout): Zahl ungelesener Benachrichtigungen, Liste beim
 Öffnen, „Alle gelesen“, Einstellungen und „Alle anzeigen“. Komponente workGlocke (frontend/alpine/work-rahmen.ts).
 {% endcomment %}
-<div x-data="workGlocke" class="relative" @keydown.escape="schliessen()" @click.outside="schliessen(false)"
+<div x-data="workGlocke" class="relative" @keydown.escape="schliessen()" @click.outside="schliessen(false)" data-echtzeit="ich.benachrichtigungen"
      data-zahl-url="{% url 'work:notification_count' org_slug=organization.slug %}"
      data-liste-url="{% url 'work:notifications_partial' org_slug=organization.slug %}"
      data-gelesen-url="{% url 'work:notifications_mark_all_read' org_slug=organization.slug %}">

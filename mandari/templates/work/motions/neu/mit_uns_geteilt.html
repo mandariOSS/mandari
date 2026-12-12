@@ -1,0 +1,26 @@
+{% extends "work/base_work.html" %}
+{# Mit uns geteilt / Von uns geteilt, neues Erscheinungsbild (Issue #582); Inhalt: partials/organisationen/_mit_uns_geteilt.html #}
+
+{% block page_title %}{% if reiter == "ausgang" %}Von uns geteilt{% elif reiter == "koalitionen" %}Koalitionen{% else %}Mit uns geteilt{% endif %}{% endblock %}
+{% block gestaltung %}neu{% endblock %}
+
+{% block work_header %}
+<c-rahmen.kopfband titel="Freigaben anderer Organisationen" dicht
+    text="{% if reiter == 'ausgang' %}Entzogene Freigaben wirken sofort.{% elif reiter == 'koalitionen' %}Gruppen von Organisationen, die gemeinsam Freigaben empfangen.{% endif %}" />
+{% if darf_verwalten %}
+<div class="max-w-insight mx-auto px-4 sm:px-8">
+    <c-rahmen.reiter label="Freigaben anderer Organisationen">
+        <c-rahmen.reiter-link href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}" aktiv="{% if reiter == 'eingang' %}1{% endif %}">Mit uns geteilt</c-rahmen.reiter-link>
+        <c-rahmen.reiter-link href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}?reiter=ausgang" aktiv="{% if reiter == 'ausgang' %}1{% endif %}">Von uns geteilt</c-rahmen.reiter-link>
+        <c-rahmen.reiter-link href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}?reiter=koalitionen" aktiv="{% if reiter == 'koalitionen' %}1{% endif %}">Koalitionen</c-rahmen.reiter-link>
+    </c-rahmen.reiter>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block work_content %}
+{# Echtzeit (Issue #1821): lädt über die Seite nach, wenn eine Freigabe, ein geteiltes Dokument oder eine Koalition sich ändert #}
+<div id="mit-uns-geteilt"{% if echtzeit_geteilt %} data-echtzeit="{{ echtzeit_geteilt }}" data-echtzeit-seite="1"{% endif %}>
+{% include "work/motions/partials/organisationen/_mit_uns_geteilt.html" %}
+</div>
+{% endblock %}

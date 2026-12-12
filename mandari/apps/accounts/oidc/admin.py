@@ -12,7 +12,8 @@ Die Bibliothek registriert ihre Modelle selbst und nimmt dafür die Klassen aus 
   Anwendung ausgeschaltet, sind alle ihre Tokens widerrufen. Grenzen je Anwendung (Anfragen je Minute, Einträge je
   Seite) und der Bereich, der eine Anwendung registriert hat (Kommune oder Fraktion, #1591), stehen hier ebenfalls.
 - Tokens, Codes und ID-Tokens sind nur lesbar; Tokens lassen sich widerrufen (mit Eintrag im Protokoll).
-  Tokens stehen ohnehin nur als Prüfsumme in der Datenbank.
+  Tokens stehen ohnehin nur als Prüfsumme in der Datenbank. Die Adresse des Kontos (``user__email`` in den
+  Suchfeldern der Bibliothek) ist verschlüsselt (#1696); nach ihr sucht ``GeheimtextSucheMixin`` im Speicher.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ from oauth2_provider.forms import ApplicationForm
 from oauth2_provider.models import revoke_access_token
 from unfold.admin import ModelAdmin
 
-from apps.common.admin_mixins import ReadOnlyAdminMixin
+from apps.common.admin_mixins import GeheimtextSucheMixin, ReadOnlyAdminMixin
 
 from . import audit, catalog, services
 from .models import ALLOWED_GRANT_TYPES, DEFAULT_PAGE_SIZE, DEFAULT_RATE_LIMIT, OAuthApplication
@@ -213,7 +214,7 @@ def _log_admin_revocation(request: HttpRequest, token: Any) -> None:
     )
 
 
-class OAuthAccessTokenAdmin(ReadOnlyAdminMixin, AccessTokenAdmin, ModelAdmin):  # type: ignore[misc]
+class OAuthAccessTokenAdmin(GeheimtextSucheMixin, ReadOnlyAdminMixin, AccessTokenAdmin, ModelAdmin):  # type: ignore[misc]
     list_display = ("pk", "user", "application", "scope", "expires", "created")
 
     @admin.action(description="Ausgewählte Access-Tokens widerrufen", permissions=["delete"])
@@ -226,7 +227,7 @@ class OAuthAccessTokenAdmin(ReadOnlyAdminMixin, AccessTokenAdmin, ModelAdmin):  
         self.message_user(request, f"{count} Access-Token(s) widerrufen.")
 
 
-class OAuthRefreshTokenAdmin(ReadOnlyAdminMixin, RefreshTokenAdmin, ModelAdmin):  # type: ignore[misc]
+class OAuthRefreshTokenAdmin(GeheimtextSucheMixin, ReadOnlyAdminMixin, RefreshTokenAdmin, ModelAdmin):  # type: ignore[misc]
     list_display = ("pk", "user", "application", "created", "revoked")
 
     @admin.action(description="Ausgewählte Refresh-Tokens widerrufen", permissions=["delete"])
@@ -239,9 +240,9 @@ class OAuthRefreshTokenAdmin(ReadOnlyAdminMixin, RefreshTokenAdmin, ModelAdmin):
         self.message_user(request, f"{count} Refresh-Token(s) widerrufen.")
 
 
-class OAuthIDTokenAdmin(ReadOnlyAdminMixin, IDTokenAdmin, ModelAdmin):  # type: ignore[misc]
+class OAuthIDTokenAdmin(GeheimtextSucheMixin, ReadOnlyAdminMixin, IDTokenAdmin, ModelAdmin):  # type: ignore[misc]
     pass
 
 
-class OAuthGrantAdmin(ReadOnlyAdminMixin, GrantAdmin, ModelAdmin):  # type: ignore[misc]
+class OAuthGrantAdmin(GeheimtextSucheMixin, ReadOnlyAdminMixin, GrantAdmin, ModelAdmin):  # type: ignore[misc]
     pass

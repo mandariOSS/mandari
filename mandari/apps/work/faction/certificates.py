@@ -89,7 +89,8 @@ def bulk_confirmed_attendances(
             meeting__start__date__lte=period_end,
         )
         .select_related("membership__user", "meeting", "confirmed_final_by__user")
-        .order_by("membership__user__last_name", "membership__user__email", "member_name_snapshot", "meeting__start")
+        # Der gesicherte Name ehemaliger Mitglieder ist verschlüsselt (#1695): nicht danach sortieren
+        .order_by("meeting__start")  # Namen sind verschlüsselt (#1696): Gruppen nach dem Laden sortiert
     )
 
 
@@ -203,7 +204,7 @@ def _group_by_member(attendances: Iterable[FactionAttendance]) -> list[dict[str,
         key = attendance.membership_id or ("ehemalig", attendance.member_name_snapshot)
         group = groups.setdefault(key, {"name": attendance.get_display_name(), "attendances": []})
         group["attendances"].append(attendance)
-    return list(groups.values())
+    return sorted(groups.values(), key=lambda gruppe: str(gruppe["name"] or "").casefold())
 
 
 def build_bulk_export_pdf(organization, period_start, period_end, attendances) -> bytes:

@@ -60,13 +60,15 @@ from hub.commands import (
     Ergebnis,
     Exposure,
     HandlerResult,
+    InProcessClient,
     TenantArea,
     channel,
     command_handler,
     register_tenant_area,
 )
 from hub.commands import ausfuehren as _ausfuehren
-from hub.commands.channel import current_channel
+from hub.commands.channel import OBERFLAECHE, Channel, current_channel
+from hub.commands.channel import channel as befehlsweg
 from hub.commands.fachfunktion import hole_im_mandanten, person_aus, quittung_fuer, texte_aus
 
 #: Mandantenbereich der Adressen: ``/api/mandari/v1/work/<kurzname>/befehle/…``
@@ -83,6 +85,10 @@ EIGENES: Final = "eigenes"
 MANDANT_UNBEKANNT: Final = "Die Organisation ist nicht bekannt oder deaktiviert."
 KEIN_ZUGANG: Final = "Diese Anmeldung hat keinen Zugang zu dieser Organisation."
 KEIN_RECHT: Final = "Für diese Aktion fehlt das Recht in dieser Organisation."
+PROTOKOLL_GESCHEITERT: Final = (
+    "Die Änderung ließ sich nicht im Prüfprotokoll aller beteiligten Organisationen festhalten und ist deshalb nicht "
+    "gespeichert. Bitte versuchen Sie es erneut."
+)
 
 
 @dataclass(frozen=True)
@@ -135,6 +141,20 @@ class Kontext:
         Nennt die Mitgliedschaft, den Weg (Oberfläche oder Schnittstelle, dann mit Anwendung) und ``angaben``, nie
         Inhalte von Dokumenten. ``beschreibung`` ersetzt die Beschreibung des Objekts (etwa ohne Titel).
         """
+        self._eintrag(aktion, objekt, beschreibung, angaben, pflicht=False)
+
+    def pflichteintrag(self, aktion: str, objekt: Any, *, beschreibung: str | None = None, **angaben: Any) -> None:
+        """
+        Wie ``protokoll``, aber scheitert der Eintrag, schreibt der Befehl nichts fest (409,
+        ``ProtokollGescheitertError``): für Befehle, die auch in die Protokolle anderer Organisationen schreiben oder dort
+        einen Vermerk über die eigene hinterlassen (Freigaben an Organisationen, Koalitionen), sonst fehlte gerade der
+        eigene Eintrag still.
+        """
+        self._eintrag(aktion, objekt, beschreibung, angaben, pflicht=True)
+
+    def _eintrag(
+        self, aktion: str, objekt: Any, beschreibung: str | None, angaben: dict[str, Any], *, pflicht: bool
+    ) -> None:
         from apps.work.faction import audit
 
         audit.log_event(
@@ -144,6 +164,7 @@ class Kontext:
             membership=self.membership,
             changes={**angaben, **current_channel().audit_details()},
             object_repr=beschreibung,
+            pflicht=pflicht,
         )
 
     def quittung(self, objekt: Any, **daten: Any) -> HandlerResult:
@@ -208,7 +229,12 @@ def befehl(
             )
             # Auch Einträge, die Dienste ohne ausdrückliche Mitgliedschaft schreiben, nennen die Person des Befehls
             with audit.im_befehl(kontext.membership):
-                return fachfunktion(kontext)
+                try:
+                    return fachfunktion(kontext)
+                except audit.ProtokollGescheitertError:
+                    # Ein Spiegel im Prüfprotokoll einer anderen Organisation fehlt: nichts festschreiben (die
+                    # Transaktion des Befehls rollt zurück), statt ihn still zu verlieren (Issue #582)
+                    raise CommandError.of(409, "konflikt", PROTOKOLL_GESCHEITERT) from None
 
         command_handler(name, version, exposure=FREIGABE)(handler)
         return fachfunktion
@@ -305,6 +331,32 @@ def ausfuehren(
     return _ausfuehren(request, name, inhalt, mandant=f"{ART}:{organization.pk}", **optionen)
 
 
+def ausfuehren_fuer(
+    person: Any, organisation: Any, name: str, inhalt: Mapping[str, Any], *, version: int = 1
+) -> Ergebnis:
+    """
+    Befehl der eigenen Oberfläche ohne HTTP-Anfrage, etwa aus der WebSocket-Verbindung des Live-Mitschreibens
+    (:mod:`apps.work.faction.live`): für ``person`` in ``organisation`` (Organisation oder ihre Kennung), mit eigenem
+    Idempotenzschlüssel je Aufruf.
+    Rechte, Protokoll und Wirkung wie bei :func:`ausfuehren`.
+    """
+    command = Command(
+        name=name,
+        version=version,
+        body=inhalt,
+        idempotency_key=str(uuid.uuid4()),
+        tenant_ref=f"{ART}:{getattr(organisation, 'pk', organisation)}",
+        actor_ref=f"user:{person.pk}",
+        correlation_id=uuid.uuid4(),
+    )
+    try:
+        with befehlsweg(Channel(OBERFLAECHE)):
+            quittung = InProcessClient().send(command)
+    except CommandError as exc:
+        return Ergebnis(befehl=name, version=version, problem=exc.problem)
+    return Ergebnis(befehl=name, version=version, quittung=quittung)
+
+
 def _mandant(kurzname: str) -> uuid.UUID | None:
     from apps.tenants.models import Organization
 
@@ -326,10 +378,10 @@ def register() -> None:
     # Der Import registriert die Befehle (Organisation: einladungen, mitglieder, rollen, themen;
     # Fraktionssitzungen: fraktionssitzungen, laufende_sitzung, nichtoeffentliche_unterlagen, protokoll, tagesordnung;
     # Aufgaben, Termine, Support und Eigenes der Person: aufgaben, termine, support, persoenlich; Dokumente: antraege,
-    # antrag_dateien, antrag_details, antrag_freigaben, dokument_einstellungen, dokumente, einreichung;
+    # antrag_dateien, antrag_details, antrag_freigaben, dokument_einstellungen, dokumente, einreichung, Live-Bearbeitung dokument_live;
     # Sitzungsvorbereitung: vorbereitung; Einstellungen der Fraktionssitzungen: fraktion_einstellungen; übrige Seiten
     # der Organisation und das Profil: stammdaten, rat_verwaltung, email_versand, schnittstelle, profil, datenschutz,
-    # aenderungsantraege; Issue #1590)
+    # aenderungsantraege; Issue #1590); Schlüsseldienst der Ende-zu-Ende-Verschlüsselung: e2e (Issue #1697)
     from . import (  # noqa: F401
         aenderungsantraege,
         antraege,
@@ -339,15 +391,19 @@ def register() -> None:
         aufgaben,
         datenschutz,
         dokument_einstellungen,
+        dokument_live,
         dokumente,
+        e2e,
         einladungen,
         einreichung,
         email_versand,
         fraktion_einstellungen,
         fraktionssitzungen,
+        koalitionen,
         laufende_sitzung,
         mitglieder,
         nichtoeffentliche_unterlagen,
+        organisationsfreigaben,
         persoenlich,
         profil,
         protokoll,

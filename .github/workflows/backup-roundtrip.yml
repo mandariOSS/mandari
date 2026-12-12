@@ -205,7 +205,7 @@ jobs:
           docker exec -e PROBE_EMAIL mandari python manage.py shell -c "
           import os
           from apps.accounts.models import User
-          deleted, _ = User.objects.filter(email=os.environ['PROBE_EMAIL']).delete()
+          deleted, _ = User.objects.mit_email(os.environ['PROBE_EMAIL']).delete()
           assert deleted, 'Testzeile nicht gefunden'
           "
           docker exec -u root mandari sh -c '
@@ -273,7 +273,7 @@ jobs:
           import os
           from apps.accounts.models import User
           from apps.common.models import SiteSettings
-          assert User.objects.filter(email=os.environ['PROBE_EMAIL']).exists(), 'Testzeile fehlt'
+          assert User.objects.mit_email(os.environ['PROBE_EMAIL']).exists(), 'Testzeile fehlt'
           assert SiteSettings.objects.get(pk=1).get_email_host_password() == os.environ['PROBE_SECRET'], 'verschlüsselter Wert nicht lesbar'
           print('Datenbank und Hauptschlüssel: in Ordnung')
           "

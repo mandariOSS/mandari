@@ -47,7 +47,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from django.db import connection
-from django.db.models import Case, DateTimeField, F, Model, Q, QuerySet, When, Window
+from django.db.models import Case, DateTimeField, F, Q, QuerySet, When, Window
 from django.db.models.functions import RowNumber
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -107,10 +107,13 @@ class Art:
     aktuell: tuple[str, str]
     aelter: tuple[str, str] = ("yearly", "0.3")
 
-    def modell(self) -> type[Model]:
-        from ..models import OParlMeeting, OParlPaper
+    def bestand(self, body_id: Any) -> QuerySet[Any]:
+        """Nicht gelöschte Vorgänge bzw. Sitzungen der Kommune, aus der Lese-Fassade (Issue #1593)."""
+        from hub.ris import selectors as ris_selectors
 
-        return OParlPaper if self.kennung == "vorgaenge" else OParlMeeting
+        if self.kennung == "vorgaenge":
+            return ris_selectors.public_papers([body_id])
+        return ris_selectors.public_meetings([body_id])
 
     def angaben(self, datum: date | datetime | None, jetzt: datetime) -> tuple[str, str]:
         """``changefreq`` und ``priority`` eines Eintrags nach seinem Datum bzw. Termin."""
@@ -156,7 +159,7 @@ def aenderungszeitpunkt(felder: tuple[str, ...] = RIS_ZEITPUNKTE, *, jetzt: date
 def _bestand(art: Art, body_id: Any) -> QuerySet[Any]:
     from .indexierung import sitzungen_mit_inhalt, vorgaenge_mit_inhalt
 
-    bestand = art.modell()._default_manager.filter(body_id=body_id, deleted=False)
+    bestand = art.bestand(body_id)
     auswahl = vorgaenge_mit_inhalt if art.kennung == "vorgaenge" else sitzungen_mit_inhalt
     if art.kennung == "vorgaenge":
         # Vorlagen mit kritischem Personenbezug tragen ``noindex`` und stehen nicht in der Sitemap (Issue #1560)
@@ -267,9 +270,11 @@ def aufteilungen_erneuern(
     weiter. Aufteilungen von Kommunen, die nicht mehr gelistet sind oder nicht mehr bestehen, entfallen. Rückgabe:
     Zahl der neu berechneten Aufteilungen.
     """
-    from ..models import OParlBody, SitemapAufteilung
+    from hub.ris import selectors as ris_selectors
 
-    body_ids = list(OParlBody.objects.listed().order_by("id").values_list("id", flat=True))
+    from ..models import SitemapAufteilung
+
+    body_ids = ris_selectors.listed_body_ids()
     SitemapAufteilung.objects.exclude(body_id__in=body_ids).delete()
     stand = {
         (body_id, kennung): berechnet
@@ -338,11 +343,10 @@ def eintraege(art: Art, body_id: Any, seite: int) -> Iterator[tuple[Any, datetim
 
 
 def gremien(body_id: Any) -> Iterator[tuple[Any, datetime | None]]:
-    from ..models import OParlOrganization
+    from hub.ris import selectors as ris_selectors
 
     return (
-        OParlOrganization.objects.filter(body_id=body_id, deleted=False)
-        .order_by("name")
+        ris_selectors.public_organizations([body_id], include_ended=True)
         .values_list("id", aenderungszeitpunkt())[:GRUND_HOECHSTENS]
         .iterator(chunk_size=2_000)
     )
@@ -350,11 +354,10 @@ def gremien(body_id: Any) -> Iterator[tuple[Any, datetime | None]]:
 
 def personen(body_id: Any) -> Iterator[tuple[Any, datetime | None]]:
     """Nur Personen mit laufendem Amt (Issues #914, #1560): Für die übrigen gibt es keine Seite."""
-    from ..models import OParlPerson
-    from .personen_sichtbarkeit import nur_oeffentliche
+    from hub.ris import selectors as ris_selectors
 
     return (
-        nur_oeffentliche(OParlPerson.objects.filter(body_id=body_id))
+        ris_selectors.public_persons([body_id])
         .order_by("family_name", "given_name", "id")
         .values_list("id", aenderungszeitpunkt())[:GRUND_HOECHSTENS]
         .iterator(chunk_size=2_000)

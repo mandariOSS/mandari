@@ -15,6 +15,7 @@ Inline-Style (Dunkelmodus über insightShell, Icons über dark:hidden).
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
     <meta name="theme-color" content="#17703f">
+    {% if webmcp_origin_trial %}<meta http-equiv="origin-trial" content="{{ webmcp_origin_trial }}">{% endif %}
     <title>{% block title %}Fehler{% endblock %} | mandari Insight</title>
 
     <link rel="icon" href="{% static 'brand/favicon.svg' %}" type="image/svg+xml">

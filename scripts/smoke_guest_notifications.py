@@ -53,6 +53,7 @@ from _smoke_db import prepare_database  # noqa: E402
 prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import pks_wo  # noqa: E402
 from apps.tenants.models import Membership, Organization, Permission, Role  # noqa: E402
 from apps.work.motions.models import DocumentFolder, FolderGuestShare, Motion, MotionShare  # noqa: E402
 from apps.work.notifications.models import Notification, NotificationPreference  # noqa: E402
@@ -126,7 +127,7 @@ resp = c_admin.post(
     },
 )
 check("Einladung -> Redirect", resp.status_code == 302, f"got {resp.status_code}")
-user_guest = User.objects.get(email="gast@example.org")
+user_guest = User.objects.mit_email("gast@example.org").get()
 m_guest = Membership.objects.get(user=user_guest, organization=org)
 check("Gast-Membership angelegt", m_guest.is_guest and not user_guest.has_usable_password())
 guest_mails = mails_to("gast@example.org")
@@ -163,7 +164,11 @@ check("Freigabe -> 204", resp.status_code == 204, f"got {resp.status_code}")
 n = (
     Notification.objects.filter(recipient=m_guest, metadata__contains={"motion_id": str(doc2.id)})
     if False
-    else Notification.objects.filter(recipient=m_guest, message__contains="Radwegekonzept")
+    else Notification.objects.filter(
+        pk__in=pks_wo(
+            Notification.objects.filter(recipient=m_guest), "message", lambda w: ("Radwegekonzept") in (w or "")
+        )
+    )
 )
 check(
     "Gast erhält In-App-Benachrichtigung zur Freigabe",
@@ -183,7 +188,12 @@ resp = c_admin.post(
 )
 check(
     "Gleiche Stufe erneut: keine neue Benachrichtigung",
-    Notification.objects.filter(recipient=m_guest, message__contains="Radwegekonzept").count() == 1
+    Notification.objects.filter(
+        pk__in=pks_wo(
+            Notification.objects.filter(recipient=m_guest), "message", lambda w: ("Radwegekonzept") in (w or "")
+        )
+    ).count()
+    == 1
     and len(mail.outbox) == 0,
 )
 resp = c_admin.post(
@@ -192,11 +202,22 @@ resp = c_admin.post(
     HTTP_X_REQUESTED_WITH="XMLHttpRequest",
 )
 latest = (
-    Notification.objects.filter(recipient=m_guest, message__contains="Radwegekonzept").order_by("-created_at").first()
+    Notification.objects.filter(
+        pk__in=pks_wo(
+            Notification.objects.filter(recipient=m_guest), "message", lambda w: ("Radwegekonzept") in (w or "")
+        )
+    )
+    .order_by("-created_at")
+    .first()
 )
 check(
     "Stufenwechsel benachrichtigt erneut",
-    Notification.objects.filter(recipient=m_guest, message__contains="Radwegekonzept").count() == 2
+    Notification.objects.filter(
+        pk__in=pks_wo(
+            Notification.objects.filter(recipient=m_guest), "message", lambda w: ("Radwegekonzept") in (w or "")
+        )
+    ).count()
+    == 2
     and "Bearbeiten" in latest.message,
 )
 
@@ -208,7 +229,11 @@ resp = c_admin.post(
 )
 check(
     "Mitglied wird ebenfalls benachrichtigt",
-    Notification.objects.filter(recipient=m_member, message__contains="Radwegekonzept").exists()
+    Notification.objects.filter(
+        pk__in=pks_wo(
+            Notification.objects.filter(recipient=m_member), "message", lambda w: ("Radwegekonzept") in (w or "")
+        )
+    ).exists()
     and len(mails_to("member@example.org")) == 1,
 )
 
@@ -223,7 +248,11 @@ resp = c_admin.post(
     HTTP_X_REQUESTED_WITH="XMLHttpRequest",
 )
 check("Ordner-Freigabe -> 200", resp.status_code == 200, f"got {resp.status_code}")
-fn = Notification.objects.filter(recipient=m_guest, message__contains="Sitzungsunterlagen").first()
+fn = Notification.objects.filter(
+    pk__in=pks_wo(
+        Notification.objects.filter(recipient=m_guest), "message", lambda w: ("Sitzungsunterlagen") in (w or "")
+    )
+).first()
 check("Ordner-Benachrichtigung mit Gast-Link", fn is not None and fn.link.endswith("/freigaben/"), str(fn and fn.link))
 check(
     "Ordner-Mail an Gast",
@@ -321,7 +350,11 @@ c_admin.post(
 )
 check(
     "In-App ja, E-Mail nein bei deaktivierter Präferenz",
-    Notification.objects.filter(recipient=m_guest, message__contains="Kulturförderung").exists()
+    Notification.objects.filter(
+        pk__in=pks_wo(
+            Notification.objects.filter(recipient=m_guest), "message", lambda w: ("Kulturförderung") in (w or "")
+        )
+    ).exists()
     and len(mails_to("gast@example.org")) == 0,
 )
 check("Freigabe dennoch wirksam", MotionShare.objects.filter(motion=doc3, user=user_guest).exists())

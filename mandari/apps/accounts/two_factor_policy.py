@@ -59,8 +59,11 @@ def _is_exempt(user: Any) -> bool:
     return bool(domains) and email.rpartition("@")[2] in domains
 
 
-def two_factor_reasons(user: Any) -> list[str]:
-    """Gründe, aus denen das Konto einen zweiten Faktor braucht (leer = freiwillig)."""
+def two_factor_reasons(user: Any, sitzung: Any = None) -> list[str]:
+    """
+    Gründe, aus denen das Konto einen zweiten Faktor braucht (leer = freiwillig). Mit ``sitzung`` (der Sitzung der
+    Anfrage) können Fachmodule Gründe weglassen, die eine Anmeldung über ihren Anmeldedienst erfüllt (Issue #95).
+    """
     if not getattr(user, "is_authenticated", False) or not _enforcement_enabled() or _is_exempt(user):
         return []
 
@@ -82,7 +85,7 @@ def two_factor_reasons(user: Any) -> list[str]:
     # Verwaltung und Leitstellen in Session-Mandanten melden die Module selbst (``apps.accounts.anbindungen``)
     from apps.accounts import anbindungen
 
-    reasons.extend(anbindungen.zweitfaktor_gruende(user))
+    reasons.extend(anbindungen.zweitfaktor_gruende(user, sitzung))
 
     return list(dict.fromkeys(reasons))
 
@@ -107,9 +110,9 @@ def _work_pflicht(membership: Any) -> bool:
     return verwaltet_organisation(membership)
 
 
-def two_factor_required(user: Any) -> bool:
-    """True, wenn das Konto einen zweiten Faktor verwenden muss."""
-    return bool(two_factor_reasons(user))
+def two_factor_required(user: Any, sitzung: Any = None) -> bool:
+    """True, wenn das Konto einen zweiten Faktor verwenden muss (``sitzung``: siehe ``two_factor_reasons``)."""
+    return bool(two_factor_reasons(user, sitzung))
 
 
 def two_factor_recommended(user: Any) -> bool:

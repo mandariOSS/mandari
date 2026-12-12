@@ -1,4 +1,4 @@
-# Session: Nummernkreise, Vier-Augen-Prinzip, Sitzungscockpit, Erinnerungen, Beschlusskontrolle
+# Session: Nummernkreise, Vier-Augen-Prinzip, Sitzungscockpit, Erinnerungen, Beschlusskontrolle, Vorlageneditor, Ablage
 
 Implementierungsnotizen zu Funktionen des Sitzungsdienstes (mandari Session). Mandanten, Körperschaften und
 Leitstelle stehen in [SESSION_MANDANTEN.md](SESSION_MANDANTEN.md), Umstieg und Stammdaten in
@@ -234,8 +234,11 @@ Ergebnis an dessen Postausgang; zugestellt wird im Hintergrund ([PROTOKOLLDIENST
 
 ### Echtzeit
 
-- WebSocket `ws/session/<mandant>/cockpit/<sitzung>/` (`apps/session/consumers.py`), nur lesend. Nach jeder
-  Änderung (nach dem Commit) geht an die Gruppe der Sitzung nur der Hinweis `{"type": "stand"}` – nie Inhalt.
+- Gemeinsame Verbindung der Echtzeit-Aktualisierung `ws/echtzeit/` (Issue #1821, `docs/ECHTZEIT.md`), Thema
+  `gremiensitzung.<sitzung>` (`apps/session/echtzeit.py`). Abonnieren darf, wer die Sitzung sieht (wie die Seite:
+  aktives Konto im aktiven Mandanten, Sichtrecht, nichtöffentliche Sitzungen nur mit dem NÖ-Recht). Nach jeder
+  Änderung (nach dem Commit) geht nur der Hinweis „Thema geändert“ hinaus – nie Inhalt. Der Tab, der die Aktion
+  ausgelöst hat, bekommt ihn nicht (er hat die Antwort schon).
   Auslöser sind die Modell-Signale von Sitzung, TOP, Anwesenheit, Störung und Niederschrift
   (`apps/session/signals.py`, `cockpit_service.notify_on_commit`): Änderungen über die Sitzungsseite, die
   Abstimmungserfassung oder den Admin erscheinen ebenso sofort wie Cockpit-Aktionen. Je Transaktion und
@@ -243,8 +246,9 @@ Ergebnis an dessen Postausgang; zugestellt wird im Hintergrund ([PROTOKOLLDIENST
 - Jede Ansicht holt daraufhin ihren Stand per HTMX mit den eigenen Rechten
   (`…/cockpit/stand/?v=<Merkmal>`). Ist das Merkmal (`state_version`, eine Abfrage) unverändert, antwortet
   der Server mit 204.
-- Rückfall ohne WebSocket: Polling alle zwei Sekunden; mit Verbindung zur Sicherheit alle 30 Sekunden.
-  Alpine-Komponente `meetingCockpit` (`frontend/alpine/meeting-cockpit.ts`).
+- Rückfall ohne Verbindung: Polling alle zwei Sekunden, nur solange die Seite sichtbar ist. Mit Verbindung fragt
+  das Cockpit nicht ab; nach einem Wiederverbinden und für Änderungen zwischen Seitenaufbau und Abo meldet die
+  Verbindung den Bereich einmal. Alpine-Komponente `meetingCockpit` (`frontend/alpine/meeting-cockpit.ts`).
 - Eingaben gehen beim Nachladen nicht verloren: Formulare im Stand tragen `data-cockpit-form`; nach der ersten
   Eingabe gelten sie als ungespeichert, und das neue Formular gleichen Schlüssels übernimmt Stimmenzahlen,
   Ergebnis, Vermerk und Auswahl. Nur das gerade abgeschickte Formular erscheint frisch. Eine abgewiesene
@@ -410,3 +414,239 @@ verfügbar“ (410).
 - Session: `views/settings.py` (`ImplementationPublishView`), `views/resolutions.py`, `resolutions/register.html`
 - Migrationen `session/0024_beschluss_tracking_veroeffentlichung`, `insight_core/0026_decision_subscription`
 - Test `scripts/smoke_insight_decisions.py`
+
+## 6. Vorlageneditor, Vorlagenarten und Hausvorlagen
+
+Issues #150 und #1774 (Vorlagenteil), Konzept im ADR zu Entschädigung, Vorlagen und Ablage (Teil B). Der Text einer
+Vorlage ist ein Dokument wie in Word: eine Seite im Hauslayout mit Briefkopf und echten Seiten. Die Angaben der Vorlage
+(Betreff, Art, Federführung, Beratungsfolge, Öffentlichkeit) pflegt weiter das Formular „Angaben“.
+
+### Dokument
+
+- Aufbau: Briefkopf, Infoblock und Betreff kommen aus der Hausvorlage und den Angaben (`hausvorlage_service.kopf_html`),
+  die Beratungsfolge steht als Tabelle darunter. Eine Station, die die lesende Person nicht sehen darf
+  (nichtöffentliche Sitzung ohne NÖ-Sichtrecht), steht dort nur als „Nichtöffentliche Beratung“, wie auf der
+  Vorlagenseite und in OParl. Darunter folgen die Abschnitte der Gliederung.
+- Abschnitte sind feste Blöcke (`<section data-abschnitt="…">` mit gesperrter Überschrift `<h2 data-abschnitt-titel>`).
+  Im Editor lassen sie sich weder löschen noch verschieben oder umbenennen (TipTap, `frontend/editor/vorlage.ts`,
+  Strukturschutz per `filterTransaction`); geschrieben wird nur im Inhalt. Neue Abschnitte kommen aus der Gliederung,
+  nicht aus dem Editor.
+- Platzhalter (`<span data-platzhalter="vorlagennummer">`) zeigen im Editor und in jeder Ausgabe den echten Wert
+  (`hausvorlage_service.platzhalter_werte`); gespeichert wird nur die Kennung.
+- Abgeleitete Felder (`vorlagen_inhalt.ableiten`): `resolution_text` aus „Beschlussvorschlag“
+  (`beschlussvorschlag`), `financial_impact_note` aus „Finanzielle Auswirkungen“ (`finanzen`, nur wenn die
+  Gliederung ihn hat), `main_text` aus allen übrigen Abschnitten. Suche, OParl, Beschlüsse und Work lesen diese
+  Felder wie bisher. Platzhalter stehen darin mit dem aktuellen Wert (`vorlage_ausgabe.felder_ableiten`): neu
+  abgeleitet beim Speichern im Editor, bei geänderten Angaben vor der Festschreibung und bei der Vergabe der Nummer
+  (`SessionPaper.save`), sodass Niederschrift und OParl die Nummer statt „Nummer folgt“ tragen. Hat eine Vorlage
+  ein Dokument, blendet das Formular „Angaben“ diese Textfelder aus, und `session.paper.update` lehnt geänderte
+  Textfelder ab (422), statt Dokument und Felder auseinanderlaufen zu lassen.
+- Speichern: Befehl `session.paper.save_content` (Recht `edit_papers`, Schema
+  `hub/contracts/schemas/session.paper.save_content/v1.json`). Der Server bereinigt das HTML
+  (`apps/common/editor_html.py`), setzt die Gliederung neu zusammen (`vorlagen_inhalt.normalisieren`) und lehnt
+  gesperrte Vorlagen ab (409, der Editor schaltet dann auf Lesen). Eingaben, die nicht aus Abschnitten bestehen oder
+  Inhalt außerhalb eines Abschnitts haben, lehnt er ab (422), statt Text still zu verwerfen. Der Editor nennt den
+  Stand, auf dem er aufbaut (`stand`, Prüfwert mit Schlüssel über Dokument und Textfelder aus
+  `vorlagen_inhalt.stand`, der neue steht in der Quittung); hat inzwischen jemand anderes gespeichert, im Editor oder
+  bei einer Vorlage ohne Dokument im Formular „Angaben“, lehnt der Server ebenfalls mit 409 ab, statt dessen
+  Änderung zu überschreiben, und der Editor sagt das dauerhaft an.
+  Das Dokument liegt verschlüsselt in `SessionPaper.content_html`, Fassungen in `SessionPaperVersion.content_html`;
+  der Fassungsvergleich vergleicht Abschnitt für Abschnitt (`paper_version_diff`).
+- Pflichtabschnitte: `session.paper.submit` lehnt die Freigabe ab, solange ein Pflichtabschnitt leer ist
+  (`vorlagen_inhalt.pflichtluecken`); der Editor zeigt das vorher in der Kopfzeile und in der Gliederung.
+
+### Editor
+
+- Adresse `<tenant>/papers/<id>/dokument/` (Lesen mit `view_papers`, Schreiben mit `edit_papers`), im neuen Rahmen
+  (`templates/session/neu/vorlage_editor.html`, Alpine-Komponente `vorlagenEditor` in
+  `frontend/alpine/vorlagen-editor.ts`).
+- Seiten wie im Druck über die Satz-Kette (`frontend/satz/`), dieselbe Seitenaufteilung wie im PDF. Unter 900 px Breite
+  startet der Editor ohne Seiten (Textansicht); der Knopf „Seiten“ schaltet um.
+- Eine Werkzeugleiste: Fett, Kursiv, Unterstrichen, Listen, Tabelle, Platzhalter, Textbausteine des Mandanten,
+  Rückgängig, Word-Import. Links die Gliederung (Sprung zum Abschnitt, „Pflicht, leer“).
+- Speichern 1,5 s nach der letzten Eingabe, mit Strg+S und beim Verlassen der Seite; der Stand steht in der Kopfzeile
+  („Gespeichert“, „Nicht gespeichert“, „Speichert …“, Fehler mit „Erneut versuchen“). Größer, als Django eine
+  Anfrage liest (`DATA_UPLOAD_MAX_MEMORY_SIZE`, 2,5 MB, wie die Befehlsschnittstelle), antwortet der Server mit 413
+  und einer Meldung; meist sind eingebettete Bilder der Grund.
+- Word-Import (`<…>/dokument/import/`, nur `.docx`, höchstens 25 MB, `validate_upload`): Überschriften, die wie ein
+  Abschnitt heißen, teilen den Text auf die Abschnitte auf; Text davor landet an der Schreibmarke
+  (`vorlage_ausgabe.word_import`, Umwandlung in `apps/common/dokumentimport.py` wie in Work).
+
+### Ausgabe
+
+- `<…>/dokument/pdf/`, `docx/`, `odt/` (`vorlage_ausgabe.datei`). PDF über die Satz-Kette (Chromium), ohne sie über
+  xhtml2pdf mit derselben Gliederung. DOCX und ODT mit Briefkopf und Fußzeile aus der Hausvorlage
+  (`apps/common/dokumentformate/`, gemeinsam mit Work).
+- `?drucken=1` öffnet die Druckansicht des Browsers.
+- Vorlagenseite und Sitzungsmappe zeigen die Abschnitte mit ihren Überschriften (`vorlage_ausgabe.mappe_abschnitte`);
+  Vorlagen ohne Dokument wie bisher mit Sachverhalt und Beschlussvorschlag.
+
+### Vorlagenarten (Einstellungen → Vorlagenarten)
+
+- `SessionPaperKind` je Mandant: Name, Kürzel, Grundart (`paper_type` der Vorlage, für OParl und Auswertungen),
+  Nummernkreis, Hausvorlage, Reihenfolge, aktiv. Regeln verschlüsselt in `rules`: Abschnitte samt Reihenfolge und
+  Pflicht, Pflichtangaben, Standard-Beratungsfolge (Gremium und Rolle).
+- Migration `session.0090` legt je Mandant die zwölf Grundarten an (`vorlagenart_service.VORGABEN`); neue Mandanten
+  bekommen sie beim Anlegen (`vorlagenart_service.ensure_defaults`).
+- Die Vorlage verweist mit `kind` auf ihre Art. Gibt es zu einer Grundart mehrere Arten, wählt das Formular
+  „Angaben“ sie aus; sonst gilt die Art der Grundart.
+- Befehle `session.paperkind.create` und `session.paperkind.update` (Recht `manage_settings`).
+
+### Hausvorlagen (Einstellungen → Hausvorlagen)
+
+- `SessionHouseTemplate` je Mandant: Logo im Briefkopf, Absenderzeile, Kopf- und Fußtext, Schrift (aus den
+  Schriften der Satz-Kette), Schriftgröße, Ränder, Felder des Infoblocks und Gliederung (Kennung, Überschrift,
+  Pflicht, Mustertext mit `{platzhalter}`). Texte verschlüsselt. Ohne eigene gilt die eingebaute Hausvorlage
+  (`hausvorlage_service.standard`).
+- Vorschau mit Beispielwerten (`<…>/settings/hausvorlagen/<id|standard>/vorschau/`).
+- Befehle `session.housetemplate.create`, `update` und `delete` (Recht `manage_settings`); nach dem Löschen nehmen
+  die Vorlagenarten, die sie nutzten, die Standard-Hausvorlage des Mandanten.
+
+### Noch nicht umgesetzt
+
+- Gemeinsames Schreiben in Echtzeit im Dokument. Heute schützt der Stand vor dem Überschreiben; wer später
+  speichert, kopiert seine Änderung und lädt neu.
+- Dokumentenablage (eigene Spur).
+- Mustertexte der Hausvorlage zählen als Inhalt: Ein Pflichtabschnitt mit unverändertem Mustertext gilt nicht als
+  leer. Mustertexte sind als Vorgabetext gedacht, nicht als Ausfüllhinweis.
+
+## 7. Ablage und DMS-Anbindung
+
+Issue #154, ADR „Ausbau Session“ Teil C (Phasenmodell). Bis zum Abschluss eines Vorgangs führt mandari: Entwurf,
+Beratung, Sitzungsmappe und Veröffentlichung laufen über die Ablage in Session mit einem Rechtemodell. Mit dem Abschluss
+geht das Original samt Metadaten an die E-Akte im DMS; in mandari bleibt eine schreibgeschützte, verknüpfte Kopie. Ohne
+DMS bleibt mandari führend. Teil 1 bringt Ablage, Aktenplan, Fachregeln und die Schnittstelle zum Abholen, Teil 2 die
+Übergabe an das DMS über die Ausgangsadapter der Datendrehscheibe (CMIS, xdomea, Datei) und das Aussonderungspaket.
+
+### Akten
+
+- **Automatisch:** jede Vorlage ihre Vorgangsakte, jede Sitzung ihre Sitzungsakte, jedes Gremium seine Gremienakte. Sie
+  entstehen mit dem Objekt (Signal, auf jedem Weg: Befehle, Import, Demodaten), den Bestand legt die Migration
+  `session.0091` an. Für Bestände an den Signalen vorbei (`bulk_create`, Lastdaten) gibt es
+  `manage.py session_akten_anlegen [--mandant <kurzname>]`; er lässt sich gefahrlos wiederholen.
+- **Freie Ordner** legt die Verwaltung an (Satzungen, Geschäftsordnung, Schriftverkehr). Gelöscht werden nur leere
+  Ordner; die übrigen Akten gehören zu ihrem Objekt.
+- **Dokumente:** In Vorgangs- und Sitzungsakten liegen die Anlagen der Vorlage bzw. der Sitzung und ihrer TOPs (eine
+  Anlage an Vorlage und TOP gehört zur Vorgangsakte). In Gremienakten und Ordnern liegen die dort abgelegten Dokumente.
+  Anhänge eingereichter Anträge gehören erst mit ihrer Vorlage dazu. Abgelegte Dokumente erscheinen nie in OParl.
+- **Sichtbarkeit** nach der zentralen Prüfung: Vorgangsakten wie Vorlagen, Sitzungsakten wie Sitzungen, Gremienakten
+  und Ordner mit „Vorlagen ansehen“ oder „Sitzungen ansehen“. Abgelegte Dokumente zählen wie Anlagen an einer Vorlage
+  (Nichtöffentliches nur mit dem NÖ-Recht für Vorlagen). Bearbeiten: Vorgangsakten mit „Vorlagen bearbeiten“,
+  Sitzungsakten mit „Sitzungen bearbeiten“, Gremienakten und Ordner mit einem der beiden.
+
+### Metadaten und Aktenplan
+
+Je Dokument: Dokumentart (gesetzt, sonst „Anlage“ bzw. „Sonstiges“), Status Entwurf oder endgültig (endgültig auch,
+wenn die Vorlage freigegeben ist oder das Original im DMS liegt), Vertraulichkeit nach der Regel für Anlagen und
+Aufbewahrungsfrist (die des Dokuments, sonst der Akte, sonst des Aktenplans).
+
+Den Aktenplan pflegt die Verwaltung unter Einstellungen › Ablage und DMS › Aktenplan: Einträge mit Kennzeichen (je
+Mandant eindeutig), Titel, Aufbewahrungsfrist und Aussonderung. Zuordnungsregeln ordnen Akten einer Art, wahlweise nur
+einer Vorlagenart oder eines Gremiums, einem Eintrag zu. Es gilt die genaueste Regel (Vorlagenart und Gremium vor
+Vorlagenart vor Gremium vor keinem), Regeln inaktiver Einträge zählen nicht. Eine Zuordnung von Hand an der Akte geht
+vor. Das Aktenzeichen ist das Kennzeichen des Eintrags; es folgt Änderungen am Plan und wird erst bei der Übergabe an
+das DMS festgeschrieben.
+
+### Führungsstatus
+
+| Status | Bedeutung | Kopie in mandari |
+|---|---|---|
+| mandari führt | bis zum Abschluss | ändern, ersetzen, löschen wie bisher |
+| Übergabe läuft | Abschluss erreicht, Übergabe ausgelöst | schreibgeschützt, auch keine neue Fassung |
+| Original im DMS | Das DMS hat das Dokument unter seiner Kennung übernommen | schreibgeschützt, „Im DMS öffnen“ (nur `https`) |
+
+Eine Änderung nach der Übergabe geht nur als neue Fassung (Anlage ersetzen); dann führt wieder mandari, bis die neue
+Fassung übergeben ist. Öffentlich oder nichtöffentlich bleibt umstellbar, das betrifft nur die Veröffentlichung in
+mandari. Die Befehle der Anlagen lehnen Umbenennen, Löschen und Einordnen schreibgeschützter Kopien mit 409 ab.
+
+### Fachregeln je Mandant
+
+Unter Einstellungen › Ablage und DMS › DMS-Anbindung: Zielsystem (kein DMS, CMIS 1.1 Browser Binding, xdomea-Nachricht
+über WebDAV, Dateien mit Metadaten-XML über WebDAV, Abholen über die Schnittstelle), Zeitpunkt der Übergabe je
+Dokumentart (Vorlage bei Freigabe oder Beschluss, Niederschrift bei Genehmigung, Beschluss bei Beschluss oder
+Genehmigung, Einladung und Sitzungsanlagen bei Genehmigung oder Ladung, jeweils auch „nicht übergeben“) und Löschfrist
+der Kopie (Standard: keine). Adresse und Zugang des DMS sind keine Fachregel: Sie liegen bei der Anbindung des
+Ausgangsadapters in der Datendrehscheibe (`hub_adapter_anbindung`, verschlüsselt, nur `https` auf freigegebene Hosts).
+Dieselbe Seite richtet sie ein, sobald ein liefernder Weg gewählt ist (Adresse, Zielordner, Benutzer und Kennwort; bei
+CMIS Repository und Adressmuster „Im DMS öffnen“ mit `{id}`, bei xdomea die empfangende Stelle), prüft die Verbindung
+(liest nur, legt nichts an) und zeigt die letzten Übergaben. Das Kennwort erscheint nie wieder, nur ob es hinterlegt
+ist.
+
+### Übergabe an das DMS
+
+- **Auslöser** sind die Abschlüsse nach den Fachregeln: Freigabe der Vorlage (`session.paper.approve`), Ergebnis eines
+  TOP (beschlossen, abgelehnt, zur Kenntnis genommen), Genehmigung der Niederschrift, Versand der Ladung oder
+  Nachladung. Je Akte entsteht eine Übergabe (`SessionAblageUebergabe`) mit den Dokumenten, die mandari führt und deren
+  Fassung noch nicht im DMS liegt (bei mehr als 1.000 Dokumenten mehrere). Sie sind ab da schreibgeschützt
+  („Übergabe läuft“).
+- **Eingefroren** werden dabei Niederschrift (interne Fassung), Einladung (ohne Einwahldaten; nur bei verschickter
+  Ladung) und Beschlussauszug, mit den vorhandenen PDF-Erzeugern, als nichtöffentliche Dokumente der Akte. Der
+  Beschlussauszug gehört zur Vorgangsakte seiner Vorlage, ohne Vorlage zur Sitzungsakte. Ein geänderter Inhalt (etwa
+  nach der Nachladung) ergibt eine neue Fassung. Liegt die Einladung bei einer Nachladung gerade in einer Übergabe,
+  folgt ihre neue Fassung nach der Bestätigung. Scheitert das Erzeugen, bleibt der fachliche Schritt gültig, und
+  „An das DMS übergeben“ holt die Fassung nach. Noch nicht dabei sind die Sitzungsmappe und der Vorlagentext als PDF
+  (#1863).
+- **Liefern** (CMIS, xdomea, Datei): Ereignis `session.record.transfer_requested`, zugestellt vom Ausgangsadapter
+  `dms.cmis`, `dms.xdomea` oder `dms.datei` mit Wiederholung bei vorübergehenden Fehlern. Er liest Angaben und Inhalte
+  über die Abfragen `session.record_transfer.export|file` (nur für die Adapter) und meldet mit
+  `session.record.confirm_transfer` oder `session.record.reject` zurück. Die Rückmeldung gehört zur Zustellung:
+  Scheitert sie vorübergehend, wird die Zustellung wiederholt, ohne doppelt abzulegen; nimmt Session sie nicht an
+  (etwa eine zu lange Kennung), gilt die Übergabe als abgelehnt. Solange eine Übergabe wiederholt wird, lassen sich
+  Repository und Zielordner der Anbindung nicht ändern, Adresse und Zugangsdaten schon.
+  - **CMIS 1.1 Browser Binding:** je Akte ein Ordner im Zielordner (Aktenzeichen, Titel, Kurzkennung), je Fassung ein
+    Dokument mit der Marke `mandari:<Kennung>:<Fassung>`; eine erneute Zustellung legt nichts doppelt an.
+  - **xdomea 4.0.0:** je Übergabe eine Abgabe `Abgabe.Abgabe.0401` als ZIP im Austauschordner
+    (`<Übergabe>_Abgabe.Abgabe.0401.zip`); übernommen, sobald das Paket dort liegt. Kennung im DMS ist die
+    `xdomeaUUID`. Eine Wiederholung legt ein Paket mit derselben Prozess-ID und denselben `xdomeaUUID` erneut ab;
+    bei der Einrichtung prüfen, dass das DMS eine schon eingelesene Prozess-ID nicht ein zweites Mal importiert.
+  - **Datei:** je Akte ein Ordner mit `akte.xml`, je Dokument die Datei der Fassung und eine XML mit den Metadaten
+    (`urn:mandari:ablage:1`).
+- **Abholen:** kein Ereignis. Die Schnittstelle nennt je Akte die laufende Übergabe (`uebergabe`); das DMS meldet
+  über die beiden Befehle mit dem Recht „Einstellungen verwalten“.
+- **Ergebnis:** Übernommen heißt „Original im DMS“ mit Kennung und, wenn bekannt, „Im DMS öffnen“ (nur `https`).
+  Abgelehnt heißt: Es führt wieder mandari, der Grund steht im Übergabeprotokoll, und „An das DMS übergeben“ auf der
+  Akte (`session.record.transfer`) startet eine neue Übergabe. Die holt auch fehlende eingefrorene Dokumente nach.
+- **Aussonderung:** Auf der Akte gibt es das Aussonderungspaket `Aussonderung.Aussonderung.0503` (ZIP, alle Dokumente)
+  für das Archiv, mit „Einstellungen verwalten“ und Sicht auf jedes Dokument; der Abruf steht immer im
+  Prüfprotokoll (sonst kein Paket). Dokumente, deren Inhalt aus Datenschutzgründen gelöscht ist, fehlen darin; ist ein
+  gespeicherter Inhalt nicht lesbar, entsteht kein Paket.
+
+### Befehle
+
+`session.file_plan.create|update|delete`, `session.file_plan_rule.create|delete` (Recht „Einstellungen verwalten“),
+`session.record.create|update|delete` (Ordner, Eintrag im Aktenplan von Hand, Frist), `session.record.upload`
+(Dokument in Gremienakte oder Ordner, Datei als Anlage des Befehls wie bei `session.file.upload`),
+`session.file.classify` (Akte, Dokumentart, Status, Frist) und `session.filing_settings.save` (Fachregeln, nur die
+Person selbst). Für die Übergabe `session.dms_connection.configure` (nur die Person selbst) und
+`session.dms_connection.check` (Recht „Einstellungen verwalten“), `session.record.transfer` (Recht zum Bearbeiten der
+Akte), `session.record.confirm_transfer` und `session.record.reject` (Adapter im Prozess oder „Einstellungen
+verwalten“; Wiederholungen ändern nichts, eine Rückmeldung gegen den Stand ergibt 409). Verträge unter
+`hub/contracts/schemas/`, Katalog in `docs/EREIGNISKATALOG.md`.
+
+### Schnittstelle zum Abholen
+
+Bereich `ablage` unter `/api/mandari/v1/ablage/{tenant_slug}/` (OpenAPI unter `/api/openapi.json`): Akten mit
+Aktenzeichen und Frist, Dokumente einer Akte mit allen Metadaten und SHA-256 der aktuellen Fassung, Inhalt der aktuellen
+Fassung und ein Änderungsfeed (`aenderungen/?after=<cursor>`; Akte oder Dokument geändert oder gelöscht, nie Inhalte;
+fremder Cursor oder einer, der älter als zwölf Monate ist, 410; `manage.py ablage_feed_aufraeumen` löscht ältere
+Einträge täglich). Der Feed meldet auch abgeleitete Änderungen: Ändern sich Titel, Vorlagenart, Federführung, Status
+oder Öffentlichkeit einer Vorlage, Sitzung, eines TOPs oder Gremiums, ein Eintrag im Aktenplan oder eine
+Zuordnungsregel, stehen die betroffenen Akten und Dokumente im Feed. Die Folgenummern folgen der Reihenfolge des
+Festschreibens (Sperre je Mandant), ein Cursor überspringt also nie einen Eintrag. Jede Akte nennt eine laufende
+Übergabe (`uebergabe`). Anmeldung nur mit einem Dienstkonto (Client Credentials mit `private_key_jwt`), das an genau diesen
+Mandanten gebunden ist und den Scope `ablage:lesen` hat, und nur bei gewähltem Zielsystem. Das Dienstkonto sieht auch
+Nichtöffentliches; jeder Abruf von Akten, Dokumenten und Inhalten steht im Prüfprotokoll des Mandanten (Dienst,
+Anwendung, Kennungen). Höchstens 120 Anfragen je Mandant und Minute.
+
+### Dateien
+
+- Fachlogik `apps/session/ablage/` (`akten`, `fuehrung`, `einstellungen`, `aenderungen`, `signale`, `api`,
+  `uebergabe`)
+- Befehle `apps/session/befehle/ablage.py`, `apps/session/befehle/dms.py`, Views `apps/session/views/ablage.py`
+- Ausgangsadapter `hub/adapters/dms/` (`gemeinsam`, `cmis`, `webdav`, `xdomea`, `xdomea_paket`, `datei`)
+- Templates `templates/session/neu/ablage.html`, `ablage_akte.html`, `_uebergaben.html`,
+  `einstellungen/aktenplan.html`, `einstellungen/dms.html`
+- Migrationen `session/0091_ablage_akten_dms`, `session/0093_ablage_uebergaben`, Verwaltungsbefehle
+  `session_akten_anlegen`, `ablage_feed_aufraeumen`
+- Tests `test_befehle_ablage.py`, `test_ablage_api.py`, `test_ablage_oberflaeche.py`, `test_ablage_migration.py`,
+  `test_ablage_dms.py`

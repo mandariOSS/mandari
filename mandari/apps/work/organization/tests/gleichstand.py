@@ -7,7 +7,8 @@ Gleichstand der Funktionen zwischen bisheriger und neuer Vorlage einer Seite (Is
 - ``formular:post /work/…/organization/ action=update_general`` – Methode, Ziel (Pfad ohne Abfrage) und die
   unterscheidenden versteckten Felder ``action``/``section``/``channel``; ``kodierung:`` für enctype,
 - ``feld:<formular>:<name>`` und ``pflicht:<formular>:<name>`` für jedes benannte Feld,
-- ``wert:<formular>:<name>=<wert>`` für versteckte Felder, Checkboxen, Optionsfelder und benannte Knöpfe,
+- ``wert:<formular>:<name>=<wert>`` für versteckte Felder, Checkboxen, Optionsfelder und benannte Knöpfe (``alpine``,
+  wenn Alpine den Wert bindet),
 - ``gesperrt:``/``nurlesen:`` für disabled und readonly (auch Alpine ``:disabled``), ``grenze:`` für
   min/max/minlength/maxlength/step, ``accept:`` für Dateifelder, ``daten:`` für data-Attribute an Feldern,
 - ``rueckfrage:<formular>:<art>`` für Rückfragen beim Absenden (``data-confirm`` am Formular, ``confirmAction`` mit
@@ -31,6 +32,7 @@ from html.parser import HTMLParser
 from urllib.parse import parse_qs, urlsplit
 
 from apps.common.api.idempotency import FORM_FIELD
+from apps.work.tests.gleichstand import alpine_aufrufe
 
 #: Felder, deren Wert je Aufruf neu ist und im Vergleich nicht zählt
 SCHUTZFELDER = frozenset({"csrfmiddlewaretoken", FORM_FIELD})
@@ -56,6 +58,16 @@ _KEINE_AKTION = {
     "close",
     "getElementById",
     "querySelector",
+    # Bausteine für den CSP-Build von Alpine (#172); Umwege über Menüs löst alpine_aufrufe auf
+    "$dialogOeffnen",
+    "dialog",
+    "melden",
+    "setzen",
+    "dann",
+    "umschaltenUnd",
+    "ausMenue",
+    "ausMenueSetzen",
+    "ausMenueMelden",
 }
 _AUFRUF = re.compile(r"([A-Za-z_$][\w$]*)\s*\(")
 _VARIANTE = re.compile(r"variant:\s*'(\w+)'")
@@ -86,8 +98,8 @@ class _Sammler(HTMLParser):
     def _alpine(self, a: dict[str, str]) -> None:
         for name, wert in a.items():
             if name.startswith(("@", "x-on:")) or name in ("x-init", "x-effect"):
-                self.kennungen |= {f"aufruf:{f}" for f in _AUFRUF.findall(wert) if f not in _KEINE_AKTION}
-        if "x-data" in a and re.fullmatch(r"[A-Za-z_]\w*", a["x-data"].strip()):
+                self.kennungen |= {f"aufruf:{f}" for f in alpine_aufrufe(wert, _KEINE_AKTION)}
+        if "x-data" in a and re.fullmatch(r"[A-Za-z_]\w*", a["x-data"].strip()) and a["x-data"].strip() != "menue":
             self.kennungen.add(f"komponente:{a['x-data'].strip()}")
         self.kennungen |= {f"modell:{w.strip()}" for n, w in a.items() if n.split(".")[0] == "x-model" and w.strip()}
         if a.get("x-ref"):
@@ -128,7 +140,8 @@ class _Sammler(HTMLParser):
             for name in sorted(k for k in a if k.startswith("data-confirm-")):
                 merkmale.append(f"rueckfrage:{name}" + (f"={a[name]}" if name == "data-confirm-variant" else ""))
             absenden = a.get("@submit.prevent", "") + a.get("x-on:submit.prevent", "")
-            if "confirmAction" in absenden:
+            # Rückfrage per confirmAction, CSP-tauglich als $bestaetigtAbsenden (frontend/js/alpine/csp-helfer.ts, #172)
+            if "confirmAction" in absenden or "$bestaetigtAbsenden" in absenden:
                 variante = _VARIANTE.search(absenden)
                 merkmale.append(f"rueckfrage:confirmAction:{variante.group(1) if variante else ''}")
             if "data-submit-once" in a:
@@ -157,6 +170,10 @@ class _Sammler(HTMLParser):
                 # Das CSRF-Token wechselt bei jeder Antwort; verglichen wird nur, dass es da ist
                 # Schutzfelder tragen je Aufruf einen neuen Wert (CSRF, Idempotenzschlüssel der Befehle)
                 wert = "token" if name in SCHUTZFELDER else a.get("value", "")
+                # Bindet Alpine den Wert (Farbwahl: :value="color"), setzt ihn erst der Browser; ein statischer
+                # Wert ist nur der Rückfall ohne JavaScript (c-form.farbe, #951) und keine andere Funktion
+                if a.get(":value") or a.get("x-bind:value"):
+                    wert = "alpine"
                 felder.append(f"wert:{name}={wert}")
             if "disabled" in a:
                 felder.append(f"gesperrt:{name}={a.get('value', '')}")

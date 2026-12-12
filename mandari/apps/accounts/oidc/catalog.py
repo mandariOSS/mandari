@@ -48,6 +48,9 @@ NIEDERSCHRIFT_VORSCHLAGEN = "niederschrift:vorschlagen"
 #: Ereignisse der Sitzungen des gebundenen Mandanten lesen (Planung, Ablauf im Cockpit, Ergebnisse, Rückmeldung zu
 #: eigenen Vorschlägen), nur Öffentliches, nur für gebundene Dienste (#1592)
 SITZUNGSEREIGNISSE_LESEN = "sitzungsereignisse:lesen"
+#: Akten und Dokumente der Ablage des gebundenen Mandanten lesen, auch Nichtöffentliches, nur für gebundene Dienste
+#: (ein DMS, das abholt; Issue #154)
+ABLAGE_LESEN = "ablage:lesen"
 #: Session im Namen einer Person lesen, soweit die Person es selbst darf, nie Nichtöffentliches (#1591); Schreiben
 #: in Session ist ``sitzung:schreiben`` (Befehle, #1588)
 SESSION_LESEN = "session:lesen"
@@ -147,6 +150,14 @@ CATALOG: tuple[Scope, ...] = (
         SITZUNGSEREIGNISSE_LESEN,
         "Ereignisse der Sitzungen des gebundenen Mandanten lesen: Planung, Ablauf im Sitzungscockpit, Ergebnisse und "
         "Rückmeldungen zu eigenen Vorschlägen; Nichtöffentliches gehört nicht dazu (nur für gebundene Dienste)",
+        False,
+        True,
+        bound=True,
+    ),
+    Scope(
+        ABLAGE_LESEN,
+        "Akten und Dokumente der Ablage des gebundenen Mandanten lesen und abholen, auch Nichtöffentliches (nur für "
+        "gebundene Dienste wie ein DMS)",
         False,
         True,
         bound=True,

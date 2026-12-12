@@ -53,10 +53,24 @@ from insight_core.models import OParlAgendaItem, OParlBody, OParlMeeting, OParlP
 PERSOENLICH = {
     "AgendaPrivateNote.author",
     "DataExport.membership",
+    # Schlüssel der Ende-zu-Ende-Verschlüsselung (Issue #1697): Geräte, Signierschlüssel, Schlüsselsicherung und
+    # Tresor gehören zur Identität der Mitgliedschaft. Verschlüsselte Kommentare bleiben (Autor SET_NULL), die
+    # übrigen Mitglieder lesen sie mit ihren eigenen Schlüsseln weiter.
+    "E2EGeraet.membership",
+    "E2ESicherung.membership",
+    "E2ESignierschluessel.membership",
+    "E2ETresor.membership",
+    # Weitergeleitete Anfrage (Issue #1488, Schritt 5): sieht nur die Person, die sie weitergeleitet hat
+    "EingegangeneAnfrage.weitergeleitet_von",
+    # Zugang eines Kalenderprogramms (CalDAV, Issue #1489): gehört nur der Person und endet mit ihr
+    "KalenderGeraet.membership",
     "MemberAbsence.membership",
     "MemberChangeRequest.requester",
     "Notification.recipient",
     "NotificationPreference.membership",
+    # Freigabe nur für eine Person einer anderen Organisation (Issue #582): endet mit ihrer Mitgliedschaft. SET_NULL
+    # machte daraus eine Freigabe an die ganze Organisation.
+    "OrganizationShare.person",
     "TaskShare.membership",
     # Einladung zu einem Termin im Kalender samt Antwort (Issue #1489): wie die Freigabe einer Aufgabe der Zugang
     # der Person zum Termin; der Termin selbst bleibt (Termin.created_by ist SET_NULL)

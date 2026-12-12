@@ -444,6 +444,51 @@ PROTOKOLLDIENST: Final = Area(
 )
 
 
+#: Anmeldung am Bereich Ablage: Client Credentials mit private_key_jwt, Dienst (DMS) an genau einen Mandanten gebunden
+ABLAGE_SECURITY: Final = "mandariAblage"
+_ABLAGE_SCHEME: Final[dict[str, Any]] = {
+    "type": "oauth2",
+    "description": (
+        "Access-Token des OpenID-Connect-Anbieters im Header Authorization: Bearer, für ein Dienstkonto mit "
+        f"Client Credentials und private_key_jwt (RFC 7523), Scope {catalog.ABLAGE_LESEN}, gebunden an genau den "
+        "Mandanten der Adresse. Das Dienstkonto richtet der Betrieb ein."
+    ),
+    "flows": {
+        "clientCredentials": {
+            "tokenUrl": "/oauth/token/",
+            "scopes": {catalog.ABLAGE_LESEN: catalog.DESCRIPTIONS[catalog.ABLAGE_LESEN]},
+        },
+    },
+}
+
+
+def ablage_description() -> Description:
+    """Beschreibung des Bereichs Ablage, wie django-ninja sie erzeugt, mit dem OAuth-Schema statt des Bearer-Schemas."""
+    from apps.session.ablage.api import api
+
+    document: dict[str, Any] = copy.deepcopy(dict(api.get_openapi_schema()))
+    for item in document.get("paths", {}).values():
+        for operation in item.values():
+            if isinstance(operation, dict) and operation.get("security"):
+                operation["security"] = [{ABLAGE_SECURITY: [catalog.ABLAGE_LESEN]}]
+    document.setdefault("components", {})["securitySchemes"] = {ABLAGE_SECURITY: _ABLAGE_SCHEME}
+    return document
+
+
+ABLAGE: Final = Area(
+    key="ablage",
+    title="Ablage",
+    description=(
+        "Akten und Dokumente je Session-Mandant für sein DMS: Metadaten nach Aktenplan, Inhalte der aktuellen Fassung "
+        "und ein Änderungsfeed zum Abholen. Anmeldung mit einem an den Mandanten gebundenen Dienstkonto (Scope "
+        f"{catalog.ABLAGE_LESEN}), nur bei gewähltem Zielsystem in den Einstellungen der Ablage."
+    ),
+    entry="/api/mandari/v1/ablage/{tenant_slug}/",
+    openapi=ablage_description,
+    order=42,
+)
+
+
 def register() -> None:
     """Bereiche von Session anmelden (aus ``SessionConfig.ready``)."""
     from .einreichung_beschreibung import EINREICHUNG
@@ -453,3 +498,4 @@ def register() -> None:
     register_area(EINREICHUNG)
     register_area(SESSION_V1)
     register_area(PROTOKOLLDIENST)
+    register_area(ABLAGE)

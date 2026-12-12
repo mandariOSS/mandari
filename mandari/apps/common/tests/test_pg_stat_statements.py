@@ -47,7 +47,8 @@ def test_helm_laedt_die_bibliothek_abschaltbar() -> None:
     vorlage = (chart / "templates" / "postgres.yaml").read_text(encoding="utf-8")
     assert "{{- with .Values.postgres.sharedPreloadLibraries }}" in vorlage
     manifest = (REPO / "deploy" / "kubernetes" / "manifests" / "mandari.yaml").read_text(encoding="utf-8")
-    assert 'args: ["-c", "shared_preload_libraries=pg_stat_statements"]' in manifest
+    # Je Einstellung ein Paar "-c", "name=wert" (postgres.settings wie in Compose, Issue #963), die Bibliothek zuletzt
+    assert '- "-c"\n            - "shared_preload_libraries=pg_stat_statements"' in manifest
 
 
 # --- Migration ohne PostgreSQL bzw. mit nachgebildeter Verbindung ------------------------------------------

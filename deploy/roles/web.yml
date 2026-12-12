@@ -45,6 +45,16 @@ services:
       ELASTICSEARCH_URL: http://${DATA_HOST:?DATA_HOST (Server der Rolle data) fehlt}:9200
     depends_on: !reset []
 
+  # Prozessrolle web-public (Issue #1593), nur mit COMPOSE_PROFILES=web-public: dieselben Verbindungen wie mandari
+  web-public:
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mandari}:${POSTGRES_PASSWORD}@${DATA_HOST:?DATA_HOST (Server der Rolle data) fehlt}:${DATA_PG_PORT:-5432}/${POSTGRES_DB:-mandari}
+      DB_PGBOUNCER: ${MANDARI_DB_PGBOUNCER:-false}
+      DB_DIRECT_URL: postgresql://${POSTGRES_USER:-mandari}:${POSTGRES_PASSWORD}@${DATA_HOST:?DATA_HOST (Server der Rolle data) fehlt}:5432/${POSTGRES_DB:-mandari}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@${DATA_HOST:?DATA_HOST (Server der Rolle data) fehlt}:6379
+      ELASTICSEARCH_URL: http://${DATA_HOST:?DATA_HOST (Server der Rolle data) fehlt}:9200
+    depends_on: !reset []
+
   website:
     environment:
       # Direkt (Port 5432): Die Website ist für den Transaktionsmodus von PgBouncer nicht eingestellt

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.organization.configure_encryption:v1",
+  "title": "Ende-zu-Ende-Verschlüsselung einstellen",
+  "description": "Schaltet die Ende-zu-Ende-Verschlüsselung der Kommentare an Aufgaben und Dokumenten und der Diskussion in der Sitzungsvorbereitung ein oder aus. Eingeschaltet nimmt mandari Kommentare und Beiträge nur noch als Chiffrat aus dem Browser an; gespeicherte Kommentare bleiben, wie sie sind. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Nur von der Person selbst (403 für Anwendungen). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "e2e_comments"
+  ],
+  "properties": {
+    "e2e_comments": {
+      "title": "Kommentare Ende-zu-Ende verschlüsseln",
+      "description": "Kommentare und Beiträge der Diskussion nur noch Ende-zu-Ende verschlüsselt.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "e2e_comments": true
+    }
+  ]
+}

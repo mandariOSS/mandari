@@ -57,6 +57,7 @@ from _smoke_db import prepare_database  # noqa: E402
 
 prepare_database(PROJECT_DIR)
 
+from apps.common.feldverschluesselung import pks_wo  # noqa: E402
 from apps.accounts.models import User  # noqa: E402
 from apps.common.encryption import TenantEncryption  # noqa: E402
 from apps.tenants.models import Membership, Organization, Permission, Role  # noqa: E402
@@ -211,7 +212,9 @@ resp = upload(creator_c, org, csv_import, "aufgaben.csv")
 report = resp.json()["report"]
 check("CSV-Import legt 2 Aufgaben an", report["created"] == 2, str(report))
 
-imported = Task.objects.filter(organization=org, title="Plakate bestellen").first()
+imported = Task.objects.filter(
+    pk__in=pks_wo(Task.objects.filter(organization=org), "title", lambda w: w == ("Plakate bestellen"))
+).first()
 check("Importierte Aufgabe existiert", imported is not None)
 if imported:
     check("Status-Alias 'In Bearbeitung' gemappt", imported.status == "in_progress", imported.status)
@@ -241,7 +244,9 @@ report = resp.json()["report"]
 check("2 fehlerhafte Zeilen gemeldet", report["failed"] == 2, str(report))
 check("Fehlermeldungen mit Zeilennummer", any("Zeile" in e for e in report["errors"]), str(report["errors"]))
 check("Gültige Zeile trotzdem importiert", report["created"] == 1, str(report))
-done_task = Task.objects.filter(organization=org, title="Gültige Zeile").first()
+done_task = Task.objects.filter(
+    pk__in=pks_wo(Task.objects.filter(organization=org), "title", lambda w: w == ("Gültige Zeile"))
+).first()
 check("Status 'done' setzt is_completed", done_task is not None and done_task.is_completed)
 
 resp = upload(creator_c, org, "hello world", "notizen.txt")
@@ -272,7 +277,9 @@ check(
     report["created"] == exported_count,
     str(report),
 )
-migrated = Task.objects.filter(organization=org2, title="Antrag vorbereiten").first()
+migrated = Task.objects.filter(
+    pk__in=pks_wo(Task.objects.filter(organization=org2), "title", lambda w: w == ("Antrag vorbereiten"))
+).first()
 check("Org-Y-Aufgabe mit Checkliste übernommen", migrated is not None and migrated.checklist_items.count() == 2)
 check(
     "Unbekannte Zuweisungs-E-Mail bleibt beim Importeur",
@@ -325,14 +332,18 @@ resp = upload(creator_c, org, json.dumps(trello), "trello.json")
 check("Trello-Import liefert HTTP 200", resp.status_code == 200, f"Status: {resp.status_code}")
 report = resp.json()["report"]
 check("Trello: 2 Karten importiert (archivierte übersprungen)", report["created"] == 2, str(report))
-trello_task = Task.objects.filter(organization=org, title="Pressemitteilung schreiben").first()
+trello_task = Task.objects.filter(
+    pk__in=pks_wo(Task.objects.filter(organization=org), "title", lambda w: w == ("Pressemitteilung schreiben"))
+).first()
 check("Trello: Karte übernommen", trello_task is not None)
 if trello_task:
     check("Trello: Liste 'To Do' -> Status todo", trello_task.status == "todo")
     check("Trello: Fälligkeit übernommen", str(trello_task.due_date) == "2026-09-15", str(trello_task.due_date))
     check("Trello: Label übernommen", list(trello_task.labels.values_list("name", flat=True)) == ["Presse"])
     check("Trello: Checkliste übernommen", trello_task.checklist_items.count() == 2)
-done_trello = Task.objects.filter(organization=org, title="Archiv sichten").first()
+done_trello = Task.objects.filter(
+    pk__in=pks_wo(Task.objects.filter(organization=org), "title", lambda w: w == ("Archiv sichten"))
+).first()
 check("Trello: Liste 'Done' -> erledigt", done_trello is not None and done_trello.status == "done")
 
 # =============================================================================

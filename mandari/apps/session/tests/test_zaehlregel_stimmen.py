@@ -26,6 +26,7 @@ from typing import Any
 import pytest
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.session.models import (
     SessionAgendaItem,
     SessionAttendance,
@@ -33,6 +34,7 @@ from apps.session.models import (
     SessionAuditLog,
     SessionMeeting,
     SessionOrganizationMembership,
+    SessionPerson,
     SessionStateProfile,
     SessionVote,
 )
@@ -61,9 +63,9 @@ def _welt(monkeypatch: pytest.MonkeyPatch, *, hybrid: bool = False, profil: str 
     if hybrid:
         SessionMeeting.objects.filter(pk=w.sitzung.pk).update(format=SessionMeeting.FORMAT_HYBRID)
         w.sitzung.refresh_from_db()
-        SessionAttendance.objects.filter(meeting=w.sitzung, person__family_name="Buche").update(
-            participation_mode=SessionAttendance.PARTICIPATION_REMOTE
-        )
+        SessionAttendance.objects.filter(
+            meeting=w.sitzung, person__in=filtern(SessionPerson.objects, family_name="Buche")
+        ).update(participation_mode=SessionAttendance.PARTICIPATION_REMOTE)
     if profil:
         # Landesprofile aus der Datei (wie test_teilnahmeart)
         meeting_format_service.sync_profiles()
@@ -81,7 +83,7 @@ def _welt(monkeypatch: pytest.MonkeyPatch, *, hybrid: bool = False, profil: str 
 
 
 def _zeile(w: Welt, name: str) -> SessionAttendance:
-    return SessionAttendance.objects.get(meeting=w.sitzung, person__family_name=name)
+    return SessionAttendance.objects.get(meeting=w.sitzung, person__in=filtern(SessionPerson.objects, family_name=name))
 
 
 def _stimme(w: Welt, top: SessionAgendaItem, name: str, wert: str, um: time) -> None:
@@ -170,7 +172,7 @@ def _uebereinstimmung(w: Welt, top: SessionAgendaItem, *, entfernt: str, grund: 
     ausgang = _schliessen(w, top)
     assert ausgang.level == "warning" and f"P {entfernt} (Ja, {grund})" in ausgang.message
     assert _summen(top) == (0, 1, 0)
-    assert not top.votes.filter(person__family_name=entfernt).exists()
+    assert not top.votes.filter(person__in=filtern(SessionPerson.objects, family_name=entfernt)).exists()
     eintrag = _pruefprotokoll(top)
     assert (eintrag["ja"], eintrag["nein"]) == (0, 1)
     assert eintrag["nicht_gezaehlt"] == [{"person": f"P {entfernt}", "stimme": "Ja", "grund": grund}]

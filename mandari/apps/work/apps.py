@@ -51,10 +51,20 @@ class WorkConfig(AppConfig):
 
         member_data.register()
 
+        # Mitgliedschaft deaktiviert: Geräte der Ende-zu-Ende-Verschlüsselung entfallen (Issue #1697)
+        from apps.work.e2e import signale as e2e_signale
+
+        e2e_signale.register()
+
         # Verknüpfungen mit Tagesordnungspunkten: fachlichen Anker beim Verknüpfen festhalten (Issue #547)
         from apps.work.ris import verknuepfungen
 
         verknuepfungen.register()
+
+        # Suche über die eigenen Inhalte: Änderungen als work.content.changed melden, nur mit WORK_SUCHE=aktiv (#1698)
+        from apps.work.suche import ereignisse as suche_ereignisse
+
+        suche_ereignisse.register()
 
         # Sichtschutz für Nichtöffentliches: jede Anmeldung beginnt verdeckt (Issue #1201)
         from apps.work import sichtschutz
@@ -70,10 +80,27 @@ class WorkConfig(AppConfig):
 
             anwendungen.register()
 
+            # Echtzeit-Aktualisierung (Issue #1821): Themen, ihre Prüfung und die Modelle, die Änderungen melden.
+            # Abgeschaltet gibt es keine Work-Themen und damit keine Abos (Abschaltvertrag, apps/common/module.py)
+            from apps.work import echtzeit
+
+            echtzeit.register()
+
             # Befehle der Befehlsschicht (Issue #1590): Mandantenbereich der Schnittstelle und Befehle von Work
             from apps.work.befehle import register as befehle_anmelden
 
             befehle_anmelden()
+
+            # Abfragen von Work in der gemeinsamen Schnittstelle (Issue #1591, Scope work:lesen)
+            from apps.work.abfragen import BEREICH as ABFRAGEN
+            from hub.api.openapi import register_area
+
+            register_area(ABFRAGEN)
+
+            # Öffentliche Sitzungen der Fraktionen ohne Anmeldung, Nachfolger der Fraktions-API v1 (Issue #1590)
+            from apps.work.abfragen_oeffentlich import BEREICH as OEFFENTLICH
+
+            register_area(OEFFENTLICH)
 
         # Demo nach der Frist gelöscht: Datenexporte außerhalb der Dateifelder mit entfernen (Issue #1575)
         from apps.tenants import demo

@@ -1,4 +1,5 @@
 {% extends "base_insight.html" %}
+{% load webmcp %}
 {% load insight_listen %}
 {% comment %}
 Beschlüsse als Liste der Entscheidungen (Issue #1270, views/decisions.py, services/beschlussliste.py): Kopfband mit
@@ -15,7 +16,7 @@ Adresse fort (FilterInAdresseMixin); „Zurück“ lädt die Seite der Adresse.
 <c-insight.kopfband titel="Beschlüsse" text="{% if active_body %}Was Rat, Ausschüsse und Bezirksvertretungen in {{ active_body.get_display_name }} entschieden haben, neueste zuerst.{% else %}Bitte wählen Sie eine Kommune aus.{% endif %}">
     {% if umsetzung_vorhanden %}{% include "pages/decisions/_reiter.html" with aktiv="entscheidungen" %}{% endif %}
     {% if active_body %}
-    <form method="get" action="{{ request.path }}" id="beschluss-filter" aria-label="Beschlüsse filtern"
+    <form {% webmcp_werkzeug "beschluesse_filtern" %} method="get" action="{{ request.path }}" id="beschluss-filter" aria-label="Beschlüsse filtern"
           hx-get="{{ request.path }}" hx-trigger="change, submit" hx-target="#beschluesse-ergebnis" hx-swap="innerHTML"
           hx-push-url="true" hx-history="false" hx-indicator="#beschluesse-ergebnis"
           x-data="{ mehr: false }" class="space-y-4">

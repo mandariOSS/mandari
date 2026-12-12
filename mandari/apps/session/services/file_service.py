@@ -10,10 +10,11 @@ Bietet:
   Rasterbilder, alles andere als Download; immer ``nosniff``, außer bei PDF eine Sandbox-CSP
 """
 
+import copy
 import logging
 from collections.abc import Set
 from pathlib import PurePosixPath
-from typing import Any
+from typing import Any, Final
 
 from django.conf import settings
 from django.http import FileResponse
@@ -133,17 +134,52 @@ def scan_upload(uploaded_file) -> None:
     hook(uploaded_file)
 
 
+#: Beim Abschluss eingefrorene Dokumente der Ablage (``SessionFile.erzeugt_aus``, Issue #154): aus einer Sitzung …
+AUS_SITZUNG: Final = ("niederschrift", "einladung")
+#: … bzw. aus einem TOP (Kennung des TOPs)
+AUS_TOP: Final = ("beschlussauszug",)
+
+
 def file_parent(session_file: Any) -> Any:
-    """Elternobjekt einer Anlage (Vorlage, TOP, Sitzung oder eingereichter Antrag); None ohne Zuordnung."""
+    """
+    Elternobjekt einer Anlage (Vorlage, TOP, Sitzung oder eingereichter Antrag); None ohne Zuordnung. Ein beim
+    Abschluss eingefrorenes Dokument (Niederschrift, Einladung, Beschlussauszug) hängt nur an seiner Akte; für die
+    Rechte zählt die Sitzung, aus der es entstand (``eingefroren_aus``).
+    """
     if session_file.paper_id:
         return session_file.paper
     if session_file.agenda_item_id:
         return session_file.agenda_item
     if session_file.meeting_id:
         return session_file.meeting
+    if getattr(session_file, "erzeugt_aus", None):
+        return eingefroren_aus(session_file)
     if getattr(session_file, "application_id", None):
         return session_file.application
     return None
+
+
+def eingefroren_aus(session_file: Any) -> Any:
+    """
+    Sitzung, aus der ein eingefrorenes Dokument entstand (beim Beschlussauszug die des TOPs); None, wenn es sie nicht
+    mehr gibt. Je Objekt nur eine Abfrage.
+    """
+    if not hasattr(session_file, "_eingefroren_aus"):
+        from apps.session.models import SessionAgendaItem, SessionMeeting
+
+        kennung, art = session_file.erzeugt_aus, session_file.dokumentart
+        sitzung = None
+        if art in AUS_SITZUNG:
+            sitzung = SessionMeeting.objects.filter(tenant_id=session_file.tenant_id, pk=kennung).first()
+        elif art in AUS_TOP:
+            top = (
+                SessionAgendaItem.objects.filter(meeting__tenant_id=session_file.tenant_id, pk=kennung)
+                .select_related("meeting")
+                .first()
+            )
+            sitzung = top.meeting if top is not None else None
+        session_file._eingefroren_aus = sitzung
+    return session_file._eingefroren_aus
 
 
 def is_application_file(session_file: Any) -> bool:
@@ -185,15 +221,6 @@ def is_non_public(session_file: Any) -> bool:
     return not parent.is_public
 
 
-def non_public_permission(session_file: Any) -> str:
-    """NÖ-Sichtrecht, das eine nichtöffentliche Anlage bzw. eine Anlage an einem NÖ-Objekt verlangt."""
-    if is_application_file(session_file):
-        return "view_applications"
-    if session_file.paper_id or not (session_file.agenda_item_id or session_file.meeting_id):
-        return "view_non_public_papers"
-    return "view_non_public_meetings"
-
-
 def non_public_allowed(permissions: Set[str], session_file: Any) -> bool:
     """
     Darf, wer diese Rechte hat, die Anlage im Rahmen seines Fachrechts anfassen?
@@ -201,7 +228,9 @@ def non_public_allowed(permissions: Set[str], session_file: Any) -> bool:
     Nichtöffentliche Anlagen und Anlagen an nichtöffentlichen Vorlagen, Sitzungen oder TOPs nur mit
     dem passenden NÖ-Sichtrecht – das Bearbeitungsrecht allein genügt nicht.
     """
-    return not is_non_public(session_file) or non_public_permission(session_file) in permissions
+    from apps.session.rechte.pruefung import als_zugriff
+
+    return als_zugriff(permissions).sieht(session_file)
 
 
 def file_visible(permissions: Set[str], session_file: Any) -> bool:
@@ -209,33 +238,28 @@ def file_visible(permissions: Set[str], session_file: Any) -> bool:
     Darf, wer genau diese Berechtigungen hat, die Anlage sehen/herunterladen?
 
     Die eine Regel für Anlagen – Download-View und Sitzungsmappe (Issue #218) prüfen beide hiermit:
-    - Basis-Sichtberechtigung des Elternobjekts (view_papers/view_meetings)
-    - NÖ-Anlage oder NÖ-Elternobjekt (beim TOP auch die NÖ-Sitzung): zusätzlich die NÖ-Berechtigung
-    """
-    parent = file_parent(session_file)
-    if session_file.paper_id:
-        base_perm, np_perm = "view_papers", "view_non_public_papers"
-        parent_public = parent.is_public if parent else True
-    elif session_file.agenda_item_id:
-        base_perm, np_perm = "view_meetings", "view_non_public_meetings"
-        parent_public = (parent.is_public and parent.meeting.is_public) if parent else True
-    elif session_file.meeting_id:
-        base_perm, np_perm = "view_meetings", "view_non_public_meetings"
-        parent_public = parent.is_public if parent else True
-    elif is_application_file(session_file):
-        # Anträge sind intern: sichtbar mit dem Recht, Anträge zu sehen (#584)
-        base_perm, np_perm = "view_applications", "view_applications"
-        parent_public = False
-    else:
-        # Anlage ohne Elternobjekt: restriktiv behandeln
-        base_perm, np_perm = "view_papers", "view_non_public_papers"
-        parent_public = True
+    - Basis-Sichtberechtigung des Elternobjekts (view_papers/view_meetings, Anhang eines Antrags: view_applications)
+    - NÖ-Anlage oder NÖ-Elternobjekt (beim TOP auch die NÖ-Sitzung): zusätzlich die NÖ-Berechtigung bzw. deren
+      Geltungsbereich
 
-    if base_perm not in permissions:
-        return False
-    if not session_file.is_public or not parent_public:
-        return np_perm in permissions
-    return True
+    Die Regel selbst steht in der zentralen Prüfung (``Zugriff.sieht_anlage``, Issue #773).
+    """
+    from apps.session.rechte.pruefung import als_zugriff
+
+    return als_zugriff(permissions).sieht_anlage(session_file)
+
+
+def file_visible_as_non_public(permissions: Set[str], session_file: Any) -> bool:
+    """
+    Sähe, wer diese Rechte hat, die Anlage auch, wenn sie nichtöffentlich wäre?
+
+    Für Fassungen, die abgelöst wurden, während die Anlage oder ihr Elternobjekt nichtöffentlich war
+    (``file_version_service.nur_mit_noe``): Ihr Inhalt bleibt dem NÖ-Sichtrecht vorbehalten, auch wenn die Anlage
+    später freigegeben wurde. Dieselbe Regel wie :func:`file_visible`, nur mit der Anlage als nichtöffentlich.
+    """
+    als_noe = copy.copy(session_file)
+    als_noe.is_public = False
+    return file_visible(permissions, als_noe)
 
 
 def download_name(session_file: Any) -> str:

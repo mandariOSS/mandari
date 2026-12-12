@@ -126,9 +126,9 @@ anlegt, trägt ihn unter `needs` von `ci-ergebnis` ein (ein Test prüft das).
 Ein Push auf `dev` startet keine CI: Auf `dev` landet genau das Commit, das die Merge-Queue geprüft
 hat. Den Volllauf auf `dev` startet jede Nacht `.github/workflows/nachtlauf.yml`.
 
-Die Django-Testsuite läuft in drei parallelen Teilen (Job „Test“, Issue #935):
+Die Django-Testsuite läuft in sechs parallelen Teilen (Job „Test“, Issues #935, #1113):
 
-- **Aufteilung:** `--teil=N/3` verteilt ganze Testdateien nach den gemessenen Laufzeiten in
+- **Aufteilung:** `--teil=N/6` verteilt ganze Testdateien nach den gemessenen Laufzeiten in
   `mandari/testdauern.json` (`apps/common/tests/testlauf.py`). Neue Dateien zählen mit der mittleren
   Dauer je Test. Wird ein Teil merklich länger als die anderen, `testdauern.json` durch die Datei aus
   dem Artefakt `test-ergebnis` eines aktuellen Laufs ersetzen.
@@ -141,6 +141,22 @@ Die Django-Testsuite läuft in drei parallelen Teilen (Job „Test“, Issue #93
   Migrationen oder Migrationstests geändert sind, sonst bei jedem Volllauf (Push auf `main`, Nacht-
   und Wochenlauf, manueller Start). Migriert ein Test über eine Hilfsfunktion, erkennt die Automatik
   ihn nicht, und er scheitert mit einem Hinweis; dann `@pytest.mark.migrationen` setzen.
+- **Alte Migrationstests nur im Nachtlauf** (Issue #1113): Ein Migrationstest ist alt, wenn er nur
+  Migrationen prüft, die schon im letzten Release stecken (Stand von `main`). Im Pull Request und in
+  der Merge-Queue gegen `dev` lässt der Job sie aus (Modus `neue`, meist ein Teil); es laufen die
+  Tests für neuere Migrationen, die Tests in Dateien, die der Pull Request ändert, und der Rundlauf
+  `apps/common/tests/test_migrationen_rundlauf.py` (alle Migrationen seit dem Release zurück und
+  wieder vor). Alle laufen im Nachtlauf, bei jedem anderen Volllauf, im Pull Request gegen `main`
+  oder `release/v*` und wenn ein Pull Request eine Migration des Releases ändert (Modus `alle`, vier
+  Teile). Welche Migration ein Test prüft, liest die CI aus seinem Modul: Jede Migration, die er
+  vorwärts einspielt, muss dort als Zeichenkette stehen (`NACHHER = ("work", "0075_…")`, der
+  Modulpfad `apps.work.migrations.0075_…` oder bei einer Suche mit `endswith` die Endung
+  `"_sitzungsansicht"`); sonst scheitert er mit einem Hinweis. Nimmt er Migrationen zurück, muss er
+  danach mindestens einmal ausdrücklich auf eine genannte vorwärts migrieren, nicht nur mit
+  `graph.leaf_nodes()` zurückkehren. Migrationen in Fixtures sieht der Wächter nicht: dort nur
+  aufräumen (Rückkehr zum neuesten Stand). Ein Teil der Sicherheit liegt damit im
+  Nachtlauf: Bricht eine neue Migration einen alten Test (etwa weil sein Rückweg Daten braucht, die
+  nur dieser Test anlegt), fällt das am nächsten Morgen auf, nicht im Pull Request.
 - **Ergebnis:** Der Job „Test-Ergebnis“ führt die Coverage aller Teile zusammen, prüft die
   Coverage-Grenze und belegt, dass jeder gesammelte Test genau einmal lief (Tabelle „Tests je Teil“
   in der Zusammenfassung des Laufs).
@@ -160,6 +176,10 @@ cd mandari
 uv run pytest                                    # über 13.000 Tests, auch die Migrationstests
 uv run pytest -n auto -m "not migrationen"       # wie ein Teil der CI: parallel, ohne Migrationstests
 uv run pytest apps/work/tasks -q                 # einzelne App
+# Migrationstests wie im Pull Request: nur die neuen samt Rundlauf seit dem letzten Release
+python ../scripts/ci_migrationsauswahl.py --ereignis pull_request --basis origin/dev --release origin/main \
+  --ausgabe /tmp/migrationsauswahl.json
+uv run pytest -n auto -m migrationen --migrationsauswahl=/tmp/migrationsauswahl.json
 ```
 
 **End-to-End im Browser** (Playwright mit axe-core für Barrierefreiheit):

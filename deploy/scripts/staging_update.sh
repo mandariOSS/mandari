@@ -326,5 +326,10 @@ if [ "$ERGEBNIS" = ok ]; then
   log "Staging laeuft auf $ZIEL_TAG (Pruefungen bestanden). Protokoll: $PROTOKOLL"
   exit 0
 fi
+if grep -q "RUECKFALL GESPERRT" "$PROTOKOLL"; then
+  # deploy.sh faellt nicht auf ein Image zurueck, das vorhandene Daten falsch laese (rueckfall_pruefen)
+  log "Deploy von $ZIEL_TAG gescheitert, Rueckfall gesperrt: $ZIEL_TAG laeuft ungeprueft weiter (DEPLOYMENT.md, Abschnitt Rollback); kein erneuter Versuch fuer dieses Tag. Protokoll: $PROTOKOLL"
+  exit 1
+fi
 log "Deploy von $ZIEL_TAG gescheitert, deploy.sh hat auf den vorherigen Stand zurueckgeschaltet; kein erneuter Versuch fuer dieses Tag. Protokoll: $PROTOKOLL"
 exit 1

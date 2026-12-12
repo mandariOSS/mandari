@@ -494,7 +494,7 @@ async def _abgleich(
     echter_client = httpx.AsyncClient
     monkeypatch.setattr(
         "src.client.oparl_client.httpx.AsyncClient",
-        lambda *args, **kwargs: echter_client(transport=httpx.MockTransport(quelle), **kwargs),
+        lambda *args, **kwargs: echter_client(**{**kwargs, "transport": httpx.MockTransport(quelle)}),
     )
     speicher = Speicher()
     orchestrator = _orchestrator(speicher)

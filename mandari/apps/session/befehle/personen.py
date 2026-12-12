@@ -22,10 +22,11 @@ from typing import Any, Final
 from django import forms
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import Unlesbar
 from hub.commands import CommandError, HandlerResult
 
 from .. import hub_events
-from ..models import SessionPerson
+from ..models import PERSON_FELDER, SessionPerson
 from ..services import allowance_service
 from . import Kontext, befehl
 
@@ -39,6 +40,9 @@ BANKRECHT: Final = "manage_allowances"
 BANKFELDER: Final = ("bank_account_holder", "bank_iban", "bank_bic")
 UNBEKANNT: Final = "Die Person ist nicht bekannt."
 KEIN_BANKRECHT: Final = "Bankdaten ändern nur Personen mit dem Recht „Sitzungsgeld verwalten“."
+NICHT_LESBAR: Final = (
+    "Kontakt- oder Bankdaten dieser Person sind gerade nicht lesbar (Schlüsseltresor). Bitte später erneut speichern."
+)
 
 
 class SessionPersonForm(forms.ModelForm):  # type: ignore[type-arg]
@@ -220,6 +224,9 @@ def _speichern(kontext: Kontext, person: SessionPerson) -> int:
     if not bank and any(feld in kontext.inhalt for feld in BANKFELDER):
         raise CommandError.of(403, "keine-berechtigung", KEIN_BANKRECHT)
     neu = person._state.adding
+    if not neu and any(isinstance(getattr(person, feld), Unlesbar) for feld in PERSON_FELDER):
+        # Sonst machte das Formular aus dem nicht lesbaren Wert einen leeren und überschriebe den Geheimtext (#1696)
+        raise CommandError.of(409, "nicht-lesbar", NICHT_LESBAR)
     # Auch beim Anlegen: Ohne Angabe gelten die Vorgaben des Modells (aktiv, Zustellung per E-Mail)
     daten = formulardaten(person, bank=bank)
     daten.update({feld: wert for feld, wert in kontext.inhalt.items() if feld != "person"})

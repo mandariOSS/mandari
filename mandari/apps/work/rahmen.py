@@ -13,10 +13,11 @@ Aufgaben, Team und Recherche, darunter Einstellungen, Hilfe und die Person (Ents
 „Fraktionssitzungen“ als eigener Eintrag, im Kern die bisherige Gliederung; der Kalender ist seit Issue #1548 ein eigener
 Bereich, keine Unterseite der Sitzungen, mit seinen Terminen und Terminumfragen). Welcher Bereich aktiv ist, folgt aus dem
 Namen der aufgerufenen Adresse; die rund 70 Seiten brauchen dafür keine eigene Angabe. Sitzungen und Recherche haben
-Reiter über die vorhandenen Listen, die Recherche zusätzlich Unterpunkte in der Seitenleiste (aufklappbar, auf ihren
-Seiten offen). Die Sitzungen der Gremien stehen nur unter „Sitzungen › Alle Gremien“. Jede bisherige Seite bleibt unter
-ihrer Adresse erreichbar, das Ratsinformationssystem bleibt vollständig in Work (Entscheidung Sven vom 06.10.2026:
-keine RIS-Seite fällt weg).
+Reiter über die vorhandenen Listen, beide ohne Unterpunkte in der Seitenleiste (Issue #1823 nach dem KERN UX-Standard:
+ein Weg je Ebene, Konsistenz; bis dahin standen die Seiten der Recherche zusätzlich in der Seitenleiste). Die Recherche
+beginnt mit der Suche; die bisherige Übersicht ist ihr Leerzustand. Die Sitzungen der Gremien stehen nur unter
+„Sitzungen › Alle Gremien“. Jede bisherige Seite bleibt unter ihrer Adresse erreichbar, das Ratsinformationssystem
+bleibt vollständig in Work (Entscheidung Sven vom 06.10.2026: keine RIS-Seite fällt weg).
 
 Brotkrumen: Raum › Bereich › Reiter › Seite. Kennt der Rahmen die Seite nicht selbst (Detail- und Formularseiten),
 ergänzt ``work/base_work_neu.html`` ihren Titel als letzte Krume (``seite_titel_krume``).
@@ -40,6 +41,13 @@ from apps.work import neuigkeiten
 STANDARD_FARBE = "#4f46e5"
 _HEX_FARBE = re.compile(r"^#[0-9a-fA-F]{6}$")
 _WORT = re.compile(r"[^\W\d_]+")
+
+
+def suche_eigene() -> bool:
+    """True, wenn die Suche über eigene Inhalte eingeschaltet ist (``WORK_SUCHE=aktiv``, Issue #1698)."""
+    from django.conf import settings
+
+    return str(getattr(settings, "WORK_SUCHE", "aus")) == "aktiv"
 
 
 def neues_design(organization: Any) -> bool:
@@ -105,7 +113,7 @@ BEREICHE: tuple[Ziel, ...] = (
     Ziel("dokumente", "Dokumente", "work:documents", "file-text"),
     Ziel("aufgaben", "Aufgaben", "work:tasks", "square-check"),
     Ziel("team", "Team", "work:team", "contact"),
-    Ziel("recherche", "Recherche", "work:ris_overview", "library"),
+    Ziel("recherche", "Recherche", "work:ris_search", "library"),
 )
 #: Leiste unten am Handy (danach „Mehr“), Entscheidung im Issue vom 06.10.2026
 LEISTE_UNTEN: tuple[str, ...] = ("start", "sitzungen", "fraktionssitzungen", "recherche")
@@ -149,8 +157,9 @@ def kuerzel(bereiche: int, *, neu: bool, suche: bool) -> list[dict[str, Any]]:
 #: Bereiche mit einer Zahl an der Navigation: offene Arbeit der Person (``dashboard.selectors.zaehler``)
 ZAEHLER: frozenset[str] = frozenset({"aufgaben", "dokumente"})
 
-#: Seiten des Ratsinformationssystems in der Reihenfolge der bisherigen Seitenleiste, danach die Suche und
-#: „Anfrage beantworten“ (Issue #1488)
+#: Listen des Ratsinformationssystems in der Reihenfolge der bisherigen Seitenleiste. „Anfrage beantworten“ ist eine
+#: Aktion und kein Reiter (KERN: keine Aktionen über Navigationseinträge, Issue #1823); sie steht im Menü „Neu“ und als
+#: Link auf der Suche.
 _RIS_SEITEN: tuple[Ziel, ...] = (
     Ziel("vorgaenge", "Vorgänge", "work:ris_papers"),
     Ziel("beschluesse", "Beschlüsse", "work:ris_decisions"),
@@ -158,8 +167,6 @@ _RIS_SEITEN: tuple[Ziel, ...] = (
     Ziel("personen", "Personen", "work:ris_persons"),
     Ziel("dokumente", "Dokumente", "work:ris_files"),
     Ziel("karte", "Karte", "work:ris_map"),
-    Ziel("suche", "Suche", "work:ris_search"),
-    Ziel("anfrage", "Anfrage beantworten", "work:ris_anfrage"),
 )
 
 #: Reiter über den vorhandenen Listen; der erste ist die Startseite des Bereichs. Fraktionssitzungen sind seit der
@@ -169,13 +176,13 @@ REITER: dict[str, tuple[Ziel, ...]] = {
         Ziel("fuer_mich", "Für mich", "work:meetings"),
         Ziel("alle_gremien", "Alle Gremien", "work:ris_meetings"),
     ),
-    "recherche": (Ziel("uebersicht", "Übersicht", "work:ris_overview"), *_RIS_SEITEN),
+    # Die Suche ist die Startseite der Recherche, die bisherige Übersicht ihr Leerzustand (Issue #1823)
+    "recherche": (Ziel("suche", "Suche", "work:ris_search"), *_RIS_SEITEN),
 }
 
-#: Unterpunkte in der Seitenleiste (aufklappbar): die bisherigen Einträge der Gruppe „Ratsinformation“. Die Übersicht
-#: ist der Bereich selbst; die Sitzungen der Gremien stehen nur an einer Stelle, unter „Sitzungen › Alle Gremien“
-#: (Bestandsaufnahme vom 08.10.2026, Issue #951: kein doppelter Weg zur selben Liste).
-UNTERPUNKTE: dict[str, tuple[Ziel, ...]] = {"recherche": _RIS_SEITEN}
+#: Unterpunkte in der Seitenleiste (aufklappbar). Die Recherche hatte bis Issue #1823 ihre Listen hier noch einmal
+#: zusätzlich zu den Reitern; seitdem gibt es je Ebene einen Weg, wie bei den Sitzungen (KERN: Konsistenz).
+UNTERPUNKTE: dict[str, tuple[Ziel, ...]] = {}
 
 #: Seiten mit fester Einordnung: Adressname → (Bereich, Reiter, eigene Brotkrume)
 SEITEN: dict[str, tuple[str, str | None, str | None]] = {
@@ -187,14 +194,21 @@ SEITEN: dict[str, tuple[str, str | None, str | None]] = {
     "termin": ("kalender", None, "Termin"),
     "terminumfrage_neu": ("kalender", None, "Neue Terminumfrage"),
     "terminumfrage": ("kalender", None, "Terminumfrage"),
+    "kalender_abgleich": ("kalender", None, "Kalenderprogramme verbinden"),
     "session_invitations": ("sitzungen", None, "Ladungen der Verwaltung"),
     "ris_meetings": ("sitzungen", "alle_gremien", None),
     "ris_meeting_detail": ("sitzungen", "alle_gremien", None),
     "faction": ("fraktionssitzungen", None, None),
     "guest_documents": ("dokumente", None, None),
-    "ris_overview": ("recherche", "uebersicht", None),
+    # Freigaben an andere Organisationen (Issue #582)
+    "organisationsfreigaben": ("dokumente", None, "Mit uns geteilt"),
+    "geteiltes_dokument": ("dokumente", None, None),
+    "folder_organisationen": ("dokumente", None, None),
+    # Die bisherige Übersicht führt im neuen Rahmen auf die Suche (Issue #1823)
+    "ris_overview": ("recherche", "suche", None),
     "ris_search": ("recherche", "suche", None),
-    "ris_anfrage": ("recherche", "anfrage", None),
+    "ris_anfrage": ("recherche", None, "Anfrage beantworten"),
+    "ris_anfrage_auswertung": ("recherche", None, "Auswertung der Anfragen"),
     "ris_papers": ("recherche", "vorgaenge", None),
     "ris_paper_detail": ("recherche", "vorgaenge", None),
     "ris_decisions": ("recherche", "beschluesse", None),
@@ -345,16 +359,23 @@ def navigation(organization: Any, membership: Any, url_name: str) -> dict[str, A
     """
     Alles, was der neue Rahmen zum Zeichnen braucht: Bereiche der Seitenleiste und der Leiste unten, Reiter,
     Brotkrumen, Raumzeichen. Rechte wie im bisherigen Rahmen: Gäste sehen nur ihre Freigaben, Einstellungen nur
-    mit ``organization.view``.
+    mit ``organization.view``. Bereiche, Unterpunkte und Reiter, deren Seite die Person nicht öffnen darf, fehlen
+    (Issue #951, :func:`apps.work.wege.pfad_erlaubt`).
     """
+    from apps.work.wege import pfad_erlaubt
+
     slug = organization.slug
     ist_gast = bool(getattr(membership, "is_guest", False))
     bereich, reiter_key, seite = einordnen(url_name)
 
+    def erlaubt(eintraege: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        # Ohne Recht kein Eintrag (Issue #951): Was die Ziel-View abweisen würde, fehlt; „Start“ bleibt immer
+        return [e for e in eintraege if e["key"] == "start" or pfad_erlaubt(e["url"], membership, organization)]
+
     hauptbereiche = GAST_BEREICHE if ist_gast else BEREICHE
-    bereiche = [_eintrag(z, slug, z.key == bereich, url_name) for z in hauptbereiche]
+    bereiche = erlaubt([_eintrag(z, slug, z.key == bereich, url_name) for z in hauptbereiche])
     for eintrag in bereiche:
-        unterpunkte = [] if ist_gast else _unterpunkte(eintrag["key"], slug, url_name)
+        unterpunkte = [] if ist_gast else erlaubt(_unterpunkte(eintrag["key"], slug, url_name))
         eintrag["unterpunkte"] = unterpunkte
         # Die Zahl selbst kommt mit dem Abruf der Glocke; beim Seitenaufruf kostet sie keine Abfrage
         eintrag["zaehler"] = eintrag["key"] if not ist_gast and eintrag["key"] in ZAEHLER else ""
@@ -382,14 +403,16 @@ def navigation(organization: Any, membership: Any, url_name: str) -> dict[str, A
     # Reiter nur auf den Listen selbst; Detailseiten tragen den Weg in den Brotkrumen
     reiter_ziele = () if ist_gast else REITER.get(bereich or "", ())
     reiter_aktuell = next((z for z in reiter_ziele if _ist_seite(z, url_name)), None)
-    reiter = [_eintrag(z, slug, z is reiter_aktuell, url_name) for z in reiter_ziele] if reiter_aktuell else []
+    reiter = erlaubt([_eintrag(z, slug, z is reiter_aktuell, url_name) for z in reiter_ziele]) if reiter_aktuell else []
 
     neu: list[dict[str, Any]] = []
     if not ist_gast and membership is not None:
         neu = [_eintrag(ziel, slug, False) for ziel, recht in NEU if membership.has_permission(recht)]
 
     neu = [eintrag for eintrag in neu if eintrag["url"]]
-    suche_url = "" if ist_gast else _url(Ziel("suche", "Suche", "work:ris_search"), slug)
+    # Mit der Suche über eigene Inhalte (Issue #1698) öffnen Strg K und „/“ sie statt der Recherche
+    eigene = suche_eigene()
+    suche_url = "" if ist_gast else _url(Ziel("suche", "Suche", "work:suche" if eigene else "work:ris_search"), slug)
 
     return {
         "bereich": bereich,
@@ -401,11 +424,17 @@ def navigation(organization: Any, membership: Any, url_name: str) -> dict[str, A
         "mehr": mehr,
         "mehr_aktiv": mehr_aktiv,
         "reiter": reiter,
-        "reiter_label": next((b["label"] for b in bereiche if b["aktiv"]), ""),
-        "brotkrumen": brotkrumen(organization, hauptbereiche, bereich, reiter_key, seite, url_name),
+        # Name der Reiterleiste auch dann, wenn der Bereich selbst mangels Recht nicht in der Seitenleiste steht
+        "reiter_label": next((z.label for z in hauptbereiche if z.key == bereich), ""),
+        "brotkrumen": [
+            # Krumen auf Seiten ohne Recht bleiben als Text stehen (Issue #951)
+            k if k["aktuell"] or pfad_erlaubt(k["url"], membership, organization) else {**k, "url": ""}
+            for k in brotkrumen(organization, hauptbereiche, bereich, reiter_key, seite, url_name)
+        ],
         "ist_gast": ist_gast,
         "start_url": bereiche[0]["url"],
         "suche_url": suche_url,
+        "suche_eigene": eigene,
         "raum_kuerzel": raum_kuerzel(organization.name),
         "raum_farbe": raum_farbe(organization),
         "raum_art": raum_art(organization),
@@ -459,6 +488,8 @@ def rahmen_kontext(request: HttpRequest) -> dict[str, Any]:
     kontext: dict[str, Any] = {
         "work_neues_design": aktiv,
         "work_neuigkeiten_neu": neuigkeiten.ungesehen(getattr(request, "user", None)),
+        # Eintrag „Suche“ im bisherigen Rahmen (Issue #1698); der neue Rahmen nimmt suche_url
+        "work_suche_eigene": suche_eigene(),
     }
     if aktiv:
         match = getattr(request, "resolver_match", None)

@@ -12,6 +12,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.views.generic import TemplateView, View
 
+from apps.common.feldverschluesselung import sortiert
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, protokoll, tagesordnung
 from apps.work.files import attachment_response
@@ -62,10 +63,11 @@ def _available_members(organization, item):
         return sitzung.personen_und_gruppen(organization, nur_vereidigte=True)[0]
     from apps.tenants.models import Membership
 
-    return (
-        Membership.objects.filter(organization=organization, is_active=True)
-        .select_related("user")
-        .order_by("user__last_name", "user__first_name")
+    # Namen sind verschlüsselt (#1696): sortiert wird nach dem Laden
+    return sortiert(
+        Membership.objects.filter(organization=organization, is_active=True).select_related("user"),
+        "user__last_name",
+        "user__first_name",
     )
 
 
@@ -458,7 +460,7 @@ class FactionItemPanelActionView(WorkViewMixin, View):
         if not bodies.exists():
             return JsonResponse({"results": []})
 
-        papers = ris.search_papers(bodies, query).exclude(id__in=item.related_papers.values_list("id", flat=True))[:15]
+        papers = ris.search_papers(bodies, query, without=item.related_papers.values_list("id", flat=True))[:15]
 
         results = [
             {

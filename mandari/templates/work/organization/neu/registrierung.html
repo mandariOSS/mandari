@@ -10,8 +10,7 @@ Die beiden Schalter sind jetzt Checkboxen mit demselben Namen und Wert. Kontext:
 {% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
-<c-rahmen.kopfband titel="Registrierung" dicht
-    text="Ob sich Personen selbst für {{ organization.name }} registrieren können und ob jemand sie freischaltet." />
+<c-rahmen.kopfband titel="Registrierung" dicht />
 {% include "work/organization/neu/_reiter.html" with seite="registrierung" %}
 {% endblock %}
 

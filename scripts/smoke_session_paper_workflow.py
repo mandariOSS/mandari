@@ -59,6 +59,7 @@ from _smoke_db import prepare_database  # noqa: E402
 prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import pks_wo
 from apps.session.models import (  # noqa: E402
     SessionAgendaItem,
     SessionAuditLog,
@@ -218,7 +219,11 @@ check("Keine Freigabe-Metadaten", paper.approved_by_id is None and paper.approve
 check("Erstellende/r benachrichtigt", len(mail.outbox) == 1 and mail.outbox[0].to == ["sachbearbeitung@example.org"])
 check("Kommentar in der E-Mail", mail.outbox and "Kostenschätzung fehlt." in mail.outbox[0].body)
 reject_entry = SessionAuditLog.objects.filter(
-    tenant=tenant, object_id=paper.id, changes__has_key="zurueckweisungs_kommentar"
+    pk__in=pks_wo(
+        SessionAuditLog.objects.filter(tenant=tenant, object_id=paper.id),
+        "changes",
+        lambda w: isinstance(w, dict) and ("zurueckweisungs_kommentar") in w,
+    )
 ).first()
 check("Audit: Zurückweisung mit Kommentar", reject_entry is not None and "Kostenschätzung" in str(reject_entry.changes))
 

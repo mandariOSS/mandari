@@ -702,7 +702,7 @@ def _drop_content(upload: SessionSubmissionUpload) -> bool:
     except Exception:  # Speicher nicht erreichbar: Das nächste Aufräumen versucht es erneut
         logger.warning("Profil Einreichung: Datei %s nicht gelöscht", upload.pk)
         return False
-    SessionSubmissionUpload.objects.filter(pk=upload.pk).update(file="")
+    SessionSubmissionUpload.objects.filter(pk=upload.pk).update(file="", file_schluessel=None)
     return True
 
 

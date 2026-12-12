@@ -16,6 +16,7 @@ from typing import Any, cast
 import pytest
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.tasks import export_service, import_service, selectors, services
 from apps.work.tasks.models import Task, TaskChecklistItem, TaskLabel, TaskShare
 
@@ -78,7 +79,12 @@ def test_visible_tasks_is_bound_to_organization(org: Any, member: Any, make_memb
     make_task(org, member, "Eigene")
 
     assert list(selectors.visible_tasks(org, member).values_list("title", flat=True)) == ["Eigene"]
-    assert selectors.find_task(org, Task.objects.get(title="Fremd orgweit").id) is None
+    assert (
+        selectors.find_task(
+            org, Task.objects.get(pk__in=pks_wo(Task.objects.filter(), "title", lambda w: w == "Fremd orgweit")).id
+        )
+        is None
+    )
 
 
 @pytest.mark.django_db
@@ -303,13 +309,17 @@ def test_toggle_label_and_comment(org: Any, member: Any, other: Any) -> None:
 
 
 @pytest.mark.django_db
-def test_import_protocol_entries_creates_tasks(org: Any, make_member: Any, other: Any) -> None:
+def test_import_protocol_entries_creates_tasks(org: Any, make_member: Any) -> None:
     from apps.work.faction.models import FactionMeeting
 
     # Einträge ohne TOP gelten als intern: übernehmen kann sie nur, wer vereidigt ist und Nichtöffentliches sieht
     member = make_member(org, ["tasks.view", "tasks.create", "faction.view_non_public"], email="vereidigt@example.org")
     member.is_sworn_in = True
     member.save(update_fields=["is_sworn_in"])
+    # Die eingetragene Person wird bei der Übernahme erneut geprüft: Sie muss den internen Eintrag ebenfalls lesen dürfen
+    other = make_member(org, ["tasks.view", "faction.view_non_public"], email="andere@example.org")
+    other.is_sworn_in = True
+    other.save(update_fields=["is_sworn_in"])
     meeting = FactionMeeting.objects.create(organization=org, title="Fraktionssitzung", start=timezone.now())
     entry = make_entry(meeting, "Antrag vorbereiten", entry_type="action", action_assignee=other, created_by=member)
     note = make_entry(meeting, "Notiz", entry_type="note", created_by=member)
@@ -443,7 +453,7 @@ def test_classify_and_apply_import_is_idempotent(org: Any, make_member: Any) -> 
     assert report.summary()["preview"] == ["Haushalt"]
 
     import_service.apply_import(org, member, report)
-    task = Task.objects.get(organization=org, title="Haushalt")
+    task = Task.objects.get(pk__in=pks_wo(Task.objects.filter(organization=org), "title", lambda w: w == "Haushalt"))
     assert task.status == "done" and task.is_completed and task.priority == "high"
     assert task.assigned_to == member
     assert list(task.labels.values_list("name", flat=True)) == ["Finanzen"]

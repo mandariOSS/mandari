@@ -80,7 +80,8 @@ BEREICH = frozenset(
     )
 )
 VERWALTUNG = "admin"
-ROLLEN = [*SessionRole.default_role_definitions(), "ohne_rolle", "anonym"]
+# Fach- und Kontrollrollen; die Rollen der Verwaltung (#775) mischen nur dieselben Häkchen
+ROLLEN = [*SessionRole.BASE_ROLES, *SessionRole.CONTROL_ROLES, "ohne_rolle", "anonym"]
 #: Grenzwerte für Anfrageparameter, die eine View liest
 PARAMETERWERTE = ("0", "99999999999", "-1", "abc", "²")
 #: unlesbare Werte für POST-Formulare (Kennungen, Zahlen, Auswahlfelder, Uhrzeiten)

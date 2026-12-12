@@ -1,0 +1,57 @@
+{% comment %}
+Ergebnisbereich der Suche in Work (Issue #1698), auch Antwort der Live-Suche per HTMX. Reiter je Gruppe mit Zahl;
+auf „Alles“ je Gruppe die ersten Treffer und darunter die Ratsdaten, in einer Gruppe deren Treffer seitenweise.
+Treffer: c-suche.treffer-eigen (eigene Inhalte), c-suche.treffer-vorgang (Ratsdaten, wie in der Recherche).
+{% endcomment %}
+{% if im_aufbau %}
+<p class="mb-4 max-w-3xl text-sm text-gray-700 dark:text-gray-300">Die Inhalte Ihrer Organisation werden gerade für die Suche erfasst. Bis das abgeschlossen ist, fehlen noch Treffer.</p>
+{% endif %}
+{% if suche_leer %}
+{% if query %}<p class="text-sm text-gray-700 dark:text-gray-300">Bitte mindestens zwei Zeichen eingeben.</p>{% endif %}
+{% else %}
+{% if reiter %}<div class="mb-2"><c-suche.reiter :tabs="reiter" dicht /></div>{% endif %}
+{% if ergebnis.gekappt %}<p class="mb-2 text-xs text-gray-600 dark:text-gray-400">Sehr viele Treffer: Gezählt und gezeigt werden die besten. Ein genauerer Suchbegriff grenzt ein.</p>{% endif %}
+{% if gruppe %}
+    {% if gezeigt and gezeigt.treffer %}
+    <ol class="max-w-4xl" aria-label="{{ gezeigt.label }}">
+        {% for t in gezeigt.treffer %}<c-suche.treffer-eigen :treffer="t" />{% endfor %}
+    </ol>
+    {% if zurueck_url or weiter_url %}
+    <nav aria-label="Seiten" class="mt-4 flex gap-2">
+        {% if zurueck_url %}<c-ui.button variant="secondary" size="sm" href="{{ zurueck_url }}" icon="chevron-left" hx-get="{{ zurueck_url }}" hx-target="#suchergebnis" hx-push-url="true">Vorherige</c-ui.button>{% endif %}
+        {% if weiter_url %}<c-ui.button variant="secondary" size="sm" href="{{ weiter_url }}" icon="chevron-right" hx-get="{{ weiter_url }}" hx-target="#suchergebnis" hx-push-url="true">Weitere</c-ui.button>{% endif %}
+    </nav>
+    {% endif %}
+    {% else %}
+    <p class="py-6 text-sm text-gray-700 dark:text-gray-300">Keine Treffer in diesem Bereich.</p>
+    {% endif %}
+{% else %}
+    {% for g in ergebnis.gruppen %}
+    <section class="mt-5 first:mt-2 max-w-4xl" aria-labelledby="gruppe-{{ g.key }}">
+        <h2 id="gruppe-{{ g.key }}" class="flex items-baseline gap-2 text-base font-semibold text-gray-900 dark:text-white">{{ g.label }}<span class="text-xs font-normal tabular-nums text-gray-600 dark:text-gray-400">{{ g.anzahl }}</span></h2>
+        <ol class="mt-1">
+            {% for t in g.treffer %}<c-suche.treffer-eigen :treffer="t" />{% endfor %}
+        </ol>
+        {% if g.mehr_url %}<p class="mt-1"><a href="{{ g.mehr_url }}" hx-get="{{ g.mehr_url }}" hx-target="#suchergebnis" hx-push-url="true" class="text-sm font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Alle {{ g.anzahl }} anzeigen<span class="sr-only">: {{ g.label }}</span></a></p>{% endif %}
+    </section>
+    {% endfor %}
+    {% if ratsdaten %}
+    <section class="mt-6 max-w-4xl" aria-labelledby="gruppe-ratsdaten">
+        <h2 id="gruppe-ratsdaten" class="text-base font-semibold leading-snug text-gray-900 dark:text-white">Ratsdaten</h2>
+        {% if ratsdaten.satz %}<p class="mt-0.5 text-xs text-gray-600 dark:text-gray-400">{{ ratsdaten.satz }}</p>{% endif %}
+        {% if ratsdaten.treffer %}
+        <ol id="treffer-liste" class="mt-1 @container">
+            {% for treffer in ratsdaten.treffer %}{% if treffer.kind == "person" or treffer.kind == "gremium" %}<c-suche.treffer-person :treffer="treffer" />{% else %}<c-suche.treffer-vorgang :treffer="treffer" />{% endif %}{% endfor %}
+        </ol>
+        {% endif %}
+        <p class="mt-2"><c-ui.button variant="secondary" size="sm" href="{{ ratsdaten.url }}" icon="library">Alle Treffer in der Recherche</c-ui.button></p>
+    </section>
+    {% endif %}
+    {% if not ergebnis.gruppen and not ratsdaten.treffer %}
+    <div class="py-8 max-w-xl">
+        <h2 class="text-base font-semibold leading-snug text-gray-900 dark:text-white">Keine Treffer für „{{ query }}“</h2>
+        <p class="mt-1 text-sm leading-relaxed text-gray-700 dark:text-gray-300">Prüfen Sie die Schreibweise oder suchen Sie mit weniger Wörtern. Genaue Wortfolgen stehen in Anführungszeichen.</p>
+    </div>
+    {% endif %}
+{% endif %}
+{% endif %}

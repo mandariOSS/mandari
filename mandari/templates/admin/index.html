@@ -388,86 +388,8 @@
     </div>
 </div>
 
-<!-- Chart.js -->
+{# Diagramme: static/js/admin-diagramme.js liest die Werte (script_json, maskiert) aus dem JSON-Block (#172) #}
+<script type="application/json" id="admin-diagramme">{"monate": {{ chart_months|default:"[]" }}, "vorgaenge": {{ chart_papers|default:"[]" }}, "sitzungen": {{ chart_meetings|default:"[]" }}, "kommunen": {{ papers_by_body_labels|default:"[]" }}, "kommunen_vorgaenge": {{ papers_by_body_data|default:"[]" }}}</script>
 <script src="{% static 'vendor/chartjs/chart.min.js' %}"></script>
-<script nonce="{{ csp_nonce }}">
-document.addEventListener('DOMContentLoaded', function() {
-    const isDark = document.documentElement.classList.contains('dark');
-    const gridColor = isDark ? '#374151' : '#e5e7eb';
-    const textColor = isDark ? '#9ca3af' : '#6b7280';
-
-    // Activity Chart
-    const activityCtx = document.getElementById('activityChart');
-    if (activityCtx) {
-        new Chart(activityCtx, {
-            type: 'bar',
-            data: {
-                labels: {{ chart_months|default:"[]"|safe }},
-                datasets: [
-                    {
-                        label: 'Vorgänge',
-                        data: {{ chart_papers|default:"[]"|safe }},
-                        backgroundColor: 'rgba(99, 102, 241, 0.8)',
-                        borderRadius: 4
-                    },
-                    {
-                        label: 'Sitzungen',
-                        data: {{ chart_meetings|default:"[]"|safe }},
-                        backgroundColor: 'rgba(168, 85, 247, 0.8)',
-                        borderRadius: 4
-                    }
-                ]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                interaction: { intersect: false },
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        ticks: { color: textColor },
-                        grid: { color: gridColor }
-                    },
-                    x: {
-                        ticks: { color: textColor },
-                        grid: { display: false }
-                    }
-                },
-                plugins: {
-                    legend: { labels: { color: textColor } }
-                }
-            }
-        });
-    }
-
-    // Body Chart
-    const bodyCtx = document.getElementById('bodyChart');
-    if (bodyCtx) {
-        new Chart(bodyCtx, {
-            type: 'doughnut',
-            data: {
-                labels: {{ papers_by_body_labels|default:"[]"|safe }},
-                datasets: [{
-                    data: {{ papers_by_body_data|default:"[]"|safe }},
-                    backgroundColor: [
-                        '#6366f1', '#a855f7', '#10b981', '#f59e0b', '#ef4444',
-                        '#6b7280', '#ec4899', '#22d3ee', '#84cc16', '#fb923c'
-                    ],
-                    borderWidth: 0
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        position: 'right',
-                        labels: { color: textColor, boxWidth: 12, padding: 8 }
-                    }
-                }
-            }
-        });
-    }
-});
-</script>
+<script src="{% static 'js/admin-diagramme.js' %}"></script>
 {% endblock %}

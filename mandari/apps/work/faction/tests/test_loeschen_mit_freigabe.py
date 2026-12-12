@@ -24,6 +24,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.permissions import DEFAULT_ROLES
 from apps.work.faction import deletion
 from apps.work.faction.models import (
@@ -117,6 +118,11 @@ def _aktion(client: Any, meeting: FactionMeeting, htmx: bool = True, **data: str
     return client.post(url, data, **(HTMX if htmx else {}))
 
 
+def _loeschen_angeboten(html: str) -> bool:
+    """Löst die Seite den Dialog „Sitzung löschen“ aus (bisher direkt, im neuen Rahmen über das Menü, #172)?"""
+    return "$dispatch('open-delete-meeting')" in html or "melden('open-delete-meeting')" in html
+
+
 def _detail(client: Any, meeting: FactionMeeting) -> str:
     url = reverse("work:faction_detail", kwargs={"org_slug": meeting.organization.slug, "meeting_id": meeting.id})
     response = client.get(url)
@@ -150,7 +156,7 @@ def test_sitzung_loeschen_je_rolle(org: Any, make_member: Any, client_for: Any, 
 
     if "faction.view_public" in _rolle(rolle) or DEFAULT_ROLES[rolle].get("is_admin"):
         html = _detail(client, meeting)
-        assert ("$dispatch('open-delete-meeting')" in html) is _darf_loeschen(rolle)
+        assert _loeschen_angeboten(html) is _darf_loeschen(rolle)
         assert ('id="delete-meeting-modal"' in html) is _darf_loeschen(rolle)
 
     response = _aktion(client, meeting, action="delete", confirmation=DATUM)
@@ -187,7 +193,7 @@ def test_einzeln_vergebenes_loeschrecht_genuegt(org: Any, make_member: Any, clie
     meeting = FactionMeeting.objects.create(organization=org, title="Doppelt", start=timezone.make_aware(START))
     client = client_for(member.user)
 
-    assert "$dispatch('open-delete-meeting')" in _detail(client, meeting)
+    assert _loeschen_angeboten(_detail(client, meeting))
     response = _aktion(client, meeting, action="delete", confirmation="doppelt")
 
     assert response.status_code == 200
@@ -312,7 +318,7 @@ def test_audit_eintrag_haelt_die_zahlen_fest(sitzung: FactionMeeting, vorsitz: A
 
 @pytest.mark.django_db
 def test_aufgaben_bleiben_beim_loeschen_erhalten(sitzung: FactionMeeting, vorsitz: Any, client_for: Any) -> None:
-    aufgabe = Task.objects.get(title="Flyer")
+    aufgabe = Task.objects.get(pk__in=pks_wo(Task.objects.filter(), "title", lambda w: w == "Flyer"))
     _aktion(client_for(vorsitz.user), sitzung, action="delete", confirmation=DATUM)
 
     aufgabe.refresh_from_db()
@@ -331,7 +337,7 @@ def test_beide_rahmen_zeigen_knopf_und_dialog(
     html = _detail(client_for(vorsitz.user), sitzung)
 
     assert ('data-rahmen="neu"' in html) is neuer_rahmen
-    assert "$dispatch('open-delete-meeting')" in html
+    assert _loeschen_angeboten(html)
     assert 'id="delete-meeting-modal"' in html
     assert 'id="delete-item-modal"' in html
     assert "Sitzung unwiderruflich löschen?" not in html
@@ -480,7 +486,7 @@ def test_reihe_dialog_nennt_folgen_und_pausieren(
     assert "Pausieren" in dialog
     assert 'value="delete_schedule"' in dialog
     assert 'x-data="deleteConfirmation"' in dialog
-    assert "confirmAction(" not in html
+    assert "confirmAction(" not in html and "$bestaetigtAbsenden(" not in html
 
 
 @pytest.mark.django_db
@@ -496,7 +502,18 @@ def test_reihe_nur_mit_ihrem_namen_loeschen_termine_bleiben(
     client.post(_einstellungen(org), {**daten, "confirmation": "wöchentliche fraktionssitzung"})
 
     assert not FactionMeetingSchedule.objects.filter(pk=reihe.pk).exists()
-    assert FactionMeeting.objects.filter(organization=org, title__startswith="Termin", schedule=None).count() == 2
+    assert (
+        FactionMeeting.objects.filter(
+            organization=org,
+            schedule=None,
+            pk__in=pks_wo(
+                FactionMeeting.objects.filter(organization=org, schedule=None),
+                "title",
+                lambda w: (w or "").startswith("Termin"),
+            ),
+        ).count()
+        == 2
+    )
     eintrag = FactionAuditLog.objects.get(model_name="FactionMeetingSchedule", action="delete", object_id=reihe.pk)
     assert eintrag.changes == {
         "Ausnahmezeiträume (mitgelöscht)": {"alt": 1, "neu": 0},

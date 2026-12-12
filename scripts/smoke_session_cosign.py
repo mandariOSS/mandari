@@ -57,6 +57,7 @@ from _smoke_db import prepare_database  # noqa: E402
 prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import pks_wo
 from apps.session.models import (  # noqa: E402
     SessionAuditLog,
     SessionCosignature,
@@ -245,7 +246,13 @@ check("Freigabe nach vollständiger Mitzeichnung", paper_fin.status == "approved
 
 check(
     "Audit: Mitzeichnungs-Einträge",
-    SessionAuditLog.objects.filter(tenant=tenant, changes__mitzeichnung="AMT-RECHTSAMT").exists(),
+    SessionAuditLog.objects.filter(
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(tenant=tenant),
+            "changes",
+            lambda w: (w or {}).get("mitzeichnung") == ("AMT-RECHTSAMT"),
+        )
+    ).exists(),
 )
 
 # =============================================================================

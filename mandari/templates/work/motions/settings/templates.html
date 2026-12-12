@@ -70,7 +70,7 @@
                     <i data-lucide="pencil" class="w-4 h-4"></i>
                 </a>
                 <form method="post" action="{% url 'work:document_template_delete' org_slug=organization.slug template_id=template.id %}"
-                      x-data @submit.prevent="confirmAction({title: 'Vorlage löschen', message: 'Möchten Sie diese Vorlage wirklich löschen?', confirmText: 'Löschen', variant: 'danger'}).then(ok => ok && $el.submit())">
+                      x-data @submit.prevent="$bestaetigtAbsenden({title: 'Vorlage löschen', message: 'Möchten Sie diese Vorlage wirklich löschen?', confirmText: 'Löschen', variant: 'danger'})">
                     {% csrf_token %}
                     <button type="submit" class="p-2 text-gray-400 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg">
                         <i data-lucide="trash-2" class="w-4 h-4"></i>

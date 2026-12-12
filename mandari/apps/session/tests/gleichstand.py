@@ -47,8 +47,11 @@ _MIT_WERT = ("data-confirm", "hx-confirm", "hx-target", "hx-include", "hx-swap")
 
 
 def rollen() -> list[str]:
-    """Die sechs Standardrollen eines Mandanten (SessionRole.default_role_definitions)."""
-    return [definition["name"] for definition in SessionRole.default_role_definitions().values()]
+    """
+    Die sechs Fach- und Kontrollrollen (``BASE_ROLES``, ``CONTROL_ROLES``). Die mitgelieferten Rollen der Verwaltung
+    (``VERWALTUNG_ROLES``, #775) mischen nur dieselben Häkchen; sie brächten hier keine neue Lage, nur Laufzeit.
+    """
+    return [definition["name"] for definition in {**SessionRole.BASE_ROLES, **SessionRole.CONTROL_ROLES}.values()]
 
 
 def _merkmale(attrs: dict[str, str]) -> set[Merkmal]:

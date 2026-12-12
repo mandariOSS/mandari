@@ -16,6 +16,7 @@ from django.tasks import task_backends
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.events.models import Task as TaskRow
 from apps.events.tasks_backend import JournalBackend
 from apps.work.faction.models import FactionMeetingType
@@ -27,6 +28,15 @@ from apps.work.termine import meldungen, termine, umfrage
 from apps.work.termine.models import Termin, TerminTeilnahme, Terminumfrage, VorschlagAntwort
 
 pytestmark = pytest.mark.django_db
+
+#: Commit-Rückrufe der Infrastruktur, nicht der Termine: Echtzeit-Hinweise und Stand der Glocke (Issue #1821)
+_INFRASTRUKTUR = {"apps.common.echtzeit.hinweise", "apps.work.notifications.services"}
+
+
+def _meldungen(rueckrufe: list[Any]) -> list[Any]:
+    """Die Commit-Rückrufe, die Benachrichtigungen verschicken (ohne die der Infrastruktur)."""
+    return [r for r in rueckrufe if getattr(getattr(r, "func", r), "__module__", "") not in _INFRASTRUKTUR]
+
 
 LESEN = ["dashboard.view", "meetings.view"]
 ANLEGEN = [*LESEN, "calendar.create"]
@@ -149,7 +159,14 @@ def test_anlegen_antworten_und_festlegen(org: Any, vera: Any, karim: Any, lea: A
     antworten = dict(termin.teilnahmen.values_list("membership_id", "status"))
     assert antworten[karim.pk] == TerminTeilnahme.ZUGESAGT and antworten[lea.pk] == TerminTeilnahme.ZUGESAGT
     assert vera.pk not in antworten
-    fest = Notification.objects.filter(notification_type=NotificationType.TERMIN_EINLADUNG, title="Termin steht fest")
+    fest = Notification.objects.filter(
+        notification_type=NotificationType.TERMIN_EINLADUNG,
+        pk__in=pks_wo(
+            Notification.objects.filter(notification_type=NotificationType.TERMIN_EINLADUNG),
+            "title",
+            lambda w: w == "Termin steht fest",
+        ),
+    )
     assert {karim.pk, lea.pk} <= set(fest.values_list("recipient_id", flat=True))
     neue.refresh_from_db()
     assert neue.abgeschlossen_am is not None and neue.termin == termin
@@ -283,14 +300,17 @@ def test_vertretung_bekommt_die_umfrage_nur_wenn_sie_selbst_gefragt_ist(
         end_date=heute + timedelta(days=7),
         notify_deputy=True,
     )
-    an_vertretung = Notification.objects.filter(recipient=lea, title__startswith="[Vertretung]")
+
+    def an_vertretung() -> Any:
+        # Titel verschlüsselt (#1695): nach dem Laden vergleichen, erst bei der Prüfung auswerten
+        return filtern(Notification.objects.filter(recipient=lea), title__startswith="[Vertretung]")
 
     vorstand = _anlegen(org, vera, title="Vorstandsklausur", wen=umfrage.AUSWAHL, gefragte=[str(karim.pk)])
     assert umfrage.sichtbare(lea).filter(pk=vorstand.pk).exists() and not umfrage.beteiligt(lea, vorstand.pk)
-    assert not an_vertretung.exists()
+    assert not an_vertretung().exists()
     # Ist die Vertretung selbst gefragt, sieht sie die Umfrage und bekommt auch die weitergeleitete Meldung
     _anlegen(org, vera, title="Sommerfest")
-    assert [meldung.notification_type for meldung in an_vertretung] == [NotificationType.TERMIN_UMFRAGE]
+    assert [meldung.notification_type for meldung in an_vertretung()] == [NotificationType.TERMIN_UMFRAGE]
 
 
 def test_meldungen_gehen_erst_nach_dem_commit(
@@ -301,20 +321,20 @@ def test_meldungen_gehen_erst_nach_dem_commit(
 
     with django_capture_on_commit_callbacks(execute=False) as nach_commit:
         neue = _anlegen(org, vera, wen=umfrage.AUSWAHL, gefragte=[str(karim.pk)])
-    assert not an_karim.exists() and len(nach_commit) == 1
-    nach_commit[0]()
+    assert not an_karim.exists() and len(_meldungen(nach_commit)) == 1
+    _meldungen(nach_commit)[0]()
     # ``.all()``: Die Iteration füllte sonst den Zwischenspeicher von ``an_karim``, und die Zählungen unten
     # läsen nicht mehr aus der Datenbank
     assert [meldung.notification_type for meldung in an_karim.all()] == [NotificationType.TERMIN_UMFRAGE]
 
     with django_capture_on_commit_callbacks(execute=False) as nach_commit:
         assert umfrage.vorschlag_ergaenzen(neue, {"tag": _tag(14).isoformat(), "beginn": "19:00"}, vera) == ""
-    assert an_karim.all().count() == 1 and len(nach_commit) == 1
+    assert an_karim.all().count() == 1 and len(_meldungen(nach_commit)) == 1
 
     erster = neue.vorschlaege.order_by("start")[0]
     with django_capture_on_commit_callbacks(execute=False) as nach_commit:
         assert umfrage.festlegen(neue, erster.pk, vera) is not None
-    assert an_karim.all().count() == 1 and len(nach_commit) == 1
+    assert an_karim.all().count() == 1 and len(_meldungen(nach_commit)) == 1
 
     with django_capture_on_commit_callbacks(execute=False) as nach_commit:
         form = termine.TerminForm(
@@ -329,8 +349,8 @@ def test_meldungen_gehen_erst_nach_dem_commit(
         )
         assert form.is_valid(), form.errors
         form.speichern(termine.neu(org, vera))
-    assert an_karim.all().count() == 1 and len(nach_commit) == 1
-    nach_commit[0]()
+    assert an_karim.all().count() == 1 and len(_meldungen(nach_commit)) == 1
+    _meldungen(nach_commit)[0]()
     assert an_karim.filter(notification_type=NotificationType.TERMIN_EINLADUNG).count() == 1
 
 

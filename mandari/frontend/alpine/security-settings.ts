@@ -11,6 +11,7 @@
  */
 
 import { defineComponent } from '../js/alpine/component'
+import { confirmAction } from '../js/alpine/confirm-dialog'
 import { showToast } from '../js/alpine/toast'
 import { csrfToken } from '../js/csrf'
 import { readJsonScript } from '../js/json-script'
@@ -83,6 +84,23 @@ export const securitySettings = defineComponent(() => {
 
     checkPasswordStrength(): void {
       this.passwordStrength = evaluatePassword(this.newPassword, requirements)
+    },
+
+    /** Eingabe im Feld „Neues Passwort“ übernehmen und die Stärke neu bewerten. */
+    passwortEingabe(event: Event): void {
+      this.newPassword = (event.target as HTMLInputElement).value
+      this.checkPasswordStrength()
+    },
+
+    /** Nach Rückfrage den Dialog zum Abschalten der Zwei-Faktor-Anmeldung öffnen. */
+    async zweiFaktorAbschalten(): Promise<void> {
+      const ok = await confirmAction({
+        title: '2FA deaktivieren',
+        message: 'Das Deaktivieren von 2FA verringert die Sicherheit Ihres Kontos erheblich. Sind Sie sicher?',
+        confirmText: 'Deaktivieren',
+        variant: 'danger',
+      })
+      if (ok) this.showDisable2faModal = true
     },
 
     async setup2fa(): Promise<void> {

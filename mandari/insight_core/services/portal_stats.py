@@ -23,18 +23,11 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from django.core.cache import cache
-from django.db.models import Count, QuerySet
 from django.utils import timezone
 
-from ..models import (
-    OParlFile,
-    OParlMeeting,
-    OParlOrganization,
-    OParlPaper,
-    OParlPerson,
-    PublicQuestion,
-)
-from .personen_sichtbarkeit import nur_oeffentliche
+from hub.ris import selectors as ris_selectors
+
+from ..models import PublicQuestion
 
 if TYPE_CHECKING:
     from ..models import OParlBody
@@ -81,26 +74,11 @@ def _cached[T](name: str, compute: Callable[[], T]) -> T:
     return value
 
 
-def _counts_by_body(
-    model: type[OParlPaper] | type[OParlOrganization] | type[OParlMeeting] | type[OParlPerson],
-) -> dict[str, int]:
-    bestand: QuerySet[Any] = model.objects.filter(deleted=False)
-    if model is OParlPerson:
-        # Gezählt wird, was das Portal zeigt: Personen mit laufendem Amt (Issue #1560)
-        bestand = nur_oeffentliche(OParlPerson.objects.all())
-    rows = bestand.values("body").annotate(n=Count("id"))
-    return {str(row["body"]): int(row["n"]) for row in rows}
-
-
 def counts_by_body() -> dict[str, dict[str, int]]:
     """Vorgänge, Gremien und Sitzungen je Kommune (Schlüssel: Kommunen-ID als Text)."""
 
     def compute() -> dict[str, dict[str, int]]:
-        return {
-            "papers": _counts_by_body(OParlPaper),
-            "organizations": _counts_by_body(OParlOrganization),
-            "meetings": _counts_by_body(OParlMeeting),
-        }
+        return {art: ris_selectors.public_counts_by_body(art) for art in ("papers", "organizations", "meetings")}
 
     return _cached("counts-by-body", compute)
 
@@ -108,18 +86,9 @@ def counts_by_body() -> dict[str, dict[str, int]]:
 def overview_stats() -> dict[str, int]:
     """Gesamtzahlen über alle gelisteten Kommunen (Auswahlseite)."""
 
-    def compute() -> dict[str, int]:
-        # Nicht gelistete Kommunen (z. B. die Demo-Kommune) zählen nicht mit,
-        # sonst weicht die Summe von der angezeigten Kommunenliste ab.
-        return {
-            "organizations": OParlOrganization.objects.filter(deleted=False).exclude(body__is_listed=False).count(),
-            "persons": nur_oeffentliche(OParlPerson.objects.exclude(body__is_listed=False)).count(),
-            "meetings": OParlMeeting.objects.filter(deleted=False).exclude(body__is_listed=False).count(),
-            "papers": OParlPaper.objects.filter(deleted=False).exclude(body__is_listed=False).count(),
-            "files": OParlFile.objects.filter(deleted=False).exclude(body__is_listed=False).count(),
-        }
-
-    return _cached("overview", compute)
+    # Nicht gelistete Kommunen (z. B. die Demo-Kommune) zählen nicht mit, sonst weicht die Summe von der angezeigten
+    # Kommunenliste ab; Personen nur mit laufendem Amt (Issue #1560)
+    return _cached("overview", ris_selectors.listed_totals)
 
 
 def body_stats(body: OParlBody) -> dict[str, int]:
@@ -127,11 +96,7 @@ def body_stats(body: OParlBody) -> dict[str, int]:
 
     def compute() -> dict[str, int]:
         return {
-            "organizations": OParlOrganization.objects.filter(body=body, deleted=False).count(),
-            "persons": nur_oeffentliche(OParlPerson.objects.filter(body=body)).count(),
-            "meetings": OParlMeeting.objects.filter(body=body, deleted=False).count(),
-            "papers": OParlPaper.objects.filter(body=body, deleted=False).count(),
-            "files": OParlFile.objects.filter(paper__body=body, deleted=False).count(),
+            **ris_selectors.body_totals(body),
             "public_questions": PublicQuestion.objects.filter(body=body, status="published").count(),
         }
 
@@ -143,21 +108,16 @@ def body_stats(body: OParlBody) -> dict[str, int]:
 # ---------------------------------------------------------------------------
 
 
+#: Die vier Zählungen eines Stands
+_API_ARTEN = ("organizations", "persons", "meetings", "papers")
+
+
 def _api_stand_berechnen() -> dict[str, Any]:
     """Gremien, Personen, Sitzungen und Vorgänge je Kommune: vier Abfragen, je eine über die ganze Tabelle."""
     return {
         "ermittelt_am": timezone.now().isoformat(timespec="seconds"),
-        "je_kommune": {
-            "organizations": _counts_by_body(OParlOrganization),
-            "persons": _counts_by_body(OParlPerson),
-            "meetings": _counts_by_body(OParlMeeting),
-            "papers": _counts_by_body(OParlPaper),
-        },
+        "je_kommune": {art: ris_selectors.public_counts_by_body(art) for art in _API_ARTEN},
     }
-
-
-#: Die vier Zählungen eines Stands
-_API_ARTEN = ("organizations", "persons", "meetings", "papers")
 
 
 def _api_stand_brauchbar(stand: object) -> bool:
@@ -209,7 +169,7 @@ def api_stand(*, refresh: bool = False) -> dict[str, Any]:
 
 def api_gesamt(stand: dict[str, Any], gelistet: set[str]) -> dict[str, int]:
     """
-    Summen über die gelisteten Kommunen (``gelistet``: Kennungen aus ``OParlBody.objects.listed()`` als Text): Die
+    Summen über die gelisteten Kommunen (``gelistet``: Kennungen aus ``ris_selectors.listed_bodies()`` als Text): Die
     Demo-Kommune und als gelöscht markierte Kommunen zählen nicht mit, wie in der Zahl der Kommunen daneben.
 
     Bewusst eine Positivliste: Der Stand kann bis zum nächsten Lauf noch Zahlen einer Kommune enthalten, die

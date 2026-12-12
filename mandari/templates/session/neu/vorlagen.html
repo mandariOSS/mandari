@@ -4,14 +4,16 @@ Vorlagen im neuen Rahmen (Issue #944, Bereich Vorlagen, Reiter „Alle Vorlagen�
 Hauptaktion „Neue Vorlage“, Filter wie bisher (Suche, Typ, Status, Wahlperiode, Körperschaft; Parameter q, type,
 status, term, body, organization, page), darunter die Vorlagen als Liste ohne Tabelle: Nummer, Art, Gremium und Datum
 über dem Titel, der Stand rechts bzw. am Handy darunter. Kontext: PaperListView; die bisherige Seite bleibt
-session/papers/list.html.
+session/papers/list.html. Echtzeit (Issue #1821): Kopfband und Liste laden über die Seite nach, wenn sich eine
+Vorlage des Mandanten ändert (echtzeit_liste: vorlagen.<mandant>, mit mandantenweitem NÖ-Recht auch
+vorlagen_noe.<mandant>); die Filterzeile liegt außerhalb und bleibt, wie sie ist.
 {% endcomment %}
 
 {% block page_title %}Vorlagen{% endblock %}
 {% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
-<c-rahmen.kopfband titel="Vorlagen" text="{{ paginator.count }} Vorlage{{ paginator.count|pluralize:'n' }}{% if request.GET.q or request.GET.type or request.GET.status or request.GET.term or request.GET.body or request.GET.organization %} für die gewählten Filter{% endif %}, die neuesten zuerst." dicht>
+<c-rahmen.kopfband titel="Vorlagen" id="vorlagen-kopf" data-echtzeit="{{ echtzeit_liste }}" data-echtzeit-seite="1" text="{{ paginator.count }} Vorlage{{ paginator.count|pluralize:'n' }}{% if request.GET.q or request.GET.type or request.GET.status or request.GET.term or request.GET.body or request.GET.organization %} für die gewählten Filter{% endif %}, die neuesten zuerst." dicht>
     {% if "create_papers" in permission_checker.permissions %}
     <c-slot name="aktionen"><c-ui.button href="{% url 'session:paper_create' tenant_slug=tenant_slug %}" size="sm" icon="plus">Neue Vorlage</c-ui.button></c-slot>
     {% endif %}
@@ -51,6 +53,7 @@ session/papers/list.html.
     {% endif %}
 </form>
 
+<div id="vorlagen-liste" data-echtzeit="{{ echtzeit_liste }}" data-echtzeit-seite="1">
 {% if papers %}
 <ul class="mt-4 border-t border-gray-200 dark:border-gray-800" data-testid="vorlagenliste">
     {% for paper in papers %}
@@ -78,4 +81,5 @@ session/papers/list.html.
     </p>
 </div>
 {% endif %}
+</div>
 {% endblock %}

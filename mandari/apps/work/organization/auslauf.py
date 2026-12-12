@@ -251,7 +251,7 @@ def document_attachments(membership: Membership) -> QuerySet[MotionDocument]:
     from apps.work.motions.models import MotionDocument
 
     ids = private_documents_and_drafts(membership).values("pk")
-    return MotionDocument.objects.filter(motion_id__in=ids).select_related("motion").order_by("filename")
+    return MotionDocument.objects.filter(motion_id__in=ids).select_related("motion").order_by("-uploaded_at")
 
 
 def task_attachments(membership: Membership) -> QuerySet[TaskAttachment]:
@@ -260,7 +260,7 @@ def task_attachments(membership: Membership) -> QuerySet[TaskAttachment]:
     from apps.work.tasks.selectors import personal_tasks
 
     ids = personal_tasks(membership).values("pk")
-    return TaskAttachment.objects.filter(task_id__in=ids).select_related("task").order_by("filename")
+    return TaskAttachment.objects.filter(task_id__in=ids).select_related("task").order_by("-created_at")
 
 
 @dataclass(frozen=True)

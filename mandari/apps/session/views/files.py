@@ -26,6 +26,7 @@ Ziel für Rechte und Rücksprung, lesen das Formular und rufen den Befehl auf; D
 """
 
 import hashlib
+from typing import Any
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
@@ -81,11 +82,6 @@ def _resolve_target(view, target_type: str, target_id):
     return get_object_or_404(qs.visible_to(view.session_permissions), pk=uuid_param(target_id))
 
 
-def _edit_permission(session_file: SessionFile) -> str:
-    """Benötigte Edit-Berechtigung für eine Anlage: die ihres Elternobjekts (wie im Befehl)."""
-    return anlagen.bearbeitungsrecht(session_file)
-
-
 def _editable_file(view, file_id) -> SessionFile:
     """
     Anlage zum Ändern, Ersetzen oder Löschen laden: Bearbeitungsrecht des Elternobjekts (sonst 403),
@@ -97,7 +93,7 @@ def _editable_file(view, file_id) -> SessionFile:
         pk=file_id,
         tenant=view.session_tenant,
     )
-    if _edit_permission(session_file) not in view.session_permissions:
+    if not anlagen.darf_bearbeiten(session_file, view.session_permissions):
         raise PermissionDenied("Fehlende Berechtigung")
     if not file_service.non_public_allowed(view.session_permissions, session_file):
         raise Http404("Anlage nicht gefunden")
@@ -106,17 +102,18 @@ def _editable_file(view, file_id) -> SessionFile:
     return session_file
 
 
-def can_view_file(session_user, session_file: SessionFile) -> bool:
+def can_view_file(view, session_file: SessionFile) -> bool:
     """
-    Prüft, ob ein Nutzer eine Anlage sehen/herunterladen darf.
+    Prüft, ob die angemeldete Person eine Anlage sehen/herunterladen darf.
 
-    Regeln (file_service.file_visible, dieselbe Prüfung nutzt die Sitzungsmappe):
+    Regeln (file_service.file_visible, dieselbe Prüfung nutzt die Sitzungsmappe), mit dem Zugriff der Anfrage
+    (zentrale Prüfung, #773) – dieselbe Regel wie die Liste der Anlagen:
     - Basis-Sichtberechtigung des Elternobjekts (view_papers/view_meetings)
-    - NÖ-Anlage oder NÖ-Elternobjekt: zusätzlich die NÖ-Berechtigung
+    - NÖ-Anlage oder NÖ-Elternobjekt: zusätzlich die NÖ-Berechtigung bzw. deren Geltungsbereich
     """
-    if session_user is None:
+    if view.session_user is None:
         return False
-    return file_service.file_visible(SessionPermissionChecker(session_user).permissions, session_file)
+    return file_service.file_visible(view.session_permissions, session_file)
 
 
 def _download_changes(session_file: SessionFile, **extra) -> dict:
@@ -199,7 +196,7 @@ class FileDownloadView(SessionMixin, View):
     def get(self, request, tenant_slug, file_id):
         session_file = get_object_or_404(SessionFile, pk=file_id, tenant=self.session_tenant)
 
-        if not can_view_file(self.session_user, session_file):
+        if not can_view_file(self, session_file):
             raise PermissionDenied("Keine Berechtigung für diese Anlage")
 
         # Jeder Download ist ein Lesezugriff; nichtöffentliche sind gekennzeichnet (Issue #221)
@@ -207,7 +204,7 @@ class FileDownloadView(SessionMixin, View):
 
         try:
             handle = session_file.file.open("rb")
-        except (FileNotFoundError, ValueError):
+        except (OSError, ValueError):  # fehlt im Speicher oder nicht lesbar (DateiNichtLesbarError)
             raise Http404("Datei nicht gefunden") from None
 
         return protected_download(handle, file_service.download_name(session_file))
@@ -286,7 +283,7 @@ class _FileVersionMixin(SessionViewMixin, ContextMixin, View):
             pk=file_id,
             tenant=self.session_tenant,
         )
-        if not can_view_file(self.session_user, session_file):
+        if not can_view_file(self, session_file):
             raise PermissionDenied("Keine Berechtigung für diese Anlage")
         return session_file
 
@@ -301,6 +298,10 @@ class FileVersionListView(_FileVersionMixin):
         checker = SessionPermissionChecker(self.session_user)
         older = file_version_service.history(session_file)
         known = {version.number for version in older}
+        if not file_service.file_visible_as_non_public(self.session_permissions, session_file):
+            # Fassungen aus nichtöffentlicher Zeit gibt es ohne NÖ-Sichtrecht nicht, auch nicht ihren Namen
+            vorbehalten = file_version_service.nur_mit_noe(session_file)
+            older = [version for version in older if version.number not in vorbehalten]
         context = self.get_context_data(
             session_file=session_file,
             parent=file_service.file_parent(session_file),
@@ -328,10 +329,18 @@ class FileVersionDownloadView(_FileVersionMixin):
         version = get_object_or_404(
             SessionFileVersion.objects.select_related("blob"), session_file=session_file, number=number
         )
+        # Abgelöst, während die Anlage oder ihr Elternobjekt nichtöffentlich war: nur mit NÖ-Sichtrecht, sonst wie nicht
+        # vorhanden – auch wenn die Anlage inzwischen freigegeben ist
+        aus_noe_zeit = version.number in file_version_service.nur_mit_noe(session_file)
+        if aus_noe_zeit and not file_service.file_visible_as_non_public(self.session_permissions, session_file):
+            raise Http404("Fassung nicht gefunden")
         handle = file_version_service.open_blob(version.blob)
         if handle is None:
             raise Http404("Der Inhalt dieser Fassung ist nicht mehr vorhanden.")
-        audit.log_event("download", session_file, changes=_download_changes(session_file, fassung=version.number))
+        changes = _download_changes(session_file, fassung=version.number)
+        if aus_noe_zeit:
+            changes["nichtoeffentlich"] = True
+        audit.log_event("download", session_file, changes=changes)
         return protected_download(handle, file_service.blob_download_name(version.name, version.blob))
 
 
@@ -359,7 +368,7 @@ class FileContentPurgeView(SessionViewMixin, View):
         return redirect("session:dashboard", tenant_slug=tenant_slug)
 
 
-def _mit_datei(request, name, inhalt, uploaded):
+def _mit_datei(request: Any, name: str, inhalt: dict[str, Any], uploaded: Any) -> Any:
     """Befehl mit einer hochgeladenen Datei als Anlage: Name, Größe und SHA-256 im Inhalt, die Datei daneben."""
     digest = hashlib.sha256()
     size = 0

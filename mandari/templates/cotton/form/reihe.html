@@ -1,0 +1,8 @@
+{# djlint:off H026 – leere Vorgabewerte in <c-vars> sind Komponentenparameter #}
+{% comment %}
+Formular in einer Zeile (Issue #582): Felder und Knopf nebeneinander, unten bündig, auf schmalen Bildschirmen
+umbrechend. Weitere Attribute (method, action, data-testid) gehen an das Formular; csrf_token gehört in den Slot.
+  <c-form.reihe method="post" data-testid="koalition-gruenden">{% csrf_token %}<c-form.field … dicht /><c-ui.button …>Gründen</c-ui.button></c-form.reihe>
+{% endcomment %}
+<c-vars class="" />
+<form class="flex flex-wrap items-end gap-2 {{ class }}" {{ attrs }}>{{ slot }}</form>

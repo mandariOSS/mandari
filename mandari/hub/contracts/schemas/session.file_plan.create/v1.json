@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.file_plan.create:v1",
+  "title": "Eintrag im Aktenplan anlegen",
+  "description": "Die Verwaltung legt einen Eintrag im Aktenplan an. Das Kennzeichen ist je Mandant eindeutig (sonst 422). Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kennzeichen",
+    "titel"
+  ],
+  "properties": {
+    "kennzeichen": {
+      "title": "Kennzeichen",
+      "description": "Kennzeichen im Aktenplan, z. B. 022.30; je Mandant eindeutig.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "x-content": true
+    },
+    "titel": {
+      "title": "Titel",
+      "description": "Bezeichnung des Eintrags, z. B. Ratsangelegenheiten.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "x-content": true
+    },
+    "aufbewahrung_jahre": {
+      "title": "Aufbewahrung (Jahre)",
+      "description": "Aufbewahrungsfrist der Akten unter diesem Eintrag; null: keine Angabe.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 200
+    },
+    "aussonderung": {
+      "title": "Nach Ablauf der Frist",
+      "description": "Bewertung für die Aussonderung ans Archiv.",
+      "type": "string",
+      "enum": [
+        "bewerten",
+        "archivieren",
+        "vernichten"
+      ]
+    },
+    "is_active": {
+      "title": "Aktiv",
+      "description": "Regeln zu inaktiven Einträgen gelten nicht.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "kennzeichen": "022.30",
+      "titel": "Ratsangelegenheiten",
+      "aufbewahrung_jahre": 30,
+      "aussonderung": "archivieren"
+    }
+  ]
+}

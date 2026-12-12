@@ -109,6 +109,7 @@ prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
 from apps.common.encryption import TenantEncryption  # noqa: E402
+from apps.common.feldverschluesselung import filtern, pks_wo  # noqa: E402
 from apps.tenants.models import Membership, Organization, Permission, Role  # noqa: E402
 from apps.work.faction.generation import run_faction_schedule_pass  # noqa: E402
 from apps.work.faction.models import (  # noqa: E402
@@ -242,7 +243,9 @@ resp = chair.post(
     },
 )
 check("Sitzung anlegen -> Redirect", resp.status_code == 302, f"got {resp.status_code}")
-meeting1 = FactionMeeting.objects.filter(organization=org, title="Fraktionssitzung Eins").first()
+meeting1 = FactionMeeting.objects.filter(
+    pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == ("Fraktionssitzung Eins"))
+).first()
 check("Sitzung existiert", meeting1 is not None)
 check("Zu- und Absagen eingeschaltet", meeting1.rsvp_enabled is True)
 check("Anwesenheiten für alle Mitglieder", meeting1.attendances.count() == 4, str(meeting1.attendances.count()))
@@ -385,7 +388,9 @@ resp = chair.post(
         "start_time": "18:00",
     },
 )
-meeting2 = FactionMeeting.objects.filter(organization=org, title="Fraktionssitzung Zwei").first()
+meeting2 = FactionMeeting.objects.filter(
+    pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == ("Fraktionssitzung Zwei"))
+).first()
 check("Folgesitzung existiert", meeting2 is not None)
 check("Vorherige Sitzung verkettet", meeting2.previous_meeting_id == meeting1.id)
 
@@ -729,7 +734,13 @@ resp = chair.post(
         "default_location": "Fraktionsbüro",
     },
 )
-schedule = FactionMeetingSchedule.objects.filter(organization=org, name="Wöchentliche Fraktionssitzung").first()
+schedule = FactionMeetingSchedule.objects.filter(
+    pk__in=pks_wo(
+        FactionMeetingSchedule.objects.filter(organization=org),
+        "name",
+        lambda w: w == ("Wöchentliche Fraktionssitzung"),
+    )
+).first()
 check("Sitzungsreihe über UI angelegt", schedule is not None)
 check(
     "Termine sofort beim Anlegen erzeugt (Issue #896)",
@@ -751,7 +762,11 @@ resp = chair.post(
 )
 check(
     "Urlaubszeitraum gespeichert",
-    FactionMeetingException.objects.filter(schedule=schedule, reason="Sommerpause").exists(),
+    FactionMeetingException.objects.filter(
+        pk__in=pks_wo(
+            FactionMeetingException.objects.filter(schedule=schedule), "reason", lambda w: w == ("Sommerpause")
+        )
+    ).exists(),
 )
 
 # Ausfallregel 2: RIS-Regel — nach Ratssitzung entfällt die nächste Fraktionssitzung
@@ -1011,7 +1026,7 @@ resp = skb.post(
 )
 check(
     "Ö-Vorschlag durch Nicht-Vereidigten möglich",
-    meeting2.agenda_items.filter(proposal_status="proposed", title="OEFF-VORSCHLAG-OK").exists(),
+    filtern(meeting2.agenda_items, proposal_status="proposed", title="OEFF-VORSCHLAG-OK").exists(),
 )
 
 # NÖ-Vorschlag eines Vereidigten ist für unvereidigte Verwalter unsichtbar
@@ -1019,7 +1034,7 @@ resp = chair.post(
     f"{base}/faction/{meeting2.id}/action/",
     {"action": "propose", "title": "GEHEIM-VORSCHLAG-XI", "visibility": "internal"},
 )
-noe_proposal = meeting2.agenda_items.filter(proposal_status="proposed", title="GEHEIM-VORSCHLAG-XI").first()
+noe_proposal = filtern(meeting2.agenda_items, proposal_status="proposed", title="GEHEIM-VORSCHLAG-XI").first()
 check("NÖ-Vorschlag durch Vereidigten angelegt", noe_proposal is not None)
 
 resp = manager2.get(f"{base}/faction/{meeting2.id}/")
@@ -1064,7 +1079,10 @@ from apps.work.notifications.models import Notification, NotificationPreference 
 
 # Stellv. Vorsitz: Vorstands-Rolle OHNE faction.invite — beweist, dass die
 # Rolle allein zur Freigabe berechtigt (Vertretung ohne formale Delegation)
-stellv_role, _ = _Role.objects.get_or_create(organization=org, name="Stellv. Vorsitz")
+# Rollenname verschlüsselt (#1695): im Speicher suchen statt get_or_create(name=…)
+stellv_role = filtern(_Role.objects, organization=org, name="Stellv. Vorsitz").first() or _Role.objects.create(
+    organization=org, name="Stellv. Vorsitz"
+)
 stellv_role.is_admin = False
 stellv_role.save()
 stellv_role.permissions.set([perm("faction.view_public")])
@@ -1118,7 +1136,9 @@ resp = chair.post(
         "rsvp_enabled": "on",
     },
 )
-meeting4 = FactionMeeting.objects.filter(organization=org, title="Freigabe-Sitzung K4").first()
+meeting4 = FactionMeeting.objects.filter(
+    pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == ("Freigabe-Sitzung K4"))
+).first()
 check("Sitzung K4 existiert", meeting4 is not None)
 
 mail.outbox = []
@@ -1198,7 +1218,9 @@ resp = chair.post(
         "start_time": timezone.localtime(start5).strftime("%H:%M"),
     },
 )
-meeting5 = FactionMeeting.objects.filter(organization=org, title="Freigabe-Sitzung K5").first()
+meeting5 = FactionMeeting.objects.filter(
+    pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == ("Freigabe-Sitzung K5"))
+).first()
 mail.outbox = []
 run_faction_invitation_pass()
 check("Abgeschaltete Hinweis-Mail: keine E-Mail", len(mail.outbox) == 0)
@@ -1225,7 +1247,9 @@ resp = chair.post(
         "start_time": timezone.localtime(start6).strftime("%H:%M"),
     },
 )
-meeting6 = FactionMeeting.objects.filter(organization=org, title="Auto-Sitzung K6").first()
+meeting6 = FactionMeeting.objects.filter(
+    pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == ("Auto-Sitzung K6"))
+).first()
 mail.outbox = []
 stats = run_faction_invitation_pass()
 meeting6.refresh_from_db()
@@ -1288,7 +1312,7 @@ resp = chair.post(
 )
 check(
     "Neue TOPs zur aktuellen Sitzung möglich",
-    ml_b.agenda_items.filter(title="L-NEUER-TOP-WAEHREND-TOP1").exists(),
+    filtern(ml_b.agenda_items, title="L-NEUER-TOP-WAEHREND-TOP1").exists(),
 )
 
 # Vorprotokoll-Einträge der VORHERIGEN Sitzung vor der Genehmigung anpassbar
@@ -1418,7 +1442,9 @@ resp = chair.post(
         "start_time": timezone.localtime(start_m).strftime("%H:%M"),
     },
 )
-m67 = FactionMeeting.objects.filter(organization=org, title="Teilnahme-Sitzung M").first()
+m67 = FactionMeeting.objects.filter(
+    pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == ("Teilnahme-Sitzung M"))
+).first()
 check("Sitzung M existiert", m67 is not None)
 FactionMeeting.objects.filter(pk=m67.pk).update(status="ongoing")
 m67.refresh_from_db()
@@ -1548,7 +1574,9 @@ resp = chair.post(
         "start_time": timezone.localtime(start_n).strftime("%H:%M"),
     },
 )
-m69 = FactionMeeting.objects.filter(organization=org, title="Quorum-Sitzung N").first()
+m69 = FactionMeeting.objects.filter(
+    pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == ("Quorum-Sitzung N"))
+).first()
 FactionMeeting.objects.filter(pk=m69.pk).update(status="ongoing")
 m69.refresh_from_db()
 
@@ -1592,8 +1620,8 @@ print()
 print("=== Phase O: Eigene Absender-Mail (SMTP gemockt) ===")
 
 from apps.common import mail as _mail_dienst  # noqa: E402
-from apps.common.org_email import OrgMailError  # noqa: E402
 from apps.common.mail_backends import build_backend as _build_backend  # noqa: E402
+from apps.common.org_email import OrgMailError  # noqa: E402
 
 org.mail_sender_mode = "smtp"
 org.smtp_host = "smtp.example.invalid"
@@ -1671,7 +1699,9 @@ resp = chair.post(
         "start_time": timezone.localtime(start_o).strftime("%H:%M"),
     },
 )
-mo = FactionMeeting.objects.filter(organization=org, title="SMTP-Sitzung O").first()
+mo = FactionMeeting.objects.filter(
+    pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == ("SMTP-Sitzung O"))
+).first()
 mail.outbox = []
 with mock.patch("apps.common.mail.config.organization_backend", _locmem_connection):
     resp = chair.post(f"{base}/faction/{mo.id}/action/", {"action": "invite"})
@@ -1694,7 +1724,9 @@ resp = chair.post(
         "start_time": timezone.localtime(start_o2).strftime("%H:%M"),
     },
 )
-mo2 = FactionMeeting.objects.filter(organization=org, title="SMTP-Sitzung O2").first()
+mo2 = FactionMeeting.objects.filter(
+    pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == ("SMTP-Sitzung O2"))
+).first()
 mail.outbox = []
 with mock.patch("apps.common.mail.config.organization_backend", side_effect=OSError("SMTP kaputt")):
     resp = chair.post(f"{base}/faction/{mo2.id}/action/", {"action": "invite"})
@@ -1887,7 +1919,13 @@ check(
 )
 check(
     "Aktualisierter Versand als eigene Benachrichtigung",
-    Notification.objects.filter(notification_type="faction_invitation", title="Aktualisierte Einladung").exists(),
+    Notification.objects.filter(
+        pk__in=pks_wo(
+            Notification.objects.filter(notification_type="faction_invitation"),
+            "title",
+            lambda w: w == ("Aktualisierte Einladung"),
+        )
+    ).exists(),
 )
 check(
     "Erinnerung erzeugt In-App-Benachrichtigung",
@@ -1905,7 +1943,7 @@ check(
 )
 
 # Vorschlags-Entscheidung: Annahme benachrichtigt die vorschlagende Person
-pub_proposal = meeting2.agenda_items.filter(title="OEFF-VORSCHLAG-OK", proposal_status="proposed").first()
+pub_proposal = filtern(meeting2.agenda_items, title="OEFF-VORSCHLAG-OK", proposal_status="proposed").first()
 check("Offener Ö-Vorschlag vorhanden", pub_proposal is not None)
 resp = chair.post(
     f"{base}/faction/{meeting2.id}/action/",
@@ -1932,7 +1970,11 @@ resp = chair.post(
         "start_time": timezone.localtime(start_q).strftime("%H:%M"),
     },
 )
-mq = FactionMeeting.objects.filter(organization=org, title="Benachrichtigungs-Sitzung Q").first()
+mq = FactionMeeting.objects.filter(
+    pk__in=pks_wo(
+        FactionMeeting.objects.filter(organization=org), "title", lambda w: w == ("Benachrichtigungs-Sitzung Q")
+    )
+).first()
 mail.outbox = []
 resp = chair.post(f"{base}/faction/{mq.id}/action/", {"action": "invite"})
 check(

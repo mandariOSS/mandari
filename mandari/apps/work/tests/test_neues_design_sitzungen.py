@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from urllib.parse import parse_qsl, urlencode
 
@@ -47,6 +48,7 @@ from apps.work.faction.models import FactionAuditLog, FactionMeeting
 from apps.work.meetings.models import MeetingPreparation
 from apps.work.motions.models import Motion
 from apps.work.motions.ris_submission import connect_with_token
+from apps.work.wege import ziel_erlaubt
 from insight_core.models import (
     OParlAgendaItem,
     OParlBody,
@@ -178,12 +180,16 @@ def _inline_skripte(vorlage: str) -> int:
     return leser.inline
 
 
-def _fehlt(alt: str, neu: str, ausnahmen: set[Aktion]) -> list[str]:
-    """Was die bisherige Seite anbietet und die neue nicht: Links und Formulare (die neue darf Felder ergänzen)."""
+def _fehlt(alt: str, neu: str, ausnahmen: set[Aktion], mitglied: Any = None) -> list[str]:
+    """
+    Was die bisherige Seite anbietet und die neue nicht: Links und Formulare (die neue darf Felder ergänzen). Wege,
+    deren Ziel-View ``mitglied`` abweist, zeigt die neue Seite nicht mehr (Knöpfe ohne Recht ausblenden, #951).
+    """
+    anfrage = SimpleNamespace(membership=mitglied, organization=getattr(mitglied, "organization", None))
     bisher, jetzt = _aktionen(alt), _aktionen(neu)
-    fehlt = [f"Link {a}" for a in sorted(bisher.links - jetzt.links - ausnahmen)]
+    fehlt = [f"Link {a}" for a in sorted(bisher.links - jetzt.links - ausnahmen) if ziel_erlaubt(anfrage, a[1])]
     for methode, ziel, felder in bisher.formulare:
-        if (methode, ziel, ()) in ausnahmen:
+        if (methode, ziel, ()) in ausnahmen or not ziel_erlaubt(anfrage, ziel):
             continue
         if not any(m == methode and z == ziel and felder <= f for m, z, f in jetzt.formulare):
             fehlt.append(f"Formular {methode} {ziel!r} {sorted(felder)}")
@@ -516,6 +522,9 @@ AUSNAHMEN: dict[str, set[Aktion]] = {
     "work:meetings?view=all&time=all": {("GET", "?time=all&view=all", ())},
     # Zeitraum als Textlinks: der gewählte ist Text mit aria-current statt eines Links auf die Seite selbst
     "work:faction?time=upcoming": {("GET", "?time=upcoming", ())},
+    # „Zurück zur Übersicht“ entfällt: Die Übersicht ist der Leerzustand der Suche (#1823), Seitenleiste und Reiter
+    # „Suche“ führen direkt dorthin (Organisation ``fraktion-test`` aus conftest.py)
+    "work:ris_files": {("GET", "/work/fraktion-test/ris/", ())},
 }
 
 
@@ -553,7 +562,8 @@ def test_keine_funktion_der_bisherigen_seite_entfaellt(welt: Welt, client_for: A
         assert seite.neu in [t.name for t in neu.templates], rolle
         alt_html, neu_html = alt.content.decode(), neu.content.decode()
         assert 'data-gestaltung="neu"' in neu_html, rolle
-        fehlt.extend(f"{rolle}: {f}" for f in _fehlt(alt_html, neu_html, AUSNAHMEN.get(seite.schluessel, set())))
+        ausnahmen = AUSNAHMEN.get(seite.schluessel, set())
+        fehlt.extend(f"{rolle}: {f}" for f in _fehlt(alt_html, neu_html, ausnahmen, mitglied))
     assert gesehen, "keine Rolle sieht die Seite – der Vergleich wäre leer"
     assert not fehlt, "\n".join(fehlt)
 
@@ -907,3 +917,20 @@ def test_gremienfilter_nennt_gremien_ungekuerzt(welt: Welt, client_for: Any) -> 
     )
     html = _neu(welt, client_for, "vorsitz", "work:meetings", {"view": "all", "time": "all"})
     assert f"{lang}</option>" in html
+
+
+def test_bisheriger_kalender_mit_derselben_komponente(welt: Welt, client_for: Any) -> None:
+    """Schalter aus: dieselbe Kalender-Komponente wie im neuen Rahmen, ohne Inline-Skript und -Stil (#172)."""
+    _schalter(welt.org, False)
+    slug = welt.org.slug
+    antwort = client_for(welt.rollen["leser"].user).get(reverse("work:meetings_calendar", kwargs={"org_slug": slug}))
+    ereignisse = reverse("work:meetings_calendar_events", kwargs={"org_slug": slug})
+
+    assert antwort.status_code == 200
+    assert "work/meetings/calendar.html" in [t.name for t in antwort.templates]
+    html = antwort.content.decode()
+    # In der Karte: Fläche und Knöpfe im Dunkelmodus in der Kartenfarbe (static/css/sitzungs-kalender.css)
+    assert f'x-data="sitzungsKalender" data-ereignisse="{ereignisse}" class="wf sitzungs-kalender auf-karte"' in html
+    vorlage = (VORLAGEN / "work/meetings/calendar.html").read_text(encoding="utf-8")
+    assert "<style" not in vorlage and "#6366f1" not in vorlage
+    assert _inline_skripte(vorlage) == 0

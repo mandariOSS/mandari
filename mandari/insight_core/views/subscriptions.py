@@ -5,7 +5,6 @@ Views für Mandari Insight Core.
 Server-Side Rendering mit Django Templates + HTMX.
 """
 
-import logging
 from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
@@ -142,49 +141,16 @@ class SubscribeView(ActiveBodyRequiredMixin, TemplateView):
             # Adresse, damit niemand an ihr ablesen kann, ob eine fremde Adresse ein Abo hat.
             return render(request, "partials/subscribe_success.html", {"message": ABO_ANTWORT})
 
-        # Bestätigungsmail senden – je Empfängeradresse gedrosselt (die Antwort bleibt gleich)
+        # Um Bestätigung bitten – je Empfängeradresse gedrosselt (die Antwort bleibt gleich); die Mail geht aus der
+        # Anfrage oder aus dem Abonnement insight.benachrichtigung (#529)
         if not throttle.mail_address_exceeded(email):
-            _send_confirmation_email(subscriber)
+            abos.bestaetigung_anfordern(subscriber)
 
         return render(
             request,
             "partials/subscribe_success.html",
             {"message": ABO_ANTWORT},
         )
-
-
-def _send_confirmation_email(subscriber):
-    """Sendet Double-Opt-In-Bestätigungsmail."""
-    from django.conf import settings as django_settings
-
-    from apps.common import mail
-    from apps.common.email import render_email
-
-    site_url = getattr(django_settings, "SITE_URL", "http://localhost:8000")
-    confirm_url = f"{site_url}/insight/abo/bestaetigen/{subscriber.token}/"
-
-    subject = "Bitte bestätigen Sie Ihr Mandari-Abo"
-
-    html_message, text_message = render_email(
-        "emails/insight_confirm.html",
-        {
-            "subscriber": subscriber,
-            "confirm_url": confirm_url,
-            "site_url": site_url,
-        },
-    )
-
-    try:
-        mail.send(
-            kind="insight.abo",
-            subject=subject,
-            body=text_message,
-            html_body=html_message,
-            from_email=getattr(django_settings, "INSIGHT_DIGEST_FROM_EMAIL", "") or None,
-            to=[subscriber.email],
-        )
-    except Exception as e:
-        logging.getLogger(__name__).warning(f"Failed to send confirmation email: {e}")
 
 
 @require_http_methods(["GET", "POST"])

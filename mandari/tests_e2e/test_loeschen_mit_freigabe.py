@@ -18,7 +18,7 @@ from playwright.sync_api import expect
 
 from apps.work.faction.models import FactionAgendaItem, FactionAttendance, FactionMeeting, FactionProtocolEntry
 from tests_e2e.conftest import ADMIN_PASSWORD as PASSWORD
-from tests_e2e.conftest import AXE_PATH, AxeResult, BrowserProblems
+from tests_e2e.conftest import AxeResult, BrowserProblems, axe_einspielen
 
 
 def _sitzung(admin: Any, neuer_rahmen: bool) -> FactionMeeting:
@@ -42,7 +42,7 @@ def _sitzung(admin: Any, neuer_rahmen: bool) -> FactionMeeting:
 
 
 def _axe_dialog(page: Any, selector: str) -> AxeResult:
-    page.add_script_tag(content=AXE_PATH.read_text(encoding="utf-8"))
+    axe_einspielen(page)
     ergebnis = page.evaluate(
         "async (sel) => await axe.run({ include: [[sel]] }, { resultTypes: ['violations'], "
         "runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] } })",

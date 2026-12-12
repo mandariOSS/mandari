@@ -33,7 +33,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
-from django.db.models import Exists, OuterRef, Q, QuerySet
+from django.db.models import Q, QuerySet
 from django.http import HttpRequest, HttpResponseBase
 from django.urls import reverse
 
@@ -193,10 +193,10 @@ def sitzungen_mit_inhalt(sitzungen: QuerySet[Any], jetzt: datetime) -> QuerySet[
     Die Niederschrift gilt hier schon mit einem Verweis der Quelle; ob die Datei noch existiert, prüft nur die Seite
     (``ris_selectors.protocol_file``). In der Produktion führt jeder Verweis auf eine Datei.
     """
-    from ..models import OParlAgendaItem
+    from hub.ris import selectors as ris_selectors
 
     return sitzungen.filter(
-        Exists(OParlAgendaItem.objects.filter(meeting=OuterRef("pk"), deleted=False))
+        ris_selectors.has_agenda()
         | (Q(raw_json__has_key="resultsProtocol") & ~Q(raw_json__resultsProtocol=None))
         | (Q(raw_json__has_key="verbatimProtocol") & ~Q(raw_json__verbatimProtocol=None))
         | Q(start__gte=jetzt, start__lte=jetzt + SITZUNG_OHNE_INHALT_VORLAUF)
@@ -210,23 +210,14 @@ def vorgaenge_mit_inhalt(vorgaenge: QuerySet[Any], jetzt: datetime) -> QuerySet[
     Alte Vorgänge ohne Text zeigen nur Titel und Dateinamen. Sie bleiben im Index erlaubt und über die Listen
     erreichbar, sollen aber nicht um das knappe Crawl-Budget konkurrieren. Sobald ihr Text vorliegt, kommen sie dazu.
     """
-    from ..models import OParlFile
+    from hub.ris import selectors as ris_selectors
 
-    return vorgaenge.filter(
-        Exists(OParlFile.objects.filter(paper=OuterRef("pk"), deleted=False, text_extraction_status="completed"))
-        | Q(date__gte=jetzt - VORGANG_OHNE_TEXT_SITEMAP)
-    )
+    return vorgaenge.filter(ris_selectors.has_extracted_text() | Q(date__gte=jetzt - VORGANG_OHNE_TEXT_SITEMAP))
 
 
 # ---------------------------------------------------------------------------
 # Personen
 # ---------------------------------------------------------------------------
-
-
-def laufend_q(stichtag: date, prefix: str = "") -> Q:
-    """Mitgliedschaft läuft am Stichtag: ohne Ende oder mit Ende am bzw. nach dem Stichtag."""
-    feld = f"{prefix}__" if prefix else ""
-    return Q(**{f"{feld}end_date__isnull": True}) | Q(**{f"{feld}end_date__gte": stichtag})
 
 
 def mit_laufender_mitgliedschaft(personen: QuerySet[Any], stichtag: date) -> QuerySet[Any]:
@@ -237,13 +228,13 @@ def mit_laufender_mitgliedschaft(personen: QuerySet[Any], stichtag: date) -> Que
     gelöscht, in einem nicht gelöschten Gremium, ohne Ende oder mit Ende ab dem Stichtag, ohne Zugänge zum RIS
     („Informationssystem“). Test- und Platzhalterkonten zählen nie (Issue #1258).
     """
-    from ..models import OParlMembership
+    from hub.ris import selectors as ris_selectors
+
     from .testkonten import systemrolle_q, testkonto_q
 
-    laufende = OParlMembership.objects.filter(
-        laufend_q(stichtag), person=OuterRef("pk"), deleted=False, organization__deleted=False
-    ).exclude(systemrolle_q())
-    return personen.exclude(testkonto_q()).filter(Exists(laufende))
+    return personen.exclude(testkonto_q()).filter(
+        ris_selectors.has_current_membership(stichtag, exclude=systemrolle_q())
+    )
 
 
 def robots_fuer_person(seo: dict[str, Any], laufende_mitgliedschaften: Any) -> dict[str, Any]:
@@ -300,16 +291,16 @@ def stadtseiten(hoechstens: int = STADTSEITEN_HOECHSTENS) -> list[Stadtseite]:
     Gelistete Kommunen mit Slug, alphabetisch, höchstens ``hoechstens``; vorübergehend abgeschaltete Kommunen
     (Issue #618) fehlen. Eine Abfrage über wenige Spalten.
     """
-    from ..models import OParlBody
+    from hub.ris import selectors as ris_selectors
+
     from ..publication import paused_body_ids
 
     pausiert = paused_body_ids()
     kommunen = [
         body
-        for body in OParlBody.objects.listed()
-        .exclude(slug__isnull=True)
-        .exclude(slug="")
-        .only("id", "slug", "name", "short_name", "display_name", "is_listed", "deleted")
+        for body in ris_selectors.listed_bodies_with_slug().only(
+            "id", "slug", "name", "short_name", "display_name", "is_listed", "deleted"
+        )
         if str(body.pk) not in pausiert
     ]
     kommunen.sort(key=lambda body: _sortierschluessel(body.get_display_name()))

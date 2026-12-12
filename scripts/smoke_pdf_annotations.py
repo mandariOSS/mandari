@@ -341,7 +341,8 @@ check("RIS-Sektion vorhanden", 'id="section-ris"' in html)
 check("'Im neuen Tab öffnen' in der Vorschau", "Im neuen Tab öffnen" in html)
 check("Anmerkungs-Eingabe (Seitenwahl)", "Anmerkung zu Seite" in html)
 check("Seitensprung-Anker (#page=N)", "#page=" in bundle)
-check("iframe-Vorschau (RIS-Muster)", "preview.frameSrc" in html and "<iframe" in html)
+# Das iframe legt die Komponente eingebettet erst im Browser an (am iframe keine Alpine-Ausdrücke, CSP-Build #172)
+check("iframe-Vorschau (RIS-Muster)", 'data-quelle="preview.frameSrc"' in html and 'x-data="eingebettet"' in html)
 
 # Reihenfolge im DOM: Position -> RIS-Dokumente -> Redebeitrag -> Anhänge
 pos_i = html.find('id="section-position"')

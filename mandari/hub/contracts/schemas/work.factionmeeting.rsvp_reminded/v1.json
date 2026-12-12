@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:event:work.factionmeeting.rsvp_reminded:v1",
+  "title": "Eingeladene ohne Rückmeldung erinnert",
+  "description": "„Offene erinnern“: Alle Eingeladenen einer Fraktionssitzung ohne Zu- oder Absage sollen eine Erinnerung bekommen. Aggregat: FactionMeeting.",
+  "x-kind": "event",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "faction_meeting",
+    "organization"
+  ],
+  "properties": {
+    "faction_meeting": {
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "organization": {
+      "description": "Organisation der Sitzung.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "faction_meeting": "12345678-9abc-4def-8123-456789abcdef",
+      "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d"
+    }
+  ]
+}

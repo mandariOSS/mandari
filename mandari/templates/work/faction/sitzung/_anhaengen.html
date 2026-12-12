@@ -39,7 +39,7 @@
                         <li>
                             <button type="button" @click="verknuepfen(t.id)">
                                 <span x-text="t.nummer ? t.nummer + ' · ' + t.titel : t.titel"></span>
-                                <small x-text="[t.art, t.datum].filter(Boolean).join(', ')"></small>
+                                <small x-text="$aufzaehlen([t.art, t.datum])"></small>
                             </button>
                         </li>
                     </template>

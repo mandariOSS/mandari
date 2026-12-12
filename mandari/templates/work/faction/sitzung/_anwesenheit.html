@@ -3,7 +3,9 @@
 {# Gruppen Stimmberechtigt, Weitere Mitglieder, Gäste; je Person ein Klick: vor Ort, online, entschuldigt (Issue #1166) #}
 {# Je Gruppe nach dem angezeigten Namen; „Nicht eingeladen“: aktive Mitglieder ohne Teilnahme, ein Klick trägt sie ein (Issue #1436) #}
 {# Kontext: meeting, anw, quorum, rechte, rollen_auswahl, sitzung_urls, oob_kopf (Antwort einer Aktion: Kopf mit austauschen) #}
+{# Echtzeit (Issue #1821): Ändert jemand die Anwesenheit, lädt die Liste samt Kopf über sitzung_urls.anwesenheit nach #}
 <aside class="fs-anw" id="fs-anwesenheit" aria-labelledby="fs-anw-h" x-show="anwesenheitOffen || breit" x-cloak x-data="anwesenheitsListe"
+       data-echtzeit="fraktionssitzung.{{ meeting.pk }}" data-echtzeit-url="{{ sitzung_urls.anwesenheit }}"
        @htmx:before-swap="rollstandMerken()"
        @click.outside="anwesenheitAussen($event)">
     <div class="fs-anw-kopf">

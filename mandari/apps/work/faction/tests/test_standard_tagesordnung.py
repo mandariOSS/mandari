@@ -18,6 +18,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.tests.factories import OrganizationFactory
 from apps.work.faction.agenda import apply_standard_agenda
 from apps.work.faction.generation import generate_meetings_for_schedule
@@ -60,7 +61,9 @@ def _anlegen(client: Any, org: Any, **extra: str) -> FactionMeeting:
     data = {"title": "Fraktionssitzung", "start_date": "2030-03-04", "start_time": "18:00", **extra}
     response = client.post(reverse("work:faction", kwargs={"org_slug": org.slug}), data)
     assert response.status_code == 302
-    return FactionMeeting.objects.get(organization=org, title=data["title"])
+    return FactionMeeting.objects.get(
+        pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == data["title"])
+    )
 
 
 @pytest.mark.django_db
@@ -75,7 +78,7 @@ def test_neue_sitzung_erhaelt_standard_tops_nach_dem_genehmigungs_top(
         ("NÖ 1", "Personalien", "internal"),
         ("3", "Termine", "public"),
     ]
-    assert meeting.agenda_items.get(title="Beschlüsse").standard_item == standard[0]
+    assert filtern(meeting.agenda_items, title="Beschlüsse").get().standard_item == standard[0]
     assert meeting.agenda_items.get(is_approval_item=True).standard_item is None
 
 
@@ -173,7 +176,9 @@ def test_bestehende_sitzungen_bleiben_unveraendert(org: Any, vorsitz: Any, clien
 
     client_for(vorsitz.user).post(url, {"section": "add_standard_item", "title": "Termine"})
 
-    assert FactionStandardAgendaItem.objects.filter(organization=org, title="Termine").exists()
+    assert FactionStandardAgendaItem.objects.filter(
+        pk__in=pks_wo(FactionStandardAgendaItem.objects.filter(organization=org), "title", lambda w: w == ("Termine"))
+    ).exists()
     assert _tagesordnung(bestehend) == [("1", "Haushalt", "public")]
 
 
@@ -189,7 +194,7 @@ def test_uebernahme_ist_idempotent_und_laesst_abgesagte_aus(
     )
 
     assert apply_standard_agenda(meeting) == 3
-    meeting.agenda_items.filter(title="Termine").delete()
+    filtern(meeting.agenda_items, title="Termine").delete()
     assert apply_standard_agenda(meeting) == 0
     assert apply_standard_agenda(abgesagt) == 0
 
@@ -207,7 +212,7 @@ def test_entfernter_standard_top_bleibt_in_angelegten_sitzungen(
     client_for(vorsitz.user).post(url, {"section": "delete_standard_item", "item_id": str(standard[0].id)})
 
     assert not FactionStandardAgendaItem.objects.filter(id=standard[0].id).exists()
-    item = meeting.agenda_items.get(title="Beschlüsse")
+    item = filtern(meeting.agenda_items, title="Beschlüsse").get()
     assert item.standard_item is None
 
 
@@ -220,7 +225,9 @@ def test_einstellungen_anlegen_verschieben_und_vorschlag_uebernehmen(org: Any, v
     titel = list(FactionStandardAgendaItem.objects.filter(organization=org).values_list("title", flat=True))
     assert titel == ["Beschlüsse", "Politische Arbeit", "Termine", "Presse und Social Media", "Sonstiges"]
 
-    termine = FactionStandardAgendaItem.objects.get(organization=org, title="Termine")
+    termine = FactionStandardAgendaItem.objects.get(
+        pk__in=pks_wo(FactionStandardAgendaItem.objects.filter(organization=org), "title", lambda w: w == ("Termine"))
+    )
     client.post(url, {"section": "move_standard_item", "item_id": str(termine.id), "direction": "up"})
     client.post(url, {"section": "add_standard_item", "title": "Personalien", "visibility": "internal"})
     client.post(url, {"section": "add_standard_suggestion"})
@@ -256,7 +263,9 @@ def test_nicht_oeffentliche_standard_tops_nur_fuer_vereidigte(
     assert "Personalien" not in html
     assert "1 nicht-öffentlicher Punkt" in html
     assert "Personalien" not in liste
-    assert not FactionStandardAgendaItem.objects.filter(title="Vertragssache").exists()
+    assert not FactionStandardAgendaItem.objects.filter(
+        pk__in=pks_wo(FactionStandardAgendaItem.objects.filter(), "title", lambda w: w == ("Vertragssache"))
+    ).exists()
     assert FactionStandardAgendaItem.objects.filter(id=standard[1].id).exists()
 
 

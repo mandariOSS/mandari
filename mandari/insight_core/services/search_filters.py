@@ -19,6 +19,9 @@ Parameter                 Bedeutung                           ältere Schreibwei
 ``sort``                  ``relevance`` oder ``newest``
 ``page``                  Seite                               ``seite`` (Work)
 ``ort``                   ``aus`` = Nur Wortsuche (Bürgerportal)
+``ohne``                  abgewählte Erkennung: ``gremium``,
+                          ``art``, ``jahr``, ``stadtteil``
+                          (mehrfach, #940)
 ========================  ==================================  ===========================================
 
 Das Bürgerportal liest dieselbe Klasse mit ``from_get(…, portal=True)``: Gremium, Art als Originalwert, Kommune und
@@ -57,6 +60,8 @@ PERIODS: Final = (
 PERIOD_CUSTOM: Final = "frei"
 SORTS: Final = (("relevance", "Relevanz"), ("newest", "Neueste"))
 MAX_QUERY_LENGTH: Final = 200
+#: Abwählbare Erkennungen aus der Eingabe (``search_absicht``; ``ort=aus`` schaltet den Stadtteil zusätzlich ab)
+ERKENNUNGEN: Final = ("gremium", "art", "jahr", "stadtteil")
 
 
 def _iso_date(value: str | None) -> str:
@@ -92,8 +97,10 @@ class SearchQuery:
     #: Arten, zusammengefasst (``normalize_paper_type``, Parameter ``paper_type``, mehrfach)
     paper_types: list[str] = field(default_factory=list)
     sort: str = "relevance"
-    #: Ortsband (Bürgerportal); ``ort=aus`` heißt „Nur Wortsuche“
+    #: Ortsband und Stadtteil (Bürgerportal); ``ort=aus`` heißt „Nur Wortsuche“
     ort: bool = True
+    #: Abgewählte Erkennungen aus der Eingabe (``ERKENNUNGEN``, Bürgerportal, Issue #940)
+    ohne: list[str] = field(default_factory=list)
 
     @classmethod
     def from_get(cls, get: QueryDict, *, portal: bool = False) -> SearchQuery:
@@ -129,6 +136,7 @@ class SearchQuery:
             paper_types=[v for v in dict.fromkeys(get.getlist("paper_type")) if v][:20],
             sort=sort if sort in {s[0] for s in SORTS} else "relevance",
             ort=get.get("ort", "") != "aus",
+            ohne=[v for v in ERKENNUNGEN if v in get.getlist("ohne")],
         )
 
     @property
@@ -196,6 +204,7 @@ class SearchQuery:
             teile.append(("sort", neu.sort))
         if not neu.ort:
             teile.append(("ort", "aus"))
+        teile += [("ohne", v) for v in ERKENNUNGEN if v in neu.ohne]
         if neu.page > 1:
             teile.append(("page", str(neu.page)))
         return "?" + urlencode(teile)

@@ -2,7 +2,7 @@
 """
 Rendering der Mitglied-Detailseite (Hotspot-Zerlegung, Issue #174):
 Die Seite besteht aus `member_detail.html` und den Partials unter
-`work/organization/partials/_member_*.html`; Bestätigungen laufen über `confirmAction`
+`work/organization/partials/_member_*.html`; Bestätigungen laufen über `$bestaetigtAbsenden` (`confirmAction`)
 statt `onsubmit="confirm(…)"`, das Vereidigungs-Formular über Alpine statt `onchange`.
 """
 
@@ -56,7 +56,7 @@ def test_member_detail_renders_partials_without_inline_handlers(
     assert 'name="action" value="update_sworn_in"' in html
     assert '@change="$el.form.submit()"' in html
     assert "Mitglied deaktivieren" in html
-    assert "confirmAction({title: 'Mitglied entfernen'" in html
+    assert "$bestaetigtAbsenden({title: 'Mitglied entfernen'" in html
     assert "Keine Kommune verknüpft" in html
 
     used = {t.name for t in response.templates if t.name}

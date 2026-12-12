@@ -19,8 +19,9 @@ from typing import Any
 
 import pytest
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.notifications.models import Notification
-from apps.work.support.models import SupportTicket, SupportTicketMessage
+from apps.work.support.models import SupportTicket
 from apps.work.tasks.models import Task, TaskLabel
 from tests_e2e.conftest import ADMIN_PASSWORD, BrowserProblems, wait_for_bundle, wait_for_component
 
@@ -120,11 +121,19 @@ def test_ticket_laedt_nachrichten_nach_und_neues_ticket(
     ticket.set_description_encrypted("Fehlt.")
     ticket.save()
     basis = _anmelden(page, live_server, vorsitz)
-    _oeffnen(page, f"{basis}/support/{ticket.id}/")
+    seite = f"{basis}/support/{ticket.id}/"
+    _oeffnen(page, seite)
     wait_for_component(page, "ticketVerlauf")
-    antwort = SupportTicketMessage(ticket=ticket, author_membership=vorsitz)
-    antwort.set_content_encrypted("Nachtrag aus einem anderen Fenster")
-    antwort.save()
+    # Antwort wie aus einem anderen Fenster: über den Server, der danach den Echtzeit-Hinweis schickt (Issue #1821).
+    # Direkt in der Datenbank angelegt, käme der Hinweis aus dem Test-Thread und erreichte den Socket nicht zuverlässig.
+    csrf = next(c["value"] for c in page.context.cookies() if c["name"] == "csrftoken")
+    antwort = page.request.post(
+        seite,
+        form={"action": "reply", "content": "Nachtrag aus einem anderen Fenster", "csrfmiddlewaretoken": csrf},
+        headers={"Referer": seite},
+        max_redirects=0,
+    )
+    assert antwort.status in (200, 302), antwort.status
     expect(page.get_by_test_id("ticket-nachrichten")).to_contain_text(
         "Nachtrag aus einem anderen Fenster", timeout=12000
     )
@@ -210,6 +219,12 @@ def test_aufgaben_board(page: Any, live_server: Any, vorsitz: Any, axe: Any, pro
     expect(blatt).to_be_visible()
     titel = blatt.get_by_role("textbox", name="Aufgabentitel")
     expect(titel).to_have_value("Rede vorbereiten")
+    # Innen im neuen Stil (Entscheidung 07.12.2026): Abschnitte mit Überschrift statt Kästen, Label als Punkt mit Text
+    for abschnitt in ("Labels", "Checkliste", "Anhänge", "Aktivität"):
+        expect(blatt.get_by_role("heading", name=abschnitt).first).to_be_visible()
+    # Nur die sichtbare Liste der Aufgabe; die zugeklappte Auswahl darunter nennt das Label auch
+    expect(blatt.locator("#panel-labels li:visible", has_text="Presse").locator("span.rounded-full")).to_have_count(1)
+    assert not axe().failing, axe().describe()
 
     # Speichern im Panel tauscht die Karte in der neuen Fassung (OOB über X-Work-Gestaltung)
     titel.fill("Rede für den Rat vorbereiten")
@@ -288,7 +303,10 @@ def test_neue_aufgabe_zuweisen(
     page.get_by_label("Titel").fill("Haushaltsrede")
     page.get_by_role("button", name="Aufgabe erstellen").click()
     page.wait_for_load_state("networkidle")
-    assert Task.objects.get(title="Haushaltsrede").assigned_to_id == kollegin.id
+    assert (
+        Task.objects.get(pk__in=pks_wo(Task.objects.filter(), "title", lambda w: w == "Haushaltsrede")).assigned_to_id
+        == kollegin.id
+    )
 
     # Sichtbarkeit: Vorauswahl vom Server, in der bisherigen Seite färbt Alpine die Wahl und zeigt den Hinweis
     _oeffnen(page, f"{basis}/tasks/create/")

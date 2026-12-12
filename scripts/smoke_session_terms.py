@@ -59,6 +59,7 @@ prepare_database(PROJECT_DIR)
 from datetime import date  # noqa: E402
 
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.session.models import (  # noqa: E402
     SessionAuditLog,
     SessionLegislativeTerm,
@@ -124,13 +125,13 @@ resp = admin.post(
     f"{base}/settings/terms/save/",
     {"name": "Wahlperiode 2020-2025", "start_date": "2020-11-01", "end_date": "2025-10-31"},
 )
-term_old = SessionLegislativeTerm.objects.filter(tenant=tenant, name="Wahlperiode 2020-2025").first()
+term_old = filtern(SessionLegislativeTerm.objects, tenant=tenant, name="Wahlperiode 2020-2025").first()
 check("Periode angelegt", resp.status_code == 302 and term_old is not None)
 
 resp = viewer.post(f"{base}/settings/terms/save/", {"name": "Hack", "start_date": "2020-01-01"})
 check(
     "Periode anlegen ohne Recht -> 403",
-    resp.status_code == 403 and not SessionLegislativeTerm.objects.filter(name="Hack").exists(),
+    resp.status_code == 403 and not filtern(SessionLegislativeTerm.objects, name="Hack").exists(),
 )
 
 # Bearbeiten
@@ -146,7 +147,7 @@ resp = admin.post(
     f"{base}/settings/terms/save/",
     {"name": "Kaputt", "start_date": "2030-01-01", "end_date": "2020-01-01"},
 )
-check("Beginn nach Ende wird abgelehnt", not SessionLegislativeTerm.objects.filter(name="Kaputt").exists())
+check("Beginn nach Ende wird abgelehnt", not filtern(SessionLegislativeTerm.objects, name="Kaputt").exists())
 
 # Tenant-Isolation: fremde Periode nicht bearbeitbar
 foreign_term = SessionLegislativeTerm.objects.create(tenant=other_tenant, name="Fremde Periode")
@@ -189,7 +190,7 @@ resp = admin.post(
         "is_public": "on",
     },
 )
-meeting_old = SessionMeeting.objects.filter(tenant=tenant, name="Ratssitzung Juni").first()
+meeting_old = filtern(SessionMeeting.objects, tenant=tenant, name="Ratssitzung Juni").first()
 check(
     "Sitzung erhält Wahlperiode automatisch",
     meeting_old is not None and meeting_old.legislative_term_id == term_old.id,
@@ -213,7 +214,7 @@ resp = admin.post(
     f"{base}/settings/terms/change/",
     {"name": "Wahlperiode 2025-2030", "start_date": "2025-11-01", "end_date": "2030-10-31", "mode": "carry"},
 )
-term_new = SessionLegislativeTerm.objects.filter(tenant=tenant, name="Wahlperiode 2025-2030").first()
+term_new = filtern(SessionLegislativeTerm.objects, tenant=tenant, name="Wahlperiode 2025-2030").first()
 check("Neue Periode angelegt", resp.status_code == 302 and term_new is not None)
 
 term_old.refresh_from_db()
@@ -242,7 +243,11 @@ check("Alte Sitzung bleibt in alter Periode", meeting_old.legislative_term_id ==
 check(
     "Periodenwechsel im Audit-Log",
     SessionAuditLog.objects.filter(
-        tenant=tenant, model_name="SessionLegislativeTerm", changes__has_key="periodenwechsel"
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(tenant=tenant, model_name="SessionLegislativeTerm"),
+            "changes",
+            lambda w: isinstance(w, dict) and ("periodenwechsel") in w,
+        )
     ).exists()
     or SessionAuditLog.objects.filter(tenant=tenant, model_name="SessionLegislativeTerm").exclude(changes={}).exists(),
 )
@@ -257,7 +262,7 @@ resp = admin.post(
         "is_public": "on",
     },
 )
-meeting_new = SessionMeeting.objects.filter(tenant=tenant, name="Konstituierende Sitzung").first()
+meeting_new = filtern(SessionMeeting.objects, tenant=tenant, name="Konstituierende Sitzung").first()
 check(
     "Neue Sitzung in neuer Periode",
     meeting_new is not None and meeting_new.legislative_term_id == term_new.id,

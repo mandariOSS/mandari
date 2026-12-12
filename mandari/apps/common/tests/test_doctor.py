@@ -52,6 +52,7 @@ from apps.common.models import SiteSettings
 from apps.common.tests import test_umgebung_compose as compose
 from apps.events import presence
 from insight_core import doctor as ablage
+from insight_core.services import dienste as geodienste
 from insight_core.services import object_storage
 
 REPO = Path(__file__).resolve().parents[4]
@@ -76,6 +77,25 @@ SMTP_PASSWORT = "GEHEIM-smtp-passwort-systemeinstellungen-4711"
 SMTP_BENUTZER = "GEHEIM-smtp-benutzer@mail.invalid"
 KURZ = "kurzGEHEIM"  # kürzer als kern.MINDESTLAENGE: Nur feste Meldungstexte halten es draußen
 TEILE = ("GEHEIM", "4711")
+
+
+@pytest.fixture(autouse=True)
+def kein_netz(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keine Prüfung fragt in diesen Tests Dienste außer Haus an (Suchindex, KI, Texterkennung, Geodienste)."""
+    import httpx
+
+    from apps.common.doctor import ki as ki_pruefung
+
+    def gesperrt(*args: Any, **kwargs: Any) -> Any:
+        raise httpx.ConnectError("im Test kein Netz")
+
+    def urlopen_gesperrt(*args: Any, **kwargs: Any) -> Any:
+        raise ConnectionRefusedError("im Test kein Netz")
+
+    monkeypatch.setattr(ablage, "_abruf", gesperrt)
+    monkeypatch.setattr(ki_pruefung, "_modellliste", gesperrt)
+    monkeypatch.setattr("insight_search.doctor.urllib.request.urlopen", urlopen_gesperrt)
+    monkeypatch.setattr(geodienste, "warten", lambda url, dienst, max_wait=None: True)
 
 
 def _ohne_geheimnis(text: str) -> None:
@@ -198,11 +218,19 @@ def test_register_kennt_die_pruefungen_in_fester_reihenfolge() -> None:
         "umgebung",
         "umgebung-datei",
         "datenbank",
+        "tresor",
         "cache",
         "smtp",
         "objektspeicher",
+        "suchindex",
+        "ingestor",
         "aufgaben",
         "worker",
+        "schalter",
+        "ki",
+        "texterkennung",
+        "texterkennung-extern",
+        "geodienste",
     ]
     with pytest.raises(ValueError, match="schon registriert"):
         kern.pruefung("datenbank", "Doppelt")(lambda kontext: ok("nein"))
@@ -951,6 +979,49 @@ def alles_voller_geheimnisse(
 
     monkeypatch.setattr(object_storage, "probe", objektspeicher_kaputt)
     _systemeinstellungen()
+
+    # Teil 2 (Suchindex, Ingestor, KI, Texterkennung, Geodienste): jeder Dienst scheitert mit Geheimnis im Text
+    import urllib.error
+
+    import httpx
+
+    from apps.common.doctor import ki as ki_pruefung
+    from apps.common.models import AISettings
+    from insight_sync import doctor as ingestor
+
+    settings.ELASTICSEARCH_URL = f"http://es:{GEHEIM['OBJ_SECRET']}@es.invalid:9200"
+
+    def suchindex_kaputt(url: str, timeout: float) -> Any:
+        raise urllib.error.URLError(f"keine Verbindung zu {url}")
+
+    monkeypatch.setattr("insight_search.doctor.urllib.request.urlopen", suchindex_kaputt)
+    monkeypatch.setattr(ingestor, "ingestor_activity", lambda: None)
+    settings.KI_ERLAUBTE_HOSTS = ["ki.invalid", "ocr.invalid"]
+    ki = AISettings(
+        pk=1,
+        provider="eigener",
+        base_url="https://ki.invalid/v1",
+        model_name="modell",
+        anzeigename="KI",
+        verarbeitungsort="EU",
+    )
+    ki.set_api_key(GEHEIM["MISTRAL_API_KEY"] + "-ki")
+    ki.save()
+
+    def ki_kaputt(basis: str, schluessel: str, zeitgrenze: float) -> Any:
+        raise httpx.ConnectError(f"Bearer {schluessel} an {basis} abgelehnt")
+
+    monkeypatch.setattr(ki_pruefung, "_modellliste", ki_kaputt)
+    settings.TEXT_EXTRACTION_RUNNER = "ingestor"
+    monkeypatch.setattr("insight_core.doctor.shutil.which", lambda programm: None)
+    settings.MISTRAL_API_KEY = GEHEIM["MISTRAL_API_KEY"]
+    settings.MISTRAL_BASE_URL = "https://ocr.invalid/v1"
+
+    def abruf_kaputt(url: str, kopf: dict[str, str], zeitgrenze: float) -> Any:
+        raise httpx.ConnectError(f"{kopf} an {url}")
+
+    monkeypatch.setattr(ablage, "_abruf", abruf_kaputt)
+    monkeypatch.setattr(geodienste, "warten", lambda url, dienst, max_wait=None: True)
     mailserver.fehler_bei["login"] = smtplib.SMTPAuthenticationError(
         535, f"5.7.8 {SMTP_BENUTZER}:{SMTP_PASSWORT} rejected".encode()
     )
@@ -989,11 +1060,20 @@ def test_keine_ausgabe_nennt_ein_geheimnis(
         "umgebung": "fehler",
         "umgebung-datei": "warnung",
         "datenbank": "ok",
+        # ohne eigenen Schlüsseltresor (TRESOR_DATABASE_URL leer) ein Hinweis, Issue #1696
+        "tresor": "warnung",
         "cache": "fehler",
         "smtp": "fehler",
         "objektspeicher": "fehler",
+        "suchindex": "fehler",
+        "ingestor": "uebersprungen",
         "aufgaben": "ok",
         "worker": "fehler",
+        "schalter": "ok",
+        "ki": "fehler",
+        "texterkennung": "warnung",
+        "texterkennung-extern": "fehler",
+        "geodienste": "warnung",
     }
     aufgezeichnet = capsys.readouterr()
     text = "\n".join([*gesamt, caplog.text, aufgezeichnet.out, aufgezeichnet.err])

@@ -23,6 +23,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from PIL import Image
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.motions.import_service import MotionImportService
 from apps.work.motions.models import Motion
 from apps.work.motions.tests.test_pdf_treu import _antrag
@@ -268,7 +269,9 @@ def test_als_vorlage_speichern(page: Any, asgi_server: Any, org: Any, make_membe
     dialog.get_by_role("button", name="Vorlage speichern").click()
     expect(dialog).to_contain_text("Die Vorlage „Koalitionsantrag“ ist angelegt")
 
-    vorlage = MotionTemplate.objects.get(organization=org, name="Koalitionsantrag")
+    vorlage = MotionTemplate.objects.get(
+        pk__in=pks_wo(MotionTemplate.objects.filter(organization=org), "name", lambda w: w == ("Koalitionsantrag"))
+    )
     assert vorlage.letterhead is not None and vorlage.letterhead.name == "Koalition Grüne · SPD · Volt"
     neu = vorlagen.briefpapier_lesen(vorlage.letterhead)
     assert KOPFZEILE not in _pdf_text(neu)

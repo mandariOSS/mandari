@@ -68,6 +68,14 @@ class Settings(BaseSettings):
     oparl_request_timeout: int = 60  # Sekunden pro HTTP-Request (zuvor 300)
     oparl_max_retries: int = 3  # Wiederholungsversuche bei Fehlern (zuvor 5)
     oparl_retry_backoff: float = 2.0
+    # Höchstens so viele entpackte MiB liest der Client je Antwort einer Quelle (OParl-JSON, HTML-Seiten): gestreamt
+    # und begrenzt entpackt (src/client/redirects.py:read_limited). Ohne Grenze ergäbe eine kleine gepackte Antwort
+    # Hunderte Megabyte im gemeinsamen Prozess. Eine größere Antwort gilt als Abruffehler.
+    oparl_max_response_mb: int = Field(
+        default=64,
+        ge=1,
+        validation_alias=AliasChoices("INGESTOR_OPARL_MAX_RESPONSE_MB", "oparl_max_response_mb"),
+    )
     # Wartezeit je Abrufplatz; gilt nur noch mit abgeschalteter Drossel (INGESTOR_REQUEST_INTERVAL=0)
     oparl_wait_time: float = 0.05
     # Drossel je Host über alle Quellen und Prozesse (src/client/host_pacing.py): Mindestabstand in Sekunden

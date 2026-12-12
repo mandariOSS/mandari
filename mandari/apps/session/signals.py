@@ -6,6 +6,8 @@ Verbindet die Audit-Receiver (apps/session/audit.py) mit den zentralen
 Session-Models. Wird über SessionConfig.ready() geladen.
 """
 
+from typing import Any
+
 from django.db import transaction
 from django.db.models.signals import m2m_changed, post_delete, post_save, pre_delete, pre_save
 
@@ -19,9 +21,12 @@ from apps.session.models import (
     SessionAttendanceDisruption,
     SessionBody,
     SessionConsultation,
+    SessionEntschaedigungsprofil,
+    SessionEntschaedigungsregel,
     SessionFile,
     SessionFileBlob,
     SessionFileVersion,
+    SessionFraktionssitzung,
     SessionLegislativeTerm,
     SessionMeeting,
     SessionMeetingPackage,
@@ -70,6 +75,10 @@ AUDITED_MODELS = [
     SessionMonthlyAllowance,
     # Körperschaften (Issue #756): Anlegen, Bearbeiten, Standard festlegen
     SessionBody,
+    # Entschädigung 2.0 (Issue #152): Regeln, Profile (verschlüsselte Angaben nur als „geändert“), Fraktionssitzungen
+    SessionEntschaedigungsregel,
+    SessionEntschaedigungsprofil,
+    SessionFraktionssitzung,
 ]
 
 for _model in AUDITED_MODELS:
@@ -83,6 +92,16 @@ for _model in AUDITED_MODELS:
 # verschwindenden Mandanten anlegen (IntegrityError/hängende Fremdschlüssel).
 pre_delete.connect(audit.tenant_pre_delete, sender=SessionTenant, dispatch_uid="session_audit_tenant_pre_delete")
 post_delete.connect(audit.tenant_post_delete, sender=SessionTenant, dispatch_uid="session_audit_tenant_post_delete")
+
+
+def anbindungen_entfernen(sender: Any, instance: SessionTenant, **kwargs: Any) -> None:
+    """Anbindungen des Mandanten an Fremdsysteme liegen bei der Drehscheibe (ohne Fremdschlüssel): mit löschen (#593)."""
+    from hub.adapters import anbindungen
+
+    anbindungen.mandant_entfernen(f"session:{instance.pk}")
+
+
+post_delete.connect(anbindungen_entfernen, sender=SessionTenant, dispatch_uid="session_tenant_anbindungen_entfernen")
 
 
 # =============================================================================
@@ -284,6 +303,21 @@ post_save.connect(
     tenant_body_post_save,
     sender=SessionTenant,
     dispatch_uid="session_tenant_body_post_save",
+)
+
+
+def tenant_paper_kinds_post_save(sender, instance, created, **kwargs):
+    """Neuer Mandant bekommt sofort die Vorlagenarten der Grundarten (Issue #150) – wie die Datenmigration session/0087."""
+    if created and not kwargs.get("raw"):
+        from apps.session.services import vorlagenart_service
+
+        vorlagenart_service.ensure_defaults(instance)
+
+
+post_save.connect(
+    tenant_paper_kinds_post_save,
+    sender=SessionTenant,
+    dispatch_uid="session_tenant_paper_kinds_post_save",
 )
 
 
@@ -525,10 +559,20 @@ post_save.connect(
 
 
 def file_storage_post_delete(sender, instance, **kwargs):
-    """Anlage gelöscht: ihre Datei verschwindet, sofern kein Inhalt und keine andere Anlage darauf zeigt."""
+    """
+    Anlage gelöscht: ihre Datei verschwindet, sofern kein Inhalt und keine andere Anlage darauf zeigt. Ihr Inhalt
+    (samt Datenschlüssel) verschwindet, wenn ihn auch keine Fassung mehr braucht – etwa bei einer Anlage, die über
+    ``SessionFile(file=…)`` ohne Fassung entstand (öffentliche Niederschrift, #1695).
+    """
+    from apps.session.models import SessionFileBlob
     from apps.session.services import file_version_service
 
-    file_version_service.release_storage_names([instance.file.name] if instance.file else [])
+    name = str(instance.file.name or "") if instance.file else ""
+    file_version_service.release_storage_names([name] if name else [])
+    if name:
+        file_version_service.collect_garbage(
+            SessionFileBlob.objects.filter(tenant_id=instance.tenant_id, file=name).values_list("pk", flat=True)
+        )
 
 
 def blob_reference_post_delete(sender, instance, **kwargs):
@@ -627,3 +671,6 @@ for _model in (SessionAgendaItem, SessionAttendance, SessionAttendanceDisruption
     post_delete.connect(
         cockpit_post_delete, sender=_model, dispatch_uid=f"session_cockpit_{_model.__name__}_post_delete"
     )
+
+# Ablage (Issue #154): Akten mit Vorlage, Sitzung und Gremium anlegen, Änderungen für den Feed vermerken
+from apps.session.ablage import signale as ablage_signale  # noqa: E402, F401 – der Import verbindet die Signale

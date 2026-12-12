@@ -39,7 +39,7 @@ def _pick_alerts(unsent: Any, limit: int) -> tuple[list[Any], set[Any]]:
     Begrenzt wird die Zahl der gültigen Hinweise, nicht die der geprüften: Stehen vorn lauter verworfene oder
     übersprungene, rücken die dahinter nach, statt bis zum nächsten Lauf zu warten. Je Abschnitt zwei Abfragen.
     """
-    from insight_core.models import OParlPaper
+    from hub.ris import selectors as ris_selectors
 
     sendable: list[Any] = []
     discard: set[Any] = set()
@@ -51,10 +51,7 @@ def _pick_alerts(unsent: Any, limit: int) -> tuple[list[Any], set[Any]]:
         offset += len(batch)
         paper_ids = {a.entity_id for a in batch if a.entity_type == "paper"}
         papers = (
-            {
-                p.pk: p
-                for p in OParlPaper.objects.filter(pk__in=paper_ids).only("external_id", "deleted", "deletion_reason")
-            }
+            {p.pk: p for p in ris_selectors.papers_by_ids(paper_ids).only("external_id", "deleted", "deletion_reason")}
             if paper_ids
             else {}
         )

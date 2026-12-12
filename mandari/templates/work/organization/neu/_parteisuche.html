@@ -1,0 +1,17 @@
+{% load befehle %}
+{% comment %}
+Organisation › Kommune und Partei: in der Suche der eigenen Partei auffindbar (Teilen mit anderen Organisationen,
+Issue #582; Befehl work.organization.update_discoverability). Ohne organization.edit nur der Stand.
+Kontext: in_parteisuche, can_edit.
+{% endcomment %}
+{% if can_edit %}
+<form method="post" class="mt-4 space-y-3" data-testid="parteisuche">
+    {% csrf_token %}
+    {% idempotenzschluessel %}
+    <input type="hidden" name="action" value="update_discoverability">
+    {% include "work/organization/neu/_haken.html" with name="discoverable" id="discoverable" label="In der Suche der Partei auffindbar" an=in_parteisuche hilfe="Organisationen Ihrer Partei finden Sie beim Teilen von Dokumenten über den Namen. Ausgetragen erreichen andere Sie nur über Ihren genauen Kurznamen." %}
+    <c-ui.button type="submit" size="sm" variant="secondary">Speichern</c-ui.button>
+</form>
+{% else %}
+<p class="mt-4 text-sm text-gray-800 dark:text-gray-200" data-testid="parteisuche">{% include "work/organization/neu/_status.html" with an=in_parteisuche %}{% if in_parteisuche %}In der Suche der Partei auffindbar.{% else %}Aus der Suche der Partei ausgetragen.{% endif %}</p>
+{% endif %}

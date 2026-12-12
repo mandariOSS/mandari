@@ -23,6 +23,7 @@ from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo, verschluesseln
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -161,7 +162,11 @@ def _welt_2b(tenant: SessionTenant) -> dict[str, Any]:
 
     # Anträge in allen Status; der offene mit Begründung und Beschlussvorschlag, einer dringend, einer mit Gremium
     antrag = welt["antrag_obj"]
-    SessionApplication.objects.filter(pk=antrag.pk).update(justification="Weil", resolution_proposal="Bänke")
+    # update() schreibt keinen Klartext in verschlüsselte Felder (#1695): vorab verschlüsseln
+    SessionApplication.objects.filter(pk=antrag.pk).update(
+        justification=verschluesseln(antrag.tenant, "session.SessionApplication.justification", "Weil"),
+        resolution_proposal=verschluesseln(antrag.tenant, "session.SessionApplication.resolution_proposal", "Bänke"),
+    )
     antraege = {"submitted": antrag}
     for status, extra in (
         ("received", {"is_urgent": True, "urgency_reason": "Frist"}),
@@ -349,7 +354,11 @@ def test_gleichstand_der_ablaeufe_fuer_alle_rollen() -> None:
     assert welt["erwartet_2b"] <= gezeigt(gesehen), sorted(welt["erwartet_2b"] - gezeigt(gesehen))
     # … samt den Merkmalen: Rückfrage beim Abbrechen und Erinnern, gesperrter Versand ohne Empfänger
     merkmale = {(methode, adresse): m for (methode, adresse, _), m in gesehen.items()}
-    offen = SessionCircularResolution.objects.get(tenant=tenant, title="Zuschuss Sportverein")
+    offen = SessionCircularResolution.objects.get(
+        pk__in=pks_wo(
+            SessionCircularResolution.objects.filter(tenant=tenant), "title", lambda w: w == ("Zuschuss Sportverein")
+        )
+    )
     abschluss = reverse("session:circular_close", kwargs={"tenant_slug": tenant.slug, "circular_id": offen.pk})
     assert "data-confirm=Umlauf wirklich abbrechen?" in merkmale[("POST", abschluss)]
     erinnern = reverse(
@@ -466,7 +475,9 @@ def test_versand_und_rueckmeldung_wirken_wie_bisher() -> None:
     antwort = client.post(welt["ladung_vorher"], {"dispatch_type": "invitation", "subject": "Ladung", "message": ""})
     assert antwort.status_code == 302
     assert SessionInvitationDispatch.objects.filter(meeting=welt["sitzung_obj"]).count() == vorher + 1
-    dora = SessionPerson.objects.get(tenant=tenant, family_name="Dahl")
+    dora = SessionPerson.objects.get(
+        pk__in=pks_wo(SessionPerson.objects.filter(tenant=tenant), "family_name", lambda w: w == ("Dahl"))
+    )
     eintrag = reverse(
         "session:meeting_response_entry",
         kwargs={"tenant_slug": tenant.slug, "meeting_id": welt["versandt_obj"].pk, "person_id": dora.pk},

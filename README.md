@@ -52,6 +52,9 @@ bereit, lesend und ohne Anmeldung:
 - Alle Kommunen mit ihren Adressen in einem Abruf: `https://oparl.mandari.de/oparl/` (Feld `bodyIndex`)
 - Eine Kommune über ihren Namen, zum Beispiel Münster: `https://oparl.mandari.de/oparl/v1/body/muenster`, ihre Vorlagen
   unter `…/body/muenster/papers`, ihre Sitzungen unter `…/body/muenster/meetings`
+- Für KI-Assistenten (MCP-Server, nur lesend): `https://mandari.de/insight/mcp`, als Connector etwa in Claude
+  ([Anleitung](https://docs.mandari.de/insight/oparl-api/#als-connector-in-claude))
+- Seite „Offene Daten“ je Kommune: [mandari.de/offene-daten](https://mandari.de/offene-daten/)
 - Beschreibung und Beispiele: [docs.mandari.de/insight/oparl-api](https://docs.mandari.de/insight/oparl-api/)
 
 ### Eigenschaften

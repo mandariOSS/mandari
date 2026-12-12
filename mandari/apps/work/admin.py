@@ -10,12 +10,13 @@ Provides admin interfaces for:
 
 from django import forms
 from django.contrib import admin
+from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 from django.utils.html import format_html, mark_safe
 from unfold.admin import ModelAdmin, StackedInline, TabularInline
 
-from apps.common.admin_mixins import NoAddAdminMixin, ReadOnlyAdminMixin
+from apps.common.admin_mixins import GeheimtextNichtSortierbarMixin, NoAddAdminMixin, ReadOnlyAdminMixin
 
 from .faction.models import FactionAgendaItemAttachment, FactionMeetingType
 from .motions.models import KiGuthabenBuchung, KiGuthabenkonto, OrganizationAITokenUsage
@@ -506,7 +507,8 @@ class SupportTicketAdmin(NoAddAdminMixin, ModelAdmin):
         "category",
         "organization",
     )
-    search_fields = ("subject", "organization__name", "id")
+    # Der Betreff ist verschlüsselt (#1695): keine Suche und Sortierung in der Datenbank
+    search_fields = ("organization__name", "id")
     readonly_fields = (
         "id",
         "organization",
@@ -686,7 +688,6 @@ class SupportTicketAdmin(NoAddAdminMixin, ModelAdmin):
         return obj.subject
 
     subject_short.short_description = "Betreff"
-    subject_short.admin_order_field = "subject"
 
     def organization_name(self, obj):
         return obj.organization.name if obj.organization else "—"
@@ -788,10 +789,12 @@ class SupportTicketAdmin(NoAddAdminMixin, ModelAdmin):
                     obj.resolved_at = None
                     obj.closed_at = None
 
-                # Send notification
+                # Benachrichtigen: über das Abonnement benachrichtigung (aktiv) im Worker, sonst hier (Issue #529)
                 from apps.work.notifications.services import NotificationHub
+                from apps.work.support import ereignisse as support_ereignisse
 
-                NotificationHub.notify_support_ticket_status_change(obj, old_status, obj.status)
+                if not support_ereignisse.status_geaendert(obj, old_status, obj.status):
+                    NotificationHub.notify_support_ticket_status_change(obj, old_status, obj.status)
 
         super().save_model(request, obj, form, change)
 
@@ -875,22 +878,28 @@ class SupportTicketAdmin(NoAddAdminMixin, ModelAdmin):
             is_internal = request.POST.get("is_internal") == "on"
 
             if content:
-                msg = SupportTicketMessage(
-                    ticket=ticket,
-                    author_staff=request.user,
-                    is_internal=is_internal,
-                )
-                msg.set_content_encrypted(content)
-                msg.save()
+                from apps.work.notifications.services import NotificationHub
+                from apps.work.support import ereignisse as support_ereignisse
 
-                if not is_internal:
-                    if ticket.status == "open":
-                        ticket.status = "waiting"
-                        ticket.save()
+                # Antwort, Status und Ereignis zusammen: Scheitert das Ereignis, bleibt auch keine Antwort ohne
+                # Benachrichtigung stehen (Issue #529)
+                with transaction.atomic():
+                    msg = SupportTicketMessage(
+                        ticket=ticket,
+                        author_staff=request.user,
+                        is_internal=is_internal,
+                    )
+                    msg.set_content_encrypted(content)
+                    msg.save()
 
-                    from apps.work.notifications.services import NotificationHub
+                    if not is_internal:
+                        if ticket.status == "open":
+                            ticket.status = "waiting"
+                            ticket.save()
 
-                    NotificationHub.notify_support_ticket_reply(ticket, msg, is_staff_reply=True)
+                        # Über das Abonnement benachrichtigung (aktiv) im Worker, sonst hier
+                        if not support_ereignisse.beantwortet(ticket, msg):
+                            NotificationHub.notify_support_ticket_reply(ticket, msg, is_staff_reply=True)
 
                 django_messages.success(
                     request,
@@ -919,12 +928,13 @@ class SupportTicketAdmin(NoAddAdminMixin, ModelAdmin):
 
 
 @admin.register(FactionAgendaItemAttachment)
-class FactionAgendaItemAttachmentAdmin(ReadOnlyAdminMixin, ModelAdmin):
+class FactionAgendaItemAttachmentAdmin(GeheimtextNichtSortierbarMixin, ReadOnlyAdminMixin, ModelAdmin):
     """Readonly admin für TOP-Anhänge."""
 
     list_display = ("filename", "agenda_item", "file_size_display", "created_at")
     list_filter = ("created_at",)
-    search_fields = ("filename", "agenda_item__title")
+    # Dateiname und TOP-Titel sind verschlüsselt (#1695): Suche über die Organisation
+    search_fields = ("agenda_item__meeting__organization__name",)
     # Ohne Dateifeld: TOP-Anhänge gehen nur über die zugriffsgeprüfte Work-View hinaus (apps/work/files.py)
     exclude = ("file",)
     readonly_fields = ("id", "agenda_item", "filename", "mime_type", "file_size", "uploaded_by", "created_at")
@@ -942,7 +952,7 @@ class FactionAgendaItemAttachmentAdmin(ReadOnlyAdminMixin, ModelAdmin):
 
 
 @admin.register(FactionMeetingType)
-class FactionMeetingTypeAdmin(NoAddAdminMixin, ModelAdmin):
+class FactionMeetingTypeAdmin(GeheimtextNichtSortierbarMixin, NoAddAdminMixin, ModelAdmin):
     """
     Sitzungsarten ansehen und anpassen. Anlegen geht nur über Work (Standardart beim Anlegen der Organisation), die
     Standardart lässt sich nicht löschen; andere Arten nur, solange keine Reihe, Sitzung oder Standard-TOP auf sie
@@ -951,11 +961,12 @@ class FactionMeetingTypeAdmin(NoAddAdminMixin, ModelAdmin):
 
     list_display = ("name", "organization", "is_default", "is_active", "number_start", "position")
     list_filter = ("is_default", "is_active", "participants_mode", "visibility", "agenda_mode")
-    search_fields = ("name", "organization__name", "organization__slug")
+    # Der Name ist verschlüsselt (#1695): keine Suche und Sortierung danach in der Datenbank
+    search_fields = ("organization__name", "organization__slug")
     list_select_related = ("organization",)
     raw_id_fields = ("participants_role", "participants_committee", "participants")
     readonly_fields = ("id", "organization", "is_default", "created_at")
-    ordering = ("organization__name", "position", "name")
+    ordering = ("organization__name", "position", "created_at")
 
     def has_delete_permission(self, request, obj=None):
         if obj is None or obj.is_default:

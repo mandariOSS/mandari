@@ -5,7 +5,8 @@
  * - `changeRequestForm`: Art des Antrags. Markup: `templates/work/profile/change_requests.html`.
  * - `dataExport`: Exporte aus `{{ exports_data|json_script:"data-exports" }}`; URL-Vorlagen als
  *   `data-status-url` und `data-delete-url` mit der Platzhalter-UUID; `data-active="true"`, wenn
- *   gerade ein Export entsteht (dann wird alle drei Sekunden der Status abgefragt).
+ *   gerade ein Export entsteht. Den Stand fragt die Komponente nach dem Echtzeit-Hinweis `ich.datenexport` ab
+ *   (`data-echtzeit` am Element, Issue #1821), ohne Echtzeit-Verbindung alle drei Sekunden.
  *   Markup: `templates/work/profile/data_privacy.html`.
  * - `profilBild`: Vorschau des gewählten Profilbilds, danach sendet das Formular ab (Issue #951; vorher Inline-Ausdruck
  *   in `templates/work/profile/index.html`). Markup: `templates/work/profile/neu/profil.html`.
@@ -13,6 +14,7 @@
 
 import { defineComponent } from '../js/alpine/component'
 import { csrfToken } from '../js/csrf'
+import { EREIGNIS, echtzeitVerbunden } from '../js/echtzeit'
 import { readJsonScript } from '../js/json-script'
 
 export const EXPORTS_DATA_ID = 'data-exports'
@@ -67,6 +69,9 @@ export const dataExport = defineComponent(() => ({
     this.deleteUrl = this.$el.dataset.deleteUrl ?? ''
     this.exports = readJsonScript<DataExportEntry[]>(EXPORTS_DATA_ID) ?? []
     this.hasActiveExport = this.$el.dataset.active === 'true'
+    this.$el.addEventListener(EREIGNIS, () => {
+      if (this.hasActiveExport) void this.pollStatus()
+    })
     if (this.hasActiveExport) this.startPolling()
   },
 
@@ -82,7 +87,8 @@ export const dataExport = defineComponent(() => ({
   startPolling() {
     if (this.pollTimer) return
     this.pollTimer = window.setInterval(() => {
-      void this.pollStatus()
+      // Mit Echtzeit-Verbindung kommt der Hinweis von selbst
+      if (!echtzeitVerbunden()) void this.pollStatus()
     }, POLL_INTERVAL_MS)
   },
 

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.finance_connection.check:v1",
+  "title": "Anbindung an das Finanzverfahren prüfen",
+  "description": "Die Verwaltung prüft die Anbindung an das Finanzverfahren: Erreichbarkeit, Anmeldung und Lesezugriff auf die Belegposten, ohne etwas zu buchen. Die Quittung nennt einen festen Code (ok, anmeldung, verbindung, zeitgrenze, …), nie Antworten des Systems. Ohne Anbindung: 409. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {},
+  "examples": [
+    {}
+  ]
+}

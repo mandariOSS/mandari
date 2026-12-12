@@ -185,6 +185,10 @@ html {
   [data-rahmen="neu"][data-leiste="schmal"] .work-main {
     padding-left: 4rem;
   }
+  /* Eingebettete Seite (Editor im Fenster der Sitzungsvorbereitung): ohne Seitenleiste kein Abstand dafür */
+  [data-rahmen="neu"][data-leiste] .work-main.eingebettet {
+    padding-left: 0;
+  }
   [data-rahmen="neu"][data-leiste="schmal"] .rahmen-leiste .rahmen-label {
     @apply sr-only;
   }

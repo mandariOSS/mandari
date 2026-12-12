@@ -4,6 +4,8 @@ Lesezugriffe auf die Live-Übertragungen (Issue #915).
 
 - ``live_stand(meeting_id)``: alles für die öffentliche Live-Seite in Insight (Sitzung, Status, Player, jetzt
   laufender TOP, wer am Wort ist, Verlauf). ``None``, wenn es für kein Gremium der Sitzung eine Quelle gibt.
+- ``live_verweis(meeting)``: Verweis der Sitzungsseiten von Insight und Work auf die Live-Seite (Issue #951), nur mit
+  Quelle und Übertragung bzw. aktiver Quelle, ohne Verlauf und Wortmeldungen zu laden.
   Ohne Übertragungsdatensatz gilt eine Sitzung als ``geplant``, länger als ``NICHT_UEBERTRAGEN_NACH`` nach ihrem
   Beginn als ``nicht_uebertragen`` (die Seite fragt dann nicht mehr nach). Nach dem Ende fragt sie weiter nach,
   solange die Übertragung nach einer langen Pause wieder anlaufen kann (``LiveStand.nachfragen``).
@@ -13,7 +15,8 @@ Lesezugriffe auf die Live-Übertragungen (Issue #915).
 - ``wortmeldungen_mit_fraktion(...)``: Kennungen vorhandener Wortmeldungen mit Person und gelesener Fraktion, in
   zeitlicher Folge (Fraktionen nachträglich ableiten, etwa für eingespielte Protokolle).
 
-Personenseiten werden nur bei eindeutiger Zuordnung verlinkt; sonst steht nur der gelesene Name da.
+Personenseiten werden nur bei eindeutiger Zuordnung verlinkt; sonst steht nur der gelesene Name da. Wortmeldungen
+einer als gelöscht markierten Person (in der Quelle gelöscht oder zurückgenommen) erscheinen nicht (``_sichtbar``).
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from django.conf import settings
+from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
 from hub.ris.selectors import consultation_agenda_item_in_source
@@ -96,6 +100,18 @@ def quelle_fuer_sitzung(meeting: OParlMeeting) -> BroadcastSource | None:
     )
 
 
+def _sichtbar(speech: BroadcastSpeech) -> bool:
+    """
+    Darf die Wortmeldung auf der Live-Seite erscheinen? Nicht, wenn ihre Person als gelöscht markiert ist (in der
+    Quelle gelöscht oder zurückgenommen): Name, Fraktion und Funktion sind Kopien als Freitext und nennten die Person
+    sonst bis zum endgültigen Löschen (``purge_deleted``) weiter. Dieselbe Regel wie für Personen im ganzen
+    Bürgerportal (``insight_core.services.personen_sichtbarkeit``). Wortmeldungen ohne Verweis auf eine Person
+    erreicht die Prüfung nicht; ``purge_deleted`` nennt sie zum Prüfen von Hand.
+    """
+    person = speech.person
+    return person is None or not person.deleted
+
+
 def _wortmeldung(speech: BroadcastSpeech) -> WortmeldungStand:
     eindeutig = speech.assignment == SpeechAssignment.EINDEUTIG and speech.person_id is not None
     return WortmeldungStand(
@@ -147,6 +163,66 @@ def _abschnitt(
     )
 
 
+@dataclass(frozen=True)
+class LiveVerweis:
+    """
+    Verweis einer Sitzungsseite auf die Live-Seite: Adresse und Status der Übertragung, dazu der Tagesordnungspunkt, der
+    gerade beraten wird (nur während der Übertragung und nur, wenn der erkannte Abschnitt einem Punkt zugeordnet ist).
+    Ob der Punkt öffentlich und sichtbar ist, prüft der Aufrufer gegen seine Tagesordnung.
+    """
+
+    url: str
+    status: str
+    top_id: uuid.UUID | None = None
+
+    @property
+    def laeuft(self) -> bool:
+        return self.status == BroadcastStatus.LIVE
+
+
+def live_verweis(meeting: OParlMeeting) -> LiveVerweis | None:
+    """
+    Verweis auf die Live-Seite der Sitzung (Issue #951), wenn es sie gibt (dieselben Bedingungen wie ``live_stand``
+    und die Seite selbst) und die Sitzung übertragen wird, wurde oder werden kann. ``None``:
+
+    - ohne Quelle, bei unbekanntem Anbieter und ohne Bürgerportal (``MODUL_PORTAL=aus``: keine Live-Seite);
+    - für gelöschte oder zurückgenommene Sitzungen und für Sitzungen, die nicht übertragen wurden;
+    - ohne Übertragung, solange keine kommen kann: Quelle ruht, Schalter ``LIVE_UEBERTRAGUNG_AKTIV`` aus, Sitzung
+      abgesagt oder ohne Beginn (der Zeitplan fragt sie nie ab);
+    - bei „geplant“ oder „läuft“, wenn niemand den Stand mehr fortschreibt (Quelle ruht, Schalter aus) bzw. die Sitzung
+      abgesagt ist: Ein veralteter Stand soll nicht als laufende Übertragung werben.
+    """
+    if meeting.deleted or meeting.withdrawn_by_publisher:
+        return None
+    quelle = quelle_fuer_sitzung(meeting)
+    if quelle is None:
+        return None
+    try:
+        anbieter(quelle.provider)
+    except KeyError:
+        return None
+    abgefragt = quelle.active and getattr(settings, "LIVE_UEBERTRAGUNG_AKTIV", False)
+    zeile = (
+        Broadcast.objects.filter(source=quelle, meeting=meeting)
+        .values_list("status", "current_section__agenda_item_id")
+        .first()
+    )
+    status, top_id = zeile if zeile is not None else (None, None)
+    if status is None:
+        if not abgefragt or meeting.cancelled or meeting.start is None:
+            return None
+        status = _ohne_uebertragung(meeting)
+    elif status in (BroadcastStatus.GEPLANT, BroadcastStatus.LIVE) and (not abgefragt or meeting.cancelled):
+        return None
+    if status == BroadcastStatus.NICHT_UEBERTRAGEN:
+        return None
+    try:
+        url = reverse("insight_core:insight:meeting_live", kwargs={"pk": meeting.pk})
+    except NoReverseMatch:
+        return None
+    return LiveVerweis(url=url, status=status, top_id=top_id if status == BroadcastStatus.LIVE else None)
+
+
 def _ohne_uebertragung(meeting: OParlMeeting) -> str:
     """Status einer Sitzung, für die es (noch) keine Übertragung gibt."""
     if meeting.start is not None and timezone.now() - meeting.start > NICHT_UEBERTRAGEN_NACH:
@@ -169,7 +245,7 @@ def live_stand(meeting_id: uuid.UUID) -> LiveStand | None:
         return None
     broadcast = (
         Broadcast.objects.filter(source=quelle, meeting=meeting)
-        .select_related("current_section", "current_speech")
+        .select_related("current_section", "current_speech", "current_speech__person")
         .first()
     )
     if broadcast is None and not (quelle.active and getattr(settings, "LIVE_UEBERTRAGUNG_AKTIV", False)):
@@ -185,7 +261,7 @@ def live_stand(meeting_id: uuid.UUID) -> LiveStand | None:
     am_wort: WortmeldungStand | None = None
     if broadcast is not None:
         abschnitte = list(broadcast.sections.select_related("agenda_item").order_by("started_at"))
-        sprecher = list(broadcast.speeches.order_by("started_at"))
+        sprecher = [s for s in broadcast.speeches.select_related("person").order_by("started_at") if _sichtbar(s)]
         vorlagen = _vorlagen(abschnitte)
         je_abschnitt: dict[uuid.UUID | None, list[BroadcastSpeech]] = {}
         for s in sprecher:
@@ -198,7 +274,7 @@ def live_stand(meeting_id: uuid.UUID) -> LiveStand | None:
                     (v for a, v in zip(abschnitte, verlauf, strict=True) if a.pk == broadcast.current_section_id),
                     None,
                 )
-            if broadcast.current_speech is not None:
+            if broadcast.current_speech is not None and _sichtbar(broadcast.current_speech):
                 am_wort = _wortmeldung(broadcast.current_speech)
 
     return LiveStand(

@@ -111,7 +111,8 @@ def main() -> int:
             if "=" not in block:
                 continue
             mail, pfade = block.split("=", 1)
-            user = User.objects.filter(email=mail.strip()).first()
+            # Die Adresse ist verschlüsselt (Issue #1696): Suche über den Blind-Index
+            user = User.objects.mit_email(mail.strip()).first()
             if user is None:
                 fehler += 1
                 print(f"  FAIL Konto fehlt: {mail.strip()}")

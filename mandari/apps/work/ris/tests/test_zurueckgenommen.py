@@ -156,7 +156,9 @@ def test_listenseiten_ohne_zurueckgenommene(
     def seite(name: str) -> str:
         return str(client.get(reverse(name, kwargs={"org_slug": org.slug})).content.decode())
 
-    sitzungen, vorgaenge, uebersicht = seite("work:ris_meetings"), seite("work:ris_papers"), seite("work:ris_overview")
+    # Im neuen Rahmen ist die Übersicht der Leerzustand der Suche (Issue #1823)
+    uebersicht = seite("work:ris_search" if neu else "work:ris_overview")
+    sitzungen, vorgaenge = seite("work:ris_meetings"), seite("work:ris_papers")
 
     assert str(daten["sitzung_sichtbar"].pk) in sitzungen and str(daten["sitzung_zurueck"].pk) not in sitzungen
     assert str(daten["vorgang_sichtbar"].pk) in vorgaenge and str(daten["vorgang_zurueck"].pk) not in vorgaenge

@@ -2,7 +2,8 @@
 """
 Neues Erscheinungsbild von Work je Organisation (Issue #852).
 
-Geprüft: Der Schalter steht für bestehende und neue Organisationen auf „aus“, dann bleibt der bisherige Rahmen
+Geprüft: Der Schalter steht am Modell auf „aus“ (Bereitstellung und Admin setzen ihn für neue Organisationen, #1773),
+dann bleibt der bisherige Rahmen
 unverändert; eingeschaltet trägt jede Seite den neuen Rahmen (sieben Bereiche, Brotkrumen, Suche, Leiste unten,
 Raum-Dialog). Rechte wie bisher: Gast sieht nur Freigegebenes, Mitglied ohne ``organization.view`` keine
 Einstellungen. Alle bisherigen Adressen bleiben gültig und landen im passenden Bereich bzw. Reiter.
@@ -41,7 +42,7 @@ def _mitglied(org: Organization, email: str, is_guest: bool = False, admin: bool
     Ein vorhandenes Konto wird direkt aus der Datenbank genommen: Die Fabrik setzte sonst das Passwort neu, und eine
     schon angemeldete Sitzung wäre ungültig.
     """
-    user = User.objects.filter(email=email).first() or cast(Any, factories.UserFactory)(email=email)
+    user = User.objects.mit_email(email).first() or cast(Any, factories.UserFactory)(email=email)
     rollen = [cast(Any, factories.RoleFactory)(organization=org, is_admin=True)] if admin else []
     return cast(
         Membership, cast(Any, factories.MembershipFactory)(user=user, organization=org, is_guest=is_guest, roles=rollen)
@@ -80,6 +81,17 @@ def test_schalter_steht_standardmaessig_aus() -> None:
     assert org.work_new_design is False
     assert rahmen.neues_design(org) is False
     assert rahmen.neues_design(None) is False
+
+
+@pytest.mark.django_db
+def test_admin_legt_neue_organisationen_im_neuen_erscheinungsbild_an(rf: Any) -> None:
+    """Das Formular „Organisation hinzufügen“ hat den Schalter vorausgewählt (#1773); abwählen geht im Formular."""
+    from django.contrib.admin.sites import site
+
+    from apps.tenants.admin import OrganizationAdmin
+
+    anfrage = rf.get("/admin/tenants/organization/add/")
+    assert OrganizationAdmin(Organization, site).get_changeform_initial_data(anfrage)["work_new_design"] is True
 
 
 @pytest.mark.django_db
@@ -159,7 +171,6 @@ def test_gast_sieht_nur_freigaben(neu: Organization, client_for: Any) -> None:
     [
         ("meetings", "Sitzungen", "Für mich"),
         ("ris_meetings", "Sitzungen", "Alle Gremien"),
-        ("ris_overview", "Recherche", "Übersicht"),
         ("ris_search", "Recherche", "Suche"),
         ("ris_papers", "Recherche", "Vorgänge"),
         ("ris_decisions", "Recherche", "Beschlüsse"),
@@ -201,8 +212,18 @@ def test_brotkrumen_raum_bereich_reiter(neu: Organization, admin: Any, client_fo
     html = _html(client_for(admin.user).get(_url("ris_papers", neu)))
     krumen = html.split('aria-label="Brotkrumen"', 1)[1].split("</nav>", 1)[0]
     assert f'href="{_url("dashboard", neu)}"' in krumen and "Fraktion Test" in krumen
-    assert f'href="{_url("ris_overview", neu)}"' in krumen
+    # Die Recherche beginnt mit ihrer Suche (Issue #1823)
+    assert f'href="{_url("ris_search", neu)}"' in krumen
     assert re.search(r'aria-current="page"[^>]*>Vorgänge<', krumen)
+
+
+@pytest.mark.django_db
+def test_uebersicht_der_recherche_fuehrt_zur_suche(neu: Organization, admin: Any, client_for: Any) -> None:
+    """Die Übersicht ist der Leerzustand der Suche (Issue #1823); ``?ansicht=bisher`` zeigt die bisherige Seite."""
+    client = client_for(admin.user)
+    antwort = client.get(_url("ris_overview", neu))
+    assert antwort.status_code == 302 and antwort["Location"] == _url("ris_search", neu)
+    assert client.get(_url("ris_overview", neu), {"ansicht": "bisher"}).status_code == 200
 
 
 @pytest.mark.django_db

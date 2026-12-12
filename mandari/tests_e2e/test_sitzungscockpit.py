@@ -6,7 +6,8 @@ Läuft gegen den ASGI-Testserver (Daphne im Thread, In-Memory-Channel-Layer), we
 WebSockets kann. Browser A gehört der Sitzungsleitung (Recht „Sitzungen leiten“), Browser B einer Person mit
 Leserecht (Mitlese-Ansicht):
 
-- Ruft A einen TOP auf, sieht B den Wechsel binnen zwei Sekunden (Hinweis über Channels, Stand per HTMX).
+- Ruft A einen TOP auf, sieht B den Wechsel binnen zwei Sekunden (Hinweis über die gemeinsame Echtzeit-Verbindung
+  ``ws/echtzeit/``, Issue #1821; Stand per HTMX).
 - Ohne WebSocket-Verbindung holt B den Stand im Polling-Rückfall (alle zwei Sekunden).
 - Die Mitlese-Ansicht hat keine Bedienelemente; beide Ansichten sind ohne schwere axe-Befunde.
 
@@ -37,9 +38,9 @@ from apps.session.models import (
     SessionUser,
 )
 from tests_e2e.conftest import (
-    AXE_PATH,
     SCREENSHOT_DIR,
     AxeResult,
+    axe_einspielen,
     login_via_form,
     wait_for_bundle,
     wait_for_component,
@@ -50,7 +51,7 @@ expect = playwright_sync.expect
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
-WS_COCKPIT = re.compile(r"/ws/session/")
+WS_ECHTZEIT = re.compile(r"/ws/echtzeit/")
 LIVE = "() => window.Alpine.$data(document.querySelector('[x-data=\"meetingCockpit\"]')).live === 'ws'"
 #: Akzeptanzkriterium aus Issue #140: Zwei Browser sehen einen TOP-Wechsel binnen zwei Sekunden
 ZWEI_SEKUNDEN = 2000
@@ -113,7 +114,7 @@ def _fehler_sammeln(page: Any) -> list[str]:
 
 def _axe(page: Any) -> AxeResult:
     """axe-core auf einer beliebigen Seite (das Fixture ``axe`` prüft nur die Standardseite)."""
-    page.add_script_tag(content=AXE_PATH.read_text(encoding="utf-8"))
+    axe_einspielen(page)
     result = page.evaluate(
         "async () => await axe.run(document, { resultTypes: ['violations'], "
         "runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] } })"
@@ -170,7 +171,7 @@ def test_polling_rueckfall_ohne_websocket(asgi_server: Any, cockpit: Cockpit, zw
     leitung, leser = zwei_browser
     url = cockpit.url(asgi_server)
     # Verbindungsversuche des Lesenden bleiben hängen: kein WebSocket, nur Polling
-    leser.route_web_socket(WS_COCKPIT, lambda ws: None)
+    leser.route_web_socket(WS_ECHTZEIT, lambda ws: None)
     _oeffnen(leitung, asgi_server, cockpit.leitung, url)
     _oeffnen(leser, asgi_server, cockpit.leser, url, live=False)
     expect(leser.get_by_test_id("verbindung")).to_contain_text("Aktualisierung alle 2 Sekunden")

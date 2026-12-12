@@ -25,6 +25,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, override_settings
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.session.models import (
     SessionAgendaItem,
     SessionAuditLog,
@@ -203,7 +204,13 @@ def test_lizenz_festlegen_schreibt_audit_und_gueltigkeit(welt: dict[str, Any]) -
     assert oparl_access.set_license(tenant, DL_ZERO) is False
     tenant.refresh_from_db()
     assert tenant.oparl_license_valid_since == seit
-    eintraege = SessionAuditLog.objects.filter(tenant=tenant, object_repr="OParl-Schnittstelle", action="update")
+    eintraege = SessionAuditLog.objects.filter(
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(tenant=tenant, action="update"),
+            "object_repr",
+            lambda w: w == ("OParl-Schnittstelle"),
+        )
+    )
     assert eintraege.count() == 1
     assert eintraege[0].changes == {
         "oparl_lizenz": {"alt": "keine Angabe", "neu": "Datenlizenz Deutschland – Zero – Version 2.0"}

@@ -2,9 +2,11 @@
 {% comment %}
 Daten › Datenexport (DSGVO Art. 15/20) im neuen Erscheinungsbild (Issue #951): Komponente dataExport wie bisher
 (frontend/alpine/profile.ts) – Format JSON oder PDF, Start (gesperrt, solange ein Export entsteht), bisherige Exporte
-mit Stand als Punkt mit Text, Herunterladen und Löschen. Kontext: has_active_export, exports_data (json_script).
+mit Stand als Punkt mit Text, Herunterladen und Löschen. Den Stand laufender Exporte lädt die Komponente nach dem
+Echtzeit-Hinweis „ich.datenexport“ (Issue #1821), ohne Verbindung alle drei Sekunden.
+Kontext: has_active_export, exports_data (json_script).
 {% endcomment %}
-<c-rahmen.abschnitt titel="Datenexport" titel_id="daten-export" x-data="dataExport"
+<c-rahmen.abschnitt titel="Datenexport" titel_id="daten-export" x-data="dataExport" data-echtzeit="ich.datenexport"
     data-active="{{ has_active_export|yesno:'true,false' }}"
     data-status-url="{% url 'work:export_status' org_slug=organization.slug export_id='00000000-0000-0000-0000-000000000000' %}"
     data-delete-url="{% url 'work:export_delete' org_slug=organization.slug export_id='00000000-0000-0000-0000-000000000000' %}">

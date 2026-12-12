@@ -1,0 +1,43 @@
+{% comment %}
+Wer mitlesen kann (work/e2e/seite.html, Alpine e2eEinrichtung): Mitglieder der Gruppe mit Stand ihrer Identität. Nur
+bestätigte Identitäten sind gegen einen eingreifenden Server geschützt (ADR, Bedrohung A3); „neu“ markiert, wer seit
+dem letzten Senden von diesem Gerät dazukam. Bestätigen per Emoji-Vergleich (_vergleich.html) oder nach dem Vergleich
+der Sicherheitsnummer.
+{% endcomment %}
+<c-rahmen.abschnitt titel="Wer mitlesen kann" titel_id="e2e-mitglieder-h" class="space-y-2">
+    <p class="max-w-prose">Am einfachsten vergleichen Sie Emojis: Beide öffnen diese Seite, eine Person startet den Vergleich, die andere nimmt an. Alternativ bestätigen Sie ein Mitglied, nachdem Sie seine Sicherheitsnummer mit ihm verglichen haben. Unbestätigte Identitäten übernimmt mandari beim ersten Kontakt ungeprüft.</p>
+    <table class="w-full text-left">
+        <thead class="text-xs text-gray-500 dark:text-gray-400">
+            <tr><th scope="col" class="py-1.5 font-medium">Mitglied</th><th scope="col" class="py-1.5 font-medium">Stand</th><th scope="col" class="py-1.5"><span class="sr-only">Aktion</span></th></tr>
+        </thead>
+        <tbody>
+            <template x-for="m in mitglieder" :key="m.kennung">
+                <tr class="border-t border-gray-100 dark:border-gray-800 align-top" :data-e2e-mitglied="m.name">
+                    <td class="py-2">
+                        <span x-text="m.name"></span><span x-show="m.ich" class="text-gray-500"> (Sie)</span>
+                        <span x-show="m.neu" class="ml-1 text-xs text-amber-700 dark:text-amber-400">neu</span>
+                        <span x-show="m.nummer && !m.ich" class="block font-mono text-xs text-gray-500" x-text="m.nummer"></span>
+                    </td>
+                    <td class="py-2" x-text="!m.eingerichtet ? 'nicht eingerichtet' : m.ich ? 'eingerichtet' : m.verletzt ? 'Bestätigte Identität geändert' : m.geaendert ? 'Identität geändert' : m.bestaetigt ? 'bestätigt' : 'nicht bestätigt'"></td>
+                    <td class="py-2 text-right whitespace-nowrap">
+                        <template x-if="m.eingerichtet && !m.ich && (!m.bestaetigt || m.verletzt)">
+                            <button type="button" class="mr-3 text-sm text-primary-700 dark:text-primary-400 hover:underline underline-offset-2" @click="vergleichStarten(m.kennung)" :disabled="arbeitet || vergleich">Emojis vergleichen</button>
+                        </template>
+                        <template x-if="m.eingerichtet && !m.ich && !m.bestaetigt && !m.geaendert">
+                            <button type="button" class="text-sm text-primary-700 dark:text-primary-400 hover:underline underline-offset-2" @click="bestaetigen(m.kennung)" :disabled="arbeitet">Bestätigen</button>
+                        </template>
+                        <template x-if="m.geaendert && !m.verletzt">
+                            <button type="button" class="text-sm text-primary-700 dark:text-primary-400 hover:underline underline-offset-2" @click="quittieren(m.kennung)" :disabled="arbeitet">Zur Kenntnis nehmen</button>
+                        </template>
+                        <template x-if="m.verletzt">
+                            <span class="inline-flex gap-3">
+                                <button type="button" class="text-sm text-primary-700 dark:text-primary-400 hover:underline underline-offset-2" @click="bestaetigen(m.kennung)" :disabled="arbeitet">Neu bestätigen</button>
+                                <button type="button" class="text-sm text-gray-600 dark:text-gray-300 hover:underline underline-offset-2" @click="zurueckziehen(m.kennung)" :disabled="arbeitet">Bestätigung zurückziehen</button>
+                            </span>
+                        </template>
+                    </td>
+                </tr>
+            </template>
+        </tbody>
+    </table>
+</c-rahmen.abschnitt>

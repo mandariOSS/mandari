@@ -22,6 +22,7 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import MembershipFactory, UserFactory
 from apps.work.motions.models import Motion
 from apps.work.tasks.models import Task, TaskLabel
@@ -183,7 +184,10 @@ def test_anlegen_wie_bisher(org: Any, person: Any, client_for: Any) -> None:
         {"title": "Neue Aufgabe", "priority": "high", "status": "todo", "visibility": "private", "tags": '["A"]'},
     )
     assert antwort.status_code == 302
-    assert Task.objects.get(title="Neue Aufgabe").priority == "high"
+    assert (
+        Task.objects.get(pk__in=pks_wo(Task.objects.filter(), "title", lambda w: w == "Neue Aufgabe")).priority
+        == "high"
+    )
 
 
 def test_schnellanlage_liefert_die_karte_der_anfragenden_seite(org: Any, person: Any, client_for: Any) -> None:
@@ -221,7 +225,9 @@ def test_panel_tauscht_die_karte_der_anfragenden_seite(
 
 def test_import_nur_mit_erstellrecht(org: Any, bestand: dict[str, Any], client_for: Any) -> None:
     html = client_for(bestand["kollegin"].user).get(_url("tasks", org)).content.decode()
-    assert "Exportieren" in html and "Aus Protokollen" not in html and "Neue Aufgabe" in html
+    assert "Exportieren" in html and "Aus Protokollen" not in html
+    # Ohne Erstellrecht weder „Neue Aufgabe“ noch Schnellanlage (Knöpfe ohne Recht ausblenden, Entscheidung 07.12.2026)
+    assert _url("task_create", org) not in html and "data-quick-add" not in html
 
 
 def test_schalter_rueckweg_und_rechte(

@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.record.upload:v1",
+  "title": "Dokument in der Ablage ablegen",
+  "description": "Eine Datei wird Dokument einer Gremienakte oder eines Ordners, mit Dokumentart und Vertraulichkeit (ohne Angabe nichtöffentlich); Fassung 1 entsteht. Vorgangs- und Sitzungsakten enthalten die Anlagen ihrer Vorlage bzw. Sitzung (session.file.upload). Recht im Mandanten: Vorlagen bearbeiten oder Sitzungen bearbeiten. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "record",
+    "upload"
+  ],
+  "properties": {
+    "record": {
+      "title": "Akte",
+      "description": "Kennung der Gremienakte oder des Ordners.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "dokumentart": {
+      "title": "Dokumentart",
+      "description": "Art des Dokuments; leer: sonstiges.",
+      "type": "string",
+      "enum": [
+        "",
+        "vorlage",
+        "anlage",
+        "einladung",
+        "sitzungsmappe",
+        "niederschrift",
+        "beschlussauszug",
+        "satzung",
+        "geschaeftsordnung",
+        "schriftverkehr",
+        "sonstiges"
+      ]
+    },
+    "vertraulichkeit": {
+      "title": "Vertraulichkeit",
+      "description": "oeffentlich oder nichtoeffentlich; ohne Angabe nichtoeffentlich. Dokumente der Ablage erscheinen nie in der OParl-Schnittstelle.",
+      "type": "string",
+      "enum": [
+        "oeffentlich",
+        "nichtoeffentlich"
+      ]
+    },
+    "upload": {
+      "title": "Datei",
+      "description": "Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "size",
+        "sha256"
+      ],
+      "x-content": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "record": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+      "dokumentart": "satzung",
+      "vertraulichkeit": "oeffentlich",
+      "upload": {
+        "name": "Hauptsatzung.pdf",
+        "size": 48213,
+        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      }
+    }
+  ]
+}

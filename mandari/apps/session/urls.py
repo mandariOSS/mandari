@@ -13,12 +13,19 @@ from .api import einreichung as einreichung_views
 from .api import nichtoeffentlich as oparl_noe_views
 from .api import oparl as oparl_api_views
 from .api import views as api_views
+from .sso import views as sso_views
+from .views import ablage as ablage_views
+from .views import anmeldedienst as anmeldedienst_views
 from .views import approvals as approval_views
 from .views import bodies as body_views
 from .views import cockpit as cockpit_views
+from .views import entschaedigung as entschaedigung_views
+from .views import finanzverfahren as finanzverfahren_views
 from .views import invitation_responses as invitation_response_views
 from .views import leitstelle as leitstelle_views
 from .views import protokolldienst as protokolldienst_views
+from .views import vorlagen_einstellungen as vorlagen_einstellungen_views
+from .views import vorlageneditor as vorlageneditor_views
 
 app_name = "session"
 
@@ -304,6 +311,27 @@ urlpatterns = [
         views.PaperChildCreateView.as_view(),
         name="paper_child_create",
     ),
+    # Vorlageneditor wie Word mit Hausvorlage (Issue #150)
+    path(
+        "<slug:tenant_slug>/papers/<uuid:paper_id>/dokument/",
+        vorlageneditor_views.PaperEditorView.as_view(),
+        name="paper_editor",
+    ),
+    path(
+        "<slug:tenant_slug>/papers/<uuid:paper_id>/dokument/speichern/",
+        vorlageneditor_views.PaperEditorSaveView.as_view(),
+        name="paper_editor_save",
+    ),
+    path(
+        "<slug:tenant_slug>/papers/<uuid:paper_id>/dokument/import/",
+        vorlageneditor_views.PaperWordImportView.as_view(),
+        name="paper_editor_import",
+    ),
+    path(
+        "<slug:tenant_slug>/papers/<uuid:paper_id>/dokument/<str:format_schluessel>/",
+        vorlageneditor_views.PaperDocumentDownloadView.as_view(),
+        name="paper_document",
+    ),
     # Fassungen einer Vorlage (Issue #226)
     path(
         "<slug:tenant_slug>/papers/<uuid:paper_id>/fassungen/",
@@ -545,6 +573,12 @@ urlpatterns = [
         views.AllowanceSepaExportView.as_view(),
         name="allowance_export_sepa",
     ),
+    # Übergabe an das angebundene Finanzverfahren (Issue #593)
+    path(
+        "<slug:tenant_slug>/allowances/transfer/",
+        finanzverfahren_views.UebergabeView.as_view(),
+        name="allowance_transfer",
+    ),
     path(
         "<slug:tenant_slug>/allowances/notice/<uuid:person_id>.pdf",
         views.AllowanceNoticePdfView.as_view(),
@@ -554,6 +588,62 @@ urlpatterns = [
         "<slug:tenant_slug>/allowances/year/",
         views.AllowanceYearView.as_view(),
         name="allowance_year",
+    ),
+    # Entschädigung 2.0 (Issue #152): Regeln, Profil, Fraktionssitzungen, Posten von Hand
+    path(
+        "<slug:tenant_slug>/allowances/rules/save/",
+        entschaedigung_views.RegelSpeichernView.as_view(),
+        name="allowance_rule_save",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/rules/<uuid:rule_id>/end/",
+        entschaedigung_views.RegelBeendenView.as_view(),
+        name="allowance_rule_end",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/rules/<uuid:rule_id>/delete/",
+        entschaedigung_views.RegelLoeschenView.as_view(),
+        name="allowance_rule_delete",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/profile/<uuid:person_id>/save/",
+        entschaedigung_views.ProfilSpeichernView.as_view(),
+        name="allowance_profile_save",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/faction-meetings/",
+        entschaedigung_views.FraktionssitzungenView.as_view(),
+        name="allowance_faction_meetings",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/faction-meetings/report/",
+        entschaedigung_views.FraktionssitzungMeldenView.as_view(),
+        name="allowance_faction_meeting_report",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/faction-meetings/<uuid:faction_meeting_id>/recognize/",
+        entschaedigung_views.FraktionssitzungAnerkennenView.as_view(),
+        name="allowance_faction_meeting_recognize",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/faction-meetings/<uuid:faction_meeting_id>/reject/",
+        entschaedigung_views.FraktionssitzungAblehnenView.as_view(),
+        name="allowance_faction_meeting_reject",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/faction-meetings/<uuid:faction_meeting_id>/delete/",
+        entschaedigung_views.FraktionssitzungLoeschenView.as_view(),
+        name="allowance_faction_meeting_delete",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/items/add/",
+        entschaedigung_views.PostenAnlegenView.as_view(),
+        name="allowance_item_add",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/items/<uuid:allowance_id>/evidence/",
+        entschaedigung_views.PostenNachweisView.as_view(),
+        name="allowance_item_evidence",
     ),
     # Wahlperioden (Issue #39)
     path(
@@ -656,15 +746,62 @@ urlpatterns = [
         name="settings_api_tokens_create",
     ),
     path(
+        "<slug:tenant_slug>/settings/api-tokens/<uuid:token_id>/renew/",
+        views.APITokenRenewView.as_view(),
+        name="settings_api_tokens_renew",
+    ),
+    path(
         "<slug:tenant_slug>/settings/api-tokens/<uuid:token_id>/revoke/",
         views.APITokenRevokeView.as_view(),
         name="settings_api_tokens_revoke",
+    ),
+    # Ablage mit Aktenplan und DMS-Anbindung (Issue #154)
+    path("<slug:tenant_slug>/ablage/", ablage_views.AblageView.as_view(), name="ablage"),
+    path("<slug:tenant_slug>/ablage/<uuid:akte_id>/", ablage_views.AkteView.as_view(), name="ablage_akte"),
+    path(
+        "<slug:tenant_slug>/ablage/<uuid:akte_id>/aussonderung/",
+        ablage_views.AussonderungView.as_view(),
+        name="ablage_aussonderung",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/aktenplan/",
+        ablage_views.AktenplanView.as_view(),
+        name="settings_aktenplan",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/dms/",
+        ablage_views.AblageEinstellungenView.as_view(),
+        name="settings_dms",
     ),
     # Anbindung an einen Protokolldienst (docs/PROTOKOLLDIENST.md)
     path(
         "<slug:tenant_slug>/settings/protokolldienst/",
         protokolldienst_views.ProtokolldienstEinstellungenView.as_view(),
         name="settings_protokolldienst",
+    ),
+    # Anbindung an das Finanzverfahren für Entschädigungen (Issue #593)
+    path(
+        "<slug:tenant_slug>/settings/finanzverfahren/",
+        finanzverfahren_views.FinanzverfahrenEinstellungenView.as_view(),
+        name="settings_finanzverfahren",
+    ),
+    # Anmeldedienst: Single Sign-on über OpenID Connect oder SAML 2.0 (Issue #95, apps/session/sso)
+    path(
+        "<slug:tenant_slug>/settings/anmeldedienst/",
+        anmeldedienst_views.AnmeldedienstEinstellungenView.as_view(),
+        name="settings_sso",
+    ),
+    path("<slug:tenant_slug>/anmelden/", sso_views.AnmeldenView.as_view(), name="sso_anmelden"),
+    path(
+        "<slug:tenant_slug>/anmeldedienst/rueckweg/",
+        sso_views.OidcRueckwegView.as_view(),
+        name="sso_oidc_rueckweg",
+    ),
+    path("<slug:tenant_slug>/anmeldedienst/saml/acs/", sso_views.SamlAcsView.as_view(), name="sso_saml_acs"),
+    path(
+        "<slug:tenant_slug>/anmeldedienst/saml/metadaten/",
+        sso_views.SamlMetadatenView.as_view(),
+        name="sso_saml_metadaten",
     ),
     # Eigene Anwendungen der Kommune über die Anmeldung von mandari (Issue #1591)
     path(
@@ -843,6 +980,47 @@ urlpatterns = [
         views.NumberingSaveView.as_view(),
         name="settings_numbering_save",
     ),
+    # Vorlagenarten und Hausvorlagen (Issues #150, #1774)
+    path(
+        "<slug:tenant_slug>/settings/vorlagenarten/",
+        vorlagen_einstellungen_views.PaperKindListView.as_view(),
+        name="settings_paper_kinds",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/vorlagenarten/neu/",
+        vorlagen_einstellungen_views.PaperKindCreateView.as_view(),
+        name="settings_paper_kind_create",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/vorlagenarten/<uuid:kind_id>/",
+        vorlagen_einstellungen_views.PaperKindEditView.as_view(),
+        name="settings_paper_kind",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/hausvorlagen/",
+        vorlagen_einstellungen_views.HouseTemplateListView.as_view(),
+        name="settings_house_templates",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/hausvorlagen/neu/",
+        vorlagen_einstellungen_views.HouseTemplateCreateView.as_view(),
+        name="settings_house_template_create",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/hausvorlagen/<uuid:template_id>/",
+        vorlagen_einstellungen_views.HouseTemplateEditView.as_view(),
+        name="settings_house_template",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/hausvorlagen/<uuid:template_id>/loeschen/",
+        vorlagen_einstellungen_views.HouseTemplateDeleteView.as_view(),
+        name="settings_house_template_delete",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/hausvorlagen/<str:template_id>/vorschau/",
+        vorlagen_einstellungen_views.HouseTemplatePreviewView.as_view(),
+        name="settings_house_template_preview",
+    ),
     # Textbausteine und Standard-TOPs (Issue #85)
     path(
         "<slug:tenant_slug>/settings/textblocks/",
@@ -865,6 +1043,11 @@ urlpatterns = [
         name="users",
     ),
     path(
+        "<slug:tenant_slug>/settings/users/geltungsbereich/",
+        views.ScopedPermissionsView.as_view(),
+        name="settings_scoped_permissions",
+    ),
+    path(
         "<slug:tenant_slug>/settings/users/invite/",
         views.UserInviteView.as_view(),
         name="user_invite",
@@ -873,6 +1056,16 @@ urlpatterns = [
         "<slug:tenant_slug>/settings/users/<uuid:session_user_id>/roles/",
         views.UserRolesUpdateView.as_view(),
         name="user_roles_update",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/users/<uuid:session_user_id>/zuweisungen/",
+        views.UserAssignmentsView.as_view(),
+        name="user_assignments",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/users/<uuid:session_user_id>/zuweisungen/<uuid:assignment_id>/aufheben/",
+        views.UserAssignmentRevokeView.as_view(),
+        name="user_assignment_revoke",
     ),
     path(
         "<slug:tenant_slug>/settings/users/<uuid:session_user_id>/deactivate/",

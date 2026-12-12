@@ -1,6 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Adressen im Katalog: Basis der Installation, Webadressen und E-Mail-Adressen aus fremden Angaben.
+Adressen im Katalog: Basis der Installation und der Kennungen, Webadressen und E-Mail-Adressen aus fremden Angaben.
+
+**Kennung und Adresse** (Issue #733, ``apps.common.identifiers``): Die Kennungen im Katalog (Katalog, Datensätze,
+Distributionen, Stellen, Dienst; ``dct:identifier``) bilden sich aus der festgeschriebenen Basisadresse der
+Installation (``kennungsbasis``), alles, was abgerufen wird (Zugriffsadressen, Webseiten, ``Link`` und
+``Content-Location``), aus der aktuellen ``SITE_URL`` (``site``). Solange beide gleich sind, ist die Kennung eines
+Katalogs zugleich seine Adresse. Zieht die Installation auf eine andere Domain um, bleiben die Kennungen, und die
+Datenportale erkennen ihre Datensätze wieder, statt jeden doppelt zu führen; die alte Domain sollte dann auf die neue
+weiterleiten.
 
 Der Katalog übernimmt Webseiten und Kontaktadressen von Kommunen und Mandanten (``Body.website`` aus fremden
 Ratsinformationssystemen, Angaben in den Einstellungen). Im Graphen werden sie zu IRIs (``foaf:homepage``,
@@ -32,6 +40,13 @@ _SCHEMATA: Final = ("http", "https")
 def site() -> str:
     """Basis aller Adressen der Installation (``SITE_URL`` ohne Schrägstrich am Ende)."""
     return str(settings.SITE_URL).rstrip("/")
+
+
+def kennungsbasis() -> str:
+    """Basis der Kennungen im Katalog: die festgeschriebene Basisadresse der Installation (Issue #733)."""
+    from apps.common.identifiers import identifier_base
+
+    return identifier_base().rstrip("/")
 
 
 def iri(angabe: str | None) -> str | None:

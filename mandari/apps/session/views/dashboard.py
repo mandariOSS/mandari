@@ -150,8 +150,7 @@ class DashboardView(SessionViewMixin, TemplateView):
                 .select_related("organization")
                 .order_by("start")
             )
-            if not self.has_permission("view_non_public_meetings"):
-                pending_invitations = pending_invitations.filter(is_public=True)
+            pending_invitations = pending_invitations.visible_to(self.session_permissions)
             candidates = list(pending_invitations[:20])
             joint_meeting_service.prefetch_joint(candidates)
             warnings = sorted(candidates, key=lambda m: m.invitation_deadline)
@@ -170,8 +169,7 @@ class DashboardView(SessionViewMixin, TemplateView):
                 .select_related("meeting__organization")
                 .order_by("implementation_deadline")
             )
-            if not self.has_permission("view_non_public_meetings"):
-                overdue_resolutions = overdue_resolutions.filter(is_public=True, meeting__is_public=True)
+            overdue_resolutions = overdue_resolutions.visible_to(self.session_permissions)
             context["overdue_resolutions"] = list(overdue_resolutions[:5])
             context["overdue_resolutions_count"] = overdue_resolutions.count()
 

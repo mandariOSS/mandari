@@ -9,6 +9,7 @@ bündeln Rechte, eine Zuweisung gibt eine Rolle einem Konto für einen Geltungsb
 - :mod:`.kern` – fachfreier Kern: Bereiche, Bäume, Zuweisungen auswerten, Zugriffskontext
 - :mod:`.bereiche` – die Bäume eines Mandanten (Körperschaft → Gremien, Verwaltungsaufbau der Ämter)
 - :mod:`.aufloesung` – Zugriffskontext eines Kontos und die bisherigen Rechtenamen daraus
+- :mod:`.rollen` – Administration und Personen mit Katalogrechten aus ihren Rollen (Suchbedingungen)
 - :mod:`.zuweisungen` – Zuweisen, Aufheben, Spiegel von ``SessionUser.roles`` und Abgleich nach ``migrate``
 
 Übergang (Teil 1, #772): ``SessionUser.roles`` bleibt die maßgebliche Quelle für mandantenweite, unbefristete Rollen.

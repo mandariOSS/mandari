@@ -260,6 +260,12 @@ def _snippet(doc: Mapping[str, Any] | None, field: str) -> SafeString | None:
     return _safe_highlight(cleaned) if cleaned else None
 
 
+def _bedeutung_auszug(group: Mapping[str, Any]) -> SafeString | None:
+    """Ausschnitt des Abschnitts, den die Suche nach Bedeutung gefunden hat, gesäubert und maskiert."""
+    auszug = clean_snippet(str(group.get("bedeutung_auszug") or ""))
+    return escape(auszug) if auszug else None
+
+
 def _title(doc: Mapping[str, Any], fallback: str) -> SafeString:
     from .search_service import _safe_highlight
 
@@ -322,9 +328,14 @@ def _ohne_nr(text: Any) -> str:
 
 
 def _ohne_hausnummer(group: dict[str, Any], entry: dict[str, Any]) -> None:
-    """Treffer eines Vorgangs aus der Einwohnerschaft oder der Bauordnung ohne Hausnummer (Issue #1269)."""
+    """
+    Treffer eines Vorgangs aus der Einwohnerschaft oder der Bauordnung ohne Hausnummer (Issue #1269); ebenso der
+    Ausschnitt einer Sitzung, die ein solcher Tagesordnungspunkt gefunden hat (``bedeutung_ortsschutz``).
+    """
     from .ortsschutz import grund_nach_art, hausnummern_auslassen
 
+    if group.get("bedeutung_ortsschutz") and entry.get("snippet"):
+        entry["snippet"] = escape(_ohne_nr(entry["snippet"]))
     paper = group.get("paper")
     if not paper or not grund_nach_art(paper.get("paper_type"), paper.get("name")):
         return
@@ -399,7 +410,8 @@ def _present_entry(group: dict[str, Any], statuses: Mapping[str, Any], body_slug
     paper, meeting, main_file = group.get("paper"), group.get("meeting"), group.get("file")
     others = [_document(doc) for doc in group.get("others", [])]
     fundstelle = _document(main_file) if main_file else None
-    snippet = _snippet(main_file, "text_content")
+    # Ohne hervorgehobene Wörter: der Abschnitt, den die Suche nach Bedeutung gefunden hat (Issue #1694)
+    snippet = _snippet(main_file, "text_content") or _bedeutung_auszug(group)
 
     if paper:
         status = statuses.get(str(paper.get("id")))
@@ -441,11 +453,13 @@ def _present_entry(group: dict[str, Any], statuses: Mapping[str, Any], body_slug
         datum = german_date(meeting.get("start") or (main_file or {}).get("meeting_date"))
         name = str(meeting.get("name") or (main_file or {}).get("meeting_name") or "Sitzung")
         title = _title(meeting, name) if meeting.get("_formatted") else escape(f"{name} am {datum}" if datum else name)
+        # Gefunden über einen Tagesordnungspunkt (Suche nach Bedeutung): zu ihm springen
+        sprung = f"#top-{group['bedeutung_top']}" if group.get("bedeutung_top") else ""
         return {
             "kind": "sitzung",
             "pk": str(meeting.get("id") or group.get("meeting_id") or ""),
             "gremien": _gremien(meeting, main_file),
-            "url": links("sitzung", meeting.get("id") or group.get("meeting_id")),
+            "url": links("sitzung", meeting.get("id") or group.get("meeting_id")) + sprung,
             "title": title,
             "context": [
                 part for part in ("Sitzung" if not main_file else "Sitzungsunterlagen", gremium, datum) if part

@@ -77,6 +77,8 @@ STUFENDAUER = int(os.environ.get("LOADTEST_STUFENDAUER", "120"))
 STUFEN_ANLAUF = 5
 
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+#: Platzhalter in URL-Vorlagen, die das Frontend durch die echte Kennung ersetzt (z. B. Ordner der Dokumentliste)
+PLATZHALTER = "00000000-0000-0000-0000-000000000000"
 _zaehler_sachbearbeitung = itertools.count()
 _zaehler_fraktion = itertools.count()
 
@@ -85,8 +87,9 @@ if not TLS_PRUEFEN:
 
 
 def _ids(html: str, praefix: str) -> list[str]:
-    """UUIDs aus Links wie ``/insight/vorgaenge/<uuid>/`` einsammeln (Detailseiten der Listen)."""
-    return list(dict.fromkeys(re.findall(rf"{re.escape(praefix)}({UUID})/", html)))
+    """UUIDs aus Links wie ``/insight/vorgaenge/<uuid>/`` einsammeln (Detailseiten der Listen), ohne Platzhalter."""
+    gefunden = re.findall(rf"{re.escape(praefix)}({UUID})/", html)
+    return [kennung for kennung in dict.fromkeys(gefunden) if kennung != PLATZHALTER]
 
 
 def _pfad(url: str) -> str:

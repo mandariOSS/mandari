@@ -2,10 +2,13 @@
 Stand eines über mandari Session eingereichten Antrags (Issues #40, #316, #951): Eingangsnummer, Status, Vorlagen-Nr.
 der Verwaltung, Beschluss und Beratungsfolge; rechts der übermittelte Inhalt. Angaben wie bisher
 (work/motions/partials/_ris_status.html), Beratungsfolge aus dem gemeinsamen Partial _ris_timeline.html.
-Kontext: application, feedback
+Kontext: application, feedback, feedback_stand (Sitzungsdienst ausgeschaltet: letzter bekannter Stand mit Datum, #1590)
 {% endcomment %}
 <div class="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" data-testid="einreichen-stand">
     <div class="min-w-0 space-y-8">
+        {% if feedback_stand.sitzungsdienst_aus %}
+        <c-ui.alert variant="info" icon="info" data-testid="sitzungsdienst-aus">{% include "work/motions/partials/_ris_sitzungsdienst_aus.html" with stand=feedback_stand %}</c-ui.alert>
+        {% endif %}
         <c-rahmen.abschnitt titel="Eingereicht bei {{ application.tenant.name }}" titel_id="stand-titel">
             <c-ui.angaben class="mt-3">
                 <dt>Eingangsnummer</dt><dd class="font-medium">{{ application.reference|default:"wird vergeben" }}</dd>

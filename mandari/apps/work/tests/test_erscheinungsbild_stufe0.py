@@ -30,6 +30,7 @@ from django.contrib.staticfiles import finders
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.common.formatting import count_label, format_count, join_parts
 from apps.common.tests import factories
 from apps.tenants.models import Permission, Role
@@ -388,7 +389,7 @@ def test_seiten_fuer_jede_rolle_in_beiden_rahmen(org: Any, client_for: Any, neue
     else:
         name, vereidigt = ROLLEN[rolle]
         mitglied = cast(Any, factories.MembershipFactory)(
-            organization=org, is_sworn_in=vereidigt, roles=[Role.objects.get(organization=org, name=name)]
+            organization=org, is_sworn_in=vereidigt, roles=[filtern(Role.objects, organization=org, name=name).get()]
         )
     client = client_for(mitglied.user)
     erreicht = []

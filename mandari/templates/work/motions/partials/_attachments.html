@@ -81,7 +81,7 @@ Kontext: organization, motion, documents, can_edit_attachments, attachment_accep
             <i data-lucide="upload" class="w-4 h-4 text-gray-400"></i>
             <span class="text-xs text-gray-500">Anhang hinzufügen …</span>
             <input type="file" name="file" multiple class="sr-only" accept="{{ attachment_accept }}"
-                   @change="if ($el.files.length) $el.closest('form').requestSubmit()">
+                   @change="$el.files.length && $el.closest('form').requestSubmit()">
         </label>
         <p class="mt-1 text-[11px] text-gray-400 px-1">PDF, Office, Bilder, Tabellen – bis {{ attachment_max_mb }} MB je Datei. Anhänge gehen bei der Einreichung an die Verwaltung mit.</p>
     </form>

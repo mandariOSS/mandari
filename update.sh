@@ -17,7 +17,8 @@
 #   ./update.sh v0.11.0        # Bestimmte Version (Rückwärtskompatibilität)
 #   ./update.sh --no-backup    # Backup überspringen
 #   ./update.sh --no-cleanup   # Image-Cleanup überspringen
-#   ./update.sh --rollback     # Auf vorherige Version zurück
+#   ./update.sh --rollback     # Auf vorherige Version zurück (gesperrt, wenn sie vorhandene Daten falsch läse;
+#                              #   bewusst trotzdem: RUECKFALL_TROTZDEM=1 ./update.sh --rollback)
 #   ./update.sh --dry-run      # Nur prüfen, nichts ändern
 # =============================================================================
 
@@ -50,6 +51,10 @@ APP_IMAGE_SERVICES="worker worker-heavy worker-live"
 # (docker-compose.yml).
 # Nicht definierte Dienste werden übersprungen.
 EARLY_WORKER_SERVICES="worker worker-heavy worker-live"
+
+# Weitere Webprozesse mit dem Anwendungs-Image (Prozessrolle web-public, Issue #1593): tauschen direkt nach der
+# Anwendung und mit ihr zurück. Nur, wenn Compose den Dienst kennt (Profil web-public aktiv).
+WEB_SERVICES="web-public"
 
 # Anwendungs-Images mit IMAGE_TAG; nur falls "docker compose config --images" nichts liefert
 APP_IMAGES_DEFAULT="ghcr.io/mandarioss/mandari ghcr.io/mandarioss/ingestor ghcr.io/mandarioss/website"
@@ -305,6 +310,108 @@ check_image_tag() {
     fi
 }
 
+# IMAGE_TAG aus .env.pre-update (Stand vor dem Update), leer ohne Datei
+vorheriger_tag() {
+    local val=""
+    if [ -f ".env.pre-update" ]; then
+        val=$(grep -E "^IMAGE_TAG=" .env.pre-update 2>/dev/null | head -1 | cut -d'=' -f2- || true)
+    fi
+    echo "${val:-latest}"
+}
+
+# Darf das Image $2 (Ziel) nach dem laufenden Image $1 starten? Manche Daten liest ein älteres Image falsch, etwa
+# persönliche Freigaben (Issue #582, work.0120) als Freigabe an die ganze Organisation. Das laufende Image nennt mit
+# "manage.py rueckfall_pruefen" (Exit 3) je Datenart die Migration, die das Ziel kennen muss ("BRAUCHT <app>
+# <migration>"), das Ziel-Image zeigt mit showmigrations, ob es sie kennt. 0 = erlaubt; sonst Begründung und 1. Lässt
+# sich nichts prüfen: nur, wenn das Ziel jede eingespielte Migration seiner Apps kennt. Wie in deploy/scripts/deploy.sh.
+rueckfall_erlaubt() {
+    local laufend="$1" ziel="$2" pruefung migrationen rc=0 fehlt=0 app migration
+    pruefung=$(mktemp)
+    log "Rückfallprüfung ($laufend → $ziel)"
+    IMAGE_TAG="$laufend" docker compose run --rm --no-deps -T mandari python manage.py rueckfall_pruefen \
+        < /dev/null > "$pruefung" 2>&1 || rc=$?
+    grep -vE '^\{"ts"' "$pruefung" | tail -20 | tee -a "$UPDATE_LOG" || true
+    if [ "$rc" -eq 0 ]; then
+        rm -f "$pruefung"
+        return 0
+    fi
+    if grep -q "Unknown command: 'rueckfall_pruefen'" "$pruefung"; then
+        # Ein Stand vor dieser Prüfung kennt auch die Daten nicht, die sie meldet: Er liest sie schon so wie das Ziel
+        rm -f "$pruefung"
+        return 0
+    fi
+    if [ "$rc" -ne 3 ]; then
+        # Nicht prüfbar (etwa ein Image, das nicht startet): Kennt das Ziel jede eingespielte Migration seiner Apps,
+        # gibt es keine Daten, die es falsch läse (sie bräuchten eine Migration, die es nicht kennt)
+        warn "Rückfallprüfung mit $laufend nicht möglich (Exit $rc)"
+        rm -f "$pruefung"
+        ziel_kennt_alle_migrationen "$ziel"
+        return
+    fi
+    if ! grep -q '^BRAUCHT ' "$pruefung"; then
+        warn "Rückfallprüfung: Exit 3 ohne BRAUCHT-Zeile, nichts prüfbar"
+        rm -f "$pruefung"
+        return 1
+    fi
+    migrationen=$(mktemp)
+    for app in $(awk '$1 == "BRAUCHT" { print $2 }' "$pruefung" | sort -u || true); do
+        if ! IMAGE_TAG="$ziel" docker compose run --rm --no-deps -T mandari python manage.py showmigrations "$app" \
+            < /dev/null > "$migrationen" 2>&1; then
+            warn "Migrationen von $app in $ziel nicht lesbar"
+            fehlt=1
+            continue
+        fi
+        for migration in $(awk -v app="$app" '$1 == "BRAUCHT" && $2 == app { print $3 }' "$pruefung" || true); do
+            if ! grep -Eq "\] $migration\$" "$migrationen"; then
+                warn "$ziel kennt $app.$migration nicht"
+                fehlt=1
+            fi
+        done
+    done
+    rm -f "$pruefung" "$migrationen"
+    [ "$fehlt" -eq 0 ]
+}
+
+# Für "manage.py shell -c" im Ziel-Image: Zahl der eingespielten Migrationen seiner Apps, die es nicht kennt
+UNBEKANNTE_MIGRATIONEN_PY='from django.db import connection; from django.db.migrations.loader import MigrationLoader; from django.db.migrations.recorder import MigrationRecorder; l = MigrationLoader(connection, ignore_no_migrations=True); bekannt = set(l.disk_migrations) | {r for m in l.disk_migrations.values() for r in m.replaces}; print("UNBEKANNTE_MIGRATIONEN", len({k for k in MigrationRecorder(connection).applied_migrations() if k[0] in l.migrated_apps} - bekannt))'
+
+ziel_kennt_alle_migrationen() {
+    local unbekannt
+    unbekannt=$(mktemp)
+    if IMAGE_TAG="$1" docker compose run --rm --no-deps -T mandari python manage.py shell -c "$UNBEKANNTE_MIGRATIONEN_PY" \
+        < /dev/null > "$unbekannt" 2>&1 && grep -qx "UNBEKANNTE_MIGRATIONEN 0" "$unbekannt"; then
+        rm -f "$unbekannt"
+        return 0
+    fi
+    tail -20 "$unbekannt" >> "$UPDATE_LOG" 2>&1 || true
+    warn "$1 kennt nicht alle eingespielten Migrationen oder ist nicht prüfbar"
+    rm -f "$unbekannt"
+    return 1
+}
+
+# Rückfall prüfen (rueckfall_erlaubt) bei angehaltener Anwendung: Während der Prüfung entstehen keine Daten mehr, die
+# die vorherige Version falsch läse. Gesperrt: die Anwendung (laufende Version) wieder starten und abbrechen.
+rueckfall_pruefen_oder_abbrechen() {
+    local laufend ziel
+    laufend=$(get_env_var IMAGE_TAG latest)
+    ziel=$(vorheriger_tag)
+    if ! docker compose stop mandari >> "$UPDATE_LOG" 2>&1; then
+        # Läuft mandari weiter, könnten zwischen Prüfung und Rückfall noch Daten entstehen, die das Ziel falsch läse:
+        # dann nur zurück, wenn das Ziel jede eingespielte Migration kennt (dann gibt es nichts, was es falsch läse)
+        warn "mandari ließ sich nicht anhalten: Rückfall nur, wenn $ziel jede eingespielte Migration kennt"
+        if ziel_kennt_alle_migrationen "$ziel"; then
+            return 0
+        fi
+        docker compose up -d --no-deps mandari >> "$UPDATE_LOG" 2>&1 || true
+        error "Rückfall auf $ziel gesperrt: mandari ließ sich nicht anhalten, und $ziel kennt nicht alle eingespielten Migrationen (Log: $UPDATE_LOG). $laufend läuft weiter. Bewusst trotzdem: RUECKFALL_TROTZDEM=1 ./update.sh --rollback"
+    fi
+    if rueckfall_erlaubt "$laufend" "$ziel"; then
+        return 0
+    fi
+    docker compose up -d --no-deps mandari >> "$UPDATE_LOG" 2>&1 || true
+    error "Rückfall auf $ziel gesperrt: $ziel würde vorhandene Daten falsch lesen, oder es ließ sich nicht prüfen (Log: $UPDATE_LOG). $laufend läuft weiter. Erst bereinigen (DEPLOYMENT.md, Abschnitt Rollback), dann erneut; bewusst trotzdem: RUECKFALL_TROTZDEM=1 ./update.sh --rollback"
+}
+
 # Rollback eines einzelnen Services auf vorheriges Image
 rollback_service() {
     local service=$1
@@ -414,6 +521,17 @@ start_early_workers() {
         else
             printf "\b${YELLOW}⚠ ohne Lebenszeichen${NC}\n"
             warn "$svc meldet kein Lebenszeichen — prüfe: docker logs $container"
+        fi
+    done
+}
+
+# Weitere Webprozesse (WEB_SERVICES) wie die Anwendung tauschen. Wird einer nicht gesund, beantwortet die Anwendung
+# das Portal (zweites Ziel in PORTAL_UPSTREAMS); das Update bricht deshalb nicht ab.
+swap_web_services() {
+    local svc
+    for svc in $(defined_services "$WEB_SERVICES"); do
+        if ! swap_container "$svc" "${COMPOSE_PROJECT_NAME}-$svc" 45; then
+            warn "$svc nicht gesund — das Portal beantwortet mandari. Prüfe: docker logs ${COMPOSE_PROJECT_NAME}-$svc"
         fi
     done
 }
@@ -641,6 +759,11 @@ if [ "$DO_ROLLBACK" = true ]; then
     fi
 
     warn "Rollback auf vorherige Version..."
+    if [ "${RUECKFALL_TROTZDEM:-}" = 1 ]; then
+        warn "RUECKFALL_TROTZDEM=1: Rückfallprüfung übergangen. $(vorheriger_tag) liest vorhandene Daten womöglich falsch (DEPLOYMENT.md, Abschnitt Rollback)."
+    else
+        rueckfall_pruefen_oder_abbrechen
+    fi
     cp .env.pre-update .env
     ROLLBACK_VERSION=$(get_env_var IMAGE_TAG latest)
     info "Zielversion: ${CYAN}$ROLLBACK_VERSION${NC}"
@@ -649,6 +772,7 @@ if [ "$DO_ROLLBACK" = true ]; then
 
     log "Container tauschen..."
     swap_container mandari mandari 45 || true
+    swap_web_services
     swap_container website mandari-website 30 || true
 
     # Ingestor, Worker und übrige Dienste mit dem Anwendungs-Image ebenfalls zurück
@@ -691,6 +815,8 @@ if [ "$DRY_RUN" = true ]; then
     info "Nach den Migrationen vor der Anwendung gestartet: ${CYAN}${dry_run_early:-keine}${NC}"
     dry_run_app_services=$(defined_services "$APP_IMAGE_SERVICES")
     info "Nach den Migrationen auf das neue Image: ${CYAN}${dry_run_app_services:-keine}${NC}"
+    dry_run_web=$(defined_services "$WEB_SERVICES")
+    info "Mit der Anwendung getauscht: ${CYAN}${dry_run_web:-keine}${NC}"
 
     echo ""
     dry_run_images=true
@@ -800,6 +926,13 @@ run_step "Pre-Deploy Migrationen" docker compose run --rm --no-deps \
     mandari python manage.py safemigrate --noinput || \
     warn "  Pre-Deploy Migrationen fehlgeschlagen (möglicherweise bereits aktuell)"
 
+# Eigener Schlüsseltresor (Issue #1696, deploy/tresor/README.md): eigene Datenbank, eigener Migrationslauf
+if [[ "$(get_env_var TRESOR_DATABASE_URL)" =~ ^[\"\']?[a-z][a-z0-9+]*:// ]]; then
+    run_step "Tresor-Migrationen" docker compose run --rm --no-deps \
+        mandari python manage.py migrate --database tresor --noinput || \
+        warn "  Tresor-Migrationen fehlgeschlagen — ohne sie bekommen neue Personen keinen Schlüssel"
+fi
+
 run_step "Website-Migrationen" docker compose run --rm --no-deps \
     website python manage.py migrate --noinput || \
     warn "  Website-Migrationen fehlgeschlagen oder nicht nötig"
@@ -821,6 +954,8 @@ if ! swap_container mandari mandari 45; then
     warn "Versuche Rollback..."
 
     if [ -f ".env.pre-update" ]; then
+        # Direkt vor dem Rückfall: Liest die vorherige Version vorhandene Daten falsch, startet sie nicht
+        rueckfall_pruefen_oder_abbrechen
         cp .env.pre-update .env
         docker compose up -d --no-deps mandari >> "$UPDATE_LOG" 2>&1
         printf "  %-30s " "mandari (rollback)"
@@ -849,6 +984,7 @@ if [ -f "$SCRIPT_DIR/deploy/scripts/verify_deploy.py" ]; then
         UPDATE_FAILED=true
         warn "Anwendungsprüfung fehlgeschlagen (Details: $UPDATE_LOG). Versuche Rollback..."
         if [ -f ".env.pre-update" ]; then
+            rueckfall_pruefen_oder_abbrechen
             cp .env.pre-update .env
             docker compose up -d --no-deps mandari >> "$UPDATE_LOG" 2>&1
             printf "  %-30s " "mandari (rollback)"
@@ -863,6 +999,9 @@ if [ -f "$SCRIPT_DIR/deploy/scripts/verify_deploy.py" ]; then
         error "Update fehlgeschlagen. Mandari auf vorherige Version zurückgesetzt. Prüfe: $UPDATE_LOG"
     fi
 fi
+
+# Prozessrolle web-public (Issue #1593): erst nach bestandener Prüfung der Anwendung auf den neuen Stand
+swap_web_services
 
 # Website (Wagtail)
 if ! swap_container website mandari-website 30; then
@@ -913,6 +1052,14 @@ log "Phase 7: Verifikation"
 sleep 3
 
 verify_installation
+
+# Konfiguration und Integrationen (manage.py doctor, Issue #964): zeigt, was das Update an Einstellungen
+# verlangt oder was seitdem ausgefallen ist. Ein Fehler setzt das Update nicht zurück.
+echo ""
+log "Konfiguration und Integrationen prüfen (manage.py doctor)"
+if ! docker exec -i "$APP_CONTAINER" python manage.py doctor --zeitgrenze 15 --env-datei - < "$SCRIPT_DIR/.env" 2>&1 | tee -a "$UPDATE_LOG"; then
+    warn "  doctor meldet Fehler oder lief nicht (oben, jeweils mit Hinweis); das Update bleibt bestehen."
+fi
 
 # =============================================================================
 # Cleanup

@@ -15,14 +15,17 @@ from django.db import transaction
 from django.db.models import QuerySet
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
-from django.urls import reverse
+from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from unfold.admin import ModelAdmin, TabularInline
 from unfold.decorators import action
 
+from apps.common import module
 from apps.common.admin_mixins import (
+    GeheimtextNichtSortierbarMixin,
+    GeheimtextSucheMixin,
     NoAddAdminMixin,
     ReadOnlyAdminMixin,
     confirm_before_change,
@@ -1497,8 +1500,12 @@ from .models import ContactRequest
 
 
 @admin.register(ContactRequest)
-class ContactRequestAdmin(ModelAdmin):
-    """Admin for public contact form submissions."""
+class ContactRequestAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ModelAdmin):
+    """
+    Admin for public contact form submissions. Kontaktdaten und Nachricht sind je Anfrage verschlüsselt (Issue
+    #1696): Die Suche vergleicht sie nach dem Entschlüsseln im Speicher (``GeheimtextSucheMixin``), Spalten mit
+    ihnen sind nicht sortierbar.
+    """
 
     list_display = [
         "created_at",
@@ -1509,7 +1516,8 @@ class ContactRequestAdmin(ModelAdmin):
         "email_status",
     ]
     list_filter = ["status", "subject", "notification_sent", "confirmation_sent", "created_at"]
-    search_fields = ["name", "email", "organization_name", "message"]
+    search_fields = ["name", "email", "organization_name", "message"]  # alle verschlüsselt: Suche im Speicher
+
     readonly_fields = [
         "id",
         "created_at",
@@ -1518,6 +1526,7 @@ class ContactRequestAdmin(ModelAdmin):
         "user_agent",
         "notification_sent",
         "confirmation_sent",
+        "ticket_in_work",
     ]
     date_hierarchy = "created_at"
     ordering = ["-created_at"]
@@ -1541,7 +1550,7 @@ class ContactRequestAdmin(ModelAdmin):
         (
             "Status",
             {
-                "fields": ("status", "admin_notes", "linked_ticket"),
+                "fields": ("status", "admin_notes", "linked_ticket", "ticket_in_work"),
             },
         ),
         (
@@ -1591,6 +1600,19 @@ class ContactRequestAdmin(ModelAdmin):
         if obj.confirmation_sent:
             parts.append('<span title="Bestätigung gesendet">✅</span>')
         return mark_safe(" ".join(parts)) if parts else "-"
+
+    @admin.display(description="Ticket in Work")
+    def ticket_in_work(self, obj: ContactRequest | None) -> str:
+        """Verweis auf die Ticketseite im Admin, über den Namen der Seite statt über ein Modell von Work (#1594)."""
+        if obj is None or not obj.linked_ticket:
+            return "–"
+        if not module.aktiv(module.WORK):
+            return f"{obj.linked_ticket} (Work ist abgeschaltet)"
+        try:
+            adresse = reverse("admin:work_supportticket_change", args=[obj.linked_ticket])
+        except NoReverseMatch:
+            return str(obj.linked_ticket)
+        return format_html('<a href="{}">Ticket öffnen</a>', adresse)
 
     @admin.action(description="Als gelesen markieren", permissions=["change"])
     def mark_as_read(self, request, queryset):
@@ -1725,7 +1747,7 @@ class PublicQuestionAdmin(ModelAdmin):
             return
         count = sum(1 for q in queryset.filter(status="pending") if publish_question(q, request.user))
         messages.success(
-            request, f"{count} Frage(n) freigeschaltet – Ratsmitglied und Fragesteller:in wurden informiert."
+            request, f"{count} Frage(n) freigeschaltet – Ratsmitglied und Fragesteller:in werden per E-Mail informiert."
         )
 
     @admin.action(description="Fragen ablehnen", permissions=["change"])
@@ -1746,17 +1768,13 @@ class PublicQuestionAdmin(ModelAdmin):
 
     @admin.action(description="Erinnerung senden", permissions=["change"])
     def send_reminders(self, request, queryset):
-        from .services.question_service import send_answer_reminder
+        from .services.question_service import erinnern
 
         if self._questions_paused(request):
             return
-        count = 0
-        for q in queryset.filter(status="published", answer_status="none"):
-            if send_answer_reminder(q):
-                q.reminder_sent_at = timezone.now()
-                q.save(update_fields=["reminder_sent_at"])
-                count += 1
-        messages.success(request, f"Erinnerung an {count} Ratsmitglied(er) gesendet.")
+        count = sum(1 for q in queryset.filter(status="published", answer_status="none") if erinnern(q))
+        # Mit dem Abonnement insight.benachrichtigung geht die Mail erst aus dem Worker raus (#529)
+        messages.success(request, f"Erinnerung an {count} Ratsmitglied(er) angefordert – sie geht per E-Mail raus.")
 
 
 # =============================================================================
@@ -1804,10 +1822,10 @@ from .models import Bookmark
 
 
 @admin.register(Bookmark)
-class BookmarkAdmin(NoAddAdminMixin, ModelAdmin):
+class BookmarkAdmin(GeheimtextSucheMixin, NoAddAdminMixin, ModelAdmin):
     list_display = ["user", "entity_type", "entity_id", "created_at"]
     list_filter = ["entity_type", "created_at"]
-    search_fields = ["user__email", "entity_id"]
+    search_fields = ["entity_id", "user__email"]  # Adresse verschlüsselt (#1696): Suche nach ihr im Speicher
     readonly_fields = ["id", "created_at"]
     ordering = ["-created_at"]
     list_per_page = 50

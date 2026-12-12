@@ -17,7 +17,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests_e2e.conftest import ADMIN_PASSWORD as PASSWORD
-from tests_e2e.conftest import AXE_PATH, AxeResult, BrowserProblems
+from tests_e2e.conftest import AxeResult, BrowserProblems, axe_einspielen
 
 #: Rechter Rand des Inhalts von Kopfband und Inhalt (ohne Innenabstand) und seitliches Überlaufen
 MESSUNG = """() => {
@@ -43,7 +43,7 @@ def neu(admin: Any) -> Any:
 
 def _axe_rahmen(page: Any) -> AxeResult:
     """axe-core nur auf dem Rahmen: Der Inhalt der Seiten gehört zu ihren eigenen Issues (#851 ff.)."""
-    page.add_script_tag(content=AXE_PATH.read_text(encoding="utf-8"))
+    axe_einspielen(page)
     ergebnis = page.evaluate(
         "async () => await axe.run({ exclude: [['.work-page-content']] }, { resultTypes: ['violations'], "
         "runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] } })"

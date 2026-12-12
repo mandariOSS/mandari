@@ -58,6 +58,7 @@ from _smoke_db import prepare_database  # noqa: E402
 prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.session.models import (  # noqa: E402
     SessionAgendaItem,
     SessionAuditLog,
@@ -270,11 +271,15 @@ check(
 check(
     "Gast als Ö-only protokolliert",
     dispatch is not None
-    and dispatch.recipients.get(email="gast@example.org").includes_non_public is False
-    and dispatch.recipients.get(email="mitglied@example.org").includes_non_public is True,
+    and filtern(dispatch.recipients, email="gast@example.org").get().includes_non_public is False
+    and filtern(dispatch.recipients, email="mitglied@example.org").get().includes_non_public is True,
 )
 audit_entry = SessionAuditLog.objects.filter(
-    tenant=tenant, action="invitation_sent", object_id=meeting.id, changes__has_key="versandart"
+    pk__in=pks_wo(
+        SessionAuditLog.objects.filter(tenant=tenant, action="invitation_sent", object_id=meeting.id),
+        "changes",
+        lambda w: isinstance(w, dict) and ("versandart") in w,
+    )
 ).first()
 check("Audit-Eintrag mit Versandzusammenfassung", audit_entry is not None)
 check(
@@ -300,7 +305,7 @@ print("=== Phase C: Nachtrag ===")
 
 # Neuer TOP nach Ladungsversand -> automatisch als Nachtrag markiert (#26-Service)
 resp = client.post(f"{base}/meetings/{meeting.id}/agenda/add/", {"name": "NACHTRAGS-TOP-NEU", "is_public": "on"})
-supp_item = SessionAgendaItem.objects.filter(meeting=meeting, name="NACHTRAGS-TOP-NEU").first()
+supp_item = filtern(SessionAgendaItem.objects, meeting=meeting, name="NACHTRAGS-TOP-NEU").first()
 check("Neuer TOP nach Ladung ist Nachtrag", supp_item is not None and supp_item.is_supplementary is True)
 
 mail.outbox = []

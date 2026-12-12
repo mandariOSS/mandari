@@ -64,6 +64,7 @@ case "$1" in
     ;;
   apply)
     echo "ERGEBNIS: alle Pruefungen bestanden"
+    if [ -n "${FAKE_RUECKFALL_GESPERRT:-}" ]; then echo "RUECKFALL GESPERRT: dev-alt liest vorhandene Daten falsch"; fi
     if [ "${FAKE_APPLY_EXIT:-0}" = 0 ]; then
       sed "s/^IMAGE_TAG=.*/IMAGE_TAG=$2/" "$MANDARI_DIR/.env" > "$MANDARI_DIR/.env.neu"
       mv "$MANDARI_DIR/.env.neu" "$MANDARI_DIR/.env"
@@ -403,6 +404,19 @@ def test_gescheiterter_apply_wird_nicht_wiederholt(tmp_path: Path) -> None:
     weiter = u.lauf()
     assert weiter.rc == 0, weiter.ausgabe
     assert weiter.tag == "dev-4444444"
+
+
+def test_gesperrter_rueckfall_wird_als_solcher_gemeldet(tmp_path: Path) -> None:
+    """deploy.sh fiel nicht zurück (Rückfall gesperrt, #582): Die Meldung sagt das, statt einen Rückfall zu behaupten."""
+    u = Umgebung(tmp_path)
+    u.antworten(release=_laeufe(NEU), ci_zweig=_laeufe(NEU))
+
+    lauf = u.lauf(FAKE_APPLY_EXIT="1", FAKE_RUECKFALL_GESPERRT="1")
+
+    assert lauf.rc == 1
+    assert "Rueckfall gesperrt" in lauf.ausgabe
+    assert "zurueckgeschaltet" not in lauf.ausgabe
+    assert (lauf.zustand / "fehlgeschlagen").read_text(encoding="utf-8").split() == [f"dev-{NEU[:7]}"]
 
 
 def test_gescheiterte_vorbereitung_hoechstens_dreimal(tmp_path: Path) -> None:

@@ -9,11 +9,14 @@ damit ihr bisheriges Verhalten; die Standardrollen mit ``edit_all`` enthalten da
 from __future__ import annotations
 
 import importlib
+import io
 from typing import Any, cast
 
 import pytest
+from django.core.management import call_command
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
+from django.test import override_settings
 
 from apps.common.permissions import DEFAULT_ROLES
 from apps.common.tests.factories import OrganizationFactory
@@ -33,6 +36,9 @@ def test_standardrollen_mit_edit_all_duerfen_loeschen() -> None:
 @pytest.mark.django_db(transaction=True)
 def test_migration_ergaenzt_loeschrecht_nur_bei_edit_all() -> None:
     org: Any = OrganizationFactory(name="Fraktion Migration", slug="fraktion-migration")  # type: ignore[no-untyped-call]
+    # Zurück über die Verschlüsselungs-Migrationen (tenants.0037, #1695) wie im Betrieb: erst entschlüsseln
+    with override_settings(FELDVERSCHLUESSELUNG=False):
+        call_command("inhalte_verschluesseln", "--rueckwaerts", stdout=io.StringIO())
     executor = MigrationExecutor(connection)
     executor.migrate([VORHER])
     try:

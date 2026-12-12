@@ -31,6 +31,7 @@ from typing import Any, cast
 
 import pytest
 
+from apps.common.feldverschluesselung import verschluesseln
 from apps.work.motions.models import Motion, MotionApproval, MotionType, OrganizationLetterhead
 from tests_e2e.conftest import login_via_form, wait_for_bundle
 from tests_e2e.test_editor import ALPINE_EDITOR, PASSWORD, PERMISSIONS, PROSEMIRROR
@@ -136,8 +137,8 @@ def _mitglied(make_member: Any, org: Any, email: str, permissions: list[str]) ->
 
 @pytest.fixture
 def anna(db: Any, org: Any, make_member: Any) -> Any:
-    """Autorin: bearbeitet, teilt und steuert den Ablauf ihres Dokuments."""
-    return _mitglied(make_member, org, "anna-sichern@example.org", [*PERMISSIONS, "motions.share"])
+    """Autorin: bearbeitet, teilt und steuert den Ablauf ihres Dokuments (Freigeben verlangt „Anträge freigeben“)."""
+    return _mitglied(make_member, org, "anna-sichern@example.org", [*PERMISSIONS, "motions.share", "motions.approve"])
 
 
 @pytest.fixture
@@ -776,7 +777,9 @@ class TestOhneVerbindung:
 
         # Ein anderes Fenster ändert Titel, Dokumenttyp und Briefpapier
         Motion.objects.filter(pk=dokument.pk).update(
-            title="Titel aus dem anderen Fenster", document_type=typ, letterhead=briefkopf
+            title=verschluesseln(dokument.organization, "work.Motion.title", "Titel aus dem anderen Fenster"),
+            document_type=typ,
+            letterhead=briefkopf,
         )
         tippen(page, " Ohne Verbindung.")
         page.keyboard.press("Control+s")

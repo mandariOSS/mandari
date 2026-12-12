@@ -16,17 +16,22 @@ Beide Rechte sind Kontrollrechte: nicht in der Administrator-Vollmacht enthalten
 
 import datetime as dt
 import uuid
+from functools import lru_cache
+from typing import Any
 
+from django.apps import apps as django_apps
 from django.conf import settings
 from django.contrib import messages
+from django.db import models
 from django.http import FileResponse
 from django.shortcuts import redirect
 from django.utils import timezone
 from django.views import View
 from django.views.generic import ListView
 
-from apps.common import audit_chain
+from apps.common import audit_chain, audit_core
 from apps.common.demo import ist_demo
+from apps.common.feldverschluesselung import VERSCHLUESSELTE_FELDKLASSEN, sortiert
 
 from .. import audit
 from ..models import SessionAuditLog, SessionUser
@@ -52,13 +57,47 @@ def _parse_uuid(raw):
         return None
 
 
-def change_rows(changes) -> list[dict]:
-    """Änderungen für die Anzeige: Feld-Diffs (alt → neu) oder einfache Angaben."""
-    rows = []
+@lru_cache(maxsize=256)
+def _verdeckte_felder(model_name: str) -> frozenset[str]:
+    """
+    Felder, deren Werte die Ansicht nie zeigt: Inhaltsfelder (``audit.CONTENT_FIELDS``) und verschlüsselte Felder.
+
+    Neue Einträge enthalten dort nur „[geändert]“ bzw. „[verschlüsselt geändert]“. Ältere Einträge aus der Zeit davor
+    bleiben unverändert in der Hash-Kette (Export und Kettenprüfung) und erscheinen hier wie neue.
+    """
+    felder = set(audit.CONTENT_FIELDS.get(model_name, ()))
+    try:
+        model = django_apps.get_model("session", model_name)
+    except (LookupError, ValueError):
+        return frozenset(felder)
+    felder.update(
+        feld.name
+        for feld in model._meta.concrete_fields
+        if isinstance(feld, (models.BinaryField, *VERSCHLUESSELTE_FELDKLASSEN))
+    )
+    return frozenset(felder)
+
+
+def _verdeckt(wert: Any) -> Any:
+    """Wert eines verdeckten Felds: der Platzhalter des Eintrags oder „[geändert]“."""
+    return wert if wert in (audit_core.MASKED, audit.CHANGED) else audit.CHANGED
+
+
+def change_rows(changes: Any, model_name: str = "") -> list[dict[str, Any]]:
+    """
+    Änderungen für die Anzeige: Feld-Diffs (alt → neu) oder einfache Angaben. Inhaltsfelder und verschlüsselte Felder
+    des Objekt-Typs nur als geändert, auch in Einträgen von vor der Maskierung.
+    """
+    rows: list[dict[str, Any]] = []
     if not isinstance(changes, dict):
         return rows
+    verdeckt = _verdeckte_felder(model_name) if model_name else frozenset()
     for field, value in changes.items():
         if isinstance(value, dict) and set(value) <= {"alt", "neu"} and value:
+            if field in verdeckt:
+                alt, neu = _verdeckt(value.get("alt")), _verdeckt(value.get("neu"))
+                rows.append({"field": field, "is_diff": True, "alt": alt, "neu": neu})
+                continue
             rows.append({"field": field, "is_diff": True, "alt": value.get("alt"), "neu": value.get("neu")})
         else:
             text = audit_chain.canonical_json(value) if isinstance(value, dict | list) else value
@@ -140,7 +179,7 @@ class AuditLogListView(SessionViewMixin, ListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         for entry in context["entries"]:
-            entry.change_rows = change_rows(entry.changes)
+            entry.change_rows = change_rows(entry.changes, entry.model_name)
         # Nicht „actions“: so heißt der Kopf-Slot der Karten-Komponente (sonst stünde die Liste im Kartenkopf)
         context["action_choices"] = SessionAuditLog.ACTION_CHOICES
         context["model_names"] = (
@@ -149,8 +188,8 @@ class AuditLogListView(SessionViewMixin, ListView):
             .distinct()
             .order_by("model_name")
         )
-        context["tenant_users"] = (
-            SessionUser.objects.filter(tenant=self.session_tenant).select_related("user").order_by("user__email")
+        context["tenant_users"] = sortiert(
+            SessionUser.objects.filter(tenant=self.session_tenant).select_related("user"), "user__email"
         )
         can_export = SessionPermissionChecker(self.session_user).has_permission("export_audit_log")
         context["can_export"] = can_export

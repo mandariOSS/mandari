@@ -14,6 +14,7 @@ from typing import Any
 from django.utils import timezone
 from playwright.sync_api import expect
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.faction.models import FactionAgendaItem, FactionAttendance, FactionMeeting
 from tests_e2e.conftest import ADMIN_PASSWORD as PASSWORD
 from tests_e2e.conftest import BrowserProblems, wait_for_component
@@ -58,7 +59,9 @@ def test_tops_ziehen_und_mit_pfeiltasten_verschieben(
 ) -> None:
     meeting = _sitzung(admin)
     _oeffnen(page, goto, login, admin, meeting)
-    presse = FactionAgendaItem.objects.get(meeting=meeting, title="Presse")
+    presse = FactionAgendaItem.objects.get(
+        pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=meeting), "title", lambda w: w == ("Presse"))
+    )
 
     # Tastatur: Griff fokussieren, Pfeil hoch – der Fokus bleibt am Griff, die Ansage nennt die neue Nummer
     griff = page.locator(f'[data-griff="{presse.pk}"]')
@@ -70,8 +73,12 @@ def test_tops_ziehen_und_mit_pfeiltasten_verschieben(
     assert _titel(meeting) == ["Haushalt 2031", "Presse", "Verkehr"]
 
     # Maus: „Verkehr“ am Griff ganz nach oben ziehen
-    verkehr = FactionAgendaItem.objects.get(meeting=meeting, title="Verkehr")
-    ziel = page.locator(f"#top-{FactionAgendaItem.objects.get(meeting=meeting, title='Haushalt 2031').pk}")
+    verkehr = FactionAgendaItem.objects.get(
+        pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=meeting), "title", lambda w: w == ("Verkehr"))
+    )
+    ziel = page.locator(
+        f"#top-{FactionAgendaItem.objects.get(pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=meeting), 'title', lambda w: w == ('Haushalt 2031'))).pk}"
+    )
     quelle = page.locator(f'[data-griff="{verkehr.pk}"]')
     quelle.hover()
     page.mouse.down()
@@ -118,8 +125,12 @@ def test_top_zum_unterpunkt_machen_und_zurueck(
     """Issue #1285: nach rechts gezogen wird aus TOP 3 der Unterpunkt 2.1, nach links wieder TOP 3; Pfeiltasten."""
     meeting = _sitzung(admin)
     _oeffnen(page, goto, login, admin, meeting)
-    verkehr = FactionAgendaItem.objects.get(meeting=meeting, title="Verkehr")
-    presse = FactionAgendaItem.objects.get(meeting=meeting, title="Presse")
+    verkehr = FactionAgendaItem.objects.get(
+        pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=meeting), "title", lambda w: w == ("Verkehr"))
+    )
+    presse = FactionAgendaItem.objects.get(
+        pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=meeting), "title", lambda w: w == ("Presse"))
+    )
     # Die Zeile in der Liste; Sortable hängt beim Ziehen eine Kopie mit derselben id an body
     zeile = page.locator(f"ol.fs-tops > #top-{presse.pk}")
 
@@ -165,7 +176,9 @@ def test_top_zwischen_oeffentlichem_und_nichtoeffentlichem_teil_ziehen(
     admin.save(update_fields=["is_sworn_in"])
     meeting = _sitzung(admin)
     _oeffnen(page, goto, login, admin, meeting)
-    verkehr = FactionAgendaItem.objects.get(meeting=meeting, title="Verkehr")
+    verkehr = FactionAgendaItem.objects.get(
+        pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=meeting), "title", lambda w: w == ("Verkehr"))
+    )
 
     # In den leeren nichtöffentlichen Teil
     _ziehen(page, page.locator(f'[data-griff="{verkehr.pk}"]'), page.locator('ol[data-teil="internal"]'))
@@ -176,7 +189,12 @@ def test_top_zwischen_oeffentlichem_und_nichtoeffentlichem_teil_ziehen(
     expect(page.get_by_test_id("fs-teil-oeffentlich").locator(".fs-top-titel")).to_have_text(
         ["Haushalt 2031", "Presse"]
     )
-    assert FactionAgendaItem.objects.get(meeting=meeting, title="Presse").number == "2"
+    assert (
+        FactionAgendaItem.objects.get(
+            pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=meeting), "title", lambda w: w == ("Presse"))
+        ).number
+        == "2"
+    )
     screenshot("fraktion_vorbereiten_teil_wechseln_1440")
 
     # Zurück in den öffentlichen Teil: Abbrechen lässt ihn, wo er ist
@@ -208,7 +226,9 @@ def test_titel_und_beschreibung_sofort_speichern_auch_nach_stoerung(
     page: Any, goto: Any, login: Any, admin: Any, problems: BrowserProblems, screenshot: Any
 ) -> None:
     meeting = _sitzung(admin)
-    verkehr = FactionAgendaItem.objects.get(meeting=meeting, title="Verkehr")
+    verkehr = FactionAgendaItem.objects.get(
+        pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=meeting), "title", lambda w: w == ("Verkehr"))
+    )
     _oeffnen(page, goto, login, admin, meeting, top=str(verkehr.pk))
 
     titel = page.locator(f"#ti-{verkehr.pk}")

@@ -1,4 +1,5 @@
 {% extends "base_insight.html" %}
+{% load webmcp %}
 
 {% block title %}Frage an {{ person.display_name }} stellen{% endblock %}
 
@@ -51,7 +52,7 @@
         </div>
 
         {# Formular #}
-        <form method="post" class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
+        <form {% webmcp_werkzeug "frage_stellen" %} method="post" class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
             {% csrf_token %}
 
             {# Honeypot #}
@@ -164,7 +165,7 @@
 
                 {# DSGVO #}
                 <div class="flex items-start gap-3 p-4 bg-gray-50 dark:bg-gray-900/50 rounded-lg border border-gray-200 dark:border-gray-700">
-                    <input type="checkbox" name="{{ form.privacy_accepted.html_name }}" id="{{ form.privacy_accepted.id_for_label }}"
+                    <input type="checkbox" data-einwilligung name="{{ form.privacy_accepted.html_name }}" id="{{ form.privacy_accepted.id_for_label }}"
                            {% if form.privacy_accepted.value %}checked{% endif %} required
                            class="mt-0.5 h-4 w-4 text-primary-600 border-gray-300 rounded-sm focus:ring-primary-500">
                     <div>

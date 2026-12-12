@@ -25,21 +25,7 @@ Bausteine wie Work und Insight (c-rahmen.tab, c-rahmen.blatt-link).
 </nav>
 {% endwith %}
 
-<div x-show="mehrOffen" class="lg:hidden print:hidden! fixed inset-0 z-60" @keydown.escape.window="mehrOffen && closeMehr()" x-cloak>
-    <div x-show="mehrOffen" x-transition.opacity class="absolute inset-0 bg-gray-950/40 dark:bg-black/60" @click="closeMehr()" aria-hidden="true"></div>
-    <div id="session-mehr" role="dialog" aria-modal="true" aria-labelledby="session-mehr-titel" x-trap.noscroll="mehrOffen" x-show="mehrOffen"
-         x-transition:enter="transition-transform duration-200 ease-out motion-reduce:transition-none"
-         x-transition:enter-start="translate-y-full" x-transition:enter-end="translate-y-0"
-         x-transition:leave="transition-transform duration-150 ease-in motion-reduce:transition-none"
-         x-transition:leave-start="translate-y-0" x-transition:leave-end="translate-y-full"
-         class="absolute inset-x-0 bottom-0 max-h-[88vh] overflow-y-auto overscroll-contain rounded-t-2xl bg-band-hell shadow-2xl pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
-        <div class="flex items-center justify-between gap-3 px-5 pt-4 pb-2">
-            <h2 id="session-mehr-titel" class="text-[1.125rem] font-semibold text-gray-900 dark:text-white">Mehr</h2>
-            <button type="button" @click="closeMehr()" aria-label="Schließen"
-                    class="inline-flex items-center justify-center w-11 h-11 -mr-2 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-band-grau">
-                <i data-lucide="x" class="w-6 h-6" aria-hidden="true"></i>
-            </button>
-        </div>
+<c-rahmen.blatt art="unten" show="mehrOffen" schliessen="closeMehr()" id="session-mehr" titel="Mehr" ebene="z-60" class="lg:hidden print:hidden!">
         {% if session_rahmen.mehr %}
         <nav aria-label="Weitere Bereiche" class="px-2">
             <ul class="space-y-0.5">
@@ -69,5 +55,4 @@ Bausteine wie Work und Insight (c-rahmen.tab, c-rahmen.blatt-link).
             {% if oidc_provider_enabled %}<li><c-rahmen.blatt-link href="{% url 'accounts:connected_applications' %}?next={{ request.path|urlencode }}" icon="plug">Verbundene Anwendungen</c-rahmen.blatt-link></li>{% endif %}
             <li><c-rahmen.blatt-link href="{% url 'accounts:logout' %}" icon="log-out">Abmelden</c-rahmen.blatt-link></li>
         </ul>
-    </div>
-</div>
+</c-rahmen.blatt>

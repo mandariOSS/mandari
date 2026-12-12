@@ -208,6 +208,13 @@ Umgebung, die Anwendung, Ingestor und Migrations-Job gemeinsam brauchen.
   value: {{ . | quote }}
 - name: ELASTICSEARCH_AUTO_INDEX
   value: "True"
+{{- else }}
+# Ohne Elasticsearch sucht die Anwendung in der Datenbank: Die Bereitschaft (/health/ready/) hängt nicht am
+# Suchindex, und Änderungen werden nicht indexiert (sonst scheiterte jeder Versuch an localhost:9200)
+- name: HEALTH_READY_OPTIONAL
+  value: "elasticsearch"
+- name: ELASTICSEARCH_AUTO_INDEX
+  value: "False"
 {{- end }}
 - name: OPARL_FILES_ROOT
   value: /app/files
@@ -223,6 +230,20 @@ Umgebung, die Anwendung, Ingestor und Migrations-Job gemeinsam brauchen.
 # Live-Übertragungen (docs/LIVE_UEBERTRAGUNG.md); aus = keine Anfragen an Streaming-Anbieter
 - name: LIVE_UEBERTRAGUNG_AKTIV
   value: {{ .Values.liveStreams.enabled | toString | quote }}
+{{- end -}}
+
+{{/*
+Umgebung nur für Anwendung und Worker: Webserver und Dienste, die nur sie nutzen.
+*/}}
+{{- define "mandari.appOnlyEnv" -}}
+# Dokumente liefert der Webserver im Pod aus (proxy.fileAccel, docs/FILE_CACHE.md)
+- name: FILE_ACCEL_REDIRECT
+  value: {{ and .Values.proxy.enabled .Values.proxy.fileAccel | toString | quote }}
+{{- if .Values.gotenberg.enabled }}
+# PDF der Dokumente über Gotenberg (Issue #1584)
+- name: GOTENBERG_URL
+  value: {{ printf "http://%s-gotenberg:3000" (include "mandari.fullname" .) | quote }}
+{{- end }}
 {{- end -}}
 
 {{- define "mandari.appImage" -}}
@@ -244,11 +265,13 @@ Umgebung der Anwendung und der Worker: gemeinsame Umgebung, Texterkennung, app.e
 Wie "mandari.appEnv", aber mit eigener Seitengrenze der Texterkennung (OCR_MEMORY_LIMIT_MB), etwa
 für worker-heavy (worker.heavy.ocrMemoryLimitMb). Jeder Name steht so nur einmal in der Umgebung:
 Bei doppelten Namen gilt in Kubernetes der letzte Eintrag, Server-Side Apply lehnt sie ab.
-Parameter: root (Kontext des Charts), ocrMemoryLimitMb.
+Parameter: root (Kontext des Charts), ocrMemoryLimitMb, wahlweise ohne (Namen aus app.extraEnv, die der Aufrufer
+selbst setzt, etwa PROZESSROLLE und DB_POOL_MAX der Prozessrolle web-public).
 */}}
 {{- define "mandari.appEnvMit" -}}
 {{- $root := .root -}}
 {{ include "mandari.commonEnv" $root }}
+{{ include "mandari.appOnlyEnv" $root }}
 # Adressraum je Tesseract-Unterprozess (Import, Aufträge in ocr)
 - name: OCR_MEMORY_LIMIT_MB
   value: {{ .ocrMemoryLimitMb | toString | quote }}
@@ -260,8 +283,10 @@ Parameter: root (Kontext des Charts), ocrMemoryLimitMb.
 - name: MODUL_PORTAL
   value: {{ ternary "an" "aus" $root.Values.module.portal | quote }}
 {{- range $key, $value := $root.Values.app.extraEnv }}
+{{- if not (has $key (default (list) $.ohne)) }}
 - name: {{ $key }}
   value: {{ $value | quote }}
+{{- end }}
 {{- end }}
 {{- end -}}
 

@@ -19,17 +19,24 @@ Nicht-Vereidigte vollständig ("Gesperrte Information").
 """
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
 
 from apps.common import audit_core
+from apps.common.feldverschluesselung import Transaktionsspeicher
 
 logger = logging.getLogger(__name__)
 
-# Kaskadenlösch-Schutz-Scope für Work-Organisationen
-_ORG_SCOPE = "work_organization"
+
+class _Loeschungen(Transaktionsspeicher):
+    """Organisationen, deren Kaskadenlöschung läuft, gebunden an deren Transaktion (``is_organization_deleting``)."""
+
+    ATTRIBUT = "_mandari_organisationsloeschungen"
+
+
+_loeschungen = _Loeschungen()
 
 #: Mitgliedschaft eines laufenden Befehls (``apps.work.befehle``, Issue #1590)
 _befehl_mitgliedschaft: ContextVar[Any] = ContextVar("work_audit_befehl_mitgliedschaft", default=None)
@@ -57,21 +64,116 @@ def im_befehl(membership: Any) -> Iterator[None]:
 
 
 def organization_pre_delete(sender, instance, **kwargs):
-    """pre_delete(Organization): Kaskadenlöschung beginnt."""
-    audit_core.mark_root_deleting(_ORG_SCOPE, instance.pk)
+    """pre_delete(Organization): Kaskadenlöschung beginnt (in der Transaktion der Löschung, ``Collector.delete``)."""
+    _loeschungen.ablegen(str(instance.pk), True)
 
 
 def organization_post_delete(sender, instance, **kwargs):
     """post_delete(Organization): Kaskadenlöschung abgeschlossen, Kettenkopf entfernen (Issue #221)."""
     from apps.common import audit_chain
 
-    audit_core.unmark_root_deleting(_ORG_SCOPE, instance.pk)
+    _loeschungen.verwerfen(str(instance.pk))
     audit_chain.drop_head(audit_chain.FACTION, instance.pk)
 
 
-def is_organization_deleting(org_pk) -> bool:
-    """Läuft für diese Organisation gerade eine Kaskadenlöschung?"""
-    return audit_core.is_root_deleting(_ORG_SCOPE, org_pk)
+def is_organization_deleting(org_pk: Any) -> bool:
+    """
+    Läuft für diese Organisation gerade eine Kaskadenlöschung? Nur, solange deren Transaktion offen ist
+    (``Transaktionsspeicher``): Bricht eine Löschung nach ``pre_delete`` ab, gilt die Markierung danach nicht mehr. Im
+    Thread bliebe sie stehen und verhinderte später still jeden Eintrag für diese Organisation, auch Pflichteinträge
+    (Spiegel, Issue #582).
+    """
+    return bool(_loeschungen.holen(str(org_pk)))
+
+
+# =============================================================================
+# Einträge in mehreren Organisationen (Spiegel über die Mandantengrenze, Issue #582)
+# =============================================================================
+
+
+#: Beschreibung des Vermerks, wenn der Spiegel eines Rückzugs bei einer anderen Organisation fehlt (``spiegeln``)
+SPIEGEL_FEHLT = "Eintrag im Prüfprotokoll einer anderen Organisation fehlt"
+
+
+class ProtokollGescheitertError(Exception):
+    """
+    Ein Pflichteintrag (``log_event(..., pflicht=True)``) ließ sich nicht schreiben. Die Befehle von Work melden das als
+    409 und schreiben nichts fest (``apps.work.befehle.befehl``): Ein Spiegel im Prüfprotokoll einer anderen
+    Organisation fehlt nie still.
+    """
+
+
+def spiegeln(
+    action: str,
+    instance: Any,
+    *,
+    organization: Any,
+    vermerk_bei: Any,
+    rueckzug: bool = False,
+    changes: dict[str, Any] | None = None,
+    request: Any = None,
+    object_repr: str | None = None,
+    vermerk_angaben: dict[str, Any] | None = None,
+) -> None:
+    """
+    Spiegel im Prüfprotokoll einer anderen Organisation (``organization``), als Pflichteintrag (Issue #582).
+
+    Scheitert er, wird Gewähren, Ändern und Pflegen nicht festgeschrieben (``ProtokollGescheitertError``, im Befehl
+    409). Ein Rückzug (``rueckzug``: entziehen, privat stellen, austreten, entfernen) bleibt dagegen möglich, sonst hinge
+    er am Protokoll der anderen Organisation, und Zugriff bliebe gegen den Willen der handelnden bestehen. Statt des
+    Spiegels steht dann ein Vermerk im Protokoll von ``vermerk_bei`` (der handelnden Organisation), selbst ein
+    Pflichteintrag: Nichts fehlt still.
+
+    Der Vermerk nennt die andere Organisation (``spiegel_fehlt_bei``) und den Grund. Darf ``vermerk_bei`` nicht
+    erfahren, wer das ist (die Person entfernt eine persönliche Freigabe: ihre Organisation erfährt die Eigentümerin
+    nie), gibt der Aufrufer mit ``vermerk_angaben`` die ganzen Angaben des Vermerks vor; die handelnde Person setzt er
+    dann mit ``im_befehl`` außer Kraft.
+    """
+    try:
+        log_event(
+            action,
+            instance,
+            organization=organization,
+            membership=None,
+            changes=changes,
+            request=request,
+            object_repr=object_repr,
+            pflicht=True,
+        )
+    except ProtokollGescheitertError:
+        if not rueckzug:
+            raise
+        logger.error("Spiegel eines Rückzugs im Prüfprotokoll einer anderen Organisation gescheitert", exc_info=True)
+        grund = (changes or {}).get("grund")
+        if vermerk_angaben is None:
+            vermerk_angaben = {"spiegel_fehlt_bei": str(organization.pk), **({"grund": grund} if grund else {})}
+        log_event(
+            action,
+            instance,
+            organization=vermerk_bei,
+            changes=vermerk_angaben,
+            request=request,
+            object_repr=SPIEGEL_FEHLT,
+            pflicht=True,
+        )
+
+
+def kettenkoepfe_sperren(organisationen: Iterable[Any]) -> None:
+    """
+    Die Kettenköpfe der Prüfprotokolle dieser Organisationen vorab sperren, immer in derselben Reihenfolge (nach
+    Kennung). Wer in die Protokolle mehrerer Organisationen schreibt (Spiegel von Freigaben und Koalitionen), ruft das
+    vor dem ersten Eintrag seiner Transaktion auf: Sonst sperren zwei Befehle dieselben Köpfe in entgegengesetzter
+    Reihenfolge (jeder zuerst den eigenen), und PostgreSQL bricht einen davon mit einer Verklemmung ab.
+
+    Die Sperren halten bis zum Ende der Transaktion; die Einträge danach sperren dieselben Köpfe ohne Wartezeit
+    (``audit_chain.append``). Organisationen, deren Löschung läuft, bleiben aus (dorthin schreibt ``log_event`` nichts).
+    """
+    from apps.common import audit_chain
+
+    kennungen = {getattr(organisation, "pk", organisation) for organisation in organisationen if organisation}
+    for kennung in sorted(kennungen, key=str):
+        if not is_organization_deleting(kennung):
+            audit_chain.lock_head(audit_chain.FACTION, kennung)
 
 
 # =============================================================================
@@ -286,6 +388,7 @@ def log_event(
     request: Any = None,
     is_internal: bool | None = None,
     object_repr: str | None = None,
+    pflicht: bool = False,
 ) -> Any:
     """
     Audit-Eintrag für ein Fraktions-Objekt schreiben.
@@ -299,6 +402,9 @@ def log_event(
         request: Optionaler Request (sonst Thread-Local)
         is_internal: NÖ-Kennzeichnung (sonst aus instance abgeleitet)
         object_repr: Objekt-Beschreibung (sonst ``audit_repr`` bzw. ``str(instance)``), etwa ohne Titel
+        pflicht: Scheitert das Schreiben, ``ProtokollGescheitertError`` statt ``None`` (Spiegel in anderen Organisationen:
+            ohne ihn darf der Befehl nicht festgeschrieben werden). Während der Löschung der Organisation bleibt es bei
+            ``None`` ohne Eintrag.
     """
     from apps.work.faction.models import FactionAuditLog
 
@@ -359,7 +465,10 @@ def log_event(
             is_internal=bool(is_internal),
             changes=changes or {},
         )
-    except Exception:
+    except Exception as exc:
+        if pflicht:
+            # Ohne Inhalt in der Meldung; die Ursache hängt an der Ausnahme
+            raise ProtokollGescheitertError("Pflichteintrag im Prüfprotokoll gescheitert") from exc
         # Audit darf die eigentliche Aktion niemals zum Scheitern bringen
         logger.exception("Fraktions-Audit-Eintrag konnte nicht geschrieben werden")
         return None

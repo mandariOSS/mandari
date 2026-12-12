@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import uuid
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -20,13 +21,14 @@ import pytest
 from django.core.cache import cache
 from django.urls import reverse
 
+from apps.common.feldverschluesselung import fuer_update
 from apps.common.ki_anbieter import KiEndpunkt
 from apps.common.models import AISettings
 from apps.common.tests.verbindungsprobe import pool_erschoepft
 from apps.tenants.models import Organization
 from apps.work.motions.ai_security import AIRateLimiter
 from apps.work.motions.models import Motion, OrganizationAITokenUsage
-from apps.work.ris import fragen
+from apps.work.ris import belege, fragen
 from insight_ai.services import chat_service
 from insight_ai.services.chat_service import ChatAbbruchError, Usage
 from insight_ai.tests.anbieter import SkriptAnbieter, antwort_sitzungen, diese_woche, werkzeuge
@@ -105,16 +107,21 @@ def test_antwort_mit_links_und_quellen_in_work(
     html = antwort.content.decode()
     work_link = f"/work/{org.slug}/ris/meetings/{stadt.rat_sitzung.pk}/"
     assert antwort.status_code == 200 and "<html" not in html
-    assert f'<a href="{work_link}">' in html and "/insight/termine/" not in html
-    assert "KI-Antwort aus den öffentlichen Ratsdaten – maßgeblich sind die Quellen." in html
-    # Maschinenlesbar gekennzeichnet ist genau der KI-Text, nicht die Quellenliste (EU AI Act Art. 50, Issue #938)
+    # Dieselbe Darstellung wie der Antwortentwurf (Issue #1488, Schritt 3): Fußnote im Text, Verzeichnis daneben
+    assert f'<sup><a href="{work_link}" target="_blank"' in html and "/insight/termine/" not in html
+    assert "KI-Antwort aus den öffentlichen Ratsdaten von Stadt Musterstadt; maßgeblich sind die Fundstellen." in html
+    # Drei Sitzungen in dieser Woche: drei belegte Listenpunkte, der Einleitungssatz ohne Fundstelle
+    assert 'data-testid="frage-belegpruefung"' in html and ">3 belegt</span>" in html
+    assert ">1 ohne Fundstelle</span>" in html and ">3 Fundstellen</span>" in html
+    # Maschinenlesbar gekennzeichnet ist genau der KI-Text, nicht das Verzeichnis (EU AI Act Art. 50, Issue #938)
     assert html.count('data-ai-generated="true"') == 1
-    ki_text = html[html.index('data-ai-generated="true"') : html.index(">Quellen</h3>")]
-    assert f'<a href="{work_link}">' in ki_text
-    assert html.count(f'href="{work_link}"') == 2  # in der Antwort und als Quelle
-    # Systemprompt von Work, Links im Werkzeugergebnis auf Work-Seiten
+    ki_text = html[html.index('data-ai-generated="true"') : html.index('data-testid="frage-fundstellen"')]
+    assert f'<sup><a href="{work_link}"' in ki_text and '<ul class="wf-beleg-liste">' in ki_text
+    assert html.count(f'href="{work_link}"') == 2  # als Fußnote und im Verzeichnis
+    # Systemprompt von Work mit den Regeln für Fundstellen und offene Punkte, Links im Werkzeugergebnis auf Work
     gesendet = json.dumps([a["messages"] for a in fake.aufrufe], ensure_ascii=False)
     assert "mandari Work" in gesendet and "Stadt Musterstadt" in gesendet and work_link in gesendet
+    assert "OFFEN:" in gesendet
     # Nur öffentliche Ratsdaten gehen an den Anbieter: nichts aus der Organisation
     assert "Geheimer Entwurf" not in gesendet and org.name not in gesendet
     # Gefragt wird genau der einmal aufgelöste Endpunkt der Organisation
@@ -130,11 +137,11 @@ def test_abgeschaltet_kontingent_und_demo_ohne_anbieter(
     fake = anbieter(monkeypatch, *_sitzungen_dieser_woche())
     client = client_for(mitglied.user)
     suche = reverse("work:ris_search", kwargs={"org_slug": org.slug})
-    assert 'id="frage-form"' in client.get(suche).content.decode()
+    assert 'id="ki-starten"' in client.get(suche).content.decode()
 
     org.ai_enabled = False
     org.save(update_fields=["ai_enabled"])
-    assert 'id="frage-form"' not in client.get(suche).content.decode()
+    assert 'id="ki-starten"' not in client.get(suche).content.decode()
     abgelehnt = client.post(reverse("work:ris_frage", kwargs={"org_slug": org.slug}), {"frage": "Was steht morgen an?"})
     assert fragen.KEIN_ZUGANG in abgelehnt.content.decode()
 
@@ -168,9 +175,10 @@ def test_filter_kurze_fragen_und_fehler_ohne_ausnahmetext(
 ) -> None:
     fake = anbieter(monkeypatch, *_sitzungen_dieser_woche())
 
-    assert fragen.beantworten(org, mitglied, "Rat?", stadt.body).hinweis == fragen.ZU_KURZ
+    # Ein Stichwort genügt (Überblick, Issue #1823); ohne ein Wort gibt es nichts zu recherchieren
+    assert fragen.beantworten(org, mitglied, "?", stadt.body).hinweis == fragen.KEIN_THEMA
     blockiert = fragen.beantworten(org, mitglied, "Bitte an max@example.org schreiben, wann tagt der Rat", stadt.body)
-    assert blockiert.hinweis and not blockiert.html
+    assert blockiert.hinweis and not blockiert.absaetze
     assert (
         fragen.beantworten(org, mitglied, "Welche Sitzungen gibt es diese Woche?", None).hinweis
         == fragen.KEINE_RATSDATEN
@@ -202,7 +210,7 @@ def test_fehlschlag_bucht_grenze_und_verbrauch(
 
     fehler = fragen.beantworten(org, mitglied, "Welche Gremien gibt es in der Stadt?", stadt.body)
 
-    assert fehler.hinweis == fragen.NICHT_ERREICHBAR and not fehler.html
+    assert fehler.hinweis == fragen.NICHT_ERREICHBAR and not fehler.absaetze
     assert len(fake.aufrufe) == 3 and fake.endpunkte == [ENDPUNKT]
     assert AIRateLimiter.get_remaining(mitglied.user_id, "per_day") == vorher - 1
     assert OrganizationAITokenUsage.get_tokens_used(org, OrganizationAITokenUsage.PERIOD_MONTH) > 0
@@ -238,8 +246,8 @@ def test_antwort_auch_wenn_das_buchen_am_erschoepften_pool_scheitert(
     with caplog.at_level(logging.WARNING, logger="apps.work.ris.fragen"):
         antwort = fragen.beantworten(org, mitglied, "Welche Sitzungen finden diese Woche statt?", stadt.body)
 
-    assert antwort.html and not antwort.hinweis
-    assert f"/work/{org.slug}/ris/meetings/{stadt.rat_sitzung.pk}/" in antwort.html
+    assert antwort.absaetze and not antwort.hinweis
+    assert f"/work/{org.slug}/ris/meetings/{stadt.rat_sitzung.pk}/" in [f.url for f in antwort.fundstellen]
     warnungen = [r.getMessage() for r in caplog.records if r.name == "apps.work.ris.fragen"]
     assert len(warnungen) == 1 and "Verbrauch nicht gebucht (Pool erschöpft" in warnungen[0], warnungen
     assert not any(teil in warnungen[0] for teil in ("Sitzungen", org.slug, org.name, "fragen@example.org"))
@@ -266,7 +274,9 @@ def test_ohne_javascript_eigene_seite_get_fuehrt_zur_suche(
     adresse = reverse("work:ris_frage", kwargs={"org_slug": org.slug})
 
     seite = client.post(adresse, {"frage": "Welche Sitzungen finden diese Woche statt?"}).content.decode()
-    assert "<html" in seite and "Frage an die Ratsdaten" in seite and "Zur Suche" in seite
+    assert "<html" in seite and "KI-Recherche" in seite and "Zur Suche" in seite
+    # Im neuen Erscheinungsbild wie die übrigen Seiten (Kopfband, Zahl der Seiten ohne Umstellung: 0, Issue #951)
+    assert 'data-gestaltung="neu"' in seite
 
     zurueck = client.get(adresse)
     assert zurueck.status_code == 302 and zurueck["Location"] == reverse(
@@ -274,25 +284,50 @@ def test_ohne_javascript_eigene_seite_get_fuehrt_zur_suche(
     )
 
 
-def test_antwort_html_nur_eigene_work_links() -> None:
-    text = (
+def test_antwort_maskiert_und_nur_gelieferte_links_werden_fundstellen() -> None:
+    """Die Antwort stammt vom KI-Dienst: alles maskiert, nur Links auf gelieferte Einträge werden Fußnoten."""
+    sitzung = "/work/meine/ris/meetings/11111111-1111-4111-8111-111111111111/"
+    ctx = belege.BelegToolContext(body_id=uuid.uuid4(), body_name="Stadt Musterstadt", now=JETZT, org_slug="meine")
+    ctx.note(sitzung, "Rat (Di 07.10.2026)", "meeting", detail=True)
+    ctx.ergebnisse.append(json.dumps({"sitzungen": [f"Di 07.10.2026 17:00 | Rat | Rathaus | {sitzung}"]}))
+    antwort = fragen.Antwort(frage="Wann tagt der Rat?")
+
+    belege.aufbereiten(
+        antwort,
         "## Ergebnis\n"
-        "Der **Rat** tagt am [07.10.](/work/meine/ris/meetings/1/) <script>alert(1)</script>.\n"
+        f"Der **Rat** tagt am [07.10.2026]({sitzung}) <script>alert(1)</script>.\n"
         "- [fremd](https://boese.example/x)\n"
         "- [andere Organisation](/work/andere/ris/papers/2/)\n"
         '- [Trick](/work/meine/x" onmouseover="y)\n'
         "- [Skript](javascript:alert(1))\n\n"
-        "Zweiter Absatz"
+        "Zweiter Absatz\n\n"
+        "OFFEN:\n- Ob der Rat öffentlich tagt, steht nicht in den Ratsdaten.\n",
+        ctx,
+        anfrage=antwort.frage,
+        now=JETZT,
     )
 
-    html = str(fragen.antwort_html(text, "meine"))
-
-    assert "<p><strong>Ergebnis</strong></p>" in html and "<strong>Rat</strong>" in html
-    assert '<a href="/work/meine/ris/meetings/1/">07.10.</a>' in html
+    html = "".join(str(absatz.html) for absatz in antwort.absaetze)
+    ueberschrift, satz, *liste, schluss = antwort.absaetze
+    assert ueberschrift.ueberschrift and ueberschrift.text == "Ergebnis"
+    assert "<strong>Rat</strong>" in html and f'<sup><a href="{sitzung}" target="_blank"' in html
     assert "<script>" not in html and "&lt;script&gt;" in html
     assert "boese.example" not in html and "/work/andere/" not in html and "javascript:" not in html
     assert 'onmouseover="' not in html and html.count("<a ") == 1
-    assert html.count("<li>") == 4 and html.endswith("<p>Zweiter Absatz</p>")
+    # Fremde Ziele verlieren den Link, der Listenpunkt wird zum Prüfen markiert; ein Ziel mit Leerzeichen ist kein Link
+    fremd, andere, trick, skript = liste
+    assert fremd.hinweise == andere.hinweise == skript.hinweise == (belege.FREMDE_FUNDSTELLE,)
+    assert not trick.hinweise and "&quot; onmouseover=&quot;" in trick.html
+    assert [block.liste for block in antwort.bloecke] == [False, False, True, False]
+    assert satz.stand == "belegt" and schluss.stand == "ohne" and ueberschrift.stand == "ueberschrift"
+    assert antwort.offen == ["Ob der Rat öffentlich tagt, steht nicht in den Ratsdaten."]
+    assert antwort.belegpruefung == [
+        ("1 belegt", False),
+        ("3 bitte prüfen", True),
+        ("2 ohne Fundstelle", False),
+        ("1 Fundstelle", False),
+    ]
+    assert antwort.belegpruefung_text == "Belegprüfung: 1 belegt · 3 bitte prüfen · 2 ohne Fundstelle · 1 Fundstelle"
 
 
 def test_werkzeugkontext_verlinkt_auf_work(org: Any, stadt: Musterstadt) -> None:
@@ -357,18 +392,23 @@ def test_adresse_ausserhalb_der_positivliste_ohne_fragefeld_und_ohne_aufruf(
     org.set_ai_api_key("org-testschluessel-geheim")
     org.save()
     Organization.objects.filter(pk=org.pk).update(
-        ai_provider="eigener",
-        ai_base_url="https://ki.nicht-freigegeben.example/v1",
-        ai_anzeigename="Fremd",
-        ai_verarbeitungsort="unbekannt",
-        ai_model="modell",
+        **fuer_update(
+            org,
+            {
+                "ai_provider": "eigener",
+                "ai_base_url": "https://ki.nicht-freigegeben.example/v1",
+                "ai_anzeigename": "Fremd",
+                "ai_verarbeitungsort": "unbekannt",
+                "ai_model": "modell",
+            },
+        )
     )
     org.refresh_from_db()
     client = client_for(mitglied.user)
 
     assert fragen.endpunkt(org) is None and not fragen.verfuegbar(org)
     seite = client.get(reverse("work:ris_search", kwargs={"org_slug": org.slug})).content.decode()
-    assert 'id="frage-form"' not in seite and 'id="ki-antwort"' not in seite
+    assert 'id="ki-starten"' not in seite and 'id="ki-antwort"' not in seite
     antwort = client.post(
         reverse("work:ris_frage", kwargs={"org_slug": org.slug}),
         {"frage": "Welche Sitzungen finden diese Woche statt?"},
@@ -394,7 +434,7 @@ def test_live_suche_prueft_das_fragefeld_nicht(
     client.get(suche, {"q": "Radweg"}, headers={"HX-Request": "true"})
     client.get(suche, {"q": "R"}, headers={"HX-Request": "true"})
     assert aufrufe == []
-    assert 'id="frage-form"' in client.get(suche, {"q": "Radweg"}).content.decode() and len(aufrufe) == 1
+    assert 'id="ki-starten"' in client.get(suche, {"q": "Radweg"}).content.decode() and len(aufrufe) == 1
 
 
 def test_im_bisherigen_rahmen_fuehrt_die_frage_zur_suche(
@@ -433,7 +473,7 @@ def _ueberlappende_fragen(
 
     monkeypatch.setattr(chat_service, "process_chat_message", antworten)
     erste = fragen.beantworten(org, mitglied, "Welche Sitzungen finden diese Woche statt?", stadt.body)
-    assert erste.html and not erste.hinweis
+    assert erste.absaetze and not erste.hinweis
     return aufrufe, ueberlappend
 
 

@@ -457,3 +457,71 @@ def test_handler_ist_die_fachfunktion_und_freigegeben(name: str, fachfunktion: o
     handler = get_dispatcher().handlers[(name, 1)]
     assert handler.__wrapped__ is fachfunktion  # type: ignore[attr-defined]
     assert get_dispatcher().exposure(name, 1) == befehle.FREIGABE
+
+
+# =============================================================================
+# Ablage (Issue #154): Abschluss über die Niederschrift
+# =============================================================================
+
+
+def test_ablage_ergebnis_der_niederschrift_und_direkte_veroeffentlichung(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Ein Ergebnis, das die Niederschrift festhält, schließt den TOP ab wie die Abstimmung. Ohne Genehmigungsschritt gibt
+    die erste Veröffentlichung die Niederschrift frei; eine spätere Veröffentlichung schließt nichts neu ab.
+    """
+    from apps.session.ablage import uebergabe
+
+    beschlossen: list[str] = []
+    genehmigt: list[str] = []
+
+    def bei_beschluss(item: Any, **_: Any) -> list[Any]:
+        beschlossen.append(item.vote_result)
+        return []
+
+    def bei_genehmigung(protocol: Any, **_: Any) -> list[Any]:
+        genehmigt.append(protocol.status)
+        return []
+
+    monkeypatch.setattr(uebergabe, "beschlossen", bei_beschluss)
+    monkeypatch.setattr(uebergabe, "niederschrift_genehmigt", bei_genehmigung)
+    monkeypatch.setattr(protocol_publication, "publish", lambda protocol, **_: None)
+    monkeypatch.setattr(protocol_publication, "withdraw", lambda protocol: True)
+    w = welt(status="draft", protocol_approval_mode="direct")
+    sitzung = str(w.sitzung.pk)
+    eintrag = {"agenda_item": str(w.top.pk), "vote_result": "rejected", "votes_yes": 1, "votes_no": 2}
+    for _ in range(2):
+        antwort = api(w.protokollant, w.tenant, n.BEARBEITEN, {"meeting": sitzung, "items": [eintrag]})
+        assert antwort.status_code == 201, antwort.content
+    assert beschlossen == ["rejected"]  # nur beim Wechsel des Ergebnisses
+
+    assert api(w.protokollant, w.tenant, n.ZUR_PRUEFUNG, {"meeting": sitzung}).status_code == 201
+    for befehl in (n.VEROEFFENTLICHEN, n.ZURUECKNEHMEN, n.VEROEFFENTLICHEN):
+        antwort = api(w.genehmiger, w.tenant, befehl, {"meeting": sitzung})
+        assert antwort.status_code == 201, antwort.content
+    assert genehmigt == ["published"]
+
+
+def test_ablage_ausgangsstand_unter_der_sperre_des_schritts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Gelesen „Entwurf“, gespeichert inzwischen „in Prüfung“: Die erste Veröffentlichung gibt trotzdem frei."""
+    from apps.session.ablage import uebergabe
+
+    genehmigt: list[str] = []
+
+    def bei_genehmigung(protocol: Any, **_: Any) -> list[Any]:
+        genehmigt.append(protocol.status)
+        return []
+
+    monkeypatch.setattr(uebergabe, "niederschrift_genehmigt", bei_genehmigung)
+    monkeypatch.setattr(protocol_publication, "publish", lambda protocol, **_: None)
+    w = welt(status="review", protocol_approval_mode="direct")
+    original = n._niederschrift
+
+    def vorher_gelesen(sitzung: Any) -> Any:
+        protokoll = original(sitzung)
+        protokoll.status = "draft"  # Stand vor einem gleichzeitigen „Zur Prüfung“
+        return protokoll
+
+    monkeypatch.setattr(n, "_niederschrift", vorher_gelesen)
+    antwort = api(w.genehmiger, w.tenant, n.VEROEFFENTLICHEN, {"meeting": str(w.sitzung.pk)})
+    assert antwort.status_code == 201, antwort.content
+    assert genehmigt == ["published"]

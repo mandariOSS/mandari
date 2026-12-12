@@ -1,0 +1,46 @@
+{% comment %}
+Eingang per Weiterleitung auf „Anfrage beantworten“ (Issue #1488, Schritt 5, apps.work.ris.eingang): Adresse der
+Organisation, die eigenen weitergeleiteten Anfragen mit „Übernehmen“ (füllt das Formular) und „Verwerfen“, für die
+Verwaltung (organization.edit) Ein, Aus und neue Adresse. Kontext: eingang (AnfrageEingang oder None), eingang_adresse,
+eingang_verwalten, eingegangen (Liste aus eingang.offene, partials/anfrage_eingegangen.html). Nur, wenn die
+Installation einen Eingang hat.
+{% endcomment %}
+{% load befehle %}
+<c-rahmen.abschnitt titel="Weitergeleitete Anfragen" titel_id="eingang-titel" class="xl:col-start-2" data-testid="anfrage-eingang">
+    {% if eingang and eingang.aktiv %}
+    <p class="mt-1 text-sm text-gray-800 dark:text-gray-200">Leiten Sie eine Anfrage aus Ihrem Mailprogramm weiter an <span class="font-mono text-[0.8125rem] break-all" data-testid="anfrage-eingang-adresse">{{ eingang_adresse }}</span>, von der Adresse, mit der Sie sich bei mandari anmelden. Sie erscheint nach einigen Minuten hier, nur für Sie und ohne KI-Aufruf.</p>
+    {% elif eingang_verwalten %}
+    <p class="mt-1 text-sm text-gray-800 dark:text-gray-200">Mit einem Eingang leiten Mitglieder Anfragen per Mail weiter und übernehmen sie hier ins Formular.</p>
+    {% else %}
+    <p class="mt-1 text-sm text-gray-800 dark:text-gray-200">Der Eingang per Weiterleitung ist für Ihre Organisation nicht eingeschaltet.</p>
+    {% endif %}
+    {% include "work/ris/partials/anfrage_eingegangen.html" %}
+    {% if eingang_verwalten %}
+    <div class="mt-3 flex flex-wrap gap-2" data-testid="anfrage-eingang-verwalten">
+        {% if eingang and eingang.aktiv %}
+        <form method="post" action="{% url 'work:ris_anfrage_eingang' org_slug=organization.slug %}" id="eingang-erneuern">
+            {% csrf_token %}
+            {% idempotenzschluessel %}
+            <input type="hidden" name="aktiv" value="1">
+            <input type="hidden" name="erneuern" value="1">
+            <c-ui.button size="sm" variant="secondary" data-action="confirm-submit" data-target="#eingang-erneuern"
+                data-confirm-title="Neue Adresse vergeben?" data-confirm-message="Die bisherige Adresse nimmt danach nichts mehr an. Teilen Sie die neue Ihren Mitgliedern mit." data-confirm-text="Neue Adresse">Neue Adresse</c-ui.button>
+        </form>
+        <form method="post" action="{% url 'work:ris_anfrage_eingang' org_slug=organization.slug %}">
+            {% csrf_token %}
+            {% idempotenzschluessel %}
+            <input type="hidden" name="aktiv" value="0">
+            <c-ui.button type="submit" size="sm" variant="ghost">Ausschalten</c-ui.button>
+        </form>
+        {% else %}
+        <form method="post" action="{% url 'work:ris_anfrage_eingang' org_slug=organization.slug %}">
+            {% csrf_token %}
+            {% idempotenzschluessel %}
+            <input type="hidden" name="aktiv" value="1">
+            <c-ui.button type="submit" size="sm" variant="secondary">Eingang einschalten</c-ui.button>
+        </form>
+        {% endif %}
+    </div>
+    {% endif %}
+    <p class="mt-2 text-[0.8125rem] text-gray-600 dark:text-gray-400">Angenommen werden nur Weiterleitungen von den Anmeldeadressen Ihrer Mitglieder. Kontaktdaten, zitierte Zeilen und die Signatur entfernt mandari vor dem Speichern; nach dem Entwurf oder spätestens nach 30 Tagen ist die Anfrage gelöscht.</p>
+</c-rahmen.abschnitt>

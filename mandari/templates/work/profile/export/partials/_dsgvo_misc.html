@@ -117,3 +117,27 @@
 {% else %}
 <p class="empty">Keine Support-Tickets vorhanden.</p>
 {% endif %}
+
+<!-- 12. Geräte der Ende-zu-Ende-Verschlüsselung (Issue #1697) -->
+<h2>12. Ger&auml;te f&uuml;r verschl&uuml;sselte Kommentare</h2>
+{% if data.e2e_geraete %}
+<table>
+    <tr>
+        <th>Ger&auml;t</th>
+        <th class="col-18">Kennung</th>
+        <th class="col-date">Eingerichtet</th>
+        <th class="col-date">Zuletzt gesehen</th>
+    </tr>
+    {% for g in data.e2e_geraete %}
+    <tr>
+        <td>{{ g.device }}</td>
+        <td>{{ g.device_id }}</td>
+        <td>{{ g.created_at }}</td>
+        <td>{{ g.last_seen_at|default:"&mdash;" }}</td>
+    </tr>
+    {% endfor %}
+</table>
+<p class="empty">Schl&uuml;ssel und Inhalte der Ende-zu-Ende-Verschl&uuml;sselung kennt der Server nicht; sie stehen deshalb nicht in dieser Auskunft.</p>
+{% else %}
+<p class="empty">Keine Ger&auml;te eingerichtet.</p>
+{% endif %}

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.payment_order.confirm_payment:v1",
+  "title": "Zahlungsauftrag ausgezahlt",
+  "description": "Das Finanzverfahren hat den Beleg ausgeglichen (Zahlung ausgeführt): Der Auftrag und seine Posten stehen auf ausgezahlt. Wiederholt ändert sie nichts; passt sie nicht zum Stand des Auftrags, 409. Auslöser ist der Adapter der Datendrehscheibe (system:adapter.finanzverfahren.sap_s4) oder eine Anwendung mit dem Recht Sitzungsgeld verwalten, etwa die Integrationsplattform der Kommune. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payment_order",
+    "paid_on"
+  ],
+  "properties": {
+    "payment_order": {
+      "title": "Zahlungsauftrag",
+      "description": "Kennung des Zahlungsauftrags (aus session.payment.ordered).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "paid_on": {
+      "title": "Ausgezahlt am",
+      "description": "Tag des Ausgleichs.",
+      "type": "string",
+      "format": "date"
+    }
+  },
+  "examples": [
+    {
+      "payment_order": "4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f",
+      "paid_on": "2026-12-15"
+    }
+  ]
+}

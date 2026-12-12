@@ -54,7 +54,7 @@ def tagesordnung_kontext(
     """Kontext der Tagesordnung (auch für die Antworten der Aktionen): bisheriger Sitzungskontext plus Zeilen."""
     kontext: dict[str, Any] = dict(cast(Any, _helpers)._get_meeting_context(view, meeting))
     kontext |= vorbereiten.tagesordnung(meeting, view.membership, offen=offen, mit_verlauf=lesen)
-    # „Aus Ratssitzung übernehmen …“ (Issue #1071): wer die Tagesordnung verwaltet, vor Beginn, mit Kommune
+    # „Vorlagen importieren …“ (Issues #1071, #1819): wer die Tagesordnung verwaltet, vor Beginn, mit Kommune
     kontext["ris_moeglich"] = (
         bool(kontext.get("can_edit"))
         and meeting.status in agenda.PROPOSAL_OPEN_STATUSES

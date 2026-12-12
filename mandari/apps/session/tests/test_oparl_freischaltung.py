@@ -22,6 +22,7 @@ from django.db.migrations.executor import MigrationExecutor
 from django.test import Client
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.session.models import (
     SessionAPIToken,
     SessionAuditLog,
@@ -155,7 +156,11 @@ class TestFreischaltung:
         assert tenant.oparl_public_since is None
         assert client.get(OPARL.format(slug=tenant.slug)).status_code == 404
 
-        eintraege = SessionAuditLog.objects.filter(tenant=tenant, object_repr="OParl-Schnittstelle").order_by("seq")
+        eintraege = SessionAuditLog.objects.filter(
+            pk__in=pks_wo(
+                SessionAuditLog.objects.filter(tenant=tenant), "object_repr", lambda w: w == ("OParl-Schnittstelle")
+            )
+        ).order_by("seq")
         assert [e.action for e in eintraege] == ["publish", "unpublish"]
         assert eintraege[0].changes["oparl_schnittstelle"]["alt"] == "nicht freigeschaltet"
 

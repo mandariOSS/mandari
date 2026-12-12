@@ -34,9 +34,10 @@ PFLICHT: Final = ("SECRET_KEY", "ENCRYPTION_MASTER_KEY", "DATABASE_URL", "REDIS_
 PLATZHALTER_BEGINN: Final = "CHANGE_ME"
 
 #: Variablen aus ``.env.example``, deren Wert ``docker-compose.yml`` im Container selbst festlegt (Block
-#: „Entwicklung“) oder je Dienst anders setzt (``worker-heavy``): Hier darf der Prozess von der Datei abweichen.
+#: „Entwicklung“) oder je Dienst anders setzt (``worker-heavy``, die Prozessrolle ``web-public`` mit eigener Zahl an
+#: Prozessen): Hier darf der Prozess von der Datei abweichen.
 SETZT_COMPOSE_SELBST: Final = frozenset(
-    {"DEBUG", "DATABASE_URL", "REDIS_URL", "ELASTICSEARCH_URL", "OCR_MEMORY_LIMIT_MB"}
+    {"DEBUG", "DATABASE_URL", "REDIS_URL", "ELASTICSEARCH_URL", "OCR_MEMORY_LIMIT_MB", "APP_PROCESSES"}
 )
 
 #: Namen, deren Wert als geheim gilt (zweites Netz der Ausgabe, ``kern.schwaerze``)

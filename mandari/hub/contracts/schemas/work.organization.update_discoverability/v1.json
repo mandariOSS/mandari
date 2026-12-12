@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.organization.update_discoverability:v1",
+  "title": "Auffindbarkeit in der Partei ändern",
+  "description": "Legt fest, ob Organisationen derselben Partei diese Organisation beim Teilen von Dokumenten und Ordnern über die Suche finden (Standard: ja). Ausgetragen bleibt sie über ihren genauen Kurznamen erreichbar; bestehende Freigaben bleiben. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "discoverable"
+  ],
+  "properties": {
+    "discoverable": {
+      "title": "In der Suche der Partei auffindbar",
+      "description": "Organisationen derselben Partei finden diese Organisation über die Suche im Teilen-Dialog.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "discoverable": false
+    }
+  ]
+}

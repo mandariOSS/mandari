@@ -9,12 +9,16 @@ Personal data (memberships, invitations) is managed through the Work portal
 by default. However, owner assignment is available for initial setup.
 """
 
+from typing import Any
+
 from django import forms
 from django.contrib import admin
+from django.http import HttpRequest
 from unfold.admin import ModelAdmin
 
 from apps.accounts.models import User
 from apps.common.admin import anbieter_auswahl_mit_freigabe, pruefe_ki_endpunkt, pruefe_ki_schluessel
+from apps.common.admin_mixins import GeheimtextNichtSortierbarMixin
 
 from .models import (
     Membership,
@@ -54,6 +58,45 @@ class PartyGroupAdmin(ModelAdmin):
 class OrganizationAdminForm(forms.ModelForm):
     """Custom form for Organization admin with owner selection."""
 
+    def _bestaetigung_uebernehmen(self, obj: Organization) -> None:
+        """
+        Haken „Parteizugehörigkeit bestätigt“ (Issue #1820) in ``partei_bestaetigt_am`` übernehmen, nur wenn er gegenüber
+        dem beim Öffnen angezeigten Stand geändert wurde (``show_hidden_initial``). Sonst gilt der Stand der Datenbank:
+        Ein altes Formular mit gesetztem Haken stellt eine inzwischen widerrufene Bestätigung nicht wieder her, und eine
+        im selben Schritt geänderte Partei bleibt unbestätigt (``Organization.save`` hebt die Bestätigung auf).
+        """
+        from django.utils import timezone
+
+        if "partei_bestaetigt" not in self.changed_data:
+            return
+        if self.cleaned_data.get("partei_bestaetigt"):
+            obj.partei_bestaetigen(timezone.now())
+        elif obj.partei_bestaetigt_am is not None:
+            obj.partei_bestaetigung_beenden()
+
+    def _papierkorb_uebernehmen(self, obj: Organization) -> None:
+        """
+        Frist des Papierkorbs (Issue #1820) gegen den aktuellen Stand der Datenbank, unter derselben Zeilensperre wie
+        der Befehl in Work: Ohne Änderung im Formular bleibt der gespeicherte Stand (auch wenn Work ihn seit dem Laden
+        des Formulars geändert hat); eine geänderte Frist gilt wie dort, eine kürzere ab jetzt.
+        """
+        from django.db import transaction
+        from django.utils import timezone
+
+        gewuenscht = obj.papierkorb_tage
+        with transaction.atomic():
+            aktuell = (
+                Organization.objects.select_for_update()
+                .filter(pk=obj.pk)
+                .values_list("papierkorb_tage", "papierkorb_frist_seit")
+                .first()
+            )
+        if aktuell is None:
+            return
+        obj.papierkorb_tage, obj.papierkorb_frist_seit = aktuell
+        if "papierkorb_tage" in self.changed_data:
+            obj.papierkorb_frist_setzen(gewuenscht, timezone.now())
+
     ai_api_key = forms.CharField(
         required=False,
         widget=forms.PasswordInput(render_value=False, attrs={"autocomplete": "new-password"}),
@@ -65,16 +108,28 @@ class OrganizationAdminForm(forms.ModelForm):
         label="Eigenen KI API Key löschen",
         help_text="Entfernt den eigenen Key; danach gelten die KI-Einstellungen der Plattform.",
     )
+    partei_bestaetigt = forms.BooleanField(
+        required=False,
+        # Angezeigter Stand reist mit: Nur eine Änderung gegenüber ihm gilt (``_bestaetigung_uebernehmen``)
+        show_hidden_initial=True,
+        label="Parteizugehörigkeit geprüft und bestätigt",
+        help_text=(
+            "Nur setzen, wenn geprüft ist, dass die Organisation zu dieser Partei gehört (die Partei aus einer Buchung "
+            "hat die Kundin selbst eingetragen). Erst dann sendet und empfängt sie Freigaben an die ganze Partei. "
+            "Ändert sich die Partei, endet die Bestätigung und muss neu gesetzt werden (Issue #1820)."
+        ),
+    )
 
     class Meta:
         model = Organization
         fields = "__all__"
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         # Allow selecting any active user as owner
         # This enables initial setup before members are added
-        self.fields["owner"].queryset = User.objects.filter(is_active=True).order_by("email")
+        # Adresse verschlüsselt (#1696): nicht danach sortieren; die Auswahl rendert der Admin als Kennungsfeld
+        self.fields["owner"].queryset = User.objects.filter(is_active=True).order_by("-date_joined")
         self.fields["owner"].required = False
 
         if self.instance and self.instance.pk and self.instance.ai_api_key_encrypted:
@@ -83,6 +138,7 @@ class OrganizationAdminForm(forms.ModelForm):
             ].help_text = "Ein Key ist gesetzt. Für Rotation neuen Key eintragen, sonst leer lassen."
         if "ai_provider" in self.fields:
             self.fields["ai_provider"].choices = anbieter_auswahl_mit_freigabe(list(self.fields["ai_provider"].choices))
+        self.fields["partei_bestaetigt"].initial = bool(self.instance.pk and self.instance.partei_bestaetigt_am)
 
     #: Felder der eigenen KI-Konfiguration; geprüft wird nur, wenn sich eines davon ändert, damit andere
     #: Änderungen an der Organisation nicht an einer inzwischen gesperrten Adresse scheitern
@@ -101,6 +157,8 @@ class OrganizationAdminForm(forms.ModelForm):
             gespeichert=bool(self.instance.pk and self.instance.ai_api_key_encrypted),
             ohne_anbieter="Anbieter wählen oder eigenen Key löschen.",
         )
+        if cleaned_data.get("partei_bestaetigt") and not cleaned_data.get("party_group"):
+            self.add_error("partei_bestaetigt", "Ohne Partei gibt es nichts zu bestätigen.")
         if any(feld in self.changed_data for feld in self.KI_FELDER):
             pruefe_ki_endpunkt(
                 self,
@@ -118,6 +176,9 @@ class OrganizationAdminForm(forms.ModelForm):
             obj.set_ai_api_key(api_key)
         elif self.cleaned_data.get("ai_api_key_loeschen"):
             obj.set_ai_api_key("")
+        self._bestaetigung_uebernehmen(obj)
+        if obj.pk:
+            self._papierkorb_uebernehmen(obj)
         if commit:
             obj.save()
             self.save_m2m()
@@ -147,7 +208,7 @@ class OrganizationAdmin(ModelAdmin):
         "is_active",
         "created_at",
     ]
-    list_filter = ["is_active", "party_group", "body", "require_2fa", "work_new_design"]
+    list_filter = ["is_active", "party_group", "body", "require_2fa", "work_new_design", "partei_bestaetigt_am"]
     search_fields = ["name", "slug"]
     prepopulated_fields = {"slug": ["name"]}
     filter_horizontal = ["oparl_organizations", "bodies", "parties"]
@@ -160,6 +221,8 @@ class OrganizationAdmin(ModelAdmin):
         "provisioning_status_changed_at",
         "demo_loeschung_am",
         "demo_erinnert_stunden",
+        "partei_bestaetigt_am",
+        "papierkorb_frist_seit",
     ]
     autocomplete_fields = ["owner"]
 
@@ -184,7 +247,15 @@ class OrganizationAdmin(ModelAdmin):
         (
             "Zuordnung: Stadt/Kommune und Partei",
             {
-                "fields": ("body", "party_group", "bodies", "parties", "oparl_organizations"),
+                "fields": (
+                    "body",
+                    "party_group",
+                    "partei_bestaetigt",
+                    "partei_bestaetigt_am",
+                    "bodies",
+                    "parties",
+                    "oparl_organizations",
+                ),
                 "description": (
                     "Jede aktive Organisation gehört genau EINER Stadt/Kommune ('Stadt/Kommune') "
                     "und EINER Partei ('Partei') an — beide Felder sind Pflicht bei aktiven "
@@ -267,12 +338,30 @@ class OrganizationAdmin(ModelAdmin):
                 "classes": ("collapse",),
             },
         ),
-        ("Einstellungen", {"fields": ("settings", "require_2fa", "work_new_design", "is_active")}),
+        (
+            "Einstellungen",
+            {
+                "fields": (
+                    "settings",
+                    "require_2fa",
+                    "work_new_design",
+                    "papierkorb_tage",
+                    "papierkorb_frist_seit",
+                    "is_active",
+                )
+            },
+        ),
         (
             "System",
             {"fields": ("encryption_key", "created_at", "updated_at"), "classes": ("collapse",)},
         ),
     )
+
+    def get_changeform_initial_data(self, request: HttpRequest) -> dict[str, Any]:
+        """Neue Organisationen starten im neuen Erscheinungsbild von Work (#1773), wie die Bereitstellung."""
+        initial: dict[str, Any] = dict(super().get_changeform_initial_data(request))
+        initial.setdefault("work_new_design", True)
+        return initial
 
     def member_count(self, obj):
         """Show member count."""
@@ -324,7 +413,7 @@ class PermissionAdmin(ModelAdmin):
 
 
 @admin.register(Role)
-class RoleAdmin(ModelAdmin):
+class RoleAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
     """Admin for Work roles."""
 
     list_display = [
@@ -336,7 +425,8 @@ class RoleAdmin(ModelAdmin):
         "permission_count",
     ]
     list_filter = ["is_admin", "is_system_role", "organization"]
-    search_fields = ["name", "organization__name"]
+    # Rollennamen verschlüsselt (#1695): gesucht wird nach der Organisation
+    search_fields = ["organization__name"]
     filter_horizontal = ["permissions"]
 
     fieldsets = (
@@ -380,7 +470,8 @@ class MembershipAdmin(ModelAdmin):
         "joined_at",
     ]
     list_filter = ["is_active", "is_guest", "organization", "roles"]
-    search_fields = ["user__email", "user__first_name", "user__last_name", "organization__name"]
+    # Adresse und Namen des Kontos sind verschlüsselt (#1696): Suche über die Organisation
+    search_fields = ["organization__name"]
     autocomplete_fields = ["user", "organization", "oparl_person", "invited_by"]
     filter_horizontal = [
         "roles",

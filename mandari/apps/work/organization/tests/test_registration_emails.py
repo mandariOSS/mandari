@@ -100,7 +100,7 @@ def test_registrierung_verlangt_bestaetigung_und_informiert_freigebende(
 
     response = register(client, org)
     assert response.status_code == 200
-    user = User.objects.get(email="neu@example.org")
+    user = User.objects.mit_email("neu@example.org").get()
     assert not Membership.objects.filter(user=user, organization=org).exists()
     assert "_auth_user_id" not in client.session
     assert subjects_to("neu@example.org") == [f"Bitte bestätigen Sie Ihre Registrierung bei {org.name}"]
@@ -141,11 +141,11 @@ def test_automatische_freischaltung_nach_bestaetigung(client: Client, org: Any, 
     path = confirm_path(mails_to("neu@example.org")[0])
     mail.outbox.clear()
 
-    client.force_login(User.objects.get(email="neu@example.org"))
+    client.force_login(User.objects.mit_email("neu@example.org").get())
     response = client.post(path)
     assert response.status_code == 302
     assert response["Location"] == reverse("work:dashboard", kwargs={"org_slug": org.slug})
-    membership = Membership.objects.get(user__email="neu@example.org", organization=org)
+    membership = Membership.objects.get(user__email_index=User.objects.email_index("neu@example.org"), organization=org)
     assert membership.is_active is True
     assert membership.registration_requested_at is None
     assert subjects_to("neu@example.org") == [f"Willkommen bei {org.name}"]
@@ -157,7 +157,7 @@ def test_fremde_domain_erzeugt_weder_konto_noch_mail(client: Client, org: Any) -
     open_registration(org, domains=["volt.team"])
     response = register(client, org, email="neu@example.org")
     assert response.status_code == 200
-    assert not User.objects.filter(email="neu@example.org").exists()
+    assert not User.objects.mit_email("neu@example.org").exists()
     assert not mail.outbox
 
 
@@ -167,7 +167,7 @@ def test_bestaetigungsmails_werden_gedrosselt(client: Client, org: Any, monkeypa
     register(client, org, email="erste@example.org")
     response = register(client, org, email="zweite@example.org")
     assert response.status_code == 200
-    assert not User.objects.filter(email="zweite@example.org").exists()
+    assert not User.objects.mit_email("zweite@example.org").exists()
     assert subjects_to("erste@example.org")
     assert not mails_to("zweite@example.org")
 

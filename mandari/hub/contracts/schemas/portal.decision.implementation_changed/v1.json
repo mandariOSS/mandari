@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:event:portal.decision.implementation_changed:v1",
+  "title": "Umsetzungsstand eines Beschlusses geändert",
+  "description": "Status oder öffentliche Statusmeldung eines veröffentlichten Beschlusses haben sich geändert; alle bestätigten Abos werden mit dem Stand beim Versand informiert. Aggregat: AgendaItem (Tagesordnungspunkt in Session). Nur Kennungen, nie Namen, Adressen oder Texte; die Mail liest sie beim Versand (Abonnement insight.benachrichtigung, Issue #529).",
+  "x-kind": "event",
+  "x-owner": "apps.portal",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "agenda_item",
+    "status_changed"
+  ],
+  "properties": {
+    "agenda_item": {
+      "description": "Kennung des Tagesordnungspunkts mit dem Beschluss (Session).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "status_changed": {
+      "description": "true, wenn sich der Status geändert hat; false, wenn nur die öffentliche Statusmeldung.",
+      "type": "boolean"
+    },
+    "sent_in_request": {
+      "description": "Nur im Schattenbetrieb: Die Anfrage hat die Mail selbst versendet; das Abonnement vergleicht nur und versendet nichts.",
+      "type": "boolean",
+      "const": true
+    }
+  },
+  "examples": [
+    {
+      "agenda_item": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a",
+      "status_changed": true
+    },
+    {
+      "agenda_item": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a",
+      "status_changed": false,
+      "sent_in_request": true
+    }
+  ]
+}

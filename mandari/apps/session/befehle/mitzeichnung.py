@@ -17,14 +17,13 @@ from __future__ import annotations
 
 from typing import Any, Final
 
-from django.db import transaction
 from django.utils import timezone
 
 from hub.commands import CommandError, HandlerResult
 
 from .. import audit, hub_events
 from ..models import SessionCosignature, SessionCosignatureRule, SessionOrganization, SessionPaper, SessionUser
-from ..permissions import is_admin_user
+from ..rechte.rollen import ist_administration
 from ..services import cosign_service, delegation_service, paper_mail
 from . import Kontext, befehl
 
@@ -93,12 +92,11 @@ def _entscheiden(kontext: Kontext, status: str) -> HandlerResult:
                 paper.approved_by = None
                 paper.approved_at = None
                 paper.approved_on_behalf_of = None
+                # Für die Mail aus dem Abonnement (#529), falls die Station bis dahin neu aufgebaut ist
+                paper.rejection_note = kommentar
                 paper.save()
             # Wie die Zurückweisung im Freigabelauf: Die Sachbearbeitung erfährt es per E-Mail
-            tenant, stelle = kontext.tenant, station.department.name
-            transaction.on_commit(
-                lambda: paper_mail.notify_creator_rejected(tenant, paper, kommentar, stelle=stelle), robust=True
-            )
+            paper_mail.zurueckgewiesen(kontext.tenant, paper, kommentar, station=station)
         # Direkter Eintrag je Mitzeichnung (Issue #221), am Objekt der Vorlage
         kontext.protokoll(
             "cosign",
@@ -165,7 +163,7 @@ def amt_zuordnen(kontext: Kontext) -> HandlerResult:
     Person, die man gerade im Arbeitsvorrat vertritt; deshalb ordnet sich niemand selbst zu, außer Administratoren.
     """
     person, amt = _zuordnung(kontext)
-    if not is_admin_user(kontext.session_user):
+    if not ist_administration(kontext.session_user):
         vertretene = delegation_service.principals(kontext.session_user, delegation_service.SCOPE_WORKLIST)
         if person.pk == kontext.session_user.pk or any(p.pk == person.pk for p in vertretene):
             raise CommandError.of(403, "keine-berechtigung", SELBST_ZUORDNEN)

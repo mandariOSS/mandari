@@ -168,7 +168,7 @@
 
         <!-- Visibility / Sharing -->
         <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6"
-             x-data="{ visibility: 'private' }" x-init="visibility = $el.querySelector('input[name=visibility]:checked')?.value || 'private'">
+             x-data="{ visibility: 'private' }" x-init="visibility = $el.querySelector('input[name=visibility]:checked').value">
             <h3 class="text-lg font-medium text-gray-900 dark:text-white mb-4">Sichtbarkeit</h3>
 
             <div class="space-y-3">
@@ -220,7 +220,7 @@
 
         <!-- Tags -->
         <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6"
-             x-data="{ tags: JSON.parse(document.getElementById('task-tags').textContent), newTag: '' }">
+             x-data="tagListe" data-quelle="task-tags">
             {{ form.tags_list|json_script:"task-tags" }}
             <h3 class="text-lg font-medium text-gray-900 dark:text-white mb-4">Tags</h3>
 
@@ -236,16 +236,16 @@
             </div>
 
             <div class="flex gap-2">
-                <input type="text" x-model="newTag" @keydown.enter.prevent="if(newTag.trim()) { tags.push(newTag.trim()); newTag=''; }"
+                <input type="text" x-model="newTag" @keydown.enter.prevent="hinzufuegen"
                        placeholder="Neuer Tag..."
                        class="flex-1 px-3 py-2 text-sm bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden">
-                <button type="button" @click="if(newTag.trim()) { tags.push(newTag.trim()); newTag=''; }"
+                <button type="button" @click="hinzufuegen"
                         class="px-3 py-2 text-sm font-medium text-primary-600 border border-primary-600 rounded-lg hover:bg-primary-50 dark:hover:bg-primary-900/20">
                     Hinzufügen
                 </button>
             </div>
 
-            <input type="hidden" name="tags" :value="JSON.stringify(tags)">
+            <input type="hidden" name="tags" :value="tagsJson">
         </div>
 
         <!-- Actions -->

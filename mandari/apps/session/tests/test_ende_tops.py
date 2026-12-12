@@ -21,6 +21,7 @@ from django.db.migrations.executor import MigrationExecutor
 from django.test import Client
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -150,7 +151,7 @@ class TestErgaenzen:
     def test_unterpunkt_kommt_ans_ende_seines_tops(self) -> None:
         w = _welt()
         w.ergaenzen("Haushalt")
-        haushalt = SessionAgendaItem.objects.get(meeting=w.sitzung, name="Haushalt")
+        haushalt = filtern(SessionAgendaItem.objects, meeting=w.sitzung, name="Haushalt").get()
         w.ergaenzen("Haushalt – Teil A", parent=haushalt)
         w.ergaenzen("Haushalt – Teil B", parent=haushalt)
         w.ergaenzen("Radweg")
@@ -169,7 +170,7 @@ class TestErgaenzen:
         """Wer „Verschiedenes“ nach oben zieht, bekommt neue TOPs dahinter, aber vor „Schluss“."""
         w = _welt()
         w.ergaenzen("Haushalt")
-        verschiedenes = SessionAgendaItem.objects.get(meeting=w.sitzung, name="Verschiedenes")
+        verschiedenes = filtern(SessionAgendaItem.objects, meeting=w.sitzung, name="Verschiedenes").get()
         w.client.post(w.url(f"/agenda/{verschiedenes.id}/move/"), {"direction": "up"})
         w.ergaenzen("Radweg")
 

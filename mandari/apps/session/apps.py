@@ -20,6 +20,12 @@ class SessionConfig(AppConfig):
         with contextlib.suppress(ImportError):
             from . import signals  # noqa: F401
 
+        # Rückmeldung an die einreichende Fraktion (Issues #316, #1590): Jede Änderung, die den Stand eines eingereichten
+        # Antrags betreffen kann, meldet Session als Hinweis an Work (``hub.hinweise``), wie bisher immer angemeldet
+        from . import rueckmeldung_hinweise
+
+        rueckmeldung_hinweise.register()
+
         # Körperschaften (Issue #756): Nach jedem migrate Gremien und Vorlagen ohne Körperschaft zuordnen –
         # Nachzügler eines älteren Images (Containerwechsel, Rückfall). Idempotent.
         from django.db.models.signals import post_migrate
@@ -27,6 +33,12 @@ class SessionConfig(AppConfig):
         from .services.body_service import post_migrate_assign
 
         post_migrate.connect(post_migrate_assign, sender=self, dispatch_uid="session_bodies_post_migrate")
+
+        # Ablage (Issue #154): Akten für Vorlagen, Sitzungen und Gremien, die ein älteres Image während des Deploys
+        # ohne Akte angelegt hat. Idempotent.
+        from .ablage.akten import post_migrate_anlegen
+
+        post_migrate.connect(post_migrate_anlegen, sender=self, dispatch_uid="session_ablage_akten_post_migrate")
 
         # Rollenzuweisungen (Issue #772): Spiegel von SessionUser.roles bei jeder Änderung und nach jedem migrate
         # nachführen (Änderungen eines älteren Images, Massenänderungen ohne Signal). Idempotent.
@@ -50,6 +62,13 @@ class SessionConfig(AppConfig):
 
         konten_anbinden()
 
+        # Anmeldedienst (Issue #95): nach dem zweiten Schritt von mandari die wartende Anmeldung übernehmen
+        from django.contrib.auth.signals import user_logged_in
+
+        from .sso import anmeldung_uebernehmen
+
+        user_logged_in.connect(anmeldung_uebernehmen, dispatch_uid="session_sso_anmeldung_uebernehmen")
+
         # Abgeschaltet (MODUL_SESSION=aus, Issue #1594): keine Befehle, keine Bereiche der Schnittstelle
         from apps.common import module
 
@@ -57,12 +76,22 @@ class SessionConfig(AppConfig):
             return
 
         # Befehle beim Dispatcher der Installation registrieren (submission.submit, Issue #540)
-        from . import commands  # noqa: F401 – der Import registriert die Handler
+        # Echtzeit-Aktualisierung (Issue #1821): Themen der Sitzungen (Cockpit, Sitzungsseite) über die gemeinsame
+        # Verbindung ws/echtzeit/
+        from . import (
+            commands,  # noqa: F401 – der Import registriert die Handler
+            echtzeit,
+        )
+
+        echtzeit.register()
 
         # Befehle der Befehlsschicht (Issue #1588): Mandantenbereich der Schnittstelle und Befehle von Session
         from .befehle import register as befehle_anmelden
 
         befehle_anmelden()
+
+        # Abfragen anderer Module an Session (Issue #1590): Work liest Ladungen und Verbindungsstand nur hierüber
+        from . import abfragen  # noqa: F401 – der Import meldet die Abfragen an
 
         # Bereiche der gemeinsamen Schnittstelle anmelden: OParl je Mandant, Session-API v1 (Issue #1205)
         from .api import schnittstelle

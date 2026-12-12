@@ -55,12 +55,14 @@ def fehler(alt: str, neu: str) -> str:
 def darf_entscheiden(comment: Any, membership: Any, entscheidung: str) -> bool:
     """
     Annehmen ändert den Text: nur, wer ihn gerade bearbeiten darf (Editor-Stufe mit Status-Sperre). Ablehnen
-    darf außerdem, wer den Vorschlag gemacht hat (zurückziehen) oder alle Dokumente bearbeiten darf.
+    darf außerdem, wer den Vorschlag gemacht hat (zurückziehen) oder alle Dokumente bearbeiten darf – in der eigenen
+    Organisation, nicht an Dokumenten anderer Organisationen über eine Freigabe (Issue #582).
     """
     darf_text = comment.motion.editor_access_level(membership) in ("edit", "admin")
     if entscheidung == ANNEHMEN:
         return darf_text
-    return darf_text or comment.author_id == membership.id or membership.has_permission("motions.edit_all")
+    alle = membership.has_permission("motions.edit_all") and not comment.motion.is_external_for(membership)
+    return darf_text or comment.author_id == membership.id or alle
 
 
 def offene_zahlen(comments: Any) -> tuple[int, int]:

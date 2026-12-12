@@ -130,12 +130,12 @@ class Command(EinmaligMixin, BaseCommand):
             matches = {str(row[0]): (row[1], row[2], row[3], row[4]) for row in cursor.fetchall()}
 
         # Amtliche Umringe von Bebauungsplänen (#598): Treffer, wenn der Umring den Kreis berührt
-        from insight_core.models import OParlPaper
+        from hub.ris import selectors as ris_selectors
         from insight_core.services.plan_boundaries import nearby_plan_papers
 
         plan_hits = nearby_plan_papers(subscriber.body, lat, lon, radius, created_since=cutoff)
         extra = {str(paper_id): hit for paper_id, hit in plan_hits.items() if str(paper_id) not in matches}
-        for paper in OParlPaper.objects.filter(pk__in=list(extra)).values("id", "name", "reference", "paper_type"):
+        for paper in ris_selectors.papers_by_ids(extra).values("id", "name", "reference", "paper_type"):
             matches[str(paper["id"])] = (
                 paper["name"],
                 paper["reference"],
@@ -168,7 +168,8 @@ class Command(EinmaligMixin, BaseCommand):
 
     def _generate_keyword_alerts(self, subscriber, cutoff, dry_run):
         """Generates alerts for papers matching the subscriber's keyword."""
-        from insight_core.models import OParlPaper, SubscriptionAlert
+        from hub.ris import selectors as ris_selectors
+        from insight_core.models import SubscriptionAlert
 
         keyword = subscriber.keyword
         count = 0
@@ -212,13 +213,7 @@ class Command(EinmaligMixin, BaseCommand):
         except Exception as e:
             logger.warning(f"Elasticsearch unavailable for keyword alerts, falling back to ORM: {e}")
 
-            from django.db.models import Q
-
-            papers = OParlPaper.objects.filter(
-                body=subscriber.body,
-                created_at__gte=cutoff,
-                deleted=False,
-            ).filter(Q(name__icontains=keyword) | Q(reference__icontains=keyword))[:20]
+            papers = ris_selectors.public_papers_named_since([subscriber.body_id], keyword, since=cutoff)[:20]
 
             for paper in papers:
                 if dry_run:

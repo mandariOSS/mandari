@@ -15,8 +15,10 @@ from types import SimpleNamespace
 from typing import Any
 
 from django.db.models.functions import Substr
+from mandari_dokumente.standardtexte import entfernen as ohne_standardzeilen
 
 from insight_core.services import personenbezug
+from insight_search import standardtexte
 
 #: Textvorschau eines Vorgangs: höchstens so viele Zeichen je Datei und insgesamt
 PREVIEW_CHARS_PER_FILE = 5000
@@ -69,15 +71,23 @@ def paper_to_doc(paper, files=None, dokumente_mit_angaben: bool | None = None) -
 
     file_names: list[str] = []
     file_texts: list[str] = []
+    # Die Prüfung auf Personenbezug sieht die Anfänge vollständig: Auch eine Formularzeile kann ihr Auslöser sein
+    pruef_texte: list[str] = []
     total_len = 0
     max_per_file = PREVIEW_CHARS_PER_FILE
     max_total = PREVIEW_CHARS_TOTAL
 
+    # Standardtexte der Kommune (Formularzeilen, Issue #1824) zählen nicht für die Gewichtung des Vorgangs
+    standard = standardtexte.fuer(paper.body_id)
     for f in files:
         if f.file_name:
             file_names.append(f.file_name)
         if f.text_content and total_len < max_total:
-            chunk = f.text_content[:max_per_file].strip()
+            anfang = f.text_content[:max_per_file].strip()
+            pruef_texte.append(anfang)
+            chunk = ohne_standardzeilen(anfang, standard).strip()
+            if not chunk:
+                continue
             file_texts.append(chunk)
             total_len += len(chunk)
 
@@ -86,7 +96,7 @@ def paper_to_doc(paper, files=None, dokumente_mit_angaben: bool | None = None) -
         file_contents_preview = file_contents_preview[:max_total]
     # Vorlagen mit kritischem Personenbezug stehen ohne Text und Namen ihrer Dokumente im Index (Issue #1560);
     # über Titel und Vorlagennummer bleiben sie auffindbar
-    if personenbezug.ohne_volltext(paper, file_texts, dokumente_mit_angaben):
+    if personenbezug.ohne_volltext(paper, pruef_texte, dokumente_mit_angaben):
         file_contents_preview = ""
         file_names = []
 
@@ -195,22 +205,22 @@ def file_to_doc(file, context_info: dict[str, Any] | None = None) -> dict[str, A
         context_info: Kontext aus ``file_contexts`` (Gremien, Sitzung, TOP); ein leeres Dict heißt „ohne
                       Sitzung“. ``None``: Der Kontext wird für diese eine Datei nachgeschlagen.
 
-    Der Volltext ist auf ``INDEX_TEXT_MAX_CHARS`` Zeichen gekürzt und ohne Steuerzeichen (außer Tabulator und
-    Zeilenumbruch).
+    Der Volltext ist auf ``INDEX_TEXT_MAX_CHARS`` Zeichen gekürzt, ohne Steuerzeichen (außer Tabulator und
+    Zeilenumbruch) und ohne die Standardtexte der Kommune (Formularzeilen, Issue #1824); die Vorschau ebenso.
     """
-    text_preview = ""
-    if file.text_content:
-        text_preview = file.text_content[:500].strip()
-        if len(file.text_content) > 500:
-            text_preview += "..."
-    text_content = _CONTROL_CHARS.sub("", (file.text_content or "")[:INDEX_TEXT_MAX_CHARS])
+    volltext = _CONTROL_CHARS.sub("", (file.text_content or "")[:INDEX_TEXT_MAX_CHARS])
+    text_content = standardtexte.entfernen(file.body_id, volltext)
+    text_preview = text_content[:500].strip()
+    if len(text_content) > 500:
+        text_preview += "..."
     # Kein Volltext und kein Dateiname im Index bei kritischem Personenbezug (Issue #1560): nach Art und Titel des
     # Vorgangs oder nach Angaben zu Privatpersonen in einem seiner Dokumente. Auch Dateinamen nennen Personen
     # („Einwendung Beispiel.pdf“). Die Datei bleibt über Titel und Nummer ihres Vorgangs auffindbar
     name, file_name = file.name or "", file.file_name or ""
     # ``_vorgang_mit_angaben``: vom Aufbau des Index mitgeladen (``search_projection``), sonst eine eigene Abfrage
     vorgang_mit_angaben = getattr(file, "_vorgang_mit_angaben", None)
-    if personenbezug.ohne_volltext(file.paper if file.paper_id else None, [text_content], vorgang_mit_angaben):
+    # Geprüft wird der Text vor dem Entfernen der Standardzeilen: Auch eine Formularzeile kann der Auslöser sein
+    if personenbezug.ohne_volltext(file.paper if file.paper_id else None, [volltext], vorgang_mit_angaben):
         text_content = ""
         text_preview = ""
         name, file_name = "Dokument", ""

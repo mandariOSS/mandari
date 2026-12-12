@@ -28,18 +28,18 @@ kind: NetworkPolicy
 metadata:
   name: mandari-data
   labels:
-    helm.sh/chart: mandari-1.1.0
+    helm.sh/chart: mandari-1.2.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
     app.kubernetes.io/managed-by: Helm
 spec:
-  # Datenbank, Cache und Suchindex nehmen nur Verbindungen aus dieser Installation an.
+  # Datenbank, Cache, Suchindex und Gotenberg nehmen nur Verbindungen aus dieser Installation an.
   podSelector:
     matchExpressions:
       - key: app.kubernetes.io/component
         operator: In
-        values: [postgres, redis, elasticsearch]
+        values: [postgres, redis, elasticsearch, gotenberg]
       - key: app.kubernetes.io/instance
         operator: In
         values: [mandari]
@@ -57,7 +57,7 @@ kind: ServiceAccount
 metadata:
   name: mandari
   labels:
-    helm.sh/chart: mandari-1.1.0
+    helm.sh/chart: mandari-1.2.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -68,7 +68,7 @@ kind: Secret
 metadata:
   name: mandari-secrets
   labels:
-    helm.sh/chart: mandari-1.1.0
+    helm.sh/chart: mandari-1.2.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -89,11 +89,155 @@ data:
   redis-url: cmVkaXM6Ly86QklUVEUtRVJTRVRaRU4tcmVkaXNAbWFuZGFyaS1yZWRpczo2Mzc5LzA=
 ---
 apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mandari-backup
+  labels:
+    helm.sh/chart: mandari-1.2.0
+    app.kubernetes.io/name: mandari
+    app.kubernetes.io/instance: mandari
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/component: backup
+data:
+  sichern.sh: |
+    #!/bin/sh
+    # Eine Sicherung jetzt: pg_dump (Format custom), dann Sicherungen älter als BACKUP_KEEP_DAYS Tage löschen.
+    # Aufgeräumt wird auch nach einem Fehler, damit ein volles Volume nicht voll bleibt. Exit 1, wenn ein Dump
+    # scheiterte; nur ein gelungener Lauf erneuert /tmp/letzte-sicherung (Bereitschaft des Pods).
+    set -u
+    stempel=$(date -u +%Y-%m-%dT%H%MZ)
+    status=0
+    sichern() {
+      ziel="/backup/$1-$stempel.dump"
+      # Erst vollständig schreiben, dann umbenennen: Ein abgebrochener Lauf hinterlässt nur *.teil
+      if pg_dump --format=custom --no-owner --no-privileges --file="$ziel.teil" "$2" && mv "$ziel.teil" "$ziel"; then
+        echo "gesichert: $ziel ($(du -h "$ziel" | cut -f1))"
+      else
+        echo "FEHLER: Sicherung $1 gescheitert" >&2
+        rm -f "$ziel.teil"
+        status=1
+      fi
+    }
+    sichern mandari "$DATABASE_URL"
+    # Ohne eigene Website-Datenbank zeigt die Adresse auf die Hauptdatenbank: nicht doppelt sichern
+    if [ -n "${WEBSITE_DATABASE_URL:-}" ] && [ "$WEBSITE_DATABASE_URL" != "$DATABASE_URL" ]; then
+      sichern website "$WEBSITE_DATABASE_URL"
+    fi
+    find /backup -maxdepth 1 -name '*.dump' -mmin +$((BACKUP_KEEP_DAYS * 1440)) -print -delete
+    find /backup -maxdepth 1 -name '*.teil' -mmin +60 -delete
+    [ "$status" -eq 0 ] && date -u +%s > /tmp/letzte-sicherung
+    exit "$status"
+  zeitplan.sh: |
+    #!/bin/sh
+    # Einmal am Tag um BACKUP_TIME (UTC, HH:MM) sichern; ein Fehler wird gemeldet, die Schleife läuft weiter
+    case "$BACKUP_TIME" in
+      [0-2][0-9]:[0-5][0-9]) ;;
+      *) echo "FEHLER: backup.time muss HH:MM sein, ist: $BACKUP_TIME" >&2; exit 1 ;;
+    esac
+    # Bereitschaft misst ab dem Start, bis die erste Sicherung gelingt
+    date -u +%s > /tmp/letzte-sicherung
+    # Beim Beenden eine laufende Sicherung zu Ende laufen lassen, sonst sofort enden (sh als PID 1)
+    lauf=""
+    trap 'if [ -n "$lauf" ]; then wait "$lauf"; fi; exit 0' TERM INT
+    echo "Sicherung täglich um $BACKUP_TIME UTC, Aufbewahrung $BACKUP_KEEP_DAYS Tage"
+    zuletzt=""
+    while true; do
+      if [ "$(date -u +%H:%M)" = "$BACKUP_TIME" ] && [ "$zuletzt" != "$(date -u +%F)" ]; then
+        zuletzt=$(date -u +%F)
+        sh /skripte/sichern.sh &
+        lauf=$!
+        wait "$lauf" || echo "FEHLER: Sicherung vom $zuletzt gescheitert" >&2
+        lauf=""
+      fi
+      sleep 20 &
+      wait $!
+    done
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mandari-proxy
+  labels:
+    helm.sh/chart: mandari-1.2.0
+    app.kubernetes.io/name: mandari
+    app.kubernetes.io/instance: mandari
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/component: app
+data:
+  Caddyfile: |
+    {
+    	admin off
+    	auto_https off
+    	persist_config off
+    	servers {
+    		# Davor steht der Ingress-Controller: X-Forwarded-For und -Proto nur von diesen Adressen übernehmen
+    		# (proxy.trustedProxies), sonst ersetzt Caddy sie durch die Adresse des Ingress und http
+    		trusted_proxies static private_ranges 100.64.0.0/10
+    	}
+    }
+
+    :8080 {
+    	encode gzip zstd
+
+    	header {
+    		X-Content-Type-Options "nosniff"
+    		X-Frame-Options "SAMEORIGIN"
+    		Referrer-Policy "strict-origin-when-cross-origin"
+    		# "?" = nur setzen, wenn die Anwendung keine eigene CSP schickt (z. B. die Sandbox-CSP bei Anlagen)
+    		?Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' wss:; frame-ancestors 'self';"
+    		-Server
+    		-X-Powered-By
+    	}
+    	header ?Permissions-Policy "camera=(), microphone=(), geolocation=(self)"
+    	header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+
+    	# Offensichtliche Scanner-Anfragen gar nicht erst weiterreichen (Issue #344): Jede belegte sonst einen
+    	# Anwendungsprozess. Dieselbe Liste wie im Caddyfile.
+    	@scanner {
+    		path */.env* */.git/* */.git */.svn/* */.hg/* */.aws/* */.ssh/* */.DS_Store
+    		path *.php *.asp *.aspx *.jsp *.cgi *.swp *.bak
+    		path /wp-* */wp-admin* */wp-content/* */wp-includes/* /wordpress* /xmlrpc*
+    		path /actuator* /cgi-bin/* /phpmyadmin* /vendor/phpunit/* /server-status /boaform/* /HNAP1*
+    	}
+    	handle @scanner {
+    		respond 404
+    	}
+
+    	handle {
+    		reverse_proxy 127.0.0.1:8000 {
+    		}
+    	}
+    }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mandari-backup
+  labels:
+    helm.sh/chart: mandari-1.2.0
+    app.kubernetes.io/name: mandari
+    app.kubernetes.io/instance: mandari
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/component: backup
+  annotations:
+    # Sicherungen überleben das Deinstallieren
+    helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: mandari-ingestor-data
   labels:
-    helm.sh/chart: mandari-1.1.0
+    helm.sh/chart: mandari-1.2.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -113,7 +257,7 @@ kind: PersistentVolumeClaim
 metadata:
   name: mandari-media
   labels:
-    helm.sh/chart: mandari-1.1.0
+    helm.sh/chart: mandari-1.2.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -132,7 +276,7 @@ kind: PersistentVolumeClaim
 metadata:
   name: mandari-files
   labels:
-    helm.sh/chart: mandari-1.1.0
+    helm.sh/chart: mandari-1.2.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -151,7 +295,7 @@ kind: Service
 metadata:
   name: mandari
   labels:
-    helm.sh/chart: mandari-1.1.0
+    helm.sh/chart: mandari-1.2.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -161,7 +305,8 @@ spec:
   type: ClusterIP
   ports:
     - port: 80
-      targetPort: http
+      # Mit proxy.enabled über den Webserver im Pod (Scanner-Sperre, Header), sonst direkt zur Anwendung
+      targetPort: proxy
       protocol: TCP
       name: http
   selector:
@@ -174,7 +319,7 @@ kind: Service
 metadata:
   name: mandari-elasticsearch
   labels:
-    helm.sh/chart: mandari-1.1.0
+    helm.sh/chart: mandari-1.2.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -196,7 +341,7 @@ kind: Service
 metadata:
   name: mandari-postgres
   labels:
-    helm.sh/chart: mandari-1.1.0
+    helm.sh/chart: mandari-1.2.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -218,7 +363,7 @@ kind: Service
 metadata:
   name: mandari-redis
   labels:
-    helm.sh/chart: mandari-1.1.0
+    helm.sh/chart: mandari-1.2.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -240,7 +385,7 @@ kind: Deployment
 metadata:
   name: mandari
   labels:
-    helm.sh/chart: mandari-1.1.0
+    helm.sh/chart: mandari-1.2.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -265,8 +410,9 @@ spec:
         app.kubernetes.io/instance: mandari
         app.kubernetes.io/component: app
       annotations:
-        # Neustart, wenn sich Zugangsdaten ändern
+        # Neustart, wenn sich Zugangsdaten oder die Regeln des Webservers ändern
         checksum/secret: ohne-helm
+        checksum/proxy: 8ea901e6a4518ef35fcfe1c662f986d9d7fa34a057ba4bcee507cf400df42dab
     spec:
       serviceAccountName: mandari
       securityContext:
@@ -393,6 +539,9 @@ spec:
             # Live-Übertragungen (docs/LIVE_UEBERTRAGUNG.md); aus = keine Anfragen an Streaming-Anbieter
             - name: LIVE_UEBERTRAGUNG_AKTIV
               value: "false"
+            # Dokumente liefert der Webserver im Pod aus (proxy.fileAccel, docs/FILE_CACHE.md)
+            - name: FILE_ACCEL_REDIRECT
+              value: "false"
             # Adressraum je Tesseract-Unterprozess (Import, Aufträge in ocr)
             - name: OCR_MEMORY_LIMIT_MB
               value: "512"
@@ -494,6 +643,9 @@ spec:
             # Live-Übertragungen (docs/LIVE_UEBERTRAGUNG.md); aus = keine Anfragen an Streaming-Anbieter
             - name: LIVE_UEBERTRAGUNG_AKTIV
               value: "false"
+            # Dokumente liefert der Webserver im Pod aus (proxy.fileAccel, docs/FILE_CACHE.md)
+            - name: FILE_ACCEL_REDIRECT
+              value: "false"
             # Adressraum je Tesseract-Unterprozess (Import, Aufträge in ocr)
             - name: OCR_MEMORY_LIMIT_MB
               value: "512"
@@ -552,6 +704,51 @@ spec:
             requests:
               cpu: 250m
               memory: 512Mi
+        # Webserver vor der Anwendung (templates/proxy.yaml): Scanner-Sperre, Sicherheits-Header, Kompression,
+        # mit proxy.fileAccel die Auslieferung der Dokumente aus der Ablage (nur lesend)
+        - name: proxy
+          image: "caddy:2-alpine"
+          imagePullPolicy: IfNotPresent
+          command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+              # Das Programm im Image trägt die Datei-Capability cap_net_bind_service. Fehlt sie in der
+              # Begrenzungsmenge, verweigert der Kern den Start ("operation not permitted"); genutzt wird sie nicht
+              # (Port 8080, kein Root).
+              add:
+                - NET_BIND_SERVICE
+          env:
+            # Caddy schreibt Zustand nach XDG_DATA_HOME und XDG_CONFIG_HOME; im Image gehören /data und /config root
+            - name: XDG_DATA_HOME
+              value: /tmp/caddy/data
+            - name: XDG_CONFIG_HOME
+              value: /tmp/caddy/config
+          ports:
+            - name: proxy
+              containerPort: 8080
+              protocol: TCP
+          volumeMounts:
+            - name: proxy-config
+              mountPath: /etc/caddy
+              readOnly: true
+          readinessProbe:
+            tcpSocket:
+              port: proxy
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: proxy
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            limits:
+              memory: 256Mi
+            requests:
+              cpu: 20m
+              memory: 32Mi
       volumes:
         - name: media
           persistentVolumeClaim:
@@ -559,13 +756,101 @@ spec:
         - name: files
           persistentVolumeClaim:
             claimName: mandari-files
+        - name: proxy-config
+          configMap:
+            name: mandari-proxy
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mandari-backup
+  labels:
+    helm.sh/chart: mandari-1.2.0
+    app.kubernetes.io/name: mandari
+    app.kubernetes.io/instance: mandari
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/component: backup
+spec:
+  replicas: 1
+  # Nie zwei zugleich am selben Volume
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mandari
+      app.kubernetes.io/instance: mandari
+      app.kubernetes.io/component: backup
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mandari
+        app.kubernetes.io/instance: mandari
+        app.kubernetes.io/component: backup
+      annotations:
+        checksum/secret: ohne-helm
+        checksum/skripte: 67f26bbcaca51044c5578ceb33d94825fae9de07827db7d3c3fd22353cd2b00c-false
+    spec:
+      serviceAccountName: mandari
+      securityContext:
+        fsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+      # Beim Beenden darf eine laufende Sicherung zu Ende laufen (trap in zeitplan.sh); ohne Sicherung endet er sofort
+      terminationGracePeriodSeconds: 600
+      containers:
+        - name: backup
+          image: "postgres:16-alpine"
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+          command: ["sh", "/skripte/zeitplan.sh"]
+          env:
+            - name: BACKUP_TIME
+              value: "02:15"
+            - name: BACKUP_KEEP_DAYS
+              value: "7"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: mandari-secrets
+                  key: database-url
+          volumeMounts:
+            - name: backup
+              mountPath: /backup
+            - name: skripte
+              mountPath: /skripte
+              readOnly: true
+          # Nicht bereit, wenn die letzte gelungene Sicherung älter als 26 Stunden ist (sichtbar in kubectl get pods
+          # und für kube-state-metrics); neu gestartet wird deshalb nicht
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "test $(( $(date -u +%s) - $(cat /tmp/letzte-sicherung) )) -lt 93600"]
+            periodSeconds: 300
+            timeoutSeconds: 10
+          resources:
+            limits:
+              memory: 512Mi
+            requests:
+              cpu: 50m
+              memory: 128Mi
+      volumes:
+        - name: backup
+          persistentVolumeClaim:
+            claimName: mandari-backup
+        - name: skripte
+          configMap:
+            name: mandari-backup
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: mandari-ingestor
   labels:
-    helm.sh/chart: mandari-1.1.0
+    helm.sh/chart: mandari-1.2.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -718,6 +1003,9 @@ spec:
               value: "ingestor"
             # Live-Übertragungen (docs/LIVE_UEBERTRAGUNG.md); aus = keine Anfragen an Streaming-Anbieter
             - name: LIVE_UEBERTRAGUNG_AKTIV
+              value: "false"
+            # Dokumente liefert der Webserver im Pod aus (proxy.fileAccel, docs/FILE_CACHE.md)
+            - name: FILE_ACCEL_REDIRECT
               value: "false"
             # Adressraum je Tesseract-Unterprozess (Import, Aufträge in ocr)
             - name: OCR_MEMORY_LIMIT_MB
@@ -878,7 +1166,7 @@ kind: Deployment
 metadata:
   name: mandari-worker
   labels:
-    helm.sh/chart: mandari-1.1.0
+    helm.sh/chart: mandari-1.2.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -1028,6 +1316,9 @@ spec:
             # Live-Übertragungen (docs/LIVE_UEBERTRAGUNG.md); aus = keine Anfragen an Streaming-Anbieter
             - name: LIVE_UEBERTRAGUNG_AKTIV
               value: "false"
+            # Dokumente liefert der Webserver im Pod aus (proxy.fileAccel, docs/FILE_CACHE.md)
+            - name: FILE_ACCEL_REDIRECT
+              value: "false"
             # Adressraum je Tesseract-Unterprozess (Import, Aufträge in ocr)
             - name: OCR_MEMORY_LIMIT_MB
               value: "512"
@@ -1143,6 +1434,9 @@ spec:
             # Live-Übertragungen (docs/LIVE_UEBERTRAGUNG.md); aus = keine Anfragen an Streaming-Anbieter
             - name: LIVE_UEBERTRAGUNG_AKTIV
               value: "false"
+            # Dokumente liefert der Webserver im Pod aus (proxy.fileAccel, docs/FILE_CACHE.md)
+            - name: FILE_ACCEL_REDIRECT
+              value: "false"
             # Adressraum je Tesseract-Unterprozess (Import, Aufträge in ocr)
             - name: OCR_MEMORY_LIMIT_MB
               value: "512"
@@ -1206,7 +1500,7 @@ kind: Deployment
 metadata:
   name: mandari-worker-heavy
   labels:
-    helm.sh/chart: mandari-1.1.0
+    helm.sh/chart: mandari-1.2.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -1356,6 +1650,9 @@ spec:
             # Live-Übertragungen (docs/LIVE_UEBERTRAGUNG.md); aus = keine Anfragen an Streaming-Anbieter
             - name: LIVE_UEBERTRAGUNG_AKTIV
               value: "false"
+            # Dokumente liefert der Webserver im Pod aus (proxy.fileAccel, docs/FILE_CACHE.md)
+            - name: FILE_ACCEL_REDIRECT
+              value: "false"
             # Adressraum je Tesseract-Unterprozess (Import, Aufträge in ocr)
             - name: OCR_MEMORY_LIMIT_MB
               value: "512"
@@ -1390,6 +1687,8 @@ spec:
             - "tasks"
             - "--queues"
             - "ocr,ai"
+            - "--concurrency"
+            - "ocr=1"
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -1471,6 +1770,9 @@ spec:
             # Live-Übertragungen (docs/LIVE_UEBERTRAGUNG.md); aus = keine Anfragen an Streaming-Anbieter
             - name: LIVE_UEBERTRAGUNG_AKTIV
               value: "false"
+            # Dokumente liefert der Webserver im Pod aus (proxy.fileAccel, docs/FILE_CACHE.md)
+            - name: FILE_ACCEL_REDIRECT
+              value: "false"
             # Adressraum je Tesseract-Unterprozess (Import, Aufträge in ocr)
             - name: OCR_MEMORY_LIMIT_MB
               value: "2048"
@@ -1534,7 +1836,7 @@ kind: Deployment
 metadata:
   name: mandari-worker-live
   labels:
-    helm.sh/chart: mandari-1.1.0
+    helm.sh/chart: mandari-1.2.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -1684,6 +1986,9 @@ spec:
             # Live-Übertragungen (docs/LIVE_UEBERTRAGUNG.md); aus = keine Anfragen an Streaming-Anbieter
             - name: LIVE_UEBERTRAGUNG_AKTIV
               value: "false"
+            # Dokumente liefert der Webserver im Pod aus (proxy.fileAccel, docs/FILE_CACHE.md)
+            - name: FILE_ACCEL_REDIRECT
+              value: "false"
             # Adressraum je Tesseract-Unterprozess (Import, Aufträge in ocr)
             - name: OCR_MEMORY_LIMIT_MB
               value: "512"
@@ -1801,6 +2106,9 @@ spec:
             # Live-Übertragungen (docs/LIVE_UEBERTRAGUNG.md); aus = keine Anfragen an Streaming-Anbieter
             - name: LIVE_UEBERTRAGUNG_AKTIV
               value: "false"
+            # Dokumente liefert der Webserver im Pod aus (proxy.fileAccel, docs/FILE_CACHE.md)
+            - name: FILE_ACCEL_REDIRECT
+              value: "false"
             # Adressraum je Tesseract-Unterprozess (Import, Aufträge in ocr)
             - name: OCR_MEMORY_LIMIT_MB
               value: "512"
@@ -1864,7 +2172,7 @@ kind: StatefulSet
 metadata:
   name: mandari-elasticsearch
   labels:
-    helm.sh/chart: mandari-1.1.0
+    helm.sh/chart: mandari-1.2.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -1941,7 +2249,7 @@ kind: StatefulSet
 metadata:
   name: mandari-postgres
   labels:
-    helm.sh/chart: mandari-1.1.0
+    helm.sh/chart: mandari-1.2.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -1968,8 +2276,29 @@ spec:
         - name: postgres
           image: "postgres:16-alpine"
           imagePullPolicy: IfNotPresent
-          # Der Einstiegspunkt des Images stellt "postgres" voran, wenn das erste Argument mit "-" beginnt
-          args: ["-c", "shared_preload_libraries=pg_stat_statements"]
+          # Grundeinstellungen wie in docker-compose.yml (postgres.settings, postgres.sharedPreloadLibraries). Der
+          # Einstiegspunkt des Images stellt "postgres" voran, wenn das erste Argument mit "-" beginnt
+          args:
+            - "-c"
+            - "effective_cache_size=768MB"
+            - "-c"
+            - "effective_io_concurrency=200"
+            - "-c"
+            - "maintenance_work_mem=128MB"
+            - "-c"
+            - "max_connections=100"
+            - "-c"
+            - "max_wal_size=2GB"
+            - "-c"
+            - "random_page_cost=1.1"
+            - "-c"
+            - "shared_buffers=256MB"
+            - "-c"
+            - "temp_file_limit=5GB"
+            - "-c"
+            - "work_mem=8MB"
+            - "-c"
+            - "shared_preload_libraries=pg_stat_statements"
           ports:
             - name: postgres
               containerPort: 5432
@@ -2019,7 +2348,7 @@ kind: StatefulSet
 metadata:
   name: mandari-redis
   labels:
-    helm.sh/chart: mandari-1.1.0
+    helm.sh/chart: mandari-1.2.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -2104,7 +2433,7 @@ kind: Ingress
 metadata:
   name: mandari
   labels:
-    helm.sh/chart: mandari-1.1.0
+    helm.sh/chart: mandari-1.2.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"

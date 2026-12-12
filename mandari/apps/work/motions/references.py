@@ -32,8 +32,8 @@ from typing import TYPE_CHECKING, Any, cast
 from django.db.models import QuerySet
 from django.urls import reverse
 
+from apps.common.feldverschluesselung import treffer_im_speicher
 from hub.ris import selectors as ris
-from insight_core.models import withdrawn_q
 
 if TYPE_CHECKING:
     from apps.tenants.models import Membership, Organization
@@ -123,13 +123,9 @@ def search_documents(motion: Motion, membership: Membership, query: str) -> list
     query = query.strip()
     if len(query) < MIN_QUERY_LENGTH:
         return []
-    candidates = (
-        _selectable(membership)
-        .exclude(pk=motion.pk)
-        .exclude(parent_motion=motion)
-        .filter(title__icontains=query)
-        .order_by("-updated_at")
-    )
+    candidates = _selectable(membership).exclude(pk=motion.pk).exclude(parent_motion=motion).order_by("-updated_at")
+    # Der Titel ist verschlüsselt (#1695): im Speicher suchen
+    candidates = candidates.filter(pk__in=treffer_im_speicher(candidates, query, "title", grenze=RESULT_LIMIT))
     return list(candidates[:RESULT_LIMIT])
 
 
@@ -138,7 +134,7 @@ def search_papers(organization: Organization, query: str) -> list[Any]:
     query = query.strip()
     if len(query) < MIN_QUERY_LENGTH:
         return []
-    return list(ris.search_papers(_bodies(organization), query).exclude(withdrawn_q())[:RESULT_LIMIT])
+    return list(ris.search_papers(_bodies(organization), query, include_withdrawn=False)[:RESULT_LIMIT])
 
 
 def search_meetings(organization: Organization, query: str) -> list[Any]:
@@ -146,7 +142,7 @@ def search_meetings(organization: Organization, query: str) -> list[Any]:
     query = query.strip()
     if len(query) < MIN_QUERY_LENGTH:
         return []
-    found = ris.search_meetings(_bodies(organization), query, on=_parse_german_date(query)).exclude(withdrawn_q())
+    found = ris.search_meetings(_bodies(organization), query, on=_parse_german_date(query), include_withdrawn=False)
     return list(found[:RESULT_LIMIT])
 
 

@@ -249,10 +249,29 @@ def _suchtreffer(params: Any, body: OParlBody | None, body_ids: list[Any]) -> li
 
     kennungen: list[str] | None
     try:
+        from django.conf import settings
+
+        from ..services.search_page import erkennung
         from ..services.search_service import get_search_service
 
+        dienst = get_search_service()
         von, bis = params.date_range(timezone.localdate())
-        gruppen = get_search_service().search_grouped(
+        filter_: dict[str, Any] = {}
+        if body is not None and getattr(settings, "INSIGHT_SEARCH_ABSICHT", True):
+            # Gremium und Art aus der Eingabe wie auf der Seite (Issue #940); Jahr und Stadtteil ordnen nur, der
+            # Feed sortiert nach Datum
+            _anwendung, params, filter_, _zaehler = erkennung(
+                dienst,
+                params,
+                body,
+                timezone.localdate(),
+                date_from=von,
+                date_to=bis,
+                scope={"body_id": str(body.pk), "body_ids": None},
+                ausser=("jahr", "stadtteil"),
+                zaehlen=False,
+            )
+        gruppen = dienst.search_grouped(
             params.query,
             body_id=str(body.pk) if body is not None else None,
             body_ids=None if body is not None else body_ids,
@@ -262,6 +281,7 @@ def _suchtreffer(params: Any, body: OParlBody | None, body_ids: list[Any]) -> li
             date_to=bis,
             sort="newest",
             kinds={"paper"},
+            **filter_,
         )
         kennungen = [str(g["key"]) for g in gruppen["groups"] if g.get("kind") == "paper"]
     except Exception:  # Suchdienst nicht erreichbar: Datenbanksuche wie auf der Suchseite

@@ -1,0 +1,21 @@
+{# Gäste ohne Konto (Issue #1489): Link einschalten, zeigen, erneuern oder widerrufen; Kontext wie umfrage.html (gast_link) #}
+<c-work.neben-abschnitt titel="Gäste ohne Konto" kennung="tu-gaeste-h">
+    <div data-testid="umfrage-gaeste">
+        {% if gast_link %}
+        <p class="fs-meta">{% if umfrage.abgeschlossen_am %}Die Umfrage ist abgeschlossen; Gäste sehen über diesen Link noch das Ergebnis, bis Sie ihn widerrufen.{% else %}Diesen Link schicken Sie an Gäste (aktiv seit {{ umfrage.gast_link_seit|date:"d.m.Y" }}). Sie sehen nur diese Umfrage, nie Namen oder Antworten der Mitglieder.{% endif %}</p>
+        <label for="tu-gast-link" class="sr-only">Link für Gäste</label>
+        <input id="tu-gast-link" type="text" readonly value="{{ gast_link }}" class="wf-eingabe w-full" data-testid="umfrage-gast-link">
+        {% else %}
+        <p class="fs-meta">Personen ohne Konto antworten über einen Link mit ihrem Namen. Sie sehen nur diese Umfrage.</p>
+        {% endif %}
+        <form method="post" action="{% url 'work:terminumfrage_gaeste' org_slug=organization.slug umfrage_id=umfrage.id %}" class="mt-2 flex flex-wrap gap-2">
+            {% csrf_token %}
+            {% if gast_link %}
+            {% if not umfrage.abgeschlossen_am %}<button type="submit" name="aktion" value="link" class="wf-knopf wf-klein">Neuen Link erzeugen</button>{% endif %}
+            <button type="submit" name="aktion" value="widerrufen" class="wf-knopf wf-klein">Link widerrufen</button>
+            {% else %}
+            <button type="submit" name="aktion" value="link" class="wf-knopf wf-klein">Link für Gäste erzeugen</button>
+            {% endif %}
+        </form>
+    </div>
+</c-work.neben-abschnitt>

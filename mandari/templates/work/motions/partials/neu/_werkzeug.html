@@ -31,7 +31,7 @@ Bedienung (Issue #1584, nach dem Vorbild gängiger Textverarbeitungen):
 <button type="button" class="ke-wz-wahl w-[8.5rem]" data-menue-knopf="schrift" aria-haspopup="menu" :aria-expanded="(menue === 'schrift').toString()" aria-expanded="false"
         @mousedown.prevent @click="menueAmKnopf('schrift', $event)" :disabled="modus === 'ansehen'"
         :aria-label="'Schriftart: ' + schriftName" aria-label="Schriftart" data-tipp="Schriftart">
-    <span class="truncate" x-text="schriftName" :style="'font-family: ' + JSON.stringify(schriftName)"></span><i data-lucide="chevron-down" aria-hidden="true"></i>
+    <span class="truncate" x-text="schriftName" :style="schriftStil(schriftName)"></span><i data-lucide="chevron-down" aria-hidden="true"></i>
 </button>
 <span class="ke-wz-groesse" role="group" aria-label="Schriftgröße">
     <button type="button" class="ke-wz ke-wz-klein" aria-label="Schrift kleiner" data-tipp="Kleiner" @mousedown.prevent @click="groesseSchritt(-1)" :disabled="modus === 'ansehen'"><i data-lucide="minus" aria-hidden="true"></i></button>
@@ -93,7 +93,7 @@ Bedienung (Issue #1584, nach dem Vorbild gängiger Textverarbeitungen):
 {% if can_edit %}
 <div class="relative">
 <div id="editor-toolbar" class="ke-werkzeug" role="toolbar" aria-label="Format" aria-orientation="horizontal" x-show="!historyMode"
-     x-init="$nextTick(() => werkzeugBeobachten($el))" @keydown="werkzeugTaste($event)" @focusin="werkzeugFokus($event)"
+     x-init="werkzeugBeobachtenSpaeter($el)" @keydown="werkzeugTaste($event)" @focusin="werkzeugFokus($event)"
      @mouseover="tippZeigen($event)" @mouseout="tippVerbergen()" @focusout="tippVerbergen()">
     <span class="ke-wz-gruppen" data-wz-gruppen>{% partial gruppen %}</span>
     <span class="ke-wz-gruppe" x-show="wzVerborgen.length" x-cloak>
@@ -143,7 +143,7 @@ Bedienung (Issue #1584, nach dem Vorbild gängiger Textverarbeitungen):
 <div x-show="menue === 'absatz'" x-cloak data-menue="absatz" class="ke-menue ke-menue-fest ke-absatz-menue" :style="menueStil" role="menu" aria-label="Absatzformat">
     {% for wert, label in absatzformate %}
     <button type="button" role="menuitemradio" class="ke-mp" data-absatz="{{ wert }}" :aria-checked="(absatzformatWert === '{{ wert }}').toString()"
-            @mousedown.prevent @click="absatzformat('{{ wert }}'); menueSchliessen()">
+            @mousedown.prevent @click="absatzformat('{{ wert }}')">
         <span class="ke-absatz-probe">{{ label }}</span>
         {% if wert == 'p' %}<kbd>Strg+Alt+0</kbd>{% elif wert == 'h1' %}<kbd>Strg+Alt+1</kbd>{% elif wert == 'h2' %}<kbd>Strg+Alt+2</kbd>{% elif wert == 'h3' %}<kbd>Strg+Alt+3</kbd>{% endif %}
     </button>
@@ -154,7 +154,7 @@ Bedienung (Issue #1584, nach dem Vorbild gängiger Textverarbeitungen):
     <template x-for="(art, artIndex) in ['serifenlos', 'serif', 'dicktengleich']" :key="art">
         <div role="none">
             <p class="ke-menue-gruppe" role="presentation" x-text="({ serifenlos: 'Ohne Serifen', serif: 'Mit Serifen', dicktengleich: 'Gleiche Zeichenbreite' })[art]"></p>
-            <template x-for="schrift in schriftListe.filter((s) => s.art === art)" :key="schrift.schluessel">
+            <template x-for="schrift in schriftenDerArt(art)" :key="schrift.schluessel">
                 <button type="button" role="menuitemradio" class="ke-mp" :aria-checked="(schriftName === schrift.name).toString()"
                         @mousedown.prevent @click="schriftSetzen(schrift.name)">
                     <span class="ke-schrift-probe" :style="'font-family: ' + schrift.stapel" x-text="schrift.name"></span>
@@ -167,22 +167,22 @@ Bedienung (Issue #1584, nach dem Vorbild gängiger Textverarbeitungen):
 
 <div x-show="menue === 'groesse'" x-cloak data-menue="groesse" class="ke-menue ke-menue-fest ke-groessen-menue" :style="menueStil" role="menu" aria-label="Schriftgröße">
     <template x-for="pt in schriftGroessen" :key="pt">
-        <button type="button" role="menuitemradio" class="ke-mp" :aria-checked="(schriftGroesse === String(pt).replace('.', ',')).toString()"
-                @mousedown.prevent @click="groesseSetzen(pt)" x-text="String(pt).replace('.', ',')"></button>
+        <button type="button" role="menuitemradio" class="ke-mp" :aria-checked="(schriftGroesse === punktText(pt)).toString()"
+                @mousedown.prevent @click="groesseSetzen(pt)" x-text="punktText(pt)"></button>
     </template>
 </div>
 
 <div x-show="menue === 'zoom'" x-cloak data-menue="zoom" class="ke-menue ke-menue-fest ke-zoom-menue" :style="menueStil" role="menu" aria-label="Zoom">
-    <button type="button" role="menuitemradio" class="ke-mp" :aria-checked="(zoom === 0).toString()" @click="zoomSetzen(0); menueSchliessen()">Seitenbreite</button>
+    <button type="button" role="menuitemradio" class="ke-mp" :aria-checked="(zoom === 0).toString()" @click="ausMenue('zoomSetzen', 0)">Seitenbreite</button>
     <div role="separator" class="ke-trenn"></div>
     <template x-for="stufe in zoomStufen" :key="stufe">
-        <button type="button" role="menuitemradio" class="ke-mp" :aria-checked="(zoom === stufe).toString()" @click="zoomSetzen(stufe); menueSchliessen()" x-text="stufe + ' %'"></button>
+        <button type="button" role="menuitemradio" class="ke-mp" :aria-checked="(zoom === stufe).toString()" @click="ausMenue('zoomSetzen', stufe)" x-text="stufe + ' %'"></button>
     </template>
 </div>
 
 <div x-show="menue === 'seiten'" x-cloak data-menue="seiten" class="ke-menue ke-menue-fest" :style="menueStil" role="menu" aria-label="Zu Seite springen">
     <template x-for="nr in pageCount" :key="nr">
-        <button type="button" role="menuitem" class="ke-mp" @click="zurSeite(nr); menueSchliessen()" x-text="'Seite ' + nr"></button>
+        <button type="button" role="menuitem" class="ke-mp" @click="ausMenue('zurSeite', nr)" x-text="'Seite ' + nr"></button>
     </template>
 </div>
 

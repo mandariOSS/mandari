@@ -222,3 +222,93 @@ def test_ueberfaellig_am_tagesordnungspunkt(welt: Welt) -> None:
     assert welt.radweg.implementation_overdue is True
     assert welt.schule.implementation_overdue is False
     assert welt.ohne_stand.implementation_overdue is False
+
+
+# =============================================================================
+# Interner Stand aus mandari Session (Work, Issue #538)
+# =============================================================================
+
+
+def test_interner_stand_ersetzt_den_veroeffentlichten(welt: Welt) -> None:
+    """
+    Für Punkte mit internem Stand gelten Filter und Zahlen nur nach ihm (auch ohne veröffentlichten Stand), für alle
+    anderen wie bisher nach dem Bestand.
+    """
+    heute = timezone.localdate()
+    items = ris.decided_agenda_items([welt.body])
+    intern = {
+        # veröffentlicht „offen“ und überfällig, intern erledigt
+        welt.radweg.pk: ris.InternerStand(status="done", deadline=heute - timedelta(days=1)),
+        # nichts veröffentlicht, intern offen und überfällig
+        welt.ohne_stand.pk: ris.InternerStand(status="open", deadline=heute - timedelta(days=5)),
+    }
+
+    assert _namen(ris.filter_implementation(items, status="done", today=heute, intern=intern)) == [
+        "Radweg Hafenstraße",
+        "Schulhof",
+    ]
+    assert _namen(ris.filter_implementation(items, status="open", today=heute, intern=intern)) == [
+        "Ohne veröffentlichten Stand"
+    ]
+    assert _namen(ris.filter_implementation(items, overdue_only=True, today=heute, intern=intern)) == [
+        "Ohne veröffentlichten Stand"
+    ]
+    offen = ris.filter_implementation(items, open_only=True, today=heute, intern=intern)
+    assert "Radweg Hafenstraße" not in _namen(offen) and "Ohne veröffentlichten Stand" in _namen(offen)
+    assert ris.implementation_stats(items, heute, intern=intern) == {
+        "open": 1,
+        "in_progress": 1,
+        "done": 2,
+        "deferred": 0,
+        "overdue": 1,
+        "total": 7,
+    }
+    # Ohne internen Stand wie bisher
+    assert ris.implementation_stats(items, heute, intern={}) == ris.implementation_stats(items, heute)
+
+
+def test_interner_stand_nur_fuer_angenommene(welt: Welt) -> None:
+    """Ein interner Stand an einem abgelehnten Beschluss zählt nicht und filtert nicht (wie bisher in Session)."""
+    heute = timezone.localdate()
+    items = ris.decided_agenda_items([welt.body])
+    abgelehnt = OParlAgendaItem.objects.get(meeting=welt.sitzung, number="4")
+    intern = {abgelehnt.pk: ris.InternerStand(status="open", deadline=heute - timedelta(days=1))}
+
+    assert abgelehnt.name not in _namen(ris.filter_implementation(items, status="open", today=heute, intern=intern))
+    zahlen = ris.implementation_stats(items, heute, intern=intern)
+    assert (zahlen["open"], zahlen["overdue"], zahlen["total"]) == (1, 1, 7)
+
+
+def test_suche_mit_treffern_der_verwaltung(welt: Welt) -> None:
+    """Treffer, die nur die Verwaltung kennt (Zuständigkeit), kommen zur Textsuche dazu, ohne Text wirkungslos."""
+    items = ris.decided_agenda_items([welt.body])
+
+    treffer = ris.filter_decisions(items, query="tiefbauamt", extra_matches=[welt.schule.pk, "kaputt"])
+    assert _namen(treffer) == ["Schulhof"]
+    assert _namen(ris.filter_decisions(items, query="ausschreibung", extra_matches=[welt.schule.pk])) == [
+        "Radweg Hafenstraße",
+        "Schulhof",
+    ]
+    assert _namen(ris.filter_decisions(items, extra_matches=[welt.schule.pk])) == _namen(items)
+    # Wo der Vermerk der Verwaltung statt der veröffentlichten Meldung erscheint, sucht der Text nicht in der Meldung
+    assert (
+        _namen(ris.filter_decisions(items, query="ausschreibung", without_public_note=[welt.radweg.pk, "kaputt"])) == []
+    )
+    assert _namen(ris.filter_decisions(items, query="radweg", without_public_note=[welt.radweg.pk])) == [
+        "Radweg Hafenstraße"
+    ]
+
+
+def test_session_kennung_aus_der_adresse_des_spiegels(welt: Welt) -> None:
+    session_top = uuid.uuid4()
+    gespiegelt = _punkt(welt.sitzung, "9", "Aus dem Spiegel", vote_result="approved")
+    OParlAgendaItem.objects.filter(pk=gespiegelt.pk).update(
+        external_id=f"https://mandari.example/session/nord/api/oparl/agendaitem/{session_top}/"
+    )
+    gespiegelt.refresh_from_db()
+
+    assert ris.session_agenda_item_id(gespiegelt) == session_top
+    assert ris.session_agenda_item_id(welt.radweg) is None
+    items = ris.decided_agenda_items([welt.body, welt.fremd])
+    assert ris.session_agenda_item_ids(items, [welt.body]) == {gespiegelt.pk: (session_top, welt.body.pk)}
+    assert ris.session_agenda_item_ids(items, [welt.fremd]) == {}

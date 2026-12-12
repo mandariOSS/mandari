@@ -11,7 +11,7 @@ Dokumente und Ordner zum sofortigen Freigeben, Notiz. Felder, Ziel und die Sperr
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Gast einladen" dicht
-    text="Gäste sehen nur die Übersicht „Freigegebene Dokumente“ und ihr Konto, keine weiteren Bereiche. {{ guest_count }} von {{ guest_limit }} Gastplätzen sind belegt.">
+    text="Gäste sehen nur freigegebene Dokumente. {{ guest_count }} von {{ guest_limit }} Gastplätzen belegt.">
     <c-slot name="oben"><c-insight.zurueck href="{% url 'work:members' org_slug=organization.slug %}">Mitglieder</c-insight.zurueck></c-slot>
 </c-rahmen.kopfband>
 {% include "work/organization/neu/_reiter.html" with seite="mitglieder" aktuell="true" %}

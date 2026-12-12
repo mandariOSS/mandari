@@ -18,6 +18,7 @@ import pytest
 from django.core import mail
 from django.core.cache import cache
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.session.befehle import mitzeichnung as mz
 from apps.session.models import (
     SessionAuditLog,
@@ -27,6 +28,7 @@ from apps.session.models import (
     SessionPaper,
     SessionTenant,
 )
+from hub.commands.problems import CONTRACT_VIOLATED
 
 from .befehle_hilfen import api, formular, konto, pruefe_ablehnungen, pruefe_freigabe
 
@@ -203,6 +205,21 @@ def test_regel_mit_amt_eines_anderen_mandanten(welt: Welt) -> None:
     assert meldungen == [mz.AMT_FEHLT]
 
 
+def test_regel_nur_mit_bekannter_vorlagenart(welt: Welt) -> None:
+    """Die Regel speichert einen Schlüssel der festen Vorlagenarten, keinen freien Text (#1695): Der Vertrag des
+    Befehls lässt nur diese zu, das Modell hat dieselben Auswahlwerte (``VORLAGENARTEN``)."""
+    verwaltung, _ = konto(welt.tenant, can_manage_settings=True)
+    inhalt = {"department": str(welt.bauamt.pk), "paper_type": "Personalsache Meier"}
+    antwort = api(verwaltung, welt.tenant, mz.REGEL_ANLEGEN, inhalt)
+    assert antwort.status_code == 422 and antwort.json()["detail"] == CONTRACT_VIOLATED
+    assert not SessionCosignatureRule.objects.exists()
+
+    antwort = api(verwaltung, welt.tenant, mz.REGEL_ANLEGEN, {**inhalt, "paper_type": "motion"})
+    assert antwort.status_code == 201, antwort.content
+    regel = SessionCosignatureRule.objects.get(pk=antwort.json()["aggregate_id"])
+    assert (regel.paper_type, regel.get_paper_type_label()) == ("motion", "Antrag")
+
+
 def test_amt_zuordnen_und_entfernen_ueber_beide_wege(welt: Welt) -> None:
     benutzerverwaltung, _ = konto(welt.tenant, can_manage_users=True)
     person = welt.sachbearbeitung[1]
@@ -218,7 +235,11 @@ def test_amt_zuordnen_und_entfernen_ueber_beide_wege(welt: Welt) -> None:
     antwort = api(benutzerverwaltung, welt.tenant, mz.AMT_ENTFERNEN, inhalt)
     assert antwort.status_code == 201
     assert not person.departments.filter(pk=welt.bauamt.pk).exists()
-    eintraege = SessionAuditLog.objects.filter(object_id=person.pk, changes__amt="Bauamt")
+    eintraege = SessionAuditLog.objects.filter(
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(object_id=person.pk), "changes", lambda w: (w or {}).get("amt") == ("Bauamt")
+        )
+    )
     assert sorted(eintrag.changes["zuordnung"] for eintrag in eintraege) == ["entfernt", "zugeordnet"]
 
 

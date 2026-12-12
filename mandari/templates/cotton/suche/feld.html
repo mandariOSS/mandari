@@ -8,15 +8,19 @@ aus und schreibt die Adresse fort. Filter außerhalb des Formulars gehören per 
 Parameter: adresse (Ziel der Suche), wert (Suchbegriff), platzhalter, dicht (Maße einer Arbeitsplattform: Feld
 40 px als die eine Hauptaktion, Schrift 16 px, kleine Lupe; Work. Ohne dicht die Maße des Bürgerportals),
 fokus (Eingabefeld beim Laden fokussieren), werkzeug (Name eines WebMCP-Werkzeugs aus insight_core.templatetags.webmcp,
-nur im Bürgerportal: das Formular wird zum lesenden Werkzeug für KI-Agenten im Browser, Issue #1309).
+nur im Bürgerportal: das Formular wird zum lesenden Werkzeug für KI-Agenten im Browser, Issue #1309),
+beschriftung (sichtbare Beschriftung über dem Feld statt der nur vorgelesenen „Suchbegriff“; Work, KERN: Beschriftung
+statt Platzhalter, Issue #1823). Slot zusatz: weitere Knöpfe hinter „Suchen“ (Work: „Mit KI recherchieren“); dann
+bricht die Zeile am Handy um, das Feld bleibt mindestens 12rem breit.
 {% endcomment %}
 {% load webmcp %}
-<c-vars adresse="" wert="" platzhalter="" dicht="" fokus="" werkzeug="" />
+<c-vars adresse="" wert="" platzhalter="" dicht="" fokus="" werkzeug="" beschriftung="" zusatz="" />
 <form id="suche-form" action="{{ adresse }}" method="get" role="search"{% if werkzeug %} {% webmcp_werkzeug werkzeug %}{% endif %}
       hx-get="{{ adresse }}" hx-target="#suchergebnis" hx-push-url="true"
-      hx-include="[form='suche-form']" hx-indicator="#suche-laden" class="flex {% if dicht %}gap-2{% else %}gap-3{% endif %} max-w-3xl">
-    <div class="relative flex-1 min-w-0">
-        <label for="suche-eingabe" class="sr-only">Suchbegriff</label>
+      hx-include="[form='suche-form']" hx-indicator="#suche-laden" class="flex {% if beschriftung or zusatz %}flex-wrap items-center gap-2{% elif dicht %}gap-2{% else %}gap-3{% endif %} max-w-3xl">
+    {% if beschriftung %}<label for="suche-eingabe" class="w-full text-sm font-medium text-gray-900 dark:text-white">{{ beschriftung }}</label>{% endif %}
+    <div class="relative flex-1 {% if zusatz %}basis-48{% endif %} min-w-0">
+        {% if not beschriftung %}<label for="suche-eingabe" class="sr-only">Suchbegriff</label>{% endif %}
         <i data-lucide="search" class="absolute {% if dicht %}left-3{% else %}left-3.5{% endif %} top-1/2 -translate-y-1/2 {% if dicht %}w-4 h-4{% else %}w-5 h-5{% endif %} text-gray-500 dark:text-gray-400 pointer-events-none" aria-hidden="true"></i>
         <input id="suche-eingabe" type="search" name="q" value="{{ wert }}" autocomplete="off" enterkeyhint="search"{% if werkzeug %} {% webmcp_feld werkzeug "q" %}{% endif %}
                placeholder="{{ platzhalter }}" {% if fokus %}autofocus{% endif %}
@@ -28,4 +32,5 @@ nur im Bürgerportal: das Formular wird zum lesenden Werkzeug für KI-Agenten im
         </span>
     </div>
     <button type="submit" class="shrink-0 {% if dicht %}min-h-10 px-4 rounded-md text-sm{% else %}min-h-12 px-5 rounded-xl{% endif %} bg-primary-700 hover:bg-primary-800 text-white font-semibold">Suchen</button>
+    {% if zusatz %}{{ zusatz }}{% endif %}
 </form>

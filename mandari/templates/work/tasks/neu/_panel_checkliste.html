@@ -1,0 +1,43 @@
+{% comment %}
+Checkliste im Aufgaben-Panel, neues Erscheinungsbild (Issue #951): Abschnitt ohne Kasten, Stand als Zahl hinter der
+Überschrift, Punkte als Liste. Mit Bearbeitungsrecht abhaken (toggle_checklist_item), entfernen
+(delete_checklist_item) und unten einen Punkt anlegen (add_checklist_item, Enter sendet). Ziel der Antworten:
+#panel-checklist. Kontext: task, checklist_items, checklist_form, can_edit, organization.
+{% endcomment %}
+{% with progress=task.checklist_progress %}
+<c-rahmen.abschnitt titel="Checkliste" titel_id="panel-checkliste-titel" zusatz="{% if progress.1 %}{{ progress.0 }} von {{ progress.1 }} erledigt{% endif %}">
+    {% if checklist_items %}
+    <ul class="mt-2">
+        {% for item in checklist_items %}
+        <li class="group flex items-center gap-2 min-h-8">
+            {% if can_edit %}
+            <c-ui.symbolknopf icon="{% if item.is_completed %}check-square{% else %}square{% endif %}" titel="{% if item.is_completed %}Als offen markieren{% else %}Abhaken{% endif %}"
+                label="{% if item.is_completed %}{{ item.title }}: als offen markieren{% else %}{{ item.title }}: abhaken{% endif %}"
+                class="-ml-1.5 {% if item.is_completed %}text-primary-700 dark:text-primary-300{% else %}text-gray-600 dark:text-gray-400{% endif %}"
+                hx-post="{% url 'work:task_panel_action' org_slug=organization.slug task_id=task.id %}" hx-vals='{"action": "toggle_checklist_item", "item_id": "{{ item.id }}"}'
+                hx-target="#panel-checklist" hx-swap="innerHTML" />
+            {% else %}
+            <i data-lucide="{% if item.is_completed %}check-square{% else %}square{% endif %}" class="w-4 h-4 shrink-0 {% if item.is_completed %}text-primary-700 dark:text-primary-300{% else %}text-gray-600 dark:text-gray-400{% endif %}" aria-hidden="true"></i>
+            <span class="sr-only">{% if item.is_completed %}erledigt:{% else %}offen:{% endif %}</span>
+            {% endif %}
+            <span class="flex-1 min-w-0 text-sm wrap-break-word {% if item.is_completed %}line-through text-gray-600 dark:text-gray-400{% else %}text-gray-900 dark:text-gray-100{% endif %}">{{ item.title }}</span>
+            {% if can_edit %}
+            <c-ui.symbolknopf icon="x" titel="Punkt entfernen" label="Punkt {{ item.title }} entfernen" ton="gefahr" class="lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100"
+                hx-post="{% url 'work:task_panel_action' org_slug=organization.slug task_id=task.id %}" hx-vals='{"action": "delete_checklist_item", "item_id": "{{ item.id }}"}'
+                hx-target="#panel-checklist" hx-swap="innerHTML" />
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if can_edit %}
+    <form hx-post="{% url 'work:task_panel_action' org_slug=organization.slug task_id=task.id %}" hx-target="#panel-checklist" hx-swap="innerHTML"
+          data-after-request="reset" class="mt-2 flex items-end gap-2">
+        <input type="hidden" name="action" value="add_checklist_item">
+        <c-form.field name="title" id="checkliste-neu-{{ task.id }}" label="Neuer Punkt" label_versteckt placeholder="Punkt hinzufügen" maxlength="300" required dicht class="flex-1 min-w-0" />
+        <c-ui.button type="submit" variant="secondary" size="sm">Hinzufügen</c-ui.button>
+    </form>
+    {% endif %}
+</c-rahmen.abschnitt>
+{% endwith %}

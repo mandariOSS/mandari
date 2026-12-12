@@ -41,6 +41,7 @@ from django.utils import timezone
 
 from apps.accounts import anbindungen
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import mit_adresse
 from apps.tenants.models import UserInvitation
 
 logger = logging.getLogger(__name__)
@@ -128,9 +129,10 @@ def _hat_fremde_verknuepfungen(user: User) -> bool:
 
 
 def _hat_gueltige_einladung(user: User, jetzt: datetime) -> bool:
-    offen = Q(accepted_at__isnull=True, expires_at__gt=jetzt, email__iexact=user.email)
-    # Einladungen der Fachmodule (z. B. in Session-Mandanten) prüfen die Module selbst (``apps.accounts.anbindungen``)
-    return UserInvitation.objects.filter(offen).exists() or anbindungen.offene_einladung(user.email, jetzt)
+    offen = UserInvitation.objects.filter(accepted_at__isnull=True, expires_at__gt=jetzt)
+    # Adressen verschlüsselt (#1695): Vergleich nach dem Laden. Einladungen der Fachmodule (z. B. in Session-Mandanten)
+    # prüfen die Module selbst (``apps.accounts.anbindungen``)
+    return mit_adresse(offen, user.email).exists() or anbindungen.offene_einladung(user.email, jetzt)
 
 
 def ist_frei(user: User, jetzt: datetime | None = None) -> bool:

@@ -10,6 +10,7 @@ Sitzungskalender und Jahresplanung (Issue #82).
 """
 
 import calendar as _calendar
+from collections.abc import Collection
 from datetime import date, datetime, time, timedelta
 
 from django.db.models import Q
@@ -21,6 +22,7 @@ from apps.common.ical import build_ics_feed
 from apps.common.pdf import html_to_pdf
 
 from ..models import SessionMeeting, SessionOrganization, SessionTenant
+from ..rechte.pruefung import darf
 from . import joint_meeting_service
 
 # Ohne gepflegtes Ende nehmen wir eine typische Sitzungsdauer für die
@@ -127,7 +129,7 @@ def generate_series(
     return results
 
 
-def month_grid(tenant: SessionTenant, year: int, month: int, *, include_non_public: bool, only: Q | None = None):
+def month_grid(tenant: SessionTenant, year: int, month: int, *, permissions: Collection[str], only: Q | None = None):
     """
     Wochen eines Monats mit den Sitzungen je Tag.
 
@@ -142,8 +144,8 @@ def month_grid(tenant: SessionTenant, year: int, month: int, *, include_non_publ
         .select_related("organization")
         .order_by("start")
     )
-    if not include_non_public:
-        qs = qs.filter(is_public=True)
+    # Ö/NÖ über die zentrale Prüfung (#773)
+    qs = qs.visible_to(permissions)
     if only is not None:
         qs = qs.filter(only)
 
@@ -172,7 +174,7 @@ def month_grid(tenant: SessionTenant, year: int, month: int, *, include_non_publ
     return weeks, len(meetings)
 
 
-def year_meetings(tenant: SessionTenant, year: int, *, organization=None, include_non_public: bool):
+def year_meetings(tenant: SessionTenant, year: int, *, organization=None, permissions: Collection[str]):
     """Sitzungen eines Jahres, gruppiert nach Monat (für den Sitzungsplan)."""
     qs = SessionMeeting.with_joint_flag(
         SessionMeeting.objects.filter(tenant=tenant, start__year=year, cancelled=False)
@@ -182,8 +184,7 @@ def year_meetings(tenant: SessionTenant, year: int, *, organization=None, includ
     if organization is not None:
         # Auch gemeinsame Sitzungen, an denen das Gremium beteiligt ist (Issue #317)
         qs = qs.filter(SessionMeeting.organization_q(organization)).distinct()
-    if not include_non_public:
-        qs = qs.filter(is_public=True)
+    qs = qs.visible_to(permissions)
 
     meetings = list(qs)
     joint_meeting_service.prefetch_joint(meetings)
@@ -193,14 +194,15 @@ def year_meetings(tenant: SessionTenant, year: int, *, organization=None, includ
     return [{"month": month, "meetings": meetings} for month, meetings in sorted(months.items())]
 
 
-def build_year_plan_pdf(tenant: SessionTenant, year: int, *, organization=None, include_non_public: bool) -> bytes:
+def build_year_plan_pdf(tenant: SessionTenant, year: int, *, organization=None, permissions: Collection[str]) -> bytes:
     """Sitzungsplan-PDF (Jahresübersicht, optional je Gremium)."""
     context = {
         "tenant": tenant,
         "year": year,
         "organization": organization,
-        "months": year_meetings(tenant, year, organization=organization, include_non_public=include_non_public),
-        "internal": include_non_public,
+        "months": year_meetings(tenant, year, organization=organization, permissions=permissions),
+        # Fassung mit Nichtöffentlichem, sobald die Person NÖ-Sitzungen sehen darf (mandantenweit oder im Bereich)
+        "internal": darf(permissions, "sitzung.noe_sehen"),
         "generated_at": timezone.localtime(),
         "address_lines": [line for line in (tenant.address or "").splitlines() if line.strip()],
     }

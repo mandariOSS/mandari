@@ -4,9 +4,10 @@ Tagesordnungspunkt hinzufügen im neuen Rahmen (Issues #754, #757, #944): Teilan
 Überschrift „Tagesordnung“ von session/neu/sitzung.html. Eine Zeile mit Linie statt der blauen Fläche, Felder dicht und
 umbrechend (kein 12-Spalten-Raster, das am Handy überläuft), „Hinzufügen“ ohne Füllfarbe. Formular (hx-post,
 hx-swap="none"), Felder, Optionen und „Abbrechen“ (data-action="clear-target") wie
-session/partials/agenda_item_form.html. Kontext wie AgendaItemCreateView.
+session/partials/agenda_item_form.html. Kontext wie AgendaItemCreateView. data-echtzeit-halt: Solange das Formular offen
+ist, tauscht die Echtzeit-Aktualisierung die Tagesordnung nicht aus (Issue #1821).
 {% endcomment %}
-<form method="post"
+<form method="post" data-echtzeit-halt
       hx-post="{% url 'session:agenda_item_create' tenant_slug=tenant_slug meeting_id=view.kwargs.meeting_id %}"
       hx-swap="none"
       class="mt-3 border-t border-gray-200 dark:border-gray-800 pt-3 space-y-3"

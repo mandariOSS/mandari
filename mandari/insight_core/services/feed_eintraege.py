@@ -324,23 +324,7 @@ def beschluss_punkte(
     neueste Sitzung zuerst; ohne gelöschte (und damit ohne von Session zurückgenommene) Punkte und Sitzungen. Grundlage des Beschluss-Feeds und des Gremien-Feeds;
     weitere Filter der Liste der Entscheidungen (Issue #1270) gehören hierher.
     """
-    punkte = OParlAgendaItem.objects.filter(
-        meeting__body=body,
-        meeting__deleted=False,
-        meeting__start__lte=jetzt,
-        meeting__start__gte=jetzt - seit,
-        deleted=False,
-        public=True,
-        result__gt="",
-    )
-    if gremium is not None:
-        punkte = punkte.filter(meeting__organizations=gremium)
-    return (
-        punkte.select_related("meeting")
-        .prefetch_related("meeting__organizations")
-        .defer("raw_json", "roll_call")
-        .order_by("-meeting__start", "order", "number")
-    )
+    return ris_selectors.public_results_for_feed(body, start=jetzt - seit, end=jetzt, organization=gremium)
 
 
 def beschluss_eintraege(punkte: Iterable[OParlAgendaItem], adressen: Adressen) -> list[Eintrag]:

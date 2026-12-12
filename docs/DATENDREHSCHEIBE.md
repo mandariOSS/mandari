@@ -509,12 +509,15 @@ Befehle beschreibt `DEPLOYMENT.md`.
 | Suchindex | `suchindex` | `SEARCH_INDEX_SUBSCRIPTION` (`aus`, `schatten`, `aktiv`) | „Suchindex als Abonnement (Schattenbetrieb und Umschalten)“ | #526, #527 |
 | RIS-Bestand der Session-Mandanten | `ris.session_projektor` | `RIS_SESSION_PROJECTOR` (`aus`, `schatten`; aktiv erst mit #537) | „RIS-Projektor für Session-Mandanten (Schattenbetrieb)“ | #536, #537 |
 | Benachrichtigungen in Work | `benachrichtigung` | `WORK_NOTIFICATION_SUBSCRIPTION` (`aus`, `schatten` zählt nur, `aktiv`) | „Benachrichtigungen als Abonnement“ | #529 |
+| Mails des Vorlagen-Freigabelaufs (Session) | `session.benachrichtigung` | `SESSION_NOTIFICATION_SUBSCRIPTION` (`aus`, `schatten` vergleicht nur, `aktiv`) | „Mails von Session und Bürgerportal als Abonnement“ | #529 |
+| Mails des Bürgerportals (Ratsfragen, Abos, Umsetzungsstand, Kontakt) | `insight.benachrichtigung` | `INSIGHT_NOTIFICATION_SUBSCRIPTION` (`aus`, `schatten` vergleicht nur, `aktiv`) | „Mails von Session und Bürgerportal als Abonnement“ | #529 |
 | Verortung und KI-Zusammenfassung nach neuem Text | `insight.verortung`, `insight.zusammenfassung` | `GEOREF_SUBSCRIPTION`, `SUMMARY_SUBSCRIPTION` (Schatten zählt nur) | „Nachfolger der Texterkennung“ | #919 |
 | Dokumentkette (Abruf und Erkennung) | – (Etappe 2 über Aufträge) | `TASKS_BACKEND=journal`, `TEXT_EXTRACTION_RUNNER=worker` | „Dokumentkette einschalten (Issue #919)“ | #919 |
-| Beschluss-Tracking in Work und Bürgerportal | – (Lese-Fassade `hub.ris.selectors`) | `RIS_DECISION_TRACKING` (`session`, `bestand`) | „Beschluss-Tracking aus dem RIS-Bestand“ | #538 |
+| Beschluss-Tracking in Work und Bürgerportal | – (Lese-Fassade `hub.ris.selectors`, Angaben der Verwaltung über die Abfragen `session.implementation.*`) | `RIS_DECISION_TRACKING` (`session`, `bestand`) | „Beschluss-Tracking aus dem RIS-Bestand“ | #538 |
 
 Ohne Umstellung eines alten Weges laufen außerdem die Abonnements `insight.urheber` (`URHEBER_SUBSCRIPTION`,
-Standard `aktiv`), `insight.indexnow` (mit `INDEXNOW_KEY`) und `insight.fraktionen_live` (Live-Übertragungen).
+Standard `aktiv`), `insight.indexnow` (mit `INDEXNOW_KEY`), `insight.fraktionen_live` (Live-Übertragungen) und
+`work.echtzeit` (Hinweise der Startseite zu Sitzungen aus dem RIS, ohne Schalter; `docs/ECHTZEIT.md`).
 Die Etappe 3 der Dokumentkette (Abonnement für den Abruf über Ereignisse) ist im Code noch nicht angelegt; Stand in
 #919 und ADR `docs/adr/20261007-dokumentkette.md`.
 
@@ -536,8 +539,11 @@ Fitnessfunktionen, aus denen ein Teil der Zahlen stammt (Spalte „Quelle“).
 
 ### 5.1 Letzte Erhebung
 
-Erhoben am 30. November 2026 am Stand `31ac351e` (`dev`) mit #1648, Anlass: Demo- und Lastdaten über die
-Module (K1, K5).
+Erhoben am 6. Dezember 2026 am Stand `29ef0f8d` (`dev`) mit #1818 (#529, Session und Bürgerportal), Anlass:
+Mails des Vorlagen-Freigabelaufs und des Bürgerportals in den Abonnements `session.benachrichtigung` und
+`insight.benachrichtigung`. Gegenüber der Erhebung davor (`c4ba5204` mit #1814 und #1816, dort K7 von 28 auf 19)
+ändert sich nur K3d (17 → 28); K3c bleibt ohne Schalter bei 25, mit allen drei Schaltern auf `aktiv` sinkt `bei_aktiv`
+von 23 auf 13.
 
 | Nr. | Kennzahl | Wert | Ziel | Quelle |
 |---|---|---:|---:|---|
@@ -546,12 +552,14 @@ Module (K1, K5).
 | K2b | Schreibstellen des Suchindex (Aufrufe in diesen Dateien) | 7 | – | `scripts/architektur_kennzahlen.py` |
 | K3a | Funktionen, die Mails über den Mail-Dienst senden | 33 | – | `scripts/architektur_kennzahlen.py` |
 | K3b | Mails, die immer im Aufruf rausgehen (Stellen mit `sofort=True`) | 5 | – | `SOFORT` in `mandari/apps/common/tests/test_mail_dienst.py` |
+| K3c | Funktionen aus K3a, die eine Anfrage erreichen kann | 25 | ≤ 20 | `scripts/architektur_kennzahlen.py` |
+| K3d | Ereignistypen mit Regel in den Benachrichtigungs-Abonnements | 28 | – | `REGELN` in `mandari/apps/work/notifications/abonnement.py`, `mandari/apps/session/services/benachrichtigung_abonnement.py`, `mandari/insight_core/services/benachrichtigung_abonnement.py` |
 | K4 | Hintergrund-Threads im Webprozess (Thread-Starts außerhalb des Workers) | 0 | 0 | `scripts/architektur_kennzahlen.py` mit `ERLAUBT` aus `mandari/apps/events/tests/test_zeitplaene_statt_faden.py` |
 | K5 | `OParl*.objects` außerhalb von `hub` und `insight_core` | 44 | 0 | `scripts/check_ris_access_ratchet.py` |
-| K5b | `OParl*.objects` im Code des Bürgerportals in `insight_core` | 39 | 0 | `scripts/check_ris_access_ratchet.py` |
+| K5b | `OParl*.objects` im Code des Bürgerportals in `insight_core` | 0 | 0 | `scripts/check_ris_access_ratchet.py` |
 | K6a | `CASCADE` von Fachmodulen auf den RIS-Bestand (alle Apps außer `insight_core`) | 0 | 0 | `AUSNAHMEN_CASCADE` in `mandari/hub/ris/tests/test_loeschsemantik.py` |
 | K6b | `CASCADE` auf den RIS-Bestand aus `insight_core` selbst (Bürgerportal, Geodaten) | 0 | 0 | `AUSNAHMEN_CASCADE` in `mandari/hub/ris/tests/test_loeschsemantik.py` |
-| K7 | import-linter-Ausnahmen (verschiedene Importe über alle Verträge) | 33 | 0 | `scripts/check_import_linter_ratchet.py` |
+| K7 | import-linter-Ausnahmen (verschiedene Importe über alle Verträge) | 19 | 0 | `scripts/check_import_linter_ratchet.py` |
 | K8 | Ereignis-Rückstand p95 | – | ≤ 5 s | Produktionsmetrik `mandari_events_lag_seconds` (`docs/MONITORING.md`), nicht aus dem Quellstand |
 | K9 | ORM-Schreibzugriffe in Views (Aufrufe in View-Modulen) | 0 | 0 | `scripts/check_view_writes_ratchet.py` |
 
@@ -583,12 +591,56 @@ Zur Einordnung (die ersten drei Punkte beschreiben die erste Erhebung am 10. Nov
   dort jetzt 0. Die Befehle der Plattform importieren statt Modellen und Diensten nur noch die Demodaten-Module (K7
   von 44 auf 33). Die übrigen 3 Funktionen in K1 schreiben aus Session in den RIS-Bestand (Veröffentlichung im
   Bürgerportal).
+- **K7 am 6. Dezember (#1590, erster Teil):** Das Portal der Ladungen in Work liest Ladungen, Versände,
+  Tagesordnung und Verbindungsstand nur noch über Abfragen, die Session als Eigentümer beantwortet (`hub/abfragen.py`,
+  Abschnitt 7), und meldet über die Befehle von Session zurück. Fünf Ausnahmen Work → Session in
+  `module-unabhaengig` entfallen (Liste der Sitzungen und Ladungsseite auf `portal_link_service`, Modelle,
+  `invitation_service` und `invitation_response_service`); je Vertrag jetzt 13 (`schichten`), 19
+  (`module-unabhaengig`) und 8 (`plattform-fachfrei`) Einträge.
+- **K7 am 6. Dezember (#1590, zweiter Teil, #1816):** Einreichung, Verbindungsstand, Drucksachennummern und
+  Rückmeldestand liest Work nur noch über Abfragen von Session (Abschnitt 7). Die Rückmelde-Signale auf Antrag,
+  Vorlage, Station, TOP und Sitzung liegen jetzt in Session und melden einen Hinweis (Abschnitt 7.1), den Work empfängt.
+  Neun Ausnahmen Work → Session in `module-unabhaengig` entfallen; es bleiben die drei der Beschlussverfolgung (#538).
+  Je Vertrag jetzt 13 (`schichten`), 10 (`module-unabhaengig`) und 8 (`plattform-fachfrei`) Einträge.
 - **K5b** kam mit #1593 dazu (Etappe 7, Bürgerportal herauslösen) und ist nicht Teil dieser Erhebung: 119
   Direktzugriffe vor, 39 nach dem ersten Schritt (Stand 28. November 2026). Seiten, Einstieg je Körperschaft und
   Kontext des Portals lesen seitdem nur über die Fassade.
+- **K5b null (3. Dezember, #1593):** Auch die Dienste und Befehle des Bürgerportals lesen nur über die Fassade
+  (Zahlen der Startseite und von `/api/stats/`, Liste der Entscheidungen, Beschluss-Feeds, Sitemaps, Indexierung,
+  IndexNow, Abos, Ratsfragen, Sitzungsort); die Abfragen stehen im Abschnitt „Bürgerportal: Dienste und Befehle“ von
+  `hub/ris/selectors.py`. Die Zählung erfasst seitdem auch die Wege, auf denen Django selbst über den Manager liest
+  (`get_object_or_404`/`get_list_or_404` mit einem RIS-Modell, Klassen mit `model = OParl…`); damit kamen 12 Stellen
+  in den Seiten dazu, die Detailseiten von Vorgang, Gremium und Person lesen jetzt über `get_object` aus der Fassade.
+  K5 ändert sich dadurch nicht: Außerhalb von `insight_core` gab es diese Wege nicht. Die Vorschaubilder der
+  Kommunen-Logos (`logo_vorschau.py`, Befehl `build_logo_thumbnails`) schreibt das Modell der Kommune selbst; sie
+  zählen wie `fetch_person_photos` zur Pflege des Bestands, nicht zum Portal.
+- **K3c und K3d (neu, 6. Dezember 2026, #529):** Von den 33 Funktionen aus K3a kann eine Anfrage 25 erreichen: 6 in
+  der Plattform (Passwort, Registrierung, Sicherheitshinweise, Testmail und Problemmeldung im Admin, Bereitstellung),
+  4 in Session (Ladung und Rückmeldung, Vorlagen, Erinnerung an die Rückmeldung, Benutzereinladung), 9 im
+  Bürgerportal (Kontakt, Beschluss-Tracking, Ratsfragen, Abos) und 6 in Work. Mit
+  `WORK_NOTIFICATION_SUBSCRIPTION=aktiv` (Einzelheit `bei_aktiv`) entfallen Einladung und Erinnerung der
+  Fraktionssitzung (23). In Work bleiben die Mails mit `sofort=True` (Testmails, Einreichung per E-Mail) und
+  `send_organization_mail` (Eingangsbestätigungen, Zugang freigeschaltet); das Ziel ≤ 20 erreichen erst Umstellungen
+  in Session und im Bürgerportal. K3d: 17 Ereignistypen (Aufgaben 3, Dokumente 5, Fraktionssitzungen 6, Beitritt 1,
+  Support 2).
+- **K3c und K3d mit Session und Bürgerportal (6. Dezember 2026, #529):** Mit `SESSION_NOTIFICATION_SUBSCRIPTION=aktiv`
+  geht die Vorlage des Freigabelaufs (vorgelegt, zurückgewiesen) aus dem Abonnement `session.benachrichtigung`, mit
+  `INSIGHT_NOTIFICATION_SUBSCRIPTION=aktiv` gehen Ratsfragen, Bestätigung der Abos, neuer Umsetzungsstand und
+  Kontaktformular aus `insight.benachrichtigung` bzw. als Auftrag. `bei_aktiv` mit allen drei Schaltern: 13 statt 23
+  (Ziel ≤ 20 erreicht). Es bleiben 6 in der Plattform, 3 in Session (Ladung und Rückmeldung, Erinnerung an die
+  Rückmeldung, Benutzereinladung: bewusst in der Anfrage, die Ladung ist fristrelevant) und 4 in Work (`sofort=True`
+  und `send_organization_mail`). K3c selbst bleibt 25, bis die alten Wege nach dem Umschalten in Produktion entfallen.
+  K3d: 28 (Work 17, Session 2, Bürgerportal 9).
 - **K5 in Work:** Mit #1590 lesen Recherche, Sitzungsvorbereitung, Mitgliederverwaltung und Start nur noch über die
   Fassade; die 43 Direktzugriffe in `apps/work` entfallen (K5 insgesamt 81, nicht Teil dieser Erhebung). Die neuen
   Abfragen stehen in `hub/ris/selectors.py` im Abschnitt „Work“.
+- **Work ohne Tabellenschema des RIS (2. Dezember, #1590):** Die verbleibenden 44 Zugriffe von K5 liegen alle in den
+  Session-Spiegeln (`insight_service`, `portal_publication`, `oparl_publication`, `insight_sync`); sie fallen mit dem
+  Umschalten des RIS-Projektors (#536, #537). Work darüber hinaus: kein Import aus `insight_core.models` zur Laufzeit,
+  kein `withdrawn_q`, keine eigenen Filter auf Ergebnissen der Fassade (vorher 73 Stellen, 41-mal `withdrawn_q`,
+  7 Importe). Die Abfragen der Recherche stehen in `hub/ris/recherche.py`, die übrigen im Abschnitt „Work“ von
+  `hub/ris/selectors.py`; die Fitnessfunktion `apps/work/tests/test_ris_nur_ueber_fassade.py` hält das fest. Keine
+  Kennzahl ändert sich dadurch.
 
 ### 5.2 Verlauf
 
@@ -596,11 +648,17 @@ Eine Zeile je Erhebung, die neueste unten. „Stand“ nennt den Commit auf `dev
 aufsetzt, und den Pull Request, dessen Änderungen mitgezählt sind. K8 trägt ein, wer die Zeile schreibt
 (Abschnitt 5.4).
 
-| Datum | Stand | Anlass | K1 | K2a | K2b | K3a | K3b | K4 | K5 | K5b | K6a | K6b | K7 | K8 | K9 |
-|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 2026-11-10 | `3a63808d` + #1304 | erste Erhebung | 55 | 4 | 7 | 32 | 6 | 0 | 126 | – | 0 | 13 | 54 | – | – |
-| 2026-11-28 | `c33c6126` + #1607 | Befehlsschicht, K9 neu | 56 | 4 | 7 | 34 | 6 | 0 | 124 | – | 0 | 13 | 54 | – | 204 |
-| 2026-11-30 | `31ac351e` + #1648 | Demo- und Lastdaten über die Module | 3 | 4 | 7 | 33 | 5 | 0 | 44 | 39 | 0 | 0 | 33 | – | 0 |
+| Datum | Stand | Anlass | K1 | K2a | K2b | K3a | K3b | K3c | K3d | K4 | K5 | K5b | K6a | K6b | K7 | K8 | K9 |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2026-11-10 | `3a63808d` + #1304 | erste Erhebung | 55 | 4 | 7 | 32 | 6 | – | – | 0 | 126 | – | 0 | 13 | 54 | – | – |
+| 2026-11-28 | `c33c6126` + #1607 | Befehlsschicht, K9 neu | 56 | 4 | 7 | 34 | 6 | – | – | 0 | 124 | – | 0 | 13 | 54 | – | 204 |
+| 2026-11-30 | `31ac351e` + #1648 | Demo- und Lastdaten über die Module | 3 | 4 | 7 | 33 | 5 | – | – | 0 | 44 | 39 | 0 | 0 | 33 | – | 0 |
+| 2026-12-02 | `99ecc6de` + #1712 | Bewertung der Dienst-Kandidaten, Arbeitsliste Stufe 2 | 3 | 4 | 7 | 33 | 5 | – | – | 0 | 44 | 39 | 0 | 0 | 33 | – | 0 |
+| 2026-12-03 | `3a299a44` + #1730 | Bürgerportal über die Fassade, K5b null | 3 | 4 | 7 | 33 | 5 | – | – | 0 | 44 | 0 | 0 | 0 | 33 | – | 0 |
+| 2026-12-06 | `a6cfdb80` + #1804 | Fraktionssitzungen im Abonnement, K3c und K3d neu | 3 | 4 | 7 | 33 | 5 | 25 | 17 | 0 | 44 | 0 | 0 | 0 | 33 | – | 0 |
+| 2026-12-06 | `c4ba5204` + #1814 | Ladungen in Work über Abfragen von Session | 3 | 4 | 7 | 33 | 5 | 25 | 17 | 0 | 44 | 0 | 0 | 0 | 28 | – | 0 |
+| 2026-12-06 | `c4ba5204` + #1814 + #1816 | Einreichung und Rückmeldung über Abfragen von Session | 3 | 4 | 7 | 33 | 5 | 25 | 17 | 0 | 44 | 0 | 0 | 0 | 19 | – | 0 |
+| 2026-12-06 | `29ef0f8d` + #1818 | Session und Bürgerportal im Abonnement | 3 | 4 | 7 | 33 | 5 | 25 | 28 | 0 | 44 | 0 | 0 | 0 | 19 | – | 0 |
 
 ### 5.3 Zählregeln
 
@@ -659,6 +717,27 @@ Ausnahmen.
   den Code gleich.
 - Versand am Mail-Dienst vorbei ist keine Kennzahl: `test_mails_gehen_nur_ueber_den_mail_dienst` in
   derselben Datei lässt ihn nicht zu.
+- K3c (seit 6. Dezember 2026, #529) zählt die Funktionen aus K3a, die eine Anfrage erreichen kann. Ziel ≤ 20 ist
+  das Kriterium „höchstens 20 Funktionen mit Mail im Request“ aus #529: Eine solche Funktion legt die Mail in der
+  Anfrage an, auch wenn sie dann als Auftrag rausgeht. Grundlage ist ein statischer Aufrufgraph aus Aufrufen und
+  Verweisen (`on_commit(partial(f))`, `enqueue_once(auftrag)`), aufgelöst über die Importe, die eigene Datei,
+  `self`/`cls`/`super()`, Klassen und Objekte, die dieselbe Funktion daraus erzeugt; ein Methodenaufruf an einem
+  Parameter zeigt auf alle gleichnamigen Methoden. Nur im Worker läuft, was ausschließlich aus Aufträgen (`@task`,
+  mit `TASKS_BACKEND=journal`), Handlern von Abonnements (samt den Tabellen auf Modulebene ihrer Datei wie `REGELN`)
+  und Management-Befehlen erreichbar ist. Alles mit unbekanntem Aufrufer (Views, Signale, Admin, URL-Tabellen)
+  zählt als Anfrage; die Zählung liegt also eher zu hoch.
+- `--json` nennt in `bei_aktiv`, was mit `WORK_`, `SESSION_` und `INSIGHT_NOTIFICATION_SUBSCRIPTION=aktiv` in der
+  Anfrage bleibt: Die Anfragewege der Listen `ABGESCHALTET_BEI_AKTIV` in `test_benachrichtigung_umschalten.py`
+  (`mandari/apps/work/notifications/tests/`, `mandari/apps/session/tests/`, `mandari/insight_core/tests/`) schreiben
+  dann nur ein Ereignis oder reihen einen Auftrag ein, ihre Aufrufe zählen nicht. Jeder Eintrag nennt den Test, der
+  das belegt. `bei_aktiv` beschreibt den störungsfreien Betrieb: Lässt sich das Ereignis nicht schreiben oder ist das
+  Abonnement noch nicht angelegt bzw. pausiert, versenden die Wege von Session und Bürgerportal ausnahmsweise selbst
+  (Rückfall, damit keine Mail verloren geht, `apps/common/mail/ereignisse.py`); diese Ausnahme zählt dort nicht mit,
+  wohl aber im Wert von K3c.
+- K3d zählt die Ereignistypen mit einer Regel in den Benachrichtigungs-Abonnements (Schlüssel von `REGELN` in
+  `mandari/apps/work/notifications/abonnement.py`, `mandari/apps/session/services/benachrichtigung_abonnement.py` und
+  `mandari/insight_core/services/benachrichtigung_abonnement.py`) und belegt das zweite Kriterium aus #529, „der
+  Benachrichtigungs-Hub reagiert auf Ereignisse“. Der Wert wächst mit jedem umgestellten Weg.
 
 **K4: Hintergrund-Threads im Webprozess.** Ziel null: Wiederkehrende Arbeit läuft als Auftrag oder
 Zeitplan im Worker ([Aufträge und Zeitpläne](adr/20260929-auftraege-und-zeitplaene.md), #515).
@@ -670,7 +749,12 @@ Zeitplan im Worker ([Aufträge und Zeitpläne](adr/20260929-auftraege-und-zeitpl
 
 **K5: `OParl*.objects` außerhalb von `hub` und `insight_core`.** Summe des Ratchets für die Lese-Fassade
 `hub.ris.selectors` ([Kanonisches Modell](adr/20260929-kanonisches-modell.md), #522); je Datei steht der
-Stand in `scripts/ris_access_baseline.json`, Abschnitt `files`.
+Stand in `scripts/ris_access_baseline.json`, Abschnitt `files`. Gezählt werden Zugriffe auf die Manager der
+RIS-Modelle (`objects`, `_default_manager`, `_base_manager`, auch über umbenannte Importe) und seit dem
+3. Dezember 2026 (#1593) die Wege, auf denen Django darüber liest: `get_object_or_404`/`get_list_or_404` mit einem
+RIS-Modell und Klassen mit `model = OParl…`. Nicht erfasst sind Zugriffe über ein als Wert weitergereichtes Modell
+(`model.objects` mit einem Parameter) und über Beziehungen geladener Einträge (`person.memberships`); Ersteres gibt
+es im Code des Bürgerportals nicht mehr (Merkliste seit #1730 über die Fassade).
 
 **K5b: `OParl*.objects` im Code des Bürgerportals in `insight_core`.** K5 nimmt `insight_core` als Eigentümer
 des Bestands ganz aus. Das Bürgerportal liegt aber noch dort und soll wie ein Fachmodul nur über die Fassade
@@ -896,19 +980,22 @@ Die Bausteine:
    cd mandari && python manage.py schnittstelle_beschreibung && cd ..   # docs/schnittstelle/openapi.json
    python scripts/check_event_contracts.py --write-catalog              # docs/EREIGNISKATALOG.md
    python scripts/check_view_writes_ratchet.py --update                 # Baseline sinkt
-   python scripts/check_schnittstelle.py                                # Befehlsparität
+   python scripts/check_schnittstelle.py                                # Befehlsparität (ohne Ausnahmen)
    ```
 
 9. **Tests** nach dem Muster von `apps/session/tests/test_befehle_textbausteine.py`: Oberfläche (Meldung, Objekt,
    Prüfprotokoll), Schnittstelle mit Browser-Sitzung und mit Access-Token samt „API-Zugang“, fehlendes Recht (403),
    Objekt eines anderen Mandanten (404), Fehler am Feld (422). Dass jeder freigegebene Befehl eine Operation hat und ohne
-   Anmeldung 401 antwortet, prüft `hub/api/tests/test_befehle.py` von selbst.
+   Anmeldung 401 antwortet, prüft `hub/api/tests/test_befehle.py` von selbst. `hub/api/tests/test_befehle_ein_weg.py`
+   prüft je Befehl mit dem ersten Beispiel des Vertrags, dass Oberfläche, Browser-Sitzung und Access-Token denselben
+   Handler des Eigentümers erreichen, und dass kein Code die Fachfunktion an Dispatcher und Rechten vorbei aufruft.
 10. **CHANGELOG** unter `[Unreleased]` ergänzen.
 
 ### 6.3 Regeln
 
 - Views schreiben nicht über das ORM (Ratchet K9). Neue Funktionen entstehen nur als Befehl.
-- Ein Weg: Oberfläche und Schnittstelle rufen denselben Befehl, keine zweite Prüfung in der View.
+- Ein Weg: Oberfläche und Schnittstelle rufen denselben Befehl, keine zweite Prüfung in der View. Fachfunktionen ruft
+  nur der Dispatcher; wer im Code eine braucht, sendet den Befehl (`ausfuehren`, sonst `InProcessClient`).
 - Jede Fachfunktion hat ein Recht; Objekte nur über `kontext.hole` bzw. Abfragen mit dem Mandanten.
 - Quittung, Meldungen und Protokoll ohne Inhalte.
 - Geheimnisse nie in die Quittung: Quittungen bleiben gespeichert und kommen bei Wiederholung zurück. Ein Token,
@@ -1004,3 +1091,85 @@ Seite beim Ansehen etwas an (die Vorbereitung einer Sitzung), holt oder legt es 
 die Seite liest ohne Anlegen. Liefert ein JSON-Endpunkt das neue Objekt zurück, liest die View es nach dem Befehl
 über die Kennung der Quittung neu (`selectors`), denn die Quittung trägt nur Kennungen und Codes. Echtzeit-Ereignisse
 der Dienste gehen mit `transaction.on_commit` erst nach dem Festschreiben hinaus.
+
+## 7. Abfragen zwischen Modulen
+
+Stand: 6. Dezember 2026 · Issue #1590 · Entscheidung: [API-first ohne Ausnahme](adr/20261128-api-first-ohne-ausnahme.md),
+Nachtrag vom 06.12.2026
+
+Geschrieben wird über Befehle (Abschnitt 6). Liest ein Fachmodul Daten, die einem anderen gehören, stellt es dem
+Eigentümer eine Abfrage (`hub/abfragen.py`) statt dessen Modelle oder Dienste zu importieren:
+
+```python
+# Eigentümer (apps/session/abfragen.py, geladen aus AppConfig.ready, nur bei eingeschaltetem Modul)
+@abfrage_handler("session.invitation.portal_list")
+def portal_list(abfrage: Abfrage) -> dict[str, Any]:
+    tenant = _mandant(abfrage)                  # Mandant aus abfrage.mandant, sonst 404
+    person = _person(abfrage, tenant)           # Rechte aus abfrage.akteur nach dem Rechtemodell von Session
+    return {"person": ..., "invitations": [...]}
+
+# Aufrufer (apps/work/meetings/ladungen.py)
+daten = abfragen("session.invitation.portal_list", mandant=f"session:{kennung}", akteur=f"user:{user.pk}")
+```
+
+Regeln:
+
+- Name `<modul>.<objekt>.<sicht>`; der Bereich nennt den Eigentümer (`session`, `work`, `portal`), der Handler liegt in
+  dessen Paket (geprüft beim Anmelden).
+- Ergebnis nur aus JSON-Werten (Zeitpunkte ISO 8601, Kennungen als Zeichenkette), Dateien als `Datei`; geprüft bei
+  jedem Aufruf. Der Aufrufer baut daraus seine eigenen Objekte für Seiten und Vorlagen.
+- Rechte prüft der Eigentümer wie bei seinen Befehlen. Fehler als `CommandError`: 404 unbekannt oder unsichtbar, 403
+  ohne Recht, 422 ungültige Parameter, 501 Abfrage nicht angemeldet (Modul abgeschaltet). Der Aufrufer behandelt 501
+  wie „nicht verbunden“. Den Rückmeldestand eingereichter Anträge hält Work zusätzlich selbst fest und zeigt ihn bei
+  abgeschaltetem Session als zuletzt bekannten Stand mit Datum (#1590); die Abfrage liefert dann weiter nichts.
+- Keine Transaktion, kein Idempotenzschlüssel, keine Quittung: Eine Abfrage schreibt nichts.
+
+| Abfrage | Eigentümer | Zweck |
+|---|---|---|
+| `session.api_token.status` | Session | Stand des Einreichungs-Tokens einer Verbindung (Hash), Name und Zustand des Mandanten |
+| `session.invitation.portal_list` | Session | anstehende Ladungen der Person im Portal von Work |
+| `session.invitation.portal_recipient` | Session | ein Versand an die Person mit Sitzung, Person und Rückmeldefrist |
+| `session.invitation.portal_agenda` | Session | Tagesordnung eines Versands als PDF in der Fassung, die der Person zusteht |
+| `session.person.names` | Session | Namen von Personen des Mandanten (benachrichtigte Stellvertretungen) |
+| `session.api_token.lookup` | Session | Verwaltung und Stand eines Tokens zu einem Hash, zum Verbinden einer Organisation |
+| `session.application.feedback` | Session | Rückmeldestand eines Antrags für die einreichende Organisation (Form der Session-API v1) |
+| `session.application.paper_references` | Session | veröffentlichte Drucksachennummern zu Anträgen einer Organisation (Listen) |
+| `session.application.submission` | Session | ein Antrag, den der Auslöser für die Organisation eingereicht hat (Quittung festhalten, Meldung) |
+| `session.application.submitted_list` | Session | die letzten Einreichungen einer Organisation (Einstellungen › Einreichung) |
+| `session.application.target_organizations` | Session | Gremien, an die sich ein Antrag richten kann |
+| `session.application.attachment_check` | Session | Gründe, aus denen Dateien nicht als Anhang angenommen würden |
+| `session.implementation.states` | Session | interner Umsetzungsstand und Frist der Beschlüsse einer Organisation, Treffer der Suche in der Zuständigkeit (Beschlusskontrolle aus dem Bestand, #538) |
+| `session.implementation.details` | Session | Zuständigkeit, interner Vermerk, Stand und Frist ausgewählter Beschlüsse (höchstens 200, eine Seite der Liste oder die Detailseite) |
+
+Typen, die Eigentümer und Leser teilen, liegen als Vertrag in der Drehscheibe, nicht in einem der Module: der
+Rückmeldestand (`Feedback`, `Station`, `Decision`) in `hub/contracts/rueckmeldestand.py`. Session baut ihn, Work liest
+ihn aus beiden Wegen (dieselbe Installation über die Abfrage, eine andere über die Session-API v1) mit derselben
+Funktion zurück.
+Ebenso der Beschlussstand der Verwaltung in `hub/contracts/beschlussstand.py` (#538): JSON-Schema je Abfrage und
+Version (`VERSION`), dazu die Typen `Staende` und `Angaben`. Session liefert nur öffentliche, entschiedene
+Tagesordnungspunkte öffentlicher Sitzungen der aktiven Mandanten, die mit den Kommunen der Organisation verknüpft
+sind. Work liest das Ergebnis nur über `staende_lesen` und `angaben_lesen`; ein Ergebnis, das nicht zum Schema passt,
+behandelt Work wie „nicht verbunden“ und zeigt nur den öffentlichen Stand. Eine neue, unverträgliche Fassung bekommt
+eine neue Version, Felder kommen nur mit neuer Version dazu.
+
+### 7.1 Hinweise zwischen Modulen
+
+Muss ein Modul seinen Stand **im selben Request** nachführen, wenn sich bei einem anderen etwas ändert, meldet der
+Eigentümer einen Hinweis (`hub/hinweise.py`) statt dass der Leser Signale auf fremden Modellen anmeldet:
+
+```python
+# Eigentümer (apps/session/rueckmeldung_hinweise.py): Signale auf den eigenen Modellen
+hinweise.melden("session.application.feedback_update", application=str(application_id))
+
+# Empfänger (apps/work/motions/signals.py, aus AppConfig.ready)
+hinweise.empfangen("session.application.feedback_update", feedback_changed)  # → on_commit: Stand abfragen
+```
+
+- Synchron, im selben Prozess und in derselben Transaktion wie die Änderung; der Empfänger entscheidet, was er nach dem
+  Commit tut. Ein Fehler des Empfängers wird protokolliert und erreicht den Absender nie.
+- Daten sind Kennungen als Text; was der Empfänger braucht, liest er über die Abfragen des Absenders nach.
+- Alles, was warten darf oder andere Installationen erreichen soll, ist ein Ereignis (Abschnitte 2 und 3), kein Hinweis.
+
+| Hinweis | Absender | Empfänger |
+|---|---|---|
+| `session.application.feedback_update` | Session: Antrag, Vorlage, Station, TOP oder Sitzung geändert | Work: Rückmeldung ans Dokument nach dem Commit (#316) |

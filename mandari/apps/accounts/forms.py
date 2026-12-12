@@ -8,6 +8,7 @@ Provides forms for:
 - Password change
 """
 
+from collections.abc import Callable
 from typing import Any
 
 from django import forms
@@ -98,6 +99,16 @@ class LoginForm(forms.Form):
                     code="inactive",
                 )
 
+            # Konto eines Anmeldedienstes (Single Sign-on, Issue #95): kein Passwort, solange der Dienst an ist –
+            # sonst wirkte eine Sperre beim Identitätsdienst nicht. Erst nach dem richtigen Passwort, wie oben.
+            from . import anbindungen
+
+            dienst = anbindungen.anmeldedienst(self.user_cache)
+            if dienst:
+                raise ValidationError(
+                    f"Dieses Konto meldet sich über „{dienst}“ an, nicht mit Passwort.", code="anmeldedienst"
+                )
+
             # Demo-Organisation (Issue #1406): Wer nur noch über eine abgelaufene Demo Zugang hätte, meldet sich
             # nicht mehr an. Erst nach dem richtigen Passwort, damit der Hinweis nichts über fremde Konten verrät.
             from apps.tenants import demo
@@ -128,6 +139,35 @@ class PasswordResetForm(DjangoPasswordResetForm):
         ),
         label="E-Mail-Adresse",
     )
+
+    #: Setzt die Ansicht eine Liste, legt ``save`` die Suche nach dem Konto und den Versand dort ab, statt beides
+    #: gleich auszuführen; die Ansicht erledigt es nach dem Senden der Antwort (``PasswordResetView``). ``None``: sofort.
+    nach_der_antwort: list[Callable[[], None]] | None = None
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if self.nach_der_antwort is None:
+            super().save(*args, **kwargs)
+            return
+        speichern = super().save
+        self.nach_der_antwort.append(lambda: speichern(*args, **kwargs))
+
+    def get_users(self, email: str) -> Any:
+        """
+        Wie Django (aktive Konten mit Passwort), dazu Konten ohne Passwort, für die ein Fachmodul es erlaubt: etwa
+        Konten eines Anmeldedienstes, nachdem der Mandant ihn abgeschaltet hat (Issue #95). Gesucht wird über den
+        Blind-Index der Adresse: Sie ist mit dem Personenschlüssel verschlüsselt (#1696), ``email__iexact`` in der
+        Datenbank fände nichts.
+        """
+        from django.contrib.auth import get_user_model
+        from django.contrib.auth.forms import _unicode_ci_compare
+
+        from . import anbindungen
+
+        for user in get_user_model()._default_manager.mit_email(email).filter(is_active=True):
+            if not _unicode_ci_compare(email, user.email):
+                continue
+            if user.has_usable_password() or anbindungen.passwort_setzen_erlaubt(user):
+                yield user
 
     def send_mail(
         self,
@@ -187,6 +227,16 @@ class SetPasswordForm(DjangoSetPasswordForm):
         ),
         label="Passwort bestätigen",
     )
+
+    def save(self, commit: bool = True) -> Any:
+        """
+        Nur das Passwort schreiben. Das Konto wurde beim Prüfen des Links gelesen; ein vollständiges Speichern
+        schriebe eine inzwischen gesetzte Sperre oder entzogene Plattformrechte aus diesem Stand zurück.
+        """
+        user = super().save(commit=False)
+        if commit:
+            user.save(update_fields=["password"])
+        return user
 
 
 class RegistrationForm(forms.Form):

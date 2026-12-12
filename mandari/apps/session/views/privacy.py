@@ -27,6 +27,7 @@ from django.views.generic import TemplateView
 
 from apps.common import audit_chain
 from apps.common.demo import ist_demo
+from apps.common.feldverschluesselung import sortiert
 
 from .. import audit
 from ..befehle import ausfuehren, einstellungen
@@ -55,8 +56,8 @@ class PrivacySettingsView(SessionViewMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["privacy"] = privacy_service.get_privacy_settings(self.session_tenant)
-        context["persons_for_export"] = SessionPerson.objects.filter(tenant=self.session_tenant).order_by(
-            "family_name", "given_name"
+        context["persons_for_export"] = sortiert(  # Namen verschlüsselt (#1696)
+            SessionPerson.objects.filter(tenant=self.session_tenant), "family_name", "given_name"
         )
         return context
 

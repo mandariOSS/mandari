@@ -25,6 +25,7 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern, verschluesseln
 from apps.session.models import (
     SessionAgendaItem,
     SessionAttendance,
@@ -33,6 +34,7 @@ from apps.session.models import (
     SessionBody,
     SessionMeeting,
     SessionOrganization,
+    SessionPerson,
     SessionStateProfile,
     SessionStateProfileVersion,
 )
@@ -347,7 +349,9 @@ def test_einspruch_in_drei_varianten_und_einberufungsverlangen() -> None:
 
 
 def _rolle(w: Welt, name: str, rolle: str, *, remote: bool) -> SessionAttendance:
-    zeile = SessionAttendance.objects.get(meeting=w.sitzung, person__family_name=name)
+    zeile = SessionAttendance.objects.get(
+        meeting=w.sitzung, person__in=filtern(SessionPerson.objects, family_name=name)
+    )
     zeile.role = rolle
     zeile.participation_mode = (
         SessionAttendance.PARTICIPATION_REMOTE if remote else SessionAttendance.PARTICIPATION_IN_PERSON
@@ -453,7 +457,11 @@ def test_notlage_verlangt_beschluss_mit_ablauf() -> None:
 
 def test_uebertragung_braucht_nachweis_und_nennt_widersprueche() -> None:
     w = _ni(welt(status="draft"), tag=date(2026, 10, 20))
-    SessionMeeting.objects.filter(pk=w.sitzung.pk).update(public_access_url="https://stream.example.org/rat")
+    SessionMeeting.objects.filter(pk=w.sitzung.pk).update(
+        public_access_url=verschluesseln(
+            w.tenant, "session.SessionMeeting.public_access_url", "https://stream.example.org/rat"
+        )
+    )
     w.sitzung.refresh_from_db()
     amsel = w.stimmberechtigt[0]
     amsel.recording_objection = True

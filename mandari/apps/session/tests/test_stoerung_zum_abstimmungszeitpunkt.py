@@ -26,11 +26,13 @@ import pytest
 from django.contrib.messages import get_messages
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.session.models import (
     SessionAgendaItem,
     SessionAttendance,
     SessionAttendanceDisruption,
     SessionMeeting,
+    SessionPerson,
     SessionProtocol,
     SessionProtocolCorrection,
     SessionUser,
@@ -63,7 +65,9 @@ def _welt(
     w = welt(status=status)
     SessionMeeting.objects.filter(pk=w.sitzung.pk).update(format=SessionMeeting.FORMAT_HYBRID)
     w.sitzung.refresh_from_db()
-    zeile = SessionAttendance.objects.get(meeting=w.sitzung, person__family_name="Buche")
+    zeile = SessionAttendance.objects.get(
+        meeting=w.sitzung, person__in=filtern(SessionPerson.objects, family_name="Buche")
+    )
     zeile.participation_mode = SessionAttendance.PARTICIPATION_REMOTE
     zeile.save()
     if stoerung is not None:
@@ -85,7 +89,9 @@ def _stimme(
     w: Welt, top: SessionAgendaItem, name: str, wert: str, um: time, von: SessionUser | None = None
 ) -> SessionAttendance:
     """Stimme mit dem Zeitpunkt ihrer Speicherung (``updated_at``) am Sitzungstag, erfasst von ``von``."""
-    zeile = SessionAttendance.objects.get(meeting=w.sitzung, person__family_name=name)
+    zeile = SessionAttendance.objects.get(
+        meeting=w.sitzung, person__in=filtern(SessionPerson.objects, family_name=name)
+    )
     stimme = SessionVote.objects.create(agenda_item=top, person=zeile.person, vote=wert, recorded_by=von)
     SessionVote.objects.filter(pk=stimme.pk).update(updated_at=_um(w, um))
     return zeile
@@ -326,7 +332,9 @@ class TestVorherErfassteStimme:
         b = client(_erfasser(w, "erfasser-b"))
         url = f"{base(w)}/agenda/{top.pk}/voting/"
         monkeypatch.setattr(timezone, "now", lambda: _um(w, time(21, 0)))
-        carl = SessionAttendance.objects.get(meeting=w.sitzung, person__family_name="Carl")
+        carl = SessionAttendance.objects.get(
+            meeting=w.sitzung, person__in=filtern(SessionPerson.objects, family_name="Carl")
+        )
         seite = b.get(url)
         assert b.post(url, {**_seitendaten(seite), f"vote_{carl.person_id}": "yes"}).status_code == 302
 
@@ -346,7 +354,9 @@ class TestVorherErfassteStimme:
         _stimme(w, top, "Buche", "yes", time(18, 12), von=a)
         b = client(_erfasser(w, "erfasser-b"))
         url = f"{base(w)}/agenda/{top.pk}/voting/"
-        carl = SessionAttendance.objects.get(meeting=w.sitzung, person__family_name="Carl")
+        carl = SessionAttendance.objects.get(
+            meeting=w.sitzung, person__in=filtern(SessionPerson.objects, family_name="Carl")
+        )
 
         # Ältere Seite: Buches Wert steht noch im Formular, dazu eine andere Änderung
         daten = {**_seitendaten(b.get(url)), f"vote_{zeile.person_id}": "yes", f"vote_{carl.person_id}": "no"}

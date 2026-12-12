@@ -1,13 +1,15 @@
 {% comment %}
 Dialoge der Vorbereitung: Sitzungsnotizen der Organisation, Zusammenfassung, Legende, Anlage hinzufügen, Dokument
 als Redebeitrag verknüpfen; dazu das Blatt „Position“ am Handy. Fokusfalle und Escape über <c-ui.alpine-modal>.
+Der Dokumenteditor des Redebeitrags steht in einem eigenen Fenster fast in Bildschirmgröße: die Editorseite im Rahmen
+(?eingebettet=1, ohne Seitenleiste); „Fertig“ sichert erst die letzten Eingaben, dann lädt die Vorschau im Reiter neu.
 {% endcomment %}
 <c-ui.alpine-modal show="sitzungsnotizenOffen" size="md" labelledby="sitzungsnotizen-titel">
     <div class="wf-dialog">
         <h2 id="sitzungsnotizen-titel">Sitzungsnotizen</h2>
         <p class="leise">Allgemeines zur ganzen Sitzung, für die gesamte Organisation sichtbar. Wird automatisch gespeichert.</p>
         <textarea class="wf-eingabe vb-dialog-text" x-model="orgNotes" aria-labelledby="sitzungsnotizen-titel"
-                  @input="queue('org-notes', () => saveOrgNotes())"
+                  @input="orgNotizenGeaendert()"
                   placeholder="Organisatorisches, Absprachen, Hinweise zur ganzen Sitzung"></textarea>
         <div class="wf-dialog-fuss">
             <span class="leise" x-text="speicherText"></span>
@@ -23,7 +25,7 @@ als Redebeitrag verknüpfen; dazu das Blatt „Position“ am Handy. Fokusfalle 
             <button type="button" class="wf-knopf wf-leise wf-ik" @click="showSummary = false" aria-label="Schließen"><i data-lucide="x" aria-hidden="true"></i></button>
         </div>
         <p class="leise" x-show="summaryLoading">Zusammenfassung wird geladen …</p>
-        <div x-show="!summaryLoading" x-html="summaryHtml"></div>
+        <div x-show="!summaryLoading" x-server-html="summaryHtml"></div>
     </div>
 </c-ui.alpine-modal>
 
@@ -74,7 +76,7 @@ als Redebeitrag verknüpfen; dazu das Blatt „Position“ am Handy. Fokusfalle 
             <h2 id="verknuepfen-titel">Dokument als Redebeitrag verknüpfen</h2>
             <button type="button" class="wf-knopf wf-leise wf-ik" @click="docModalOpen = false" aria-label="Schließen"><i data-lucide="x" aria-hidden="true"></i></button>
         </div>
-        <input type="search" class="wf-eingabe" x-model="docQuery" @input="queue('doc-search', () => searchDocs(), 300)"
+        <input type="search" class="wf-eingabe" x-model="docQuery" @input="dokumentSucheGeaendert"
                placeholder="Dokument suchen" aria-label="Dokument suchen">
         <ul class="wf-treffer">
             <template x-for="doc in docResults" :key="doc.id">
@@ -113,7 +115,22 @@ als Redebeitrag verknüpfen; dazu das Blatt „Position“ am Handy. Fokusfalle 
             <label class="wf-haken">
                 <input type="checkbox" x-model="selectedItem.isFinal" @change="endgueltigSetzen()"> Position ist endgültig
             </label>
-            <button type="button" class="wf-textlink" @click="schliesseBlatt(); reiterWaehlen('begruendung')">Begründung schreiben</button>
+            <button type="button" class="wf-textlink" @click="zurBegruendung">Begründung schreiben</button>
         </div>
     </template>
+</section>
+
+<section class="vb-editor-fenster" x-show="editorFenster" x-cloak role="dialog" aria-modal="true" aria-labelledby="editor-fenster-titel"
+         x-trap.inert.noscroll="editorFenster !== ''" @keydown.escape="editorFensterSchliessen()">
+    <div class="vb-editor-kasten">
+        <div class="vb-editor-kopf">
+            <h2 id="editor-fenster-titel" x-text="editorFensterTitel"></h2>
+            <p class="vb-fehler" x-show="editorFensterFehler" x-text="editorFensterFehler" role="alert"></p>
+            <button type="button" class="wf-knopf wf-haupt" @click="editorFensterSchliessen()" :disabled="editorFensterSichert">
+                <span x-text="editorFensterSichert ? 'Wird gespeichert …' : 'Fertig'"></span>
+            </button>
+        </div>
+        {# Das iframe legt eingebettet an (der CSP-Build von Alpine wertet :src am iframe nicht aus); leer = entfernt #}
+        <div class="vb-editor-rahmen" x-data="eingebettet" data-quelle="editorFenster" data-titel="Dokumenteditor"></div>
+    </div>
 </section>

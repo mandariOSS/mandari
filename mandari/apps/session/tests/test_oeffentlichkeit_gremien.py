@@ -24,6 +24,7 @@ from django.db.migrations.executor import MigrationExecutor
 from django.test import Client
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.session.models import (
     SessionAgendaItem,
     SessionBody,
@@ -113,9 +114,9 @@ def test_hauptausschuss_laesst_sich_nicht_oeffentlich_schalten() -> None:
     antwort = sitzungsdienst.post(url, {**daten, "is_public": "on"})
     assert antwort.status_code == 200
     assert "stets nichtöffentlich (§ 78 Abs. 2 NKomVG)" in antwort.content.decode()
-    assert not SessionMeeting.objects.filter(name="KA").exists()
+    assert not filtern(SessionMeeting.objects, name="KA").exists()
     assert sitzungsdienst.post(url, daten).status_code == 302
-    assert not SessionMeeting.objects.get(name="KA").is_public
+    assert not filtern(SessionMeeting.objects, name="KA").get().is_public
 
     # Formular: Vorgabe und Sperre an den Optionen, aus dem Gremium heraus vorbelegt
     seite = sitzungsdienst.get(url).content.decode()
@@ -125,7 +126,7 @@ def test_hauptausschuss_laesst_sich_nicht_oeffentlich_schalten() -> None:
     seite = sitzungsdienst.get(f"{url}?organization={g['fr'].pk}").content.decode()
     assert f'value="{g["fr"].pk}" selected' in seite
     # Bearbeiten: Kästchen gesperrt
-    sitzung = SessionMeeting.objects.get(name="KA")
+    sitzung = filtern(SessionMeeting.objects, name="KA").get()
     seite = sitzungsdienst.get(f"/session/{tenant.slug}/meetings/{sitzung.pk}/edit/").content.decode()
     assert 'id="id_is_public"' in seite and "disabled" in seite.split('id="id_is_public"')[1][:120]
 
@@ -249,13 +250,13 @@ def test_oeffentliche_sitzung_veroeffentlicht_keinen_extra_termin() -> None:
             "format": "presence",
         },
     )
-    assert not SessionMeeting.objects.get(name="FA").date_public
+    assert not filtern(SessionMeeting.objects, name="FA").get().date_public
     # Im Formular gilt das Kästchen – die Vorgabe des Gremiums zeigt die Option (data-date-public)
     sitzungsdienst.post(
         f"/session/{tenant.slug}/meetings/create/",
         {"name": "FA2", "organization": str(g["fa"].pk), "start": "2026-11-22T17:00", "format": "presence"},
     )
-    assert not SessionMeeting.objects.get(name="FA2").date_public
+    assert not filtern(SessionMeeting.objects, name="FA2").get().date_public
     seite = sitzungsdienst.get(f"/session/{tenant.slug}/meetings/create/").content.decode()
     assert re.search(rf'value="{g["fa"].pk}"\s+data-public="1" data-date-public="1"', seite)
     # Jahresplanung und andere Wege ohne Formular: Vorgabe des Gremiums

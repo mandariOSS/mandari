@@ -21,6 +21,7 @@ from django.utils import timezone
 from django.views import View
 from django.views.generic import TemplateView
 
+from apps.common.feldverschluesselung import sortiert
 from apps.common.formatting import format_money
 from apps.common.pdf import html_to_pdf
 
@@ -79,8 +80,10 @@ class DeviceListView(SessionViewMixin, TemplateView):
                 "devices_stock": sum(1 for d in devices if d.status == "in_stock"),
                 "grants": grants,
                 "grants_sum": sum(g.amount for g in grants if g.status != "cancelled"),
-                "persons": SessionPerson.objects.filter(tenant=self.session_tenant, is_active=True).order_by(
-                    "family_name", "given_name"
+                "persons": sortiert(  # Namen verschlüsselt (#1696)
+                    SessionPerson.objects.filter(tenant=self.session_tenant, is_active=True),
+                    "family_name",
+                    "given_name",
                 ),
             }
         )
@@ -274,8 +277,8 @@ class DeviceGrantCsvExportView(SessionViewMixin, View):
             SessionDeviceGrant.objects.filter(tenant=self.session_tenant)
             .exclude(status="cancelled")
             .select_related("person")
-            .order_by("person__family_name")
         )
+        grants = sortiert(grants, "person__family_name", "person__given_name")  # Namen verschlüsselt (#1695)
         if not grants:
             messages.warning(request, "Keine Zuschüsse vorhanden.")
             return redirect("session:devices", tenant_slug=tenant_slug)

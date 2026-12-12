@@ -28,6 +28,7 @@ from typing import Any, Final
 from django import forms
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import auswahl_sortieren
 from hub.commands import CommandError, HandlerResult
 
 from .. import hub_events
@@ -324,6 +325,7 @@ class SessionOrganizationForm(forms.ModelForm):  # type: ignore[type-arg]
             parent_qs = parent_qs.exclude(pk=obj.pk).exclude(pk__in=descendant_ids(obj))
         felder: Any = self.fields
         felder["parent"].queryset = parent_qs
+        auswahl_sortieren(felder["parent"], "name")  # Name verschlüsselt (#1695)
         # Körperschaft (Issue #756): Auswahl erst ab der zweiten aktiven; sonst setzt das Modell die Standardkörperschaft
         choice = body_service.choice(tenant)
         if choice.active:
@@ -331,6 +333,7 @@ class SessionOrganizationForm(forms.ModelForm):  # type: ignore[type-arg]
             field.queryset = body_service.selectable(tenant, obj.body_id if bestehend else None)
             field.required = True
             field.empty_label = None
+            body_service.auswahl_sortieren(field)
             if not bestehend:
                 field.initial = choice.default_id
             self.default_body = choice.default

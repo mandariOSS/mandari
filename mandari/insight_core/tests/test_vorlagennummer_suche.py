@@ -199,6 +199,18 @@ def test_suche_heftet_nur_aus_der_gewaehlten_kommune_an(
     assert f"Die Vorlage V/591/2026 {FEHLT}" in html
 
 
+def test_suche_heftet_die_nummer_auch_mitten_in_der_eingabe_an(
+    bestand: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """„V/591/2026 Kosten“: die Nummer wird erkannt und oben angeheftet (Issue #1823), die Worte suchen weiter mit."""
+    html = _suche(monkeypatch, "muenster", "Was kostet V/591/2026?", [bestand["andere"]])
+
+    liste = html.split('id="treffer-liste"', 1)[1].split("</ol>", 1)[0]
+    titel = re.findall(r'<a href="/insight/vorgaenge/[^/]+/"[^>]*>([^<]+)</a>', liste)
+    assert titel[0] == "Neubau der Feuerwache" and "Radweg am Kanal" in titel
+    assert liste.count("Gesuchte Vorlagennummer") == 1
+
+
 def test_suche_ohne_nummer_wie_bisher(bestand: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
     html = _suche(monkeypatch, "muenster", "Feuerwache", [])
 

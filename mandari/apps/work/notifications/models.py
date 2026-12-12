@@ -14,6 +14,8 @@ import uuid
 from django.db import models
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesTextfeld
+
 
 class NotificationType(models.TextChoices):
     """Available notification types."""
@@ -160,13 +162,16 @@ TASK_NON_PUBLIC_KEY = "aufgabe_nichtoeffentlich"
 ALWAYS_ACTIVE_TYPES: frozenset[str] = frozenset({NotificationType.REGISTRATION_REQUEST.value})
 
 
-class Notification(models.Model):
+class Notification(Mandantenbezug, models.Model):
     """
     A notification for a user.
 
     Notifications are organization-scoped and can be triggered by various
     events throughout the Work module.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "recipient__organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
@@ -185,11 +190,11 @@ class Notification(models.Model):
         default=NotificationType.SYSTEM_MESSAGE,
         verbose_name="Typ",
     )
-    title = models.CharField(max_length=255, verbose_name="Titel")
-    message = models.TextField(verbose_name="Nachricht")
+    title = VerschluesseltesTextfeld(max_length=255, verbose_name="Titel", einzeilig=True)
+    message = VerschluesseltesTextfeld(verbose_name="Nachricht")
 
     # Optional link to related object
-    link = models.CharField(max_length=500, blank=True, verbose_name="Link")
+    link = VerschluesseltesTextfeld(max_length=500, blank=True, verbose_name="Link", einzeilig=True)
 
     # Actor (who triggered this notification, if any)
     actor = models.ForeignKey(

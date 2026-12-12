@@ -18,6 +18,7 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.urls import reverse
 
+from apps.common.feldverschluesselung import filtern
 from apps.common.permissions import DEFAULT_ROLES, PERMISSION_CATEGORIES, PERMISSIONS
 from apps.common.tests.factories import MembershipFactory, UserFactory
 from apps.tenants.models import Permission, Role
@@ -33,7 +34,7 @@ def _rechte(rolle: str) -> list[str]:
 
 def _mitglied(org: Any, email: str, rolle: str) -> Any:
     """Mitglied mit einer Standardrolle, wie sie beim Anlegen der Organisation entsteht."""
-    role = Role.objects.get(organization=org, name=DEFAULT_ROLES[rolle]["name"])
+    role = filtern(Role.objects, organization=org, name=DEFAULT_ROLES[rolle]["name"]).get()
     return MembershipFactory(user=UserFactory(email=email), organization=org, roles=[role])  # type: ignore[no-untyped-call]
 
 

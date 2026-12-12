@@ -19,6 +19,7 @@ from django.test import override_settings
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import filtern
 from apps.session.management.commands.generate_load_data import DOMAENE, PASSWORT, PROFILE
 from apps.session.models import (
     SessionAgendaItem,
@@ -71,7 +72,7 @@ def test_profil_klein_erzeugt_mengengeruest() -> None:
 
     # Konten: ein Verwaltungs- plus die Sachbearbeitungskonten, alle mit bekanntem Passwort
     assert SessionUser.objects.count() == profil.nutzer + 1
-    sachbearbeitung = User.objects.get(email=f"last-klein-stadt-sachbearbeitung-1@{DOMAENE}")
+    sachbearbeitung = User.objects.mit_email(f"last-klein-stadt-sachbearbeitung-1@{DOMAENE}").get()
     assert sachbearbeitung.check_password(PASSWORT)
 
     org = Organization.objects.get(slug="last-klein-stadt-fraktion")
@@ -94,7 +95,7 @@ def test_zweiter_lauf_verdoppelt_nichts_und_reset_raeumt_auf() -> None:
     _erzeugen("--reset")
     assert not SessionTenant.objects.exists()
     assert not Organization.objects.exists()
-    assert not User.objects.filter(email__endswith=DOMAENE).exists()
+    assert not filtern(User.objects, email__endswith=DOMAENE).exists()
     assert not OParlBody.objects.exists()
     assert not SessionFile.objects.exists()
 

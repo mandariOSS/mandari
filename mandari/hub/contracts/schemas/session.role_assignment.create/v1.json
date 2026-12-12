@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.role_assignment.create:v1",
+  "title": "Rolle mit Geltungsbereich oder Frist zuweisen",
+  "description": "Die Verwaltung weist einer Person eine Rolle für eine Körperschaft, ein Gremium oder ein Amt (mit den Ämtern und Sachgebieten darunter) zu, wahlweise befristet (ADR „Rechte mit Geltungsbereich“, Issue #775). Nur bei eingeschaltetem Schalter „Rechte mit Geltungsbereich“ des Mandanten (sonst 409). Keine Rechteausweitung: Die Rolle muss im eigenen Umfang liegen (403); Administrator-Rollen nur mandantenweit und unbefristet über „Rollen zuweisen“ (422). Im ganzen Mandanten nur mit einem Ende; unbefristet ist das „Rollen zuweisen“ (422). Dieselbe aktive Zuweisung gibt es nur einmal (409). Der Anlass steht im Prüfprotokoll. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "user",
+    "role",
+    "scope_type",
+    "note"
+  ],
+  "properties": {
+    "user": {
+      "title": "Person",
+      "description": "Kennung des Zugangs der Person im Mandanten.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "role": {
+      "title": "Rolle",
+      "description": "Kennung der Rolle des Mandanten.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "scope_type": {
+      "title": "Art des Geltungsbereichs",
+      "description": "koerperschaft, gremium oder amt; mandant nur mit einem Ende (valid_until).",
+      "type": "string",
+      "enum": [
+        "mandant",
+        "koerperschaft",
+        "gremium",
+        "amt"
+      ]
+    },
+    "scope_id": {
+      "title": "Geltungsbereich",
+      "description": "Kennung der Körperschaft, des Gremiums bzw. des Amts; fehlt bei mandant.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "valid_from": {
+      "title": "Gültig ab",
+      "description": "Erster Tag der Gültigkeit (einschließlich); ohne Angabe sofort.",
+      "type": "string",
+      "format": "date"
+    },
+    "valid_until": {
+      "title": "Gültig bis",
+      "description": "Letzter Tag der Gültigkeit (einschließlich); ohne Angabe unbefristet.",
+      "type": "string",
+      "format": "date"
+    },
+    "note": {
+      "title": "Anlass",
+      "description": "Anlass der Zuweisung für das Prüfprotokoll, z. B. Vertretung oder Zuständigkeit.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    }
+  },
+  "examples": [
+    {
+      "user": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d",
+      "role": "6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e",
+      "scope_type": "amt",
+      "scope_id": "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
+      "valid_until": "2027-03-31",
+      "note": "Sachbearbeitung Bauamt"
+    }
+  ]
+}

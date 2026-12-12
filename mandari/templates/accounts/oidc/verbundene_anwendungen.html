@@ -29,9 +29,23 @@ Profilseite in Work, Session oder Insight, Issue #1215; leer: Startseite).
                 <p class="text-sm text-gray-700 dark:text-gray-300">{{ application.scopes|join:"; " }}</p>
                 {% endif %}
                 <p class="text-xs text-gray-500 dark:text-gray-400">
-                    Verbunden seit {{ application.connected_since|date:"d.m.Y" }} · zuletzt {{ application.last_issued|date:"d.m.Y H:i" }} Uhr
+                    Verbunden seit {{ application.connected_since|date:"d.m.Y" }} · zuletzt {{ application.last_issued|date:"d.m.Y H:i" }} Uhr{% if application.last_used %} · zuletzt genutzt {{ application.last_used|date:"d.m.Y H:i" }} Uhr{% endif %}
                 </p>
             </div>
+            {% if application.recent_uses %}
+            <details class="text-sm" data-testid="verbundene-zugriffe">
+                <summary class="cursor-pointer text-gray-700 dark:text-gray-300">Was die Anwendung zuletzt abgerufen hat<span class="sr-only">: {{ application.name }}</span></summary>
+                <ul class="mt-2 space-y-1 text-xs text-gray-600 dark:text-gray-400">
+                    {% for zugriff in application.recent_uses %}
+                    <li class="flex flex-wrap gap-x-3">
+                        <span class="tabular-nums">{{ zugriff.created|date:"d.m.Y H:i:s" }}</span>
+                        <code class="font-mono break-all">{{ zugriff.method }} {{ zugriff.path }}</code>
+                        <span class="tabular-nums">{{ zugriff.status }}</span>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </details>
+            {% endif %}
             <form method="post">
                 {% csrf_token %}
                 <input type="hidden" name="application_id" value="{{ application.application_id }}">

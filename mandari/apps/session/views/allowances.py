@@ -13,7 +13,9 @@ protokolliert der Befehl; die Datei baut die View danach mit einer Lesefunktion 
 """
 
 import logging
+from datetime import date
 from decimal import Decimal
+from typing import Any
 from urllib.parse import urlencode
 
 from django.contrib import messages
@@ -24,18 +26,27 @@ from django.utils import timezone
 from django.views import View
 from django.views.generic import TemplateView
 
+from apps.common.feldverschluesselung import sortiert
 from apps.common.params import date_param, uuid_param
 
 from ..befehle import abrechnung, ausfuehren, sitzungsgeld
 from ..models import (
+    NACHWEISARTEN,
+    PERSONENGRUPPEN,
+    POSTENARTEN,
+    STEUERARTEN,
     SessionAllowance,
     SessionAllowanceRate,
+    SessionEntschaedigungsregel,
+    SessionFraktionssitzung,
+    SessionMeeting,
     SessionOrganization,
     SessionPerson,
 )
 from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
-from ..services import allowance_service
+from ..services import allowance_service, entschaedigung_service, zahlungsauftrag_service
+from . import entschaedigung as entschaedigung_views
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +71,7 @@ def _allowance_queryset(view, period_start, period_end, organization_id="", stat
 _INVALID_ORGANIZATION = "Unbekanntes Gremium – bitte ein Gremium aus der Liste wählen."
 
 
-def _organization_param(view, raw):
+def _organization_param(view: Any, raw: Any) -> tuple[bool, Any]:
     """
     Gremium aus einem Formularwert: ``(gültig, Gremium)``. Leer heißt alle Gremien, also ``(True, None)``.
 
@@ -169,17 +180,65 @@ class AllowanceListView(SessionViewMixin, TemplateView):
         context["pending_count"] = sum(1 for a in allowances if a.status == "pending")
         context["approved_count"] = sum(1 for a in allowances if a.status == "approved")
         context["paid_count"] = sum(1 for a in allowances if a.status == "paid")
+        context["transferred_count"] = sum(1 for a in allowances if a.status == "transferred")
+        # Finanzverfahren (Issue #593): Übergabe nur mit eingeschalteter Anbindung, Stand der letzten Übergabe
+        context["finanzverfahren"] = zahlungsauftrag_service.anbindung_bereit(self.session_tenant)
+        context["letzte_uebergabe"] = (
+            zahlungsauftrag_service.letzte_uebergabe(self.session_tenant) if context["finanzverfahren"] else None
+        )
 
-        context["organizations"] = SessionOrganization.objects.filter(
-            tenant=self.session_tenant, is_active=True
-        ).order_by("name")
+        context["organizations"] = sortiert(
+            SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True), "name"
+        )
         context["rates"] = SessionAllowanceRate.objects.filter(organization__tenant=self.session_tenant).select_related(
             "organization"
         )
         context["rate_roles"] = SessionAllowanceRate._meta.get_field("role").choices
         context["allowance_statuses"] = SessionAllowance._meta.get_field("status").choices
         context["debtor"] = allowance_service.debtor_settings(self.session_tenant)
+        context.update(self._entschaedigung(allowances, period_start, period_end))
         return context
+
+    def _entschaedigung(self, allowances, period_start, period_end) -> dict:
+        """Regeln, Prüfhinweise und Auswahl für „Posten hinzufügen“ (Entschädigung 2.0, Issue #152)."""
+        hinweise = entschaedigung_service.pruefhinweise(allowances)
+        for allowance in allowances:
+            allowance.hinweise = hinweise.get(allowance.pk, [])
+        tenant = self.session_tenant
+        sitzungen = (
+            SessionMeeting.objects.filter(
+                tenant=tenant, cancelled=False, start__date__gte=period_start, start__date__lte=period_end
+            )
+            .select_related("organization")
+            .annotate(label=allowance_service.meeting_label_expression(self.session_permissions, prefix=""))
+            .order_by("start")
+        )
+        fraktionssitzungen = (
+            SessionFraktionssitzung.objects.filter(
+                tenant=tenant,
+                status=SessionFraktionssitzung.STATUS_ANERKANNT,
+                datum__gte=period_start,
+                datum__lte=period_end,
+            )
+            .select_related("fraktion")
+            .order_by("datum", "beginn")
+        )
+        return {
+            "regeln": entschaedigung_views.regeln_fuer_liste(tenant),
+            "postenarten": POSTENARTEN,
+            "personengruppen": PERSONENGRUPPEN,
+            "anlaesse": SessionEntschaedigungsregel.ANLASS_CHOICES[1:],
+            "gremiumsarten": SessionOrganization._meta.get_field("organization_type").choices,
+            "nachweisarten": NACHWEISARTEN,
+            "steuerarten": STEUERARTEN,
+            "personen": sortiert(
+                SessionPerson.objects.filter(tenant=tenant, is_active=True), "family_name", "given_name"
+            ),
+            "anlass_sitzungen": sitzungen,
+            "anlass_fraktionssitzungen": fraktionssitzungen,
+            "pruefhinweise_anzahl": sum(1 for a in allowances if a.hinweise),
+            "heute": timezone.localdate(),
+        }
 
 
 class AllowanceRateSaveView(SessionViewMixin, View):
@@ -279,6 +338,33 @@ class AllowanceGenerateView(SessionViewMixin, View):
             f"Abrechnungslauf: {run['erzeugt']} Position(en) über {run['summe']} EUR erzeugt "
             f"({run['uebersprungen_vorhanden']} bereits abgerechnet, {run['uebersprungen_satz_null']} ohne Satz).",
         )
+        if run.get("uebersprungen_grenze"):
+            messages.info(
+                request,
+                f"{run['uebersprungen_grenze']} Posten nicht erzeugt: Höchstzahl je Tag oder Jahr laut Regel erreicht.",
+            )
+        if run.get("zu_hoch"):
+            faelle = ", ".join(
+                f"{dict(POSTENARTEN).get(fall['art'], fall['art'])} am {date.fromisoformat(fall['tag']):%d.%m.%Y}"
+                for fall in run["zu_hoch"][:5]
+            )
+            messages.warning(
+                request,
+                f"{len(run['zu_hoch'])} Posten nicht erzeugt, der Betrag läge über 999.999,99 € ({faelle}). Bitte "
+                "Satz und Höchstbetrag der Regel sowie die Entfernung im Entschädigungsprofil prüfen.",
+            )
+        if run.get("profil_nicht_lesbar"):
+            messages.warning(
+                request,
+                f"Für {run['profil_nicht_lesbar']} Person(en) ist das Entschädigungsprofil gerade nicht lesbar; für "
+                "sie hat der Lauf nichts angelegt. Bitte den Lauf später wiederholen.",
+            )
+        if run.get("ohne_sitzungsende"):
+            messages.warning(
+                request,
+                f"Für {run['ohne_sitzungsende']} Teilnahme(n) fehlt das Ende der Sitzung; Verdienstausfall ist dort "
+                "nicht berechnet. Bitte das Ende in der Sitzung eintragen und den Lauf wiederholen.",
+            )
         _report_corrections(request, run["storniert"], run["wieder_aufgenommen"])
         return back
 
@@ -315,9 +401,15 @@ class AllowanceApproveView(SessionViewMixin, View):
                 f"{stats['vier_augen_gesperrt']} Position(en) nicht genehmigt — Vier-Augen-Prinzip: "
                 "Sie haben den Abrechnungslauf selbst erzeugt oder das Empfängerkonto geändert.",
             )
+        if stats.get("nachweis_fehlt"):
+            messages.warning(
+                request,
+                f"{stats['nachweis_fehlt']} Posten nicht genehmigt — der Nachweis fehlt. Nach Eingang bitte beim "
+                "Posten „Nachweis liegt vor“ setzen.",
+            )
         if stats["genehmigt"]:
             messages.success(request, f"{stats['genehmigt']} Position(en) genehmigt.")
-        elif not stats["vier_augen_gesperrt"]:
+        elif not stats["vier_augen_gesperrt"] and not stats.get("nachweis_fehlt"):
             messages.info(request, "Keine ausstehenden Positionen im Zeitraum.")
         return back
 
@@ -336,16 +428,16 @@ class AllowanceCancelView(SessionViewMixin, View):
 
     def post(self, request, tenant_slug, allowance_id):
         allowance = get_object_or_404(
-            SessionAllowance.objects.select_related("attendance__person", "attendance__meeting"),
+            SessionAllowance.objects.select_related("person", "attendance__meeting", "fraktionsteilnahme__sitzung"),
             pk=allowance_id,
-            attendance__meeting__tenant=self.session_tenant,
+            tenant=self.session_tenant,
         )
         ergebnis = ausfuehren(request, abrechnung.STORNIEREN, {"allowance": str(allowance.pk)})
         if ergebnis.ok:
+            tag = allowance.anlass_datum
             messages.success(
                 request,
-                f"Position für {allowance.attendance.person.display_name} "
-                f"({timezone.localtime(allowance.attendance.meeting.start):%d.%m.%Y}) storniert.",
+                f"Position für {allowance.person.display_name}" + (f" ({tag:%d.%m.%Y})" if tag else "") + " storniert.",
             )
         else:
             messages.error(request, ergebnis.meldung)
@@ -478,7 +570,7 @@ class AllowanceNoticePdfView(SessionViewMixin, View):
             return HttpResponse(status=400)
 
         person = get_object_or_404(SessionPerson, pk=person_id, tenant=self.session_tenant)
-        allowances = list(_allowance_queryset(self, period_start, period_end).filter(attendance__person=person))
+        allowances = list(_allowance_queryset(self, period_start, period_end).filter(person=person))
         if not allowances:
             messages.warning(request, f"Keine Sitzungsgeld-Positionen für {person.display_name} im Zeitraum.")
             return redirect("session:allowances", tenant_slug=tenant_slug)

@@ -371,22 +371,28 @@ def einladen(kontext: Kontext) -> HandlerResult:
     """
     Einladung versenden (Issue #62): beim ersten Mal genau einmal, auch wenn der Einladungslauf gleichzeitig versendet
     (Issue #871); danach als Aktualisierung mit erhöhter ICS-SEQUENCE. Die Quittung nennt versendete und nicht
-    versendete Einladungen (``versendet`` ist ``null``, wenn gerade schon versendet wurde).
+    versendete Einladungen (``versendet`` ist ``null``, wenn gerade schon versendet wurde). Mit
+    ``WORK_NOTIFICATION_SUBSCRIPTION=aktiv`` versendet das Abonnement ``benachrichtigung`` im Worker (Issue #529):
+    ``im_hintergrund`` ist dann wahr, ``versendet`` ``null``; das Ergebnis steht danach je Person im Versandergebnis.
     """
     from apps.work.faction import services as faction_services
-    from apps.work.faction.invitations import dispatch_invitations, dispatch_invitations_once
+    from apps.work.faction.invitations import IM_HINTERGRUND, dispatch_invitations, dispatch_invitations_once
 
     meeting = sitzung(kontext)
-    if meeting.invitation_sent:
+    aktualisierung = bool(meeting.invitation_sent)
+    if aktualisierung:
         meeting.invitation_sequence += 1
         meeting.invitation_updated_at = timezone.now()
         meeting.save(update_fields=["invitation_sequence", "invitation_updated_at"])
-        versendet: int | None = dispatch_invitations(meeting, update=True)
-        nicht = faction_services.not_sent_invitation_count(meeting, update=True)
-        return kontext.quittung(meeting, aktualisierung=True, versendet=versendet, nicht=nicht)
-    versendet = dispatch_invitations_once(meeting)
-    nicht = faction_services.not_sent_invitation_count(meeting)
-    return kontext.quittung(meeting, aktualisierung=False, versendet=versendet, nicht=nicht)
+        versendet: int | None = dispatch_invitations(
+            meeting, update=True, actor=kontext.membership, aus_der_anfrage=True
+        )
+    else:
+        versendet = dispatch_invitations_once(meeting, actor=kontext.membership, aus_der_anfrage=True)
+    if versendet == IM_HINTERGRUND:
+        return kontext.quittung(meeting, aktualisierung=aktualisierung, versendet=None, nicht=0, im_hintergrund=True)
+    nicht = faction_services.not_sent_invitation_count(meeting, update=aktualisierung)
+    return kontext.quittung(meeting, aktualisierung=aktualisierung, versendet=versendet, nicht=nicht)
 
 
 @befehl(AENDERUNG_UEBERNEHMEN, recht="faction.invite")
@@ -405,14 +411,21 @@ def aenderung_uebernehmen(kontext: Kontext) -> HandlerResult:
 
 @befehl(OFFENE_ERINNERN, recht="faction.invite")
 def offene_erinnern(kontext: Kontext) -> HandlerResult:
-    """Erinnerung an alle Eingeladenen ohne Rückmeldung, höchstens einmal je Sperrfrist (``vorbereiten.offene_erinnern``)."""
+    """
+    Erinnerung an alle Eingeladenen ohne Rückmeldung, höchstens einmal je Sperrfrist (``vorbereiten.offene_erinnern``).
+    Mit ``WORK_NOTIFICATION_SUBSCRIPTION=aktiv`` versendet das Abonnement ``benachrichtigung`` im Worker (Issue #529):
+    ``im_hintergrund`` ist dann wahr, ``versendet`` und ``nicht`` sind ``null``.
+    """
     from apps.work.faction import vorbereiten
 
     meeting = sitzung(kontext)
     try:
-        ok, nicht = vorbereiten.offene_erinnern(meeting)
+        ergebnis = vorbereiten.offene_erinnern(meeting, actor=kontext.membership)
     except vorbereiten.ErinnernNichtMoeglichError as exc:
         raise CommandError.of(409, "erinnern-nicht-moeglich", str(exc)) from None
+    if ergebnis is None:
+        return kontext.quittung(meeting, versendet=None, nicht=None, im_hintergrund=True)
+    ok, nicht = ergebnis
     return kontext.quittung(meeting, versendet=ok, nicht=nicht)
 
 
@@ -420,16 +433,22 @@ def offene_erinnern(kontext: Kontext) -> HandlerResult:
 def versand_freigeben(kontext: Kontext) -> HandlerResult:
     """
     Einladungsversand freigeben (Freigabe-Modus, Issue #62): Vorstand und Vorsitz, auch der stellvertretende Vorsitz
-    ohne formale Delegation. Die Quittung sagt, ob die Einladungen schon versendet sind.
+    ohne formale Delegation. Die Quittung sagt, ob die Einladungen schon versendet sind. Mit
+    ``WORK_NOTIFICATION_SUBSCRIPTION=aktiv`` versendet das Abonnement ``benachrichtigung`` im Worker (Issue #529):
+    ``im_hintergrund`` ist dann wahr und ``versendet`` falsch, der Versand ist gestartet; das Ergebnis steht danach je
+    Person im Versandergebnis.
     """
-    from apps.work.faction.invitations import can_release_invitations, release_invitations
+    from apps.work.faction.invitations import FREIGEGEBEN_IM_HINTERGRUND, can_release_invitations, release_invitations
 
     if not can_release_invitations(kontext.membership):
         raise verwehrt("Keine Berechtigung zur Freigabe des Einladungsversands.")
     meeting = sitzung(kontext)
-    if not release_invitations(meeting, kontext.membership):
+    ergebnis = release_invitations(meeting, kontext.membership)
+    if ergebnis is None:
         raise CommandError.of(409, "freigabe-nicht-moeglich", FREIGABE_NICHT_MOEGLICH)
     meeting.refresh_from_db()
+    if ergebnis == FREIGEGEBEN_IM_HINTERGRUND:
+        return kontext.quittung(meeting, versendet=False, im_hintergrund=True)
     return kontext.quittung(meeting, versendet=bool(meeting.invitation_sent))
 
 
@@ -589,7 +608,7 @@ def teilnahme_hinzufuegen(kontext: Kontext) -> HandlerResult:
         name = str(inhalt.get("guest_name", "")).strip()
         if not name:
             raise CommandError.rule(GAST_NAME_FEHLT, "guest_name")
-        werte |= {"is_guest": True, "guest_name": name}
+        werte |= {"is_guest": True, "guest_name": name[:200]}  # Höchstlänge wie bisher die Spalte
     else:
         if not inhalt.get("membership"):
             raise CommandError.rule(MITGLIED_FEHLT, "membership")

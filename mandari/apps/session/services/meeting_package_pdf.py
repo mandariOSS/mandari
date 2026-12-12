@@ -50,8 +50,9 @@ from pypdf.generic import (
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from apps.common.pdf import html_to_pdf
+from apps.session.dateiverweis import InhaltsverweisDatei
 from apps.session.models import SessionFile
-from apps.session.services import invitation_service
+from apps.session.services import hausvorlage_service, invitation_service, vorlage_ausgabe, vorlagen_inhalt
 from apps.session.services.meeting_package_plan import (
     AGENDA_ZIP_PATH,
     VARIANT_PERMISSIONS,
@@ -246,7 +247,14 @@ class PackagePdfBuilder:
         entry = self._entry(f"Vorlage {paper.display_reference}: {paper.name}", level, parent)
         pdf = self._paper_pdfs.get(paper.pk)
         if pdf is None:
-            pdf = self._render("session/pdf/package_paper.html", {"paper": paper})
+            # Dokument aus dem Vorlageneditor (Issue #150) mit seinen Abschnitten, sonst die bisherigen Textfelder
+            abschnitte = vorlage_ausgabe.mappe_abschnitte(vorlage_ausgabe.dokument(paper)) if paper.content_html else []
+            # Die Erläuterung der Finanzen steht im Dokument nur, wenn seine Gliederung den Abschnitt hat
+            finanzen_im_dokument = vorlagen_inhalt.hat_abschnitt(paper.content_html, hausvorlage_service.FINANZEN)
+            pdf = self._render(
+                "session/pdf/package_paper.html",
+                {"paper": paper, "abschnitte": abschnitte, "finanzen_im_dokument": finanzen_im_dokument},
+            )
             self._paper_pdfs[paper.pk] = pdf
         self.generated[planned.document_zip_path] = pdf
         entry.page = self._add_generated(pdf)
@@ -284,7 +292,8 @@ class PackagePdfBuilder:
         if not (name.endswith(".pdf") or session_file.mime_type == "application/pdf"):
             return "format"
         try:
-            handle = self._stack.enter_context(session_file.file.storage.open(str(session_file.file.name), "rb"))
+            # Über das Feld (entschlüsselt, abschnittsweise); ein eigener Handle je Anlage für den PDF-Leser
+            handle = self._stack.enter_context(cast(InhaltsverweisDatei, session_file.file).lesen())
             size = int(handle.size or 0)
         except (OSError, ValueError):
             return "missing"

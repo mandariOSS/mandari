@@ -64,16 +64,15 @@ def geplantes_ende(meeting: FactionMeeting) -> datetime | None:
     """
     from .models import FactionAuditLog
 
-    eintraege = (
+    # Die Änderungen sind verschlüsselt (#1695): nach dem Laden auf Statuswechsel prüfen, höchstens die letzten 20
+    alle = (
         FactionAuditLog.objects.filter(
-            organization_id=meeting.organization_id,
-            model_name="FactionMeeting",
-            object_id=meeting.pk,
-            changes__has_key="status",
+            organization_id=meeting.organization_id, model_name="FactionMeeting", object_id=meeting.pk
         )
         .order_by("-created_at")
-        .values_list("changes", flat=True)[:20]
+        .values_list("changes", flat=True)
     )
+    eintraege = [c for c in alle.iterator(chunk_size=200) if isinstance(c, dict) and "status" in c][:20]
     for changes in eintraege:
         if (changes.get("status") or {}).get("neu") != "completed":
             continue

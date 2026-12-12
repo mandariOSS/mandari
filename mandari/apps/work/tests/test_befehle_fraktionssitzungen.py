@@ -32,6 +32,7 @@ from django.utils import timezone
 from apps.accounts.oidc import catalog
 from apps.accounts.tests import oidc_hilfen as h
 from apps.accounts.tests.test_login_2fa import enable_2fa
+from apps.common.feldverschluesselung import fuer_update, pks_wo
 from apps.work import befehle
 from apps.work.befehle import fraktionssitzungen as fs
 from apps.work.befehle import protokoll, tagesordnung
@@ -205,7 +206,8 @@ def _mit_anhang(w: Welt) -> dict[str, Any]:
 
 
 def _mit_link(w: Welt) -> dict[str, Any]:
-    FactionAgendaItem.objects.filter(pk=w.item.pk).update(reference_links=[{"label": "Rat", "url": "https://x.org"}])
+    links = [{"label": "Rat", "url": "https://x.org"}]
+    FactionAgendaItem.objects.filter(pk=w.item.pk).update(**fuer_update(w.item, {"reference_links": links}))
     return {"item": str(w.item.pk), "index": 0}
 
 
@@ -240,7 +242,10 @@ FAELLE: list[Fall] = [
         fs.ANLEGEN,
         lambda w: {"title": "Klausurtagung", "start_date": "2027-01-16", "start_time": "10:00"},
         lambda w, i: ("liste", {"title": "Klausurtagung", "start_date": "2027-01-16", "start_time": "10:00"}),
-        lambda w, i: FactionMeeting.objects.filter(organization=w.org, title="Klausurtagung").exists(),
+        lambda w, i: FactionMeeting.objects.filter(
+            organization=w.org,
+            pk__in=pks_wo(FactionMeeting.objects.filter(organization=w.org), "title", lambda w: w == "Klausurtagung"),
+        ).exists(),
     ),
     # -- Status
     Fall(fs.STARTEN, _m, _sitzung_aktion("start"), _status_ist("ongoing")),
@@ -263,7 +268,15 @@ FAELLE: list[Fall] = [
         fs.AENDERN,
         lambda w: {**_m(w), "title": "Klausur", "location": "Rathaus"},
         _sitzung_aktion("update", title="Klausur", location="Rathaus"),
-        lambda w, i: FactionMeeting.objects.filter(pk=w.meeting.pk, title="Klausur", location="Rathaus").exists(),
+        lambda w, i: FactionMeeting.objects.filter(
+            pk__in=pks_wo(
+                FactionMeeting.objects.filter(
+                    pk__in=pks_wo(FactionMeeting.objects.filter(pk=w.meeting.pk), "title", lambda w: w == ("Klausur"))
+                ),
+                "location",
+                lambda w: w == ("Rathaus"),
+            )
+        ).exists(),
     ),
     Fall(
         fs.EINLADEN,
@@ -338,14 +351,20 @@ FAELLE: list[Fall] = [
         fs.TEILNAHME_HINZUFUEGEN,
         lambda w: {**_m(w), "attendee_type": "guest", "guest_name": "Erika Gast"},
         _sitzung_aktion("add_attendee", attendee_type="guest", guest_name="Erika Gast"),
-        lambda w, i: FactionAttendance.objects.filter(meeting=w.meeting, guest_name="Erika Gast").exists(),
+        lambda w, i: FactionAttendance.objects.filter(
+            pk__in=pks_wo(
+                FactionAttendance.objects.filter(meeting=w.meeting), "guest_name", lambda w: w == ("Erika Gast")
+            )
+        ).exists(),
     ),
     # -- Tagesordnung
     Fall(
         tagesordnung.ANLEGEN,
         lambda w: {**_m(w), "title": "Klimaschutz", "visibility": "public"},
         _sitzung_aktion("add_item", title="Klimaschutz", visibility="public"),
-        lambda w, i: FactionAgendaItem.objects.filter(meeting=w.meeting, title="Klimaschutz").exists(),
+        lambda w, i: FactionAgendaItem.objects.filter(
+            pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=w.meeting), "title", lambda w: w == ("Klimaschutz"))
+        ).exists(),
     ),
     Fall(
         tagesordnung.AENDERN,
@@ -369,7 +388,11 @@ FAELLE: list[Fall] = [
         tagesordnung.VORSCHLAGEN,
         lambda w: {**_m(w), "title": "Radweg Südring", "description": "Bitte beraten"},
         _sitzung_aktion("propose", title="Radweg Südring", description="Bitte beraten"),
-        lambda w, i: FactionAgendaItem.objects.filter(title="Radweg Südring", proposal_status="proposed").exists(),
+        lambda w, i: FactionAgendaItem.objects.filter(
+            pk__in=pks_wo(
+                FactionAgendaItem.objects.filter(proposal_status="proposed"), "title", lambda w: w == ("Radweg Südring")
+            )
+        ).exists(),
     ),
     Fall(
         tagesordnung.ANNEHMEN,
@@ -425,7 +448,12 @@ FAELLE: list[Fall] = [
         tagesordnung.AUFGABE_ANLEGEN,
         lambda w: {"item": str(w.item.pk), "title": "Stellungnahme"},
         _panel("create_task", title="Stellungnahme"),
-        lambda w, i: Task.objects.filter(related_faction_agenda_item=w.item, title="Stellungnahme").exists(),
+        lambda w, i: Task.objects.filter(
+            related_faction_agenda_item=w.item,
+            pk__in=pks_wo(
+                Task.objects.filter(related_faction_agenda_item=w.item), "title", lambda w: w == "Stellungnahme"
+            ),
+        ).exists(),
     ),
     # Über HTTP gehen keine Dateien mit: die Schnittstelle lehnt ab, die Oberfläche hängt an
     Fall(
@@ -623,7 +651,9 @@ class TestAblehnungen:
         assert ohne.json()["detail"] == "Keine Berechtigung zum Einreichen von Vorschlägen."
         assert zu_spaet.status_code == 409
         assert zu_spaet.json()["detail"] == tagesordnung.VORSCHLAEGE_ZU
-        assert not FactionAgendaItem.objects.filter(title="Radweg").exists()
+        assert not FactionAgendaItem.objects.filter(
+            pk__in=pks_wo(FactionAgendaItem.objects.filter(), "title", lambda w: w == ("Radweg"))
+        ).exists()
 
     def test_top_gehoert_zur_genannten_sitzung(self, welt: Welt) -> None:
         """Die Seite einer Sitzung ändert keinen TOP einer anderen Sitzung derselben Organisation."""
@@ -703,6 +733,8 @@ def test_beide_wege_ergeben_denselben_top(welt: Welt) -> None:
     _client(welt.vorsitz.user).post(url, {"action": "add_item", "title": "Gleich", "visibility": "public"})
     _api(_client(welt.vorsitz.user), welt.org, tagesordnung.ANLEGEN, {**_m(welt), "title": "Gleich"})
 
-    tops = FactionAgendaItem.objects.filter(meeting=welt.meeting, title="Gleich").order_by("order")
+    tops = FactionAgendaItem.objects.filter(
+        pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=welt.meeting), "title", lambda w: w == ("Gleich"))
+    ).order_by("order")
     assert [(t.visibility, t.parent_id, t.proposal_status) for t in tops] == [("public", None, "active")] * 2
     assert len({t.number for t in tops}) == 2

@@ -68,6 +68,9 @@ ORDNER_UNBEKANNT: Final = "Ordner nicht gefunden."
 FASSUNG_UNBEKANNT: Final = "Die Fassung ist nicht bekannt."
 KEINE_BERECHTIGUNG: Final = "Keine Berechtigung"
 KEIN_ZUGRIFF: Final = "Kein Zugriff auf dieses Dokument."
+FREIGEBEN_NUR_MIT_RECHT: Final = "Freigeben dürfen nur Mitglieder mit dem Recht „Anträge freigeben“."
+#: Status, die die Einreichung als freigegeben liest (``ris_submission.can_submit``)
+FREIGEGEBENE_STATUS: Final = frozenset({"approved", "submitted"})
 KEIN_ZUGRIFF_GELOESCHT: Final = "Keine Berechtigung für dieses Dokument."
 UNGUELTIGE_AUSWAHL: Final = "Ungültiger Dokumenttyp oder Briefkopf."
 TITEL_FEHLT: Final = "Titel ist erforderlich."
@@ -85,6 +88,26 @@ def dokument(kontext: Kontext, kennung: Any = None, *, sperren: bool = False, **
         sperren=sperren,
         **bezug,
     )
+    return gefunden
+
+
+def zugaengliches_dokument(kontext: Kontext, kennung: Any = None, *, abfrage: Any = None) -> Motion:
+    """
+    Dokument der Organisation oder ein Dokument einer anderen Organisation, das die Person über eine Freigabe an ihre
+    Organisation erreicht (Issue #582, ``Motion.access_level``); sonst 404 wie bei jeder fremden Kennung.
+
+    Nur für die Befehle, die Mitglieder anderer Organisationen ausdrücklich ausführen dürfen: Titel und Text speichern,
+    live sichern, kommentieren und Kommentare erledigen. Alle anderen Befehle holen Dokumente mit ``dokument`` nur in
+    der eigenen Organisation; Verwaltung, Status, Angaben, Anhänge und Freigaben bleiben so bei der Eigentümerin.
+    """
+    kennung = kennung if kennung is not None else kontext.inhalt["document"]
+    gefunden: Motion | None = (abfrage if abfrage is not None else Motion.objects.all()).filter(pk=kennung).first()
+    if gefunden is None:
+        raise CommandError.of(404, "nicht-gefunden", DOKUMENT_UNBEKANNT)
+    if gefunden.organization_id == kontext.organization.pk:
+        return gefunden
+    if kontext.membership is None or gefunden.access_level(kontext.membership, status_lock=False) == "none":
+        raise CommandError.of(404, "nicht-gefunden", DOKUMENT_UNBEKANNT)
     return gefunden
 
 
@@ -203,7 +226,8 @@ def _aenderungen(kontext: Kontext, motion: Motion) -> dict[str, Any]:
     titel = str(inhalt.get("title") or "").strip()
     if titel:
         aenderungen["title"] = titel
-    if kontext.membership.is_guest:
+    # Mitglieder anderer Organisationen wie Gäste: Dokumenttyp und Briefpapier gehören der Eigentümerin (Issue #582)
+    if kontext.membership.is_guest or motion.is_external_for(kontext.membership):
         return aenderungen
     # Nur übernehmen, wenn mitgeschickt: Der Editor sendet die beim Anlegen erfasste Zusammenfassung nicht mit (#183)
     if "summary" in inhalt:
@@ -238,9 +262,11 @@ def _meta_pruefen(kontext: Kontext, motion: Motion) -> None:
 def speichern(kontext: Kontext) -> HandlerResult:
     """
     Titel, Zusammenfassung, Dokumenttyp, Briefpapier und Text speichern; geschrieben werden nur die mitgeschickten
-    Felder. Schreibstufe im Editor nötig (``editor_access_level``, mit Status-Sperre).
+    Felder. Schreibstufe im Editor nötig (``editor_access_level``, mit Status-Sperre). Mitglieder anderer
+    Organisationen mit der Stufe „Bearbeiten“ speichern Titel und Text eines Dokuments, das mit ihrer Organisation geteilt
+    ist (Issue #582).
     """
-    motion = dokument(kontext)
+    motion = zugaengliches_dokument(kontext)
     if not _schreibstufe(motion, kontext.membership):
         raise CommandError.of(403, "keine-berechtigung", KEINE_BERECHTIGUNG)
     aenderungen = _aenderungen(kontext, motion)
@@ -318,6 +344,15 @@ def status_aendern(kontext: Kontext) -> HandlerResult:
     neu = kontext.inhalt["status"]
     alt = motion.status
     gesperrt = motion.is_status_locked
+    # Wer ein Dokument in einen freigegebenen Status bringt, gibt es frei: nur mit „Anträge freigeben“, auch über
+    # Umwege wie „Bei der Verwaltung“ → „Eingereicht“. Zwischen „Freigegeben“ und „Eingereicht“ bleibt es frei.
+    if (
+        neu in FREIGEGEBENE_STATUS
+        and alt not in FREIGEGEBENE_STATUS
+        and neu in motion.VALID_TRANSITIONS.get(alt, [])
+        and not kontext.darf("motions.approve")
+    ):
+        raise CommandError.of(403, "keine-berechtigung", FREIGEBEN_NUR_MIT_RECHT)
     try:
         motion.transition_to(neu)
     except StatusTransitionError as fehler:
@@ -385,12 +420,29 @@ def wiederherstellen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(motion, status=motion.status)
 
 
+def _im_papierkorb_sperren(kennungen: list[Any]) -> set[Any]:
+    """
+    Dokumente im Papierkorb vor dem endgültigen Löschen sperren, in fester Reihenfolge (Issue #1820): Der stündliche
+    Lauf sperrt erst das Dokument, dann den Kettenkopf des Protokolls; dieselbe Reihenfolge verhindert Verklemmungen.
+    Ergebnis: die Kennungen, die noch im Papierkorb liegen.
+    """
+    return set(
+        Motion.objects.select_for_update()
+        .filter(pk__in=kennungen, status="deleted")
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+
+
 @befehl(ENDGUELTIG_LOESCHEN, recht="motions.edit")
 def endgueltig_loeschen(kontext: Kontext) -> HandlerResult:
     """Endgültig löschen: eigene Dokumente bzw. ``motions.delete`` (``Motion.can_delete``)."""
     motion = geloeschtes_dokument(kontext)
     if not motion.can_delete(kontext.membership):
         raise CommandError.of(403, "keine-berechtigung", ENDGUELTIG_NUR_BERECHTIGTE)
+    # Das Dokument vor dem Protokoll sperren, wie der automatische Lauf (``papierkorb``): erst Dokument, dann Kettenkopf
+    if not _im_papierkorb_sperren([motion.pk]):
+        raise CommandError.of(404, "nicht-gefunden", DOKUMENT_UNBEKANNT)
     quittung = kontext.quittung(motion)
     kontext.protokoll("delete", motion, beschreibung=DOKUMENT)
     motion.delete()
@@ -403,6 +455,9 @@ def papierkorb_leeren(kontext: Kontext) -> HandlerResult:
     zu_loeschen = [
         motion for motion in sichtbarer_papierkorb(kontext.membership) if motion.can_delete(kontext.membership)
     ]
+    # Wie beim einzelnen Dokument: erst die Dokumente sperren, dann protokollieren (nur, was noch im Papierkorb liegt)
+    gesperrt = _im_papierkorb_sperren([motion.pk for motion in zu_loeschen])
+    zu_loeschen = [motion for motion in zu_loeschen if motion.pk in gesperrt]
     for motion in zu_loeschen:
         kontext.protokoll("delete", motion, beschreibung=DOKUMENT)
     Motion.objects.filter(pk__in=[motion.pk for motion in zu_loeschen]).delete()

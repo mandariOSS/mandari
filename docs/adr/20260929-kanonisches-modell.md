@@ -168,8 +168,12 @@ Die Fassade hat fachliche Abfragen für die Beschlusskontrolle (`decided_agenda_
 öffentliche Punkte mit Ergebnis der Abstimmung (`DECIDED_RESULTS`) in nicht gelöschten Sitzungen, für das
 Bürgerportal nur angenommene mit veröffentlichtem Umsetzungsstand. Work und Bürgerportal lesen darüber, sobald der
 Schalter `RIS_DECISION_TRACKING` auf `bestand` steht (Standard `session`, der bisherige Weg). Damit gilt die
-Beschlusskontrolle für jede Quelle mit diesen Erweiterungen. Bewusst nicht im Bestand und damit in Work entfallen:
-Zuständigkeit, interner Erledigungsvermerk und ein nicht veröffentlichter Stand. Abos im Bürgerportal bleiben an den
+Beschlusskontrolle für jede Quelle mit diesen Erweiterungen. Bewusst nicht im Bestand: Zuständigkeit, interner
+Erledigungsvermerk und ein nicht veröffentlichter Stand. Für Kommunen mit aktivem Session-Mandanten liest Work sie seit
+der Entscheidung vom 07.12.2026 zusätzlich über die Abfragen `session.implementation.states` und
+`session.implementation.details` (Vertrag `hub/contracts/beschlussstand.py`, versioniertes JSON-Schema) und zeigt sie
+nur an; ohne Verknüpfung oder ohne Session bleibt es beim öffentlichen Stand. Der Bestand bleibt dabei frei von
+Internem, das Bürgerportal liest nie über diese Abfragen. Abos im Bürgerportal bleiben an den
 Session-Beschluss gebunden, bis die Benachrichtigung aus Ereignissen (`ris.resolution.implementation_changed`) kommt;
 erst dann entfallen die Importe von `apps.session` in `insight_core.services.decision_tracking` und
 `insight_core.views.decisions`, in Work die in `apps.work.ris.selectors` und `apps.work.ris.views.decisions` mit dem

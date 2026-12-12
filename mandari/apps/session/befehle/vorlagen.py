@@ -9,9 +9,12 @@ Vorlagen als Befehle (Issue #1589, Befehlsschicht #1588): anlegen, ändern, Unte
   Freigabelauf (im Formular nur Abschluss, Rücknahme und zurück in den Entwurf).
 - ``session.paper.derive``: Unternummer zu einer Vorlage mit Nummer (Ergänzung, Neufassung …).
 - ``session.paper.submit`` / ``approve`` / ``reject``: Freigabelauf (Issue #33) mit Mitzeichnungskette (Issue #81),
-  Vier-Augen-Prinzip und Vertretung (Issue #222). E-Mails gehen erst nach dem Festschreiben
-  (``services/paper_mail.py``).
+  Vier-Augen-Prinzip und Vertretung (Issue #222). E-Mails gehen erst nach dem Festschreiben bzw. mit
+  ``SESSION_NOTIFICATION_SUBSCRIPTION=aktiv`` aus dem Abonnement ``session.benachrichtigung`` (``services/paper_mail.py``).
 - ``session.paperversion.create`` / ``restore``: Fassung von Hand sichern bzw. wiederherstellen (Issue #226).
+- ``session.paper.save_content``: Dokument aus dem Vorlageneditor (Issue #150). Der Server bereinigt es, setzt es in
+  der Gliederung der Vorlagenart zusammen und leitet die bisherigen Textfelder daraus ab (``vorlagen_inhalt``). Vor
+  der Vorlage zur Freigabe prüft ``session.paper.submit`` Pflichtabschnitte (nur mit Dokument) und Pflichtangaben.
 
 Nichtöffentliche Vorlagen gibt es ohne das Recht „Nichtöffentliche Vorlagen sehen“ nicht (404). Ereignisse für die
 Drehscheibe (Issue #534) entstehen wie bisher über ``hub_events.track`` im selben Commit; das Prüfprotokoll schreiben
@@ -24,14 +27,33 @@ import datetime
 from collections.abc import Iterable
 from typing import Any, Final
 
-from django.db import models, transaction
+from django.db import models
 from django.utils import timezone
 
 from hub.commands import CommandError, HandlerResult
 
 from .. import audit, hub_events
-from ..models import SessionBody, SessionOrganization, SessionPaper, SessionPaperVersion, SessionPerson
-from ..services import body_service, cosign_service, four_eyes_service, paper_mail, paper_version_service
+from ..ablage import uebergabe
+from ..models import (
+    SessionBody,
+    SessionConsultation,
+    SessionOrganization,
+    SessionPaper,
+    SessionPaperKind,
+    SessionPaperVersion,
+    SessionPerson,
+)
+from ..services import (
+    body_service,
+    cosign_service,
+    four_eyes_service,
+    hausvorlage_service,
+    paper_mail,
+    paper_version_service,
+    vorlage_ausgabe,
+    vorlagen_inhalt,
+    vorlagenart_service,
+)
 from ..services.numbering_service import ART_JE_BEZUG, NumberingError
 from ..visibility import paper_q
 from . import Kontext, befehl
@@ -44,12 +66,23 @@ FREIGEBEN: Final = "session.paper.approve"
 ZURUECKWEISEN: Final = "session.paper.reject"
 FASSUNG_SICHERN: Final = "session.paperversion.create"
 FASSUNG_WIEDERHERSTELLEN: Final = "session.paperversion.restore"
+DOKUMENT_SPEICHERN: Final = "session.paper.save_content"
 
 UNBEKANNT: Final = "Die Vorlage ist nicht bekannt."
 FASSUNG_UNBEKANNT: Final = "Fassung nicht gefunden."
 NICHT_GEFUNDEN: Final = "nicht gefunden"
 ANGABEN_PRUEFEN: Final = "Bitte die Angaben prüfen."
 FINANZEN_FEHLT: Final = "Bitte zuerst angeben, ob die Vorlage finanzielle Auswirkungen hat (Vorlage bearbeiten)."
+PFLICHT_FEHLT: Final = "Vor der Vorlage zur Freigabe fehlt noch: {liste}."
+STAND_VERALTET: Final = (
+    "Inzwischen hat jemand anderes das Dokument gespeichert. Ihre letzten Änderungen sind nicht gespeichert: "
+    "Bitte kopieren Sie sie und laden Sie die Seite neu."
+)
+KEINE_ABSCHNITTE: Final = (
+    'Das Dokument besteht nicht aus Abschnitten der Gliederung (<section data-abschnitt="…">); '
+    "Text außerhalb eines Abschnitts ginge verloren."
+)
+TEXT_IM_DOKUMENT: Final = "Dieser Text steht im Dokument der Vorlage und wird im Vorlageneditor geändert."
 NUMMER_NUR_EINSTELLUNGEN: Final = "Eine Nummer von Hand (Altbestand) setzt nur, wer die Einstellungen verwalten darf."
 NUMMER_FEST: Final = "Die Nummer ist vergeben und bleibt unverändert."
 KOERPERSCHAFT_FEST: Final = "Die Körperschaft ist fest, seit die Vorlage ihre Nummer hat."
@@ -68,6 +101,8 @@ FREIGEGEBEN: Final = ("approved", "scheduled", "completed")
 INHALT: Final = (
     "name",
     "paper_type",
+    "kind",
+    "content_html",
     "main_text",
     "resolution_text",
     "has_financial_impact",
@@ -102,7 +137,31 @@ def anlegen(kontext: Kontext) -> HandlerResult:
     """Vorlage anlegen; die Nummer vergibt der Nummernkreis (beim Speichern oder bei der Freigabe)."""
     paper = SessionPaper(tenant=kontext.tenant, created_by=kontext.session_user)
     _speichern(kontext, paper)
+    _beratungsfolge_anlegen(kontext, paper)
     return kontext.quittung(paper, status=paper.status)
+
+
+def _beratungsfolge_anlegen(kontext: Kontext, paper: SessionPaper) -> None:
+    """Standard-Beratungsfolge der Vorlagenart (Issue #150) an eine neue Vorlage; inaktive Gremien entfallen."""
+    stationen = vorlagenart_service.regeln(vorlagenart_service.art_fuer(paper), paper.paper_type).beratungsfolge
+    if not stationen:
+        return
+    gremien = {
+        str(gremium.pk): gremium
+        for gremium in SessionOrganization.objects.filter(
+            tenant=kontext.tenant, is_active=True, pk__in=[s.gremium for s in stationen]
+        )
+    }
+    with hub_events.track(kontext.tenant) as tracked:
+        tracked.paper(paper)
+        for nummer, station in enumerate((s for s in stationen if s.gremium in gremien), start=1):
+            SessionConsultation.objects.create(
+                paper=paper,
+                organization=gremien[station.gremium],
+                role=station.rolle,
+                authoritative=station.rolle == "decision",
+                order=nummer,
+            )
 
 
 @befehl(AENDERN, recht="edit_papers")
@@ -126,14 +185,23 @@ def _speichern(kontext: Kontext, paper: SessionPaper) -> None:
         paper.name = kontext.texte("name")["name"]
     for feld in TEXTE:
         if feld in inhalt:
-            setattr(paper, feld, str(inhalt[feld]).strip())
+            wert = str(inhalt[feld]).strip()
+            # Mit Dokument (Issue #150) kommen die Texte aus seinen Abschnitten: sonst liefen Dokument und Felder
+            # auseinander, und das nächste Speichern im Editor überschriebe den Text still
+            if wert != (getattr(paper, feld) or "") and _text_im_dokument(paper, feld):
+                raise CommandError.rule(TEXT_IM_DOKUMENT, feld)
+            setattr(paper, feld, wert)
     for feld in ("paper_type", "is_public", "has_financial_impact"):
         if feld in inhalt:
             setattr(paper, feld, inhalt[feld])
+    if "paper_type" in inhalt and paper.kind is not None and paper.kind.paper_type != paper.paper_type:
+        paper.kind = None  # Andere Grundart: erste aktive Art zur neuen Grundart
     for feld in ("date", "deadline"):
         if feld in inhalt:
             setattr(paper, feld, datetime.date.fromisoformat(inhalt[feld]) if inhalt[feld] else None)
     fehler = {feld: NICHT_GEFUNDEN for feld in _VERWEISE if feld in inhalt and not _verweis(kontext, paper, feld)}
+    if "kind" in inhalt and not _art(kontext, paper):
+        fehler["kind"] = NICHT_GEFUNDEN
     if "body" in inhalt and not _koerperschaft(kontext, paper, hatte_nummer):
         fehler["body"] = NICHT_GEFUNDEN
     if fehler:
@@ -175,6 +243,10 @@ def _speichern(kontext: Kontext, paper: SessionPaper) -> None:
             paper.approved_at = None
             paper.approved_on_behalf_of = None
     _nummer(kontext, paper, hatte_nummer)
+    if paper.content_html and not gesperrt:
+        # Geänderte Angaben (Datum, Federführung, Nummer …) stehen über die Platzhalter auch in den Textfeldern
+        for feld, wert in vorlage_ausgabe.felder_ableiten(paper).items():
+            setattr(paper, feld, wert)
     try:
         # Drehscheibe (Issue #534): angelegt, geändert, zurück in den Entwurf – samt TOPs mit ihrem Betreff
         with hub_events.track(kontext.tenant) as tracked:
@@ -184,8 +256,31 @@ def _speichern(kontext: Kontext, paper: SessionPaper) -> None:
         raise CommandError.of(409, "nummernkreis", str(exc)) from None
 
 
+def _text_im_dokument(paper: SessionPaper, feld: str) -> bool:
+    """Kommt das Textfeld aus dem Dokument? Die Erläuterung der Finanzen nur, wenn es den Abschnitt hat."""
+    if not paper.content_html:
+        return False
+    return feld != "financial_impact_note" or vorlagen_inhalt.hat_abschnitt(
+        paper.content_html, hausvorlage_service.FINANZEN
+    )
+
+
 def _wert(paper: SessionPaper, feld: str) -> Any:
     return getattr(paper, feld)
+
+
+def _art(kontext: Kontext, paper: SessionPaper) -> bool:
+    """Vorlagenart des Mandanten setzen (aktiv oder unverändert) samt ihrer Grundart; False, wenn unbekannt."""
+    kennung = kontext.inhalt["kind"]
+    if not kennung:
+        paper.kind = None
+        return True
+    art = SessionPaperKind.objects.filter(tenant=kontext.tenant, pk=kennung).first()
+    if art is None or (not art.is_active and art.pk != paper.kind_id):
+        return False
+    paper.kind = art
+    paper.paper_type = art.paper_type
+    return True
 
 
 def _verweis(kontext: Kontext, paper: SessionPaper, feld: str) -> bool:
@@ -295,6 +390,9 @@ def vorlegen(kontext: Kontext) -> HandlerResult:
     # Pflichtangabe „Finanzielle Auswirkungen" vor dem Freigabelauf (Issue #81)
     if paper.has_financial_impact is None:
         raise CommandError.of(409, "angabe-fehlt", FINANZEN_FEHLT)
+    fehlt = pflicht_luecken(paper)
+    if fehlt:
+        raise CommandError.of(409, "angabe-fehlt", PFLICHT_FEHLT.format(liste=", ".join(fehlt)))
     paper.status = "review"
     # Drehscheibe (Issue #534): Bearbeitungsstand „In Prüfung“ (nur intern)
     with hub_events.track(kontext.tenant) as tracked:
@@ -302,8 +400,8 @@ def vorlegen(kontext: Kontext) -> HandlerResult:
         paper.save()  # Audit: update über Signal
     # Mitzeichnungskette aus den Regeln aufbauen (Issue #81)
     stationen = cosign_service.build_chain(paper)
-    tenant, person = kontext.tenant, kontext.session_user
-    transaction.on_commit(lambda: paper_mail.notify_approvers(tenant, paper, person), robust=True)
+    # Mail an die Freigabeberechtigten nach dem Festschreiben bzw. als Ereignis für das Abonnement (Issue #529)
+    paper_mail.vorgelegt(kontext.tenant, paper, kontext.session_user)
     return kontext.quittung(paper, status=paper.status, mitzeichnungen=stationen)
 
 
@@ -331,6 +429,8 @@ def freigeben(kontext: Kontext) -> HandlerResult:
             paper.save()  # Audit: approve-Aktion über Signal; vergibt ggf. die Nummer (Issue #150)
     except NumberingError as exc:
         raise CommandError.of(409, "nummernkreis", f"Freigabe nicht möglich: {exc}") from None
+    # Ablage (Issue #154): Mit der Freigabe abgeschlossen gehen die Anlagen an das DMS, wenn so eingestellt
+    uebergabe.vorlage_freigegeben(paper, von=kontext.session_user)
     return kontext.quittung(paper, status=paper.status, **_vertretung(vertreten))
 
 
@@ -345,6 +445,8 @@ def zurueckweisen(kontext: Kontext) -> HandlerResult:
     paper.approved_by = None
     paper.approved_at = None
     paper.approved_on_behalf_of = None
+    # Für die Mail aus dem Abonnement (Issue #529): Das Ereignis nennt nur die Vorlage
+    paper.rejection_note = kommentar
     with audit.in_vertretung(vertreten):
         with hub_events.track(kontext.tenant) as tracked:
             tracked.paper(paper)
@@ -356,8 +458,7 @@ def zurueckweisen(kontext: Kontext) -> HandlerResult:
             status={"alt": "review", "neu": "draft"},
             zurueckweisungs_kommentar=kommentar[:300],
         )
-    tenant = kontext.tenant
-    transaction.on_commit(lambda: paper_mail.notify_creator_rejected(tenant, paper, kommentar), robust=True)
+    paper_mail.zurueckgewiesen(kontext.tenant, paper, kommentar)
     return kontext.quittung(paper, status=paper.status, **_vertretung(vertreten))
 
 
@@ -409,14 +510,58 @@ def fassung_wiederherstellen(kontext: Kontext) -> HandlerResult:
     if version is None or not paper_version_service.version_visible(kontext.rechte, paper, version):
         raise CommandError.of(404, "nicht-gefunden", FASSUNG_UNBEKANNT)
     try:
-        ergebnis = paper_version_service.restore(
-            paper, version, user=kontext.session_user, permissions=set(kontext.rechte)
-        )
+        ergebnis = paper_version_service.restore(paper, version, user=kontext.session_user, permissions=kontext.rechte)
     except paper_version_service.RestoreRefusedError as exc:
         raise CommandError.of(409, "nicht-wiederherstellbar", str(exc)) from None
     return kontext.quittung(
         ergebnis.version, number=ergebnis.version.number, restored_from=version.number, hints=ergebnis.hints
     )
+
+
+def pflicht_luecken(paper: SessionPaper) -> list[str]:
+    """
+    Was vor der Vorlage zur Freigabe noch fehlt (Issue #150): Pflichtangaben der Vorlagenart und, wenn die Vorlage ein
+    Dokument aus dem Vorlageneditor hat, leere Pflichtabschnitte. Vorlagen ohne Dokument prüft nur die Angabe zu den
+    finanziellen Auswirkungen (wie bisher).
+    """
+    art = vorlagenart_service.art_fuer(paper)
+    regeln = vorlagenart_service.regeln(art, paper.paper_type)
+    fehlt = [
+        vorlagenart_service.PFLICHTANGABEN[feld] for feld in regeln.pflichtangaben if getattr(paper, feld) in (None, "")
+    ]
+    if paper.content_html:
+        fehlt += vorlagen_inhalt.pflichtluecken(paper.content_html, vorlage_ausgabe.dokument(paper).gliederung)
+    return fehlt
+
+
+@befehl(DOKUMENT_SPEICHERN, recht="edit_papers")
+def dokument_speichern(kontext: Kontext) -> HandlerResult:
+    """
+    Dokument aus dem Vorlageneditor speichern: bereinigt, in der Gliederung der Art, mit abgeleiteten Textfeldern.
+    Ab der Vorlage zur Freigabe festgeschrieben wie die übrigen Inhalte; die letzte Bearbeitung (Vier-Augen-Prinzip)
+    hält das Signal der Vorlage fest (``four_eyes_service.track_paper_edit``).
+    """
+    paper = _vorlage(kontext, kontext.inhalt["paper"], sperren=True)
+    if paper_version_service.content_locked(paper):
+        raise CommandError.of(409, "festgeschrieben", paper_version_service.CONTENT_LOCKED_MESSAGE)
+    # Gleichzeitig im Editor: nicht still überschreiben, was jemand anderes inzwischen gespeichert hat
+    basis = kontext.inhalt.get("stand")
+    if basis is not None and basis != vorlagen_inhalt.stand(paper):
+        raise CommandError.of(409, "veraltet", STAND_VERALTET)
+    roh = str(kontext.inhalt["content_html"])
+    if not vorlagen_inhalt.in_abschnitten(roh):
+        raise CommandError.rule(KEINE_ABSCHNITTE, "content_html")
+    gliederung = vorlage_ausgabe.dokument(paper).gliederung
+    paper.content_html = vorlagen_inhalt.normalisieren(roh, gliederung)
+    for feld, wert in vorlage_ausgabe.felder_ableiten(paper).items():
+        setattr(paper, feld, wert)
+    # Drehscheibe (Issue #534): Texte geändert – wie beim Ändern der Vorlage samt TOPs
+    with hub_events.track(kontext.tenant) as tracked:
+        tracked.paper(paper)
+        paper.save()
+    luecken = vorlagen_inhalt.pflichtluecken(paper.content_html, gliederung)
+    # Neuer Stand unter der Sperre: Der Editor baut sein nächstes Speichern darauf auf
+    return kontext.quittung(paper, status=paper.status, pflicht_leer=len(luecken), stand=vorlagen_inhalt.stand(paper))
 
 
 def _vorlage(kontext: Kontext, kennung: Any, *, sperren: bool = False) -> SessionPaper:

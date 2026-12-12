@@ -15,6 +15,7 @@ from typing import Any, cast
 import pytest
 from django.urls import reverse
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.motions import references
 from apps.work.motions.models import Motion, MotionShare
 from insight_core.models import OParlBody, OParlPaper, OParlSource
@@ -68,7 +69,9 @@ def _editor(client: Any, org: Any, motion: Motion) -> str:
 
 
 def _neu(org: Any) -> Any:
-    return Motion.objects.get(organization=org, title="Änderung")
+    return Motion.objects.get(
+        pk__in=pks_wo(Motion.objects.filter(organization=org), "title", lambda w: w == "Änderung")
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -143,7 +146,9 @@ def test_bezugsantrag_ohne_leserecht_kein_vorschlag_kein_titel(
 
     assert antwort.status_code == 200
     assert references.DOCUMENT_NOT_FOUND in antwort.content.decode()
-    assert not Motion.objects.filter(organization=org, title="Änderung").exists()
+    assert not Motion.objects.filter(
+        organization=org, pk__in=pks_wo(Motion.objects.filter(organization=org), "title", lambda w: w == "Änderung")
+    ).exists()
 
 
 @pytest.mark.django_db

@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.filing_settings.save:v1",
+  "title": "Fachregeln der Ablage speichern",
+  "description": "Die Verwaltung wählt das Zielsystem für abgeschlossenes Schriftgut (kein DMS, CMIS 1.1 Browser Binding, xdomea-Nachricht, Ablage als Datei mit Metadaten-XML oder Abholen über die Schnittstelle), je Dokumentart den Zeitpunkt der Übergabe und die Löschfrist der schreibgeschützten Kopie in mandari. Nur die genannten Felder ändern sich. Adresse und Zugang des DMS gehören zur Anbindung des Ausgangsadapters, nicht zu diesem Befehl. Recht im Mandanten: Einstellungen verwalten; nur die Person selbst. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ziel"
+  ],
+  "properties": {
+    "ziel": {
+      "title": "Zielsystem",
+      "description": "Leer: kein DMS, mandari bleibt führend.",
+      "type": "string",
+      "enum": [
+        "",
+        "cmis",
+        "xdomea",
+        "datei",
+        "abholen"
+      ]
+    },
+    "zeitpunkt_vorlage": {
+      "title": "Vorlagen mit Anlagen",
+      "description": "Zeitpunkt der Übergabe.",
+      "type": "string",
+      "enum": [
+        "freigabe",
+        "beschluss",
+        "aus"
+      ]
+    },
+    "zeitpunkt_niederschrift": {
+      "title": "Niederschriften",
+      "description": "Zeitpunkt der Übergabe.",
+      "type": "string",
+      "enum": [
+        "genehmigung",
+        "aus"
+      ]
+    },
+    "zeitpunkt_beschluss": {
+      "title": "Beschlussauszüge",
+      "description": "Zeitpunkt der Übergabe.",
+      "type": "string",
+      "enum": [
+        "beschluss",
+        "genehmigung",
+        "aus"
+      ]
+    },
+    "zeitpunkt_sitzung": {
+      "title": "Einladung und Sitzungsmappe",
+      "description": "Zeitpunkt der Übergabe.",
+      "type": "string",
+      "enum": [
+        "genehmigung",
+        "ladung",
+        "aus"
+      ]
+    },
+    "kopie_loeschen_monate": {
+      "title": "Löschfrist der Kopie (Monate)",
+      "description": "Die schreibgeschützte Kopie in mandari wird so viele Monate nach der Übergabe gelöscht; null: nie.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "maximum": 600
+    }
+  },
+  "examples": [
+    {
+      "ziel": "cmis",
+      "zeitpunkt_vorlage": "beschluss",
+      "kopie_loeschen_monate": null
+    },
+    {
+      "ziel": ""
+    }
+  ]
+}

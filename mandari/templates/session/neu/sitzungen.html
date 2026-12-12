@@ -4,14 +4,16 @@ Sitzungen im neuen Rahmen (Issue #944, Bereich Sitzungen, Reiter „Alle Sitzung
 Hauptaktion „Neue Sitzung“, Filter wie bisher (Suche, Gremium, Körperschaft, Status, Wahlperiode; Parameter q,
 organization, body, state, term, from, to, page), darunter die Sitzungen als Liste ohne Tabelle: Datum, Titel, Gremien,
 Ort und Stand stapeln sich am Handy, statt seitlich überzulaufen. Kontext: MeetingListView; die bisherige Seite bleibt
-session/meetings/list.html.
+session/meetings/list.html. Echtzeit (Issue #1821): Kopfband und Liste laden über die Seite nach, wenn sich eine
+Sitzung des Mandanten ändert (echtzeit_liste: gremiensitzungen.<mandant>, mit mandantenweitem NÖ-Recht auch
+gremiensitzungen_noe.<mandant>); die Filterzeile liegt außerhalb und bleibt, wie sie ist.
 {% endcomment %}
 
 {% block page_title %}Sitzungen{% endblock %}
 {% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
-<c-rahmen.kopfband titel="Sitzungen" text="{{ paginator.count }} Sitzung{{ paginator.count|pluralize:'en' }}{% if request.GET.q or request.GET.organization or request.GET.state or request.GET.term or request.GET.body or request.GET.from or request.GET.to %} für die gewählten Filter{% endif %}, die neuesten zuerst." dicht>
+<c-rahmen.kopfband titel="Sitzungen" id="sitzungen-kopf" data-echtzeit="{{ echtzeit_liste }}" data-echtzeit-seite="1" text="{{ paginator.count }} Sitzung{{ paginator.count|pluralize:'en' }}{% if request.GET.q or request.GET.organization or request.GET.state or request.GET.term or request.GET.body or request.GET.from or request.GET.to %} für die gewählten Filter{% endif %}, die neuesten zuerst." dicht>
     {% if "create_meetings" in permission_checker.permissions %}
     <c-slot name="aktionen"><c-ui.button href="{% url 'session:meeting_create' tenant_slug=tenant_slug %}" size="sm" icon="plus">Neue Sitzung</c-ui.button></c-slot>
     {% endif %}
@@ -50,6 +52,7 @@ session/meetings/list.html.
     {% endif %}
 </form>
 
+<div id="sitzungen-liste" data-echtzeit="{{ echtzeit_liste }}" data-echtzeit-seite="1">
 {% if meetings %}
 <ul class="mt-4 border-t border-gray-200 dark:border-gray-800" data-testid="sitzungsliste">
     {% for meeting in meetings %}
@@ -83,4 +86,5 @@ session/meetings/list.html.
     </p>
 </div>
 {% endif %}
+</div>
 {% endblock %}

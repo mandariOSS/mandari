@@ -100,6 +100,13 @@ Umzug: `scripts/check_ris_access_ratchet.py` zählt den Portal-Code in `insight_
 Session (`DecisionSubscription`) und Work (`ContactRequest`) gelöst sind; sonst bräuchte `apps/portal` neue
 import-linter-Ausnahmen.
 
+## Nachtrag vom 03.12.2026: Portal-Code liest nur über die Fassade (#1593)
+
+Mit dem zweiten Schritt lesen auch Dienste, Befehle und Detailseiten des Bürgerportals den Bestand nur über
+`hub.ris.selectors` (Kennzahl K5b null). Die Prüfung zählt dafür auch `get_object_or_404` mit einem RIS-Modell und
+`model = OParl…` in Klassen. Die Vorschaubilder der Kommunen-Logos gehören zum Bestand, weil das Modell der Kommune
+sie beim Speichern selbst schreibt.
+
 ## Bezug
 
 - [A1 Schichtenmodell](20260929-schichtenmodell.md), [A2 Ereignistechnik](20260929-ereignistechnik-postgres.md),
