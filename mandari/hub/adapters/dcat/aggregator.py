@@ -12,8 +12,9 @@ die Daten über seine Schnittstelle zugänglich (``DCAT_PUBLISHER_NAME``, ``DCAT
 ``DCAT_CONTACT_EMAIL``). Urheber (``dct:creator``) ist die Kommune, aus deren Ratsinformationssystem die
 Daten stammen; ihr Name ist auch der Text der Namensnennung.
 
-**Lizenz:** die Angabe der Kommune (OParl ``Body.license``), übersetzt in die Lizenzliste von DCAT-AP.de
-(``vokabular.lizenz``). Die Lizenz der Installation (``OPARL_LICENSE_URL``) gilt nur, wenn die Kommune keine
+**Lizenz:** die Angabe der Kommune (OParl ``Body.license``), ohne sie die Lizenz, die die Kommune anderswo erklärt
+hat (``Body.license_declared`` mit Nachweis, etwa ihr Eintrag bei Open.NRW), übersetzt in die Lizenzliste von
+DCAT-AP.de (``vokabular.lizenz``). Die Lizenz der Installation (``OPARL_LICENSE_URL``) gilt nur, wenn die Kommune keine
 angibt (OParl 1.1: ``System.license`` gilt für Objekte ohne eigene Angabe) – nie anstelle einer unbekannten oder
 einschränkenden Angabe der Kommune. Ohne eine zuordenbare offene Lizenz bietet der Katalog die Kommune nicht an:
 Ihr eigener Katalog antwortet mit ``404`` und einem Hinweis, im Gesamtkatalog fehlt sie.
@@ -62,7 +63,8 @@ WEITERLEITUNG_MAX_AGE = 3600
 #: Hinweis, wenn eine Kommune keine zuordenbare offene Lizenz hat
 OHNE_LIZENZ = (
     "Für diese Kommune ist keine offene Lizenz aus der Lizenzliste von DCAT-AP.de bekannt. Ohne Lizenz gibt es "
-    "keinen Katalog; die Lizenz nennt die Kommune in ihrer OParl-Schnittstelle (Body.license)."
+    "keinen Katalog; die Lizenz nennt die Kommune in ihrer OParl-Schnittstelle (Body.license) oder erklärt sie "
+    "in einem Datenportal (beim Betreiber als Lizenz laut Erklärung der Kommune hinterlegt)."
 )
 
 
@@ -144,13 +146,16 @@ def _dienst(datensaetze: tuple[katalog.Datensatz, ...], kennungsbasis: str) -> D
 
 def _lizenz(body: OParlBody) -> vokabular.Lizenz | None:
     """
-    Lizenz der Kommune; die der Installation (``OPARL_LICENSE_URL``) nur, wenn die Kommune keine angibt.
+    Lizenz der Kommune: die Angabe ihrer OParl-Schnittstelle, sonst die Lizenz, die sie anderswo erklärt hat
+    (``license_declared``, gepflegt mit Nachweis, Issue #104); die der Installation (``OPARL_LICENSE_URL``) nur,
+    wenn die Kommune keine angibt.
 
-    Eine unbekannte oder einschränkende Angabe der Kommune (etwa CC BY-NC) ergibt ``None``: Der Katalog darf ihre
-    Daten nicht unter der offenen Lizenz der Installation anbieten.
+    Eine unbekannte oder einschränkende Angabe der Kommune (etwa CC BY-NC oder „other-closed“ bei Open.NRW) ergibt
+    ``None``: Der Katalog darf ihre Daten nicht unter der offenen Lizenz der Installation anbieten.
     """
-    if (body.license or "").strip():
-        return vokabular.lizenz(body.license)
+    for angabe in (body.license, body.license_declared):
+        if (angabe or "").strip():
+            return vokabular.lizenz(angabe)
     return vokabular.lizenz(getattr(settings, "OPARL_LICENSE_URL", ""))
 
 
