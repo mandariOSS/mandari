@@ -32,6 +32,13 @@
 
 [[eintrag]]
 datum = 2026-12-12
+version = "0.15.1"
+bereich = "recherche"
+titel = "Der Filter „Art“ findet auch Anfragen ohne eigene Vorlage."
+text = """Manche Kommunen veröffentlichen Anfragen nur als Punkt der Tagesordnung, mit der Anfrage als Anlage. Wählen Sie in der Suche eine Art wie „Große Anfragen“, erscheinen diese Anfragen jetzt unter ihrer Sitzung mit. Die Zahlen beim Zeitraum zählen außerdem jeden Zeitraum, nicht nur den gewählten."""
+
+[[eintrag]]
+datum = 2026-12-12
 version = "0.15.0"
 bereich = "fraktionssitzungen"
 titel = "Sie sehen, wer eine Sitzung oder einen Termin gerade auch geöffnet hat."
