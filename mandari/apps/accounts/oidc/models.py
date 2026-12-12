@@ -11,7 +11,8 @@ Was mandari ergänzt:
 
 - :class:`OAuthApplication` trägt die erlaubten Scopes je Client (``allowed_scopes``) und einen Schalter
   ``is_active``. Erlaubt sind nur der Code-Ablauf (im Namen einer Person, PKCE S256) und Client Credentials
-  (Dienste), Redirect-URIs nur mit https (http nur für localhost bei ``DEBUG``), Signatur nur RS256, das
+  (Dienste), Redirect-URIs nur mit https (http nur für localhost bei ``DEBUG``; öffentliche Clients nativer
+  Apps auch mit eigenem Schema nach RFC 8252, z. B. ``de.mandari.app:/oauth/callback``), Signatur nur RS256, das
   Client-Secret immer gehasht, bei vertraulichen Anwendungen nie leer (#1215).
 - Access- und Refresh-Token stehen nicht im Klartext in der Datenbank: Mit
   ``COMPLIANT_BCP_RFC9700_TOKEN_STORAGE`` bleibt ``token`` leer, nachgeschlagen wird über die SHA-256-Prüfsumme
@@ -35,6 +36,7 @@ Die Modelle werden in ``apps/accounts/models.py`` eingebunden und gehören damit
 
 from __future__ import annotations
 
+import re
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -60,6 +62,11 @@ from . import bindings, catalog
 ALLOWED_GRANT_TYPES = (AbstractApplication.GRANT_AUTHORIZATION_CODE, AbstractApplication.GRANT_CLIENT_CREDENTIALS)
 #: Hosts, für die bei ``DEBUG`` auch http-Redirects gelten (Entwicklung auf dem eigenen Rechner)
 LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
+#: Eigenes Schema einer nativen App (RFC 8252, Abschnitt 7.1): umgekehrter Domainname, also mit Punkt, z. B.
+#: ``de.mandari.app``. Schemas ohne Punkt (``app``, ``myapp``) kann jede andere App auf dem Gerät auch beanspruchen.
+PRIVATE_USE_SCHEME = re.compile(r"[a-z][a-z0-9+-]*(\.[a-z0-9+-]+)+")
+#: Schemas, die nie als eigenes Schema einer App gelten
+RESERVED_SCHEMES = frozenset({"http", "https", "javascript", "data", "file", "blob", "about", "mailto", "intent"})
 #: Mindestlänge eines neu eingetragenen Client-Secrets (erzeugt werden 128 Zeichen)
 MIN_SECRET_LENGTH = 32
 #: Grenzen je Anwendung (#1591): Anfragen je Minute über alle Tokens, Einträge je Seite in Listen der Schnittstelle
@@ -90,8 +97,19 @@ def client_secret_problem(secret: str) -> str:
     return ""
 
 
-def redirect_uri_problem(uri: str, *, debug: bool) -> str:
-    """Grund, aus dem eine Redirect-URI nicht taugt, sonst ``""``. Verglichen wird später immer exakt."""
+def is_private_use_scheme(scheme: str) -> bool:
+    """Ist das ein eigenes Schema einer nativen App nach RFC 8252 (umgekehrter Domainname, kleingeschrieben)?"""
+    return scheme not in RESERVED_SCHEMES and PRIVATE_USE_SCHEME.fullmatch(scheme) is not None
+
+
+def redirect_uri_problem(uri: str, *, debug: bool, public: bool = False) -> str:
+    """
+    Grund, aus dem eine Redirect-URI nicht taugt, sonst ``""``. Verglichen wird später immer exakt.
+
+    Öffentliche Clients (native Apps ohne Secret, PKCE ist Pflicht) dürfen nach RFC 8252, Abschnitt 7.1, auf ein
+    eigenes Schema zurückleiten: ``de.mandari.app:/oauth/callback``, mit genau einem Schrägstrich und ohne Host.
+    Vertraulichen Anwendungen bleibt das verwehrt; sie laufen auf einem Server und haben eine https-Adresse.
+    """
     try:
         parts = urlsplit(uri)
     except ValueError:
@@ -104,6 +122,18 @@ def redirect_uri_problem(uri: str, *, debug: bool) -> str:
         return ""
     if parts.scheme == "http":
         return f"{uri}: http ist nur bei DEBUG und nur für localhost erlaubt, sonst https."
+    if public and is_private_use_scheme(parts.scheme):
+        if parts.netloc or not parts.path.startswith("/") or parts.path.startswith("//"):
+            return (
+                f"{uri}: Eigene Schemas nativer Apps ohne Host und mit einem Schrägstrich, "
+                "z. B. de.mandari.app:/oauth/callback."
+            )
+        return ""
+    if public:
+        return (
+            f"{uri}: Nur https-Adressen oder ein eigenes Schema einer nativen App mit umgekehrtem Domainnamen "
+            "(z. B. de.mandari.app:/oauth/callback) sind erlaubt."
+        )
     return f"{uri}: Nur https-Adressen sind erlaubt."
 
 
@@ -214,7 +244,22 @@ class OAuthApplication(AbstractApplication):  # type: ignore[misc]  # Bibliothek
         return bool(self.jwks)
 
     def get_allowed_schemes(self) -> list[str]:
-        return ["https", "http"] if settings.DEBUG else ["https"]
+        """
+        Schemas, auf die mandari nach der Anmeldung zurückleitet: https (bei ``DEBUG`` auch http).
+
+        Öffentliche Clients bekommen dazu die eigenen Schemas ihrer eingetragenen Redirect-URIs (RFC 8252). Die
+        Bibliothek prüft damit beim Eintragen und beim Zurückleiten; die Adresse selbst muss weiter exakt stimmen.
+        """
+        schemes = ["https", "http"] if settings.DEBUG else ["https"]
+        if self.client_type == AbstractApplication.CLIENT_PUBLIC:
+            for uri in str(self.redirect_uris or "").split():
+                try:
+                    scheme = urlsplit(uri).scheme
+                except ValueError:
+                    continue  # Die Prüfung der Redirect-URIs meldet die unlesbare Adresse.
+                if is_private_use_scheme(scheme) and scheme not in schemes:
+                    schemes.append(scheme)
+        return schemes
 
     def is_usable(self, request: Any) -> bool:
         return bool(self.is_active) and self.authorization_grant_type in ALLOWED_GRANT_TYPES
@@ -232,7 +277,9 @@ class OAuthApplication(AbstractApplication):  # type: ignore[misc]  # Bibliothek
                 "Erlaubt sind nur der Code-Ablauf (Authorization Code mit PKCE) und Client Credentials."
             )
         for uri in self.redirect_uris.split():
-            problem = redirect_uri_problem(uri, debug=bool(settings.DEBUG))
+            problem = redirect_uri_problem(
+                uri, debug=bool(settings.DEBUG), public=self.client_type == AbstractApplication.CLIENT_PUBLIC
+            )
             if problem:
                 errors.setdefault("redirect_uris", []).append(problem)
 

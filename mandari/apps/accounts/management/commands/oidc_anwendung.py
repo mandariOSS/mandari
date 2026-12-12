@@ -37,12 +37,13 @@ Secret. Anleitung: ``docs/schnittstelle/anmeldung.md#teil-b-betrieb``.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError, CommandParser
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from oauth2_provider.generators import generate_client_id, generate_client_secret
 from oauth2_provider.settings import oauth2_settings
@@ -58,6 +59,8 @@ TYPES: dict[str, str] = {
     "oeffentlich": OAuthApplication.CLIENT_PUBLIC,
 }
 GRANTS = (OAuthApplication.GRANT_AUTHORIZATION_CODE, OAuthApplication.GRANT_CLIENT_CREDENTIALS)
+#: Feste Client-ID (``--client-id``), etwa ``de.mandari.app``
+FESTE_CLIENT_ID = re.compile(r"[A-Za-z0-9._-]{8,100}")
 TYPE_LABELS: dict[str, str] = {
     OAuthApplication.CLIENT_CONFIDENTIAL: "vertraulich",
     OAuthApplication.CLIENT_PUBLIC: "öffentlich",
@@ -136,6 +139,15 @@ class Command(BaseCommand):
             action="append",
             metavar="SCOPE",
             help=f"Erlaubter Scope aus dem Katalog, wiederholbar: {', '.join(s.name for s in catalog.CATALOG)}.",
+        )
+        anlegen.add_argument(
+            "--client-id",
+            dest="feste_client_id",
+            metavar="ID",
+            help=(
+                "Feste Client-ID statt einer zufälligen, etwa de.mandari.app für die mandari App, die auf jeder "
+                "Installation dieselbe ist (Buchstaben, Ziffern, Punkt, Bindestrich, Unterstrich; 8 bis 100 Zeichen)."
+            ),
         )
         anlegen.add_argument(
             "--skip-authorization",
@@ -237,11 +249,22 @@ class Command(BaseCommand):
                 "OIDC_RSA_PRIVATE_KEY). „manage.py oidc_pruefen“ zeigt, was fehlt."
             )
 
+        client_id = generate_client_id()
+        # Nur eine fehlende Option ergibt eine zufällige ID; ein leerer Wert (etwa eine leere Variable) ist ein Fehler.
+        if options.get("feste_client_id") is not None:
+            client_id = str(options["feste_client_id"]).strip()
+            if not FESTE_CLIENT_ID.fullmatch(client_id):
+                raise CommandError(
+                    "--client-id: 8 bis 100 Zeichen aus Buchstaben, Ziffern, Punkt, Bindestrich und Unterstrich."
+                )
+            if OAuthApplication.objects.filter(client_id=client_id).exists():
+                raise CommandError(f"--client-id: Eine Anwendung mit der Client-ID {client_id} gibt es schon.")
+
         secret = generate_client_secret()
         form = OAuthApplicationForm(
             data={
                 "name": name,
-                "client_id": generate_client_id(),
+                "client_id": client_id,
                 "client_secret": secret,
                 "client_type": client_type,
                 "authorization_grant_type": grant,
@@ -265,18 +288,26 @@ class Command(BaseCommand):
                     meldungen.append(f"{label}: {error}" if label else str(error))
             raise CommandError("Anwendung nicht angelegt:\n" + "\n".join(f"- {meldung}" for meldung in meldungen))
 
-        with transaction.atomic():
-            application: OAuthApplication = form.save()
-            audit.write(
-                audit.EVENT_APPLICATION,
-                None,
-                aktion="angelegt",
-                anwendung=application.client_id,
-                name=application.name,
-                durch=audit.BY_COMMAND,
-                bindung=application.binding or None,
-                anmeldung="private_key_jwt" if application.uses_private_key_jwt else None,
-            )
+        try:
+            with transaction.atomic():
+                application: OAuthApplication = form.save()
+                audit.write(
+                    audit.EVENT_APPLICATION,
+                    None,
+                    aktion="angelegt",
+                    anwendung=application.client_id,
+                    name=application.name,
+                    durch=audit.BY_COMMAND,
+                    bindung=application.binding or None,
+                    anmeldung="private_key_jwt" if application.uses_private_key_jwt else None,
+                )
+        except IntegrityError:
+            # Ein zweiter Aufruf hat dieselbe Client-ID zwischen Prüfung und Speichern angelegt.
+            if OAuthApplication.objects.filter(client_id=client_id).exists():
+                raise CommandError(
+                    f"--client-id: Eine Anwendung mit der Client-ID {client_id} gibt es schon."
+                ) from None
+            raise
 
         self.stdout.write(self.style.SUCCESS(f"Anwendung „{application.name}“ angelegt."))
         self._details(application)
