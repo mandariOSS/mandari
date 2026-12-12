@@ -388,7 +388,8 @@ def _iter_file_objects(kennungen: list[uuid.UUID]) -> Iterator[tuple[uuid.UUID, 
     for start in range(0, len(kennungen), _CHUNK):
         block = kennungen[start : start + _CHUNK]
         koepfe = {
-            kopf.pk: kopf for kopf in indexable("files").filter(pk__in=block).only("id", "paper_id", "meeting_id")
+            kopf.pk: kopf
+            for kopf in indexable("files").filter(pk__in=block).only("id", "paper_id", "meeting_id", "agenda_item_id")
         }
         kontexte = file_contexts(koepfe.values())
         for teil in range(0, len(block), _CHUNK_FILES):
@@ -400,7 +401,11 @@ def _iter_file_objects(kennungen: list[uuid.UUID]) -> Iterator[tuple[uuid.UUID, 
                     yield kennung, None, {}
                     continue
                 kopf = koepfe.get(kennung)
-                if kopf is None or (kopf.paper_id, kopf.meeting_id) != (obj.paper_id, obj.meeting_id):
+                if kopf is None or (kopf.paper_id, kopf.meeting_id, kopf.agenda_item_id) != (
+                    obj.paper_id,
+                    obj.meeting_id,
+                    obj.agenda_item_id,
+                ):
                     # Zwischen beiden Abfragen neu zugeordnet: Kontext dieser Datei einzeln
                     kontext = file_contexts([obj]).get(kennung, {})
                 else:
