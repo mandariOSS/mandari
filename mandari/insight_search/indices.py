@@ -213,6 +213,9 @@ def index_configs(synonym_list: list[str]) -> dict[str, dict[str, Any]]:
                     "meeting_name": {"type": "text"},
                     "meeting_date": {"type": "date", "ignore_malformed": True},
                     "agenda_number": {"type": "keyword"},
+                    # Unterlage ohne Vorgang: Tagesordnungspunkt und abgeleitete Art (insight_core.services.search_arten)
+                    "agenda_item_id": {"type": "keyword"},
+                    "art": {"type": "keyword"},
                     "oparl_modified": {"type": "date", "ignore_malformed": True},
                 }
             },
