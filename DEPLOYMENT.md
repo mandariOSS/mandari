@@ -1512,13 +1512,15 @@ Wörtern (ein Tagesordnungspunkt zeigt seine Sitzung und springt zu ihm), an Vor
 | `COMPOSE_PROFILES=vektor` | startet den Dienst `einbettung` (text-embeddings-inference mit bge-m3 auf dem Prozessor) |
 
 Suchanfragen verlassen den Betrieb nie: Sie bettet nur der eigene Dienst ein. Dokumente des Ratsinformationssystems
-sind öffentlich und dürfen über den KI-Anbieter laufen (`VEKTOR_DOKUMENTE=anbieter`, Host in `KI_ERLAUBTE_HOSTS`,
-„KI im Bürgerportal“ an); für die Erstbefüllung ist das Stunden statt Monate.
+sind öffentlich und dürfen über den KI-Anbieter laufen (`VEKTOR_DOKUMENTE=anbieter`: Schlüssel und Adresse aus den
+KI-Einstellungen, Host in `KI_ERLAUBTE_HOSTS`); für die Erstbefüllung ist das Stunden statt Monate. Die Schalter „KI in
+Work“ und „KI im Bürgerportal“ gelten nur den Funktionen für Menschen und dürfen dafür aus bleiben.
 
 **Platz und Speicher:** je Abschnitt rund 3,4 KB auf der Platte (Vektor als `halfvec`, Vorzeichen-Bits, HNSW-Index
 über die Bits), ein Abschnitt je rund 1.000 Zeichen Text. Vorher schätzen:
 `SELECT sum(least(length(text_content), 5000000)) / 1000 AS abschnitte FROM oparl_files WHERE NOT deleted AND
-text_extraction_status = 'completed';` (dazu ein Abschnitt je Vorgang, Sitzung und öffentlichem Tagesordnungspunkt:
+text_extraction_status = 'completed' AND text_content IS NOT NULL;` (ohne die letzte Bedingung zählt `least` leere
+Texte mit 5 Mio. Zeichen; dazu ein Abschnitt je Vorgang, Sitzung und öffentlichem Tagesordnungspunkt:
 `SELECT count(*) FROM oparl_agenda_items WHERE public AND NOT deleted;`). Der Index über die Bits
 (rund 0,4 KB je Abschnitt) sollte in den Arbeitsspeicher von PostgreSQL passen. Der Dienst `einbettung` braucht
 rund 3 GB Arbeitsspeicher (`EINBETTUNG_MEM_LIMIT`, Standard 4g) und 2 Kerne (`EINBETTUNG_CPUS`).

@@ -8,9 +8,11 @@ Zwei Dienste, ein Modell (``VEKTOR_MODELL``, Standard bge-m3):
   von ``docker-compose.yml``. Nur er bettet **Anfragen** ein (``anfrage_vektor``): In einer Anfrage ruft mandari keinen
   externen Dienst auf, und was jemand sucht, verlässt den Betrieb nicht. Er bettet auch alles ein, was nicht
   öffentlich ist (Spur „Suche in Work“, #1698).
-* **anbieter** (``VEKTOR_DOKUMENTE=anbieter``): der KI-Anbieter des Bürgerportals aus den KI-Einstellungen
-  (``apps.common.ki_anbieter.endpunkt_fuer_insight``: nur mit „KI im Bürgerportal“, Host in ``KI_ERLAUBTE_HOSTS``),
-  mit ``VEKTOR_ANBIETER_MODELL``. Nur für **öffentliche** Dokumente des RIS, etwa für die Erstbefüllung: Bei rund
+* **anbieter** (``VEKTOR_DOKUMENTE=anbieter``): der KI-Anbieter der Plattform aus den KI-Einstellungen
+  (``apps.common.ki_anbieter.endpunkt_der_einstellungen``: Schlüssel gespeichert, Host in ``KI_ERLAUBTE_HOSTS``, mit
+  denselben Prüfungen wie jeder Aufruf), mit ``VEKTOR_ANBIETER_MODELL``. Der Schalter ist die Einstellung selbst: Die
+  Schalter „KI in Work“ und „KI im Bürgerportal“ gelten den Funktionen für Menschen (Assistent, Zusammenfassungen) und
+  bleiben davon unberührt. Nur für **öffentliche** Dokumente des RIS, etwa für die Erstbefüllung: Bei rund
   einer Milliarde Token ist ein Anbieter mit Grafikkarten Stunden statt Wochen schneller als ein Prozessor.
 
 Beide liefern Vektoren desselben Modells; jeder Vektor wird auf Länge 1 normiert. Wer andere Dienste oder Modelle
@@ -116,11 +118,12 @@ def lokaler_dienst() -> Einbettungsdienst | None:
 
 
 def anbieter_dienst() -> Einbettungsdienst | None:
-    """Der KI-Anbieter des Bürgerportals mit dem Einbettungsmodell, sonst ``None`` (nur öffentliche Daten)."""
-    from apps.common.ki_anbieter import endpunkt_fuer_insight
+    """Der KI-Anbieter der KI-Einstellungen mit dem Einbettungsmodell, sonst ``None`` (nur öffentliche Daten)."""
+    from apps.common.ki_anbieter import endpunkt_der_einstellungen
 
-    endpunkt = endpunkt_fuer_insight()
-    if endpunkt is None:
+    endpunkt = endpunkt_der_einstellungen()
+    if isinstance(endpunkt, str):
+        logger.warning("Vektorsuche: KI-Anbieter für Dokumente nicht nutzbar: %s", endpunkt)
         return None
     return Einbettungsdienst(
         name=f"anbieter ({endpunkt.host})",
