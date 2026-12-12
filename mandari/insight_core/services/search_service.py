@@ -162,6 +162,79 @@ class RankedHits:
     truncated: set[str] = field(default_factory=set)
 
 
+#: Zählung je Tagesordnungspunkt für Unterlagen ohne Vorgang: verschiedene Punkte, dazu Unterlagen ohne Punkt
+_JE_PUNKT: dict[str, Any] = {
+    "punkte": {"cardinality": {"field": "agenda_item_id"}},
+    "ohne_punkt": {"missing": {"field": "agenda_item_id"}},
+}
+
+
+def _datei_passt(source: Mapping[str, Any], erlaubt: set[str], arten: set[str]) -> bool:
+    """Datei unter dem Filter „Art“: Vorgang zulässig oder, ohne Vorgang, abgeleitete Art gewählt."""
+    if source.get("paper_id"):
+        return str(source["paper_id"]) in erlaubt
+    return bool(arten) and source.get("art") in arten
+
+
+def _mit_vorgang_oder_art(
+    es_query: dict[str, Any], arten: set[str], paper_type: str | list[str] | None = None
+) -> dict[str, Any]:
+    """Dateien unter dem Filter „Art“: mit Vorgang einer der Arten ``paper_type`` (Originalwerte; ``None``: jeder
+    Vorgang) oder ohne Vorgang mit einer der abgeleiteten ``arten``. Dateien mit Vorgang, aber ohne ``paper_type`` im
+    Index (vor dem Neuaufbau, Teildokumente des Ingestors) bleiben drin; ihren Vorgang prüft ``file_paper_filter``."""
+    erlaubt: list[dict[str, Any]]
+    if paper_type is None:
+        erlaubt = [{"exists": {"field": "paper_id"}}]
+    else:
+        erlaubt = [
+            {"terms": {"paper_type": [paper_type] if isinstance(paper_type, str) else list(paper_type)}},
+            {
+                "bool": {
+                    "filter": [{"exists": {"field": "paper_id"}}],
+                    "must_not": [{"exists": {"field": "paper_type"}}],
+                }
+            },
+        ]
+    if arten:
+        erlaubt.append({"terms": {"art": sorted(arten)}})
+    return {"bool": {"must": [es_query], "filter": [{"bool": {"should": erlaubt, "minimum_should_match": 1}}]}}
+
+
+def _nur_ohne_vorgang(es_query: dict[str, Any]) -> dict[str, Any]:
+    """Nur Unterlagen ohne Vorgang mit abgeleiteter Art."""
+    return {
+        "bool": {
+            "must": [es_query],
+            "filter": [{"exists": {"field": "art"}}],
+            "must_not": [{"exists": {"field": "paper_id"}}],
+        }
+    }
+
+
+def _zeitraeume(feld: str, today: str) -> dict[str, Any]:
+    """Zeiträume des Filters: letzte 12 Monate, 2 Jahre, 5 Jahre, älter."""
+    return {
+        "filters": {
+            "filters": {
+                "12m": {"range": {feld: {"gte": f"{today}-12M"}}},
+                "2y": {"range": {feld: {"gte": f"{today}-2y"}}},
+                "5y": {"range": {feld: {"gte": f"{today}-5y"}}},
+                "older": {"range": {feld: {"lt": f"{today}-5y"}}},
+            }
+        }
+    }
+
+
+def _je_punkt(bucket: Mapping[str, Any]) -> int:
+    """Zahl je Tagesordnungspunkt: verschiedene Punkte plus Unterlagen ohne Punkt."""
+    return int(bucket["punkte"]["value"]) + int(bucket["ohne_punkt"]["doc_count"])
+
+
+def _je_art(aggregation: Mapping[str, Any]) -> dict[str, int]:
+    """Arten ohne Vorgang aus einer ``terms``-Aggregation, gezählt je Tagesordnungspunkt (ohne Nullen)."""
+    return {b["key"]: n for b in aggregation.get("buckets", []) if (n := _je_punkt(b))}
+
+
 class ElasticsearchService:
     """Service für Elasticsearch-Integration in Django."""
 
@@ -267,8 +340,12 @@ class ElasticsearchService:
         ranking: str | None = None,
         sources: Mapping[str, list[str]] | None = None,
         boost: RelationBoost | None = None,
+        file_arten: set[str] | None = None,
     ) -> RankedHits:
         """Schritt 1: Rangfolge der besten ``depth`` Treffer je Index, gemischt; ohne Dokumentinhalte.
+
+        ``file_arten`` (Filter „Art“): Dateien nur mit Vorgang der Art ``paper_type`` oder ohne Vorgang mit einer dieser
+        abgeleiteten Arten (``search_arten``), schon in der Abfrage, damit andere Dateien die Tiefe nicht verbrauchen.
 
         ``depth`` gilt für alle Indexe oder je Index; ``sources`` nennt je Index Felder, die schon dieser
         Schritt liefert (etwa ``paper_id`` der Dateien für die Gruppierung). ``boost`` gewichtet nach dem Bezug
@@ -280,7 +357,7 @@ class ElasticsearchService:
         name_part_is_rare = version == "v2" and bool(query) and self._name_part_is_rare(query, body_id, body_ids)
 
         def build(index_name: str, fuzzy: bool) -> dict[str, Any]:
-            return self._build_query(
+            es_query = self._build_query(
                 query,
                 body_id,
                 index_name,
@@ -293,6 +370,9 @@ class ElasticsearchService:
                 fuzzy=fuzzy,
                 name_part_is_rare=name_part_is_rare,
             )
+            if file_arten is not None and index_name == INDEX_FILES:
+                return _mit_vorgang_oder_art(es_query, file_arten, paper_type)
+            return es_query
 
         depths = depth if isinstance(depth, Mapping) else dict.fromkeys(index_names, depth)
         felder = sources or {}
@@ -465,12 +545,15 @@ class ElasticsearchService:
         kinds: set[str] | None = None,
         boost: RelationBoost | None = None,
         hybrid: bool | None = None,
+        file_arten: set[str] | None = None,
     ) -> dict[str, Any]:
         """Treffer nach Vorgang gruppiert (Konzept Insight-Suche, P0.5).
 
         ``file_paper_filter`` bekommt die Vorgänge der gefundenen Dateien und gibt die zulässigen zurück (Filter
         „Art“: Dateien tragen im Index keine Art, P0 filtert sie über ihren Vorgang nach). Dateien ohne
-        zulässigen Vorgang entfallen dann; die Zahl zählt die gebildeten Gruppen. ``weights`` überschreibt die
+        zulässigen Vorgang entfallen dann, außer Unterlagen ohne Vorgang, deren abgeleitete Art (``art`` im Index,
+        ``search_arten``) in ``file_arten`` steht: etwa Anfragen, die eine Quelle nur als Tagesordnungspunkt liefert.
+        Die Zahl zählt die gebildeten Gruppen. ``weights`` überschreibt die
         Gewichte der Rangfusion (Index mit 0 wird nur gezählt), ``kinds`` behält nur Gruppen dieser Arten
         (``paper``, ``meeting``, ``file``, ``person``, ``organization``) – so zählt ein Aufruf für alle Reiter.
         ``boost`` gewichtet nach dem Bezug einer Organisation (Work); die Treffermenge bleibt dieselbe.
@@ -512,14 +595,16 @@ class ElasticsearchService:
             paper_type=paper_type,
             sort=sort,
             ranking=ranking,
-            sources={INDEX_FILES: ["paper_id", "meeting_id"]},
+            sources={INDEX_FILES: ["paper_id", "meeting_id", "art"]},
             boost=boost,
+            file_arten=(file_arten or set()) if file_paper_filter is not None else None,
         )
         if file_paper_filter is not None and INDEX_FILES in ranked.hits_by_index:
             files = ranked.hits_by_index[INDEX_FILES]
             erlaubt = file_paper_filter({str((h.get("_source") or {}).get("paper_id")) for h in files} - {"None"})
+            arten = file_arten or set()
             ranked.hits_by_index[INDEX_FILES] = [
-                h for h in files if str((h.get("_source") or {}).get("paper_id")) in erlaubt
+                h for h in files if _datei_passt(h.get("_source") or {}, erlaubt, arten)
             ]
         if hybrid is None:
             hybrid = getattr(settings, "SUCHE_HYBRID", "aus") == "aktiv"
@@ -540,7 +625,8 @@ class ElasticsearchService:
         if file_paper_filter is not None:
             counts = {
                 "vorgaenge": sum(1 for g in groups if g["kind"] == "paper"),
-                "unterlagen": 0,
+                # Unterlagen ohne Vorgang mit passender abgeleiteter Art (unter ihrer Sitzung gruppiert)
+                "unterlagen": sum(1 for g in groups if g["kind"] in ("meeting", "file")),
                 "meetings": ranked.totals_by_index.get(INDEX_MEETINGS, 0),
                 "persons": ranked.totals_by_index.get(INDEX_PERSONS, 0),
                 "organizations": ranked.totals_by_index.get(INDEX_ORGANIZATIONS, 0),
@@ -580,58 +666,123 @@ class ElasticsearchService:
         today: str = "now/d",
         organization_name: str | None = None,
     ) -> dict[str, Any]:
-        """Zähler für die Filter „Art“ (Originalwerte von ``paper_type``) und „Zeitraum“ über die Vorgänge.
+        """Zähler für die Filter „Art“ (Originalwerte von ``paper_type``) und „Zeitraum“.
 
-        Ohne den Art-Filter selbst, damit die anderen Arten wählbar bleiben; mit derselben Mindestrelevanz wie
-        die Liste und mit dem Gremium-Filter (``organization_name``, Work), wenn gesetzt. Ohne Bezug (Work): Er
-        ordnet nur um und ändert keine Zahl. Zeitraum: letzte 12 Monate, 2 Jahre, 5 Jahre, älter
-        (``filters``-Aggregation auf ``date``).
+        Jeder Filter zählt ohne sich selbst, damit die anderen Werte wählbar bleiben: „Art“ im gewählten Zeitraum,
+        „Zeitraum“ ohne den gewählten Zeitraum (bis 0.15.0 im gewählten, sodass jeder andere Zeitraum 0 zeigte). Den
+        Zeitraum gibt es auch je Art (``periods_by_type``), damit die Seite ihn mit der gewählten Art zählen kann, ohne
+        ein zweites Mal zu fragen. Dazu die Unterlagen ohne Vorgang mit abgeleiteter Art (``search_arten``, etwa
+        Anfragen, die eine Quelle nur als Tagesordnungspunkt liefert), gezählt je Tagesordnungspunkt:
+        ``arten_ohne_vorgang`` im gewählten Zeitraum, ``perioden_ohne_vorgang`` je Zeitraum und Art.
+
+        Mit derselben Mindestrelevanz wie die Liste und mit dem Gremium-Filter (``organization_name``, Work), wenn
+        gesetzt. Ohne Bezug (Work): Er ordnet nur um und ändert keine Zahl. Zeitraum: letzte 12 Monate, 2 Jahre,
+        5 Jahre, älter (``filters``-Aggregation auf ``date`` bzw. ``meeting_date``).
         """
         version = ranking_version(ranking)
-        es_query = self._build_query(
-            query,
-            body_id,
-            INDEX_PAPERS,
-            date_from=date_from,
-            date_to=date_to,
-            body_ids=body_ids,
-            ranking=version,
-            organization_name=organization_name,
-        )
-        leer: dict[str, Any] = {"paper_types": {}, "periods": {}}
+        leer: dict[str, Any] = {
+            "paper_types": {},
+            "periods": {},
+            "periods_by_type": {},
+            "arten_ohne_vorgang": {},
+            "perioden_ohne_vorgang": {},
+        }
+        bereich: dict[str, Any] = {"body_ids": body_ids, "ranking": version, "organization_name": organization_name}
         try:
             if not self.client.indices.exists(index=INDEX_PAPERS):
                 return leer
-            probe = self.client.search(index=INDEX_PAPERS, body={"query": es_query, "size": 1, "_source": False})
-            bester = float(probe["hits"].get("max_score") or 0)
-            relevanz = float(getattr(settings, "SEARCH_MIN_RELEVANCE", 0.05)) if version == "v2" and query else 0.0
-            body: dict[str, Any] = {
-                "query": es_query,
-                "size": 0,
-                "aggs": {
-                    "art": {"terms": {"field": "paper_type", "size": 200}},
-                    "zeitraum": {
-                        "filters": {
-                            "filters": {
-                                "12m": {"range": {"date": {"gte": f"{today}-12M"}}},
-                                "2y": {"range": {"date": {"gte": f"{today}-2y"}}},
-                                "5y": {"range": {"date": {"gte": f"{today}-5y"}}},
-                                "older": {"range": {"date": {"lt": f"{today}-5y"}}},
-                            }
-                        }
-                    },
-                },
-            }
-            if relevanz > 0 and bester > 0:
-                body["min_score"] = bester * relevanz
-            aggs = self.client.search(index=INDEX_PAPERS, body=body)["aggregations"]
+            arten = {"art": {"terms": {"field": "paper_type", "size": 200}}}
+            zeitraum = {"zeitraum": {**_zeitraeume("date", today), "aggs": arten}}
+            vorgaenge = self._zaehlen(
+                INDEX_PAPERS,
+                lambda **datum: self._build_query(query, body_id, INDEX_PAPERS, **datum, **bereich),
+                arten,
+                zeitraum,
+                version,
+                query,
+                date_from=date_from,
+                date_to=date_to,
+            )
         except Exception as e:  # ohne Zähler bleiben die Filter nutzbar
             logger.warning(f"Filterzähler nicht ermittelbar: {e}")
             return leer
+        unterlagen: dict[str, Any] = {}
+        try:
+            if self.client.indices.exists(index=INDEX_FILES):
+                art = {"art": {"terms": {"field": "art", "size": 20}, "aggs": _JE_PUNKT}}
+                unterlagen = self._zaehlen(
+                    INDEX_FILES,
+                    lambda **datum: self._build_query(query, body_id, INDEX_FILES, **datum, **bereich),
+                    art,
+                    {"zeitraum": {**_zeitraeume("meeting_date", today), "aggs": art}},
+                    version,
+                    query,
+                    date_from=date_from,
+                    date_to=date_to,
+                    einschraenken=_nur_ohne_vorgang,
+                )
+        except Exception as e:  # etwa ``art`` ohne Zuordnung als keyword: die Vorgänge zählen trotzdem
+            logger.warning(f"Filterzähler der Unterlagen ohne Vorgang nicht ermittelbar: {e}")
+        perioden = vorgaenge["zeitraum"]["buckets"]
+        ohne_vorgang = unterlagen.get("zeitraum", {}).get("buckets", {})
         return {
-            "paper_types": {b["key"]: int(b["doc_count"]) for b in aggs["art"]["buckets"]},
-            "periods": {k: int(v["doc_count"]) for k, v in aggs["zeitraum"]["buckets"].items()},
+            "paper_types": {b["key"]: int(b["doc_count"]) for b in vorgaenge["art"]["buckets"]},
+            "periods": {k: int(v["doc_count"]) for k, v in perioden.items()},
+            "periods_by_type": {
+                k: {b["key"]: int(b["doc_count"]) for b in v["art"]["buckets"]} for k, v in perioden.items()
+            },
+            "arten_ohne_vorgang": _je_art(unterlagen.get("art", {})),
+            "perioden_ohne_vorgang": {k: _je_art(v["art"]) for k, v in ohne_vorgang.items()},
         }
+
+    def _zaehlen(
+        self,
+        index_name: str,
+        abfrage: Callable[..., dict[str, Any]],
+        im_zeitraum: dict[str, Any],
+        je_zeitraum: dict[str, Any],
+        version: str,
+        query: str,
+        *,
+        date_from: str | None,
+        date_to: str | None,
+        einschraenken: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Aggregationen ``im_zeitraum`` mit dem gewählten Zeitraum, ``je_zeitraum`` ohne ihn; ohne gewählten Zeitraum
+        in einer Abfrage. ``abfrage`` baut die Abfrage aus ``date_from``/``date_to``; ``einschraenken`` gilt nur für
+        die Aggregation, die Mindestrelevanz kommt aus der Abfrage selbst (dieselbe Treffermenge wie die Liste)."""
+
+        def zaehlen(es_query: dict[str, Any], aggs: dict[str, Any]) -> dict[str, Any]:
+            gezaehlt = einschraenken(es_query) if einschraenken is not None else es_query
+            return self._aggregieren(index_name, gezaehlt, aggs, version, query, probe=es_query)
+
+        if not (date_from or date_to):
+            return zaehlen(abfrage(), {**im_zeitraum, **je_zeitraum})
+        gewaehlt = zaehlen(abfrage(date_from=date_from, date_to=date_to), im_zeitraum)
+        return {**gewaehlt, **zaehlen(abfrage(), je_zeitraum)}
+
+    def _aggregieren(
+        self,
+        index_name: str,
+        es_query: dict[str, Any],
+        aggs: dict[str, Any],
+        version: str,
+        query: str,
+        *,
+        probe: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Aggregationen mit derselben Mindestrelevanz wie die Liste (v2 mit Suchbegriff); ``probe`` ist die Abfrage,
+        deren bester Treffer die Schwelle bestimmt (Standard: ``es_query``)."""
+        relevanz = float(getattr(settings, "SEARCH_MIN_RELEVANCE", 0.05)) if version == "v2" and query else 0.0
+        body: dict[str, Any] = {"query": es_query, "size": 0, "aggs": aggs}
+        if relevanz > 0:
+            antwort = self.client.search(
+                index=index_name, body={"query": probe or es_query, "size": 1, "_source": False}
+            )
+            bester = float(antwort["hits"].get("max_score") or 0)
+            if bester > 0:
+                body["min_score"] = bester * relevanz
+        return dict(self.client.search(index=index_name, body=body)["aggregations"])
 
     @staticmethod
     def _group_key(index_name: str, hit: Mapping[str, Any]) -> tuple[str, str]:

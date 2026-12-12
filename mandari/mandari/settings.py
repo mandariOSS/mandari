@@ -28,8 +28,9 @@ if env_path.exists():
 _INSECURE_SECRET_KEY = "django-insecure-change-me-in-production-with-a-real-secret-key"
 SECRET_KEY = os.environ.get("SECRET_KEY", "") or _INSECURE_SECRET_KEY
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get("DEBUG", "True").lower() in ("true", "1", "yes")
+# Ohne Angabe aus (Issue #1887): Eine vergessene Variable darf Fehlerseiten mit Einstellungen und Quelltext nie
+# öffentlich machen. Die Entwicklung setzt DEBUG=true ausdrücklich (.env, Block „DEVELOPMENT SETTINGS“).
+DEBUG = os.environ.get("DEBUG", "False").lower() in ("true", "1", "yes")
 
 # Der eingebaute Rückfallschlüssel ist öffentlich und taugt nur für die Entwicklung (DEBUG).
 if not DEBUG and SECRET_KEY == _INSECURE_SECRET_KEY:
@@ -501,10 +502,19 @@ DATABASE_URL = DATABASE_URL.replace("postgresql+asyncpg://", "postgresql://")
 # sie gestartet werden (update.sh, install.sh, deploy.sh, von Hand). Fehlt DB_DIRECT_URL, laufen sie
 # über den Pooler; jede Migration ist eine eigene Transaktion, das geht, ist aber nicht der Normalfall.
 # Ebenso events_after_restore: backup.sh startet es bei der Wiederherstellung, wenn nur postgres läuft
-# und PgBouncer noch nicht.
+# und PgBouncer noch nicht. Und die Vollbauten der Suche (reindex_elasticsearch, suchindex_schatten,
+# vektorindex): Sie lesen ganze Tabellen mit .iterator(). Über den Pooler gibt es keine serverseitigen Cursor,
+# dann lädt psycopg jede Abfrage ganz in den Speicher (656.040 Vorgänge: Abbruch bei 2 GB, 12.12.2026).
 DB_PGBOUNCER = os.environ.get("DB_PGBOUNCER", "false").strip().lower() in ("true", "1", "yes")
 DB_DIRECT_URL = os.environ.get("DB_DIRECT_URL", "").strip().replace("postgresql+asyncpg://", "postgresql://")
-DB_DIRECT_COMMANDS = ("migrate", "safemigrate", "events_after_restore")
+DB_DIRECT_COMMANDS = (
+    "migrate",
+    "safemigrate",
+    "events_after_restore",
+    "reindex_elasticsearch",
+    "suchindex_schatten",
+    "vektorindex",
+)
 if DB_PGBOUNCER and DB_DIRECT_URL and len(sys.argv) > 1 and sys.argv[1] in DB_DIRECT_COMMANDS:
     DATABASE_URL = DB_DIRECT_URL
     DB_PGBOUNCER = False

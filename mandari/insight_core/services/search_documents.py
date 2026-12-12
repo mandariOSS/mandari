@@ -18,6 +18,7 @@ from django.db.models.functions import Substr
 from mandari_dokumente.standardtexte import entfernen as ohne_standardzeilen
 
 from insight_core.services import personenbezug
+from insight_core.services.search_arten import art_ohne_vorgang
 from insight_search import standardtexte
 
 #: Textvorschau eines Vorgangs: höchstens so viele Zeichen je Datei und insgesamt
@@ -238,6 +239,9 @@ def file_to_doc(file, context_info: dict[str, Any] | None = None) -> dict[str, A
         "paper_id": str(file.paper_id) if file.paper_id else None,
         "paper_name": file.paper.name if file.paper else None,
         "paper_reference": file.paper.reference if file.paper else None,
+        # Art des Vorgangs (Originalwert, leer ohne Art): Der Filter „Art“ wirkt so auch bei Dateien schon in der
+        # Abfrage, vor der Tiefe (Issue #1906)
+        "paper_type": (file.paper.paper_type or "") if file.paper else None,
         "meeting_id": str(file.meeting_id) if file.meeting_id else None,
         "oparl_modified": file.oparl_modified.isoformat() if file.oparl_modified else None,
         # Context fields (Gremium, Sitzung, TOP)
@@ -245,6 +249,10 @@ def file_to_doc(file, context_info: dict[str, Any] | None = None) -> dict[str, A
         "meeting_name": None,
         "meeting_date": None,
         "agenda_number": None,
+        # Unterlage ohne Vorgang: Tagesordnungspunkt und abgeleitete Art (Anfragen, die eine Quelle nur als Punkt
+        # liefert, ``search_arten``); mit Vorgang gilt dessen Art
+        "agenda_item_id": None,
+        "art": None,
     }
 
     if context_info is None:
@@ -255,6 +263,11 @@ def file_to_doc(file, context_info: dict[str, Any] | None = None) -> dict[str, A
         doc["meeting_name"] = context_info.get("meeting_name")
         doc["meeting_date"] = context_info.get("meeting_date")
         doc["agenda_number"] = context_info.get("agenda_number")
+    if not file.paper_id:
+        punkt = (context_info or {}).get("agenda_item_id")
+        doc["agenda_item_id"] = str(punkt) if punkt else None
+        # Der Dateiname nennt manchmal Personen; die Art selbst nennt keine, daher auch bei gekürztem Namen
+        doc["art"] = art_ohne_vorgang((context_info or {}).get("agenda_name"), file.file_name, file.name) or None
 
     return doc
 
@@ -301,7 +314,8 @@ def file_contexts(files: Iterable[Any]) -> dict[Any, dict[str, Any]]:
     wie in der Dokumentliste (``withdrawn_q``).
 
     Rückgabe: Datei (``pk``) → ``{organization_names, meeting_name, meeting_date, agenda_number}``; leer,
-    wenn sich keine Sitzung findet.
+    wenn sich keine Sitzung findet. Hängt eine Datei ohne Vorgang an einem Tagesordnungspunkt (``agenda_item_id``),
+    kommen ``agenda_item_id`` und ``agenda_name`` dazu und dessen Nummer als ``agenda_number`` (eine Abfrage mehr).
     """
     from django.db.models import Q
 
@@ -359,6 +373,19 @@ def file_contexts(files: Iterable[Any]) -> dict[Any, dict[str, Any]]:
             .values_list("external_id", "number")
         )
 
+    # Unterlagen ohne Vorgang am Tagesordnungspunkt (OParl ``auxiliaryFile``/``resolutionFile``): Name und Nummer
+    punkte_ohne_vorgang = {
+        punkt for datei in dateien if not datei.paper_id and (punkt := getattr(datei, "agenda_item_id", None))
+    }
+    punkt_je_pk: dict[Any, tuple[Any, Any]] = {}
+    if punkte_ohne_vorgang:
+        punkt_je_pk = {
+            pk: (name, number)
+            for pk, name, number in OParlAgendaItem.objects.filter(pk__in=punkte_ohne_vorgang, deleted=False)
+            .exclude(withdrawn_q())
+            .values_list("pk", "name", "number")
+        }
+
     kontexte: dict[Any, dict[str, Any]] = {}
     for datei in dateien:
         sitzung: Any = None
@@ -370,13 +397,17 @@ def file_contexts(files: Iterable[Any]) -> dict[Any, dict[str, Any]]:
                 nummer = nummer_je_punkt.get(beratung.agenda_item_external_id)
         if sitzung is None and datei.meeting_id:
             sitzung = sitzung_je_pk.get(datei.meeting_id)
+        punkt_pk = getattr(datei, "agenda_item_id", None) if not datei.paper_id else None
+        punkt = punkt_je_pk.get(punkt_pk) if punkt_pk else None
         if sitzung is None:
-            kontexte[datei.pk] = {}
+            kontexte[datei.pk] = {"agenda_item_id": punkt_pk, "agenda_name": punkt[0]} if punkt else {}
             continue
         kontexte[datei.pk] = {
             "organization_names": [org.name for org in sitzung.organizations.all() if org.name],
             "meeting_name": sitzung.get_display_name(),
             "meeting_date": sitzung.start.isoformat() if sitzung.start else None,
-            "agenda_number": nummer,
+            "agenda_number": nummer if punkt is None else (punkt[1] or nummer),
         }
+        if punkt is not None:
+            kontexte[datei.pk].update(agenda_item_id=punkt_pk, agenda_name=punkt[0])
     return kontexte

@@ -22,6 +22,7 @@ from django.utils.text import slugify
 from hub.ris.vorlagennummer import RANG_GENAU, nummer_in_text, sieht_wie_nummer_aus
 
 from .search_absicht import hat_artwort
+from .search_arten import klasse_der_art, klassen
 from .search_filters import PERIOD_CUSTOM, PERIODS, SORTS, SearchQuery
 from .search_presentation import Links, count_sentence, german_date, normalize_paper_type, present_groups
 
@@ -54,13 +55,7 @@ def papers_of_types(
 
     ``raw`` schränkt zusätzlich auf Originalwerte ein (Filter ``art`` in Work, Issue #853); leer heißt ohne.
     """
-    gewaehlt = set(labels)
-    originale = set(raw)
-
-    def passt(art: str | None) -> bool:
-        if labels and normalize_paper_type(art, body_slug) not in gewaehlt:
-            return False
-        return not originale or (art or "") in originale
+    passt = art_passt(labels, body_slug, raw)
 
     def erlaubt(paper_ids: set[str]) -> set[str]:
         import uuid
@@ -79,11 +74,42 @@ def papers_of_types(
     return erlaubt
 
 
+def art_passt(
+    labels: list[str] | tuple[str, ...], body_slug: str, raw: tuple[str, ...] | list[str] = ()
+) -> Callable[[str | None], bool]:
+    """Passt ein Originalwert der Art zu den gewählten Arten (zusammengefasst, ``gleiche_art``) und zum Filter ``art``
+    aus Work (``raw``, Originalwerte; leer heißt ohne)?"""
+    originale = set(raw)
+
+    def passt(art: str | None) -> bool:
+        label = normalize_paper_type(art, body_slug)
+        if labels and not any(gleiche_art(gewaehlt, label) for gewaehlt in labels):
+            return False
+        return not originale or (art or "") in originale
+
+    return passt
+
+
+def gleiche_art(label: str, andere: str) -> bool:
+    """Meinen zwei Bezeichnungen der Art dasselbe? Gleich oder dieselbe Anfrage (``search_arten``): „Große Anfragen“
+    der Vorgänge und „Große Anfrage“ der Unterlagen ohne Vorgang sind eine Art."""
+    if label == andere:
+        return True
+    klasse = klasse_der_art(label)
+    return bool(klasse) and klasse == klasse_der_art(andere)
+
+
 def raw_types(params: SearchQuery, raw_by_label: Mapping[str, list[str]]) -> list[str] | None:
     """Arten als Originalwerte für den Suchdienst: zusammengefasste Arten und der Filter ``art`` aus Work zugleich."""
     raws: list[str] | None = None
     if params.paper_types:
-        raws = [raw for label in params.paper_types for raw in raw_by_label.get(label, [])] or ["∅"]
+        gewaehlt = [
+            raw
+            for label, originale in raw_by_label.items()
+            if any(gleiche_art(art, label) for art in params.paper_types)
+            for raw in originale
+        ]
+        raws = list(dict.fromkeys(gewaehlt)) or ["∅"]
     if params.paper_type:
         raws = [params.paper_type] if raws is None else ([r for r in raws if r == params.paper_type] or ["∅"])
     return raws
@@ -133,21 +159,22 @@ def build_context(
     boost = _mit_gewichtung(boost, anwendung.gewichtung if anwendung is not None else None)
     if boost is not None:
         scope["boost"] = boost
-    art_counts: dict[str, int] = {}
-    raw_by_label: dict[str, list[str]] = {}
-    for raw, n in facets["paper_types"].items():
-        label = normalize_paper_type(raw, slug) or raw
-        art_counts[label] = art_counts.get(label, 0) + n
-        raw_by_label.setdefault(label, []).append(raw)
-
+    art_counts, raw_by_label = art_zaehler(facets, slug, suche.paper_types)
     arten = sorted(art_counts.items(), key=lambda item: -item[1])[:12]
 
     tab = next(t for t in TABS if t[0] == params.result_type)
     kinds = tab[3]
+    weights = tab[2]
     by_type = bool(suche.paper_types or suche.paper_type)
+    file_arten = arten_ohne_vorgang(suche)
     if by_type:
-        # „Art“ gibt es nur für Vorgänge: Sitzungen und Unterlagen ohne Vorgang fallen mit dem Filter heraus
-        kinds = {"paper"} if kinds is None else kinds & {"paper"}
+        # „Art“ tragen Vorgänge und Unterlagen ohne Vorgang mit abgeleiteter Art (Anfragen nur als
+        # Tagesordnungspunkt, ``search_arten``); diese stehen unter ihrer Sitzung. Sitzungen selbst tragen keine Art:
+        # Sie zählen nur noch, ohne eigene Gruppe
+        erlaubt = {"paper", "meeting", "file"} if file_arten else {"paper"}
+        kinds = erlaubt if kinds is None else kinds & erlaubt
+        if file_arten and weights.get("meetings"):
+            weights = {**weights, "meetings": 0.0}
     if (suche.committee or suche.paper_type) and params.result_type not in _WITHOUT_DOCUMENT_FILTERS:
         # Gremium und Art als Originalwert wirken nur auf Vorgänge, Sitzungen und Dokumente
         filters["index_names"] = ["papers", "meetings", "files"]
@@ -159,11 +186,12 @@ def build_context(
         date_to=date_to,
         paper_type=raw_types(suche, raw_by_label),
         sort=params.sort,
-        weights=tab[2],
+        weights=weights,
         kinds=kinds,
         file_paper_filter=papers_of_types(suche.paper_types, slug, raw=[suche.paper_type] if suche.paper_type else [])
         if by_type
         else None,
+        file_arten=file_arten if by_type else None,
         **scope,
         **filters,
     )
@@ -224,7 +252,9 @@ def build_context(
         "next_url": params.url(page=params.page + 1),
         "tabs": tabs,
         "art_options": art_options(params, arten),
-        "period_options": period_options(params, facets["periods"], custom=custom_period),
+        "period_options": period_options(
+            params, zeitraum_zaehler(facets, suche, slug, file_arten), custom=custom_period
+        ),
         "sort_options": [{"value": v, "label": label, "checked": v == params.sort} for v, label in SORTS],
         "active_filters": active_filters(params, ohne_art=erkennen is not None and hat_artwort(params.query)),
         "place_band": band,
@@ -305,8 +335,74 @@ def _vorgaenge_da(facets: Mapping[str, Any]) -> bool:
 
 
 def _art_kommt_vor(art: str, facets: Mapping[str, Any], slug: str) -> bool:
-    """Kommt die Art (zusammengefasst) unter den Vorgängen der Treffer vor?"""
-    return any((normalize_paper_type(raw, slug) or raw) == art for raw, n in facets["paper_types"].items() if n)
+    """Kommt die Art (zusammengefasst) unter den Vorgängen der Treffer oder den Unterlagen ohne Vorgang vor?"""
+    if any((normalize_paper_type(raw, slug) or raw) == art for raw, n in facets["paper_types"].items() if n):
+        return True
+    return any(n and gleiche_art(art, abgeleitet) for abgeleitet, n in (facets.get("arten_ohne_vorgang") or {}).items())
+
+
+def art_zaehler(
+    facets: Mapping[str, Any], slug: str, gewaehlt: list[str] | tuple[str, ...] = ()
+) -> tuple[dict[str, int], dict[str, list[str]]]:
+    """Zahlen je Art (zusammengefasst) und Originalwerte je Art aus den Filterzählern.
+
+    Arten derselben Anfrageklasse (``search_arten``: „Große Anfragen“ der Vorgänge, „Große Anfrage“ der Unterlagen
+    ohne Vorgang) stehen unter einer Bezeichnung: zuerst einer gewählten, dann der häufigsten der Vorgänge (im
+    gewählten Zeitraum, sonst in irgendeinem), sonst der eigenen. So bleibt eine gewählte Art angehakt und zählt alles,
+    was sie findet, auch wenn im Zeitraum nur Unterlagen ohne Vorgang sie tragen.
+    """
+    je_label: dict[str, int] = {}
+    originale: dict[str, list[str]] = {}
+    for raw, n in facets["paper_types"].items():
+        label = normalize_paper_type(raw, slug) or raw
+        je_label[label] = je_label.get(label, 0) + n
+        originale.setdefault(label, []).append(raw)
+    bekannt = [
+        *gewaehlt,
+        *sorted(je_label, key=lambda label: -je_label[label]),
+        *(
+            normalize_paper_type(raw, slug) or raw
+            for je in (facets.get("periods_by_type") or {}).values()
+            for raw in je
+        ),
+    ]
+
+    def bezeichnung(art: str) -> str:
+        klasse = klasse_der_art(art)
+        return next((b for b in bekannt if klasse_der_art(b) == klasse), art) if klasse else art
+
+    art_counts: dict[str, int] = {}
+    raw_by_label: dict[str, list[str]] = {}
+    for label, n in je_label.items():
+        ziel = bezeichnung(label)
+        art_counts[ziel] = art_counts.get(ziel, 0) + n
+        raw_by_label.setdefault(ziel, []).extend(originale[label])
+    for art, n in (facets.get("arten_ohne_vorgang") or {}).items():
+        ziel = bezeichnung(art)
+        art_counts[ziel] = art_counts.get(ziel, 0) + n
+    return art_counts, raw_by_label
+
+
+def arten_ohne_vorgang(params: SearchQuery) -> set[str]:
+    """Abgeleitete Arten der Unterlagen ohne Vorgang (``search_arten``), die der Filter „Art“ mit erfasst."""
+    arten = klassen(params.paper_types)
+    if params.paper_type:
+        aus_work = klassen([params.paper_type])
+        arten = arten & aus_work if params.paper_types else aus_work
+    return arten
+
+
+def zeitraum_zaehler(facets: Mapping[str, Any], params: SearchQuery, slug: str, file_arten: set[str]) -> dict[str, int]:
+    """Zahlen des Filters „Zeitraum“: ohne Art die Vorgänge, mit Art die Vorgänge dieser Art und die Unterlagen ohne
+    Vorgang mit dieser abgeleiteten Art (je Tagesordnungspunkt)."""
+    je_art: Mapping[str, Mapping[str, int]] | None = facets.get("periods_by_type")
+    if not (params.paper_types or params.paper_type) or je_art is None:
+        return dict(facets.get("periods") or {})
+    passt = art_passt(params.paper_types, slug, [params.paper_type] if params.paper_type else [])
+    zaehler = {zeitraum: sum(n for raw, n in arten.items() if passt(raw)) for zeitraum, arten in je_art.items()}
+    for zeitraum, arten in (facets.get("perioden_ohne_vorgang") or {}).items():
+        zaehler[zeitraum] = zaehler.get(zeitraum, 0) + sum(n for art, n in arten.items() if art in file_arten)
+    return zaehler
 
 
 def _mit_gewichtung(boost: Any, gewichtung: Any) -> Any:

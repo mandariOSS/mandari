@@ -388,7 +388,8 @@ def _iter_file_objects(kennungen: list[uuid.UUID]) -> Iterator[tuple[uuid.UUID, 
     for start in range(0, len(kennungen), _CHUNK):
         block = kennungen[start : start + _CHUNK]
         koepfe = {
-            kopf.pk: kopf for kopf in indexable("files").filter(pk__in=block).only("id", "paper_id", "meeting_id")
+            kopf.pk: kopf
+            for kopf in indexable("files").filter(pk__in=block).only("id", "paper_id", "meeting_id", "agenda_item_id")
         }
         kontexte = file_contexts(koepfe.values())
         for teil in range(0, len(block), _CHUNK_FILES):
@@ -400,7 +401,11 @@ def _iter_file_objects(kennungen: list[uuid.UUID]) -> Iterator[tuple[uuid.UUID, 
                     yield kennung, None, {}
                     continue
                 kopf = koepfe.get(kennung)
-                if kopf is None or (kopf.paper_id, kopf.meeting_id) != (obj.paper_id, obj.meeting_id):
+                if kopf is None or (kopf.paper_id, kopf.meeting_id, kopf.agenda_item_id) != (
+                    obj.paper_id,
+                    obj.meeting_id,
+                    obj.agenda_item_id,
+                ):
                     # Zwischen beiden Abfragen neu zugeordnet: Kontext dieser Datei einzeln
                     kontext = file_contexts([obj]).get(kennung, {})
                 else:
@@ -501,7 +506,8 @@ def context_file_ids(aggregate_type: str, ids: Iterable[uuid.UUID]) -> list[tupl
     ``agenda_number``) über eine Beratung vom Objekt abhängt, als (Datei, Objekt), Issue #821:
 
     - Sitzung: Dateien der Vorgänge, die in ihr beraten werden (Beratung mit ihrer Kennung);
-    - Tagesordnungspunkt: Dateien der Vorgänge, die unter ihm beraten werden;
+    - Tagesordnungspunkt: Dateien der Vorgänge, die unter ihm beraten werden, und Dateien ohne Vorgang, die direkt
+      an ihm hängen (Nummer und abgeleitete Art aus seinem Namen, ``search_arten``, Issue #1906);
     - Beratung: Dateien ihres Vorgangs (welche Beratung den Kontext stellt, kann sich ändern).
 
     Dateien, die direkt an einer Sitzung hängen, liefert ``related_file_ids``.
@@ -525,10 +531,14 @@ def context_file_ids(aggregate_type: str, ids: Iterable[uuid.UUID]) -> list[tupl
     else:
         return []
     objekt_je_kennung = dict(_pairs(modell.objects.all(), "pk", kennungen, ("external_id", "pk")))
-    return _files_of_papers(
+    dateien = _files_of_papers(
         (objekt_je_kennung[kennung], vorgang)
         for kennung, vorgang in _pairs(beratungen, feld, objekt_je_kennung, (feld, "paper_id"))
     )
+    if aggregate_type == "AgendaItem":
+        ohne_vorgang = _indexierbare_dateien().filter(paper_id__isnull=True)
+        dateien += list(_pairs(ohne_vorgang, "agenda_item_id", kennungen, ("pk", "agenda_item_id")))
+    return dateien
 
 
 def meetings_of_organizations(ids: Iterable[uuid.UUID]) -> list[tuple[uuid.UUID, uuid.UUID]]:

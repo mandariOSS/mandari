@@ -113,6 +113,17 @@ def test_mit_debug_bleibt_der_rueckfall_fuer_die_entwicklung(monkeypatch: pytest
     assert werte["SECRET_KEY"]
 
 
+def test_ohne_angabe_ist_debug_aus(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Fail closed (Issue #1887): ohne Variable aus, auch wenn eine lokale .env sie setzen würde
+    import dotenv
+
+    monkeypatch.setattr(dotenv, "load_dotenv", lambda *args, **kwargs: False)
+    monkeypatch.delenv("DEBUG", raising=False)
+    monkeypatch.setenv("SECRET_KEY", "ein-eigener-schluessel-" + "x" * 40)
+    werte = runpy.run_path(str(SETTINGS_PY))
+    assert werte["DEBUG"] is False
+
+
 def test_ohne_debug_mit_eigenem_schluessel(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DEBUG", "false")
     monkeypatch.setenv("SECRET_KEY", "ein-eigener-schluessel-" + "x" * 40)

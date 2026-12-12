@@ -112,11 +112,15 @@ class FakeElasticsearch:
         if kennung in self.ablehnen:
             antwort.update(status=self.ablehnen[kennung], error={"type": "mapper_parsing_exception", "reason": "x"})
             return antwort
-        assert meta.get("version_type") == "external"
+        art = meta.get("version_type")
+        assert art in ("external", "external_gte")
         version = int(meta["version"])
         index = self.indizes.setdefault(name, Index())  # wie Elasticsearch: legt fehlende Indizes selbst an
         vorhanden = index.docs.get(kennung)
-        if vorhanden is not None and vorhanden.version >= version:
+        # external: nur eine höhere Version schreibt; external_gte: auch dieselbe
+        if vorhanden is not None and (
+            vorhanden.version > version or (art == "external" and vorhanden.version == version)
+        ):
             antwort.update(status=409, error={"type": "version_conflict_engine_exception"})
             return antwort
         if aktion == "delete":
