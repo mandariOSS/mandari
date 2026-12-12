@@ -658,6 +658,37 @@ def test_gilt_die_eigene_sitzung_bleibt_die_verbindung(freigaben: dict[str, Any]
     assert asyncio.run(lauf()) == {"type": "geaendert", "thema": thema}
 
 
+@pytest.mark.django_db(transaction=True)
+def test_ohne_gruppe_des_kontos_prueft_jeder_hinweis(
+    monkeypatch: pytest.MonkeyPatch, freigaben: dict[str, Any]
+) -> None:
+    """Scheitert das Eintragen in die Gruppe des Kontos, prüft jede Zustellung sofort, nicht erst nach der Frist."""
+    konto: Any = cast(Any, factories).UserFactory()
+    thema = f"{ART}.{ERLAUBT}"
+    layer = get_channel_layer()
+    eintragen = layer.group_add
+
+    async def ohne_konto(gruppe: str, kanal: str) -> None:
+        if gruppe == sitzung.konto_gruppe(konto.pk):
+            raise ConnectionError("Kanalschicht weg")
+        await eintragen(gruppe, kanal)
+
+    monkeypatch.setattr(layer, "group_add", ohne_konto)
+
+    async def lauf() -> list[dict[str, Any]]:
+        kommunikator = await _verbinden(konto)
+        await kommunikator.send_json_to({"type": "abonnieren", "themen": [thema]})
+        await kommunikator.receive_json_from()
+        # Innerhalb der Prüffrist, die Nachricht beim Sitzungsende erreicht die Verbindung nicht
+        monkeypatch.setattr(consumer_modul, "session_valid", lambda consumer, konto: False)
+        await _hinweis(thema)
+        ausgaben = [await kommunikator.receive_output()]
+        await kommunikator.disconnect()
+        return ausgaben
+
+    assert asyncio.run(lauf()) == [{"type": "websocket.close", "code": CLOSE_SESSION_ENDED}]
+
+
 @pytest.mark.django_db
 def test_sitzungsende_meldet_die_gruppe_des_kontos_nach_dem_commit(
     monkeypatch: pytest.MonkeyPatch, django_capture_on_commit_callbacks: Any

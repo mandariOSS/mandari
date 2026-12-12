@@ -27,7 +27,10 @@ Rechte: jedes Thema beim Abonnieren (``themen.erlaubte``) und erneut, sobald nac
 oder ein Lebenszeichen ankommt; dabei auch die Sitzung der Verbindung und die Pflicht zum zweiten Faktor wie in den
 übrigen Consumern (``apps.accounts.websocket``). Endet die Sitzung, schließt der Server mit 4440, ohne Anmeldung mit 4401.
 Endet eine Sitzung des Kontos (Signal ``sessions_ended``), prüft jede Verbindung des Kontos ihre Sitzung sofort statt erst
-nach der Prüffrist (``sitzung``, Gruppe des Kontos, Issue #1885).
+nach der Prüffrist (``sitzung``, Gruppe des Kontos, Issue #1885). Ist die Verbindung nicht in dieser Gruppe (Kanalschicht
+gescheitert), prüft sie die Sitzung vor jeder Zustellung, bis das Eintragen beim nächsten Abo gelingt. Geht nur die
+Nachricht beim Sitzungsende verloren, greift die Prüffrist: Später als ``NEU_PRUEFEN`` Sekunden nach dem Ende erreicht
+eine beendete Sitzung nichts mehr.
 Scheitert dabei die Kanalschicht (Gruppen ein- oder austragen), bleibt die Verbindung offen: Die Abos folgen trotzdem den
 Rechten (Hinweise filtert der Consumer selbst), die Prüfung gilt als unvollständig und wiederholt sich mit der nächsten
 Nachricht der Seite, bis dahin gibt es keine Anwesenheit. Den Abgleich mit ``seit`` holt der Consumer je Thema nach,
@@ -111,6 +114,9 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
         #: Thema → Gruppe der abonnierten, erlaubten Themen
         self.abos: dict[str, str] = {}
         self._geprueft_um = 0.0
+        #: Gruppe des Kontos nicht eingetragen (Kanalschicht): Ohne Nachricht beim Sitzungsende prüft dann jeder Hinweis
+        #: und jede Meldung der Anwesenheit die Sitzung sofort statt erst nach ``NEU_PRUEFEN`` Sekunden
+        self._konto_gruppe_fehlt = False
         #: Gruppen der Abos nicht vollständig ein- oder ausgetragen (Kanalschicht): beim nächsten Anlass erneut, bis
         #: dahin keine Anwesenheit
         self._unvollstaendig = False
@@ -141,7 +147,7 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
         self.konto = konto
         await self.accept()
         # Gruppe des Kontos: Endet eine seiner Sitzungen, prüft die Verbindung sofort nach (``echtzeit_sitzung``)
-        await self._sicher(self.channel_layer.group_add(konto_gruppe(konto.pk), self.channel_name))
+        await self._konto_gruppe_eintragen()
         await self.send_json({"type": "verbunden", "zeit": int(time.time() * 1000)})
 
     async def disconnect(self, code: int) -> None:
@@ -189,6 +195,11 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
             return None
         return _themen.erlaubte(self.konto, gewuenscht)
 
+    async def _konto_gruppe_eintragen(self) -> None:
+        """Gruppe des Kontos eintragen (Sitzungsende, ``echtzeit_sitzung``); scheitert das, prüft jede Zustellung."""
+        gruppe = konto_gruppe(self.konto.pk)
+        self._konto_gruppe_fehlt = not await self._sicher(self.channel_layer.group_add(gruppe, self.channel_name))
+
     async def _sitzung_beendet(self) -> None:
         """Abos austragen und mit 4440 schließen."""
         # Erst austragen, dann vergessen: ``disconnect`` kennt die Gruppen danach nicht mehr (geschlossen wird auch,
@@ -208,7 +219,7 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
             return False
         self._geprueft_um = time.monotonic()
         # Auch die Gruppe des Kontos erneut: Die Kanalschicht vergisst Mitglieder nach einem Tag
-        await self._sicher(self.channel_layer.group_add(konto_gruppe(self.konto.pk), self.channel_name))
+        await self._konto_gruppe_eintragen()
         neu = {text: _themen.gruppe(text, self.konto.pk) for text in erlaubt}
         # Auch Gruppen, deren Austragen zuletzt scheiterte: Sie stehen nicht mehr in den Abos
         weg = (set(self.abos.values()) | self._austragen) - set(neu.values())
@@ -261,7 +272,7 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
         # Der Tab, der die Änderung selbst geschickt hat, hat ihre Antwort schon
         if self.tab and event.get("tab") == self.tab:
             return
-        faellig = time.monotonic() - self._geprueft_um > NEU_PRUEFEN
+        faellig = self._konto_gruppe_fehlt or time.monotonic() - self._geprueft_um > NEU_PRUEFEN
         if faellig and (not await self._abonnieren(list(self.abos)) or thema not in self.abos):
             return
         await self.send_json({"type": "geaendert", "thema": thema})
@@ -286,7 +297,7 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
         bliebe sonst im Raum. ``False``: keine Anwesenheit (Verbindung beendet, Prüfung unvollständig, Kreis verloren;
         den Raum hat sie dann schon verlassen).
         """
-        faellig = self._unvollstaendig or time.monotonic() - self._geprueft_um > NEU_PRUEFEN
+        faellig = self._unvollstaendig or self._konto_gruppe_fehlt or time.monotonic() - self._geprueft_um > NEU_PRUEFEN
         if self.abos and faellig and not await self._abonnieren(list(self.abos)):
             return False
         if self._unvollstaendig:
