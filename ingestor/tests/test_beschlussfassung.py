@@ -13,6 +13,7 @@ import datetime as dt
 from typing import Any
 
 import pytest
+from mandari_oparl.ergebnistext import DERIVED_AGENDA_ITEM_COLUMNS
 from mandari_oparl.extensions import AGENDA_ITEM_COLUMNS, MEETING_COLUMNS, agenda_item_columns, meeting_columns
 
 from src.storage import models
@@ -55,13 +56,14 @@ def test_tagesordnungspunkt_mit_beschlussfassung() -> None:
         "implementation_deadline": dt.date(2026, 12, 31),
         "implementation_public_note": "Ausschreibung läuft.",
         "implementation_modified": dt.datetime(2026, 9, 20, 8, 0, tzinfo=dt.UTC),
+        "vote_result_derived": None,
     }
 
 
 def test_ohne_erweiterungen_sind_alle_spalten_leer() -> None:
     punkt = OParlProcessor().process_agenda_item({"id": f"{BASIS}agendaitem/2/", "name": "Verschiedenes"})
 
-    assert punkt.decision == dict.fromkeys(AGENDA_ITEM_COLUMNS)
+    assert punkt.decision == dict.fromkeys(AGENDA_ITEM_COLUMNS + DERIVED_AGENDA_ITEM_COLUMNS)
     # Upsert: alle Spalten, damit eine Quelle, die eine Erweiterung nicht mehr liefert, sie auch leert
     assert _extension_columns({}, AGENDA_ITEM_COLUMNS) == dict.fromkeys(AGENDA_ITEM_COLUMNS)
 
@@ -123,5 +125,20 @@ def test_genehmigung_der_niederschrift() -> None:
 
 def test_spalten_gibt_es_im_modell_des_ingestors() -> None:
     """Jede übersetzte Spalte steht in der Tabelle, in die der Upsert schreibt (Gegenstück: Schema-Contract)."""
-    assert set(AGENDA_ITEM_COLUMNS) <= set(models.OParlAgendaItem.__table__.columns.keys())
+    spalten = set(models.OParlAgendaItem.__table__.columns.keys())
+    assert set(AGENDA_ITEM_COLUMNS + DERIVED_AGENDA_ITEM_COLUMNS) <= spalten
     assert set(MEETING_COLUMNS) <= set(models.OParlMeeting.__table__.columns.keys())
+
+
+def test_ergebnis_aus_dem_ergebnistext_fremder_quellen() -> None:
+    """Ohne ``mandari:vote`` leitet der Ingestor das Ergebnis aus ``result`` ab (Issue #538), in eigener Spalte."""
+    punkt = OParlProcessor().process_agenda_item(
+        {"id": f"{BASIS}agendaitem/4/", "name": "Radweg", "result": "Einstimmig beschlossen"}
+    )
+
+    assert punkt.decision["vote_result"] is None
+    assert punkt.decision["vote_result_derived"] == "approved"
+    assert (
+        _extension_columns(punkt.decision, AGENDA_ITEM_COLUMNS + DERIVED_AGENDA_ITEM_COLUMNS)["vote_result_derived"]
+        == "approved"
+    )
