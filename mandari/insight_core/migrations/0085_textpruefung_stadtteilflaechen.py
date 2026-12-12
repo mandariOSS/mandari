@@ -12,7 +12,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("insight_core", "0082_ergebnis_aus_ergebnistext"),
+        ("insight_core", "0084_teure_abfragen_indizes"),
     ]
 
     operations = [
