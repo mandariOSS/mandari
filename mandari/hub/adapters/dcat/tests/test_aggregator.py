@@ -329,6 +329,72 @@ def test_lizenz_der_installation_ersetzt_keine_angabe_der_kommune(welt: dict[str
     assert URIRef("http://dcat-ap.de/def/licenses/dl-zero-de/2.0") not in set(g.objects(None, DCTERMS.license))
 
 
+NACHWEIS = "https://open.nrw/dataset/oparl-musterstadt"
+
+
+def test_lizenz_laut_erklaerung_der_kommune(welt: dict[str, Any]) -> None:
+    """Ohne Angabe der Schnittstelle gilt die Lizenz, die die Kommune in einem Datenportal erklärt hat (#104)."""
+    body = welt["body"]
+    OParlBody.objects.filter(pk=body.pk).update(
+        license="", license_declared="http://dcat-ap.de/def/licenses/dl-zero-de/2.0", license_declared_source=NACHWEIS
+    )
+    g, _ = _katalog(welt)
+    assert {g.value(d, DCTERMS.license) for d in g.subjects(RDF.type, DCAT.Distribution)} == {
+        URIRef("http://dcat-ap.de/def/licenses/dl-zero-de/2.0")
+    }
+    # Die Angabe der Schnittstelle geht vor
+    OParlBody.objects.filter(pk=body.pk).update(license="https://www.govdata.de/dl-de/by-2-0")
+    g, _ = _katalog(welt)
+    assert {g.value(d, DCTERMS.license) for d in g.subjects(RDF.type, DCAT.Distribution)} == {
+        URIRef("http://dcat-ap.de/def/licenses/dl-by-de/2.0")
+    }
+
+
+def test_geschlossene_erklaerung_haelt_die_kommune_aus_dem_katalog(welt: dict[str, Any]) -> None:
+    """„other-closed“ im Datenportal: Auch die offene Lizenz der Installation gilt dann nicht (#104)."""
+    body = welt["body"]
+    OParlBody.objects.filter(pk=body.pk).update(
+        license="", license_declared="http://dcat-ap.de/def/licenses/other-closed", license_declared_source=NACHWEIS
+    )
+    with override_settings(OPARL_LICENSE_URL="https://www.govdata.de/dl-de/zero-2-0"):
+        assert Client().get(_pfad(body)).status_code == 404
+        gesamt = Client().get("/data/dcat/catalog.ttl")
+    g = Graph().parse(data=gesamt.content, format="turtle")
+    assert not list(g.subjects(RDF.type, DCAT.Dataset))
+
+
+def test_geaenderte_erklaerung_wirkt_trotz_cache(welt: dict[str, Any]) -> None:
+    """Eine geänderte Lizenz ergibt einen neuen Cache-Schlüssel: kein Angebot unter überholter Lizenz (#104)."""
+    body = welt["body"]
+    OParlBody.objects.filter(pk=body.pk).update(
+        license="", license_declared="http://dcat-ap.de/def/licenses/dl-zero-de/2.0", license_declared_source=NACHWEIS
+    )
+
+    def datensaetze() -> list[Any]:
+        gesamt = Client().get("/data/dcat/catalog.ttl")
+        return list(Graph().parse(data=gesamt.content, format="turtle").subjects(RDF.type, DCAT.Dataset))
+
+    with override_settings(DCAT_CACHE_SECONDS=300):
+        assert datensaetze()
+        assert Client().get(_pfad(body)).status_code == 200
+        OParlBody.objects.filter(pk=body.pk).update(license_declared="http://dcat-ap.de/def/licenses/other-closed")
+        assert not datensaetze()
+        assert Client().get(_pfad(body)).status_code == 404
+
+
+def test_erklaerte_lizenz_nur_mit_nachweis() -> None:
+    from insight_core.admin import OParlBodyAdminForm
+
+    form = OParlBodyAdminForm(data={"license_declared": "http://dcat-ap.de/def/licenses/cc-zero"})
+    form.is_valid()
+    assert "license_declared_source" in form.errors
+    form = OParlBodyAdminForm(
+        data={"license_declared": "http://dcat-ap.de/def/licenses/cc-zero", "license_declared_source": NACHWEIS}
+    )
+    form.is_valid()
+    assert "license_declared_source" not in form.errors
+
+
 @pytest.mark.parametrize(
     "website",
     [

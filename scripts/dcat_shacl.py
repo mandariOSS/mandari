@@ -2,7 +2,7 @@
 """
 Datenkataloge nach DCAT-AP.de gegen die offiziellen SHACL-Regeln prüfen (Issue #104).
 
-    python scripts/dcat_shacl.py [--ablage VERZEICHNIS]
+    python scripts/dcat_shacl.py [--ablage VERZEICHNIS] [--speichern VERZEICHNIS]
 
 Baut wie ``scripts/oparl_validator.py`` eine frische Instanz mit den Demo-Daten (``setup_demo_praesentation``) in
 einer temporären SQLite-Datenbank, legt dazu eine Kommune aus einem fremden Ratsinformationssystem an und prüft
@@ -240,7 +240,20 @@ def main() -> int:
         default=Path(tempfile.gettempdir()) / "mandari-dcat-ablage",
         help="Verzeichnis für Regeln und Vokabulare (in der CI ein Zwischenspeicher)",
     )
+    parser.add_argument(
+        "--speichern",
+        type=Path,
+        default=None,
+        help=(
+            "Die geprüften Kataloge in diesem neuen oder leeren Verzeichnis ablegen, etwa zum Hochladen in den "
+            "DCAT-AP.de-Validator"
+        ),
+    )
     args = parser.parse_args()
+    # Nie Dateien eines früheren Laufs neben denen dieses Laufs: Scheitert diesmal ein Abruf, läge sonst die alte
+    # Datei da und würde für das aktuelle Ergebnis gehalten
+    if args.speichern is not None and args.speichern.exists() and any(args.speichern.iterdir()):
+        parser.error(f"--speichern: {args.speichern} ist nicht leer; bitte ein neues Verzeichnis angeben.")
 
     import oparl_validator as basis
 
@@ -277,6 +290,10 @@ def main() -> int:
                 print(f"== {name} ({endung}): HTTP {antwort.status_code}")
                 verstoesse += 1
                 continue
+            if args.speichern is not None:
+                args.speichern.mkdir(parents=True, exist_ok=True)
+                datei = name.split(" (")[0].lower().replace(" ", "_")
+                (args.speichern / f"{datei}.{endung}").write_bytes(antwort.content)
             ergebnis = pruefen(antwort.content, form, shapes, vokabular)
             print(
                 f"== {name} ({endung}): {len(ergebnis.verstoesse)} Verstöße, {ergebnis.warnungen} Warnungen, "
