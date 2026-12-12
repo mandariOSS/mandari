@@ -466,6 +466,29 @@ class OParlBody(SourceDeletionModel):
     website = models.URLField(max_length=1000, blank=True, null=True)
     license = models.TextField(blank=True, null=True)
     license_valid_since = models.DateTimeField(blank=True, null=True)
+    # Lizenz, die die Kommune außerhalb ihrer OParl-Schnittstelle erklärt hat, etwa mit dem Eintrag ihrer
+    # Schnittstelle bei Open.NRW oder GovData (Issue #104). Pflegt der Betrieb, nie der Abgleich; Nachweis in
+    # ``license_declared_source``. Der DCAT-Katalog nimmt sie, wenn ``license`` leer ist, und eine erklärte
+    # geschlossene Lizenz verhindert die der Installation. Nullbar ohne Default: Der Ingestor legt Kommunen an.
+    license_declared = models.CharField(
+        "Lizenz laut Erklärung der Kommune",
+        max_length=500,
+        blank=True,
+        null=True,
+        help_text=(
+            "Nur, wenn die Kommune selbst eine Lizenz für ihre Ratsinformationen erklärt hat und ihre "
+            "OParl-Schnittstelle keine nennt. Adresse aus der Lizenzliste von DCAT-AP.de "
+            "(etwa http://dcat-ap.de/def/licenses/dl-zero-de/2.0) oder des Lizenztexts; eine geschlossene "
+            "Erklärung (http://dcat-ap.de/def/licenses/other-closed) hält die Kommune aus dem Katalog."
+        ),
+    )
+    license_declared_source = models.URLField(
+        "Nachweis der Lizenzerklärung",
+        max_length=1000,
+        blank=True,
+        null=True,
+        help_text="Seite, auf der die Kommune die Lizenz erklärt, etwa ihr Datensatz bei Open.NRW oder GovData.",
+    )
     classification = models.CharField(max_length=100, blank=True, null=True)
 
     # OParl List URLs (für Sync)
@@ -1228,6 +1251,16 @@ class OParlAgendaItem(SourceDeletionModel):
     vote_result = models.CharField(
         "Ergebnis der Abstimmung", max_length=20, blank=True, null=True, choices=list(RESULT_LABELS.items())
     )
+    # Abgeleitet aus dem Ergebnistext ``result`` für Quellen ohne ``mandari:vote`` (Issue #538,
+    # ``mandari_oparl.ergebnistext``). Keine Angabe der Quelle: gilt nur, wenn ``vote_result`` leer ist, und geht nie
+    # in die Ausgabe der Erweiterungen; ``beschluss_ergebnis`` liefert den geltenden Wert.
+    vote_result_derived = models.CharField(
+        "Ergebnis, abgeleitet aus dem Ergebnistext",
+        max_length=20,
+        blank=True,
+        null=True,
+        choices=list(RESULT_LABELS.items()),
+    )
     votes_yes = models.PositiveIntegerField("Ja-Stimmen", blank=True, null=True)
     votes_no = models.PositiveIntegerField("Nein-Stimmen", blank=True, null=True)
     votes_abstain = models.PositiveIntegerField("Enthaltungen", blank=True, null=True)
@@ -1272,6 +1305,20 @@ class OParlAgendaItem(SourceDeletionModel):
         from insight_core.services.ortsschutz import oeffentlicher_titel
 
         return oeffentlicher_titel(self.name, None, getattr(self, "_ortsschutz", None))
+
+    @property
+    def beschluss_ergebnis(self) -> str | None:
+        """Geltendes Ergebnis: das der Quelle (``mandari:vote``), sonst das aus dem Ergebnistext abgeleitete."""
+        return self.vote_result or self.vote_result_derived
+
+    @property
+    def beschluss_ergebnis_abgeleitet(self) -> bool:
+        """Stammt das geltende Ergebnis aus dem Ergebnistext statt aus einer Angabe der Quelle?"""
+        return not self.vote_result and bool(self.vote_result_derived)
+
+    @property
+    def beschluss_ergebnis_label(self) -> str:
+        return RESULT_LABELS.get(self.beschluss_ergebnis or "", "")
 
     @property
     def implementation_overdue(self) -> bool:

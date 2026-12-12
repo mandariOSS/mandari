@@ -23,6 +23,14 @@
 
 [[eintrag]]
 datum = 2026-12-12
+version = "0.15.2"
+titel = "Offene Daten nennen die Lizenz, die eine Kommune erklärt hat."
+text = """Der Katalog der offenen Daten führt die Ratsdaten einer Kommune, wenn sie selbst eine offene Lizenz dafür \
+erklärt hat, mit einem Verweis auf diese Erklärung. mandari vergibt keine eigenen Lizenzen. Portale wie GovData können \
+den Katalog übernehmen."""
+
+[[eintrag]]
+datum = 2026-12-12
 version = "0.15.1"
 titel = "Der Filter „Art“ findet auch Anfragen ohne eigene Vorlage."
 text = """Manche Kommunen veröffentlichen Anfragen nicht als Vorlage, sondern nur als Punkt der Tagesordnung, mit der Anfrage als Anlage. Wählen Sie in der Suche eine Art wie „Große Anfragen“, erscheinen diese Anfragen jetzt unter ihrer Sitzung mit. Die Zahlen beim Zeitraum zählen außerdem jeden Zeitraum, nicht nur den gewählten."""

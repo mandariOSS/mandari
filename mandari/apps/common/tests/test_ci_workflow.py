@@ -483,7 +483,9 @@ def test_migrationstests_in_teilen_nach_den_gewaehlten_laufzeiten() -> None:
     aufruf = _pytest_aufruf("migrationstests")
     schritt = next(s for s in job["steps"] if re.search(r"^\s*pytest ", s.get("run", ""), re.M))
     assert schritt["env"]["TEILE"] == "${{ needs.changes.outputs.migrationsteile_anzahl }}"
-    assert '--teil=${{ matrix.teil }}/"$TEILE"' in aufruf and '--testdauern="$TESTDAUERN"' in aufruf
+    # Matrixwert über die Umgebung, nicht als Ausdruck im Befehl (Issue #1887, zizmor template-injection)
+    assert schritt["env"]["TEIL"] == "${{ matrix.teil }}"
+    assert '--teil="$TEIL"/"$TEILE"' in aufruf and '--testdauern="$TESTDAUERN"' in aufruf
     holen = [s for s in job["steps"] if "--nach-kennung" in s.get("run", "")]
     assert len(holen) == 1 and holen[0]["env"]["KENNUNG"] == "${{ needs.changes.outputs.testdauern }}"
     assert job["permissions"]["actions"] == "read"

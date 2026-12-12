@@ -32,7 +32,7 @@ from django.test import Client, RequestFactory, override_settings
 
 from apps.accounts.models import SecurityAuditLog
 from apps.accounts.oidc import access, readiness, signing_keys
-from apps.accounts.oidc.admin import OAuthApplicationAdmin
+from apps.accounts.oidc.admin import OAuthApplicationAdmin, OAuthApplicationForm
 from apps.accounts.oidc.models import OAuthApplication, OAuthRefreshToken
 from apps.accounts.tests import oidc_hilfen as h
 from apps.accounts.tests.test_login_2fa import make_user
@@ -132,6 +132,58 @@ class TestAnlegen:
             )
         assert antwort.status_code == 200, antwort.content
         assert antwort.json()["scope"] == "ratsdaten:lesen"
+
+    def test_feste_client_id_fuer_die_app(self) -> None:
+        with _an():
+            ausgabe = _anlegen(
+                "--name", "mandari App", "--typ", "öffentlich", "--grant", "authorization-code",
+                "--client-id", "de.mandari.app", "--redirect-uri", "de.mandari.app:/oauth/callback",
+                "--scope", "openid profile work:lesen", "--skip-authorization",
+            )  # fmt: skip
+        assert _wert(ausgabe, "Client-ID") == "de.mandari.app"
+        app = OAuthApplication.objects.get(client_id="de.mandari.app")
+        assert app.client_type == "public" and app.redirect_uris == "de.mandari.app:/oauth/callback"
+
+    @pytest.mark.parametrize("client_id", ["", "   ", "kurz", "mit leerzeichen", "ümlaut-app", "x" * 101])
+    def test_feste_client_id_ungueltig(self, client_id: str) -> None:
+        with _an(), pytest.raises(CommandError, match="--client-id"):
+            _anlegen(
+                "--name", "App", "--typ", "öffentlich", "--grant", "authorization-code",
+                "--client-id", client_id, "--redirect-uri", REDIRECT, "--scope", "openid",
+            )  # fmt: skip
+        assert not OAuthApplication.objects.exists()
+
+    def test_feste_client_id_nur_einmal(self) -> None:
+        args = (
+            "--name", "App", "--typ", "öffentlich", "--grant", "authorization-code",
+            "--client-id", "de.mandari.app", "--redirect-uri", REDIRECT, "--scope", "openid",
+        )  # fmt: skip
+        with _an():
+            _anlegen(*args)
+            with pytest.raises(CommandError, match="gibt es schon"):
+                _anlegen(*args)
+        assert OAuthApplication.objects.count() == 1
+
+    def test_feste_client_id_gleichzeitig_angelegt(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Legt ein zweiter Aufruf dieselbe ID zwischen Prüfung und Speichern an, endet dieser mit einer Meldung."""
+        echt = OAuthApplicationForm.is_valid
+
+        def is_valid(form: OAuthApplicationForm) -> bool:
+            gueltig = bool(echt(form))
+            OAuthApplication.objects.create(
+                name="Zweiter Aufruf", client_id="de.mandari.app", redirect_uris=REDIRECT,
+                client_type=OAuthApplication.CLIENT_PUBLIC,
+                authorization_grant_type=OAuthApplication.GRANT_AUTHORIZATION_CODE,
+            )  # fmt: skip
+            return gueltig
+
+        monkeypatch.setattr(OAuthApplicationForm, "is_valid", is_valid)
+        with _an(), pytest.raises(CommandError, match="gibt es schon"):
+            _anlegen(
+                "--name", "App", "--typ", "öffentlich", "--grant", "authorization-code",
+                "--client-id", "de.mandari.app", "--redirect-uri", REDIRECT, "--scope", "openid",
+            )  # fmt: skip
+        assert list(OAuthApplication.objects.values_list("name", flat=True)) == ["Zweiter Aufruf"]
 
     def test_oeffentlich_ohne_secret_in_der_ausgabe(self) -> None:
         with _an():

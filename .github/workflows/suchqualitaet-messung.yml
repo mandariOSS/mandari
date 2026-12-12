@@ -35,11 +35,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           path: nachher
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           ref: ${{ inputs.vorher || 'dev' }}
           path: vorher
 
@@ -49,10 +51,10 @@ jobs:
           docker run -d --name es --network host -e discovery.type=single-node -e xpack.security.enabled=false \
             -e xpack.ml.enabled=false -e ES_JAVA_OPTS="-Xms1g -Xmx1g" "$ES_IMAGE"
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.14'
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
       - name: Abhängigkeiten
         run: |
           sh nachher/scripts/export_requirements.sh /tmp/requirements.lock
@@ -64,7 +66,7 @@ jobs:
       # späterer Schritt scheitert
       - name: Datensatz aus dem Cache
         id: cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: datensatz.json
           key: suchqualitaet-datensatz-${{ hashFiles('nachher/scripts/suchqualitaet_messung/daten.py') }}
@@ -75,7 +77,7 @@ jobs:
 
       - name: Datensatz sichern
         if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: datensatz.json
           key: ${{ steps.cache.outputs.cache-primary-key }}
@@ -123,7 +125,7 @@ jobs:
             > ergebnis/vergleich.md
           { cat ergebnis/vergleich.md; echo; cat ergebnis/varianten.txt 2>/dev/null || true; } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: suchqualitaet

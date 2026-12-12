@@ -57,7 +57,10 @@ Partner und Dienste trägt die Plattform-Administration im Admin unter „OIDC-A
 - **Ablauf**: Code-Ablauf oder Client Credentials
 - **Art**: öffentlich (App ohne Secret, etwa auf dem Telefon) oder vertraulich (mit Secret, Server)
 - **Redirect-URIs**: nur `https`, sie müssen beim Aufruf exakt übereinstimmen (ohne Platzhalter, ohne Fragment).
-  `http` gilt nur für `localhost` und nur in einer Entwicklungsinstallation (`DEBUG`).
+  `http` gilt nur für `localhost` und nur in einer Entwicklungsinstallation (`DEBUG`). Öffentliche Anwendungen, also
+  native Apps, dürfen nach RFC 8252 auch auf ein eigenes Schema mit umgekehrtem Domainnamen zurückleiten, etwa
+  `de.mandari.app:/oauth/callback` (ohne Host, ein Schrägstrich). Schemas ohne Punkt wie `meineapp:` gehen nicht,
+  weil jede andere App auf dem Gerät sie ebenfalls beanspruchen kann.
 - **Erlaubte Scopes**: mehr kann die Anwendung nicht anfordern
 
 Die Anwendung erhält Client-ID und gegebenenfalls Client-Secret. Das Secret steht nur beim Anlegen im Klartext
@@ -526,7 +529,9 @@ prüfen dieselben Regeln:
 
 - nur der Code-Ablauf (`authorization-code`, PKCE mit S256 ist Pflicht) und Client Credentials (`client-credentials`)
 - Redirect-URIs nur mit `https`, ohne Fragment und ohne Platzhalter; sie müssen beim Aufruf exakt passen. `http`
-  gilt nur für `localhost` in einer Entwicklungsinstallation (`DEBUG`)
+  gilt nur für `localhost` in einer Entwicklungsinstallation (`DEBUG`). Öffentliche Anwendungen dürfen zusätzlich ein
+  eigenes Schema mit umgekehrtem Domainnamen nutzen (RFC 8252, Abschnitt 7.1), etwa `de.mandari.app:/oauth/callback`;
+  vertraulichen Anwendungen bleibt das verwehrt
 - Scopes nur aus dem Katalog und passend zum Ablauf (siehe [Scopes](#scopes))
 - Dienste (Client Credentials) sind immer vertraulich
 - vertrauliche Anwendungen brauchen ein Client-Secret mit mindestens 32 Zeichen; der Befehl erzeugt eines mit 128
@@ -537,6 +542,20 @@ prüfen dieselben Regeln:
 python manage.py oidc_anwendung anlegen --name "Rats-App" --typ öffentlich --grant authorization-code \
     --redirect-uri https://app.example.org/rueckweg --scope openid --scope profile --scope ratsdaten:lesen
 ```
+
+**Die mandari App** (Android und iOS) meldet sich mit der festen Client-ID `de.mandari.app` an, die in jeder
+Installation gleich ist. Deshalb gibt `--client-id` sie vor, statt eine zufällige zu erzeugen. Die App fragt erst nur
+lesende Scopes an und `work:schreiben` erst, wenn jemand in Work etwas ändern will:
+
+```bash
+python manage.py oidc_anwendung anlegen --name "mandari App" --typ öffentlich --grant authorization-code \
+    --client-id de.mandari.app --redirect-uri de.mandari.app:/oauth/callback --skip-authorization \
+    --scope "openid profile email ratsdaten:lesen work:lesen work:schreiben session:lesen"
+```
+
+`--skip-authorization` passt nur für die eigene App von mandari: Die Zustimmungsseite entfällt dann, die Person meldet
+sich wie gewohnt an. `--client-id` nimmt 8 bis 100 Zeichen aus Buchstaben, Ziffern, Punkt, Bindestrich und
+Unterstrich und lehnt eine Client-ID ab, die es schon gibt.
 
 **Ein Server im Namen von Personen**, vertraulich:
 

@@ -91,6 +91,19 @@ class UserAdmin(GeheimtextNichtSortierbarMixin, BaseUserAdmin, ModelAdmin):
             return queryset, False
         return queryset.filter(email_index=User.objects.email_index(begriff)), False
 
+    def save_model(self, request: Any, obj: Any, form: Any, change: bool) -> None:
+        """
+        Gesperrtes Konto (``is_active`` aus): Alle seine Sitzungen enden sofort samt Einträgen der Geräteliste,
+        offenen WebSocket-Verbindungen und Zugängen verbundener Anwendungen (Issue #1885). Ohne das gälte die Sperre
+        für HTTP zwar sofort, Tokens und Geräteliste blieben aber stehen.
+        """
+        super().save_model(request, obj, form, change)
+        if change and "is_active" in form.changed_data and not obj.is_active:
+            from .oidc import audit as oidc_audit
+            from .services import SessionService
+
+            SessionService.end_sessions_after_security_event(obj, by=oidc_audit.BY_ADMINISTRATION, request=request)
+
     # Kein Zugriff auf sensible Felder
     readonly_fields = ("date_joined", "last_login_info", "membership_info")
 

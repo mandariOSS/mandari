@@ -216,8 +216,8 @@ class SecurityView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         if not user.check_password(request.POST.get("password", "")):
             messages.error(request, "Passwort ist nicht korrekt.")
             return self._redirect()
-        if TwoFactorService().disable_2fa(user):
-            messages.success(request, "2FA wurde deaktiviert.")
+        if TwoFactorService().disable_2fa(user, except_current=request.session.session_key, request=request):
+            messages.success(request, "2FA wurde deaktiviert. Alle anderen Sitzungen wurden beendet.")
         else:
             messages.error(request, "Fehler beim Deaktivieren von 2FA.")
         return self._redirect()

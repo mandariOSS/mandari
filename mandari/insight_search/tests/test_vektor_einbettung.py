@@ -125,10 +125,15 @@ def test_anfragevektor_ohne_dienst_heisst_nur_woerter(monkeypatch: pytest.Monkey
 
 
 @override_settings(VEKTOR_DOKUMENTE="anbieter", VEKTOR_ANBIETER_MODELL="bge-m3")
-def test_anbieter_nur_ueber_die_ki_einstellungen_des_buergerportals(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_anbieter_ueber_die_ki_einstellungen_ohne_die_schalter_der_funktionen(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``VEKTOR_DOKUMENTE=anbieter`` ist der Schalter; „KI im Bürgerportal“ darf aus bleiben."""
     from apps.common import ki_anbieter
 
-    monkeypatch.setattr(ki_anbieter, "endpunkt_fuer_insight", lambda: None)
+    def nie(*_args: object) -> None:
+        raise AssertionError("der Schalter des Bürgerportals gilt hier nicht")
+
+    monkeypatch.setattr(ki_anbieter, "endpunkt_fuer_insight", nie)
+    monkeypatch.setattr(ki_anbieter, "endpunkt_der_einstellungen", lambda: "kein Schlüssel gespeichert")
     assert einbettung.dienst_fuer_dokumente() is None
 
     endpunkt = ki_anbieter.KiEndpunkt(
@@ -139,7 +144,7 @@ def test_anbieter_nur_ueber_die_ki_einstellungen_des_buergerportals(monkeypatch:
         api_key="schluessel",
         modell="chatmodell",
     )
-    monkeypatch.setattr(ki_anbieter, "endpunkt_fuer_insight", lambda: endpunkt)
+    monkeypatch.setattr(ki_anbieter, "endpunkt_der_einstellungen", lambda: endpunkt)
     dienst = einbettung.dienst_fuer_dokumente()
 
     assert dienst is not None

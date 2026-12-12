@@ -17,6 +17,7 @@ from datetime import timedelta
 from urllib.parse import quote, urlencode
 
 from django.contrib import messages
+from django.contrib.auth import SESSION_KEY
 from django.contrib.auth import login as auth_login
 from django.contrib.auth import logout as auth_logout
 from django.contrib.auth.hashers import make_password
@@ -49,6 +50,7 @@ from .anmeldeschritt import PENDING_2FA_MAX_AGE_SECONDS
 from .anmeldeschritt import PENDING_2FA_SESSION_KEY as PENDING_2FA_SESSION_KEY  # bisheriger Ort, weiter importierbar
 from .forms import LoginForm, PasswordResetForm, RegistrationForm, SetPasswordForm
 from .models import LoginAttempt
+from .oidc import audit as oidc_audit
 from .registration_notice import send_existing_account_notice
 from .second_factor import (
     CONFIRMED,
@@ -66,7 +68,6 @@ from .services import (
     confirm_email,
     create_invited_account,
     record_login_attempt,
-    revoke_oidc_after_password_change,
 )
 from .signals import announce_sessions_ended
 from .two_factor_policy import (
@@ -778,9 +779,13 @@ class PasswordResetConfirmView(DjangoPasswordResetConfirmView):
         response = super().form_valid(form)
         # Der Link kam per E-Mail – wer ihn einlöst, kontrolliert das Postfach
         user = form.user
-        revoke_oidc_after_password_change(self.request, user)
-        # Mit dem alten Passwort gilt keine Sitzung mehr, also auch keine ihrer offenen WebSocket-Verbindungen
-        announce_sessions_ended(user)
+        # Mit dem alten Passwort gilt keine Sitzung mehr: Sie enden samt Einträgen der Geräteliste, offenen
+        # WebSocket-Verbindungen und Zugängen verbundener Anwendungen (Issues #1215, #1885)
+        SessionService.end_sessions_after_security_event(user, by=oidc_audit.BY_PASSWORD_CHANGE, request=self.request)
+        if str(self.request.session.get(SESSION_KEY, "")) == str(user.pk):
+            # Der Browser war selbst mit diesem Konto angemeldet: Seine Sitzung ist eben mit geendet. Ohne Leeren
+            # speicherte die Antwort sie erneut und scheiterte an der gelöschten Zeile (SessionInterrupted, 400).
+            self.request.session.flush()
         confirm_email(user)
         security_notifications.notify(
             user,
