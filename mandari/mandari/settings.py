@@ -28,8 +28,9 @@ if env_path.exists():
 _INSECURE_SECRET_KEY = "django-insecure-change-me-in-production-with-a-real-secret-key"
 SECRET_KEY = os.environ.get("SECRET_KEY", "") or _INSECURE_SECRET_KEY
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get("DEBUG", "True").lower() in ("true", "1", "yes")
+# Ohne Angabe aus (Issue #1887): Eine vergessene Variable darf Fehlerseiten mit Einstellungen und Quelltext nie
+# öffentlich machen. Die Entwicklung setzt DEBUG=true ausdrücklich (.env, Block „DEVELOPMENT SETTINGS“).
+DEBUG = os.environ.get("DEBUG", "False").lower() in ("true", "1", "yes")
 
 # Der eingebaute Rückfallschlüssel ist öffentlich und taugt nur für die Entwicklung (DEBUG).
 if not DEBUG and SECRET_KEY == _INSECURE_SECRET_KEY:
