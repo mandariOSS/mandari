@@ -177,10 +177,6 @@ def _mit_zerlegung(felder: dict[str, Any]) -> None:
             _mit_zerlegung(feld["fields"])
 
 
-def _text_de() -> dict[str, Any]:
-    return {"type": "text", "analyzer": "german_custom", "search_analyzer": "german_search"}
-
-
 _KEYWORD: Final = {"type": "keyword"}
 _DATUM: Final = {"type": "date", "ignore_malformed": True}
 
