@@ -62,6 +62,7 @@ und mit der veröffentlichten Statusmeldung als Vermerk, außer die Verwaltung i
                 <dt>Datum</dt><dd>{{ item.meeting.start|date:"d.m.Y" }}</dd>
                 {% if mehrere_herausgeber %}<dt>{% if aus_bestand %}Kommune{% else %}Verwaltung{% endif %}</dt><dd>{{ item.herausgeber }}</dd>{% endif %}
                 <dt>Punkt</dt><dd>TOP {{ item.number }}</dd>
+                {% if item.ergebnis_abgeleitet %}<dt>Ergebnistext</dt><dd class="wrap-break-word" data-testid="ergebnistext">{{ item.result }}</dd>{% endif %}
             </c-ui.angaben>
             {% if item.sitzung_id %}<p class="mt-4 text-sm"><c-ui.textlink href="{% url 'work:ris_meeting_detail' org_slug=organization.slug meeting_id=item.sitzung_id %}">Sitzung in der Recherche</c-ui.textlink></p>{% endif %}
         </c-rahmen.abschnitt>

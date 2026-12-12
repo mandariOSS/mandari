@@ -161,6 +161,22 @@ def test_detailseite_aus_dem_bestand(welt: Welt, client_for: Any, settings: Any)
     assert _seite(welt, client_for, "work:ris_decision_detail", item_id=uuid.uuid4()).status_code == 404
 
 
+def test_detailseite_zeigt_den_ergebnistext_beim_abgeleiteten_ergebnis(
+    welt: Welt, client_for: Any, settings: Any
+) -> None:
+    settings.RIS_DECISION_TRACKING = "bestand"
+    OParlAgendaItem.objects.filter(pk=welt.ohne_stand.pk).update(
+        vote_result=None, result="mit großer Mehrheit beschlossen", vote_result_derived="approved"
+    )
+
+    abgeleitet = _seite(welt, client_for, "work:ris_decision_detail", item_id=welt.ohne_stand.pk).content.decode()
+    aus_der_quelle = _seite(welt, client_for, "work:ris_decision_detail", item_id=welt.radweg.pk).content.decode()
+
+    assert "(laut Ergebnistext)" in abgeleitet
+    assert 'data-testid="ergebnistext">mit großer Mehrheit beschlossen<' in abgeleitet
+    assert "(laut Ergebnistext)" not in aus_der_quelle and 'data-testid="ergebnistext"' not in aus_der_quelle
+
+
 def test_kommune_ohne_beschluesse_im_bestand(welt: Welt, client_for: Any, settings: Any) -> None:
     settings.RIS_DECISION_TRACKING = "bestand"
     Organization.objects.filter(pk=welt.org.pk).update(work_new_design=True)
