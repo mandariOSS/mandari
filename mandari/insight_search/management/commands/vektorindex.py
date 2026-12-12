@@ -216,7 +216,7 @@ class Command(BaseCommand):
         dienst = einbettung.dienst_fuer_dokumente()
         if dienst is None:
             raise CommandError(
-                "Kein Einbettungsdienst für Dokumente: VEKTOR_LOKAL_URL bzw. bei VEKTOR_DOKUMENTE=anbieter die "
-                "KI-Einstellungen des Bürgerportals (DEPLOYMENT.md, „Vektorsuche“)."
+                "Kein Einbettungsdienst für Dokumente: VEKTOR_LOKAL_URL bzw. bei VEKTOR_DOKUMENTE=anbieter Schlüssel "
+                "und Adresse in den KI-Einstellungen (DEPLOYMENT.md, „Vektorsuche“)."
             )
         return dienst

@@ -1228,6 +1228,16 @@ class OParlAgendaItem(SourceDeletionModel):
     vote_result = models.CharField(
         "Ergebnis der Abstimmung", max_length=20, blank=True, null=True, choices=list(RESULT_LABELS.items())
     )
+    # Abgeleitet aus dem Ergebnistext ``result`` für Quellen ohne ``mandari:vote`` (Issue #538,
+    # ``mandari_oparl.ergebnistext``). Keine Angabe der Quelle: gilt nur, wenn ``vote_result`` leer ist, und geht nie
+    # in die Ausgabe der Erweiterungen; ``beschluss_ergebnis`` liefert den geltenden Wert.
+    vote_result_derived = models.CharField(
+        "Ergebnis, abgeleitet aus dem Ergebnistext",
+        max_length=20,
+        blank=True,
+        null=True,
+        choices=list(RESULT_LABELS.items()),
+    )
     votes_yes = models.PositiveIntegerField("Ja-Stimmen", blank=True, null=True)
     votes_no = models.PositiveIntegerField("Nein-Stimmen", blank=True, null=True)
     votes_abstain = models.PositiveIntegerField("Enthaltungen", blank=True, null=True)
@@ -1272,6 +1282,20 @@ class OParlAgendaItem(SourceDeletionModel):
         from insight_core.services.ortsschutz import oeffentlicher_titel
 
         return oeffentlicher_titel(self.name, None, getattr(self, "_ortsschutz", None))
+
+    @property
+    def beschluss_ergebnis(self) -> str | None:
+        """Geltendes Ergebnis: das der Quelle (``mandari:vote``), sonst das aus dem Ergebnistext abgeleitete."""
+        return self.vote_result or self.vote_result_derived
+
+    @property
+    def beschluss_ergebnis_abgeleitet(self) -> bool:
+        """Stammt das geltende Ergebnis aus dem Ergebnistext statt aus einer Angabe der Quelle?"""
+        return not self.vote_result and bool(self.vote_result_derived)
+
+    @property
+    def beschluss_ergebnis_label(self) -> str:
+        return RESULT_LABELS.get(self.beschluss_ergebnis or "", "")
 
     @property
     def implementation_overdue(self) -> bool:

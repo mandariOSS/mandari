@@ -375,6 +375,8 @@ class OParlAgendaItem(Base, ModifiedWithEvent):
     resolution_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
     vote_method: Mapped[str | None] = mapped_column(String(20), nullable=True)
     vote_result: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Abgeleitet aus ``result`` (Issue #538, ``mandari_oparl.ergebnistext``); keine Angabe der Quelle
+    vote_result_derived: Mapped[str | None] = mapped_column(String(20), nullable=True)
     votes_yes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     votes_no: Mapped[int | None] = mapped_column(Integer, nullable=True)
     votes_abstain: Mapped[int | None] = mapped_column(Integer, nullable=True)

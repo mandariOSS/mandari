@@ -29,6 +29,7 @@ from mandari_oparl import (
     parse_date,
     parse_datetime,
 )
+from mandari_oparl.ergebnistext import derived_agenda_item_columns
 from mandari_oparl.extensions import agenda_item_columns, meeting_columns
 from mandari_oparl.qualitaet import plausibles_ende, sitzungsangaben
 
@@ -493,7 +494,7 @@ class OParlProcessor:
             result=data.get("result"),
             resolution_text=data.get("resolutionText"),
             meeting_external_id=data.get("meeting") if isinstance(data.get("meeting"), str) else None,
-            decision=agenda_item_columns(data),
+            decision={**agenda_item_columns(data), **derived_agenda_item_columns(data)},
         )
 
         # Extract consultation reference
