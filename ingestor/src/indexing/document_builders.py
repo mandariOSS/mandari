@@ -29,6 +29,8 @@ DJANGO_ONLY_FIELDS = frozenset(
         "meeting_name",
         "meeting_date",
         "agenda_number",
+        "agenda_item_id",  # Unterlagen ohne Vorgang: Tagesordnungspunkt und abgeleitete Art (Issue #1906)
+        "art",
     }
 )
 

@@ -52,7 +52,9 @@ zeigt, ob die Ereignisse alles abdecken (``manage.py suchindex_schatten vergleic
    Block statt drei bis fünf je Datei).
 3. Schreiben mit **externer Version gleich Folgenummer** (``version_type=external``): Ein älterer
    Stand verliert gegen einen neueren (Konflikt 409, gezählt als ``stale``). Wiederholte oder
-   nachgespielte Ereignisse schaden deshalb nicht (Zustellung mindestens einmal, Idempotenz hier).
+   nachgespielte Ereignisse schaden deshalb nicht (Zustellung mindestens einmal, Idempotenz hier). Der Vollbau
+   schreibt mit ``external_gte``: Er liest den Bestand erst nach seiner Folgenummer und darf ein Dokument derselben
+   Version deshalb ersetzen (sonst bliebe nach einem Vollbau ohne neuere Ereignisse jedes Dokument alt).
 
 **Fehler:** Ist Elasticsearch nicht erreichbar oder überlastet (Verbindung, 429, 5xx), meldet der
 Handler ``TargetUnavailableError``; die Zustellung wartet und stellt denselben Batch erneut zu,
@@ -138,7 +140,8 @@ _CONTEXT_EVENTS: Final = frozenset(
 )
 _CONTEXT_FIELDS: Final[Mapping[str, frozenset[str]]] = {
     "Meeting": frozenset({"name", "start", "organization"}),
-    "AgendaItem": frozenset({"number"}),
+    # Name: Art der Unterlagen ohne Vorgang am Punkt (``search_arten``, Issue #1906)
+    "AgendaItem": frozenset({"number", "name"}),
     "Consultation": frozenset({"meeting", "agendaItem", "agendaitem", "authoritative"}),
 }
 #: Arten einer Änderung (Feld ``change``), die den Kontext immer betreffen bzw. nie
@@ -184,12 +187,16 @@ class Target:
 
 
 class Operation(NamedTuple):
-    """Schreiben (``document``) oder Löschen (``None``) eines Dokuments mit externer Version."""
+    """Schreiben (``document``) oder Löschen (``None``) eines Dokuments mit externer Version.
+
+    ``version_type``: ``external`` für Ereignisse (gleiche Version verliert), ``external_gte`` für den Vollbau.
+    """
 
     index_name: str
     id: str
     version: int
     document: dict[str, Any] | None
+    version_type: str = "external"
 
 
 @dataclass
@@ -417,7 +424,7 @@ def _aktion(operation: Operation) -> tuple[dict[str, Any], str | None]:
         "_index": operation.index_name,
         "_id": operation.id,
         "version": operation.version,
-        "version_type": "external",
+        "version_type": operation.version_type,
     }
     if operation.document is None:
         return {"delete": kopf}, None
@@ -486,7 +493,8 @@ def vollbau(es: Any, index: str, kommunen: list[uuid.UUID], version: int, *, sha
     Baut einen Index für die Kommunen (leer = alle) einmal aus dem Bestand, mit externer Version ``version``.
 
     ``version`` ist die höchste Folgenummer **vor** dem Lesen (``apps.events.dispatch.head_seq``): Danach
-    eintreffende Ereignisse gewinnen, ältere verlieren gegen den Vollbau (409, ``stale``). Das gilt für den
+    eintreffende Ereignisse gewinnen, ältere verlieren gegen den Vollbau (409, ``stale``). Ein Dokument derselben
+    Version ersetzt er (``external_gte``): Es ist nicht neuer als der Bestand, den er danach liest. Das gilt für den
     Schattenindex (``suchindex_schatten aufbauen``) wie für den Live-Index (``reindex_elasticsearch`` mit
     ``SEARCH_INDEX_SUBSCRIPTION=aktiv``). Dokumente, die nicht mehr in den Index gehören, löscht der Vollbau nicht.
     Die Schattenindizes legt der Aufrufer an (``ensure_shadow_indices``).
@@ -494,7 +502,8 @@ def vollbau(es: Any, index: str, kommunen: list[uuid.UUID], version: int, *, sha
     tally = Tally()
     name = index_name(index, shadow=shadow)
     operationen = (
-        Operation(name, str(dokument["id"]), version, dokument) for dokument in iter_all_documents(index, kommunen)
+        Operation(name, str(dokument["id"]), version, dokument, "external_gte")
+        for dokument in iter_all_documents(index, kommunen)
     )
     write(es, operationen, tally)
     tally.count_to("schatten" if shadow else "live")
