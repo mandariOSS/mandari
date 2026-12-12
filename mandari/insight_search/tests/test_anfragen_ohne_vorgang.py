@@ -139,8 +139,9 @@ def test_suchindex_ohne_art_bei_vorgang_und_bei_sammelpunkt(kommune: Callable[[s
         mime_type="application/pdf",
     )
     doc = file_to_doc(OParlFile.objects.get(pk=datei.pk))
-    # Mit Vorgang gilt dessen Art (Filter über ``papers_of_types``), keine eigene
+    # Mit Vorgang gilt dessen Art (Filter über ``papers_of_types`` und ``paper_type`` im Index), keine eigene
     assert doc["art"] is None and doc["agenda_item_id"] is None
+    assert doc["paper_type"] == "Große Anfragen"
 
 
 @pytest.mark.django_db
@@ -300,12 +301,34 @@ def test_artfilter_wirkt_bei_dateien_schon_in_der_abfrage(monkeypatch: pytest.Mo
     monkeypatch.setattr(dienst, "_rank", rangfolge)
     monkeypatch.setattr(dienst, "_name_part_is_rare", lambda *_args: False)
 
+    ohne_art_im_index = {
+        "bool": {"filter": [{"exists": {"field": "paper_id"}}], "must_not": [{"exists": {"field": "paper_type"}}]}
+    }
     with pytest.raises(AbbruchError):
-        dienst.rank_hits("anfragen", index_names=["papers", "files"], ranking="v2", file_arten={"Große Anfrage"})
-    erlaubt = gebaut["files"]["bool"]["filter"][0]["bool"]
-    assert erlaubt["should"] == [{"exists": {"field": "paper_id"}}, {"terms": {"art": ["Große Anfrage"]}}]
-    assert "paper_id" not in json.dumps(gebaut["papers"])
+        dienst.rank_hits(
+            "anfragen",
+            index_names=["papers", "files"],
+            ranking="v2",
+            paper_type=["Große Anfragen"],
+            file_arten={"Große Anfrage"},
+        )
+    # Dateien zu Vorgängen anderer Art und Unterlagen anderer Art entfallen schon in der Abfrage
+    assert gebaut["files"]["bool"]["filter"][0]["bool"]["should"] == [
+        {"terms": {"paper_type": ["Große Anfragen"]}},
+        ohne_art_im_index,
+        {"terms": {"art": ["Große Anfrage"]}},
+    ]
+    # Die Vorgänge selbst filtert ``paper_type`` wie bisher, ohne die Bedingung der Dateien
+    assert '{"terms": {"art"' not in json.dumps(gebaut["papers"], ensure_ascii=False)
 
+    with pytest.raises(AbbruchError):
+        dienst.rank_hits("anfragen", index_names=["files"], ranking="v2", paper_type=["Antrag"], file_arten=set())
+    assert gebaut["files"]["bool"]["filter"][0]["bool"]["should"] == [
+        {"terms": {"paper_type": ["Antrag"]}},
+        ohne_art_im_index,
+    ]
+
+    # Ohne Art der Vorgänge (nur aus Work denkbar): jede Datei mit Vorgang
     with pytest.raises(AbbruchError):
         dienst.rank_hits("anfragen", index_names=["files"], ranking="v2", file_arten=set())
     assert gebaut["files"]["bool"]["filter"][0]["bool"]["should"] == [{"exists": {"field": "paper_id"}}]
