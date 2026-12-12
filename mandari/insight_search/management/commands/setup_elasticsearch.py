@@ -11,6 +11,7 @@ Konfiguriert die Elasticsearch-Indizes mit optimalen Einstellungen:
 
 import contextlib
 import logging
+from typing import Any
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
@@ -18,6 +19,35 @@ from django.core.management.base import BaseCommand, CommandError
 from insight_search.indices import analysis_settings, index_configs
 
 logger = logging.getLogger(__name__)
+
+
+def _als_text(wert: Any) -> Any:
+    """Werte so, wie Elasticsearch sie in ``get_settings`` zurückgibt: Zahlen und Wahrheitswerte als Text."""
+    if isinstance(wert, dict):
+        return {schluessel: _als_text(inhalt) for schluessel, inhalt in wert.items()}
+    if isinstance(wert, list | tuple):
+        return [_als_text(inhalt) for inhalt in wert]
+    if isinstance(wert, bool):
+        return "true" if wert else "false"
+    return str(wert)
+
+
+def analyse_unveraendert(client: Any, index_name: str, gewuenscht: dict[str, Any]) -> bool:
+    """
+    Stimmen die Analyse-Einstellungen des Index schon mit ``gewuenscht`` überein?
+
+    Nur dann darf der Index offen bleiben. Geschlossen lehnt er jedes Schreiben ab (``index_closed_exception``): Der
+    Entrypoint ruft diesen Befehl bei jedem Start der Anwendung auf, und mit ``SEARCH_INDEX_SUBSCRIPTION=aktiv``
+    schreibt das Abonnement ``suchindex`` ständig. Am 12.12.2026 lehnte der Index so 200 Dokumente eines laufenden
+    ``reindex_elasticsearch`` ab (Issue #527). Im Zweifel (keine Antwort, anderer Aufbau) gilt die Analyse als
+    geändert, wie bisher.
+    """
+    try:
+        antwort = client.indices.get_settings(index=index_name)
+        vorhanden = antwort[index_name]["settings"]["index"].get("analysis", {})
+    except Exception:
+        return False
+    return bool(_als_text(vorhanden) == _als_text(gewuenscht))
 
 
 class Command(BaseCommand):
@@ -113,7 +143,9 @@ class Command(BaseCommand):
                 # Index existiert — dynamische Settings aktualisieren
                 # Statische Settings (number_of_shards) können nicht geändert werden
                 dynamic_settings = {k: v for k, v in config["settings"].items() if k not in ("number_of_shards",)}
-                if "analysis" in dynamic_settings:
+                if "analysis" in dynamic_settings and not analyse_unveraendert(
+                    client, index_name, dynamic_settings["analysis"]
+                ):
                     # Analysis-Settings erfordern close/open
                     self.stdout.write("  Index existiert, schließe für Settings-Update...")
                     client.indices.close(index=index_name)
@@ -126,10 +158,11 @@ class Command(BaseCommand):
                     finally:
                         client.indices.open(index=index_name)
                 else:
+                    # Analyse unverändert (der Normalfall bei jedem Start der Anwendung): Index bleibt offen
                     self.stdout.write("  Index existiert, aktualisiere Settings...")
                     client.indices.put_settings(
                         index=index_name,
-                        body=dynamic_settings,
+                        body={k: v for k, v in dynamic_settings.items() if k != "analysis"},
                     )
                     self.stdout.write("  Settings aktualisiert")
 
