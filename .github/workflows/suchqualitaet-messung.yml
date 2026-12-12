@@ -4,7 +4,8 @@ name: Suchqualität messen
 # Bewertungssatz der Suche (manage.py suchqualitaet messen, Issue #940) auf einem öffentlichen Datensatz: derselbe
 # Index, einmal mit dem Code von dev (vorher), einmal mit dem Code dieses Zweigs (nachher), dazu Varianten der
 # Gewichte. Läuft von Hand oder per Push auf einen Zweig messung/suchqualitaet*; Ergebnis in der Zusammenfassung und
-# als Artefakt. Der Datensatz kommt über die öffentliche OParl-Schnittstelle von mandari (gedrosselt, einmal je Fassung
+# als Artefakt. Kennt der Zweig Versionen der Abbildung (Suche Stufe 2), misst er sie getrennt: vorher (alter Code,
+# Abbildung 2), nachher-v2 (neuer Code, Abbildung 2) und nachher (neuer Code, Abbildung 3, Komposita im Analyzer). Der Datensatz kommt über die öffentliche OParl-Schnittstelle von mandari (gedrosselt, einmal je Fassung
 # von daten.py, danach aus dem Cache).
 
 on:
@@ -90,7 +91,8 @@ jobs:
             curl -fsS "http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s" >/dev/null && break
             sleep 5
           done
-          python ../scripts/suchqualitaet_messung/messen.py indexieren --datensatz "$GITHUB_WORKSPACE/datensatz.json"
+          python ../scripts/suchqualitaet_messung/messen.py indexieren --datensatz "$GITHUB_WORKSPACE/datensatz.json" \
+            --komposita "$GITHUB_WORKSPACE/komposita.json"
 
       - name: Messen
         env:
@@ -105,23 +107,33 @@ jobs:
           DATEI="$GITHUB_WORKSPACE/nachher/scripts/suchqualitaet_messung/varianten.txt"
           if [ -z "$VARIANTEN" ] && [ -f "$DATEI" ]; then VARIANTEN=$(cat "$DATEI"); fi
           mkdir -p ergebnis
+          KOMPOSITA="$GITHUB_WORKSPACE/komposita.json"
+          # Abbildungen nur, wenn der Zweig sie kennt (indexieren hat dann <index>_v2 und <index>_v3 angelegt)
+          ALT=(); NEU=()
+          if curl -fsS "http://localhost:9200/papers_v3" >/dev/null 2>&1; then ALT=(--abbildung 2); NEU=(--abbildung 3); fi
           messe() {
             local stand="$1" name="$2"; shift 2
             (cd "$stand/mandari" && PYTHONPATH=../shared python "$SKRIPT" messen --datensatz "$DATEN" \
-              --anfragen "$ANFRAGEN" --ausgabe "$GITHUB_WORKSPACE/ergebnis/$name.json" "$@")
+              --anfragen "$ANFRAGEN" --komposita "$KOMPOSITA" --ausgabe "$GITHUB_WORKSPACE/ergebnis/$name.json" "$@")
           }
-          messe vorher vorher
-          messe nachher nachher
+          messe vorher vorher "${ALT[@]}"
+          BERICHTE=(ergebnis/vorher.json)
+          if [ ${#NEU[@]} -gt 0 ]; then
+            messe nachher nachher-v2 "${ALT[@]}"
+            BERICHTE+=(ergebnis/nachher-v2.json)
+          fi
+          messe nachher nachher "${NEU[@]}"
+          BERICHTE+=(ergebnis/nachher.json)
           nummer=0
           while IFS= read -r variante; do
             [ -z "$variante" ] && continue
             nummer=$((nummer + 1))
             angaben=()
             for angabe in $variante; do angaben+=(--setze "$angabe"); done
-            messe nachher "variante$nummer" "${angaben[@]}"
+            messe nachher "variante$nummer" "${NEU[@]}" "${angaben[@]}"
             echo "variante$nummer: $variante" >> ergebnis/varianten.txt
           done <<< "$VARIANTEN"
-          python "$SKRIPT" vergleich ergebnis/vorher.json ergebnis/nachher.json ergebnis/variante*.json \
+          python "$SKRIPT" vergleich "${BERICHTE[@]}" ergebnis/variante*.json \
             > ergebnis/vergleich.md
           { cat ergebnis/vergleich.md; echo; cat ergebnis/varianten.txt 2>/dev/null || true; } >> "$GITHUB_STEP_SUMMARY"
 
@@ -129,4 +141,6 @@ jobs:
         if: always()
         with:
           name: suchqualitaet
-          path: ergebnis/
+          path: |
+            ergebnis/
+            komposita.json

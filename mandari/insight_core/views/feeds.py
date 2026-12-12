@@ -258,8 +258,8 @@ def _suchtreffer(params: Any, body: OParlBody | None, body_ids: list[Any]) -> li
         von, bis = params.date_range(timezone.localdate())
         filter_: dict[str, Any] = {}
         if body is not None and getattr(settings, "INSIGHT_SEARCH_ABSICHT", True):
-            # Gremium und Art aus der Eingabe wie auf der Seite (Issue #940); Jahr und Stadtteil ordnen nur, der
-            # Feed sortiert nach Datum
+            # Gremium, Art und Zeitraum aus der Eingabe wie auf der Seite (Issue #940); Jahr, Stadtteil und Person
+            # ordnen nur, der Feed sortiert nach Datum
             _anwendung, params, filter_, _zaehler = erkennung(
                 dienst,
                 params,
@@ -268,9 +268,14 @@ def _suchtreffer(params: Any, body: OParlBody | None, body_ids: list[Any]) -> li
                 date_from=von,
                 date_to=bis,
                 scope={"body_id": str(body.pk), "body_ids": None},
-                ausser=("jahr", "stadtteil"),
+                ausser=("jahr", "stadtteil", "person"),
                 zaehlen=False,
             )
+            von, bis = params.date_range(timezone.localdate())
+        if params.stand and not dienst.facetten_aktiv():
+            filter_.pop("stand", None)  # vor der Umstellung trägt der Index keinen Stand
+        elif params.stand:
+            filter_["stand"] = list(params.stand)
         gruppen = dienst.search_grouped(
             params.query,
             body_id=str(body.pk) if body is not None else None,
@@ -300,10 +305,14 @@ def _suchtreffer(params: Any, body: OParlBody | None, body_ids: list[Any]) -> li
 @require_safe
 def search_feed(request: HttpRequest) -> HttpResponse:
     """Feed einer Suche: Vorgänge unter den Treffern (neueste) und Ergebnisse ihrer Beratungen."""
+    from django.conf import settings
+
     from ..services.search_filters import SearchQuery
     from .search import _searchable_body_ids
 
-    params = SearchQuery.from_get(request.GET, portal=True)
+    params = SearchQuery.from_get(
+        request.GET, portal=True, facetten=bool(getattr(settings, "INSIGHT_SEARCH_FACETTEN", False))
+    )
     if len(params.query) < 2:
         raise Http404("Kein Suchbegriff")
     body = _kommune_des_feeds(request)

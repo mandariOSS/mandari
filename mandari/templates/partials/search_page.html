@@ -35,10 +35,10 @@ man nach dem Filtern tief unten am Ende der neuen Liste. Der Anker hat erst ab 2
     {% if not fallback or active_filters or place_url %}
     <div class="2xl:col-start-2 2xl:row-start-1 2xl:row-span-6 2xl:sticky {% if suche_work %}2xl:top-16 2xl:max-h-[calc(100vh-5rem)]{% else %}2xl:top-20 2xl:max-h-[calc(100vh-6rem)]{% endif %} 2xl:overflow-y-auto 2xl:px-1 2xl:pt-2 2xl:pb-4">
         {% if suche_work %}
-        <c-suche.filterleiste adresse="{{ suche_adresse }}" :zeitraum="period_options" :art="art_options" :sortierung="sort_options"
+        <c-suche.filterleiste adresse="{{ suche_adresse }}" :zeitraum="period_options" :art="art_options" :stand="stand_options" :sortierung="sort_options"
             :gremien="gremium_options" :kommunen="kommune_options" :frei="zeitraum_frei" dicht />
         {% elif not fallback %}
-        <c-suche.filterleiste :zeitraum="period_options" :art="art_options" :sortierung="sort_options" />
+        <c-suche.filterleiste :zeitraum="period_options" :art="art_options" :stand="stand_options" :gremium_facette="gremium_facette" :sortierung="sort_options" />
         {% endif %}
         {% if active_filters or place_url %}
         <p class="mt-4 text-sm text-gray-700 dark:text-gray-300">

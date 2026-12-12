@@ -160,7 +160,7 @@ def test_vollbau_ersetzt_dokumente_derselben_version(monkeypatch: pytest.MonkeyP
     tally = abonnement.Tally()
     abonnement.write(es, [abonnement.Operation("files", "d1", 5, {"id": "d1"})], tally)
     monkeypatch.setattr(
-        abonnement, "iter_all_documents", lambda index, kommunen: iter([{"id": "d1", "art": "Anfrage"}])
+        abonnement, "iter_all_documents", lambda index, kommunen, **_: iter([{"id": "d1", "art": "Anfrage"}])
     )
 
     # Ein Vollbau mit derselben Folgenummer (keine Ereignisse seit dem letzten) schreibt trotzdem

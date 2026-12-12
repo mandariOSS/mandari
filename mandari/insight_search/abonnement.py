@@ -56,9 +56,16 @@ zeigt, ob die Ereignisse alles abdecken (``manage.py suchindex_schatten vergleic
    schreibt mit ``external_gte``: Er liest den Bestand erst nach seiner Folgenummer und darf ein Dokument derselben
    Version deshalb ersetzen (sonst bliebe nach einem Vollbau ohne neuere Ereignisse jedes Dokument alt).
 
-**Fehler:** Ist Elasticsearch nicht erreichbar oder überlastet (Verbindung, 429, 5xx), meldet der
-Handler ``TargetUnavailableError``; die Zustellung wartet und stellt denselben Batch erneut zu,
-nichts wird geparkt. Lehnt Elasticsearch einzelne Dokumente ab (z. B. Feldtyp), wirft er
+**Abbildung** (Issue #940): Je Batch fragt der Handler, welche Abbildung hinter den Namen der Live-Indizes liegt
+(``indices.belegung``), und baut die Dokumente dafür (``search_projection.iter_documents``, Felder der Abbildung 3 nur
+dort). Mit der Abbildung 3 betrifft auch das Ergebnis eines Tagesordnungspunkts die Vorgänge, die unter ihm beraten
+werden, und deren Dateien (Feld ``stand``). Ein Dokument mit ``oeffentlich: false`` schreibt er nie, er löscht es.
+``nachholen`` stellt Ereignisse eines Bereichs von Folgenummern noch einmal in bestimmte Indizes zu (Neuaufbau einer
+neuen Abbildung, ``insight_search.umbau``).
+
+**Fehler:** Ist Elasticsearch nicht erreichbar oder überlastet (Verbindung, 429, 5xx, Schreibsperre des Index etwa
+während der Umstellung), meldet der Handler ``TargetUnavailableError``; die Zustellung wartet und stellt denselben
+Batch erneut zu, nichts wird geparkt. Lehnt Elasticsearch einzelne Dokumente ab (z. B. Feldtyp), wirft er
 ``DocumentsRejectedError``; die Zustellung parkt dann nur die betroffenen Ereignisse.
 
 **Speicher:** Der Schattenbetrieb lässt sich auf Kommunen begrenzen und hat eine ungefähre
@@ -89,6 +96,7 @@ from prometheus_client import Counter
 
 from apps.events import Delivery, TargetUnavailableError
 from apps.events.models import Event, Visibility
+from apps.events.registry import type_filter
 from hub.ris import anreicherung
 from insight_core.services.search_projection import (
     context_file_ids,
@@ -96,11 +104,20 @@ from insight_core.services.search_projection import (
     iter_all_documents,
     iter_documents,
     meetings_of_organizations,
+    papers_of_agenda_items,
     papers_of_organizations,
     related_file_ids,
     related_paper_ids,
 )
-from insight_search.indices import INDEXES, SHADOW_PREFIX, ensure_shadow_indices, shadow_name
+from insight_search.indices import (
+    ABBILDUNG_ALT,
+    ABBILDUNG_NEU,
+    INDEXES,
+    SHADOW_PREFIX,
+    abbildungen,
+    ensure_shadow_indices,
+    shadow_name,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -144,6 +161,9 @@ _CONTEXT_FIELDS: Final[Mapping[str, frozenset[str]]] = {
     "AgendaItem": frozenset({"number", "name"}),
     "Consultation": frozenset({"meeting", "agendaItem", "agendaitem", "authoritative"}),
 }
+#: Felder eines Tagesordnungspunkts, die den Stand der dort beratenen Vorgänge ändern (Abbildung 3, Feld ``stand``)
+_STAND_FIELDS: Final = frozenset({"result", "public"})
+_AGENDA_ITEM_CHANGED: Final = "ris.agendaitem.changed"
 #: Arten einer Änderung (Feld ``change``), die den Kontext immer betreffen bzw. nie
 _CONTEXT_CHANGES: Final = frozenset({"added", "scheduled", "deleted"})
 _CONTEXT_NEUTRAL: Final = frozenset({"moved", "withdrawn"})
@@ -312,6 +332,27 @@ def changes_context(ereignis: Event) -> bool:
     return nutzlast.get("change") not in _CONTEXT_NEUTRAL
 
 
+def changes_stand(ereignis: Event) -> bool:
+    """
+    Ändert das Ereignis das Ergebnis eines Tagesordnungspunkts und damit den Stand der Vorgänge, die unter ihm beraten
+    werden (Abbildung 3)? Ja bei einer Rücknahme, einem neuen oder gelöschten Punkt und wenn ``result`` oder ``public``
+    geändert ist; ohne Feldliste im Zweifel ja, außer bei einem verschobenen Punkt.
+    """
+    if ereignis.aggregate_type != "AgendaItem":
+        return False
+    if ereignis.type == _DEPUBLISHED:
+        return True
+    if ereignis.type != _AGENDA_ITEM_CHANGED:
+        return False
+    nutzlast = _nutzlast(ereignis)
+    if nutzlast.get("change") in _CONTEXT_CHANGES:
+        return True
+    geaendert = nutzlast.get("changed")
+    if isinstance(geaendert, list):
+        return bool(_STAND_FIELDS.intersection(geaendert))
+    return nutzlast.get("change") != "moved"
+
+
 def organization_change(ereignis: Event) -> str | None:
     """
     Änderung eines Gremiums (``ris.organization.changed``): ``neu`` (neu erkannt), ``name`` (umbenannt oder
@@ -327,11 +368,15 @@ def organization_change(ereignis: Event) -> str | None:
     return "name" if not isinstance(geaendert, list) or "name" in geaendert else None
 
 
-def affected(events: Iterable[Event], bodies: frozenset[str] | None = None) -> tuple[dict[Target, int], int]:
+def affected(
+    events: Iterable[Event], bodies: frozenset[str] | None = None, *, stand: bool = False
+) -> tuple[dict[Target, int], int]:
     """Betroffene Dokumente mit der höchsten Folgenummer, die sie betrifft; dazu die Zahl übergangener Ereignisse.
 
     ``bodies``: nur Ereignisse dieser Kommunen (Kennungen klein geschrieben); ``None`` = alle.
     Welche Sichtbarkeiten zählen, steht je Typ in ``_VISIBILITY_BY_TYPE`` (``relevant``).
+    ``stand``: Die Vorgänge tragen ihren Stand (Abbildung 3): Ein geändertes Ergebnis eines Tagesordnungspunkts betrifft
+    die dort beratenen Vorgänge und ihre Dateien (``changes_stand``).
     """
     ziele: dict[Target, int] = {}
     uebergangen = 0
@@ -339,6 +384,7 @@ def affected(events: Iterable[Event], bodies: frozenset[str] | None = None) -> t
     besitzer: dict[str, dict[uuid.UUID, int]] = {}
     kontext: dict[str, dict[uuid.UUID, int]] = {}
     gremien: dict[str, dict[uuid.UUID, int]] = {}
+    ergebnisse: dict[uuid.UUID, int] = {}
 
     def merken(ziel: Target, seq: int) -> None:
         if ziele.get(ziel, -1) < seq:
@@ -380,6 +426,8 @@ def affected(events: Iterable[Event], bodies: frozenset[str] | None = None) -> t
         aenderung = organization_change(ereignis)
         if aenderung is not None:
             vormerken(gremien, aenderung, objekt, seq)
+        if stand and changes_stand(ereignis):
+            ergebnisse[objekt] = max(ergebnisse.get(objekt, -1), seq)
 
     # Gremien: Ein umbenanntes Gremium ändert seine Sitzungen (deren Dokument, ihre Dateien und die
     # Dateien der dort beratenen Vorgänge), ein neues wie ein umbenanntes die Vorgänge, die es nennen
@@ -394,6 +442,10 @@ def affected(events: Iterable[Event], bodies: frozenset[str] | None = None) -> t
             nennende[gremium] = max(nennende.get(gremium, -1), seq)
     for vorgang, gremium in papers_of_organizations(nennende):
         merken(Target("papers", vorgang), nennende[gremium])
+    # Ergebnis eines Tagesordnungspunkts (Abbildung 3): der Stand der dort beratenen Vorgänge und ihrer Dateien
+    for vorgang, punkt in papers_of_agenda_items(ergebnisse):
+        merken(Target("papers", vorgang), ergebnisse[punkt])
+        vormerken(besitzer, "Paper", vorgang, ergebnisse[punkt])
     # Der Vorgang laut Bestand (die Nutzlast nennt ihn nicht immer, etwa bei einer Rücknahme, bei erkanntem Text oder
     # beim Löschabgleich). Bei einer Datei auch seine übrigen Dateien (Issue #1560, wie oben), aber nur, wenn ihr Text
     # jetzt Angaben zu Privatpersonen nennt oder sie keinen Text mehr trägt (verworfen oder nach Frist gelöscht, Issue
@@ -456,6 +508,12 @@ def write(es: Any, operations: Iterable[Operation], tally: Tally, alive: Callabl
         _senden(es, paket, tally)
 
 
+def _gesperrt(info: Mapping[str, Any]) -> bool:
+    """Schreibsperre des Index (``index.blocks.write``, etwa während der Umstellung): vorübergehend, nicht abgelehnt."""
+    fehler = info.get("error")
+    return isinstance(fehler, dict) and fehler.get("type") == "cluster_block_exception"
+
+
 def _senden(es: Any, paket: list[Any], tally: Tally) -> None:
     antwort = es.bulk(operations=paket)
     for eintrag in antwort["items"]:
@@ -470,7 +528,7 @@ def _senden(es: Any, paket: list[Any], tally: Tally) -> None:
             tally.absent += 1  # war nicht (mehr) im Index
         elif status == 409:
             tally.stale += 1  # neuerer Stand schon im Index (externe Version)
-        elif status in _UNAVAILABLE or status >= 500:
+        elif status in _UNAVAILABLE or status >= 500 or _gesperrt(info):
             tally.unavailable += 1
         else:
             tally.rejected += 1
@@ -488,9 +546,22 @@ def _senden(es: Any, paket: list[Any], tally: Tally) -> None:
 # --- Vollbau ------------------------------------------------------------------------------------
 
 
-def vollbau(es: Any, index: str, kommunen: list[uuid.UUID], version: int, *, shadow: bool) -> Tally:
+def vollbau(
+    es: Any,
+    index: str,
+    kommunen: list[uuid.UUID],
+    version: int,
+    *,
+    shadow: bool,
+    ziel: str | None = None,
+    abbildung: int | None = None,
+) -> Tally:
     """
     Baut einen Index für die Kommunen (leer = alle) einmal aus dem Bestand, mit externer Version ``version``.
+
+    ``ziel``: Name des Index, in den geschrieben wird (Neuaufbau ``papers_v3``, ``insight_search.umbau``), sonst der
+    Live- bzw. Schattenindex. ``abbildung``: Abbildung des Ziels; ohne Angabe die des Live-Index (``belegung``), im
+    Schattenbetrieb die Abbildung 2.
 
     ``version`` ist die höchste Folgenummer **vor** dem Lesen (``apps.events.dispatch.head_seq``): Danach
     eintreffende Ereignisse gewinnen, ältere verlieren gegen den Vollbau (409, ``stale``). Ein Dokument derselben
@@ -500,14 +571,25 @@ def vollbau(es: Any, index: str, kommunen: list[uuid.UUID], version: int, *, sha
     Die Schattenindizes legt der Aufrufer an (``ensure_shadow_indices``).
     """
     tally = Tally()
-    name = index_name(index, shadow=shadow)
+    name = ziel or index_name(index, shadow=shadow)
+    if abbildung is None:
+        abbildung = ABBILDUNG_ALT if shadow else abbildungen(es)[index]
     operationen = (
-        Operation(name, str(dokument["id"]), version, dokument, "external_gte")
-        for dokument in iter_all_documents(index, kommunen)
+        _veroeffentlicht(name, str(dokument["id"]), version, dokument, "external_gte")
+        for dokument in iter_all_documents(index, kommunen, abbildung=abbildung)
     )
     write(es, operationen, tally)
     tally.count_to("schatten" if shadow else "live")
     return tally
+
+
+def _veroeffentlicht(
+    name: str, kennung: str, version: int, dokument: dict[str, Any] | None, version_type: str = "external"
+) -> Operation:
+    """Schreiben, oder Löschen, wenn das Dokument nichtöffentlich ist (``oeffentlich: false``, Inhalte aus Session)."""
+    if dokument is not None and dokument.get("oeffentlich") is False:
+        dokument = None
+    return Operation(name, kennung, version, dokument, version_type)
 
 
 # --- Obergrenze des Schattenindex -----------------------------------------------------------------
@@ -531,23 +613,83 @@ def _operationen(
     bodies: frozenset[str] | None,
     full: bool,
     tally: Tally,
+    abbildung: Mapping[str, int] | None = None,
+    namen: Mapping[str, str] | None = None,
+    version_type: str = "external",
 ) -> Iterator[Operation]:
+    """
+    Operationen für die betroffenen Dokumente. ``abbildung``: Abbildung je Index (Standard 2), ``namen``: Zielindex je
+    Index (Standard Live- bzw. Schattenindex; Indizes ohne Eintrag entfallen dann).
+    """
     for index in INDEXES:
         ids = [ziel.id for ziel in ziele if ziel.index == index]
-        if not ids:
+        if not ids or (namen is not None and index not in namen):
             continue
-        name = index_name(index, shadow=shadow)
+        name = namen[index] if namen is not None else index_name(index, shadow=shadow)
         erlaubt = _vorhandene(es, name, ids) if full else None
-        for kennung, dokument in iter_documents(index, ids):
+        version_der_abbildung = (abbildung or {}).get(index, ABBILDUNG_ALT)
+        for kennung, dokument in iter_documents(index, ids, abbildung=version_der_abbildung):
             version = ziele[Target(index, kennung)]
             if dokument is None:
-                yield Operation(name, str(kennung), version, None)
+                yield Operation(name, str(kennung), version, None, version_type)
             elif bodies is not None and str(dokument.get("body_id") or "").lower() not in bodies:
                 tally.skipped_body += 1
             elif erlaubt is not None and str(kennung) not in erlaubt:
                 tally.skipped_limit += 1
             else:
-                yield Operation(name, str(kennung), version, dokument)
+                yield _veroeffentlicht(name, str(kennung), version, dokument, version_type)
+
+
+# --- Nachholen (Neuaufbau einer Abbildung, Issue #940) ------------------------------------------------------------
+
+#: Ereignisse je Abschnitt beim Nachholen
+NACHHOLEN_BLOCK: Final = 500
+
+
+def nachholen(
+    es: Any,
+    *,
+    von: int,
+    bis: int,
+    namen: Mapping[str, str],
+    abbildung: Mapping[str, int],
+    alive: Callable[[], None] | None = None,
+) -> Tally:
+    """
+    Stellt die Ereignisse mit Folgenummer in (``von``, ``bis``] noch einmal zu, aber nur in die Indizes ``namen``
+    (Index → Name, etwa ``papers`` → ``papers_v3``), mit deren Abbildung.
+
+    Wie der Handler baut jedes Dokument aus dem aktuellen Bestand, mit der Folgenummer als externer Version, aber mit
+    ``external_gte``: Ein Dokument derselben Version ersetzt es, denn es liest den Bestand später als der, der es schrieb
+    (etwa das Abonnement, das kurz vor der Umstellung noch Dokumente ohne die neuen Felder schrieb). Ein neuerer Stand
+    bleibt (Konflikt, ``stale``). Alle Kommunen; Ereignisse anderer Typen als ``TYPES`` zählen nicht.
+    """
+    tally = Tally()
+    stand = abbildung.get("papers", ABBILDUNG_ALT) >= ABBILDUNG_NEU
+    cursor = von
+    while cursor < bis:
+        block = list(
+            Event.objects.filter(seq__gt=cursor, seq__lte=bis)
+            .filter(type_filter(TYPES))
+            .order_by("seq")[:NACHHOLEN_BLOCK]
+        )
+        if not block:
+            break
+        cursor = _seq(block[-1])
+        ziele, _ = affected(block, None, stand=stand)
+        operationen = _operationen(
+            es,
+            ziele,
+            shadow=False,
+            bodies=None,
+            full=False,
+            tally=tally,
+            abbildung=abbildung,
+            namen=namen,
+            version_type="external_gte",
+        )
+        write(es, operationen, tally, alive)
+    return tally
 
 
 # --- Handler ------------------------------------------------------------------------------------
@@ -592,7 +734,11 @@ def suchindex(events: list[Event], delivery: Delivery) -> None:
         raise TargetUnavailableError("Abonnement suchindex wartet auf den Zustand aktiv")
     shadow = settings.SEARCH_INDEX_SUBSCRIPTION != "aktiv"
     bodies = shadow_bodies() if shadow else None
-    ziele, uebergangen = affected(events, bodies)
+    # Abbildung der Live-Indizes je Batch (eine Abfrage): Nach einer Umstellung gilt sie ab dem nächsten Batch
+    abbildung: dict[str, int] = {}
+    if not shadow:
+        _mit_ziel(lambda: abbildung.update(abbildungen(client())))
+    ziele, uebergangen = affected(events, bodies, stand=abbildung.get("papers", ABBILDUNG_ALT) >= ABBILDUNG_NEU)
     delivery.alive()
     tally = Tally(skipped_body=uebergangen)
     ziel = "schatten" if shadow else "live"
@@ -608,7 +754,7 @@ def suchindex(events: list[Event], delivery: Delivery) -> None:
                 ensure_shadow_indices(es)
             obergrenze = int(settings.SEARCH_INDEX_SHADOW_MAX_DOCS)
             full = bool(obergrenze) and shadow_document_count(es) >= obergrenze
-        operationen = _operationen(es, ziele, shadow=shadow, bodies=bodies, full=full, tally=tally)
+        operationen = _operationen(es, ziele, shadow=shadow, bodies=bodies, full=full, tally=tally, abbildung=abbildung)
         write(es, operationen, tally, delivery.alive)
 
     try:

@@ -1,25 +1,29 @@
 {# djlint:off H026 – leere Vorgabewerte in <c-vars> sind Komponentenparameter #}
 {% comment %}
 Filterleiste der Suche (Konzept Insight-Suche 3.4): Zeitraum, Art, Sortierung; im vollen Umfang (Work, Issue #853)
-dazu Gremium, Kommune und eigener Zeitraum (von/bis).
+dazu Gremium, Kommune und eigener Zeitraum (von/bis). Mit den Facetten der Suche Stufe 2 (Issue #940) Stand und, im
+Bürgerportal, Gremium mit Zählern.
 Bis 2xl eine Zeile mit Ausklapplisten über den Treffern, ab 2xl eine Spalte mit offenen Listen (c-suche.facette-liste).
 Alle Felder gehören per form="suche-form" zum Suchformular im Kopfband; Parameternamen wie
 insight_core.services.search_filters.SearchQuery (period, paper_type, sort, gremium, kommune, von, bis).
   <c-suche.filterleiste :zeitraum="period_options" :art="art_options" :sortierung="sort_options" />
   <c-suche.filterleiste adresse="…" :zeitraum="…" :art="…" :sortierung="…" :gremien="gremium_options"
       :kommunen="kommune_options" :frei="zeitraum_frei" />
-Parameter: adresse (Ziel der Filter, Standard die Suche des Bürgerportals), zeitraum, art (Optionen für
-c-suche.facette), sortierung, gremien, kommunen (Listen von {value, label, checked}; leer = ohne), frei ({von, bis}:
+Parameter: adresse (Ziel der Filter, Standard die Suche des Bürgerportals), zeitraum, art, stand, gremium_facette
+(Optionen für c-suche.facette; leer = ohne), sortierung, gremien, kommunen (Listen von {value, label, checked}; leer =
+ohne; Auswahl in Work), frei ({von, bis}:
 Datumsfelder des eigenen Zeitraums, nur wenn er gewählt ist), dicht (Maße einer Arbeitsplattform für alle Felder:
 32 px hoch, Schrift 14 px; Work. Ohne dicht die Maße des Bürgerportals).
 {% endcomment %}
-<c-vars adresse="" zeitraum="" art="" sortierung="" gremien="" kommunen="" frei="" dicht="" />
+<c-vars adresse="" zeitraum="" art="" stand="" gremium_facette="" sortierung="" gremien="" kommunen="" frei="" dicht="" />
 {% if not adresse %}{% url 'insight_core:insight:search' as adresse %}{% endif %}
 <div class="{% if dicht %}mt-3 flex flex-wrap items-center gap-2{% else %}mt-4 flex flex-wrap items-center gap-3{% endif %} 2xl:mt-0 2xl:block">
     {# Ab 2xl stehen die Filter als offene Listen in der Spalte; die Felder hier tragen dann nur den Stand (Issue #841) #}
     <div class="contents 2xl:hidden">
         {% if zeitraum %}<c-suche.facette titel="Zeitraum" name="period" typ="radio" :optionen="zeitraum" adresse="{{ adresse }}" :dicht="dicht" />{% endif %}
         {% if art %}<c-suche.facette titel="Art" name="paper_type" typ="checkbox" :optionen="art" adresse="{{ adresse }}" :dicht="dicht" />{% endif %}
+        {% if stand %}<c-suche.facette titel="Stand" name="stand" typ="checkbox" :optionen="stand" adresse="{{ adresse }}" :dicht="dicht" />{% endif %}
+        {% if gremium_facette %}<c-suche.facette titel="Gremium" name="gremium" typ="radio" :optionen="gremium_facette" adresse="{{ adresse }}" :dicht="dicht" />{% endif %}
     </div>
     {% if frei %}
     <fieldset class="flex flex-wrap items-center gap-2 2xl:mb-3">
@@ -52,5 +56,7 @@ Datumsfelder des eigenen Zeitraums, nur wenn er gewählt ist), dicht (Maße eine
     <div class="hidden 2xl:block {% if dicht %}2xl:mt-4 2xl:space-y-4{% else %}2xl:mt-6 2xl:space-y-6{% endif %}">
         {% if zeitraum %}<c-suche.facette-liste titel="Zeitraum" name="period" :optionen="zeitraum" :dicht="dicht" />{% endif %}
         {% if art %}<c-suche.facette-liste titel="Art" name="paper_type" :optionen="art" mehrfach :dicht="dicht" />{% endif %}
+        {% if stand %}<c-suche.facette-liste titel="Stand" name="stand" :optionen="stand" mehrfach :dicht="dicht" />{% endif %}
+        {% if gremium_facette %}<c-suche.facette-liste titel="Gremium" name="gremium" :optionen="gremium_facette" :dicht="dicht" />{% endif %}
     </div>
 </div>

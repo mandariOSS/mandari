@@ -61,13 +61,17 @@ class SearchView(TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        from django.conf import settings
         from django.utils import timezone
 
         from ..seo import get_page_seo
         from ..services.search_filters import SearchQuery
         from ..services.search_page import build_context
 
-        params = SearchQuery.from_get(self.request.GET, portal=True)
+        # Gremium und Stand nur mit den Facetten der Suche Stufe 2 (Issue #940)
+        params = SearchQuery.from_get(
+            self.request.GET, portal=True, facetten=bool(getattr(settings, "INSIGHT_SEARCH_FACETTEN", False))
+        )
         body = None if is_all_bodies_mode(self.request) else get_active_body(self.request)
         context["params"] = params
         context["query"] = params.query
@@ -87,8 +91,6 @@ class SearchView(TemplateView):
             from ..services.search_service import get_search_service
 
             body_ids = None if body else _searchable_body_ids()
-            from django.conf import settings
-
             absicht = bool(getattr(settings, "INSIGHT_SEARCH_ABSICHT", True))
             context.update(
                 build_context(get_search_service(), params, body, body_ids, timezone.localdate(), absicht=absicht)

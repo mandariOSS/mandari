@@ -519,6 +519,9 @@ class RelationBoost:
     place_names: tuple[str, ...] = ()
     place_committees: tuple[str, ...] = ()
     place_factor: float = 1.0
+    #: Person aus der Eingabe (Suche Stufe 2): Vor- und Nachname als Phrase im Titel oder Text
+    person_names: tuple[str, ...] = ()
+    person_factor: float = 1.0
 
     def __bool__(self) -> bool:
         return (
@@ -526,6 +529,7 @@ class RelationBoost:
             or bool(self.committees)
             or (self.year is not None and self.year_factor != 1.0)
             or (bool(self.place_names or self.place_committees) and self.place_factor != 1.0)
+            or (bool(self.person_names) and self.person_factor != 1.0)
         )
 
 
@@ -569,6 +573,17 @@ def _relation_functions(index_name: str, boost: RelationBoost) -> list[dict[str,
         if orte:
             functions.append(
                 {"filter": {"bool": {"should": orte, "minimum_should_match": 1}}, "weight": boost.place_factor}
+            )
+    if boost.person_factor != 1.0 and index_name in ("papers", "meetings", "files"):
+        personen: list[dict[str, Any]] = [
+            {"match_phrase": {feld.split("^")[0]: {"query": name, "analyzer": "german_custom"}}}
+            for name in boost.person_names
+            if name
+            for feld in _fields(index_name, "phrase")
+        ]
+        if personen:
+            functions.append(
+                {"filter": {"bool": {"should": personen, "minimum_should_match": 1}}, "weight": boost.person_factor}
             )
     return functions
 

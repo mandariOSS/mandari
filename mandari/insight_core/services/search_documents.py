@@ -313,7 +313,7 @@ def file_contexts(files: Iterable[Any]) -> dict[Any, dict[str, Any]]:
     Von mandari Session zurückgenommene Beratungen, Sitzungen und Tagesordnungspunkte bleiben außen vor,
     wie in der Dokumentliste (``withdrawn_q``).
 
-    Rückgabe: Datei (``pk``) → ``{organization_names, meeting_name, meeting_date, agenda_number}``; leer,
+    Rückgabe: Datei (``pk``) → ``{organization_names, organization_ids, meeting_name, meeting_date, agenda_number}``; leer,
     wenn sich keine Sitzung findet. Hängt eine Datei ohne Vorgang an einem Tagesordnungspunkt (``agenda_item_id``),
     kommen ``agenda_item_id`` und ``agenda_name`` dazu und dessen Nummer als ``agenda_number`` (eine Abfrage mehr).
     """
@@ -404,6 +404,9 @@ def file_contexts(files: Iterable[Any]) -> dict[Any, dict[str, Any]]:
             continue
         kontexte[datei.pk] = {
             "organization_names": [org.name for org in sitzung.organizations.all() if org.name],
+            # Kennungen derselben Gremien (Feld ``gremium_ids`` der Abbildung 3, Issue #940); ``file_to_doc`` liest sie
+            # nicht, die Abbildung 2 bleibt unverändert
+            "organization_ids": sorted(str(org.pk) for org in sitzung.organizations.all() if org.name),
             "meeting_name": sitzung.get_display_name(),
             "meeting_date": sitzung.start.isoformat() if sitzung.start else None,
             "agenda_number": nummer if punkt is None else (punkt[1] or nummer),
