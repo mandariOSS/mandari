@@ -466,6 +466,29 @@ class OParlBody(SourceDeletionModel):
     website = models.URLField(max_length=1000, blank=True, null=True)
     license = models.TextField(blank=True, null=True)
     license_valid_since = models.DateTimeField(blank=True, null=True)
+    # Lizenz, die die Kommune außerhalb ihrer OParl-Schnittstelle erklärt hat, etwa mit dem Eintrag ihrer
+    # Schnittstelle bei Open.NRW oder GovData (Issue #104). Pflegt der Betrieb, nie der Abgleich; Nachweis in
+    # ``license_declared_source``. Der DCAT-Katalog nimmt sie, wenn ``license`` leer ist, und eine erklärte
+    # geschlossene Lizenz verhindert die der Installation. Nullbar ohne Default: Der Ingestor legt Kommunen an.
+    license_declared = models.CharField(
+        "Lizenz laut Erklärung der Kommune",
+        max_length=500,
+        blank=True,
+        null=True,
+        help_text=(
+            "Nur, wenn die Kommune selbst eine Lizenz für ihre Ratsinformationen erklärt hat und ihre "
+            "OParl-Schnittstelle keine nennt. Adresse aus der Lizenzliste von DCAT-AP.de "
+            "(etwa http://dcat-ap.de/def/licenses/dl-zero-de/2.0) oder des Lizenztexts; eine geschlossene "
+            "Erklärung (http://dcat-ap.de/def/licenses/other-closed) hält die Kommune aus dem Katalog."
+        ),
+    )
+    license_declared_source = models.URLField(
+        "Nachweis der Lizenzerklärung",
+        max_length=1000,
+        blank=True,
+        null=True,
+        help_text="Seite, auf der die Kommune die Lizenz erklärt, etwa ihr Datensatz bei Open.NRW oder GovData.",
+    )
     classification = models.CharField(max_length=100, blank=True, null=True)
 
     # OParl List URLs (für Sync)
