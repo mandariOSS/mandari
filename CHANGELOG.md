@@ -17,6 +17,9 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 ### Geändert
 - Datenbank, drei regelmäßige Abfragen auf den Dateien (Teil 3 von #1113): Gemessen mit `teure_abfragen` in Produktion. Die Prüfung `texterkennung` (alle fünf Minuten) zählte über den Index des Status jede noch nicht gelesene Datei, um wenige Zeilen zu finden (3,4 s, rund 3 GB gelesen). Das Aufräumen der Orte aus gesperrten Anlagen (jeder Lauf der Verortung, alle 15 Minuten) ging jeden Vorgang durch (30 s) und geht jetzt von den gesperrten Anlagen aus. Die Suche nach Vorgängen zum Verorten las jede Datei mit Text aus der Tabelle (12 s). Drei Teilindizes nur über die Zeilen, die die Abfragen brauchen (Migration `insight_core.0084`, angelegt mit `CREATE INDEX CONCURRENTLY`, sperrt keine Schreibzugriffe; beim Update auf großen Beständen einige Minuten).
 
+### Abgekündigt
+- Suche, alte Wege der Indexierung (#527): Die Signale in `insight_core/signals.py` und die Indexierung im Ingestor entfallen frühestens vier Wochen nach dieser Ankündigung, also nicht vor Mitte Januar 2027, mit einer MINOR-Version. Danach schreibt nur noch das Abonnement `suchindex` den Suchindex, und `SEARCH_INDEX_SUBSCRIPTION` kennt nur noch `aktiv`. Ohne Einstellung steht der Schalter heute auf `aus`, dann schreiben die alten Wege. Selbstbetreiber stellen vorher um: Worker mit Ereignistechnik betreiben (`manage.py doctor`, Prüfung `schalter`), dann wie in DEPLOYMENT.md, „Suchindex als Abonnement“, Abschnitt „Umschalten“ (pausieren, Schalter `aktiv`, Neustart, fortsetzen, einmal `reindex_elasticsearch`). Auf mandari.de läuft das Abonnement seit 12.12.2026.
+
 ## [0.15.1] – 2026-12-12
 
 ### Sicherheit

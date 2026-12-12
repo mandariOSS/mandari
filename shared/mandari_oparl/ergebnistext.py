@@ -6,7 +6,8 @@ Fremde Ratsinformationssysteme liefern das Ergebnis nicht als ``mandari:vote``, 
 ``AgendaItem.result``: „einstimmig beschlossen“, „zur Kenntnis genommen“, „17 Ja-Stimme(n), 0 Gegenstimme(n)“.
 ``abgeleitetes_ergebnis`` ordnet solche Texte einem Code aus ``RESULT_LABELS`` zu. Das Ergebnis ist abgeleitet und
 keine Angabe der Quelle: Es steht in einer eigenen Spalte (``vote_result_derived``), gilt nur, wenn die Quelle kein
-``mandari:vote`` nennt, und geht nie in die Ausgabe der Erweiterungen.
+Ergebnis nennt (``vote_result`` leer: kein ``mandari:vote`` oder dort das Ergebnis „unbekannt“), und geht nie in die
+Ausgabe der Erweiterungen.
 
 Die Zuordnung ist vorsichtig. Leer bleibt, was keine Entscheidung des Gremiums ist oder nicht eindeutig: eine
 Empfehlung an ein anderes Gremium, eine Verweisung, eine Lesung, „ohne Votum“, „teilweise beschlossen“ und Texte, die
@@ -34,10 +35,10 @@ _KEIN_ERGEBNIS: Final = re.compile(
     r"ohne (?:votum|abstimmung)"
 )
 #: Verneinte Zustimmung („nicht beschlossen“) zählt als abgelehnt, nicht zusätzlich als beschlossen
-_VERNEINT: Final = re.compile(r"nicht (?:beschlossen|zugestimmt|angenommen)")
+_VERNEINT: Final = re.compile(r"nicht (?:beschlossen|zugestimmt|angenommen|genehmigt)")
 #: Ergebnisse mit eigenem Wortlaut, in der Reihenfolge der Prüfung
 _ERGEBNISSE: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
-    ("rejected", re.compile(r"abgelehnt|zurückgewiesen|mehrheitlich dagegen|keine mehrheit")),
+    ("rejected", re.compile(r"abgelehnt|zurückgewiesen|(?:einstimmig|mehrheitlich) dagegen|keine mehrheit")),
     ("withdrawn", re.compile(r"zurückgezogen|abgesetzt|von der tagesordnung (?:ab)?gesetzt")),
     ("deferred", re.compile(r"vertag|zurückgestellt|(?:ge|ver)schoben")),
     ("noted", re.compile(r"kenntnis|entgegennahme")),
@@ -49,21 +50,32 @@ _ERGEBNISSE: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
         ),
     ),
 )
-#: Angenommen nur über die Mehrheit, wenn kein anderes Ergebnis genannt ist („einstimmig, 0 Enthaltungen“)
+#: Angenommen nur über die Mehrheit, wenn kein anderes Ergebnis genannt ist („einstimmig, 0 Enthaltungen“) und keine
+#: Gegenrichtung („einstimmig dagegen“ steht unter abgelehnt, „mit Mehrheit gegen …“ bleibt offen)
 _MEHRHEIT: Final = re.compile(r"einstimmig|mehrheitlich|mit (?:großer |breiter )?mehrheit|stimmenmehrheit")
-#: Stimmenzahlen: „17 Ja-Stimme(n)“, „15 Stimmen dafür“, „Ja-Stimmen: 3“, „ja 19“
-_JA: Final = (
-    re.compile(r"(\d+)\s*ja-?\s*stimme"),
-    re.compile(r"(\d+)\s*stimmen dafür"),
-    re.compile(r"ja-?\s*stimmen?\s*:?\s*(\d+)"),
-    re.compile(r"\bja\s*(\d+)"),
-)
-_NEIN: Final = (
-    re.compile(r"(\d+)\s*(?:gegenstimme|nein-?\s*stimme)"),
-    re.compile(r"(\d+)\s*(?:stimmen )?dagegen"),
-    re.compile(r"nein-?\s*stimmen?\s*:?\s*(\d+)"),
-    re.compile(r"\bnein\s*(\d+)"),
-)
+_GEGEN: Final = re.compile(r"\b(?:da)?gegen\b")
+#: Stimmenzahlen in zwei Schreibweisen. Welche gilt, entscheidet, was zuerst steht: eine Zahl („17 Ja-Stimme(n), 2
+#: Gegenstimme(n)“, „15 Stimmen dafür, 2 dagegen“) oder eine Bezeichnung („Ja-Stimmen: 17 Nein-Stimmen: 2“, „ja 19“).
+#: Gemischt gelesen hielte „Ja-Stimmen: 17 Nein-Stimmen: 2“ die 17 für die Zahl der Nein-Stimmen.
+_ZAHL_ZUERST: Final = {
+    "ja": (re.compile(r"(\d+)\s*ja-?\s*stimme"), re.compile(r"(\d+)\s*stimmen dafür")),
+    "nein": (re.compile(r"(\d+)\s*(?:gegenstimme|nein-?\s*stimme)"), re.compile(r"(\d+)\s*(?:stimmen )?dagegen")),
+}
+_BEZEICHNUNG_ZUERST: Final = {
+    "ja": (re.compile(r"ja-?\s*stimmen?\s*:?\s*(\d+)"), re.compile(r"\bja\s*:?\s*(\d+)")),
+    "nein": (re.compile(r"(?:nein-?\s*stimmen?|gegenstimmen?)\s*:?\s*(\d+)"), re.compile(r"\bnein\s*:?\s*(\d+)")),
+}
+_BEZEICHNUNG: Final = re.compile(r"\bja\b|ja-?\s*stimme|\bnein\b|nein-?\s*stimme|gegenstimme|dafür|dagegen")
+_ZIFFER: Final = re.compile(r"\d")
+
+
+def _stimmen(text: str) -> tuple[int | None, int | None]:
+    """Ja- und Nein-Stimmen in der Schreibweise, mit der der Text beginnt (``None``, wenn eine Zahl fehlt)."""
+    ziffer, bezeichnung = _ZIFFER.search(text), _BEZEICHNUNG.search(text)
+    if ziffer is None or bezeichnung is None:
+        return None, None
+    muster = _ZAHL_ZUERST if ziffer.start() < bezeichnung.start() else _BEZEICHNUNG_ZUERST
+    return _zahl(text, muster["ja"]), _zahl(text, muster["nein"])
 
 
 def _zahl(text: str, muster: tuple[re.Pattern[str], ...]) -> int | None:
@@ -87,9 +99,9 @@ def abgeleitetes_ergebnis(text: Any) -> str | None:
         return None
     if genannt:
         return genannt.pop()
-    if _MEHRHEIT.search(norm):
+    if _MEHRHEIT.search(norm) and not _GEGEN.search(norm):
         return "approved"
-    ja, nein = _zahl(norm, _JA), _zahl(norm, _NEIN)
+    ja, nein = _stimmen(norm)
     if ja is None or nein is None or ja + nein == 0:
         return None
     return "approved" if ja > nein else "rejected"
