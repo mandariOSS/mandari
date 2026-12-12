@@ -2697,6 +2697,7 @@ Ein einzelner Prozess bei normaler Last braucht es nicht. Ohne Profil und Schalt
 | `mandari` (Webanwendung) | über PgBouncer | `DB_PGBOUNCER=true` stellt sie auf den Transaktionsmodus ein |
 | Migrationen (`migrate`, `safemigrate`) | direkt über `DB_DIRECT_URL` | auch im Container `mandari` (`update.sh`, `install.sh`, `deploy.sh`, von Hand) |
 | `events_after_restore` | direkt über `DB_DIRECT_URL` | `backup.sh` startet es bei der Wiederherstellung, wenn nur `postgres` läuft |
+| Vollbauten der Suche (`reindex_elasticsearch`, `suchindex_schatten`, `vektorindex`) | direkt über `DB_DIRECT_URL` | lesen ganze Tabellen mit `.iterator()`; über PgBouncer ohne serverseitige Cursor läge jede Abfrage ganz im Speicher |
 | `worker`, `worker-heavy`, `worker-live` | direkt | Weckruf per `LISTEN`, lange Aufträge mit `.iterator()` |
 | `ingestor` | direkt | sitzungsgebundene Advisory-Sperre |
 | `website` | direkt | nicht auf den Transaktionsmodus eingestellt |

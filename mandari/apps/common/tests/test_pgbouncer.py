@@ -6,8 +6,9 @@ Hinter PgBouncer im Transaktionsmodus bekommt jede Transaktion, ohne Transaktion
 freie Serververbindung. Zwei Teile:
 
 - **Einstellungen:** ``DB_PGBOUNCER=true`` schaltet serverseitige Cursor ab und legt ``prepare_threshold = None``
-  fest, der Pool der Anwendung bleibt. Ohne Schalter bleibt alles wie bisher. ``migrate``, ``safemigrate`` und
-  ``events_after_restore`` nehmen mit ``DB_DIRECT_URL`` die Direktverbindung, ``migrate`` und ``safemigrate``
+  fest, der Pool der Anwendung bleibt. Ohne Schalter bleibt alles wie bisher. ``migrate``, ``safemigrate``,
+  ``events_after_restore`` und die Vollbauten der Suche (``reindex_elasticsearch``, ``suchindex_schatten``,
+  ``vektorindex``) nehmen mit ``DB_DIRECT_URL`` die Direktverbindung, ``migrate`` und ``safemigrate``
   dort mit Sperrgrenze, wenn ``DB_MIGRATE_LOCK_TIMEOUT`` gesetzt ist (deploy.sh, Betriebskalender Nr. 508).
 - **Echter Lauf hinter PgBouncer** (nur mit ``MANDARI_TEST_PGBOUNCER=1``, in der CI im Job „Ereignistechnik hinter
   PgBouncer“): ``.iterator()`` außerhalb einer Transaktion und eine oft wiederholte Abfrage, während eine zweite
@@ -136,6 +137,10 @@ class TestSchalter:
             ("safemigrate", ["--noinput"]),
             # backup.sh, Wiederherstellung: Nur postgres läuft, PgBouncer noch nicht
             ("events_after_restore", ["--apply"]),
+            # Vollbauten der Suche: .iterator() über ganze Tabellen braucht serverseitige Cursor
+            ("reindex_elasticsearch", []),
+            ("suchindex_schatten", ["aufbauen"]),
+            ("vektorindex", ["aufbauen"]),
         ],
     )
     def test_direkt_an_postgres(self, befehl: str, argumente: list[str]) -> None:
