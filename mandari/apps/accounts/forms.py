@@ -8,6 +8,7 @@ Provides forms for:
 - Password change
 """
 
+from collections.abc import Callable
 from typing import Any
 
 from django import forms
@@ -139,6 +140,17 @@ class PasswordResetForm(DjangoPasswordResetForm):
         label="E-Mail-Adresse",
     )
 
+    #: Setzt die Ansicht eine Liste, legt ``save`` die Suche nach dem Konto und den Versand dort ab, statt beides
+    #: gleich auszuführen; die Ansicht erledigt es nach dem Senden der Antwort (``PasswordResetView``). ``None``: sofort.
+    nach_der_antwort: list[Callable[[], None]] | None = None
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if self.nach_der_antwort is None:
+            super().save(*args, **kwargs)
+            return
+        speichern = super().save
+        self.nach_der_antwort.append(lambda: speichern(*args, **kwargs))
+
     def get_users(self, email: str) -> Any:
         """
         Wie Django (aktive Konten mit Passwort), dazu Konten ohne Passwort, für die ein Fachmodul es erlaubt: etwa
@@ -215,6 +227,16 @@ class SetPasswordForm(DjangoSetPasswordForm):
         ),
         label="Passwort bestätigen",
     )
+
+    def save(self, commit: bool = True) -> Any:
+        """
+        Nur das Passwort schreiben. Das Konto wurde beim Prüfen des Links gelesen; ein vollständiges Speichern
+        schriebe eine inzwischen gesetzte Sperre oder entzogene Plattformrechte aus diesem Stand zurück.
+        """
+        user = super().save(commit=False)
+        if commit:
+            user.save(update_fields=["password"])
+        return user
 
 
 class RegistrationForm(forms.Form):

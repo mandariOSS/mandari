@@ -298,6 +298,10 @@ class FileVersionListView(_FileVersionMixin):
         checker = SessionPermissionChecker(self.session_user)
         older = file_version_service.history(session_file)
         known = {version.number for version in older}
+        if not file_service.file_visible_as_non_public(self.session_permissions, session_file):
+            # Fassungen aus nichtöffentlicher Zeit gibt es ohne NÖ-Sichtrecht nicht, auch nicht ihren Namen
+            vorbehalten = file_version_service.nur_mit_noe(session_file)
+            older = [version for version in older if version.number not in vorbehalten]
         context = self.get_context_data(
             session_file=session_file,
             parent=file_service.file_parent(session_file),
@@ -325,10 +329,18 @@ class FileVersionDownloadView(_FileVersionMixin):
         version = get_object_or_404(
             SessionFileVersion.objects.select_related("blob"), session_file=session_file, number=number
         )
+        # Abgelöst, während die Anlage oder ihr Elternobjekt nichtöffentlich war: nur mit NÖ-Sichtrecht, sonst wie nicht
+        # vorhanden – auch wenn die Anlage inzwischen freigegeben ist
+        aus_noe_zeit = version.number in file_version_service.nur_mit_noe(session_file)
+        if aus_noe_zeit and not file_service.file_visible_as_non_public(self.session_permissions, session_file):
+            raise Http404("Fassung nicht gefunden")
         handle = file_version_service.open_blob(version.blob)
         if handle is None:
             raise Http404("Der Inhalt dieser Fassung ist nicht mehr vorhanden.")
-        audit.log_event("download", session_file, changes=_download_changes(session_file, fassung=version.number))
+        changes = _download_changes(session_file, fassung=version.number)
+        if aus_noe_zeit:
+            changes["nichtoeffentlich"] = True
+        audit.log_event("download", session_file, changes=changes)
         return protected_download(handle, file_service.blob_download_name(version.name, version.blob))
 
 

@@ -158,6 +158,21 @@ def _bereichszuweisungen_aufheben(zugang: SessionUser) -> None:
         zuweisungen.aufheben(zuweisung)
 
 
+def _rollen_der_einladung(einladung: SessionInvitation) -> list[SessionRole]:
+    """
+    Rollen, die eine Einladung beim Annehmen verleiht: nur die im heutigen Umfang der einladenden Person (wie Work,
+    ``_invitation_roles``). Wer seit dem Einladen Rechte verloren hat, verleiht sie über eine offene Einladung nicht
+    mehr. Einladungen ohne einladende Person (Mandanteneinrichtung) bleiben unverändert.
+    """
+    rollen = list(einladung.roles.all())
+    einladende = einladung.invited_by if einladung.invited_by_id else None
+    if einladende is None:
+        return rollen
+    vergebbar = grantable_permissions(einladende)
+    admin = ist_administration(einladende, frisch=True)
+    return [rolle for rolle in rollen if role_within_scope(rolle, vergebbar, admin=admin)]
+
+
 @command_handler(ANNEHMEN, 1, exposure=FREIGABE)
 def annehmen(command: Command) -> HandlerResult:
     """
@@ -168,7 +183,8 @@ def annehmen(command: Command) -> HandlerResult:
 
     Kein ``@befehl``: Die Person ist noch nicht im Mandanten. Geprüft werden Mandant, aktives Konto der Person, die
     Einladung zum Token (gültig, offen, Zugang der einladenden Person besteht) und die Adresse. Zwischen Prüfung und
-    Vergabe kann die einladende Person nicht deaktiviert und die Einladung nicht zurückgezogen werden.
+    Vergabe kann die einladende Person nicht deaktiviert und die Einladung nicht zurückgezogen werden. Verliehen
+    werden nur Rollen im heutigen Umfang der einladenden Person (``_rollen_der_einladung``).
     """
     from apps.accounts.models import User
 
@@ -202,7 +218,7 @@ def annehmen(command: Command) -> HandlerResult:
     zugang.is_active = True
     zugang.save()
     alte_rollen = [] if neu else list(zugang.roles.all())
-    eingeladen = list(einladung.roles.all())
+    eingeladen = _rollen_der_einladung(einladung)
     if war_aktiv:
         # Ein bestehender Zugang behält seine Rollen; die Einladung ergänzt sie (#775)
         zugang.roles.add(*eingeladen)

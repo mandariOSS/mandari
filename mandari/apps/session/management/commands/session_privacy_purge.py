@@ -10,7 +10,8 @@ Wendet die je Mandant konfigurierten Aufbewahrungsfristen an
 - Nicht-öffentliche Inhalte (NÖ-Protokollteil, interne Notizen) leeren
 - Audit-Log-Einträge nach Fristablauf löschen – vorher entsteht ein geprüftes Archivpaket
   (Issue #221, Speicherort AUDIT_ARCHIVE_ROOT bzw. AUDIT_ARCHIVE_STORAGE)
-- Archivpakete des Audit-Logs nach ihrer eigenen Frist löschen (Issue #366)
+- Archivpakete des Audit-Logs nach ihrer eigenen Frist löschen (Issue #366), die gelöschter Mandanten nach der
+  Schonfrist AUDIT_ARCHIVE_ORPHAN_DAYS (nur beim Lauf über alle Mandanten)
 
 Jeder Lauf wird nachweisbar im Audit-Log dokumentiert.
 
@@ -62,3 +63,8 @@ class Command(EinmaligMixin, BaseCommand):
                 f"{len(stats['archives_deleted'])} Archivpaket(e) nach Frist gelöscht"
                 + (f" — übersprungen: {', '.join(stats['skipped'])}" if stats["skipped"] else "")
             )
+        if not options.get("tenant"):
+            # Pakete gelöschter Mandanten erreicht der Lauf je Mandant nicht mehr
+            verwaist = privacy_service.purge_orphaned_archives(dry_run=dry_run)
+            prefix = "[DRY-RUN] " if dry_run else ""
+            self.stdout.write(f"{prefix}Gelöschte Mandanten: {len(verwaist)} Archivpaket(e) nach Schonfrist gelöscht")

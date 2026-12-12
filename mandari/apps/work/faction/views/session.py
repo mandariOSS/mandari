@@ -257,13 +257,18 @@ def top_kontext(
         "heute_plus_woche": (timezone.localdate() + timedelta(days=7)).isoformat(),
     }
     if unterlagen:
-        kontext |= unterlage_kontext(unterlagen[0])
+        kontext |= unterlage_kontext(unterlagen[0], membership, getattr(view, "request", None))
         kontext["aktive_unterlage"] = unterlagen[0].schluessel
     return kontext
 
 
-def unterlage_kontext(unterlage: sitzung.Unterlage) -> dict[str, Any]:
-    """Inhalt eines Reiters: Text der RIS-Datei, Dokumentinhalt, Vorschau der Anlage oder Links."""
+def unterlage_kontext(unterlage: sitzung.Unterlage, membership: Any, request: Any) -> dict[str, Any]:
+    """
+    Inhalt eines Reiters: Text der RIS-Datei, Dokumentinhalt, Vorschau der Anlage oder Links.
+
+    Den Inhalt einer Unterlage aus „Nichtöffentliche Vorgänge“ gibt sie nur mit Eintrag in der Änderungshistorie
+    heraus, wie der Editor (Issue #873); das gilt für den Reiter, den TOP und die ganze Seite.
+    """
     kontext: dict[str, Any] = {
         "unterlage": unterlage,
         "text": "",
@@ -285,6 +290,10 @@ def unterlage_kontext(unterlage: sitzung.Unterlage) -> dict[str, Any]:
         kontext["ist_pdf"] = not art or "pdf" in art or dateiname.endswith(".pdf")
     elif unterlage.art == "dokument":
         kontext["html"] = safe_editor_html(objekt.get_content_decrypted())
+        if objekt.is_sworn_in_only():
+            from apps.work.motions import non_public
+
+            non_public.log_access(objekt, membership, request, non_public.ACCESS_SESSION)
     elif unterlage.art == "anlage":
         name = (objekt.filename or "").lower()
         kontext["ist_pdf"] = name.endswith(".pdf")
@@ -379,7 +388,9 @@ class FactionSessionDocumentView(_SitzungsView):
         unterlage = sitzung.unterlage_finden(item, self.mitglied, kwargs["schluessel"])
         if unterlage is None:
             raise Http404
-        kontext = {"meeting": meeting, "item": item, "org_slug": self.org.slug} | unterlage_kontext(unterlage)
+        kontext = {"meeting": meeting, "item": item, "org_slug": self.org.slug} | unterlage_kontext(
+            unterlage, self.mitglied, request
+        )
         return HttpResponse(render_to_string(UNTERLAGE, kontext, request=request))
 
 
@@ -578,7 +589,7 @@ class FactionSessionActionView(_SitzungsView):
         kontext = self._top_basis(meeting, item)
         neu = next((u for u in kontext["unterlagen"] if u.schluessel == schluessel), None)
         if neu is not None:
-            kontext |= unterlage_kontext(neu) | {"aktive_unterlage": neu.schluessel}
+            kontext |= unterlage_kontext(neu, self.mitglied, request) | {"aktive_unterlage": neu.schluessel}
         # Erste Unterlage eines TOPs: die Spalte „Unterlagen“ entsteht erst, deshalb der ganze TOP
         vorlage = TOP if _wert(request, "ziel") == "fokus" else UNTERLAGEN
         return _mit_meldung(self._render(request, vorlage, kontext), meldung)

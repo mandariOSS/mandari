@@ -334,6 +334,10 @@ nach der eingestellten Aufbewahrung ablaufen (`BACKUP_KEEP_WITHIN_DAILY`, Standa
 ab der jüngsten Sicherung; fällt die Sicherung aus, bleiben ältere Stände entsprechend länger,
 [BACKUP.md](BACKUP.md), Aufbewahrung). Sicherungen von Hand außerhalb der verwalteten Ablagen
 laufen nicht ab; sie sind nach 30 Tagen von Hand zu löschen ([BACKUP.md](BACKUP.md), Grenzen).
+Dasselbe gilt für Work-Organisationen (`tenants.Organization`): Ihr Mandantenschlüssel steht wie der
+des Session-Mandanten in der Hauptdatenbank und damit in deren Sicherungen. Mit dem Löschen auch in den
+Sicherungen der Hauptdatenbank unlesbar werden nur Angaben mit Personenschlüssel: Diese Schlüssel liegen allein im
+Schlüsseltresor, dessen eigene Sicherung nach 7 Tagen abläuft ([Kryptokonzept](KRYPTOKONZEPT.md), Personenschlüssel).
 
 ### 3.7 Dokumente aus fremden Ratsinformationssystemen (Insight)
 

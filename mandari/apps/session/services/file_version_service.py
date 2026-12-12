@@ -226,7 +226,12 @@ def read_text(blob: SessionFileBlob, mime_type: str, name: str) -> str:
 
 
 def _record(
-    session_file: SessionFile, blob: SessionFileBlob, *, user: SessionUser | None, note: str = ""
+    session_file: SessionFile,
+    blob: SessionFileBlob,
+    *,
+    user: SessionUser | None,
+    note: str = "",
+    vorgaenger_nichtoeffentlich: bool | None = None,
 ) -> SessionFileVersion:
     return SessionFileVersion.objects.create(
         tenant_id=session_file.tenant_id,
@@ -238,6 +243,7 @@ def _record(
         size=blob.size,
         note=note[:200],
         created_by=user,
+        vorgaenger_nichtoeffentlich=vorgaenger_nichtoeffentlich,
     )
 
 
@@ -323,6 +329,9 @@ def _switch_content(
     note: str = "",
 ) -> SessionFileVersion:
     latest = session_file.versions.order_by("-number").values_list("number", flat=True).first() or 0
+    # Stand der abgelösten Fassung, bevor sich etwas ändert: Aus nichtöffentlicher Zeit bleibt sie dem NÖ-Recht
+    # vorbehalten, auch wenn die Anlage oder ihr Elternobjekt später freigegeben wird (``nur_mit_noe``)
+    vorgaenger_noe = file_service.is_non_public(session_file)
     session_file.file.name = str(blob.file.name)
     session_file.name = name[:500]
     session_file.mime_type = mime_type[:100]
@@ -330,7 +339,7 @@ def _switch_content(
     session_file.text_content = text_content
     session_file.version = max(session_file.version, latest) + 1
     session_file.save()
-    return _record(session_file, blob, user=user, note=note)
+    return _record(session_file, blob, user=user, note=note, vorgaenger_nichtoeffentlich=vorgaenger_noe)
 
 
 def replace_content(
@@ -421,6 +430,17 @@ def recreate_attachment(
         session_file.save(force_insert=True)
         _record(session_file, blob, user=user, note=note)
     return session_file
+
+
+def nur_mit_noe(session_file: SessionFile) -> set[int]:
+    """
+    Nummern abgelöster Fassungen, die nur mit NÖ-Sichtrecht abrufbar sind (``file_service.file_visible_as_non_public``).
+
+    Abgelöst ist jede Fassung außer der neuesten. Ob die Anlage beim Ablösen nichtöffentlich war, vermerkt die jeweils
+    nächste Fassung; ohne Vermerk (Fassungen aus der Zeit davor, nachträglich erfasster Bestand) vorsichtshalber ja.
+    """
+    zeilen = sorted(session_file.versions.values_list("number", "vorgaenger_nichtoeffentlich"))
+    return {nummer for (nummer, _), (_, vermerk) in zip(zeilen, zeilen[1:], strict=False) if vermerk is not False}
 
 
 def history(session_file: SessionFile) -> list[SessionFileVersion]:

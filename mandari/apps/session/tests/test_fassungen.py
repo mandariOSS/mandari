@@ -200,6 +200,29 @@ class TestAnlagenFassungen:
             assert status == 403, f"{url}: NÖ-Verlauf für Leser sichtbar"
             assert b"GEHEIM" not in data
 
+    def test_altinhalt_aus_noe_zeit_bleibt_nach_der_freigabe_geschuetzt(self, welt: Welt) -> None:
+        anlage = welt.upload(welt.clerk, "personalie.txt", b"GEHEIM alt", public=False)
+        welt.replace(welt.clerk, anlage, "bericht.txt", b"Bericht neu")
+        # Danach freigegeben: Die Freigabe gilt dem aktuellen Inhalt, nicht dem Altinhalt aus der NÖ-Zeit
+        SessionFile.objects.filter(pk=anlage.pk).update(is_public=True)
+
+        status, data, _ = _download(welt.viewer, f"{welt.base}/files/{anlage.pk}/fassungen/1/")
+        assert status == 404 and b"GEHEIM" not in data
+        verlauf = welt.viewer.get(f"{welt.base}/files/{anlage.pk}/fassungen/")
+        assert verlauf.status_code == 200 and b"personalie.txt" not in verlauf.content
+        assert _download(welt.viewer, f"{welt.base}/files/{anlage.pk}/download/")[:2] == (200, b"Bericht neu")
+        # Mit NÖ-Sichtrecht bleibt der Verlauf vollständig
+        status, data, _ = _download(welt.clerk, f"{welt.base}/files/{anlage.pk}/fassungen/1/")
+        assert (status, data) == (200, b"GEHEIM alt")
+        assert b"personalie.txt" in welt.clerk.get(f"{welt.base}/files/{anlage.pk}/fassungen/").content
+
+    def test_erst_freigegeben_dann_ersetzt_bleibt_fuer_leser_abrufbar(self, welt: Welt) -> None:
+        anlage = welt.upload(welt.clerk, "plan.txt", b"Plan alt")
+        welt.replace(welt.clerk, anlage, "plan.txt", b"Plan neu")
+
+        status, data, _ = _download(welt.viewer, f"{welt.base}/files/{anlage.pk}/fassungen/1/")
+        assert (status, data) == (200, b"Plan alt")
+
     def test_gleiche_datei_ersetzt_nichts(self, welt: Welt) -> None:
         anlage = welt.upload(welt.clerk, "plan.txt", b"Plan")
         response = welt.replace(welt.clerk, anlage, "plan.txt", b"Plan")

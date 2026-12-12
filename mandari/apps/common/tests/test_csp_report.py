@@ -139,3 +139,13 @@ def test_einzelnes_surrogat_stoert_die_metrikausgabe_nicht(client: Client) -> No
     assert b"mandari_csp_violations_total" in generate_latest()
     gelesen = csp.parse_reports(_meldung(surrogat).encode(), "application/csp-report")
     assert gelesen[0]["effective-directive"] == "?"
+
+
+def test_ratenlimit_zaehlt_jede_meldung_einer_anfrage(client: Client) -> None:
+    """Das Limit gilt je Meldung: Sammelanfragen mit 20 Meldungen zählen nicht nur einmal."""
+    vorher = _zaehler("style-src-attr")
+    sammel = json.dumps(REPORTING_API * 20)
+    for _ in range(5):
+        assert client.post("/csp-report/", data=sammel, content_type="application/reports+json").status_code == 204
+
+    assert _zaehler("style-src-attr") == vorher + csp.RATE_LIMIT

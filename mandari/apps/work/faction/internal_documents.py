@@ -104,7 +104,11 @@ def can_import(membership: Membership | None, meeting: FactionMeeting) -> bool:
 
 
 def is_editable(meeting: FactionMeeting) -> bool:
-    return meeting.status in EDITABLE_MEETING_STATUSES
+    """
+    Lässt sich die Tagesordnung noch ändern? Nicht nach genehmigtem Protokoll (Issue #63), auch wenn die Sitzung
+    noch läuft (Genehmigung über den Genehmigungs-TOP der Folgesitzung): Tagesordnung und Protokoll sind dann fest.
+    """
+    return meeting.status in EDITABLE_MEETING_STATUSES and not meeting.protocol_approved
 
 
 # =============================================================================
@@ -353,11 +357,14 @@ def confirm_items(
     doppeltem Absenden – die Sitzung ist dafür während der Übernahme gesperrt.
     """
     from . import agenda
-    from .models import FactionAgendaItem
+    from .models import FactionAgendaItem, FactionMeeting
 
     created: list[FactionAgendaItem] = []
     with transaction.atomic():
         agenda.lock_meeting(meeting)
+        # Unter der Sperre mit dem Stand der Datenbank: Eine Genehmigung nach dem Laden lässt keine TOPs mehr zu
+        if FactionMeeting.objects.filter(pk=meeting.pk, protocol_approved=True).exists():
+            return created
         taken = taken_keys(meeting, motion)
         next_number = agenda.numbered_items(meeting, "internal").count() + 1
         order = agenda.next_order(meeting)

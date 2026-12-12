@@ -744,6 +744,11 @@ def _ensure_admin(tenant: SessionTenant, email: str, result: ProvisioningResult)
     if offen is not None:
         if not offen.roles.filter(pk=admin_role.pk).exists():
             offen.roles.add(admin_role)
+        if offen.invited_by_id is not None:
+            # Die Administrator-Rolle vergibt jetzt die Einrichtung, nicht die Person, die eingeladen hatte: Die Annahme
+            # verleiht Rollen sonst nur im Umfang dieser Person (``befehle.benutzer._rollen_der_einladung``)
+            offen.invited_by = None
+            offen.save(update_fields=["invited_by"])
         result.admin_status = "invitation_pending"
         gueltig = timezone.localtime(offen.expires_at).strftime("%d.%m.%Y")
         result.steps.append(f"Administrator {email}: offene Einladung besteht bereits (gültig bis {gueltig}).")

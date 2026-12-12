@@ -242,3 +242,39 @@ def test_zu_grosses_paket_wird_vor_dem_lesen_abgelehnt(teile: dict[str, bytes]) 
 
     with pytest.raises(import_text.DocxTooLargeError):
         import_text.docx_to_html(daten)
+
+
+def _angabe_faelschen(daten: bytes, groesse: int, crc: int) -> bytes:
+    """Größe und Prüfsumme des einzigen Teils im lokalen Kopf und im Verzeichnis überschreiben; der Strom bleibt."""
+    puffer = bytearray(daten)
+    for position, crc_stelle in ((puffer.index(b"PK\x03\x04"), 14), (puffer.rindex(b"PK\x01\x02"), 16)):
+        puffer[position + crc_stelle : position + crc_stelle + 4] = crc.to_bytes(4, "little")
+        puffer[position + crc_stelle + 8 : position + crc_stelle + 12] = groesse.to_bytes(4, "little")
+    return bytes(puffer)
+
+
+@pytest.mark.parametrize("passende_pruefsumme", [True, False], ids=["pruefsumme-passt", "pruefsumme-falsch"])
+def test_zu_klein_angegebenes_teil_wird_nicht_in_einem_schritt_entpackt(passende_pruefsumme: bool) -> None:
+    """Die Größen im Verzeichnis setzt der Absender: Ein großer Strom mit kleiner Angabe belegt keinen Speicher."""
+    import zlib
+
+    angabe = 1_000
+    paket = _paket({"[Content_Types].xml": bytes(64 * 1024 * 1024)})
+    daten = _angabe_faelschen(paket, angabe, zlib.crc32(bytes(angabe)) if passende_pruefsumme else 0)
+    import_text.check_docx_package(daten)  # die Angaben allein sind unauffällig
+
+    tracemalloc.start()
+    # Kein gültiges Dokument (falsche Prüfsumme oder leeres XML); entscheidend ist der Speicher
+    with pytest.raises((zipfile.BadZipFile, SyntaxError)):
+        import_text.docx_to_html(daten)
+    _aktuell, spitze = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+
+    assert spitze < 16 * 1024 * 1024
+
+
+def test_paket_mit_wahren_groessen_behaelt_den_inhalt() -> None:
+    dokument = docx.Document()
+    dokument.add_paragraph("Text im Dokument")
+
+    assert "Text im Dokument" in import_text.docx_to_html(_bytes(dokument))

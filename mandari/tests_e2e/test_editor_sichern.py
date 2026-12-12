@@ -137,8 +137,8 @@ def _mitglied(make_member: Any, org: Any, email: str, permissions: list[str]) ->
 
 @pytest.fixture
 def anna(db: Any, org: Any, make_member: Any) -> Any:
-    """Autorin: bearbeitet, teilt und steuert den Ablauf ihres Dokuments."""
-    return _mitglied(make_member, org, "anna-sichern@example.org", [*PERMISSIONS, "motions.share"])
+    """Autorin: bearbeitet, teilt und steuert den Ablauf ihres Dokuments (Freigeben verlangt „Anträge freigeben“)."""
+    return _mitglied(make_member, org, "anna-sichern@example.org", [*PERMISSIONS, "motions.share", "motions.approve"])
 
 
 @pytest.fixture

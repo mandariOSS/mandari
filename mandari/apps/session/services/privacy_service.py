@@ -8,7 +8,7 @@ DSGVO-Paket für das Session RIS (Issue #43).
   * audit_years: Audit-Log-Einträge
   * archive_years: Archivpakete des Audit-Logs (ab Ablage des Pakets, Issue #366)
   * np_content_years: nicht-öffentliche Inhalte (NÖ-Protokollteil,
-    interne Sitzungsnotizen)
+    NÖ-Texte der TOPs, NÖ-Angaben der Berichtigungen, interne Sitzungsnotizen)
 - **Anonymisierungs-/Löschlauf** (:func:`run_privacy_purge`): entfernt
   nach Fristablauf Kontakt- und Bankdaten ausgeschiedener Personen —
   der NAME bleibt erhalten, damit historische Beschlüsse und Protokolle
@@ -23,7 +23,7 @@ docs/DATENSCHUTZ.md#2-technische-und-organisatorische-maßnahmen-tom.
 
 import contextlib
 import logging
-from typing import Any
+from typing import Any, cast
 
 from django.utils import timezone
 
@@ -155,6 +155,97 @@ def _anonymize_person(person) -> list[str]:
     return cleared
 
 
+def _clear_np_items_and_corrections(meeting, *, dry_run: bool) -> list[str]:
+    """
+    Nichtöffentliche Texte der TOPs und nichtöffentliche Angaben der Berichtigungen einer Sitzung leeren.
+
+    Gehört zur Frist für nichtöffentliche Inhalte (``np_content_years``) wie der allgemeine NÖ-Teil der
+    Niederschrift: NÖ-Protokolltext und NÖ-Beschlusstext je TOP, der verschlüsselte Grund einer Berichtigung und die
+    alten und neuen Werte nichtöffentlicher Felder in ihrem verschlüsselten Verlauf. Die Niederschrift selbst
+    (öffentliche Felder, Ergebnisse, Stimmen) und die Anzeige der Berichtigungen bleiben.
+
+    Geschrieben wird über ``QuerySet.update``: Die fristgerechte Löschung ist keine Bearbeitung der Niederschrift
+    (keine Sperre der genehmigten Niederschrift, kein Bearbeitervermerk, kein neues ``modified`` in OParl). Den
+    Nachweis führt der Eintrag des Laufs an der Sitzung.
+
+    Returns:
+        Bezeichnungen der geleerten Inhalte (leer: nichts zu tun)
+    """
+    import json
+
+    from apps.session.models import SessionAgendaItem, SessionProtocolCorrection
+    from apps.session.services import protocol_correction_service
+
+    cleared: list[str] = []
+    item_ids = [
+        pk
+        for pk, note, resolution in SessionAgendaItem.objects.filter(meeting=meeting).values_list(
+            "pk", "protocol_note_encrypted", "resolution_text_encrypted"
+        )
+        if note or resolution
+    ]
+    if item_ids:
+        cleared.append("NÖ-Texte der Tagesordnungspunkte")
+        if not dry_run:
+            SessionAgendaItem.objects.filter(pk__in=item_ids).update(
+                protocol_note_encrypted=None, resolution_text_encrypted=None
+            )
+
+    np_fields = {
+        spec.name
+        for spec in (*protocol_correction_service.ITEM_FIELDS, *protocol_correction_service.GENERAL_NP_FIELDS)
+        if spec.encrypted
+    }
+    corrections_cleared = False
+    for correction in SessionProtocolCorrection.objects.filter(protocol__meeting=meeting).select_related(
+        "protocol__meeting__tenant"
+    ):
+        payload = json.loads(cast(Any, correction).get_payload_decrypted() or "{}")
+        if not isinstance(payload, dict):
+            payload = {}
+        np_values = any(name in (payload.get(side) or {}) for side in ("alt", "neu") for name in np_fields)
+        if not (correction.reason_encrypted or np_values):
+            continue
+        corrections_cleared = True
+        if dry_run:
+            continue
+        for side in ("alt", "neu"):
+            values = payload.get(side)
+            if isinstance(values, dict):
+                payload[side] = {name: value for name, value in values.items() if name not in np_fields}
+        cast(Any, correction).set_payload_encrypted(json.dumps(payload, ensure_ascii=False))
+        SessionProtocolCorrection.objects.filter(pk=correction.pk).update(
+            reason_encrypted=None, payload_encrypted=correction.payload_encrypted
+        )
+    if corrections_cleared:
+        cleared.append("NÖ-Angaben der Berichtigungen")
+    return cleared
+
+
+def purge_orphaned_archives(*, now: Any = None, dry_run: bool = False) -> list[str]:
+    """
+    Archivpakete des Audit-Logs gelöschter Mandanten nach der Schonfrist ``AUDIT_ARCHIVE_ORPHAN_DAYS`` löschen.
+
+    Die Frist ``archive_years`` gilt nur, solange der Mandant besteht; ohne diesen Schritt blieben seine Pakete
+    unbefristet im Archivspeicher (Löschkonzept: Mit dem Mandanten werden alle abhängigen Daten gelöscht).
+    """
+    import datetime as dt
+
+    from django.conf import settings as django_settings
+
+    from apps.common import audit_archive, audit_chain
+    from apps.session.models import SessionTenant
+
+    tage = max(int(getattr(django_settings, "AUDIT_ARCHIVE_ORPHAN_DAYS", 90)), 0)
+    return audit_archive.purge_orphaned_archives(
+        audit_chain.SESSION,
+        SessionTenant.objects.values_list("pk", flat=True),
+        now or timezone.now(),
+        dt.timedelta(days=tage),
+        dry_run=dry_run,
+    )
+
+
 def run_privacy_purge(
     tenant, *, now=None, dry_run=False, user=None, request=None, audit_limit=None, allow_backfill=False, angaben=None
 ) -> dict:
@@ -227,7 +318,7 @@ def run_privacy_purge(
     else:
         stats["skipped"].append("Personendaten (Frist deaktiviert)")
 
-    # 2) Nicht-öffentliche Inhalte: NÖ-Protokollteil + interne Notizen
+    # 2) Nicht-öffentliche Inhalte: NÖ-Protokollteil, NÖ-Texte der TOPs und Berichtigungen, interne Notizen
     if settings["np_content_years"] > 0:
         cutoff_dt = years_before(now, settings["np_content_years"])
         meetings = SessionMeeting.objects.filter(tenant=tenant, start__lte=cutoff_dt)
@@ -244,6 +335,7 @@ def run_privacy_purge(
                     protocol.set_content_encrypted("")
                     with protocol_lock.permit(meeting.pk):
                         protocol.save(update_fields=["content_encrypted", "updated_at"])
+            cleared += _clear_np_items_and_corrections(meeting, dry_run=dry_run)
             if meeting.get_internal_notes_decrypted():
                 cleared.append("Interne Notizen")
                 if not dry_run:

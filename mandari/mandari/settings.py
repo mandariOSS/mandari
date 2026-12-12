@@ -892,6 +892,9 @@ SESSION_PACKAGE_MAX_PAGES = int(os.environ.get("SESSION_PACKAGE_MAX_PAGES", "300
 # je Session-Mandant in den Datenschutz-Einstellungen, für das Sicherheitsprotokoll unten.
 AUDIT_ARCHIVE_STORAGE = os.environ.get("AUDIT_ARCHIVE_STORAGE", "")
 AUDIT_ARCHIVE_ROOT = Path(os.environ.get("AUDIT_ARCHIVE_ROOT", str(MEDIA_ROOT / "audit_archive")))
+# Schonfrist in Tagen für Archivpakete gelöschter Session-Mandanten (Zeit für die Übergabe an die Kommune), gezählt ab
+# dem ersten Löschlauf nach der Löschung (session_privacy_purge); danach werden sie gelöscht, 0 = beim nächsten Lauf
+AUDIT_ARCHIVE_ORPHAN_DAYS = int(os.environ.get("AUDIT_ARCHIVE_ORPHAN_DAYS", "90"))
 # Berichte der Zeitpläne (Issue #516), etwa der monatliche Verfügbarkeitsbericht: im Medien-Volume
 # (also in der Sicherung), nie über /media/ abrufbar (mandari/media.py)
 REPORTS_ROOT = Path(os.environ.get("REPORTS_ROOT", str(MEDIA_ROOT / "berichte")))

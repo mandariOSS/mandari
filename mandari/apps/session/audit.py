@@ -64,9 +64,29 @@ CONTENT_FIELDS: dict[str, frozenset[str]] = {
     "SessionProtocol": frozenset({"content"}),
     "SessionApplication": frozenset({"justification", "resolution_proposal", "financial_impact"}),
     "SessionFile": frozenset({"text_content"}),
-    "SessionPerson": frozenset({"email", "contact_consent_evidence"}),
+    "SessionPerson": frozenset({"email", "contact_publish", "contact_consent_date", "contact_consent_evidence"}),
     "SessionAttendanceDisruption": frozenset({"note"}),
 }
+
+#: Inhaltsobjekte: Ihr Betreff oder Titel ist selbst Inhalt (ein nichtöffentlicher Betreff verrät oft schon die Sache).
+#: Einträge ohne ausdrückliche Objekt-Beschreibung nennen sie deshalb neutral (:func:`objekt_referenz`), nie mit
+#: ``str(instance)`` – wer das Protokoll prüft, braucht keinen Zugriff auf Sitzungs- oder Vorlageninhalte.
+INHALT_MODELLE: frozenset[str] = frozenset(
+    {
+        "SessionPaper",
+        "SessionPaperVersion",
+        "SessionPaperVersionFile",
+        "SessionMeeting",
+        "SessionMeetingPackage",
+        "SessionAgendaItem",
+        "SessionProtocol",
+        "SessionApplication",
+        "SessionSubmissionUpload",
+        "SessionFile",
+        "SessionFileVersion",
+        "SessionCircularResolution",
+    }
+)
 
 _serialize_value = audit_core.serialize_value
 
@@ -209,7 +229,7 @@ def log_event(
         changes: Optionaler Änderungs-Diff (dict)
         request: Optionaler Request (sonst Thread-Local)
         on_behalf_of: Vertretene Person (sonst aus :func:`in_vertretung`), Issue #222
-        object_repr: Objekt-Beschreibung statt ``str(instance)`` (Lesezugriffe: nur Referenz, Issue #221)
+        object_repr: Objekt-Beschreibung statt :func:`objekt_referenz` (Lesezugriffe: nur Referenz, Issue #221)
         actor_from_request: ohne ``user`` die angemeldete Person des Requests eintragen; ``False``, wenn der Request
             für jemand anderen handelt (ein Dienst mit Access-Token, #565), und nur ``user`` gilt
     """
@@ -295,7 +315,7 @@ def build_event(
         action=action,
         model_name=instance.__class__.__name__,
         object_id=instance.pk,
-        object_repr=(str(instance) if object_repr is None else object_repr)[:500],
+        object_repr=(objekt_referenz(instance) if object_repr is None else object_repr)[:500],
         changes=changes or {},
     )
 
@@ -354,10 +374,18 @@ READ_SESSION_KEY_API = "audit_read_seen_api"
 
 
 def _meeting_date(meeting: Any) -> str:
+    from datetime import datetime
+
     from django.utils import timezone
+    from django.utils.dateparse import parse_datetime
 
     start = getattr(meeting, "start", None)
-    return timezone.localtime(start).strftime("%d.%m.%Y") if start else "ohne Datum"
+    if isinstance(start, str):
+        # Mit Text angelegt (``objects.create(start="…")``): Ein Datum wird daraus erst beim Neuladen
+        start = parse_datetime(start)
+    if not isinstance(start, datetime):
+        return "ohne Datum"
+    return (timezone.localtime(start) if timezone.is_aware(start) else start).strftime("%d.%m.%Y")
 
 
 def read_reference(instance: Any) -> str:
@@ -376,6 +404,29 @@ def read_reference(instance: Any) -> str:
     if name == "SessionTenantGroup":
         # Leitstellen-Übersicht (Issue #317): ein Eintrag je Mandant der Gruppe
         return f"Leitstellen-Übersicht {instance.name}"
+    return f"{name} {instance.pk}"
+
+
+def objekt_referenz(instance: Any) -> str:
+    """
+    Objekt-Beschreibung eines Eintrags ohne ausdrückliche Angabe: bei Inhaltsobjekten (``INHALT_MODELLE``) neutral wie
+    bei Lesezugriffen, ohne Betreff oder Titel, sonst ``str(instance)``.
+
+    Lädt nichts nach (Signale bei jedem Speichern): Die Sitzung eines TOP oder einer Niederschrift erscheint nur, wenn
+    sie schon geladen ist.
+    """
+    name = instance.__class__.__name__
+    if name not in INHALT_MODELLE:
+        return str(instance)
+    if name in ("SessionPaper", "SessionMeeting"):
+        return read_reference(instance)
+    if name in ("SessionAgendaItem", "SessionProtocol"):
+        art = f"TOP {instance.number or '?'}" if name == "SessionAgendaItem" else "Niederschrift"
+        if instance._meta.get_field("meeting").is_cached(instance) and instance.meeting is not None:
+            return f"{art}, Sitzung vom {_meeting_date(instance.meeting)}"
+        return art
+    if name == "SessionPaperVersion":
+        return f"Vorlage {instance.reference or 'ohne Nummer'}, Fassung {instance.number}"
     return f"{name} {instance.pk}"
 
 

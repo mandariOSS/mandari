@@ -353,9 +353,9 @@ def check_docx_package(data: bytes) -> None:
     """
     Entpackte Größe eines DOCX-Pakets prüfen, bevor python-docx es liest (``DocxTooLargeError``).
 
-    Maßgeblich sind die Größen aus dem Verzeichnis des Archivs: ``zipfile`` liefert beim Lesen eines Teils nie
-    mehr als die dort genannte Größe, ein zu klein angegebenes Teil endet also mit einem Lesefehler statt mit mehr
-    Daten. Kein gültiges Archiv ist kein Fall für diese Prüfung; das meldet python-docx wie bisher.
+    Maßgeblich sind die Größen aus dem Verzeichnis des Archivs. Diese setzt der Absender; dass ein Teil beim Lesen
+    nicht größer wird als angegeben, stellt erst ``_paket_mit_wahren_groessen`` sicher. Kein gültiges Archiv ist kein
+    Fall für diese Prüfung; das meldet python-docx wie bisher.
     """
     import zipfile
 
@@ -372,13 +372,54 @@ def check_docx_package(data: bytes) -> None:
         raise DocxTooLargeError("entpackt zu groß")
 
 
+#: Stückgröße beim Entpacken eines Teils (``_paket_mit_wahren_groessen``)
+_DOCX_LESEBLOCK = 1024 * 1024
+
+
+def _paket_mit_wahren_groessen(data: bytes) -> bytes:
+    """
+    Das Paket neu verpackt, jedes Teil höchstens so groß wie im Verzeichnis angegeben.
+
+    ``ZipFile.read``, mit dem python-docx die Teile liest, entpackt ein Teil in einem einzigen Schritt (bis 2 GiB)
+    und kürzt erst danach auf die angegebene Größe: Ein Teil mit kleiner Angabe und großem Strom belegte so den
+    Speicher, obwohl ``check_docx_package`` die Angaben geprüft hat. Hier wird jedes Teil in Stücken gelesen, die
+    ``zipfile`` auf die angegebene Größe begrenzt (zusammen höchstens ``MAX_DOCX_TOTAL_BYTES``), und unkomprimiert
+    in ein neues Paket geschrieben; python-docx liest nur dieses.
+
+    Nur ein Verzeichnis, das sich nicht öffnen lässt, gibt die Daten unverändert zurück (kein Archiv: das meldet
+    python-docx wie bisher). Fehler beim Lesen eines Teils (etwa eine falsche Prüfsumme) gehen an den Aufrufer, nie
+    zurück zum ursprünglichen Paket.
+    """
+    import zipfile
+
+    try:
+        archive = zipfile.ZipFile(BytesIO(data))
+    except zipfile.BadZipFile:
+        return data
+    ausgabe = BytesIO()
+    gelesen = 0
+    with archive, zipfile.ZipFile(ausgabe, "w", zipfile.ZIP_STORED) as neu:
+        for info in archive.infolist():
+            if info.is_dir():
+                continue
+            stuecke: list[bytes] = []
+            with archive.open(info) as teil:
+                while stueck := teil.read(_DOCX_LESEBLOCK):
+                    gelesen += len(stueck)
+                    if gelesen > MAX_DOCX_TOTAL_BYTES:
+                        raise DocxTooLargeError("entpackt zu groß")
+                    stuecke.append(stueck)
+            neu.writestr(info.filename, b"".join(stuecke))
+    return ausgabe.getvalue()
+
+
 def docx_to_html(data: bytes) -> str:
     """Editor-HTML aus einer DOCX-Datei (vor der Bereinigung durch die Positivliste)."""
     from docx import Document
     from docx.table import Table
 
     check_docx_package(data)
-    document = Document(BytesIO(data))
+    document = Document(BytesIO(_paket_mit_wahren_groessen(data)))
     formats = _numbering_formats(document)
     body = document.element.body
     container = document._body

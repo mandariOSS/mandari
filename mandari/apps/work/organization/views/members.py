@@ -50,8 +50,13 @@ class MemberListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         if context["show_two_factor"]:
             context["two_factor_user_ids"] = selectors.two_factor_user_ids(self.organization)
         context["inactive_members"] = selectors.inactive_members(self.organization)
-        context["pending_invitations"] = selectors.pending_invitations(self.organization)
-        context["pending_registrations"] = selectors.pending_registrations(self.organization)
+        # Offene Einladungen und Registrierungen nennen Adressen von Personen, die noch nicht Mitglied sind: nur für
+        # die, die sie bearbeiten dürfen (erneut senden, zurückziehen, freischalten, ablehnen: ``members.invite``)
+        einladungen = selectors.pending_invitations(self.organization)
+        registrierungen = selectors.pending_registrations(self.organization)
+        darf_einladen = checker.has_permission("members.invite") or checker.is_admin()
+        context["pending_invitations"] = einladungen if darf_einladen else einladungen.none()
+        context["pending_registrations"] = registrierungen if darf_einladen else registrierungen.none()
         context["is_owner"] = self.organization.owner == self.request.user
         return context
 

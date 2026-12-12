@@ -651,7 +651,7 @@ Mandantenschlüssel nicht die Daten anderer Organisationen betrifft.
 | Erzeugung Mandantenschlüssel | Automatisch beim Anlegen einer Organisation |
 | Aufbewahrung | Hauptschlüssel in der Umgebung, getrennt vom Server gesichert |
 | Wechsel | `manage.py rotate_encryption` — Hauptschlüssel-Ebene und Mandantenschlüssel getrennt oder gemeinsam, ohne Ausfallzeit; Ablauf in Abschnitt 5 |
-| Vernichtung | Mit dem Löschen der Organisation entfällt der Mandantenschlüssel; ein vorheriger Mandantenschlüssel wird mit dem Abschluss eines Wechsels gelöscht |
+| Vernichtung | Mit dem Löschen der Organisation entfällt der Mandantenschlüssel im laufenden Bestand; ein vorheriger Mandantenschlüssel wird mit dem Abschluss eines Wechsels gelöscht. Sicherungen der Hauptdatenbank enthalten ihn bis zum Ablauf ihrer Frist ([DATENSCHUTZ.md](DATENSCHUTZ.md), Abschnitt 3.6); nur Personenschlüssel liegen allein im Tresor |
 
 ## 5. Schlüsselwechsel (Routine und Notfall)
 

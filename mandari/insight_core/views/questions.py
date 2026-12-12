@@ -12,7 +12,7 @@ lesbar – mit Hinweis und ohne Antwortquoten je Person und Fraktion. Stellen, B
 antworten mit 404.
 """
 
-from django.db.models import Case, Count, F, Q, Value, When
+from django.db.models import Case, Count, F, IntegerField, Q, Value, When
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -109,7 +109,13 @@ class QuestionPortalView(ActiveBodyRequiredMixin, ListView):
 
         sort = get.get("sort", "neu")
         if sort == "offen":
-            qs = qs.order_by("answer_status", "published_at")
+            # Nur die veröffentlichte Antwort zählt: Eine Antwort, die auf die Moderation wartet, steht wie eine Frage
+            # ohne Antwort (nach ``answer_status`` sortiert, käme sie hinter alle offenen und verriete sich)
+            qs = qs.annotate(
+                antwort_veroeffentlicht=Case(
+                    When(answer_status="published", then=Value(1)), default=Value(0), output_field=IntegerField()
+                )
+            ).order_by("antwort_veroeffentlicht", "published_at")
         elif sort == "beantwortet":
             # Der Zeitpunkt einer noch nicht veröffentlichten Antwort zählt nicht für die Reihenfolge
             qs = qs.annotate(

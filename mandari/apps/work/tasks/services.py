@@ -347,7 +347,14 @@ def import_protocol_entries(organization: Organization, membership: Membership, 
 
     Schon übernommene oder erledigte Einträge werden übersprungen – ein erneutes Absenden legt
     keine doppelten Aufgaben an. Die Aufgabe merkt sich ihre Herkunft (``related_protocol_entry``).
+
+    Die eingetragene Person wird wie bei der Einzelübernahme (``befehle.protokoll.aufgabe_anlegen``) erneut geprüft
+    (``darf_zustaendig_sein``): Der Eintrag kann älter sein als die Regel, oder die Vereidigung wurde inzwischen
+    entzogen. Darf sie einen Eintrag ohne TOP oder an einem nichtöffentlichen TOP nicht lesen, geht die Aufgabe an die
+    übernehmende Person, die den Eintrag sieht.
     """
+    from apps.work.faction import services as faction_services
+
     imported_ids, legacy_keys = selectors.protocol_import_state(organization)
     created = 0
     for entry_id in entry_ids:
@@ -362,11 +369,14 @@ def import_protocol_entries(organization: Organization, membership: Membership, 
         # Unter der Sperre des Eintrags erneut prüfen: Der Stand oben kann vor einer gleichzeitigen Übernahme liegen
         if _protocol_entry_taken(entry, organization):
             continue
+        zustaendig = entry.action_assignee
+        if zustaendig is not None and not faction_services.darf_zustaendig_sein(zustaendig, entry.agenda_item):
+            zustaendig = None
         task = Task.objects.create(
             organization=organization,
             title=entry.content[:500] if entry.content else "Protokoll-Aufgabe",
             created_by=membership,
-            assigned_to=entry.action_assignee or membership,
+            assigned_to=zustaendig or membership,
             due_date=entry.action_due_date,
             status="todo",
             priority="medium",

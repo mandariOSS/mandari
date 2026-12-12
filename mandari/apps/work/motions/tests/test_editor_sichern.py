@@ -16,7 +16,8 @@ import pytest
 from apps.work.motions import export_service, neuladen
 from apps.work.motions.models import Motion
 
-PERMISSIONS = ["motions.view", "motions.edit", "motions.comment"]
+# „Anträge freigeben“: Die Tests setzen den Status „Freigegeben“
+PERMISSIONS = ["motions.view", "motions.edit", "motions.comment", "motions.approve"]
 PDF_BYTES = b"%PDF-1.4 vorschau"
 
 

@@ -68,6 +68,9 @@ ORDNER_UNBEKANNT: Final = "Ordner nicht gefunden."
 FASSUNG_UNBEKANNT: Final = "Die Fassung ist nicht bekannt."
 KEINE_BERECHTIGUNG: Final = "Keine Berechtigung"
 KEIN_ZUGRIFF: Final = "Kein Zugriff auf dieses Dokument."
+FREIGEBEN_NUR_MIT_RECHT: Final = "Freigeben dürfen nur Mitglieder mit dem Recht „Anträge freigeben“."
+#: Status, die die Einreichung als freigegeben liest (``ris_submission.can_submit``)
+FREIGEGEBENE_STATUS: Final = frozenset({"approved", "submitted"})
 KEIN_ZUGRIFF_GELOESCHT: Final = "Keine Berechtigung für dieses Dokument."
 UNGUELTIGE_AUSWAHL: Final = "Ungültiger Dokumenttyp oder Briefkopf."
 TITEL_FEHLT: Final = "Titel ist erforderlich."
@@ -341,6 +344,15 @@ def status_aendern(kontext: Kontext) -> HandlerResult:
     neu = kontext.inhalt["status"]
     alt = motion.status
     gesperrt = motion.is_status_locked
+    # Wer ein Dokument in einen freigegebenen Status bringt, gibt es frei: nur mit „Anträge freigeben“, auch über
+    # Umwege wie „Bei der Verwaltung“ → „Eingereicht“. Zwischen „Freigegeben“ und „Eingereicht“ bleibt es frei.
+    if (
+        neu in FREIGEGEBENE_STATUS
+        and alt not in FREIGEGEBENE_STATUS
+        and neu in motion.VALID_TRANSITIONS.get(alt, [])
+        and not kontext.darf("motions.approve")
+    ):
+        raise CommandError.of(403, "keine-berechtigung", FREIGEBEN_NUR_MIT_RECHT)
     try:
         motion.transition_to(neu)
     except StatusTransitionError as fehler:
