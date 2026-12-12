@@ -244,9 +244,16 @@ def main() -> int:
         "--speichern",
         type=Path,
         default=None,
-        help="Die geprüften Kataloge hier ablegen, etwa zum Hochladen in den DCAT-AP.de-Validator",
+        help=(
+            "Die geprüften Kataloge in diesem neuen oder leeren Verzeichnis ablegen, etwa zum Hochladen in den "
+            "DCAT-AP.de-Validator"
+        ),
     )
     args = parser.parse_args()
+    # Nie Dateien eines früheren Laufs neben denen dieses Laufs: Scheitert diesmal ein Abruf, läge sonst die alte
+    # Datei da und würde für das aktuelle Ergebnis gehalten
+    if args.speichern is not None and args.speichern.exists() and any(args.speichern.iterdir()):
+        parser.error(f"--speichern: {args.speichern} ist nicht leer; bitte ein neues Verzeichnis angeben.")
 
     import oparl_validator as basis
 
