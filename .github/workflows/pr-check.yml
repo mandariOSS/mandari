@@ -1635,6 +1635,7 @@ jobs:
           scripts/smoke_tombstones.py
           scripts/smoke_url_reachability.py
           scripts/smoke_work_idor.py
+          scripts/smoke_mandantentrennung.py
           scripts/smoke_org_guests.py
           scripts/smoke_document_folders.py
           scripts/smoke_document_sharing.py
