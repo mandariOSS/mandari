@@ -239,6 +239,9 @@ def file_to_doc(file, context_info: dict[str, Any] | None = None) -> dict[str, A
         "paper_id": str(file.paper_id) if file.paper_id else None,
         "paper_name": file.paper.name if file.paper else None,
         "paper_reference": file.paper.reference if file.paper else None,
+        # Art des Vorgangs (Originalwert, leer ohne Art): Der Filter „Art“ wirkt so auch bei Dateien schon in der
+        # Abfrage, vor der Tiefe (Issue #1906)
+        "paper_type": (file.paper.paper_type or "") if file.paper else None,
         "meeting_id": str(file.meeting_id) if file.meeting_id else None,
         "oparl_modified": file.oparl_modified.isoformat() if file.oparl_modified else None,
         # Context fields (Gremium, Sitzung, TOP)

@@ -204,6 +204,8 @@ def index_configs(synonym_list: list[str]) -> dict[str, dict[str, Any]]:
                     "paper_id": {"type": "keyword"},
                     "paper_name": {"type": "text", "analyzer": "german_custom", "search_analyzer": "german_search"},
                     "paper_reference": {"type": "text", "analyzer": "standard"},
+                    # Art des Vorgangs (Originalwert) für den Filter „Art“ (Issue #1906)
+                    "paper_type": {"type": "keyword"},
                     "meeting_id": {"type": "keyword"},
                     "organization_names": {
                         "type": "text",

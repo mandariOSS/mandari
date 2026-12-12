@@ -176,10 +176,25 @@ def _datei_passt(source: Mapping[str, Any], erlaubt: set[str], arten: set[str]) 
     return bool(arten) and source.get("art") in arten
 
 
-def _mit_vorgang_oder_art(es_query: dict[str, Any], arten: set[str]) -> dict[str, Any]:
-    """Dateien unter dem Filter „Art“: mit Vorgang (dessen Art prüft ``file_paper_filter`` nach) oder ohne Vorgang mit
-    einer der abgeleiteten ``arten``."""
-    erlaubt: list[dict[str, Any]] = [{"exists": {"field": "paper_id"}}]
+def _mit_vorgang_oder_art(
+    es_query: dict[str, Any], arten: set[str], paper_type: str | list[str] | None = None
+) -> dict[str, Any]:
+    """Dateien unter dem Filter „Art“: mit Vorgang einer der Arten ``paper_type`` (Originalwerte; ``None``: jeder
+    Vorgang) oder ohne Vorgang mit einer der abgeleiteten ``arten``. Dateien mit Vorgang, aber ohne ``paper_type`` im
+    Index (vor dem Neuaufbau, Teildokumente des Ingestors) bleiben drin; ihren Vorgang prüft ``file_paper_filter``."""
+    erlaubt: list[dict[str, Any]]
+    if paper_type is None:
+        erlaubt = [{"exists": {"field": "paper_id"}}]
+    else:
+        erlaubt = [
+            {"terms": {"paper_type": [paper_type] if isinstance(paper_type, str) else list(paper_type)}},
+            {
+                "bool": {
+                    "filter": [{"exists": {"field": "paper_id"}}],
+                    "must_not": [{"exists": {"field": "paper_type"}}],
+                }
+            },
+        ]
     if arten:
         erlaubt.append({"terms": {"art": sorted(arten)}})
     return {"bool": {"must": [es_query], "filter": [{"bool": {"should": erlaubt, "minimum_should_match": 1}}]}}
@@ -329,8 +344,8 @@ class ElasticsearchService:
     ) -> RankedHits:
         """Schritt 1: Rangfolge der besten ``depth`` Treffer je Index, gemischt; ohne Dokumentinhalte.
 
-        ``file_arten`` (Filter „Art“): Dateien nur mit Vorgang oder mit einer dieser abgeleiteten Arten
-        (``search_arten``), schon in der Abfrage, damit andere Unterlagen ohne Vorgang die Tiefe nicht verbrauchen.
+        ``file_arten`` (Filter „Art“): Dateien nur mit Vorgang der Art ``paper_type`` oder ohne Vorgang mit einer dieser
+        abgeleiteten Arten (``search_arten``), schon in der Abfrage, damit andere Dateien die Tiefe nicht verbrauchen.
 
         ``depth`` gilt für alle Indexe oder je Index; ``sources`` nennt je Index Felder, die schon dieser
         Schritt liefert (etwa ``paper_id`` der Dateien für die Gruppierung). ``boost`` gewichtet nach dem Bezug
@@ -356,7 +371,7 @@ class ElasticsearchService:
                 name_part_is_rare=name_part_is_rare,
             )
             if file_arten is not None and index_name == INDEX_FILES:
-                return _mit_vorgang_oder_art(es_query, file_arten)
+                return _mit_vorgang_oder_art(es_query, file_arten, paper_type)
             return es_query
 
         depths = depth if isinstance(depth, Mapping) else dict.fromkeys(index_names, depth)
