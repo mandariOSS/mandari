@@ -89,12 +89,9 @@ def _stimmen(text: str) -> tuple[int | None, int | None]:
 
 
 def _zahlen(text: str, muster: tuple[re.Pattern[str], ...]) -> list[int]:
-    """Alle Zahlen zur ersten Regel, die im Text vorkommt."""
-    for regel in muster:
-        treffer = [int(zahl) for zahl in regel.findall(text)]
-        if treffer:
-            return treffer
-    return []
+    """Alle Zahlen einer Seite über alle Regeln, nach Stelle im Text (jede Zahl einmal, auch bei gemischter Form)."""
+    je_stelle = {treffer.start(1): int(treffer.group(1)) for regel in muster for treffer in regel.finditer(text)}
+    return [je_stelle[stelle] for stelle in sorted(je_stelle)]
 
 
 def abgeleitetes_ergebnis(text: Any) -> str | None:
