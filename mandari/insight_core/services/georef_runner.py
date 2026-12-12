@@ -97,11 +97,17 @@ def orte_gesperrter_anlagen_entfernen(
     else:
         gesperrt = Q(deleted=True) | Q(source_missing_since__isnull=False)
     anlagen = OParlFile.objects.filter(gesperrt, paper=OuterRef("pk"))
+    # Vom kleinen Satz der gesperrten Anlagen aus (Teilindex ``oparl_files_gesperrt_vorgang``, Issue #1113); sonst
+    # ging die Abfrage jeden Vorgang mit Orten durch
+    mit_gesperrten = OParlFile.objects.filter(Q(deleted=True) | Q(source_missing_since__isnull=False)).values(
+        "paper_id"
+    )
     aus_dem_text = PaperLocation.objects.filter(paper=OuterRef("pk"), status=PaperLocation.STATUS_AUTO).exclude(
         source__in=NICHT_AUS_DEM_TEXT
     )
     vorgaenge = (
-        OParlPaper.objects.filter(Exists(aus_dem_text), Exists(anlagen))
+        OParlPaper.objects.filter(pk__in=mit_gesperrten)
+        .filter(Exists(aus_dem_text), Exists(anlagen))
         .exclude(georef_status="processing")
         .order_by("pk")
     )
