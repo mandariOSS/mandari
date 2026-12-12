@@ -11,6 +11,9 @@ Ob die Spalten da sind, hängt von der Datenbank ab. In PostgreSQL stehen sie, a
 common/0001 legt sie an. In SQLite fehlen sie seit common/0008, denn dort baut ``AlterField`` die Tabelle aus dem
 Modellstand neu auf, und der kennt sie nicht mehr. Ein einfaches ``RemoveField`` scheitert an einer fehlenden Spalte,
 deshalb prüft ``RemoveFieldFallsVorhanden`` vorher.
+
+Auf einer Datenbank, auf die der Router die App nicht migrieren lässt (etwa der eigene Schlüsseltresor, Issue #1696),
+fragt die Operation nichts ab: Dort gibt es die Tabelle nicht, und ``migrate --database tresor`` scheiterte sonst.
 """
 
 from django.db import migrations, models
@@ -28,6 +31,8 @@ class RemoveFieldFallsVorhanden(migrations.RemoveField):
 
     def database_forwards(self, app_label, schema_editor, from_state, to_state):
         modell = from_state.apps.get_model(app_label, self.model_name)
+        if not self.allow_migrate_model(schema_editor.connection.alias, modell):
+            return
         if _spalte_vorhanden(schema_editor, modell, self.name):
             super().database_forwards(app_label, schema_editor, from_state, to_state)
 
@@ -37,6 +42,8 @@ class RemoveFieldFallsVorhanden(migrations.RemoveField):
         if schema_editor.connection.vendor == "sqlite":
             return
         modell = to_state.apps.get_model(app_label, self.model_name)
+        if not self.allow_migrate_model(schema_editor.connection.alias, modell):
+            return
         if not _spalte_vorhanden(schema_editor, modell, self.name):
             super().database_backwards(app_label, schema_editor, from_state, to_state)
 
