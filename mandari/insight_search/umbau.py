@@ -251,8 +251,9 @@ def aufbauen(
 
 
 def _meta(es: Any, name: str) -> dict[str, Any]:
-    antwort = dict(es.indices.get_mapping(index=name))
-    mappings = dict(next(iter(antwort.values()), {}).get("mappings") or {})
+    antwort: dict[str, Any] = dict(es.indices.get_mapping(index=name))
+    eintrag: Mapping[str, Any] = next(iter(antwort.values()), {})
+    mappings = dict(eintrag.get("mappings") or {})
     return dict(mappings.get("_meta") or {})
 
 
@@ -315,7 +316,10 @@ def _aufgebaute(es: Any, version: int, indizes: Iterable[str], *, ganz: bool) ->
             raise UmbauError(f"{name} ist nicht fertig aufgebaut (aufbau={meta.get('aufbau')}); neu aufbauen")
         if ganz and meta.get("kommunen"):
             raise UmbauError(f"{name} enthält nur einen Teil der Kommunen; ohne --kommune neu aufbauen")
-        ziele[index] = (name, version, int(meta["stand"]))
+        # War der Index schon einmal live (umgestellt und zurück), steht in ihm alles bis zum Rückweg
+        abgeloest = meta.get("abgeloest_bei")
+        stand = abgeloest if isinstance(abgeloest, int) and abgeloest > meta["stand"] else meta["stand"]
+        ziele[index] = (name, version, int(stand))
     return ziele
 
 
@@ -512,6 +516,25 @@ def _aktionen(index: str, vorher: Belegung, nachher: str) -> list[dict[str, Any]
     return [{"remove_index": {"index": vorher.physisch}}, {"add": {"index": nachher, "alias": index}}]
 
 
+def _aufraeumen(es: Any, gesperrt: list[str], klone: Mapping[str, str]) -> None:
+    """
+    Nach einem gescheiterten Wechsel: Liegt der alte Index noch unter dem Namen (``_aliases`` gilt ganz oder gar
+    nicht), den Klon löschen (sonst scheitert die Wiederholung an ihm) und die Sperre lösen. Ist der Wechsel doch
+    geschehen (Antwort verloren), bleibt der Klon als Rückweg stehen.
+    """
+    try:
+        jetzt = belegung(es, tuple(gesperrt)) if gesperrt else {}
+        for index in gesperrt:
+            if jetzt[index].physisch != index:
+                continue
+            klon = klone.get(index)
+            if klon is not None and es.indices.exists(index=klon):
+                es.indices.delete(index=klon)
+            _schreibsperre(es, index, an=False)
+    except Exception:
+        logger.exception("Suchindex-Umbau: Aufräumen nach gescheitertem Wechsel unvollständig; Sperren/Klone prüfen")
+
+
 def _vorbereiten_ohne_abonnement(ohne_abonnement: bool) -> None:
     if settings.SEARCH_INDEX_SUBSCRIPTION != "aktiv" and not ohne_abonnement:
         raise UmbauError(
@@ -563,9 +586,7 @@ def umstellen(
             aktionen.extend(_aktionen(index, belegt[index], ziele[index][0]))
         es.indices.update_aliases(actions=aktionen)
     except Exception:
-        for index in gesperrt:
-            if es.indices.exists(index=index):
-                _schreibsperre(es, index, an=False)
+        _aufraeumen(es, gesperrt, wechsel.klone)
         raise
     for index in offen:
         vorher = belegt[index].physisch

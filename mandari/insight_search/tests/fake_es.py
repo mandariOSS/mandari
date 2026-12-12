@@ -4,7 +4,7 @@ Elasticsearch im Speicher für die Tests des Abonnements ``suchindex``, des Scha
 
 Bildet nur, was der Code nutzt: Indizes anlegen, prüfen, löschen, klonen; Aliasse (atomar über ``update_aliases``,
 auch ``remove_index``); Schreibsperre; Bulk mit externer Version (neuere Version gewinnt, sonst 409); Zählen,
-``mget``, Suche nach ``body_id`` mit Scroll, Zufallsstichprobe und Aggregation; Abbildung samt ``_meta``, Größe,
+``mget``, Suche nach ``body_id`` mit Scroll, Zufallsstichprobe und Aggregation; Abbildung samt ``_meta``, Einstellungen, Größe,
 Platz und Heap.
 """
 
@@ -130,6 +130,20 @@ class _Indices:
         self.es.aufloesen(index)
         return {"_shards": {"failed": 0}}
 
+    def get_settings(self, *, index: str) -> dict[str, Any]:
+        return {
+            name: {"settings": {"index": copy.deepcopy(self.es.indizes[name].settings)}}
+            for name in self.es.aufloesen(index)
+        }
+
+    def close(self, *, index: str) -> dict[str, Any]:
+        self.es.geschlossen.extend(self.es.aufloesen(index))
+        return {"acknowledged": True}
+
+    def open(self, *, index: str) -> dict[str, Any]:
+        self.es.aufloesen(index)
+        return {"acknowledged": True}
+
     def clone(self, *, index: str, target: str, **_: Any) -> dict[str, Any]:
         quelle = self.es.indizes[index]
         if not quelle.schreibsperre:
@@ -211,6 +225,8 @@ class FakeElasticsearch:
         self.fehler_aliase: Exception | None = None
         #: Aktionen jedes Aufrufs von ``update_aliases``
         self.alias_aufrufe: list[list[dict[str, Any]]] = []
+        #: Indizes, die ``indices.close`` geschlossen hat (``setup_elasticsearch``)
+        self.geschlossen: list[str] = []
         self._scrolls: dict[str, list[list[dict[str, Any]]]] = {}
 
     # --- Hilfen für Tests -------------------------------------------------------------------
@@ -246,6 +262,12 @@ class FakeElasticsearch:
         return namen
 
     # --- API ------------------------------------------------------------------------------------
+
+    def ping(self) -> bool:
+        return True
+
+    def info(self) -> dict[str, Any]:
+        return {"version": {"number": "8.19.0"}}
 
     def bulk(self, *, operations: list[Any]) -> dict[str, Any]:
         self.bulk_aufrufe += 1

@@ -155,13 +155,13 @@ def gremien_der_vorgaenge(papers: Sequence[Any]) -> dict[uuid.UUID, list[str]]:
         je_verweis[verweis].append((gremium, quelle))
     ergebnis: dict[uuid.UUID, list[str]] = {}
     for paper in papers:
-        quelle = quelle_je_kommune.get(paper.body_id)
+        eigene_quelle = quelle_je_kommune.get(paper.body_id)
         ergebnis[paper.pk] = sorted(
             {
                 str(gremium)
                 for verweis in verweise[paper.pk]
                 for gremium, gremium_quelle in je_verweis.get(verweis, ())
-                if quelle is not None and gremium_quelle == quelle
+                if eigene_quelle is not None and gremium_quelle == eigene_quelle
             }
         )
     return ergebnis

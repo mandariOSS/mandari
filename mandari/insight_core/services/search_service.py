@@ -288,7 +288,7 @@ class ElasticsearchService:
             return False
         return abbildung_der_suche(self.client) >= ABBILDUNG_NEU
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialisiert den Elasticsearch-Client."""
         self.client = Elasticsearch(settings.ELASTICSEARCH_URL)
 

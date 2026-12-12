@@ -1485,8 +1485,80 @@ nichts neu zu indizieren. Die gepflegte Liste `insight_search/komposita.py` erg�
 Workflow „Suchqualität messen“ (`.github/workflows/suchqualitaet-messung.yml`, von Hand oder per Push auf
 `messung/suchqualitaet*`) ruft eine Stichprobe über die öffentliche OParl-Schnittstelle ab, indiziert sie in ein
 leeres Elasticsearch und misst den Bewertungssatz mit dem Code von `dev` und dem des Zweigs, dazu Varianten der
-Gewichte (`--setze search_ranking.PRAEFIX_BOOST=0.3`). Nach dem Umschalten der neuen Abbildung (#527) gehört die
-Liste in deren Analyzer (Zerlegung im Index statt Lesarten zur Suchzeit).
+Gewichte (`--setze search_ranking.PRAEFIX_BOOST=0.3`). Ab der Abbildung 3 zerlegt zusätzlich der Analyzer die
+Komposita der Liste beim Indexieren (nächster Abschnitt); die Lesarten zur Suchzeit bleiben.
+
+### Suchindex in der Abbildung 3: Umbau über Aliasse (Issue #940)
+
+Die Abbildung 3 bringt neue Felder: Zeit, Stand des Vorgangs, Gremium (Kennung und Name), Ort und Stadtteil als
+`keyword`, dazu `quelle`, `oeffentlich`, `dokumentart`, `mandant_id` und `wahlperiode` für Inhalte aus Session. Komposita
+aus der eigenen Liste zerlegt der Analyzer beim Indexieren („Radwege“ steht dann auch als „Rad“ und „Weg“ im Index);
+die Suche selbst zerlegt nicht. Die Abbildung liegt in eigenen Indizes `<index>_v3`, gelesen und geschrieben wird über
+einen Alias mit dem bisherigen Namen (`papers` → `papers_v3`). Bis zur Umstellung bleibt alles wie bisher: Die
+Live-Indizes heißen `papers` usw. (Abbildung 2), Facetten und erweiterte Absicht sind aus. Nichtöffentliche Inhalte
+kommen nie in den Index: Ein Dokument mit `oeffentlich: false` löscht das Abonnement, statt es zu schreiben.
+
+| Einstellung | Bedeutung |
+|---|---|
+| `SEARCH_INDEX_ABBILDUNG` | Abbildung, die `setup_elasticsearch` für **fehlende** Indizes anlegt: `2` (Standard) oder `3` (dann `<index>_v3` mit Alias). Bestehende Indizes behalten ihre Abbildung |
+| `INSIGHT_SEARCH_FACETTEN` | Facetten „Stand“ und „Gremium“ mit Zählern im Bürgerportal, „Stand“ auch in der Recherche von Work; Standard `false`. Wirkt erst, wenn hinter `papers` die Abbildung 3 liegt (eine Minute zwischengespeichert) |
+| `INSIGHT_SEARCH_ABSICHT_ERWEITERT` | Die Absicht der Eingabe erkennt zusätzlich einen Zeitraum („seit 2024“, „März 2025“, „letztes Jahr“; Filter) und eine Person (Vor- und Nachname mit laufendem Amt; Gewichtung), beides sichtbar und einzeln abwählbar; Standard `false`. Braucht die Abbildung 3 nicht |
+
+Voraussetzung ist `SEARCH_INDEX_SUBSCRIPTION=aktiv`: Nur dann hält das Abonnement `suchindex` den neuen Index nach der
+Umstellung aktuell. Sonst verweigert `umstellen` (`--ohne-abonnement` nur für Instanzen, deren Index ohnehin niemand
+fortschreibt).
+
+```bash
+python manage.py suchindex_umbau status [--json]                # Belegung je Name, weitere Indizes, Größe, Platz, Heap, Bedarf
+python manage.py suchindex_umbau aufbauen [--index papers]       # <index>_v3 aus dem Bestand; --kommune <Kennung> zur Probe, --neu
+python manage.py suchindex_umbau nachholen                       # Ereignisse seit dem Aufbau, nur in die neuen Indizes
+python manage.py suchindex_umbau vergleichen [--json] [--streng] # Zahlen je Index und Kommune, Stichprobe (200) mit Feldern
+python manage.py suchindex_umbau umstellen --ja                  # Namen auf v3 in einem _aliases-Aufruf, davor und danach nachholen
+python manage.py suchindex_umbau zurueck --ja                    # Namen zurück auf v2, nachholen, was dort seit dem Wechsel fehlt
+python manage.py suchindex_umbau loeschen --version 2 --ja       # Indizes einer Abbildung entfernen (nie die live gestellten)
+```
+
+`umstellen`, `zurueck` und `loeschen` stehen vor dem Eingriff im Sicherheitsprotokoll (`suchindex_umbau_*`).
+
+**Was während des Umbaus geschrieben wird, geht nicht verloren.** Der Aufbau merkt sich die höchste Folgenummer vor
+dem Lesen (`_meta.stand` im neuen Index). `nachholen` stellt die Ereignisse danach noch einmal zu, nur in die neuen
+Indizes und mit `external_gte`. Das Abonnement schreibt währenddessen weiter nur die Live-Indizes und hängt an keinem
+zweiten Ziel: Ein Fehler im neuen Index hält die Live-Suche nicht an. Das Journal hält die Ereignisse 90 Tage. Steht der
+Stand eines Aufbaus nicht mehr darin, brechen `nachholen` und `umstellen` ab, und es braucht einen neuen Aufbau
+(`aufbauen --neu`).
+
+**Ablauf in Produktion** (Eintrag im Betriebskalender, außerhalb der Hauptlast):
+
+1. Speicher messen: `docker compose exec mandari python manage.py suchindex_umbau status`. Der Bedarf ist die Größe der
+   heutigen Indizes mal 1,3 (neue Felder, Komposita); während des Umbaus liegen alte und neue Indizes nebeneinander,
+   nach der ersten Umstellung dazu der Klon des alten Index (harte Links, wächst erst mit Änderungen). Der Befehl warnt,
+   wenn der Bedarf über 80 % des freien Platzes liegt. Dann vorher die Grenzen von Elasticsearch anheben: Platte bzw.
+   Volume (die Wasserzeichen `cluster.routing.allocation.disk.watermark.*` sperren ab 85/90/95 % Belegung), Heap
+   (`ES_JAVA_OPTS`, höchstens die Hälfte des Speichers des Containers) und die Speichergrenze des Containers.
+2. Image mit dieser Version ausrollen. `setup_elasticsearch` beim Start lässt die bestehenden Indizes in Abbildung 2.
+3. Aufbauen als eigener Prozess: `docker compose run --rm --no-deps mandari python manage.py suchindex_umbau aufbauen`.
+   Zur Probe zuerst eine Kommune (`aufbauen --kommune <Kennung>`); ein Teilaufbau lässt sich nicht umstellen, danach
+   `aufbauen --neu`.
+4. `nachholen`, dann `vergleichen`. Erwartet: gleiche Zahlen je Index und Kommune, in der Stichprobe nichts fehlend und
+   nichts abweichend (Felder, die nur die Abbildung 3 kennt, und Zeitstempel der Quelle zählen nicht). „älter“ heißt:
+   Der neue Index hinkt hinterher, noch einmal `nachholen`.
+5. `suchindex_umbau umstellen --ja`. Beim ersten Mal heißt der alte Index wie der Alias: Er wird schreibgesperrt (das
+   Abonnement wartet, die Suche liest weiter), nach `<index>_v2` geklont und im selben `_aliases`-Aufruf entfernt
+   (`remove_index`), in dem der Alias entsteht (`add`). Danach holt der Befehl nach, was das Abonnement um den Wechsel
+   herum schrieb. Das Abonnement erkennt die neue Abbildung ab dem nächsten Batch, die Suche nach höchstens einer
+   Minute. Scheitert der Aufruf, bleibt alles wie vorher (Sperre gelöst, Klon entfernt); dann wiederholen.
+6. Prüfen: Stichproben in der Suche (etwa „Radwege“ findet auch Vorgänge, in denen nur „Radweg“ steht),
+   `vergleichen` (jetzt gegen `<index>_v2`), Rückstand des Abonnements. Dann `INSIGHT_SEARCH_FACETTEN=true` und
+   `INSIGHT_SEARCH_ABSICHT_ERWEITERT=true` in die `.env`, `docker compose up -d mandari`. Für Neuinstallationen
+   `SEARCH_INDEX_ABBILDUNG=3`.
+7. Nach einer Woche ohne Rückweg: `suchindex_umbau loeschen --version 2 --ja`.
+
+**Rückweg:** `suchindex_umbau zurueck --ja` legt die Namen wieder auf `<index>_v2` und holt nach, was dort seit dem
+Wechsel fehlt (ab `_meta.abgeloest_bei`, dem Cursor des Abonnements beim Wechsel). Die Facetten schalten sich mit der
+Abbildung 2 selbst ab; `INSIGHT_SEARCH_FACETTEN` trotzdem auf `false` setzen. Ein späteres `umstellen` holt in
+`<index>_v3` ab dem Rückweg nach. **Messen ohne Betrieb:** Der Workflow „Suchqualität messen“ baut den Zweig in beiden
+Abbildungen (`<index>_v2` und `<index>_v3` hinter dem Alias) und misst den Bewertungssatz sowie Anfragen nach Komposita
+(`komposita_gefunden_prozent`).
 
 ### Vektorsuche und hybride Suche (`VEKTORSUCHE`, `SUCHE_HYBRID`)
 

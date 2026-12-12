@@ -375,9 +375,9 @@ class Belegung:
 
 
 def _version(name: str, mappings: Mapping[str, Any]) -> int:
-    meta = mappings.get("_meta") or {}
+    wert: Any = (mappings.get("_meta") or {}).get("abbildung")
     try:
-        return int(meta.get("abbildung"))
+        return int(wert)
     except (TypeError, ValueError):
         teile = parse_physical(name)
         return teile[1] if teile is not None and teile[1] is not None else ABBILDUNG_ALT
@@ -425,8 +425,9 @@ def meta_setzen(es: Any, name: str, **werte: Any) -> dict[str, Any]:
     Werte in ``_meta`` eines Index setzen, die übrigen behalten (Elasticsearch ersetzt ``_meta`` als Ganzes).
     ``None`` entfernt einen Wert.
     """
-    antwort = dict(es.indices.get_mapping(index=name))
-    mappings = dict(next(iter(antwort.values()), {}).get("mappings") or {})
+    antwort: dict[str, Any] = dict(es.indices.get_mapping(index=name))
+    eintrag: Mapping[str, Any] = next(iter(antwort.values()), {})
+    mappings = dict(eintrag.get("mappings") or {})
     meta = {**dict(mappings.get("_meta") or {}), **werte}
     meta = {schluessel: wert for schluessel, wert in meta.items() if wert is not None}
     es.indices.put_mapping(index=name, meta=meta)

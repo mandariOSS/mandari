@@ -173,6 +173,8 @@ _DIES: Final = frozenset({"dieses", "diesem", "diesen", "laufenden", "laufendes"
 _JAHRWORT: Final = frozenset({"jahr", "jahres", "jahre", "jahren"})
 _ZAHLWORT: Final[Mapping[str, int]] = {"zwei": 2, "drei": 3, "vier": 4, "funf": 5, "zehn": 10}
 _VORSATZ: Final = frozenset({"im", "in"})
+#: Nach „in“ („in den letzten drei Jahren“)
+_ARTIKEL: Final = frozenset({"den", "der", "dem"})
 
 
 @dataclass(frozen=True)
@@ -329,8 +331,10 @@ def _zeitraum_an(
         j1, j2 = int(spanne.group("von")), int(spanne.group("bis"))
         if ERSTES_JAHR <= j1 <= j2 <= heute.year + JAHRE_VORAUS:
             return stellen, f"{j1} bis {j2}", date(j1, 1, 1), date(j2, 12, 31)
-    # Ab hier darf „im“/„in“ davor stehen („im März 2025“, „im letzten Jahr“)
-    anfang = start + 1 if erstes in _VORSATZ else start
+    # Ab hier darf „im“/„in“ davor stehen („im März 2025“, „im letzten Jahr“, „in den letzten 3 Jahren“)
+    anfang = start
+    if erstes in _VORSATZ:
+        anfang = start + 2 if wort(start + 1) in _ARTIKEL else start + 1
     kopf = tuple(range(start, anfang + 1))
     # „März 2025“
     if (m := monat(anfang)) is not None and (j := jahr(anfang + 1)) is not None:
