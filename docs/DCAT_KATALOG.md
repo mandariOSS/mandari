@@ -114,6 +114,18 @@ Die vollständige Zuordnung steht in `hub/adapters/dcat/vokabular.py`. Lizenzen 
 Einstellungen (Karte „OParl-Schnittstelle“); dieselbe Karte zeigt die Adresse des Katalogs bzw. den Hinweis, dass
 es ohne Lizenz keinen gibt.
 
+**Lizenz laut Erklärung der Kommune:** Viele Kommunen nennen in ihrer Schnittstelle keine Lizenz, haben sie aber
+anderswo erklärt, meist mit einem Datensatz ihrer OParl-Schnittstelle bei Open.NRW, GovData oder einem
+Landesportal. Diese Erklärung hinterlegt der Betrieb im Admin an der Kommune (Abschnitt „Offene Daten
+(DCAT-Katalog)“): `license_declared` mit der Adresse aus der Lizenzliste, wie das Portal sie nennt (etwa
+`http://dcat-ap.de/def/licenses/dl-zero-de/2.0`), und `license_declared_source` mit der Seite des Datensatzes als
+Nachweis; ohne Nachweis speichert das Formular nicht. Sie gilt, wenn die Schnittstelle keine Lizenz nennt, und
+geht der Lizenz der Installation vor. Eine erklärte geschlossene Lizenz (`…/other-closed`) wird ebenso hinterlegt:
+Sie hält die Kommune aus dem Katalog, auch wenn `OPARL_LICENSE_URL` gesetzt ist. Eine Lizenz für Daten einer
+Kommune vergibt der Betreiber nie selbst. Finden lassen sich die Erklärungen über die CKAN-Schnittstelle der
+Portale, etwa `https://open.nrw/api/3/action/package_search?q=oparl&rows=200` (Feld `license_id`, die Adresse der
+Schnittstelle steht in den Ressourcen).
+
 **Ohne Lizenz kein Katalog:** Ohne Angabe (auch keine der Installation), bei einer unbekannten Angabe oder bei
 einer Lizenz mit Einschränkungen (nicht kommerziell, keine Bearbeitung) antwortet der Katalog der Kommune mit `404`
 und einem Problem nach RFC 9457 (Typ `keine-lizenz`, Hinweis auf `Body.license`); im Gesamtkatalog fehlt die
@@ -259,7 +271,11 @@ HVD-Entscheidung), ist erledigt. Der Betrieb schaltet in dieser Reihenfolge ein:
    klären, dann einschalten, denn Portale behalten die Kennungen), keine Kommune ohne offene Lizenz. Danach den
    Gesamtkatalog und einen
    Kommunenkatalog im [DCAT-AP.de-Validator](https://www.itb.ec.europa.eu/shacl/dcat-ap.de/upload) (Profil
-   „DCAT-AP.de 3.0 – Spezifikation“) hochladen; erwartet: keine Verstöße (die CI prüft dieselben Regeln).
+   „DCAT-AP.de 3.0 – Spezifikation“) hochladen; erwartet: keine Verstöße (die CI prüft dieselben Regeln). Ohne
+   Browser geht es über die Schnittstelle des Validators: `POST https://www.itb.ec.europa.eu/shacl/dcat-ap.de/api/validate`
+   mit JSON `{"contentToValidate": "<Adresse des Katalogs>", "embeddingMethod": "URL", "contentSyntax": "text/turtle",
+   "validationType": "v30_de_spec"}`; der Bericht nennt `sh:conforms`. Die Kataloge einer Testinstanz legt
+   `python scripts/dcat_shacl.py --speichern <Verzeichnis>` zum Hochladen ab.
 4. **Testharvest** mit einem CKAN samt ckanext-dcat in einer Testumgebung (Harvest-Quelle „DCAT RDF Harvester“ mit
    `https://mandari.de/data/dcat/catalog.ttl`). Die CKAN-Endpunkte kurz prüfen:
    `curl -s 'https://mandari.de/data/ckan/api/3/action/package_search?q=Münster&rows=1'`.

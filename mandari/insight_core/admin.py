@@ -509,6 +509,18 @@ class OParlBodyAdminForm(forms.ModelForm):
                 )
         return slug
 
+    def clean(self) -> dict[str, Any]:
+        """Eine Lizenz laut Erklärung der Kommune gilt nur mit Nachweis (Issue #104)."""
+        daten = super().clean()
+        if (daten.get("license_declared") or "").strip() and not daten.get("license_declared_source"):
+            self.add_error(
+                "license_declared_source",
+                forms.ValidationError(
+                    "Bitte die Seite angeben, auf der die Kommune die Lizenz erklärt.", code="lizenz_nachweis"
+                ),
+            )
+        return daten
+
 
 @admin.register(OParlBody)
 class OParlBodyAdmin(ModelAdmin):
@@ -599,6 +611,7 @@ class OParlBodyAdmin(ModelAdmin):
         "oparl_created",
         "oparl_modified",
         "file_cache_dir",
+        "license",
     ]
     list_editable = ["display_name"]  # Direkt in der Liste bearbeitbar
 
@@ -641,6 +654,18 @@ class OParlBodyAdmin(ModelAdmin):
             "OParl-Daten",
             {
                 "fields": ("name", "short_name", "classification", "website"),
+            },
+        ),
+        (
+            "Offene Daten (DCAT-Katalog)",
+            {
+                "fields": ("license", "license_declared", "license_declared_source"),
+                "description": (
+                    "Der Katalog unter /data/dcat/ bietet eine Kommune nur mit offener Lizenz an. Maßgeblich ist die "
+                    "Angabe ihrer OParl-Schnittstelle (Lizenz, aus dem Abgleich). Nennt sie keine, gilt eine Lizenz, "
+                    "die die Kommune selbst erklärt hat, etwa mit dem Eintrag ihrer Schnittstelle bei Open.NRW oder "
+                    "GovData, mit dieser Seite als Nachweis. Lizenzen für Daten der Kommune vergibt nie mandari."
+                ),
             },
         ),
         (
