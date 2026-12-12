@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+## [0.15.0] – 2026-12-12
+
 ### Sicherheit
 - Datensparsamkeit, Suchindex aus dem Ingestor (Folge zu #1560): Schreibt der Ingestor den Suchindex (solange das Abonnement `suchindex` nicht aktiv ist), stehen Vorgänge mit kritischem Personenbezug jetzt auch dort ohne Texte und Namen ihrer Dokumente im Index, wie beim Aufbau durch die Anwendung. Bisher überschrieb jeder Abgleich die geleerten Felder wieder mit dem Volltext. Die Regeln (Art und Titel, Angaben zu Privatpersonen im Text) liegen dafür gemeinsam in `mandari_dokumente.personenbezug`. Inkrementelle Läufe nehmen auch den schon indexierten Dateien eines neu gesperrten Vorgangs den Text. Nach dem Deploy bringt ein Neuaufbau (`reindex_elasticsearch`) den vorhandenen Index auf den neuen Stand.
 - Content-Security-Policy ohne Inline-Skripte (Teil von #172): Die letzten sieben Inline-Skripte sind ausgelagert, der Frontend-Ratchet steht bei `inline_scripts` auf 0 (vorher 7), `inline_styles` 9 (vorher 11). KI-Assistent in Insight (`frontend/alpine/chat-app.ts`, Werte als Datenattribute), Teleprompter (`frontend/alpine/teleprompter.ts`), Tagesordnung umsortieren auf der bisherigen Sitzungsseite in Session (dasselbe Modul wie im neuen Rahmen), Nachrichtenverlauf im bisherigen Support-Ticket (`ticketVerlauf`), Admin-Diagramme (`static/js/admin-diagramme.js`, Werte als JSON-Block). Die Kalender in Insight und im bisherigen Rahmen von Work nutzen die Kalender-Komponente des neuen Rahmens (`sitzungsKalender`, Farben als Tokens, am Handy Liste); ihr Inline-CSS entfällt.
@@ -890,7 +892,8 @@ Release in Produktion. Selbst-Hoster lesen vor dem Update den Abschnitt „Brech
 Erste öffentliche Beta: Bürgerportal (Insight) mit OParl-Ingestor, mandari work für
 Fraktionen, mandari session für Verwaltungen.
 
-[Unreleased]: https://github.com/mandariOSS/mandari/compare/v0.14.7...dev
+[Unreleased]: https://github.com/mandariOSS/mandari/compare/v0.15.0...dev
+[0.15.0]: https://github.com/mandariOSS/mandari/compare/v0.14.7...v0.15.0
 [0.14.7]: https://github.com/mandariOSS/mandari/compare/v0.14.6...v0.14.7
 [0.14.6]: https://github.com/mandariOSS/mandari/compare/v0.14.5...v0.14.6
 [0.14.5]: https://github.com/mandariOSS/mandari/compare/v0.14.4...v0.14.5
