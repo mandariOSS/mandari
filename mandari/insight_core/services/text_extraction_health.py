@@ -54,7 +54,11 @@ def stale_after() -> timedelta:
 
 
 def extraction_health(now: datetime | None = None) -> ExtractionHealth:
-    """Zahlen aus einer Abfrage über den Index des Status (nur ``pending``, ``processing``, ``failed``)."""
+    """
+    Zahlen aus einer Abfrage. Gezählt werden nur Dateien in Bearbeitung oder mit einem Versuch; genau die enthält der
+    Teilindex ``oparl_files_extraktion_versucht`` (Migration ``insight_core.0084``, Issue #1113). Über den Index des
+    Status allein las die Prüfung jede ``pending``-Datei, im Bestand die meisten.
+    """
     from ..models import OParlFile
     from .text_extraction_job import queued_file_ids
 
@@ -65,7 +69,8 @@ def extraction_health(now: datetime | None = None) -> ExtractionHealth:
     if eingereiht:
         haengend &= ~Q(pk__in=eingereiht)
     zahlen = (
-        OParlFile.objects.filter(text_extraction_status__in=["pending", "processing", "failed"])
+        OParlFile.objects.filter(Q(text_extraction_attempts__gt=0) | Q(text_extraction_status="processing"))
+        .filter(text_extraction_status__in=["pending", "processing", "failed"])
         .annotate(beginn=Coalesce("text_extraction_started_at", "updated_at"))
         .aggregate(
             haengend=Count("id", filter=haengend),
