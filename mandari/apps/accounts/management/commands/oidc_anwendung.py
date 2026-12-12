@@ -43,7 +43,7 @@ from typing import Any
 
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError, CommandParser
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from oauth2_provider.generators import generate_client_id, generate_client_secret
 from oauth2_provider.settings import oauth2_settings
@@ -250,7 +250,8 @@ class Command(BaseCommand):
             )
 
         client_id = generate_client_id()
-        if options.get("feste_client_id"):
+        # Nur eine fehlende Option ergibt eine zufällige ID; ein leerer Wert (etwa eine leere Variable) ist ein Fehler.
+        if options.get("feste_client_id") is not None:
             client_id = str(options["feste_client_id"]).strip()
             if not FESTE_CLIENT_ID.fullmatch(client_id):
                 raise CommandError(
@@ -287,18 +288,26 @@ class Command(BaseCommand):
                     meldungen.append(f"{label}: {error}" if label else str(error))
             raise CommandError("Anwendung nicht angelegt:\n" + "\n".join(f"- {meldung}" for meldung in meldungen))
 
-        with transaction.atomic():
-            application: OAuthApplication = form.save()
-            audit.write(
-                audit.EVENT_APPLICATION,
-                None,
-                aktion="angelegt",
-                anwendung=application.client_id,
-                name=application.name,
-                durch=audit.BY_COMMAND,
-                bindung=application.binding or None,
-                anmeldung="private_key_jwt" if application.uses_private_key_jwt else None,
-            )
+        try:
+            with transaction.atomic():
+                application: OAuthApplication = form.save()
+                audit.write(
+                    audit.EVENT_APPLICATION,
+                    None,
+                    aktion="angelegt",
+                    anwendung=application.client_id,
+                    name=application.name,
+                    durch=audit.BY_COMMAND,
+                    bindung=application.binding or None,
+                    anmeldung="private_key_jwt" if application.uses_private_key_jwt else None,
+                )
+        except IntegrityError:
+            # Ein zweiter Aufruf hat dieselbe Client-ID zwischen Prüfung und Speichern angelegt.
+            if OAuthApplication.objects.filter(client_id=client_id).exists():
+                raise CommandError(
+                    f"--client-id: Eine Anwendung mit der Client-ID {client_id} gibt es schon."
+                ) from None
+            raise
 
         self.stdout.write(self.style.SUCCESS(f"Anwendung „{application.name}“ angelegt."))
         self._details(application)

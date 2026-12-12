@@ -104,6 +104,11 @@ class TestEigenesSchema:
     def test_ungueltige_adressen(self, anbieter: None, uri: str) -> None:
         assert "redirect_uris" in _fehler(_app(redirect_uris=uri))
 
+    def test_unlesbare_adresse_meldet_die_pruefung(self, anbieter: None) -> None:
+        app = _app(redirect_uris="https://[kaputt/")
+        assert app.get_allowed_schemes() == ["https"]
+        assert "redirect_uris" in _fehler(app)
+
     def test_erlaubte_schemas_nur_aus_eigenen_adressen(self, anbieter: None) -> None:
         assert _app().get_allowed_schemes() == ["https", "de.mandari.app"]
         vertraulich = _app(client_type=OAuthApplication.CLIENT_CONFIDENTIAL)

@@ -253,7 +253,10 @@ class OAuthApplication(AbstractApplication):  # type: ignore[misc]  # Bibliothek
         schemes = ["https", "http"] if settings.DEBUG else ["https"]
         if self.client_type == AbstractApplication.CLIENT_PUBLIC:
             for uri in str(self.redirect_uris or "").split():
-                scheme = urlsplit(uri).scheme
+                try:
+                    scheme = urlsplit(uri).scheme
+                except ValueError:
+                    continue  # Die Prüfung der Redirect-URIs meldet die unlesbare Adresse.
                 if is_private_use_scheme(scheme) and scheme not in schemes:
                     schemes.append(scheme)
         return schemes
