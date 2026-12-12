@@ -48,20 +48,24 @@ class Command(BaseCommand):
         mit_text = punkte.filter(result__isnull=False).order_by("pk")
         while True:
             block = mit_text.filter(pk__gt=letzte) if letzte else mit_text
-            zeilen = list(block.values_list("pk", "result", "vote_result_derived")[:BLOCK])
-            if not zeilen:
-                break
-            letzte = zeilen[-1][0]
-            gelesen += len(zeilen)
-            neu = []
-            for pk, text, bisher in zeilen:
-                ergebnis = abgeleitetes_ergebnis(text)
-                ergebnisse[ergebnis or "leer"] += 1
-                if ergebnis != bisher:
-                    neu.append(OParlAgendaItem(pk=pk, vote_result_derived=ergebnis))
-            geaendert += len(neu)
-            if neu and schreiben:
-                with transaction.atomic():
+            # Beim Schreiben sperrt der Block seine Zeilen vom Lesen bis zum Schreiben: Ändert der Abgleich derweil
+            # den Ergebnistext, wartet er und überschreibt sein frisch abgeleitetes Ergebnis nicht mit einem alten.
+            with transaction.atomic():
+                if schreiben:
+                    block = block.select_for_update(of=("self",))
+                zeilen = list(block.values_list("pk", "result", "vote_result_derived")[:BLOCK])
+                if not zeilen:
+                    break
+                letzte = zeilen[-1][0]
+                gelesen += len(zeilen)
+                neu = []
+                for pk, text, bisher in zeilen:
+                    ergebnis = abgeleitetes_ergebnis(text)
+                    ergebnisse[ergebnis or "leer"] += 1
+                    if ergebnis != bisher:
+                        neu.append(OParlAgendaItem(pk=pk, vote_result_derived=ergebnis))
+                geaendert += len(neu)
+                if neu and schreiben:
                     OParlAgendaItem.objects.bulk_update(neu, ["vote_result_derived"], batch_size=1000)
 
         # Ohne Ergebnistext gibt es kein abgeleitetes Ergebnis (die Quelle hat den Text entfernt)
