@@ -69,6 +69,9 @@ _BEZEICHNUNG_ZUERST: Final = {
 }
 _BEZEICHNUNG: Final = re.compile(r"\bja\b|ja-?\s*stimme|\bnein\b|nein-?\s*stimme|gegenstimme|dafür|dagegen")
 _ZIFFER: Final = re.compile(r"\d")
+#: Je Seite eine Bezeichnung; zwei („…; 1 Ja-Stimmen, 11 Nein-Stimmen“) heißen zwei Abstimmungen, gleich in welcher Form
+_JA_WORT: Final = re.compile(r"ja-?\s*stimme|\bja\b|dafür")
+_NEIN_WORT: Final = re.compile(r"nein-?\s*stimme|gegenstimme|\bnein\b|dagegen")
 
 
 def _stimmen(text: str) -> tuple[int | None, int | None]:
@@ -82,6 +85,8 @@ def _stimmen(text: str) -> tuple[int | None, int | None]:
     if ziffer is None or bezeichnung is None:
         return None, None
     muster = _ZAHL_ZUERST if ziffer.start() < bezeichnung.start() else _BEZEICHNUNG_ZUERST
+    if len(_JA_WORT.findall(text)) > 1 or len(_NEIN_WORT.findall(text)) > 1:
+        return None, None
     ja, nein = _zahlen(text, muster["ja"]), _zahlen(text, muster["nein"])
     if len(ja) > 1 or len(nein) > 1:
         return None, None
