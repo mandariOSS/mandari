@@ -66,6 +66,7 @@ pytestmark = pytest.mark.django_db
         ("Abstimmung: Ja-Stimmen : 0 Nein-Stimmen : 0", None),
         ("Ja-Stimmen: 10 Nein-Stimmen: 2; Ja-Stimmen: 1 Nein-Stimmen: 11", None),
         ("Antrag A: 12 Ja-Stimmen, 3 Nein-Stimmen; Antrag B: 2 Ja-Stimmen, 13 Nein-Stimmen", None),
+        ("10 Ja-Stimmen, 2 Nein-Stimmen; 2 Stimmen dafür, 11 dagegen", None),
         ("nicht abgelehnt", None),
         ("nicht zurückgezogen", None),
         ("beantwortet", None),
