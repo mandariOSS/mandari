@@ -23,6 +23,12 @@
 
 [[eintrag]]
 datum = 2026-12-12
+version = "0.15.1"
+titel = "Der Filter „Art“ findet auch Anfragen ohne eigene Vorlage."
+text = """Manche Kommunen veröffentlichen Anfragen nicht als Vorlage, sondern nur als Punkt der Tagesordnung, mit der Anfrage als Anlage. Wählen Sie in der Suche eine Art wie „Große Anfragen“, erscheinen diese Anfragen jetzt unter ihrer Sitzung mit. Die Zahlen beim Zeitraum zählen außerdem jeden Zeitraum, nicht nur den gewählten."""
+
+[[eintrag]]
+datum = 2026-12-12
 version = "0.15.0"
 titel = "Die Seite einer laufenden Sitzung zeigt den aktuellen Stand ohne Neuladen."
 text = """Öffnen Sie am Tag einer öffentlichen Sitzung ihre Seite, bleibt sie von selbst auf dem Stand: Sie sehen, welcher Tagesordnungspunkt gerade beraten wird, welche Ergebnisse und Beschlüsse schon feststehen und ob die Sitzung live übertragen wird. Neues erscheint nach spätestens etwa einer halben Minute, solange die Seite geöffnet und sichtbar ist."""
