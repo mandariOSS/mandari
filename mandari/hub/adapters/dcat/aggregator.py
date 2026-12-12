@@ -358,9 +358,21 @@ def gesamtkatalog() -> Katalog:
 
 
 def staende_kennung() -> str:
-    """Kurzform der Veröffentlichungsstände aller Kommunen: Ein neuer Stand ergibt einen neuen Cache-Schlüssel."""
+    """
+    Kurzform der Veröffentlichungsstände und Lizenzangaben aller Kommunen: Ein neuer Stand oder eine geänderte
+    Lizenz (aus OParl oder laut Erklärung) ergibt einen neuen Cache-Schlüssel, der Katalog bietet eine Kommune also
+    nie bis zum Ablauf des Caches unter einer überholten Lizenz an.
+    """
     staende = sorted((body_id, state.mode) for body_id, state in publication.states().items())
-    return hashlib.sha256(repr(staende).encode()).hexdigest()[:16] if staende else "-"
+    lizenzen = sorted(
+        (str(pk), lizenz or "", erklaert or "")
+        for pk, lizenz, erklaert in OParlBody.objects.filter(deleted=False)
+        .exclude(license__isnull=True, license_declared__isnull=True)
+        .values_list("pk", "license", "license_declared")
+    )
+    if not staende and not lizenzen:
+        return "-"
+    return hashlib.sha256(repr((staende, lizenzen)).encode()).hexdigest()[:16]
 
 
 @endpoint
@@ -408,6 +420,6 @@ def body_catalog_view(request: HttpRequest, pk: uuid.UUID, endung: str | None = 
         request,
         adresse=kommunen_adresse(pk),
         endung=endung,
-        schluessel=f"body:{pk}:{state.mode if state else '-'}",
+        schluessel=f"body:{pk}:{state.mode if state else '-'}:{eintrag.lizenz.uri}",
         bauen=lambda: kommunenkatalog(body, eintrag, kennungsbasis),
     )

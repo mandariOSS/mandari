@@ -363,6 +363,25 @@ def test_geschlossene_erklaerung_haelt_die_kommune_aus_dem_katalog(welt: dict[st
     assert not list(g.subjects(RDF.type, DCAT.Dataset))
 
 
+def test_geaenderte_erklaerung_wirkt_trotz_cache(welt: dict[str, Any]) -> None:
+    """Eine geänderte Lizenz ergibt einen neuen Cache-Schlüssel: kein Angebot unter überholter Lizenz (#104)."""
+    body = welt["body"]
+    OParlBody.objects.filter(pk=body.pk).update(
+        license="", license_declared="http://dcat-ap.de/def/licenses/dl-zero-de/2.0", license_declared_source=NACHWEIS
+    )
+
+    def datensaetze() -> list[Any]:
+        gesamt = Client().get("/data/dcat/catalog.ttl")
+        return list(Graph().parse(data=gesamt.content, format="turtle").subjects(RDF.type, DCAT.Dataset))
+
+    with override_settings(DCAT_CACHE_SECONDS=300):
+        assert datensaetze()
+        assert Client().get(_pfad(body)).status_code == 200
+        OParlBody.objects.filter(pk=body.pk).update(license_declared="http://dcat-ap.de/def/licenses/other-closed")
+        assert not datensaetze()
+        assert Client().get(_pfad(body)).status_code == 404
+
+
 def test_erklaerte_lizenz_nur_mit_nachweis() -> None:
     from insight_core.admin import OParlBodyAdminForm
 
