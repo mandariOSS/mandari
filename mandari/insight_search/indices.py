@@ -98,7 +98,8 @@ def parse_physical(name: str) -> tuple[str, int | None] | None:
 
 
 def analysis_settings(synonym_list: list[str], version: int = ABBILDUNG_ALT) -> dict[str, Any]:
-    """Analyse für deutsche Suche: Stammformen, Stoppwörter, Synonyme nur beim Suchen; ab 3 Komposita beim Indexieren."""
+    """Analyse für deutsche Suche: Stammformen, Stoppwörter, Synonyme nur beim Suchen; ab 3 Komposita beim Indexieren
+    (``german_index``)."""
     analysis: dict[str, Any] = {
         "analyzer": {
             "german_custom": {
@@ -147,15 +148,33 @@ def analysis_settings(synonym_list: list[str], version: int = ABBILDUNG_ALT) -> 
         from insight_search.komposita import zerlegungsregeln
 
         # Nur beim Indexieren, vor der Normalisierung (die Regeln stehen mit Umlauten): Teile der Komposita aus der
-        # eigenen Liste an derselben Stelle. Die Suche zerlegt nicht, sonst suchte „Radweg“ auch nach „Weg“
+        # eigenen Liste an derselben Stelle. Eigener Analyzer ``german_index``: ``german_custom`` bleibt ohne Zerlegung,
+        # denn die Suche gibt ihn ausdrücklich an (``search_ranking``) und suchte sonst bei „Straßenbeleuchtung“ auch
+        # nach „Straße“ oder „Beleuchtung“
         analysis["filter"]["komposita_zerlegung"] = {
             "type": "synonym",
             "synonyms": list(zerlegungsregeln()),
             "lenient": True,
         }
-        analysis["analyzer"]["german_custom"]["filter"].insert(1, "komposita_zerlegung")
+        filter_ = list(analysis["analyzer"]["german_custom"]["filter"])
+        filter_.insert(1, "komposita_zerlegung")
+        analysis["analyzer"][INDEX_ANALYZER] = {**analysis["analyzer"]["german_custom"], "filter": filter_}
 
     return analysis
+
+
+#: Analyzer der Abbildung 3 beim Indexieren: ``german_custom`` mit Zerlegung der Komposita
+INDEX_ANALYZER: Final = "german_index"
+
+
+def _mit_zerlegung(felder: dict[str, Any]) -> None:
+    """Textfelder mit ``german_custom`` (auch Unterfelder) zerlegen beim Indexieren; gesucht wird wie bisher."""
+    for feld in felder.values():
+        if feld.get("analyzer") == "german_custom":
+            feld["analyzer"] = INDEX_ANALYZER
+            feld.setdefault("search_analyzer", "german_custom")
+        if isinstance(feld.get("fields"), dict):
+            _mit_zerlegung(feld["fields"])
 
 
 def _text_de() -> dict[str, Any]:
@@ -342,6 +361,7 @@ def index_configs(synonym_list: list[str], version: int = ABBILDUNG_ALT) -> dict
             felder.update(_neue_felder(index))
             if "organization_names" in felder:
                 felder["organization_names"] = _mit_gremium_keyword(felder["organization_names"])
+            _mit_zerlegung(felder)
             config["mappings"]["_meta"] = {"abbildung": version}
     return configs
 

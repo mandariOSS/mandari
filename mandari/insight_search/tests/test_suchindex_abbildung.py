@@ -4,8 +4,8 @@ Abbildung 3 der Suchindizes (Issue #940): neue Felder, Komposita im Analyzer, Na
 
 - ``index_configs(…, 3)`` hat Zeit, Stand, Gremium, Ort und die Felder für Session-Inhalte, dazu
   ``organization_names.keyword`` für die Gremien-Facette; die Abbildung 2 bleibt, wie sie war.
-- Der Filter ``komposita_zerlegung`` (nur beim Indexieren) schreibt zu jeder Form eines Kompositums aus der eigenen
-  Liste die Grundform und die eigenständigen Teile an dieselbe Stelle.
+- Der Filter ``komposita_zerlegung`` (nur im Index-Analyzer ``german_index``) schreibt zu jeder Form eines Kompositums
+  aus der eigenen Liste die Grundform und die eigenständigen Teile an dieselbe Stelle. Gesucht wird wie bisher.
 - ``belegung`` sagt je Name, welcher Index dahinter liegt; ``setup_elasticsearch`` legt neu (``SEARCH_INDEX_ABBILDUNG=3``)
   ``papers_v3`` mit Alias ``papers`` an und lässt bestehende Indizes in ihrer Abbildung.
 """
@@ -66,10 +66,23 @@ def test_komposita_nur_im_index_analyzer_der_abbildung_3() -> None:
     neu = index_configs([], 3)["papers"]["settings"]["analysis"]
     alt = index_configs([], 2)["papers"]["settings"]["analysis"]
 
-    assert neu["analyzer"]["german_custom"]["filter"][:2] == ["lowercase", "komposita_zerlegung"]
-    assert "komposita_zerlegung" not in neu["analyzer"]["german_search"]["filter"]
+    assert neu["analyzer"]["german_index"]["filter"][:2] == ["lowercase", "komposita_zerlegung"]
     assert neu["filter"]["komposita_zerlegung"]["synonyms"] == list(komposita.zerlegungsregeln())
-    assert "komposita_zerlegung" not in alt["filter"]
+    # Die Suche gibt german_custom ausdrücklich an: Er zerlegt nie, sonst suchte „Straßenbeleuchtung“ auch „Straße“
+    assert neu["analyzer"]["german_custom"] == alt["analyzer"]["german_custom"]
+    assert neu["analyzer"]["german_search"] == alt["analyzer"]["german_search"]
+    assert "komposita_zerlegung" not in alt["filter"] and "german_index" not in alt["analyzer"]
+
+
+@pytest.mark.parametrize("index", INDEXES)
+def test_textfelder_zerlegen_beim_indexieren_und_suchen_wie_bisher(index: str) -> None:
+    alt, neu = _felder(2, index), _felder(3, index)
+
+    for name, feld in alt.items():
+        if feld.get("analyzer") == "german_custom":
+            assert neu[name]["analyzer"] == "german_index", name
+            assert neu[name]["search_analyzer"] == feld.get("search_analyzer", "german_custom"), name
+    assert not any(feld.get("analyzer") == "german_index" for feld in alt.values())
 
 
 def test_namen_mit_version() -> None:

@@ -110,7 +110,8 @@ def test_aufbau_neben_dem_live_index(spec: Subscriber, alt: FakeElasticsearch, k
     assert alt.indizes["papers_v3"].settings["refresh_interval"] is None
     # Der Analyzer zerlegt Komposita aus der eigenen Liste
     analyse = alt.indizes["papers_v3"].settings["analysis"]
-    assert "komposita_zerlegung" in analyse["analyzer"]["german_custom"]["filter"]
+    assert "komposita_zerlegung" in analyse["analyzer"]["german_index"]["filter"]
+    assert "komposita_zerlegung" not in analyse["analyzer"]["german_custom"]["filter"]
     assert "komposita_zerlegung" not in analyse["analyzer"]["german_search"]["filter"]
 
     with pytest.raises(umbau.UmbauError, match="existiert schon"):
