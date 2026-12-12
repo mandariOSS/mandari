@@ -9,6 +9,7 @@ Angabe der Quelle geht immer vor, und die Ausgabe der Erweiterungen nennt das ab
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from io import StringIO
 
 import pytest
@@ -75,52 +76,58 @@ def test_nur_der_anfang_zaehlt() -> None:
     assert abgeleitetes_ergebnis(text) == "approved"
 
 
+@dataclass
+class Kommune:
+    body: OParlBody
+    abgeleitet: OParlAgendaItem
+    leer: OParlAgendaItem
+    quelle_geht_vor: OParlAgendaItem
+
+
 @pytest.fixture
-def kommune() -> dict[str, object]:
+def kommune() -> Kommune:
     quelle = OParlSource.objects.create(name="Fremd-RIS", url="https://ris.example/oparl/system")
     body = OParlBody.objects.create(external_id=_kennung("bodies"), source=quelle, name="Fremdstadt")
     rat = _gremium(body, "Rat")
     sitzung = _sitzung(body, timezone.now(), rat)
-    return {
-        "body": body,
-        "abgeleitet": _punkt(sitzung, "1", "Radweg", result="einstimmig beschlossen", vote_result_derived="approved"),
-        "kenntnis": _punkt(sitzung, "2", "Bericht", result="zur Kenntnis genommen", vote_result_derived="noted"),
-        "vertagt": _punkt(sitzung, "3", "Haushalt", result="vertagt", vote_result_derived="deferred"),
-        "leer": _punkt(sitzung, "4", "Verweisung", result="an den Rat verwiesen"),
-        # Die Quelle nennt „vertagt“, der Text sagt „beschlossen“: Die Quelle gilt
-        "quelle_geht_vor": _punkt(
-            sitzung, "5", "Schulhof", result="beschlossen", vote_result="deferred", vote_result_derived="approved"
-        ),
-    }
+    abgeleitet = _punkt(sitzung, "1", "Radweg", result="einstimmig beschlossen", vote_result_derived="approved")
+    _punkt(sitzung, "2", "Bericht", result="zur Kenntnis genommen", vote_result_derived="noted")
+    _punkt(sitzung, "3", "Haushalt", result="vertagt", vote_result_derived="deferred")
+    leer = _punkt(sitzung, "4", "Verweisung", result="an den Rat verwiesen")
+    # Die Quelle nennt „vertagt“, der Text sagt „beschlossen“: Die Quelle gilt
+    quelle_geht_vor = _punkt(
+        sitzung, "5", "Schulhof", result="beschlossen", vote_result="deferred", vote_result_derived="approved"
+    )
+    return Kommune(body=body, abgeleitet=abgeleitet, leer=leer, quelle_geht_vor=quelle_geht_vor)
 
 
-def test_beschlusskontrolle_zaehlt_abgeleitete_ergebnisse(kommune: dict[str, object]) -> None:
-    namen = [item.name for item in ris.decided_agenda_items([kommune["body"]])]
+def test_beschlusskontrolle_zaehlt_abgeleitete_ergebnisse(kommune: Kommune) -> None:
+    namen = [item.name for item in ris.decided_agenda_items([kommune.body])]
 
     assert namen == ["Radweg", "Bericht"]
-    zahlen = ris.implementation_stats(ris.decided_agenda_items([kommune["body"]]), timezone.localdate())
+    zahlen = ris.implementation_stats(ris.decided_agenda_items([kommune.body]), timezone.localdate())
     assert zahlen["total"] == 2
     # Ohne veröffentlichten Stand erscheinen fremde Beschlüsse nie im Bürgerportal
-    assert list(ris.decided_agenda_items([kommune["body"]], published_only=True)) == []
+    assert list(ris.decided_agenda_items([kommune.body], published_only=True)) == []
 
 
-def test_geltendes_ergebnis_mit_kennzeichnung(kommune: dict[str, object]) -> None:
-    abgeleitet = OParlAgendaItem.objects.get(pk=kommune["abgeleitet"].pk)
-    quelle = OParlAgendaItem.objects.get(pk=kommune["quelle_geht_vor"].pk)
+def test_geltendes_ergebnis_mit_kennzeichnung(kommune: Kommune) -> None:
+    abgeleitet = OParlAgendaItem.objects.get(pk=kommune.abgeleitet.pk)
+    quelle = OParlAgendaItem.objects.get(pk=kommune.quelle_geht_vor.pk)
 
     assert (abgeleitet.beschluss_ergebnis, abgeleitet.beschluss_ergebnis_abgeleitet) == ("approved", True)
     assert abgeleitet.beschluss_ergebnis_label == "Angenommen"
     assert (quelle.beschluss_ergebnis, quelle.beschluss_ergebnis_abgeleitet) == ("deferred", False)
 
 
-def test_nachziehen_fuellt_und_leert(kommune: dict[str, object]) -> None:
+def test_nachziehen_fuellt_und_leert(kommune: Kommune) -> None:
     OParlAgendaItem.objects.update(vote_result_derived=None)
-    ohne_text = OParlAgendaItem.objects.filter(pk=kommune["leer"].pk)
+    ohne_text = OParlAgendaItem.objects.filter(pk=kommune.leer.pk)
     ohne_text.update(result=None, vote_result_derived="approved")
 
     ausgabe = StringIO()
     call_command("beschlussergebnisse_ableiten", "--nur-zaehlen", stdout=ausgabe)
-    assert not OParlAgendaItem.objects.filter(vote_result_derived__isnull=False).exclude(pk=kommune["leer"].pk)
+    assert not OParlAgendaItem.objects.filter(vote_result_derived__isnull=False).exclude(pk=kommune.leer.pk)
     call_command("beschlussergebnisse_ableiten", stdout=ausgabe)
 
     werte = dict(OParlAgendaItem.objects.values_list("name", "vote_result_derived"))
