@@ -111,9 +111,9 @@
                     <div class="flex items-center gap-2 flex-wrap">
                         {% if item.resolution_number %}<span class="font-mono text-xs text-gray-500 dark:text-gray-400">{{ item.resolution_number }}</span>{% endif %}
                         <span class="px-2 py-0.5 text-[11px] font-semibold rounded
-                            {% if item.vote_result == 'approved' %}bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300
-                            {% elif item.vote_result == 'rejected' %}bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300
-                            {% else %}bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300{% endif %}">{{ item.get_vote_result_display }}</span>
+                            {% if item.ergebnis == 'approved' %}bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300
+                            {% elif item.ergebnis == 'rejected' %}bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300
+                            {% else %}bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300{% endif %}">{{ item.ergebnis_label }}{% if item.ergebnis_abgeleitet %}<span class="text-gray-500 dark:text-gray-400" title="Abgeleitet aus dem Ergebnistext des Ratsinformationssystems: {{ item.result }}">&nbsp;(laut Ergebnistext)</span>{% endif %}</span>
                     </div>
                     <p class="font-medium text-gray-900 dark:text-white mt-1">TOP {{ item.number }} · {{ item.name }}</p>
                     {% if item.resolution_text %}<p class="text-sm text-gray-500 dark:text-gray-400 mt-1 line-clamp-2">{{ item.resolution_text }}</p>{% endif %}
@@ -129,9 +129,9 @@
                     <p class="text-xs text-gray-500 dark:text-gray-400">{{ item.meeting.start|date:"d.m.Y" }}{% if mehrere_herausgeber %} · {{ item.herausgeber }}{% endif %}</p>
                 </td>
                 <td class="px-4 py-3 text-sm">
-                    {% if item.vote_result == 'approved' and not item.implementation_status %}
+                    {% if item.ergebnis == 'approved' and not item.implementation_status %}
                     <span class="text-xs text-gray-500 dark:text-gray-400">kein Stand veröffentlicht</span>
-                    {% elif item.vote_result == 'approved' %}
+                    {% elif item.ergebnis == 'approved' %}
                     <span class="inline-flex items-center gap-1.5 px-2 py-0.5 text-xs font-medium rounded-full
                         {% if item.implementation_overdue %}bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300
                         {% elif item.implementation_status == 'done' %}bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300
@@ -148,7 +148,7 @@
                     {% endif %}
                 </td>
                 <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-200 max-lg:hidden">
-                    {% if item.vote_result == 'approved' %}
+                    {% if item.ergebnis == 'approved' %}
                     {% if zustaendigkeit %}<p>{{ item.zustaendig|default:"—" }}</p>{% endif %}
                     {% if item.implementation_deadline %}
                     <p class="text-xs {% if item.implementation_overdue %}text-red-600 dark:text-red-400 font-semibold{% else %}text-gray-500 dark:text-gray-400{% endif %}">Frist {{ item.implementation_deadline|date:"d.m.Y" }}</p>
