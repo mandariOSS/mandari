@@ -390,25 +390,33 @@ class TwoFactorService:
 
         return codes
 
-    def disable_2fa(self, user) -> bool:
-        """Disable 2FA for a user."""
+    def disable_2fa(self, user, *, except_current: str | None = None, request: Any = None) -> bool:
+        """
+        Zweiten Faktor abschalten. Alle Sitzungen außer ``except_current`` (der, aus der abgeschaltet wird) enden mit
+        ihm: Sie stammen aus Anmeldungen mit dem alten Schutz (Issue #1885).
+        """
+        from .oidc import audit as oidc_audit
+
         try:
             device = user.totp_device
-            device.delete()
-            # Sicherheitsschlüssel setzen die Authenticator-App als Rückfall voraus
-            WebAuthnCredential.objects.filter(user=user).delete()
-
-            security_notifications.notify(
-                user,
-                security_notifications.TWO_FACTOR_DISABLED,
-                "Zweiter Faktor abgeschaltet",
-                "Für dein Konto wurde der zweite Faktor abgeschaltet; hinterlegte Sicherheitsschlüssel "
-                "wurden entfernt.",
-            )
-
-            return True
         except TwoFactorDevice.DoesNotExist:
             return False
+        device.delete()
+        # Sicherheitsschlüssel setzen die Authenticator-App als Rückfall voraus
+        WebAuthnCredential.objects.filter(user=user).delete()
+        SessionService.end_sessions_after_security_event(
+            user, by=oidc_audit.BY_PERSON, except_current=except_current, request=request
+        )
+
+        security_notifications.notify(
+            user,
+            security_notifications.TWO_FACTOR_DISABLED,
+            "Zweiter Faktor abgeschaltet",
+            "Für dein Konto wurde der zweite Faktor abgeschaltet; hinterlegte Sicherheitsschlüssel "
+            "wurden entfernt und alle anderen Sitzungen beendet.",
+        )
+
+        return True
 
     def is_active_secret(self, user, secret: str) -> bool:
         """Ist ``secret`` das Secret des bestätigten, aktiven Geräts des Kontos?"""
@@ -552,6 +560,43 @@ class SessionService:
         kann sich darüber Tokens geholt haben (Issue #1215).
         """
         from .oidc import audit as oidc_audit
+
+        count = cls._end_sessions(user, except_current=except_current, request=request, by=oidc_audit.BY_PERSON)
+        if count > 0:
+            announce_sessions_ended(user)
+            security_notifications.notify(
+                user,
+                security_notifications.SESSION_REVOKED,
+                "Sitzungen beendet",
+                f"{count} Sitzung(en) wurden beendet.",
+            )
+
+        return count
+
+    @classmethod
+    def end_sessions_after_security_event(
+        cls, user: Any, *, by: str, except_current: str | None = None, request: Any = None
+    ) -> int:
+        """
+        Nach einem Sicherheitsereignis enden alle Sitzungen des Kontos außer ``except_current`` (Issue #1885).
+
+        Ereignisse: zweiter Faktor abgeschaltet oder zurückgesetzt, Passwort per Link neu gesetzt, Konto gesperrt.
+        Mit den Sitzungen enden ihre offenen WebSocket-Verbindungen und die Zugänge verbundener Anwendungen; wer
+        eine der Sitzungen hatte, soll das Ereignis nicht überstehen. ``by`` steht als Auslöser im Prüfprotokoll
+        der Anwendungen. Eine eigene Meldung an die Person gibt es nicht, die zum Ereignis nennt das Ende.
+
+        Die Verbindungen prüfen ihre Sitzung auch dann sofort nach, wenn hier keine zu finden war: Nach einem
+        neuen Passwort gilt keine alte Sitzung mehr, auch nicht in einem Speicher ohne Tabelle.
+
+        Returns: Anzahl der beendeten Sitzungen.
+        """
+        count = cls._end_sessions(user, except_current=except_current, request=request, by=by)
+        announce_sessions_ended(user)
+        return count
+
+    @classmethod
+    def _end_sessions(cls, user: Any, *, except_current: str | None, request: Any, by: str) -> int:
+        """Sitzungen samt Einträgen der Geräteliste beenden und Anwendungszugänge widerrufen; liefert die Anzahl."""
         from .oidc import services as oidc_services
 
         sessions = UserSession.objects.filter(user=user)
@@ -564,21 +609,9 @@ class SessionService:
         for key in keys:
             cls._end_django_session(key)
 
-        count = len(keys)
         sessions.delete()
-        oidc_services.revoke_all_for_user(request, user, by=oidc_audit.BY_PERSON)
-        if count:
-            announce_sessions_ended(user)
-
-        if count > 0:
-            security_notifications.notify(
-                user,
-                security_notifications.SESSION_REVOKED,
-                "Sitzungen beendet",
-                f"{count} Sitzung(en) wurden beendet.",
-            )
-
-        return count
+        oidc_services.revoke_all_for_user(request, user, by=by)
+        return len(keys)
 
 
 def revoke_oidc_after_password_change(request, user) -> int:
