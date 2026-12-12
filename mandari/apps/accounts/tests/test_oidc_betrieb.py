@@ -133,6 +133,37 @@ class TestAnlegen:
         assert antwort.status_code == 200, antwort.content
         assert antwort.json()["scope"] == "ratsdaten:lesen"
 
+    def test_feste_client_id_fuer_die_app(self) -> None:
+        with _an():
+            ausgabe = _anlegen(
+                "--name", "mandari App", "--typ", "öffentlich", "--grant", "authorization-code",
+                "--client-id", "de.mandari.app", "--redirect-uri", "de.mandari.app:/oauth/callback",
+                "--scope", "openid profile work:lesen", "--skip-authorization",
+            )  # fmt: skip
+        assert _wert(ausgabe, "Client-ID") == "de.mandari.app"
+        app = OAuthApplication.objects.get(client_id="de.mandari.app")
+        assert app.client_type == "public" and app.redirect_uris == "de.mandari.app:/oauth/callback"
+
+    @pytest.mark.parametrize("client_id", ["kurz", "mit leerzeichen", "ümlaut-app", "x" * 101])
+    def test_feste_client_id_ungueltig(self, client_id: str) -> None:
+        with _an(), pytest.raises(CommandError, match="--client-id"):
+            _anlegen(
+                "--name", "App", "--typ", "öffentlich", "--grant", "authorization-code",
+                "--client-id", client_id, "--redirect-uri", REDIRECT, "--scope", "openid",
+            )  # fmt: skip
+        assert not OAuthApplication.objects.exists()
+
+    def test_feste_client_id_nur_einmal(self) -> None:
+        args = (
+            "--name", "App", "--typ", "öffentlich", "--grant", "authorization-code",
+            "--client-id", "de.mandari.app", "--redirect-uri", REDIRECT, "--scope", "openid",
+        )  # fmt: skip
+        with _an():
+            _anlegen(*args)
+            with pytest.raises(CommandError, match="gibt es schon"):
+                _anlegen(*args)
+        assert OAuthApplication.objects.count() == 1
+
     def test_oeffentlich_ohne_secret_in_der_ausgabe(self) -> None:
         with _an():
             ausgabe = _anlegen(
