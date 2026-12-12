@@ -189,6 +189,11 @@ def _mixed_pages() -> bool:
     return bool(getattr(settings, "TEXT_EXTRACTION_OCR_MIXED_PAGES", True))
 
 
+def bereinigen() -> bool:
+    """Bereinigte Texterkennung (``TEXT_EXTRACTION_BEREINIGEN``, Issue #940, ``mandari_dokumente.textpruefung``)."""
+    return bool(getattr(settings, "TEXT_EXTRACTION_BEREINIGEN", False))
+
+
 def _layer_limits() -> IsolationLimits:
     return IsolationLimits(memory_limit_mb=int(getattr(settings, "TEXT_LAYER_MEMORY_LIMIT_MB", 512)))
 
@@ -714,7 +719,7 @@ def _erkennen(datei: OParlFile, beanspruchung: Beanspruchung) -> str:
     release_idle_thread_connections()
     # Öffentliche RIS-Datei: externe Texterkennung zulässig (nur mit Endpunkt aus KI_ERLAUBTE_HOSTS, Issue #950).
     # Ohne die ausdrückliche Erlaubnis bliebe der einzige Erkennungsweg auch mit freigegebenem Endpunkt lokal.
-    config = replace(extraction_config(allow_external=True), ocr_mixed_pages=_mixed_pages())
+    config = replace(extraction_config(allow_external=True), ocr_mixed_pages=_mixed_pages(), clean_text=bereinigen())
     ergebnis = extract_text(pfad, datei.mime_type or "", datei.file_name or datei.name or "", config)
     if not _speichern(datei, ergebnis, sha256):
         return VERWORFEN
@@ -784,7 +789,7 @@ def _textebene(datei: OParlFile, beanspruchung: Beanspruchung) -> str:
     pfad, sha256 = gelesen
     release_idle_thread_connections()
     # Nur die Textebene: kein externer Dienst, Seitengrenze und Entscheidung wie in der zweiten Stufe
-    config = replace(extraction_config(), ocr_mixed_pages=_mixed_pages())
+    config = replace(extraction_config(), ocr_mixed_pages=_mixed_pages(), clean_text=bereinigen())
     ausgang = extract_text_layer_isolated(
         pfad, datei.mime_type or "", datei.file_name or datei.name or "", config, _layer_limits()
     )

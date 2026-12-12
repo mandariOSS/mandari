@@ -1502,6 +1502,7 @@ kommen nie in den Index: Ein Dokument mit `oeffentlich: false` löscht das Abonn
 |---|---|
 | `SEARCH_INDEX_ABBILDUNG` | Abbildung, die `setup_elasticsearch` für **fehlende** Indizes anlegt: `2` (Standard) oder `3` (dann `<index>_v3` mit Alias). Bestehende Indizes behalten ihre Abbildung |
 | `INSIGHT_SEARCH_FACETTEN` | Facetten „Stand“ und „Gremium“ mit Zählern im Bürgerportal, „Stand“ auch in der Recherche von Work; Standard `false`. Wirkt erst, wenn hinter `papers` die Abbildung 3 liegt (eine Minute zwischengespeichert) |
+| `INSIGHT_SEARCH_ORTSBAND_FLAECHEN` | Ortsband über Flächen: ohne eindeutige Straße ein Stadtteil aus der Eingabe mit den neuesten Vorgängen, die ihn im Feld `orte` tragen, und „Stadtteil … zuerst“ auch über dieses Feld; Standard `false`. Wirkt erst mit der Abbildung 3 und mit Flächen aus `import_stadtteile` |
 | `INSIGHT_SEARCH_ABSICHT_ERWEITERT` | Die Absicht der Eingabe erkennt zusätzlich einen Zeitraum („seit 2024“, „März 2025“, „letztes Jahr“; Filter) und eine Person (Vor- und Nachname mit laufendem Amt; Gewichtung), beides sichtbar und einzeln abwählbar; Standard `false`. Braucht die Abbildung 3 nicht |
 
 Voraussetzung ist `SEARCH_INDEX_SUBSCRIPTION=aktiv`: Nur dann hält das Abonnement `suchindex` den neuen Index nach der
@@ -1541,7 +1542,12 @@ wiederholen. Einen Index, der gerade aufgebaut wird (`aufbau=laeuft` in `status`
    Volume (die Wasserzeichen `cluster.routing.allocation.disk.watermark.*` sperren ab 85/90/95 % Belegung), Heap
    (`ES_JAVA_OPTS`, höchstens die Hälfte des Speichers des Containers) und die Speichergrenze des Containers.
 2. Image mit dieser Version ausrollen. `setup_elasticsearch` beim Start lässt die bestehenden Indizes in Abbildung 2.
-3. Aufbauen als eigener Prozess: `docker compose run --rm --no-deps mandari python manage.py suchindex_umbau aufbauen`.
+3. Wer Stadtteile über Flächen will (Feld `orte`, Ortsband über Flächen): vorher je Kommune
+   `docker compose exec mandari python manage.py import_stadtteile --body <slug>` (zuerst mit `--probelauf`; fragt
+   Overpass, mit `--all` fünf Sekunden Pause je Kommune). Ohne Flächen bleibt das Feld bei den Stadtteilen aus Titel
+   und Bezirksgremium. Kommen Flächen erst nach der Umstellung, bekommen die Vorgänge sie mit ihrer nächsten Änderung
+   oder mit `reindex_elasticsearch --index papers`. Danach aufbauen, als eigener Prozess:
+   `docker compose run --rm --no-deps mandari python manage.py suchindex_umbau aufbauen`.
    Zur Probe zuerst eine Kommune (`aufbauen --kommune <Kennung>`); ein Teilaufbau lässt sich nicht umstellen, danach
    `aufbauen --neu`.
 4. `nachholen`, dann `vergleichen`. Erwartet: gleiche Zahlen je Index und Kommune, in der Stichprobe nichts fehlend und
@@ -1556,8 +1562,8 @@ wiederholen. Einen Index, der gerade aufgebaut wird (`aufbau=laeuft` in `status`
    ein erneutes `umstellen` oder `nachholen` schließt ihn ab.
 6. Prüfen: Stichproben in der Suche (etwa „Radwege“ findet auch Vorgänge, in denen nur „Radweg“ steht),
    `vergleichen` (jetzt gegen `<index>_v2`), Rückstand des Abonnements. Dann `INSIGHT_SEARCH_FACETTEN=true` und
-   `INSIGHT_SEARCH_ABSICHT_ERWEITERT=true` in die `.env`, `docker compose up -d mandari`. Für Neuinstallationen
-   `SEARCH_INDEX_ABBILDUNG=3`.
+   `INSIGHT_SEARCH_ABSICHT_ERWEITERT=true` in die `.env` (mit Flächen auch `INSIGHT_SEARCH_ORTSBAND_FLAECHEN=true`),
+   `docker compose up -d mandari`. Für Neuinstallationen `SEARCH_INDEX_ABBILDUNG=3`.
 7. Nach einer Woche ohne Rückweg: `suchindex_umbau loeschen --version 2 --ja`.
 
 **Rückweg:** `suchindex_umbau zurueck --ja` legt die Namen wieder auf `<index>_v2` und holt nach, was dort seit dem
@@ -2372,6 +2378,32 @@ Nacharbeit.
 Ausführen mit `--ausfuehren` erst, wenn Schritt 3 läuft (ohne `TEXT_EXTRACTION_RUNNER=worker` verweigert der
 Befehl, sonst lüde der Ingestor erneut bei der Quelle). Es ändern sich nur Zustandsspalten; der Befehl ist
 wiederholbar.
+
+**Neuerkennung kaputter Texte, nur nach Freigabe (Issue #940).** `texte_pruefen` sucht im Bestand Texte, die
+erkennbar nicht stimmen (Regeln in `mandari_dokumente.textpruefung`): fast leer bei einer PDF mit Seiten
+(`fast_leer`), falsch dekodiert wie „Ã¤“ statt „ä“ (`kodierung`) oder Zeichensalat aus einer kaputten Textebene
+(`zeichensalat`). Eine gefundene Datei bekommt die Version „0“ und geht damit als Neuerkennung in die Kette, nach den
+wartenden Dateien ihrer Quelle; jede Datei höchstens einmal je Inhalt (Tabelle `insight_text_neuerkennung`). Den
+neuen Text meldet die Kette wie jeden anderen (`ris.file.text_extracted`, `ris.file.changed` mit `enriched`), das
+Abonnement `suchindex` baut Datei und Vorgang neu.
+
+Falsche Kodierung und Zeichensalat behebt die Neuerkennung nur mit `TEXT_EXTRACTION_BEREINIGEN=true` (Standard
+`false`) in der `.env` von Worker und `worker-heavy`: Dann repariert die Erkennung falsch dekodierte Zeichen, löst
+Ligaturen auf und entfernt unsichtbare Zeichen. Eine unlesbare Textebene gilt dann als fehlend, die Seiten gehen an die
+Erkennung aus dem Bild (`ocr`), und das Ergebnis gilt nur, wenn es besser ist als die Textebene. Ohne den Schalter
+fordert der Befehl nur fast leere PDF-Texte an, die übrigen zählt der Probelauf unter „ohne Wirkung“.
+
+```bash
+docker compose exec mandari python manage.py texte_pruefen                                # Probelauf je Grund
+docker compose exec mandari python manage.py texte_pruefen --ausfuehren --offen 200       # höchstens 200 ausstehend
+docker compose exec mandari python manage.py texte_pruefen --body <uuid> --grund fast_leer --ausfuehren
+```
+
+`--pruefen` begrenzt die Dateien je Lauf (Standard `TEXT_NEUERKENNUNG_PRUEFEN`, 20.000); ein gespeicherter Stand
+setzt beim nächsten Lauf fort (`--von-vorn` beginnt neu). `--offen` zählt alle ausstehenden Neuerkennungen; so
+belastet die Nacharbeit die laufende Erkennung höchstens um diese Zahl. Wie die Nacharbeit verweigert `--ausfuehren`
+ohne `TEXT_EXTRACTION_RUNNER=worker`. Dauerhaft: `TEXT_NEUERKENNUNG_OFFEN=200` (Standard `0`, aus) lässt den Zeitplan
+`texte_pruefen` jede Nacht um 2:20 Uhr prüfen und anfordern; der Worker braucht dafür einen Neustart.
 
 **Altbestand je Quelle.** Dateien vor dem Stichtag einer Quelle werden nur abgerufen, wenn an der Quelle
 `sync_config["document_backfill"] = true` steht (Admin, Quelle, Feld „Sync config“). Das belastet das

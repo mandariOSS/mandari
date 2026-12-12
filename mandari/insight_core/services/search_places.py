@@ -14,11 +14,19 @@ Dienst (Suchanfragen gehen nie an Dritte, auch nicht an Photon). Sie löst nur a
 Das Band zeigt die neuesten Vorgänge im Umkreis (``nearby_papers`` nach Datum), fasst gleichlautende Vorlagen
 zusammen (eine je Bezirksvertretung) und stellt Sammelvorlagen mit vielen Orten zurück, wenn sie die Straße
 nicht selbst nennen.
+
+Ortsband über Flächen (Issue #940, Suche Stufe 2): Ohne eindeutige Straße erkennt ``detect_area`` einen Stadtteil
+mit Fläche (``stadtteile.erkenne_stadtteil``, aus ``import_stadtteile``). Das Band zeigt dann die neuesten Vorgänge
+mit dem Stadtteil im Feld ``orte`` des Suchindex: Titel nennt ihn, sein Bezirksgremium hat beraten oder ein Ort des
+Vorgangs liegt in der Fläche. Nur mit ``INSIGHT_SEARCH_ORTSBAND_FLAECHEN`` und der Abbildung 3 (Feld ``orte``); die
+Straße hat Vorrang.
 """
 
 from __future__ import annotations
 
 import re
+import uuid
+from collections import defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final
 
@@ -94,8 +102,21 @@ class Place:
     lon: float
 
 
+@dataclass(frozen=True)
+class Gebiet:
+    """Erkannter Stadtteil mit seinen Flächen (``stadtteile.Flaeche``), Ortsband über Flächen."""
+
+    name: str
+    flaechen: tuple[Any, ...]
+
+
 def enabled() -> bool:
     return bool(getattr(settings, "INSIGHT_SEARCH_PLACES", True))
+
+
+def areas_enabled() -> bool:
+    """Ortsband über Flächen (Issue #940); wirkt nur zusammen mit der Abbildung 3 des Suchindex."""
+    return enabled() and bool(getattr(settings, "INSIGHT_SEARCH_ORTSBAND_FLAECHEN", False))
 
 
 def _variants(text: str) -> list[str]:
@@ -209,5 +230,114 @@ def place_band(body: OParlBody, place: Place, query: str = "") -> dict[str, Any]
             "radius": radius,
             "name": place.name,
             "points": [[row["lat"], row["lon"]] for row in rows],
+        },
+    }
+
+
+#: Kartenlink des Stadtteils: kleinster Umkreis der Kartenseite, der die Fläche fasst (höchstens der letzte)
+_KARTE_UMKREISE: Final = (500, 1000, 2000, 3000)
+
+
+def detect_area(body: OParlBody | None, query: str) -> Gebiet | None:
+    """Eindeutiger Stadtteil mit Fläche zur Anfrage (``stadtteile.erkenne_stadtteil``); aus mit dem Schalter."""
+    from .stadtteile import erkenne_stadtteil
+
+    if body is None or not areas_enabled():
+        return None
+    text = " ".join((query or "").split())
+    if len(text) < MIN_NAME_CHARS:
+        return None
+    flaechen = erkenne_stadtteil(body.pk, text)
+    return Gebiet(name=flaechen[0].name, flaechen=tuple(flaechen)) if flaechen else None
+
+
+def _umkreis(gebiet: Gebiet) -> int:
+    from .paper_locations import haversine_m
+
+    lat, lon = gebiet.flaechen[0].mitte
+    weiteste = max(
+        haversine_m(lat, lon, ecke_lat, ecke_lon)
+        for flaeche in gebiet.flaechen
+        for ecke_lat in flaeche.box[:2]
+        for ecke_lon in flaeche.box[2:]
+    )
+    return next((r for r in _KARTE_UMKREISE if r >= weiteste), _KARTE_UMKREISE[-1])
+
+
+def area_band(body: OParlBody, gebiet: Gebiet, service: Any) -> dict[str, Any] | None:
+    """
+    Inhalt des Ortsbands für einen Stadtteil oder ``None`` (nichts im Stadtteil). Die Vorgänge kommen aus dem
+    Suchindex (``vorgaenge_im_ort``, Feld ``orte``); der Grund je Zeile und die Punkte auf der Karte aus den Orten.
+    """
+    from insight_core.models import PaperLocation
+    from insight_search.komposita import falte
+
+    from .ortsschutz import oeffentlicher_titel
+    from .stadtteile import karte
+
+    ergebnis = service.vorgaenge_im_ort(str(body.pk), gebiet.name, limit=50)
+    treffer = [t for t in ergebnis.get("hits") or [] if t.get("id")]
+    if not ergebnis.get("total") or not treffer:
+        return None
+    kennungen: list[uuid.UUID] = []
+    for t in treffer:
+        try:
+            kennungen.append(uuid.UUID(str(t["id"])))
+        except ValueError:
+            continue
+    punkte: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    for vorgang, lat, lon in (
+        PaperLocation.objects.filter(paper_id__in=kennungen)
+        .exclude(status__in=PaperLocation.STATUS_UNSICHTBAR)
+        .values_list("paper_id", "latitude", "longitude")
+    ):
+        if any(f.enthaelt(float(lat), float(lon)) for f in gebiet.flaechen):
+            punkte[str(vorgang)].append((float(lat), float(lon)))
+
+    name = falte(gebiet.name)
+    zeilen: dict[tuple[str, Any], dict[str, Any]] = {}
+    for t in treffer:
+        titel = oeffentlicher_titel(t.get("name"), t.get("paper_type"))
+        schluessel = (" ".join(str(titel or "").lower().split()), t.get("date"))
+        zeile = zeilen.get(schluessel)
+        if zeile is not None:
+            zeile["count"] += 1
+            continue
+        if len(zeilen) >= MAX_ROWS:
+            continue
+        orte = punkte.get(str(t["id"])) or []
+        if name in falte(str(titel or "")):
+            grund = "nennt den Stadtteil"
+        elif orte:
+            grund = "Ort im Stadtteil"
+        else:
+            grund = "im Bezirk beraten"
+        zeilen[schluessel] = {
+            "title": titel or t.get("reference") or "Vorgang",
+            "url": f"/insight/vorgaenge/{t['id']}/",
+            "date": german_date(t.get("date")),
+            "art": normalize_paper_type(t.get("paper_type"), body.slug or ""),
+            "count": 1,
+            "grund": grund,
+            "punkt": list(orte[0]) if orte else None,
+        }
+    rows = list(zeilen.values())
+    lat, lon = gebiet.flaechen[0].mitte
+    umkreis = _umkreis(gebiet)
+    ort = {"lat": f"{lat:.5f}", "lon": f"{lon:.5f}", "name": gebiet.name}
+    return {
+        "art": "stadtteil",
+        "name": gebiet.name,
+        "rows": rows,
+        "sammel": 0,
+        "total": int(ergebnis["total"]),
+        "map_url": reverse("insight_core:insight:neighborhood") + "?" + urlencode({**ort, "radius": str(umkreis)}),
+        "abo_url": "",
+        "map_data": {
+            "center": [lat, lon],
+            "radius": 0,
+            "name": gebiet.name,
+            "points": [row["punkt"] for row in rows if row["punkt"]],
+            "area": karte(gebiet.flaechen),
         },
     }

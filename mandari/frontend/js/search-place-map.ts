@@ -2,13 +2,21 @@
  * Karte im Ortsband der Suche (templates/partials/search_ortsband.html, Konzept Insight-Suche P0.8).
  *
  * Liest `#suche-ort-daten` (json_script: Mittelpunkt der erkannten Straße, Umkreis in Metern, Orte der
- * gezeigten Vorgänge) und zeichnet Umkreis, Straße und Vorgänge. Leaflet kommt als Vendor-Skript
+ * gezeigten Vorgänge) und zeichnet Umkreis, Straße und Vorgänge. Für einen erkannten Stadtteil (Ortsband über
+ * Flächen, Issue #940) kommt statt des Umkreises die Fläche (`area`, GeoJSON) mit den Orten darin. Leaflet kommt als Vendor-Skript
  * (`static/vendor/leaflet/`). Nach jedem Austausch der Ergebnisse (HTMX) wird die neue Karte gezeichnet.
  * Ohne JavaScript bleibt die Liste daneben vollständig, der Link führt zur Kartenseite.
  */
 
 import { readJsonScript } from './json-script'
-import { type LeafletLayer, type LeafletMap, type LeafletStatic, placeStyle, themeColor } from './paper-map'
+import {
+  type LeafletGeoJson,
+  type LeafletLayer,
+  type LeafletMap,
+  type LeafletStatic,
+  placeStyle,
+  themeColor,
+} from './paper-map'
 
 type LatLng = [number, number]
 
@@ -17,6 +25,7 @@ interface SearchPlaceData {
   radius: number
   name: string
   points: LatLng[]
+  area?: { type: string; coordinates: unknown[] }
 }
 
 type LeafletWithCircle = LeafletStatic & {
@@ -43,6 +52,11 @@ export function initSearchPlaceMap(): void {
     })
     .addTo(map)
 
+  if (data.area) {
+    drawArea(leaflet, map, data, data.area)
+    return
+  }
+
   const umkreis = leaflet.circle(data.center, {
     radius: data.radius,
     color: themeColor(700),
@@ -66,6 +80,25 @@ export function initSearchPlaceMap(): void {
     ]),
     { padding: [12, 12] },
   )
+}
+
+/** Stadtteil: erst den Ausschnitt aus der Fläche setzen, dann die Ebenen hinzufügen (Leaflet wirft sonst). */
+function drawArea(
+  leaflet: LeafletWithCircle,
+  map: LeafletMap,
+  data: SearchPlaceData,
+  area: NonNullable<SearchPlaceData['area']>,
+): void {
+  const flaeche: LeafletGeoJson = leaflet.geoJSON(area, {
+    style: { color: themeColor(700), weight: 2, fillOpacity: 0.12 },
+  })
+  const bounds = flaeche.getBounds()
+  if (!bounds.isValid()) return
+  map.fitBounds(bounds, { padding: [12, 12] })
+  flaeche.addTo(map)
+  for (const punkt of data.points) {
+    leaflet.circleMarker(punkt, { ...placeStyle(), radius: 5, weight: 2 }).addTo(map)
+  }
 }
 
 document.addEventListener('htmx:afterSettle', () => {

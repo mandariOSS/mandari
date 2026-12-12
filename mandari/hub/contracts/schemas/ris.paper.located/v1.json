@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:event:ris.paper.located:v1",
+  "title": "Verortung einer Vorlage geändert",
+  "description": "Die Orte, die mandari einer Vorlage zuordnet (Straßenverzeichnis, Umringe, KI-Prüfung, Korrektur im Admin), haben sich geändert (Anreicherung, Issue #940). Aggregat: Paper. Gemeldet nur für Kommunen mit Stadtteilflächen: Der Suchindex leitet daraus in der Abbildung 3 die Stadtteile einer Vorlage ab (Feld orte). Die Orte gibt die Schnittstelle nicht aus; die Nutzlast nennt nur die Vorlage, die Orte liest der Empfänger aus dem RIS-Bestand.",
+  "x-kind": "event",
+  "x-owner": "hub.ris",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "paper"
+  ],
+  "properties": {
+    "paper": {
+      "description": "Kanonische Kennung der Vorlage.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "paper": "5b2d7c1e-8f3a-5e9b-a4c6-1d2e3f4a5b6c"
+    }
+  ]
+}

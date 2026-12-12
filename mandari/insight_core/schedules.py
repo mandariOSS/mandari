@@ -17,6 +17,10 @@ Zeitpläne des Bürgerportals (``apps.events.schedule``, Issue #515).
   ``file.read_text_layer`` in ``text`` (nur Textebene), ``file.extract_text`` in ``ocr`` nur für Dateien, deren
   Textebene nicht reicht; ohne Worker für ``text`` alles in ``ocr``. Reihum über die Quellen. Mit dem Standard
   ``ingestor`` erkennt der OCR-Worker des Ingestors den Text.
+- ``texte_pruefen``: nachts um 2:20, nur mit ``TEXT_EXTRACTION_RUNNER=worker`` und ``TEXT_NEUERKENNUNG_OFFEN`` > 0
+  (Issue #940): bis zu ``TEXT_NEUERKENNUNG_PRUEFEN`` erledigte Texte auf erkennbare Fehler prüfen (Zeichensalat,
+  falsche Kodierung, fast leer) und ihre Neuerkennung anfordern, solange weniger als ``TEXT_NEUERKENNUNG_OFFEN``
+  ausstehen (``hub.ris.neuerkennung``). Die Neuerkennung plant ``texterkennung_einplanen`` nach den wartenden ein.
 - ``sitemap_aufteilen``: alle 30 Minuten die Aufteilung der Sitemaps vorberechnen (Issue #1259), je gelistete Kommune
   und Art, fehlende zuerst, sonst die älter als drei Stunden (``services.sitemaps.aufteilungen_erneuern``). Der
   Sitemap-Index liest nur diese Werte und antwortet so auch ohne Cache schnell.
@@ -30,7 +34,7 @@ from __future__ import annotations
 from django.conf import settings
 from django.tasks import task
 
-from apps.events.schedule import cron, every
+from apps.events.schedule import Catchup, cron, every
 
 from .services.georef_runner import run_auto_georef_pass
 from .services.kommunenverzeichnis_import import aus_koerperschaften
@@ -89,3 +93,19 @@ def texterkennung_einplanen() -> int:
 # Nur eingeplant, wenn die Aufträge den Text erkennen; sonst entstünde alle zwei Minuten ein leerer Lauf
 if str(getattr(settings, "TEXT_EXTRACTION_RUNNER", "ingestor")) == "worker":
     texterkennung_einplanen = every(minutes=2)(texterkennung_einplanen)
+
+
+@task
+def texte_pruefen() -> int:
+    """Kaputte Texte im Bestand finden und ihre Neuerkennung anfordern (Issue #940); Rückgabe: Anforderungen."""
+    from hub.ris.neuerkennung import zeitplan
+
+    return zeitplan()
+
+
+# Nur eingeplant mit Aufträgen der Texterkennung und einer Obergrenze ausstehender Neuerkennungen (Standard 0 = aus)
+if (
+    str(getattr(settings, "TEXT_EXTRACTION_RUNNER", "ingestor")) == "worker"
+    and int(getattr(settings, "TEXT_NEUERKENNUNG_OFFEN", 0)) > 0
+):
+    texte_pruefen = cron("20 2 * * *", catchup=Catchup.AUSLASSEN)(texte_pruefen)

@@ -35,6 +35,8 @@ zeigt, ob die Ereignisse alles abdecken (``manage.py suchindex_schatten vergleic
      wenn sich ein Feld ändert, das in den Kontext eingeht (``_CONTEXT_FIELDS``), das Objekt neu ist,
      gelöscht oder zurückgenommen wird: Eine Ratssitzung berät Dutzende Vorgänge mit je mehreren
      Dateien, und jede Datei trägt ihren ganzen Text;
+   - **Orte einer Vorlage** (``ris.paper.located``, intern): nur mit der Abbildung 3 ihr eigenes Dokument (Feld
+     ``orte``, Stadtteile über Flächen, Issue #940), nicht ihre Dateien;
    - **Gremium:** neu erkannt → die Vorgänge, deren Beratungen es nennen; umbenannt → zusätzlich seine
      Sitzungen mit deren Dateien und den Dateien der dort beratenen Vorgänge. Ein umbenanntes großes
      Gremium betrifft Tausende Dokumente; das ist selten und läuft in Abschnitten.
@@ -182,6 +184,8 @@ _CONTEXT_CHANGES: Final = frozenset({"added", "scheduled", "deleted"})
 _CONTEXT_NEUTRAL: Final = frozenset({"moved", "withdrawn"})
 #: Rücknahme eines Objekts (Löschmarkierung der Quelle, Rücknahme durch Session)
 _DEPUBLISHED: Final = "ris.object.depublished"
+#: Orte einer Vorlage geändert (``hub.ris.verortung``): betrifft nur das Feld ``orte`` der Vorlage (Abbildung 3)
+_PAPER_LOCATED: Final = "ris.paper.located"
 #: Sichtbarkeiten je Ereignistyp, die den Suchindex betreffen; alle übrigen Typen nur ``oeffentlich``.
 #: Ein Ereignis ist nur Auslöser: Jedes Dokument entsteht aus dem RIS-Bestand mit derselben Auswahl wie
 #: ``reindex_elasticsearch``, nie aus der Nutzlast. Die Texterkennung ist laut Vertrag ``intern``
@@ -190,6 +194,8 @@ _DEPUBLISHED: Final = "ris.object.depublished"
 #: von Dateien (``agenda_number``), ein eigenes Dokument hat er nicht.
 _VISIBILITY_BY_TYPE: Final[Mapping[str, frozenset[str]]] = {
     "ris.file.text_extracted": frozenset({Visibility.OEFFENTLICH.value, Visibility.INTERN.value}),
+    # Orte einer Vorlage (Anreicherung, Nutzlast nur die Kennung; Ortsband über Flächen, Issue #940)
+    "ris.paper.located": frozenset({Visibility.OEFFENTLICH.value, Visibility.INTERN.value}),
     "ris.agendaitem.changed": frozenset({Visibility.OEFFENTLICH.value, Visibility.NICHTOEFFENTLICH.value}),
 }
 _PUBLIC: Final = frozenset({Visibility.OEFFENTLICH.value})
@@ -397,6 +403,8 @@ def affected(
     Welche Sichtbarkeiten zählen, steht je Typ in ``_VISIBILITY_BY_TYPE`` (``relevant``).
     ``stand``: Vorgänge oder Dateien tragen den Stand (Abbildung 3): Ein geändertes Ergebnis eines Tagesordnungspunkts,
     eine abgesagte oder verlegte Sitzung betrifft die dort beratenen Vorgänge und ihre Dateien (``changes_stand``).
+    Geänderte Orte einer Vorlage (``ris.paper.located``) betreffen nur ihr eigenes Dokument (Feld ``orte``), ohne
+    Abbildung 3 nichts.
     """
     ziele: dict[Target, int] = {}
     uebergangen = 0
@@ -422,6 +430,11 @@ def affected(
             continue
         seq = _seq(ereignis)
         art, objekt = ereignis.aggregate_type, ereignis.aggregate_id
+        if ereignis.type == _PAPER_LOCATED:
+            # Stadtteile über Flächen stehen nur im Dokument der Vorlage, nicht in ihren Dateien
+            if stand and art == "Paper":
+                merken(Target("papers", objekt), seq)
+            continue
         index = INDEX_BY_AGGREGATE.get(art)
         if index is not None:
             merken(Target(index, objekt), seq)
