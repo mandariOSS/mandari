@@ -495,6 +495,71 @@ def test_umbauschritte_pruefen_und_aendern_unter_einer_sperre(
 
 
 @pytest.mark.django_db
+def test_umstellen_prueft_das_ziel_unter_der_sperre_erneut(
+    spec: Subscriber, alt: FakeElasticsearch, kommune: Kommune, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _gemeldet(_vorgang(kommune("Beispielstadt"), "Radweg"))
+    _zustellen(spec)
+    umbau.aufbauen(alt, indizes=["papers"])
+    nachholen = umbau._nachholen_in
+
+    def mit_neuem_aufbau(es: Any, ziele: Any, **kwargs: Any) -> dict[str, Any]:
+        # Nach der Prüfung, vor der Sperre: ein zweiter Betreiber baut das Ziel neu (aufbauen --neu), schon „fertig“
+        ergebnis = nachholen(es, ziele, **kwargs)
+        if "papers" in ziele:
+            name, _ = umbau._neu_anlegen(es, "papers", 3, ersetzen=True)
+            meta_setzen(es, name, aufbau="fertig", stand=1)
+        return ergebnis
+
+    monkeypatch.setattr(umbau, "_nachholen_in", mit_neuem_aufbau)
+
+    with pytest.raises(umbau.UmbauError, match="neu aufgebaut oder ersetzt"):
+        umbau.umstellen(alt, indizes=["papers"])
+
+    assert belegung(alt, ("papers",))["papers"].physisch == "papers"
+
+
+@pytest.mark.django_db
+def test_zurueck_prueft_das_ziel_unter_der_sperre_erneut(
+    spec: Subscriber, alt: FakeElasticsearch, kommune: Kommune, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _gemeldet(_vorgang(kommune("Beispielstadt"), "Radweg"))
+    _zustellen(spec)
+    umbau.aufbauen(alt, indizes=["papers"])
+    umbau.umstellen(alt, indizes=["papers"])
+    reicht = umbau.journal_reicht
+
+    def mit_neuem_aufbau(von: int) -> bool:
+        # Zwischen Prüfung und Sperre ersetzt ein Aufbau den Rückweg durch einen fertigen Teilaufbau ohne Kommunen
+        name, _ = umbau._neu_anlegen(alt, "papers", 2, ersetzen=True)
+        meta_setzen(alt, name, aufbau="fertig", stand=1)
+        return reicht(von)
+
+    monkeypatch.setattr(umbau, "journal_reicht", mit_neuem_aufbau)
+
+    with pytest.raises(umbau.UmbauError, match="neu aufgebaut oder ersetzt"):
+        umbau.zurueck(alt, indizes=["papers"])
+
+    assert alt.alias_ziele("papers") == ["papers_v3"]
+
+
+@pytest.mark.django_db
+def test_abschluss_des_aufbaus_wartet_auf_die_sperre(
+    spec: Subscriber, alt: FakeElasticsearch, kommune: Kommune, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _gemeldet(_vorgang(kommune("Beispielstadt"), "Radweg"))
+    _zustellen(spec)
+    # Anlegen bekommt die Sperre, beim Abschluss hält sie kurz ein anderer Schritt
+    antworten = iter([True, False, False, True])
+    monkeypatch.setattr(umbau, "_sperre_frei", lambda: next(antworten))
+    monkeypatch.setattr(umbau.time, "sleep", lambda _sekunden: None)
+
+    umbau.aufbauen(alt, indizes=["papers"])
+
+    assert _meta(alt, "papers_v3")["aufbau"] == "fertig"
+
+
+@pytest.mark.django_db
 def test_aufbau_merkt_einen_waehrenddessen_geloeschten_index(
     spec: Subscriber, alt: FakeElasticsearch, kommune: Kommune, monkeypatch: pytest.MonkeyPatch
 ) -> None:

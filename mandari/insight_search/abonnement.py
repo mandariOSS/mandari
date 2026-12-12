@@ -133,6 +133,8 @@ TYPES: Final = (
     # Mitgliedschaften entscheiden, ob eine Person im Index steht: nur mit laufendem Amt (Issue #1560)
     "ris.membership.*",
     "ris.object.depublished",
+    # Beschlussfassung am Tagesordnungspunkt (mandari Session): ändert den Stand der dort beratenen Vorgänge
+    "ris.resolution.adopted",
 )
 #: Ereignisse je Batch: Ein Batch kann ebenso viele Dateitexte bauen
 BATCH: Final = 100
@@ -168,7 +170,11 @@ _STAND_FIELDS: Final[Mapping[str, frozenset[str]]] = {
     "AgendaItem": frozenset({"result", "public"}),
     "Meeting": frozenset({"cancelled", "start", "name"}),
 }
-_STAND_EVENTS: Final = frozenset({"ris.agendaitem.changed", "ris.meeting.scheduled", "ris.meeting.changed"})
+#: Session meldet ein neues Ergebnis am Punkt als ``ris.resolution.adopted`` (``changed`` nennt ``result``), nur die
+#: Rücknahme auf „offen“ als ``ris.agendaitem.changed``
+_STAND_EVENTS: Final = frozenset(
+    {"ris.agendaitem.changed", "ris.resolution.adopted", "ris.meeting.scheduled", "ris.meeting.changed"}
+)
 #: Indizes, deren Dokumente in der Abbildung 3 den Stand tragen (Dateien den ihres Vorgangs)
 _MIT_STAND: Final = ("papers", "files")
 #: Arten einer Änderung (Feld ``change``), die den Kontext immer betreffen bzw. nie

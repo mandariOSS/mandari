@@ -572,7 +572,10 @@ def personen_der_kommune(body: OParlBody) -> list[str]:
 
         namen: list[str] = []
         for name, vorname, nachname in ris.public_persons([body]).values_list("name", "given_name", "family_name"):
-            voll = " ".join(f"{vorname or ''} {nachname or ''}".split()) or " ".join(str(name or "").split())
+            # Vor- und Nachname zusammen haben Vorrang; fehlt einer, der ganze Name (sonst fiele die Person heraus)
+            voll = " ".join(f"{vorname or ''} {nachname or ''}".split())
+            if len(voll.split()) < 2:
+                voll = " ".join(str(name or "").split())
             if len(voll.split()) >= 2:
                 namen.append(voll)
         return sorted(set(namen))

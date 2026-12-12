@@ -43,6 +43,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import random
+import time
 import uuid
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -106,19 +107,27 @@ def _sperre_frei() -> bool:
     return bool(zeile and zeile[0])
 
 
+#: So lange wartet der Abschluss eines Aufbaus auf die Sperre (die übrigen Schritte halten sie nur kurz)
+SPERRE_WARTEN_SEKUNDEN: Final = 120.0
+
+
 @contextlib.contextmanager
-def _sperre() -> Iterator[None]:
+def _sperre(*, warten: float = 0.0) -> Iterator[None]:
     """
     Schritte, die Indizes anlegen, löschen oder Namen umlegen, nacheinander: von der Prüfung der Belegung bis zur
     Änderung. Sonst könnte ``loeschen`` einen Index als inaktiv lesen, ``zurueck`` den Namen darauf legen und
-    ``loeschen`` danach den Index löschen, aus dem die Suche liest. Läuft schon ein Schritt, scheitert der zweite sofort.
+    ``loeschen`` danach den Index löschen, aus dem die Suche liest. Läuft schon ein Schritt, scheitert der zweite sofort;
+    ``warten``: höchstens so viele Sekunden auf die Sperre warten (Abschluss eines langen Aufbaus).
     """
     with transaction.atomic():
-        if not _sperre_frei():
-            raise UmbauError(
-                "Ein anderer Umbauschritt (aufbauen, umstellen, zurueck, loeschen) ändert gerade die Indizes; "
-                "danach wiederholen"
-            )
+        frist = time.monotonic() + warten
+        while not _sperre_frei():
+            if time.monotonic() >= frist:
+                raise UmbauError(
+                    "Ein anderer Umbauschritt (aufbauen, umstellen, zurueck, loeschen) ändert gerade die Indizes; "
+                    "danach wiederholen"
+                )
+            time.sleep(1.0)
         yield
 
 
@@ -290,20 +299,25 @@ def aufbauen(
         tally = abonnement.vollbau(
             es, index, list(kommunen or []), folgenummer, shadow=False, ziel=name, abbildung=version
         )
-        if not _noch_derselbe(es, name, kennung):
-            raise UmbauError(f"{name} wurde während des Aufbaus gelöscht oder ersetzt; mit --neu noch einmal aufbauen")
-        es.indices.put_settings(index=name, settings={"index": {"refresh_interval": None}})
-        es.indices.refresh(index=name)
-        # Abgelehnte Dokumente fehlen im Index; kommt zu ihnen kein Ereignis mehr, ergänzt sie auch kein Nachholen
-        vollstaendig = not tally.unavailable and not tally.rejected
-        meta_setzen(
-            es,
-            name,
-            aufbau="fertig" if vollstaendig else "unvollstaendig",
-            stand=folgenummer,
-            aufgebaut=timezone.now().isoformat(timespec="seconds"),
-            kommunen=sorted(str(kommune) for kommune in kommunen) if kommunen else None,
-        )
+        # Prüfung und Abschluss unter einer Sperre: Sonst könnte ein zweiter Aufbau mit --neu den Index dazwischen
+        # ersetzen, und dieser Lauf erklärte dessen noch leeren Index für fertig
+        with _sperre(warten=SPERRE_WARTEN_SEKUNDEN):
+            if not _noch_derselbe(es, name, kennung):
+                raise UmbauError(
+                    f"{name} wurde während des Aufbaus gelöscht oder ersetzt; mit --neu noch einmal aufbauen"
+                )
+            es.indices.put_settings(index=name, settings={"index": {"refresh_interval": None}})
+            es.indices.refresh(index=name)
+            # Abgelehnte Dokumente fehlen im Index; kommt zu ihnen kein Ereignis mehr, ergänzt sie auch kein Nachholen
+            vollstaendig = not tally.unavailable and not tally.rejected
+            meta_setzen(
+                es,
+                name,
+                aufbau="fertig" if vollstaendig else "unvollstaendig",
+                stand=folgenummer,
+                aufgebaut=timezone.now().isoformat(timespec="seconds"),
+                kommunen=sorted(str(kommune) for kommune in kommunen) if kommunen else None,
+            )
         ergebnis[index] = {"name": name, "stand": folgenummer, "vollstaendig": vollstaendig, **tally.as_dict()}
     return ergebnis
 
@@ -642,6 +656,18 @@ def _aufraeumen(es: Any, gesperrt: list[str], klone: Mapping[str, str]) -> None:
         logger.exception("Suchindex-Umbau: Aufräumen nach gescheitertem Wechsel unvollständig; Sperren/Klone prüfen")
 
 
+def _kennungen(es: Any, ziele: Mapping[str, tuple[str, int, int]]) -> dict[str, Any]:
+    """Kennung des Aufbaus (``_meta.aufbau_id``) je Zielindex; ältere Indizes ohne sie: ``None``."""
+    return {index: _meta(es, ziel[0]).get("aufbau_id") for index, ziel in ziele.items()}
+
+
+def _ziele_unveraendert(vorher: Mapping[str, Any], jetzt: Mapping[str, Any]) -> None:
+    """Unter der Sperre: Steht unter jedem Zielnamen noch der geprüfte Aufbau? Sonst hat ``aufbauen --neu`` ihn ersetzt."""
+    for index, kennung in vorher.items():
+        if jetzt.get(index) != kennung:
+            raise UmbauError(f"Das Ziel für {index} wurde seit der Prüfung neu aufgebaut oder ersetzt; wiederholen")
+
+
 def _unveraendert(es: Any, belegt: Mapping[str, Belegung], indizes: list[str]) -> None:
     """Unter der Sperre: Liegt hinter den Namen noch derselbe Index wie beim Lesen? Sonst hat ein anderer Schritt sie umgelegt."""
     jetzt = belegung(es, tuple(indizes))
@@ -694,6 +720,7 @@ def umstellen(
             return _nur_nachlauf(es, version, ausstehend, alive)
         raise UmbauError(f"Alle gewählten Indizes stehen schon auf der Abbildung {version}")
     ziele = _aufgebaute(es, version, offen, ganz=True)
+    kennungen = _kennungen(es, ziele)
     wechsel = Wechsel(version=version)
     wechsel.nachholen_vorher = _nachholen_in(es, ziele, alive=alive)
 
@@ -705,6 +732,8 @@ def umstellen(
     von = 0
     with _sperre():
         _unveraendert(es, belegt, offen)
+        # Auch das Ziel: fertig, ganz und noch derselbe Aufbau wie bei der Prüfung (sonst ``aufbauen --neu`` dazwischen)
+        _ziele_unveraendert(kennungen, _kennungen(es, _aufgebaute(es, version, offen, ganz=True)))
         try:
             for index in ohne_alias:
                 _schreibsperre(es, index, an=True)
@@ -746,6 +775,25 @@ def umstellen(
     return wechsel
 
 
+def _rueckwege(es: Any, auf: int, indizes: Iterable[str]) -> dict[str, tuple[str, int, int]]:
+    """Die Ziele eines Rückwegs (Index → (Name, Abbildung, Nachholen ab)): ganz, fertig, mit Stand."""
+    ziele: dict[str, tuple[str, int, int]] = {}
+    for index in indizes:
+        name = physical_name(index, auf)
+        if not es.indices.exists(index=name):
+            raise UmbauError(f"{name} fehlt; Rückweg nicht möglich")
+        meta = _meta(es, name)
+        if meta.get("kommunen"):
+            raise UmbauError(f"{name} enthält nur einen Teil der Kommunen; ohne --kommune neu aufbauen")
+        if meta.get("aufbau") not in (None, "fertig"):
+            raise UmbauError(f"{name} ist nicht fertig aufgebaut (aufbau={meta.get('aufbau')}); neu aufbauen")
+        abgeloest = meta.get("abgeloest_bei", meta.get("stand"))
+        if not isinstance(abgeloest, int):
+            raise UmbauError(f"{name} nennt keinen Stand (_meta.abgeloest_bei); neu aufbauen statt zurückstellen")
+        ziele[index] = (name, auf, _mit_nachlauf(abgeloest, meta))
+    return ziele
+
+
 def zurueck(
     es: Any,
     *,
@@ -766,27 +814,18 @@ def zurueck(
         if ausstehend:
             return _nur_nachlauf(es, auf, ausstehend, alive)
         raise UmbauError(f"Alle gewählten Indizes stehen schon auf der Abbildung {auf}")
-    ziele: dict[str, tuple[str, int, int]] = {}
     for index in offen:
         if not belegt[index].alias:
             raise UmbauError(f"{index} hat keinen Alias; es gibt keinen Rückweg")
-        name = physical_name(index, auf)
-        if not es.indices.exists(index=name):
-            raise UmbauError(f"{name} fehlt; Rückweg nicht möglich")
-        meta = _meta(es, name)
-        if meta.get("kommunen"):
-            raise UmbauError(f"{name} enthält nur einen Teil der Kommunen; ohne --kommune neu aufbauen")
-        if meta.get("aufbau") not in (None, "fertig"):
-            raise UmbauError(f"{name} ist nicht fertig aufgebaut (aufbau={meta.get('aufbau')}); neu aufbauen")
-        abgeloest = meta.get("abgeloest_bei", meta.get("stand"))
-        if not isinstance(abgeloest, int):
-            raise UmbauError(f"{name} nennt keinen Stand (_meta.abgeloest_bei); neu aufbauen statt zurückstellen")
-        ziele[index] = (name, auf, _mit_nachlauf(abgeloest, meta))
+    ziele = _rueckwege(es, auf, offen)
+    kennungen = _kennungen(es, ziele)
     if not journal_reicht(min(ziel[2] for ziel in ziele.values())):
         raise JournalLueckeError("Ereignisse seit dem Wechsel stehen nicht mehr im Journal; neu aufbauen")
     wechsel = Wechsel(version=auf)
     with _sperre():
         _unveraendert(es, belegt, offen)
+        # Auch das Ziel: ganz, fertig und noch derselbe Index wie bei der Prüfung
+        _ziele_unveraendert(kennungen, _kennungen(es, _rueckwege(es, auf, offen)))
         wechsel.cursor = cursor()
         # Wie beim Umstellen: alles vor dem Wechsel festhalten, danach bleibt nur der Nachlauf
         for index in offen:

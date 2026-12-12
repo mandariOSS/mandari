@@ -282,18 +282,27 @@ class ElasticsearchService:
     """Service für Elasticsearch-Integration in Django."""
 
     def facetten_aktiv(self) -> bool:
-        """Facetten für Stand und Gremium (Suche Stufe 2): Schalter an und die Abbildung 3 hinter ``papers``."""
+        """
+        Facetten für Stand und Gremium (Suche Stufe 2): Schalter an und die Abbildung 3 hinter ``papers`` und ``files``.
+        Beide tragen den Stand; stünde ``files`` noch auf der Abbildung 2, fielen beim Filter nach Stand alle Dateitreffer
+        heraus (``terms`` braucht einen Feldwert), mitten im Umbau, der je Index umstellbar ist.
+        """
         from insight_search.indices import ABBILDUNG_NEU
 
         if not getattr(settings, "INSIGHT_SEARCH_FACETTEN", False):
             return False
-        return abbildung_der_suche(self.client) >= ABBILDUNG_NEU
+        return all(abbildung_der_suche(self.client, index) >= ABBILDUNG_NEU for index in ("papers", "files"))
 
     def _gremium_genau(self, index_name: str) -> bool:
-        """Gremium genau über ``organization_names.keyword``: mit den Facetten und der Abbildung 3 im Zielindex."""
+        """
+        Gremium genau über ``organization_names.keyword``: Schalter an und die Abbildung 3 im Zielindex, unabhängig vom
+        Stand der übrigen Indizes (sonst ``match_phrase``).
+        """
         from insight_search.indices import ABBILDUNG_NEU
 
-        return self.facetten_aktiv() and abbildung_der_suche(self.client, index_name) >= ABBILDUNG_NEU
+        if not getattr(settings, "INSIGHT_SEARCH_FACETTEN", False):
+            return False
+        return abbildung_der_suche(self.client, index_name) >= ABBILDUNG_NEU
 
     def __init__(self) -> None:
         """Initialisiert den Elasticsearch-Client."""

@@ -138,6 +138,26 @@ def test_stand_der_beratenen_vorgaenge_folgt_punkt_und_sitzung(
 
 
 @pytest.mark.django_db
+def test_beschlussfassung_aendert_den_stand_der_beratenen_vorgaenge(kommune: Kommune) -> None:
+    body = kommune("Beispielstadt")
+    sitzung = _sitzung(body)
+    punkt = _punkt(sitzung, "5")
+    vorgang = _vorgang(body, name="Radweg")
+    _beratung(body, vorgang, sitzung, agenda_item_external_id=punkt.external_id)
+    anlage = _datei(body, vorgang)
+    # mandari Session meldet ein neues Ergebnis am Punkt nur als ``ris.resolution.adopted``
+    nutzlast = {"agenda_item": str(punkt.pk), "meeting": str(sitzung.pk), "result": "approved", "changed": ["result"]}
+    ereignis = _ereignis("ris.resolution.adopted", punkt, body, payload=nutzlast)
+
+    assert "ris.resolution.adopted" in abonnement.TYPES
+    ziele = abonnement.affected([ereignis], stand=True)[0]
+    assert ziele[Target("papers", vorgang.pk)] == ziele[Target("files", anlage.pk)] == ereignis.seq
+    # Nur eine neue Beschlussnummer ändert den Stand nicht
+    nummer = _ereignis("ris.resolution.adopted", punkt, body, payload={**nutzlast, "changed": ["resolutionNumber"]})
+    assert Target("papers", vorgang.pk) not in abonnement.affected([nummer], stand=True)[0]
+
+
+@pytest.mark.django_db
 def test_stand_bleibt_bei_anderen_feldern_der_sitzung(kommune: Kommune) -> None:
     body = kommune("Beispielstadt")
     sitzung = _sitzung(body)

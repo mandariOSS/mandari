@@ -276,11 +276,12 @@ def dienst(monkeypatch: pytest.MonkeyPatch) -> ElasticsearchService:
     return service
 
 
-def _mit_abbildung(es: FakeElasticsearch, version: int) -> None:
-    if version >= 3:
-        es.indices.create(index="papers_v3", mappings={"_meta": {"abbildung": 3}}, aliases={"papers": {}})
-    else:
-        es.indices.create(index="papers", mappings={})
+def _mit_abbildung(es: FakeElasticsearch, version: int, indizes: tuple[str, ...] = ("papers", "files")) -> None:
+    for index in indizes:
+        if version >= 3:
+            es.indices.create(index=f"{index}_v3", mappings={"_meta": {"abbildung": 3}}, aliases={index: {}})
+        else:
+            es.indices.create(index=index, mappings={})
 
 
 @pytest.mark.parametrize(("schalter", "version", "aktiv"), [(False, 3, False), (True, 2, False), (True, 3, True)])
@@ -310,9 +311,12 @@ def test_gremium_genau_ueber_keyword_erst_mit_abbildung_3(dienst: ElasticsearchS
 def test_gremium_genau_je_index_nach_dessen_abbildung(dienst: ElasticsearchService, settings: Any) -> None:
     # Mitten im Umbau (je Index umstellbar): ``papers`` schon auf der Abbildung 3, ``meetings`` und ``files`` noch nicht
     settings.INSIGHT_SEARCH_FACETTEN = True
-    _mit_abbildung(dienst.client, 3)  # type: ignore[arg-type]
+    _mit_abbildung(dienst.client, 3, ("papers",))  # type: ignore[arg-type]
     for index in ("meetings", "files"):
         dienst.client.indices.create(index=index, mappings={})
+    # Den Stand trägt ``files`` noch nicht: keine Facetten (sonst fielen beim Filter nach Stand alle Dateien heraus),
+    # der Gremiumfilter von ``papers`` bleibt trotzdem genau
+    assert dienst.facetten_aktiv() is False
 
     assert {"term": {"organization_names.keyword": "Rat"}} in dienst._filter_clauses(
         None, "papers", organization_name="Rat"
@@ -356,3 +360,24 @@ def test_vorlage_zeigt_stand_und_gremium(rf: Any) -> None:
 
     assert 'name="stand"' in html and "Zur Kenntnis genommen" in html
     assert 'name="gremium"' in html and "Alle Gremien" in html and "Rat der Stadt" in html
+
+
+@pytest.mark.django_db
+def test_personen_mit_unvollstaendigen_namensbestandteilen_ueber_den_ganzen_namen() -> None:
+    from django.core.cache import cache
+
+    from insight_core.models import OParlBody, OParlPerson, OParlSource
+    from insight_core.tests.amt import im_amt
+
+    quelle = OParlSource.objects.create(name="Beispiel-RIS", url="https://ris.example/oparl/system")
+    body = OParlBody.objects.create(external_id="https://ris.example/oparl/body/1", source=quelle, name="Beispielstadt")
+
+    def person(nummer: int, **felder: Any) -> None:
+        im_amt(OParlPerson.objects.create(external_id=f"https://ris.example/person/{nummer}", body=body, **felder))
+
+    person(1, name="Anna Beispiel", family_name="Beispiel")  # Vorname fehlt
+    person(2, name="Dr. Bernd Muster", given_name="Bernd", family_name="Muster")  # beide Teile: haben Vorrang
+    person(3, name="Clara", given_name="Clara")  # nur ein Wort: zu unsicher
+    cache.clear()
+
+    assert search_absicht.personen_der_kommune(body) == ["Anna Beispiel", "Bernd Muster"]
