@@ -1585,7 +1585,7 @@ Wörtern (ein Tagesordnungspunkt zeigt seine Sitzung und springt zu ihm), an Vor
 | `SUCHE_HYBRID` | `aus` (Standard) oder `aktiv`: Suche nach Bedeutung in Bürgerportal, Work und KI-Assistent |
 | `VEKTOR_LOKAL_URL` | eigener Einbettungsdienst, etwa `http://einbettung:80/v1` (Profil `vektor`); bettet die Suchanfragen ein |
 | `VEKTOR_DOKUMENTE` | `lokal` (Standard) oder `anbieter`: Dokumente über den KI-Anbieter des Bürgerportals (nur öffentliche Daten) |
-| `VEKTOR_ANBIETER_MODELL` | Name des Einbettungsmodells beim Anbieter, Standard `bge-m3` |
+| `VEKTOR_ANBIETER_MODELL` | Kennung des Einbettungsmodells beim Anbieter wie auf Hugging Face, Standard `BAAI/bge-m3` (Hetzner lehnt `bge-m3` mit 401 ab) |
 | `VEKTOR_MODELL`, `VEKTOR_DIMENSIONEN` | Modell der gespeicherten Vektoren (`bge-m3`, `1024`); ein Wechsel bettet alles neu ein |
 | `SUCHE_HYBRID_GEWICHT` | Gewicht der Bedeutung in der Rangfusion, Standard `1.0` |
 | `COMPOSE_PROFILES=vektor` | startet den Dienst `einbettung` (text-embeddings-inference mit bge-m3 auf dem Prozessor) |
@@ -1602,7 +1602,9 @@ text_extraction_status = 'completed' AND text_content IS NOT NULL;` (ohne die le
 Texte mit 5 Mio. Zeichen; dazu ein Abschnitt je Vorgang, Sitzung und öffentlichem Tagesordnungspunkt:
 `SELECT count(*) FROM oparl_agenda_items WHERE public AND NOT deleted;`). Der Index über die Bits
 (rund 0,4 KB je Abschnitt) sollte in den Arbeitsspeicher von PostgreSQL passen. Der Dienst `einbettung` braucht
-rund 3 GB Arbeitsspeicher (`EINBETTUNG_MEM_LIMIT`, Standard 4g) und 2 Kerne (`EINBETTUNG_CPUS`).
+rund 2,6 GB Arbeitsspeicher (`EINBETTUNG_MEM_LIMIT`, Standard 4g) und 2 Kerne (`EINBETTUNG_CPUS`). Der Speicher hängt
+an der Stapelgröße `EINBETTUNG_MAX_BATCH_TOKENS` (Standard 2048): Mit 16384 überschritt der Dienst in Produktion
+4 GB und wurde beendet (OOM).
 
 **Einschalten:**
 
