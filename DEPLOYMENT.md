@@ -1636,6 +1636,8 @@ an der Stapelgröße `EINBETTUNG_MAX_BATCH_TOKENS` (Standard 2048): Mit 16384 ü
 4. Bestand: als eigener Prozess (nicht im Worker) `manage.py vektorindex aufbauen` (schreibt nur Abschnitte, ohne
    Einbettung; Vorgänge, Sitzungen, Tagesordnungspunkte `tops`, Dateien) und danach `manage.py vektorindex einbetten
    --parallel 4`. Beides lässt sich abbrechen und neu starten; `vektorindex status` zeigt Fortschritt und Platz.
+   Meldet der Anbieter seine Ratengrenze (429), wartet `einbetten` und versucht den Stapel erneut; mehr Stränge
+   bringen dann nichts (Hetzner: mit vier Strängen rund 130 Abschnitte je Sekunde).
    Eine Instanz, die Abschnitte vor den eigenen Abschnitten der Tagesordnungspunkte gebaut hat (Test, Staging):
    `vektorindex aufbauen --index meetings --index tops`, dann `einbetten` (die Sitzungen verlieren ihre alten
    Abschnitte mit der Tagesordnung, ihre Kopfzeile behält den Vektor). `aufbauen --index tops` entfernt auch
@@ -1649,8 +1651,8 @@ im Admin entfernen, `TRUNCATE suche_abschnitt` gibt den Platz frei; das Image ka
 oder mit `POSTGRES_IMAGE=postgres:16-alpine` zurück, nachdem die Spalten mit `ALTER TABLE suche_abschnitt DROP COLUMN
 bits, DROP COLUMN vektor` und `DROP EXTENSION vector` entfernt sind.
 
-**Sicherung:** Die tägliche Sicherung lässt die Daten von `suche_abschnitt` aus (abgeleitet, sonst einige Gigabyte je
-Dump); nach einer Wiederherstellung Schritt 4. Der Backup-Stack braucht dann dasselbe Image wie die Datenbank
+**Sicherung:** Die tägliche Sicherung und die Sicherung vor jedem Deploy (`deploy.sh`) lassen die Daten von
+`suche_abschnitt` aus (abgeleitet, sonst einige Gigabyte je Dump); nach einer Wiederherstellung Schritt 4. Der Backup-Stack braucht dann dasselbe Image wie die Datenbank
 (`BACKUP_POSTGRES_IMAGE` in `deploy/backup/.env`), sonst scheitert der Wiederherstellungstest an der Erweiterung.
 
 ### Standardtexte je Kommune (Issue #1824)
