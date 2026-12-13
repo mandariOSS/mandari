@@ -1,10 +1,10 @@
 {% comment %}
 Karte „Zwei-Faktor-Authentifizierung“ (Status, Backup-Codes, Deaktivieren bzw. Einrichten).
-Alpine-Scope: securitySettings (setup2fa, showBackupCodesModal, showDisable2faModal). Kontext: is_2fa_enabled, two_factor_required
+Alpine-Scope: securitySettings (setup2fa, showBackupCodesModal, showDisable2faModal). Kontext: is_2fa_enabled (Authenticator-App), hat_schluessel (Passkey oder Sicherheitsschlüssel), two_factor_required
 {% endcomment %}
 <c-ui.card title="Zwei-Faktor-Authentifizierung" subtitle="Zusätzliche Sicherheitsebene für Ihr Konto">
     <c-slot name="actions">
-        {% if is_2fa_enabled %}
+        {% if is_2fa_enabled or hat_schluessel %}
         <c-ui.badge color="green" icon="shield-check">Aktiv</c-ui.badge>
         {% else %}
         <c-ui.badge>Inaktiv</c-ui.badge>
@@ -19,7 +19,7 @@ Alpine-Scope: securitySettings (setup2fa, showBackupCodesModal, showDisable2faMo
         <a href="{% url 'accounts:security_keys' %}?next={{ request.path|urlencode }}"
            class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
             <i data-lucide="key-round" class="w-4 h-4"></i>
-            Sicherheitsschlüssel
+            Passkeys und Sicherheitsschlüssel
         </a>
         {% if two_factor_required %}
         <p class="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
@@ -40,8 +40,11 @@ Alpine-Scope: securitySettings (setup2fa, showBackupCodesModal, showDisable2faMo
     <c-ui.alert variant="warning" icon="shield-alert" class="mb-4">Für Ihr Konto ist ein zweiter Faktor vorgeschrieben. Bitte richten Sie ihn jetzt ein.</c-ui.alert>
     {% endif %}
     <p class="text-sm text-gray-600 dark:text-gray-400 mb-4">
-        Bei jedem Login wird neben dem Passwort ein Code aus Ihrer Authenticator-App abgefragt.
+        {% if hat_schluessel %}Bei jeder Anmeldung verlangt Work Ihren Passkey oder Sicherheitsschlüssel. Mit einer Authenticator-App haben Sie zusätzlich Backup-Codes, falls er verloren geht.{% else %}Bei jedem Login wird neben dem Passwort ein Code aus Ihrer Authenticator-App abgefragt.{% endif %}
     </p>
-    <c-ui.button icon="shield-plus" class="shadow-xs" @click="setup2fa()">2FA einrichten</c-ui.button>
+    <div class="flex flex-wrap gap-3">
+        <c-ui.button icon="shield-plus" class="shadow-xs" @click="setup2fa()">{% if hat_schluessel %}Authenticator-App einrichten{% else %}2FA einrichten{% endif %}</c-ui.button>
+        <c-ui.button href="{% url 'accounts:security_keys' %}?next={{ request.path|urlencode }}" variant="secondary" icon="key-round">Passkeys und Sicherheitsschlüssel</c-ui.button>
+    </div>
     {% endif %}
 </c-ui.card>

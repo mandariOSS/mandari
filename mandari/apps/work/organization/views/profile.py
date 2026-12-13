@@ -14,7 +14,7 @@ from django.http import JsonResponse
 from django.shortcuts import redirect
 from django.views.generic import TemplateView
 
-from apps.accounts import security_notifications
+from apps.accounts import security_notifications, webauthn_service
 from apps.accounts.services import PasswordService, SessionService, TwoFactorService
 from apps.accounts.two_factor_policy import two_factor_required
 from apps.common.mixins import WorkViewMixin
@@ -114,6 +114,8 @@ class SecurityView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
         user = self.request.user
         context["is_2fa_enabled"] = TwoFactorService().is_2fa_enabled(user)
+        # Passkey oder Sicherheitsschlüssel ohne Authenticator-App (#1923): Die Anmeldung verlangt ihn schon
+        context["hat_schluessel"] = webauthn_service.has_credentials(user)
         context["two_factor_required"] = two_factor_required(user)
 
         sessions = SessionService.get_user_sessions(user)

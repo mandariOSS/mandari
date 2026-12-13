@@ -130,6 +130,9 @@ class UserManager(BaseUserManager):
         extra_fields.setdefault("is_staff", True)
         extra_fields.setdefault("is_superuser", True)
         extra_fields.setdefault("is_active", True)
+        # Wer die Installation betreibt, legt das Konto an und bürgt für die Adresse (wie bei Konten, die eine
+        # Verwaltung anlegt). Ohne bestätigte Adresse gäbe es weder Anmeldelink noch neue Passkeys (#1923).
+        extra_fields.setdefault("email_verified", True)
 
         if extra_fields.get("is_staff") is not True:
             raise ValueError("Superuser muss is_staff=True haben")
@@ -484,11 +487,11 @@ class SecurityNotification(models.Model):
 
 class WebAuthnCredential(models.Model):
     """
-    Sicherheitsschlüssel oder Passkey (WebAuthn/FIDO2) als zusätzlicher zweiter Faktor.
+    Passkey oder Sicherheitsschlüssel (WebAuthn/FIDO2): Anmeldung ohne Passwort (``standalone_login``) und zweiter
+    Anmeldeschritt.
 
     Gespeichert werden nur öffentliche Schlüsseldaten; das Geheimnis verlässt
-    das Gerät nie. Voraussetzung ist eine eingerichtete Authenticator-App
-    (Rückfall mit Backup-Codes).
+    das Gerät nie.
     """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -501,6 +504,10 @@ class WebAuthnCredential(models.Model):
     aaguid = models.CharField(max_length=36, blank=True, verbose_name="Geräte-Modell (AAGUID)")
     device_type = models.CharField(max_length=32, blank=True, verbose_name="Gerätetyp")
     backed_up = models.BooleanField(default=False, verbose_name="Synchronisiert")
+    # Passkey für die Anmeldung ohne Passwort (auffindbar, das Konto hat ihn schon mit Prüfung der Person benutzt);
+    # ``None``: offen (vor #1923 registriert oder der Browser meldete es nicht), bis er im zweiten Schritt mit Prüfung
+    # der Person benutzt wird; ``False``: nur zweiter Schritt nach Passwort oder Anmeldelink
+    standalone_login = models.BooleanField(blank=True, null=True, verbose_name="Anmeldung ohne Passwort")
     created_at = models.DateTimeField(auto_now_add=True)
     last_used_at = models.DateTimeField(blank=True, null=True)
 

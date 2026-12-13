@@ -1,12 +1,12 @@
 {% extends "accounts/base_auth.html" %}
 {% load django_vite %}
 
-{% block title %}Sicherheitsschlüssel{% endblock %}
+{% block title %}Passkeys und Sicherheitsschlüssel{% endblock %}
 
 {% block extra_head %}{% vite_asset 'frontend/js/webauthn.ts' %}{% endblock %}
 
-{% block header_title %}Sicherheitsschlüssel{% endblock %}
-{% block header_subtitle %}YubiKey, Passkey oder Geräte-Entsperrung{% endblock %}
+{% block header_title %}Passkeys und Sicherheitsschlüssel{% endblock %}
+{% block header_subtitle %}Anmelden ohne Passwort, mit Fingerabdruck, Gesicht, PIN oder YubiKey{% endblock %}
 
 {% block content %}
 <div class="space-y-6">
@@ -14,19 +14,10 @@
     <div role="status" class="rounded-xl border px-4 py-3 text-sm {% if message.level_tag == 'error' %}border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-900/30 dark:text-red-300{% else %}border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/30 dark:text-green-300{% endif %}">{{ message }}</div>
     {% endfor %}
 
-    {% if not totp_enabled %}
-    <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-900/30 dark:text-amber-200">
-        Richte zuerst eine Authenticator-App ein. Sie dient zusammen mit den Backup-Codes als Rückfall,
-        falls ein Sicherheitsschlüssel verloren geht.
-    </div>
-    <a href="{% url 'accounts:two_factor_enroll' %}?next={{ request.path|urlencode }}"
-       class="block w-full rounded-xl bg-primary-600 px-4 py-3 text-center text-sm font-medium text-white hover:bg-primary-700">
-        Authenticator-App einrichten
-    </a>
-    {% else %}
     <p class="text-sm text-gray-600 dark:text-gray-400">
-        Sicherheitsschlüssel funktionieren nur auf der echten mandari-Adresse und schützen so vor gefälschten
-        Anmeldeseiten. Registriere am besten zwei Schlüssel – einen davon als Reserve.
+        Mit einem Passkey meldest du dich ohne Passwort an. Er funktioniert nur auf der echten mandari-Adresse und
+        schützt so vor gefälschten Anmeldeseiten. Ist einer registriert, verlangt mandari ihn auch nach Passwort
+        oder Anmeldelink. Registriere deshalb zwei, einen als Reserve.
     </p>
 
     {% if credentials %}
@@ -36,7 +27,7 @@
             <div>
                 <p class="text-sm font-medium text-gray-900 dark:text-white">{{ credential.name }}</p>
                 <p class="text-xs text-gray-500 dark:text-gray-400">
-                    {% if credential.is_hardware_key %}Hardware-Schlüssel{% else %}Passkey{% endif %}
+                    {% if credential.is_hardware_key %}Hardware-Schlüssel{% else %}Passkey{% endif %}{% if credential.standalone_login is False %}, nur als zweiter Schritt{% elif credential.standalone_login is None %}, bisher nur als zweiter Schritt{% endif %}
                     · hinzugefügt am {{ credential.created_at|date:"d.m.Y" }}
                     {% if credential.last_used_at %}· zuletzt genutzt {{ credential.last_used_at|date:"d.m.Y H:i" }}{% endif %}
                 </p>
@@ -54,17 +45,32 @@
         {% endfor %}
     </ul>
     {% else %}
-    <p class="text-sm text-gray-500 dark:text-gray-400">Noch kein Sicherheitsschlüssel registriert.</p>
+    <p class="text-sm text-gray-500 dark:text-gray-400">Noch kein Passkey oder Sicherheitsschlüssel registriert.</p>
     {% endif %}
 
+    {% if gesperrt == "adresse" %}
+    <p class="text-sm text-gray-600 dark:text-gray-400">
+        Bestätige zuerst deine E-Mail-Adresse: mit dem Link aus der E-Mail zu deiner Registrierung oder über
+        <a href="{% url 'accounts:password_reset' %}" class="font-medium text-primary-600 hover:underline dark:text-primary-400">Passwort vergessen</a>.
+        Danach kannst du hier einen Passkey hinzufügen.
+    </p>
+    {% elif gesperrt %}
+    <div class="space-y-3">
+        <p class="text-sm text-gray-600 dark:text-gray-400">
+            Zur Sicherheit meldest du dich kurz erneut an, bevor du einen Passkey hinzufügst. Danach geht es hier
+            weiter.
+        </p>
+        <c-ui.button href="{{ anmelden_url }}" full>Erneut anmelden</c-ui.button>
+    </div>
+    {% else %}
     <div class="space-y-3" data-webauthn-register
          data-options-url="{% url 'accounts:webauthn_register_options' %}"
          data-verify-url="{% url 'accounts:webauthn_register' %}"
          data-csrf="{{ csrf_token }}">
-        <c-form.field name="key_name" label="Bezeichnung des neuen Schlüssels" placeholder="z. B. YubiKey Schlüsselbund" autocomplete="off" />
+        <c-form.field name="key_name" label="Bezeichnung" placeholder="z. B. Laptop oder YubiKey am Schlüsselbund" autocomplete="off" />
         <button type="button" data-webauthn-start
                 class="w-full rounded-xl bg-primary-600 px-4 py-3 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-60">
-            Sicherheitsschlüssel hinzufügen
+            Passkey oder Sicherheitsschlüssel hinzufügen
         </button>
         <p data-webauthn-status role="status" aria-live="polite" class="text-center text-sm text-gray-600 dark:text-gray-400"></p>
     </div>

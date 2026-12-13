@@ -1,11 +1,12 @@
 {% extends "accounts/base_auth.html" %}
-{% load anmeldedienst_tags demo_tags seitenkopf %}
+{% load anmeldedienst_tags demo_tags django_vite seitenkopf %}
 
 {# Titel und Beschreibung für die Trefferliste: „Anmelden | mandari“ und „mandari - Anmeldung“ meldeten die Bing Webmaster Tools als zu kurz (Issue #939) #}
 {% block title %}Anmelden bei Work und Session{% endblock %}
-{% block meta_description %}Anmeldung bei mandari: Work für Fraktionen und politische Organisationen, Session für den Sitzungsdienst der Verwaltung, mit E-Mail-Adresse und Passwort.{% endblock %}
+{% block meta_description %}Anmeldung bei mandari: Work für Fraktionen und politische Organisationen, Session für den Sitzungsdienst der Verwaltung, mit Passkey, Anmeldelink oder Passwort.{% endblock %}
 {% block robots %}index, follow{% endblock %}
 {% block canonical %}<link rel="canonical" href="{% kanonische_adresse 'accounts:login' %}">{% endblock %}
+{% block extra_head %}{% demo_anmeldung as demo %}{% if not demo %}{% vite_asset 'frontend/js/webauthn.ts' %}{% endif %}{% endblock %}
 
 {% block header_title %}{% demo_anmeldung as demo %}{% if demo %}mandari ausprobieren{% else %}Willkommen zurück{% endif %}{% endblock %}
 {% block header_subtitle %}{% demo_anmeldung as demo %}{% if demo %}Demo-Umgebung der fiktiven Stadt Musterstadt{% else %}Melde dich an, um fortzufahren{% endif %}{% endblock %}
@@ -22,6 +23,7 @@
     <p class="text-center text-sm text-gray-500 dark:text-gray-400">oder mit E-Mail-Adresse und Passwort</p>
 </div>
 {% endif %}
+{% if hinweis %}<c-ui.alert variant="error" class="mb-6">{{ hinweis }}</c-ui.alert>{% endif %}
 <form method="post" novalidate class="space-y-6">
     {% csrf_token %}
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
@@ -30,7 +32,8 @@
     {# In der Demo kein Autofokus: Er schöbe die Rollenliste aus dem Bild #}
     <c-form.field :field="form.email" label="E-Mail-Adresse" type="email" placeholder="deine@email.de" autocomplete="email" required />
     {% else %}
-    <c-form.field :field="form.email" label="E-Mail-Adresse" type="email" placeholder="deine@email.de" autocomplete="email" autofocus required />
+    {# „webauthn“: Der Browser schlägt im Adressfeld die Passkeys dieses Geräts vor (Issue #1923) #}
+    <c-form.field :field="form.email" label="E-Mail-Adresse" type="email" placeholder="deine@email.de" autocomplete="username webauthn" autofocus required />
     {% endif %}
     <c-form.password :field="form.password" label="Passwort" placeholder="Dein Passwort" autocomplete="current-password" required />
     <c-form.errors :form="form" />
@@ -43,6 +46,23 @@
     </div>
 
     <c-ui.button type="submit" size="lg" full>Anmelden</c-ui.button>
+
+    {% if not demo %}
+    {# Anmeldung ohne Passwort (Issue #1923). Der Passkey-Knopf erscheint erst, wenn der Browser Passkeys kann (webauthn.ts) #}
+    <div class="space-y-3" data-testid="ohne-passwort">
+        <p class="text-center text-sm text-gray-500 dark:text-gray-400">oder ohne Passwort</p>
+        <div hidden data-passkey-login
+             data-options-url="{% url 'accounts:passkey_options' %}"
+             data-verify-url="{% url 'accounts:passkey_login' %}"
+             data-csrf="{{ csrf_token }}">
+            <c-ui.button variant="secondary" full icon="key-round" data-webauthn-start>Mit Passkey anmelden</c-ui.button>
+            <p data-webauthn-status hidden role="status" aria-live="polite" class="mt-2 text-center text-sm text-gray-600 dark:text-gray-400"></p>
+        </div>
+        {% if anmeldelink %}
+        <c-ui.button type="submit" variant="secondary" full icon="mail" formaction="{% url 'accounts:login_link_request' %}">Anmeldelink per E-Mail</c-ui.button>
+        {% endif %}
+    </div>
+    {% endif %}
 
     {% if invitation %}
     <c-ui.alert variant="success" title="Einladung zu {{ invitation.organization.name }}">

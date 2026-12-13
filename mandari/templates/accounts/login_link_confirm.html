@@ -1,0 +1,30 @@
+{% extends "accounts/base_auth.html" %}
+
+{% block title %}Mit Anmeldelink anmelden{% endblock %}
+
+{% block header_title %}{% if fehler %}Anmeldelink nicht mehr gültig{% else %}Anmeldung bestätigen{% endif %}{% endblock %}
+{% block header_subtitle %}{% if fehler %}Fordere einen neuen an{% else %}Mit dem Link aus deiner E-Mail{% endif %}{% endblock %}
+
+{% block content %}
+{% if fehler %}
+<div class="space-y-6">
+    <c-ui.alert variant="error">{{ fehler }}</c-ui.alert>
+    <c-ui.button href="{% url 'accounts:login' %}" size="lg" full>Zur Anmeldung</c-ui.button>
+</div>
+{% else %}
+{# Erst dieser Knopf löst den Link ein: Link-Prüfer in Mailprogrammen rufen die Seite vorab auf und verbrauchen ihn so nicht #}
+<form method="post" class="space-y-6">
+    {% csrf_token %}
+    <p class="text-gray-700 dark:text-gray-300">
+        Du meldest dich an als <strong class="font-medium wrap-break-word">{{ konto.email }}</strong>.
+    </p>
+    <c-form.checkbox name="remember_me" label="Angemeldet bleiben" />
+    <c-ui.button type="submit" size="lg" full autofocus>Anmelden</c-ui.button>
+    <p class="text-sm text-gray-600 dark:text-gray-400">
+        Nicht deine Adresse oder den Link nicht selbst angefordert? Dann schließe diese Seite einfach.
+    </p>
+</form>
+{% endif %}
+{% endblock %}
+
+{% block footer %}{% endblock %}

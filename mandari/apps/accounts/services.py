@@ -41,7 +41,6 @@ from .models import (
     TwoFactorDevice,
     User,
     UserSession,
-    WebAuthnCredential,
 )
 from .signals import announce_sessions_ended
 
@@ -392,8 +391,10 @@ class TwoFactorService:
 
     def disable_2fa(self, user, *, except_current: str | None = None, request: Any = None) -> bool:
         """
-        Zweiten Faktor abschalten. Alle Sitzungen außer ``except_current`` (der, aus der abgeschaltet wird) enden mit
-        ihm: Sie stammen aus Anmeldungen mit dem alten Schutz (Issue #1885).
+        Authenticator-App samt Backup-Codes abschalten. Alle Sitzungen außer ``except_current`` (der, aus der
+        abgeschaltet wird) enden damit: Sie stammen aus Anmeldungen mit dem alten Schutz (Issue #1885). Passkeys und
+        Sicherheitsschlüssel bleiben (#1923): Sie hängen nicht mehr an der App und schützen die Anmeldung weiter;
+        entfernt werden sie einzeln auf ihrer eigenen Seite.
         """
         from .oidc import audit as oidc_audit
 
@@ -405,8 +406,6 @@ class TwoFactorService:
         # beendet sie dann (sonst fände er kein Gerät mehr und ließe die Sitzungen stehen)
         with transaction.atomic():
             device.delete()
-            # Sicherheitsschlüssel setzen die Authenticator-App als Rückfall voraus
-            WebAuthnCredential.objects.filter(user=user).delete()
             SessionService.end_sessions_after_security_event(
                 user, by=oidc_audit.BY_PERSON, except_current=except_current, request=request
             )
@@ -415,8 +414,8 @@ class TwoFactorService:
             user,
             security_notifications.TWO_FACTOR_DISABLED,
             "Zweiter Faktor abgeschaltet",
-            "Für dein Konto wurde der zweite Faktor abgeschaltet; hinterlegte Sicherheitsschlüssel "
-            "wurden entfernt und alle anderen Sitzungen beendet.",
+            "Für dein Konto wurde die Authenticator-App als zweiter Faktor abgeschaltet, alle anderen Sitzungen wurden "
+            "beendet. Passkeys und Sicherheitsschlüssel deines Kontos bleiben bestehen.",
         )
 
         return True
