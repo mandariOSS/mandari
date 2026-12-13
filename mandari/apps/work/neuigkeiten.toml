@@ -41,6 +41,14 @@ Sicherheit bei „Passkeys und Sicherheitsschlüssel“ ein, jetzt auch ohne Aut
 Anmeldelink per E-Mail schicken. Ihr Passwort gilt weiter."""
 
 [[eintrag]]
+datum = 2026-12-13
+version = "0.15.3"
+bereich = "ueberall"
+titel = "Die Recherche zählt die Treffer nach ihrem Stand."
+text = """In der Recherche sehen Sie neben den Treffern, wie viele Vorgänge beschlossen, abgelehnt oder vertagt sind, \
+und können danach filtern."""
+
+[[eintrag]]
 datum = 2026-12-12
 version = "0.15.2"
 bereich = "ueberall"

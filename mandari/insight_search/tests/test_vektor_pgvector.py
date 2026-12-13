@@ -111,6 +111,21 @@ def test_suche_filtert_sichtbarkeit_kommune_art_und_vorgang_in_derselben_abfrage
     ]
 
 
+def test_vektor_nur_zum_text_mit_derselben_pruefsumme() -> None:
+    gleich = _abschnitt(pruefsumme=b"a" * 16)
+    geaendert = _abschnitt(pruefsumme=b"b" * 16)
+
+    geschrieben = speicher.setze_vektoren(
+        [(gleich.pk, _vektor(20)), (geaendert.pk, _vektor(21))],
+        "bge-m3",
+        pruefsummen={gleich.pk: b"a" * 16, geaendert.pk: b"alt-alt-alt-alt-"},
+    )
+
+    assert geschrieben == 1
+    assert Abschnitt.objects.get(pk=gleich.pk).modell == "bge-m3"
+    assert Abschnitt.objects.get(pk=geaendert.pk).modell == ""
+
+
 def test_schwerpunkt_und_kennzahlen() -> None:
     vorgang = uuid.uuid4()
     a = _abschnitt(vorgang_id=vorgang)

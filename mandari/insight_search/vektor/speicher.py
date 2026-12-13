@@ -20,7 +20,7 @@ import logging
 import threading
 import time
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -114,17 +114,34 @@ def als_text(vektor: Sequence[float]) -> str:
     return "[" + ",".join(f"{wert:.6g}" for wert in vektor) + "]"
 
 
-def setze_vektoren(paare: Iterable[tuple[int, Sequence[float]]], modell: str) -> int:
-    """Vektoren zu Abschnitten schreiben und das Modell vermerken (``modell`` leer = ausstehend)."""
-    werte = [(kennung, als_text(vektor)) for kennung, vektor in paare]
+def setze_vektoren(
+    paare: Iterable[tuple[int, Sequence[float]]],
+    modell: str,
+    *,
+    pruefsummen: Mapping[int, bytes] | None = None,
+) -> int:
+    """
+    Vektoren zu Abschnitten schreiben und das Modell vermerken (``modell`` leer = ausstehend).
+
+    Mit ``pruefsummen`` (Abschnitt → Prüfsumme des eingebetteten Textes) nur, wo der Abschnitt noch diesen Text hat:
+    Hat ihn währenddessen ein anderer Lauf (Abonnement, Befehl) neu abgeglichen, bliebe sonst ein Vektor zum alten Text
+    unter der neuen Prüfsumme stehen, und kein späterer Abgleich bettete ihn neu ein. Gibt die Zahl der geschriebenen
+    Abschnitte zurück.
+    """
+    if pruefsummen is None:
+        werte: list[tuple[Any, ...]] = [(kennung, als_text(vektor)) for kennung, vektor in paare]
+        spalten, bedingung = "v(id, vektor)", ""
+    else:
+        werte = [(kennung, als_text(vektor), pruefsummen[kennung]) for kennung, vektor in paare]
+        spalten, bedingung = "v(id, vektor, summe)", " AND a.pruefsumme = v.summe::bytea"
     if not werte:
         return 0
-    platzhalter = ",".join(["(%s, %s)"] * len(werte))
-    parameter: list[Any] = [teil for paar in werte for teil in paar]
+    platzhalter = ",".join(["(" + ", ".join(["%s"] * len(werte[0])) + ")"] * len(werte))
+    parameter: list[Any] = [teil for eintrag in werte for teil in eintrag]
     with connection.cursor() as cursor:
         cursor.execute(
             f"UPDATE {TABELLE} AS a SET vektor = v.vektor::halfvec, modell = %s, aktualisiert = now() "
-            f"FROM (VALUES {platzhalter}) AS v(id, vektor) WHERE a.id = v.id::bigint",
+            f"FROM (VALUES {platzhalter}) AS {spalten} WHERE a.id = v.id::bigint{bedingung}",
             [modell, *parameter],
         )
         return int(cursor.rowcount)

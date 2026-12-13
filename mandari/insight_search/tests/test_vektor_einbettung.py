@@ -3,6 +3,9 @@
 
 from __future__ import annotations
 
+import dataclasses
+import random
+import time
 from typing import Any
 
 import httpx
@@ -18,9 +21,10 @@ DIENST = einbettung.Einbettungsdienst(
 
 
 class _Antwort:
-    def __init__(self, status: int, daten: Any = None) -> None:
+    def __init__(self, status: int, daten: Any = None, headers: dict[str, str] | None = None) -> None:
         self.status_code = status
         self._daten = daten
+        self.headers = headers or {}
 
     def json(self) -> Any:
         return self._daten
@@ -72,6 +76,84 @@ def test_fehler(monkeypatch: pytest.MonkeyPatch, antwort: _Antwort, fehler: type
 
     with pytest.raises(fehler):
         DIENST.einbetten(["Text"])
+
+
+@override_settings(VEKTOR_DIMENSIONEN=2)
+def test_mit_versuchen_wartet_der_stapel_bei_ueberlastung(monkeypatch: pytest.MonkeyPatch) -> None:
+    antworten = [_Antwort(429), _Antwort(503), _Antwort(200, {"data": [{"index": 0, "embedding": [3.0, 4.0]}]})]
+    gewartet: list[float] = []
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: antworten.pop(0))
+    monkeypatch.setattr(time, "sleep", gewartet.append)
+
+    vektoren = dataclasses.replace(DIENST, versuche=3).einbetten(["Text"])
+
+    assert vektoren[0] == pytest.approx([0.6, 0.8])
+    assert len(gewartet) == 2
+    assert einbettung.WARTE_ANFANG <= gewartet[0] <= 2 * einbettung.WARTE_ANFANG
+    assert 2 * einbettung.WARTE_ANFANG <= gewartet[1] <= 4 * einbettung.WARTE_ANFANG
+
+
+@override_settings(VEKTOR_DIMENSIONEN=2)
+def test_wartezeit_laut_retry_after(monkeypatch: pytest.MonkeyPatch) -> None:
+    antworten = [
+        _Antwort(429, headers={"retry-after": "1"}),
+        _Antwort(429, headers={"retry-after": "Wed, 21 Oct 2026 07:28:00 GMT"}),
+        _Antwort(200, {"data": [{"index": 0, "embedding": [3.0, 4.0]}]}),
+    ]
+    gewartet: list[float] = []
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: antworten.pop(0))
+    monkeypatch.setattr(time, "sleep", gewartet.append)
+
+    dataclasses.replace(DIENST, versuche=3).einbetten(["Text"])
+
+    assert 1.0 <= gewartet[0] <= 2.0  # nach Retry-After
+    assert 2 * einbettung.WARTE_ANFANG <= gewartet[1] <= 4 * einbettung.WARTE_ANFANG  # Datum: eigene Wartezeit
+
+
+def test_versuche_enden_mit_dem_fehler_und_abgelehnt_wird_nie_wiederholt(monkeypatch: pytest.MonkeyPatch) -> None:
+    aufrufe: list[int] = []
+    monkeypatch.setattr(time, "sleep", lambda _: None)
+
+    def post(*_: Any, **__: Any) -> _Antwort:
+        aufrufe.append(1)
+        return _Antwort(429)
+
+    monkeypatch.setattr(httpx, "post", post)
+    with pytest.raises(einbettung.EinbettungNichtVerfuegbarError):
+        dataclasses.replace(DIENST, versuche=4).einbetten(["Text"])
+    assert len(aufrufe) == 4
+
+    def abgelehnt(*_: Any, **__: Any) -> _Antwort:
+        aufrufe.append(1)
+        return _Antwort(401)
+
+    aufrufe.clear()
+    monkeypatch.setattr(httpx, "post", abgelehnt)
+    with pytest.raises(einbettung.EinbettungAbgelehntError):
+        dataclasses.replace(DIENST, versuche=4).einbetten(["Text"])
+    assert len(aufrufe) == 1
+
+
+def test_wartezeit_nie_ueber_der_grenze(monkeypatch: pytest.MonkeyPatch) -> None:
+    gewartet: list[float] = []
+    monkeypatch.setattr(time, "sleep", gewartet.append)
+    monkeypatch.setattr(random, "random", lambda: 0.99)
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: _Antwort(429, headers={"retry-after": "60"}))
+
+    with pytest.raises(einbettung.EinbettungNichtVerfuegbarError):
+        dataclasses.replace(DIENST, versuche=8).einbetten(["Text"])
+
+    assert len(gewartet) == 7
+    assert max(gewartet) <= einbettung.WARTE_HOECHSTENS
+
+
+def test_lauf_ueber_den_bestand_wartet_bei_ueberlastung(monkeypatch: pytest.MonkeyPatch) -> None:
+    from insight_search.management.commands import vektorindex
+
+    monkeypatch.setattr(einbettung, "dienst_fuer_dokumente", lambda: DIENST)
+
+    assert DIENST.versuche == 1
+    assert vektorindex.Command._dienst().versuche == vektorindex.VERSUCHE_BESTAND > 1
 
 
 def test_netzfehler_heisst_nicht_verfuegbar(monkeypatch: pytest.MonkeyPatch) -> None:
