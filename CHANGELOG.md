@@ -10,6 +10,7 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 - Betrieb, Post-Quanten-Kryptografie (#1924): Der Betriebsmonitor prüft täglich, ob die eigenen Domains den hybriden Schlüsselaustausch X25519MLKEM768 (X25519 mit ML-KEM-768) anbieten, und meldet, wenn er wegfällt, etwa nach einem Update des Proxys. Die Prüfung schickt je Host ein einzelnes ClientHello, baut keine Verbindung auf und überträgt nichts; abschaltbar mit `SERVICE_LEVEL_TLS_HYBRID=false`, wenn der eigene Proxy das Verfahren noch nicht kann. Von Hand und für andere Server (auch Mailserver mit STARTTLS): `manage.py tls_hybrid_pruefen`, mit `--ausgehend` für das, was die Installation selbst anbietet. Bestand, Bewertung und Fahrplan stehen im neuen Abschnitt 9 von `docs/KRYPTOKONZEPT.md`.
 
 ### Geändert
+- Datenbank, früherer VACUUM für `oparl_files` (Teil 3 von #1113): Die Kandidaten der Verortung lesen `oparl_files` über einen reinen Index-Scan, der nur mit aktueller Sichtbarkeitskarte ohne Zugriff auf die Tabelle auskommt. Mit der Vorgabe von PostgreSQL (VACUUM ab 20 % toter Zeilen) veraltete sie binnen eines Tages, und die Abfrage brauchte in Produktion 104,6 s statt 0,3 s. Migration `insight_core.0087` setzt `autovacuum_vacuum_scale_factor` und `autovacuum_analyze_scale_factor` der Tabelle auf 2 % (sperrt nichts, Rückweg: `RESET`).
 - Doku, Kryptokonzept (#1924): Abschnitt 2.3 nennt jetzt Argon2id als Verfahren für Passwörter (seit 0.15.2 im Code, die Doku nannte noch PBKDF2), Abschnitt 2.2 die Messung des Schlüsselaustauschs.
 
 ## [0.15.3] – 2026-12-13
