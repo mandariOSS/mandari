@@ -364,6 +364,13 @@ enden mit Exit 1. Nicht geprüft wird ein „Update“ auf eine ältere Version 
 Neue Sperren meldet eine App in `<app>/rueckfall.py` an (`apps.common.rueckfall.sperre`: Migration, Beschreibung ohne
 Personendaten, Zählung).
 
+Zurück auf ein Image vor `insight_core.0086` (Neuerkennung kaputter Texte, Stadtteilflächen, Issue #940): Das ältere
+Image kennt die Tabellen nicht, ihre Fremdschlüssel ließen das harte Löschen von Dateien und Kommunen scheitern. Beide
+lassen sich neu erzeugen (`texte_pruefen`, `import_stadtteile`); **vorher** mit dem laufenden Image leeren:
+`docker compose run --rm --no-deps mandari python manage.py shell -c "from insight_core.models import
+TextNeuerkennung, Stadtteilflaeche; TextNeuerkennung.objects.all().delete(); Stadtteilflaeche.objects.all().delete()"`.
+Ohne das Protokoll fordert ein späteres `texte_pruefen` dieselben Inhalte höchstens noch einmal an.
+
 Zurück auf ein Image vor der Dokumentkette (Migration `insight_core.0059`, Issue #919): **vorher** mit dem
 laufenden Image `docker exec mandari python manage.py dokumentkette zuruecksetzen` ausführen (idempotent, nur
 Zustandsspalten). Ein älteres Image kennt die Zustände `retry`, `fetching` und `refused` nicht; danach stehen sie
@@ -1485,8 +1492,94 @@ nichts neu zu indizieren. Die gepflegte Liste `insight_search/komposita.py` erg�
 Workflow „Suchqualität messen“ (`.github/workflows/suchqualitaet-messung.yml`, von Hand oder per Push auf
 `messung/suchqualitaet*`) ruft eine Stichprobe über die öffentliche OParl-Schnittstelle ab, indiziert sie in ein
 leeres Elasticsearch und misst den Bewertungssatz mit dem Code von `dev` und dem des Zweigs, dazu Varianten der
-Gewichte (`--setze search_ranking.PRAEFIX_BOOST=0.3`). Nach dem Umschalten der neuen Abbildung (#527) gehört die
-Liste in deren Analyzer (Zerlegung im Index statt Lesarten zur Suchzeit).
+Gewichte (`--setze search_ranking.PRAEFIX_BOOST=0.3`). Ab der Abbildung 3 zerlegt zusätzlich der Analyzer die
+Komposita der Liste beim Indexieren (nächster Abschnitt); die Lesarten zur Suchzeit bleiben.
+
+### Suchindex in der Abbildung 3: Umbau über Aliasse (Issue #940)
+
+Die Abbildung 3 bringt neue Felder: Zeit, Stand des Vorgangs, Gremium (Kennung und Name), Ort und Stadtteil als
+`keyword`, dazu `quelle`, `oeffentlich`, `dokumentart`, `mandant_id` und `wahlperiode` für Inhalte aus Session. Komposita
+aus der eigenen Liste zerlegt der Analyzer beim Indexieren („Radwege“ steht dann auch als „Rad“ und „Weg“ im Index);
+die Suche selbst zerlegt nicht. Die Abbildung liegt in eigenen Indizes `<index>_v3`, gelesen und geschrieben wird über
+einen Alias mit dem bisherigen Namen (`papers` → `papers_v3`). Bis zur Umstellung bleibt alles wie bisher: Die
+Live-Indizes heißen `papers` usw. (Abbildung 2), Facetten und erweiterte Absicht sind aus. Nichtöffentliche Inhalte
+kommen nie in den Index: Ein Dokument mit `oeffentlich: false` löscht das Abonnement, statt es zu schreiben.
+
+| Einstellung | Bedeutung |
+|---|---|
+| `SEARCH_INDEX_ABBILDUNG` | Abbildung, die `setup_elasticsearch` für **fehlende** Indizes anlegt: `2` (Standard) oder `3` (dann `<index>_v3` mit Alias). Bestehende Indizes behalten ihre Abbildung |
+| `INSIGHT_SEARCH_FACETTEN` | Facetten „Stand“ und „Gremium“ mit Zählern im Bürgerportal, „Stand“ auch in der Recherche von Work; Standard `false`. Wirkt erst, wenn hinter `papers` die Abbildung 3 liegt (eine Minute zwischengespeichert) |
+| `INSIGHT_SEARCH_ORTSBAND_FLAECHEN` | Ortsband über Flächen: ohne eindeutige Straße ein Stadtteil aus der Eingabe mit den neuesten Vorgängen, die ihn im Feld `orte` tragen, und „Stadtteil … zuerst“ auch über dieses Feld; Standard `false`. Wirkt erst mit der Abbildung 3 und mit Flächen aus `import_stadtteile` |
+| `INSIGHT_SEARCH_ABSICHT_ERWEITERT` | Die Absicht der Eingabe erkennt zusätzlich einen Zeitraum („seit 2024“, „März 2025“, „letztes Jahr“; Filter) und eine Person (Vor- und Nachname mit laufendem Amt; Gewichtung), beides sichtbar und einzeln abwählbar; Standard `false`. Braucht die Abbildung 3 nicht |
+
+Voraussetzung ist `SEARCH_INDEX_SUBSCRIPTION=aktiv`: Nur dann hält das Abonnement `suchindex` den neuen Index nach der
+Umstellung aktuell. Sonst verweigert `umstellen` (`--ohne-abonnement` nur für Instanzen, deren Index ohnehin niemand
+fortschreibt).
+
+```bash
+python manage.py suchindex_umbau status [--json]                # Belegung je Name, weitere Indizes, Größe, Platz, Heap, Bedarf
+python manage.py suchindex_umbau aufbauen [--index papers]       # <index>_v3 aus dem Bestand; --kommune <Kennung> zur Probe, --neu
+python manage.py suchindex_umbau nachholen                       # Ereignisse seit dem Aufbau, nur in die neuen Indizes
+python manage.py suchindex_umbau vergleichen [--json] [--streng] # Zahlen je Index und Kommune, Stichprobe (200) mit Feldern
+python manage.py suchindex_umbau umstellen --ja                  # Namen auf v3 in einem _aliases-Aufruf, davor und danach nachholen
+python manage.py suchindex_umbau zurueck --ja                    # Namen zurück auf v2, nachholen, was dort seit dem Wechsel fehlt
+python manage.py suchindex_umbau loeschen --version 2 --ja       # Indizes einer Abbildung entfernen (nie die live gestellten)
+```
+
+`umstellen`, `zurueck` und `loeschen` stehen vor dem Eingriff im Sicherheitsprotokoll (`suchindex_umbau_*`).
+
+**Was während des Umbaus geschrieben wird, geht nicht verloren.** Der Aufbau merkt sich die höchste Folgenummer vor
+dem Lesen (`_meta.stand` im neuen Index). `nachholen` stellt die Ereignisse danach noch einmal zu, nur in die neuen
+Indizes und mit `external_gte`. Das Abonnement schreibt währenddessen weiter nur die Live-Indizes und hängt an keinem
+zweiten Ziel: Ein Fehler im neuen Index hält die Live-Suche nicht an. Das Journal hält die Ereignisse 90 Tage. Steht der
+Stand eines Aufbaus nicht mehr darin, brechen `nachholen` und `umstellen` ab, und es braucht einen neuen Aufbau
+(`aufbauen --neu`). Lehnt Elasticsearch Dokumente ab (Log „Suchindex: Dokument abgelehnt“), bleibt der Stand stehen:
+Ein Aufbau gilt dann als unvollständig und lässt sich nicht umstellen (Ursache beheben, `aufbauen --neu`), `nachholen`
+bricht ab und stellt beim nächsten Aufruf dieselben Ereignisse noch einmal zu. Aufbauen, Umstellen, Rückweg und Löschen
+legen Indizes nie gleichzeitig an oder um (Sperre in PostgreSQL); ein zweiter Aufruf bricht ab und lässt sich danach
+wiederholen. Einen Index, der gerade aufgebaut wird (`aufbau=laeuft` in `status`), ersetzen `aufbauen --neu` und
+`loeschen` nicht. Bleibt er nach einem abgebrochenen Lauf auf „laeuft“ stehen, geht es mit `--abgebrochen` weiter.
+
+**Ablauf in Produktion** (Eintrag im Betriebskalender, außerhalb der Hauptlast):
+
+1. Speicher messen: `docker compose exec mandari python manage.py suchindex_umbau status`. Der Bedarf ist die Größe der
+   heutigen Indizes mal 1,3 (neue Felder, Komposita); während des Umbaus liegen alte und neue Indizes nebeneinander,
+   nach der ersten Umstellung dazu der Klon des alten Index (harte Links, wächst erst mit Änderungen). Der Befehl warnt,
+   wenn der Bedarf über 80 % des freien Platzes liegt. Dann vorher die Grenzen von Elasticsearch anheben: Platte bzw.
+   Volume (die Wasserzeichen `cluster.routing.allocation.disk.watermark.*` sperren ab 85/90/95 % Belegung), Heap
+   (`ES_JAVA_OPTS`, höchstens die Hälfte des Speichers des Containers) und die Speichergrenze des Containers.
+2. Image mit dieser Version ausrollen. `setup_elasticsearch` beim Start lässt die bestehenden Indizes in Abbildung 2.
+3. Wer Stadtteile über Flächen will (Feld `orte`, Ortsband über Flächen): vorher je Kommune
+   `docker compose exec mandari python manage.py import_stadtteile --body <slug>` (zuerst mit `--probelauf`; fragt
+   Overpass, mit `--all` fünf Sekunden Pause je Kommune). Ohne Flächen bleibt das Feld bei den Stadtteilen aus Titel
+   und Bezirksgremium. Kommen Flächen erst nach der Umstellung, bekommen die Vorgänge sie mit ihrer nächsten Änderung
+   oder mit `reindex_elasticsearch --index papers`. Danach aufbauen, als eigener Prozess:
+   `docker compose run --rm --no-deps mandari python manage.py suchindex_umbau aufbauen`.
+   Zur Probe zuerst eine Kommune (`aufbauen --kommune <Kennung>`); ein Teilaufbau lässt sich nicht umstellen, danach
+   `aufbauen --neu`.
+4. `nachholen`, dann `vergleichen`. Erwartet: gleiche Zahlen je Index und Kommune, in der Stichprobe nichts fehlend und
+   nichts abweichend (Felder, die nur die Abbildung 3 kennt, und Zeitstempel der Quelle zählen nicht). „älter“ heißt:
+   Der neue Index hinkt hinterher, noch einmal `nachholen`.
+5. `suchindex_umbau umstellen --ja`. Beim ersten Mal heißt der alte Index wie der Alias: Er wird schreibgesperrt (das
+   Abonnement wartet, die Suche liest weiter), nach `<index>_v2` geklont und im selben `_aliases`-Aufruf entfernt
+   (`remove_index`), in dem der Alias entsteht (`add`). Danach holt der Befehl nach, was das Abonnement um den Wechsel
+   herum schrieb. Das Abonnement erkennt die neue Abbildung ab dem nächsten Batch, die Suche nach höchstens einer
+   Minute. Scheitert der Aufruf, bleibt alles wie vorher (Sperre gelöst, Klon entfernt); dann wiederholen. Scheitert
+   erst das Nachholen danach, gilt der Wechsel schon: `status` nennt den ausstehenden Nachlauf (`_meta.nachlauf_ab`),
+   ein erneutes `umstellen` oder `nachholen` schließt ihn ab.
+6. Prüfen: Stichproben in der Suche (etwa „Radwege“ findet auch Vorgänge, in denen nur „Radweg“ steht),
+   `vergleichen` (jetzt gegen `<index>_v2`), Rückstand des Abonnements. Dann `INSIGHT_SEARCH_FACETTEN=true` und
+   `INSIGHT_SEARCH_ABSICHT_ERWEITERT=true` in die `.env` (mit Flächen auch `INSIGHT_SEARCH_ORTSBAND_FLAECHEN=true`),
+   `docker compose up -d mandari`. Für Neuinstallationen `SEARCH_INDEX_ABBILDUNG=3`.
+7. Nach einer Woche ohne Rückweg: `suchindex_umbau loeschen --version 2 --ja`.
+
+**Rückweg:** `suchindex_umbau zurueck --ja` legt die Namen wieder auf `<index>_v2` und holt nach, was dort seit dem
+Wechsel fehlt (ab `_meta.abgeloest_bei`, dem Cursor des Abonnements beim Wechsel), nur auf einen ganzen, fertigen
+Bestand (kein Teilaufbau mit `--kommune`); einen ausstehenden Nachlauf schließt ein erneuter Aufruf ab. Die Facetten
+schalten sich mit der Abbildung 2 selbst ab; `INSIGHT_SEARCH_FACETTEN` trotzdem auf `false` setzen. Ein späteres
+`umstellen` holt in `<index>_v3` ab dem Rückweg nach. **Messen ohne Betrieb:** Der Workflow „Suchqualität messen“
+baut den Zweig in beiden Abbildungen (`<index>_v2` und `<index>_v3` hinter dem Alias) und misst den Bewertungssatz
+sowie Anfragen nach Komposita (`komposita_gefunden_prozent`).
 
 ### Vektorsuche und hybride Suche (`VEKTORSUCHE`, `SUCHE_HYBRID`)
 
@@ -1506,7 +1599,7 @@ Wörtern (ein Tagesordnungspunkt zeigt seine Sitzung und springt zu ihm), an Vor
 | `SUCHE_HYBRID` | `aus` (Standard) oder `aktiv`: Suche nach Bedeutung in Bürgerportal, Work und KI-Assistent |
 | `VEKTOR_LOKAL_URL` | eigener Einbettungsdienst, etwa `http://einbettung:80/v1` (Profil `vektor`); bettet die Suchanfragen ein |
 | `VEKTOR_DOKUMENTE` | `lokal` (Standard) oder `anbieter`: Dokumente über den KI-Anbieter des Bürgerportals (nur öffentliche Daten) |
-| `VEKTOR_ANBIETER_MODELL` | Name des Einbettungsmodells beim Anbieter, Standard `bge-m3` |
+| `VEKTOR_ANBIETER_MODELL` | Kennung des Einbettungsmodells beim Anbieter wie auf Hugging Face, Standard `BAAI/bge-m3` (Hetzner lehnt `bge-m3` mit 401 ab) |
 | `VEKTOR_MODELL`, `VEKTOR_DIMENSIONEN` | Modell der gespeicherten Vektoren (`bge-m3`, `1024`); ein Wechsel bettet alles neu ein |
 | `SUCHE_HYBRID_GEWICHT` | Gewicht der Bedeutung in der Rangfusion, Standard `1.0` |
 | `COMPOSE_PROFILES=vektor` | startet den Dienst `einbettung` (text-embeddings-inference mit bge-m3 auf dem Prozessor) |
@@ -1523,7 +1616,9 @@ text_extraction_status = 'completed' AND text_content IS NOT NULL;` (ohne die le
 Texte mit 5 Mio. Zeichen; dazu ein Abschnitt je Vorgang, Sitzung und öffentlichem Tagesordnungspunkt:
 `SELECT count(*) FROM oparl_agenda_items WHERE public AND NOT deleted;`). Der Index über die Bits
 (rund 0,4 KB je Abschnitt) sollte in den Arbeitsspeicher von PostgreSQL passen. Der Dienst `einbettung` braucht
-rund 3 GB Arbeitsspeicher (`EINBETTUNG_MEM_LIMIT`, Standard 4g) und 2 Kerne (`EINBETTUNG_CPUS`).
+rund 2,6 GB Arbeitsspeicher (`EINBETTUNG_MEM_LIMIT`, Standard 4g) und 2 Kerne (`EINBETTUNG_CPUS`). Der Speicher hängt
+an der Stapelgröße `EINBETTUNG_MAX_BATCH_TOKENS` (Standard 2048): Mit 16384 überschritt der Dienst in Produktion
+4 GB und wurde beendet (OOM).
 
 **Einschalten:**
 
@@ -1541,6 +1636,8 @@ rund 3 GB Arbeitsspeicher (`EINBETTUNG_MEM_LIMIT`, Standard 4g) und 2 Kerne (`EI
 4. Bestand: als eigener Prozess (nicht im Worker) `manage.py vektorindex aufbauen` (schreibt nur Abschnitte, ohne
    Einbettung; Vorgänge, Sitzungen, Tagesordnungspunkte `tops`, Dateien) und danach `manage.py vektorindex einbetten
    --parallel 4`. Beides lässt sich abbrechen und neu starten; `vektorindex status` zeigt Fortschritt und Platz.
+   Meldet der Anbieter seine Ratengrenze (429), wartet `einbetten` und versucht den Stapel erneut; mehr Stränge
+   bringen dann nichts (Hetzner: mit vier Strängen rund 130 Abschnitte je Sekunde).
    Eine Instanz, die Abschnitte vor den eigenen Abschnitten der Tagesordnungspunkte gebaut hat (Test, Staging):
    `vektorindex aufbauen --index meetings --index tops`, dann `einbetten` (die Sitzungen verlieren ihre alten
    Abschnitte mit der Tagesordnung, ihre Kopfzeile behält den Vektor). `aufbauen --index tops` entfernt auch
@@ -1554,8 +1651,8 @@ im Admin entfernen, `TRUNCATE suche_abschnitt` gibt den Platz frei; das Image ka
 oder mit `POSTGRES_IMAGE=postgres:16-alpine` zurück, nachdem die Spalten mit `ALTER TABLE suche_abschnitt DROP COLUMN
 bits, DROP COLUMN vektor` und `DROP EXTENSION vector` entfernt sind.
 
-**Sicherung:** Die tägliche Sicherung lässt die Daten von `suche_abschnitt` aus (abgeleitet, sonst einige Gigabyte je
-Dump); nach einer Wiederherstellung Schritt 4. Der Backup-Stack braucht dann dasselbe Image wie die Datenbank
+**Sicherung:** Die tägliche Sicherung und die Sicherung vor jedem Deploy (`deploy.sh`) lassen die Daten von
+`suche_abschnitt` aus (abgeleitet, sonst einige Gigabyte je Dump); nach einer Wiederherstellung Schritt 4. Der Backup-Stack braucht dann dasselbe Image wie die Datenbank
 (`BACKUP_POSTGRES_IMAGE` in `deploy/backup/.env`), sonst scheitert der Wiederherstellungstest an der Erweiterung.
 
 ### Standardtexte je Kommune (Issue #1824)
@@ -2290,6 +2387,32 @@ Nacharbeit.
 Ausführen mit `--ausfuehren` erst, wenn Schritt 3 läuft (ohne `TEXT_EXTRACTION_RUNNER=worker` verweigert der
 Befehl, sonst lüde der Ingestor erneut bei der Quelle). Es ändern sich nur Zustandsspalten; der Befehl ist
 wiederholbar.
+
+**Neuerkennung kaputter Texte, nur nach Freigabe (Issue #940).** `texte_pruefen` sucht im Bestand Texte, die
+erkennbar nicht stimmen (Regeln in `mandari_dokumente.textpruefung`): fast leer bei einer PDF mit Seiten
+(`fast_leer`), falsch dekodiert wie „Ã¤“ statt „ä“ (`kodierung`) oder Zeichensalat aus einer kaputten Textebene
+(`zeichensalat`). Eine gefundene Datei bekommt die Version „0“ und geht damit als Neuerkennung in die Kette, nach den
+wartenden Dateien ihrer Quelle; jede Datei höchstens einmal je Inhalt (Tabelle `insight_text_neuerkennung`). Den
+neuen Text meldet die Kette wie jeden anderen (`ris.file.text_extracted`, `ris.file.changed` mit `enriched`), das
+Abonnement `suchindex` baut Datei und Vorgang neu.
+
+Falsche Kodierung und Zeichensalat behebt die Neuerkennung nur mit `TEXT_EXTRACTION_BEREINIGEN=true` (Standard
+`false`) in der `.env` von Worker und `worker-heavy`: Dann repariert die Erkennung falsch dekodierte Zeichen, löst
+Ligaturen auf und entfernt unsichtbare Zeichen. Eine unlesbare Textebene gilt dann als fehlend, die Seiten gehen an die
+Erkennung aus dem Bild (`ocr`), und das Ergebnis gilt nur, wenn es besser ist als die Textebene. Ohne den Schalter
+fordert der Befehl nur fast leere PDF-Texte an, die übrigen zählt der Probelauf unter „ohne Wirkung“.
+
+```bash
+docker compose exec mandari python manage.py texte_pruefen                                # Probelauf je Grund
+docker compose exec mandari python manage.py texte_pruefen --ausfuehren --offen 200       # höchstens 200 ausstehend
+docker compose exec mandari python manage.py texte_pruefen --body <uuid> --grund fast_leer --ausfuehren
+```
+
+`--pruefen` begrenzt die Dateien je Lauf (Standard `TEXT_NEUERKENNUNG_PRUEFEN`, 20.000); ein gespeicherter Stand
+setzt beim nächsten Lauf fort (`--von-vorn` beginnt neu). `--offen` zählt alle ausstehenden Neuerkennungen; so
+belastet die Nacharbeit die laufende Erkennung höchstens um diese Zahl. Wie die Nacharbeit verweigert `--ausfuehren`
+ohne `TEXT_EXTRACTION_RUNNER=worker`. Dauerhaft: `TEXT_NEUERKENNUNG_OFFEN=200` (Standard `0`, aus) lässt den Zeitplan
+`texte_pruefen` jede Nacht um 2:20 Uhr prüfen und anfordern; der Worker braucht dafür einen Neustart.
 
 **Altbestand je Quelle.** Dateien vor dem Stichtag einer Quelle werden nur abgerufen, wenn an der Quelle
 `sync_config["document_backfill"] = true` steht (Admin, Quelle, Feld „Sync config“). Das belastet das

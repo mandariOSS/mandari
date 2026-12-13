@@ -502,7 +502,7 @@ DATABASE_URL = DATABASE_URL.replace("postgresql+asyncpg://", "postgresql://")
 # sie gestartet werden (update.sh, install.sh, deploy.sh, von Hand). Fehlt DB_DIRECT_URL, laufen sie
 # über den Pooler; jede Migration ist eine eigene Transaktion, das geht, ist aber nicht der Normalfall.
 # Ebenso events_after_restore: backup.sh startet es bei der Wiederherstellung, wenn nur postgres läuft
-# und PgBouncer noch nicht. Und die Vollbauten der Suche (reindex_elasticsearch, suchindex_schatten,
+# und PgBouncer noch nicht. Und die Vollbauten der Suche (reindex_elasticsearch, suchindex_schatten, suchindex_umbau,
 # vektorindex): Sie lesen ganze Tabellen mit .iterator(). Über den Pooler gibt es keine serverseitigen Cursor,
 # dann lädt psycopg jede Abfrage ganz in den Speicher (656.040 Vorgänge: Abbruch bei 2 GB, 12.12.2026).
 DB_PGBOUNCER = os.environ.get("DB_PGBOUNCER", "false").strip().lower() in ("true", "1", "yes")
@@ -513,6 +513,7 @@ DB_DIRECT_COMMANDS = (
     "events_after_restore",
     "reindex_elasticsearch",
     "suchindex_schatten",
+    "suchindex_umbau",
     "vektorindex",
 )
 if DB_PGBOUNCER and DB_DIRECT_URL and len(sys.argv) > 1 and sys.argv[1] in DB_DIRECT_COMMANDS:
@@ -1034,6 +1035,15 @@ if SEARCH_INDEX_SHADOW_MAX_DOCS < 0:
     from django.core.exceptions import ImproperlyConfigured
 
     raise ImproperlyConfigured("SEARCH_INDEX_SHADOW_MAX_DOCS darf nicht negativ sein (0 = keine Grenze).")
+# Abbildung der Suchindizes (Issue #940): 2 ist die bewährte, 3 bringt Zeit, Stand, Gremium und Ort als Felder für
+# Facetten und die Zerlegung der Komposita. Welche Abbildung gilt, entscheidet der Index hinter dem Namen (``_meta``);
+# umgestellt wird mit manage.py suchindex_umbau. Diese Einstellung sagt nur, was setup_elasticsearch auf einem
+# leeren Cluster anlegt (3: <index>_v3 mit Alias).
+SEARCH_INDEX_ABBILDUNG = int(os.environ.get("SEARCH_INDEX_ABBILDUNG", "2") or "2")
+if SEARCH_INDEX_ABBILDUNG not in (2, 3):
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured("SEARCH_INDEX_ABBILDUNG muss 2 oder 3 sein.")
 # RIS-Projektor für Session-Mandanten (hub.projections.ris_session, Issue #536): "aus" (Standard) registriert
 # kein Abonnement. "schatten" schreibt aus den Ereignissen von mandari Session die Schatten-Quelle neben dem
 # RIS-Bestand (eigene Tabelle, nach außen unsichtbar); Vergleich mit dem Spiegel:
@@ -1104,7 +1114,8 @@ if VEKTOR_DOKUMENTE not in ("lokal", "anbieter"):
     from django.core.exceptions import ImproperlyConfigured
 
     raise ImproperlyConfigured("VEKTOR_DOKUMENTE muss lokal oder anbieter sein.")
-VEKTOR_ANBIETER_MODELL = os.environ.get("VEKTOR_ANBIETER_MODELL", "bge-m3").strip()
+# Kennung beim Anbieter wie auf Hugging Face (Hetzner: "BAAI/bge-m3"; "bge-m3" lehnt er mit 401 ab)
+VEKTOR_ANBIETER_MODELL = os.environ.get("VEKTOR_ANBIETER_MODELL", "BAAI/bge-m3").strip()
 # Gewicht der Bedeutung in der Rangfusion (Wörter je Index 1,0 / 0,9 / 0,6)
 SUCHE_HYBRID_GEWICHT = float(os.environ.get("SUCHE_HYBRID_GEWICHT", "1.0"))
 
@@ -1114,9 +1125,27 @@ SUCHE_HYBRID_GEWICHT = float(os.environ.get("SUCHE_HYBRID_GEWICHT", "1.0"))
 INSIGHT_SEARCH_PLACES = os.environ.get("INSIGHT_SEARCH_PLACES", "true").lower() in ("true", "1", "yes", "an")
 INSIGHT_SEARCH_PLACES_MIN_SHARE = float(os.environ.get("INSIGHT_SEARCH_PLACES_MIN_SHARE", "0.5"))
 INSIGHT_SEARCH_PLACES_RADIUS = int(os.environ.get("INSIGHT_SEARCH_PLACES_RADIUS", "500"))
+# Ortsband über Flächen (Issue #940): ohne eindeutige Straße ein Stadtteil mit Fläche (import_stadtteile) und die
+# neuesten Vorgänge mit ihm im Feld „orte“. Wirkt nur mit der Abbildung 3 des Suchindex; Standard aus
+INSIGHT_SEARCH_ORTSBAND_FLAECHEN = os.environ.get("INSIGHT_SEARCH_ORTSBAND_FLAECHEN", "false").lower() in (
+    "true",
+    "1",
+    "yes",
+    "an",
+)
 # Absicht der Eingabe (Issue #940): Gremium und Art als abwählbare Filter, Jahr und Stadtteil als Gewichtung,
 # sichtbar über der Trefferliste des Bürgerportals; nur eigene Daten der Kommune
 INSIGHT_SEARCH_ABSICHT = os.environ.get("INSIGHT_SEARCH_ABSICHT", "true").lower() in ("true", "1", "yes", "an")
+# Suche Stufe 2 (Issue #940), beide aus, bis die Suchindizes im Betrieb auf die Abbildung 3 umgestellt sind:
+# Facetten mit Zählern für Stand und Gremium (Bürgerportal, Recherche in Work); die Absicht erkennt zusätzlich
+# Personen (Gewichtung) und freie Zeiträume wie „seit 2024“ oder „März 2025“ (Filter, einzeln abwählbar)
+INSIGHT_SEARCH_FACETTEN = os.environ.get("INSIGHT_SEARCH_FACETTEN", "false").lower() in ("true", "1", "yes", "an")
+INSIGHT_SEARCH_ABSICHT_ERWEITERT = os.environ.get("INSIGHT_SEARCH_ABSICHT_ERWEITERT", "false").lower() in (
+    "true",
+    "1",
+    "yes",
+    "an",
+)
 
 # KI-Anbieter (Issue #950): Anbieter, Basis-URL, Modell und Schlüssel stehen im Admin (KI-Einstellungen, für
 # Work auch je Organisation). Hier nur die Positivliste erlaubter Hosts als technische Sperre, kommagetrennt;
@@ -1217,6 +1246,15 @@ TEXT_EXTRACTION_OCR_MIXED_PAGES = os.environ.get("TEXT_EXTRACTION_OCR_MIXED_PAGE
     "true",
     "yes",
 )
+# Bereinigte Texterkennung (Issue #940, mandari_dokumente.textpruefung): Kodierung reparieren („Ã¤“ → „ä“), Ligaturen,
+# unsichtbare und Steuerzeichen entfernen; eine Textebene aus Zeichensalat geht an ocr, deren Ergebnis nur gilt, wenn es
+# besser ist. Aus = wie bisher (Ingestor unverändert)
+TEXT_EXTRACTION_BEREINIGEN = os.environ.get("TEXT_EXTRACTION_BEREINIGEN", "false").lower() in ("1", "true", "yes")
+# Neuerkennung kaputter Texte im Bestand (texte_pruefen, Zeitplan texte_pruefen, Issue #940): höchstens so viele
+# angeforderte Neuerkennungen dürfen ausstehen; 0 = der Zeitplan läuft nicht (Standard). Je Lauf prüft er höchstens
+# TEXT_NEUERKENNUNG_PRUEFEN Dateien und macht beim nächsten Lauf dort weiter
+TEXT_NEUERKENNUNG_OFFEN = int(os.environ.get("TEXT_NEUERKENNUNG_OFFEN", "0"))
+TEXT_NEUERKENNUNG_PRUEFEN = int(os.environ.get("TEXT_NEUERKENNUNG_PRUEFEN", "20000"))
 # Prüfung „dokumenttext“ (/health/worker/, Issue #919, nur mit Runner "worker"): rot, sobald ein abgelegtes Dokument
 # länger als so viele Stunden auf seinen Text wartet
 TEXT_EXTRACTION_BACKLOG_ALERT_HOURS = float(os.environ.get("TEXT_EXTRACTION_BACKLOG_ALERT_HOURS", "24"))

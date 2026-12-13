@@ -35,6 +35,8 @@ def run_overpass(
     query: str,
     timeout: int,
     log: Callable[[str], None] | None = None,
+    *,
+    nur_vollstaendig: bool = False,
 ) -> list[dict[str, Any]] | None:
     """Overpass-Abfrage ausführen; liefert die ``elements`` oder ``None``, wenn kein Endpoint antwortet.
 
@@ -56,7 +58,14 @@ def run_overpass(
                     headers=dienste.headers(),
                 )
                 if response.status_code == 200:
-                    elements = response.json().get("elements", [])
+                    daten = response.json()
+                    # Laufzeitabbruch: HTTP 200 mit ``remark`` und einer Teilantwort. Wer den Bestand mit der Antwort
+                    # abgleicht (``nur_vollstaendig``), bekommt nie eine unvollständige Liste: weiter beim nächsten
+                    # Endpoint, sonst ``None``.
+                    if nur_vollstaendig and daten.get("remark"):
+                        _log(f"  Overpass unvollständig ({endpoint}): {str(daten['remark'])[:200]}")
+                        break
+                    elements = daten.get("elements", [])
                     return list(elements) if isinstance(elements, list) else []
                 if response.status_code in (429, 504):
                     wait = RETRY_WAIT_SECONDS * (attempt + 1)

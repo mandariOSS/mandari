@@ -264,6 +264,8 @@ def _aenderungen(angebot: Angebot, datensatz: str) -> tuple[Distribution, ...]:
                 ),
                 zugriff=angebot.snapshot,
                 download=angebot.snapshot,
+                # Ohne dcat:mediaType: NDJSON (application/x-ndjson) steht nicht im IANA-Verzeichnis, und ein
+                # erfundener IANA-Verweis fiele bei der Vokabularprüfung von DCAT-AP durch.
                 format=vokabular.FORMAT_JSON,
                 dienst=angebot.dienst,
             )
@@ -298,6 +300,16 @@ def _zugaenge(*teile: Distribution | tuple[Distribution, ...] | None) -> tuple[D
         elif teil:
             ergebnis.extend(teil)
     return tuple(ergebnis)
+
+
+def schlagwort_der_kommune(name: str) -> str:
+    """
+    Der Name der Kommune als Schlagwort, ohne den Zusatz nach dem Komma.
+
+    ckanext-dcat zerlegt Schlagworte am Komma in mehrere Tags: Aus „Stadt Köln, kreisfreie Stadt“ würden sonst
+    die Tags „Stadt Köln“ und „kreisfreie Stadt“ (Issue #104).
+    """
+    return name.split(",", 1)[0].strip() or name.replace(",", " ").strip()
 
 
 def datensaetze(angebot: Angebot) -> tuple[Datensatz, ...]:
@@ -381,7 +393,7 @@ def datensaetze(angebot: Angebot) -> tuple[Datensatz, ...]:
                 uri=f"{angebot.basis}#{schluessel}",
                 titel=titel,
                 beschreibung=beschreibung,
-                schlagworte=("Ratsinformationen", "Kommunalpolitik", *worte, "OParl", k),
+                schlagworte=("Ratsinformationen", "Kommunalpolitik", *worte, "OParl", schlagwort_der_kommune(k)),
                 herausgeber=angebot.herausgeber,
                 lizenz=angebot.lizenz,
                 distributionen=zugaenge,

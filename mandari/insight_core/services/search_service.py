@@ -3,9 +3,16 @@
 Elasticsearch Service für Django.
 
 Bietet Volltextsuche über Elasticsearch für alle OParl-Entitäten.
+
+Suche Stufe 2 (Issue #940): Die Namen ``papers``, ``files`` … können Aliasse auf ``<index>_v3`` sein; Abfragen auf
+``_index`` vergleichen deshalb Namen und Präfix (``_index_klausel``). Facetten für Stand und Gremium (``facetten``) und
+der genaue Gremium-Filter gelten nur mit ``INSIGHT_SEARCH_FACETTEN`` und der Abbildung 3 hinter ``papers``
+(``facetten_aktiv``): Vorher fehlen die Felder ``stand`` und ``organization_names.keyword``. Der Gremium-Filter fragt
+die Abbildung je Zielindex (``meetings`` und ``files`` lassen sich einzeln umstellen).
 """
 
 import logging
+import time
 import uuid
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -72,6 +79,42 @@ FILE_LABEL_FIELDS = ["id", "name", "file_name"]
 #: Volltexte im Suchindex (je Datei bis zur Obergrenze der Texterkennung): nie aus ``_source`` laden; Ausschnitte
 #: kommen nur über die Hervorhebung, sonst ``text_preview``
 LARGE_TEXT_FIELDS: dict[str, list[str]] = {INDEX_PAPERS: ["file_contents_preview"], INDEX_FILES: ["text_content"]}
+#: Gremien in der Facette (die häufigsten unter den Treffern)
+GREMIEN_FACETTE = 25
+#: So lange gilt die Abbildung hinter ``papers`` als bekannt (Sekunden); nach einer Umstellung wirkt sie danach
+_ABBILDUNG_SEKUNDEN = 60.0
+_abbildung_stand: dict[str, tuple[float, int]] = {}
+
+
+def _index_klausel(index_name: str) -> dict[str, Any]:
+    """Treffer aus diesem Index, auch wenn der Name ein Alias auf ``<index>_v3`` ist (Issue #940)."""
+    return {
+        "bool": {
+            "should": [{"term": {"_index": index_name}}, {"prefix": {"_index": f"{index_name}_v"}}],
+            "minimum_should_match": 1,
+        }
+    }
+
+
+def abbildung_der_suche(client: Any, index: str = "papers") -> int:
+    """Abbildung des Index hinter dem Namen ``index`` (``insight_search.indices``), eine Minute zwischengespeichert; 2
+    im Zweifel (keine Antwort)."""
+    from insight_search.indices import ABBILDUNG_ALT, belegung
+
+    jetzt = time.monotonic()
+    gemerkt = _abbildung_stand.get(index)
+    if gemerkt is not None and jetzt - gemerkt[0] < _ABBILDUNG_SEKUNDEN:
+        return gemerkt[1]
+    try:
+        eintrag = belegung(client, (index,))[index]
+        abbildung = eintrag.abbildung if eintrag.physisch is not None else ABBILDUNG_ALT
+    except Exception as e:  # ohne Antwort wie bisher
+        logger.warning(f"Abbildung des Suchindex {index} nicht ermittelbar: {e}")
+        abbildung = ABBILDUNG_ALT
+    _abbildung_stand[index] = (jetzt, abbildung)
+    return abbildung
+
+
 #: Bis zu dieser Zahl ist ``cardinality`` praktisch genau; darüber zeigt die Seite „rund“
 GROUP_COUNT_PRECISION = 3000
 #: Gruppe eines Treffers: Vorgang, sonst Sitzung, sonst das Dokument selbst (``papers`` hat kein ``paper_id``)
@@ -238,7 +281,30 @@ def _je_art(aggregation: Mapping[str, Any]) -> dict[str, int]:
 class ElasticsearchService:
     """Service für Elasticsearch-Integration in Django."""
 
-    def __init__(self):
+    def facetten_aktiv(self) -> bool:
+        """
+        Facetten für Stand und Gremium (Suche Stufe 2): Schalter an und die Abbildung 3 hinter ``papers`` und ``files``.
+        Beide tragen den Stand; stünde ``files`` noch auf der Abbildung 2, fielen beim Filter nach Stand alle Dateitreffer
+        heraus (``terms`` braucht einen Feldwert), mitten im Umbau, der je Index umstellbar ist.
+        """
+        from insight_search.indices import ABBILDUNG_NEU
+
+        if not getattr(settings, "INSIGHT_SEARCH_FACETTEN", False):
+            return False
+        return all(abbildung_der_suche(self.client, index) >= ABBILDUNG_NEU for index in ("papers", "files"))
+
+    def _gremium_genau(self, index_name: str) -> bool:
+        """
+        Gremium genau über ``organization_names.keyword``: Schalter an und die Abbildung 3 im Zielindex, unabhängig vom
+        Stand der übrigen Indizes (sonst ``match_phrase``).
+        """
+        from insight_search.indices import ABBILDUNG_NEU
+
+        if not getattr(settings, "INSIGHT_SEARCH_FACETTEN", False):
+            return False
+        return abbildung_der_suche(self.client, index_name) >= ABBILDUNG_NEU
+
+    def __init__(self) -> None:
         """Initialisiert den Elasticsearch-Client."""
         self.client = Elasticsearch(settings.ELASTICSEARCH_URL)
 
@@ -341,8 +407,11 @@ class ElasticsearchService:
         sources: Mapping[str, list[str]] | None = None,
         boost: RelationBoost | None = None,
         file_arten: set[str] | None = None,
+        stand: list[str] | None = None,
     ) -> RankedHits:
         """Schritt 1: Rangfolge der besten ``depth`` Treffer je Index, gemischt; ohne Dokumentinhalte.
+
+        ``stand`` (Suche Stufe 2): nur Vorgänge in diesem Stand und ihre Dokumente; andere Indexe tragen keinen.
 
         ``file_arten`` (Filter „Art“): Dateien nur mit Vorgang der Art ``paper_type`` oder ohne Vorgang mit einer dieser
         abgeleiteten Arten (``search_arten``), schon in der Abfrage, damit andere Dateien die Tiefe nicht verbrauchen.
@@ -369,6 +438,7 @@ class ElasticsearchService:
                 ranking=version,
                 fuzzy=fuzzy,
                 name_part_is_rare=name_part_is_rare,
+                stand=stand,
             )
             if file_arten is not None and index_name == INDEX_FILES:
                 return _mit_vorgang_oder_art(es_query, file_arten, paper_type)
@@ -546,6 +616,7 @@ class ElasticsearchService:
         boost: RelationBoost | None = None,
         hybrid: bool | None = None,
         file_arten: set[str] | None = None,
+        stand: list[str] | None = None,
     ) -> dict[str, Any]:
         """Treffer nach Vorgang gruppiert (Konzept Insight-Suche, P0.5).
 
@@ -598,6 +669,7 @@ class ElasticsearchService:
             sources={INDEX_FILES: ["paper_id", "meeting_id", "art"]},
             boost=boost,
             file_arten=(file_arten or set()) if file_paper_filter is not None else None,
+            stand=stand,
         )
         if file_paper_filter is not None and INDEX_FILES in ranked.hits_by_index:
             files = ranked.hits_by_index[INDEX_FILES]
@@ -612,7 +684,7 @@ class ElasticsearchService:
             hybrid
             and bool(query)
             and sort == SORT_RELEVANCE
-            and not (organization_name or paper_type or file_paper_filter is not None)
+            and not (organization_name or paper_type or stand or file_paper_filter is not None)
         )
         bedeutung = self._bedeutung(query, body_id, body_ids, weights, date_from, date_to) if mit_bedeutung else []
         groups = self._groups(ranked, indexes, weights, sort, bedeutung)
@@ -665,6 +737,7 @@ class ElasticsearchService:
         ranking: str | None = None,
         today: str = "now/d",
         organization_name: str | None = None,
+        stand: list[str] | None = None,
     ) -> dict[str, Any]:
         """Zähler für die Filter „Art“ (Originalwerte von ``paper_type``) und „Zeitraum“.
 
@@ -687,7 +760,12 @@ class ElasticsearchService:
             "arten_ohne_vorgang": {},
             "perioden_ohne_vorgang": {},
         }
-        bereich: dict[str, Any] = {"body_ids": body_ids, "ranking": version, "organization_name": organization_name}
+        bereich: dict[str, Any] = {
+            "body_ids": body_ids,
+            "ranking": version,
+            "organization_name": organization_name,
+            "stand": stand,
+        }
         try:
             if not self.client.indices.exists(index=INDEX_PAPERS):
                 return leer
@@ -733,6 +811,100 @@ class ElasticsearchService:
             },
             "arten_ohne_vorgang": _je_art(unterlagen.get("art", {})),
             "perioden_ohne_vorgang": {k: _je_art(v["art"]) for k, v in ohne_vorgang.items()},
+        }
+
+    def facetten(
+        self,
+        query: str,
+        *,
+        body_id: str | None = None,
+        body_ids: list[str] | None = None,
+        date_from: str | None = None,
+        date_to: str | None = None,
+        paper_type: str | list[str] | None = None,
+        organization_name: str | None = None,
+        stand: list[str] | None = None,
+        ranking: str | None = None,
+    ) -> dict[str, dict[str, int]]:
+        """Zähler der Facetten „Stand“ und „Gremium“ (Suche Stufe 2, Issue #940): Vorgänge je Stand und je Gremium.
+
+        Wie die übrigen Filter zählt jede Facette ohne sich selbst (Stand ohne den gewählten Stand, Gremium ohne das
+        gewählte Gremium), mit allen anderen Filtern und derselben Mindestrelevanz wie die Liste. Ohne gewählten Stand
+        und ohne Gremium in einer Abfrage. Gremien: die häufigsten ``GREMIEN_FACETTE``.
+        """
+        leer: dict[str, dict[str, int]] = {"stand": {}, "gremien": {}}
+        version = ranking_version(ranking)
+        je_stand = {"stand": {"terms": {"field": "stand", "size": 20}}}
+        je_gremium = {"gremien": {"terms": {"field": "organization_names.keyword", "size": GREMIEN_FACETTE}}}
+
+        def abfrage(*, mit_stand: bool, mit_gremium: bool) -> dict[str, Any]:
+            return self._build_query(
+                query,
+                body_id,
+                INDEX_PAPERS,
+                date_from=date_from,
+                date_to=date_to,
+                organization_name=organization_name if mit_gremium else None,
+                paper_type=paper_type,
+                body_ids=body_ids,
+                ranking=version,
+                stand=stand if mit_stand else None,
+            )
+
+        try:
+            if not self.client.indices.exists(index=INDEX_PAPERS):
+                return leer
+            if not stand and not organization_name:
+                aggs = self._aggregieren(
+                    INDEX_PAPERS, abfrage(mit_stand=True, mit_gremium=True), {**je_stand, **je_gremium}, version, query
+                )
+            else:
+                aggs = {
+                    **self._aggregieren(
+                        INDEX_PAPERS, abfrage(mit_stand=False, mit_gremium=True), je_stand, version, query
+                    ),
+                    **self._aggregieren(
+                        INDEX_PAPERS, abfrage(mit_stand=True, mit_gremium=False), je_gremium, version, query
+                    ),
+                }
+        except Exception as e:  # ohne Zähler bleibt die Suche nutzbar, die Facetten entfallen
+            logger.warning(f"Facetten nicht ermittelbar: {e}")
+            return leer
+        return {
+            "stand": {str(b["key"]): int(b["doc_count"]) for b in aggs["stand"]["buckets"] if b["doc_count"]},
+            "gremien": {str(b["key"]): int(b["doc_count"]) for b in aggs["gremien"]["buckets"] if b["doc_count"]},
+        }
+
+    def vorgaenge_im_ort(self, body_id: str, ort: str, *, limit: int = 50) -> dict[str, Any]:
+        """Neueste Vorgänge mit ``ort`` im Feld ``orte`` (Abbildung 3, Ortsband über Flächen, Issue #940) und ihre
+        Zahl. Ohne Antwort oder vor der Umstellung: keine (``total`` 0)."""
+        leer: dict[str, Any] = {"total": 0, "hits": []}
+        try:
+            if not self.client.indices.exists(index=INDEX_PAPERS):
+                return leer
+            antwort = self.client.search(
+                index=INDEX_PAPERS,
+                body={
+                    "query": {"bool": {"filter": [{"term": {"body_id": body_id}}, {"term": {"orte": ort}}]}},
+                    "sort": [{"date": {"order": "desc", "missing": "_last"}}, {"_doc": "asc"}],
+                    "size": limit,
+                    "track_total_hits": True,
+                    "_source": ["id", "name", "reference", "paper_type", "date"],
+                },
+            )
+        except Exception as e:  # das Ortsband ist eine Zugabe
+            logger.warning(f"Vorgänge im Stadtteil nicht ermittelbar: {e}")
+            return leer
+        treffer = antwort["hits"]
+        hits = [
+            {**(quelle := hit.get("_source") or {}), "id": quelle.get("id") or hit.get("_id")}
+            for hit in treffer.get("hits") or []
+        ]
+        # Wie die Trefferliste: Was der Bestand als gelöscht oder zurückgenommen führt, nennt das Band nicht
+        gesperrt = marked_in_bestand(INDEX_PAPERS, [str(h["id"]) for h in hits if h.get("id")])
+        return {
+            "total": max(0, int((treffer.get("total") or {}).get("value") or 0) - len(gesperrt)),
+            "hits": [h for h in hits if str(h.get("id")) not in gesperrt],
         }
 
     def _zaehlen(
@@ -1023,7 +1195,7 @@ class ElasticsearchService:
                 continue
             threshold = ranked.thresholds.get(index_name, 0.0)
             inner = {"function_score": {"query": query, "min_score": threshold}} if threshold > 0 else query
-            parts.append({"bool": {"filter": [{"term": {"_index": index_name}}], "must": [inner]}})
+            parts.append({"bool": {"filter": [_index_klausel(index_name)], "must": [inner]}})
         if not parts:
             return counts
         cardinality = {"cardinality": {"field": "gruppe", "precision_threshold": GROUP_COUNT_PRECISION}}
@@ -1035,7 +1207,7 @@ class ElasticsearchService:
                 "vorgaenge": {
                     "filter": {
                         "bool": {
-                            "should": [{"term": {"_index": INDEX_PAPERS}}, {"exists": {"field": "paper_id"}}],
+                            "should": [_index_klausel(INDEX_PAPERS), {"exists": {"field": "paper_id"}}],
                             "minimum_should_match": 1,
                         }
                     },
@@ -1044,7 +1216,7 @@ class ElasticsearchService:
                 "unterlagen": {
                     "filter": {
                         "bool": {
-                            "filter": [{"term": {"_index": INDEX_FILES}}],
+                            "filter": [_index_klausel(INDEX_FILES)],
                             "must_not": [{"exists": {"field": "paper_id"}}],
                         }
                     },
@@ -1175,6 +1347,7 @@ class ElasticsearchService:
         ranking: str | None = None,
         fuzzy: bool = False,
         name_part_is_rare: bool = False,
+        stand: list[str] | None = None,
     ) -> dict[str, Any]:
         """Baut die Elasticsearch-Query für einen Index (v1 wie bis 10/2026, v2 nach ``search_ranking``).
 
@@ -1188,6 +1361,7 @@ class ElasticsearchService:
             organization_name=organization_name,
             paper_type=paper_type,
             body_ids=body_ids,
+            stand=stand,
         )
         if ranking_version(ranking) == "v1":
             must: list[dict[str, Any]] = []
@@ -1225,8 +1399,9 @@ class ElasticsearchService:
         organization_name: str | None = None,
         paper_type: str | list[str] | None = None,
         body_ids: list[str] | None = None,
+        stand: list[str] | None = None,
     ) -> list[dict[str, Any]]:
-        """Filter einer Suche: Kommune(n), Zeitraum, Gremium, Art."""
+        """Filter einer Suche: Kommune(n), Zeitraum, Gremium, Art, Stand (Suche Stufe 2)."""
         filter_clauses: list[dict[str, Any]] = []
         # Kommune(n)-Filter: mehrere body_ids (terms) haben Vorrang vor
         # dem einzelnen body_id (term)
@@ -1249,10 +1424,21 @@ class ElasticsearchService:
                 range_clause["lte"] = date_to
             filter_clauses.append({"range": {date_field: range_clause}})
 
-        # Gremium-Filter: organization_names ist ein analysiertes Textfeld,
-        # daher match_phrase statt term (exakter Namens-Treffer)
+        # Gremium-Filter: organization_names ist ein analysiertes Textfeld, daher match_phrase statt term. Mit den
+        # Facetten genau der Name wie in der Facette („Rat“ ohne „Rat der Stadt“), aber nur, wo der Zielindex die
+        # Abbildung 3 hat: Erst dort gibt es ``organization_names.keyword``
         if organization_name and index_name in ("papers", "meetings", "files"):
-            filter_clauses.append({"match_phrase": {"organization_names": organization_name}})
+            if self._gremium_genau(index_name):
+                filter_clauses.append({"term": {"organization_names.keyword": organization_name}})
+            else:
+                filter_clauses.append({"match_phrase": {"organization_names": organization_name}})
+
+        # Stand des Vorgangs: Vorgänge und ihre Dokumente; Sitzungen, Personen und Gremien tragen keinen
+        if stand:
+            if index_name in ("papers", "files"):
+                filter_clauses.append({"terms": {"stand": list(stand)}})
+            else:
+                filter_clauses.append({"match_none": {}})
 
         if paper_type and index_name == "papers":
             if isinstance(paper_type, list):

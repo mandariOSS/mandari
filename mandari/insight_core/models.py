@@ -1639,6 +1639,68 @@ class OParlFileAccessDay(models.Model):
         return f"{self.day} {self.outcome} {self.age_class}: {self.count}"
 
 
+class TextNeuerkennung(models.Model):
+    """
+    Angeforderte Neuerkennung eines erkennbar kaputten Texts (Issue #940, ``hub.ris.neuerkennung``).
+
+    Eine Zeile je Datei und Inhalt (SHA-256): Für denselben Inhalt fordert die Prüfung des Bestands nie ein zweites Mal
+    an, auch wenn die neue Erkennung nicht besser war. Grund und Kennzahl stammen aus
+    ``mandari_dokumente.textpruefung.befund``; kein Text, keine Inhalte.
+    """
+
+    GRUENDE = [
+        ("zeichensalat", "Zeichensalat"),
+        ("kodierung", "Falsche Kodierung"),
+        ("fast_leer", "Fast leer"),
+    ]
+
+    id = models.BigAutoField(primary_key=True)
+    # Protokoll wie SyncLog: Löscht der Bestand die Datei hart, bleibt der Eintrag ohne Datei (nie CASCADE, Issue #524)
+    file = models.ForeignKey(
+        OParlFile,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="neuerkennungen",
+        verbose_name="Datei",
+    )
+    sha256 = models.CharField(max_length=64, blank=True, default="", verbose_name="SHA-256 des Inhalts")
+    grund = models.CharField(max_length=16, choices=GRUENDE, verbose_name="Grund")
+    wert = models.FloatField(blank=True, null=True, verbose_name="Kennzahl")
+    angefordert_am = models.DateTimeField(auto_now_add=True, verbose_name="Angefordert am")
+
+    class Meta:
+        db_table = "insight_text_neuerkennung"
+        verbose_name = "Neuerkennung eines Texts"
+        verbose_name_plural = "Neuerkennungen von Texten"
+        constraints = [
+            models.UniqueConstraint(fields=["file", "sha256"], name="uniq_text_neuerkennung_inhalt"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.get_grund_display()} ({self.file_id})"
+
+
+class Textpruefstand(models.Model):
+    """
+    Stand der schrittweisen Prüfung des Bestands auf kaputte Texte (Issue #940): bis zu welcher Datei (Kennung,
+    aufsteigend) geprüft ist. Ein Lauf macht dort weiter und beginnt nach der letzten Datei von vorn.
+    """
+
+    name = models.CharField(max_length=64, primary_key=True, verbose_name="Bereich")
+    bis = models.UUIDField(blank=True, null=True, verbose_name="Geprüft bis (Kennung)")
+    durchlaeufe = models.PositiveIntegerField(default=0, verbose_name="Abgeschlossene Durchläufe")
+    aktualisiert_am = models.DateTimeField(auto_now=True, verbose_name="Aktualisiert am")
+
+    class Meta:
+        db_table = "insight_textpruefstand"
+        verbose_name = "Stand der Textprüfung"
+        verbose_name_plural = "Stände der Textprüfung"
+
+    def __str__(self) -> str:
+        return f"{self.name}: bis {self.bis or 'Anfang'} ({self.durchlaeufe} Durchläufe)"
+
+
 class OParlMembership(SourceDeletionModel):
     """Eine Mitgliedschaft (Person in Gremium)."""
 
@@ -2142,6 +2204,48 @@ class MunicipalityTerm(models.Model):
         return f"{self.label} → {self.municipality_id}"
 
 
+class Stadtteilflaeche(models.Model):
+    """
+    Fläche eines Stadtteils, Ortsteils oder Stadtbezirks einer Kommune aus OpenStreetMap (Issue #940, Ortsband über
+    Flächen).
+
+    ``import_stadtteile`` lädt die Grenzen (``boundary=administrative`` mit ``admin_level`` 9 oder 10 und Flächen mit
+    ``place=suburb|quarter|borough``) innerhalb der Kommunengrenze. Ein Vorgang mit einem Ort in der Fläche gehört zum
+    Stadtteil: Feld ``orte`` der Abbildung 3 des Suchindex und Ortsband der Suche (``services/stadtteile.py``).
+    """
+
+    # PROTECT wie jeder Verweis auf den RIS-Bestand; das harte Löschen entfernt die Flächen vorher (abgeleitete Geodaten)
+    body = models.ForeignKey(
+        OParlBody, on_delete=models.PROTECT, related_name="stadtteilflaechen", verbose_name="Kommune"
+    )
+    osm_type = models.CharField(max_length=8, default="relation", verbose_name="OSM-Typ")
+    osm_id = models.BigIntegerField(verbose_name="OSM-ID")
+    name = models.CharField(max_length=255, verbose_name="Name")
+    admin_level = models.PositiveSmallIntegerField(blank=True, null=True, verbose_name="Verwaltungsebene")
+    art = models.CharField(max_length=32, blank=True, default="", verbose_name="Art (OSM place)")
+    geometry = models.JSONField(verbose_name="Fläche (GeoJSON, WGS84)")
+    # Box für den Vorfilter und Mittelpunkt (Karte)
+    min_lat = models.FloatField()
+    max_lat = models.FloatField()
+    min_lon = models.FloatField()
+    max_lon = models.FloatField()
+    center_lat = models.FloatField()
+    center_lon = models.FloatField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "insight_stadtteilflaechen"
+        verbose_name = "Stadtteilfläche"
+        verbose_name_plural = "Stadtteilflächen"
+        ordering = ["body", "name"]
+        constraints = [
+            models.UniqueConstraint(fields=["body", "osm_type", "osm_id"], name="uniq_stadtteilflaeche_osm"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.body.get_display_name()})"
+
+
 class PaperLocation(models.Model):
     """Eine Verortung eines Vorgangs als eigene, indexierbare Zeile.
 
@@ -2518,6 +2622,7 @@ ABGELEITETE_GEODATEN = frozenset(
         "insight_core.PaperPlanReference",
         "insight_core.PlanBoundary",
         "insight_core.PlanBoundarySource",
+        "insight_core.Stadtteilflaeche",
         "insight_core.Street",
     }
 )
@@ -2530,7 +2635,7 @@ def abgeleitete_geodaten(queryset: models.QuerySet[Any]) -> list[models.QuerySet
     Abgeleitete Geodaten an den Quellen, Kommunen oder Vorgängen des Querysets, je Modell ein Queryset.
 
     Ein Vorgang trägt Verortungen und Planbezüge, eine Kommune dazu Straßen, Adressen, Orts-Zuordnungen,
-    Umring-Quellen und Umringe, eine Quelle alles ihrer Kommunen. Planbezüge stehen vor den Umringen, Umringe vor ihren
+    Umring-Quellen, Umringe und Stadtteilflächen, eine Quelle alles ihrer Kommunen. Planbezüge stehen vor den Umringen, Umringe vor ihren
     Quellen.
     """
     pfade: dict[type[models.Model], str] = {OParlSource: "body__source", OParlBody: "body", OParlPaper: "paper"}
@@ -2547,6 +2652,7 @@ def abgeleitete_geodaten(queryset: models.QuerySet[Any]) -> list[models.QuerySet
         Street,
         Address,
         LocationMapping,
+        Stadtteilflaeche,
     ):
         am_vorgang = modell in (PaperPlanReference, PaperLocation)
         if pfad == "paper":

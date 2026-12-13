@@ -22,6 +22,15 @@
 # der Version und dass keine Version fehlt.
 
 [[eintrag]]
+datum = 2026-12-13
+version = "0.15.3"
+titel = "Die Suche versteht Zeiträume und Namen."
+text = """Schreiben Sie „Radweg seit 2024“ oder „Kita letztes Jahr“, sucht mandari nur in diesem Zeitraum. Der Name \
+eines Ratsmitglieds holt dessen Vorgänge nach vorn. Was die Suche erkannt hat, steht über der Liste und lässt sich \
+abwählen. Neben den Treffern zählt sie, wie viele Vorgänge beschlossen, abgelehnt oder vertagt sind und in welchem \
+Gremium sie beraten wurden."""
+
+[[eintrag]]
 datum = 2026-12-12
 version = "0.15.2"
 titel = "Offene Daten nennen die Lizenz, die eine Kommune erklärt hat."

@@ -37,6 +37,8 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "ris.paper.created": (EVENT, "hub.ris", frozenset({NOE})),
     "ris.paper.released": (EVENT, "hub.ris", frozenset({OE, NOE})),
     "ris.paper.changed": (EVENT, "hub.ris", frozenset({OE, NOE})),
+    # Orte einer Vorlage für den Suchindex (Ortsband über Flächen, Issue #940)
+    "ris.paper.located": (EVENT, "hub.ris", frozenset({INTERN})),
     "ris.consultation.changed": (EVENT, "hub.ris", frozenset({OE, NOE})),
     "ris.file.changed": (EVENT, "hub.ris", frozenset({OE, NOE})),
     "ris.file.text_extracted": (EVENT, "hub.ris", frozenset({INTERN})),

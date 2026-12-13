@@ -1,7 +1,7 @@
 """
 Prozess der ersten Stufe der Texterkennung (Issue #1107):
 
-    python -m mandari_dokumente textebene [--mime TYP] [--name DATEINAME] [--max-pages N] [--gemischt] PFAD
+    python -m mandari_dokumente textebene [--mime TYP] [--name DATEINAME] [--max-pages N] [--gemischt] [--bereinigen] PFAD
 
 Gibt das Ergebnis von ``texterkennung.extract_text_layer`` als JSON auf stdout aus. Gestartet von
 ``texterkennung.extract_text_layer_isolated`` mit Speicher- und Zeitgrenze; für Menschen gibt es nichts zu tun.

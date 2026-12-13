@@ -297,6 +297,15 @@ ginge es mit dem Formular mit. Keine Erkennung bei Vorlagennummern, in der Suche
 Reitern ohne Vorgänge, für das Gremium bei Personen und Gremien, für Jahr und Stadtteil bei „Neueste“. Der Feed der
 Suche wendet Gremium und Art wie die Seite an.
 
+**Stadtteile über Flächen** (Abbildung 3, „Ortsband über Flächen“): Das Feld `orte` der Vorgänge nennt außer den
+Stadtteilen aus Titel und Bezirksgremium auch die, in deren Fläche ein Ort des Vorgangs liegt
+(`services/stadtteile.py`, Flächen aus `import_stadtteile`, [INSIGHT_GEO.md](INSIGHT_GEO.md)). Heißt eine Fläche wie
+ein Ortsteil des Kommunenverzeichnisses, steht dessen Schreibweise im Feld. Mit `INSIGHT_SEARCH_ORTSBAND_FLAECHEN`
+(Standard aus) und der Abbildung 3 zeigt die Suche ohne eindeutige Straße ein Ortsband für einen Stadtteil aus der
+Eingabe: die neuesten Vorgänge mit ihm im Feld `orte`, je Zeile der Grund (nennt den Stadtteil, Ort im Stadtteil, im
+Bezirk beraten), auf der Karte die Fläche mit den Orten. „Stadtteil … zuerst“ zieht dann auch Vorgänge mit einem Ort
+in der Fläche nach vorn. Die Straße hat Vorrang; ohne Schalter oder mit der Abbildung 2 bleibt alles wie bisher.
+
 **Messen:** Bewertungssatz `insight_search/bewertung/anfragen.json` (je Kommune fünf Anfragen zu Komposita), lokal
 mit `manage.py suchqualitaet messen`, ohne Betrieb mit dem Workflow „Suchqualität messen“ (dev gegen Zweig auf
 einer öffentlichen Stichprobe, `scripts/suchqualitaet_messung/`).

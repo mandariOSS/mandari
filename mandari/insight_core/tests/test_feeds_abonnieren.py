@@ -429,6 +429,64 @@ class TestSuche:
     def test_ohne_suchbegriff_404(self, bestand: dict[str, Any]) -> None:
         assert Client().get("/insight/suche/feed.atom", {"q": "a"}).status_code == 404
 
+    def test_gewaehltes_gremium_auch_ohne_erkennung(
+        self, bestand: dict[str, Any], monkeypatch: pytest.MonkeyPatch, settings: Any
+    ) -> None:
+        settings.INSIGHT_SEARCH_FACETTEN = True
+        settings.INSIGHT_SEARCH_ABSICHT = False
+        aufrufe: list[dict[str, Any]] = []
+
+        class Suchdienst:
+            def facetten_aktiv(self) -> bool:
+                return True
+
+            def search_grouped(self, query: str, **kwargs: Any) -> dict[str, Any]:
+                aufrufe.append(kwargs)
+                return {"groups": []}
+
+        monkeypatch.setattr("insight_core.services.search_service.get_search_service", lambda: Suchdienst())
+
+        Client().get("/insight/suche/feed.atom", {"q": "Radweg", "gremium": "Rat", "kommune": str(bestand["body"].pk)})
+
+        assert aufrufe[0]["organization_name"] == "Rat"
+
+    @pytest.mark.parametrize("auswahl", [{"stand": "abgelehnt"}, {"gremium": "Bauausschuss"}])
+    def test_ohne_suchdienst_mit_facette_leer(
+        self, bestand: dict[str, Any], settings: Any, auswahl: dict[str, str]
+    ) -> None:
+        # Die Datenbanksuche kennt weder Stand noch Gremium: lieber keine Treffer als welche außerhalb der Auswahl
+        settings.INSIGHT_SEARCH_FACETTEN = True
+        anfrage = {"q": "Radweg", "kommune": str(bestand["body"].pk), **auswahl}
+
+        feed = _atom(Client().get("/insight/suche/feed.atom", anfrage))
+
+        assert _kennung("vorgang", bestand["antrag"].pk) not in _eintraege(feed)
+        ohne = _atom(Client().get("/insight/suche/feed.atom", {"q": "Radweg", "kommune": str(bestand["body"].pk)}))
+        assert _kennung("vorgang", bestand["antrag"].pk) in _eintraege(ohne)
+
+    def test_ohne_suchdienst_mit_erkanntem_zeitraum(
+        self, bestand: dict[str, Any], monkeypatch: pytest.MonkeyPatch, settings: Any
+    ) -> None:
+        settings.INSIGHT_SEARCH_ABSICHT = True
+        settings.INSIGHT_SEARCH_ABSICHT_ERWEITERT = True
+
+        class Suchdienst:
+            def facet_counts(self, query: str, **kwargs: Any) -> dict[str, Any]:
+                return {"paper_types": {}, "periods": {}}
+
+            def search_grouped(self, query: str, **kwargs: Any) -> dict[str, Any]:
+                raise ConnectionError("Suchdienst fällt aus")
+
+        monkeypatch.setattr("insight_core.services.search_service.get_search_service", lambda: Suchdienst())
+        kommune = str(bestand["body"].pk)
+
+        # „bis 2023“ sucht nicht mit, sondern begrenzt: auch in der Datenbanksuche
+        feed = _atom(Client().get("/insight/suche/feed.atom", {"q": "Radweg bis 2023", "kommune": kommune}))
+
+        assert _kennung("vorgang", bestand["antrag"].pk) not in _eintraege(feed)
+        ohne = _atom(Client().get("/insight/suche/feed.atom", {"q": "Radweg", "kommune": kommune}))
+        assert _kennung("vorgang", bestand["antrag"].pk) in _eintraege(ohne)
+
 
 class TestGremiumUndBeschluesse:
     def test_gremium_sitzungen_und_beschluesse(self, bestand: dict[str, Any]) -> None:
@@ -755,6 +813,16 @@ class TestAnleitung:
 
             assert "Hauptstraße" not in html and "Grüne" not in html, feed
             assert 'id="feed-adresse"' not in html, feed
+
+    def test_mehrfach_gewaehlter_stand_bleibt_ganz(self, bestand: dict[str, Any]) -> None:
+        feed = f"/insight/suche/feed.atom?q=Radweg&stand=beschlossen&stand=vertagt&kommune={bestand['body'].pk}"
+
+        html = Client().get("/insight/abonnieren/", {"feed": feed}).content.decode()
+
+        adresse = re.search(r'id="feed-adresse"[^>]*value="([^"]*)"|value="([^"]*)"[^>]*id="feed-adresse"', html)
+        assert adresse is not None
+        wert = adresse.group(1) or adresse.group(2)
+        assert "stand=beschlossen&amp;stand=vertagt" in wert
 
     def test_suche_ohne_text_der_anfrage_im_titel(self, bestand: dict[str, Any]) -> None:
         feed = f"/insight/suche/feed.atom?q=Rufen+Sie+0900+an&kommune={bestand['body'].pk}"

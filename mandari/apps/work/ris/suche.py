@@ -135,6 +135,7 @@ def ergebnis(
     kontext: dict[str, Any] = {"params": params, "query": params.query, "page": params.page, "suche_work": True}
     kontext.update(_sachfilter(params, bodies, membership))
     erkennen = erkennungskommune(bodies, body_filter)
+    datenbank = False
     try:
         if service is None:
             from insight_core.services.search_service import get_search_service
@@ -159,8 +160,12 @@ def ergebnis(
     except Exception as exc:  # Suchdienst nicht erreichbar: Datenbanksuche, die Seite bleibt nutzbar
         logger.warning("Work-Suche ohne Elasticsearch, Datenbanksuche: %s", type(exc).__name__)
         kontext.update(_datenbank(params, bodies, body_ids, bezug, links, heute, organization.slug))
+        datenbank = True
     ohne_art = erkennen is not None and hat_artwort(params.query)
-    kontext["active_filters"] = active_filters(params, ohne_art=ohne_art) + [
+    # Gezeigt wird, was wirkt: ``build_context`` verwirft einen Stand vor der Umstellung (Abbildung 2, wirksame
+    # Parameter in ``kontext["params"]``), die Datenbanksuche kennt keinen
+    wirksam: SearchQuery = replace(params, stand=[]) if datenbank else kontext["params"]
+    kontext["active_filters"] = active_filters(wirksam, ohne_art=ohne_art) + [
         {"label": f"Kommune: {option['label']}", "url": params.url(body_filter="")}
         for option in kontext["kommune_options"]
         if option["checked"]

@@ -11,6 +11,10 @@ Scope ``work:schreiben``). Gelesen wird hier, unter demselben Präfix:
   (``tasks.selectors.visible_tasks``, mit ``meine=true`` nur eigene, zugewiesene und geteilte), ohne Nichtöffentliches
   (:data:`NICHTOEFFENTLICH`): Aufgaben aus nichtöffentlichen TOPs einer Fraktions- oder Ratssitzung und aus
   Protokolleinträgen eines nichtöffentlichen TOPs oder ohne TOP. Nichtöffentliches gehört nie zu ``work:lesen``.
+  ``…/aufgaben/{id}/`` liefert eine davon mit Checkliste, allen Zuständigen und den Bezügen, die die Person sehen
+  darf (#1927); Kommentare sind Ende-zu-Ende verschlüsselt und gehören nicht dazu.
+- ``GET …/{organisation}/mitglieder/``: aktive Mitglieder mit Namen und Rollen (Recht „Mitgliederliste anzeigen“),
+  damit eine Anwendung Zuständige und Vertretungen wählen kann; ohne E-Mail und weitere Angaben (#1927).
 - ``GET …/{organisation}/antraege/`` und ``…/antraege/{id}/``: Anträge, Anfragen und weitere Dokumente, die die Person
   sehen darf (``Motion.visible_to``, Recht „Anträge anzeigen“), ohne den Ordner „Nichtöffentliche Vorgänge“, auch
   nicht für Vereidigte. Der Einzelabruf liefert den Inhalt (Editor-HTML, bereinigt wie im Editor).
@@ -18,6 +22,7 @@ Scope ``work:schreiben``). Gelesen wird hier, unter demselben Präfix:
   sehen darf (``sitzungsarten.sichtbar_fuer``, Recht „Öffentlichen Teil der Fraktionssitzung anzeigen“); der
   Einzelabruf mit der Tagesordnung, nur angenommene, öffentliche TOPs ohne Bezug zu einem nichtöffentlichen TOP des
   RIS. Nichtöffentliche TOPs fehlen ganz, auch als Platzhalter; Notizen, Protokoll und Beschlüsse gehören nicht dazu.
+  Beide tragen die eigene Antwort auf die Einladung (``meine_antwort``, #1927).
 - ``GET …/{organisation}/termine/`` und ``…/termine/{id}/``: eigene Termine der Organisation, die die Person sehen
   darf (``termine.sichtbare``, Recht „Öffentliche Sitzungen anzeigen“ wie der Kalender), mit ihrer Antwort auf die
   Einladung; die verknüpfte Fraktionssitzung nur, wenn sie die Person sehen darf.
@@ -44,6 +49,7 @@ from uuid import UUID
 
 from django.db.models import Exists, OuterRef, Q
 from django.http import HttpRequest
+from django.urls import reverse
 from django.utils import timezone
 from ninja import Field, NinjaAPI, Query, Router, Schema
 from ninja.security.base import AuthBase
@@ -64,6 +70,7 @@ RECHT_AUFGABEN: Final = "tasks.view"
 RECHT_ANTRAEGE: Final = "motions.view"
 RECHT_SITZUNGEN: Final = "faction.view_public"
 RECHT_TERMINE: Final = "meetings.view"
+RECHT_MITGLIEDER: Final = "members.view"
 DEFAULT_LIMIT: Final = 50
 MAX_LIMIT: Final = 200
 #: Ab diesem ``offset`` gibt es keine Einträge mehr: PostgreSQL nimmt OFFSET als bigint, größere Zahlen gäben einen
@@ -197,6 +204,7 @@ class WorkOrganisation(Schema):
     antraege: str = Field(description="Adresse der Anträge und Anfragen dieser Organisation")
     fraktionssitzungen: str = Field(description="Adresse der Fraktionssitzungen dieser Organisation")
     termine: str = Field(description="Adresse der Termine dieser Organisation")
+    mitglieder: str = Field(description="Adresse der Mitglieder dieser Organisation")
 
 
 class WorkOrganisationen(Schema):
@@ -226,6 +234,38 @@ class WorkAufgabe(Schema):
 
 class WorkAufgaben(Schema):
     data: list[WorkAufgabe]
+    meta: WorkSeite
+
+
+class WorkChecklistenpunkt(Schema):
+    id: UUID
+    titel: str
+    erledigt: bool
+
+
+class WorkZustaendige(Schema):
+    mitgliedschaft: UUID = Field(description="Kennung der Mitgliedschaft wie in …/mitglieder/ und in den Befehlen")
+    name: str
+
+
+class WorkAufgabeMitDetails(WorkAufgabe):
+    zustaendige: list[WorkZustaendige] = Field(description="Zuständige Person zuerst, dann die weiteren Zuständigen")
+    checkliste: list[WorkChecklistenpunkt]
+    antrag: UUID | None = Field(description="Bezogenes Dokument, nur wenn die Person es sehen darf")
+    fraktionssitzung: UUID | None = Field(description="Bezogene Fraktionssitzung, nur wenn die Person sie sehen darf")
+    erstellt_am: datetime
+    web: str = Field(description="Aufgabenseite der Organisation in Work")
+
+
+class WorkMitglied(Schema):
+    mitgliedschaft: UUID = Field(description="Kennung der Mitgliedschaft (für assigned_to, deputy und ähnliche Felder)")
+    name: str
+    rollen: list[WorkRolle]
+    ich: bool = Field(description="Die angemeldete Person selbst")
+
+
+class WorkMitglieder(Schema):
+    data: list[WorkMitglied]
     meta: WorkSeite
 
 
@@ -286,6 +326,10 @@ class WorkFraktionssitzung(Schema):
     abgesagt: bool
     absagegrund: str
     protokoll_genehmigt: bool
+    meine_antwort: str | None = Field(
+        description="Antwort der Person auf die Einladung (invited, confirmed, tentative, declined, nach der Sitzung "
+        "auch present, absent oder excused), ohne Einladung leer"
+    )
 
 
 class WorkFraktionssitzungen(Schema):
@@ -371,6 +415,7 @@ def organisationen(request: HttpRequest) -> dict[str, Any]:
                 "antraege": f"{basis}antraege/",
                 "fraktionssitzungen": f"{basis}fraktionssitzungen/",
                 "termine": f"{basis}termine/",
+                "mitglieder": f"{basis}mitglieder/",
             }
         )
     return {"data": eintraege}
@@ -387,15 +432,9 @@ def aufgaben(
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> dict[str, Any]:
-    from apps.work.tasks import selectors
-
     zugriff = _zugriff(request)
     mitgliedschaft = _mitgliedschaft(zugriff, organisation, RECHT_AUFGABEN)
-    org = mitgliedschaft.organization
-    # Nichtöffentliches gehört nie zu work:lesen, auch nicht für Vereidigte
-    sichtbar = selectors.visible_tasks(org, mitgliedschaft).exclude(NICHTOEFFENTLICH)
-    eigene = selectors.own_tasks(mitgliedschaft, base=sichtbar.model.objects.filter(organization=org))
-    sichtbar = sichtbar.annotate(ist_meine=Exists(eigene.filter(pk=OuterRef("pk"))))
+    sichtbar = _sichtbare_aufgaben(mitgliedschaft)
     if meine:
         sichtbar = sichtbar.filter(ist_meine=True)
     if not erledigte:
@@ -408,6 +447,64 @@ def aufgaben(
     return {
         "data": [_aufgabe(aufgabe, bool(aufgabe.ist_meine)) for aufgabe in zeilen],
         "meta": {"total": total, "limit": limit, "offset": offset},
+    }
+
+
+def _sichtbare_aufgaben(mitgliedschaft: Any) -> Any:
+    """Aufgaben, die die Person sehen darf, ohne Nichtöffentliches, mit ``ist_meine`` (eigen, zuständig, geteilt)."""
+    from apps.work.tasks import selectors
+
+    org = mitgliedschaft.organization
+    # Nichtöffentliches gehört nie zu work:lesen, auch nicht für Vereidigte
+    sichtbar = selectors.visible_tasks(org, mitgliedschaft).exclude(NICHTOEFFENTLICH)
+    eigene = selectors.own_tasks(mitgliedschaft, base=sichtbar.model.objects.filter(organization=org))
+    return sichtbar.annotate(ist_meine=Exists(eigene.filter(pk=OuterRef("pk"))))
+
+
+@router.get(
+    "/{organisation}/aufgaben/{aufgabe}/",
+    response=WorkAufgabeMitDetails,
+    url_name="aufgabe",
+    summary="Eine Aufgabe mit Checkliste und Zuständigen",
+)
+def aufgabe(request: HttpRequest, organisation: str, aufgabe: UUID) -> dict[str, Any]:
+    zugriff = _zugriff(request)
+    mitgliedschaft = _mitgliedschaft(zugriff, organisation, RECHT_AUFGABEN)
+    eintrag = _sichtbare_aufgaben(mitgliedschaft).select_related("assigned_to__user").filter(pk=aufgabe).first()
+    if eintrag is None:
+        raise _nicht_gefunden()
+    org = mitgliedschaft.organization
+    zustaendige = [eintrag.assigned_to] if eintrag.assigned_to_id else []
+    # Namen sind verschlüsselt (#1695): nach dem Klartext sortieren, nicht in der Datenbank
+    weitere = sorted(eintrag.weitere_zustaendige.select_related("user"), key=_nach_namen)
+    zustaendige += [person for person in weitere if person.pk != eintrag.assigned_to_id]
+    antrag = None
+    if (
+        eintrag.related_motion_id
+        and mitgliedschaft.has_permission(RECHT_ANTRAEGE)
+        and _sichtbare_antraege(mitgliedschaft).filter(pk=eintrag.related_motion_id).exists()
+    ):
+        antrag = eintrag.related_motion_id
+    sitzung = None
+    if (
+        eintrag.related_faction_meeting_id
+        and mitgliedschaft.has_permission(RECHT_SITZUNGEN)
+        and _sichtbare_sitzungen(mitgliedschaft).filter(pk=eintrag.related_faction_meeting_id).exists()
+    ):
+        sitzung = eintrag.related_faction_meeting_id
+    return {
+        **_aufgabe(eintrag, bool(eintrag.ist_meine)),
+        "zustaendige": [
+            {"mitgliedschaft": person.pk, "name": person.user.get_display_name()} for person in zustaendige
+        ],
+        "checkliste": [
+            {"id": punkt.pk, "titel": punkt.title, "erledigt": punkt.is_completed}
+            for punkt in eintrag.checklist_items.order_by("position", "created_at")
+        ],
+        "antrag": antrag,
+        "fraktionssitzung": sitzung,
+        "erstellt_am": _ortszeit(eintrag.created_at),
+        "web": request.build_absolute_uri(reverse("work:tasks", kwargs={"org_slug": org.slug})),
     }
 
 
@@ -558,7 +655,15 @@ def _sichtbare_sitzungen(mitgliedschaft: Any) -> Any:
     return sichtbar_fuer(mitgliedschaft, alle).select_related("meeting_type")
 
 
-def _sitzung(request: HttpRequest, sitzung: Any, organisation: Any) -> dict[str, Any]:
+def _sitzungsantworten(mitgliedschaft: Any, sitzungen: list[Any]) -> dict[Any, str]:
+    """Eigene Antwort auf die Einladung je Sitzung, für eine ganze Seite in einer Abfrage."""
+    from apps.work.faction.models import FactionAttendance
+
+    zeilen = FactionAttendance.objects.filter(membership=mitgliedschaft, meeting__in=[s.pk for s in sitzungen])
+    return dict(zeilen.values_list("meeting_id", "status"))
+
+
+def _sitzung(request: HttpRequest, sitzung: Any, organisation: Any, antworten: dict[Any, str]) -> dict[str, Any]:
     return {
         "id": sitzung.pk,
         "adresse": _adresse(request, organisation, "fraktionssitzungen", sitzung.pk),
@@ -573,6 +678,7 @@ def _sitzung(request: HttpRequest, sitzung: Any, organisation: Any) -> dict[str,
         "abgesagt": sitzung.status == "cancelled",
         "absagegrund": sitzung.cancellation_reason or "",
         "protokoll_genehmigt": sitzung.protocol_approved,
+        "meine_antwort": antworten.get(sitzung.pk),
     }
 
 
@@ -638,7 +744,11 @@ def fraktionssitzungen(
     else:
         auswahl = auswahl.order_by("-start", "pk")
     zeilen, meta = _seite(zugriff, auswahl, limit, offset)
-    return {"data": [_sitzung(request, sitzung, mitgliedschaft.organization) for sitzung in zeilen], "meta": meta}
+    antworten = _sitzungsantworten(mitgliedschaft, zeilen)
+    return {
+        "data": [_sitzung(request, sitzung, mitgliedschaft.organization, antworten) for sitzung in zeilen],
+        "meta": meta,
+    }
 
 
 @router.get(
@@ -653,13 +763,63 @@ def fraktionssitzung(request: HttpRequest, organisation: str, sitzung: UUID) -> 
     eintrag = _sichtbare_sitzungen(mitgliedschaft).filter(pk=sitzung).first()
     if eintrag is None:
         raise _nicht_gefunden()
-    daten = _sitzung(request, eintrag, mitgliedschaft.organization)
+    daten = _sitzung(request, eintrag, mitgliedschaft.organization, _sitzungsantworten(mitgliedschaft, [eintrag]))
     daten["beschreibung"] = eintrag.description or ""
     daten["videolink"] = eintrag.video_link or ""
     daten["tagesordnung"] = [
         {**_top(top), "unterpunkte": [_top(kind) for kind in kinder]} for top, kinder in oeffentliche_tops(eintrag)
     ]
     return daten
+
+
+# --- Mitglieder ----------------------------------------------------------------------------------------------------
+
+
+def _nach_namen(mitgliedschaft: Any) -> tuple[str, str]:
+    return (mitgliedschaft.user.get_display_name().casefold(), str(mitgliedschaft.pk))
+
+
+@router.get(
+    "/{organisation}/mitglieder/",
+    response=WorkMitglieder,
+    url_name="mitglieder",
+    summary="Mitglieder einer Organisation",
+)
+def mitglieder(
+    request: HttpRequest,
+    organisation: str,
+    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> dict[str, Any]:
+    from apps.tenants.models import Membership
+
+    zugriff = _zugriff(request)
+    mitgliedschaft = _mitgliedschaft(zugriff, organisation, RECHT_MITGLIEDER)
+    # Wie die Mitgliederliste: aktive Mitglieder ohne Gäste, nach Namen. Die Namen sind verschlüsselt (#1695), daher
+    # sortiert Python nach dem Klartext; eine Fraktion hat wenige hundert Mitglieder, nicht Tausende.
+    auswahl = sorted(
+        Membership.objects.filter(
+            organization=mitgliedschaft.organization, is_active=True, user__is_active=True, is_guest=False
+        )
+        .select_related("user")
+        .prefetch_related("roles"),
+        key=_nach_namen,
+    )
+    limit = zugriff.page_size(limit)
+    zeilen = ausschnitt(auswahl, offset, limit)
+    meta = {"total": len(auswahl), "limit": limit, "offset": offset}
+    return {
+        "data": [
+            {
+                "mitgliedschaft": person.pk,
+                "name": person.user.get_display_name(),
+                "rollen": [{"name": rolle.name} for rolle in person.roles.all()],
+                "ich": person.pk == mitgliedschaft.pk,
+            }
+            for person in zeilen
+        ],
+        "meta": meta,
+    }
 
 
 # --- Termine -------------------------------------------------------------------------------------------------------

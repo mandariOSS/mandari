@@ -2,9 +2,17 @@
 """
 Komposita der Ratsarbeit (Issue #940, Entscheidung S7): eigene, frei lizenzierbare Liste, mitgeliefert.
 
-Die Suche zerlegt zusammengesetzte Wörter heute nur zur Suchzeit (``search_ranking.parse``): Steht ein Wort der Liste
-in der Anfrage, kommen Lesarten mit geringerem Gewicht dazu, die auch andere Schreibweisen finden. Der Index bleibt,
-wie er ist; eine Zerlegung im Analyzer kommt erst mit der neuen Abbildung nach dem Umschalten (#527).
+Zur Suchzeit (``search_ranking.parse``): Steht ein Wort der Liste in der Anfrage, kommen Lesarten mit geringerem Gewicht
+dazu, die auch andere Schreibweisen finden. Sie bleiben auch mit der Abbildung 3, weil sie in die Gegenrichtung wirken
+(„Rad weg“ findet „Radweg“, „Lärmschutz“ findet „Schutz vor Lärm“, „Radweg“ findet „Radwegenetz“).
+
+Im Analyzer (Abbildung 3, ``insight_search.indices``): ``zerlegungsregeln`` bildet aus derselben Liste einen Filter,
+der beim Indexieren zu jedem Kompositum der Liste (auch gebeugt, „Haushaltssatzungen“, „Spielplätze“) seine Teile an
+derselben Stelle mitschreibt. „Satzung“ findet dann „Haushaltssatzung“, „Schule“ die „Grundschule“, „Lärm“ die
+„Lärmschutzwand“. Bewusst nicht ``dictionary_decompounder``: Er sucht jeden Teil als Zeichenfolge in jedem Wort und
+fände „rad“ in „gerade“ und „Paradies“, „weg“ in „Wegener“, „bau“ in „Bauer“. Die Regeln hier zerlegen nur Wörter der
+Liste. Teile aus ``ALLGEMEINE_TEILE`` („Antrag“, „Plan“, „Rat“) schreibt sie nicht mit: Sonst fände „Rat“ jede
+„Ratssitzung“.
 
 Je Eintrag:
 
@@ -279,3 +287,75 @@ def mit_titelteilen(k: Kompositum) -> bool:
 def mit_praefix(k: Kompositum) -> bool:
     """Zählen Wörter, die mit dem Kompositum beginnen?"""
     return k.praefix and len(falte(k.wort)) >= MIN_PRAEFIX
+
+
+# --- Zerlegung im Analyzer (Abbildung 3) --------------------------------------------------------------------------
+
+#: Endungen, unter denen ein Kompositum im Text steht („Radwege“, „Radwegen“, „Radwegs“, „Haushaltssatzungen“)
+FLEXION: Final = ("", "e", "en", "er", "ern", "es", "n", "s")
+#: Endungen nach einem Umlaut im letzten Teil („Spielplätze“, „Bürgerhäuser“, „Kleingärten“)
+FLEXION_UMLAUT: Final = ("", "e", "en", "er", "ern")
+_UMLAUTE: Final = {"au": "äu", "a": "ä", "o": "ö", "u": "ü"}
+_UMLAUTBAR: Final = re.compile(r"au|[aou]")
+
+
+def _mit_umlaut(wort: str, letzter_teil: str) -> str | None:
+    """Das Kompositum mit Umlaut im letzten Teil („spielplatz“ → „spielplätz“, „bürgerhaus“ → „bürgerhäus“)."""
+    if not wort.endswith(letzter_teil):
+        return None
+    treffer = list(_UMLAUTBAR.finditer(letzter_teil))
+    if not treffer:
+        return None
+    letzter = treffer[-1]
+    anfang = len(wort) - len(letzter_teil) + letzter.start()
+    return wort[:anfang] + _UMLAUTE[letzter.group()] + wort[anfang + len(letzter.group()) :]
+
+
+def flexionsformen(k: Kompositum) -> tuple[str, ...]:
+    """Formen eines Kompositums im Text, klein geschrieben, mit „ss“ statt „ß“ als weitere Schreibweise."""
+    formen = [k.wort + endung for endung in FLEXION]
+    umlaut = _mit_umlaut(k.wort, k.teile[-1])
+    if umlaut is not None:
+        formen += [umlaut + endung for endung in FLEXION_UMLAUT]
+    formen += [form.replace("ß", "ss") for form in formen if "ß" in form]
+    return tuple(dict.fromkeys(formen))
+
+
+def index_teile(k: Kompositum) -> tuple[str, ...]:
+    """
+    Teile, die der Analyzer zum Kompositum mitschreibt: ohne ``ALLGEMEINE_TEILE``, zusammengesetzte Teile der Liste
+    mit ihren eigenen Teilen („Lärmschutzwand“ → „Lärmschutz“, „Wand“, „Lärm“, „Schutz“).
+    """
+    allgemein = {falte(teil) for teil in ALLGEMEINE_TEILE}
+    teile: list[str] = []
+    offen = list(k.teile)
+    gesehen = {falte(k.wort)}
+    while offen:
+        teil = offen.pop(0)
+        gefaltet = falte(teil)
+        if gefaltet in gesehen:
+            continue
+        gesehen.add(gefaltet)
+        if gefaltet not in allgemein:
+            teile.append(teil)
+        unter = _nach_wort().get(gefaltet)
+        if unter is not None:
+            offen += list(unter.teile)
+    return tuple(teile)
+
+
+@cache
+def zerlegungsregeln() -> tuple[str, ...]:
+    """
+    Regeln für den Filter ``komposita_zerlegung`` (Typ ``synonym``, nur beim Indexieren): „radweg, radwege, … =>
+    radweg, rad, weg“. Jede Form des Kompositums wird zur Grundform und den Teilen an derselben Stelle; der Stemmer
+    danach macht aus allen dieselben Stämme. Einträge ohne eigenständige Teile (nur ``ALLGEMEINE_TEILE``) fehlen.
+    """
+    regeln: list[str] = []
+    for k in KOMPOSITA:
+        teile = index_teile(k)
+        if not teile:
+            continue
+        ziel = dict.fromkeys([k.wort, *teile])
+        regeln.append(f"{', '.join(flexionsformen(k))} => {', '.join(ziel)}")
+    return tuple(regeln)

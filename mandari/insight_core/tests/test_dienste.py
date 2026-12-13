@@ -231,6 +231,19 @@ def test_overpass(gewartet: list[Any], monkeypatch: pytest.MonkeyPatch) -> None:
     assert gesendet[0]["headers"]["User-Agent"] == KENNUNG
 
 
+def test_overpass_teilantwort_nur_wenn_erlaubt(gewartet: list[Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Laufzeitabbruch (HTTP 200 mit ``remark``): Für einen Abgleich mit dem Bestand gilt die Antwort nicht."""
+    from insight_core.services import overpass
+
+    def post(url: str, **kwargs: Any) -> httpx.Response:
+        antwort = {"remark": "runtime error: Query timed out", "elements": [{"id": 1}]}
+        return httpx.Response(200, json=antwort, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr("insight_core.services.overpass.httpx.post", post)
+    assert overpass.run_overpass("[out:json];relation(1);out;", 10) == [{"id": 1}]
+    assert overpass.run_overpass("[out:json];relation(1);out;", 10, nur_vollstaendig=True) is None
+
+
 def test_photon_und_nominatim_der_georeferenzierung(gewartet: list[Any], monkeypatch: pytest.MonkeyPatch) -> None:
     from insight_core.services import georeferencing
 

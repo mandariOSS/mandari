@@ -500,7 +500,7 @@ services:
       - --max-client-batch-size
       - "64"
       - --max-batch-tokens
-      - "16384"
+      - ${EINBETTUNG_MAX_BATCH_TOKENS:-2048}
       - --auto-truncate
     environment:
       HF_HUB_DISABLE_TELEMETRY: "1"

@@ -117,6 +117,18 @@ def test_feed_snapshot_und_kalender_nur_wenn_angeboten() -> None:
     assert len(alle) == len(set(alle))
 
 
+def test_schlagwort_der_kommune_ohne_komma() -> None:
+    """ckanext-dcat zerlegt Schlagworte am Komma; der Zusatz nach dem Komma entfällt (Issue #104)."""
+    angebot = _angebot(kommune="Stadt Köln, kreisfreie Stadt")
+    for datensatz in katalog.datensaetze(angebot):
+        assert all("," not in wort for wort in datensatz.schlagworte), datensatz.schlagworte
+        assert datensatz.schlagworte[-1] == "Stadt Köln"
+        # Titel und Beschreibung behalten den vollen Namen
+        assert "Stadt Köln, kreisfreie Stadt" in datensatz.titel
+    assert katalog.schlagwort_der_kommune(", nur Zusatz") == "nur Zusatz"
+    assert katalog.schlagwort_der_kommune("Stadt Musterstadt") == "Stadt Musterstadt"
+
+
 def test_ohne_liste_entfaellt_der_datensatz() -> None:
     angebot = _angebot(listen={katalog.LISTE_SITZUNGEN: f"{API}/meetings"})
     assert [d.uri for d in katalog.datensaetze(angebot)] == [f"{BASIS}#sitzungen"]

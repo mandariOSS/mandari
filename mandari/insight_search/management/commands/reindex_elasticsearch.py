@@ -18,6 +18,9 @@ Mit ``SEARCH_INDEX_SUBSCRIPTION=aktiv`` (Issue #527) schreibt der Befehl nicht s
 das Abonnement (``abonnement.vollbau``) mit der höchsten Folgenummer vor dem Lesen als externer Version. Danach
 eintreffende Ereignisse gewinnen, ältere verlieren gegen den Neuaufbau. ``--clear`` gibt es dann nicht; einen
 leeren Index legt ``setup_elasticsearch --reset`` an.
+
+Die Dokumente haben die Abbildung des Index hinter dem Namen (``indices.belegung``, Issue #940): Felder der Abbildung 3
+nur, wenn der Name schon auf ``<index>_v3`` zeigt. Eine neue Abbildung baut ``manage.py suchindex_umbau aufbauen``.
 """
 
 from __future__ import annotations
@@ -34,7 +37,7 @@ from hub.ris.selectors import public_body
 from insight_core.services.search_projection import count_documents, iter_all_documents
 from insight_search import abonnement
 from insight_search.abonnement import BULK_BYTES
-from insight_search.indices import INDEXES
+from insight_search.indices import INDEXES, abbildungen
 
 BATCH_SIZE = 500
 
@@ -119,6 +122,7 @@ class Command(BaseCommand):
 
         start_time = time.monotonic()
         total_indexed = 0
+        abbildung = abbildungen(client)
 
         for index_name in indexes_to_process:
             # Clear index if requested
@@ -142,7 +146,9 @@ class Command(BaseCommand):
             errors = 0
             actions = (
                 {"_index": index_name, "_id": doc["id"], "_source": doc}
-                for doc in iter_all_documents(index_name, kommunen)
+                for doc in iter_all_documents(index_name, kommunen, abbildung=abbildung[index_name])
+                # Nichtöffentliches (Inhalte aus Session) gehört nie in diese Indizes
+                if doc.get("oeffentlich") is not False
             )
             # Abgelehnte Dokumente und fehlgeschlagene Anfragen (HTTP-Fehler) zählen als Fehler, der Neuaufbau
             # läuft weiter; nur ein nicht erreichbares Elasticsearch beendet diesen Index.

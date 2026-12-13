@@ -8,6 +8,10 @@ Kommune, eigener Zeitraum) und in den Angaben ``links`` (Adressen der Treffer in
 und ``custom_period`` (Option „Eigener Zeitraum“); ohne sie fragt die Seite den Suchdienst wie das Bürgerportal.
 Alte Links mit ``type=paper`` gelten weiter. Die Seite fragt Elasticsearch einmal für Liste, Zahl und alle Reiter
 (``search_grouped`` mit Gewichten je Reiter) und einmal für die Zähler der Filter.
+
+Suche Stufe 2 (Issue #940): Mit ``INSIGHT_SEARCH_FACETTEN`` und der Abbildung 3 hinter ``papers`` (``facetten_aktiv``
+des Suchdienstes) kommen die Facetten „Stand“ (Bürgerportal und Work) und „Gremium“ (Bürgerportal; Work hat seine
+Auswahl) mit Zählern dazu, eine weitere Abfrage. Vorher bleibt ein Stand in der Adresse ohne Wirkung.
 """
 
 from __future__ import annotations
@@ -23,7 +27,7 @@ from hub.ris.vorlagennummer import RANG_GENAU, nummer_in_text, sieht_wie_nummer_
 
 from .search_absicht import hat_artwort
 from .search_arten import klasse_der_art, klassen
-from .search_filters import PERIOD_CUSTOM, PERIODS, SORTS, SearchQuery
+from .search_filters import PERIOD_CUSTOM, PERIODS, SORTS, STAENDE, SearchQuery
 from .search_presentation import Links, count_sentence, german_date, normalize_paper_type, present_groups
 
 if TYPE_CHECKING:
@@ -43,6 +47,9 @@ TABS: Final[tuple[tuple[str, str, dict[str, float], set[str] | None], ...]] = (
 #: Reiter, auf die Gremium und Art als Originalwert nicht wirken (Personen, Gremien)
 _WITHOUT_DOCUMENT_FILTERS: Final = ("persons", "organizations")
 PAGE_SIZE: Final = 20
+#: Gremien in der Facette (die häufigsten unter den Treffern; ein gewähltes steht immer dabei)
+GREMIEN_SICHTBAR: Final = 10
+_STAND_LABEL: Final = dict(STAENDE)
 
 #: Früherer Name der Parameter des Bürgerportals; seit Issue #853 dieselbe Klasse wie in Work
 SearchParams = SearchQuery
@@ -141,10 +148,13 @@ def build_context(
         absicht_body: Kommune nur für die Erkennung, wenn ``body`` fehlt (Work sucht über ``body_ids``, Issue #1823);
             Bereich der Suche und Ortsband bleiben bei ``body``
     """
-    from .search_places import detect_place, place_band
+    from .search_places import area_band, areas_enabled, detect_area, detect_place, place_band
 
     slug = (body.slug or "") if body is not None else ""
     body_id = str(body.pk) if body is not None else None
+    facetten = facetten_aktiv(service)
+    if params.stand and not facetten:
+        params = replace(params, stand=[])  # vor der Umstellung trägt der Index keinen Stand
     date_from, date_to = params.date_range(today)
     # Bereich der Suche (gilt auch für „ohne Filter“) und Filter, die nur Work kennt; ohne Work-Angaben dieselben
     # Aufrufe wie im Bürgerportal
@@ -156,7 +166,12 @@ def build_context(
     anwendung, suche, filters, facets = erkennung(
         service, params, erkennen, today, date_from=date_from, date_to=date_to, scope=scope
     )
+    if anwendung is not None and anwendung.zeitraum:
+        date_from, date_to = suche.date_range(today)
     boost = _mit_gewichtung(boost, anwendung.gewichtung if anwendung is not None else None)
+    if boost is not None and boost.place_names and areas_enabled() and abbildung_neu(service):
+        # „Stadtteil zuerst“ auch über Orte in seiner Fläche (Feld ``orte``, Ortsband über Flächen)
+        boost = replace(boost, place_orte=True)
     if boost is not None:
         scope["boost"] = boost
     art_counts, raw_by_label = art_zaehler(facets, slug, suche.paper_types)
@@ -178,6 +193,11 @@ def build_context(
     if (suche.committee or suche.paper_type) and params.result_type not in _WITHOUT_DOCUMENT_FILTERS:
         # Gremium und Art als Originalwert wirken nur auf Vorgänge, Sitzungen und Dokumente
         filters["index_names"] = ["papers", "meetings", "files"]
+    if suche.stand:
+        # Einen Stand tragen Vorgänge und ihre Dokumente (unter dem Vorgang gruppiert)
+        kinds = {"paper"} if kinds is None else kinds & {"paper"}
+        if params.result_type not in _WITHOUT_DOCUMENT_FILTERS:
+            filters["index_names"] = ["papers", "files"]
     grouped = service.search_grouped(
         suche.query,
         page=params.page,
@@ -233,11 +253,18 @@ def build_context(
     ]
 
     band = None
-    place = None
+    ort_name = ""
     if params.page == 1 and params.ort and body is not None and params.query and not params.has_filters:
         place = detect_place(body, params.query)
         if place is not None:
             band = place_band(body, place, params.query)
+            ort_name = place.name
+        elif areas_enabled() and abbildung_neu(service):
+            # Ortsband über Flächen (Issue #940): nur mit dem Feld ``orte`` der Abbildung 3
+            gebiet = detect_area(body, params.query)
+            if gebiet is not None:
+                band = area_band(body, gebiet, service)
+                ort_name = gebiet.name if band is not None else ""
 
     context: dict[str, Any] = {
         "params": params,
@@ -258,19 +285,36 @@ def build_context(
         "sort_options": [{"value": v, "label": label, "checked": v == params.sort} for v, label in SORTS],
         "active_filters": active_filters(params, ohne_art=erkennen is not None and hat_artwort(params.query)),
         "place_band": band,
-        "place_name": place.name if place is not None else "",
+        "place_name": ort_name,
         "word_only_url": params.url(ort=False) if band else "",
         "place_url": params.url(ort=True) if not params.ort else "",
         # Aus der Eingabe erkannt (Issue #940): Bezeichnung, Adresse ohne diese Erkennung, Aktion des Links
         "erkannt": anwendung.hinweise if anwendung is not None else [],
+        "stand_options": [],
+        "gremium_facette": [],
     }
+    if facetten:
+        stufe2 = service.facetten(
+            suche.query,
+            date_from=date_from,
+            date_to=date_to,
+            paper_type=raw_types(suche, raw_by_label),
+            organization_name=suche.committee or None,
+            stand=suche.stand or None,
+            body_id=scope["body_id"],
+            body_ids=scope["body_ids"],
+        )
+        context["stand_options"] = stand_options(params, stufe2.get("stand") or {})
+        # Work wählt das Gremium in seiner eigenen Auswahl (alle Gremien der Kommunen)
+        context["gremium_facette"] = gremium_facette(params, stufe2.get("gremien") or {}) if links is None else []
     gewaehlte_filter = replace(params, body_filter="").has_filters
     if not groups and (gewaehlte_filter or erkannte_filter):
         # „Ohne Filter“: ohne Filter des Inhalts, im selben Bereich (gewählte Kommune bleibt); erkannte Filter auch
         # ab, ihre Wörter suchen wieder mit
         ohne = service.search_grouped(params.query, page=1, page_size=1, weights=tab[2], kinds=tab[3], **scope)
         context["without_filters_count"] = count_sentence(ohne["counts"])
-        abgewaehlt = [*params.ohne, "gremium", "art"] if erkannte_filter else params.ohne
+        zeitraum = ["zeitraum"] if anwendung is not None and anwendung.zeitraum else []
+        abgewaehlt = [*params.ohne, "gremium", "art", *zeitraum] if erkannte_filter else params.ohne
         context["without_filters_url"] = replace(params.without_filters(), ohne=abgewaehlt).url()
         context["without_filters_erkannt"] = not gewaehlte_filter
     return context
@@ -302,9 +346,13 @@ def erkennung(
         anwendung = _anwenden(params, body, today, weg) if body is not None else None
         suche = anwendung.params if anwendung is not None else params
         filters: dict[str, Any] = {"organization_name": suche.committee} if suche.committee else {}
+        if suche.stand:
+            filters["stand"] = list(suche.stand)
         if not zaehlen and (anwendung is None or not anwendung.filtert):
             return anwendung, suche, filters, {"paper_types": {}, "periods": {}}
-        facets = service.facet_counts(suche.query, date_from=date_from, date_to=date_to, **scope, **filters)
+        # Ein erkannter Zeitraum (Suche Stufe 2) gilt auch für die Zähler
+        von, bis = suche.date_range(today) if anwendung is not None and anwendung.zeitraum else (date_from, date_to)
+        facets = service.facet_counts(suche.query, date_from=von, date_to=bis, **scope, **filters)
         if anwendung is None:
             break
         if anwendung.gremium and not _vorgaenge_da(facets):
@@ -314,6 +362,78 @@ def erkennung(
         else:
             break
     return anwendung, suche, filters, facets
+
+
+def abbildung_neu(service: Any) -> bool:
+    """Liegt hinter ``papers`` die Abbildung 3 (Felder ``orte``, ``stand`` …)? Im Zweifel nein."""
+    from insight_search.indices import ABBILDUNG_NEU
+
+    from .search_service import abbildung_der_suche
+
+    client = getattr(service, "client", None)
+    if client is None:
+        return False
+    try:
+        return abbildung_der_suche(client) >= ABBILDUNG_NEU
+    except Exception:  # das Ortsband über Flächen ist eine Zugabe
+        return False
+
+
+def facetten_aktiv(service: Any) -> bool:
+    """Bietet der Suchdienst die Facetten der Suche Stufe 2 an (Schalter und Abbildung 3)? Im Zweifel nein."""
+    pruefen = getattr(service, "facetten_aktiv", None)
+    try:
+        return bool(pruefen()) if callable(pruefen) else False
+    except Exception:  # Facetten sind eine Zugabe
+        return False
+
+
+def stand_options(params: SearchQuery, counts: Mapping[str, int]) -> list[dict[str, Any]]:
+    """Optionen der Facette „Stand“ (mehrfach): Stände mit Treffern und die gewählten, in fester Reihenfolge."""
+    return [
+        {
+            "value": wert,
+            "label": label,
+            "kennung": wert,
+            "count": format_count(counts.get(wert, 0)),
+            "checked": wert in params.stand,
+            "url": params.url(
+                stand=[s for s in params.stand if s != wert] if wert in params.stand else [*params.stand, wert]
+            ),
+        }
+        for wert, label in STAENDE
+        if counts.get(wert) or wert in params.stand
+    ]
+
+
+def gremium_facette(params: SearchQuery, counts: Mapping[str, int]) -> list[dict[str, Any]]:
+    """Optionen der Facette „Gremium“ (eine Auswahl): „Alle Gremien“, dann die häufigsten (``GREMIEN_SICHTBAR``) und
+    ein gewähltes, auch wenn es nicht darunter ist. Ohne Gremium unter den Treffern keine Facette."""
+    if not counts and not params.committee:
+        return []
+    namen = sorted(counts, key=lambda name: (-counts[name], name))[:GREMIEN_SICHTBAR]
+    if params.committee and params.committee not in namen:
+        namen.insert(0, params.committee)
+    return [
+        {
+            "value": "",
+            "label": "Alle Gremien",
+            "count": None,
+            "checked": not params.committee,
+            "url": params.url(committee=""),
+        },
+        *(
+            {
+                "value": name,
+                "label": name,
+                "kennung": slugify(name) or "gremium",
+                "count": format_count(counts.get(name, 0)),
+                "checked": name == params.committee,
+                "url": params.url(committee=name),
+            }
+            for name in namen
+        ),
+    ]
 
 
 def _anwenden(params: SearchQuery, body: OParlBody, today: date, ausser: list[str]) -> Anwendung | None:
@@ -418,6 +538,8 @@ def _mit_gewichtung(boost: Any, gewichtung: Any) -> Any:
         place_names=gewichtung.place_names,
         place_committees=gewichtung.place_committees,
         place_factor=gewichtung.place_factor,
+        person_names=gewichtung.person_names,
+        person_factor=gewichtung.person_factor,
     )
 
 
@@ -583,4 +705,7 @@ def active_filters(params: SearchQuery, *, ohne_art: bool = False) -> list[dict[
         aktiv.append({"label": f"Art: {params.paper_type}", "url": params.url(paper_type="")})
     if params.committee:
         aktiv.append({"label": f"Gremium: {params.committee}", "url": params.url(committee="")})
+    for wert in params.stand:
+        rest = [s for s in params.stand if s != wert]
+        aktiv.append({"label": f"Stand: {_STAND_LABEL.get(wert, wert)}", "url": params.url(stand=rest)})
     return aktiv

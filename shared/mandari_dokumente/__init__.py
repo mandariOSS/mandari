@@ -4,7 +4,8 @@ mandari-dokumente: Dokumentbibliothek für Ingestor und Anwendung.
 Enthält die eine Texterkennung (Issue #530, ``docs/adr/20261004-texterkennung-shared.md``): Datei → Text mit
 pypdf, optional Mistral und Tesseract Seite für Seite mit Speicher- und Zeitgrenzen (Issue #817). Ohne
 Django- oder Datenbankbezug; Einstellungen, Abruf und Speichern bleiben beim Aufrufer. Die erste Stufe (nur die
-Textebene, ``textebene``) läuft auch allein und in einem eigenen Prozess (Issue #1107).
+Textebene, ``textebene``) läuft auch allein und in einem eigenen Prozess (Issue #1107). ``textpruefung`` erkennt
+kaputte Texte (Zeichensalat, falsche Kodierung, fast leer) und bereinigt sie (Issue #940).
 
 Dazu die Positivliste erlaubter KI-Endpunkte (``ki_hosts``, Issue #950), die Anwendung und Ingestor teilen. Sie
 hat keinen Standard: Ohne ``KI_ERLAUBTE_HOSTS`` ist jeder Host gesperrt (``STANDARD_ERLAUBTE_HOSTS`` ist leer).
@@ -27,6 +28,7 @@ from .texterkennung import (
     METHOD_PYPDF,
     METHOD_TESSERACT,
     METHOD_TEXT,
+    OCR_METHODS,
     PDF_MIME_TYPES,
     ExtractionConfig,
     ExtractionResult,
@@ -54,6 +56,7 @@ __all__ = [
     "METHOD_PYPDF",
     "METHOD_TESSERACT",
     "METHOD_TEXT",
+    "OCR_METHODS",
     "PDF_MIME_TYPES",
     "STANDARD_ERLAUBTE_HOSTS",
     "ExtractionConfig",
