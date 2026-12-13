@@ -112,8 +112,9 @@ class AdresseBestaetigenLinkView(View):
             response = render(request, self.template_name, kontext, status=410)
         else:
             response = cast(HttpResponse, super().dispatch(request, *args, **kwargs))
-        # Der Link steht in der Adresse dieser Seite: Er wandert in keinen Referer
-        response["Referrer-Policy"] = "no-referrer"
+        # Der Link steht in der Adresse dieser Seite: Er wandert an keine fremde Seite. same-origin statt no-referrer,
+        # sonst senden Browser beim Absenden des Formulars „Origin: null“, und die CSRF-Prüfung lehnt es ab (#1765).
+        response["Referrer-Policy"] = "same-origin"
         return response
 
     def _anmelden(self, request: HttpRequest) -> str:

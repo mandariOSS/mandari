@@ -897,8 +897,9 @@ class LoginLinkConfirmView(View):
         if not anmeldelink.aktiv():
             raise Http404
         response = super().dispatch(request, *args, **kwargs)
-        # Der Link steht in der Adresse dieser Seite: Er wandert in keinen Referer
-        response["Referrer-Policy"] = "no-referrer"
+        # Der Link steht in der Adresse dieser Seite: Er wandert an keine fremde Seite. same-origin statt no-referrer,
+        # sonst senden Browser beim Absenden des Formulars „Origin: null“, und die CSRF-Prüfung lehnt es ab (#1765).
+        response["Referrer-Policy"] = "same-origin"
         return response
 
     def _abgewiesen(self, request, fehler: str = LOGIN_LINK_INVALID_MESSAGE):

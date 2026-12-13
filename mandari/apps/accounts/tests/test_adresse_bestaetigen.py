@@ -256,7 +256,7 @@ class TestLinkEinloesen:
         antwort = client.get(link)
 
         assert antwort.status_code == 200
-        assert antwort["Referrer-Policy"] == "no-referrer"
+        assert antwort["Referrer-Policy"] == "same-origin"
         assert "Adresse bestätigen" in antwort.content.decode()
         assert not bestaetigt(user)
 

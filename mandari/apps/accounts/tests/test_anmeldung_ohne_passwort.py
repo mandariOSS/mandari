@@ -656,7 +656,7 @@ class TestAnmeldelink:
 
         assert seite.status_code == 200
         assert ADRESSE in seite.content.decode()
-        assert seite["Referrer-Policy"] == "no-referrer"
+        assert seite["Referrer-Policy"] == "same-origin"
         assert not angemeldet(browser), "ein Abruf (Link-Prüfer im Mailprogramm) meldet nicht an"
 
         antwort = browser.post(link)
