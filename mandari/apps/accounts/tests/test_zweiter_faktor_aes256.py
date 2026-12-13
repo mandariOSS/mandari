@@ -111,7 +111,12 @@ def test_schluessel_haengt_am_hauptschluessel() -> None:
             assert TwoFactorService().verify_2fa(user, current_code(secret)), "im Übergang mit dem vorherigen lesbar"
 
 
-@pytest.mark.parametrize("kaputt", [TWO_FACTOR_PREFIX + secrets.token_bytes(48), FERNET_PREFIX + b"A" * 120])
+# Feste Werte und feste Namen: Zufall in der Parametrisierung gibt jedem xdist-Arbeiter eine andere Testliste.
+@pytest.mark.parametrize(
+    "kaputt",
+    [TWO_FACTOR_PREFIX + bytes(range(48)), FERNET_PREFIX + b"A" * 120],
+    ids=["aes256", "fernet"],
+)
 def test_unlesbarer_wert_wird_beim_einsatz_nicht_ueberschrieben(kaputt: bytes) -> None:
     """Beide Formate: Was kein Schlüssel öffnet, gilt nicht als Klartext-Altbestand und bleibt stehen."""
     user = make_user()
