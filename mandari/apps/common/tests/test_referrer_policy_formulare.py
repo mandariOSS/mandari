@@ -23,7 +23,7 @@ SEITEN = [
     ("session_invitation_response", {"token": "ungueltig"}),
     ("work:submission_confirm", {"token": "ungueltig"}),
     ("accounts:adresse_bestaetigen_link", {"token": "ungueltig"}),
-    ("accounts:login_link_confirm", {"uidb64": "MQ", "token": "ungueltig"}),
+    ("accounts:login_link_confirm", {"uidb64": "MQ", "bindung": "x", "token": "ungueltig"}),
 ]
 
 

@@ -3,7 +3,7 @@
 
 {# Titel und Beschreibung für die Trefferliste: „Anmelden | mandari“ und „mandari - Anmeldung“ meldeten die Bing Webmaster Tools als zu kurz (Issue #939) #}
 {% block title %}Anmelden bei Work und Session{% endblock %}
-{% block meta_description %}Anmeldung bei mandari: Work für Fraktionen und politische Organisationen, Session für den Sitzungsdienst der Verwaltung, mit Passkey, Anmeldelink oder Passwort.{% endblock %}
+{% block meta_description %}Anmeldung bei mandari: Work für Fraktionen und politische Organisationen, Session für den Sitzungsdienst der Verwaltung, mit {% if anmeldelink %}Passkey, Anmeldelink{% else %}Passkey{% endif %} oder Passwort.{% endblock %}
 {% block robots %}index, follow{% endblock %}
 {% block canonical %}<link rel="canonical" href="{% kanonische_adresse 'accounts:login' %}">{% endblock %}
 {% block extra_head %}{% demo_anmeldung as demo %}{% if not demo %}{% vite_asset 'frontend/js/webauthn.ts' %}{% endif %}{% endblock %}

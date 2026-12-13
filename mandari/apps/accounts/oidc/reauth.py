@@ -36,6 +36,8 @@ SESSION_KEY = "oidc_erneute_anmeldung"
 LOGIN_TIME_KEY = "oidc_anmeldezeit"
 #: Die letzte Anmeldung in dieser Sitzung war mit zweitem Faktor (Code, Backup-Code oder Sicherheitsschlüssel)
 SECOND_FACTOR_KEY = "oidc_anmeldung_zweiter_faktor"
+#: Die letzte Anmeldung in dieser Sitzung war ein Passkey allein, ohne Code: Er ersetzt das Passwort (#1923)
+PASSKEY_ONLY_KEY = "oidc_anmeldung_nur_passkey"
 #: Höchstzahl gemerkter Wünsche je Sitzung
 MAX_PENDING = 20
 #: Steht für „jede Anfrage“, sobald mehr als :data:`MAX_PENDING` Wünsche offen sind
@@ -96,6 +98,19 @@ def mark_second_factor(request: Any) -> None:
         session[SECOND_FACTOR_KEY] = True
 
 
+def login_with_passkey_only(request: Any) -> bool:
+    """War die letzte Anmeldung in dieser Sitzung ein Passkey allein, ohne zweiten Schritt?"""
+    session = getattr(request, "session", None)
+    return bool(session is not None and session.get(PASSKEY_ONLY_KEY) is True)
+
+
+def mark_passkey_only(request: Any) -> None:
+    """Die eben abgeschlossene Anmeldung war ein Passkey allein (nach ``login``, das den Vermerk zurücksetzt)."""
+    session = getattr(request, "session", None)
+    if session is not None:
+        session[PASSKEY_ONLY_KEY] = True
+
+
 def on_user_logged_in(sender: Any, request: Any = None, user: Any = None, **kwargs: Any) -> None:
     """
     Signal ``user_logged_in``: Die Anmeldung erfüllt alle offenen Wünsche dieser Sitzung und gilt ab jetzt. Ob sie mit
@@ -105,6 +120,7 @@ def on_user_logged_in(sender: Any, request: Any = None, user: Any = None, **kwar
     if session is not None:
         session.pop(SESSION_KEY, None)
         session.pop(SECOND_FACTOR_KEY, None)
+        session.pop(PASSKEY_ONLY_KEY, None)
         session[LOGIN_TIME_KEY] = int(timezone.now().timestamp())
 
 

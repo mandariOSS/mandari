@@ -34,11 +34,11 @@
 datum = 2026-12-13
 version = ""
 bereich = "person"
-titel = "Sie melden sich ohne Passwort an: mit Passkey oder Anmeldelink."
-text = """Die Anmeldeseite hat zwei neue Wege. Mit einem Passkey melden Sie sich per Fingerabdruck, Gesicht oder Geräte-PIN an; er \
-funktioniert nur auf der echten mandari-Adresse und schützt so vor gefälschten Anmeldeseiten. Sie richten ihn unter \
-Sicherheit bei „Passkeys und Sicherheitsschlüssel“ ein, jetzt auch ohne Authenticator-App. Oder Sie lassen sich einen \
-Anmeldelink per E-Mail schicken. Ihr Passwort gilt weiter."""
+titel = "Sie melden sich ohne Passwort an: mit einem Passkey."
+text = """Mit einem Passkey melden Sie sich per Fingerabdruck, Gesicht oder Geräte-PIN an; er funktioniert nur auf der \
+echten mandari-Adresse und schützt so vor gefälschten Anmeldeseiten. Sie richten ihn unter Sicherheit bei „Passkeys und \
+Sicherheitsschlüssel“ ein, jetzt auch ohne Authenticator-App. Der Passkey ersetzt das Passwort: Nutzen Sie eine \
+Authenticator-App, fragt mandari danach weiter nach ihrem Code. Ihr Passwort gilt weiter."""
 
 [[eintrag]]
 datum = 2026-12-13

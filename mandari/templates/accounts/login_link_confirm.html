@@ -2,8 +2,8 @@
 
 {% block title %}Mit Anmeldelink anmelden{% endblock %}
 
-{% block header_title %}{% if fehler %}Anmeldelink nicht mehr gültig{% else %}Anmeldung bestätigen{% endif %}{% endblock %}
-{% block header_subtitle %}{% if fehler %}Fordere einen neuen an{% else %}Mit dem Link aus deiner E-Mail{% endif %}{% endblock %}
+{% block header_title %}{% if fehler %}Anmeldelink nicht mehr gültig{% elif anderer_browser %}Link gilt in diesem Browser nicht{% else %}Anmeldung bestätigen{% endif %}{% endblock %}
+{% block header_subtitle %}{% if fehler %}Fordere einen neuen an{% elif anderer_browser %}Fordere hier einen neuen an{% else %}Mit dem Link aus deiner E-Mail{% endif %}{% endblock %}
 
 {% block content %}
 {% if fehler %}
@@ -11,6 +11,21 @@
     <c-ui.alert variant="error">{{ fehler }}</c-ui.alert>
     <c-ui.button href="{% url 'accounts:login' %}" size="lg" full>Zur Anmeldung</c-ui.button>
 </div>
+{% elif anderer_browser %}
+{# Der Link gilt nur dort, wo er angefordert wurde. Hier hilft ein neuer Link an dieselbe Adresse; der alte bleibt für den anderen Browser gültig #}
+<form method="post" class="space-y-6">
+    {% csrf_token %}
+    <input type="hidden" name="neu" value="1">
+    <p class="text-gray-700 dark:text-gray-300">
+        Ein Anmeldelink gilt nur in dem Browser, in dem er angefordert wurde. Diesen hat ein anderer Browser oder ein
+        anderes Gerät angefordert. Wir schicken dir einen neuen an
+        <strong class="font-medium wrap-break-word">{{ konto.email }}</strong>.
+    </p>
+    <c-ui.button type="submit" size="lg" full autofocus>Neuen Link senden</c-ui.button>
+    <p class="text-sm text-gray-600 dark:text-gray-400">
+        Du hast gar keinen Link angefordert? Dann schließe diese Seite einfach.
+    </p>
+</form>
 {% else %}
 {# Erst dieser Knopf löst den Link ein: Link-Prüfer in Mailprogrammen rufen die Seite vorab auf und verbrauchen ihn so nicht #}
 <form method="post" class="space-y-6">

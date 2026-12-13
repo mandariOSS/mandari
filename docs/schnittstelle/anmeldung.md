@@ -273,7 +273,10 @@ nicht sehen darf, fehlt in Listen und Einbettungen und ergibt am Objekt 404.
 
 - Die Person braucht einen zweiten Faktor; ohne ihn führt die Autorisierung zur Einrichtung, und ein Token verliert
   den Scope, sobald der zweite Faktor entfernt ist. Maßgeblich ist die Anmeldung selbst: War sie ohne zweiten Faktor
-  (etwa weil er erst danach eingerichtet wurde), meldet sich die Person erneut an, diesmal mit Faktor.
+  (etwa weil er erst danach eingerichtet wurde), meldet sich die Person erneut an, diesmal mit Faktor. Die
+  Anmeldung mit Passkey allein zählt nicht als Anmeldung mit zweitem Faktor: Er ersetzt das Passwort. Dazu
+  gehört der Code der Authenticator-App nach dem Passkey, oder Passwort und Sicherheitsschlüssel. Hat das Konto
+  keine App, führt die Autorisierung nach der Anmeldung mit Passkey zu deren Einrichtung.
 - Liegt die Anmeldung in der Sitzung mehr als sieben Tage zurück, meldet sich die Person erneut an. Tokens mit diesem
   Scope gibt es höchstens sieben Tage nach der Anmeldung; danach endet der Refresh mit `invalid_grant`, und das letzte
   Access-Token läuft spätestens dann ab.

@@ -57,7 +57,7 @@ urlpatterns = [
     path("login/passkey/", PasskeyLoginView.as_view(), name="passkey_login"),
     path("login/link/", LoginLinkRequestView.as_view(), name="login_link_request"),
     path("login/link/gesendet/", LoginLinkSentView.as_view(), name="login_link_sent"),
-    path("login/link/<uidb64>/<token>/", LoginLinkConfirmView.as_view(), name="login_link_confirm"),
+    path("login/link/<uidb64>/<bindung>/<token>/", LoginLinkConfirmView.as_view(), name="login_link_confirm"),
     # E-Mail-Adresse nachträglich bestätigen (Issue #1923)
     path("adresse-bestaetigen/", AdresseBestaetigenView.as_view(), name="adresse_bestaetigen"),
     path("adresse-bestaetigen/<str:token>/", AdresseBestaetigenLinkView.as_view(), name="adresse_bestaetigen_link"),

@@ -97,19 +97,27 @@ Faktor: ja/nein“ nur der Administration und Mitgliedern mit
 ## Anmeldung ohne Passwort (Issue #1923)
 
 Passwörter lassen sich erraten, wiederverwenden und auf gefälschten Seiten abfragen.
-Die Anmeldeseite bietet deshalb zwei Wege ohne Passwort. Das Passwort bleibt daneben
-nutzbar.
+Die Anmeldeseite bietet deshalb die Anmeldung mit Passkey. Der Anmeldelink per E-Mail
+ist gebaut, aber ausgeschaltet (`LOGIN_LINK_ENABLED`, Standard `false`): Er soll das
+Passwort ablösen, nicht neben ihm stehen, und geht deshalb erst zusammen mit dem Ende
+der Anmeldung per Passwort an (Entscheidung vom 13.12.2026, Stufe 2 in #1923). Bis
+dahin bleibt das Passwort nutzbar.
 
 | Weg | Ablauf | Schutz vor gefälschten Seiten | Ersetzt |
 |---|---|---|---|
-| **Passkey** | „Mit Passkey anmelden“ oder Auswahl im Vorschlag des Adressfelds → Gerät prüft Fingerabdruck, Gesicht oder PIN → angemeldet | ja: Der Passkey ist an die Adresse der Installation gebunden und antwortet einer anderen Seite nicht | Passwort und zweiten Faktor |
-| **Anmeldelink** | Adresse eingeben, „Anmeldelink per E-Mail“ → Link in der Mail öffnen → „Anmelden“ bestätigen → weiter wie nach dem Passwort | teilweise: Es gibt nichts abzutippen, der Link führt immer zur echten Adresse | nur das Passwort |
+| **Passkey** | „Mit Passkey anmelden“ oder Auswahl im Vorschlag des Adressfelds → Gerät prüft Fingerabdruck, Gesicht oder PIN → mit Authenticator-App folgt ihr Code → angemeldet | ja: Der Passkey ist an die Adresse der Installation gebunden und antwortet einer anderen Seite nicht | nur das Passwort |
+| **Anmeldelink** | Adresse eingeben, „Anmeldelink per E-Mail“ → Link in der Mail öffnen → „Anmelden“ bestätigen → weiter wie nach dem Passwort | teilweise: Es gibt nichts abzutippen, der Link führt immer zur echten Adresse und gilt nur in dem Browser, der ihn angefordert hat | nur das Passwort |
 
 - **Passkey als erster Schritt** (`passkey_options`, `passkey_authenticate`): Der
   Server verlangt die Prüfung der Person am Gerät (`userVerification: required`). Ein
-  Schlüssel, der nur berührt wird, meldet so nicht an; er bleibt zweiter Schritt. Die
-  Anmeldung gilt als Anmeldung mit zweitem Faktor (Besitz des Geräts plus Merkmal oder
-  PIN), ein Code aus der Authenticator-App wird danach nicht mehr verlangt. Die
+  Schlüssel, der nur berührt wird, meldet so nicht an; er bleibt zweiter Schritt. Der
+  Passkey ersetzt das Passwort, nicht den zweiten Faktor (Entscheidung vom
+  13.12.2026): Hat das Konto eine Authenticator-App, folgt ihr Code oder ein
+  Backup-Code. Ein Schlüssel gilt in diesem zweiten Schritt nicht mehr, er war schon
+  die erste Prüfung. Bei Zwei-Faktor-Pflicht ohne App folgt deren Einrichtung: Der
+  Passkey erfüllt die Pflicht nicht. Ohne App und ohne Pflicht meldet der Passkey
+  allein an, wie ein Passwort ohne zweiten Faktor. Als Anmeldung mit zweitem Faktor
+  (geschützte Scopes des OpenID-Connect-Anbieters) zählt erst der Code. Die
   Challenge liegt nicht in der Sitzung, sondern reist signiert mit (15 Minuten gültig,
   einmalig über den Cache): Besucher der Anmeldeseite bekommen so keine Sitzung.
   Fehlversuche zählen in die Sperre je Adresse. Ohne Passwort meldet nur ein Schlüssel
@@ -128,7 +136,25 @@ nutzbar.
   Senden der Antwort gesucht, die Mail baut und
   versendet der Auftrag `apps.accounts.anmeldelink.link_senden` (Warteschlange `mail`,
   Mailart `konto.anmeldelink`). Mit dem Backend `journal` läuft er im Worker; im Journal
-  steht nur die Kennung des Kontos, weder Adresse noch Link.
+  stehen nur die Kennung des Kontos und die des Browsers, weder Adresse noch Link.
+- **Nur im anfordernden Browser:** Die Sitzung des Browsers, der den Link anfordert,
+  merkt sich eine zufällige Kennung. Der Link nennt sie, und seine Signatur schließt
+  sie ein. Ein Link, der abfließt (weitergeleitete Mail, Protokoll eines Proxys,
+  Vorschau eines fremden Dienstes), meldet auf einem anderen Gerät niemanden an.
+  Dort zeigt die Seite „Link gilt in diesem Browser nicht“ und schickt auf
+  Knopfdruck einen neuen Link an dieselbe Adresse (am Rechner angefordert, die
+  Mail am Handy geöffnet); der erste Link bleibt für seinen Browser gültig. Der
+  vorgelegte Link belegt dabei den Zugang zum Postfach: Die Anforderung zählt
+  einmal je vorgelegtem Link und nicht ins Kontingent je Adresse. Wer für eine
+  fremde Adresse Links anfordert, sperrt deren Inhaberin so nicht aus. Eine
+  Sitzung merkt sich die drei jüngsten Kennungen. Ans Netz (IP-Adresse) ist der
+  Link nicht gebunden: Die wechselt zwischen WLAN und Mobilfunk, und hinter einer
+  Adresse sitzt oft ein ganzes Büro. Grenzen: Wer das Postfach selbst mitliest,
+  fordert im eigenen Browser einen Link an; davor schützt nicht die Bindung,
+  sondern der zweite Faktor. Und der Link gilt nur unter der Adresse, unter der
+  die Mail ihn nennt (`SITE_URL` oder ein eingetragener Portal-Host): Wer ihn
+  unter einem anderen Namen der Installation anfordert, braucht den Knopf
+  „Neuen Link senden“.
 - **Nur für bestätigte Adressen:** Einen Anmeldelink bekommt nur ein Konto, dessen
   Adresse bestätigt ist, und der Link bestätigt selbst keine Adresse. Ein Konto, das
   jemand mit einer fremden Adresse und eigenem Passwort angelegt hat, öffnet er der
@@ -162,8 +188,7 @@ nutzbar.
   Person liegt.
 - **Das Ziel reist nicht in der Mail:** Wohin es nach der Anmeldung geht (`next`),
   merkt sich die Sitzung des Browsers, der den Link angefordert hat. Wer für eine
-  fremde Adresse einen Link anfordert, bestimmt nicht, wo deren Inhaberin landet. Wird
-  der Link in einem anderen Browser geöffnet, führt er zur Startseite des Kontos.
+  fremde Adresse einen Link anfordert, bestimmt nicht, wo deren Inhaberin landet.
 - **Warum ein Link und kein Code:** Einen Code tippt die Person ab, auch auf einer
   gefälschten Seite, die ihn sofort an die echte weiterreicht. Das BSI bewertet solche
   Codes deshalb als nicht phishing-resistent. Ein Link lässt sich nicht abtippen.
@@ -180,8 +205,8 @@ nutzbar.
 - **Nicht für jedes Konto:** Konten eines Anmeldedienstes (Single Sign-on) melden sich
   weiter nur über ihn an, gesperrte Konten gar nicht. In der Demo-Umgebung fehlen
   beide Wege.
-- **Schalter:** `LOGIN_LINK_ENABLED=false` nimmt den Anmeldelink weg. Die Anmeldung
-  mit Passkey hängt nicht daran.
+- **Schalter:** `LOGIN_LINK_ENABLED=true` schaltet den Anmeldelink ein (Standard aus,
+  siehe oben). Die Anmeldung mit Passkey hängt nicht daran.
 
 ## Sicherheitsschlüssel und Passkeys (WebAuthn/FIDO2)
 
@@ -219,7 +244,8 @@ nutzbar.
   `TWO_FACTOR_REQUIRE_SECURITY_KEY_FOR_SUPERUSERS` müssen Superuser einen
   Schlüssel registrieren (Umleitung auf die Verwaltungsseite) und sich damit
   anmelden. App-Codes gelten dann nicht mehr, Backup-Codes bleiben der
-  Notfallweg. Erst einschalten, wenn Schlüssel ausgegeben sind – je Person
+  Notfallweg. Nach der Anmeldung mit Passkey ist der Schlüssel schon vorgelegt; dort
+  gilt der Code der App. Erst einschalten, wenn Schlüssel ausgegeben sind – je Person
   mindestens zwei, einer davon als Reserve.
 
 ## Konfiguration
@@ -231,7 +257,7 @@ nutzbar.
 | `TWO_FACTOR_REQUIRE_SECURITY_KEY_FOR_SUPERUSERS` | `false` | Superuser nur mit Sicherheitsschlüssel |
 | `WEBAUTHN_RP_ID` | `MAIN_DOMAIN` | Relying-Party-ID (Hauptdomain ohne Port) |
 | `WEBAUTHN_RP_NAME` | `mandari` | Anzeigename im Browser-Dialog |
-| `LOGIN_LINK_ENABLED` | `true` | Anmeldelink per E-Mail anbieten (ersetzt das Passwort, nie den zweiten Faktor) |
+| `LOGIN_LINK_ENABLED` | `false` | Anmeldelink per E-Mail anbieten (ersetzt das Passwort, nie den zweiten Faktor). Aus, bis er das Passwort ablöst |
 | `ADMIN_ALLOWED_NETWORKS` | leer (keine Beschränkung) | Kommagetrennte CIDR-Netze, aus denen `/admin/` erreichbar ist, z. B. VPN-Netz und feste Büroadressen |
 
 `ADMIN_ALLOWED_NETWORKS` setzt voraus, dass der vorgelagerte Reverse-Proxy

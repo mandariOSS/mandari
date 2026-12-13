@@ -6,7 +6,7 @@
 {% block extra_head %}{% if has_security_key %}{% vite_asset 'frontend/js/webauthn.ts' %}{% endif %}{% endblock %}
 
 {% block header_title %}Zweiter Faktor{% endblock %}
-{% block header_subtitle %}{% if not has_totp %}Bestätige die Anmeldung mit deinem Passkey oder Sicherheitsschlüssel{% elif has_security_key %}Sicherheitsschlüssel oder Code aus der Authenticator-App{% else %}Gib den Code aus deiner Authenticator-App ein{% endif %}{% endblock %}
+{% block header_subtitle %}{% if nach_passkey %}Dein Passkey ersetzt das Passwort. Gib jetzt den Code aus deiner Authenticator-App ein{% elif not has_totp %}Bestätige die Anmeldung mit deinem Passkey oder Sicherheitsschlüssel{% elif has_security_key %}Sicherheitsschlüssel oder Code aus der Authenticator-App{% else %}Gib den Code aus deiner Authenticator-App ein{% endif %}{% endblock %}
 
 {% block content %}
 {% if has_security_key %}

@@ -34,9 +34,14 @@ from .views import (
     LoginTwoFactorView,
     LoginView,
     complete_login,
+    zweiter_schritt,
 )
 
 EXPIRED_MESSAGE = "Die Anmeldung ist abgelaufen. Bitte melde dich erneut an."
+#: Zweiter Schritt nach der Anmeldung mit Passkey: Der Schlüssel war schon die erste Prüfung
+NACH_PASSKEY_MESSAGE = (
+    "Nach der Anmeldung mit Passkey gilt hier der Code aus der Authenticator-App oder ein Backup-Code."
+)
 #: Schritt und Grund im Sicherheitsprotokoll für die Anmeldung mit Passkey als erstem Schritt
 PASSKEY = "Passkey"
 #: So lange nach der Anmeldung in dieser Sitzung lässt sich ein Schlüssel hinzufügen; danach erst erneut anmelden
@@ -187,9 +192,11 @@ class LoginOptionsView(View):
     http_method_names = ["post"]
 
     def post(self, request: HttpRequest) -> HttpResponse:
-        _data, user = LoginTwoFactorView()._pending(request)  # type: ignore[no-untyped-call]
+        data, user = LoginTwoFactorView()._pending(request)  # type: ignore[no-untyped-call]
         if user is None:
             return _error(EXPIRED_MESSAGE, status=401)
+        if data.get("passkey"):
+            return _error(NACH_PASSKEY_MESSAGE, status=403)
         try:
             return _options_response(webauthn_service.authentication_options(request, user))
         except webauthn_service.WebAuthnError as exc:
@@ -206,6 +213,8 @@ class LoginVerifyView(View):
         data, user = step._pending(request)  # type: ignore[no-untyped-call]
         if user is None:
             return _error(EXPIRED_MESSAGE, status=401)
+        if data.get("passkey"):
+            return _error(NACH_PASSKEY_MESSAGE, status=403)
         if step._recent_failures(user) >= MAX_2FA_FAILURES:
             request.session.pop(PENDING_2FA_SESSION_KEY, None)
             step.log_throttled(request, user)
@@ -235,9 +244,10 @@ class PasskeyOptionsView(View):
 
 class PasskeyLoginView(View):
     """
-    Anmeldung mit Passkey abschließen, ohne Passwort und ohne Code: Der Passkey gehört zum Gerät (Besitz) und wurde mit
-    PIN, Fingerabdruck oder Gesicht freigegeben (Wissen bzw. Merkmal). Das zählt als Anmeldung mit zweitem Faktor.
-    Fehlversuche zählen in die Sperre je Adresse der Anmeldeseite.
+    Anmeldung mit Passkey als erstem Schritt, ohne Adresse und ohne Passwort. Der Passkey ersetzt das Passwort, nicht
+    den zweiten Faktor (Entscheidung vom 13.12.2026): Hat das Konto eine Authenticator-App, folgt ihr Code, bei
+    Zwei-Faktor-Pflicht ohne App deren Einrichtung (``views.zweiter_schritt``). Als Anmeldung mit zweitem Faktor zählt
+    erst der Code. Fehlversuche zählen in die Sperre je Adresse der Anmeldeseite.
     """
 
     http_method_names = ["post"]
@@ -260,13 +270,16 @@ class PasskeyLoginView(View):
         hindernis = anmeldehindernis(user, weg="mit Passkey")
         if hindernis is not None:
             return _error(" ".join(hindernis.messages), status=403)
-        cast(Any, request).anmeldegrund = PASSKEY
-        # Ein angefangener zweiter Schritt (Passwort oder Anmeldelink) ist damit erledigt
-        request.session.pop(PENDING_2FA_SESSION_KEY, None)
-        anmeldung.log_attempt(request, user.email, success=True)  # type: ignore[no-untyped-call]
-        complete_login(request, user, bool(body.get("remember")), second_factor=True)
-        messages.success(request, "Erfolgreich angemeldet.")
+        remember = bool(body.get("remember"))
         next_url = safe_next_url(request, str(body.get("next") or ""))
+        schritt = zweiter_schritt(request, user, remember, next_url, grund=PASSKEY, passkey=True)
+        if schritt:
+            return JsonResponse({"redirect": reverse(schritt)})
+        anmeldung.log_attempt(request, user.email, success=True)  # type: ignore[no-untyped-call]
+        complete_login(request, user, remember)
+        # Geschützte Freigaben (OpenID Connect) führen von hier zur Einrichtung der App statt im Kreis zur Anmeldung
+        reauth.mark_passkey_only(request)
+        messages.success(request, "Erfolgreich angemeldet.")
         success_url = anmeldung.get_success_url(request, next_url or None)  # type: ignore[no-untyped-call]
         response: HttpResponse = known_device.remember(request, JsonResponse({"redirect": success_url}), user.email)
         return response
