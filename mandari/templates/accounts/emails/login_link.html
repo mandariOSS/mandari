@@ -1,0 +1,14 @@
+{% extends "emails/base_email.html" %}
+{% block subject %}Dein Anmeldelink für mandari{% endblock %}
+{% block preheader %}Mit dem Link in dieser E-Mail meldest du dich ohne Passwort an. Er gilt {{ minuten }} Minuten.{% endblock %}
+{% block content %}
+<h1 class="h1">Anmelden bei mandari</h1>
+<p>Hallo,</p>
+<p>mit diesem Link meldest du dich ohne Passwort an:</p>
+<div class="btn-wrap">
+    <a class="btn" href="{{ link }}">Bei mandari anmelden</a>
+</div>
+<p class="muted small">Der Link gilt {{ minuten }} Minuten und lässt sich einmal verwenden. Hast du einen zweiten Faktor eingerichtet, fragt mandari danach wie gewohnt.</p>
+<p>Du hast keinen Link angefordert? Dann ignoriere diese E-Mail. Ohne den Link meldet sich niemand an. Gib ihn nicht weiter: Niemand von mandari fragt dich danach.</p>
+<p>Mit freundlichen Grüßen,<br>Das Mandari-Team</p>
+{% endblock %}

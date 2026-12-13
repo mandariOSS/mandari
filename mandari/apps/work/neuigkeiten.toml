@@ -31,6 +31,16 @@
 # Version und dass keine Version fehlt.
 
 [[eintrag]]
+datum = 2026-12-13
+version = ""
+bereich = "person"
+titel = "Sie melden sich ohne Passwort an: mit Passkey oder Anmeldelink."
+text = """Die Anmeldeseite hat zwei neue Wege. Mit einem Passkey melden Sie sich per Fingerabdruck, Gesicht oder Geräte-PIN an; er \
+funktioniert nur auf der echten mandari-Adresse und schützt so vor gefälschten Anmeldeseiten. Sie richten ihn unter \
+Sicherheit bei „Passkeys und Sicherheitsschlüssel“ ein, jetzt auch ohne Authenticator-App. Oder Sie lassen sich einen \
+Anmeldelink per E-Mail schicken. Ihr Passwort gilt weiter."""
+
+[[eintrag]]
 datum = 2026-12-12
 version = "0.15.2"
 bereich = "ueberall"

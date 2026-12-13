@@ -339,6 +339,9 @@ GATUS_URL = os.environ.get("GATUS_URL", "")
 # Sicherheitsschlüssel/Passkeys (WebAuthn): Relying-Party-ID ist die Hauptdomain (gilt auch für Subdomains)
 WEBAUTHN_RP_ID = os.environ.get("WEBAUTHN_RP_ID", MAIN_DOMAIN.split(":")[0])
 WEBAUTHN_RP_NAME = os.environ.get("WEBAUTHN_RP_NAME", "mandari")
+# Anmeldelink per E-Mail (Issue #1923): ersetzt das Passwort, nie den zweiten Faktor. Standard an; aus, wenn eine
+# Installation die Anmeldung über das Postfach nicht will (die Anmeldung mit Passkey bleibt davon unberührt).
+LOGIN_LINK_ENABLED = os.environ.get("LOGIN_LINK_ENABLED", "true").strip().lower() in ("1", "true", "yes")
 # Plattform-Administration nur mit Sicherheitsschlüssel – erst einschalten, wenn Schlüssel ausgegeben sind
 TWO_FACTOR_REQUIRE_SECURITY_KEY_FOR_SUPERUSERS = os.environ.get(
     "TWO_FACTOR_REQUIRE_SECURITY_KEY_FOR_SUPERUSERS", "false"

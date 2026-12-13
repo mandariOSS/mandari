@@ -51,6 +51,7 @@ GESPERRT_IN_DER_DEMO = frozenset(
         "accounts:self_register_confirm",
         "accounts:password_reset",
         "accounts:password_reset_confirm",
+        "accounts:login_link_request",  # Anmeldelink: Die Demo-Konten haben kein Postfach
     }
 )
 

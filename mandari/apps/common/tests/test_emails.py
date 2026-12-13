@@ -341,6 +341,10 @@ def accounts_password_reset(org: Any, make_member: Any) -> dict[str, Any]:
     return {"protocol": "https", "domain": "mandari.example", "uid": "MTIz", "token": "cabc12-0123456789abcdef"}
 
 
+def accounts_login_link(org: Any, make_member: Any) -> dict[str, Any]:
+    return {"link": f"{SITE_URL}/accounts/login/link/MTIz/cabc12-0123456789abcdef/", "minuten": 15}
+
+
 def accounts_registration_existing_account(org: Any, make_member: Any) -> dict[str, Any]:
     return {
         "organization": org,
@@ -758,6 +762,7 @@ CASES = [
     MailCase("questions_answer_reminder", "emails/questions/answer_reminder.html", questions_answer_reminder),
     MailCase("questions_moderation", "emails/questions/moderation.html", questions_moderation),
     MailCase("accounts_password_reset", "accounts/emails/password_reset.html", accounts_password_reset),
+    MailCase("accounts_login_link", "accounts/emails/login_link.html", accounts_login_link),
     MailCase(
         "accounts_registration_existing_account",
         "accounts/emails/registration_existing_account.html",

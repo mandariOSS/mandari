@@ -106,11 +106,13 @@ class TestOrigin:
 
 
 class TestRegistration:
-    def test_ohne_authenticator_app_keine_registrierung(self, client: Client) -> None:
+    def test_registrierung_auch_ohne_authenticator_app(self, client: Client) -> None:
+        """Seit #1923 keine Voraussetzung mehr: Rückwege sind das Passwort und der Anmeldelink."""
         user = make_user()
         client.force_login(user)
         response = post_json(client, "accounts:webauthn_register_options")
-        assert response.status_code == 409
+        assert response.status_code == 200
+        assert "challenge" in response.json()
 
     def test_registrierung_speichert_schluessel(self, client: Client, monkeypatch: Any) -> None:
         user = make_user()
@@ -188,12 +190,13 @@ class TestRegistration:
         assert "Hardware-Schlüssel" in content
         assert "evil.example" not in content
 
-    def test_deaktivieren_der_app_entfernt_schluessel(self) -> None:
+    def test_deaktivieren_der_app_behaelt_schluessel(self) -> None:
+        """Seit #1923 hängen Schlüssel nicht mehr an der App; entfernt werden sie einzeln."""
         user = make_user()
         enable_totp(user)
         add_key(user)
         assert TwoFactorService().disable_2fa(user)
-        assert not WebAuthnCredential.objects.filter(user=user).exists()
+        assert WebAuthnCredential.objects.filter(user=user).exists()
 
 
 class TestLoginWithSecurityKey:

@@ -1,10 +1,11 @@
 /**
- * Sicherheitsschlüssel und Passkeys (WebAuthn): Registrierung im Konto und Anmeldung im zweiten Schritt.
+ * Sicherheitsschlüssel und Passkeys (WebAuthn): Registrierung im Konto, Anmeldung mit Passkey als erstem Schritt
+ * und Anmeldung im zweiten Schritt.
  *
- * Markup: `accounts/security_keys.html` (`data-webauthn-register`) und `accounts/login_2fa.html`
- * (`data-webauthn-login`) mit `data-options-url`, `data-verify-url` und `data-csrf`. Der Server liefert die
- * Optionen als JSON mit base64url-kodierten Binärfeldern (py_webauthn `options_to_json`) und prüft die
- * signierte Antwort (apps/accounts/webauthn_service.py).
+ * Markup: `accounts/security_keys.html` (`data-webauthn-register`), `accounts/login.html` (`data-passkey-login`)
+ * und `accounts/login_2fa.html` (`data-webauthn-login`) mit `data-options-url`, `data-verify-url` und `data-csrf`.
+ * Der Server liefert die Optionen als JSON mit base64url-kodierten Binärfeldern (py_webauthn `options_to_json`)
+ * und prüft die signierte Antwort (apps/accounts/webauthn_service.py).
  */
 
 import { csrfToken } from './csrf'
@@ -51,6 +52,8 @@ function creationOptions(json: JsonObject): PublicKeyCredentialCreationOptions {
     challenge: base64urlToBuffer(json.challenge as string),
     user: { ...user, id: base64urlToBuffer(user.id) },
     excludeCredentials: toDescriptors(json.excludeCredentials),
+    // Der Browser meldet, ob der Schlüssel auffindbar gespeichert wurde: Nur dann meldet er ohne Passwort an
+    extensions: { ...(json.extensions as AuthenticationExtensionsClientInputs | undefined), credProps: true },
   }
 }
 
@@ -163,5 +166,82 @@ function setup(root: HTMLElement, run: (root: HTMLElement) => Promise<void>): vo
   })
 }
 
+/** Die Challenge der Anmeldeseite gilt 15 Minuten; der Vorschlag im Adressfeld holt vorher eine frische. */
+const VORSCHLAG_ERNEUERN_MS = 10 * 60 * 1000
+
+/**
+ * Anmeldung mit Passkey als erstem Schritt (Anmeldeseite): per Knopf oder über den Vorschlag, den der Browser im
+ * Adressfeld zeigt (`autocomplete="username webauthn"`). Der Bereich bleibt verborgen, wenn der Browser keine
+ * Passkeys kann.
+ */
+function setupPasskey(root: HTMLElement): void {
+  const button = root.querySelector<HTMLButtonElement>('[data-webauthn-start]')
+  const status = root.querySelector<HTMLElement>('[data-webauthn-status]')
+  if (!button || !window.PublicKeyCredential) return
+  root.hidden = false
+  const csrf = root.dataset.csrf || csrfToken()
+  const form = root.closest('form')
+  let vorschlag: AbortController | null = null
+  let erneuern = 0
+  // Die Zeile nimmt nur Platz ein, solange dort etwas steht
+  const melde = (text: string): void => {
+    if (!status) return
+    status.textContent = text
+    status.hidden = !text
+  }
+
+  const anmelden = async (mediation?: CredentialMediationRequirement, signal?: AbortSignal): Promise<void> => {
+    const anfrage = await postJson(root.dataset.optionsUrl ?? '', csrf)
+    const credential = (await navigator.credentials.get({
+      publicKey: requestOptions(anfrage.options as JsonObject),
+      mediation,
+      signal,
+    })) as PublicKeyCredential | null
+    if (!credential) throw new Error('Es wurde keine Signatur erstellt.')
+    const result = await postJson(root.dataset.verifyUrl ?? '', csrf, {
+      credential: serializeCredential(credential),
+      beleg: anfrage.beleg,
+      remember: form?.querySelector<HTMLInputElement>('input[name="remember_me"]')?.checked ?? false,
+      next: form?.querySelector<HTMLInputElement>('input[name="next"]')?.value ?? '',
+    })
+    navigateTo(result.redirect)
+  }
+
+  const vorschlagen = async (): Promise<void> => {
+    const verfuegbar = await PublicKeyCredential.isConditionalMediationAvailable?.().catch(() => false)
+    if (!verfuegbar) return
+    const eigener = new AbortController()
+    vorschlag = eigener
+    window.clearTimeout(erneuern)
+    erneuern = window.setTimeout(() => {
+      eigener.abort()
+      void vorschlagen()
+    }, VORSCHLAG_ERNEUERN_MS)
+    try {
+      await anmelden('conditional', eigener.signal)
+    } catch (error) {
+      // Abgebrochen (Knopf, Erneuerung) oder im Vorschlag nichts gewählt: kein Fehler für die Person
+      if (eigener.signal.aborted || (error instanceof DOMException && error.name === 'NotAllowedError')) return
+      melde(describeError(error))
+    }
+  }
+
+  button.addEventListener('click', async () => {
+    vorschlag?.abort()
+    window.clearTimeout(erneuern)
+    button.disabled = true
+    melde('Bitte das Gerät entsperren oder den Sicherheitsschlüssel berühren …')
+    try {
+      await anmelden()
+    } catch (error) {
+      melde(describeError(error))
+      button.disabled = false
+      void vorschlagen()
+    }
+  })
+  void vorschlagen()
+}
+
 for (const root of document.querySelectorAll<HTMLElement>('[data-webauthn-register]')) setup(root, register)
+for (const root of document.querySelectorAll<HTMLElement>('[data-passkey-login]')) setupPasskey(root)
 for (const root of document.querySelectorAll<HTMLElement>('[data-webauthn-login]')) setup(root, login)

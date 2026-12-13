@@ -80,7 +80,7 @@ Faktor: ja/nein“ nur der Administration und Mitgliedern mit
   |---|---|
   | Passwort im Profil geändert | alle außer der, in der gewechselt wurde |
   | Passwort über den Link aus der Mail neu gesetzt | alle |
-  | Zweiter Faktor im Profil abgeschaltet | alle außer der, in der abgeschaltet wurde |
+  | Zweiter Faktor (Authenticator-App) im Profil abgeschaltet; Passkeys und Schlüssel bleiben | alle außer der, in der abgeschaltet wurde |
   | Zweiter Faktor per `reset_two_factor` zurückgesetzt | alle |
   | Konto im Admin gesperrt (`is_active` aus) | alle |
 
@@ -94,17 +94,72 @@ Faktor: ja/nein“ nur der Administration und Mitgliedern mit
   Verbindungen (Bearbeiten, Vorbereitung, Protokollnotizen) tun das über ihre
   Gruppe je Person.
 
+## Anmeldung ohne Passwort (Issue #1923)
+
+Passwörter lassen sich erraten, wiederverwenden und auf gefälschten Seiten abfragen.
+Die Anmeldeseite bietet deshalb zwei Wege ohne Passwort. Das Passwort bleibt daneben
+nutzbar.
+
+| Weg | Ablauf | Schutz vor gefälschten Seiten | Ersetzt |
+|---|---|---|---|
+| **Passkey** | „Mit Passkey anmelden“ oder Auswahl im Vorschlag des Adressfelds → Gerät prüft Fingerabdruck, Gesicht oder PIN → angemeldet | ja: Der Passkey ist an die Adresse der Installation gebunden und antwortet einer anderen Seite nicht | Passwort und zweiten Faktor |
+| **Anmeldelink** | Adresse eingeben, „Anmeldelink per E-Mail“ → Link in der Mail öffnen → „Anmelden“ bestätigen → weiter wie nach dem Passwort | teilweise: Es gibt nichts abzutippen, der Link führt immer zur echten Adresse | nur das Passwort |
+
+- **Passkey als erster Schritt** (`passkey_options`, `passkey_authenticate`): Der
+  Server verlangt die Prüfung der Person am Gerät (`userVerification: required`). Ein
+  Schlüssel, der nur berührt wird, meldet so nicht an; er bleibt zweiter Schritt. Die
+  Anmeldung gilt als Anmeldung mit zweitem Faktor (Besitz des Geräts plus Merkmal oder
+  PIN), ein Code aus der Authenticator-App wird danach nicht mehr verlangt. Die
+  Challenge liegt nicht in der Sitzung, sondern reist signiert mit (15 Minuten gültig,
+  einmalig über den Cache): Besucher der Anmeldeseite bekommen so keine Sitzung.
+  Fehlversuche zählen in die Sperre je Adresse.
+- **Anmeldelink** (`apps/accounts/anmeldelink.py`): 15 Minuten gültig, einmal
+  verwendbar, höchstens 3 Mails je Adresse und 10 je IP-Adresse und Stunde. Der Aufruf
+  des Links zeigt nur die Seite „Du meldest dich an als …“; erst der Knopf löst ihn
+  ein. Link-Prüfer in Mailprogrammen, die Links vorab aufrufen, verbrauchen ihn so
+  nicht. Jede abgeschlossene Anmeldung und jeder Passwortwechsel macht ältere Links
+  ungültig. Antwort und Antwortzeit verraten nicht, ob es zu einer Adresse ein Konto
+  gibt (Versand nach der Antwort, Mailart `konto.anmeldelink`, mit dem Backend
+  `journal` immer als Auftrag).
+- **Warum ein Link und kein Code:** Einen Code tippt die Person ab, auch auf einer
+  gefälschten Seite, die ihn sofort an die echte weiterreicht. Das BSI bewertet solche
+  Codes deshalb als nicht phishing-resistent. Ein Link lässt sich nicht abtippen.
+- **Der Link ersetzt nie den zweiten Faktor.** Wer eine Authenticator-App, einen
+  Passkey oder einen Sicherheitsschlüssel eingerichtet hat, bestätigt danach wie nach
+  dem Passwort. Ein fremder Blick ins Postfach reicht dann nicht für die Anmeldung.
+  Für Konten ohne zweiten Faktor ist das Postfach schon heute der Generalschlüssel
+  („Passwort vergessen“); der Anmeldelink ändert daran nichts.
+- **Ein registrierter Passkey schützt jeden Weg:** Sobald ein Konto einen Passkey oder
+  Sicherheitsschlüssel hat, verlangt mandari ihn (oder, falls eingerichtet, den Code
+  der Authenticator-App) auch nach dem Passwort und nach dem Anmeldelink. Deshalb zwei
+  registrieren, einen als Reserve. Geht der einzige verloren und gibt es keine App,
+  hilft die Administration mit `reset_two_factor`.
+- **Nicht für jedes Konto:** Konten eines Anmeldedienstes (Single Sign-on) melden sich
+  weiter nur über ihn an, gesperrte Konten gar nicht. In der Demo-Umgebung fehlen
+  beide Wege.
+- **Schalter:** `LOGIN_LINK_ENABLED=false` nimmt den Anmeldelink weg. Die Anmeldung
+  mit Passkey hängt nicht daran.
+
+Nächste Stufe (in #1923 beschrieben, noch nicht umgesetzt): Konten ganz ohne Passwort,
+Backup-Codes unabhängig von der Authenticator-App, eine zweite Adresse für die
+Wiederherstellung.
+
 ## Sicherheitsschlüssel und Passkeys (WebAuthn/FIDO2)
 
 - **Verwaltung** unter `/accounts/sicherheitsschluessel/` (verlinkt aus der
-  Profil-Sicherheit): Schlüssel mit Bezeichnung registrieren, auflisten,
-  mit Passwort entfernen. Voraussetzung ist eine eingerichtete
-  Authenticator-App – sie bleibt mit den Backup-Codes der Rückfall.
-  Deaktiviert jemand die App, werden auch die Schlüssel entfernt.
-- **Anmeldung:** Im zweiten Schritt erscheint „Mit Sicherheitsschlüssel
-  anmelden“, sobald ein Schlüssel registriert ist. Es gelten dieselben
-  Sperren und Protokolleinträge wie beim Code.
-- **Prüfung:** Challenges sind einmalig und fünf Minuten gültig. Die
+  Profil-Sicherheit): Passkeys und Schlüssel mit Bezeichnung registrieren, auflisten,
+  mit Passwort entfernen. Eine Authenticator-App ist dafür keine Voraussetzung mehr
+  (#1923). Schaltet jemand die App ab, bleiben Passkeys und Schlüssel bestehen.
+- **Ohne Passwort oder nur zweiter Schritt:** Ein Passkey meldet ohne Passwort an,
+  wenn er auffindbar auf dem Gerät liegt und das Gerät die Person prüft. Der Browser
+  meldet das bei der Registrierung (`credProps`); die Liste nennt Schlüssel, die das
+  nicht können, „nur als zweiter Schritt“.
+- **Anmeldung im zweiten Schritt:** Nach Passwort oder Anmeldelink erscheint „Mit
+  Sicherheitsschlüssel anmelden“, sobald ein Schlüssel registriert ist. Es gelten
+  dieselben Sperren und Protokolleinträge wie beim Code. Hat das Konto keine
+  Authenticator-App, zeigt die Seite kein Code-Feld.
+- **Prüfung:** Challenges sind einmalig und fünf Minuten gültig (Passkey als erster
+  Schritt: 15 Minuten, siehe oben). Die
   Relying-Party-ID ist die Hauptdomain, damit Schlüssel auch auf
   Organisations-Subdomains funktionieren. Anfragen von fremden Domains werden
   abgewiesen. Der Signaturzähler erkennt geklonte Schlüssel. Gespeichert werden
@@ -125,6 +180,7 @@ Faktor: ja/nein“ nur der Administration und Mitgliedern mit
 | `TWO_FACTOR_REQUIRE_SECURITY_KEY_FOR_SUPERUSERS` | `false` | Superuser nur mit Sicherheitsschlüssel |
 | `WEBAUTHN_RP_ID` | `MAIN_DOMAIN` | Relying-Party-ID (Hauptdomain ohne Port) |
 | `WEBAUTHN_RP_NAME` | `mandari` | Anzeigename im Browser-Dialog |
+| `LOGIN_LINK_ENABLED` | `true` | Anmeldelink per E-Mail anbieten (ersetzt das Passwort, nie den zweiten Faktor) |
 | `ADMIN_ALLOWED_NETWORKS` | leer (keine Beschränkung) | Kommagetrennte CIDR-Netze, aus denen `/admin/` erreichbar ist, z. B. VPN-Netz und feste Büroadressen |
 
 `ADMIN_ALLOWED_NETWORKS` setzt voraus, dass der vorgelagerte Reverse-Proxy
