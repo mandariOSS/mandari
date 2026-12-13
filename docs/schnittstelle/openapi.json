@@ -39248,6 +39248,55 @@
         ]
       }
     },
+    "/api/mandari/v1/work/{organisation}/aufgaben/{aufgabe}/": {
+      "get": {
+        "operationId": "apps_work_abfragen_aufgabe",
+        "summary": "Eine Aufgabe mit Checkliste und Zuständigen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organisation",
+            "schema": {
+              "title": "Organisation",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "aufgabe",
+            "schema": {
+              "format": "uuid",
+              "title": "Aufgabe",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkAufgabeMitDetails"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Work"
+        ],
+        "security": [
+          {
+            "mandariOidc": [
+              "work:lesen"
+            ]
+          }
+        ]
+      }
+    },
     "/api/mandari/v1/work/{organisation}/fraktionssitzungen/": {
       "get": {
         "operationId": "apps_work_abfragen_fraktionssitzungen",
@@ -39377,6 +39426,68 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/WorkFraktionssitzungMitTagesordnung"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Work"
+        ],
+        "security": [
+          {
+            "mandariOidc": [
+              "work:lesen"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{organisation}/mitglieder/": {
+      "get": {
+        "operationId": "apps_work_abfragen_mitglieder",
+        "summary": "Mitglieder einer Organisation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organisation",
+            "schema": {
+              "title": "Organisation",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkMitglieder"
                 }
               }
             }
@@ -59804,6 +59915,161 @@
         "title": "WorkAufgabe",
         "type": "object"
       },
+      "WorkAufgabeMitDetails": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "titel": {
+            "title": "Titel",
+            "type": "string"
+          },
+          "beschreibung": {
+            "title": "Beschreibung",
+            "type": "string"
+          },
+          "status": {
+            "description": "todo, in_progress oder done",
+            "title": "Status",
+            "type": "string"
+          },
+          "prioritaet": {
+            "description": "urgent, high, medium oder low",
+            "title": "Prioritaet",
+            "type": "string"
+          },
+          "erledigt": {
+            "title": "Erledigt",
+            "type": "boolean"
+          },
+          "erledigt_am": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erledigt Am"
+          },
+          "faellig_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Faellig Am"
+          },
+          "sichtbarkeit": {
+            "description": "private, shared oder organization",
+            "title": "Sichtbarkeit",
+            "type": "string"
+          },
+          "zustaendig": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Name der zuständigen Person",
+            "title": "Zustaendig"
+          },
+          "meine": {
+            "description": "Die Person hat sie angelegt, ist zuständig oder hat sie geteilt bekommen",
+            "title": "Meine",
+            "type": "boolean"
+          },
+          "geaendert_am": {
+            "format": "date-time",
+            "title": "Geaendert Am",
+            "type": "string"
+          },
+          "zustaendige": {
+            "description": "Zuständige Person zuerst, dann die weiteren Zuständigen",
+            "items": {
+              "$ref": "#/components/schemas/WorkZustaendige"
+            },
+            "title": "Zustaendige",
+            "type": "array"
+          },
+          "checkliste": {
+            "items": {
+              "$ref": "#/components/schemas/WorkChecklistenpunkt"
+            },
+            "title": "Checkliste",
+            "type": "array"
+          },
+          "antrag": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bezogenes Dokument, nur wenn die Person es sehen darf",
+            "title": "Antrag"
+          },
+          "fraktionssitzung": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bezogene Fraktionssitzung, nur wenn die Person sie sehen darf",
+            "title": "Fraktionssitzung"
+          },
+          "erstellt_am": {
+            "format": "date-time",
+            "title": "Erstellt Am",
+            "type": "string"
+          },
+          "web": {
+            "description": "Aufgabenseite der Organisation in Work",
+            "title": "Web",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "titel",
+          "beschreibung",
+          "status",
+          "prioritaet",
+          "erledigt",
+          "erledigt_am",
+          "faellig_am",
+          "sichtbarkeit",
+          "zustaendig",
+          "meine",
+          "geaendert_am",
+          "zustaendige",
+          "checkliste",
+          "antrag",
+          "fraktionssitzung",
+          "erstellt_am",
+          "web"
+        ],
+        "title": "WorkAufgabeMitDetails",
+        "type": "object"
+      },
       "WorkAufgaben": {
         "properties": {
           "data": {
@@ -59822,6 +60088,30 @@
           "meta"
         ],
         "title": "WorkAufgaben",
+        "type": "object"
+      },
+      "WorkChecklistenpunkt": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "titel": {
+            "title": "Titel",
+            "type": "string"
+          },
+          "erledigt": {
+            "title": "Erledigt",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "titel",
+          "erledigt"
+        ],
+        "title": "WorkChecklistenpunkt",
         "type": "object"
       },
       "WorkFraktionssitzung": {
@@ -59898,6 +60188,18 @@
           "protokoll_genehmigt": {
             "title": "Protokoll Genehmigt",
             "type": "boolean"
+          },
+          "meine_antwort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Antwort der Person auf die Einladung (invited, confirmed, tentative, declined, nach der Sitzung auch present, absent oder excused), ohne Einladung leer",
+            "title": "Meine Antwort"
           }
         },
         "required": [
@@ -59913,7 +60215,8 @@
           "online",
           "abgesagt",
           "absagegrund",
-          "protokoll_genehmigt"
+          "protokoll_genehmigt",
+          "meine_antwort"
         ],
         "title": "WorkFraktionssitzung",
         "type": "object"
@@ -59993,6 +60296,18 @@
             "title": "Protokoll Genehmigt",
             "type": "boolean"
           },
+          "meine_antwort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Antwort der Person auf die Einladung (invited, confirmed, tentative, declined, nach der Sitzung auch present, absent oder excused), ohne Einladung leer",
+            "title": "Meine Antwort"
+          },
           "beschreibung": {
             "title": "Beschreibung",
             "type": "string"
@@ -60025,6 +60340,7 @@
           "abgesagt",
           "absagegrund",
           "protokoll_genehmigt",
+          "meine_antwort",
           "beschreibung",
           "videolink",
           "tagesordnung"
@@ -60050,6 +60366,60 @@
           "meta"
         ],
         "title": "WorkFraktionssitzungen",
+        "type": "object"
+      },
+      "WorkMitglied": {
+        "properties": {
+          "mitgliedschaft": {
+            "description": "Kennung der Mitgliedschaft (für assigned_to, deputy und ähnliche Felder)",
+            "format": "uuid",
+            "title": "Mitgliedschaft",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rollen": {
+            "items": {
+              "$ref": "#/components/schemas/WorkRolle"
+            },
+            "title": "Rollen",
+            "type": "array"
+          },
+          "ich": {
+            "description": "Die angemeldete Person selbst",
+            "title": "Ich",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mitgliedschaft",
+          "name",
+          "rollen",
+          "ich"
+        ],
+        "title": "WorkMitglied",
+        "type": "object"
+      },
+      "WorkMitglieder": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/WorkMitglied"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/WorkSeite"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "WorkMitglieder",
         "type": "object"
       },
       "WorkOrganisation": {
@@ -60107,6 +60477,11 @@
             "description": "Adresse der Termine dieser Organisation",
             "title": "Termine",
             "type": "string"
+          },
+          "mitglieder": {
+            "description": "Adresse der Mitglieder dieser Organisation",
+            "title": "Mitglieder",
+            "type": "string"
           }
         },
         "required": [
@@ -60119,7 +60494,8 @@
           "aufgaben",
           "antraege",
           "fraktionssitzungen",
-          "termine"
+          "termine",
+          "mitglieder"
         ],
         "title": "WorkOrganisation",
         "type": "object"
@@ -60360,6 +60736,26 @@
           "beschreibung"
         ],
         "title": "WorkUnterpunkt",
+        "type": "object"
+      },
+      "WorkZustaendige": {
+        "properties": {
+          "mitgliedschaft": {
+            "description": "Kennung der Mitgliedschaft wie in …/mitglieder/ und in den Befehlen",
+            "format": "uuid",
+            "title": "Mitgliedschaft",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mitgliedschaft",
+          "name"
+        ],
+        "title": "WorkZustaendige",
         "type": "object"
       },
       "befehl.attendance.respond.v1": {

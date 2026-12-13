@@ -34,10 +34,16 @@ from apps.accounts.tests.test_login_2fa import enable_2fa
 from apps.common.tests.factories import OrganizationFactory as _OrganizationFactory
 from apps.work import abfragen, befehle
 from apps.work.befehle import aufgaben as aufgaben_befehle
-from apps.work.faction.models import FactionAgendaItem, FactionMeeting, FactionMeetingType, FactionProtocolEntry
+from apps.work.faction.models import (
+    FactionAgendaItem,
+    FactionAttendance,
+    FactionMeeting,
+    FactionMeetingType,
+    FactionProtocolEntry,
+)
 from apps.work.motions.models import DocumentFolder, Motion
 from apps.work.tasks import services as aufgaben_services
-from apps.work.tasks.models import Task
+from apps.work.tasks.models import Task, TaskChecklistItem
 from apps.work.termine.models import Termin, TerminTeilnahme
 from hub.api.openapi import build_description
 from hub.commands import get_dispatcher
@@ -355,6 +361,103 @@ class TestAufgaben:
         assert eintrag.user_id == mitglied.user.pk
 
 
+class TestAufgabe:
+    """Eine Aufgabe im Einzelnen (#1927): Checkliste, Zuständige, Bezüge nur, wenn sichtbar."""
+
+    def test_aufgabe_mit_checkliste_zustaendigen_und_bezuegen(self, org: Any, mitglied: Any, andere: Any) -> None:
+        sitzung = FactionMeeting.objects.create(
+            organization=org, title="Fraktionssitzung", start=timezone.now(), status="planned"
+        )
+        antrag = Motion.objects.create(organization=org, title="Radweg", author=mitglied, visibility="organization")
+        aufgabe = Task.objects.create(
+            organization=org,
+            title="Antrag schreiben",
+            description="Bis Freitag",
+            created_by=mitglied,
+            assigned_to=andere,
+            related_motion=antrag,
+            related_faction_meeting=sitzung,
+        )
+        aufgabe.weitere_zustaendige.add(mitglied)
+        TaskChecklistItem.objects.create(task=aufgabe, title="Zahlen holen", position=2)
+        TaskChecklistItem.objects.create(task=aufgabe, title="Entwurf", position=1, is_completed=True)
+
+        antwort = _get(_token(mitglied.user, catalog.WORK_LESEN), f"{org.slug}/aufgaben/{aufgabe.pk}/")
+        assert antwort.status_code == 200, antwort.content
+        daten = antwort.json()
+        assert daten["titel"] == "Antrag schreiben" and daten["beschreibung"] == "Bis Freitag" and daten["meine"]
+        assert [(p["titel"], p["erledigt"]) for p in daten["checkliste"]] == [
+            ("Entwurf", True),
+            ("Zahlen holen", False),
+        ]
+        assert [z["mitgliedschaft"] for z in daten["zustaendige"]] == [str(andere.pk), str(mitglied.pk)]
+        assert daten["antrag"] == str(antrag.pk) and daten["fraktionssitzung"] == str(sitzung.pk)
+        assert daten["web"].endswith(f"/work/{org.slug}/tasks/")
+
+    def test_bezug_ohne_recht_bleibt_leer(self, org: Any, make_member: Any) -> None:
+        nur_aufgaben = make_member(org, ["tasks.view"], email="nur@example.org")
+        sitzung = FactionMeeting.objects.create(organization=org, title="Sitzung", start=timezone.now())
+        antrag = Motion.objects.create(organization=org, title="Radweg", author=nur_aufgaben, visibility="organization")
+        aufgabe = Task.objects.create(
+            organization=org,
+            title="Für alle",
+            created_by=nur_aufgaben,
+            visibility="organization",
+            related_motion=antrag,
+            related_faction_meeting=sitzung,
+        )
+        daten = _get(_token(nur_aufgaben.user, catalog.WORK_LESEN), f"{org.slug}/aufgaben/{aufgabe.pk}/").json()
+        assert daten["antrag"] is None and daten["fraktionssitzung"] is None
+
+    def test_unsichtbare_und_nichtoeffentliche_aufgabe_404(self, org: Any, mitglied: Any, andere: Any) -> None:
+        sitzung = FactionMeeting.objects.create(organization=org, title="Sitzung", start=timezone.now())
+        noe = FactionAgendaItem.objects.create(meeting=sitzung, number="N1", title="Vergabe", visibility="internal")
+        privat = Task.objects.create(organization=org, title="Privat von anderen", created_by=andere)
+        aus_noe = Task.objects.create(
+            organization=org,
+            title="Aus dem NÖ-Teil",
+            created_by=mitglied,
+            related_faction_meeting=sitzung,
+            related_faction_agenda_item=noe,
+        )
+        fremd = Task.objects.create(organization=OrganizationFactory(slug="fremd"), title="Fremd", created_by=None)
+        token = _token(mitglied.user, catalog.WORK_LESEN)
+        for aufgabe in (privat, aus_noe, fremd):
+            antwort = _get(token, f"{org.slug}/aufgaben/{aufgabe.pk}/")
+            assert antwort.status_code == 404 and aufgabe.title not in antwort.content.decode()
+
+
+class TestMitglieder:
+    def test_mitglieder_mit_rollen_ohne_gaeste(self, org: Any, make_member: Any) -> None:
+        def person(email: str, vorname: str, nachname: str, rechte: tuple[str, ...] = ()) -> Any:
+            mitgliedschaft = make_member(org, list(rechte), email=email)
+            nutzer = mitgliedschaft.user
+            nutzer.first_name, nutzer.last_name = vorname, nachname
+            nutzer.save()  # Namen sind verschlüsselt, also über save()
+            return mitgliedschaft
+
+        ich = person("ich@example.org", "Ida", "Ich", ("members.view",))
+        person("bert@example.org", "Bert", "Beispiel")
+        gast = person("gast@example.org", "Gina", "Gast")
+        gast.is_guest = True
+        gast.save(update_fields=["is_guest"])
+        ehemalig = person("alt@example.org", "Anton", "Alt")
+        ehemalig.is_active = False
+        ehemalig.save(update_fields=["is_active"])
+
+        antwort = _get(_token(ich.user, catalog.WORK_LESEN), f"{org.slug}/mitglieder/")
+        assert antwort.status_code == 200, antwort.content
+        daten = antwort.json()
+        assert [(m["name"], m["ich"]) for m in daten["data"]] == [("Bert Beispiel", False), ("Ida Ich", True)]
+        assert daten["data"][1]["mitgliedschaft"] == str(ich.pk) and daten["data"][1]["rollen"]
+        assert "example.org" not in antwort.content.decode()
+        assert daten["meta"]["total"] == 2
+
+    def test_ohne_recht_403(self, org: Any, mitglied: Any) -> None:
+        antwort = _get(_token(mitglied.user, catalog.WORK_LESEN), f"{org.slug}/mitglieder/")
+        assert antwort.status_code == 403 and antwort.json()["detail"] == abfragen.KEIN_RECHT
+
+
 def _ris_top(public: bool) -> OParlAgendaItem:
     quelle, _ = OParlSource.objects.get_or_create(name="RIS", url="https://ris.example.org/system")
     body, _ = OParlBody.objects.get_or_create(
@@ -541,6 +644,20 @@ class TestFraktionssitzungen:
         ohne = make_member(org, ["tasks.view"], email="ohne@example.org")
         antwort = _get(_token(ohne.user, catalog.WORK_LESEN), f"{org.slug}/fraktionssitzungen/")
         assert antwort.status_code == 403 and antwort.json()["detail"] == abfragen.KEIN_RECHT
+
+    def test_eigene_antwort_auf_die_einladung(self, org: Any, mitglied: Any, andere: Any) -> None:
+        jetzt = timezone.now()
+        zugesagt = FactionMeeting.objects.create(
+            organization=org, title="Zugesagt", start=jetzt + timedelta(days=1), status="invited"
+        )
+        ohne = FactionMeeting.objects.create(organization=org, title="Ohne", start=jetzt + timedelta(days=2))
+        FactionAttendance.objects.create(meeting=zugesagt, membership=mitglied, status="confirmed")
+        FactionAttendance.objects.create(meeting=ohne, membership=andere, status="declined")
+        token = _token(mitglied.user, catalog.WORK_LESEN)
+
+        liste = {e["titel"]: e["meine_antwort"] for e in _get(token, f"{org.slug}/fraktionssitzungen/").json()["data"]}
+        assert liste == {"Zugesagt": "confirmed", "Ohne": None}
+        assert _get(token, f"{org.slug}/fraktionssitzungen/{zugesagt.pk}/").json()["meine_antwort"] == "confirmed"
 
 
 class TestTermine:
