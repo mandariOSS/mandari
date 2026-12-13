@@ -330,6 +330,9 @@ GATUS_URL = os.environ.get("GATUS_URL", "")
 SERVICE_LEVEL_DISK_MIN_FREE_PERCENT = float(os.environ.get("SERVICE_LEVEL_DISK_MIN_FREE_PERCENT", "10"))
 SERVICE_LEVEL_DISK_MIN_FREE_GB = float(os.environ.get("SERVICE_LEVEL_DISK_MIN_FREE_GB", "2"))
 SERVICE_LEVEL_TLS_MIN_DAYS = int(os.environ.get("SERVICE_LEVEL_TLS_MIN_DAYS", "14"))
+# Post-Quanten-Kryptografie (Issue #1924): prüfen, ob die eigenen Domains den hybriden Schlüsselaustausch
+# X25519MLKEM768 anbieten. Aus, wenn der vorgelagerte Proxy ihn (noch) nicht kann und das bekannt ist.
+SERVICE_LEVEL_TLS_HYBRID = os.environ.get("SERVICE_LEVEL_TLS_HYBRID", "true").strip().lower() in ("1", "true", "yes")
 SERVICE_LEVEL_ERROR_RATE_MAX_PERCENT = float(os.environ.get("SERVICE_LEVEL_ERROR_RATE_MAX_PERCENT", "1"))
 SERVICE_LEVEL_ERROR_RATE_MIN_REQUESTS = int(os.environ.get("SERVICE_LEVEL_ERROR_RATE_MIN_REQUESTS", "100"))
 # Zusätzliche Hosts, deren TLS-Zertifikat geprüft wird (kommagetrennt); SITE_URL wird immer geprüft
