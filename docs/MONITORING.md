@@ -725,6 +725,7 @@ Metriken der Anwendung über `METRICS_URL` (Compose: `http://mandari:8000/metric
 |---|---|---|
 | Speicherplatz Medienverzeichnis und Wurzeldateisystem | frei ≥ 10 % **und** ≥ 2 GB (`SERVICE_LEVEL_DISK_MIN_FREE_PERCENT`, `…_GB`) | `shutil.disk_usage` |
 | TLS-Zertifikate der eigenen Domains | Restlaufzeit ≥ 14 Tage (`SERVICE_LEVEL_TLS_MIN_DAYS`); auch „nicht prüfbar“ ist ein Alarm | TLS-Handschlag mit dem Host aus `SITE_URL` und `MONITOR_TLS_HOSTS` |
+| Hybrider Schlüsselaustausch der eigenen Domains | X25519MLKEM768 wird angeboten (`SERVICE_LEVEL_TLS_HYBRID`, Vorgabe an). Ein nicht erreichbarer Host zählt hier nicht, den meldet die Zeile darüber | ein einzelnes ClientHello je Host aus `SITE_URL` und `MONITOR_TLS_HOSTS`, ohne Verbindungsaufbau (`apps/common/tls_hybrid.py`); von Hand `manage.py tls_hybrid_pruefen`. Hintergrund: `docs/KRYPTOKONZEPT.md`, Abschnitt 9 |
 | Fehlerquote 5xx | ≤ 1 % bei mindestens 100 Anfragen (`SERVICE_LEVEL_ERROR_RATE_MAX_PERCENT`, `…_MIN_REQUESTS`) | `/metrics/` der laufenden Instanz (`METRICS_URL`, Vorgabe `http://127.0.0.1:8000/metrics/`) |
 | Tote Ereignisse | keine; ein Alarm je Abonnement mit Fehlerklassen. Die Zustellung löst dieselbe Prüfung sofort aus, wenn ein Ereignis tot wird (gemeinsame 24-h-Sperre) | `events_parked` (`manage.py events_dispatch --list`, danach `--retry-parked` bzw. `--discard-parked`) |
 
