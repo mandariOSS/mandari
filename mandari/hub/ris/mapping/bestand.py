@@ -79,9 +79,11 @@ from insight_core.models import (
     OParlOrganization,
     OParlPaper,
     OParlPerson,
+    PersonFraktion,
     VorgangUrheber,
 )
 from insight_core.services.file_reconcile import is_blocked
+from insight_core.services.personen_liste import PersonAngaben, angaben_fuer
 from insight_core.services.vorgang_urheber import urheber_je_vorgang
 
 #: Version der Abbildung (2: Beschlussfassung und Genehmigung der Niederschrift aus eigenen Spalten, Issue #525;
@@ -96,8 +98,9 @@ from insight_core.services.vorgang_urheber import urheber_je_vorgang
 #: Einträge, Issue #1441;
 #: 8: der Body nennt die externen Listen ``membership``, ``agendaItem``, ``consultation``, ``file`` und
 #: ``legislativeTermList``, Issue #1441;
-#: 9: ``modified`` ohne Zeitstempel der Quelle aus der letzten Änderung mit Ereignis, Issue #1229)
-VERSION: Final = 9
+#: 9: ``modified`` ohne Zeitstempel der Quelle aus der letzten Änderung mit Ereignis, Issue #1229;
+#: 10: ``mandari:faction`` an der Person, die laufende Fraktion wie in der Personenliste)
+VERSION: Final = 10
 
 #: Einbettungen dieser Abbildung: eingebetteter Typ -> Typen, die ihn intern ausgeben (OParl 1.1, Kapitel „Schema“).
 #: Der Änderungsfeed nennt danach auch das einbettende Objekt (``hub.api.changes``, Issue #1229); ein Test prüft die
@@ -477,10 +480,40 @@ class RefContext:
         # Kennung der Quelle -> Einladung oder Niederschrift, die an einer anderen oder keiner Sitzung hängt
         # (Issue #1441)
         self.file_by_ext: dict[str, OParlFile] = {}
+        # Person -> laufende Fraktion wie in der Personenliste (nur Personen mit Fraktion)
+        self.faction_by_person: dict[Any, PersonAngaben] = {}
+        # Gremien im Bestand, auf die eine gepflegte Fraktionszuordnung verweist (ohne Gelöschte)
+        self.faction_organizations: set[Any] = set()
 
     @classmethod
     def empty(cls, objects: Iterable[Any]) -> RefContext:
         return cls()
+
+    @classmethod
+    def for_persons(cls, persons: Iterable[OParlPerson]) -> RefContext:
+        """
+        Für Personen: die laufende Fraktion wie in der Personenliste des Bürgerportals (``personen_liste.angaben_fuer``,
+        wenige Abfragen je Seite). Nennt das RIS keine Fraktion, gilt die bestätigte oder gepflegte Zuordnung in mandari.
+        """
+        ctx = cls()
+        persons = list(persons)
+        if not persons:
+            return ctx
+        ctx.faction_by_person = {
+            pid: angaben
+            for pid, angaben in angaben_fuer(persons).items()
+            if angaben.fraktion is not None or angaben.fraktion_lokal is not None
+        }
+        verwiesen = {
+            organisation_id
+            for angaben in ctx.faction_by_person.values()
+            if (organisation_id := getattr(angaben.fraktion_lokal, "organisation_id", None))
+        }
+        if verwiesen:
+            ctx.faction_organizations = set(
+                OParlOrganization.objects.filter(pk__in=verwiesen, deleted=False).values_list("pk", flat=True)
+            )
+        return ctx
 
     @classmethod
     def for_meetings(cls, meetings: Iterable[OParlMeeting]) -> RefContext:
@@ -805,6 +838,44 @@ class BestandMapping:
                 "web": self.uris.web(f"personen/{person.id}/"),
                 **_timestamps(person),
                 "mandari:originalId": person.external_id,
+                "mandari:faction": self._faction(ctx.faction_by_person.get(person.id), ctx) if ctx else None,
+            }
+        )
+
+    def _faction(self, angaben: PersonAngaben | None, ctx: RefContext) -> Objekt | None:
+        """
+        Laufende Fraktion einer Person wie in der Personenliste. Viele RIS führen Fraktionen nicht als Gremium mit
+        Mitgliedschaften; dann kommt sie aus der bestätigten oder gepflegten Zuordnung in mandari (``source``
+        ``mandari``, ``note`` mit dem öffentlichen Quellenhinweis). ``organization`` nur, wenn die Fraktion als Gremium
+        im Bestand steht. Die Live-Übertragung wird nie als Quelle genannt (wie in der Personenliste).
+        """
+        if angaben is None:
+            return None
+        if angaben.fraktion is not None:
+            org = angaben.fraktion
+            return clean(
+                {
+                    "name": org.name,
+                    "shortName": org.short_name,
+                    "organization": self.uris.obj("organization", org.id),
+                    "source": "ris",
+                }
+            )
+        lokal = angaben.fraktion_lokal
+        if lokal is None:
+            return None
+        voll = getattr(lokal, "name", "") or lokal.bezeichnung
+        organisation_id = getattr(lokal, "organisation_id", None)
+        aus_ris = getattr(lokal, "quelle", "") == PersonFraktion.QUELLE_OPARL
+        return clean(
+            {
+                "name": voll,
+                "shortName": lokal.bezeichnung if lokal.bezeichnung != voll else None,
+                "organization": self.uris.obj("organization", organisation_id)
+                if organisation_id in ctx.faction_organizations
+                else None,
+                "source": "ris" if aus_ris else "mandari",
+                "note": lokal.hinweis or None,
             }
         )
 

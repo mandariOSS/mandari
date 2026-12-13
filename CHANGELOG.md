@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+### Hinzugefügt
+- Schnittstelle, Fraktion an der Person: Viele RIS führen Fraktionen nicht als Gremium mit Mitgliedschaften (Münster etwa nennt sie nirgends), Abnehmer der OParl-Schnittstelle fanden die Fraktion eines Ratsmitglieds deshalb nicht. Die Person trägt jetzt `mandari:faction` mit Name, Kurzform, Quelle (`ris` oder `mandari`) und dem öffentlichen Quellenhinweis, abgeleitet wie in der Personenliste des Bürgerportals: Mitgliedschaft in einer Fraktion laut RIS, sonst die bestätigte oder gepflegte Zuordnung. Wenige Abfragen je Seite, keine je Person; die Abbildung steigt auf Version 10. Doku: `docs/OPARL_API.md`, Abschnitt „Vendor-Attribute“.
+
 ## [0.15.2] – 2026-12-12
 
 Liefert weitere Punkte des Meilensteins 0.15 nach. Neue Funktionen sind abgeschaltet oder wirken erst nach einem Betriebsschritt aus `DEPLOYMENT.md`; ohne diesen Schritt verhält sich die Anwendung wie 0.15.1. Die Migrationen `insight_core.0082` bis `0084` laufen beim Start, `0084` legt drei Teilindizes ohne Sperre an. **Rückweg:** `deploy.sh rollback` auf 0.15.1 nur mit Blick auf Argon2id (unten unter Sicherheit).

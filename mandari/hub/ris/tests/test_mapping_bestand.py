@@ -580,3 +580,43 @@ def test_antragstellende_fraktionen(welt: dict[str, Any]) -> None:
         },
     ]
     assert pruefe(vorlage, "Paper") == []
+
+
+def test_person_nennt_ihre_laufende_fraktion(welt: dict[str, Any]) -> None:
+    """
+    ``mandari:faction`` wie die Personenliste: aus dem RIS, sonst aus der bestätigten Zuordnung in mandari mit dem
+    öffentlichen Quellenhinweis. Ohne Fraktion entfällt die Angabe.
+    """
+    from insight_core.models import PersonFraktion
+
+    pfad = f"/oparl/v1/person/{welt['person'].pk}"
+    assert "mandari:faction" not in _json(pfad)
+
+    # Zuordnung in mandari: Das RIS führt keine Fraktionen (wie Münster)
+    PersonFraktion.objects.create(
+        person=welt["person"], body=welt["body"], bezeichnung="GRÜNE", quelle=PersonFraktion.QUELLE_HAND
+    )
+    cache.clear()
+    person = _json(pfad)
+    assert person["mandari:faction"] == {"name": "GRÜNE", "source": "mandari", "note": "redaktionell gepflegt"}
+    assert pruefe(person, "Person") == []
+
+    # Fraktion als Gremium im RIS geht vor
+    fraktion = OParlOrganization.objects.create(
+        external_id=f"{RIS}/organization/8",
+        body=welt["body"],
+        name="Fraktion Bündnis 90/Die Grünen",
+        short_name="GRÜNE",
+        organization_type="Fraktion",
+    )
+    OParlMembership.objects.create(external_id=f"{RIS}/membership/8", person=welt["person"], organization=fraktion)
+    cache.clear()
+    person = _json(pfad)
+    assert person["mandari:faction"] == {
+        "name": "Fraktion Bündnis 90/Die Grünen",
+        "shortName": "GRÜNE",
+        "organization": f"{API}/organization/{fraktion.pk}",
+        "source": "ris",
+    }
+    liste = _json(f"/oparl/v1/body/{welt['body'].pk}/people")["data"]
+    assert [p["mandari:faction"]["source"] for p in liste] == ["ris"]

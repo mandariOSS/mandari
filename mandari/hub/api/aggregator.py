@@ -145,7 +145,14 @@ def _files_of(pk: uuid.UUID) -> Q:
 
 _BODY = Spec("body", OParlBody, BestandMapping.body, bestand.prepare_bodies)
 _ORGANIZATION = Spec("organization", OParlOrganization, BestandMapping.organization, bestand.prepare_organizations)
-_PERSON = Spec("person", OParlPerson, BestandMapping.person, bestand.prepare_persons, public=nur_oeffentliche)
+_PERSON = Spec(
+    "person",
+    OParlPerson,
+    BestandMapping.person,
+    bestand.prepare_persons,
+    RefContext.for_persons,
+    public=nur_oeffentliche,
+)
 _MEMBERSHIP = Spec("membership", OParlMembership, BestandMapping.membership, of_body=_memberships_of)
 _MEETING = Spec("meeting", OParlMeeting, BestandMapping.meeting, bestand.prepare_meetings, RefContext.for_meetings)
 _AGENDA_ITEM = Spec(
