@@ -23,7 +23,7 @@ from django.urls import reverse
 from webauthn.helpers import bytes_to_base64url
 from webauthn.helpers.exceptions import InvalidAuthenticationResponse
 
-from apps.accounts import anbindungen, anmeldelink, views_webauthn, webauthn_service
+from apps.accounts import anbindungen, anmeldelink, anmeldeschritt, views_webauthn, webauthn_service
 from apps.accounts.models import LoginAttempt, SecurityAuditLog, TwoFactorDevice, User, WebAuthnCredential
 from apps.accounts.oidc import reauth
 from apps.accounts.services import TwoFactorService
@@ -214,6 +214,19 @@ class TestPasskey:
         client.post(reverse("accounts:login_2fa"), {"code": aktueller_code(secret)})
 
         assert angemeldet(client)
+
+    def test_kontowechsel_mit_passkey_richtet_das_neue_konto_ein(self, client: Client, monkeypatch: Any) -> None:
+        """Angemeldet als A, erneut angemeldet mit dem Passkey von B (Pflicht ohne App): Eingerichtet wird B."""
+        client.force_login(konto("a@example.org"))
+        anderes = konto(is_staff=True)
+        pruefung_gelingt(monkeypatch)
+
+        antwort = vorlegen(client, passkey(anderes))
+
+        assert antwort.json()["redirect"] == reverse("accounts:two_factor_enroll")
+        assert not angemeldet(client), "das bisherige Konto ist abgemeldet"
+        assert client.session[anmeldeschritt.PENDING_2FA_SESSION_KEY]["user_id"] == str(anderes.pk)
+        assert client.get(reverse("accounts:two_factor_enroll")).status_code == 200
 
     def test_einrichtung_nach_dem_passkey_behaelt_dessen_weg(self, client: Client, monkeypatch: Any) -> None:
         """Pflicht ohne App: Richtet das Konto sie inzwischen anderswo ein, folgt ihr Code; ein Schlüssel gilt nicht."""
@@ -920,6 +933,40 @@ class TestAnmeldelink:
         assert len(django_mail.outbox) == voll + 1, "je vorgelegtem Link genau ein neuer"
         assert client.post(link_aus_der_mail(-1)).status_code == 302
         assert angemeldet(client)
+
+    def test_wiederholtes_anfordern_laesst_den_verschickten_link_gelten(self, client: Client) -> None:
+        """Mehrmals geklickt: Es bleibt bei einer Mail, und ihr Link gilt in diesem Browser weiter."""
+        konto()
+        anfordern(client)
+        alter = link_aus_der_mail()
+        handy = Client()
+
+        for _ in range(anmeldelink.BROWSER_HOECHSTENS + 1):
+            handy.post(alter, {"neu": "1"})
+
+        assert len(django_mail.outbox) == 2
+        assert handy.post(link_aus_der_mail(-1)).status_code == 302
+        assert angemeldet(handy)
+
+    def test_gescheiterter_auftrag_gibt_die_vormerkung_zurueck(self, client: Client, monkeypatch: Any) -> None:
+        """Kommt der Auftrag nicht zustande, sendet der nächste Versuch mit demselben Link wieder."""
+        konto()
+        anfordern(client)
+        alter = link_aus_der_mail()
+        handy = Client()
+
+        def scheitert(*args: Any) -> Any:
+            raise RuntimeError("Journal nicht erreichbar")
+
+        with monkeypatch.context() as ersatz:
+            ersatz.setattr(anmeldelink, "link_senden", SimpleNamespace(enqueue=scheitert))
+            handy.post(alter, {"neu": "1"})
+        assert len(django_mail.outbox) == 1
+
+        handy.post(alter, {"neu": "1"})
+
+        assert len(django_mail.outbox) == 2
+        assert handy.post(link_aus_der_mail(-1)).status_code == 302
 
     def test_neuer_link_nur_mit_gueltigem_link_und_innerhalb_der_grenze_je_ip(self, client: Client) -> None:
         konto()

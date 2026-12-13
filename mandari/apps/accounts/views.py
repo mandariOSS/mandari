@@ -185,6 +185,10 @@ def zweiter_schritt(request, user, remember: bool, next_url: str, *, grund: str 
     eine Authenticator-App, folgt ihr Code (oder ein Backup-Code). Ein Schlüssel gilt im zweiten Schritt dann nicht
     mehr, er war schon die erste Prüfung. Ohne App meldet der Passkey allein an, wie ein Passwort ohne zweiten Faktor.
     """
+    if request.user.is_authenticated and request.user.pk != user.pk:
+        # Kontowechsel bei erneuter Anmeldung: Das bisherige Konto ist damit abgemeldet. Sonst bearbeitete die
+        # Pflicht-Einrichtung das noch angemeldete Konto statt dieses (``TwoFactorEnrollView._subject``).
+        auth_logout(request)
     if grund:
         request.anmeldegrund = grund
         request.session[anmeldeschritt.ANMELDEGRUND] = grund
@@ -953,7 +957,7 @@ class LoginLinkConfirmView(View):
     def _neuer_link(self, request, user, token):
         """
         „Neuen Link senden“ aus einem anderen Browser. Der vorgelegte Link belegt den Zugang zum Postfach: Die
-        Anforderung zählt einmal je vorgelegtem Link (``anmeldelink.erneut_anfordern``) statt ins Kontingent je
+        Anforderung zählt einmal je vorgelegtem Link (``anmeldelink.ersatz_vormerken``) statt ins Kontingent je
         Adresse, das ein Dritter mit Anforderungen für eine fremde Adresse aufbrauchen kann. Die Grenze je
         IP-Adresse gilt weiter. Die Antwort ist dieselbe, ob eine Mail hinausgeht oder nicht.
         """
@@ -963,6 +967,10 @@ class LoginLinkConfirmView(View):
         request.session[LOGIN_LINK_NEXT_SESSION_KEY] = ""
         ziel = reverse("accounts:login_link_sent")
         if not _plaetze_belegen({f"login-link:ip:{client_ip(request)}": anmeldelink.MAILS_PER_IP_PER_HOUR}):
+            return HttpResponseRedirect(ziel)
+        # Erst vormerken, dann die neue Kennung: Ein wiederholter Klick bekäme sonst eine weitere Kennung ohne Mail und
+        # verdrängte die des schon verschickten Links aus der Sitzung (sie merkt sich nur die jüngsten)
+        if not anmeldelink.ersatz_vormerken(user, token):
             return HttpResponseRedirect(ziel)
         basis = mail_basis(request)
         bindung = anmeldelink.browser_merken(request)
@@ -998,9 +1006,8 @@ class LoginLinkConfirmView(View):
         hindernis = anmeldehindernis(user, weg="mit Anmeldelink")
         if hindernis is not None:
             return self._abgewiesen(request, " ".join(hindernis.messages))
+        # Ein anderes, noch angemeldetes Konto meldet ``zweiter_schritt`` ab; das Ziel steht deshalb schon hier fest
         next_url = self._ziel(request, user)
-        if request.user.is_authenticated and request.user.pk != user.pk:
-            auth_logout(request)
         return weiter_nach_erster_pruefung(
             request, user, bool(request.POST.get("remember_me")), next_url, grund=anmeldelink.GRUND
         )

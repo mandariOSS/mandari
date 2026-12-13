@@ -43,7 +43,7 @@ from django.conf import settings
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
-from django.tasks import task
+from django.tasks import TaskResultStatus, task
 from django.urls import reverse
 from django.utils.crypto import constant_time_compare
 from django.utils.encoding import force_bytes
@@ -184,18 +184,36 @@ def anfordern(basis: str, email: str, bindung: str) -> bool:
     return True
 
 
-def erneut_anfordern(user: Any, token: str, basis: str, bindung: str) -> bool:
+def _ersatz(user: Any, token: str) -> str:
+    return _einmalig(user, token) + ":neu"
+
+
+def ersatz_vormerken(user: Any, token: str) -> bool:
     """
-    Neuer Link für den Browser ``bindung``, angefordert mit dem gültigen Link ``token`` aus einem anderen Browser
-    (Seite „Link gilt in diesem Browser nicht“). Der vorgelegte Link belegt den Zugang zum Postfach. Darum zählt
-    die Anforderung nicht ins Kontingent je Adresse, sondern einmal je vorgelegtem Link: Wer für eine fremde
-    Adresse Links anfordert, sperrt deren Inhaberin so nicht aus. Mit jeder dieser Mails holt sie sich einen, der
-    in ihrem Browser gilt.
+    Neuen Link vormerken, angefordert mit dem gültigen Link ``token`` aus einem anderen Browser (Seite „Link gilt in
+    diesem Browser nicht“). Der vorgelegte Link belegt den Zugang zum Postfach. Darum zählt die Anforderung nicht ins
+    Kontingent je Adresse, sondern einmal je vorgelegtem Link: Wer für eine fremde Adresse Links anfordert, sperrt
+    deren Inhaberin so nicht aus. Mit jeder dieser Mails holt sie sich einen, der in ihrem Browser gilt.
+
+    ``True`` nur für die erste Anforderung. Erst dann bekommt der Browser eine neue Kennung (``browser_merken``):
+    Wiederholte Klicks verdrängten sonst die Kennung des schon verschickten Links aus der Sitzung.
     """
-    if not cache.add(_einmalig(user, token) + ":neu", True, timeout=GUELTIG_SEKUNDEN + 60):
-        return False
-    link_senden.enqueue(str(user.pk), basis, bindung)
-    return True
+    return bool(cache.add(_ersatz(user, token), True, timeout=GUELTIG_SEKUNDEN + 60))
+
+
+def erneut_anfordern(user: Any, token: str, basis: str, bindung: str) -> None:
+    """
+    Den vorgemerkten Link (``ersatz_vormerken``) für den Browser ``bindung`` in Auftrag geben. Kommt der Auftrag nicht
+    zustande oder scheitert er sofort (ohne Worker läuft er im Aufruf), gibt das die Vormerkung zurück: Sonst sendete
+    kein weiterer Versuch mit diesem Link mehr eine Mail.
+    """
+    try:
+        ergebnis = link_senden.enqueue(str(user.pk), basis, bindung)
+    except Exception:
+        cache.delete(_ersatz(user, token))
+        raise
+    if ergebnis.status == TaskResultStatus.FAILED:
+        cache.delete(_ersatz(user, token))
 
 
 @task(queue_name="mail")
