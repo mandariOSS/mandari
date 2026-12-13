@@ -1030,6 +1030,22 @@ SELF_REGISTER_MAILS_PER_IP_PER_HOUR = 10
 SELF_REGISTER_MAILS_PER_ADDRESS_PER_HOUR = 3
 
 
+def _platz_belegen(key: str, dauer: int) -> int | None:
+    """
+    Einen Platz im Zähler ``key`` belegen und den neuen Stand liefern. Anlegen und Erhöhen sind je für sich atomar:
+    Läuft der Zähler zwischen beiden ab oder legt ihn eine andere Anfrage gerade neu an, beginnt der Versuch von vorn,
+    damit keine Anfrage ungezählt bleibt. ``None``: nicht gelungen, die Anfrage gilt dann als abgewiesen.
+    """
+    for _ in range(3):
+        if cache.add(key, 1, dauer):
+            return 1
+        try:
+            return int(cache.incr(key))
+        except ValueError:  # zwischen Anlegen und Erhöhen abgelaufen
+            continue
+    return None
+
+
 def _mail_allowed(request, email: str, *, scope: str, per_ip: int, per_address: int) -> bool:
     """
     Mails an eine Adresse je IP und Adresse und Stunde drosseln (``scope`` trennt die Zähler).
@@ -1046,14 +1062,10 @@ def _mail_allowed(request, email: str, *, scope: str, per_ip: int, per_address: 
     }
     reserviert: list[str] = []
     for key, limit in limits.items():
-        cache.add(key, 0, 60 * 60)
-        try:
-            stand = cache.incr(key)
-        except ValueError:  # zwischenzeitlich abgelaufen
-            cache.add(key, 1, 60 * 60)
-            stand = 1
-        reserviert.append(key)
-        if stand > limit:
+        stand = _platz_belegen(key, 60 * 60)
+        if stand is not None:
+            reserviert.append(key)
+        if stand is None or stand > limit:
             for belegt in reserviert:
                 with contextlib.suppress(ValueError):
                     cache.decr(belegt)

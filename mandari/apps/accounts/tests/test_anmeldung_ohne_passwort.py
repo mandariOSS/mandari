@@ -594,6 +594,43 @@ class TestAnmeldelink:
         frei = anmeldelink.MAILS_PER_IP_PER_HOUR - anmeldelink.MAILS_PER_ADDRESS_PER_HOUR
         assert len(django_mail.outbox) == frei
 
+    def test_zaehler_der_gerade_ablaeuft_laesst_keine_anfrage_ungezaehlt(self, monkeypatch: Any) -> None:
+        """
+        Der Zähler läuft zwischen Anlegen und Erhöhen ab, und eine andere Anfrage legt ihn inzwischen neu an: Der
+        Versuch beginnt von vorn und zählt mit, statt als Erster zu gelten.
+        """
+        from apps.accounts import views
+
+        cache.set("zaehler", 1, 60)
+        echt = cache.incr
+        aufrufe: list[str] = []
+
+        def erst_abgelaufen(key: str, delta: int = 1) -> int:
+            aufrufe.append(key)
+            if len(aufrufe) == 1:
+                raise ValueError("abgelaufen")
+            return int(echt(key, delta))
+
+        monkeypatch.setattr(cache, "incr", erst_abgelaufen)
+
+        assert views._platz_belegen("zaehler", 60) == 2
+        assert len(aufrufe) == 2
+
+    def test_zaehler_der_sich_nicht_belegen_laesst_weist_ab(self, client: Client, monkeypatch: Any) -> None:
+        konto()
+        cache.set("zaehler", 1, 60)
+
+        def immer_abgelaufen(key: str, delta: int = 1) -> int:
+            raise ValueError("abgelaufen")
+
+        monkeypatch.setattr(cache, "incr", immer_abgelaufen)
+        from apps.accounts import views
+
+        assert views._platz_belegen("zaehler", 60) is None
+        monkeypatch.setattr(views, "_platz_belegen", lambda key, dauer: None)
+        assert anfordern(client)["Location"] == reverse("accounts:login_link_sent")
+        assert not django_mail.outbox
+
     def test_link_meldet_erst_mit_dem_knopf_an(self, client: Client) -> None:
         user = konto()
         anfordern(client)
