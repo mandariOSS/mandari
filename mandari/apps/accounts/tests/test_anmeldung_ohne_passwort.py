@@ -370,6 +370,38 @@ class TestAnmeldelink:
         assert "15 Minuten" in nachricht.body
         assert ADRESSE in client.get(mit_konto["Location"]).content.decode()
 
+    def test_versand_als_auftrag_ohne_adresse_im_journal(self, client: Client, settings: Any) -> None:
+        """Mit dem Journal der Aufträge geht die Mail erst im Worker hinaus; der Auftrag nennt nur das Konto."""
+        from apps.events.models import Task as Auftrag
+        from apps.events.task_runner import run_pending
+
+        settings.TASKS = {
+            "default": {**settings.TASKS["default"], "BACKEND": "apps.events.tasks_backend.JournalBackend"}
+        }
+        user = konto()
+
+        anfordern(client)
+
+        assert not django_mail.outbox, "die Mail ging noch in der Anfrage hinaus"
+        [auftrag] = Auftrag.objects.filter(task_path="apps.accounts.anmeldelink.link_senden")
+        assert auftrag.queue == "mail"
+        assert str(user.pk) in json.dumps(auftrag.args)
+        assert ADRESSE not in json.dumps(auftrag.args)
+
+        run_pending()
+
+        [nachricht] = django_mail.outbox
+        assert nachricht.to == [ADRESSE]
+        assert Client().post(link_aus_der_mail()).status_code == 302
+
+    def test_auftrag_sendet_nicht_an_ein_inzwischen_gesperrtes_konto(self) -> None:
+        user = konto()
+        user.is_active = False
+        user.save(update_fields=["is_active"])
+
+        assert anmeldelink.link_senden.call(str(user.pk), "https://mandari.example") is False
+        assert not django_mail.outbox
+
     def test_link_meldet_erst_mit_dem_knopf_an(self, client: Client) -> None:
         user = konto()
         anfordern(client)

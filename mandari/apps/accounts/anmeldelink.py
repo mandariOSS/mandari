@@ -13,6 +13,9 @@ Der Link ist ein signierter Wert ohne Tabelle, gebaut wie Djangos Link zum Zurü
 Passwort-Hash und an der letzten Anmeldung des Kontos. Jede abgeschlossene Anmeldung und jeder Passwortwechsel macht
 ältere Links ungültig. Dass ein Link nur einmal eingelöst wird, auch wenn danach noch der zweite Schritt aussteht,
 hält der Cache fest.
+
+Die Mail verlässt nie die Anfrage: Die Ansicht sucht nach dem Senden der Antwort das Konto (``anfordern``) und legt
+den Versand als Auftrag an (``link_senden``).
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ from django.conf import settings
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.tasks import task
 from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import base36_to_int, urlsafe_base64_decode, urlsafe_base64_encode
@@ -99,14 +103,30 @@ def einloesen(user: Any, token: str) -> bool:
     return bool(cache.add(_einmalig(user, token), True, timeout=GUELTIG_SEKUNDEN + 60))
 
 
-def senden(basis: str, email: str, next_url: str = "") -> bool:
+def anfordern(basis: str, email: str, next_url: str = "") -> bool:
     """
-    Link an ``email`` schicken, wenn es ein Konto dazu gibt, das sich so anmelden darf. ``basis`` ist die Adresse der
+    Link für ``email`` anfordern, wenn es ein Konto dazu gibt, das sich so anmelden darf. ``basis`` ist die Adresse der
     Installation, unter der die Person den Link angefordert hat (``https://…``, ohne Pfad). Läuft nach dem Senden der
     Antwort: Ob es das Konto gibt, verrät so weder die Seite noch ihre Antwortzeit.
+
+    Die Mail baut und versendet der Auftrag :func:`link_senden`. Er bekommt nur die Kennung des Kontos: Im Journal
+    der Aufträge steht weder eine Adresse noch der Link.
     """
     user = konto_fuer(email)
     if user is None:
+        return False
+    link_senden.enqueue(str(user.pk), basis, next_url)
+    return True
+
+
+@task(queue_name="mail")
+def link_senden(konto: str, basis: str, next_url: str = "") -> bool:
+    """
+    Auftrag: Mail mit dem Anmeldelink an das Konto ``konto``. Läuft im Worker, wenn Aufträge über das Journal laufen,
+    sonst sofort im Aufruf. Der Link entsteht erst hier, seine 15 Minuten zählen also ab dem Versand.
+    """
+    user = User.objects.filter(pk=konto, is_active=True).first()
+    if user is None or anmeldehindernis(user) is not None:
         return False
     context = {"link": basis.rstrip("/") + pfad(user, next_url), "minuten": GUELTIG_MINUTEN}
     html_body, body = render_email(

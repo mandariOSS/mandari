@@ -119,8 +119,10 @@ nutzbar.
   ein. Link-Prüfer in Mailprogrammen, die Links vorab aufrufen, verbrauchen ihn so
   nicht. Jede abgeschlossene Anmeldung und jeder Passwortwechsel macht ältere Links
   ungültig. Antwort und Antwortzeit verraten nicht, ob es zu einer Adresse ein Konto
-  gibt (Versand nach der Antwort, Mailart `konto.anmeldelink`, mit dem Backend
-  `journal` immer als Auftrag).
+  gibt: Das Konto wird erst nach dem Senden der Antwort gesucht, die Mail baut und
+  versendet der Auftrag `apps.accounts.anmeldelink.link_senden` (Warteschlange `mail`,
+  Mailart `konto.anmeldelink`). Mit dem Backend `journal` läuft er im Worker; im Journal
+  steht nur die Kennung des Kontos, weder Adresse noch Link.
 - **Warum ein Link und kein Code:** Einen Code tippt die Person ab, auch auf einer
   gefälschten Seite, die ihn sofort an die echte weiterreicht. Das BSI bewertet solche
   Codes deshalb als nicht phishing-resistent. Ein Link lässt sich nicht abtippen.

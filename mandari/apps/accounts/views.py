@@ -853,8 +853,8 @@ class LoginLinkRequestView(View):
         ):
             return HttpResponseRedirect(ziel)
         basis = f"{'https' if request.is_secure() else 'http'}://{request.get_host()}"
-        # Konto suchen und Mail versenden erst nach dem Senden der Antwort (wie „Passwort vergessen“)
-        return _UmleitungMitNacharbeit(ziel, [lambda: anmeldelink.senden(basis, email, next_url)])
+        # Konto suchen und den Versand als Auftrag anlegen erst nach dem Senden der Antwort (wie „Passwort vergessen“)
+        return _UmleitungMitNacharbeit(ziel, [lambda: anmeldelink.anfordern(basis, email, next_url)])
 
 
 class LoginLinkSentView(View):
