@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from typing import Any
 
 import httpx
@@ -72,6 +73,54 @@ def test_fehler(monkeypatch: pytest.MonkeyPatch, antwort: _Antwort, fehler: type
 
     with pytest.raises(fehler):
         DIENST.einbetten(["Text"])
+
+
+@override_settings(VEKTOR_DIMENSIONEN=2)
+def test_mit_versuchen_wartet_der_stapel_bei_ueberlastung(monkeypatch: pytest.MonkeyPatch) -> None:
+    antworten = [_Antwort(429), _Antwort(503), _Antwort(200, {"data": [{"index": 0, "embedding": [3.0, 4.0]}]})]
+    gewartet: list[float] = []
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: antworten.pop(0))
+    monkeypatch.setattr(einbettung.time, "sleep", gewartet.append)
+
+    vektoren = dataclasses.replace(DIENST, versuche=3).einbetten(["Text"])
+
+    assert vektoren[0] == pytest.approx([0.6, 0.8])
+    assert len(gewartet) == 2
+    assert einbettung.WARTE_ANFANG <= gewartet[0] <= 2 * einbettung.WARTE_ANFANG
+    assert 2 * einbettung.WARTE_ANFANG <= gewartet[1] <= 4 * einbettung.WARTE_ANFANG
+
+
+def test_versuche_enden_mit_dem_fehler_und_abgelehnt_wird_nie_wiederholt(monkeypatch: pytest.MonkeyPatch) -> None:
+    aufrufe: list[int] = []
+    monkeypatch.setattr(einbettung.time, "sleep", lambda _: None)
+
+    def post(*_: Any, **__: Any) -> _Antwort:
+        aufrufe.append(1)
+        return _Antwort(429)
+
+    monkeypatch.setattr(httpx, "post", post)
+    with pytest.raises(einbettung.EinbettungNichtVerfuegbarError):
+        dataclasses.replace(DIENST, versuche=4).einbetten(["Text"])
+    assert len(aufrufe) == 4
+
+    def abgelehnt(*_: Any, **__: Any) -> _Antwort:
+        aufrufe.append(1)
+        return _Antwort(401)
+
+    aufrufe.clear()
+    monkeypatch.setattr(httpx, "post", abgelehnt)
+    with pytest.raises(einbettung.EinbettungAbgelehntError):
+        dataclasses.replace(DIENST, versuche=4).einbetten(["Text"])
+    assert len(aufrufe) == 1
+
+
+def test_lauf_ueber_den_bestand_wartet_bei_ueberlastung(monkeypatch: pytest.MonkeyPatch) -> None:
+    from insight_search.management.commands import vektorindex
+
+    monkeypatch.setattr(einbettung, "dienst_fuer_dokumente", lambda: DIENST)
+
+    assert DIENST.versuche == 1
+    assert vektorindex.Command._dienst().versuche == vektorindex.VERSUCHE_BESTAND > 1
 
 
 def test_netzfehler_heisst_nicht_verfuegbar(monkeypatch: pytest.MonkeyPatch) -> None:

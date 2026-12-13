@@ -1636,6 +1636,8 @@ an der Stapelgröße `EINBETTUNG_MAX_BATCH_TOKENS` (Standard 2048): Mit 16384 ü
 4. Bestand: als eigener Prozess (nicht im Worker) `manage.py vektorindex aufbauen` (schreibt nur Abschnitte, ohne
    Einbettung; Vorgänge, Sitzungen, Tagesordnungspunkte `tops`, Dateien) und danach `manage.py vektorindex einbetten
    --parallel 4`. Beides lässt sich abbrechen und neu starten; `vektorindex status` zeigt Fortschritt und Platz.
+   Meldet der Anbieter seine Ratengrenze (429), wartet `einbetten` und versucht den Stapel erneut; mehr Stränge
+   bringen dann nichts (Hetzner: mit vier Strängen rund 130 Abschnitte je Sekunde).
    Eine Instanz, die Abschnitte vor den eigenen Abschnitten der Tagesordnungspunkte gebaut hat (Test, Staging):
    `vektorindex aufbauen --index meetings --index tops`, dann `einbetten` (die Sitzungen verlieren ihre alten
    Abschnitte mit der Tagesordnung, ihre Kopfzeile behält den Vektor). `aufbauen --index tops` entfernt auch

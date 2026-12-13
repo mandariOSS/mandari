@@ -18,6 +18,7 @@ Ausgegeben werden nur Zahlen und Kennungen, nie Inhalte.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import time
 import uuid
@@ -35,6 +36,8 @@ from insight_search.vektor import abonnement, einbettung, projektion, speicher
 INDEXE = abonnement.INDEXE
 #: Objekte je Block beim Aufbauen und Einbetten
 BLOCK = 50
+#: Versuche je Stapel im Lauf über den Bestand (Wartezeiten 2, 4, 8 … höchstens 60 s, zusammen rund 4 Minuten)
+VERSUCHE_BESTAND = 9
 #: Probesatz für ``pruefen`` und die Mindestübereinstimmung zweier Dienste desselben Modells
 PROBESATZ = "Sichere Schulwege für den Radverkehr"
 MINDEST_KOSINUS = 0.99
@@ -219,4 +222,5 @@ class Command(BaseCommand):
                 "Kein Einbettungsdienst für Dokumente: VEKTOR_LOKAL_URL bzw. bei VEKTOR_DOKUMENTE=anbieter Schlüssel "
                 "und Adresse in den KI-Einstellungen (DEPLOYMENT.md, „Vektorsuche“)."
             )
-        return dienst
+        # Ein Lauf über den Bestand wartet bei 429 oder 5xx, statt am ersten Stapel über der Ratengrenze abzubrechen
+        return dataclasses.replace(dienst, versuche=VERSUCHE_BESTAND)

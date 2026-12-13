@@ -24,7 +24,9 @@ from __future__ import annotations
 import hashlib
 import logging
 import math
+import random
 import struct
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final
@@ -43,6 +45,9 @@ ANFRAGE_TIMEOUT: Final = 1.5
 ANFRAGE_CACHE: Final = 24 * 3600
 #: Nach einem Fehler des lokalen Dienstes so lange (Sekunden) gar nicht erst fragen: Jede Suche wartete sonst
 ANFRAGE_PAUSE: Final = 60
+#: Erste und längste Wartezeit (Sekunden) vor dem nächsten Versuch eines Stapels (``versuche`` > 1)
+WARTE_ANFANG: Final = 2.0
+WARTE_HOECHSTENS: Final = 60.0
 _GESTOERT: Final = "vektor-anfrage:gestoert"
 
 
@@ -63,6 +68,10 @@ class Einbettungsdienst:
     modell: str
     api_key: str = field(default="", repr=False)
     timeout: float = 120.0
+    #: Versuche je Stapel, wenn der Dienst überlastet oder nicht erreichbar ist (HTTP 429, 5xx, Netz). 1 = sofort
+    #: aufgeben: Anfragen warten nicht, das Abonnement stellt später erneut zu. Mehr nur für Läufe über den Bestand,
+    #: die sonst am ersten 429 eines Anbieters mit Ratengrenze abbrächen.
+    versuche: int = 1
 
     @property
     def url(self) -> str:
@@ -72,8 +81,24 @@ class Einbettungsdienst:
         """Vektoren zu ``texte`` in derselben Reihenfolge, normiert; in Stapeln zu ``STAPEL``."""
         ergebnis: list[list[float]] = []
         for start in range(0, len(texte), STAPEL):
-            ergebnis.extend(self._stapel(list(texte[start : start + STAPEL]), timeout or self.timeout))
+            ergebnis.extend(self._mit_wiederholung(list(texte[start : start + STAPEL]), timeout or self.timeout))
         return ergebnis
+
+    def _mit_wiederholung(self, texte: list[str], timeout: float) -> list[list[float]]:
+        """Ein Stapel; bei Überlastung bis zu ``versuche`` Mal mit wachsender Wartezeit (abgelehnt: nie)."""
+        warte = WARTE_ANFANG
+        versuch = 1
+        while True:
+            try:
+                return self._stapel(texte, timeout)
+            except EinbettungNichtVerfuegbarError as fehler:
+                if versuch >= self.versuche:
+                    raise
+                logger.info("Vektorsuche: %s, Versuch %d von %d in %.0f s", fehler, versuch + 1, self.versuche, warte)
+                # Zufall verteilt die Stränge eines Laufs, damit sie nicht im selben Takt wiederkommen
+                time.sleep(warte * (1 + random.random()))  # noqa: S311 – Wartezeit, kein Geheimnis
+                warte = min(warte * 2, WARTE_HOECHSTENS)
+                versuch += 1
 
     def _stapel(self, texte: list[str], timeout: float) -> list[list[float]]:
         kopf = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
