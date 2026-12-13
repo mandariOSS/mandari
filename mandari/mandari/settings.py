@@ -1114,7 +1114,8 @@ if VEKTOR_DOKUMENTE not in ("lokal", "anbieter"):
     from django.core.exceptions import ImproperlyConfigured
 
     raise ImproperlyConfigured("VEKTOR_DOKUMENTE muss lokal oder anbieter sein.")
-VEKTOR_ANBIETER_MODELL = os.environ.get("VEKTOR_ANBIETER_MODELL", "bge-m3").strip()
+# Kennung beim Anbieter wie auf Hugging Face (Hetzner: "BAAI/bge-m3"; "bge-m3" lehnt er mit 401 ab)
+VEKTOR_ANBIETER_MODELL = os.environ.get("VEKTOR_ANBIETER_MODELL", "BAAI/bge-m3").strip()
 # Gewicht der Bedeutung in der Rangfusion (Wörter je Index 1,0 / 0,9 / 0,6)
 SUCHE_HYBRID_GEWICHT = float(os.environ.get("SUCHE_HYBRID_GEWICHT", "1.0"))
 
