@@ -16,6 +16,7 @@ from collections.abc import Callable
 from datetime import timedelta
 from urllib.parse import quote, urlencode
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import SESSION_KEY
 from django.contrib.auth import login as auth_login
@@ -37,6 +38,7 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.http import Http404, HttpResponseRedirect
+from django.http.request import split_domain_port
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
@@ -49,7 +51,15 @@ from django.views.generic import TemplateView
 from apps.common import module
 from apps.common.next_url import safe_next_url
 
-from . import anmeldelink, anmeldeschritt, known_device, security_audit, security_notifications, webauthn_service
+from . import (
+    adressbestaetigung,
+    anmeldelink,
+    anmeldeschritt,
+    known_device,
+    security_audit,
+    security_notifications,
+    webauthn_service,
+)
 from .anmeldeschritt import PENDING_2FA_MAX_AGE_SECONDS
 from .anmeldeschritt import PENDING_2FA_SESSION_KEY as PENDING_2FA_SESSION_KEY  # bisheriger Ort, weiter importierbar
 from .forms import LoginForm, PasswordResetForm, RegistrationForm, SetPasswordForm, anmeldehindernis
@@ -150,6 +160,8 @@ def complete_login(request, user, remember: bool, *, second_factor: bool = False
     Anmeldung abschließen: Session-Rotation, Laufzeit, Geräteliste. ``second_factor``: Die Anmeldung war mit zweitem
     Faktor (Code, Backup-Code oder Sicherheitsschlüssel); geschützte Scopes des OpenID-Connect-Anbieters verlangen das
     (#565). Das Einrichten eines Faktors bei der Anmeldung zählt nicht dazu.
+
+    Ist die Adresse des Kontos noch nicht bestätigt, weist die nächste Seite einmal darauf hin (#1923).
     """
     from .oidc import reauth as oidc_reauth
 
@@ -160,6 +172,7 @@ def complete_login(request, user, remember: bool, *, second_factor: bool = False
     request.session.set_expiry(60 * 60 * 24 * 30 if remember else 0)
     if request.session.session_key:
         SessionService.create_session(user, request, request.session.session_key)
+    adressbestaetigung.hinweis_merken(request, user)
 
 
 def weiter_nach_erster_pruefung(request, user, remember: bool, next_url: str, *, kennung: str = "", grund: str = ""):
@@ -855,7 +868,7 @@ class LoginLinkRequestView(View):
             per_address=anmeldelink.MAILS_PER_ADDRESS_PER_HOUR,
         ):
             return HttpResponseRedirect(ziel)
-        basis = f"{'https' if request.is_secure() else 'http'}://{request.get_host()}"
+        basis = mail_basis(request)
         # Konto suchen und den Versand als Auftrag anlegen erst nach dem Senden der Antwort (wie „Passwort vergessen“)
         return _UmleitungMitNacharbeit(ziel, [lambda: anmeldelink.anfordern(basis, email)])
 
@@ -884,8 +897,9 @@ class LoginLinkConfirmView(View):
         if not anmeldelink.aktiv():
             raise Http404
         response = super().dispatch(request, *args, **kwargs)
-        # Der Link steht in der Adresse dieser Seite: Er wandert in keinen Referer
-        response["Referrer-Policy"] = "no-referrer"
+        # Der Link steht in der Adresse dieser Seite: Er wandert an keine fremde Seite. same-origin statt no-referrer,
+        # sonst senden Browser beim Absenden des Formulars „Origin: null“, und die CSRF-Prüfung lehnt es ab (#1765).
+        response["Referrer-Policy"] = "same-origin"
         return response
 
     def _abgewiesen(self, request, fehler: str = LOGIN_LINK_INVALID_MESSAGE):
@@ -1044,6 +1058,22 @@ def _platz_belegen(key: str, dauer: int) -> int | None:
         except ValueError:  # zwischen Anlegen und Erhöhen abgelaufen
             continue
     return None
+
+
+def mail_basis(request) -> str:
+    """
+    Adresse der Installation für Links in Mails (``https://…``, ohne Pfad).
+
+    Nie ungeprüft der Host der Anfrage: ``ALLOWED_HOSTS`` lässt jede Subdomain der Hauptdomain zu, und der Link in
+    einer echten Mail zeigte sonst auf einen Namen, den die anfragende Person gewählt hat. Der Host der Anfrage gilt
+    nur, wenn der Betrieb ihn eingetragen hat (eigener Host eines Bürgerportals, ``PORTAL_HOSTS``): Dort liegt die
+    Sitzung der Person. Sonst ``SITE_URL``.
+    """
+    host = request.get_host()
+    domain, _port = split_domain_port(host.lower())
+    if domain and domain in getattr(settings, "PORTAL_HOSTS", {}):
+        return f"{'https' if request.is_secure() else 'http'}://{host}"
+    return str(settings.SITE_URL).rstrip("/")
 
 
 def _mail_allowed(request, email: str, *, scope: str, per_ip: int, per_address: int) -> bool:

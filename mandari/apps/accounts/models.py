@@ -430,10 +430,13 @@ class EmailVerificationToken(HashedTokenMixin, models.Model):
         return self.verified_at is None and timezone.now() < self.expires_at
 
     @classmethod
-    def create_for_user(cls, user, valid_hours: int = 48):
-        """Neuer Bestätigungslink; das Token für die Mail steht nur in ``plain_token``."""
+    def create_for_user(cls, user, valid_hours: int = 48, raw: str | None = None):
+        """
+        Neuer Bestätigungslink; das Token für die Mail steht nur in ``plain_token``. ``raw`` ist ein Token, das der
+        Aufrufer selbst erzeugt hat (``HashedTokenMixin.issue_token``), etwa mit einem Vorsatz für den Zweck.
+        """
         verification = cls(user=user, email=user.email, expires_at=timezone.now() + timedelta(hours=valid_hours))
-        verification.issue_token()
+        verification.issue_token(raw)
         verification.save()
         return verification
 

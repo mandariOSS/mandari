@@ -77,6 +77,12 @@ def login_time(request: Any) -> datetime | None:
     return datetime.fromtimestamp(value, tz=UTC)
 
 
+def login_within(request: Any, seconds: int) -> bool:
+    """Liegt die letzte Anmeldung in dieser Sitzung höchstens ``seconds`` zurück? Unbekannt zählt als zu lange her."""
+    logged_in = login_time(request)
+    return logged_in is not None and (timezone.now() - logged_in).total_seconds() <= seconds
+
+
 def login_with_second_factor(request: Any) -> bool:
     """War die letzte Anmeldung in dieser Sitzung mit zweitem Faktor?"""
     session = getattr(request, "session", None)

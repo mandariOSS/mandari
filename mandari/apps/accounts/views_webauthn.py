@@ -15,7 +15,6 @@ from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
-from django.utils import timezone
 from django.utils.http import urlencode
 from django.views import View
 
@@ -83,8 +82,7 @@ def registrierung_gesperrt(request: HttpRequest, user: User) -> str:
     """
     if not user.email_verified:
         return GESPERRT_ADRESSE
-    angemeldet = reauth.login_time(request)
-    if angemeldet is None or (timezone.now() - angemeldet).total_seconds() > REGISTRATION_FRESH_SECONDS:
+    if not reauth.login_within(request, REGISTRATION_FRESH_SECONDS):
         return GESPERRT_ANMELDUNG
     return ""
 

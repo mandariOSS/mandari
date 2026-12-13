@@ -345,6 +345,13 @@ def accounts_login_link(org: Any, make_member: Any) -> dict[str, Any]:
     return {"link": f"{SITE_URL}/accounts/login/link/MTIz/cabc12-0123456789abcdef/", "minuten": 15}
 
 
+def accounts_adresse_bestaetigen(org: Any, make_member: Any) -> dict[str, Any]:
+    return {
+        "link": f"{SITE_URL}/accounts/adresse-bestaetigen/0123456789abcdefghijklmnopqrstuvwxyzABCDEFG/",
+        "stunden": 48,
+    }
+
+
 def accounts_registration_existing_account(org: Any, make_member: Any) -> dict[str, Any]:
     return {
         "organization": org,
@@ -763,6 +770,7 @@ CASES = [
     MailCase("questions_moderation", "emails/questions/moderation.html", questions_moderation),
     MailCase("accounts_password_reset", "accounts/emails/password_reset.html", accounts_password_reset),
     MailCase("accounts_login_link", "accounts/emails/login_link.html", accounts_login_link),
+    MailCase("accounts_adresse_bestaetigen", "accounts/emails/adresse_bestaetigen.html", accounts_adresse_bestaetigen),
     MailCase(
         "accounts_registration_existing_account",
         "accounts/emails/registration_existing_account.html",

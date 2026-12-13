@@ -2,7 +2,9 @@
  * Toast-Benachrichtigungen.
  *
  * Markup liegt im Layout (`x-data="toastManager"`), Django-Messages kommen als JSON aus
- * `<script type="application/json" id="django-messages">`. `showToast()` ist global.
+ * `<script type="application/json" id="django-messages">`. `showToast()` ist global. Eine Meldung des Servers
+ * kann wie ein Hinweis auf eine Benachrichtigung `titel` und `link` tragen und mit `dauer` länger stehen (Hinweis
+ * auf die unbestätigte E-Mail-Adresse nach der Anmeldung, `templates/partials/toasts.html`).
  *
  * Eine Anzeige für alles: Rückmeldungen des Servers, Fehler von Anfragen und die Hinweise auf neue Benachrichtigungen
  * (`static/js/notifications.js`, Ereignis `show-toast` mit `titel` und `link`). Jede Meldung steht einmal da:
@@ -29,6 +31,8 @@ export interface Toast {
 export interface ToastZusatz {
   titel?: unknown
   link?: unknown
+  /** Anzeigedauer in Millisekunden für eine Meldung, die jemand lesen und anklicken soll; sonst die übliche */
+  dauer?: unknown
 }
 
 const TYPE_MAP: Record<string, ToastType> = {
@@ -41,6 +45,8 @@ const TYPE_MAP: Record<string, ToastType> = {
 }
 
 const DURATION_MS = 5000
+/** Länger steht auch eine Meldung mit eigener Dauer nicht von selbst */
+const HOECHSTDAUER_MS = 30000
 const LEAVE_MS = 300
 /** Steht der Zeiger auf den Meldungen oder liegt der Tastaturfokus darin, wird nach dieser Zeit neu geprüft */
 const NACHFRIST_MS = 1500
@@ -62,16 +68,25 @@ export function normalizeType(type: string | undefined): ToastType {
   return 'info'
 }
 
+/** Anzeigedauer einer Meldung: die übliche, mit `dauer` länger (nie kürzer, höchstens 30 s) */
+export function anzeigedauer(dauer: unknown): number {
+  if (typeof dauer !== 'number' || !Number.isFinite(dauer) || dauer <= DURATION_MS) return DURATION_MS
+  return Math.min(dauer, HOECHSTDAUER_MS)
+}
+
 export function showToast(message: string, type = 'info'): void {
   window.dispatchEvent(new CustomEvent('show-toast', { detail: { message, type: normalizeType(type) } }))
 }
 
-function djangoMessages(): Array<{ message: string; tags?: string }> {
+/** Meldung des Servers; `titel`, `link` und `dauer` sind selten (siehe `ToastZusatz`) */
+type ServerMeldung = { message: string; tags?: string } & ToastZusatz
+
+function djangoMessages(): ServerMeldung[] {
   const el = document.getElementById('django-messages')
   if (!el?.textContent) return []
   try {
     const parsed: unknown = JSON.parse(el.textContent)
-    return Array.isArray(parsed) ? (parsed as Array<{ message: string; tags?: string }>) : []
+    return Array.isArray(parsed) ? (parsed as ServerMeldung[]) : []
   } catch {
     return []
   }
@@ -161,7 +176,7 @@ export const toastManager = defineComponent(() => {
       // Kennung des Seitenstands am Container (`data-marke`), nur wenn die Seite Meldungen trägt
       const marke = (this.$root as HTMLElement).dataset.marke ?? ''
       if (meldungen.length && !schonGezeigt(marke, sitzungsspeicher())) {
-        for (const item of meldungen) this.addToast(item.message, item.tags)
+        for (const item of meldungen) this.addToast(item.message, item.tags, item)
       }
       // Eine Leiste kann per HTMX wechseln oder im schmaleren Fenster umbrechen, während eine Meldung steht
       const nachfuehren = () => {
@@ -189,8 +204,9 @@ export const toastManager = defineComponent(() => {
       // Dieselbe Meldung noch einmal (etwa der Fehler jedes regelmäßigen Abrufs): bleibt eine, nur länger
       const link = sichererLink(zusatz?.link, window.location.origin)
       const vorhanden = gleicheMeldung(this.toasts, message, art, titel, link)
+      const dauer = anzeigedauer(zusatz?.dauer)
       if (vorhanden) {
-        this.fristSetzen(vorhanden.id)
+        this.fristSetzen(vorhanden.id, dauer)
         return
       }
       const id = this.nextId++
@@ -198,7 +214,7 @@ export const toastManager = defineComponent(() => {
       const sichtbar = this.toasts.filter((t) => t.visible)
       for (const aelteste of sichtbar.slice(0, Math.max(0, sichtbar.length - MAX_SICHTBAR)))
         this.removeToast(aelteste.id)
-      this.fristSetzen(id)
+      this.fristSetzen(id, dauer)
     },
 
     /** Die Meldung bleibt stehen, solange jemand damit umgeht (Zeiger darauf, Fokus darin) */

@@ -60,7 +60,7 @@ als Text statt farbiger Pillen. Kontext: ProfileView; die bisherige Seite bleibt
                 <input type="hidden" name="action" value="update_profile">
                 <c-ui.angaben>
                     <dt>E-Mail-Adresse</dt>
-                    <dd>{{ request.user.email }}{% if request.user.email_verified %}<span class="text-gray-600 dark:text-gray-400"> · bestätigt</span>{% endif %}</dd>
+                    <dd>{{ request.user.email }}{% if request.user.email_verified %}<span class="text-gray-600 dark:text-gray-400"> · bestätigt</span>{% else %}<span class="text-gray-600 dark:text-gray-400"> · nicht bestätigt, </span><c-ui.textlink href="{% url 'accounts:adresse_bestaetigen' %}?next={{ request.get_full_path|urlencode }}">jetzt bestätigen</c-ui.textlink>{% endif %}</dd>
                 </c-ui.angaben>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <c-form.field name="first_name" id="profil-vorname" label="Vorname" value="{{ request.user.first_name }}" placeholder="Vorname" autocomplete="given-name" dicht />

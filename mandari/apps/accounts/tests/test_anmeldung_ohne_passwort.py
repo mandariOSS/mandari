@@ -415,7 +415,8 @@ class TestPasskeyRegistrierung:
         inhalt = client.get(reverse("accounts:security_keys")).content.decode()
         assert "data-webauthn-register" not in inhalt
         assert "Bestätige zuerst deine E-Mail-Adresse" in inhalt
-        assert reverse("accounts:password_reset") in inhalt
+        # Der Weg dorthin ist die eigene Seite zum Bestätigen (test_adresse_bestaetigen.py)
+        assert reverse("accounts:adresse_bestaetigen") in inhalt
 
     def test_ohne_optionen_keine_registrierung(self, client: Client, monkeypatch: Any) -> None:
         """Die Sperre sitzt bei den Optionen: Ohne sie gibt es keine Challenge, also auch keinen neuen Schlüssel."""
@@ -505,12 +506,26 @@ def anfordern(client: Client, adresse: str = ADRESSE, **angaben: Any) -> Any:
 
 def link_aus_der_mail() -> str:
     [nachricht] = django_mail.outbox
-    treffer = re.search(r"http://testserver(/accounts/login/link/\S+)", str(nachricht.body))
+    treffer = re.search(r"https?://[^/\s]+(/accounts/login/link/\S+)", str(nachricht.body))
     assert treffer, nachricht.body
     return treffer.group(1)
 
 
 class TestAnmeldelink:
+    def test_link_zeigt_auf_die_installation_nicht_auf_den_host_der_anfrage(
+        self, client: Client, settings: Any
+    ) -> None:
+        """Wer den Link unter einem selbst gewählten Namen anfordert, bringt diesen Namen nicht in die Mail."""
+        settings.SITE_URL = "https://mandari.example"
+        settings.ALLOWED_HOSTS = ["testserver", ".mandari.example"]
+        konto()
+
+        client.post(reverse("accounts:login_link_request"), {"email": ADRESSE}, HTTP_HOST="testserver:8443")
+
+        [nachricht] = django_mail.outbox
+        assert "https://mandari.example/accounts/login/link/" in str(nachricht.body)
+        assert "testserver" not in str(nachricht.body)
+
     def test_anmeldeseite_bietet_beide_wege(self, client: Client) -> None:
         seite = client.get(reverse("accounts:login")).content.decode()
         assert "Mit Passkey anmelden" in seite
@@ -641,7 +656,7 @@ class TestAnmeldelink:
 
         assert seite.status_code == 200
         assert ADRESSE in seite.content.decode()
-        assert seite["Referrer-Policy"] == "no-referrer"
+        assert seite["Referrer-Policy"] == "same-origin"
         assert not angemeldet(browser), "ein Abruf (Link-Prüfer im Mailprogramm) meldet nicht an"
 
         antwort = browser.post(link)
