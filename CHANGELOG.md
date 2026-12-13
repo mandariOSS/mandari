@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+### Geändert
+- Datenbank, früherer VACUUM für `oparl_files` (Teil 3 von #1113): Die Kandidaten der Verortung lesen `oparl_files` über einen reinen Index-Scan, der nur mit aktueller Sichtbarkeitskarte ohne Zugriff auf die Tabelle auskommt. Mit der Vorgabe von PostgreSQL (VACUUM ab 20 % toter Zeilen) veraltete sie binnen eines Tages, und die Abfrage brauchte in Produktion 104,6 s statt 0,3 s. Migration `insight_core.0087` setzt `autovacuum_vacuum_scale_factor` und `autovacuum_analyze_scale_factor` der Tabelle auf 2 % (sperrt nichts, Rückweg: `RESET`).
+
 ## [0.15.3] – 2026-12-13
 
 Schließt die Suche Stufe 2 (#940) ab und behebt Befunde aus dem Betrieb von 0.15.2. Neue Funktionen sind abgeschaltet oder wirken erst nach einem Betriebsschritt aus `DEPLOYMENT.md` (Abbildung 3 der Suchindizes, Schalter); ohne diesen Schritt verhält sich die Anwendung wie 0.15.2. Die Migrationen `insight_core.0085` und `0086` laufen beim Start: `0085` legt einen Teilindex ohne Sperre an, `0086` drei neue Tabellen. **Rückweg:** `deploy.sh rollback` auf 0.15.2. Der Teilindex aus `0085` stört das ältere Image nicht. Haben `texte_pruefen` oder `import_stadtteile` schon Zeilen geschrieben, hält die Rückfallsperre an, bis beide Tabellen mit dem laufenden Image geleert sind (`DEPLOYMENT.md`). Steht die Suche schon auf der Abbildung 3, vorher `manage.py suchindex_umbau zurueck`.
