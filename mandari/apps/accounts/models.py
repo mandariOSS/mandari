@@ -609,6 +609,51 @@ class SecurityAuditLog(models.Model):
         raise ValueError("Protokolleinträge sind unveränderbar und können nicht gelöscht werden.")
 
 
+class Rundmail(models.Model):
+    """
+    Rundmail an alle Konten (Issue #1935): Sicherheitshinweis, Betriebsmitteilung, wichtige Information oder
+    Mitteilung zum Konto, angestoßen vom System des Betreibers über die Provisioning-API v2.
+
+    Das aufrufende System schickt die fertige Mail (Betreff, HTML und Text) unter seiner eigenen Kennung ``ref``;
+    mandari legt je Konto mit bestätigter Adresse eine Mail in den Postausgang (``apps.accounts.rundmail``). Die
+    Adressen verlassen mandari nie, das aufrufende System sieht nur Anzahlen. Inhalt ohne Personenbezug, deshalb
+    unverschlüsselt; er bleibt als Nachweis, was an alle Konten ging.
+    """
+
+    class Status(models.TextChoices):
+        LAEUFT = "laeuft", "Wird eingereiht"
+        EINGEREIHT = "eingereiht", "Eingereiht"
+
+    class Kategorie(models.TextChoices):
+        SICHERHEIT = "sicherheit", "Sicherheitshinweis"
+        BETRIEB = "betrieb", "Betriebsmitteilung"
+        INFORMATION = "information", "Wichtige Information"
+        KONTO = "konto", "Mitteilung zum Konto"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    ref = models.CharField(max_length=64, unique=True, verbose_name="Kennung im aufrufenden System")
+    kategorie = models.CharField(max_length=20, choices=Kategorie.choices, verbose_name="Art")
+    betreff = models.CharField(max_length=200, verbose_name="Betreff")
+    text = models.TextField(verbose_name="Text")
+    html = models.TextField(verbose_name="HTML")
+    antwort_an = models.EmailField(blank=True, verbose_name="Antwort an")
+    angefordert_von = models.CharField(max_length=200, blank=True, verbose_name="Angefordert von")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.LAEUFT, verbose_name="Status")
+    empfaenger_anzahl = models.PositiveIntegerField(default=0, verbose_name="Empfänger beim Anlegen")
+    eingereiht_anzahl = models.PositiveIntegerField(default=0, verbose_name="Eingereiht")
+    uebersprungen_anzahl = models.PositiveIntegerField(default=0, verbose_name="Übersprungen")
+    erstellt_am = models.DateTimeField(auto_now_add=True, verbose_name="Angelegt am")
+    eingereiht_am = models.DateTimeField(blank=True, null=True, verbose_name="Eingereiht am")
+
+    class Meta:
+        verbose_name = "Rundmail"
+        verbose_name_plural = "Rundmails"
+        ordering = ["-erstellt_am"]
+
+    def __str__(self) -> str:
+        return f"{self.ref}: {self.betreff}"
+
+
 # OpenID-Connect-Anbieter (Issue #1206): eigene Modelle für django-oauth-toolkit, siehe apps/accounts/oidc/models.py
 from .oidc.models import (  # noqa: E402
     OAuthAccessToken,
@@ -632,6 +677,7 @@ __all__ = [
     "OAuthIDToken",
     "OAuthRefreshToken",
     "OAuthTokenUse",
+    "Rundmail",
     "SecurityAuditLog",
     "SecurityNotification",
     "TwoFactorDevice",
