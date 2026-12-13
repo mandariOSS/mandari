@@ -63,8 +63,9 @@ DEFAULT_QUEUE_MAX_BYTES: Final = 20 * 1024 * 1024
 #: für Adressen mit Konto. Dasselbe gilt für Sicherheitshinweise: Den Hinweis auf gesperrte Anmeldungen löst eine
 #: Anmeldung ohne Konto aus, er geht deshalb nur als Auftrag per Mail raus (``security_notifications``); die
 #: übrigen Hinweise halten so auch die Anfrage nicht mehr auf, die sie auslöst. Der Anmeldelink (#1923) folgt
-#: derselben Regel wie „Passwort vergessen“.
-ALWAYS_QUEUED: Final = ("konto.passwort", "konto.anmeldelink", "konto.sicherheit")
+#: derselben Regel wie „Passwort vergessen“. Rundmails an alle Konten (#1935) brauchen den Idempotenzschlüssel je
+#: Konto, damit ein wiederholter Auftrag niemanden zweimal anschreibt.
+ALWAYS_QUEUED: Final = ("konto.passwort", "konto.anmeldelink", "konto.sicherheit", "konto.rundmail")
 
 
 def queue_enabled(kind: str) -> bool:
