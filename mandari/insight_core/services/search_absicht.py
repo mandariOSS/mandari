@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Absicht der Eingabe erkennen (Issue #940): Gremium, Art, Jahr und Stadtteil – sichtbar und einzeln abwählbar.
+Absicht der Eingabe erkennen (Issue #940): Gremium, Art, Jahr und Stadtteil, mit dem Schalter
+``INSIGHT_SEARCH_ABSICHT_ERWEITERT`` auch Person und Zeitraum – sichtbar und einzeln abwählbar.
 
 Eine feste Regel über die eigenen Daten der Kommune, kein Sprachmodell und kein externer Dienst. Was sie erkennt,
 nennt die Suchseite über der Liste („Aus Ihrer Eingabe erkannt“), jeweils mit einem Link, der es wieder abwählt
@@ -15,6 +16,11 @@ nennt die Suchseite über der Liste („Aus Ihrer Eingabe erkannt“), jeweils m
 * **Stadtteil** („Spielplatz Hiltrup“): Ortsteile aus dem Kommunenverzeichnis und die Bezirke der Bezirksvertretungen,
   Ortsbeiräte usw. Treffer, die den Stadtteil im Titel nennen oder in seiner Bezirksvertretung beraten wurden, stehen
   weiter oben. Kein Filter; der Name bleibt ein Suchwort.
+* **Zeitraum** („Radweg seit 2024“, „Haushalt letztes Jahr“, „Spielplatz März 2025“, „2023 bis 2024“): Filter auf
+  den Zeitraum wie „Eigener Zeitraum“ in Work; die Wörter entfallen in der Wortsuche. Nicht, wenn selbst ein Zeitraum
+  gewählt ist. Eine Jahreszahl allein bleibt das Jahr oben.
+* **Person** („Radweg Anna Beispiel“): Vor- und Nachname einer Person mit laufendem Amt in der Kommune. Treffer, die
+  den Namen nennen, stehen weiter oben. Kein Filter; der Name bleibt ein Suchwort.
 
 Filter wirken nur, wenn danach noch ein Suchwort übrig bleibt („Bezirksvertretung Mitte“ allein bleibt eine Wortsuche
 und findet das Gremium selbst), und die Suchseite nimmt sie zurück, wenn unter den Treffern kein Vorgang dieses
@@ -25,10 +31,11 @@ Wortsuche, weil der Filter sie schon abdeckt. Jahr und Stadtteil ordnen nur nach
 
 from __future__ import annotations
 
+import calendar
 import re
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any, Final
 
 from insight_search.komposita import falte
@@ -51,6 +58,7 @@ __all__ = [
     "daten_der_kommune",
     "erkennen",
     "hat_artwort",
+    "personen_der_kommune",
     "stadtteile_aus",
 ]
 
@@ -125,16 +133,62 @@ MIN_NAME: Final = 4
 MAX_SPANNE: Final = 10
 ERSTES_JAHR: Final = 1990
 _JAHR: Final = re.compile(r"^(?:19|20)\d\d$")
+#: „2023-2024“, „2023–2024“ als ein Wort
+_JAHRE: Final = re.compile(r"^(?P<von>(?:19|20)\d\d)[-–](?P<bis>(?:19|20)\d\d)$")
+#: So weit in die Zukunft reicht ein Zeitraum („bis 2030“)
+JAHRE_VORAUS: Final = 5
+MONATE: Final = (
+    "Januar",
+    "Februar",
+    "März",
+    "April",
+    "Mai",
+    "Juni",
+    "Juli",
+    "August",
+    "September",
+    "Oktober",
+    "November",
+    "Dezember",
+)
+#: Monatsnamen (Vergleichsform) → Monat; Abkürzungen nur vor einer Jahreszahl, dort sind sie eindeutig
+_MONAT: Final[Mapping[str, int]] = {
+    **{falte(name): nummer for nummer, name in enumerate(MONATE, start=1)},
+    "maerz": 3,
+    "jan": 1,
+    "feb": 2,
+    "mar": 3,
+    "apr": 4,
+    "jun": 6,
+    "jul": 7,
+    "aug": 8,
+    "sep": 9,
+    "sept": 9,
+    "okt": 10,
+    "nov": 11,
+    "dez": 12,
+}
+_LETZT: Final = frozenset({"letztes", "letzten", "letzte", "letzter", "vergangenes", "vergangenen", "vergangene"})
+_DIES: Final = frozenset({"dieses", "diesem", "diesen", "laufenden", "laufendes"})
+_JAHRWORT: Final = frozenset({"jahr", "jahres", "jahre", "jahren"})
+_ZAHLWORT: Final[Mapping[str, int]] = {"zwei": 2, "drei": 3, "vier": 4, "funf": 5, "zehn": 10}
+_VORSATZ: Final = frozenset({"im", "in"})
+#: Nach „in“ („in den letzten drei Jahren“)
+_ARTIKEL: Final = frozenset({"den", "der", "dem"})
 
 
 @dataclass(frozen=True)
 class Erkannt:
-    """Eine erkannte Angabe: Art der Erkennung, Wert (Name, Art, Jahr), Stellen der Wörter, Filter oder Gewichtung."""
+    """Eine erkannte Angabe: Art der Erkennung, Wert (Name, Art, Jahr), Stellen der Wörter, Filter oder Gewichtung.
+
+    Ein Zeitraum trägt dazu ``von`` und ``bis`` (ISO-Datum, offen: ``None``)."""
 
     art: str
     wert: str
     stellen: tuple[int, ...]
     filter: bool
+    von: str | None = None
+    bis: str | None = None
 
 
 @dataclass(frozen=True)
@@ -215,6 +269,119 @@ def _hat_suchwort(absicht: Absicht, gefaltet: list[str]) -> bool:
     return any(w and w not in FUELLWOERTER for s, w in enumerate(gefaltet) if s not in belegt)
 
 
+# --- Zeitraum ---------------------------------------------------------------------------------------------
+
+
+def _monatsende(jahr: int, monat: int) -> date:
+    return date(jahr, monat, calendar.monthrange(jahr, monat)[1])
+
+
+def _zeitraum_an(
+    woerter: list[str], gefaltet: list[str], frei: set[int], start: int, heute: date
+) -> tuple[tuple[int, ...], str, date | None, date | None] | None:
+    """Ein Zeitraum ab der Stelle ``start``: (Stellen, Beschriftung, von, bis) oder ``None``."""
+
+    def wort(stelle: int) -> str | None:
+        return gefaltet[stelle] if stelle < len(gefaltet) and stelle in frei else None
+
+    def jahr(stelle: int) -> int | None:
+        if wort(stelle) is None or not _JAHR.match(woerter[stelle]):
+            return None
+        wert = int(woerter[stelle])
+        return wert if ERSTES_JAHR <= wert <= heute.year + JAHRE_VORAUS else None
+
+    def monat(stelle: int) -> int | None:
+        gefunden = wort(stelle)
+        return _MONAT.get(gefunden) if gefunden is not None else None
+
+    erstes = wort(start)
+    if erstes is None:
+        return None
+    stellen = (start,)
+    # „seit 2024“, „ab März 2024“
+    if erstes in ("seit", "ab"):
+        if (m := monat(start + 1)) is not None and (j := jahr(start + 2)) is not None:
+            return (start, start + 1, start + 2), f"{erstes} {MONATE[m - 1]} {j}", date(j, m, 1), None
+        if (j := jahr(start + 1)) is not None:
+            return (start, start + 1), f"{erstes} {j}", date(j, 1, 1), None
+    # „bis 2023“, „vor 2020“; nicht das Ende eines verworfenen Bereichs („2024 bis 2022“: Ein gültiger Bereich wäre
+    # schon an seinem ersten Jahr erkannt)
+    if erstes in ("bis", "vor") and (j := jahr(start + 1)) is not None:
+        if erstes == "bis" and start > 0 and jahr(start - 1) is not None:
+            return None
+        if erstes == "bis":
+            return (start, start + 1), f"bis {j}", None, date(j, 12, 31)
+        return (start, start + 1), f"vor {j}", None, date(j - 1, 12, 31)
+    # „zwischen 2022 und 2024“
+    if (
+        erstes == "zwischen"
+        and (j1 := jahr(start + 1)) is not None
+        and wort(start + 2) == "und"
+        and (j2 := jahr(start + 3)) is not None
+        and j1 <= j2
+    ):
+        return tuple(range(start, start + 4)), f"{j1} bis {j2}", date(j1, 1, 1), date(j2, 12, 31)
+    # „2023 bis 2024“, „2023 - 2024“, „2023–2024“
+    trenner = woerter[start + 1].lower() if start + 1 < len(woerter) else ""
+    if (
+        (j1 := jahr(start)) is not None
+        and trenner in ("bis", "-", "–")
+        and (j2 := jahr(start + 2)) is not None
+        and j1 <= j2
+    ):
+        return (start, start + 1, start + 2), f"{j1} bis {j2}", date(j1, 1, 1), date(j2, 12, 31)
+    if (spanne := _JAHRE.match(woerter[start])) is not None:
+        j1, j2 = int(spanne.group("von")), int(spanne.group("bis"))
+        if ERSTES_JAHR <= j1 <= j2 <= heute.year + JAHRE_VORAUS:
+            return stellen, f"{j1} bis {j2}", date(j1, 1, 1), date(j2, 12, 31)
+    # Ab hier darf „im“/„in“ davor stehen („im März 2025“, „im letzten Jahr“, „in den letzten 3 Jahren“)
+    anfang = start
+    if erstes in _VORSATZ:
+        anfang = start + 2 if wort(start + 1) in _ARTIKEL else start + 1
+    kopf = tuple(range(start, anfang + 1))
+    # „März 2025“
+    if (m := monat(anfang)) is not None and (j := jahr(anfang + 1)) is not None:
+        return (*kopf, anfang + 1), f"{MONATE[m - 1]} {j}", date(j, m, 1), _monatsende(j, m)
+    folgend = wort(anfang + 1)
+    if wort(anfang) in _LETZT:
+        # „letztes Jahr“, „letzten Monat“
+        if folgend in _JAHRWORT:
+            j = heute.year - 1
+            return (*kopf, anfang + 1), str(j), date(j, 1, 1), date(j, 12, 31)
+        if folgend == "monat":
+            ende = heute.replace(day=1) - timedelta(days=1)
+            return (*kopf, anfang + 1), f"{MONATE[ende.month - 1]} {ende.year}", ende.replace(day=1), ende
+        # „letzten 3 Jahren“, „letzten zwei Jahre“
+        anzahl = None
+        if folgend is not None:
+            anzahl = int(woerter[anfang + 1]) if woerter[anfang + 1].isdigit() else _ZAHLWORT.get(folgend)
+        if anzahl and 0 < anzahl <= 50 and wort(anfang + 2) in _JAHRWORT:
+            von = _jahre_zurueck(heute, anzahl)
+            return (*kopf, anfang + 1, anfang + 2), f"letzte {anzahl} Jahre", von, None
+    # „dieses Jahr“, „in diesem Jahr“
+    if wort(anfang) in _DIES and folgend in _JAHRWORT:
+        return (*kopf, anfang + 1), f"seit Januar {heute.year}", date(heute.year, 1, 1), None
+    return None
+
+
+def _jahre_zurueck(heute: date, anzahl: int) -> date:
+    try:
+        return heute.replace(year=heute.year - anzahl)
+    except ValueError:  # 29. Februar
+        return heute.replace(year=heute.year - anzahl, day=28)
+
+
+def zeitraum(
+    woerter: list[str], gefaltet: list[str], frei: set[int], heute: date
+) -> tuple[tuple[int, ...], str, date | None, date | None] | None:
+    """Der erste Zeitraum der Eingabe („seit 2024“, „März 2025“, „letztes Jahr“ …) aus freien Wörtern."""
+    for start in sorted(frei):
+        gefunden = _zeitraum_an(woerter, gefaltet, frei, start, heute)
+        if gefunden is not None:
+            return gefunden
+    return None
+
+
 def erkennen(
     eingabe: str,
     *,
@@ -227,18 +394,23 @@ def erkennen(
     arten_gewaehlt: Collection[str] = (),
     gremium_gewaehlt: bool = False,
     eigener_name: str = "",
+    erweitert: bool = False,
+    personen: Iterable[str] = (),
+    zeitraum_gewaehlt: bool = False,
 ) -> Absicht:
     """
-    Erkennt Gremium, Art, Jahr und Stadtteil in der Eingabe (reine Funktion, ohne Datenbank).
+    Erkennt Gremium, Art, Jahr und Stadtteil in der Eingabe (reine Funktion, ohne Datenbank), mit ``erweitert`` auch
+    Zeitraum und Person.
 
     Args:
         gremien: (Name, Kurzname) der Gremien der Kommune; gefiltert wird immer mit dem Namen
         stadtteile: Stadtteile der Kommune
         ohne: abgewählte Erkennungen (``ERKENNUNGEN``)
         mit_ort: Stadtteil erkennen (``ort=aus`` schaltet ab)
-        art_gewaehlt, gremium_gewaehlt: Filter schon selbst gewählt, dann keine Erkennung dafür
+        art_gewaehlt, gremium_gewaehlt, zeitraum_gewaehlt: Filter schon selbst gewählt, dann keine Erkennung dafür
         arten_gewaehlt: selbst gewählte Arten; Wörter genau dieser Arten entfallen (``artwort``, ohne Hinweis)
         eigener_name: Name der Kommune; ein Ortsteil mit einem Wort daraus als Namen zählt nicht („Münster“)
+        personen: Namen (Vor- und Nachname) der Personen mit laufendem Amt in der Kommune
     """
     woerter = eingabe.split()
     gefaltet = [falte(w) for w in woerter]
@@ -272,11 +444,37 @@ def erkennen(
                 absicht.erkannt.append(Erkannt("artwort", art, (stelle,), filter=True))
                 frei.discard(stelle)
 
+    if erweitert and "zeitraum" not in ohne and not zeitraum_gewaehlt:
+        gefunden_zeitraum = zeitraum(woerter, gefaltet, frei, heute)
+        if gefunden_zeitraum is not None:
+            stellen, beschriftung, von, bis = gefunden_zeitraum
+            absicht.erkannt.append(
+                Erkannt(
+                    "zeitraum",
+                    beschriftung,
+                    stellen,
+                    filter=True,
+                    von=von.isoformat() if von else None,
+                    bis=bis.isoformat() if bis else None,
+                )
+            )
+            frei -= set(stellen)
+
     # Filter nur, wenn danach noch gesucht wird; sonst der zuletzt erkannte zuerst zurück
     while absicht.filter and not _hat_suchwort(absicht, gefaltet):
         zurueck = absicht.filter[-1]
         absicht.erkannt.remove(zurueck)
         frei |= set(zurueck.stellen)
+
+    if erweitert and "person" not in ohne:
+        namen_der_personen = {
+            falte(name): name for name in personen if len(name.split()) >= 2 and len(falte(name)) >= MIN_NAME
+        }
+        gefunden_person = _finde(woerter, gefaltet, frei, namen_der_personen)
+        if gefunden_person is not None:
+            stellen, name = gefunden_person
+            absicht.erkannt.append(Erkannt("person", name, stellen, filter=False))
+            frei -= set(stellen)
 
     if "jahr" not in ohne:
         for stelle in sorted(frei):
@@ -365,11 +563,33 @@ def daten_der_kommune(body: OParlBody) -> tuple[list[tuple[str, str]], list[Stad
     return daten if daten is not None else laden()
 
 
+def personen_der_kommune(body: OParlBody) -> list[str]:
+    """Namen (Vor- und Nachname) der Personen mit laufendem Amt in der Kommune; eine Stunde zwischengespeichert."""
+    from django.core.cache import cache
+
+    def laden() -> list[str]:
+        from hub.ris import selectors as ris
+
+        namen: list[str] = []
+        for name, vorname, nachname in ris.public_persons([body]).values_list("name", "given_name", "family_name"):
+            # Vor- und Nachname zusammen haben Vorrang; fehlt einer, der ganze Name (sonst fiele die Person heraus)
+            voll = " ".join(f"{vorname or ''} {nachname or ''}".split())
+            if len(voll.split()) < 2:
+                voll = " ".join(str(name or "").split())
+            if len(voll.split()) >= 2:
+                namen.append(voll)
+        return sorted(set(namen))
+
+    daten: list[str] | None = cache.get_or_set(f"suche:absicht:personen:{body.pk}", laden, CACHE_SEKUNDEN)
+    return daten if daten is not None else laden()
+
+
 # --- Anwenden auf der Suchseite ------------------------------------------------------------------------
 
 #: Faktoren der Gewichtung (wie der Bezug in Work: nur die Reihenfolge, nie die Treffermenge)
 JAHR_FAKTOR: Final = 1.5
 ORT_FAKTOR: Final = 1.5
+PERSON_FAKTOR: Final = 1.5
 
 
 @dataclass
@@ -381,10 +601,12 @@ class Anwendung:
     hinweise: list[dict[str, str]]
     art: str = ""
     gremium: str = ""
+    #: Erkannter Zeitraum (Beschriftung); die Daten stehen in ``params`` (``date_from``/``date_to``, ``period=frei``)
+    zeitraum: str = ""
 
     @property
     def filtert(self) -> bool:
-        return bool(self.art or self.gremium)
+        return bool(self.art or self.gremium or self.zeitraum)
 
 
 def anwenden(params: SearchQuery, body: OParlBody, heute: date, *, ausser: Collection[str] = ()) -> Anwendung | None:
@@ -396,20 +618,25 @@ def anwenden(params: SearchQuery, body: OParlBody, heute: date, *, ausser: Colle
     vorkommt). Art nur auf Reitern mit Vorgängen, Gremium nicht bei Personen und Gremien, Jahr und Stadtteil nur bei
     Sortierung nach Relevanz: Sonst wirkten sie nicht und nähmen der Wortsuche nur Wörter.
     """
+    from django.conf import settings
+
     from hub.ris.vorlagennummer import sieht_wie_nummer_aus
 
+    from .search_filters import PERIOD_CUSTOM
     from .search_ranking import RelationBoost
 
     if not params.query or sieht_wie_nummer_aus(params.query):
         return None
     ausser = list(ausser)
+    erweitert = bool(getattr(settings, "INSIGHT_SEARCH_ABSICHT_ERWEITERT", False))
     if params.result_type not in ("", "papers", "files"):
         ausser.append("art")
     if params.result_type in ("persons", "organizations"):
         ausser.append("gremium")
     if params.sort != "relevance":
-        ausser += ["jahr", "stadtteil"]
+        ausser += ["jahr", "stadtteil", "person"]
     gremien, stadtteile = daten_der_kommune(body)
+    personen = personen_der_kommune(body) if erweitert and "person" not in [*params.ohne, *ausser] else []
     absicht = erkennen(
         params.query,
         heute=heute,
@@ -421,6 +648,9 @@ def anwenden(params: SearchQuery, body: OParlBody, heute: date, *, ausser: Colle
         arten_gewaehlt=params.paper_types,
         gremium_gewaehlt=bool(params.committee),
         eigener_name=body.get_display_name(),
+        erweitert=erweitert,
+        personen=personen,
+        zeitraum_gewaehlt=bool(params.period),
     )
     if not absicht.erkannt:
         return None
@@ -428,6 +658,7 @@ def anwenden(params: SearchQuery, body: OParlBody, heute: date, *, ausser: Colle
     hinweise: list[dict[str, str]] = []
     gremium, art = absicht.get("gremium"), absicht.get("art")
     jahr, ort = absicht.get("jahr"), absicht.get("stadtteil")
+    zeit, person = absicht.get("zeitraum"), absicht.get("person")
 
     def ohne(art_: str) -> str:
         return params.url(ohne=[*params.ohne, art_])
@@ -438,6 +669,11 @@ def anwenden(params: SearchQuery, body: OParlBody, heute: date, *, ausser: Colle
     if art is not None:
         wirksam.paper_types = [art.wert]
         hinweise.append({"label": f"Art: {art.wert}", "url": ohne("art"), "aktion": "entfernen"})
+    if zeit is not None:
+        wirksam.period, wirksam.date_from, wirksam.date_to = PERIOD_CUSTOM, zeit.von or "", zeit.bis or ""
+        hinweise.append({"label": f"Zeitraum: {zeit.wert}", "url": ohne("zeitraum"), "aktion": "entfernen"})
+    if person is not None:
+        hinweise.append({"label": f"{person.wert} zuerst", "url": ohne("person"), "aktion": "nicht vorziehen"})
     if jahr is not None:
         hinweise.append({"label": f"Jahr {jahr.wert} zuerst", "url": ohne("jahr"), "aktion": "nicht vorziehen"})
     if ort is not None:
@@ -445,7 +681,7 @@ def anwenden(params: SearchQuery, body: OParlBody, heute: date, *, ausser: Colle
             {"label": f"Stadtteil {ort.wert} zuerst", "url": ohne("stadtteil"), "aktion": "nicht vorziehen"}
         )
     gewichtung = None
-    if jahr is not None or ort is not None:
+    if jahr is not None or ort is not None or person is not None:
         bezirk = next((t for t in stadtteile if ort is not None and t.name == ort.wert), None)
         gewichtung = RelationBoost(
             year=int(jahr.wert) if jahr is not None else None,
@@ -453,6 +689,8 @@ def anwenden(params: SearchQuery, body: OParlBody, heute: date, *, ausser: Colle
             place_names=(ort.wert,) if ort is not None else (),
             place_committees=bezirk.gremien if bezirk is not None else (),
             place_factor=ORT_FAKTOR if ort is not None else 1.0,
+            person_names=(person.wert,) if person is not None else (),
+            person_factor=PERSON_FAKTOR if person is not None else 1.0,
         )
     return Anwendung(
         params=wirksam,
@@ -460,4 +698,5 @@ def anwenden(params: SearchQuery, body: OParlBody, heute: date, *, ausser: Colle
         hinweise=hinweise,
         art=art.wert if art is not None else "",
         gremium=gremium.wert if gremium is not None else "",
+        zeitraum=zeit.wert if zeit is not None else "",
     )

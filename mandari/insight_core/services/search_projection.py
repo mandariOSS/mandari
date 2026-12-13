@@ -25,6 +25,10 @@ Welche Dokumente eine Änderung außer dem eigenen betrifft, bestimmen ``related
 Sie liefern eine Obermenge: Jedes Dokument wird ohnehin aus dem aktuellen Bestand gebaut, ein Dokument zu
 viel kostet nur Arbeit.
 
+**Abbildung 3** (Issue #940): Mit ``abbildung=3`` ergänzt ``search_zusatz`` die Dokumente je Abschnitt um Zeit,
+Stand, Gremien, Orte und die Felder für Inhalte aus Session; mit der Abbildung 2 (Standard) bleiben sie, wie sie sind.
+Welche Abbildung ein Index hat, sagt ``insight_search.indices.belegung``.
+
 Tagesordnungspunkte haben kein Dokument im Suchindex, aber eigene Abschnitte in der Vektorsuche (Issue #1694):
 ``iter_agenda_items`` baut sie, ``agenda_item_ids`` findet die Punkte, die eine Sitzung oder Vorlage betrifft.
 
@@ -54,7 +58,7 @@ from insight_core.models import (
     OParlPaper,
     OParlPerson,
 )
-from insight_core.services import personen_sichtbarkeit, personenbezug
+from insight_core.services import personen_sichtbarkeit, personenbezug, search_zusatz
 from insight_core.services.search_documents import (
     INDEX_TEXT_MAX_CHARS,
     PREVIEW_CHARS_PER_FILE,
@@ -66,6 +70,7 @@ from insight_core.services.search_documents import (
     paper_to_doc,
     person_to_doc,
 )
+from insight_search.indices import ABBILDUNG_ALT, ABBILDUNG_NEU
 
 INDEXES: Final = ("papers", "meetings", "persons", "organizations", "files")
 #: Kennungen je Datenbankabfrage; Dateien tragen ihren ganzen Text, deshalb weniger
@@ -176,32 +181,54 @@ def build(index: str, obj: Any) -> dict[str, Any]:
     raise ValueError(f"Unbekannter Suchindex: {index}")
 
 
-def iter_documents(index: str, ids: Iterable[uuid.UUID]) -> Iterator[tuple[uuid.UUID, dict[str, Any] | None]]:
+def iter_documents(
+    index: str, ids: Iterable[uuid.UUID], *, abbildung: int = ABBILDUNG_ALT
+) -> Iterator[tuple[uuid.UUID, dict[str, Any] | None]]:
     """Je Kennung das aktuelle Dokument oder ``None`` (Dokument gehört nicht in den Index).
 
     Gelesen wird in Abschnitten; ein Dokument entsteht erst, wenn der Aufrufer es abholt, damit nie
-    viele Dateitexte gleichzeitig im Speicher liegen.
+    viele Dateitexte gleichzeitig im Speicher liegen. ``abbildung``: Abbildung des Zielindex (Felder der Abbildung 3
+    nur dort).
     """
     kennungen = list(dict.fromkeys(ids))
     if index == "files":
-        yield from _iter_files(kennungen)
+        yield from _iter_files(kennungen, abbildung)
         return
     for start in range(0, len(kennungen), _CHUNK):
         abschnitt = kennungen[start : start + _CHUNK]
         objekte = {obj.pk: obj for obj in _vorgeladen(index, indexable(index).filter(pk__in=abschnitt))}
+        dokumente = _gebaut(index, list(objekte.values()), abbildung)
         for kennung in abschnitt:
-            obj = objekte.pop(kennung, None)
-            yield kennung, (build(index, obj) if obj is not None else None)
+            yield kennung, dokumente.get(kennung)
 
 
-def _iter_files(kennungen: list[uuid.UUID]) -> Iterator[tuple[uuid.UUID, dict[str, Any] | None]]:
+def _gebaut(index: str, objekte: list[Any], abbildung: int) -> dict[Any, dict[str, Any]]:
+    """Dokumente eines Abschnitts (ohne Dateien) je Kennung; ab der Abbildung 3 mit ihren Feldern."""
+    paare = [(obj, build(index, obj)) for obj in objekte]
+    if abbildung >= ABBILDUNG_NEU:
+        search_zusatz.ergaenzen(index, paare)
+    return {obj.pk: dokument for obj, dokument in paare}
+
+
+def _iter_files(
+    kennungen: list[uuid.UUID], abbildung: int = ABBILDUNG_ALT
+) -> Iterator[tuple[uuid.UUID, dict[str, Any] | None]]:
     """
     Dateien in Blöcken von ``_CHUNK``: der Kontext je Block mit wenigen Abfragen (``file_contexts``), die
     Texte danach in Abschnitten von ``_CHUNK_FILES``. Je Block also 1 + höchstens 5 + Block/``_CHUNK_FILES``
-    Abfragen, gleich an wie vielen Vorgängen und Sitzungen die Dateien hängen.
+    Abfragen, gleich an wie vielen Vorgängen und Sitzungen die Dateien hängen; mit der Abbildung 3 je Abschnitt
+    wenige mehr (``search_zusatz``).
     """
-    for kennung, obj, kontext in _iter_file_objects(kennungen):
-        yield kennung, (None if obj is None else file_to_doc(_mit_suchtext(obj), context_info=kontext))
+    if abbildung < ABBILDUNG_NEU:
+        for kennung, obj, kontext in _iter_file_objects(kennungen):
+            yield kennung, (None if obj is None else file_to_doc(_mit_suchtext(obj), context_info=kontext))
+        return
+    for abschnitt in batched(_iter_file_objects(kennungen), _CHUNK_FILES):
+        paare = [(obj, file_to_doc(_mit_suchtext(obj), context_info=kontext)) for _k, obj, kontext in abschnitt if obj]
+        search_zusatz.ergaenzen("files", paare, {k: kontext for k, obj, kontext in abschnitt if obj is not None})
+        dokumente = {obj.pk: dokument for obj, dokument in paare}
+        for kennung, _obj, _kontext in abschnitt:
+            yield kennung, dokumente.get(kennung)
 
 
 def iter_files_with_text(ids: Iterable[uuid.UUID]) -> Iterator[tuple[uuid.UUID, dict[str, Any] | None, str | None]]:
@@ -541,6 +568,34 @@ def context_file_ids(aggregate_type: str, ids: Iterable[uuid.UUID]) -> list[tupl
     return dateien
 
 
+def papers_consulted_in(aggregate_type: str, ids: Iterable[uuid.UUID]) -> list[tuple[uuid.UUID, uuid.UUID]]:
+    """
+    Vorgänge, die unter den Tagesordnungspunkten bzw. in den Sitzungen beraten werden, als (Vorgang, Objekt): Ihr Stand
+    (Feld ``stand`` der Abbildung 3, ``search_zusatz``) hängt vom Ergebnis des Punkts ab, von der Absage und vom Beginn
+    der Sitzung. Nur Beratungen aus der Quelle des Punkts bzw. der Sitzung.
+    """
+    from hub.ris.selectors import consultation_agenda_item_in_source, consultation_meeting_in_source
+
+    kennungen = list(ids)
+    if not kennungen:
+        return []
+    beratungen = OParlConsultation.objects.filter(paper_id__isnull=False)
+    modell: type[OParlMeeting] | type[OParlAgendaItem]
+    if aggregate_type == "AgendaItem":
+        modell, feld = OParlAgendaItem, "agenda_item_external_id"
+        beratungen = beratungen.filter(consultation_agenda_item_in_source())
+    elif aggregate_type == "Meeting":
+        modell, feld = OParlMeeting, "meeting_external_id"
+        beratungen = beratungen.filter(consultation_meeting_in_source())
+    else:
+        return []
+    objekt_je_kennung = dict(_pairs(modell.objects.all(), "pk", kennungen, ("external_id", "pk")))
+    return [
+        (vorgang, objekt_je_kennung[kennung])
+        for kennung, vorgang in _pairs(beratungen, feld, objekt_je_kennung, (feld, "paper_id"))
+    ]
+
+
 def meetings_of_organizations(ids: Iterable[uuid.UUID]) -> list[tuple[uuid.UUID, uuid.UUID]]:
     """Sitzungen der Gremien als (Sitzung, Gremium): Ihr Dokument nennt die Gremien (``organization_names``)."""
     zuordnung = OParlMeeting.organizations.through.objects.all()
@@ -583,18 +638,28 @@ def count_documents(index: str, body_ids: Iterable[uuid.UUID] = ()) -> int:
     return _bestand(index, body_ids).count()
 
 
-def iter_all_documents(index: str, body_ids: Iterable[uuid.UUID] = ()) -> Iterator[dict[str, Any]]:
-    """Alle Dokumente eines Index für den Vollbau, auf Kommunen begrenzt (leer = alle), nach Kennung."""
+def iter_all_documents(
+    index: str, body_ids: Iterable[uuid.UUID] = (), *, abbildung: int = ABBILDUNG_ALT
+) -> Iterator[dict[str, Any]]:
+    """Alle Dokumente eines Index für den Vollbau, auf Kommunen begrenzt (leer = alle), nach Kennung.
+
+    ``abbildung``: Abbildung des Zielindex (Felder der Abbildung 3 nur dort, ``search_zusatz``).
+    """
     if index == "files":
         # Erst die Kennungen, dann wie im Abonnement: Kontext je Block gebündelt, Texte in kleinen Abschnitten
         kennungen = _bestand(index, body_ids).order_by("pk").values_list("pk", flat=True)
         for block in batched(kennungen.iterator(chunk_size=_CHUNK * 10), _CHUNK):
-            for _, dokument in _iter_files(list(block)):
+            for _, dokument in _iter_files(list(block), abbildung):
                 if dokument is not None:
                     yield dokument
         return
-    for obj in _vorgeladen(index, _bestand(index, body_ids).order_by("pk")).iterator(chunk_size=_CHUNK):
-        yield build(index, obj)
+    objekte = _vorgeladen(index, _bestand(index, body_ids).order_by("pk")).iterator(chunk_size=_CHUNK)
+    if abbildung < ABBILDUNG_NEU:
+        for obj in objekte:
+            yield build(index, obj)
+        return
+    for abschnitt in batched(objekte, _CHUNK):
+        yield from _gebaut(index, list(abschnitt), abbildung).values()
 
 
 def _bestand(index: str, body_ids: Iterable[uuid.UUID]) -> QuerySet[Any]:

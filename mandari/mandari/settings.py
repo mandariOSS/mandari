@@ -502,7 +502,7 @@ DATABASE_URL = DATABASE_URL.replace("postgresql+asyncpg://", "postgresql://")
 # sie gestartet werden (update.sh, install.sh, deploy.sh, von Hand). Fehlt DB_DIRECT_URL, laufen sie
 # über den Pooler; jede Migration ist eine eigene Transaktion, das geht, ist aber nicht der Normalfall.
 # Ebenso events_after_restore: backup.sh startet es bei der Wiederherstellung, wenn nur postgres läuft
-# und PgBouncer noch nicht. Und die Vollbauten der Suche (reindex_elasticsearch, suchindex_schatten,
+# und PgBouncer noch nicht. Und die Vollbauten der Suche (reindex_elasticsearch, suchindex_schatten, suchindex_umbau,
 # vektorindex): Sie lesen ganze Tabellen mit .iterator(). Über den Pooler gibt es keine serverseitigen Cursor,
 # dann lädt psycopg jede Abfrage ganz in den Speicher (656.040 Vorgänge: Abbruch bei 2 GB, 12.12.2026).
 DB_PGBOUNCER = os.environ.get("DB_PGBOUNCER", "false").strip().lower() in ("true", "1", "yes")
@@ -513,6 +513,7 @@ DB_DIRECT_COMMANDS = (
     "events_after_restore",
     "reindex_elasticsearch",
     "suchindex_schatten",
+    "suchindex_umbau",
     "vektorindex",
 )
 if DB_PGBOUNCER and DB_DIRECT_URL and len(sys.argv) > 1 and sys.argv[1] in DB_DIRECT_COMMANDS:
@@ -1034,6 +1035,15 @@ if SEARCH_INDEX_SHADOW_MAX_DOCS < 0:
     from django.core.exceptions import ImproperlyConfigured
 
     raise ImproperlyConfigured("SEARCH_INDEX_SHADOW_MAX_DOCS darf nicht negativ sein (0 = keine Grenze).")
+# Abbildung der Suchindizes (Issue #940): 2 ist die bewährte, 3 bringt Zeit, Stand, Gremium und Ort als Felder für
+# Facetten und die Zerlegung der Komposita. Welche Abbildung gilt, entscheidet der Index hinter dem Namen (``_meta``);
+# umgestellt wird mit manage.py suchindex_umbau. Diese Einstellung sagt nur, was setup_elasticsearch auf einem
+# leeren Cluster anlegt (3: <index>_v3 mit Alias).
+SEARCH_INDEX_ABBILDUNG = int(os.environ.get("SEARCH_INDEX_ABBILDUNG", "2") or "2")
+if SEARCH_INDEX_ABBILDUNG not in (2, 3):
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured("SEARCH_INDEX_ABBILDUNG muss 2 oder 3 sein.")
 # RIS-Projektor für Session-Mandanten (hub.projections.ris_session, Issue #536): "aus" (Standard) registriert
 # kein Abonnement. "schatten" schreibt aus den Ereignissen von mandari Session die Schatten-Quelle neben dem
 # RIS-Bestand (eigene Tabelle, nach außen unsichtbar); Vergleich mit dem Spiegel:
@@ -1117,6 +1127,16 @@ INSIGHT_SEARCH_PLACES_RADIUS = int(os.environ.get("INSIGHT_SEARCH_PLACES_RADIUS"
 # Absicht der Eingabe (Issue #940): Gremium und Art als abwählbare Filter, Jahr und Stadtteil als Gewichtung,
 # sichtbar über der Trefferliste des Bürgerportals; nur eigene Daten der Kommune
 INSIGHT_SEARCH_ABSICHT = os.environ.get("INSIGHT_SEARCH_ABSICHT", "true").lower() in ("true", "1", "yes", "an")
+# Suche Stufe 2 (Issue #940), beide aus, bis die Suchindizes im Betrieb auf die Abbildung 3 umgestellt sind:
+# Facetten mit Zählern für Stand und Gremium (Bürgerportal, Recherche in Work); die Absicht erkennt zusätzlich
+# Personen (Gewichtung) und freie Zeiträume wie „seit 2024“ oder „März 2025“ (Filter, einzeln abwählbar)
+INSIGHT_SEARCH_FACETTEN = os.environ.get("INSIGHT_SEARCH_FACETTEN", "false").lower() in ("true", "1", "yes", "an")
+INSIGHT_SEARCH_ABSICHT_ERWEITERT = os.environ.get("INSIGHT_SEARCH_ABSICHT_ERWEITERT", "false").lower() in (
+    "true",
+    "1",
+    "yes",
+    "an",
+)
 
 # KI-Anbieter (Issue #950): Anbieter, Basis-URL, Modell und Schlüssel stehen im Admin (KI-Einstellungen, für
 # Work auch je Organisation). Hier nur die Positivliste erlaubter Hosts als technische Sperre, kommagetrennt;

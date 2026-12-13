@@ -7,6 +7,11 @@ Konfiguriert die Elasticsearch-Indizes mit optimalen Einstellungen:
 - Typo-Toleranz (Fuzzy Search)
 - Deutsche Kommunal-Synonyme
 - Index-Mappings mit optimalen Feldtypen
+
+Versionen der Abbildung (Issue #940): Liegt unter einem Namen ein Alias (``papers`` → ``papers_v3``), pflegt der Befehl
+den Index dahinter mit dessen Abbildung (``_meta.abbildung``) und lässt ``_meta`` stehen (Stand des Umbaus). Auf einem
+leeren Cluster legt er die Abbildung aus ``SEARCH_INDEX_ABBILDUNG`` an, mit 3 als ``<index>_v3`` samt Alias. Umgestellt
+wird nur mit ``manage.py suchindex_umbau``.
 """
 
 import contextlib
@@ -16,7 +21,7 @@ from typing import Any
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
-from insight_search.indices import analysis_settings, index_configs
+from insight_search.indices import ABBILDUNG_NEU, analysis_settings, belegung, index_configs, physical_name
 
 logger = logging.getLogger(__name__)
 
@@ -102,23 +107,44 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.WARNING("  Synonyme-Modul nicht gefunden"))
 
         # Index-Konfigurationen
-        index_configs = self._get_index_configs(synonym_list)
+        namen = list(self._get_index_configs(synonym_list))
 
         # Optionaler Filter auf einen Index
         if options.get("index"):
             index_name = options["index"]
-            if index_name not in index_configs:
-                raise CommandError(f"Unbekannter Index: {index_name}. Verfügbar: {list(index_configs.keys())}")
-            index_configs = {index_name: index_configs[index_name]}
+            if index_name not in namen:
+                raise CommandError(f"Unbekannter Index: {index_name}. Verfügbar: {namen}")
+            namen = [index_name]
+
+        # Welcher Index liegt hinter jedem Namen, mit welcher Abbildung (fehlt: SEARCH_INDEX_ABBILDUNG)
+        belegt = belegung(client, tuple(namen))
+        configs = {
+            version: index_configs(synonym_list, version)
+            for version in {eintrag.abbildung for eintrag in belegt.values()}
+        }
 
         # Indizes verarbeiten
-        for index_name, config in index_configs.items():
-            self.stdout.write(f"\nKonfiguriere Index: {index_name}")
+        for index_name in namen:
+            eintrag = belegt[index_name]
+            self.stdout.write(f"\nKonfiguriere Index: {index_name} (Abbildung {eintrag.abbildung})")
+            physisch = eintrag.physisch
+            mit_alias = eintrag.alias or eintrag.abbildung >= ABBILDUNG_NEU
+            anlegen_als = physical_name(index_name, eintrag.abbildung) if mit_alias else index_name
 
             if options.get("reset"):
-                self._reset_index(client, index_name)
+                self._reset_index(client, physisch or index_name)
+                self._neu_nach_reset(
+                    client, index_name, configs[eintrag.abbildung][index_name], anlegen_als, eintrag.abbildung
+                )
+                continue
 
-            self._configure_index(client, index_name, config)
+            self._configure_index(
+                client,
+                index_name,
+                configs[eintrag.abbildung][index_name],
+                physisch=physisch,
+                anlegen_als=anlegen_als,
+            )
 
         self.stdout.write(self.style.SUCCESS("\nAlle Indizes konfiguriert!"))
 
@@ -136,8 +162,51 @@ class Command(BaseCommand):
         with contextlib.suppress(Exception):
             client.indices.delete(index=index_name, ignore=[404])
 
-    def _configure_index(self, client, index_name: str, config: dict):
-        """Erstellt oder aktualisiert einen Index."""
+    def _neu_nach_reset(self, client: Any, name: str, config: dict[str, Any], anlegen_als: str, abbildung: int) -> None:
+        """
+        Nach dem Löschen neu anlegen, mit der bisherigen Abbildung. Schreibt das Abonnement in der Lücke an den Namen,
+        legt Elasticsearch ihn selbst als Index an (erratene Feldtypen, ohne ``_meta.abbildung``, beim Alias sogar an
+        seiner Stelle). Den löschen und noch einmal anlegen; erfolgreich erst, wenn der Name auf den neuen Index zeigt.
+        """
+        body: dict[str, Any] = {"settings": config["settings"], "mappings": config["mappings"]}
+        if anlegen_als != name:
+            body["aliases"] = {name: {}}
+        for _versuch in range(3):
+            dazwischen = belegung(client, (name,))[name].physisch
+            if dazwischen is not None:
+                self.stdout.write(self.style.WARNING(f"  {dazwischen} während des Resets angelegt, wird gelöscht"))
+                client.indices.delete(index=dazwischen)
+            self.stdout.write(f"  Erstelle Index: {anlegen_als}")
+            try:
+                client.indices.create(index=anlegen_als, body=body)
+            except Exception as exc:
+                self.stdout.write(self.style.WARNING(f"  Anlegen von {anlegen_als} gescheitert: {exc}"))
+                continue
+            jetzt = belegung(client, (name,))[name]
+            if jetzt.physisch == anlegen_als and jetzt.abbildung == abbildung:
+                self.stdout.write(self.style.SUCCESS(f"  {anlegen_als} konfiguriert"))
+                return
+        raise CommandError(
+            f"{name} zeigt nach dem Reset nicht auf {anlegen_als} (Abbildung {abbildung}); Abonnement anhalten, wiederholen"
+        )
+
+    def _configure_index(
+        self,
+        client,
+        name: str,
+        config: dict,
+        *,
+        physisch: str | None = None,
+        anlegen_als: str | None = None,
+    ):
+        """
+        Erstellt oder aktualisiert einen Index.
+
+        ``name``: Name der Suche (Alias oder Index), ``physisch``: Index dahinter (Standard: der Name selbst; ein Alias
+        wird nie geschlossen, sondern sein Index), ``anlegen_als``: Name eines neuen Index (``papers_v3``, dann mit Alias
+        ``name``).
+        """
+        index_name = physisch or name
         try:
             if client.indices.exists(index=index_name):
                 # Index existiert — dynamische Settings aktualisieren
@@ -166,22 +235,20 @@ class Command(BaseCommand):
                     )
                     self.stdout.write("  Settings aktualisiert")
 
-                # Mappings können nur erweitert, nicht geändert werden
+                # Mappings können nur erweitert, nicht geändert werden. ``_meta`` bleibt (Stand des Umbaus, #940)
                 client.indices.put_mapping(
                     index=index_name,
-                    body=config["mappings"],
+                    body={schluessel: wert for schluessel, wert in config["mappings"].items() if schluessel != "_meta"},
                 )
                 self.stdout.write("  Mappings aktualisiert")
             else:
-                # Neuen Index erstellen
+                # Neuen Index erstellen (mit versioniertem Namen samt Alias)
+                index_name = anlegen_als or name
                 self.stdout.write(f"  Erstelle Index: {index_name}")
-                client.indices.create(
-                    index=index_name,
-                    body={
-                        "settings": config["settings"],
-                        "mappings": config["mappings"],
-                    },
-                )
+                body = {"settings": config["settings"], "mappings": config["mappings"]}
+                if index_name != name:
+                    body["aliases"] = {name: {}}
+                client.indices.create(index=index_name, body=body)
 
             self.stdout.write(self.style.SUCCESS(f"  {index_name} konfiguriert"))
         except Exception as e:

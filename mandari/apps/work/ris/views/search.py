@@ -126,7 +126,12 @@ class RISSearchView(RISBodiesMixin, WorkViewMixin, TemplateView):
 
     def _neue_suche(self, context, bodies):
         """Neue Suche (Issue #853): gruppierte Treffer, Filterleiste, Gewichtung nach dem Bezug der Fraktion."""
-        params = SearchQuery.from_get(self.request.GET)
+        from django.conf import settings
+
+        # Stand nur mit den Facetten der Suche Stufe 2 (Issue #940)
+        params = SearchQuery.from_get(
+            self.request.GET, facetten=bool(getattr(settings, "INSIGHT_SEARCH_FACETTEN", False))
+        )
         context |= {"params": params, "query": params.query, "page": params.page, "suche_fokus": not params.query}
         if suche.ganze_seite(self.request.headers):
             # Der Knopf „Mit KI recherchieren“ steht nur auf der ganzen Seite; Ausschnitte (Live-Suche je Tastendruck)

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Komposita der Suche (Issue #940): gepflegte Liste und Lesarten zur Suchzeit, nie im Index.
+Komposita der Suche (Issue #940): gepflegte Liste und Lesarten zur Suchzeit. Ab der Abbildung 3 zerlegt zusätzlich
+der Analyzer beim Indexieren (``test_suchindex_abbildung``); die Suche selbst zerlegt nie.
 
 - ``komposita`` findet ein Kompositum zum Wort (auch gebeugt) und zu seinen Teilen (getrennt, mit Bindestrich, mit
   Fugenlaut), Gleichbedeutungen in beide Richtungen.
