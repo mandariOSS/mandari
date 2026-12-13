@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import dataclasses
+import random
+import time
 from typing import Any
 
 import httpx
@@ -81,7 +83,7 @@ def test_mit_versuchen_wartet_der_stapel_bei_ueberlastung(monkeypatch: pytest.Mo
     antworten = [_Antwort(429), _Antwort(503), _Antwort(200, {"data": [{"index": 0, "embedding": [3.0, 4.0]}]})]
     gewartet: list[float] = []
     monkeypatch.setattr(httpx, "post", lambda *a, **k: antworten.pop(0))
-    monkeypatch.setattr(einbettung.time, "sleep", gewartet.append)
+    monkeypatch.setattr(time, "sleep", gewartet.append)
 
     vektoren = dataclasses.replace(DIENST, versuche=3).einbetten(["Text"])
 
@@ -100,7 +102,7 @@ def test_wartezeit_laut_retry_after(monkeypatch: pytest.MonkeyPatch) -> None:
     ]
     gewartet: list[float] = []
     monkeypatch.setattr(httpx, "post", lambda *a, **k: antworten.pop(0))
-    monkeypatch.setattr(einbettung.time, "sleep", gewartet.append)
+    monkeypatch.setattr(time, "sleep", gewartet.append)
 
     dataclasses.replace(DIENST, versuche=3).einbetten(["Text"])
 
@@ -110,7 +112,7 @@ def test_wartezeit_laut_retry_after(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_versuche_enden_mit_dem_fehler_und_abgelehnt_wird_nie_wiederholt(monkeypatch: pytest.MonkeyPatch) -> None:
     aufrufe: list[int] = []
-    monkeypatch.setattr(einbettung.time, "sleep", lambda _: None)
+    monkeypatch.setattr(time, "sleep", lambda _: None)
 
     def post(*_: Any, **__: Any) -> _Antwort:
         aufrufe.append(1)
@@ -134,8 +136,8 @@ def test_versuche_enden_mit_dem_fehler_und_abgelehnt_wird_nie_wiederholt(monkeyp
 
 def test_wartezeit_nie_ueber_der_grenze(monkeypatch: pytest.MonkeyPatch) -> None:
     gewartet: list[float] = []
-    monkeypatch.setattr(einbettung.time, "sleep", gewartet.append)
-    monkeypatch.setattr(einbettung.random, "random", lambda: 0.99)
+    monkeypatch.setattr(time, "sleep", gewartet.append)
+    monkeypatch.setattr(random, "random", lambda: 0.99)
     monkeypatch.setattr(httpx, "post", lambda *a, **k: _Antwort(429, headers={"retry-after": "60"}))
 
     with pytest.raises(einbettung.EinbettungNichtVerfuegbarError):
