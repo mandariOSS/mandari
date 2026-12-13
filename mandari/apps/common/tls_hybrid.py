@@ -11,8 +11,9 @@ die Verbindung bleibt sicher, solange eines der beiden Verfahren hält. Bewertun
 Die Prüfung eines Servers (:func:`pruefe_server`) schickt genau ein ClientHello, das als einzige Gruppe
 X25519MLKEM768 nennt und keinen Schlüsselanteil mitschickt. Ein Server, der die Gruppe kann, muss nach RFC 8446
 mit einem HelloRetryRequest für genau diese Gruppe antworten; sonst bricht er mit einem Alert ab. Es entsteht
-keine Verbindung, es wird kein Schlüssel ausgetauscht und nichts übertragen. Das Modul kommt ohne Django und ohne
-``ssl`` aus: Pythons ``ssl`` nennt die ausgehandelte Gruppe erst ab 3.15.
+keine Verbindung, es wird kein Schlüssel ausgetauscht und nichts übertragen. Das ClientHello baut das Modul selbst:
+Pythons ``ssl`` kann die Gruppen erst ab 3.15 einstellen und nennen. Ohne Django, damit es auch außerhalb der
+Anwendung läuft.
 """
 
 from __future__ import annotations
@@ -21,7 +22,6 @@ import os
 import socket
 import ssl
 import struct
-import threading
 from dataclasses import dataclass
 from typing import Final
 
@@ -228,45 +228,23 @@ def client_hello_lesen(daten: bytes) -> Angebot:
     return Angebot(tuple(gruppen), tuple(anteile))
 
 
-def eigenes_angebot(timeout: float = 5.0) -> Angebot:
+def eigenes_angebot() -> Angebot:
     """
     Was bietet Python auf diesem System beim Aufbau einer TLS-Verbindung an (Mailversand, Abrufe, Schnittstellen)?
 
-    Die Funktion öffnet einen Port nur auf der eigenen Maschine, lässt ``ssl`` mit den Vorgaben dorthin verbinden und
-    liest das ClientHello mit. Nach außen geht nichts.
+    Der Handschlag läuft gegen einen Puffer im Speicher statt gegen eine Gegenstelle: ``ssl`` schreibt sein
+    ClientHello hinein und wartet dann auf eine Antwort, die nie kommt. Es entsteht keine Verbindung, nach außen geht
+    nichts.
     """
-    mitschnitt: list[bytes] = []
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as lauscher:
-        lauscher.bind(("127.0.0.1", 0))
-        lauscher.listen(1)
-        lauscher.settimeout(timeout)
-        port = lauscher.getsockname()[1]
-
-        def lauschen() -> None:
-            try:
-                verbindung, _ = lauscher.accept()
-            except OSError:
-                return
-            with verbindung:
-                verbindung.settimeout(timeout)
-                daten = b""
-                try:
-                    while len(daten) < 5 or len(daten) < 5 + struct.unpack("!H", daten[3:5])[0]:
-                        teil = verbindung.recv(65536)
-                        if not teil:
-                            break
-                        daten += teil
-                except OSError:
-                    pass
-                mitschnitt.append(daten)
-
-        faden = threading.Thread(target=lauschen, daemon=True)
-        faden.start()
-        try:
-            with socket.create_connection(("127.0.0.1", port), timeout=timeout) as sock:
-                # Der Lauscher antwortet nie mit TLS: Der Handschlag endet, sobald er die Verbindung schließt
-                ssl.create_default_context().wrap_socket(sock, server_hostname="pruefung.invalid")
-        except (OSError, ssl.SSLError):
-            pass
-        faden.join(timeout)
-    return client_hello_lesen(mitschnitt[0]) if mitschnitt else Angebot((), ())
+    eingang, ausgang = ssl.MemoryBIO(), ssl.MemoryBIO()
+    kontext = ssl.create_default_context()
+    # Wie die Vorgabe seit Python 3.10, hier ausdrücklich; die angebotenen Gruppen ändert das nicht
+    kontext.minimum_version = ssl.TLSVersion.TLSv1_2
+    handschlag = kontext.wrap_bio(eingang, ausgang, server_hostname="pruefung.invalid")
+    try:
+        handschlag.do_handshake()
+    except ssl.SSLWantReadError:
+        pass  # erwartet: Das ClientHello ist geschrieben, die Antwort bleibt aus
+    except ssl.SSLError:
+        return Angebot((), ())
+    return client_hello_lesen(ausgang.read())
