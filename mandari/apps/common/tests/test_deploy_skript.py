@@ -355,6 +355,16 @@ def test_container_ohne_healthcheck_zaehlen_nur_mit_ihrem_zustand(tmp_path: Path
     assert "(Heartbeat" not in ausgabe
 
 
+def test_sicherung_ohne_die_vektoren_der_suche(tmp_path: Path) -> None:
+    """Wie die tägliche Sicherung: ``suche_abschnitt`` nur als Tabelle, ohne Daten (abgeleitet, Gigabytes)."""
+    rc, ausgabe, aufrufe, _arbeit = _lauf(tmp_path, "apply", "dev-neu", FAKE_EVENTS="worker-1 0")
+
+    assert rc == 0, ausgabe
+    dumps = [aufruf for aufruf in aufrufe if "pg_dump" in aufruf]
+    assert dumps
+    assert all("--exclude-table-data=public.suche_abschnitt" in aufruf for aufruf in dumps)
+
+
 @pytest.mark.skipif(os.name == "nt", reason="Dateirechte nach POSIX")
 def test_sicherungen_und_zwischendateien_nur_fuer_das_eigene_konto(tmp_path: Path) -> None:
     """Die Sicherung enthält die ganze Datenbank: Verzeichnis 700, Dateien 600, auch die früherer Läufe."""

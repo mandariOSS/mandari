@@ -526,7 +526,10 @@ case "$MODE" in
       echo "Hinweis: $BACKUP_DIR gehört einem anderen Konto, Rechte älterer Sicherungen bleiben unverändert"
     fi
     BACKUP="$BACKUP_DIR/pre-deploy-$NEW_TAG-$(date -u +%Y%m%d-%H%M).dump"
-    $DC exec -T "$DB_SERVICE" sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' < /dev/null > "$BACKUP"
+    # Ohne die Daten von suche_abschnitt (Vektorsuche, abgeleitet, mehrere GB kaum komprimierbar): wie die tägliche
+    # Sicherung; nach einer Wiederherstellung `vektorindex aufbauen` und `einbetten` (DEPLOYMENT.md, „Vektorsuche“)
+    $DC exec -T "$DB_SERVICE" sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --exclude-table-data=public.suche_abschnitt' \
+      < /dev/null > "$BACKUP"
     [ -s "$BACKUP" ] || { echo "FEHLER: Sicherung leer"; exit 1; }
     log "Sicherung $BACKUP ($(du -h "$BACKUP" | cut -f1))"
     # alte Dumps begrenzen (Anzahl und Hoechstalter)
