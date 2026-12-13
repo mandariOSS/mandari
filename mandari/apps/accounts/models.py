@@ -615,9 +615,9 @@ class Rundmail(models.Model):
     Mitteilung zum Konto, angestoßen vom System des Betreibers über die Provisioning-API v2.
 
     Das aufrufende System schickt die fertige Mail (Betreff, HTML und Text) unter seiner eigenen Kennung ``ref``;
-    mandari legt je Konto mit bestätigter Adresse eine Mail in den Postausgang (``apps.accounts.rundmail``). Die
-    Adressen verlassen mandari nie, das aufrufende System sieht nur Anzahlen. Inhalt ohne Personenbezug, deshalb
-    unverschlüsselt; er bleibt als Nachweis, was an alle Konten ging.
+    mandari hält beim Anlegen die Empfänger fest (:class:`RundmailEmpfaenger`) und legt je Konto eine Mail in den
+    Postausgang (``apps.accounts.rundmail``). Die Adressen verlassen mandari nie, das aufrufende System sieht nur
+    Anzahlen. Inhalt ohne Personenbezug, deshalb unverschlüsselt; er bleibt als Nachweis, was an alle Konten ging.
     """
 
     class Status(models.TextChoices):
@@ -640,8 +640,6 @@ class Rundmail(models.Model):
     angefordert_von = models.CharField(max_length=200, blank=True, verbose_name="Angefordert von")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.LAEUFT, verbose_name="Status")
     empfaenger_anzahl = models.PositiveIntegerField(default=0, verbose_name="Empfänger beim Anlegen")
-    eingereiht_anzahl = models.PositiveIntegerField(default=0, verbose_name="Eingereiht")
-    uebersprungen_anzahl = models.PositiveIntegerField(default=0, verbose_name="Übersprungen")
     erstellt_am = models.DateTimeField(auto_now_add=True, verbose_name="Angelegt am")
     eingereiht_am = models.DateTimeField(blank=True, null=True, verbose_name="Eingereiht am")
 
@@ -652,6 +650,37 @@ class Rundmail(models.Model):
 
     def __str__(self) -> str:
         return f"{self.ref}: {self.betreff}"
+
+
+class RundmailEmpfaenger(models.Model):
+    """
+    Ein Konto im Empfängerkreis einer Rundmail (Issue #1935), festgehalten beim Anlegen.
+
+    Nur diese Konten bekommen die Rundmail, auch wenn später weitere ihre Adresse bestätigen. Der Zustand hält je
+    Konto fest, ob die Mail schon im Postausgang liegt; eine Wiederaufnahme reiht nur offene Konten ein, auch wenn
+    der Postausgang versendete Zeilen längst gelöscht hat. Keine Adresse, nur der Verweis aufs Konto; wird das Konto
+    gelöscht, bleibt die Zeile ohne Verweis (die Zählung bleibt stimmig).
+    """
+
+    class Zustand(models.TextChoices):
+        OFFEN = "offen", "Offen"
+        EINGEREIHT = "eingereiht", "Eingereiht"
+        UEBERSPRUNGEN = "uebersprungen", "Übersprungen"
+
+    rundmail = models.ForeignKey(Rundmail, on_delete=models.CASCADE, related_name="empfaenger", verbose_name="Rundmail")
+    konto = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="Konto"
+    )
+    zustand = models.CharField(max_length=20, choices=Zustand.choices, default=Zustand.OFFEN, verbose_name="Zustand")
+
+    class Meta:
+        verbose_name = "Empfänger einer Rundmail"
+        verbose_name_plural = "Empfänger von Rundmails"
+        constraints = [models.UniqueConstraint(fields=["rundmail", "konto"], name="rundmail_empfaenger_einmal")]
+        indexes = [models.Index(fields=["rundmail", "zustand"], name="rundmail_empf_zustand_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.rundmail_id} → {self.konto_id}: {self.zustand}"
 
 
 # OpenID-Connect-Anbieter (Issue #1206): eigene Modelle für django-oauth-toolkit, siehe apps/accounts/oidc/models.py
@@ -678,6 +707,7 @@ __all__ = [
     "OAuthRefreshToken",
     "OAuthTokenUse",
     "Rundmail",
+    "RundmailEmpfaenger",
     "SecurityAuditLog",
     "SecurityNotification",
     "TwoFactorDevice",

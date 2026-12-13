@@ -5,10 +5,10 @@ Provisioning-API v2: Rundmail an alle Konten (Issue #1935) – Eingabe prüfen, 
 Den Versand selbst übernimmt ``apps.accounts.rundmail``. Hier steht nur, was die Schnittstelle annimmt:
 
 - Eine Kennung (``ref``) steht für genau eine Rundmail. Dieselbe Anfrage noch einmal ändert nichts und verschickt
-  nichts doppelt; läuft das Einreihen noch, stößt sie es erneut an (der Idempotenzschlüssel je Konto verhindert
-  doppelte Mails). Ein anderer Inhalt unter derselben Kennung gibt 409 ``content_conflict``.
-- Angelegt wird nur, wenn die erwartete Empfängerzahl (``expected_recipients``) noch stimmt. So verschickt mandari nie
-  an mehr Konten, als im aufrufenden System bestätigt wurden.
+  nichts doppelt; läuft das Einreihen noch, stößt sie es erneut an (nur noch offene Konten). Ein anderer Inhalt unter
+  derselben Kennung gibt 409 ``content_conflict``. ``recipients`` ist als Kennung reserviert (Pfad der Anzahlen).
+- Angelegt wird nur, wenn die erwartete Empfängerzahl (``expected_recipients``) noch stimmt; genau diese Konten hält
+  mandari dann fest. So verschickt mandari nie an mehr Konten, als im aufrufenden System bestätigt wurden.
 - Jede neue Rundmail steht im Sicherheitsprotokoll (Ereignis ``betrieb``, Aktion ``rundmail``) mit Kennung und
   Empfängerzahl, ohne Inhalt.
 """
@@ -73,6 +73,12 @@ def _text(data: Mapping[str, Any], feld: str, grenze: int, fehler: dict[str, str
     return wert
 
 
+def _wahlfrei(data: Mapping[str, Any], feld: str) -> Any:
+    """Wahlfreies Textfeld: fehlend oder ``null`` = leer; alles andere bleibt für die Typprüfung, wie es ist."""
+    wert = data.get(feld)
+    return "" if wert is None else wert
+
+
 def parse(data: Any) -> Angaben:
     """Körper eines ``PUT`` prüfen; Fehler je Feld als 400 ``validation``. Unbekannte Felder sind Fehler."""
     if not isinstance(data, dict):
@@ -87,8 +93,10 @@ def parse(data: Any) -> Angaben:
         fehler["subject"] = "eine Zeile"
     text = _text(data, "text", TEXT_MAX, fehler)
     html = _text(data, "html", HTML_MAX, fehler)
+    if text and html and not dienst.passt_in_postausgang(text, html):
+        fehler["html"] = "Text und HTML zusammen größer, als der Postausgang annimmt (MAIL_QUEUE_MAX_BYTES)"
 
-    antwort_an = data.get("reply_to") or ""
+    antwort_an = _wahlfrei(data, "reply_to")
     if not isinstance(antwort_an, str):
         fehler["reply_to"] = "E-Mail-Adresse oder leer"
         antwort_an = ""
@@ -103,7 +111,7 @@ def parse(data: Any) -> Angaben:
         fehler["expected_recipients"] = "Pflicht, ganze Zahl ≥ 1 (bestätigte Empfängerzahl)"
         erwartet = 0
 
-    angefordert_von = data.get("requested_by") or ""
+    angefordert_von = _wahlfrei(data, "requested_by")
     if not isinstance(angefordert_von, str) or len(angefordert_von) > ANGEFORDERT_MAX:
         fehler["requested_by"] = f"Text mit höchstens {ANGEFORDERT_MAX} Zeichen"
         angefordert_von = ""
@@ -140,7 +148,8 @@ def put(ref: str, angaben: Angaben, request: HttpRequest) -> tuple[Rundmail, boo
             "queue_required",
             "Rundmails gehen nur über den Postausgang (TASKS_BACKEND=journal mit laufendem Worker).",
         )
-    anzahl = dienst.zahlen()["count"]
+    konten = list(dienst.empfaenger().values_list("pk", flat=True))
+    anzahl = len(konten)
     if anzahl == 0:
         raise KonfliktError("no_recipients", "Es gibt keine aktiven Konten mit bestätigter Adresse.", recipient_count=0)
     if anzahl != angaben.erwartet:
@@ -163,6 +172,7 @@ def put(ref: str, angaben: Angaben, request: HttpRequest) -> tuple[Rundmail, boo
                 angefordert_von=angaben.angefordert_von,
                 empfaenger_anzahl=anzahl,
             )
+            dienst.festhalten(neu, konten)
             # Protokoll und Rundmail gemeinsam: ohne Eintrag kein Versand
             record_operation(request, "rundmail", rundmail=str(neu.pk), ref=ref, empfaenger=anzahl)
             transaction.on_commit(lambda: dienst.starten(neu))

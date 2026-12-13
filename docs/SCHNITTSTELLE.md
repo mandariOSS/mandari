@@ -613,15 +613,20 @@ aufrufende System im Fuß der Mail.
 
 - **Empfänger** sind aktive Konten mit bestätigter Adresse, dieselbe Regel wie beim Anmeldelink. `count` zählt sie,
   `unverified_count` die aktiven Konten ohne bestätigte Adresse (sie bekommen nichts). Adressen gibt die Schnittstelle
-  nie heraus.
+  nie heraus. Beim Anlegen hält mandari genau diese Konten fest (Modell `RundmailEmpfaenger`); wer danach seine
+  Adresse bestätigt, bekommt die Rundmail nicht. So bleibt die bestätigte Zahl die Obergrenze.
 - **Versand:** mandari legt je Konto eine eigene Mail in den Postausgang (Mailart `konto.rundmail`, Weg der
-  Plattform, Absender `DEFAULT_FROM_EMAIL`). Der Idempotenzschlüssel je Rundmail und Konto verhindert doppelte Mails,
-  auch wenn der Auftrag wiederholt oder erneut angestoßen wird. Vor jedem Versand prüft der Postausgang, ob das Konto
-  noch aktiv ist und seine Adresse bestätigt; sonst verwirft er die Mail. Rundmails nimmt mandari nur an, wenn die
-  Aufträge über das Journal laufen (`TASKS_BACKEND=journal` mit Worker), sonst 409 `queue_required`.
+  Plattform, Absender `DEFAULT_FROM_EMAIL`) und vermerkt das Konto danach als eingereiht. Ein wiederholter oder erneut
+  angestoßener Auftrag reiht nur noch offene Konten ein, auch nachdem der Postausgang versendete Zeilen gelöscht hat;
+  der Idempotenzschlüssel je Rundmail und Konto fängt einen Abbruch zwischen Einreihen und Vermerk ab. Vor jedem
+  Versand prüft der Postausgang, ob das Konto noch aktiv ist und seine Adresse bestätigt; sonst verwirft er die Mail.
+  Rundmails nimmt mandari nur an, wenn die Aufträge über das Journal laufen (`TASKS_BACKEND=journal` mit Worker),
+  sonst 409 `queue_required`, und nur, wenn Text und HTML zusammen in den Postausgang passen
+  (`MAIL_QUEUE_MAX_BYTES`, sonst 400 am Feld `html`). Größere Mails gingen direkt hinaus, ohne Idempotenz.
 - **Kennung:** `<ref>` wie bei Work (1 bis 64 Zeichen `A-Z`, `a-z`, `0-9`, `.`, `_`, `-`). Eine Kennung steht für
   genau eine Rundmail: Dasselbe `PUT` noch einmal verschickt nichts und antwortet 200; läuft das Einreihen noch,
   stößt es den Auftrag erneut an. Ein anderer Inhalt unter derselben Kennung gibt 409 `content_conflict`.
+  `recipients` ist reserviert (Pfad der Anzahlen; `PUT` darauf gibt 400 am Feld `ref`).
 - **Protokoll:** Jede neue Rundmail steht im Sicherheitsprotokoll (Ereignis `betrieb`, Aktion `rundmail`) mit
   Kennung und Empfängerzahl, ohne Inhalt.
 
@@ -633,9 +638,9 @@ Körper des `PUT` (unbekannte Felder und falsche Typen: 400):
 | `subject` | Text, 1–200 Zeichen, eine Zeile | Betreff, so wie er hinausgeht |
 | `text` | Text, höchstens 100.000 Zeichen | Textfassung der Mail |
 | `html` | Text, höchstens 500.000 Zeichen | HTML-Fassung der Mail, fertig gestaltet; mandari verschickt sie unverändert |
-| `reply_to` | E-Mail oder leer | Antwortadresse |
+| `reply_to` | E-Mail, leer, `null` oder weggelassen | Antwortadresse |
 | `expected_recipients` | ganze Zahl ≥ 1 | Im aufrufenden System bestätigte Empfängerzahl. Weicht `count` beim Anlegen ab, legt mandari nichts an (409 `recipient_count_changed` mit der aktuellen Zahl) |
-| `requested_by` | Text, höchstens 200 Zeichen | Wer den Versand im aufrufenden System freigegeben hat (bleibt an der Rundmail) |
+| `requested_by` | Text (höchstens 200 Zeichen), `null` oder weggelassen | Wer den Versand im aufrufenden System freigegeben hat (bleibt an der Rundmail) |
 
 Antwort von `PUT` und `GET`:
 
@@ -648,6 +653,7 @@ Antwort von `PUT` und `GET`:
   "recipient_count": 312,
   "queued_count": 312,
   "skipped_count": 0,
+  "pending_count": 0,
   "delivery": {"waiting": 3, "sent": 309, "failed": 0},
   "created_at": "2026-12-13T18:00:00+00:00",
   "queued_at": "2026-12-13T18:00:12+00:00",
@@ -657,13 +663,14 @@ Antwort von `PUT` und `GET`:
 
 - `status`: `laeuft`, solange der Auftrag Mails einreiht, danach `eingereiht`. `created` steht nur in der Antwort des
   `PUT`.
-- `queued_count` zählt die eingereihten Mails, `skipped_count` Konten ohne lesbare Adresse (gelöschter
-  Personenschlüssel).
+- Die drei Zahlen beziehen sich auf die festgehaltenen Empfänger (`recipient_count`): `queued_count` eingereiht,
+  `skipped_count` übersprungen (Konto inzwischen gelöscht, deaktiviert, ohne bestätigte Adresse oder mit gelöschtem
+  Personenschlüssel), `pending_count` noch offen.
 - `delivery` zählt die Zeilen des Postausgangs je Status. Versendete Zeilen hält der Postausgang 14 Tage,
   fehlgeschlagene 90 Tage; danach sinken diese Zahlen, `queued_count` bleibt.
 
 Code: `mandari/apps/accounts/rundmail.py` (Empfänger, Auftrag, Stand), `mandari/apps/provisioning/v2/rundmail.py`
-(Prüfung, Anlegen), Modell `Rundmail` (Migration `accounts.0018`).
+(Prüfung, Anlegen), Modelle `Rundmail` und `RundmailEmpfaenger` (Migration `accounts.0018`).
 
 ### Mitglieder-Limit in Work
 

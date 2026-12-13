@@ -2,8 +2,9 @@
 """
 Provisioning-API v2: Rundmail an alle Konten (Issue #1935).
 
-Anzahlen ohne Adressen, Anlegen mit bestätigter Empfängerzahl, Versand je Konto über den Postausgang, Wiederholung
-ohne doppelte Mails, Konflikte, Prüfung der Eingaben, Prüfung vor dem Versand und Sicherheitsprotokoll.
+Anzahlen ohne Adressen, Anlegen mit bestätigter Empfängerzahl und festgehaltenen Empfängern, Versand je Konto über
+den Postausgang, Wiederholung ohne doppelte Mails (auch nach dem Aufräumen des Postausgangs), Konflikte, Prüfung der
+Eingaben, Größengrenze, Prüfung vor dem Versand und Sicherheitsprotokoll.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from django.tasks import task_backends
 from django.test import Client
 
 from apps.accounts import rundmail
-from apps.accounts.models import Rundmail, SecurityAuditLog
+from apps.accounts.models import Rundmail, RundmailEmpfaenger, SecurityAuditLog
 from apps.common.models import MailOutbox, SiteSettings
 from apps.common.tests.factories import UserFactory
 from apps.events.task_runner import run_pending
@@ -172,6 +173,7 @@ def test_einreihen_doppelt_gestartet_ohne_doppelte_mails(api: Client, konten: di
     eintrag = Rundmail.objects.create(
         ref=REF, kategorie="betrieb", betreff="Wartung", text="Text", html="<p>Text</p>", empfaenger_anzahl=2
     )
+    rundmail.festhalten(eintrag, [konten["anna"].pk, konten["bert"].pk])
     rundmail.starten(eintrag)
     rundmail.starten(eintrag)
     run_pending()
@@ -179,6 +181,100 @@ def test_einreihen_doppelt_gestartet_ohne_doppelte_mails(api: Client, konten: di
         "anna@example.org",
         "bert@example.org",
     ]
+
+
+def test_empfaenger_beim_anlegen_festgehalten(
+    api: Client, konten: dict[str, Any], django_capture_on_commit_callbacks: Callable[..., Any]
+) -> None:
+    """Wer nach der Freigabe seine Adresse bestätigt, bekommt die Rundmail nicht (bestätigte Zahl bleibt Obergrenze)."""
+    with django_capture_on_commit_callbacks(execute=True):
+        put(api, koerper())
+    konten["offen"].email_verified = True
+    konten["offen"].save()
+    run_pending()
+    assert not _an("offen@example.org")
+    assert len(django_mail.outbox) == 2
+    stand = api.get(f"{URL}{REF}").json()
+    assert (stand["recipient_count"], stand["queued_count"], stand["pending_count"]) == (2, 2, 0)
+
+
+def test_wiederaufnahme_nach_aufraeumen_des_postausgangs(
+    api: Client, konten: dict[str, Any], django_capture_on_commit_callbacks: Callable[..., Any]
+) -> None:
+    """Abbruch mitten im Lauf, Postausgang später aufgeräumt: eingereihte Konten bekommen keine zweite Mail."""
+    daten = koerper()
+    eintrag = Rundmail.objects.create(
+        ref=REF,
+        kategorie=daten["category"],
+        betreff=daten["subject"],
+        text=daten["text"],
+        html=daten["html"],
+        antwort_an=daten["reply_to"],
+        empfaenger_anzahl=2,
+    )
+    rundmail.festhalten(eintrag, [konten["anna"].pk, konten["bert"].pk])
+    erster, zweiter = RundmailEmpfaenger.objects.filter(rundmail=eintrag).order_by("pk")
+    # Lauf bis zum ersten Konto, dann Abbruch (zweites Konto noch offen)
+    RundmailEmpfaenger.objects.filter(pk=zweiter.pk).update(zustand=RundmailEmpfaenger.Zustand.EINGEREIHT)
+    rundmail.einreihen.call(str(eintrag.pk))
+    RundmailEmpfaenger.objects.filter(pk=zweiter.pk).update(zustand=RundmailEmpfaenger.Zustand.OFFEN)
+    Rundmail.objects.filter(pk=eintrag.pk).update(status=Rundmail.Status.LAEUFT)
+    run_pending()
+    assert len(django_mail.outbox) == 1
+    MailOutbox.objects.all().delete()  # wie purge() nach 14 Tagen
+
+    with django_capture_on_commit_callbacks(execute=True):
+        assert put(api, daten).status_code == 200
+    run_pending()
+    assert len(django_mail.outbox) == 2, "nur das offene Konto kommt dazu"
+    assert sorted(a for nachricht in django_mail.outbox for a in nachricht.to) == [
+        "anna@example.org",
+        "bert@example.org",
+    ]
+    stand = api.get(f"{URL}{REF}").json()
+    assert (stand["status"], stand["queued_count"], stand["skipped_count"]) == ("eingereiht", 2, 0)
+    assert erster.pk != zweiter.pk
+
+
+def test_zaehlung_bleibt_ueber_laeufe(api: Client, konten: dict[str, Any]) -> None:
+    """Eingereiht zählt dauerhaft: ein später deaktiviertes Konto bleibt eingereiht, ein gelöschtes übersprungen."""
+    eintrag = Rundmail.objects.create(
+        ref=REF, kategorie="konto", betreff="Konto", text="Text", html="<p>Text</p>", empfaenger_anzahl=2
+    )
+    rundmail.festhalten(eintrag, [konten["anna"].pk, konten["bert"].pk])
+    RundmailEmpfaenger.objects.filter(rundmail=eintrag, konto=konten["anna"]).update(
+        zustand=RundmailEmpfaenger.Zustand.EINGEREIHT
+    )
+    konten["anna"].is_active = False
+    konten["anna"].save()
+    konten["bert"].delete()
+    assert rundmail.einreihen.call(str(eintrag.pk)) == 0
+    assert rundmail.zustaende(eintrag) == {"offen": 0, "eingereiht": 1, "uebersprungen": 1}
+
+
+def test_zu_gross_fuer_den_postausgang(api: Client, konten: dict[str, Any], settings: Any) -> None:
+    """Größere Mails schickte mail.send direkt, ohne Idempotenz: Schnittstelle lehnt ab, der Auftrag schickt nie."""
+    settings.MAIL_QUEUE_MAX_BYTES = 100
+    antwort = put(api, koerper())
+    assert antwort.status_code == 400
+    assert "html" in antwort.json()["fields"]
+    assert not Rundmail.objects.exists()
+
+    # Grenze erst nach dem Anlegen gesenkt: der Auftrag reiht nichts ein und schickt nichts direkt
+    eintrag = Rundmail.objects.create(
+        ref=REF, kategorie="betrieb", betreff="Wartung", text="T" * 120, html="<p>Text</p>", empfaenger_anzahl=2
+    )
+    rundmail.festhalten(eintrag, [konten["anna"].pk, konten["bert"].pk])
+    assert rundmail.einreihen.call(str(eintrag.pk)) == 0
+    assert not django_mail.outbox
+    assert rundmail.zustaende(eintrag)["offen"] == 2
+
+
+def test_kennung_recipients_reserviert(api: Client, konten: dict[str, Any]) -> None:
+    antwort = put(api, koerper(), ref="recipients")
+    assert antwort.status_code == 400
+    assert antwort.json()["fields"] == {"ref": "„recipients“ ist reserviert"}
+    assert not Rundmail.objects.exists()
 
 
 def test_anderer_inhalt_unter_derselben_kennung(
@@ -225,6 +321,9 @@ def test_ohne_postausgang_keine_rundmail(api: Client, konten: dict[str, Any], se
         ({"text": "   "}, "text"),
         ({"html": None}, "html"),
         ({"reply_to": "keine-adresse"}, "reply_to"),
+        ({"reply_to": False}, "reply_to"),
+        ({"requested_by": 0}, "requested_by"),
+        ({"requested_by": ["x"]}, "requested_by"),
         ({"expected_recipients": True}, "expected_recipients"),
         ({"expected_recipients": 0}, "expected_recipients"),
         ({"unbekannt": 1}, "unbekannt"),
@@ -236,6 +335,19 @@ def test_pruefung_der_eingaben(api: Client, konten: dict[str, Any], abweichend: 
     assert antwort.json()["error"] == "validation"
     assert feld in antwort.json()["fields"]
     assert not Rundmail.objects.exists()
+
+
+def test_wahlfreie_felder_fehlend_oder_leer(
+    api: Client, konten: dict[str, Any], django_capture_on_commit_callbacks: Callable[..., Any]
+) -> None:
+    daten = koerper(reply_to=None, requested_by="")
+    with django_capture_on_commit_callbacks(execute=True):
+        assert put(api, daten).status_code == 202
+    eintrag = Rundmail.objects.get(ref=REF)
+    assert (eintrag.antwort_an, eintrag.angefordert_von) == ("", "")
+    daten = koerper()
+    del daten["reply_to"], daten["requested_by"]
+    assert put(api, daten, ref="SH-2026-004").status_code == 202
 
 
 def test_ungueltige_kennung_und_json(api: Client) -> None:

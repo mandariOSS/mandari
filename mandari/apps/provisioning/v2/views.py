@@ -126,6 +126,10 @@ class BroadcastRecipientsView(ProvisioningV2View):
     def get(self, request: HttpRequest) -> JsonResponse:
         return JsonResponse(rundmail_dienst.zahlen())
 
+    def put(self, request: HttpRequest) -> JsonResponse:
+        # Gleicher Pfad wie eine Rundmail mit der Kennung „recipients“: reserviert, statt still 405
+        return JsonResponse({"error": "validation", "fields": {"ref": "„recipients“ ist reserviert"}}, status=400)
+
 
 class BroadcastDetailView(ProvisioningV2View):
     """GET/PUT /api/provisioning/v2/broadcasts/<ref> — Rundmail an alle Konten anlegen bzw. ihren Stand lesen."""
