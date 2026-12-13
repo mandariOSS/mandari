@@ -585,6 +585,7 @@ nicht in eingebetteten Datei-Objekten (Payload-Größe), und umfasst höchstens 
 | `mandari:changes` | Body | abgekündigt (Wegfall frühestens am 01.12.2027): Adresse des Änderungsfeeds in der älteren Form; Nachfolger `kommparl:changes` (nur wenn eingeschaltet und die Kommune gelistet ist) |
 | `mandari:snapshot` | Body | abgekündigt (Wegfall frühestens am 01.12.2027): Adresse des Snapshots in der älteren Form; Nachfolger `kommparl:snapshot` |
 | `mandari:originalOrganizationType` | Organization | Angabe der Quelle, wenn sie keiner der Werte der Spezifikation ist |
+| `mandari:faction` | Person | laufende Fraktion wie in der Personenliste des Bürgerportals: `name`, `shortName`, `organization` (nur, wenn die Fraktion als Gremium im Bestand steht), `source` (`ris`: Mitgliedschaft in einer Fraktion laut RIS; `mandari`: bestätigte oder gepflegte Zuordnung in mandari, weil das RIS keine Fraktionen führt) und `note` (öffentlicher Quellenhinweis, etwa „redaktionell gepflegt“). Ohne erkennbare Fraktion entfällt das Attribut. Eine geänderte Zuordnung ändert `modified` der Person nicht |
 | `mandari:originatorName` | Paper | Antragstellende Fraktionen ohne Organisationsobjekt im Bestand (Namen, siehe „Antragstellende Fraktionen“) |
 | `mandari:originator` | Paper | alle antragstellenden Fraktionen mit `name`, `shortName`, `type` (`fraktion`, `gruppe`, `einzelmandat`) und `organization` (nur mit Organisationsobjekt) |
 | `mandari:originatorSource` | Paper | Weg der Erkennung: `source`, `title`, `person`, `signature` |
