@@ -117,9 +117,10 @@ _LIGATUREN: Final = {
     "\ufb06": "st",
 }
 #: Unsichtbar: weicher Trennstrich, Breite null, Wortverbinder, Byte-Order-Mark
-_UNSICHTBAR: Final = re.compile("[\u00ad\u200b\u200c\u200d\u2060\ufeff]")
+_UNSICHTBAR: Final = re.compile(r"[\u00ad\u200b\u200c\u200d\u2060\ufeff]")
 #: Steuerzeichen außer Tabulator, Zeilenumbruch, Wagenrücklauf und Seitenvorschub
-_STEUERZEICHEN: Final = re.compile("[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f]")
+#: (Escapes im Muster statt Zeichen im String: Die Bereiche sind gewollt, U+000E–U+001F und U+007F–U+009F)
+_STEUERZEICHEN: Final = re.compile(r"[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f]")
 #: Zeichen, die Windows-1252 für die Bytes 0x80–0x9F einsetzt
 _CP1252_80_9F: Final = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ"
 #: Eine UTF-8-Folge, als Windows-1252 bzw. Latin-1 gelesen: Startbyte (0xC2–0xF4), dann ein bis drei Folgebytes
