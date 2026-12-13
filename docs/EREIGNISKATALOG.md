@@ -53,6 +53,7 @@ die diese Person nennen, im Journal geleert.
 | `ris.organization.changed` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Gremium geändert |
 | `ris.paper.changed` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Vorlage geändert |
 | `ris.paper.created` | Ereignis | 1 | `hub.ris` | nichtoeffentlich | Vorlage angelegt |
+| `ris.paper.located` | Ereignis | 1 | `hub.ris` | intern | Verortung einer Vorlage geändert |
 | `ris.paper.released` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Vorlage freigegeben |
 | `ris.person.changed` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Person geändert |
 | `ris.person.faction_assigned` | Ereignis | 1 | `hub.ris` | oeffentlich | Fraktion einer Person zugeordnet |
@@ -1750,6 +1751,27 @@ Beispiel 2:
 {
   "paper": "5b2d7c1e-8f3a-5e9b-a4c6-1d2e3f4a5b6c",
   "submission": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
+}
+```
+
+### ris.paper.located v1
+
+**Verortung einer Vorlage geändert.** Die Orte, die mandari einer Vorlage zuordnet (Straßenverzeichnis, Umringe, KI-Prüfung, Korrektur im Admin), haben sich geändert (Anreicherung, Issue #940). Aggregat: Paper. Gemeldet nur für Kommunen mit Stadtteilflächen: Der Suchindex leitet daraus in der Abbildung 3 die Stadtteile einer Vorlage ab (Feld orte). Die Orte gibt die Schnittstelle nicht aus; die Nutzlast nennt nur die Vorlage, die Orte liest der Empfänger aus dem RIS-Bestand.
+
+- Art: Ereignis
+- Eigentümer: `hub.ris`
+- Sichtbarkeit: intern
+- Schema: [`ris.paper.located/v1.json`](../mandari/hub/contracts/schemas/ris.paper.located/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `paper` | ja | Zeichenkette (uuid) | Kanonische Kennung der Vorlage. |
+
+Beispiel 1:
+
+```json
+{
+  "paper": "5b2d7c1e-8f3a-5e9b-a4c6-1d2e3f4a5b6c"
 }
 ```
 

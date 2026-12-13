@@ -163,6 +163,10 @@ def zurueckstufen(paper: OParlPaper, *, ausfuehren: bool = False) -> Bilanz:
                 )
             paper.locations = eintraege or None
             paper.save(update_fields=["locations", "updated_at"])
+            # Mit dem Abonnement folgt der Suchindex nur Ereignissen: Stadtteile im Feld ``orte`` neu ableiten
+            from hub.ris.verortung import report_located
+
+            report_located(paper.pk, paper.body_id)
     return bilanz
 
 
@@ -239,4 +243,8 @@ def rueckgaengig(paper: OParlPaper, *, ausfuehren: bool = False) -> Bilanz:
                 )
             paper.locations = eintraege or None
             paper.save(update_fields=["locations", "updated_at"])
+            # Mit dem Abonnement folgt der Suchindex nur Ereignissen: Stadtteile im Feld ``orte`` neu ableiten
+            from hub.ris.verortung import report_located
+
+            report_located(paper.pk, paper.body_id)
     return bilanz

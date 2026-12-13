@@ -205,3 +205,26 @@ def test_befehl_probelauf_ausfuehren_rueckgaengig(kommune: OParlBody, make_paper
     call_command("adresspunkte_zurueckstufen", "--rueckgaengig", "--ausfuehren", stdout=ausgabe)
     assert "1 Orte wiederhergestellt" in ausgabe.getvalue()
     assert _zeilen(paper)[0][0] == "Wolbecker Straße 12a"
+
+
+def test_rueckstufung_und_rueckgaengig_melden_die_orte(
+    kommune: OParlBody, make_paper: Callable[..., OParlPaper], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Mit dem Abonnement folgt der Suchindex nur Ereignissen: beide Wege melden ``ris.paper.located`` (Issue #940)."""
+    from hub.ris import verortung
+
+    gemeldet: list[Any] = []
+
+    def melden(paper_id: Any, body_id: Any) -> bool:
+        gemeldet.append(paper_id)
+        return True
+
+    monkeypatch.setattr(verortung, "report_located", melden)
+    paper = _vorgang(kommune, make_paper, "Einwohnerfrage", [_ort("Gartenpfad 3", HAUS, quelle="oparl")])
+    gemeldet.clear()  # der Abgleich beim Anlegen meldet selbst
+
+    ortsschutz_bestand.zurueckstufen(paper)  # Probelauf: keine Meldung
+    assert gemeldet == []
+    assert ortsschutz_bestand.zurueckstufen(paper, ausfuehren=True).ausgeblendet == 1
+    assert ortsschutz_bestand.rueckgaengig(paper, ausfuehren=True).wiederhergestellt == 1
+    assert gemeldet == [paper.pk, paper.pk]

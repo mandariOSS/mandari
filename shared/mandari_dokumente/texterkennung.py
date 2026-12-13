@@ -44,6 +44,7 @@ from typing import Final
 from .mistral import MistralConfig, MistralError, extract_text_with_mistral
 from .ocr import MEMORY_LIMIT_REASON, OcrLimits, OcrMemoryLimitError, ocr_pdf
 from .textebene import MAX_TEXT_CHARS, TextLayer, plausible_page_count, read_text_layer
+from .textpruefung import bereinigen, besser, textebene_unlesbar
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +84,10 @@ class ExtractionConfig:
     mistral: MistralConfig = field(default_factory=MistralConfig)
     #: Eingescannte Seiten eines sonst getippten PDFs erkennen (Issue #1107); aus = jeder Text reicht (bisher)
     ocr_mixed_pages: bool = False
+    #: Bereinigte Texterkennung (Issue #940, ``textpruefung``): Kodierung reparieren, Ligaturen, unsichtbare und
+    #: Steuerzeichen entfernen; eine Textebene aus Zeichensalat geht an die Erkennung aus dem Bild, deren Ergebnis
+    #: nur gilt, wenn es besser ist. Aus = wie bisher.
+    clean_text: bool = False
 
 
 @dataclass(frozen=True)
@@ -120,7 +125,7 @@ def extract_text(
         result = _extract_pdf(source, file_name, config, gelesen)
     else:
         result = _extract_other(source, mime, file_name)
-    return _clean(result)
+    return _clean(result, config.clean_text)
 
 
 def extract_text_layer(
@@ -143,11 +148,16 @@ def _text_layer_stage(
     """``extract_text_layer`` und die gelesene Textebene (``None`` bei Dateien, die keine PDFs sind)."""
     mime = _mime(mime_type)
     if not _is_pdf(source, mime, file_name):
-        return _clean(_extract_other(source, mime, file_name)), None
+        return _clean(_extract_other(source, mime, file_name), config.clean_text), None
     layer = read_text_layer(source, config.ocr.max_pages)
-    if not layer.sufficient(config.ocr_mixed_pages):
+    if not layer.sufficient(config.ocr_mixed_pages) or _unlesbar(layer, config):
         return None, layer
-    return _clean(_from_layer(layer)), layer
+    return _clean(_from_layer(layer), config.clean_text), layer
+
+
+def _unlesbar(layer: TextLayer, config: ExtractionConfig) -> bool:
+    """Textebene mit Text, aber aus Zeichensalat (nur mit ``clean_text``, ``textpruefung.textebene_unlesbar``)."""
+    return config.clean_text and layer.has_text and textebene_unlesbar(layer.text)
 
 
 def _mime(mime_type: str | None) -> str:
@@ -158,8 +168,11 @@ def _is_pdf(source: Path | bytes, mime: str, file_name: str) -> bool:
     return mime in PDF_MIME_TYPES or file_name.lower().endswith(".pdf") or (not mime and _head(source)[:5] == b"%PDF-")
 
 
-def _clean(result: ExtractionResult) -> ExtractionResult:
-    return limit_text(replace(result, text=result.text.replace("\x00", "").strip()))
+def _clean(result: ExtractionResult, clean_text: bool = False) -> ExtractionResult:
+    text = result.text.replace("\x00", "")
+    if clean_text:
+        text = bereinigen(text)
+    return limit_text(replace(result, text=text.strip()))
 
 
 def truncation_note(limit: int | None = None) -> str:
@@ -206,12 +219,18 @@ def _extract_other(source: Path | bytes, mime: str, file_name: str) -> Extractio
 
 
 def _extract_pdf(source: Path | bytes, file_name: str, config: ExtractionConfig, layer: TextLayer) -> ExtractionResult:
-    # 1. pypdf: Reicht die Textebene, ist die Datei fertig
-    if layer.sufficient(config.ocr_mixed_pages):
-        return _from_layer(layer)
-    if layer.has_text:
-        # Getipptes PDF mit eingescannten Seiten (nur mit ocr_mixed_pages): nur diese erkennen
-        return _extract_scan_pages(source, file_name, config, layer)
+    # Textebene aus Zeichensalat (nur mit clean_text): wie ein PDF ohne Textebene, das Ergebnis gilt nur, wenn es
+    # besser ist (``_besser_als``)
+    unlesbar = _unlesbar(layer, config)
+    if unlesbar:
+        logger.info("Textebene %s ist Zeichensalat, weiter mit der Erkennung aus dem Bild", file_name or "PDF")
+    else:
+        # 1. pypdf: Reicht die Textebene, ist die Datei fertig
+        if layer.sufficient(config.ocr_mixed_pages):
+            return _from_layer(layer)
+        if layer.has_text:
+            # Getipptes PDF mit eingescannten Seiten (nur mit ocr_mixed_pages): nur diese erkennen
+            return _extract_scan_pages(source, file_name, config, layer)
     page_sizes = list(layer.page_sizes) if layer.page_count is not None else None
 
     # 2. Mistral (optional)
@@ -219,18 +238,40 @@ def _extract_pdf(source: Path | bytes, file_name: str, config: ExtractionConfig,
         try:
             text = extract_text_with_mistral(_read(source, None), config.mistral, file_name)
             if text.strip():
-                return ExtractionResult(text, METHOD_MISTRAL, layer.page_count)
+                ergebnis = ExtractionResult(text, METHOD_MISTRAL, layer.page_count)
+                return _besser_als(ergebnis, layer) if unlesbar else ergebnis
         except MistralError as exc:
             logger.warning("Mistral ohne Ergebnis für %s, weiter mit Tesseract: %s", file_name or "PDF", exc)
 
-    # 3. Tesseract Seite für Seite mit Grenzen; OcrMemoryLimitError geht an den Aufrufer
-    with _as_path(source) as path:
-        result = ocr_pdf(path, page_count=layer.page_count, page_sizes=page_sizes, limits=config.ocr)
+    # 3. Tesseract Seite für Seite mit Grenzen; OcrMemoryLimitError geht an den Aufrufer (außer bei einer
+    # unlesbaren Textebene: dann bleibt sie mit Vermerk)
+    try:
+        with _as_path(source) as path:
+            result = ocr_pdf(path, page_count=layer.page_count, page_sizes=page_sizes, limits=config.ocr)
+    except OcrMemoryLimitError:
+        if not unlesbar:
+            raise
+        logger.warning("Texterkennung %s: unlesbare Textebene, Erkennung an der Speichergrenze", file_name or "PDF")
+        return replace(_from_layer(layer), notes=(f"Textebene unlesbar, Erkennung an der {MEMORY_LIMIT_REASON}",))
     if result.notes:
         logger.warning("Texterkennung %s: %s", file_name or "PDF", "; ".join(result.notes))
     if result.text.strip():
-        return ExtractionResult(result.text, METHOD_TESSERACT, layer.page_count, tuple(result.notes))
-    return ExtractionResult("", METHOD_NONE, layer.page_count, tuple(result.notes))
+        ergebnis = ExtractionResult(result.text, METHOD_TESSERACT, layer.page_count, tuple(result.notes))
+    else:
+        ergebnis = ExtractionResult("", METHOD_NONE, layer.page_count, tuple(result.notes))
+    return _besser_als(ergebnis, layer) if unlesbar else ergebnis
+
+
+#: Vermerk, wenn die Erkennung aus dem Bild eine unlesbare Textebene nicht verbessert (ohne Inhalte)
+NICHT_BESSER_NOTE: Final = "Textebene unlesbar, Erkennung aus dem Bild nicht besser"
+
+
+def _besser_als(ergebnis: ExtractionResult, layer: TextLayer) -> ExtractionResult:
+    """Ergebnis aus dem Bild nur, wenn es besser ist als die unlesbare Textebene (``textpruefung.besser``)."""
+    if besser(bereinigen(ergebnis.text), bereinigen(layer.text)):
+        return ergebnis
+    bisher = _from_layer(layer)
+    return replace(bisher, notes=(*bisher.notes, *ergebnis.notes, NICHT_BESSER_NOTE))
 
 
 def _extract_scan_pages(
@@ -364,7 +405,7 @@ def extract_text_layer_isolated(
     """
     mime = _mime(mime_type)
     if not _is_pdf(source, mime, file_name):
-        return TextLayerOutcome(_clean(_extract_other(source, mime, file_name)), LAYER_OK)
+        return TextLayerOutcome(_clean(_extract_other(source, mime, file_name), config.clean_text), LAYER_OK)
     limits = limits or IsolationLimits()
     # Werte mit "=": ein Dateiname, der mit "-" beginnt, gilt sonst als Option
     command = [
@@ -378,6 +419,8 @@ def extract_text_layer_isolated(
     ]
     if config.ocr_mixed_pages:
         command.append("--gemischt")
+    if config.clean_text:
+        command.append("--bereinigen")
     command.append(str(source))
     env = dict(os.environ)
     # Der Prozess findet die Bibliothek auch, wenn der Aufrufer sie nur über seinen sys.path kennt
@@ -420,6 +463,7 @@ def extract_text_layer_isolated(
         plausible_page_count(daten.get("page_count")),
         tuple(str(note) for note in daten.get("notes") or ()),
     )
+    # Der Prozess hat schon bereinigt (``--bereinigen``); hier nur Nullbytes und Obergrenze, kein zweiter Durchlauf
     return TextLayerOutcome(_clean(result), LAYER_OK)
 
 
@@ -432,9 +476,12 @@ def text_layer_main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--name", default="")
     parser.add_argument("--max-pages", type=int, default=OcrLimits().max_pages)
     parser.add_argument("--gemischt", action="store_true")
+    parser.add_argument("--bereinigen", action="store_true")
     parser.add_argument("pfad")
     args = parser.parse_args(argv)
-    config = ExtractionConfig(ocr=OcrLimits(max_pages=args.max_pages), ocr_mixed_pages=args.gemischt)
+    config = ExtractionConfig(
+        ocr=OcrLimits(max_pages=args.max_pages), ocr_mixed_pages=args.gemischt, clean_text=args.bereinigen
+    )
     # Der Aufrufer liest stderr ganz in seinen Speicher: keine Warnung je unsauberem Objekt (wie im Ingestor)
     logging.getLogger("pypdf").setLevel(logging.ERROR)
     try:

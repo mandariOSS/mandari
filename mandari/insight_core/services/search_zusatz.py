@@ -14,9 +14,12 @@ Abbildung 2 bleiben unverändert, damit der alte Index bis zur Umstellung genau 
   Dateien tragen den Stand ihres Vorgangs.
 - ``gremium_ids``: Kennungen der Gremien wie ``organization_names`` (Vorgang: Gremien der Beratungen aus derselben
   Quelle; Sitzung: ihre Gremien; Datei: Gremien der Sitzung, die ihren Kontext stellt).
-- ``orte``: Stadtteile nur über Namen (kein Ortsband über Flächen): der Bezirk eines beratenden Bezirksgremiums
-  („Bezirksvertretung Hiltrup“ → „Hiltrup“) und Ortsteile der Kommune, die der Titel nennt
-  (``search_absicht.daten_der_kommune``, dieselbe Liste wie die Erkennung „Stadtteil“).
+- ``orte``: Stadtteile über Namen: der Bezirk eines beratenden Bezirksgremiums („Bezirksvertretung Hiltrup“ →
+  „Hiltrup“) und Ortsteile der Kommune, die der Titel nennt (``search_absicht.daten_der_kommune``, dieselbe Liste wie
+  die Erkennung „Stadtteil“). Bei Vorgängen dazu Stadtteile über Flächen (``stadtteile.stadtteile_der_vorgaenge``,
+  Ortsband über Flächen): Ein sichtbarer Ort des Vorgangs liegt in der Fläche, Sammelvorlagen ausgenommen. Heißt eine
+  Fläche wie ein Ortsteil der Liste, steht dessen Schreibweise im Feld. Ändern sich die Orte, meldet das
+  ``ris.paper.located`` (nur in Kommunen mit Flächen).
 - ``quelle``, ``oeffentlich``, ``dokumentart``, ``mandant_id``, ``wahlperiode``: für Inhalte aus mandari Session
   vorgesehen (Vorlage, Tagesordnungspunkt, Niederschrift, Anlagentext je Körperschaft, Gremium und Wahlperiode). Das
   RIS schreibt ``ris``, wahr, die Art des Dokuments und lässt Mandant und Wahlperiode leer.
@@ -32,6 +35,8 @@ from typing import Any, Final
 
 from insight_search.indices import STAND_OFFEN, STAND_SONSTIGES
 from insight_search.komposita import falte
+
+from .stadtteile import stadtteile_der_vorgaenge
 
 #: Dokumentart je Index (Feld ``dokumentart``)
 DOKUMENTART: Final[Mapping[str, str]] = {
@@ -180,6 +185,14 @@ def _stadtteile_je_kommune(body_ids: Iterable[Any]) -> dict[Any, list[Any]]:
     return {kennung: daten_der_kommune(body)[1] for kennung, body in kommunen.items()}
 
 
+def mit_flaechen(orte: list[str], flaechen: Iterable[str], stadtteile: Sequence[Any]) -> list[str]:
+    """Stadtteile über Namen und über Flächen zusammen; ein Flächenname in der Schreibweise des gleichnamigen Ortsteils
+    (``falte``), damit Filter und Gewichtung einen Namen sehen."""
+    schreibweise = {falte(t.name): t.name for t in stadtteile}
+    dazu = [schreibweise.get(falte(name), name) for name in flaechen]
+    return sorted(dict.fromkeys([*orte, *dazu]))
+
+
 def orte_aus(titel: str | None, gremien: Iterable[str], stadtteile: Sequence[Any]) -> list[str]:
     """Stadtteile, deren Bezirksgremium unter ``gremien`` ist oder deren Name als ganze Wörter im Titel steht."""
     if not stadtteile:
@@ -211,13 +224,17 @@ def ergaenzen(
     if index == "papers":
         staende = vorgang_staende(obj.pk for obj, _doc in paare)
         gremien = gremien_der_vorgaenge([obj for obj, _doc in paare])
+        flaechen = stadtteile_der_vorgaenge((obj.pk, obj.body_id) for obj, _doc in paare)
         for obj, doc in paare:
             doc.update(gemeinsam(index))
             doc["zeit"] = doc.get("date")
             doc["stand"] = staende.get(obj.pk, STAND_OFFEN)
             doc["gremium_ids"] = gremien.get(obj.pk, [])
-            doc["orte"] = orte_aus(
-                doc.get("name"), doc.get("organization_names") or [], stadtteile.get(obj.body_id, [])
+            eigene = stadtteile.get(obj.body_id, [])
+            doc["orte"] = mit_flaechen(
+                orte_aus(doc.get("name"), doc.get("organization_names") or [], eigene),
+                flaechen.get(obj.pk, []),
+                eigene,
             )
     elif index == "meetings":
         for obj, doc in paare:

@@ -1125,6 +1125,14 @@ SUCHE_HYBRID_GEWICHT = float(os.environ.get("SUCHE_HYBRID_GEWICHT", "1.0"))
 INSIGHT_SEARCH_PLACES = os.environ.get("INSIGHT_SEARCH_PLACES", "true").lower() in ("true", "1", "yes", "an")
 INSIGHT_SEARCH_PLACES_MIN_SHARE = float(os.environ.get("INSIGHT_SEARCH_PLACES_MIN_SHARE", "0.5"))
 INSIGHT_SEARCH_PLACES_RADIUS = int(os.environ.get("INSIGHT_SEARCH_PLACES_RADIUS", "500"))
+# Ortsband über Flächen (Issue #940): ohne eindeutige Straße ein Stadtteil mit Fläche (import_stadtteile) und die
+# neuesten Vorgänge mit ihm im Feld „orte“. Wirkt nur mit der Abbildung 3 des Suchindex; Standard aus
+INSIGHT_SEARCH_ORTSBAND_FLAECHEN = os.environ.get("INSIGHT_SEARCH_ORTSBAND_FLAECHEN", "false").lower() in (
+    "true",
+    "1",
+    "yes",
+    "an",
+)
 # Absicht der Eingabe (Issue #940): Gremium und Art als abwählbare Filter, Jahr und Stadtteil als Gewichtung,
 # sichtbar über der Trefferliste des Bürgerportals; nur eigene Daten der Kommune
 INSIGHT_SEARCH_ABSICHT = os.environ.get("INSIGHT_SEARCH_ABSICHT", "true").lower() in ("true", "1", "yes", "an")
@@ -1238,6 +1246,15 @@ TEXT_EXTRACTION_OCR_MIXED_PAGES = os.environ.get("TEXT_EXTRACTION_OCR_MIXED_PAGE
     "true",
     "yes",
 )
+# Bereinigte Texterkennung (Issue #940, mandari_dokumente.textpruefung): Kodierung reparieren („Ã¤“ → „ä“), Ligaturen,
+# unsichtbare und Steuerzeichen entfernen; eine Textebene aus Zeichensalat geht an ocr, deren Ergebnis nur gilt, wenn es
+# besser ist. Aus = wie bisher (Ingestor unverändert)
+TEXT_EXTRACTION_BEREINIGEN = os.environ.get("TEXT_EXTRACTION_BEREINIGEN", "false").lower() in ("1", "true", "yes")
+# Neuerkennung kaputter Texte im Bestand (texte_pruefen, Zeitplan texte_pruefen, Issue #940): höchstens so viele
+# angeforderte Neuerkennungen dürfen ausstehen; 0 = der Zeitplan läuft nicht (Standard). Je Lauf prüft er höchstens
+# TEXT_NEUERKENNUNG_PRUEFEN Dateien und macht beim nächsten Lauf dort weiter
+TEXT_NEUERKENNUNG_OFFEN = int(os.environ.get("TEXT_NEUERKENNUNG_OFFEN", "0"))
+TEXT_NEUERKENNUNG_PRUEFEN = int(os.environ.get("TEXT_NEUERKENNUNG_PRUEFEN", "20000"))
 # Prüfung „dokumenttext“ (/health/worker/, Issue #919, nur mit Runner "worker"): rot, sobald ein abgelegtes Dokument
 # länger als so viele Stunden auf seinen Text wartet
 TEXT_EXTRACTION_BACKLOG_ALERT_HOURS = float(os.environ.get("TEXT_EXTRACTION_BACKLOG_ALERT_HOURS", "24"))

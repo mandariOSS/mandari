@@ -875,6 +875,38 @@ class ElasticsearchService:
             "gremien": {str(b["key"]): int(b["doc_count"]) for b in aggs["gremien"]["buckets"] if b["doc_count"]},
         }
 
+    def vorgaenge_im_ort(self, body_id: str, ort: str, *, limit: int = 50) -> dict[str, Any]:
+        """Neueste Vorgänge mit ``ort`` im Feld ``orte`` (Abbildung 3, Ortsband über Flächen, Issue #940) und ihre
+        Zahl. Ohne Antwort oder vor der Umstellung: keine (``total`` 0)."""
+        leer: dict[str, Any] = {"total": 0, "hits": []}
+        try:
+            if not self.client.indices.exists(index=INDEX_PAPERS):
+                return leer
+            antwort = self.client.search(
+                index=INDEX_PAPERS,
+                body={
+                    "query": {"bool": {"filter": [{"term": {"body_id": body_id}}, {"term": {"orte": ort}}]}},
+                    "sort": [{"date": {"order": "desc", "missing": "_last"}}, {"_doc": "asc"}],
+                    "size": limit,
+                    "track_total_hits": True,
+                    "_source": ["id", "name", "reference", "paper_type", "date"],
+                },
+            )
+        except Exception as e:  # das Ortsband ist eine Zugabe
+            logger.warning(f"Vorgänge im Stadtteil nicht ermittelbar: {e}")
+            return leer
+        treffer = antwort["hits"]
+        hits = [
+            {**(quelle := hit.get("_source") or {}), "id": quelle.get("id") or hit.get("_id")}
+            for hit in treffer.get("hits") or []
+        ]
+        # Wie die Trefferliste: Was der Bestand als gelöscht oder zurückgenommen führt, nennt das Band nicht
+        gesperrt = marked_in_bestand(INDEX_PAPERS, [str(h["id"]) for h in hits if h.get("id")])
+        return {
+            "total": max(0, int((treffer.get("total") or {}).get("value") or 0) - len(gesperrt)),
+            "hits": [h for h in hits if str(h.get("id")) not in gesperrt],
+        }
+
     def _zaehlen(
         self,
         index_name: str,

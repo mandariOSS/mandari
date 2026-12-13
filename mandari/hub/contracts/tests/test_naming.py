@@ -16,6 +16,7 @@ EREIGNISSE = [
     "ris.paper.created",
     "ris.paper.released",
     "ris.paper.changed",
+    "ris.paper.located",
     "ris.consultation.changed",
     "ris.file.changed",
     "ris.file.text_extracted",

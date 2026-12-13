@@ -111,6 +111,9 @@ Stand `pending` mit erkanntem Text. Mit `GEOREF_SUBSCRIPTION=aktiv` stößt zus�
     neuer Lauf sie nicht mehr liefert.
   - Automatische Zeilen ohne JSON-Gegenstück werden gelöscht; zurückgestufte Zeilen (`vorher` gesetzt, #1269) werden
     nur ausgeblendet, damit `adresspunkte_zurueckstufen --rueckgaengig` sie wiederherstellen kann.
+  - Ändert sich etwas, meldet `hub.ris.verortung.report_located` das Ereignis `ris.paper.located` (intern, nur die
+    Kennung der Vorlage), aber nur in Kommunen mit Stadtteilflächen (siehe unten): Der Suchindex leitet daraus die
+    Stadtteile der Vorlage neu ab.
 - `nearby_papers(body, lat, lon, radius_m, limit)`: Bounding-Box-Vorfilter auf dem Index,
   Haversine-Feinfilter als SQL-Ausdruck (`ACos/Cos/Sin/Radians`, läuft auf PostgreSQL und SQLite),
   nächster Punkt je Vorgang, sortiert nach Entfernung. Ersetzt den JSONB-Vollscan in
@@ -121,6 +124,33 @@ Leistungsnachweis: `insight_core/tests/test_paper_locations.py::test_nearby_pape
 legt 20 000 Verortungen an und prüft, dass die Umkreissuche mit zwei Abfragen (Verortungen und
 amtliche Umringe) und deutlich unter einer Sekunde antwortet (SQLite; auf PostgreSQL mit Index deutlich
 schneller).
+
+## Stadtteilflächen (`services/stadtteile.py`, `import_stadtteile`, #940)
+
+Für die Suche (Feld `orte` der Abbildung 3, Ortsband über Flächen) lädt `import_stadtteile` die Flächen der
+Stadtbezirke und Stadtteile einer Kommune aus OpenStreetMap: Verwaltungsgrenzen der Ebenen 9 und 10 und Flächen mit
+`place=suburb|quarter|borough` innerhalb der Kommunengrenze (`osm_relation_id`), mit Mitgliedern und Geometrie (`out body geom`; eine Teilantwort
+nach einem Laufzeitabbruch, `remark`, gilt nicht). Die Wege
+einer Relation setzt `ringe_zusammensetzen` zu geschlossenen Ringen zusammen, innere Ringe werden Löcher; was sich
+nicht schließt, entfällt. Gespeichert wird je OSM-Objekt in `Stadtteilflaeche` (Tabelle `insight_stadtteilflaechen`)
+mit Box und Mittelpunkt; Flächen, die OSM nicht mehr liefert, werden entfernt, eine leere Antwort ändert nichts.
+
+```bash
+python manage.py import_stadtteile --body <slug> --probelauf   # Flächen anzeigen, nichts speichern
+python manage.py import_stadtteile --body <slug>               # anlegen, aktualisieren, Veraltetes entfernen
+python manage.py import_stadtteile --all                       # alle Kommunen mit osm_relation_id, 5 s Pause je Kommune
+```
+
+- `stadtteile_der_vorgaenge`: Ein Vorgang gehört zu den Flächen, in denen einer seiner sichtbaren Orte liegt
+  (`PaperLocation` ohne `removed`/`hidden`), eine Abfrage für den ganzen Abschnitt. Sammelvorlagen mit 20 oder mehr
+  Orten bekommen keine Stadtteile, sie stünden sonst in jedem.
+- `erkenne_stadtteil`: ein Stadtteil, dessen Name als ganze Wörter in der Suchanfrage steht (mindestens vier
+  Zeichen, nicht „Nord“, „Mitte“ …); ein längerer Name schließt einen darin enthaltenen aus, zwei verschiedene
+  Stadtteile ergeben keinen.
+- Die Flächen einer Kommune liegen je Prozess zehn Minuten im Speicher; der Befehl leert nur seinen eigenen. Ob eine
+  Kommune Flächen hat (und `ris.paper.located` entsteht), fragt `hat_flaechen` bei leerem Speicher in der Datenbank
+  nach. Die Felder `orte` des Bestands kommen mit dem nächsten Aufbau (`suchindex_umbau aufbauen`) oder
+  `reindex_elasticsearch` der Kommune in den Index, frühestens zehn Minuten nach dem Import.
 
 ## Amtliche Umringe von Bebauungsplänen (`services/plan_boundaries.py`, #598)
 

@@ -129,8 +129,10 @@ def sync_paper_locations(paper: OParlPaper, save: bool = True) -> SyncResult:
     - Automatische Zeilen ohne JSON-Gegenstück werden gelöscht; zurückgestufte (``vorher`` gesetzt, #1269) nur
       ausgeblendet, damit ``adresspunkte_zurueckstufen --rueckgaengig`` sie wiederherstellen kann.
 
-    Bei ``save=True`` wird ein verändertes JSON am Vorgang gespeichert.
+    Bei ``save=True`` wird ein verändertes JSON am Vorgang gespeichert. Hat sich etwas geändert, meldet
+    ``ris.paper.located`` das dem Suchindex (nur in Kommunen mit Stadtteilflächen, Issue #940).
     """
+    from hub.ris.verortung import report_located
     from insight_core.models import PaperLocation
 
     result = SyncResult()
@@ -208,6 +210,8 @@ def sync_paper_locations(paper: OParlPaper, save: bool = True) -> SyncResult:
         result.json_changed = True
         if save:
             paper.save(update_fields=["locations", "updated_at"])
+    if result.changed:
+        report_located(paper.pk, paper.body_id)
     return result
 
 

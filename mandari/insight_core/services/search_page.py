@@ -148,7 +148,7 @@ def build_context(
         absicht_body: Kommune nur für die Erkennung, wenn ``body`` fehlt (Work sucht über ``body_ids``, Issue #1823);
             Bereich der Suche und Ortsband bleiben bei ``body``
     """
-    from .search_places import detect_place, place_band
+    from .search_places import area_band, areas_enabled, detect_area, detect_place, place_band
 
     slug = (body.slug or "") if body is not None else ""
     body_id = str(body.pk) if body is not None else None
@@ -169,6 +169,9 @@ def build_context(
     if anwendung is not None and anwendung.zeitraum:
         date_from, date_to = suche.date_range(today)
     boost = _mit_gewichtung(boost, anwendung.gewichtung if anwendung is not None else None)
+    if boost is not None and boost.place_names and areas_enabled() and abbildung_neu(service):
+        # „Stadtteil zuerst“ auch über Orte in seiner Fläche (Feld ``orte``, Ortsband über Flächen)
+        boost = replace(boost, place_orte=True)
     if boost is not None:
         scope["boost"] = boost
     art_counts, raw_by_label = art_zaehler(facets, slug, suche.paper_types)
@@ -250,11 +253,18 @@ def build_context(
     ]
 
     band = None
-    place = None
+    ort_name = ""
     if params.page == 1 and params.ort and body is not None and params.query and not params.has_filters:
         place = detect_place(body, params.query)
         if place is not None:
             band = place_band(body, place, params.query)
+            ort_name = place.name
+        elif areas_enabled() and abbildung_neu(service):
+            # Ortsband über Flächen (Issue #940): nur mit dem Feld ``orte`` der Abbildung 3
+            gebiet = detect_area(body, params.query)
+            if gebiet is not None:
+                band = area_band(body, gebiet, service)
+                ort_name = gebiet.name if band is not None else ""
 
     context: dict[str, Any] = {
         "params": params,
@@ -275,7 +285,7 @@ def build_context(
         "sort_options": [{"value": v, "label": label, "checked": v == params.sort} for v, label in SORTS],
         "active_filters": active_filters(params, ohne_art=erkennen is not None and hat_artwort(params.query)),
         "place_band": band,
-        "place_name": place.name if place is not None else "",
+        "place_name": ort_name,
         "word_only_url": params.url(ort=False) if band else "",
         "place_url": params.url(ort=True) if not params.ort else "",
         # Aus der Eingabe erkannt (Issue #940): Bezeichnung, Adresse ohne diese Erkennung, Aktion des Links
@@ -352,6 +362,21 @@ def erkennung(
         else:
             break
     return anwendung, suche, filters, facets
+
+
+def abbildung_neu(service: Any) -> bool:
+    """Liegt hinter ``papers`` die Abbildung 3 (Felder ``orte``, ``stand`` …)? Im Zweifel nein."""
+    from insight_search.indices import ABBILDUNG_NEU
+
+    from .search_service import abbildung_der_suche
+
+    client = getattr(service, "client", None)
+    if client is None:
+        return False
+    try:
+        return abbildung_der_suche(client) >= ABBILDUNG_NEU
+    except Exception:  # das Ortsband über Flächen ist eine Zugabe
+        return False
 
 
 def facetten_aktiv(service: Any) -> bool:

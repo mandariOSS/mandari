@@ -519,6 +519,8 @@ class RelationBoost:
     place_names: tuple[str, ...] = ()
     place_committees: tuple[str, ...] = ()
     place_factor: float = 1.0
+    #: Stadtteil auch über das Feld ``orte`` der Vorgänge (Abbildung 3, Stadtteile über Flächen, Issue #940)
+    place_orte: bool = False
     #: Person aus der Eingabe (Suche Stufe 2): Vor- und Nachname als Phrase im Titel oder Text
     person_names: tuple[str, ...] = ()
     person_factor: float = 1.0
@@ -570,6 +572,8 @@ def _relation_functions(index_name: str, boost: RelationBoost) -> list[dict[str,
             for feld in _fields(index_name, "titel")
         ]
         orte += [{"match_phrase": {"organization_names": name}} for name in boost.place_committees if name]
+        if boost.place_orte and index_name == "papers":
+            orte += [{"term": {"orte": name}} for name in boost.place_names if name]
         if orte:
             functions.append(
                 {"filter": {"bool": {"should": orte, "minimum_should_match": 1}}, "weight": boost.place_factor}

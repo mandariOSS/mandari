@@ -39,7 +39,7 @@ export interface LeafletLayer {
   bindPopup(content: HTMLElement): LeafletLayer
 }
 
-interface LeafletGeoJson extends LeafletLayer {
+export interface LeafletGeoJson extends LeafletLayer {
   getBounds(): LeafletBounds
 }
 
