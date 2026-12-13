@@ -1529,7 +1529,8 @@ Stand eines Aufbaus nicht mehr darin, brechen `nachholen` und `umstellen` ab, un
 Ein Aufbau gilt dann als unvollständig und lässt sich nicht umstellen (Ursache beheben, `aufbauen --neu`), `nachholen`
 bricht ab und stellt beim nächsten Aufruf dieselben Ereignisse noch einmal zu. Aufbauen, Umstellen, Rückweg und Löschen
 legen Indizes nie gleichzeitig an oder um (Sperre in PostgreSQL); ein zweiter Aufruf bricht ab und lässt sich danach
-wiederholen.
+wiederholen. Einen Index, der gerade aufgebaut wird (`aufbau=laeuft` in `status`), ersetzen `aufbauen --neu` und
+`loeschen` nicht. Bleibt er nach einem abgebrochenen Lauf auf „laeuft“ stehen, geht es mit `--abgebrochen` weiter.
 
 **Ablauf in Produktion** (Eintrag im Betriebskalender, außerhalb der Hauptlast):
 

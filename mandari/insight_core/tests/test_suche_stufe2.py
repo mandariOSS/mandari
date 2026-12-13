@@ -378,6 +378,29 @@ def test_personen_mit_unvollstaendigen_namensbestandteilen_ueber_den_ganzen_name
     person(1, name="Anna Beispiel", family_name="Beispiel")  # Vorname fehlt
     person(2, name="Dr. Bernd Muster", given_name="Bernd", family_name="Muster")  # beide Teile: haben Vorrang
     person(3, name="Clara", given_name="Clara")  # nur ein Wort: zu unsicher
+    person(4, name="Anna Maria Beispiel", given_name="Anna Maria")  # zwei Vornamen, Nachname fehlt
+    person(5, name="Frau Dr. Clara Muster", given_name="Clara")  # Anrede und Titel zählen nicht
+    person(6, name="Beispiel, Dora", family_name="Beispiel")  # „Nachname, Vorname“
     cache.clear()
 
-    assert search_absicht.personen_der_kommune(body) == ["Anna Beispiel", "Bernd Muster"]
+    assert search_absicht.personen_der_kommune(body) == [
+        "Anna Beispiel",
+        "Anna Maria Beispiel",
+        "Bernd Muster",
+        "Clara Muster",
+        "Dora Beispiel",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "erwartet"),
+    [
+        ("Dr. Anna Beispiel", "Anna Beispiel"),
+        ("Herr Prof. Dr.-Ing. Bernd Muster", "Bernd Muster"),
+        ("Dipl.-Ing. Clara Phil", "Clara Phil"),
+        ("Muster, Dora", "Dora Muster"),
+        ("Frau", "Frau"),
+    ],
+)
+def test_name_ohne_titel(name: str, erwartet: str) -> None:
+    assert search_absicht.name_ohne_titel(name) == erwartet

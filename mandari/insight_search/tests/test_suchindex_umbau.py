@@ -642,3 +642,75 @@ def test_vergleichen_streng_scheitert_bei_abweichung(
 
     with pytest.raises(SystemExit):
         call_command("suchindex_umbau", "vergleichen", "--streng", stdout=StringIO())
+
+
+@pytest.mark.django_db
+def test_laufender_aufbau_wird_weder_ersetzt_noch_geloescht(
+    spec: Subscriber, alt: FakeElasticsearch, kommune: Kommune
+) -> None:
+    _gemeldet(_vorgang(kommune("Beispielstadt"), "Radweg"))
+    _zustellen(spec)
+    umbau.aufbauen(alt, indizes=["papers"])
+    # Ein zweiter Aufbau läuft noch (oder ist abgebrochen, das sieht man dem Index nicht an)
+    meta_setzen(alt, "papers_v3", aufbau="laeuft")
+    kennung = _meta(alt, "papers_v3")["aufbau_id"]
+
+    with pytest.raises(umbau.UmbauError, match="gerade aufgebaut"):
+        umbau.aufbauen(alt, indizes=["papers"], ersetzen=True)
+    with pytest.raises(umbau.UmbauError, match="gerade aufgebaut"):
+        umbau.loeschen(alt, version=3)
+    with pytest.raises(CommandError, match="nur mit --neu"):
+        call_command("suchindex_umbau", "aufbauen", "--index", "papers", "--abgebrochen")
+    assert _meta(alt, "papers_v3")["aufbau_id"] == kennung
+
+    # Weiß der Betreiber, dass der Lauf abgebrochen ist, ersetzt er den Index
+    umbau.aufbauen(alt, indizes=["papers"], ersetzen=True, abgebrochen=True)
+    assert _meta(alt, "papers_v3")["aufbau"] == "fertig" and _meta(alt, "papers_v3")["aufbau_id"] != kennung
+    meta_setzen(alt, "papers_v3", aufbau="laeuft")
+    assert umbau.loeschen(alt, version=3, indizes=["papers"], abgebrochen=True) == ["papers_v3"]
+
+
+@pytest.mark.django_db
+def test_zurueck_nimmt_den_hoeheren_bestaetigten_stand(
+    spec: Subscriber, alt: FakeElasticsearch, kommune: Kommune
+) -> None:
+    body = kommune("Beispielstadt")
+    _gemeldet(_vorgang(body, "Radweg"))
+    _zustellen(spec)
+    umbau.aufbauen(alt, indizes=["papers"])
+    umbau.umstellen(alt, indizes=["papers"])
+    abgeloest = _meta(alt, "papers_v2")["abgeloest_bei"]
+    # Der alte Index war ein ganzer Aufbau mit Stand; ``nachholen --version 2`` führt ihn nach dem Wechsel weiter
+    meta_setzen(alt, "papers_v2", stand=abgeloest)
+    _gemeldet(_vorgang(body, "Spielplatz"))
+    _gemeldet(_vorgang(body, "Haushalt"))
+    _zustellen(spec, 2)
+    umbau.nachholen(alt, version=2, indizes=["papers"])
+    stand = _meta(alt, "papers_v2")["stand"]
+    assert stand > abgeloest
+    # Danach räumt die Aufbewahrung das Journal bis hinter den Wechsel auf, aber nicht bis zum Stand
+    Event.objects.filter(seq=abgeloest + 1).delete()
+    pruning.record(abgeloest + 1, timezone.now())
+    assert not umbau.journal_reicht(abgeloest) and umbau.journal_reicht(stand)
+
+    umbau.zurueck(alt, indizes=["papers"])
+
+    assert alt.alias_ziele("papers") == ["papers_v2"]
+
+
+@pytest.mark.django_db
+def test_zurueck_prueft_das_journal_unter_der_sperre_erneut(
+    spec: Subscriber, alt: FakeElasticsearch, kommune: Kommune, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _gemeldet(_vorgang(kommune("Beispielstadt"), "Radweg"))
+    _zustellen(spec)
+    umbau.aufbauen(alt, indizes=["papers"])
+    umbau.umstellen(alt, indizes=["papers"])
+    antworten = iter([True, False])
+    # Die erste Prüfung (vor der Sperre) besteht; danach schiebt die Aufbewahrung die Grenze vor
+    monkeypatch.setattr(umbau, "journal_reicht", lambda _von: next(antworten))
+
+    with pytest.raises(umbau.JournalLueckeError):
+        umbau.zurueck(alt, indizes=["papers"])
+
+    assert alt.alias_ziele("papers") == ["papers_v3"]
