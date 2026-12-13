@@ -471,6 +471,31 @@ class TestPasskeySchuetztJedenWeg:
         assert 'name="code"' in client.get(reverse("accounts:login_2fa")).content.decode()
 
 
+class TestProfilSicherheit:
+    @pytest.mark.parametrize("neues_design", [False, True])
+    def test_passkey_ohne_app_zeigt_das_konto_als_geschuetzt(
+        self, org: Any, make_member: Any, client_for: Any, neues_design: bool
+    ) -> None:
+        """Die Anmeldung verlangt den Schlüssel schon; „Nicht aktiv“ wäre falsch."""
+        org.work_new_design = neues_design
+        org.save(update_fields=["work_new_design"])
+        mitglied = make_member(org, ["dashboard.view"], email="mitglied@example.org")
+        adresse = reverse("work:security", kwargs={"org_slug": org.slug})
+        browser = client_for(mitglied.user)
+
+        ohne = browser.get(adresse).content.decode()
+        assert "2FA einrichten" in ohne
+        assert "Passkey oder Sicherheitsschlüssel geschützt" not in ohne
+
+        passkey(mitglied.user)
+        mit = browser.get(adresse).content.decode()
+
+        assert "Authenticator-App einrichten" in mit
+        assert "verlangt Work Ihren Passkey oder Sicherheitsschlüssel" in mit
+        assert "Nicht aktiv" not in mit
+        assert ">Inaktiv<" not in mit
+
+
 # ---------------------------------------------------------------- Anmeldelink per E-Mail
 
 
@@ -537,6 +562,37 @@ class TestAnmeldelink:
 
         assert anmeldelink.link_senden.call(str(user.pk), "https://mandari.example") is False
         assert not django_mail.outbox
+
+    def test_scheitert_die_uebergabe_scheitert_der_auftrag(self, client: Client, monkeypatch: Any) -> None:
+        """Der Worker wiederholt einen gescheiterten Auftrag, mit einem neuen Link. Die Seite bleibt davon unberührt."""
+        user = konto()
+
+        def scheitert(**kwargs: Any) -> bool:
+            raise RuntimeError("Postausgang nicht erreichbar")
+
+        monkeypatch.setattr(anmeldelink.mail, "send", scheitert)
+
+        with pytest.raises(RuntimeError):
+            anmeldelink.link_senden.call(str(user.pk), "http://testserver")
+        assert anfordern(client)["Location"] == reverse("accounts:login_link_sent")
+
+    def test_abgewiesene_anfrage_gibt_ihren_platz_zurueck(self, client: Client) -> None:
+        """
+        Das Kontingent wird erst belegt und dann verglichen (gleichzeitige Anfragen überschreiten es so nicht). Eine
+        Anfrage über der Grenze je Adresse gibt den Platz je IP-Adresse zurück.
+        """
+        konto()
+        for _ in range(anmeldelink.MAILS_PER_ADDRESS_PER_HOUR + 4):
+            anfordern(client)
+        assert len(django_mail.outbox) == anmeldelink.MAILS_PER_ADDRESS_PER_HOUR
+        django_mail.outbox.clear()
+
+        for nummer in range(anmeldelink.MAILS_PER_IP_PER_HOUR):
+            konto(f"person{nummer}@example.org")
+            anfordern(client, f"person{nummer}@example.org")
+
+        frei = anmeldelink.MAILS_PER_IP_PER_HOUR - anmeldelink.MAILS_PER_ADDRESS_PER_HOUR
+        assert len(django_mail.outbox) == frei
 
     def test_link_meldet_erst_mit_dem_knopf_an(self, client: Client) -> None:
         user = konto()

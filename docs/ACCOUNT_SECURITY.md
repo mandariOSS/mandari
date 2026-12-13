@@ -122,8 +122,10 @@ nutzbar.
   des Links zeigt nur die Seite „Du meldest dich an als …“; erst der Knopf löst ihn
   ein. Link-Prüfer in Mailprogrammen, die Links vorab aufrufen, verbrauchen ihn so
   nicht. Jede abgeschlossene Anmeldung und jeder Passwortwechsel macht ältere Links
-  ungültig. Antwort und Antwortzeit verraten nicht, ob es zu einer Adresse ein Konto
-  gibt: Das Konto wird erst nach dem Senden der Antwort gesucht, die Mail baut und
+  ungültig. Die 15 Minuten zählen ab der Übergabe der Mail an den Postausgang; scheitert
+  sie, wiederholt der Worker den Auftrag mit einem neuen Link. Antwort und Antwortzeit
+  verraten nicht, ob es zu einer Adresse ein Konto gibt: Das Konto wird erst nach dem
+  Senden der Antwort gesucht, die Mail baut und
   versendet der Auftrag `apps.accounts.anmeldelink.link_senden` (Warteschlange `mail`,
   Mailart `konto.anmeldelink`). Mit dem Backend `journal` läuft er im Worker; im Journal
   steht nur die Kennung des Kontos, weder Adresse noch Link.
@@ -155,10 +157,6 @@ nutzbar.
   beide Wege.
 - **Schalter:** `LOGIN_LINK_ENABLED=false` nimmt den Anmeldelink weg. Die Anmeldung
   mit Passkey hängt nicht daran.
-
-Nächste Stufe (in #1923 beschrieben, noch nicht umgesetzt): Konten ganz ohne Passwort,
-Backup-Codes unabhängig von der Authenticator-App, eine zweite Adresse für die
-Wiederherstellung.
 
 ## Sicherheitsschlüssel und Passkeys (WebAuthn/FIDO2)
 

@@ -1031,7 +1031,12 @@ SELF_REGISTER_MAILS_PER_ADDRESS_PER_HOUR = 3
 
 
 def _mail_allowed(request, email: str, *, scope: str, per_ip: int, per_address: int) -> bool:
-    """Mails an eine Adresse je IP und Adresse und Stunde drosseln (``scope`` trennt die Zähler)."""
+    """
+    Mails an eine Adresse je IP und Adresse und Stunde drosseln (``scope`` trennt die Zähler).
+
+    Jeder Zähler wird erst erhöht und dann verglichen: Gleichzeitige Anfragen bestehen so nicht gemeinsam eine Prüfung,
+    die jede für sich noch unter der Grenze sieht. Ist eine Grenze überschritten, gibt die Anfrage ihre Plätze zurück.
+    """
     from .two_factor_policy import client_ip
 
     address_key = hashlib.sha256(email.strip().lower().encode()).hexdigest()
@@ -1039,12 +1044,20 @@ def _mail_allowed(request, email: str, *, scope: str, per_ip: int, per_address: 
         f"{scope}:ip:{client_ip(request)}": per_ip,
         f"{scope}:address:{address_key}": per_address,
     }
-    if any(cache.get(key, 0) >= limit for key, limit in limits.items()):
-        return False
-    for key in limits:
+    reserviert: list[str] = []
+    for key, limit in limits.items():
         cache.add(key, 0, 60 * 60)
-        with contextlib.suppress(ValueError):  # zwischenzeitlich abgelaufen
-            cache.incr(key)
+        try:
+            stand = cache.incr(key)
+        except ValueError:  # zwischenzeitlich abgelaufen
+            cache.add(key, 1, 60 * 60)
+            stand = 1
+        reserviert.append(key)
+        if stand > limit:
+            for belegt in reserviert:
+                with contextlib.suppress(ValueError):
+                    cache.decr(belegt)
+            return False
     return True
 
 

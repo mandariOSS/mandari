@@ -132,7 +132,11 @@ def anfordern(basis: str, email: str) -> bool:
 def link_senden(konto: str, basis: str) -> bool:
     """
     Auftrag: Mail mit dem Anmeldelink an das Konto ``konto``. Läuft im Worker, wenn Aufträge über das Journal laufen,
-    sonst sofort im Aufruf. Der Link entsteht erst hier, seine 15 Minuten zählen also ab dem Versand.
+    sonst sofort im Aufruf. Der Link entsteht erst hier: Seine 15 Minuten zählen ab der Übergabe an den Postausgang,
+    der die Mail in der Regel binnen Sekunden versendet.
+
+    Scheitert die Übergabe, scheitert der Auftrag: Der Worker wiederholt ihn dann, mit einem neuen Link. ``False``
+    heißt nur, dass das Konto inzwischen keinen Link mehr bekommt.
     """
     user = User.objects.filter(pk=konto, is_active=True, email_verified=True).first()
     if user is None or anmeldehindernis(user) is not None:
@@ -142,12 +146,5 @@ def link_senden(konto: str, basis: str) -> bool:
         "accounts/emails/login_link.html", context, text_template_name="accounts/emails/login_link.txt"
     )
     return bool(
-        mail.send(
-            kind=MAILART,
-            subject="Dein Anmeldelink für mandari",
-            body=body,
-            html_body=html_body,
-            to=[user.email],
-            fail_silently=True,
-        )
+        mail.send(kind=MAILART, subject="Dein Anmeldelink für mandari", body=body, html_body=html_body, to=[user.email])
     )
