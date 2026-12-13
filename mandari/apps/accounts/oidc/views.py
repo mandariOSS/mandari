@@ -54,6 +54,7 @@ from apps.common.next_url import safe_next_url
 
 from .. import security_audit
 from ..middleware import REQUIREMENT_TARGETS, open_requirement
+from ..services import TwoFactorService
 from ..views import REAUTH_PARAM
 from . import catalog, provider_enabled, reauth, selectors, services, throttle
 from .access import effective_scopes, has_second_factor
@@ -113,6 +114,15 @@ def _login_too_old(request: HttpRequest) -> bool:
     return bool((timezone.now() - logged_in).total_seconds() > min(limits))
 
 
+def _passkey_alone(request: HttpRequest, user: Any) -> bool:
+    """
+    Hat sich die Person in dieser Sitzung mit Passkey allein angemeldet, und hat das Konto keine Authenticator-App?
+    Der Passkey ersetzt das Passwort, nicht den zweiten Faktor (#1923): Eine weitere Anmeldung mit Passkey führte
+    wieder hierher.
+    """
+    return reauth.login_with_passkey_only(request) and not TwoFactorService().is_2fa_enabled(user)
+
+
 def _request_ids(request: HttpRequest) -> tuple[str, str]:
     """Client-ID und ``state`` der Anfrage; beim Formular der Zustimmungsseite die Werte, aus denen der Code entsteht."""
     data = request.POST if request.method == "POST" else request.GET
@@ -149,8 +159,9 @@ class AuthorizeView(dot_views.AuthorizationView):  # type: ignore[misc]  # Bibli
                     return cast(HttpResponseBase, self.handle_no_permission())
                 target = reverse(REQUIREMENT_TARGETS[requirement])
                 return redirect(f"{target}?{urlencode({'next': request.get_full_path()})}")
-            if _requests_protected_scope(request) and not has_second_factor(user):
-                # Geschützter Scope (#565): ohne zweiten Faktor gibt es keinen Code; erst einrichten
+            if _requests_protected_scope(request) and (not has_second_factor(user) or _passkey_alone(request, user)):
+                # Geschützter Scope (#565): ohne zweiten Faktor gibt es keinen Code; erst einrichten. Ebenso nach
+                # der Anmeldung mit Passkey allein: Statt im Kreis zur Anmeldeseite geht es zur Authenticator-App
                 if "none" in _prompt(request):
                     return cast(HttpResponseBase, self.handle_no_permission())
                 target = reverse(REQUIREMENT_TARGETS["totp"])

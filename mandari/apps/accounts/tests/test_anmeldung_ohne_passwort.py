@@ -23,10 +23,11 @@ from django.urls import reverse
 from webauthn.helpers import bytes_to_base64url
 from webauthn.helpers.exceptions import InvalidAuthenticationResponse
 
-from apps.accounts import anbindungen, anmeldelink, views_webauthn, webauthn_service
+from apps.accounts import anbindungen, anmeldelink, anmeldeschritt, views_webauthn, webauthn_service
 from apps.accounts.models import LoginAttempt, SecurityAuditLog, TwoFactorDevice, User, WebAuthnCredential
 from apps.accounts.oidc import reauth
 from apps.accounts.services import TwoFactorService
+from apps.accounts.two_factor_policy import client_ip
 from apps.common import demo, mail
 
 pytestmark = pytest.mark.django_db
@@ -150,16 +151,113 @@ class TestPasskey:
         assert eintrag.details == {"grund": "Passkey"}
         assert client.session.get_expiry_age() > 60 * 60 * 24, "„Angemeldet bleiben“ gilt auch hier"
 
-    def test_gilt_als_anmeldung_mit_zweitem_faktor(self, client: Client, monkeypatch: Any) -> None:
-        user = konto()
-        app_einrichten(user)
+    def test_ohne_app_meldet_der_passkey_allein_an_zaehlt_aber_nicht_als_zweiter_faktor(
+        self, client: Client, monkeypatch: Any
+    ) -> None:
         pruefung_gelingt(monkeypatch)
 
-        antwort = vorlegen(client, passkey(user))
+        antwort = vorlegen(client, passkey(konto()))
 
         assert antwort.status_code == 200
-        assert angemeldet(client), "kein Code mehr nach dem Passkey"
+        assert angemeldet(client)
+        assert client.session.get(reauth.SECOND_FACTOR_KEY) is not True
+        assert client.session.get(reauth.PASSKEY_ONLY_KEY) is True
+
+    def test_ersetzt_das_passwort_nicht_den_zweiten_faktor(self, client: Client, monkeypatch: Any) -> None:
+        """Hat das Konto eine Authenticator-App, folgt nach dem Passkey ihr Code; ein Schlüssel gilt dort nicht mehr."""
+        user = konto()
+        secret = app_einrichten(user)
+        schluessel = passkey(user)
+        pruefung_gelingt(monkeypatch)
+
+        antwort = vorlegen(client, schluessel, remember=True, next="/insight/")
+
+        assert antwort.status_code == 200
+        assert antwort.json()["redirect"] == reverse("accounts:login_2fa")
+        assert not angemeldet(client)
+        seite = client.get(reverse("accounts:login_2fa")).content.decode()
+        assert 'name="code"' in seite
+        assert "Mit Sicherheitsschlüssel anmelden" not in seite
+        assert "Dein Passkey ersetzt das Passwort" in seite
+        assert post_json(client, "accounts:webauthn_login_options").status_code == 403
+        zweiter = post_json(client, "accounts:webauthn_login", {"credential": {"id": schluessel.credential_id}})
+        assert zweiter.status_code == 403
+        assert not angemeldet(client), "derselbe Passkey ist nicht auch noch der zweite Schritt"
+
+        fertig = client.post(reverse("accounts:login_2fa"), {"code": aktueller_code(secret)})
+
+        assert fertig["Location"] == "/insight/"
+        assert angemeldet(client)
         assert client.session.get(reauth.SECOND_FACTOR_KEY) is True
+        assert client.session.get_expiry_age() > 60 * 60 * 24, "„Angemeldet bleiben“ gilt über den Code hinweg"
+        assert SecurityAuditLog.objects.get(event="login", user_ref=user.pk).details == {"grund": "Passkey"}
+
+    def test_pflicht_ohne_app_fuehrt_nach_dem_passkey_zur_einrichtung(self, client: Client, monkeypatch: Any) -> None:
+        """Der Passkey erfüllt die Zwei-Faktor-Pflicht nicht: Die Authenticator-App bleibt Pflicht."""
+        pruefung_gelingt(monkeypatch)
+
+        antwort = vorlegen(client, passkey(konto(is_staff=True)))
+
+        assert antwort.json()["redirect"] == reverse("accounts:two_factor_enroll")
+        assert not angemeldet(client)
+
+    def test_pflicht_zum_schluessel_ist_mit_dem_passkey_erfuellt(
+        self, client: Client, monkeypatch: Any, settings: Any
+    ) -> None:
+        """Wo sonst nur der Schlüssel gilt und kein App-Code: Nach dem Passkey ist er vorgelegt, der Code gilt."""
+        settings.TWO_FACTOR_REQUIRE_SECURITY_KEY_FOR_SUPERUSERS = True
+        user = konto(is_staff=True, is_superuser=True)
+        secret = app_einrichten(user)
+        pruefung_gelingt(monkeypatch)
+        vorlegen(client, passkey(user))
+
+        client.post(reverse("accounts:login_2fa"), {"code": aktueller_code(secret)})
+
+        assert angemeldet(client)
+
+    def test_kontowechsel_mit_passkey_richtet_das_neue_konto_ein(self, client: Client, monkeypatch: Any) -> None:
+        """Angemeldet als A, erneut angemeldet mit dem Passkey von B (Pflicht ohne App): Eingerichtet wird B."""
+        client.force_login(konto("a@example.org"))
+        anderes = konto(is_staff=True)
+        pruefung_gelingt(monkeypatch)
+
+        antwort = vorlegen(client, passkey(anderes))
+
+        assert antwort.json()["redirect"] == reverse("accounts:two_factor_enroll")
+        assert not angemeldet(client), "das bisherige Konto ist abgemeldet"
+        assert client.session[anmeldeschritt.PENDING_2FA_SESSION_KEY]["user_id"] == str(anderes.pk)
+        assert client.get(reverse("accounts:two_factor_enroll")).status_code == 200
+
+    def test_einrichtung_nach_dem_passkey_behaelt_dessen_weg(self, client: Client, monkeypatch: Any) -> None:
+        """Pflicht ohne App: Richtet das Konto sie inzwischen anderswo ein, folgt ihr Code; ein Schlüssel gilt nicht."""
+        user = konto(is_staff=True)
+        schluessel = passkey(user)
+        pruefung_gelingt(monkeypatch)
+        vorlegen(client, schluessel)
+        secret = app_einrichten(user)
+
+        antwort = client.get(reverse("accounts:two_factor_enroll"))
+
+        assert antwort["Location"] == reverse("accounts:login_2fa")
+        assert post_json(client, "accounts:webauthn_login_options").status_code == 403
+        client.post(reverse("accounts:login_2fa"), {"code": aktueller_code(secret)})
+        assert angemeldet(client)
+
+    def test_passkey_nach_angefangenem_passwortweg_ersetzt_dessen_zweiten_schritt(
+        self, client: Client, monkeypatch: Any
+    ) -> None:
+        """Passwort eingegeben, dann doch den Passkey benutzt: Es gilt der Weg des Passkeys, kein Schlüssel als Zweites."""
+        user = konto()
+        app_einrichten(user)
+        schluessel = passkey(user)
+        pruefung_gelingt(monkeypatch)
+        client.post(reverse("accounts:login"), {"email": user.email, "password": PASSWORT})
+        assert post_json(client, "accounts:webauthn_login_options").status_code == 200
+
+        vorlegen(client, schluessel)
+
+        assert post_json(client, "accounts:webauthn_login_options").status_code == 403
+        assert not angemeldet(client)
 
     def test_beleg_gilt_einmal(self, client: Client, monkeypatch: Any) -> None:
         schluessel = passkey(konto())
@@ -504,11 +602,23 @@ def anfordern(client: Client, adresse: str = ADRESSE, **angaben: Any) -> Any:
     return client.post(reverse("accounts:login_link_request"), {"email": adresse, **angaben})
 
 
-def link_aus_der_mail() -> str:
-    [nachricht] = django_mail.outbox
+def link_aus_der_mail(nummer: int | None = None) -> str:
+    """Link aus der einzigen Mail; mit ``nummer`` aus dieser von mehreren."""
+    if nummer is None:
+        [nachricht] = django_mail.outbox
+    else:
+        nachricht = django_mail.outbox[nummer]
     treffer = re.search(r"https?://[^/\s]+(/accounts/login/link/\S+)", str(nachricht.body))
     assert treffer, nachricht.body
     return treffer.group(1)
+
+
+def eigener_link(client: Client, user: User) -> str:
+    """Gültiger Link für ``user``, als hätte dieser Browser ihn angefordert (ohne Mail)."""
+    sitzung = client.session
+    sitzung[anmeldelink.BROWSER_SESSION_KEY] = ["dieser-browser"]
+    sitzung.save()
+    return anmeldelink.pfad(user, "dieser-browser")
 
 
 class TestAnmeldelink:
@@ -568,14 +678,14 @@ class TestAnmeldelink:
 
         [nachricht] = django_mail.outbox
         assert nachricht.to == [ADRESSE]
-        assert Client().post(link_aus_der_mail()).status_code == 302
+        assert client.post(link_aus_der_mail()).status_code == 302
 
     def test_auftrag_sendet_nicht_an_ein_inzwischen_gesperrtes_konto(self) -> None:
         user = konto()
         user.is_active = False
         user.save(update_fields=["is_active"])
 
-        assert anmeldelink.link_senden.call(str(user.pk), "https://mandari.example") is False
+        assert anmeldelink.link_senden.call(str(user.pk), "https://mandari.example", "b") is False
         assert not django_mail.outbox
 
     def test_scheitert_die_uebergabe_scheitert_der_auftrag(self, client: Client, monkeypatch: Any) -> None:
@@ -588,7 +698,7 @@ class TestAnmeldelink:
         monkeypatch.setattr(mail, "send", scheitert)
 
         with pytest.raises(RuntimeError):
-            anmeldelink.link_senden.call(str(user.pk), "http://testserver")
+            anmeldelink.link_senden.call(str(user.pk), "http://testserver", "b")
         assert anfordern(client)["Location"] == reverse("accounts:login_link_sent")
 
     def test_abgewiesene_anfrage_gibt_ihren_platz_zurueck(self, client: Client) -> None:
@@ -650,19 +760,19 @@ class TestAnmeldelink:
         user = konto()
         anfordern(client)
         link = link_aus_der_mail()
-        browser = Client()
 
-        seite = browser.get(link)
+        seite = client.get(link)
 
         assert seite.status_code == 200
         assert ADRESSE in seite.content.decode()
         assert seite["Referrer-Policy"] == "same-origin"
-        assert not angemeldet(browser), "ein Abruf (Link-Prüfer im Mailprogramm) meldet nicht an"
+        assert not angemeldet(client), "ein Abruf (Link-Prüfer im Mailprogramm) meldet nicht an"
 
-        antwort = browser.post(link)
+        antwort = client.post(link)
 
         assert antwort.status_code == 302
-        assert angemeldet(browser)
+        assert angemeldet(client)
+        assert anmeldelink.BROWSER_SESSION_KEY not in client.session, "die Kennung des eingelösten Links ist vergessen"
         assert SecurityAuditLog.objects.get(event="login", user_ref=user.pk).details == {"grund": anmeldelink.GRUND}
         assert LoginAttempt.objects.filter(email=ADRESSE, was_successful=True).exists()
 
@@ -674,10 +784,10 @@ class TestAnmeldelink:
         user = konto(email_verified=False)
 
         assert anfordern(client)["Location"] == reverse("accounts:login_link_sent")
-        assert anmeldelink.link_senden.call(str(user.pk), "http://testserver") is False
+        assert anmeldelink.link_senden.call(str(user.pk), "http://testserver", "b") is False
         assert not django_mail.outbox
 
-        link = anmeldelink.pfad(user)
+        link = eigener_link(client, user)
         assert client.get(link).status_code == 410
         assert client.post(link).status_code == 410
         assert not angemeldet(client)
@@ -695,7 +805,8 @@ class TestAnmeldelink:
         anfordern(client)
         link = link_aus_der_mail()
 
-        assert Client().post(link).status_code == 302
+        assert client.post(link).status_code == 302
+        assert client.post(link).status_code == 410
         zweiter = Client()
 
         assert zweiter.get(link).status_code == 410
@@ -767,23 +878,147 @@ class TestAnmeldelink:
         assert client.post(link)["Location"] == "/insight/"
         assert "anmeldelink_ziel" not in client.session
 
-    def test_wer_fuer_eine_fremde_adresse_anfordert_bestimmt_kein_ziel(self, client: Client) -> None:
+    def test_link_gilt_nur_im_browser_der_ihn_angefordert_hat(self, client: Client) -> None:
+        """Ein abgeflossener Link (weitergeleitete Mail, fremdes Protokoll) meldet auf einem anderen Gerät niemanden an."""
         konto()
-        anfordern(client, next="/insight/")
+        anfordern(client)
+        link = link_aus_der_mail()
         fremder_browser = Client()
 
-        antwort = fremder_browser.post(link_aus_der_mail(), {"next": "/insight/"})
+        seite = fremder_browser.get(link)
+        knopf = fremder_browser.post(link, {"next": "/insight/"})
 
-        assert antwort.status_code == 302
-        assert antwort["Location"] != "/insight/"
-        assert angemeldet(fremder_browser)
+        assert seite.status_code == knopf.status_code == 403
+        assert "Link gilt in diesem Browser nicht" in seite.content.decode()
+        assert seite["Referrer-Policy"] == "same-origin"
+        assert not angemeldet(fremder_browser)
+        # Der Versuch verbraucht nichts: Im richtigen Browser gilt der Link weiter
+        assert client.post(link).status_code == 302
+        assert angemeldet(client)
+
+    def test_anderer_browser_fordert_dort_einen_neuen_link_an(self, client: Client) -> None:
+        """Am Rechner angefordert, die Mail am Handy geöffnet: Die Seite schickt einen Link, der am Handy gilt."""
+        konto()
+        anfordern(client)
+        alter = link_aus_der_mail()
+        handy = Client()
+        seite = handy.get(alter).content.decode()
+        assert 'name="neu"' in seite
+        assert 'name="email"' not in seite
+
+        antwort = handy.post(alter, {"neu": "1"})
+
+        assert antwort["Location"] == reverse("accounts:login_link_sent")
+        assert len(django_mail.outbox) == 2
+        neuer = link_aus_der_mail(-1)
+        assert handy.post(neuer).status_code == 302
+        assert angemeldet(handy)
+        # Der erste Link bleibt für seinen Browser gültig, bis sich das Konto anmeldet; danach gilt er nicht mehr
+        assert client.get(alter).status_code == 410
+
+    def test_neuer_link_haengt_am_vorgelegten_link_nicht_am_kontingent_der_adresse(self, client: Client) -> None:
+        """Wer für eine fremde Adresse Links anfordert, sperrt die Inhaberin nicht aus: Jede Mail holt ihr einen."""
+        konto()
+        fremder = Client()
+        for _ in range(anmeldelink.MAILS_PER_ADDRESS_PER_HOUR):
+            anfordern(fremder)
+        anfordern(client)
+        voll = anmeldelink.MAILS_PER_ADDRESS_PER_HOUR
+        assert len(django_mail.outbox) == voll, "das Kontingent der Adresse ist aufgebraucht"
+        fremd_angefordert = link_aus_der_mail(0)
+
+        client.post(fremd_angefordert, {"neu": "1"})
+        client.post(fremd_angefordert, {"neu": "1"})
+
+        assert len(django_mail.outbox) == voll + 1, "je vorgelegtem Link genau ein neuer"
+        assert client.post(link_aus_der_mail(-1)).status_code == 302
+        assert angemeldet(client)
+
+    def test_wiederholtes_anfordern_laesst_den_verschickten_link_gelten(self, client: Client) -> None:
+        """Mehrmals geklickt: Es bleibt bei einer Mail, und ihr Link gilt in diesem Browser weiter."""
+        konto()
+        anfordern(client)
+        alter = link_aus_der_mail()
+        handy = Client()
+
+        for _ in range(anmeldelink.BROWSER_HOECHSTENS + 1):
+            handy.post(alter, {"neu": "1"})
+
+        assert len(django_mail.outbox) == 2
+        assert handy.post(link_aus_der_mail(-1)).status_code == 302
+        assert angemeldet(handy)
+
+    def test_gescheiterter_auftrag_gibt_die_vormerkung_zurueck(self, client: Client, monkeypatch: Any) -> None:
+        """Kommt der Auftrag nicht zustande, sendet der nächste Versuch mit demselben Link wieder."""
+        konto()
+        anfordern(client)
+        alter = link_aus_der_mail()
+        handy = Client()
+
+        def scheitert(*args: Any) -> Any:
+            raise RuntimeError("Journal nicht erreichbar")
+
+        with monkeypatch.context() as ersatz:
+            ersatz.setattr(anmeldelink, "link_senden", SimpleNamespace(enqueue=scheitert))
+            handy.post(alter, {"neu": "1"})
+        assert len(django_mail.outbox) == 1
+
+        handy.post(alter, {"neu": "1"})
+
+        assert len(django_mail.outbox) == 2
+        assert handy.post(link_aus_der_mail(-1)).status_code == 302
+
+    def test_neuer_link_nur_mit_gueltigem_link_und_innerhalb_der_grenze_je_ip(self, client: Client) -> None:
+        konto()
+        anfordern(client)
+        alter = link_aus_der_mail()
+        kaputt = alter.rstrip("/")[:-1] + ("b" if alter.rstrip("/").endswith("a") else "a") + "/"
+
+        assert Client().post(kaputt, {"neu": "1"}).status_code == 410
+        assert len(django_mail.outbox) == 1
+
+        handy = Client()
+        anfrage = handy.get(alter).wsgi_request
+        cache.set(f"login-link:ip:{client_ip(anfrage)}", anmeldelink.MAILS_PER_IP_PER_HOUR, 60)
+        antwort = handy.post(alter, {"neu": "1"})
+
+        assert antwort["Location"] == reverse("accounts:login_link_sent"), "dieselbe Antwort, nur ohne Versand"
+        assert len(django_mail.outbox) == 1
+        assert not angemeldet(handy)
+
+    def test_kennung_eines_anderen_browsers_laesst_sich_nicht_einsetzen(self, client: Client) -> None:
+        """Die Signatur schließt die Kennung ein: Mit der eigenen Kennung im fremden Link gilt er nicht."""
+        konto()
+        anfordern(client)
+        link = link_aus_der_mail()
+        fremder_browser = Client()
+        anfordern(fremder_browser, "niemand@example.org")
+        [eigene] = fremder_browser.session[anmeldelink.BROWSER_SESSION_KEY]
+        teile = link.strip("/").split("/")
+        teile[-2] = eigene
+
+        antwort = fremder_browser.post("/" + "/".join(teile) + "/")
+
+        assert antwort.status_code == 410
+        assert not angemeldet(fremder_browser)
+
+    def test_sitzung_merkt_nur_die_juengsten_kennungen(self, client: Client) -> None:
+        konto()
+        for _ in range(anmeldelink.BROWSER_HOECHSTENS + 1):
+            cache.clear()
+            anfordern(client)
+
+        assert len(client.session[anmeldelink.BROWSER_SESSION_KEY]) == anmeldelink.BROWSER_HOECHSTENS
+        assert client.get(link_aus_der_mail(0)).status_code == 403, "der älteste Link gilt hier nicht mehr"
+        assert client.get(link_aus_der_mail(-1)).status_code == 200
 
     def test_ziel_fuer_ein_anderes_konto_gilt_nicht(self, client: Client) -> None:
         konto()
         anderes = konto("andere@example.org")
         anfordern(client, next="/insight/")
+        [kennung] = client.session[anmeldelink.BROWSER_SESSION_KEY]
 
-        assert client.post(anmeldelink.pfad(anderes))["Location"] != "/insight/"
+        assert client.post(anmeldelink.pfad(anderes, kennung))["Location"] != "/insight/"
 
     def test_ziel_ausserhalb_der_installation_wird_verworfen(self, client: Client) -> None:
         konto()
@@ -849,7 +1084,7 @@ class TestAnmeldelink:
 
     def test_abgeschaltet(self, client: Client, settings: Any) -> None:
         user = konto()
-        link = anmeldelink.pfad(user)
+        link = eigener_link(client, user)
         settings.LOGIN_LINK_ENABLED = False
 
         assert anfordern(client).status_code == 404
@@ -858,6 +1093,11 @@ class TestAnmeldelink:
         seite = client.get(reverse("accounts:login")).content.decode()
         assert "Anmeldelink per E-Mail" not in seite
         assert "Mit Passkey anmelden" in seite, "der Passkey hängt nicht am Schalter"
+
+    def test_ohne_einstellung_ist_der_link_aus(self, settings: Any) -> None:
+        """Der Link soll das Passwort ablösen, nicht neben ihm stehen: Er geht erst mit dessen Ende an."""
+        del settings.LOGIN_LINK_ENABLED
+        assert anmeldelink.aktiv() is False
 
     def test_versand_als_auftrag_und_in_der_demo_gesperrt(self) -> None:
         assert anmeldelink.MAILART in mail.ALWAYS_QUEUED
@@ -870,8 +1110,10 @@ class TestAnmeldelink:
 
         user = konto()
         kennung = urlsafe_base64_encode(force_bytes(user.pk))
+        eigener_link(client, user)
         fremd = reverse(
-            "accounts:login_link_confirm", kwargs={"uidb64": kennung, "token": default_token_generator.make_token(user)}
+            "accounts:login_link_confirm",
+            kwargs={"uidb64": kennung, "bindung": "dieser-browser", "token": default_token_generator.make_token(user)},
         )
 
         assert client.post(fremd).status_code == 410

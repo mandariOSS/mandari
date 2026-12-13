@@ -35,8 +35,13 @@ def abgelaufen(sitzung: Any) -> bool:
     return isinstance(bis, int | float) and time.time() > float(bis)
 
 
-def pending_state(user: Any, remember: bool, next_url: str, *, enroll: bool = False) -> dict[str, Any]:
-    """Zustand zwischen erster Prüfung und zweitem Schritt (siehe Moduldokumentation)."""
+def pending_state(
+    user: Any, remember: bool, next_url: str, *, enroll: bool = False, passkey: bool = False
+) -> dict[str, Any]:
+    """
+    Zustand zwischen erster Prüfung und zweitem Schritt (siehe Moduldokumentation). ``passkey``: Die erste Prüfung
+    war ein Passkey; im zweiten Schritt gilt dann kein Schlüssel mehr, nur der Code der App oder ein Backup-Code.
+    """
     state: dict[str, Any] = {
         "user_id": str(user.pk),
         "remember": remember,
@@ -46,6 +51,8 @@ def pending_state(user: Any, remember: bool, next_url: str, *, enroll: bool = Fa
     }
     if enroll:
         state["enroll"] = True
+    if passkey:
+        state["passkey"] = True
     return state
 
 

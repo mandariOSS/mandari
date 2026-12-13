@@ -5,7 +5,7 @@ mit diesem Link meldest du dich ohne Passwort bei mandari an:
 
 {{ link }}
 
-Der Link gilt {{ minuten }} Minuten und lässt sich einmal verwenden. Hast du einen zweiten Faktor eingerichtet, fragt mandari danach wie gewohnt.
+Der Link gilt {{ minuten }} Minuten, lässt sich einmal verwenden und funktioniert nur in dem Browser, in dem du ihn angefordert hast. Hast du einen zweiten Faktor eingerichtet, fragt mandari danach wie gewohnt.
 
 Du hast keinen Link angefordert? Dann ignoriere diese E-Mail. Ohne den Link meldet sich niemand an. Gib ihn nicht weiter: Niemand von mandari fragt dich danach.
 
