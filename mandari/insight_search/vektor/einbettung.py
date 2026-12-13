@@ -54,6 +54,11 @@ _GESTOERT: Final = "vektor-anfrage:gestoert"
 class EinbettungNichtVerfuegbarError(Exception):
     """Dienst nicht erreichbar, überlastet oder nicht eingerichtet: später erneut versuchen."""
 
+    def __init__(self, meldung: str, *, nach: float | None = None) -> None:
+        super().__init__(meldung)
+        #: Wartezeit in Sekunden, die der Dienst selbst nennt (``Retry-After``), sonst ``None``
+        self.nach = nach
+
 
 class EinbettungAbgelehntError(Exception):
     """Der Dienst lehnt die Anfrage ab (Modell, Schlüssel, Eingabe): ohne Änderung bringt eine Wiederholung nichts."""
@@ -85,7 +90,10 @@ class Einbettungsdienst:
         return ergebnis
 
     def _mit_wiederholung(self, texte: list[str], timeout: float) -> list[list[float]]:
-        """Ein Stapel; bei Überlastung bis zu ``versuche`` Mal mit wachsender Wartezeit (abgelehnt: nie)."""
+        """Ein Stapel; bei Überlastung bis zu ``versuche`` Mal, nach ``Retry-After`` oder mit wachsender Wartezeit.
+
+        Abgelehnte Anfragen werden nie wiederholt.
+        """
         warte = WARTE_ANFANG
         versuch = 1
         while True:
@@ -94,9 +102,10 @@ class Einbettungsdienst:
             except EinbettungNichtVerfuegbarError as fehler:
                 if versuch >= self.versuche:
                     raise
-                logger.info("Vektorsuche: %s, Versuch %d von %d in %.0f s", fehler, versuch + 1, self.versuche, warte)
+                pause = fehler.nach if fehler.nach is not None else warte
+                logger.info("Vektorsuche: %s, Versuch %d von %d in %.0f s", fehler, versuch + 1, self.versuche, pause)
                 # Zufall verteilt die Stränge eines Laufs, damit sie nicht im selben Takt wiederkommen
-                time.sleep(warte * (1 + random.random()))  # noqa: S311 – Wartezeit, kein Geheimnis
+                time.sleep(pause * (1 + random.random()))  # noqa: S311 – Wartezeit, kein Geheimnis
                 warte = min(warte * 2, WARTE_HOECHSTENS)
                 versuch += 1
 
@@ -112,7 +121,7 @@ class Einbettungsdienst:
         except httpx.HTTPError as fehler:
             raise EinbettungNichtVerfuegbarError(f"{self.name}: {type(fehler).__name__}") from fehler
         if antwort.status_code == 429 or antwort.status_code >= 500:
-            raise EinbettungNichtVerfuegbarError(f"{self.name}: HTTP {antwort.status_code}")
+            raise EinbettungNichtVerfuegbarError(f"{self.name}: HTTP {antwort.status_code}", nach=_retry_after(antwort))
         if antwort.status_code >= 400:
             # Nur der Status: Die Meldung kann Teile der Eingabe wiederholen
             raise EinbettungAbgelehntError(f"{self.name}: HTTP {antwort.status_code}")
@@ -127,6 +136,16 @@ class Einbettungsdienst:
         if any(len(vektor) != erwartet for vektor in vektoren):
             raise EinbettungAbgelehntError(f"{self.name}: Vektoren ohne {erwartet} Dimensionen (VEKTOR_DIMENSIONEN)")
         return [normiert(vektor) for vektor in vektoren]
+
+
+def _retry_after(antwort: Any) -> float | None:
+    """Sekunden aus ``Retry-After`` (Hetzner nennt bei 429 meist 1), begrenzt; ein Datum oder nichts: ``None``."""
+    wert = str(getattr(antwort, "headers", {}).get("retry-after", "")).strip()
+    try:
+        sekunden = float(wert)
+    except ValueError:
+        return None
+    return min(max(sekunden, 0.0), WARTE_HOECHSTENS) if math.isfinite(sekunden) else None
 
 
 def normiert(vektor: Sequence[float]) -> list[float]:

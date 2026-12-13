@@ -19,9 +19,10 @@ DIENST = einbettung.Einbettungsdienst(
 
 
 class _Antwort:
-    def __init__(self, status: int, daten: Any = None) -> None:
+    def __init__(self, status: int, daten: Any = None, headers: dict[str, str] | None = None) -> None:
         self.status_code = status
         self._daten = daten
+        self.headers = headers or {}
 
     def json(self) -> Any:
         return self._daten
@@ -88,6 +89,23 @@ def test_mit_versuchen_wartet_der_stapel_bei_ueberlastung(monkeypatch: pytest.Mo
     assert len(gewartet) == 2
     assert einbettung.WARTE_ANFANG <= gewartet[0] <= 2 * einbettung.WARTE_ANFANG
     assert 2 * einbettung.WARTE_ANFANG <= gewartet[1] <= 4 * einbettung.WARTE_ANFANG
+
+
+@override_settings(VEKTOR_DIMENSIONEN=2)
+def test_wartezeit_laut_retry_after(monkeypatch: pytest.MonkeyPatch) -> None:
+    antworten = [
+        _Antwort(429, headers={"retry-after": "1"}),
+        _Antwort(429, headers={"retry-after": "Wed, 21 Oct 2026 07:28:00 GMT"}),
+        _Antwort(200, {"data": [{"index": 0, "embedding": [3.0, 4.0]}]}),
+    ]
+    gewartet: list[float] = []
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: antworten.pop(0))
+    monkeypatch.setattr(einbettung.time, "sleep", gewartet.append)
+
+    dataclasses.replace(DIENST, versuche=3).einbetten(["Text"])
+
+    assert 1.0 <= gewartet[0] <= 2.0  # nach Retry-After
+    assert 2 * einbettung.WARTE_ANFANG <= gewartet[1] <= 4 * einbettung.WARTE_ANFANG  # Datum: eigene Wartezeit
 
 
 def test_versuche_enden_mit_dem_fehler_und_abgelehnt_wird_nie_wiederholt(monkeypatch: pytest.MonkeyPatch) -> None:

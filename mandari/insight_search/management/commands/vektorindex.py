@@ -36,8 +36,8 @@ from insight_search.vektor import abonnement, einbettung, projektion, speicher
 INDEXE = abonnement.INDEXE
 #: Objekte je Block beim Aufbauen und Einbetten
 BLOCK = 50
-#: Versuche je Stapel im Lauf über den Bestand (Wartezeiten 2, 4, 8 … höchstens 60 s, zusammen rund 4 Minuten)
-VERSUCHE_BESTAND = 9
+#: Versuche je Stapel im Lauf über den Bestand: nach ``Retry-After`` des Anbieters, sonst 2, 4, 8 … höchstens 60 s
+VERSUCHE_BESTAND = 30
 #: Probesatz für ``pruefen`` und die Mindestübereinstimmung zweier Dienste desselben Modells
 PROBESATZ = "Sichere Schulwege für den Radverkehr"
 MINDEST_KOSINUS = 0.99

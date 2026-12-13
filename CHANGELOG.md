@@ -21,7 +21,7 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 - Suche, Messung (Teil von #940): Der Workflow „Suchqualität messen“ misst den Zweig in beiden Abbildungen und zählt, wie viele Anfragen nach Komposita ihren Vorgang finden (`komposita_gefunden_prozent`).
 
 ### Behoben
-- Vektorsuche, Ratengrenze des Anbieters (Teil von #1694): `vektorindex einbetten` brach beim ersten „429 Too Many Requests“ eines Stapels ganz ab; bei Hetzner kam das mit vier Strängen alle ein bis zwei Minuten. Ein Lauf über den Bestand versucht einen Stapel bei 429, 5xx oder Netzfehler jetzt bis zu neunmal mit wachsender Wartezeit (2 bis 60 s). Anfragen der Suche und das Abonnement warten weiter nicht.
+- Vektorsuche, Ratengrenze des Anbieters (Teil von #1694): `vektorindex einbetten` brach beim ersten „429 Too Many Requests“ eines Stapels ganz ab; bei Hetzner kam das mit vier Strängen alle ein bis zwei Minuten. Ein Lauf über den Bestand versucht einen Stapel bei 429, 5xx oder Netzfehler jetzt bis zu 30-mal, nach der Wartezeit aus `Retry-After` (Hetzner: 1 s), sonst mit wachsender Wartezeit (2 bis 60 s). Anfragen der Suche und das Abonnement warten weiter nicht.
 - Vektorsuche, Modell beim Anbieter (Teil von #1694): `VEKTOR_ANBIETER_MODELL` steht jetzt auf `BAAI/bge-m3`, der Kennung wie auf Hugging Face. Hetzner lehnte den bisherigen Standard `bge-m3` mit 401 ab.
 - Offene Daten, Schlagwort der Kommune (Teil von #104): ckanext-dcat zerlegt Schlagworte am Komma, aus „Stadt Köln, kreisfreie Stadt“ wurden zwei Tags. Das Schlagwort nennt jetzt nur den Teil vor dem Komma, Titel und Beschreibung behalten den vollen Namen. Die Snapshot-Distributionen bleiben ohne `dcat:mediaType`: NDJSON steht weder im IANA-Verzeichnis noch im EU-Vokabular der Dateitypen.
 
