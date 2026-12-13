@@ -364,6 +364,13 @@ enden mit Exit 1. Nicht geprüft wird ein „Update“ auf eine ältere Version 
 Neue Sperren meldet eine App in `<app>/rueckfall.py` an (`apps.common.rueckfall.sperre`: Migration, Beschreibung ohne
 Personendaten, Zählung).
 
+Zurück auf ein Image vor `insight_core.0086` (Neuerkennung kaputter Texte, Stadtteilflächen, Issue #940): Das ältere
+Image kennt die Tabellen nicht, ihre Fremdschlüssel ließen das harte Löschen von Dateien und Kommunen scheitern. Beide
+lassen sich neu erzeugen (`texte_pruefen`, `import_stadtteile`); **vorher** mit dem laufenden Image leeren:
+`docker compose run --rm --no-deps mandari python manage.py shell -c "from insight_core.models import
+TextNeuerkennung, Stadtteilflaeche; TextNeuerkennung.objects.all().delete(); Stadtteilflaeche.objects.all().delete()"`.
+Ohne das Protokoll fordert ein späteres `texte_pruefen` dieselben Inhalte höchstens noch einmal an.
+
 Zurück auf ein Image vor der Dokumentkette (Migration `insight_core.0059`, Issue #919): **vorher** mit dem
 laufenden Image `docker exec mandari python manage.py dokumentkette zuruecksetzen` ausführen (idempotent, nur
 Zustandsspalten). Ein älteres Image kennt die Zustände `retry`, `fetching` und `refused` nicht; danach stehen sie

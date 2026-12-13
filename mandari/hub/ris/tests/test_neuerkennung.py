@@ -98,6 +98,17 @@ def test_fast_leer_nur_mit_seitenzahl() -> None:
     assert textpruefung.befund("Anlage 1") is None, "ohne Seitenzahl (kein PDF) nie fast leer"
     # Ein Ausschnitt vom Anfang zählt mit der Länge des ganzen Texts
     assert textpruefung.befund("Anlage", seiten=10, zeichen_gesamt=50_000) is None
+    # Leerraum zählt nie mit, auch nicht in der Länge des ganzen Texts: 1.000 Seiten mit je „Anlage“ und viel Leerraum
+    seite = "Anlage" + " " * 295
+    probe = (seite * 1000)[: textpruefung.MAX_PRUEFZEICHEN]
+    lang = textpruefung.befund(probe, seiten=1000, zeichen_gesamt=len(seite) * 1000)
+    assert lang is not None and lang.grund == textpruefung.FAST_LEER
+
+
+def test_textebene_nur_aus_steuerzeichen_ist_unlesbar() -> None:
+    assert textpruefung.textebene_unlesbar("\x01\x02\x03 \x04\x05")
+    assert not textpruefung.textebene_unlesbar("   ")
+    assert not textpruefung.textebene_unlesbar("Der Rat beschließt die Haushaltssatzung für das Jahr 2026.")
 
 
 def test_bereinigen_repariert_nur_eindeutige_folgen() -> None:
@@ -110,6 +121,14 @@ def test_bereinigen_repariert_nur_eindeutige_folgen() -> None:
         == "finanzielle Radwege über alles"
     )
     assert textpruefung.bereinigen("Seite 1\n\fSeite 2\tEnde") == "Seite 1\n\fSeite 2\tEnde"
+
+
+def test_bereinigen_zerreisst_keine_folge_mit_steuerzeichen() -> None:
+    """Unter der Mindestzahl bleibt eine Folge mit C1-Steuerzeichen nicht halb stehen („StraÃ\x9fe“ → „Straße“)."""
+    assert textpruefung.bereinigen("Stra\u00c3\x9fe") == "Straße"
+    for text in ("Stra\u00c3\x9fe", UMLAUTE.encode("utf-8").decode("cp1252", errors="replace"), "Ã¤ Ã¤ Ã¤", "ä ä ä"):
+        einmal = textpruefung.bereinigen(text)
+        assert textpruefung.bereinigen(einmal) == einmal, "zweimal bereinigt wie einmal"
 
 
 def test_besser_verlangt_einen_vorsprung() -> None:
@@ -257,6 +276,26 @@ def test_obergrenze_ausstehender_neuerkennungen() -> None:
     voll = neuerkennung.pruefen(max_pruefen=10, grenze=2, von_vorn=True)
     assert voll.offen == 2 and sum(voll.angefordert.values()) == 0 and voll.ueber_grenze == 1
     assert {erste.pk, zweite.pk, dritte.pk} >= set(TextNeuerkennung.objects.values_list("file_id", flat=True))
+
+
+@pytest.mark.django_db
+@override_settings(TEXT_EXTRACTION_BEREINIGEN=True)
+def test_laufende_neuerkennung_zaehlt_weiter_mit() -> None:
+    """Holt der Worker eine angeforderte Datei ab (``processing``, Version bleibt ``0``), steht sie weiter aus."""
+    for _ in range(2):
+        _erledigt(SALAT)
+    assert sum(neuerkennung.pruefen(max_pruefen=10, grenze=1).angefordert.values()) == 1
+    angefordert = TextNeuerkennung.objects.get().file_id
+    assert angefordert is not None
+    OParlFile.objects.filter(pk=angefordert).update(text_extraction_status=erkennung.PROCESSING)
+    assert neuerkennung.ausstehend() == 1
+    weiter = neuerkennung.pruefen(max_pruefen=10, grenze=1, von_vorn=True)
+    assert sum(weiter.angefordert.values()) == 0 and weiter.ueber_grenze == 1
+    # Abgeschlossen (neue Version): Platz für die nächste
+    OParlFile.objects.filter(pk=angefordert).update(
+        text_extraction_status=erkennung.COMPLETED, text_extraction_version=str(erkennung.current_version())
+    )
+    assert neuerkennung.ausstehend() == 0
 
 
 @pytest.mark.django_db

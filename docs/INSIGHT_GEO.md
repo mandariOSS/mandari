@@ -129,7 +129,8 @@ schneller).
 
 Für die Suche (Feld `orte` der Abbildung 3, Ortsband über Flächen) lädt `import_stadtteile` die Flächen der
 Stadtbezirke und Stadtteile einer Kommune aus OpenStreetMap: Verwaltungsgrenzen der Ebenen 9 und 10 und Flächen mit
-`place=suburb|quarter|borough` innerhalb der Kommunengrenze (`osm_relation_id`), mit Geometrie (`out geom`). Die Wege
+`place=suburb|quarter|borough` innerhalb der Kommunengrenze (`osm_relation_id`), mit Mitgliedern und Geometrie (`out body geom`; eine Teilantwort
+nach einem Laufzeitabbruch, `remark`, gilt nicht). Die Wege
 einer Relation setzt `ringe_zusammensetzen` zu geschlossenen Ringen zusammen, innere Ringe werden Löcher; was sich
 nicht schließt, entfällt. Gespeichert wird je OSM-Objekt in `Stadtteilflaeche` (Tabelle `insight_stadtteilflaechen`)
 mit Box und Mittelpunkt; Flächen, die OSM nicht mehr liefert, werden entfernt, eine leere Antwort ändert nichts.
@@ -146,7 +147,10 @@ python manage.py import_stadtteile --all                       # alle Kommunen m
 - `erkenne_stadtteil`: ein Stadtteil, dessen Name als ganze Wörter in der Suchanfrage steht (mindestens vier
   Zeichen, nicht „Nord“, „Mitte“ …); ein längerer Name schließt einen darin enthaltenen aus, zwei verschiedene
   Stadtteile ergeben keinen.
-- Die Flächen einer Kommune liegen je Prozess zehn Minuten im Speicher; der Befehl leert ihn.
+- Die Flächen einer Kommune liegen je Prozess zehn Minuten im Speicher; der Befehl leert nur seinen eigenen. Ob eine
+  Kommune Flächen hat (und `ris.paper.located` entsteht), fragt `hat_flaechen` bei leerem Speicher in der Datenbank
+  nach. Die Felder `orte` des Bestands kommen mit dem nächsten Aufbau (`suchindex_umbau aufbauen`) oder
+  `reindex_elasticsearch` der Kommune in den Index, frühestens zehn Minuten nach dem Import.
 
 ## Amtliche Umringe von Bebauungsplänen (`services/plan_boundaries.py`, #598)
 

@@ -48,7 +48,8 @@ def overpass_abfrage(relation_id: int, timeout: int) -> str:
         f'relation["place"~"^({PLACES})$"]["name"](area.kommune);'
         f'way["place"~"^({PLACES})$"]["name"](area.kommune);'
         ");"
-        "out tags geom;"
+        # ``body``: Tags und Mitglieder der Relationen (``tags`` gäbe keine ``members`` aus), ``geom``: ihre Geometrie
+        "out body geom;"
     )
 
 
@@ -95,6 +96,7 @@ class Command(BaseCommand):
             overpass_abfrage(body.osm_relation_id, timeout),
             timeout,
             log=lambda meldung: self.stdout.write(self.style.WARNING(meldung)),
+            nur_vollstaendig=True,  # eine Teilantwort entfernte sonst Flächen aus dem Bestand
         )
         if elemente is None:
             self.stdout.write(self.style.ERROR("  Overpass-Abfrage fehlgeschlagen."))

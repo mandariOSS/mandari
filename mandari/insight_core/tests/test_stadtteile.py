@@ -146,7 +146,8 @@ def test_import_befehl_legt_an_aktualisiert_und_entfernt(geo_body: OParlBody, mo
     antworten: list[list[dict[str, Any]] | None] = []
     abfragen: list[str] = []
 
-    def overpass(abfrage: str, timeout: int, log: Any = None) -> list[dict[str, Any]] | None:
+    def overpass(abfrage: str, timeout: int, log: Any = None, **optionen: Any) -> list[dict[str, Any]] | None:
+        assert optionen == {"nur_vollstaendig": True}
         abfragen.append(abfrage)
         return antworten.pop(0)
 
@@ -167,6 +168,7 @@ def test_import_befehl_legt_an_aktualisiert_und_entfernt(geo_body: OParlBody, mo
 
     assert sorted(Stadtteilflaeche.objects.values_list("osm_id", "name")) == [(2, "Zentrum"), (3, "Neu")]
     assert "area(3600062591)" in abfragen[0] and 'admin_level"~"^(9|10)$"' in abfragen[0]
+    assert abfragen[0].endswith("out body geom;")  # mit den Mitgliedern der Relationen
     assert "1 Flächen neu, 1 aktualisiert, 1 entfernt" in ausgabe.getvalue()
     assert "Bestand unverändert" in ausgabe.getvalue() and "Probelauf: 1 Flächen" in ausgabe.getvalue()
 
@@ -342,6 +344,42 @@ def test_ortsband_ueber_flaechen(geo_body: OParlBody, gievenbeck: _Suchdienst, s
     html = render_to_string("partials/search_ortsband.html", {"band": band, "word_only_url": "?q=x&ort=0"})
     assert "Als Stadtteil erkannt" in html and "Ort im Stadtteil" in html and "Insgesamt 10." in html
     assert "Umkreis" not in html and "benachrichtigen" not in html
+
+
+@pytest.mark.django_db
+def test_ortsband_fragt_in_der_schreibweise_des_index(
+    geo_body: OParlBody, monkeypatch: pytest.MonkeyPatch, settings: Any
+) -> None:
+    """Fläche „Hiltrup-Ost“, Ortsteil „Hiltrup Ost“: Der Index führt den Ortsteil (``mit_flaechen``), das Band auch."""
+    settings.INSIGHT_SEARCH_ORTSBAND_FLAECHEN = True
+    monkeypatch.setattr(search_absicht, "daten_der_kommune", lambda body: ([], [Stadtteil("Hiltrup Ost")]))
+    _flaeche(geo_body, "Hiltrup-Ost")
+    gebiet = search_places.detect_area(geo_body, "Spielplatz Hiltrup-Ost")
+    assert gebiet is not None and gebiet.name == "Hiltrup-Ost"
+    dienst = _Suchdienst([])
+    search_places.area_band(geo_body, gebiet, dienst)
+    assert dienst.orte == [(str(geo_body.pk), "Hiltrup Ost")]
+
+
+@pytest.mark.django_db
+def test_vorgaenge_im_ort_ohne_geloeschte(geo_body: OParlBody) -> None:
+    """Scheiterte das Löschen im Index, nennt das Band den gelöschten Vorgang trotzdem nicht (wie die Trefferliste)."""
+    from insight_core.services.search_service import ElasticsearchService
+
+    bleibt = _vorgang(geo_body, "Neue Bänke", [])
+    weg = _vorgang(geo_body, "Alter Titel", [], deleted=True)
+    antwort = {
+        "hits": {
+            "total": {"value": 2},
+            "hits": [{"_id": str(p.pk), "_source": {"id": str(p.pk), "name": p.name}} for p in (bleibt, weg)],
+        }
+    }
+    dienst = object.__new__(ElasticsearchService)
+    dienst.client = SimpleNamespace(  # type: ignore[assignment]
+        indices=SimpleNamespace(exists=lambda **_: True), search=lambda **_: antwort
+    )
+    ergebnis = dienst.vorgaenge_im_ort(str(geo_body.pk), "Gievenbeck")
+    assert ergebnis["total"] == 1 and [h["id"] for h in ergebnis["hits"]] == [str(bleibt.pk)]
 
 
 @pytest.mark.django_db

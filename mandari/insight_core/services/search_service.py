@@ -896,12 +896,15 @@ class ElasticsearchService:
             logger.warning(f"Vorgänge im Stadtteil nicht ermittelbar: {e}")
             return leer
         treffer = antwort["hits"]
+        hits = [
+            {**(quelle := hit.get("_source") or {}), "id": quelle.get("id") or hit.get("_id")}
+            for hit in treffer.get("hits") or []
+        ]
+        # Wie die Trefferliste: Was der Bestand als gelöscht oder zurückgenommen führt, nennt das Band nicht
+        gesperrt = marked_in_bestand(INDEX_PAPERS, [str(h["id"]) for h in hits if h.get("id")])
         return {
-            "total": int((treffer.get("total") or {}).get("value") or 0),
-            "hits": [
-                {**(quelle := hit.get("_source") or {}), "id": quelle.get("id") or hit.get("_id")}
-                for hit in treffer.get("hits") or []
-            ],
+            "total": max(0, int((treffer.get("total") or {}).get("value") or 0) - len(gesperrt)),
+            "hits": [h for h in hits if str(h.get("id")) not in gesperrt],
         }
 
     def _zaehlen(

@@ -273,9 +273,13 @@ def area_band(body: OParlBody, gebiet: Gebiet, service: Any) -> dict[str, Any] |
     from insight_search.komposita import falte
 
     from .ortsschutz import oeffentlicher_titel
+    from .search_absicht import daten_der_kommune
     from .stadtteile import karte
 
-    ergebnis = service.vorgaenge_im_ort(str(body.pk), gebiet.name, limit=50)
+    # Dieselbe Schreibweise wie beim Indexieren (``search_zusatz.mit_flaechen``): „Hiltrup-Ost“ als Fläche, „Hiltrup Ost“
+    # als Ortsteil; ohne passenden Ortsteil der Name der Fläche
+    schreibweise = {falte(t.name): t.name for t in daten_der_kommune(body)[1]}
+    ergebnis = service.vorgaenge_im_ort(str(body.pk), schreibweise.get(falte(gebiet.name), gebiet.name), limit=50)
     treffer = [t for t in ergebnis.get("hits") or [] if t.get("id")]
     if not ergebnis.get("total") or not treffer:
         return None

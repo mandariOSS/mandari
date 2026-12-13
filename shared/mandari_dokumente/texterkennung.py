@@ -463,7 +463,8 @@ def extract_text_layer_isolated(
         plausible_page_count(daten.get("page_count")),
         tuple(str(note) for note in daten.get("notes") or ()),
     )
-    return TextLayerOutcome(_clean(result, config.clean_text), LAYER_OK)
+    # Der Prozess hat schon bereinigt (``--bereinigen``); hier nur Nullbytes und Obergrenze, kein zweiter Durchlauf
+    return TextLayerOutcome(_clean(result), LAYER_OK)
 
 
 def text_layer_main(argv: Sequence[str] | None = None) -> int:

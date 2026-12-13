@@ -199,7 +199,16 @@ def flaechen_der_kommune(body_id: Any) -> list[Flaeche]:
 
 
 def hat_flaechen(body_id: Any) -> bool:
-    return bool(flaechen_der_kommune(body_id))
+    """
+    Hat die Kommune Stadtteilflächen? Ein leerer Zwischenspeicher gilt nicht: Nach einem Import in einem anderen
+    Prozess fragt die Datenbank nach (eine Abfrage über den Index der Kommune), sonst fehlte bis zu zehn Minuten das
+    Ereignis ``ris.paper.located``.
+    """
+    from insight_core.models import Stadtteilflaeche
+
+    if flaechen_der_kommune(body_id):
+        return True
+    return Stadtteilflaeche.objects.filter(body_id=body_id).exists()
 
 
 def cache_leeren() -> None:

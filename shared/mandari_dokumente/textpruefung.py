@@ -126,6 +126,8 @@ _CP1252_80_9F: Final = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—�
 #: Eine UTF-8-Folge, als Windows-1252 bzw. Latin-1 gelesen: Startbyte (0xC2–0xF4), dann ein bis drei Folgebytes
 _FOLGEBYTE: Final = "\u0080-\u00bf" + re.escape(_CP1252_80_9F)
 _KODIERFEHLER: Final = re.compile(f"[\u00c2-\u00f4][{_FOLGEBYTE}]{{1,3}}")
+#: C1-Steuerzeichen: In einem richtig dekodierten Text kommen sie nicht vor, in einer falsch gelesenen Folge schon
+_C1: Final = re.compile(r"[\x80-\x9f]")
 #: Wortgestalt: klein, groß geschrieben, ganz in Großbuchstaben, Zahl, Abkürzung, Bindestrich-Wort
 _BUCHSTABE: Final = "A-Za-zÄÖÜäöüßÀ-ÖØ-öø-ÿ"
 _KLEIN: Final = "a-zäöüßà-öø-ÿ"
@@ -283,7 +285,12 @@ def befund(text: str, *, seiten: int | None = None, zeichen_gesamt: int | None =
     """
     werte = kennzahlen(text)
     if seiten:
-        gesamt = werte.zeichen if zeichen_gesamt is None or zeichen_gesamt <= len(text) else zeichen_gesamt
+        probe = text[:MAX_PRUEFZEICHEN]
+        if zeichen_gesamt is None or zeichen_gesamt <= len(probe):
+            gesamt = float(werte.zeichen)
+        else:
+            # Gezählt werden sichtbare Zeichen; ``zeichen_gesamt`` zählt Leerraum mit, also mit dem Anteil der Probe
+            gesamt = zeichen_gesamt * (werte.zeichen / len(probe)) if probe else 0.0
         je_seite = gesamt / seiten
         if je_seite < MIN_ZEICHEN_JE_SEITE:
             return Befund(FAST_LEER, round(je_seite, 1))
@@ -300,7 +307,11 @@ def textebene_unlesbar(text: str) -> bool:
     eine falsche Kodierung allein repariert ``bereinigen``.
     """
     probe = text[:MAX_PRUEFZEICHEN]
-    return bool(probe.strip()) and kennzahlen(bereinigen(probe)).zeichensalat
+    if not probe.strip():
+        return False
+    bereinigt = bereinigen(probe)
+    # Bleibt nach der Bereinigung nichts (nur Steuerzeichen, wie pypdf sie liefern kann), ist die Ebene unlesbar
+    return not bereinigt.strip() or kennzahlen(bereinigt).zeichensalat
 
 
 def besser(neu: str, bisher: str) -> bool:
@@ -314,13 +325,21 @@ def besser(neu: str, bisher: str) -> bool:
 
 def bereinigen(text: str) -> str:
     """
-    Kodierung reparieren (ab ``MIN_KODIERFEHLER`` reparierbaren Folgen), Ligaturen auflösen, unsichtbare Zeichen und
-    Steuerzeichen entfernen, Umlaute zusammensetzen (NFC). Leerraum und Zeilen bleiben, wie sie sind.
+    Kodierung reparieren (ab ``MIN_KODIERFEHLER`` reparierbaren Folgen, darunter nur Folgen mit einem C1-Steuerzeichen,
+    die das Entfernen der Steuerzeichen sonst zerrisse), Ligaturen auflösen, unsichtbare Zeichen und Steuerzeichen
+    entfernen, Umlaute zusammensetzen (NFC). Leerraum und Zeilen bleiben, wie sie sind.
     """
     if not text:
         return text
-    if kodierfehler(text) >= MIN_KODIERFEHLER:
-        text = _KODIERFEHLER.sub(lambda treffer: _reparatur(treffer.group(0)) or treffer.group(0), text)
+    alle = kodierfehler(text) >= MIN_KODIERFEHLER
+
+    def reparieren(treffer: re.Match[str]) -> str:
+        folge = treffer.group(0)
+        if alle or _C1.search(folge):
+            return _reparatur(folge) or folge
+        return folge
+
+    text = _KODIERFEHLER.sub(reparieren, text)
     for ligatur, ersatz in _LIGATUREN.items():
         if ligatur in text:
             text = text.replace(ligatur, ersatz)

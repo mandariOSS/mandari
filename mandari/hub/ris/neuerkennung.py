@@ -13,8 +13,10 @@ der bisherige Text bleibt stehen, bis der neue gespeichert ist.
 
 - Der Zeitplan ``texterkennung_einplanen`` plant angeforderte Dateien je Quelle erst nach den wartenden ein, in den
   Grenzen der Warteschlangen (``TEXT_LAYER_QUEUE_DEPTH``, ``TEXT_EXTRACTION_QUEUE_DEPTH``).
-- Obergrenze: Höchstens ``offen`` angeforderte Neuerkennungen stehen aus (Version ``0``, gleich von wem angefordert).
-  Ein Lauf fordert nur so viele an, wie darunter frei sind, und prüft höchstens ``max_pruefen`` Dateien.
+- Obergrenze: Höchstens ``offen`` von dieser Prüfung angeforderte Neuerkennungen stehen aus (Version ``0``, auch
+  während die Erkennung läuft). Ein Lauf fordert nur so viele an, wie darunter frei sind, und prüft höchstens
+  ``max_pruefen`` Dateien. Zählen und Anfordern laufen unter einer gemeinsamen Sperre (``pg_advisory_xact_lock``):
+  Zwei gleichzeitige Läufe, auch für verschiedene Kommunen, teilen sich das freie Kontingent.
 - Gelesen wird je Datei nur der Anfang des Texts (``textpruefung.MAX_PRUEFZEICHEN``) und seine Länge, in Abschnitten.
 
 **Nur, was die Kette ändern kann:** Falsche Kodierung und Zeichensalat nur mit ``TEXT_EXTRACTION_BEREINIGEN`` (sonst
@@ -36,7 +38,7 @@ from dataclasses import dataclass, field
 from typing import Any, Final
 
 from django.conf import settings
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Q
 from django.db.models.functions import Length, Substr
 from mandari_dokumente import OCR_METHODS, PDF_MIME_TYPES, textpruefung
@@ -50,6 +52,8 @@ from . import abruf, erkennung
 BESTAND: Final = "bestand"
 #: Dateien je Abfrage
 ABSCHNITT: Final = 500
+#: Gemeinsame Sperre für Zählen und Anfordern (``pg_advisory_xact_lock``)
+SPERRE: Final = "hub.ris.neuerkennung.kontingent"
 
 #: Ergebnis je Grund ohne Anforderung
 OHNE_SCHALTER: Final = "ohne_schalter"
@@ -91,10 +95,24 @@ def pruefen_je_lauf() -> int:
 
 
 def ausstehend() -> int:
-    """Erledigte Dateien mit angeforderter Neuerkennung (Version ``0``), die noch nicht neu erkannt sind."""
+    """
+    Von dieser Prüfung angeforderte Neuerkennungen, die noch nicht abgeschlossen sind: Version ``0``, wartend
+    (``completed``) oder gerade in der Erkennung (``processing``). Gezählt über das Protokoll ``TextNeuerkennung``,
+    nicht über alle Dateien (die Spalte der Version hat keinen Index).
+    """
+    angefordert = TextNeuerkennung.objects.filter(file__isnull=False).values("file_id")
     return OParlFile.objects.filter(
-        text_extraction_status=erkennung.COMPLETED, text_extraction_version=erkennung.VERSION_REQUESTED
+        pk__in=angefordert,
+        text_extraction_status__in=(erkennung.COMPLETED, erkennung.PROCESSING),
+        text_extraction_version=erkennung.VERSION_REQUESTED,
     ).count()
+
+
+def _kontingent_sperren() -> None:
+    """Zählen und Anfordern aller Läufe nacheinander, bis die Transaktion endet (nur PostgreSQL)."""
+    if connection.vendor == "postgresql":
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [SPERRE])
 
 
 def _ist_pdf(mime_type: str | None, file_name: str | None) -> bool:
@@ -198,30 +216,40 @@ def pruefen(
 def _anfordern(
     kandidaten: list[tuple[Any, str, textpruefung.Befund]], frei: int, ergebnis: Pruefung, *, ausfuehren: bool
 ) -> int:
-    """Neuerkennung für Kandidaten anfordern, deren Inhalt noch nicht angefordert war; Rückgabe: Zahl der Anforderungen."""
+    """
+    Neuerkennung für Kandidaten anfordern, deren Inhalt noch nicht angefordert war; Rückgabe: Zahl der Anforderungen.
+
+    ``frei`` gilt nur im Probelauf. Beim Anfordern zählt ``ausstehend`` unter der gemeinsamen Sperre neu, die Grenze ist
+    ``ergebnis.grenze``.
+    """
     bekannt = {
         (datei, sha256)
         for datei, sha256 in TextNeuerkennung.objects.filter(file_id__in=[pk for pk, _s, _b in kandidaten]).values_list(
             "file_id", "sha256"
         )
     }
-    auswahl: list[tuple[Any, str, textpruefung.Befund]] = []
+    neue = []
     for pk, sha256, befund in kandidaten:
         if (pk, sha256) in bekannt:
             ergebnis.schon_angefordert += 1
-        elif len(auswahl) < frei:
-            auswahl.append((pk, sha256, befund))
         else:
-            ergebnis.ueber_grenze += 1
-    if not auswahl:
+            neue.append((pk, sha256, befund))
+    if not neue:
         return 0
     if not ausfuehren:
+        auswahl = neue[: max(0, frei)]
+        ergebnis.ueber_grenze += len(neue) - len(auswahl)
         for _pk, _sha256, befund in auswahl:
             ergebnis.angefordert[befund.grund] += 1
         return len(auswahl)
     angefordert = 0
-    for pk, sha256, befund in auswahl:
-        with transaction.atomic():
+    with transaction.atomic():
+        _kontingent_sperren()
+        frei = max(0, ergebnis.grenze - ausstehend())
+        for nummer, (pk, sha256, befund) in enumerate(neue):
+            if angefordert >= frei:
+                ergebnis.ueber_grenze += len(neue) - nummer
+                break
             # Bedingt: nur, solange Inhalt und Stand noch die geprüften sind
             bedingung = Q(pk=pk, text_extraction_status=erkennung.COMPLETED) & (
                 Q(sha256_hash=sha256) if sha256 else Q(sha256_hash__isnull=True) | Q(sha256_hash="")
@@ -233,8 +261,8 @@ def _anfordern(
             ):
                 continue
             TextNeuerkennung.objects.create(file_id=pk, sha256=sha256, grund=befund.grund, wert=befund.wert)
-        ergebnis.angefordert[befund.grund] += 1
-        angefordert += 1
+            ergebnis.angefordert[befund.grund] += 1
+            angefordert += 1
     return angefordert
 
 
