@@ -60,8 +60,16 @@ def vektoren(monkeypatch: pytest.MonkeyPatch) -> dict[int, Sequence[float]]:
     """Statt pgvector: Vektoren merken und das Modell setzen wie ``speicher.setze_vektoren``."""
     geschrieben: dict[int, Sequence[float]] = {}
 
-    def setzen(paare: Any, modell: str) -> int:
+    def setzen(paare: Any, modell: str, *, pruefsummen: dict[int, bytes] | None = None) -> int:
         paare = list(paare)
+        if pruefsummen is not None:
+            # Wie die Bedingung im UPDATE: nur Abschnitte, die noch den eingebetteten Text haben
+            anders = {
+                a.pk
+                for a in Abschnitt.objects.filter(pk__in=[k for k, _ in paare])
+                if bytes(a.pruefsumme) != pruefsummen[a.pk]
+            }
+            paare = [(k, v) for k, v in paare if k not in anders]
         for kennung, vektor in paare:
             geschrieben[kennung] = vektor
         Abschnitt.objects.filter(pk__in=[k for k, _ in paare]).update(modell=modell)
@@ -148,6 +156,33 @@ def test_abgleich_neu_unveraendert_geaendert_geloescht(dienst: _Dienst, vektoren
     vierte = projektion.aktualisieren("files", [(DATEI, None, None)], dienst)
     assert vierte.geloescht == anzahl - dritte.geloescht
     assert not Abschnitt.objects.filter(objekt_id=DATEI).exists()
+
+
+@pytest.mark.django_db
+def test_kein_vektor_zum_alten_text_wenn_ein_anderer_lauf_neu_abgeglichen_hat(
+    dienst: _Dienst, vektoren: dict[int, Any]
+) -> None:
+    """Während des Aufrufs (mit Wartezeiten Minuten) gleicht das Abonnement den Abschnitt mit neuem Text ab."""
+    text = "Sichere Schulwege für den Fahrradverkehr vor der Grundschule am Markt."
+    offen = projektion.abgleichen("files", [(DATEI, _datei(text), text)], projektion.Bilanz())
+    assert offen
+    kennung = offen[0][0]
+
+    class _Langsam(_Dienst):
+        def einbetten(self, texte: Sequence[str], *, timeout: float | None = None) -> list[list[float]]:
+            # Der andere Lauf schreibt die Prüfsumme des neuen Textes (und bettet ihn selbst ein)
+            Abschnitt.objects.filter(pk=kennung).update(pruefsumme=abschnitte.pruefsumme("bge-m3", "neuer Text"))
+            return super().einbetten(texte, timeout=timeout)
+
+    langsam = _Langsam(name="test", base_url="http://einbettung.invalid/v1", modell="bge-m3")
+    object.__setattr__(langsam, "texte", [])
+    bilanz = projektion.Bilanz()
+
+    projektion.einbetten(offen, langsam, bilanz)
+
+    assert kennung not in vektoren
+    assert Abschnitt.objects.get(pk=kennung).modell == ""
+    assert bilanz.eingebettet == len(offen) - 1
 
 
 @pytest.mark.django_db

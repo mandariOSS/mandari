@@ -105,7 +105,7 @@ class Einbettungsdienst:
                 pause = fehler.nach if fehler.nach is not None else warte
                 logger.info("Vektorsuche: %s, Versuch %d von %d in %.0f s", fehler, versuch + 1, self.versuche, pause)
                 # Zufall verteilt die Stränge eines Laufs, damit sie nicht im selben Takt wiederkommen
-                time.sleep(pause * (1 + random.random()))  # noqa: S311 – Wartezeit, kein Geheimnis
+                time.sleep(min(pause * (1 + random.random()), WARTE_HOECHSTENS))  # noqa: S311 – Wartezeit, kein Geheimnis
                 warte = min(warte * 2, WARTE_HOECHSTENS)
                 versuch += 1
 

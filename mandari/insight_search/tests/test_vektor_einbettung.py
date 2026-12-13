@@ -132,6 +132,19 @@ def test_versuche_enden_mit_dem_fehler_und_abgelehnt_wird_nie_wiederholt(monkeyp
     assert len(aufrufe) == 1
 
 
+def test_wartezeit_nie_ueber_der_grenze(monkeypatch: pytest.MonkeyPatch) -> None:
+    gewartet: list[float] = []
+    monkeypatch.setattr(einbettung.time, "sleep", gewartet.append)
+    monkeypatch.setattr(einbettung.random, "random", lambda: 0.99)
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: _Antwort(429, headers={"retry-after": "60"}))
+
+    with pytest.raises(einbettung.EinbettungNichtVerfuegbarError):
+        dataclasses.replace(DIENST, versuche=8).einbetten(["Text"])
+
+    assert len(gewartet) == 7
+    assert max(gewartet) <= einbettung.WARTE_HOECHSTENS
+
+
 def test_lauf_ueber_den_bestand_wartet_bei_ueberlastung(monkeypatch: pytest.MonkeyPatch) -> None:
     from insight_search.management.commands import vektorindex
 
