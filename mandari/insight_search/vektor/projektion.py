@@ -282,7 +282,11 @@ def einbetten(
         stapel = offen[start : start + EINBETTEN_AB]
         vektoren = dienst.einbetten([text for _, text in stapel])
         bilanz.eingebettet += speicher.setze_vektoren(
-            ((kennung, vektor) for (kennung, _), vektor in zip(stapel, vektoren, strict=True)), modell
+            ((kennung, vektor) for (kennung, _), vektor in zip(stapel, vektoren, strict=True)),
+            modell,
+            # Nur wo der Abschnitt noch diesen Text hat: Während des Aufrufs (mit Wartezeiten Minuten) kann ein anderer
+            # Lauf ihn neu abgeglichen und eingebettet haben
+            pruefsummen={kennung: abschnitte.pruefsumme(modell, text) for kennung, text in stapel},
         )
         if lebenszeichen is not None:
             lebenszeichen()
