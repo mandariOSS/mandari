@@ -480,7 +480,7 @@
                             </a>
                             {% endif %}
                             {% if not request.user.email_verified %}
-                            <a href="{% url 'accounts:adresse_bestaetigen' %}?next={{ request.path|urlencode }}"
+                            <a href="{% url 'accounts:adresse_bestaetigen' %}?next={{ request.get_full_path|urlencode }}"
                                class="block px-4 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-700">
                                 <i data-lucide="mail-check" class="w-4 h-4 inline mr-2"></i>
                                 E-Mail-Adresse bestätigen

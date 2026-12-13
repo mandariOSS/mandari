@@ -72,6 +72,21 @@ def mail_anfordern(client: Client) -> str:
     return link_aus_der_mail()
 
 
+def token_aus_der_mail(client: Client) -> str:
+    """Mail anfordern und nur das Token aus ihrem Link liefern."""
+    return mail_anfordern(client).rstrip("/").rsplit("/", 1)[-1]
+
+
+def mitglied_anmelden(org: Any, make_member: Any, client: Client) -> User:
+    """Mitglied von ``org`` mit unbestätigter Adresse, angemeldet."""
+    mitglied = make_member(org, ["dashboard.view"], email="mitglied@example.org")
+    mitglied.user.set_password(PASSWORT)
+    mitglied.user.email_verified = False
+    mitglied.user.save()
+    anmelden(client, "mitglied@example.org")
+    return cast(User, mitglied.user)
+
+
 def bestaetigt(user: User) -> bool:
     user.refresh_from_db()
     return bool(user.email_verified)
@@ -95,11 +110,7 @@ class TestHinweisNachDerAnmeldung:
         assert adressbestaetigung.HINWEIS_SESSION_KEY not in client.session
 
     def test_erste_seite_zeigt_den_hinweis_einmal_mit_ziel(self, org: Any, make_member: Any, client: Client) -> None:
-        mitglied = make_member(org, ["dashboard.view"], email="mitglied@example.org")
-        mitglied.user.set_password(PASSWORT)
-        mitglied.user.email_verified = False
-        mitglied.user.save()
-        anmelden(client, "mitglied@example.org")
+        mitglied_anmelden(org, make_member, client)
         start = reverse("work:dashboard", kwargs={"org_slug": org.slug})
 
         hinweise = [m for m in meldungen(client.get(start)) if m.get("link")]
@@ -111,13 +122,19 @@ class TestHinweisNachDerAnmeldung:
         # Der zweite Aufruf weist nicht noch einmal darauf hin
         assert "noch nicht bestätigt" not in client.get(start).content.decode()
 
+    def test_teilaktualisierung_verbraucht_den_hinweis_nicht(self, org: Any, make_member: Any, client: Client) -> None:
+        """Eine HTMX-Anfrage übernimmt nur einen Ausschnitt der Seite: Die Meldung käme dort nie an."""
+        mitglied_anmelden(org, make_member, client)
+        start = reverse("work:dashboard", kwargs={"org_slug": org.slug})
+
+        client.get(start, headers={"HX-Request": "true"})
+
+        assert adressbestaetigung.HINWEIS_SESSION_KEY in client.session
+        assert len([m for m in meldungen(client.get(start)) if m.get("link")]) == 1
+
     def test_inzwischen_bestaetigt_entfaellt_der_hinweis(self, org: Any, make_member: Any, client: Client) -> None:
-        mitglied = make_member(org, ["dashboard.view"], email="mitglied@example.org")
-        mitglied.user.set_password(PASSWORT)
-        mitglied.user.email_verified = False
-        mitglied.user.save()
-        anmelden(client, "mitglied@example.org")
-        User.objects.filter(pk=mitglied.user.pk).update(email_verified=True)
+        user = mitglied_anmelden(org, make_member, client)
+        User.objects.filter(pk=user.pk).update(email_verified=True)
 
         seite = client.get(reverse("work:dashboard", kwargs={"org_slug": org.slug})).content.decode()
 
@@ -194,6 +211,19 @@ class TestMailAnfordern:
 
         assert client.post(SEITE)["Location"] == f"{SEITE}?stand=gedrosselt"
         assert len(django_mail.outbox) == adressbestaetigung.MAILS_PER_ACCOUNT_PER_DAY
+
+    def test_abgewiesen_an_der_tagesgrenze_belegt_keine_plaetze_der_stunde(self, client: Client) -> None:
+        """Sonst füllten abgewiesene Klicks die Stunde, und nach Ablauf des Tages bliebe der Versand gedrosselt."""
+        user = konto()
+        client.force_login(user)
+        tag = views_adresse._tageszaehler(user)
+        cache.set(tag, adressbestaetigung.MAILS_PER_ACCOUNT_PER_DAY, 60)
+        for _ in range(adressbestaetigung.MAILS_PER_ADDRESS_PER_HOUR + 1):
+            assert client.post(SEITE)["Location"] == f"{SEITE}?stand=gedrosselt"
+
+        cache.delete(tag)
+
+        assert client.post(SEITE)["Location"] == f"{SEITE}?stand=gesendet"
 
     def test_gescheiterter_versand_steht_auf_der_seite(self, client: Client, monkeypatch: pytest.MonkeyPatch) -> None:
         def kaputt(**_angaben: Any) -> bool:
@@ -314,15 +344,43 @@ class TestLinkEinloesen:
         assert client.get(zweiter)["Location"] == SEITE
         assert bestaetigt(user)
 
-    def test_link_einer_selbstregistrierung_gilt_hier_ebenso(self, client: Client) -> None:
-        """Derselbe Beleg, derselbe Beweis: Postfach und Anmeldung des Kontos."""
+    def test_link_einer_selbstregistrierung_gilt_hier_nicht(self, client: Client) -> None:
+        """Belege sind an ihren Zweck gebunden: Der Link der Selbstregistrierung gilt nur auf deren Seite."""
         user = konto()
         beleg = EmailVerificationToken.create_for_user(user)
         client.force_login(user)
 
-        client.post(reverse("accounts:adresse_bestaetigen_link", kwargs={"token": beleg.token_for_link()}))
+        antwort = client.post(reverse("accounts:adresse_bestaetigen_link", kwargs={"token": beleg.token_for_link()}))
 
-        assert bestaetigt(user)
+        assert antwort.status_code == 410
+        assert not bestaetigt(user)
+
+    def test_link_gilt_nicht_auf_der_seite_der_selbstregistrierung(self, org: Any, client: Client) -> None:
+        """Dort gäbe es keine Prüfung der frischen Anmeldung, und der Link träte einer Organisation bei."""
+        user = konto()
+        client.force_login(user)
+        token = token_aus_der_mail(client)
+
+        antwort = client.post(reverse("accounts:self_register_confirm", kwargs={"org_slug": org.slug, "token": token}))
+
+        assert antwort.status_code == 404
+        assert not bestaetigt(user)
+        assert EmailVerificationToken.objects.get().verified_at is None, "der Beleg ist nicht verbraucht"
+
+    def test_adresse_zwischen_pruefen_und_einloesen_geaendert(self, client: Client) -> None:
+        """Ändert die Administration die Adresse genau dazwischen, bestätigt der Beleg für die alte die neue nicht."""
+        user = konto()
+        client.force_login(user)
+        beleg = adressbestaetigung.finden(token_aus_der_mail(client))
+        assert beleg is not None
+        inzwischen = User.objects.get(pk=user.pk)  # eigenes Objekt: ``beleg.user`` kennt noch die alte Adresse
+        inzwischen.email = "neu@example.org"
+        inzwischen.save()
+
+        assert not adressbestaetigung.bestaetigen(beleg, user)
+
+        assert not bestaetigt(user)
+        assert EmailVerificationToken.objects.filter(pk=beleg.pk).exists(), "nichts eingelöst"
 
     def test_link_gilt_einmal(self, client: Client) -> None:
         user = konto()

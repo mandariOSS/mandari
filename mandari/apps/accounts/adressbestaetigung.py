@@ -19,10 +19,11 @@ an den Link. Die Mail geht nur auf Anforderung des angemeldeten Kontos an dessen
 allein genügt zum Bestätigen nicht (gemeinsam genutzter Rechner): Die Seiten verlangen eine frische Anmeldung
 (``views_adresse.py``).
 
-Der Link ist derselbe Beleg wie bei der Selbstregistrierung (``EmailVerificationToken``, gespeichert nur als Hash).
-Den Versand übernimmt ein Auftrag, der den Link erst selbst erzeugt: Im Journal der Aufträge steht weder eine Adresse
-noch der Link. Ein eingelöster Beleg wird gelöscht, abgelaufene räumt die nächste Anforderung weg: Der Beleg nennt
-die Adresse und nützt danach niemandem mehr.
+Der Beleg ist vom selben Typ wie bei der Selbstregistrierung (``EmailVerificationToken``, gespeichert nur als Hash),
+aber an seinen Zweck gebunden (``ZWECK``): Die Seite der Selbstregistrierung löst ihn nicht ein, und deren Links
+gelten hier nicht. Den Versand übernimmt ein Auftrag, der den Link erst selbst erzeugt: Im Journal der Aufträge steht
+weder eine Adresse noch der Link. Ein eingelöster Beleg wird gelöscht, abgelaufene räumt die nächste Anforderung weg:
+Der Beleg nennt die Adresse und nützt danach niemandem mehr.
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ from django.utils import timezone
 
 from apps.common import mail
 from apps.common.email import render_email
+from apps.common.tokens import new_token
 
 from .models import EmailVerificationToken, User
 from .services import confirm_email
@@ -51,6 +53,10 @@ MAILS_PER_IP_PER_HOUR: Final = 30
 MAILS_PER_ADDRESS_PER_HOUR: Final = 3
 MAILS_PER_ACCOUNT_PER_DAY: Final = 5
 MAILART: Final = "konto.adresse"
+#: Zweckbindung des Belegs: Gespeichert ist der Hash aus diesem Vorsatz und dem Token im Link. Die Selbstregistrierung
+#: nutzt denselben Typ, prüft aber keine frische Anmeldung und tritt einer Organisation bei. Sie hasht das Token ohne
+#: Vorsatz und findet diese Belege deshalb nicht.
+ZWECK: Final = "adresse-bestaetigen:"
 #: Sitzung: Nach dieser Anmeldung steht der Hinweis auf die unbestätigte Adresse noch aus
 HINWEIS_SESSION_KEY: Final = "adresse_hinweis"
 
@@ -105,8 +111,9 @@ def link_senden(konto: str, basis: str) -> bool:
     EmailVerificationToken.objects.filter(user=user).filter(
         Q(verified_at__isnull=False) | Q(expires_at__lt=timezone.now())
     ).delete()
-    beleg = EmailVerificationToken.create_for_user(user, valid_hours=GUELTIG_STUNDEN)
-    pfad = reverse("accounts:adresse_bestaetigen_link", kwargs={"token": beleg.token_for_link()})
+    token = new_token()
+    EmailVerificationToken.create_for_user(user, valid_hours=GUELTIG_STUNDEN, raw=ZWECK + token)
+    pfad = reverse("accounts:adresse_bestaetigen_link", kwargs={"token": token})
     context = {"link": basis.rstrip("/") + pfad, "stunden": GUELTIG_STUNDEN}
     html_body, body = render_email(
         "accounts/emails/adresse_bestaetigen.html",
@@ -126,7 +133,7 @@ def link_senden(konto: str, basis: str) -> bool:
 
 def finden(token: str) -> EmailVerificationToken | None:
     """Gültiger, noch nicht eingelöster Bestätigungslink für die heutige Adresse eines aktiven Kontos; sonst ``None``."""
-    beleg = EmailVerificationToken.find_by_token(token, EmailVerificationToken.objects.select_related("user"))
+    beleg = EmailVerificationToken.find_by_token(ZWECK + token, EmailVerificationToken.objects.select_related("user"))
     if beleg is None or not beleg.is_valid:
         return None
     user = beleg.user
@@ -138,7 +145,8 @@ def finden(token: str) -> EmailVerificationToken | None:
 def bestaetigen(beleg: EmailVerificationToken, account: Any) -> bool:
     """
     Link einlösen (einmalig) und die Adresse des Kontos als bestätigt vermerken. ``account`` ist das angemeldete
-    Konto; es muss das Konto des Links sein. ``False``: fremdes Konto oder der Link wurde gerade schon eingelöst.
+    Konto; es muss das Konto des Links sein. ``False``: fremdes Konto, der Link wurde gerade schon eingelöst, oder
+    die Adresse des Kontos ist inzwischen eine andere.
 
     Der eingelöste Beleg wird gelöscht. Ein zweiter, noch offener Link aus einer früheren Mail bleibt bis zu seinem
     Ablauf bestehen (er kann zu einer Selbstregistrierung gehören); an der bestätigten Adresse ändert er nichts.
@@ -146,9 +154,14 @@ def bestaetigen(beleg: EmailVerificationToken, account: Any) -> bool:
     if account.pk != beleg.user_id:
         return False
     with transaction.atomic():
+        # Das Konto neu und gesperrt lesen: Ändert die Administration die Adresse zwischen dem Prüfen des Links und
+        # hier, bestätigt der Beleg für die alte Adresse die neue nicht.
+        konto = User.objects.select_for_update().filter(pk=beleg.user_id, is_active=True).first()
+        if konto is None or konto.email.lower() != beleg.email.lower():
+            return False
         eingeloest, _ = EmailVerificationToken.objects.filter(pk=beleg.pk, verified_at__isnull=True).delete()
         if not eingeloest:
             return False
-        confirm_email(beleg.user)
+        confirm_email(konto)
     logger.info("E-Mail-Adresse nachträglich bestätigt: Konto %s", beleg.user_id)
     return True

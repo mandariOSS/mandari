@@ -66,7 +66,7 @@ Anwendungen“, nur bei eingeschaltetem OIDC-Anbieter (#1215).
             </li>
             {% if request.user.is_authenticated %}
             {% if oidc_provider_enabled %}<li><c-insight.blatt-link href="{% url 'accounts:connected_applications' %}?next={{ request.path|urlencode }}" icon="plug">Verbundene Anwendungen</c-insight.blatt-link></li>{% endif %}
-            {% if not request.user.email_verified %}<li><c-insight.blatt-link href="{% url 'accounts:adresse_bestaetigen' %}?next={{ request.path|urlencode }}" icon="mail-check">E-Mail-Adresse bestätigen</c-insight.blatt-link></li>{% endif %}
+            {% if not request.user.email_verified %}<li><c-insight.blatt-link href="{% url 'accounts:adresse_bestaetigen' %}?next={{ request.get_full_path|urlencode }}" icon="mail-check">E-Mail-Adresse bestätigen</c-insight.blatt-link></li>{% endif %}
             <li><c-insight.blatt-link href="{% url 'accounts:logout' %}" icon="log-out">Abmelden</c-insight.blatt-link></li>
             {% else %}
             <li><c-insight.blatt-link href="{% url 'accounts:login' %}" icon="log-in">Anmelden</c-insight.blatt-link></li>

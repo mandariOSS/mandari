@@ -4,7 +4,9 @@ Hinweise zum eigenen Konto in den Meldungen der Anwendung (``templates/partials/
 
 ``{% adresse_hinweis as ziel %}`` liefert einmal nach der Anmeldung die Adresse der Seite „E-Mail-Adresse bestätigen“,
 wenn das Konto seine Adresse noch nicht bestätigt hat (``apps.accounts.adressbestaetigung``, Issue #1923); sonst leer.
-Der Aufruf verbraucht den Hinweis: Er steht auf der ersten Seite nach der Anmeldung und danach nicht mehr.
+Der Aufruf verbraucht den Hinweis: Er steht auf der ersten Seite nach der Anmeldung und danach nicht mehr. Eine
+HTMX-Anfrage übernimmt nur einen Ausschnitt der Antwort (``hx-select``, ``hx-target``), die Meldungen gehören nicht
+dazu: Sie verbraucht den Hinweis nicht, er steht dann auf der nächsten ganzen Seite.
 """
 
 from __future__ import annotations
@@ -23,6 +25,6 @@ register = template.Library()
 @register.simple_tag(takes_context=True)
 def adresse_hinweis(context: Any) -> str:
     request = context.get("request")
-    if request is None or not adressbestaetigung.hinweis_abholen(request):
+    if request is None or getattr(request, "htmx", False) or not adressbestaetigung.hinweis_abholen(request):
         return ""
     return f"{reverse('accounts:adresse_bestaetigen')}?{urlencode({'next': request.get_full_path()})}"

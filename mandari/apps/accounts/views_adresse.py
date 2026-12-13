@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any, cast
 
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.cache import cache
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -40,8 +41,20 @@ def _seite(next_url: str, stand: str = "") -> str:
     return reverse("accounts:adresse_bestaetigen") + (f"?{urlencode(angaben)}" if angaben else "")
 
 
+def _tageszaehler(user: User) -> str:
+    return f"adresse-bestaetigen:konto:{user.pk}"
+
+
 def _mail_erlaubt(request: HttpRequest, user: User) -> bool:
-    """Grenzen für die Bestätigungsmail: je IP-Adresse und Adresse und Stunde, dazu je Konto und Tag."""
+    """
+    Grenzen für die Bestätigungsmail: je IP-Adresse und Adresse und Stunde, dazu je Konto und Tag.
+
+    Die Tagesgrenze wird zuerst nur gelesen: Wer an ihr scheitert, belegt keine Plätze der Stunde. Sonst füllten
+    abgewiesene Klicks die Stunde, und nach Ablauf des Tages bliebe der Versand gedrosselt.
+    """
+    tag = _tageszaehler(user)
+    if int(cache.get(tag) or 0) >= adressbestaetigung.MAILS_PER_ACCOUNT_PER_DAY:
+        return False
     if not _mail_allowed(
         request,
         user.email,
@@ -50,7 +63,7 @@ def _mail_erlaubt(request: HttpRequest, user: User) -> bool:
         per_address=adressbestaetigung.MAILS_PER_ADDRESS_PER_HOUR,
     ):
         return False
-    heute = _platz_belegen(f"adresse-bestaetigen:konto:{user.pk}", 24 * 60 * 60)
+    heute = _platz_belegen(tag, 24 * 60 * 60)
     return heute is not None and heute <= adressbestaetigung.MAILS_PER_ACCOUNT_PER_DAY
 
 

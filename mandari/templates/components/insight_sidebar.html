@@ -76,7 +76,7 @@ ausgeschlossen.
             {% endif %}
             {% if request.user.is_authenticated %}
             {% if oidc_provider_enabled %}<li><c-insight.nav-link href="{% url 'accounts:connected_applications' %}?next={{ request.path|urlencode }}" icon="plug">Verbundene Anwendungen</c-insight.nav-link></li>{% endif %}
-            {% if not request.user.email_verified %}<li><c-insight.nav-link href="{% url 'accounts:adresse_bestaetigen' %}?next={{ request.path|urlencode }}" icon="mail-check">E-Mail-Adresse bestätigen</c-insight.nav-link></li>{% endif %}
+            {% if not request.user.email_verified %}<li><c-insight.nav-link href="{% url 'accounts:adresse_bestaetigen' %}?next={{ request.get_full_path|urlencode }}" icon="mail-check">E-Mail-Adresse bestätigen</c-insight.nav-link></li>{% endif %}
             <li class="flex items-center gap-3 h-10 px-3 text-[0.9rem]">
                 <i data-lucide="circle-user" class="w-[18px] h-[18px] shrink-0 text-gray-500" aria-hidden="true"></i>
                 <span class="flex-1 min-w-0 truncate text-gray-700 dark:text-gray-300">{{ request.user.get_full_name|default:request.user.email }}</span>

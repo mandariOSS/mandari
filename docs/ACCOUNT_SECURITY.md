@@ -152,8 +152,10 @@ nutzbar.
   dem Link bestätigt; Link-Prüfer in Mailprogrammen lösen nichts aus. Die Anmeldung
   muss dabei frisch sein (15 Minuten, sonst kurz erneut anmelden): Eine Sitzung, die
   an einem gemeinsam genutzten Rechner offen geblieben ist, bestätigt so kein fremdes
-  Postfach. Der eingelöste Beleg wird gelöscht, abgelaufene räumt die nächste
-  Anforderung weg. Scheitert der Versand, sagt die Seite das.
+  Postfach. Der Beleg ist an seinen Zweck gebunden: Die Seite der Selbstregistrierung
+  löst ihn nicht ein, und deren Links gelten hier nicht. Der eingelöste Beleg wird
+  gelöscht, abgelaufene räumt die nächste Anforderung weg. Scheitert der Versand,
+  sagt die Seite das.
 - **Links in Mails zeigen auf die Installation:** Anmeldelink und Bestätigungslink
   beginnen mit `SITE_URL`, nicht mit dem Host der Anfrage (`views.mail_basis`). Nur
   ein eigener Host aus `PORTAL_HOSTS` bleibt erhalten, weil dort die Sitzung der
