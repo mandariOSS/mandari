@@ -570,7 +570,7 @@ class TestAnmeldelink:
         def scheitert(**kwargs: Any) -> bool:
             raise RuntimeError("Postausgang nicht erreichbar")
 
-        monkeypatch.setattr(anmeldelink.mail, "send", scheitert)
+        monkeypatch.setattr(mail, "send", scheitert)
 
         with pytest.raises(RuntimeError):
             anmeldelink.link_senden.call(str(user.pk), "http://testserver")
