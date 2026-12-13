@@ -618,7 +618,7 @@ aufrufende System im Fuß der Mail.
 - **Versand:** mandari legt je Konto eine eigene Mail in den Postausgang (Mailart `konto.rundmail`, Weg der
   Plattform, Absender `DEFAULT_FROM_EMAIL`) und vermerkt das Konto danach als eingereiht. Ein wiederholter oder erneut
   angestoßener Auftrag reiht nur noch offene Konten ein, auch nachdem der Postausgang versendete Zeilen gelöscht hat;
-  der Idempotenzschlüssel je Rundmail und Konto fängt einen Abbruch zwischen Einreihen und Vermerk ab. Vor jedem
+  Zeile im Postausgang und Vermerk entstehen in einer Transaktion. Vor jedem
   Versand prüft der Postausgang, ob das Konto noch aktiv ist und seine Adresse bestätigt; sonst verwirft er die Mail.
   Rundmails nimmt mandari nur an, wenn die Aufträge über das Journal laufen (`TASKS_BACKEND=journal` mit Worker),
   sonst 409 `queue_required`, und nur, wenn Text und HTML zusammen in den Postausgang passen

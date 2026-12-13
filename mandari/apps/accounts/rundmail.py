@@ -12,9 +12,9 @@ Mitteilungen zum Konto und übergibt die fertige Mail über die Provisioning-API
   Anzahlen.
 - **Versand:** Der Auftrag :func:`einreihen` legt je festgehaltenem Konto eine Mail der Art ``konto.rundmail`` in
   den Postausgang (immer als Auftrag, ``ALWAYS_QUEUED``), mit dem Idempotenzschlüssel
-  ``konto.rundmail:<rundmail>:<konto>``, und vermerkt das Konto danach als eingereiht. Eine Wiederaufnahme reiht nur
-  offene Konten ein, auch nachdem der Postausgang versendete Zeilen gelöscht hat; bricht ein Lauf zwischen Einreihen
-  und Vermerk ab, verhindert der Idempotenzschlüssel die zweite Mail. Ohne Postausgang (Aufträge nicht über das
+  ``konto.rundmail:<rundmail>:<konto>``, und vermerkt das Konto in derselben Transaktion als eingereiht (Zeile im
+  Postausgang und Vermerk gibt es nur zusammen). Eine Wiederaufnahme reiht nur offene Konten ein, auch nachdem der
+  Postausgang versendete Zeilen gelöscht hat. Ohne Postausgang (Aufträge nicht über das
   Journal) nimmt die Schnittstelle keine Rundmail an (:func:`postausgang_bereit`), ebenso keine, die größer ist als
   der Postausgang annimmt (:func:`passt_in_postausgang`): Beides schickte sonst direkt, ohne Idempotenz.
 - **Prüfung vor dem Versand:** :func:`noch_zustellen` verwirft Mails an Konten, die inzwischen deaktiviert sind
@@ -33,6 +33,7 @@ from typing import Any, Final
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import Count, QuerySet
 from django.tasks import task
 from django.utils import timezone
@@ -123,9 +124,10 @@ def einreihen(rundmail_id: str) -> int:
     rundmail = Rundmail.objects.filter(pk=rundmail_id).first()
     if rundmail is None:
         return 0
-    if not passt_in_postausgang(rundmail.text, rundmail.html):
-        # Die Schnittstelle lehnt solche Rundmails ab; kleinere Grenze erst nach dem Anlegen: nie direkt schicken
-        logger.error("Rundmail %s: größer als MAIL_QUEUE_MAX_BYTES, nichts eingereiht", rundmail.ref)
+    if not postausgang_bereit() or not passt_in_postausgang(rundmail.text, rundmail.html):
+        # Die Schnittstelle nimmt solche Rundmails nicht an; ändert sich die Einstellung erst nach dem Anlegen,
+        # wird nie direkt geschickt (ohne Idempotenz und ohne Vermerk in derselben Transaktion)
+        logger.error("Rundmail %s: Postausgang aus oder Mail zu groß, nichts eingereiht", rundmail.ref)
         return 0
     antwort = [rundmail.antwort_an] if rundmail.antwort_an else None
     offen = (
@@ -145,17 +147,19 @@ def einreihen(rundmail_id: str) -> int:
         if not adresse:
             _vermerken(eintrag, RundmailEmpfaenger.Zustand.UEBERSPRUNGEN)
             continue
-        mail.send(
-            kind=MAILART,
-            subject=rundmail.betreff,
-            body=rundmail.text,
-            html_body=rundmail.html,
-            to=[adresse],
-            reply_to=antwort,
-            via_organization=False,
-            idempotency_key=schluessel(rundmail.pk, konto.pk),
-        )
-        _vermerken(eintrag, RundmailEmpfaenger.Zustand.EINGEREIHT)
+        with transaction.atomic():
+            # Postausgang und Vermerk zusammen: kein Abbruchfenster, in dem die Mail liegt und das Konto offen bleibt
+            mail.send(
+                kind=MAILART,
+                subject=rundmail.betreff,
+                body=rundmail.text,
+                html_body=rundmail.html,
+                to=[adresse],
+                reply_to=antwort,
+                via_organization=False,
+                idempotency_key=schluessel(rundmail.pk, konto.pk),
+            )
+            _vermerken(eintrag, RundmailEmpfaenger.Zustand.EINGEREIHT)
         eingereiht += 1
     Rundmail.objects.filter(pk=rundmail.pk, status=Rundmail.Status.LAEUFT).update(
         status=Rundmail.Status.EINGEREIHT, eingereiht_am=timezone.now()

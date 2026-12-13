@@ -270,6 +270,43 @@ def test_zu_gross_fuer_den_postausgang(api: Client, konten: dict[str, Any], sett
     assert rundmail.zustaende(eintrag)["offen"] == 2
 
 
+def test_einreihen_und_vermerk_nur_zusammen(api: Client, konten: dict[str, Any], monkeypatch: Any) -> None:
+    """Abbruch nach dem Einreihen, vor dem Vermerk: auch die Zeile im Postausgang fehlt (eine Transaktion)."""
+    eintrag = Rundmail.objects.create(
+        ref=REF, kategorie="betrieb", betreff="Wartung", text="Text", html="<p>Text</p>", empfaenger_anzahl=2
+    )
+    rundmail.festhalten(eintrag, [konten["anna"].pk, konten["bert"].pk])
+    vermerken = rundmail._vermerken
+
+    def abbruch(eintrag: Any, zustand: str) -> None:
+        if zustand == RundmailEmpfaenger.Zustand.EINGEREIHT:
+            raise RuntimeError("Abbruch")
+        vermerken(eintrag, zustand)
+
+    monkeypatch.setattr(rundmail, "_vermerken", abbruch)
+    with pytest.raises(RuntimeError):
+        rundmail.einreihen.call(str(eintrag.pk))
+    assert not MailOutbox.objects.exists()
+    assert rundmail.zustaende(eintrag)["offen"] == 2
+
+    monkeypatch.setattr(rundmail, "_vermerken", vermerken)
+    assert rundmail.einreihen.call(str(eintrag.pk)) == 2
+    assert MailOutbox.objects.count() == 2
+
+
+def test_ohne_postausgang_schickt_der_auftrag_nie_direkt(api: Client, konten: dict[str, Any], settings: Any) -> None:
+    eintrag = Rundmail.objects.create(
+        ref=REF, kategorie="betrieb", betreff="Wartung", text="Text", html="<p>Text</p>", empfaenger_anzahl=2
+    )
+    rundmail.festhalten(eintrag, [konten["anna"].pk, konten["bert"].pk])
+    settings.TASKS = {
+        "default": {**settings.TASKS["default"], "BACKEND": "django.tasks.backends.immediate.ImmediateBackend"}
+    }
+    assert rundmail.einreihen.call(str(eintrag.pk)) == 0
+    assert not django_mail.outbox
+    assert rundmail.zustaende(eintrag)["offen"] == 2
+
+
 def test_kennung_recipients_reserviert(api: Client, konten: dict[str, Any]) -> None:
     antwort = put(api, koerper(), ref="recipients")
     assert antwort.status_code == 400
