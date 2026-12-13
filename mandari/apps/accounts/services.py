@@ -32,7 +32,15 @@ from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 
 from apps.common.audit_core import get_client_meta
-from apps.common.encryption import two_factor_keys
+from apps.common.encryption import (
+    FERNET_PREFIX,
+    TWO_FACTOR_PREFIX,
+    two_factor_aes256,
+    two_factor_aes_keys,
+    two_factor_keys,
+    two_factor_open,
+    two_factor_seal,
+)
 
 from . import security_notifications
 from .device_names import device_name
@@ -61,8 +69,14 @@ class TwoFactorService:
     BACKUP_CODE_LENGTH = 8
 
     def __init__(self) -> None:
-        """Schlüssel für Secret und Backup-Codes aus dem Master-Key ableiten."""
+        """
+        Schlüssel für Secret und Backup-Codes aus dem Master-Key ableiten: für das Format mit AES-256-GCM
+        (``_aes_keys``, der aktuelle zuerst) und für das bisherige Fernet-Format. Gelesen werden beide; welches
+        geschrieben wird, sagt ``TWO_FACTOR_AES256`` (``apps.common.encryption.two_factor_aes256``).
+        """
         self._fernet = self._build_fernet()
+        self._aes_keys = two_factor_aes_keys()
+        self._aes256 = bool(self._aes_keys) and two_factor_aes256()
 
     @staticmethod
     def _build_fernet() -> MultiFernet | None:
@@ -80,44 +94,67 @@ class TwoFactorService:
             if not settings.DEBUG:
                 raise ImproperlyConfigured("ENCRYPTION_MASTER_KEY fehlt – 2FA-Daten können nicht verschlüsselt werden.")
             return data.encode()
+        if self._aes256:
+            return two_factor_seal(self._aes_keys[0], data.encode())
         return self._fernet.encrypt(data.encode())
 
     def _decrypt(self, data) -> str:
-        """Entschlüsseln; früher im Klartext gespeicherter Altbestand bleibt lesbar."""
+        """Entschlüsseln, in beiden Formaten; früher im Klartext gespeicherter Altbestand bleibt lesbar."""
         raw = bytes(data) if data is not None else b""
+        if raw.startswith(TWO_FACTOR_PREFIX):
+            klartext = two_factor_open(self._aes_keys, raw)
+            return klartext.decode() if klartext is not None else ""
         if self._fernet:
             try:
                 return self._fernet.decrypt(raw).decode()
             except InvalidToken:
                 pass
+        if raw.startswith(FERNET_PREFIX):
+            # Fernet-Token, das kein Schlüssel öffnet: unlesbar, kein Klartext-Altbestand
+            return ""
         try:
             return raw.decode()
         except UnicodeDecodeError:
             return ""
 
     def _is_encrypted(self, data) -> bool:
-        """True, wenn die Daten mit einem gültigen Schlüssel (auch einem vorherigen) entschlüsselbar sind."""
+        """
+        True, wenn die Daten so stehen, wie diese Installation schreibt. Mit ``TWO_FACTOR_AES256``: im Format mit
+        AES-256-GCM (auch mit einem vorherigen Schlüssel, den Wechsel macht ``rotate_encryption``). Sonst: mit
+        einem gültigen Schlüssel (auch einem vorherigen) entschlüsselbar, in einem der beiden Formate.
+        """
         if not self._fernet or data is None:
             return False
+        raw = bytes(data)
+        if two_factor_open(self._aes_keys, raw) is not None:
+            return True
+        if self._aes256:
+            return False
         try:
-            self._fernet.decrypt(bytes(data))
+            self._fernet.decrypt(raw)
         except InvalidToken:
             return False
         return True
 
     def _reencrypt_legacy(self, device: TwoFactorDevice) -> None:
-        """Im Klartext gespeicherte Altdaten beim nächsten erfolgreichen Einsatz verschlüsseln."""
+        """
+        Altdaten beim nächsten erfolgreichen Einsatz umschreiben: im Klartext gespeicherte immer, mit
+        ``TWO_FACTOR_AES256`` auch Werte im Fernet-Format. Ersetzt wird nur der eben gelesene Wert: Hat eine andere
+        Anfrage inzwischen neue Backup-Codes gespeichert oder einen eingelöst, bleibt ihr Stand. Ein Wert, den kein
+        Schlüssel öffnet, bleibt, wie er ist.
+        """
         if not self._fernet:
             return
-        fields = []
-        if device.secret_encrypted is not None and not self._is_encrypted(device.secret_encrypted):
-            device.secret_encrypted = self._encrypt(self._decrypt(device.secret_encrypted))
-            fields.append("secret_encrypted")
-        if device.backup_codes_encrypted and not self._is_encrypted(device.backup_codes_encrypted):
-            device.backup_codes_encrypted = self._encrypt(self._decrypt(device.backup_codes_encrypted))
-            fields.append("backup_codes_encrypted")
-        if fields:
-            device.save(update_fields=fields)
+        for feld in ("secret_encrypted", "backup_codes_encrypted"):
+            wert = getattr(device, feld)
+            if not wert or self._is_encrypted(wert):
+                continue
+            klartext = self._decrypt(wert)
+            if not klartext:
+                continue
+            neu = self._encrypt(klartext)
+            if TwoFactorDevice.objects.filter(pk=device.pk, **{feld: bytes(wert)}).update(**{feld: neu}):
+                setattr(device, feld, neu)
 
     def generate_secret(self) -> str:
         """Generate a new TOTP secret (base32 encoded)."""

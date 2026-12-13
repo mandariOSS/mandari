@@ -10,7 +10,7 @@ Key Hierarchy:
         ├── Organization / SessionTenant encryption_key (per tenant)
         │       └── Encrypted fields (notes, protocols, etc.)
         ├── platform secrets (SiteSettings, AISettings)
-        └── derived 2FA key (Fernet: TOTP secrets, backup codes)
+        └── derived 2FA key (AES-256-GCM, legacy values Fernet: TOTP secrets, backup codes)
 
 Schlüsselwechsel: Während eines Wechsels gelten alter und neuer Schlüssel nebeneinander.
 Gelesen wird mit beiden, geschrieben nur mit dem neuen. Für den Hauptschlüssel steht
@@ -30,7 +30,9 @@ from typing import Any, TypeVar
 
 from cryptography.exceptions import InvalidTag
 from cryptography.fernet import Fernet, MultiFernet
+from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from django.conf import settings
 from django.db import models
 
@@ -39,8 +41,17 @@ from apps.common.crypto_registry import TENANT_KEY_FIELDS
 #: Setting (aus der gleichnamigen Umgebungsvariable) mit vorherigen Hauptschlüsseln während eines Wechsels
 PREVIOUS_MASTER_KEY_SETTING = "ENCRYPTION_MASTER_KEY_PREVIOUS"
 
-#: Zweckbindung des aus dem Hauptschlüssel abgeleiteten 2FA-Schlüssels
+#: So beginnt jedes Fernet-Token (Version 0x80, Zeitstempel)
+FERNET_PREFIX = b"gAAAAA"
+#: Zweckbindung des aus dem Hauptschlüssel abgeleiteten 2FA-Schlüssels im bisherigen Format (Fernet)
 TWO_FACTOR_CONTEXT = b"mandari-2fa-v1:"
+#: Zweckbindung des 2FA-Schlüssels im Format mit AES-256-GCM (HKDF-SHA256 aus den Bytes des Hauptschlüssels)
+TWO_FACTOR_INFO = b"mandari-2fa-v2"
+#: So beginnt ein Geheimnis des zweiten Faktors im Format mit AES-256-GCM; Fernet-Token beginnen mit ``gAAAAA``
+TWO_FACTOR_PREFIX = b"2fa:v2:"
+#: Bindet den Geheimtext an die Geheimnisse des zweiten Faktors (nicht an Feld oder Konto: Wer die Datenbank
+#: schreiben kann, hat ohnehin gewonnen)
+TWO_FACTOR_AAD = b"accounts.TwoFactorDevice"
 
 
 def get_master_key() -> bytes:
@@ -149,8 +160,61 @@ def decrypt_key(encrypted_key: bytes | memoryview, master_key: bytes | None = No
         raise
 
 
+def two_factor_aes256() -> bool:
+    """
+    Schreibt diese Installation Geheimnisse des zweiten Faktors mit AES-256-GCM (``TWO_FACTOR_AES256``)?
+
+    Gelesen werden immer beide Formate. Der Schalter ist in 0.16 standardmäßig aus: Eine Vorversion liest das neue
+    Format nicht, nach dem Einschalten führt kein Weg mehr auf sie zurück, ohne Konten mit zweitem Faktor
+    auszusperren.
+    """
+    return bool(getattr(settings, "TWO_FACTOR_AES256", False))
+
+
+def two_factor_key(master: bytes) -> bytes:
+    """256-Bit-Schlüssel für den zweiten Faktor, zweckgebunden aus dem Hauptschlüssel abgeleitet (HKDF-SHA256)."""
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=TWO_FACTOR_INFO).derive(master)
+
+
+def two_factor_aes_keys() -> list[bytes]:
+    """
+    Schlüssel für das Format mit AES-256-GCM: zuerst der aktuelle, dann die aus vorherigen Hauptschlüsseln (nur zum
+    Lesen während eines Wechsels). Leer ohne gültigen ``ENCRYPTION_MASTER_KEY``.
+    """
+    material = str(getattr(settings, "ENCRYPTION_MASTER_KEY", "") or "")
+    try:
+        aktuell = decode_master_key(material)
+    except ValueError:
+        return []
+    keys = [two_factor_key(aktuell)]
+    for previous in previous_master_key_materials():
+        with contextlib.suppress(ValueError):
+            keys.append(two_factor_key(decode_master_key(previous, PREVIOUS_MASTER_KEY_SETTING)))
+    return keys
+
+
+def two_factor_seal(key: bytes, plaintext: bytes) -> bytes:
+    """Geheimnis des zweiten Faktors mit AES-256-GCM: Kennzeichen, dann Nonce, Geheimtext und Tag (``aes_seal``)."""
+    return TWO_FACTOR_PREFIX + aes_seal(key, plaintext, TWO_FACTOR_AAD)
+
+
+def two_factor_open(keys: Iterable[bytes], data: bytes) -> bytes | None:
+    """
+    Wert im Format mit AES-256-GCM mit dem ersten passenden Schlüssel öffnen. ``None``: anderes Format, oder kein
+    Schlüssel passt.
+    """
+    if not data.startswith(TWO_FACTOR_PREFIX):
+        return None
+    for key in keys:
+        try:
+            return aes_open(key, data[len(TWO_FACTOR_PREFIX) :], TWO_FACTOR_AAD)
+        except InvalidTag:
+            continue
+    return None
+
+
 def two_factor_fernet(material: str) -> Fernet:
-    """2FA-Schlüssel, zweckgebunden aus dem Hauptschlüssel (als konfigurierter Base64-Text) abgeleitet."""
+    """2FA-Schlüssel im Fernet-Format, zweckgebunden aus dem Hauptschlüssel (als Base64-Text) abgeleitet."""
     derived = hashlib.sha256(TWO_FACTOR_CONTEXT + material.encode()).digest()
     return Fernet(base64.urlsafe_b64encode(derived))
 

@@ -29,7 +29,7 @@ class KeyKind(StrEnum):
     TENANT_KEY = "mandantenschluessel"
     #: plattformweite Geheimnisse, direkt mit dem Hauptschlüssel verschlüsselt (AES-256-GCM)
     MASTER = "hauptschluessel"
-    #: zweiter Faktor, Fernet mit einem aus dem Hauptschlüssel abgeleiteten Schlüssel
+    #: zweiter Faktor, Schlüssel aus dem Hauptschlüssel abgeleitet: AES-256-GCM (``TWO_FACTOR_AES256``) oder Fernet
     TWO_FACTOR = "zweiter_faktor"
     #: Personenschlüssel aus dem Tresor (Issue #1696); wechselt nicht mit dem Mandantenschlüssel
     PERSON = "person"
