@@ -552,7 +552,7 @@ def test_abschluss_des_aufbaus_wartet_auf_die_sperre(
     # Anlegen bekommt die Sperre, beim Abschluss hält sie kurz ein anderer Schritt
     antworten = iter([True, False, False, True])
     monkeypatch.setattr(umbau, "_sperre_frei", lambda: next(antworten))
-    monkeypatch.setattr(umbau.time, "sleep", lambda _sekunden: None)
+    monkeypatch.setattr("insight_search.umbau.time.sleep", lambda _sekunden: None)
 
     umbau.aufbauen(alt, indizes=["papers"])
 
