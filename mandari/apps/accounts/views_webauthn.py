@@ -14,6 +14,9 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.http import urlencode
 from django.views import View
 
 from apps.common.next_url import safe_next_url
@@ -21,12 +24,14 @@ from apps.common.next_url import safe_next_url
 from . import known_device, security_audit, security_notifications, webauthn_service
 from .forms import anmeldehindernis
 from .models import User, WebAuthnCredential
+from .oidc import reauth
 from .services import remove_security_key
 from .two_factor_policy import POLICY_CACHE_SESSION_KEY
 from .views import (
     LOGIN_WINDOW_MINUTES,
     MAX_2FA_FAILURES,
     PENDING_2FA_SESSION_KEY,
+    REAUTH_PARAM,
     LoginTwoFactorView,
     LoginView,
     complete_login,
@@ -35,6 +40,15 @@ from .views import (
 EXPIRED_MESSAGE = "Die Anmeldung ist abgelaufen. Bitte melde dich erneut an."
 #: Schritt und Grund im Sicherheitsprotokoll für die Anmeldung mit Passkey als erstem Schritt
 PASSKEY = "Passkey"
+#: So lange nach der Anmeldung in dieser Sitzung lässt sich ein Schlüssel hinzufügen; danach erst erneut anmelden
+REGISTRATION_FRESH_SECONDS = 15 * 60
+#: Gründe, aus denen ein Konto gerade keinen Schlüssel hinzufügen darf (``registrierung_gesperrt``)
+GESPERRT_ADRESSE = "adresse"
+GESPERRT_ANMELDUNG = "anmeldung"
+GESPERRT_HINWEISE = {
+    GESPERRT_ADRESSE: "Bestätige zuerst deine E-Mail-Adresse. Danach kannst du einen Passkey hinzufügen.",
+    GESPERRT_ANMELDUNG: "Bitte melde dich erneut an, bevor du einen Passkey hinzufügst.",
+}
 
 
 def _json_body(request: HttpRequest) -> dict[str, Any]:
@@ -58,6 +72,23 @@ def _options_response(options_json: str) -> HttpResponse:
     return HttpResponse(options_json, content_type="application/json")
 
 
+def registrierung_gesperrt(request: HttpRequest, user: User) -> str:
+    """
+    Grund, aus dem das Konto gerade keinen Schlüssel hinzufügen darf; leer: erlaubt.
+
+    Ein Passkey meldet allein an und übersteht jeden Passwortwechsel. Deshalb reicht eine offene Sitzung dafür nicht
+    (unbeaufsichtigter Browser, abgegriffenes Sitzungs-Cookie): Die Anmeldung in dieser Sitzung muss frisch sein.
+    Und die Adresse des Kontos muss bestätigt sein: Wer ein Konto mit einer fremden Adresse anlegt, hinterlegt so
+    keinen Schlüssel, der bleibt, wenn die Inhaberin des Postfachs das Passwort neu setzt.
+    """
+    if not user.email_verified:
+        return GESPERRT_ADRESSE
+    angemeldet = reauth.login_time(request)
+    if angemeldet is None or (timezone.now() - angemeldet).total_seconds() > REGISTRATION_FRESH_SECONDS:
+        return GESPERRT_ANMELDUNG
+    return ""
+
+
 class SecurityKeysView(LoginRequiredMixin, View):
     """Sicherheitsschlüssel und Passkeys des eigenen Kontos verwalten."""
 
@@ -66,7 +97,14 @@ class SecurityKeysView(LoginRequiredMixin, View):
     def get(self, request: HttpRequest) -> HttpResponse:
         user = cast(User, request.user)
         next_url = safe_next_url(request, request.GET.get("next"))
-        context = {"credentials": WebAuthnCredential.objects.filter(user=user), "next": next_url}
+        # Nach der erneuten Anmeldung zurück auf diese Seite
+        anmelden = f"{reverse('accounts:login')}?{urlencode({REAUTH_PARAM: '1', 'next': request.get_full_path()})}"
+        context = {
+            "credentials": WebAuthnCredential.objects.filter(user=user),
+            "next": next_url,
+            "gesperrt": registrierung_gesperrt(request, user),
+            "anmelden_url": anmelden,
+        }
         return render(request, self.template_name, context)
 
     def post(self, request: HttpRequest) -> HttpResponse:
@@ -99,14 +137,22 @@ class SecurityKeysView(LoginRequiredMixin, View):
 
 class RegistrationOptionsView(LoginRequiredMixin, View):
     """
-    Optionen zum Registrieren eines Schlüssels. Die Authenticator-App ist dafür keine Voraussetzung mehr (#1923):
-    Rückwege sind das Passwort und der Anmeldelink per E-Mail.
+    Optionen zum Registrieren eines Schlüssels: nur kurz nach einer Anmeldung und mit bestätigter Adresse
+    (``registrierung_gesperrt``). Ohne diese Optionen gibt es keine Challenge, die Registrierung selbst prüft es
+    deshalb nicht noch einmal.
+
+    Die Authenticator-App ist keine Voraussetzung mehr (#1923). Passwort und Anmeldelink sind danach aber kein Rückweg:
+    Ist ein Schlüssel registriert, verlangt mandari ihn auch dort. Rückweg bei Verlust ist ein zweiter Schlüssel oder
+    die Authenticator-App mit ihren Backup-Codes, sonst setzt die Administration die Faktoren zurück.
     """
 
     http_method_names = ["post"]
 
     def post(self, request: HttpRequest) -> HttpResponse:
         user = cast(User, request.user)
+        gesperrt = registrierung_gesperrt(request, user)
+        if gesperrt:
+            return _error(GESPERRT_HINWEISE[gesperrt], status=403)
         try:
             return _options_response(webauthn_service.registration_options(request, user))
         except webauthn_service.WebAuthnError as exc:

@@ -18,6 +18,11 @@ Zwei Wege der Anmeldung (Issue #1923):
   anlegen. Einmalig ist sie über den Cache.
 - **Zweiter Schritt** (``authentication_options``, ``authenticate``): nach Passwort oder Anmeldelink, für die
   Schlüssel des Kontos; die Challenge liegt in der Sitzung.
+
+Ohne Passwort meldet nur ein Schlüssel an, den das Konto schon mit Prüfung der Person benutzt hat
+(``standalone_login``): bei der Registrierung oder im zweiten Schritt. Die Prüfung allein in der Anmeldung reicht
+nicht. Ein Schlüssel ohne PIN, der als reiner zweiter Schritt registriert wurde, lässt sich nach einem Diebstahl mit
+einer neuen PIN versehen; er meldete den Dieb sonst ohne Passwort an.
 """
 
 from __future__ import annotations
@@ -150,12 +155,13 @@ def register(request: HttpRequest, user: Any, credential: dict[str, Any], name: 
     raw_transports = response.get("transports", []) if isinstance(response, dict) else []
     device_type = getattr(verified.credential_device_type, "value", verified.credential_device_type)
     # Auffindbar (der Browser meldet es über ``credProps``) und mit Prüfung der Person registriert: Anmeldung ohne
-    # Passwort möglich. Meldet der Browser nichts, bleibt es offen, bis die erste solche Anmeldung gelingt.
+    # Passwort möglich. Meldet der Browser nichts, bleibt es offen, bis der Schlüssel im zweiten Schritt mit Prüfung
+    # der Person benutzt wird (``authenticate``).
     results = credential.get("clientExtensionResults")
     props = results.get("credProps") if isinstance(results, dict) else None
     discoverable = props.get("rk") if isinstance(props, dict) else None
     standalone: bool | None = None
-    if discoverable is False or not getattr(verified, "user_verified", True):
+    if discoverable is False or not getattr(verified, "user_verified", False):
         standalone = False
     elif discoverable is True:
         standalone = True
@@ -210,7 +216,11 @@ def authenticate(request: HttpRequest, user: Any, credential: dict[str, Any]) ->
         raise WebAuthnError("Die Anmeldung mit dem Sicherheitsschlüssel ist fehlgeschlagen.") from exc
     stored.sign_count = verified.new_sign_count
     stored.last_used_at = timezone.now()
-    stored.save(update_fields=["sign_count", "last_used_at"])
+    if stored.standalone_login is None and getattr(verified, "user_verified", False):
+        # Das Konto war schon ausgewiesen (Passwort oder Anmeldelink), und das Gerät hat die Person geprüft: Ab jetzt
+        # meldet der Schlüssel auch ohne Passwort an. ``False`` (bei der Registrierung festgestellt) bleibt.
+        stored.standalone_login = True
+    stored.save(update_fields=["sign_count", "last_used_at", "standalone_login"])
     return stored
 
 
@@ -245,6 +255,7 @@ def passkey_authenticate(request: HttpRequest, credential: dict[str, Any], beleg
     """
     Anmeldung mit Passkey als erstem Schritt prüfen: Das Konto ergibt sich aus dem vorgelegten Schlüssel. Verlangt ist
     die Prüfung der Person am Gerät; ein Schlüssel, der nur berührt wurde, meldet nicht an (er bleibt zweiter Schritt).
+    Ebenso ein Schlüssel, den das Konto noch nie mit Prüfung der Person benutzt hat (``standalone_login``, siehe oben).
     Scheitert die Prüfung, obwohl der Schlüssel zu einem Konto gehört, nennt der Fehler es in ``konto``.
     """
     challenge = _passkey_challenge(beleg)
@@ -254,10 +265,13 @@ def passkey_authenticate(request: HttpRequest, credential: dict[str, Any], beleg
     if stored is None or not stored.user.is_active:
         raise WebAuthnError("Dieser Passkey gehört zu keinem Konto. Melde dich auf einem anderen Weg an.")
     fehler = WebAuthnError(
-        "Die Anmeldung mit dem Passkey ist fehlgeschlagen. Schlüssel ohne PIN oder Fingerabdruck gelten nur "
-        "als zweiter Schritt nach dem Passwort."
+        "Die Anmeldung mit dem Passkey ist fehlgeschlagen. Ohne Passwort meldet ein Schlüssel erst an, wenn er mit "
+        "PIN, Fingerabdruck oder Gesicht bestätigt wurde: Melde dich dazu einmal mit Passwort oder Anmeldelink und "
+        "diesem Schlüssel an."
     )
     fehler.konto = stored.user
+    if stored.standalone_login is not True:
+        raise fehler
     response = credential.get("response")
     handle = response.get("userHandle") if isinstance(response, dict) else None
     try:
@@ -276,6 +290,5 @@ def passkey_authenticate(request: HttpRequest, credential: dict[str, Any], beleg
         raise fehler from exc
     stored.sign_count = verified.new_sign_count
     stored.last_used_at = timezone.now()
-    stored.standalone_login = True
-    stored.save(update_fields=["sign_count", "last_used_at", "standalone_login"])
+    stored.save(update_fields=["sign_count", "last_used_at"])
     return stored

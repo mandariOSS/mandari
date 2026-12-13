@@ -23,7 +23,7 @@ from django.urls import reverse
 from webauthn.helpers import bytes_to_base64url
 from webauthn.helpers.exceptions import InvalidAuthenticationResponse
 
-from apps.accounts import anbindungen, anmeldelink, webauthn_service
+from apps.accounts import anbindungen, anmeldelink, views_webauthn, webauthn_service
 from apps.accounts.models import LoginAttempt, SecurityAuditLog, TwoFactorDevice, User, WebAuthnCredential
 from apps.accounts.oidc import reauth
 from apps.accounts.services import TwoFactorService
@@ -47,10 +47,15 @@ def _einstellungen(settings: Any) -> Iterator[None]:
 
 
 def konto(email: str = ADRESSE, **angaben: Any) -> User:
+    """Konto mit bestätigter Adresse, wenn nicht anders verlangt."""
+    angaben.setdefault("email_verified", True)
     return cast(User, User.objects.create_user(email=email, password=PASSWORT, **angaben))  # type: ignore[no-untyped-call]
 
 
-def passkey(user: User, raw_id: bytes = b"passkey-1", sign_count: int = 0) -> WebAuthnCredential:
+def passkey(
+    user: User, raw_id: bytes = b"passkey-1", sign_count: int = 0, ohne_passwort: bool | None = True
+) -> WebAuthnCredential:
+    """Schlüssel des Kontos; ``ohne_passwort``: schon mit Prüfung der Person benutzt (``standalone_login``)."""
     return WebAuthnCredential.objects.create(
         user=user,
         name="Laptop",
@@ -59,7 +64,14 @@ def passkey(user: User, raw_id: bytes = b"passkey-1", sign_count: int = 0) -> We
         sign_count=sign_count,
         transports=["internal"],
         device_type="multi_device",
+        standalone_login=ohne_passwort,
     )
+
+
+def abgelaufene_demo(monkeypatch: Any) -> None:
+    """Das Konto hätte nur noch über eine abgelaufene Demo-Organisation Zugang."""
+    monkeypatch.setattr("apps.tenants.demo.abgelaufene_demo_fuer", lambda user: object())
+    monkeypatch.setattr("apps.tenants.demo.hinweis", lambda organisation: "Die Demo ist abgelaufen.")
 
 
 def app_einrichten(user: User) -> str:
@@ -82,13 +94,15 @@ def post_json(client: Client, name: str, body: dict[str, Any] | None = None) -> 
     return client.post(reverse(name), data=json.dumps(body or {}), content_type="application/json")
 
 
-def pruefung_gelingt(monkeypatch: Any) -> dict[str, Any]:
+def pruefung_gelingt(monkeypatch: Any, person_geprueft: bool = True) -> dict[str, Any]:
     """Ersetzt die Signaturprüfung; liefert die Argumente des letzten Aufrufs."""
     aufruf: dict[str, Any] = {}
 
     def pruefen(**kwargs: Any) -> Any:
         aufruf.update(kwargs)
-        return SimpleNamespace(new_sign_count=kwargs["credential_current_sign_count"] + 1)
+        return SimpleNamespace(
+            new_sign_count=kwargs["credential_current_sign_count"] + 1, user_verified=person_geprueft
+        )
 
     monkeypatch.setattr(webauthn_service, "verify_authentication_response", pruefen)
     return aufruf
@@ -239,6 +253,60 @@ class TestPasskey:
         assert "mit Passkey" in antwort.json()["error"]
         assert not angemeldet(client)
 
+    def test_abgelaufene_demo(self, client: Client, monkeypatch: Any) -> None:
+        schluessel = passkey(konto())
+        pruefung_gelingt(monkeypatch)
+        abgelaufene_demo(monkeypatch)
+
+        antwort = vorlegen(client, schluessel)
+
+        assert antwort.status_code == 403
+        assert "Demo" in antwort.json()["error"]
+        assert not angemeldet(client)
+
+    @pytest.mark.parametrize("merkmal", [False, None])
+    def test_schluessel_ohne_bekannte_pruefung_der_person_meldet_nicht_an(
+        self, client: Client, monkeypatch: Any, merkmal: bool | None
+    ) -> None:
+        """
+        Ein Schlüssel ohne PIN lässt sich nach einem Diebstahl mit einer neuen PIN versehen. Dass das Gerät die Person
+        in dieser Anmeldung geprüft hat, reicht deshalb nicht: Das Konto muss ihn schon so benutzt haben.
+        """
+        user = konto()
+        schluessel = passkey(user, ohne_passwort=merkmal)
+        aufruf = pruefung_gelingt(monkeypatch)
+
+        antwort = vorlegen(client, schluessel)
+
+        assert antwort.status_code == 400
+        assert "einmal mit Passwort oder Anmeldelink" in antwort.json()["error"]
+        assert not angemeldet(client)
+        assert not aufruf, "abgewiesen vor der Signaturprüfung"
+        schluessel.refresh_from_db()
+        assert schluessel.standalone_login is merkmal
+        assert LoginAttempt.objects.filter(email=user.email, was_successful=False).count() == 1
+
+    @pytest.mark.parametrize(
+        ("merkmal", "person_geprueft", "danach"),
+        [(None, True, True), (None, False, None), (False, True, False), (True, False, True)],
+    )
+    def test_zweiter_schritt_mit_pruefung_der_person_schaltet_frei(
+        self, client: Client, monkeypatch: Any, merkmal: bool | None, person_geprueft: bool, danach: bool | None
+    ) -> None:
+        """Nach Passwort oder Anmeldelink ist das Konto ausgewiesen: Prüft das Gerät dann die Person, gilt der Schlüssel."""
+        user = konto()
+        schluessel = passkey(user, ohne_passwort=merkmal)
+        pruefung_gelingt(monkeypatch, person_geprueft=person_geprueft)
+        client.post(reverse("accounts:login"), {"email": user.email, "password": PASSWORT})
+        assert post_json(client, "accounts:webauthn_login_options").status_code == 200
+
+        antwort = post_json(client, "accounts:webauthn_login", {"credential": {"id": schluessel.credential_id}})
+
+        assert antwort.status_code == 200, antwort.content
+        assert angemeldet(client)
+        schluessel.refresh_from_db()
+        assert schluessel.standalone_login is danach
+
     def test_sperre_nach_fehlversuchen(self, client: Client, monkeypatch: Any) -> None:
         pruefung_gelingt(monkeypatch)
         for _ in range(5):
@@ -299,6 +367,74 @@ class TestPasskeyRegistrierung:
 
         assert antwort.status_code == 200, antwort.content
         assert WebAuthnCredential.objects.get(user=user).standalone_login is erwartet
+
+    def test_hinzufuegen_nur_kurz_nach_der_anmeldung(self, client: Client) -> None:
+        """Eine offene Sitzung allein (unbeaufsichtigter Browser, abgegriffenes Cookie) hinterlegt keinen Passkey."""
+        client.force_login(konto())
+        seite = reverse("accounts:security_keys")
+        assert "data-webauthn-register" in client.get(seite).content.decode()
+
+        sitzung = client.session
+        sitzung[reauth.LOGIN_TIME_KEY] = int(time.time()) - views_webauthn.REGISTRATION_FRESH_SECONDS - 60
+        sitzung.save()
+
+        antwort = post_json(client, "accounts:webauthn_register_options")
+        assert antwort.status_code == 403
+        assert "erneut an" in antwort.json()["error"]
+        inhalt = client.get(seite + "?next=/insight/").content.decode()
+        assert "data-webauthn-register" not in inhalt
+        assert "Erneut anmelden" in inhalt
+        assert "erneut=1" in inhalt
+        assert "next=%2Faccounts%2Fsicherheitsschluessel%2F%3Fnext%3D%2Finsight%2F" in inhalt
+
+    def test_erneute_anmeldung_macht_die_sitzung_wieder_frisch(self, client: Client) -> None:
+        user = konto()
+        client.force_login(user)
+        sitzung = client.session
+        del sitzung[reauth.LOGIN_TIME_KEY]
+        sitzung.save()
+        assert post_json(client, "accounts:webauthn_register_options").status_code == 403
+
+        seite = client.get(reverse("accounts:login") + "?erneut=1")
+        assert seite.status_code == 200, "angemeldet zeigt die Anmeldeseite nur mit dem Wunsch nach erneuter Anmeldung"
+        client.post(reverse("accounts:login"), {"email": user.email, "password": PASSWORT})
+
+        assert post_json(client, "accounts:webauthn_register_options").status_code == 200
+
+    def test_hinzufuegen_nur_mit_bestaetigter_adresse(self, client: Client) -> None:
+        """
+        Wer ein Konto mit fremder Adresse anlegt, hinterlegt keinen Passkey, der bleibt, wenn die Inhaberin des
+        Postfachs das Passwort neu setzt.
+        """
+        client.force_login(konto(email_verified=False))
+
+        antwort = post_json(client, "accounts:webauthn_register_options")
+
+        assert antwort.status_code == 403
+        assert "Bestätige zuerst" in antwort.json()["error"]
+        inhalt = client.get(reverse("accounts:security_keys")).content.decode()
+        assert "data-webauthn-register" not in inhalt
+        assert "Bestätige zuerst deine E-Mail-Adresse" in inhalt
+        assert reverse("accounts:password_reset") in inhalt
+
+    def test_ohne_optionen_keine_registrierung(self, client: Client, monkeypatch: Any) -> None:
+        """Die Sperre sitzt bei den Optionen: Ohne sie gibt es keine Challenge, also auch keinen neuen Schlüssel."""
+        user = konto(email_verified=False)
+        client.force_login(user)
+        monkeypatch.setattr(webauthn_service, "verify_registration_response", lambda **kwargs: pytest.fail("geprüft"))
+
+        antwort = post_json(client, "accounts:webauthn_register", {"credential": {"id": "x"}, "name": "Fremd"})
+
+        assert antwort.status_code == 400
+        assert not WebAuthnCredential.objects.filter(user=user).exists()
+
+    def test_konto_der_betreiberin_gilt_als_bestaetigt(self, client: Client) -> None:
+        """Sonst käme ein an der Kommandozeile angelegtes Konto nicht an die Schlüssel, die es registrieren muss."""
+        user = User.objects.create_superuser(email="betrieb@example.org", password=PASSWORT)  # type: ignore[no-untyped-call]
+        assert user.email_verified
+        client.force_login(user)
+
+        assert post_json(client, "accounts:webauthn_register_options").status_code == 200
 
     def test_abschalten_der_app_laesst_passkeys_stehen(self) -> None:
         user = konto()
@@ -419,10 +555,32 @@ class TestAnmeldelink:
 
         assert antwort.status_code == 302
         assert angemeldet(browser)
-        user.refresh_from_db()
-        assert user.email_verified
         assert SecurityAuditLog.objects.get(event="login", user_ref=user.pk).details == {"grund": anmeldelink.GRUND}
         assert LoginAttempt.objects.filter(email=ADRESSE, was_successful=True).exists()
+
+    def test_unbestaetigte_adresse_oeffnet_kein_konto(self, client: Client) -> None:
+        """
+        Jemand hat das Konto mit einer fremden Adresse und eigenem Passwort angelegt. Der Link meldet die Inhaberin
+        des Postfachs dort nicht an und bestätigt die Adresse nicht: Das Passwort der anderen Person gälte weiter.
+        """
+        user = konto(email_verified=False)
+
+        assert anfordern(client)["Location"] == reverse("accounts:login_link_sent")
+        assert anmeldelink.link_senden.call(str(user.pk), "http://testserver") is False
+        assert not django_mail.outbox
+
+        link = anmeldelink.pfad(user)
+        assert client.get(link).status_code == 410
+        assert client.post(link).status_code == 410
+        assert not angemeldet(client)
+        user.refresh_from_db()
+        assert not user.email_verified
+
+    def test_einloesen_gelingt_nur_einmal(self) -> None:
+        user = konto()
+
+        assert anmeldelink.einloesen(user, "wert") is True
+        assert anmeldelink.einloesen(user, "wert") is False, "auch zwei Anfragen zur selben Zeit lösen nur einmal ein"
 
     def test_link_gilt_einmal(self, client: Client) -> None:
         konto()
@@ -492,16 +650,46 @@ class TestAnmeldelink:
         assert antwort["Location"] == reverse("accounts:two_factor_enroll")
         assert not angemeldet(client)
 
-    def test_ziel_reist_mit_und_wird_geprueft(self, client: Client) -> None:
+    def test_ziel_bleibt_im_browser_der_den_link_angefordert_hat(self, client: Client) -> None:
         konto()
         anfordern(client, next="/insight/")
         link = link_aus_der_mail()
-        assert "next=%2Finsight%2F" in link
+        assert "insight" not in django_mail.outbox[0].body, "das Ziel reist nicht in der Mail"
 
-        assert client.post(link.split("?")[0], {"next": "/insight/"})["Location"] == "/insight/"
+        assert client.post(link)["Location"] == "/insight/"
+        assert "anmeldelink_ziel" not in client.session
 
-        anfordern(Client(), next="https://boese.example/")
-        assert "boese.example" not in django_mail.outbox[-1].body
+    def test_wer_fuer_eine_fremde_adresse_anfordert_bestimmt_kein_ziel(self, client: Client) -> None:
+        konto()
+        anfordern(client, next="/insight/")
+        fremder_browser = Client()
+
+        antwort = fremder_browser.post(link_aus_der_mail(), {"next": "/insight/"})
+
+        assert antwort.status_code == 302
+        assert antwort["Location"] != "/insight/"
+        assert angemeldet(fremder_browser)
+
+    def test_ziel_fuer_ein_anderes_konto_gilt_nicht(self, client: Client) -> None:
+        konto()
+        anderes = konto("andere@example.org")
+        anfordern(client, next="/insight/")
+
+        assert client.post(anmeldelink.pfad(anderes))["Location"] != "/insight/"
+
+    def test_ziel_ausserhalb_der_installation_wird_verworfen(self, client: Client) -> None:
+        konto()
+        anfordern(client, next="https://boese.example/")
+
+        assert "boese.example" not in django_mail.outbox[0].body
+        assert "boese.example" not in client.post(link_aus_der_mail())["Location"]
+
+    def test_hoechstens_zehn_mails_je_ip_adresse_und_stunde(self, client: Client) -> None:
+        for nummer in range(anmeldelink.MAILS_PER_IP_PER_HOUR + 2):
+            konto(f"person{nummer}@example.org")
+            anfordern(client, f"person{nummer}@example.org")
+
+        assert len(django_mail.outbox) == anmeldelink.MAILS_PER_IP_PER_HOUR
 
     def test_hoechstens_drei_mails_je_adresse_und_stunde(self, client: Client) -> None:
         konto()
@@ -524,13 +712,15 @@ class TestAnmeldelink:
         seite = client.get(reverse("accounts:login") + "?hinweis=<script>alert(1)</script>").content.decode()
         assert "alert(1)" not in seite
 
-    @pytest.mark.parametrize("hindernis", ["deaktiviert", "anmeldedienst"])
+    @pytest.mark.parametrize("hindernis", ["deaktiviert", "anmeldedienst", "unbestaetigt", "demo"])
     def test_kein_link_fuer_konten_die_sich_so_nicht_anmelden(
         self, client: Client, monkeypatch: Any, hindernis: str
     ) -> None:
-        konto(is_active=hindernis != "deaktiviert")
+        konto(is_active=hindernis != "deaktiviert", email_verified=hindernis != "unbestaetigt")
         if hindernis == "anmeldedienst":
             monkeypatch.setattr(anbindungen, "anmeldedienst", lambda user: "Stadt-Login")
+        if hindernis == "demo":
+            abgelaufene_demo(monkeypatch)
 
         antwort = anfordern(client)
 

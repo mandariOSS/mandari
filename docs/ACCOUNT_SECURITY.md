@@ -112,7 +112,11 @@ nutzbar.
   PIN), ein Code aus der Authenticator-App wird danach nicht mehr verlangt. Die
   Challenge liegt nicht in der Sitzung, sondern reist signiert mit (15 Minuten gültig,
   einmalig über den Cache): Besucher der Anmeldeseite bekommen so keine Sitzung.
-  Fehlversuche zählen in die Sperre je Adresse.
+  Fehlversuche zählen in die Sperre je Adresse. Ohne Passwort meldet nur ein Schlüssel
+  an, den das Konto schon einmal mit Prüfung der Person benutzt hat: bei der
+  Registrierung oder im zweiten Schritt nach Passwort oder Anmeldelink. Die Prüfung
+  allein in der Anmeldung reicht nicht, denn ein Schlüssel ohne PIN lässt sich nach
+  einem Diebstahl mit einer neuen PIN versehen.
 - **Anmeldelink** (`apps/accounts/anmeldelink.py`): 15 Minuten gültig, einmal
   verwendbar, höchstens 3 Mails je Adresse und 10 je IP-Adresse und Stunde. Der Aufruf
   des Links zeigt nur die Seite „Du meldest dich an als …“; erst der Knopf löst ihn
@@ -123,6 +127,16 @@ nutzbar.
   versendet der Auftrag `apps.accounts.anmeldelink.link_senden` (Warteschlange `mail`,
   Mailart `konto.anmeldelink`). Mit dem Backend `journal` läuft er im Worker; im Journal
   steht nur die Kennung des Kontos, weder Adresse noch Link.
+- **Nur für bestätigte Adressen:** Einen Anmeldelink bekommt nur ein Konto, dessen
+  Adresse bestätigt ist, und der Link bestätigt selbst keine Adresse. Ein Konto, das
+  jemand mit einer fremden Adresse und eigenem Passwort angelegt hat, öffnet er der
+  Inhaberin des Postfachs nicht: Sie arbeitete sonst in einem Konto, in das sich die
+  andere Person weiter mit ihrem Passwort anmeldet. Der Weg dorthin bleibt „Passwort
+  vergessen“, das das fremde Passwort ersetzt.
+- **Das Ziel reist nicht in der Mail:** Wohin es nach der Anmeldung geht (`next`),
+  merkt sich die Sitzung des Browsers, der den Link angefordert hat. Wer für eine
+  fremde Adresse einen Link anfordert, bestimmt nicht, wo deren Inhaberin landet. Wird
+  der Link in einem anderen Browser geöffnet, führt er zur Startseite des Kontos.
 - **Warum ein Link und kein Code:** Einen Code tippt die Person ab, auch auf einer
   gefälschten Seite, die ihn sofort an die echte weiterreicht. Das BSI bewertet solche
   Codes deshalb als nicht phishing-resistent. Ein Link lässt sich nicht abtippen.
@@ -152,10 +166,22 @@ Wiederherstellung.
   Profil-Sicherheit): Passkeys und Schlüssel mit Bezeichnung registrieren, auflisten,
   mit Passwort entfernen. Eine Authenticator-App ist dafür keine Voraussetzung mehr
   (#1923). Schaltet jemand die App ab, bleiben Passkeys und Schlüssel bestehen.
+- **Hinzufügen nur kurz nach einer Anmeldung:** Ein Passkey meldet allein an und
+  übersteht jeden Passwortwechsel. Eine offene Sitzung reicht deshalb nicht
+  (unbeaufsichtigter Browser, abgegriffenes Sitzungs-Cookie): Liegt die Anmeldung in
+  dieser Sitzung mehr als 15 Minuten zurück, zeigt die Seite statt des Formulars
+  „Erneut anmelden“ und führt danach zurück. Außerdem muss die Adresse des Kontos
+  bestätigt sein. Wer ein Konto mit einer fremden Adresse anlegt, hinterlegt so keinen
+  Schlüssel, der bleibt, wenn die Inhaberin des Postfachs das Passwort neu setzt.
+  Konten aus `createsuperuser` gelten als bestätigt; ältere bestätigen ihre Adresse
+  einmal über „Passwort vergessen“.
 - **Ohne Passwort oder nur zweiter Schritt:** Ein Passkey meldet ohne Passwort an,
-  wenn er auffindbar auf dem Gerät liegt und das Gerät die Person prüft. Der Browser
-  meldet das bei der Registrierung (`credProps`); die Liste nennt Schlüssel, die das
-  nicht können, „nur als zweiter Schritt“.
+  wenn er auffindbar auf dem Gerät liegt und das Gerät die Person bei der Registrierung
+  geprüft hat. Der Browser meldet das (`credProps`); die Liste nennt Schlüssel, die das
+  nicht können, „nur als zweiter Schritt“. Schlüssel, bei denen es offen ist (vor
+  #1923 registriert, oder der Browser meldete nichts), stehen als „bisher nur als
+  zweiter Schritt“ in der Liste: Die erste Anmeldung mit Passwort oder Anmeldelink
+  und diesem Schlüssel, bei der das Gerät die Person prüft, schaltet sie frei.
 - **Anmeldung im zweiten Schritt:** Nach Passwort oder Anmeldelink erscheint „Mit
   Sicherheitsschlüssel anmelden“, sobald ein Schlüssel registriert ist. Es gelten
   dieselben Sperren und Protokolleinträge wie beim Code. Hat das Konto keine

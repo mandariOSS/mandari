@@ -819,6 +819,8 @@ class PasswordResetCompleteView(DjangoPasswordResetCompleteView):
 # =============================================================================
 
 LOGIN_LINK_ADDRESS_SESSION_KEY = "anmeldelink_adresse"
+#: Ziel nach der Anmeldung: bleibt im Browser, der den Link angefordert hat, und reist nicht in der Mail
+LOGIN_LINK_NEXT_SESSION_KEY = "anmeldelink_ziel"
 LOGIN_LINK_INVALID_MESSAGE = (
     "Dieser Anmeldelink gilt nicht mehr. Er ist 15 Minuten gültig und lässt sich einmal verwenden. "
     "Fordere einfach einen neuen an."
@@ -842,6 +844,7 @@ class LoginLinkRequestView(View):
             return redirect(f"{reverse('accounts:login')}?{urlencode(angaben)}")
 
         request.session[LOGIN_LINK_ADDRESS_SESSION_KEY] = email[:255]
+        request.session[LOGIN_LINK_NEXT_SESSION_KEY] = next_url
         ziel = reverse("accounts:login_link_sent")
         # Mails je Adresse und IP drosseln – bei Überschreitung dieselbe Antwort, nur ohne Versand
         if not _mail_allowed(
@@ -854,7 +857,7 @@ class LoginLinkRequestView(View):
             return HttpResponseRedirect(ziel)
         basis = f"{'https' if request.is_secure() else 'http'}://{request.get_host()}"
         # Konto suchen und den Versand als Auftrag anlegen erst nach dem Senden der Antwort (wie „Passwort vergessen“)
-        return _UmleitungMitNacharbeit(ziel, [lambda: anmeldelink.anfordern(basis, email, next_url)])
+        return _UmleitungMitNacharbeit(ziel, [lambda: anmeldelink.anfordern(basis, email)])
 
 
 class LoginLinkSentView(View):
@@ -892,8 +895,15 @@ class LoginLinkConfirmView(View):
         user = anmeldelink.pruefen(uidb64, token)
         if user is None:
             return self._abgewiesen(request)
-        next_url = safe_next_url(request, request.GET.get("next"))
-        return render(request, self.template_name, {"konto": user, "next": next_url})
+        return render(request, self.template_name, {"konto": user})
+
+    def _ziel(self, request, user) -> str:
+        """Ziel aus der Sitzung des Browsers, der den Link für dieses Konto angefordert hat; sonst keins."""
+        adresse = str(request.session.pop(LOGIN_LINK_ADDRESS_SESSION_KEY, ""))
+        ziel = request.session.pop(LOGIN_LINK_NEXT_SESSION_KEY, "")
+        if adresse.strip().lower() != user.email.lower():
+            return ""
+        return safe_next_url(request, ziel)
 
     def post(self, request, uidb64, token):
         user = anmeldelink.pruefen(uidb64, token)
@@ -902,16 +912,11 @@ class LoginLinkConfirmView(View):
         hindernis = anmeldehindernis(user, weg="mit Anmeldelink")
         if hindernis is not None:
             return self._abgewiesen(request, " ".join(hindernis.messages))
+        next_url = self._ziel(request, user)
         if request.user.is_authenticated and request.user.pk != user.pk:
             auth_logout(request)
-        # Der Link kam per E-Mail – wer ihn einlöst, kontrolliert das Postfach
-        confirm_email(user)
         return weiter_nach_erster_pruefung(
-            request,
-            user,
-            bool(request.POST.get("remember_me")),
-            safe_next_url(request, request.POST.get("next")),
-            grund=anmeldelink.GRUND,
+            request, user, bool(request.POST.get("remember_me")), next_url, grund=anmeldelink.GRUND
         )
 
 

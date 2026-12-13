@@ -14,6 +14,13 @@ Passwort-Hash und an der letzten Anmeldung des Kontos. Jede abgeschlossene Anmel
 ältere Links ungültig. Dass ein Link nur einmal eingelöst wird, auch wenn danach noch der zweite Schritt aussteht,
 hält der Cache fest.
 
+Einen Link bekommen nur Konten mit bestätigter Adresse (``konto_fuer``), und er bestätigt selbst keine Adresse: Ein
+Konto, das jemand mit einer fremden Adresse und eigenem Passwort angelegt hat, öffnet er der Inhaberin des Postfachs
+nicht. Sonst arbeitete sie in einem Konto, in das sich die andere Person weiter mit ihrem Passwort anmeldet.
+
+Die Mail trägt nur den Link. Das Ziel nach der Anmeldung (``next``) bleibt in der Sitzung des Browsers, der den Link
+angefordert hat: Wer für eine fremde Adresse einen Link anfordert, bestimmt nicht, wo deren Inhaberin landet.
+
 Die Mail verlässt nie die Anfrage: Die Ansicht sucht nach dem Senden der Antwort das Konto (``anfordern``) und legt
 den Versand als Auftrag an (``link_senden``).
 """
@@ -22,7 +29,6 @@ from __future__ import annotations
 
 import hashlib
 from typing import Any, Final
-from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
@@ -63,20 +69,22 @@ def aktiv() -> bool:
 
 
 def konto_fuer(email: str) -> Any:
-    """Konto, das sich mit einem Link anmelden darf, oder ``None`` (unbekannt, gesperrt, Anmeldedienst, Demo abgelaufen)."""
-    for user in User.objects.mit_email(email).filter(is_active=True):
+    """
+    Konto, das sich mit einem Link anmelden darf, oder ``None``: unbekannt, gesperrt, Adresse nicht bestätigt,
+    Anmeldedienst, Demo abgelaufen.
+    """
+    for user in User.objects.mit_email(email).filter(is_active=True, email_verified=True):
         if anmeldehindernis(user) is None:
             return user
     return None
 
 
-def pfad(user: Any, next_url: str = "") -> str:
-    """Pfad des Links für ``user``; ``next_url`` (schon geprüft) reist als Parameter mit."""
-    ziel = reverse(
+def pfad(user: Any) -> str:
+    """Pfad des Links für ``user``."""
+    return reverse(
         "accounts:login_link_confirm",
         kwargs={"uidb64": urlsafe_base64_encode(force_bytes(user.pk)), "token": _generator.make_token(user)},
     )
-    return f"{ziel}?{urlencode({'next': next_url})}" if next_url else ziel
 
 
 def _einmalig(user: Any, token: str) -> str:
@@ -86,7 +94,8 @@ def _einmalig(user: Any, token: str) -> str:
 def pruefen(uidb64: str, token: str) -> Any:
     """Konto zu einem gültigen, noch nicht eingelösten Link; sonst ``None``. Löst nichts ein."""
     try:
-        user = User.objects.filter(pk=urlsafe_base64_decode(uidb64).decode(), is_active=True).first()
+        kennung = urlsafe_base64_decode(uidb64).decode()
+        user = User.objects.filter(pk=kennung, is_active=True, email_verified=True).first()
         if user is None or not _generator.check_token(user, token):
             return None
         alter = _generator._num_seconds(_generator._now()) - base36_to_int(token.split("-")[0])
@@ -103,7 +112,7 @@ def einloesen(user: Any, token: str) -> bool:
     return bool(cache.add(_einmalig(user, token), True, timeout=GUELTIG_SEKUNDEN + 60))
 
 
-def anfordern(basis: str, email: str, next_url: str = "") -> bool:
+def anfordern(basis: str, email: str) -> bool:
     """
     Link für ``email`` anfordern, wenn es ein Konto dazu gibt, das sich so anmelden darf. ``basis`` ist die Adresse der
     Installation, unter der die Person den Link angefordert hat (``https://…``, ohne Pfad). Läuft nach dem Senden der
@@ -115,20 +124,20 @@ def anfordern(basis: str, email: str, next_url: str = "") -> bool:
     user = konto_fuer(email)
     if user is None:
         return False
-    link_senden.enqueue(str(user.pk), basis, next_url)
+    link_senden.enqueue(str(user.pk), basis)
     return True
 
 
 @task(queue_name="mail")
-def link_senden(konto: str, basis: str, next_url: str = "") -> bool:
+def link_senden(konto: str, basis: str) -> bool:
     """
     Auftrag: Mail mit dem Anmeldelink an das Konto ``konto``. Läuft im Worker, wenn Aufträge über das Journal laufen,
     sonst sofort im Aufruf. Der Link entsteht erst hier, seine 15 Minuten zählen also ab dem Versand.
     """
-    user = User.objects.filter(pk=konto, is_active=True).first()
+    user = User.objects.filter(pk=konto, is_active=True, email_verified=True).first()
     if user is None or anmeldehindernis(user) is not None:
         return False
-    context = {"link": basis.rstrip("/") + pfad(user, next_url), "minuten": GUELTIG_MINUTEN}
+    context = {"link": basis.rstrip("/") + pfad(user), "minuten": GUELTIG_MINUTEN}
     html_body, body = render_email(
         "accounts/emails/login_link.html", context, text_template_name="accounts/emails/login_link.txt"
     )

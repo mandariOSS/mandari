@@ -15,7 +15,6 @@
 {# Erst dieser Knopf löst den Link ein: Link-Prüfer in Mailprogrammen rufen die Seite vorab auf und verbrauchen ihn so nicht #}
 <form method="post" class="space-y-6">
     {% csrf_token %}
-    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
     <p class="text-gray-700 dark:text-gray-300">
         Du meldest dich an als <strong class="font-medium wrap-break-word">{{ konto.email }}</strong>.
     </p>

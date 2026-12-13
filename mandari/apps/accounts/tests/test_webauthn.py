@@ -45,6 +45,8 @@ def _settings(settings: Any) -> Iterator[None]:
 
 
 def make_user(email: str = "person@example.org", **extra: Any) -> User:
+    # Neue Schlüssel gibt es nur für Konten mit bestätigter Adresse (#1923)
+    extra.setdefault("email_verified", True)
     return cast(User, User.objects.create_user(email=email, password=PASSWORD, **extra))  # type: ignore[no-untyped-call]
 
 
@@ -107,7 +109,7 @@ class TestOrigin:
 
 class TestRegistration:
     def test_registrierung_auch_ohne_authenticator_app(self, client: Client) -> None:
-        """Seit #1923 keine Voraussetzung mehr: Rückwege sind das Passwort und der Anmeldelink."""
+        """Seit #1923 keine Voraussetzung mehr. Rückweg bei Verlust: zweiter Schlüssel oder die Administration."""
         user = make_user()
         client.force_login(user)
         response = post_json(client, "accounts:webauthn_register_options")
