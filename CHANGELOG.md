@@ -21,6 +21,7 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 - Suche, Messung (Teil von #940): Der Workflow „Suchqualität messen“ misst den Zweig in beiden Abbildungen und zählt, wie viele Anfragen nach Komposita ihren Vorgang finden (`komposita_gefunden_prozent`).
 
 ### Behoben
+- Betrieb, Sicherung vor dem Deploy (Teil von #1694): `deploy.sh` sicherte die Tabelle `suche_abschnitt` mit allen Vektoren mit, bei 5 Mio. Abschnitten rund 15 GB zusätzlich je Sicherung, kaum komprimierbar und bis zu fünfmal aufbewahrt. Die Sicherung lässt ihre Daten jetzt aus wie die tägliche Sicherung; nach einer Wiederherstellung `vektorindex aufbauen` und `einbetten`.
 - Vektorsuche, Modell beim Anbieter (Teil von #1694): `VEKTOR_ANBIETER_MODELL` steht jetzt auf `BAAI/bge-m3`, der Kennung wie auf Hugging Face. Hetzner lehnte den bisherigen Standard `bge-m3` mit 401 ab.
 - Offene Daten, Schlagwort der Kommune (Teil von #104): ckanext-dcat zerlegt Schlagworte am Komma, aus „Stadt Köln, kreisfreie Stadt“ wurden zwei Tags. Das Schlagwort nennt jetzt nur den Teil vor dem Komma, Titel und Beschreibung behalten den vollen Namen. Die Snapshot-Distributionen bleiben ohne `dcat:mediaType`: NDJSON steht weder im IANA-Verzeichnis noch im EU-Vokabular der Dateitypen.
 

@@ -1649,8 +1649,8 @@ im Admin entfernen, `TRUNCATE suche_abschnitt` gibt den Platz frei; das Image ka
 oder mit `POSTGRES_IMAGE=postgres:16-alpine` zurück, nachdem die Spalten mit `ALTER TABLE suche_abschnitt DROP COLUMN
 bits, DROP COLUMN vektor` und `DROP EXTENSION vector` entfernt sind.
 
-**Sicherung:** Die tägliche Sicherung lässt die Daten von `suche_abschnitt` aus (abgeleitet, sonst einige Gigabyte je
-Dump); nach einer Wiederherstellung Schritt 4. Der Backup-Stack braucht dann dasselbe Image wie die Datenbank
+**Sicherung:** Die tägliche Sicherung und die Sicherung vor jedem Deploy (`deploy.sh`) lassen die Daten von
+`suche_abschnitt` aus (abgeleitet, sonst einige Gigabyte je Dump); nach einer Wiederherstellung Schritt 4. Der Backup-Stack braucht dann dasselbe Image wie die Datenbank
 (`BACKUP_POSTGRES_IMAGE` in `deploy/backup/.env`), sonst scheitert der Wiederherstellungstest an der Erweiterung.
 
 ### Standardtexte je Kommune (Issue #1824)
