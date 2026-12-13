@@ -1343,6 +1343,11 @@ ENCRYPTION_MASTER_KEY = os.environ.get("ENCRYPTION_MASTER_KEY", "")
 # Nur während eines Schlüsselwechsels: der bisherige Hauptschlüssel (mehrere durch Komma getrennt).
 # Wird ausschließlich zum Lesen verwendet; Ablauf in docs/KRYPTOKONZEPT.md, danach wieder leeren.
 ENCRYPTION_MASTER_KEY_PREVIOUS = os.environ.get("ENCRYPTION_MASTER_KEY_PREVIOUS", "")
+# Geheimnisse des zweiten Faktors (TOTP-Geheimnis, Backup-Codes) mit AES-256-GCM statt Fernet (AES-128) schreiben
+# (Issue #1924). Gelesen werden immer beide Formate. Standard aus: Die Vorversion liest das neue Format nicht, nach
+# dem Einschalten gibt es keinen Rückschritt auf 0.15 mehr. Einschalten, sobald 0.16 stabil läuft, danach
+# ``rotate_encryption --master-only`` (docs/KRYPTOKONZEPT.md, Abschnitt 3). Ab 0.17 ist das der Standard.
+TWO_FACTOR_AES256 = os.environ.get("TWO_FACTOR_AES256", "false").strip().lower() in ("1", "true", "yes")
 # Verschlüsselte Inhaltsfelder (Issue #1695): Schreiben verschlüsselt mit dem Mandantenschlüssel, Lesen versteht
 # Geheimtext und Klartext. "aus" nur als Rückweg vor dem Einspielen eines älteren Stands (docs/KRYPTOKONZEPT.md,
 # Abschnitt 1.2): Dann wird wieder Klartext geschrieben; "manage.py inhalte_verschluesseln --rueckwaerts" entschlüsselt

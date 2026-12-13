@@ -94,6 +94,10 @@ class Command(BaseCommand):
 
         master_only, finalize = options["master_only"], options["finalize"]
         self.stdout.write(f"Hauptschlüssel: aktueller und {len(rotation.previous_masters)} vorherige(r)")
+        zweiter = (
+            "AES-256-GCM (TWO_FACTOR_AES256 an)" if rotation.two_factor_aes256 else "Fernet (TWO_FACTOR_AES256 aus)"
+        )
+        self.stdout.write(f"Zweiter Faktor: geschrieben wird {zweiter}")
 
         if options["dry_run"]:
             scan = rotation.scan()

@@ -630,8 +630,27 @@ Personenschlüssel selbst wechseln nicht. Betrieb, Sicherung und Wiederherstellu
 „Schlüsseltresor“.
 
 Der 2FA-Schlüssel wird nicht gespeichert, sondern zweckgebunden aus dem Hauptschlüssel
-abgeleitet (SHA-256 mit festem Kontext) und mit Fernet genutzt (AES-128-CBC mit
-HMAC-SHA256, ebenfalls authentifiziert). Er wechselt deshalb mit dem Hauptschlüssel.
+abgeleitet. Er wechselt deshalb mit dem Hauptschlüssel. Es gibt zwei Formate, gelesen
+werden immer beide:
+
+- **AES-256-GCM** (ab 0.16, Issue #1924): Schlüssel per HKDF-SHA256 aus den Bytes des
+  Hauptschlüssels, Wert mit dem Kennzeichen `2fa:v2:`, gebunden an seinen Zweck
+  (zusätzliche authentifizierte Daten).
+- **Fernet** (bis 0.15): AES-128-CBC mit HMAC-SHA256, Schlüssel per SHA-256 mit festem
+  Kontext aus dem Text des Hauptschlüssels.
+
+Welches Format geschrieben wird, sagt `TWO_FACTOR_AES256`. In 0.16 ist der Schalter
+standardmäßig aus, weil 0.15 das neue Format nicht liest: Wer ihn einschaltet, kann
+nicht mehr auf 0.15 zurück. Die Vorversion sperrt Konten mit zweitem Faktor im neuen
+Format aus und überschreibt Werte, die sie nicht lesen kann. Ablauf:
+0.16 ausrollen → stabil → `TWO_FACTOR_AES256=true` setzen und die Container neu
+erzeugen → `python manage.py rotate_encryption --master-only` schreibt alle Werte um
+(ohne den Lauf geschieht das je Konto beim nächsten Einsatz des zweiten Faktors) →
+`rotate_encryption --dry-run` nennt in der Zeile „Zweiter Faktor“ das Format
+AES-256-GCM und zeigt keinen Wert mehr unter „alter Schlüssel“. Steht dort Fernet,
+ist der Schalter im Container nicht angekommen. Ein Wert, der einmal mit
+AES-256-GCM steht, bleibt dabei, auch bei einem späteren Wechsel des
+Hauptschlüssels ohne Schalter. Ab 0.17 ist AES-256-GCM der Standard.
 
 Der Hauptschlüssel liegt ausschließlich in der Umgebung der Container, die ihn brauchen
 (Anwendung, die Worker `worker`, `worker-heavy` und `worker-live` und der Migrationsjob; Quelle ist die `.env` beziehungsweise das
@@ -894,7 +913,8 @@ Stand 13.12.2026. „Mitschnitt“ steht für den ersten Angriff, „Fälschung�
 | Feldverschlüsselung, Schlüsselhierarchie, Schlüsseltresor (Abschnitte 2.1 und 3) | AES-256-GCM | keines | symmetrisch mit 256 Bit, kein Handlungsbedarf |
 | Passwörter, Einmal-Links, signierte Sitzungsdaten | Argon2id, HMAC-SHA-256 | keines | Hash- und symmetrische Verfahren, kein Handlungsbedarf |
 | Sicherungen | restic, AES-256 | keines | symmetrisch, kein Handlungsbedarf (`docs/BACKUP.md`) |
-| Geheimnisse des zweiten Faktors, Chiffre der TLS-Verbindung | AES-128 (Fernet, `TLS_AES_128_GCM_SHA256`) | gering | 128 Bit gelten auch gegen Quantenrechner als ausreichend (NIST, Sicherheitsstufe 1). Bei der nächsten Änderung an dieser Stelle auf 256 Bit anheben |
+| Geheimnisse des zweiten Faktors | AES-256-GCM mit `TWO_FACTOR_AES256`, sonst AES-128 (Fernet) | gering | **umstellbar seit 0.16** (Abschnitt 3): Schalter setzen, `rotate_encryption --master-only`. Ab 0.17 Standard. 128 Bit gelten auch gegen Quantenrechner als ausreichend (NIST, Sicherheitsstufe 1); 256 Bit sind die Linie für alles Symmetrische |
+| Chiffre der TLS-Verbindung | AES-128 (`TLS_AES_128_GCM_SHA256`) | gering | wie oben ausreichend. Die Reihenfolge der Chiffren bestimmt der Proxy; bei der nächsten Änderung dort AES-256 voranstellen |
 | Ende-zu-Ende-Verschlüsselung (`docs/ENDE_ZU_ENDE.md`): Schlüssel zwischen Geräten, Schlüsselsicherung | Olm und Schlüsselsicherung mit Curve25519; die Inhalte selbst mit AES-256 (Megolm) | **Mitschnitt** | **offen, wichtigster Punkt** (9.4, Stufe 2). Die Schicht schützt Inhalte auch vor einer Kopie der Datenbank. Dieses Versprechen hält gegen einen Quantenrechner erst, wenn die Schlüssel hybrid verteilt und gesichert werden |
 | TLS-Zertifikate | ECDSA oder RSA | Fälschung | folgt den Zertifizierungsstellen; die automatisch bezogenen Zertifikate laufen höchstens 90 Tage und sind damit schnell getauscht |
 | OpenID-Connect-Anbieter: ID-Tokens, Anmeldung von Diensten mit eigenem Schlüssel | RS256 (RSA ab 2048 Bit), ES256 | Fälschung | Tokens gelten kurz, der Schlüsselwechsel ist eingeübt (`docs/schnittstelle/anmeldung.md`). Umstellung auf ML-DSA (FIPS 204), sobald JOSE und die Bibliotheken es tragen |
