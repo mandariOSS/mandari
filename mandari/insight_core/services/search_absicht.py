@@ -563,6 +563,27 @@ def daten_der_kommune(body: OParlBody) -> tuple[list[tuple[str, str]], list[Stad
     return daten if daten is not None else laden()
 
 
+#: Akademische Titel wie „Dr.“, „Prof.“, „Dipl.-Ing.“, „Dr. med.“; ohne Punkt nur „Dr“ und „Prof“ („Phil“ oder „Ing“
+#: ohne Punkt sind Namen). Dieselbe Regel wie beim Abgleich der Stammdaten in Session (``person_key``).
+_TITEL_RE: Final = re.compile(
+    r"^(?:(?:dr|prof)\.?|(?:dipl|ing|med|rer|nat|phil|jur|dent|vet|habil|h\.c)\.)(?:-[a-zäöüß]+\.?)*$",
+    re.IGNORECASE,
+)
+_ANREDEN: Final = frozenset({"frau", "herr"})
+
+
+def name_ohne_titel(name: str) -> str:
+    """Der Name ohne Anrede und akademische Titel, „Nachname, Vorname“ gedreht: „Frau Dr. Anna Beispiel“ → „Anna Beispiel“."""
+    name = " ".join(name.split())
+    if "," in name:
+        nachname, _, vorname = name.partition(",")
+        name = f"{vorname.strip()} {nachname.strip()}"
+    woerter = [wort for wort in name.split(" ") if wort and not _TITEL_RE.match(wort)]
+    if len(woerter) > 1 and woerter[0].casefold() in _ANREDEN:
+        woerter = woerter[1:]
+    return " ".join(woerter)
+
+
 def personen_der_kommune(body: OParlBody) -> list[str]:
     """Namen (Vor- und Nachname) der Personen mit laufendem Amt in der Kommune; eine Stunde zwischengespeichert."""
     from django.core.cache import cache
@@ -572,10 +593,10 @@ def personen_der_kommune(body: OParlBody) -> list[str]:
 
         namen: list[str] = []
         for name, vorname, nachname in ris.public_persons([body]).values_list("name", "given_name", "family_name"):
-            # Vor- und Nachname zusammen haben Vorrang; fehlt einer, der ganze Name (sonst fiele die Person heraus)
-            voll = " ".join(f"{vorname or ''} {nachname or ''}".split())
-            if len(voll.split()) < 2:
-                voll = " ".join(str(name or "").split())
+            # Vor- und Nachname zusammen haben Vorrang; fehlt einer, der ganze Name ohne Anrede und Titel (sonst fiele
+            # die Person heraus oder nur ein Teil des Namens zählte)
+            vorname, nachname = (vorname or "").strip(), (nachname or "").strip()
+            voll = " ".join(f"{vorname} {nachname}".split()) if vorname and nachname else name_ohne_titel(name or "")
             if len(voll.split()) >= 2:
                 namen.append(voll)
         return sorted(set(namen))

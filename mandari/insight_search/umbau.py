@@ -246,12 +246,26 @@ def _auswahl(indizes: Iterable[str] | None) -> list[str]:
     return gewaehlt
 
 
-def _neu_anlegen(es: Any, index: str, version: int, *, ersetzen: bool) -> tuple[str, str]:
+def _laufender_aufbau(es: Any, name: str, *, abgebrochen: bool) -> None:
+    """
+    Ein Index, der gerade aufgebaut wird (``_meta.aufbau = laeuft``), wird weder ersetzt noch gelöscht: Der Aufbau
+    schreibt sonst weiter in den Nachfolger, der unter demselben Namen entsteht. ``abgebrochen``: Der Betreiber weiß,
+    dass kein Aufbau mehr läuft (abgebrochener Lauf, der Index bleibt auf „laeuft“ stehen).
+    """
+    if not abgebrochen and _meta(es, name).get("aufbau") == "laeuft":
+        raise UmbauError(
+            f"{name} wird gerade aufgebaut (aufbau=laeuft). Läuft kein Aufbau mehr, weil er abgebrochen ist: "
+            "mit --abgebrochen wiederholen"
+        )
+
+
+def _neu_anlegen(es: Any, index: str, version: int, *, ersetzen: bool, abgebrochen: bool = False) -> tuple[str, str]:
     """Legt ``<index>_v<version>`` an; gibt den Namen und die Kennung dieses Aufbaus (``_meta.aufbau_id``) zurück."""
     name = physical_name(index, version)
     if es.indices.exists(index=name):
         if not ersetzen:
             raise UmbauError(f"{name} existiert schon (mit --neu wird er gelöscht und neu gebaut)")
+        _laufender_aufbau(es, name, abgebrochen=abgebrochen)
         es.indices.delete(index=name)
     config = index_configs(synonyms(), version)[index]
     einstellungen = {**config["settings"], "refresh_interval": "-1"}
@@ -276,10 +290,12 @@ def aufbauen(
     indizes: Iterable[str] | None = None,
     kommunen: list[uuid.UUID] | None = None,
     ersetzen: bool = False,
+    abgebrochen: bool = False,
 ) -> dict[str, dict[str, Any]]:
     """
     Baut ``<index>_v<version>`` aus dem Bestand (alle oder die gewählten Indizes; ``kommunen`` nur zur Probe, ein
-    Teilaufbau lässt sich nicht umstellen). Gibt je Index Name, Stand und Zählung zurück.
+    Teilaufbau lässt sich nicht umstellen). Gibt je Index Name, Stand und Zählung zurück. ``ersetzen`` löscht einen
+    vorhandenen Index der Abbildung, einen gerade laufenden Aufbau nur mit ``abgebrochen``.
     """
     gewaehlt = _auswahl(indizes)
     belegt = belegung(es, tuple(gewaehlt))
@@ -294,7 +310,7 @@ def aufbauen(
             # Unter der Sperre noch einmal: Hat ``umstellen`` oder ``zurueck`` den Namen inzwischen hierher gelegt?
             if belegung(es, (index,))[index].physisch == physical_name(index, version):
                 raise UmbauError(f"{physical_name(index, version)} ist schon live; erst zurück, dann neu bauen")
-            name, kennung = _neu_anlegen(es, index, version, ersetzen=ersetzen)
+            name, kennung = _neu_anlegen(es, index, version, ersetzen=ersetzen, abgebrochen=abgebrochen)
         logger.info("Suchindex-Umbau: %s wird aufgebaut (Stand %s)", name, folgenummer)
         tally = abonnement.vollbau(
             es, index, list(kommunen or []), folgenummer, shadow=False, ziel=name, abbildung=version
@@ -787,10 +803,11 @@ def _rueckwege(es: Any, auf: int, indizes: Iterable[str]) -> dict[str, tuple[str
             raise UmbauError(f"{name} enthält nur einen Teil der Kommunen; ohne --kommune neu aufbauen")
         if meta.get("aufbau") not in (None, "fertig"):
             raise UmbauError(f"{name} ist nicht fertig aufgebaut (aufbau={meta.get('aufbau')}); neu aufbauen")
-        abgeloest = meta.get("abgeloest_bei", meta.get("stand"))
-        if not isinstance(abgeloest, int):
+        # Wie bei ``_aufgebaute``: Hat ``nachholen`` den Index nach seinem Wechsel weitergeführt, gilt dessen Stand
+        bestaetigt = [wert for wert in (meta.get("abgeloest_bei"), meta.get("stand")) if isinstance(wert, int)]
+        if not bestaetigt:
             raise UmbauError(f"{name} nennt keinen Stand (_meta.abgeloest_bei); neu aufbauen statt zurückstellen")
-        ziele[index] = (name, auf, _mit_nachlauf(abgeloest, meta))
+        ziele[index] = (name, auf, _mit_nachlauf(max(bestaetigt), meta))
     return ziele
 
 
@@ -825,7 +842,11 @@ def zurueck(
     with _sperre():
         _unveraendert(es, belegt, offen)
         # Auch das Ziel: ganz, fertig und noch derselbe Index wie bei der Prüfung
-        _ziele_unveraendert(kennungen, _kennungen(es, _rueckwege(es, auf, offen)))
+        frisch = _rueckwege(es, auf, offen)
+        _ziele_unveraendert(kennungen, _kennungen(es, frisch))
+        # Und das Journal: Hat die Aufbewahrung die Grenze seit der Prüfung vorgeschoben, bleibt der Name, wo er ist
+        if not journal_reicht(min(ziel[2] for ziel in frisch.values())):
+            raise JournalLueckeError("Ereignisse seit dem Wechsel stehen nicht mehr im Journal; neu aufbauen")
         wechsel.cursor = cursor()
         # Wie beim Umstellen: alles vor dem Wechsel festhalten, danach bleibt nur der Nachlauf
         for index in offen:
@@ -844,8 +865,11 @@ def zurueck(
     return wechsel
 
 
-def loeschen(es: Any, *, version: int, indizes: Iterable[str] | None = None) -> list[str]:
-    """Löscht die Indizes ``<index>_v<version>``, die nicht live sind; gibt die gelöschten zurück."""
+def loeschen(es: Any, *, version: int, indizes: Iterable[str] | None = None, abgebrochen: bool = False) -> list[str]:
+    """
+    Löscht die Indizes ``<index>_v<version>``, die nicht live sind; gibt die gelöschten zurück. Einen gerade laufenden
+    Aufbau nur mit ``abgebrochen`` (siehe ``_laufender_aufbau``).
+    """
     gewaehlt = _auswahl(indizes)
     geloescht: list[str] = []
     # Unter der Sperre: Kein ``zurueck`` legt einen Namen zwischen Prüfung und Löschen auf einen dieser Indizes
@@ -854,6 +878,8 @@ def loeschen(es: Any, *, version: int, indizes: Iterable[str] | None = None) -> 
         for index in gewaehlt:
             if belegt[index].physisch == physical_name(index, version):
                 raise UmbauError(f"{physical_name(index, version)} ist live und wird nicht gelöscht")
+            if es.indices.exists(index=physical_name(index, version)):
+                _laufender_aufbau(es, physical_name(index, version), abgebrochen=abgebrochen)
         for index in gewaehlt:
             name = physical_name(index, version)
             if es.indices.exists(index=name):

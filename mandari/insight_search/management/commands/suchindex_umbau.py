@@ -61,6 +61,11 @@ class Command(BaseCommand):
         aufbauen.add_argument(
             "--neu", action="store_true", help="Vorhandenen Index der Abbildung löschen und neu bauen."
         )
+        aufbauen.add_argument(
+            "--abgebrochen",
+            action="store_true",
+            help="Mit --neu: auch einen Index auf „laeuft“ ersetzen (nur, wenn kein Aufbau mehr läuft).",
+        )
 
         nachholen = unter.add_parser("nachholen", help="Ereignisse seit dem Aufbau in die neuen Indizes nachholen.")
         self._auswahl(nachholen)
@@ -91,6 +96,11 @@ class Command(BaseCommand):
         self._auswahl(loeschen, version=False)
         loeschen.add_argument("--version", type=int, choices=ABBILDUNGEN, required=True, help="Abbildung.")
         loeschen.add_argument("--ja", action="store_true", help="Wirklich löschen.")
+        loeschen.add_argument(
+            "--abgebrochen",
+            action="store_true",
+            help="Auch einen Index auf „laeuft“ löschen (nur, wenn kein Aufbau mehr läuft).",
+        )
 
     @staticmethod
     def _auswahl(parser: CommandParser, *, version: bool = True) -> None:
@@ -180,12 +190,15 @@ class Command(BaseCommand):
             kommunen = [uuid.UUID(angabe) for angabe in options["kommune"]]
         except ValueError:
             raise CommandError("--kommune: Kennung einer Kommune (UUID) angeben.") from None
+        if options["abgebrochen"] and not options["neu"]:
+            raise CommandError("--abgebrochen nur mit --neu.")
         ergebnisse = umbau.aufbauen(
             es,
             version=options["version"],
             indizes=self._indizes(options["index"]),
             kommunen=kommunen,
             ersetzen=options["neu"],
+            abgebrochen=options["abgebrochen"],
         )
         nicht_verfuegbar = abgelehnt = 0
         for werte in ergebnisse.values():
@@ -309,5 +322,5 @@ class Command(BaseCommand):
             raise CommandError("Löschen nur mit --ja.")
         indizes = self._indizes(options["index"])
         self._protokoll("loeschen", version=options["version"], indizes=indizes)
-        geloescht = umbau.loeschen(es, version=options["version"], indizes=indizes)
+        geloescht = umbau.loeschen(es, version=options["version"], indizes=indizes, abgebrochen=options["abgebrochen"])
         self.stdout.write(f"Gelöscht: {', '.join(geloescht) or 'nichts vorhanden'}")
