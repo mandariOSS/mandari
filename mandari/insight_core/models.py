@@ -1655,7 +1655,15 @@ class TextNeuerkennung(models.Model):
     ]
 
     id = models.BigAutoField(primary_key=True)
-    file = models.ForeignKey(OParlFile, on_delete=models.CASCADE, related_name="neuerkennungen", verbose_name="Datei")
+    # Protokoll wie SyncLog: Löscht der Bestand die Datei hart, bleibt der Eintrag ohne Datei (nie CASCADE, Issue #524)
+    file = models.ForeignKey(
+        OParlFile,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="neuerkennungen",
+        verbose_name="Datei",
+    )
     sha256 = models.CharField(max_length=64, blank=True, default="", verbose_name="SHA-256 des Inhalts")
     grund = models.CharField(max_length=16, choices=GRUENDE, verbose_name="Grund")
     wert = models.FloatField(blank=True, null=True, verbose_name="Kennzahl")
@@ -2206,8 +2214,9 @@ class Stadtteilflaeche(models.Model):
     Stadtteil: Feld ``orte`` der Abbildung 3 des Suchindex und Ortsband der Suche (``services/stadtteile.py``).
     """
 
+    # PROTECT wie jeder Verweis auf den RIS-Bestand; das harte Löschen entfernt die Flächen vorher (abgeleitete Geodaten)
     body = models.ForeignKey(
-        OParlBody, on_delete=models.CASCADE, related_name="stadtteilflaechen", verbose_name="Kommune"
+        OParlBody, on_delete=models.PROTECT, related_name="stadtteilflaechen", verbose_name="Kommune"
     )
     osm_type = models.CharField(max_length=8, default="relation", verbose_name="OSM-Typ")
     osm_id = models.BigIntegerField(verbose_name="OSM-ID")
@@ -2613,6 +2622,7 @@ ABGELEITETE_GEODATEN = frozenset(
         "insight_core.PaperPlanReference",
         "insight_core.PlanBoundary",
         "insight_core.PlanBoundarySource",
+        "insight_core.Stadtteilflaeche",
         "insight_core.Street",
     }
 )
@@ -2625,7 +2635,7 @@ def abgeleitete_geodaten(queryset: models.QuerySet[Any]) -> list[models.QuerySet
     Abgeleitete Geodaten an den Quellen, Kommunen oder Vorgängen des Querysets, je Modell ein Queryset.
 
     Ein Vorgang trägt Verortungen und Planbezüge, eine Kommune dazu Straßen, Adressen, Orts-Zuordnungen,
-    Umring-Quellen und Umringe, eine Quelle alles ihrer Kommunen. Planbezüge stehen vor den Umringen, Umringe vor ihren
+    Umring-Quellen, Umringe und Stadtteilflächen, eine Quelle alles ihrer Kommunen. Planbezüge stehen vor den Umringen, Umringe vor ihren
     Quellen.
     """
     pfade: dict[type[models.Model], str] = {OParlSource: "body__source", OParlBody: "body", OParlPaper: "paper"}
@@ -2642,6 +2652,7 @@ def abgeleitete_geodaten(queryset: models.QuerySet[Any]) -> list[models.QuerySet
         Street,
         Address,
         LocationMapping,
+        Stadtteilflaeche,
     ):
         am_vorgang = modell in (PaperPlanReference, PaperLocation)
         if pfad == "paper":

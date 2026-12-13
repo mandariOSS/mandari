@@ -89,7 +89,7 @@ class Migration(migrations.Migration):
                 (
                     "body",
                     models.ForeignKey(
-                        on_delete=django.db.models.deletion.CASCADE,
+                        on_delete=django.db.models.deletion.PROTECT,
                         related_name="stadtteilflaechen",
                         to="insight_core.oparlbody",
                         verbose_name="Kommune",
@@ -145,7 +145,9 @@ class Migration(migrations.Migration):
                 (
                     "file",
                     models.ForeignKey(
-                        on_delete=django.db.models.deletion.CASCADE,
+                        blank=True,
+                        null=True,
+                        on_delete=django.db.models.deletion.SET_NULL,
                         related_name="neuerkennungen",
                         to="insight_core.oparlfile",
                         verbose_name="Datei",
