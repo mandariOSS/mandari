@@ -1,0 +1,43 @@
+{% extends "accounts/base_auth.html" %}
+{% comment %}
+Seite hinter dem Bestätigungslink aus der Mail (Issue #1923). Kontext: AdresseBestaetigenLinkView
+(apps/accounts/views_adresse.py).
+{% endcomment %}
+
+{% block title %}E-Mail-Adresse bestätigen{% endblock %}
+
+{% block header_title %}{% if ungueltig %}Link nicht mehr gültig{% else %}E-Mail-Adresse bestätigen{% endif %}{% endblock %}
+{% block header_subtitle %}{% if ungueltig %}Fordere einen neuen an{% else %}<span class="wrap-break-word">{{ adresse }}</span>{% endif %}{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    {% if ungueltig %}
+    <c-ui.alert variant="error">Dieser Link gilt nicht mehr. Er ist {{ stunden }} Stunden gültig und lässt sich einmal verwenden.</c-ui.alert>
+    <c-ui.button href="{% url 'accounts:adresse_bestaetigen' %}" size="lg" full>Neuen Link anfordern</c-ui.button>
+    {% elif anmeldung_fehlt %}
+    <p class="text-gray-700 dark:text-gray-300">
+        Melde dich mit dem Konto zu dieser Adresse an. Danach bestätigst du sie mit einem Klick.
+    </p>
+    <c-ui.button href="{{ anmelden_url }}" size="lg" full autofocus>Anmelden</c-ui.button>
+    {% elif anderes_konto %}
+    <c-ui.alert variant="warning">Du bist mit einem anderen Konto angemeldet. Dieser Link gehört zum Konto mit der Adresse oben.</c-ui.alert>
+    <c-ui.button href="{{ anmelden_url }}" size="lg" full>Mit dem richtigen Konto anmelden</c-ui.button>
+    {% elif anmeldung_alt %}
+    <p class="text-gray-700 dark:text-gray-300">
+        Zur Sicherheit meldest du dich kurz erneut an. Danach bestätigst du die Adresse mit einem Klick.
+    </p>
+    <c-ui.button href="{{ anmelden_url }}" size="lg" full autofocus>Erneut anmelden</c-ui.button>
+    {% else %}
+    {# Erst dieser Knopf bestätigt: Link-Prüfer in Mailprogrammen rufen die Seite vorab auf und lösen so nichts aus #}
+    <form method="post" class="space-y-6">
+        {% csrf_token %}
+        <p class="text-gray-700 dark:text-gray-300">
+            Du bestätigst, dass dir dieses Postfach gehört{% if konto %}, für das Konto von {{ konto }}{% endif %}.
+        </p>
+        <c-ui.button type="submit" size="lg" full autofocus>Adresse bestätigen</c-ui.button>
+    </form>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block footer %}{% endblock %}

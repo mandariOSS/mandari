@@ -1,0 +1,14 @@
+{% extends "emails/base_email.html" %}
+{% block subject %}Bitte bestätige deine E-Mail-Adresse für mandari{% endblock %}
+{% block preheader %}Mit dem Link in dieser E-Mail bestätigst du deine Adresse. Er gilt {{ stunden }} Stunden.{% endblock %}
+{% block content %}
+<h1 class="h1">E-Mail-Adresse bestätigen</h1>
+<p>Hallo,</p>
+<p>mit diesem Link bestätigst du die E-Mail-Adresse deines mandari-Kontos:</p>
+<div class="btn-wrap">
+    <a class="btn" href="{{ link }}">Adresse bestätigen</a>
+</div>
+<p class="muted small">Der Link gilt {{ stunden }} Stunden und lässt sich einmal verwenden. Bestätigen kannst du nur, wenn du mit deinem Konto angemeldet bist.</p>
+<p>Du hast das nicht angefordert? Dann ignoriere diese E-Mail. Ohne deine Anmeldung bestätigt der Link nichts.</p>
+<p>Mit freundlichen Grüßen,<br>Das Mandari-Team</p>
+{% endblock %}

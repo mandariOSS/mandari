@@ -1,0 +1,14 @@
+{% autoescape off %}
+Hallo,
+
+mit diesem Link bestätigst du die E-Mail-Adresse deines mandari-Kontos:
+
+{{ link }}
+
+Der Link gilt {{ stunden }} Stunden und lässt sich einmal verwenden. Bestätigen kannst du nur, wenn du mit deinem Konto angemeldet bist.
+
+Du hast das nicht angefordert? Dann ignoriere diese E-Mail. Ohne deine Anmeldung bestätigt der Link nichts.
+
+Mit freundlichen Grüßen,
+Das Mandari-Team
+{% endautoescape %}

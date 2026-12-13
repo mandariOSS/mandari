@@ -24,6 +24,7 @@ from .views import (
     SelfRegisterView,
     TwoFactorEnrollView,
 )
+from .views_adresse import AdresseBestaetigenLinkView, AdresseBestaetigenView
 from .views_webauthn import (
     LoginOptionsView,
     LoginVerifyView,
@@ -57,6 +58,9 @@ urlpatterns = [
     path("login/link/", LoginLinkRequestView.as_view(), name="login_link_request"),
     path("login/link/gesendet/", LoginLinkSentView.as_view(), name="login_link_sent"),
     path("login/link/<uidb64>/<token>/", LoginLinkConfirmView.as_view(), name="login_link_confirm"),
+    # E-Mail-Adresse nachträglich bestätigen (Issue #1923)
+    path("adresse-bestaetigen/", AdresseBestaetigenView.as_view(), name="adresse_bestaetigen"),
+    path("adresse-bestaetigen/<str:token>/", AdresseBestaetigenLinkView.as_view(), name="adresse_bestaetigen_link"),
     # OpenID-Connect-Anbieter (Issue #1206): Anwendungen, die im eigenen Namen handeln, mit Widerruf
     path("verbundene-anwendungen/", ConnectedApplicationsView.as_view(), name="connected_applications"),
     path("logout/", LogoutView.as_view(), name="logout"),

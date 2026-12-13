@@ -91,7 +91,7 @@ function speicher() {
 globalThis.sessionStorage = speicher()
 
 const require = createRequire(import.meta.url)
-const { toastManager, gleicheMeldung, sichererLink, schonGezeigt, MAX_SICHTBAR } = require(ziel)
+const { toastManager, gleicheMeldung, sichererLink, schonGezeigt, anzeigedauer, MAX_SICHTBAR } = require(ziel)
 
 /** Komponente wie von Alpine eingesetzt; `benutzt` steht für Zeiger darauf oder Fokus darin */
 function anzeige() {
@@ -325,6 +325,51 @@ test('Meldungen des Servers erscheinen beim Laden der Seite', () => {
   assert.deepEqual(sichtbar(k), ['Einstellung gespeichert'])
   assert.equal(k.toasts[0].type, 'success')
   uhr.vor(6000)
+})
+
+test('Eine Meldung des Servers kann Überschrift und Ziel tragen, aber nur ein Ziel dieser Anwendung', () => {
+  globalThis.sessionStorage = speicher()
+  seiteMit(
+    [
+      {
+        titel: 'E-Mail-Adresse noch nicht bestätigt',
+        message: 'Jetzt bestätigen.',
+        tags: 'warning',
+        link: '/accounts/adresse-bestaetigen/?next=%2Fwork%2Ffraktion%2F',
+        dauer: 15000,
+      },
+      { message: 'Fremdes Ziel', tags: 'info', link: 'https://boese.example/x' },
+      { message: 'Erfolgreich angemeldet.', tags: 'success' },
+    ],
+    '1794912345.777777',
+  )
+  const k = anzeige()
+  k.init()
+  assert.deepEqual(
+    k.toasts.map((t) => [t.type, t.titel, t.link]),
+    [
+      ['warning', 'E-Mail-Adresse noch nicht bestätigt', '/accounts/adresse-bestaetigen/?next=%2Fwork%2Ffraktion%2F'],
+      ['info', '', ''],
+      ['success', '', ''],
+    ],
+  )
+  // Der Hinweis mit eigener Dauer steht noch, wenn die üblichen Meldungen gegangen sind
+  uhr.vor(6000)
+  assert.deepEqual(
+    k.toasts.filter((t) => t.visible).map((t) => t.titel),
+    ['E-Mail-Adresse noch nicht bestätigt'],
+  )
+  uhr.vor(10000)
+  assert.equal(k.toasts.filter((t) => t.visible).length, 0)
+})
+
+test('anzeigedauer: länger nur mit einer Zahl, nie kürzer und höchstens 30 Sekunden', () => {
+  assert.equal(anzeigedauer(undefined), 5000)
+  assert.equal(anzeigedauer('15000'), 5000)
+  assert.equal(anzeigedauer(100), 5000)
+  assert.equal(anzeigedauer(15000), 15000)
+  assert.equal(anzeigedauer(10 ** 9), 30000)
+  assert.equal(anzeigedauer(Number.NaN), 5000)
 })
 
 test('Dieselbe Seite aus dem Verlauf zeigt ihre Meldungen nicht noch einmal', () => {

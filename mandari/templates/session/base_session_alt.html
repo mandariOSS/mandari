@@ -479,6 +479,13 @@
                                 Verbundene Anwendungen
                             </a>
                             {% endif %}
+                            {% if not request.user.email_verified %}
+                            <a href="{% url 'accounts:adresse_bestaetigen' %}?next={{ request.path|urlencode }}"
+                               class="block px-4 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-700">
+                                <i data-lucide="mail-check" class="w-4 h-4 inline mr-2"></i>
+                                E-Mail-Adresse bestätigen
+                            </a>
+                            {% endif %}
                             <a href="{% url 'accounts:logout' %}"
                                class="block px-4 py-2 text-sm text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700">
                                 <i data-lucide="log-out" class="w-4 h-4 inline mr-2"></i>

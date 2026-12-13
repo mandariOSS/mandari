@@ -135,6 +135,29 @@ nutzbar.
   Inhaberin des Postfachs nicht: Sie arbeitete sonst in einem Konto, in das sich die
   andere Person weiter mit ihrem Passwort anmeldet. Der Weg dorthin bleibt „Passwort
   vergessen“, das das fremde Passwort ersetzt.
+- **Adresse nachträglich bestätigen** (`apps/accounts/adressbestaetigung.py`): Wer
+  angemeldet ist und eine unbestätigte Adresse hat, fordert unter
+  `/accounts/adresse-bestaetigen/` eine Mail mit Bestätigungslink an (48 Stunden
+  gültig, einmal verwendbar; höchstens 3 Mails je Adresse und 30 je IP-Adresse und
+  Stunde, 5 je Konto und Tag; Mailart `konto.adresse`). Nach jeder Anmeldung mit
+  Passwort, Passkey oder Anmeldelink weisen Work und Session einmal darauf hin
+  (nicht nach einer Anmeldung über den Anmeldedienst einer Verwaltung: Dort pflegt
+  der Dienst die Adresse). Den Einstieg zeigen außerdem „Mein Profil › Sicherheit“ in Work,
+  das Personenmenü in Session und im Bürgerportal und die Seite „Passkeys und
+  Sicherheitsschlüssel“, jeweils nur solange die Bestätigung fehlt. Der Link bestätigt
+  nur das Konto, mit dem die Person angemeldet ist: Er beweist die Kontrolle über das
+  Postfach, die Anmeldung die über das Konto. Ohne Anmeldung führt er zur Anmeldung
+  und zurück, mit einem anderen Konto wird er abgewiesen. Ein fremd angelegtes Konto
+  bestätigt die Inhaberin des Postfachs so nie. Erst der Knopf auf der Seite hinter
+  dem Link bestätigt; Link-Prüfer in Mailprogrammen lösen nichts aus. Die Anmeldung
+  muss dabei frisch sein (15 Minuten, sonst kurz erneut anmelden): Eine Sitzung, die
+  an einem gemeinsam genutzten Rechner offen geblieben ist, bestätigt so kein fremdes
+  Postfach. Der eingelöste Beleg wird gelöscht, abgelaufene räumt die nächste
+  Anforderung weg. Scheitert der Versand, sagt die Seite das.
+- **Links in Mails zeigen auf die Installation:** Anmeldelink und Bestätigungslink
+  beginnen mit `SITE_URL`, nicht mit dem Host der Anfrage (`views.mail_basis`). Nur
+  ein eigener Host aus `PORTAL_HOSTS` bleibt erhalten, weil dort die Sitzung der
+  Person liegt.
 - **Das Ziel reist nicht in der Mail:** Wohin es nach der Anmeldung geht (`next`),
   merkt sich die Sitzung des Browsers, der den Link angefordert hat. Wer für eine
   fremde Adresse einen Link anfordert, bestimmt nicht, wo deren Inhaberin landet. Wird
@@ -172,7 +195,7 @@ nutzbar.
   bestätigt sein. Wer ein Konto mit einer fremden Adresse anlegt, hinterlegt so keinen
   Schlüssel, der bleibt, wenn die Inhaberin des Postfachs das Passwort neu setzt.
   Konten aus `createsuperuser` gelten als bestätigt; ältere bestätigen ihre Adresse
-  einmal über „Passwort vergessen“.
+  nachträglich („Adresse nachträglich bestätigen“ oben).
 - **Ohne Passwort oder nur zweiter Schritt:** Ein Passkey meldet ohne Passwort an,
   wenn er auffindbar auf dem Gerät liegt und das Gerät die Person bei der Registrierung
   geprüft hat. Der Browser meldet das (`credProps`); die Liste nennt Schlüssel, die das

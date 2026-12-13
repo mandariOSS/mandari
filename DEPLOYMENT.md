@@ -1204,7 +1204,7 @@ gelöscht, die Zeile ohne Inhalt nach 14 Tagen (fehlgeschlagen nach 90 Tagen).
 | `MAIL_QUEUE_MAX_BYTES` | größere Mails (Texte und Anhänge) gehen sofort raus, Standard 20 MB |
 
 Voraussetzung ist `TASKS_BACKEND=journal` mit laufendem Worker für die Warteschlange `mail`; ohne
-`journal` wirkt `MAIL_QUEUE` nicht. Mailarten: `konto.passwort`, `konto.sicherheit`,
+`journal` wirkt `MAIL_QUEUE` nicht. Mailarten: `konto.passwort`, `konto.sicherheit`, `konto.adresse`,
 `work.zugang.<vorlage>` (Einladung, Gastzugang, Registrierung), `work.fraktion.einladung`,
 `work.fraktion.erinnerung`, `work.fraktion.freigabe`, `work.benachrichtigung`, `session.zugang`,
 `session.vorlage`, `session.rueckmeldung`, `session.erinnerung`, `session.frist`,

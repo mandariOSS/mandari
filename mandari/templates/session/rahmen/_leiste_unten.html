@@ -53,6 +53,7 @@ Bausteine wie Work und Insight (c-rahmen.tab, c-rahmen.blatt-link).
                 </button>
             </li>
             {% if oidc_provider_enabled %}<li><c-rahmen.blatt-link href="{% url 'accounts:connected_applications' %}?next={{ request.path|urlencode }}" icon="plug">Verbundene Anwendungen</c-rahmen.blatt-link></li>{% endif %}
+            {% if not request.user.email_verified %}<li><c-rahmen.blatt-link href="{% url 'accounts:adresse_bestaetigen' %}?next={{ request.path|urlencode }}" icon="mail-check">E-Mail-Adresse bestätigen</c-rahmen.blatt-link></li>{% endif %}
             <li><c-rahmen.blatt-link href="{% url 'accounts:logout' %}" icon="log-out">Abmelden</c-rahmen.blatt-link></li>
         </ul>
 </c-rahmen.blatt>

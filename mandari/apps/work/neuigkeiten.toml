@@ -42,6 +42,15 @@ Anmeldelink per E-Mail schicken. Ihr Passwort gilt weiter."""
 
 [[eintrag]]
 datum = 2026-12-13
+version = ""
+bereich = "person"
+titel = "Sie bestätigen Ihre E-Mail-Adresse jetzt selbst."
+text = """Ist Ihre E-Mail-Adresse noch nicht bestätigt, weist Work Sie nach der Anmeldung darauf hin. Unter Sicherheit \
+schicken Sie sich mit einem Klick eine E-Mail mit dem Bestätigungslink. Erst mit bestätigter Adresse können Sie \
+Passkeys hinzufügen."""
+
+[[eintrag]]
+datum = 2026-12-13
 version = "0.15.3"
 bereich = "ueberall"
 titel = "Die Recherche zählt die Treffer nach ihrem Stand."

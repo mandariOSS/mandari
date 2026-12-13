@@ -50,10 +50,9 @@
 
     {% if gesperrt == "adresse" %}
     <p class="text-sm text-gray-600 dark:text-gray-400">
-        Bestätige zuerst deine E-Mail-Adresse: mit dem Link aus der E-Mail zu deiner Registrierung oder über
-        <a href="{% url 'accounts:password_reset' %}" class="font-medium text-primary-600 hover:underline dark:text-primary-400">Passwort vergessen</a>.
-        Danach kannst du hier einen Passkey hinzufügen.
+        Bestätige zuerst deine E-Mail-Adresse. Danach kannst du hier einen Passkey hinzufügen.
     </p>
+    <c-ui.button href="{% url 'accounts:adresse_bestaetigen' %}?next={{ request.get_full_path|urlencode }}" full>E-Mail-Adresse bestätigen</c-ui.button>
     {% elif gesperrt %}
     <div class="space-y-3">
         <p class="text-sm text-gray-600 dark:text-gray-400">
