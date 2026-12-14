@@ -475,9 +475,10 @@ Kommentare daraus tragen weiter „Echtheit nicht gesichert“).
   ausschließt. ML-KEM gibt es in WebCrypto noch nicht in allen Browsern (Stand 12/2026: in Chrome in Erprobung), es
   käme also eine weitere Krypto-Bibliothek dazu. Die Angriffsfläche ist kleiner als bei der Sicherung: Nachrichten an
   Geräte entfallen nach dem Abholen, die Verbindung zum Server handelt den Schlüssel schon hybrid aus (X25519MLKEM768),
-  es bleibt eine Kopie der Datenbank aus dem Zeitfenster der Zustellung. **Noch nicht entschieden;** eigener Schritt
-  unter #1924. Neu bewertet, sobald vodozemac oder die Matrix-Spezifikation ein Post-Quanten-Verfahren für Olm
-  bringt, spätestens mit dem nächsten Abgleich des Kryptokonzepts.
+  es bleibt eine Kopie der Datenbank aus dem Zeitfenster der Zustellung. **Entschieden am 14.12.2026: kein
+  Eigenbau.** mandari entwirft hier kein eigenes Protokoll und übernimmt das Post-Quanten-Verfahren für Olm mit der
+  Bibliothek, sobald vodozemac oder die Matrix-Spezifikation eines bringt. Den Stand prüft der nächste Abgleich des
+  Kryptokonzepts (#1924).
 - *Signaturen* (Ed25519 der Geräte und Identitäten): erst mit einem Quantenrechner fälschbar und nicht rückwirkend
   (Kryptokonzept 9.4, Stufe 3).
 
