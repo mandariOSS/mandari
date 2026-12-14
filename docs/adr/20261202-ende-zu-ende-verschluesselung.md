@@ -406,7 +406,8 @@ stand. Zwei Stellen der Schicht hängen an Curve25519 und damit nicht:
    jeder Kopie der Datenbank und in jeder Sicherung des Betreibers. Wer eine Kopie hat (A1, A2), errechnet mit einem
    Quantenrechner aus dem öffentlichen Schlüssel den privaten und liest alle gesicherten Inhalte.
 2. **Verteilung der Sitzungsschlüssel zwischen Geräten** (Olm): Diese Nachrichten liegen nur auf dem Server, bis das
-   Gerät sie abgeholt hat (höchstens 30 Tage), und in den Sicherungen des Betreibers aus dieser Zeit.
+   Gerät sie abgeholt hat, und in den Sicherungen des Betreibers aus dieser Zeit. Was nach 30 Tagen noch wartet,
+   löscht der nächste Lauf des Zeitplans (Standard alle sechs Stunden; fällt er aus, entsprechend später).
 
 Der Tresor ist nicht betroffen (AES-256-GCM, Schlüssel aus 160 Bit Zufall). Die Bibliothek kennt noch kein
 Post-Quanten-Verfahren: Für Olm ist keines spezifiziert, und die Schlüsselsicherung der Matrix-Schnittstelle kennt nur
