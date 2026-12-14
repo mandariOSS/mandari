@@ -225,6 +225,8 @@ def test_sicherung_aus_der_zeit_vor_der_huelle(
     sicherung = E2ESicherung.objects.get(membership=admin)
     assert sicherung.algorithmus == dienste.SICHERUNG_HUELLE and not sicherung.sitzungen.exists()
     E2ESicherung.objects.filter(pk=sicherung.pk).update(algorithmus=dienste.SICHERUNG_VERFAHREN)
+    # Auf einer Seite ohne laufende Maschine: Die Seite der Einrichtung schriebe ihren Stand im Takt wieder zurück
+    page.goto(f"{live_server.url}/robots.txt")
     page.evaluate(OHNE_HUELLE)
     _aufgabe_oeffnen(page, live_server, org, aufgabe)
     _kommentieren(page, GEHEIM)

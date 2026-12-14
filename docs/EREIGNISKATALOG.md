@@ -11491,7 +11491,7 @@ Beispiel 1:
 
 ### work.e2e_backup.create v1
 
-**Schlüsselsicherung anlegen (Ende-zu-Ende).** Legt eine neue Version der Schlüsselsicherung der eigenen Identität an (room_keys/version) und entfernt frühere Versionen. Die Quittung nennt unter version die neue Version. Neue Sicherungen entstehen nur mit der zusätzlichen Hülle (de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2); das Verfahren ohne Hülle ergibt 409. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
+**Schlüsselsicherung anlegen (Ende-zu-Ende).** Legt eine neue Version der Schlüsselsicherung der eigenen Identität an (room_keys/version) und entfernt frühere Versionen. Die Quittung nennt unter version die neue Version. Der Browser legt Sicherungen mit der zusätzlichen Hülle an (de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2); das Verfahren ohne Hülle bleibt für Seiten mit älterem Stand erlaubt, der Browser stellt eine solche Sicherung später um. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`

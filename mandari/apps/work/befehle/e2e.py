@@ -178,7 +178,8 @@ def sicherung_speichern(kontext: Kontext) -> HandlerResult:
     die zusätzliche Hülle um (Issue #1940), sobald keine Sitzung ohne Hülle mehr vorliegt.
     """
     _teilnahme(kontext)
-    vorher = dienste.sicherung_huelle(kontext.membership)[0]
+    bisher = dienste.aktuelle_sicherung(kontext.membership)
+    vorher = bisher is not None and bisher.algorithmus == dienste.SICHERUNG_HUELLE
     with fachfehler():
         antwort = dienste.sicherung_speichern(
             kontext.membership,

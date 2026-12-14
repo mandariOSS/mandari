@@ -114,9 +114,6 @@ ZU_VIELE_GERAETE: Final = "Zu viele Geräte; bitte zuerst ein altes Gerät entfe
 FREMDE_KENNUNG: Final = "Die Angaben nennen eine andere Identität oder ein anderes Gerät."
 EMPFAENGER_UNBEKANNT: Final = "Mindestens ein Empfänger nimmt nicht an der Ende-zu-Ende-Verschlüsselung teil."
 SICHERUNG_UNBEKANNT: Final = "Die Version der Schlüsselsicherung ist nicht (mehr) aktuell."
-SICHERUNG_NUR_HUELLE: Final = (
-    "Neue Schlüsselsicherungen entstehen nur noch mit zusätzlicher Hülle. Bitte laden Sie die Seite neu."
-)
 HUELLE_NOETIG: Final = (
     "Diese Schlüsselsicherung nimmt nur eingehüllte Sitzungen an. Bitte geben Sie auf der Seite "
     "„Ende-zu-Ende-Verschlüsselung“ einmal Ihre Wiederherstellungs-Passphrase ein."
@@ -720,10 +717,10 @@ def sicherung_anlegen(
     sperre(membership)
     if E2ESicherung.objects.filter(membership=membership).exists():
         pruefe_passwort(membership, passwort)
-    if algorithmus == SICHERUNG_VERFAHREN:
-        # Ein Browser mit älterem Stand der Seite: Ohne Hülle entsteht keine neue Sicherung mehr
-        raise E2EError(SICHERUNG_NUR_HUELLE, 409, "sicherung-ohne-huelle")
-    if algorithmus != SICHERUNG_HUELLE:
+    # Der Browser legt nur noch Sicherungen mit Hülle an. Das frühere Verfahren kommt von einer Seite, die über das
+    # Update hinweg offen war: Sie hat die Identität dann schon hochgeladen, eine Ablehnung ließe die Einrichtung halb
+    # fertig zurück. Der Browser stellt eine solche Sicherung später um wie jede aus der Zeit davor.
+    if algorithmus not in (SICHERUNG_HUELLE, SICHERUNG_VERFAHREN):
         raise E2EError(UNGUELTIG)
     auth = _objekt(auth_data)
     if not isinstance(auth.get("public_key"), str) or _groesse(auth) > 4_000:
@@ -755,6 +752,14 @@ def _eingehuellt(paket: Any) -> bool:
     return True
 
 
+def _erster_index(daten: Mapping[str, Any]) -> int:
+    """``first_message_index`` einer gesicherten Sitzung (fehlt er, gilt 0)."""
+    wert = daten.get("first_message_index", 0)
+    if isinstance(wert, bool) or not isinstance(wert, int) or wert < 0:
+        raise E2EError(UNGUELTIG)
+    return wert
+
+
 def _ohne_huelle(sicherung: E2ESicherung) -> Any:
     """Sitzungen der Sicherung, deren Paket keine Hülle trägt."""
     return sicherung.sitzungen.exclude(daten__session_data__has_key="huelle")
@@ -769,9 +774,9 @@ def sicherung_speichern(
     (früherer erster Index), wie in der Matrix-Schnittstelle.
 
     Zusätzliche Hülle (Issue #1940): Eine Sicherung mit dem Verfahren ``SICHERUNG_HUELLE`` nimmt nur eingehüllte
-    Sitzungen an. Eine Sicherung aus der Zeit davor nimmt beides an; eine eingehüllte Sitzung ersetzt dort die gleiche
-    ohne Hülle, nie umgekehrt. Mit ``nur_huelle`` stellt der Aufruf die Sicherung um, sobald keine Sitzung ohne Hülle
-    mehr vorliegt (sonst 409, und nichts aus dem Aufruf bleibt).
+    Sitzungen an. Eine Sicherung aus der Zeit davor nimmt beides an; bei gleichem ersten Index ersetzt dort die
+    eingehüllte Sitzung die ohne Hülle, nie umgekehrt. Mit ``nur_huelle`` stellt der Aufruf die Sicherung um, sobald
+    keine Sitzung ohne Hülle mehr vorliegt (sonst 409, und nichts aus dem Aufruf bleibt).
     """
     sicherung = E2ESicherung.objects.select_for_update().filter(membership=membership, version=version).first()
     if sicherung is None or sicherung != aktuelle_sicherung(membership):
@@ -793,6 +798,7 @@ def sicherung_speichern(
             huelle = _eingehuellt(daten["session_data"])
             if not huelle and groesse > MAX_SITZUNG:
                 raise E2EError(ZU_GROSS)
+            neu = _erster_index(daten)
             if umgestellt and not huelle:
                 raise E2EError(HUELLE_NOETIG, 409, "huelle-noetig")
             vorhanden = sicherung.sitzungen.filter(raum=raum, sitzung=sitzung).first()
@@ -803,10 +809,11 @@ def sicherung_speichern(
                 E2ESicherungsSitzung.objects.create(sicherung=sicherung, raum=raum, sitzung=sitzung, daten=daten)
                 continue
             bisher_huelle = "huelle" in _objekt(vorhanden.daten.get("session_data"))
-            neu = int(daten.get("first_message_index", 0))
             alt = int(vorhanden.daten.get("first_message_index", 0))
-            # Besser ist der frühere erste Index; bei gleichem Index gewinnt die Hülle, und sie geht nie wieder verloren
-            if (neu < alt and (huelle or not bisher_huelle)) or (neu == alt and huelle and not bisher_huelle):
+            # Besser ist der frühere erste Index, auch ohne Hülle: Sonst fehlte der Sicherung der Anfang der Sitzung,
+            # und das Gerät hielte sie für gesichert (umstellen lässt sie sich dann erst, wenn auch diese Sitzung
+            # eingehüllt ist). Bei gleichem Index gewinnt die Hülle.
+            if neu < alt or (neu == alt and huelle and not bisher_huelle):
                 vorhanden.daten = daten
                 vorhanden.save(update_fields=["daten"])
     sicherung.etag += 1

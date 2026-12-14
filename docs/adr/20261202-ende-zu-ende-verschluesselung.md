@@ -436,16 +436,24 @@ das Verfahren mit Curve25519.
     bräuchte aber ein neues Format des Tresors und beim Umstellen zusätzlich das Passwort des Kontos.
 - **Auf dem Gerät** liegt der Schlüssel der Hülle neben dem Zufallswert für den Speicher der Bibliothek
   (`localStorage`), also mit demselben Schutz wie die Sitzungsschlüssel selbst (A6).
-- **Verfahren der Sicherung:** `de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2`. Neue Sicherungen entstehen
-  nur noch so (`work.e2e_backup.create` lehnt das Verfahren ohne Hülle mit 409 ab), und eine solche Sicherung nimmt nur
-  eingehüllte Sitzungen an.
+- **Verfahren der Sicherung:** `de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2`. Der Browser legt
+  Sicherungen nur noch so an, und eine solche Sicherung nimmt nur eingehüllte Sitzungen an. Das Verfahren ohne Hülle
+  nimmt `work.e2e_backup.create` weiter an: Es kommt nur noch von einer Seite, die über das Update hinweg offen war,
+  und die hat ihre Identität dann schon hochgeladen. Eine Ablehnung ließe die Einrichtung halb fertig zurück; so
+  entsteht eine Sicherung wie aus der Zeit davor, die der Browser nach dem Neuladen umstellt.
 - **Bestehende Sicherungen** stellt der Browser um, sobald er die Passphrase hat: bei der Wiederherstellung auf einem
   neuen Gerät von selbst, auf einem schon eingerichteten Gerät nach einmaliger Eingabe auf der Seite
   „Ende-zu-Ende-Verschlüsselung“. Er lädt die gesicherten Pakete, hüllt jedes ein (das Paket der Bibliothek bleibt,
-  wie es ist) und sendet sie mit `require_envelope` zurück. Eine eingehüllte Sitzung ersetzt die gleiche ohne Hülle,
-  nie umgekehrt; liegt keine Sitzung ohne Hülle mehr vor, stellt der Schlüsseldienst das Verfahren um. Ein weiteres
-  Gerät derselben Person, das den Schlüssel der Hülle noch nicht hat, sichert ab dann nichts mehr, bis die Person die
-  Passphrase auch dort eingibt; die Seite sagt das. Ohne Eingabe bleibt eine bestehende Sicherung nutzbar wie bisher.
+  wie es ist) und sendet sie zurück; der letzte Aufruf trägt `require_envelope`. Bis dahin gilt die Regel der
+  Matrix-Schnittstelle (der frühere erste Index gewinnt), bei gleichem Index ersetzt die eingehüllte Sitzung die ohne
+  Hülle, nie umgekehrt. Liegt keine Sitzung ohne Hülle mehr vor, stellt der Schlüsseldienst das Verfahren um. Ein
+  weiteres Gerät derselben Person, das den Schlüssel der Hülle noch nicht hat, sichert ab dann nichts mehr, bis die
+  Person die Passphrase auch dort eingibt; die Seite sagt das. Was es in der Zwischenzeit erzeugt, sichert das Gerät
+  mit dem Schlüssel, sobald es die Sitzung empfangen hat. Ohne Eingabe bleibt eine bestehende Sicherung nutzbar wie
+  bisher.
+- **Nur die eigene Sicherung:** Ein Gerät stellt nur die Sicherung um, deren Version seine Bibliothek nutzt. Nach
+  einem Neueinrichten auf einem anderen Gerät gehört sein Schlüssel der Hülle noch zur früheren Passphrase; was er
+  einhüllte, öffnete die neue nicht.
 - **Lesen:** erst die Hülle, dann das Paket der Bibliothek. Sitzungen ohne Hülle liest der Browser weiter.
 
 **Was der Schritt leistet.** Ab der Umstellung enthält keine Kopie der Datenbank mehr eine gesicherte Sitzung, die
@@ -457,6 +465,8 @@ Kommentare daraus tragen weiter „Echtheit nicht gesichert“).
 
 - *Rückwirkend:* Kopien aus der Zeit vor der Umstellung (etwa Sicherungen des Betreibers bis zum Ende ihrer
   Aufbewahrung) enthalten die Pakete ohne Hülle.
+- *Frühere Sicherung nach einem Neueinrichten:* Sie bleibt bis zu 30 Tage liegen, wie sie war. Stammt sie aus der
+  Zeit vor der Hülle, lässt sie sich nicht mehr umstellen (Sitzungen nimmt nur die aktuelle Version an).
 - *Verteilung zwischen Geräten (Punkt 2 oben)* bleibt klassisch. Bewertet wurde eine eigene hybride Hülle um die
   Nachrichten an Geräte: je Gerät ein Schlüsselpaar ML-KEM-768, vom Gerät signiert, und AES-256-GCM um das
   Olm-Chiffrat. Anders als die Hülle der Sicherung wäre das ein eigenes Protokoll mit asymmetrischem Teil
@@ -473,9 +483,12 @@ Kommentare daraus tragen weiter „Echtheit nicht gesichert“).
 **Rückschritt auf eine Version ohne Hülle.** Eingerichtete Geräte arbeiten weiter (ihre Sitzungen liegen lokal). Eine
 Wiederherstellung mit dem älteren Stand liest eingehüllte Sitzungen nicht; nach dem erneuten Update liest eine neue
 Wiederherstellung sie wieder. Sitzungen, die der ältere Stand ohne Hülle in eine umgestellte Sicherung schreibt, meldet
-die Statusabfrage (`sicherung_ungehuellt`), und das nächste Gerät mit dem Schlüssel der Hülle hüllt sie ein.
+die Statusabfrage (`sicherung_ungehuellt`), und das nächste Gerät, das diese Sicherung nutzt und den Schlüssel der
+Hülle hat, hüllt sie ein.
 
 **Prüfung.** `frontend/e2e/test/huelle.test.mjs` (Ableitung und Hülle gegen eine unabhängige Rechnung, falscher
 Schlüssel, andere Sitzung, verändertes Chiffrat), `apps/work/tests/test_befehle_e2e.py` (Annahmeregeln, Umstellung,
-Status), `tests_e2e/test_e2e_kommentare.py` (neue Sicherung nur mit Hülle; Umstellung einer früheren Sicherung auf
-beiden Wegen; ein neues Gerät liest den früheren Kommentar).
+Status, Sitzungen ohne Hülle nach einem Rückschritt), `tests_e2e/test_e2e_kommentare.py` (neue Sicherung mit Hülle;
+Umstellung einer früheren Sicherung auf beiden Wegen; ein neues Gerät liest den früheren Kommentar). Nicht durch einen
+Browsertest gedeckt sind zwei Tabs oder Geräte gleichzeitig, das Nachholen einer unterbrochenen Umstellung und das
+Einlesen der früheren Sicherung nach einem Neueinrichten.

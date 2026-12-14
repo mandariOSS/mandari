@@ -74,15 +74,17 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
   (`E2ETresor.vorher`, `vorher_bis`) oder bis `work.e2e_backup.discard_previous`. Mit der früheren Passphrase liest
   ein eingerichtetes Gerät die Sitzungen daraus ein (Seite „Ende-zu-Ende-Verschlüsselung“), die frühere Identität
   nicht.
-- **Sicherung nur mit Hülle (#1940):** Neue Sicherungen entstehen nur mit dem Verfahren
-  `de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2` (das frühere ergibt 409 `sicherung-ohne-huelle`); eine
-  solche Sicherung nimmt nur eingehüllte Sitzungen an (sonst 409 `huelle-noetig`). Der Server prüft die Form der Hülle
-  (`huelle`, `v`, `iv`, `ciphertext`), öffnen kann er sie nicht. Eine eingehüllte Sitzung darf 24 kB groß sein statt
-  16 kB (Base64 vergrößert das Paket um ein Drittel). Eine Sicherung aus der Zeit davor nimmt beides an: Eine
-  eingehüllte Sitzung ersetzt die gleiche ohne Hülle (gleicher oder früherer erster Index), nie umgekehrt. Mit
+- **Sicherung mit Hülle (#1940):** Der Browser legt Sicherungen mit dem Verfahren
+  `de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2` an; eine solche Sicherung nimmt nur eingehüllte Sitzungen
+  an (sonst 409 `huelle-noetig`). Der Server prüft die Form der Hülle (`huelle`, `v`, `iv`, `ciphertext`), öffnen kann
+  er sie nicht. Eine eingehüllte Sitzung darf 24 kB groß sein statt 16 kB (Base64 vergrößert das Paket um ein
+  Drittel). Eine Sicherung aus der Zeit davor nimmt beides an: Der frühere erste Index gewinnt wie in der
+  Matrix-Schnittstelle, bei gleichem Index ersetzt die eingehüllte Sitzung die ohne Hülle, nie umgekehrt. Mit
   `require_envelope` stellt `work.e2e_backup.store_keys` sie um, sobald keine Sitzung ohne Hülle mehr vorliegt (sonst
   409 `huelle-offen`, und aus dem Aufruf bleibt nichts). Die Statusabfrage nennt `sicherung_huelle` und
-  `sicherung_ungehuellt`.
+  `sicherung_ungehuellt`. Das frühere Verfahren nimmt `work.e2e_backup.create` weiter an: Eine Seite, die über das
+  Update hinweg offen war, hat die Identität schon hochgeladen, eine Ablehnung ließe die Einrichtung halb fertig
+  zurück. Eine solche Sicherung stellt der Browser um wie jede aus der Zeit davor.
 - **Ersetzen nur mit Passwort:** Eine bestehende Identität, Sicherung oder einen bestehenden Tresor ersetzt nur, wer
   das Passwort des Kontos mitschickt (`password`, sonst 403). Ein neues Gerät und eine neue Identität meldet der
   Server als Sicherheitshinweis auf der Kontoseite und per Mail.
@@ -118,8 +120,12 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
   den Speicher der Bibliothek). Vor dem Hochladen hüllt er jedes Paket der Bibliothek ein, nach dem Abruf nimmt er die
   Hülle ab und übergibt das Paket der Bibliothek. Ein Gerät, das vor der Hülle eingerichtet wurde, zeigt auf der Seite
   „Schlüsselsicherung zusätzlich absichern“: Nach Eingabe der Passphrase (sie gilt als richtig, wenn sie den Tresor
-  öffnet) hüllt es alle gesicherten Sitzungen ein und stellt die Sicherung um. Hat ein anderes Gerät der Person schon
-  umgestellt, sichert dieses bis zur Eingabe nichts mehr; Lesen und Schreiben von Kommentaren gehen weiter.
+  öffnet) liest es eingehüllte Sitzungen anderer Geräte ein, hüllt alle übrigen gesicherten Sitzungen ein und stellt
+  die Sicherung um. Hat ein anderes Gerät der Person schon umgestellt, sichert dieses bis zur Eingabe nichts mehr;
+  Lesen und Schreiben von Kommentaren gehen weiter. Ein Gerät stellt nur die Sicherung um, die es selbst nutzt (Version
+  aus der Bibliothek): Nach einem Neueinrichten auf einem anderen Gerät gehört sein Schlüssel der Hülle noch zur
+  früheren Passphrase. Den Schlüssel der Hülle überschreibt ein zweiter offener Tab mit älterem Stand nicht
+  (`lokalSchreiben`).
 - Bestätigen: per Emoji-Vergleich (`vergleich.ts`) oder nach dem Vergleich der Sicherheitsnummer. Beim
   Emoji-Vergleich öffnen beide die Seite; wer anfragt, schickt `m.key.verification.request` an jedes Gerät der anderen
   Person, das erste Gerät, das annimmt, zählt (die übrigen Anfragen zieht der Browser zurück). Die Anfragende startet

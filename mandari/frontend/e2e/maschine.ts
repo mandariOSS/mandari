@@ -204,7 +204,16 @@ export class E2EMaschine {
 
   /** Dieses Gerät kennt den Schlüssel der zusätzlichen Hülle um die Schlüsselsicherung. */
   get abgesichert(): boolean {
-    return !!this.lokal.huelle
+    return !!this.huelleLokal()
+  }
+
+  /** Schlüssel der Hülle; ein anderer Tab dieses Geräts kann ihn seit dem Laden der Seite abgelegt haben. */
+  private huelleLokal(): string | undefined {
+    if (!this.lokal.huelle) {
+      const frisch = lokalLesen(this.status.kennung)
+      if (frisch?.huelle && frisch.geraet === this.lokal.geraet) this.lokal.huelle = frisch.huelle
+    }
+    return this.lokal.huelle
   }
 
   /**
@@ -411,7 +420,7 @@ export class E2EMaschine {
    * lädt wie bisher hoch, solange die Sicherung das annimmt.
    */
   private async eingehuellt(raeume: Raeume): Promise<Raeume> {
-    const schluessel = this.lokal.huelle
+    const schluessel = this.huelleLokal()
     if (!schluessel) return raeume
     for (const [raum, eintrag] of Object.entries(raeume)) {
       for (const [sitzung, daten] of Object.entries(eintrag.sessions || {})) {
@@ -427,11 +436,15 @@ export class E2EMaschine {
    * Sicherung auf die Hülle umstellen: alle Sitzungen ohne Hülle einhüllen (das Paket der Bibliothek bleibt, wie es
    * ist) und dem Schlüsseldienst sagen, dass er ab jetzt nur noch eingehüllte annimmt. Liefert die Anzahl. Läuft
    * innerhalb von `nacheinander`.
+   *
+   * Nur für die Sicherung, die dieses Gerät selbst nutzt: Nach einem Neueinrichten auf einem anderen Gerät gehört der
+   * Schlüssel der Hülle hier noch zur früheren Passphrase, und was er einhüllt, öffnet die neue nicht.
    */
   private async sicherungUmstellen(): Promise<number> {
-    const schluessel = this.lokal.huelle
+    const schluessel = this.huelleLokal()
     const info = await abfrage<{ version: string; algorithm: string }>(this.org, 'sicherung/')
     if (!schluessel || !info) return 0
+    if ((await this.m.getBackupKeys()).backupVersion !== info.version) return 0
     const gesichert = await abfrage<{ rooms: Raeume }>(
       this.org,
       'sicherung/sitzungen/',
@@ -487,11 +500,28 @@ export class E2EMaschine {
       } catch {
         throw new E2EHinweis('passphrase', 'Die Wiederherstellungs-Passphrase passt nicht.')
       }
+      // Die Passphrase gehört zur aktuellen Sicherung; dieses Gerät muss dieselbe nutzen (siehe `sicherungUmstellen`)
+      const info = await abfrage<{ version: string }>(this.org, 'sicherung/')
+      const eigene = await this.m.getBackupKeys()
+      if (!info || !eigene.decryptionKey || eigene.backupVersion !== info.version) {
+        throw new E2EHinweis(
+          'sicherung',
+          'Die Schlüsselsicherung auf dem Server passt nicht zu diesem Gerät. Entfernen Sie es unter „Ihre Geräte“ und stellen Sie es mit Ihrer Passphrase wieder her.',
+        )
+      }
       this.lokal.huelle = await huellschluessel(passphrase, this.status.organisation, this.status.kennung)
       lokalSchreiben(this.status.kennung, this.lokal)
+      const nachholen = async (was: string, ablauf: () => Promise<unknown>) => {
+        // Schlüssel und Umstellung stehen dann schon; der Rest holt das nächste Öffnen oder Senden nach
+        await ablauf().catch((fehler) => console.warn(`Ende-zu-Ende-Verschlüsselung: ${was} gescheitert`, fehler))
+      }
+      // Eingehüllte Sitzungen anderer Geräte, die dieses bisher nicht öffnen konnte
+      await nachholen('Einlesen der Sicherung', () =>
+        this.sitzungenEinlesen(eigene.decryptionKey as Krypto.BackupDecryptionKey, info.version, this.lokal.huelle),
+      )
       const anzahl = await this.sicherungUmstellen()
-      // Was dieses Gerät seit der Umstellung nicht sichern konnte, jetzt nachholen
-      await this.sichern()
+      // Was dieses Gerät seit der Umstellung nicht sichern konnte
+      await nachholen('Schlüsselsicherung', () => this.sichern())
       return anzahl
     })
   }
@@ -499,7 +529,7 @@ export class E2EMaschine {
   /** Neue Megolm-Sitzungen in die Schlüsselsicherung (eingepackt mit dem öffentlichen Sicherungsschlüssel). */
   private async sichern(): Promise<void> {
     // Ohne Schlüssel der Hülle nimmt eine umgestellte Sicherung nichts an: erst nach „Absichern“ auf diesem Gerät
-    if (this.status.sicherung_huelle && !this.lokal.huelle) return
+    if (this.status.sicherung_huelle && !this.huelleLokal()) return
     for (let runde = 0; runde < 20; runde++) {
       const anfrage = await this.m.backupRoomKeys()
       if (!anfrage) return
@@ -640,9 +670,11 @@ export class E2EMaschine {
       if (eigenes) await maschine.sende(await eigenes.verify())
       await maschine.sicherungLaden(teil)
       // Sicherung aus der Zeit vor der Hülle: jetzt umstellen, die Passphrase liegt ohnehin vor
-      await maschine
-        .sicherungUmstellen()
-        .catch((fehler) => console.warn('Ende-zu-Ende-Verschlüsselung: Umstellen der Sicherung gescheitert', fehler))
+      if (status.sicherung && (!status.sicherung_huelle || status.sicherung_ungehuellt)) {
+        await maschine
+          .sicherungUmstellen()
+          .catch((fehler) => console.warn('Ende-zu-Ende-Verschlüsselung: Umstellen der Sicherung gescheitert', fehler))
+      }
       maschine.mitleserMerken(await maschine.mitglieder())
       maschinen.set(org, Promise.resolve(maschine))
       return maschine

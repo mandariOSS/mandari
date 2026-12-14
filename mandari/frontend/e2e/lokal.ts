@@ -42,8 +42,16 @@ export function lokalLesen(kennung: string): LokaleDaten | null {
   }
 }
 
+/**
+ * Schreibt den ganzen Eintrag. Jeder Tab hält seinen Stand vom Laden der Seite: Den Schlüssel der Hülle, den ein
+ * anderer Tab desselben Geräts inzwischen abgelegt hat („Absichern“), überschreibt ein älterer Stand deshalb nie.
+ */
 export function lokalSchreiben(kennung: string, daten: LokaleDaten): void {
   try {
+    if (!daten.huelle) {
+      const vorhanden = lokalLesen(kennung)
+      if (vorhanden?.huelle && vorhanden.geraet === daten.geraet) daten.huelle = vorhanden.huelle
+    }
     window.localStorage.setItem(PRAEFIX + kennung, JSON.stringify(daten))
   } catch {
     // Ohne Speicher (privates Fenster): das Gerät gilt beim nächsten Laden als nicht eingerichtet
