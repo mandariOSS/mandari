@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mandari:command:work.e2e_backup.create:v1",
   "title": "Schlüsselsicherung anlegen (Ende-zu-Ende)",
-  "description": "Legt eine neue Version der Schlüsselsicherung der eigenen Identität an (room_keys/version) und entfernt frühere Versionen. Die Quittung nennt unter version die neue Version. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
+  "description": "Legt eine neue Version der Schlüsselsicherung der eigenen Identität an (room_keys/version) und entfernt frühere Versionen. Die Quittung nennt unter version die neue Version. Der Browser legt Sicherungen mit der zusätzlichen Hülle an (de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2); das Verfahren ohne Hülle bleibt für Seiten mit älterem Stand erlaubt, der Browser stellt eine solche Sicherung später um. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
   "x-kind": "command",
   "x-owner": "apps.work",
   "x-visibility": "intern",
@@ -15,10 +15,11 @@
   "properties": {
     "algorithm": {
       "title": "Verfahren",
-      "description": "Verfahren der Sicherung.",
+      "description": "Verfahren der Sicherung. Mit de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2 liegt um jede gesicherte Sitzung zusätzlich eine Hülle aus AES-256-GCM, deren Schlüssel der Browser aus der Wiederherstellungs-Passphrase ableitet.",
       "type": "string",
       "enum": [
-        "m.megolm_backup.v1.curve25519-aes-sha2"
+        "m.megolm_backup.v1.curve25519-aes-sha2",
+        "de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2"
       ]
     },
     "auth_data": {
@@ -39,7 +40,7 @@
   },
   "examples": [
     {
-      "algorithm": "m.megolm_backup.v1.curve25519-aes-sha2",
+      "algorithm": "de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2",
       "auth_data": "{\"public_key\":\"hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo\",\"signatures\":{}}"
     }
   ]

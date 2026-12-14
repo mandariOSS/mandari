@@ -194,6 +194,11 @@ export const e2eEinrichtung = defineComponent(() => ({
   /** Dasselbe als Datum für die Anzeige (der CSP-Build von Alpine wertet `new Date(…)` nicht aus) */
   vorherigeBis: '',
   vorherPassphrase: '',
+  /** Dieses Gerät kennt den Schlüssel der zusätzlichen Hülle um die Schlüsselsicherung noch nicht (#1940) */
+  absichern: false,
+  /** Ein anderes Gerät hat die Sicherung schon umgestellt: Dieses sichert bis zur Eingabe nichts mehr */
+  sicherungUmgestellt: false,
+  absichernPassphrase: '',
   aufbewahrt: false,
   eingabe: '',
   gemeinsam: false,
@@ -339,6 +344,8 @@ export const e2eEinrichtung = defineComponent(() => ({
       const maschine = await E2EMaschine.fuer(this.org, true)
       this.eingerichtet = !!maschine
       this.geraet = maschine?.geraet || ''
+      this.absichern = !!maschine && !maschine.abgesichert && !!status.sicherung
+      this.sicherungUmgestellt = !!status.sicherung_huelle
       if (maschine) {
         this.nummer = await maschine.eigeneSicherheitsnummer()
         const gruppe = await maschine.gruppeLaden()
@@ -427,6 +434,22 @@ export const e2eEinrichtung = defineComponent(() => ({
       const anzahl = await maschine.vorherigeEinlesen(passphrase)
       this.vorherPassphrase = ''
       this.meldung = `${anzahl} frühere Schlüssel eingelesen. Frühere Kommentare sind auf diesem Gerät wieder lesbar.`
+    })
+  },
+
+  /** Schon eingerichtetes Gerät: Schlüssel der zusätzlichen Hülle ableiten und die Sicherung umstellen. */
+  async sicherungAbsichern(): Promise<void> {
+    await this.arbeiten(async () => {
+      const { passphraseLesen } = await import('../e2e/tresor')
+      const passphrase = passphraseLesen(this.absichernPassphrase)
+      if (!passphrase) throw new Error('Die Passphrase hat 32 Zeichen (Buchstaben und Ziffern).')
+      const { E2EMaschine } = await maschinenmodul()
+      const maschine = await E2EMaschine.fuer(this.org)
+      if (!maschine) throw new Error('Auf diesem Gerät ist die Ende-zu-Ende-Verschlüsselung nicht eingerichtet.')
+      await maschine.sicherungAbsichern(passphrase)
+      this.absichernPassphrase = ''
+      this.meldung = 'Schlüsselsicherung zusätzlich abgesichert.'
+      await this.neuLaden()
     })
   },
 

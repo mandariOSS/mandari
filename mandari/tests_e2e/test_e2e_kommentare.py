@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Ende-zu-Ende verschlüsselte Kommentare an Aufgaben im Browser (Issue #1697).
+Ende-zu-Ende verschlüsselte Kommentare an Aufgaben im Browser (Issue #1697), Schlüsselsicherung mit zusätzlicher
+Hülle (Issue #1940).
 
 Echte Kryptografie der Bibliothek (``@matrix-org/matrix-sdk-crypto-wasm``) in zwei bzw. drei Browserkontexten:
 
@@ -12,6 +13,9 @@ Echte Kryptografie der Bibliothek (``@matrix-org/matrix-sdk-crypto-wasm``) in zw
 4. Ein neues Gerät von Anna liest nach der Wiederherstellung mit der Passphrase den früheren Kommentar (aus der
    Schlüsselsicherung, gekennzeichnet als „Echtheit nicht gesichert“).
 5. Nach dem Austritt von Ben beginnt eine neue Megolm-Sitzung, und Bens Geräte sind entfernt.
+
+Die Schlüsselsicherung liegt dabei in der zusätzlichen Hülle. Eine Sicherung aus der Zeit davor stellt der Browser um:
+auf dem eingerichteten Gerät nach Eingabe der Passphrase, auf einem neuen Gerät bei der Wiederherstellung.
 """
 
 from __future__ import annotations
@@ -24,7 +28,8 @@ from typing import Any
 import pytest
 from playwright.sync_api import expect
 
-from apps.work.e2e.models import E2EGeraet, E2EGeraeteNachricht, E2ESicherungsSitzung, E2ETresor
+from apps.work.e2e import dienste
+from apps.work.e2e.models import E2EGeraet, E2EGeraeteNachricht, E2ESicherung, E2ESicherungsSitzung, E2ETresor
 from apps.work.faction.models import FactionAuditLog
 from apps.work.notifications.models import Notification
 from apps.work.tasks.models import Task, TaskActivity
@@ -63,6 +68,28 @@ def _einrichten(page: Any, live_server: Any, org: Any) -> str:
     page.get_by_role("button", name="Fertig").click()
     expect(page.locator("[data-e2e-nummer]")).not_to_be_empty(timeout=30000)
     return text
+
+
+def _wiederherstellen(page: Any, live_server: Any, org: Any, passphrase: str) -> None:
+    """Neues Gerät: Seite „Ende-zu-Ende-Verschlüsselung“, Passphrase eingeben, warten bis eingerichtet."""
+    page.goto(f"{live_server.url}/work/{org.slug}/e2e/")
+    wait_for_bundle(page)
+    page.get_by_role("textbox", name="Wiederherstellungs-Passphrase").fill(passphrase.lower())
+    page.get_by_role("button", name="Wiederherstellen").click()
+    page.wait_for_function(
+        "() => { const d = window.Alpine.$data(document.querySelector('[data-e2e-seite]'));"
+        " return (d.eingerichtet && !d.laden) || !!d.fehler; }",
+        timeout=60000,
+    )
+    fehler = page.evaluate("() => window.Alpine.$data(document.querySelector('[data-e2e-seite]')).fehler")
+    assert not fehler, fehler
+    expect(page.locator("[data-e2e-nummer]")).not_to_be_empty(timeout=30000)
+
+
+def _pakete(mitglied: Any) -> list[dict[str, Any]]:
+    """Die gesicherten Sitzungen der aktuellen Sicherung, je das Paket (``session_data``)."""
+    sicherung = E2ESicherung.objects.filter(membership=mitglied).latest("version")
+    return [eintrag.daten["session_data"] for eintrag in sicherung.sitzungen.all()]
 
 
 def _aufgabe_oeffnen(page: Any, live_server: Any, org: Any, aufgabe: Task) -> None:
@@ -132,6 +159,9 @@ def test_verschluesselte_kommentare_ende_zu_ende(
     kommentar = TaskActivity.objects.get(task=aufgabe, activity_type="comment")
     assert kommentar.content == "" and kommentar.e2e_inhalt
     _nirgends_im_klartext(GEHEIM)
+    # Die Sicherung entsteht mit Hülle: Das Paket der Bibliothek (ephemeral, mac) liegt nie offen auf dem Server
+    assert E2ESicherung.objects.get(membership=anna).algorithmus == dienste.SICHERUNG_HUELLE
+    assert _pakete(anna) and all(sorted(p) == ["ciphertext", "huelle", "iv", "v"] for p in _pakete(anna))
 
     _aufgabe_oeffnen(seite_ben, live_server, org, aufgabe)
     expect(seite_ben.locator("[data-e2e-kommentar]").first).to_contain_text(GEHEIM, timeout=30000)
@@ -148,18 +178,7 @@ def test_verschluesselte_kommentare_ende_zu_ende(
 
     # 4. Neues Gerät: Wiederherstellung mit der Passphrase, früherer Kommentar lesbar
     neues_geraet = _seite(new_context, live_server, anna.user.email, ADMIN_PASSWORD)
-    neues_geraet.goto(f"{live_server.url}/work/{org.slug}/e2e/")
-    wait_for_bundle(neues_geraet)
-    neues_geraet.get_by_role("textbox", name="Wiederherstellungs-Passphrase").fill(passphrase_anna.lower())
-    neues_geraet.get_by_role("button", name="Wiederherstellen").click()
-    neues_geraet.wait_for_function(
-        "() => { const d = window.Alpine.$data(document.querySelector('[data-e2e-seite]'));"
-        " return (d.eingerichtet && !d.laden) || !!d.fehler; }",
-        timeout=60000,
-    )
-    fehler = neues_geraet.evaluate("() => window.Alpine.$data(document.querySelector('[data-e2e-seite]')).fehler")
-    assert not fehler, fehler
-    expect(neues_geraet.locator("[data-e2e-nummer]")).not_to_be_empty(timeout=30000)
+    _wiederherstellen(neues_geraet, live_server, org, passphrase_anna)
     assert E2EGeraet.objects.filter(membership=anna).count() == 2
     _aufgabe_oeffnen(neues_geraet, live_server, org, aufgabe)
     wiederhergestellt = neues_geraet.locator("[data-e2e-kommentar]").first
@@ -181,12 +200,80 @@ def test_verschluesselte_kommentare_ende_zu_ende(
     problems.assert_clean("Ende-zu-Ende-Kommentare")
 
 
+#: Vergisst auf dem Gerät den Schlüssel der Hülle (Stand eines Geräts, das vor #1940 eingerichtet wurde)
+OHNE_HUELLE = """() => {
+  for (const name of Object.keys(localStorage)) {
+    if (!name.startsWith('mandari-e2e:v1:')) continue
+    const daten = JSON.parse(localStorage.getItem(name))
+    delete daten.huelle
+    localStorage.setItem(name, JSON.stringify(daten))
+  }
+}"""
+
+
+@pytest.mark.parametrize("weg", ["absichern", "wiederherstellen"])
+def test_sicherung_aus_der_zeit_vor_der_huelle(
+    new_context: Any, live_server: Any, admin: Any, page: Any, problems: BrowserProblems, weg: str
+) -> None:
+    org = admin.organization
+    dienste.setze_aktiv(org, True)
+    aufgabe = Task.objects.create(organization=org, created_by=admin, title="Rede", visibility="organization")
+    login_per_cookie(page, live_server.url, admin.user.email, ADMIN_PASSWORD)
+    passphrase = _einrichten(page, live_server, org)
+
+    # Stand vor der Hülle herstellen: Die Sicherung nimmt Pakete ohne Hülle an, das Gerät kennt deren Schlüssel nicht
+    sicherung = E2ESicherung.objects.get(membership=admin)
+    assert sicherung.algorithmus == dienste.SICHERUNG_HUELLE and not sicherung.sitzungen.exists()
+    E2ESicherung.objects.filter(pk=sicherung.pk).update(algorithmus=dienste.SICHERUNG_VERFAHREN)
+    # Auf einer Seite ohne laufende Maschine: Die Seite der Einrichtung schriebe ihren Stand im Takt wieder zurück
+    page.goto(f"{live_server.url}/robots.txt")
+    page.evaluate(OHNE_HUELLE)
+    _aufgabe_oeffnen(page, live_server, org, aufgabe)
+    _kommentieren(page, GEHEIM)
+    expect(page.locator("[data-e2e-kommentar]").first).to_contain_text(GEHEIM, timeout=30000)
+    assert _pakete(admin) and all("huelle" not in p and "ephemeral" in p for p in _pakete(admin))
+
+    absichern = page.get_by_role("heading", name="Schlüsselsicherung zusätzlich absichern")
+    if weg == "absichern":
+        # Das eingerichtete Gerät bittet einmal um die Passphrase und stellt die Sicherung um
+        page.goto(f"{live_server.url}/work/{org.slug}/e2e/")
+        wait_for_bundle(page)
+        expect(absichern).to_be_visible(timeout=30000)
+        page.get_by_role("textbox", name="Wiederherstellungs-Passphrase").fill("AAAA " * 8)
+        page.get_by_role("button", name="Absichern").click()
+        expect(page.locator("[data-e2e-seite]").get_by_role("alert")).to_contain_text("passt nicht", timeout=30000)
+        assert all("huelle" not in p for p in _pakete(admin))
+        page.get_by_role("textbox", name="Wiederherstellungs-Passphrase").fill(passphrase)
+        page.get_by_role("button", name="Absichern").click()
+        expect(page.locator("[data-e2e-seite]").get_by_role("status")).to_contain_text(
+            "Schlüsselsicherung zusätzlich abgesichert", timeout=60000
+        )
+        expect(absichern).to_have_count(0)
+
+    # Ein neues Gerät liest den früheren Kommentar; ohne den Schritt davor stellt es die Sicherung selbst um
+    neues_geraet = _seite(new_context, live_server, admin.user.email, ADMIN_PASSWORD)
+    _wiederherstellen(neues_geraet, live_server, org, passphrase)
+    sicherung.refresh_from_db()
+    assert sicherung.algorithmus == dienste.SICHERUNG_HUELLE
+    assert _pakete(admin) and all(sorted(p) == ["ciphertext", "huelle", "iv", "v"] for p in _pakete(admin))
+    _aufgabe_oeffnen(neues_geraet, live_server, org, aufgabe)
+    expect(neues_geraet.locator("[data-e2e-kommentar]").first).to_contain_text(GEHEIM, timeout=30000)
+    _nirgends_im_klartext(GEHEIM)
+
+    if weg == "wiederherstellen":
+        # Das erste Gerät kennt den Schlüssel der Hülle noch nicht: Es sagt, dass es bis zur Eingabe nichts sichert
+        page.goto(f"{live_server.url}/work/{org.slug}/e2e/")
+        wait_for_bundle(page)
+        expect(absichern).to_be_visible(timeout=30000)
+        expect(page.get_by_text("Ein anderes Ihrer Geräte hat die Sicherung schon umgestellt.")).to_be_visible()
+
+    problems.assert_clean("Schlüsselsicherung aus der Zeit vor der Hülle")
+
+
 @pytest.mark.parametrize("neu", [True], ids=["neu"])
 def test_kommentar_im_neuen_erscheinungsbild(
     live_server: Any, admin: Any, page: Any, problems: BrowserProblems, neu: bool
 ) -> None:
-    from apps.work.e2e import dienste
-
     org = admin.organization
     org.work_new_design = neu
     org.save(update_fields=["work_new_design"])

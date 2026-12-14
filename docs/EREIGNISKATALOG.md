@@ -11491,7 +11491,7 @@ Beispiel 1:
 
 ### work.e2e_backup.create v1
 
-**Schlüsselsicherung anlegen (Ende-zu-Ende).** Legt eine neue Version der Schlüsselsicherung der eigenen Identität an (room_keys/version) und entfernt frühere Versionen. Die Quittung nennt unter version die neue Version. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
+**Schlüsselsicherung anlegen (Ende-zu-Ende).** Legt eine neue Version der Schlüsselsicherung der eigenen Identität an (room_keys/version) und entfernt frühere Versionen. Die Quittung nennt unter version die neue Version. Der Browser legt Sicherungen mit der zusätzlichen Hülle an (de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2); das Verfahren ohne Hülle bleibt für Seiten mit älterem Stand erlaubt, der Browser stellt eine solche Sicherung später um. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -11500,7 +11500,7 @@ Beispiel 1:
 
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
-| `algorithm` | ja | Code: `m.megolm_backup.v1.curve25519-aes-sha2` | Verfahren der Sicherung. |
+| `algorithm` | ja | Code: `m.megolm_backup.v1.curve25519-aes-sha2`, `de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2` | Verfahren der Sicherung. Mit de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2 liegt um jede gesicherte Sitzung zusätzlich eine Hülle aus AES-256-GCM, deren Schlüssel der Browser aus der Wiederherstellungs-Passphrase ableitet. |
 | `auth_data` | ja, Inhalt | Zeichenkette (höchstens 4000 Zeichen) | JSON-Text mit public_key und signatures des öffentlichen Sicherungsschlüssels. |
 | `password` | nein, Inhalt | Zeichenkette (höchstens 1000 Zeichen) | Passwort des eigenen Kontos; nur nötig, wenn bestehende Schlüssel ersetzt werden. |
 
@@ -11508,7 +11508,7 @@ Beispiel 1:
 
 ```json
 {
-  "algorithm": "m.megolm_backup.v1.curve25519-aes-sha2",
+  "algorithm": "de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2",
   "auth_data": "{\"public_key\":\"hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo\",\"signatures\":{}}"
 }
 ```
@@ -11532,7 +11532,7 @@ Beispiel 1:
 
 ### work.e2e_backup.store_keys v1
 
-**Sitzungen sichern (Ende-zu-Ende).** Speichert Megolm-Sitzungen, im Browser mit dem öffentlichen Sicherungsschlüssel eingepackt, in der aktuellen Sicherung (room_keys/keys). Eine veraltete Version ergibt 409. Die Quittung nennt etag und count. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
+**Sitzungen sichern (Ende-zu-Ende).** Speichert Megolm-Sitzungen, im Browser mit dem öffentlichen Sicherungsschlüssel eingepackt, in der aktuellen Sicherung (room_keys/keys). Eine veraltete Version ergibt 409. Eine Sicherung mit zusätzlicher Hülle nimmt nur eingehüllte Sitzungen an (sonst 409). Die Quittung nennt etag, count und algorithm. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -11543,6 +11543,7 @@ Beispiel 1:
 |---|---|---|---|
 | `version` | ja | Ganzzahl (1 bis 2147483647) | Version der Sicherung. |
 | `rooms` | ja, Inhalt | Zeichenkette (höchstens 2000000 Zeichen) | JSON-Text {Raum: {"sessions": {Sitzung: eingepackte Sitzung}}}. |
+| `require_envelope` | nein | Wahrheitswert | Stellt die Sicherung auf die zusätzliche Hülle um: Ab dann nimmt sie nur noch eingehüllte Sitzungen an. Liegt nach dem Aufruf noch eine Sitzung ohne Hülle vor, ergibt das 409 und nichts wird gespeichert. |
 
 Beispiel 1:
 

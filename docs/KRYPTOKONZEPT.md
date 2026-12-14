@@ -904,7 +904,7 @@ umsetzen. Als Zeitrahmen dient der Fahrplan der EU-Mitgliedstaaten vom Juni 2025
 
 ### 9.1 Bestand und Bewertung
 
-Stand 13.12.2026. „Mitschnitt“ steht für den ersten Angriff, „Fälschung“ für den zweiten.
+Stand 14.12.2026. „Mitschnitt“ steht für den ersten Angriff, „Fälschung“ für den zweiten.
 
 | Stelle | Verfahren | Risiko | Stand und nächster Schritt |
 |---|---|---|---|
@@ -915,7 +915,8 @@ Stand 13.12.2026. „Mitschnitt“ steht für den ersten Angriff, „Fälschung�
 | Sicherungen | restic, AES-256 | keines | symmetrisch, kein Handlungsbedarf (`docs/BACKUP.md`) |
 | Geheimnisse des zweiten Faktors | AES-256-GCM mit `TWO_FACTOR_AES256`, sonst AES-128 (Fernet) | gering | **umstellbar seit 0.16** (Abschnitt 3): Schalter setzen, `rotate_encryption --master-only`. Ab 0.17 Standard. 128 Bit gelten auch gegen Quantenrechner als ausreichend (NIST, Sicherheitsstufe 1); 256 Bit sind die Linie für alles Symmetrische |
 | Chiffre der TLS-Verbindung | AES-128 (`TLS_AES_128_GCM_SHA256`) | gering | wie oben ausreichend. Die Reihenfolge der Chiffren bestimmt der Proxy; bei der nächsten Änderung dort AES-256 voranstellen |
-| Ende-zu-Ende-Verschlüsselung (`docs/ENDE_ZU_ENDE.md`): Schlüssel zwischen Geräten, Schlüsselsicherung | Olm und Schlüsselsicherung mit Curve25519; die Inhalte selbst mit AES-256 (Megolm) | **Mitschnitt** | **offen, wichtigster Punkt** (9.4, Stufe 2). Die Schicht schützt Inhalte auch vor einer Kopie der Datenbank. Dieses Versprechen hält gegen einen Quantenrechner erst, wenn die Schlüssel hybrid verteilt und gesichert werden |
+| Ende-zu-Ende-Verschlüsselung (`docs/ENDE_ZU_ENDE.md`): Schlüsselsicherung | Paket der Bibliothek (Curve25519) in einer zweiten Hülle aus AES-256-GCM, Schlüssel aus der Wiederherstellungs-Passphrase; die Inhalte selbst mit AES-256 (Megolm) | Mitschnitt | **umgestellt seit 0.16** (#1940): Der Browser legt neue Sicherungen nur mit Hülle an. Bestehende stellt er um, sobald die Person ihre Passphrase eingibt; bis dahin bleiben sie klassisch |
+| Ende-zu-Ende-Verschlüsselung: Schlüssel zwischen Geräten | Olm mit Curve25519 | **Mitschnitt** | **offen** (9.4, Stufe 2). Die Nachrichten liegen nur bis zum Abholen auf dem Server; was nach 30 Tagen noch wartet, löscht der nächste Lauf des Zeitplans (Standard alle sechs Stunden). Betroffen ist eine Kopie der Datenbank aus dieser Zeit. Die Bibliothek kennt noch kein Post-Quanten-Verfahren; Bewertung einer eigenen hybriden Hülle im [ADR](adr/20261202-ende-zu-ende-verschluesselung.md), Nachtrag vom 14.12.2026 |
 | TLS-Zertifikate | ECDSA oder RSA | Fälschung | folgt den Zertifizierungsstellen; die automatisch bezogenen Zertifikate laufen höchstens 90 Tage und sind damit schnell getauscht |
 | OpenID-Connect-Anbieter: ID-Tokens, Anmeldung von Diensten mit eigenem Schlüssel | RS256 (RSA ab 2048 Bit), ES256 | Fälschung | Tokens gelten kurz, der Schlüsselwechsel ist eingeübt (`docs/schnittstelle/anmeldung.md`). Umstellung auf ML-DSA (FIPS 204), sobald JOSE und die Bibliotheken es tragen |
 | Passkeys und Sicherheitsschlüssel (WebAuthn) | Signatur des Geräts (ES256, EdDSA, RS256) | Fälschung | folgt Browsern und Geräten; mandari nimmt neue Verfahren an, sobald die Bibliothek sie prüft |
@@ -962,7 +963,7 @@ python manage.py tls_hybrid_pruefen --ausgehend           # was dieses System se
 | Stufe | Inhalt | Stand |
 |---|---|---|
 | 1 | Bestand, Bewertung, Messung und dauerhafte Prüfung des Schlüsselaustauschs | erledigt mit Issue #1924 |
-| 2 | Ende-zu-Ende-Schicht: Schlüsselsicherung zusätzlich symmetrisch oder hybrid einpacken; Schlüssel zwischen Geräten hybrid verteilen (Curve25519 mit ML-KEM-768). Als Nachtrag zum [ADR](adr/20261202-ende-zu-ende-verschluesselung.md) | offen. Die eingesetzte Bibliothek kennt noch kein Post-Quanten-Verfahren; die Hülle um die Schlüsselsicherung ist ohne sie möglich |
+| 2 | Ende-zu-Ende-Schicht: Schlüsselsicherung zusätzlich symmetrisch einpacken; Schlüssel zwischen Geräten hybrid verteilen (Curve25519 mit ML-KEM-768). [ADR](adr/20261202-ende-zu-ende-verschluesselung.md), Nachtrag vom 14.12.2026 | Schlüsselsicherung erledigt mit Issue #1940. Verteilung zwischen Geräten offen: Die eingesetzte Bibliothek kennt noch kein Post-Quanten-Verfahren |
 | 3 | Signaturen: ML-DSA für Tokens, Zertifikate, Passkeys und Mail | offen, sobald Standards, Bibliotheken und Browser es tragen |
 
 Überprüft wird dieser Abschnitt bei jeder Änderung der Empfehlungen von BSI oder NIST und mit jeder neuen Fassung
@@ -994,4 +995,4 @@ des Kryptokonzepts.
 | Schlüsselhierarchie und -trennung | konform |
 | Schlüsselwechsel | vollständig über ein geprüftes Verzeichnis aller verschlüsselten Felder; transaktional, fortsetzbar, ohne Ausfallzeit; Hauptschlüssel im Notfall in Minuten gewechselt (Abschnitt 5) |
 | Notfallvorsorge | beschrieben, Übung über #229 zu verzahnen |
-| Post-Quanten-Kryptografie | Bestand bewertet; offen sind die Ende-zu-Ende-Schicht (Stufe 2) und die Signaturen (Stufe 3, Abschnitt 9.4) |
+| Post-Quanten-Kryptografie | Bestand bewertet; offen sind in der Ende-zu-Ende-Schicht die Verteilung der Schlüssel zwischen Geräten (Stufe 2) und die Signaturen (Stufe 3, Abschnitt 9.4) |

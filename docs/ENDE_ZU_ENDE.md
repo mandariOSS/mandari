@@ -44,6 +44,7 @@ Was im Code steht. Entscheidung, Bedrohungsmodell und Abwägung MLS gegen Olm/Me
 | `mandari/frontend/e2e/maschine.ts` | `@matrix-org/matrix-sdk-crypto-wasm`: einrichten, wiederherstellen, verschlüsseln, entschlüsseln, Bestätigung |
 | `mandari/frontend/e2e/vergleich.ts` | Emoji-Vergleich (SAS, `m.sas.v1`) zweier Mitglieder über Nachrichten an Geräte |
 | `mandari/frontend/e2e/tresor.ts` | Tresor: `SecretsBundle` mit AES-256-GCM, Schlüssel per HKDF-SHA-256 aus der erzeugten Passphrase (160 Bit) |
+| `mandari/frontend/e2e/huelle.ts` | Zusätzliche Hülle um jede gesicherte Sitzung: AES-256-GCM, Schlüssel per HKDF-SHA-256 aus derselben Passphrase mit eigenem Zweck (#1940, ADR-Nachtrag vom 14.12.2026) |
 | `mandari/frontend/e2e/lokal.ts` | Gerätedaten in `localStorage`, Löschen des Speichers, „gemeinsam genutztes Gerät“ beim Abmelden |
 | `mandari/frontend/alpine/e2e.ts` | Komponenten `e2eKommentar`, `e2eKommentarFormular`, `e2eEinrichtung` |
 
@@ -57,7 +58,7 @@ Was im Code steht. Entscheidung, Bedrohungsmodell und Abwägung MLS gegen Olm/Me
 | `work.e2e_identity.upload` | Aufgaben anzeigen | Cross-Signing-Schlüssel und Signaturen |
 | `work.e2e_to_device.send` | Aufgaben anzeigen | Olm-Chiffrat und Verifizierungsschritte an Geräte der Gruppe |
 | `work.e2e_to_device.acknowledge` | Eigenes | Empfang bestätigen, Nachrichten entfallen |
-| `work.e2e_backup.create`, `.store_keys` | Aufgaben anzeigen | Schlüsselsicherung (`m.megolm_backup.v1.curve25519-aes-sha2`) |
+| `work.e2e_backup.create`, `.store_keys` | Aufgaben anzeigen | Schlüsselsicherung (`de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2`: Paket der Bibliothek in einer Hülle aus AES-256-GCM); `.store_keys` mit `require_envelope` stellt eine Sicherung aus der Zeit davor um |
 | `work.e2e_vault.store` | Aufgaben anzeigen | verschlüsselter Tresor |
 | `work.task.add_encrypted_comment` | Aufgaben anzeigen, Zugriff auf die Aufgabe | verschlüsselter Kommentar, Kennung vom Browser |
 | `work.organization.configure_encryption` | Organisationseinstellungen bearbeiten | Schalter |
@@ -73,6 +74,17 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
   (`E2ETresor.vorher`, `vorher_bis`) oder bis `work.e2e_backup.discard_previous`. Mit der früheren Passphrase liest
   ein eingerichtetes Gerät die Sitzungen daraus ein (Seite „Ende-zu-Ende-Verschlüsselung“), die frühere Identität
   nicht.
+- **Sicherung mit Hülle (#1940):** Der Browser legt Sicherungen mit dem Verfahren
+  `de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2` an; eine solche Sicherung nimmt nur eingehüllte Sitzungen
+  an (sonst 409 `huelle-noetig`). Der Server prüft die Form der Hülle (`huelle`, `v`, `iv`, `ciphertext`), öffnen kann
+  er sie nicht. Eine eingehüllte Sitzung darf 24 kB groß sein statt 16 kB (Base64 vergrößert das Paket um ein
+  Drittel). Eine Sicherung aus der Zeit davor nimmt beides an: Der frühere erste Index gewinnt wie in der
+  Matrix-Schnittstelle, bei gleichem Index ersetzt die eingehüllte Sitzung die ohne Hülle, nie umgekehrt. Mit
+  `require_envelope` stellt `work.e2e_backup.store_keys` sie um, sobald keine Sitzung ohne Hülle mehr vorliegt (sonst
+  409 `huelle-offen`, und aus dem Aufruf bleibt nichts). Die Statusabfrage nennt `sicherung_huelle` und
+  `sicherung_ungehuellt`. Das frühere Verfahren nimmt `work.e2e_backup.create` weiter an: Eine Seite, die über das
+  Update hinweg offen war, hat die Identität schon hochgeladen, eine Ablehnung ließe die Einrichtung halb fertig
+  zurück. Eine solche Sicherung stellt der Browser um wie jede aus der Zeit davor.
 - **Ersetzen nur mit Passwort:** Eine bestehende Identität, Sicherung oder einen bestehenden Tresor ersetzt nur, wer
   das Passwort des Kontos mitschickt (`password`, sonst 403). Ein neues Gerät und eine neue Identität meldet der
   Server als Sicherheitshinweis auf der Kontoseite und per Mail.
@@ -103,6 +115,17 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
 - Wer seit dem letzten Senden von diesem Gerät neu mitlesen kann, bestätigt die Person vor dem Senden
   („Trotzdem senden“); bis dahin gehen keine Schlüssel an Neue.
 - Abläufe laufen nacheinander, auch über Tabs hinweg (Web Locks); der Abruf holt, bis das Postfach leer ist.
+- Schlüsselsicherung mit Hülle (`huelle.ts`): Beim Einrichten und beim Wiederherstellen leitet der Browser den
+  Schlüssel der Hülle aus der Passphrase ab und merkt ihn sich auf dem Gerät (`localStorage`, neben dem Zufallswert für
+  den Speicher der Bibliothek). Vor dem Hochladen hüllt er jedes Paket der Bibliothek ein, nach dem Abruf nimmt er die
+  Hülle ab und übergibt das Paket der Bibliothek. Ein Gerät, das vor der Hülle eingerichtet wurde, zeigt auf der Seite
+  „Schlüsselsicherung zusätzlich absichern“: Nach Eingabe der Passphrase (sie gilt als richtig, wenn sie den Tresor
+  öffnet) liest es eingehüllte Sitzungen anderer Geräte ein, hüllt alle übrigen gesicherten Sitzungen ein und stellt
+  die Sicherung um. Hat ein anderes Gerät der Person schon umgestellt, sichert dieses bis zur Eingabe nichts mehr;
+  Lesen und Schreiben von Kommentaren gehen weiter. Ein Gerät stellt nur die Sicherung um, die es selbst nutzt (Version
+  aus der Bibliothek): Nach einem Neueinrichten auf einem anderen Gerät gehört sein Schlüssel der Hülle noch zur
+  früheren Passphrase. Den Schlüssel der Hülle überschreibt ein zweiter offener Tab mit älterem Stand nicht
+  (`lokalSchreiben`).
 - Bestätigen: per Emoji-Vergleich (`vergleich.ts`) oder nach dem Vergleich der Sicherheitsnummer. Beim
   Emoji-Vergleich öffnen beide die Seite; wer anfragt, schickt `m.key.verification.request` an jedes Gerät der anderen
   Person, das erste Gerät, das annimmt, zählt (die übrigen Anfragen zieht der Browser zurück). Die Anfragende startet
@@ -136,7 +159,9 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
   WhiteNoise mit `application/wasm` aus; geladen wird es nur auf Seiten mit verschlüsselten Inhalten.
 - Zeitplan `apps.work.schedules.e2e_fruehere_sicherungen_loeschen` (alle `WORK_E2E_CLEANUP_INTERVAL_MINUTES`,
   Standard 360 Minuten): frühere Schlüsselsicherung und früheren Tresor nach dem Neueinrichten nach 30 Tagen löschen,
-  auch wenn die Person die Seite nicht mehr öffnet.
-- Tests: `apps/work/tests/test_befehle_e2e.py`, `test_e2e_antraege.py`, `test_e2e_vorbereitung.py` (Server),
+  auch wenn die Person die Seite nicht mehr öffnet; ebenso Nachrichten an Geräte, die seit 30 Tagen niemand abgeholt
+  hat (sonst blieben die Olm-Chiffrate eines Geräts, das nie wieder abruft, liegen).
+- Tests: `frontend/e2e/test/huelle.test.mjs` (`npm run test:e2e-huelle`, Hülle der Schlüsselsicherung ohne Browser),
+  `apps/work/tests/test_befehle_e2e.py`, `test_e2e_antraege.py`, `test_e2e_vorbereitung.py` (Server),
   `tests_e2e/test_e2e_kommentare.py`, `test_e2e_antraege.py`, `test_e2e_vorbereitung.py`, `test_e2e_vergleich.py`
   (Browser, echte Kryptografie in mehreren Browserkontexten).

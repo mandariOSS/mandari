@@ -394,3 +394,102 @@ Thread meldet das Umhängen (`apps/work/tests/test_e2e_vorbereitung.py`,
 `apps/work/ris/tests/test_neuveroeffentlichung.py`). Browsertest (`tests_e2e/test_e2e_vorbereitung.py`): Der
 umgehängte Beitrag erscheint mit Herkunft; verschweigt der Server die Herkunft oder nennt eine andere, erscheint er
 nicht.
+
+## Nachtrag 14.12.2026: Zusätzliche Hülle um die Schlüsselsicherung (Post-Quanten)
+
+**Kontext.** Issue #1940, Stufe 2 im Fahrplan des [Kryptokonzepts](../KRYPTOKONZEPT.md) (Abschnitt 9.4, #1924). Die
+Inhalte selbst sind mit Megolm symmetrisch verschlüsselt (AES-256, HMAC-SHA-256) und halten auch einem Quantenrechner
+stand. Zwei Stellen der Schicht hängen an Curve25519 und damit nicht:
+
+1. **Schlüsselsicherung** (`m.megolm_backup.v1.curve25519-aes-sha2`): Jede Megolm-Sitzung ist an den öffentlichen
+   Sicherungsschlüssel eingepackt, und der steht daneben auf dem Server. Die Sicherung liegt dauerhaft dort, also in
+   jeder Kopie der Datenbank und in jeder Sicherung des Betreibers. Wer eine Kopie hat (A1, A2), errechnet mit einem
+   Quantenrechner aus dem öffentlichen Schlüssel den privaten und liest alle gesicherten Inhalte.
+2. **Verteilung der Sitzungsschlüssel zwischen Geräten** (Olm): Diese Nachrichten liegen nur auf dem Server, bis das
+   Gerät sie abgeholt hat, und in den Sicherungen des Betreibers aus dieser Zeit. Was nach 30 Tagen noch wartet,
+   löscht der nächste Lauf des Zeitplans (Standard alle sechs Stunden; fällt er aus, entsprechend später).
+
+Der Tresor ist nicht betroffen (AES-256-GCM, Schlüssel aus 160 Bit Zufall). Die Bibliothek kennt noch kein
+Post-Quanten-Verfahren: Für Olm ist keines spezifiziert, und die Schlüsselsicherung der Matrix-Schnittstelle kennt nur
+das Verfahren mit Curve25519.
+
+**Optionen für die Schlüsselsicherung.**
+
+1. *Auf die Bibliothek warten.* Bis dahin wächst der Bestand, der später lesbar wird. Verworfen.
+2. *Eigenes Format statt des Pakets der Bibliothek:* Sitzungen exportieren und selbst verschlüsseln. Das ersetzt
+   Code der Bibliothek (Auswahl, Export und Import der Sitzungen, Merker „gesichert“) durch eigenen. Verworfen.
+3. *Zweite Hülle um das Paket der Bibliothek.* Die Bibliothek packt ein und aus wie bisher. Bevor ein Paket den
+   Browser verlässt, legt der Browser eine symmetrische Hülle darum; nach dem Abruf nimmt er sie wieder ab.
+
+**Entscheidung: Option 3.**
+
+- **Hülle:** AES-256-GCM aus WebCrypto, zufälliger 96-Bit-IV je Paket, Zusatzdaten
+  `mandari-e2e-sicherung|v1|<Organisation>|<Identität>|<Raum>|<Sitzung>`. Im Feld `session_data` steht dann
+  `{"huelle": "A256GCM", "v": 1, "iv": …, "ciphertext": …}` statt `{"ephemeral", "mac", "ciphertext"}`
+  (`frontend/e2e/huelle.ts`).
+- **Schlüssel der Hülle:** HKDF-SHA-256 aus der Wiederherstellungs-Passphrase, ohne Salz, mit
+  `info = mandari-e2e-sicherung-huelle|v1|<Organisation>|<Identität>`. Die Passphrase hat 160 Bit Zufall; der Zweck in
+  `info` trennt den Schlüssel von dem des Tresors. Gegen einen Quantenrechner bleiben davon rund 80 Bit (Suche nach
+  Grover), mehr als bei AES-128, das NIST als unterste Sicherheitsstufe gegen Quantenrechner führt.
+  - *Nicht aus dem privaten Sicherungsschlüssel abgeleitet:* Dessen öffentlicher Teil liegt auf dem Server. Ein
+    Quantenrechner errechnet daraus den privaten Schlüssel und damit alles, was aus ihm abgeleitet wäre.
+  - *Kein eigenes Zufallsgeheimnis im Tresor:* Es wäre nicht stärker als die Passphrase, die den Tresor verschließt,
+    bräuchte aber ein neues Format des Tresors und beim Umstellen zusätzlich das Passwort des Kontos.
+- **Auf dem Gerät** liegt der Schlüssel der Hülle neben dem Zufallswert für den Speicher der Bibliothek
+  (`localStorage`), also mit demselben Schutz wie die Sitzungsschlüssel selbst (A6).
+- **Verfahren der Sicherung:** `de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2`. Der Browser legt
+  Sicherungen nur noch so an, und eine solche Sicherung nimmt nur eingehüllte Sitzungen an. Das Verfahren ohne Hülle
+  nimmt `work.e2e_backup.create` weiter an: Es kommt nur noch von einer Seite, die über das Update hinweg offen war,
+  und die hat ihre Identität dann schon hochgeladen. Eine Ablehnung ließe die Einrichtung halb fertig zurück; so
+  entsteht eine Sicherung wie aus der Zeit davor, die der Browser nach dem Neuladen umstellt.
+- **Bestehende Sicherungen** stellt der Browser um, sobald er die Passphrase hat: bei der Wiederherstellung auf einem
+  neuen Gerät von selbst, auf einem schon eingerichteten Gerät nach einmaliger Eingabe auf der Seite
+  „Ende-zu-Ende-Verschlüsselung“. Er lädt die gesicherten Pakete, hüllt jedes ein (das Paket der Bibliothek bleibt,
+  wie es ist) und sendet sie zurück; der letzte Aufruf trägt `require_envelope`. Bis dahin gilt die Regel der
+  Matrix-Schnittstelle (der frühere erste Index gewinnt), bei gleichem Index ersetzt die eingehüllte Sitzung die ohne
+  Hülle, nie umgekehrt. Liegt keine Sitzung ohne Hülle mehr vor, stellt der Schlüsseldienst das Verfahren um. Ein
+  weiteres Gerät derselben Person, das den Schlüssel der Hülle noch nicht hat, sichert ab dann nichts mehr, bis die
+  Person die Passphrase auch dort eingibt; die Seite sagt das. Was es in der Zwischenzeit erzeugt, sichert das Gerät
+  mit dem Schlüssel, sobald es die Sitzung empfangen hat. Ohne Eingabe bleibt eine bestehende Sicherung nutzbar wie
+  bisher.
+- **Nur die eigene Sicherung:** Ein Gerät stellt nur die Sicherung um, deren Version seine Bibliothek nutzt. Nach
+  einem Neueinrichten auf einem anderen Gerät gehört sein Schlüssel der Hülle noch zur früheren Passphrase; was er
+  einhüllte, öffnete die neue nicht.
+- **Lesen:** erst die Hülle, dann das Paket der Bibliothek. Sitzungen ohne Hülle liest der Browser weiter.
+
+**Was der Schritt leistet.** Ab der Umstellung enthält keine Kopie der Datenbank mehr eine gesicherte Sitzung, die
+allein mit gebrochenem Curve25519 zu öffnen wäre: Es braucht zusätzlich die Passphrase. Vertraulichkeit hält, solange
+eine der beiden Schichten hält; an der Echtheit ändert sich nichts (die Sicherung bleibt nicht authentifiziert,
+Kommentare daraus tragen weiter „Echtheit nicht gesichert“).
+
+**Was er nicht leistet.**
+
+- *Rückwirkend:* Kopien aus der Zeit vor der Umstellung (etwa Sicherungen des Betreibers bis zum Ende ihrer
+  Aufbewahrung) enthalten die Pakete ohne Hülle.
+- *Frühere Sicherung nach einem Neueinrichten:* Sie bleibt bis zu 30 Tage liegen, wie sie war. Stammt sie aus der
+  Zeit vor der Hülle, lässt sie sich nicht mehr umstellen (Sitzungen nimmt nur die aktuelle Version an).
+- *Verteilung zwischen Geräten (Punkt 2 oben)* bleibt klassisch. Bewertet wurde eine eigene hybride Hülle um die
+  Nachrichten an Geräte: je Gerät ein Schlüsselpaar ML-KEM-768, vom Gerät signiert, und AES-256-GCM um das
+  Olm-Chiffrat. Anders als die Hülle der Sicherung wäre das ein eigenes Protokoll mit asymmetrischem Teil
+  (Veröffentlichen, Signieren und Wechseln der ML-KEM-Schlüssel), also die eigene Kryptografie, die dieses ADR
+  ausschließt. ML-KEM gibt es in WebCrypto noch nicht in allen Browsern (Stand 12/2026: in Chrome in Erprobung), es
+  käme also eine weitere Krypto-Bibliothek dazu. Die Angriffsfläche ist kleiner als bei der Sicherung: Nachrichten an
+  Geräte entfallen nach dem Abholen, die Verbindung zum Server handelt den Schlüssel schon hybrid aus (X25519MLKEM768),
+  es bleibt eine Kopie der Datenbank aus dem Zeitfenster der Zustellung. **Noch nicht entschieden;** eigener Schritt
+  unter #1924. Neu bewertet, sobald vodozemac oder die Matrix-Spezifikation ein Post-Quanten-Verfahren für Olm
+  bringt, spätestens mit dem nächsten Abgleich des Kryptokonzepts.
+- *Signaturen* (Ed25519 der Geräte und Identitäten): erst mit einem Quantenrechner fälschbar und nicht rückwirkend
+  (Kryptokonzept 9.4, Stufe 3).
+
+**Rückschritt auf eine Version ohne Hülle.** Eingerichtete Geräte arbeiten weiter (ihre Sitzungen liegen lokal). Eine
+Wiederherstellung mit dem älteren Stand liest eingehüllte Sitzungen nicht; nach dem erneuten Update liest eine neue
+Wiederherstellung sie wieder. Sitzungen, die der ältere Stand ohne Hülle in eine umgestellte Sicherung schreibt, meldet
+die Statusabfrage (`sicherung_ungehuellt`), und das nächste Gerät, das diese Sicherung nutzt und den Schlüssel der
+Hülle hat, hüllt sie ein.
+
+**Prüfung.** `frontend/e2e/test/huelle.test.mjs` (Ableitung und Hülle gegen eine unabhängige Rechnung, falscher
+Schlüssel, andere Sitzung, verändertes Chiffrat), `apps/work/tests/test_befehle_e2e.py` (Annahmeregeln, Umstellung,
+Status, Sitzungen ohne Hülle nach einem Rückschritt), `tests_e2e/test_e2e_kommentare.py` (neue Sicherung mit Hülle;
+Umstellung einer früheren Sicherung auf beiden Wegen; ein neues Gerät liest den früheren Kommentar). Nicht durch einen
+Browsertest gedeckt sind zwei Tabs oder Geräte gleichzeitig, das Nachholen einer unterbrochenen Umstellung und das
+Einlesen der früheren Sicherung nach einem Neueinrichten.

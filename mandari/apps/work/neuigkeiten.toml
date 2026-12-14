@@ -31,6 +31,15 @@
 # Version und dass keine Version fehlt.
 
 [[eintrag]]
+datum = 2026-12-14
+version = ""
+bereich = "einstellungen"
+titel = "Ihre Schlüsselsicherung bekommt einen zweiten Schutz."
+text = """Nutzt Ihre Organisation die Ende-zu-Ende-Verschlüsselung, schützt eine zweite Verschlüsselung Ihre \
+gesicherten Schlüssel, auch gegen künftige Quantenrechner. Wer neu einrichtet, hat sie von Anfang an. Auf schon \
+eingerichteten Geräten bittet die Seite „Ende-zu-Ende-Verschlüsselung“ einmal um Ihre Wiederherstellungs-Passphrase."""
+
+[[eintrag]]
 datum = 2026-12-13
 version = ""
 bereich = "person"
