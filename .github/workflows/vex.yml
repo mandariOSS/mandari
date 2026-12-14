@@ -9,8 +9,10 @@
 #
 # Ablauf je Stand: SBOM der ausgelieferten Abhängigkeiten (scripts/build_sbom.sh des Stands selbst),
 # Trivy über die SBOM, dann scripts/vex_erzeugen.py mit unseren Bewertungen. Skripte kommen von
-# main, die Bewertungen (sicherheit/vex-bewertungen.toml, mandari/pip-audit-ausnahmen.json) von dev:
-# Eine Bewertung gilt, sobald sie dort geprüft gemergt ist, nicht erst mit dem nächsten Release.
+# main, die Bewertungen (sicherheit/vex-bewertungen.toml, mandari/pip-audit-ausnahmen.json) aus dem
+# Stand selbst: Eine Begründung wie „Code nicht erreichbar“ ist für den Code dieses Stands geprüft und
+# darf keinen älteren Stand entlasten, der den betroffenen Aufruf noch enthält. Eine neue Bewertung
+# gilt deshalb für main und die Versionen erst, wenn sie mit dem Release dort ankommt.
 #
 # Wann: täglich (neue Meldungen zu unveränderten Abhängigkeiten), bei jedem Release, bei Pushes auf
 # main mit geänderten Abhängigkeiten und von Hand. Ein Commit im Zweig vex entsteht nur, wenn sich
@@ -102,18 +104,6 @@ jobs:
           echo "Stände: $staende"
           echo "liste=$staende" >> "$GITHUB_OUTPUT"
 
-      - name: Bewertungen von dev holen
-        run: |
-          set -euo pipefail
-          git -C werkzeug fetch --quiet --depth 1 origin dev
-          mkdir -p bewertungen
-          for datei in sicherheit/vex-bewertungen.toml mandari/pip-audit-ausnahmen.json; do
-            if git -C werkzeug cat-file -e "FETCH_HEAD:$datei" 2>/dev/null; then
-              git -C werkzeug show "FETCH_HEAD:$datei" > "bewertungen/$(basename "$datei")"
-            fi
-          done
-          ls -la bewertungen
-
       - name: Zweig vex holen
         run: |
           set -euo pipefail
@@ -139,12 +129,13 @@ jobs:
               trivy sbom --quiet --scanners vuln --format json \
                 --output "trivy-$stand/$(basename "$sbom" .cdx.json).json" "$sbom"
             done
+            # Bewertungen des Stands selbst; fehlt eine Datei dort, bleibt jeder Befund offen (in_triage)
             python werkzeug/scripts/vex_erzeugen.py \
               --version "$stand" \
               --stand vex-zweig/stand.json \
               --ausgabe "vex-zweig/$stand.cdx.json" \
-              --bewertungen bewertungen/vex-bewertungen.toml \
-              --pip-audit-ausnahmen bewertungen/pip-audit-ausnahmen.json \
+              --bewertungen "ziel-$stand/sicherheit/vex-bewertungen.toml" \
+              --pip-audit-ausnahmen "ziel-$stand/mandari/pip-audit-ausnahmen.json" \
               "trivy-$stand"/*.json | tee -a "$GITHUB_STEP_SUMMARY"
             echo "::endgroup::"
           done
@@ -165,7 +156,7 @@ jobs:
           - `stand.json`: erstes Auftreten je Befund (`analysis.firstIssued`)
 
           Umfang: die ausgelieferten Abhängigkeiten aus `scripts/build_sbom.sh` (Anwendung, Ingestor, Frontend).
-          Bewertungen: `sicherheit/vex-bewertungen.toml` im Zweig dev.
+          Bewertungen: `sicherheit/vex-bewertungen.toml` und `mandari/pip-audit-ausnahmen.json` des jeweiligen Stands.
           TEXT
           git add -A
           if git diff --cached --quiet; then

@@ -280,8 +280,8 @@ titel = "Protokollierung von Codeänderungen"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "Git protokolliert jede Änderung mit Zeitpunkt, Inhalt und ändernder Person; die Begründung steht in Commit-Nachricht, Pull Request und verknüpftem Issue. Commits in dev signiert GitHub beim Zusammenführen, Commits der Projektleitung und Release-Tags werden mit SSH signiert."
-nachweise = ["docs/WEITERENTWICKLUNG.md", "CONTRIBUTING.md"]
+umsetzung = "Git protokolliert jede Änderung mit Zeitpunkt, Inhalt und ändernder Person; die Begründung steht in Commit-Nachricht, Pull Request und verknüpftem Issue. Signiert sind die Commits, die GitHub beim Zusammenführen in dev erzeugt (Schlüssel von GitHub), die Commits der Projektleitung und die Release-Tags ab Version 0.16 (SSH, Schlüssel in sicherheit/allowed_signers); Commits anderer Mitwirkender tragen deren eigene Signatur oder keine."
+nachweise = ["docs/WEITERENTWICKLUNG.md", "CONTRIBUTING.md", "sicherheit/README.md"]
 
 [[anforderung]]
 id = "DEV.4.11"
@@ -334,7 +334,7 @@ titel = "Sichere Bereitstellung"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "Bereitgestellt wird über den Release-Workflow: Die CI baut die Images aus dem getaggten Commit, veröffentlicht sie mit SBOM in der Container-Registry; installiert und aktualisiert wird mit install.sh und update.sh (Sicherung, Gesundheitsprüfung, automatischer Rückfall) oder dem Helm-Chart."
+umsetzung = "Bereitgestellt wird über den Release-Workflow: Die CI baut die Images aus dem getaggten Commit und veröffentlicht sie in der Container-Registry, die SBOM hängt als Datei am GitHub-Release; installiert und aktualisiert wird mit install.sh und update.sh (Sicherung, Gesundheitsprüfung, automatischer Rückfall) oder dem Helm-Chart."
 nachweise = [".github/workflows/release.yml", "update.sh", "DEPLOYMENT.md"]
 
 [[anforderung]]
@@ -478,7 +478,7 @@ titel = "Integritätstest"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "Die CI installiert Abhängigkeiten nur gegen die Prüfsummen der Lockfiles; Commits und Release-Tags werden signiert."
+umsetzung = "Die CI installiert Abhängigkeiten nur gegen die Prüfsummen der Lockfiles. Signiert und damit auf Unversehrtheit prüfbar sind die Release-Tags ab Version 0.16 und die Commits der Projektleitung (SSH, sicherheit/allowed_signers) sowie die Commits, die GitHub beim Zusammenführen erzeugt; Commits anderer Mitwirkender tragen deren eigene Signatur oder keine."
 nachweise = [".github/workflows/pr-check.yml", "mandari/uv.lock", "sicherheit/README.md"]
 
 [[anforderung]]
@@ -1108,7 +1108,7 @@ titel = "Langfristige Archivierung"
 modalverb = "KANN"
 stufe = "erhöht"
 status = "implemented"
-umsetzung = "Quellcode, Releases und Stücklisten bleiben dauerhaft im Repository und im Spiegel auf openCode erhalten; das Audit-Log der Anwendung wird nach PROTOKOLLIERUNG.md archiviert."
+umsetzung = "Quellcode mit Zweigen und Tags bleibt dauerhaft im Repository und im Spiegel auf openCode erhalten; Releases mit ihren Stücklisten (SBOM als Anhang) liegen dauerhaft bei GitHub, der Spiegel erhält keine Release-Anhänge. Das Audit-Log der Anwendung wird nach PROTOKOLLIERUNG.md archiviert."
 nachweise = ["docs/PROTOKOLLIERUNG.md", ".github/workflows/opencode-spiegel.yml"]
 
 [[anforderung]]
@@ -1135,8 +1135,8 @@ titel = "Löschverfahren"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "Endgültige Löschung über den Löschlauf und die Löschung ganzer Mandanten nach dem Löschkonzept; für personenbezogene Angaben gibt es zusätzlich Personenschlüssel, deren Vernichtung die Daten unlesbar macht."
-nachweise = ["docs/DATENSCHUTZ.md", "docs/adr/20261202-personenschluessel-tresor.md"]
+umsetzung = "Endgültige Löschung über den Löschlauf und die Löschung ganzer Mandanten nach dem Löschkonzept; zusätzlich gibt es Personenschlüssel, deren Vernichtung die damit verschlüsselten Angaben unlesbar macht. Das gilt nur für die bereits umgestellten Felder (Kryptokonzept, Abschnitt Personenschlüssel); bei Personen aus Session bleibt der Name erhalten. Ohne eigenen Schlüsseltresor (TRESOR_DATABASE_URL) liegen die Schlüssel in der Hauptdatenbank und bleiben bis zum Ablauf der Aufbewahrungsfrist in deren Sicherungen."
+nachweise = ["docs/DATENSCHUTZ.md", "docs/adr/20261202-personenschluessel-tresor.md", "docs/KRYPTOKONZEPT.md"]
 
 [[anforderung]]
 id = "ASST.7.3.3"
@@ -1991,7 +1991,8 @@ titel = "Authentifizierung von Netzverbindungen - clientseitig"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "Ausgehende HTTPS-Verbindungen prüfen das Zertifikat der Gegenstelle; eine Abschaltung der Prüfung gibt es im Code nicht."
+umsetzung = "Ausgehende HTTPS-Verbindungen prüfen das Zertifikat der Gegenstelle; eine Abschaltung der Prüfung gibt es im Code nicht. CodeQL meldet im Pull Request Aufrufe ohne Zertifikatsprüfung (Abfrage py/request-without-cert-validation)."
+nachweise = [".github/workflows/pr-check.yml"]
 
 [[anforderung]]
 id = "KONF.11.2"
@@ -2465,6 +2466,7 @@ modalverb = "KANN"
 stufe = "erhöht"
 status = "implemented"
 umsetzung = "Die Web-App (PWA) speichert statische Dateien und eine Offline-Seite im Service Worker zwischen."
+nachweise = ["mandari/templates/pwa/sw.js"]
 
 [[anforderung]]
 id = "KONF.14.5"

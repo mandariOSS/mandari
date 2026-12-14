@@ -1,4 +1,5 @@
 # Schlüssel, mit denen Commits und Release-Tags von mandari signiert werden (SSH, Namensraum "git").
 # Prüfen: siehe sicherheit/README.md, Abschnitt "Signaturen prüfen".
-# Ein widerrufener Schlüssel wird hier nicht gelöscht, sondern mit valid-before="JJJJMMTT" begrenzt.
+# Ein verlorener oder bekannt gewordener Schlüssel kommt nach sicherheit/revoked_signers (Widerruf);
+# valid-before allein sperrt ihn nicht, weil sich das Datum eines Tags zurückdatieren lässt.
 mandariSoftware namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMWmNsINbP6CwbAGk1FvVw6ERUx/ev30yafRgrcRlZ67

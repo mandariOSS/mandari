@@ -62,6 +62,16 @@ gh release create v0.13.0 --verify-tag --title "mandari 0.13.0" --notes-file not
 
 `-s` signiert den Tag mit dem SSH-Schlüssel der Projektleitung; prüfen lässt er sich mit dem Schlüssel aus
 [`sicherheit/allowed_signers`](../sicherheit/allowed_signers) (Anleitung in [`sicherheit/README.md`](../sicherheit/README.md#signaturen-prüfen)).
+Von sich aus signiert Git mit OpenPGP; einmalig je Rechner deshalb SSH und den Schlüssel einstellen, dessen
+öffentlicher Teil in `allowed_signers` steht:
+
+```bash
+git config --global gpg.format ssh
+git config --global user.signingkey ~/.ssh/<Signaturschlüssel>.pub
+git config gpg.ssh.allowedSignersFile sicherheit/allowed_signers   # zum Prüfen, im Repository
+git tag -s v0.0.0-probe -m probe && git verify-tag v0.0.0-probe; git tag -d v0.0.0-probe   # Probe
+```
+
 Gibt es lokal keinen Signaturschlüssel, bricht `git tag -s` ab; dann nicht auf `-a` ausweichen.
 
 Zwischen den Stichtagen darf Produktion weiter aus `main` aktualisiert werden (Release-PR

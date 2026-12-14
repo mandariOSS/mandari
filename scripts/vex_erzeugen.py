@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import re
 import sys
 import tomllib
 import uuid
@@ -76,12 +77,18 @@ class Bewertung:
 
 
 def purl_ohne_version(purl: str) -> str:
-    """``pkg:pypi/django@5.2.1`` → ``pkg:pypi/django`` (Qualifier und Unterpfad fallen mit weg)."""
+    """``pkg:pypi/django@5.2.1`` → ``pkg:pypi/django`` (Qualifier und Unterpfad fallen mit weg).
+
+    PyPI-Namen kommen normalisiert zurück (klein, ``_`` und ``.`` als ``-``, PEP 503), wie Trivy sie in den purl
+    schreibt: ``python_multipart`` in einer Bewertung passt so zu ``pkg:pypi/python-multipart`` im Befund.
+    """
     rest = purl.split("?", 1)[0].split("#", 1)[0]
     # Bei npm-Namensräumen steht ein @ vorn (pkg:npm/%40scope/name@1.0); nur das letzte @ trennt die Version.
     kopf, _, letzter = rest.rpartition("/")
     if "@" in letzter:
         letzter = letzter.rsplit("@", 1)[0]
+    if kopf == "pkg:pypi":
+        letzter = re.sub(r"[-_.]+", "-", letzter).lower()
     return f"{kopf}/{letzter}" if kopf else letzter
 
 
@@ -249,9 +256,21 @@ def vex_bauen(
     """Das VEX-Dokument und Warnungen (abgelaufene Bewertungen); ``stand`` wird um neue Befunde ergänzt."""
     warnungen: list[str] = []
     eintraege: list[dict[str, Any]] = []
+    # Jedes affects.ref braucht eine Komponente mit dieser bom-ref im selben Dokument (CycloneDX 1.6)
+    komponenten: dict[str, dict[str, Any]] = {}
     for befund in befunde:
         kennung = befund["VulnerabilityID"]
         purl = befund["_purl"]
+        komponenten.setdefault(
+            purl,
+            {
+                "type": "library",
+                "bom-ref": purl,
+                "name": str(befund.get("PkgName") or purl_ohne_version(purl).rpartition("/")[2]),
+                **({"version": str(befund["InstalledVersion"])} if befund.get("InstalledVersion") else {}),
+                "purl": purl,
+            },
+        )
         kennungen = {kennung, *(befund.get("VendorIDs") or [])}
         schluessel = f"{kennung}|{purl_ohne_version(purl)}"
         erstmals = stand.setdefault(schluessel, _zeit(jetzt))
@@ -324,6 +343,7 @@ def vex_bauen(
                 }
             ],
         },
+        "components": [komponenten[purl] for purl in sorted(komponenten)],
         # Auch ohne Befunde eine Liste: openCode erwartet das Feld.
         "vulnerabilities": eintraege,
     }

@@ -1148,7 +1148,7 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "4e50d392-3a7b-5d35-a163-0761f4988d94",
-              "description": "Git protokolliert jede Änderung mit Zeitpunkt, Inhalt und ändernder Person; die Begründung steht in Commit-Nachricht, Pull Request und verknüpftem Issue. Commits in dev signiert GitHub beim Zusammenführen, Commits der Projektleitung und Release-Tags werden mit SSH signiert.",
+              "description": "Git protokolliert jede Änderung mit Zeitpunkt, Inhalt und ändernder Person; die Begründung steht in Commit-Nachricht, Pull Request und verknüpftem Issue. Signiert sind die Commits, die GitHub beim Zusammenführen in dev erzeugt (Schlüssel von GitHub), die Commits der Projektleitung und die Release-Tags ab Version 0.16 (SSH, Schlüssel in sicherheit/allowed_signers); Commits anderer Mitwirkender tragen deren eigene Signatur oder keine.",
               "implementation-status": {
                 "state": "implemented"
               },
@@ -1159,6 +1159,10 @@
                 },
                 {
                   "href": "https://github.com/mandariOSS/mandari/blob/main/CONTRIBUTING.md",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/sicherheit/README.md",
                   "rel": "evidence"
                 }
               ]
@@ -1366,7 +1370,7 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "4787661a-0522-5e20-b7a7-b6f75375a399",
-              "description": "Bereitgestellt wird über den Release-Workflow: Die CI baut die Images aus dem getaggten Commit, veröffentlicht sie mit SBOM in der Container-Registry; installiert und aktualisiert wird mit install.sh und update.sh (Sicherung, Gesundheitsprüfung, automatischer Rückfall) oder dem Helm-Chart.",
+              "description": "Bereitgestellt wird über den Release-Workflow: Die CI baut die Images aus dem getaggten Commit und veröffentlicht sie in der Container-Registry, die SBOM hängt als Datei am GitHub-Release; installiert und aktualisiert wird mit install.sh und update.sh (Sicherung, Gesundheitsprüfung, automatischer Rückfall) oder dem Helm-Chart.",
               "implementation-status": {
                 "state": "implemented"
               },
@@ -1972,7 +1976,7 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "ba1a339a-dfa2-5f48-bdc3-a6431fd3c6ce",
-              "description": "Die CI installiert Abhängigkeiten nur gegen die Prüfsummen der Lockfiles; Commits und Release-Tags werden signiert.",
+              "description": "Die CI installiert Abhängigkeiten nur gegen die Prüfsummen der Lockfiles. Signiert und damit auf Unversehrtheit prüfbar sind die Release-Tags ab Version 0.16 und die Commits der Projektleitung (SSH, sicherheit/allowed_signers) sowie die Commits, die GitHub beim Zusammenführen erzeugt; Commits anderer Mitwirkender tragen deren eigene Signatur oder keine.",
               "implementation-status": {
                 "state": "implemented"
               },
@@ -4531,7 +4535,7 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "30b2ee07-a291-5551-b7c3-387be4abc862",
-              "description": "Quellcode, Releases und Stücklisten bleiben dauerhaft im Repository und im Spiegel auf openCode erhalten; das Audit-Log der Anwendung wird nach PROTOKOLLIERUNG.md archiviert.",
+              "description": "Quellcode mit Zweigen und Tags bleibt dauerhaft im Repository und im Spiegel auf openCode erhalten; Releases mit ihren Stücklisten (SBOM als Anhang) liegen dauerhaft bei GitHub, der Spiegel erhält keine Release-Anhänge. Das Audit-Log der Anwendung wird nach PROTOKOLLIERUNG.md archiviert.",
               "implementation-status": {
                 "state": "implemented"
               },
@@ -4632,7 +4636,7 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "e9d18c38-e1cd-5ca2-8d1f-d91cc9cb7f76",
-              "description": "Endgültige Löschung über den Löschlauf und die Löschung ganzer Mandanten nach dem Löschkonzept; für personenbezogene Angaben gibt es zusätzlich Personenschlüssel, deren Vernichtung die Daten unlesbar macht.",
+              "description": "Endgültige Löschung über den Löschlauf und die Löschung ganzer Mandanten nach dem Löschkonzept; zusätzlich gibt es Personenschlüssel, deren Vernichtung die damit verschlüsselten Angaben unlesbar macht. Das gilt nur für die bereits umgestellten Felder (Kryptokonzept, Abschnitt Personenschlüssel); bei Personen aus Session bleibt der Name erhalten. Ohne eigenen Schlüsseltresor (TRESOR_DATABASE_URL) liegen die Schlüssel in der Hauptdatenbank und bleiben bis zum Ablauf der Aufbewahrungsfrist in deren Sicherungen.",
               "implementation-status": {
                 "state": "implemented"
               },
@@ -4643,6 +4647,10 @@
                 },
                 {
                   "href": "https://github.com/mandariOSS/mandari/blob/main/docs/adr/20261202-personenschluessel-tresor.md",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/docs/KRYPTOKONZEPT.md",
                   "rel": "evidence"
                 }
               ]
@@ -7874,10 +7882,16 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "7017c568-7a71-55e6-9017-3c4e5b3ed675",
-              "description": "Ausgehende HTTPS-Verbindungen prüfen das Zertifikat der Gegenstelle; eine Abschaltung der Prüfung gibt es im Code nicht.",
+              "description": "Ausgehende HTTPS-Verbindungen prüfen das Zertifikat der Gegenstelle; eine Abschaltung der Prüfung gibt es im Code nicht. CodeQL meldet im Pull Request Aufrufe ohne Zertifikatsprüfung (Abfrage py/request-without-cert-validation).",
               "implementation-status": {
                 "state": "implemented"
-              }
+              },
+              "links": [
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/.github/workflows/pr-check.yml",
+                  "rel": "evidence"
+                }
+              ]
             }
           ],
           "remarks": "Authentifizierung von Netzverbindungen - clientseitig"
@@ -9548,7 +9562,13 @@
               "description": "Die Web-App (PWA) speichert statische Dateien und eine Offline-Seite im Service Worker zwischen.",
               "implementation-status": {
                 "state": "implemented"
-              }
+              },
+              "links": [
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/templates/pwa/sw.js",
+                  "rel": "evidence"
+                }
+              ]
             }
           ],
           "remarks": "Caching"

@@ -93,13 +93,21 @@ def test_bronze_ist_erfuellt() -> None:
     ssp = _skript()
     plan = ssp.plan_erzeugen(ssp.laden())
     assert _offen(plan, "bronze") == []
-    muss = [
-        r
-        for r in plan["system-security-plan"]["control-implementation"]["implemented-requirements"]
-        if {"name": "modal_verb", "value": "MUSS", "ns": ssp.NS_MODALVERB} in r["props"]
-    ]
+    reqs = plan["system-security-plan"]["control-implementation"]["implemented-requirements"]
+    muss = [r for r in reqs if {"name": "modal_verb", "value": "MUSS", "ns": ssp.NS_MODALVERB} in r["props"]]
     assert len(muss) == 20
     assert all(r["by-components"][0]["implementation-status"]["state"] == "implemented" for r in muss)
+    # Jede MUSS-Anforderung des Katalogs muss den Filter für Bronze passieren, sonst bliebe eine
+    # Pflichtanforderung mit falscher Stufe in der Auswertung unsichtbar.
+    katalog = ssp.katalog_lesen(ssp.AUSZUG)
+    erwartet = {"Grundschutz_" + kid for kid, (_, verb, stufe) in katalog.items() if verb == "MUSS"}
+    assert {stufe for _, verb, stufe in katalog.values() if verb == "MUSS"} == {"normal-SdT"}
+    im_filter = {
+        r["control-id"]
+        for r in reqs
+        if {p["name"]: p["value"] for p in r["props"]} == {"modal_verb": "MUSS", "sec_level": "normal-SdT"}
+    }
+    assert im_filter == erwartet
 
 
 def test_auswertung_scheitert_an_offener_anforderung() -> None:
@@ -150,6 +158,7 @@ def test_nachweise_werden_links_auf_main() -> None:
         ({"status": "not-applicable", "grund": "unbekannt"}, "grund 'unbekannt' fehlt"),
         ({"stufe": "hoch"}, "stufe nicht in"),
         ({"umsetzung": ""}, "weder umsetzung noch grund"),
+        ({"status": "implemented", "nachweise": []}, "implemented ohne Nachweis"),
     ],
 )
 def test_fehler_in_der_quelle(aenderung: dict[str, Any], erwartet: str) -> None:
@@ -160,6 +169,14 @@ def test_fehler_in_der_quelle(aenderung: dict[str, Any], erwartet: str) -> None:
         daten["anforderung"][0].pop("grund", None)
     fehler = ssp.fehler_der_quelle(daten)
     assert any(erwartet in f for f in fehler), fehler
+
+
+@pytest.mark.parametrize("wert", [dt.datetime(2026, 12, 14), "2026-12-14"])
+def test_pruefdatum_nur_als_datum(wert: object) -> None:
+    ssp = _skript()
+    daten = copy.deepcopy(ssp.laden())
+    daten["plan"]["geprueft_am"] = wert
+    assert any("geprueft_am ist kein Datum" in f for f in ssp.fehler_der_quelle(daten))
 
 
 def test_doppelte_kennung() -> None:
@@ -189,7 +206,7 @@ def test_katalog_abgleich(tmp_path: Path) -> None:
             "parts": [{"name": "statement", "props": [{"name": "modal_verb", "value": verb}]}],
         }
 
-    katalog = {
+    katalog: dict[str, Any] = {
         "catalog": {
             "groups": [
                 {
@@ -205,7 +222,41 @@ def test_katalog_abgleich(tmp_path: Path) -> None:
     }
     pfad = tmp_path / "katalog.json"
     pfad.write_text(json.dumps(katalog), encoding="utf-8")
-    fehler = ssp.katalog_abgleichen(daten, pfad)
+    fehler = ssp.katalog_abgleichen(daten, ssp.katalog_lesen(pfad))
     assert "DEV.99.1: fehlt in grundschutz.toml" in fehler
     assert any(f.startswith(f"{erste['id']}: Katalog sagt") for f in fehler)
     assert not any(f.startswith("GC.") for f in fehler)
+    # eine passende Anforderung meldet der Abgleich nicht
+    zweite = daten["anforderung"][1]
+    katalog["catalog"]["groups"][0]["controls"].append(
+        kontrolle(zweite["id"], zweite["titel"], zweite["modalverb"], zweite["stufe"])
+    )
+    pfad.write_text(json.dumps(katalog), encoding="utf-8")
+    fehler = ssp.katalog_abgleichen(daten, ssp.katalog_lesen(pfad))
+    assert not any(f.startswith(f"{zweite['id']}:") for f in fehler)
+
+
+def test_auszug_deckt_die_quelle_genau_ab() -> None:
+    """Gegen den Auszug fällt jede fehlende oder geänderte Anforderung auf, auch ohne den BSI-Katalog."""
+    ssp = _skript()
+    daten = ssp.laden()
+    auszug = ssp.katalog_lesen(ssp.AUSZUG)
+    assert ssp.katalog_abgleichen(daten, auszug) == []
+    assert ssp.AUSZUG.read_text(encoding="utf-8") == ssp.auszug_text(auszug, daten["plan"]["katalog_stand"])
+
+    ohne = copy.deepcopy(daten)
+    entfernt = ohne["anforderung"].pop(0)
+    assert ssp.katalog_abgleichen(ohne, auszug) == [f"{entfernt['id']}: fehlt in grundschutz.toml"]
+
+    anders = copy.deepcopy(daten)
+    anders["anforderung"][0]["stufe"] = "erhöht" if anders["anforderung"][0]["stufe"] == "normal-SdT" else "normal-SdT"
+    assert [f.split(":")[0] for f in ssp.katalog_abgleichen(anders, auszug)] == [anders["anforderung"][0]["id"]]
+
+
+def test_quellfehler_vor_dem_katalogabgleich(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Eine unvollständige Quelle meldet ihre Fehler, statt im Katalogabgleich abzubrechen."""
+    ssp = _skript()
+    daten = copy.deepcopy(ssp.laden())
+    del daten["anforderung"][0]["titel"]
+    monkeypatch.setattr(ssp, "laden", lambda: daten)
+    assert ssp.main(["--pruefen", "--katalog", str(ssp.AUSZUG)]) == 1
