@@ -1,0 +1,160 @@
+# OpenSSF Security Insights 2.0 (https://github.com/ossf/security-insights)
+#
+# Maschinenlesbare Angaben zur Sicherheit von mandari. openCode liest daraus den Ort des VEX
+# (repository.release.attestations, predicate-uri https://cyclonedx.org/vex) für die Badges
+# „Umfassende Sicherheit“; {version} steht dort für main oder ein Release-Tag wie v0.16.0
+# (Issue #1942). last-reviewed bei jeder inhaltlichen Änderung mitziehen.
+
+header:
+  schema-version: 2.0.0
+  last-updated: '2026-12-14'
+  last-reviewed: '2026-12-14'
+  url: https://github.com/mandariOSS/mandari/blob/main/security-insights.yml
+
+project:
+  name: mandari
+  homepage: https://mandari.de
+  roadmap: https://github.com/mandariOSS/mandari/milestones
+  administrators:
+    - name: mandari
+      email: hello@mandari.de
+      primary: true
+  repositories:
+    - name: mandari
+      url: https://github.com/mandariOSS/mandari
+      comment: Entwicklung, Issues und Beiträge.
+    - name: mandari (Spiegel auf openCode)
+      url: https://gitlab.opencode.de/mandari/mandari
+      comment: Spiegel von main, den Versionszweigen und den Tags.
+  vulnerability-reporting:
+    reports-accepted: true
+    bug-bounty-available: false
+    contact:
+      name: mandari Sicherheit
+      email: security@mandari.de
+      primary: true
+    policy: https://github.com/mandariOSS/mandari/blob/main/SECURITY.md
+    comment: |
+      Meldungen per E-Mail (auf Wunsch verschlüsselt, Schlüssel unter
+      https://mandari.de/.well-known/security.txt) oder als privates GitHub Security Advisory.
+      Fristen nach Schweregrad stehen in SECURITY.md.
+  documentation:
+    detailed-guide: https://docs.mandari.de
+    code-of-conduct: https://github.com/mandariOSS/mandari/blob/main/CODE_OF_CONDUCT.md
+    release-process: https://github.com/mandariOSS/mandari/blob/main/docs/WEITERENTWICKLUNG.md
+    support-policy: https://github.com/mandariOSS/mandari/blob/main/docs/RELEASE_POLITIK.md
+    signature-verification: https://github.com/mandariOSS/mandari/blob/main/sicherheit/README.md
+
+repository:
+  url: https://github.com/mandariOSS/mandari
+  status: active
+  bug-fixes-only: false
+  accepts-change-request: true
+  accepts-automated-change-request: true
+  no-third-party-packages: false
+  core-team:
+    - name: mandari
+      email: hello@mandari.de
+      primary: true
+  license:
+    url: https://github.com/mandariOSS/mandari/blob/main/LICENSE
+    expression: AGPL-3.0-or-later
+  documentation:
+    contributing-guide: https://github.com/mandariOSS/mandari/blob/main/CONTRIBUTING.md
+    dependency-management-policy: https://github.com/mandariOSS/mandari/blob/main/DEPENDENCIES.md
+    security-policy: https://github.com/mandariOSS/mandari/blob/main/SECURITY.md
+  release:
+    automated-pipeline: true
+    changelog: https://github.com/mandariOSS/mandari/blob/{version}/CHANGELOG.md
+    license:
+      url: https://github.com/mandariOSS/mandari/blob/{version}/LICENSE
+      expression: AGPL-3.0-or-later
+    distribution-points:
+      - uri: https://github.com/mandariOSS/mandari/releases
+        comment: Release-Seite mit Hinweisen und SBOM je Version
+      - uri: pkg:docker/ghcr.io/mandarioss/mandari
+        comment: Container-Image der Anwendung (Tags v<Version>)
+      - uri: pkg:docker/ghcr.io/mandarioss/ingestor
+        comment: Container-Image des Ingestors (Tags v<Version>)
+    attestations:
+      - name: VEX
+        predicate-uri: https://cyclonedx.org/vex
+        location: https://raw.githubusercontent.com/mandariOSS/mandari/refs/heads/vex/{version}.cdx.json
+        comment: |
+          CycloneDX-VEX der ausgelieferten Abhängigkeiten, täglich neu erzeugt (.github/workflows/vex.yml).
+          {version} ist main oder ein Release-Tag (v0.16.0). Bewertungen: sicherheit/vex-bewertungen.toml.
+      - name: SBOM der Anwendung
+        predicate-uri: https://cyclonedx.org/bom
+        location: https://github.com/mandariOSS/mandari/releases/download/{version}/sbom-mandari-python.cdx.json
+        comment: Weitere SBOMs am Release (sbom-ingestor-python.cdx.json, sbom-mandari-npm.cdx.json).
+  security:
+    assessments:
+      self:
+        comment: |
+          Selbsteinschätzung nach BSI IT-Grundschutz++ (Bereiche Entwicklung, Test, Assets,
+          Konfiguration) als OSCAL System Security Plan; Umsetzungsstand je Anforderung.
+        evidence: https://github.com/mandariOSS/mandari/blob/main/SystemSecurityPlan.json
+        date: '2026-12-14'
+    tools:
+      - name: CodeQL
+        type: SAST
+        rulesets:
+          - default
+        integration:
+          adhoc: true
+          ci: true
+          release: false
+        results: {}
+        comment: Python und JavaScript, in Pull Requests und wöchentlich.
+      - name: pip-audit
+        type: SCA
+        rulesets:
+          - default
+        integration:
+          adhoc: true
+          ci: true
+          release: false
+        results: {}
+        comment: Blockiert jede bekannte Schwachstelle; Ausnahmen nur befristet und begründet.
+      - name: npm audit
+        type: SCA
+        rulesets:
+          - default
+        integration:
+          adhoc: true
+          ci: true
+          release: false
+        results: {}
+      - name: Trivy
+        type: SCA
+        rulesets:
+          - default
+        integration:
+          adhoc: true
+          ci: false
+          release: true
+        results:
+          adhoc:
+            name: VEX
+            predicate-uri: https://cyclonedx.org/vex
+            location: https://raw.githubusercontent.com/mandariOSS/mandari/refs/heads/vex/{version}.cdx.json
+        comment: Täglich über die SBOMs (VEX) und bei jedem Release über die Container-Images.
+      - name: zizmor
+        type: SAST
+        rulesets:
+          - default
+        integration:
+          adhoc: false
+          ci: true
+          release: false
+        results: {}
+        comment: Prüft die GitHub-Workflows.
+      - name: Dependabot
+        type: SCA
+        rulesets:
+          - default
+        integration:
+          adhoc: true
+          ci: false
+          release: false
+        results: {}
