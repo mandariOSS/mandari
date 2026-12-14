@@ -19,6 +19,16 @@ Was ändert dieser PR – und warum?
      Sicherheitskorrekturen ohne öffentliches Issue. -->
 Closes #(Nummer)
 
+## Folgen
+
+<!-- Kurz je Punkt, „keine“ ist eine gültige Antwort. Grundlage: sicherheit/README.md (Grundschutz++, TEST.2.2).
+     Sicherheitskorrekturen hier neutral halten. -->
+- Sicherheit (Rechte, Daten anderer Organisationen, neue Angriffsfläche):
+- Daten und Migrationen (Rückweg, Laufzeit, Betriebsschritt):
+- Schnittstellen und Bedienung (brechend? angekündigt?):
+- Abhängigkeiten (neue, entfernte, Versionssprünge):
+- Betrieb (Konfiguration, Schalter, Ressourcen):
+
 ## Checkliste
 
 - [ ] Tests ergänzt oder angepasst

@@ -284,7 +284,8 @@ Ausnahme.
 | Transport | HSTS, sichere Cookies, `SECURE_PROXY_SSL_HEADER`, Referrer-Policy; Zertifikate automatisch |
 | Content-Security-Policy | Aktiv im Berichtsmodus (`SECURE_CSP_REPORT_ONLY`) mit Nonce an allen eingebetteten Skripten |
 | Protokollierung | Vollständiges Audit-Log im Verwaltungs-RIS mit Hash-Kette, strukturierte Logs mit Anfrage-Kennung, keine personenbezogenen Inhalte in Log-Zeilen; Container-Logs 90 Tage im systemd-Journal, Zugriffslogs 14 Tage, beides in der täglichen Sicherung ([docs/PROTOKOLLIERUNG.md](docs/PROTOKOLLIERUNG.md)) |
-| Lieferkette | Stückliste (SBOM, CycloneDX) für Anwendung, Ingestor und Frontend als Anhang jedes Releases ([DEPENDENCIES.md](DEPENDENCIES.md#stückliste-sbom-je-release)). Alle Abhängigkeiten in Lockfiles; `pip-audit` (Django-Anwendung **und** Ingestor) blockiert jede Meldung, `npm audit` jede ab „high“; Dependabot, REUSE-Lizenzinventar |
+| Lieferkette | Stückliste (SBOM, CycloneDX) für Anwendung, Ingestor und Frontend als Anhang jedes Releases ([DEPENDENCIES.md](DEPENDENCIES.md#stückliste-sbom-je-release)). Alle Abhängigkeiten in Lockfiles; `pip-audit` (Django-Anwendung **und** Ingestor) blockiert jede Meldung, `npm audit` jede ab „high“; Dependabot, REUSE-Lizenzinventar. Nächtlicher Schwachstellen-Nachweis (CycloneDX-VEX) für `main` und das jüngste Release, signierte Release-Tags ab 0.16 ([sicherheit/README.md](sicherheit/README.md)) |
+| Nachweise | Sicherheitsplan nach BSI Grundschutz++ (OSCAL, [`SystemSecurityPlan.json`](SystemSecurityPlan.json)) mit Umsetzungsstand und Begründung je Anforderung aus Entwicklung, Tests, Assets und Konfiguration; Angaben nach OpenSSF Security Insights ([`security-insights.yml`](security-insights.yml)) |
 | Prüfungen | Über 13.000 automatisierte Tests je Änderung, darunter Sicherheitsmatrizen für Mandantentrennung, Gastzugänge und die Trennung öffentlicher von nicht-öffentlichen Daten |
 
 ## Für Betreiber

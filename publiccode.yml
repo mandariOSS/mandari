@@ -1,0 +1,161 @@
+# Metadaten nach dem Standard publiccode.yml (https://yml.publiccode.tools), gelesen vom
+# openCode-Softwareverzeichnis (https://opencode.de/de/software) und der Badge-API von openCode.
+#
+# url nennt das Repository, in dem mandari entwickelt wird. Der Spiegel auf openCode
+# (https://gitlab.opencode.de/mandari/mandari) behält diese url, wie der Standard es für Spiegel
+# verlangt; die Badge-API prüft deshalb das Original (Issue #1942).
+#
+# softwareVersion und releaseDate werden beim Release mit angehoben, im selben PR wie
+# mandari/pyproject.toml und der CHANGELOG (docs/WEITERENTWICKLUNG.md, Abschnitt 2).
+# scripts/check_version_consistency.py prüft beides.
+
+publiccodeYmlVersion: "0"
+
+name: mandari
+url: "https://github.com/mandariOSS/mandari"
+landingURL: "https://mandari.de"
+logo: docs/assets/logo.svg
+
+softwareVersion: "0.15.3"
+releaseDate: "2026-12-13"
+
+platforms:
+  - web
+
+categories:
+  - digital-citizenship
+  - document-management
+  - workflow-management
+  - collaboration
+  - knowledge-management
+
+developmentStatus: beta
+softwareType: standalone/web
+
+intendedAudience:
+  countries:
+    - DE
+  scope:
+    - local-authorities
+    - government
+    - society
+
+description:
+  de:
+    shortDescription: >-
+      Offenes Ratsinformationssystem: Bürgerportal, Fraktions-Arbeitsbereich und
+      Sitzungsdienst der Verwaltung in einer Anwendung, mit OParl-Schnittstelle.
+    longDescription: >
+      mandari macht Ratsinformationen aus deutschen Kommunen zugänglich und bildet die
+      Gremienarbeit vollständig ab. Die Plattform liest Sitzungen, Vorlagen und Beschlüsse über
+      den Standard [OParl](https://oparl.org) aus bestehenden Ratsinformationssystemen und bietet
+      drei Zugänge in einer Anwendung:
+
+
+      **Insight** für Bürgerinnen und Bürger: Sitzungen, Vorlagen und Beschlüsse durchsuchen,
+      Themen abonnieren und Beschlüsse verfolgen.
+
+
+      **Work** für Fraktionen und Gruppen: Sitzungsvorbereitung, Anträge mit gemeinsamer
+      Bearbeitung, Aufgaben und interne Fraktionssitzungen mit Protokoll.
+
+
+      **Session** für Kommunalverwaltungen: ein vollständiges Ratsinformationssystem mit
+      Sitzungen, Vorlagen, Tagesordnungen, Abstimmungen, Protokollen, Sitzungsgeldern und
+      Audit-Log. Jede Kommune veröffentlicht ihre öffentlichen Daten automatisch wieder als
+      OParl-Schnittstelle.
+
+
+      mandari steht unter der AGPL-3.0-or-later, lässt sich auf einem eigenen Server mit Docker
+      Compose oder Kubernetes betreiben und ist mehrmandantenfähig. Vertrauliche Inhalte werden
+      mit AES-256-GCM und Schlüsseln je Mandant verschlüsselt. Neue Versionen erscheinen alle
+      zwei Wochen; Sicherheitslücken werden nach festen Fristen behoben
+      ([Sicherheitsrichtlinie](https://github.com/mandariOSS/mandari/blob/main/SECURITY.md)).
+    documentation: "https://docs.mandari.de"
+    apiDocumentation: "https://docs.mandari.de/insight/oparl-api/"
+    features:
+      - Bürgerportal mit Suche über Sitzungen, Vorlagen und Beschlüsse
+      - Themen-Abonnements und Benachrichtigungen zu Beschlüssen
+      - Arbeitsbereich für Fraktionen mit Sitzungsvorbereitung und Anträgen
+      - Gemeinsame Bearbeitung von Anträgen und Aufgaben
+      - Sitzungsdienst für Verwaltungen mit Tagesordnung, Abstimmung und Protokoll
+      - Sitzungsgelder und Audit-Log
+      - Abruf aus bestehenden Ratsinformationssystemen über OParl
+      - Offene Daten als OParl-1.1-Schnittstelle je Kommune
+      - Mehrmandantenfähig, Verschlüsselung je Mandant
+      - Selbst betreibbar mit Docker Compose oder Kubernetes
+  en:
+    shortDescription: >-
+      Open council information system: citizen portal, workspace for council groups
+      and meeting management in one application, with OParl API.
+    longDescription: >
+      mandari makes council information from German municipalities accessible and covers the
+      entire work of councils and committees. It reads meetings, papers and decisions via the
+      [OParl](https://oparl.org) standard from existing council information systems and offers
+      three portals in one application:
+
+
+      **Insight** for citizens: search meetings, papers and decisions, subscribe to topics and
+      follow decisions.
+
+
+      **Work** for council groups: meeting preparation, motions with collaborative editing, tasks
+      and internal group meetings with minutes.
+
+
+      **Session** for municipal administrations: a complete council information system with
+      meetings, papers, agendas, votes, minutes, attendance fees and audit log. Every
+      municipality republishes its public data as an OParl API.
+
+
+      mandari is licensed under AGPL-3.0-or-later, can be self-hosted with Docker Compose or
+      Kubernetes and supports multiple tenants. Confidential content is encrypted with
+      AES-256-GCM and a key per tenant. New versions are released every two weeks; security
+      vulnerabilities are fixed within fixed deadlines.
+    documentation: "https://docs.mandari.de"
+    apiDocumentation: "https://docs.mandari.de/insight/oparl-api/"
+    features:
+      - Citizen portal with search across meetings, papers and decisions
+      - Topic subscriptions and notifications about decisions
+      - Workspace for council groups with meeting preparation and motions
+      - Collaborative editing of motions and tasks
+      - Meeting management for administrations with agenda, votes and minutes
+      - Attendance fees and audit log
+      - Import from existing council information systems via OParl
+      - Open data as an OParl 1.1 API per municipality
+      - Multi-tenant, encryption per tenant
+      - Self-hosting with Docker Compose or Kubernetes
+
+legal:
+  license: AGPL-3.0-or-later
+  mainCopyrightOwner: Sven Konopka
+
+organisation:
+  name: mandari
+  uri: "https://mandari.de"
+
+maintenance:
+  type: internal
+  contacts:
+    - name: mandari
+      email: hello@mandari.de
+
+localisation:
+  localisationReady: false
+  availableLanguages:
+    - de
+
+dependsOn:
+  open:
+    - name: PostgreSQL
+      versionMin: "16"
+    - name: Valkey
+      versionMin: "8.1"
+    - name: Elasticsearch
+      versionMin: "8.17"
+      optional: true
+    - name: Gotenberg
+      versionMin: "9"
+    - name: Caddy
+      versionMin: "2"
+      optional: true

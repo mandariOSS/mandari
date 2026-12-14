@@ -1,0 +1,179 @@
+# =============================================================================
+# Schwachstellen-Nachweis (VEX)
+# =============================================================================
+# Erzeugt für main und die jüngste Version ein CycloneDX-VEX und legt es im Zweig `vex` ab
+# (Issue #1942). security-insights.yml verweist darauf; openCode liest es für die Badges
+# „Umfassende Sicherheit“ (VULNERABILITY_CVE_AGE für main, RELEASE_WITHOUT_VULNERABILITIES für
+# die jüngste Version) und alle anderen können damit ihre eigene Schwachstellenüberwachung auf
+# mandari anwenden.
+#
+# Ablauf je Stand: SBOM der ausgelieferten Abhängigkeiten (scripts/build_sbom.sh des Stands selbst),
+# Trivy über die SBOM, dann scripts/vex_erzeugen.py mit unseren Bewertungen. Skripte kommen von
+# main, die Bewertungen (sicherheit/vex-bewertungen.toml, mandari/pip-audit-ausnahmen.json) von dev:
+# Eine Bewertung gilt, sobald sie dort geprüft gemergt ist, nicht erst mit dem nächsten Release.
+#
+# Wann: täglich (neue Meldungen zu unveränderten Abhängigkeiten), bei jedem Release, bei Pushes auf
+# main mit geänderten Abhängigkeiten und von Hand. Ein Commit im Zweig vex entsteht nur, wenn sich
+# Befunde oder Bewertungen geändert haben.
+#
+# Der Zweig vex enthält nur erzeugte Dateien: <Stand>.cdx.json und stand.json (erstes Auftreten je
+# Befund, Grundlage für analysis.firstIssued). Nicht von Hand ändern.
+# =============================================================================
+
+name: Schwachstellen-Nachweis (VEX)
+
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  release:
+    types: [published]
+  push:
+    branches:
+      - main
+    paths:
+      - 'mandari/uv.lock'
+      - 'mandari/package-lock.json'
+      - 'ingestor/uv.lock'
+      - 'scripts/build_sbom.sh'
+      - 'scripts/vex_erzeugen.py'
+      - 'sicherheit/vex-bewertungen.toml'
+      - 'mandari/pip-audit-ausnahmen.json'
+      - '.github/workflows/vex.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: vex
+  cancel-in-progress: false
+
+jobs:
+  vex:
+    name: VEX für main und die jüngste Version
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: github.repository == 'mandariOSS/mandari'
+    permissions:
+      contents: write        # Zweig vex schreiben
+    steps:
+      - name: Werkzeuge von main holen
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          path: werkzeug
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.14'
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+          package-manager-cache: false
+
+      # Ohne Caches: Der Workflow läuft auch bei Releases, ein vergifteter Cache landete sonst im
+      # veröffentlichten Nachweis (zizmor cache-poisoning). Die Datenbank von Trivy lädt jeder Lauf neu.
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          enable-cache: false
+
+      - name: SBOM-Werkzeuge
+        run: pip install cyclonedx-bom==7.1.0
+
+      - name: Trivy
+        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.77.0
+          cache: false
+
+      - name: Stände bestimmen
+        id: staende
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          juengste=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)
+          staende="main $juengste"
+          if [ -n "${RELEASE_TAG:-}" ] && [ "$RELEASE_TAG" != "$juengste" ]; then
+            staende="$staende $RELEASE_TAG"
+          fi
+          echo "Stände: $staende"
+          echo "liste=$staende" >> "$GITHUB_OUTPUT"
+
+      - name: Bewertungen von dev holen
+        run: |
+          set -euo pipefail
+          git -C werkzeug fetch --quiet --depth 1 origin dev
+          mkdir -p bewertungen
+          for datei in sicherheit/vex-bewertungen.toml mandari/pip-audit-ausnahmen.json; do
+            if git -C werkzeug cat-file -e "FETCH_HEAD:$datei" 2>/dev/null; then
+              git -C werkzeug show "FETCH_HEAD:$datei" > "bewertungen/$(basename "$datei")"
+            fi
+          done
+          ls -la bewertungen
+
+      - name: Zweig vex holen
+        run: |
+          set -euo pipefail
+          url="https://github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads "$url" vex >/dev/null; then
+            git clone --quiet --depth 1 --branch vex "$url" vex-zweig
+          else
+            git init --quiet -b vex vex-zweig
+            git -C vex-zweig remote add origin "$url"
+          fi
+
+      - name: VEX erzeugen
+        env:
+          STAENDE: ${{ steps.staende.outputs.liste }}
+        run: |
+          set -euo pipefail
+          for stand in $STAENDE; do
+            echo "::group::$stand"
+            git clone --quiet --depth 1 --branch "$stand" "https://github.com/${GITHUB_REPOSITORY}.git" "ziel-$stand"
+            sh "ziel-$stand/scripts/build_sbom.sh" "sbom-$stand"
+            mkdir -p "trivy-$stand"
+            for sbom in "sbom-$stand"/*.cdx.json; do
+              trivy sbom --quiet --scanners vuln --format json \
+                --output "trivy-$stand/$(basename "$sbom" .cdx.json).json" "$sbom"
+            done
+            python werkzeug/scripts/vex_erzeugen.py \
+              --version "$stand" \
+              --stand vex-zweig/stand.json \
+              --ausgabe "vex-zweig/$stand.cdx.json" \
+              --bewertungen bewertungen/vex-bewertungen.toml \
+              --pip-audit-ausnahmen bewertungen/pip-audit-ausnahmen.json \
+              "trivy-$stand"/*.json | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "::endgroup::"
+          done
+
+      - name: Zweig vex aktualisieren
+        env:
+          STAENDE: ${{ steps.staende.outputs.liste }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd vex-zweig
+          cat > README.md <<'TEXT'
+          # VEX für mandari
+
+          Erzeugt vom Workflow `.github/workflows/vex.yml` (Issue #1942), nicht von Hand ändern.
+
+          - `main.cdx.json`: Stand von main, `v<Version>.cdx.json`: veröffentlichte Versionen (CycloneDX 1.6)
+          - `stand.json`: erstes Auftreten je Befund (`analysis.firstIssued`)
+
+          Umfang: die ausgelieferten Abhängigkeiten aus `scripts/build_sbom.sh` (Anwendung, Ingestor, Frontend).
+          Bewertungen: `sicherheit/vex-bewertungen.toml` im Zweig dev.
+          TEXT
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Keine Änderung an Befunden oder Bewertungen."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet -m "VEX: $STAENDE ($(date -u +%Y-%m-%d))"
+          # Token nur für diesen Aufruf, nicht in der Konfiguration des Klons
+          git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+            push --quiet origin HEAD:vex
