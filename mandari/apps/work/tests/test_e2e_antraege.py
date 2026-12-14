@@ -315,7 +315,7 @@ def test_zeitplan_loescht_abgelaufene_fruehere_sicherung(aktiv: Any, anna: Any, 
         organization=aktiv, membership=dora, inhalt=tresor, vorher=tresor, vorher_bis=timezone.now() - timedelta(days=1)
     )
 
-    assert e2e_fruehere_sicherungen_loeschen.call() == {"personen": 2}
+    assert e2e_fruehere_sicherungen_loeschen.call() == {"personen": 2, "nachrichten": 0}
     assert E2ETresor.objects.get(membership=dora).vorher == tresor
     assert E2ESicherung.objects.filter(membership=dora).count() == 2
     assert E2ETresor.objects.get(membership=anna).vorher is None

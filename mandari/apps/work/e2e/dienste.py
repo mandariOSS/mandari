@@ -926,6 +926,21 @@ def vorherige_sicherung(membership: Any) -> dict[str, Any] | None:
     }
 
 
+def verfallene_nachrichten_loeschen() -> int:
+    """
+    Zeitplan: Nachrichten an Geräte, die länger als ``AUFBEWAHRUNG_NACHRICHTEN_TAGE`` warten, löschen. Beim Abholen
+    verfallen sie ohnehin (``nachrichten_abholen``); ohne den Zeitplan blieben die Olm-Chiffrate eines Geräts, das nie
+    wieder abruft, unbegrenzt liegen. Zählt die Nachrichten.
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    grenze = timezone.now() - timedelta(days=AUFBEWAHRUNG_NACHRICHTEN_TAGE)
+    geloescht, _arten = E2EGeraeteNachricht.objects.filter(angelegt_am__lt=grenze).delete()
+    return int(geloescht)
+
+
 def abgelaufene_vorherige_loeschen() -> int:
     """
     Zeitplan: frühere Sicherungen und Tresore, deren Frist um ist, löschen (auch wenn die Person die Seite nicht mehr

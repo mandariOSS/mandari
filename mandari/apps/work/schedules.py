@@ -115,10 +115,13 @@ def mitgliedschaften_auslaufen() -> dict[str, object]:
 @every(minutes=_minuten("WORK_E2E_CLEANUP_INTERVAL_MINUTES", 360))
 @task
 def e2e_fruehere_sicherungen_loeschen() -> dict[str, int]:
-    """Löscht frühere Schlüsselsicherungen und Tresore der Ende-zu-Ende-Verschlüsselung nach Ablauf der Frist."""
-    from .e2e.dienste import abgelaufene_vorherige_loeschen
+    """
+    Ende-zu-Ende-Verschlüsselung: löscht frühere Schlüsselsicherungen und Tresore nach Ablauf der Frist und
+    Nachrichten an Geräte, die seit 30 Tagen niemand abgeholt hat.
+    """
+    from .e2e.dienste import abgelaufene_vorherige_loeschen, verfallene_nachrichten_loeschen
 
-    return {"personen": abgelaufene_vorherige_loeschen()}
+    return {"personen": abgelaufene_vorherige_loeschen(), "nachrichten": verfallene_nachrichten_loeschen()}
 
 
 @every(days=1)

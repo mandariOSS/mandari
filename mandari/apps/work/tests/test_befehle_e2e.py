@@ -408,6 +408,30 @@ def test_nachrichten_an_geraete_zustellen_abholen_bestaetigen(aktiv: Any, anna: 
     assert angemeldet(anna.user).get(f"/work/{aktiv.slug}/e2e/sync/", {"device": "GERAETBBBB"}).status_code == 404
 
 
+def test_zeitplan_loescht_nachrichten_die_niemand_abholt(aktiv: Any, anna: Any, ben: Any) -> None:
+    """Auch an ein Gerät, das nie wieder abruft: Nach 30 Tagen sind wartende Nachrichten weg."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.work.schedules import e2e_fruehere_sicherungen_loeschen
+
+    einrichten(anna, aktiv)
+    einrichten(ben, aktiv, device_id="GERAETBBBB")
+    inhalt = {"algorithm": "m.olm.v1.curve25519-aes-sha2", "ciphertext": {"x": {"type": 0, "body": "Olm"}}}
+    for _ in range(2):
+        api(
+            anna.user,
+            aktiv,
+            "work.e2e_to_device.send",
+            {"event_type": "m.room.encrypted", "messages": json.dumps({matrix_kennung(ben.pk): {"*": inhalt}})},
+        )
+    alt, frisch = E2EGeraeteNachricht.objects.order_by("id")
+    E2EGeraeteNachricht.objects.filter(pk=alt.pk).update(angelegt_am=timezone.now() - timedelta(days=31))
+    assert e2e_fruehere_sicherungen_loeschen.call() == {"personen": 0, "nachrichten": 1}
+    assert list(E2EGeraeteNachricht.objects.all()) == [frisch]
+
+
 def test_nur_erlaubte_nachrichtenarten(aktiv: Any, anna: Any) -> None:
     einrichten(anna, aktiv)
     antwort = api(

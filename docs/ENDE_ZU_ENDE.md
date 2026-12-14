@@ -159,7 +159,8 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
   WhiteNoise mit `application/wasm` aus; geladen wird es nur auf Seiten mit verschlüsselten Inhalten.
 - Zeitplan `apps.work.schedules.e2e_fruehere_sicherungen_loeschen` (alle `WORK_E2E_CLEANUP_INTERVAL_MINUTES`,
   Standard 360 Minuten): frühere Schlüsselsicherung und früheren Tresor nach dem Neueinrichten nach 30 Tagen löschen,
-  auch wenn die Person die Seite nicht mehr öffnet.
+  auch wenn die Person die Seite nicht mehr öffnet; ebenso Nachrichten an Geräte, die seit 30 Tagen niemand abgeholt
+  hat (sonst blieben die Olm-Chiffrate eines Geräts, das nie wieder abruft, liegen).
 - Tests: `frontend/e2e/test/huelle.test.mjs` (`npm run test:e2e-huelle`, Hülle der Schlüsselsicherung ohne Browser),
   `apps/work/tests/test_befehle_e2e.py`, `test_e2e_antraege.py`, `test_e2e_vorbereitung.py` (Server),
   `tests_e2e/test_e2e_kommentare.py`, `test_e2e_antraege.py`, `test_e2e_vorbereitung.py`, `test_e2e_vergleich.py`
