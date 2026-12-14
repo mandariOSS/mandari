@@ -72,7 +72,13 @@ def _bewertungen(tmp_path: Path, inhalt: str) -> Path:
     return pfad
 
 
-def _lauf(tmp_path: Path, berichte: list[Path], bewertungen: Path | None = None, version: str = "main", jetzt=JETZT):
+def _lauf(
+    tmp_path: Path,
+    berichte: list[Path],
+    bewertungen: Path | None = None,
+    version: str = "main",
+    jetzt: dt.datetime = JETZT,
+) -> dict[str, Any]:
     m = _skript()
     ausgabe = tmp_path / f"{version}.cdx.json"
     argv = [
@@ -91,10 +97,11 @@ def _lauf(tmp_path: Path, berichte: list[Path], bewertungen: Path | None = None,
         jetzt.isoformat(),
     ]
     assert m.main(argv) == 0
-    return json.loads(ausgabe.read_text(encoding="utf-8"))
+    dokument: dict[str, Any] = json.loads(ausgabe.read_text(encoding="utf-8"))
+    return dokument
 
 
-def test_befund_ohne_bewertung_ist_offen_und_traegt_erstes_auftreten(tmp_path):
+def test_befund_ohne_bewertung_ist_offen_und_traegt_erstes_auftreten(tmp_path: Path) -> None:
     vex = _lauf(tmp_path, [_bericht(tmp_path, _befund())])
     [eintrag] = vex["vulnerabilities"]
     assert eintrag["id"] == "CVE-2026-0001"
@@ -105,7 +112,7 @@ def test_befund_ohne_bewertung_ist_offen_und_traegt_erstes_auftreten(tmp_path):
     assert vex["specVersion"] == "1.6"
 
 
-def test_erstes_auftreten_bleibt_ueber_laeufe_und_paketversionen_gleich(tmp_path):
+def test_erstes_auftreten_bleibt_ueber_laeufe_und_paketversionen_gleich(tmp_path: Path) -> None:
     _lauf(tmp_path, [_bericht(tmp_path, _befund())])
     spaeter = JETZT + dt.timedelta(days=3)
     vex = _lauf(tmp_path, [_bericht(tmp_path, _befund(purl="pkg:pypi/django@6.1.5"))], jetzt=spaeter)
@@ -114,7 +121,7 @@ def test_erstes_auftreten_bleibt_ueber_laeufe_und_paketversionen_gleich(tmp_path
     assert eintrag["analysis"]["lastUpdated"] == "2026-12-17T03:00:00Z"
 
 
-def test_bewertung_ueber_ghsa_kennung_und_paket(tmp_path):
+def test_bewertung_ueber_ghsa_kennung_und_paket(tmp_path: Path) -> None:
     bewertungen = _bewertungen(
         tmp_path,
         """
@@ -140,7 +147,9 @@ bewertet_am = 2026-12-15
     assert andere["analysis"]["state"] == "in_triage"
 
 
-def test_abgelaufene_bewertung_macht_den_befund_wieder_offen(tmp_path, capsys):
+def test_abgelaufene_bewertung_macht_den_befund_wieder_offen(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     bewertungen = _bewertungen(
         tmp_path,
         """
@@ -157,7 +166,7 @@ gueltig_bis = 2026-12-01
     assert "abgelaufen" in capsys.readouterr().out
 
 
-def test_cvss_v3_der_schweregradquelle_steht_vorn_v2_hinten(tmp_path):
+def test_cvss_v3_der_schweregradquelle_steht_vorn_v2_hinten(tmp_path: Path) -> None:
     vex = _lauf(tmp_path, [_bericht(tmp_path, _befund())])
     methoden = [(r["source"]["name"], r["method"], r["score"]) for r in vex["vulnerabilities"][0]["ratings"]]
     assert methoden[0] == ("ghsa", "CVSSv31", 7.5)
@@ -165,7 +174,7 @@ def test_cvss_v3_der_schweregradquelle_steht_vorn_v2_hinten(tmp_path):
     assert methoden[-1] == ("nvd", "CVSSv2", 5.0)
 
 
-def test_ohne_cvss_gilt_die_untergrenze_der_stufe_mit_begruendung(tmp_path):
+def test_ohne_cvss_gilt_die_untergrenze_der_stufe_mit_begruendung(tmp_path: Path) -> None:
     vex = _lauf(tmp_path, [_bericht(tmp_path, _befund(CVSS=None, Severity="CRITICAL"))])
     [bewertung] = vex["vulnerabilities"][0]["ratings"]
     assert bewertung["method"] == "CVSSv31"
@@ -173,12 +182,12 @@ def test_ohne_cvss_gilt_die_untergrenze_der_stufe_mit_begruendung(tmp_path):
     assert "Untergrenze" in bewertung["justification"]
 
 
-def test_ohne_befunde_steht_eine_leere_liste_da(tmp_path):
+def test_ohne_befunde_steht_eine_leere_liste_da(tmp_path: Path) -> None:
     vex = _lauf(tmp_path, [_bericht(tmp_path)])
     assert vex["vulnerabilities"] == []
 
 
-def test_derselbe_befund_aus_zwei_berichten_einmal(tmp_path):
+def test_derselbe_befund_aus_zwei_berichten_einmal(tmp_path: Path) -> None:
     vex = _lauf(
         tmp_path,
         [_bericht(tmp_path, _befund(), name="a.json"), _bericht(tmp_path, _befund(), name="b.json")],
@@ -195,7 +204,7 @@ def test_derselbe_befund_aus_zwei_berichten_einmal(tmp_path):
         ('zustand = "exploitable"\nreaktion = ["beten"]\ndetail = "x"\nbewertet_am = 2026-12-14', "reaktion"),
     ],
 )
-def test_fehlerhafte_bewertung_bricht_ab(tmp_path, inhalt, meldung):
+def test_fehlerhafte_bewertung_bricht_ab(tmp_path: Path, inhalt: str, meldung: str) -> None:
     m = _skript()
     pfad = _bewertungen(tmp_path, f'[[bewertung]]\nkennung = "CVE-1"\n{inhalt}\n')
     with pytest.raises(ValueError, match=meldung):
@@ -211,19 +220,21 @@ def test_fehlerhafte_bewertung_bricht_ab(tmp_path, inhalt, meldung):
         ("pkg:pypi/django", "pkg:pypi/django"),
     ],
 )
-def test_purl_ohne_version(purl, erwartet):
+def test_purl_ohne_version(purl: str, erwartet: str | None) -> None:
     assert _skript().purl_ohne_version(purl) == erwartet
 
 
-def test_bewertungsdatei_im_repository_ist_gueltig():
+def test_bewertungsdatei_im_repository_ist_gueltig() -> None:
     m = _skript()
     m.bewertungen_laden(m.BEWERTUNGEN, m.PIP_AUDIT_AUSNAHMEN)
 
 
-def test_nur_neue_zeitstempel_lassen_die_datei_unveraendert(tmp_path):
+def test_nur_neue_zeitstempel_lassen_die_datei_unveraendert(tmp_path: Path) -> None:
     erster = _lauf(tmp_path, [_bericht(tmp_path, _befund())])
     zweiter = _lauf(tmp_path, [_bericht(tmp_path, _befund())], jetzt=JETZT + dt.timedelta(days=1))
     assert zweiter == erster
-    dritter = _lauf(tmp_path, [_bericht(tmp_path, _befund(), _befund("CVE-2026-0002"))], jetzt=JETZT + dt.timedelta(days=2))
+    dritter = _lauf(
+        tmp_path, [_bericht(tmp_path, _befund(), _befund("CVE-2026-0002"))], jetzt=JETZT + dt.timedelta(days=2)
+    )
     assert len(dritter["vulnerabilities"]) == 2
     assert dritter["metadata"]["timestamp"] == "2026-12-16T03:00:00Z"

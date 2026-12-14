@@ -1,0 +1,2510 @@
+# Umsetzungsstand von mandari nach BSI Grundschutz++ (Praktiken DEV, TEST, ASST, KONF).
+#
+# Quelle für SystemSecurityPlan.json (OSCAL 1.1.3): Nach jeder Änderung `python scripts/ssp_erzeugen.py`
+# ausführen; die CI prüft mit `--pruefen`, dass beide zusammenpassen. Erläuterung: sicherheit/README.md.
+#
+# Je Anforderung:
+#   id, titel, modalverb, stufe  aus dem Katalog (stufe: normal-SdT oder erhöht)
+#   status     implemented | partial | planned | not-applicable
+#   grund      bei not-applicable optional ein Schlüssel aus [gruende]
+#   umsetzung  was umgesetzt ist, was fehlt oder warum die Anforderung nicht passt
+#   nachweise  Pfade im Repository (werden zu Links auf den Stand von main)
+#
+# Ehrlich bleiben: `implemented` nur mit Nachweis; was fehlt, steht als partial oder planned da.
+
+[plan]
+titel = "mandari: System Security Plan nach Grundschutz++"
+# Datum der letzten Prüfung durch die Projektleitung (mindestens halbjährlich, sicherheit/README.md)
+geprueft_am = 2026-12-14
+# Datum der letzten inhaltlichen Änderung (wird zu last-modified und version im Plan)
+geaendert_am = 2026-12-14
+katalog = "https://raw.githubusercontent.com/BSI-Bund/Stand-der-Technik-Bibliothek/main/control_layer/Grundschutz%2B%2B/Grundschutz%2B%2B-resolved_catalog.json"
+katalog_stand = "2026-12-04"
+geltungsbereich = """\
+Die Software mandari: Quellcode im Repository mandariOSS/mandari mit Spiegel auf openCode, der Prozess für \
+Entwicklung, Test, Freigabe und Auslieferung, die veröffentlichten Artefakte (Container-Images, SBOM, VEX) und die \
+Sicherheitsvoreinstellungen der ausgelieferten Container und der Anwendung."""
+nicht_im_geltungsbereich = """\
+Der Betrieb einzelner Instanzen (Server, Netze, Basisdienste wie DNS und Mail, Endgeräte, Räume), auch der \
+Instanzen, die das mandari-Team selbst betreibt; dafür gilt das Sicherheitskonzept des jeweiligen Betreibers. \
+Ebenso die Arbeitsplätze der Mitwirkenden: In dev und main gelangt nur, was über einen Pull Request, die \
+Pflichtprüfungen der CI und die Merge-Queue geht."""
+
+[gruende]
+betrieb = "Nicht im Geltungsbereich: Die Anforderung betrifft Server, Netze oder Basisdienste einer laufenden Instanz. Dafür ist der jeweilige Betreiber zuständig; dieser Plan gilt für die Software und ihren Entwicklungs- und Auslieferungsprozess (sicherheit/README.md, Abschnitt »Geltungsbereich«)."
+endgeraete = "Nicht im Geltungsbereich: Die Anforderung betrifft Endgeräte, Mobilgeräte oder Peripherie. mandari ist eine serverseitige Webanwendung ohne eigene Client-Installation; die Geräte der Nutzenden und Betreiber verwaltet deren Institution."
+physisch = "Nicht anwendbar: Das Projekt hat keine physischen Assets. Quellcode, Artefakte und Werkzeuge liegen ausschließlich digital bei GitHub und openCode."
+browser = "Nicht im Geltungsbereich: Die Anforderung betrifft die Konfiguration der Webbrowser der Nutzenden. mandari liefert die dafür nötigen Vorgaben aus (Sicherheits-Header und Cookie-Attribute, siehe KONF.12.1.10 und KONF.12.10)."
+dns = "Nicht anwendbar: mandari enthält keinen DNS-Server; Namensauflösung und Zonen gehören zum Betrieb der Instanz."
+mail = "Nicht anwendbar: mandari enthält keinen Mailserver. Die Anwendung versendet über den SMTP-Server des Betreibers; SPF, DKIM, DMARC, DANE, MTA-STS und Spamfilter richtet der Betreiber dort ein."
+vk = "Nicht anwendbar: mandari enthält keine Videokonferenz- oder Telefonieanwendung. Termine können auf eine externe Konferenz verweisen; deren Konfiguration liegt beim jeweiligen Dienst."
+dateiserver = "Nicht anwendbar: mandari ist kein Dateiserver und bietet keine freigegebenen Verzeichnisse; Dateien sind nur über die Berechtigungsprüfung der Anwendung erreichbar (KONF.6.6)."
+schadcode = "Nicht im Geltungsbereich: Schadcodeschutz von Hosts und Endgeräten liegt beim Betreiber. Die ausgelieferten Container sind unveränderliche Images aus festgelegten Quellen. Hochgeladene Dateien prüft die Anwendung nach Typ und Größe (KONF.6.11); eine Virenprüfung der Uploads ist nicht eingebaut."
+
+[[anforderung]]
+id = "DEV.1.1"
+titel = "Verfahren und Regelungen"
+modalverb = "MUSS"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Verfahren und Regelungen zur Entwicklung sind verbindlich festgelegt: Ablauf Issue, Branch von dev, Pull Request, Pflichtprüfungen der CI und Merge-Queue; Release-Zug alle zwei Wochen; Release- und Supportpolitik; technische Standards für Schichten, Tests, Sicherheit, Frontend und API."
+nachweise = ["docs/WEITERENTWICKLUNG.md", "CONTRIBUTING.md", "docs/ENGINEERING_STANDARDS.md", "docs/RELEASE_POLITIK.md"]
+
+[[anforderung]]
+id = "DEV.1.1.1"
+titel = "Dokumentation"
+modalverb = "MUSS"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Regelungen stehen versioniert im Repository; Änderungen daran laufen selbst über Pull Requests."
+nachweise = ["docs/WEITERENTWICKLUNG.md", "CONTRIBUTING.md", "docs/ENGINEERING_STANDARDS.md", "docs/RELEASE_POLITIK.md", "sicherheit/README.md"]
+
+[[anforderung]]
+id = "DEV.1.1.2"
+titel = "Zuweisung der Aufgaben"
+modalverb = "MUSS"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Aufgaben sind Rollen zugewiesen: Projektleitung (Freigaben, Releases, Sicherheitsmeldungen, Zugänge und Schlüssel), Mitwirkende (Änderungen per Pull Request) und automatische Prüfungen."
+nachweise = ["sicherheit/README.md", "docs/WEITERENTWICKLUNG.md"]
+
+[[anforderung]]
+id = "DEV.1.1.3"
+titel = "Bekanntgabe"
+modalverb = "MUSS"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Regelungen sind öffentlich. CONTRIBUTING.md und die Vorlage jedes Pull Requests verweisen darauf; neue Mitwirkende unterzeichnen das CLA."
+nachweise = ["CONTRIBUTING.md", ".github/PULL_REQUEST_TEMPLATE.md", "docs/cla"]
+
+[[anforderung]]
+id = "DEV.1.2"
+titel = "Regelmäßige Überprüfung"
+modalverb = "MUSS"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Projektleitung prüft die Regelungen mindestens halbjährlich und anlassbezogen (Sicherheitsvorfall, neue Fassung von Grundschutz++, wesentliche Architekturänderung). Das Datum steht als geprueft_am in sicherheit/grundschutz.toml; die CI warnt nach sechs Monaten."
+nachweise = ["sicherheit/README.md", "sicherheit/grundschutz.toml"]
+
+[[anforderung]]
+id = "DEV.2.1"
+titel = "Security by Design Architektur"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Security by Design ist in den Engineering-Standards verankert: Schichten mit zentraler Berechtigungsprüfung, Mandantentrennung mit Prüflauf je Route, Feldverschlüsselung je Mandant nach dem Kryptokonzept, Architekturentscheidungen als ADR."
+nachweise = ["docs/ENGINEERING_STANDARDS.md", "docs/MANDANTENTRENNUNG.md", "docs/KRYPTOKONZEPT.md", "docs/adr/README.md"]
+
+[[anforderung]]
+id = "DEV.2.2"
+titel = "Dokumentation der (Software-)Architektur"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Architektur ist in den Engineering-Standards, den Architekturentscheidungen (ADR) und den Fachkonzepten beschrieben."
+nachweise = ["docs/ENGINEERING_STANDARDS.md", "docs/adr/README.md", "docs/DATENDREHSCHEIBE.md"]
+
+[[anforderung]]
+id = "DEV.2.3"
+titel = "Ausführbarkeit mit minimalen Rechten"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Container laufen als eigener Benutzer ohne Root-Rechte und mit no-new-privileges, im Kubernetes-Chart ohne Rechteausweitung und ohne Capabilities. Die Workflows der CI starten mit Lese- oder ohne Rechte und erhalten weitere nur je Job."
+nachweise = ["mandari/Dockerfile", "docker-compose.yml", "deploy/kubernetes/helm/mandari", ".github/workflows/pr-check.yml"]
+
+[[anforderung]]
+id = "DEV.2.4"
+titel = "Einschränkung Zugriffs auf Quellcode"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Schreiben auf main und dev geht nur über Pull Requests: Regelsätze schützen main vor Löschen und Force-Push, dev nimmt Änderungen nur über die Merge-Queue mit Pflichtprüfungen an. Schreibrecht haben nur Maintainer; den Spiegel auf openCode beschreibt nur die CI mit einem Deploy-Schlüssel."
+nachweise = ["docs/WEITERENTWICKLUNG.md", ".github/workflows/opencode-spiegel.yml"]
+
+[[anforderung]]
+id = "DEV.2.5"
+titel = "Einschränkung des Zugriffs auf Zugangsdaten"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Zugangsdaten der CI liegen als verschlüsselte GitHub-Secrets und stehen nur den Workflows zur Verfügung, die sie brauchen; im Repository stehen keine Geheimnisse (Regel in CONTRIBUTING.md und Checkliste jedes Pull Requests). In der Anwendung: Passwörter nur als Argon2id-Hash, Geheimnisse des zweiten Faktors verschlüsselt, .env der Installation mit Dateirechten 600."
+nachweise = ["CONTRIBUTING.md", ".github/PULL_REQUEST_TEMPLATE.md", "docs/KRYPTOKONZEPT.md", "install.sh"]
+
+[[anforderung]]
+id = "DEV.2.6"
+titel = "Widerstandsfähigkeit gegen gängige Angriffsmuster"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Schutz gegen gängige Angriffsmuster: CSRF-Schutz und automatisches Escaping von Django, ORM statt zusammengesetzter SQL-Befehle, Schutz vor Clickjacking, Sperre nach fünf Fehlversuchen in 15 Minuten, Positivlisten für HTML und Uploads, CodeQL-Analyse in jedem Pull Request."
+nachweise = ["docs/ENGINEERING_STANDARDS.md", "docs/ACCOUNT_SECURITY.md", ".github/workflows/pr-check.yml"]
+
+[[anforderung]]
+id = "DEV.2.6.1"
+titel = "Eingabevalidierung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Eingaben laufen durch Formulare und Befehlsschemata mit Validierung. HTML aus dem Editor und aus Importen wird beim Speichern und bei jeder Ausgabe auf eine Positivliste reduziert, Uploads werden nach Typ und Größe geprüft."
+nachweise = ["mandari/apps/common/editor_html.py", "mandari/apps/common/uploads.py"]
+
+[[anforderung]]
+id = "DEV.2.6.2"
+titel = "Ausgabekodierung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Ausgaben kodieren die Django-Templates automatisch; HTML-Fragmente erscheinen nur nach Bereinigung durch die Positivliste."
+nachweise = ["mandari/apps/common/editor_html.py", "docs/ENGINEERING_STANDARDS.md"]
+
+[[anforderung]]
+id = "DEV.3.1"
+titel = "Replay-Angriffe"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Gegen Wiedereinspielen: CSRF-Token, Einmal-Links mit kurzer Gültigkeit (Passwort zurücksetzen, Anmeldelink nur in dem Browser, der ihn angefordert hat), WebAuthn mit Challenge des Servers, neue Sitzungskennung bei der Anmeldung."
+nachweise = ["docs/ACCOUNT_SECURITY.md"]
+
+[[anforderung]]
+id = "DEV.3.2"
+titel = "Routinen zur Fehlerbehandlung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Fehler werden zentral behandelt: eigene Fehlerseiten, fachliche Fehler der Befehle mit Meldung an die Person, unerwartete Fehler mit Anfrage-Kennung im Protokoll."
+nachweise = ["docs/ENGINEERING_STANDARDS.md", "docs/PROTOKOLLIERUNG.md"]
+
+[[anforderung]]
+id = "DEV.3.3"
+titel = "Deaktivierung der Ausgabe schützenswerter Daten durch Fehlermeldungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "DEBUG ist ohne ausdrückliche Einstellung aus; die Fehlerseiten zeigen keine technischen Einzelheiten. Die CI prüft die Produktionseinstellungen blockierend mit manage.py check --deploy."
+nachweise = ["mandari/mandari/settings.py", ".github/workflows/pr-check.yml", "SECURITY.md"]
+
+[[anforderung]]
+id = "DEV.3.4"
+titel = "Passwort-Hashing"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Passwörter werden mit Argon2id und den Parametern der OWASP gehasht; ältere Hashes stellt Django bei der nächsten Anmeldung um."
+nachweise = ["mandari/apps/accounts/hashers.py", "docs/KRYPTOKONZEPT.md"]
+
+[[anforderung]]
+id = "DEV.4.1"
+titel = "Nutzerinformation bei kritischen Ereignissen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Sicherheitsrelevante Änderungen am Konto (Passwort, zweiter Faktor, Sicherheitsschlüssel) melden ein Hinweis im Profil und eine E-Mail mit Zeitpunkt, Gerät und IP-Adresse. Sicherheitslücken der Software meldet das Projekt über Security Advisories und den Verteiler security-announce@mandari.de."
+nachweise = ["docs/ACCOUNT_SECURITY.md", "mandari/apps/accounts/security_notifications.py", "docs/RELEASE_POLITIK.md"]
+
+[[anforderung]]
+id = "DEV.4.2"
+titel = "Einbindung externer Software"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Externe Software kommt nur aus PyPI, npm, den Container-Registries und GitHub Actions, festgelegt über Lockfiles und bei Actions über den Commit-SHA. Neue Abhängigkeiten kommen nur über einen geprüften Pull Request."
+nachweise = ["DEPENDENCIES.md", "mandari/uv.lock", ".github/dependabot.yml"]
+
+[[anforderung]]
+id = "DEV.4.3"
+titel = "Softwarebestandteile (SBOM)"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Zu jedem Release erzeugt die CI eine CycloneDX-SBOM für Anwendung, Ingestor und Frontend und hängt sie an das GitHub-Release."
+nachweise = ["scripts/build_sbom.sh", ".github/workflows/release.yml", "DEPENDENCIES.md"]
+
+[[anforderung]]
+id = "DEV.4.4"
+titel = "Integrität externer Software"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "partial"
+umsetzung = "Python- und npm-Pakete werden gegen die Prüfsummen der Lockfiles installiert, auch in den Images (die CI prüft, dass dort nichts ohne Hash-Prüfung installiert wird); Actions sind über den Commit-SHA festgelegt. Offen: Die Basis-Images im Dockerfile der Anwendung sind nur über ihren Tag festgelegt, nicht über den Digest."
+nachweise = ["mandari/uv.lock", "scripts/check_image_hashes.py", "mandari/Dockerfile"]
+
+[[anforderung]]
+id = "DEV.4.5"
+titel = "Updates externer Software"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Vor jedem Merge und Release blockiert pip-audit jede bekannte Lücke in Python-Abhängigkeiten, npm audit jede ab »high«. Dependabot schlägt Updates regelmäßig vor; nachts prüft Trivy die Stückliste von main und dem jüngsten Release (VEX)."
+nachweise = [".github/workflows/pr-check.yml", "scripts/pip_audit_pruefen.py", ".github/dependabot.yml", ".github/workflows/vex.yml"]
+
+[[anforderung]]
+id = "DEV.4.6"
+titel = "Compileroptionen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+umsetzung = "Nicht anwendbar: mandari besteht aus Python, TypeScript und Templates ohne eigenen nativ kompilierten Code; native Bestandteile von Abhängigkeiten kommen als fertige Pakete aus PyPI bzw. der Distribution des Basis-Images."
+
+[[anforderung]]
+id = "DEV.4.7"
+titel = "Deterministischer Binärcode"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "partial"
+umsetzung = "Die Erstellung ist festgelegt und nachvollziehbar: Lockfiles, Build in der CI aus dem getaggten Commit, SBOM je Release. Bitgenau reproduzierbare Images sind nicht nachgewiesen."
+nachweise = [".github/workflows/release.yml", "mandari/Dockerfile", "mandari/uv.lock"]
+
+[[anforderung]]
+id = "DEV.4.8"
+titel = "Default-Zugangsdaten"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Software kennt keine Default-Zugangsdaten, und das ist dokumentiert: install.sh erzeugt alle Geheimnisse zufällig, ohne DEBUG startet die Anwendung nicht mit dem Platzhalter für SECRET_KEY, das erste Admin-Konto legt der Betreiber mit geprüftem Passwort an."
+nachweise = ["sicherheit/README.md", "install.sh", "DEPLOYMENT.md"]
+
+[[anforderung]]
+id = "DEV.4.9"
+titel = "Voreinstellungen nach dem Prinzip \"Security by Default\""
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "partial"
+umsetzung = "Sicher voreingestellt sind HSTS, Secure-, HttpOnly- und SameSite-Cookies, die Zwei-Faktor-Pflicht für Konten mit Verwaltungsrechten, Uploads nur nach Positivliste und der Anmeldelink (Standard aus). Offen: Die strenge Content-Security-Policy der Anwendung läuft standardmäßig nur im Berichtsmodus; bis zur Umstellung erzwingt der Proxy eine allgemeinere Richtlinie."
+nachweise = ["mandari/mandari/settings.py", "docs/ACCOUNT_SECURITY.md", "docs/ENGINEERING_STANDARDS.md", "Caddyfile"]
+
+[[anforderung]]
+id = "DEV.4.10"
+titel = "Protokollierung von Codeänderungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Git protokolliert jede Änderung mit Zeitpunkt, Inhalt und ändernder Person; die Begründung steht in Commit-Nachricht, Pull Request und verknüpftem Issue. Commits in dev signiert GitHub beim Zusammenführen, Commits der Projektleitung und Release-Tags werden mit SSH signiert."
+nachweise = ["docs/WEITERENTWICKLUNG.md", "CONTRIBUTING.md"]
+
+[[anforderung]]
+id = "DEV.4.11"
+titel = "Test bei Änderungen am Quellcode"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Jeder Pull Request durchläuft Unit-, Integrations-, Migrations-, E2E- und Smoke-Tests, die Merge-Queue prüft dasselbe auf dem Zielstand."
+nachweise = [".github/workflows/pr-check.yml", "CONTRIBUTING.md"]
+
+[[anforderung]]
+id = "DEV.5.1"
+titel = "Verankerung des Zeitraums für Updates"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Sicherheitsupdates sind in der Release-Politik verankert: Die jüngste MINOR erhält Sicherheitskorrekturen mit festen Fristen (kritisch 72 Stunden, hoch 7 Tage, mittel 30 Tage), die Aktualisierung auf die jüngste Version geht ohne Handarbeit. Die Übergangslinien 0.11 und 0.12 erhalten Korrekturen bis 31.01.2027."
+nachweise = ["docs/RELEASE_POLITIK.md", "SECURITY.md"]
+
+[[anforderung]]
+id = "DEV.5.2"
+titel = "Information über Zeitraum für Updates"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Zeitraum und Fristen stehen öffentlich in SECURITY.md und in der Release-Politik; Kunden des gehosteten Angebots informiert zusätzlich die Statusseite."
+nachweise = ["SECURITY.md", "docs/RELEASE_POLITIK.md"]
+
+[[anforderung]]
+id = "DEV.5.3"
+titel = "Integritätsprüfung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "sicherheit/README.md beschreibt die Prüfung der signierten Release-Tags mit dem veröffentlichten Schlüssel; Images sind über ihren Digest eindeutig, die SBOM hängt an jedem Release."
+nachweise = ["sicherheit/README.md", "sicherheit/allowed_signers"]
+
+[[anforderung]]
+id = "DEV.6.1"
+titel = "Freigabe nach Änderungen und Tests"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Zur Nutzung freigegeben wird nur über den Release-Zug: Release-PR von dev nach main mit grüner CI; getaggt wird erst ein Stand, der mindestens einen Werktag in Produktion lief. Tag und GitHub-Release setzt die Projektleitung."
+nachweise = ["docs/WEITERENTWICKLUNG.md"]
+
+[[anforderung]]
+id = "DEV.7.1"
+titel = "Sichere Bereitstellung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Bereitgestellt wird über den Release-Workflow: Die CI baut die Images aus dem getaggten Commit, veröffentlicht sie mit SBOM in der Container-Registry; installiert und aktualisiert wird mit install.sh und update.sh (Sicherung, Gesundheitsprüfung, automatischer Rückfall) oder dem Helm-Chart."
+nachweise = [".github/workflows/release.yml", "update.sh", "DEPLOYMENT.md"]
+
+[[anforderung]]
+id = "DEV.7.2"
+titel = "Zertifikatsmonitoring"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "betrieb"
+umsetzung = "Die Software hat keine eigenen Domains; Zertifikate und ihre Überwachung, etwa über Certificate-Transparency-Logs, gehören zur jeweiligen Instanz."
+
+[[anforderung]]
+id = "TEST.1.1"
+titel = "Verfahren und Regelungen"
+modalverb = "MUSS"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Neueinführung, Änderung und Entfernung von Komponenten folgen einem festen Verfahren: Issue mit Akzeptanzkriterien, Pull Request mit Pflichtprüfungen, Ankündigung brechender Änderungen und Abkündigungen mindestens vier Wochen vorher, Release-Zug."
+nachweise = ["docs/WEITERENTWICKLUNG.md", "docs/RELEASE_POLITIK.md", "CONTRIBUTING.md"]
+
+[[anforderung]]
+id = "TEST.1.1.1"
+titel = "Dokumentation"
+modalverb = "MUSS"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Das Verfahren ist im Repository dokumentiert und versioniert."
+nachweise = ["docs/WEITERENTWICKLUNG.md", "docs/RELEASE_POLITIK.md", "CONTRIBUTING.md"]
+
+[[anforderung]]
+id = "TEST.1.1.2"
+titel = "Zuweisung der Aufgaben"
+modalverb = "MUSS"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Aufgaben sind Rollen zugewiesen (Projektleitung, Mitwirkende, automatische Prüfungen)."
+nachweise = ["sicherheit/README.md", "docs/WEITERENTWICKLUNG.md"]
+
+[[anforderung]]
+id = "TEST.1.1.3"
+titel = "Bekanntgabe"
+modalverb = "MUSS"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "CONTRIBUTING.md und die Vorlage jedes Pull Requests verweisen auf das Verfahren."
+nachweise = ["CONTRIBUTING.md", ".github/PULL_REQUEST_TEMPLATE.md"]
+
+[[anforderung]]
+id = "TEST.1.2"
+titel = "Regelmäßige Überprüfung"
+modalverb = "MUSS"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Halbjährliche und anlassbezogene Prüfung durch die Projektleitung, Datum in sicherheit/grundschutz.toml."
+nachweise = ["sicherheit/README.md", "sicherheit/grundschutz.toml"]
+
+[[anforderung]]
+id = "TEST.1.3"
+titel = "Einschränkung von Änderungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Nur Maintainer führen in dev und main zusammen und legen Releases an; Mitwirkende ändern über Pull Requests, die die Merge-Queue erst nach bestandenen Pflichtprüfungen übernimmt."
+nachweise = ["docs/WEITERENTWICKLUNG.md", "CONTRIBUTING.md"]
+
+[[anforderung]]
+id = "TEST.2.1"
+titel = "Versionshistorie"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Wesentliche Änderungen stehen im CHANGELOG je Version (Keep a Changelog), dazu Git-Historie und GitHub-Releases."
+nachweise = ["CHANGELOG.md", "docs/RELEASE_POLITIK.md"]
+
+[[anforderung]]
+id = "TEST.2.2"
+titel = "Folgenabschätzung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Vorlage für Pull Requests fragt die Folgen vor dem Merge strukturiert ab (Sicherheit, Daten und Migrationen, Schnittstellen, Abhängigkeiten, Betrieb). Brechende Änderungen brauchen eine Ankündigung, Architekturentscheidungen ein ADR."
+nachweise = [".github/PULL_REQUEST_TEMPLATE.md", "docs/adr/README.md", "docs/RELEASE_POLITIK.md"]
+
+[[anforderung]]
+id = "TEST.2.2.1"
+titel = "Kategorisierung von Änderungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Jede Änderung wird eingeordnet: Typ im Pull Request (Fehlerbehebung, Funktion, brechende Änderung, Dokumentation), Rubrik im CHANGELOG, Versionsstufe PATCH, MINOR oder MAJOR nach der Release-Politik, Labels und Meilenstein im Issue."
+nachweise = [".github/PULL_REQUEST_TEMPLATE.md", "docs/RELEASE_POLITIK.md", "CHANGELOG.md"]
+
+[[anforderung]]
+id = "TEST.2.2.2"
+titel = "Anpassung der Dokumentation"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Geplante Änderungen stehen vorab als Issue mit Motivation, Umfang und Akzeptanzkriterien; der Pull Request beschreibt Umsetzung und Folgen, die CHANGELOG-Zeile kommt im selben Pull Request."
+nachweise = ["docs/WEITERENTWICKLUNG.md", ".github/PULL_REQUEST_TEMPLATE.md"]
+
+[[anforderung]]
+id = "TEST.2.2.3"
+titel = "Dokumentation der Abhängigkeiten"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Betroffene Abhängigkeiten nennt die Folgenabschätzung im Pull Request; Paketänderungen zeigen die Lockfiles, die Reihenfolge von Migrationen prüfen die Migrationstests."
+nachweise = [".github/PULL_REQUEST_TEMPLATE.md", "mandari/uv.lock", ".github/workflows/pr-check.yml"]
+
+[[anforderung]]
+id = "TEST.3.1"
+titel = "Sicherheitstest"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Vor dem Merge laufen die Sicherheitsprüfungen der CI: CodeQL, pip-audit und npm audit, Prüflauf der Mandantentrennung gegen jede Rolle, manage.py check --deploy, Prüfung der Schnittstellenbeschreibung auf brechende Änderungen."
+nachweise = [".github/workflows/pr-check.yml", "docs/MANDANTENTRENNUNG.md"]
+
+[[anforderung]]
+id = "TEST.3.1.1"
+titel = "Dokumentation von Testergebnissen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Prüfschritte und Ergebnisse stehen in den CI-Läufen jedes Pull Requests, Korrekturen in dessen Verlauf; Testergebnisse und Testabdeckung werden je Lauf zusammengeführt."
+nachweise = [".github/workflows/pr-check.yml"]
+
+[[anforderung]]
+id = "TEST.3.1.2"
+titel = "Verwendung externer Software"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Externe Software kommt nur aus festgelegten Quellen über Lockfiles und Commit-SHA (wie DEV.4.2)."
+nachweise = ["DEPENDENCIES.md", "mandari/uv.lock", ".github/dependabot.yml"]
+
+[[anforderung]]
+id = "TEST.3.1.3"
+titel = "Integritätstest"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die CI installiert Abhängigkeiten nur gegen die Prüfsummen der Lockfiles; Commits und Release-Tags werden signiert."
+nachweise = [".github/workflows/pr-check.yml", "mandari/uv.lock", "sicherheit/README.md"]
+
+[[anforderung]]
+id = "TEST.3.1.4"
+titel = "Testdaten"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Tests arbeiten mit erzeugten Testdaten und öffentlichen Ratsdaten; personenbezogene und produktive Daten sind in Code, Tests und Screenshots ausgeschlossen (Checkliste jedes Pull Requests)."
+nachweise = [".github/PULL_REQUEST_TEMPLATE.md", "CONTRIBUTING.md"]
+
+[[anforderung]]
+id = "TEST.3.1.5"
+titel = "Testumgebung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Getestet wird in eigens aufgebauten, kurzlebigen Umgebungen der CI (Datenbank, Cache, Suche, Compose-Installation mit install.sh und update.sh, Kubernetes mit k3d), getrennt von jeder Produktion."
+nachweise = [".github/workflows/pr-check.yml", "CONTRIBUTING.md"]
+
+[[anforderung]]
+id = "TEST.3.1.6"
+titel = "Kontinuierliche Tests"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Jeder Pull Request und jeder Eintrag in die Merge-Queue wird automatisch vollständig geprüft, dazu nachts ein Volllauf auf dev."
+nachweise = [".github/workflows/pr-check.yml", ".github/workflows/nachtlauf.yml"]
+
+[[anforderung]]
+id = "TEST.3.1.7"
+titel = "Chaos Engineering"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "planned"
+umsetzung = "Nicht umgesetzt. Einzelne Störungen werden geprüft (Rückfall von update.sh bei gescheiterter Gesundheitsprüfung, Sicherung und Wiederherstellung im Rundlauf, Ereignistechnik hinter PgBouncer); eine gezielte Simulation verschiedenartiger Störungen gibt es nicht."
+nachweise = [".github/workflows/backup-roundtrip.yml", ".github/workflows/pr-check.yml"]
+
+[[anforderung]]
+id = "TEST.3.1.8"
+titel = "Analyse der Zusammensetzung"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Die Zusammensetzung jeder Änderung wird geprüft: pip-audit und npm audit in jedem Pull Request, Dependabot, SBOM je Release, nächtlicher Abgleich mit Trivy, REUSE-Prüfung der Lizenzen."
+nachweise = [".github/workflows/pr-check.yml", ".github/dependabot.yml", ".github/workflows/vex.yml", ".github/workflows/reuse.yml"]
+
+[[anforderung]]
+id = "TEST.3.1.9"
+titel = "Fuzzing"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "planned"
+umsetzung = "Nicht umgesetzt: Es gibt kein Fuzzing. Naheliegende Ziele sind die Importe (OParl, PDF, Word) und die Positivliste für HTML."
+
+[[anforderung]]
+id = "TEST.3.1.10"
+titel = "Lasttest"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Abfrage-Budgets je Kernseite in jedem Pull Request, Lasttests mit Zeit-Budgets auf dev und dokumentierte Kapazitätsmessungen."
+nachweise = ["docs/LASTTESTS.md", ".github/workflows/lasttest.yml"]
+
+[[anforderung]]
+id = "TEST.3.1.11"
+titel = "Penetrationstest bei Änderungen"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "partial"
+umsetzung = "CodeQL prüft jede Änderung auf bekannte Schwachstellenmuster, Abhängigkeiten werden auf bekannte Lücken geprüft. Einen manuellen Penetrationstest je kritischer Änderung gibt es nicht."
+nachweise = [".github/workflows/pr-check.yml"]
+
+[[anforderung]]
+id = "TEST.3.2"
+titel = "Testabdeckung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Testabdeckung wird in jedem Pull Request gemessen; der Lauf scheitert unter der festgelegten Mindestabdeckung."
+nachweise = [".github/workflows/pr-check.yml"]
+
+[[anforderung]]
+id = "TEST.4.1"
+titel = "Autorisierung von Änderungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Kritische Änderungen werden nur nach festen Kriterien zusammengeführt: grüne Pflichtprüfungen einschließlich der Sicherheitsprüfungen, Review, erfüllte Akzeptanzkriterien (»Wann ist etwas fertig«); Sicherheitskorrekturen nach SECURITY.md."
+nachweise = ["docs/WEITERENTWICKLUNG.md", "SECURITY.md", ".github/workflows/pr-check.yml"]
+
+[[anforderung]]
+id = "TEST.4.1.1"
+titel = "Unabhängigkeit der Autorisierung"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "partial"
+umsetzung = "Jeder Pull Request erhält automatische Reviews und die CodeQL-Analyse. Eine von der Umsetzung unabhängige Person gibt kritische Änderungen bisher nicht durchgängig frei, weil das Kernteam klein ist."
+nachweise = ["docs/WEITERENTWICKLUNG.md"]
+
+[[anforderung]]
+id = "TEST.4.1.2"
+titel = "Staging"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Vor der Freigabe läuft jede Änderung in produktionsnahen, getrennten Umgebungen der CI (Compose-Installation, Kubernetes-Rauchtest, Smoke-Tests mit den gebauten Images). Getaggt wird erst ein Stand, der einen Werktag in Produktion lief; Betreiber können ein eigenes Staging nach DEPLOYMENT.md aufsetzen."
+nachweise = [".github/workflows/pr-check.yml", "docs/WEITERENTWICKLUNG.md", "DEPLOYMENT.md"]
+
+[[anforderung]]
+id = "TEST.4.1.3"
+titel = "Dokumentation der Freigabe"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "GitHub dokumentiert je Pull Request Zeitpunkt, Vorhaben, Prüfergebnisse und die zusammenführende Person; das Release dokumentieren Tag, GitHub-Release und der Abschnitt im CHANGELOG."
+nachweise = ["docs/WEITERENTWICKLUNG.md", "CHANGELOG.md"]
+
+[[anforderung]]
+id = "TEST.4.2"
+titel = "Signatur"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "partial"
+umsetzung = "Release-Tags werden ab Version 0.16 mit SSH signiert und sind mit dem veröffentlichten Schlüssel prüfbar; frühere Tags sind nicht signiert."
+nachweise = ["docs/WEITERENTWICKLUNG.md", "sicherheit/README.md", "sicherheit/allowed_signers"]
+
+[[anforderung]]
+id = "TEST.4.3"
+titel = "Rückfallösung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Rückfall ist verankert: update.sh sichert vor dem Update und kehrt bei gescheiterter Gesundheitsprüfung automatisch zum vorherigen Stand zurück; Rollback und Datenbank-Migration sind in DEPLOYMENT.md beschrieben, die Migrationstests prüfen den Rundlauf."
+nachweise = ["update.sh", "DEPLOYMENT.md", ".github/workflows/pr-check.yml"]
+
+[[anforderung]]
+id = "TEST.4.4"
+titel = "Geregelte Notfalländerungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Notfalländerungen haben einen festen Ablauf mit Zuständigkeit, Mitteln und Mindestprüfung: privates Advisory, Korrektur über dev mit allen Pflichtprüfungen, Fristen nach Schweregrad."
+nachweise = ["sicherheit/README.md", "SECURITY.md", "docs/RELEASE_POLITIK.md"]
+
+[[anforderung]]
+id = "TEST.5.1"
+titel = "Information betroffener Kreise"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Betroffene erfahren Änderungen über CHANGELOG und GitHub-Release, die Seiten »Was ist neu?« in der Anwendung, Abkündigungen vier Wochen vorher, Security Advisories und den Verteiler security-announce@mandari.de."
+nachweise = ["CHANGELOG.md", "docs/RELEASE_POLITIK.md", "docs/WEITERENTWICKLUNG.md"]
+
+[[anforderung]]
+id = "TEST.5.2"
+titel = "Verschlüsselte Bereitstellung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Artefakte werden nur verschlüsselt verteilt: Container-Registry und GitHub über HTTPS, Spiegel nach openCode über SSH."
+nachweise = [".github/workflows/release.yml", ".github/workflows/opencode-spiegel.yml"]
+
+[[anforderung]]
+id = "TEST.5.3"
+titel = "Schrittweiser Rollout"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Stufenweise Inbetriebnahme: Die Produktion des gehosteten Angebots läuft vor dem Tag mindestens einen Werktag mit dem Stand, weitere gehostete Instanzen folgen innerhalb von 14 Tagen."
+nachweise = ["docs/WEITERENTWICKLUNG.md", "docs/RELEASE_POLITIK.md"]
+
+[[anforderung]]
+id = "TEST.5.4"
+titel = "Persistenz"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Persistenz wird nach wesentlichen Änderungen geprüft: Migrationstests mit Rundlauf seit dem letzten Release, Sicherung und Wiederherstellung im Rundlauf, Zeitpunkt-Probe der Datenbanksicherung."
+nachweise = [".github/workflows/pr-check.yml", ".github/workflows/backup-roundtrip.yml"]
+
+[[anforderung]]
+id = "TEST.5.5"
+titel = "Rückblick"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Nach der Bereitstellung wird geprüft, ob sie ihr Ziel erreicht: Gesundheitsprüfung durch update.sh, Beobachtung der Produktion von Freitag bis Montag (Statusseite, Fehlerprotokolle, Rückmeldungen); verfehlte Ziele führen zu einem korrigierten Stand oder einem ausfallenden Zug."
+nachweise = ["docs/WEITERENTWICKLUNG.md", "update.sh"]
+
+[[anforderung]]
+id = "ASST.1.1"
+titel = "Verfahren und Regelungen"
+modalverb = "MUSS"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Für die Informationen und Assets des Projekts gelten festgelegte Regeln: Inventar mit Schutzbedarf und Zuständigkeit, Umgang mit Geheimnissen, Weitergabe und Veröffentlichung, Vorgehen bei Verlust. Für die Daten in der Anwendung gelten Kryptokonzept und Löschkonzept."
+nachweise = ["sicherheit/README.md", "docs/KRYPTOKONZEPT.md", "docs/DATENSCHUTZ.md"]
+
+[[anforderung]]
+id = "ASST.1.1.1"
+titel = "Dokumentation"
+modalverb = "MUSS"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Regeln stehen versioniert in sicherheit/README.md, im Kryptokonzept und im Löschkonzept."
+nachweise = ["sicherheit/README.md", "docs/KRYPTOKONZEPT.md", "docs/DATENSCHUTZ.md"]
+
+[[anforderung]]
+id = "ASST.1.1.2"
+titel = "Zuweisung der Aufgaben"
+modalverb = "MUSS"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Jede Informationsart im Inventar hat eine zuständige Rolle; die Aufgaben der Rollen stehen in sicherheit/README.md."
+nachweise = ["sicherheit/README.md"]
+
+[[anforderung]]
+id = "ASST.1.1.3"
+titel = "Bekanntgabe"
+modalverb = "MUSS"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Regeln sind öffentlich und über CONTRIBUTING.md verlinkt."
+nachweise = ["CONTRIBUTING.md", "sicherheit/README.md"]
+
+[[anforderung]]
+id = "ASST.1.2"
+titel = "Regelmäßige Überprüfung"
+modalverb = "MUSS"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Halbjährliche und anlassbezogene Prüfung durch die Projektleitung, Datum in sicherheit/grundschutz.toml."
+nachweise = ["sicherheit/README.md", "sicherheit/grundschutz.toml"]
+
+[[anforderung]]
+id = "ASST.2.1"
+titel = "Inventar der Informationen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Inventar der Projektinformationen mit Ort, Schutzbedarf und Zuständigkeit in sicherheit/README.md; Inventar der Daten einer Organisation im Kryptokonzept, Abschnitt 1.1."
+nachweise = ["sicherheit/README.md", "docs/KRYPTOKONZEPT.md"]
+
+[[anforderung]]
+id = "ASST.2.1.1"
+titel = "Informationsverantwortung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Für jede Informationsart des Projekts ist eine Rolle zuständig; für die Daten in der Anwendung ist die jeweilige Organisation verantwortlich, mandari verarbeitet sie im Auftrag (AVV-Muster)."
+nachweise = ["sicherheit/README.md", "docs/DATENSCHUTZ.md"]
+
+[[anforderung]]
+id = "ASST.2.2"
+titel = "Inventar der Systeme"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die IT-Systeme des Projekts sind Dienste (Repository und CI bei GitHub, Container-Registry, Spiegel auf openCode); Bezeichnung und Ort stehen im Inventar. Eigene Hardware hat das Projekt nicht."
+nachweise = ["sicherheit/README.md"]
+
+[[anforderung]]
+id = "ASST.2.2.1"
+titel = "Aufdecken unautorisierter IT-Systeme"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+umsetzung = "Nicht anwendbar: Das Projekt betreibt kein eigenes Netz, in dem unautorisierte Systeme auftauchen könnten."
+
+[[anforderung]]
+id = "ASST.2.3"
+titel = "Inventar der Anwendungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Anwendungen und Bibliotheken mit Name, Version, Herkunft und Lizenz stehen in der SBOM jedes Releases, in den Lockfiles und in DEPENDENCIES.md; Werkzeuge der CI mit Version und Commit-SHA in den Workflows."
+nachweise = ["DEPENDENCIES.md", "scripts/build_sbom.sh", "mandari/uv.lock"]
+
+[[anforderung]]
+id = "ASST.2.3.1"
+titel = "Autorisierung von Anwendungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Neue Abhängigkeiten und Werkzeuge kommen nur über einen geprüften Pull Request; Vorschläge von Dependabot führt ein Maintainer zusammen."
+nachweise = ["sicherheit/README.md", ".github/dependabot.yml"]
+
+[[anforderung]]
+id = "ASST.2.4"
+titel = "Software Bill of Materials (SBOM)"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "SBOM im Format CycloneDX je Release für Anwendung, Ingestor und Frontend."
+nachweise = ["scripts/build_sbom.sh", ".github/workflows/release.yml", "DEPENDENCIES.md"]
+
+[[anforderung]]
+id = "ASST.2.4.1"
+titel = "Software Discovery"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Automatisch: Dependabot prüft regelmäßig alle Paketquellen, die SBOM entsteht je Release neu, und der nächtliche VEX-Lauf gleicht die Stückliste von main und dem jüngsten Release mit den Schwachstellendatenbanken ab."
+nachweise = [".github/dependabot.yml", ".github/workflows/vex.yml", "scripts/vex_erzeugen.py"]
+
+[[anforderung]]
+id = "ASST.2.5"
+titel = "Klassifizierung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Schutzbedarfsklassen für die Informationen des Projekts (öffentlich, intern, vertraulich, streng vertraulich) in sicherheit/README.md; Schutzbedarf je Datenart der Anwendung im Kryptokonzept."
+nachweise = ["sicherheit/README.md", "docs/KRYPTOKONZEPT.md"]
+
+[[anforderung]]
+id = "ASST.3.1"
+titel = "Nutzungsvereinbarungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Mitwirkende werden über CONTRIBUTING.md, den Verhaltenskodex, das CLA und die Regeln in sicherheit/README.md angewiesen."
+nachweise = ["CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "docs/cla", "sicherheit/README.md"]
+
+[[anforderung]]
+id = "ASST.3.1.1"
+titel = "Weitergabe nur bei Erforderlichkeit"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Einzelheiten zu Sicherheitslücken stehen nur im privaten Advisory und gehen nur an Beteiligte; öffentliche Issues enthalten keine Angaben zu Zugängen, Servern oder Netzaufbau."
+nachweise = ["sicherheit/README.md", "SECURITY.md"]
+
+[[anforderung]]
+id = "ASST.3.2"
+titel = "Entfernung nicht erforderlicher Rest- oder Zusatzdaten"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Images werden mehrstufig gebaut und enthalten keine Build-Werkzeuge und keine Entwicklungsdateien (.dockerignore); Artefakte entstehen in der CI aus einem frischen Checkout. In der Anwendung entfernt der Löschlauf nicht mehr benötigte Daten nach dem Löschkonzept."
+nachweise = ["mandari/Dockerfile", ".github/workflows/release.yml", "docs/DATENSCHUTZ.md"]
+
+[[anforderung]]
+id = "ASST.3.3"
+titel = "Kennzeichnung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Jede Datei trägt Lizenz und Urheber nach REUSE (Prüfung in der CI). In der Anwendung sind nichtöffentliche Inhalte gekennzeichnet, Entwürfe auf Wunsch mit Wasserzeichen."
+nachweise = ["REUSE.toml", ".github/workflows/reuse.yml"]
+
+[[anforderung]]
+id = "ASST.3.4"
+titel = "Kennzeichnung ohne vertrauliche Daten"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Bezeichnungen von Zweigen, Images, Artefakten und Issues enthalten keine vertraulichen Angaben; Angaben zu Zugängen, Servern und Netzaufbau stehen nie in öffentlichen Issues."
+nachweise = ["sicherheit/README.md"]
+
+[[anforderung]]
+id = "ASST.3.5"
+titel = "Tainting"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "planned"
+umsetzung = "Nicht umgesetzt: Dokumente erhalten kein verdecktes Merkmal zur Wiedererkennung; sichtbar ist nur das Wasserzeichen »Entwurf«."
+
+[[anforderung]]
+id = "ASST.3.6"
+titel = "Verifikation"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Daten aus Ratsinformationssystemen werden regelmäßig mit der Quelle abgeglichen (Ampel je Kommune, Abgleich auf Anforderung); Abweichungen zeigt der Betriebsmonitor."
+nachweise = ["docs/MONITORING.md"]
+
+[[anforderung]]
+id = "ASST.3.7"
+titel = "Pseudonymisierung"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "partial"
+umsetzung = "Vor der Weitergabe an KI-Dienste entfernen Filter Kontaktdaten; der Eingang weitergeleiteter Anfragen ersetzt erkannte Kontaktdaten und Hausnummern durch Platzhalter. Namen werden nicht automatisch erkannt, eine allgemeine Pseudonymisierung gibt es nicht."
+nachweise = ["mandari/apps/work/ris/eingang.py"]
+
+[[anforderung]]
+id = "ASST.3.8"
+titel = "Anonymisierung"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "planned"
+umsetzung = "Nicht umgesetzt: Eine Anonymisierung vor der Weitergabe ist nicht eingebaut."
+
+[[anforderung]]
+id = "ASST.3.9"
+titel = "Aktualisierung"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Daten aus Ratsinformationssystemen werden nach festen Abrufregeln aktualisiert."
+nachweise = ["docs/ABRUFREGELN.md"]
+
+[[anforderung]]
+id = "ASST.3.10"
+titel = "Autorisierung von Datenlokationen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Erlaubte Speicherorte der Projektinformationen stehen im Inventar; für die Daten einer Instanz regelt das AVV-Muster den Ort der Verarbeitung, Datenbank, Dateiablage und Sicherungsziele legt der Betreiber fest."
+nachweise = ["sicherheit/README.md", "docs/DATENSCHUTZ.md", "docs/BACKUP.md"]
+
+[[anforderung]]
+id = "ASST.3.11"
+titel = "Autorisierung von Systemen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Für die Verarbeitung der Projektinformationen sind nur die im Inventar genannten Dienste zugelassen."
+nachweise = ["sicherheit/README.md"]
+
+[[anforderung]]
+id = "ASST.3.11.1"
+titel = "Autorisierung von Peripheriegeräten"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "endgeraete"
+
+[[anforderung]]
+id = "ASST.3.12"
+titel = "Autorisierung von Personen oder Institutionen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Zugriff auf Repository, CI und Registry vergibt die Projektleitung nach Aufgabe; in der Anwendung regeln Rollen je Organisation und Einzelrechte den Zugriff."
+nachweise = ["sicherheit/README.md", "SECURITY.md"]
+
+[[anforderung]]
+id = "ASST.3.13"
+titel = "Lagerung physischer Assets"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "physisch"
+
+[[anforderung]]
+id = "ASST.3.14"
+titel = "Reserve physischer Assets"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "physisch"
+
+[[anforderung]]
+id = "ASST.3.15"
+titel = "Ausleihe physischer Assets"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "physisch"
+
+[[anforderung]]
+id = "ASST.4.1"
+titel = "Autorisierung von Schnittstellen"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Schnittstellen sind beschrieben und nur nach Einrichtung aktiv: OParl- und Session-Schnittstelle mit OpenAPI-Beschreibung, die Provisioning-Schnittstelle ist ohne Schlüssel abgeschaltet und lässt sich auf interne Netze beschränken."
+nachweise = ["docs/SCHNITTSTELLE.md", "SECURITY.md"]
+
+[[anforderung]]
+id = "ASST.4.2"
+titel = "Vertraulichkeit und Integrität beim Transport"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Transport mit TLS und HSTS für die Anwendung, HTTPS bzw. SSH für Repository, Registry und Spiegel; Integrität über Signaturen und Prüfsummen."
+nachweise = ["docs/KRYPTOKONZEPT.md", "sicherheit/README.md"]
+
+[[anforderung]]
+id = "ASST.4.3"
+titel = "Autorisierung von Veröffentlichungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Veröffentlichungen (Releases, Images, Advisories) löst nur die Projektleitung aus; Images baut ausschließlich die CI aus einem getaggten Commit, die Spiegelung nach openCode läuft automatisch aus main."
+nachweise = ["sicherheit/README.md", ".github/workflows/release.yml", ".github/workflows/opencode-spiegel.yml"]
+
+[[anforderung]]
+id = "ASST.4.4"
+titel = "Nachweis des Zugangs"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Die Anwendung protokolliert Lesezugriffe auf nichtöffentliche Inhalte im Audit-Log mit Hash-Kette."
+nachweise = ["docs/PROTOKOLLIERUNG.md"]
+
+[[anforderung]]
+id = "ASST.4.5"
+titel = "Vereinbarungen zum Austausch"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Regelungen zum Austausch: AVV-Muster mit technischen und organisatorischen Maßnahmen, CLA für Beiträge, Lizenz AGPL-3.0."
+nachweise = ["docs/DATENSCHUTZ.md", "docs/cla"]
+
+[[anforderung]]
+id = "ASST.5.1"
+titel = "Wartungsbedarf dokumentieren"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Der Wartungsbedarf der Software und der nötigen Infrastruktur steht in DEPLOYMENT.md (Aktualisierung, Sicherung, Grundeinstellungen von PostgreSQL) und BACKUP.md; für das Projekt selbst in der Release-Politik."
+nachweise = ["DEPLOYMENT.md", "docs/BACKUP.md", "docs/RELEASE_POLITIK.md"]
+
+[[anforderung]]
+id = "ASST.5.2"
+titel = "Geregelte Wartungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Geregelte Wartung: Dependabot-Läufe, Release alle zwei Wochen, nächtlicher Volllauf und VEX-Lauf."
+nachweise = [".github/dependabot.yml", "docs/WEITERENTWICKLUNG.md", ".github/workflows/nachtlauf.yml", ".github/workflows/vex.yml"]
+
+[[anforderung]]
+id = "ASST.5.3"
+titel = "Autorisierung von Wartungen"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Wartungsänderungen (Updates von Abhängigkeiten und Basis-Images) führt ein Maintainer nach bestandener CI zusammen."
+nachweise = [".github/dependabot.yml", "docs/WEITERENTWICKLUNG.md"]
+
+[[anforderung]]
+id = "ASST.5.4"
+titel = "Behandlung als Änderungen und Tests"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Wartung läuft wie jede Änderung über Pull Request und Merge-Queue."
+nachweise = ["docs/WEITERENTWICKLUNG.md"]
+
+[[anforderung]]
+id = "ASST.5.5"
+titel = "Wartungsfenster"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "betrieb"
+umsetzung = "Die Software unterstützt das mit einem Wartungsmodus, der während der Wartung eine Wartungsnachricht zeigt."
+nachweise = ["mandari/apps/common/maintenance.py"]
+
+[[anforderung]]
+id = "ASST.5.6"
+titel = "Wartung durch Externe"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Beiträge Externer gelangen nur nach Prüfung durch einen Maintainer in den Code; Workflows für Pull Requests aus Forks laufen ohne Zugriff auf Geheimnisse."
+nachweise = ["CONTRIBUTING.md", ".github/workflows/pr-check.yml"]
+
+[[anforderung]]
+id = "ASST.5.7"
+titel = "Dokumentation von Wartungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Jede Wartung ist als Pull Request mit Anlass, Zeitpunkt, Beteiligten, Änderungen und Prüfergebnis dokumentiert, ihre Auswirkungen im CHANGELOG."
+nachweise = ["docs/WEITERENTWICKLUNG.md", "CHANGELOG.md"]
+
+[[anforderung]]
+id = "ASST.6.1"
+titel = "Abhandenkommen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Das Vorgehen bei Verlust eines Geräts, Schlüssels oder Zugangs steht in sicherheit/README.md (widerrufen, ersetzen, alten Signaturschlüssel begrenzen, Änderungen seit dem Verlust prüfen); für die Schlüssel der Anwendung gilt der Notfallwechsel im Kryptokonzept."
+nachweise = ["sicherheit/README.md", "docs/KRYPTOKONZEPT.md"]
+
+[[anforderung]]
+id = "ASST.6.2"
+titel = "Rückkehr abhandengekommener Assets"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Wieder aufgetauchte Geräte werden neu aufgesetzt, bevor sie wieder Zugang erhalten; widerrufene Schlüssel werden nicht wieder verwendet."
+nachweise = ["sicherheit/README.md"]
+
+[[anforderung]]
+id = "ASST.6.3"
+titel = "Konformitätsprüfung"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "endgeraete"
+
+[[anforderung]]
+id = "ASST.6.4"
+titel = "Zurücksetzen auf Ausgangszustand"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+umsetzung = "Nicht anwendbar: Das Projekt gibt keine IT-Systeme aus. Die Läufer der CI sind kurzlebig und starten jeden Lauf aus einem definierten Ausgangszustand."
+
+[[anforderung]]
+id = "ASST.7.1"
+titel = "Nicht mehr benötigte Anwendungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Nicht mehr benötigte Bestandteile werden entfernt: Zweige nach dem Merge, abgekündigte Funktionen nach der Ankündigungsfrist."
+nachweise = ["docs/WEITERENTWICKLUNG.md", "docs/RELEASE_POLITIK.md"]
+
+[[anforderung]]
+id = "ASST.7.2"
+titel = "Aufbewahrungs- und Löschfristen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Aufbewahrungs- und Löschfristen je Datenart stehen im Löschkonzept, für Protokolle in PROTOKOLLIERUNG.md."
+nachweise = ["docs/DATENSCHUTZ.md", "docs/PROTOKOLLIERUNG.md"]
+
+[[anforderung]]
+id = "ASST.7.2.1"
+titel = "Langfristige Archivierung"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Quellcode, Releases und Stücklisten bleiben dauerhaft im Repository und im Spiegel auf openCode erhalten; das Audit-Log der Anwendung wird nach PROTOKOLLIERUNG.md archiviert."
+nachweise = ["docs/PROTOKOLLIERUNG.md", ".github/workflows/opencode-spiegel.yml"]
+
+[[anforderung]]
+id = "ASST.7.3"
+titel = "Geregeltes Löschen oder Vernichten"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Der Löschlauf löscht Daten bei Erreichen der Frist automatisch; Sicherungen laufen mit fester Aufbewahrung aus."
+nachweise = ["docs/DATENSCHUTZ.md", "docs/BACKUP.md"]
+
+[[anforderung]]
+id = "ASST.7.3.1"
+titel = "Standardisierte Vernichtung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "physisch"
+umsetzung = "Das Projekt veräußert keine Datenträger."
+
+[[anforderung]]
+id = "ASST.7.3.2"
+titel = "Löschverfahren"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Endgültige Löschung über den Löschlauf und die Löschung ganzer Mandanten nach dem Löschkonzept; für personenbezogene Angaben gibt es zusätzlich Personenschlüssel, deren Vernichtung die Daten unlesbar macht."
+nachweise = ["docs/DATENSCHUTZ.md", "docs/adr/20261202-personenschluessel-tresor.md"]
+
+[[anforderung]]
+id = "ASST.7.3.3"
+titel = "Zugelassene Löschanwendungen"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Gelöscht wird über die vorgesehenen Befehle der Anwendung (Löschlauf, Mandantenlöschung) nach dem Löschkonzept."
+nachweise = ["docs/DATENSCHUTZ.md"]
+
+[[anforderung]]
+id = "ASST.7.4"
+titel = "Wiederherstelltest"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Tests prüfen, dass Löschlauf und Löschung die Daten tatsächlich entfernen."
+nachweise = ["docs/DATENSCHUTZ.md", ".github/workflows/pr-check.yml"]
+
+[[anforderung]]
+id = "ASST.7.5"
+titel = "Vernichtungseinrichtungen"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "physisch"
+
+[[anforderung]]
+id = "ASST.7.6"
+titel = "Autorisierung von Veräußerungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "physisch"
+
+[[anforderung]]
+id = "ASST.7.7"
+titel = "Beschriftungen entfernen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "physisch"
+
+[[anforderung]]
+id = "KONF.1.1"
+titel = "Verfahren und Regelungen"
+modalverb = "MUSS"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Konfigurationsmanagement: Die Konfiguration von Containern, Proxy, Compose und Kubernetes steht versioniert im Repository; die Einstellungen einer Instanz folgen .env.example und werden mit manage.py doctor geprüft."
+nachweise = ["sicherheit/README.md", "DEPLOYMENT.md", ".env.example"]
+
+[[anforderung]]
+id = "KONF.1.1.1"
+titel = "Dokumentation"
+modalverb = "MUSS"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Dokumentiert in sicherheit/README.md (Abschnitt »Konfigurationsmanagement«) und DEPLOYMENT.md."
+nachweise = ["sicherheit/README.md", "DEPLOYMENT.md"]
+
+[[anforderung]]
+id = "KONF.1.1.2"
+titel = "Zuweisung der Aufgaben"
+modalverb = "MUSS"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Projektleitung verantwortet die ausgelieferte Konfiguration, der Betreiber die seiner Instanz."
+nachweise = ["sicherheit/README.md"]
+
+[[anforderung]]
+id = "KONF.1.1.3"
+titel = "Bekanntgabe"
+modalverb = "MUSS"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Regeln sind öffentlich und über CONTRIBUTING.md und DEPLOYMENT.md erreichbar."
+nachweise = ["sicherheit/README.md", "CONTRIBUTING.md", "DEPLOYMENT.md"]
+
+[[anforderung]]
+id = "KONF.1.2"
+titel = "Regelmäßige Überprüfung"
+modalverb = "MUSS"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Halbjährliche und anlassbezogene Prüfung durch die Projektleitung, Datum in sicherheit/grundschutz.toml."
+nachweise = ["sicherheit/README.md", "sicherheit/grundschutz.toml"]
+
+[[anforderung]]
+id = "KONF.1.3"
+titel = "Management von Werkzeugen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Werkzeuge für Konfiguration und Auslieferung mit Zweck und Herkunft: Docker Compose, Helm, Caddy, install.sh, update.sh und manage.py doctor in DEPLOYMENT.md; Actions der CI mit Version und Commit-SHA."
+nachweise = ["DEPLOYMENT.md", ".github/workflows/pr-check.yml"]
+
+[[anforderung]]
+id = "KONF.1.4"
+titel = "Einschränkung des Zugriffs auf Dokumentation"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die öffentliche Konfiguration enthält keine Geheimnisse; die Konfiguration einer Instanz legt install.sh mit Dateirechten 600 an, Geheimnisse der CI sind nur Maintainern zugänglich."
+nachweise = ["install.sh", "sicherheit/README.md"]
+
+[[anforderung]]
+id = "KONF.1.5"
+titel = "Verschlüsselung von Konfigurationsgeheimnissen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "partial"
+umsetzung = "Geheimnisse der CI liegen verschlüsselt als GitHub-Secrets. Auf dem Server einer Instanz stehen die Konfigurationsgeheimnisse unverschlüsselt in .env bzw. im Kubernetes-Secret, geschützt durch Dateirechte; eine Anbindung an einen Secret-Store ist nicht eingebaut."
+nachweise = ["install.sh", "SECURITY.md"]
+
+[[anforderung]]
+id = "KONF.2.1"
+titel = "Grundkonfiguration für Systeme"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Grundkonfiguration der ausgelieferten Container steht in den Dockerfiles, in docker-compose.yml, im Helm-Chart und im Caddyfile; Grundeinstellungen für PostgreSQL in DEPLOYMENT.md."
+nachweise = ["mandari/Dockerfile", "docker-compose.yml", "deploy/kubernetes/helm/mandari", "Caddyfile", "DEPLOYMENT.md"]
+
+[[anforderung]]
+id = "KONF.2.1.1"
+titel = "Versionierung der Systemkonfiguration"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Alle Konfigurationen sind in Git versioniert; die Konfiguration einer Instanz nimmt die Sicherung mit."
+nachweise = ["docker-compose.yml", "docs/BACKUP.md"]
+
+[[anforderung]]
+id = "KONF.2.2"
+titel = "Kryptographische Verfahren in IT-Systemen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Kryptografie nach BSI TR-02102: TLS 1.2 als Minimum und TLS 1.3 bevorzugt, AES-256-GCM für die Feldverschlüsselung, Argon2id für Passwörter."
+nachweise = ["docs/KRYPTOKONZEPT.md"]
+
+[[anforderung]]
+id = "KONF.2.3"
+titel = "Default-Zugangsdaten in IT-Systemen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Es gibt keine Default-Zugangsdaten zu ändern: install.sh erzeugt alle Geheimnisse zufällig, die Anwendung verweigert ohne DEBUG den Platzhalter für SECRET_KEY."
+nachweise = ["install.sh", "mandari/mandari/settings.py", "sicherheit/README.md"]
+
+[[anforderung]]
+id = "KONF.2.4"
+titel = "Deaktivierung nicht benötigter Systemfunktionen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Images enthalten nur die zum Betrieb nötigen Bestandteile (mehrstufiger Build); Datenbank und Suche sind im Compose-Stack nur intern erreichbar, optionale Dienste laufen nur, wenn sie eingeschaltet sind."
+nachweise = ["mandari/Dockerfile", "docker-compose.yml", "SECURITY.md"]
+
+[[anforderung]]
+id = "KONF.2.4.1"
+titel = "Nicht benötigte Zertifikate"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "betrieb"
+umsetzung = "Vertrauensanker und Zertifikate des Hosts verwaltet der Betreiber; die Container nutzen die Zertifikatsliste ihrer Distribution."
+
+[[anforderung]]
+id = "KONF.2.4.2"
+titel = "Externe Cloud-Anbindungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Anbindungen an externe Dienste (KI-Anbieter, Objektspeicher, Anmeldedienste) sind nur aktiv, wenn der Betreiber sie konfiguriert."
+nachweise = [".env.example", "DEPLOYMENT.md"]
+
+[[anforderung]]
+id = "KONF.2.5"
+titel = "Überprüfung der Systemkonfiguration"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "manage.py doctor gleicht die tatsächliche Konfiguration mit der erwarteten ab, auch die .env mit dem laufenden Prozess; update.sh ruft es bei jeder Aktualisierung auf, die CI prüft check --deploy."
+nachweise = ["update.sh", "DEPLOYMENT.md", ".github/workflows/pr-check.yml"]
+
+[[anforderung]]
+id = "KONF.2.5.1"
+titel = "Automatische Konfigurationsverwaltung"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Die Prüfung läuft automatisch bei jeder Aktualisierung mit update.sh und in der CI."
+nachweise = ["update.sh", ".github/workflows/pr-check.yml"]
+
+[[anforderung]]
+id = "KONF.2.6"
+titel = "Mobile Device Management"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "endgeraete"
+
+[[anforderung]]
+id = "KONF.2.7"
+titel = "Souveräne Werkzeuge"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "mandari setzt auf freie Software (Django, PostgreSQL, Valkey, Caddy), lässt sich ohne proprietäre Cloud-Dienste selbst betreiben und liegt auch auf openCode."
+nachweise = ["DEPENDENCIES.md", ".github/workflows/opencode-spiegel.yml"]
+
+[[anforderung]]
+id = "KONF.2.8"
+titel = "Alternative Administrationszugänge"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Für den Fall, dass die Weboberfläche nicht hilft, gibt es Befehle auf der Kommandozeile, etwa zum Zurücksetzen des zweiten Faktors; das Notfallvorgehen steht in ACCOUNT_SECURITY.md."
+nachweise = ["docs/ACCOUNT_SECURITY.md"]
+
+[[anforderung]]
+id = "KONF.2.9"
+titel = "Abgesicherter und authentisierter Bootprozess"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "betrieb"
+
+[[anforderung]]
+id = "KONF.3.1"
+titel = "Kryptographischer Hardwarespeicher"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "betrieb"
+
+[[anforderung]]
+id = "KONF.3.2"
+titel = "Speicherverschlüsselung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "betrieb"
+
+[[anforderung]]
+id = "KONF.3.3"
+titel = "SIM-PIN"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "endgeraete"
+
+[[anforderung]]
+id = "KONF.3.4"
+titel = "Physischer Diebstahlschutz"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "endgeraete"
+
+[[anforderung]]
+id = "KONF.3.5"
+titel = "Standortbestimmung"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "endgeraete"
+
+[[anforderung]]
+id = "KONF.3.6"
+titel = "Fernlöschung oder -sperre"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "endgeraete"
+
+[[anforderung]]
+id = "KONF.3.6.1"
+titel = "Automatische Fernlöschung oder -sperre"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "endgeraete"
+
+[[anforderung]]
+id = "KONF.3.7"
+titel = "Einschränkung angeschlossener Peripherie"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "endgeraete"
+
+[[anforderung]]
+id = "KONF.3.8"
+titel = "Einschränkung von Wechselmedien"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "endgeraete"
+
+[[anforderung]]
+id = "KONF.4.1"
+titel = "Anbindung an Verzeichnisdienst"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "mandari bindet bestehende Verzeichnis- und Anmeldedienste über OpenID Connect an (geprüft im SSO-Rauchtest mit Keycloak)."
+nachweise = [".github/workflows/pr-check.yml", "docs/ACCOUNT_SECURITY.md"]
+
+[[anforderung]]
+id = "KONF.4.1.1"
+titel = "Weiterleitung von Anmeldeinformationen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Anwendung gibt Passwörter nicht an andere Systeme weiter; bei Anmeldung über OpenID Connect sieht mandari das Passwort nie."
+nachweise = ["docs/ACCOUNT_SECURITY.md"]
+
+[[anforderung]]
+id = "KONF.4.2"
+titel = "DNS-Anbindung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "dns"
+
+[[anforderung]]
+id = "KONF.4.2.1"
+titel = "DNS-Verschlüsselung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "dns"
+
+[[anforderung]]
+id = "KONF.4.3"
+titel = "Authentifizierung von Fernwartungsfunktionen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+umsetzung = "Nicht anwendbar: Die Software enthält keine Fernwartungsfunktion. Einen Zugang für Hersteller oder Support zu einer Instanz gibt es nicht; Support-Anfragen laufen als Tickets innerhalb der Anwendung."
+
+[[anforderung]]
+id = "KONF.4.4"
+titel = "Einschränkung von Fernwartungsfunktionen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+umsetzung = "Nicht anwendbar: Die Software enthält keine Fernwartungsfunktion (siehe KONF.4.3)."
+
+[[anforderung]]
+id = "KONF.4.5"
+titel = "Zeitquellen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "betrieb"
+umsetzung = "Die Zeitquelle ist die des Hosts."
+
+[[anforderung]]
+id = "KONF.5.1"
+titel = "Authentifizierung am System"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Anmeldung mit Passwort (Argon2id) oder Passkey, Zwei-Faktor-Pflicht für Konten mit Verwaltungsrechten, Sperre nach fünf Fehlversuchen in 15 Minuten, Anmeldung über OpenID Connect möglich."
+nachweise = ["docs/ACCOUNT_SECURITY.md", "SECURITY.md"]
+
+[[anforderung]]
+id = "KONF.5.1.1"
+titel = "Authentifizierung an der Firmware"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "betrieb"
+
+[[anforderung]]
+id = "KONF.5.1.2"
+titel = "Pre-Boot-Authentifizierung"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "endgeraete"
+
+[[anforderung]]
+id = "KONF.5.2"
+titel = "Keine Mehrfachanmeldung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+umsetzung = "Nicht anwendbar: Die Anforderung betrifft Mehrbenutzer-Betriebssysteme. In mandari gehört jede Sitzung zu genau einem Konto; eine Funktion zum Anmelden als anderes Konto gibt es nicht."
+
+[[anforderung]]
+id = "KONF.6.1"
+titel = "Minimal erforderliche Berechtigungen für Anwendungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Container laufen ohne Root-Rechte, mit no-new-privileges und im Kubernetes-Chart ohne Capabilities."
+nachweise = ["mandari/Dockerfile", "docker-compose.yml", "deploy/kubernetes/helm/mandari"]
+
+[[anforderung]]
+id = "KONF.6.1.1"
+titel = "Datenkapselung"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Daten sind je Organisation gekapselt: Mandantentrennung in jeder Abfrage mit Prüflauf, Feldverschlüsselung mit eigenem Schlüssel je Mandant."
+nachweise = ["docs/MANDANTENTRENNUNG.md", "docs/KRYPTOKONZEPT.md"]
+
+[[anforderung]]
+id = "KONF.6.1.2"
+titel = "Isolierung von Anwendungen"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Die Dienste laufen in getrennten Containern je Rolle (Web, Worker, Ingestor, Datenbank, Cache, Dokumentumwandlung) mit eigenen Speichergrenzen."
+nachweise = ["docker-compose.yml", "deploy/kubernetes/helm/mandari"]
+
+[[anforderung]]
+id = "KONF.6.1.3"
+titel = "Isolierte Arbeitsumgebungen"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "endgeraete"
+
+[[anforderung]]
+id = "KONF.6.2"
+titel = "Gemeinsam genutzte Verzeichnisse"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "dateiserver"
+
+[[anforderung]]
+id = "KONF.6.3"
+titel = "Kiosk-Modus"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "endgeraete"
+
+[[anforderung]]
+id = "KONF.6.4"
+titel = "Privilegierte Systemfunktionen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Container laufen ohne privilegierten Modus, ohne Zugriff auf den Docker-Socket und mit no-new-privileges, im Kubernetes-Chart ohne Capabilities."
+nachweise = ["docker-compose.yml", "deploy/kubernetes/helm/mandari"]
+
+[[anforderung]]
+id = "KONF.6.4.1"
+titel = "Rollenbasierte Privilegierung"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Rollenbasierte Rechte mit rund 80 Einzelrechten, zusätzlich Erteilung und Entzug je Mitgliedschaft."
+nachweise = ["SECURITY.md"]
+
+[[anforderung]]
+id = "KONF.6.5"
+titel = "Dynamische Zugriffskontrolle im System"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "betrieb"
+
+[[anforderung]]
+id = "KONF.6.6"
+titel = "Getrennte Datenhaltung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Zugriffe sind auf die eigene Organisation und die eigenen Rechte beschränkt; der Prüflauf der Mandantentrennung testet die Adressen des Arbeitsbereichs gegen jede Rolle."
+nachweise = ["docs/MANDANTENTRENNUNG.md", "SECURITY.md"]
+
+[[anforderung]]
+id = "KONF.6.6.1"
+titel = "Mandantenfähigkeit"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Jede Organisation hat eigene Rollen und Rechte."
+nachweise = ["SECURITY.md", "docs/MANDANTENTRENNUNG.md"]
+
+[[anforderung]]
+id = "KONF.6.7"
+titel = "Privilegierte Funktionen der Anwendung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Administrative Funktionen nur mit entsprechendem Recht und zweitem Faktor, auf Wunsch nur aus festgelegten Netzen; das Audit-Log protokolliert sie."
+nachweise = ["docs/ACCOUNT_SECURITY.md", "docs/PROTOKOLLIERUNG.md"]
+
+[[anforderung]]
+id = "KONF.6.8"
+titel = "Berechtigungen des Webserver-Prozesses"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Der Anwendungsserver läuft im Container als eigener Benutzer ohne Root-Rechte; der Proxy läuft in einem eigenen Container."
+nachweise = ["mandari/Dockerfile", "docker-compose.yml"]
+
+[[anforderung]]
+id = "KONF.6.9"
+titel = "Zugriff auf Code"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Der Proxy liefert nur statische Dateien und von der Anwendung freigegebene Dokumente aus; Quelldateien sind über HTTP nicht erreichbar."
+nachweise = ["Caddyfile"]
+
+[[anforderung]]
+id = "KONF.6.10"
+titel = "Auflistung von Verzeichnisinhalten"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Verzeichnislisten sind aus: Der Proxy liefert Dateien ohne Verzeichnisauflistung aus."
+nachweise = ["Caddyfile"]
+
+[[anforderung]]
+id = "KONF.6.11"
+titel = "Einschränkung von Uploads"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Uploads nur nach Profil (Dateityp, Größe, Speicherort) über eine gemeinsame Prüfung; aktive Inhalte wie HTML, SVG oder Skripte werden nicht angenommen, ein CI-Gate meldet neue Upload-Stellen ohne Prüfung."
+nachweise = ["mandari/apps/common/uploads.py", "docs/ENGINEERING_STANDARDS.md", "SECURITY.md"]
+
+[[anforderung]]
+id = "KONF.6.12"
+titel = "Konferenzmoderation"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "vk"
+
+[[anforderung]]
+id = "KONF.6.13"
+titel = "Dynamische Zugriffskontrolle in der Anwendung"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Zugriffe hängen vom Kontext ab: Zwei-Faktor-Pflicht je Rolle, Netzbeschränkung für die Administration, Sperre bei Fehlversuchen, Anmeldelink nur im anfordernden Browser."
+nachweise = ["docs/ACCOUNT_SECURITY.md"]
+
+[[anforderung]]
+id = "KONF.6.14"
+titel = "Browser Sandboxing"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "browser"
+
+[[anforderung]]
+id = "KONF.6.15"
+titel = "Virtualisierte Browser-Umgebung"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "browser"
+
+[[anforderung]]
+id = "KONF.6.16"
+titel = "Datenaustausch in der Virtualisierung"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "betrieb"
+
+[[anforderung]]
+id = "KONF.7.1"
+titel = "Echtzeitscanner"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "schadcode"
+
+[[anforderung]]
+id = "KONF.7.2"
+titel = "Regelmäßige Scans"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "schadcode"
+
+[[anforderung]]
+id = "KONF.7.3"
+titel = "Host-basierte Angriffserkennung"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "betrieb"
+
+[[anforderung]]
+id = "KONF.7.4"
+titel = "Angriffserkennung anhand von Netzverkehr"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "betrieb"
+
+[[anforderung]]
+id = "KONF.7.5"
+titel = "Alarmierung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "schadcode"
+
+[[anforderung]]
+id = "KONF.7.6"
+titel = "Automatische Updates"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "schadcode"
+
+[[anforderung]]
+id = "KONF.7.7"
+titel = "Regelmäßiger Funktionstest"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "schadcode"
+
+[[anforderung]]
+id = "KONF.7.8"
+titel = "Dual-Engine-Strategie"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "schadcode"
+
+[[anforderung]]
+id = "KONF.7.9"
+titel = "Einschränkung der Installation"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Container sind unveränderlich und laufen ohne Root-Rechte; zur Laufzeit lassen sich keine Pakete installieren. Die Hosts verwaltet der Betreiber."
+nachweise = ["mandari/Dockerfile"]
+
+[[anforderung]]
+id = "KONF.7.10"
+titel = "Einschränkung der Ausführung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Container starten nur die im Image festgelegten Prozesse; weitere Programme kommen nur über ein neues, in der CI gebautes Image."
+nachweise = ["mandari/Dockerfile", ".github/workflows/release.yml"]
+
+[[anforderung]]
+id = "KONF.7.11"
+titel = "Einschränkung von Softwarebibliotheken"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "planned"
+umsetzung = "Nicht umgesetzt: In den Images liegen nur die Bibliotheken aus den Lockfiles, das Laden anderer Bibliotheken zur Laufzeit wird aber nicht technisch verhindert."
+
+[[anforderung]]
+id = "KONF.7.12"
+titel = "Einschränkung von Skripten"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "planned"
+umsetzung = "Nicht umgesetzt: Die Ausführung nicht autorisierter Skripte wird in den Containern nicht technisch verhindert."
+
+[[anforderung]]
+id = "KONF.7.13"
+titel = "Einschränkung von Systemaufrufen"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "partial"
+umsetzung = "Es greift das seccomp-Standardprofil der Container-Laufzeit; ein eigenes Profil je Dienst gibt es nicht."
+
+[[anforderung]]
+id = "KONF.7.14"
+titel = "Code-Signierung im Betriebssystemkern"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "betrieb"
+
+[[anforderung]]
+id = "KONF.7.15"
+titel = "Lokale Firewall"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "partial"
+umsetzung = "Datenbank, Cache und Suche sind nur im internen Netz der Installation erreichbar, das Kubernetes-Chart bringt NetworkPolicies mit. Ausgehende Verbindungen der Anwendung sind nicht eingeschränkt; die Firewall des Hosts richtet der Betreiber ein."
+nachweise = ["docker-compose.yml", "deploy/kubernetes/helm/mandari", "SECURITY.md"]
+
+[[anforderung]]
+id = "KONF.7.16"
+titel = "Anti-Exploit"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "betrieb"
+
+[[anforderung]]
+id = "KONF.7.16.1"
+titel = "Anti-Exploit für den Arbeitsspeicher"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "betrieb"
+
+[[anforderung]]
+id = "KONF.8.1"
+titel = "Automatische Überprüfung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Das Vorliegen von Sicherheitsupdates wird überwacht: Dependabot für alle Paketquellen, pip-audit und npm audit in jedem Pull Request, nachts Trivy für main und das jüngste Release."
+nachweise = [".github/dependabot.yml", ".github/workflows/pr-check.yml", ".github/workflows/vex.yml"]
+
+[[anforderung]]
+id = "KONF.8.1.1"
+titel = "Automatische Sicherheitsupdates"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "partial"
+umsetzung = "Sicherheitsupdates der Images (Basis-Image, Systempakete, Abhängigkeiten) kommen mit dem nächsten Release oder einer Korrektur innerhalb der Fristen. In laufenden Containern wird nichts automatisch installiert; die Aktualisierung startet der Betreiber."
+nachweise = ["docs/RELEASE_POLITIK.md", "update.sh"]
+
+[[anforderung]]
+id = "KONF.8.2"
+titel = "Automatische Updates der Anwendung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "partial"
+umsetzung = "Eine automatische Aktualisierung der Anwendung ist nicht eingebaut; update.sh aktualisiert auf Befehl des Betreibers mit Sicherung, Gesundheitsprüfung und automatischem Rückfall."
+nachweise = ["update.sh", "DEPLOYMENT.md"]
+
+[[anforderung]]
+id = "KONF.9.1"
+titel = "Speicherplatzbegrenzung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "betrieb"
+umsetzung = "In der Anwendung begrenzt die Upload-Prüfung die Größe je Datei."
+
+[[anforderung]]
+id = "KONF.9.2"
+titel = "Begrenzung der Hostleistung"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Compose begrenzt den Arbeitsspeicher je Dienst (für die Einbettung auch die Prozessoren), das Kubernetes-Chart setzt Ressourcengrenzen."
+nachweise = ["docker-compose.yml", "deploy/kubernetes/helm/mandari"]
+
+[[anforderung]]
+id = "KONF.9.3"
+titel = "Alternative Komponenten für kritische Funktionen"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Für kritische Funktionen gibt es Ausweichwege: Suche auch ohne Elasticsearch, zwei Sicherungsziele, automatischer Rückfall bei der Aktualisierung."
+nachweise = ["docs/BACKUP.md", "update.sh", "DEPLOYMENT.md"]
+
+[[anforderung]]
+id = "KONF.10.1"
+titel = "Grundkonfiguration für Anwendungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Grundkonfiguration der Anwendung steht mit allen Einstellungen in .env.example und DEPLOYMENT.md."
+nachweise = [".env.example", "DEPLOYMENT.md"]
+
+[[anforderung]]
+id = "KONF.10.1.1"
+titel = "Versionierung der Anwendungskonfiguration"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Einstellungen und Vorlagen sind in Git versioniert; die Konfiguration einer Instanz nimmt die Sicherung mit."
+nachweise = [".env.example", "docs/BACKUP.md"]
+
+[[anforderung]]
+id = "KONF.10.2"
+titel = "Kryptographische Verfahren in Anwendungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Kryptografische Verfahren der Anwendung nach BSI TR-02102: AES-256-GCM für die Feldverschlüsselung mit Schlüssel je Mandant, Argon2id für Passwörter, WebAuthn, TLS."
+nachweise = ["docs/KRYPTOKONZEPT.md"]
+
+[[anforderung]]
+id = "KONF.10.3"
+titel = "Default-Zugangsdaten in Anwendungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Es gibt keine Default-Zugangsdaten zu ändern (siehe DEV.4.8)."
+nachweise = ["sicherheit/README.md", "install.sh"]
+
+[[anforderung]]
+id = "KONF.10.4"
+titel = "Deaktivierung nicht benötigter Anwendungsfunktionen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Funktionen mit Außenwirkung oder Zusatzaufwand sind Schalter und standardmäßig aus, etwa der Anmeldelink oder die Provisioning-Schnittstelle."
+nachweise = [".env.example", "docs/ACCOUNT_SECURITY.md", "SECURITY.md"]
+
+[[anforderung]]
+id = "KONF.10.5"
+titel = "Überprüfung der Konfiguration"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "manage.py doctor prüft die Konfiguration gegen den erwarteten Zustand, auch .env gegen den laufenden Prozess."
+nachweise = ["DEPLOYMENT.md", "update.sh"]
+
+[[anforderung]]
+id = "KONF.10.5.1"
+titel = "Automatisierte Überprüfung der Konfiguration"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Die Prüfung läuft automatisch bei jeder Aktualisierung mit update.sh und in der CI."
+nachweise = ["update.sh", ".github/workflows/pr-check.yml"]
+
+[[anforderung]]
+id = "KONF.11.1"
+titel = "Authentifizierung vor dem Zugriff"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Nichtöffentliche Inhalte gibt es nur nach Anmeldung und Berechtigungsprüfung; öffentliche Ratsdaten bewusst ohne Anmeldung."
+nachweise = ["docs/MANDANTENTRENNUNG.md", "SECURITY.md"]
+
+[[anforderung]]
+id = "KONF.11.1.1"
+titel = "Authentifizierung von geplanten Konversationen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "vk"
+
+[[anforderung]]
+id = "KONF.11.1.2"
+titel = "Authentifizierung von Netzverbindungen - clientseitig"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Ausgehende HTTPS-Verbindungen prüfen das Zertifikat der Gegenstelle; eine Abschaltung der Prüfung gibt es im Code nicht."
+
+[[anforderung]]
+id = "KONF.11.2"
+titel = "Warteraum"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "vk"
+
+[[anforderung]]
+id = "KONF.11.3"
+titel = "Veröffentlichung von Domain-Infomationen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "dns"
+
+[[anforderung]]
+id = "KONF.11.4"
+titel = "Erraten von Zugriffslinks"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Links mit Zugriff (Passwort zurücksetzen, Anmeldelink, Bestätigung der Adresse) tragen nicht erratbare Token mit kurzer Gültigkeit und sind nur einmal verwendbar; Anforderungen und Fehlversuche werden gedrosselt."
+nachweise = ["docs/ACCOUNT_SECURITY.md"]
+
+[[anforderung]]
+id = "KONF.11.5"
+titel = "Einschränkung unauthentifizierter Anschlüsse"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "vk"
+
+[[anforderung]]
+id = "KONF.11.6"
+titel = "Übersicht angemeldeter Verbindungen"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Die Sicherheitsseite im Profil zeigt die aktiven Sitzungen und erlaubt, sie zu beenden."
+nachweise = ["docs/ACCOUNT_SECURITY.md", "SECURITY.md"]
+
+[[anforderung]]
+id = "KONF.11.7"
+titel = "Einschränkung von Schnittstellen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Schnittstellen zu anderen Anwendungen (KI-Anbieter, Anmeldedienste, Objektspeicher, Ratsinformationssysteme) sind nur aktiv, wenn sie konfiguriert sind; die Provisioning-Schnittstelle ist ohne Schlüssel abgeschaltet und lässt sich auf interne Netze beschränken."
+nachweise = ["docs/SCHNITTSTELLE.md", "SECURITY.md"]
+
+[[anforderung]]
+id = "KONF.11.7.1"
+titel = "Einschränkung von Zonentransfers"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "dns"
+
+[[anforderung]]
+id = "KONF.11.7.2"
+titel = "Einschränkung von TK-Verbindungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "vk"
+
+[[anforderung]]
+id = "KONF.11.7.2.1"
+titel = "Einschränkung der TK-Gegenstellen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "vk"
+
+[[anforderung]]
+id = "KONF.11.8"
+titel = "Verschlüsselung schützenswerter Daten (at-rest)"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "partial"
+umsetzung = "Schützenswerte Daten werden schrittweise auf Verschlüsselung je Mandant umgestellt; die ersten 70 Felder sind verschlüsselt, Dateien und weitere Felder folgen nach dem Fahrplan im Kryptokonzept."
+nachweise = ["docs/KRYPTOKONZEPT.md"]
+
+[[anforderung]]
+id = "KONF.12.1"
+titel = "Eingabevalidierung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Eingaben werden in Formularen und Befehlsschemata validiert; für HTML und Uploads gelten Positivlisten."
+nachweise = ["mandari/apps/common/editor_html.py", "mandari/apps/common/uploads.py"]
+
+[[anforderung]]
+id = "KONF.12.1.1"
+titel = "Zertifikatsprüfung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "browser"
+
+[[anforderung]]
+id = "KONF.12.1.2"
+titel = "Content Security Policy (CSP)"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "browser"
+
+[[anforderung]]
+id = "KONF.12.1.3"
+titel = "Same-Origin-Policy"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "browser"
+
+[[anforderung]]
+id = "KONF.12.1.4"
+titel = "Subresource Integrity-Prüfung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "browser"
+umsetzung = "Die Anwendung liefert ihre Skripte und Stylesheets selbst aus und lädt keine fremden."
+
+[[anforderung]]
+id = "KONF.12.1.5"
+titel = "HTTP Strict Transport Security (HSTS)"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "browser"
+
+[[anforderung]]
+id = "KONF.12.1.6"
+titel = "JavaScript"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "browser"
+
+[[anforderung]]
+id = "KONF.12.1.7"
+titel = "Filtern schädlicher Webinhalte"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Schädliche Inhalte werden gefiltert: HTML aus Editor und Importen wird auf eine Positivliste reduziert, Uploads nach Typ geprüft, Anhänge mit nosniff als Download ausgeliefert, die CSP begrenzt eingeschleuste Skripte."
+nachweise = ["mandari/apps/common/editor_html.py", "mandari/apps/common/uploads.py", "SECURITY.md"]
+
+[[anforderung]]
+id = "KONF.12.1.8"
+titel = "Duplikate im Verzeichnisbaum"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+umsetzung = "Nicht anwendbar: mandari betreibt keinen Verzeichnisdienst, sondern bindet einen bestehenden über OpenID Connect an (KONF.4.1)."
+
+[[anforderung]]
+id = "KONF.12.1.9"
+titel = "Journaling"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "dateiserver"
+
+[[anforderung]]
+id = "KONF.12.1.10"
+titel = "HTTP-Response-Header"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Die Anwendung setzt Sicherheits-Header: Strict-Transport-Security, Content-Security-Policy, X-Content-Type-Options, Referrer-Policy, Permissions-Policy und Schutz vor Einbettung in fremde Seiten."
+nachweise = ["Caddyfile", "mandari/mandari/settings.py", "docs/ENGINEERING_STANDARDS.md"]
+
+[[anforderung]]
+id = "KONF.12.1.11"
+titel = "Aktive Dateiinhalte"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+umsetzung = "Nicht anwendbar: Die Anforderung betrifft Office-Anwendungen der Nutzenden; mandari ist keine Office-Anwendung."
+
+[[anforderung]]
+id = "KONF.12.2"
+titel = "Verschlüsselungsstatus der aktuellen Verbindung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "browser"
+
+[[anforderung]]
+id = "KONF.12.3"
+titel = "Cookies"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "browser"
+
+[[anforderung]]
+id = "KONF.12.4"
+titel = "Speicherung von Zugangsdaten"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "browser"
+
+[[anforderung]]
+id = "KONF.12.5"
+titel = "Auto-Vervollständigung von Daten"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "browser"
+
+[[anforderung]]
+id = "KONF.12.6"
+titel = "Browser-Historie"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "browser"
+
+[[anforderung]]
+id = "KONF.12.7"
+titel = "Erweiterte Attribute"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "dateiserver"
+
+[[anforderung]]
+id = "KONF.12.8"
+titel = "Teilnahme per Default ohne Bild und Ton"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "vk"
+
+[[anforderung]]
+id = "KONF.12.9"
+titel = "Keine heimliche Aufzeichnung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "vk"
+
+[[anforderung]]
+id = "KONF.12.10"
+titel = "Cookie-Attribute"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Sitzungs- und CSRF-Cookie mit Secure (außer im Entwicklungsmodus), HttpOnly für die Sitzung und SameSite=Lax."
+nachweise = ["mandari/mandari/settings.py"]
+
+[[anforderung]]
+id = "KONF.12.11"
+titel = "Anonyme oder Pseudonyme Kommunikation"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "vk"
+
+[[anforderung]]
+id = "KONF.12.12"
+titel = "Verbindungsprotokoll"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "vk"
+
+[[anforderung]]
+id = "KONF.12.13"
+titel = "Sendebericht"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+umsetzung = "Nicht anwendbar: mandari enthält keine Faxanwendung."
+
+[[anforderung]]
+id = "KONF.12.14"
+titel = "DNS-Falschinformationen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "dns"
+
+[[anforderung]]
+id = "KONF.13.1"
+titel = "Filtern schädlicher Nachrichten"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Nachrichten in Chat und Kommentaren erscheinen als Text bzw. nach der Positivliste für HTML. Vom Eingang weitergeleiteter Anfragen speichert die Anwendung nur bereinigten Text, keine Anhänge."
+nachweise = ["mandari/apps/common/editor_html.py", "mandari/apps/work/ris/eingang.py"]
+
+[[anforderung]]
+id = "KONF.13.1.1"
+titel = "SPAM-Filter"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "mail"
+
+[[anforderung]]
+id = "KONF.13.1.2"
+titel = "Interpretation aktiver Inhalte"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Aktive Inhalte in Nachrichten werden nie ausgeführt: keine Skripte nach der Positivliste, dazu die CSP."
+nachweise = ["mandari/apps/common/editor_html.py", "docs/ENGINEERING_STANDARDS.md"]
+
+[[anforderung]]
+id = "KONF.13.2"
+titel = "Authentizität von Nachrichten"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Nachrichten in Chat und Kommentaren sind an das angemeldete Konto gebunden. Weitergeleitete Anfragen nimmt die Anwendung nur an, wenn der Mailserver DMARC oder eine gültige DKIM-Signatur der Absenderdomain bestätigt."
+nachweise = ["mandari/apps/work/ris/eingang.py"]
+
+[[anforderung]]
+id = "KONF.13.2.1"
+titel = "Verifikation der Sendeberechtigung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "mail"
+umsetzung = "Der Eingang weitergeleiteter Anfragen wertet die Prüfergebnisse des Mailservers aus (KONF.13.2)."
+
+[[anforderung]]
+id = "KONF.13.2.2"
+titel = "Verifikation der Serversignatur"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "mail"
+umsetzung = "Der Eingang weitergeleiteter Anfragen wertet die Prüfergebnisse des Mailservers aus (KONF.13.2)."
+
+[[anforderung]]
+id = "KONF.13.3"
+titel = "Kryptographische Signatur des Mailservers"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "mail"
+
+[[anforderung]]
+id = "KONF.13.4"
+titel = "Kryptographische Signatur durch Nutzende"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "mail"
+
+[[anforderung]]
+id = "KONF.13.5"
+titel = "Publikation der Sendeberechtigung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "mail"
+
+[[anforderung]]
+id = "KONF.13.5.1"
+titel = "Strenge Senderpolicy"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "mail"
+
+[[anforderung]]
+id = "KONF.13.6"
+titel = "Publikation der Serversignatur"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "mail"
+
+[[anforderung]]
+id = "KONF.13.7"
+titel = "TLS-Reports"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "mail"
+
+[[anforderung]]
+id = "KONF.13.8"
+titel = "DMARC-Reports"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "mail"
+
+[[anforderung]]
+id = "KONF.13.9"
+titel = "Publikation der DMARC-Richtlinie"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "mail"
+
+[[anforderung]]
+id = "KONF.13.10"
+titel = "Authentifizierung der Server-Zertifikate über DNS"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "mail"
+
+[[anforderung]]
+id = "KONF.13.11"
+titel = "MTA-STS"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "mail"
+
+[[anforderung]]
+id = "KONF.14.1"
+titel = "Verschlüsselung beim Transport"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Verbindungen über Netze sind verschlüsselt: HTTPS mit automatisch ausgestellten Zertifikaten nach TR-02102, Objektspeicher und Anmeldedienste über HTTPS-Adressen. Datenbank und Cache sind nur im internen Netz der Installation erreichbar; wer sie über Netze verteilt, schaltet TLS in der Verbindungsadresse ein."
+nachweise = ["docs/KRYPTOKONZEPT.md", "Caddyfile", "DEPLOYMENT.md"]
+
+[[anforderung]]
+id = "KONF.14.1.1"
+titel = "Obligatorische Verschlüsselung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "partial"
+umsetzung = "Eingehend ist HTTPS erzwungen (Weiterleitung, HSTS). Ausgehende Abrufe öffentlicher Ratsinformationssysteme nutzen unverschlüsseltes HTTP, wenn eine Quelle nichts anderes anbietet."
+nachweise = ["Caddyfile", "mandari/mandari/settings.py"]
+
+[[anforderung]]
+id = "KONF.14.1.2"
+titel = "Ende-zu-Ende-Verschlüsselung"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "partial"
+umsetzung = "Kommentare an Aufgaben und Dokumenten lassen sich Ende-zu-Ende verschlüsseln (Megolm); andere Inhalte sind nicht Ende-zu-Ende verschlüsselt."
+nachweise = ["docs/ENDE_ZU_ENDE.md"]
+
+[[anforderung]]
+id = "KONF.14.2"
+titel = "Source Port Randomisierung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "dns"
+
+[[anforderung]]
+id = "KONF.14.3"
+titel = "Iterative Beantwortung"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+grund = "dns"
+
+[[anforderung]]
+id = "KONF.14.4"
+titel = "Caching"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "implemented"
+umsetzung = "Die Web-App (PWA) speichert statische Dateien und eine Offline-Seite im Service Worker zwischen."
+
+[[anforderung]]
+id = "KONF.14.5"
+titel = "Zeitüberschreitung von Netzverbindungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Ausgehende HTTP-Verbindungen laufen mit Zeitgrenzen, Aufträge der Worker mit Zeitgrenze; Sitzungen laufen nach fester Dauer ab."
+nachweise = ["docs/MONITORING.md", "mandari/mandari/settings.py"]
+
+[[anforderung]]
+id = "KONF.15.1"
+titel = "Begrenzung des Speicherplatzes"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "planned"
+umsetzung = "Nicht umgesetzt: Die Größe je Datei ist begrenzt, ein Speicherkontingent je Organisation gibt es nicht."
+
+[[anforderung]]
+id = "KONF.15.2"
+titel = "Begrenzung der Rechenleistung"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "partial"
+umsetzung = "Rechenintensive Aufgaben laufen in eigenen Worker-Rollen mit Zeit- und Speichergrenzen, KI-Nutzung ist über Kontingente je Organisation begrenzt. Eine allgemeine Begrenzung der Rechenleistung je Organisation gibt es nicht."
+nachweise = ["docs/MONITORING.md", "docker-compose.yml"]
+
+[[anforderung]]
+id = "KONF.15.3"
+titel = "Schutz gegen Denial of Service"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "partial"
+umsetzung = "Gedrosselt werden Anmeldung, Anmeldelinks und Meldungen von CSP-Verstößen; Upload-Größe und Speicher je Container sind begrenzt. Eine allgemeine Begrenzung der Anfragen je Client gibt es nicht."
+nachweise = ["docs/ACCOUNT_SECURITY.md", "docker-compose.yml"]
+
+[[anforderung]]
+id = "KONF.15.4"
+titel = "Überbuchung von virtualisierten Ressourcen"
+modalverb = "KANN"
+stufe = "erhöht"
+status = "not-applicable"
+grund = "betrieb"

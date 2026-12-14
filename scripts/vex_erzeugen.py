@@ -260,7 +260,9 @@ def vex_bauen(
         eigenschaften: list[dict[str, str]] = []
         bewertung = next((b for b in bewertungen if b.passt(kennungen, purl)), None)
         if bewertung and bewertung.gueltig_bis and bewertung.gueltig_bis < jetzt.date():
-            warnungen.append(f"Bewertung von {kennung} ({purl}) ist am {bewertung.gueltig_bis} abgelaufen: wieder offen")
+            warnungen.append(
+                f"Bewertung von {kennung} ({purl}) ist am {bewertung.gueltig_bis} abgelaufen: wieder offen"
+            )
             bewertung = None
         if bewertung:
             analyse["state"] = bewertung.zustand
@@ -330,7 +332,7 @@ def vex_bauen(
 
 def ohne_zeitstempel(dokument: dict[str, Any]) -> dict[str, Any]:
     """Das Dokument ohne die Angaben, die sich bei jedem Lauf ändern (Zeitpunkt, Seriennummer, lastUpdated)."""
-    kopie = json.loads(json.dumps(dokument))
+    kopie: dict[str, Any] = json.loads(json.dumps(dokument))
     kopie.pop("serialNumber", None)
     kopie.get("metadata", {}).pop("timestamp", None)
     for eintrag in kopie.get("vulnerabilities", []):

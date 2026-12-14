@@ -47,18 +47,22 @@ Unterstützt wird nur die jüngste MINOR ([Release-Politik](RELEASE_POLITIK.md),
 
 | Tag | Schritt |
 |---|---|
-| **Donnerstag (Stichtag)** | 1. Meilenstein bereinigen: Was nicht fertig ist, in den nächsten Zug verschieben. 2. Vorbereitungs-PR gegen `dev` „chore(release): 0.13.0 vorbereiten“: Version in `mandari/pyproject.toml` und `mandari/package.json`, `uv lock` im Ordner `mandari`, im CHANGELOG `[Unreleased]` zu `[0.13.0] – 2026-11-17` und einen leeren Abschnitt `[Unreleased]` darüber, in den beiden Dateien für „Was ist neu?“ (`mandari/insight_core/neuigkeiten.toml`, `mandari/apps/work/neuigkeiten.toml`) bei den Einträgen ohne Version die Version und denselben Tag. Jede Version braucht in beiden Dateien mindestens einen Eintrag: Hat sie an Work oder am Bürgerportal nichts geändert, kommt ein kurzer Eintrag dazu, der das sagt (die Tests verlangen es). 3. Release-PR `dev` → `main` „Release v0.13.0“, CI grün, Merge. 4. Deploy in Produktion nach den Betriebsregeln. |
+| **Donnerstag (Stichtag)** | 1. Meilenstein bereinigen: Was nicht fertig ist, in den nächsten Zug verschieben. 2. Vorbereitungs-PR gegen `dev` „chore(release): 0.13.0 vorbereiten“: Version in `mandari/pyproject.toml` und `mandari/package.json`, `uv lock` im Ordner `mandari`, im CHANGELOG `[Unreleased]` zu `[0.13.0] – 2026-11-17` und einen leeren Abschnitt `[Unreleased]` darüber, in `publiccode.yml` `softwareVersion` und `releaseDate` (derselbe Tag wie im CHANGELOG; `scripts/check_version_consistency.py` prüft beides), in den beiden Dateien für „Was ist neu?“ (`mandari/insight_core/neuigkeiten.toml`, `mandari/apps/work/neuigkeiten.toml`) bei den Einträgen ohne Version die Version und denselben Tag. Jede Version braucht in beiden Dateien mindestens einen Eintrag: Hat sie an Work oder am Bürgerportal nichts geändert, kommt ein kurzer Eintrag dazu, der das sagt (die Tests verlangen es). 3. Release-PR `dev` → `main` „Release v0.13.0“, CI grün, Merge. 4. Deploy in Produktion nach den Betriebsregeln. |
 | **Freitag bis Montag** | Produktion beobachten (Statusseite, Fehlerprotokolle, Rückmeldungen). Ein Fehler, der das Release verhindert (Datenverlust, Sicherheitslücke, Ausfall, gescheiterte Migration), wird über `dev` behoben und mit einem weiteren Release-PR ausgeliefert. Getaggt wird dann der korrigierte Stand, wenn er bis Dienstag mindestens einen Werktag in Produktion läuft; sonst entfällt der Zug. Der korrigierte Stand enthält auch, was seit dem Stichtag in `dev` kam; der weitere Release-PR verschiebt deshalb auch deren Einträge aus `[Unreleased]` in den Abschnitt der Version und trägt bei ihren Einträgen in den beiden Dateien für „Was ist neu?“ die Version und deren Tag ein. Das ist gewollt: Freigegeben ist, was mindestens einen Werktag in Produktion lief. Isolierte Korrekturen auf dem Stichtagsstand gibt es nicht. |
 | **Dienstag (Release)** | Tag und GitHub-Release auf den getesteten Commit (Befehle unten). Der Release-Workflow baut die Images und legt `release/v0.13.0` an; `latest` setzt er nur, wenn der getaggte Commit noch der Kopf von `main` ist (lief `main` weiter, steht `latest` schon auf dem neueren Stand). Meilenstein schließen. Eintrag auf mandari.de/releases/. Danach den übernächsten Zug planen (Abschnitt 3). |
 
 ```bash
 git fetch origin --tags
 # <commit>: der main-Stand, der seit dem Stichtag in Produktion läuft
-git tag -a v0.13.0 <commit> -m "mandari 0.13.0"
+git tag -s v0.13.0 <commit> -m "mandari 0.13.0"
 git push origin v0.13.0
 # Notizen: der Abschnitt [0.13.0] aus CHANGELOG.md
 gh release create v0.13.0 --verify-tag --title "mandari 0.13.0" --notes-file notizen.md
 ```
+
+`-s` signiert den Tag mit dem SSH-Schlüssel der Projektleitung; prüfen lässt er sich mit dem Schlüssel aus
+[`sicherheit/allowed_signers`](../sicherheit/allowed_signers) (Anleitung in [`sicherheit/README.md`](../sicherheit/README.md#signaturen-prüfen)).
+Gibt es lokal keinen Signaturschlüssel, bricht `git tag -s` ab; dann nicht auf `-a` ausweichen.
 
 Zwischen den Stichtagen darf Produktion weiter aus `main` aktualisiert werden (Release-PR
 „Release JJJJ-MM-TT“). Getaggt wird der Stand vom Stichtag; nur wenn er einen Fehler hat, der das
@@ -187,7 +191,7 @@ Linien unterstützt werden, steht in [SECURITY.md](../SECURITY.md#unterstützte-
      ```bash
      git fetch origin release/v0.12 --tags
      git log -1 --oneline origin/release/v0.12   # muss die Versionsanhebung zeigen
-     git tag -a v0.12.1 origin/release/v0.12 -m "mandari 0.12.1"
+     git tag -s v0.12.1 origin/release/v0.12 -m "mandari 0.12.1"
      git push origin v0.12.1
      gh release create v0.12.1 --verify-tag --latest=false --title "mandari 0.12.1" --notes-file notizen.md
      ```

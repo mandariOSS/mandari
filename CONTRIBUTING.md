@@ -256,6 +256,10 @@ Tests, Sicherheit, Frontend, Barrierefreiheit, API, Betrieb) und die Architektur
 [`docs/adr/`](docs/adr/). Kommentare, Commit-Nachrichten und Dokumentation sind deutsch; die Regel für
 Bezeichner steht in den Engineering-Standards, Abschnitt 2.
 
+Rollen, Regeln für Geheimnisse und Veröffentlichungen, das Vorgehen bei Notfalländerungen und den
+Sicherheitsplan nach BSI Grundschutz++ beschreibt [`sicherheit/README.md`](sicherheit/README.md). Wer
+an Sicherheit, Lieferkette oder Konfiguration etwas ändert, passt dort `grundschutz.toml` mit an.
+
 ## Commits und Pull Requests
 
 Wir folgen [Conventional Commits](https://www.conventionalcommits.org/):
