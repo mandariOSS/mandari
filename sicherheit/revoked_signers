@@ -1,0 +1,5 @@
+# Widerrufene Signaturschlüssel von mandari (SSH), je Zeile ein öffentlicher Schlüssel.
+# Prüfen mit gpg.ssh.revocationFile, siehe sicherheit/README.md, Abschnitt "Signaturen prüfen".
+# Ein Schlüssel hier macht jede seiner Signaturen ungültig, auch ältere (das Datum im Tag lässt
+# sich zurückdatieren). Gültig bleiben nur die Tags, die in sicherheit/README.md als vor dem
+# Verlust geprüft vermerkt sind.

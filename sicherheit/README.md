@@ -69,9 +69,10 @@ stehen in den Lockfiles und in der SBOM jedes Releases.
 - **Weitergabe nur bei Bedarf:** Einzelheiten zu Sicherheitslücken stehen nur im privaten Advisory
   und gehen nur an die Beteiligten. Öffentliche Issues enthalten keine Angaben zu Zugängen,
   Servern oder Netzaufbau.
-- **Veröffentlichen** (Release, Images, Advisory) darf nur die Projektleitung; Images baut und
-  veröffentlicht ausschließlich die CI aus einem getaggten Commit. Die Spiegelung nach openCode
-  läuft automatisch aus `main`.
+- **Veröffentlichen** (Release, Images, Advisory) darf nur die Projektleitung. Images baut und
+  veröffentlicht ausschließlich die CI: Release-Images aus einem getaggten Commit (Tags mit der
+  Version), dazu bei jedem Push auf `main` die Images `latest` und `main-<Commit>` und auf `dev`
+  die Images `dev` und `dev-<Commit>` aus diesem Stand. Die Spiegelung nach openCode läuft automatisch aus `main`.
 - **Kennzeichnung:** Jede Datei trägt Lizenz und Urheber nach REUSE (Prüfung in der CI).
   Bezeichnungen von Zweigen, Images und Artefakten enthalten keine vertraulichen Angaben.
 - **Neue Abhängigkeiten und Werkzeuge** kommen nur über einen geprüften Pull Request: Pakete aus
@@ -86,9 +87,12 @@ Konfiguration einer Instanz legt `install.sh` als `.env` mit Dateirechten 600 an
 doctor` gleicht sie mit dem laufenden Prozess ab und läuft bei jeder Aktualisierung mit `update.sh`.
 
 **Voreinstellungen und Zugangsdaten:** Die Software kennt keine Default-Zugangsdaten. `install.sh`
-erzeugt alle Geheimnisse zufällig, ohne `DEBUG` startet die Anwendung nicht mit dem Platzhalter
-für `SECRET_KEY`, und das erste Admin-Konto legt der Betreiber mit einem Passwort an, das die
-Passwortregeln der Anwendung erfüllt.
+erzeugt alle Geheimnisse zufällig, ohne `DEBUG` startet die Anwendung nicht mit dem eingebauten
+Rückfallwert für `SECRET_KEY` (fehlt die Variable ganz, gilt dieser Wert), und das erste
+Admin-Konto legt der Betreiber mit einem Passwort an, das die Passwortregeln der Anwendung
+erfüllt. Den Platzhalter aus `.env.example` meldet `manage.py doctor` (Prüfung `umgebung`), er
+sperrt den Start aber nicht: Wer die Datei von Hand übernimmt, muss den Schlüssel ersetzen, wie es
+`DEPLOYMENT.md` verlangt.
 
 ## Notfalländerungen
 
@@ -113,8 +117,11 @@ geworden:
 1. Zugang sperren: betroffene Tokens und Deploy-Schlüssel bei GitHub bzw. openCode widerrufen,
    Signaturschlüssel im GitHub-Konto entfernen.
 2. Ersetzen: neue Schlüssel und Geheimnisse anlegen und in den Secrets der CI eintragen.
-3. Den alten Signaturschlüssel in `allowed_signers` mit `valid-before` begrenzen, damit ältere
-   Signaturen prüfbar bleiben.
+3. Den alten Signaturschlüssel in [`revoked_signers`](revoked_signers) eintragen. Ein Datum mit
+   `valid-before` in `allowed_signers` reicht nicht, weil sich das Datum eines Tags zurückdatieren
+   lässt. Der Widerruf macht auch ältere Signaturen dieses Schlüssels ungültig: Die vor dem
+   Verlust veröffentlichten Tags mit ihrem Commit hier vermerken und mit dem neuen Schlüssel neu
+   signieren.
 4. Prüfen, ob in der Zeit seit dem Verlust etwas mit dem Zugang verändert wurde (Commits, Releases,
    Workflow-Läufe).
 
@@ -127,17 +134,21 @@ im Kryptokonzept, Abschnitt 5.5.
 Release-Tags ab Version 0.16 und die Commits der Projektleitung sind mit dem SSH-Schlüssel aus
 diesem Ordner signiert. Commits, die GitHub selbst erzeugt (Merge-Queue, Zusammenführen im
 Browser), signiert GitHub mit seinem eigenen Schlüssel. GitHub zeigt beides als „Verified“.
+Commits anderer Mitwirkender tragen deren eigene Signatur oder keine; eine Signatur ist für
+Beiträge keine Bedingung, sie kommen über Review und Merge-Queue.
 
 Unabhängig von GitHub prüft Git die Tags mit dem Schlüssel aus diesem Ordner:
 
 ```bash
 git clone https://github.com/mandariOSS/mandari.git && cd mandari
 git config gpg.ssh.allowedSignersFile sicherheit/allowed_signers
+git config gpg.ssh.revocationFile sicherheit/revoked_signers
 git verify-tag v0.16.0
 ```
 
 Die Ausgabe muss `Good "git" signature for mandariSoftware` enthalten. Die Images eines Releases
-sind über ihren Digest eindeutig; die SBOM jedes Releases hängt am GitHub-Release.
+sind über ihren Digest eindeutig. Die SBOM jedes Releases hängt als Datei am GitHub-Release
+(nicht in der Container-Registry und nicht im openCode-Spiegel, der nur Zweige und Tags erhält).
 
 ## Schwachstellen-Nachweis (VEX)
 
@@ -145,7 +156,9 @@ Der Workflow `.github/workflows/vex.yml` prüft jede Nacht die Stückliste von `
 jüngsten Release mit Trivy und legt das Ergebnis als CycloneDX-VEX im Zweig `vex` ab
 (`main.cdx.json`, `v<Version>.cdx.json`). Jede Schwachstelle trägt das Datum, an dem sie zuerst
 gefunden wurde, und den Stand der Bewertung. Bewertungen (etwa „nicht betroffen, weil der Code
-nicht erreichbar ist“) stehen in [`vex-bewertungen.toml`](vex-bewertungen.toml).
+nicht erreichbar ist“) stehen in [`vex-bewertungen.toml`](vex-bewertungen.toml). Für jeden Stand
+gelten nur die Bewertungen aus diesem Stand: Eine neue Bewertung entlastet `main` und die
+Versionen erst, wenn sie mit dem Release dort ankommt.
 
 ## Sicherheitsplan nach Grundschutz++
 
@@ -167,6 +180,16 @@ Nach jeder Änderung an `grundschutz.toml`:
 python scripts/ssp_erzeugen.py            # schreibt SystemSecurityPlan.json
 python scripts/ssp_erzeugen.py --pruefen  # prüft, ob die Datei aktuell ist (läuft in der CI)
 ```
+
+Beide Läufe prüfen auch, dass `grundschutz.toml` genau die Anforderungen des Katalogauszugs
+[`grundschutz-katalog.tsv`](grundschutz-katalog.tsv) mit Modalverb und Stufe enthält. Bei einer
+neuen Fassung von Grundschutz++ erst `grundschutz.toml` anpassen (auch `katalog_stand`), dann mit
+`python scripts/ssp_erzeugen.py --katalog <aufgelöster Katalog als JSON>` gegen den BSI-Katalog
+abgleichen; das schreibt auch den Auszug neu.
+
+Die Kennungen im Plan tragen das Präfix `Grundschutz_` (`Grundschutz_DEV.1.1`), weil die
+Badge-Auswertung von openCode die Anforderungen daran erkennt; im BSI-Katalog heißt dieselbe
+Anforderung `DEV.1.1`.
 
 ## Überprüfung
 

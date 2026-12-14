@@ -658,7 +658,8 @@ jobs:
         run: python scripts/check_version_consistency.py
 
       # openCode wertet SystemSecurityPlan.json für die Grundschutz++-Badges aus (Issue #1942).
-      # Quelle ist sicherheit/grundschutz.toml; warnt, wenn die halbjährliche Prüfung fällig ist.
+      # Quelle ist sicherheit/grundschutz.toml, vollständig gegen den Katalogauszug
+      # sicherheit/grundschutz-katalog.tsv; warnt, wenn die halbjährliche Prüfung fällig ist.
       - name: Sicherheitsplan passt zur Quelle
         if: ${{ !cancelled() }}
         run: python scripts/ssp_erzeugen.py --pruefen

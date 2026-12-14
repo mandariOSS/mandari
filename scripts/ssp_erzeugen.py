@@ -10,8 +10,12 @@ die JSON-Datei, immer gleich (feste UUIDs, feste Reihenfolge), damit die CI verg
 
     python scripts/ssp_erzeugen.py                 # schreibt SystemSecurityPlan.json
     python scripts/ssp_erzeugen.py --pruefen       # prüft Datei und Quelle (CI)
-    python scripts/ssp_erzeugen.py --pruefen --katalog Grundschutz++-resolved_catalog.json
-                                                   # zusätzlich Abgleich mit dem BSI-Katalog
+    python scripts/ssp_erzeugen.py --katalog Grundschutz++-resolved_catalog.json
+                                                   # Abgleich mit dem BSI-Katalog, schreibt auch den Auszug
+
+Die Kennungen, Modalverben und Stufen des geprüften Katalogstands stehen als Auszug in
+``sicherheit/grundschutz-katalog.tsv``. Gegen ihn prüft jeder Lauf, ob ``grundschutz.toml`` vollständig ist;
+der vollständige BSI-Katalog (mit Titeln) wird nur zum Wechsel auf einen neuen Stand gebraucht.
 
 Nur Standardbibliothek, läuft ohne die Abhängigkeiten der Anwendung.
 """
@@ -31,6 +35,7 @@ from typing import Any
 
 WURZEL = Path(__file__).resolve().parent.parent
 QUELLE = WURZEL / "sicherheit" / "grundschutz.toml"
+AUSZUG = WURZEL / "sicherheit" / "grundschutz-katalog.tsv"
 ZIEL = WURZEL / "SystemSecurityPlan.json"
 
 REPOSITORY = "https://github.com/mandariOSS/mandari"
@@ -80,8 +85,9 @@ def fehler_der_quelle(daten: dict[str, Any], wurzel: Path = WURZEL) -> list[str]
         if feld not in plan:
             fehler.append(f"[plan] ohne {feld}")
     for feld in ("geprueft_am", "geaendert_am"):
-        if feld in plan and not isinstance(plan[feld], dt.date):
-            fehler.append(f"[plan] {feld} ist kein Datum (JJJJ-MM-TT ohne Anführungszeichen)")
+        # datetime ist eine Unterklasse von date: 2026-12-14T00:00:00 wäre sonst auch ein Datum
+        if feld in plan and (not isinstance(plan[feld], dt.date) or isinstance(plan[feld], dt.datetime)):
+            fehler.append(f"[plan] {feld} ist kein Datum (JJJJ-MM-TT ohne Uhrzeit und Anführungszeichen)")
     gruende = daten.get("gruende", {})
     gesehen: set[str] = set()
     for nummer, anforderung in enumerate(daten.get("anforderung", []), start=1):
@@ -108,8 +114,8 @@ def fehler_der_quelle(daten: dict[str, Any], wurzel: Path = WURZEL) -> list[str]
             fehler.append(f"{kid}: grund gibt es nur bei not-applicable")
         if not beschreibung(anforderung, gruende):
             fehler.append(f"{kid}: weder umsetzung noch grund")
-        if status == "implemented" and not anforderung.get("nachweise") and not anforderung.get("umsetzung"):
-            fehler.append(f"{kid}: implemented ohne Umsetzung und Nachweis")
+        if status == "implemented" and not anforderung.get("nachweise"):
+            fehler.append(f"{kid}: implemented ohne Nachweis")
         for pfad in anforderung.get("nachweise", []):
             if not (wurzel / pfad).exists():
                 fehler.append(f"{kid}: Nachweis {pfad} gibt es nicht")
@@ -238,8 +244,34 @@ def als_json(plan: dict[str, Any]) -> str:
     return json.dumps(plan, ensure_ascii=False, indent=2) + "\n"
 
 
-def katalog_abgleichen(daten: dict[str, Any], katalog_pfad: Path) -> list[str]:
-    """Kennung, Titel, Modalverb und Stufe gegen den aufgelösten BSI-Katalog (OSCAL) prüfen."""
+#: Kennung → (Titel, Modalverb, Stufe); der Titel fehlt (None), wenn er aus dem Auszug kommt
+Katalog = dict[str, tuple[str | None, str, str]]
+
+
+def katalog_lesen(pfad: Path) -> Katalog:
+    """Den aufgelösten BSI-Katalog (OSCAL-JSON) oder den Auszug (``.tsv``) lesen, nur DEV/TEST/ASST/KONF."""
+    if pfad.suffix == ".tsv":
+        erwartet: Katalog = {}
+        for zeile in pfad.read_text(encoding="utf-8").splitlines():
+            if zeile and not zeile.startswith("#"):
+                kid, verb, stufe = zeile.split("\t")
+                erwartet[kid] = (None, verb, stufe)
+        return erwartet
+    return _oscal_lesen(pfad)
+
+
+def auszug_text(erwartet: Katalog, stand: str) -> str:
+    """Inhalt von ``sicherheit/grundschutz-katalog.tsv``: Kennung, Modalverb und Stufe je Anforderung."""
+    kopf = [
+        "# Auszug aus dem BSI-Katalog Grundschutz++ (Stand-der-Technik-Bibliothek) für die Praktiken DEV, TEST, ASST",
+        f"# und KONF, Stand {stand}: Kennung, Modalverb und Stufe je Anforderung. Erzeugt mit",
+        "# `python scripts/ssp_erzeugen.py --katalog <aufgelöster Katalog>`, nicht von Hand ändern.",
+        "# Jeder Lauf von scripts/ssp_erzeugen.py prüft sicherheit/grundschutz.toml gegen diese Liste.",
+    ]
+    return "\n".join([*kopf, *(f"{kid}\t{verb}\t{stufe}" for kid, (_, verb, stufe) in erwartet.items())]) + "\n"
+
+
+def _oscal_lesen(katalog_pfad: Path) -> Katalog:
     katalog = json.loads(katalog_pfad.read_text(encoding="utf-8"))
 
     def kontrollen(knoten: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
@@ -249,7 +281,7 @@ def katalog_abgleichen(daten: dict[str, Any], katalog_pfad: Path) -> list[str]:
                 yield from kontrollen([kontrolle])
             yield from kontrollen(eintrag.get("groups", []))
 
-    erwartet: dict[str, tuple[str, str, str]] = {}
+    erwartet: Katalog = {}
     for kontrolle in kontrollen(katalog["catalog"]["groups"]):
         if kontrolle["id"].split(".")[0] not in PRAKTIKEN:
             continue
@@ -265,7 +297,11 @@ def katalog_abgleichen(daten: dict[str, Any], katalog_pfad: Path) -> list[str]:
             "",
         )
         erwartet[kontrolle["id"]] = (kontrolle["title"], verb, stufe)
+    return erwartet
 
+
+def katalog_abgleichen(daten: dict[str, Any], erwartet: Katalog) -> list[str]:
+    """Kennung, Modalverb, Stufe und (aus dem BSI-Katalog) Titel jeder Anforderung abgleichen."""
     fehler = []
     vorhanden = {a["id"]: a for a in daten["anforderung"]}
     for kid in sorted(set(erwartet) - set(vorhanden)):
@@ -275,8 +311,8 @@ def katalog_abgleichen(daten: dict[str, Any], katalog_pfad: Path) -> list[str]:
     for kid in sorted(set(erwartet) & set(vorhanden)):
         titel, verb, stufe = erwartet[kid]
         a = vorhanden[kid]
-        if (a["titel"], a["modalverb"], a["stufe"]) != (titel, verb, stufe):
-            fehler.append(f"{kid}: Katalog sagt {titel!r}, {verb}, {stufe}")
+        if (a["modalverb"], a["stufe"]) != (verb, stufe) or (titel is not None and a["titel"] != titel):
+            fehler.append(f"{kid}: Katalog sagt {titel or '(Titel nicht im Auszug)'!r}, {verb}, {stufe}")
     return fehler
 
 
@@ -290,13 +326,26 @@ def pruefung_faellig(daten: dict[str, Any], heute: dt.date | None = None) -> int
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--pruefen", action="store_true", help="nichts schreiben, nur prüfen")
-    parser.add_argument("--katalog", type=Path, help="aufgelöster Grundschutz++-Katalog (JSON) zum Abgleich")
+    parser.add_argument(
+        "--katalog", type=Path, help="aufgelöster Grundschutz++-Katalog (JSON) statt des Auszugs zum Abgleich"
+    )
     args = parser.parse_args(argv)
 
     daten = laden()
+    # Erst die Quelle selbst: Der Katalogabgleich setzt vollständige Einträge voraus
     fehler = fehler_der_quelle(daten)
-    if args.katalog:
-        fehler += katalog_abgleichen(daten, args.katalog)
+    if not fehler:
+        erwartet = katalog_lesen(args.katalog or AUSZUG)
+        fehler = katalog_abgleichen(daten, erwartet)
+        auszug = auszug_text(erwartet, daten["plan"]["katalog_stand"])
+        if args.katalog and not args.pruefen:
+            if not fehler:
+                AUSZUG.write_text(auszug, encoding="utf-8", newline="\n")
+        elif not AUSZUG.exists() or AUSZUG.read_text(encoding="utf-8") != auszug:
+            fehler.append(
+                f"{AUSZUG.name} passt nicht zu katalog_stand oder zum Katalog: "
+                "python scripts/ssp_erzeugen.py --katalog <aufgelöster Katalog> ausführen"
+            )
     if fehler:
         print("sicherheit/grundschutz.toml:", file=sys.stderr)
         for zeile in fehler:
