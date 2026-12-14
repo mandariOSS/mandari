@@ -884,6 +884,11 @@ jobs:
         if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
         run: cd mandari && npm run test:echtzeit
 
+      # Zusätzliche Hülle um die Ende-zu-Ende-Schlüsselsicherung: Ableitung und AES-256-GCM, unabhängig nachgerechnet (#1940)
+      - name: Frontend-Unit-Tests (Hülle der Schlüsselsicherung)
+        if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
+        run: cd mandari && npm run test:e2e-huelle
+
       # WebMCP: Agenten-Aufrufe der Formular-Werkzeuge schicken gewöhnlich ab (#1309)
       - name: Frontend-Unit-Tests (WebMCP an den Formularen)
         if: ${{ !cancelled() && steps.npm.outcome == 'success' }}

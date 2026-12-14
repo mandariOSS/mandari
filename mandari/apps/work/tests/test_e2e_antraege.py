@@ -210,14 +210,14 @@ def test_fruehere_sicherung_bleibt_bis_zum_verwerfen(aktiv: Any, anna: Any) -> N
     anna.user.save(update_fields=["password"])
     auth = json.dumps({"public_key": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo", "signatures": {}})
     tresor = {"v": 1, "kdf": "HKDF-SHA-256", "salt": "c2FsdA==", "iv": "aXY=", "ciphertext": "YWx0"}
-    api(anna.user, aktiv, "work.e2e_backup.create", {"algorithm": dienste.SICHERUNG_VERFAHREN, "auth_data": auth})
+    api(anna.user, aktiv, "work.e2e_backup.create", {"algorithm": dienste.SICHERUNG_HUELLE, "auth_data": auth})
     api(anna.user, aktiv, "work.e2e_vault.store", {"vault": json.dumps(tresor)})
     # Neu einrichten: neue Sicherung und neuer Tresor, die bisherigen bleiben als frühere
     api(
         anna.user,
         aktiv,
         "work.e2e_backup.create",
-        {"algorithm": dienste.SICHERUNG_VERFAHREN, "auth_data": auth, "password": PASSWORT},
+        {"algorithm": dienste.SICHERUNG_HUELLE, "auth_data": auth, "password": PASSWORT},
     )
     neu = {**tresor, "ciphertext": "bmV1"}
     api(anna.user, aktiv, "work.e2e_vault.store", {"vault": json.dumps(neu), "password": PASSWORT})
@@ -233,7 +233,7 @@ def test_fruehere_sicherung_bleibt_bis_zum_verwerfen(aktiv: Any, anna: Any) -> N
         anna.user,
         aktiv,
         "work.e2e_backup.create",
-        {"algorithm": dienste.SICHERUNG_VERFAHREN, "auth_data": auth, "password": PASSWORT},
+        {"algorithm": dienste.SICHERUNG_HUELLE, "auth_data": auth, "password": PASSWORT},
     )
     assert sorted(E2ESicherung.objects.filter(membership=anna).values_list("version", flat=True)) == [2, 3]
     # Verwerfen

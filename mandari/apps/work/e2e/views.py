@@ -58,6 +58,7 @@ class E2EStatusView(_E2EAbfrage):
             for g in E2EGeraet.objects.filter(membership=membership).order_by("angelegt_am")
         ]
         sicherung = dienste.sicherung_lesen(membership)
+        huelle, ungehuellt = dienste.sicherung_huelle(membership)
         return _json(
             {
                 "aktiv": dienste.ist_aktiv(organization),
@@ -68,6 +69,8 @@ class E2EStatusView(_E2EAbfrage):
                 "tresor": dienste.tresor_lesen(membership) is not None,
                 "vorherige": (dienste.vorherige_sicherung(membership) or {}).get("bis"),
                 "sicherung": sicherung["version"] if sicherung else None,
+                "sicherung_huelle": huelle,
+                "sicherung_ungehuellt": ungehuellt,
             }
         )
 

@@ -44,6 +44,12 @@ RECHTE_GRUPPE: Final[tuple[str, ...]] = ("tasks.view", "motions.view", "meetings
 #: Verfahren der Gruppe und der Sicherung (so speichert sie die Bibliothek)
 MEGOLM: Final = "m.megolm.v1.aes-sha2"
 SICHERUNG_VERFAHREN: Final = "m.megolm_backup.v1.curve25519-aes-sha2"
+#: Sicherung, die nur eingehüllte Sitzungen enthält (Issue #1940): Um das Paket der Bibliothek liegt eine zweite Hülle
+#: aus AES-256-GCM, deren Schlüssel der Browser aus der Wiederherstellungs-Passphrase ableitet (``frontend/e2e/huelle.ts``)
+SICHERUNG_HUELLE: Final = "de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2"
+#: Kennzeichen und Felder der Hülle am Paket (``session_data``)
+HUELLE: Final = "A256GCM"
+HUELLE_FELDER: Final = {"huelle": str, "v": int, "iv": str, "ciphertext": str}
 #: Algorithmus der Einmalschlüssel
 EINMAL: Final = "signed_curve25519"
 #: Nachrichten an Geräte, die der Server annimmt: Olm-Chiffrat, Verifizierung ohne Geheimnis, zurückgehaltene Schlüssel
@@ -73,6 +79,9 @@ MAX_NACHRICHT: Final = 65_536
 MAX_EMPFAENGER: Final = 2_000
 MAX_ABHOLEN: Final = 200
 MAX_SITZUNG: Final = 16_384
+#: Mit der zusätzlichen Hülle (Issue #1940): Base64 vergrößert das Paket um ein Drittel, dazu kommen die Felder der
+#: Hülle. Was ohne Hülle angenommen wurde, passt eingehüllt hinein; sonst ließe sich eine Sicherung nie umstellen.
+MAX_SITZUNG_HUELLE: Final = 24_576
 MAX_SITZUNGEN_JE_AUFRUF: Final = 500
 MAX_TRESOR: Final = 16_384
 #: Wartende Nachrichten je Gerät; darüber nimmt der Server keine weiteren an (sonst ließe sich ein Postfach fluten)
@@ -105,6 +114,14 @@ ZU_VIELE_GERAETE: Final = "Zu viele Geräte; bitte zuerst ein altes Gerät entfe
 FREMDE_KENNUNG: Final = "Die Angaben nennen eine andere Identität oder ein anderes Gerät."
 EMPFAENGER_UNBEKANNT: Final = "Mindestens ein Empfänger nimmt nicht an der Ende-zu-Ende-Verschlüsselung teil."
 SICHERUNG_UNBEKANNT: Final = "Die Version der Schlüsselsicherung ist nicht (mehr) aktuell."
+SICHERUNG_NUR_HUELLE: Final = (
+    "Neue Schlüsselsicherungen entstehen nur noch mit zusätzlicher Hülle. Bitte laden Sie die Seite neu."
+)
+HUELLE_NOETIG: Final = (
+    "Diese Schlüsselsicherung nimmt nur eingehüllte Sitzungen an. Bitte geben Sie auf der Seite "
+    "„Ende-zu-Ende-Verschlüsselung“ einmal Ihre Wiederherstellungs-Passphrase ein."
+)
+HUELLE_OFFEN: Final = "In der Schlüsselsicherung liegen noch Sitzungen ohne Hülle."
 POSTFACH_VOLL: Final = "Ein Gerät hat zu viele nicht abgeholte Nachrichten; bitte später erneut versuchen."
 PASSWORT_NOETIG: Final = "Zum Ersetzen Ihrer bestehenden Schlüssel bestätigen Sie bitte mit Ihrem Passwort."
 PASSWORT_FALSCH: Final = "Das Passwort stimmt nicht."
@@ -703,7 +720,10 @@ def sicherung_anlegen(
     sperre(membership)
     if E2ESicherung.objects.filter(membership=membership).exists():
         pruefe_passwort(membership, passwort)
-    if algorithmus != SICHERUNG_VERFAHREN:
+    if algorithmus == SICHERUNG_VERFAHREN:
+        # Ein Browser mit älterem Stand der Seite: Ohne Hülle entsteht keine neue Sicherung mehr
+        raise E2EError(SICHERUNG_NUR_HUELLE, 409, "sicherung-ohne-huelle")
+    if algorithmus != SICHERUNG_HUELLE:
         raise E2EError(UNGUELTIG)
     auth = _objekt(auth_data)
     if not isinstance(auth.get("public_key"), str) or _groesse(auth) > 4_000:
@@ -718,15 +738,45 @@ def sicherung_anlegen(
     return version
 
 
+def _eingehuellt(paket: Any) -> bool:
+    """
+    Trägt das Paket (``session_data``) die zusätzliche Hülle? Geprüft wird nur die Form; öffnen kann der Server sie
+    nicht. Ein Paket, das sich als Hülle ausgibt und nicht die Form hat, ist ungültig.
+    """
+    if not isinstance(paket, dict) or "huelle" not in paket:
+        return False
+    if (
+        set(paket) != set(HUELLE_FELDER)
+        or any(not isinstance(paket[feld], typ) or isinstance(paket[feld], bool) for feld, typ in HUELLE_FELDER.items())
+        or paket["huelle"] != HUELLE
+        or paket["v"] != 1
+    ):
+        raise E2EError(UNGUELTIG)
+    return True
+
+
+def _ohne_huelle(sicherung: E2ESicherung) -> Any:
+    """Sitzungen der Sicherung, deren Paket keine Hülle trägt."""
+    return sicherung.sitzungen.exclude(daten__session_data__has_key="huelle")
+
+
 @transaction.atomic
-def sicherung_speichern(membership: Any, version: int, raeume: Mapping[str, Any]) -> dict[str, Any]:
+def sicherung_speichern(
+    membership: Any, version: int, raeume: Mapping[str, Any], nur_huelle: bool = False
+) -> dict[str, Any]:
     """
     ``room_keys/keys``: eingepackte Sitzungen speichern. Eine vorhandene Sitzung wird nur durch eine bessere ersetzt
     (früherer erster Index), wie in der Matrix-Schnittstelle.
+
+    Zusätzliche Hülle (Issue #1940): Eine Sicherung mit dem Verfahren ``SICHERUNG_HUELLE`` nimmt nur eingehüllte
+    Sitzungen an. Eine Sicherung aus der Zeit davor nimmt beides an; eine eingehüllte Sitzung ersetzt dort die gleiche
+    ohne Hülle, nie umgekehrt. Mit ``nur_huelle`` stellt der Aufruf die Sicherung um, sobald keine Sitzung ohne Hülle
+    mehr vorliegt (sonst 409, und nichts aus dem Aufruf bleibt).
     """
     sicherung = E2ESicherung.objects.select_for_update().filter(membership=membership, version=version).first()
     if sicherung is None or sicherung != aktuelle_sicherung(membership):
         raise E2EError(SICHERUNG_UNBEKANNT, 409, "sicherung-veraltet")
+    umgestellt = sicherung.algorithmus == SICHERUNG_HUELLE
     anzahl = 0
     bestand = sicherung.sitzungen.count()
     for raum, eintrag in _objekt(raeume).items():
@@ -735,22 +785,39 @@ def sicherung_speichern(membership: Any, version: int, raeume: Mapping[str, Any]
         for sitzung, daten in _objekt(_objekt(eintrag).get("sessions") or {}).items():
             daten = _objekt(daten)
             anzahl += 1
-            if anzahl > MAX_SITZUNGEN_JE_AUFRUF or _groesse(daten) > MAX_SITZUNG:
+            groesse = _groesse(daten)
+            if anzahl > MAX_SITZUNGEN_JE_AUFRUF or groesse > MAX_SITZUNG_HUELLE:
                 raise E2EError(ZU_GROSS)
             if not isinstance(sitzung, str) or len(sitzung) > 255 or not isinstance(daten.get("session_data"), dict):
                 raise E2EError(UNGUELTIG)
+            huelle = _eingehuellt(daten["session_data"])
+            if not huelle and groesse > MAX_SITZUNG:
+                raise E2EError(ZU_GROSS)
+            if umgestellt and not huelle:
+                raise E2EError(HUELLE_NOETIG, 409, "huelle-noetig")
             vorhanden = sicherung.sitzungen.filter(raum=raum, sitzung=sitzung).first()
             if vorhanden is None:
                 bestand += 1
                 if bestand > MAX_SITZUNGEN_GESAMT:
                     raise E2EError(ZU_GROSS)
                 E2ESicherungsSitzung.objects.create(sicherung=sicherung, raum=raum, sitzung=sitzung, daten=daten)
-            elif int(daten.get("first_message_index", 0)) < int(vorhanden.daten.get("first_message_index", 0)):
+                continue
+            bisher_huelle = "huelle" in _objekt(vorhanden.daten.get("session_data"))
+            neu = int(daten.get("first_message_index", 0))
+            alt = int(vorhanden.daten.get("first_message_index", 0))
+            # Besser ist der frühere erste Index; bei gleichem Index gewinnt die Hülle, und sie geht nie wieder verloren
+            if (neu < alt and (huelle or not bisher_huelle)) or (neu == alt and huelle and not bisher_huelle):
                 vorhanden.daten = daten
                 vorhanden.save(update_fields=["daten"])
     sicherung.etag += 1
-    sicherung.save(update_fields=["etag"])
-    return {"etag": str(sicherung.etag), "count": sicherung.sitzungen.count()}
+    felder = ["etag"]
+    if nur_huelle and not umgestellt:
+        if _ohne_huelle(sicherung).exists():
+            raise E2EError(HUELLE_OFFEN, 409, "huelle-offen")
+        sicherung.algorithmus = SICHERUNG_HUELLE
+        felder.append("algorithmus")
+    sicherung.save(update_fields=felder)
+    return {"etag": str(sicherung.etag), "count": sicherung.sitzungen.count(), "algorithm": sicherung.algorithmus}
 
 
 def sicherung_lesen(membership: Any) -> dict[str, Any] | None:
@@ -764,6 +831,17 @@ def sicherung_lesen(membership: Any) -> dict[str, Any] | None:
         "etag": str(sicherung.etag),
         "count": sicherung.sitzungen.count(),
     }
+
+
+def sicherung_huelle(membership: Any) -> tuple[bool, bool]:
+    """
+    Stand der zusätzlichen Hülle für die Statusabfrage: Nimmt die aktuelle Sicherung nur noch eingehüllte Sitzungen an,
+    und liegen in ihr noch Sitzungen ohne Hülle (dann stellt das nächste Gerät mit dem Schlüssel der Hülle sie um)?
+    """
+    sicherung = aktuelle_sicherung(membership)
+    if sicherung is None:
+        return False, False
+    return sicherung.algorithmus == SICHERUNG_HUELLE, _ohne_huelle(sicherung).exists()
 
 
 def gesicherte_sitzungen(membership: Any, version: int) -> dict[str, Any] | None:

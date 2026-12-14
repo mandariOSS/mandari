@@ -173,12 +173,21 @@ def sicherung_anlegen(kontext: Kontext) -> HandlerResult:
 
 @befehl(SICHERUNG_SPEICHERN, recht=RECHT, alle=False, nur_person=NUR_PERSON)
 def sicherung_speichern(kontext: Kontext) -> HandlerResult:
-    """Eingepackte Megolm-Sitzungen in die aktuelle Sicherung."""
+    """
+    Eingepackte Megolm-Sitzungen in die aktuelle Sicherung. Mit ``require_envelope`` stellt der Aufruf die Sicherung auf
+    die zusätzliche Hülle um (Issue #1940), sobald keine Sitzung ohne Hülle mehr vorliegt.
+    """
     _teilnahme(kontext)
+    vorher = dienste.sicherung_huelle(kontext.membership)[0]
     with fachfehler():
         antwort = dienste.sicherung_speichern(
-            kontext.membership, int(kontext.inhalt["version"]), dienste.json_aus(kontext.inhalt["rooms"], 4_000_000)
+            kontext.membership,
+            int(kontext.inhalt["version"]),
+            dienste.json_aus(kontext.inhalt["rooms"], 4_000_000),
+            nur_huelle=bool(kontext.inhalt.get("require_envelope")),
         )
+    if not vorher and antwort["algorithm"] == dienste.SICHERUNG_HUELLE:
+        kontext.protokoll("update", kontext.membership, beschreibung="Schlüsselsicherung (Ende-zu-Ende)", huelle=True)
     return kontext.quittung(kontext.membership, **antwort)
 
 

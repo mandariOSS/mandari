@@ -19,6 +19,7 @@
     "test:meldungen": "node frontend/js/test/meldungen.test.mjs",
     "test:echtzeit": "node frontend/js/test/echtzeit.test.mjs && node frontend/js/test/sitzung-stand.test.mjs",
     "test:webmcp": "node frontend/js/test/webmcp.test.mjs",
+    "test:e2e-huelle": "node frontend/e2e/test/huelle.test.mjs",
     "test:satz": "node frontend/satz/test/umbruch.test.mjs && node frontend/editor/test/pdfjs-laden.test.mjs"
   },
   "dependencies": {

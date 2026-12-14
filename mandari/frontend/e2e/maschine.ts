@@ -5,14 +5,16 @@
  * wiederherstellen, verschlüsseln, entschlüsseln, Geräte und Bestätigung. Die Bibliothek erzeugt Anfragen im Format
  * der Matrix-Schnittstelle; `sende` übersetzt sie in Befehle bzw. Abfragen des Schlüsseldienstes von mandari
  * (`schnittstelle.ts`). Private Schlüssel verlassen das Gerät nur im Tresor, verschlüsselt mit der
- * Wiederherstellungs-Passphrase (`tresor.ts`).
+ * Wiederherstellungs-Passphrase (`tresor.ts`). Gesicherte Sitzungen bekommen zusätzlich eine symmetrische Hülle
+ * (`huelle.ts`, Issue #1940).
  *
  * Das WebAssembly (1,8 MB gepackt) lädt erst der erste Aufruf; Seiten ohne verschlüsselte Inhalte laden es nie.
  */
 
 import type * as Krypto from '@matrix-org/matrix-sdk-crypto-wasm'
+import { auspacken, einhuellen, huellschluessel, istEingehuellt, VERFAHREN as SICHERUNG_HUELLE } from './huelle'
 import { type LokaleDaten, lokalLesen, lokalLoeschen, lokalSchreiben, speicherLoeschen, speicherName } from './lokal'
-import { abfrage, befehl } from './schnittstelle'
+import { abfrage, befehl, E2EAnfrageFehler } from './schnittstelle'
 import { oeffnen, passphraseErzeugen, type TresorDaten, verschliessen } from './tresor'
 
 /** Art des verschlüsselten Kommentars im Klartext (bindet ihn zusammen mit Aufgabe und Kennung an seine Stelle) */
@@ -26,7 +28,12 @@ export const MAX_TITEL = 300
  * am TOP, Kommentare an der Vorlage). Aufgaben und Dokumente ziehen nie um.
  */
 const UMHAENGBAR: ReadonlySet<string> = new Set(['notiz', 'vorgang'])
-const MEGOLM_SICHERUNG = 'm.megolm_backup.v1.curve25519-aes-sha2'
+/** Umstellen einer Sicherung ohne Hülle: so viele Sitzungen je Aufruf, und höchstens etwa so viele Zeichen */
+const HUELLE_PAKET = 200
+const HUELLE_ZEICHEN = 1_000_000
+
+/** Gesicherte Sitzungen, wie Bibliothek und Schlüsseldienst sie austauschen */
+type Raeume = Record<string, { sessions?: Record<string, { session_data?: unknown; [feld: string]: unknown }> }>
 /** Sitzungswechsel nach 100 Nachrichten oder einer Woche (in Mikrosekunden) */
 const WECHSEL_NACHRICHTEN = 100n
 const WECHSEL_ZEIT = 7n * 24n * 3600n * 1000000n
@@ -54,6 +61,10 @@ export interface Status {
   geraete: { device_id: string; bezeichnung: string; angelegt_am: string; zuletzt_am: string }[]
   tresor: boolean
   sicherung: string | null
+  /** Die Sicherung nimmt nur noch eingehüllte Sitzungen an (`huelle.ts`) */
+  sicherung_huelle?: boolean
+  /** In der Sicherung liegen noch Sitzungen ohne Hülle */
+  sicherung_ungehuellt?: boolean
 }
 
 export interface Mitglied {
@@ -191,6 +202,11 @@ export class E2EMaschine {
     return new this.k.UserId(this.status.kennung)
   }
 
+  /** Dieses Gerät kennt den Schlüssel der zusätzlichen Hülle um die Schlüsselsicherung. */
+  get abgesichert(): boolean {
+    return !!this.lokal.huelle
+  }
+
   /**
    * Die Maschine dieses Geräts für die Organisation, oder `null`, wenn das Gerät nicht eingerichtet ist (oder auf dem
    * Server entfernt wurde). Einmal je Seite.
@@ -238,6 +254,12 @@ export class E2EMaschine {
     )
     const maschine = new E2EMaschine(org, status, k, m, lokal)
     await maschine.synchronisieren()
+    // Unterbrochene Umstellung der Sicherung nachholen (oder Sitzungen ohne Hülle von einem älteren Stand)
+    if (lokal.huelle && status.sicherung && (!status.sicherung_huelle || status.sicherung_ungehuellt)) {
+      await maschine
+        .nacheinander(() => maschine.sicherungUmstellen())
+        .catch((fehler) => console.warn('Ende-zu-Ende-Verschlüsselung: Umstellen der Sicherung gescheitert', fehler))
+    }
     return maschine
   }
 
@@ -313,10 +335,10 @@ export class E2EMaschine {
       }
       case k.RequestType.KeysBackup: {
         const sicherung = anfrage as Krypto.KeysBackupRequest
-        const inhalt = JSON.parse(sicherung.body) as { rooms?: Record<string, unknown> }
+        const inhalt = JSON.parse(sicherung.body) as { rooms?: Raeume }
         const daten = await befehl(this.org, 'work.e2e_backup.store_keys', {
           version: Number(sicherung.version),
-          rooms: JSON.stringify(inhalt.rooms || inhalt),
+          rooms: JSON.stringify(await this.eingehuellt(inhalt.rooms || (inhalt as Raeume))),
         })
         antwort = { etag: daten.etag, count: daten.count }
         break
@@ -379,12 +401,117 @@ export class E2EMaschine {
     return stand.to_device.length
   }
 
+  /** Wozu ein gesichertes Paket gehört (Zusatzdaten der Hülle). */
+  private huellOrt(raum: string, sitzung: string) {
+    return { organisation: this.status.organisation, kennung: this.status.kennung, raum, sitzung }
+  }
+
+  /**
+   * Pakete der Bibliothek vor dem Hochladen einhüllen. Ein Gerät ohne Schlüssel der Hülle (eingerichtet vor #1940)
+   * lädt wie bisher hoch, solange die Sicherung das annimmt.
+   */
+  private async eingehuellt(raeume: Raeume): Promise<Raeume> {
+    const schluessel = this.lokal.huelle
+    if (!schluessel) return raeume
+    for (const [raum, eintrag] of Object.entries(raeume)) {
+      for (const [sitzung, daten] of Object.entries(eintrag.sessions || {})) {
+        if (!istEingehuellt(daten.session_data)) {
+          daten.session_data = await einhuellen(daten.session_data, schluessel, this.huellOrt(raum, sitzung))
+        }
+      }
+    }
+    return raeume
+  }
+
+  /**
+   * Sicherung auf die Hülle umstellen: alle Sitzungen ohne Hülle einhüllen (das Paket der Bibliothek bleibt, wie es
+   * ist) und dem Schlüsseldienst sagen, dass er ab jetzt nur noch eingehüllte annimmt. Liefert die Anzahl. Läuft
+   * innerhalb von `nacheinander`.
+   */
+  private async sicherungUmstellen(): Promise<number> {
+    const schluessel = this.lokal.huelle
+    const info = await abfrage<{ version: string; algorithm: string }>(this.org, 'sicherung/')
+    if (!schluessel || !info) return 0
+    const gesichert = await abfrage<{ rooms: Raeume }>(
+      this.org,
+      'sicherung/sitzungen/',
+      new URLSearchParams({ version: info.version }),
+    )
+    const umstellen = info.algorithm !== SICHERUNG_HUELLE
+    let paket: Raeume = {}
+    let imPaket = 0
+    let zeichen = 0
+    let anzahl = 0
+    const senden = async (abschluss: boolean) => {
+      await befehl(this.org, 'work.e2e_backup.store_keys', {
+        version: Number(info.version),
+        rooms: JSON.stringify(paket),
+        ...(abschluss ? { require_envelope: true } : {}),
+      })
+      paket = {}
+      imPaket = 0
+      zeichen = 0
+    }
+    for (const [raum, eintrag] of Object.entries(gesichert?.rooms || {})) {
+      for (const [sitzung, daten] of Object.entries(eintrag.sessions || {})) {
+        if (istEingehuellt(daten.session_data)) continue
+        const sitzungen = paket[raum]?.sessions || {}
+        paket[raum] = { sessions: sitzungen }
+        const eingehuellt = {
+          ...daten,
+          session_data: await einhuellen(daten.session_data, schluessel, this.huellOrt(raum, sitzung)),
+        }
+        sitzungen[sitzung] = eingehuellt
+        anzahl += 1
+        imPaket += 1
+        zeichen += JSON.stringify(eingehuellt).length + sitzung.length
+        if (imPaket >= HUELLE_PAKET || zeichen >= HUELLE_ZEICHEN) await senden(false)
+      }
+    }
+    if (imPaket > 0 || umstellen) await senden(umstellen)
+    this.status.sicherung_huelle = this.status.sicherung_huelle || umstellen
+    this.status.sicherung_ungehuellt = false
+    return anzahl
+  }
+
+  /**
+   * Schon eingerichtetes Gerät: mit der Wiederherstellungs-Passphrase den Schlüssel der Hülle ableiten, auf dem Gerät
+   * merken und die Sicherung umstellen. Die Passphrase gilt als richtig, wenn sie den Tresor öffnet.
+   */
+  sicherungAbsichern(passphrase: string): Promise<number> {
+    return this.nacheinander(async () => {
+      const gespeichert = await abfrage<{ vault: TresorDaten }>(this.org, 'tresor/')
+      if (!gespeichert) throw new E2EHinweis('kein-tresor', 'Für Sie ist noch keine Schlüsselsicherung angelegt.')
+      try {
+        await oeffnen(gespeichert.vault, passphrase, this.status.organisation, this.status.kennung)
+      } catch {
+        throw new E2EHinweis('passphrase', 'Die Wiederherstellungs-Passphrase passt nicht.')
+      }
+      this.lokal.huelle = await huellschluessel(passphrase, this.status.organisation, this.status.kennung)
+      lokalSchreiben(this.status.kennung, this.lokal)
+      const anzahl = await this.sicherungUmstellen()
+      // Was dieses Gerät seit der Umstellung nicht sichern konnte, jetzt nachholen
+      await this.sichern()
+      return anzahl
+    })
+  }
+
   /** Neue Megolm-Sitzungen in die Schlüsselsicherung (eingepackt mit dem öffentlichen Sicherungsschlüssel). */
   private async sichern(): Promise<void> {
+    // Ohne Schlüssel der Hülle nimmt eine umgestellte Sicherung nichts an: erst nach „Absichern“ auf diesem Gerät
+    if (this.status.sicherung_huelle && !this.lokal.huelle) return
     for (let runde = 0; runde < 20; runde++) {
       const anfrage = await this.m.backupRoomKeys()
       if (!anfrage) return
-      await this.sende(anfrage)
+      try {
+        await this.sende(anfrage)
+      } catch (fehler) {
+        // Ein anderes Gerät hat die Sicherung inzwischen umgestellt: bis zum „Absichern“ hier nicht erneut versuchen
+        if (fehler instanceof E2EAnfrageFehler && fehler.art.endsWith('huelle-noetig')) {
+          this.status.sicherung_huelle = true
+        }
+        throw fehler
+      }
     }
   }
 
@@ -433,6 +560,10 @@ export class E2EMaschine {
     const maschine = await E2EMaschine.neuesGeraet(org, status, gemeinsam)
     const { m } = maschine
     try {
+      // Passphrase zuerst: Aus ihr entsteht der Schlüssel der Hülle, mit der schon die erste Sitzung gesichert wird
+      const passphrase = passphraseErzeugen()
+      maschine.lokal.huelle = await huellschluessel(passphrase, status.organisation, status.kennung)
+      lokalSchreiben(status.kennung, maschine.lokal)
       await maschine.ausgehend()
       // Identität: Haupt-, Selbst- und Nutzer-Signierschlüssel; das Gerät signiert sich damit selbst
       const start = await m.bootstrapCrossSigning(true)
@@ -451,7 +582,7 @@ export class E2EMaschine {
       const signaturen = await m.sign(JSON.stringify(authData))
       authData.signatures = JSON.parse(signaturen.asJSON())
       const daten = await befehl(org, 'work.e2e_backup.create', {
-        algorithm: MEGOLM_SICHERUNG,
+        algorithm: SICHERUNG_HUELLE,
         auth_data: JSON.stringify(authData),
         ...mitPasswort,
       })
@@ -460,7 +591,6 @@ export class E2EMaschine {
       await m.enableBackupV1(oeffentlich, version)
       // Tresor: Geheimnisse der Identität, verschlüsselt mit der neuen Passphrase
       const bundle = await await m.exportSecretsBundle()
-      const passphrase = passphraseErzeugen()
       const tresor = await verschliessen(
         JSON.stringify(bundle.to_json()),
         passphrase,
@@ -468,6 +598,8 @@ export class E2EMaschine {
         status.kennung,
       )
       await befehl(org, 'work.e2e_vault.store', { vault: JSON.stringify(tresor), ...mitPasswort })
+      maschine.status.sicherung = version
+      maschine.status.sicherung_huelle = true
       await maschine.sichern()
       maschine.mitleserMerken(await maschine.mitglieder())
       maschinen.set(org, Promise.resolve(maschine))
@@ -494,6 +626,8 @@ export class E2EMaschine {
     const maschine = await E2EMaschine.neuesGeraet(org, status, gemeinsam)
     const { m, lokal } = maschine
     try {
+      lokal.huelle = await huellschluessel(passphrase, status.organisation, status.kennung)
+      lokalSchreiben(status.kennung, lokal)
       await maschine.ausgehend()
       await m.updateTrackedUsers([maschine.ich])
       await maschine.ausgehend()
@@ -505,6 +639,10 @@ export class E2EMaschine {
       const eigenes = await m.getDevice(maschine.ich, new k.DeviceId(lokal.geraet))
       if (eigenes) await maschine.sende(await eigenes.verify())
       await maschine.sicherungLaden(teil)
+      // Sicherung aus der Zeit vor der Hülle: jetzt umstellen, die Passphrase liegt ohnehin vor
+      await maschine
+        .sicherungUmstellen()
+        .catch((fehler) => console.warn('Ende-zu-Ende-Verschlüsselung: Umstellen der Sicherung gescheitert', fehler))
       maschine.mitleserMerken(await maschine.mitglieder())
       maschinen.set(org, Promise.resolve(maschine))
       return maschine
@@ -532,22 +670,33 @@ export class E2EMaschine {
     // Eigenes Objekt zum Speichern: Die Bibliothek übernimmt es, `schluessel` braucht es unten noch
     await this.m.saveBackupDecryptionKey(k.BackupDecryptionKey.fromBase64(teil.key), info.version)
     await this.m.enableBackupV1(oeffentlich, info.version)
-    await this.sitzungenEinlesen(schluessel, info.version)
+    await this.sitzungenEinlesen(schluessel, info.version, this.lokal.huelle)
   }
 
-  /** Sitzungen einer Version der Sicherung mit dem privaten Sicherungsschlüssel auspacken und übernehmen. */
-  private async sitzungenEinlesen(schluessel: Krypto.BackupDecryptionKey, version: string): Promise<number> {
+  /**
+   * Sitzungen einer Version der Sicherung auspacken und übernehmen: erst die Hülle (mit `huelle`, dem Schlüssel aus
+   * der Passphrase dieser Sicherung), dann das Paket der Bibliothek mit dem privaten Sicherungsschlüssel. Sitzungen aus
+   * der Zeit vor der Hülle haben nur das Paket.
+   */
+  private async sitzungenEinlesen(
+    schluessel: Krypto.BackupDecryptionKey,
+    version: string,
+    huelle?: string,
+  ): Promise<number> {
     const k = this.k
     const parameter = new URLSearchParams({ version })
-    const gesichert = await abfrage<{
-      rooms: Record<string, { sessions: Record<string, { session_data: Record<string, string> }> }>
-    }>(this.org, 'sicherung/sitzungen/', parameter)
+    const gesichert = await abfrage<{ rooms: Raeume }>(this.org, 'sicherung/sitzungen/', parameter)
     const raeume = new Map<Krypto.RoomId, Map<string, unknown>>()
     for (const [raum, eintrag] of Object.entries(gesichert?.rooms || {})) {
       const sitzungen = new Map<string, unknown>()
       for (const [sitzung, daten] of Object.entries(eintrag.sessions || {})) {
-        const sd = daten.session_data
         try {
+          let paket = daten.session_data
+          if (istEingehuellt(paket)) {
+            if (!huelle) continue
+            paket = await auspacken(paket, huelle, this.huellOrt(raum, sitzung))
+          }
+          const sd = paket as Record<string, string>
           sitzungen.set(sitzung, JSON.parse(schluessel.decryptV1(sd.ephemeral, sd.mac, sd.ciphertext)))
         } catch {
           // Unlesbare Sitzung (fremder Schlüssel, beschädigt): überspringen, der Rest zählt
@@ -581,7 +730,9 @@ export class E2EMaschine {
       // Format der Bibliothek lesen, nicht selbst deuten; nur der Sicherungsschlüssel wird gebraucht
       const schluesselText = this.k.SecretsBundle.from_json(JSON.parse(inhalt)).backupBundle?.key
       if (!schluesselText) throw new E2EHinweis('sicherung', 'Der frühere Tresor enthält keinen Sicherungsschlüssel.')
-      return this.sitzungenEinlesen(this.k.BackupDecryptionKey.fromBase64(schluesselText), vorher.version)
+      // Die frühere Sicherung hat ihre eigene Hülle: Schlüssel aus der früheren Passphrase
+      const huelle = await huellschluessel(passphrase, this.status.organisation, this.status.kennung)
+      return this.sitzungenEinlesen(this.k.BackupDecryptionKey.fromBase64(schluesselText), vorher.version, huelle)
     })
   }
 

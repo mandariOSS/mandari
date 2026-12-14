@@ -22,6 +22,11 @@ export interface LokaleDaten {
   org: string
   /** Wer beim letzten Senden mitlesen konnte */
   mitglieder: string[]
+  /**
+   * Schlüssel der zusätzlichen Hülle um die Schlüsselsicherung (`huelle.ts`, Base64). Fehlt auf Geräten, die vor der
+   * Hülle eingerichtet wurden, bis die Person einmal die Passphrase eingibt.
+   */
+  huelle?: string
 }
 
 export function speicherName(kennung: string, geraet: string): string {

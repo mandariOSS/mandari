@@ -23854,7 +23854,7 @@
       "post": {
         "operationId": "befehl_work_e2e_backup_create_v1",
         "summary": "Schlüsselsicherung anlegen (Ende-zu-Ende)",
-        "description": "Legt eine neue Version der Schlüsselsicherung der eigenen Identität an (room_keys/version) und entfernt frühere Versionen. Die Quittung nennt unter version die neue Version. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "description": "Legt eine neue Version der Schlüsselsicherung der eigenen Identität an (room_keys/version) und entfernt frühere Versionen. Die Quittung nennt unter version die neue Version. Neue Sicherungen entstehen nur mit der zusätzlichen Hülle (de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2); das Verfahren ohne Hülle ergibt 409. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
         "x-mandari-command": "work.e2e_backup.create",
         "security": [
           {
@@ -24008,7 +24008,7 @@
       "post": {
         "operationId": "befehl_work_e2e_backup_store_keys_v1",
         "summary": "Sitzungen sichern (Ende-zu-Ende)",
-        "description": "Speichert Megolm-Sitzungen, im Browser mit dem öffentlichen Sicherungsschlüssel eingepackt, in der aktuellen Sicherung (room_keys/keys). Eine veraltete Version ergibt 409. Die Quittung nennt etag und count. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "description": "Speichert Megolm-Sitzungen, im Browser mit dem öffentlichen Sicherungsschlüssel eingepackt, in der aktuellen Sicherung (room_keys/keys). Eine veraltete Version ergibt 409. Eine Sicherung mit zusätzlicher Hülle nimmt nur eingehüllte Sitzungen an (sonst 409). Die Quittung nennt etag, count und algorithm. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
         "x-mandari-command": "work.e2e_backup.store_keys",
         "security": [
           {
@@ -76562,7 +76562,7 @@
       },
       "befehl.work.e2e_backup.create.v1": {
         "title": "Schlüsselsicherung anlegen (Ende-zu-Ende)",
-        "description": "Legt eine neue Version der Schlüsselsicherung der eigenen Identität an (room_keys/version) und entfernt frühere Versionen. Die Quittung nennt unter version die neue Version. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
+        "description": "Legt eine neue Version der Schlüsselsicherung der eigenen Identität an (room_keys/version) und entfernt frühere Versionen. Die Quittung nennt unter version die neue Version. Neue Sicherungen entstehen nur mit der zusätzlichen Hülle (de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2); das Verfahren ohne Hülle ergibt 409. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
         "x-kind": "command",
         "x-owner": "apps.work",
         "x-visibility": "intern",
@@ -76575,10 +76575,11 @@
         "properties": {
           "algorithm": {
             "title": "Verfahren",
-            "description": "Verfahren der Sicherung.",
+            "description": "Verfahren der Sicherung. Mit de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2 liegt um jede gesicherte Sitzung zusätzlich eine Hülle aus AES-256-GCM, deren Schlüssel der Browser aus der Wiederherstellungs-Passphrase ableitet.",
             "type": "string",
             "enum": [
-              "m.megolm_backup.v1.curve25519-aes-sha2"
+              "m.megolm_backup.v1.curve25519-aes-sha2",
+              "de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2"
             ]
           },
           "auth_data": {
@@ -76599,7 +76600,7 @@
         },
         "examples": [
           {
-            "algorithm": "m.megolm_backup.v1.curve25519-aes-sha2",
+            "algorithm": "de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2",
             "auth_data": "{\"public_key\":\"hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo\",\"signatures\":{}}"
           }
         ]
@@ -76620,7 +76621,7 @@
       },
       "befehl.work.e2e_backup.store_keys.v1": {
         "title": "Sitzungen sichern (Ende-zu-Ende)",
-        "description": "Speichert Megolm-Sitzungen, im Browser mit dem öffentlichen Sicherungsschlüssel eingepackt, in der aktuellen Sicherung (room_keys/keys). Eine veraltete Version ergibt 409. Die Quittung nennt etag und count. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
+        "description": "Speichert Megolm-Sitzungen, im Browser mit dem öffentlichen Sicherungsschlüssel eingepackt, in der aktuellen Sicherung (room_keys/keys). Eine veraltete Version ergibt 409. Eine Sicherung mit zusätzlicher Hülle nimmt nur eingehüllte Sitzungen an (sonst 409). Die Quittung nennt etag, count und algorithm. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
         "x-kind": "command",
         "x-owner": "apps.work",
         "x-visibility": "intern",
@@ -76645,6 +76646,11 @@
             "minLength": 2,
             "maxLength": 2000000,
             "x-content": true
+          },
+          "require_envelope": {
+            "title": "Auf die Hülle umstellen",
+            "description": "Stellt die Sicherung auf die zusätzliche Hülle um: Ab dann nimmt sie nur noch eingehüllte Sitzungen an. Liegt nach dem Aufruf noch eine Sitzung ohne Hülle vor, ergibt das 409 und nichts wird gespeichert.",
+            "type": "boolean"
           }
         },
         "examples": [
