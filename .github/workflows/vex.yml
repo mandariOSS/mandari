@@ -47,9 +47,6 @@ concurrency:
   group: vex
   cancel-in-progress: false
 
-env:
-  TRIVY_VERSION: v0.77.0
-
 jobs:
   vex:
     name: VEX für main und die jüngste Version
@@ -75,26 +72,20 @@ jobs:
           node-version: '26'
           package-manager-cache: false
 
+      # Ohne Caches: Der Workflow läuft auch bei Releases, ein vergifteter Cache landete sonst im
+      # veröffentlichten Nachweis (zizmor cache-poisoning). Die Datenbank von Trivy lädt jeder Lauf neu.
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          enable-cache: false
+
       - name: SBOM-Werkzeuge
-        run: |
-          pip install cyclonedx-bom==7.1.0
-          curl -LsSf https://astral.sh/uv/install.sh | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        run: pip install cyclonedx-bom==7.1.0
 
       - name: Trivy
         uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
         with:
-          version: ${{ env.TRIVY_VERSION }}
-          cache: true
-
-      - name: Schwachstellendatenbank zwischenspeichern
-        id: datum
-        run: echo "tag=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ~/.cache/trivy
-          key: trivy-db-${{ steps.datum.outputs.tag }}
-          restore-keys: trivy-db-
+          version: v0.77.0
+          cache: false
 
       - name: Stände bestimmen
         id: staende
