@@ -218,10 +218,42 @@ def test_fehlerhafte_bewertung_bricht_ab(tmp_path: Path, inhalt: str, meldung: s
         ("pkg:npm/%40tiptap/core@3.0.0", "pkg:npm/%40tiptap/core"),
         ("pkg:npm/@tiptap/core@3.0.0?x=1", "pkg:npm/@tiptap/core"),
         ("pkg:pypi/django", "pkg:pypi/django"),
+        # PyPI-Namen normalisiert wie im purl von Trivy (PEP 503)
+        ("pkg:pypi/python_multipart@0.0.20", "pkg:pypi/python-multipart"),
+        ("pkg:pypi/Zope.Interface", "pkg:pypi/zope-interface"),
+        ("pkg:npm/Some_Pkg@1.0.0", "pkg:npm/Some_Pkg"),
     ],
 )
 def test_purl_ohne_version(purl: str, erwartet: str | None) -> None:
     assert _skript().purl_ohne_version(purl) == erwartet
+
+
+def test_bewertung_mit_unterstrich_passt_zum_normalisierten_purl(tmp_path: Path) -> None:
+    bewertungen = _bewertungen(
+        tmp_path,
+        '[[bewertung]]\nkennung = "CVE-2026-0001"\npaket = "pkg:pypi/python_multipart"\n'
+        'zustand = "not_affected"\nbegruendung = "code_not_reachable"\ndetail = "x"\nbewertet_am = 2026-12-14\n',
+    )
+    vex = _lauf(tmp_path, [_bericht(tmp_path, _befund(purl="pkg:pypi/python-multipart@0.0.20"))], bewertungen)
+    assert vex["vulnerabilities"][0]["analysis"]["state"] == "not_affected"
+
+
+def test_jeder_verweis_hat_eine_komponente(tmp_path: Path) -> None:
+    vex = _lauf(
+        tmp_path,
+        [_bericht(tmp_path, _befund(), _befund("CVE-2026-0002"), _befund(purl="pkg:npm/lodash@4.17.20"))],
+    )
+    refs = {k["bom-ref"] for k in vex["components"]}
+    assert refs == {"pkg:npm/lodash@4.17.20", "pkg:pypi/django@6.1.4"}
+    assert all(ziel["ref"] in refs for e in vex["vulnerabilities"] for ziel in e["affects"])
+    django = next(k for k in vex["components"] if k["name"] == "django")
+    assert django == {
+        "type": "library",
+        "bom-ref": "pkg:pypi/django@6.1.4",
+        "name": "django",
+        "version": "6.1.4",
+        "purl": "pkg:pypi/django@6.1.4",
+    }
 
 
 def test_bewertungsdatei_im_repository_ist_gueltig() -> None:

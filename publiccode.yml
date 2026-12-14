@@ -156,6 +156,7 @@ dependsOn:
       optional: true
     - name: Gotenberg
       versionMin: "9"
+      optional: true
     - name: Caddy
       versionMin: "2"
       optional: true
