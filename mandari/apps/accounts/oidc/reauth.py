@@ -14,7 +14,8 @@ Dann gilt bis zur nächsten Anmeldung jede Anfrage als offen.
 Ob eine Anmeldung jung genug ist (``max_age``) und welcher Zeitpunkt als ``auth_time`` ins ID-Token kommt, richtet
 sich nach der Anmeldung in dieser Sitzung (:func:`login_time`), nicht nach ``User.last_login``: Den setzt jede
 Anmeldung auf irgendeinem Gerät neu, eine alte, unbeaufsichtigte Sitzung würde damit wieder „frisch“ (#1215).
-Eine Sitzung ohne gemerkten Zeitpunkt (angemeldet vor dieser Regel) gilt für ``max_age`` als zu alt.
+Eine Sitzung ohne gemerkten Zeitpunkt (angemeldet vor dieser Regel) gilt immer als zu alt: Ihre Kette ließe sich
+nie erneuern (#1957).
 
 Ebenso merkt sich die Sitzung, ob die letzte Anmeldung mit zweitem Faktor war (:func:`mark_second_factor`, aus
 ``apps.accounts.views.complete_login``). Geschützte Scopes (#565) verlangen das von der Anmeldung selbst: Ein Konto,

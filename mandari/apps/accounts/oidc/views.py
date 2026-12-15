@@ -99,7 +99,14 @@ def _login_too_old(request: HttpRequest) -> bool:
     Anmeldung auf einem anderen Gerät macht eine alte Sitzung nicht wieder jung. Ein geschützter Scope (#565) wirkt
     wie ``max_age`` mit ``catalog.PROTECTED_MAX_LOGIN_AGE`` und verlangt dazu, dass diese Anmeldung mit zweitem Faktor
     war: Ein Faktor, der erst nach einer Anmeldung nur mit Passwort eingerichtet wurde, genügt nicht.
+
+    Ohne gemerkten Zeitpunkt (angemeldet vor dieser Regel) ist die Anmeldung immer zu alt, auch ohne ``max_age``:
+    Die Kette aus dem Code hätte kein ``auth_time``, und ``validate_refresh_token`` lehnt jede Erneuerung ohne
+    bekannten Zeitpunkt ab. Die Anwendung bekäme Tokens, die nach 15 Minuten enden (#1957).
     """
+    logged_in = reauth.login_time(request)
+    if logged_in is None:
+        return True
     raw = request.GET.get("max_age", "").strip()
     limits = [int(raw)] if raw.isdigit() else []
     if _requests_protected_scope(request):
@@ -108,9 +115,6 @@ def _login_too_old(request: HttpRequest) -> bool:
         limits.append(int(catalog.PROTECTED_MAX_LOGIN_AGE.total_seconds()))
     if not limits:
         return False
-    logged_in = reauth.login_time(request)
-    if logged_in is None:
-        return True
     return bool((timezone.now() - logged_in).total_seconds() > min(limits))
 
 
