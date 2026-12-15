@@ -600,6 +600,7 @@ Unbekannte Referenz der Organisation: 404 `not_found`. Korrekturen (auch Abzüge
 | 409 | `{"error": "queue_required", "message": "…"}` | Rundmail: Aufträge laufen nicht über das Journal (kein Postausgang) |
 | 404 | `{"error": "disabled"}` | Support-Tickets: `WORK_SUPPORT_HELPDESK` ist nicht `aktiv` |
 | 409 | `{"error": "ref_conflict", "message": "…"}` | Support-Tickets: schon unter einer anderen Nummer übergeben |
+| 409 | `{"error": "messages_changed", "message": "…"}` | Support-Tickets: seit dem Abruf neue Nachrichten, Ticket neu abrufen |
 | 500 | `{"error": "no_system_user"}` | kein aktiver Superuser als Absender der Einladung |
 
 ### Provisioning v2: Rundmail an alle Konten
@@ -689,7 +690,7 @@ Wiederöffnen in Work lehnt mandari für übergebene Tickets ab; in der Verwaltu
 | `GET` | `/api/provisioning/v2/support-tickets/?limit=<n>` | Noch nicht übergebene Tickets, die weder gelöst noch geschlossen sind, älteste zuerst; höchstens 50 je Abruf. Antwort `{"tickets": […], "count": 2, "pending": 2}` |
 | `GET` | `/api/provisioning/v2/support-tickets/<id>` | Ein Ticket in derselben Form; unbekannt: 404 `{"error": "not_found"}` |
 | `GET` | `/api/provisioning/v2/support-tickets/<id>/attachments/<anlage>` | Datei einer Anlage |
-| `PUT` | `/api/provisioning/v2/support-tickets/<id>` | Übergabe festhalten: `{"helpdesk_ref": 123}` (Ticketnummer im Helpdesk, ganze Zahl ab 1). Antwort 200 mit `"changed": true`; dieselbe Nummer noch einmal 200 mit `"changed": false`, eine andere 409 `ref_conflict` |
+| `PUT` | `/api/provisioning/v2/support-tickets/<id>` | Übergabe festhalten: `{"helpdesk_ref": 123, "messages_seen": 2}` (Ticketnummer im Helpdesk, ganze Zahl ab 1; Anzahl der Nachrichten beim Abruf, optional). Antwort 200 mit `"changed": true`; dieselbe Nummer noch einmal 200 mit `"changed": false`, eine andere 409 `ref_conflict`. Kam seit dem Abruf eine Nachricht hinzu, 409 `messages_changed` ohne Übergabe |
 
 Ein Ticket in der Liste:
 
@@ -716,8 +717,13 @@ Ein Ticket in der Liste:
   verschlüsselt ([Datenschutz](DATENSCHUTZ.md), Abschnitt 2.4).
 - Jede Übergabe steht im Sicherheitsprotokoll (Ereignis `betrieb`, Aktion `support_uebergabe`) mit Ticket,
   Organisation und Nummer, ohne Inhalt. Übergeben wird in einer Transaktion mit dem Eintrag.
-- Bricht die Rückmeldung ab, erscheint das Ticket beim nächsten Abruf wieder. Das System erkennt es an `id` und meldet
-  nur noch die Übergabe; so entsteht dort kein zweites Ticket.
+- Erreicht die Rückmeldung mandari nicht, erscheint das Ticket beim nächsten Abruf wieder. Das System erkennt es an `id`
+  und meldet nur noch die Übergabe; so entsteht dort kein zweites Ticket. Hat mandari die Übergabe schon gespeichert und
+  nur die Antwort ging verloren, erscheint das Ticket nicht mehr: Die Übergabe steht, eine Wiederholung derselben Meldung
+  gibt 200 mit `"changed": false`.
+- Schreibt die Person zwischen Abruf und Rückmeldung noch in Work, lehnt mandari die Übergabe mit 409
+  `messages_changed` ab (nur mit `messages_seen`). Das System liest das Ticket dann neu (`GET …/<id>`), trägt die neuen
+  Nachrichten nach und meldet mit der neuen Anzahl. So geht keine Nachricht verloren.
 
 Code: `mandari/apps/work/support/bereitstellung.py`, Felder `helpdesk_ref` und `helpdesk_uebergeben_am` am
 `SupportTicket` (Migration `work.0124`).

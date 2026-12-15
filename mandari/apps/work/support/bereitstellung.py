@@ -10,8 +10,10 @@ kommt per E-Mail an die Person, die es angelegt hat. Mit ``aus`` antworten alle 
   älteste zuerst, höchstens ``limit`` (Standard und Obergrenze 50), mit Verlauf und Angaben der Anlagen.
 - ``GET …/support-tickets/<id>`` – ein Ticket in derselben Form.
 - ``GET …/support-tickets/<id>/attachments/<anlage>`` – Datei einer Anlage.
-- ``PUT …/support-tickets/<id>`` mit ``{"helpdesk_ref": 123}`` – Übergabe festhalten. Dieselbe Meldung noch einmal
-  ändert nichts (200, ``changed: false``), eine andere Nummer gibt 409 ``ref_conflict``.
+- ``PUT …/support-tickets/<id>`` mit ``{"helpdesk_ref": 123, "messages_seen": 2}`` – Übergabe festhalten. Dieselbe
+  Meldung noch einmal ändert nichts (200, ``changed: false``), eine andere Nummer gibt 409 ``ref_conflict``. Kam seit
+  dem Abruf eine Nachricht hinzu (mehr als ``messages_seen``), bleibt das Ticket offen: 409 ``messages_changed``, das
+  System holt das Ticket neu und trägt die Nachricht nach.
 
 Schlüssel und Netzgrenze wie die übrige Provisioning-API v2 (``ProvisioningV2View``). Die Antworten enthalten Betreff,
 Beschreibung und Verlauf entschlüsselt: Im Ticketsystem liegen sie nicht mehr mit dem Schlüssel der Organisation
@@ -39,7 +41,7 @@ from .models import SupportTicket, SupportTicketAttachment
 SEITE: Final = 50
 #: Abgeschlossene Tickets bleiben in Work
 ABGESCHLOSSEN: Final = ("resolved", "closed")
-FELDER: Final = frozenset({"helpdesk_ref"})
+FELDER: Final = frozenset({"helpdesk_ref", "messages_seen"})
 #: Ticketnummer des Systems: ganze Zahl ab 1 (Obergrenze der Spalte, PositiveIntegerField)
 NUMMER_MAX: Final = 2_147_483_647
 
@@ -125,18 +127,27 @@ def _kennung(wert: str) -> uuid.UUID | None:
         return None
 
 
-def _helpdesk_ref(data: object) -> int:
-    """``helpdesk_ref`` (ganze Zahl ab 1) aus dem Körper; sonst Fehler 400 je Feld."""
+def _ganzzahl(wert: object, kleinste: int) -> int | None:
+    if isinstance(wert, bool) or not isinstance(wert, int) or not kleinste <= wert <= NUMMER_MAX:
+        return None
+    return wert
+
+
+def _uebergabe(data: object) -> tuple[int, int | None]:
+    """``helpdesk_ref`` (ganze Zahl ab 1) und ``messages_seen`` (Anzahl Nachrichten beim Abruf, optional) aus dem
+    Körper; sonst Fehler 400 je Feld."""
     if not isinstance(data, dict):
         raise validation_error({"__all__": "JSON-Objekt erwartet"})
     fehler = {str(feld): "unbekanntes Feld" for feld in sorted(set(data) - FELDER, key=str)}
-    wert = data.get("helpdesk_ref")
-    if isinstance(wert, bool) or not isinstance(wert, int) or not 1 <= wert <= NUMMER_MAX:
+    nummer = _ganzzahl(data.get("helpdesk_ref"), 1)
+    gesehen = _ganzzahl(data.get("messages_seen"), 0) if "messages_seen" in data else None
+    if nummer is None:
         fehler["helpdesk_ref"] = "ganze Zahl ab 1 erwartet"
+    if "messages_seen" in data and gesehen is None:
+        fehler["messages_seen"] = "ganze Zahl ab 0 erwartet"
+    if fehler or nummer is None:
         raise validation_error(fehler)
-    if fehler:
-        raise validation_error(fehler)
-    return wert
+    return nummer, gesehen
 
 
 class _UebergabeView(ProvisioningV2View):
@@ -194,7 +205,7 @@ class SupportTicketDetailView(_UebergabeView):
         from apps.accounts.security_audit import record_operation
 
         try:
-            nummer = _helpdesk_ref(json_body(request))
+            nummer, gesehen = _uebergabe(json_body(request))
             with transaction.atomic():
                 gefunden = self.ticket(ticket, sperren=True)
                 if gefunden is None:
@@ -204,6 +215,13 @@ class SupportTicketDetailView(_UebergabeView):
                         409, "ref_conflict", message="Das Ticket ist schon unter einer anderen Nummer übergeben."
                     )
                 neu = gefunden.helpdesk_ref is None
+                if neu and gesehen is not None and gefunden.messages.count() > gesehen:
+                    # Zwischen Abruf und Meldung kam eine Nachricht dazu: Sie fehlt im Ticketsystem, also nicht schließen
+                    raise ProvisioningError(
+                        409,
+                        "messages_changed",
+                        message="Seit dem Abruf sind Nachrichten hinzugekommen; bitte das Ticket neu abrufen.",
+                    )
                 if neu:
                     gefunden.helpdesk_ref = nummer
                     gefunden.helpdesk_uebergeben_am = timezone.now()

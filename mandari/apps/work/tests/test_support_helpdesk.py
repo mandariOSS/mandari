@@ -190,6 +190,26 @@ class TestUebergabe:
         ticket.refresh_from_db()
         assert ticket.helpdesk_ref == 42
 
+    def test_neue_nachricht_seit_dem_abruf_409(self, erp: Client, ticket: SupportTicket, mitglied: Any) -> None:
+        gesehen = len(erp.get(LISTE).json()["tickets"][0]["messages"])
+        nachricht = SupportTicketMessage(ticket=ticket, author_membership=mitglied)
+        cast(Any, nachricht).set_content_encrypted("Noch eine Frage.")
+        nachricht.save()
+
+        def melden(anzahl: int) -> Any:
+            koerper = {"helpdesk_ref": 42, "messages_seen": anzahl}
+            return erp.put(f"{LISTE}{ticket.pk}", data=json.dumps(koerper), content_type="application/json")
+
+        antwort = melden(gesehen)
+        assert antwort.status_code == 409
+        assert antwort.json()["error"] == "messages_changed"
+        ticket.refresh_from_db()
+        assert ticket.helpdesk_ref is None
+        assert not SecurityAuditLog.objects.filter(event="betrieb").exists()
+        # mit dem neuen Stand klappt es; danach zählt die Anzahl nicht mehr (Wiederholung)
+        assert melden(gesehen + 1).json()["changed"] is True
+        assert melden(0).status_code == 200
+
     @pytest.mark.parametrize(
         "koerper",
         [
@@ -199,6 +219,8 @@ class TestUebergabe:
             {"helpdesk_ref": True},
             {"helpdesk_ref": 2**31},
             {"helpdesk_ref": 1, "x": 1},
+            {"helpdesk_ref": 1, "messages_seen": -1},
+            {"helpdesk_ref": 1, "messages_seen": "2"},
         ],
     )
     def test_ungueltige_eingabe_400(self, erp: Client, ticket: SupportTicket, koerper: dict[str, Any]) -> None:
