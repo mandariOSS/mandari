@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+### Hinzugefügt
+- Work, Support-Tickets im Ticketsystem des Betreibers (#1952): Mit `WORK_SUPPORT_HELPDESK=aktiv` holt das System des Betreibers (in der mandari-Cloud der Helpdesk im ERP) offene Support-Tickets über die Provisioning-API v2 ab und bearbeitet sie dort weiter (`/api/provisioning/v2/support-tickets/`). Die Antwort kommt per E-Mail; Work zeigt für übergebene Tickets die Nummer beim Support und diesen Weg statt des Antwortfelds, Antworten, Schließen und Wiederöffnen in Work entfallen dann. In der Verwaltung zählen übergebene Tickets nicht mehr als offen, und das Antwortformular dort ist für sie gesperrt. Jede Übergabe steht im Sicherheitsprotokoll. Ohne den Schalter (Standard `aus`) bleibt alles wie bisher. Migration `work.0124` (zwei Spalten, kein Betriebsschritt). Doku: `docs/SCHNITTSTELLE.md`, „Provisioning v2: Support-Tickets übergeben“, und `docs/DATENSCHUTZ.md`, Abschnitt 2.4.
+
 ## [0.15.3] – 2026-12-13
 
 Schließt die Suche Stufe 2 (#940) ab und behebt Befunde aus dem Betrieb von 0.15.2. Neue Funktionen sind abgeschaltet oder wirken erst nach einem Betriebsschritt aus `DEPLOYMENT.md` (Abbildung 3 der Suchindizes, Schalter); ohne diesen Schritt verhält sich die Anwendung wie 0.15.2. Die Migrationen `insight_core.0085` und `0086` laufen beim Start: `0085` legt einen Teilindex ohne Sperre an, `0086` drei neue Tabellen. **Rückweg:** `deploy.sh rollback` auf 0.15.2. Der Teilindex aus `0085` stört das ältere Image nicht. Haben `texte_pruefen` oder `import_stadtteile` schon Zeilen geschrieben, hält die Rückfallsperre an, bis beide Tabellen mit dem laufenden Image geleert sind (`DEPLOYMENT.md`). Steht die Suche schon auf der Abbildung 3, vorher `manage.py suchindex_umbau zurueck`.

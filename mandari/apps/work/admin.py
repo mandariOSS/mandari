@@ -37,9 +37,12 @@ from .support.models import (
 def support_ticket_badge(request):
     """
     Returns badge content for the Support-Tickets menu item.
-    Shows count of open/in-progress tickets that need attention.
+    Shows count of open/in-progress tickets that need attention. Tickets im Ticketsystem des Betreibers (Issue #1952)
+    bearbeitet dort das Support-Team; sie zählen nicht.
     """
-    open_count = SupportTicket.objects.filter(status__in=["open", "in_progress", "escalated"]).count()
+    open_count = SupportTicket.objects.filter(
+        status__in=["open", "in_progress", "escalated"], helpdesk_ref__isnull=True
+    ).count()
     if open_count > 0:
         return str(open_count)
     return None
@@ -525,6 +528,8 @@ class SupportTicketAdmin(NoAddAdminMixin, ModelAdmin):
         "on_hold_at",
         "last_customer_reply_at",
         "ticket_stats",
+        "helpdesk_ref",
+        "helpdesk_uebergeben_am",
     )
     ordering = ("-updated_at",)
     date_hierarchy = "created_at"
@@ -558,6 +563,13 @@ class SupportTicketAdmin(NoAddAdminMixin, ModelAdmin):
             "Kunde",
             {
                 "fields": ("organization", "created_by_display"),
+            },
+        ),
+        (
+            # Übergabe an das Ticketsystem des Betreibers (Issue #1952)
+            "Helpdesk",
+            {
+                "fields": (("helpdesk_ref", "helpdesk_uebergeben_am"),),
             },
         ),
         (
@@ -873,7 +885,12 @@ class SupportTicketAdmin(NoAddAdminMixin, ModelAdmin):
 
         ticket = get_object_or_404(SupportTicket, pk=object_id)
 
-        if request.method == "POST":
+        if request.method == "POST" and ticket.an_helpdesk_uebergeben:
+            # Antworten gehen dort per E-Mail hinaus (Issue #1952); eine Antwort hier sähe die Person nur in Work
+            django_messages.error(
+                request, f"Das Ticket liegt im Helpdesk (Nummer {ticket.helpdesk_nummer}). Bitte dort antworten."
+            )
+        elif request.method == "POST":
             content = request.POST.get("reply_content", "").strip()
             is_internal = request.POST.get("is_internal") == "on"
 
@@ -916,7 +933,9 @@ class SupportTicketAdmin(NoAddAdminMixin, ModelAdmin):
         from django.urls import reverse
 
         extra_context = extra_context or {}
-        extra_context["show_reply_form"] = True
+        # Übergebene Tickets beantwortet das Support-Team im Helpdesk (Issue #1952)
+        ticket = self.get_object(request, object_id)
+        extra_context["show_reply_form"] = ticket is None or not ticket.an_helpdesk_uebergeben
         # Use absolute URL to avoid relative path issues
         extra_context["reply_url"] = reverse("admin:work_supportticket_reply", args=[object_id])
         return super().change_view(request, object_id, form_url, extra_context)

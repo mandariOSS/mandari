@@ -60,6 +60,9 @@ work/support/create.html.
         </template>
     </c-form.datei>
 
+    {% if helpdesk_aktiv %}
+    <p class="text-sm text-gray-700 dark:text-gray-300" data-testid="ticket-helpdesk-hinweis">Ihr Ticket geht an das Support-Team. Die Antwort kommt per E-Mail an {{ user.email }}.</p>
+    {% endif %}
     <div class="flex flex-wrap items-center gap-4 pt-2">
         <c-ui.button type="submit">Ticket erstellen</c-ui.button>
         <c-ui.textlink href="{% url 'work:support' org_slug=organization.slug %}" class="text-sm">Abbrechen</c-ui.textlink>
