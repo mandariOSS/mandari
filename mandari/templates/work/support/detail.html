@@ -26,7 +26,9 @@
 {% endblock %}
 
 {% block header_actions %}
-{% if ticket.status in 'open,in_progress,waiting' %}
+{% if ticket.helpdesk_ref %}
+{# Übergebene Tickets laufen per E-Mail weiter (Issue #1952): kein Schließen und Wiederöffnen in Work #}
+{% elif ticket.status in 'open,in_progress,waiting' %}
 <form method="post" class="inline">
     {% csrf_token %}
     {% idempotenzschluessel %}
@@ -125,7 +127,11 @@
         </div>
 
         <!-- Reply Form -->
-        {% if ticket.status not in 'closed' %}
+        {% if ticket.helpdesk_ref %}
+        <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+            <p class="text-sm text-gray-800 dark:text-gray-200" data-testid="ticket-helpdesk">Das Support-Team bearbeitet Ihr Anliegen unter der Nummer {{ ticket.helpdesk_nummer }} und antwortet per E-Mail{% if ticket.created_by %} an {{ ticket.created_by.user.email }}{% endif %}. Bitte antworten Sie direkt auf diese E-Mail.</p>
+        </div>
+        {% elif ticket.status not in 'closed' %}
         <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
             <h3 class="text-sm font-medium text-gray-900 dark:text-white mb-4">Antworten</h3>
             <form method="post" enctype="multipart/form-data" x-data="{ files: [] }">

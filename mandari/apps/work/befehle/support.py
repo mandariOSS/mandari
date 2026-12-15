@@ -6,7 +6,8 @@ Support-Tickets als Befehle (Issue #1590): anlegen, antworten, schließen, wiede
   Anlagen; das Support-Team wird benachrichtigt.
 - ``work.support_ticket.reply``, ``.close`` und ``.reopen`` (Recht „Support anzeigen“): nur wer das Ticket erstellt
   hat oder den Support der Organisation verwaltet (``support.manage``). Eine Antwort öffnet ein wartendes,
-  zurückgestelltes oder gelöstes Ticket wieder.
+  zurückgestelltes oder gelöstes Ticket wieder. Ein an das Ticketsystem des Betreibers übergebenes Ticket (Issue
+  #1952) läuft per E-Mail weiter; die drei Befehle lehnen es ab.
 
 Beschreibung und Nachrichten liegen verschlüsselt (``set_description_encrypted``, ``set_content_encrypted``).
 Anlagen gehen als Anlagen des Befehls mit; ungeeignete (Dateityp, über 10 MB) fallen wie bisher stillschweigend weg,
@@ -41,6 +42,9 @@ VERWALTEN: Final = "support.manage"
 UNBEKANNT: Final = "Das Ticket ist nicht bekannt."
 PFLICHTFELDER: Final = "Bitte füllen Sie alle Pflichtfelder aus."
 NACHRICHT_FEHLT: Final = "Bitte geben Sie eine Nachricht ein."
+UEBERGEBEN: Final = (
+    "Dieses Ticket bearbeitet das Support-Team per E-Mail weiter. Bitte antworten Sie auf die E-Mail des Supports."
+)
 MAX_ANLAGE: Final = 10 * MB
 #: Status, aus denen eine Antwort das Ticket wieder öffnet bzw. „Wieder öffnen“ zulässig ist
 ANTWORT_OEFFNET: Final = ("waiting", "on_hold", "resolved")
@@ -67,6 +71,8 @@ def _ticket(kontext: Kontext) -> SupportTicket:
     )
     if ticket.created_by_id != kontext.membership.pk and not kontext.darf(VERWALTEN):
         raise CommandError.of(404, "nicht-gefunden", UNBEKANNT)
+    if ticket.an_helpdesk_uebergeben:
+        raise CommandError.rule(UEBERGEBEN)
     return ticket
 
 
