@@ -96,6 +96,15 @@ class SupportTicket(EncryptionMixin, models.Model):
         max_length=500, blank=True, verbose_name="Grund für Zurückstellung", einzeilig=True
     )
 
+    # Übergabe an das Ticketsystem des Betreibers (Issue #1952, Schalter ``WORK_SUPPORT_HELPDESK``): Nummer des Tickets
+    # dort und Zeitpunkt. Ein übergebenes Ticket läuft per E-Mail weiter, nicht mehr in Work und in der Verwaltung.
+    helpdesk_ref = models.CharField(
+        max_length=64, blank=True, default="", db_default="", editable=False, verbose_name="Ticket im Helpdesk"
+    )
+    helpdesk_uebergeben_am = models.DateTimeField(
+        blank=True, null=True, editable=False, verbose_name="An den Helpdesk übergeben am"
+    )
+
     class Meta:
         verbose_name = "Support-Ticket"
         verbose_name_plural = "Support-Tickets"
@@ -110,6 +119,11 @@ class SupportTicket(EncryptionMixin, models.Model):
 
     def get_encryption_organization(self):
         return self.organization
+
+    @property
+    def an_helpdesk_uebergeben(self) -> bool:
+        """Das Ticket läuft im Ticketsystem des Betreibers weiter (Antworten per E-Mail, Issue #1952)."""
+        return bool(self.helpdesk_ref)
 
     @property
     def description(self) -> str:

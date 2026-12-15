@@ -386,6 +386,7 @@ Betreiberschlüssel später durch Dienst-Tokens des OpenID-Connect-Anbieters abg
 |----------|---------|-----------|
 | `PROVISIONING_V2_API_KEY` | leer | Schlüssel des aufrufenden Systems (lang und zufällig erzeugt). Leer = v2 abgeschaltet, alle Routen antworten mit **404** |
 | `PROVISIONING_V2_ALLOWED_NETWORKS` | leer | Kommagetrennte CIDR-Netze, aus denen v2 erreichbar ist (z. B. das interne Netz des aufrufenden Systems). Andere Absender erhalten **404**. Leer = keine Beschränkung |
+| `WORK_SUPPORT_HELPDESK` | `aus` | `aktiv`: Das aufrufende System holt Support-Tickets ab ([Support-Tickets übergeben](#provisioning-v2-support-tickets-übergeben)). Wirkt nur mit einer Zeile im `environment:` der Compose-Datei |
 
 - Jede Anfrage trägt `Authorization: Bearer <PROVISIONING_V2_API_KEY>`. Fehlt der Schlüssel oder ist er
   falsch, antwortet v2 mit **401** `{"error": "unauthorized"}`. Verglichen wird in konstanter Zeit.
@@ -409,6 +410,7 @@ Betreiberschlüssel später durch Dienst-Tokens des OpenID-Connect-Anbieters abg
 | `GET` | `/api/provisioning/v2/work/<ref>/ai-credits` | Stand der KI-Credits lesen (siehe [KI-Credits](#provisioning-v2-ki-credits)); nur mit eingeschaltetem Work |
 | `POST` | `/api/provisioning/v2/work/<ref>/ai-credits` | Gekaufte KI-Credits gutschreiben, je Referenz der Buchung genau einmal; nur mit eingeschaltetem Work |
 | `GET`, `PUT` | `/api/provisioning/v2/broadcasts/…` | Rundmail an alle Konten (siehe [Rundmail an alle Konten](#provisioning-v2-rundmail-an-alle-konten)) |
+| `GET`, `PUT` | `/api/provisioning/v2/support-tickets/…` | Support-Tickets an das Ticketsystem des Betreibers übergeben (siehe [Support-Tickets](#provisioning-v2-support-tickets-übergeben)); nur mit eingeschaltetem Work und `WORK_SUPPORT_HELPDESK=aktiv` |
 
 `<ref>` ist die Kennung der Bereitstellung im aufrufenden System: 1 bis 64 Zeichen aus `A-Z`, `a-z`, `0-9`,
 Punkt, Unterstrich und Bindestrich (nicht nur `.` oder `..`). mandari speichert sie an der Organisation
@@ -596,6 +598,8 @@ Unbekannte Referenz der Organisation: 404 `not_found`. Korrekturen (auch Abzüge
 | 409 | `{"error": "recipient_count_changed", "message": "…", "recipient_count": 312}` | Rundmail: Empfängerzahl weicht von `expected_recipients` ab; neu bestätigen |
 | 409 | `{"error": "no_recipients", "message": "…", "recipient_count": 0}` | Rundmail: keine aktiven Konten mit bestätigter Adresse |
 | 409 | `{"error": "queue_required", "message": "…"}` | Rundmail: Aufträge laufen nicht über das Journal (kein Postausgang) |
+| 404 | `{"error": "disabled"}` | Support-Tickets: `WORK_SUPPORT_HELPDESK` ist nicht `aktiv` |
+| 409 | `{"error": "ref_conflict", "message": "…"}` | Support-Tickets: schon unter einer anderen Nummer übergeben |
 | 500 | `{"error": "no_system_user"}` | kein aktiver Superuser als Absender der Einladung |
 
 ### Provisioning v2: Rundmail an alle Konten
@@ -671,6 +675,52 @@ Antwort von `PUT` und `GET`:
 
 Code: `mandari/apps/accounts/rundmail.py` (Empfänger, Auftrag, Stand), `mandari/apps/provisioning/v2/rundmail.py`
 (Prüfung, Anlegen), Modelle `Rundmail` und `RundmailEmpfaenger` (Migration `accounts.0018`).
+
+### Provisioning v2: Support-Tickets übergeben
+
+Mit `WORK_SUPPORT_HELPDESK=aktiv` bearbeitet das Support-Team des Betreibers Support-Tickets aus Work in seinem eigenen
+Ticketsystem (in der mandari-Cloud der Helpdesk im ERP). Das System holt offene Tickets ab, legt sie bei sich an und
+meldet die Übergabe mit seiner Ticketnummer zurück. Danach läuft das Ticket dort weiter: Die Antwort kommt per E-Mail an
+die Person, die das Ticket angelegt hat, und Work zeigt statt des Antwortfelds diesen Weg. Antworten, Schließen und
+Wiederöffnen in Work lehnt mandari für übergebene Tickets ab; in der Verwaltung zählen sie nicht mehr als offen.
+
+| Methode | Pfad | Zweck |
+|---------|------|-------|
+| `GET` | `/api/provisioning/v2/support-tickets/?limit=<n>` | Noch nicht übergebene Tickets, die weder gelöst noch geschlossen sind, älteste zuerst; höchstens 50 je Abruf. Antwort `{"tickets": […], "count": 2, "pending": 2}` |
+| `GET` | `/api/provisioning/v2/support-tickets/<id>` | Ein Ticket in derselben Form; unbekannt: 404 `{"error": "not_found"}` |
+| `GET` | `/api/provisioning/v2/support-tickets/<id>/attachments/<anlage>` | Datei einer Anlage |
+| `PUT` | `/api/provisioning/v2/support-tickets/<id>` | Übergabe festhalten: `{"helpdesk_ref": "123"}` (1–64 Zeichen, Buchstaben, Ziffern, `. _ # / -`). Antwort 200 mit `"changed": true`; dieselbe Nummer noch einmal 200 mit `"changed": false`, eine andere 409 `ref_conflict` |
+
+Ein Ticket in der Liste:
+
+```json
+{
+  "id": "7f0c…", "number": "7f0c1a2b", "created_at": "2026-12-15T10:02:11+01:00", "updated_at": "…",
+  "status": "open", "category": "bug", "category_label": "Fehler melden",
+  "priority": "high", "priority_label": "Hoch",
+  "subject": "Export bricht ab", "description": "Beim Export erscheint ein Fehler.",
+  "organization": {"ref": "BS-00007", "slug": "volt-fraktion", "name": "Volt-Fraktion"},
+  "requester": {"name": "Ana Beispiel", "email": "fraktion@example.org"},
+  "messages": [{"id": "…", "created_at": "…", "from": "customer", "author": {"name": "…", "email": "…"},
+                "internal": false, "text": "Noch ein Hinweis."}],
+  "attachments": [{"id": "…", "message": "…", "filename": "fehler.pdf", "mime_type": "application/pdf", "size": 48213}],
+  "helpdesk_ref": null, "handed_over_at": null
+}
+```
+
+- `organization.ref` ist die Referenz der Bereitstellung (`provisioning_ref`, sonst `null`); darüber ordnet das System
+  den Kunden zu. `requester` ist `null`, wenn die Person die Organisation verlassen hat.
+- `messages` enthält den bisherigen Verlauf in Work, auch interne Notizen (`internal: true`) und Antworten aus der
+  Verwaltung (`from: "support"`).
+- Texte gehen entschlüsselt hinaus; im Ticketsystem liegen sie nicht mehr mit dem Schlüssel der Organisation
+  verschlüsselt ([Datenschutz](DATENSCHUTZ.md), Abschnitt 2.4).
+- Jede Übergabe steht im Sicherheitsprotokoll (Ereignis `betrieb`, Aktion `support_uebergabe`) mit Ticket,
+  Organisation und Nummer, ohne Inhalt. Übergeben wird in einer Transaktion mit dem Eintrag.
+- Bricht die Rückmeldung ab, erscheint das Ticket beim nächsten Abruf wieder. Das System erkennt es an `id` und meldet
+  nur noch die Übergabe; so entsteht dort kein zweites Ticket.
+
+Code: `mandari/apps/work/support/bereitstellung.py`, Felder `helpdesk_ref` und `helpdesk_uebergeben_am` am
+`SupportTicket` (Migration `work.0124`).
 
 ### Mitglieder-Limit in Work
 
