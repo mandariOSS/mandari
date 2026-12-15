@@ -689,7 +689,7 @@ Wiederöffnen in Work lehnt mandari für übergebene Tickets ab; in der Verwaltu
 | `GET` | `/api/provisioning/v2/support-tickets/?limit=<n>` | Noch nicht übergebene Tickets, die weder gelöst noch geschlossen sind, älteste zuerst; höchstens 50 je Abruf. Antwort `{"tickets": […], "count": 2, "pending": 2}` |
 | `GET` | `/api/provisioning/v2/support-tickets/<id>` | Ein Ticket in derselben Form; unbekannt: 404 `{"error": "not_found"}` |
 | `GET` | `/api/provisioning/v2/support-tickets/<id>/attachments/<anlage>` | Datei einer Anlage |
-| `PUT` | `/api/provisioning/v2/support-tickets/<id>` | Übergabe festhalten: `{"helpdesk_ref": "123"}` (1–64 Zeichen, Buchstaben, Ziffern, `. _ # / -`). Antwort 200 mit `"changed": true`; dieselbe Nummer noch einmal 200 mit `"changed": false`, eine andere 409 `ref_conflict` |
+| `PUT` | `/api/provisioning/v2/support-tickets/<id>` | Übergabe festhalten: `{"helpdesk_ref": 123}` (Ticketnummer im Helpdesk, ganze Zahl ab 1). Antwort 200 mit `"changed": true`; dieselbe Nummer noch einmal 200 mit `"changed": false`, eine andere 409 `ref_conflict` |
 
 Ein Ticket in der Liste:
 

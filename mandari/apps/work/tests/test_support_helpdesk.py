@@ -70,7 +70,7 @@ def ticket(org: Any, mitglied: Any) -> SupportTicket:
     return _ticket(org, mitglied)
 
 
-def _uebergeben(erp: Client, ticket: SupportTicket, nummer: str = "42") -> Any:
+def _uebergeben(erp: Client, ticket: SupportTicket, nummer: int = 42) -> Any:
     return erp.put(f"{LISTE}{ticket.pk}", data=json.dumps({"helpdesk_ref": nummer}), content_type="application/json")
 
 
@@ -88,7 +88,7 @@ class TestZugang:
             assert antwort.status_code == 404
             assert antwort.json() == {"error": "disabled"}
         ticket.refresh_from_db()
-        assert ticket.helpdesk_ref == ""
+        assert ticket.helpdesk_ref is None
 
 
 class TestListe:
@@ -164,14 +164,14 @@ class TestUebergabe:
         assert erste.status_code == 200
         assert erste.json()["changed"] is True
         ticket.refresh_from_db()
-        assert ticket.helpdesk_ref == "42"
+        assert ticket.helpdesk_ref == 42
         assert ticket.helpdesk_uebergeben_am is not None
         [eintrag] = SecurityAuditLog.objects.filter(event="betrieb")
         assert eintrag.details == {
             "aktion": "support_uebergabe",
             "ticket": str(ticket.pk),
             "organisation": str(ticket.organization_id),
-            "helpdesk_ref": "42",
+            "helpdesk_ref": 42,
         }
         # Wiederholung ändert nichts, danach erscheint das Ticket nicht mehr in der Liste
         zweite = _uebergeben(erp, ticket)
@@ -183,16 +183,23 @@ class TestUebergabe:
     def test_andere_nummer_409(self, erp: Client, ticket: SupportTicket) -> None:
         _uebergeben(erp, ticket)
 
-        antwort = _uebergeben(erp, ticket, "43")
+        antwort = _uebergeben(erp, ticket, 43)
 
         assert antwort.status_code == 409
         assert antwort.json()["error"] == "ref_conflict"
         ticket.refresh_from_db()
-        assert ticket.helpdesk_ref == "42"
+        assert ticket.helpdesk_ref == 42
 
     @pytest.mark.parametrize(
         "koerper",
-        [{}, {"helpdesk_ref": ""}, {"helpdesk_ref": " 42"}, {"helpdesk_ref": 42}, {"helpdesk_ref": "1", "x": 1}],
+        [
+            {},
+            {"helpdesk_ref": "42"},
+            {"helpdesk_ref": 0},
+            {"helpdesk_ref": True},
+            {"helpdesk_ref": 2**31},
+            {"helpdesk_ref": 1, "x": 1},
+        ],
     )
     def test_ungueltige_eingabe_400(self, erp: Client, ticket: SupportTicket, koerper: dict[str, Any]) -> None:
         antwort = erp.put(f"{LISTE}{ticket.pk}", data=json.dumps(koerper), content_type="application/json")
@@ -206,7 +213,7 @@ class TestUebergabe:
         assert (
             erp.put(
                 f"{LISTE}00000000-0000-0000-0000-000000000000",
-                data=json.dumps({"helpdesk_ref": "1"}),
+                data=json.dumps({"helpdesk_ref": 1}),
                 content_type="application/json",
             ).status_code
             == 404
@@ -215,7 +222,7 @@ class TestUebergabe:
 
 class TestWork:
     def test_befehle_lehnen_uebergebenes_ticket_ab(self, org: Any, mitglied: Any, ticket: SupportTicket) -> None:
-        ticket.helpdesk_ref = "42"
+        ticket.helpdesk_ref = 42
         ticket.save(update_fields=["helpdesk_ref"])
 
         for befehl, inhalt in (
@@ -230,7 +237,7 @@ class TestWork:
         assert not ticket.messages.exists()
 
     def test_seite_zeigt_hinweis_statt_antwort(self, org: Any, mitglied: Any, ticket: SupportTicket) -> None:
-        ticket.helpdesk_ref = "42"
+        ticket.helpdesk_ref = 42
         ticket.save(update_fields=["helpdesk_ref"])
         url = reverse("work:support_detail", kwargs={"org_slug": org.slug, "ticket_id": ticket.pk})
 
@@ -238,6 +245,7 @@ class TestWork:
 
         inhalt = seite.content.decode()
         assert 'data-testid="ticket-helpdesk"' in inhalt
+        assert "unter der Nummer 0042" in inhalt  # wie der Helpdesk sie zeigt
         assert "fraktion@example.org" in inhalt
         assert 'data-testid="ticket-antwort"' not in inhalt
         assert 'value="close"' not in inhalt
@@ -261,7 +269,7 @@ class TestVerwaltung:
     def test_zaehler_ohne_uebergebene(self, org: Any, mitglied: Any) -> None:
         _ticket(org, mitglied)
         uebergeben = _ticket(org, mitglied, betreff="Übergeben")
-        uebergeben.helpdesk_ref = "7"
+        uebergeben.helpdesk_ref = 7
         uebergeben.save(update_fields=["helpdesk_ref"])
 
         assert cast(Any, support_ticket_badge)(None) == "1"

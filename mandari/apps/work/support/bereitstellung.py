@@ -10,7 +10,7 @@ kommt per E-Mail an die Person, die es angelegt hat. Mit ``aus`` antworten alle 
   älteste zuerst, höchstens ``limit`` (Standard und Obergrenze 50), mit Verlauf und Angaben der Anlagen.
 - ``GET …/support-tickets/<id>`` – ein Ticket in derselben Form.
 - ``GET …/support-tickets/<id>/attachments/<anlage>`` – Datei einer Anlage.
-- ``PUT …/support-tickets/<id>`` mit ``{"helpdesk_ref": "123"}`` – Übergabe festhalten. Dieselbe Meldung noch einmal
+- ``PUT …/support-tickets/<id>`` mit ``{"helpdesk_ref": 123}`` – Übergabe festhalten. Dieselbe Meldung noch einmal
   ändert nichts (200, ``changed: false``), eine andere Nummer gibt 409 ``ref_conflict``.
 
 Schlüssel und Netzgrenze wie die übrige Provisioning-API v2 (``ProvisioningV2View``). Die Antworten enthalten Betreff,
@@ -21,7 +21,6 @@ verschlüsselt (``docs/DATENSCHUTZ.md``). Jede Übergabe steht im Sicherheitspro
 
 from __future__ import annotations
 
-import re
 import uuid
 from typing import Any, Final
 
@@ -41,8 +40,8 @@ SEITE: Final = 50
 #: Abgeschlossene Tickets bleiben in Work
 ABGESCHLOSSEN: Final = ("resolved", "closed")
 FELDER: Final = frozenset({"helpdesk_ref"})
-#: Ticketnummer des Systems: 1–64 Zeichen ohne Leerraum am Rand
-HELPDESK_REF: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._#/-]{0,63}")
+#: Ticketnummer des Systems: ganze Zahl ab 1 (Obergrenze der Spalte, PositiveIntegerField)
+NUMMER_MAX: Final = 2_147_483_647
 
 
 def aktiv() -> bool:
@@ -52,7 +51,7 @@ def aktiv() -> bool:
 
 def offene() -> Any:
     """Tickets, die noch übergeben werden: ohne Nummer im Ticketsystem, weder gelöst noch geschlossen."""
-    return SupportTicket.objects.filter(helpdesk_ref="").exclude(status__in=ABGESCHLOSSEN)
+    return SupportTicket.objects.filter(helpdesk_ref__isnull=True).exclude(status__in=ABGESCHLOSSEN)
 
 
 def _zeit(wert: Any) -> str | None:
@@ -114,7 +113,7 @@ def als_dict(ticket: SupportTicket) -> dict[str, Any]:
         "requester": _person(ticket.created_by),
         "messages": nachrichten,
         "attachments": anlagen,
-        "helpdesk_ref": ticket.helpdesk_ref or None,
+        "helpdesk_ref": ticket.helpdesk_ref,
         "handed_over_at": _zeit(ticket.helpdesk_uebergeben_am),
     }
 
@@ -126,17 +125,18 @@ def _kennung(wert: str) -> uuid.UUID | None:
         return None
 
 
-def _helpdesk_ref(data: object) -> str:
-    """``helpdesk_ref`` aus dem Körper; sonst Fehler 400 je Feld."""
+def _helpdesk_ref(data: object) -> int:
+    """``helpdesk_ref`` (ganze Zahl ab 1) aus dem Körper; sonst Fehler 400 je Feld."""
     if not isinstance(data, dict):
         raise validation_error({"__all__": "JSON-Objekt erwartet"})
     fehler = {str(feld): "unbekanntes Feld" for feld in sorted(set(data) - FELDER, key=str)}
     wert = data.get("helpdesk_ref")
-    if not isinstance(wert, str) or HELPDESK_REF.fullmatch(wert) is None:
-        fehler["helpdesk_ref"] = "1–64 Zeichen (Buchstaben, Ziffern, . _ # / -) erwartet"
+    if isinstance(wert, bool) or not isinstance(wert, int) or not 1 <= wert <= NUMMER_MAX:
+        fehler["helpdesk_ref"] = "ganze Zahl ab 1 erwartet"
+        raise validation_error(fehler)
     if fehler:
         raise validation_error(fehler)
-    return str(wert)
+    return wert
 
 
 class _UebergabeView(ProvisioningV2View):
@@ -199,11 +199,11 @@ class SupportTicketDetailView(_UebergabeView):
                 gefunden = self.ticket(ticket, sperren=True)
                 if gefunden is None:
                     return JsonResponse({"error": "not_found"}, status=404)
-                if gefunden.helpdesk_ref and gefunden.helpdesk_ref != nummer:
+                if gefunden.helpdesk_ref is not None and gefunden.helpdesk_ref != nummer:
                     raise ProvisioningError(
                         409, "ref_conflict", message="Das Ticket ist schon unter einer anderen Nummer übergeben."
                     )
-                neu = not gefunden.helpdesk_ref
+                neu = gefunden.helpdesk_ref is None
                 if neu:
                     gefunden.helpdesk_ref = nummer
                     gefunden.helpdesk_uebergeben_am = timezone.now()

@@ -2,8 +2,8 @@
 """
 Übergabe von Support-Tickets an das Ticketsystem des Betreibers (Issue #1952): Nummer dort und Zeitpunkt.
 
-Nur neue Spalten; ``helpdesk_ref`` mit Vorgabe in der Datenbank, damit der Code des Vorgängers nach einem Rückfall
-weiter Tickets anlegen kann. Er liest die Spalten nicht.
+Nur neue Spalten, beide leer erlaubt: Der Code des Vorgängers legt nach einem Rückfall weiter Tickets an und liest die
+Spalten nicht. Die Nummer ist eine Zahl (Tickets im Helpdesk sind fortlaufend nummeriert), kein Inhaltsfeld.
 """
 
 from django.db import migrations, models
@@ -18,8 +18,8 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="supportticket",
             name="helpdesk_ref",
-            field=models.CharField(
-                blank=True, db_default="", default="", editable=False, max_length=64, verbose_name="Ticket im Helpdesk"
+            field=models.PositiveIntegerField(
+                blank=True, editable=False, null=True, verbose_name="Ticketnummer im Helpdesk"
             ),
         ),
         migrations.AddField(

@@ -40,7 +40,9 @@ def support_ticket_badge(request):
     Shows count of open/in-progress tickets that need attention. Tickets im Ticketsystem des Betreibers (Issue #1952)
     bearbeitet dort das Support-Team; sie zählen nicht.
     """
-    open_count = SupportTicket.objects.filter(status__in=["open", "in_progress", "escalated"], helpdesk_ref="").count()
+    open_count = SupportTicket.objects.filter(
+        status__in=["open", "in_progress", "escalated"], helpdesk_ref__isnull=True
+    ).count()
     if open_count > 0:
         return str(open_count)
     return None
@@ -886,7 +888,7 @@ class SupportTicketAdmin(NoAddAdminMixin, ModelAdmin):
         if request.method == "POST" and ticket.an_helpdesk_uebergeben:
             # Antworten gehen dort per E-Mail hinaus (Issue #1952); eine Antwort hier sähe die Person nur in Work
             django_messages.error(
-                request, f"Das Ticket liegt im Helpdesk (Nummer {ticket.helpdesk_ref}). Bitte dort antworten."
+                request, f"Das Ticket liegt im Helpdesk (Nummer {ticket.helpdesk_nummer}). Bitte dort antworten."
             )
         elif request.method == "POST":
             content = request.POST.get("reply_content", "").strip()

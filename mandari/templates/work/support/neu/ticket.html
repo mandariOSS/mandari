@@ -77,7 +77,7 @@ Hilfe. Kontext: SupportDetailView; die bisherige Seite bleibt work/support/detai
 
         {% if ticket.helpdesk_ref %}
         <c-rahmen.abschnitt titel="Antworten" titel_id="ticket-antworten" class="mt-8">
-            <div class="mt-3"><p class="text-sm text-gray-800 dark:text-gray-200" data-testid="ticket-helpdesk">Das Support-Team bearbeitet Ihr Anliegen unter der Nummer {{ ticket.helpdesk_ref }} und antwortet per E-Mail{% if ticket.created_by %} an {{ ticket.created_by.user.email }}{% endif %}. Bitte antworten Sie direkt auf diese E-Mail.</p></div>
+            <div class="mt-3"><p class="text-sm text-gray-800 dark:text-gray-200" data-testid="ticket-helpdesk">Das Support-Team bearbeitet Ihr Anliegen unter der Nummer {{ ticket.helpdesk_nummer }} und antwortet per E-Mail{% if ticket.created_by %} an {{ ticket.created_by.user.email }}{% endif %}. Bitte antworten Sie direkt auf diese E-Mail.</p></div>
         </c-rahmen.abschnitt>
         {% elif ticket.status not in 'closed' %}
         <c-rahmen.abschnitt titel="Antworten" titel_id="ticket-antworten" class="mt-8">
@@ -109,7 +109,7 @@ Hilfe. Kontext: SupportDetailView; die bisherige Seite bleibt work/support/detai
                 <dt>Erstellt am</dt><dd>{{ ticket.created_at|date:"d.m.Y H:i" }}</dd>
                 <dt>Aktualisiert</dt><dd>{{ ticket.updated_at|date:"d.m.Y H:i" }}</dd>
                 {% if ticket.resolved_at %}<dt>Gelöst am</dt><dd>{{ ticket.resolved_at|date:"d.m.Y H:i" }}</dd>{% endif %}
-                {% if ticket.helpdesk_ref %}<dt>Nummer beim Support</dt><dd>{{ ticket.helpdesk_ref }}</dd>{% endif %}
+                {% if ticket.helpdesk_ref %}<dt>Nummer beim Support</dt><dd>{{ ticket.helpdesk_nummer }}</dd>{% endif %}
                 {% if ticket.assigned_to %}<dt>Zugewiesen an</dt><dd>{{ ticket.assigned_to.get_full_name|default:"Support-Team" }}</dd>{% endif %}
             </c-ui.angaben>
         </c-rahmen.abschnitt>
