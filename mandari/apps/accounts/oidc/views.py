@@ -152,19 +152,23 @@ def _public_client(request: HttpRequest) -> bool:
     return bool(known)
 
 
+def _proof(request: HttpRequest) -> str:
+    """Kennung der Anmeldung für die Anfrage aus dem Rückweg der Anmeldeseite (:data:`.reauth.PROOF_PARAM`)."""
+    return str(request.GET.get(reauth.PROOF_PARAM, ""))
+
+
 def _login_needed_for_request(request: HttpRequest) -> bool:
     """
     Braucht die Anfrage eine Anmeldung für sich selbst? Bei öffentlichen Clients immer, bis die Person sich für genau
     diese Anfrage angemeldet hat (:func:`.reauth.login_for`): Client-ID und Rückweg einer App sind öffentlich
     (RFC 8252, Abschnitt 8.6).
     """
-    return _public_client(request) and not reauth.login_for(request, *_request_ids(request))
+    return _public_client(request) and not reauth.login_for(request, *_request_ids(request), _proof(request))
 
 
-def _consume_login(request: HttpRequest, response: HttpResponseBase) -> None:
-    """Endet die Anfrage mit dem Rückweg zur Anwendung (Code oder Fehler), gilt ihre Anmeldung nicht weiter."""
-    if response.status_code != 200 and _public_client(request):
-        reauth.consume(request, *_request_ids(request))
+def _silent_public(request: HttpRequest) -> bool:
+    """``prompt=none`` eines öffentlichen Clients: bekommt nie einen Code, auch nicht nach einer Anmeldung für sie."""
+    return "none" in _prompt(request) and _public_client(request)
 
 
 def _ignore_approval_prompt(request: HttpRequest) -> None:
@@ -200,11 +204,16 @@ class AuthorizeView(dot_views.AuthorizationView):  # type: ignore[misc]  # Bibli
                     return cast(HttpResponseBase, self.handle_no_permission())
                 target = reverse(REQUIREMENT_TARGETS["totp"])
                 return redirect(f"{target}?{urlencode({'next': request.get_full_path()})}")
-            if not _login_too_old(request) and not _reauth_pending(request) and not _login_needed_for_request(request):
+            if not (
+                _login_too_old(request)
+                or _reauth_pending(request)
+                or _login_needed_for_request(request)
+                or _silent_public(request)
+            ):
                 signed_in = user
         elif "none" not in _prompt(request) and _public_client(request):
-            # Die Anmeldung, zu der es gleich geht, gilt für diese Anfrage
-            reauth.require(request, *_request_ids(request))
+            # Ohne Sitzung: zur Anmeldung, deren Rückweg die Kennung für diese Anfrage trägt
+            return self.handle_prompt_login()
         # Der Code trägt den Anmeldezeitpunkt dieser Sitzung (auth_time im ID-Token)
         with signed_in_as(signed_in, reauth.login_time(request)):
             return cast(HttpResponseBase, super().dispatch(request, *args, **kwargs))
@@ -223,17 +232,40 @@ class AuthorizeView(dot_views.AuthorizationView):  # type: ignore[misc]  # Bibli
             except OAuthToolkitError as error:
                 return cast(HttpResponseBase, self.error_response(error, application=None))
             return self.handle_prompt_login()
-        response = cast(HttpResponseBase, super().get(request, *args, **kwargs))
-        _consume_login(request, response)
-        return response
+        return self._answer(
+            request, lambda: cast(HttpResponseBase, super(AuthorizeView, self).get(request, *args, **kwargs))
+        )
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
         # Formular der Zustimmungsseite: Steht für die Anfrage noch eine erneute Anmeldung aus oder reicht die
         # Anmeldung nicht (zu alt, für einen geschützten Scope ohne zweiten Faktor), erst diese
         if _reauth_pending(request) or _login_too_old(request) or _login_needed_for_request(request):
             return self.handle_prompt_login()
-        response = cast(HttpResponseBase, super().post(request, *args, **kwargs))
-        _consume_login(request, response)
+        return self._answer(
+            request, lambda: cast(HttpResponseBase, super(AuthorizeView, self).post(request, *args, **kwargs))
+        )
+
+    def _answer(self, request: HttpRequest, respond: Callable[[], HttpResponseBase]) -> HttpResponseBase:
+        """
+        Antwort auf eine Anfrage, für die die Person sich angemeldet hat (öffentliche Clients): Nur eine Antwort
+        verbraucht die Anmeldung. Die Sperre (:func:`.reauth.reserve`) bekommt von parallelen Aufrufen nur der erste,
+        die übrigen gehen zur Anmeldung. Endet die Antwort mit dem Rückweg zur Anwendung (Code oder Fehler), gilt die
+        Anmeldung nicht weiter; die Zustimmungsseite gibt sie für ihr Formular wieder frei.
+        """
+        token = _proof(request)
+        for_request = (
+            _public_client(request)
+            and not _silent_public(request)
+            and reauth.login_for(request, *_request_ids(request), token)
+        )
+        if for_request and not reauth.reserve(token):
+            return self.handle_prompt_login()
+        response = respond()
+        if for_request:
+            if response.status_code == 200:
+                reauth.release(token)
+            else:
+                reauth.consume(request, token)
         return response
 
     def handle_prompt_login(self) -> HttpResponseBase:
@@ -241,13 +273,17 @@ class AuthorizeView(dot_views.AuthorizationView):  # type: ignore[misc]  # Bibli
         Erneut anmelden (auch mit zweitem Faktor), danach weiter ohne ``prompt`` und ``max_age``.
 
         Bis zur nächsten Anmeldung in dieser Sitzung gibt es für die Anfrage keinen Code (:mod:`.reauth`): Wer das
-        Ziel der Weiterleitung ohne Anmeldung aufruft, landet wieder hier.
+        Ziel der Weiterleitung ohne Anmeldung aufruft, landet wieder hier. Bei öffentlichen Clients trägt das Ziel die
+        Kennung der Anmeldung für diese Anfrage (:func:`.reauth.request_login_for`).
         """
         if self.request.user.is_authenticated:
             reauth.require(self.request, *_request_ids(self.request))
         query = self.request.GET.copy()
         query.pop("prompt", None)
         query.pop("max_age", None)
+        query.pop(reauth.PROOF_PARAM, None)
+        if _public_client(self.request):
+            query[reauth.PROOF_PARAM] = reauth.request_login_for(self.request, *_request_ids(self.request))
         next_url = f"{self.request.path}?{query.urlencode()}"
         return redirect(f"{settings.LOGIN_URL}?{urlencode({REAUTH_PARAM: '1', 'next': next_url})}")
 

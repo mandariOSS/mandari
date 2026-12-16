@@ -187,8 +187,13 @@ def zweiter_schritt(request, user, remember: bool, next_url: str, *, grund: str 
     """
     if request.user.is_authenticated and request.user.pk != user.pk:
         # Kontowechsel bei erneuter Anmeldung: Das bisherige Konto ist damit abgemeldet. Sonst bearbeitete die
-        # Pflicht-Einrichtung das noch angemeldete Konto statt dieses (``TwoFactorEnrollView._subject``).
+        # Pflicht-Einrichtung das noch angemeldete Konto statt dieses (``TwoFactorEnrollView._subject``). Anfragen von
+        # Anwendungen, die auf diese Anmeldung warten, bleiben vorgemerkt (``oidc_reauth.carry_over``).
+        from .oidc import reauth as oidc_reauth
+
+        waiting = oidc_reauth.carried_over(request)
         auth_logout(request)
+        oidc_reauth.carry_over(request, waiting)
     if grund:
         request.anmeldegrund = grund
         request.session[anmeldeschritt.ANMELDEGRUND] = grund

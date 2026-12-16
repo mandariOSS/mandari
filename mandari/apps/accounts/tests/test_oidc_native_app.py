@@ -27,7 +27,7 @@ from apps.accounts.models import User
 from apps.accounts.oidc import catalog, reauth
 from apps.accounts.oidc.models import OAuthApplication, is_private_use_scheme, redirect_uri_problem
 from apps.accounts.tests import oidc_hilfen as h
-from apps.accounts.tests.test_login_2fa import make_user
+from apps.accounts.tests.test_login_2fa import make_user, password_step
 
 pytestmark = pytest.mark.django_db
 
@@ -307,6 +307,100 @@ class TestAnmeldungJeAnfrage:
         # Das Formular der Zustimmungsseite direkt abschicken, ohne Anmeldung für die Anfrage
         antwort = client.post("/oauth/authorize/", werte)
         _zur_anmeldung(antwort)
+
+    def test_prompt_none_auch_nach_anmeldung_fuer_die_anfrage_ohne_code(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        client = Client()
+        challenge = h.pkce()[1]
+        weiter = _zur_anmeldung(_autorisieren(client, app, challenge))
+        client.force_login(person)
+        still = _autorisieren(client, app, challenge, prompt="none")
+        assert "code=" not in still.get("Location", "")
+        # Die Anmeldung gilt weiter für den Rückweg der Anfrage
+        assert "code" in _rueckweg(client.get(weiter))
+
+    def test_parallele_aufrufe_bekommen_einen_code(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        client = Client()
+        weiter = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1]))
+        client.force_login(person)
+        # Ein paralleler Aufruf desselben Rückwegs hält die Sperre schon
+        assert reauth.reserve(h.parse_qs_first(weiter, reauth.PROOF_PARAM))
+        _zur_anmeldung(client.get(weiter))
+
+    def test_anmeldung_fuer_anderes_gibt_die_anfrage_nicht_frei(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        client = Client()
+        challenge = h.pkce()[1]
+        # Eine Anfrage wartet auf die Anmeldung; die Person meldet sich in derselben Browsersitzung für etwas anderes an
+        weiter = _zur_anmeldung(_autorisieren(client, app, challenge))
+        client.force_login(person)
+        # Wer die Anfrage erneut stellt, kennt die Kennung des Rückwegs nicht; sie wartet dann wieder auf eine Anmeldung
+        _zur_anmeldung(_autorisieren(client, app, challenge))
+        _zur_anmeldung(client.get(weiter))
+
+    def test_anmeldung_vor_der_anforderung_zaehlt_nicht(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        client = Client()
+        client.force_login(person)
+        h.anmeldung_zurueckdatieren(client, 5)
+        weiter = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1]))
+        _zur_anmeldung(client.get(weiter))
+
+    def test_fremde_kennung_gilt_nicht(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        client = Client()
+        weiter = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1]))
+        client.force_login(person)
+        kennung = h.parse_qs_first(weiter, reauth.PROOF_PARAM)
+        _zur_anmeldung(client.get(weiter.replace(kennung, "erfunden")))
+        # Die Kennung gehört zu genau dieser Anfrage
+        _zur_anmeldung(_autorisieren(client, app, h.pkce()[1], state="andere", **{reauth.PROOF_PARAM: kennung}))
+
+    def test_zustimmungsseite_verbraucht_die_anmeldung_nicht(self, anbieter: None, person: User) -> None:
+        app = _app(skip_authorization=False)
+        app.save()
+        client = Client()
+        weiter = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1]))
+        client.force_login(person)
+        seite = client.get(weiter)
+        assert seite.status_code == 200
+        form = seite.context["form"]
+        daten = {name: form[name].value() or "" for name in form.fields if name != "allow"}
+        # Das Formular geht an dieselbe Adresse wie die Seite, samt Kennung
+        antwort = client.post(weiter, {**daten, "allow": "on"})
+        assert "code" in _rueckweg(antwort)
+
+    def test_viele_offene_anfragen_eine_anmeldung_genuegt(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        client = Client()
+        client.force_login(person)
+        challenge = h.pkce()[1]
+        for nummer in range(reauth.MAX_PENDING + 5):
+            _zur_anmeldung(_autorisieren(client, app, challenge, state=f"s{nummer}"))
+        weiter = _zur_anmeldung(_autorisieren(client, app, challenge, state="jetzt"))
+        client.force_login(person)
+        assert "code" in _rueckweg(client.get(weiter))
+
+    def test_kontowechsel_eine_anmeldung_genuegt(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        andere = make_user("andere-person@example.org")
+        andere.email_verified = True
+        andere.save()
+        client = Client()
+        client.force_login(person)
+        weiter = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1]))
+        # An der Anmeldeseite meldet sich jemand anderes an
+        password_step(client, andere, weiter)
+        assert client.session["_auth_user_id"] == str(andere.pk)
+        assert "code" in _rueckweg(client.get(weiter))
 
     def test_vertrauliche_anwendung_unveraendert(self, anbieter: None, person: User) -> None:
         app, _ = h.anwendung(vertrauenswuerdig=True)
