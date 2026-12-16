@@ -502,23 +502,21 @@ def kurztext(wert: Any, laenge: int = 200) -> str:
     return text if len(text) <= laenge else text[: laenge - 1] + "…"
 
 
-#: Längster vollständiger Wert zum Prüfen (Vorschlag, Konflikt); mehr kommt in einem Eintrag praktisch nicht vor
+#: Längster Wert, den ein KI-Vorschlag zum Prüfen zeigt (der Vorschlag liegt bis zum Bestätigen im Cache)
 MAX_VOLLTEXT: Final = 50_000
 
 
-def _als_volltext(wert: Any) -> str:
+def volltext(wert: Any) -> str:
+    """
+    Wert vollständig und ungekürzt zum Prüfen: Text unverändert (HTML als Quelltext mit Linkzielen), sonst als JSON.
+    Ungekürzt, weil eine Änderung sonst hinter dem gezeigten Teil verborgen bleiben könnte.
+    """
     return wert if isinstance(wert, str) else json.dumps(wert, ensure_ascii=False, indent=1, default=str)
 
 
-def volltext(wert: Any) -> str:
-    """Wert vollständig zum Prüfen: Text unverändert (HTML als Quelltext mit Linkzielen), sonst als JSON."""
-    text = _als_volltext(wert)
-    return text if len(text) <= MAX_VOLLTEXT else text[:MAX_VOLLTEXT] + " …(gekürzt)"
-
-
 def zu_lang(wert: Any) -> bool:
-    """Ist der Wert zu lang, um ihn vollständig zu zeigen (``volltext`` würde kürzen)?"""
-    return len(_als_volltext(wert)) > MAX_VOLLTEXT
+    """Ist der Wert zu lang für einen KI-Vorschlag (mehr als ``MAX_VOLLTEXT`` Zeichen)?"""
+    return len(volltext(wert)) > MAX_VOLLTEXT
 
 
 def setzt_online(angaben: Mapping[str, Any]) -> bool:

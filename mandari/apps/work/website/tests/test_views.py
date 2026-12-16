@@ -364,11 +364,12 @@ def test_konflikt_im_selben_feld_verlangt_wahl(
 def test_konflikt_zeigt_ganze_fassung_der_website(
     org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
 ) -> None:
-    # Die Änderung der Website liegt weit hinter dem kurzen Ausschnitt und steckt in einem Link
+    # Die Änderung der Website liegt hinter 60.000 Zeichen und steckt in einem Link: Sie bleibt sichtbar
     client = client_for(personal.user)
     url = _w("website_eintrag", org, website, bereich="posts", kennung=2)
     gezeigt = client.get(url).content.decode()
-    fassung = "<p>" + "Langer Absatz. " * 40 + '</p><p><a href="https://neu.example/ziel">Quelle</a></p>'
+    fassung = "<p>" + "Langer Absatz. " * 4000 + '</p><p><a href="https://neu.example/ziel">Quelle</a></p>'
+    assert len(fassung) > 60_000
     _aendern(seite, "posts", 2, content=fassung)
     antwort = client.post(
         url,
