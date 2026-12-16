@@ -13,8 +13,9 @@ Dann gilt bis zur nächsten Anmeldung jede Anfrage als offen.
 
 Öffentliche Clients wie eine App bekommen einen Code nur nach einer Anmeldung für genau ihre Anfrage, nie aus einer
 bestehenden Sitzung (:func:`request_login_for`, :func:`login_for`). Der Rückweg von der Anmeldeseite trägt dafür eine
-zufällige Kennung (:data:`PROOF_PARAM`), die nur der Browser kennt. Sie gilt, wenn die Anmeldung in dieser Sitzung
-nach der Anforderung und höchstens :data:`LOGIN_FOR_SECONDS` danach stattfand und nicht länger zurückliegt. Eine
+zufällige Kennung (:data:`PROOF_PARAM`), die nur der Browser kennt. Sie gilt, wenn eine Anmeldung in dieser Sitzung
+nach der Anforderung stattfand (vermerkt beim Signal ``user_logged_in``), höchstens :data:`LOGIN_FOR_SECONDS` danach,
+und nicht länger zurückliegt. Eine
 Anmeldung für etwas anderes in derselben Browsersitzung gibt eine offene Anfrage also nicht frei: Wer die Anfrage
 erneut stellt, kennt die Kennung nicht. Jede Kennung gilt für einen Code (:func:`consume`); dass parallele Aufrufe
 nur einen bekommen, sichert eine Sperre im Cache (:func:`reserve`).
@@ -111,11 +112,12 @@ def request_login_for(request: Any, client_id: str, state: str) -> str:
 
 def login_for(request: Any, client_id: str, state: str, token: str) -> bool:
     """
-    Hat sich die Person für diese Anfrage angemeldet? Die Kennung gehört zu ihr, die Anmeldung in dieser Sitzung fand
-    nach der Anforderung statt, höchstens :data:`LOGIN_FOR_SECONDS` danach, und liegt nicht länger zurück.
+    Hat sich die Person für diese Anfrage angemeldet? Die Kennung gehört zu ihr, eine Anmeldung in dieser Sitzung fand
+    nach der Anforderung statt (:func:`on_user_logged_in`), höchstens :data:`LOGIN_FOR_SECONDS` danach, und liegt
+    nicht länger zurück.
     """
     entry = _requested(request).get(token) if token else None
-    if entry is None or entry.get("k") != _key(client_id, state):
+    if entry is None or entry.get("k") != _key(client_id, state) or entry.get("a") is not True:
         return False
     session = getattr(request, "session", None)
     logged_in = session.get(LOGIN_TIME_KEY) if session is not None else None
@@ -149,11 +151,18 @@ def consume(request: Any, token: str) -> None:
 
 
 def carried_over(request: Any) -> dict[str, Any]:
-    """Was über einen Kontowechsel hinweg bleibt (:func:`carry_over`): offene Wünsche und angeforderte Anmeldungen."""
+    """
+    Was über einen Kontowechsel hinweg bleibt (:func:`carry_over`): offene Wünsche und Anforderungen, die noch auf ihre
+    Anmeldung warten. Anforderungen, die eine Anmeldung des bisherigen Kontos schon erfüllt hat, gehen nicht mit.
+    """
     session = getattr(request, "session", None)
     if session is None:
         return {}
-    return {key: session[key] for key in (SESSION_KEY, REQUESTED_KEY) if key in session}
+    values: dict[str, Any] = {key: session[key] for key in (SESSION_KEY,) if key in session}
+    waiting = {k: v for k, v in _requested(request).items() if v.get("a") is not True}
+    if waiting:
+        values[REQUESTED_KEY] = waiting
+    return values
 
 
 def carry_over(request: Any, values: dict[str, Any]) -> None:
@@ -210,12 +219,16 @@ def mark_passkey_only(request: Any) -> None:
 
 def on_user_logged_in(sender: Any, request: Any = None, user: Any = None, **kwargs: Any) -> None:
     """
-    Signal ``user_logged_in``: Die Anmeldung erfüllt alle offenen Wünsche dieser Sitzung und gilt ab jetzt. Ob sie mit
-    zweitem Faktor war, vermerkt erst der Anmeldeschritt selbst (:func:`mark_second_factor`).
+    Signal ``user_logged_in``: Die Anmeldung erfüllt alle offenen Wünsche dieser Sitzung und gilt ab jetzt; für die
+    angeforderten Anmeldungen öffentlicher Clients ist sie damit erfolgt (:func:`login_for`, nur mit ihrer Kennung).
+    Ob sie mit zweitem Faktor war, vermerkt erst der Anmeldeschritt selbst (:func:`mark_second_factor`).
     """
     session = getattr(request, "session", None)
     if session is not None:
         session.pop(SESSION_KEY, None)
+        requested = _requested(request)
+        if requested:
+            session[REQUESTED_KEY] = {k: {**v, "a": True} for k, v in requested.items()}
         session.pop(SECOND_FACTOR_KEY, None)
         session.pop(PASSKEY_ONLY_KEY, None)
         session[LOGIN_TIME_KEY] = int(timezone.now().timestamp())

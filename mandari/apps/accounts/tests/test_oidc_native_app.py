@@ -317,7 +317,10 @@ class TestAnmeldungJeAnfrage:
         client.force_login(person)
         still = _autorisieren(client, app, challenge, prompt="none")
         assert "code=" not in still.get("Location", "")
-        # Die Anmeldung gilt weiter für den Rückweg der Anfrage
+        # Auch mit der Kennung des Rückwegs: still gibt es keinen Code, und die Anmeldung bleibt unverbraucht
+        mit_kennung = client.get(f"{weiter}&prompt=none")
+        assert mit_kennung.status_code == 400 or _rueckweg(mit_kennung)["error"] == "login_required"
+        assert "code=" not in mit_kennung.get("Location", "")
         assert "code" in _rueckweg(client.get(weiter))
 
     def test_parallele_aufrufe_bekommen_einen_code(self, anbieter: None, person: User) -> None:
@@ -401,6 +404,23 @@ class TestAnmeldungJeAnfrage:
         password_step(client, andere, weiter)
         assert client.session["_auth_user_id"] == str(andere.pk)
         assert "code" in _rueckweg(client.get(weiter))
+
+    def test_kontowechsel_nimmt_erfuellte_anfragen_nicht_mit(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        andere = make_user("dritte-person@example.org")
+        andere.email_verified = True
+        andere.save()
+        client = Client()
+        # Konto A meldet sich für Anfrage 1 an; deren Rückweg ist noch nicht aufgerufen
+        erste = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1], state="erste"))
+        client.force_login(person)
+        # Anfrage 2 führt zur Anmeldung; dort meldet sich Konto B an
+        zweite = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1], state="zweite"))
+        password_step(client, andere, zweite)
+        assert client.session["_auth_user_id"] == str(andere.pk)
+        _zur_anmeldung(client.get(erste))
+        assert "code" in _rueckweg(client.get(zweite))
 
     def test_vertrauliche_anwendung_unveraendert(self, anbieter: None, person: User) -> None:
         app, _ = h.anwendung(vertrauenswuerdig=True)
