@@ -60,7 +60,10 @@ Partner und Dienste trägt die Plattform-Administration im Admin unter „OIDC-A
   `http` gilt nur für `localhost` und nur in einer Entwicklungsinstallation (`DEBUG`). Öffentliche Anwendungen, also
   native Apps, dürfen nach RFC 8252 auch auf ein eigenes Schema mit umgekehrtem Domainnamen zurückleiten, etwa
   `de.mandari.app:/oauth/callback` (ohne Host, ein Schrägstrich). Schemas ohne Punkt wie `meineapp:` gehen nicht,
-  weil jede andere App auf dem Gerät sie ebenfalls beanspruchen kann.
+  weil jede andere App auf dem Gerät sie ebenfalls beanspruchen kann. Öffentliche Anwendungen bekommen einen Code
+  nur nach einer Anmeldung für genau diese Anfrage (Passwort oder Passkey, dazu der zweite Faktor, falls
+  eingerichtet), auch wenn die Person im Browser schon angemeldet ist. Diese Anmeldung gilt für einen Code und
+  höchstens zehn Minuten.
 - **Erlaubte Scopes**: mehr kann die Anwendung nicht anfordern
 
 Die Anwendung erhält Client-ID und gegebenenfalls Client-Secret. Das Secret steht nur beim Anlegen im Klartext
@@ -134,7 +137,8 @@ Die Anwendung prüft `state` und `iss`. Lehnt die Person ab, kommt `error=access
 Weitere Parameter:
 
 - `prompt=none`: ohne jede Anzeige. Gelingt nur, wenn die Person angemeldet ist und die Anwendung
-  vertrauenswürdig ist; sonst `error=login_required` bzw. `error=consent_required`.
+  vertrauenswürdig ist; sonst `error=login_required` bzw. `error=consent_required`. Öffentliche Anwendungen
+  bekommen so nie einen Code.
 - `prompt=login` oder `max_age=<sekunden>`: Die Person meldet sich erneut an (auch mit zweitem Faktor). Bis
   dahin gibt mandari für diese Anfrage (gleiche `client_id` und gleicher `state`) keinen Code aus. Der Zeitpunkt
   der Anmeldung steht im ID-Token als `auth_time`; wer eine frische Anmeldung braucht, prüft ihn. Gemeint ist die
