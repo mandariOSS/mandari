@@ -19,9 +19,11 @@ nicht an, und die Website prüft selbst noch einmal.
 
 Inhalte der Website gehören der Website: Die Seiten lesen und schreiben sie über deren Schnittstelle und speichern davon
 nichts (keine Befehle von mandari). Jede Änderung steht ohne Inhalte im Änderungsprotokoll der Organisation.
-``Idempotency-Key`` kommt aus dem versteckten Feld des Formulars (je angezeigtem Formular neu), ``If-Match`` aus dem
-``etag`` des Eintrags, der mit dem Formular gezeigt wurde: Hat jemand den Eintrag inzwischen geändert, zeigt die Seite
-den neuen Stand mit den eigenen Eingaben.
+``Idempotency-Key`` kommt aus dem versteckten Feld des Formulars (je angezeigtem Formular neu; nach einem Fehler ohne
+klaren Ausgang bleibt er), ``If-Match`` aus dem ``etag`` des Eintrags, der mit dem Formular gezeigt wurde. Hat jemand
+den Eintrag inzwischen geändert, führt die Seite beide Fassungen zusammen (``formulare.zusammenfuehren``): eigene
+Änderungen bleiben, alle anderen Felder zeigen den neuen Stand, und Felder, die beide geändert haben, nennt ein Hinweis.
+Antwortet die Website nicht, bleiben die Eingaben im Formular.
 """
 
 from __future__ import annotations
@@ -36,6 +38,7 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.generic import TemplateView, View
 
 from apps.common.api.idempotency import FORM_FIELD
@@ -82,6 +85,36 @@ WIRKT_ONLINE: Final = (
     "Diese Änderung wirkt sofort auf der Website; dafür braucht es das Recht „Auf der Website veröffentlichen“."
 )
 KEIN_ENTWURF: Final = "Neue Einträge legt der Schlüssel dieser Website nicht an."
+KONFLIKT_ZUSAMMENGEFUEHRT: Final = (
+    "Der Eintrag wurde inzwischen auf der Website geändert. Ihre Änderungen stehen im Formular, alle anderen Felder "
+    "zeigen den neuen Stand. Bitte prüfen und erneut speichern."
+)
+KONFLIKT_BEIDE: Final = "Auch die Website hat geändert: {felder}. Beim Speichern gilt Ihre Fassung."
+KONFLIKT_OHNE_BASIS: Final = (
+    "Der Eintrag wurde inzwischen auf der Website geändert. Das Formular zeigt den neuen Stand; bitte die Änderung "
+    "erneut eintragen."
+)
+NICHT_GESENDET: Final = "{meldung} Ihre Eingaben sind noch da; bitte gleich noch einmal senden."
+#: Fehler der Website, nach denen die Eingaben im Formular bleiben (Website nicht erreichbar, überlastet, unklar)
+VORUEBERGEHEND: Final = frozenset({"nicht_erreichbar", "ueberlastet", "antwort"})
+
+
+def _weiter(pfad: str, sprache: str = "") -> HttpResponse:
+    """Weiterleitung auf eine Seite dieser Verwaltung (ein Pfad dieser Instanz), mit gewählter Sprachfassung."""
+    url = f"{pfad}?{urlencode({'sprache': sprache})}" if sprache else pfad
+    if not url_has_allowed_host_and_scheme(url, allowed_hosts=None):
+        raise Http404("Ziel nicht gefunden.")
+    return redirect(url)
+
+
+def veroeffentlicht_direkt(op: Operation, rumpf: Mapping[str, Any]) -> bool:
+    """
+    Wirkt der Aufruf online, gleich ob am Entwurf oder nicht? Ein Stand außer ``draft`` im Rumpf, beim Anlegen auch eine
+    Operation mit der Stufe „veröffentlichen“ (die Website legt dann keinen Entwurf an).
+    """
+    if beschreibung.setzt_online(rumpf):
+        return True
+    return op.aktion in ("create", "upload") and stufe_rang(op.stufe) > stufe_rang(ENTWERFEN)
 
 
 def stand(eintrag: Mapping[str, Any]) -> tuple[str, str]:
@@ -453,6 +486,7 @@ class WebsiteAssistentView(WebsiteUebersichtView):
             ansicht.membership,
             str(request.POST.get("nachricht", "")),
             str(request.POST.get("verlauf", "")),
+            [str(k) for k in request.POST.getlist("offen")],
         )
         kontext = {
             "website": self.website,
@@ -482,7 +516,18 @@ class WebsiteVorschlagView(WebsiteMixin, TemplateView):
             meldung = assistent.vorschlag_ausfuehren(self.website, ansicht.membership, kennung, client=self.client)
             ok = meldung.startswith("Erledigt")
         if ansicht.is_htmx:
-            return self.render_to_response({"meldung": meldung, "ok": ok})
+            # Bleibt der Vorschlag offen (Ausgang unklar), steht er mit der Meldung wieder zum Bestätigen da
+            offen = assistent.offene_vorschlaege(ansicht.membership, self.website, [kennung])
+            return self.render_to_response(
+                {
+                    "meldung": meldung,
+                    "ok": ok,
+                    "vorschlag": offen[0] if offen else None,
+                    "website": self.website,
+                    "organization": ansicht.organization,
+                    "darf_veroeffentlichen": True,
+                }
+            )
         (messages.success if ok else messages.error)(request, meldung)
         return redirect("work:website_uebersicht", org_slug=ansicht.organization.slug, website_id=self.website.pk)
 
@@ -591,7 +636,12 @@ class WebsiteEintragNeuView(WebsiteMixin, TemplateView):
         return op
 
     def _antwort(
-        self, formular: formulare.WebsiteFormular, bereich: Bereich, sprache: str, status: int = 200
+        self,
+        formular: formulare.WebsiteFormular,
+        bereich: Bereich,
+        sprache: str,
+        status: int = 200,
+        idempotenz: str = "",
     ) -> HttpResponse:
         ansicht: Any = self
         kontext = ansicht.get_context_data(**self.eigene_kwargs())
@@ -604,6 +654,7 @@ class WebsiteEintragNeuView(WebsiteMixin, TemplateView):
                 neu=True,
                 multipart=self._operation(bereich).multipart,
                 darf_speichern=self.schluessel_darf(bereich.kennung, ENTWERFEN),
+                idempotenz=idempotenz,
             )
         )
         return self.render_to_response(kontext, status=status)
@@ -634,6 +685,9 @@ class WebsiteEintragNeuView(WebsiteMixin, TemplateView):
         if not formular.is_valid():
             return self._antwort(formular, bereich, sprache, status=422)
         rumpf = formulare.nutzdaten(formular)
+        if veroeffentlicht_direkt(op, rumpf) and not self.darf("website.publish"):
+            formular.add_error(None, WIRKT_ONLINE)
+            return self._antwort(formular, bereich, sprache, status=403)
         params = {"language": sprache} if sprache and "language" in op.abfrage else None
         schluessel = _schluessel(request, self.website, f"{bereich.kennung}:anlegen")
         try:
@@ -654,6 +708,11 @@ class WebsiteEintragNeuView(WebsiteMixin, TemplateView):
             if fehler.code in ("kein_recht", "konflikt"):
                 formular.add_error(None, fehler.meldung)
                 return self._antwort(formular, bereich, sprache, status=409 if fehler.code == "konflikt" else 403)
+            if fehler.code in VORUEBERGEHEND and not op.multipart:
+                # Ausgang offen: Eingaben und Idempotenzschlüssel bleiben, erneutes Senden legt höchstens einmal an
+                formular.add_error(None, NICHT_GESENDET.format(meldung=fehler.meldung))
+                gesendet = schluessel.rsplit(":", 1)[-1]
+                return self._antwort(formular, bereich, sprache, status=503, idempotenz=gesendet)
             return self.stoerung(fehler)
         daten = antwort.daten if isinstance(antwort.daten, Mapping) else {}
         kennung = str(daten.get("id", ""))
@@ -675,7 +734,7 @@ class WebsiteEintragNeuView(WebsiteMixin, TemplateView):
                 "work:website_bereich",
                 kwargs={"org_slug": slug, "website_id": self.website.pk, "bereich": bereich.kennung},
             )
-        return redirect(f"{ziel}?sprache={sprache}" if sprache else ziel)
+        return _weiter(ziel, sprache)
 
 
 def wirkt_online(
@@ -714,6 +773,8 @@ class WebsiteEintragView(WebsiteMixin, TemplateView):
         etag: str,
         formular: formulare.WebsiteFormular | None = None,
         status: int = 200,
+        basis: str = "",
+        hinweis: str = "",
     ) -> HttpResponse:
         ansicht: Any = self
         aendern = bereich.op("update")
@@ -759,9 +820,46 @@ class WebsiteEintragView(WebsiteMixin, TemplateView):
                 aktionen=aktionen,
                 versionen=bool(aendern and aendern.werkzeug.endswith("_draft")),
                 sprachen_eintrag=[s for s in eintrag.get("languages") or [] if isinstance(s, str)],
+                basis=(basis or formulare.basis(formular)) if darf_aendern and formular is not None else "",
+                hinweis=hinweis,
             )
         )
         return self.render_to_response(kontext, status=status)
+
+    def _konflikt(
+        self,
+        bereich: Bereich,
+        sprache: str,
+        aendern: Operation,
+        formular: formulare.WebsiteFormular,
+        gezeigt: dict[str, str] | None,
+        eintrag: Mapping[str, Any],
+        etag: str,
+        alter_etag: str,
+    ) -> HttpResponse:
+        """
+        Eintrag inzwischen auf der Website geändert: eigene Änderungen mit dem neuen Stand zusammenführen. Ist das
+        Formular ungültig, bleibt es mit dem alten Stand stehen (das nächste Speichern führt dann zusammen).
+        """
+        if gezeigt is None:
+            return self._antwort(bereich, sprache, eintrag, etag, status=409, hinweis=KONFLIKT_OHNE_BASIS)
+        if not formular.is_valid():
+            formular.add_error(None, WebsiteError("konflikt").meldung)
+            basis = self.request.POST.get("basis", "")
+            return self._antwort(bereich, sprache, eintrag, alter_etag, formular, status=409, basis=str(basis))
+        werte = beschreibung.werte_fuer_formular(aendern.felder, eintrag)
+        anfang, beide = formulare.zusammenfuehren(formular, gezeigt, werte)
+        neu = formulare.WebsiteFormular(
+            felder=aendern.felder,
+            optionen=self.optionen(aendern.felder, sprache),
+            aendern=True,
+            werte=werte,
+            initial=anfang,
+        )
+        hinweis = KONFLIKT_ZUSAMMENGEFUEHRT
+        if beide:
+            hinweis = f"{hinweis} {KONFLIKT_BEIDE.format(felder=', '.join(beide))}"
+        return self._antwort(bereich, sprache, eintrag, etag, neu, status=409, hinweis=hinweis)
 
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         try:
@@ -791,18 +889,16 @@ class WebsiteEintragView(WebsiteMixin, TemplateView):
                 raise Http404("Eintrag nicht gefunden.") from None
             return self.stoerung(fehler)
         werte = beschreibung.werte_fuer_formular(aendern.felder, eintrag)
-        gezeigt = str(request.POST.get("etag", ""))
+        alter_etag = str(request.POST.get("etag", ""))
+        gezeigt = formulare.basis_lesen(request.POST.get("basis"))
         formular = formulare.WebsiteFormular(
             request.POST, felder=aendern.felder, optionen=optionen, aendern=True, werte=werte
         )
-        if gezeigt and etag and gezeigt != etag:
-            # Inzwischen auf der Website geändert: neuer Stand, eigene Eingaben bleiben im Formular
-            formular.is_valid()
-            formular.add_error(None, WebsiteError("konflikt").meldung)
-            return self._antwort(bereich, sprache, eintrag, etag, formular, status=409)
+        if alter_etag and etag and alter_etag != etag:
+            return self._konflikt(bereich, sprache, aendern, formular, gezeigt, eintrag, etag, alter_etag)
         if not formular.is_valid():
             return self._antwort(bereich, sprache, eintrag, etag, formular, status=422)
-        rumpf = formulare.nutzdaten(formular)
+        rumpf = formulare.nutzdaten(formular, gezeigt)
         slug = ansicht.organization.slug
         ziel = reverse(
             "work:website_eintrag",
@@ -813,11 +909,11 @@ class WebsiteEintragView(WebsiteMixin, TemplateView):
                 "kennung": self.kennung(),
             },
         )
-        ziel = f"{ziel}?sprache={sprache}" if sprache else ziel
         if not rumpf:
             messages.info(request, NICHTS_GEAENDERT)
-            return redirect(ziel)
-        if wirkt_online(aendern, eintrag, formular, rumpf) and not self.darf("website.publish"):
+            return _weiter(ziel, sprache)
+        online = wirkt_online(aendern, eintrag, formular, rumpf) or veroeffentlicht_direkt(aendern, rumpf)
+        if online and not self.darf("website.publish"):
             formular.add_error(None, WIRKT_ONLINE)
             return self._antwort(bereich, sprache, eintrag, etag, formular, status=403)
         params = {"language": sprache} if sprache and "language" in aendern.abfrage else None
@@ -826,11 +922,10 @@ class WebsiteEintragView(WebsiteMixin, TemplateView):
         except WebsiteError as fehler:
             if fehler.code == "konflikt":
                 try:
-                    eintrag, etag = self._lesen(bereich, sprache)
+                    neuer, neuer_etag = self._lesen(bereich, sprache)
                 except WebsiteError as zweiter:
                     return self.stoerung(zweiter)
-                formular.add_error(None, fehler.meldung)
-                return self._antwort(bereich, sprache, eintrag, etag, formular, status=409)
+                return self._konflikt(bereich, sprache, aendern, formular, gezeigt, neuer, neuer_etag, etag)
             if fehler.code == "ungueltig":
                 formulare.fehler_uebernehmen(formular, fehler.felder or [])
                 if not formular.errors:
@@ -839,9 +934,14 @@ class WebsiteEintragView(WebsiteMixin, TemplateView):
             if fehler.code == "kein_recht":
                 formular.add_error(None, fehler.meldung)
                 return self._antwort(bereich, sprache, eintrag, etag, formular, status=403)
+            if fehler.code in VORUEBERGEHEND:
+                # If-Match schützt das erneute Senden: Hat die Website schon gespeichert, meldet sie einen Konflikt
+                formular.add_error(None, NICHT_GESENDET.format(meldung=fehler.meldung))
+                basis = str(request.POST.get("basis", ""))
+                return self._antwort(bereich, sprache, eintrag, etag, formular, status=503, basis=basis)
             return self.stoerung(fehler)
         protokollieren(self.website, ansicht.membership, "update", bereich.kennung, self.kennung())
-        if wirkt_online(aendern, eintrag, formular, rumpf):
+        if online:
             messages.success(request, "Gespeichert und online.")
         elif stand(eintrag)[1] in ("online", "offen", "geplant"):
             messages.success(
@@ -849,7 +949,7 @@ class WebsiteEintragView(WebsiteMixin, TemplateView):
             )
         else:
             messages.success(request, "Gespeichert.")
-        return redirect(ziel)
+        return _weiter(ziel, sprache)
 
 
 class WebsiteAktionView(WebsiteMixin, View):
@@ -876,11 +976,10 @@ class WebsiteAktionView(WebsiteMixin, View):
             "work:website_eintrag",
             kwargs={"org_slug": slug, "website_id": self.website.pk, "bereich": bereich.kennung, "kennung": kennung},
         )
-        ziel = f"{ziel}?sprache={sprache}" if sprache else ziel
         formular = formulare.WebsiteFormular(request.POST, felder=op.felder)
         if not formular.is_valid():
             messages.error(request, "Bitte den Zeitpunkt prüfen.")
-            return redirect(ziel)
+            return _weiter(ziel, sprache)
         rumpf = formulare.nutzdaten(formular)
         params = {"language": sprache} if sprache and "language" in op.abfrage else None
         try:
@@ -897,7 +996,7 @@ class WebsiteAktionView(WebsiteMixin, View):
                 messages.error(request, "; ".join(f.text for f in fehler.felder if f.text) or fehler.meldung)
             else:
                 messages.error(request, fehler.meldung)
-            return redirect(ziel)
+            return _weiter(ziel, sprache)
         protokollieren(self.website, ansicht.membership, op.aktion, bereich.kennung, kennung, geplant=bool(rumpf))
         messages.success(request, GEPLANT if rumpf else AKTION_ERLEDIGT.get(op.aktion, "Erledigt."))
-        return redirect(ziel)
+        return _weiter(ziel, sprache)

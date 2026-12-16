@@ -1,8 +1,10 @@
 {% comment %}
 Felder eines Formulars aus der Beschreibung der Website (apps/work/website/formulare.py, Issue #1961), Maße von Work:
 Beschriftung 14 px, Feld 36 px, Hilfetext 12 px. HTML-Felder (data-website-html) bekommen den Editor websiteEditor
-(frontend/alpine/website-editor.ts) mit einer Leiste; ohne JavaScript bleibt das Textfeld mit HTML. Kontext: formular.
+(frontend/alpine/website-editor.ts) mit einer Leiste; ohne JavaScript bleibt das Textfeld mit HTML. Kontext: formular,
+hinweis (etwa nach dem Zusammenführen mit einem inzwischen geänderten Eintrag).
 {% endcomment %}
+{% if hinweis %}<p role="status" class="mb-4 border-l-2 border-amber-500 pl-3 text-sm text-amber-800 dark:text-amber-300" data-testid="website-hinweis">{{ hinweis }}</p>{% endif %}
 {% if formular.non_field_errors %}
 <div role="alert" class="mb-4 border-l-2 border-red-600 pl-3 text-sm text-red-800 dark:text-red-300">
     {% for fehler in formular.non_field_errors %}<p>{{ fehler }}</p>{% endfor %}

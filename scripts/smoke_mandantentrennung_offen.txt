@@ -104,11 +104,11 @@ work/<slug:org_slug>/termine/umfragen/<uuid:umfrage_id>/gaeste/
 work/<slug:org_slug>/termine/umfragen/<uuid:umfrage_id>/loeschen/
 work/<slug:org_slug>/termine/umfragen/<uuid:umfrage_id>/vorschlag/
 work/<slug:org_slug>/website/<uuid:website_id>/
-work/<slug:org_slug>/website/<uuid:website_id>/<slug:bereich>/
-work/<slug:org_slug>/website/<uuid:website_id>/<slug:bereich>/<str:kennung>/
-work/<slug:org_slug>/website/<uuid:website_id>/<slug:bereich>/<str:kennung>/<slug:aktion>/
-work/<slug:org_slug>/website/<uuid:website_id>/<slug:bereich>/neu/
 work/<slug:org_slug>/website/<uuid:website_id>/assistent/
+work/<slug:org_slug>/website/<uuid:website_id>/bereich/<slug:bereich>/
+work/<slug:org_slug>/website/<uuid:website_id>/bereich/<slug:bereich>/eintrag/<str:kennung>/
+work/<slug:org_slug>/website/<uuid:website_id>/bereich/<slug:bereich>/eintrag/<str:kennung>/<slug:aktion>/
+work/<slug:org_slug>/website/<uuid:website_id>/bereich/<slug:bereich>/neu/
 work/<slug:org_slug>/website/<uuid:website_id>/pruefen/
 work/<slug:org_slug>/website/<uuid:website_id>/verbindung/
 work/<slug:org_slug>/website/<uuid:website_id>/vorschlag/<slug:kennung>/

@@ -263,6 +263,8 @@ class FakeWebsite:
         self.domain = domain
         self.anfragen: list[httpx.Request] = []
         self.ausfall = False
+        #: Methoden der Schnittstelle (``PATCH``, ``POST`` …), die mit 503 scheitern; MCP bleibt erreichbar
+        self.ausfall_bei: set[str] = set()
         self.ohne_mcp = False
         self._wiederholung: dict[str, httpx.Response] = {}
         self._naechste = 1000
@@ -380,6 +382,8 @@ class FakeWebsite:
         pfad = anfrage.url.path
         if pfad.startswith("/-/mcp"):
             return self._mcp(anfrage)
+        if anfrage.method in self.ausfall_bei:
+            return _problem(503, "Wartung", art="unavailable")
         if not pfad.startswith("/-/api/v2/"):
             return _problem(404, "Nicht gefunden", art="not_found")
         rest = pfad[len("/-/api/v2") :]

@@ -427,7 +427,12 @@ def auswerten(dokument: Mapping[str, Any]) -> Beschreibung:
                 multipart=multipart,
                 abfrage=abfrage,
             )
-            bereiche.setdefault(bereich, {}).setdefault(aktion, op)
+            # Angeboten wird nur, was die Seiten ausführen: Ändern mit PATCH, Aktionen mit POST. Lesende Unterseiten
+            # eines Eintrags (GET …/{id}/preview) und PUT bleiben nur für die Einstufung der Werkzeuge
+            if not (aktion == "update" and methode != "patch") and not (
+                methode == "get" and op.am_eintrag and aktion != "get"
+            ):
+                bereiche.setdefault(bereich, {}).setdefault(aktion, op)
             tags = operation.get("tags") or []
             if tags and isinstance(tags[0], str):
                 titel.setdefault(bereich, tags[0])
@@ -478,6 +483,11 @@ def sichtbare_bereiche(beschreibung: Beschreibung, stufen: Mapping[str, str]) ->
         for b in beschreibung.bereiche.values()
         if (b.op("list") or b.op("read")) and (not stufen or stufe_rang(stufen.get(b.kennung, "")) > 0)
     ]
+
+
+def setzt_online(angaben: Mapping[str, Any]) -> bool:
+    """Setzen die Angaben eines Aufrufs den Eintrag online (``status`` außer ``draft``, ``published: true``)?"""
+    return str(angaben.get("status") or "draft") != "draft" or angaben.get("published") is True
 
 
 def werte_fuer_formular(felder: Iterable[Feld], eintrag: Mapping[str, Any]) -> dict[str, Any]:

@@ -203,3 +203,19 @@ def test_optionen_fuer_verweise(b: beschreibung.Beschreibung) -> None:
 )
 def test_hilfe_ohne_technik(text: str, label: str, erwartet: str) -> None:
     assert beschreibung._hilfe(text, label) == erwartet
+
+
+def test_nur_ausfuehrbare_operationen() -> None:
+    # Ändern mit PUT und lesende Unterseiten eines Eintrags bieten die Seiten nicht an; die Werkzeuge bleiben eingestuft
+    dokument = fake.beschreibung()
+    dokument["paths"]["/posts/{id}/preview"] = {
+        "get": fake._op("posts", "read", "posts_preview", "Vorschau", parameter=("id",))
+    }
+    dokument["paths"]["/settings/{id}"] = {
+        "put": fake._op("settings", "draft", "settings_put", "Ersetzen", parameter=("id",))
+    }
+    b = beschreibung.auswerten(dokument)
+    assert "preview" not in b.bereiche["posts"].operationen
+    assert b.bereiche["settings"].op("update") is None
+    assert b.werkzeuge["posts_preview"].methode == "GET" and b.werkzeuge["settings_put"].aktion == "update"
+    assert [op.aktion for op in b.bereiche["posts"].aktionen] == ["publish", "unpublish"]

@@ -207,6 +207,36 @@ def test_mcp_antwort_als_event_stream(monkeypatch: pytest.MonkeyPatch) -> None:
     assert client.mcp_werkzeuge() == [{"name": "me"}]
 
 
+def test_event_stream_mit_mehreren_datenzeilen() -> None:
+    # Ein Ereignis darf seine Daten auf mehrere Zeilen verteilen; getrennte Ereignisse bleiben getrennt
+    text = 'event: message\ndata: {"jsonrpc":"2.0",\ndata: "id":1,"result":{}}\n\ndata: {"id":2}\n\n'
+    assert WebsiteClient._ereignisse(text) == ['{"jsonrpc":"2.0",\n"id":1,"result":{}}', '{"id":2}']
+    antwort = httpx.Response(200, text=text, headers={"Content-Type": "text/event-stream"})
+    assert WebsiteClient._mcp_antwort(antwort, 1) == {"jsonrpc": "2.0", "id": 1, "result": {}}
+
+
+def test_feldfehler_in_unerwarteter_form(monkeypatch: pytest.MonkeyPatch) -> None:
+    rumpf = {"errors": {"title": "fehlt"}, "detail": "Titel fehlt"}
+    monkeypatch.setattr(
+        verbindung, "transport", lambda **_: httpx.MockTransport(lambda r: httpx.Response(422, json=rumpf))
+    )
+    with pytest.raises(WebsiteError) as fehler:
+        WebsiteClient(fake.API, fake.SCHLUESSEL).anfrage("PATCH", "/posts/1", daten={"title": ""}, if_match="e")
+    assert fehler.value.code == "ungueltig"
+    assert [f.text for f in fehler.value.felder] == ["Titel fehlt"]
+
+
+@pytest.mark.parametrize("feld", ["scopes", "languages"])
+def test_me_mit_falschen_listen(monkeypatch: pytest.MonkeyPatch, feld: str) -> None:
+    me = {"site": {"domain": fake.DOMAIN}, "scopes": [], "languages": ["de"], feld: 1}
+    monkeypatch.setattr(
+        verbindung, "transport", lambda **_: httpx.MockTransport(lambda r: httpx.Response(200, json=me))
+    )
+    with pytest.raises(WebsiteError) as fehler:
+        WebsiteClient(fake.API, fake.SCHLUESSEL).me()
+    assert fehler.value.code == "keine_schnittstelle"
+
+
 def test_ohne_mcp(seite: fake.FakeWebsite) -> None:
     seite.ohne_mcp = True
     with pytest.raises(WebsiteError) as fehler:

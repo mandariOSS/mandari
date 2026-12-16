@@ -268,7 +268,8 @@ def _problem(antwort: httpx.Response) -> tuple[str, list[Feldfehler]]:
         return "", []
     art = str(daten.get("type") or "").rsplit("#", 1)[-1].rsplit("/", 1)[-1][:60]
     felder: list[Feldfehler] = []
-    for fehler in (daten.get("errors") or [])[:MAX_FELDFEHLER]:
+    fehlerliste = daten.get("errors")
+    for fehler in (fehlerliste if isinstance(fehlerliste, list) else [])[:MAX_FELDFEHLER]:
         if isinstance(fehler, dict):
             felder.append(
                 Feldfehler(
@@ -412,7 +413,12 @@ class WebsiteClient:
             if fehler.code in ("nicht_gefunden", "antwort"):
                 raise WebsiteError("keine_schnittstelle") from None
             raise
-        if not isinstance(daten, dict) or not isinstance(daten.get("site"), dict) or "scopes" not in daten:
+        if (
+            not isinstance(daten, dict)
+            or not isinstance(daten.get("site"), dict)
+            or not isinstance(daten.get("scopes"), list)
+            or not isinstance(daten.get("languages") or [], list)
+        ):
             raise WebsiteError("keine_schnittstelle")
         return daten
 
@@ -448,16 +454,33 @@ class WebsiteClient:
         return antwort
 
     @staticmethod
-    def _mcp_antwort(antwort: httpx.Response, kennung: int) -> dict[str, Any]:
+    def _ereignisse(text: str) -> list[str]:
+        """
+        Nutzlasten eines Event-Streams: je Ereignis die ``data``-Zeilen, mit Zeilenumbruch verbunden. Ein Ereignis endet
+        an einer Leerzeile; ein Leerzeichen nach ``data:`` gehört nicht zum Wert.
+        """
+        nutzlasten: list[str] = []
+        daten: list[str] = []
+        for zeile in [*text.splitlines(), ""]:
+            if not zeile:
+                if daten:
+                    nutzlasten.append("\n".join(daten))
+                daten = []
+            elif zeile == "data" or zeile.startswith("data:"):
+                wert = zeile[5:]
+                daten.append(wert[1:] if wert.startswith(" ") else wert)
+        return nutzlasten
+
+    @classmethod
+    def _mcp_antwort(cls, antwort: httpx.Response, kennung: int) -> dict[str, Any]:
         """JSON-RPC-Antwort mit ``kennung`` (JSON oder ein Ereignis eines Event-Streams)."""
         nachrichten: list[Any] = []
         if antwort.headers.get("Content-Type", "").startswith("text/event-stream"):
-            for zeile in antwort.text.splitlines():
-                if zeile.startswith("data:"):
-                    try:
-                        nachrichten.append(json.loads(zeile[5:].strip()))
-                    except ValueError:
-                        continue
+            for nutzlast in cls._ereignisse(antwort.text):
+                try:
+                    nachrichten.append(json.loads(nutzlast))
+                except ValueError:
+                    continue
         else:
             try:
                 nachrichten.append(antwort.json())

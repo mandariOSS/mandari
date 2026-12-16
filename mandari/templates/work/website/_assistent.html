@@ -33,6 +33,7 @@ Kontext: website, chat (assistent.Ergebnis), darf_veroeffentlichen, organization
           class="mt-4">
         {% csrf_token %}
         <input type="hidden" name="verlauf" value="{{ chat.verlauf }}">
+        {% for vorschlag in chat.vorschlaege %}<input type="hidden" name="offen" value="{{ vorschlag.kennung }}">{% endfor %}
         <label for="ws-nachricht" class="sr-only">Auftrag an den Assistenten</label>
         <textarea id="ws-nachricht" name="nachricht" rows="3" maxlength="2000" required
                   class="w-full rounded-md border border-gray-300 bg-band-hell px-3 py-2 text-sm text-gray-900 focus:border-primary-600 focus:outline-hidden focus:ring-1 focus:ring-primary-600 dark:border-gray-700 dark:text-white"

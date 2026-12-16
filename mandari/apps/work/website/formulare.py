@@ -10,15 +10,23 @@ als Auswahl, Listen (ein Wert je Zeile) und Dateien.
 ``nutzdaten`` macht daraus den Rumpf der Anfrage: beim Anlegen alle ausgefüllten Felder, beim Ändern nur die
 geänderten (``PATCH`` ersetzt sonst Unverändertes, und bei Einträgen ohne Versionen wirkt jedes Feld sofort).
 Feldfehler der Website (400/422) setzt ``fehler_uebernehmen`` an die Felder.
+
+**Geändert** heißt: anders als der Stand, den das Formular gezeigt hat. Diesen Stand trägt das Formular als signierte
+Fingerabdrücke je Feld mit (``basis``). Hat inzwischen jemand anderes den Eintrag geändert, führt
+``zusammenfuehren`` beide Fassungen zusammen: Felder, die die Person geändert hat, behalten ihre Eingabe, alle anderen
+zeigen den neuen Stand der Website.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime
 from typing import Any, Final
 
 from django import forms
+from django.core import signing
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
@@ -54,6 +62,27 @@ AUSWAHL_TEXT: Final[dict[str, str]] = {
 }
 #: Leerer Eintrag einer Auswahl
 OHNE_AUSWAHL: Final = ("", "–")
+#: Salz der signierten Vergleichsbasis eines Änderungsformulars
+BASIS_SALZ: Final = "work.website.basis"
+
+
+class Zeilen(forms.Textarea):
+    """
+    Mehrere Werte als Textfeld mit einem Wert je Zeile. Liest auch mehrfach gesendete Werte (etwa, wenn das Formular
+    eine Mehrfachauswahl gezeigt hat und die Auswahl beim Speichern nicht geladen werden konnte).
+    """
+
+    def format_value(self, value: Any) -> str | None:
+        if isinstance(value, list | tuple):
+            value = "\n".join(str(w) for w in value)
+        return super().format_value(value)
+
+    def value_from_datadict(self, data: Any, files: Any, name: str) -> Any:
+        if hasattr(data, "getlist"):
+            werte = [str(w) for w in data.getlist(name)]
+            return "\n".join(werte) if werte else None
+        return super().value_from_datadict(data, files, name)
+
 
 #: Maße von Work (wie ``c-form.field dicht``): Feld 36 px, Schrift 14 px; Textflächen ohne feste Höhe
 _RAND: Final = (
@@ -117,10 +146,10 @@ def _formularfeld(feld: Feld, *, pflicht: bool, optionen: Sequence[tuple[str, st
         return forms.ChoiceField(**gemeinsam, choices=auswahl, widget=forms.Select(attrs=_attrs(feld)))
     if feld.art == "verweise":
         if optionen is None:
-            return forms.CharField(**gemeinsam, widget=forms.Textarea(attrs=_attrs(feld, rows=3)))
+            return forms.CharField(**gemeinsam, widget=Zeilen(attrs=_attrs(feld, rows=3)))
         return forms.MultipleChoiceField(**gemeinsam, choices=list(optionen), widget=forms.CheckboxSelectMultiple)
     if feld.art == "liste":
-        return forms.CharField(**gemeinsam, widget=forms.Textarea(attrs=_attrs(feld, rows=3)))
+        return forms.CharField(**gemeinsam, widget=Zeilen(attrs=_attrs(feld, rows=3)))
     if feld.art == "datei":
         return forms.FileField(**gemeinsam, validators=[datei_pruefen])
     return None
@@ -174,10 +203,11 @@ class WebsiteFormular(forms.Form):
         kwargs.setdefault("initial", anfang)
         super().__init__(*args, **kwargs)
         for feld in felder:
+            auswahl = (optionen or {}).get(feld.name)
+            if auswahl is not None:
+                auswahl = _mit_bisherigen(auswahl, self.werte.get(feld.name))
             formularfeld = _formularfeld(
-                feld,
-                pflicht=feld.pflicht and not aendern and feld.art not in ("wahr",),
-                optionen=(optionen or {}).get(feld.name),
+                feld, pflicht=feld.pflicht and not aendern and feld.art not in ("wahr",), optionen=auswahl
             )
             if formularfeld is not None:
                 self.fields[feld.name] = formularfeld
@@ -188,6 +218,17 @@ class WebsiteFormular(forms.Form):
     @property
     def html_felder(self) -> list[str]:
         return [name for name, feld in self.felder.items() if feld.art == "html" and name in self.fields]
+
+
+def _mit_bisherigen(auswahl: Sequence[tuple[str, str]], bisher: Any) -> list[tuple[str, str]]:
+    """
+    Auswahl um die Werte ergänzt, die der Eintrag schon hat: Die Auswahl lädt nur die ersten Einträge des Zielbereichs,
+    ein älteres Bild oder eine weitere Kategorie darf beim Speichern trotzdem nicht verloren gehen.
+    """
+    vorhanden = {wert for wert, _text in auswahl}
+    werte = bisher if isinstance(bisher, list) else [bisher]
+    fehlend = [str(w) for w in werte if w not in (None, "") and str(w) not in vorhanden]
+    return [*auswahl, *((w, f"Nr. {w}" if w.isdigit() else w) for w in dict.fromkeys(fehlend))]
 
 
 def _ausgabe(feld: Feld, wert: Any) -> Any:
@@ -217,27 +258,89 @@ def _vergleich(feld: Feld, wert: Any) -> Any:
     return _ausgabe(feld, _anfangswert(feld, wert)) if wert is not None else None
 
 
-def nutzdaten(formular: WebsiteFormular) -> dict[str, Any]:
+def _leer(wert: Any) -> Any:
+    return None if wert in (None, "", []) else wert
+
+
+def _abdruck(wert: Any) -> str:
+    """Kurzer Fingerabdruck eines vergleichbaren Werts (Leeres ist gleich)."""
+    text = json.dumps(_leer(wert), sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _vergleichbare(formular: WebsiteFormular) -> list[tuple[str, Feld]]:
+    return [(n, f) for n, f in formular.felder.items() if n in formular.fields and f.art != "datei"]
+
+
+def basis(formular: WebsiteFormular) -> str:
+    """Signierte Fingerabdrücke des Stands, den das Formular zeigt (``formular.werte``), für das versteckte Feld."""
+    abdruecke = {n: _abdruck(_vergleich(f, formular.werte.get(n))) for n, f in _vergleichbare(formular)}
+    return signing.dumps(abdruecke, salt=BASIS_SALZ, compress=True)
+
+
+def basis_lesen(roh: object) -> dict[str, str] | None:
+    """Vergleichsbasis aus dem Formular; ``None``, wenn sie fehlt oder nicht von mandari stammt."""
+    if not isinstance(roh, str) or not roh or len(roh) > 20_000:
+        return None
+    try:
+        daten = signing.loads(roh, salt=BASIS_SALZ)
+    except signing.BadSignature:
+        return None
+    if not isinstance(daten, dict):
+        return None
+    return {str(k): str(v) for k, v in daten.items()}
+
+
+def _eingabe_geaendert(wert: Any, name: str, bisher: Any, gezeigt: Mapping[str, str] | None) -> bool:
+    """Hat die Person das Feld geändert? Gegenüber dem gezeigten Stand, ohne Basis gegenüber dem jetzigen."""
+    if gezeigt is not None and name in gezeigt:
+        return _abdruck(wert) != gezeigt[name]
+    return bool(_leer(wert) != _leer(bisher))
+
+
+def nutzdaten(formular: WebsiteFormular, gezeigt: Mapping[str, str] | None = None) -> dict[str, Any]:
     """
-    Rumpf der Anfrage aus einem gültigen Formular: beim Anlegen alle ausgefüllten Felder, beim Ändern nur geänderte
-    (leer geleerte Felder als ``""`` bzw. ``null``, wenn die Website ``null`` erlaubt).
+    Rumpf der Anfrage aus einem gültigen Formular: beim Anlegen alle ausgefüllten Felder, beim Ändern nur Felder, die
+    die Person gegenüber dem gezeigten Stand (``gezeigt``, aus ``basis_lesen``) geändert hat und die anders sind als
+    der jetzige Stand der Website (leer geleerte Felder als ``""`` bzw. ``null``, wenn die Website ``null`` erlaubt).
     """
     rumpf: dict[str, Any] = {}
-    for name, feld in formular.felder.items():
-        if name not in formular.fields or feld.art == "datei":
-            continue
+    for name, feld in _vergleichbare(formular):
         wert = _ausgabe(feld, formular.cleaned_data.get(name))
         if not formular.aendern:
             if wert is not None:
                 rumpf[name] = wert
             continue
         bisher = _vergleich(feld, formular.werte.get(name))
-        if wert == bisher or (wert is None and bisher in (None, "", [])):
+        if _leer(wert) == _leer(bisher) or not _eingabe_geaendert(wert, name, bisher, gezeigt):
             continue
         if wert is None:
             wert = None if feld.nullbar else ([] if feld.art in ("liste", "verweise", "mehrfach") else "")
         rumpf[name] = wert
     return rumpf
+
+
+def zusammenfuehren(
+    formular: WebsiteFormular, gezeigt: Mapping[str, str], jetzt: Mapping[str, Any]
+) -> tuple[dict[str, Any], list[str]]:
+    """
+    Eingaben eines gültigen Formulars mit dem inzwischen geänderten Stand der Website (``jetzt``) zusammenführen:
+    Anfangswerte für ein neues Formular (Eingaben der Person, sonst der neue Stand) und die Beschriftungen der Felder,
+    die beide geändert haben (dort gilt beim nächsten Speichern die Eingabe der Person).
+    """
+    anfang = {
+        name: _anfangswert(formular.felder[name], wert) for name, wert in jetzt.items() if name in formular.felder
+    }
+    beide: list[str] = []
+    for name, feld in _vergleichbare(formular):
+        wert = _ausgabe(feld, formular.cleaned_data.get(name))
+        if name not in gezeigt or _abdruck(wert) == gezeigt[name]:
+            continue
+        anfang[name] = formular.cleaned_data.get(name)
+        neu = _vergleich(feld, jetzt.get(name))
+        if _abdruck(neu) != gezeigt[name] and _leer(neu) != _leer(wert):
+            beide.append(str(feld.label))
+    return anfang, beide
 
 
 def sofort_wirksam(formular: WebsiteFormular, rumpf: Mapping[str, Any]) -> bool:

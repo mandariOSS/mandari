@@ -6,7 +6,9 @@ Konflikt), Aktionen (veröffentlichen, planen), Hochladen, Störungen und die Ve
 
 from __future__ import annotations
 
+import html
 import json
+import re
 from typing import Any
 
 import pytest
@@ -15,7 +17,8 @@ from django.urls import reverse
 from django.utils.html import escape
 
 from apps.work.faction.models import FactionAuditLog
-from apps.work.website import formulare
+from apps.work.website import formulare, views
+from apps.work.website.beschreibung import Operation
 from apps.work.website.models import Website
 
 from . import fake
@@ -34,6 +37,19 @@ def _w(name: str, org: Any, website: Any, **kwargs: Any) -> str:
 
 def _anfragen(seite: fake.FakeWebsite, methode: str, pfad: str) -> list[Any]:
     return [a for a in seite.anfragen if a.method == methode and a.url.path == f"/-/api/v2{pfad}"]
+
+
+def _verborgen(inhalt: str, name: str) -> str:
+    """Wert eines versteckten Felds im Formular."""
+    treffer = re.search(rf'name="{name}" value="([^"]*)"', inhalt)
+    assert treffer, name
+    return html.unescape(treffer.group(1))
+
+
+def _aendern(seite: fake.FakeWebsite, bereich: str, kennung: int, **felder: Any) -> None:
+    """Eintrag auf der Website ändern, als hätte es jemand anderes getan (neuer ``etag``)."""
+    seite.eintrag(bereich, kennung).update(felder)
+    seite._stempeln(bereich, seite.eintrag(bereich, kennung))
 
 
 # -- Rechte und Navigation -----------------------------------------------------------------------------------------
@@ -287,20 +303,170 @@ def test_nichts_geaendert(org: Any, website: Any, personal: Any, seite: fake.Fak
     assert not _anfragen(seite, "PATCH", "/posts/2")
 
 
-def test_konflikt_zeigt_neuen_stand_und_eigene_eingabe(
+def test_konflikt_fuehrt_zusammen(
+    org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
+) -> None:
+    client = client_for(personal.user)
+    url = _w("website_eintrag", org, website, bereich="posts", kennung=2)
+    gezeigt = client.get(url).content.decode()
+    _aendern(seite, "posts", 2, teaser="Inzwischen geändert")
+    eingabe = {"title": "Meine Fassung", "teaser": "", "content": "<p>Entwurf</p>"}
+    antwort = client.post(url, {"etag": _verborgen(gezeigt, "etag"), "basis": _verborgen(gezeigt, "basis"), **eingabe})
+    assert antwort.status_code == 409
+    inhalt = antwort.content.decode()
+    assert "Ihre Änderungen stehen im Formular" in inhalt and "Auch die Website hat geändert" not in inhalt
+    # eigene Änderung bleibt, das unberührte Feld zeigt den neuen Stand
+    assert 'value="Meine Fassung"' in inhalt and "Inzwischen geändert" in inhalt
+    assert _verborgen(inhalt, "etag") == seite.eintrag("posts", 2)["etag"]
+    assert not _anfragen(seite, "PATCH", "/posts/2")
+    # Erneut speichern schickt nur die eigene Änderung; die fremde bleibt
+    erneut = {**eingabe, "teaser": "Inzwischen geändert"}
+    antwort = client.post(url, {"etag": _verborgen(inhalt, "etag"), "basis": _verborgen(inhalt, "basis"), **erneut})
+    assert antwort.status_code == 302
+    assert json.loads(_anfragen(seite, "PATCH", "/posts/2")[-1].content) == {"title": "Meine Fassung"}
+    assert seite.eintrag("posts", 2)["teaser"] == "Inzwischen geändert"
+
+
+def test_konflikt_im_selben_feld(
+    org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
+) -> None:
+    client = client_for(personal.user)
+    url = _w("website_eintrag", org, website, bereich="posts", kennung=2)
+    gezeigt = client.get(url).content.decode()
+    _aendern(seite, "posts", 2, teaser="Fassung der Website")
+    antwort = client.post(
+        url,
+        {
+            "etag": _verborgen(gezeigt, "etag"),
+            "basis": _verborgen(gezeigt, "basis"),
+            "title": "Radwege am Ring",
+            "teaser": "Meine Einleitung",
+            "content": "<p>Entwurf</p>",
+        },
+    )
+    assert antwort.status_code == 409
+    inhalt = antwort.content.decode()
+    assert "Auch die Website hat geändert" in inhalt and "Meine Einleitung" in inhalt
+    assert "Fassung der Website" not in inhalt.split('data-testid="website-formular"', 1)[1].split("</form>", 1)[0]
+
+
+def test_konflikt_ohne_vergleichsbasis(
     org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
 ) -> None:
     url = _w("website_eintrag", org, website, bereich="posts", kennung=2)
     alt = seite.eintrag("posts", 2)["etag"]
-    seite.eintrag("posts", 2)["teaser"] = "Inzwischen geändert"
-    seite._stempeln("posts", seite.eintrag("posts", 2))
+    _aendern(seite, "posts", 2, teaser="Inzwischen geändert")
     antwort = client_for(personal.user).post(url, {"etag": alt, "title": "Meine Fassung", "content": "<p>Entwurf</p>"})
     assert antwort.status_code == 409
     inhalt = antwort.content.decode()
-    assert "inzwischen auf der Website geändert" in inhalt
-    assert 'value="Meine Fassung"' in inhalt
+    assert "bitte die Änderung erneut eintragen" in inhalt and "Inzwischen geändert" in inhalt
     assert escape(seite.eintrag("posts", 2)["etag"]) in inhalt
     assert not _anfragen(seite, "PATCH", "/posts/2")
+
+
+def test_speichern_ohne_antwort_behaelt_eingaben(
+    org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
+) -> None:
+    seite.ausfall_bei = {"PATCH"}
+    url = _w("website_eintrag", org, website, bereich="posts", kennung=2)
+    etag = seite.eintrag("posts", 2)["etag"]
+    antwort = client_for(personal.user).post(url, {"etag": etag, "title": "Meine Fassung", "content": "<p>Entwurf</p>"})
+    assert antwort.status_code == 503
+    inhalt = antwort.content.decode()
+    assert "Ihre Eingaben sind noch da" in inhalt and 'value="Meine Fassung"' in inhalt
+
+
+def test_anlegen_ohne_antwort_behaelt_schluessel(
+    org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
+) -> None:
+    client = client_for(personal.user)
+    url = _w("website_neu", org, website, bereich="posts")
+    schluessel = "6f0c5a8e-6a43-4d47-9a51-0d2b5a4a1b11"
+    eingabe = {"idempotency_key": schluessel, "title": "Neu", "content": "<p>Text</p>"}
+    seite.ausfall_bei = {"POST"}
+    antwort = client.post(url, eingabe)
+    assert antwort.status_code == 503
+    inhalt = antwort.content.decode()
+    assert 'value="Neu"' in inhalt and _verborgen(inhalt, "idempotency_key") == schluessel
+    seite.ausfall_bei = set()
+    assert client.post(url, {**eingabe, "idempotency_key": _verborgen(inhalt, "idempotency_key")}).status_code == 302
+    gesendet = {a.headers["Idempotency-Key"] for a in _anfragen(seite, "POST", "/posts")}
+    assert gesendet == {f"mandari:{website.pk}:posts:anlegen:{schluessel}"}
+    assert [e["title"] for e in seite.eintraege["posts"].values()].count("Neu") == 1
+
+
+def test_bestehende_kategorie_ausserhalb_der_auswahl(
+    org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
+) -> None:
+    _aendern(seite, "posts", 1, categories=["haushalt", "archiv"])
+    client = client_for(personal.user)
+    url = _w("website_eintrag", org, website, bereich="posts", kennung=1)
+    inhalt = client.get(url).content.decode()
+    assert re.search(r'value="archiv"[^>]*checked', inhalt)
+    eingabe = {"title": "Haushalt 2027: Unsere Anträge", "teaser": "Was wir beantragen.", "content": "<p>Text</p>"}
+    antwort = client.post(
+        url,
+        {
+            "etag": _verborgen(inhalt, "etag"),
+            "basis": _verborgen(inhalt, "basis"),
+            **eingabe,
+            "title": "Haushalt 2027",
+            "categories": ["haushalt", "archiv"],
+        },
+    )
+    assert antwort.status_code == 302
+    assert json.loads(_anfragen(seite, "PATCH", "/posts/1")[-1].content) == {"title": "Haushalt 2027"}
+
+
+def test_kategorien_ohne_auswahl_als_zeilen(
+    org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
+) -> None:
+    # Ohne Recht auf die Kategorien gibt es keine Auswahl: ein Wert je Zeile, auch mehrfach gesendete bleiben
+    website.angaben = {**website.angaben, "scopes": [{"area": "posts", "level": "publish"}]}
+    website.save()
+    client = client_for(personal.user)
+    url = _w("website_eintrag", org, website, bereich="posts", kennung=1)
+    inhalt = client.get(url).content.decode()
+    assert "['haushalt']" not in inhalt and re.search(r'name="categories"[^>]*>\s*haushalt</textarea>', inhalt)
+    antwort = client.post(
+        url,
+        {
+            "etag": _verborgen(inhalt, "etag"),
+            "basis": _verborgen(inhalt, "basis"),
+            "title": "Haushalt 2027: Unsere Anträge",
+            "teaser": "Was wir beantragen.",
+            "content": "<p>Text</p>",
+            "categories": ["haushalt", "verkehr"],
+        },
+    )
+    assert antwort.status_code == 302
+    assert json.loads(_anfragen(seite, "PATCH", "/posts/1")[-1].content) == {"categories": ["haushalt", "verkehr"]}
+
+
+@pytest.mark.parametrize(
+    ("aktion", "stufe", "rumpf", "erwartet"),
+    [
+        ("create", "draft", {"title": "x"}, False),
+        ("create", "draft", {"status": "draft"}, False),
+        ("create", "draft", {"status": "published"}, True),
+        ("create", "draft", {"published": True}, True),
+        ("create", "publish", {"title": "x"}, True),
+        ("upload", "publish", {}, True),
+        ("update", "publish", {"title": "x"}, False),
+        ("update", "draft", {"status": "published"}, True),
+    ],
+)
+def test_veroeffentlicht_direkt(aktion: str, stufe: str, rumpf: dict[str, Any], erwartet: bool) -> None:
+    op = Operation(methode="POST", pfad="/posts", bereich="posts", aktion=aktion, stufe=stufe)
+    assert views.veroeffentlicht_direkt(op, rumpf) is erwartet
+
+
+def test_bereichsnamen_ohne_kollision(org: Any, website: Any) -> None:
+    # Bereiche, Einträge und Verwaltung haben eigene Pfade: Ein Bereich „assistent“ und ein Eintrag „neu“ sind möglich
+    assert _w("website_bereich", org, website, bereich="assistent") != _w("website_assistent", org, website)
+    assert _w("website_eintrag", org, website, bereich="posts", kennung="neu") != _w(
+        "website_neu", org, website, bereich="posts"
+    )
 
 
 def test_aenderung_die_online_wirkt_braucht_recht(

@@ -4,9 +4,10 @@
 Ein Eintrag der Website (Issue #1961): anlegen (WebsiteEintragNeuView, neu), ansehen und ändern (WebsiteEintragView).
 Links das Formular aus der Beschreibung der Website (bzw. die Angaben, wenn die Person oder der Schlüssel nicht ändern
 darf), rechts der Stand, die Links zur Vorschau und zur öffentlichen Seite und die Aktionen (veröffentlichen – auch
-geplant –, zurückziehen; Recht website.publish). Das Formular trägt den etag des gezeigten Stands (If-Match).
-Kontext: website, bereich, formular, neu, multipart, darf_speichern bzw. eintrag, titel, kennung, etag, stand,
-stand_art, geplant, links, angaben, aktionen, versionen, sprache, sprachen_eintrag.
+geplant –, zurückziehen; Recht website.publish). Das Formular trägt den etag des gezeigten Stands (If-Match) und die
+signierte Vergleichsbasis (basis, formulare.basis); idempotenz ist der Schlüssel eines Sendens ohne klaren Ausgang.
+Kontext: website, bereich, formular, neu, multipart, darf_speichern, idempotenz bzw. eintrag, titel, kennung, etag,
+basis, hinweis, stand, stand_art, geplant, links, angaben, aktionen, versionen, sprache, sprachen_eintrag.
 {% endcomment %}
 
 {% block page_title %}{% if neu %}Neu – {{ bereich.titel }}{% else %}{{ titel }}{% endif %}{% endblock %}
@@ -28,8 +29,9 @@ stand_art, geplant, links, angaben, aktionen, versionen, sprache, sprachen_eintr
         {% if formular %}
         <form method="post"{% if multipart %} enctype="multipart/form-data"{% endif %} data-testid="website-formular">
             {% csrf_token %}
-            {% idempotenzschluessel %}
+            {% idempotenzschluessel idempotenz %}
             {% if etag %}<input type="hidden" name="etag" value="{{ etag }}">{% endif %}
+            {% if basis %}<input type="hidden" name="basis" value="{{ basis }}">{% endif %}
             {% if sprache %}<input type="hidden" name="sprache" value="{{ sprache }}">{% endif %}
             {% include "work/website/_formular.html" %}
             <div class="mt-6 flex flex-wrap items-center gap-3">

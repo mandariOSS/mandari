@@ -7,13 +7,17 @@ wirkt, wird ein Vorschlag, den eine Person mit Recht zum Veröffentlichen bestä
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from typing import Any
 
 import pytest
+from django.core.cache import cache
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.work.website import assistent, beschreibung
-from apps.work.website.verbindung import WebsiteClient
+from apps.work.website.beschreibung import Beschreibung, Operation
+from apps.work.website.verbindung import WebsiteClient, WebsiteError
 from insight_ai.providers.base import ToolCall, ToolChatResponse
 
 from . import fake
@@ -122,6 +126,93 @@ def test_vorschlag_gehoert_der_person(
             website, make_member(org, ["website.view", "website.edit"]), lauf.vorschlaege[0].kennung
         )
     assert seite.eintrag("posts", 2)["status"] == "draft"
+
+
+@pytest.mark.parametrize(
+    ("methode", "aktion", "angegeben", "erwartet"),
+    [
+        ("GET", "list", "read", "read"),
+        ("GET", "get", "publish", "publish"),
+        ("POST", "create", "read", "draft"),
+        ("PATCH", "update", "read", "draft"),
+        ("POST", "duplicate", "draft", "publish"),
+        ("POST", "publish", "read", "publish"),
+    ],
+)
+def test_stufe_der_website_gilt_nur_nach_oben(methode: str, aktion: str, angegeben: str, erwartet: str) -> None:
+    op = Operation(methode=methode, pfad="/posts", bereich="posts", aktion=aktion, stufe=angegeben, werkzeug="w")
+    b = Beschreibung(titel="", bereiche={}, werkzeuge={"w": op})
+    assert assistent.einordnen({"name": "w"}, b).stufe == erwartet
+
+
+def test_werkzeug_ohne_operation_ist_vorschlag() -> None:
+    b = Beschreibung(titel="", bereiche={}, werkzeuge={})
+    einordnung = assistent.einordnen({"name": "x", "annotations": {"readOnlyHint": True}}, b)
+    assert einordnung.stufe == "publish" and einordnung.operation is None
+
+
+def test_online_setzen_wird_vorschlag(website: Any, personal: Any, seite: fake.FakeWebsite) -> None:
+    lauf = _lauf(website, personal)
+    text = lauf.ausfuehren("posts_create_draft", {"title": "Gleich online", "status": "published"})
+    assert "Noch nicht ausgeführt" in text and lauf.vorschlaege
+    assert all(e["title"] != "Gleich online" for e in seite.eintraege["posts"].values())
+
+
+def test_vorschlag_zeigt_neue_werte(website: Any, personal: Any, seite: fake.FakeWebsite) -> None:
+    lauf = _lauf(website, personal)
+    lauf.ausfuehren("events_update", {"id": 10, "title": "Ratssitzung (verlegt)"})
+    (vorschlag,) = lauf.vorschlaege
+    assert vorschlag.aenderungen == [("Titel", "Ratssitzung (verlegt)")]
+    gemerkt = assistent.vorschlag_holen(personal, website, vorschlag.kennung)
+    assert gemerkt is not None and gemerkt.aenderungen == vorschlag.aenderungen
+
+
+def test_vorschlag_gilt_nur_fuer_seine_verbindung(website: Any, personal: Any, seite: fake.FakeWebsite) -> None:
+    lauf = _lauf(website, personal)
+    lauf.ausfuehren("posts_publish", {"id": 2})
+    website.connected_at = timezone.now() + timedelta(seconds=1)
+    website.save()
+    kennung = lauf.vorschlaege[0].kennung
+    assert assistent.vorschlag_ausfuehren(website, personal, kennung) == assistent.VORSCHLAG_ALTE_VERBINDUNG
+    assert seite.eintrag("posts", 2)["status"] == "draft"
+    assert assistent.vorschlag_holen(personal, website, kennung) is None
+
+
+class Unterbrochen:
+    """Client, dessen Aufruf ohne Antwort endet (Ausgang offen)."""
+
+    def mcp_aufrufen(self, name: str, argumente: Any) -> dict[str, Any]:
+        raise WebsiteError("nicht_erreichbar")
+
+
+def test_vorschlag_bleibt_bei_unklarem_ausgang(website: Any, personal: Any, seite: fake.FakeWebsite) -> None:
+    lauf = _lauf(website, personal)
+    lauf.ausfuehren("posts_publish", {"id": 2})
+    kennung = lauf.vorschlaege[0].kennung
+    meldung = assistent.vorschlag_ausfuehren(website, personal, kennung, client=Unterbrochen())  # type: ignore[arg-type]
+    assert assistent.VORSCHLAG_OFFEN in meldung
+    assert assistent.vorschlag_holen(personal, website, kennung) is not None
+    assert assistent.vorschlag_ausfuehren(website, personal, kennung).startswith("Erledigt")
+    assert seite.eintrag("posts", 2)["status"] == "published"
+
+
+def test_vorschlag_nur_einmal_zugleich(website: Any, personal: Any, seite: fake.FakeWebsite) -> None:
+    lauf = _lauf(website, personal)
+    lauf.ausfuehren("posts_publish", {"id": 2})
+    kennung = lauf.vorschlaege[0].kennung
+    cache.add(assistent._vorschlag_schluessel(personal, website, kennung) + ":laeuft", 1, 60)
+    assert assistent.vorschlag_ausfuehren(website, personal, kennung) == assistent.VORSCHLAG_LAEUFT
+    assert seite.eintrag("posts", 2)["status"] == "draft"
+
+
+def test_offene_vorschlaege_bleiben_im_chat(website: Any, personal: Any, seite: fake.FakeWebsite) -> None:
+    lauf = _lauf(website, personal)
+    lauf.ausfuehren("posts_publish", {"id": 2})
+    kennung = lauf.vorschlaege[0].kennung
+    ergebnis = assistent.beantworten(website, personal, "", offen=[kennung, "unbekannt"])
+    assert [v.kennung for v in ergebnis.vorschlaege] == [kennung]
+    assistent.vorschlag_verwerfen(personal, website, kennung)
+    assert assistent.beantworten(website, personal, "", offen=[kennung]).vorschlaege == []
 
 
 def test_verlauf_gebunden(org: Any, website: Any, personal: Any, make_member: Any) -> None:

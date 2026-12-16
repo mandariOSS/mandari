@@ -16,6 +16,7 @@ from apps.work.befehle import ausfuehren_fuer
 from apps.work.befehle import website as befehle
 from apps.work.faction.models import FactionAuditLog
 from apps.work.tests.befehlshilfen import mit_token
+from apps.work.website import dienste
 from apps.work.website.models import Website
 
 from . import fake
@@ -55,6 +56,26 @@ def test_dieselbe_domain_ersetzt_den_schluessel(org: Any, admin: Any, seite: fak
     assert zweite.quittung.reference == erste.quittung.reference
     assert Website.objects.filter(organization=org).count() == 1
     assert Website.objects.get().get_key() == seite.schluessel
+
+
+def test_schluesselwechsel_ohne_adresse_nutzt_gespeicherte_schnittstelle(
+    org: Any, admin: Any, seite: fake.FakeWebsite, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    website = Website.objects.get(pk=_verbinden(admin, org).quittung.reference)
+    website.api_url = f"https://{fake.DOMAIN}/eigene/api"
+    website.save()
+    gesehen: list[str] = []
+
+    def verbinden(organization: Any, membership: Any, adresse: str, schluessel: str, *, website: Any) -> Any:
+        gesehen.append(adresse)
+        return website
+
+    monkeypatch.setattr(dienste, "verbinden", verbinden)
+    ergebnis = ausfuehren_fuer(
+        admin.user, org, befehle.VERBINDEN, {"website": str(website.pk), "key": seite.schluessel}
+    )
+    assert ergebnis.ok, ergebnis.meldung
+    assert gesehen == [f"https://{fake.DOMAIN}/eigene/api"]
 
 
 @pytest.mark.parametrize(

@@ -67,7 +67,8 @@ def verbinden(kontext: Kontext) -> HandlerResult:
         website = dienste.verbinden(
             kontext.organization,
             kontext.membership,
-            str(kontext.inhalt.get("address") or (website.domain if website else "")),
+            # Ohne neue Adresse gilt die gespeicherte Schnittstelle (auch unter einem eigenen Pfad)
+            str(kontext.inhalt.get("address") or (website.api_url if website else "")),
             str(kontext.inhalt.get("key") or ""),
             website=website,
         )

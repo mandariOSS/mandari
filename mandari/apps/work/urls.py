@@ -144,22 +144,22 @@ urlpatterns = [
         name="website_vorschlag",
     ),
     path(
-        "<slug:org_slug>/website/<uuid:website_id>/<slug:bereich>/",
+        "<slug:org_slug>/website/<uuid:website_id>/bereich/<slug:bereich>/",
         website_views.WebsiteBereichView.as_view(),
         name="website_bereich",
     ),
     path(
-        "<slug:org_slug>/website/<uuid:website_id>/<slug:bereich>/neu/",
+        "<slug:org_slug>/website/<uuid:website_id>/bereich/<slug:bereich>/neu/",
         website_views.WebsiteEintragNeuView.as_view(),
         name="website_neu",
     ),
     path(
-        "<slug:org_slug>/website/<uuid:website_id>/<slug:bereich>/<str:kennung>/",
+        "<slug:org_slug>/website/<uuid:website_id>/bereich/<slug:bereich>/eintrag/<str:kennung>/",
         website_views.WebsiteEintragView.as_view(),
         name="website_eintrag",
     ),
     path(
-        "<slug:org_slug>/website/<uuid:website_id>/<slug:bereich>/<str:kennung>/<slug:aktion>/",
+        "<slug:org_slug>/website/<uuid:website_id>/bereich/<slug:bereich>/eintrag/<str:kennung>/<slug:aktion>/",
         website_views.WebsiteAktionView.as_view(),
         name="website_aktion",
     ),

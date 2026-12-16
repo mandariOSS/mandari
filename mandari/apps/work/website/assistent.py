@@ -4,8 +4,9 @@ KI-Assistent für die Website (Issue #1961).
 
 Ein kleiner Chat neben der Website-Verwaltung. Das Modell arbeitet mit den Werkzeugen des MCP-Servers der Website
 (``tools/list``), also genau mit dem, was der Schlüssel erlaubt. Jedes Werkzeug ordnet mandari über die Beschreibung
-der Schnittstelle einer Operation und ihrer Stufe zu (``x-mcp-tool``, ``x-required-scope``); unbekannte schreibende
-Werkzeuge gelten als „veröffentlichen“.
+der Schnittstelle einer Operation und ihrer Stufe zu (``x-mcp-tool``, ``x-required-scope``). Die Stufe der Website
+gilt nur nach oben: Was nicht mit ``GET`` liest, ist mindestens „entwerfen“, Aktionen außer Anlegen und Ändern sind
+„veröffentlichen“. Werkzeuge ohne Operation gelten als „veröffentlichen“, auch wenn sie sich als lesend ausgeben.
 
 **Was der Assistent selbst tut und was er nur vorschlägt** (Entscheidung vom 16.12.2026):
 
@@ -32,17 +33,19 @@ Anweisungen; das sagt der Systemprompt, und kein Ergebnis kann mehr freischalten
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import secrets
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Final
 
 from django.core import signing
 from django.core.cache import cache
 from django.utils import timezone
+from django.utils.html import strip_tags
 
 from apps.common.db_connections import release_idle_thread_connections
 
@@ -83,6 +86,17 @@ LEER: Final = "Bitte schreiben Sie, was auf der Website geschehen soll."
 ZU_LANG: Final = f"Bitte fassen Sie den Auftrag kürzer (höchstens {MAX_NACHRICHT} Zeichen)."
 VERLAUF_ABGELAUFEN: Final = "Dieser Chat ist abgelaufen. Er beginnt neu."
 VORSCHLAG_UNBEKANNT: Final = "Diesen Vorschlag gibt es nicht mehr (abgelaufen oder schon erledigt)."
+VORSCHLAG_LAEUFT: Final = "Dieser Vorschlag wird gerade ausgeführt."
+VORSCHLAG_ALTE_VERBINDUNG: Final = (
+    "Die Verbindung zur Website wurde inzwischen erneuert. Dieser Vorschlag gilt nicht mehr; bitte neu formulieren."
+)
+VORSCHLAG_OFFEN: Final = "Der Vorschlag bleibt offen. Erneut bestätigen setzt denselben Auftrag fort."
+#: Fehler, nach denen offen ist, ob die Website den Auftrag ausgeführt hat (dann bleibt der Vorschlag)
+UNKLARER_AUSGANG: Final = frozenset({"nicht_erreichbar", "ueberlastet", "antwort"})
+#: Felder eines Aufrufs, die der Vorschlag nicht als Änderung zeigt
+OHNE_ANZEIGE: Final = frozenset({"id", "if_match", "language", "idempotency_key", "at"})
+MAX_ANZEIGE: Final = 200
+MAX_OFFEN: Final = 10
 KEIN_RECHT_FREIGABE: Final = "Vorschläge, die online wirken, bestätigt nur, wer auf der Website veröffentlichen darf."
 
 SYSTEMPROMPT: Final = """Sie sind der Assistent für die Website „{website}“ ({domain}) der Organisation „{organisation}“ \
@@ -109,7 +123,10 @@ verständlich und in der Sprache der Website ({sprachen}).
 
 @dataclass
 class Vorschlag:
-    """Ein Aufruf, der online wirkt und auf Bestätigung wartet."""
+    """
+    Ein Aufruf, der online wirkt und auf Bestätigung wartet; ``verbindung`` bindet ihn an die Verbindung, für die er
+    entstand, ``aenderungen`` sind die neuen Werte (Beschriftung, Text) zum Prüfen vor dem Bestätigen.
+    """
 
     kennung: str
     werkzeug: str
@@ -117,6 +134,8 @@ class Vorschlag:
     titel: str
     bereich: str
     aktion: str
+    verbindung: str = ""
+    aenderungen: list[tuple[str, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -153,15 +172,26 @@ def stufe_der_person(membership: Any) -> str:
     return ""
 
 
+def _mindeststufe(operation: Operation) -> str:
+    """Stufe, die eine Operation nach Methode und Art mindestens hat, gleich was die Website angibt."""
+    if operation.methode == "GET":
+        return LESEN
+    if operation.aktion in ("create", "update", "upload"):
+        return ENTWERFEN
+    return VEROEFFENTLICHEN
+
+
 def einordnen(werkzeug: Mapping[str, Any], beschreibung: Beschreibung) -> Einordnung:
-    """Stufe eines MCP-Werkzeugs: aus der Operation der Beschreibung, sonst nach ``readOnlyHint`` (lesen) bzw. höchste."""
+    """
+    Stufe eines MCP-Werkzeugs: die der Operation aus der Beschreibung, mindestens die nach Methode und Art; Werkzeuge
+    ohne Operation gelten als „veröffentlichen“ (Hinweise wie ``readOnlyHint`` stammen von der Website und zählen nicht).
+    """
     operation = beschreibung.werkzeuge.get(str(werkzeug.get("name") or ""))
-    if operation is not None:
-        return Einordnung(
-            operation.stufe if operation.stufe in (LESEN, ENTWERFEN, VEROEFFENTLICHEN) else VEROEFFENTLICHEN, operation
-        )
-    hinweise = als_dict(werkzeug.get("annotations"))
-    return Einordnung(LESEN if hinweise.get("readOnlyHint") is True else VEROEFFENTLICHEN, None)
+    if operation is None:
+        return Einordnung(VEROEFFENTLICHEN, None)
+    angegeben = operation.stufe if operation.stufe in (LESEN, ENTWERFEN, VEROEFFENTLICHEN) else VEROEFFENTLICHEN
+    mindestens = _mindeststufe(operation)
+    return Einordnung(max(angegeben, mindestens, key=stufe_rang), operation)
 
 
 def _schema_fuer_modell(schema: Any) -> dict[str, Any]:
@@ -279,6 +309,37 @@ def _vorschlag_titel(
     return text
 
 
+def verbindung_von(website: Any) -> str:
+    """Kennzeichen der Verbindung: ändert sich mit jedem Verbinden (neuer Schlüssel) und mit der Adresse."""
+    zeit = website.connected_at.isoformat() if website.connected_at else ""
+    return hashlib.sha256(f"{website.pk}|{website.api_url}|{website.mcp_url}|{zeit}".encode()).hexdigest()[:16]
+
+
+def _anzeige(wert: Any) -> str:
+    """Neuer Wert eines Felds als kurzer Text (HTML ohne Auszeichnung)."""
+    if isinstance(wert, bool):
+        return "ja" if wert else "nein"
+    if isinstance(wert, list):
+        text = ", ".join(str(w) for w in wert)
+    elif isinstance(wert, Mapping):
+        text = json.dumps(wert, ensure_ascii=False, default=str)
+    else:
+        text = beschreibung_mod.zeitpunkt(wert) if isinstance(wert, str) else ""
+        text = text or str(wert if wert is not None else "")
+    text = " ".join(strip_tags(text).split())
+    return text if len(text) <= MAX_ANZEIGE else text[: MAX_ANZEIGE - 1] + "…"
+
+
+def _aenderungen(operation: Operation | None, argumente: Mapping[str, Any]) -> list[tuple[str, str]]:
+    """Neue Werte eines Aufrufs zum Prüfen: Beschriftung des Felds und Wert, ohne Kennung und Steuerangaben."""
+    beschriftung = {f.name: str(f.label) for f in (operation.felder if operation else ())}
+    return [
+        (beschriftung.get(name, name), _anzeige(wert) or "leer")
+        for name, wert in argumente.items()
+        if name not in OHNE_ANZEIGE
+    ][:20]
+
+
 def vorschlag_merken(membership: Any, website: Any, vorschlag: Vorschlag) -> None:
     daten = {
         "werkzeug": vorschlag.werkzeug,
@@ -286,22 +347,40 @@ def vorschlag_merken(membership: Any, website: Any, vorschlag: Vorschlag) -> Non
         "titel": vorschlag.titel,
         "bereich": vorschlag.bereich,
         "aktion": vorschlag.aktion,
+        "verbindung": vorschlag.verbindung,
+        "aenderungen": [list(a) for a in vorschlag.aenderungen],
     }
     cache.set(_vorschlag_schluessel(membership, website, vorschlag.kennung), daten, VORSCHLAG_GUELTIG)
 
 
+def _kennung_gueltig(kennung: str) -> bool:
+    return bool(kennung) and kennung.isalnum() and len(kennung) <= 32
+
+
 def vorschlag_holen(membership: Any, website: Any, kennung: str) -> Vorschlag | None:
-    if not kennung or not kennung.isalnum() or len(kennung) > 32:
+    if not _kennung_gueltig(kennung):
         return None
     daten = cache.get(_vorschlag_schluessel(membership, website, kennung))
     if not isinstance(daten, dict):
         return None
+    daten = dict(daten)
+    daten["aenderungen"] = [(str(a[0]), str(a[1])) for a in daten.get("aenderungen") or [] if len(a) == 2]
     return Vorschlag(kennung=kennung, **daten)
 
 
 def vorschlag_verwerfen(membership: Any, website: Any, kennung: str) -> None:
-    if kennung and kennung.isalnum() and len(kennung) <= 32:
+    if _kennung_gueltig(kennung):
         cache.delete(_vorschlag_schluessel(membership, website, kennung))
+
+
+def offene_vorschlaege(membership: Any, website: Any, kennungen: Iterable[str]) -> list[Vorschlag]:
+    """Noch offene Vorschläge der Person (aus dem Chat mitgeschickt); Erledigte und Abgelaufene fallen weg."""
+    offen: list[Vorschlag] = []
+    for kennung in list(dict.fromkeys(kennungen))[:MAX_OFFEN]:
+        vorschlag = vorschlag_holen(membership, website, kennung)
+        if vorschlag is not None and vorschlag.verbindung == verbindung_von(website):
+            offen.append(vorschlag)
+    return offen
 
 
 def _text_aus(ergebnis: Mapping[str, Any]) -> str:
@@ -311,22 +390,43 @@ def _text_aus(ergebnis: Mapping[str, Any]) -> str:
 
 def vorschlag_ausfuehren(website: Any, membership: Any, kennung: str, *, client: WebsiteClient | None = None) -> str:
     """
-    Einen Vorschlag bestätigen und ausführen. Gibt die Meldung für die Seite zurück; der Vorschlag ist danach weg
-    (auch bei einem Fehler der Website: dann formuliert man ihn neu). ``PermissionError`` ohne Recht.
+    Einen Vorschlag bestätigen und ausführen; Meldung für die Seite. ``PermissionError`` ohne Recht.
+
+    Nur ein Aufruf zur Zeit je Vorschlag (Sperre im Cache), und nur für die Verbindung, für die er entstand. Danach ist
+    der Vorschlag weg; nur wenn offen ist, ob die Website ihn ausgeführt hat (keine oder eine unklare Antwort), bleibt
+    er: Erneutes Bestätigen schickt denselben ``Idempotency-Key``, die Website führt ihn also höchstens einmal aus.
     """
     if not membership.has_permission("website.publish"):
         raise PermissionError(KEIN_RECHT_FREIGABE)
+    if not _kennung_gueltig(kennung):
+        return VORSCHLAG_UNBEKANNT
+    sperre = _vorschlag_schluessel(membership, website, kennung) + ":laeuft"
+    if not cache.add(sperre, 1, 120):
+        return VORSCHLAG_LAEUFT
+    try:
+        return _vorschlag_senden(website, membership, kennung, client)
+    finally:
+        cache.delete(sperre)
+
+
+def _vorschlag_senden(website: Any, membership: Any, kennung: str, client: WebsiteClient | None) -> str:
     vorschlag = vorschlag_holen(membership, website, kennung)
     if vorschlag is None:
         return VORSCHLAG_UNBEKANNT
-    vorschlag_verwerfen(membership, website, kennung)
+    if vorschlag.verbindung != verbindung_von(website):
+        vorschlag_verwerfen(membership, website, kennung)
+        return VORSCHLAG_ALTE_VERBINDUNG
     client = client or WebsiteClient.fuer(website)
     argumente = dict(vorschlag.argumente)
     argumente["idempotency_key"] = f"mandari:{website.pk}:vorschlag:{kennung}"
     try:
         ergebnis = client.mcp_aufrufen(vorschlag.werkzeug, argumente)
     except WebsiteError as fehler:
+        if fehler.code in UNKLARER_AUSGANG:
+            return f"{fehler.meldung} {VORSCHLAG_OFFEN}"
+        vorschlag_verwerfen(membership, website, kennung)
         return fehler.meldung
+    vorschlag_verwerfen(membership, website, kennung)
     _protokoll(
         website, membership, vorschlag.aktion or "aktion", vorschlag.bereich, argumente.get("id"), bestaetigt=True
     )
@@ -379,6 +479,8 @@ class Lauf:
         self, operation: Operation, werkzeug: str, argumente: Mapping[str, Any], eintrag: Mapping[str, Any] | None
     ) -> bool:
         """Wirkt eine Änderung (Stufe „entwerfen“) online? Dann wird sie ein Vorschlag."""
+        if beschreibung_mod.setzt_online(argumente):
+            return True
         if operation.aktion != "update":
             return False
         sofort = {f.name for f in operation.felder if f.sofort}
@@ -446,6 +548,8 @@ class Lauf:
             titel=_vorschlag_titel(operation, name, argumente, titel, self._bereich_titel(operation)),
             bereich=operation.bereich if operation else "",
             aktion=operation.aktion if operation else name,
+            verbindung=verbindung_von(self.website),
+            aenderungen=_aenderungen(operation, argumente),
         )
         vorschlag_merken(self.membership, self.website, vorschlag)
         self.vorschlaege.append(vorschlag)
@@ -561,17 +665,20 @@ def _gespraech(
     return werkzeugtext.lesen(antwort.content, namen).text.strip()
 
 
-def beantworten(website: Any, membership: Any, nachricht: str, verlauf_signiert: str = "") -> Ergebnis:
+def beantworten(
+    website: Any, membership: Any, nachricht: str, verlauf_signiert: str = "", offen: Iterable[str] = ()
+) -> Ergebnis:
     """
     Eine Nachricht an den Assistenten: Werkzeuge der Website holen, Runden mit dem Modell, Antwort. Fehler und Grenzen
-    enden mit einem festen Hinweis, nie mit Ausnahmetexten.
+    enden mit einem festen Hinweis, nie mit Ausnahmetexten. ``offen``: Kennungen der Vorschläge, die der Chat noch
+    zeigt; die weiterhin offenen bleiben stehen.
     """
     from apps.work.motions.services import MotionAIService
     from apps.work.ris.fragen import verbrauch_buchen
 
     nachricht = (nachricht or "").strip()
     verlauf = verlauf_lesen(membership, website, verlauf_signiert)
-    ergebnis = Ergebnis()
+    ergebnis = Ergebnis(vorschlaege=offene_vorschlaege(membership, website, offen))
     if verlauf is None:
         ergebnis.hinweis = VERLAUF_ABGELAUFEN
         verlauf = []
@@ -637,7 +744,7 @@ def beantworten(website: Any, membership: Any, nachricht: str, verlauf_signiert:
         verbrauch_buchen(dienst, summe["gesamt"], summe["ein"], summe["aus"])
 
     ergebnis.schritte = lauf.schritte
-    ergebnis.vorschlaege = lauf.vorschlaege
+    ergebnis.vorschlaege = [*ergebnis.vorschlaege, *lauf.vorschlaege]
     if not text and not ergebnis.hinweis:
         ergebnis.hinweis = KEINE_ANTWORT
     if text:

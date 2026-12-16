@@ -34,7 +34,8 @@ def _angaben(me: dict[str, Any]) -> dict[str, Any]:
     """Was von ``GET /me`` gespeichert wird (ohne Unbekanntes, Texte gekürzt)."""
     schluessel = als_dict(me.get("key"))
     stufen = []
-    for eintrag in me.get("scopes") or []:
+    umfang = me.get("scopes")
+    for eintrag in umfang if isinstance(umfang, list) else []:
         if isinstance(eintrag, dict) and isinstance(eintrag.get("area"), str):
             stufen.append(
                 {
@@ -43,7 +44,8 @@ def _angaben(me: dict[str, Any]) -> dict[str, Any]:
                     "level": str(eintrag.get("level") or "")[:20],
                 }
             )
-    sprachen = [str(s)[:10] for s in me.get("languages") or [] if isinstance(s, str)][:20]
+    liste = me.get("languages")
+    sprachen = [str(s)[:10] for s in (liste if isinstance(liste, list) else []) if isinstance(s, str)][:20]
     return {
         "key": {
             "name": str(schluessel.get("name") or "")[:100],
