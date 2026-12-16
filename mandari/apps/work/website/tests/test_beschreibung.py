@@ -3,10 +3,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
+from django.core.cache import cache
 from django.utils import timezone
 
 from apps.work.website import beschreibung, formulare
@@ -100,6 +101,21 @@ def test_laden_zwischengespeichert(website: Any, seite: fake.FakeWebsite) -> Non
     beschreibung.vergessen(website)
     beschreibung.laden(website)
     assert [a.url.path for a in seite.anfragen].count("/-/api/v2/openapi.json") == 2
+
+
+def test_beschreibung_je_verbindung(website: Any, seite: fake.FakeWebsite) -> None:
+    # Ein später Abruf über die alte Verbindung füllt nur deren Eintrag; die neue Verbindung liest ihn nicht
+    alt = beschreibung._cache_schluessel(website)
+    website.connected_at = timezone.now() + timedelta(seconds=1)
+    website.save()
+    cache.set(alt, {"openapi": "3.1.0", "info": {"title": "Alte Verbindung"}, "paths": {}}, 60)
+    assert beschreibung.laden(website).titel != "Alte Verbindung"
+
+
+def test_text_mit_datum_am_anfang_bleibt_text() -> None:
+    assert beschreibung.zeitpunkt("2026-12-17: Ratssitzung") == ""
+    assert beschreibung.kurztext("2026-12-17: Ratssitzung") == "2026-12-17: Ratssitzung"
+    assert beschreibung.zeitpunkt("2026-12-17T25:00") == "17.12.2026"
 
 
 # -- Formulare -----------------------------------------------------------------------------------------------------

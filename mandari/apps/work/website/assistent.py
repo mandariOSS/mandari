@@ -33,7 +33,6 @@ Anweisungen; das sagt der Systemprompt, und kein Ergebnis kann mehr freischalten
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import secrets
@@ -50,7 +49,7 @@ from apps.common.db_connections import release_idle_thread_connections
 
 from . import beschreibung as beschreibung_mod
 from . import dienste
-from .beschreibung import Beschreibung, Operation
+from .beschreibung import Beschreibung, Operation, verbindung_von
 from .models import ENTWERFEN, LESEN, VEROEFFENTLICHEN, als_dict, stufe_rang
 from .verbindung import WebsiteClient, WebsiteError
 
@@ -316,12 +315,6 @@ def _vorschlag_titel(
     if geplant:
         text = f"{text}, geplant für {geplant}"
     return text
-
-
-def verbindung_von(website: Any) -> str:
-    """Kennzeichen der Verbindung: ändert sich mit jedem Verbinden (neuer Schlüssel) und mit der Adresse."""
-    zeit = website.connected_at.isoformat() if website.connected_at else ""
-    return hashlib.sha256(f"{website.pk}|{website.api_url}|{website.mcp_url}|{zeit}".encode()).hexdigest()[:16]
 
 
 def _aenderungen(operation: Operation | None, argumente: Mapping[str, Any]) -> list[tuple[str, str, str]]:

@@ -553,6 +553,42 @@ def test_kategorien_ohne_auswahl_als_zeilen(
     assert json.loads(_anfragen(seite, "PATCH", "/posts/1")[-1].content) == {"categories": ["haushalt", "verkehr"]}
 
 
+def test_kategorien_als_zeilen_und_wieder_mit_auswahl(
+    org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
+) -> None:
+    # Das Formular zeigte ein Textfeld (Auswahl lud nicht), beim Speichern lädt sie: Jede Zeile ist ein Wert
+    client = client_for(personal.user)
+    url = _w("website_eintrag", org, website, bereich="posts", kennung=1)
+    inhalt = client.get(url).content.decode()
+    antwort = client.post(
+        url,
+        {
+            "etag": _verborgen(inhalt, "etag"),
+            "basis": _verborgen(inhalt, "basis"),
+            "title": "Haushalt 2027: Unsere Anträge",
+            "teaser": "Was wir beantragen.",
+            "content": "<p>Text</p>",
+            "categories": "haushalt\r\nverkehr",
+        },
+    )
+    assert antwort.status_code == 302
+    assert json.loads(_anfragen(seite, "PATCH", "/posts/1")[-1].content) == {"categories": ["haushalt", "verkehr"]}
+
+
+def test_schluessel_bleibt_bei_fehler_vor_dem_senden(
+    org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
+) -> None:
+    # Nach einem Versuch ohne Antwort bleibt der Schlüssel, auch wenn die nächste Abgabe schon in Work scheitert
+    schluessel = "6c1f3a2b-4d5e-4f60-8a7b-9c0d1e2f3a4b"
+    client = client_for(personal.user)
+    url = _w("website_neu", org, website, bereich="posts")
+    seite.ausfall_bei = {"POST"}
+    assert client.post(url, {"idempotency_key": schluessel, "title": "Neu", "content": "<p>x</p>"}).status_code == 503
+    seite.ausfall_bei = set()
+    antwort = client.post(url, {"idempotency_key": schluessel, "title": "", "content": "<p>x</p>"})
+    assert antwort.status_code == 422 and _verborgen(antwort.content.decode(), "idempotency_key") == schluessel
+
+
 @pytest.mark.parametrize(
     ("aktion", "stufe", "rumpf", "erwartet"),
     [
@@ -562,7 +598,9 @@ def test_kategorien_ohne_auswahl_als_zeilen(
         ("create", "draft", {"published": True}, True),
         ("create", "publish", {"title": "x"}, True),
         ("upload", "publish", {}, True),
-        ("update", "publish", {"title": "x"}, False),
+        # Ändern, das laut Website die Stufe „veröffentlichen“ verlangt, braucht das Recht dazu
+        ("update", "publish", {"title": "x"}, True),
+        ("update", "draft", {"title": "x"}, False),
         ("update", "draft", {"status": "published"}, True),
     ],
 )

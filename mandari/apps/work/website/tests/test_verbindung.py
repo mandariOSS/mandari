@@ -215,6 +215,13 @@ def test_event_stream_mit_mehreren_datenzeilen() -> None:
     assert WebsiteClient._mcp_antwort(antwort, 1) == {"jsonrpc": "2.0", "id": 1, "result": {}}
 
 
+def test_event_stream_behaelt_zeilentrenner_in_den_daten() -> None:
+    # U+2028, U+2029 und U+0085 sind in JSON-Texten erlaubt und keine Zeilenenden des Event-Streams
+    nutzlast = '{"jsonrpc":"2.0","id":1,"result":{"text":"a\u2028b\u2029c\x85d"}}'
+    antwort = httpx.Response(200, text=f"data: {nutzlast}\r\n\r\n", headers={"Content-Type": "text/event-stream"})
+    assert WebsiteClient._mcp_antwort(antwort, 1)["result"]["text"] == "a\u2028b\u2029c\x85d"
+
+
 def test_feldfehler_in_unerwarteter_form(monkeypatch: pytest.MonkeyPatch) -> None:
     rumpf = {"errors": {"title": "fehlt"}, "detail": "Titel fehlt"}
     monkeypatch.setattr(

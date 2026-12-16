@@ -90,6 +90,17 @@ class Zeilen(forms.Textarea):
         return super().value_from_datadict(data, files, name)
 
 
+class Haken(forms.CheckboxSelectMultiple):
+    """
+    Mehrfachauswahl, die auch Zeilen liest: Das Formular kann ein Textfeld gezeigt haben, weil die Auswahl beim
+    Anzeigen nicht lud. Jede Zeile wird ein eigener Wert, gültige bleiben angehakt.
+    """
+
+    def value_from_datadict(self, data: Any, files: Any, name: str) -> Any:
+        werte = super().value_from_datadict(data, files, name) or []
+        return [zeile.strip() for wert in werte for zeile in str(wert).splitlines() if zeile.strip()]
+
+
 #: Maße von Work (wie ``c-form.field dicht``): Feld 36 px, Schrift 14 px; Textflächen ohne feste Höhe
 _RAND: Final = (
     "w-full px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm text-gray-900 "
@@ -175,7 +186,7 @@ def _formularfeld(feld: Feld, *, pflicht: bool, optionen: Sequence[tuple[str, st
     if feld.art == "verweise":
         if optionen is None:
             return forms.CharField(**gemeinsam, widget=Zeilen(attrs=_attrs(feld, rows=3, **beschrieben)))
-        return forms.MultipleChoiceField(**gemeinsam, choices=list(optionen), widget=forms.CheckboxSelectMultiple)
+        return forms.MultipleChoiceField(**gemeinsam, choices=list(optionen), widget=Haken)
     if feld.art == "liste":
         return forms.CharField(**gemeinsam, widget=Zeilen(attrs=_attrs(feld, rows=3)))
     if feld.art == "datei":

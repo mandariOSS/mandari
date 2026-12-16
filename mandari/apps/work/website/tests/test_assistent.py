@@ -338,6 +338,32 @@ def test_chat_ohne_javascript(org: Any, website: Any, personal: Any, client_for:
     assert "Entwurf angelegt, Veröffentlichen vorgeschlagen." in inhalt
 
 
+def test_offener_vorschlag_ohne_javascript(
+    org: Any,
+    website: Any,
+    personal: Any,
+    seite: fake.FakeWebsite,
+    client_for: Any,
+    mit_ki: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Bleibt der Ausgang offen, steht der Vorschlag nach der Weiterleitung wieder zum Bestätigen da
+    lauf = _lauf(website, personal)
+    lauf.ausfuehren("posts_publish", {"id": 2})
+    kennung = lauf.vorschlaege[0].kennung
+
+    def unterbrochen(self: Any, name: str, argumente: Any) -> dict[str, Any]:
+        raise WebsiteError("nicht_erreichbar")
+
+    monkeypatch.setattr(WebsiteClient, "mcp_aufrufen", unterbrochen)
+    client = client_for(personal.user)
+    url = reverse("work:website_vorschlag", kwargs={"org_slug": org.slug, "website_id": website.pk, "kennung": kennung})
+    antwort = client.post(url, {"aktion": "ausfuehren"})
+    assert antwort.status_code == 302 and antwort["Location"].endswith(f"?vorschlag={kennung}")
+    inhalt = client.get(antwort["Location"]).content.decode()
+    assert f"/vorschlag/{kennung}/" in inhalt
+
+
 def test_chat_nur_mit_bearbeitungsrecht(org: Any, website: Any, make_member: Any, client_for: Any, mit_ki: Any) -> None:
     leser = make_member(org, ["website.view"])
     client = client_for(leser.user)

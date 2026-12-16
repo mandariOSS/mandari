@@ -21,6 +21,7 @@ Die Beschreibung ist öffentlich; sie wird je Website eine Stunde zwischengespei
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Iterable, Mapping
@@ -37,7 +38,7 @@ from .models import ENTWERFEN, LESEN, VEROEFFENTLICHEN, als_dict, stufe_rang
 
 #: Zwischenspeicher der Beschreibung je Website (Sekunden)
 CACHE_SEKUNDEN: Final = 3600
-CACHE_SCHLUESSEL: Final = "work:website:beschreibung:{website}"
+CACHE_SCHLUESSEL: Final = "work:website:beschreibung:{website}:{verbindung}"
 #: Tiefe beim Auflösen von ``$ref``
 MAX_TIEFE: Final = 8
 #: Pfade, die keine Bereiche sind
@@ -455,7 +456,7 @@ def laden(website: Any, client: Any = None, *, neu: bool = False) -> Beschreibun
     """
     from .verbindung import WebsiteClient
 
-    schluessel = CACHE_SCHLUESSEL.format(website=website.pk)
+    schluessel = _cache_schluessel(website)
     dokument = None if neu else cache.get(schluessel)
     if not isinstance(dokument, dict):
         dokument = (client or WebsiteClient.fuer(website)).beschreibung()
@@ -463,9 +464,23 @@ def laden(website: Any, client: Any = None, *, neu: bool = False) -> Beschreibun
     return auswerten(dokument)
 
 
+def verbindung_von(website: Any) -> str:
+    """Kennzeichen der Verbindung: ändert sich mit jedem Verbinden (neuer Schlüssel) und mit der Adresse."""
+    zeit = website.connected_at.isoformat() if website.connected_at else ""
+    return hashlib.sha256(f"{website.pk}|{website.api_url}|{website.mcp_url}|{zeit}".encode()).hexdigest()[:16]
+
+
+def _cache_schluessel(website: Any) -> str:
+    """
+    Je Verbindung ein eigener Eintrag: Ein Abruf, der noch über die alte Verbindung läuft, füllt nach dem Wechsel nur
+    deren Eintrag, und den liest niemand mehr.
+    """
+    return CACHE_SCHLUESSEL.format(website=website.pk, verbindung=verbindung_von(website))
+
+
 def vergessen(website: Any) -> None:
     """Zwischengespeicherte Beschreibung verwerfen (Schlüssel ersetzt, Verbindung getrennt)."""
-    cache.delete(CACHE_SCHLUESSEL.format(website=website.pk))
+    cache.delete(_cache_schluessel(website))
 
 
 def titel_von(eintrag: Mapping[str, Any]) -> str:
@@ -548,6 +563,10 @@ def zeitpunkt(wert: Any) -> str:
         gelesen = None
     if isinstance(gelesen, datetime):
         return dateformat.format(timezone.localtime(gelesen) if timezone.is_aware(gelesen) else gelesen, "d.m.Y, H:i")
+    rest = wert[10:]
+    if rest and not (rest[0] in "T " and rest[1:2].isdigit()):
+        # Nach dem Datum folgt Text, kein Zeitanteil („2026-12-17: Ratssitzung“): kein Zeitpunkt
+        return ""
     try:
         gelesen = parse_date(wert[:10])
     except ValueError:

@@ -461,7 +461,8 @@ class WebsiteClient:
         """
         nutzlasten: list[str] = []
         daten: list[str] = []
-        for zeile in [*text.splitlines(), ""]:
+        # Zeilenenden sind nur CR, LF und CRLF; U+2028 und Ähnliches gehören zu den Daten
+        for zeile in [*re.split(r"\r\n|\r|\n", text), ""]:
             if not zeile:
                 if daten:
                     nutzlasten.append("\n".join(daten))

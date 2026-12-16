@@ -111,12 +111,10 @@ def _weiter(pfad: str, sprache: str = "") -> HttpResponse:
 
 def veroeffentlicht_direkt(op: Operation, rumpf: Mapping[str, Any]) -> bool:
     """
-    Wirkt der Aufruf online, gleich ob am Entwurf oder nicht? Ein Stand außer ``draft`` im Rumpf, beim Anlegen auch eine
-    Operation mit der Stufe „veröffentlichen“ (die Website legt dann keinen Entwurf an).
+    Wirkt der Aufruf online, gleich ob am Entwurf oder nicht? Ein Stand außer ``draft`` im Rumpf oder eine Operation,
+    die laut Website die Stufe „veröffentlichen“ verlangt (Anlegen ohne Entwurf, Ändern, das veröffentlicht).
     """
-    if beschreibung.setzt_online(rumpf):
-        return True
-    return op.aktion in ("create", "upload") and stufe_rang(op.stufe) > stufe_rang(ENTWERFEN)
+    return beschreibung.setzt_online(rumpf) or stufe_rang(op.stufe) > stufe_rang(ENTWERFEN)
 
 
 def stand(eintrag: Mapping[str, Any]) -> tuple[str, str]:
@@ -481,8 +479,12 @@ class WebsiteUebersichtView(WebsiteMixin, TemplateView):
         ]
         kontext["assistent"] = assistent_verfuegbar(self.website, eigene.membership)
         if kontext["assistent"] and "chat" not in kontext:
+            # ``?vorschlag=``: ein offener Vorschlag nach einer Bestätigung ohne JavaScript (nur eigene, gültige)
+            offen = assistent.offene_vorschlaege(
+                eigene.membership, self.website, [str(k) for k in self.request.GET.getlist("vorschlag")]
+            )
             kontext["chat"] = assistent.Ergebnis(
-                verlauf=assistent.verlauf_signieren(eigene.membership, self.website, [])
+                vorschlaege=offen, verlauf=assistent.verlauf_signieren(eigene.membership, self.website, [])
             )
         return kontext
 
@@ -534,9 +536,9 @@ class WebsiteVorschlagView(WebsiteMixin, TemplateView):
         else:
             meldung = assistent.vorschlag_ausfuehren(self.website, ansicht.membership, kennung, client=self.client)
             ok = meldung.startswith("Erledigt")
+        # Bleibt der Vorschlag offen (Ausgang unklar), steht er mit der Meldung wieder zum Bestätigen da
+        offen = assistent.offene_vorschlaege(ansicht.membership, self.website, [kennung])
         if ansicht.is_htmx:
-            # Bleibt der Vorschlag offen (Ausgang unklar), steht er mit der Meldung wieder zum Bestätigen da
-            offen = assistent.offene_vorschlaege(ansicht.membership, self.website, [kennung])
             return self.render_to_response(
                 {
                     "meldung": meldung,
@@ -548,7 +550,10 @@ class WebsiteVorschlagView(WebsiteMixin, TemplateView):
                 }
             )
         (messages.success if ok else messages.error)(request, meldung)
-        return redirect("work:website_uebersicht", org_slug=ansicht.organization.slug, website_id=self.website.pk)
+        ziel = reverse(
+            "work:website_uebersicht", kwargs={"org_slug": ansicht.organization.slug, "website_id": self.website.pk}
+        )
+        return redirect(f"{ziel}?{urlencode({'vorschlag': kennung})}" if offen else ziel)
 
 
 # -- Bereiche und Einträge -----------------------------------------------------------------------------------------
@@ -700,17 +705,19 @@ class WebsiteEintragNeuView(WebsiteMixin, TemplateView):
         except WebsiteError as fehler:
             return self.stoerung(fehler)
         formular = formulare.WebsiteFormular(request.POST, request.FILES, felder=op.felder, optionen=optionen)
+        schluessel = _schluessel(request, self.website, f"{bereich.kennung}:anlegen")
+        # Bei Fehlern vor dem Senden bleibt der Schlüssel: Er kann aus einem Versuch ohne Antwort stammen (503)
+        gesendet = schluessel.rsplit(":", 1)[-1]
         if not self.schluessel_darf(bereich.kennung, ENTWERFEN):
             formular.add_error(None, KEIN_ENTWURF)
-            return self._antwort(formular, bereich, sprache, status=403)
+            return self._antwort(formular, bereich, sprache, status=403, idempotenz=gesendet)
         if not formular.is_valid():
-            return self._antwort(formular, bereich, sprache, status=422)
+            return self._antwort(formular, bereich, sprache, status=422, idempotenz=gesendet)
         rumpf = formulare.nutzdaten(formular)
         if veroeffentlicht_direkt(op, rumpf) and not self.darf("website.publish"):
             formular.add_error(None, WIRKT_ONLINE)
-            return self._antwort(formular, bereich, sprache, status=403)
+            return self._antwort(formular, bereich, sprache, status=403, idempotenz=gesendet)
         params = {"language": sprache} if sprache and "language" in op.abfrage else None
-        schluessel = _schluessel(request, self.website, f"{bereich.kennung}:anlegen")
         try:
             if op.multipart:
                 dateien = _datei(formular)
@@ -735,7 +742,6 @@ class WebsiteEintragNeuView(WebsiteMixin, TemplateView):
                 formular.add_error(None, NICHT_GESENDET.format(meldung=fehler.meldung))
                 if op.multipart:
                     formular.add_error(None, DATEI_ERNEUT)
-                gesendet = schluessel.rsplit(":", 1)[-1]
                 return self._antwort(formular, bereich, sprache, status=503, idempotenz=gesendet)
             return self.stoerung(fehler)
         daten = antwort.daten if isinstance(antwort.daten, Mapping) else {}
