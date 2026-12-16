@@ -162,9 +162,18 @@ def test_vorschlag_zeigt_neue_werte(website: Any, personal: Any, seite: fake.Fak
     lauf = _lauf(website, personal)
     lauf.ausfuehren("events_update", {"id": 10, "title": "Ratssitzung (verlegt)"})
     (vorschlag,) = lauf.vorschlaege
-    assert vorschlag.aenderungen == [("Titel", "Ratssitzung (verlegt)")]
+    assert vorschlag.aenderungen == [("Titel", "Ratssitzung (verlegt)", "")]
     gemerkt = assistent.vorschlag_holen(personal, website, vorschlag.kennung)
     assert gemerkt is not None and gemerkt.aenderungen == vorschlag.aenderungen
+
+
+def test_vorschlag_zeigt_html_vollstaendig(website: Any, personal: Any, seite: fake.FakeWebsite) -> None:
+    lauf = _lauf(website, personal)
+    text = '<p>Mehr unter <a href="https://beispiel.example/ziel">diesem Link</a></p>'
+    lauf.ausfuehren("events_update", {"id": 10, "description": text, "language": "de"})
+    (vorschlag,) = lauf.vorschlaege
+    assert ("Beschreibung", "Mehr unter diesem Link", text) in vorschlag.aenderungen
+    assert ("Sprachfassung", "de", "") in vorschlag.aenderungen
 
 
 def test_vorschlag_gilt_nur_fuer_seine_verbindung(website: Any, personal: Any, seite: fake.FakeWebsite) -> None:

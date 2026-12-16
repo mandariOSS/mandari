@@ -417,7 +417,7 @@ class WebsiteClient:
             not isinstance(daten, dict)
             or not isinstance(daten.get("site"), dict)
             or not isinstance(daten.get("scopes"), list)
-            or not isinstance(daten.get("languages") or [], list)
+            or not isinstance(daten.get("languages", []), list)
         ):
             raise WebsiteError("keine_schnittstelle")
         return daten

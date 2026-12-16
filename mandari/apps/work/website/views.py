@@ -55,8 +55,9 @@ from .verbindung import WebsiteClient, WebsiteError
 ORDNER: Final = "work/website/"
 #: Einträge je Seite einer Liste
 SEITE_GROESSE: Final = 25
-#: Höchstens so viele Einträge als Auswahl in Verweisfeldern (Titelbild, Kategorien …)
+#: Einträge je Abruf für die Auswahl in Verweisfeldern (Titelbild, Kategorien …) und höchstens so viele insgesamt
 MAX_OPTIONEN: Final = 100
+MAX_OPTIONEN_GESAMT: Final = 500
 #: Kennung eines Eintrags in der Adresse
 _KENNUNG: Final = re.compile(r"[A-Za-z0-9_.~-]{1,100}")
 #: Angaben eines Eintrags, die Liste und Kopf zeigen, nicht die Angaben
@@ -95,6 +96,7 @@ KONFLIKT_OHNE_BASIS: Final = (
     "erneut eintragen."
 )
 NICHT_GESENDET: Final = "{meldung} Ihre Eingaben sind noch da; bitte gleich noch einmal senden."
+DATEI_ERNEUT: Final = "Die Datei bitte erneut auswählen."
 #: Fehler der Website, nach denen die Eingaben im Formular bleiben (Website nicht erreichbar, überlastet, unklar)
 VORUEBERGEHEND: Final = frozenset({"nicht_erreichbar", "ueberlastet", "antwort"})
 
@@ -274,8 +276,29 @@ class WebsiteMixin(WorkViewMixin):
         antwort: HttpResponse = ansicht.render_to_response(kontext, status=status)
         return antwort
 
+    def _auswahl_laden(self, liste: Operation, sprache: str) -> list[Any] | None:
+        """
+        Einträge eines Zielbereichs für die Auswahl, seitenweise bis ``MAX_OPTIONEN_GESAMT``; ``None``, wenn schon die
+        erste Seite scheitert (dann freie Eingabe). Scheitert eine spätere Seite, bleibt es bei den geladenen.
+        """
+        eintraege: list[Any] = []
+        while len(eintraege) < MAX_OPTIONEN_GESAMT:
+            params: dict[str, Any] = {"limit": MAX_OPTIONEN}
+            if eintraege:
+                params["offset"] = len(eintraege)
+            if sprache and "language" in liste.abfrage:
+                params["language"] = sprache
+            try:
+                seite = _eintraege(self.client.anfrage("GET", liste.pfad, params=params).daten)
+            except WebsiteError:
+                return eintraege or None
+            eintraege.extend(seite)
+            if len(seite) < MAX_OPTIONEN or "offset" not in liste.abfrage:
+                break
+        return eintraege
+
     def optionen(self, felder: tuple[Any, ...], sprache: str = "") -> dict[str, list[tuple[str, str]]]:
-        """Auswahl für Verweisfelder aus den Listen der Zielbereiche (je Bereich ein Aufruf; Fehler: freie Eingabe)."""
+        """Auswahl für Verweisfelder aus den Listen der Zielbereiche (je Bereich einmal; Fehler: freie Eingabe)."""
         ergebnis: dict[str, list[tuple[str, str]]] = {}
         geladen: dict[str, list[Any] | None] = {}
         for feld in felder:
@@ -286,14 +309,7 @@ class WebsiteMixin(WorkViewMixin):
                 liste = ziel.op("list") if ziel else None
                 eintraege: list[Any] | None = None
                 if ziel is not None and liste is not None and self.schluessel_darf(ziel.kennung, LESEN):
-                    params: dict[str, Any] = {"limit": MAX_OPTIONEN}
-                    if sprache and "language" in liste.abfrage:
-                        params["language"] = sprache
-                    try:
-                        daten = self.client.anfrage("GET", liste.pfad, params=params).daten
-                        eintraege = _eintraege(daten)
-                    except WebsiteError:
-                        eintraege = None
+                    eintraege = self._auswahl_laden(liste, sprache)
                 geladen[feld.verweis] = eintraege
             if geladen[feld.verweis] is not None:
                 ergebnis[feld.name] = formulare.optionen_aus(geladen[feld.verweis] or [], feld)
@@ -708,9 +724,12 @@ class WebsiteEintragNeuView(WebsiteMixin, TemplateView):
             if fehler.code in ("kein_recht", "konflikt"):
                 formular.add_error(None, fehler.meldung)
                 return self._antwort(formular, bereich, sprache, status=409 if fehler.code == "konflikt" else 403)
-            if fehler.code in VORUEBERGEHEND and not op.multipart:
+            if fehler.code in VORUEBERGEHEND:
                 # Ausgang offen: Eingaben und Idempotenzschlüssel bleiben, erneutes Senden legt höchstens einmal an
+                # (eine Datei wählt man im Browser erneut aus)
                 formular.add_error(None, NICHT_GESENDET.format(meldung=fehler.meldung))
+                if op.multipart:
+                    formular.add_error(None, DATEI_ERNEUT)
                 gesendet = schluessel.rsplit(":", 1)[-1]
                 return self._antwort(formular, bereich, sprache, status=503, idempotenz=gesendet)
             return self.stoerung(fehler)

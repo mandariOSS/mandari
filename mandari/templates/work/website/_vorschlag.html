@@ -1,7 +1,8 @@
 {% comment %}
 Vorschlag des KI-Assistenten, der online wirkt (veröffentlichen, zurückziehen, Änderung an einem veröffentlichten
 Eintrag), Issue #1961: bestätigen oder verwerfen (WebsiteVorschlagView, Recht website.publish). Mit HTMX ersetzt das
-Ergebnis den Vorschlag. Die neuen Werte (vorschlag.aenderungen) stehen darunter, damit man prüft, was online geht.
+Ergebnis den Vorschlag. Die neuen Werte (vorschlag.aenderungen) stehen darunter, damit man prüft, was online geht;
+lange Werte und HTML lassen sich vollständig aufklappen (als Quelltext, mit Linkzielen).
 Kontext: vorschlag (assistent.Vorschlag), website, organization, darf_veroeffentlichen – nach der Antwort meldung und
 ok, dazu vorschlag, wenn er offen bleibt (Ausgang unklar).
 {% endcomment %}
@@ -11,7 +12,7 @@ ok, dazu vorschlag, wenn er offen bleibt (Ausgang unklar).
     <p class="text-sm font-medium text-gray-900 dark:text-white">Vorschlag: {{ vorschlag.titel }}</p>
     {% if vorschlag.aenderungen %}
     <dl class="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs text-gray-700 dark:text-gray-300" aria-label="Neue Werte">
-        {% for name, wert in vorschlag.aenderungen %}<dt class="text-gray-600 dark:text-gray-400">{{ name }}</dt><dd class="break-words">{{ wert }}</dd>{% endfor %}
+        {% for name, wert, voll in vorschlag.aenderungen %}<dt class="text-gray-600 dark:text-gray-400">{{ name }}</dt><dd class="break-words">{{ wert }}{% if voll %}<details class="mt-0.5"><summary class="cursor-pointer text-gray-600 dark:text-gray-400">Vollständig ansehen</summary><pre class="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-gray-800 dark:text-gray-200">{{ voll }}</pre></details>{% endif %}</dd>{% endfor %}
     </dl>
     {% endif %}
     {% if darf_veroeffentlichen %}

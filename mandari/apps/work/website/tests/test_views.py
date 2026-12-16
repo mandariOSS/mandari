@@ -406,6 +406,33 @@ def test_anlegen_ohne_antwort_behaelt_schluessel(
     assert [e["title"] for e in seite.eintraege["posts"].values()].count("Neu") == 1
 
 
+def test_hochladen_ohne_antwort_behaelt_eingaben(
+    org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
+) -> None:
+    schluessel = "0b7f4c1e-2d6a-4e8b-9f3c-5a1d2e3f4a5b"
+    seite.ausfall_bei = {"POST"}
+    datei = SimpleUploadedFile("plakat.pdf", b"%PDF-1.4 test", content_type="application/pdf")
+    antwort = client_for(personal.user).post(
+        _w("website_neu", org, website, bereich="media"),
+        {"idempotency_key": schluessel, "file": datei, "alt": "Plakat zur Sitzung"},
+    )
+    assert antwort.status_code == 503
+    inhalt = antwort.content.decode()
+    assert "Die Datei bitte erneut auswählen." in inhalt and 'value="Plakat zur Sitzung"' in inhalt
+    assert _verborgen(inhalt, "idempotency_key") == schluessel
+
+
+def test_auswahl_ueber_mehrere_seiten(
+    org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
+) -> None:
+    for kennung in range(200, 360):
+        seite.eintraege["media"][kennung] = {"id": kennung, "kind": "image", "title": f"Bild {kennung}", "alt": ""}
+    inhalt = client_for(personal.user).get(_w("website_neu", org, website, bereich="posts")).content.decode()
+    assert 'value="359"' in inhalt
+    offsets = [a.url.params.get("offset") for a in _anfragen(seite, "GET", "/media")]
+    assert offsets == [None, "100"]
+
+
 def test_bestehende_kategorie_ausserhalb_der_auswahl(
     org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
 ) -> None:

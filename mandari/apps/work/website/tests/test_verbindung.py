@@ -226,9 +226,9 @@ def test_feldfehler_in_unerwarteter_form(monkeypatch: pytest.MonkeyPatch) -> Non
     assert [f.text for f in fehler.value.felder] == ["Titel fehlt"]
 
 
-@pytest.mark.parametrize("feld", ["scopes", "languages"])
-def test_me_mit_falschen_listen(monkeypatch: pytest.MonkeyPatch, feld: str) -> None:
-    me = {"site": {"domain": fake.DOMAIN}, "scopes": [], "languages": ["de"], feld: 1}
+@pytest.mark.parametrize(("feld", "wert"), [("scopes", 1), ("scopes", 0), ("languages", 1), ("languages", 0)])
+def test_me_mit_falschen_listen(monkeypatch: pytest.MonkeyPatch, feld: str, wert: int) -> None:
+    me = {"site": {"domain": fake.DOMAIN}, "scopes": [], "languages": ["de"], feld: wert}
     monkeypatch.setattr(
         verbindung, "transport", lambda **_: httpx.MockTransport(lambda r: httpx.Response(200, json=me))
     )
