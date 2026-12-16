@@ -39,9 +39,7 @@ from urllib.parse import urlencode, urlsplit
 
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth import get_user_model
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db import transaction
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase, JsonResponse, QueryDict
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -51,7 +49,7 @@ from django.views import View
 from django.views.decorators.csrf import csrf_exempt
 from oauth2_provider import views as dot_views
 from oauth2_provider.exceptions import OAuthToolkitError
-from oauth2_provider.models import get_access_token_model, get_application_model, get_grant_model
+from oauth2_provider.models import get_application_model
 from oauth2_provider.settings import oauth2_settings
 from oauth2_provider.views.mixins import OAuthLibMixin
 from oauthlib.common import Request as OAuthlibRequest
@@ -159,29 +157,25 @@ def _proof(request: HttpRequest) -> str:
     return str(request.GET.get(reauth.PROOF_PARAM, ""))
 
 
+def _login_for(request: HttpRequest) -> bool:
+    """
+    Hat die Person sich für genau diese Anfrage angemeldet (:func:`.reauth.login_for`)? Einmal je Aufruf bestimmt:
+    Läuft die Geltung während des Aufrufs ab, sehen Vorprüfung, Anmeldestatus und Antwort trotzdem dasselbe.
+    """
+    known = getattr(request, "_oidc_login_for", None)
+    if known is None:
+        known = reauth.login_for(request, *_request_ids(request), _proof(request))
+        request._oidc_login_for = known  # type: ignore[attr-defined]  # je Anfrage nur einmal bestimmen
+    return bool(known)
+
+
 def _login_needed_for_request(request: HttpRequest) -> bool:
     """
     Braucht die Anfrage eine Anmeldung für sich selbst? Bei öffentlichen Clients immer, bis die Person sich für genau
-    diese Anfrage angemeldet hat (:func:`.reauth.login_for`): Client-ID und Rückweg einer App sind öffentlich
-    (RFC 8252, Abschnitt 8.6).
+    diese Anfrage angemeldet hat (:func:`_login_for`): Client-ID und Rückweg einer App sind öffentlich (RFC 8252,
+    Abschnitt 8.6).
     """
-    return _public_client(request) and not reauth.login_for(request, *_request_ids(request), _proof(request))
-
-
-def _code_since_login(request: HttpRequest, token: str) -> bool:
-    """
-    Hat die Person seit ihrer Anmeldung für die Anfrage (:func:`.reauth.logged_in_at`) schon einen Code dieser
-    Anwendung bekommen? Nachweis aus der Datenbank: ein offener Code oder ein Token aus einem eingelösten Code, nicht
-    aus einer Erneuerung. Unbekannter Zeitpunkt zählt als ja.
-    """
-    since = reauth.logged_in_at(request, token)
-    if since is None:
-        return True
-    issued = {"user": request.user, "application__client_id": _request_ids(request)[0], "created__gte": since}
-    return bool(
-        get_grant_model().objects.filter(**issued).exists()
-        or get_access_token_model().objects.filter(source_refresh_token__isnull=True, **issued).exists()
-    )
+    return _public_client(request) and not _login_for(request)
 
 
 def _silent_public(request: HttpRequest) -> bool:
@@ -266,27 +260,22 @@ class AuthorizeView(dot_views.AuthorizationView):  # type: ignore[misc]  # Bibli
     def _answer(self, request: HttpRequest, respond: Callable[[], HttpResponseBase]) -> HttpResponseBase:
         """
         Antwort auf eine Anfrage, für die die Person sich angemeldet hat (öffentliche Clients): Nur eine Antwort
-        verbraucht die Anmeldung. Gab es seit der Anmeldung schon einen Code (:func:`_code_since_login`), geht es zur
-        Anmeldung. Parallele Aufrufe derselben Person warten an der Sperre ihrer Zeile in der Datenbank, bis der erste
-        seinen Code gespeichert hat, und sehen ihn dann; die Sperre im Cache (:func:`.reauth.reserve`) weist sie schon
-        vorher ab. Endet die Antwort mit dem Rückweg zur Anwendung (Code oder Fehler), gilt die Anmeldung nicht
-        weiter; die Zustimmungsseite gibt sie für ihr Formular wieder frei.
+        verbraucht die Anmeldung. Ihre Kennung sperrt :func:`.reauth.reserve` dauerhaft in der Datenbank; ist sie schon
+        gesperrt (paralleler Aufruf, Wiederholung), geht es zur Anmeldung. Endet die Antwort mit dem Rückweg zur
+        Anwendung (Code oder Fehler), gilt die Anmeldung nicht weiter; die Zustimmungsseite gibt sie für ihr Formular
+        wieder frei. Ohne Anmeldung für die Anfrage antwortet die Bibliothek nur auf ``prompt=login`` (zur Anmeldung)
+        und ``prompt=none`` (``login_required``), alles andere geht zur Anmeldung.
         """
-        token = _proof(request)
-        for_request = (
-            _public_client(request)
-            and not _silent_public(request)
-            and reauth.login_for(request, *_request_ids(request), token)
-        )
-        if not for_request:
+        if not _public_client(request) or _silent_public(request):
             return respond()
-        with transaction.atomic():
-            get_user_model().objects.select_for_update().only("pk").get(pk=request.user.pk)
-            if _code_since_login(request, token) or not reauth.reserve(token):
-                return self.handle_prompt_login()
-            response = respond()
+        if not _login_for(request):
+            return respond() if "login" in _prompt(request) else self.handle_prompt_login()
+        client_id, token = _request_ids(request)[0], _proof(request)
+        if not reauth.reserve(client_id, token):
+            return self.handle_prompt_login()
+        response = respond()
         if response.status_code == 200:
-            reauth.release(token)
+            reauth.release(client_id, token)
         else:
             reauth.consume(request, token)
         return response

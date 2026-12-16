@@ -61,9 +61,9 @@ Partner und Dienste trägt die Plattform-Administration im Admin unter „OIDC-A
   native Apps, dürfen nach RFC 8252 auch auf ein eigenes Schema mit umgekehrtem Domainnamen zurückleiten, etwa
   `de.mandari.app:/oauth/callback` (ohne Host, ein Schrägstrich). Schemas ohne Punkt wie `meineapp:` gehen nicht,
   weil jede andere App auf dem Gerät sie ebenfalls beanspruchen kann. Öffentliche Anwendungen bekommen einen Code
-  nur nach einer Anmeldung für genau diese Anfrage (Passwort oder Passkey, dazu der zweite Faktor, falls
-  eingerichtet), auch wenn die Person im Browser schon angemeldet ist. Diese Anmeldung gilt für einen Code und
-  höchstens zehn Minuten.
+  nur nach einer Anmeldung an der Anmeldeseite von mandari für genau diese Anfrage (Passwort oder Passkey, dazu der
+  zweite Faktor, falls eingerichtet), auch wenn die Person im Browser schon angemeldet ist. Diese Anmeldung gilt für
+  einen Code und höchstens zehn Minuten.
 - **Erlaubte Scopes**: mehr kann die Anwendung nicht anfordern
 
 Die Anwendung erhält Client-ID und gegebenenfalls Client-Secret. Das Secret steht nur beim Anlegen im Klartext

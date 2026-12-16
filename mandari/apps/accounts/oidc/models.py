@@ -399,7 +399,8 @@ class OAuthApplication(AbstractApplication):  # type: ignore[misc]  # Bibliothek
 class OAuthClientAssertion(models.Model):
     """
     Angenommene Client-Assertion (``private_key_jwt``, RFC 7523, Abschnitt 3): ihre Kennung ``jti`` ist bis zum Ablauf
-    gesperrt, eine zweite Nutzung wird abgelehnt.
+    gesperrt, eine zweite Nutzung wird abgelehnt. Ebenso hier gesperrt: verbrauchte Anmeldungen für eine Anfrage eines
+    öffentlichen Clients (``jti`` = ``anmeldung:`` und die Prüfsumme der Kennung, :func:`.reauth.reserve`).
 
     Ohne Fremdschlüssel (nur die Client-ID): Ein älteres Image, das die Tabelle nicht kennt, kann Anwendungen weiter
     löschen. Abgelaufene Einträge räumt das Annehmen neuer Assertions weg.

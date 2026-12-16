@@ -166,6 +166,7 @@ def complete_login(request, user, remember: bool, *, second_factor: bool = False
     from .oidc import reauth as oidc_reauth
 
     auth_login(request, user)
+    oidc_reauth.mark_login_for_requests(request)
     if second_factor:
         oidc_reauth.mark_second_factor(request)
     # Ohne „Angemeldet bleiben" endet die Session mit dem Browser, sonst nach 30 Tagen

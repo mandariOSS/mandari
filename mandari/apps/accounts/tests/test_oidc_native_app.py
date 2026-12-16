@@ -15,16 +15,15 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from typing import Any
+from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
-from django.db import connection
 from django.test import Client
-from django.test.utils import CaptureQueriesContext
-from oauth2_provider.models import get_grant_model
+from oauth2_provider.models import get_access_token_model, get_grant_model
 
 from apps.accounts.models import User
 from apps.accounts.oidc import catalog, reauth
@@ -145,9 +144,9 @@ def _zur_anmeldung(antwort: Any) -> str:
 
 
 def _anmelden_fuer_anfrage(client: Client, person: User, app: OAuthApplication, challenge: str, **weitere: str) -> Any:
-    """Anfrage stellen, an der Anmeldeseite anmelden und zurück zur Anfrage."""
+    """Anfrage stellen, an der Anmeldeseite von mandari anmelden und zurück zur Anfrage."""
     weiter = _zur_anmeldung(_autorisieren(client, app, challenge, **weitere))
-    client.force_login(person)
+    password_step(client, person, weiter)
     return client.get(weiter)
 
 
@@ -277,7 +276,7 @@ class TestAnmeldungJeAnfrage:
         app.save()
         client = Client()
         weiter = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1]))
-        client.force_login(person)
+        password_step(client, person, weiter)
         # Eine zweite Anfrage in derselben Sitzung: Die Anmeldung gilt nicht für sie
         _zur_anmeldung(_autorisieren(client, app, h.pkce()[1], state="fremde-app"))
         assert "code" in _rueckweg(client.get(weiter))
@@ -287,7 +286,7 @@ class TestAnmeldungJeAnfrage:
         app.save()
         client = Client()
         weiter = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1]))
-        client.force_login(person)
+        password_step(client, person, weiter)
         h.anmeldung_zurueckdatieren(client, reauth.LOGIN_FOR_SECONDS + 1)
         _zur_anmeldung(client.get(weiter))
 
@@ -317,7 +316,7 @@ class TestAnmeldungJeAnfrage:
         client = Client()
         challenge = h.pkce()[1]
         weiter = _zur_anmeldung(_autorisieren(client, app, challenge))
-        client.force_login(person)
+        password_step(client, person, weiter)
         still = _autorisieren(client, app, challenge, prompt="none")
         assert "code=" not in still.get("Location", "")
         # Auch mit der Kennung des Rückwegs: still gibt es keinen Code, und die Anmeldung bleibt unverbraucht
@@ -331,25 +330,25 @@ class TestAnmeldungJeAnfrage:
         app.save()
         client = Client()
         weiter = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1]))
-        client.force_login(person)
+        password_step(client, person, weiter)
         # Ein paralleler Aufruf desselben Rückwegs hält die Sperre schon
-        assert reauth.reserve(h.parse_qs_first(weiter, reauth.PROOF_PARAM))
+        assert reauth.reserve(app.client_id, h.parse_qs_first(weiter, reauth.PROOF_PARAM))
         _zur_anmeldung(client.get(weiter))
 
-    @pytest.mark.parametrize("eingeloest", [False, True])
-    def test_zurueckgeschriebene_kennung_ohne_sperre_gibt_keinen_zweiten_code(
-        self, anbieter: None, person: User, eingeloest: bool
+    @pytest.mark.parametrize("stand", ["offen", "eingeloest", "widerrufen"])
+    def test_zurueckgeschriebene_kennung_gibt_keinen_zweiten_code(
+        self, anbieter: None, person: User, stand: str
     ) -> None:
         app = _app()
         app.save()
         client = Client()
         verifier, challenge = h.pkce()
         weiter = _zur_anmeldung(_autorisieren(client, app, challenge))
-        client.force_login(person)
+        password_step(client, person, weiter)
         # Sitzungsstand vor der Antwort, wie ihn ein paralleler Aufruf noch hält
         frueher = dict(client.session[reauth.REQUESTED_KEY])
         code = _rueckweg(client.get(weiter))["code"]
-        if eingeloest:
+        if stand != "offen":
             tokens = Client().post(
                 "/oauth/token/",
                 {
@@ -361,30 +360,48 @@ class TestAnmeldungJeAnfrage:
                 },
             )
             assert tokens.status_code == 200, tokens.content
-        # Der parallele Aufruf schreibt seinen Stand zurück, und der Cache hat die Sperre verdrängt
+        if stand == "widerrufen":
+            # Wie „Verbundene Anwendungen“ beim Widerruf: Codes und Tokens sind gelöscht
+            get_grant_model().objects.filter(user=person).delete()
+            get_access_token_model().objects.filter(user=person).delete()
+        # Ein paralleler Aufruf schreibt seinen älteren Stand zurück, und der Cache ist leer
         session = client.session
         session[reauth.REQUESTED_KEY] = frueher
         session.save()
         cache.clear()
         _zur_anmeldung(client.get(weiter))
 
-    def test_parallele_aufrufe_warten_auf_den_gespeicherten_code(self, anbieter: None, person: User) -> None:
-        if not connection.features.has_select_for_update:
-            pytest.skip("Zeilensperren gibt es nur mit PostgreSQL")
+    def test_anmeldung_auf_anderem_weg_gibt_die_anfrage_nicht_frei(self, anbieter: None, person: User) -> None:
         app = _app()
         app.save()
         client = Client()
         weiter = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1]))
+        # Angemeldet, aber nicht an der Anmeldeseite von mandari (etwa über den Anmeldedienst eines Mandanten)
         client.force_login(person)
-        with CaptureQueriesContext(connection) as abfragen:
-            assert "code" in _rueckweg(client.get(weiter))
-        sql = [abfrage["sql"] for abfrage in abfragen.captured_queries]
-        personen = User._meta.db_table
-        codes = get_grant_model()._meta.db_table
-        sperre = next(i for i, text in enumerate(sql) if "FOR UPDATE" in text and personen in text)
-        gespeichert = next(i for i, text in enumerate(sql) if text.startswith(f'INSERT INTO "{codes}"'))
-        # Erst die Zeile der Person sperren, dann prüfen und den Code speichern: Ein paralleler Aufruf sieht ihn
-        assert sperre < gespeichert
+        _zur_anmeldung(client.get(weiter))
+
+    def test_zwei_browsersitzungen_derselben_person(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        erste, zweite = Client(), Client()
+        weiter_erste = _zur_anmeldung(_autorisieren(erste, app, h.pkce()[1]))
+        password_step(erste, person, weiter_erste)
+        # Die zweite Sitzung meldet sich danach an und bekommt ihren Code zuerst
+        assert "code" in _rueckweg(_anmelden_fuer_anfrage(zweite, person, app, h.pkce()[1]))
+        assert "code" in _rueckweg(erste.get(weiter_erste))
+
+    def test_geltung_wird_je_aufruf_einmal_bestimmt(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        client = Client()
+        weiter = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1]))
+        password_step(client, person, weiter)
+        # Liefe die Geltung mitten im Aufruf ab, sähen Vorprüfung und Antwort trotzdem dasselbe
+        with mock.patch.object(reauth, "login_for", side_effect=[True, False, False]) as pruefung:
+            antwort = client.get(weiter)
+        assert pruefung.call_count == 1
+        assert "code" in _rueckweg(antwort)
+        _zur_anmeldung(client.get(weiter))
 
     def test_anmeldung_fuer_anderes_gibt_die_anfrage_nicht_frei(self, anbieter: None, person: User) -> None:
         app = _app()
@@ -393,7 +410,7 @@ class TestAnmeldungJeAnfrage:
         challenge = h.pkce()[1]
         # Eine Anfrage wartet auf die Anmeldung; die Person meldet sich in derselben Browsersitzung für etwas anderes an
         weiter = _zur_anmeldung(_autorisieren(client, app, challenge))
-        client.force_login(person)
+        password_step(client, person)
         # Wer die Anfrage erneut stellt, kennt die Kennung des Rückwegs nicht; sie wartet dann wieder auf eine Anmeldung
         _zur_anmeldung(_autorisieren(client, app, challenge))
         _zur_anmeldung(client.get(weiter))
@@ -412,7 +429,7 @@ class TestAnmeldungJeAnfrage:
         app.save()
         client = Client()
         weiter = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1]))
-        client.force_login(person)
+        password_step(client, person, weiter)
         kennung = h.parse_qs_first(weiter, reauth.PROOF_PARAM)
         _zur_anmeldung(client.get(weiter.replace(kennung, "erfunden")))
         # Die Kennung gehört zu genau dieser Anfrage
@@ -423,7 +440,7 @@ class TestAnmeldungJeAnfrage:
         app.save()
         client = Client()
         weiter = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1]))
-        client.force_login(person)
+        password_step(client, person, weiter)
         seite = client.get(weiter)
         assert seite.status_code == 200
         form = seite.context["form"]
@@ -441,7 +458,7 @@ class TestAnmeldungJeAnfrage:
         for nummer in range(reauth.MAX_PENDING + 5):
             _zur_anmeldung(_autorisieren(client, app, challenge, state=f"s{nummer}"))
         weiter = _zur_anmeldung(_autorisieren(client, app, challenge, state="jetzt"))
-        client.force_login(person)
+        password_step(client, person, weiter)
         assert "code" in _rueckweg(client.get(weiter))
 
     def test_kontowechsel_eine_anmeldung_genuegt(self, anbieter: None, person: User) -> None:
@@ -467,7 +484,7 @@ class TestAnmeldungJeAnfrage:
         client = Client()
         # Konto A meldet sich für Anfrage 1 an; deren Rückweg ist noch nicht aufgerufen
         erste = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1], state="erste"))
-        client.force_login(person)
+        password_step(client, person, erste)
         # Anfrage 2 führt zur Anmeldung; dort meldet sich Konto B an
         zweite = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1], state="zweite"))
         password_step(client, andere, zweite)

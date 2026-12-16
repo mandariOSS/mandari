@@ -13,15 +13,14 @@ Dann gilt bis zur nächsten Anmeldung jede Anfrage als offen.
 
 Öffentliche Clients wie eine App bekommen einen Code nur nach einer Anmeldung für genau ihre Anfrage, nie aus einer
 bestehenden Sitzung (:func:`request_login_for`, :func:`login_for`). Der Rückweg von der Anmeldeseite trägt dafür eine
-zufällige Kennung (:data:`PROOF_PARAM`), die nur der Browser kennt. Sie gilt, wenn eine Anmeldung in dieser Sitzung
-nach der Anforderung stattfand (vermerkt beim Signal ``user_logged_in``), höchstens :data:`LOGIN_FOR_SECONDS` danach,
-und nicht länger zurückliegt. Eine
-Anmeldung für etwas anderes in derselben Browsersitzung gibt eine offene Anfrage also nicht frei: Wer die Anfrage
-erneut stellt, kennt die Kennung nicht. Jede Anmeldung gilt für einen Code: Dauerhaft belegt das die Datenbank
-(``AuthorizeView``: seit der Anmeldung, :func:`logged_in_at`, kein Code und kein daraus eingelöstes Token derselben
-Anwendung). Das gilt auch, wenn ein paralleler Aufruf die Kennung mit einem älteren Sitzungsstand zurückschreibt.
-Parallele Aufrufe warten dort an einer Zeilensperre in der Datenbank, bis der erste Code gespeichert ist; eine Sperre
-im Cache (:func:`reserve`) weist sie meist schon vorher ab. Danach verbraucht :func:`consume` die Kennung.
+zufällige Kennung (:data:`PROOF_PARAM`), die nur der Browser kennt. Sie gilt, wenn sich die Person in dieser Sitzung
+nach der Anforderung an der Anmeldeseite von mandari angemeldet hat (:func:`mark_login_for_requests`, aus
+``apps.accounts.views.complete_login``; andere Wege wie der Anmeldedienst eines Mandanten zählen nicht), höchstens
+:data:`LOGIN_FOR_SECONDS` danach, und die Anmeldung nicht länger zurückliegt. Eine Anmeldung für etwas anderes in
+derselben Browsersitzung gibt eine offene Anfrage also nicht frei: Wer die Anfrage erneut stellt, kennt die Kennung
+nicht. Jede Kennung gilt für einen Code: :func:`reserve` sperrt sie dauerhaft in der Datenbank (eindeutiger Eintrag,
+auch gegen parallele Aufrufe und einen zurückgeschriebenen älteren Sitzungsstand), :func:`consume` streicht sie aus der
+Sitzung.
 
 Ob eine Anmeldung jung genug ist (``max_age``) und welcher Zeitpunkt als ``auth_time`` ins ID-Token kommt, richtet
 sich nach der Anmeldung in dieser Sitzung (:func:`login_time`), nicht nach ``User.last_login``: Den setzt jede
@@ -39,11 +38,11 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from django.contrib.auth.signals import user_logged_in
-from django.core.cache import cache
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 SESSION_KEY = "oidc_erneute_anmeldung"
@@ -131,30 +130,37 @@ def login_for(request: Any, client_id: str, state: str, token: str) -> bool:
     return requested <= logged_in <= requested + LOGIN_FOR_SECONDS and now - logged_in <= LOGIN_FOR_SECONDS
 
 
-def logged_in_at(request: Any, token: str) -> datetime | None:
-    """
-    Wann genau fand die Anmeldung für die Anfrage mit dieser Kennung statt (vermerkt von :func:`on_user_logged_in`)?
-    ``None``: keine oder unbekannt. Genauer als :data:`LOGIN_TIME_KEY`, für den Abgleich mit ausgegebenen Codes.
-    """
-    entry = _requested(request).get(token) if token else None
-    value = entry.get("s") if entry is not None else None
-    if not isinstance(value, int | float) or isinstance(value, bool):
-        return None
-    return datetime.fromtimestamp(value, tz=UTC)
-
-
 def _reservation(token: str) -> str:
-    return "oidc:anmeldung-fuer-anfrage:" + hashlib.sha256(token.encode()).hexdigest()[:40]
+    """Eintrag der Kennung unter den Einmalkennungen (:class:`.models.OAuthClientAssertion`), nur ihre Prüfsumme."""
+    return "anmeldung:" + hashlib.sha256(token.encode()).hexdigest()
 
 
-def reserve(token: str) -> bool:
-    """Atomar: Darf diese Antwort die Anmeldung verbrauchen? Von parallelen Aufrufen bekommt nur der erste die Sperre."""
-    return bool(cache.add(_reservation(token), 1, timeout=2 * LOGIN_FOR_SECONDS))
+def reserve(client_id: str, token: str) -> bool:
+    """
+    Darf diese Antwort die Anmeldung verbrauchen? Sperrt die Kennung dauerhaft in der Datenbank, über ihre Geltung
+    hinaus; von parallelen Aufrufen bekommt nur der erste den eindeutigen Eintrag.
+    """
+    from .models import OAuthClientAssertion
+
+    now = timezone.now()
+    OAuthClientAssertion.objects.filter(expires__lt=now).delete()
+    try:
+        with transaction.atomic():
+            OAuthClientAssertion.objects.create(
+                client_id=client_id,
+                jti=_reservation(token),
+                expires=now + timedelta(seconds=2 * LOGIN_FOR_SECONDS),
+            )
+    except IntegrityError:
+        return False
+    return True
 
 
-def release(token: str) -> None:
+def release(client_id: str, token: str) -> None:
     """Die Antwort hat die Anmeldung nicht verbraucht (Zustimmungsseite): die Sperre wieder freigeben."""
-    cache.delete(_reservation(token))
+    from .models import OAuthClientAssertion
+
+    OAuthClientAssertion.objects.filter(client_id=client_id, jti=_reservation(token)).delete()
 
 
 def consume(request: Any, token: str) -> None:
@@ -232,19 +238,26 @@ def mark_passkey_only(request: Any) -> None:
         session[PASSKEY_ONLY_KEY] = True
 
 
+def mark_login_for_requests(request: Any) -> None:
+    """
+    Die eben abgeschlossene Anmeldung an der Anmeldeseite von mandari (nach ``login``) erfüllt die angeforderten
+    Anmeldungen öffentlicher Clients in dieser Sitzung (:func:`login_for`, nur mit ihrer Kennung). Andere Wege der
+    Anmeldung, etwa über den Anmeldedienst eines Mandanten, rufen das nicht auf.
+    """
+    requested = _requested(request)
+    if requested:
+        request.session[REQUESTED_KEY] = {k: {**v, "a": True} for k, v in requested.items()}
+
+
 def on_user_logged_in(sender: Any, request: Any = None, user: Any = None, **kwargs: Any) -> None:
     """
-    Signal ``user_logged_in``: Die Anmeldung erfüllt alle offenen Wünsche dieser Sitzung und gilt ab jetzt; für die
-    angeforderten Anmeldungen öffentlicher Clients ist sie damit erfolgt (:func:`login_for`, nur mit ihrer Kennung).
-    Ob sie mit zweitem Faktor war, vermerkt erst der Anmeldeschritt selbst (:func:`mark_second_factor`).
+    Signal ``user_logged_in``: Die Anmeldung erfüllt alle offenen Wünsche dieser Sitzung und gilt ab jetzt. Ob sie mit
+    zweitem Faktor war und ob sie eine Anfrage eines öffentlichen Clients erfüllt, vermerkt erst der Anmeldeschritt
+    selbst (:func:`mark_second_factor`, :func:`mark_login_for_requests`).
     """
     session = getattr(request, "session", None)
     if session is not None:
         session.pop(SESSION_KEY, None)
-        requested = _requested(request)
-        if requested:
-            now = timezone.now().timestamp()
-            session[REQUESTED_KEY] = {k: {**v, "a": True, "s": now} for k, v in requested.items()}
         session.pop(SECOND_FACTOR_KEY, None)
         session.pop(PASSKEY_ONLY_KEY, None)
         session[LOGIN_TIME_KEY] = int(timezone.now().timestamp())
