@@ -138,7 +138,7 @@ def _zur_anmeldung(antwort: Any) -> str:
     assert antwort.status_code == 302, antwort.status_code
     ziel = urlsplit(antwort["Location"])
     assert ziel.path == settings.LOGIN_URL, antwort["Location"]
-    return parse_qs(ziel.query)["next"][0]
+    return str(parse_qs(ziel.query)["next"][0])
 
 
 def _anmelden_fuer_anfrage(client: Client, person: User, app: OAuthApplication, challenge: str, **weitere: str) -> Any:
