@@ -45,6 +45,12 @@ hinweis (etwa nach dem Zusammenführen mit einem inzwischen geänderten Eintrag)
     {% endif %}
     {% endif %}
     {% if field.help_text %}<p id="hilfe-{{ field.name }}" class="mt-1 text-xs text-gray-600 dark:text-gray-400">{{ field.help_text|truncatechars:240 }}</p>{% endif %}
+    {% if field.field.website_fassung %}
+    <details class="mt-1 text-xs text-gray-600 dark:text-gray-400" data-testid="website-fassung">
+        <summary class="cursor-pointer">Fassung der Website vollständig ansehen</summary>
+        <pre class="mt-1 max-h-80 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-gray-800 dark:text-gray-200">{{ field.field.website_fassung }}</pre>
+    </details>
+    {% endif %}
     {% for fehler in field.errors %}<p class="mt-1 text-xs text-red-700 dark:text-red-300">{{ fehler }}</p>{% endfor %}
 </div>
 {% endfor %}

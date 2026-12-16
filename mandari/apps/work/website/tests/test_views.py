@@ -361,6 +361,30 @@ def test_konflikt_im_selben_feld_verlangt_wahl(
         assert json.loads(gesendet[-1].content) == erwartet
 
 
+def test_konflikt_zeigt_ganze_fassung_der_website(
+    org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
+) -> None:
+    # Die Änderung der Website liegt weit hinter dem kurzen Ausschnitt und steckt in einem Link
+    client = client_for(personal.user)
+    url = _w("website_eintrag", org, website, bereich="posts", kennung=2)
+    gezeigt = client.get(url).content.decode()
+    fassung = "<p>" + "Langer Absatz. " * 40 + '</p><p><a href="https://neu.example/ziel">Quelle</a></p>'
+    _aendern(seite, "posts", 2, content=fassung)
+    antwort = client.post(
+        url,
+        {
+            "etag": _verborgen(gezeigt, "etag"),
+            "basis": _verborgen(gezeigt, "basis"),
+            "title": "Radwege am Ring",
+            "content": "<p>Meine Fassung</p>",
+        },
+    )
+    assert antwort.status_code == 409
+    inhalt = antwort.content.decode()
+    assert 'name="wahl__content"' in inhalt and 'data-testid="website-fassung"' in inhalt
+    assert escape(fassung) in inhalt and "neu.example/ziel" in inhalt
+
+
 def test_konflikt_ohne_vergleichsbasis(
     org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
 ) -> None:

@@ -502,6 +502,16 @@ def kurztext(wert: Any, laenge: int = 200) -> str:
     return text if len(text) <= laenge else text[: laenge - 1] + "…"
 
 
+#: Längster vollständiger Wert zum Prüfen (Vorschlag, Konflikt); mehr kommt in einem Eintrag praktisch nicht vor
+MAX_VOLLTEXT: Final = 50_000
+
+
+def volltext(wert: Any) -> str:
+    """Wert vollständig zum Prüfen: Text unverändert (HTML als Quelltext mit Linkzielen), sonst als JSON."""
+    text = wert if isinstance(wert, str) else json.dumps(wert, ensure_ascii=False, indent=1, default=str)
+    return text if len(text) <= MAX_VOLLTEXT else text[:MAX_VOLLTEXT] + " …(gekürzt)"
+
+
 def setzt_online(angaben: Mapping[str, Any]) -> bool:
     """Setzen die Angaben eines Aufrufs den Eintrag online (``status`` außer ``draft``, ``published: true``)?"""
     return str(angaben.get("status") or "draft") != "draft" or angaben.get("published") is True

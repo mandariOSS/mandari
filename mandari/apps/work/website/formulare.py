@@ -34,7 +34,7 @@ from django.utils.dateparse import parse_date, parse_datetime
 
 from apps.common.uploads import IMAGES, PDF, validate_upload
 
-from .beschreibung import Feld, kurztext
+from .beschreibung import Feld, kurztext, volltext
 from .verbindung import MAX_DATEI, Feldfehler
 
 #: Format der Felder ``datetime-local``
@@ -240,16 +240,27 @@ class WebsiteFormular(forms.Form):
         return [name for name, feld in self.felder.items() if feld.art == "html" and name in self.fields]
 
 
-def _wahlfeld(feld: Feld, auf_der_website: Any) -> forms.ChoiceField:
-    """Pflichtwahl nach einem Konflikt im selben Feld, mit der Fassung der Website als Hilfetext."""
-    return forms.ChoiceField(
+class Wahl(forms.ChoiceField):
+    """Pflichtwahl nach einem Konflikt im selben Feld; ``website_fassung`` ist der vollständige Wert der Website."""
+
+    website_fassung: str = ""
+
+
+def _wahlfeld(feld: Feld, auf_der_website: Any) -> Wahl:
+    """
+    Pflichtwahl nach einem Konflikt im selben Feld: Der Hilfetext nennt den Anfang der Fassung der Website, die ganze
+    Fassung (HTML als Quelltext) lässt sich aufklappen.
+    """
+    wahl = Wahl(
         label=f"{feld.label}: Welche Fassung gilt?",
         choices=[(EIGENE, "meine Fassung (oben)"), (WEBSITE, "die Fassung der Website")],
         widget=forms.RadioSelect,
         required=True,
-        help_text=f"Auf der Website steht jetzt: {kurztext(auf_der_website, 240) or 'nichts'}",
+        help_text=f"Auf der Website steht jetzt: {kurztext(auf_der_website, 200) or 'nichts'}",
         error_messages={"required": "Bitte wählen, welche Fassung gilt."},
     )
+    wahl.website_fassung = volltext(auf_der_website) if auf_der_website not in (None, "", []) else ""
+    return wahl
 
 
 def _mit_bisherigen(auswahl: Sequence[tuple[str, str]], bisher: Any) -> list[tuple[str, str]]:

@@ -95,8 +95,7 @@ UNKLARER_AUSGANG: Final = frozenset({"nicht_erreichbar", "ueberlastet", "antwort
 #: Felder eines Aufrufs, die der Vorschlag nicht als Änderung zeigt (der Zeitpunkt steht im Titel)
 OHNE_ANZEIGE: Final = frozenset({"id", "if_match", "idempotency_key", "at"})
 MAX_ANZEIGE: Final = 200
-#: Längster vollständiger Wert im Vorschlag (mehr schreibt das Modell in einer Antwort nicht)
-MAX_VOLLSTAENDIG: Final = 50_000
+
 #: Höchstens so viele offene Vorschläge je Chat; weitere lehnt der Assistent ab, bis welche erledigt sind
 MAX_OFFEN: Final = 10
 ZU_VIELE_VORSCHLAEGE: Final = (
@@ -321,12 +320,6 @@ def verbindung_von(website: Any) -> str:
     return hashlib.sha256(f"{website.pk}|{website.api_url}|{website.mcp_url}|{zeit}".encode()).hexdigest()[:16]
 
 
-def _vollstaendig(wert: Any) -> str:
-    """Wert, wie er an die Website geht: Text unverändert (HTML mit Linkzielen), sonst als JSON."""
-    text = wert if isinstance(wert, str) else json.dumps(wert, ensure_ascii=False, indent=1, default=str)
-    return text if len(text) <= MAX_VOLLSTAENDIG else text[:MAX_VOLLSTAENDIG] + " …(gekürzt)"
-
-
 def _aenderungen(operation: Operation | None, argumente: Mapping[str, Any]) -> list[tuple[str, str, str]]:
     """Neue Werte eines Aufrufs zum Prüfen (alle außer Kennung und Steuerangaben): Beschriftung, kurz, vollständig."""
     beschriftung = {f.name: str(f.label) for f in (operation.felder if operation else ())}
@@ -336,7 +329,7 @@ def _aenderungen(operation: Operation | None, argumente: Mapping[str, Any]) -> l
         if name in OHNE_ANZEIGE:
             continue
         kurz = beschreibung_mod.kurztext(wert, MAX_ANZEIGE) or "leer"
-        voll = _vollstaendig(wert)
+        voll = beschreibung_mod.volltext(wert)
         ergebnis.append((beschriftung.get(name, name), kurz, "" if voll == kurz else voll))
     return ergebnis
 
