@@ -11,6 +11,11 @@ an Client-ID und ``state``. Erfüllt ist er erst mit der nächsten Anmeldung in 
 Gemerkt werden höchstens :data:`MAX_PENDING` Wünsche. Kommen mehr zusammen, verdrängt keiner einen anderen:
 Dann gilt bis zur nächsten Anmeldung jede Anfrage als offen.
 
+Die Anmeldung, die offene Wünsche erfüllt, gilt danach für genau diese Anfragen (:func:`login_for`): Öffentliche
+Clients wie eine App bekommen einen Code nur nach einer Anmeldung für ihre Anfrage, nie aus einer bestehenden
+Sitzung. Jede Anfrage verbraucht ihre Anmeldung mit dem Code (:func:`consume`), spätestens nach
+:data:`LOGIN_FOR_SECONDS` gilt sie nicht mehr.
+
 Ob eine Anmeldung jung genug ist (``max_age``) und welcher Zeitpunkt als ``auth_time`` ins ID-Token kommt, richtet
 sich nach der Anmeldung in dieser Sitzung (:func:`login_time`), nicht nach ``User.last_login``: Den setzt jede
 Anmeldung auf irgendeinem Gerät neu, eine alte, unbeaufsichtigte Sitzung würde damit wieder „frisch“ (#1215).
@@ -43,6 +48,10 @@ PASSKEY_ONLY_KEY = "oidc_anmeldung_nur_passkey"
 MAX_PENDING = 20
 #: Steht für „jede Anfrage“, sobald mehr als :data:`MAX_PENDING` Wünsche offen sind
 ALL = "*"
+#: Anfragen, für die die letzte Anmeldung in dieser Sitzung stattfand
+LOGIN_FOR_KEY = "oidc_anmeldung_fuer_anfrage"
+#: So lange gilt eine Anmeldung für die Anfrage, für die sie stattfand (Sekunden)
+LOGIN_FOR_SECONDS = 10 * 60
 
 
 def _key(client_id: str, state: str) -> str:
@@ -69,6 +78,30 @@ def pending(request: Any, client_id: str, state: str) -> bool:
     """Wartet diese Anfrage noch auf die erneute Anmeldung?"""
     waiting = _pending(request)
     return ALL in waiting or _key(client_id, state) in waiting
+
+
+def _login_for(request: Any) -> list[str]:
+    session = getattr(request, "session", None)
+    value = session.get(LOGIN_FOR_KEY) if session is not None else None
+    return [str(item) for item in value] if isinstance(value, list) else []
+
+
+def login_for(request: Any, client_id: str, state: str) -> bool:
+    """Fand die letzte Anmeldung in dieser Sitzung für diese Anfrage statt, vor höchstens zehn Minuten?"""
+    return _key(client_id, state) in _login_for(request) and login_within(request, LOGIN_FOR_SECONDS)
+
+
+def consume(request: Any, client_id: str, state: str) -> None:
+    """Die Anfrage ist beantwortet: Ihre Anmeldung gilt für keine weitere."""
+    done = _login_for(request)
+    key = _key(client_id, state)
+    if key not in done:
+        return
+    rest = [item for item in done if item != key]
+    if rest:
+        request.session[LOGIN_FOR_KEY] = rest
+    else:
+        request.session.pop(LOGIN_FOR_KEY, None)
 
 
 def login_time(request: Any) -> datetime | None:
@@ -114,12 +147,18 @@ def mark_passkey_only(request: Any) -> None:
 
 def on_user_logged_in(sender: Any, request: Any = None, user: Any = None, **kwargs: Any) -> None:
     """
-    Signal ``user_logged_in``: Die Anmeldung erfüllt alle offenen Wünsche dieser Sitzung und gilt ab jetzt. Ob sie mit
-    zweitem Faktor war, vermerkt erst der Anmeldeschritt selbst (:func:`mark_second_factor`).
+    Signal ``user_logged_in``: Die Anmeldung erfüllt alle offenen Wünsche dieser Sitzung und gilt ab jetzt, für diese
+    Anfragen auch als Anmeldung für die Anfrage (:func:`login_for`); frühere solche Anmeldungen gelten nicht mehr. Ob
+    sie mit zweitem Faktor war, vermerkt erst der Anmeldeschritt selbst (:func:`mark_second_factor`).
     """
     session = getattr(request, "session", None)
     if session is not None:
+        done = [item for item in _pending(request) if item != ALL]
         session.pop(SESSION_KEY, None)
+        if done:
+            session[LOGIN_FOR_KEY] = done
+        else:
+            session.pop(LOGIN_FOR_KEY, None)
         session.pop(SECOND_FACTOR_KEY, None)
         session.pop(PASSKEY_ONLY_KEY, None)
         session[LOGIN_TIME_KEY] = int(timezone.now().timestamp())
