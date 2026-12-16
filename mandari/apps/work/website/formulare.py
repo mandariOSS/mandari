@@ -111,17 +111,28 @@ def _attrs(feld: Feld, **mehr: Any) -> dict[str, Any]:
     return attrs
 
 
-#: Hinweis, wenn ein Verweis frei eingegeben wird (Auswahl nicht ladbar oder zu groß)
-FREIE_EINGABE: Final = {
-    "verweis": "Nummer des Eintrags, wie sie in der Liste des Bereichs steht.",
-    "verweise": "Ein Eintrag je Zeile, mit seiner Nummer oder Kennung.",
-}
+#: Hinweis, wenn ein Verweis frei eingegeben wird (Auswahl nicht ladbar oder zu groß); die Liste zeigt beides
+FREIE_NUMMER: Final = "Nummer des Eintrags, wie sie in der Liste des Bereichs steht."
+FREIE_NUMMERN: Final = "Eine Nummer je Zeile, wie sie in der Liste des Bereichs steht."
+FREIE_KURZNAMEN: Final = "Ein Kurzname je Zeile, wie er in der Liste des Bereichs steht."
+
+
+def nach_kurzname(feld: Feld) -> bool:
+    """Verweist das Feld über Kurznamen (``slug``, etwa Kategorien) statt über die Nummer (``id``)?"""
+    eintrag = feld.schema.get("items")
+    return feld.art == "verweise" and isinstance(eintrag, Mapping) and eintrag.get("type") == "string"
+
+
+def _freie_eingabe(feld: Feld) -> str:
+    if feld.art == "verweis":
+        return FREIE_NUMMER
+    return FREIE_KURZNAMEN if nach_kurzname(feld) else FREIE_NUMMERN
 
 
 def _formularfeld(feld: Feld, *, pflicht: bool, optionen: Sequence[tuple[str, str]] | None) -> forms.Field | None:
     hilfe = feld.hilfe
-    if feld.art in FREIE_EINGABE and optionen is None:
-        hilfe = " ".join(t for t in (feld.hilfe, FREIE_EINGABE[feld.art]) if t)
+    if feld.art in ("verweis", "verweise") and optionen is None:
+        hilfe = " ".join(t for t in (feld.hilfe, _freie_eingabe(feld)) if t)
     beschrieben = {"aria-describedby": f"hilfe-{feld.name}"} if hilfe else {}
     gemeinsam: dict[str, Any] = {"label": feld.label, "required": pflicht, "help_text": hilfe}
     laenge: dict[str, Any] = {"max_length": feld.max_laenge, "min_length": feld.min_laenge if pflicht else None}
@@ -433,11 +444,7 @@ def optionen_aus(eintraege: Iterable[Mapping[str, Any]], feld: Feld) -> list[tup
     """
     from .beschreibung import titel_von
 
-    nach_slug = (
-        feld.art == "verweise"
-        and isinstance(feld.schema.get("items"), Mapping)
-        and (feld.schema["items"].get("type") == "string")
-    )
+    nach_slug = nach_kurzname(feld)
     nur = "pdf" if "pdf" in feld.name else ("image" if any(t in feld.name for t in ("image", "photo", "bild")) else "")
     auswahl: list[tuple[str, str]] = []
     for eintrag in eintraege:

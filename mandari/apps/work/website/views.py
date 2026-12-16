@@ -596,6 +596,8 @@ class WebsiteBereichView(WebsiteMixin, TemplateView):
             zeilen.append(
                 {
                     "kennung": str(eintrag.get("id", "")),
+                    # Kurzname für Verweise per ``slug`` (Kategorien), frei eingegeben bei großen Auswahlen
+                    "kurzname": eintrag["slug"] if isinstance(eintrag.get("slug"), str) else "",
                     "titel": beschreibung.titel_von(eintrag),
                     "stand": text,
                     "stand_art": art,

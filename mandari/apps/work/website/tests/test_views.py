@@ -468,13 +468,41 @@ def test_zu_grosse_auswahl_wird_freie_eingabe(
     url = _w("website_neu", org, website, bereich="posts")
     inhalt = client.get(url).content.decode()
     assert re.search(r'<input type="number" name="image_id"', inhalt)
-    assert formulare.FREIE_EINGABE["verweis"] in inhalt
+    assert formulare.FREIE_NUMMER in inhalt
     offsets = [a.url.params.get("offset") for a in _anfragen(seite, "GET", "/media")]
     assert offsets == [None, "100", "200", "300", "400", "500"]
     eingabe = {"title": "Neu", "content": "<p>Text</p>", "image_id": "799"}
     antwort = client.post(url, {**eingabe, "idempotency_key": _verborgen(inhalt, "idempotency_key")})
     assert antwort.status_code == 302
     assert json.loads(_anfragen(seite, "POST", "/posts")[-1].content)["image_id"] == 799
+
+
+def test_zu_grosse_kategorienauswahl_ueber_kurznamen(
+    org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
+) -> None:
+    # Kategorien lassen sich nicht weiterblättern: Bei einer vollen Seite wird frei eingegeben, über den Kurznamen,
+    # den die Liste der Kategorien zeigt
+    seite.kategorien += [{"id": 1000 + n, "slug": f"thema-{n}", "name": f"Thema {n}"} for n in range(150)]
+    client = client_for(personal.user)
+    liste = client.get(_w("website_bereich", org, website, bereich="categories")).content.decode()
+    assert "Nr. 1 · haushalt" in liste
+    url = _w("website_eintrag", org, website, bereich="posts", kennung=1)
+    inhalt = client.get(url).content.decode()
+    assert re.search(r'<textarea name="categories"', inhalt) and formulare.FREIE_KURZNAMEN in inhalt
+    antwort = client.post(
+        url,
+        {
+            "etag": _verborgen(inhalt, "etag"),
+            "basis": _verborgen(inhalt, "basis"),
+            "title": "Haushalt 2027: Unsere Anträge",
+            "teaser": "Was wir beantragen.",
+            "content": "<p>Text</p>",
+            "categories": "haushalt\nthema-149",
+        },
+    )
+    assert antwort.status_code == 302
+    gesendet = json.loads(_anfragen(seite, "PATCH", "/posts/1")[-1].content)
+    assert gesendet == {"categories": ["haushalt", "thema-149"]}
 
 
 def test_bestehende_kategorie_ausserhalb_der_auswahl(
