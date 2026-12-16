@@ -49,7 +49,7 @@ from django.views import View
 from django.views.decorators.csrf import csrf_exempt
 from oauth2_provider import views as dot_views
 from oauth2_provider.exceptions import OAuthToolkitError
-from oauth2_provider.models import get_application_model
+from oauth2_provider.models import get_access_token_model, get_application_model, get_grant_model
 from oauth2_provider.settings import oauth2_settings
 from oauth2_provider.views.mixins import OAuthLibMixin
 from oauthlib.common import Request as OAuthlibRequest
@@ -166,6 +166,22 @@ def _login_needed_for_request(request: HttpRequest) -> bool:
     return _public_client(request) and not reauth.login_for(request, *_request_ids(request), _proof(request))
 
 
+def _code_since_login(request: HttpRequest, token: str) -> bool:
+    """
+    Hat die Person seit ihrer Anmeldung für die Anfrage (:func:`.reauth.logged_in_at`) schon einen Code dieser
+    Anwendung bekommen? Nachweis aus der Datenbank: ein offener Code oder ein Token aus einem eingelösten Code, nicht
+    aus einer Erneuerung. Unbekannter Zeitpunkt zählt als ja.
+    """
+    since = reauth.logged_in_at(request, token)
+    if since is None:
+        return True
+    issued = {"user": request.user, "application__client_id": _request_ids(request)[0], "created__gte": since}
+    return bool(
+        get_grant_model().objects.filter(**issued).exists()
+        or get_access_token_model().objects.filter(source_refresh_token__isnull=True, **issued).exists()
+    )
+
+
 def _silent_public(request: HttpRequest) -> bool:
     """``prompt=none`` eines öffentlichen Clients: bekommt nie einen Code, auch nicht nach einer Anmeldung für sie."""
     return "none" in _prompt(request) and _public_client(request)
@@ -248,9 +264,10 @@ class AuthorizeView(dot_views.AuthorizationView):  # type: ignore[misc]  # Bibli
     def _answer(self, request: HttpRequest, respond: Callable[[], HttpResponseBase]) -> HttpResponseBase:
         """
         Antwort auf eine Anfrage, für die die Person sich angemeldet hat (öffentliche Clients): Nur eine Antwort
-        verbraucht die Anmeldung. Die Sperre (:func:`.reauth.reserve`) bekommt von parallelen Aufrufen nur der erste,
-        die übrigen gehen zur Anmeldung. Endet die Antwort mit dem Rückweg zur Anwendung (Code oder Fehler), gilt die
-        Anmeldung nicht weiter; die Zustimmungsseite gibt sie für ihr Formular wieder frei.
+        verbraucht die Anmeldung. Gab es seit der Anmeldung schon einen Code (:func:`_code_since_login`), geht es zur
+        Anmeldung, ebenso für alle parallelen Aufrufe außer dem ersten, der die Sperre (:func:`.reauth.reserve`)
+        bekommt. Endet die Antwort mit dem Rückweg zur Anwendung (Code oder Fehler), gilt die Anmeldung nicht weiter;
+        die Zustimmungsseite gibt sie für ihr Formular wieder frei.
         """
         token = _proof(request)
         for_request = (
@@ -258,7 +275,7 @@ class AuthorizeView(dot_views.AuthorizationView):  # type: ignore[misc]  # Bibli
             and not _silent_public(request)
             and reauth.login_for(request, *_request_ids(request), token)
         )
-        if for_request and not reauth.reserve(token):
+        if for_request and (_code_since_login(request, token) or not reauth.reserve(token)):
             return self.handle_prompt_login()
         response = respond()
         if for_request:

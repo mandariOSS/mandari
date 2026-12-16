@@ -333,6 +333,38 @@ class TestAnmeldungJeAnfrage:
         assert reauth.reserve(h.parse_qs_first(weiter, reauth.PROOF_PARAM))
         _zur_anmeldung(client.get(weiter))
 
+    @pytest.mark.parametrize("eingeloest", [False, True])
+    def test_zurueckgeschriebene_kennung_ohne_sperre_gibt_keinen_zweiten_code(
+        self, anbieter: None, person: User, eingeloest: bool
+    ) -> None:
+        app = _app()
+        app.save()
+        client = Client()
+        verifier, challenge = h.pkce()
+        weiter = _zur_anmeldung(_autorisieren(client, app, challenge))
+        client.force_login(person)
+        # Sitzungsstand vor der Antwort, wie ihn ein paralleler Aufruf noch hält
+        frueher = dict(client.session[reauth.REQUESTED_KEY])
+        code = _rueckweg(client.get(weiter))["code"]
+        if eingeloest:
+            tokens = Client().post(
+                "/oauth/token/",
+                {
+                    "grant_type": "authorization_code",
+                    "code": code,
+                    "redirect_uri": APP_REDIRECT,
+                    "client_id": app.client_id,
+                    "code_verifier": verifier,
+                },
+            )
+            assert tokens.status_code == 200, tokens.content
+        # Der parallele Aufruf schreibt seinen Stand zurück, und der Cache hat die Sperre verdrängt
+        session = client.session
+        session[reauth.REQUESTED_KEY] = frueher
+        session.save()
+        cache.clear()
+        _zur_anmeldung(client.get(weiter))
+
     def test_anmeldung_fuer_anderes_gibt_die_anfrage_nicht_frei(self, anbieter: None, person: User) -> None:
         app = _app()
         app.save()

@@ -17,8 +17,11 @@ zufällige Kennung (:data:`PROOF_PARAM`), die nur der Browser kennt. Sie gilt, w
 nach der Anforderung stattfand (vermerkt beim Signal ``user_logged_in``), höchstens :data:`LOGIN_FOR_SECONDS` danach,
 und nicht länger zurückliegt. Eine
 Anmeldung für etwas anderes in derselben Browsersitzung gibt eine offene Anfrage also nicht frei: Wer die Anfrage
-erneut stellt, kennt die Kennung nicht. Jede Kennung gilt für einen Code (:func:`consume`); dass parallele Aufrufe
-nur einen bekommen, sichert eine Sperre im Cache (:func:`reserve`).
+erneut stellt, kennt die Kennung nicht. Jede Anmeldung gilt für einen Code: Dauerhaft belegt das die Datenbank
+(``AuthorizeView``: seit der Anmeldung, :func:`logged_in_at`, kein Code und kein daraus eingelöstes Token derselben
+Anwendung). Das gilt auch, wenn ein paralleler Aufruf die Kennung mit einem älteren Sitzungsstand zurückschreibt. Bis
+der Code gespeichert ist, sichert eine Sperre im Cache (:func:`reserve`), dass von parallelen Aufrufen nur einer
+antwortet; danach verbraucht :func:`consume` die Kennung.
 
 Ob eine Anmeldung jung genug ist (``max_age``) und welcher Zeitpunkt als ``auth_time`` ins ID-Token kommt, richtet
 sich nach der Anmeldung in dieser Sitzung (:func:`login_time`), nicht nach ``User.last_login``: Den setzt jede
@@ -128,6 +131,18 @@ def login_for(request: Any, client_id: str, state: str, token: str) -> bool:
     return requested <= logged_in <= requested + LOGIN_FOR_SECONDS and now - logged_in <= LOGIN_FOR_SECONDS
 
 
+def logged_in_at(request: Any, token: str) -> datetime | None:
+    """
+    Wann genau fand die Anmeldung für die Anfrage mit dieser Kennung statt (vermerkt von :func:`on_user_logged_in`)?
+    ``None``: keine oder unbekannt. Genauer als :data:`LOGIN_TIME_KEY`, für den Abgleich mit ausgegebenen Codes.
+    """
+    entry = _requested(request).get(token) if token else None
+    value = entry.get("s") if entry is not None else None
+    if not isinstance(value, int | float) or isinstance(value, bool):
+        return None
+    return datetime.fromtimestamp(value, tz=UTC)
+
+
 def _reservation(token: str) -> str:
     return "oidc:anmeldung-fuer-anfrage:" + hashlib.sha256(token.encode()).hexdigest()[:40]
 
@@ -228,7 +243,8 @@ def on_user_logged_in(sender: Any, request: Any = None, user: Any = None, **kwar
         session.pop(SESSION_KEY, None)
         requested = _requested(request)
         if requested:
-            session[REQUESTED_KEY] = {k: {**v, "a": True} for k, v in requested.items()}
+            now = timezone.now().timestamp()
+            session[REQUESTED_KEY] = {k: {**v, "a": True, "s": now} for k, v in requested.items()}
         session.pop(SECOND_FACTOR_KEY, None)
         session.pop(PASSKEY_ONLY_KEY, None)
         session[LOGIN_TIME_KEY] = int(timezone.now().timestamp())
