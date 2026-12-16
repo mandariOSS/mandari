@@ -39,7 +39,9 @@ from urllib.parse import urlencode, urlsplit
 
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.db import transaction
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase, JsonResponse, QueryDict
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -265,9 +267,10 @@ class AuthorizeView(dot_views.AuthorizationView):  # type: ignore[misc]  # Bibli
         """
         Antwort auf eine Anfrage, für die die Person sich angemeldet hat (öffentliche Clients): Nur eine Antwort
         verbraucht die Anmeldung. Gab es seit der Anmeldung schon einen Code (:func:`_code_since_login`), geht es zur
-        Anmeldung, ebenso für alle parallelen Aufrufe außer dem ersten, der die Sperre (:func:`.reauth.reserve`)
-        bekommt. Endet die Antwort mit dem Rückweg zur Anwendung (Code oder Fehler), gilt die Anmeldung nicht weiter;
-        die Zustimmungsseite gibt sie für ihr Formular wieder frei.
+        Anmeldung. Parallele Aufrufe derselben Person warten an der Sperre ihrer Zeile in der Datenbank, bis der erste
+        seinen Code gespeichert hat, und sehen ihn dann; die Sperre im Cache (:func:`.reauth.reserve`) weist sie schon
+        vorher ab. Endet die Antwort mit dem Rückweg zur Anwendung (Code oder Fehler), gilt die Anmeldung nicht
+        weiter; die Zustimmungsseite gibt sie für ihr Formular wieder frei.
         """
         token = _proof(request)
         for_request = (
@@ -275,14 +278,17 @@ class AuthorizeView(dot_views.AuthorizationView):  # type: ignore[misc]  # Bibli
             and not _silent_public(request)
             and reauth.login_for(request, *_request_ids(request), token)
         )
-        if for_request and (_code_since_login(request, token) or not reauth.reserve(token)):
-            return self.handle_prompt_login()
-        response = respond()
-        if for_request:
-            if response.status_code == 200:
-                reauth.release(token)
-            else:
-                reauth.consume(request, token)
+        if not for_request:
+            return respond()
+        with transaction.atomic():
+            get_user_model().objects.select_for_update().only("pk").get(pk=request.user.pk)
+            if _code_since_login(request, token) or not reauth.reserve(token):
+                return self.handle_prompt_login()
+            response = respond()
+        if response.status_code == 200:
+            reauth.release(token)
+        else:
+            reauth.consume(request, token)
         return response
 
     def handle_prompt_login(self) -> HttpResponseBase:

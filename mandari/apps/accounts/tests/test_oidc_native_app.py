@@ -21,7 +21,10 @@ import pytest
 from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.db import connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
+from oauth2_provider.models import get_grant_model
 
 from apps.accounts.models import User
 from apps.accounts.oidc import catalog, reauth
@@ -364,6 +367,24 @@ class TestAnmeldungJeAnfrage:
         session.save()
         cache.clear()
         _zur_anmeldung(client.get(weiter))
+
+    def test_parallele_aufrufe_warten_auf_den_gespeicherten_code(self, anbieter: None, person: User) -> None:
+        if not connection.features.has_select_for_update:
+            pytest.skip("Zeilensperren gibt es nur mit PostgreSQL")
+        app = _app()
+        app.save()
+        client = Client()
+        weiter = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1]))
+        client.force_login(person)
+        with CaptureQueriesContext(connection) as abfragen:
+            assert "code" in _rueckweg(client.get(weiter))
+        sql = [abfrage["sql"] for abfrage in abfragen.captured_queries]
+        personen = User._meta.db_table
+        codes = get_grant_model()._meta.db_table
+        sperre = next(i for i, text in enumerate(sql) if "FOR UPDATE" in text and personen in text)
+        gespeichert = next(i for i, text in enumerate(sql) if text.startswith(f'INSERT INTO "{codes}"'))
+        # Erst die Zeile der Person sperren, dann prüfen und den Code speichern: Ein paralleler Aufruf sieht ihn
+        assert sperre < gespeichert
 
     def test_anmeldung_fuer_anderes_gibt_die_anfrage_nicht_frei(self, anbieter: None, person: User) -> None:
         app = _app()

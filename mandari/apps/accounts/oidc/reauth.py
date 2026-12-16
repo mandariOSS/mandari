@@ -19,9 +19,9 @@ und nicht länger zurückliegt. Eine
 Anmeldung für etwas anderes in derselben Browsersitzung gibt eine offene Anfrage also nicht frei: Wer die Anfrage
 erneut stellt, kennt die Kennung nicht. Jede Anmeldung gilt für einen Code: Dauerhaft belegt das die Datenbank
 (``AuthorizeView``: seit der Anmeldung, :func:`logged_in_at`, kein Code und kein daraus eingelöstes Token derselben
-Anwendung). Das gilt auch, wenn ein paralleler Aufruf die Kennung mit einem älteren Sitzungsstand zurückschreibt. Bis
-der Code gespeichert ist, sichert eine Sperre im Cache (:func:`reserve`), dass von parallelen Aufrufen nur einer
-antwortet; danach verbraucht :func:`consume` die Kennung.
+Anwendung). Das gilt auch, wenn ein paralleler Aufruf die Kennung mit einem älteren Sitzungsstand zurückschreibt.
+Parallele Aufrufe warten dort an einer Zeilensperre in der Datenbank, bis der erste Code gespeichert ist; eine Sperre
+im Cache (:func:`reserve`) weist sie meist schon vorher ab. Danach verbraucht :func:`consume` die Kennung.
 
 Ob eine Anmeldung jung genug ist (``max_age``) und welcher Zeitpunkt als ``auth_time`` ins ID-Token kommt, richtet
 sich nach der Anmeldung in dieser Sitzung (:func:`login_time`), nicht nach ``User.last_login``: Den setzt jede
