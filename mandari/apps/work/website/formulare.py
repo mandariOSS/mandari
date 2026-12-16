@@ -1,0 +1,282 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Formulare aus den Feldern einer Operation (Issue #1961).
+
+``WebsiteFormular`` baut aus den ``beschreibung.Feld``-Angaben ein Django-Formular: Text, langer Text, HTML (Editor
+von Work, ohne JavaScript ein Textfeld mit HTML), Adresse, E-Mail, Datum und Uhrzeit (ohne Zeitzone gilt die der
+Instanz), Zahl, Ja/Nein, Auswahl aus Aufzählungen, Verweise auf andere Bereiche (Titelbild aus den Medien, Kategorien)
+als Auswahl, Listen (ein Wert je Zeile) und Dateien.
+
+``nutzdaten`` macht daraus den Rumpf der Anfrage: beim Anlegen alle ausgefüllten Felder, beim Ändern nur die
+geänderten (``PATCH`` ersetzt sonst Unverändertes, und bei Einträgen ohne Versionen wirkt jedes Feld sofort).
+Feldfehler der Website (400/422) setzt ``fehler_uebernehmen`` an die Felder.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from datetime import date, datetime
+from typing import Any, Final
+
+from django import forms
+from django.utils import timezone
+from django.utils.dateparse import parse_date, parse_datetime
+
+from apps.common.uploads import IMAGES, PDF, validate_upload
+
+from .beschreibung import Feld
+from .verbindung import MAX_DATEI, Feldfehler
+
+#: Format der Felder ``datetime-local``
+DATUMZEIT_FORMAT: Final = "%Y-%m-%dT%H:%M"
+#: Beschriftungen bekannter Auswahlwerte; sonst der Wert mit großem Anfangsbuchstaben
+AUSWAHL_TEXT: Final[dict[str, str]] = {
+    "ratssitzung": "Ratssitzung",
+    "ausschuss": "Ausschuss",
+    "bezirksvertretung": "Bezirksvertretung",
+    "sprechstunde": "Sprechstunde",
+    "gespraech": "Gespräch",
+    "fraktionssitzung": "Fraktionssitzung",
+    "veranstaltung": "Veranstaltung",
+    "sonstiges": "Sonstiges",
+    "keine": "keine",
+    "optional": "freiwillig",
+    "pflicht": "Pflicht",
+    "ratsmitglied": "Ratsmitglied",
+    "sachkundig": "Sachkundige Bürgerin / sachkundiger Bürger",
+    "geschaeftsstelle": "Geschäftsstelle",
+    "draft": "Entwurf",
+    "published": "veröffentlicht",
+    "image": "Bild",
+    "pdf": "PDF",
+    "sie": "Sie",
+    "du": "du",
+}
+#: Leerer Eintrag einer Auswahl
+OHNE_AUSWAHL: Final = ("", "–")
+
+#: Maße von Work (wie ``c-form.field dicht``): Feld 36 px, Schrift 14 px; Textflächen ohne feste Höhe
+_RAND: Final = (
+    "w-full px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm text-gray-900 "
+    "dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600"
+)
+_EINGABE: Final = f"{_RAND} h-9"
+_FLAECHE: Final = f"{_RAND} py-2"
+
+
+def auswahl_text(wert: str) -> str:
+    return AUSWAHL_TEXT.get(wert, wert.replace("_", " ")[:1].upper() + wert.replace("_", " ")[1:])
+
+
+def _attrs(feld: Feld, **mehr: Any) -> dict[str, Any]:
+    attrs: dict[str, Any] = {"class": _FLAECHE if "rows" in mehr else _EINGABE}
+    if feld.hilfe:
+        attrs["aria-describedby"] = f"hilfe-{feld.name}"
+    attrs.update(mehr)
+    return attrs
+
+
+def _formularfeld(feld: Feld, *, pflicht: bool, optionen: Sequence[tuple[str, str]] | None) -> forms.Field | None:
+    gemeinsam: dict[str, Any] = {"label": feld.label, "required": pflicht, "help_text": feld.hilfe}
+    laenge: dict[str, Any] = {"max_length": feld.max_laenge, "min_length": feld.min_laenge if pflicht else None}
+    if feld.art == "text":
+        return forms.CharField(**gemeinsam, **laenge, strip=True, widget=forms.TextInput(attrs=_attrs(feld)))
+    if feld.art == "langtext":
+        return forms.CharField(**gemeinsam, **laenge, strip=True, widget=forms.Textarea(attrs=_attrs(feld, rows=4)))
+    widget: forms.Widget
+    if feld.art == "html":
+        widget = forms.Textarea(attrs=_attrs(feld, rows=12, **{"data-website-html": "1"}))
+        return forms.CharField(**gemeinsam, max_length=feld.max_laenge, strip=False, widget=widget)
+    if feld.art == "adresse":
+        widget = forms.URLInput(attrs=_attrs(feld))
+        return forms.URLField(**gemeinsam, max_length=feld.max_laenge, assume_scheme="https", widget=widget)
+    if feld.art == "email":
+        return forms.EmailField(**gemeinsam, max_length=feld.max_laenge, widget=forms.EmailInput(attrs=_attrs(feld)))
+    if feld.art == "datumzeit":
+        widget = forms.DateTimeInput(attrs=_attrs(feld, type="datetime-local"), format=DATUMZEIT_FORMAT)
+        return forms.DateTimeField(**gemeinsam, input_formats=[DATUMZEIT_FORMAT, "%Y-%m-%dT%H:%M:%S"], widget=widget)
+    if feld.art == "datum":
+        widget = forms.DateInput(attrs=_attrs(feld, type="date"), format="%Y-%m-%d")
+        return forms.DateField(**gemeinsam, input_formats=["%Y-%m-%d"], widget=widget)
+    if feld.art in ("ganzzahl", "zahl") or (feld.art == "verweis" and optionen is None):
+        grenzen: dict[str, Any] = {"min_value": feld.minimum, "max_value": feld.maximum}
+        widget = forms.NumberInput(attrs=_attrs(feld))
+        if feld.art == "zahl":
+            return forms.FloatField(**gemeinsam, **grenzen, widget=widget)
+        return forms.IntegerField(**gemeinsam, **grenzen, widget=widget)
+    if feld.art == "wahr":
+        return forms.BooleanField(label=feld.label, required=False, help_text=feld.hilfe)
+    if feld.art == "auswahl":
+        auswahl = [OHNE_AUSWAHL, *((w, auswahl_text(w)) for w in feld.auswahl)]
+        return forms.ChoiceField(**gemeinsam, choices=auswahl, widget=forms.Select(attrs=_attrs(feld)))
+    if feld.art == "mehrfach":
+        auswahl = [(w, auswahl_text(w)) for w in feld.auswahl]
+        return forms.MultipleChoiceField(**gemeinsam, choices=auswahl, widget=forms.CheckboxSelectMultiple)
+    if feld.art == "verweis":
+        auswahl = [OHNE_AUSWAHL, *(optionen or [])]
+        return forms.ChoiceField(**gemeinsam, choices=auswahl, widget=forms.Select(attrs=_attrs(feld)))
+    if feld.art == "verweise":
+        if optionen is None:
+            return forms.CharField(**gemeinsam, widget=forms.Textarea(attrs=_attrs(feld, rows=3)))
+        return forms.MultipleChoiceField(**gemeinsam, choices=list(optionen), widget=forms.CheckboxSelectMultiple)
+    if feld.art == "liste":
+        return forms.CharField(**gemeinsam, widget=forms.Textarea(attrs=_attrs(feld, rows=3)))
+    if feld.art == "datei":
+        return forms.FileField(**gemeinsam, validators=[datei_pruefen])
+    return None
+
+
+def datei_pruefen(datei: Any) -> None:
+    """Gemeinsame Upload-Prüfung (Issue #260): Bilder und PDF bis ``MAX_DATEI``; den Inhalt prüft die Website selbst."""
+    validate_upload(datei, allowed=IMAGES | PDF, max_bytes=MAX_DATEI, bezeichnung="Datei")
+
+
+def _anfangswert(feld: Feld, wert: Any) -> Any:
+    """Wert aus der Website für das Formular (Datum in Ortszeit, Listen als Zeilen, Verweise als Text)."""
+    if wert is None:
+        return None
+    if feld.art == "datumzeit" and isinstance(wert, str):
+        zeitpunkt = parse_datetime(wert)
+        if zeitpunkt is None:
+            return None
+        if timezone.is_aware(zeitpunkt):
+            zeitpunkt = timezone.localtime(zeitpunkt)
+        return zeitpunkt.replace(tzinfo=None)
+    if feld.art == "datum" and isinstance(wert, str):
+        return parse_date(wert[:10])
+    if feld.art in ("liste",) and isinstance(wert, list):
+        return "\n".join(str(w) for w in wert)
+    if feld.art == "verweise" and isinstance(wert, list):
+        return [str(w) for w in wert]
+    if feld.art == "verweis":
+        return str(wert)
+    return wert
+
+
+class WebsiteFormular(forms.Form):
+    """Formular einer Operation; ``aendern`` macht alle Felder freiwillig (``PATCH`` schickt nur Geändertes)."""
+
+    def __init__(
+        self,
+        *args: Any,
+        felder: Sequence[Feld],
+        optionen: Mapping[str, Sequence[tuple[str, str]]] | None = None,
+        aendern: bool = False,
+        werte: Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> None:
+        self.felder = {f.name: f for f in felder}
+        self.aendern = aendern
+        self.werte = dict(werte or {})
+        anfang = {
+            name: _anfangswert(self.felder[name], wert) for name, wert in self.werte.items() if name in self.felder
+        }
+        kwargs.setdefault("initial", anfang)
+        super().__init__(*args, **kwargs)
+        for feld in felder:
+            formularfeld = _formularfeld(
+                feld,
+                pflicht=feld.pflicht and not aendern and feld.art not in ("wahr",),
+                optionen=(optionen or {}).get(feld.name),
+            )
+            if formularfeld is not None:
+                self.fields[feld.name] = formularfeld
+
+    def feld(self, name: str) -> Feld:
+        return self.felder[name]
+
+    @property
+    def html_felder(self) -> list[str]:
+        return [name for name, feld in self.felder.items() if feld.art == "html" and name in self.fields]
+
+
+def _ausgabe(feld: Feld, wert: Any) -> Any:
+    """Wert des Formulars als JSON für die Website."""
+    if wert in (None, "", []) and feld.art not in ("wahr",):
+        return None
+    if feld.art == "datumzeit" and isinstance(wert, datetime):
+        if timezone.is_naive(wert):
+            wert = timezone.make_aware(wert)
+        return timezone.localtime(wert).isoformat(timespec="minutes")
+    if feld.art == "datum" and isinstance(wert, date):
+        return wert.isoformat()
+    if feld.art == "liste" or (feld.art == "verweise" and isinstance(wert, str)):
+        return [zeile.strip() for zeile in str(wert).splitlines() if zeile.strip()]
+    if feld.art == "verweis":
+        try:
+            return int(wert)
+        except (TypeError, ValueError):
+            return str(wert)
+    if feld.art in ("verweise", "mehrfach"):
+        return [str(w) for w in wert]
+    return wert
+
+
+def _vergleich(feld: Feld, wert: Any) -> Any:
+    """Vergleichbare Form eines Werts (Ausgabe nach Hin- und Rückweg)."""
+    return _ausgabe(feld, _anfangswert(feld, wert)) if wert is not None else None
+
+
+def nutzdaten(formular: WebsiteFormular) -> dict[str, Any]:
+    """
+    Rumpf der Anfrage aus einem gültigen Formular: beim Anlegen alle ausgefüllten Felder, beim Ändern nur geänderte
+    (leer geleerte Felder als ``""`` bzw. ``null``, wenn die Website ``null`` erlaubt).
+    """
+    rumpf: dict[str, Any] = {}
+    for name, feld in formular.felder.items():
+        if name not in formular.fields or feld.art == "datei":
+            continue
+        wert = _ausgabe(feld, formular.cleaned_data.get(name))
+        if not formular.aendern:
+            if wert is not None:
+                rumpf[name] = wert
+            continue
+        bisher = _vergleich(feld, formular.werte.get(name))
+        if wert == bisher or (wert is None and bisher in (None, "", [])):
+            continue
+        if wert is None:
+            wert = None if feld.nullbar else ([] if feld.art in ("liste", "verweise", "mehrfach") else "")
+        rumpf[name] = wert
+    return rumpf
+
+
+def sofort_wirksam(formular: WebsiteFormular, rumpf: Mapping[str, Any]) -> bool:
+    """Ändert der Rumpf ein Feld, das laut Website sofort wirkt (auch bei Einträgen mit Versionen)?"""
+    return any(formular.felder[name].sofort for name in rumpf if name in formular.felder)
+
+
+def fehler_uebernehmen(formular: forms.Form, felder: Iterable[Feldfehler]) -> None:
+    """Feldfehler der Website an die Felder setzen (``a.b`` gehört zu ``a``); Unbekanntes an das ganze Formular."""
+    for fehler in felder:
+        name = fehler.feld.split(".", 1)[0].split("[", 1)[0]
+        text = fehler.text or "Die Website hat diesen Wert nicht angenommen."
+        if name in formular.fields:
+            formular.add_error(name, text)
+        else:
+            formular.add_error(None, text)
+
+
+def optionen_aus(eintraege: Iterable[Mapping[str, Any]], feld: Feld) -> list[tuple[str, str]]:
+    """
+    Auswahl für ein Verweisfeld aus den Einträgen des Zielbereichs: Listen von Kurznamen (Kategorien) nach ``slug``,
+    Kennungsfelder (``image_id``) nach ``id``. Medien je nach Feld nur Bilder oder nur PDF.
+    """
+    from .beschreibung import titel_von
+
+    nach_slug = (
+        feld.art == "verweise"
+        and isinstance(feld.schema.get("items"), Mapping)
+        and (feld.schema["items"].get("type") == "string")
+    )
+    nur = "pdf" if "pdf" in feld.name else ("image" if any(t in feld.name for t in ("image", "photo", "bild")) else "")
+    auswahl: list[tuple[str, str]] = []
+    for eintrag in eintraege:
+        if nur and eintrag.get("kind") not in (None, nur):
+            continue
+        wert = eintrag.get("slug") if nach_slug else eintrag.get("id")
+        if wert in (None, ""):
+            continue
+        text = titel_von(eintrag)
+        gruppe = eintrag.get("group")
+        auswahl.append((str(wert), f"{gruppe} › {text}" if isinstance(gruppe, str) and gruppe else text))
+    return auswahl

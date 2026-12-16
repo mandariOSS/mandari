@@ -581,6 +581,9 @@ die diese Person nennen, im Journal geleert.
 | `work.topic.delete` | Befehl | 1 | `apps.work` | intern | Thema löschen |
 | `work.topic.update` | Befehl | 1 | `apps.work` | intern | Thema ändern |
 | `work.trash.empty` | Befehl | 1 | `apps.work` | intern | Papierkorb leeren |
+| `work.website.check` | Befehl | 1 | `apps.work` | intern | Website-Verbindung prüfen |
+| `work.website.connect` | Befehl | 1 | `apps.work` | intern | Website verbinden |
+| `work.website.disconnect` | Befehl | 1 | `apps.work` | intern | Website trennen |
 
 ## Ereignishülle v1
 
@@ -16491,4 +16494,79 @@ Beispiel 1:
 
 ```json
 {}
+```
+
+### work.website.check v1
+
+**Website-Verbindung prüfen.** Prüft die Verbindung zu einer Website mit dem gespeicherten Schlüssel und erneuert, was die Website dazu meldet (Name, Sprachen, Stufen je Bereich, Ablauf des Schlüssels). Inhalte der Website speichert mandari nicht. Recht in der Organisation: Website ansehen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.website.check/v1.json`](../mandari/hub/contracts/schemas/work.website.check/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `website` | ja | Zeichenkette (uuid) | Kennung der verbundenen Website. |
+
+Beispiel 1:
+
+```json
+{
+  "website": "3f2b8c1e-7d4a-4c6b-9e1f-0a2b3c4d5e6f"
+}
+```
+
+### work.website.connect v1
+
+**Website verbinden.** Verbindet die Organisation mit ihrer Website (Website-API v2) oder ersetzt den Schlüssel einer verbundenen Website (website). Work prüft Domain (https, kein internes Netz) und Schlüssel bei der Website (GET /me); die Domain der Website muss zur angegebenen passen. Der Schlüssel liegt mit dem Schlüssel der Organisation verschlüsselt, die Quittung nennt ihn nie, nur die Kennung der Verbindung und die wirksame Stufe je Bereich (stufen). Nur die Person selbst, nicht eine Anwendung in ihrem Namen. Recht in der Organisation: Website-Verbindung verwalten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt; ist die Website nicht erreichbar, 503. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.website.connect/v1.json`](../mandari/hub/contracts/schemas/work.website.connect/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `address` | nein | Zeichenkette (höchstens 300 Zeichen) | Domain der Website (fraktion.example) oder volle Adresse der Schnittstelle (https://fraktion.example/-/api/v2). Beim Ersetzen des Schlüssels (website) kann sie fehlen. |
+| `key` | ja | Zeichenkette (höchstens 300 Zeichen) | Schlüssel aus der Verwaltung der Website (bei der Website-API v2 beginnt er mit vapi_). |
+| `website` | nein | Zeichenkette (uuid) | Kennung einer verbundenen Website, deren Schlüssel ersetzt wird. |
+
+Beispiel 1:
+
+```json
+{
+  "address": "fraktion.example",
+  "key": "vapi_AbCdEfGh_0123456789abcdefghijklmnopqrstuv"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "website": "3f2b8c1e-7d4a-4c6b-9e1f-0a2b3c4d5e6f",
+  "key": "vapi_IjKlMnOp_0123456789abcdefghijklmnopqrstuv"
+}
+```
+
+### work.website.disconnect v1
+
+**Website trennen.** Trennt die Verbindung zu einer Website: mandari vergisst Adressen und Schlüssel, auf der Website bleibt alles, wie es ist. Den Schlüssel widerruft man in der Verwaltung der Website. Nur die Person selbst. Recht in der Organisation: Website-Verbindung verwalten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.website.disconnect/v1.json`](../mandari/hub/contracts/schemas/work.website.disconnect/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `website` | ja | Zeichenkette (uuid) | Kennung der verbundenen Website. |
+
+Beispiel 1:
+
+```json
+{
+  "website": "3f2b8c1e-7d4a-4c6b-9e1f-0a2b3c4d5e6f"
+}
 ```

@@ -1,0 +1,408 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Seiten der Website-Verwaltung (Issue #1961): Rechte, Navigation, Listen, Formulare (anlegen, ändern mit If-Match,
+Konflikt), Aktionen (veröffentlichen, planen), Hochladen, Störungen und die Verbindung.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.urls import reverse
+from django.utils.html import escape
+
+from apps.work.faction.models import FactionAuditLog
+from apps.work.website import formulare
+from apps.work.website.models import Website
+
+from . import fake
+from .conftest import PERSONAL
+
+pytestmark = pytest.mark.django_db
+
+
+def _url(name: str, org: Any, **kwargs: Any) -> str:
+    return reverse(f"work:{name}", kwargs={"org_slug": org.slug, **kwargs})
+
+
+def _w(name: str, org: Any, website: Any, **kwargs: Any) -> str:
+    return _url(name, org, website_id=website.pk, **kwargs)
+
+
+def _anfragen(seite: fake.FakeWebsite, methode: str, pfad: str) -> list[Any]:
+    return [a for a in seite.anfragen if a.method == methode and a.url.path == f"/-/api/v2{pfad}"]
+
+
+# -- Rechte und Navigation -----------------------------------------------------------------------------------------
+
+
+def test_ohne_recht_keine_seite(org: Any, website: Any, make_member: Any, client_for: Any) -> None:
+    mitglied = make_member(org, ["dashboard.view"])
+    client = client_for(mitglied.user)
+    for url in (
+        _url("website", org),
+        _w("website_uebersicht", org, website),
+        _w("website_bereich", org, website, bereich="posts"),
+    ):
+        assert client.get(url).status_code == 403
+    antwort = client.get(_url("dashboard", org))
+    assert _url("website", org) not in antwort.content.decode()
+
+
+def test_menue_mit_recht(org: Any, website: Any, personal: Any, client_for: Any) -> None:
+    antwort = client_for(personal.user).get(_w("website_uebersicht", org, website))
+    assert antwort.status_code == 200
+    inhalt = antwort.content.decode()
+    assert f'href="{_url("website", org)}"' in inhalt
+    assert "Beiträge" in inhalt and "Termine" in inhalt
+    # Verbindung nur für die Verwaltung
+    assert _w("website_verbindung", org, website) not in inhalt
+
+
+def test_bisherige_leiste(org: Any, website: Any, personal: Any, client_for: Any) -> None:
+    org.work_new_design = False
+    org.save(update_fields=["work_new_design"])
+    antwort = client_for(personal.user).get(_w("website_uebersicht", org, website))
+    assert antwort.status_code == 200
+    assert f'href="{_url("website", org)}"' in antwort.content.decode()
+
+
+def test_start_leitet_zur_einzigen_website(org: Any, website: Any, personal: Any, client_for: Any) -> None:
+    antwort = client_for(personal.user).get(_url("website", org))
+    assert antwort.status_code == 302 and antwort["Location"] == _w("website_uebersicht", org, website)
+
+
+def test_start_ohne_website(org: Any, admin: Any, personal: Any, client_for: Any) -> None:
+    inhalt = client_for(personal.user).get(_url("website", org)).content.decode()
+    assert "Noch ist keine Website verbunden" in inhalt
+    assert _url("website_verbinden", org) not in inhalt
+    assert _url("website_verbinden", org) in client_for(admin.user).get(_url("website", org)).content.decode()
+
+
+def test_fremde_website(org: Any, website: Any, make_member: Any, client_for: Any) -> None:
+    from apps.common.tests import factories
+
+    andere = factories.OrganizationFactory(name="Andere Fraktion", slug="andere-fraktion")  # type: ignore[no-untyped-call]
+    fremd = make_member(andere, PERSONAL)
+    antwort = client_for(fremd.user).get(_url("website_uebersicht", andere, website_id=website.pk))
+    assert antwort.status_code == 404
+
+
+# -- Verbinden und Verbindung --------------------------------------------------------------------------------------
+
+
+def test_verbinden(org: Any, admin: Any, seite: fake.FakeWebsite, client_for: Any) -> None:
+    client = client_for(admin.user)
+    assert client.get(_url("website_verbinden", org)).status_code == 200
+    antwort = client.post(_url("website_verbinden", org), {"address": fake.DOMAIN, "key": fake.SCHLUESSEL})
+    website = Website.objects.get(organization=org)
+    assert antwort.status_code == 302 and antwort["Location"] == _w("website_uebersicht", org, website)
+
+
+def test_verbinden_mit_falschem_schluessel(org: Any, admin: Any, seite: fake.FakeWebsite, client_for: Any) -> None:
+    antwort = client_for(admin.user).post(
+        _url("website_verbinden", org), {"address": fake.DOMAIN, "key": "vapi_Falsch0123456789abcdef"}
+    )
+    assert antwort.status_code == 422
+    inhalt = antwort.content.decode()
+    assert "Die Website hat den Schlüssel abgelehnt" in inhalt
+    assert "vapi_Falsch" not in inhalt  # das Schlüsselfeld zeigt nie einen Wert
+    assert 'value="fraktion.example"' in inhalt
+
+
+def test_personal_verbindet_nicht(org: Any, personal: Any, client_for: Any) -> None:
+    assert client_for(personal.user).get(_url("website_verbinden", org)).status_code == 403
+
+
+def test_verbindung_zeigt_nie_den_schluessel(org: Any, website: Any, admin: Any, client_for: Any) -> None:
+    inhalt = client_for(admin.user).get(_w("website_verbindung", org, website)).content.decode()
+    assert "vapi_Test" in inhalt and fake.SCHLUESSEL not in inhalt
+    assert "Beiträge" in inhalt and "veröffentlichen" in inhalt
+
+
+def test_trennen(org: Any, website: Any, admin: Any, client_for: Any) -> None:
+    antwort = client_for(admin.user).post(_w("website_verbindung", org, website), {"aktion": "trennen"})
+    assert antwort.status_code == 302 and antwort["Location"] == _url("website", org)
+    assert not Website.objects.exists()
+
+
+def test_pruefen(org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any) -> None:
+    seite.stufen["events"] = "read"
+    antwort = client_for(personal.user).post(_w("website_pruefen", org, website))
+    assert antwort.status_code == 302
+    website.refresh_from_db()
+    assert website.stufe("events") == "read"
+
+
+# -- Listen ----------------------------------------------------------------------------------------------------------
+
+
+def test_liste_mit_stand(org: Any, website: Any, personal: Any, client_for: Any) -> None:
+    inhalt = client_for(personal.user).get(_w("website_bereich", org, website, bereich="posts")).content.decode()
+    assert "Haushalt 2027: Unsere Anträge" in inhalt and "Radwege am Ring" in inhalt
+    assert "online" in inhalt and "Entwurf" in inhalt
+    assert _w("website_neu", org, website, bereich="posts") in inhalt
+
+
+def test_liste_filtert_nach_stand(
+    org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
+) -> None:
+    inhalt = (
+        client_for(personal.user)
+        .get(_w("website_bereich", org, website, bereich="posts"), {"status": "draft"})
+        .content.decode()
+    )
+    assert "Radwege am Ring" in inhalt and "Haushalt 2027" not in inhalt
+    assert _anfragen(seite, "GET", "/posts")[-1].url.params["status"] == "draft"
+
+
+def test_liste_ohne_entwurfsrecht_ohne_knopf(org: Any, website: Any, make_member: Any, client_for: Any) -> None:
+    leser = make_member(org, ["website.view"])
+    inhalt = client_for(leser.user).get(_w("website_bereich", org, website, bereich="posts")).content.decode()
+    assert _w("website_neu", org, website, bereich="posts") not in inhalt
+
+
+def test_einstellungen_als_angaben(org: Any, website: Any, personal: Any, client_for: Any) -> None:
+    inhalt = client_for(personal.user).get(_w("website_bereich", org, website, bereich="settings")).content.decode()
+    assert "Fraktion im Rat" in inhalt
+
+
+def test_bereich_ohne_lesestufe(
+    org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
+) -> None:
+    website.angaben = {**website.angaben, "scopes": [{"area": "posts", "level": "read"}]}
+    website.save()
+    client = client_for(personal.user)
+    assert client.get(_w("website_bereich", org, website, bereich="events")).status_code == 404
+    assert client.get(_w("website_bereich", org, website, bereich="unbekannt")).status_code == 404
+
+
+def test_stoerung(org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any) -> None:
+    seite.ausfall = True
+    antwort = client_for(personal.user).get(_w("website_bereich", org, website, bereich="posts"))
+    assert antwort.status_code == 503
+    assert "Die Website ist gerade nicht erreichbar" in antwort.content.decode()
+
+
+# -- Anlegen ---------------------------------------------------------------------------------------------------------
+
+
+def test_neuer_entwurf(org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any) -> None:
+    client = client_for(personal.user)
+    formular = client.get(_w("website_neu", org, website, bereich="posts"))
+    assert formular.status_code == 200
+    inhalt = formular.content.decode()
+    assert 'name="title"' in inhalt and 'data-website-html="1"' in inhalt and "Gruppenfoto" in inhalt
+    antwort = client.post(
+        _w("website_neu", org, website, bereich="posts"),
+        {
+            "title": "Neuer Beitrag",
+            "content": "<p>Text</p>",
+            "categories": ["verkehr"],
+            "image_id": "100",
+            "idempotency_key": "3f2b8c1e-7d4a-4c6b-9e1f-0a2b3c4d5e6f",
+        },
+    )
+    assert antwort.status_code == 302
+    anfrage = _anfragen(seite, "POST", "/posts")[-1]
+    assert (
+        anfrage.headers["Idempotency-Key"] == f"mandari:{website.pk}:posts:anlegen:3f2b8c1e-7d4a-4c6b-9e1f-0a2b3c4d5e6f"
+    )
+    assert json.loads(anfrage.content) == {
+        "title": "Neuer Beitrag",
+        "content": "<p>Text</p>",
+        "categories": ["verkehr"],
+        "image_id": 100,
+    }
+    neu = max(seite.eintraege["posts"])
+    assert antwort["Location"] == _w("website_eintrag", org, website, bereich="posts", kennung=neu)
+    protokoll = FactionAuditLog.objects.get(organization=org, object_id=website.pk)
+    assert protokoll.changes["website"] == {"vorgang": "create", "bereich": "posts", "eintrag": str(neu), "ki": False}
+
+
+def test_feldfehler_der_website(org: Any, website: Any, personal: Any, client_for: Any) -> None:
+    antwort = client_for(personal.user).post(
+        _w("website_neu", org, website, bereich="posts"), {"title": "Komm", "content": "<p>Jetzt Mitglied werden</p>"}
+    )
+    assert antwort.status_code == 422
+    assert "Aufrufe zum Beitritt sind nicht erlaubt." in antwort.content.decode()
+
+
+def test_hochladen(org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any) -> None:
+    datei = SimpleUploadedFile("plakat.pdf", b"%PDF-1.4 test", content_type="application/pdf")
+    antwort = client_for(personal.user).post(
+        _w("website_neu", org, website, bereich="media"), {"file": datei, "alt": ""}
+    )
+    assert antwort.status_code == 302
+    assert any(m["filename"] == "plakat.pdf" for m in seite.eintraege["media"].values())
+    assert "multipart/form-data" in _anfragen(seite, "POST", "/media")[-1].headers["Content-Type"]
+
+
+def test_zu_grosse_datei(
+    org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(formulare, "MAX_DATEI", 4)
+    datei = SimpleUploadedFile("gross.pdf", b"%PDF-1.4 test", content_type="application/pdf")
+    antwort = client_for(personal.user).post(_w("website_neu", org, website, bereich="media"), {"file": datei})
+    assert antwort.status_code == 422
+    assert not _anfragen(seite, "POST", "/media")
+
+
+def test_dateityp_geprueft(org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any) -> None:
+    datei = SimpleUploadedFile("werkzeug.exe", b"MZ", content_type="application/octet-stream")
+    antwort = client_for(personal.user).post(_w("website_neu", org, website, bereich="media"), {"file": datei})
+    assert antwort.status_code == 422
+    assert "nicht erlaubt" in antwort.content.decode()
+    assert not _anfragen(seite, "POST", "/media")
+
+
+# -- Ändern ----------------------------------------------------------------------------------------------------------
+
+
+def test_aendern_mit_if_match(org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any) -> None:
+    client = client_for(personal.user)
+    url = _w("website_eintrag", org, website, bereich="posts", kennung=2)
+    etag = seite.eintrag("posts", 2)["etag"]
+    inhalt = client.get(url).content.decode()
+    assert 'value="Radwege am Ring"' in inhalt and "Vorschau" in inhalt
+    antwort = client.post(
+        url, {"etag": etag, "title": "Radwege am Ring – ergänzt", "teaser": "", "content": "<p>Entwurf</p>"}
+    )
+    assert antwort.status_code == 302
+    anfrage = _anfragen(seite, "PATCH", "/posts/2")[-1]
+    assert anfrage.headers["If-Match"] == etag
+    assert json.loads(anfrage.content) == {"title": "Radwege am Ring – ergänzt"}
+
+
+def test_nichts_geaendert(org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any) -> None:
+    url = _w("website_eintrag", org, website, bereich="posts", kennung=2)
+    etag = seite.eintrag("posts", 2)["etag"]
+    antwort = client_for(personal.user).post(
+        url, {"etag": etag, "title": "Radwege am Ring", "content": "<p>Entwurf</p>"}
+    )
+    assert antwort.status_code == 302
+    assert not _anfragen(seite, "PATCH", "/posts/2")
+
+
+def test_konflikt_zeigt_neuen_stand_und_eigene_eingabe(
+    org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
+) -> None:
+    url = _w("website_eintrag", org, website, bereich="posts", kennung=2)
+    alt = seite.eintrag("posts", 2)["etag"]
+    seite.eintrag("posts", 2)["teaser"] = "Inzwischen geändert"
+    seite._stempeln("posts", seite.eintrag("posts", 2))
+    antwort = client_for(personal.user).post(url, {"etag": alt, "title": "Meine Fassung", "content": "<p>Entwurf</p>"})
+    assert antwort.status_code == 409
+    inhalt = antwort.content.decode()
+    assert "inzwischen auf der Website geändert" in inhalt
+    assert 'value="Meine Fassung"' in inhalt
+    assert escape(seite.eintrag("posts", 2)["etag"]) in inhalt
+    assert not _anfragen(seite, "PATCH", "/posts/2")
+
+
+def test_aenderung_die_online_wirkt_braucht_recht(
+    org: Any, website: Any, make_member: Any, seite: fake.FakeWebsite, client_for: Any
+) -> None:
+    redaktion = make_member(org, ["website.view", "website.edit"])
+    url = _w("website_eintrag", org, website, bereich="events", kennung=10)
+    etag = seite.eintrag("events", 10)["etag"]
+    antwort = client_for(redaktion.user).post(
+        url,
+        {
+            "etag": etag,
+            "title": "Ratssitzung (verlegt)",
+            "kind": "ratssitzung",
+            "start": "2026-12-17T17:00",
+            "location_name": "Rathaus",
+        },
+    )
+    assert antwort.status_code == 403
+    assert "wirkt sofort auf der Website" in antwort.content.decode()
+    assert not _anfragen(seite, "PATCH", "/events/10")
+
+
+def test_entwurf_eines_veroeffentlichten_beitrags_ohne_veroeffentlichen(
+    org: Any, website: Any, make_member: Any, seite: fake.FakeWebsite, client_for: Any
+) -> None:
+    redaktion = make_member(org, ["website.view", "website.edit"])
+    url = _w("website_eintrag", org, website, bereich="posts", kennung=1)
+    eintrag = seite.eintrag("posts", 1)
+    antwort = client_for(redaktion.user).post(
+        url,
+        {
+            "etag": eintrag["etag"],
+            "title": "Haushalt 2027: Alle Anträge",
+            "teaser": eintrag["teaser"],
+            "content": eintrag["content"],
+            "categories": ["haushalt"],
+        },
+    )
+    assert antwort.status_code == 302
+    assert seite.eintrag("posts", 1)["has_unpublished_changes"]
+
+
+def test_leser_sieht_angaben_ohne_formular(org: Any, website: Any, make_member: Any, client_for: Any) -> None:
+    leser = make_member(org, ["website.view"])
+    url = _w("website_eintrag", org, website, bereich="posts", kennung=1)
+    client = client_for(leser.user)
+    inhalt = client.get(url).content.decode()
+    assert "Haushalt 2027" in inhalt and 'name="title"' not in inhalt
+    assert client.post(url, {"title": "x"}).status_code == 403
+
+
+# -- Aktionen --------------------------------------------------------------------------------------------------------
+
+
+def test_veroeffentlichen(org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any) -> None:
+    etag = seite.eintrag("posts", 2)["etag"]
+    antwort = client_for(personal.user).post(
+        _w("website_aktion", org, website, bereich="posts", kennung=2, aktion="publish"), {"etag": etag}
+    )
+    assert antwort.status_code == 302
+    assert seite.eintrag("posts", 2)["status"] == "published"
+    anfrage = _anfragen(seite, "POST", "/posts/2/publish")[-1]
+    assert anfrage.headers["If-Match"] == etag and anfrage.headers["Idempotency-Key"].startswith(
+        f"mandari:{website.pk}:"
+    )
+
+
+def test_planen(org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any) -> None:
+    etag = seite.eintrag("posts", 2)["etag"]
+    client_for(personal.user).post(
+        _w("website_aktion", org, website, bereich="posts", kennung=2, aktion="publish"),
+        {"etag": etag, "at": "2027-01-05T08:00"},
+    )
+    eintrag = seite.eintrag("posts", 2)
+    assert eintrag["status"] == "draft" and eintrag["scheduled"]["publish_at"].startswith("2027-01-05T08:00")
+
+
+def test_veroeffentlichen_ohne_recht(
+    org: Any, website: Any, make_member: Any, seite: fake.FakeWebsite, client_for: Any
+) -> None:
+    redaktion = make_member(org, ["website.view", "website.edit"])
+    url = _w("website_aktion", org, website, bereich="posts", kennung=2, aktion="publish")
+    assert client_for(redaktion.user).post(url, {"etag": "x"}).status_code == 403
+    inhalt = (
+        client_for(redaktion.user).get(_w("website_eintrag", org, website, bereich="posts", kennung=2)).content.decode()
+    )
+    assert url not in inhalt
+
+
+def test_veralteter_stand_beim_veroeffentlichen(
+    org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
+) -> None:
+    antwort = client_for(personal.user).post(
+        _w("website_aktion", org, website, bereich="posts", kennung=2, aktion="publish"),
+        {"etag": '"veraltet"'},
+        follow=True,
+    )
+    assert "inzwischen auf der Website geändert" in antwort.content.decode()
+    assert seite.eintrag("posts", 2)["status"] == "draft"
+
+
+def test_unbekannte_aktion(org: Any, website: Any, personal: Any, client_for: Any) -> None:
+    url = _w("website_aktion", org, website, bereich="posts", kennung=2, aktion="loeschen")
+    assert client_for(personal.user).post(url, {"etag": "x"}).status_code == 404

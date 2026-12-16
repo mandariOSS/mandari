@@ -106,6 +106,7 @@ from apps.work.ris.models import RisNeuzuordnung
 from apps.work.support.models import SupportTicket
 from apps.work.tasks.models import Task, TaskAttachment, TaskChecklistItem, TaskLabel
 from apps.work.termine.models import Termin, TerminTeilnahme, Terminumfrage, Terminvorschlag, UmfrageTeilnahme
+from apps.work.website.models import Website
 from insight_core.models import (
     OParlAgendaItem,
     OParlBody,
@@ -245,6 +246,9 @@ AUFGABE_FORMULAR = {
     "visibility": "organization",
 }
 TERMIN = {"termin_id": "termin"}
+#: Verbundene Website (Issue #1961); Bereich und Eintrag sind Kennungen der Website, keine Objekte in mandari
+WEBSITE = {"website_id": "website"}
+WEBSITE_EINTRAG = {**WEBSITE, "bereich": "=posts", "kennung": "=1"}
 UMFRAGE = {"umfrage_id": "umfrage"}
 UMFRAGE_FORMULAR = {
     "title": "Klausur im Frühjahr",
@@ -987,6 +991,16 @@ CASES: list[Case] = [
     Case("terminumfrage_gaeste", "widerrufen", path=UMFRAGE, data={"aktion": "widerrufen"}),
     # Zugänge für Kalenderprogramme (CalDAV, Issue #1489): nur eigene; ohne Recht 403
     Case("kalender_abgleich", "anlegen", data={"aktion": "anlegen", "name": "iPhone"}),
+    # Website der Organisation (Issue #1961): Rechte website.*; die Website selbst wird nie erreicht
+    Case("website_verbinden", data={"address": "fraktion.example", "key": "vapi_Beispiel0123456789abcdef"}),
+    Case("website_verbindung", "schluessel", path=WEBSITE, data={"key": "vapi_Beispiel0123456789abcdef"}),
+    Case("website_verbindung", "trennen", path=WEBSITE, data={"aktion": "trennen"}),
+    Case("website_pruefen", path=WEBSITE),
+    Case("website_assistent", path=WEBSITE, data={"nachricht": "Lege einen Entwurf an."}),
+    Case("website_vorschlag", path={**WEBSITE, "kennung": "=abc123"}, data={"aktion": "ausfuehren"}),
+    Case("website_neu", path={**WEBSITE, "bereich": "=posts"}, data={"title": "Neuer Beitrag"}),
+    Case("website_eintrag", path=WEBSITE_EINTRAG, data={"etag": "x", "title": "Geändert"}),
+    Case("website_aktion", path={**WEBSITE_EINTRAG, "aktion": "=publish"}, data={"etag": "x"}),
     Case("task_labels", data={"name": "Neu", "color": "green"}),
     Case("task_label_delete", path={"label_id": "label"}, method="delete"),
     Case(
@@ -1558,6 +1572,13 @@ class _Builder:
             organization=org, title="Ortstermin", start=now + timedelta(days=3), created_by=admin
         )
         TerminTeilnahme.objects.create(termin=termin, membership=kollege)
+        # Verbundene Website ohne Schlüssel: Die Matrix prüft nur Abweisungen, die Website wird nicht erreicht
+        website = Website.objects.create(
+            organization=org,
+            domain=f"{org.slug}.example",
+            api_url=f"https://{org.slug}.example/-/api/v2",
+            connected_by=admin,
+        )
         # Terminumfrage mit zwei Vorschlägen; gefragt sind Admin und ein weiteres Mitglied
         umfrage = Terminumfrage.objects.create(organization=org, title="Klausur", created_by=admin)
         vorschlag = Terminvorschlag.objects.create(umfrage=umfrage, start=now + timedelta(days=5))
@@ -1664,6 +1685,7 @@ class _Builder:
             "standard_item": standard_item,
             "task": task,
             "termin": termin,
+            "website": website,
             "umfrage": umfrage,
             "vorschlag": vorschlag,
             "label": label,

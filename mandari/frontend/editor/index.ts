@@ -5,7 +5,8 @@
  * Briefkopf) und registriert die Alpine-Komponenten `documentEditor`
  * (frontend/alpine/document-editor.ts), `preparationApp`
  * (frontend/alpine/prepare-meeting.ts), `vorbereitung` (frontend/alpine/vorbereitung.ts) und die der
- * Sitzungsansicht (frontend/alpine/faction-session.ts, frontend/alpine/session-notes.ts).
+ * Sitzungsansicht (frontend/alpine/faction-session.ts, frontend/alpine/session-notes.ts) sowie `websiteEditor`
+ * (frontend/alpine/website-editor.ts, HTML-Felder der Website-Verwaltung).
  */
 
 import Alpine from '@alpinejs/csp'
@@ -31,6 +32,7 @@ import { preparationApp } from '../alpine/prepare-meeting'
 import { type NotizenFormat, sitzungsNotizen } from '../alpine/session-notes'
 import { vorbereitung } from '../alpine/vorbereitung'
 import { vorlagenEditor } from '../alpine/vorlagen-editor'
+import { websiteEditor } from '../alpine/website-editor'
 import { SatzSteuerung } from '../satz/steuerung'
 import { dokumentErweiterungen, dokumentStarterKit } from './basis'
 import type { CollabOptions, CollabResult, CollabStatus, CollabUser, ReloadReason } from './collaboration'
@@ -486,3 +488,5 @@ Alpine.data('zustaendigAuswahl', zustaendigAuswahl)
 Alpine.data('sitzungsNotizen', sitzungsNotizen)
 // Vorlageneditor in Session: Dokument im Hauslayout mit festen Abschnitten (Issue #150)
 Alpine.data('vorlagenEditor', vorlagenEditor)
+// HTML-Felder der Website-Verwaltung in Work (Issue #1961)
+Alpine.data('websiteEditor', websiteEditor)

@@ -1,0 +1,18 @@
+{% comment %}
+Kopf der Seiten einer verbundenen Website (Issue #1961): Titel, die Domain als Link und rechts „Verbindung“ (nur mit
+Recht website.manage, c-ui.button blendet sich sonst aus; nicht auf der Verbindungsseite selbst); darunter die Reiter Übersicht und die Bereiche, die der
+Schlüssel lesen darf (Beiträge, Termine …). Aufruf im Block work_header:
+  {% include "work/website/_kopf.html" with kopf_titel=bereich.titel zurueck_url=… zurueck_text=… %}
+Kontext: website, bereiche, reiter (geöffneter Reiter: "uebersicht", "verbindung" oder die Kennung des Bereichs).
+{% endcomment %}
+<c-rahmen.kopfband titel="{{ kopf_titel|default:website.anzeigename }}" dicht data-testid="website-kopf">
+    {% if zurueck_url %}<c-slot name="oben"><c-insight.zurueck href="{{ zurueck_url }}">{{ zurueck_text }}</c-insight.zurueck></c-slot>{% endif %}
+    {% if reiter != "verbindung" %}<c-slot name="aktionen"><c-ui.button href="{% url 'work:website_verbindung' org_slug=organization.slug website_id=website.pk %}" variant="secondary" size="sm" icon="key-round">Verbindung</c-ui.button></c-slot>{% endif %}
+    <p class="text-sm text-gray-700 dark:text-gray-300"><a href="https://{{ website.domain }}" target="_blank" rel="noopener noreferrer" class="underline decoration-gray-400 underline-offset-2 hover:decoration-current">{{ website.domain }}</a>{% if kopf_text %} · {{ kopf_text }}{% endif %}</p>
+</c-rahmen.kopfband>
+<c-rahmen.reiter label="Bereiche der Website" class="rahmen-zeile bg-band-hell">
+    <c-rahmen.reiter-link href="{% url 'work:website_uebersicht' org_slug=organization.slug website_id=website.pk %}" aktiv="{% if reiter == 'uebersicht' %}1{% endif %}">Übersicht</c-rahmen.reiter-link>
+    {% for b in bereiche %}
+    <c-rahmen.reiter-link href="{% url 'work:website_bereich' org_slug=organization.slug website_id=website.pk bereich=b.kennung %}" aktiv="{% if reiter == b.kennung %}1{% endif %}" current="{% if kennung or neu %}true{% endif %}">{{ b.titel }}</c-rahmen.reiter-link>
+    {% endfor %}
+</c-rahmen.reiter>

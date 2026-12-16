@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.website.disconnect:v1",
+  "title": "Website trennen",
+  "description": "Trennt die Verbindung zu einer Website: mandari vergisst Adressen und Schlüssel, auf der Website bleibt alles, wie es ist. Den Schlüssel widerruft man in der Verwaltung der Website. Nur die Person selbst. Recht in der Organisation: Website-Verbindung verwalten. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "website"
+  ],
+  "properties": {
+    "website": {
+      "title": "Website",
+      "description": "Kennung der verbundenen Website.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "website": "3f2b8c1e-7d4a-4c6b-9e1f-0a2b3c4d5e6f"
+    }
+  ]
+}

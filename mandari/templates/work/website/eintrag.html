@@ -1,0 +1,96 @@
+{% extends "work/base_work.html" %}
+{% load befehle django_vite %}
+{% comment %}
+Ein Eintrag der Website (Issue #1961): anlegen (WebsiteEintragNeuView, neu), ansehen und ändern (WebsiteEintragView).
+Links das Formular aus der Beschreibung der Website (bzw. die Angaben, wenn die Person oder der Schlüssel nicht ändern
+darf), rechts der Stand, die Links zur Vorschau und zur öffentlichen Seite und die Aktionen (veröffentlichen – auch
+geplant –, zurückziehen; Recht website.publish). Das Formular trägt den etag des gezeigten Stands (If-Match).
+Kontext: website, bereich, formular, neu, multipart, darf_speichern bzw. eintrag, titel, kennung, etag, stand,
+stand_art, geplant, links, angaben, aktionen, versionen, sprache, sprachen_eintrag.
+{% endcomment %}
+
+{% block page_title %}{% if neu %}Neu – {{ bereich.titel }}{% else %}{{ titel }}{% endif %}{% endblock %}
+{% block gestaltung %}neu{% endblock %}
+{% block work_extra_head %}{% if formular.html_felder %}{% vite_asset 'frontend/editor/index.ts' %}{% endif %}{% endblock %}
+
+{% block work_header %}
+{% url 'work:website_bereich' org_slug=organization.slug website_id=website.pk bereich=bereich.kennung as liste_url %}
+{% if neu %}
+{% include "work/website/_kopf.html" with kopf_titel=bereich.titel|stringformat:"s"|add:" – neu" zurueck_url=liste_url zurueck_text=bereich.titel %}
+{% else %}
+{% include "work/website/_kopf.html" with kopf_titel=titel kopf_text=stand zurueck_url=liste_url zurueck_text=bereich.titel %}
+{% endif %}
+{% endblock %}
+
+{% block work_content %}
+<div class="mx-auto grid max-w-insight gap-x-10 gap-y-8 px-4 py-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_18rem]" data-testid="website-eintrag">
+    <section aria-label="{% if formular %}Formular{% else %}Angaben{% endif %}" class="min-w-0 max-w-3xl">
+        {% if formular %}
+        <form method="post"{% if multipart %} enctype="multipart/form-data"{% endif %} data-testid="website-formular">
+            {% csrf_token %}
+            {% idempotenzschluessel %}
+            {% if etag %}<input type="hidden" name="etag" value="{{ etag }}">{% endif %}
+            {% if sprache %}<input type="hidden" name="sprache" value="{{ sprache }}">{% endif %}
+            {% include "work/website/_formular.html" %}
+            <div class="mt-6 flex flex-wrap items-center gap-3">
+                {% if neu %}
+                <c-ui.button type="submit" size="sm">{% if multipart %}Hochladen{% else %}Als Entwurf anlegen{% endif %}</c-ui.button>
+                {% else %}
+                <c-ui.button type="submit" size="sm">Speichern</c-ui.button>
+                {% endif %}
+                <a href="{% url 'work:website_bereich' org_slug=organization.slug website_id=website.pk bereich=bereich.kennung %}" class="text-sm text-gray-700 underline-offset-2 hover:underline dark:text-gray-300">Abbrechen</a>
+            </div>
+            {% if not neu and versionen and stand_art != "entwurf" %}<p class="mt-2 text-xs text-gray-600 dark:text-gray-400">Änderungen werden ein Entwurf; online erscheinen sie nach „Veröffentlichen“.</p>{% endif %}
+        </form>
+        {% else %}
+        <c-ui.angaben>
+            {% for begriff, wert in angaben %}<dt>{{ begriff }}</dt><dd>{{ wert|striptags|truncatechars:600 }}</dd>{% empty %}<dt>Angaben</dt><dd>keine</dd>{% endfor %}
+        </c-ui.angaben>
+        {% endif %}
+    </section>
+
+    {% if not neu %}
+    <aside aria-label="Stand und Aktionen" class="text-sm text-gray-900 dark:text-gray-100 lg:border-l lg:border-gray-200 lg:pl-8 dark:lg:border-gray-800">
+        {% if stand %}
+        <h2 class="font-semibold">Stand</h2>
+        <p class="mt-1 {% if stand_art == 'online' %}text-green-800 dark:text-green-300{% elif stand_art == 'offen' %}text-amber-800 dark:text-amber-300{% elif stand_art == 'geplant' %}text-sky-800 dark:text-sky-300{% else %}text-gray-700 dark:text-gray-300{% endif %}" data-testid="website-stand">
+            {{ stand }}{% if geplant %} für {{ geplant }} Uhr{% endif %}
+        </p>
+        {% endif %}
+
+        {% if links.preview or links.public or links.edit %}
+        <h2 class="mt-6 font-semibold">Ansehen</h2>
+        <ul class="mt-1 space-y-1">
+            {% if links.public %}<li><a href="{{ links.public }}" target="_blank" rel="noopener noreferrer" class="text-gray-900 underline decoration-gray-400 underline-offset-2 hover:decoration-current dark:text-gray-100">Öffentliche Seite</a></li>{% endif %}
+            {% if links.preview %}<li><a href="{{ links.preview }}" target="_blank" rel="noopener noreferrer" class="text-gray-900 underline decoration-gray-400 underline-offset-2 hover:decoration-current dark:text-gray-100">Vorschau</a> <span class="text-xs text-gray-600 dark:text-gray-400">(Anmeldung auf der Website)</span></li>{% endif %}
+            {% if links.edit %}<li><a href="{{ links.edit }}" target="_blank" rel="noopener noreferrer" class="text-gray-900 underline decoration-gray-400 underline-offset-2 hover:decoration-current dark:text-gray-100">In der Verwaltung der Website</a></li>{% endif %}
+        </ul>
+        {% endif %}
+
+        {% if sprachen_eintrag|length > 1 %}
+        <h2 class="mt-6 font-semibold">Sprachfassungen</h2>
+        <ul class="mt-1 flex flex-wrap gap-x-3">
+            {% for s in sprachen_eintrag %}<li>{% if s == eintrag.language %}<span aria-current="true" class="font-semibold">{{ s }}</span>{% else %}<a href="?sprache={{ s }}" class="underline underline-offset-2">{{ s }}</a>{% endif %}</li>{% endfor %}
+        </ul>
+        {% endif %}
+
+        {% if aktionen %}
+        <h2 class="mt-6 font-semibold">Online</h2>
+        {% for a in aktionen %}
+        <form method="post" action="{% url 'work:website_aktion' org_slug=organization.slug website_id=website.pk bereich=bereich.kennung kennung=kennung aktion=a.op.aktion %}" class="mt-2" data-testid="website-aktion-{{ a.op.aktion }}"{% if a.op.aktion == "unpublish" %} data-confirm="Eintrag von der Website nehmen?"{% endif %}>
+            {% csrf_token %}
+            {% idempotenzschluessel %}
+            <input type="hidden" name="etag" value="{{ etag }}">
+            {% if sprache %}<input type="hidden" name="sprache" value="{{ sprache }}">{% endif %}
+            {% if a.zeit %}
+            <c-form.field name="{{ a.zeit.name }}" id="ws-zeit-{{ a.op.aktion }}" type="datetime-local" label="Später (leer: sofort)" dicht class="mb-2" />
+            {% endif %}
+            <c-ui.button type="submit" size="sm" variant="secondary" icon="{% if a.op.aktion == 'publish' %}globe{% elif a.op.aktion == 'unpublish' %}eye-off{% endif %}">{{ a.text }}</c-ui.button>
+        </form>
+        {% if formular and a.op.aktion == "publish" %}<p class="mt-2 text-xs text-gray-600 dark:text-gray-400">Vorher speichern: Veröffentlicht wird der gespeicherte Stand.</p>{% endif %}
+        {% endfor %}
+        {% endif %}
+    </aside>
+    {% endif %}
+</div>
+{% endblock %}

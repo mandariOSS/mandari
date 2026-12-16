@@ -381,7 +381,8 @@ def register() -> None:
     # antrag_dateien, antrag_details, antrag_freigaben, dokument_einstellungen, dokumente, einreichung, Live-Bearbeitung dokument_live;
     # Sitzungsvorbereitung: vorbereitung; Einstellungen der Fraktionssitzungen: fraktion_einstellungen; übrige Seiten
     # der Organisation und das Profil: stammdaten, rat_verwaltung, email_versand, schnittstelle, profil, datenschutz,
-    # aenderungsantraege; Issue #1590); Schlüsseldienst der Ende-zu-Ende-Verschlüsselung: e2e (Issue #1697)
+    # aenderungsantraege; Issue #1590); Schlüsseldienst der Ende-zu-Ende-Verschlüsselung: e2e (Issue #1697); Verbindung
+    # zur Website der Organisation: website (Issue #1961)
     from . import (  # noqa: F401
         aenderungsantraege,
         antraege,
@@ -417,4 +418,5 @@ def register() -> None:
         termine,
         themen,
         vorbereitung,
+        website,
     )

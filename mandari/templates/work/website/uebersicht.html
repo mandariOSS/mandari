@@ -1,0 +1,43 @@
+{% extends "work/base_work.html" %}
+{% load befehle %}
+{% comment %}
+Übersicht einer verbundenen Website (Issue #1961, WebsiteUebersichtView): links die Bereiche, die der Schlüssel lesen
+darf, mit seiner Stufe je Bereich und „Verbindung prüfen“; rechts der KI-Assistent (Recht website.edit, MCP-Server der
+Website und ein freigegebener KI-Endpunkt der Organisation). Kontext: website, zeilen (bereich, stufe), assistent,
+chat, stoerung.
+{% endcomment %}
+
+{% block page_title %}{{ website.anzeigename }}{% endblock %}
+{% block gestaltung %}neu{% endblock %}
+
+{% block work_header %}{% include "work/website/_kopf.html" %}{% endblock %}
+
+{% block work_content %}
+<div class="mx-auto grid max-w-insight gap-x-10 gap-y-8 px-4 py-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_26rem]">
+    <c-rahmen.abschnitt titel="Bereiche" titel_id="ws-bereiche-h">
+        {% if stoerung %}<p role="alert" class="mt-2 text-sm text-red-800 dark:text-red-300">{{ stoerung }}</p>{% endif %}
+        {% if zeilen %}
+        <c-rahmen.liste class="mt-2" data-testid="website-bereiche">
+            {% for z in zeilen %}
+            <li class="flex items-baseline justify-between gap-4 py-2.5">
+                <a href="{% url 'work:website_bereich' org_slug=organization.slug website_id=website.pk bereich=z.bereich.kennung %}" class="text-sm font-medium text-gray-900 hover:underline dark:text-white">{{ z.bereich.titel }}</a>
+                {% if z.stufe %}<span class="text-xs text-gray-600 dark:text-gray-400">{{ z.stufe }}</span>{% endif %}
+            </li>
+            {% endfor %}
+        </c-rahmen.liste>
+        {% endif %}
+        <form method="post" action="{% url 'work:website_pruefen' org_slug=organization.slug website_id=website.pk %}" class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+            {% csrf_token %}
+            {% idempotenzschluessel %}
+            <c-ui.button type="submit" variant="secondary" size="sm" icon="refresh-cw">Verbindung prüfen</c-ui.button>
+            <span class="text-xs text-gray-600 dark:text-gray-400">{% if website.checked_at %}Zuletzt erreicht {{ website.checked_at|date:"d.m.Y, H:i" }} Uhr{% endif %}{% if website.autor %} · Beiträge erscheinen als „{{ website.autor }}“{% endif %}</span>
+        </form>
+    </c-rahmen.abschnitt>
+
+    {% if assistent %}
+    <div class="lg:border-l lg:border-gray-200 lg:pl-10 dark:lg:border-gray-800">
+        {% include "work/website/_assistent.html" %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

@@ -39021,6 +39021,237 @@
         ]
       }
     },
+    "/api/mandari/v1/work/{mandant}/befehle/work.website.check/v1": {
+      "post": {
+        "operationId": "befehl_work_website_check_v1",
+        "summary": "Website-Verbindung prüfen",
+        "description": "Prüft die Verbindung zu einer Website mit dem gespeicherten Schlüssel und erneuert, was die Website dazu meldet (Name, Sprachen, Stufen je Bereich, Ablauf des Schlüssels). Inhalte der Website speichert mandari nicht. Recht in der Organisation: Website ansehen. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.website.check",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.website.check.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.website.connect/v1": {
+      "post": {
+        "operationId": "befehl_work_website_connect_v1",
+        "summary": "Website verbinden",
+        "description": "Verbindet die Organisation mit ihrer Website (Website-API v2) oder ersetzt den Schlüssel einer verbundenen Website (website). Work prüft Domain (https, kein internes Netz) und Schlüssel bei der Website (GET /me); die Domain der Website muss zur angegebenen passen. Der Schlüssel liegt mit dem Schlüssel der Organisation verschlüsselt, die Quittung nennt ihn nie, nur die Kennung der Verbindung und die wirksame Stufe je Bereich (stufen). Nur die Person selbst, nicht eine Anwendung in ihrem Namen. Recht in der Organisation: Website-Verbindung verwalten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt; ist die Website nicht erreichbar, 503. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.website.connect",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.website.connect.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.website.disconnect/v1": {
+      "post": {
+        "operationId": "befehl_work_website_disconnect_v1",
+        "summary": "Website trennen",
+        "description": "Trennt die Verbindung zu einer Website: mandari vergisst Adressen und Schlüssel, auf der Website bleibt alles, wie es ist. Den Schlüssel widerruft man in der Verwaltung der Website. Nur die Person selbst. Recht in der Organisation: Website-Verbindung verwalten. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.website.disconnect",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.website.disconnect.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/work/{organisation}/antraege/": {
       "get": {
         "operationId": "apps_work_abfragen_antraege",
@@ -85083,6 +85314,98 @@
         "properties": {},
         "examples": [
           {}
+        ]
+      },
+      "befehl.work.website.check.v1": {
+        "title": "Website-Verbindung prüfen",
+        "description": "Prüft die Verbindung zu einer Website mit dem gespeicherten Schlüssel und erneuert, was die Website dazu meldet (Name, Sprachen, Stufen je Bereich, Ablauf des Schlüssels). Inhalte der Website speichert mandari nicht. Recht in der Organisation: Website ansehen. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "website"
+        ],
+        "properties": {
+          "website": {
+            "title": "Website",
+            "description": "Kennung der verbundenen Website.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "website": "3f2b8c1e-7d4a-4c6b-9e1f-0a2b3c4d5e6f"
+          }
+        ]
+      },
+      "befehl.work.website.connect.v1": {
+        "title": "Website verbinden",
+        "description": "Verbindet die Organisation mit ihrer Website (Website-API v2) oder ersetzt den Schlüssel einer verbundenen Website (website). Work prüft Domain (https, kein internes Netz) und Schlüssel bei der Website (GET /me); die Domain der Website muss zur angegebenen passen. Der Schlüssel liegt mit dem Schlüssel der Organisation verschlüsselt, die Quittung nennt ihn nie, nur die Kennung der Verbindung und die wirksame Stufe je Bereich (stufen). Nur die Person selbst, nicht eine Anwendung in ihrem Namen. Recht in der Organisation: Website-Verbindung verwalten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt; ist die Website nicht erreichbar, 503. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "address": {
+            "title": "Domain oder Adresse",
+            "description": "Domain der Website (fraktion.example) oder volle Adresse der Schnittstelle (https://fraktion.example/-/api/v2). Beim Ersetzen des Schlüssels (website) kann sie fehlen.",
+            "type": "string",
+            "maxLength": 300
+          },
+          "key": {
+            "title": "Schnittstellenschlüssel",
+            "description": "Schlüssel aus der Verwaltung der Website (bei der Website-API v2 beginnt er mit vapi_).",
+            "type": "string",
+            "maxLength": 300
+          },
+          "website": {
+            "title": "Website",
+            "description": "Kennung einer verbundenen Website, deren Schlüssel ersetzt wird.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "address": "fraktion.example",
+            "key": "vapi_AbCdEfGh_0123456789abcdefghijklmnopqrstuv"
+          },
+          {
+            "website": "3f2b8c1e-7d4a-4c6b-9e1f-0a2b3c4d5e6f",
+            "key": "vapi_IjKlMnOp_0123456789abcdefghijklmnopqrstuv"
+          }
+        ]
+      },
+      "befehl.work.website.disconnect.v1": {
+        "title": "Website trennen",
+        "description": "Trennt die Verbindung zu einer Website: mandari vergisst Adressen und Schlüssel, auf der Website bleibt alles, wie es ist. Den Schlüssel widerruft man in der Verwaltung der Website. Nur die Person selbst. Recht in der Organisation: Website-Verbindung verwalten. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "website"
+        ],
+        "properties": {
+          "website": {
+            "title": "Website",
+            "description": "Kennung der verbundenen Website.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "website": "3f2b8c1e-7d4a-4c6b-9e1f-0a2b3c4d5e6f"
+          }
         ]
       }
     },
