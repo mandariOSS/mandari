@@ -101,6 +101,10 @@ MAX_OFFEN: Final = 10
 ZU_VIELE_VORSCHLAEGE: Final = (
     f"Es gibt schon {MAX_OFFEN} offene Vorschläge. Bitte zuerst bestätigen oder verwerfen, dann geht es weiter."
 )
+ZU_LANG_FUER_VORSCHLAG: Final = (
+    f"Ein Wert ist länger als {beschreibung_mod.MAX_VOLLTEXT:_} Zeichen und lässt sich vor dem Bestätigen nicht "
+    "vollständig prüfen. Bitte kürzer fassen oder im Formular ändern."
+).replace("_", ".")
 KEIN_RECHT_FREIGABE: Final = "Vorschläge, die online wirken, bestätigt nur, wer auf der Website veröffentlichen darf."
 
 SYSTEMPROMPT: Final = """Sie sind der Assistent für die Website „{website}“ ({domain}) der Organisation „{organisation}“ \
@@ -538,6 +542,9 @@ class Lauf:
             return _kuerzen({"fehler": "Das wirkt online; dafür fehlt der Person das Recht zum Veröffentlichen."})
         if self.bereits_offen + len(self.vorschlaege) >= MAX_OFFEN:
             return _kuerzen({"fehler": ZU_VIELE_VORSCHLAEGE})
+        if any(beschreibung_mod.zu_lang(w) for n, w in argumente.items() if n not in OHNE_ANZEIGE):
+            # Bestätigt wird nur, was die Person vollständig sehen konnte
+            return _kuerzen({"fehler": ZU_LANG_FUER_VORSCHLAG})
         titel = beschreibung_mod.titel_von(eintrag) if eintrag else ""
         vorschlag = Vorschlag(
             kennung=secrets.token_hex(8),

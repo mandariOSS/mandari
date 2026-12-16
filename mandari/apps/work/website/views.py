@@ -278,11 +278,12 @@ class WebsiteMixin(WorkViewMixin):
 
     def _auswahl_laden(self, liste: Operation, sprache: str) -> list[Any] | None:
         """
-        Einträge eines Zielbereichs für die Auswahl, seitenweise bis ``MAX_OPTIONEN_GESAMT``; ``None``, wenn schon die
-        erste Seite scheitert (dann freie Eingabe). Scheitert eine spätere Seite, bleibt es bei den geladenen.
+        Alle Einträge eines Zielbereichs für die Auswahl, seitenweise. ``None`` (dann freie Eingabe der Nummer), wenn
+        die Auswahl nicht vollständig wäre: mehr als ``MAX_OPTIONEN_GESAMT`` Einträge, eine volle Seite ohne
+        ``offset`` zum Weiterblättern oder eine Seite, die nicht lädt. So bleibt jeder Eintrag erreichbar.
         """
         eintraege: list[Any] = []
-        while len(eintraege) < MAX_OPTIONEN_GESAMT:
+        while len(eintraege) <= MAX_OPTIONEN_GESAMT:
             params: dict[str, Any] = {"limit": MAX_OPTIONEN}
             if eintraege:
                 params["offset"] = len(eintraege)
@@ -291,11 +292,13 @@ class WebsiteMixin(WorkViewMixin):
             try:
                 seite = _eintraege(self.client.anfrage("GET", liste.pfad, params=params).daten)
             except WebsiteError:
-                return eintraege or None
+                return None
             eintraege.extend(seite)
-            if len(seite) < MAX_OPTIONEN or "offset" not in liste.abfrage:
-                break
-        return eintraege
+            if len(seite) < MAX_OPTIONEN:
+                return eintraege if len(eintraege) <= MAX_OPTIONEN_GESAMT else None
+            if "offset" not in liste.abfrage:
+                return None
+        return None
 
     def optionen(self, felder: tuple[Any, ...], sprache: str = "") -> dict[str, list[tuple[str, str]]]:
         """Auswahl für Verweisfelder aus den Listen der Zielbereiche (je Bereich einmal; Fehler: freie Eingabe)."""

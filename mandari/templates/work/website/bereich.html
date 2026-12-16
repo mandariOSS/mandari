@@ -47,6 +47,7 @@ Kontext: website, bereich, zeilen, seite, status, sprache, darf_anlegen, anlegen
             <div class="min-w-0 basis-full sm:basis-0 sm:flex-1">
                 {% if z.verlinkt %}<a href="{% url 'work:website_eintrag' org_slug=organization.slug website_id=website.pk bereich=bereich.kennung kennung=z.kennung %}{% if sprache %}?sprache={{ sprache }}{% endif %}" class="text-sm font-medium text-gray-900 hover:underline dark:text-white">{{ z.titel }}</a>{% else %}<span class="text-sm font-medium text-gray-900 dark:text-white">{{ z.titel }}</span>{% endif %}
                 {% if z.art %}<span class="ml-2 text-xs text-gray-600 dark:text-gray-400">{{ z.art }}</span>{% endif %}
+                {% if z.kennung.isdigit %}<span class="ml-2 text-xs tabular-nums text-gray-600 dark:text-gray-400">Nr. {{ z.kennung }}</span>{% endif %}
             </div>
             {% if z.datum %}<span class="text-xs tabular-nums text-gray-600 dark:text-gray-400">{{ z.datum }}</span>{% endif %}
             {% if z.stand %}<span class="text-xs sm:w-36 sm:text-right {% if z.stand_art == 'online' %}text-green-800 dark:text-green-300{% elif z.stand_art == 'offen' %}text-amber-800 dark:text-amber-300{% elif z.stand_art == 'geplant' %}text-sky-800 dark:text-sky-300{% else %}text-gray-600 dark:text-gray-400{% endif %}">{{ z.stand }}</span>{% endif %}

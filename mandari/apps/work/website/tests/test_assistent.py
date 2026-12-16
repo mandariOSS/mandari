@@ -176,6 +176,15 @@ def test_vorschlag_zeigt_html_vollstaendig(website: Any, personal: Any, seite: f
     assert ("Sprachfassung", "de", "") in vorschlag.aenderungen
 
 
+def test_zu_langer_wert_wird_kein_vorschlag(website: Any, personal: Any, seite: fake.FakeWebsite) -> None:
+    # Bestätigt wird nur, was die Person vollständig sehen kann
+    lauf = _lauf(website, personal)
+    text = "<p>" + "x" * beschreibung.MAX_VOLLTEXT + "</p>"
+    antwort = json.loads(lauf.ausfuehren("events_update", {"id": 10, "description": text}))
+    assert antwort == {"fehler": assistent.ZU_LANG_FUER_VORSCHLAG} and not lauf.vorschlaege
+    assert "50.000 Zeichen" in assistent.ZU_LANG_FUER_VORSCHLAG
+
+
 def test_vorschlag_gilt_nur_fuer_seine_verbindung(website: Any, personal: Any, seite: fake.FakeWebsite) -> None:
     lauf = _lauf(website, personal)
     lauf.ausfuehren("posts_publish", {"id": 2})

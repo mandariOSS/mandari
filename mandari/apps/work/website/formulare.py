@@ -111,8 +111,19 @@ def _attrs(feld: Feld, **mehr: Any) -> dict[str, Any]:
     return attrs
 
 
+#: Hinweis, wenn ein Verweis frei eingegeben wird (Auswahl nicht ladbar oder zu groß)
+FREIE_EINGABE: Final = {
+    "verweis": "Nummer des Eintrags, wie sie in der Liste des Bereichs steht.",
+    "verweise": "Ein Eintrag je Zeile, mit seiner Nummer oder Kennung.",
+}
+
+
 def _formularfeld(feld: Feld, *, pflicht: bool, optionen: Sequence[tuple[str, str]] | None) -> forms.Field | None:
-    gemeinsam: dict[str, Any] = {"label": feld.label, "required": pflicht, "help_text": feld.hilfe}
+    hilfe = feld.hilfe
+    if feld.art in FREIE_EINGABE and optionen is None:
+        hilfe = " ".join(t for t in (feld.hilfe, FREIE_EINGABE[feld.art]) if t)
+    beschrieben = {"aria-describedby": f"hilfe-{feld.name}"} if hilfe else {}
+    gemeinsam: dict[str, Any] = {"label": feld.label, "required": pflicht, "help_text": hilfe}
     laenge: dict[str, Any] = {"max_length": feld.max_laenge, "min_length": feld.min_laenge if pflicht else None}
     if feld.art == "text":
         return forms.CharField(**gemeinsam, **laenge, strip=True, widget=forms.TextInput(attrs=_attrs(feld)))
@@ -135,7 +146,7 @@ def _formularfeld(feld: Feld, *, pflicht: bool, optionen: Sequence[tuple[str, st
         return forms.DateField(**gemeinsam, input_formats=["%Y-%m-%d"], widget=widget)
     if feld.art in ("ganzzahl", "zahl") or (feld.art == "verweis" and optionen is None):
         grenzen: dict[str, Any] = {"min_value": feld.minimum, "max_value": feld.maximum}
-        widget = forms.NumberInput(attrs=_attrs(feld))
+        widget = forms.NumberInput(attrs=_attrs(feld, **beschrieben))
         if feld.art == "zahl":
             return forms.FloatField(**gemeinsam, **grenzen, widget=widget)
         return forms.IntegerField(**gemeinsam, **grenzen, widget=widget)
@@ -152,7 +163,7 @@ def _formularfeld(feld: Feld, *, pflicht: bool, optionen: Sequence[tuple[str, st
         return forms.ChoiceField(**gemeinsam, choices=auswahl, widget=forms.Select(attrs=_attrs(feld)))
     if feld.art == "verweise":
         if optionen is None:
-            return forms.CharField(**gemeinsam, widget=Zeilen(attrs=_attrs(feld, rows=3)))
+            return forms.CharField(**gemeinsam, widget=Zeilen(attrs=_attrs(feld, rows=3, **beschrieben)))
         return forms.MultipleChoiceField(**gemeinsam, choices=list(optionen), widget=forms.CheckboxSelectMultiple)
     if feld.art == "liste":
         return forms.CharField(**gemeinsam, widget=Zeilen(attrs=_attrs(feld, rows=3)))
@@ -265,8 +276,8 @@ def _wahlfeld(feld: Feld, auf_der_website: Any) -> Wahl:
 
 def _mit_bisherigen(auswahl: Sequence[tuple[str, str]], bisher: Any) -> list[tuple[str, str]]:
     """
-    Auswahl um die Werte ergänzt, die der Eintrag schon hat: Die Auswahl lädt nur die ersten Einträge des Zielbereichs,
-    ein älteres Bild oder eine weitere Kategorie darf beim Speichern trotzdem nicht verloren gehen.
+    Auswahl um die Werte ergänzt, die der Eintrag schon hat: Fehlt ein Wert in der Liste des Zielbereichs (etwa in
+    einer anderen Sprachfassung), darf er beim Speichern trotzdem nicht verloren gehen.
     """
     vorhanden = {wert for wert, _text in auswahl}
     werte = bisher if isinstance(bisher, list) else [bisher]

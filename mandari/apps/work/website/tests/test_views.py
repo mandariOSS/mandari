@@ -457,6 +457,25 @@ def test_auswahl_ueber_mehrere_seiten(
     assert offsets == [None, "100"]
 
 
+def test_zu_grosse_auswahl_wird_freie_eingabe(
+    org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
+) -> None:
+    # Mehr Bilder, als die Auswahl fasst: Jedes bleibt über seine Nummer erreichbar
+    for kennung in range(200, 800):
+        seite.eintraege["media"][kennung] = {"id": kennung, "kind": "image", "title": f"Bild {kennung}", "alt": ""}
+    client = client_for(personal.user)
+    url = _w("website_neu", org, website, bereich="posts")
+    inhalt = client.get(url).content.decode()
+    assert re.search(r'<input type="number" name="image_id"', inhalt)
+    assert formulare.FREIE_EINGABE["verweis"] in inhalt
+    offsets = [a.url.params.get("offset") for a in _anfragen(seite, "GET", "/media")]
+    assert offsets == [None, "100", "200", "300", "400", "500"]
+    eingabe = {"title": "Neu", "content": "<p>Text</p>", "image_id": "799"}
+    antwort = client.post(url, {**eingabe, "idempotency_key": _verborgen(inhalt, "idempotency_key")})
+    assert antwort.status_code == 302
+    assert json.loads(_anfragen(seite, "POST", "/posts")[-1].content)["image_id"] == 799
+
+
 def test_bestehende_kategorie_ausserhalb_der_auswahl(
     org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
 ) -> None:
