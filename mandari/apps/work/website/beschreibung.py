@@ -21,6 +21,7 @@ Die Beschreibung ist öffentlich; sie wird je Website eine Stunde zwischengespei
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -30,6 +31,7 @@ from typing import Any, Final
 from django.core.cache import cache
 from django.utils import dateformat, timezone
 from django.utils.dateparse import parse_date, parse_datetime
+from django.utils.html import strip_tags
 
 from .models import ENTWERFEN, LESEN, VEROEFFENTLICHEN, als_dict, stufe_rang
 
@@ -483,6 +485,21 @@ def sichtbare_bereiche(beschreibung: Beschreibung, stufen: Mapping[str, str]) ->
         for b in beschreibung.bereiche.values()
         if (b.op("list") or b.op("read")) and (not stufen or stufe_rang(stufen.get(b.kennung, "")) > 0)
     ]
+
+
+def kurztext(wert: Any, laenge: int = 200) -> str:
+    """Wert eines Felds als kurzer Text zum Lesen: Zeitpunkte in Ortszeit, HTML ohne Auszeichnung, Listen mit Komma."""
+    if isinstance(wert, bool):
+        return "ja" if wert else "nein"
+    if isinstance(wert, list):
+        text = ", ".join(str(w) for w in wert)
+    elif isinstance(wert, Mapping):
+        text = json.dumps(wert, ensure_ascii=False, default=str)
+    else:
+        text = zeitpunkt(wert) if isinstance(wert, str) else ""
+        text = text or str(wert if wert is not None else "")
+    text = " ".join(strip_tags(text).split())
+    return text if len(text) <= laenge else text[: laenge - 1] + "…"
 
 
 def setzt_online(angaben: Mapping[str, Any]) -> bool:

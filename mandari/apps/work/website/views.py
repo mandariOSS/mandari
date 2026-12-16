@@ -89,7 +89,7 @@ KONFLIKT_ZUSAMMENGEFUEHRT: Final = (
     "Der Eintrag wurde inzwischen auf der Website geändert. Ihre Änderungen stehen im Formular, alle anderen Felder "
     "zeigen den neuen Stand. Bitte prüfen und erneut speichern."
 )
-KONFLIKT_BEIDE: Final = "Auch die Website hat geändert: {felder}. Beim Speichern gilt Ihre Fassung."
+KONFLIKT_BEIDE: Final = "Auch auf der Website geändert: {felder}. Bitte dort wählen, welche Fassung gilt."
 KONFLIKT_OHNE_BASIS: Final = (
     "Der Eintrag wurde inzwischen auf der Website geändert. Das Formular zeigt den neuen Stand; bitte die Änderung "
     "erneut eintragen."
@@ -832,7 +832,7 @@ class WebsiteEintragView(WebsiteMixin, TemplateView):
         sprache: str,
         aendern: Operation,
         formular: formulare.WebsiteFormular,
-        gezeigt: dict[str, str] | None,
+        gezeigt: formulare.Basis | None,
         eintrag: Mapping[str, Any],
         etag: str,
         alter_etag: str,
@@ -855,10 +855,12 @@ class WebsiteEintragView(WebsiteMixin, TemplateView):
             aendern=True,
             werte=werte,
             initial=anfang,
+            konflikte=beide,
         )
         hinweis = KONFLIKT_ZUSAMMENGEFUEHRT
         if beide:
-            hinweis = f"{hinweis} {KONFLIKT_BEIDE.format(felder=', '.join(beide))}"
+            beschriftungen = ", ".join(str(neu.feld(name).label) for name in beide)
+            hinweis = f"{hinweis} {KONFLIKT_BEIDE.format(felder=beschriftungen)}"
         return self._antwort(bereich, sprache, eintrag, etag, neu, status=409, hinweis=hinweis)
 
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
@@ -892,7 +894,12 @@ class WebsiteEintragView(WebsiteMixin, TemplateView):
         alter_etag = str(request.POST.get("etag", ""))
         gezeigt = formulare.basis_lesen(request.POST.get("basis"))
         formular = formulare.WebsiteFormular(
-            request.POST, felder=aendern.felder, optionen=optionen, aendern=True, werte=werte
+            request.POST,
+            felder=aendern.felder,
+            optionen=optionen,
+            aendern=True,
+            werte=werte,
+            konflikte=gezeigt.konflikte if gezeigt else (),
         )
         if alter_etag and etag and alter_etag != etag:
             return self._konflikt(bereich, sprache, aendern, formular, gezeigt, eintrag, etag, alter_etag)

@@ -205,6 +205,14 @@ def test_vorschlag_nur_einmal_zugleich(website: Any, personal: Any, seite: fake.
     assert seite.eintrag("posts", 2)["status"] == "draft"
 
 
+def test_hoechstens_zehn_offene_vorschlaege(website: Any, personal: Any, seite: fake.FakeWebsite) -> None:
+    lauf = _lauf(website, personal)
+    lauf.bereits_offen = assistent.MAX_OFFEN - 1
+    assert "Noch nicht ausgeführt" in lauf.ausfuehren("posts_publish", {"id": 2})
+    assert assistent.ZU_VIELE_VORSCHLAEGE in json.loads(lauf.ausfuehren("posts_unpublish", {"id": 1}))["fehler"]
+    assert len(lauf.vorschlaege) == 1
+
+
 def test_offene_vorschlaege_bleiben_im_chat(website: Any, personal: Any, seite: fake.FakeWebsite) -> None:
     lauf = _lauf(website, personal)
     lauf.ausfuehren("posts_publish", {"id": 2})

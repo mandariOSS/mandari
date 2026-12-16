@@ -314,7 +314,8 @@ def test_konflikt_fuehrt_zusammen(
     antwort = client.post(url, {"etag": _verborgen(gezeigt, "etag"), "basis": _verborgen(gezeigt, "basis"), **eingabe})
     assert antwort.status_code == 409
     inhalt = antwort.content.decode()
-    assert "Ihre Änderungen stehen im Formular" in inhalt and "Auch die Website hat geändert" not in inhalt
+    assert "Ihre Änderungen stehen im Formular" in inhalt and "Auch auf der Website geändert" not in inhalt
+    assert "wahl__" not in inhalt
     # eigene Änderung bleibt, das unberührte Feld zeigt den neuen Stand
     assert 'value="Meine Fassung"' in inhalt and "Inzwischen geändert" in inhalt
     assert _verborgen(inhalt, "etag") == seite.eintrag("posts", 2)["etag"]
@@ -327,27 +328,37 @@ def test_konflikt_fuehrt_zusammen(
     assert seite.eintrag("posts", 2)["teaser"] == "Inzwischen geändert"
 
 
-def test_konflikt_im_selben_feld(
-    org: Any, website: Any, personal: Any, seite: fake.FakeWebsite, client_for: Any
+@pytest.mark.parametrize(("wahl", "erwartet"), [("eigene", {"teaser": "Meine Einleitung"}), ("website", None)])
+def test_konflikt_im_selben_feld_verlangt_wahl(
+    org: Any,
+    website: Any,
+    personal: Any,
+    seite: fake.FakeWebsite,
+    client_for: Any,
+    wahl: str,
+    erwartet: dict[str, str] | None,
 ) -> None:
     client = client_for(personal.user)
     url = _w("website_eintrag", org, website, bereich="posts", kennung=2)
     gezeigt = client.get(url).content.decode()
     _aendern(seite, "posts", 2, teaser="Fassung der Website")
-    antwort = client.post(
-        url,
-        {
-            "etag": _verborgen(gezeigt, "etag"),
-            "basis": _verborgen(gezeigt, "basis"),
-            "title": "Radwege am Ring",
-            "teaser": "Meine Einleitung",
-            "content": "<p>Entwurf</p>",
-        },
-    )
+    eingabe = {"title": "Radwege am Ring", "teaser": "Meine Einleitung", "content": "<p>Entwurf</p>"}
+    antwort = client.post(url, {"etag": _verborgen(gezeigt, "etag"), "basis": _verborgen(gezeigt, "basis"), **eingabe})
     assert antwort.status_code == 409
     inhalt = antwort.content.decode()
-    assert "Auch die Website hat geändert" in inhalt and "Meine Einleitung" in inhalt
-    assert "Fassung der Website" not in inhalt.split('data-testid="website-formular"', 1)[1].split("</form>", 1)[0]
+    # beide Fassungen sichtbar, die Wahl ist Pflicht
+    assert "Auch auf der Website geändert: Einleitung" in inhalt and "Meine Einleitung" in inhalt
+    assert "Auf der Website steht jetzt: Fassung der Website" in inhalt and 'name="wahl__teaser"' in inhalt
+    zusammen = {"etag": _verborgen(inhalt, "etag"), "basis": _verborgen(inhalt, "basis"), **eingabe}
+    ohne_wahl = client.post(url, zusammen)
+    assert ohne_wahl.status_code == 422 and "Bitte wählen, welche Fassung gilt." in ohne_wahl.content.decode()
+    assert not _anfragen(seite, "PATCH", "/posts/2")
+    assert client.post(url, {**zusammen, "wahl__teaser": wahl}).status_code == 302
+    gesendet = _anfragen(seite, "PATCH", "/posts/2")
+    if erwartet is None:
+        assert not gesendet and seite.eintrag("posts", 2)["teaser"] == "Fassung der Website"
+    else:
+        assert json.loads(gesendet[-1].content) == erwartet
 
 
 def test_konflikt_ohne_vergleichsbasis(

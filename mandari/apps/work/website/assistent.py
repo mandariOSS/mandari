@@ -45,7 +45,6 @@ from typing import Any, Final
 from django.core import signing
 from django.core.cache import cache
 from django.utils import timezone
-from django.utils.html import strip_tags
 
 from apps.common.db_connections import release_idle_thread_connections
 
@@ -96,7 +95,11 @@ UNKLARER_AUSGANG: Final = frozenset({"nicht_erreichbar", "ueberlastet", "antwort
 #: Felder eines Aufrufs, die der Vorschlag nicht als Änderung zeigt
 OHNE_ANZEIGE: Final = frozenset({"id", "if_match", "language", "idempotency_key", "at"})
 MAX_ANZEIGE: Final = 200
+#: Höchstens so viele offene Vorschläge je Chat; weitere lehnt der Assistent ab, bis welche erledigt sind
 MAX_OFFEN: Final = 10
+ZU_VIELE_VORSCHLAEGE: Final = (
+    f"Es gibt schon {MAX_OFFEN} offene Vorschläge. Bitte zuerst bestätigen oder verwerfen, dann geht es weiter."
+)
 KEIN_RECHT_FREIGABE: Final = "Vorschläge, die online wirken, bestätigt nur, wer auf der Website veröffentlichen darf."
 
 SYSTEMPROMPT: Final = """Sie sind der Assistent für die Website „{website}“ ({domain}) der Organisation „{organisation}“ \
@@ -315,26 +318,11 @@ def verbindung_von(website: Any) -> str:
     return hashlib.sha256(f"{website.pk}|{website.api_url}|{website.mcp_url}|{zeit}".encode()).hexdigest()[:16]
 
 
-def _anzeige(wert: Any) -> str:
-    """Neuer Wert eines Felds als kurzer Text (HTML ohne Auszeichnung)."""
-    if isinstance(wert, bool):
-        return "ja" if wert else "nein"
-    if isinstance(wert, list):
-        text = ", ".join(str(w) for w in wert)
-    elif isinstance(wert, Mapping):
-        text = json.dumps(wert, ensure_ascii=False, default=str)
-    else:
-        text = beschreibung_mod.zeitpunkt(wert) if isinstance(wert, str) else ""
-        text = text or str(wert if wert is not None else "")
-    text = " ".join(strip_tags(text).split())
-    return text if len(text) <= MAX_ANZEIGE else text[: MAX_ANZEIGE - 1] + "…"
-
-
 def _aenderungen(operation: Operation | None, argumente: Mapping[str, Any]) -> list[tuple[str, str]]:
     """Neue Werte eines Aufrufs zum Prüfen: Beschriftung des Felds und Wert, ohne Kennung und Steuerangaben."""
     beschriftung = {f.name: str(f.label) for f in (operation.felder if operation else ())}
     return [
-        (beschriftung.get(name, name), _anzeige(wert) or "leer")
+        (beschriftung.get(name, name), beschreibung_mod.kurztext(wert, MAX_ANZEIGE) or "leer")
         for name, wert in argumente.items()
         if name not in OHNE_ANZEIGE
     ][:20]
@@ -459,6 +447,8 @@ class Lauf:
     einordnungen: dict[str, Einordnung]
     kennung: str = field(default_factory=lambda: secrets.token_hex(6))
     zaehler: int = 0
+    #: Offene Vorschläge aus früheren Nachrichten (zählen zur Grenze ``MAX_OFFEN``)
+    bereits_offen: int = 0
     schritte: list[str] = field(default_factory=list)
     vorschlaege: list[Vorschlag] = field(default_factory=list)
 
@@ -540,6 +530,8 @@ class Lauf:
     ) -> str:
         if stufe_rang(stufe_der_person(self.membership)) < stufe_rang(VEROEFFENTLICHEN):
             return _kuerzen({"fehler": "Das wirkt online; dafür fehlt der Person das Recht zum Veröffentlichen."})
+        if self.bereits_offen + len(self.vorschlaege) >= MAX_OFFEN:
+            return _kuerzen({"fehler": ZU_VIELE_VORSCHLAEGE})
         titel = beschreibung_mod.titel_von(eintrag) if eintrag else ""
         vorschlag = Vorschlag(
             kennung=secrets.token_hex(8),
@@ -705,7 +697,12 @@ def beantworten(
         return ergebnis
 
     lauf = Lauf(
-        website=website, membership=membership, client=client, beschreibung=beschreibung, einordnungen=einordnungen
+        website=website,
+        membership=membership,
+        client=client,
+        beschreibung=beschreibung,
+        einordnungen=einordnungen,
+        bereits_offen=len(ergebnis.vorschlaege),
     )
     heute = timezone.localdate().strftime("%d.%m.%Y")
     prompt = SYSTEMPROMPT.format(

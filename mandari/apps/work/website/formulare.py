@@ -14,7 +14,8 @@ Feldfehler der Website (400/422) setzt ``fehler_uebernehmen`` an die Felder.
 **Geändert** heißt: anders als der Stand, den das Formular gezeigt hat. Diesen Stand trägt das Formular als signierte
 Fingerabdrücke je Feld mit (``basis``). Hat inzwischen jemand anderes den Eintrag geändert, führt
 ``zusammenfuehren`` beide Fassungen zusammen: Felder, die die Person geändert hat, behalten ihre Eingabe, alle anderen
-zeigen den neuen Stand der Website.
+zeigen den neuen Stand der Website. Hat die Website dasselbe Feld geändert, bekommt es eine Pflichtwahl
+(``wahl__<feld>``: eigene Fassung oder die der Website, die daneben steht); die Basis merkt sich diese Felder.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Final
 
@@ -32,7 +34,7 @@ from django.utils.dateparse import parse_date, parse_datetime
 
 from apps.common.uploads import IMAGES, PDF, validate_upload
 
-from .beschreibung import Feld
+from .beschreibung import Feld, kurztext
 from .verbindung import MAX_DATEI, Feldfehler
 
 #: Format der Felder ``datetime-local``
@@ -64,6 +66,10 @@ AUSWAHL_TEXT: Final[dict[str, str]] = {
 OHNE_AUSWAHL: Final = ("", "–")
 #: Salz der signierten Vergleichsbasis eines Änderungsformulars
 BASIS_SALZ: Final = "work.website.basis"
+#: Name der Wahl zwischen eigener Fassung und der der Website (nach einem Konflikt im selben Feld)
+WAHL: Final = "wahl__"
+EIGENE: Final = "eigene"
+WEBSITE: Final = "website"
 
 
 class Zeilen(forms.Textarea):
@@ -192,11 +198,13 @@ class WebsiteFormular(forms.Form):
         optionen: Mapping[str, Sequence[tuple[str, str]]] | None = None,
         aendern: bool = False,
         werte: Mapping[str, Any] | None = None,
+        konflikte: Iterable[str] = (),
         **kwargs: Any,
     ) -> None:
         self.felder = {f.name: f for f in felder}
         self.aendern = aendern
         self.werte = dict(werte or {})
+        self.konflikte = tuple(dict.fromkeys(n for n in konflikte if n in self.felder))
         anfang = {
             name: _anfangswert(self.felder[name], wert) for name, wert in self.werte.items() if name in self.felder
         }
@@ -211,6 +219,18 @@ class WebsiteFormular(forms.Form):
             )
             if formularfeld is not None:
                 self.fields[feld.name] = formularfeld
+        if self.konflikte:
+            # Die Wahl steht direkt unter ihrem Feld
+            geordnet: dict[str, forms.Field] = {}
+            for name, formularfeld in self.fields.items():
+                geordnet[name] = formularfeld
+                if name in self.konflikte:
+                    geordnet[WAHL + name] = _wahlfeld(self.felder[name], self.werte.get(name))
+            self.fields = geordnet
+
+    def eigene_fassung(self, name: str) -> bool:
+        """Gilt im Feld die Eingabe der Person? Nein nur, wenn sie nach einem Konflikt die Website gewählt hat."""
+        return name not in self.konflikte or self.cleaned_data.get(WAHL + name) != WEBSITE
 
     def feld(self, name: str) -> Feld:
         return self.felder[name]
@@ -218,6 +238,18 @@ class WebsiteFormular(forms.Form):
     @property
     def html_felder(self) -> list[str]:
         return [name for name, feld in self.felder.items() if feld.art == "html" and name in self.fields]
+
+
+def _wahlfeld(feld: Feld, auf_der_website: Any) -> forms.ChoiceField:
+    """Pflichtwahl nach einem Konflikt im selben Feld, mit der Fassung der Website als Hilfetext."""
+    return forms.ChoiceField(
+        label=f"{feld.label}: Welche Fassung gilt?",
+        choices=[(EIGENE, "meine Fassung (oben)"), (WEBSITE, "die Fassung der Website")],
+        widget=forms.RadioSelect,
+        required=True,
+        help_text=f"Auf der Website steht jetzt: {kurztext(auf_der_website, 240) or 'nichts'}",
+        error_messages={"required": "Bitte wählen, welche Fassung gilt."},
+    )
 
 
 def _mit_bisherigen(auswahl: Sequence[tuple[str, str]], bisher: Any) -> list[tuple[str, str]]:
@@ -272,13 +304,21 @@ def _vergleichbare(formular: WebsiteFormular) -> list[tuple[str, Feld]]:
     return [(n, f) for n, f in formular.felder.items() if n in formular.fields and f.art != "datei"]
 
 
+@dataclass(frozen=True)
+class Basis:
+    """Gezeigter Stand eines Änderungsformulars: Fingerabdruck je Feld und Felder mit Pflichtwahl nach einem Konflikt."""
+
+    abdruecke: Mapping[str, str]
+    konflikte: tuple[str, ...] = ()
+
+
 def basis(formular: WebsiteFormular) -> str:
-    """Signierte Fingerabdrücke des Stands, den das Formular zeigt (``formular.werte``), für das versteckte Feld."""
+    """Signierte Basis des Stands, den das Formular zeigt (``formular.werte``), für das versteckte Feld."""
     abdruecke = {n: _abdruck(_vergleich(f, formular.werte.get(n))) for n, f in _vergleichbare(formular)}
-    return signing.dumps(abdruecke, salt=BASIS_SALZ, compress=True)
+    return signing.dumps({"f": abdruecke, "k": list(formular.konflikte)}, salt=BASIS_SALZ, compress=True)
 
 
-def basis_lesen(roh: object) -> dict[str, str] | None:
+def basis_lesen(roh: object) -> Basis | None:
     """Vergleichsbasis aus dem Formular; ``None``, wenn sie fehlt oder nicht von mandari stammt."""
     if not isinstance(roh, str) or not roh or len(roh) > 20_000:
         return None
@@ -286,19 +326,21 @@ def basis_lesen(roh: object) -> dict[str, str] | None:
         daten = signing.loads(roh, salt=BASIS_SALZ)
     except signing.BadSignature:
         return None
-    if not isinstance(daten, dict):
+    if not isinstance(daten, dict) or not isinstance(daten.get("f"), dict):
         return None
-    return {str(k): str(v) for k, v in daten.items()}
+    liste = daten.get("k")
+    konflikte = liste if isinstance(liste, list) else []
+    return Basis(abdruecke={str(k): str(v) for k, v in daten["f"].items()}, konflikte=tuple(str(n) for n in konflikte))
 
 
-def _eingabe_geaendert(wert: Any, name: str, bisher: Any, gezeigt: Mapping[str, str] | None) -> bool:
+def _eingabe_geaendert(wert: Any, name: str, bisher: Any, gezeigt: Basis | None) -> bool:
     """Hat die Person das Feld geändert? Gegenüber dem gezeigten Stand, ohne Basis gegenüber dem jetzigen."""
-    if gezeigt is not None and name in gezeigt:
-        return _abdruck(wert) != gezeigt[name]
+    if gezeigt is not None and name in gezeigt.abdruecke:
+        return _abdruck(wert) != gezeigt.abdruecke[name]
     return bool(_leer(wert) != _leer(bisher))
 
 
-def nutzdaten(formular: WebsiteFormular, gezeigt: Mapping[str, str] | None = None) -> dict[str, Any]:
+def nutzdaten(formular: WebsiteFormular, gezeigt: Basis | None = None) -> dict[str, Any]:
     """
     Rumpf der Anfrage aus einem gültigen Formular: beim Anlegen alle ausgefüllten Felder, beim Ändern nur Felder, die
     die Person gegenüber dem gezeigten Stand (``gezeigt``, aus ``basis_lesen``) geändert hat und die anders sind als
@@ -312,6 +354,8 @@ def nutzdaten(formular: WebsiteFormular, gezeigt: Mapping[str, str] | None = Non
                 rumpf[name] = wert
             continue
         bisher = _vergleich(feld, formular.werte.get(name))
+        if not formular.eigene_fassung(name):
+            continue
         if _leer(wert) == _leer(bisher) or not _eingabe_geaendert(wert, name, bisher, gezeigt):
             continue
         if wert is None:
@@ -321,12 +365,12 @@ def nutzdaten(formular: WebsiteFormular, gezeigt: Mapping[str, str] | None = Non
 
 
 def zusammenfuehren(
-    formular: WebsiteFormular, gezeigt: Mapping[str, str], jetzt: Mapping[str, Any]
+    formular: WebsiteFormular, gezeigt: Basis, jetzt: Mapping[str, Any]
 ) -> tuple[dict[str, Any], list[str]]:
     """
     Eingaben eines gültigen Formulars mit dem inzwischen geänderten Stand der Website (``jetzt``) zusammenführen:
-    Anfangswerte für ein neues Formular (Eingaben der Person, sonst der neue Stand) und die Beschriftungen der Felder,
-    die beide geändert haben (dort gilt beim nächsten Speichern die Eingabe der Person).
+    Anfangswerte für ein neues Formular (Eingaben der Person, sonst der neue Stand) und die Namen der Felder, die beide
+    geändert haben (sie bekommen im neuen Formular die Pflichtwahl, ``konflikte``).
     """
     anfang = {
         name: _anfangswert(formular.felder[name], wert) for name, wert in jetzt.items() if name in formular.felder
@@ -334,12 +378,13 @@ def zusammenfuehren(
     beide: list[str] = []
     for name, feld in _vergleichbare(formular):
         wert = _ausgabe(feld, formular.cleaned_data.get(name))
-        if name not in gezeigt or _abdruck(wert) == gezeigt[name]:
+        bisher = gezeigt.abdruecke.get(name)
+        if bisher is None or _abdruck(wert) == bisher or not formular.eigene_fassung(name):
             continue
         anfang[name] = formular.cleaned_data.get(name)
         neu = _vergleich(feld, jetzt.get(name))
-        if _abdruck(neu) != gezeigt[name] and _leer(neu) != _leer(wert):
-            beide.append(str(feld.label))
+        if _abdruck(neu) != bisher and _leer(neu) != _leer(wert):
+            beide.append(name)
     return anfang, beide
 
 
