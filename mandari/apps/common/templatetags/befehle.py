@@ -22,6 +22,13 @@ register = template.Library()
 
 
 @register.simple_tag
-def idempotenzschluessel() -> SafeString:
-    """Verstecktes Feld mit einem neuen Idempotenzschlüssel für das Formular."""
-    return format_html('<input type="hidden" name="{}" value="{}">', FORM_FIELD, uuid.uuid4())
+def idempotenzschluessel(wert: object = None) -> SafeString:
+    """
+    Verstecktes Feld mit einem neuen Idempotenzschlüssel für das Formular; mit ``wert`` (einer UUID) derselbe wie
+    zuvor, damit ein erneutes Senden nach einem Fehler ohne klaren Ausgang denselben Auftrag fortsetzt.
+    """
+    try:
+        schluessel = uuid.UUID(str(wert)) if wert else uuid.uuid4()
+    except ValueError:
+        schluessel = uuid.uuid4()
+    return format_html('<input type="hidden" name="{}" value="{}">', FORM_FIELD, schluessel)

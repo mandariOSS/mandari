@@ -115,6 +115,9 @@ ERWARTET = {
     "work.submission_connection.connect",
     "work.submission_connection.disconnect",
     "work.task.add_encrypted_comment",
+    # Website der Organisation: Domain und Schnittstellenschlüssel (Issue #1961)
+    "work.website.connect",
+    "work.website.disconnect",
 }
 
 

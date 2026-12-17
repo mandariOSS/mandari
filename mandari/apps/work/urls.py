@@ -22,6 +22,7 @@ from apps.work.support import views as support_views
 from apps.work.tasks import views as tasks_views
 from apps.work.termine import abgleich_views, gast_views, umfrage_views
 from apps.work.termine import views as termine_views
+from apps.work.website import views as website_views
 
 app_name = "work"
 
@@ -113,6 +114,54 @@ urlpatterns = [
         "<slug:org_slug>/meetings/calendar/events/",
         meetings_views.MeetingCalendarEventsView.as_view(),
         name="meetings_calendar_events_bisher",
+    ),
+    # Website der Organisation über ihre Schnittstelle (Issue #1961)
+    path("<slug:org_slug>/website/", website_views.WebsiteStartView.as_view(), name="website"),
+    path("<slug:org_slug>/website/verbinden/", website_views.WebsiteVerbindenView.as_view(), name="website_verbinden"),
+    path(
+        "<slug:org_slug>/website/<uuid:website_id>/",
+        website_views.WebsiteUebersichtView.as_view(),
+        name="website_uebersicht",
+    ),
+    path(
+        "<slug:org_slug>/website/<uuid:website_id>/verbindung/",
+        website_views.WebsiteVerbindungView.as_view(),
+        name="website_verbindung",
+    ),
+    path(
+        "<slug:org_slug>/website/<uuid:website_id>/pruefen/",
+        website_views.WebsitePruefenView.as_view(),
+        name="website_pruefen",
+    ),
+    path(
+        "<slug:org_slug>/website/<uuid:website_id>/assistent/",
+        website_views.WebsiteAssistentView.as_view(),
+        name="website_assistent",
+    ),
+    path(
+        "<slug:org_slug>/website/<uuid:website_id>/vorschlag/<slug:kennung>/",
+        website_views.WebsiteVorschlagView.as_view(),
+        name="website_vorschlag",
+    ),
+    path(
+        "<slug:org_slug>/website/<uuid:website_id>/bereich/<slug:bereich>/",
+        website_views.WebsiteBereichView.as_view(),
+        name="website_bereich",
+    ),
+    path(
+        "<slug:org_slug>/website/<uuid:website_id>/bereich/<slug:bereich>/neu/",
+        website_views.WebsiteEintragNeuView.as_view(),
+        name="website_neu",
+    ),
+    path(
+        "<slug:org_slug>/website/<uuid:website_id>/bereich/<slug:bereich>/eintrag/<str:kennung>/",
+        website_views.WebsiteEintragView.as_view(),
+        name="website_eintrag",
+    ),
+    path(
+        "<slug:org_slug>/website/<uuid:website_id>/bereich/<slug:bereich>/eintrag/<str:kennung>/<slug:aktion>/",
+        website_views.WebsiteAktionView.as_view(),
+        name="website_aktion",
     ),
     # Meetings (OParl meeting preparation)
     path("<slug:org_slug>/meetings/", meetings_views.MeetingListView.as_view(), name="meetings"),

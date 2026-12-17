@@ -1,0 +1,46 @@
+{% comment %}
+KI-Assistent der Website (apps/work/website/assistent.py, Issue #1961): Verlauf, was er getan hat, Vorschläge zum
+Bestätigen und das Eingabefeld. Mit HTMX ersetzt die Antwort nur diesen Block (WebsiteAssistentView), ohne JavaScript
+lädt die Übersicht neu. Der Verlauf geht signiert im versteckten Feld mit; gespeichert wird nichts.
+Kontext: website, chat (assistent.Ergebnis), darf_veroeffentlichen, organization.
+{% endcomment %}
+<c-rahmen.abschnitt titel="KI-Assistent" titel_id="ws-assistent-h" text="Legt Entwürfe an und ändert sie. Was sofort online wirkt, schlägt er nur vor; Sie bestätigen es mit einem Klick." id="website-assistent" data-testid="website-assistent">
+
+    {% if chat.nachrichten %}
+    <ol class="mt-4 space-y-3 text-sm" aria-label="Verlauf">
+        {% for n in chat.nachrichten %}
+        <li class="{% if n.role == 'user' %}ml-8 rounded-md bg-gray-100 px-3 py-2 text-gray-900 dark:bg-gray-800 dark:text-gray-100{% else %}text-gray-900 dark:text-gray-100{% endif %}">
+            <span class="sr-only">{% if n.role == 'user' %}Sie:{% else %}Assistent:{% endif %}</span>{{ n.content|urlize|linebreaksbr }}
+        </li>
+        {% endfor %}
+    </ol>
+    {% endif %}
+
+    {% if chat.schritte %}
+    <details class="mt-2 text-xs text-gray-600 dark:text-gray-400">
+        <summary class="cursor-pointer">Was der Assistent getan hat</summary>
+        <ul class="mt-1 list-disc pl-5">{% for schritt in chat.schritte %}<li>{{ schritt }}</li>{% endfor %}</ul>
+    </details>
+    {% endif %}
+
+    {% for vorschlag in chat.vorschlaege %}{% include "work/website/_vorschlag.html" %}{% endfor %}
+
+    {% if chat.hinweis %}<p role="status" class="mt-3 text-sm text-amber-800 dark:text-amber-300">{{ chat.hinweis }}</p>{% endif %}
+
+    <form method="post" action="{% url 'work:website_assistent' org_slug=organization.slug website_id=website.pk %}"
+          hx-post="{% url 'work:website_assistent' org_slug=organization.slug website_id=website.pk %}"
+          hx-target="#website-assistent" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]"
+          class="mt-4">
+        {% csrf_token %}
+        <input type="hidden" name="verlauf" value="{{ chat.verlauf }}">
+        {% for vorschlag in chat.vorschlaege %}<input type="hidden" name="offen" value="{{ vorschlag.kennung }}">{% endfor %}
+        <label for="ws-nachricht" class="sr-only">Auftrag an den Assistenten</label>
+        <textarea id="ws-nachricht" name="nachricht" rows="3" maxlength="2000" required
+                  class="w-full rounded-md border border-gray-300 bg-band-hell px-3 py-2 text-sm text-gray-900 focus:border-primary-600 focus:outline-hidden focus:ring-1 focus:ring-primary-600 dark:border-gray-700 dark:text-white"
+                  placeholder="Etwa: Lege einen Beitrag zur Ratssitzung am Donnerstag an, mit kurzer Einleitung."></textarea>
+        <div class="mt-2 flex items-center gap-3">
+            <c-ui.button type="submit" size="sm" icon="send">Senden</c-ui.button>
+            <span class="htmx-indicator text-xs text-gray-600 dark:text-gray-400" role="status">Der Assistent arbeitet …</span>
+        </div>
+    </form>
+</c-rahmen.abschnitt>

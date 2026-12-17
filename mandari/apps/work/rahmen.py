@@ -114,6 +114,8 @@ BEREICHE: tuple[Ziel, ...] = (
     Ziel("aufgaben", "Aufgaben", "work:tasks", "square-check"),
     Ziel("team", "Team", "work:team", "contact"),
     Ziel("recherche", "Recherche", "work:ris_search", "library"),
+    # Website der Organisation (Issue #1961): nur mit Recht „Website ansehen“ (apps/work/wege.py)
+    Ziel("website", "Website", "work:website", "globe"),
 )
 #: Leiste unten am Handy (danach „Mehr“), Entscheidung im Issue vom 06.10.2026
 LEISTE_UNTEN: tuple[str, ...] = ("start", "sitzungen", "fraktionssitzungen", "recherche")
@@ -240,6 +242,7 @@ PRAEFIXE: tuple[tuple[str, str, str | None], ...] = (
     ("motion", "dokumente", None),
     ("task", "aufgaben", None),
     ("team", "team", None),
+    ("website", "website", None),
     ("ris_", "recherche", None),
     ("organization", "einstellungen", None),
     ("member", "einstellungen", None),

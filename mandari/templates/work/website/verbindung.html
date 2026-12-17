@@ -1,0 +1,71 @@
+{% extends "work/base_work.html" %}
+{% load befehle %}
+{% comment %}
+Verbindung einer Website (Issue #1961, WebsiteVerbindungView, Recht website.manage): was die Website zum Schlüssel
+meldet (Kennung, Ablauf, Stufe je Bereich), Schlüssel ersetzen (Befehl work.website.connect mit website) und Verbindung
+trennen (work.website.disconnect, nach Rückfrage im Browser). Kontext: website, stufen, fehler.
+{% endcomment %}
+
+{% block page_title %}Verbindung – {{ website.anzeigename }}{% endblock %}
+{% block gestaltung %}neu{% endblock %}
+
+{% block work_header %}{% include "work/website/_kopf.html" with kopf_titel="Verbindung" kopf_text=website.anzeigename %}{% endblock %}
+
+{% block work_content %}
+<div class="mx-auto max-w-insight px-4 py-6 sm:px-8">
+    <div class="grid gap-x-10 gap-y-8 lg:grid-cols-2">
+        <c-rahmen.abschnitt titel="Angaben der Website" titel_id="ws-angaben-h">
+            <c-ui.angaben class="mt-3">
+                <dt>Schnittstelle</dt><dd class="font-mono text-xs">{{ website.api_url }}</dd>
+                <dt>KI-Schnittstelle</dt><dd class="font-mono text-xs">{{ website.mcp_url|default:"keine" }}</dd>
+                <dt>Schlüssel</dt><dd>{{ website.schluessel_kennung|default:"–" }}{% if ablauf %}, gültig bis {{ ablauf }}{% endif %}</dd>
+                {% if website.sprachen %}<dt>Sprachen</dt><dd>{{ website.sprachen|join:", " }}</dd>{% endif %}
+                <dt>Verbunden</dt><dd>{{ website.connected_at|date:"d.m.Y" }}{% if website.connected_by %} von {{ website.connected_by.user.get_display_name }}{% endif %}</dd>
+                <dt>Zuletzt erreicht</dt><dd>{{ website.checked_at|date:"d.m.Y, H:i"|default:"–" }}</dd>
+            </c-ui.angaben>
+            {% if stufen %}
+            <table class="mt-6 w-full text-sm" data-testid="website-stufen">
+                <caption class="mb-1 text-left font-semibold text-gray-900 dark:text-white">Was der Schlüssel darf</caption>
+                <thead class="sr-only"><tr><th scope="col">Bereich</th><th scope="col">Stufe</th></tr></thead>
+                <tbody>
+                    {% for s in stufen %}
+                    <tr class="border-b border-gray-200 dark:border-gray-800"><td class="py-1.5 text-gray-900 dark:text-gray-100">{{ s.bereich }}</td><td class="py-1.5 text-right text-gray-600 dark:text-gray-400">{{ s.stufe }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <p class="mt-2 text-xs text-gray-600 dark:text-gray-400">Die Stufen legt die Verwaltung der Website beim Schlüssel fest. Nach einer Änderung dort: „Verbindung prüfen“.</p>
+            {% endif %}
+            <form method="post" action="{% url 'work:website_pruefen' org_slug=organization.slug website_id=website.pk %}" class="mt-4">
+                {% csrf_token %}
+                {% idempotenzschluessel %}
+                <input type="hidden" name="zurueck" value="verbindung">
+                <c-ui.button type="submit" variant="secondary" size="sm" icon="refresh-cw">Verbindung prüfen</c-ui.button>
+            </form>
+        </c-rahmen.abschnitt>
+
+        <div>
+        <c-rahmen.abschnitt titel="Schlüssel ersetzen" titel_id="ws-schluessel-h" text="Etwa wenn der Schlüssel abläuft oder andere Bereiche braucht. Der alte gilt auf der Website weiter, bis Sie ihn dort widerrufen.">
+            <form method="post" class="mt-3" autocomplete="off" data-testid="website-schluessel">
+                {% csrf_token %}
+                {% idempotenzschluessel %}
+                {% for feld, text in fehler.items %}{% if feld != "key" %}<p role="alert" class="mb-3 border-l-2 border-red-600 pl-3 text-sm text-red-800 dark:text-red-300">{{ text }}</p>{% endif %}{% endfor %}
+                <c-form.beschriftung feld="ws-neuer-schluessel">Neuer Schnittstellenschlüssel</c-form.beschriftung>
+                <input id="ws-neuer-schluessel" name="key" type="password" required maxlength="300" autocomplete="new-password" spellcheck="false"{% if fehler.key %} aria-invalid="true" aria-describedby="ws-neuer-schluessel-fehler"{% endif %}
+                       class="h-9 w-full rounded-md border {% if fehler.key %}border-red-600{% else %}border-gray-300 dark:border-gray-700{% endif %} bg-band-hell px-3 font-mono text-sm text-gray-900 focus:border-primary-600 focus:outline-hidden focus:ring-1 focus:ring-primary-600 dark:text-white">
+                {% if fehler.key %}<p id="ws-neuer-schluessel-fehler" class="mt-1 text-xs text-red-700 dark:text-red-300">{{ fehler.key }}</p>{% endif %}
+                <div class="mt-3"><c-ui.button type="submit" size="sm">Schlüssel speichern</c-ui.button></div>
+            </form>
+        </c-rahmen.abschnitt>
+
+        <c-rahmen.abschnitt titel="Verbindung trennen" titel_id="ws-trennen-h" text="mandari vergisst Adresse und Schlüssel. Auf der Website bleibt alles, wie es ist." class="mt-10">
+            <form method="post" class="mt-3" data-testid="website-trennen" data-confirm="Verbindung zur Website wirklich trennen? Den Schlüssel widerrufen Sie danach in der Verwaltung der Website.">
+                {% csrf_token %}
+                {% idempotenzschluessel %}
+                <input type="hidden" name="aktion" value="trennen">
+                <c-ui.button type="submit" variant="danger" size="sm" icon="unlink">Trennen</c-ui.button>
+            </form>
+        </c-rahmen.abschnitt>
+        </div>
+    </div>
+</div>
+{% endblock %}

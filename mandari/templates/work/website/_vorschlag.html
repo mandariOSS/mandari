@@ -1,0 +1,33 @@
+{% comment %}
+Vorschlag des KI-Assistenten, der online wirkt (veröffentlichen, zurückziehen, Änderung an einem veröffentlichten
+Eintrag), Issue #1961: bestätigen oder verwerfen (WebsiteVorschlagView, Recht website.publish). Mit HTMX ersetzt das
+Ergebnis den Vorschlag. Die neuen Werte (vorschlag.aenderungen) stehen darunter, damit man prüft, was online geht;
+lange Werte und HTML lassen sich vollständig aufklappen (als Quelltext, mit Linkzielen).
+Kontext: vorschlag (assistent.Vorschlag), website, organization, darf_veroeffentlichen – nach der Antwort meldung und
+ok, dazu vorschlag, wenn er offen bleibt (Ausgang unklar).
+{% endcomment %}
+{% if vorschlag %}
+<div id="vorschlag-{{ vorschlag.kennung }}" class="mt-3 border-l-2 border-amber-500 pl-3" data-testid="website-vorschlag">
+    {% if meldung %}<p role="status" class="mb-1 text-sm text-red-800 dark:text-red-300" data-testid="website-vorschlag-ergebnis">{{ meldung }}</p>{% endif %}
+    <p class="text-sm font-medium text-gray-900 dark:text-white">Vorschlag: {{ vorschlag.titel }}</p>
+    {% if vorschlag.aenderungen %}
+    <dl class="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs text-gray-700 dark:text-gray-300" aria-label="Neue Werte">
+        {% for name, wert, voll in vorschlag.aenderungen %}<dt class="text-gray-600 dark:text-gray-400">{{ name }}</dt><dd class="break-words">{{ wert }}{% if voll %}<details class="mt-0.5"><summary class="cursor-pointer text-gray-600 dark:text-gray-400">Vollständig ansehen</summary><pre class="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-gray-800 dark:text-gray-200">{{ voll }}</pre></details>{% endif %}</dd>{% endfor %}
+    </dl>
+    {% endif %}
+    {% if darf_veroeffentlichen %}
+    <form method="post" action="{% url 'work:website_vorschlag' org_slug=organization.slug website_id=website.pk kennung=vorschlag.kennung %}"
+          hx-post="{% url 'work:website_vorschlag' org_slug=organization.slug website_id=website.pk kennung=vorschlag.kennung %}"
+          hx-target="#vorschlag-{{ vorschlag.kennung }}" hx-swap="outerHTML" hx-disabled-elt="find button"
+          class="mt-2 flex flex-wrap gap-2">
+        {% csrf_token %}
+        <c-ui.button type="submit" size="sm" name="aktion" value="ausfuehren">Bestätigen</c-ui.button>
+        <c-ui.button type="submit" size="sm" variant="secondary" name="aktion" value="verwerfen">Verwerfen</c-ui.button>
+    </form>
+    {% else %}
+    <p class="mt-1 text-xs text-gray-600 dark:text-gray-400">Bestätigen kann, wer auf der Website veröffentlichen darf.</p>
+    {% endif %}
+</div>
+{% else %}
+<p role="status" class="mt-3 text-sm {% if ok %}text-green-800 dark:text-green-300{% else %}text-red-800 dark:text-red-300{% endif %}" data-testid="website-vorschlag-ergebnis">{{ meldung }}</p>
+{% endif %}

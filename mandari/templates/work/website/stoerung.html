@@ -1,0 +1,20 @@
+{% extends "work/base_work.html" %}
+{% comment %}
+Die Website antwortet gerade nicht oder lehnt den Schlüssel ab (Issue #1961, WebsiteMixin.stoerung): ein Satz und der
+Weg zurück bzw. zur Verbindung. Status 503 (nicht erreichbar, überlastet), sonst 502. Kontext: website, stoerung, fehler.
+{% endcomment %}
+
+{% block page_title %}{{ website.anzeigename }}{% endblock %}
+{% block gestaltung %}neu{% endblock %}
+
+{% block work_header %}{% include "work/website/_kopf.html" %}{% endblock %}
+
+{% block work_content %}
+<div class="mx-auto max-w-insight px-4 py-6 sm:px-8" data-testid="website-stoerung">
+    <p role="alert" class="max-w-2xl text-sm text-gray-900 dark:text-gray-100">{{ stoerung }}</p>
+    {% if fehler.code == "anmeldung" or fehler.code == "kein_recht" %}
+    <p class="mt-2 max-w-2xl text-sm text-gray-600 dark:text-gray-400">Prüfen Sie den Schlüssel in der Verwaltung der Website; ersetzen können ihn Personen mit dem Recht „Website-Verbindung verwalten“.</p>
+    {% endif %}
+    <div class="mt-4"><c-ui.button href="{{ request.get_full_path }}" variant="secondary" size="sm" icon="refresh-cw">Erneut laden</c-ui.button></div>
+</div>
+{% endblock %}

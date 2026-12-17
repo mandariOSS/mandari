@@ -1,0 +1,46 @@
+{% extends "work/base_work.html" %}
+{% load befehle %}
+{% comment %}
+Website verbinden (Issue #1961, WebsiteVerbindenView, Befehl work.website.connect): Domain und
+Schnittstellenschlüssel. mandari prüft beides bei der Website (GET /me) und speichert den Schlüssel verschlüsselt; das
+Schlüsselfeld zeigt nie einen gespeicherten Wert. Kontext: adresse, fehler (Feld → Satz, "" für das ganze Formular).
+{% endcomment %}
+
+{% block page_title %}Website verbinden{% endblock %}
+{% block gestaltung %}neu{% endblock %}
+
+{% block work_header %}
+<c-rahmen.kopfband titel="Website verbinden" dicht text="Für Websites mit der Website-API v2, etwa dem CMS von volt-muenster.de.">
+    <c-slot name="oben"><c-insight.zurueck href="{% url 'work:website' org_slug=organization.slug %}">Website</c-insight.zurueck></c-slot>
+</c-rahmen.kopfband>
+{% endblock %}
+
+{% block work_content %}
+<div class="mx-auto max-w-insight px-4 py-6 sm:px-8">
+    <form method="post" class="max-w-xl" data-testid="website-verbinden" autocomplete="off">
+        {% csrf_token %}
+        {% idempotenzschluessel %}
+        {% for feld, text in fehler.items %}{% if not feld %}<div role="alert" class="mb-4 border-l-2 border-red-600 pl-3 text-sm text-red-800 dark:text-red-300">{{ text }}</div>{% endif %}{% endfor %}
+        <div>
+            <c-form.beschriftung feld="ws-adresse" pflicht>Domain der Website</c-form.beschriftung>
+            <input id="ws-adresse" name="address" type="text" required maxlength="300" value="{{ adresse }}" placeholder="fraktion-beispiel.de" spellcheck="false" inputmode="url"
+                   aria-describedby="ws-adresse-hilfe{% if fehler.address %} ws-adresse-fehler{% endif %}"{% if fehler.address %} aria-invalid="true"{% endif %}
+                   class="h-9 w-full rounded-md border {% if fehler.address %}border-red-600{% else %}border-gray-300 dark:border-gray-700{% endif %} bg-band-hell px-3 text-sm text-gray-900 focus:border-primary-600 focus:outline-hidden focus:ring-1 focus:ring-primary-600 dark:text-white">
+            <p id="ws-adresse-hilfe" class="mt-1 text-xs text-gray-600 dark:text-gray-400">Ohne https:// genügt. Die Schnittstelle liegt dann unter /-/api/v2.</p>
+            {% if fehler.address %}<p id="ws-adresse-fehler" class="mt-1 text-xs text-red-700 dark:text-red-300">{{ fehler.address }}</p>{% endif %}
+        </div>
+        <div class="mt-4">
+            <c-form.beschriftung feld="ws-schluessel" pflicht>Schnittstellenschlüssel</c-form.beschriftung>
+            <input id="ws-schluessel" name="key" type="password" required maxlength="300" autocomplete="new-password" spellcheck="false"
+                   aria-describedby="ws-schluessel-hilfe{% if fehler.key %} ws-schluessel-fehler{% endif %}"{% if fehler.key %} aria-invalid="true"{% endif %}
+                   class="h-9 w-full rounded-md border {% if fehler.key %}border-red-600{% else %}border-gray-300 dark:border-gray-700{% endif %} bg-band-hell px-3 font-mono text-sm text-gray-900 focus:border-primary-600 focus:outline-hidden focus:ring-1 focus:ring-primary-600 dark:text-white">
+            <p id="ws-schluessel-hilfe" class="mt-1 text-xs text-gray-600 dark:text-gray-400">Legen Sie ihn in der Verwaltung der Website unter „Schnittstelle“ an, mit den Bereichen, die mandari pflegen soll. mandari speichert ihn verschlüsselt und zeigt ihn nicht wieder an.</p>
+            {% if fehler.key %}<p id="ws-schluessel-fehler" class="mt-1 text-xs text-red-700 dark:text-red-300">{{ fehler.key }}</p>{% endif %}
+        </div>
+        <div class="mt-6 flex items-center gap-3">
+            <c-ui.button type="submit" size="sm">Verbinden</c-ui.button>
+            <a href="{% url 'work:website' org_slug=organization.slug %}" class="text-sm text-gray-700 underline-offset-2 hover:underline dark:text-gray-300">Abbrechen</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

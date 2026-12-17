@@ -27,8 +27,18 @@ from apps.tenants.models import Organization
 from apps.work import rahmen
 
 ALT_RAHMEN = ("base_work_alt_leiste.html", "base_work_alt_kopf.html")
-# Seit Issue #1548 mit dem Kalender als eigenem Bereich
-BEREICHE = ["Start", "Kalender", "Sitzungen", "Interne Sitzungen", "Dokumente", "Aufgaben", "Team", "Recherche"]
+# Seit Issue #1548 mit dem Kalender als eigenem Bereich, seit #1961 mit der Website (Recht website.view, hier Administration)
+BEREICHE = [
+    "Start",
+    "Kalender",
+    "Sitzungen",
+    "Interne Sitzungen",
+    "Dokumente",
+    "Aufgaben",
+    "Team",
+    "Recherche",
+    "Website",
+]
 #: Reiter der Recherche (Issue #1823): die Suche als Startseite, dann die Listen; keine Unterpunkte in der Seitenleiste
 RECHERCHE_REITER = {
     "ris_search": "Suche",
@@ -322,6 +332,7 @@ def test_leiste_unten_start_sitzungen_fraktion_recherche_mehr(neu: Organization,
         "Dokumente",
         "Aufgaben",
         "Team",
+        "Website",
         "Benachrichtigungen",
         "Einstellungen",
         "Hilfe und Support",

@@ -106,6 +106,15 @@
             <span class="nav-label">Team</span>
         </a>
 
+        {% if membership|has_perm:"website.view" %}
+        <a href="{% url 'work:website' org_slug=organization.slug %}"
+           class="work-nav-item {% if active_nav == 'website' %}active{% endif %}" {% if active_nav == 'website' %}aria-current="page"{% endif %}
+           :title="sidebarCollapsed ? 'Website' : ''">
+            <i data-lucide="globe"></i>
+            <span class="nav-label">Website</span>
+        </a>
+        {% endif %}
+
         <div class="work-nav-section"><span class="nav-label">Ratsinformation</span></div>
 
         <a href="{% url 'work:ris_overview' org_slug=organization.slug %}"

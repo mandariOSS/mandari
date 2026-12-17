@@ -1,0 +1,56 @@
+{% comment %}
+Felder eines Formulars aus der Beschreibung der Website (apps/work/website/formulare.py, Issue #1961), Maße von Work:
+Beschriftung 14 px, Feld 36 px, Hilfetext 12 px. HTML-Felder (data-website-html) bekommen den Editor websiteEditor
+(frontend/alpine/website-editor.ts) mit einer Leiste; ohne JavaScript bleibt das Textfeld mit HTML. Kontext: formular,
+hinweis (etwa nach dem Zusammenführen mit einem inzwischen geänderten Eintrag).
+{% endcomment %}
+{% if hinweis %}<p role="status" class="mb-4 border-l-2 border-amber-500 pl-3 text-sm text-amber-800 dark:text-amber-300" data-testid="website-hinweis">{{ hinweis }}</p>{% endif %}
+{% if formular.non_field_errors %}
+<div role="alert" class="mb-4 border-l-2 border-red-600 pl-3 text-sm text-red-800 dark:text-red-300">
+    {% for fehler in formular.non_field_errors %}<p>{{ fehler }}</p>{% endfor %}
+</div>
+{% endif %}
+{% for field in formular %}
+<div class="mt-4 first:mt-0" data-feld="{{ field.name }}">
+    {% if field.widget_type == "checkbox" %}
+    <label class="inline-flex items-center gap-2 text-sm text-gray-800 dark:text-gray-200">{{ field }} {{ field.label }}</label>
+    {% elif field.widget_type == "checkboxselectmultiple" or field.widget_type == "radioselect" %}
+    <fieldset>
+        <c-form.beschriftung als="legend" class="mb-1">{{ field.label }}</c-form.beschriftung>
+        <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-800 dark:text-gray-200">
+            {% for option in field %}<label class="inline-flex items-center gap-1.5">{{ option.tag }} {{ option.choice_label }}</label>{% empty %}<span class="text-gray-600 dark:text-gray-400">Keine Auswahl vorhanden.</span>{% endfor %}
+        </div>
+    </fieldset>
+    {% else %}
+    <c-form.beschriftung feld="{{ field.id_for_label }}" id="{{ field.id_for_label }}-label" pflicht="{% if field.field.required %}1{% endif %}">{{ field.label }}</c-form.beschriftung>
+    {% if field.name in formular.html_felder %}
+    <div x-data="websiteEditor">
+        <div x-show="bereit" x-cloak class="flex flex-wrap items-center gap-1 rounded-t-md border border-b-0 border-gray-300 dark:border-gray-700 px-1 py-1" role="toolbar" aria-label="Text gestalten">
+            <button type="button" class="inline-flex h-7 w-7 items-center justify-center rounded text-gray-700 hover:bg-gray-100 aria-pressed:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-800 dark:aria-pressed:bg-gray-700" @click="fett" :aria-pressed="aktiv.fett" title="Fett"><i data-lucide="bold" class="h-4 w-4" aria-hidden="true"></i><span class="sr-only">Fett</span></button>
+            <button type="button" class="inline-flex h-7 w-7 items-center justify-center rounded text-gray-700 hover:bg-gray-100 aria-pressed:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-800 dark:aria-pressed:bg-gray-700" @click="kursiv" :aria-pressed="aktiv.kursiv" title="Kursiv"><i data-lucide="italic" class="h-4 w-4" aria-hidden="true"></i><span class="sr-only">Kursiv</span></button>
+            <button type="button" class="inline-flex h-7 w-7 items-center justify-center rounded text-gray-700 hover:bg-gray-100 aria-pressed:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-800 dark:aria-pressed:bg-gray-700" @click="h2" :aria-pressed="aktiv.h2" title="Zwischenüberschrift"><i data-lucide="heading-2" class="h-4 w-4" aria-hidden="true"></i><span class="sr-only">Zwischenüberschrift</span></button>
+            <button type="button" class="inline-flex h-7 w-7 items-center justify-center rounded text-gray-700 hover:bg-gray-100 aria-pressed:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-800 dark:aria-pressed:bg-gray-700" @click="h3" :aria-pressed="aktiv.h3" title="Kleine Zwischenüberschrift"><i data-lucide="heading-3" class="h-4 w-4" aria-hidden="true"></i><span class="sr-only">Kleine Zwischenüberschrift</span></button>
+            <button type="button" class="inline-flex h-7 w-7 items-center justify-center rounded text-gray-700 hover:bg-gray-100 aria-pressed:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-800 dark:aria-pressed:bg-gray-700" @click="liste" :aria-pressed="aktiv.liste" title="Liste"><i data-lucide="list" class="h-4 w-4" aria-hidden="true"></i><span class="sr-only">Liste</span></button>
+            <button type="button" class="inline-flex h-7 w-7 items-center justify-center rounded text-gray-700 hover:bg-gray-100 aria-pressed:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-800 dark:aria-pressed:bg-gray-700" @click="nummern" :aria-pressed="aktiv.nummern" title="Nummerierte Liste"><i data-lucide="list-ordered" class="h-4 w-4" aria-hidden="true"></i><span class="sr-only">Nummerierte Liste</span></button>
+            <button type="button" class="inline-flex h-7 w-7 items-center justify-center rounded text-gray-700 hover:bg-gray-100 aria-pressed:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-800 dark:aria-pressed:bg-gray-700" @click="zitat" :aria-pressed="aktiv.zitat" title="Zitat"><i data-lucide="quote" class="h-4 w-4" aria-hidden="true"></i><span class="sr-only">Zitat</span></button>
+            <button type="button" class="inline-flex h-7 w-7 items-center justify-center rounded text-gray-700 hover:bg-gray-100 aria-pressed:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-800 dark:aria-pressed:bg-gray-700" @click="link" :aria-pressed="aktiv.link" title="Link"><i data-lucide="link" class="h-4 w-4" aria-hidden="true"></i><span class="sr-only">Link</span></button>
+            <button type="button" class="inline-flex h-7 w-7 items-center justify-center rounded text-gray-700 hover:bg-gray-100 aria-pressed:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-800 dark:aria-pressed:bg-gray-700 ml-auto" @click="rueckgaengig" title="Rückgängig"><i data-lucide="undo-2" class="h-4 w-4" aria-hidden="true"></i><span class="sr-only">Rückgängig</span></button>
+            <button type="button" class="inline-flex h-7 w-7 items-center justify-center rounded text-gray-700 hover:bg-gray-100 aria-pressed:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-800 dark:aria-pressed:bg-gray-700" @click="wiederholen" title="Wiederholen"><i data-lucide="redo-2" class="h-4 w-4" aria-hidden="true"></i><span class="sr-only">Wiederholen</span></button>
+        </div>
+        <div data-website-editor x-show="bereit" x-cloak class="rounded-b-md border border-gray-300 dark:border-gray-700 bg-band-hell px-3 text-[15px] leading-normal text-gray-900 dark:text-gray-100 [&_.ProseMirror]:min-h-48 [&_.ProseMirror]:py-2 [&_.ProseMirror]:outline-hidden [&_h2]:mt-4 [&_h2]:text-base [&_h2]:font-semibold [&_h3]:mt-3 [&_h3]:text-sm [&_h3]:font-semibold [&_p]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-gray-300 [&_blockquote]:pl-3 [&_a]:underline"></div>
+        {{ field }}
+    </div>
+    {% else %}
+    {{ field }}
+    {% endif %}
+    {% endif %}
+    {% if field.help_text %}<p id="hilfe-{{ field.name }}" class="mt-1 text-xs text-gray-600 dark:text-gray-400">{{ field.help_text|truncatechars:240 }}</p>{% endif %}
+    {% if field.field.website_fassung %}
+    <details class="mt-1 text-xs text-gray-600 dark:text-gray-400" data-testid="website-fassung">
+        <summary class="cursor-pointer">Fassung der Website vollständig ansehen</summary>
+        <pre class="mt-1 max-h-80 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-gray-800 dark:text-gray-200">{{ field.field.website_fassung }}</pre>
+    </details>
+    {% endif %}
+    {% for fehler in field.errors %}<p class="mt-1 text-xs text-red-700 dark:text-red-300">{{ fehler }}</p>{% endfor %}
+</div>
+{% endfor %}

@@ -93,6 +93,9 @@ from apps.work.termine.models import (
     VorschlagAntwort,
 )
 
+# Website der Organisation (Issue #1961)
+from apps.work.website.models import Website
+
 __all__ = [
     # Meetings
     "MeetingPreparation",
@@ -127,6 +130,8 @@ __all__ = [
     "KalenderGeraet",
     "UmfrageGast",
     "UmfrageGastAntwort",
+    # Website
+    "Website",
     # Support
     "SupportTicket",
     "SupportTicketMessage",

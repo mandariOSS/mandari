@@ -327,6 +327,14 @@ VERMERKE: tuple[Vermerk, ...] = (
         "connected_at",
         lambda o: "Digitale Einreichung",
     ),
+    Vermerk(
+        "Website.connected_by",
+        "Organisation",
+        "Website verbunden",
+        "organization",
+        "connected_at",
+        lambda o: o.domain,
+    ),
     # Aufgaben
     Vermerk(
         "TaskActivity.actor",

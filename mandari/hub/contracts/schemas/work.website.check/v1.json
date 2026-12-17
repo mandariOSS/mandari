@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.website.check:v1",
+  "title": "Website-Verbindung prüfen",
+  "description": "Prüft die Verbindung zu einer Website mit dem gespeicherten Schlüssel und erneuert, was die Website dazu meldet (Name, Sprachen, Stufen je Bereich, Ablauf des Schlüssels). Inhalte der Website speichert mandari nicht. Recht in der Organisation: Website ansehen. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "website"
+  ],
+  "properties": {
+    "website": {
+      "title": "Website",
+      "description": "Kennung der verbundenen Website.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "website": "3f2b8c1e-7d4a-4c6b-9e1f-0a2b3c4d5e6f"
+    }
+  ]
+}

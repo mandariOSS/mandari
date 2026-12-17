@@ -155,6 +155,8 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
         "remote_feedback_url_encrypted",
         paths=_ORG,
     ),
+    # Schnittstellenschlüssel der Website der Organisation (Issue #1961)
+    *_tenant("work.Website", "key_encrypted", paths=_ORG),
     # Einreichung bei einer Verwaltung in einer anderen Installation (Issue #542)
     *_tenant(
         "work.RemoteSubmission",
@@ -391,6 +393,9 @@ ENCRYPTED_FIELDS += (
     *_text("work.SupportTicket", "subject", paths=_ORG),
     *_text("work.Notification", "title", paths=("recipient__organization",)),
     *_text("work.AgendaSpeechNote", "title", paths=_ORG),
+    # Website der Organisation (Issue #1961): Adressen, Name und Angaben der Website
+    *_text("work.Website", "domain", "api_url", "mcp_url", "name", paths=_ORG),
+    *_text("work.Website", "angaben", paths=_ORG, form=Speicherform.JSON),
 )
 
 # --- Work: Namen, Prüfprotokolle, Namenskopien, Dateinamen, Schlagwörter (Issue #1695, Schritt 2c) -------------------
