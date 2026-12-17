@@ -162,6 +162,12 @@ Auftragsverarbeitungsvertrag.
   (Redner:innen, Zuständige) und Teilnahmebestätigungen der Fraktionssitzungen bleibt der Name
   erhalten. Zweck: Nachweis der Beschlussfassung und der Teilnahme; die Organisation vermerkt
   dies in ihrem Verzeichnis von Verarbeitungstätigkeiten.
+- Work, Support-Tickets mit `WORK_SUPPORT_HELPDESK=aktiv` (Issue #1952): Das Ticketsystem des
+  Betreibers holt offene Tickets mit Betreff, Beschreibung, Verlauf, Anlagen, Name und
+  E-Mail-Adresse der Person über die Provisioning-API v2 ab. Dort liegen sie nicht mehr mit dem
+  Schlüssel der Organisation verschlüsselt, sondern wie jede Mail an den Support; die Antwort geht
+  per E-Mail an die Person. Jede Übergabe steht im Sicherheitsprotokoll. Betreiber nennen das
+  Ticketsystem in den Datenschutzhinweisen zu Work. Ohne den Schalter bleiben Tickets in Work.
 - Öffentliche Schnittstellen (OParl-API, öffentliche Fraktions-API, iCal-Feeds) liefern
   ausschließlich als öffentlich gekennzeichnete Inhalte; opake Zufalls-Tokens statt
   personenbezogener URLs.

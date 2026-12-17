@@ -25,6 +25,7 @@ from apps.work.befehle.persoenlich import NEUIGKEITEN_GESEHEN
 from apps.work.files import attachment_response
 from apps.work.rahmen import NeueVorlageMixin, fragment_neu
 
+from . import bereitstellung as helpdesk
 from .models import (
     SupportTicket,
     SupportTicketAttachment,
@@ -112,6 +113,8 @@ class SupportCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["active_nav"] = "support"
         context["categories"] = SupportTicket.CATEGORY_CHOICES
         context["priorities"] = SupportTicket.PRIORITY_CHOICES
+        # Antwort per E-Mail aus dem Ticketsystem des Betreibers (Issue #1952)
+        context["helpdesk_aktiv"] = helpdesk.aktiv()
         return context
 
     def post(self, request, *args, **kwargs):
@@ -158,6 +161,7 @@ class SupportDetailView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
         ticket = self.ticket
         context["ticket"] = ticket
+        context["helpdesk_aktiv"] = helpdesk.aktiv()
 
         # Get messages (exclude internal notes for non-staff)
         messages_qs = ticket.messages.select_related("author_membership__user", "author_staff").prefetch_related(

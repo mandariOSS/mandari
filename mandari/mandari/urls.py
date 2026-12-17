@@ -71,17 +71,35 @@ def work_schnittstelle() -> list[URLPattern | URLResolver]:
 
 def work_bereitstellung() -> list[URLPattern | URLResolver]:
     """
-    KI-Credits über die Provisioning-API v2 (Issue #1641): Stand und Gutschrift. Die Ansicht gehört zu Work, die
-    Plattform importiert keine Fachmodule; deshalb hier vor den Adressen der Provisioning-API eingehängt.
+    KI-Credits (Issue #1641: Stand und Gutschrift) und die Übergabe von Support-Tickets (Issue #1952) über die
+    Provisioning-API v2. Die Ansichten gehören zu Work, die Plattform importiert keine Fachmodule; deshalb hier vor den
+    Adressen der Provisioning-API eingehängt.
     """
     from apps.work.motions.views.bereitstellung import KiCreditsBereitstellungView
+    from apps.work.support import bereitstellung as support
 
     return [
         re_path(
             r"^api/provisioning/v2/work/(?P<ref>[^/]+)/ai-credits/?$",
             KiCreditsBereitstellungView.as_view(),
             name="provisioning_v2_work_ai_credits",
-        )
+        ),
+        # Support-Tickets an das Ticketsystem des Betreibers übergeben (Issue #1952)
+        re_path(
+            r"^api/provisioning/v2/support-tickets/?$",
+            support.SupportTicketListeView.as_view(),
+            name="provisioning_v2_support_tickets",
+        ),
+        re_path(
+            r"^api/provisioning/v2/support-tickets/(?P<ticket>[^/]+)/?$",
+            support.SupportTicketDetailView.as_view(),
+            name="provisioning_v2_support_ticket",
+        ),
+        re_path(
+            r"^api/provisioning/v2/support-tickets/(?P<ticket>[^/]+)/attachments/(?P<anlage>[^/]+)/?$",
+            support.SupportTicketAnlageView.as_view(),
+            name="provisioning_v2_support_ticket_anlage",
+        ),
     ]
 
 

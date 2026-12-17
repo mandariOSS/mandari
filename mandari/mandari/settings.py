@@ -303,6 +303,16 @@ PROVISIONING_V2_ALLOWED_NETWORKS = [
     for network in os.environ.get("PROVISIONING_V2_ALLOWED_NETWORKS", "").split(",")
     if network.strip()
 ]
+# Support-Tickets aus Work an ein zentrales Ticketsystem übergeben (Issue #1952): Mit ``aktiv`` holt das System des
+# Betreibers (etwa der Helpdesk im ERP) offene Tickets über die Provisioning-API v2 ab
+# (``/api/provisioning/v2/support-tickets/``) und meldet die Übergabe mit seiner Ticketnummer zurück. Danach läuft
+# das Ticket dort weiter, die Antwort kommt per E-Mail. ``aus`` (Standard): Tickets bleiben in Work und in der
+# Verwaltung, die Schnittstelle antwortet 404.
+WORK_SUPPORT_HELPDESK = os.environ.get("WORK_SUPPORT_HELPDESK", "aus").strip().lower() or "aus"
+if WORK_SUPPORT_HELPDESK not in ("aus", "aktiv"):
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured("WORK_SUPPORT_HELPDESK muss aus oder aktiv sein.")
 # Wo Organisationen KI-Credits nachkaufen (Issue #1641), etwa die Seite im Kundenportal des Betreibers. Work hängt
 # ``?organisation=<Provisioning-Referenz>`` an, wenn die Organisation eine hat. Leer: kein Knopf „Credits nachkaufen“.
 KI_CREDITS_KAUFEN_URL = os.environ.get("KI_CREDITS_KAUFEN_URL", "").strip()
