@@ -1,11 +1,4 @@
 {
   "erklaerung": "Befristete Ausnahmen für Meldungen ab high in Entwicklungswerkzeugen (devDependencies). Ausgelieferte Pakete haben nie Ausnahmen. Prüfung: scripts/npm_audit_pruefen.py",
-  "ausnahmen": [
-    {
-      "ghsa": "GHSA-fc5q-39xc-vjpf",
-      "paket": "picomatch (über vite, tinyglobby und tailwindcss 3.4: chokidar, anymatch, micromatch, fast-glob)",
-      "grund": "Nur beim Bauen von Stylesheets und Skripten mit eigenen Mustern, nicht ausgeliefert; eine korrigierte Version gibt es noch nicht (alle Versionen bis 4.0.7 sind betroffen). Bei Erscheinen anheben.",
-      "bis": "2026-12-15"
-    }
-  ]
+  "ausnahmen": []
 }
