@@ -6,6 +6,10 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+## [0.15.4] – 2026-12-17
+
+Patch für den Betrieb der mandari-Cloud: Support-Tickets aus Work kann das System des Betreibers übernehmen und in seinem Helpdesk weiterbearbeiten. Abgeschaltet (`WORK_SUPPORT_HELPDESK`, Standard `aus`); ohne den Schalter verhält sich die Anwendung wie 0.15.3. Die Migration `work.0124` läuft beim Start und legt zwei Spalten an, die Werte bleiben leer. **Rückweg:** `deploy.sh rollback` auf 0.15.3; die Spalten stören das ältere Image nicht, schon übergebene Tickets zeigt es aber wieder als offen.
+
 ### Hinzugefügt
 - Work, Support-Tickets im Ticketsystem des Betreibers (#1952): Mit `WORK_SUPPORT_HELPDESK=aktiv` holt das System des Betreibers (in der mandari-Cloud der Helpdesk im ERP) offene Support-Tickets über die Provisioning-API v2 ab und bearbeitet sie dort weiter (`/api/provisioning/v2/support-tickets/`). Die Antwort kommt per E-Mail; Work zeigt für übergebene Tickets die Nummer beim Support und diesen Weg statt des Antwortfelds, Antworten, Schließen und Wiederöffnen in Work entfallen dann. In der Verwaltung zählen übergebene Tickets nicht mehr als offen, und das Antwortformular dort ist für sie gesperrt. Jede Übergabe steht im Sicherheitsprotokoll. Ohne den Schalter (Standard `aus`) bleibt alles wie bisher. Migration `work.0124` (zwei Spalten, kein Betriebsschritt). Doku: `docs/SCHNITTSTELLE.md`, „Provisioning v2: Support-Tickets übergeben“, und `docs/DATENSCHUTZ.md`, Abschnitt 2.4.
 
