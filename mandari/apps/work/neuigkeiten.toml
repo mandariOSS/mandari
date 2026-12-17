@@ -59,6 +59,15 @@ schicken Sie sich mit einem Klick eine E-Mail mit dem Bestätigungslink. Erst mi
 Passkeys hinzufügen."""
 
 [[eintrag]]
+datum = 2026-12-17
+version = "0.15.4"
+bereich = "hilfe"
+titel = "Antworten auf Ihre Support-Anfragen kommen per E-Mail."
+text = """Arbeitet das Support-Team Ihres Betreibers mit einem eigenen Ticketsystem, etwa in der mandari-Cloud, \
+übernimmt es Ihre Anfrage dorthin. Am Ticket in Work sehen Sie dann seine Nummer beim Support. Die Antwort kommt per \
+E-Mail, und Sie antworten einfach auf diese E-Mail."""
+
+[[eintrag]]
 datum = 2026-12-13
 version = "0.15.3"
 bereich = "ueberall"

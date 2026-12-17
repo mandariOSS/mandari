@@ -16,8 +16,8 @@ url: "https://github.com/mandariOSS/mandari"
 landingURL: "https://mandari.de"
 logo: docs/assets/logo.svg
 
-softwareVersion: "0.15.3"
-releaseDate: "2026-12-13"
+softwareVersion: "0.15.4"
+releaseDate: "2026-12-17"
 
 platforms:
   - web
