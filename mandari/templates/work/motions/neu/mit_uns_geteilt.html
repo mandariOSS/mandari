@@ -8,13 +8,11 @@
 <c-rahmen.kopfband titel="Freigaben anderer Organisationen" dicht
     text="{% if reiter == 'ausgang' %}Entzogene Freigaben wirken sofort.{% elif reiter == 'koalitionen' %}Gruppen von Organisationen, die gemeinsam Freigaben empfangen.{% endif %}" />
 {% if darf_verwalten %}
-<div class="max-w-insight mx-auto px-4 sm:px-8">
-    <c-rahmen.reiter label="Freigaben anderer Organisationen">
-        <c-rahmen.reiter-link href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}" aktiv="{% if reiter == 'eingang' %}1{% endif %}">Mit uns geteilt</c-rahmen.reiter-link>
-        <c-rahmen.reiter-link href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}?reiter=ausgang" aktiv="{% if reiter == 'ausgang' %}1{% endif %}">Von uns geteilt</c-rahmen.reiter-link>
-        <c-rahmen.reiter-link href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}?reiter=koalitionen" aktiv="{% if reiter == 'koalitionen' %}1{% endif %}">Koalitionen</c-rahmen.reiter-link>
-    </c-rahmen.reiter>
-</div>
+<c-rahmen.reiter label="Freigaben anderer Organisationen" class="rahmen-zeile">
+    <c-rahmen.reiter-link href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}" aktiv="{% if reiter == 'eingang' %}1{% endif %}">Mit uns geteilt</c-rahmen.reiter-link>
+    <c-rahmen.reiter-link href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}?reiter=ausgang" aktiv="{% if reiter == 'ausgang' %}1{% endif %}">Von uns geteilt</c-rahmen.reiter-link>
+    <c-rahmen.reiter-link href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}?reiter=koalitionen" aktiv="{% if reiter == 'koalitionen' %}1{% endif %}">Koalitionen</c-rahmen.reiter-link>
+</c-rahmen.reiter>
 {% endif %}
 {% endblock %}
 

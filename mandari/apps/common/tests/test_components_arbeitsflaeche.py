@@ -241,7 +241,10 @@ class TestDateifeld:
         assert "Bitte eine PDF-Datei wählen." in html
 
 
-BISHER_TEXTKNOPF = "text-xs font-medium flex items-center gap-1 text-primary-600 hover:text-primary-700"
+BISHER_TEXTKNOPF = (
+    "text-xs font-medium flex items-center gap-1 text-primary-600 hover:text-primary-700 "
+    "dark:text-primary-300 dark:hover:text-primary-200"
+)
 
 
 class TestTextknopf:
@@ -286,11 +289,12 @@ def test_hinweis_unter_einem_feld() -> None:
     assert _klasse(_tag(render("<c-form.hinweis neben>Satz</c-form.hinweis>"), "p")).startswith("text-[0.8125rem]")
 
 
-#: Ausgabe von c-ui.text-button ohne ``dicht``, Zeichen für Zeichen wie vor #944/#951
+#: Ausgabe von c-ui.text-button ohne ``dicht``, Zeichen für Zeichen wie vor #944/#951 (dunkle Linkfarbe seit #1967)
 BISHER_TEXT_BUTTON = {
     '<c-ui.text-button @click="offen = !offen">Mehr</c-ui.text-button>': (
         '\n\n\n<button type="button"\n    class="text-xs font-medium flex items-center gap-1 text-primary-600 '
-        'hover:text-primary-700 "\n    @click="offen = !offen">\n    \n    Mehr\n</button>\n'
+        'hover:text-primary-700 dark:text-primary-300 dark:hover:text-primary-200 "'
+        '\n    @click="offen = !offen">\n    \n    Mehr\n</button>\n'
     ),
     '<c-ui.text-button type="submit" variant="danger" icon="trash-2">Entfernen</c-ui.text-button>': (
         '\n\n\n<button type="submit"\n    class="text-xs font-medium flex items-center gap-1 text-red-500 '
@@ -304,7 +308,8 @@ BISHER_TEXT_BUTTON = {
     ),
     '<c-ui.text-button variant="primary" icon="plus">Eintrag</c-ui.text-button>': (
         '\n\n\n<button type="button"\n    class="text-xs font-medium flex items-center gap-1 text-primary-600 '
-        'hover:text-primary-700 "\n    >\n    <i data-lucide="plus" class="w-3 h-3" aria-hidden="true"></i>\n'
+        'hover:text-primary-700 dark:text-primary-300 dark:hover:text-primary-200 "'
+        '\n    >\n    <i data-lucide="plus" class="w-3 h-3" aria-hidden="true"></i>\n'
         "    Eintrag\n</button>\n"
     ),
 }

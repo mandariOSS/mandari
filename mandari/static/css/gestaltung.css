@@ -98,11 +98,21 @@
 }
 .abschnitt {
   --abschnitt-rand: 1.25rem;
+  overflow-wrap: break-word;
   padding: 1rem var(--abschnitt-rand) 1.25rem;
 }
 .tafel {
   --abschnitt-rand: 1rem;
   overflow: hidden;
+}
+/* Schmales Handy: kleinerer Rand, Felder nie breiter als die Karte */
+@media (max-width: 479.98px) {
+  .abschnitt {
+    --abschnitt-rand: 1rem;
+  }
+}
+:where(.abschnitt, .tafel) :where(input, select, textarea) {
+  max-width: 100%;
 }
 /* Linienliste (c-rahmen.liste oder <ul class="liste">): Linie darüber und zwischen den Einträgen */
 .liste {
@@ -176,8 +186,8 @@
 }
 /* Tabelle direkt in einem Abschnitt: von Rand zu Rand der Karte */
 .abschnitt > .tafel {
-  --abschnitt-rand: 1.25rem;
-  margin-inline: -1.25rem;
+  --abschnitt-rand: inherit;
+  margin-inline: calc(-1 * var(--abschnitt-rand));
   border-block: 1px solid var(--border);
 }
 .abschnitt > .tafel:last-child {
