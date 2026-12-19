@@ -89,6 +89,10 @@ Anmerkungen je Seite rechts neben dem Blatt (organisationsweit, wie bisher). Am 
                 <a class="wf-knopf" :href="aktiveUnterlage ? aktiveUnterlage.oeffnen : '#'" target="_blank" rel="noopener noreferrer"
                    x-text="aktiveUnterlage && aktiveUnterlage.istLink ? 'Link öffnen' : 'Datei öffnen'"></a>
             </div>
+            <div class="vb-unterlage-leer" x-show="unterlagen.length === 0 && !docsLoading" x-cloak>
+                <p>Zu diesem TOP gibt es keine Unterlagen.</p>
+                <button type="button" class="wf-knopf" @click="anlageOffen = true"><i data-lucide="paperclip" aria-hidden="true"></i>Anlage hinzufügen</button>
+            </div>
             {% include "work/meetings/vorbereitung/_anmerkungen.html" %}
         </div>
     </div>

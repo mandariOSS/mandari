@@ -120,6 +120,9 @@
   --text-2xl--line-height: 2rem;
   --text-3xl--line-height: 2.25rem;
   --text-4xl--line-height: 2.5rem;
+  /* Titel und Angaben eines Eintrags in Bausteinen, die Bürgerportal und Work teilen; Work setzt sie kleiner (gestaltung.css) */
+  --text-eintrag: 1.0625rem;
+  --text-angabe: 0.95rem;
 }
 
 /* Custom styles */

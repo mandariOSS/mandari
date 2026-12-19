@@ -19,6 +19,8 @@ from apps.work.tasks.models import Task
 from tests_e2e.conftest import ADMIN_PASSWORD as PASSWORD
 from tests_e2e.conftest import BrowserProblems
 
+BEREICHE = ("start-sitzungen", "start-fuer-sie", "start-neu")
+
 RECHTS = """() => {
   const el = document.querySelector('.work-page-content');
   const inhalt = [...el.querySelectorAll('section')].map((s) => s.getBoundingClientRect().right);
@@ -62,6 +64,9 @@ def test_start(
     assert messung["scroll"] <= breite, messung
     if breite >= 1440:
         assert (breite - messung["rechts"]) / breite <= 0.25, messung
+        # Drei Bereiche nebeneinander, auch am Notebook mit offener Seitenleiste (Issue #1967)
+        oben = [page.locator(f"section[aria-labelledby={k}]").bounding_box()["y"] for k in BEREICHE]
+        assert max(oben) - min(oben) < 2, oben
     ergebnis = axe()
     assert not ergebnis.failing, ergebnis.describe()
     screenshot(f"work-start-{breite}")

@@ -2,7 +2,8 @@
 {% comment %}
 Start im neuen Rahmen (Issue #852): ein Satz mit dem Stand und höchstens eine Hauptaktion im Kopfband, darunter
 „Nächste Sitzungen“ mit Vorbereitungsstand, „Für Sie“ und „Neu in Ihren Gremien“ als Karten (.abschnitt). Keine Zählerkacheln, keine
-Farbchips. Ab 1.600 px drei Spalten, darunter stehen die neuen Vorlagen in voller Breite.
+Farbchips. Ab 62rem Platz im Inhalt (Notebook mit offener Seitenleiste) stehen die drei Bereiche nebeneinander, bei
+weniger Platz die neuen Vorlagen in voller Breite darunter (.start-bereiche, static/css/gestaltung.css).
 Daten: apps/work/dashboard/views.py und selectors.py; der bisherige Start bleibt work/dashboard/index.html.
 Oben im Inhalt das Hinweisband wie im bisherigen Start (Issue #857): work/partials/hinweisband.html mit dem Kontext
 „hinweis“ aus DashboardView; ohne Hinweis wird es nicht geladen.
@@ -32,7 +33,8 @@ Dokumenten (ich.start, ich.aufgaben, ich.dokumente); „Neu in Ihren Gremien“ 
 
 {% block work_content %}
 {% if hinweis %}{% include "work/partials/hinweisband.html" %}{% endif %}
-<div class="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] min-[1600px]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
+<div class="start-huelle">
+<div class="grid gap-4 start-bereiche">
 
     <section aria-labelledby="start-sitzungen" class="abschnitt" id="start-naechste-sitzungen" data-echtzeit="fraktionssitzungen.{{ organization.pk }} vorbereitung.{{ organization.pk }}{% if echtzeit_kommunen %} {{ echtzeit_kommunen }}{% endif %}" data-echtzeit-seite="1">
         <div class="flex items-center justify-between gap-4">
@@ -49,10 +51,10 @@ Dokumenten (ich.start, ich.aufgaben, ich.dokumente); „Neu in Ihren Gremien“ 
         {% if upcoming_meetings %}
         <ul class="liste mt-2">
             {% for s in upcoming_meetings %}
-            <li class="grid grid-cols-[4rem_minmax(0,1fr)] sm:grid-cols-[4.5rem_minmax(0,1fr)_auto] gap-x-4 gap-y-1 py-3">
+            <li class="start-sitzung grid grid-cols-[3.25rem_minmax(0,1fr)] gap-x-3 gap-y-1 py-3">
                 <p class="tabular-nums leading-tight">
                     <span class="block text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ s.start|date:"D" }}</span>
-                    <span class="block text-lg font-bold text-gray-900 dark:text-white">{{ s.start|date:"d.m." }}</span>
+                    <span class="block text-base font-semibold text-foreground">{{ s.start|date:"d.m." }}</span>
                     <span class="block text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ s.start|date:"H:i" }}</span>
                 </p>
                 <div class="min-w-0">
@@ -67,8 +69,8 @@ Dokumenten (ich.start, ich.aufgaben, ich.dokumente); „Neu in Ihren Gremien“ 
                     </p>
                 </div>
                 <a href="{% if s.type == 'ris' and darf_vorbereiten %}{% url 'work:meeting_prepare' org_slug=organization.slug meeting_id=s.id %}{% else %}{% url s.url_name org_slug=organization.slug meeting_id=s.id %}{% endif %}"
-                   class="col-start-2 sm:col-start-3 sm:row-start-1 max-sm:mt-1 justify-self-start sm:justify-self-end sm:self-center inline-flex items-center gap-1 min-h-8 rounded-md text-sm font-medium {% if s.type == 'ris' and darf_vorbereiten %}border border-gray-300 dark:border-gray-600 pl-3 pr-2 text-foreground hover:bg-accent{% else %}pr-2 text-muted-foreground hover:text-foreground{% endif %}">
-                    {% if s.type == "ris" and darf_vorbereiten %}Vorbereiten{% else %}Öffnen{% endif %}<span class="sr-only">: {{ s.title }}, {{ s.start|date:"d.m." }}</span>
+                   class="start-weg col-start-2 mt-1 justify-self-start inline-flex items-center gap-1 min-h-8 rounded-md text-sm font-medium {% if s.type == 'ris' and darf_vorbereiten %}border border-gray-300 dark:border-gray-600 pl-3 pr-2 text-foreground hover:bg-accent{% else %}nur-oeffnen pr-2 text-muted-foreground hover:text-foreground{% endif %}">
+                    {% if s.type == "ris" and darf_vorbereiten %}Vorbereiten{% else %}<span class="wort">Öffnen</span>{% endif %}<span class="sr-only">: {{ s.title }}, {{ s.start|date:"d.m." }}</span>
                     <i data-lucide="chevron-right" class="w-4 h-4" aria-hidden="true"></i>
                 </a>
             </li>
@@ -99,13 +101,13 @@ Dokumenten (ich.start, ich.aufgaben, ich.dokumente); „Neu in Ihren Gremien“ 
         {% endif %}
     </section>
 
-    <section aria-labelledby="start-neu" class="abschnitt xl:col-span-2 min-[1600px]:col-span-1" id="start-neu-in-gremien"{% if echtzeit_kommunen %} data-echtzeit="{{ echtzeit_kommunen }}" data-echtzeit-seite="1"{% endif %}>
+    <section aria-labelledby="start-neu" class="abschnitt start-neu" id="start-neu-in-gremien"{% if echtzeit_kommunen %} data-echtzeit="{{ echtzeit_kommunen }}" data-echtzeit-seite="1"{% endif %}>
         <div class="flex items-center justify-between gap-4">
             <h2 id="start-neu" class="text-base font-semibold text-foreground">{% if dashboard_personalized %}Neu in Ihren Gremien{% else %}Neue Vorlagen{% endif %}</h2>
             <span class="karte-aktion"><a href="{% url 'work:ris_papers' org_slug=organization.slug %}">Recherche</a></span>
         </div>
         {% if neu_in_gremien %}
-        <ul class="liste spalten-bis-breit mt-2 xl:grid xl:grid-cols-3 min-[1600px]:block">
+        <ul class="liste mt-2">
             {% for v in neu_in_gremien %}
             <li class="py-3">
                 <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ v.art }}</p>
@@ -118,5 +120,6 @@ Dokumenten (ich.start, ich.aufgaben, ich.dokumente); „Neu in Ihren Gremien“ 
         <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">Auf den Tagesordnungen der nächsten sechs Wochen stehen keine Vorlagen.</p>
         {% endif %}
     </section>
+</div>
 </div>
 {% endblock %}

@@ -74,6 +74,29 @@
   --ring: rgb(var(--primary-500));
 }
 
+/* Schriftstufen in Work und Session: Seitentitel 20 px, Kartentitel 15 px, alles Weitere 13 px, Nebenangaben 12 px
+   (am Handy 14 px statt 13). Die Vorlagen nennen nur text-2xl, text-base, text-sm und text-xs; wer nichts nennt, bekommt
+   die Grundschrift. Texte zum Lesen (Vorlage, Antrag, Niederschrift, Editor) haben eigene Größen. */
+html[data-rahmen="neu"] {
+  --text-lg: 1rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.125rem;
+  --text-xl--line-height: 1.625rem;
+  --text-2xl: 1.25rem;
+  --text-2xl--line-height: 1.75rem;
+  --text-eintrag: 0.875rem;
+  --text-angabe: var(--text-sm);
+}
+html[data-rahmen="neu"] body {
+  font-size: var(--text-sm);
+}
+@media (min-width: 1024px) {
+  html[data-rahmen="neu"] {
+    --text-sm: 0.8125rem;
+    --text-base: 0.9375rem;
+  }
+}
+
 /* Links in Work, Session und Konto tragen keine eigene Farbe, darum eine feine Unterstreichung; Knöpfe und Menüs nicht */
 html:not([data-portal="insight"])
   :is(a, button):is(.text-primary-600, .text-primary-700):not([role="tab"], [class*="bg-"], [class*="border"], :is(.umschalter, .rahmen-leiste, .rahmen-zeile, .karte-aktion) *) {
@@ -248,7 +271,7 @@ html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
 .karte-aktion {
   flex: none;
   max-width: 100%; /* zwei Wege brechen am Handy um */
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 .karte-aktion :is(a, button):not([class*="bg-"]) {
   display: inline-flex;
@@ -260,7 +283,7 @@ html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
   border-radius: calc(var(--radius) - 2px);
   background: var(--background);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
   font-weight: 500;
   text-decoration: none;
   color: var(--foreground);
@@ -280,6 +303,82 @@ html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
 /* Karten nebeneinander: jede so hoch wie ihr Inhalt, keine leer aufgezogene Fläche */
 .grid > :is(.abschnitt, .tafel, .flach) {
   align-self: start;
+}
+/* Start in Work: Sitzungen, „Für Sie“ und „Neu in Ihren Gremien“ nebeneinander, sobald der Inhalt (nicht das Fenster) den
+   Platz hat; darunter zwei Spalten mit den neuen Vorlagen in voller Breite, am Handy eine */
+.start-huelle {
+  container: start / inline-size;
+}
+@container start (min-width: 44rem) {
+  .start-bereiche {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+  .start-neu {
+    grid-column: 1 / -1;
+  }
+  .start-neu > .liste {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .start-neu > .liste > li {
+    border-top: 0;
+  }
+}
+@container start (min-width: 62rem) {
+  .start-bereiche {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .start-bereiche > .abschnitt {
+    --abschnitt-rand: 1rem;
+  }
+  .start-neu {
+    grid-column: auto;
+  }
+  .start-neu > .liste {
+    display: block;
+  }
+  .start-neu > .liste > li:not(:first-child) {
+    border-top: 1px solid var(--border);
+  }
+}
+@container start (min-width: 90rem) {
+  .start-bereiche > .abschnitt {
+    --abschnitt-rand: 1.5rem;
+  }
+}
+/* Nächste Sitzungen: der Weg steht rechts neben den Angaben, in einer schmalen Karte darunter */
+#start-naechste-sitzungen {
+  container: sitzungen / inline-size;
+}
+/* In der schmalen Karte öffnet der Name die Sitzung; „Öffnen“ wird zum Pfeil am Rand, „Vorbereiten“ bleibt ein Knopf */
+@container sitzungen (max-width: 29.99rem) {
+  .start-sitzung:has(> .start-weg.nur-oeffnen) {
+    grid-template-columns: 3.25rem minmax(0, 1fr) auto;
+  }
+  .start-weg.nur-oeffnen {
+    grid-area: 1 / 3;
+    align-self: center;
+    margin-top: 0;
+    padding: 0;
+  }
+  .start-weg.nur-oeffnen > .wort {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@container sitzungen (min-width: 30rem) {
+  .start-sitzung {
+    grid-template-columns: 3.25rem minmax(0, 1fr) auto;
+  }
+  .start-sitzung > .start-weg {
+    grid-area: 1 / 3;
+    place-self: center end;
+    margin-top: 0;
+  }
 }
 /* Mitglieder: Bild, Name, Rollen, Angaben in festen Spalten; schmal stehen Rollen und Angaben unter dem Namen */
 .mitglied-zeile {
@@ -312,11 +411,6 @@ html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
 }
 @media (min-width: 1280px) {
   .liste.zweispaltig > li:nth-child(2) {
-    border-top: 0;
-  }
-}
-@media (min-width: 1280px) and (max-width: 1599.98px) {
-  .liste.spalten-bis-breit > li {
     border-top: 0;
   }
 }
@@ -358,7 +452,7 @@ html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
   border-color: var(--border);
 }
 .tafel thead th {
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
   font-weight: 500;
   color: var(--foreground);
 }
@@ -432,7 +526,7 @@ html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
   padding-inline: 0.625rem;
   border: 1px solid transparent;
   border-radius: calc(var(--radius) - 2px);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
   font-weight: 500;
   white-space: nowrap;
   text-decoration: none;
@@ -486,7 +580,7 @@ html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
   display: block;
   padding: 6px 0.75rem;
   border-radius: calc(var(--radius) - 2px);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
   font-weight: 500;
   line-height: 1.25rem;
   color: var(--muted-foreground);
