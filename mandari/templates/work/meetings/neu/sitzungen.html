@@ -13,15 +13,15 @@ Kontext: apps/work/meetings/neu.sitzungen; die bisherige Seite bleibt work/meeti
 {% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
-<c-rahmen.kopfband titel="Meine Sitzungen" dicht text="{% if has_body %}{{ sitzungen_satz }}{% else %}Ihre Organisation ist noch mit keiner Kommune verknüpft.{% endif %}">
+<c-rahmen.kopfband titel="Meine Sitzungen" dicht text="{% if not has_body %}Ihre Organisation ist noch mit keiner Kommune verknüpft.{% endif %}">
     <c-slot name="aktionen">
+        {% if has_body %}<c-ui.button href="{% url 'work:profile_committees' org_slug=organization.slug %}" variant="secondary" size="sm" icon="list-checks">Gremien wählen</c-ui.button>{% endif %}
         <c-ui.button href="{% url 'work:meetings_calendar' org_slug=organization.slug %}" variant="secondary" size="sm" icon="calendar-range">Kalender</c-ui.button>
         {% if has_session_connection %}<c-ui.button href="{% url 'work:session_invitations' org_slug=organization.slug %}" variant="secondary" size="sm" icon="inbox">Ladungen der Verwaltung</c-ui.button>{% endif %}
         <c-ui.help-link topic="sitzungen" />
     </c-slot>
     {% if has_body %}
-    <p class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        <c-ui.textlink href="{% url 'work:profile_committees' org_slug=organization.slug %}">Gremien wählen</c-ui.textlink>
+    <p class="max-w-3xl text-sm text-gray-700 dark:text-gray-300">{{ sitzungen_satz }}
         {% if view_mode == 'my' %}<c-ui.textlink href="?view=all&time={{ time_filter }}">Alle Gremien einbeziehen</c-ui.textlink>
         {% else %}<c-ui.textlink href="?view=my&time={{ time_filter }}">Nur meine Gremien</c-ui.textlink>{% endif %}
     </p>

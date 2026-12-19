@@ -14,8 +14,8 @@ Informationen. Kontext: apps/work/ris/neu.person; die bisherige Seite bleibt wor
 <c-rahmen.kopfband titel="{% if person %}{{ person.display_name }}{% else %}Person{% endif %}" dicht>
     <c-slot name="oben">
         <c-insight.zurueck href="{% url 'work:ris_persons' org_slug=organization.slug %}">Personen</c-insight.zurueck>
-        {% if person %}<div class="mb-2">{% include "components/person_avatar.html" with person=person size="md" %}</div>{% endif %}
     </c-slot>
+    {% if person %}<c-slot name="zeichen">{% include "components/person_avatar.html" with person=person size="md" %}</c-slot>{% endif %}
     {% if person %}
     <p class="flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-gray-700 dark:text-gray-300" data-testid="person-angaben">
         {% if person.title %}<span>{{ person.title }}</span>{% endif %}

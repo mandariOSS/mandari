@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from django.template import TemplateSyntaxError, loader
 
 SKRIPTE = Path(__file__).resolve().parents[4] / "scripts"
 
@@ -33,6 +34,18 @@ def _lade(name: str) -> Any:
 
 def test_keine_verwaisten_bloecke() -> None:
     assert _lade("check_template_blocks").pruefen() == []
+
+
+def test_alle_vorlagen_lassen_sich_uebersetzen() -> None:
+    """Mit dem echten Lader samt Cotton: Ein ``<c-…>``-Paar über zwei Zweige eines ``{% if %}`` bricht erst beim Aufruf."""
+    vorlagen = SKRIPTE.parent / "mandari" / "templates"
+    fehler = []
+    for pfad in sorted(vorlagen.rglob("*.html")):
+        try:
+            loader.get_template(pfad.relative_to(vorlagen).as_posix())
+        except TemplateSyntaxError as grund:
+            fehler.append(f"{pfad.relative_to(vorlagen)}: {grund}")
+    assert fehler == []
 
 
 def test_alle_alpine_komponenten_definiert() -> None:

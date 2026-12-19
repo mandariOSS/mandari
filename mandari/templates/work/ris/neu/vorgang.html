@@ -25,11 +25,11 @@ Seite bleibt work/ris/paper_detail.html.
     <p class="mt-3 max-w-3xl text-[0.9375rem] leading-relaxed text-gray-900 dark:text-gray-100" data-testid="vorgang-stand">
         <span class="font-semibold">Stand:</span> {{ paper_status.text }}
     </p>
-    <p class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-        {% if vorbereitung_url %}<c-ui.textlink href="{{ vorbereitung_url }}">In der Vorbereitung öffnen{% if vorbereitung_datum %} ({{ vorbereitung_datum|date:"d.m." }}){% endif %}</c-ui.textlink>{% endif %}
-        {% if darf_dokument_anlegen %}<c-ui.textlink href="{% url 'work:document_create' org_slug=organization.slug %}">Neues Dokument anlegen</c-ui.textlink>{% endif %}
-        {% if source_url %}<c-ui.textlink href="{{ source_url }}" extern>Im Ratsinformationssystem</c-ui.textlink>{% endif %}
-    </p>
+    <div class="mt-4 flex flex-wrap gap-2">
+        {% if vorbereitung_url %}<c-ui.button href="{{ vorbereitung_url }}" variant="secondary" size="sm" icon="clipboard-list">In der Vorbereitung öffnen{% if vorbereitung_datum %} ({{ vorbereitung_datum|date:"d.m." }}){% endif %}</c-ui.button>{% endif %}
+        {% if darf_dokument_anlegen %}<c-ui.button href="{% url 'work:document_create' org_slug=organization.slug %}" variant="secondary" size="sm" icon="file-plus">Neues Dokument anlegen</c-ui.button>{% endif %}
+        {% if source_url %}<c-ui.button href="{{ source_url }}" variant="secondary" size="sm" icon="external-link" target="_blank" rel="noopener noreferrer">Im Ratsinformationssystem<span class="sr-only"> (öffnet in neuem Tab)</span></c-ui.button>{% endif %}
+    </div>
     {% endif %}
 </c-rahmen.kopfband>
 {% endblock %}

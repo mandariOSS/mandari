@@ -1,8 +1,8 @@
 {% comment %}
-Zweite Seite eines Profil-Reiters (Issue #951): ein Umschalter über dem Inhalt, die geöffnete Seite mit
+Zweite Seite eines Profil-Reiters (Issue #951): zweite Ebene als Linie (.umschalter.linie) über dem Inhalt, die geöffnete Seite mit
 aria-current. Aufruf: {% include "work/profile/neu/_unterseiten.html" with reiter="profil" seite="sichtbarkeit" %}
 {% endcomment %}
-<nav aria-label="Seiten dieses Reiters" class="umschalter mb-4">
+<nav aria-label="Seiten dieses Reiters" class="umschalter linie mb-4">
     {% if reiter == "profil" %}
     {% if seite == "profil" %}<span aria-current="page">Angaben</span>{% else %}<c-ui.textlink href="{% url 'work:profile' org_slug=organization.slug %}">Angaben</c-ui.textlink>{% endif %}
     {% if seite == "sichtbarkeit" %}<span aria-current="page">Sichtbarkeit und Kontakt</span>{% else %}<c-ui.textlink href="{% url 'work:profile_visibility' org_slug=organization.slug %}">Sichtbarkeit und Kontakt</c-ui.textlink>{% endif %}

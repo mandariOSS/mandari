@@ -12,10 +12,10 @@ Parameter: sitzungen; links (Ziele, insight_core.ris_links, ohne Angabe Insight)
 Zeilen um 36 px); ohne_merken (ohne Stern der Merkliste); zusatz/zusatz_titel (Vorlage einer weiteren Spalte, je Zeile
 mit ``eintrag``, etwa „Für die Fraktion“ in Work).
 {% endcomment %}
-<c-vars sitzungen="" links="" dicht="" ohne_merken="" zusatz="" zusatz_titel="" />
+<c-vars sitzungen="" links="" dicht="" ohne_merken="" zusatz="" zusatz_titel="" class="" />
 {% load insight_listen %}
 {% with sp_ort=sitzungen|hat_wert:"location_name" sp_tops=sitzungen|hat_wert:"anzahl_tops" %}
-<div class="tafel">
+<div class="tafel {{ class }}">
     <div class="relative overflow-x-auto">
     <table class="w-full">
         <thead>

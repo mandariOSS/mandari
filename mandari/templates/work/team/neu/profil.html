@@ -27,11 +27,7 @@ Punkt mit Text samt Stellvertretung. Kontext: TeamMemberProfileView; die bisheri
 {% block work_content %}
 <div class="max-w-3xl">
     <div class="flex items-start gap-4">
-        {% if member.user.avatar %}
-        <img src="{{ member.user.avatar.url }}" alt="" class="w-14 h-14 rounded-full object-cover shrink-0">
-        {% else %}
-        <span class="w-14 h-14 shrink-0 rounded-full bg-band-grau inline-flex items-center justify-center text-lg font-semibold text-gray-700 dark:text-gray-300" aria-hidden="true">{{ member.user|team_initial }}</span>
-        {% endif %}
+        {% include "work/organization/neu/_person.html" with person=member.user gross=1 ohne_adresse=1 %}
         <div class="min-w-0 pt-1">
             {% if bio %}
             <h2 class="sr-only">Über mich</h2>

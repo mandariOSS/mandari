@@ -47,7 +47,9 @@ def _ort(name: str, lat: float = CENTER_LAT, lon: float = CENTER_LON, **mehr: An
 
 
 def _randspalte(html: str) -> str:
-    treffer = re.search(r'<section aria-labelledby="orte-titel" data-testid="vorgang-orte">(.*?)</section>', html, re.S)
+    treffer = re.search(
+        r'<section aria-labelledby="orte-titel"[^>]*data-testid="vorgang-orte">(.*?)</section>', html, re.S
+    )
     assert treffer, "Orte fehlen"
     return treffer.group(1)
 

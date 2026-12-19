@@ -74,6 +74,33 @@
 :is(input, select, textarea).border-gray-300:not(:focus) {
   border-color: var(--input);
 }
+/* Auswahlfeld: ein Pfeil wie in shadcn/ui statt des Pfeils, den jeder Browser anders und dicht am Rand zeichnet. Felder mit
+   eigenem Pfeil (.wf-auswahl) und Listen mit mehreren Zeilen bleiben; mit erzwungenen Farben zeichnet der Browser. */
+select:not([multiple], [size], .wf-auswahl) {
+  appearance: none;
+  padding-right: 2rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23626a7a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.625rem center;
+  background-size: 1rem;
+  text-overflow: ellipsis;
+}
+.dark select:not([multiple], [size], .wf-auswahl) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3a3a3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+@media (forced-colors: active) {
+  select:not([multiple], [size], .wf-auswahl) {
+    appearance: auto;
+    background-image: none;
+  }
+}
+/* Kästchen und Optionsfelder: 16 px und in der Kennfarbe statt im Blau des Browsers */
+:where(input[type="checkbox"], input[type="radio"]) {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  accent-color: rgb(var(--primary-600));
+}
 /* Seitenleiste: eigene Ebene. Die Bausteine darin sagen weiter bg-band-grau (Leiste) und bg-band-hell (aktiver
    Eintrag, Raumwahl) und bekommen hier die Töne der Leiste. */
 .rahmen-leiste {
@@ -114,6 +141,43 @@
 :where(.abschnitt, .tafel) :where(input, select, textarea) {
   max-width: 100%;
 }
+/* Karten nebeneinander: jede so hoch wie ihr Inhalt, keine leer aufgezogene Fläche */
+.grid > :is(.abschnitt, .tafel, .flach) {
+  align-self: start;
+}
+/* Organisation, Stadtverwaltung oder Kommune oben in der Leiste: umrandet, als Fläche tritt nur der gewählte Menüpunkt hervor */
+.raumwahl {
+  border: 1px solid var(--linie-raumwahl, #d1d5db);
+  border-radius: var(--radius);
+}
+.dark .raumwahl {
+  --linie-raumwahl: #4b5563;
+}
+.raumwahl:hover {
+  background: color-mix(in srgb, var(--card) 70%, transparent);
+}
+/* Mitglieder: Bild, Name, Rollen, Angaben in festen Spalten; schmal stehen Rollen und Angaben unter dem Namen */
+.mitglied-zeile {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 1rem;
+  padding-block: 0.625rem;
+}
+.mitglied-zeile > :nth-child(n + 3) {
+  grid-column: 2;
+}
+@media (min-width: 1280px) {
+  .mitglied-zeile {
+    grid-template-columns: 2rem minmax(0, 1.4fr) minmax(0, 1fr) 18rem;
+  }
+  .mitglied-zeile > :nth-child(n + 3) {
+    grid-column: auto;
+  }
+  .mitglied-zeile > :last-child {
+    justify-self: end;
+  }
+}
 /* Linienliste (c-rahmen.liste oder <ul class="liste">): Linie darüber und zwischen den Einträgen */
 .liste {
   border-top: 1px solid var(--border);
@@ -146,14 +210,16 @@
 [data-rahmen="neu"] main .liste:not(:is(.flach, .fs-neben, [role="dialog"]) *) > li:has(a[href]):hover {
   background: var(--accent);
 }
-/* In der Karte läuft die Liste von Rand zu Rand und schließt unten mit ihr ab */
-.abschnitt > .liste {
+/* In der Karte läuft die Liste von Rand zu Rand und schließt unten mit ihr ab; .listen-rand ist die Hülle mehrerer Listen */
+.abschnitt > .liste,
+.listen-rand > .liste {
   margin-inline: calc(-1 * var(--abschnitt-rand));
 }
-:where(.abschnitt, .tafel) > :where(.liste) > :where(li) {
+:where(.abschnitt, .tafel, .listen-rand) > :where(.liste) > :where(li) {
   padding-inline: var(--abschnitt-rand);
 }
-.abschnitt > .liste:last-child {
+.abschnitt > .liste:last-child,
+.abschnitt > .listen-rand:last-child > .liste:last-child {
   margin-bottom: -1.25rem;
   overflow: hidden;
   border-radius: 0 0 var(--radius) var(--radius);
@@ -184,11 +250,13 @@
 .monatsraster > :last-child > * {
   border-bottom: 0;
 }
-/* Tabelle direkt in einem Abschnitt: von Rand zu Rand der Karte */
-.abschnitt > .tafel {
+/* Tabelle direkt in einem Abschnitt (auch aufgeklappt): von Rand zu Rand der Karte */
+:is(.abschnitt, .abschnitt > details) > .tafel {
   --abschnitt-rand: inherit;
   margin-inline: calc(-1 * var(--abschnitt-rand));
-  border-block: 1px solid var(--border);
+  border-inline: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 .abschnitt > .tafel:last-child {
   margin-bottom: -1.25rem;
@@ -196,7 +264,7 @@
   border-radius: 0 0 var(--radius) var(--radius);
 }
 /* Eine Ebene je Inhalt */
-:is(.abschnitt, .tafel, [role="dialog"], .fs-neben, .flach) :is(.abschnitt, .tafel):not(.abschnitt > .tafel) {
+:is(.abschnitt, .tafel, [role="dialog"], .fs-neben, .flach) :is(.abschnitt, .tafel):not(:is(.abschnitt, .abschnitt > details) > .tafel) {
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -258,6 +326,28 @@
   border-color: var(--input);
   background: #3a3a3a;
 }
+/* Zweite Ebene unter den Reitern: Linie statt Schiene, damit die Ebenen nicht gleich aussehen */
+.umschalter.linie {
+  gap: 16px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+.umschalter.linie :is(a, span[aria-current]) {
+  height: 32px;
+  padding-inline: 2px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.umschalter.linie :is(a, span)[aria-current] {
+  border-bottom-color: rgb(var(--primary-600));
+}
+.dark .umschalter.linie :is(a, span)[aria-current] {
+  border-bottom-color: rgb(var(--primary-400));
+}
 .umschalter :is(a, button):focus-visible {
   outline: 2px solid rgb(var(--primary-600));
   outline-offset: -2px;
@@ -300,6 +390,13 @@
   line-height: 1.25rem;
   white-space: nowrap;
   color: var(--foreground);
+}
+
+/* Am Ende einer Listenzeile steht die Marke am rechten Rand der Karte */
+@media (min-width: 768px) {
+  .liste > li.grid > :last-child:has(> .stand-marke) {
+    justify-self: end;
+  }
 }
 
 @media print {

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Rahmen des Bürgerportals in Variante A (Issue #783, Stufe 2): Seitenleiste als eigene graue Fläche mit der Kommune
-als weißer Schaltfläche, Kopfzeile mit Brotkrumen (mit Kommune) und Suche, Hauptseiten in Bändern statt Karten,
+als umrandeter Schaltfläche, Kopfzeile mit Brotkrumen (mit Kommune) und Suche, Hauptseiten in Bändern mit Karten,
 Fuß als Band in Tinte, Kommunenwechsel ohne Liste aller Kommunen.
 """
 
@@ -61,9 +61,9 @@ class TestSeitenleiste:
     def test_eigene_flaeche_und_kommune_als_schaltflaeche(self, besucher: Client) -> None:
         html = _seite(besucher, "paper_list")
         leiste = html[html.index('<aside id="insight-navigation"') : html.index("</aside>")]
-        assert "bg-band-grau" in leiste and "border-r" not in leiste
+        assert "bg-band-grau" in leiste
         knopf = re.search(r"<button[^>]*data-kommune-wechseln[^>]*>(.*?)</button>", leiste, re.S)
-        assert knopf and "bg-band-hell" in knopf.group(0) and "Beispielstadt" in knopf.group(1)
+        assert knopf and "raumwahl" in knopf.group(0) and "Beispielstadt" in knopf.group(1)
         assert 'aria-haspopup="dialog"' in knopf.group(0)
 
     def test_keine_liste_aller_kommunen_auf_jeder_seite(self, besucher: Client) -> None:
@@ -143,7 +143,7 @@ class TestBaender:
     )
     def test_listenseiten_mit_kopfband(self, besucher: Client, name: str, titel: str) -> None:
         html = _seite(besucher, name)
-        kopf = re.search(r'<section class="bg-band-grau"[^>]*>\s*<div[^>]*>\s*<h1[^>]*>(.*?)</h1>', html, re.S)
+        kopf = re.search(r'<section[^>]*>\s*<div class="max-w-insight[^>]*>\s*<h1[^>]*>(.*?)</h1>', html, re.S)
         assert kopf and kopf.group(1).strip() == titel
         assert "von Beispielstadt" in html
 

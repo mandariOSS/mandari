@@ -21,7 +21,7 @@
     {% include "partials/tombstone_notice.html" with object=meeting %}
 
     {# Kopf wie Vorgangs-, Gremien- und Personenseite (Issue #841) #}
-    <header class="mb-8 rounded-2xl bg-gray-100 dark:bg-gray-800/60 px-5 sm:px-8 pt-5 sm:pt-6 pb-7 sm:pb-8">
+    <header class="mb-6">
         <c-insight.zurueck :ziel="insight_bereich_ziel" href="{% url 'insight_core:insight:meeting_list' %}">Sitzungen</c-insight.zurueck>
         <div class="flex flex-col sm:flex-row sm:items-start gap-4">
             <div class="flex-1 min-w-0">
@@ -36,33 +36,26 @@
         </div>
     </header>
 
-    <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
+    <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_23rem]">
         <!-- Main Content -->
-        <div class="min-w-0 space-y-6">
+        <div class="min-w-0 space-y-4">
             {% include "pages/meetings/_tagesordnung.html" %}
         </div>
 
         <!-- Sidebar -->
-        <div class="space-y-6">
+        <div class="space-y-4">
             {% include "pages/meetings/_hinweise.html" %}
             <!-- Organizations / Gremien -->
             {% if meeting.organizations.all %}
-            <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
-                <h3 class="font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-                    <i data-lucide="building-2" class="w-4 h-4 text-primary-500"></i>
-                    Gremien
-                </h3>
-                <ul class="space-y-2">
+            <div class="abschnitt">
+                <h3 class="text-[1.125rem] font-bold tracking-tight text-gray-900 dark:text-white">Gremien</h3>
+                <ul class="mt-2 space-y-1">
                     {% for org in meeting.organizations.all %}
                     <li>
                         <a href="{% url 'insight_core:insight:organization_detail' org.pk %}"
-                           class="flex items-start gap-3 p-2 -mx-2 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
-                            <span class="w-8 h-8 rounded-lg bg-primary-100 dark:bg-primary-900/50 flex items-center justify-center shrink-0 mt-0.5">
-                                <i data-lucide="users" class="w-4 h-4 text-primary-600 dark:text-primary-400"></i>
-                            </span>
-                            <span class="text-gray-900 dark:text-white font-medium text-sm leading-tight">
-                                {{ org.name }}
-                            </span>
+                           class="flex items-start gap-2 py-1 text-[0.95rem] font-medium leading-snug text-primary-700 dark:text-primary-300 underline-offset-4 hover:underline">
+                            <i data-lucide="users" class="mt-0.5 w-4 h-4 shrink-0" aria-hidden="true"></i>
+                            <span class="min-w-0 wrap-break-word">{{ org.name }}</span>
                         </a>
                     </li>
                     {% endfor %}

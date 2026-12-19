@@ -19,13 +19,13 @@ Dokumenten (ich.start, ich.aufgaben, ich.dokumente); „Neu in Ihren Gremien“ 
 
 {% block work_header %}
 <header class="work-page-header" id="start-kopf" data-echtzeit="fraktionssitzungen.{{ organization.pk }} vorbereitung.{{ organization.pk }}{% if echtzeit_kommunen %} {{ echtzeit_kommunen }}{% endif %}" data-echtzeit-seite="1">
-    <div class="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+    <p class="mb-1 text-sm text-gray-600 dark:text-gray-400">{{ today|date:"l, j. F Y" }}</p>
+    <div class="flex flex-wrap items-start justify-between gap-x-8 gap-y-3">
         <div class="min-w-0">
-            <p class="text-sm text-gray-600 dark:text-gray-400">{{ organization.name }} · {{ today|date:"l, j. F Y" }}</p>
-            <h1 class="work-page-title mt-1">Start</h1>
+            <h1 class="work-page-title">Start</h1>
             <p class="work-page-subtitle" data-testid="start-satz">{{ start_satz }}</p>
         </div>
-        {% if start_aktion %}<c-ui.button href="{{ start_aktion.url }}">{{ start_aktion.label }}</c-ui.button>{% endif %}
+        {% if start_aktion %}<c-ui.button href="{{ start_aktion.url }}" size="sm">{{ start_aktion.label }}</c-ui.button>{% endif %}
     </div>
 </header>
 {% endblock %}
@@ -67,7 +67,7 @@ Dokumenten (ich.start, ich.aufgaben, ich.dokumente); „Neu in Ihren Gremien“ 
                     </p>
                 </div>
                 <a href="{% if s.type == 'ris' and darf_vorbereiten %}{% url 'work:meeting_prepare' org_slug=organization.slug meeting_id=s.id %}{% else %}{% url s.url_name org_slug=organization.slug meeting_id=s.id %}{% endif %}"
-                   class="col-start-2 sm:col-start-3 sm:row-start-1 justify-self-start sm:self-center inline-flex items-center gap-1 text-sm font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">
+                   class="col-start-2 sm:col-start-3 sm:row-start-1 max-sm:mt-1 justify-self-start sm:justify-self-end sm:self-center inline-flex items-center gap-1 min-h-8 rounded-md text-sm font-medium {% if s.type == 'ris' and darf_vorbereiten %}border border-gray-300 dark:border-gray-600 pl-3 pr-2 text-foreground hover:bg-accent{% else %}pr-2 text-muted-foreground hover:text-foreground{% endif %}">
                     {% if s.type == "ris" and darf_vorbereiten %}Vorbereiten{% else %}Öffnen{% endif %}<span class="sr-only">: {{ s.title }}, {{ s.start|date:"d.m." }}</span>
                     <i data-lucide="chevron-right" class="w-4 h-4" aria-hidden="true"></i>
                 </a>

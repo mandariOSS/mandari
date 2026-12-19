@@ -24,10 +24,10 @@ Hat der Aufrufer die Kurzfassung „Worum es geht“ angehängt (``vorschau``, i
 Issue #1271), steht sie unter dem Titel; die Dokumentzeile darunter nennt dann nur noch Vorlage und Anlagen ohne
 Dateityp und Größe.
 {% endcomment %}
-<c-vars vorgaenge="" links="" dicht="" ohne_merken="" zusatz="" zusatz_titel="" zusatz_ab="" />
+<c-vars vorgaenge="" links="" dicht="" ohne_merken="" zusatz="" zusatz_titel="" zusatz_ab="" class="" />
 {% load insight_listen %}
 {% with sp_nr=vorgaenge|hat_wert:"reference" sp_typ=vorgaenge|hat_wert:"paper_type" sp_datum=vorgaenge|hat_wert:"date" sp_stand=vorgaenge|hat_wert:"stand.text" sp_von=vorgaenge|hat_wert:"absender.teile" %}
-<div class="tafel">
+<div class="tafel {{ class }}">
     <div class="relative overflow-x-auto">
     <table class="w-full">
         <thead>
@@ -65,7 +65,7 @@ Dateityp und Größe.
                 </td>
                 {% if sp_nr %}
                 <td class="px-3 {% if dicht %}py-2{% else %}py-3.5{% endif %} text-sm max-sm:hidden whitespace-nowrap">
-                    {% if paper.reference %}{% if paper.nummer_rang and paper.nummer_rang <= 2 %}<span class="font-mono font-semibold text-gray-900 dark:text-white">{{ paper.reference }}</span><span class="sr-only"> (gesuchte Nummer)</span>{% else %}<span class="font-mono text-gray-600 dark:text-gray-400">{{ paper.reference }}</span>{% endif %}{% endif %}
+                    {% if paper.reference %}{% if paper.nummer_rang and paper.nummer_rang <= 2 %}<span class="tabular-nums font-semibold text-gray-900 dark:text-white">{{ paper.reference }}</span><span class="sr-only"> (gesuchte Nummer)</span>{% else %}<span class="tabular-nums text-gray-600 dark:text-gray-400">{{ paper.reference }}</span>{% endif %}{% endif %}
                 </td>
                 {% endif %}
                 {% if sp_typ %}

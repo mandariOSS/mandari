@@ -17,8 +17,8 @@ ihre Rechte oder ihre Mitglieder ändern (mitglieder.<organisation>).
         <form method="post" action="{% url 'work:roles_restore_defaults' org_slug=organization.slug %}">
             {% csrf_token %}
             {% idempotenzschluessel %}
-            <c-ui.text-button type="submit" dicht
-                    title="Legt fehlende Standard-Rollen an. Bestehende Rollen bleiben unverändert.">Standard-Rollen wiederherstellen</c-ui.text-button>
+            <c-ui.button type="submit" variant="secondary" size="sm" icon="rotate-ccw"
+                    title="Legt fehlende Standard-Rollen an. Bestehende Rollen bleiben unverändert.">Standard-Rollen wiederherstellen</c-ui.button>
         </form>
         <c-ui.button href="{% url 'work:role_create' org_slug=organization.slug %}" size="sm" icon="plus">Neue Rolle</c-ui.button>
     </c-slot>

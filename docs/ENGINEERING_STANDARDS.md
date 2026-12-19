@@ -245,6 +245,10 @@ Begründung in `DELEGIERT` ein; die Liste darf nur schrumpfen.
   (`bg-sidebar`, `bg-background`, `bg-card`, `bg-popover`, dazu `bg-muted` und `border-input`), hell und dunkel mit
   denselben Namen. Inhalt steht in genau einer Karte (`c-rahmen.abschnitt`), Listen und Tabellen in `.liste` und
   `.tafel`, Reiter und Ansichten in `.umschalter`, ein Status in `.stand-marke`. Keine Karte in einer Karte.
+  Eine zweite Reiterebene ist `.umschalter.linie`, nie ein zweiter gefüllter Umschalter. In einer Karte laufen Listen
+  und Tabellen von Rand zu Rand; stehen sie in einer Hülle, bekommt diese `.listen-rand`. Aktionen einer Seite stehen
+  im Kopfband auf Höhe des Titels (`aktionen`), das Zeichen einer Person links daneben (`zeichen`). Auswahlfelder,
+  Kästchen und Optionsfelder sind zentral gestaltet; sie brauchen keine eigenen Klassen.
 - Schema-Contract: Django-Modelle und Ingestor-Tabellen (`oparl_*`) müssen zusammenpassen;
   `scripts/check_schema_contract.py` prüft das im CI. Pflichtfelder, die der Ingestor nicht setzt,
   bekommen `db_default`. Vorgehen: `docs/adr/20260909-schema-contract-django-ingestor.md`.

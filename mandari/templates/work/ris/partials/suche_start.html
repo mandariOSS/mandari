@@ -22,10 +22,8 @@ Kontext: apps.work.ris.suche.start.
                 <c-rahmen.abschnitt titel="Nächste Sitzungen" titel_id="uebersicht-sitzungen">
                     <c-slot name="link"><c-ui.textlink href="{% url 'work:ris_meetings' org_slug=organization.slug %}">Alle Sitzungen der Gremien</c-ui.textlink></c-slot>
                     {% if upcoming_meetings %}
-                    <div class="mt-2">
-                        <c-liste.sitzungen :sitzungen="upcoming_meetings" :links="ris_links" dicht ohne_merken
-                                           zusatz="work/ris/neu/_sitzung_fraktion.html" zusatz_titel="Für die Fraktion" />
-                    </div>
+                    <c-liste.sitzungen class="mt-3" :sitzungen="upcoming_meetings" :links="ris_links" dicht ohne_merken
+                                       zusatz="work/ris/neu/_sitzung_fraktion.html" zusatz_titel="Für die Fraktion" />
                     {% else %}
                     <p class="mt-3 text-sm text-gray-600 dark:text-gray-400">Es sind keine Sitzungen angesetzt.</p>
                     {% endif %}
@@ -34,9 +32,7 @@ Kontext: apps.work.ris.suche.start.
                 <c-rahmen.abschnitt titel="Neue Vorgänge" titel_id="uebersicht-vorgaenge">
                     <c-slot name="link"><c-ui.textlink href="{% url 'work:ris_papers' org_slug=organization.slug %}">Alle Vorgänge</c-ui.textlink></c-slot>
                     {% if recent_papers %}
-                    <div class="mt-2">
-                        <c-liste.vorgaenge :vorgaenge="recent_papers" :links="ris_links" dicht ohne_merken />
-                    </div>
+                    <c-liste.vorgaenge class="mt-3" :vorgaenge="recent_papers" :links="ris_links" dicht ohne_merken />
                     {% else %}
                     <p class="mt-3 text-sm text-gray-600 dark:text-gray-400">Es sind noch keine Vorgänge vorhanden.</p>
                     {% endif %}

@@ -37,11 +37,7 @@ bleibt work/team/directory.html.
             <tr class="cursor-pointer hover:bg-band-grau" data-href="{% url 'work:team_profile' org_slug=organization.slug member_id=member.id %}">
                 <td class="py-2.5 px-3 align-top">
                     <div class="flex items-start gap-3">
-                        {% if member.user.avatar %}
-                        <img src="{{ member.user.avatar.url }}" alt="" class="mt-0.5 w-7 h-7 rounded-full object-cover shrink-0">
-                        {% else %}
-                        <span class="mt-0.5 w-7 h-7 shrink-0 rounded-full bg-band-grau inline-flex items-center justify-center text-xs font-semibold text-gray-700 dark:text-gray-300" aria-hidden="true">{{ member.user|team_initial }}</span>
-                        {% endif %}
+                        {% include "work/organization/neu/_person.html" with person=member.user ohne_adresse=1 %}
                         <div class="min-w-0">
                             <a href="{% url 'work:team_profile' org_slug=organization.slug member_id=member.id %}" class="font-medium text-gray-900 dark:text-white hover:underline underline-offset-4 wrap-break-word">{{ member.user|team_name }}</a>
                             {% if is_owner_user == member.user or member.is_sworn_in %}
@@ -55,9 +51,9 @@ bleibt work/team/directory.html.
                 <td class="py-2.5 px-3 align-top text-gray-800 dark:text-gray-200 max-sm:hidden">{% include "work/team/neu/_rollen.html" %}</td>
                 <td class="py-2.5 px-3 align-top whitespace-nowrap max-md:hidden">
                     {% if member.current_absence %}
-                    <span class="inline-flex items-center gap-2 text-gray-800 dark:text-gray-200"><span class="w-2 h-2 rounded-full bg-amber-500" aria-hidden="true"></span>Abwesend bis {{ member.current_absence.end_date|date:"d.m." }}</span>
+                    <span class="stand-marke"><span class="w-2 h-2 rounded-full bg-amber-500" aria-hidden="true"></span>Abwesend bis {{ member.current_absence.end_date|date:"d.m." }}</span>
                     {% else %}
-                    <span class="inline-flex items-center gap-2 text-gray-800 dark:text-gray-200"><span class="w-2 h-2 rounded-full bg-green-600" aria-hidden="true"></span>Verfügbar</span>
+                    <span class="stand-marke"><span class="w-2 h-2 rounded-full bg-green-600" aria-hidden="true"></span>Verfügbar</span>
                     {% endif %}
                 </td>
             </tr>

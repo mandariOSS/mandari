@@ -1413,6 +1413,11 @@ form.fs-beschluss {
 .fs-neben .fs-meta { line-height: 1.45; }
 .fs-neben .wf-textlink { font-size: 14px; }
 /* „Weiteres“: Links und aufklappbare Formulare mit kleinem Symbol */
+/* Neben der Liste der Sitzungen: jeder Abschnitt eine Karte statt einer zweiten Seitenleiste */
+.fs-liste-neben { display: grid; gap: 16px; align-content: start; padding: 20px 32px 48px 0; border-left: 0; background: none; }
+.fs-liste-neben > section { padding: 14px 16px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); box-shadow: var(--schatten-karte); }
+.fs-liste-neben > section > :is(h2:first-child, .fs-abschnitt-kopf:first-child h2) { margin-top: 0; }
+.fs-liste-neben > section > :last-child { margin-bottom: 0; }
 .fs-weiteres > li > a, .fs-weiteres > li > button, .fs-weiteres > li > details > summary {
   display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 0; background: none; border: 0;
   color: var(--wf-work-text); text-decoration: none; font-size: 14px; cursor: pointer; text-align: left; list-style: none;
@@ -1450,10 +1455,9 @@ form.fs-beschluss {
 .fs-sl .was small, .fs-stand small { display: block; font-size: 13px; color: var(--wf-text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fs-sl .sp-breit { display: none; font-size: 13.5px; color: var(--wf-text2); }
 .fs-mehr { margin: 12px 0 0; font-size: 14px; }
-/* Stand mit Punkt und einer Zeile Erläuterung (c-work.stand), auch für Rückmeldungen */
-.fs-stand { display: grid; grid-template-columns: 8px minmax(0, 1fr); column-gap: 8px; align-items: baseline; font-size: 14px; min-width: 0; }
-.fs-stand .wf-punkt { align-self: center; }
-.fs-stand small { grid-column: 2; }
+/* Stand als Marke mit einer Zeile Erläuterung darunter (c-work.stand), auch für Rückmeldungen */
+.fs-stand { display: grid; justify-items: start; row-gap: 3px; font-size: 14px; min-width: 0; }
+.fs-stand small { max-width: 100%; }
 
 /* ---------- Planung: Tagesordnung als Liste ---------- */
 /* Jeder Teil ist eine Karte: Kopf auf gedämpfter Fläche, darunter die Zeilen (gestaltung.css) */
@@ -1734,6 +1738,9 @@ form.fs-beschluss {
 .fs-einst-zeile label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500; min-width: 0; }
 .fs-einst-zeile input, .fs-einst-zeile select { width: 100%; }
 .fs-einst-unter { margin-top: 14px; }
+@media (max-width: 479.98px) {
+  .fs-einst-unter > summary.wf-knopf { height: auto; min-height: 28px; padding-block: 4px; white-space: normal; text-align: left; }
+}
 .fs-einst-zusatz { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 0 42px; font-size: 13px; }
 .fs-std { list-style: none; margin: 8px 0 0; padding: 0; max-width: 52rem; }
 .fs-std li { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 36px; padding: 2px 0; border-bottom: 1px solid var(--wf-linie); font-size: 14px; }
@@ -1911,6 +1918,7 @@ form.fs-beschluss {
 @media (max-width: 1023.98px) {
   .fs-liste-flaeche, .fs-r-zwei, .fs-r-protokoll { grid-template-columns: minmax(0, 1fr); }
   .fs-liste-haupt { padding: 4px 16px 24px; }
+  .fs-liste-neben { padding: 0 16px 32px; }
   .fs-spalte, .fs-dok-wrap { padding: 16px 16px 32px; }
   .fs-prot-angaben { grid-template-columns: 7.5rem minmax(0, 1fr); }
   .fs-prot-top h3 { grid-template-columns: 2.5rem minmax(0, 1fr) auto; }

@@ -349,7 +349,7 @@ class TestBreite:
 
 
 def _randspalte(html: str) -> str:
-    return _ausschnitt(r'<aside class="min-w-0 space-y-10".*?</aside>', html)
+    return _ausschnitt(r'<aside class="min-w-0 space-y-4".*?</aside>', html)
 
 
 def _ohne_kopf(html: str) -> str:
@@ -398,7 +398,7 @@ class TestFraktionNurSichtbar:
     def test_personenseite_nennt_die_fraktion_nur_im_kopf(self, rat: dict[str, Any]) -> None:
         self._alte_fraktionen(rat)
         html = _client(rat["body"]).get(f"/insight/personen/{rat['mitglied'].pk}/").content.decode()
-        kopf = _ausschnitt(r'<header class="rounded-2xl.*?</header>', html)
+        kopf = _ausschnitt(r"<header>.*?</header>", html)
         assert kopf.count(">Mitte</a>") == 1
         assert "Zurueckgenommen" not in kopf and "Geloescht" not in kopf
         # Außerhalb des Kopfs nur als Zeile der Mitgliedschaften („Fraktion Mitte“), nicht noch einmal als Angabe
@@ -422,7 +422,7 @@ class TestKeineDoppelungen:
 
     def test_person_ohne_inhalte_ohne_randspalte(self, rat: dict[str, Any]) -> None:
         html = _client(rat["body"]).get(f"/insight/personen/{rat['ehemalig'].pk}/").content.decode()
-        assert '<aside class="min-w-0 space-y-10"' not in html
+        assert '<aside class="min-w-0 space-y-4"' not in html
         assert "min-[1440px]:grid-cols" not in html
 
     def test_gremium_randspalte_wiederholt_den_kopf_nicht(self, rat: dict[str, Any]) -> None:

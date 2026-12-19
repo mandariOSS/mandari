@@ -321,7 +321,7 @@ class TestGemeinsameBausteine:
         insight = render(
             '<c-insight.kopfband titel="Vorgänge" text="Alle Vorlagen" data-testid="k">Filter</c-insight.kopfband>'
         )
-        assert "text-[1.75rem]" in insight and "py-8 sm:py-10" in insight and 'data-testid="k"' in insight
+        assert "text-[1.75rem]" in insight and "pt-6 sm:pt-8" in insight and 'data-testid="k"' in insight
         assert '<div class="mt-6">Filter</div>' in insight
         dicht = render(
             '<c-rahmen.kopfband titel="Vorgang" text="Satz" dicht><c-slot name="oben">Zurück</c-slot>'

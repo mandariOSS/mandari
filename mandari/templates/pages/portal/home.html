@@ -10,7 +10,7 @@
 {% comment %}
 Übersicht einer Kommune (Issue #783, Stufe 2) in Bändern: Kopfband in der Kennfarbe mit Titel, einem Satz und der
 Suche als einziger Aktion; darunter die nächsten Sitzungen und neuen Vorgänge als Listen; im grauen Band der Weg in
-die Nachbarschaft. Keine Karten, keine Zählerleiste.
+die Nachbarschaft. Jede Liste ist eine Karte (.abschnitt, Issue #1967), keine Zählerleiste.
 {% endcomment %}
 {% block page %}
 {% if active_body %}
@@ -43,14 +43,14 @@ die Nachbarschaft. Keine Karten, keine Zählerleiste.
 
 <c-insight.band>
     {# Ab 1.600 px drei Spalten, wenn es Beschlüsse gibt; dazwischen steht die dritte Liste zweispaltig darunter (Issue #841) #}
-    <div class="grid gap-12 lg:grid-cols-2{% if recent_decisions %} min-[1600px]:grid-cols-3 min-[1600px]:gap-10{% endif %}">
-        <section aria-labelledby="naechste-sitzungen">
+    <div class="grid gap-4 lg:grid-cols-2{% if recent_decisions %} min-[1600px]:grid-cols-3{% endif %}">
+        <section aria-labelledby="naechste-sitzungen" class="abschnitt">
             <div class="flex items-baseline justify-between gap-4">
                 <h2 id="naechste-sitzungen" class="abschnitt-titel">Nächste Sitzungen</h2>
                 <a href="{% insight_url 'meeting_list' %}" class="shrink-0 text-[0.95rem] font-medium text-primary-700 dark:text-primary-300 underline-offset-4 hover:underline">Alle Sitzungen</a>
             </div>
             {% if upcoming_meetings %}
-            <ul class="mt-4 divide-y divide-gray-200 dark:divide-gray-800">
+            <ul class="liste mt-3">
                 {% for meeting in upcoming_meetings %}
                 <li>
                     <a href="{% url 'insight_core:insight:meeting_detail' meeting.pk %}" class="group grid grid-cols-[6.5rem_minmax(0,1fr)] gap-4 py-4">
@@ -71,13 +71,13 @@ die Nachbarschaft. Keine Karten, keine Zählerleiste.
             {% endif %}
         </section>
 
-        <section aria-labelledby="neue-vorgaenge">
+        <section aria-labelledby="neue-vorgaenge" class="abschnitt">
             <div class="flex items-baseline justify-between gap-4">
                 <h2 id="neue-vorgaenge" class="abschnitt-titel">Neue Vorgänge</h2>
                 <a href="{% insight_url 'paper_list' %}" class="shrink-0 text-[0.95rem] font-medium text-primary-700 dark:text-primary-300 underline-offset-4 hover:underline">Alle Vorgänge</a>
             </div>
             {% if recent_papers %}
-            <ul class="mt-4 divide-y divide-gray-200 dark:divide-gray-800">
+            <ul class="liste mt-3">
                 {% for paper in recent_papers %}
                 <li>
                     <a href="{% url 'insight_core:insight:paper_detail' paper.pk %}" class="group block py-4">

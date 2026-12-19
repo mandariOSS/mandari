@@ -4,7 +4,7 @@ kopieren“ (data-action="copy-link", frontend/js/actions.ts), die Sitzungen mit
 Seite und htmx-Ausschnitt (nur_liste); im Ausschnitt zählt der Knopf „Weitere Filter“ per hx-swap-oob mit. Je Eintrag
 das Ergebnis-Etikett, der Titel (Link auf den Vorgang, sonst auf den Punkt der Sitzung), „Worum es geht“ (sobald es eine
 geprüfte Kurzfassung gibt, Issue #1271), Sätze wie „Mit Stellungnahme der Verwaltung.“ und rechts die Absender.
-Gebündelte Vertagungen zeigen ihre Punkte zum Aufklappen. Linien nur zwischen den Einträgen, keine Karten. Im DOM (und
+Gebündelte Vertagungen zeigen ihre Punkte zum Aufklappen. Jede Sitzung ist eine Karte (.abschnitt) mit Linienliste. Im DOM (und
 für Screenreader) steht je Eintrag Etikett, Titel, Absender; am Handy rücken die Absender per order neben das Etikett.
 {% endcomment %}
 {% if nur_liste %}<span id="filter-zahl" hx-swap-oob="true">{% if filter_zahl %} ({{ filter_zahl }}){% endif %}</span>{% endif %}
@@ -23,15 +23,15 @@ für Screenreader) steht je Eintrag Etikett, Titel, Absender; am Handy rücken d
 <p id="link-meldung" role="status" class="text-[0.9375rem] text-primary-800 dark:text-primary-200"></p>
 
 {% for sitzung in sitzungen %}
-<section aria-labelledby="sitzung-{{ sitzung.id }}" class="mt-8 sm:mt-10">
-    <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 pb-3">
-        <h2 id="sitzung-{{ sitzung.id }}" class="text-[1.1875rem] font-semibold text-gray-900 dark:text-white wrap-break-word">{{ sitzung.gremium }}</h2>
+<section aria-labelledby="sitzung-{{ sitzung.id }}" class="abschnitt mt-4">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 id="sitzung-{{ sitzung.id }}" class="abschnitt-titel wrap-break-word">{{ sitzung.gremium }}</h2>
         <p class="flex flex-wrap items-baseline gap-x-4 text-[0.9375rem] text-gray-600 dark:text-gray-400">
             <time datetime="{{ sitzung.beginn|date:'c' }}">{{ sitzung.beginn|date:"l, j. F Y" }}</time>
             <a href="{% url 'insight_core:insight:meeting_detail' sitzung.id %}" class="font-medium text-primary-700 dark:text-primary-300 underline-offset-4 hover:underline">Zur Sitzung</a>
         </p>
     </div>
-    <ul class="divide-y divide-gray-200 border-t border-gray-200 dark:divide-gray-800 dark:border-gray-800">
+    <ul class="liste mt-3">
         {% for eintrag in sitzung.eintraege %}
         <li class="group relative grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 py-4 lg:grid-cols-[11rem_minmax(0,1fr)_auto]">
             <span class="self-start lg:pt-0.5"><c-insight.ergebnis :ergebnis="eintrag.ergebnis" /></span>

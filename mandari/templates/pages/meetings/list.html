@@ -7,45 +7,46 @@
 {% block page %}
 <c-insight.kopfband titel="Sitzungen" text="{% if active_body %}Öffentliche Sitzungen der Gremien von {{ active_body.get_display_name }}, mit Tagesordnung und Unterlagen.{% else %}Bitte wählen Sie eine Kommune aus.{% endif %}">
     {% comment %}Suche und Zeitraum stehen in der Adresse (Issue #1260): Die Suche schreibt sie per hx-push-url fort und nimmt den Zeitraum mit, die Reiter behalten den Suchbegriff{% endcomment %}
-    <form {% webmcp_werkzeug "sitzungen_suchen" %} method="get" role="search" class="mb-4" id="meeting-filter-form" hx-history="false">
-        <input type="hidden" name="period" value="{{ request.GET.period }}">
-        <div class="relative max-w-md">
-            <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" aria-hidden="true"></i>
-            <label for="search-meetings" class="sr-only">Sitzung suchen</label>
-            <input type="search"
-                   id="search-meetings"
-                   name="q" {% webmcp_feld "sitzungen_suchen" "q" %}
-                   value="{{ request.GET.q }}"
-                   placeholder="Sitzung suchen..."
-                   hx-get="{{ request.path }}"
-                   hx-trigger="keyup changed delay:400ms, search"
-                   hx-target="#meetings-list"
-                   hx-push-url="true"
-                   hx-swap="innerHTML"
-                   hx-indicator="#meeting-search-loading"
-                   hx-include="closest form"
-                   class="w-full pl-10 pr-10 py-2.5 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden">
-            <div id="meeting-search-loading" class="htmx-indicator absolute right-3 top-1/2 -translate-y-1/2">
-                <svg class="animate-spin h-5 w-5 text-primary-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                </svg>
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <form {% webmcp_werkzeug "sitzungen_suchen" %} method="get" role="search" class="w-full sm:w-80" id="meeting-filter-form" hx-history="false">
+            <input type="hidden" name="period" value="{{ request.GET.period }}">
+            <div class="relative">
+                <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" aria-hidden="true"></i>
+                <label for="search-meetings" class="sr-only">Sitzung suchen</label>
+                <input type="search"
+                       id="search-meetings"
+                       name="q" {% webmcp_feld "sitzungen_suchen" "q" %}
+                       value="{{ request.GET.q }}"
+                       placeholder="Sitzung suchen..."
+                       hx-get="{{ request.path }}"
+                       hx-trigger="keyup changed delay:400ms, search"
+                       hx-target="#meetings-list"
+                       hx-push-url="true"
+                       hx-swap="innerHTML"
+                       hx-indicator="#meeting-search-loading"
+                       hx-include="closest form"
+                       class="w-full pl-10 pr-10 py-2.5 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden">
+                <div id="meeting-search-loading" class="htmx-indicator absolute right-3 top-1/2 -translate-y-1/2">
+                    <svg class="animate-spin h-5 w-5 text-primary-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                </div>
             </div>
+        </form>
+        <div id="period-tabs" class="umschalter gross">
+            <a href="{% adresse_mit behalten='q' period='upcoming' %}"{% if request.GET.period == 'upcoming' or not request.GET.period %} aria-current="page"{% endif %}>
+                Kommende
+            </a>
+            <a href="{% adresse_mit behalten='q' period='past' %}"{% if request.GET.period == 'past' %} aria-current="page"{% endif %}>
+                Vergangene
+            </a>
+            <a href="{% adresse_mit behalten='q' period='all' %}"{% if request.GET.period == 'all' %} aria-current="page"{% endif %}>
+                Alle
+            </a>
         </div>
-    </form>
-    <!-- Period Tabs -->
-    <div id="period-tabs" class="umschalter gross">
-        <a href="{% adresse_mit behalten='q' period='upcoming' %}"{% if request.GET.period == 'upcoming' or not request.GET.period %} aria-current="page"{% endif %}>
-            Kommende
-        </a>
-        <a href="{% adresse_mit behalten='q' period='past' %}"{% if request.GET.period == 'past' %} aria-current="page"{% endif %}>
-            Vergangene
-        </a>
-        <a href="{% adresse_mit behalten='q' period='all' %}"{% if request.GET.period == 'all' %} aria-current="page"{% endif %}>
-            Alle
-        </a>
+        {% insight_rel 'meeting_calendar' as kalender_rel %}<a href="{% insight_url 'meeting_calendar' %}"{% if kalender_rel %} rel="{{ kalender_rel }}"{% endif %} class="inline-flex min-h-11 items-center gap-2 rounded-md border border-gray-300 bg-card px-4 text-[0.9375rem] font-medium text-primary-700 transition-colors hover:bg-gray-50 dark:border-gray-600 dark:text-primary-300 dark:hover:bg-gray-700"><i data-lucide="calendar" class="w-4 h-4" aria-hidden="true"></i>Als Kalender ansehen</a>
     </div>
-    <p class="mt-4 text-[0.95rem]">{% insight_rel 'meeting_calendar' as kalender_rel %}<a href="{% insight_url 'meeting_calendar' %}"{% if kalender_rel %} rel="{{ kalender_rel }}"{% endif %} class="inline-flex items-center gap-1.5 font-medium text-primary-700 dark:text-primary-300 underline-offset-4 hover:underline"><i data-lucide="calendar" class="w-4 h-4" aria-hidden="true"></i>Als Kalender ansehen</a></p>
 </c-insight.kopfband>
 <c-insight.band>
     <div id="meetings-list">

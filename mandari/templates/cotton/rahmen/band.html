@@ -1,7 +1,8 @@
 {# djlint:off H026 – leere Vorgabewerte in <c-vars> sind Komponentenparameter #}
 {% comment %}
 Band einer Seite, gemeinsam für Insight und Work (Issues #783, #853): eine Fläche, Inhalt direkt darauf – keine Karte
-in der Karte. „hell“ für den Hauptinhalt, „grau“ für Ergänzendes; nie zwei gleiche Bänder nebeneinander.
+in der Karte. „hell“ für den Hauptinhalt: er steht auf dem Grund der Seite, seine Abschnitte und Listen sind Karten
+(.abschnitt, .tafel); „grau“ für Ergänzendes, mit eigener Fläche; nie zwei graue Bänder nebeneinander.
   <c-insight.band ton="grau" aria-labelledby="naehe-titel">…</c-insight.band>
 Im Bürgerportal läuft das Band über die volle Breite und setzt den Inhalt in die Seitenspalte. ``dicht`` (Work) ist
 eine Fläche innerhalb der Inhaltsspalte – etwa „Für die Fraktion“ neben dem Inhalt: 20 px Rand, Ecken 6 px, feine Linie,
@@ -20,7 +21,7 @@ von Work vor.
     {{ slot }}
 </section>
 {% else %}
-<section class="{% if ton == 'grau' %}bg-band-grau{% else %}bg-band-hell{% endif %}" {{ attrs }}>
-    <div class="max-w-insight mx-auto px-4 sm:px-8 py-8 sm:py-12">{{ slot }}</div>
+<section {% if ton == 'grau' %}class="border-y border-gray-200 dark:border-gray-800 bg-band-grau" {% endif %}{{ attrs }}>
+    <div class="max-w-insight mx-auto px-4 sm:px-8 {% if ton == 'grau' %}py-8 sm:py-12{% else %}py-6 sm:py-8{% endif %}">{{ slot }}</div>
 </section>
 {% endif %}

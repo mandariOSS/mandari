@@ -21,7 +21,7 @@ Einklappbar wie bisher: Dann zeigt sie nur Symbole (data-leiste="schmal", static
 
     <div class="px-2.5">
         <button type="button" @click="raumOeffnen($el)" aria-haspopup="dialog" aria-controls="raum-dialog"
-                class="rahmen-eintrag w-full flex items-center gap-2.5 rounded-lg bg-band-hell px-2 py-2 text-left ring-1 ring-transparent hover:ring-gray-300 dark:hover:ring-gray-600">
+                class="rahmen-eintrag raumwahl w-full flex items-center gap-2.5 px-2 py-2 text-left">
             {% include "work/rahmen/_raumzeichen.html" %}
             <span class="rahmen-label flex-1 min-w-0">
                 <span class="block text-sm font-semibold leading-tight text-gray-900 dark:text-white line-clamp-2">{{ organization.name }}</span>
