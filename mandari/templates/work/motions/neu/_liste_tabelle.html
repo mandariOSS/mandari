@@ -10,7 +10,7 @@ Zeile öffnet den Editor (data-href); Auswahl und Menü behalten ihr eigenes Ver
 (data-dokument, nur wo Verschieben angeboten wird; mit der Auswahl, wenn die Zeile dazugehört).
 Kontext: motion_rows (motion.ablage), spalten, current_folder.
 {% endcomment %}
-<div x-show="viewMode === 'list'" class="tafel relative mt-4 overflow-x-auto" data-testid="dokumente-tabelle">
+<div x-show="viewMode === 'list'" class="tafel @container relative mt-4" data-testid="dokumente-tabelle">
     <table class="w-full text-sm">
         <thead>
             <tr class="border-b border-gray-300 dark:border-gray-700">
@@ -20,19 +20,19 @@ Kontext: motion_rows (motion.ablage), spalten, current_folder.
                            class="w-4 h-4 rounded-sm border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500 dark:bg-gray-700">
                 </th>
                 <c-ui.th dicht>Dokument</c-ui.th>
-                <c-ui.th dicht class="max-md:hidden">Status</c-ui.th>
+                <c-ui.th dicht class="@max-xl:hidden">Status</c-ui.th>
                 {% if spalten.federfuehrung %}<c-ui.th dicht class="max-2xl:hidden">Federführung</c-ui.th>{% endif %}
                 {% if spalten.frist %}<c-ui.th dicht class="max-2xl:hidden">Frist</c-ui.th>{% endif %}
                 {% if spalten.themen %}<c-ui.th dicht class="max-[1800px]:hidden">Themen</c-ui.th>{% endif %}
                 {% if spalten.checkliste %}<c-ui.th dicht class="max-[1800px]:hidden">Checkliste</c-ui.th>{% endif %}
-                <c-ui.th dicht class="max-lg:hidden">Geändert</c-ui.th>
+                <c-ui.th dicht class="@max-3xl:hidden">Geändert</c-ui.th>
                 <th scope="col" class="w-10 px-2 py-2"><span class="sr-only">Aktionen</span></th>
             </tr>
         </thead>
         <tbody class="divide-y divide-gray-200 dark:divide-gray-800">
             {% for row in motion_rows %}
             {% with motion=row.motion progress=row.motion.checklist_progress %}
-            <tr class="group cursor-pointer hover:bg-band-grau/70" data-href="{% url 'work:document_editor' org_slug=organization.slug motion_id=motion.id %}"{% if row.is_amendment %} data-aenderungsantrag{% endif %}{% if motion.ablage.verschieben %} data-dokument="{{ motion.id }}" draggable="true"{% endif %}
+            <tr class="group cursor-pointer hover:bg-muted/50" data-href="{% url 'work:document_editor' org_slug=organization.slug motion_id=motion.id %}"{% if row.is_amendment %} data-aenderungsantrag{% endif %}{% if motion.ablage.verschieben %} data-dokument="{{ motion.id }}" draggable="true"{% endif %}
                 :class="selectedIds.includes('{{ motion.id }}') && 'bg-primary-50/60 dark:bg-primary-900/20'">
                 <td class="pl-3 pr-1 py-2 align-top">
                     <c-form.checkbox name="auswahl" id="auswahl-t-{{ motion.id }}" value="{{ motion.id }}" modell="selectedIds" class="mt-0.5"><span class="sr-only">„{{ motion.title|truncatechars:60 }}“ auswählen</span></c-form.checkbox>
@@ -47,9 +47,9 @@ Kontext: motion_rows (motion.ablage), spalten, current_folder.
                         <p class="mt-0.5 text-[0.8125rem] text-gray-600 dark:text-gray-400">
                             {% if row.is_amendment %}Änderungsantrag zu „{{ motion.parent_motion.title|truncatechars:40 }}“ · {% endif %}{{ motion.get_type_display }}{% if motion.folder and not current_folder %} · {{ motion.folder.name }}{% endif %}{% with approvals=motion.approval_summary %}{% if approvals.total %} · Freigaben {{ approvals.approved }} von {{ approvals.total }}{% endif %}{% endwith %}<span class="2xl:hidden">{% if motion.responsible %} · Federführung {{ motion.responsible.user.get_display_name }}{% endif %}{% if motion.due_date and not motion.is_overdue %} · Frist {{ motion.due_date|date:"d.m.Y" }}{% endif %}</span>
                         </p>
-                        <p class="lg:hidden mt-1 flex flex-wrap items-baseline gap-x-2 text-[0.8125rem]">
-                            <span class="md:hidden">{% include "work/motions/neu/_status.html" %}</span>
-                            {% if motion.administration_reference %}<span class="md:hidden text-gray-700 dark:text-gray-300"{% if motion.administration_reference_stand_vom %} title="Sitzungsdienst ausgeschaltet, Stand vom {{ motion.administration_reference_stand_vom|date:"d.m.Y" }}"{% endif %} data-testid="liste-drucksachennummer">{{ motion.administration_reference }}{% if motion.administration_reference_stand_vom %}<span class="sr-only">, Sitzungsdienst ausgeschaltet, Stand vom {{ motion.administration_reference_stand_vom|date:"d.m.Y" }}</span>{% endif %}</span>{% endif %}
+                        <p class="@3xl:hidden mt-1 flex flex-wrap items-baseline gap-x-2 text-[0.8125rem]">
+                            <span class="@xl:hidden">{% include "work/motions/neu/_status.html" %}</span>
+                            {% if motion.administration_reference %}<span class="@xl:hidden text-gray-700 dark:text-gray-300"{% if motion.administration_reference_stand_vom %} title="Sitzungsdienst ausgeschaltet, Stand vom {{ motion.administration_reference_stand_vom|date:"d.m.Y" }}"{% endif %} data-testid="liste-drucksachennummer">{{ motion.administration_reference }}{% if motion.administration_reference_stand_vom %}<span class="sr-only">, Sitzungsdienst ausgeschaltet, Stand vom {{ motion.administration_reference_stand_vom|date:"d.m.Y" }}</span>{% endif %}</span>{% endif %}
                             <span class="text-gray-600 dark:text-gray-400">Geändert {{ motion.updated_at|naturalday:"d.m.Y" }}</span>
                         </p>
                         {% if motion.is_overdue %}<p class="2xl:hidden mt-0.5 text-[0.8125rem] font-medium text-red-700 dark:text-red-400">Frist {{ motion.due_date|date:"d.m.Y" }} überschritten</p>{% endif %}
@@ -61,7 +61,7 @@ Kontext: motion_rows (motion.ablage), spalten, current_folder.
                         {% endif %}
                     </div>
                 </td>
-                <td class="px-3 py-2 align-top max-md:hidden whitespace-nowrap">
+                <td class="px-3 py-2 align-top @max-xl:hidden whitespace-nowrap">
                     {% include "work/motions/neu/_status.html" %}
                     {% if motion.administration_reference %}
                     <p class="mt-0.5 text-[0.8125rem] text-gray-700 dark:text-gray-300" title="{% firstof motion.session_application.tenant.reference_label motion.remote_submission.feedback.paper.reference_label %} bei {% firstof motion.session_application.tenant.name motion.remote_submission.tenant_name %}{% if motion.administration_reference_stand_vom %} – Sitzungsdienst ausgeschaltet, Stand vom {{ motion.administration_reference_stand_vom|date:"d.m.Y" }}{% endif %}" data-testid="liste-drucksachennummer">{{ motion.administration_reference }}{% if motion.administration_reference_stand_vom %}<span class="sr-only">, Sitzungsdienst ausgeschaltet, Stand vom {{ motion.administration_reference_stand_vom|date:"d.m.Y" }}</span>{% endif %}</p>
@@ -89,7 +89,7 @@ Kontext: motion_rows (motion.ablage), spalten, current_folder.
                     {% if progress.total %}{{ progress.done }} von {{ progress.total }}{% else %}<span class="text-gray-500">–</span>{% endif %}
                 </td>
                 {% endif %}
-                <td class="px-3 py-2 align-top max-lg:hidden whitespace-nowrap text-gray-700 dark:text-gray-300">
+                <td class="px-3 py-2 align-top @max-3xl:hidden whitespace-nowrap text-gray-700 dark:text-gray-300">
                     <time datetime="{{ motion.updated_at|date:'c' }}" title="{{ motion.updated_at|date:"d.m.Y H:i" }} Uhr, {{ motion.updated_at|relativzeit }}">{{ motion.updated_at|naturalday:"d.m.Y" }}</time>
                 </td>
                 <td class="px-2 py-1 align-top">{% include "work/motions/neu/_dokument_menue.html" %}</td>

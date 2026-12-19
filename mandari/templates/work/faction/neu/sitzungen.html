@@ -34,7 +34,7 @@ bisher (Ereignis open-create-modal). Die bisherige Seite bleibt work/faction/lis
                     <option value="">Alle</option>
                     {% for value, label in status_choices %}<option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
                 </c-form.select>
-                <noscript><c-ui.button type="submit" size="sm" variant="secondary">Anwenden</c-ui.button></noscript>
+                <noscript><c-ui.button type="submit" variant="secondary">Anwenden</c-ui.button></noscript>
             </form>
             <nav aria-label="Zeitraum" class="umschalter">
                 {% for wert, name in zeitraeume %}

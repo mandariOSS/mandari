@@ -15,7 +15,7 @@
 
 {% block page_content %}
 <div class="max-w-3xl">
-    <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-1">Jahresplanung</h1>
+    <h1 class="text-2xl font-semibold tracking-tight text-foreground mb-1">Jahresplanung</h1>
     <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">
         Serientermine für ein Gremium berechnen, Kollisionen prüfen und als Sitzungs-Entwürfe anlegen.
     </p>
@@ -92,7 +92,7 @@
             </button>
             {% if preview %}
             <button type="submit" name="action" value="create"
-                    class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg">
+                    class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg">
                 <i data-lucide="calendar-plus" class="w-4 h-4"></i> {{ preview|length }} Termine als Entwurf anlegen
             </button>
             {% endif %}

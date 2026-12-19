@@ -450,9 +450,9 @@ def test_hoechstens_ein_gefuellter_knopf_und_nur_wo_vorgesehen() -> None:
         html = client.get(welt[name]).content.decode()
         seite = html[html.index('data-gestaltung="neu"') : html.index("</main>")]
         inhalt = html[html.index('class="work-page-content"') : html.index("</main>")]
-        assert seite.count("bg-primary-600 hover:bg-primary-700") <= 1, f"{name}: mehr als ein gefüllter Knopf"
+        assert seite.count("bg-primary text-primary-foreground") <= 1, f"{name}: mehr als ein gefüllter Knopf"
         erlaubt = 1 if name.startswith(FORMULAR_ALS_HAUPTAKTION) else 0
-        assert inhalt.count("bg-primary-600 hover:bg-primary-700") <= erlaubt, f"{name}: gefüllter Knopf im Inhalt"
+        assert inhalt.count("bg-primary text-primary-foreground") <= erlaubt, f"{name}: gefüllter Knopf im Inhalt"
         for farbe in ("green", "blue", "indigo", "amber", "red"):
             assert f"bg-{farbe}-600 hover:bg-{farbe}-700" not in seite, f"{name}: Knopf in {farbe}"
 

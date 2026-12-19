@@ -18,8 +18,8 @@
     </div>
     <div class="flex items-center gap-1 text-sm">
         <span class="text-gray-500 dark:text-gray-400 mr-1">Sortierung:</span>
-        <a href="?{% if current_folder %}ordner={{ current_folder.id }}&{% endif %}sort=date" class="px-3 py-1.5 rounded-lg {% if sort == 'date' %}bg-primary-600 text-white{% else %}bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600{% endif %}">Datum</a>
-        <a href="?{% if current_folder %}ordner={{ current_folder.id }}&{% endif %}sort=name" class="px-3 py-1.5 rounded-lg {% if sort == 'name' %}bg-primary-600 text-white{% else %}bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600{% endif %}">Name</a>
+        <a href="?{% if current_folder %}ordner={{ current_folder.id }}&{% endif %}sort=date" class="px-3 py-1.5 rounded-lg {% if sort == 'date' %}bg-primary text-primary-foreground{% else %}bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600{% endif %}">Datum</a>
+        <a href="?{% if current_folder %}ordner={{ current_folder.id }}&{% endif %}sort=name" class="px-3 py-1.5 rounded-lg {% if sort == 'name' %}bg-primary text-primary-foreground{% else %}bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600{% endif %}">Name</a>
     </div>
     {% if new_count or updated_count %}
     <p class="text-xs text-gray-500 dark:text-gray-400 sm:ml-auto">

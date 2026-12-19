@@ -11,5 +11,5 @@ Ohne Recht kein Reiter (Issue #951, wie c-ui.button).
 {% endcomment %}
 <c-vars href="" aktiv="" current="" zahl="" zahl_text="" />
 {% load work_wege %}{% weg_frei href as frei %}{% if frei %}<li class="shrink-0">
-    <a href="{{ href }}" {% if aktiv %}aria-current="{{ current|default:'page' }}"{% endif %} {{ attrs }} class="whitespace-nowrap">{{ slot }}{% if zahl and zahl|stringformat:"s" != "0" %}<span class="ml-1.5 tabular-nums font-normal text-gray-600 dark:text-gray-400"><span class="sr-only">, </span>{{ zahl }}{% if zahl_text %}<span class="sr-only"> {{ zahl_text }}</span>{% endif %}</span>{% endif %}</a>
+    <a href="{{ href }}" {% if aktiv %}aria-current="{{ current|default:'page' }}"{% endif %} {{ attrs }} class="whitespace-nowrap">{{ slot }}{% if zahl and zahl|stringformat:"s" != "0" %}<span class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground/10 px-1.5 text-xs tabular-nums text-foreground"><span class="sr-only">, </span>{{ zahl }}{% if zahl_text %}<span class="sr-only"> {{ zahl_text }}</span>{% endif %}</span>{% endif %}</a>
 </li>{% endif %}

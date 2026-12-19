@@ -15,24 +15,24 @@ mit ``eintrag``, etwa „Für die Fraktion“ in Work).
 <c-vars sitzungen="" links="" dicht="" ohne_merken="" zusatz="" zusatz_titel="" class="" />
 {% load insight_listen %}
 {% with sp_ort=sitzungen|hat_wert:"location_name" sp_tops=sitzungen|hat_wert:"anzahl_tops" %}
-<div class="tafel {{ class }}">
+<div class="tafel @container {{ class }}">
     <div class="relative overflow-x-auto">
     <table class="w-full">
         <thead>
             <tr class="border-b border-gray-300 dark:border-gray-700">
                 <th class="text-left px-3 {% if dicht %}py-2{% else %}py-2.5{% endif %} text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400">Sitzung</th>
-                <th class="text-left px-3 {% if dicht %}py-2{% else %}py-2.5{% endif %} text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400 max-sm:hidden">Datum</th>
-                <th class="text-left px-3 {% if dicht %}py-2{% else %}py-2.5{% endif %} text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400 max-sm:hidden">Uhrzeit</th>
-                {% if sp_ort %}<th class="text-left px-3 {% if dicht %}py-2{% else %}py-2.5{% endif %} text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400 max-sm:hidden">Ort</th>{% endif %}
-                {% if sp_tops %}<th class="text-right px-3 {% if dicht %}py-2{% else %}py-2.5{% endif %} text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400 max-xl:hidden">Tagesordnung</th>{% endif %}
-                {% if zusatz %}<th class="text-left px-3 py-2 text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400 max-md:hidden">{{ zusatz_titel }}</th>{% endif %}
+                <th class="text-left px-3 {% if dicht %}py-2{% else %}py-2.5{% endif %} text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400 @max-lg:hidden">Datum</th>
+                <th class="text-left px-3 {% if dicht %}py-2{% else %}py-2.5{% endif %} text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400 @max-lg:hidden">Uhrzeit</th>
+                {% if sp_ort %}<th class="text-left px-3 {% if dicht %}py-2{% else %}py-2.5{% endif %} text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400 @max-3xl:hidden">Ort</th>{% endif %}
+                {% if sp_tops %}<th class="text-right px-3 {% if dicht %}py-2{% else %}py-2.5{% endif %} text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400 @max-4xl:hidden">Tagesordnung</th>{% endif %}
+                {% if zusatz %}<th class="text-left px-3 py-2 text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400 @max-2xl:hidden">{{ zusatz_titel }}</th>{% endif %}
                 <th class="w-10 px-2 {% if dicht %}py-2{% else %}py-3{% endif %}"><span class="sr-only">{% if ohne_merken %}Öffnen{% else %}Merken{% endif %}</span></th>
             </tr>
         </thead>
         <tbody class="divide-y divide-gray-200 dark:divide-gray-800">
             {% for meeting in sitzungen %}
             {% ris_url links "sitzung" meeting.id as ziel %}
-            <tr class="hover:bg-band-grau/70 group cursor-pointer {% if meeting.cancelled %}opacity-60{% endif %}"
+            <tr class="hover:bg-muted/50 group cursor-pointer {% if meeting.cancelled %}opacity-60{% endif %}"
                 data-href="{{ ziel }}">
                 <td class="px-3 {% if dicht %}py-2{% else %}py-3.5{% endif %}">
                     <div class="flex items-center gap-2">
@@ -46,25 +46,26 @@ mit ``eintrag``, etwa „Für die Fraktion“ in Work).
                         <c-insight.ergebnis :ergebnis="meeting.angekuendigt" klasse="shrink-0" />
                         {% endif %}
                     </div>
-                    <div class="sm:hidden text-sm text-gray-600 dark:text-gray-400 mt-0.5">
+                    <div class="@lg:hidden text-sm text-gray-600 dark:text-gray-400 mt-0.5">
                         {% if meeting.start %}{{ meeting.start|date:"d.m.Y" }}, {{ meeting.start|date:"H:i" }} Uhr{% endif %}
                         {% if meeting.location_name %} &middot; {{ meeting.location_name }}{% endif %}
                     </div>
-                    {% if zusatz %}<div class="md:hidden mt-1 text-sm">{% include zusatz with eintrag=meeting %}</div>{% endif %}
+                    {% if meeting.location_name %}<div class="@max-lg:hidden @3xl:hidden mt-0.5 text-sm text-gray-600 dark:text-gray-400">{{ meeting.location_name }}</div>{% endif %}
+                    {% if zusatz %}<div class="@2xl:hidden mt-1 text-sm">{% include zusatz with eintrag=meeting %}</div>{% endif %}
                 </td>
-                <td class="px-3 {% if dicht %}py-2{% else %}py-3.5{% endif %} text-sm text-gray-600 dark:text-gray-400 max-sm:hidden whitespace-nowrap">
+                <td class="px-3 {% if dicht %}py-2{% else %}py-3.5{% endif %} text-sm text-gray-600 dark:text-gray-400 @max-lg:hidden whitespace-nowrap">
                     {% if meeting.start %}<time datetime="{{ meeting.start|date:'Y-m-d' }}">{{ meeting.start|date:"d.m.Y" }}</time>{% endif %}
                 </td>
-                <td class="px-3 {% if dicht %}py-2{% else %}py-3.5{% endif %} text-sm text-gray-600 dark:text-gray-400 max-sm:hidden whitespace-nowrap">
+                <td class="px-3 {% if dicht %}py-2{% else %}py-3.5{% endif %} text-sm text-gray-600 dark:text-gray-400 @max-lg:hidden whitespace-nowrap">
                     {% if meeting.start %}{{ meeting.start|date:"H:i" }} Uhr{% endif %}
                 </td>
                 {% if sp_ort %}
-                <td class="px-3 {% if dicht %}py-2{% else %}py-3.5{% endif %} text-sm text-gray-600 dark:text-gray-400 max-sm:hidden">{{ meeting.location_name|default:"" }}</td>
+                <td class="px-3 {% if dicht %}py-2{% else %}py-3.5{% endif %} text-sm text-gray-600 dark:text-gray-400 @max-3xl:hidden">{{ meeting.location_name|default:"" }}</td>
                 {% endif %}
                 {% if sp_tops %}
-                <td class="px-3 {% if dicht %}py-2{% else %}py-3.5{% endif %} text-sm text-right text-gray-600 dark:text-gray-400 max-xl:hidden whitespace-nowrap">{% if meeting.anzahl_tops %}{{ meeting.anzahl_tops }} Punkt{{ meeting.anzahl_tops|pluralize:"e" }}{% endif %}</td>
+                <td class="px-3 {% if dicht %}py-2{% else %}py-3.5{% endif %} text-sm text-right text-gray-600 dark:text-gray-400 @max-4xl:hidden whitespace-nowrap">{% if meeting.anzahl_tops %}{{ meeting.anzahl_tops }} Punkt{{ meeting.anzahl_tops|pluralize:"e" }}{% endif %}</td>
                 {% endif %}
-                {% if zusatz %}<td class="px-3 py-2 text-sm text-gray-800 dark:text-gray-200 max-md:hidden">{% include zusatz with eintrag=meeting %}</td>{% endif %}
+                {% if zusatz %}<td class="px-3 py-2 text-sm text-gray-800 dark:text-gray-200 @max-2xl:hidden">{% include zusatz with eintrag=meeting %}</td>{% endif %}
                 <td class="px-2 {% if dicht %}py-2{% else %}py-3{% endif %}">
                     <div class="flex items-center gap-1">
                         {% if not ohne_merken %}{% include "components/bookmark_star.html" with entity_type="meeting" entity_id=meeting.id size="sm" %}{% endif %}

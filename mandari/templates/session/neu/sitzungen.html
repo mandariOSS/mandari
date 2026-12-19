@@ -46,7 +46,7 @@ gremiensitzungen_noe.<mandant>); die Filterzeile liegt außerhalb und bleibt, wi
         {% for term in legislative_terms %}<option value="{{ term.id }}" {% if selected_term == term.id|stringformat:"s" %}selected{% endif %}>{{ term.name }}</option>{% endfor %}
     </select>
     {% endif %}
-    <c-ui.button type="submit" variant="secondary" size="sm">Filtern</c-ui.button>
+    <c-ui.button type="submit" variant="secondary">Filtern</c-ui.button>
     {% if request.GET.q or request.GET.organization or request.GET.state or request.GET.term or request.GET.body %}
     <c-ui.textlink href="{% url 'session:meetings' tenant_slug=tenant_slug %}" class="text-sm">Filter zurücksetzen</c-ui.textlink>
     {% endif %}
@@ -56,7 +56,7 @@ gremiensitzungen_noe.<mandant>); die Filterzeile liegt außerhalb und bleibt, wi
 {% if meetings %}
 <ul class="liste mt-4" data-testid="sitzungsliste">
     {% for meeting in meetings %}
-    <li class="relative grid grid-cols-[5.5rem_minmax(0,1fr)] md:grid-cols-[6.5rem_minmax(0,1fr)_11rem] gap-x-4 gap-y-1 py-3 hover:bg-band-grau/60 {% if meeting.cancelled %}text-gray-500{% endif %}">
+    <li class="relative grid grid-cols-[5.5rem_minmax(0,1fr)] md:grid-cols-[6.5rem_minmax(0,1fr)_11rem] gap-x-4 gap-y-1 py-3 hover:bg-muted/50 {% if meeting.cancelled %}text-gray-500{% endif %}">
         <p class="tabular-nums leading-tight pl-1">
             <span class="block text-sm font-semibold {% if meeting.cancelled %}text-gray-500 line-through{% else %}text-gray-900 dark:text-white{% endif %}">{{ meeting.start|date:"d.m.Y" }}</span>
             <span class="block text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ meeting.start|date:"D" }}, {{ meeting.start|date:"H:i" }}</span>

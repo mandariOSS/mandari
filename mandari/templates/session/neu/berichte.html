@@ -25,7 +25,7 @@ session/reports/index.html.
         <option value="">Alle</option>
         {% for org in organizations %}<option value="{{ org.id }}" {% if organization and organization.id == org.id %}selected{% endif %}>{{ org.name }}</option>{% endfor %}
     </c-form.select>
-    <c-ui.button type="submit" variant="secondary" size="sm">Anzeigen</c-ui.button>
+    <c-ui.button type="submit" variant="secondary">Anzeigen</c-ui.button>
 </form>
 
 <div class="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]">

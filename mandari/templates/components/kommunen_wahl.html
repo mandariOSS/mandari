@@ -18,10 +18,10 @@ als Text (auch in <template>) läse ein Crawler die Seite als Fehlerseite (Soft-
     <form action="{% url 'insight_core:insight:kommunen' %}" method="get" role="search" @submit.prevent="suchen()"{% if not im_dialog %} {% webmcp_werkzeug "kommune_finden" %} class="max-w-2xl"{% endif %}>
         <label for="{{ id }}-eingabe" class="sr-only">Kommune oder Postleitzahl</label>
         <span class="relative block">
-            <i data-lucide="search" class="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500 dark:text-gray-400 pointer-events-none" aria-hidden="true"></i>
+            <i data-lucide="search" class="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground pointer-events-none" aria-hidden="true"></i>
             <input id="{{ id }}-eingabe" x-ref="eingabe" x-model="eingabe" name="q" type="search" autocomplete="off"{% if not im_dialog %} {% webmcp_feld "kommune_finden" "q" %}{% endif %}
                 placeholder="Kommune oder Postleitzahl" aria-describedby="{{ id }}-meldung" aria-controls="{{ id }}-ergebnisse"
-                class="h-12 w-full pl-11 pr-4 rounded-lg bg-band-grau border border-transparent text-base text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:bg-band-hell focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
+                class="h-11 w-full pl-11 pr-4 rounded-md border border-input bg-transparent dark:bg-white/5 text-base text-foreground shadow-xs placeholder:text-muted-foreground focus:outline-hidden focus:border-ring focus:ring-[3px] focus:ring-ring/50">
         </span>
     </form>
     <button type="button" @click="inDerNaehe()" x-show="!sucheAktiv()" :disabled="standort === 'laedt'" x-cloak="platz"
@@ -41,21 +41,21 @@ als Text (auch in <template>) läse ein Crawler die Seite als Fehlerseite (Soft-
                 <template x-for="(t, i) in liste().eintraege" :key="t.name + t.ort + (t.hinweis || '') + (t.url || '')">
                     <li :class="i && 'border-t border-gray-200 dark:border-gray-800'">
                         <template x-if="t.verfuegbar">
-                            <a :href="t.url" rel="nofollow" @click="merken(t)" data-kommune-ziel class="flex items-center gap-3 px-3 py-3 rounded-lg hover:bg-band-grau focus-visible:bg-band-grau">
+                            <a :href="t.url" rel="nofollow" @click="merken(t)" data-kommune-ziel class="flex items-center gap-3 px-3 py-3 rounded-md hover:bg-accent focus-visible:bg-accent">
                                 <span class="flex-1 min-w-0">
                                     <span class="block font-semibold text-gray-900 dark:text-white truncate" x-text="t.name"></span>
-                                    <span class="block text-[0.8125rem] text-gray-600 dark:text-gray-400 truncate" x-text="zweiteZeile(t)"></span>
+                                    <span class="block text-[0.8125rem] text-muted-foreground truncate" x-text="zweiteZeile(t)"></span>
                                 </span>
-                                <span x-show="t.entfernung !== undefined" x-text="entfernungText(t.entfernung)" class="shrink-0 text-[0.8125rem] text-gray-600 dark:text-gray-400"></span>
+                                <span x-show="t.entfernung !== undefined" x-text="entfernungText(t.entfernung)" class="shrink-0 text-[0.8125rem] text-muted-foreground"></span>
                             </a>
                         </template>
                         <template x-if="!t.verfuegbar">
                             <div class="flex flex-col sm:flex-row sm:items-center gap-x-3 px-3 py-3">
                                 <span class="flex-1 min-w-0">
                                     <span class="block font-medium text-gray-700 dark:text-gray-300 truncate" x-text="t.name"></span>
-                                    <span class="block text-[0.8125rem] text-gray-600 dark:text-gray-400 truncate" x-text="zweiteZeile(t)"></span>
+                                    <span class="block text-[0.8125rem] text-muted-foreground truncate" x-text="zweiteZeile(t)"></span>
                                 </span>
-                                <span class="sm:shrink-0 text-[0.8125rem] text-gray-600 dark:text-gray-400" data-text="noch nicht verfügbar" x-text="$el.dataset.text"></span>
+                                <span class="sm:shrink-0 text-[0.8125rem] text-muted-foreground" data-text="noch nicht verfügbar" x-text="$el.dataset.text"></span>
                             </div>
                         </template>
                     </li>
@@ -85,10 +85,10 @@ als Text (auch in <template>) läse ein Crawler die Seite als Fehlerseite (Soft-
                 {% for e in stufe_start.eintraege %}
                 <li>
                     <button type="button" data-kommune-ziel data-land="{{ e.land }}"
-                        class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left hover:bg-band-grau focus-visible:bg-band-grau">
+                        class="w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-left hover:bg-accent focus-visible:bg-accent">
                         <span class="flex-1 min-w-0">
                             <span class="block font-medium text-gray-900 dark:text-white truncate">{{ e.name }}</span>
-                            <span class="block text-[0.8125rem] text-gray-600 dark:text-gray-400 truncate">{% if e.ort %}{{ e.ort }}, {% endif %}{{ e.anzahl|intcomma }} {{ e.anzahl|pluralize:"Kommune,Kommunen" }}{% if e.mit_daten %}, {{ e.mit_daten }} mit Daten{% endif %}</span>
+                            <span class="block text-[0.8125rem] text-muted-foreground truncate">{% if e.ort %}{{ e.ort }}, {% endif %}{{ e.anzahl|intcomma }} {{ e.anzahl|pluralize:"Kommune,Kommunen" }}{% if e.mit_daten %}, {{ e.mit_daten }} mit Daten{% endif %}</span>
                         </span>
                         <i data-lucide="chevron-right" class="w-4 h-4 shrink-0 text-gray-500" aria-hidden="true"></i>
                     </button>
@@ -101,26 +101,26 @@ als Text (auch in <template>) läse ein Crawler die Seite als Fehlerseite (Soft-
                     <li>
                         <template x-if="e.art === 'gruppe'">
                             <button type="button" data-kommune-ziel @click="stoebern({ land: e.land, kreis: e.kreis, verband: e.verband })"
-                                class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left hover:bg-band-grau focus-visible:bg-band-grau">
+                                class="w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-left hover:bg-accent focus-visible:bg-accent">
                                 <span class="flex-1 min-w-0">
                                     <span class="block font-medium text-gray-900 dark:text-white truncate" x-text="e.name"></span>
-                                    <span class="block text-[0.8125rem] text-gray-600 dark:text-gray-400 truncate" x-text="stoebernInfo(e)"></span>
+                                    <span class="block text-[0.8125rem] text-muted-foreground truncate" x-text="stoebernInfo(e)"></span>
                                 </span>
                                 <i data-lucide="chevron-right" class="w-4 h-4 shrink-0 text-gray-500" aria-hidden="true"></i>
                             </button>
                         </template>
                         <template x-if="e.art === 'kommune' && e.verfuegbar">
-                            <a :href="e.url" rel="nofollow" @click="merken(e)" data-kommune-ziel class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-band-grau focus-visible:bg-band-grau">
+                            <a :href="e.url" rel="nofollow" @click="merken(e)" data-kommune-ziel class="flex items-center gap-3 px-3 py-2.5 rounded-md hover:bg-accent focus-visible:bg-accent">
                                 <span class="flex-1 min-w-0">
                                     <span class="block font-semibold text-gray-900 dark:text-white truncate" x-text="e.name"></span>
-                                    <span class="block text-[0.8125rem] text-gray-600 dark:text-gray-400 truncate" x-text="e.ort"></span>
+                                    <span class="block text-[0.8125rem] text-muted-foreground truncate" x-text="e.ort"></span>
                                 </span>
                             </a>
                         </template>
                         <template x-if="e.art === 'kommune' && !e.verfuegbar">
                             <div class="px-3 py-2.5">
                                 <span class="block font-medium text-gray-700 dark:text-gray-300 truncate" x-text="e.name"></span>
-                                <span class="block text-[0.8125rem] text-gray-600 dark:text-gray-400" data-text="noch nicht verfügbar" x-text="$el.dataset.text"></span>
+                                <span class="block text-[0.8125rem] text-muted-foreground" data-text="noch nicht verfügbar" x-text="$el.dataset.text"></span>
                             </div>
                         </template>
                     </li>

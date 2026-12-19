@@ -33,7 +33,7 @@ hält den Austausch an (ungespeichertes Formular). Kontext: MotionTrashView.
 {% block work_content %}
 <form method="get" role="search" aria-label="Papierkorb durchsuchen" class="flex flex-wrap items-center gap-2 max-w-xl">
     <c-form.suche id="papierkorb-suche" wert="{{ search_query|default:'' }}" label="Im Papierkorb suchen" platzhalter="Titel oder Kurzbeschreibung" class="flex-1 min-w-56" />
-    <c-ui.button type="submit" variant="secondary" size="sm">Suchen</c-ui.button>
+    <c-ui.button type="submit" variant="secondary">Suchen</c-ui.button>
 </form>
 
 <div id="papierkorb-inhalt" data-echtzeit="{% if not membership.is_guest %}dokumente.{{ organization.pk }} {% endif %}ich.dokumente" data-echtzeit-seite="1">

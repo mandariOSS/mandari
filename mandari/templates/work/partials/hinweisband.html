@@ -7,10 +7,10 @@ Symbols; ohne „hinweis.link_markiert_gelesen“ ist der Link ein schlichter Li
 {% endcomment %}
 {% if hinweis %}
 <section id="hinweisband" aria-labelledby="hinweisband-titel" data-testid="hinweisband"
-         class="mb-6 flex items-start gap-3 rounded-md bg-primary-50 px-4 py-3 text-sm text-gray-700 dark:bg-primary-900/20 dark:text-gray-300">
-    <i data-lucide="{{ hinweis.icon }}" class="mt-0.5 h-4 w-4 flex-none text-primary-600 dark:text-primary-400" aria-hidden="true"></i>
+         class="mb-6 flex items-start gap-3 rounded-lg border bg-card px-4 py-3 text-sm text-muted-foreground">
+    <i data-lucide="{{ hinweis.icon }}" class="mt-0.5 h-4 w-4 flex-none text-foreground" aria-hidden="true"></i>
     <div class="min-w-0 flex-1">
-        <h2 id="hinweisband-titel" class="font-semibold text-gray-900 dark:text-white">{{ hinweis.titel }}</h2>
+        <h2 id="hinweisband-titel" class="font-medium text-foreground">{{ hinweis.titel }}</h2>
         <p class="mt-0.5">
             {{ hinweis.text }}
             {% if hinweis.link and hinweis.link_markiert_gelesen %}
@@ -31,11 +31,11 @@ Symbols; ohne „hinweis.link_markiert_gelesen“ ist der Link ein schlichter Li
     {% if hinweis.ausblenden_text %}
     <button type="button"
             hx-post="{{ hinweis.gelesen_url }}" hx-target="#hinweisband" hx-swap="delete"
-            class="-my-0.5 flex-none rounded-sm px-2 py-0.5 font-medium text-gray-600 hover:bg-primary-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-primary-900/40 dark:hover:text-white">{{ hinweis.ausblenden_text }}</button>
+            class="-my-0.5 flex-none rounded-sm px-2 py-0.5 font-medium text-gray-600 hover:bg-accent hover:text-foreground dark:text-gray-300">{{ hinweis.ausblenden_text }}</button>
     {% else %}
     <button type="button"
             hx-post="{{ hinweis.gelesen_url }}" hx-target="#hinweisband" hx-swap="delete" data-after-request="follow-href"
-            class="-m-1 flex-none rounded-sm p-1 text-gray-500 hover:bg-primary-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-primary-900/40 dark:hover:text-white"
+            class="-m-1 flex-none rounded-sm p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
             aria-label="Hinweis ausblenden" title="Ausblenden">
         <i data-lucide="x" class="h-4 w-4" aria-hidden="true"></i>
     </button>

@@ -8,7 +8,7 @@
 <div>
     <!-- Header -->
     <div class="mb-8">
-        <h1 class="text-3xl font-bold text-gray-900 dark:text-white mb-2">
+        <h1 class="text-3xl font-semibold tracking-tight text-foreground mb-2">
             Öffentliche Protokolle
         </h1>
         <p class="text-gray-600 dark:text-gray-400">
@@ -48,7 +48,7 @@
                 </select>
             </div>
             {% endif %}
-            <button type="submit" class="px-4 py-2.5 bg-primary-600 text-white rounded-xl hover:bg-primary-700 transition-colors">
+            <button type="submit" class="px-4 py-2.5 bg-primary text-primary-foreground rounded-xl hover:bg-primary/90 transition-colors">
                 Suchen
             </button>
         </form>
@@ -113,7 +113,7 @@
             {% for num in protocols.paginator.page_range %}
                 {% if num == protocols.number %}
                 <li>
-                    <span class="px-4 py-2 rounded-lg bg-primary-600 text-white font-medium">{{ num }}</span>
+                    <span class="px-4 py-2 rounded-lg bg-primary text-primary-foreground font-medium">{{ num }}</span>
                 </li>
                 {% elif num > protocols.number|add:'-3' and num < protocols.number|add:'3' %}
                 <li>

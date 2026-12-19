@@ -11,7 +11,7 @@ umgebende Fläche.
 {% endcomment %}
 <c-vars id="" label="" wert="" label_versteckt="" class="" />
 <div{% if class %} class="{{ class }}"{% endif %} {{ attrs }}>
-    <label for="{{ id }}" class="{% if label_versteckt %}sr-only{% else %}block mb-1 text-sm font-medium text-gray-800 dark:text-gray-200{% endif %}">{{ label }}</label>
+    <label for="{{ id }}" class="{% if label_versteckt %}sr-only{% else %}block mb-1.5 text-sm font-medium text-foreground{% endif %}">{{ label }}</label>
     <input id="{{ id }}" type="text" readonly value="{{ wert }}" data-action="select" spellcheck="false"
-           class="w-full h-9 px-3 rounded-md border border-input bg-band-grau font-mono text-[0.8125rem] text-gray-800 dark:text-gray-200 focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
+           class="w-full h-9 px-3 rounded-md border border-input bg-muted font-mono text-[0.8125rem] text-gray-800 dark:text-gray-200 focus:outline-hidden focus:border-ring focus:ring-[3px] focus:ring-ring/50">
 </div>

@@ -33,7 +33,7 @@ Inline-Style (Dunkelmodus über insightShell, Icons über dark:hidden).
             <div class="max-w-insight mx-auto h-16 px-4 sm:px-8 flex items-center justify-between gap-4">
                 <a href="{% url 'insight_core:insight:portal_home' %}" class="text-[1.15rem] font-bold tracking-tight leading-none text-gray-900 dark:text-white">mandari<span class="text-indigo-600 dark:text-indigo-400" aria-hidden="true">.</span> <span class="font-semibold text-primary-700 dark:text-primary-300">Insight</span></a>
                 <button type="button" @click="darkMode = !darkMode"
-                    class="inline-flex items-center justify-center w-11 h-11 rounded-lg text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-band-grau"
+                    class="inline-flex items-center justify-center w-11 h-11 rounded-lg text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-accent"
                     aria-label="Hell oder dunkel anzeigen">
                     <i data-lucide="moon" class="w-5 h-5 dark:hidden" aria-hidden="true"></i>
                     <i data-lucide="sun" class="w-5 h-5 hidden dark:block" aria-hidden="true"></i>
@@ -83,14 +83,14 @@ Inline-Style (Dunkelmodus über insightShell, Icons über dark:hidden).
             </section>
         </main>
 
-        <footer class="bg-band-tinte text-gray-300">
-            <div class="max-w-insight mx-auto px-4 sm:px-8 py-8 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 text-[0.9375rem]">
-                <p class="flex flex-wrap items-baseline gap-x-4 gap-y-1"><span class="font-bold tracking-tight text-white">mandari<span class="text-indigo-400" aria-hidden="true">.</span> <span class="font-semibold text-primary-300">Insight</span></span> <span>Öffentliche Ratsinformationen der Kommunen</span></p>
+        <footer class="border-t bg-muted text-muted-foreground">
+            <div class="max-w-insight mx-auto px-4 sm:px-8 py-8 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 text-sm">
+                <p class="flex flex-wrap items-baseline gap-x-4 gap-y-1"><span class="font-semibold tracking-tight text-foreground">mandari<span class="text-marke" aria-hidden="true">.</span> <span class="font-semibold text-primary-700 dark:text-primary-300">Insight</span></span> <span>Öffentliche Ratsinformationen der Kommunen</span></p>
                 <nav aria-label="Rechtliches">
                     <ul class="flex flex-wrap gap-x-5 gap-y-2">
-                        <li><a href="{{ marketing_url }}/barrierefreiheit/" class="hover:text-white underline-offset-4 hover:underline">Barrierefreiheit</a></li>
-                        <li><a href="{{ marketing_url }}/datenschutz/" class="hover:text-white underline-offset-4 hover:underline">Datenschutz</a></li>
-                        <li><a href="{{ marketing_url }}/impressum/" class="hover:text-white underline-offset-4 hover:underline">Impressum</a></li>
+                        <li><a href="{{ marketing_url }}/barrierefreiheit/" class="hover:text-foreground underline-offset-4 hover:underline">Barrierefreiheit</a></li>
+                        <li><a href="{{ marketing_url }}/datenschutz/" class="hover:text-foreground underline-offset-4 hover:underline">Datenschutz</a></li>
+                        <li><a href="{{ marketing_url }}/impressum/" class="hover:text-foreground underline-offset-4 hover:underline">Impressum</a></li>
                     </ul>
                 </nav>
             </div>

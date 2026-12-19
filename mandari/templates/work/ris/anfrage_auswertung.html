@@ -35,7 +35,7 @@ Themen dann nur dieses Monats. Schlagworte erscheinen erst ab zwei Entwürfen.
             </thead>
             <tbody class="divide-y divide-gray-200 dark:divide-gray-800 text-sm tabular-nums">
                 {% for m in uebersicht.monate %}
-                <tr{% if uebersicht.gewaehlt == m.monat %} class="bg-band-grau"{% endif %}>
+                <tr{% if uebersicht.gewaehlt == m.monat %} class="bg-muted"{% endif %}>
                     <td class="px-3 py-2"><c-ui.textlink href="?monat={{ m.monat|date:'Y-m' }}" aria-current="{% if uebersicht.gewaehlt == m.monat %}true{% else %}false{% endif %}">{{ m.monat|date:"F Y" }}</c-ui.textlink></td>
                     <td class="px-3 py-2 text-right">{{ m.buerger }}</td>
                     <td class="px-3 py-2 text-right">{{ m.presse }}</td>

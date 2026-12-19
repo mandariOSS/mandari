@@ -14,14 +14,14 @@ Einstellung der Umfrage, nie Namen. Kontext: apps/work/termine/gast_views.py (_k
 {% block content %}
 <div class="max-w-2xl mx-auto px-4 py-10">
     {% if state == "gedrosselt" %}
-    <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Zu viele Anfragen</h1>
+    <h1 class="text-2xl font-semibold text-foreground">Zu viele Anfragen</h1>
     <c-rahmen.satz>Bitte versuchen Sie es in einigen Minuten erneut.</c-rahmen.satz>
     {% elif state != "ok" %}
-    <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Link ungültig</h1>
+    <h1 class="text-2xl font-semibold text-foreground">Link ungültig</h1>
     <c-rahmen.satz>Dieser Link zu einer Terminumfrage gilt nicht oder nicht mehr. Bitte fragen Sie bei der Person nach, die Sie eingeladen hat.</c-rahmen.satz>
     {% else %}
     <p class="text-sm text-gray-600 dark:text-gray-400">Terminumfrage von {{ organisation }}</p>
-    <h1 class="mt-1 text-2xl font-bold text-gray-900 dark:text-white">{{ umfrage.title }}</h1>
+    <h1 class="mt-1 text-2xl font-semibold tracking-tight text-foreground">{{ umfrage.title }}</h1>
     {% if umfrage.location or beschreibung or umfrage.antwort_bis %}
     <dl class="mt-3 space-y-1 text-sm text-gray-800 dark:text-gray-200" data-testid="gast-angaben">
         {% if umfrage.location %}<div><dt class="inline text-gray-600 dark:text-gray-400">Ort:</dt> <dd class="inline">{{ umfrage.location }}</dd></div>{% endif %}

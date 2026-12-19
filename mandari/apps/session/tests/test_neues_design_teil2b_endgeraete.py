@@ -185,7 +185,7 @@ def test_keine_gefuellten_knoepfe_und_nicht_in_12_px() -> None:
     welt = _welt_endgeraete(tenant)
     html = _client(tenant, "Administrator").get(welt["seite"]).content.decode()
     inhalt = html[html.index('class="work-page-content"') : html.index("</main>")]
-    assert "bg-primary-600 hover:bg-primary-700" not in inhalt
+    assert "bg-primary text-primary-foreground" not in inhalt
     for farbe in ("green", "blue", "indigo", "amber", "teal", "red", "purple", "emerald"):
         # Keine Füllknöpfe und keine Farbchips (der Stand ist ein Punkt mit Text)
         assert f"bg-{farbe}-600 hover:bg-{farbe}-700" not in inhalt, farbe

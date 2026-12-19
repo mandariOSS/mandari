@@ -911,8 +911,8 @@
 }
 
 .chat-message.ai .chat-avatar {
-    background: rgb(var(--primary-600)); /* Kennfarbe statt Lila-Verlauf (Issue #851) */
-    color: white;
+    background: var(--primary);
+    color: var(--primary-foreground);
 }
 
 .chat-message.user .chat-avatar {

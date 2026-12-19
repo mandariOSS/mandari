@@ -78,7 +78,7 @@ bleibt session/applications/detail.html.
         <c-rahmen.abschnitt titel="Erstellte Vorlagen" titel_id="vorlagen-titel">
             <c-rahmen.liste class="mt-2">
                 {% for paper in created_papers %}
-                <li class="relative grid grid-cols-[minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_9rem] items-baseline gap-x-4 gap-y-0.5 py-2.5 hover:bg-band-grau/60">
+                <li class="relative grid grid-cols-[minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_9rem] items-baseline gap-x-4 gap-y-0.5 py-2.5 hover:bg-muted/50">
                     <div class="min-w-0">
                         <a href="{% url 'session:paper_detail' tenant_slug=tenant_slug paper_id=paper.id %}" class="font-medium text-gray-900 dark:text-white hover:underline underline-offset-4 wrap-break-word after:absolute after:inset-0">{{ paper.name }}</a>
                         <p class="text-[0.8125rem] tabular-nums text-gray-600 dark:text-gray-400">{{ paper.reference }}</p>

@@ -13,8 +13,8 @@
   --fc-list-event-hover-bg-color: var(--wf-grau-hell);
   --fc-today-bg-color: rgb(var(--primary-600) / 0.06);
   --fc-now-indicator-color: rgb(var(--primary-600));
-  --fc-event-bg-color: rgb(var(--primary-600));
-  --fc-event-border-color: rgb(var(--primary-600));
+  --fc-event-bg-color: #1d4ed8;
+  --fc-event-border-color: #1d4ed8;
   --fc-event-text-color: #fff;
   --fc-more-link-bg-color: transparent;
   --fc-more-link-text-color: var(--wf-work-text);
@@ -49,6 +49,21 @@
 .sitzungs-kalender .fc .fc-col-header {
   background: var(--wf-grau);
 }
+/* Runder Rahmen um das Raster; die äußeren Linien der Zellen entfallen dafür */
+.sitzungs-kalender .fc .fc-view:has(> .fc-scrollgrid) {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.sitzungs-kalender .fc .fc-view > .fc-scrollgrid {
+  border: 0;
+}
+.sitzungs-kalender .fc .fc-scrollgrid-section > * {
+  border-right: 0;
+}
+.sitzungs-kalender .fc .fc-scrollgrid-section:last-child > * {
+  border-bottom: 0;
+}
 
 /* Werkzeugleiste: Titel 18 px, Knöpfe 32 px; schmal bricht sie um statt überzulaufen */
 .sitzungs-kalender .fc .fc-header-toolbar {
@@ -66,7 +81,7 @@
   font-size: 0.875rem;
   font-weight: 500;
   line-height: 1;
-  border-radius: 0.375rem;
+  border-radius: calc(var(--radius) - 2px);
 }
 .sitzungs-kalender .fc .fc-button .fc-icon {
   font-size: 1.125rem;
@@ -121,6 +136,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.sitzungs-kalender .fc .fc-daygrid-event .fc-event-title {
+  vertical-align: top;
+  text-overflow: ellipsis;
+}
 .sitzungs-kalender .fc .fc-daygrid-event-dot {
   display: none;
 }
@@ -129,10 +148,11 @@
   color: var(--fc-event-text-color);
 }
 .sitzungs-kalender .fc .fc-daygrid-dot-event:hover {
-  background: rgb(var(--primary-700));
+  background: color-mix(in srgb, var(--fc-event-bg-color) 85%, black);
 }
 .sitzungs-kalender .fc .fc-daygrid-dot-event .fc-event-time {
   flex: none;
+  margin-inline-end: 0.375rem;
   font-weight: 500;
 }
 .sitzungs-kalender .fc .fc-daygrid-dot-event .fc-event-title {
@@ -148,7 +168,8 @@
 
 /* Liste (am Handy Standard): Tageskopf als ruhige Zeile, Termine 14 px */
 .sitzungs-kalender .fc .fc-list {
-  border-radius: 0.375rem;
+  border-radius: var(--radius);
+  overflow: hidden;
 }
 .sitzungs-kalender .fc .fc-list-day-cushion {
   font-size: 0.8125rem;
@@ -165,11 +186,11 @@
   hyphens: auto;
 }
 
-/* Arten von Terminen (Issue #1489): Sitzungen der Gremien in der Kennfarbe (wie bisher), Fraktionssitzungen
+/* Arten von Terminen (Issue #1489): Sitzungen der Gremien blau, Fraktionssitzungen
    petrolgrün, eigene Termine himbeerrot, Fristen der Dokumente bernsteinfarben, Aufgaben schiefergrau; weiße Schrift hält überall
    mindestens 4,5:1. Dieselben Klassen färben den Punkt an den Kästchen über dem Kalender. */
 .sitzungs-kalender .termin-sitzung {
-  --termin-farbe: rgb(var(--primary-600));
+  --termin-farbe: #1d4ed8;
 }
 .sitzungs-kalender .termin-fraktion {
   --termin-farbe: #0f766e;
@@ -204,17 +225,17 @@
   background: transparent;
   border: 1px dashed var(--termin-farbe);
 }
-/* Sitzungen weiterer Gremien (Issue #1548): dieselbe Kennfarbe, aber nur als zarte Fläche mit Rand; die Sitzungen der
+/* Sitzungen weiterer Gremien (Issue #1548): dasselbe Blau, aber nur als zarte Fläche mit Rand; die Sitzungen der
    eigenen Gremien stehen damit kräftig davor. Dunkle Schrift auf der hellen Fläche hält 4,5:1. */
 .sitzungs-kalender .termin-gremium {
-  --termin-farbe: rgb(var(--primary-600));
-  --termin-flaeche: rgb(var(--primary-600) / 0.1);
-  --termin-flaeche-zeigen: rgb(var(--primary-600) / 0.2);
+  --termin-farbe: #1d4ed8;
+  --termin-flaeche: rgb(29 78 216 / 0.08);
+  --termin-flaeche-zeigen: rgb(29 78 216 / 0.16);
 }
 .dark .sitzungs-kalender .termin-gremium {
-  --termin-farbe: rgb(var(--primary-400));
-  --termin-flaeche: rgb(var(--primary-400) / 0.14);
-  --termin-flaeche-zeigen: rgb(var(--primary-400) / 0.26);
+  --termin-farbe: #93c5fd;
+  --termin-flaeche: rgb(147 197 253 / 0.14);
+  --termin-flaeche-zeigen: rgb(147 197 253 / 0.26);
 }
 .sitzungs-kalender .fc-event.termin-gremium {
   --fc-event-bg-color: var(--termin-flaeche);

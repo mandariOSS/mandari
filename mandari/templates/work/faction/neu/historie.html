@@ -28,7 +28,7 @@ c-liste.seiten (behält alle Filter). Die bisherige Seite bleibt work/faction/au
     </c-form.select>
     {% if selected_object %}<input type="hidden" name="object" value="{{ selected_object }}">{% endif %}
     {% if selected_meeting %}<input type="hidden" name="meeting" value="{{ selected_meeting }}">{% endif %}
-    <noscript><c-ui.button type="submit" size="sm" variant="secondary">Anwenden</c-ui.button></noscript>
+    <noscript><c-ui.button type="submit" variant="secondary">Anwenden</c-ui.button></noscript>
     {% if selected_model or selected_action or selected_object or selected_meeting %}<c-ui.textlink href="{% url 'work:faction_audit' org_slug=organization.slug %}" class="text-sm">Filter zurücksetzen</c-ui.textlink>{% endif %}
 </form>
 
@@ -39,7 +39,7 @@ c-liste.seiten (behält alle Filter). Die bisherige Seite bleibt work/faction/au
         <div class="min-w-0">
             <p class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
                 <span class="inline-flex items-center gap-1.5 font-medium text-gray-900 dark:text-white">
-                    <span class="w-2 h-2 shrink-0 rounded-full {% if row.entry.action == 'delete' %}bg-red-600{% elif row.entry.action == 'create' or row.entry.action == 'generated' %}bg-green-600{% elif row.entry.action == 'auto_cancelled' %}bg-amber-500{% else %}bg-primary-600{% endif %}" aria-hidden="true"></span>{{ row.entry.get_action_display }}
+                    <span class="w-2 h-2 shrink-0 rounded-full {% if row.entry.action == 'delete' %}bg-red-600{% elif row.entry.action == 'create' or row.entry.action == 'generated' %}bg-green-600{% elif row.entry.action == 'auto_cancelled' %}bg-amber-500{% else %}bg-primary{% endif %}" aria-hidden="true"></span>{{ row.entry.get_action_display }}
                 </span>
                 <span class="text-gray-600 dark:text-gray-400">{{ row.entry.model_name }}</span>
             </p>

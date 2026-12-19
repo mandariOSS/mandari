@@ -38,7 +38,7 @@ Kontext: attendance, mode_column, form (Fehler), tenant_slug.
             <button type="button"
                     hx-post="{% url 'session:attendance_update' tenant_slug=tenant_slug attendance_id=attendance.id %}"
                     hx-include="closest li" hx-target="closest li" hx-swap="outerHTML"
-                    class="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-input text-sm font-medium text-gray-800 dark:text-gray-200 hover:bg-band-grau">
+                    class="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-input text-sm font-medium text-gray-800 dark:text-gray-200 hover:bg-accent">
                 <i data-lucide="save" class="w-4 h-4" aria-hidden="true"></i>Speichern<span class="sr-only"> ({{ attendance.person.display_name }})</span>
             </button>
             <c-ui.symbolknopf icon="clock" type="button" @click="zeiten = !zeiten" ::aria-expanded="zeiten.toString()" aria-expanded="false" aria-controls="zeiten-{{ attendance.id }}" titel="Ankunft, Abgang und Notiz" label="Ankunft, Abgang und Notiz von {{ attendance.person.display_name }}" />
@@ -49,7 +49,7 @@ Kontext: attendance, mode_column, form (Fehler), tenant_slug.
                     hx-vals='{"attendance": "{{ attendance.id }}"}'
                     hx-confirm="Störung bei {{ attendance.person.display_name }} ab jetzt vermerken?"
                     title="Störung ab jetzt vermerken" aria-label="Störung bei {{ attendance.person.display_name }} ab jetzt vermerken" data-testid="stoerung-jetzt"
-                    class="inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-md hover:bg-band-grau hover:text-amber-800 dark:hover:text-amber-300">
+                    class="inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-md hover:bg-accent hover:text-amber-800 dark:hover:text-amber-300">
                 <i data-lucide="wifi-off" class="w-4 h-4" aria-hidden="true"></i>
             </button>
             {% endif %}

@@ -72,9 +72,9 @@ PortalPublicationEndView.
                         {% endfor %}
                     </c-rahmen.liste>
                 </fieldset>
-                <div class="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <div class="mt-6 flex flex-wrap items-center gap-2">
                     <c-ui.button type="submit" variant="secondary" size="sm" icon="arrow-right">Weiter zur Bestätigung</c-ui.button>
-                    <c-ui.textlink href="{% url 'session:settings' tenant_slug=tenant_slug %}" class="text-sm">Abbrechen</c-ui.textlink>
+                    <c-ui.button variant="secondary" size="sm" href="{% url 'session:settings' tenant_slug=tenant_slug %}" immer="1">Abbrechen</c-ui.button>
                 </div>
             </form>
         </c-rahmen.abschnitt>

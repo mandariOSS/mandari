@@ -53,7 +53,7 @@ verknüpfter Verwaltung in mandari Session (zustaendigkeit).
         {% for value, label in implementation_choices %}<option value="{{ value }}" {% if filter_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </c-form.select>
     <c-form.checkbox name="overdue" id="beschluesse-ueberfaellig" value="1" label="nur überfällige" :checked="filter_overdue" dicht />
-    <c-ui.button type="submit" size="sm">Filtern</c-ui.button>
+    <c-ui.button type="submit">Filtern</c-ui.button>
     {% if has_filter %}<c-ui.textlink href="{% url 'work:ris_decisions' org_slug=organization.slug %}" class="text-sm">Zurücksetzen</c-ui.textlink>{% endif %}
 </form>
 

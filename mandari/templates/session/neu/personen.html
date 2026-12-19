@@ -27,7 +27,7 @@ session/persons/list.html.
                class="w-full h-9 pl-9 pr-3 rounded-md border border-input bg-band-hell text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
     </span>
     <c-form.checkbox name="active" id="show_inactive" value="0" label="Inaktive anzeigen" checked="{% if request.GET.active == '0' %}1{% endif %}" class="h-9" />
-    <c-ui.button type="submit" variant="secondary" size="sm">Filtern</c-ui.button>
+    <c-ui.button type="submit" variant="secondary">Filtern</c-ui.button>
     {% if request.GET.q or request.GET.active %}
     <c-ui.textlink href="{% url 'session:persons' tenant_slug=tenant_slug %}" class="text-sm">Filter zurücksetzen</c-ui.textlink>
     {% endif %}
@@ -36,7 +36,7 @@ session/persons/list.html.
 {% if persons %}
 <c-rahmen.liste class="mt-4" data-testid="personenliste">
     {% for person in persons %}
-    <li class="relative grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem] items-baseline gap-x-4 gap-y-0.5 py-2.5 hover:bg-band-grau/60">
+    <li class="relative grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem] items-baseline gap-x-4 gap-y-0.5 py-2.5 hover:bg-muted/50">
         <a href="{% url 'session:person_detail' tenant_slug=tenant_slug person_id=person.id %}"
            class="min-w-0 font-medium text-gray-900 dark:text-white hover:underline underline-offset-4 wrap-break-word after:absolute after:inset-0">{{ person.display_name }}</a>
         {% if person.email %}<span class="min-w-0 md:col-start-2 text-[0.8125rem] md:text-sm text-gray-600 dark:text-gray-400 wrap-break-word">{{ person.email }}</span>{% endif %}

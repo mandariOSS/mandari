@@ -246,7 +246,7 @@ def test_wortmarke_und_tastenhinweis_barrierefrei() -> None:
     """
     Die Wortmarke heißt, wie sie aussieht („mandari Session“), auch in der schmalen Leiste, in der sichtbar nur
     „m.“ bleibt (WCAG 2.5.3, axe label-content-name-mismatch); der Tastenhinweis der Suche erreicht auf dem grauen
-    Suchfeld 4,5:1 (gray-600 auf band-grau, dunkel gray-400).
+    Suchfeld 4,5:1 (text-muted-foreground auf bg-muted).
     """
     tenant = _mandant("marke", neu=True)
     welt = _welt(tenant)
@@ -259,7 +259,7 @@ def test_wortmarke_und_tastenhinweis_barrierefrei() -> None:
     assert re.search(r'<span class="rahmen-label[^"]*" aria-hidden="true">Session</span>', marke)
     hinweis = re.search(r'<kbd class="([^"]+)"[^>]*>Strg K</kbd>', html)
     assert hinweis, "Tastenhinweis der Suche fehlt"
-    assert "text-gray-600" in hinweis.group(1).split() and "text-gray-500" not in hinweis.group(1).split()
+    assert {"bg-muted", "text-muted-foreground"} <= set(hinweis.group(1).split())
 
 
 def test_alle_aktionen_der_sitzung_bleiben_erreichbar() -> None:

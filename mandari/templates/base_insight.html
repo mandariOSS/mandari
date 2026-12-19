@@ -150,20 +150,6 @@
             outline-color: rgb(var(--primary-400));
         }
 
-        /* Improved focus for buttons and links */
-        a:focus-visible,
-        button:focus-visible,
-        [role="button"]:focus-visible {
-            outline: 2px solid rgb(var(--primary-600));
-            outline-offset: 2px;
-            border-radius: 0.25rem;
-        }
-        .dark a:focus-visible,
-        .dark button:focus-visible,
-        .dark [role="button"]:focus-visible {
-            outline-color: rgb(var(--primary-400));
-        }
-
         /* Touch target minimum size - WCAG 2.1 AAA */
         .touch-target {
             min-width: 44px;
@@ -176,10 +162,9 @@
             overflow-wrap: anywhere;
         }
 
-        /* Custom scrollbar */
+        /* Schmaler Scrollbalken in der Farbe der Linien */
         ::-webkit-scrollbar { width: 6px; }
-        ::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 10px; }
-        .dark ::-webkit-scrollbar-thumb { background: #4b5563; }
+        ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 10px; }
         ::-webkit-scrollbar-track { background: transparent; }
 
     </style>
@@ -191,7 +176,7 @@
     {% block extra_head %}{% endblock %}
 </head>
 
-<body class="min-h-screen bg-background text-gray-900 dark:text-gray-100">
+<body class="min-h-screen bg-background text-foreground">
     {% if demo_instance %}{% include "partials/demo_hinweis.html" with ueber_leiste=True %}{% endif %}
     <a href="#main-content" class="skip-link">Zum Hauptinhalt springen</a>
 
@@ -201,18 +186,18 @@
     {% include "components/insight_sidebar.html" %}
 
     {# Seitliche Safe-Area (Querformat mit Aussparung) für Kopfzeile, Inhalt und Fuß; ab lg sind die Ränder 0 #}
-    <div class="pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] lg:pl-68 min-h-screen flex flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
+    <div class="pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] eingelassen lg:pl-64 min-h-screen flex flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
         {# Kopfzeile des Inhalts (Variante A, Issue #783): Brotkrumen mit Kommune, Suche, Dunkelmodus #}
-        <header class="sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-band-hell/95 dark:bg-band-hell/95 backdrop-blur-xs border-b border-gray-200 dark:border-gray-800">
-            <div class="max-w-insight mx-auto h-16 px-4 sm:px-8 flex items-center gap-2 sm:gap-6">
+        <header class="sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-background/95 backdrop-blur-xs border-b">
+            <div class="max-w-insight mx-auto h-14 lg:h-12 px-4 sm:px-8 flex items-center gap-2">
                 {# Am Handy: Wortmarke, Kommune (öffnet den Wechsel) und Suche; die Bereiche liegen in der Leiste unten #}
-                <a href="{% if insight_portal %}{{ insight_portal.home_url }}{% else %}{% url 'insight_core:insight:portal_home' %}{% endif %}" class="lg:hidden shrink-0 text-[1.15rem] font-bold tracking-tight leading-none text-gray-900 dark:text-white" aria-label="mandari Insight, Übersicht">mandari<span class="text-indigo-600 dark:text-indigo-400" aria-hidden="true">.</span></a>
+                <a href="{% if insight_portal %}{{ insight_portal.home_url }}{% else %}{% url 'insight_core:insight:portal_home' %}{% endif %}" class="lg:hidden shrink-0 text-lg font-semibold tracking-tight leading-none text-foreground" aria-label="mandari Insight, Übersicht">mandari<span class="text-marke" aria-hidden="true">.</span></a>
                 <div class="lg:hidden flex-1 min-w-0">
                     {% if insight_portal %}
                     <span class="block font-semibold truncate">{{ insight_portal.name }}</span>
                     {% else %}
                     <button type="button" @click="openCityModal()" aria-haspopup="dialog" data-kommune-wechseln
-                        class="inline-flex items-center gap-1.5 max-w-full h-11 px-1 font-semibold text-gray-900 dark:text-white">
+                        class="inline-flex items-center gap-1.5 max-w-full h-11 px-1 font-medium text-foreground">
                         {% if page_body.logo %}<img {{ page_body.logo_img_attrs }} alt="" class="hidden min-[390px]:block w-7 h-7 shrink-0 rounded-md bg-white object-contain p-0.5">{% endif %}
                         <span class="truncate">{% if page_body %}{{ page_body.get_display_name }}{% else %}Kommune wählen{% endif %}</span>
                         <span class="sr-only">– Kommune wechseln</span>
@@ -221,23 +206,23 @@
                     {% endif %}
                 </div>
                 {# Brotkrumen mit der Kommune der Seite; gehört sie nicht zur gewählten, führen Kommune und Bereich auf Stadtseite und Liste je Kommune (Issue #939), ohne diese wählen die Links sie erst (nofollow, Issue #914) #}
-                <nav aria-label="Brotkrumen" class="hidden lg:block flex-1 min-w-0 text-[0.9rem]">
-                    <ol class="flex items-center gap-1.5 min-w-0 text-gray-600 dark:text-gray-400">
-                        <li class="shrink-0">
+                <nav aria-label="Brotkrumen" class="hidden lg:block flex-1 min-w-0 text-sm">
+                    <ol class="flex items-center gap-1.5 min-w-0 text-muted-foreground">
+                        <li class="flex min-w-0 shrink-[4]">
                             {% if insight_breadcrumb or insight_area != "uebersicht" %}
                             {% url 'insight_core:insight:portal_home' as start_url %}
-                            <a href="{% if insight_portal %}{{ insight_portal.home_url }}{% elif page_body_foreign and page_body_stadtseite %}{{ page_body_stadtseite }}{% elif page_body_foreign %}{% url 'insight_core:insight:set_body' page_body.id %}?weiter={{ start_url|urlencode }}{% else %}{{ start_url }}{% endif %}"{% if page_body_foreign and not page_body_stadtseite %} rel="nofollow"{% endif %} class="hover:text-gray-900 dark:hover:text-white hover:underline underline-offset-4">{% if insight_portal %}{{ insight_portal.name }}{% elif page_body %}{{ page_body.get_display_name }}{% else %}Alle Kommunen{% endif %}</a>
+                            <a href="{% if insight_portal %}{{ insight_portal.home_url }}{% elif page_body_foreign and page_body_stadtseite %}{{ page_body_stadtseite }}{% elif page_body_foreign %}{% url 'insight_core:insight:set_body' page_body.id %}?weiter={{ start_url|urlencode }}{% else %}{{ start_url }}{% endif %}"{% if page_body_foreign and not page_body_stadtseite %} rel="nofollow"{% endif %} class="truncate hover:text-foreground">{% if insight_portal %}{{ insight_portal.name }}{% elif page_body %}{{ page_body.get_display_name }}{% else %}Alle Kommunen{% endif %}</a>
                             {% else %}
-                            <span aria-current="page" class="font-medium text-gray-900 dark:text-gray-100">{% if insight_portal %}{{ insight_portal.name }}{% elif page_body %}{{ page_body.get_display_name }}{% else %}Alle Kommunen{% endif %}</span>
+                            <span aria-current="page" class="truncate font-medium text-foreground">{% if insight_portal %}{{ insight_portal.name }}{% elif page_body %}{{ page_body.get_display_name }}{% else %}Alle Kommunen{% endif %}</span>
                             {% endif %}
                         </li>
                         {% if insight_breadcrumb %}
-                        <li class="flex items-center gap-1.5 shrink-0">
-                            <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-gray-400" aria-hidden="true"></i>
+                        <li class="flex items-center gap-1.5 min-w-0">
+                            <i data-lucide="chevron-right" class="w-3.5 h-3.5 shrink-0 text-muted-foreground" aria-hidden="true"></i>
                             {% if insight_breadcrumb.current %}
-                            <span aria-current="page" class="font-medium text-gray-900 dark:text-gray-100">{{ insight_breadcrumb.label }}</span>
+                            <span aria-current="page" class="truncate font-medium text-foreground">{{ insight_breadcrumb.label }}</span>
                             {% else %}
-                            <a href="{{ insight_bereich_ziel.href }}"{% if insight_bereich_ziel.nofollow %} rel="nofollow"{% endif %} class="hover:text-gray-900 dark:hover:text-white hover:underline underline-offset-4">{{ insight_breadcrumb.label }}</a>
+                            <a href="{{ insight_bereich_ziel.href }}"{% if insight_bereich_ziel.nofollow %} rel="nofollow"{% endif %} class="truncate hover:text-foreground">{{ insight_breadcrumb.label }}</a>
                             {% endif %}
                         </li>
                         {% endif %}
@@ -245,26 +230,26 @@
                     </ol>
                 </nav>
                 {% if insight_area != "uebersicht" and insight_area != "suche" %}
-                <form action="{% url 'insight_core:insight:search' %}" method="get" role="search" {% webmcp_werkzeug "ratsinfo_suchen" %} class="hidden lg:block w-88 max-w-[40%]">
+                <form action="{% url 'insight_core:insight:search' %}" method="get" role="search" {% webmcp_werkzeug "ratsinfo_suchen" %} class="hidden xl:block shrink-0 w-80">
                     <label for="kopf-suche" class="sr-only">Ratsinformationen durchsuchen</label>
                     <span class="relative block">
-                        <i data-lucide="search" class="absolute left-3.5 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-gray-500 dark:text-gray-400 pointer-events-none" aria-hidden="true"></i>
+                        <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" aria-hidden="true"></i>
                         <input id="kopf-suche" type="search" name="q" {% webmcp_feld "ratsinfo_suchen" "q" %} placeholder="Vorgänge, Sitzungen, Personen …" autocomplete="off"
-                            class="w-full h-11 pl-11 pr-4 rounded-lg bg-band-grau border border-transparent text-[0.95rem] text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:bg-band-hell focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
+                            class="w-full h-8 pl-9 pr-3 rounded-md border border-input bg-transparent dark:bg-white/5 text-sm text-foreground text-ellipsis shadow-xs placeholder:text-muted-foreground focus:outline-hidden focus:border-ring focus:ring-[3px] focus:ring-ring/50">
                     </span>
                 </form>
                 {% endif %}
                 {% if insight_area != "suche" %}
-                <a href="{% url 'insight_core:insight:search' %}" class="lg:hidden inline-flex items-center justify-center w-11 h-11 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-band-grau" aria-label="Suche">
-                    <i data-lucide="search" class="w-5 h-5" aria-hidden="true"></i>
+                <a href="{% url 'insight_core:insight:search' %}" class="xl:hidden inline-flex items-center justify-center w-11 h-11 lg:w-8 lg:h-8 rounded-md text-foreground hover:bg-accent" aria-label="Suche">
+                    <i data-lucide="search" class="w-5 h-5 lg:w-4 lg:h-4" aria-hidden="true"></i>
                 </a>
                 {% endif %}
                 <button type="button" @click="darkMode=!darkMode"
-                    class="hidden lg:inline-flex items-center justify-center w-11 h-11 rounded-lg text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-band-grau"
+                    class="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded-md text-foreground hover:bg-accent"
                     :aria-label="darkMode ? 'Zum hellen Modus wechseln' : 'Zum dunklen Modus wechseln'"
                     aria-label="Zum dunklen Modus wechseln" :aria-pressed="darkMode.toString()">
-                    <i x-show="!darkMode" data-lucide="moon" class="w-5 h-5" aria-hidden="true"></i>
-                    <i x-show="darkMode" data-lucide="sun" class="w-5 h-5" aria-hidden="true" x-cloak></i>
+                    <i x-show="!darkMode" data-lucide="moon" class="w-4 h-4" aria-hidden="true"></i>
+                    <i x-show="darkMode" data-lucide="sun" class="w-4 h-4" aria-hidden="true" x-cloak></i>
                 </button>
             </div>
         </header>

@@ -484,12 +484,12 @@ def test_keine_farbigen_fuellknoepfe_im_inhalt() -> None:
     for name, adresse in welt["seiten"].items():
         html = client.get(adresse).content.decode()
         inhalt = html[html.index('class="work-page-content"') : html.index("</main>")]
-        assert "bg-primary-600 hover:bg-primary-700" not in inhalt, name
+        assert "bg-primary text-primary-foreground" not in inhalt, name
         for farbe in ("green", "blue", "indigo", "amber", "teal", "red", "purple"):
             # Knöpfe tragen ihre Farbe samt Hover; der Punkt des Stands (session/neu/_status.html) ist kein Knopf
             assert f"bg-{farbe}-600 hover:bg-{farbe}-700" not in inhalt, f"{name}: Knopf in {farbe}"
         kopf = html[html.index('id="inhalt"') : html.index('class="work-page-content"')]
-        assert kopf.count("bg-primary-600 hover:bg-primary-700") <= 1, name
+        assert kopf.count("bg-primary text-primary-foreground") <= 1, name
 
 
 def test_vorlagen_ohne_kleine_schrift_und_einzeilige_kommentare() -> None:

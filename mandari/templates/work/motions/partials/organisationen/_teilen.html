@@ -46,7 +46,7 @@ nach einer Ablehnung die Eingaben (FORMULAR_LEER als Vorgabe), „Keine“ hebt 
         {% if mit_partei %}
         <form method="get" action="{{ adresse }}" role="search" aria-label="Organisationen Ihrer Partei suchen" class="mt-4 flex flex-wrap items-center gap-2 max-w-xl">
             <c-form.suche id="organisation-suche" wert="{{ suche }}" label="Organisation Ihrer Partei suchen" platzhalter="Organisation Ihrer Partei, mindestens 3 Zeichen" class="flex-1 min-w-56" />
-            <c-ui.button type="submit" variant="secondary" size="sm">Suchen</c-ui.button>
+            <c-ui.button type="submit" variant="secondary">Suchen</c-ui.button>
         </form>
         {% endif %}
 

@@ -6,7 +6,7 @@ modaler Dialog: Fokusfalle, Escape schließt, der Fokus kehrt auf „Mehr“ zur
 seitlich für das Querformat (wirkt nur mit viewport-fit=cover im Layout). Angemeldet steht im Blatt „Verbundene
 Anwendungen“, nur bei eingeschaltetem OIDC-Anbieter (#1215).
 {% endcomment %}
-<nav aria-label="Hauptbereiche" class="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-band-hell/95 backdrop-blur-xs border-t border-gray-200 dark:border-gray-800 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+<nav aria-label="Hauptbereiche" class="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-background/95 backdrop-blur-xs border-t pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
     <ul class="grid grid-cols-5 max-w-xl mx-auto">
         <li><c-insight.tab href="{% if insight_portal %}{{ insight_portal.home_url }}{% else %}{% url 'insight_core:insight:portal_home' %}{% endif %}" icon="house" area="uebersicht">Start</c-insight.tab></li>
         <li><c-insight.tab href="{% insight_url 'meeting_list' %}" icon="calendar-days" area="sitzungen">Sitzungen</c-insight.tab></li>
@@ -15,9 +15,9 @@ Anwendungen“, nur bei eingeschaltetem OIDC-Anbieter (#1215).
         <li>
             <button type="button" x-ref="mehrButton" @click="openMehr()" aria-haspopup="dialog" aria-controls="insight-mehr"
                 :aria-expanded="mehrOffen.toString()" aria-expanded="false"
-                class="w-full flex flex-col items-center justify-center gap-0.5 h-16 px-1 text-[0.75rem] leading-tight {% if insight_area_more %}font-semibold text-gray-900 dark:text-white{% else %}font-medium text-gray-600 dark:text-gray-400{% endif %}">
-                <span class="inline-flex items-center justify-center w-14 h-8 rounded-full {% if insight_area_more %}bg-primary-100 dark:bg-primary-900/60 text-primary-700 dark:text-primary-200{% endif %}">
-                    <i data-lucide="ellipsis" class="w-[22px] h-[22px]" aria-hidden="true"></i>
+                class="w-full flex flex-col items-center justify-center gap-0.5 h-16 px-1 text-[0.75rem] leading-tight {% if insight_area_more %}font-medium text-foreground{% else %}font-medium text-muted-foreground{% endif %}">
+                <span class="inline-flex items-center justify-center w-14 h-8 rounded-full {% if insight_area_more %}bg-accent text-foreground{% endif %}">
+                    <i data-lucide="ellipsis" class="w-5 h-5" aria-hidden="true"></i>
                 </span>
                 <span>Mehr</span>{% if insight_area_more %}<span class="sr-only">, enthält den aktuellen Bereich</span>{% endif %}
             </button>
@@ -43,13 +43,13 @@ Anwendungen“, nur bei eingeschaltetem OIDC-Anbieter (#1215).
                 {% endif %}
             </ul>
         </nav>
-        <div class="mx-5 my-3 border-t border-gray-200 dark:border-gray-800" aria-hidden="true"></div>
+        <div class="my-2 border-t" aria-hidden="true"></div>
         <ul class="px-2 space-y-0.5">
             {% if not insight_portal %}
             <li>
                 <button type="button" @click="openCityModal()" data-kommune-wechseln aria-haspopup="dialog"
-                    class="w-full flex items-center gap-4 min-h-12 px-3 rounded-lg text-left text-[1.0625rem] font-medium text-gray-800 dark:text-gray-200 hover:bg-band-grau">
-                    <i data-lucide="map-pin" class="w-[22px] h-[22px] shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true"></i>
+                    class="w-full flex items-center gap-4 min-h-12 px-3 rounded-md text-left text-base font-medium text-foreground hover:bg-accent">
+                    <i data-lucide="map-pin" class="w-5 h-5 shrink-0" aria-hidden="true"></i>
                     <span class="flex-1 min-w-0 truncate">Kommune wechseln</span>
                 </button>
             </li>
@@ -58,9 +58,9 @@ Anwendungen“, nur bei eingeschaltetem OIDC-Anbieter (#1215).
             {% endif %}
             <li>
                 <button type="button" @click="darkMode=!darkMode" :aria-pressed="darkMode.toString()" aria-pressed="false"
-                    class="w-full flex items-center gap-4 min-h-12 px-3 rounded-lg text-left text-[1.0625rem] font-medium text-gray-800 dark:text-gray-200 hover:bg-band-grau">
-                    <i x-show="!darkMode" data-lucide="moon" class="w-[22px] h-[22px] shrink-0 text-gray-500" aria-hidden="true"></i>
-                    <i x-show="darkMode" data-lucide="sun" class="w-[22px] h-[22px] shrink-0 text-gray-400" aria-hidden="true" x-cloak></i>
+                    class="w-full flex items-center gap-4 min-h-12 px-3 rounded-md text-left text-base font-medium text-foreground hover:bg-accent">
+                    <i x-show="!darkMode" data-lucide="moon" class="w-5 h-5 shrink-0" aria-hidden="true"></i>
+                    <i x-show="darkMode" data-lucide="sun" class="w-5 h-5 shrink-0" aria-hidden="true" x-cloak></i>
                     <span class="flex-1 min-w-0">Dunkler Modus</span>
                 </button>
             </li>

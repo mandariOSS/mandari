@@ -7,8 +7,8 @@ Reaktivieren; bei eingeschalteten Rechten mit Geltungsbereich der Weg zu deren S
 session/settings/users.html (user_roles_update, user_deactivate).
 Kontext: su, available_roles, tenant_slug.
 {% endcomment %}
-<li class="py-2.5" x-data="{ open: false }">
-    <div class="grid items-start gap-x-6 gap-y-1.5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto]">
+<li class="@container py-2.5" x-data="{ open: false }">
+    <div class="grid items-start gap-x-6 gap-y-1.5 @2xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto]">
         <div class="min-w-0">
             <p class="text-sm font-medium text-gray-900 dark:text-white wrap-anywhere">{{ su.user.email }}</p>
             {% if su.user.first_name or su.user.last_name %}<p class="liste-angaben">{{ su.user.first_name }} {{ su.user.last_name }}</p>{% endif %}
@@ -16,12 +16,12 @@ Kontext: su, available_roles, tenant_slug.
         <p class="min-w-0 text-[0.8125rem] text-gray-800 dark:text-gray-200">
             {% for role in su.roles.all %}<span class="inline-flex items-center gap-1.5 mr-3"><svg class="w-2.5 h-2.5 shrink-0" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><circle cx="5" cy="5" r="5" fill="{{ role.color|default:'#6b7280' }}"/></svg>{{ role.name }}</span>{% empty %}<span class="text-gray-600 dark:text-gray-400">Keine Rolle</span>{% endfor %}
         </p>
-        <p class="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[0.8125rem] text-gray-600 dark:text-gray-400 lg:col-start-1 lg:col-span-2 lg:row-start-2">
+        <p class="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[0.8125rem] text-gray-600 dark:text-gray-400 @2xl:col-start-1 @2xl:col-span-2 @2xl:row-start-2">
             <span class="text-gray-800 dark:text-gray-200">{% if su.is_active %}{% include "session/neu/_status.html" with wert="approved" text="Aktiv" %}{% else %}{% include "session/neu/_status.html" with wert="" text="Inaktiv" %}{% endif %}</span>
             <span class="tabular-nums">Beigetreten {% if su.joined_at %}{{ su.joined_at|date:"d.m.Y" }}{% else %}&ndash;{% endif %}</span>
             <span class="tabular-nums">Letzter Zugriff {% if su.last_access %}{{ su.last_access|date:"d.m.Y H:i" }}{% else %}&ndash;{% endif %}</span>
         </p>
-        <div class="flex items-center gap-4 text-sm lg:col-start-3 lg:row-start-1">
+        <div class="flex items-center gap-4 text-sm @2xl:col-start-3 @2xl:row-start-1">
             <c-ui.text-button dicht @click="open = !open" ::aria-expanded="open.toString()" aria-expanded="false" aria-controls="benutzer-rollen-{{ su.id }}">
                 Rollen ändern<span class="sr-only">: {{ su.user.email }}</span>
             </c-ui.text-button>

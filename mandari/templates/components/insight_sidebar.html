@@ -1,55 +1,55 @@
 {% load static insight_listen %}
 {% comment %}
-Seitenleiste des Bürgerportals (Issue #783, Variante A): eigene graue Fläche ohne Trennlinien, oben die Kommune als
-weiße Schaltfläche, sieben Bereiche (Beschlüsse und Ratsfragen nur mit Inhalten), unten „Für Sie“ (angemeldet
+Seitenleiste des Bürgerportals (Issue #783, Variante A): dieselbe Leiste wie in Work und Session, oben die Kommune als
+Schaltfläche, sieben Bereiche (Beschlüsse und Ratsfragen nur mit Inhalten), unten „Für Sie“ (angemeldet
 mit „Verbundene Anwendungen“, nur bei eingeschaltetem OIDC-Anbieter, #1215). Nur ab lg; am
 Handy übernehmen die Leiste unten und das Blatt „Mehr“ (components/insight_leiste_unten.html, Variante C). Die Leiste
 steht fest im HTML und wird nie per Skript eingeblendet, ein Herausfahren beim Seitenaufruf (#763) ist damit
 ausgeschlossen.
 {% endcomment %}
 <aside id="insight-navigation" aria-label="Navigation"
-    class="hidden lg:flex fixed inset-y-0 left-0 z-40 w-68 flex-col overflow-y-auto border-r border-gray-200 dark:border-gray-800 bg-band-grau">
+    class="rahmen-leiste hidden lg:flex fixed inset-y-0 left-0 z-40 w-64 flex-col overflow-y-auto bg-sidebar">
 
-    <div class="h-16 shrink-0 flex items-center gap-3 px-5">
+    <div class="h-12 mt-2 shrink-0 flex items-center gap-3 px-4">
         {% if insight_portal %}
         {# Bürgerportal einer Körperschaft (Issue #317): eigener Name und eigenes Logo, Kommune fest #}
         <a href="{{ insight_portal.home_url }}" class="flex items-center gap-2.5 min-w-0">
             {% if insight_portal.logo_url %}<img {{ insight_portal.logo_attrs }} alt="" class="w-8 h-8 rounded-md bg-white object-contain p-0.5 shrink-0">{% endif %}
             <span class="min-w-0">
-                <span class="block text-[0.95rem] font-bold leading-tight text-gray-900 dark:text-white truncate">{{ insight_portal.name }}</span>
-                <span class="block text-[0.8125rem] font-medium text-primary-700 dark:text-primary-300">Bürgerportal</span>
+                <span class="block text-sm font-semibold leading-tight text-foreground truncate">{{ insight_portal.name }}</span>
+                <span class="block text-xs text-muted-foreground">Bürgerportal</span>
             </span>
         </a>
         {% else %}
-        <a href="{% url 'insight_core:insight:portal_home' %}" class="inline-flex items-baseline gap-1.5 leading-none text-gray-900 dark:text-white" aria-label="mandari Insight, Übersicht">
-            <span class="text-[1.3rem] font-bold tracking-tight">mandari<span class="text-indigo-600 dark:text-indigo-400" aria-hidden="true">.</span></span>
-            <span class="text-[1.05rem] font-semibold text-primary-700 dark:text-primary-300">Insight</span>
+        <a href="{% url 'insight_core:insight:portal_home' %}" class="inline-flex items-baseline gap-1.5 leading-none text-foreground" aria-label="mandari Insight, Übersicht">
+            <span class="text-base font-semibold tracking-tight">mandari<span class="text-marke" aria-hidden="true">.</span></span>
+            <span class="text-base font-semibold text-primary-700 dark:text-primary-300">Insight</span>
         </a>
         {% endif %}
     </div>
 
     {% if not insight_portal %}
-    {# Kommune wechseln: umrandete Schaltfläche, damit nur der gewählte Menüpunkt als Fläche hervortritt #}
-    <div class="px-3">
+    {# Kommune wechseln #}
+    <div class="px-2">
         <button type="button" @click="openCityModal()" aria-haspopup="dialog" data-kommune-wechseln
-            class="raumwahl w-full flex items-center gap-2.5 px-2.5 py-2 text-left">
-            <span class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 overflow-hidden {% if active_body.logo %}bg-white{% else %}bg-band-hell{% endif %}">
+            class="rahmen-eintrag w-full flex items-center gap-2 rounded-md p-2 text-left hover:bg-sidebar-accent">
+            <span class="w-8 h-8 rounded-md flex items-center justify-center shrink-0 overflow-hidden {% if active_body.logo %}bg-white{% else %}bg-sidebar-accent{% endif %}">
                 {% if active_body and active_body.logo %}
-                <img {{ active_body.logo_img_attrs }} alt="" class="w-9 h-9 object-contain p-1">
+                <img {{ active_body.logo_img_attrs }} alt="" class="w-8 h-8 object-contain p-1">
                 {% else %}
-                <i data-lucide="landmark" class="w-[18px] h-[18px] text-gray-600 dark:text-gray-300" aria-hidden="true"></i>
+                <i data-lucide="landmark" class="w-4 h-4" aria-hidden="true"></i>
                 {% endif %}
             </span>
             <span class="flex-1 min-w-0">
-                <span class="block text-[0.95rem] font-semibold leading-tight text-gray-900 dark:text-white truncate">{% if active_body %}{{ active_body.get_display_name }}{% else %}Kommune wählen{% endif %}</span>
-                <span class="block text-[0.8125rem] text-gray-600 dark:text-gray-400">{% if active_body %}Kommune wechseln{% else %}Nach Name oder Postleitzahl{% endif %}</span>
+                <span class="block text-sm font-medium leading-tight text-foreground truncate">{% if active_body %}{{ active_body.get_display_name }}{% else %}Kommune wählen{% endif %}</span>
+                <span class="block text-xs text-muted-foreground truncate">{% if active_body %}Kommune wechseln{% else %}Nach Name oder Postleitzahl{% endif %}</span>
             </span>
-            <i data-lucide="chevrons-up-down" class="w-4 h-4 shrink-0 text-gray-500" aria-hidden="true"></i>
+            <i data-lucide="chevrons-up-down" class="w-4 h-4 shrink-0 text-muted-foreground" aria-hidden="true"></i>
         </button>
     </div>
     {% endif %}
 
-    <nav class="mt-5 px-3" aria-label="Bereiche">
+    <nav class="mt-4 px-2" aria-label="Bereiche">
         <ul class="space-y-0.5">
             <li><c-insight.nav-link href="{% if insight_portal %}{{ insight_portal.home_url }}{% else %}{% url 'insight_core:insight:portal_home' %}{% endif %}" icon="house" area="uebersicht">Übersicht</c-insight.nav-link></li>
             <li><c-insight.nav-link href="{% insight_url 'meeting_list' %}" icon="calendar-days" area="sitzungen">Sitzungen</c-insight.nav-link></li>
@@ -68,7 +68,7 @@ ausgeschlossen.
     </nav>
 
     {# Für Sie: Merkliste, Benachrichtigungen, Konto #}
-    <div class="mt-auto px-3 pt-8 pb-5" role="group" aria-label="Für Sie">
+    <div class="mt-auto px-2 pt-8 pb-3" role="group" aria-label="Für Sie">
         <ul class="space-y-0.5">
             <li><c-insight.nav-link href="{% insight_url 'saved' %}" rel="{% insight_rel 'saved' %}" icon="bookmark" area="gespeichert">Gespeichert</c-insight.nav-link></li>
             {% if insight_subscriptions_enabled %}
@@ -77,10 +77,10 @@ ausgeschlossen.
             {% if request.user.is_authenticated %}
             {% if oidc_provider_enabled %}<li><c-insight.nav-link href="{% url 'accounts:connected_applications' %}?next={{ request.path|urlencode }}" icon="plug">Verbundene Anwendungen</c-insight.nav-link></li>{% endif %}
             {% if not request.user.email_verified %}<li><c-insight.nav-link href="{% url 'accounts:adresse_bestaetigen' %}?next={{ request.get_full_path|urlencode }}" icon="mail-check">E-Mail-Adresse bestätigen</c-insight.nav-link></li>{% endif %}
-            <li class="flex items-center gap-3 h-10 px-3 text-[0.9rem]">
-                <i data-lucide="circle-user" class="w-[18px] h-[18px] shrink-0 text-gray-500" aria-hidden="true"></i>
-                <span class="flex-1 min-w-0 truncate text-gray-700 dark:text-gray-300">{{ request.user.get_full_name|default:request.user.email }}</span>
-                <a href="{% url 'accounts:logout' %}" class="font-medium text-gray-700 dark:text-gray-300 underline-offset-4 hover:underline">Abmelden</a>
+            <li class="flex items-center gap-2 h-9 px-2 text-sm">
+                <i data-lucide="circle-user" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+                <span class="flex-1 min-w-0 truncate text-foreground">{{ request.user.get_full_name|default:request.user.email }}</span>
+                <a href="{% url 'accounts:logout' %}" class="font-medium text-foreground underline-offset-4 hover:underline">Abmelden</a>
             </li>
             {% else %}
             <li><c-insight.nav-link href="{% url 'accounts:login' %}" icon="log-in">Anmelden</c-insight.nav-link></li>

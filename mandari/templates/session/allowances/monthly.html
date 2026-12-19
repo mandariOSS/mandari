@@ -16,7 +16,7 @@
 {% block page_content %}
 <div class="max-w-5xl space-y-8">
     <div>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-1">Monatliche Pauschalen</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground mb-1">Monatliche Pauschalen</h1>
         <p class="text-sm text-gray-500 dark:text-gray-400">
             Aufwandsentschädigung und Funktionszulagen nach EntschVO NRW — Katalog pflegen,
             Personen zuordnen, Monatslauf erzeugen, genehmigen und exportieren.
@@ -111,7 +111,7 @@
                 <input type="text" name="legal_basis" placeholder="§ 2 Abs. 1 EntschVO NRW"
                        class="w-full px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
             </div>
-            <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg">
+            <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg">
                 <i data-lucide="plus" class="w-4 h-4"></i> Hinzufügen
             </button>
         </form>
@@ -177,7 +177,7 @@
                 <label class="block text-xs text-gray-500 dark:text-gray-400 mb-1">Bis</label>
                 <input type="date" name="end_date" class="px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
             </div>
-            <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg">
+            <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg">
                 <i data-lucide="plus" class="w-4 h-4"></i> Zuordnen
             </button>
         </form>
@@ -207,7 +207,7 @@
                 {% idempotenzschluessel %}
                 <input type="hidden" name="year" value="{{ period.year }}">
                 <input type="hidden" name="month" value="{{ period.month }}">
-                <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg">
+                <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg">
                     <i data-lucide="play" class="w-4 h-4"></i> Monatslauf erzeugen
                 </button>
             </form>

@@ -18,7 +18,7 @@ auf), ``ref`` setzt x-ref am Feld, der Slot steht unter der Fläche (Dateiliste,
 {% with auto_id="id_"|add:name %}{% firstof id auto_id as fid %}
 <div class="{{ class }}" {{ attrs }}>
     {% if label %}
-    <label for="{{ fid }}" class="block text-sm font-medium text-gray-800 dark:text-gray-200 mb-1">
+    <label for="{{ fid }}" class="block mb-1.5 text-sm font-medium text-foreground">
         {{ label }}{% if required %} <span class="text-red-500" aria-hidden="true">*</span>{% endif %}
     </label>
     {% endif %}
@@ -30,7 +30,7 @@ auf), ``ref`` setzt x-ref am Feld, der Slot steht unter der Fläche (Dateiliste,
                  :class="({{ ziehen|default:'ziehen' }}) ? 'border-primary-600 bg-primary-50 dark:bg-primary-900/20' : '{% if fehler %}border-red-600 dark:border-red-400{% else %}border-gray-400 dark:border-gray-600{% endif %}'">
                 <i data-lucide="upload" class="mx-auto w-5 h-5 text-gray-600 dark:text-gray-400" aria-hidden="true"></i>
                 <p class="mt-2 text-sm text-gray-800 dark:text-gray-200"><span class="font-medium text-primary-700 dark:text-primary-300">{% if waehlen %}{{ waehlen }}{% elif multiple %}Dateien wählen{% else %}Datei wählen{% endif %}</span> oder hierher ziehen</p>
-                {% if hinweis %}<p id="{{ fid }}-hinweis" class="mt-1 text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ hinweis }}</p>{% endif %}
+                {% if hinweis %}<p id="{{ fid }}-hinweis" class="mt-1 text-sm text-muted-foreground">{{ hinweis }}</p>{% endif %}
             </div>
         </div>
         {% if not ziehen %}<p x-show="namen.length" x-cloak aria-live="polite" class="mt-2 text-sm text-gray-800 dark:text-gray-200 wrap-break-word">Gewählt: <span x-text="namen.join(', ')"></span></p>{% endif %}

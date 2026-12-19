@@ -25,7 +25,7 @@ titel: Name der Datei (sonst aus file.name/file_name). ansehen/herunterladen: ei
 {% partialdef text-button %}
 <button type="button" @click="toggle()" :aria-expanded="open ? 'true' : 'false'" aria-expanded="false"
         aria-controls="text-{{ file.id }}"
-        class="group inline-flex items-center gap-1.5 {% if dicht %}min-h-8{% else %}min-h-11{% endif %} px-2 rounded-md text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">
+        class="group inline-flex items-center gap-1.5 {% if dicht %}min-h-8{% else %}min-h-11{% endif %} px-2.5 rounded-md font-medium text-foreground hover:bg-accent">
     <i data-lucide="text" class="w-4 h-4" aria-hidden="true"></i>Text<span class="sr-only">: {{ name }}</span>
     <i data-lucide="chevron-down" class="w-4 h-4 transition-transform group-aria-expanded:rotate-180" aria-hidden="true"></i>
 </button>
@@ -34,19 +34,19 @@ titel: Name der Datei (sonst aus file.name/file_name). ansehen/herunterladen: ei
 <button type="button"
         data-doc-url="{{ ansehen_url }}" data-doc-name="{{ name }}" data-doc-meta="{{ meta }}"{% if quelle %} data-doc-quelle="{{ quelle }}"{% endif %}
         @click="openDoc($el.dataset.docUrl, $el.dataset.docName, $el.dataset.docMeta, $el.dataset.docQuelle)"
-        class="inline-flex items-center gap-1.5 {% if dicht %}min-h-8{% else %}min-h-11{% endif %} px-2 rounded-md text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">
+        class="inline-flex items-center gap-1.5 {% if dicht %}min-h-8{% else %}min-h-11{% endif %} px-2.5 rounded-md font-medium text-foreground hover:bg-accent">
     <i data-lucide="eye" class="w-4 h-4" aria-hidden="true"></i>Ansehen<span class="sr-only">: {{ name }}</span>
 </button>
 {% endpartialdef %}
 {% partialdef herunterladen-link %}
 {# nofollow: Dateien tragen noindex (#914); Suchmaschinen sollen nicht jede Datei doppelt abrufen (#939) #}
 <a href="{{ herunterladen_url }}" rel="nofollow"
-   class="inline-flex items-center gap-1.5 {% if dicht %}min-h-8{% else %}min-h-11{% endif %} px-2 rounded-md text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">
+   class="inline-flex items-center gap-1.5 {% if dicht %}min-h-8{% else %}min-h-11{% endif %} px-2.5 rounded-md font-medium text-foreground hover:bg-accent">
     <i data-lucide="download" class="w-4 h-4" aria-hidden="true"></i>Herunterladen<span class="sr-only">: {{ name }}</span>
 </a>
 {% endpartialdef %}
 {% partialdef zeile %}
-<li class="{% if dicht %}py-2{% else %}py-4{% endif %} border-t border-gray-200 dark:border-gray-700 first:border-t-0" x-data="documentText">
+<li class="{% if dicht %}py-2{% else %}py-4{% endif %} border-t border-gray-200 dark:border-gray-700 first:border-t-0 last:pb-0" x-data="documentText">
     <div class="flex flex-wrap items-center gap-x-6 gap-y-1">
         <div class="flex items-start gap-3 flex-1 basis-full sm:basis-0 min-w-0 sm:min-w-60">
             <i data-lucide="file-text" class="hidden sm:block mt-0.5 w-5 h-5 shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true"></i>
@@ -58,7 +58,7 @@ titel: Name der Datei (sonst aus file.name/file_name). ansehen/herunterladen: ei
                 </p>
             </div>
         </div>
-        <div class="flex flex-wrap items-center gap-x-1 -ml-2 sm:ml-0 text-sm font-medium">
+        <div class="flex flex-wrap items-center gap-x-1 -ml-2.5 sm:ml-0 text-sm font-medium">
             {% if file.text_anfang.strip and "nicht barrierefrei" in name|lower %}{% partial text-button %}{% endif %}
             {% if ansehen %}{% with ansehen_url=ansehen quelle="" %}{% partial ansehen-button %}{% endwith %}
             {% elif not herunterladen and file.download_url or not herunterladen and file.access_url %}{% with ansehen_url=abruf quelle=file|dokument_im_ris %}{% partial ansehen-button %}{% endwith %}{% endif %}

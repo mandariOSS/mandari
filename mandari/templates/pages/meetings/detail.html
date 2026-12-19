@@ -25,7 +25,7 @@
         <c-insight.zurueck :ziel="insight_bereich_ziel" href="{% url 'insight_core:insight:meeting_list' %}">Sitzungen</c-insight.zurueck>
         <div class="flex flex-col sm:flex-row sm:items-start gap-4">
             <div class="flex-1 min-w-0">
-                <h1 class="max-w-4xl text-[1.75rem] sm:text-[2.25rem] leading-[1.12] font-bold tracking-[-0.02em] text-gray-900 dark:text-white wrap-break-word">{{ meeting.get_display_name }}</h1>
+                <h1 class="max-w-4xl text-[1.75rem] sm:text-[2.25rem] leading-tight font-semibold tracking-tight text-foreground wrap-break-word">{{ meeting.get_display_name }}</h1>
                 {% include "pages/meetings/_kopfzeile.html" %}
                 {# „Termin speichern“ für kommende Sitzungen (Issue #1274) und das Original im Ratsinformationssystem (#1259) #}
                 {% if termin_ics or source_url %}<div class="mt-5 flex flex-wrap items-center gap-2">{% if termin_ics %}<c-insight.kopf-aktion href="{{ termin_ics }}" icon="calendar-plus" download data-testid="termin-speichern">Termin speichern</c-insight.kopf-aktion>{% endif %}{% if source_url %}<c-insight.ris-link href="{{ source_url }}" />{% endif %}</div>{% endif %}
@@ -48,7 +48,7 @@
             <!-- Organizations / Gremien -->
             {% if meeting.organizations.all %}
             <div class="abschnitt">
-                <h3 class="text-[1.125rem] font-bold tracking-tight text-gray-900 dark:text-white">Gremien</h3>
+                <h3 class="text-base font-semibold text-foreground">Gremien</h3>
                 <ul class="mt-2 space-y-1">
                     {% for org in meeting.organizations.all %}
                     <li>

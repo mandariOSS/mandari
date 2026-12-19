@@ -122,7 +122,7 @@
         {% endif %}
         {% for num in organizations.paginator.page_range %}
             {% if organizations.number == num %}
-            <li><span class="px-4 py-2 rounded-lg bg-primary-500 text-white font-medium">{{ num }}</span></li>
+            <li><span class="px-4 py-2 rounded-lg bg-primary text-primary-foreground font-medium">{{ num }}</span></li>
             {% elif num > organizations.number|add:'-3' and num < organizations.number|add:'3' %}
             <li>
                 <a href="?page={{ num }}&tab={{ tab }}{% if search_query %}&q={{ search_query }}{% endif %}"

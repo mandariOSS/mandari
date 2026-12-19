@@ -15,7 +15,7 @@
      data-verify-url="{% url 'accounts:webauthn_login' %}"
      data-csrf="{{ csrf_token }}">
     <button type="button" data-webauthn-start
-            class="w-full rounded-xl bg-primary-600 px-4 py-3 text-base font-medium text-white hover:bg-primary-700 disabled:opacity-60">
+            class="w-full rounded-xl bg-primary px-4 py-3 text-base font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60">
         Mit Sicherheitsschlüssel anmelden
     </button>
     <p data-webauthn-status role="status" aria-live="polite" class="text-center text-sm text-gray-600 dark:text-gray-400"></p>

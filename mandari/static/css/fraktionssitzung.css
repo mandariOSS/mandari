@@ -125,11 +125,10 @@ body:has(.fs-unten) > div[role="status"].bg-amber-500 {
   font-weight: 400;
   color: var(--wf-text3);
 }
-/* Kennfarbe 600 auch im dunklen Modus: weiße Ziffer gut lesbar */
 .fs-stufen .aktuell .kreis {
-  background: rgb(var(--primary-600));
-  border-color: rgb(var(--primary-600));
-  color: #fff;
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-foreground);
 }
 .fs-stufen .aktuell .name,
 .fs-stufen .erledigt .name {
@@ -1415,7 +1414,7 @@ form.fs-beschluss {
 /* „Weiteres“: Links und aufklappbare Formulare mit kleinem Symbol */
 /* Neben der Liste der Sitzungen: jeder Abschnitt eine Karte statt einer zweiten Seitenleiste */
 .fs-liste-neben { display: grid; gap: 16px; align-content: start; padding: 20px 32px 48px 0; border-left: 0; background: none; }
-.fs-liste-neben > section { padding: 14px 16px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); box-shadow: var(--schatten-karte); }
+.fs-liste-neben > section { padding: 14px 16px 16px; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--card); box-shadow: 0 1px 2px rgb(0 0 0 / .05); }
 .fs-liste-neben > section > :is(h2:first-child, .fs-abschnitt-kopf:first-child h2) { margin-top: 0; }
 .fs-liste-neben > section > :last-child { margin-bottom: 0; }
 .fs-weiteres > li > a, .fs-weiteres > li > button, .fs-weiteres > li > details > summary {
@@ -1435,7 +1434,7 @@ form.fs-beschluss {
 .fs-liste-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 12px 0 4px; }
 .fs-liste-filter form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
 .fs-gruppe { font-size: 13px; font-weight: 600; color: var(--wf-text2); padding: 16px 0 6px; margin: 0; }
-.fs-sl { list-style: none; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--card); box-shadow: var(--schatten-karte); }
+.fs-sl { list-style: none; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--card); box-shadow: 0 1px 2px rgb(0 0 0 / .05); }
 .fs-sl > li {
   position: relative; display: grid; grid-template-columns: 6.5rem minmax(0, 1.6fr) minmax(0, 1.7fr); gap: 4px 16px;
   align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--wf-linie);
@@ -1461,7 +1460,7 @@ form.fs-beschluss {
 
 /* ---------- Planung: Tagesordnung als Liste ---------- */
 /* Jeder Teil ist eine Karte: Kopf auf gedämpfter Fläche, darunter die Zeilen (gestaltung.css) */
-.fs-teil { border: 1px solid var(--border); border-radius: 10px; background: var(--card); box-shadow: var(--schatten-karte); }
+.fs-teil { border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--card); box-shadow: 0 1px 2px rgb(0 0 0 / .05); }
 .fs-teil + .fs-teil { margin-top: 16px; }
 .fs-teil > .fs-teil-kopf { padding: 4px 12px; border-radius: 9px 9px 0 0; background: var(--muted); }
 .fs-teil > .fs-top-neu, .fs-teil .fs-top-zeile { padding-inline: 4px 12px; }
@@ -1532,7 +1531,7 @@ form.fs-beschluss {
 .fs-termin { margin: 6px 0 0; font-size: 14.5px; line-height: 1.55; }
 .fs-antwort-knoepfe { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 .fs-antwort-knoepfe .wf-knopf { height: 40px; padding: 0 16px; min-width: 7.5rem; }
-.fs-antwort-knoepfe .wf-knopf[aria-pressed="true"] { background: rgb(var(--primary-600)); border-color: rgb(var(--primary-600)); color: #fff; }
+.fs-antwort-knoepfe .wf-knopf[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
 .fs-antwort-knoepfe .rechts { margin-left: auto; display: flex; gap: 16px; align-items: center; font-size: 13.5px; }
 .fs-antwort-stand { margin: 12px 0 0; font-size: 14px; color: var(--wf-text2); }
 .fs-antwort-stand:empty { display: none; }
@@ -1545,7 +1544,7 @@ form.fs-beschluss {
 .fs-top-form-zeile select { flex: 0 1 18rem; min-width: 0; }
 .fs-meine-vs { list-style: none; margin: 10px 0 0; padding: 0; font-size: 13.5px; color: var(--wf-text2); }
 /* Rückmeldungen und Teilnahme als Tabelle (am Handy als Zeilen) */
-.fs-tln { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--card); box-shadow: var(--schatten-karte); }
+.fs-tln { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; overflow: hidden; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--card); box-shadow: 0 1px 2px rgb(0 0 0 / .05); }
 .fs-tln thead { background: var(--muted); }
 .fs-tln tr > :first-child { padding-left: 12px; }
 .fs-tln tbody:last-child > tr:last-child > td { border-bottom: 0; }
@@ -1586,7 +1585,7 @@ form.fs-beschluss {
 /* ---------- Protokoll nach der Sitzung ---------- */
 .fs-r-protokoll { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr) clamp(22rem, 24vw, 30rem); }
 .fs-dok-wrap { padding: 24px 32px 64px; min-width: 0; }
-.fs-prot-dok { max-width: 52rem; margin: 0 auto; padding: 24px 32px 32px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); box-shadow: var(--schatten-karte); font-size: 15px; line-height: 1.6; }
+.fs-prot-dok { max-width: 52rem; margin: 0 auto; padding: 24px 32px 32px; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--card); box-shadow: 0 1px 2px rgb(0 0 0 / .05); font-size: 15px; line-height: 1.6; }
 .fs-prot-teil { font-size: 13px; font-weight: 600; color: var(--wf-text2); margin: 28px 0 0; padding-bottom: 6px; border-bottom: 1px solid var(--wf-linie); display: flex; align-items: center; gap: 6px; }
 .fs-prot-teil svg { width: 14px; height: 14px; color: var(--wf-text3); }
 .fs-prot-top { padding: 14px 0 12px; border-bottom: 1px solid var(--wf-linie); scroll-margin-top: 112px; }
@@ -1644,7 +1643,7 @@ form.fs-beschluss {
 .fs-schritte > li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; padding: 6px 0; font-size: 13.5px; }
 .fs-schritte .kreis { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 600; border: 1.5px solid var(--wf-linie-stark); color: var(--wf-text2); background: var(--wf-flaeche); }
 .fs-schritte .kreis svg { width: 13px; height: 13px; }
-.fs-schritte .aktuell .kreis { background: rgb(var(--primary-600)); border-color: rgb(var(--primary-600)); color: #fff; }
+.fs-schritte .aktuell .kreis { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
 .fs-schritte .erledigt .kreis { border-color: var(--wf-zust); color: var(--wf-zust); }
 .fs-schritte b { display: block; font-weight: 600; }
 .fs-schritte small { display: block; margin-top: 2px; line-height: 1.45; color: var(--wf-text2); font-size: 12.5px; }
@@ -1728,7 +1727,7 @@ form.fs-beschluss {
 .fs-einst-hinweis { margin: 16px 0 0; padding: 10px 12px; background: var(--wf-work-flaeche); border-radius: 6px; font-size: 14px; max-width: 60rem; }
 .fs-einst-raster { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; max-width: 128rem; }
 .fs-einst-spalte { min-width: 0; overflow-wrap: anywhere; }
-.fs-einst-spalte section { margin-bottom: 16px; padding: 16px 20px 20px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); box-shadow: var(--schatten-karte); }
+.fs-einst-spalte section { margin-bottom: 16px; padding: 16px 20px 20px; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--card); box-shadow: 0 1px 2px rgb(0 0 0 / .05); }
 .fs-einst-spalte section section { margin: 0; padding: 12px 0 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .fs-einst-spalte h2 { font-size: 16px; font-weight: 600; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 0 0 6px; }
 .fs-einst-spalte p { font-size: 14px; line-height: 1.55; margin: 8px 0 0; max-width: 52rem; }
@@ -1759,7 +1758,7 @@ form.fs-beschluss {
 .fs-schalter .spur { position: relative; width: 32px; height: 18px; border-radius: 9px; background: var(--wf-linie-stark); flex: none; transition: background-color .15s; }
 .fs-schalter .spur::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(17, 24, 39, .25); transition: transform .15s; }
 .fs-schalter[aria-checked="true"] .spur { background: var(--wf-work); }
-.fs-schalter[aria-checked="true"] .spur::after { transform: translateX(14px); }
+.fs-schalter[aria-checked="true"] .spur::after { transform: translateX(14px); background: var(--primary-foreground); }
 .fs-schalter:disabled { cursor: default; opacity: .6; }
 /* Pausen einer Reihe */
 .fs-pausen { list-style: none; margin: 4px 0 0; padding: 0; }
@@ -1781,7 +1780,7 @@ form.fs-beschluss {
 .fs-schalter { position: relative; }
 .fs-schalter > input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: inherit; z-index: 1; }
 .fs-schalter > input:checked + .spur { background: var(--wf-work); }
-.fs-schalter > input:checked + .spur::after { transform: translateX(14px); }
+.fs-schalter > input:checked + .spur::after { transform: translateX(14px); background: var(--primary-foreground); }
 .fs-schalter > input:focus-visible + .spur { outline: 2px solid var(--wf-work); outline-offset: 2px; }
 .fs-schalter:has(> input:disabled) { cursor: default; opacity: .6; }
 .fs-radios label { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; cursor: pointer; }

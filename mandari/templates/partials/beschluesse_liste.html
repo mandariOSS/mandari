@@ -9,15 +9,14 @@ für Screenreader) steht je Eintrag Etikett, Titel, Absender; am Handy rücken d
 {% endcomment %}
 {% if nur_liste %}<span id="filter-zahl" hx-swap-oob="true">{% if filter_zahl %} ({{ filter_zahl }}){% endif %}</span>{% endif %}
 {% if active_body %}
-<div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
     <p class="text-[1.0625rem] text-gray-800 dark:text-gray-200">
         {% if anzahl %}<strong class="font-semibold text-gray-900 dark:text-white">{{ anzahl }} Ergebnis{{ anzahl|pluralize:"se" }}</strong> in {{ page_obj.paginator.count }} Sitzung{{ page_obj.paginator.count|pluralize:"en" }} {{ zeitraum.text }}<span class="max-lg:hidden">, ohne Formalien wie Tagesordnung und Niederschrift</span>{% else %}<strong class="font-semibold text-gray-900 dark:text-white">Keine Ergebnisse</strong> {{ zeitraum.text }}{% endif %}
     </p>
-    <p class="flex flex-wrap items-center gap-x-5 text-[0.9375rem]">
-        <a href="{{ link_auswahl }}" data-action="copy-link" data-target="#link-meldung" data-copied="Link kopiert. Wer ihn öffnet, sieht dieselbe Auswahl."
-           class="inline-flex min-h-11 items-center gap-2 font-medium text-primary-700 dark:text-primary-300 underline-offset-4 hover:underline"><i data-lucide="link" class="w-4 h-4" aria-hidden="true"></i><span class="max-lg:hidden">Link zu dieser Auswahl kopieren</span><span class="lg:hidden">Link kopieren</span></a>
-        {% if feed_url %}<a href="{{ feed_url }}" class="inline-flex min-h-11 items-center gap-2 font-medium text-primary-700 dark:text-primary-300 underline-offset-4 hover:underline"><i data-lucide="rss" class="w-4 h-4" aria-hidden="true"></i><span class="max-lg:hidden">Als RSS abonnieren</span><span class="lg:hidden">RSS</span></a>{% endif %}
-        {% if auswahl.gefiltert %}<a href="{{ request.path }}" class="inline-flex min-h-11 items-center font-medium text-gray-700 dark:text-gray-300 underline underline-offset-4 hover:text-gray-900 dark:hover:text-white">Filter zurücksetzen</a>{% endif %}
+    <p class="flex flex-wrap items-center gap-2">
+        <c-insight.kopf-aktion href="{{ link_auswahl }}" icon="link" kurz="Link kopieren" data-action="copy-link" data-target="#link-meldung" data-copied="Link kopiert. Wer ihn öffnet, sieht dieselbe Auswahl.">Link zu dieser Auswahl kopieren</c-insight.kopf-aktion>
+        {% if feed_url %}<c-insight.kopf-aktion href="{{ feed_url }}" icon="rss" kurz="RSS">Als RSS abonnieren</c-insight.kopf-aktion>{% endif %}
+        {% if auswahl.gefiltert %}<a href="{{ request.path }}" class="inline-flex min-h-9 pointer-coarse:min-h-11 items-center rounded-md px-3 text-sm font-medium text-foreground hover:bg-accent">Filter zurücksetzen</a>{% endif %}
     </p>
 </div>
 <p id="link-meldung" role="status" class="text-[0.9375rem] text-primary-800 dark:text-primary-200"></p>

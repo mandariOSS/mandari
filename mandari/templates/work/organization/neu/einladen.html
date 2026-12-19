@@ -52,9 +52,9 @@ Kontext: MemberInviteView.
             </c-rahmen.abschnitt>
         </div>
         {% idempotenzschluessel %}
-        <div class="mt-8 flex flex-wrap items-center gap-4">
+        <div class="mt-8 flex flex-wrap items-center gap-2">
             <c-ui.button type="submit" size="sm" icon="send">Einladung senden</c-ui.button>
-            <c-ui.textlink href="{% url 'work:members' org_slug=organization.slug %}" class="text-sm">Abbrechen</c-ui.textlink>
+            <c-ui.button variant="secondary" size="sm" href="{% url 'work:members' org_slug=organization.slug %}" immer="1">Abbrechen</c-ui.button>
         </div>
     </form>
 </div>

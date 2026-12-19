@@ -23,13 +23,13 @@ Seitenwahl; rechts „Ordner anlegen“ als ruhiges Formular, nur mit einem Bear
                 <option value="">Alle Akten</option>
                 {% for wert, text in arten %}<option value="{{ wert }}"{% if art == wert %} selected{% endif %}>{{ text }}</option>{% endfor %}
             </c-form.select>
-            <c-ui.button type="submit" variant="secondary" size="sm">Filtern</c-ui.button>
+            <c-ui.button type="submit" variant="secondary">Filtern</c-ui.button>
         </c-form.reihe>
 
         {% if akten %}
         <c-rahmen.liste class="mt-4" data-testid="aktenliste">
             {% for zeile in akten %}
-            <li class="relative py-2.5 hover:bg-band-grau/60">
+            <li class="relative py-2.5 hover:bg-muted/50">
                 <a href="{% url 'session:ablage_akte' tenant_slug=tenant_slug akte_id=zeile.akte.id %}" class="font-medium text-gray-900 dark:text-white hover:underline underline-offset-4 wrap-break-word after:absolute after:inset-0">{{ zeile.titel|default:"Ohne Titel" }}</a>
                 <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ zeile.art_text }}{% if zeile.aktenzeichen %} · <span class="tabular-nums">{{ zeile.aktenzeichen }}</span>{% endif %}{% if zeile.akte.dms_kennung %} · im DMS{% endif %}</p>
             </li>

@@ -47,7 +47,7 @@ Kontext: apps/work/meetings/neu.sitzungen; die bisherige Seite bleibt work/meeti
         {% for committee in all_committees %}<option value="{{ committee.id }}" {% if committee_filter == committee.id|stringformat:'s' %}selected{% endif %}>{{ committee.name }}</option>{% endfor %}
     </c-form.select>
     {% endif %}
-    <noscript><c-ui.button type="submit" size="sm" variant="secondary">Anwenden</c-ui.button></noscript>
+    <noscript><c-ui.button type="submit" variant="secondary">Anwenden</c-ui.button></noscript>
 </form>
 
 {% if meetings %}

@@ -86,7 +86,7 @@
         {% endif %}
         {% for num in persons.paginator.page_range %}
             {% if persons.number == num %}
-            <li><span class="px-4 py-2 rounded-lg bg-primary-500 text-white font-medium">{{ num }}</span></li>
+            <li><span class="px-4 py-2 rounded-lg bg-primary text-primary-foreground font-medium">{{ num }}</span></li>
             {% elif num > persons.number|add:'-3' and num < persons.number|add:'3' %}
             <li>
                 <a href="?page={{ num }}{% if search_query %}&q={{ search_query }}{% endif %}"

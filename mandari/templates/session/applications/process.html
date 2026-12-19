@@ -64,7 +64,7 @@
     <!-- Formular -->
     <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
         <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
-            <h1 class="text-xl font-bold text-gray-900 dark:text-white">Antrag bearbeiten</h1>
+            <h1 class="text-xl font-semibold text-foreground">Antrag bearbeiten</h1>
         </div>
 
         <form method="post" class="p-6 space-y-6">
@@ -97,7 +97,7 @@
                     {% for value, label in status_steps %}
                     <div class="flex items-center gap-1 shrink-0">
                         <div class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold
-                            {% if value == current_status %}bg-primary-600 text-white
+                            {% if value == current_status %}bg-primary text-primary-foreground
                             {% elif value == 'submitted' and current_status != 'submitted' %}bg-green-500 text-white
                             {% else %}bg-gray-200 dark:bg-gray-700 text-gray-500 dark:text-gray-400{% endif %}">
                             {% if value == current_status %}
@@ -157,7 +157,7 @@
                     Abbrechen
                 </a>
                 <button type="submit"
-                        class="inline-flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white font-medium rounded-lg transition-colors">
+                        class="inline-flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground font-medium rounded-lg transition-colors">
                     <i data-lucide="save" class="w-5 h-5"></i>
                     Speichern
                 </button>

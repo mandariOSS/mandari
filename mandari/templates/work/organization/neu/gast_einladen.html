@@ -79,13 +79,13 @@ Dokumente und Ordner zum sofortigen Freigeben, Notiz. Felder, Ziel und die Sperr
                 </c-rahmen.abschnitt>
             </div>
         </div>
-        <div class="mt-8 flex flex-wrap items-center gap-4">
+        <div class="mt-8 flex flex-wrap items-center gap-2">
             {% if guest_limit_reached %}
             <c-ui.button type="submit" size="sm" icon="user-round-plus" disabled>Gastzugang einrichten</c-ui.button>
             {% else %}
             <c-ui.button type="submit" size="sm" icon="user-round-plus">Gastzugang einrichten</c-ui.button>
             {% endif %}
-            <c-ui.textlink href="{% url 'work:members' org_slug=organization.slug %}" class="text-sm">Abbrechen</c-ui.textlink>
+            <c-ui.button variant="secondary" size="sm" href="{% url 'work:members' org_slug=organization.slug %}" immer="1">Abbrechen</c-ui.button>
         </div>
     </form>
 </div>

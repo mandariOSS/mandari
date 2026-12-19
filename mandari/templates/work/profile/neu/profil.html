@@ -24,7 +24,7 @@ als Text statt farbiger Pillen. Kontext: ProfileView; die bisherige Seite bleibt
                 {% if request.user.avatar %}
                 <img src="{{ request.user.avatar.url }}" alt="Profilbild" class="w-16 h-16 rounded-full object-cover" x-show="!vorschau">
                 {% else %}
-                <span class="w-16 h-16 rounded-full bg-band-grau inline-flex items-center justify-center text-xl font-semibold text-gray-700 dark:text-gray-300" x-show="!vorschau" aria-hidden="true">{% if request.user.get_initials %}{{ request.user.get_initials }}{% else %}{{ request.user.email|slice:":2"|upper }}{% endif %}</span>
+                <span class="w-16 h-16 rounded-full bg-muted inline-flex items-center justify-center text-xl font-semibold text-gray-700 dark:text-gray-300" x-show="!vorschau" aria-hidden="true">{% if request.user.get_initials %}{{ request.user.get_initials }}{% else %}{{ request.user.email|slice:":2"|upper }}{% endif %}</span>
                 {% endif %}
                 <img :src="vorschau" alt="Vorschau des neuen Profilbilds" class="w-16 h-16 rounded-full object-cover" x-show="vorschau" x-cloak>
                 <div>

@@ -6,9 +6,9 @@ Titel ohne Absender und die Fraktionskürzel daneben (c-insight.absender, Issue 
 Linien nur zwischen Einträgen derselben Spalte.
 {% endcomment %}
 <section aria-labelledby="zuletzt-beschlossen" class="abschnitt lg:col-span-2 min-[1600px]:col-span-1">
-    <div class="flex items-baseline justify-between gap-4">
+    <div class="flex items-center justify-between gap-4">
         <h2 id="zuletzt-beschlossen" class="abschnitt-titel">Zuletzt beschlossen</h2>
-        <a href="{% insight_url 'decision_list' %}" class="shrink-0 text-[0.95rem] font-medium text-primary-700 dark:text-primary-300 underline-offset-4 hover:underline">Alle Beschlüsse</a>
+        <span class="karte-aktion"><a href="{% insight_url 'decision_list' %}">Alle Beschlüsse</a></span>
     </div>
     <ul class="liste mt-3 lg:grid lg:grid-cols-2 min-[1600px]:block lg:max-[1599px]:[&>li:nth-child(2)]:border-t-0!">
         {% for item in recent_decisions %}

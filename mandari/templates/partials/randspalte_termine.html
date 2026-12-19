@@ -3,7 +3,7 @@ Nächste Sitzungen in der Randspalte einer Detailseite (Issue #841). Parameter: 
 titel_id, mit_gremium (Personenseite: Gremium statt Ort, denn der Ort steht auf der Sitzungsseite).
 {% endcomment %}
 <section aria-labelledby="{{ titel_id }}" class="abschnitt">
-    <h2 id="{{ titel_id }}" class="text-[1.125rem] font-bold tracking-tight text-gray-900 dark:text-white">Nächste Sitzungen</h2>
+    <h2 id="{{ titel_id }}" class="text-base font-semibold text-foreground">Nächste Sitzungen</h2>
     <ul class="liste mt-3">
         {% for meeting in sitzungen|slice:":3" %}
         <li>

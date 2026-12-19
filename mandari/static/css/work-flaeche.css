@@ -4,75 +4,67 @@
    Tagesordnungszeilen, „Im Beratungsverlauf“ (Cotton-Baustein c-work.beratungsverlauf), Aufgabenlisten,
    Werkzeugleisten, die Leiste unten mit dem TOP-Wechsel und Dialoge (Inhalt von c-ui.alpine-modal).
    Die Seiten setzen die Klasse `wf` an ihre Wurzel (Farben, Fokus); ihre eigenen Dateien regeln nur noch Aufbau,
-   Breiten und was es nur dort gibt. Maße nach „Gestalten ohne KI-Slop“ (Arbeitsplattform): Bedienschrift 13–14 px,
-   Bedienelemente 32 px (28 px in Leisten), Icons 16 px, Radius 4–6 px, Linien nur zum Trennen. */
+   Breiten und was es nur dort gibt. Farben, Rundungen und Maße wie shadcn/ui (gestaltung.css): Bedienschrift 14 px,
+   Bedienelemente 32 px (28 px in Leisten), Icons 16 px. */
 /* Feste Kopfzeile (48 px): Sprungziele und Felder, zu denen gescrollt wird (Fokus per Tastatur, Fehler), landen
    darunter statt verdeckt (WCAG 2.4.11, aufgefallen mit #1230) */
 html[data-rahmen="neu"] {
-  scroll-padding-top: calc(3.5rem + env(safe-area-inset-top));
+  scroll-padding-top: calc(4rem + env(safe-area-inset-top));
 }
 
 /* ---------- Farben ---------- */
 .wf {
-  --wf-tinte: #1f2430;
-  --wf-text2: #535a68;
-  --wf-text3: #687080;
+  --wf-tinte: var(--foreground);
+  --wf-text2: var(--muted-foreground);
+  --wf-text3: var(--muted-foreground);
   --wf-linie: var(--border);
   --wf-linie-stark: var(--border-strong);
   --wf-flaeche: var(--card);
   --wf-grau: var(--muted);
   --wf-grau-hell: var(--accent);
   --wf-papier: var(--background);
-  --wf-work: rgb(var(--primary-600));
-  --wf-work-text: rgb(var(--primary-700));
-  --wf-work-flaeche: rgb(var(--primary-50));
+  --wf-work: var(--primary);
+  --wf-work-text: var(--foreground);
+  --wf-work-flaeche: var(--accent);
   --wf-zust: #15803d;
   --wf-abl: #b91c1c;
   --wf-enth: #b45309;
-  --wf-andere: #475569;
-  --wf-offen: #9aa1ad;
+  --wf-andere: var(--color-gray-500);
+  --wf-offen: var(--color-gray-400);
   --wf-warn: #92400e;
   --wf-warn-flaeche: #fffbeb;
   color: var(--wf-tinte);
 }
 .dark .wf {
-  --wf-tinte: #f3f4f6;
-  --wf-text2: #a3a3a3;
-  --wf-text3: #8f8f8f;
-  --wf-work: rgb(var(--primary-400));
-  --wf-work-text: rgb(var(--primary-300));
-  --wf-work-flaeche: rgb(var(--primary-900) / .45);
   --wf-zust: #4ade80;
   --wf-abl: #f87171;
   --wf-enth: #fbbf24;
-  --wf-andere: #94a3b8;
-  --wf-offen: #6b7280;
   --wf-warn: #fcd34d;
   --wf-warn-flaeche: rgb(120 53 15 / .25);
 }
-.wf :focus-visible { outline: 2px solid var(--wf-work); outline-offset: 2px; border-radius: 4px; }
+.wf :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
 /* Nur per Skript fokussierte Ziele (Überschrift einer neuen KI-Antwort, tabindex=-1) sind keine Bedienelemente: kein Rahmen */
 .wf [tabindex="-1"]:focus-visible { outline: none; }
 
 /* ---------- Knöpfe und Textlinks ---------- */
 .wf-knopf {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px;
-  border-radius: 6px; border: 1px solid var(--wf-linie-stark); background: var(--wf-flaeche); color: var(--wf-tinte);
-  font-size: 13.5px; font-weight: 500; white-space: nowrap; text-decoration: none; cursor: pointer;
+  border-radius: calc(var(--radius) - 2px); border: 1px solid var(--wf-linie-stark); background: var(--wf-flaeche); color: var(--wf-tinte);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .05); font-size: 14px; font-weight: 500; white-space: nowrap; text-decoration: none; cursor: pointer;
 }
 .wf-knopf:hover:not(:disabled) { background: var(--wf-grau-hell); }
 .wf-knopf:disabled { opacity: .45; cursor: default; }
 .wf-knopf svg { width: 16px; height: 16px; flex: none; }
-.wf-knopf.wf-leise { border-color: transparent; background: transparent; }
+.wf-knopf.wf-leise { border-color: transparent; background: transparent; box-shadow: none; }
 .wf-knopf.wf-leise:hover:not(:disabled) { background: var(--wf-grau-hell); }
 .wf-knopf.wf-ik { width: 32px; padding: 0; }
 /* In Leisten: 28 px */
 .wf-knopf.wf-klein { height: 28px; min-width: 28px; padding: 0 8px; font-size: 13px; }
 .wf-knopf.wf-klein.wf-ik { width: 28px; padding: 0; }
 .wf-knopf[aria-pressed="true"], .wf-knopf[aria-expanded="true"] { background: var(--wf-work-flaeche); color: var(--wf-work-text); }
-/* Die eine Hauptaktion eines Bereichs; auch im dunklen Modus Kennfarbe 600 (weiße Schrift 6 : 1) */
-.wf-knopf.wf-haupt { background: rgb(var(--primary-600)); border-color: rgb(var(--primary-600)); color: #fff; font-weight: 600; }
-.wf-knopf.wf-haupt:hover:not(:disabled) { background: rgb(var(--primary-700)); }
+/* Die eine Hauptaktion eines Bereichs (Button, variant="default") */
+.wf-knopf.wf-haupt { background: var(--primary); border-color: transparent; color: var(--primary-foreground); }
+.wf-knopf.wf-haupt:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 90%, transparent); }
 /* Textlink und Knöpfe im Linkstil („Mehr“, „Ändern“): wie der Textlink von Insight (c-suche.textlink) */
 .wf-textlink {
   color: var(--wf-work-text); font-weight: 500; text-decoration: underline; text-underline-offset: 4px;
@@ -85,16 +77,16 @@ html[data-rahmen="neu"] {
 
 /* ---------- Eingaben ---------- */
 .wf-eingabe {
-  min-width: 0; border: 1px solid var(--input); border-radius: 6px; background-color: var(--wf-flaeche);
-  color: inherit; font-size: 14px;
+  min-width: 0; border: 1px solid var(--input); border-radius: calc(var(--radius) - 2px); background-color: var(--wf-flaeche);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .05); color: inherit; font-size: 14px;
 }
 input.wf-eingabe { height: 32px; padding: 0 10px; }
 textarea.wf-eingabe { width: 100%; padding: 8px 10px; line-height: 1.55; resize: vertical; display: block; }
 .wf-eingabe::placeholder { color: var(--wf-text3); }
-.wf-eingabe:focus { outline: none; border-color: var(--wf-work); box-shadow: 0 0 0 1px var(--wf-work); }
+.wf-eingabe:focus { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 50%, transparent); }
 select.wf-auswahl {
   height: 32px; padding: 0 28px 0 10px; appearance: none; -webkit-appearance: none; cursor: pointer;
-  background: var(--wf-flaeche) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23687080' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 8px center / 14px;
+  background: var(--wf-flaeche) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23737373' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 8px center / 14px;
 }
 select.wf-auswahl.klein { height: 28px; font-size: 12.5px; }
 select.wf-auswahl.gewaehlt { border-color: var(--wf-work); background-color: var(--wf-work-flaeche); font-weight: 600; }
@@ -111,13 +103,13 @@ select.wf-auswahl.gewaehlt { border-color: var(--wf-work); background-color: var
 /* ---------- Menüs (Weitere Aktionen, weitere Unterlagen, Unterlage hinzufügen) ---------- */
 .wf-menue-anker { position: relative; display: flex; align-items: center; }
 .wf-menue {
-  position: absolute; top: calc(100% + 4px); left: 0; min-width: 14rem; max-width: 22rem; padding: 4px 0; z-index: 70;
-  background: var(--wf-flaeche); border: 1px solid var(--wf-linie); border-radius: 8px; box-shadow: 0 8px 24px rgba(17, 24, 39, .12);
+  position: absolute; top: calc(100% + 4px); left: 0; min-width: 14rem; max-width: 22rem; padding: 4px; z-index: 70;
+  background: var(--popover); border: 1px solid var(--wf-linie); border-radius: calc(var(--radius) - 2px); box-shadow: 0 4px 6px -1px rgb(0 0 0 / .1), 0 2px 4px -2px rgb(0 0 0 / .1);
 }
 .wf-menue.rechts { left: auto; right: 0; }
 .wf-menue > [role^="menuitem"] {
-  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 6px 12px; border: 0; background: none;
-  font-size: 13.5px; text-align: left; color: inherit; text-decoration: none; cursor: pointer;
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 6px 8px; border: 0; border-radius: calc(var(--radius) - 4px); background: none;
+  font-size: 14px; text-align: left; color: inherit; text-decoration: none; cursor: pointer;
 }
 .wf-menue > [role^="menuitem"]:hover, .wf-menue > [role^="menuitem"]:focus { background: var(--wf-grau-hell); outline: none; }
 .wf-menue > [aria-checked="true"] { font-weight: 600; }
@@ -218,7 +210,7 @@ select.wf-auswahl.gewaehlt { border-color: var(--wf-work); background-color: var
 .wf-nachbarn { display: flex; gap: 4px; flex: 0 1 auto; min-width: 0; }
 .wf-nachbar {
   display: flex; align-items: center; gap: 6px; height: 40px; min-width: 0; padding: 0 10px 0 6px; text-align: left;
-  border: 1px solid transparent; border-radius: 6px; background: none; color: var(--wf-tinte); text-decoration: none; cursor: pointer;
+  border: 1px solid transparent; border-radius: calc(var(--radius) - 2px); background: none; color: var(--wf-tinte); text-decoration: none; cursor: pointer;
 }
 .wf-nachbar.weiter { padding: 0 6px 0 10px; }
 .wf-nachbar:hover:not(:disabled) { background: var(--wf-grau-hell); }
@@ -251,7 +243,7 @@ select.wf-auswahl.gewaehlt { border-color: var(--wf-work); background-color: var
    (sup a), Platzhalter für den Menschen sind hinterlegt (mark). Ein Absatz, den der Mensch prüfen muss, trägt einen
    Strich am Rand, der Grund steht darunter. */
 .wf-blatt {
-  max-width: 46rem; padding: 24px 28px; border: 1px solid var(--wf-linie-stark); border-radius: 6px;
+  max-width: 46rem; padding: 24px 28px; border: 1px solid var(--wf-linie); border-radius: calc(var(--radius) + 4px);
   background: var(--wf-flaeche); font-size: 15px; line-height: 1.6; overflow-wrap: anywhere;
 }
 .wf-blatt-text > * + * { margin-top: 12px; }

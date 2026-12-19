@@ -53,13 +53,13 @@ can_manage_contacts, motion_content
                 Empfängern ein. Übermittelt werden der Antragstext als PDF, die aufgeführten Anhänge, das Anschreiben sowie mein Name
                 und meine E-Mail-Adresse als Ansprechperson (Antworten gehen an mich). Das Dokument wechselt in den Status „Eingereicht“.
             </c-form.checkbox>
-            <div class="mt-4 flex flex-wrap items-center gap-4">
+            <div class="mt-4 flex flex-wrap items-center gap-2">
                 {% if email_can_submit %}
                 <c-ui.button type="submit" size="sm" icon="send">Per E-Mail einreichen</c-ui.button>
                 {% else %}
                 <c-ui.button type="submit" size="sm" icon="send" disabled>Per E-Mail einreichen</c-ui.button>
                 {% endif %}
-                <c-ui.textlink href="{% url 'work:document_editor' org_slug=organization.slug motion_id=motion.id %}" class="text-sm">Abbrechen</c-ui.textlink>
+                <c-ui.button variant="secondary" size="sm" href="{% url 'work:document_editor' org_slug=organization.slug motion_id=motion.id %}" immer="1">Abbrechen</c-ui.button>
             </div>
         </div>
     </div>

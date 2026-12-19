@@ -100,9 +100,9 @@ Kontext: TaskCreateView; die bisherige Seite bleibt work/tasks/create.html.
         <input type="hidden" name="tags" :value="tagsJson">
     </fieldset>
 
-    <div class="flex flex-wrap items-center gap-4 pt-2">
+    <div class="flex flex-wrap items-center gap-2 pt-2">
         <c-ui.button type="submit" icon="check">Aufgabe erstellen</c-ui.button>
-        <c-ui.textlink href="{% url 'work:tasks' org_slug=organization.slug %}" class="text-sm">Abbrechen</c-ui.textlink>
+        <c-ui.button variant="secondary" size="sm" href="{% url 'work:tasks' org_slug=organization.slug %}" immer="1">Abbrechen</c-ui.button>
     </div>
 </form>
 {% endblock %}

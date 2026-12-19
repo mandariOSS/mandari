@@ -26,7 +26,7 @@ Kontext: apps/work/ris/neu.gremien; die bisherige Seite bleibt work/ris/organiza
     <form method="get" role="search" class="flex items-center gap-2 w-full sm:w-auto">
         <input type="hidden" name="tab" value="{{ tab }}">
         <c-form.suche id="gremien-suche" wert="{{ search_query|default:'' }}" label="Gremium suchen" platzhalter="Gremium suchen" class="flex-1 sm:w-72" />
-        <c-ui.button type="submit" size="sm">Suchen</c-ui.button>
+        <c-ui.button type="submit">Suchen</c-ui.button>
     </form>
 </div>
 

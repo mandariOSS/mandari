@@ -39,12 +39,12 @@ eine Werkzeugleiste, links die Gliederung mit den Pflichtabschnitten. Alpine-Kom
                 <span x-show="pflichtText" x-cloak x-text="pflichtText" class="text-amber-800 dark:text-amber-300"></span>
             </p>
         </div>
-        <button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-md px-2 hover:bg-band-grau focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600"
+        <button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-md px-2 hover:bg-accent focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600"
                 @click="ansichtWechseln()" :aria-pressed="seitenansicht.toString()" title="Seiten wie im PDF oder nur den Text zeigen">
             <i data-lucide="file-text" class="w-4 h-4" aria-hidden="true"></i><span class="hidden sm:inline">Seiten</span>
         </button>
         <div class="relative" x-data="{ offen: false }" @keydown.escape="offen = false" @click.outside="offen = false">
-            <button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-md px-2 hover:bg-band-grau focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600"
+            <button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-md px-2 hover:bg-accent focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600"
                     @click="offen = !offen" :aria-expanded="offen.toString()" aria-controls="vorlage-herunterladen" aria-haspopup="true">
                 <i data-lucide="download" class="w-4 h-4" aria-hidden="true"></i><span class="hidden sm:inline">Herunterladen</span>
             </button>
@@ -59,9 +59,9 @@ eine Werkzeugleiste, links die Gliederung mit den Pflichtabschnitten. Alpine-Kom
     </div>
 
     {% if gesperrt %}
-    <p class="m-0 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 bg-band-grau">Die Vorlage ist zur Freigabe vorgelegt oder freigegeben. Der Text lässt sich nur noch lesen.</p>
+    <p class="m-0 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 bg-muted">Die Vorlage ist zur Freigabe vorgelegt oder freigegeben. Der Text lässt sich nur noch lesen.</p>
     {% endif %}
-    <p x-show="sperrgrund" x-cloak x-text="sperrgrund" role="alert" class="m-0 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 bg-band-grau"></p>
+    <p x-show="sperrgrund" x-cloak x-text="sperrgrund" role="alert" class="m-0 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 bg-muted"></p>
 
     {% if bearbeitbar %}
     {# Eine Werkzeugleiste (40 px); am Handy scrollt sie waagerecht #}
@@ -70,25 +70,25 @@ eine Werkzeugleiste, links die Gliederung mit den Pflichtabschnitten. Alpine-Kom
             <c-ui.symbolknopf icon="undo-2" titel="Rückgängig (Strg+Z)" @click="format('rueckgaengig')" />
             <c-ui.symbolknopf icon="redo-2" titel="Wiederholen (Strg+Y)" @click="format('wiederholen')" />
             <span class="mx-1 h-5 w-px shrink-0 bg-gray-200 dark:bg-gray-700" aria-hidden="true"></span>
-            <c-ui.symbolknopf icon="bold" titel="Fett (Strg+B)" @click="format('fett')" ::aria-pressed="fett.toString()" ::class="fett && 'bg-band-grau'" />
-            <c-ui.symbolknopf icon="italic" titel="Kursiv (Strg+I)" @click="format('kursiv')" ::aria-pressed="kursiv.toString()" ::class="kursiv && 'bg-band-grau'" />
-            <c-ui.symbolknopf icon="underline" titel="Unterstrichen (Strg+U)" @click="format('unterstrichen')" ::aria-pressed="unterstrichen.toString()" ::class="unterstrichen && 'bg-band-grau'" />
+            <c-ui.symbolknopf icon="bold" titel="Fett (Strg+B)" @click="format('fett')" ::aria-pressed="fett.toString()" ::class="fett && 'bg-muted'" />
+            <c-ui.symbolknopf icon="italic" titel="Kursiv (Strg+I)" @click="format('kursiv')" ::aria-pressed="kursiv.toString()" ::class="kursiv && 'bg-muted'" />
+            <c-ui.symbolknopf icon="underline" titel="Unterstrichen (Strg+U)" @click="format('unterstrichen')" ::aria-pressed="unterstrichen.toString()" ::class="unterstrichen && 'bg-muted'" />
             <span class="mx-1 h-5 w-px shrink-0 bg-gray-200 dark:bg-gray-700" aria-hidden="true"></span>
-            <c-ui.symbolknopf icon="list" titel="Aufzählung" @click="format('aufzaehlung')" ::aria-pressed="aufzaehlung.toString()" ::class="aufzaehlung && 'bg-band-grau'" />
-            <c-ui.symbolknopf icon="list-ordered" titel="Nummerierung" @click="format('nummerierung')" ::aria-pressed="nummerierung.toString()" ::class="nummerierung && 'bg-band-grau'" />
+            <c-ui.symbolknopf icon="list" titel="Aufzählung" @click="format('aufzaehlung')" ::aria-pressed="aufzaehlung.toString()" ::class="aufzaehlung && 'bg-muted'" />
+            <c-ui.symbolknopf icon="list-ordered" titel="Nummerierung" @click="format('nummerierung')" ::aria-pressed="nummerierung.toString()" ::class="nummerierung && 'bg-muted'" />
             <c-ui.symbolknopf icon="table" titel="Tabelle einfügen" @click="format('tabelle')" />
             <span class="mx-1 h-5 w-px shrink-0 bg-gray-200 dark:bg-gray-700" aria-hidden="true"></span>
-            <button type="button" class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 hover:bg-band-grau focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600"
+            <button type="button" class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 hover:bg-accent focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600"
                     @click="menueUmschalten('platzhalter')" :aria-expanded="(menue === 'platzhalter').toString()" aria-controls="vorlage-platzhalter" aria-haspopup="true">
                 <i data-lucide="braces" class="w-4 h-4" aria-hidden="true"></i>Platzhalter
             </button>
             {% if editor_daten.bausteine %}
-            <button type="button" class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 hover:bg-band-grau focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600"
+            <button type="button" class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 hover:bg-accent focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600"
                     @click="menueUmschalten('bausteine')" :aria-expanded="(menue === 'bausteine').toString()" aria-controls="vorlage-bausteine" aria-haspopup="true">
                 <i data-lucide="text-quote" class="w-4 h-4" aria-hidden="true"></i>Textbausteine
             </button>
             {% endif %}
-            <button type="button" class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 hover:bg-band-grau focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600 disabled:opacity-50"
+            <button type="button" class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 hover:bg-accent focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600 disabled:opacity-50"
                     @click="wordWaehlen()" :disabled="importLaeuft" title="Text aus einer Word-Datei übernehmen">
                 <i data-lucide="file-up" class="w-4 h-4" aria-hidden="true"></i>Word-Datei
             </button>
@@ -97,7 +97,7 @@ eine Werkzeugleiste, links die Gliederung mit den Pflichtabschnitten. Alpine-Kom
         <div id="vorlage-platzhalter" x-show="menue === 'platzhalter'" x-cloak role="menu" aria-label="Platzhalter einfügen"
              class="absolute left-0 top-full z-40 mt-1 max-h-80 w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg bg-band-hell py-1.5 shadow-xl ring-1 ring-gray-900/10 dark:ring-white/10">
             <template x-for="eintrag in platzhalter" :key="eintrag.key">
-                <button type="button" role="menuitem" class="flex w-full items-baseline justify-between gap-3 px-3 py-1.5 text-left hover:bg-band-grau focus:bg-band-grau focus:outline-hidden"
+                <button type="button" role="menuitem" class="flex w-full items-baseline justify-between gap-3 px-3 py-1.5 text-left hover:bg-accent focus:bg-band-grau focus:outline-hidden"
                         @click="platzhalterEinfuegen(eintrag.key)">
                     <span x-text="eintrag.label"></span><span class="truncate text-xs text-gray-600 dark:text-gray-400" x-text="eintrag.wert || 'noch leer'"></span>
                 </button>
@@ -106,7 +106,7 @@ eine Werkzeugleiste, links die Gliederung mit den Pflichtabschnitten. Alpine-Kom
         <div id="vorlage-bausteine" x-show="menue === 'bausteine'" x-cloak role="menu" aria-label="Textbaustein einfügen"
              class="absolute left-0 top-full z-40 mt-1 max-h-80 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg bg-band-hell py-1.5 shadow-xl ring-1 ring-gray-900/10 dark:ring-white/10">
             <template x-for="(baustein, index) in bausteine" :key="index">
-                <button type="button" role="menuitem" class="block w-full px-3 py-1.5 text-left hover:bg-band-grau focus:bg-band-grau focus:outline-hidden"
+                <button type="button" role="menuitem" class="block w-full px-3 py-1.5 text-left hover:bg-accent focus:bg-band-grau focus:outline-hidden"
                         @click="bausteinEinfuegen(index)" x-text="baustein.titel"></button>
             </template>
         </div>

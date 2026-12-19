@@ -22,7 +22,7 @@ Kontext: SessionSearchView (query, results, total, result_limit, filters, organi
                        placeholder="Vorlagen, Beschlüsse, Sitzungen, Anlagen durchsuchen …"
                        class="w-full h-9 pl-9 pr-3 rounded-md border border-input bg-band-hell text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
             </span>
-            <c-ui.button type="submit" size="sm" icon="search">Suchen</c-ui.button>
+            <c-ui.button type="submit" icon="search">Suchen</c-ui.button>
         </div>
         <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
             <c-form.select name="kind" id="suche-art" label="Trefferart" zeile>
@@ -59,7 +59,7 @@ Kontext: SessionSearchView (query, results, total, result_limit, filters, organi
     <c-rahmen.abschnitt titel="Vorlagen" titel_id="treffer-vorlagen-titel" zusatz="{{ results.papers|length }} Treffer">
         <c-rahmen.liste class="mt-2">
             {% for paper in results.papers %}
-            <li class="relative grid gap-x-4 gap-y-1 py-2.5 sm:grid-cols-[minmax(0,1fr)_10rem] hover:bg-band-grau/60">
+            <li class="relative grid gap-x-4 gap-y-1 py-2.5 sm:grid-cols-[minmax(0,1fr)_10rem] hover:bg-muted/50">
                 <div class="min-w-0">
                     <p class="liste-angaben tabular-nums">{{ paper.reference }}{% if paper.main_organization %} · {{ paper.main_organization.name }}{% endif %}</p>
                     <a href="{% url 'session:paper_detail' tenant_slug=tenant_slug paper_id=paper.id %}"
@@ -77,7 +77,7 @@ Kontext: SessionSearchView (query, results, total, result_limit, filters, organi
     <c-rahmen.abschnitt titel="Tagesordnungspunkte und Beschlüsse" titel_id="treffer-tops-titel" zusatz="{{ results.resolutions|length }} Treffer">
         <c-rahmen.liste class="mt-2">
             {% for item in results.resolutions %}
-            <li class="relative grid gap-x-4 gap-y-1 py-2.5 sm:grid-cols-[minmax(0,1fr)_10rem] hover:bg-band-grau/60">
+            <li class="relative grid gap-x-4 gap-y-1 py-2.5 sm:grid-cols-[minmax(0,1fr)_10rem] hover:bg-muted/50">
                 <div class="min-w-0">
                     <p class="liste-angaben tabular-nums">{{ item.meeting.name }} · {{ item.meeting.organization.name }} · {{ item.meeting.start|date:"d.m.Y" }}</p>
                     <a href="{% url 'session:meeting_detail' tenant_slug=tenant_slug meeting_id=item.meeting_id %}"
@@ -94,7 +94,7 @@ Kontext: SessionSearchView (query, results, total, result_limit, filters, organi
     <c-rahmen.abschnitt titel="Sitzungen" titel_id="treffer-sitzungen-titel" zusatz="{{ results.meetings|length }} Treffer">
         <c-rahmen.liste class="mt-2">
             {% for meeting in results.meetings %}
-            <li class="relative py-2.5 hover:bg-band-grau/60">
+            <li class="relative py-2.5 hover:bg-muted/50">
                 <p class="liste-angaben tabular-nums">{{ meeting.organization.name }} · {{ meeting.start|date:"d.m.Y H:i" }}{% if meeting.location %} · {{ meeting.location }}{% endif %}</p>
                 <a href="{% url 'session:meeting_detail' tenant_slug=tenant_slug meeting_id=meeting.id %}"
                    class="mt-0.5 block text-sm liste-name hover:underline underline-offset-4 after:absolute after:inset-0">{{ meeting.name }}</a>
@@ -109,7 +109,7 @@ Kontext: SessionSearchView (query, results, total, result_limit, filters, organi
     <c-rahmen.abschnitt titel="Protokolle" titel_id="treffer-protokolle-titel" zusatz="{{ results.protocols|length }} Treffer">
         <c-rahmen.liste class="mt-2">
             {% for protocol in results.protocols %}
-            <li class="relative grid gap-x-4 gap-y-1 py-2.5 sm:grid-cols-[minmax(0,1fr)_10rem] hover:bg-band-grau/60">
+            <li class="relative grid gap-x-4 gap-y-1 py-2.5 sm:grid-cols-[minmax(0,1fr)_10rem] hover:bg-muted/50">
                 <div class="min-w-0">
                     <p class="liste-angaben tabular-nums">{{ protocol.meeting.organization.name }} · {{ protocol.meeting.start|date:"d.m.Y" }}</p>
                     <a href="{% url 'session:meeting_protocol' tenant_slug=tenant_slug meeting_id=protocol.meeting_id %}"
@@ -126,7 +126,7 @@ Kontext: SessionSearchView (query, results, total, result_limit, filters, organi
     <c-rahmen.abschnitt titel="Anlagen" titel_id="treffer-anlagen-titel" zusatz="{{ results.files|length }} Treffer">
         <c-rahmen.liste class="mt-2">
             {% for file in results.files %}
-            <li class="relative py-2.5 hover:bg-band-grau/60">
+            <li class="relative py-2.5 hover:bg-muted/50">
                 <p class="liste-angaben">{% if file.paper %}Vorlage {{ file.paper.reference }}{% elif file.meeting %}Sitzung {{ file.meeting.name }}{% elif file.agenda_item %}TOP {{ file.agenda_item.number }} · {{ file.agenda_item.meeting.name }}{% elif file.application %}Antrag {{ file.application.reference }}{% endif %}</p>
                 <a href="{% url 'session:file_download' tenant_slug=tenant_slug file_id=file.id %}"
                    class="mt-0.5 block text-sm liste-name hover:underline underline-offset-4 after:absolute after:inset-0">{{ file.name }}</a>
@@ -141,7 +141,7 @@ Kontext: SessionSearchView (query, results, total, result_limit, filters, organi
     <c-rahmen.abschnitt titel="Anträge" titel_id="treffer-antraege-titel" zusatz="{{ results.applications|length }} Treffer">
         <c-rahmen.liste class="mt-2">
             {% for app in results.applications %}
-            <li class="relative grid gap-x-4 gap-y-1 py-2.5 sm:grid-cols-[minmax(0,1fr)_10rem] hover:bg-band-grau/60">
+            <li class="relative grid gap-x-4 gap-y-1 py-2.5 sm:grid-cols-[minmax(0,1fr)_10rem] hover:bg-muted/50">
                 <div class="min-w-0">
                     <p class="liste-angaben tabular-nums">{{ app.reference }} · {{ app.submitter_name }}</p>
                     <a href="{% url 'session:application_detail' tenant_slug=tenant_slug application_id=app.id %}"

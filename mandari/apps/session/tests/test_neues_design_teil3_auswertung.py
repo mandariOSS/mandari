@@ -65,7 +65,7 @@ DATEIEN = ("berichte.html", "jahresplanung.html", "sitzungsgelder_jahr.html")
 #: Fachrollen neben den Standardrollen: planen ohne Sicht auf Nichtöffentliches, Sitzungsgelder ohne Sitzungsrecht
 PLANER = "Planer"
 KASSE = "Kasse"
-FUELLUNG = "bg-primary-600 hover:bg-primary-700"
+FUELLUNG = "bg-primary text-primary-foreground"
 
 
 def _adresse(tenant: SessionTenant, name: str, **kw: Any) -> str:

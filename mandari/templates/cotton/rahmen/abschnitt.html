@@ -3,8 +3,8 @@
 Abschnitt einer Seite mit Überschrift, gemeinsam für Arbeitsflächen (Issue #853): eine Karte auf dem Grund der Seite
 (static/css/gestaltung.css, nach shadcn/ui), damit Abschnitte auf einen Blick getrennt sind. Eine Ebene: In einem anderen
 Abschnitt, einem Dialog oder der Nebenspalte steht er ohne Rahmen und Fläche. Eine Liste (c-rahmen.liste oder
-<ul class="liste">) direkt darin läuft von Rand zu Rand. Überschrift 16 px halbfett; ``zusatz`` steht gedimmt dahinter („· 12 Punkte“), der Slot
-``link`` rechtsbündig daneben (ein zweiter Weg, etwa „Alle Vorgänge“). ``text`` setzt einen Satz zur Einleitung darunter.
+<ul class="liste">) direkt darin läuft von Rand zu Rand. Überschrift 16 px halbfett (CardTitle), ``text`` gedämpft darunter (CardDescription); ``zusatz`` steht gedimmt dahinter („· 12 Punkte“), der Slot
+``link`` rechtsbündig daneben als Umriss-Knopf (CardAction, ein zweiter Weg, etwa „Alle Vorgänge“). ``text`` setzt einen Satz zur Einleitung darunter.
   <c-rahmen.abschnitt titel="Schlüssel ersetzen" titel_id="schluessel-titel" text="Etwa wenn der Schlüssel abläuft.">…</c-rahmen.abschnitt>
   <c-rahmen.abschnitt titel="Dokumente" titel_id="dokumente-titel">…</c-rahmen.abschnitt>
   <c-rahmen.abschnitt titel="Neue Vorgänge" titel_id="neu-titel">
@@ -15,10 +15,10 @@ Weitere Attribute (class, data-testid) gehen an die Section.
 {% endcomment %}
 <c-vars titel="" titel_id="" zusatz="" link="" text="" class="" />
 <section {% if titel_id %}aria-labelledby="{{ titel_id }}" {% endif %}class="abschnitt {{ class }}" {{ attrs }}>
-    <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 {% if titel_id %}id="{{ titel_id }}" {% endif %}class="text-base font-semibold text-foreground">{{ titel }}{% if zusatz %} <span class="font-normal text-gray-600 dark:text-gray-400">· {{ zusatz }}</span>{% endif %}</h2>
-        {% if link %}<span class="text-sm">{{ link }}</span>{% endif %}
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 {% if titel_id %}id="{{ titel_id }}" {% endif %}class="text-base font-semibold text-foreground">{{ titel }}{% if zusatz %} <span class="font-normal text-muted-foreground">· {{ zusatz }}</span>{% endif %}</h2>
+        {% if link %}<span class="karte-aktion">{{ link }}</span>{% endif %}
     </div>
-    {% if text %}<p class="mt-1 max-w-prose text-sm text-gray-600 dark:text-gray-400">{{ text }}</p>{% endif %}
+    {% if text %}<p class="mt-1 max-w-prose text-sm text-muted-foreground">{{ text }}</p>{% endif %}
     {{ slot }}
 </section>

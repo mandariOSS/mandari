@@ -3,14 +3,13 @@
 Textbutton ohne Rahmen für kleine Inline-Aktionen in Panels und Listen.
   <c-ui.text-button variant="primary|danger|muted" icon="plus" type="button|submit" @click="…">Eintrag</c-ui.text-button>
 Alle weiteren Attribute (@click, title, hx-*) werden durchgereicht.
-``dicht`` (Issue #944) für Arbeitsflächen im neuen Rahmen: im Aussehen von c-ui.textlink (14 px, Kennfarbe 700,
-unterstrichen erst beim Zeigen), 32 px hoch als Zielfläche, im Fließtext inline. Ohne ``dicht`` bleibt das Markup gleich.
+``dicht`` (Issue #944) für Arbeitsflächen im neuen Rahmen: im Aussehen von c-ui.textlink (14 px), mit ``icon`` wie Button variant="ghost" von shadcn/ui, 32 px hoch als Zielfläche, im Fließtext inline. Ohne ``dicht`` bleibt das Markup gleich.
   <c-ui.text-button dicht type="submit" variant="danger">Zurückziehen</c-ui.text-button>
   <c-ui.text-button dicht @click="offen = !offen" ::aria-expanded="offen.toString()">Bearbeiten</c-ui.text-button>
 {% endcomment %}
 <c-vars variant="primary" icon="" type="button" class="" dicht="" />
 {% if dicht %}<button type="{{ type }}"
-    class="inline-flex items-center gap-1 min-h-8 text-sm font-medium hover:underline underline-offset-4 {% if variant == 'danger' %}text-red-700 dark:text-red-400{% elif variant == 'muted' %}text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white{% else %}text-primary-700 dark:text-primary-300{% endif %} {{ class }}"
+    class="inline-flex items-center min-h-8 text-sm font-medium {% if icon %}gap-1.5 rounded-md px-2.5 hover:bg-accent{% else %}gap-1 hover:underline underline-offset-4{% endif %} {% if variant == 'danger' %}text-red-700 dark:text-red-400{% elif variant == 'muted' %}text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white{% elif icon %}text-foreground{% else %}text-primary-700 dark:text-primary-300{% endif %} {{ class }}"
     {{ attrs }}>
     {% if icon %}<i data-lucide="{{ icon }}" class="w-4 h-4" aria-hidden="true"></i>{% endif %}
     {{ slot }}

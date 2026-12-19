@@ -32,7 +32,7 @@ Kontext wie AuditLogListView. Die bisherige Seite bleibt session/audit/list.html
             </c-form.select>
             <c-form.field name="from" id="filter_from" type="date" label="Von" value="{{ request.GET.from }}" dicht class="w-40" />
             <c-form.field name="to" id="filter_to" type="date" label="Bis" value="{{ request.GET.to }}" dicht class="w-40" />
-            <c-ui.button type="submit" variant="secondary" size="sm">Filtern</c-ui.button>
+            <c-ui.button type="submit" variant="secondary">Filtern</c-ui.button>
             <c-ui.textlink href="{% url 'session:audit_log' tenant_slug=tenant_slug %}" class="inline-flex items-center min-h-9 text-sm">Zurücksetzen</c-ui.textlink>
         </form>
 

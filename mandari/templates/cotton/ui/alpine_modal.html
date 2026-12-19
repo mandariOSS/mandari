@@ -23,7 +23,7 @@ die Komponente den Fokus selbst führt; dann auch ohne aria-modal, das sonst Inh
         <div class="fixed inset-0 bg-black/50" @click="{% if schliessen %}{{ schliessen }}{% else %}{{ show }} = false{% endif %}"></div>
         {# Fokusfalle, Hintergrund inert, kein Scrollen (BITV, #176): x-trap gibt den Fokus beim Schließen zurück #}
         <div role="{{ rolle }}"{% if falle %} aria-modal="true"{% endif %}{% if labelledby %} aria-labelledby="{{ labelledby }}"{% endif %}{% if describedby %} aria-describedby="{{ describedby }}"{% endif %}{% if falle %} x-trap.{{ falle }}="{{ show }}"{% endif %}
-             class="relative bg-white dark:bg-gray-800 rounded-xl shadow-xl w-full {% if size == 'lg' %}max-w-2xl{% elif size == 'md' %}max-w-xl{% elif size == 'xs' %}max-w-sm{% else %}max-w-md{% endif %} {{ panel_class }}" @click.stop>
+             class="relative rounded-lg border bg-popover shadow-lg w-full {% if size == 'lg' %}max-w-2xl{% elif size == 'md' %}max-w-xl{% elif size == 'xs' %}max-w-sm{% else %}max-w-md{% endif %} {{ panel_class }}" @click.stop>
             {{ slot }}
         </div>
     </div>

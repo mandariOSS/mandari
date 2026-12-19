@@ -31,7 +31,7 @@ work/support/list.html.
                 <option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>
                 {% endfor %}
             </c-form.select>
-            <noscript><c-ui.button type="submit" variant="secondary" size="sm">Anwenden</c-ui.button></noscript>
+            <noscript><c-ui.button type="submit" variant="secondary">Anwenden</c-ui.button></noscript>
         </form>
     </c-slot>
     {% if tickets %}

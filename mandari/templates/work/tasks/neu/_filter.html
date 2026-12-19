@@ -31,6 +31,6 @@ priority_choices, priority_filter, labels, label_filter, members, assignee_filte
         {% endif %}
         <c-form.checkbox name="overdue" id="aufgaben-ueberfaellig" value="1" checked="{% if overdue_only %}1{% endif %}" dicht data-autosubmit>Überfällig{% if stats.overdue %} ({{ stats.overdue }}){% endif %}</c-form.checkbox>
         <c-form.checkbox name="completed" id="aufgaben-erledigte" value="1" checked="{% if show_completed %}1{% endif %}" dicht data-autosubmit>Erledigte anzeigen</c-form.checkbox>
-        <noscript><c-ui.button type="submit" variant="secondary" size="sm">Anwenden</c-ui.button></noscript>
+        <noscript><c-ui.button type="submit" variant="secondary">Anwenden</c-ui.button></noscript>
     </form>
 </div>

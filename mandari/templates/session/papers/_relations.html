@@ -43,7 +43,7 @@ relation_choices, can_create_papers.
             </select>
         </div>
         <button type="submit" {% if not paper.reference %}disabled title="Erst nach Vergabe der Nummer möglich"{% endif %}
-                class="px-3 py-1.5 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 disabled:opacity-50">
+                class="px-3 py-1.5 text-sm font-medium text-primary-foreground bg-primary rounded-lg hover:bg-primary/90 disabled:opacity-50">
             Anlegen
         </button>
     </form>

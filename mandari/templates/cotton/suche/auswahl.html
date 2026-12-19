@@ -10,12 +10,12 @@ zusammen, ohne gruppe ohne Überschrift), adresse (Ziel der Anfrage), dicht (32 
 {% endcomment %}
 <c-vars id="" name="" titel="" leer="" optionen="" adresse="" dicht="" />
 <div class="flex items-center gap-2 min-w-0 2xl:block 2xl:mb-3">
-    <label for="{{ id }}" class="text-sm text-gray-700 dark:text-gray-300">{{ titel }}</label>
+    <label for="{{ id }}" class="text-sm font-medium text-foreground">{{ titel }}</label>
     <select id="{{ id }}" name="{{ name }}" form="suche-form"
             hx-get="{{ adresse }}" hx-trigger="change" hx-target="#suchergebnis"
             hx-swap="innerHTML show:#suche-anfang:top" hx-push-url="true"
             hx-include="#suche-form, [form='suche-form']"
-            class="{% if dicht %}min-h-8 text-sm{% else %}min-h-11{% endif %} min-w-0 max-w-[16rem] 2xl:mt-1 2xl:w-full 2xl:max-w-none {% if dicht %}pl-2 pr-7 rounded-md{% else %}pl-3 pr-8 rounded-lg{% endif %} border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-white truncate">
+            class="{% if dicht %}min-h-8{% else %}min-h-10{% endif %} text-sm min-w-0 max-w-[16rem] 2xl:mt-1 2xl:w-full 2xl:max-w-none pl-3 rounded-md border border-input bg-transparent dark:bg-white/5 text-foreground shadow-xs truncate">
         <option value="">{{ leer }}</option>
         {% regroup optionen by gruppe as gruppen %}
         {% for g in gruppen %}{% if g.grouper %}<optgroup label="{{ g.grouper }}">{% endif %}{% for o in g.list %}<option value="{{ o.value }}" {% if o.checked %}selected{% endif %}>{{ o.label }}</option>{% endfor %}{% if g.grouper %}</optgroup>{% endif %}{% endfor %}

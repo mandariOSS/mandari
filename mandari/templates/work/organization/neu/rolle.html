@@ -59,9 +59,9 @@ RoleEditView.
                 </div>
             </div>
 
-            <div class="mt-8 flex flex-wrap items-center gap-4">
+            <div class="mt-8 flex flex-wrap items-center gap-2">
                 <c-ui.button type="submit" size="sm" icon="save">{% if is_edit %}Speichern{% else %}Erstellen{% endif %}</c-ui.button>
-                <c-ui.textlink href="{% url 'work:roles' org_slug=organization.slug %}" class="text-sm">Abbrechen</c-ui.textlink>
+                <c-ui.button variant="secondary" size="sm" href="{% url 'work:roles' org_slug=organization.slug %}" immer="1">Abbrechen</c-ui.button>
                 {% if is_edit and not role.is_system_role %}
                 <c-ui.text-button variant="danger" dicht class="ml-auto" id="role-delete-btn" data-action="confirm-submit" data-target="#role-delete-form"
                         data-confirm-title="Rolle löschen" data-confirm-message="Möchten Sie die Rolle «{{ role.name }}» wirklich löschen?"

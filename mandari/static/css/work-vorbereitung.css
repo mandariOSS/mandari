@@ -10,7 +10,7 @@
    Tagesordnung, Unterlagen und Position. */
 /* Die Seite füllt die Höhe unter der Kopfzeile des Rahmens; nur die Bereiche darin scrollen */
 .work-main:has(.vb) { height: 100dvh; min-height: 0; }
-.work-page-content:has(> .vb) { padding: 0; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+[data-rahmen="neu"] .work-page-content:has(> .vb) { padding: 0; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 /* Demo-Hinweis (fest unten links) nicht über die Leiste legen */
 body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 
@@ -24,8 +24,6 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
   font-size: 14px;
   line-height: 1.45;
 }
-/* Steht die Vorbereitung mit Rand auf der Seite, ist sie eine Karte wie jeder andere Inhalt */
-.work-page-content > .vb { border: 1px solid var(--border); border-radius: 10px; }
 .vb-rand { padding: 24px 32px; }
 .vb-seitentitel { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
 .vb-leer-text { color: var(--wf-text2); margin: 0 0 12px; }
@@ -83,7 +81,7 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 .vb-mobil-nav, .vb-mobil-unterlagen { display: none; }
 .vb-topkopf { flex: none; display: flex; align-items: flex-start; gap: 16px; padding: 10px 20px 10px 24px; min-width: 0; }
 .vb-topkopf-text { flex: 1 1 auto; min-width: 0; }
-.vb-top-zeile2 { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 2px 0 0; font-size: 13.5px; color: var(--wf-text2); }
+.vb-top-zeile2 { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: 2px 0 0; font-size: 13.5px; color: var(--wf-text2); }
 .vb-top-hinweis { margin: 4px 0 0; font-size: 13px; color: var(--wf-warn); }
 .vb-folge { display: flex; align-items: baseline; gap: 2px 10px; margin-top: 6px; font-size: 13.5px; }
 .vb-folge ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 18px; }

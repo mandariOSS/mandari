@@ -27,7 +27,7 @@ Parameter wie c-liste.sitzungen.
         <tbody class="divide-y divide-gray-200 dark:divide-gray-800">
             {% for org in gremien %}
             {% ris_url links "gremium" org.id as ziel %}
-            <tr class="hover:bg-band-grau/70 group cursor-pointer"
+            <tr class="hover:bg-muted/50 group cursor-pointer"
                 data-href="{{ ziel }}">
                 <td class="px-3 {% if dicht %}py-2{% else %}py-3.5{% endif %}">
                     <a href="{{ ziel }}"

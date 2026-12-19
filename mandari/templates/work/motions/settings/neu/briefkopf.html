@@ -118,9 +118,9 @@ Felder und Ziel wie bisher (work/motions/settings/letterhead_form.html). Kontext
                     </c-rahmen.abschnitt>
                 </div>
             </div>
-            <div class="mt-8 flex flex-wrap items-center gap-4">
+            <div class="mt-8 flex flex-wrap items-center gap-2">
                 <c-ui.button type="submit" size="sm" icon="check">{% if is_new %}Briefkopf erstellen{% else %}Speichern{% endif %}</c-ui.button>
-                <c-ui.textlink href="{% url 'work:document_letterhead_list' org_slug=organization.slug %}" class="text-sm">Abbrechen</c-ui.textlink>
+                <c-ui.button variant="secondary" size="sm" href="{% url 'work:document_letterhead_list' org_slug=organization.slug %}" immer="1">Abbrechen</c-ui.button>
             </div>
         </form>
     </div>

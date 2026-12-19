@@ -27,55 +27,56 @@ Dateityp und Größe.
 <c-vars vorgaenge="" links="" dicht="" ohne_merken="" zusatz="" zusatz_titel="" zusatz_ab="" class="" />
 {% load insight_listen %}
 {% with sp_nr=vorgaenge|hat_wert:"reference" sp_typ=vorgaenge|hat_wert:"paper_type" sp_datum=vorgaenge|hat_wert:"date" sp_stand=vorgaenge|hat_wert:"stand.text" sp_von=vorgaenge|hat_wert:"absender.teile" %}
-<div class="tafel {{ class }}">
+<div class="tafel @container {{ class }}">
     <div class="relative overflow-x-auto">
     <table class="w-full">
         <thead>
             <tr class="border-b border-gray-300 dark:border-gray-700">
                 <th class="text-left px-3 {% if dicht %}py-2{% else %}py-2.5{% endif %} text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400">Vorgang</th>
-                {% if sp_nr %}<th class="text-left px-3 {% if dicht %}py-2{% else %}py-2.5{% endif %} text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400 max-sm:hidden">Vorlagen-Nr.</th>{% endif %}
-                {% if sp_typ %}<th class="text-left px-3 {% if dicht %}py-2{% else %}py-2.5{% endif %} text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400 max-sm:hidden">Typ</th>{% endif %}
-                {% if sp_von %}<th class="text-left px-3 {% if dicht %}py-2{% else %}py-2.5{% endif %} text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400 max-sm:hidden">Von</th>{% endif %}
-                {% if sp_datum %}<th class="text-left px-3 {% if dicht %}py-2{% else %}py-2.5{% endif %} text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400 max-sm:hidden">Datum</th>{% endif %}
+                {% if sp_nr %}<th class="text-left px-3 {% if dicht %}py-2{% else %}py-2.5{% endif %} text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400 @max-lg:hidden">Vorlagen-Nr.</th>{% endif %}
+                {% if sp_typ %}<th class="text-left px-3 {% if dicht %}py-2{% else %}py-2.5{% endif %} text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400 @max-3xl:hidden">Typ</th>{% endif %}
+                {% if sp_von %}<th class="text-left px-3 {% if dicht %}py-2{% else %}py-2.5{% endif %} text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400 @max-lg:hidden">Von</th>{% endif %}
+                {% if sp_datum %}<th class="text-left px-3 {% if dicht %}py-2{% else %}py-2.5{% endif %} text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400 @max-lg:hidden">Datum</th>{% endif %}
                 {% if sp_stand %}<th class="text-left px-3 {% if dicht %}py-2{% else %}py-2.5{% endif %} text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400 max-2xl:hidden">Stand</th>{% endif %}
-                {% if zusatz %}<th class="text-left px-3 py-2 text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400 {% if zusatz_ab == '2xl' %}max-2xl:hidden{% else %}max-md:hidden{% endif %}">{{ zusatz_titel }}</th>{% endif %}
+                {% if zusatz %}<th class="text-left px-3 py-2 text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400 {% if zusatz_ab == '2xl' %}max-2xl:hidden{% else %}@max-2xl:hidden{% endif %}">{{ zusatz_titel }}</th>{% endif %}
                 <th class="w-10 px-2 {% if dicht %}py-2{% else %}py-3{% endif %}"><span class="sr-only">{% if ohne_merken %}Öffnen{% else %}Merken{% endif %}</span></th>
             </tr>
         </thead>
         <tbody class="divide-y divide-gray-200 dark:divide-gray-800">
             {% for paper in vorgaenge %}
             {% ris_url links "vorgang" paper.id as ziel %}
-            <tr class="hover:bg-band-grau/70 group cursor-pointer{% if paper.nummer_rang and paper.nummer_rang <= 2 %} bg-primary-50/70 dark:bg-primary-900/20{% endif %}"
+            <tr class="hover:bg-muted/50 group cursor-pointer{% if paper.nummer_rang and paper.nummer_rang <= 2 %} bg-primary-50/70 dark:bg-primary-900/20{% endif %}"
                 data-href="{{ ziel }}">
                 <td class="px-3 {% if dicht %}py-2{% else %}py-3.5{% endif %}">
                     <a href="{{ ziel }}"
                        class="font-medium {% if dicht %}text-sm {% endif %}text-gray-900 dark:text-white group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors wrap-break-word">
                         {% if links %}{{ paper.name|default:"Vorgang" }}{% else %}{% firstof paper.absender.titel paper.titel_oeffentlich paper.name "Vorgang" %}{% endif %}
                     </a>
-                    <div class="sm:hidden text-sm text-gray-600 dark:text-gray-400 mt-0.5">
+                    <div class="@lg:hidden text-sm text-gray-600 dark:text-gray-400 mt-0.5">
                         {% if paper.reference %}<span class="font-mono">{{ paper.reference }}</span>{% endif %}
                         {% if paper.reference and paper.paper_type %} &middot; {% endif %}
                         {% if paper.paper_type %}{{ paper.paper_type }}{% endif %}
                         {% if paper.absender.neben_art %}<c-insight.absender :absender="paper.absender" klasse="ml-2 align-middle" hinweis="eingebracht von" neben_art />{% endif %}
                     </div>
+                    {% if paper.paper_type %}<div class="@max-lg:hidden @3xl:hidden mt-0.5 text-sm text-gray-600 dark:text-gray-400">{{ paper.paper_type }}</div>{% endif %}
                     {% if dicht and paper.stand %}<p class="2xl:hidden mt-0.5 text-sm text-gray-700 dark:text-gray-300">{% if paper.stand.etikett %}<c-insight.ergebnis :ergebnis="paper.stand.etikett" /> {% endif %}{{ paper.stand.text }}</p>{% elif paper.stand.etikett %}<p class="2xl:hidden mt-1"><c-insight.ergebnis :ergebnis="paper.stand.etikett" /></p>{% endif %}
                     {% if paper.vorschau %}<c-insight.ki-vorschau :text="paper.vorschau" />{% endif %}
                     {% if paper.dokumentzeile %}<c-liste.vorgang-dokumente :zeile="paper.dokumentzeile" :vorgang="paper" ziel="{{ ziel }}" dicht="{{ dicht }}" :knapp="paper.vorschau" />{% endif %}
-                    {% if zusatz %}<div class="{% if zusatz_ab == '2xl' %}2xl:hidden{% else %}md:hidden{% endif %} mt-1 text-sm">{% include zusatz with eintrag=paper %}</div>{% endif %}
+                    {% if zusatz %}<div class="{% if zusatz_ab == '2xl' %}2xl:hidden{% else %}@2xl:hidden{% endif %} mt-1 text-sm">{% include zusatz with eintrag=paper %}</div>{% endif %}
                 </td>
                 {% if sp_nr %}
-                <td class="px-3 {% if dicht %}py-2{% else %}py-3.5{% endif %} text-sm max-sm:hidden whitespace-nowrap">
+                <td class="px-3 {% if dicht %}py-2{% else %}py-3.5{% endif %} text-sm @max-lg:hidden whitespace-nowrap">
                     {% if paper.reference %}{% if paper.nummer_rang and paper.nummer_rang <= 2 %}<span class="tabular-nums font-semibold text-gray-900 dark:text-white">{{ paper.reference }}</span><span class="sr-only"> (gesuchte Nummer)</span>{% else %}<span class="tabular-nums text-gray-600 dark:text-gray-400">{{ paper.reference }}</span>{% endif %}{% endif %}
                 </td>
                 {% endif %}
                 {% if sp_typ %}
-                <td class="px-3 {% if dicht %}py-2{% else %}py-3.5{% endif %} text-sm text-gray-600 dark:text-gray-400 max-sm:hidden">{{ paper.paper_type|default:"" }}</td>
+                <td class="px-3 {% if dicht %}py-2{% else %}py-3.5{% endif %} text-sm text-gray-600 dark:text-gray-400 @max-3xl:hidden">{{ paper.paper_type|default:"" }}</td>
                 {% endif %}
                 {% if sp_von %}
-                <td class="px-3 {% if dicht %}py-2{% else %}py-3.5{% endif %} max-sm:hidden"><c-insight.absender :absender="paper.absender" neben_art /></td>
+                <td class="px-3 {% if dicht %}py-2{% else %}py-3.5{% endif %} @max-lg:hidden"><c-insight.absender :absender="paper.absender" neben_art /></td>
                 {% endif %}
                 {% if sp_datum %}
-                <td class="px-3 {% if dicht %}py-2{% else %}py-3.5{% endif %} text-sm text-gray-600 dark:text-gray-400 max-sm:hidden whitespace-nowrap">
+                <td class="px-3 {% if dicht %}py-2{% else %}py-3.5{% endif %} text-sm text-gray-600 dark:text-gray-400 @max-lg:hidden whitespace-nowrap">
                     {% if paper.date %}<time datetime="{{ paper.date|date:'Y-m-d' }}">{{ paper.date|date:"d.m.Y" }}</time>{% endif %}
                 </td>
                 {% endif %}
@@ -89,7 +90,7 @@ Dateityp und Größe.
                     {% endif %}
                 </td>
                 {% endif %}
-                {% if zusatz %}<td class="px-3 py-2 text-sm text-gray-800 dark:text-gray-200 {% if zusatz_ab == '2xl' %}max-2xl:hidden{% else %}max-md:hidden{% endif %} w-60">{% include zusatz with eintrag=paper %}</td>{% endif %}
+                {% if zusatz %}<td class="px-3 py-2 text-sm text-gray-800 dark:text-gray-200 {% if zusatz_ab == '2xl' %}max-2xl:hidden{% else %}@max-2xl:hidden{% endif %} w-60">{% include zusatz with eintrag=paper %}</td>{% endif %}
                 <td class="px-2 {% if dicht %}py-2{% else %}py-3{% endif %}">
                     <div class="flex items-center gap-1">
                         {% if not ohne_merken %}{% include "components/bookmark_star.html" with entity_type="paper" entity_id=paper.id size="sm" %}{% endif %}

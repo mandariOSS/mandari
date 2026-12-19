@@ -1,75 +1,90 @@
-/* Ebenen und Bausteine der Oberfläche nach shadcn/ui (https://ui.shadcn.com, MIT), übertragen auf Cotton und
-   Tailwind 4 – ohne React. Ziel: Jedes Element ist auf einen Blick als das erkennbar, was es ist.
+/* Gestaltung nach shadcn/ui (https://ui.shadcn.com, MIT), übertragen auf Cotton und Tailwind 4 – ohne React.
+   Farben, Rundungen und Maße sind die des Originals (Stil „new-york“, Grundton „neutral“, Seitenleiste „inset“);
+   in Tailwind heißen sie wie dort: bg-card, bg-primary, text-muted-foreground, border-input, rounded-xl (@theme in
+   input.css). Abweichungen nur für die Barrierefreiheit, jeweils am Wert vermerkt.
 
-   Vier Ebenen, hell und dunkel je mit eigenem Ton und eigener Linie:
-     sidebar     Seitenleiste
-     background  Grund der Seite, darauf stehen Titel, Reiter und Filter
-     card        Inhalt: Abschnitt, Liste, Tabelle, Formular – immer mit Rahmen
-     popover     schwebt darüber: Menü, Dialog, Blatt
-   Dazu muted (Tabellenkopf, Umschalter), accent (überfahren) und drei Stärken von Rahmen: border (Linie),
-   border-strong (Knopf) und input (Eingabefeld, mindestens 3:1 zur Fläche, WCAG 1.4.11). Eine Ebene je Inhalt:
-   Ein Abschnitt in einem Abschnitt, einem Dialog oder der Nebenspalte verliert Rahmen und Fläche.
-
-   Die Namen sind die von shadcn/ui; in Tailwind als bg-card, border-input, text-muted-foreground (@theme in
-   input.css). Die Kennfarbe bleibt primary-* (tailwind-grundregeln.css). */
+   Ebenen: sidebar (Leiste und Rand um die Seite), background (Seite), card (Abschnitt), popover (Menü, Dialog), dazu
+   muted (Tabellenkopf, Schiene der Reiter) und accent (überfahren). Eine Ebene je Inhalt: Ein Abschnitt in einem
+   Abschnitt, einem Dialog oder der Nebenspalte verliert Rahmen und Fläche. */
 
 /* ---------- Farben ---------- */
 :root {
-  --background: #f5f6f8;
-  --color-gray-500: #626a7a; /* gedämpfter Text bleibt auch auf --background und --muted über 4,5:1 */
-  --foreground: #111827;
+  --radius: 0.625rem;
+  --background: #fff;
+  --foreground: #0a0a0a;
   --card: #fff;
   --popover: #fff;
-  --muted: #eef0f4;
-  --muted-foreground: #4b5563;
-  --accent: #f1f3f6;
-  --border: #dde1e7;
-  --border-strong: #bcc3ce;
-  --input: #8a92a1;
-  --sidebar: #e9ecf1;
-  --sidebar-accent: #fff;
-  --sidebar-border: #d8dde5;
-  --radius: 0.5rem;
-  --schatten-karte: 0 1px 2px rgb(16 24 40 / 0.05);
-  --schatten-knopf: 0 1px 1px rgb(16 24 40 / 0.06);
+  --primary: #171717;
+  --primary-foreground: #fafafa;
+  --secondary: #f5f5f5;
+  --muted: #f5f5f5;
+  --muted-foreground: #666; /* Original #737373, auf --muted unter 4,5 : 1 */
+  --accent: #f5f5f5;
+  --border: #e5e5e5;
+  --border-strong: #d4d4d4;
+  --input: #8c8c8c; /* Original #e5e5e5; Eingabefelder brauchen 3 : 1 (WCAG 1.4.11) */
+  --ring: #737373; /* Original #a1a1a1 */
+  --sidebar: #f5f5f5; /* Original #fafafa, auf vielen Bildschirmen nicht von Weiß zu unterscheiden */
+  --sidebar-accent: #e5e5e5;
+  --sidebar-border: #e5e5e5;
+
+  --color-gray-50: #fafafa;
+  --color-gray-100: #f5f5f5;
+  --color-gray-200: #e5e5e5;
+  --color-gray-300: #d4d4d4;
+  --color-gray-400: #a1a1a1;
+  --color-gray-500: #666;
+  --color-gray-600: #525252;
+  --color-gray-700: #404040;
+  --color-gray-800: #262626;
+  --color-gray-900: #171717;
+  --color-gray-950: #0a0a0a;
 }
 .dark {
   --background: #0a0a0a;
   --foreground: #fafafa;
   --card: #171717;
-  --popover: #1d1d1d;
+  --popover: #171717;
+  --primary: #e5e5e5;
+  --primary-foreground: #171717;
+  --secondary: #262626;
   --muted: #262626;
-  --muted-foreground: #a3a3a3;
+  --muted-foreground: #a1a1a1;
   --accent: #262626;
-  --border: #303030;
-  --border-strong: #484848;
-  --input: #696969;
+  --border: rgb(255 255 255 / 0.1);
+  --border-strong: rgb(255 255 255 / 0.18);
+  --input: #6b6b6b; /* Original Weiß mit 15 %; 3 : 1 wie im Hellen */
+  --ring: #8c8c8c;
   --sidebar: #171717;
-  --sidebar-accent: #2b2b2b;
-  --sidebar-border: #2a2a2a;
-  --schatten-karte: none;
-  --schatten-knopf: none;
+  --sidebar-accent: #262626;
+  --sidebar-border: rgb(255 255 255 / 0.1);
 
-  /* Grautöne im dunklen Modus neutral statt blau: Die Vorlagen nennen gray-700 bis gray-900 als Fläche. Text
-     (gray-100 bis gray-400) behält seine Helligkeit, der Kontrast bleibt. */
-  --color-gray-50: #fafafa;
-  --color-gray-100: #f5f5f5;
-  --color-gray-200: #e5e5e5;
-  --color-gray-300: #d4d4d4;
-  --color-gray-400: #a3a3a3;
+  /* Die Vorlagen nennen gray-700 bis gray-900 als Fläche: 800 ist die Karte, 700 die Stufe darüber, 900 die Seite */
+  --color-gray-400: #a1a1a1;
   --color-gray-500: #8f8f8f;
   --color-gray-600: #525252;
-  --color-gray-700: #2e2e2e;
-  --color-gray-800: #1c1c1c;
-  --color-gray-900: #121212;
-  --color-gray-950: #0a0a0a;
+  --color-gray-700: #262626;
+  --color-gray-800: #171717;
+  --color-gray-900: #0f0f0f;
 }
-/* Arbeitsflächen: Felder und Flächen der Vorlagen (bg-band-hell, bg-band-grau) im Ton der Karte und eine Stufe darüber;
-   das Bürgerportal behält seine Bänder aus tailwind-grundregeln.css */
-[data-rahmen="neu"].dark {
-  --band-hell: 23 23 23;
-  --band-grau: 38 38 38;
+/* Bürgerportal: das Theme „grün“ bzw. die Farbe der Kommune auf Hauptknopf, Häkchen und Fokus */
+[data-portal="insight"] {
+  --primary: rgb(var(--primary-600));
+  --primary-foreground: #fff;
+  --ring: rgb(var(--primary-500));
 }
+
+/* Links in Work, Session und Konto tragen keine eigene Farbe, darum eine feine Unterstreichung; Knöpfe und Menüs nicht */
+html:not([data-portal="insight"])
+  :is(a, button):is(.text-primary-600, .text-primary-700):not([role="tab"], [class*="bg-"], [class*="border"], :is(.umschalter, .rahmen-leiste, .rahmen-zeile, .karte-aktion) *) {
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, currentcolor 35%, transparent);
+  text-underline-offset: 4px;
+}
+html:not([data-portal="insight"]) :is(a, button):is(.text-primary-600, .text-primary-700):hover {
+  text-decoration-color: currentcolor;
+}
+
 /* Eingabefelder: der gemeinsame Rahmen border-gray-300 wird am Feld kräftiger als am Knopf; Fehler und Fokus bleiben */
 :is(input, select, textarea).border-gray-300:not(:focus) {
   border-color: var(--input);
@@ -79,14 +94,14 @@
 select:not([multiple], [size], .wf-auswahl) {
   appearance: none;
   padding-right: 2rem;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23626a7a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23666' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.625rem center;
   background-size: 1rem;
   text-overflow: ellipsis;
 }
 .dark select:not([multiple], [size], .wf-auswahl) {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3a3a3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a1a1a1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 @media (forced-colors: active) {
   select:not([multiple], [size], .wf-auswahl) {
@@ -94,47 +109,121 @@ select:not([multiple], [size], .wf-auswahl) {
     background-image: none;
   }
 }
-/* Kästchen und Optionsfelder: 16 px und in der Kennfarbe statt im Blau des Browsers */
+/* Kästchen und Optionsfelder (Checkbox, RadioGroup): 16 px, gewählt in der Farbe des Hauptknopfs */
 :where(input[type="checkbox"], input[type="radio"]) {
   flex: none;
   width: 1rem;
   height: 1rem;
-  accent-color: rgb(var(--primary-600));
+  accent-color: var(--primary);
 }
-/* Seitenleiste: eigene Ebene. Die Bausteine darin sagen weiter bg-band-grau (Leiste) und bg-band-hell (aktiver
-   Eintrag, Raumwahl) und bekommen hier die Töne der Leiste. */
+@media not (forced-colors: active) {
+  input:where([type="checkbox"], [type="radio"]):where(:not(.sr-only)) {
+    appearance: none;
+    border: 1px solid var(--input);
+    background: transparent center / 0.75rem no-repeat;
+    cursor: pointer;
+  }
+  input[type="checkbox"]:not(.sr-only) {
+    border-radius: 4px;
+  }
+  input[type="radio"]:not(.sr-only) {
+    border-radius: 50%;
+  }
+  input:is([type="checkbox"], [type="radio"]):is(:checked, :indeterminate):not(.sr-only) {
+    border-color: var(--primary);
+    background-color: var(--primary);
+  }
+  input[type="checkbox"]:checked:not(.sr-only) {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  }
+  html:not([data-portal="insight"]).dark input[type="checkbox"]:checked:not(.sr-only) {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23171717' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  }
+  input[type="checkbox"]:indeterminate:not(.sr-only) {
+    background-image: linear-gradient(var(--primary-foreground), var(--primary-foreground));
+    background-size: 0.5rem 2px;
+  }
+  input[type="radio"]:checked:not(.sr-only) {
+    background-image: radial-gradient(var(--primary-foreground) 0 3px, transparent 3.5px);
+    background-size: 100%;
+  }
+  :is(input[type="checkbox"], input[type="radio"]):disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+/* ---------- Rahmen: Leiste und eingelassene Seite (Sidebar, variant="inset") ----------
+   Die Seite liegt als Fläche mit runden Ecken in der Farbe der Leiste. Gerollt wird weiter das Dokument: Der Rand ist
+   ein fester Rahmen darüber (::after, ohne Klickfläche), zwischen Kopfzeile (z-30) und Leiste (z-40). Nur ab lg. */
 .rahmen-leiste {
-  --band-grau: 233 236 241;
-  --band-hell: 255 255 255;
-  border-right: 1px solid var(--sidebar-border);
+  --band-grau: 245 245 245;
+  --band-hell: 229 229 229;
+  background: var(--sidebar);
 }
-[data-rahmen="neu"].dark .rahmen-leiste {
+.dark .rahmen-leiste {
   --band-grau: 23 23 23;
-  --band-hell: 43 43 43;
+  --band-hell: 38 38 38;
 }
-/* Bürgerportal, dunkel: Der gewählte Menüpunkt ist auch dort heller als die Leiste */
-.dark #insight-navigation {
-  --band-hell: 48 48 48;
+/* Ist ein Unterpunkt gewählt und zu sehen, trägt nur er die Fläche */
+li:has(> .rahmen-unterpunkte:not([style*="none"]) [aria-current]) > .rahmen-eintrag:not(:hover) {
+  background: none;
+}
+html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
+  background: var(--sidebar-accent);
+}
+@media screen and (min-width: 1024px) {
+  html:has(.eingelassen) {
+    --rand-aussen: 0.5rem;
+    background: var(--sidebar);
+  }
+  html[data-leiste="schmal"],
+  html:has(.ke-editor) {
+    --leiste: 4rem;
+  }
+  html:has(.eingelassen) .eingelassen {
+    padding-block: var(--rand-aussen);
+    padding-right: var(--rand-aussen);
+  }
+  .eingelassen > header.sticky {
+    top: var(--rand-aussen);
+  }
+  [data-portal="insight"] {
+    --leiste: 16rem;
+  }
+  .eingelassen::after {
+    content: "";
+    position: fixed;
+    inset: var(--rand-aussen) var(--rand-aussen) var(--rand-aussen) var(--leiste, 15rem);
+    z-index: 35;
+    border-radius: calc(var(--radius) + 4px);
+    box-shadow:
+      0 0 0 1px var(--sidebar-border),
+      0 0 0 1rem var(--sidebar);
+    pointer-events: none;
+  }
 }
 
 /* ---------- Karte: Abschnitt, Liste, Tabelle ----------
-   .abschnitt setzt c-rahmen.abschnitt; .tafel umschließt eine Tabelle oder Liste, die bis an den Rand läuft. */
+   .abschnitt setzt c-rahmen.abschnitt und ist die Card von shadcn/ui; .tafel umschließt eine Tabelle oder Liste, die bis
+   an den Rand läuft (Table im gerundeten Rahmen, ohne eigene Fläche). */
 .abschnitt,
 .tafel {
   min-width: 0;
   border: 1px solid var(--border);
-  border-radius: calc(var(--radius) + 2px);
-  background: var(--card);
-  box-shadow: var(--schatten-karte);
 }
 .abschnitt {
-  --abschnitt-rand: 1.25rem;
+  --abschnitt-rand: 1.5rem;
   overflow-wrap: break-word;
-  padding: 1rem var(--abschnitt-rand) 1.25rem;
+  padding: 1.25rem var(--abschnitt-rand) 1.5rem;
+  border-radius: calc(var(--radius) + 4px);
+  background: var(--card);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
 }
 .tafel {
   --abschnitt-rand: 1rem;
-  overflow: hidden;
+  overflow: auto hidden;
+  border-radius: var(--radius);
 }
 /* Schmales Handy: kleinerer Rand, Felder nie breiter als die Karte */
 @media (max-width: 479.98px) {
@@ -145,20 +234,51 @@ select:not([multiple], [size], .wf-auswahl) {
 :where(.abschnitt, .tafel) :where(input, select, textarea) {
   max-width: 100%;
 }
+/* Überschrift einer Karte im Bürgerportal: CardTitle */
+.abschnitt .abschnitt-titel {
+  font-size: 1rem;
+  letter-spacing: normal;
+}
+/* Lange Wörter trennen statt mitten im Wort umbrechen („Rechnungsprüfungsausschuss“) */
+.wrap-break-word {
+  hyphens: auto;
+  hyphenate-limit-chars: 14 6 6;
+}
+/* Weg im Kartenkopf (CardAction): Button, variant="outline", size="sm" */
+.karte-aktion {
+  flex: none;
+  font-size: 0.875rem;
+}
+.karte-aktion :is(a, button):not([class*="bg-"]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 2rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--background);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+  color: var(--foreground);
+}
+.karte-aktion :is(a, button):not([class*="bg-"]):hover {
+  background: var(--accent);
+  text-decoration: none;
+}
+.dark .karte-aktion :is(a, button):not([class*="bg-"]) {
+  background: rgb(255 255 255 / 0.05);
+}
+@media (pointer: coarse) {
+  .karte-aktion :is(a, button):not([class*="bg-"]) {
+    min-height: 2.5rem;
+  }
+}
 /* Karten nebeneinander: jede so hoch wie ihr Inhalt, keine leer aufgezogene Fläche */
 .grid > :is(.abschnitt, .tafel, .flach) {
   align-self: start;
-}
-/* Organisation, Stadtverwaltung oder Kommune oben in der Leiste: umrandet, als Fläche tritt nur der gewählte Menüpunkt hervor */
-.raumwahl {
-  border: 1px solid var(--linie-raumwahl, #d1d5db);
-  border-radius: var(--radius);
-}
-.dark .raumwahl {
-  --linie-raumwahl: #525252;
-}
-.raumwahl:hover {
-  background: color-mix(in srgb, var(--card) 70%, transparent);
 }
 /* Mitglieder: Bild, Name, Rollen, Angaben in festen Spalten; schmal stehen Rollen und Angaben unter dem Namen */
 .mitglied-zeile {
@@ -204,9 +324,7 @@ select:not([multiple], [size], .wf-auswahl) {
   --abschnitt-rand: 1rem;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: calc(var(--radius) + 2px);
-  background: var(--card);
-  box-shadow: var(--schatten-karte);
+  border-radius: var(--radius);
 }
 :where([data-rahmen="neu"] main .liste:not(:is(.abschnitt, .tafel, .flach, .fs-neben, .liste, [role="dialog"]) *)) > :where(li) {
   padding-inline: var(--abschnitt-rand);
@@ -224,9 +342,9 @@ select:not([multiple], [size], .wf-auswahl) {
 }
 .abschnitt > .liste:last-child,
 .abschnitt > .listen-rand:last-child > .liste:last-child {
-  margin-bottom: -1.25rem;
+  margin-bottom: -1.5rem;
   overflow: hidden;
-  border-radius: 0 0 var(--radius) var(--radius);
+  border-radius: 0 0 calc(var(--radius) + 3px) calc(var(--radius) + 3px);
 }
 .tafel > .liste:first-child {
   border-top: 0;
@@ -239,7 +357,12 @@ select:not([multiple], [size], .wf-auswahl) {
   border-color: var(--border);
 }
 .tafel thead th {
+  font-size: 0.875rem;
+  font-weight: 500;
   color: var(--foreground);
+}
+.tafel tbody tr:hover {
+  background: color-mix(in srgb, var(--muted) 50%, transparent);
 }
 .tafel tr > :first-child {
   padding-left: var(--abschnitt-rand);
@@ -260,12 +383,11 @@ select:not([multiple], [size], .wf-auswahl) {
   margin-inline: calc(-1 * var(--abschnitt-rand));
   border-inline: 0;
   border-radius: 0;
-  box-shadow: none;
 }
 .abschnitt > .tafel:last-child {
-  margin-bottom: -1.25rem;
+  margin-bottom: -1.5rem;
   border-bottom: 0;
-  border-radius: 0 0 var(--radius) var(--radius);
+  border-radius: 0 0 calc(var(--radius) + 3px) calc(var(--radius) + 3px);
 }
 /* Eine Ebene je Inhalt */
 :is(.abschnitt, .tafel, [role="dialog"], .fs-neben, .flach) :is(.abschnitt, .tafel):not(:is(.abschnitt, .abschnitt > details) > .tafel) {
@@ -283,26 +405,30 @@ select:not([multiple], [size], .wf-auswahl) {
   padding-inline: 0;
 }
 
-/* ---------- Umschalter: Reiter eines Bereichs, Ansichten einer Liste ----------
-   Gedämpfte Schiene, die gewählte Ansicht liegt als helle Fläche darauf (c-rahmen.reiter, c-rahmen.umschalter). */
+/* ---------- Reiter und Ansichten (Tabs): c-rahmen.reiter, c-rahmen.umschalter, c-ui.tabs ---------- */
 .umschalter {
   display: inline-flex;
+  align-items: center;
   max-width: 100%;
-  gap: 2px;
+  min-height: 2.25rem;
   padding: 3px;
   overflow-x: auto;
   scrollbar-width: none;
-  border-radius: calc(var(--radius) + 2px);
-  background: #e4e8ee;
-}
-.dark .umschalter {
+  border-radius: var(--radius);
   background: var(--muted);
+}
+/* Viele Reiter: ab lg umbrechen, darunter seitlich rollen */
+@media (min-width: 1024px) {
+  .umschalter:not(.linie) {
+    flex-wrap: wrap;
+  }
 }
 .umschalter :is(a, button, span[aria-current]) {
   display: inline-flex;
   align-items: center;
-  height: 30px;
-  padding-inline: 12px;
+  gap: 6px;
+  height: 1.875rem;
+  padding-inline: 0.625rem;
   border: 1px solid transparent;
   border-radius: calc(var(--radius) - 2px);
   font-size: 0.875rem;
@@ -314,31 +440,35 @@ select:not([multiple], [size], .wf-auswahl) {
 .umschalter :is(a, button):hover {
   color: var(--foreground);
 }
-/* Öffentliche Website (Insight): größere Ziele */
-.umschalter.gross :is(a, button) {
-  height: 38px;
-  padding-inline: 14px;
-}
-.umschalter :is(a, button, span)[aria-current] {
-  border-color: var(--border);
-  background: var(--card);
-  box-shadow: var(--schatten-knopf);
+.umschalter :is(a, button, span):is([aria-current], [aria-selected="true"]) {
+  background: var(--background);
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 0.1),
+    0 1px 2px -1px rgb(0 0 0 / 0.1);
   color: var(--foreground);
-  font-weight: 600;
 }
-.dark .umschalter :is(a, button, span)[aria-current] {
-  border-color: var(--input);
-  background: #3a3a3a;
+.dark .umschalter :is(a, button, span):is([aria-current], [aria-selected="true"]) {
+  border-color: rgb(255 255 255 / 0.15);
+  background: rgb(255 255 255 / 0.08);
 }
-/* Zweite Ebene unter den Reitern: Linie statt Schiene, damit die Ebenen nicht gleich aussehen */
+.umschalter :is(a, button):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+/* Bürgerportal: größere Ziele */
+.umschalter.gross :is(a, button) {
+  height: 2.25rem;
+  padding-inline: 0.875rem;
+}
+/* Zweite Ebene unter den Reitern (Tabs, variant="line"): Linie statt Schiene */
 .umschalter.linie {
-  gap: 16px;
+  gap: 1rem;
   padding: 0;
   border-radius: 0;
   background: none;
 }
 .umschalter.linie :is(a, span[aria-current]) {
-  height: 32px;
+  height: 2.25rem;
   padding-inline: 2px;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -347,53 +477,39 @@ select:not([multiple], [size], .wf-auswahl) {
   box-shadow: none;
 }
 .umschalter.linie :is(a, span)[aria-current] {
-  border-bottom-color: rgb(var(--primary-600));
-}
-.dark .umschalter.linie :is(a, span)[aria-current] {
-  border-bottom-color: rgb(var(--primary-400));
-}
-.umschalter :is(a, button):focus-visible {
-  outline: 2px solid rgb(var(--primary-600));
-  outline-offset: -2px;
+  border-bottom-color: var(--foreground);
 }
 
 /* ---------- Unterpunkte der Einstellungen: Spalte neben den Karten, am Handy eine Zeile ---------- */
 .unterpunkte a {
   display: block;
-  padding: 5px 10px;
-  border: 1px solid transparent;
+  padding: 6px 0.75rem;
   border-radius: calc(var(--radius) - 2px);
   font-size: 0.875rem;
   font-weight: 500;
   line-height: 1.25rem;
   color: var(--muted-foreground);
 }
-.unterpunkte a:hover {
-  color: var(--foreground);
-}
+.unterpunkte a:hover,
 .unterpunkte a[aria-current] {
-  border-color: var(--border);
-  background: var(--card);
-  box-shadow: var(--schatten-knopf);
-  font-weight: 600;
+  background: var(--muted);
   color: var(--foreground);
 }
 
-/* ---------- Stand als Marke: Punkt und Wort im feinen Rahmen ---------- */
+/* ---------- Stand als Marke (Badge, variant="outline"): Punkt und Wort ---------- */
 .stand-marke {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 24px;
-  padding: 1px 8px;
+  min-height: 1.375rem;
+  padding: 1px 0.5rem;
   border: 1px solid var(--border);
-  border-radius: calc(var(--radius) - 2px);
-  background: var(--card);
-  font-size: 0.8125rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
   font-weight: 500;
-  line-height: 1.25rem;
+  line-height: 1.125rem;
   white-space: nowrap;
-  color: var(--foreground);
+  color: var(--muted-foreground);
 }
 
 /* Am Ende einer Listenzeile steht die Marke am rechten Rand der Karte */

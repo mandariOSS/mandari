@@ -41,7 +41,7 @@ Kontext: motion, org_members, org_topics, motion_topic_ids, contributor_ids,
                 </label>
                 {% endfor %}
             </div>
-            <button type="submit" class="mt-2 px-3 py-1.5 text-xs font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700">Mitarbeit speichern</button>
+            <button type="submit" class="mt-2 px-3 py-1.5 text-xs font-medium text-primary-foreground bg-primary rounded-lg hover:bg-primary/90">Mitarbeit speichern</button>
         </form>
         {% else %}
         <p class="text-sm text-gray-700 dark:text-gray-300">
@@ -75,7 +75,7 @@ Kontext: motion, org_members, org_topics, motion_topic_ids, contributor_ids,
                 </label>
                 {% endfor %}
             </div>
-            <button type="submit" class="mt-2 px-3 py-1.5 text-xs font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700">Themen speichern</button>
+            <button type="submit" class="mt-2 px-3 py-1.5 text-xs font-medium text-primary-foreground bg-primary rounded-lg hover:bg-primary/90">Themen speichern</button>
         </form>
         {% elif org_topics %}
         <div class="flex flex-wrap gap-1.5">
@@ -232,7 +232,7 @@ Kontext: motion, org_members, org_topics, motion_topic_ids, contributor_ids,
                 <option value="{{ value }}">{{ label }}</option>
                 {% endfor %}
             </select>
-            <button type="submit" class="w-full px-3 py-1.5 text-xs font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700">Freigabe anfordern</button>
+            <button type="submit" class="w-full px-3 py-1.5 text-xs font-medium text-primary-foreground bg-primary rounded-lg hover:bg-primary/90">Freigabe anfordern</button>
         </form>
         {% elif can_edit and not membership.is_guest %}
         <p class="text-[11px] text-gray-400">Freigaben können im Status „Interne Absprache“ angefragt werden.</p>

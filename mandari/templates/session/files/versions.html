@@ -40,7 +40,7 @@
 {% block page_content %}
 <div class="space-y-6 max-w-4xl" data-testid="anlagen-verlauf">
     <div>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white wrap-break-word">{{ session_file.name }}</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground wrap-break-word">{{ session_file.name }}</h1>
         <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
             Aktuell Version {{ session_file.version }} · {{ session_file.size_human }}
             {% if not session_file.is_public %}· <span class="text-red-600 dark:text-red-400">Nichtöffentlich</span>{% endif %}

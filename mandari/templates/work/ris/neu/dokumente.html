@@ -21,7 +21,7 @@ nicht per Tastatur erreichbare Klickzeile) und öffnet wie bisher die Dokumentan
 {% else %}
 <form method="get" role="search" class="flex flex-wrap items-center gap-2">
     <c-form.suche id="dokumente-suche" wert="{{ search_query|default:'' }}" label="Dokument suchen" platzhalter="Name des Dokuments oder Vorgangs" class="w-full sm:w-80" />
-    <c-ui.button type="submit" size="sm">Suchen</c-ui.button>
+    <c-ui.button type="submit">Suchen</c-ui.button>
     {% if search_query %}<c-ui.textlink href="{% url 'work:ris_files' org_slug=organization.slug %}" class="text-sm">Zurücksetzen</c-ui.textlink>{% endif %}
     <c-ui.textlink href="{% url 'work:ris_search' org_slug=organization.slug %}{% if search_query %}?q={{ search_query|urlencode }}{% endif %}" class="text-sm sm:ml-auto">Volltextsuche</c-ui.textlink>
 </form>

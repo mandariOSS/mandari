@@ -35,7 +35,7 @@ Kontext: OrganizationListView; die bisherige Seite bleibt session/organizations/
     {% endif %}
     {% include "session/partials/body_filter.html" %}
     <c-form.checkbox name="active" id="active_filter" value="1" label="Nur aktive" checked="{% if request.GET.active == '1' %}1{% endif %}" class="h-9" />
-    <c-ui.button type="submit" variant="secondary" size="sm">Filtern</c-ui.button>
+    <c-ui.button type="submit" variant="secondary">Filtern</c-ui.button>
     {% if request.GET.type or request.GET.active or request.GET.term or request.GET.body %}
     <c-ui.textlink href="{% url 'session:organizations' tenant_slug=tenant_slug %}" class="text-sm">Filter zurücksetzen</c-ui.textlink>
     {% endif %}
@@ -44,7 +44,7 @@ Kontext: OrganizationListView; die bisherige Seite bleibt session/organizations/
 {% if organizations %}
 <c-rahmen.liste class="mt-4" data-testid="gremienliste">
     {% for org in organizations %}
-    <li class="relative grid sm:grid-cols-[minmax(0,1fr)_10rem] gap-x-4 gap-y-0.5 py-2.5 hover:bg-band-grau/60">
+    <li class="relative grid sm:grid-cols-[minmax(0,1fr)_10rem] gap-x-4 gap-y-0.5 py-2.5 hover:bg-muted/50">
         <div class="min-w-0">
             <a href="{% url 'session:organization_detail' tenant_slug=tenant_slug organization_id=org.id %}"
                class="font-medium text-gray-900 dark:text-white hover:underline underline-offset-4 wrap-break-word after:absolute after:inset-0">{{ org.name }}</a>

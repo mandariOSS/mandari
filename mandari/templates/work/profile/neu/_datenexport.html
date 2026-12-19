@@ -18,10 +18,10 @@ Kontext: has_active_export, exports_data (json_script).
         <input type="hidden" name="format" :value="format">
         <div class="inline-flex rounded-md border border-input overflow-hidden" role="group" aria-label="Format">
             <button type="button" @click="format = 'json'" :aria-pressed="(format === 'json').toString()"
-                    :class="format === 'json' ? 'bg-primary-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-band-grau'"
+                    :class="format === 'json' ? 'bg-primary text-primary-foreground' : 'text-gray-700 dark:text-gray-300 hover:bg-accent'"
                     class="h-8 px-3 text-sm font-medium">JSON</button>
             <button type="button" @click="format = 'pdf'" :aria-pressed="(format === 'pdf').toString()"
-                    :class="format === 'pdf' ? 'bg-primary-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-band-grau'"
+                    :class="format === 'pdf' ? 'bg-primary text-primary-foreground' : 'text-gray-700 dark:text-gray-300 hover:bg-accent'"
                     class="h-8 px-3 text-sm font-medium border-l border-gray-300 dark:border-gray-700">PDF</button>
         </div>
         <c-ui.button type="submit" size="sm" icon="download" ::disabled="hasActiveExport">Export starten</c-ui.button>
@@ -37,7 +37,7 @@ Kontext: has_active_export, exports_data (json_script).
                         <div class="flex-1 min-w-48">
                             <p class="flex items-center gap-2 text-sm text-gray-900 dark:text-white">
                                 <span class="w-2 h-2 rounded-full" aria-hidden="true"
-                                      :class="exp.status === 'completed' ? 'bg-green-600' : (exp.status === 'failed' ? 'bg-red-600' : 'bg-primary-600 animate-pulse')"></span>
+                                      :class="exp.status === 'completed' ? 'bg-green-600' : (exp.status === 'failed' ? 'bg-red-600' : 'bg-primary animate-pulse')"></span>
                                 <template x-if="exp.status === 'completed'"><span><span x-text="exp.format.toUpperCase()"></span>-Export · <span x-text="exp.file_size_human"></span></span></template>
                                 <template x-if="exp.status === 'pending' || exp.status === 'processing'"><span>Daten werden zusammengeführt …</span></template>
                                 <template x-if="exp.status === 'failed'"><span>Fehler bei der Erstellung</span></template>
@@ -49,7 +49,7 @@ Kontext: has_active_export, exports_data (json_script).
                                 <a :href="exp.download_url" class="inline-flex items-center gap-1.5 text-sm font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4"><i data-lucide="download" class="w-4 h-4" aria-hidden="true"></i>Herunterladen</a>
                             </template>
                             <template x-if="exp.status === 'completed' || exp.status === 'failed'">
-                                <button type="button" @click="deleteExport(exp.id)" class="inline-flex items-center justify-center w-8 h-8 rounded-md text-gray-600 hover:text-red-700 dark:text-gray-400 dark:hover:text-red-400 hover:bg-band-grau" aria-label="Export löschen">
+                                <button type="button" @click="deleteExport(exp.id)" class="inline-flex items-center justify-center w-8 h-8 rounded-md text-gray-600 hover:text-red-700 dark:text-gray-400 dark:hover:text-red-400 hover:bg-accent" aria-label="Export löschen">
                                     <i data-lucide="trash-2" class="w-4 h-4" aria-hidden="true"></i>
                                 </button>
                             </template>

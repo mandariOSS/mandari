@@ -32,7 +32,7 @@ ApplicationListView; die bisherige Seite bleibt session/applications/list.html.
         <option value="">Alle Arten</option>
         {% for value, label in application_types %}<option value="{{ value }}" {% if request.GET.type == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
-    <c-ui.button type="submit" variant="secondary" size="sm">Filtern</c-ui.button>
+    <c-ui.button type="submit" variant="secondary">Filtern</c-ui.button>
     {% if request.GET.q or request.GET.status or request.GET.type %}
     <c-ui.textlink href="{% url 'session:applications' tenant_slug=tenant_slug %}" class="text-sm">Filter zurücksetzen</c-ui.textlink>
     {% endif %}
@@ -41,7 +41,7 @@ ApplicationListView; die bisherige Seite bleibt session/applications/list.html.
 {% if applications %}
 <c-rahmen.liste class="mt-4" data-testid="antragsliste">
     {% for application in applications %}
-    <li class="relative grid md:grid-cols-[minmax(0,1fr)_13rem] gap-x-4 gap-y-1 py-3 hover:bg-band-grau/60">
+    <li class="relative grid md:grid-cols-[minmax(0,1fr)_13rem] gap-x-4 gap-y-1 py-3 hover:bg-muted/50">
         <div class="min-w-0">
             <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400 tabular-nums wrap-break-word">{% if application.reference %}{{ application.reference }} · {% endif %}{{ application.get_application_type_display }} · {{ application.submitted_at|date:"d.m.Y H:i" }}</p>
             <a href="{% url 'session:application_detail' tenant_slug=tenant_slug application_id=application.id %}"

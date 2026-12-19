@@ -35,7 +35,7 @@ die Glocke work/notifications/partials/dropdown_list.html.
 <ul class="liste" data-testid="benachrichtigungen-liste">
     {% for notification in notifications %}
     <li data-benachrichtigung {% if not notification.is_read %}data-ungelesen{% endif %} class="grid grid-cols-[0.75rem_minmax(0,1fr)] sm:grid-cols-[0.75rem_minmax(0,1fr)_auto] gap-x-2 gap-y-2 py-3">
-        <span class="pt-1.5" aria-hidden="true">{% if not notification.is_read %}<span data-ungelesen-punkt class="block w-2 h-2 rounded-full bg-primary-600"></span>{% endif %}</span>
+        <span class="pt-1.5" aria-hidden="true">{% if not notification.is_read %}<span data-ungelesen-punkt class="block w-2 h-2 rounded-full bg-primary"></span>{% endif %}</span>
         <div class="min-w-0">
             <h2 class="text-sm font-semibold text-gray-900 dark:text-white wrap-break-word">{{ notification.title }}{% if not notification.is_read %}<span data-ungelesen-punkt class="sr-only"> (ungelesen)</span>{% endif %}</h2>
             {% if notification.message %}<p class="mt-0.5 text-sm text-gray-700 dark:text-gray-300 wrap-break-word">{{ notification.message }}</p>{% endif %}

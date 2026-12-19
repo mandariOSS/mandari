@@ -280,7 +280,7 @@ def test_abstimmung_hat_hoechstens_einen_gefuellten_knopf(monkeypatch: pytest.Mo
             continue
         html = client.get(adresse).content.decode()
         inhalt = html[html.index('class="work-page-content"') : html.index("</main>")]
-        assert inhalt.count("bg-primary-600 hover:bg-primary-700") <= 1, name
+        assert inhalt.count("bg-primary text-primary-foreground") <= 1, name
         for farbe in ("green", "blue", "indigo", "amber", "red"):
             assert f"bg-{farbe}-600 hover:bg-{farbe}-700" not in inhalt, f"{name}: Knopf in {farbe}"
 

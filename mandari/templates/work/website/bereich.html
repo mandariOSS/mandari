@@ -33,7 +33,7 @@ Kontext: website, bereich, zeilen, seite, status, sprache, darf_anlegen, anlegen
                 {% for s in website.sprachen %}<option value="{{ s }}"{% if s == sprache or not sprache and s == website.standardsprache %} selected{% endif %}>{{ s }}</option>{% endfor %}
             </c-form.select>
             {% endif %}
-            <c-ui.button type="submit" variant="secondary" size="sm">Anzeigen</c-ui.button>
+            <c-ui.button type="submit" variant="secondary">Anzeigen</c-ui.button>
         </form>
         {% endif %}
         {% if darf_anlegen %}
