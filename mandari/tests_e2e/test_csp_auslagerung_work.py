@@ -31,7 +31,7 @@ from apps.work.motions.models import MotionTemplate, MotionType
 from apps.work.organization.models import DataExport
 from tests_e2e.conftest import ADMIN_PASSWORD, BrowserProblems, component_state, wait_for_component
 
-PRIMARY_500 = "rgb(82, 82, 82)"
+PRIMARY_500 = "rgb(99, 102, 241)"
 
 
 def _anmelden(login: Any, admin: Any) -> str:
