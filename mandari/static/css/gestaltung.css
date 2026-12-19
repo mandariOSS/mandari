@@ -247,6 +247,7 @@ html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
 /* Weg im Kartenkopf (CardAction): Button, variant="outline", size="sm" */
 .karte-aktion {
   flex: none;
+  max-width: 100%; /* zwei Wege brechen am Handy um */
   font-size: 0.875rem;
 }
 .karte-aktion :is(a, button):not([class*="bg-"]) {
