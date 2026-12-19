@@ -257,6 +257,11 @@ Begründung in `DELEGIERT` ein; die Liste darf nur schrumpfen.
   `text-muted-foreground`, `border-input`), keine Farbstufen und keine Hexwerte; auf `--primary` steht immer
   `--primary-foreground`, nie Weiß. Kennfarbe als Schrift ist `--primary-text`. Die Feldlinie ist dunkler als im
   Original (3 : 1).
+- Gleiche Karten (#1967): Karten mit Listen nebeneinander sind gleich breit und gleich hoch (`.karten-gleich` in
+  `.karten-huelle`, höchstens sechs Einträge je Karte), und jeder Eintrag ist `c-rahmen.eintrag`: graue Zeile, Titel als
+  Link über die ganze Fläche, Stand, dahinter höchstens ein eigener Weg. Keine eigene Datumsspalte, kein zweiter Aufbau.
+- Neuigkeiten und andere einmalige Hinweise sind eine Meldung unten rechts (`partials/toasts.html`), kein Band im
+  Inhalt. Ein Band steht nur für etwas, das die Person noch tun soll (Empfehlung zum zweiten Faktor).
 - Breiten (#1967): Was sich nach dem Platz richtet, fragt den Container (`@container`, `@lg:`), nicht den Bildschirm,
   weil Seitenleiste und Nebenspalte den Platz verändern. Ein Weg im Kopf einer Karte ist ein Umriss-Knopf
   (Slot `link` von `c-rahmen.abschnitt` oder `.karte-aktion`), „Abbrechen“ steht als Umriss-Knopf neben der Hauptaktion.

@@ -30,7 +30,7 @@ import { workGruppe, workPerson, workRahmen } from '../alpine/work-rahmen'
 import { installActions } from './actions'
 import { confirmAction, confirmDialog } from './alpine/confirm-dialog'
 import { registriereCspHelfer } from './alpine/csp-helfer'
-import { showToast, toastManager } from './alpine/toast'
+import { einmalMeldung, showToast, toastManager } from './alpine/toast'
 import { installHellDrucken } from './druck'
 import { installEchtzeit } from './echtzeit'
 import { alleLoeschen, aufraeumen } from './eingaben-sicherung'
@@ -91,6 +91,7 @@ Alpine.plugin(focus)
 registriereCspHelfer(Alpine)
 
 Alpine.data('toastManager', toastManager)
+Alpine.data('einmalMeldung', einmalMeldung)
 // Vorschau der Dokumentansicht (Insight, Work): iframe ohne Alpine-Ausdrücke (#172)
 Alpine.data('dokumentRahmen', dokumentRahmen)
 Alpine.data('confirmDialog', confirmDialog)

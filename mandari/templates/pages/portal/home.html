@@ -42,32 +42,24 @@ die Nachbarschaft. Jede Liste ist eine Karte (.abschnitt, Issue #1967), keine Z�
 </section>
 
 <c-insight.band>
-    {# Ab 1.600 px drei Spalten, wenn es Beschlüsse gibt; dazwischen steht die dritte Liste zweispaltig darunter (Issue #841) #}
-    <div class="grid gap-4 lg:grid-cols-2{% if recent_decisions %} min-[1600px]:grid-cols-3{% endif %}">
+    {# Gleich breite, gleich hohe Karten mit gleich aufgebauten Einträgen (.karten-gleich, Issue #1967); bei wenig Platz stehen die Beschlüsse zweispaltig darunter (Issue #841) #}
+    <div class="karten-huelle"><div class="karten-gleich">
         <section aria-labelledby="naechste-sitzungen" class="abschnitt">
             <div class="flex items-center justify-between gap-4">
                 <h2 id="naechste-sitzungen" class="abschnitt-titel">Nächste Sitzungen</h2>
                 <span class="karte-aktion"><a href="{% insight_url 'meeting_list' %}">Alle Sitzungen</a></span>
             </div>
             {% if upcoming_meetings %}
-            <ul class="liste mt-3">
+            <ul class="liste">
                 {% for meeting in upcoming_meetings %}
-                <li>
-                    <a href="{% url 'insight_core:insight:meeting_detail' meeting.pk %}" class="group grid grid-cols-[6.5rem_minmax(0,1fr)] gap-4 py-4">
-                        <span class="text-[0.95rem] text-gray-900 dark:text-gray-100">
-                            <time datetime="{{ meeting.start|date:'c' }}" class="font-semibold">{{ meeting.start|date:"D, d.m." }}</time>
-                            <span class="block text-gray-600 dark:text-gray-400">{{ meeting.start|date:"H:i" }} Uhr</span>
-                        </span>
-                        <span class="min-w-0">
-                            <span class="block font-semibold text-gray-900 dark:text-white group-hover:text-primary-700 dark:group-hover:text-primary-300 group-hover:underline underline-offset-4 wrap-break-word">{{ meeting.get_display_name }}</span>
-                            {% if meeting.location_name %}<span class="block mt-0.5 text-[0.9rem] text-gray-600 dark:text-gray-400 wrap-break-word">{{ meeting.location_name }}</span>{% endif %}
-                        </span>
-                    </a>
-                </li>
+                {% url 'insight_core:insight:meeting_detail' meeting.pk as ziel %}
+                <c-rahmen.eintrag :titel="meeting.get_display_name" :href="ziel" :zeile="meeting.location_name">
+                    <c-slot name="kopf"><time datetime="{{ meeting.start|date:'c' }}">{{ meeting.start|date:"D, d.m." }} · {{ meeting.start|date:"H:i" }} Uhr</time></c-slot>
+                </c-rahmen.eintrag>
                 {% endfor %}
             </ul>
             {% else %}
-            <p class="mt-4 text-gray-700 dark:text-gray-300">Zurzeit sind keine Sitzungen angesetzt.</p>
+            <p class="text-gray-700 dark:text-gray-300">Zurzeit sind keine Sitzungen angesetzt.</p>
             {% endif %}
         </section>
 
@@ -77,28 +69,23 @@ die Nachbarschaft. Jede Liste ist eine Karte (.abschnitt, Issue #1967), keine Z�
                 <span class="karte-aktion"><a href="{% insight_url 'paper_list' %}">Alle Vorgänge</a></span>
             </div>
             {% if recent_papers %}
-            <ul class="liste mt-3">
+            <ul class="liste">
                 {% for paper in recent_papers %}
-                <li>
-                    <a href="{% url 'insight_core:insight:paper_detail' paper.pk %}" class="group block py-4">
-                        <span class="block font-semibold text-gray-900 dark:text-white group-hover:text-primary-700 dark:group-hover:text-primary-300 group-hover:underline underline-offset-4 wrap-break-word">{% firstof paper.absender.titel paper.titel_oeffentlich paper.reference %}</span>
-                        <span class="mt-1 flex flex-wrap items-center gap-x-4 text-[0.9rem] text-gray-600 dark:text-gray-400">
-                            {% if paper.paper_type %}<span>{{ paper.paper_type }}</span>{% endif %}
-                            {% if paper.absender.neben_art %}<c-insight.absender :absender="paper.absender" hinweis="eingebracht von" neben_art />{% endif %}
-                            {% if paper.reference %}<span>{{ paper.reference }}</span>{% endif %}
-                            {% if paper.date %}<time datetime="{{ paper.date|date:'Y-m-d' }}">{{ paper.date|date:"d.m.Y" }}</time>{% endif %}
-                        </span>
-                    </a>
-                </li>
+                {% url 'insight_core:insight:paper_detail' paper.pk as ziel %}
+                <c-rahmen.eintrag :href="ziel">
+                    <c-slot name="kopf">{% if paper.date %}<time datetime="{{ paper.date|date:'Y-m-d' }}">{{ paper.date|date:"d.m.Y" }}</time>{% if paper.reference %} · {% endif %}{% endif %}{{ paper.reference|default:"" }}</c-slot>
+                    <c-slot name="titel">{% firstof paper.absender.titel paper.titel_oeffentlich paper.reference %}</c-slot>
+                    <c-slot name="zeile"><span class="flex flex-wrap items-center gap-x-3">{% if paper.paper_type %}<span>{{ paper.paper_type }}</span>{% endif %}{% if paper.absender.neben_art %}<c-insight.absender :absender="paper.absender" hinweis="eingebracht von" neben_art />{% endif %}</span></c-slot>
+                </c-rahmen.eintrag>
                 {% endfor %}
             </ul>
             {% else %}
-            <p class="mt-4 text-gray-700 dark:text-gray-300">Noch keine Vorgänge veröffentlicht.</p>
+            <p class="text-gray-700 dark:text-gray-300">Noch keine Vorgänge veröffentlicht.</p>
             {% endif %}
         </section>
 
         {% if recent_decisions %}{% include "partials/home_beschluesse.html" %}{% endif %}
-    </div>
+    </div></div>
 </c-insight.band>
 
 <c-insight.band ton="grau" aria-labelledby="in-ihrer-naehe">

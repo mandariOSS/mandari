@@ -1,0 +1,28 @@
+{% comment %}
+Neueste ungelesene Ankündigung („Was ist neu in Work“) als Meldung unten rechts auf Start (Issues #857, #1967), im
+Stapel von partials/toasts.html. Jeder Browser zeigt sie einmal für 20 Sekunden, mit dem Zeiger oder Fokus darauf länger
+(x-data="einmalMeldung", frontend/js/alpine/toast.ts); danach steht sie ungelesen in der Glocke. Schließen und Folgen des
+Links markieren sie als gelesen, in allen Organisationen der Person. Erwartet „ankuendigung“
+(apps/work/dashboard/hinweise.py).
+{% endcomment %}
+<section id="ankuendigung" aria-labelledby="ankuendigung-titel" data-testid="ankuendigung"
+         x-data="einmalMeldung" data-kennung="{{ ankuendigung.kennung }}" x-show="offen" x-cloak
+         class="pointer-events-auto w-full max-w-sm flex items-start gap-3 rounded-lg border bg-card p-4 text-sm text-muted-foreground shadow-lg">
+    <i data-lucide="megaphone" class="mt-0.5 w-4 h-4 flex-none text-primary-600 dark:text-primary-300" aria-hidden="true"></i>
+    <div class="min-w-0 flex-1">
+        <p id="ankuendigung-titel" class="font-medium text-foreground">{{ ankuendigung.titel }}</p>
+        <p class="mt-0.5">{{ ankuendigung.text }}</p>
+        {% if ankuendigung.link or ankuendigung.rueckmeldung_url %}
+        <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+            {% if ankuendigung.link %}<a href="{{ ankuendigung.link }}" hx-post="{{ ankuendigung.gelesen_url }}" hx-swap="none" data-after-request="follow-href"
+               class="font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">{{ ankuendigung.linktext }}</a>{% endif %}
+            {% if ankuendigung.rueckmeldung_url %}<a href="{{ ankuendigung.rueckmeldung_url }}" class="font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Rückmeldung geben</a>{% endif %}
+        </p>
+        {% endif %}
+    </div>
+    <button type="button" aria-label="Meldung schließen"
+            hx-post="{{ ankuendigung.gelesen_url }}" hx-target="#ankuendigung" hx-swap="delete" data-after-request="follow-href"
+            class="shrink-0 -m-2 inline-flex items-center justify-center w-11 h-11 lg:w-9 lg:h-9 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
+        <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
+    </button>
+</section>

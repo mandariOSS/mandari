@@ -1,12 +1,14 @@
 {% extends "work/base_work.html" %}
 {% comment %}
 Start im neuen Rahmen (Issue #852): ein Satz mit dem Stand und höchstens eine Hauptaktion im Kopfband, darunter
-„Nächste Sitzungen“ mit Vorbereitungsstand, „Für Sie“ und „Neu in Ihren Gremien“ als Karten (.abschnitt). Keine Zählerkacheln, keine
-Farbchips. Ab 62rem Platz im Inhalt (Notebook mit offener Seitenleiste) stehen die drei Bereiche nebeneinander, bei
-weniger Platz die neuen Vorlagen in voller Breite darunter (.start-bereiche, static/css/gestaltung.css).
+„Nächste Sitzungen“ mit Vorbereitungsstand, „Für Sie“ und „Neu in Ihren Gremien“ als Karten (.abschnitt). Keine
+Zählerkacheln, keine Farbchips. Die drei Karten sind gleich breit, gleich hoch und haben gleich aufgebaute Einträge
+(c-rahmen.eintrag) auf derselben Höhe; bei wenig Platz stehen die neuen Vorlagen in voller Breite darunter
+(.karten-gleich, static/css/gestaltung.css, Issue #1967). Der Umschalter darüber gilt für Sitzungen und Vorlagen.
 Daten: apps/work/dashboard/views.py und selectors.py; der bisherige Start bleibt work/dashboard/index.html.
 Oben im Inhalt das Hinweisband wie im bisherigen Start (Issue #857): work/partials/hinweisband.html mit dem Kontext
-„hinweis“ aus DashboardView; ohne Hinweis wird es nicht geladen.
+„hinweis“ aus DashboardView; ohne Hinweis wird es nicht geladen. Neuigkeiten stehen nicht im Inhalt, sondern einmal als
+Meldung unten rechts (Kontext „ankuendigung“, partials/toasts.html).
 Echtzeit (Issue #1821): Kopf und „Nächste Sitzungen“ laden über die Seite nach, wenn sich eine Fraktionssitzung ändert
 (fraktionssitzungen.<organisation>), sich Sitzungen oder Tagesordnungen der Kommunen im Ratsinformationssystem ändern
 (echtzeit_kommunen: ris_sitzungen.<kommune>, aus der Datendrehscheibe) oder jemand eine Position einträgt
@@ -33,51 +35,34 @@ Dokumenten (ich.start, ich.aufgaben, ich.dokumente); „Neu in Ihren Gremien“ 
 
 {% block work_content %}
 {% if hinweis %}{% include "work/partials/hinweisband.html" %}{% endif %}
-<div class="start-huelle">
-<div class="grid gap-4 start-bereiche">
+{% if has_my_committees %}
+<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+    <nav class="umschalter" aria-label="Sitzungen und Vorlagen">
+        <a href="{% url 'work:dashboard' org_slug=organization.slug %}"{% if dashboard_personalized %} aria-current="page"{% endif %}>Meine Gremien</a>
+        <a href="?alle=1"{% if not dashboard_personalized %} aria-current="page"{% endif %}>Alle Gremien</a>
+    </nav>
+    <c-ui.button href="{% url 'work:profile_committees' org_slug=organization.slug %}" variant="secondary" size="sm" icon="list-checks"><span class="max-sm:sr-only">Gremien wählen</span></c-ui.button>
+</div>
+{% endif %}
+<div class="karten-huelle">
+<div class="karten-gleich">
 
     <section aria-labelledby="start-sitzungen" class="abschnitt" id="start-naechste-sitzungen" data-echtzeit="fraktionssitzungen.{{ organization.pk }} vorbereitung.{{ organization.pk }}{% if echtzeit_kommunen %} {{ echtzeit_kommunen }}{% endif %}" data-echtzeit-seite="1">
         <div class="flex items-center justify-between gap-4">
             <h2 id="start-sitzungen" class="text-base font-semibold text-foreground">Nächste Sitzungen</h2>
             <span class="karte-aktion"><a href="{% url 'work:meetings' org_slug=organization.slug %}">Alle Sitzungen</a></span>
         </div>
-        {% if has_my_committees %}
-        <p class="mt-1 text-[0.8125rem] text-gray-600 dark:text-gray-400">
-            {% if dashboard_personalized %}Nur Sitzungen Ihrer Gremien und der Fraktion. <a href="?alle=1" class="font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Alle anzeigen</a>
-            {% else %}Alle Sitzungen der Organisation. <a href="{% url 'work:dashboard' org_slug=organization.slug %}" class="font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Nur Ihre Gremien</a>{% endif %}
-            · <a href="{% url 'work:profile_committees' org_slug=organization.slug %}" class="font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Gremien wählen</a>
-        </p>
-        {% endif %}
         {% if upcoming_meetings %}
-        <ul class="liste mt-2">
+        <ul class="liste">
             {% for s in upcoming_meetings %}
-            <li class="start-sitzung grid grid-cols-[3.25rem_minmax(0,1fr)] gap-x-3 gap-y-1 py-3">
-                <p class="tabular-nums leading-tight">
-                    <span class="block text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ s.start|date:"D" }}</span>
-                    <span class="block text-base font-semibold text-foreground">{{ s.start|date:"d.m." }}</span>
-                    <span class="block text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ s.start|date:"H:i" }}</span>
-                </p>
-                <div class="min-w-0">
-                    <a href="{% url s.url_name org_slug=organization.slug meeting_id=s.id %}" class="font-medium text-foreground hover:underline underline-offset-4 wrap-break-word">{{ s.title }}</a>
-                    <p class="mt-0.5 text-sm text-gray-600 dark:text-gray-400">
-                        {% if s.type == "faction" %}Fraktion{% if s.location %} · {% endif %}{% endif %}{{ s.location }}{% if s.stand.tops %}{% if s.location %} · {% endif %}{{ s.stand.tops }} TOP{{ s.stand.tops|pluralize:"s" }}{% endif %}
-                    </p>
-                    <p class="mt-1 text-sm text-gray-800 dark:text-gray-200">
-                        {% if s.type == "faction" %}{{ s.stand_text }}
-                        {% elif s.stand.vorlagen %}Positionen: {{ s.stand.positionen }} von {{ s.stand.vorlagen }} Vorlage{{ s.stand.vorlagen|pluralize:"n" }}
-                        {% else %}Noch keine Vorlagen auf der Tagesordnung{% endif %}
-                    </p>
-                </div>
-                <a href="{% if s.type == 'ris' and darf_vorbereiten %}{% url 'work:meeting_prepare' org_slug=organization.slug meeting_id=s.id %}{% else %}{% url s.url_name org_slug=organization.slug meeting_id=s.id %}{% endif %}"
-                   class="start-weg col-start-2 mt-1 justify-self-start inline-flex items-center gap-1 min-h-8 rounded-md text-sm font-medium {% if s.type == 'ris' and darf_vorbereiten %}border border-gray-300 dark:border-gray-600 pl-3 pr-2 text-foreground hover:bg-accent{% else %}nur-oeffnen pr-2 text-muted-foreground hover:text-foreground{% endif %}">
-                    {% if s.type == "ris" and darf_vorbereiten %}Vorbereiten{% else %}<span class="wort">Öffnen</span>{% endif %}<span class="sr-only">: {{ s.title }}, {{ s.start|date:"d.m." }}</span>
-                    <i data-lucide="chevron-right" class="w-4 h-4" aria-hidden="true"></i>
-                </a>
-            </li>
+            {% url s.url_name org_slug=organization.slug meeting_id=s.id as ziel %}
+            <c-rahmen.eintrag :kopf="s.art" :kopf_titel="s.art" :titel="s.title" :href="ziel" :zeile="s.zeile">
+                {% if s.type == "ris" and darf_vorbereiten %}<c-slot name="aktion"><c-ui.textlink href="{% url 'work:meeting_prepare' org_slug=organization.slug meeting_id=s.id %}">Vorbereiten<span class="sr-only">: {{ s.title }}, {{ s.start|date:"d.m." }}</span></c-ui.textlink></c-slot>{% endif %}
+            </c-rahmen.eintrag>
             {% endfor %}
         </ul>
         {% else %}
-        <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">In den nächsten Wochen stehen keine Sitzungen an.</p>
+        <c-rahmen.satz>In den nächsten Wochen stehen keine Sitzungen an.</c-rahmen.satz>
         {% endif %}
     </section>
 
@@ -87,37 +72,29 @@ Dokumenten (ich.start, ich.aufgaben, ich.dokumente); „Neu in Ihren Gremien“ 
             <span class="karte-aktion"><a href="{% url 'work:document_create' org_slug=organization.slug %}">Neues Dokument</a></span>
         </div>
         {% if fuer_sie %}
-        <ul class="liste mt-2">
+        <ul class="liste">
             {% for e in fuer_sie %}
-            <li class="py-3">
-                <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ e.art }}</p>
-                <a href="{{ e.url }}" class="mt-0.5 block font-medium text-foreground hover:underline underline-offset-4 wrap-break-word">{{ e.titel }}</a>
-                <p class="mt-0.5 text-sm text-gray-700 dark:text-gray-300">{{ e.zeile }}</p>
-            </li>
+            <c-rahmen.eintrag :kopf="e.art" :kopf_titel="e.art" :titel="e.titel" :href="e.url" :zeile="e.zeile" />
             {% endfor %}
         </ul>
         {% else %}
-        <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">Gerade wartet nichts auf Sie: keine offenen Aufgaben, Freigaben oder Einladungen, keine Dokumente in Arbeit.</p>
+        <c-rahmen.satz>Gerade wartet nichts auf Sie: keine offenen Aufgaben, Freigaben oder Einladungen, keine Dokumente in Arbeit.</c-rahmen.satz>
         {% endif %}
     </section>
 
-    <section aria-labelledby="start-neu" class="abschnitt start-neu" id="start-neu-in-gremien"{% if echtzeit_kommunen %} data-echtzeit="{{ echtzeit_kommunen }}" data-echtzeit-seite="1"{% endif %}>
+    <section aria-labelledby="start-neu" class="abschnitt" id="start-neu-in-gremien"{% if echtzeit_kommunen %} data-echtzeit="{{ echtzeit_kommunen }}" data-echtzeit-seite="1"{% endif %}>
         <div class="flex items-center justify-between gap-4">
             <h2 id="start-neu" class="text-base font-semibold text-foreground">{% if dashboard_personalized %}Neu in Ihren Gremien{% else %}Neue Vorlagen{% endif %}</h2>
             <span class="karte-aktion"><a href="{% url 'work:ris_papers' org_slug=organization.slug %}">Recherche</a></span>
         </div>
         {% if neu_in_gremien %}
-        <ul class="liste mt-2">
+        <ul class="liste">
             {% for v in neu_in_gremien %}
-            <li class="py-3">
-                <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ v.art }}</p>
-                <a href="{{ v.url }}" class="mt-0.5 block font-medium text-foreground hover:underline underline-offset-4 wrap-break-word">{{ v.titel }}</a>
-                <p class="mt-0.5 text-sm text-gray-700 dark:text-gray-300">{{ v.zeile }}</p>
-            </li>
+            <c-rahmen.eintrag :kopf="v.art" :kopf_titel="v.art" :titel="v.titel" :href="v.url" :zeile="v.zeile" />
             {% endfor %}
         </ul>
         {% else %}
-        <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">Auf den Tagesordnungen der nächsten sechs Wochen stehen keine Vorlagen.</p>
+        <c-rahmen.satz>Auf den Tagesordnungen der nächsten sechs Wochen stehen keine Vorlagen.</c-rahmen.satz>
         {% endif %}
     </section>
 </div>

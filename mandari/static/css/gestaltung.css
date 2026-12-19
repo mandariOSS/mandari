@@ -334,81 +334,133 @@ html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
 .grid > :is(.abschnitt, .tafel, .flach) {
   align-self: start;
 }
-/* Start in Work: Sitzungen, „Für Sie“ und „Neu in Ihren Gremien“ nebeneinander, sobald der Inhalt (nicht das Fenster) den
-   Platz hat; darunter zwei Spalten mit den neuen Vorlagen in voller Breite, am Handy eine */
-.start-huelle {
-  container: start / inline-size;
+/* Gleiche Karten nebeneinander (Start in Work, Übersicht im Bürgerportal): gleich breit, gleich hoch, und die Einträge
+   stehen in allen Karten auf derselben Höhe (Subgrid: eine Reihe für den Kopf, sechs für höchstens sechs Einträge).
+   Gemessen wird der Inhalt, nicht das Fenster: drei Karten nebeneinander, bei weniger Platz die dritte darunter. */
+.karten-huelle {
+  container: karten / inline-size;
 }
-@container start (min-width: 44rem) {
-  .start-bereiche {
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+.karten-gleich {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+@container karten (min-width: 44rem) {
+  .karten-gleich {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 0;
   }
-  .start-neu {
-    grid-column: 1 / -1;
-  }
-  .start-neu > .liste {
+  .karten-gleich > .abschnitt {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-row: span 7;
+    grid-template: subgrid / minmax(0, 1fr);
+    align-self: stretch;
+    padding-bottom: 0; /* der Abstand unten zählte sonst als eigene Reihe */
   }
-  .start-neu > .liste > li {
+  .karten-gleich > .abschnitt > :not(:first-child) {
+    grid-row: 2 / -1;
+    margin-bottom: 1.5rem;
+  }
+  .karten-gleich > .abschnitt > .liste {
+    display: grid;
+    grid-template: subgrid / minmax(0, 1fr);
+    margin-bottom: 0;
+  }
+  .karten-gleich > .abschnitt:nth-child(3) {
+    display: block;
+    grid-row: auto;
+    grid-column: 1 / -1;
+    margin-top: 1rem;
+  }
+  .karten-gleich > .abschnitt:nth-child(3) > .liste {
+    grid-template: none / repeat(2, minmax(0, 1fr));
+  }
+  .karten-gleich > .abschnitt:nth-child(3) > .liste > li:nth-child(2) {
     border-top: 0;
   }
 }
-@container start (min-width: 62rem) {
-  .start-bereiche {
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr);
+@container karten (min-width: 56rem) {
+  .karten-gleich:has(> :nth-child(3)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .start-bereiche > .abschnitt {
+  .karten-gleich:has(> :nth-child(3)) > .abschnitt {
     --abschnitt-rand: 1rem;
   }
-  .start-neu {
+  .karten-gleich > .abschnitt:nth-child(3) {
+    display: grid;
+    grid-row: span 7;
     grid-column: auto;
+    margin-top: 0;
   }
-  .start-neu > .liste {
-    display: block;
+  .karten-gleich > .abschnitt:nth-child(3) > .liste {
+    grid-template: subgrid / minmax(0, 1fr);
   }
-  .start-neu > .liste > li:not(:first-child) {
+  .karten-gleich > .abschnitt:nth-child(3) > .liste > li:nth-child(2) {
     border-top: 1px solid var(--border);
   }
+  /* Nebeneinander bleibt die graue Zeile einzeilig und der Titel höchstens dreizeilig, sonst zöge ein Eintrag alle mit */
+  .karten-gleich .eintrag-kopf {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .karten-gleich .eintrag-titel {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
 }
-@container start (min-width: 90rem) {
-  .start-bereiche > .abschnitt {
+@container karten (min-width: 90rem) {
+  .karten-gleich:has(> :nth-child(3)) > .abschnitt {
     --abschnitt-rand: 1.5rem;
   }
 }
-/* Nächste Sitzungen: der Weg steht rechts neben den Angaben, in einer schmalen Karte darunter */
-#start-naechste-sitzungen {
-  container: sitzungen / inline-size;
+/* Eintrag in einer Karte (c-rahmen.eintrag): graue Zeile, Titel, Stand; die ganze Fläche führt zum Ziel des Titels */
+.eintrag {
+  position: relative;
+  padding-block: 0.75rem;
 }
-/* In der schmalen Karte öffnet der Name die Sitzung; „Öffnen“ wird zum Pfeil am Rand, „Vorbereiten“ bleibt ein Knopf */
-@container sitzungen (max-width: 29.99rem) {
-  .start-sitzung:has(> .start-weg.nur-oeffnen) {
-    grid-template-columns: 3.25rem minmax(0, 1fr) auto;
-  }
-  .start-weg.nur-oeffnen {
-    grid-area: 1 / 3;
-    align-self: center;
-    margin-top: 0;
-    padding: 0;
-  }
-  .start-weg.nur-oeffnen > .wort {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
+.eintrag-kopf {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
 }
-@container sitzungen (min-width: 30rem) {
-  .start-sitzung {
-    grid-template-columns: 3.25rem minmax(0, 1fr) auto;
-  }
-  .start-sitzung > .start-weg {
-    grid-area: 1 / 3;
-    place-self: center end;
-    margin-top: 0;
-  }
+.eintrag-titel {
+  display: block;
+  margin-top: 2px;
+  font-weight: 500;
+  text-underline-offset: 4px;
+  color: var(--foreground);
+  hyphens: auto;
+  hyphenate-limit-chars: 14 6 6;
+}
+.eintrag-titel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.eintrag-titel:hover {
+  text-decoration-line: underline;
+}
+.eintrag-fuss {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 0.75rem;
+  margin-top: 2px;
+  font-size: var(--text-sm);
+  line-height: 1.25rem;
+  color: color-mix(in srgb, var(--foreground) 82%, transparent);
+}
+[data-portal="insight"] :is(.eintrag-kopf, .eintrag-fuss) {
+  font-size: 0.875rem;
+}
+.eintrag-aktion {
+  position: relative; /* über der Fläche des Titels */
+  flex: none;
 }
 /* Mitglieder: Bild, Name, Rollen, Angaben in festen Spalten; schmal stehen Rollen und Angaben unter dem Namen */
 .mitglied-zeile {

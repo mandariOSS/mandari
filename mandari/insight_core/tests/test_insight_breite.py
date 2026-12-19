@@ -293,12 +293,16 @@ class TestUebersicht:
         assert "Spielplatz am Park" in html and "einstimmig beschlossen" in html
         assert "Ohne Ergebnis" not in html
         assert f"/insight/vorgaenge/{paper.pk}/" in html
-        assert "min-[1600px]:grid-cols-3" in html
+        # Drei gleich breite und gleich hohe Karten, die Einträge gleich aufgebaut (Issue #1967)
+        karten = html[html.index('class="karten-gleich"') : html.index('id="in-ihrer-naehe"')]
+        assert karten.count('class="abschnitt"') == 3
+        assert karten.count("<li ") == karten.count('class="eintrag ')
 
     def test_ohne_ergebnisse_keine_dritte_spalte(self, rat: dict[str, Any]) -> None:
         html = _client(rat["body"]).get("/insight/").content.decode()
         assert "Zuletzt beschlossen" not in html
-        assert "min-[1600px]:grid-cols-3" not in html
+        karten = html[html.index('class="karten-gleich"') : html.index('id="in-ihrer-naehe"')]
+        assert karten.count('class="abschnitt"') == 2
 
 
 class TestDetailseiten:

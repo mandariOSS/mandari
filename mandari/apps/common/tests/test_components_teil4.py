@@ -104,3 +104,23 @@ def test_liste() -> None:
     assert liste.strip().startswith("<ul class=") and 'data-testid="x"' in liste and liste.strip().endswith("</ul>")
     geordnet = render("<c-rahmen.liste geordnet><li>A</li></c-rahmen.liste>")
     assert geordnet.strip().startswith("<ol") and geordnet.strip().endswith("</ol>")
+
+
+def test_eintrag_mit_kopf_titel_zeile_und_aktion() -> None:
+    """Eintrag einer Karte (Issue #1967): Reihenfolge Kopf, Titel, Zeile, Aktion; der Titel ist der eine Link."""
+    html = render(
+        '<c-rahmen.eintrag kopf="Mo 28.12." kopf_titel="Mo 28.12." titel="Hauptausschuss" href="/s/1/" '
+        'zeile="2 von 9 Vorlagen" data-testid="zeile"><c-slot name="aktion"><a href="/v/1/">Vorbereiten</a></c-slot>'
+        "</c-rahmen.eintrag>"
+    )
+    assert re.search(r'<li class="eintrag [^"]*" data-testid="zeile"', html)
+    assert '<p class="eintrag-kopf" title="Mo 28.12.">Mo 28.12.</p>' in html
+    assert '<a href="/s/1/" class="eintrag-titel">Hauptausschuss</a>' in html
+    stellen = [html.index(text) for text in ("eintrag-kopf", "eintrag-titel", "2 von 9 Vorlagen", "Vorbereiten")]
+    assert stellen == sorted(stellen)
+
+
+def test_eintrag_nur_mit_titel_und_maskiert() -> None:
+    html = render('<c-rahmen.eintrag :titel="name" href="/s/1/" />', name="<b>Rat</b>")
+    assert "&lt;b&gt;Rat&lt;/b&gt;" in html
+    assert "eintrag-kopf" not in html and "eintrag-fuss" not in html

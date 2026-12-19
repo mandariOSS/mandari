@@ -40,7 +40,10 @@
         <nav class="umschalter linie" aria-label="Beispiel zweite Ebene"><a href="#" aria-current="page">Mitglieder</a><a href="#">Registrierung</a></nav>
         <div class="grid items-start gap-4 sm:grid-cols-2">
             <c-rahmen.abschnitt titel="Karte mit Liste" titel_id="kit-karte">
-                <c-rahmen.liste class="mt-3"><li class="py-2.5 text-sm">Hauptausschuss</li><li class="py-2.5 text-sm">Rat der Stadt</li></c-rahmen.liste>
+                <c-rahmen.liste>
+                    <c-rahmen.eintrag kopf="Mo 28.12. · 17:00 Uhr" titel="Hauptausschuss" href="#" zeile="Positionen: 2 von 9 Vorlagen" />
+                    <c-rahmen.eintrag kopf="Mo 04.01. · 17:00 Uhr" titel="Rat der Stadt" href="#" zeile="Noch keine Vorlagen" />
+                </c-rahmen.liste>
             </c-rahmen.abschnitt>
             <div class="tafel overflow-x-auto">
                 <table class="w-full text-sm">

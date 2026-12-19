@@ -77,7 +77,7 @@ from insight_core.demodaten.basisdemo import DEMO_ORTE as DEMO_ORTE
 # ---------------------------------------------------------------------------
 
 DEMO_PARTY_SLUG = "musterpartei-demo"
-#: Ankündigung für die Musterfraktion (Hinweisband auf Start und Glocke, Issue #857); neutral, gilt für jeden Stand
+#: Ankündigung für die Musterfraktion (Meldung auf Start und Glocke, Issue #857); neutral, gilt für jeden Stand
 DEMO_ANKUENDIGUNG = {
     "schluessel": "demo-was-ist-neu",
     "titel": "Was ist neu in Work",
@@ -280,7 +280,7 @@ class Command(BaseCommand):
 
         call_command("setup_demo_work", aufbautag=aufbautag(), stdout=self.stdout)
 
-        # --- Ankündigung im Hinweisband auf Start (Issue #857) ----------
+        # --- Ankündigung als Meldung auf Start (Issue #857) -------------
         # Über denselben Befehl wie im Betrieb (idempotent über den Schlüssel); Text gilt unabhängig vom Stand
         call_command(
             "work_ankuendigung",
