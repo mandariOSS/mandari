@@ -34,8 +34,8 @@ erreichbar; Rechte und Kontext wie PersonDetailView. Die bisherige Seite bleibt 
 {% endblock %}
 
 {% block page_content %}
-<div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
-    <div class="min-w-0 space-y-10">
+<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
+    <div class="min-w-0 space-y-4">
         <c-rahmen.abschnitt titel="Mitgliedschaften" titel_id="mitgliedschaften-titel" zusatz="{{ memberships|length }}" data-testid="mitgliedschaften">
             {% if memberships %}
             <c-rahmen.liste class="mt-2">
@@ -72,7 +72,7 @@ erreichbar; Rechte und Kontext wie PersonDetailView. Die bisherige Seite bleibt 
         {% endif %}
     </div>
 
-    <aside class="min-w-0 space-y-8" aria-label="Kontaktdaten">
+    <aside class="min-w-0 space-y-4" aria-label="Kontaktdaten">
         <c-rahmen.abschnitt titel="Kontakt" titel_id="kontakt-titel">
             <c-ui.angaben class="mt-2" data-testid="person-angaben">
                 {% if person.email %}

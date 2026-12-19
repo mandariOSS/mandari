@@ -54,7 +54,7 @@
 
 {# data-konto: Sicherungen anderer Konten im Browser löschen (frontend/js/main.ts, #854) #}
 {# noe-verdeckt, data-noe-marke: Sichtschutz für Nichtöffentliches, Zustand und Marke der Anmeldung vom Server (apps/work/sichtschutz.py, #1201) #}
-<body class="min-h-screen bg-band-hell print:bg-white text-gray-900 dark:text-gray-100{% if not noe_sichtbar %} noe-verdeckt{% endif %}" data-org-slug="{{ organization.slug }}"{% if user.is_authenticated %} data-konto="{{ user.pk }}"{% endif %} data-noe-marke="{{ noe_marke }}">
+<body class="min-h-screen bg-background print:bg-white text-gray-900 dark:text-gray-100{% if not noe_sichtbar %} noe-verdeckt{% endif %}" data-org-slug="{{ organization.slug }}"{% if user.is_authenticated %} data-konto="{{ user.pk }}"{% endif %} data-noe-marke="{{ noe_marke }}">
     {% if demo_instance %}{% include "partials/demo_hinweis.html" with ueber_leiste=True %}{% endif %}
     <a href="#inhalt" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-100 focus:rounded-md focus:bg-primary-600 focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white">Zum Inhalt springen</a>
 
@@ -66,7 +66,7 @@
         {% comment %}Kopfzeile: Brotkrumen, Suche (Strg+K), Sichtschutz, Glocke, Dunkelmodus; am Handy Raum, Suche, Sichtschutz und Glocke. Seiten mit
         eigener Kopfzeile (Antragseditor, #856) ersetzen den Block und bringen Glocke, Suche und Dunkelmodus selbst mit.{% endcomment %}
         {% block rahmen_kopf %}
-        <header class="sticky top-0 z-30 shrink-0 print:hidden pt-[env(safe-area-inset-top)] bg-band-hell/95 backdrop-blur-xs border-b border-gray-200 dark:border-gray-800">
+        <header class="sticky top-0 z-30 shrink-0 print:hidden pt-[env(safe-area-inset-top)] bg-background/95 backdrop-blur-xs border-b border-gray-200 dark:border-gray-800">
             <div class="rahmen-zeile h-12 flex items-center gap-2 sm:gap-4">
                 <button type="button" @click="leisteUmschalten()"
                         class="hidden lg:inline-flex items-center justify-center w-8 h-8 -ml-2 rounded-md text-gray-500 hover:text-gray-900 hover:bg-band-grau dark:text-gray-400 dark:hover:text-white"
@@ -93,7 +93,7 @@
                     <span class="relative block">
                         <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 dark:text-gray-400 pointer-events-none" aria-hidden="true"></i>
                         <input id="kopf-suche" type="search" name="q" placeholder="{% if work_rahmen.suche_eigene %}Dokumente, Aufgaben, Ratsdaten …{% else %}Vorgänge, Sitzungen, Personen …{% endif %}" autocomplete="off" aria-keyshortcuts="Control+K"
-                               class="w-full h-9 pl-9 pr-16 rounded-md bg-band-grau border border-transparent text-sm text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:bg-band-hell focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
+                               class="w-full h-9 pl-9 pr-16 rounded-md bg-card border border-input text-sm text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
                         <kbd class="absolute right-3 top-1/2 -translate-y-1/2 font-sans text-xs text-gray-600 dark:text-gray-400 pointer-events-none" aria-hidden="true">Strg K</kbd>
                     </span>
                 </form>

@@ -17,8 +17,8 @@ Kontext: apps.work.ris.suche.start.
             :gremien="gremium_options" :kommunen="kommune_options" :frei="zeitraum_frei" dicht />
     </div>
     <div class="min-w-0 mt-8 2xl:mt-2 2xl:col-start-1 2xl:row-start-1">
-        <div class="grid gap-x-12 gap-y-10 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
-            <div class="min-w-0 space-y-10">
+        <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
+            <div class="min-w-0 space-y-4">
                 <c-rahmen.abschnitt titel="Nächste Sitzungen" titel_id="uebersicht-sitzungen">
                     <c-slot name="link"><c-ui.textlink href="{% url 'work:ris_meetings' org_slug=organization.slug %}">Alle Sitzungen der Gremien</c-ui.textlink></c-slot>
                     {% if upcoming_meetings %}

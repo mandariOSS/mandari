@@ -34,10 +34,10 @@ bleibt work/ris/meeting_detail.html.
 {% if no_body_linked %}
 {% include "work/ris/partials/_no_body_notice.html" %}
 {% else %}
-<div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
+<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
     <c-rahmen.abschnitt titel="Tagesordnung" titel_id="tagesordnung-titel" zusatz="{% if tagesordnung %}{{ tagesordnung|length }} Punkt{{ tagesordnung|length|pluralize:'e' }}{% endif %}" class="min-w-0">
         {% if tagesordnung %}
-        <ol class="mt-2 divide-y divide-gray-200 dark:divide-gray-800" data-testid="tagesordnung">
+        <ol class="liste mt-2" data-testid="tagesordnung">
             {% for e in tagesordnung %}
             <li id="top-{{ e.item.pk }}" class="scroll-mt-20 py-3 grid grid-cols-[3rem_minmax(0,1fr)] gap-x-3 target:bg-primary-50 dark:target:bg-primary-900/20">
                 <span class="tabular-nums font-semibold text-gray-700 dark:text-gray-300">{{ e.item.number|default:forloop.counter }}</span>
@@ -61,7 +61,7 @@ bleibt work/ris/meeting_detail.html.
         {% endif %}
     </c-rahmen.abschnitt>
 
-    <aside class="min-w-0 space-y-8" aria-label="Für die Fraktion, Unterlagen und Angaben">
+    <aside class="min-w-0 space-y-4" aria-label="Für die Fraktion, Unterlagen und Angaben">
         <c-rahmen.band ton="grau" dicht titel="Für die Fraktion" titel_id="fraktion-titel" data-testid="fuer-die-fraktion">
             {% if darf_sitzungen and stand %}
             <p class="mt-2 text-sm text-gray-800 dark:text-gray-200">{% if stand.vorlagen %}Positionen zu {{ stand.positionen }} von {{ stand.vorlagen }} Vorlage{{ stand.vorlagen|pluralize:"n" }} auf der Tagesordnung.{% else %}Auf der Tagesordnung steht keine Vorlage.{% endif %}</p>

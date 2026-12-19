@@ -27,7 +27,7 @@ session/meetings/form.html, die bisherige Seite bleibt. Kontext wie MeetingCreat
 
 {% block page_content %}
 {% if object %}{% url 'session:meeting_detail' tenant_slug=tenant_slug meeting_id=object.id as abbrechen %}{% else %}{% url 'session:meetings' tenant_slug=tenant_slug as abbrechen %}{% endif %}
-<form method="post" class="max-w-3xl space-y-8" data-testid="sitzung-formular">
+<form method="post" class="max-w-3xl space-y-4" data-testid="sitzung-formular">
     {% include "session/neu/_formular_fehler.html" %}
 
     <c-rahmen.abschnitt titel="Sitzung" titel_id="sitzung-titel">

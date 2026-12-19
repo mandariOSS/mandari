@@ -16,7 +16,7 @@ Kontext: has_active_export, exports_data (json_script).
         {% idempotenzschluessel %}
         <input type="hidden" name="action" value="export_data">
         <input type="hidden" name="format" :value="format">
-        <div class="inline-flex rounded-md border border-gray-300 dark:border-gray-700 overflow-hidden" role="group" aria-label="Format">
+        <div class="inline-flex rounded-md border border-input overflow-hidden" role="group" aria-label="Format">
             <button type="button" @click="format = 'json'" :aria-pressed="(format === 'json').toString()"
                     :class="format === 'json' ? 'bg-primary-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-band-grau'"
                     class="h-8 px-3 text-sm font-medium">JSON</button>

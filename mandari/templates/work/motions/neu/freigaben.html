@@ -41,7 +41,7 @@ Stufe der Freigabe als Text. Alles wie bisher (work/motions/guest_documents.html
 
     {% if shared_folders or folder_documents %}
     <c-rahmen.abschnitt titel="{% if current_folder %}Inhalt{% else %}Freigegebene Ordner{% endif %}" titel_id="ordner-titel" class="mt-6">
-        <ul class="mt-2 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800">
+        <ul class="liste mt-2">
             {% for entry in shared_folders %}
             <li data-search="{{ entry.folder.name|lower }}" x-show="!q || $el.dataset.search.includes(q.toLowerCase())">
                 <a href="{% url 'work:guest_documents' org_slug=organization.slug %}?ordner={{ entry.folder.id }}"
@@ -72,8 +72,8 @@ Stufe der Freigabe als Text. Alles wie bisher (work/motions/guest_documents.html
 
     {% if not current_folder %}
     {% if shared_entries %}
-    <c-rahmen.abschnitt titel="Einzeln freigegeben" titel_id="dokumente-titel" class="mt-8">
-        <ul class="mt-2 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800" data-testid="freigaben-dokumente">
+    <c-rahmen.abschnitt titel="Einzeln freigegeben" titel_id="dokumente-titel" class="mt-4">
+        <ul class="liste mt-2" data-testid="freigaben-dokumente">
             {% for entry in shared_entries %}
             <li data-search="{{ entry.motion.title|lower }}" x-show="!q || $el.dataset.search.includes(q.toLowerCase())">
                 <a href="{% url 'work:document_editor' org_slug=organization.slug motion_id=entry.motion.id %}"

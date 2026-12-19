@@ -38,10 +38,18 @@
    Kopf und Knöpfe in der Kartenfarbe, Tageszeilen und Hover eine Stufe heller; sonst stünden Kopf und Knöpfe als
    dunkleres Band in der Karte und die Tageszeilen höben sich nicht ab. */
 .dark .sitzungs-kalender.auf-karte {
-  --wf-flaeche: #1f2937;
-  --wf-grau: #374151;
-  --wf-grau-hell: #374151;
-  --wf-linie: #374151;
+  --wf-flaeche: var(--color-gray-800);
+  --wf-grau: var(--color-gray-700);
+  --wf-grau-hell: var(--color-gray-700);
+  --wf-linie: var(--border);
+}
+
+/* Raster und Terminliste als Karte auf dem Grund der Seite, die Wochentage als abgesetzter Kopf */
+.sitzungs-kalender .fc :is(.fc-scrollgrid, .fc-list) {
+  background: var(--wf-flaeche);
+}
+.sitzungs-kalender .fc .fc-col-header {
+  background: var(--wf-grau);
 }
 
 /* Werkzeugleiste: Titel 18 px, Knöpfe 32 px; schmal bricht sie um statt überzulaufen */
@@ -88,6 +96,14 @@
 .sitzungs-kalender .fc .fc-daygrid-day.fc-day-today .fc-daygrid-day-number {
   color: var(--wf-work-text);
   font-weight: 700;
+}
+/* Tage des Nachbarmonats: nicht verblassen (FullCalendar setzt 30 % Deckkraft), sondern gedämpfte Schrift */
+.sitzungs-kalender .fc .fc-day-other .fc-daygrid-day-top {
+  opacity: 1;
+}
+.sitzungs-kalender .fc .fc-day-other .fc-daygrid-day-number {
+  color: var(--color-gray-500);
+  font-weight: 400;
 }
 .sitzungs-kalender .fc .fc-daygrid-day-frame {
   min-height: 6rem;

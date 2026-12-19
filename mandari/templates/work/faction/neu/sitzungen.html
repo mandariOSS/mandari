@@ -36,10 +36,10 @@ bisher (Ereignis open-create-modal). Die bisherige Seite bleibt work/faction/lis
                 </c-form.select>
                 <noscript><c-ui.button type="submit" size="sm" variant="secondary">Anwenden</c-ui.button></noscript>
             </form>
-            <nav aria-label="Zeitraum">
+            <nav aria-label="Zeitraum" class="umschalter">
                 {% for wert, name in zeitraeume %}
                 {% if selected_time == wert %}<span aria-current="page">{{ name }}</span>
-                {% else %}<a href="{% querystring time=wert page=None %}" class="wf-textlink">{{ name }}</a>{% endif %}
+                {% else %}<a href="{% querystring time=wert page=None %}">{{ name }}</a>{% endif %}
                 {% endfor %}
             </nav>
         </div>

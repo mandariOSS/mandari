@@ -38,15 +38,15 @@ bisherige Seite bleibt session/organizations/detail.html.
 {% endblock %}
 
 {% block page_content %}
-<div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
-    <div class="min-w-0 space-y-10">
+<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
+    <div class="min-w-0 space-y-4">
         <c-rahmen.abschnitt titel="{% if selected_term %}Besetzung {{ selected_term.name }}{% else %}Aktive Mitglieder{% endif %}" titel_id="besetzung-titel" data-testid="besetzung">
             {% if legislative_terms %}
             {# Besetzung je Wahlperiode (Issue #39) #}
             <form method="get" class="mt-2 flex items-center gap-2">
                 <label for="besetzung-periode" class="text-sm text-gray-700 dark:text-gray-300">Wahlperiode</label>
                 <select id="besetzung-periode" name="term" data-autosubmit
-                        class="h-8 min-w-0 max-w-[16rem] rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell pl-2 pr-7 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
+                        class="h-8 min-w-0 max-w-[16rem] rounded-md border border-input bg-band-hell pl-2 pr-7 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
                     <option value="">Aktuelle Besetzung</option>
                     {% for term in legislative_terms %}<option value="{{ term.id }}" {% if selected_term and selected_term.id == term.id %}selected{% endif %}>{{ term.name }}</option>{% endfor %}
                 </select>

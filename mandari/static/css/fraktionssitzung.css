@@ -1405,7 +1405,7 @@ form.fs-beschluss {
 .fs-abschnitt-kopf h2 { font-size: 16px; font-weight: 600; }
 
 /* Nebenspalte: Abschnitte mit Überschrift, gedämpfte Fläche (c-work.neben, c-work.neben-abschnitt) */
-.fs-neben { background: var(--wf-grau-hell); border-left: 1px solid var(--wf-linie); padding: 20px 24px 48px; min-width: 0; font-size: 14px; line-height: 1.5; }
+.fs-neben { background: var(--sidebar); border-left: 1px solid var(--wf-linie); padding: 20px 24px 48px; min-width: 0; font-size: 14px; line-height: 1.5; }
 .fs-neben h2 { font-size: 14px; font-weight: 600; margin: 24px 0 6px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .fs-neben > section:first-child > h2:first-child, .fs-neben > h2:first-child { margin-top: 0; }
 .fs-neben p { margin: 0 0 8px; }
@@ -1429,14 +1429,13 @@ form.fs-beschluss {
 /* ---------- Liste der Sitzungen ---------- */
 .fs-liste-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 12px 0 4px; }
 .fs-liste-filter form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
-.fs-liste-filter nav { display: flex; gap: 16px; font-size: 13.5px; }
-.fs-liste-filter nav [aria-current] { font-weight: 600; }
-.fs-gruppe { font-size: 13px; font-weight: 600; color: var(--wf-text2); padding: 16px 0 6px; margin: 0; border-bottom: 1px solid var(--wf-linie); }
-.fs-sl { list-style: none; margin: 0; padding: 0; }
+.fs-gruppe { font-size: 13px; font-weight: 600; color: var(--wf-text2); padding: 16px 0 6px; margin: 0; }
+.fs-sl { list-style: none; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--card); box-shadow: var(--schatten-karte); }
 .fs-sl > li {
   position: relative; display: grid; grid-template-columns: 6.5rem minmax(0, 1.6fr) minmax(0, 1.7fr); gap: 4px 16px;
-  align-items: center; padding: 10px 8px; margin: 0 -8px; border-bottom: 1px solid var(--wf-linie);
+  align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--wf-linie);
 }
+.fs-sl > li:last-child { border-bottom: 0; }
 .fs-sl > li:hover { background: var(--wf-grau-hell); }
 .fs-sl > li.entfaellt { color: var(--wf-text2); }
 .fs-sl > li.entfaellt:hover { background: none; }
@@ -1457,7 +1456,13 @@ form.fs-beschluss {
 .fs-stand small { grid-column: 2; }
 
 /* ---------- Planung: Tagesordnung als Liste ---------- */
-.fs-teil + .fs-teil { margin-top: 20px; }
+/* Jeder Teil ist eine Karte: Kopf auf gedämpfter Fläche, darunter die Zeilen (gestaltung.css) */
+.fs-teil { border: 1px solid var(--border); border-radius: 10px; background: var(--card); box-shadow: var(--schatten-karte); }
+.fs-teil + .fs-teil { margin-top: 16px; }
+.fs-teil > .fs-teil-kopf { padding: 4px 12px; border-radius: 9px 9px 0 0; background: var(--muted); }
+.fs-teil > .fs-top-neu, .fs-teil .fs-top-zeile { padding-inline: 4px 12px; }
+.fs-teil > :is(.fs-gesperrt, .fs-to-leer) { padding-inline: 12px; }
+.fs-teil > .fs-gesperrt { border-bottom: 0; }
 .fs-teil-kopf { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--wf-text2); min-height: 36px; padding: 4px 0; border-bottom: 1px solid var(--wf-linie); }
 .fs-teil-kopf svg { color: var(--wf-text3); width: 14px; height: 14px; }
 .fs-teil.noe .fs-teil-kopf { color: var(--wf-tinte); }
@@ -1536,7 +1541,10 @@ form.fs-beschluss {
 .fs-top-form-zeile select { flex: 0 1 18rem; min-width: 0; }
 .fs-meine-vs { list-style: none; margin: 10px 0 0; padding: 0; font-size: 13.5px; color: var(--wf-text2); }
 /* Rückmeldungen und Teilnahme als Tabelle (am Handy als Zeilen) */
-.fs-tln { width: 100%; border-collapse: collapse; font-size: 14px; }
+.fs-tln { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--card); box-shadow: var(--schatten-karte); }
+.fs-tln thead { background: var(--muted); }
+.fs-tln tr > :first-child { padding-left: 12px; }
+.fs-tln tbody:last-child > tr:last-child > td { border-bottom: 0; }
 .fs-tln th { text-align: left; font-size: 12px; font-weight: 500; color: var(--wf-text3); padding: 6px 12px 6px 0; border-bottom: 1px solid var(--wf-linie); }
 .fs-tln td { vertical-align: middle; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--wf-linie); }
 .fs-tln .wer { display: flex; align-items: center; gap: 8px; font-weight: 500; white-space: nowrap; }
@@ -1574,7 +1582,7 @@ form.fs-beschluss {
 /* ---------- Protokoll nach der Sitzung ---------- */
 .fs-r-protokoll { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr) clamp(22rem, 24vw, 30rem); }
 .fs-dok-wrap { padding: 24px 32px 64px; min-width: 0; }
-.fs-prot-dok { max-width: 48rem; margin: 0 auto; font-size: 15px; line-height: 1.6; }
+.fs-prot-dok { max-width: 52rem; margin: 0 auto; padding: 24px 32px 32px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); box-shadow: var(--schatten-karte); font-size: 15px; line-height: 1.6; }
 .fs-prot-teil { font-size: 13px; font-weight: 600; color: var(--wf-text2); margin: 28px 0 0; padding-bottom: 6px; border-bottom: 1px solid var(--wf-linie); display: flex; align-items: center; gap: 6px; }
 .fs-prot-teil svg { width: 14px; height: 14px; color: var(--wf-text3); }
 .fs-prot-top { padding: 14px 0 12px; border-bottom: 1px solid var(--wf-linie); scroll-margin-top: 112px; }
@@ -1714,10 +1722,10 @@ form.fs-beschluss {
 .fs-einst-flaeche { padding: 4px 32px 64px; min-width: 0; }
 .fs-einst-status { flex: none; font-size: 13px; }
 .fs-einst-hinweis { margin: 16px 0 0; padding: 10px 12px; background: var(--wf-work-flaeche); border-radius: 6px; font-size: 14px; max-width: 60rem; }
-.fs-einst-raster { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 56px; max-width: 128rem; }
-.fs-einst-spalte { min-width: 0; }
-.fs-einst-spalte section { padding: 20px 0; border-bottom: 1px solid var(--wf-linie); }
-.fs-einst-spalte section:last-of-type { border-bottom: 0; }
+.fs-einst-raster { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; max-width: 128rem; }
+.fs-einst-spalte { min-width: 0; overflow-wrap: anywhere; }
+.fs-einst-spalte section { margin-bottom: 16px; padding: 16px 20px 20px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); box-shadow: var(--schatten-karte); }
+.fs-einst-spalte section section { margin: 0; padding: 12px 0 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .fs-einst-spalte h2 { font-size: 16px; font-weight: 600; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 0 0 6px; }
 .fs-einst-spalte p { font-size: 14px; line-height: 1.55; margin: 8px 0 0; max-width: 52rem; }
 .fs-einst-spalte .fs-einst-satz { margin: 0 0 4px; color: var(--wf-text2); }
@@ -1754,7 +1762,7 @@ form.fs-beschluss {
    auch ohne JavaScript speichert; Stand „Gespeichert“ im Kopf; Knöpfe der Reihen und Standard-TOPs */
 .fs-einst { min-width: 0; }
 .fs-einst .fs-einst-hinweis { margin-bottom: 4px; }
-.fs-einst-status { display: inline-flex; align-items: center; gap: 6px; color: var(--wf-text2, #535a68); }
+.fs-einst-status { display: inline-flex; align-items: center; gap: 6px; color: var(--muted-foreground); }
 .fs-einst-status > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .fs-einst-status svg { width: 16px; height: 16px; flex: none; }
 .fs-einst-spalte .fs-rechte td { font-size: 14px; }
@@ -1910,7 +1918,7 @@ form.fs-beschluss {
   .fs-prot-mehr { opacity: 1; }
   .fs-neben { border-left: 0; border-top: 1px solid var(--wf-linie); padding: 16px 16px 32px; }
   /* Liste: Datum links, Titel und Stand untereinander */
-  .fs-sl > li { grid-template-columns: 4.5rem minmax(0, 1fr); padding: 10px 0; margin: 0; }
+  .fs-sl > li { grid-template-columns: 4.5rem minmax(0, 1fr); padding: 10px 12px; }
   .fs-sl .wann { flex-direction: column; gap: 0; align-self: start; grid-row: 1 / span 2; }
   .fs-sl .was { grid-column: 2; grid-row: 1; }
   .fs-sl .fs-stand { grid-column: 2; grid-row: 2; font-size: 13px; }

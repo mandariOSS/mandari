@@ -19,13 +19,13 @@ Kontext: OrganizationDocumentsView.
 {% endblock %}
 
 {% block work_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "work/organization/neu/_unterpunkte.html" with seite="uebersicht" %}
-    <div class="min-w-0 flex-1 grid grid-cols-1 gap-x-12 gap-y-10 2xl:grid-cols-2">
+    <div class="min-w-0 flex-1 grid grid-cols-1 gap-4 2xl:grid-cols-2">
         <c-rahmen.abschnitt titel="Dokumenttypen" titel_id="typen-titel">
             <c-slot name="link"><c-ui.textlink href="{% url 'work:document_type_create' org_slug=organization.slug %}">Neuer Typ</c-ui.textlink></c-slot>
             {% if motion_types %}
-            <ul class="mt-3 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800">
+            <ul class="liste mt-3">
                 {% for type in motion_types %}{% include "work/motions/settings/neu/_typ.html" %}{% endfor %}
             </ul>
             {% else %}
@@ -36,7 +36,7 @@ Kontext: OrganizationDocumentsView.
         <c-rahmen.abschnitt titel="Vorlagen" titel_id="vorlagen-titel">
             <c-slot name="link"><c-ui.textlink href="{% url 'work:document_template_create' org_slug=organization.slug %}">Neue Vorlage</c-ui.textlink></c-slot>
             {% if templates %}
-            <ul class="mt-3 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800">
+            <ul class="liste mt-3">
                 {% for template in templates %}{% include "work/motions/settings/neu/_vorlage.html" %}{% endfor %}
             </ul>
             {% else %}
@@ -47,7 +47,7 @@ Kontext: OrganizationDocumentsView.
         <c-rahmen.abschnitt titel="Briefköpfe" titel_id="briefkoepfe-titel">
             <c-slot name="link"><c-ui.textlink href="{% url 'work:document_letterhead_create' org_slug=organization.slug %}">Neuer Briefkopf</c-ui.textlink></c-slot>
             {% if letterheads %}
-            <ul class="mt-3 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800">
+            <ul class="liste mt-3">
                 {% for letterhead in letterheads %}{% include "work/motions/settings/neu/_briefkopf.html" %}{% endfor %}
             </ul>
             {% else %}

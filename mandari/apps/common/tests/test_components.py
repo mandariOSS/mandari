@@ -327,7 +327,7 @@ class TestGemeinsameBausteine:
             '<c-rahmen.kopfband titel="Vorgang" text="Satz" dicht><c-slot name="oben">Zurück</c-slot>'
             '<c-slot name="aktionen"><a href="/v/">Vorbereiten</a></c-slot>Angaben</c-rahmen.kopfband>'
         )
-        assert "text-2xl" in dicht and "py-5" in dicht and "text-[1.75rem]" not in dicht
+        assert "text-2xl" in dicht and "bg-band-grau" not in dicht and "text-[1.75rem]" not in dicht
         assert dicht.index("Zurück") < dicht.index("<h1") < dicht.index("Angaben") < dicht.index("Vorbereiten")
 
     def test_band_wie_insight_und_dicht_mit_titel(self) -> None:
@@ -362,15 +362,10 @@ class TestGemeinsameBausteine:
         assert render("<c-rahmen.satz eng>Erläuterung</c-rahmen.satz>").strip().startswith('<p class="mt-1 text-sm')
 
     def test_liste_mit_linien(self) -> None:
-        """c-rahmen.liste (Issue #944): Linie über der Liste und unter jedem Eintrag, ``geordnet`` als <ol>."""
+        """c-rahmen.liste (Issue #944): Linien und Rand kommen aus ``.liste`` (Issue #1967), ``geordnet`` als <ol>."""
         liste = render('<c-rahmen.liste class="mt-2" data-testid="l"><li class="py-2">A</li></c-rahmen.liste>').strip()
         assert liste.startswith("<ul ") and liste.endswith("</ul>") and 'data-testid="l"' in liste
-        assert (
-            "border-t" in liste
-            and "[&>li]:border-b" in liste
-            and " mt-2" in liste
-            and '<li class="py-2">A</li>' in liste
-        )
+        assert 'class="liste mt-2"' in liste and '<li class="py-2">A</li>' in liste
         geordnet = render("<c-rahmen.liste geordnet><li>1</li></c-rahmen.liste>").strip()
         assert geordnet.startswith("<ol ") and geordnet.endswith("</ol>")
 

@@ -1,0 +1,303 @@
+/* Ebenen und Bausteine der Oberfläche nach shadcn/ui (https://ui.shadcn.com, MIT), übertragen auf Cotton und
+   Tailwind 4 – ohne React. Ziel: Jedes Element ist auf einen Blick als das erkennbar, was es ist.
+
+   Vier Ebenen, hell und dunkel je mit eigenem Ton und eigener Linie:
+     sidebar     Seitenleiste
+     background  Grund der Seite, darauf stehen Titel, Reiter und Filter
+     card        Inhalt: Abschnitt, Liste, Tabelle, Formular – immer mit Rahmen
+     popover     schwebt darüber: Menü, Dialog, Blatt
+   Dazu muted (Tabellenkopf, Umschalter), accent (überfahren) und drei Stärken von Rahmen: border (Linie),
+   border-strong (Knopf) und input (Eingabefeld, mindestens 3:1 zur Fläche, WCAG 1.4.11). Eine Ebene je Inhalt:
+   Ein Abschnitt in einem Abschnitt, einem Dialog oder der Nebenspalte verliert Rahmen und Fläche.
+
+   Die Namen sind die von shadcn/ui; in Tailwind als bg-card, border-input, text-muted-foreground (@theme in
+   input.css). Die Kennfarbe bleibt primary-* (tailwind-grundregeln.css). */
+
+/* ---------- Farben ---------- */
+:root {
+  --background: #f5f6f8;
+  --color-gray-500: #626a7a; /* gedämpfter Text bleibt auch auf --background und --muted über 4,5:1 */
+  --foreground: #111827;
+  --card: #fff;
+  --popover: #fff;
+  --muted: #eef0f4;
+  --muted-foreground: #4b5563;
+  --accent: #f1f3f6;
+  --border: #dde1e7;
+  --border-strong: #bcc3ce;
+  --input: #8a92a1;
+  --sidebar: #e9ecf1;
+  --sidebar-accent: #fff;
+  --sidebar-border: #d8dde5;
+  --radius: 0.5rem;
+  --schatten-karte: 0 1px 2px rgb(16 24 40 / 0.05);
+  --schatten-knopf: 0 1px 1px rgb(16 24 40 / 0.06);
+}
+.dark {
+  --background: #0a0a0a;
+  --foreground: #fafafa;
+  --card: #171717;
+  --popover: #1d1d1d;
+  --muted: #262626;
+  --muted-foreground: #a3a3a3;
+  --accent: #262626;
+  --border: #303030;
+  --border-strong: #484848;
+  --input: #696969;
+  --sidebar: #171717;
+  --sidebar-accent: #2b2b2b;
+  --sidebar-border: #2a2a2a;
+  --schatten-karte: none;
+  --schatten-knopf: none;
+
+  /* Grautöne im dunklen Modus neutral statt blau: Die Vorlagen nennen gray-700 bis gray-900 als Fläche. Text
+     (gray-100 bis gray-400) behält seine Helligkeit, der Kontrast bleibt. */
+  --color-gray-50: #fafafa;
+  --color-gray-100: #f5f5f5;
+  --color-gray-200: #e5e5e5;
+  --color-gray-300: #d4d4d4;
+  --color-gray-400: #a3a3a3;
+  --color-gray-500: #8f8f8f;
+  --color-gray-600: #525252;
+  --color-gray-700: #2e2e2e;
+  --color-gray-800: #1c1c1c;
+  --color-gray-900: #121212;
+  --color-gray-950: #0a0a0a;
+}
+/* Arbeitsflächen: Felder und Flächen der Vorlagen (bg-band-hell, bg-band-grau) im Ton der Karte und eine Stufe darüber;
+   das Bürgerportal behält seine Bänder aus tailwind-grundregeln.css */
+[data-rahmen="neu"].dark {
+  --band-hell: 23 23 23;
+  --band-grau: 38 38 38;
+}
+/* Eingabefelder: der gemeinsame Rahmen border-gray-300 wird am Feld kräftiger als am Knopf; Fehler und Fokus bleiben */
+:is(input, select, textarea).border-gray-300:not(:focus) {
+  border-color: var(--input);
+}
+/* Seitenleiste: eigene Ebene. Die Bausteine darin sagen weiter bg-band-grau (Leiste) und bg-band-hell (aktiver
+   Eintrag, Raumwahl) und bekommen hier die Töne der Leiste. */
+.rahmen-leiste {
+  --band-grau: 233 236 241;
+  --band-hell: 255 255 255;
+  border-right: 1px solid var(--sidebar-border);
+}
+[data-rahmen="neu"].dark .rahmen-leiste {
+  --band-grau: 23 23 23;
+  --band-hell: 43 43 43;
+}
+
+/* ---------- Karte: Abschnitt, Liste, Tabelle ----------
+   .abschnitt setzt c-rahmen.abschnitt; .tafel umschließt eine Tabelle oder Liste, die bis an den Rand läuft. */
+.abschnitt,
+.tafel {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 2px);
+  background: var(--card);
+  box-shadow: var(--schatten-karte);
+}
+.abschnitt {
+  --abschnitt-rand: 1.25rem;
+  padding: 1rem var(--abschnitt-rand) 1.25rem;
+}
+.tafel {
+  --abschnitt-rand: 1rem;
+  overflow: hidden;
+}
+/* Linienliste (c-rahmen.liste oder <ul class="liste">): Linie darüber und zwischen den Einträgen */
+.liste {
+  border-top: 1px solid var(--border);
+}
+.liste > li:not(:first-child) {
+  border-top: 1px solid var(--border);
+}
+@media (min-width: 1280px) {
+  .liste.zweispaltig > li:nth-child(2) {
+    border-top: 0;
+  }
+}
+@media (min-width: 1280px) and (max-width: 1599.98px) {
+  .liste.spalten-bis-breit > li {
+    border-top: 0;
+  }
+}
+/* Eine Linienliste, die frei auf der Seite steht, ist selbst die Karte */
+[data-rahmen="neu"] main .liste:not(:is(.abschnitt, .tafel, .flach, .fs-neben, .liste, [role="dialog"]) *) {
+  --abschnitt-rand: 1rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 2px);
+  background: var(--card);
+  box-shadow: var(--schatten-karte);
+}
+:where([data-rahmen="neu"] main .liste:not(:is(.abschnitt, .tafel, .flach, .fs-neben, .liste, [role="dialog"]) *)) > :where(li) {
+  padding-inline: var(--abschnitt-rand);
+}
+[data-rahmen="neu"] main .liste:not(:is(.flach, .fs-neben, [role="dialog"]) *) > li:has(a[href]):hover {
+  background: var(--accent);
+}
+/* In der Karte läuft die Liste von Rand zu Rand und schließt unten mit ihr ab */
+.abschnitt > .liste {
+  margin-inline: calc(-1 * var(--abschnitt-rand));
+}
+:where(.abschnitt, .tafel) > :where(.liste) > :where(li) {
+  padding-inline: var(--abschnitt-rand);
+}
+.abschnitt > .liste:last-child {
+  margin-bottom: -1.25rem;
+  overflow: hidden;
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+.tafel > .liste:first-child {
+  border-top: 0;
+}
+/* Tabelle: Kopf als eigene Zeile abgesetzt, erste und letzte Spalte bündig mit dem Rand der Karte */
+.tafel thead {
+  background: var(--muted);
+}
+.tafel thead tr {
+  border-color: var(--border);
+}
+.tafel thead th {
+  color: var(--foreground);
+}
+.tafel tr > :first-child {
+  padding-left: var(--abschnitt-rand);
+}
+.tafel tr > :last-child {
+  padding-right: var(--abschnitt-rand);
+}
+/* Monatsraster: Die Karte schließt die äußeren Linien */
+.monatsraster > * > :last-child {
+  border-right: 0;
+}
+.monatsraster > :last-child > * {
+  border-bottom: 0;
+}
+/* Tabelle direkt in einem Abschnitt: von Rand zu Rand der Karte */
+.abschnitt > .tafel {
+  --abschnitt-rand: 1.25rem;
+  margin-inline: -1.25rem;
+  border-block: 1px solid var(--border);
+}
+.abschnitt > .tafel:last-child {
+  margin-bottom: -1.25rem;
+  border-bottom: 0;
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+/* Eine Ebene je Inhalt */
+:is(.abschnitt, .tafel, [role="dialog"], .fs-neben, .flach) :is(.abschnitt, .tafel):not(.abschnitt > .tafel) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+:is(.abschnitt, [role="dialog"], .fs-neben, .flach) .abschnitt > .liste {
+  margin-inline: 0;
+  margin-bottom: 0;
+}
+:is(.abschnitt, [role="dialog"], .fs-neben, .flach) .abschnitt > .liste > :where(li) {
+  padding-inline: 0;
+}
+
+/* ---------- Umschalter: Reiter eines Bereichs, Ansichten einer Liste ----------
+   Gedämpfte Schiene, die gewählte Ansicht liegt als helle Fläche darauf (c-rahmen.reiter, c-rahmen.umschalter). */
+.umschalter {
+  display: inline-flex;
+  max-width: 100%;
+  gap: 2px;
+  padding: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: calc(var(--radius) + 2px);
+  background: #e4e8ee;
+}
+.dark .umschalter {
+  background: var(--muted);
+}
+.umschalter :is(a, button, span[aria-current]) {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding-inline: 12px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius) - 2px);
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+  color: var(--muted-foreground);
+}
+.umschalter :is(a, button):hover {
+  color: var(--foreground);
+}
+/* Öffentliche Website (Insight): größere Ziele */
+.umschalter.gross :is(a, button) {
+  height: 38px;
+  padding-inline: 14px;
+}
+.umschalter [aria-current] {
+  border-color: var(--border);
+  background: var(--card);
+  box-shadow: var(--schatten-knopf);
+  color: var(--foreground);
+  font-weight: 600;
+}
+.dark .umschalter [aria-current] {
+  border-color: var(--input);
+  background: #3a3a3a;
+}
+.umschalter :is(a, button):focus-visible {
+  outline: 2px solid rgb(var(--primary-600));
+  outline-offset: -2px;
+}
+
+/* ---------- Unterpunkte der Einstellungen: Spalte neben den Karten, am Handy eine Zeile ---------- */
+.unterpunkte a {
+  display: block;
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius) - 2px);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  color: var(--muted-foreground);
+}
+.unterpunkte a:hover {
+  color: var(--foreground);
+}
+.unterpunkte a[aria-current] {
+  border-color: var(--border);
+  background: var(--card);
+  box-shadow: var(--schatten-knopf);
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+/* ---------- Stand als Marke: Punkt und Wort im feinen Rahmen ---------- */
+.stand-marke {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--card);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  color: var(--foreground);
+}
+
+@media print {
+  .abschnitt,
+  .tafel {
+    border: 0;
+    padding: 0;
+    box-shadow: none;
+    overflow: visible;
+  }
+}

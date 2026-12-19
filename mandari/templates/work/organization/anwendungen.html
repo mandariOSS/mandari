@@ -21,7 +21,7 @@ OrganizationApplicationsView.
 
 {% block work_content %}
 {% if work_neues_design %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "work/organization/neu/_unterpunkte.html" with seite="anwendungen" %}
     <div class="min-w-0 flex-1 max-w-4xl">
         {% include "accounts/oidc/_anwendungen_verwalten.html" %}

@@ -20,9 +20,9 @@ PortalPublicationEndView.
 {% endblock %}
 
 {% block page_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
-    <div class="min-w-0 flex-1 space-y-10">
+    <div class="min-w-0 flex-1 space-y-4">
         {% if step == "confirm" %}
         <c-rahmen.abschnitt titel="{{ chosen.title }}: Bitte bestätigen" titel_id="bestaetigung-titel" class="max-w-3xl" data-testid="bestaetigung">
             <p class="mt-2 text-sm text-gray-700 dark:text-gray-300">

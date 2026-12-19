@@ -16,9 +16,9 @@ Formulare, Ziele und Rückfrage wie bisher, work/motions/settings/topics.html) u
 {% endblock %}
 
 {% block work_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "work/organization/neu/_unterpunkte.html" with seite="themen" %}
-    <div class="min-w-0 flex-1 grid grid-cols-1 gap-x-12 gap-y-10 2xl:grid-cols-2">
+    <div class="min-w-0 flex-1 grid grid-cols-1 gap-4 2xl:grid-cols-2">
         {% if darf_themen %}
         <c-rahmen.abschnitt titel="Themen" titel_id="themen-titel">
             <form method="post" class="mt-3 flex flex-wrap items-end gap-3">
@@ -33,7 +33,7 @@ Formulare, Ziele und Rückfrage wie bisher, work/motions/settings/topics.html) u
 
             {% if topics %}
             <c-rahmen.satz>Je Thema Name, Farbe und Reihenfolge; Themen mit kleinerer Zahl stehen weiter oben.</c-rahmen.satz>
-            <ul class="mt-2 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800" data-testid="themen-liste">
+            <ul class="liste mt-2" data-testid="themen-liste">
                 {% for topic in topics %}
                 <li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-2">
                     <form method="post" action="{% url 'work:document_topic_update' org_slug=organization.slug topic_id=topic.id %}" class="flex flex-1 flex-wrap items-center gap-3 min-w-[16rem]">

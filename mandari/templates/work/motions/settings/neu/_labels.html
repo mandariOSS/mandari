@@ -16,7 +16,7 @@ Kontext: labels, label_farben.
         <c-ui.button type="submit" size="sm" variant="secondary" icon="plus">Anlegen</c-ui.button>
     </form>
     {% if labels %}
-    <ul class="mt-4 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800 text-sm" data-testid="labels-liste">
+    <ul class="liste mt-4 text-sm" data-testid="labels-liste">
         {% for task_label in labels %}
         <li class="flex items-center justify-between gap-3 py-1.5">
             <span class="flex min-w-0 items-center gap-2">

@@ -241,6 +241,10 @@ Begründung in `DELEGIERT` ein; die Liste darf nur schrumpfen.
 - `tsc --noEmit` und Biome (Lint + Format) laufen im CI; Frontend-Quellen sind LF-normalisiert.
 - Styles kommen aus Tailwind-Utilities und `static/css/input.css` (gebaut nach `static/css/styles.css`);
   Design-Tokens (Farben, Radien, Schatten, Typografie) sind zentral definiert.
+- Ebenen (#1967): `static/css/gestaltung.css` legt nach dem Vorbild von shadcn/ui fest, worauf etwas liegt
+  (`bg-sidebar`, `bg-background`, `bg-card`, `bg-popover`, dazu `bg-muted` und `border-input`), hell und dunkel mit
+  denselben Namen. Inhalt steht in genau einer Karte (`c-rahmen.abschnitt`), Listen und Tabellen in `.liste` und
+  `.tafel`, Reiter und Ansichten in `.umschalter`, ein Status in `.stand-marke`. Keine Karte in einer Karte.
 - Schema-Contract: Django-Modelle und Ingestor-Tabellen (`oparl_*`) müssen zusammenpassen;
   `scripts/check_schema_contract.py` prüft das im CI. Pflichtfelder, die der Ingestor nicht setzt,
   bekommen `db_default`. Vorgehen: `docs/adr/20260909-schema-contract-django-ingestor.md`.

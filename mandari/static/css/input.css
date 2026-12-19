@@ -10,6 +10,8 @@
 @import "tailwindcss/preflight.css";
 /* Grundregeln: Standardwerte wie in Tailwind 3, Kennfarbe, Bänder */
 @import "./tailwind-grundregeln.css";
+/* Ebenen (Seitenleiste, Grund, Karte, Menü) und ihre Bausteine nach shadcn/ui */
+@import "./gestaltung.css";
 
 /* Gemeinsame Bausteine der Arbeitsflächen (vor den Seiten, die sie ergänzen) */
 @import "./work-flaeche.css";
@@ -61,6 +63,26 @@
   --color-band-hell: rgb(var(--band-hell));
   --color-band-grau: rgb(var(--band-grau));
   --color-band-tinte: rgb(var(--band-tinte));
+  /* Ebenen aus gestaltung.css, Namen wie in shadcn/ui: bg-card, border-input, text-muted-foreground … */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-popover: var(--popover);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-accent: var(--sidebar-accent);
+  /* Linien und Feldrahmen der Vorlagen an einer Stelle: Nur Rahmen lesen --border-color-*, Flächen und Text nicht.
+     gray-100 und gray-200 (dunkel 700 und 800) sind Linien, gray-300 (dunkel 600) der kräftigere Rahmen von Knöpfen */
+  --border-color-gray-100: var(--border);
+  --border-color-gray-200: var(--border);
+  --border-color-gray-300: var(--border-strong);
+  --border-color-gray-600: var(--border-strong);
+  --border-color-gray-700: var(--border);
+  --border-color-gray-800: var(--border);
 }
 
 @theme {
@@ -112,7 +134,7 @@ html {
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: #4b5563;
+  background: var(--border-strong);
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -151,7 +173,7 @@ html {
   padding-inline: max(var(--rahmen-rand), calc((100% - 116rem) / 2 + var(--rahmen-rand)));
 }
 [data-rahmen="neu"] .work-page-header {
-  @apply bg-band-grau py-5;
+  @apply pt-6 pb-1;
 }
 [data-rahmen="neu"] .work-page-title {
   @apply m-0 text-2xl font-bold tracking-tight text-gray-900 dark:text-white break-words;
@@ -160,7 +182,7 @@ html {
   @apply mt-1 max-w-3xl text-sm text-gray-600 dark:text-gray-400;
 }
 [data-rahmen="neu"] .work-page-content {
-  @apply flex-1 py-6;
+  @apply flex-1 py-5;
   padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
 }
 
@@ -172,7 +194,7 @@ html {
   color: color-mix(in srgb, var(--raum-farbe, #4f46e5) 50%, #111827);
 }
 [data-rahmen="neu"].dark .raumzeichen {
-  background: color-mix(in srgb, var(--raum-farbe, #4f46e5) 30%, #111827);
+  background: color-mix(in srgb, var(--raum-farbe, #4f46e5) 30%, #171717);
   color: color-mix(in srgb, var(--raum-farbe, #4f46e5) 30%, white);
 }
 
@@ -247,8 +269,8 @@ html {
    die Grundstile des Editors (Marken, Tabellen, Popups) kommen weiter aus _editor_styles.html. */
 .ke-editor {
   --ke-dok: 16px;
-  --ke-linie: #e4e7ec;
-  --ke-linie-stark: #cdd2da;
+  --ke-linie: var(--border);
+  --ke-linie-stark: var(--border-strong);
   --ke-gruen: #15803d;
   --ke-vorschlag: #e3f4e8;
   @apply bg-white text-gray-900 dark:bg-gray-900 dark:text-gray-100;
@@ -256,8 +278,6 @@ html {
   line-height: 1.45;
 }
 .dark .ke-editor {
-  --ke-linie: #273244;
-  --ke-linie-stark: #3b4659;
   --ke-gruen: #4ade80;
   --ke-vorschlag: rgba(74, 222, 128, 0.18);
 }
@@ -1066,7 +1086,7 @@ input.ke-titel:focus {
     scroll-snap-type: x mandatory;
     -webkit-overflow-scrolling: touch;
     gap: 12px;
-    margin: 0 -16px;
+    margin-inline: -16px;
     padding: 0 16px 8px;
   }
   .kanban-column {
@@ -1155,11 +1175,11 @@ input.ke-titel:focus {
   background: #f3f4f6 !important;
 }
 .dark #map .leaflet-control-zoom a {
-  background: #374151 !important;
+  background: var(--accent) !important;
   color: #e5e7eb !important;
 }
 .dark #map .leaflet-control-zoom a:hover {
-  background: #4b5563 !important;
+  background: var(--border-strong) !important;
 }
 #map .leaflet-control-attribution {
   background: rgba(255, 255, 255, 0.85) !important;
@@ -1181,11 +1201,11 @@ input.ke-titel:focus {
   min-width: 220px;
 }
 .dark #map .leaflet-popup-content-wrapper {
-  background: #1f2937;
+  background: var(--popover);
   color: #f3f4f6;
 }
 .dark #map .leaflet-popup-tip {
-  background: #1f2937;
+  background: var(--popover);
 }
 #map .custom-marker {
   background: transparent !important;
@@ -1226,7 +1246,7 @@ input.ke-titel:focus {
   pointer-events: auto;
 }
 .dark .map-overlay-card {
-  background: #1f2937;
+  background: var(--popover);
 }
 .map-container.is-empty #map {
   filter: grayscale(0.6) opacity(0.5);

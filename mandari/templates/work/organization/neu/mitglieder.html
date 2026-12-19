@@ -23,16 +23,16 @@ Mitglied, eine Einladung, eine Registrierung oder eine Rolle ändert (mitglieder
 {% endblock %}
 
 {% block work_content %}
-<div class="lg:flex lg:gap-10" id="mitglieder-inhalt" data-echtzeit="mitglieder.{{ organization.pk }}" data-echtzeit-seite="1">
+<div class="lg:flex lg:gap-6" id="mitglieder-inhalt" data-echtzeit="mitglieder.{{ organization.pk }}" data-echtzeit-seite="1">
     {% include "work/organization/neu/_unterpunkte.html" with seite="mitglieder" %}
-    <div class="min-w-0 flex-1 space-y-10">
+    <div class="min-w-0 flex-1 space-y-4">
         {% if pending_invitations or pending_registrations %}
         {% include "work/organization/neu/_mitglieder_offen.html" %}
         {% endif %}
 
         <c-rahmen.abschnitt titel="Aktive Mitglieder" titel_id="aktive-titel" zusatz="{{ members|length }}">
             {% if members %}
-            <ul class="mt-3 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800" data-testid="mitglieder-liste">
+            <ul class="liste mt-3" data-testid="mitglieder-liste">
                 {% for member in members %}
                 <li class="flex flex-wrap items-center gap-x-6 gap-y-1 py-2.5">
                     {% include "work/organization/neu/_person.html" with person=member.user %}
@@ -58,7 +58,7 @@ Mitglied, eine Einladung, eine Registrierung oder eine Rolle ändert (mitglieder
         {% if guests or can_invite_guests %}
         <c-rahmen.abschnitt titel="Gäste" titel_id="gaeste-titel" zusatz="{{ guest_count }} von {{ guest_limit }} Gastplätzen belegt">
             {% if guests %}
-            <ul class="mt-3 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800">
+            <ul class="liste mt-3">
                 {% for guest in guests %}
                 <li class="flex flex-wrap items-center gap-x-6 gap-y-1 py-2.5">
                     {% include "work/organization/neu/_person.html" with person=guest.user %}
@@ -81,7 +81,7 @@ Mitglied, eine Einladung, eine Registrierung oder eine Rolle ändert (mitglieder
 
         {% if inactive_members %}
         <c-rahmen.abschnitt titel="Deaktivierte Mitglieder" titel_id="deaktiviert-titel" zusatz="{{ inactive_members.count }}">
-            <ul class="mt-3 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800">
+            <ul class="liste mt-3">
                 {% for member in inactive_members %}
                 <li class="flex flex-wrap items-center gap-x-6 gap-y-1 py-2.5">
                     {% include "work/organization/neu/_person.html" with person=member.user %}

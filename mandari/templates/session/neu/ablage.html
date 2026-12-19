@@ -16,7 +16,7 @@ Seitenwahl; rechts „Ordner anlegen“ als ruhiges Formular, nur mit einem Bear
 {% endblock %}
 
 {% block page_content %}
-<div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
+<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
     <div class="min-w-0">
         <c-form.reihe method="get" role="search" aria-label="Akten filtern" data-testid="ablage-filter">
             <c-form.select name="art" id="ablage-art" label="Art" dicht zeile>
@@ -29,7 +29,7 @@ Seitenwahl; rechts „Ordner anlegen“ als ruhiges Formular, nur mit einem Bear
         {% if akten %}
         <c-rahmen.liste class="mt-4" data-testid="aktenliste">
             {% for zeile in akten %}
-            <li class="relative py-2.5 pl-1 hover:bg-band-grau/60">
+            <li class="relative py-2.5 hover:bg-band-grau/60">
                 <a href="{% url 'session:ablage_akte' tenant_slug=tenant_slug akte_id=zeile.akte.id %}" class="font-medium text-gray-900 dark:text-white hover:underline underline-offset-4 wrap-break-word after:absolute after:inset-0">{{ zeile.titel|default:"Ohne Titel" }}</a>
                 <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ zeile.art_text }}{% if zeile.aktenzeichen %} · <span class="tabular-nums">{{ zeile.aktenzeichen }}</span>{% endif %}{% if zeile.akte.dms_kennung %} · im DMS{% endif %}</p>
             </li>

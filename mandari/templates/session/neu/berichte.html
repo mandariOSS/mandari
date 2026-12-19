@@ -28,9 +28,9 @@ session/reports/index.html.
     <c-ui.button type="submit" variant="secondary" size="sm">Anzeigen</c-ui.button>
 </form>
 
-<div class="mt-8 grid gap-x-12 gap-y-10 xl:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]">
+<div class="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]">
     {# Übersichten: am Handy zuerst, ab 1280 px rechts #}
-    <div class="min-w-0 space-y-10 xl:order-last">
+    <div class="min-w-0 space-y-4 xl:order-last">
         <c-rahmen.abschnitt titel="Sitzungen je Gremium" titel_id="gremien-titel" data-testid="berichte-gremien">
             {% if meeting_stats %}
             <c-rahmen.liste class="mt-2">
@@ -55,11 +55,11 @@ session/reports/index.html.
         </c-rahmen.abschnitt>
     </div>
 
-    <div class="min-w-0 space-y-10">
+    <div class="min-w-0 space-y-4">
         <c-rahmen.abschnitt titel="Anwesenheit" titel_id="anwesenheit-titel" zusatz="{% if organization %}{{ organization.name }}{% endif %}" data-testid="berichte-anwesenheit">
             <c-slot name="link"><c-ui.textlink href="{% url 'session:reports_export_csv' tenant_slug=tenant_slug %}?type=attendance&year={{ year }}{% if organization %}&organization={{ organization.id }}{% endif %}">CSV herunterladen<span class="sr-only">: Anwesenheit</span></c-ui.textlink></c-slot>
             {% if attendance %}
-            <div class="mt-2 overflow-x-auto">
+            <div class="tafel mt-3 overflow-x-auto">
                 <table class="min-w-full text-sm [&_th]:py-2 [&_td]:py-2 [&_td]:pl-5 [&_td]:text-right [&_td]:whitespace-nowrap">
                     <caption class="sr-only">Anwesenheit je Person {{ year }}{% if organization %}, {{ organization.name }}{% endif %}</caption>
                     <thead class="border-y border-gray-200 dark:border-gray-800 text-left text-[0.8125rem] text-gray-600 dark:text-gray-400">
@@ -93,7 +93,7 @@ session/reports/index.html.
         <c-rahmen.abschnitt titel="Sitzungsgeld und Pauschalen" titel_id="sitzungsgeld-titel" data-testid="berichte-sitzungsgeld">
             <c-slot name="link"><c-ui.textlink href="{% url 'session:reports_export_csv' tenant_slug=tenant_slug %}?type=allowances&year={{ year }}">CSV herunterladen<span class="sr-only">: Sitzungsgeld</span></c-ui.textlink></c-slot>
             {% if allowances %}
-            <div class="mt-2 overflow-x-auto">
+            <div class="tafel mt-3 overflow-x-auto">
                 <table class="min-w-full text-sm [&_th]:py-2 [&_td]:py-2 [&_td]:pl-5 [&_td]:text-right [&_td]:whitespace-nowrap">
                     <caption class="sr-only">Sitzungsgeld und Pauschalen je Person {{ year }}</caption>
                     <thead class="border-y border-gray-200 dark:border-gray-800 text-left text-[0.8125rem] text-gray-600 dark:text-gray-400">

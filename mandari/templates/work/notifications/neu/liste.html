@@ -23,7 +23,7 @@ die Glocke work/notifications/partials/dropdown_list.html.
         {% endif %}
     </c-slot>
 </c-rahmen.kopfband>
-<c-rahmen.reiter label="Benachrichtigungen filtern" class="rahmen-zeile bg-band-hell">
+<c-rahmen.reiter label="Benachrichtigungen filtern" class="rahmen-zeile">
     <c-rahmen.reiter-link href="?filter=all" aktiv="{% if nur_ungelesen != 'unread' %}1{% endif %}">Alle</c-rahmen.reiter-link>
     <c-rahmen.reiter-link href="?filter=unread" aktiv="{% if nur_ungelesen == 'unread' %}1{% endif %}" zahl="{{ unread_count }}" zahl_text="ungelesen">Ungelesen</c-rahmen.reiter-link>
 </c-rahmen.reiter>
@@ -32,7 +32,7 @@ die Glocke work/notifications/partials/dropdown_list.html.
 
 {% block work_content %}
 {% if notifications %}
-<ul class="-mt-3 divide-y divide-gray-200 dark:divide-gray-800 border-b border-gray-200 dark:border-gray-800" data-testid="benachrichtigungen-liste">
+<ul class="liste" data-testid="benachrichtigungen-liste">
     {% for notification in notifications %}
     <li data-benachrichtigung {% if not notification.is_read %}data-ungelesen{% endif %} class="grid grid-cols-[0.75rem_minmax(0,1fr)] sm:grid-cols-[0.75rem_minmax(0,1fr)_auto] gap-x-2 gap-y-2 py-3">
         <span class="pt-1.5" aria-hidden="true">{% if not notification.is_read %}<span data-ungelesen-punkt class="block w-2 h-2 rounded-full bg-primary-600"></span>{% endif %}</span>

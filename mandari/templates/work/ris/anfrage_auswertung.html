@@ -22,7 +22,7 @@ Themen dann nur dieses Monats. Schlagworte erscheinen erst ab zwei Entwürfen.
     <c-rahmen.satz eng>Sobald Ihre Organisation Antwortentwürfe erstellt, stehen hier je Monat Zahl, Themen und offene Punkte.</c-rahmen.satz>
 </c-rahmen.abschnitt>
 {% else %}
-<div class="grid gap-x-12 gap-y-8 xl:grid-cols-[minmax(0,36rem)_minmax(0,1fr)] xl:items-start">
+<div class="grid gap-4 xl:grid-cols-[minmax(0,36rem)_minmax(0,1fr)] xl:items-start">
     <c-rahmen.abschnitt titel="Entwürfe je Monat" titel_id="monate-titel" zusatz="{{ uebersicht.anzahl }} insgesamt" data-testid="auswertung-monate">
         <table class="mt-2 w-full">
             <thead>
@@ -47,7 +47,7 @@ Themen dann nur dieses Monats. Schlagworte erscheinen erst ab zwei Entwürfen.
         {% if uebersicht.gewaehlt %}<p class="mt-2 text-sm"><c-ui.textlink href="?">Alle zwölf Monate</c-ui.textlink></p>{% endif %}
     </c-rahmen.abschnitt>
 
-    <div class="min-w-0 space-y-8">
+    <div class="min-w-0 space-y-4">
         {% with zeitraum=uebersicht.gewaehlt|date:'F Y'|default:'zwölf Monate' %}
         <c-rahmen.abschnitt titel="Häufigste Themen" titel_id="themen-titel" zusatz="{{ zeitraum }}" data-testid="auswertung-themen">
             {% include "work/ris/partials/auswertung_themen.html" with themen=uebersicht.themen %}

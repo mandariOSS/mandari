@@ -20,7 +20,7 @@ Dateien mit Grund), rechts Art und Sichtbarkeit; darunter, wie der Import arbeit
 <form method="post" enctype="multipart/form-data" x-data="documentImport" @submit="onSubmit($event)" class="max-w-368">
     {% csrf_token %}
     {% idempotenzschluessel %}
-    <div class="grid gap-x-12 gap-y-8 xl:grid-cols-2">
+    <div class="grid gap-4 xl:grid-cols-2">
         <c-rahmen.abschnitt titel="Dateien" titel_id="dateien-titel">
             <c-form.datei name="import_files" id="import_files" accept=".pdf,.docx" multiple ref="fileInput" ziehen="isDragging"
                           labelledby="dateien-titel" hinweis="PDF und DOCX, je Datei bis {{ import_max_mb }} MB" class="mt-3"

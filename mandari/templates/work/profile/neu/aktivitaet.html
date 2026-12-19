@@ -15,8 +15,8 @@ Linien ohne farbige Symbolkreise. Kontext: ProfileActivityView; die bisherige Se
 
 {% block work_content %}
 {% include "work/profile/neu/_unterseiten.html" with reiter="daten" seite="aktivitaet" %}
-<div class="grid gap-x-16 gap-y-10 xl:grid-cols-2">
-    <div class="space-y-10 min-w-0">
+<div class="grid gap-4 xl:grid-cols-2">
+    <div class="space-y-4 min-w-0">
         <c-rahmen.abschnitt titel="Beiträge" titel_id="aktivitaet-beitraege">
             <c-ui.angaben class="mt-3" data-testid="aktivitaet-zahlen">
                 <dt>Aufgaben</dt><dd class="tabular-nums">{{ tasks_completed }} von {{ tasks_total }} erledigt, {{ tasks_open }} offen</dd>

@@ -34,8 +34,8 @@ bleibt session/applications/detail.html.
 {% endblock %}
 
 {% block page_content %}
-<div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
-    <div class="min-w-0 space-y-10">
+<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
+    <div class="min-w-0 space-y-4">
         {% if application.is_urgent and application.urgency_reason %}
         <c-rahmen.abschnitt titel="Dringlichkeitsbegründung" titel_id="dringlichkeit-titel">
             <p class="mt-2 max-w-3xl text-[0.9375rem] leading-relaxed text-gray-800 dark:text-gray-200 whitespace-pre-wrap wrap-break-word">{{ application.urgency_reason }}</p>
@@ -91,7 +91,7 @@ bleibt session/applications/detail.html.
         {% endif %}
     </div>
 
-    <aside class="min-w-0 space-y-8" aria-label="Angaben zum Antrag">
+    <aside class="min-w-0 space-y-4" aria-label="Angaben zum Antrag">
         <c-rahmen.abschnitt titel="Angaben" titel_id="angaben-titel">
             <c-ui.angaben class="mt-2" data-testid="antrag-angaben">
                 <dt>Eingereicht am</dt><dd class="tabular-nums">{{ application.submitted_at|date:"d.m.Y H:i" }}</dd>

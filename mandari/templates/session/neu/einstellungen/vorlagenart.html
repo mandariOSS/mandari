@@ -19,9 +19,9 @@ Befehl session.paperkind.update; Kontext PaperKindEditView (apps/session/views/v
 {% endblock %}
 
 {% block page_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
-    <form method="post" class="min-w-0 flex-1 max-w-3xl space-y-10" data-testid="vorlagenart-formular">
+    <form method="post" class="min-w-0 flex-1 max-w-3xl space-y-4" data-testid="vorlagenart-formular">
         {% csrf_token %}
         {% idempotenzschluessel %}
 
@@ -55,7 +55,7 @@ Befehl session.paperkind.update; Kontext PaperKindEditView (apps/session/views/v
                         <td class="py-1.5 pr-3">
                             <label for="position-{{ a.key }}" class="sr-only">Reihenfolge von {{ a.title }}</label>
                             <input type="number" name="position_{{ a.key }}" id="position-{{ a.key }}" value="{{ eintrag.position }}" min="1" max="99"
-                                   class="h-8 w-20 px-2 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm tabular-nums focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
+                                   class="h-8 w-20 px-2 rounded-md border border-input bg-band-hell text-sm tabular-nums focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
                         </td>
                         <td class="py-1.5"><input type="checkbox" name="pflicht" value="{{ a.key }}" aria-label="{{ a.title }} ist Pflicht" {% if eintrag.pflicht %}checked{% endif %}
                                                   class="w-4 h-4 rounded-sm border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500 dark:bg-gray-700"></td>

@@ -24,6 +24,8 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
   font-size: 14px;
   line-height: 1.45;
 }
+/* Steht die Vorbereitung mit Rand auf der Seite, ist sie eine Karte wie jeder andere Inhalt */
+.work-page-content > .vb { border: 1px solid var(--border); border-radius: 10px; }
 .vb-rand { padding: 24px 32px; }
 .vb-seitentitel { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
 .vb-leer-text { color: var(--wf-text2); margin: 0 0 12px; }

@@ -14,11 +14,11 @@ can_manage_contacts, motion_content
 <c-ui.alert variant="info" class="mb-6 max-w-3xl">{{ email_block_reason }}</c-ui.alert>
 {% endif %}
 
-<form method="post" data-submit-once class="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+<form method="post" data-submit-once class="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
     {% csrf_token %}
     {% idempotenzschluessel %}
     <input type="hidden" name="channel" value="email">
-    <div class="min-w-0 space-y-8">
+    <div class="min-w-0 space-y-4">
         <c-rahmen.abschnitt titel="Einreichung per E-Mail" titel_id="email-titel">
             <div class="mt-3 space-y-4">
                 <fieldset>

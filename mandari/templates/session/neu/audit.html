@@ -15,7 +15,7 @@ Kontext wie AuditLogListView. Die bisherige Seite bleibt session/audit/list.html
 {% endblock %}
 
 {% block page_content %}
-<div class="grid gap-x-12 gap-y-10 {% if can_export %}lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]{% endif %}">
+<div class="grid gap-4 {% if can_export %}lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]{% endif %}">
     <div class="min-w-0">
         <form method="get" class="flex flex-wrap items-end gap-2" aria-label="Einträge filtern" data-testid="audit-filter">
             <c-form.select name="model" id="filter_model" label="Objekt-Typ" dicht class="min-w-0 flex-1 basis-40 sm:flex-none sm:w-44">

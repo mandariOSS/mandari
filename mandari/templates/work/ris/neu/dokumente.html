@@ -27,7 +27,7 @@ nicht per Tastatur erreichbare Klickzeile) und öffnet wie bisher die Dokumentan
 </form>
 
 {% if files %}
-<ul class="mt-4 divide-y divide-gray-200 dark:divide-gray-800 border-t border-gray-300 dark:border-gray-700" data-testid="dokumente">
+<ul class="liste mt-4" data-testid="dokumente">
     {% for file in files %}
     {% with name=file.name|default:file.file_name|default:"Unbenanntes Dokument" %}
     <li class="py-3 grid gap-x-6 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto]">

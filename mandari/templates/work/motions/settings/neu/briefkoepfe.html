@@ -16,11 +16,11 @@ Kontext: LetterheadListView.
 {% endblock %}
 
 {% block work_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "work/organization/neu/_unterpunkte.html" with seite="briefkoepfe" %}
     <div class="min-w-0 flex-1">
         {% if letterheads %}
-        <ul class="divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800" data-testid="briefkoepfe-liste">
+        <ul class="liste" data-testid="briefkoepfe-liste">
             {% for letterhead in letterheads %}{% include "work/motions/settings/neu/_briefkopf.html" %}{% endfor %}
         </ul>
         {% else %}

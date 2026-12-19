@@ -19,7 +19,7 @@ session/allowances/monthly.html.
 {% endblock %}
 
 {% block page_content %}
-<div class="space-y-10">
+<div class="space-y-4">
     <c-rahmen.abschnitt titel="Abrechnung {{ period|date:'F Y' }}" titel_id="abrechnung-titel" data-testid="monatsabrechnung">
         <form method="get" class="mt-2 flex flex-wrap items-end gap-2" aria-label="Monat wählen">
             <c-form.select name="month" id="monat" label="Monat" dicht class="w-28">

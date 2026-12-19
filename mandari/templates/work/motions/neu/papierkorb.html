@@ -54,7 +54,7 @@ hält den Austausch an (ungespeichertes Formular). Kontext: MotionTrashView.
     </span>
 </div>
 {% endif %}
-<ul class="mt-4 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800" data-testid="papierkorb-liste">
+<ul class="liste mt-4" data-testid="papierkorb-liste">
     {% for motion in motions %}
     <li class="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
         {% if auswahl_erlaubt %}

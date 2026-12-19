@@ -17,12 +17,12 @@ html[data-rahmen="neu"] {
   --wf-tinte: #1f2430;
   --wf-text2: #535a68;
   --wf-text3: #687080;
-  --wf-linie: #e4e7ec;
-  --wf-linie-stark: #cdd2da;
-  --wf-flaeche: #fff;
-  --wf-grau: #eef0f4;
-  --wf-grau-hell: #f6f7f9;
-  --wf-papier: #eceef2;
+  --wf-linie: var(--border);
+  --wf-linie-stark: var(--border-strong);
+  --wf-flaeche: var(--card);
+  --wf-grau: var(--muted);
+  --wf-grau-hell: var(--accent);
+  --wf-papier: var(--background);
   --wf-work: rgb(var(--primary-600));
   --wf-work-text: rgb(var(--primary-700));
   --wf-work-flaeche: rgb(var(--primary-50));
@@ -37,14 +37,8 @@ html[data-rahmen="neu"] {
 }
 .dark .wf {
   --wf-tinte: #f3f4f6;
-  --wf-text2: #a3aab6;
-  --wf-text3: #8f97a5;
-  --wf-linie: #2d3748;
-  --wf-linie-stark: #4b5563;
-  --wf-flaeche: #111827;
-  --wf-grau: #182131;
-  --wf-grau-hell: #1f2937;
-  --wf-papier: #0b0f19;
+  --wf-text2: #a3a3a3;
+  --wf-text3: #8f8f8f;
   --wf-work: rgb(var(--primary-400));
   --wf-work-text: rgb(var(--primary-300));
   --wf-work-flaeche: rgb(var(--primary-900) / .45);
@@ -91,7 +85,7 @@ html[data-rahmen="neu"] {
 
 /* ---------- Eingaben ---------- */
 .wf-eingabe {
-  min-width: 0; border: 1px solid var(--wf-linie-stark); border-radius: 6px; background-color: var(--wf-flaeche);
+  min-width: 0; border: 1px solid var(--input); border-radius: 6px; background-color: var(--wf-flaeche);
   color: inherit; font-size: 14px;
 }
 input.wf-eingabe { height: 32px; padding: 0 10px; }

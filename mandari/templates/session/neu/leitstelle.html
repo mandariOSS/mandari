@@ -28,10 +28,10 @@ session/leitstelle/overview.html.
 {% endblock %}
 
 {% block page_content %}
-<div class="space-y-10">
+<div class="space-y-4">
     <c-rahmen.abschnitt titel="Kennzahlen je Mandant" titel_id="kennzahlen-titel" zusatz="Jahr {{ overview.year }}" data-testid="leitstelle-tabelle">
         <c-rahmen.satz eng>Zählwerte einschließlich nichtöffentlicher Vorgänge.</c-rahmen.satz>
-        <div class="mt-3 overflow-x-auto">
+        <div class="tafel mt-3 overflow-x-auto">
             <table class="min-w-full text-sm">
                 <caption class="sr-only">Kennzahlen je Mandant der Gruppe {{ group.name }}</caption>
                 <thead class="border-y border-gray-200 dark:border-gray-800 text-left text-[0.8125rem] text-gray-600 dark:text-gray-400">
@@ -85,7 +85,7 @@ session/leitstelle/overview.html.
     </c-rahmen.abschnitt>
 
     {% if membership.sees_worklists %}
-    <div class="grid gap-x-12 gap-y-10 xl:grid-cols-2">
+    <div class="grid gap-4 xl:grid-cols-2">
         <c-rahmen.abschnitt titel="Vorlagen in Prüfung" titel_id="vorlagen-titel" data-testid="leitstelle-vorlagen">
             <c-rahmen.satz eng>Warten auf Freigabe, die ältesten zuerst.</c-rahmen.satz>
             {% include "session/neu/_leitstelle_zeilen.html" with rows=overview.review_papers total=overview.totals.papers_review empty="Keine Vorlagen in Prüfung." date_label="seit" %}

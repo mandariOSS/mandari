@@ -7,7 +7,7 @@
 ::before,
 ::backdrop,
 ::file-selector-button {
-  border-color: var(--color-gray-200, currentcolor);
+  border-color: var(--border, currentcolor);
 }
 input::placeholder,
 textarea::placeholder {
@@ -109,7 +109,7 @@ select option:disabled {
   --band-tinte: 17 24 39;
 }
 .dark {
-  --band-hell: 17 24 39;
-  --band-grau: 24 33 49;
-  --band-tinte: 10 14 24;
+  --band-hell: 15 15 15;
+  --band-grau: 28 28 28;
+  --band-tinte: 10 10 10;
 }

@@ -17,7 +17,7 @@ Ohne organization.edit nur die Angaben. Kontext: organization, can_edit.
         <div>
             <p id="logo-titel" class="text-sm font-medium text-gray-800 dark:text-gray-200 mb-1">Logo</p>
             <div class="flex flex-wrap items-start gap-4">
-                <div class="w-16 h-16 shrink-0 rounded-md border border-gray-300 dark:border-gray-700 bg-band-grau overflow-hidden flex items-center justify-center" aria-live="polite">
+                <div class="w-16 h-16 shrink-0 rounded-md border border-input bg-band-grau overflow-hidden flex items-center justify-center" aria-live="polite">
                     <img :src="previewUrl" alt="Vorschau des neuen Logos" class="w-full h-full object-cover" x-show="previewUrl" x-cloak>
                     {% if organization.logo %}
                     <img src="{{ organization.logo_url }}" alt="Logo von {{ organization.name }}" class="w-full h-full object-cover" x-show="!previewUrl && !removeLogo">

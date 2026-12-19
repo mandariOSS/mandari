@@ -425,7 +425,7 @@ class TestNeueBausteine:
             "div",
         )
         assert 'x-show="offen"' in menue and 'role="menu"' in menue and 'id="m"' in menue
-        assert "fixed z-50" in menue and "bg-band-hell" in menue and "w-56" in menue
+        assert "fixed z-50" in menue and "bg-popover" in menue and "w-56" in menue
         papier = _tag(render('<c-rahmen.papier id="vorschau" aria-live="polite">…</c-rahmen.papier>'), "div")
         # Druckvorschau: auch im dunklen Erscheinungsbild weiß mit dunkler Schrift
         assert "bg-white" in papier and "text-gray-900" in papier and "dark:bg" not in papier

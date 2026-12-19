@@ -19,7 +19,7 @@ Modaler Dialog: Fokusfalle (x-trap.noscroll), Escape und ein Klick auf die Fläc
          x-transition:enter-start="translate-y-full" x-transition:enter-end="translate-y-0"
          x-transition:leave="transition-transform duration-150 ease-in motion-reduce:transition-none"
          x-transition:leave-start="translate-y-0" x-transition:leave-end="translate-y-full"
-         class="absolute inset-x-0 bottom-0 max-h-[88vh] overflow-y-auto overscroll-contain rounded-t-2xl bg-band-hell shadow-2xl pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+         class="absolute inset-x-0 bottom-0 max-h-[88vh] overflow-y-auto overscroll-contain rounded-t-2xl bg-popover shadow-2xl pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <div class="flex items-center justify-between gap-3 px-5 pt-4 pb-2">
             <h2 id="{{ id }}-titel" class="text-[1.125rem] font-semibold text-gray-900 dark:text-white">{{ titel }}</h2>
             <button type="button" @click="{{ schliessen }}" aria-label="Schließen"
@@ -31,9 +31,9 @@ Modaler Dialog: Fokusfalle (x-trap.noscroll), Escape und ein Klick auf die Fläc
     </div>
     {% else %}
     <div id="{{ id }}" role="dialog" aria-modal="true" aria-labelledby="{{ id }}-titel" x-trap.noscroll="{{ show }}" x-show="{{ show }}"
-         class="absolute inset-x-0 bottom-0 sm:bottom-auto sm:left-1/2 sm:top-[12vh] sm:-translate-x-1/2 sm:w-md max-h-[85vh] overflow-y-auto rounded-t-2xl sm:rounded-xl bg-band-hell shadow-2xl ring-1 ring-gray-900/10 dark:ring-white/10 pb-[max(1rem,env(safe-area-inset-bottom))]">
+         class="absolute inset-x-0 bottom-0 sm:bottom-auto sm:left-1/2 sm:top-[12vh] sm:-translate-x-1/2 sm:w-md max-h-[85vh] overflow-y-auto rounded-t-2xl sm:rounded-xl bg-popover shadow-2xl ring-1 ring-gray-900/10 dark:ring-white/10 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div class="flex items-center justify-between gap-3 px-4 pt-3">
-            <h2 id="{{ id }}-titel" class="text-base font-semibold text-gray-900 dark:text-white">{{ titel }}</h2>
+            <h2 id="{{ id }}-titel" class="text-base font-semibold text-foreground">{{ titel }}</h2>
             <button type="button" @click="{{ schliessen }}" aria-label="Schließen"
                     class="inline-flex items-center justify-center w-10 h-10 -mr-2 rounded-md text-gray-600 dark:text-gray-300 hover:bg-band-grau">
                 <i data-lucide="x" class="w-5 h-5" aria-hidden="true"></i>

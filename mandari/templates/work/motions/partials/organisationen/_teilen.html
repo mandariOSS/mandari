@@ -41,7 +41,7 @@ nach einer Ablehnung die Eingaben (FORMULAR_LEER als Vorgabe), „Keine“ hebt 
     {% if not darf_hinzufuegen %}
     <c-rahmen.satz class="mt-8" data-testid="ohne-anzeigerecht">Einen Ordner mit anderen Organisationen teilen kann nur, wer auch „Anträge anzeigen“ darf. Bestehende Freigaben können Sie entziehen.</c-rahmen.satz>
     {% else %}
-    <c-rahmen.abschnitt titel="Organisation hinzufügen" titel_id="hinzufuegen-titel" class="mt-8">
+    <c-rahmen.abschnitt titel="Organisation hinzufügen" titel_id="hinzufuegen-titel" class="mt-4">
         <c-rahmen.satz eng>Mitglieder der Organisation öffnen {% if ziel_ordner %}die Dokumente des Ordners{% else %}das Dokument{% endif %} in ihrem Arbeitsbereich, mit der gewählten Stufe, aber nie mit mehr, als ihre eigene Rolle dort erlaubt. Verwalten, Status, Anhänge und Freigaben bleiben bei Ihnen. Gäste der Organisation sehen nichts.</c-rahmen.satz>
         {% if mit_partei %}
         <form method="get" action="{{ adresse }}" role="search" aria-label="Organisationen Ihrer Partei suchen" class="mt-4 flex flex-wrap items-center gap-2 max-w-xl">

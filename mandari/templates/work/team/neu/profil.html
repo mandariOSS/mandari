@@ -42,7 +42,7 @@ Punkt mit Text samt Stellvertretung. Kontext: TeamMemberProfileView; die bisheri
         </div>
     </div>
 
-    <c-rahmen.abschnitt titel="Angaben" titel_id="profil-angaben" class="mt-8">
+    <c-rahmen.abschnitt titel="Angaben" titel_id="profil-angaben" class="mt-4">
         <c-ui.angaben class="mt-3" data-testid="team-profil-angaben">
             {% if show_email %}<dt>E-Mail</dt><dd><a href="mailto:{{ member.user.email }}" class="text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">{{ member.user.email }}</a></dd>{% endif %}
             {% if show_phone and member.user.phone %}<dt>Telefon</dt><dd><a href="tel:{{ member.user.phone }}" class="text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">{{ member.user.phone }}</a></dd>{% endif %}
@@ -57,7 +57,7 @@ Punkt mit Text samt Stellvertretung. Kontext: TeamMemberProfileView; die bisheri
         </c-ui.angaben>
     </c-rahmen.abschnitt>
 
-    <c-rahmen.abschnitt titel="Verfügbarkeit" titel_id="profil-verfuegbarkeit" class="mt-8">
+    <c-rahmen.abschnitt titel="Verfügbarkeit" titel_id="profil-verfuegbarkeit" class="mt-4">
         {% if current_absence %}
         <p class="mt-2 inline-flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-white"><span class="w-2 h-2 rounded-full bg-amber-500" aria-hidden="true"></span>Abwesend vom {{ current_absence.start_date|date:"d.m.Y" }} bis {{ current_absence.end_date|date:"d.m.Y" }}</p>
         {% if current_absence.reason %}<c-rahmen.satz eng>{{ current_absence.reason }}</c-rahmen.satz>{% endif %}

@@ -20,14 +20,14 @@ Felder und Ziel wie bisher (work/motions/settings/letterhead_form.html). Kontext
 
 {% block work_content %}
 {{ letterhead_form|json_script:"letterhead-form-data" }}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "work/organization/neu/_unterpunkte.html" with seite="briefkoepfe" aktuell="true" %}
     <div class="min-w-0 flex-1" x-data="letterheadForm" data-preview-url="{% url 'work:document_letterhead_preview' org_slug=organization.slug %}">
         <form method="post" enctype="multipart/form-data">
             {% csrf_token %}
             {% idempotenzschluessel %}
-            <div class="grid grid-cols-1 gap-x-12 gap-y-10 2xl:grid-cols-2">
-                <div class="space-y-10 min-w-0">
+            <div class="grid grid-cols-1 gap-4 2xl:grid-cols-2">
+                <div class="space-y-4 min-w-0">
                     <c-rahmen.abschnitt titel="Briefkopf" titel_id="briefkopf-titel">
                         <div class="mt-3 space-y-4">
                             <c-form.field name="name" id="name" label="Name" value="{% if letterhead %}{{ letterhead.name }}{% endif %}" placeholder="z. B. Offizieller Briefkopf" dicht required />

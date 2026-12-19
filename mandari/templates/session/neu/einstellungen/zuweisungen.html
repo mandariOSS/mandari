@@ -21,9 +21,9 @@ available_roles.
 {% endblock %}
 
 {% block page_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
-    <div class="min-w-0 flex-1 max-w-3xl space-y-10">
+    <div class="min-w-0 flex-1 max-w-3xl space-y-4">
         {% if not eingeschaltet %}
         <c-rahmen.satz>Rechte mit Geltungsbereich sind in diesem Mandanten nicht eingeschaltet. Bis dahin gelten nur die Rollen unter „Benutzer“.</c-rahmen.satz>
         {% endif %}

@@ -22,8 +22,8 @@ bleibt work/profile/security.html.
 {% block work_content %}
 {{ password_requirements|json_script:"password-requirements" }}
 <div x-data="securitySettings">
-    <div class="grid gap-x-16 gap-y-10 xl:grid-cols-2">
-        <div class="space-y-10 min-w-0">
+    <div class="grid gap-4 xl:grid-cols-2">
+        <div class="space-y-4 min-w-0">
             {% if not request.user.email_verified %}
             <c-rahmen.abschnitt titel="E-Mail-Adresse" titel_id="sicherheit-adresse" data-testid="sicherheit-adresse">
                 <p class="mt-2 flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-white"><span class="w-2 h-2 rounded-full bg-amber-500" aria-hidden="true"></span>Noch nicht bestätigt</p>
@@ -34,7 +34,7 @@ bleibt work/profile/security.html.
             {% include "work/profile/neu/_sicherheit_passwort.html" %}
             {% include "work/profile/neu/_sicherheit_zwei_faktor.html" %}
         </div>
-        <div class="space-y-10 min-w-0">
+        <div class="space-y-4 min-w-0">
             {% include "work/profile/neu/_sicherheit_sitzungen.html" %}
             {% if oidc_provider_enabled %}
             <c-rahmen.abschnitt titel="Verbundene Anwendungen" titel_id="sicherheit-anwendungen" data-testid="sicherheit-anwendungen">

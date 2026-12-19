@@ -9,14 +9,15 @@ höchstens eine Aktion bzw. die Filter. Fläche „grau“ (Listen, Detail) oder
       …Angaben unter dem Titel…
   </c-rahmen.kopfband>
 titel_id/text_id (optional): Kennungen für Titel und Satz, etwa wenn HTMX sie out of band aktualisiert (Suche).
-``dicht`` für Arbeitsflächen (Work): Titel 24 px, Satz 14 px, 20 px Rand oben und unten; ``oben`` steht über dem Titel
+``dicht`` für Arbeitsflächen (Work, Session): Titel 24 px und Satz 14 px stehen ohne eigene Fläche auf dem Grund der
+Seite, die Karten darunter heben sich ab; ``oben`` steht über dem Titel
 (Weg zurück am Handy), ``aktionen`` rechts neben Titel und Satz (höchstens eine Hauptaktion). Ohne ``dicht`` bleibt das
 Markup von Insight gleich (c-insight.kopfband).
 {% endcomment %}
 <c-vars titel="" text="" ton="grau" titel_id="" text_id="" dicht="" oben="" aktionen="" />
-<section class="{% if ton == 'marke' %}bg-primary-100 dark:bg-primary-950{% else %}bg-band-grau{% endif %}" {{ attrs }}>
+<section class="{% if ton == 'marke' %}bg-primary-100 dark:bg-primary-950{% elif not dicht %}bg-band-grau{% endif %}" {{ attrs }}>
     {% if dicht %}
-    <div class="max-w-insight mx-auto px-4 sm:px-8 py-5">
+    <div class="max-w-insight mx-auto px-4 sm:px-8 pt-6 pb-1">
         {{ oben }}
         <div class="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
             <div class="min-w-0">

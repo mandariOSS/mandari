@@ -497,7 +497,7 @@ def test_zahlen_in_saetzen_und_ruhigen_tabellen() -> None:
         in berichte
     )
     # Anwesenheit und Sitzungsgeld als Tabellen mit Linien, am Handy waagerecht verschiebbar; Summen im Fuß
-    assert berichte.count("<table") == 2 and berichte.count('class="mt-2 overflow-x-auto"') == 2
+    assert berichte.count("<table") == 2 and berichte.count('class="tafel mt-3 overflow-x-auto"') == 2
     assert "<tfoot" in berichte and "Gesamt" in berichte
     # Lesezugriff: nur öffentliche Sitzungen, kein Sitzungsgeld
     lesen = _inhalt(_client(tenant, "Lesezugriff").get(welt["seiten"]["berichte"]).content.decode())

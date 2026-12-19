@@ -33,7 +33,7 @@ Kontext: MotionListView (dazu _ablage_kontext: unterordner, hat_unterordner, akt
 {% block work_content %}
 <div id="dokumente-ablage" data-echtzeit="{% if not membership.is_guest %}dokumente.{{ organization.pk }} {% endif %}ich.dokumente" data-echtzeit-seite="1">
 {{ document_manager_config|json_script:"document-manager-config" }}
-<div x-data="documentManager" @keydown.window="taste($event)" :data-echtzeit-halt="echtzeitHalt" class="lg:flex lg:items-start lg:gap-8">
+<div x-data="documentManager" @keydown.window="taste($event)" :data-echtzeit-halt="echtzeitHalt" class="lg:flex lg:items-start lg:gap-4">
     {% include "work/motions/neu/_liste_ordner.html" %}
 
     <div class="flex-1 min-w-0">

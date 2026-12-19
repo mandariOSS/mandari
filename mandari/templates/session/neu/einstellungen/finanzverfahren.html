@@ -17,10 +17,10 @@ FinanzverfahrenEinstellungenView. Das Kennwort erscheint nie.
 {% endblock %}
 
 {% block page_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
-    <div class="min-w-0 flex-1 grid gap-x-12 gap-y-10 2xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <div class="min-w-0 max-w-3xl space-y-10">
+    <div class="min-w-0 flex-1 grid gap-4 2xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <div class="min-w-0 max-w-3xl space-y-4">
             <c-rahmen.abschnitt titel="Anbindung" titel_id="anbindung-titel">
                 <form method="post" action="{% url 'session:settings_finanzverfahren' tenant_slug=tenant_slug %}" class="mt-3 space-y-3" data-testid="finanzverfahren-anbindung">
                     {% csrf_token %}

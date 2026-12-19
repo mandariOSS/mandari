@@ -16,12 +16,12 @@ Kontext wie CircularListView; die bisherige Seite bleibt session/voting/circular
 {% endblock %}
 
 {% block page_content %}
-<div class="grid gap-x-12 gap-y-10 {% if can_manage %}lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]{% endif %}">
+<div class="grid gap-4 {% if can_manage %}lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]{% endif %}">
     <div class="min-w-0">
         {% if circulars %}
         <c-rahmen.liste data-testid="umlaufliste">
             {% for circular in circulars %}
-            <li class="relative grid md:grid-cols-[minmax(0,1fr)_13rem] gap-x-4 gap-y-1 py-3 pl-1 hover:bg-band-grau/60">
+            <li class="relative grid md:grid-cols-[minmax(0,1fr)_13rem] gap-x-4 gap-y-1 py-3 hover:bg-band-grau/60">
                 <div class="min-w-0">
                     <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400 tabular-nums wrap-break-word">{% if circular.reference %}{{ circular.reference }} · {% endif %}{{ circular.organization.name }} · Frist {{ circular.deadline|date:"d.m.Y" }}</p>
                     <a href="{% url 'session:circular_detail' tenant_slug=tenant_slug circular_id=circular.id %}"

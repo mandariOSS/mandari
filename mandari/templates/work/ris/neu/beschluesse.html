@@ -58,7 +58,7 @@ verknüpfter Verwaltung in mandari Session (zustaendigkeit).
 </form>
 
 {% if items %}
-<div class="mt-4 -mx-3 overflow-x-auto" data-testid="beschluesse">
+<div class="tafel mt-4 overflow-x-auto" data-testid="beschluesse">
     <table class="w-full">
         <thead>
             <tr class="border-b border-gray-300 dark:border-gray-700">
@@ -71,7 +71,7 @@ verknüpfter Verwaltung in mandari Session (zustaendigkeit).
         <tbody class="divide-y divide-gray-200 dark:divide-gray-800">
             {% for item in items %}
             <tr class="align-top">
-                <td class="px-3 py-2.5 text-sm">
+                <td class="px-3 py-2.5 text-sm hyphens-auto wrap-anywhere">
                     <p class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.8125rem] text-gray-600 dark:text-gray-400">
                         {% if item.resolution_number %}<span class="tabular-nums">{{ item.resolution_number }}</span>{% endif %}
                         <span class="inline-flex items-center gap-1.5 text-gray-800 dark:text-gray-200"><span class="w-2 h-2 shrink-0 rounded-full {% if item.ergebnis == 'approved' %}bg-green-600{% elif item.ergebnis == 'rejected' %}bg-red-600{% else %}bg-gray-400{% endif %}" aria-hidden="true"></span>{{ item.ergebnis_label }}{% if item.ergebnis_abgeleitet %}<span class="text-gray-500 dark:text-gray-400" title="Abgeleitet aus dem Ergebnistext des Ratsinformationssystems: {{ item.result }}">&nbsp;(laut Ergebnistext)</span>{% endif %}</span>

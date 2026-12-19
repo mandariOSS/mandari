@@ -15,11 +15,11 @@ Einstellungen › Dokumente › Dokumenttypen im neuen Erscheinungsbild (Issue #
 {% endblock %}
 
 {% block work_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "work/organization/neu/_unterpunkte.html" with seite="typen" %}
     <div class="min-w-0 flex-1">
         {% if types %}
-        <ul class="divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800" data-testid="typen-liste">
+        <ul class="liste" data-testid="typen-liste">
             {% for type in types %}{% include "work/motions/settings/neu/_typ.html" %}{% endfor %}
         </ul>
         {% else %}

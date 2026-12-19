@@ -37,15 +37,11 @@ Randspalte mit Kontakt, Terminen und Angaben (früher Reiter „Informationen & 
 <div class="mt-10 grid gap-12{% if hat_randspalte %} min-[1440px]:grid-cols-[minmax(0,1fr)_20rem] 2xl:grid-cols-[minmax(0,1fr)_24rem]{% endif %}">
 <div class="min-w-0" x-data="{ tab: '{% if request.GET.tab == 'fragen' %}questions{% else %}memberships{% endif %}' }">
     {% if questions_tab %}
-    <div class="flex gap-2 mb-6 border-b border-gray-200 dark:border-gray-700">
-        <button type="button" @click="tab = 'memberships'"
-                :class="tab === 'memberships' ? 'border-primary-500 text-primary-600 dark:text-primary-400' : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'"
-                class="px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors">
+    <div class="umschalter gross mb-6">
+        <button type="button" @click="tab = 'memberships'" :aria-current="tab === 'memberships'">
             Mitgliedschaften
         </button>
-        <button type="button" @click="tab = 'questions'"
-                :class="tab === 'questions' ? 'border-primary-500 text-primary-600 dark:text-primary-400' : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'"
-                class="px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors">
+        <button type="button" @click="tab = 'questions'" :aria-current="tab === 'questions'">
             Fragen
             {% if answer_stats.total > 0 %}
             <span class="ml-1 px-1.5 py-0.5 text-xs rounded-full bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400">{{ answer_stats.total }}</span>
