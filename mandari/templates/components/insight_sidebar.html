@@ -33,7 +33,7 @@ ausgeschlossen.
     <div class="px-3">
         <button type="button" @click="openCityModal()" aria-haspopup="dialog" data-kommune-wechseln
             class="raumwahl w-full flex items-center gap-2.5 px-2.5 py-2 text-left">
-            <span class="w-9 h-9 rounded-lg bg-white flex items-center justify-center shrink-0 overflow-hidden {% if not active_body.logo %}bg-band-grau{% endif %}">
+            <span class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 overflow-hidden {% if active_body.logo %}bg-white{% else %}bg-band-hell{% endif %}">
                 {% if active_body and active_body.logo %}
                 <img {{ active_body.logo_img_attrs }} alt="" class="w-9 h-9 object-contain p-1">
                 {% else %}

@@ -5,7 +5,7 @@ Zeitraum und Vertretung. Mit dem Recht zur Besetzung klappt „Verwalten“ unte
 ändern (Funktion, Vertretung, Zeitraum, Stimmrecht, Sperrvermerk beim Ausschussvorsitz), Mitgliedschaft beenden und
 Ausscheiden mit Nachrücker oder Nachrückerin. Felder wie session/organizations/detail.html. Spalten und „Von/Bis“
 nebeneinander folgen der Breite der Liste, nicht des Fensters (Container-Abfragen): drei Spalten erst ab 56rem, Von/Bis
-erst ab 20rem je Formular, sonst untereinander – so schneidet kein Datumsfeld das Jahr ab. Kontext: membership,
+erst ab 21rem je Formular, sonst untereinander – so schneidet kein Datumsfeld das Jahr ab. Kontext: membership,
 organization, can_manage, membership_roles, available_persons, current_member_ids, tenant_slug.
 {% endcomment %}
 <li class="py-2.5" {% if can_manage %}x-data="{ verwalten: false }"{% endif %}>
@@ -40,7 +40,7 @@ organization, can_manage, membership_roles, available_persons, current_member_id
                     {% if membership.substitute_for and not membership.substitute_for.is_active %}<option value="{{ membership.substitute_for_id }}" selected>Vertritt {{ membership.substitute_for.display_name }} (inaktiv)</option>{% endif %}
                     {% for p in available_persons %}{% if p.id != membership.person_id %}<option value="{{ p.id }}" {% if membership.substitute_for_id == p.id %}selected{% endif %}>Vertritt {{ p.display_name }}</option>{% endif %}{% endfor %}
                 </c-form.select>
-                <div class="grid gap-2 [@container(min-width:20rem)]:grid-cols-2" data-testid="mitglied-zeitraum">
+                <div class="grid gap-2 [@container(min-width:21rem)]:grid-cols-2" data-testid="mitglied-zeitraum">
                     <c-form.field name="start_date" id="mitglied-von-{{ membership.id }}" type="date" label="Von" value="{{ membership.start_date|date:'Y-m-d' }}" dicht />
                     <c-form.field name="end_date" id="mitglied-bis-{{ membership.id }}" type="date" label="Bis" value="{{ membership.end_date|date:'Y-m-d' }}" dicht />
                 </div>

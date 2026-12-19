@@ -112,6 +112,10 @@ select:not([multiple], [size], .wf-auswahl) {
   --band-grau: 23 23 23;
   --band-hell: 43 43 43;
 }
+/* Bürgerportal, dunkel: Der gewählte Menüpunkt ist auch dort heller als die Leiste */
+.dark #insight-navigation {
+  --band-hell: 48 48 48;
+}
 
 /* ---------- Karte: Abschnitt, Liste, Tabelle ----------
    .abschnitt setzt c-rahmen.abschnitt; .tafel umschließt eine Tabelle oder Liste, die bis an den Rand läuft. */
@@ -151,7 +155,7 @@ select:not([multiple], [size], .wf-auswahl) {
   border-radius: var(--radius);
 }
 .dark .raumwahl {
-  --linie-raumwahl: #4b5563;
+  --linie-raumwahl: #525252;
 }
 .raumwahl:hover {
   background: color-mix(in srgb, var(--card) 70%, transparent);
