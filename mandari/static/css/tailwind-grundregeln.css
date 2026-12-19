@@ -77,37 +77,35 @@ select option:disabled {
   color: var(--color-gray-400);
 }
 
-/* Kennfarbe (Issue #783): Tailwind liest primary-* aus diesen Kanälen (@theme in input.css). Work, Session und Konto sind
-   neutral wie shadcn/ui (Grundton „neutral“, #1967), das Indigo von mandari steht als --marke im Schriftzug; das
-   Bürgerportal (data-portal="insight") ist Grün wie auf mandari.de. Körperschaftsportale setzen ihre eigene Skala im
-   Layout (insight_core/farbskala.py). Geprüft: 600 trägt hell weißen Text (neutral 17,9 : 1, grün 6,1 : 1), dunkel
-   neutral 4,7 : 1; 700 auf 50 und dunkel 300 auf der Karte liegen weit über 4,5 : 1. */
+/* Kennfarbe (Issue #783, #1967): Tailwind liest primary-* aus diesen Kanälen (@theme in input.css). Jedes Produkt hat
+   seine Farbe von mandari.de: Work (und Konto) Indigo, Session Petrol, das Bürgerportal Grün. Körperschaftsportale
+   setzen ihre eigene Skala im Layout (insight_core/farbskala.py; Petrol ist damit aus #0f5e8c berechnet).
+   Geprüft: 600 trägt weißen Text (Indigo 6,3 : 1, Petrol 7,0 : 1, Grün 6,1 : 1), 700 steht auf 50, dunkel 300 auf der Karte. */
 :root {
-  --primary-50: 245 245 245;
-  --primary-100: 229 229 229;
-  --primary-200: 212 212 212;
-  --primary-300: 161 161 161;
-  --primary-400: 115 115 115;
-  --primary-500: 82 82 82;
-  --primary-600: 23 23 23;
-  --primary-700: 38 38 38;
-  --primary-800: 38 38 38;
-  --primary-900: 23 23 23;
-  --primary-950: 10 10 10;
-  --marke: #4f46e5;
+  --primary-50: 238 242 255;
+  --primary-100: 224 231 255;
+  --primary-200: 199 210 254;
+  --primary-300: 165 180 252;
+  --primary-400: 129 140 248;
+  --primary-500: 99 102 241;
+  --primary-600: 79 70 229;
+  --primary-700: 67 56 202;
+  --primary-800: 55 48 163;
+  --primary-900: 49 46 129;
+  --primary-950: 30 27 75;
 }
-.dark {
-  --primary-100: 229 229 229;
-  --primary-200: 229 229 229;
-  --primary-300: 229 229 229;
-  --primary-400: 212 212 212;
-  --primary-500: 161 161 161;
-  --primary-600: 115 115 115;
-  --primary-700: 82 82 82;
-  --primary-800: 64 64 64;
-  --primary-900: 82 82 82;
-  --primary-950: 38 38 38;
-  --marke: #a5b4fc;
+[data-portal="session"] {
+  --primary-50: 238 246 251;
+  --primary-100: 221 236 245;
+  --primary-200: 190 218 234;
+  --primary-300: 138 194 222;
+  --primary-400: 101 165 200;
+  --primary-500: 34 117 164;
+  --primary-600: 15 94 140;
+  --primary-700: 12 75 112;
+  --primary-800: 10 60 90;
+  --primary-900: 8 47 70;
+  --primary-950: 5 30 45;
 }
 [data-portal="insight"] {
   --primary-50: 240 249 243;
@@ -125,11 +123,11 @@ select option:disabled {
 /* Bänder (Issue #783, Stufe 2): hell für Inhalt und Felder, grau für Nebenbänder und Überfahren, Tinte für den Fuß */
 :root {
   --band-hell: 255 255 255;
-  --band-grau: 245 245 245;
-  --band-tinte: 23 23 23;
+  --band-grau: 238 240 244;
+  --band-tinte: 17 24 39;
 }
 .dark {
-  --band-hell: 23 23 23;
-  --band-grau: 38 38 38;
-  --band-tinte: 23 23 23;
+  --band-hell: 21 30 46;
+  --band-grau: 31 40 57;
+  --band-tinte: 10 14 24;
 }

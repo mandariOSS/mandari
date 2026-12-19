@@ -23,7 +23,7 @@ aria-describedby auf den Hilfetext. Ohne ``name`` wird die Auswahl nicht mitgese
     </label>
     {% endif %}
     <select {% if fname %}name="{{ fname }}" {% endif %}id="{{ fid }}"
-        class="{% if zeile %}w-40 min-w-0{% else %}w-full{% endif %} rounded-md border pl-3 pr-8 {% if dicht or zeile %}h-9 text-sm{% else %}h-11 text-base{% endif %} bg-transparent dark:bg-white/5 text-foreground shadow-xs focus:outline-hidden focus:border-ring focus:ring-[3px] focus:ring-ring/50 {% if field.errors %}border-red-600 dark:border-red-400{% else %}border-input{% endif %}"{% if modell %} x-model="{{ modell }}"{% endif %}
+        class="{% if zeile %}w-40 min-w-0{% else %}w-full{% endif %} rounded-md border pl-3 pr-8 {% if dicht or zeile %}h-9 text-sm{% else %}h-11 text-base{% endif %} bg-background dark:bg-white/5 text-foreground shadow-xs focus:outline-hidden focus:border-ring focus:ring-[3px] focus:ring-ring/50 {% if field.errors %}border-red-600 dark:border-red-400{% else %}border-input{% endif %}"{% if modell %} x-model="{{ modell }}"{% endif %}
         {% if required %}required{% endif %}
         {% if autofocus %}autofocus{% endif %}
         {% if field.errors %}aria-invalid="true" aria-describedby="{{ fid }}-error"{% elif help %}aria-describedby="{{ fid }}-help"{% endif %}>

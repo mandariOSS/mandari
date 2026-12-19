@@ -11,10 +11,10 @@
   --fc-neutral-bg-color: var(--wf-grau-hell);
   --fc-neutral-text-color: var(--wf-text2);
   --fc-list-event-hover-bg-color: var(--wf-grau-hell);
-  --fc-today-bg-color: rgb(var(--primary-600) / 0.06);
+  --fc-today-bg-color: rgb(var(--primary-50));
   --fc-now-indicator-color: rgb(var(--primary-600));
-  --fc-event-bg-color: #1d4ed8;
-  --fc-event-border-color: #1d4ed8;
+  --fc-event-bg-color: rgb(var(--primary-600));
+  --fc-event-border-color: rgb(var(--primary-600));
   --fc-event-text-color: #fff;
   --fc-more-link-bg-color: transparent;
   --fc-more-link-text-color: var(--wf-work-text);
@@ -23,7 +23,7 @@
   --fc-button-border-color: var(--wf-linie-stark);
   --fc-button-hover-bg-color: var(--wf-grau);
   --fc-button-hover-border-color: var(--wf-linie-stark);
-  --fc-button-active-bg-color: var(--wf-grau);
+  --fc-button-active-bg-color: var(--kopf);
   --fc-button-active-border-color: var(--wf-linie-stark);
   --fc-list-event-dot-width: 8px;
   font-size: 0.875rem;
@@ -47,7 +47,7 @@
   background: var(--wf-flaeche);
 }
 .sitzungs-kalender .fc .fc-col-header {
-  background: var(--wf-grau);
+  background: var(--kopf);
 }
 /* Runder Rahmen um das Raster; die äußeren Linien der Zellen entfallen dafür */
 .sitzungs-kalender .fc .fc-view:has(> .fc-scrollgrid) {
@@ -89,6 +89,7 @@
 }
 .sitzungs-kalender .fc .fc-button-primary:not(:disabled).fc-button-active {
   font-weight: 600;
+  color: var(--primary-text);
 }
 .sitzungs-kalender .fc .fc-button-primary:disabled {
   opacity: 0.5;
@@ -186,11 +187,11 @@
   hyphens: auto;
 }
 
-/* Arten von Terminen (Issue #1489): Sitzungen der Gremien blau, Fraktionssitzungen
+/* Arten von Terminen (Issue #1489): Sitzungen der Gremien in der Kennfarbe, Fraktionssitzungen
    petrolgrün, eigene Termine himbeerrot, Fristen der Dokumente bernsteinfarben, Aufgaben schiefergrau; weiße Schrift hält überall
    mindestens 4,5:1. Dieselben Klassen färben den Punkt an den Kästchen über dem Kalender. */
 .sitzungs-kalender .termin-sitzung {
-  --termin-farbe: #1d4ed8;
+  --termin-farbe: rgb(var(--primary-600));
 }
 .sitzungs-kalender .termin-fraktion {
   --termin-farbe: #0f766e;
@@ -225,17 +226,17 @@
   background: transparent;
   border: 1px dashed var(--termin-farbe);
 }
-/* Sitzungen weiterer Gremien (Issue #1548): dasselbe Blau, aber nur als zarte Fläche mit Rand; die Sitzungen der
+/* Sitzungen weiterer Gremien (Issue #1548): dieselbe Kennfarbe, aber nur als zarte Fläche mit Rand; die Sitzungen der
    eigenen Gremien stehen damit kräftig davor. Dunkle Schrift auf der hellen Fläche hält 4,5:1. */
 .sitzungs-kalender .termin-gremium {
-  --termin-farbe: #1d4ed8;
-  --termin-flaeche: rgb(29 78 216 / 0.08);
-  --termin-flaeche-zeigen: rgb(29 78 216 / 0.16);
+  --termin-farbe: rgb(var(--primary-600));
+  --termin-flaeche: rgb(var(--primary-600) / 0.1);
+  --termin-flaeche-zeigen: rgb(var(--primary-600) / 0.2);
 }
 .dark .sitzungs-kalender .termin-gremium {
-  --termin-farbe: #93c5fd;
-  --termin-flaeche: rgb(147 197 253 / 0.14);
-  --termin-flaeche-zeigen: rgb(147 197 253 / 0.26);
+  --termin-farbe: rgb(var(--primary-400));
+  --termin-flaeche: rgb(var(--primary-400) / 0.14);
+  --termin-flaeche-zeigen: rgb(var(--primary-400) / 0.26);
 }
 .sitzungs-kalender .fc-event.termin-gremium {
   --fc-event-bg-color: var(--termin-flaeche);

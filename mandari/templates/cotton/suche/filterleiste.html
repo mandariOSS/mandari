@@ -31,11 +31,11 @@ Datumsfelder des eigenen Zeitraums, nur wenn er gewählt ist), dicht (Maße eine
         <label for="suche-von" class="text-sm font-medium text-foreground">Von</label>
         <input id="suche-von" type="date" name="von" value="{{ frei.von }}" form="suche-form"
                hx-get="{{ adresse }}" hx-trigger="change" hx-target="#suchergebnis" hx-push-url="true" hx-include="#suche-form, [form='suche-form']"
-               class="{% if dicht %}min-h-8{% else %}min-h-10{% endif %} px-3 rounded-md text-sm border border-input bg-transparent dark:bg-white/5 text-foreground shadow-xs">
+               class="{% if dicht %}min-h-8{% else %}min-h-10{% endif %} px-3 rounded-md text-sm border border-input bg-background dark:bg-white/5 text-foreground shadow-xs">
         <label for="suche-bis" class="text-sm font-medium text-foreground">bis</label>
         <input id="suche-bis" type="date" name="bis" value="{{ frei.bis }}" form="suche-form"
                hx-get="{{ adresse }}" hx-trigger="change" hx-target="#suchergebnis" hx-push-url="true" hx-include="#suche-form, [form='suche-form']"
-               class="{% if dicht %}min-h-8{% else %}min-h-10{% endif %} px-3 rounded-md text-sm border border-input bg-transparent dark:bg-white/5 text-foreground shadow-xs">
+               class="{% if dicht %}min-h-8{% else %}min-h-10{% endif %} px-3 rounded-md text-sm border border-input bg-background dark:bg-white/5 text-foreground shadow-xs">
     </fieldset>
     {% endif %}
     {% if gremien %}<c-suche.auswahl id="suche-gremium" name="gremium" titel="Gremium" leer="Alle Gremien" :optionen="gremien" adresse="{{ adresse }}" :dicht="dicht" />{% endif %}
@@ -48,7 +48,7 @@ Datumsfelder des eigenen Zeitraums, nur wenn er gewählt ist), dicht (Maße eine
                 hx-get="{{ adresse }}" hx-trigger="change" hx-target="#suchergebnis"
                 hx-swap="innerHTML show:#suche-anfang:top" hx-push-url="true"
                 hx-include="#suche-form, [form='suche-form']"
-                class="{% if dicht %}min-h-8{% else %}min-h-10{% endif %} pl-3 rounded-md text-sm border border-input bg-transparent dark:bg-white/5 text-foreground shadow-xs">
+                class="{% if dicht %}min-h-8{% else %}min-h-10{% endif %} pl-3 rounded-md text-sm border border-input bg-background dark:bg-white/5 text-foreground shadow-xs">
             {% for o in sortierung %}<option value="{{ o.value }}" {% if o.checked %}selected{% endif %}>{{ o.label }}</option>{% endfor %}
         </select>
     </div>

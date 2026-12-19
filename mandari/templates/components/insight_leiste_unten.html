@@ -15,8 +15,8 @@ Anwendungen“, nur bei eingeschaltetem OIDC-Anbieter (#1215).
         <li>
             <button type="button" x-ref="mehrButton" @click="openMehr()" aria-haspopup="dialog" aria-controls="insight-mehr"
                 :aria-expanded="mehrOffen.toString()" aria-expanded="false"
-                class="w-full flex flex-col items-center justify-center gap-0.5 h-16 px-1 text-[0.75rem] leading-tight {% if insight_area_more %}font-medium text-foreground{% else %}font-medium text-muted-foreground{% endif %}">
-                <span class="inline-flex items-center justify-center w-14 h-8 rounded-full {% if insight_area_more %}bg-accent text-foreground{% endif %}">
+                class="w-full flex flex-col items-center justify-center gap-0.5 h-16 px-1 text-[0.75rem] leading-tight {% if insight_area_more %}font-medium text-primary-700 dark:text-primary-300{% else %}font-medium text-muted-foreground{% endif %}">
+                <span class="inline-flex items-center justify-center w-14 h-8 rounded-full {% if insight_area_more %}bg-primary-100 dark:bg-primary-900{% endif %}">
                     <i data-lucide="ellipsis" class="w-5 h-5" aria-hidden="true"></i>
                 </span>
                 <span>Mehr</span>{% if insight_area_more %}<span class="sr-only">, enthält den aktuellen Bereich</span>{% endif %}

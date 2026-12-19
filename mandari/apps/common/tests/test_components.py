@@ -224,7 +224,7 @@ class TestRahmen:
         # Beschriftung wie vor #852: die Navigationstests von Insight lesen sie über genau diese Klassen
         assert '<span class="flex-1 min-w-0 truncate">Karte</span>' in html and "rahmen-label" not in html
         tab = render('<c-insight.tab href="/k/" icon="map" area="karte">Karte</c-insight.tab>', insight_area="karte")
-        assert 'aria-current="page"' in tab and "bg-accent" in tab
+        assert 'aria-current="page"' in tab and "text-primary-700" in tab, "aktiver Punkt in der Kennfarbe"
         blatt = render(
             '<c-insight.blatt-link href="/k/" icon="map" area="karte">Karte</c-insight.blatt-link>', insight_area="x"
         )

@@ -15,7 +15,7 @@ zusammen, ohne gruppe ohne Überschrift), adresse (Ziel der Anfrage), dicht (32 
             hx-get="{{ adresse }}" hx-trigger="change" hx-target="#suchergebnis"
             hx-swap="innerHTML show:#suche-anfang:top" hx-push-url="true"
             hx-include="#suche-form, [form='suche-form']"
-            class="{% if dicht %}min-h-8{% else %}min-h-10{% endif %} text-sm min-w-0 max-w-[16rem] 2xl:mt-1 2xl:w-full 2xl:max-w-none pl-3 rounded-md border border-input bg-transparent dark:bg-white/5 text-foreground shadow-xs truncate">
+            class="{% if dicht %}min-h-8{% else %}min-h-10{% endif %} text-sm min-w-0 max-w-[16rem] 2xl:mt-1 2xl:w-full 2xl:max-w-none pl-3 rounded-md border border-input bg-background dark:bg-white/5 text-foreground shadow-xs truncate">
         <option value="">{{ leer }}</option>
         {% regroup optionen by gruppe as gruppen %}
         {% for g in gruppen %}{% if g.grouper %}<optgroup label="{{ g.grouper }}">{% endif %}{% for o in g.list %}<option value="{{ o.value }}" {% if o.checked %}selected{% endif %}>{{ o.label }}</option>{% endfor %}{% if g.grouper %}</optgroup>{% endif %}{% endfor %}

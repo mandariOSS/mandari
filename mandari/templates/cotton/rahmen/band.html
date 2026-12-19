@@ -16,7 +16,7 @@ von Work vor.
 {% if ton == "ohne" %}
 <section {{ attrs }}>{{ slot }}</section>
 {% elif dicht %}
-<section {% if titel_id %}aria-labelledby="{{ titel_id }}" {% endif %}class="flach rounded-xl border px-6 py-5 {% if ton == 'grau' %}bg-muted{% else %}bg-card{% endif %}" {{ attrs }}>
+<section {% if titel_id %}aria-labelledby="{{ titel_id }}" {% endif %}class="flach rounded-xl border px-6 py-5 {% if ton == 'grau' %}border-sidebar-border bg-kopf{% else %}bg-card{% endif %}" {{ attrs }}>
     {% if titel %}<h2 {% if titel_id %}id="{{ titel_id }}" {% endif %}class="text-base font-semibold text-foreground">{{ titel }}</h2>{% endif %}
     {{ slot }}
 </section>

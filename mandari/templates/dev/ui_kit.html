@@ -15,7 +15,7 @@
     {% vite_asset 'frontend/js/main.ts' %}
     <style nonce="{{ csp_nonce }}">[x-cloak] { display: none !important; }</style>
 </head>
-<body class="h-full bg-background text-foreground">
+<body class="h-full bg-grund text-foreground">
 <main class="max-w-5xl mx-auto px-6 py-10 space-y-12">
     <c-layout.page-header title="UI-Kit" subtitle="Komponentenbibliothek (templates/cotton/) – nur in der Entwicklung erreichbar">
         <c-ui.button variant="secondary" icon="moon" @click="darkMode = !darkMode">Dunkelmodus</c-ui.button>
@@ -23,11 +23,13 @@
 
     <section aria-labelledby="ebenen-titel">
         <h2 id="ebenen-titel" class="text-base font-semibold text-foreground">Ebenen (static/css/gestaltung.css)</h2>
-        <p class="mt-1 text-sm text-muted-foreground">Vier Flächen, hell und dunkel mit denselben Namen: Seitenleiste, Grund, Karte und gedämpfte Fläche. Farben kommen aus diesen Namen, nicht aus Grautönen in der Vorlage.</p>
-        <ul class="mt-3 grid gap-3 text-sm sm:grid-cols-4">
+        <p class="mt-1 text-sm text-muted-foreground">Sechs Flächen, hell und dunkel mit denselben Namen: Seitenleiste, Seitengrund, Kopfzeile, Karte, Kartenkopf und gedämpfte Fläche. Leiste und Kartenkopf tragen die Kennfarbe des Produkts. Farben kommen aus diesen Namen, nicht aus Grautönen in der Vorlage.</p>
+        <ul class="mt-3 grid gap-3 text-sm sm:grid-cols-3">
             <li class="rounded-md border bg-sidebar px-3 py-4">sidebar</li>
+            <li class="rounded-md border bg-grund px-3 py-4">grund</li>
             <li class="rounded-md border bg-background px-3 py-4">background</li>
             <li class="rounded-md border bg-card px-3 py-4">card</li>
+            <li class="rounded-md border bg-kopf px-3 py-4">kopf</li>
             <li class="rounded-md border bg-muted px-3 py-4">muted</li>
         </ul>
     </section>

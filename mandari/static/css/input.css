@@ -64,9 +64,11 @@
   --color-band-grau: rgb(var(--band-grau));
   --color-band-tinte: rgb(var(--band-tinte));
   /* Farben und Rundungen aus gestaltung.css, Namen wie in shadcn/ui: bg-card, bg-primary, border-input … */
+  --color-grund: var(--grund);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
+  --color-kopf: var(--kopf);
   --color-popover: var(--popover);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
@@ -203,11 +205,12 @@ html {
    die Bedienung bleibt neutral. Gemischt mit Tinte bzw. Weiß, damit der Kontrast nicht an der
    Farbe der Organisation hängt. */
 [data-rahmen="neu"] .raumzeichen {
-  background: color-mix(in srgb, var(--raum-farbe, #4f46e5) 14%, white);
-  color: color-mix(in srgb, var(--raum-farbe, #4f46e5) 50%, #111827);
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--sidebar-border);
+  color: color-mix(in srgb, var(--raum-farbe, #4f46e5) 60%, #111827);
 }
 [data-rahmen="neu"].dark .raumzeichen {
-  background: color-mix(in srgb, var(--raum-farbe, #4f46e5) 30%, #171717);
+  background: color-mix(in srgb, var(--raum-farbe, #4f46e5) 30%, #111827);
   color: color-mix(in srgb, var(--raum-farbe, #4f46e5) 30%, white);
 }
 

@@ -15,7 +15,7 @@ ein Alpine-Modell (x-model) und ``maxlength`` die Höchstlänge am Feld selbst.
     </label>
     {% endif %}
     <textarea name="{{ fname }}" id="{{ fid }}" rows="{{ rows }}"
-        class="w-full rounded-md border px-3 py-2 {% if dicht %}text-sm{% else %}text-base{% endif %} bg-transparent dark:bg-white/5 text-foreground shadow-xs placeholder:text-muted-foreground focus:outline-hidden focus:border-ring focus:ring-[3px] focus:ring-ring/50 {% if field.errors %}border-red-600 dark:border-red-400{% else %}border-input{% endif %}"
+        class="w-full rounded-md border px-3 py-2 {% if dicht %}text-sm{% else %}text-base{% endif %} bg-background dark:bg-white/5 text-foreground shadow-xs placeholder:text-muted-foreground focus:outline-hidden focus:border-ring focus:ring-[3px] focus:ring-ring/50 {% if field.errors %}border-red-600 dark:border-red-400{% else %}border-input{% endif %}"
         {% if placeholder %}placeholder="{{ placeholder }}"{% endif %}{% if modell %} x-model="{{ modell }}"{% endif %}{% if maxlength %} maxlength="{{ maxlength }}"{% endif %}
         {% if required %}required{% endif %}
         {% if autofocus %}autofocus{% endif %}

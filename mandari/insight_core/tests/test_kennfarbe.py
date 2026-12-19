@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Kennfarbe als Token (Issue #783, Stufe 1): ``primary-*`` kommt aus CSS-Variablen im Kanalformat. Work und
-Session behalten Indigo, das Bürgerportal ist Grün, Körperschaftsportale erzeugen aus ihrer Akzentfarbe eine
-eigene Skala mit geprüften Kontrasten.
+Kennfarbe als Token (Issue #783, Stufe 1): ``primary-*`` kommt aus CSS-Variablen im Kanalformat. Jedes Produkt
+trägt seine Farbe von mandari.de (#1967): Work Indigo, Session Petrol, das Bürgerportal Grün. Körperschaftsportale
+erzeugen aus ihrer Akzentfarbe eine eigene Skala mit geprüften Kontrasten.
 """
 
 from __future__ import annotations
@@ -20,6 +20,8 @@ from insight_core.farbskala import DUNKEL, MINDESTKONTRAST, STUFEN, WEISS, kontr
 from insight_core.models import OParlBody, OParlSource
 
 BASIS = Path(settings.BASE_DIR)
+INDIGO_600 = "79 70 229"
+PETROL_600 = "15 94 140"
 GRUEN_600 = "23 112 63"
 
 
@@ -69,17 +71,20 @@ class TestToken:
             assert f"--color-primary-{stufe}: rgb(var(--primary-{stufe}));" in theme
         assert "#" not in theme
 
-    def test_neutral_standard_und_gruen_im_buergerportal(self) -> None:
+    @pytest.mark.parametrize(
+        ("selektor", "hauptfarbe"),
+        [(":root", INDIGO_600), ('[data-portal="session"]', PETROL_600), ('[data-portal="insight"]', GRUEN_600)],
+    )
+    def test_jedes_produkt_traegt_seine_kennfarbe(self, selektor: str, hauptfarbe: str) -> None:
         # Grundregeln von Tailwind (Kennfarbe, Bänder) seit Tailwind 4 in eigener Datei, Import in input.css
         css = (BASIS / "static" / "css" / "tailwind-grundregeln.css").read_text(encoding="utf-8")
-        neutral = _variablen(css, ":root")
-        gruen = _variablen(css, '[data-portal="insight"]')
-        assert tuple(neutral) == STUFEN and tuple(gruen) == STUFEN
-        assert neutral[600] == "23 23 23", "Work und Session: neutrale Hauptfarbe wie shadcn/ui (Issue #1967)"
-        assert gruen[600] == GRUEN_600
-        assert kontrast(WEISS, _rgb(gruen[600])) >= MINDESTKONTRAST
-        assert kontrast(WEISS, _rgb(gruen[500])) >= MINDESTKONTRAST
-        assert kontrast(_rgb(gruen[400]), DUNKEL) >= MINDESTKONTRAST
+        farbe = {stufe: _rgb(kanal) for stufe, kanal in _variablen(css, selektor).items()}
+        assert tuple(farbe) == STUFEN
+        assert farbe[600] == _rgb(hauptfarbe)
+        assert kontrast(WEISS, farbe[600]) >= MINDESTKONTRAST, "weißer Text auf dem Hauptknopf"
+        assert kontrast(farbe[700], farbe[100]) >= MINDESTKONTRAST, "gewählter Eintrag und Titel auf getönter Fläche"
+        assert kontrast(farbe[300], farbe[900]) >= MINDESTKONTRAST, "gewählter Eintrag im dunklen Modus"
+        assert kontrast(farbe[400], DUNKEL) >= MINDESTKONTRAST, "Text im dunklen Modus"
 
     @pytest.mark.parametrize("vorlage", ["pages/map.html", "pages/meetings/calendar.html", "base_insight.html"])
     def test_keine_festen_indigo_werte_im_buergerportal(self, vorlage: str) -> None:
@@ -97,10 +102,16 @@ class TestToken:
             "base.html",
         ],
     )
-    def test_work_und_session_bleiben_indigo(self, vorlage: str) -> None:
-        """Nur das Bürgerportal setzt die Kennung; Work, Session und Konto erben Indigo aus ``:root``."""
+    def test_work_und_konto_erben_indigo(self, vorlage: str) -> None:
+        """Nur Bürgerportal und Session setzen eine Kennung; Work und Konto erben Indigo aus ``:root``."""
         text = (BASIS / "templates" / vorlage).read_text(encoding="utf-8")
         assert "data-portal" not in text
+        assert "--primary-" not in text
+
+    def test_session_setzt_petrol(self) -> None:
+        text = (BASIS / "templates" / "session" / "base_session_neu.html").read_text(encoding="utf-8")
+        assert 'data-portal="session"' in text
+        assert '<meta name="theme-color" content="#0f5e8c">' in text
         assert "--primary-" not in text
 
     def test_fehlerseite_der_dokumentansicht_ohne_indigo(self) -> None:

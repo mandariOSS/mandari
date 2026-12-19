@@ -21,7 +21,7 @@ als Text (auch in <template>) läse ein Crawler die Seite als Fehlerseite (Soft-
             <i data-lucide="search" class="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground pointer-events-none" aria-hidden="true"></i>
             <input id="{{ id }}-eingabe" x-ref="eingabe" x-model="eingabe" name="q" type="search" autocomplete="off"{% if not im_dialog %} {% webmcp_feld "kommune_finden" "q" %}{% endif %}
                 placeholder="Kommune oder Postleitzahl" aria-describedby="{{ id }}-meldung" aria-controls="{{ id }}-ergebnisse"
-                class="h-11 w-full pl-11 pr-4 rounded-md border border-input bg-transparent dark:bg-white/5 text-base text-foreground shadow-xs placeholder:text-muted-foreground focus:outline-hidden focus:border-ring focus:ring-[3px] focus:ring-ring/50">
+                class="h-11 w-full pl-11 pr-4 rounded-md border border-input bg-background dark:bg-white/5 text-base text-foreground shadow-xs placeholder:text-muted-foreground focus:outline-hidden focus:border-ring focus:ring-[3px] focus:ring-ring/50">
         </span>
     </form>
     <button type="button" @click="inDerNaehe()" x-show="!sucheAktiv()" :disabled="standort === 'laedt'" x-cloak="platz"

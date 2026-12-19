@@ -1,77 +1,78 @@
 /* Gestaltung nach shadcn/ui (https://ui.shadcn.com, MIT), übertragen auf Cotton und Tailwind 4 – ohne React.
-   Farben, Rundungen und Maße sind die des Originals (Stil „new-york“, Grundton „neutral“, Seitenleiste „inset“);
-   in Tailwind heißen sie wie dort: bg-card, bg-primary, text-muted-foreground, border-input, rounded-xl (@theme in
-   input.css). Abweichungen nur für die Barrierefreiheit, jeweils am Wert vermerkt.
+   Aufbau, Rundungen und Maße sind die des Originals (Stil „new-york“, Seitenleiste „inset“), die Farben die von mandari:
+   je Produkt die Kennfarbe (tailwind-grundregeln.css) und die kühlen Grautöne von mandari.de. In Tailwind heißen sie wie
+   im Original: bg-card, bg-primary, text-muted-foreground, border-input, rounded-xl (@theme in input.css).
 
-   Ebenen: sidebar (Leiste und Rand um die Seite), background (Seite), card (Abschnitt), popover (Menü, Dialog), dazu
-   muted (Tabellenkopf, Schiene der Reiter) und accent (überfahren). Eine Ebene je Inhalt: Ein Abschnitt in einem
-   Abschnitt, einem Dialog oder der Nebenspalte verliert Rahmen und Fläche. */
+   Ebenen, von hinten nach vorn: sidebar (Leiste und Rand um die Seite, in der Kennfarbe getönt), grund (Seitengrund,
+   grau), background (Kopfzeile, Knöpfe, Felder) und card (Abschnitt) mit kopf (Kopf eines Bereichs, zart in der
+   Kennfarbe), popover (Menü, Dialog); dazu muted (gedämpft) und accent (überfahren). Eine Ebene je Inhalt: Ein
+   Abschnitt in einem Abschnitt, einem Dialog oder der Nebenspalte verliert Rahmen und Fläche. */
 
 /* ---------- Farben ---------- */
 :root {
   --radius: 0.625rem;
+  --grund: color-mix(in srgb, rgb(var(--primary-50)) 35%, #eff1f3);
   --background: #fff;
-  --foreground: #0a0a0a;
+  --foreground: #111827;
   --card: #fff;
+  --kopf: color-mix(in srgb, rgb(var(--primary-100)) 30%, rgb(var(--primary-50)));
   --popover: #fff;
-  --primary: #171717;
-  --primary-foreground: #fafafa;
-  --secondary: #f5f5f5;
-  --muted: #f5f5f5;
-  --muted-foreground: #666; /* Original #737373, auf --muted unter 4,5 : 1 */
-  --accent: #f5f5f5;
-  --border: #e5e5e5;
-  --border-strong: #d4d4d4;
-  --input: #8c8c8c; /* Original #e5e5e5; Eingabefelder brauchen 3 : 1 (WCAG 1.4.11) */
-  --ring: #737373; /* Original #a1a1a1 */
-  --sidebar: #f5f5f5; /* Original #fafafa, auf vielen Bildschirmen nicht von Weiß zu unterscheiden */
-  --sidebar-accent: #e5e5e5;
-  --sidebar-border: #e5e5e5;
-
-  --color-gray-50: #fafafa;
-  --color-gray-100: #f5f5f5;
-  --color-gray-200: #e5e5e5;
-  --color-gray-300: #d4d4d4;
-  --color-gray-400: #a1a1a1;
-  --color-gray-500: #666;
-  --color-gray-600: #525252;
-  --color-gray-700: #404040;
-  --color-gray-800: #262626;
-  --color-gray-900: #171717;
-  --color-gray-950: #0a0a0a;
-}
-.dark {
-  --background: #0a0a0a;
-  --foreground: #fafafa;
-  --card: #171717;
-  --popover: #171717;
-  --primary: #e5e5e5;
-  --primary-foreground: #171717;
-  --secondary: #262626;
-  --muted: #262626;
-  --muted-foreground: #a1a1a1;
-  --accent: #262626;
-  --border: rgb(255 255 255 / 0.1);
-  --border-strong: rgb(255 255 255 / 0.18);
-  --input: #6b6b6b; /* Original Weiß mit 15 %; 3 : 1 wie im Hellen */
-  --ring: #8c8c8c;
-  --sidebar: #171717;
-  --sidebar-accent: #262626;
-  --sidebar-border: rgb(255 255 255 / 0.1);
-
-  /* Die Vorlagen nennen gray-700 bis gray-900 als Fläche: 800 ist die Karte, 700 die Stufe darüber, 900 die Seite */
-  --color-gray-400: #a1a1a1;
-  --color-gray-500: #8f8f8f;
-  --color-gray-600: #525252;
-  --color-gray-700: #262626;
-  --color-gray-800: #171717;
-  --color-gray-900: #0f0f0f;
-}
-/* Bürgerportal: das Theme „grün“ bzw. die Farbe der Kommune auf Hauptknopf, Häkchen und Fokus */
-[data-portal="insight"] {
   --primary: rgb(var(--primary-600));
   --primary-foreground: #fff;
+  --primary-text: rgb(var(--primary-700)); /* Kennfarbe als Schrift und Linie */
+  --secondary: #e6e9ef;
+  --muted: #e6e9ef;
+  --muted-foreground: #5a6170;
+  --accent: rgb(var(--primary-50));
+  --border: #dde1e9;
+  --border-strong: #c6ccd8;
+  --input: #858c9b; /* Eingabefelder brauchen 3 : 1 (WCAG 1.4.11) */
   --ring: rgb(var(--primary-500));
+  --sidebar: color-mix(in srgb, rgb(var(--primary-100)) 65%, rgb(var(--primary-50)));
+  --sidebar-accent: rgb(var(--primary-200) / 0.55);
+  --sidebar-border: rgb(var(--primary-200));
+  --marke: #4f46e5; /* Punkt im Schriftzug „mandari.“, in jedem Produkt gleich */
+
+  --color-gray-50: #f7f8fa;
+  --color-gray-100: #eef0f4;
+  --color-gray-200: #dde1e9;
+  --color-gray-300: #c6ccd8;
+  --color-gray-400: #969dac;
+  --color-gray-500: #5a6170;
+  --color-gray-600: #4b5563;
+  --color-gray-700: #374151;
+  --color-gray-800: #1f2937;
+  --color-gray-900: #111827;
+  --color-gray-950: #0a0e18;
+}
+.dark {
+  --grund: #0b101b;
+  --background: #111827;
+  --foreground: #f3f4f6;
+  --card: #151e2e;
+  --kopf: color-mix(in srgb, rgb(var(--primary-400)) 9%, #151e2e);
+  --popover: #1a2436;
+  --primary-text: rgb(var(--primary-300));
+  --secondary: #232d40;
+  --muted: #232d40;
+  --muted-foreground: #a3abba;
+  --accent: #232d40;
+  --border: #2b364a;
+  --border-strong: #3d495f;
+  --input: #707c93; /* 3 : 1 wie im Hellen */
+  --ring: rgb(var(--primary-400));
+  --sidebar: color-mix(in srgb, rgb(var(--primary-900)) 30%, #111827);
+  --sidebar-accent: rgb(var(--primary-400) / 0.16);
+  --sidebar-border: rgb(var(--primary-400) / 0.28);
+  --marke: #a5b4fc;
+
+  /* Die Vorlagen nennen gray-700 bis gray-900 als Fläche: 800 ist die Karte, 700 die Stufe darüber, 900 die Seite */
+  --color-gray-400: #a3abba;
+  --color-gray-500: #8d96a7;
+  --color-gray-600: #4b566b;
+  --color-gray-700: #232d40;
+  --color-gray-800: #151e2e;
+  --color-gray-900: #111827;
 }
 
 /* Schriftstufen in Work und Session: Seitentitel 20 px, Kartentitel 15 px, alles Weitere 13 px, Nebenangaben 12 px
@@ -159,9 +160,6 @@ select:not([multiple], [size], .wf-auswahl) {
   input[type="checkbox"]:checked:not(.sr-only) {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
   }
-  html:not([data-portal="insight"]).dark input[type="checkbox"]:checked:not(.sr-only) {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23171717' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
-  }
   input[type="checkbox"]:indeterminate:not(.sr-only) {
     background-image: linear-gradient(var(--primary-foreground), var(--primary-foreground));
     background-size: 0.5rem 2px;
@@ -180,20 +178,26 @@ select:not([multiple], [size], .wf-auswahl) {
    Die Seite liegt als Fläche mit runden Ecken in der Farbe der Leiste. Gerollt wird weiter das Dokument: Der Rand ist
    ein fester Rahmen darüber (::after, ohne Klickfläche), zwischen Kopfzeile (z-30) und Leiste (z-40). Nur ab lg. */
 .rahmen-leiste {
-  --band-grau: 245 245 245;
-  --band-hell: 229 229 229;
   background: var(--sidebar);
 }
-.dark .rahmen-leiste {
-  --band-grau: 23 23 23;
-  --band-hell: 38 38 38;
+/* Geöffneter Bereich: weiße Fläche mit Schrift und Symbol in der Kennfarbe */
+.rahmen-leiste :is(.rahmen-eintrag, .rahmen-unterpunkte a)[aria-current] {
+  background: var(--card);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  font-weight: 600;
+  color: var(--primary-text);
+}
+.dark .rahmen-leiste :is(.rahmen-eintrag, .rahmen-unterpunkte a)[aria-current] {
+  background: rgb(var(--primary-400) / 0.22);
+  color: rgb(var(--primary-200));
 }
 /* Ist ein Unterpunkt gewählt und zu sehen, trägt nur er die Fläche */
-li:has(> .rahmen-unterpunkte:not([style*="none"]) [aria-current]) > .rahmen-eintrag:not(:hover) {
+li:has(> .rahmen-unterpunkte:not([style*="none"]) [aria-current]) > .rahmen-eintrag[aria-current]:not(:hover) {
   background: none;
+  box-shadow: none;
 }
 html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
-  background: var(--sidebar-accent);
+  background: var(--card);
 }
 @media screen and (min-width: 1024px) {
   html:has(.eingelassen) {
@@ -247,6 +251,8 @@ html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
   --abschnitt-rand: 1rem;
   overflow: auto hidden;
   border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
 }
 /* Schmales Handy: kleinerer Rand, Felder nie breiter als die Karte */
 @media (max-width: 479.98px) {
@@ -256,6 +262,30 @@ html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
 }
 :where(.abschnitt, .tafel) :where(input, select, textarea) {
   max-width: 100%;
+}
+/* Kopf der Karte (CardHeader): eigenes Band von Rand zu Rand, darunter beginnt der Inhalt */
+.abschnitt > :first-child:is(h2, h3, div:has(> h2, > h3)) {
+  display: flex;
+  align-items: center;
+  min-height: 3rem;
+  margin: -1.25rem calc(-1 * var(--abschnitt-rand)) 1rem;
+  padding: 0.5rem var(--abschnitt-rand);
+  border-bottom: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 3px) calc(var(--radius) + 3px) 0 0;
+  background: var(--kopf);
+}
+.abschnitt > :first-child:is(h2, h3, div:has(> h2, > h3)) + *,
+.listen-rand > h3:first-child {
+  margin-top: 0;
+}
+.abschnitt > :first-child:is(h2, h3, div:has(> h2, > h3)):has(+ :is(.liste, .tafel)) {
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+.abschnitt > :first-child:only-child:is(h2, h3, div:has(> h2, > h3)) {
+  margin-bottom: -1.5rem;
+  border-bottom: 0;
+  border-radius: inherit;
 }
 /* Überschrift einer Karte im Bürgerportal: CardTitle */
 .abschnitt .abschnitt-titel {
@@ -420,6 +450,8 @@ html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
 }
 :where([data-rahmen="neu"] main .liste:not(:is(.abschnitt, .tafel, .flach, .fs-neben, .liste, [role="dialog"]) *)) > :where(li) {
   padding-inline: var(--abschnitt-rand);
@@ -446,7 +478,13 @@ html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
 }
 /* Tabelle: Kopf als eigene Zeile abgesetzt, erste und letzte Spalte bündig mit dem Rand der Karte */
 .tafel thead {
-  background: var(--muted);
+  background: var(--kopf);
+}
+.abschnitt .tafel thead {
+  background: var(--color-gray-50);
+}
+.dark .abschnitt .tafel thead {
+  background: rgb(255 255 255 / 0.03);
 }
 .tafel thead tr {
   border-color: var(--border);
@@ -478,6 +516,7 @@ html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
   margin-inline: calc(-1 * var(--abschnitt-rand));
   border-inline: 0;
   border-radius: 0;
+  box-shadow: none;
 }
 .abschnitt > .tafel:last-child {
   margin-bottom: -1.5rem;
@@ -491,6 +530,13 @@ html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
   border-radius: 0;
   background: none;
   box-shadow: none;
+}
+:is(.abschnitt, [role="dialog"], .fs-neben, .flach) .abschnitt > :first-child:is(h2, h3, div:has(> h2, > h3)) {
+  min-height: 0;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
 }
 :is(.abschnitt, [role="dialog"], .fs-neben, .flach) .abschnitt > .liste {
   margin-inline: 0;
@@ -510,7 +556,7 @@ html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
   overflow-x: auto;
   scrollbar-width: none;
   border-radius: var(--radius);
-  background: var(--muted);
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 /* Viele Reiter: ab lg umbrechen, darunter seitlich rollen */
 @media (min-width: 1024px) {
@@ -540,7 +586,7 @@ html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
   box-shadow:
     0 1px 3px rgb(0 0 0 / 0.1),
     0 1px 2px -1px rgb(0 0 0 / 0.1);
-  color: var(--foreground);
+  color: var(--primary-text);
 }
 .dark .umschalter :is(a, button, span):is([aria-current], [aria-selected="true"]) {
   border-color: rgb(255 255 255 / 0.15);
@@ -572,7 +618,7 @@ html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
   box-shadow: none;
 }
 .umschalter.linie :is(a, span)[aria-current] {
-  border-bottom-color: var(--foreground);
+  border-bottom-color: var(--primary-text);
 }
 
 /* ---------- Unterpunkte der Einstellungen: Spalte neben den Karten, am Handy eine Zeile ---------- */
@@ -585,10 +631,14 @@ html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
   line-height: 1.25rem;
   color: var(--muted-foreground);
 }
-.unterpunkte a:hover,
-.unterpunkte a[aria-current] {
-  background: var(--muted);
+.unterpunkte a:hover {
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
   color: var(--foreground);
+}
+.unterpunkte a[aria-current] {
+  background: var(--card);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  color: var(--primary-text);
 }
 
 /* ---------- Stand als Marke (Badge, variant="outline"): Punkt und Wort ---------- */
@@ -621,5 +671,12 @@ html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
     padding: 0;
     box-shadow: none;
     overflow: visible;
+  }
+  .abschnitt > :first-child:is(h2, h3, div:has(> h2, > h3)) {
+    min-height: 0;
+    margin: 0 0 0.5rem;
+    padding: 0;
+    border: 0;
+    background: none;
   }
 }

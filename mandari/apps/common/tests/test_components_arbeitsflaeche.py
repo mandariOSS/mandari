@@ -18,7 +18,7 @@ from django_cotton.compiler_regex import CottonCompiler
 
 #: Gemeinsame Klassen von Eingabe, Auswahl und Textfeld wie Input in shadcn/ui (Issue #1967); ohne ``dicht`` 44 px hoch
 _FELD = (
-    "text-base bg-transparent dark:bg-white/5 text-foreground shadow-xs{platzhalter} focus:outline-hidden "
+    "text-base bg-background dark:bg-white/5 text-foreground shadow-xs{platzhalter} focus:outline-hidden "
     "focus:border-ring focus:ring-[3px] focus:ring-ring/50 border-input"
 )
 _PLATZHALTER = " placeholder:text-muted-foreground"

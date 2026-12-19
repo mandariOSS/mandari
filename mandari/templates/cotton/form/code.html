@@ -9,5 +9,5 @@ Parameter: name (Standard code), id, label. ``class`` und weitere Attribute gehe
 <div{% if class %} class="{{ class }}"{% endif %} {{ attrs }}>
     <label for="{{ id }}" class="block mb-1.5 text-sm font-medium text-foreground">{{ label }}</label>
     <input id="{{ id }}" type="text" name="{{ name }}" required pattern="[0-9]{6}" maxlength="6" placeholder="000000" inputmode="numeric" autocomplete="one-time-code" spellcheck="false"
-           class="w-full h-11 px-3 rounded-md border border-input bg-transparent dark:bg-white/5 shadow-xs text-center text-xl font-mono tracking-[0.4em] text-foreground focus:outline-hidden focus:border-ring focus:ring-[3px] focus:ring-ring/50">
+           class="w-full h-11 px-3 rounded-md border border-input bg-background dark:bg-white/5 shadow-xs text-center text-xl font-mono tracking-[0.4em] text-foreground focus:outline-hidden focus:border-ring focus:ring-[3px] focus:ring-ring/50">
 </div>

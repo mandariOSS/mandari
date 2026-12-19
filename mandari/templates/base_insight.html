@@ -176,7 +176,7 @@
     {% block extra_head %}{% endblock %}
 </head>
 
-<body class="min-h-screen bg-background text-foreground">
+<body class="min-h-screen bg-grund text-foreground">
     {% if demo_instance %}{% include "partials/demo_hinweis.html" with ueber_leiste=True %}{% endif %}
     <a href="#main-content" class="skip-link">Zum Hauptinhalt springen</a>
 
@@ -235,7 +235,7 @@
                     <span class="relative block">
                         <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" aria-hidden="true"></i>
                         <input id="kopf-suche" type="search" name="q" {% webmcp_feld "ratsinfo_suchen" "q" %} placeholder="Vorgänge, Sitzungen, Personen …" autocomplete="off"
-                            class="w-full h-8 pl-9 pr-3 rounded-md border border-input bg-transparent dark:bg-white/5 text-sm text-foreground text-ellipsis shadow-xs placeholder:text-muted-foreground focus:outline-hidden focus:border-ring focus:ring-[3px] focus:ring-ring/50">
+                            class="w-full h-8 pl-9 pr-3 rounded-md border border-input bg-background dark:bg-white/5 text-sm text-foreground text-ellipsis shadow-xs placeholder:text-muted-foreground focus:outline-hidden focus:border-ring focus:ring-[3px] focus:ring-ring/50">
                     </span>
                 </form>
                 {% endif %}

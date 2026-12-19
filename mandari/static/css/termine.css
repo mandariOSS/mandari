@@ -86,9 +86,9 @@
 .tu-wahl label svg { width: 15px; height: 15px; }
 .tu-wahl label.notfalls svg { width: 12px; height: 12px; vertical-align: -1px; }
 .tu-wahl label:hover { background: var(--wf-grau-hell); color: var(--wf-tinte); }
-.tu-radio:checked + label.ja { background: var(--wf-zust); color: var(--primary-foreground); }
-.tu-radio:checked + label.notfalls { background: var(--wf-enth); color: var(--primary-foreground); }
-.tu-radio:checked + label.nein { background: var(--wf-text2); color: var(--primary-foreground); }
+.tu-radio:checked + label.ja { background: var(--wf-zust); color: var(--wf-auf-stand); }
+.tu-radio:checked + label.notfalls { background: var(--wf-enth); color: var(--wf-auf-stand); }
+.tu-radio:checked + label.nein { background: var(--wf-text2); color: var(--wf-auf-stand); }
 .tu-radio:focus-visible + label { outline: 2px solid var(--wf-work); outline-offset: -2px; }
 
 /* Was an dem Tag schon ansteht */
@@ -144,8 +144,8 @@
 }
 .tu-tagknopf:hover:not(:disabled) { background: var(--wf-grau); }
 .tu-tagknopf.heute { box-shadow: inset 0 0 0 1px var(--wf-linie-stark); font-weight: 600; }
-.tu-tagknopf.gewaehlt { background: var(--wf-work); color: var(--primary-foreground); font-weight: 600; }
-.tu-tagknopf.gewaehlt:hover { background: var(--wf-work); }
+.tu-tagknopf.gewaehlt { background: var(--primary); color: #fff; font-weight: 600; }
+.tu-tagknopf.gewaehlt:hover { background: var(--primary); }
 .tu-tagknopf:disabled { color: var(--wf-offen); cursor: default; }
 .tu-tagknopf[hidden] { display: block; visibility: hidden; }
 
@@ -176,9 +176,9 @@
 .tm-antwort { margin-bottom: 8px; }
 .tm-antwort-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; }
 .tm-antwort-knoepfe .wf-knopf svg { width: 15px; height: 15px; }
-.tm-antwort-knoepfe .zugesagt[aria-pressed="true"] { background: var(--wf-zust); border-color: var(--wf-zust); color: var(--primary-foreground); }
-.tm-antwort-knoepfe .vielleicht[aria-pressed="true"] { background: var(--wf-enth); border-color: var(--wf-enth); color: var(--primary-foreground); }
-.tm-antwort-knoepfe .abgesagt[aria-pressed="true"] { background: var(--wf-text2); border-color: var(--wf-text2); color: var(--primary-foreground); }
+.tm-antwort-knoepfe .zugesagt[aria-pressed="true"] { background: var(--wf-zust); border-color: var(--wf-zust); color: var(--wf-auf-stand); }
+.tm-antwort-knoepfe .vielleicht[aria-pressed="true"] { background: var(--wf-enth); border-color: var(--wf-enth); color: var(--wf-auf-stand); }
+.tm-antwort-knoepfe .abgesagt[aria-pressed="true"] { background: var(--wf-text2); border-color: var(--wf-text2); color: var(--wf-auf-stand); }
 
 @media (min-width: 640px) {
   .tm-zeit { grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr)) minmax(0, 1.2fr); }

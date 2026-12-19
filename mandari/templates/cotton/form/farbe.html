@@ -16,11 +16,11 @@ Parameter: name (Standard color), id (der Hex-Eingabe, Ziel der Beschriftung), l
     <label for="{{ id }}" class="block mb-1.5 text-sm font-medium text-foreground">{{ label }}</label>
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
         <input type="color" x-ref="nativePicker" :value="color" @input="color = $event.target.value" aria-label="{{ label }} wählen"
-               class="h-9 w-12 shrink-0 p-0.5 rounded-md border border-input bg-transparent dark:bg-white/5 shadow-xs cursor-pointer">
+               class="h-9 w-12 shrink-0 p-0.5 rounded-md border border-input bg-background dark:bg-white/5 shadow-xs cursor-pointer">
         <span class="relative w-28">
             <span class="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-500 font-mono pointer-events-none" aria-hidden="true">#</span>
             <input type="text" id="{{ id }}" x-model="hex" @input="onHexInput()" @blur="onHexBlur()" placeholder="{{ vorgabe|slice:'1:' }}" autocomplete="off" spellcheck="false"{% if hilfe %} aria-describedby="{{ id }}-hilfe"{% endif %}
-                   class="w-full h-9 pl-7 pr-3 rounded-md border border-input bg-transparent dark:bg-white/5 shadow-xs text-sm font-mono text-foreground focus:outline-hidden focus:border-ring focus:ring-[3px] focus:ring-ring/50">
+                   class="w-full h-9 pl-7 pr-3 rounded-md border border-input bg-background dark:bg-white/5 shadow-xs text-sm font-mono text-foreground focus:outline-hidden focus:border-ring focus:ring-[3px] focus:ring-ring/50">
         </span>
         {% if hilfe %}<span id="{{ id }}-hilfe" class="text-sm text-muted-foreground">{{ hilfe }}</span>{% endif %}
     </div>

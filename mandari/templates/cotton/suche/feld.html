@@ -26,7 +26,7 @@ bricht die Zeile am Handy um, das Feld bleibt mindestens 12rem breit.
                placeholder="{{ platzhalter }}" {% if fokus %}autofocus{% endif %}
                hx-get="{{ adresse }}" hx-trigger="input changed delay:400ms, search"
                hx-target="#suchergebnis" hx-push-url="true" hx-include="#suche-form, [form='suche-form']" hx-indicator="#suche-laden"
-               class="w-full {% if dicht %}min-h-10 pl-9 pr-9{% else %}min-h-11 pl-11 pr-10{% endif %} rounded-md border border-input bg-transparent dark:bg-white/5 text-base text-foreground shadow-xs placeholder:text-muted-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/50 outline-hidden">
+               class="w-full {% if dicht %}min-h-10 pl-9 pr-9{% else %}min-h-11 pl-11 pr-10{% endif %} rounded-md border border-input bg-background dark:bg-white/5 text-base text-foreground shadow-xs placeholder:text-muted-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/50 outline-hidden">
         <span id="suche-laden" class="htmx-indicator absolute {% if dicht %}right-3{% else %}right-3.5{% endif %} top-1/2 -translate-y-1/2" aria-hidden="true">
             <i data-lucide="loader-circle" class="{% if dicht %}w-4 h-4{% else %}w-5 h-5{% endif %} animate-spin text-muted-foreground"></i>
         </span>

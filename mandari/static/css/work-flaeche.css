@@ -21,11 +21,11 @@ html[data-rahmen="neu"] {
   --wf-linie-stark: var(--border-strong);
   --wf-flaeche: var(--card);
   --wf-grau: var(--muted);
-  --wf-grau-hell: var(--accent);
-  --wf-papier: var(--muted); /* Fläche unter dem Blatt, damit die Seite der Unterlage sich abhebt */
+  --wf-grau-hell: var(--color-gray-50);
+  --wf-papier: #dfe3eb; /* Fläche unter dem Blatt, damit die Seite der Unterlage sich abhebt */
   --wf-work: var(--primary);
-  --wf-work-text: var(--foreground);
-  --wf-work-flaeche: var(--accent);
+  --wf-work-text: var(--primary-text);
+  --wf-work-flaeche: rgb(var(--primary-50));
   --wf-zust: #15803d;
   --wf-abl: #b91c1c;
   --wf-enth: #b45309;
@@ -33,9 +33,15 @@ html[data-rahmen="neu"] {
   --wf-offen: var(--color-gray-400);
   --wf-warn: #92400e;
   --wf-warn-flaeche: #fffbeb;
+  --wf-auf-stand: #fff; /* Schrift auf gefüllten Standfarben */
   color: var(--wf-tinte);
 }
 .dark .wf {
+  --wf-grau-hell: #1c2638;
+  --wf-papier: #0b101b;
+  --wf-work: rgb(var(--primary-400));
+  --wf-work-flaeche: rgb(var(--primary-400) / .16);
+  --wf-auf-stand: #111827;
   --wf-zust: #4ade80;
   --wf-abl: #f87171;
   --wf-enth: #fbbf24;
@@ -130,7 +136,7 @@ select.wf-auswahl.gewaehlt { border-color: var(--wf-work); background-color: var
 /* ---------- Reiter (Unterlagen des TOPs) ---------- */
 .wf-reiterleiste {
   flex: none; display: flex; align-items: center; gap: 4px 12px; min-height: 40px; padding: 0 8px 0 20px;
-  border-bottom: 1px solid var(--wf-linie); min-width: 0;
+  border-bottom: 1px solid var(--wf-linie); background: var(--kopf); min-width: 0;
 }
 .wf-reiterleiste > .wf-reiter, .wf-reiterleiste > .wf-menue-anker { align-self: stretch; }
 .wf-reiter { display: flex; gap: 16px; min-width: 0; overflow: hidden; }
@@ -140,7 +146,7 @@ select.wf-auswahl.gewaehlt { border-color: var(--wf-work); background-color: var
   white-space: nowrap; cursor: pointer;
 }
 .wf-reiter [role="tab"]:hover { color: var(--wf-tinte); }
-.wf-reiter [role="tab"][aria-selected="true"] { color: var(--wf-tinte); font-weight: 600; border-bottom-color: var(--wf-tinte); }
+.wf-reiter [role="tab"][aria-selected="true"] { color: var(--wf-work-text); font-weight: 600; border-bottom-color: var(--wf-work); }
 .wf-reiter [role="tab"] svg { width: 13px; height: 13px; color: var(--wf-text3); flex: none; }
 .wf-reiter .txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
@@ -149,12 +155,13 @@ select.wf-auswahl.gewaehlt { border-color: var(--wf-work); background-color: var
 .wf-tl-gruppe { margin: 0; padding: 10px 14px 2px; font-size: 12px; color: var(--wf-text3); }
 .wf-tl-zeile {
   position: relative; display: grid; grid-template-columns: 2.25rem minmax(0, 1fr) 16px; gap: 6px; align-items: start; width: 100%;
-  padding: 6px 12px; border: 0; border-left: 2px solid transparent; background: none; text-align: left;
+  padding: 6px 12px; border: 0; border-left: 3px solid transparent; background: none; text-align: left;
   font-size: var(--text-sm); line-height: 1.35; color: var(--wf-tinte); text-decoration: none; cursor: pointer;
 }
-.wf-tl-zeile:hover { background: var(--wf-grau-hell); }
-.wf-tl-zeile[aria-current="true"] { background: var(--wf-work-flaeche); border-left-color: var(--wf-work); }
-.wf-tl-zeile[aria-current="true"] .titel { font-weight: 600; }
+.wf-tl-zeile:hover { background: color-mix(in srgb, var(--wf-tinte) 5%, transparent); }
+/* Geöffneter TOP: weiß auf dem grauen Grund der Spalte, Kante und Titel in der Kennfarbe */
+.wf-tl-zeile[aria-current="true"] { background: var(--wf-flaeche); border-left-color: var(--wf-work); box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
+.wf-tl-zeile[aria-current="true"] .titel { font-weight: 600; color: var(--wf-work-text); }
 .wf-tl-zeile.unter { padding-left: 24px; }
 .wf-tl-zeile.formal { color: var(--wf-text2); }
 .wf-tl-zeile .nr { color: var(--wf-text3); font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

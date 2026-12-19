@@ -46,7 +46,7 @@ titel: Name der Datei (sonst aus file.name/file_name). ansehen/herunterladen: ei
 </a>
 {% endpartialdef %}
 {% partialdef zeile %}
-<li class="{% if dicht %}py-2{% else %}py-4{% endif %} border-t border-gray-200 dark:border-gray-700 first:border-t-0 last:pb-0" x-data="documentText">
+<li class="{% if dicht %}py-2{% else %}py-4{% endif %} border-t border-gray-200 dark:border-gray-700 first:border-t-0" x-data="documentText">
     <div class="flex flex-wrap items-center gap-x-6 gap-y-1">
         <div class="flex items-start gap-3 flex-1 basis-full sm:basis-0 min-w-0 sm:min-w-60">
             <i data-lucide="file-text" class="hidden sm:block mt-0.5 w-5 h-5 shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true"></i>

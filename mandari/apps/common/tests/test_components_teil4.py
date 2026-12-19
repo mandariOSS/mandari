@@ -16,7 +16,7 @@ from django_cotton.compiler_regex import CottonCompiler
 
 #: Passwortfeld wie Input in shadcn/ui (Issue #1967), ohne ``dicht`` 44 px hoch
 BISHER_PASSWORT = (
-    "w-full min-w-0 rounded-l-md border border-r-0 px-3 h-11 text-base focus:z-10 bg-transparent dark:bg-white/5 "
+    "w-full min-w-0 rounded-l-md border border-r-0 px-3 h-11 text-base focus:z-10 bg-background dark:bg-white/5 "
     "text-foreground shadow-xs placeholder:text-muted-foreground focus:outline-hidden focus:border-ring "
     "focus:ring-[3px] focus:ring-ring/50 border-input"
 )

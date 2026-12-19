@@ -14,7 +14,7 @@ Einklappbar wie bisher: Dann zeigt sie nur Symbole (data-leiste="schmal", static
         {# Name als Text statt aria-label: schmal bleibt sichtbar nur „m.“, das passt zu keinem Namen (WCAG 2.5.3) #}
         <a href="{{ work_rahmen.start_url }}" class="inline-flex items-baseline gap-1 leading-none text-foreground">
             <span class="text-base font-semibold tracking-tight" aria-hidden="true">m<span class="rahmen-label">andari</span><span class="text-marke">.</span></span>
-            <span class="rahmen-label text-base font-semibold" aria-hidden="true">Work</span>
+            <span class="rahmen-label text-base font-semibold text-primary-700 dark:text-primary-300" aria-hidden="true">Work</span>
             <span class="sr-only">mandari Work, Start</span>
         </a>
     </div>

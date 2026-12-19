@@ -54,7 +54,7 @@
 
 {# data-konto: Sicherungen anderer Konten im Browser löschen (frontend/js/main.ts, #854) #}
 {# noe-verdeckt, data-noe-marke: Sichtschutz für Nichtöffentliches, Zustand und Marke der Anmeldung vom Server (apps/work/sichtschutz.py, #1201) #}
-<body class="min-h-screen bg-background print:bg-white text-gray-900 dark:text-gray-100{% if not noe_sichtbar %} noe-verdeckt{% endif %}" data-org-slug="{{ organization.slug }}"{% if user.is_authenticated %} data-konto="{{ user.pk }}"{% endif %} data-noe-marke="{{ noe_marke }}">
+<body class="min-h-screen bg-grund print:bg-white text-gray-900 dark:text-gray-100{% if not noe_sichtbar %} noe-verdeckt{% endif %}" data-org-slug="{{ organization.slug }}"{% if user.is_authenticated %} data-konto="{{ user.pk }}"{% endif %} data-noe-marke="{{ noe_marke }}">
     {% if demo_instance %}{% include "partials/demo_hinweis.html" with ueber_leiste=True %}{% endif %}
     <a href="#inhalt" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-100 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground">Zum Inhalt springen</a>
 
@@ -94,7 +94,7 @@
                     <span class="relative block">
                         <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" aria-hidden="true"></i>
                         <input id="kopf-suche" type="search" name="q" placeholder="{% if work_rahmen.suche_eigene %}Dokumente, Aufgaben, Ratsdaten …{% else %}Vorgänge, Sitzungen, Personen …{% endif %}" autocomplete="off" aria-keyshortcuts="Control+K"
-                               class="w-full h-8 pl-9 pr-14 rounded-md border border-input bg-transparent dark:bg-white/5 text-sm text-foreground text-ellipsis shadow-xs placeholder:text-muted-foreground focus:outline-hidden focus:border-ring focus:ring-[3px] focus:ring-ring/50">
+                               class="w-full h-8 pl-9 pr-14 rounded-md border border-input bg-background dark:bg-white/5 text-sm text-foreground text-ellipsis shadow-xs placeholder:text-muted-foreground focus:outline-hidden focus:border-ring focus:ring-[3px] focus:ring-ring/50">
                         <kbd class="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-sm bg-muted px-1.5 py-0.5 font-sans text-[0.6875rem] font-medium leading-4 text-muted-foreground pointer-events-none" aria-hidden="true">Strg K</kbd>
                     </span>
                 </form>

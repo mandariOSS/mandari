@@ -197,10 +197,10 @@ body:has(.fs-unten) > div[role="status"].bg-amber-500 {
 /* Tagesordnung (Zeilen: .wf-tl-zeile); Titel bis vier Zeilen, Unterpunkte eingerückt */
 .fs-tl {
   --wf-tl-zeilen: 4;
-  border-right: 1px solid var(--wf-linie);
+  border-right: 1px solid var(--wf-linie-stark);
   padding: 12px 0 24px;
   min-width: 0;
-  background: var(--wf-flaeche);
+  background: var(--grund);
 }
 /* Nummernspalte breit genug für „NÖ 10“, sonst bricht die Nummer in zwei Zeilen (Issue #1166). Die Spalte der
    Tagesordnung ist dafür 0,5rem breiter (.fs-flaeche), die Titel behalten ihre Breite */
@@ -461,6 +461,7 @@ body:has(.fs-unten) > div[role="status"].bg-amber-500 {
   min-height: 40px;
   padding: 0 8px 0 24px;
   border-bottom: 1px solid var(--wf-linie);
+  background: var(--kopf);
   min-width: 0;
   flex: none;
 }
@@ -838,7 +839,7 @@ body:has(.fs-unten) > div[role="status"].bg-amber-500 {
   gap: 4px;
   min-height: 32px;
   padding: 2px 2px 2px 4px;
-  border: 1px solid var(--wf-linie-stark);
+  border: 1px solid var(--input);
   border-radius: 6px;
   background: var(--wf-flaeche);
   cursor: text;
@@ -1428,7 +1429,12 @@ form.fs-beschluss {
 /* Neben der Liste der Sitzungen: jeder Abschnitt eine Karte statt einer zweiten Seitenleiste */
 .fs-liste-neben { display: grid; gap: 16px; align-content: start; padding: 20px 32px 48px 0; border-left: 0; background: none; }
 .fs-liste-neben > section { padding: 14px 16px 16px; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--card); box-shadow: 0 1px 2px rgb(0 0 0 / .05); }
-.fs-liste-neben > section > :is(h2:first-child, .fs-abschnitt-kopf:first-child h2) { margin-top: 0; }
+/* Kopf wie bei jeder Karte (gestaltung.css) */
+.fs-neben.fs-liste-neben > section > :is(h2, .fs-abschnitt-kopf):first-child {
+  display: flex; align-items: center; min-height: 2.5rem; margin: -14px -16px 12px; padding: 4px 16px; border-bottom: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 3px) calc(var(--radius) + 3px) 0 0; background: var(--kopf);
+}
+.fs-liste-neben > section > .fs-abschnitt-kopf:first-child h2 { margin: 0; }
 .fs-liste-neben > section > :last-child { margin-bottom: 0; }
 .fs-weiteres > li > a, .fs-weiteres > li > button, .fs-weiteres > li > details > summary {
   display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 0; background: none; border: 0;
@@ -1475,7 +1481,7 @@ form.fs-beschluss {
 /* Jeder Teil ist eine Karte: Kopf auf gedämpfter Fläche, darunter die Zeilen (gestaltung.css) */
 .fs-teil { border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--card); box-shadow: 0 1px 2px rgb(0 0 0 / .05); }
 .fs-teil + .fs-teil { margin-top: 16px; }
-.fs-teil > .fs-teil-kopf { padding: 4px 12px; border-radius: 9px 9px 0 0; background: var(--muted); }
+.fs-teil > .fs-teil-kopf { padding: 4px 12px; border-radius: 13px 13px 0 0; background: var(--kopf); }
 .fs-teil > .fs-top-neu, .fs-teil .fs-top-zeile { padding-inline: 4px 12px; }
 .fs-teil > :is(.fs-gesperrt, .fs-to-leer) { padding-inline: 12px; }
 .fs-teil > .fs-gesperrt { border-bottom: 0; }
@@ -1558,7 +1564,7 @@ form.fs-beschluss {
 .fs-meine-vs { list-style: none; margin: 10px 0 0; padding: 0; font-size: var(--text-sm); color: var(--wf-text2); }
 /* Rückmeldungen und Teilnahme als Tabelle (am Handy als Zeilen) */
 .fs-tln { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--text-sm); overflow: hidden; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--card); box-shadow: 0 1px 2px rgb(0 0 0 / .05); }
-.fs-tln thead { background: var(--muted); }
+.fs-tln thead { background: var(--kopf); }
 .fs-tln tr > :first-child { padding-left: 12px; }
 .fs-tln tbody:last-child > tr:last-child > td { border-bottom: 0; }
 .fs-tln th { text-align: left; font-size: 12px; font-weight: 500; color: var(--wf-text3); padding: 6px 12px 6px 0; border-bottom: 1px solid var(--wf-linie); }
@@ -1742,7 +1748,11 @@ form.fs-beschluss {
 .fs-einst-spalte { min-width: 0; overflow-wrap: anywhere; }
 .fs-einst-spalte section { margin-bottom: 16px; padding: 16px 20px 20px; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--card); box-shadow: 0 1px 2px rgb(0 0 0 / .05); }
 .fs-einst-spalte section section { margin: 0; padding: 12px 0 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
-.fs-einst-spalte h2 { font-size: 16px; font-weight: 600; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 0 0 6px; }
+.fs-einst-spalte h2 { font-size: var(--text-base); font-weight: 600; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 6px; }
+.fs-einst-spalte > section > h2:first-child {
+  min-height: 3rem; margin: -16px -20px 14px; padding: 8px 20px; border-bottom: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 3px) calc(var(--radius) + 3px) 0 0; background: var(--kopf);
+}
 .fs-einst-spalte p { font-size: var(--text-sm); line-height: 1.55; margin: 8px 0 0; max-width: 52rem; }
 .fs-einst-spalte .fs-einst-satz { margin: 0 0 4px; color: var(--wf-text2); }
 .fs-einst-zeile { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; margin-top: 8px; max-width: 52rem; }

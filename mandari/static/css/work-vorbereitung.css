@@ -68,8 +68,8 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 .vb-fokus { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 
 /* Tagesordnung (Zeilen: .wf-tl-zeile) */
-.vb-liste { display: none; flex-direction: column; min-height: 0; overflow-y: auto; background: var(--wf-flaeche); border-right: 1px solid var(--wf-linie); padding-bottom: 8px; }
-.vb-liste-kopf { position: sticky; top: 0; z-index: 2; background: var(--wf-flaeche); padding: 8px 12px 6px; }
+.vb-liste { display: none; flex-direction: column; min-height: 0; overflow-y: auto; background: var(--grund); border-right: 1px solid var(--wf-linie-stark); padding-bottom: 8px; }
+.vb-liste-kopf { position: sticky; top: 0; z-index: 2; background: var(--grund); padding: 8px 12px 6px; }
 .vb-liste-kopf input { width: 100%; height: 30px; font-size: 13px; }
 .vb-tl-text { min-width: 0; }
 .vb-tl-meta { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 2px; font-size: 11.5px; color: var(--wf-text3); }
@@ -106,7 +106,7 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
   border-bottom: 2px solid transparent; background: none; color: var(--wf-text2); font-size: var(--text-sm); white-space: nowrap; cursor: pointer;
 }
 .vb-weitere:hover { color: var(--wf-tinte); }
-.vb-weitere.aktiv { color: var(--wf-tinte); font-weight: 600; border-bottom-color: var(--wf-tinte); }
+.vb-weitere.aktiv { color: var(--wf-work-text); font-weight: 600; border-bottom-color: var(--wf-work); }
 .vb-weitere .txt { overflow: hidden; text-overflow: ellipsis; }
 .vb-weitere svg { width: 14px; height: 14px; flex: none; }
 .vb-werkzeuge { margin-left: auto; display: flex; align-items: center; gap: 2px; flex: none; }
@@ -162,9 +162,8 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 
 /* Arbeit der Fraktion: Reiter wie die Unterlagen (.wf-reiter), hier mit Kennfarbe und Rollen in schmalen Spalten */
 .vb-feld { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--wf-flaeche); }
-.vb-reiter { flex: none; display: flex; gap: 18px; min-height: 40px; padding: 0 16px 0 20px; border-bottom: 1px solid var(--wf-linie); overflow-x: auto; scrollbar-width: none; }
+.vb-reiter { flex: none; display: flex; gap: 18px; min-height: 40px; padding: 0 16px 0 20px; border-bottom: 1px solid var(--wf-linie); background: var(--kopf); overflow-x: auto; scrollbar-width: none; }
 .vb-reiter [role="tab"] { font-size: var(--text-sm); }
-.vb-reiter [role="tab"][aria-selected="true"] { color: var(--wf-tinte); font-weight: 600; border-bottom-color: var(--wf-work); }
 /* Punkt und Zahl im Reiter: Abstand kommt aus dem gap des Reiters (.wf-reiter [role="tab"]) */
 .vb-reiter .vb-zahl-klein, .vb-reiter .vb-punkt-hinweis { margin-left: 0; }
 .vb-reiter .kurz { display: none; }
@@ -340,7 +339,7 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
   .vb-flaeche { grid-template-columns: 3.5rem minmax(0, 1fr); }
   .vb-liste { display: flex; }
   .vb-arbeit { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(20rem, 1fr); border-top: 1px solid var(--wf-linie); }
-  .vb-unterlagen { display: flex; border-right: 1px solid var(--wf-linie); }
+  .vb-unterlagen { display: flex; border-right: 1px solid var(--wf-linie-stark); }
   .vb-liste.blatt-offen {
     position: absolute; top: 0; bottom: 0; left: 0; width: min(22rem, 85%); z-index: 61;
     box-shadow: 8px 0 24px rgba(17, 24, 39, .14);
