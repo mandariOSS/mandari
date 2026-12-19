@@ -30,8 +30,6 @@
 }
 .dark .sitzungs-kalender {
   --fc-today-bg-color: rgb(var(--primary-400) / 0.1);
-  --fc-event-bg-color: rgb(var(--primary-500));
-  --fc-event-border-color: rgb(var(--primary-500));
   --fc-more-link-text-color: rgb(var(--primary-300));
 }
 /* Bisherige Seiten (Insight, bisheriger Work-Rahmen): Der Kalender steht in einer Karte (dark:bg-gray-800). Fläche,
