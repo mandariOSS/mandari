@@ -642,7 +642,7 @@ def test_keine_farbigen_fuellknoepfe_in_unterbereichen() -> None:
         client = _client(tenant, "Revision" if name == "audit" else "Administrator")
         html = client.get(welt[name]).content.decode()
         inhalt = html[html.index('class="work-page-content"') : html.index("</main>")]
-        fuellung = inhalt.count("bg-primary-600 hover:bg-primary-700")
+        fuellung = inhalt.count("bg-primary text-primary-foreground")
         erlaubt = 1 if name == "vertretungen" else 0
         assert fuellung <= erlaubt, f"{name}: {fuellung} gefüllte Knöpfe im Inhalt"
         for farbe in ("green", "blue", "indigo", "amber"):

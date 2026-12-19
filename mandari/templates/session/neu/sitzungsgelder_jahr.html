@@ -22,20 +22,20 @@ Seite bleiben; Kontext wie AllowanceYearView. Die bisherige Seite bleibt session
     <div>
         <c-form.beschriftung feld="jahresuebersicht-jahr">Jahr</c-form.beschriftung>
         <input type="number" name="year" id="jahresuebersicht-jahr" value="{{ year }}" min="{{ year_min }}" max="{{ year_max }}"
-               class="w-28 h-9 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm tabular-nums text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
+               class="w-28 h-9 px-3 rounded-md border border-input bg-band-hell text-sm tabular-nums text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
     </div>
-    <c-ui.button type="submit" variant="secondary" size="sm">Anzeigen</c-ui.button>
+    <c-ui.button type="submit" variant="secondary">Anzeigen</c-ui.button>
 </form>
 
-<section class="mt-8" aria-labelledby="uebersicht-titel" data-testid="jahresuebersicht">
+<section class="mt-4" aria-labelledby="uebersicht-titel" data-testid="jahresuebersicht">
     <h2 id="uebersicht-titel" class="sr-only">Übersicht je Person</h2>
     {% if rows %}
-    <div class="overflow-x-auto">
+    <div class="tafel overflow-x-auto">
         <table class="min-w-full text-sm [&_th]:py-2 [&_td]:py-2 [&_td]:pl-5 [&_td]:text-right [&_td]:whitespace-nowrap">
             <caption class="sr-only">Sitzungsgeld und Monatspauschalen je Person im Jahr {{ year }}</caption>
             <thead class="border-y border-gray-200 dark:border-gray-800 text-left text-[0.8125rem] text-gray-600 dark:text-gray-400">
                 <tr>
-                    <th scope="col" class="sticky left-0 bg-band-hell pr-4 font-medium">Person</th>
+                    <th scope="col" class="sticky left-0 bg-muted pr-4 font-medium">Person</th>
                     <th scope="col" class="pl-5 text-right font-medium">Sitzungsgeld</th>
                     <th scope="col" class="pl-5 text-right font-medium">Monatspauschalen</th>
                     <th scope="col" class="pl-5 text-right font-medium">Ausgezahlt</th>
@@ -47,7 +47,7 @@ Seite bleiben; Kontext wie AllowanceYearView. Die bisherige Seite bleibt session
             <tbody class="divide-y divide-gray-200 dark:divide-gray-800 tabular-nums text-gray-800 dark:text-gray-200">
                 {% for row in rows %}
                 <tr>
-                    <th scope="row" class="sticky left-0 bg-band-hell pr-4 text-left font-medium text-gray-900 dark:text-white wrap-break-word">
+                    <th scope="row" class="sticky left-0 bg-card pr-4 text-left font-medium text-gray-900 dark:text-white wrap-break-word">
                         {% if can_view_persons %}
                         <a href="{% url 'session:person_detail' tenant_slug=tenant_slug person_id=row.person.id %}" class="hover:underline underline-offset-4">{{ row.person.display_name }}</a>
                         {% else %}
@@ -65,7 +65,7 @@ Seite bleiben; Kontext wie AllowanceYearView. Die bisherige Seite bleibt session
             </tbody>
             <tfoot class="border-y border-gray-200 dark:border-gray-800 font-semibold tabular-nums text-gray-900 dark:text-white">
                 <tr>
-                    <th scope="row" class="sticky left-0 bg-band-hell pr-4 text-left">Gesamt</th>
+                    <th scope="row" class="sticky left-0 bg-card pr-4 text-left">Gesamt</th>
                     <td>{{ totals.session.total }} €</td>
                     <td>{{ totals.monthly.total }} €</td>
                     <td>{{ totals.paid }} €</td>

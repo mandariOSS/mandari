@@ -18,7 +18,7 @@ ProfileNotificationsView; die bisherige Seite bleibt work/profile/notifications.
 
 {% block work_content %}
 {% include "work/profile/neu/_unterseiten.html" with reiter="benachrichtigungen" seite="benachrichtigungen" %}
-<form method="post" class="max-w-3xl space-y-10" data-testid="benachrichtigungen-formular">
+<form method="post" class="max-w-3xl space-y-4" data-testid="benachrichtigungen-formular">
     {% csrf_token %}
     {% idempotenzschluessel %}
     <c-rahmen.abschnitt titel="E-Mail" titel_id="benachrichtigungen-email">

@@ -18,7 +18,7 @@ Seite bleibt. Kontext wie MeetingPlanView (GET und Vorschau per POST).
 {% endblock %}
 
 {% block page_content %}
-<form method="post" class="max-w-3xl space-y-8" data-testid="jahresplanung-formular">
+<form method="post" class="max-w-3xl space-y-4" data-testid="jahresplanung-formular">
     {% csrf_token %}
     {% idempotenzschluessel %}
     <c-rahmen.abschnitt titel="Serie" titel_id="serie-titel">

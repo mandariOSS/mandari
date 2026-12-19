@@ -68,7 +68,7 @@
          data-csrf="{{ csrf_token }}">
         <c-form.field name="key_name" label="Bezeichnung" placeholder="z. B. Laptop oder YubiKey am Schlüsselbund" autocomplete="off" />
         <button type="button" data-webauthn-start
-                class="w-full rounded-xl bg-primary-600 px-4 py-3 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-60">
+                class="w-full rounded-xl bg-primary px-4 py-3 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60">
             Passkey oder Sicherheitsschlüssel hinzufügen
         </button>
         <p data-webauthn-status role="status" aria-live="polite" class="text-center text-sm text-gray-600 dark:text-gray-400"></p>

@@ -21,9 +21,9 @@ session/settings/bodies.html; Kontext BodyListView.
 {% endblock %}
 
 {% block page_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
-    <div class="min-w-0 flex-1 max-w-4xl space-y-10">
+    <div class="min-w-0 flex-1 max-w-4xl space-y-4">
         <c-rahmen.abschnitt titel="Körperschaften des Mandanten" titel_id="koerperschaften-titel" zusatz="{{ bodies|length }}">
             {% if bodies %}
             <c-rahmen.liste class="mt-2" data-testid="koerperschaften">

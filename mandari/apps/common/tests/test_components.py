@@ -33,14 +33,14 @@ class TestButton:
     def test_default_is_primary_button(self) -> None:
         html = render("<c-ui.button>Speichern</c-ui.button>")
         assert '<button type="button"' in html
-        assert "bg-primary-600" in html
+        assert "bg-primary text-primary-foreground" in html
         assert "Speichern" in html
 
     def test_submit_variant_size_and_full_width(self) -> None:
         html = render('<c-ui.button type="submit" variant="danger" size="lg" full>Löschen</c-ui.button>')
         assert 'type="submit"' in html
         assert "bg-red-600" in html
-        assert "min-h-[48px]" in html
+        assert "min-h-10" in html
         assert "w-full" in html
 
     def test_href_renders_link_with_icon(self) -> None:
@@ -196,10 +196,10 @@ class TestOtherComponents:
         assert 'scope="col"' in render("<c-ui.th>Spalte</c-ui.th>")
 
     def test_th_plain_ohne_versalien(self) -> None:
-        """Work setzt Spaltenköpfe in normaler Schreibung (Issue #851); Session behält die Versalien."""
-        assert "uppercase" in render("<c-ui.th>Spalte</c-ui.th>")
+        """Spaltenköpfe stehen überall in normaler Schreibung (Issue #851, seit #1967 auch in Session)."""
+        for quelle in ("<c-ui.th>Spalte</c-ui.th>", "<c-ui.th plain>Spalte</c-ui.th>"):
+            assert "uppercase" not in render(quelle) and "tracking-wider" not in render(quelle)
         html = render('<c-ui.th plain class="max-sm:hidden">Spalte</c-ui.th>')
-        assert "uppercase" not in html and "tracking-wider" not in html
         assert 'scope="col"' in html and "max-sm:hidden" in html
 
 
@@ -210,11 +210,11 @@ class TestRahmen:
         aktiv = render(
             '<c-rahmen.nav-link href="/a/" icon="map" area="karte" aktuell="karte">Karte</c-rahmen.nav-link>'
         )
-        assert 'aria-current="page"' in aktiv and "bg-band-hell" in aktiv
+        assert 'aria-current="page"' in aktiv and "bg-sidebar-accent" in aktiv
         inaktiv = render('<c-rahmen.nav-link href="/a/" icon="map" area="karte" aktuell="">Karte</c-rahmen.nav-link>')
         assert "aria-current" not in inaktiv
         dicht = render('<c-rahmen.nav-link href="/a/" icon="map" :aktiv="an" dicht>Karte</c-rahmen.nav-link>', an=True)
-        assert 'aria-current="page"' in dicht and "h-9" in dicht and "rahmen-label" in dicht
+        assert 'aria-current="page"' in dicht and "h-8" in dicht and "rahmen-label" in dicht
 
     def test_insight_nutzt_die_gemeinsamen_bausteine(self) -> None:
         html = render(
@@ -224,7 +224,7 @@ class TestRahmen:
         # Beschriftung wie vor #852: die Navigationstests von Insight lesen sie über genau diese Klassen
         assert '<span class="flex-1 min-w-0 truncate">Karte</span>' in html and "rahmen-label" not in html
         tab = render('<c-insight.tab href="/k/" icon="map" area="karte">Karte</c-insight.tab>', insight_area="karte")
-        assert 'aria-current="page"' in tab and "bg-primary-100" in tab
+        assert 'aria-current="page"' in tab and "bg-accent" in tab
         blatt = render(
             '<c-insight.blatt-link href="/k/" icon="map" area="karte">Karte</c-insight.blatt-link>', insight_area="x"
         )
@@ -312,7 +312,11 @@ class TestGemeinsameBausteine:
 
         seite = Paginator(list(range(60)), 25).get_page(2)
         insight = render('<c-liste.seiten :seite="seite" />', seite=seite)
-        assert 'aria-label="Vorherige Seite"' in insight and "min-w-11 h-11" in insight and "?page=3" in insight
+        assert (
+            'aria-label="Vorherige Seite"' in insight
+            and "min-w-9 h-9 pointer-coarse:min-w-11" in insight
+            and "?page=3" in insight
+        )
         dicht = render('<c-liste.seiten :seite="seite" dicht />', seite=seite)
         assert "min-w-8 h-8" in dicht and "min-w-11" not in dicht and 'aria-current="page"' in dicht
         assert render('<c-liste.seiten :seite="seite" />', seite=Paginator([1], 25).get_page(1)).strip() == ""
@@ -321,20 +325,20 @@ class TestGemeinsameBausteine:
         insight = render(
             '<c-insight.kopfband titel="Vorgänge" text="Alle Vorlagen" data-testid="k">Filter</c-insight.kopfband>'
         )
-        assert "text-[1.75rem]" in insight and "py-8 sm:py-10" in insight and 'data-testid="k"' in insight
+        assert "text-[1.75rem]" in insight and "pt-6 sm:pt-8" in insight and 'data-testid="k"' in insight
         assert '<div class="mt-6">Filter</div>' in insight
         dicht = render(
             '<c-rahmen.kopfband titel="Vorgang" text="Satz" dicht><c-slot name="oben">Zurück</c-slot>'
             '<c-slot name="aktionen"><a href="/v/">Vorbereiten</a></c-slot>Angaben</c-rahmen.kopfband>'
         )
-        assert "text-2xl" in dicht and "py-5" in dicht and "text-[1.75rem]" not in dicht
+        assert "text-2xl" in dicht and "bg-muted" not in dicht and "text-[1.75rem]" not in dicht
         assert dicht.index("Zurück") < dicht.index("<h1") < dicht.index("Angaben") < dicht.index("Vorbereiten")
 
     def test_band_wie_insight_und_dicht_mit_titel(self) -> None:
         insight = render('<c-insight.band ton="grau" aria-labelledby="x">Inhalt</c-insight.band>')
         assert "max-w-insight" in insight and "bg-band-grau" in insight and 'aria-labelledby="x"' in insight
         dicht = render('<c-rahmen.band ton="grau" dicht titel="Für die Fraktion" titel_id="f">Inhalt</c-rahmen.band>')
-        assert "max-w-insight" not in dicht and "rounded-md px-5 py-5" in dicht
+        assert "max-w-insight" not in dicht and "rounded-xl border px-6 py-5" in dicht
         assert 'aria-labelledby="f"' in dicht and '<h2 id="f"' in dicht and "Für die Fraktion" in dicht
 
     def test_abschnitt_textlink_und_angaben(self) -> None:
@@ -362,15 +366,10 @@ class TestGemeinsameBausteine:
         assert render("<c-rahmen.satz eng>Erläuterung</c-rahmen.satz>").strip().startswith('<p class="mt-1 text-sm')
 
     def test_liste_mit_linien(self) -> None:
-        """c-rahmen.liste (Issue #944): Linie über der Liste und unter jedem Eintrag, ``geordnet`` als <ol>."""
+        """c-rahmen.liste (Issue #944): Linien und Rand kommen aus ``.liste`` (Issue #1967), ``geordnet`` als <ol>."""
         liste = render('<c-rahmen.liste class="mt-2" data-testid="l"><li class="py-2">A</li></c-rahmen.liste>').strip()
         assert liste.startswith("<ul ") and liste.endswith("</ul>") and 'data-testid="l"' in liste
-        assert (
-            "border-t" in liste
-            and "[&>li]:border-b" in liste
-            and " mt-2" in liste
-            and '<li class="py-2">A</li>' in liste
-        )
+        assert 'class="liste mt-2"' in liste and '<li class="py-2">A</li>' in liste
         geordnet = render("<c-rahmen.liste geordnet><li>1</li></c-rahmen.liste>").strip()
         assert geordnet.startswith("<ol ") and geordnet.endswith("</ol>")
 
@@ -386,7 +385,7 @@ class TestGemeinsameBausteine:
         assert 'aria-hidden="true"' in knopf
         link = render('<c-ui.symbolknopf href="/pdf/" icon="file-down" titel="PDF" data-testid="p" />')
         assert '<a href="/pdf/"' in link and 'aria-label="PDF"' in link and 'data-testid="p"' in link
-        assert "hover:text-gray-900" in link and "<button" not in link
+        assert "hover:text-foreground" in link and "<button" not in link
         alpine = render(
             '<c-ui.symbolknopf icon="pencil" titel="Bearbeiten" @click="a = !a" ::aria-expanded="a.toString()" />'
         )

@@ -26,9 +26,9 @@ Rolle, als Abschnitte ohne Kacheln. Inhalt und Rechte wie session/partials/dashb
 {% if without_content_tiles %}
 <c-rahmen.abschnitt titel="Ihre Bereiche" titel_id="start-bereiche" data-testid="dashboard-bereiche">
     {% if role_areas %}
-    <ul class="mt-1">
+    <ul class="liste mt-1">
         {% for area in role_areas %}
-        <li class="py-3 border-t border-gray-200 dark:border-gray-800 first:border-t-0">
+        <li class="py-3">
             <a href="{{ area.url }}" class="font-medium text-gray-900 dark:text-white hover:underline underline-offset-4">{{ area.label }}</a>
             <p class="mt-0.5 text-sm text-gray-600 dark:text-gray-400">{{ area.text }}</p>
         </li>

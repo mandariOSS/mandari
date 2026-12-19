@@ -182,7 +182,7 @@
             <button type="submit"
                     :disabled="selectedFiles.length === 0 || submitting"
                     :aria-busy="submitting"
-                    class="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-xs">
+                    class="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-primary-foreground bg-primary rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed shadow-xs">
                 <i data-lucide="upload" class="w-4 h-4" x-show="!submitting"></i>
                 <i data-lucide="loader-2" class="w-4 h-4 animate-spin" x-show="submitting" x-cloak></i>
                 <span x-text="submitLabel()">Importieren</span>

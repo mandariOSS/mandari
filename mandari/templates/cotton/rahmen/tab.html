@@ -8,9 +8,9 @@ Bereich mit Fläche in der Kennfarbe und aria-current (``current``, Standard ``p
 {% endcomment %}
 <c-vars href="" icon="" area="" aktuell="" aktiv="" current="" rel="" />
 <a href="{{ href }}"{% if rel %} rel="{{ rel }}"{% endif %} {% if aktiv or area and area == aktuell %}aria-current="{{ current|default:'page' }}"{% endif %}
-    class="flex flex-col items-center justify-center gap-0.5 h-16 min-w-0 px-1 text-[0.75rem] leading-tight {% if aktiv or area and area == aktuell %}font-semibold text-gray-900 dark:text-white{% else %}font-medium text-gray-600 dark:text-gray-400{% endif %}">
-    <span class="inline-flex items-center justify-center w-14 h-8 rounded-full {% if aktiv or area and area == aktuell %}bg-primary-100 dark:bg-primary-900/60 text-primary-700 dark:text-primary-200{% endif %}">
-        <i data-lucide="{{ icon }}" class="w-[22px] h-[22px]" aria-hidden="true"></i>
+    class="flex flex-col items-center justify-center gap-0.5 h-16 min-w-0 px-1 text-[0.75rem] leading-tight {% if aktiv or area and area == aktuell %}font-medium text-foreground{% else %}font-medium text-muted-foreground{% endif %}">
+    <span class="inline-flex items-center justify-center w-14 h-8 rounded-full {% if aktiv or area and area == aktuell %}bg-accent text-foreground{% endif %}">
+        <i data-lucide="{{ icon }}" class="w-5 h-5" aria-hidden="true"></i>
     </span>
     <span class="max-w-full truncate">{{ slot }}</span>
 </a>

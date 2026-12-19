@@ -11,7 +11,7 @@ Kontext: E2ESeiteView (apps/work/e2e/views.py): e2e_aktiv, darf_einstellen.
 {% block header_title %}Ende-zu-Ende-Verschlüsselung{% endblock %}
 
 {% block work_content %}
-<div class="max-w-3xl space-y-8 text-sm text-gray-700 dark:text-gray-300" x-data="e2eEinrichtung" data-org="{{ organization.slug }}" data-e2e-seite>
+<div class="max-w-3xl space-y-4 text-sm text-gray-700 dark:text-gray-300" x-data="e2eEinrichtung" data-org="{{ organization.slug }}" data-e2e-seite>
     <p class="max-w-prose leading-relaxed">
         Kommentare an Aufgaben und Dokumenten sowie die Diskussion in der Sitzungsvorbereitung sind dann nur auf den Geräten der Mitglieder lesbar, nicht auf dem Server und nicht für den
         Betrieb von mandari. Aufgaben, Dokumente und Tagesordnung selbst, wer wann kommentiert hat und die
@@ -83,7 +83,7 @@ Kontext: E2ESeiteView (apps/work/e2e/views.py): e2e_aktiv, darf_einstellen.
     </c-rahmen.abschnitt>
 
     <template x-if="eingerichtet && !passphrase">
-        <div class="space-y-8">
+        <div class="space-y-4">
             {% include "work/e2e/_vergleich.html" %}
             {% include "work/e2e/_absichern.html" %}
             <c-rahmen.abschnitt titel="Ihre Sicherheitsnummer" titel_id="e2e-nummer-h" class="space-y-2">

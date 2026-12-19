@@ -82,7 +82,7 @@ Erwarteter Kontext:
                     {% csrf_token %}
                     {% idempotenzschluessel %}
                     <input type="file" name="file" required class="text-xs text-gray-700 dark:text-gray-300">
-                    <button type="submit" class="px-2 py-1 text-xs bg-primary-600 hover:bg-primary-700 text-white rounded-lg">
+                    <button type="submit" class="px-2 py-1 text-xs bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg">
                         Ersetzen
                     </button>
                 </form>
@@ -134,7 +134,7 @@ Erwarteter Kontext:
                     Öffentliche Anlage(n)
                 </label>
                 <button type="submit"
-                        class="inline-flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded-lg transition-colors">
+                        class="inline-flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium rounded-lg transition-colors">
                     <i data-lucide="upload" class="w-4 h-4"></i>
                     Hochladen
                 </button>

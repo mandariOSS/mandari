@@ -31,6 +31,7 @@ import { installActions } from './actions'
 import { confirmAction, confirmDialog } from './alpine/confirm-dialog'
 import { registriereCspHelfer } from './alpine/csp-helfer'
 import { showToast, toastManager } from './alpine/toast'
+import { installHellDrucken } from './druck'
 import { installEchtzeit } from './echtzeit'
 import { alleLoeschen, aufraeumen } from './eingaben-sicherung'
 import { installFormBehaviors } from './form-behaviors'
@@ -58,6 +59,7 @@ installSitzungsStand()
 installActions()
 // Formularhelfer (URL-Kürzel, abhängige Auswahl, Textbausteine, Fehlerbericht) statt Inline-Skripten
 installFormBehaviors()
+installHellDrucken()
 // WebMCP (#1309): Ruft ein KI-Agent ein Formular-Werkzeug auf, schickt es gewöhnlich ab statt über HTMX/Alpine
 installWebmcpFormulare()
 // KI-Recherche in Work (#1823): Schritte zeigen, während die Antwort entsteht

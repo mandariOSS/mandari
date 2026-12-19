@@ -20,7 +20,7 @@
            class="p-2 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700" title="Voriger Monat">
             <i data-lucide="chevron-left" class="w-5 h-5"></i>
         </a>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white w-56 text-center">{{ month_name }} {{ year }}</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground w-56 text-center">{{ month_name }} {{ year }}</h1>
         <a href="{% querystring year=next_year month=next_month %}"
            class="p-2 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700" title="Nächster Monat">
             <i data-lucide="chevron-right" class="w-5 h-5"></i>
@@ -49,7 +49,7 @@
         </a>
         {% if can_plan %}
         <a href="{% url 'session:meeting_plan' tenant_slug=tenant_slug %}"
-           class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg">
+           class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg">
             <i data-lucide="calendar-plus" class="w-4 h-4"></i> Jahresplanung
         </a>
         {% endif %}
@@ -78,7 +78,7 @@
         {% for cell in week %}
         <div class="min-h-[96px] p-1.5 border-r border-gray-100 dark:border-gray-700/50 last:border-r-0 {% if not cell.in_month %}bg-gray-50/70 dark:bg-gray-900/40{% endif %}">
             <div class="flex items-center justify-between mb-1">
-                <span class="text-xs {% if cell.is_today %}w-6 h-6 flex items-center justify-center rounded-full bg-primary-600 text-white font-bold{% elif cell.in_month %}text-gray-700 dark:text-gray-300 font-medium{% else %}text-gray-400 dark:text-gray-600{% endif %}">
+                <span class="text-xs {% if cell.is_today %}w-6 h-6 flex items-center justify-center rounded-full bg-primary text-primary-foreground font-bold{% elif cell.in_month %}text-gray-700 dark:text-gray-300 font-medium{% else %}text-gray-400 dark:text-gray-600{% endif %}">
                     {{ cell.day.day }}
                 </span>
             </div>

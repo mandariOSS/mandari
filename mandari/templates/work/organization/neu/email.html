@@ -16,10 +16,10 @@ action=send_test. Das Passwort wird nie ausgegeben, nur ob eines hinterlegt ist.
 {% endblock %}
 
 {% block work_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "work/organization/neu/_unterpunkte.html" with seite="email" %}
     <div class="min-w-0 flex-1">
-        <form method="post" class="grid grid-cols-1 gap-x-12 gap-y-10 2xl:grid-cols-2">
+        <form method="post" class="grid grid-cols-1 gap-4 2xl:grid-cols-2">
             {% csrf_token %}
             {% idempotenzschluessel %}
             <input type="hidden" name="action" value="save">
@@ -59,7 +59,7 @@ action=send_test. Das Passwort wird nie ausgegeben, nur ob eines hinterlegt ist.
             </div>
         </form>
 
-        <c-rahmen.abschnitt titel="Testmail" titel_id="testmail-titel" class="mt-10 max-w-3xl">
+        <c-rahmen.abschnitt titel="Testmail" titel_id="testmail-titel" class="mt-4 max-w-3xl">
             <c-rahmen.satz eng>Geht an Ihre eigene Adresse ({{ request.user.email }}) über den gespeicherten Versandweg.</c-rahmen.satz>
             <form method="post" class="mt-3">
                 {% csrf_token %}

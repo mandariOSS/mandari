@@ -12,7 +12,7 @@ Parameter wie c-liste.sitzungen.
 <c-vars personen="" links="" dicht="" ohne_merken="" zusatz="" zusatz_titel="" />
 {% load insight_listen %}
 {% with sp_fraktion=personen|hat_wert:"angaben.fraktion_name" sp_funktion=personen|hat_wert:"angaben.funktion" sp_gremien=personen|hat_wert:"angaben.gremien" %}
-<div class="-mx-3">
+<div class="tafel">
     <div class="relative overflow-x-auto">
     <table class="w-full">
         <thead>
@@ -28,7 +28,7 @@ Parameter wie c-liste.sitzungen.
         <tbody class="divide-y divide-gray-200 dark:divide-gray-800">
             {% for person in personen %}
             {% ris_url links "person" person.id as ziel %}
-            <tr class="hover:bg-band-grau/70 group cursor-pointer"
+            <tr class="hover:bg-muted/50 group cursor-pointer"
                 data-href="{{ ziel }}">
                 <td class="px-3 {% if dicht %}py-2{% else %}py-3.5{% endif %}">
                     <div class="flex items-center gap-3">

@@ -16,7 +16,7 @@
 {% block page_content %}
 <div class="max-w-5xl space-y-8">
     <div>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-1">Endgeräte für die digitale Ratsarbeit</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground mb-1">Endgeräte für die digitale Ratsarbeit</h1>
         <p class="text-sm text-gray-500 dark:text-gray-400">
             Geräte ausgeben und zurücknehmen (mit Übergabeprotokoll) oder alternativ einmalige
             Endgeräte-Zuschüsse auszahlen — je nach Ratsbeschluss eurer Kommune.
@@ -77,7 +77,7 @@
                                 <option value="">Person wählen…</option>
                                 {% for person in persons %}<option value="{{ person.id }}">{{ person.display_name }}</option>{% endfor %}
                             </select>
-                            <button type="submit" class="px-2.5 py-1 text-xs font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg">Ausgeben</button>
+                            <button type="submit" class="px-2.5 py-1 text-xs font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg">Ausgeben</button>
                         </form>
                         {% elif device.status == 'issued' %}
                         <a href="{% url 'session:device_handover_pdf' tenant_slug=tenant_slug device_id=device.id %}"
@@ -150,7 +150,7 @@
                 <input type="text" name="accessories" placeholder="Hülle, Tastatur, Netzteil"
                        class="w-full px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
             </div>
-            <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg">
+            <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg">
                 <i data-lucide="plus" class="w-4 h-4"></i> Gerät aufnehmen
             </button>
         </form>
@@ -196,7 +196,7 @@
                     <form method="post" action="{% url 'session:device_grant_action' tenant_slug=tenant_slug grant_id=grant.id action='pay' %}">
                         {% csrf_token %}
                         {% idempotenzschluessel %}
-                        <button type="submit" class="px-2.5 py-1 text-xs font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg">Als ausgezahlt markieren</button>
+                        <button type="submit" class="px-2.5 py-1 text-xs font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg">Als ausgezahlt markieren</button>
                     </form>
                     {% endif %}
                     {% if grant.status == 'pending' or grant.status == 'approved' %}
@@ -236,7 +236,7 @@
                 <input type="text" name="note" placeholder="z. B. Ratsbeschluss vom …, Beleg liegt vor"
                        class="w-full px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
             </div>
-            <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg">
+            <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg">
                 <i data-lucide="plus" class="w-4 h-4"></i> Zuschuss erfassen
             </button>
         </form>

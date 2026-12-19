@@ -20,9 +20,9 @@ PortalPublicationEndView.
 {% endblock %}
 
 {% block page_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
-    <div class="min-w-0 flex-1 space-y-10">
+    <div class="min-w-0 flex-1 space-y-4">
         {% if step == "confirm" %}
         <c-rahmen.abschnitt titel="{{ chosen.title }}: Bitte bestätigen" titel_id="bestaetigung-titel" class="max-w-3xl" data-testid="bestaetigung">
             <p class="mt-2 text-sm text-gray-700 dark:text-gray-300">
@@ -72,9 +72,9 @@ PortalPublicationEndView.
                         {% endfor %}
                     </c-rahmen.liste>
                 </fieldset>
-                <div class="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <div class="mt-6 flex flex-wrap items-center gap-2">
                     <c-ui.button type="submit" variant="secondary" size="sm" icon="arrow-right">Weiter zur Bestätigung</c-ui.button>
-                    <c-ui.textlink href="{% url 'session:settings' tenant_slug=tenant_slug %}" class="text-sm">Abbrechen</c-ui.textlink>
+                    <c-ui.button variant="secondary" size="sm" href="{% url 'session:settings' tenant_slug=tenant_slug %}" immer="1">Abbrechen</c-ui.button>
                 </div>
             </form>
         </c-rahmen.abschnitt>

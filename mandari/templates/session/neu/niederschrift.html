@@ -57,8 +57,8 @@ ProtocolDetailView; die bisherige Seite bleibt session/protocols/detail.html.
 {% if not protocol %}
 <c-rahmen.satz data-testid="niederschrift-leer">Für diese Sitzung existiert noch kein Protokoll.</c-rahmen.satz>
 {% else %}
-<div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]">
-    <div class="min-w-0 space-y-10">
+<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]">
+    <div class="min-w-0 space-y-4">
         <c-rahmen.abschnitt titel="Allgemeiner Teil" titel_id="allgemein-titel" data-testid="niederschrift-allgemein">
             {% if protocol.content %}
             <div class="mt-2 max-w-[75ch] text-[0.9375rem] leading-normal text-gray-800 dark:text-gray-200 whitespace-pre-line wrap-break-word">{{ protocol.content }}</div>

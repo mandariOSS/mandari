@@ -17,12 +17,12 @@ form-behaviors.ts), Symbol und Farbe ohne Emojis. Kontext: MotionTypeCreateView,
 {% endblock %}
 
 {% block work_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "work/organization/neu/_unterpunkte.html" with seite="typen" aktuell="true" %}
     <form method="post" class="min-w-0 flex-1">
         {% csrf_token %}
         {% idempotenzschluessel %}
-        <div class="grid grid-cols-1 gap-x-12 gap-y-10 2xl:grid-cols-2">
+        <div class="grid grid-cols-1 gap-4 2xl:grid-cols-2">
             <c-rahmen.abschnitt titel="Typ" titel_id="typ-titel">
                 <div class="mt-3 space-y-4">
                     <div class="grid gap-4 sm:grid-cols-2">
@@ -78,9 +78,9 @@ form-behaviors.ts), Symbol und Farbe ohne Emojis. Kontext: MotionTypeCreateView,
                 </div>
             </c-rahmen.abschnitt>
         </div>
-        <div class="mt-8 flex flex-wrap items-center gap-4">
+        <div class="mt-8 flex flex-wrap items-center gap-2">
             <c-ui.button type="submit" size="sm" icon="check">{% if is_new %}Typ erstellen{% else %}Speichern{% endif %}</c-ui.button>
-            <c-ui.textlink href="{% url 'work:document_type_list' org_slug=organization.slug %}" class="text-sm">Abbrechen</c-ui.textlink>
+            <c-ui.button variant="secondary" size="sm" href="{% url 'work:document_type_list' org_slug=organization.slug %}" immer="1">Abbrechen</c-ui.button>
         </div>
     </form>
 </div>

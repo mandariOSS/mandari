@@ -16,7 +16,7 @@
 <div class="space-y-6">
     <div class="flex items-center justify-between">
         <div>
-            <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Audit-Log</h1>
+            <h1 class="text-2xl font-semibold text-foreground">Audit-Log</h1>
             <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
                 Revisionssicheres Protokoll — Einträge können weder bearbeitet noch gelöscht werden; eine Hash-Kette
                 macht nachträgliche Änderungen erkennbar. Auch diese Einsicht wird protokolliert.
@@ -73,7 +73,7 @@
             </div>
             <div class="flex items-end gap-2">
                 <button type="submit"
-                        class="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded-lg transition-colors">
+                        class="px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium rounded-lg transition-colors">
                     Filtern
                 </button>
                 <a href="{% url 'session:audit_log' tenant_slug=tenant_slug %}"

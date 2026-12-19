@@ -326,7 +326,7 @@ def _punkt(sitzung: OParlMeeting, nummer: str, name: str, **felder: Any) -> OPar
 
 
 def _tagesordnung(html: str) -> str:
-    treffer = re.search(r'<section aria-labelledby="tagesordnung-titel">(.*?)</section>', html, re.S)
+    treffer = re.search(r'<section aria-labelledby="tagesordnung-titel" class="abschnitt">(.*?)</section>', html, re.S)
     assert treffer, "Tagesordnung fehlt"
     return treffer.group(1)
 

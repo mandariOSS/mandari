@@ -19,16 +19,16 @@ ordner_mit_organisationen.
     {% endif %}
 </div>
 
-<aside aria-labelledby="ordner-titel" class="hidden lg:block shrink-0 lg:border-r lg:border-gray-200 dark:lg:border-gray-800 lg:pr-4" :class="folderPanelOpen ? 'w-52 2xl:w-60' : 'w-auto'">
+<aside aria-labelledby="ordner-titel" class="hidden lg:block shrink-0" :class="folderPanelOpen ? 'w-60 2xl:w-72' : 'w-auto'">
     <button x-show="!folderPanelOpen" x-cloak type="button" @click="toggleFolderPanel()" aria-label="Ordner einblenden"
-            class="inline-flex items-center justify-center w-8 h-8 rounded-md text-gray-600 dark:text-gray-400 hover:bg-band-grau">
+            class="inline-flex items-center justify-center w-8 h-8 rounded-md text-gray-600 dark:text-gray-400 hover:bg-accent">
         <i data-lucide="folder-tree" class="w-4 h-4" aria-hidden="true"></i>
     </button>
-    <div x-show="folderPanelOpen">
+    <div x-show="folderPanelOpen" class="tafel p-2 pt-1.5">
         <div class="flex items-center justify-between gap-2 mb-1">
-            <h2 id="ordner-titel" class="text-sm font-semibold text-gray-900 dark:text-white">Ordner</h2>
+            <h2 id="ordner-titel" class="pl-2 text-sm font-semibold text-gray-900 dark:text-white">Ordner</h2>
             <button type="button" @click="toggleFolderPanel()" aria-label="Ordner ausblenden"
-                    class="inline-flex items-center justify-center w-7 h-7 rounded-md text-gray-600 dark:text-gray-400 hover:bg-band-grau">
+                    class="inline-flex items-center justify-center w-7 h-7 rounded-md text-gray-600 dark:text-gray-400 hover:bg-accent">
                 <i data-lucide="panel-left-close" class="w-4 h-4" aria-hidden="true"></i>
             </button>
         </div>
@@ -36,19 +36,19 @@ ordner_mit_organisationen.
             <li class="rounded-md" data-ziel-ordner="">
                 <a href="{% url 'work:documents' org_slug=organization.slug %}{% if filter_query %}?{{ filter_query }}{% endif %}"
                    {% if not current_folder %}aria-current="page"{% endif %}
-                   class="flex items-center gap-2 min-h-8 px-2 rounded-md {% if not current_folder %}bg-primary-50 dark:bg-primary-900/30 text-primary-800 dark:text-primary-200 font-medium{% else %}text-gray-800 dark:text-gray-200 hover:bg-band-grau{% endif %}">
+                   class="flex items-center gap-2 min-h-8 px-2 rounded-md {% if not current_folder %}bg-primary-50 dark:bg-primary-900/30 text-primary-800 dark:text-primary-200 font-medium{% else %}text-gray-800 dark:text-gray-200 hover:bg-accent{% endif %}">
                     <i data-lucide="inbox" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
                     <span class="flex-1 truncate">Alle Dokumente</span>
                     <span class="text-[0.8125rem] tabular-nums text-gray-600 dark:text-gray-400">{{ root_document_count }}</span>
                 </a>
             </li>
             {% for entry in folder_entries %}
-            <li class="group/ordner flex items-center rounded-md {% include 'work/motions/neu/_einrueckung.html' with tiefe=entry.depth %} {% if current_folder.id == entry.folder.id %}bg-primary-50 dark:bg-primary-900/30{% else %}hover:bg-band-grau{% endif %}"
+            <li class="group/ordner flex items-center rounded-md {% include 'work/motions/neu/_einrueckung.html' with tiefe=entry.depth %} {% if current_folder.id == entry.folder.id %}bg-primary-50 dark:bg-primary-900/30{% else %}hover:bg-accent{% endif %}"
                 data-ziel-ordner="{{ entry.folder.id }}"{% if entry.can_manage and not entry.locked %} data-ordner="{{ entry.folder.id }}" draggable="true"{% endif %}>
                 <a href="?ordner={{ entry.folder.id }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}" {% if current_folder.id == entry.folder.id %}aria-current="page"{% endif %}
                    class="flex-1 min-w-0 flex items-start gap-2 py-1.5 px-2 {% if current_folder.id == entry.folder.id %}text-primary-800 dark:text-primary-200 font-medium{% else %}text-gray-800 dark:text-gray-200{% endif %}">
                     <i data-lucide="{% if entry.folder.sworn_in_only %}folder-lock{% else %}folder{% endif %}" class="mt-0.5 w-4 h-4 shrink-0 {% if entry.folder.color %}text-{{ entry.folder.color }}-700 dark:text-{{ entry.folder.color }}-300{% else %}text-gray-500 dark:text-gray-400{% endif %}" aria-hidden="true"></i>
-                    <span class="flex-1 min-w-0 wrap-break-word">{{ entry.folder.name }}</span>
+                    <span class="flex-1 min-w-0 wrap-break-word hyphens-auto">{{ entry.folder.name }}</span>
                     {% if entry.folder.sworn_in_only %}<span class="sr-only">(nur für Vereidigte)</span>{% endif %}
                     {% if entry.folder.ki_quelle %}<i data-lucide="book-open-check" class="mt-0.5 w-4 h-4 shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true" title="Quelle für Entwürfe"></i><span class="sr-only">(Quelle für Entwürfe)</span>{% endif %}
                     <span class="text-[0.8125rem] tabular-nums text-gray-600 dark:text-gray-400">{{ entry.count }}</span>
@@ -59,7 +59,7 @@ ordner_mit_organisationen.
         </ul>
         {% if not folder_entries %}<p class="mt-1 px-2 text-[0.8125rem] text-gray-600 dark:text-gray-400">Noch keine Ordner.</p>{% endif %}
         {% if zeige_mit_uns_geteilt %}
-        <a href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}" class="mt-3 flex items-center gap-2 min-h-8 px-2 rounded-md text-sm text-gray-800 dark:text-gray-200 hover:bg-band-grau">
+        <a href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}" class="mt-3 flex items-center gap-2 min-h-8 px-2 rounded-md text-sm text-gray-800 dark:text-gray-200 hover:bg-accent">
             <i data-lucide="users" class="w-4 h-4 shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true"></i>
             <span class="flex-1 truncate">Mit uns geteilt</span>
         </a>

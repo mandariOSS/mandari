@@ -10,7 +10,7 @@ Kontext: organization, show_completed.
         <h2 id="spalte-{{ status }}" class="text-sm font-semibold text-gray-900 dark:text-white">{{ title }}</h2>
         <span id="count-{{ status }}" class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ tasks|length }}{% if status == 'done' and not show_completed %}+ Aufgaben{% else %} Aufgabe{{ tasks|length|pluralize:"n" }}{% endif %}</span>
     </div>
-    <div id="column-{{ status }}" data-status="{{ status }}" class="space-y-2 min-h-48 rounded-md bg-band-grau p-2">
+    <div id="column-{{ status }}" data-status="{{ status }}" class="space-y-2 min-h-48 rounded-md bg-muted p-2">
         {% for task in tasks %}
         {% include "work/tasks/neu/_karte.html" %}
         {% endfor %}

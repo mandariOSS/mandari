@@ -4,7 +4,7 @@ im Issue vom 06.10.2026) sowie das Blatt „Mehr“ mit Dokumente, Aufgaben, Tea
 Raum, Dunkelmodus, Profil und Abmelden. Das Blatt ist ein modaler Dialog: Fokusfalle, Escape schließt, der Fokus kehrt
 auf „Mehr“ zurück. Bausteine wie in Insight (c-rahmen.tab, c-rahmen.blatt-link). Nicht im Druck.
 {% endcomment %}
-<nav aria-label="Hauptbereiche" class="lg:hidden print:hidden! fixed inset-x-0 bottom-0 z-40 bg-band-hell/95 backdrop-blur-xs border-t border-gray-200 dark:border-gray-800 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+<nav aria-label="Hauptbereiche" class="lg:hidden print:hidden! fixed inset-x-0 bottom-0 z-40 bg-background/95 backdrop-blur-xs border-t pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
     <ul class="grid {% if work_rahmen.ist_gast %}grid-cols-2{% else %}grid-cols-5{% endif %} max-w-xl mx-auto">
         {% for b in work_rahmen.leiste_unten %}
         <li><c-rahmen.tab href="{{ b.url }}" icon="{{ b.icon }}" :aktiv="b.aktiv" current="{{ b.current }}">{% if work_rahmen.ist_gast %}Freigaben{% else %}{{ b.kurz }}{% endif %}</c-rahmen.tab></li>
@@ -12,9 +12,9 @@ auf „Mehr“ zurück. Bausteine wie in Insight (c-rahmen.tab, c-rahmen.blatt-l
         <li>
             <button type="button" x-ref="mehrButton" @click="openMehr()" aria-haspopup="dialog" aria-controls="work-mehr"
                     :aria-expanded="mehrOffen.toString()" aria-expanded="false"
-                    class="w-full flex flex-col items-center justify-center gap-0.5 h-16 px-1 text-[0.75rem] leading-tight {% if work_rahmen.mehr_aktiv %}font-semibold text-gray-900 dark:text-white{% else %}font-medium text-gray-600 dark:text-gray-400{% endif %}">
-                <span class="inline-flex items-center justify-center w-14 h-8 rounded-full {% if work_rahmen.mehr_aktiv %}bg-primary-100 dark:bg-primary-900/60 text-primary-700 dark:text-primary-200{% endif %}">
-                    <i data-lucide="ellipsis" class="w-[22px] h-[22px]" aria-hidden="true"></i>
+                    class="w-full flex flex-col items-center justify-center gap-0.5 h-16 px-1 text-[0.75rem] leading-tight {% if work_rahmen.mehr_aktiv %}font-medium text-foreground{% else %}font-medium text-muted-foreground{% endif %}">
+                <span class="inline-flex items-center justify-center w-14 h-8 rounded-full {% if work_rahmen.mehr_aktiv %}bg-accent text-foreground{% endif %}">
+                    <i data-lucide="ellipsis" class="w-5 h-5" aria-hidden="true"></i>
                 </span>
                 <span>Mehr</span>{% if work_rahmen.mehr_aktiv %}<span class="sr-only">, enthält den aktuellen Bereich</span>{% endif %}
             </button>
@@ -30,20 +30,20 @@ auf „Mehr“ zurück. Bausteine wie in Insight (c-rahmen.tab, c-rahmen.blatt-l
                 {% endfor %}
             </ul>
         </nav>
-        <div class="mx-5 my-3 border-t border-gray-200 dark:border-gray-800" aria-hidden="true"></div>
+        <div class="my-2 border-t" aria-hidden="true"></div>
         <ul class="px-2 space-y-0.5">
             <li>
                 <button type="button" @click="raumOeffnen()" aria-haspopup="dialog" aria-controls="raum-dialog"
-                        class="w-full flex items-center gap-4 min-h-12 px-3 rounded-lg text-left text-[1.0625rem] font-medium text-gray-800 dark:text-gray-200 hover:bg-band-grau">
-                    <i data-lucide="chevrons-up-down" class="w-[22px] h-[22px] shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true"></i>
+                        class="w-full flex items-center gap-4 min-h-12 px-3 rounded-md text-left text-base font-medium text-foreground hover:bg-accent">
+                    <i data-lucide="chevrons-up-down" class="w-5 h-5 shrink-0" aria-hidden="true"></i>
                     <span class="flex-1 min-w-0 truncate">Raum wechseln</span>
                 </button>
             </li>
             <li>
                 <button type="button" @click="darkMode = !darkMode" :aria-pressed="darkMode.toString()" aria-pressed="false"
-                        class="w-full flex items-center gap-4 min-h-12 px-3 rounded-lg text-left text-[1.0625rem] font-medium text-gray-800 dark:text-gray-200 hover:bg-band-grau">
-                    <i x-show="!darkMode" data-lucide="moon" class="w-[22px] h-[22px] shrink-0 text-gray-500" aria-hidden="true"></i>
-                    <i x-show="darkMode" data-lucide="sun" class="w-[22px] h-[22px] shrink-0 text-gray-400" aria-hidden="true" x-cloak></i>
+                        class="w-full flex items-center gap-4 min-h-12 px-3 rounded-md text-left text-base font-medium text-foreground hover:bg-accent">
+                    <i x-show="!darkMode" data-lucide="moon" class="w-5 h-5 shrink-0" aria-hidden="true"></i>
+                    <i x-show="darkMode" data-lucide="sun" class="w-5 h-5 shrink-0" aria-hidden="true" x-cloak></i>
                     <span class="flex-1 min-w-0">Dunkler Modus</span>
                 </button>
             </li>
@@ -52,7 +52,7 @@ auf „Mehr“ zurück. Bausteine wie in Insight (c-rahmen.tab, c-rahmen.blatt-l
         </ul>
         {% if mandari_version and not work_rahmen.ist_gast %}
         <a href="{% url 'work:neuigkeiten' org_slug=organization.slug %}" data-testid="work-version-mobil"
-           class="mx-2 mt-1 flex items-center gap-1.5 min-h-12 px-3 rounded-lg text-sm text-gray-600 dark:text-gray-400 hover:bg-band-grau">
+           class="mx-2 mt-1 flex items-center gap-1.5 min-h-12 px-3 rounded-md text-sm text-muted-foreground hover:bg-accent">
             <span>Version {{ mandari_version }}: Was ist neu?</span>{% include "work/neuigkeiten/_punkt.html" %}
         </a>
         {% endif %}

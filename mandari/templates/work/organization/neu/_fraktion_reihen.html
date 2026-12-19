@@ -18,7 +18,7 @@ schedule_horizon_days, ris_organizations, recurrence_choices, weekday_choices, c
 {% if not nur_lesen %}
 <section aria-labelledby="reihe-neu-h">
     <details{% if not schedules %} open{% endif %}>
-        <summary class="wf-textlink" id="reihe-neu-h">Neue Sitzungsreihe …</summary>
+        <summary class="wf-knopf wf-klein" id="reihe-neu-h">Neue Sitzungsreihe …</summary>
         <form method="post">
             {% csrf_token %}
             {% idempotenzschluessel %}

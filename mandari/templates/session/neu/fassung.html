@@ -49,8 +49,8 @@ bisherige Seite bleibt session/papers/versions/detail.html.
 {% endblock %}
 
 {% block page_content %}
-<div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]" data-testid="fassung">
-    <div class="min-w-0 space-y-10">
+<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]" data-testid="fassung">
+    <div class="min-w-0 space-y-4">
         <c-rahmen.abschnitt titel="Sachverhalt" titel_id="sachverhalt-titel">
             {% if version.main_text %}
             <div class="mt-2 max-w-3xl text-[0.9375rem] leading-normal text-gray-800 dark:text-gray-200 whitespace-pre-wrap wrap-break-word">{{ version.main_text }}</div>

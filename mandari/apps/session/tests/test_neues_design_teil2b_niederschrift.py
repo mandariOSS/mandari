@@ -516,8 +516,8 @@ def test_hoechstens_ein_gefuellter_knopf_und_nur_an_seiner_stelle() -> None:
         vorher("Administrator", name)
         html = _seite(client, adresse)
         seite = html[html.index("<main") : html.index("</main>")]
-        gesamt = seite.count("bg-primary-600 hover:bg-primary-700")
-        im_inhalt = _inhalt(html).count("bg-primary-600 hover:bg-primary-700")
+        gesamt = seite.count("bg-primary text-primary-foreground")
+        im_inhalt = _inhalt(html).count("bg-primary text-primary-foreground")
         assert gesamt <= 1, f"{name}: {gesamt} gefüllte Knöpfe"
         assert im_inhalt == (1 if name.startswith(("bearbeiten", "berichtigen")) else 0), (
             f"{name}: {im_inhalt} im Inhalt"

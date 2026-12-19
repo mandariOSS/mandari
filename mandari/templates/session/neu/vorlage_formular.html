@@ -28,7 +28,7 @@ PaperCreateView/PaperUpdateView.
 
 {% block page_content %}
 {% if object %}{% url 'session:paper_detail' tenant_slug=tenant_slug paper_id=object.id as abbrechen %}{% else %}{% url 'session:papers' tenant_slug=tenant_slug as abbrechen %}{% endif %}
-<form method="post" class="max-w-3xl space-y-8" data-testid="vorlage-formular">
+<form method="post" class="max-w-3xl space-y-4" data-testid="vorlage-formular">
     {% include "session/neu/_formular_fehler.html" %}
     {% if content_locked and not form.non_field_errors %}
     <p class="text-sm text-amber-800 dark:text-amber-300" data-testid="inhalt-gesperrt">{{ content_locked_message }}</p>

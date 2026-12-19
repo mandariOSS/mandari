@@ -17,7 +17,7 @@
 </a>
 {% if meeting %}
 <a href="{% url 'work:meeting_prepare' org_slug=organization.slug meeting_id=meeting.id %}"
-   class="inline-flex items-center gap-2 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 shadow-xs transition-colors">
+   class="inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 shadow-xs transition-colors">
     <i data-lucide="clipboard-check" class="w-4 h-4"></i>
     Sitzung vorbereiten
 </a>

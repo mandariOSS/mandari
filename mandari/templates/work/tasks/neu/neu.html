@@ -86,7 +86,7 @@ Kontext: TaskCreateView; die bisherige Seite bleibt work/tasks/create.html.
         <c-form.beschriftung als="legend">Tags</c-form.beschriftung>
         <ul class="mt-2 flex flex-wrap gap-2" x-show="tags.length" x-cloak>
             <template x-for="(tag, index) in tags" :key="index">
-                <li class="inline-flex items-center gap-1 h-7 pl-2 pr-1 rounded-md border border-gray-300 dark:border-gray-700 text-sm text-gray-800 dark:text-gray-200">
+                <li class="inline-flex items-center gap-1 h-7 pl-2 pr-1 rounded-md border border-input text-sm text-gray-800 dark:text-gray-200">
                     <span x-text="tag"></span>
                     <button type="button" @click="tags.splice(index, 1)" class="inline-flex items-center justify-center w-6 h-6 rounded-sm text-gray-600 hover:text-red-700 dark:text-gray-400 dark:hover:text-red-400" :aria-label="'Tag entfernen: ' + tag" aria-label="Tag entfernen"><i data-lucide="x" class="w-3.5 h-3.5" aria-hidden="true"></i></button>
                 </li>
@@ -100,9 +100,9 @@ Kontext: TaskCreateView; die bisherige Seite bleibt work/tasks/create.html.
         <input type="hidden" name="tags" :value="tagsJson">
     </fieldset>
 
-    <div class="flex flex-wrap items-center gap-4 pt-2">
+    <div class="flex flex-wrap items-center gap-2 pt-2">
         <c-ui.button type="submit" icon="check">Aufgabe erstellen</c-ui.button>
-        <c-ui.textlink href="{% url 'work:tasks' org_slug=organization.slug %}" class="text-sm">Abbrechen</c-ui.textlink>
+        <c-ui.button variant="secondary" size="sm" href="{% url 'work:tasks' org_slug=organization.slug %}" immer="1">Abbrechen</c-ui.button>
     </div>
 </form>
 {% endblock %}

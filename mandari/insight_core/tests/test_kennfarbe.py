@@ -69,13 +69,13 @@ class TestToken:
             assert f"--color-primary-{stufe}: rgb(var(--primary-{stufe}));" in theme
         assert "#" not in theme
 
-    def test_indigo_standard_und_gruen_im_buergerportal(self) -> None:
+    def test_neutral_standard_und_gruen_im_buergerportal(self) -> None:
         # Grundregeln von Tailwind (Kennfarbe, Bänder) seit Tailwind 4 in eigener Datei, Import in input.css
         css = (BASIS / "static" / "css" / "tailwind-grundregeln.css").read_text(encoding="utf-8")
-        indigo = _variablen(css, ":root")
+        neutral = _variablen(css, ":root")
         gruen = _variablen(css, '[data-portal="insight"]')
-        assert tuple(indigo) == STUFEN and tuple(gruen) == STUFEN
-        assert indigo[600] == "79 70 229"
+        assert tuple(neutral) == STUFEN and tuple(gruen) == STUFEN
+        assert neutral[600] == "23 23 23", "Work und Session: neutrale Hauptfarbe wie shadcn/ui (Issue #1967)"
         assert gruen[600] == GRUEN_600
         assert kontrast(WEISS, _rgb(gruen[600])) >= MINDESTKONTRAST
         assert kontrast(WEISS, _rgb(gruen[500])) >= MINDESTKONTRAST

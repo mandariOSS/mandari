@@ -34,8 +34,8 @@ Zustellung ändert (gremiensitzung.<sitzung>); ein begonnenes Anschreiben hält 
 {% endblock %}
 
 {% block page_content %}
-<div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]">
-    <div class="min-w-0 space-y-10">
+<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]">
+    <div class="min-w-0 space-y-4">
         <c-rahmen.abschnitt titel="{% if meeting.invitation_sent_at %}Nachladung oder erneuter Versand{% else %}Ladung versenden{% endif %}" titel_id="versand-titel" id="ladung-versand" data-echtzeit="gremiensitzung.{{ meeting.id }}" data-echtzeit-seite="1">
             {% if dispatch_blocker %}
             <c-rahmen.satz data-testid="ladung-gesperrt">{{ dispatch_blocker }}</c-rahmen.satz>
@@ -96,7 +96,7 @@ Zustellung ändert (gremiensitzung.<sitzung>); ein begonnenes Anschreiben hält 
         </c-rahmen.abschnitt>
     </div>
 
-    <aside class="min-w-0 space-y-8" aria-label="Empfänger und Vorschau">
+    <aside class="min-w-0 space-y-4" aria-label="Empfänger und Vorschau">
         <c-rahmen.abschnitt titel="Empfängerkreis" titel_id="empfaenger-titel" zusatz="{{ recipients|length }}" data-testid="empfaengerkreis">
             <c-rahmen.satz eng>Automatisch aus der Besetzung von {{ meeting.organizations_label }}{% if meeting.is_joint %}; jede Person einmal, auch bei Mitgliedschaft in mehreren Gremien{% endif %}.</c-rahmen.satz>
             {% if recipients %}

@@ -38,7 +38,7 @@ auf. Parameter und Formulare wie session/resolutions/register.html; Rechte und K
         {% for value, label in implementation_choices %}<option value="{{ value }}" {% if filter_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </c-form.select>
     <c-form.checkbox name="overdue" id="filter_overdue" value="1" label="Nur überfällige" checked="{% if filter_overdue %}1{% endif %}" class="h-9" />
-    <c-ui.button type="submit" variant="secondary" size="sm">Filtern</c-ui.button>
+    <c-ui.button type="submit" variant="secondary">Filtern</c-ui.button>
 </form>
 
 {# Beschlusskontrolle (Issue #37): die Zahlen über Gremium und Jahr, jede filtert die Liste #}

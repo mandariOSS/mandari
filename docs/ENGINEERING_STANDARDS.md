@@ -241,6 +241,23 @@ Begründung in `DELEGIERT` ein; die Liste darf nur schrumpfen.
 - `tsc --noEmit` und Biome (Lint + Format) laufen im CI; Frontend-Quellen sind LF-normalisiert.
 - Styles kommen aus Tailwind-Utilities und `static/css/input.css` (gebaut nach `static/css/styles.css`);
   Design-Tokens (Farben, Radien, Schatten, Typografie) sind zentral definiert.
+- Ebenen (#1967): `static/css/gestaltung.css` legt nach dem Vorbild von shadcn/ui fest, worauf etwas liegt
+  (`bg-sidebar`, `bg-background`, `bg-card`, `bg-popover`, dazu `bg-muted` und `border-input`), hell und dunkel mit
+  denselben Namen. Inhalt steht in genau einer Karte (`c-rahmen.abschnitt`), Listen und Tabellen in `.liste` und
+  `.tafel`, Reiter und Ansichten in `.umschalter`, ein Status in `.stand-marke`. Keine Karte in einer Karte.
+  Eine zweite Reiterebene ist `.umschalter.linie`, nie ein zweiter gefüllter Umschalter. In einer Karte laufen Listen
+  und Tabellen von Rand zu Rand; stehen sie in einer Hülle, bekommt diese `.listen-rand`. Aktionen einer Seite stehen
+  im Kopfband auf Höhe des Titels (`aktionen`), das Zeichen einer Person links daneben (`zeichen`). Auswahlfelder,
+  Kästchen und Optionsfelder sind zentral gestaltet; sie brauchen keine eigenen Klassen.
+- Maße und Farben wie shadcn/ui (#1967): Die Tokens in `static/css/gestaltung.css` tragen die Werte des neutralen
+  Themes, die Bausteine dessen Klassen (Knopf `c-ui.button` 36 px, klein 32 px; Feld 36 px; Karte `rounded-xl`,
+  Knopf und Feld `rounded-md`). Neue Vorlagen nennen nur Tokens (`bg-primary text-primary-foreground`, `bg-muted`,
+  `text-muted-foreground`, `border-input`), keine Farbstufen und keine Hexwerte; auf `--primary` steht immer
+  `--primary-foreground`, nie Weiß. Bewusst anders ist nur die Feldlinie (dunkler, 3 : 1). Die Kennfarbe steht im
+  Schriftzug, das Bürgerportal setzt `--primary` auf Grün bzw. die Farbe der Kommune.
+- Breiten (#1967): Was sich nach dem Platz richtet, fragt den Container (`@container`, `@lg:`), nicht den Bildschirm,
+  weil Seitenleiste und Nebenspalte den Platz verändern. Ein Weg im Kopf einer Karte ist ein Umriss-Knopf
+  (Slot `link` von `c-rahmen.abschnitt` oder `.karte-aktion`), „Abbrechen“ steht als Umriss-Knopf neben der Hauptaktion.
 - Schema-Contract: Django-Modelle und Ingestor-Tabellen (`oparl_*`) müssen zusammenpassen;
   `scripts/check_schema_contract.py` prüft das im CI. Pflichtfelder, die der Ingestor nicht setzt,
   bekommen `db_default`. Vorgehen: `docs/adr/20260909-schema-contract-django-ingestor.md`.

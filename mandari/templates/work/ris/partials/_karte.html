@@ -11,7 +11,7 @@ Block work_extra_head. Kontext: map_config, karte_zeitraeume, karte_zeitraum (ap
      data-vorgang="{% url 'work:ris_paper_detail' org_slug=organization.slug paper_id='00000000-0000-0000-0000-000000000000' %}"
      data-zeitraum="{{ karte_zeitraum }}">
     <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-        <div role="group" aria-label="Zeitraum der Vorgänge" class="inline-flex rounded-md bg-band-grau p-0.5 text-sm">
+        <div role="group" aria-label="Zeitraum der Vorgänge" class="inline-flex rounded-md bg-muted p-0.5 text-sm">
             {% for wert, name in karte_zeitraeume %}
             <button type="button" data-zeitraum-wert="{{ wert }}" @click="zeitraumWaehlen($el.dataset.zeitraumWert)"
                     :aria-pressed="(zeitraum === $el.dataset.zeitraumWert).toString()" aria-pressed="{% if wert == karte_zeitraum %}true{% else %}false{% endif %}"

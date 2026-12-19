@@ -1,13 +1,13 @@
 {% comment %}
-Filterzeile der Aufgaben im neuen Erscheinungsbild (Issue #951): „Meine · Alle“ als Textlinks (die geöffnete fett), ein
+Filterzeile der Aufgaben im neuen Erscheinungsbild (Issue #951): „Meine · Alle“ als Umschalter, ein
 GET-Formular mit Suche, Priorität, Label, Person (nur bei „Alle“), Überfällig und Erledigte; eine Auswahl sendet sofort
 ab (data-autosubmit am Rahmen). Parameter wie bisher. Kontext: view_mode, show_completed, search_query,
 priority_choices, priority_filter, labels, label_filter, members, assignee_filter, overdue_only, stats.
 {% endcomment %}
 <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
-    <nav aria-label="Aufgaben anzeigen" class="flex items-center gap-x-4 text-sm">
-        {% if view_mode == 'my' %}<span aria-current="page" class="font-semibold text-gray-900 dark:text-white">Meine Aufgaben</span>{% else %}<c-ui.textlink href="?view=my{% if show_completed %}&completed=1{% endif %}">Meine Aufgaben</c-ui.textlink>{% endif %}
-        {% if view_mode == 'all' %}<span aria-current="page" class="font-semibold text-gray-900 dark:text-white">Alle Aufgaben</span>{% else %}<c-ui.textlink href="?view=all{% if show_completed %}&completed=1{% endif %}">Alle Aufgaben</c-ui.textlink>{% endif %}
+    <nav aria-label="Aufgaben anzeigen" class="umschalter">
+        {% if view_mode == 'my' %}<span aria-current="page">Meine Aufgaben</span>{% else %}<c-ui.textlink href="?view=my{% if show_completed %}&completed=1{% endif %}">Meine Aufgaben</c-ui.textlink>{% endif %}
+        {% if view_mode == 'all' %}<span aria-current="page">Alle Aufgaben</span>{% else %}<c-ui.textlink href="?view=all{% if show_completed %}&completed=1{% endif %}">Alle Aufgaben</c-ui.textlink>{% endif %}
     </nav>
 
     <form method="get" role="search" aria-label="Aufgaben filtern" class="flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="aufgaben-filter">
@@ -31,6 +31,6 @@ priority_choices, priority_filter, labels, label_filter, members, assignee_filte
         {% endif %}
         <c-form.checkbox name="overdue" id="aufgaben-ueberfaellig" value="1" checked="{% if overdue_only %}1{% endif %}" dicht data-autosubmit>Überfällig{% if stats.overdue %} ({{ stats.overdue }}){% endif %}</c-form.checkbox>
         <c-form.checkbox name="completed" id="aufgaben-erledigte" value="1" checked="{% if show_completed %}1{% endif %}" dicht data-autosubmit>Erledigte anzeigen</c-form.checkbox>
-        <noscript><c-ui.button type="submit" variant="secondary" size="sm">Anwenden</c-ui.button></noscript>
+        <noscript><c-ui.button type="submit" variant="secondary">Anwenden</c-ui.button></noscript>
     </form>
 </div>

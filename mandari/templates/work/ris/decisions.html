@@ -83,7 +83,7 @@
         <label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
             <input type="checkbox" name="overdue" value="1" {% if filter_overdue %}checked{% endif %} class="rounded-sm border-gray-300"> nur überfällig
         </label>
-        <button type="submit" class="px-4 py-2.5 bg-primary-600 text-white rounded-xl hover:bg-primary-700 shadow-xs transition-colors text-sm">
+        <button type="submit" class="px-4 py-2.5 bg-primary text-primary-foreground rounded-xl hover:bg-primary/90 shadow-xs transition-colors text-sm">
             <i data-lucide="filter" class="w-4 h-4"></i>
         </button>
         {% if has_filter %}

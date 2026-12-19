@@ -18,19 +18,19 @@ bricht die Zeile am Handy um, das Feld bleibt mindestens 12rem breit.
 <form id="suche-form" action="{{ adresse }}" method="get" role="search"{% if werkzeug %} {% webmcp_werkzeug werkzeug %}{% endif %}
       hx-get="{{ adresse }}" hx-target="#suchergebnis" hx-push-url="true"
       hx-include="[form='suche-form']" hx-indicator="#suche-laden" class="flex {% if beschriftung or zusatz %}flex-wrap items-center gap-2{% elif dicht %}gap-2{% else %}gap-3{% endif %} max-w-3xl">
-    {% if beschriftung %}<label for="suche-eingabe" class="w-full text-sm font-medium text-gray-900 dark:text-white">{{ beschriftung }}</label>{% endif %}
+    {% if beschriftung %}<label for="suche-eingabe" class="w-full text-sm font-medium text-foreground">{{ beschriftung }}</label>{% endif %}
     <div class="relative flex-1 {% if zusatz %}basis-48{% endif %} min-w-0">
         {% if not beschriftung %}<label for="suche-eingabe" class="sr-only">Suchbegriff</label>{% endif %}
-        <i data-lucide="search" class="absolute {% if dicht %}left-3{% else %}left-3.5{% endif %} top-1/2 -translate-y-1/2 {% if dicht %}w-4 h-4{% else %}w-5 h-5{% endif %} text-gray-500 dark:text-gray-400 pointer-events-none" aria-hidden="true"></i>
+        <i data-lucide="search" class="absolute {% if dicht %}left-3{% else %}left-3.5{% endif %} top-1/2 -translate-y-1/2 {% if dicht %}w-4 h-4{% else %}w-5 h-5{% endif %} text-muted-foreground pointer-events-none" aria-hidden="true"></i>
         <input id="suche-eingabe" type="search" name="q" value="{{ wert }}" autocomplete="off" enterkeyhint="search"{% if werkzeug %} {% webmcp_feld werkzeug "q" %}{% endif %}
                placeholder="{{ platzhalter }}" {% if fokus %}autofocus{% endif %}
                hx-get="{{ adresse }}" hx-trigger="input changed delay:400ms, search"
                hx-target="#suchergebnis" hx-push-url="true" hx-include="#suche-form, [form='suche-form']" hx-indicator="#suche-laden"
-               class="w-full {% if dicht %}min-h-10 pl-9 pr-9 rounded-md{% else %}min-h-12 pl-11 pr-10 rounded-xl{% endif %} border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 {% if dicht %}text-base{% else %}text-[1.0625rem]{% endif %} text-gray-900 dark:text-white placeholder-gray-500 focus:border-primary-600 focus:ring-2 focus:ring-primary-600/30 outline-hidden">
+               class="w-full {% if dicht %}min-h-10 pl-9 pr-9{% else %}min-h-11 pl-11 pr-10{% endif %} rounded-md border border-input bg-transparent dark:bg-white/5 text-base text-foreground shadow-xs placeholder:text-muted-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/50 outline-hidden">
         <span id="suche-laden" class="htmx-indicator absolute {% if dicht %}right-3{% else %}right-3.5{% endif %} top-1/2 -translate-y-1/2" aria-hidden="true">
-            <i data-lucide="loader-circle" class="{% if dicht %}w-4 h-4{% else %}w-5 h-5{% endif %} animate-spin text-primary-700 dark:text-primary-300"></i>
+            <i data-lucide="loader-circle" class="{% if dicht %}w-4 h-4{% else %}w-5 h-5{% endif %} animate-spin text-muted-foreground"></i>
         </span>
     </div>
-    <button type="submit" class="shrink-0 {% if dicht %}min-h-10 px-4 rounded-md text-sm{% else %}min-h-12 px-5 rounded-xl{% endif %} bg-primary-700 hover:bg-primary-800 text-white font-semibold">Suchen</button>
+    <button type="submit" class="shrink-0 {% if dicht %}min-h-10 px-4{% else %}min-h-11 px-5{% endif %} rounded-md bg-primary text-sm font-medium text-primary-foreground shadow-xs hover:bg-primary/90">Suchen</button>
     {% if zusatz %}{{ zusatz }}{% endif %}
 </form>

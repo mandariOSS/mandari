@@ -59,7 +59,7 @@ Kontext: organization, motion, documents, can_edit_attachments, attachment_accep
                     <label class="sr-only" for="attachment-name-{{ attachment.id }}">Neuer Name</label>
                     <input id="attachment-name-{{ attachment.id }}" type="text" name="filename" value="{{ attachment.filename }}" maxlength="255" required
                            class="flex-1 min-w-0 px-2 py-1 text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden">
-                    <button type="submit" class="px-2 py-1 text-xs font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700">Speichern</button>
+                    <button type="submit" class="px-2 py-1 text-xs font-medium text-primary-foreground bg-primary rounded-lg hover:bg-primary/90">Speichern</button>
                 </form>
             </details>
             {% endif %}

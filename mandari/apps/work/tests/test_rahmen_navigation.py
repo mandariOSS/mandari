@@ -499,12 +499,12 @@ def _flach(html: str) -> str:
 
 
 def test_brotkrume_von_insight_bleibt_gleich() -> None:
-    """Insight nutzt den gemeinsamen Baustein, das Markup bleibt wie bisher (Issue #783)."""
+    """Insight nutzt den gemeinsamen Baustein (Issue #783); die aktuelle Seite wird zuerst gekürzt (Issue #1967)."""
     html = _baustein("<c-insight.brotkrume>Sitzung</c-insight.brotkrume>")
     assert _flach(html) == (
-        '<li class="flex items-center gap-1.5 min-w-0">'
-        '<i data-lucide="chevron-right" class="w-3.5 h-3.5 shrink-0 text-gray-400" aria-hidden="true"></i>'
-        '<span aria-current="page" class="font-medium text-gray-900 dark:text-gray-100 truncate">Sitzung</span></li>'
+        '<li class="flex items-center gap-1.5 min-w-24 shrink-[9999]">'
+        '<i data-lucide="chevron-right" class="w-3.5 h-3.5 shrink-0 text-muted-foreground" aria-hidden="true"></i>'
+        '<span aria-current="page" class="font-medium text-foreground truncate">Sitzung</span></li>'
     )
 
 

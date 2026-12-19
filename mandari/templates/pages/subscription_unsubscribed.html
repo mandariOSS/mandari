@@ -8,7 +8,7 @@
         <i data-lucide="bell-off" class="w-10 h-10 text-gray-400"></i>
     </div>
 
-    <h1 class="text-3xl font-bold text-gray-900 dark:text-white mb-3">Erfolgreich abgemeldet</h1>
+    <h1 class="text-3xl font-semibold tracking-tight text-foreground mb-3">Erfolgreich abgemeldet</h1>
     <p class="text-gray-600 dark:text-gray-400 mb-8">
         Sie erhalten keine weiteren Benachrichtigungen an
         <strong>{{ subscriber.email }}</strong> f&uuml;r {{ subscriber.body.get_display_name }}.
@@ -16,7 +16,7 @@
 
     <div class="flex flex-wrap justify-center gap-3">
         <a href="{% url 'insight_core:insight:portal_home' %}"
-           class="inline-flex items-center gap-2 px-5 py-2.5 bg-primary-600 hover:bg-primary-700 text-white rounded-lg text-sm font-semibold transition-all shadow-xs hover:shadow-md">
+           class="inline-flex items-center gap-2 px-5 py-2.5 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg text-sm font-semibold transition-all shadow-xs hover:shadow-md">
             <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
             Zur &Uuml;bersicht
         </a>

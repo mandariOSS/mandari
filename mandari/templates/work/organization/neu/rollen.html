@@ -17,8 +17,8 @@ ihre Rechte oder ihre Mitglieder ändern (mitglieder.<organisation>).
         <form method="post" action="{% url 'work:roles_restore_defaults' org_slug=organization.slug %}">
             {% csrf_token %}
             {% idempotenzschluessel %}
-            <c-ui.text-button type="submit" dicht
-                    title="Legt fehlende Standard-Rollen an. Bestehende Rollen bleiben unverändert.">Standard-Rollen wiederherstellen</c-ui.text-button>
+            <c-ui.button type="submit" variant="secondary" size="sm" icon="rotate-ccw"
+                    title="Legt fehlende Standard-Rollen an. Bestehende Rollen bleiben unverändert.">Standard-Rollen wiederherstellen</c-ui.button>
         </form>
         <c-ui.button href="{% url 'work:role_create' org_slug=organization.slug %}" size="sm" icon="plus">Neue Rolle</c-ui.button>
     </c-slot>
@@ -27,11 +27,11 @@ ihre Rechte oder ihre Mitglieder ändern (mitglieder.<organisation>).
 {% endblock %}
 
 {% block work_content %}
-<div class="lg:flex lg:gap-10" id="rollen-inhalt" data-echtzeit="mitglieder.{{ organization.pk }}" data-echtzeit-seite="1">
+<div class="lg:flex lg:gap-6" id="rollen-inhalt" data-echtzeit="mitglieder.{{ organization.pk }}" data-echtzeit-seite="1">
     {% include "work/organization/neu/_unterpunkte.html" with seite="rollen" %}
     <div class="min-w-0 flex-1">
         {% if roles %}
-        <ul class="divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800" data-testid="rollen-liste">
+        <ul class="liste" data-testid="rollen-liste">
             {% for role in roles %}
             <li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-2.5">
                 <div class="min-w-56 flex-1">
