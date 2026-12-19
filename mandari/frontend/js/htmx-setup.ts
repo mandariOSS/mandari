@@ -199,6 +199,10 @@ export function setupHtmx(): void {
   // unsafe-eval (#172). Nachbearbeitung läuft über die data-*-Attribute oben.
   htmx.config.allowEval = false
   htmx.config.selfRequestsOnly = true
+  // `style` gehört Alpine: htmx setzte es beim Austausch erst auf den alten Wert und nach 20 ms auf den aus der Antwort,
+  // also auf leer. Damit verschwand das `display: none` von `x-show`, und Verborgenes stand offen (Anwesenheit der
+  // laufenden Fraktionssitzung nach jeder Aktualisierung).
+  htmx.config.attributesToSettle = ['class', 'width', 'height']
 
   // Statusregion für Screenreader leer anlegen, bevor die erste Anfrage startet
   statusRegion()
