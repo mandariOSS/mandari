@@ -151,6 +151,8 @@ export const e2eKommentarFormular = defineComponent(() => ({
       }
       this.text = ''
       this.bestaetigt = []
+      const { sicherungHinweisen } = await import('../e2e/kommentare')
+      sicherungHinweisen(daten.org || '', maschine)
     } catch (fehler) {
       const art = (fehler as { art?: string }).art
       if (art === 'neue-mitleser')
@@ -180,6 +182,8 @@ export const e2eEinrichtung = defineComponent(() => ({
   aktiv: false,
   eingerichtet: false,
   tresor: false,
+  /** Eine frühere Einrichtung brach vor dem Tresor ab (Identität oder Sicherung liegen schon vor, Issue #1943) */
+  unvollstaendig: false,
   kennung: '',
   geraet: '',
   geraete: [] as { device_id: string; bezeichnung: string; angelegt_am: string }[],
@@ -187,7 +191,7 @@ export const e2eEinrichtung = defineComponent(() => ({
   nummer: '',
   passphrase: '',
   passphraseAnzeige: '',
-  /** Passwort des Kontos, nur zum Ersetzen bestehender Schlüssel („Passphrase verloren“) */
+  /** Passwort des Kontos, nur zum Ersetzen bestehender Schlüssel („Passphrase verloren“, abgebrochene Einrichtung) */
   passwort: '',
   /** Frühere Sicherung nach einem Neueinrichten: gilt bis (ISO-Zeit) oder leer */
   vorherige: '',
@@ -337,6 +341,7 @@ export const e2eEinrichtung = defineComponent(() => ({
       const status = await E2EMaschine.status(this.org)
       this.aktiv = status.aktiv
       this.tresor = status.tresor
+      this.unvollstaendig = !status.tresor && (!!status.identitaet || !!status.sicherung)
       this.vorherige = status.vorherige || ''
       this.vorherigeBis = this.vorherige ? new Date(this.vorherige).toLocaleDateString('de-DE') : ''
       this.kennung = status.kennung
@@ -381,14 +386,24 @@ export const e2eEinrichtung = defineComponent(() => ({
       )
     )
       return
-    if (this.tresor && !this.passwort) {
-      this.fehler = 'Bitte bestätigen Sie das Neueinrichten mit dem Passwort Ihres Kontos.'
+    // Bestehende Schlüssel (auch die einer abgebrochenen Einrichtung) ersetzt der Schlüsseldienst nur mit dem Passwort
+    const mitPasswort = this.tresor || this.unvollstaendig
+    if (mitPasswort && !this.passwort) {
+      this.fehler = this.tresor
+        ? 'Bitte bestätigen Sie das Neueinrichten mit dem Passwort Ihres Kontos.'
+        : 'Bitte bestätigen Sie mit dem Passwort Ihres Kontos.'
       return
     }
     await this.arbeiten(async () => {
       const { E2EMaschine } = await maschinenmodul()
       const { passphraseAnzeigen } = await import('../e2e/tresor')
-      this.passphrase = await E2EMaschine.einrichten(this.org, this.gemeinsam, this.tresor ? this.passwort : '')
+      try {
+        this.passphrase = await E2EMaschine.einrichten(this.org, this.gemeinsam, mitPasswort ? this.passwort : '')
+      } catch (fehler) {
+        // Der Versuch kann einen halben Stand hinterlassen haben: Die Seite fragt dann beim nächsten nach dem Passwort
+        await this.neuLaden()
+        throw fehler
+      }
       this.passwort = ''
       this.passphraseAnzeige = passphraseAnzeigen(this.passphrase)
       this.aufbewahrt = false

@@ -44,7 +44,10 @@ class _E2EAbfrage(WorkViewMixin, View):
 
 
 class E2EStatusView(_E2EAbfrage):
-    """Schalter der Organisation, eigene Kennung, eigene Geräte, Tresor und Sicherung vorhanden?"""
+    """
+    Schalter der Organisation, eigene Kennung, eigene Geräte, Identität, Tresor und Sicherung vorhanden? Eine Identität
+    ohne Tresor heißt: Die Einrichtung wurde nicht abgeschlossen, die Seite setzt sie mit dem Passwort neu auf.
+    """
 
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         organization, membership = _kontext(self)
@@ -66,6 +69,7 @@ class E2EStatusView(_E2EAbfrage):
                 "kennung": matrix_kennung(membership.pk),
                 "raum": raum_kennung(organization.pk),
                 "geraete": geraete,
+                "identitaet": dienste.hat_identitaet(membership),
                 "tresor": dienste.tresor_lesen(membership) is not None,
                 "vorherige": (dienste.vorherige_sicherung(membership) or {}).get("bis"),
                 "sicherung": sicherung["version"] if sicherung else None,

@@ -16,6 +16,10 @@ Echte Kryptografie der Bibliothek (``@matrix-org/matrix-sdk-crypto-wasm``) in zw
 
 Die Schlüsselsicherung liegt dabei in der zusätzlichen Hülle. Eine Sicherung aus der Zeit davor stellt der Browser um:
 auf dem eingerichteten Gerät nach Eingabe der Passphrase, auf einem neuen Gerät bei der Wiederherstellung.
+
+Abgebrochene Einrichtung (Issue #1943): Wo auch immer sie abbricht (Fehler oder Tab geschlossen), nach dem Neuladen
+lässt sie sich zu Ende führen. Ein zweiter Versuch des Neueinrichtens behält die Sicherung mit den Sitzungen, und die
+frühere Passphrase liest sie wieder ein.
 """
 
 from __future__ import annotations
@@ -61,9 +65,14 @@ def _einrichten(page: Any, live_server: Any, org: Any) -> str:
     page.goto(f"{live_server.url}/work/{org.slug}/e2e/")
     wait_for_bundle(page)
     page.get_by_role("button", name="Einrichten").click()
+    return _passphrase_bestaetigen(page)
+
+
+def _passphrase_bestaetigen(page: Any) -> str:
+    """Die einmal gezeigte Passphrase lesen und bestätigen; danach ist das Gerät eingerichtet."""
     passphrase = page.locator("[data-e2e-passphrase]")
     expect(passphrase).to_have_text(re.compile(r"^([A-Z2-9]{4} ){7}[A-Z2-9]{4}$"), timeout=60000)
-    text = passphrase.inner_text()
+    text: str = passphrase.inner_text()
     page.get_by_label("Ich habe die Passphrase sicher aufbewahrt.").check()
     page.get_by_role("button", name="Fertig").click()
     expect(page.locator("[data-e2e-nummer]")).not_to_be_empty(timeout=30000)
@@ -261,13 +270,229 @@ def test_sicherung_aus_der_zeit_vor_der_huelle(
     _nirgends_im_klartext(GEHEIM)
 
     if weg == "wiederherstellen":
-        # Das erste Gerät kennt den Schlüssel der Hülle noch nicht: Es sagt, dass es bis zur Eingabe nichts sichert
+        # Das erste Gerät kennt den Schlüssel der Hülle noch nicht: Es sagt dort, wo die Person schreibt, einmal, dass
+        # es nichts sichert (Issue #1943); der Kommentar geht trotzdem
+        _aufgabe_oeffnen(page, live_server, org, aufgabe)
+        _kommentieren(page, ZWEITER)
+        hinweis = page.locator(f'a[href="/work/{org.slug}/e2e/"]', has_text="sichert neue Schlüssel zurzeit nicht")
+        expect(hinweis).to_be_visible(timeout=30000)
+        expect(page.locator("[data-e2e-kommentar]").last).to_contain_text(ZWEITER, timeout=30000)
         page.goto(f"{live_server.url}/work/{org.slug}/e2e/")
         wait_for_bundle(page)
         expect(absichern).to_be_visible(timeout=30000)
         expect(page.get_by_text("Ein anderes Ihrer Geräte hat die Sicherung schon umgestellt.")).to_be_visible()
 
     problems.assert_clean("Schlüsselsicherung aus der Zeit vor der Hülle")
+
+
+def _befehl(name: str) -> str:
+    return f"**/befehle/{name}/v1"
+
+
+#: Abbruchpunkt der ersten Einrichtung: was scheitert oder hängt, ob der Tab dabei geschlossen wird, und ob der neue
+#: Versuch das Passwort braucht (sobald auf dem Server schon eine Identität liegt)
+ABBRUECHE: dict[str, tuple[str, bool, bool]] = {
+    "nach-geraet": (_befehl("work.e2e_identity.upload"), True, False),
+    "nach-identitaet": (_befehl("work.e2e_backup.create"), False, True),
+    "nach-sicherung": (_befehl("work.e2e_vault.store"), True, True),
+}
+
+
+@pytest.mark.parametrize("abbruch", list(ABBRUECHE))
+def test_abgebrochene_einrichtung_zu_ende_fuehren(
+    live_server: Any, admin: Any, page: Any, problems: BrowserProblems, abbruch: str
+) -> None:
+    """
+    Die Einrichtung bricht nach dem Gerät, nach der Identität oder nach der Sicherung ab: mit einem Fehler (der Browser
+    verwirft das halbe Gerät selbst) oder weil der Tab geschlossen wird (das halbe Gerät bleibt im Browser und auf dem
+    Server). Nach dem Neuladen führt die Seite sie zu Ende, mit dem Passwort, sobald schon eine Identität besteht.
+    """
+    muster, tab_geschlossen, mit_passwort = ABBRUECHE[abbruch]
+    org = admin.organization
+    dienste.setze_aktiv(org, True)
+    aufgabe = Task.objects.create(organization=org, created_by=admin, title="Rede", visibility="organization")
+    login_per_cookie(page, live_server.url, admin.user.email, ADMIN_PASSWORD)
+    seite = f"{live_server.url}/work/{org.slug}/e2e/"
+    page.goto(seite)
+    wait_for_bundle(page)
+    einrichten = page.get_by_role("button", name="Einrichten")
+    unvollstaendig = page.locator("[data-e2e-unvollstaendig]")
+    expect(einrichten).to_be_visible(timeout=30000)
+    expect(unvollstaendig).to_have_count(0)
+    if tab_geschlossen:
+        # Der Aufruf bleibt ohne Antwort; währenddessen lädt die Person die Seite neu
+        page.route(muster, lambda route: None)
+        with page.expect_request(muster, timeout=60000):
+            einrichten.click()
+        page.goto(seite)
+        page.unroute(muster)
+    else:
+        page.route(muster, lambda route: route.abort())
+        einrichten.click()
+        expect(page.locator("[data-e2e-seite]").get_by_role("alert")).not_to_be_empty(timeout=60000)
+        page.unroute(muster)
+        # Schon ohne Neuladen fragt die Seite jetzt nach dem Passwort
+        expect(unvollstaendig).to_be_visible(timeout=30000)
+        page.goto(seite)
+    wait_for_bundle(page)
+    expect(einrichten).to_be_visible(timeout=30000)
+    assert not E2ETresor.objects.filter(membership=admin).exists()
+    assert E2EGeraet.objects.filter(membership=admin).count() == (1 if tab_geschlossen else 0)
+
+    if mit_passwort:
+        expect(unvollstaendig).to_be_visible()
+        einrichten.click()
+        expect(page.locator("[data-e2e-seite]").get_by_role("alert")).to_contain_text("Passwort Ihres Kontos")
+        page.get_by_label("Passwort Ihres Kontos").fill(ADMIN_PASSWORD)
+    else:
+        expect(unvollstaendig).to_have_count(0)
+    einrichten.click()
+    _passphrase_bestaetigen(page)
+    # Vom abgebrochenen Versuch bleibt nichts: ein Gerät, eine Sicherung, kein früherer Tresor
+    assert E2EGeraet.objects.filter(membership=admin).count() == 1
+    assert E2ESicherung.objects.filter(membership=admin).count() == 1
+    assert E2ETresor.objects.get(membership=admin).vorher is None
+    # … und das Gerät arbeitet: schreiben, lesen, sichern
+    _aufgabe_oeffnen(page, live_server, org, aufgabe)
+    _kommentieren(page, GEHEIM)
+    expect(page.locator("[data-e2e-kommentar]").first).to_contain_text(GEHEIM, timeout=30000)
+    assert _pakete(admin) and all(sorted(p) == ["ciphertext", "huelle", "iv", "v"] for p in _pakete(admin))
+    problems.assert_clean(f"Abgebrochene Einrichtung ({abbruch})")
+
+
+def test_einrichtung_steht_mit_dem_tresor(
+    new_context: Any, live_server: Any, admin: Any, page: Any, problems: BrowserProblems
+) -> None:
+    """
+    Ist der Tresor gespeichert, gilt die Einrichtung: Scheitert danach noch ein Abruf, zeigt die Seite die Passphrase
+    trotzdem. Sonst läge ein Tresor auf dem Server, dessen Passphrase die Person nie gesehen hat.
+    """
+    org = admin.organization
+    dienste.setze_aktiv(org, True)
+    login_per_cookie(page, live_server.url, admin.user.email, ADMIN_PASSWORD)
+    page.goto(f"{live_server.url}/work/{org.slug}/e2e/")
+    wait_for_bundle(page)
+    mitglieder = re.compile(r"/e2e/mitglieder/")
+    page.route(mitglieder, lambda route: route.abort())
+    page.get_by_role("button", name="Einrichten").click()
+    expect(page.locator("[data-e2e-passphrase]")).not_to_be_empty(timeout=60000)
+    page.unroute(mitglieder)
+    passphrase = _passphrase_bestaetigen(page)
+    assert E2ETresor.objects.filter(membership=admin).exists()
+    # Die gezeigte Passphrase öffnet den Tresor: Ein zweites Gerät stellt sich damit wieder her
+    neues_geraet = _seite(new_context, live_server, admin.user.email, ADMIN_PASSWORD)
+    _wiederherstellen(neues_geraet, live_server, org, passphrase)
+    assert E2EGeraet.objects.filter(membership=admin).count() == 2
+    problems.assert_clean("Einrichtung steht mit dem Tresor")
+
+
+def test_umstellen_mit_zwei_tabs_und_zwei_geraeten(
+    new_context: Any, live_server: Any, admin: Any, page: Any, problems: BrowserProblems
+) -> None:
+    """
+    Drei Stellen stellen dieselbe Sicherung gleichzeitig auf die Hülle um: zwei Tabs des ersten Geräts und ein zweites
+    Gerät. Der Aufruf des ersten Tabs erreicht den Server erst, nachdem das zweite Gerät fertig ist; der zweite Tab
+    wartet so lange. Am Ende ist jede Sitzung genau einmal da und eingehüllt, und alle lesen den Kommentar.
+    """
+    org = admin.organization
+    dienste.setze_aktiv(org, True)
+    aufgabe = Task.objects.create(organization=org, created_by=admin, title="Rede", visibility="organization")
+    login_per_cookie(page, live_server.url, admin.user.email, ADMIN_PASSWORD)
+    passphrase = _einrichten(page, live_server, org)
+    # Stand vor der Hülle (wie in test_sicherung_aus_der_zeit_vor_der_huelle)
+    sicherung = E2ESicherung.objects.get(membership=admin)
+    E2ESicherung.objects.filter(pk=sicherung.pk).update(algorithmus=dienste.SICHERUNG_VERFAHREN)
+    page.goto(f"{live_server.url}/robots.txt")
+    page.evaluate(OHNE_HUELLE)
+    _aufgabe_oeffnen(page, live_server, org, aufgabe)
+    _kommentieren(page, GEHEIM)
+    expect(page.locator("[data-e2e-kommentar]").first).to_contain_text(GEHEIM, timeout=30000)
+    assert len(_pakete(admin)) == 1 and "huelle" not in _pakete(admin)[0]
+
+    zweiter_tab = page.context.new_page()
+    for tab in (page, zweiter_tab):
+        tab.goto(f"{live_server.url}/work/{org.slug}/e2e/")
+        wait_for_bundle(tab)
+        expect(tab.get_by_role("heading", name="Schlüsselsicherung zusätzlich absichern")).to_be_visible(timeout=30000)
+        tab.get_by_role("textbox", name="Wiederherstellungs-Passphrase").fill(passphrase)
+    # Erster Tab: Die eingehüllte Sitzung ist unterwegs, kommt aber noch nicht an
+    muster = _befehl("work.e2e_backup.store_keys")
+    gehalten: list[Any] = []
+    page.route(muster, lambda route: gehalten.append(route))
+    with page.expect_request(muster, timeout=60000):
+        page.get_by_role("button", name="Absichern").click()
+    zweiter_tab.get_by_role("button", name="Absichern").click()
+    # Zweites Gerät: stellt die Sicherung bei der Wiederherstellung selbst um
+    zweites_geraet = _seite(new_context, live_server, admin.user.email, ADMIN_PASSWORD)
+    _wiederherstellen(zweites_geraet, live_server, org, passphrase)
+    sicherung.refresh_from_db()
+    assert sicherung.algorithmus == dienste.SICHERUNG_HUELLE
+    # Jetzt erst erreicht der Aufruf des ersten Tabs den Server; danach kommt der zweite Tab an die Reihe
+    assert len(gehalten) == 1
+    gehalten[0].continue_()
+    page.unroute(muster)
+    for tab in (page, zweiter_tab):
+        expect(tab.locator("[data-e2e-seite]").get_by_role("status")).to_contain_text(
+            "Schlüsselsicherung zusätzlich abgesichert", timeout=60000
+        )
+        expect(tab.get_by_role("heading", name="Schlüsselsicherung zusätzlich absichern")).to_have_count(0)
+    pakete = _pakete(admin)
+    assert len(pakete) == 1 and sorted(pakete[0]) == ["ciphertext", "huelle", "iv", "v"]
+    for geraet in (zweites_geraet, zweiter_tab):
+        _aufgabe_oeffnen(geraet, live_server, org, aufgabe)
+        expect(geraet.locator("[data-e2e-kommentar]").first).to_contain_text(GEHEIM, timeout=30000)
+    problems.assert_clean("Umstellen mit zwei Tabs und zwei Geräten")
+
+
+def test_fruehere_sicherung_nach_abgebrochenem_neueinrichten(
+    new_context: Any, live_server: Any, admin: Any, page: Any, problems: BrowserProblems
+) -> None:
+    """
+    Passphrase verloren: Das Neueinrichten auf einem neuen Gerät bricht nach dem Anlegen der neuen Sicherung ab, der
+    zweite Versuch läuft durch. Die Sicherung mit den Sitzungen bleibt als frühere (nicht die leere aus dem ersten
+    Versuch), und die frühere Passphrase liest den früheren Kommentar wieder ein.
+    """
+    org = admin.organization
+    dienste.setze_aktiv(org, True)
+    aufgabe = Task.objects.create(organization=org, created_by=admin, title="Rede", visibility="organization")
+    login_per_cookie(page, live_server.url, admin.user.email, ADMIN_PASSWORD)
+    fruehere_passphrase = _einrichten(page, live_server, org)
+    _aufgabe_oeffnen(page, live_server, org, aufgabe)
+    _kommentieren(page, GEHEIM)
+    expect(page.locator("[data-e2e-kommentar]").first).to_contain_text(GEHEIM, timeout=30000)
+    assert len(_pakete(admin)) == 1
+
+    neues_geraet = _seite(new_context, live_server, admin.user.email, ADMIN_PASSWORD)
+    neues_geraet.on("dialog", lambda dialog: dialog.accept())
+    neues_geraet.goto(f"{live_server.url}/work/{org.slug}/e2e/")
+    wait_for_bundle(neues_geraet)
+    neues_geraet.get_by_text("Passphrase verloren?").click()
+    neues_geraet.get_by_label("Passwort Ihres Kontos").fill(ADMIN_PASSWORD)
+    neu_einrichten = neues_geraet.get_by_role("button", name="Neu einrichten")
+    # Erster Versuch: Identität ersetzt, neue Sicherung angelegt, der Tresor kommt nicht mehr an
+    muster = _befehl("work.e2e_vault.store")
+    neues_geraet.route(muster, lambda route: route.abort())
+    neu_einrichten.click()
+    expect(neues_geraet.locator("[data-e2e-seite]").get_by_role("alert")).not_to_be_empty(timeout=60000)
+    neues_geraet.unroute(muster)
+    assert sorted(E2ESicherung.objects.filter(membership=admin).values_list("version", flat=True)) == [1, 2]
+    # Zweiter Versuch
+    expect(neu_einrichten).to_be_enabled(timeout=30000)
+    neu_einrichten.click()
+    _passphrase_bestaetigen(neues_geraet)
+    assert sorted(E2ESicherung.objects.filter(membership=admin).values_list("version", flat=True)) == [1, 3]
+    assert E2ETresor.objects.get(membership=admin).vorher is not None
+    # Frühere Sicherung mit der früheren Passphrase einlesen
+    expect(neues_geraet.get_by_role("heading", name="Frühere Schlüsselsicherung")).to_be_visible(timeout=30000)
+    neues_geraet.get_by_role("textbox", name="Frühere Passphrase").fill(fruehere_passphrase)
+    neues_geraet.get_by_role("button", name="Einlesen").click()
+    expect(neues_geraet.locator("[data-e2e-seite]").get_by_role("status")).to_contain_text(
+        "1 frühere Schlüssel eingelesen", timeout=60000
+    )
+    _aufgabe_oeffnen(neues_geraet, live_server, org, aufgabe)
+    expect(neues_geraet.locator("[data-e2e-kommentar]").first).to_contain_text(GEHEIM, timeout=30000)
+    _nirgends_im_klartext(GEHEIM)
+    problems.assert_clean("Frühere Sicherung nach abgebrochenem Neueinrichten")
 
 
 @pytest.mark.parametrize("neu", [True], ids=["neu"])

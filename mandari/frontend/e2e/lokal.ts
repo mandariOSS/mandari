@@ -27,6 +27,11 @@ export interface LokaleDaten {
    * Hülle eingerichtet wurden, bis die Person einmal die Passphrase eingibt.
    */
   huelle?: string
+  /**
+   * Einrichtung oder Wiederherstellung läuft noch oder wurde nicht abgeschlossen (Tab geschlossen, Issue #1943): Das
+   * Gerät gilt nicht als eingerichtet, der nächste Versuch räumt es weg.
+   */
+  unfertig?: boolean
 }
 
 export function speicherName(kennung: string, geraet: string): string {

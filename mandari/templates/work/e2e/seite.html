@@ -76,6 +76,15 @@ Kontext: E2ESeiteView (apps/work/e2e/views.py): e2e_aktiv, darf_einstellen.
         <template x-if="aktiv && !tresor">
             <div class="space-y-3">
                 <p class="max-w-prose">Richten Sie die Verschlüsselung für sich ein. Ihr Browser erzeugt die Schlüssel; Sie erhalten eine Wiederherstellungs-Passphrase für weitere Geräte.</p>
+                {# Abgebrochene Einrichtung (Issue #1943): Identität oder Sicherung liegen schon vor, ersetzen geht nur mit dem Passwort #}
+                <template x-if="unvollstaendig">
+                    <div class="space-y-2" data-e2e-unvollstaendig>
+                        <p class="max-w-prose">Eine frühere Einrichtung wurde nicht abgeschlossen. Sie beginnt von vorn, sobald Sie mit dem Passwort Ihres Kontos bestätigen.</p>
+                        <label for="e2e-passwort-fortsetzen" class="block font-medium">Passwort Ihres Kontos</label>
+                        <input id="e2e-passwort-fortsetzen" type="password" x-model="passwort" autocomplete="current-password" @keydown.enter.prevent="einrichtenStarten()"
+                               class="w-full max-w-md px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-900">
+                    </div>
+                </template>
                 <label class="flex items-center gap-2"><input type="checkbox" x-model="gemeinsam" class="rounded border-gray-300"> Gemeinsam genutztes Gerät: Schlüssel beim Abmelden löschen</label>
                 <c-ui.button size="sm" icon="lock" @click="einrichtenStarten()" ::disabled="arbeitet">Einrichten</c-ui.button>
             </div>

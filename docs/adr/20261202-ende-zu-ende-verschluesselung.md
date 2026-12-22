@@ -494,3 +494,51 @@ Status, Sitzungen ohne Hülle nach einem Rückschritt), `tests_e2e/test_e2e_komm
 Umstellung einer früheren Sicherung auf beiden Wegen; ein neues Gerät liest den früheren Kommentar). Nicht durch einen
 Browsertest gedeckt sind zwei Tabs oder Geräte gleichzeitig, das Nachholen einer unterbrochenen Umstellung und das
 Einlesen der früheren Sicherung nach einem Neueinrichten.
+
+## Nachtrag 23.12.2026: Abgebrochene Einrichtung und frühere Sicherung
+
+**Kontext.** Issue #1943. Die Einrichtung legt auf dem Server nacheinander Gerät, Identität, Schlüsselsicherung und
+Tresor an. Brach sie dazwischen ab (Netz weg, Tab geschlossen), blieb ein halber Stand mit drei Folgen:
+
+1. Mit einer Identität ohne Tresor kam die Person nicht weiter: Ersetzen verlangt das Passwort des Kontos, die Seite
+   fragte aber nur im Zweig mit Tresor danach.
+2. Brach ein Neueinrichten nach dem Anlegen der neuen Sicherung ab, behielt der zweite Versuch als frühere Sicherung
+   die leere aus dem ersten und verwarf die mit den Sitzungen.
+3. Im selben Fall löschte der Zeitplan die bisherige Sicherung schon am Tag nach dem Abbruch: Er zählte die Frist ab
+   ihrem eigenen Alter, und das liegt fast immer über 30 Tagen.
+
+**Entscheidung.**
+
+- **Neu beginnen statt fortsetzen.** Ein abgebrochener Versuch wird ersetzt. Nach einem Fehler hat der Browser das
+  halbe Gerät samt seinen Schlüsseln schon verworfen; nach einem geschlossenen Tab liegt es noch im Browser, aber die
+  Person hat die Passphrase nie gesehen. Die Statusabfrage nennt `identitaet`; die Seite fragt bei Identität oder
+  Sicherung ohne Tresor nach dem Passwort. Die Regel „Ersetzen nur mit Passwort“ bleibt, wie sie ist.
+- **Die Grenze ist der Tresor.** Bis er gespeichert ist, steht das Gerät im Browser als `unfertig` und gilt nicht
+  als eingerichtet; der nächste Versuch entfernt es. Ab dem gespeicherten Tresor gilt die Einrichtung, und die Seite
+  zeigt die Passphrase auch dann, wenn danach noch ein Schritt scheitert. Sonst läge ein Tresor auf dem Server, dessen
+  Passphrase niemand kennt.
+- **Frühere Sicherung ist die neueste Version mit Sitzungen, früherer Tresor der, dessen Passphrase sie öffnet.**
+  Prüfen kann der Server das nicht, er kennt keine Schlüssel. Er hält es über die Reihenfolge fest:
+  `sicherung_anlegen` behält die neueste Version mit Sitzungen und vergisst einen früheren Tresor, dessen Sicherung
+  dabei entfällt; `tresor_speichern` macht den bisherigen Tresor nur dann zum früheren, wenn es eine frühere
+  Sicherung gibt und noch keiner gemerkt ist. Eine Einrichtung, die nichts gesichert hat, verdrängt so weder die
+  Sicherung davor noch deren Tresor, und deren Frist läuft weiter.
+- **Frist nach einem Abbruch:** 30 Tage ab dem abgebrochenen Versuch (Anlage der aktuellen Sicherung). Solange kann
+  die Person das Neueinrichten wiederholen und die bisherige Sicherung danach mit der früheren Passphrase einlesen.
+- **Hinweis beim Schreiben.** Ein Gerät, das nichts sichert, weil ein anderes die Sicherung auf die Hülle umgestellt
+  hat, sagt das einmal je Tab nach dem Verschlüsseln eines Kommentars, mit der Seite als Ziel.
+
+**Grenzen.**
+
+- Wer sein Konto ohne Passwort führt, kann einen halben Stand so wenig ersetzen wie eine verlorene Passphrase.
+- Sitzungen, die nur das halbe Gerät eines abgebrochenen Versuchs erhalten hat, gehen mit ihm verloren (es hat nie
+  gesichert). Die Geräte der anderen Mitglieder und die eigene Sicherung betrifft das nicht.
+- Das Verfahren ohne Hülle nimmt `work.e2e_backup.create` weiter an. Ablehnen lässt es sich frühestens eine Version
+  nach der Hülle, wenn keine Seite mit älterem Stand mehr offen sein kann.
+
+**Prüfung.** `apps/work/tests/test_befehle_e2e.py` (jeder Abbruchpunkt der ersten Einrichtung, zweiter Versuch des
+Neueinrichtens, früherer Tresor über mehrere Neueinrichtungen, Zeitplan nach einem Abbruch),
+`tests_e2e/test_e2e_kommentare.py` (Abbruch durch Fehler und durch geschlossenen Tab mit Neuladen, Passphrase trotz
+Fehler nach dem Tresor, Umstellen mit zwei Tabs und zwei Geräten gleichzeitig, Einlesen der früheren Sicherung nach
+abgebrochenem Neueinrichten, Hinweis beim Schreiben). Von den Lücken aus dem Nachtrag vom 14.12.2026 bleibt das
+Nachholen einer unterbrochenen Umstellung ohne Browsertest.

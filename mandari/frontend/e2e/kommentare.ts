@@ -84,6 +84,43 @@ export function herkunftText(herkunft: { titel: string }): string {
 const NICHT_GESICHERT = 0
 const FALSCHER_ABSENDER = 5
 
+/** Je Tab und Identität gemerkt (`sessionStorage`): Der Hinweis auf die Schlüsselsicherung stand schon da */
+const HINWEIS_SICHERUNG = 'mandari-e2e:hinweis-sicherung:'
+const hingewiesen = new Set<string>()
+
+/**
+ * Nach dem Verschlüsseln eines Kommentars: Sichert dieses Gerät neue Schlüssel gerade nicht (`sichertNicht`), sagt das
+ * eine Meldung mit der Seite „Ende-zu-Ende-Verschlüsselung“ als Ziel, einmal je Tab (Issue #1943). Bis dahin stand
+ * es nur auf jener Seite, nicht dort, wo die Person schreibt.
+ */
+export function sicherungHinweisen(
+  org: string,
+  maschine: { sichertNicht: boolean; status: { kennung: string } },
+): void {
+  if (!maschine.sichertNicht) return
+  const marke = HINWEIS_SICHERUNG + maschine.status.kennung
+  if (hingewiesen.has(marke)) return
+  hingewiesen.add(marke)
+  try {
+    if (window.sessionStorage.getItem(marke)) return
+    window.sessionStorage.setItem(marke, '1')
+  } catch {
+    // Ohne Speicher gilt die Merkliste dieser Seite
+  }
+  window.dispatchEvent(
+    new CustomEvent('show-toast', {
+      detail: {
+        type: 'warning',
+        titel: 'Schlüsselsicherung',
+        message:
+          'Dieses Gerät sichert neue Schlüssel zurzeit nicht. Geben Sie auf der Seite „Ende-zu-Ende-Verschlüsselung“ einmal Ihre Wiederherstellungs-Passphrase ein.',
+        link: `/work/${encodeURIComponent(org)}/e2e/`,
+        dauer: 20000,
+      },
+    }),
+  )
+}
+
 /** Text verschlüsseln; liefert Kennung des Kommentars und Chiffrat. ``null``: abgebrochen (neue Mitleser). */
 export async function kommentarVerschluesseln(
   org: string,
@@ -101,7 +138,9 @@ export async function kommentarVerschluesseln(
   const bestaetigt: string[] = []
   for (let versuch = 0; versuch < 3; versuch++) {
     try {
-      return { kommentar, chiffrat: await maschine.verschluesseln(text, ort, kommentar, bestaetigt) }
+      const chiffrat = await maschine.verschluesseln(text, ort, kommentar, bestaetigt)
+      sicherungHinweisen(org, maschine)
+      return { kommentar, chiffrat }
     } catch (fehler) {
       const hinweis = fehler as { art?: string; message?: string; mitglieder?: { kennung: string }[] }
       if (hinweis.art !== 'neue-mitleser') throw fehler
