@@ -23,7 +23,7 @@ const outFile = join(here, 'build', 'push.cjs')
 execSync(`npx esbuild --bundle --format=cjs --platform=node --outfile="${outFile}"`, {
   cwd: projectRoot,
   // Beide Module in einer Datei, damit die Karte denselben Stand sieht
-  input: "export * from './frontend/js/push'; export { pushGeraet } from './frontend/alpine/push-geraet'",
+  input: "export * from './frontend/js/push'; export { pushGeraet, pushHinweis } from './frontend/alpine/push-geraet'",
   stdio: ['pipe', 'inherit', 'inherit'],
 })
 
@@ -86,8 +86,13 @@ globalThis.window = {
   matchMedia: () => ({ matches: false }),
   PushManager: class {},
   Notification,
-  dispatchEvent: (ereignis) => meldungen.push(ereignis.detail.type),
+  addEventListener: (name, fn) => lauscher.set(name, fn),
+  dispatchEvent: (ereignis) => {
+    if (ereignis.type === 'show-toast') meldungen.push(ereignis.detail.type)
+    else lauscher.get(ereignis.type)?.()
+  },
 }
+const lauscher = new Map()
 globalThis.document = { querySelector: () => null, cookie: '', body: { dataset: {} } }
 const meldungen = []
 
@@ -275,6 +280,14 @@ await Promise.all([wahl, aus, karte.inhaltUmschalten()])
 assert.deepEqual([karte.lage, karte.bekannt.geraet, server.geraet], ['aus', null, null])
 assert.equal(aktionen().at(-1), 'entfernen')
 assert.deepEqual([karte.beschaeftigt, karte.schaltet, karte.speichert], [false, false, false])
+
+// --- Hinweis unter der Glocke ------------------------------------------------------------------------
+browser.erlaubnis = 'default'
+const hinweis = push.pushHinweis()
+hinweis.init()
+assert.equal(hinweis.zeigen, true)
+await karte.umschalten(true)
+assert.deepEqual([karte.lage, hinweis.zeigen], ['an', false], 'eingeschaltet: Der Hinweis geht ohne Neuladen')
 
 // --- Klick auf eine Mitteilung (Service Worker) ------------------------------------------------------
 const ORT = 'https://mandari.example'

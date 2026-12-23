@@ -144,8 +144,11 @@ Alpine.data('e2eEinrichtung', e2eEinrichtung)
 abmeldenBeobachten()
 
 // ---- Push-Mitteilungen auf diesem Gerät (#1987): Einstellungen; nach einer neuen Anmeldung still erneuern ---------
-import { pushGeraet } from '../alpine/push-geraet'
+import { benachrichtigungsWege } from '../alpine/benachrichtigungs-wege'
+import { pushGeraet, pushHinweis } from '../alpine/push-geraet'
 import { installPushErneuern } from './push'
 
 Alpine.data('pushGeraet', pushGeraet)
+Alpine.data('pushHinweis', pushHinweis)
+Alpine.data('benachrichtigungsWege', benachrichtigungsWege)
 installPushErneuern()

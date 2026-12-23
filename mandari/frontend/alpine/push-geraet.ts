@@ -28,6 +28,9 @@ function meldung(fehler: unknown): string {
 /** Die laufende Anfrage zu „Titel und Text“. Nicht am Element: Alpine reicht Versprechen nur verpackt weiter. */
 let speicherung: Promise<void> = Promise.resolve()
 
+/** Ereignis am Fenster: Die Person hat Push auf dieser Seite ein- oder ausgeschaltet, der Browser hat sie gefragt */
+const GEFRAGT = 'mandari:push-gefragt'
+
 export const pushGeraet = defineComponent(() => ({
   lage: 'laedt' as Lage,
   beschaeftigt: false,
@@ -86,6 +89,7 @@ export const pushGeraet = defineComponent(() => ({
       // Hat die Person im Browser abgelehnt, erklärt die Seite selbst, wie es weitergeht
       if (this.lage !== 'gesperrt') showToast(meldung(fehler), 'error')
     } finally {
+      window.dispatchEvent(new CustomEvent(GEFRAGT))
       this.schaltet = false
       this.beschaeftigt = false
     }
@@ -127,6 +131,34 @@ export const pushGeraet = defineComponent(() => ({
       showToast(meldung(fehler), 'error')
     } finally {
       this.beschaeftigt = false
+    }
+  },
+}))
+
+const HINWEIS_WEG = 'mandari:push-hinweis'
+
+/** Hinweis unter der Glocke: nur, solange der Browser noch nicht gefragt wurde und die Person ihn nicht weggeklickt hat. */
+export const pushHinweis = defineComponent(() => ({
+  zeigen: false,
+
+  init() {
+    if (moeglichkeit() !== 'moeglich' || Notification.permission !== 'default') return
+    try {
+      this.zeigen = window.localStorage.getItem(HINWEIS_WEG) === null
+    } catch {
+      // Speicher gesperrt: Der Hinweis käme nach jedem Wegklicken wieder, also gar nicht zeigen
+    }
+    window.addEventListener(GEFRAGT, () => {
+      if (Notification.permission !== 'default') this.zeigen = false
+    })
+  },
+
+  ausblenden() {
+    this.zeigen = false
+    try {
+      window.localStorage.setItem(HINWEIS_WEG, '1')
+    } catch {
+      // Speicher gesperrt: gilt dann nur auf dieser Seite
     }
   },
 }))

@@ -1970,6 +1970,8 @@ def notification_preferences_from_form(form: Mapping[str, str]) -> dict[str, Any
     """
     from apps.work.notifications.models import CONFIGURABLE_TYPES
 
+    if form.get("fassung") == "2":
+        return _notification_preferences_from_matrix(form)
     angaben: dict[str, Any] = {
         "email_enabled": form.get("email_enabled") == "on",
         "email_digest": form.get("email_digest", "instant"),
@@ -1985,6 +1987,41 @@ def notification_preferences_from_form(form: Mapping[str, str]) -> dict[str, Any
     for feld in ("quiet_hours_start", "quiet_hours_end"):
         if form.get(feld):
             angaben[feld] = form.get(feld)
+    return angaben
+
+
+def _notification_preferences_from_matrix(form: Mapping[str, str]) -> dict[str, Any]:
+    """
+    Dasselbe für die Seite im neuen Erscheinungsbild (Issue #1987): E-Mail als eine Auswahl (``email_digest``, „never“
+    schaltet sie aus und behält die Häufigkeit) und je Art die Wege „In mandari“, E-Mail und Push.
+
+    Gesperrte Kästchen schickt der Browser nicht mit. Was gerade nicht wählbar ist, behält deshalb seinen Stand: E-Mail
+    und Push einer Art ohne „In mandari“, alle E-Mail-Kästchen bei ausgeschalteten E-Mails, Push ohne Angebot
+    (``mit_push``) oder solange es ganz ausgeschaltet ist (``push_enabled``).
+    """
+    from apps.work.notifications.models import CONFIGURABLE_TYPES, EIGENER_MAILWEG
+
+    angaben: dict[str, Any] = {"quiet_hours_enabled": form.get("quiet_hours_enabled") == "on", "types": {}}
+    wahl = form.get("email_digest", "")
+    if wahl:
+        angaben["email_enabled"] = wahl != "never"
+        if wahl != "never":
+            angaben["email_digest"] = wahl
+    # Nur einschalten: Steht das Kästchen nicht auf der Seite, ist Push an
+    push_einschalten = form.get("push_enabled") == "on"
+    if push_einschalten:
+        angaben["push_enabled"] = True
+    mit_push = form.get("mit_push") == "1" or push_einschalten
+    for feld in ("quiet_hours_start", "quiet_hours_end"):
+        if form.get(feld):
+            angaben[feld] = form[feld]
+    for ntype in CONFIGURABLE_TYPES:
+        wege = {"in_app": form.get(f"type_{ntype}_in_app") == "on"}
+        if (wege["in_app"] or ntype in EIGENER_MAILWEG) and wahl != "never":
+            wege["email"] = form.get(f"type_{ntype}_email") == "on"
+        if wege["in_app"] and mit_push:
+            wege["push"] = form.get(f"type_{ntype}_push") == "on"
+        angaben["types"][ntype] = wege
     return angaben
 
 

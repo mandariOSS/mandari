@@ -7,16 +7,17 @@ die Komponente pushGeraet fest (frontend/alpine/push-geraet.ts). Kontext: push_a
 {% if push_aktiv %}
 <c-rahmen.abschnitt titel="Push auf diesem Gerät" titel_id="push-titel" class="max-w-3xl mb-4" x-data="pushGeraet" data-testid="push-geraet"
     data-adresse="{% url 'work:push_geraet' org_slug=organization.slug %}" data-konto="{{ user.pk }}"
-    text="Mitteilungen erscheinen hier auch, wenn mandari geschlossen ist. Gilt für alle Ihre Organisationen.">
+    text="Sie bekommen auch Bescheid, wenn mandari geschlossen ist. Gilt für alle Ihre Organisationen.">
     <div class="mt-3 text-sm" aria-live="polite">
         <p x-show="lage === 'laedt'" class="flex min-h-8 items-center text-muted-foreground">Wird geprüft …</p>
         <div x-show="lage === 'aus'" x-cloak>
             <c-ui.button size="sm" icon="bell-ring" @click="umschalten(true)" ::disabled="beschaeftigt">Einschalten</c-ui.button>
+            <p class="mt-3 max-w-prose text-[0.8125rem] text-muted-foreground">Zugestellt wird über den Dienst Ihres Browserherstellers (Google, Apple, Mozilla oder Microsoft). Den Inhalt kann er nicht lesen, er ist für dieses Gerät verschlüsselt.</p>
         </div>
         <div x-show="lage === 'an'" x-cloak class="space-y-3">
             <c-form.checkbox name="push_inhalt" id="push-inhalt" modell="zeigen" dicht @change="inhaltUmschalten()">
                 Titel und Text anzeigen
-                <span class="block text-[0.8125rem] text-muted-foreground">Sonst nennt der Sperrbildschirm nur die Art und die Organisation.</span>
+                <span class="block text-[0.8125rem] text-muted-foreground">Sonst stehen auf dem Sperrbildschirm nur die Art und die Organisation.</span>
             </c-form.checkbox>
             <div class="flex flex-wrap gap-2">
                 <c-ui.button size="sm" variant="secondary" icon="bell-ring" @click="probieren()" ::disabled="beschaeftigt">Probe schicken</c-ui.button>
@@ -30,10 +31,10 @@ die Komponente pushGeraet fest (frontend/alpine/push-geraet.ts). Kontext: push_a
     </div>
     {% if push_andere %}
     <h3 class="mt-5 text-sm font-medium text-foreground">Weitere Geräte</h3>
-    <ul class="liste mt-1" data-testid="push-andere">
+    <ul class="liste mt-2" data-testid="push-andere">
         {% for geraet in push_andere %}
         <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
-            <span class="min-w-0 text-sm text-foreground">{{ geraet.name }}<span class="text-[0.8125rem] text-muted-foreground"> · {% if geraet.zuletzt_am %}letzte Mitteilung {{ geraet.zuletzt_am|relativzeit }}{% else %}eingerichtet {{ geraet.eingerichtet_am|relativzeit }}{% endif %}</span></span>
+            <span class="min-w-0 text-sm text-foreground">{{ geraet.name }}<span class="block text-[0.8125rem] text-muted-foreground">{% if geraet.zuletzt_am %}Letzte Mitteilung {{ geraet.zuletzt_am|relativzeit }}{% else %}Eingerichtet {{ geraet.eingerichtet_am|relativzeit }}{% endif %}</span></span>
             <form method="post">
                 {% csrf_token %}
                 <input type="hidden" name="geraet_entfernen" value="{{ geraet.pk }}">

@@ -1,6 +1,7 @@
 {% comment %}
 Glocke in der Kopfzeile (Issue #852, vorher Inline-Objekt im Layout): Zahl ungelesener Benachrichtigungen, Liste beim
-Öffnen, „Alle gelesen“, Einstellungen und „Alle anzeigen“. Komponente workGlocke (frontend/alpine/work-rahmen.ts).
+Öffnen, „Alle gelesen“, Einstellungen und „Alle anzeigen“. Komponente workGlocke (frontend/alpine/work-rahmen.ts). Darunter,
+bis die Person ihn wegklickt oder Mitteilungen einrichtet, der Hinweis auf Push (pushHinweis, frontend/alpine/push-geraet.ts).
 {% endcomment %}
 <div x-data="workGlocke" class="relative" @keydown.escape="schliessen()" @click.outside="schliessen(false)" data-echtzeit="ich.benachrichtigungen"
      data-zahl-url="{% url 'work:notification_count' org_slug=organization.slug %}"
@@ -14,18 +15,28 @@ Glocke in der Kopfzeile (Issue #852, vorher Inline-Objekt im Layout): Zahl ungel
               class="absolute top-1 right-1 lg:-top-0.5 lg:-right-0.5 min-w-[1.05rem] h-[1.05rem] px-1 inline-flex items-center justify-center rounded-full bg-primary text-[0.65rem] font-medium leading-none text-primary-foreground"></span>
     </button>
     <div id="glocke-liste" x-show="offen" x-cloak role="region" aria-label="Benachrichtigungen"
-         class="aufklapper fixed inset-x-2 top-[calc(3.25rem+env(safe-area-inset-top))] sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-80 rounded-md border bg-popover shadow-md z-50 overflow-hidden">
-        <div class="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-gray-200 dark:border-gray-700">
-            <h2 class="text-sm font-semibold text-gray-900 dark:text-white">Benachrichtigungen</h2>
+         class="aufklapper fixed inset-x-2 top-[calc(3.25rem+env(safe-area-inset-top))] sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-96 rounded-md border bg-popover shadow-md z-50 overflow-hidden">
+        <div class="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-border">
+            <h2 class="text-sm font-semibold text-foreground">Benachrichtigungen</h2>
             <div class="flex items-center gap-3">
                 <button type="button" x-show="anzahl > 0" @click="alleGelesen()" class="text-xs font-medium text-primary-700 dark:text-primary-300 hover:underline">Alle gelesen</button>
-                <a href="{% url 'work:profile_notifications' org_slug=organization.slug %}" class="inline-flex text-gray-500 hover:text-gray-800 dark:hover:text-gray-200" aria-label="Benachrichtigungen einstellen"><i data-lucide="settings" class="w-4 h-4" aria-hidden="true"></i></a>
+                <a href="{% url 'work:profile_notifications' org_slug=organization.slug %}" class="inline-flex items-center justify-center w-6 h-6 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Benachrichtigungen einstellen"><i data-lucide="settings" class="w-4 h-4" aria-hidden="true"></i></a>
             </div>
         </div>
         <div x-ref="liste" class="max-h-96 overflow-y-auto"></div>
-        <p x-show="laedt && !geladen" class="px-4 py-6 text-center text-sm text-gray-600 dark:text-gray-400">Lädt …</p>
-        <p x-show="geladen && !$refs.liste.innerHTML.trim()" x-cloak class="px-4 py-6 text-center text-sm text-gray-600 dark:text-gray-400">Keine Benachrichtigungen</p>
-        <div class="px-4 py-2 border-t border-gray-200 dark:border-gray-700 text-center">
+        <p x-show="laedt && !geladen" class="px-4 py-6 text-center text-sm text-muted-foreground">Lädt …</p>
+        <p x-show="geladen && !$refs.liste.innerHTML.trim()" x-cloak class="px-4 py-6 text-center text-sm text-muted-foreground">Keine Benachrichtigungen</p>
+        {% if work_push %}
+        <div x-data="pushHinweis" x-show="zeigen" x-cloak class="flex items-start gap-3 border-t border-border px-4 py-3" data-testid="push-hinweis">
+            <i data-lucide="bell-ring" class="mt-0.5 w-4 h-4 shrink-0 text-muted-foreground" aria-hidden="true"></i>
+            <p class="min-w-0 flex-1 text-[0.8125rem] leading-snug text-muted-foreground">
+                Auch bei geschlossenem mandari Bescheid bekommen?
+                <a href="{% url 'work:profile_notifications' org_slug=organization.slug %}#push-titel" class="font-medium text-primary-700 dark:text-primary-300 hover:underline">Push einrichten</a>
+            </p>
+            <button type="button" @click="ausblenden()" class="inline-flex items-center justify-center w-6 h-6 shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Hinweis auf Push ausblenden"><i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i></button>
+        </div>
+        {% endif %}
+        <div class="px-4 py-2 border-t border-border text-center">
             <a href="{% url 'work:notifications' org_slug=organization.slug %}" class="text-sm font-medium text-primary-700 dark:text-primary-300 hover:underline">Alle anzeigen</a>
         </div>
     </div>
