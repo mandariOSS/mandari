@@ -218,8 +218,8 @@ titel = "Softwarebestandteile (SBOM)"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "Zu jedem Release erzeugt die CI eine CycloneDX-SBOM für Anwendung, Ingestor und Frontend und hängt sie an das GitHub-Release."
-nachweise = ["scripts/build_sbom.sh", ".github/workflows/release.yml", "DEPENDENCIES.md"]
+umsetzung = "Zu jedem Release erzeugt die CI eine CycloneDX-SBOM für Anwendung, Ingestor und Frontend und hängt sie an das GitHub-Release. Ab Version 0.16 trägt jedes Release-Image dazu eine signierte Stückliste mit den Paketen des Basis-Images."
+nachweise = ["scripts/build_sbom.sh", ".github/workflows/release.yml", "DEPENDENCIES.md", "sicherheit/README.md"]
 
 [[anforderung]]
 id = "DEV.4.4"
@@ -316,8 +316,8 @@ titel = "Integritätsprüfung"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "sicherheit/README.md beschreibt die Prüfung der signierten Release-Tags mit dem veröffentlichten Schlüssel; Images sind über ihren Digest eindeutig, die SBOM hängt an jedem Release."
-nachweise = ["sicherheit/README.md", "sicherheit/allowed_signers"]
+umsetzung = "sicherheit/README.md beschreibt die Prüfung der signierten Release-Tags mit dem veröffentlichten Schlüssel und die Prüfung der Images mit Cosign: Ab Version 0.16 belegt eine signierte Herkunftsangabe (SLSA), dass ein Image aus dem Release-Workflow dieses Repositorys stammt."
+nachweise = ["sicherheit/README.md", "sicherheit/allowed_signers", ".github/workflows/release.yml"]
 
 [[anforderung]]
 id = "DEV.6.1"
@@ -334,7 +334,7 @@ titel = "Sichere Bereitstellung"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "Bereitgestellt wird über den Release-Workflow: Die CI baut die Images aus dem getaggten Commit und veröffentlicht sie in der Container-Registry, die SBOM hängt als Datei am GitHub-Release; installiert und aktualisiert wird mit install.sh und update.sh (Sicherung, Gesundheitsprüfung, automatischer Rückfall) oder dem Helm-Chart."
+umsetzung = "Bereitgestellt wird über den Release-Workflow: Die CI baut die Images aus dem getaggten Commit und veröffentlicht sie in der Container-Registry, ab Version 0.16 mit signierter Herkunftsangabe, Stückliste und Schwachstellenbewertung; installiert und aktualisiert wird mit install.sh und update.sh (Sicherung, Gesundheitsprüfung, automatischer Rückfall) oder dem Helm-Chart."
 nachweise = [".github/workflows/release.yml", "update.sh", "DEPLOYMENT.md"]
 
 [[anforderung]]
@@ -478,7 +478,7 @@ titel = "Integritätstest"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "Die CI installiert Abhängigkeiten nur gegen die Prüfsummen der Lockfiles. Signiert und damit auf Unversehrtheit prüfbar sind die Release-Tags ab Version 0.16 und die Commits der Projektleitung (SSH, sicherheit/allowed_signers) sowie die Commits, die GitHub beim Zusammenführen erzeugt; Commits anderer Mitwirkender tragen deren eigene Signatur oder keine."
+umsetzung = "Die CI installiert Abhängigkeiten nur gegen die Prüfsummen der Lockfiles. Signiert und damit auf Unversehrtheit prüfbar sind ab Version 0.16 die Release-Tags und die Nachweise an den Images (Digest, Herkunft, Stückliste), außerdem die Commits der Projektleitung (SSH, sicherheit/allowed_signers) sowie die Commits, die GitHub beim Zusammenführen erzeugt; Commits anderer Mitwirkender tragen deren eigene Signatur oder keine."
 nachweise = [".github/workflows/pr-check.yml", "mandari/uv.lock", "sicherheit/README.md"]
 
 [[anforderung]]
@@ -773,8 +773,8 @@ titel = "Software Bill of Materials (SBOM)"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "SBOM im Format CycloneDX je Release für Anwendung, Ingestor und Frontend."
-nachweise = ["scripts/build_sbom.sh", ".github/workflows/release.yml", "DEPENDENCIES.md"]
+umsetzung = "SBOM im Format CycloneDX je Release für Anwendung, Ingestor und Frontend, ab Version 0.16 auch signiert an den Images."
+nachweise = ["scripts/build_sbom.sh", ".github/workflows/release.yml", "DEPENDENCIES.md", "sicherheit/README.md"]
 
 [[anforderung]]
 id = "ASST.2.4.1"
