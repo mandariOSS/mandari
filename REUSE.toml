@@ -67,6 +67,7 @@ path = [
   "mandari/static/images/favicon.ico",
   "mandari/static/images/favicon.svg",
   "docs/assets/logo*.svg",
+  "logo.svg",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "2025-2026 Sven Konopka"
