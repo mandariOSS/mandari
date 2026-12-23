@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from django.template import Context, Template
 
-from apps.common.templatetags.zeitangaben import relativzeit, relativzeit_text
+from apps.common.templatetags.zeitangaben import relativzeit, relativzeit_text, zeitpunkt_kurz, zeitpunkt_kurz_text
 
 JETZT = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
 
@@ -96,3 +96,23 @@ def test_filter_in_vorlage() -> None:
     vorlage = Template("{% load zeitangaben %}{{ wert|relativzeit }}")
     gerendert = vorlage.render(Context({"wert": datetime.now(UTC) - timedelta(days=1, hours=4, minutes=5)}))
     assert gerendert.replace("\xa0", " ") == "vor 1 Tag, 4 Stunden"
+
+
+@pytest.mark.parametrize(
+    ("abstand", "erwartet"),
+    [
+        (timedelta(minutes=12), "vor 12 Minuten"),
+        # JETZT ist 13:00 Uhr in Deutschland; bis zu einem Tag zählt der Abstand, auch über Mitternacht
+        (timedelta(hours=23), "vor 23 Stunden"),
+        (timedelta(days=1, hours=2), "gestern, 11:00 Uhr"),
+        (timedelta(days=2), "01.12., 13:00 Uhr"),
+        (timedelta(days=400), "29.10.2025"),
+    ],
+)
+def test_zeitpunkt_kurz(abstand: timedelta, erwartet: str) -> None:
+    """In Listen steht ab einem Tag der Zeitpunkt statt eines Abstands (Issue #1987)."""
+    assert zeitpunkt_kurz_text(JETZT - abstand, JETZT).replace("\xa0", " ") == erwartet
+
+
+def test_zeitpunkt_kurz_ohne_wert() -> None:
+    assert zeitpunkt_kurz(None) == ""

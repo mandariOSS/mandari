@@ -1,75 +1,93 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Mein Profil › Benachrichtigungen im neuen Erscheinungsbild (Issue #951, Teilpaket 4): ein Formular mit Abschnitten statt
-drei Kästen; E-Mail und Ruhezeiten als Kontrollkästchen statt handgebauter Schalter, die Arten je Bereich als Tabelle mit
-den Spalten „In Work“ und „E-Mail“ (Felder type_<art>_in_app und type_<art>_email wie bisher). Kontext:
-ProfileNotificationsView; die bisherige Seite bleibt work/profile/notifications.html.
+Mein Profil › Benachrichtigungen im neuen Erscheinungsbild (Issues #951, #1987). Drei Fragen, eine je Karte: Kommt etwas
+auf dieses Gerät? Wann kommen E-Mails? Worüber? Die Arten stehen in sieben Bereichen; einzelne öffnen sich darunter.
+Gesperrte Kästchen (E-Mail und Push ohne „In mandari“, E-Mail bei „Keine E-Mails“) schickt der Browser nicht mit, der
+Server behält ihren Stand (services._notification_preferences_from_matrix). Komponente benachrichtigungsWege
+(frontend/alpine/benachrichtigungs-wege.ts), Kontext ProfileNotificationsView; die bisherige Seite bleibt
+work/profile/notifications.html.
 {% endcomment %}
 
 {% block page_title %}Benachrichtigungen{% endblock %}
 {% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
-<c-rahmen.kopfband titel="Mein Profil" dicht data-testid="profil-kopf"
-    text="Registrierungsanfragen erscheinen immer." />
+<c-rahmen.kopfband titel="Mein Profil" dicht data-testid="profil-kopf" />
 {% include "work/profile/neu/_reiter.html" with reiter="benachrichtigungen" seite="benachrichtigungen" %}
 {% endblock %}
 
 {% block work_content %}
 {% include "work/profile/neu/_unterseiten.html" with reiter="benachrichtigungen" seite="benachrichtigungen" %}
 {% include "work/profile/neu/_geraet.html" %}
-<form method="post" class="max-w-3xl space-y-4" data-testid="benachrichtigungen-formular">
+<form method="post" class="max-w-3xl space-y-4" data-testid="benachrichtigungen-formular"
+      x-data="benachrichtigungsWege" @change="geaendert($event)">
     {% csrf_token %}
     {% idempotenzschluessel %}
-    <c-rahmen.abschnitt titel="E-Mail" titel_id="benachrichtigungen-email">
-        <div class="mt-3 space-y-4">
-            <c-form.checkbox name="email_enabled" id="benachrichtigungen-email-an" :checked="preferences.email_enabled" dicht>
-                Benachrichtigungen auch per E-Mail erhalten
-            </c-form.checkbox>
-            <c-form.select name="email_digest" id="benachrichtigungen-haeufigkeit" label="Häufigkeit" class="max-w-xs" dicht>
-                <option value="instant" {% if preferences.email_digest == 'instant' %}selected{% endif %}>Sofort</option>
-                <option value="daily" {% if preferences.email_digest == 'daily' %}selected{% endif %}>Tägliche Zusammenfassung</option>
-                <option value="weekly" {% if preferences.email_digest == 'weekly' %}selected{% endif %}>Wöchentliche Zusammenfassung</option>
-                <option value="never" {% if preferences.email_digest == 'never' %}selected{% endif %}>Nie</option>
-            </c-form.select>
-        </div>
-    </c-rahmen.abschnitt>
+    <input type="hidden" name="fassung" value="2">
+    {% if push_aktiv %}<input type="hidden" name="mit_push" value="1">{% endif %}
 
-    <c-rahmen.abschnitt titel="Ruhezeiten" titel_id="benachrichtigungen-ruhe" x-data="{ quietEnabled: {{ preferences.quiet_hours_enabled|yesno:'true,false' }} }">
-        <c-rahmen.satz eng>In dieser Zeit verschickt Work keine E-Mails. Was anfällt, kommt danach in einer Mail.</c-rahmen.satz>
-        <div class="mt-3 space-y-4">
-            <c-form.checkbox name="quiet_hours_enabled" id="benachrichtigungen-ruhe-an" :checked="preferences.quiet_hours_enabled" dicht @change="quietEnabled = $event.target.checked">
-                Ruhezeiten einschalten
-            </c-form.checkbox>
-            <div class="flex flex-wrap gap-4" x-show="quietEnabled" x-cloak>
-                <c-form.field name="quiet_hours_start" id="benachrichtigungen-von" type="time" label="Von" value="{{ preferences.quiet_hours_start|date:'H:i'|default:'22:00' }}" class="w-36" dicht />
-                <c-form.field name="quiet_hours_end" id="benachrichtigungen-bis" type="time" label="Bis" value="{{ preferences.quiet_hours_end|date:'H:i'|default:'07:00' }}" class="w-36" dicht />
+    <c-rahmen.abschnitt titel="E-Mail und Ruhezeit" titel_id="benachrichtigungen-email">
+        <div class="mt-3 space-y-5">
+            <c-form.select name="email_wahl" id="benachrichtigungen-email-wahl" label="E-Mails an {{ user.email }}" class="max-w-sm" dicht>
+                <option value="instant" {% if email_wahl == 'instant' %}selected{% endif %}>Sofort, mehrere zusammen</option>
+                <option value="daily" {% if email_wahl == 'daily' %}selected{% endif %}>Einmal am Tag, um 7:30 Uhr</option>
+                <option value="weekly" {% if email_wahl == 'weekly' %}selected{% endif %}>Einmal in der Woche, montags um 7:30 Uhr</option>
+                <option value="aus" {% if email_wahl == 'aus' %}selected{% endif %}>Keine E-Mails</option>
+            </c-form.select>
+            <div>
+                <c-form.checkbox name="quiet_hours_enabled" id="benachrichtigungen-ruhe-an" :checked="preferences.quiet_hours_enabled" dicht>
+                    Ruhezeit
+                    <span class="block text-[0.8125rem] text-muted-foreground">Dann kommt nichts per E-Mail oder auf Ihre Geräte, danach alles gesammelt.</span>
+                </c-form.checkbox>
+                <div class="mt-3 ml-6 flex flex-wrap gap-4" x-show="ruhe" x-cloak>
+                    <c-form.field name="quiet_hours_start" id="benachrichtigungen-von" type="time" label="Von" value="{{ preferences.quiet_hours_start|date:'H:i'|default:'22:00' }}" class="w-32" dicht />
+                    <c-form.field name="quiet_hours_end" id="benachrichtigungen-bis" type="time" label="Bis" value="{{ preferences.quiet_hours_end|date:'H:i'|default:'07:00' }}" class="w-32" dicht />
+                </div>
             </div>
         </div>
     </c-rahmen.abschnitt>
 
-    <c-rahmen.abschnitt titel="Arten" titel_id="benachrichtigungen-arten">
-        <c-rahmen.satz eng>Für jede Art: in Work (Glocke und Benachrichtigungen) und per E-Mail.</c-rahmen.satz>
+    <c-rahmen.abschnitt titel="Worüber Sie Bescheid bekommen" titel_id="benachrichtigungen-arten" text="Gilt für {{ organization.name }}. Ein Klick auf einen Bereich zeigt die einzelnen Arten.">
         <table class="mt-3 w-full text-sm" data-testid="benachrichtigungen-arten">
-            {% regroup notification_types by category as categories %}
-            {% for category in categories %}
-            <tbody class="border-b border-gray-200 dark:border-gray-800">
-                <tr>
-                    <th scope="colgroup" class="pt-5 pb-1 text-left text-sm font-semibold text-gray-900 dark:text-white">{% if category.grouper == 'meetings' %}Sitzungen{% elif category.grouper == 'tasks' %}Aufgaben{% elif category.grouper == 'motions' %}Dokumente{% elif category.grouper == 'faction' %}Fraktion{% elif category.grouper == 'organization' %}Organisation{% elif category.grouper == 'support' %}Support{% elif category.grouper == 'system' %}System{% else %}{{ category.grouper }}{% endif %}</th>
-                    <th scope="col" class="w-20 pt-5 pb-1 text-center text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400">In Work</th>
-                    <th scope="col" class="w-20 pt-5 pb-1 text-center text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400">E-Mail</th>
+            <thead>
+                <tr class="text-[0.8125rem] text-muted-foreground">
+                    <th scope="col"><span class="sr-only">Bereich</span></th>
+                    <th scope="col" class="w-16 sm:w-24 pb-2 text-center font-medium">In mandari</th>
+                    <th scope="col" class="w-14 sm:w-20 pb-2 text-center font-medium">E-Mail</th>
+                    {% if push_aktiv %}<th scope="col" class="w-14 sm:w-20 pb-2 text-center font-medium">Push</th>{% endif %}
                 </tr>
-                {% for ntype in category.list %}
-                <tr class="border-t border-gray-100 dark:border-gray-800">
-                    <td class="py-2 pr-3 text-gray-800 dark:text-gray-200">{{ ntype.label }}{% if ntype.hint %}<span class="block text-[0.8125rem] leading-snug text-gray-600 dark:text-gray-400">{{ ntype.hint }}</span>{% endif %}</td>
-                    <td class="py-2 text-center"><c-form.checkbox name="type_{{ ntype.value }}_in_app" id="benachrichtigung-{{ ntype.value }}-work" checked="{% if ntype.in_app_enabled %}1{% endif %}"><span class="sr-only">{{ ntype.label }} in Work</span></c-form.checkbox></td>
-                    <td class="py-2 text-center"><c-form.checkbox name="type_{{ ntype.value }}_email" id="benachrichtigung-{{ ntype.value }}-email" checked="{% if ntype.email_enabled %}1{% endif %}"><span class="sr-only">{{ ntype.label }} per E-Mail</span></c-form.checkbox></td>
+            </thead>
+            {% for bereich in bereiche %}
+            <tbody class="border-t border-border" data-bereich="{{ bereich.schluessel }}">
+                <tr>
+                    <th scope="rowgroup" class="py-2.5 pr-3 text-left font-normal">
+                        <button type="button" class="flex w-full items-start gap-2 text-left" @click="umklappen('{{ bereich.schluessel }}')"
+                                aria-expanded="false" :aria-expanded="istOffen('{{ bereich.schluessel }}')">
+                            <span class="mt-0.5 shrink-0 transition-transform" :class="istOffen('{{ bereich.schluessel }}') && 'rotate-90'" aria-hidden="true"><i data-lucide="chevron-right" class="w-4 h-4 text-muted-foreground"></i></span>
+                            <span class="min-w-0">
+                                <span class="block font-medium text-foreground">{{ bereich.titel }}</span>
+                                <span class="hidden sm:block text-[0.8125rem] leading-snug text-muted-foreground">{{ bereich.inhalt }}</span>
+                            </span>
+                        </button>
+                    </th>
+                    <td class="py-2.5 text-center align-top"><c-form.checkbox id="bereich-{{ bereich.schluessel }}-work" class="gap-0! min-w-8 justify-center" data-alle="in_app"><span class="sr-only">{{ bereich.titel }}: alles in mandari</span></c-form.checkbox></td>
+                    <td class="py-2.5 text-center align-top"><c-form.checkbox id="bereich-{{ bereich.schluessel }}-email" class="gap-0! min-w-8 justify-center" data-alle="email"><span class="sr-only">{{ bereich.titel }}: alles per E-Mail</span></c-form.checkbox></td>
+                    {% if push_aktiv %}<td class="py-2.5 text-center align-top"><c-form.checkbox id="bereich-{{ bereich.schluessel }}-push" class="gap-0! min-w-8 justify-center" data-alle="push"><span class="sr-only">{{ bereich.titel }}: alles als Push</span></c-form.checkbox></td>{% endif %}
+                </tr>
+                {% for art in bereich.arten %}
+                <tr x-show="istOffen('{{ bereich.schluessel }}')" x-cloak data-art="{{ art.value }}">
+                    <th scope="row" class="py-1.5 pl-6 pr-3 text-left font-normal text-foreground">{{ art.label }}{% if art.hint %}<span class="block text-[0.8125rem] leading-snug text-muted-foreground">{{ art.hint }}</span>{% endif %}</th>
+                    <td class="py-1.5 text-center"><c-form.checkbox name="type_{{ art.value }}_in_app" id="benachrichtigung-{{ art.value }}-work" class="gap-0! min-w-8 justify-center" checked="{% if art.in_app_enabled %}1{% endif %}" data-weg="in_app"><span class="sr-only">{{ art.label }} in mandari</span></c-form.checkbox></td>
+                    <td class="py-1.5 text-center"><c-form.checkbox name="type_{{ art.value }}_email" id="benachrichtigung-{{ art.value }}-email" class="gap-0! min-w-8 justify-center" checked="{% if art.email_enabled %}1{% endif %}" data-weg="email"><span class="sr-only">{{ art.label }} per E-Mail</span></c-form.checkbox></td>
+                    {% if push_aktiv %}<td class="py-1.5 text-center"><c-form.checkbox name="type_{{ art.value }}_push" id="benachrichtigung-{{ art.value }}-push" class="gap-0! min-w-8 justify-center" checked="{% if art.push_enabled %}1{% endif %}" data-weg="push"><span class="sr-only">{{ art.label }} als Push</span></c-form.checkbox></td>{% endif %}
                 </tr>
                 {% endfor %}
+                {% if not forloop.last %}<tr aria-hidden="true" x-show="istOffen('{{ bereich.schluessel }}')" x-cloak><td class="h-2"></td></tr>{% endif %}
             </tbody>
             {% endfor %}
         </table>
+        {% if darf_freischalten %}<c-rahmen.satz>Registrierungsanfragen erscheinen immer.</c-rahmen.satz>{% endif %}
     </c-rahmen.abschnitt>
 
     <c-ui.button type="submit" size="sm">Speichern</c-ui.button>

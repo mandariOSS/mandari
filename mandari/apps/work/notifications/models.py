@@ -134,6 +134,17 @@ PREFERENCE_CATEGORIES: dict[str, tuple[str, ...]] = {
     ),
 }
 
+#: Überschrift und Inhalt je Bereich, in Anzeigereihenfolge (Einstellungen, Sammelmail)
+BEREICHE: dict[str, tuple[str, str]] = {
+    "meetings": ("Sitzungen und Termine", "Erinnerungen, Änderungen, Absagen, Einladungen und Umfragen"),
+    "tasks": ("Aufgaben", "Zugewiesen, fällig, kommentiert und erledigt"),
+    "motions": ("Dokumente", "Geteilt, kommentiert, zugewiesen, Fristen, Status und Freigaben"),
+    "faction": ("Interne Sitzungen", "Einladungen, Erinnerungen, Vorschläge, Erwähnungen und Protokolle"),
+    "organization": ("Organisation", "Neue Mitglieder und geänderte Rollen"),
+    "support": ("Support", "Antworten und Stand Ihrer Anfragen"),
+    "system": ("Mitteilungen", "Ankündigungen, Änderungsanträge und Stellvertretungen"),
+}
+
 #: Im Formular steuerbare Arten (flach, in Anzeigereihenfolge).
 CONFIGURABLE_TYPES: tuple[str, ...] = tuple(ntype for types in PREFERENCE_CATEGORIES.values() for ntype in types)
 
@@ -470,11 +481,15 @@ class NotificationPreference(models.Model):
         if notification_type in ALWAYS_ACTIVE_TYPES:
             return True
 
-        # Check type-specific setting
-        type_config = self.type_settings.get(notification_type, {})
+        return self.gewaehlt(notification_type, channel)
 
-        # Default to True if not configured; Push nur für Persönliches und Eiliges (Issue #1987)
-        return type_config.get(channel, notification_type in PUSH_VORGABE if channel == "push" else True)
+    def gewaehlt(self, notification_type: str, channel: str) -> bool:
+        """
+        Was die Person zu dieser Art und diesem Weg gewählt hat, auch wenn der Weg gerade ganz ausgeschaltet ist. Ohne
+        eigene Wahl: ja, Push nur bei Persönlichem und Eiligem (Issue #1987).
+        """
+        einstellung = self.type_settings.get(notification_type, {})
+        return bool(einstellung.get(channel, notification_type in PUSH_VORGABE if channel == "push" else True))
 
     def get_default_settings(self) -> dict:
         """Return default settings for all notification types."""

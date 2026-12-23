@@ -36,6 +36,7 @@ from django.http import HttpRequest
 from django.urls import NoReverseMatch, reverse
 
 from apps.work import neuigkeiten
+from apps.work.notifications import push
 
 #: Kennfarbe von Work, wenn die Organisation keine gültige Farbe hat (Indigo 600)
 STANDARD_FARBE = "#4f46e5"
@@ -500,4 +501,5 @@ def rahmen_kontext(request: HttpRequest) -> dict[str, Any]:
         rahmen = navigation(organization, getattr(request, "membership", None), url_name or "")
         rahmen["raeume"] = raeume(getattr(request, "user", None), organization)
         kontext["work_rahmen"] = rahmen
+        kontext["work_push"] = push.aktiv()  # Hinweis unter der Glocke (Issue #1987)
     return kontext

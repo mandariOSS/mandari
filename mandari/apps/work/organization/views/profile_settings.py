@@ -18,7 +18,7 @@ from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, profil
 from apps.work.befehle import push as push_befehle
 from apps.work.notifications import push
-from apps.work.notifications.models import PREFERENCE_CATEGORIES, NotificationType, preference_hint
+from apps.work.notifications.models import BEREICHE, PREFERENCE_CATEGORIES, NotificationType, preference_hint
 from apps.work.rahmen import NeueVorlageMixin
 
 from .. import selectors, services
@@ -39,13 +39,20 @@ class ProfileNotificationsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         prefs = services.ensure_notification_preferences(self.membership)
         context["preferences"] = prefs
 
+        # Eine Auswahl statt Schalter und Häufigkeit (Issue #1987); „nie“ heißt aus
+        context["email_wahl"] = (
+            "aus" if not prefs.email_enabled or prefs.email_digest == "never" else prefs.email_digest
+        )
         type_lookup = dict(NotificationType.choices)
         context["notification_types"] = [
             {
                 "value": val,
                 "label": type_lookup[val],
-                "in_app_enabled": prefs.is_type_enabled(val, "in_app"),
-                "email_enabled": prefs.is_type_enabled(val, "email"),
+                # Die gespeicherte Wahl: Bei ausgeschalteten E-Mails zeigte die Seite sonst alle Arten als abgewählt, und
+                # Speichern schaltete sie wirklich ab
+                "in_app_enabled": prefs.gewaehlt(val, "in_app"),
+                "email_enabled": prefs.gewaehlt(val, "email"),
+                "push_enabled": prefs.gewaehlt(val, "push"),
                 "category": category_name,
                 "hint": preference_hint(val),
             }
@@ -53,6 +60,17 @@ class ProfileNotificationsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
             for category_name, type_values in PREFERENCE_CATEGORIES.items()
             for val in type_values
             if val in type_lookup
+        ]
+        # Registrierungsanfragen lassen sich nicht abschalten; das betrifft nur, wer sie entscheiden darf
+        context["darf_freischalten"] = self.has_permission("members.invite")
+        context["bereiche"] = [
+            {
+                "schluessel": schluessel,
+                "titel": titel,
+                "inhalt": inhalt,
+                "arten": [art for art in context["notification_types"] if art["category"] == schluessel],
+            }
+            for schluessel, (titel, inhalt) in BEREICHE.items()
         ]
         # Push-Mitteilungen (Issue #1987): dieses Gerät fragt die Seite selbst ab, die übrigen stehen in der Liste
         context["push_aktiv"] = push.aktiv()

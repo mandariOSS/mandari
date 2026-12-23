@@ -130,3 +130,28 @@ export const pushGeraet = defineComponent(() => ({
     }
   },
 }))
+
+const HINWEIS_WEG = 'mandari:push-hinweis'
+
+/** Hinweis unter der Glocke: nur, solange der Browser noch nicht gefragt wurde und die Person ihn nicht weggeklickt hat. */
+export const pushHinweis = defineComponent(() => ({
+  zeigen: false,
+
+  init() {
+    if (moeglichkeit() !== 'moeglich' || Notification.permission !== 'default') return
+    try {
+      this.zeigen = window.localStorage.getItem(HINWEIS_WEG) === null
+    } catch {
+      // Speicher gesperrt: Der Hinweis käme nach jedem Wegklicken wieder, also gar nicht zeigen
+    }
+  },
+
+  ausblenden() {
+    this.zeigen = false
+    try {
+      window.localStorage.setItem(HINWEIS_WEG, '1')
+    } catch {
+      // Speicher gesperrt: gilt dann nur auf dieser Seite
+    }
+  },
+}))
