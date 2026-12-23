@@ -1449,7 +1449,7 @@ spec:
               value: "an"
             # Der Runner startet oberhalb dieser Grenze neu, bevor das Speicherlimit greift
             - name: TASKS_MAX_MEMORY_MB
-              value: "400"
+              value: "650"
             # Zeitplan check_service_levels läuft im Worker: Metriken der Anwendung über ihren Service
             # (überschreibbar mit app.extraEnv bzw. worker.extraEnv)
             - name: METRICS_URL
@@ -1479,7 +1479,7 @@ spec:
             failureThreshold: 3
           resources:
             limits:
-              memory: 1Gi
+              memory: 1536Mi
             requests:
               cpu: 100m
               memory: 256Mi

@@ -1084,7 +1084,10 @@ python manage.py events_worker --heartbeat-file /tmp/mandari-worker.heartbeat
   Neustartregel des Containers startet ihn neu.
 - **Lebenszeichen:** Hängt eine Rolle länger als `--stale-after`, erneuert der Worker weder die
   Heartbeat-Datei noch seinen Eintrag in `events_worker`; `/health` antwortet dann 503.
-- **Speicher:** `TASKS_MAX_MEMORY_MB` (Standard 400) unter das Speicherlimit des Containers legen.
+- **Speicher:** `TASKS_MAX_MEMORY_MB` (Compose und Helm: 650, ohne Angabe 400) unter das Speicherlimit
+  des Containers (1,5 GB) legen, aber deutlich über den Grundbedarf des Workers (250 bis 400 MB).
+  Zu knapp heißt: Er startet unter Last ständig neu, erkennbar an „Speichergrenze überschritten“ im
+  Protokoll, und jeder Neustart verwirft den laufenden Stapel der Zustellung.
   Texterkennung und KI (`ocr`, `ai`) laufen in einem eigenen Worker (Dienst `worker-heavy`): Jeder
   Neustart des Runners wartet auf den längsten laufenden Auftrag seines Prozesses (`ocr` bis
   30 min); im selben Prozess stünden Mails und Suche so lange.

@@ -114,7 +114,7 @@ x-app-environment: &app-environment
   # worker-heavy laufen (DEPLOYMENT.md, „Dokumentkette einschalten“)
   TASKS_BACKEND: ${TASKS_BACKEND:-immediate}
   TASKS_MAX_TASKS_PER_PROCESS: ${TASKS_MAX_TASKS_PER_PROCESS:-1000}
-  TASKS_MAX_MEMORY_MB: ${TASKS_MAX_MEMORY_MB:-400}
+  TASKS_MAX_MEMORY_MB: ${TASKS_MAX_MEMORY_MB:-650}
   EVENTS_DB_DIRECT_URL: ${EVENTS_DB_DIRECT_URL:-}
   # DSGVO: nach einem redact personenbezogene Nutzlasten im Journal leeren (siehe .env.example), Standard aus
   EVENTS_REDACT_NEUTRALIZE: ${EVENTS_REDACT_NEUTRALIZE:-false}
@@ -672,11 +672,13 @@ services:
         condition: service_healthy
     networks:
       - mandari
-    # Der Runner startet oberhalb von TASKS_MAX_MEMORY_MB (Standard 400) neu, bevor das Limit greift.
+    # Der Runner startet oberhalb von TASKS_MAX_MEMORY_MB (hier 650) neu, bevor das Limit greift. Der Grundbedarf liegt
+    # mit Suchindex und Vektorsuche bei 250 bis 400 MB: Eine Grenze von 400 ließe den Worker unter Last minütlich neu
+    # starten, und jeder Neustart verwirft den laufenden Stapel der Zustellung (#1983).
     # Die Verwaltungsbefehle der Zeitpläne (früher Host-Cron im Anwendungscontainer, etwa die
     # Sitzungsmappen) und die Prozesse der Textebene (meist unter 150 MB, höchstens
-    # TEXT_LAYER_MEMORY_LIMIT_MB) laufen hier als eigene Prozesse und brauchen den Rest bis 1 GB.
-    mem_limit: 1g
+    # TEXT_LAYER_MEMORY_LIMIT_MB) laufen hier als eigene Prozesse und brauchen den Rest bis 1,5 GB.
+    mem_limit: 1536m
     # Laufende Aufträge dürfen beim Beenden 20 s zu Ende laufen (--shutdown-timeout), dann SIGKILL
     stop_grace_period: 30s
     security_opt:
