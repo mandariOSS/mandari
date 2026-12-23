@@ -29,6 +29,13 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 - OpenID Connect, Ketten ohne Anmeldezeitpunkt (#1957): Eine Sitzung ohne gemerkten Anmeldezeitpunkt (angemeldet vor 0.13.0 und seitdem immer wieder verlängert) bekam ohne `max_age` einen Code. Die Kette dazu hatte kein `auth_time`, jede Erneuerung endete mit `invalid_grant`, und Anwendungen wie die mandari-App waren nach 15 Minuten abgemeldet. Ohne gemerkten Zeitpunkt gilt die Anmeldung jetzt immer als zu alt: Die Person meldet sich einmal neu an, mit `prompt=none` gibt es `login_required`. Bestehende Ketten ohne Zeitpunkt lassen sich weiter nicht erneuern; die Anwendung meldet sich einmal neu an.
 - Konto, Mail-Kontingente (#1923): Die Grenzen für „Passwort vergessen“, die Bestätigung der Registrierung und den Anmeldelink (Mails je Adresse und je IP-Adresse und Stunde) halten auch bei gleichzeitigen Anfragen. Bisher wurde erst geprüft und dann gezählt, gleichzeitige Anfragen konnten die Grenze so gemeinsam überschreiten.
 
+## [0.15.5] – 2026-12-23
+
+Sicherheitspatch: aktualisierte Abhängigkeiten. Keine neuen Funktionen, keine Migrationen, keine neuen Einstellungen.
+
+### Sicherheit
+- Abhängigkeiten (#1975): svglib 2.5.0 (GHSA-cmj4-5g24-pp37, hoch: Überlastung durch verschachtelte Verweise in SVG-Dateien) und sqlparse 0.6.1 (GHSA-xmww-55xg-h3vc, mittel). mandari ist nach unserer Prüfung von beiden nicht betroffen: Vektorbilder werden vor dem PDF-Export entfernt, und die betroffene Ausgabe von sqlparse wird nicht verwendet. Für Pillow (GHSA-rr9w-vmjp-9cg9, mittel) gibt es noch keine korrigierte Version; der betroffene Teil (ImageMath) wird nicht verwendet, die Ausnahme in der Prüfung läuft am 31.01.2027 ab.
+
 ## [0.15.4] – 2026-12-17
 
 Patch für den Betrieb der mandari-Cloud: Support-Tickets aus Work kann das System des Betreibers übernehmen und in seinem Helpdesk weiterbearbeiten. Abgeschaltet (`WORK_SUPPORT_HELPDESK`, Standard `aus`); ohne den Schalter verhält sich die Anwendung wie 0.15.3. Die Migration `work.0124` läuft beim Start und legt zwei Spalten an, die Werte bleiben leer. **Rückweg:** `deploy.sh rollback` auf 0.15.3; die Spalten stören das ältere Image nicht, schon übergebene Tickets zeigt es aber wieder als offen.
