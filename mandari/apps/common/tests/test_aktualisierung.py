@@ -102,8 +102,12 @@ def _stoerung(monkeypatch: pytest.MonkeyPatch, art: str) -> None:
     def get(url: str, **optionen: Any) -> httpx.Response:
         if art == "netz":
             raise httpx.ConnectError("getaddrinfo intern.example fehlgeschlagen")
-        inhalt = {"status": {"status_code": 403}, "json": {"text": "<html>"}, "form": {"json": {"message": "x"}}}[art]
-        return httpx.Response(**{"status_code": 200, **inhalt}, request=httpx.Request("GET", url))  # type: ignore[arg-type]
+        antworten: dict[str, dict[str, Any]] = {
+            "status": {"status_code": 403},
+            "json": {"status_code": 200, "text": "<html>"},
+            "form": {"status_code": 200, "json": {"message": "x"}},
+        }
+        return httpx.Response(**antworten[art], request=httpx.Request("GET", url))
 
     monkeypatch.setattr(httpx, "get", get)
 
