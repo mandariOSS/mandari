@@ -295,7 +295,8 @@ einrichten() {
     done
     echo ""
     echo "Jetzt die Dienste neu erstellen:  docker compose up -d --force-recreate"
-    echo "Sicherung mit ./backup.sh: ab jetzt als root, aus dessen Crontab (sudo crontab -e)."
+    echo "Danach laufen ./backup.sh und ./update.sh nur noch mit sudo. Die nächtlichen Aufrufe deshalb umziehen: Zeilen mit"
+    echo "„$WURZEL“ aus der eigenen Crontab (crontab -e) in die von root (sudo crontab -e)."
     echo "Sicherung mit deploy/backup: $OFFEN dort einbinden, sonst fehlt ihr der ENCRYPTION_MASTER_KEY (docs/BACKUP.md)."
 }
 

@@ -3255,8 +3255,10 @@ Datei `/etc/mandari/<projekt>-geheimnisse.cred` lässt sich nur auf diesem Serve
 
 - **Einen Wert ändern:** `NAME=neuer-wert` in die `.env` schreiben, `einrichten` noch einmal aufrufen und die Dienste neu
   erstellen. `NAME=` ohne Wert löscht das Geheimnis. Das Skript nimmt die Zeile aus der `.env` wieder heraus.
-- **Sicherung:** `backup.sh` setzt die vollständige Konfiguration für das Archiv zusammen und braucht dafür root. Den
-  Eintrag aus der eigenen Crontab in die von root umziehen (`sudo crontab -e`). Wer `deploy/backup` betreibt, bindet
+- **Sicherung und Updates:** `backup.sh` setzt die vollständige Konfiguration für das Archiv zusammen und braucht dafür
+  root, ebenso `update.sh`, das vorher sichert. Die nächtlichen Aufrufe von beiden (`backup.sh`, `update.sh --auto`) aus
+  der eigenen Crontab in die von root umziehen (`sudo crontab -e`), sonst bleiben Sicherung und automatische Updates
+  aus. Das Git-Verzeichnis gehört danach weiter dem bisherigen Konto. Wer `deploy/backup` betreibt, bindet
   dort das entschlüsselte Verzeichnis ein ([docs/BACKUP.md](docs/BACKUP.md), „Was gesichert wird“); sonst fehlt der
   Sicherung der `ENCRYPTION_MASTER_KEY`.
 - **Wiederherstellen:** Auf einem anderen Server entsteht wieder eine `.env` im Klartext; danach dort `einrichten`.

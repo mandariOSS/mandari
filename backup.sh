@@ -595,6 +595,11 @@ fi
 # Log-Datei initialisieren
 echo "=== Mandari Backup $(date) ===" > "$BACKUP_LOG"
 
+# Verschlüsselt abgelegte Geheimnisse liest nur root; sonst fehlte der Sicherung der ENCRYPTION_MASTER_KEY
+if [ -n "$(get_env_var GEHEIMNISSE_DIR)" ] && [ "$(id -u)" -ne 0 ]; then
+    error "Die Geheimnisse liegen verschlüsselt, das geht nur als root: bitte mit sudo aufrufen (DEPLOYMENT.md, „Geheimnisse verschlüsselt ablegen“)."
+fi
+
 # =============================================================================
 # Restore Mode
 # =============================================================================

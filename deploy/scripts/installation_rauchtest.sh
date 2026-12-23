@@ -161,12 +161,14 @@ if sudo deploy/scripts/firewall.sh status; then fehler "Regeln nach „entfernen
 schritt "Geheimnisse verschlüsselt ablegen (deploy/geheimnisse)"
 geheimnisse() { sudo deploy/geheimnisse/geheimnisse.sh "$@"; }
 # Kennt das veröffentlichte Image NAME_FILE noch nicht (Änderung noch nicht in dev), kommt der Stand von hier dazu
+ergaenzt=false
 for bild in mandari ingestor; do
     pakete=$(docker run --rm --entrypoint python "ghcr.io/mandarioss/$bild:$TAG" -c '
 import importlib.util, pathlib
 paket = pathlib.Path(importlib.util.find_spec("mandari_oparl").origin).parent
 print("" if (paket / "geheimnisse.py").exists() else paket)')
     [ -n "$pakete" ] || continue
+    ergaenzt=true
     echo "  $bild:$TAG liest noch keine Dateien, ergänzt um diesen Stand"
     if [ "$bild" = mandari ]; then
         eigene="COPY mandari/mandari/settings.py /app/mandari/
@@ -205,7 +207,14 @@ docker compose up -d
 pruefen "Geheimnisse verschlüsselt"
 geheimnisse status
 
+# Ein Update holt die veröffentlichten Images; das geht erst, wenn sie NAME_FILE kennen
+if [ "$UPDATE" = true ] && [ "$ergaenzt" = false ]; then
+    sudo ./update.sh --tag "$TAG" --no-backup --no-cleanup
+    pruefen "Update mit verschlüsselten Geheimnissen"
+fi
+
 sicherung=$(mktemp -d)
+if ./backup.sh "$sicherung" --no-media --no-files > /dev/null; then fehler "Sicherung ohne root, obwohl ihr die Geheimnisse fehlen"; fi
 sudo ./backup.sh "$sicherung" --no-media --no-files --verify | tee "$sicherung/ausgabe"
 grep -q "Konfiguration (.env): verschlüsselt" "$sicherung/ausgabe" || fehler "Konfiguration fehlt in der Sicherung"
 

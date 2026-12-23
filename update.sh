@@ -128,6 +128,18 @@ get_env_var() {
     echo "${val:-$default}"
 }
 
+# git im Verzeichnis der Installation, auch mit sudo als dessen Eigentümer: Als root lehnt git ein fremdes Repository
+# ab, und neue Dateien gehörten danach root
+repo() {
+    local besitzer=root
+    if [ "$(id -u)" -eq 0 ]; then besitzer=$(stat -c %U .git); fi
+    if [ "$besitzer" = root ]; then
+        git "$@"
+    else
+        runuser -u "$besitzer" -- env HOME="$(getent passwd "$besitzer" | cut -d: -f6)" git "$@"
+    fi
+}
+
 # Zeilen der .env, die die laufende Anwendung nicht mit diesem Wert kennt. Seit Anwendung und Worker die .env
 # über env_file lesen (Issue #962), gelten auch Zeilen, die vorher wirkungslos dort standen (etwa
 # ADMIN_ALLOWED_NETWORKS, EMAIL_*). Nur ein Hinweis vor dem Update; geändert wird nichts.
@@ -1065,14 +1077,14 @@ fi
 # =============================================================================
 if [ -d ".git" ]; then
     log "Git-Repository aktualisieren..."
-    git fetch origin >> "$UPDATE_LOG" 2>&1
-    current_branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
+    repo fetch origin >> "$UPDATE_LOG" 2>&1 || warn "Git fetch fehlgeschlagen. Docker-Update läuft weiter."
+    current_branch=$(repo rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
     if [ "$UNBEAUFSICHTIGT" = true ]; then
         # Nur bis zum Commit dieser Version: main kann schon Compose-Dateien der nächsten Linie enthalten
-        { git fetch origin tag "$TARGET_VERSION" --no-tags && git merge --ff-only "$TARGET_VERSION"; } >> "$UPDATE_LOG" 2>&1 \
+        { repo fetch origin tag "$TARGET_VERSION" --no-tags && repo merge --ff-only "$TARGET_VERSION"; } >> "$UPDATE_LOG" 2>&1 \
             || warn "Repository nicht auf $TARGET_VERSION vorgespult (eigene Änderungen?). Docker-Update läuft weiter."
     elif [ -n "$current_branch" ] && [ "$current_branch" != "HEAD" ]; then
-        git pull origin "$current_branch" >> "$UPDATE_LOG" 2>&1 || warn "Git pull fehlgeschlagen. Docker-Update läuft weiter."
+        repo pull origin "$current_branch" >> "$UPDATE_LOG" 2>&1 || warn "Git pull fehlgeschlagen. Docker-Update läuft weiter."
     fi
 fi
 
