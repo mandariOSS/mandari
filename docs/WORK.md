@@ -1,4 +1,4 @@
-# Work: Registrierung, Einreichen bei der Verwaltung, neues Design
+# Work: Registrierung, Einreichen bei der Verwaltung, neues Design, Suche, Benachrichtigungen
 
 Implementierungsnotizen zu mandari Work (Arbeitsbereich für Fraktionen und Organisationen).
 
@@ -570,3 +570,44 @@ python manage.py work_suchindex leeren --organisation <slug>
 Ein Wechsel des Einbettungsmodells macht die gespeicherten Vektoren unbrauchbar; danach `work_suchindex aufbauen`.
 **Rückweg:** `WORK_SUCHE=aus` und Neustart (die Daten bleiben, die Recherche ist wieder die Suche); den Index entfernt
 `work_suchindex leeren`.
+
+## 5. Benachrichtigungen
+
+Eine Benachrichtigung entsteht an einer Stelle (`NotificationHub.send`, `mandari/apps/work/notifications/services.py`)
+und erscheint in mandari in der Glocke. Ob und wann dazu eine E-Mail geht, entscheidet
+`mandari/apps/work/notifications/zustellung.py` (Issue #1987).
+
+### Wann eine E-Mail geht
+
+| Einstellung der Person | E-Mail |
+|---|---|
+| Sofort | die erste gleich; was in den nächsten zehn Minuten dazukommt, sammelt die nächste Mail |
+| Täglich, wöchentlich | eine Zusammenfassung um 07:30 Uhr, wöchentlich am Montag |
+| Ruhezeit | nichts in dieser Zeit, danach alles in einer Mail |
+| Nie, E-Mail aus oder Art abgewählt | keine |
+
+- **Gelesen heißt erledigt:** Was die Person in mandari vor dem Versand gelesen hat, steht in keiner Mail mehr.
+- **Rechte vor dem Versand:** Vor jedem Versuch prüft der Postausgang, ob die Person noch aktiv ist und den Bezug sehen
+  darf. Trifft das auf einen Eintrag einer Sammelmail nicht mehr zu, wird sie verworfen und der Rest neu geplant.
+- **Geänderte Einstellungen** gelten auch für schon Vorgemerktes.
+- Förmliche Einladungen und Protokolle (`work.fraktion.*`) sind keine Benachrichtigungen. Sie gehen unabhängig davon.
+
+Den Stand trägt die Benachrichtigung selbst: `email_ab` (ab wann die Mail gehen darf) und `email_buendel` (zu welcher
+Mail sie gehört). Der Zeitplan `benachrichtigungen_buendeln` fasst jede Minute Fälliges je Person zusammen.
+
+### Abbestellen ohne Anmeldung
+
+Jede dieser Mails trägt einen signierten Link, im Text und in den Kopfzeilen `List-Unsubscribe` und
+`List-Unsubscribe-Post` (RFC 8058). Mailprogramme zeigen dazu einen Knopf „Abbestellen“. Der Aufruf des Links ändert
+nichts, er zeigt die Auswahl: täglich, wöchentlich oder keine E-Mails. Er gilt für eine Mitgliedschaft und läuft nicht
+ab; mehr als deren E-Mail-Einstellung lässt sich damit weder sehen noch ändern.
+
+### Betrieb der Zustellung
+
+| Einstellung | Bedeutung |
+|---|---|
+| `WORK_BENACHRICHTIGUNG_BUENDELN_MINUTEN` | Minuten, in denen weitere Mails gesammelt werden (Standard 10); `0` = jede einzeln |
+
+Gesammelt wird nur mit `TASKS_BACKEND=journal` und laufendem Worker. Ohne ihn geht jede Mail sofort und einzeln;
+Zusammenfassungen und Mails nach der Ruhezeit verschickt dann `python manage.py benachrichtigungen_versenden` per
+Crontab (etwa alle 15 Minuten).

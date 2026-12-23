@@ -2007,6 +2007,10 @@ def update_notification_preferences(membership: Membership, **angaben: Any) -> N
         type_settings[ntype] = neu
     prefs.type_settings = type_settings
     prefs.save()
+    # Schon Vorgemerktes folgt der neuen Einstellung (Issue #1987)
+    from apps.work.notifications.zustellung import neu_planen
+
+    neu_planen(membership)
     return prefs
 
 

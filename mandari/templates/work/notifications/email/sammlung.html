@@ -1,0 +1,34 @@
+{% extends "emails/base_email.html" %}
+{% comment %}
+Mehrere Benachrichtigungen in einer Mail (Issue #1987), nach Bereichen: weitere nach der ersten Mail, nach der Ruhezeit,
+täglich oder wöchentlich. Kontext: apps/work/notifications/zustellung.py (senden).
+{% endcomment %}
+{% block subject %}{{ betreff }}{% endblock %}
+{% block preheader %}{% for gruppe in gruppen %}{{ gruppe.titel }}: {{ gruppe.eintraege|length }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endblock %}
+{% block content %}
+<p class="muted">{{ organisation.name }}</p>
+<h1 class="h1">{% if zusammenfassung == "weekly" %}Benachrichtigungen dieser Woche{% elif zusammenfassung == "daily" %}Benachrichtigungen seit gestern{% else %}Neue Benachrichtigungen{% endif %}</h1>
+{% for gruppe in gruppen %}
+<h2 class="h2">{{ gruppe.titel }}</h2>
+<table role="presentation" class="table" width="100%" cellpadding="0" cellspacing="0" border="0">
+    {% for eintrag in gruppe.eintraege %}
+    <tr>
+        <td>
+            {% if eintrag.link %}<a href="{{ base_url }}{{ eintrag.link }}"><strong>{{ eintrag.title }}</strong></a>{% else %}<strong>{{ eintrag.title }}</strong>{% endif %}<br>
+            {{ eintrag.message|truncatewords:40 }}<br>
+            <span class="muted">{% if eintrag.actor %}{{ eintrag.actor.user.display_name|default:eintrag.actor.user.email }}, {% endif %}{{ eintrag.created_at|date:"d.m.Y, H:i" }} Uhr</span>
+        </td>
+    </tr>
+    {% endfor %}
+</table>
+{% endfor %}
+{% if weitere %}
+<p>{% if weitere == 1 %}Eine weitere Benachrichtigung steht{% else %}{{ weitere }} weitere Benachrichtigungen stehen{% endif %} in der Übersicht.</p>
+{% endif %}
+<div class="btn-wrap">
+    <a class="btn" href="{{ uebersicht_url }}">Alle Benachrichtigungen öffnen</a>
+</div>
+{% endblock %}
+{% block footer %}
+{% include "work/notifications/partials/mail_fuss.html" %}
+{% endblock %}

@@ -1,0 +1,472 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Zustellung von Benachrichtigungen per E-Mail (Issue #1987): wann eine Mail geht und was in einer Mail zusammenkommt.
+
+- **Sofort:** Die erste Benachrichtigung geht gleich hinaus. Kommen innerhalb von
+  ``WORK_BENACHRICHTIGUNG_BUENDELN_MINUTEN`` (Standard 10) weitere, sammelt die nächste Mail sie. Zehn Kommentare
+  hintereinander ergeben so zwei Mails statt zehn.
+- **Ruhezeit:** Nichts geht verloren. Was in der Ruhezeit anfällt, kommt danach in einer Mail.
+- **Täglich, wöchentlich:** eine Zusammenfassung um ``ZUSAMMENFASSUNG_UM``, wöchentlich am Montag; endet die Ruhezeit
+  später, dann mit ihrem Ende.
+- **Gelesen heißt erledigt:** Was die Person in mandari schon gelesen hat, steht in keiner späteren Mail.
+
+``Notification.email_ab`` nennt den Zeitpunkt, ab dem die Mail gehen darf (leer: keine Mail). ``email_buendel`` nennt die
+Mail, zu der eine Benachrichtigung gehört: ihre eigene Kennung bei einer einzelnen Mail, sonst eine gemeinsame. Solange es
+leer ist, wartet sie auf den Zeitplan ``benachrichtigungen_buendeln`` (``apps/work/schedules.py``, jede Minute).
+
+Ohne Worker (``TASKS_BACKEND=immediate``) gibt es keinen Zeitplan. Dann gehen Mails wie bisher sofort und einzeln;
+Zusammenfassungen und Mails nach der Ruhezeit verschickt ``manage.py benachrichtigungen_versenden`` (Crontab).
+
+Abbestellen (RFC 8058): Jede Mail trägt einen signierten Link, mit dem das Mailprogramm oder die Person ohne Anmeldung
+die Mails einer Organisation beendet oder auf eine Zusammenfassung umstellt (``abbestell_link``, ``umstellen``).
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from collections.abc import Sequence
+from datetime import datetime, time, timedelta
+from typing import Any, Final, cast
+from urllib.parse import urlsplit
+
+from django.conf import settings
+from django.core import signing
+from django.db import transaction
+from django.db.models import Max
+from django.urls import reverse
+from django.utils import timezone
+
+from apps.common import mail
+from apps.common.email import render_email
+
+from .models import ANNOUNCEMENT_WITHDRAWN_KEY, PREFERENCE_CATEGORIES, Notification, NotificationPreference
+
+logger = logging.getLogger(__name__)
+
+#: Mailart und Präfix des Idempotenzschlüssels im Postausgang: ``…:<kennung>`` für eine einzelne Benachrichtigung,
+#: ``…:buendel:<kennung>`` für mehrere in einer Mail
+MAILART: Final = "work.benachrichtigung"
+SCHLUESSEL: Final = f"{MAILART}:"
+SCHLUESSEL_BUENDEL: Final = f"{SCHLUESSEL}buendel:"
+
+#: Uhrzeit der täglichen und wöchentlichen Zusammenfassung (Ortszeit), nach den Erinnerungen an fällige Aufgaben
+#: (``send_task_due_reminders``, 07:15); wöchentlich an diesem Wochentag (0 = Montag)
+ZUSAMMENFASSUNG_UM: Final = time(7, 30)
+ZUSAMMENFASSUNG_WOCHENTAG: Final = 0
+#: Mehr Einträge zeigt eine Mail nicht; der Rest steht als Zahl mit Link auf die Übersicht darunter
+HOECHSTENS_IN_MAIL: Final = 25
+#: Höchstens so viele Empfängerinnen je Lauf; der Rest folgt im nächsten
+EMPFAENGER_JE_LAUF: Final = 500
+
+SALZ_ABBESTELLEN: Final = "work.benachrichtigung.abbestellen"
+
+#: Überschriften der Bereiche in einer Sammelmail (Schlüssel aus ``PREFERENCE_CATEGORIES``)
+BEREICHE: Final[dict[str, str]] = {
+    "meetings": "Sitzungen und Termine",
+    "tasks": "Aufgaben",
+    "motions": "Dokumente",
+    "faction": "Interne Sitzungen",
+    "organization": "Organisation",
+    "support": "Support",
+    "system": "Mitteilungen",
+}
+
+
+# ---------------------------------------------------------------------------
+# Wann
+# ---------------------------------------------------------------------------
+
+
+def _ortszeit(tag: datetime, uhrzeit: time) -> datetime:
+    return timezone.make_aware(datetime.combine(tag.date(), uhrzeit))
+
+
+def _uhrzeit(wert: Any) -> time | None:
+    """Uhrzeit aus dem Modell; ein frisch angelegter Datensatz trägt den Standard noch als Text."""
+    if isinstance(wert, str):
+        try:
+            return time.fromisoformat(wert)
+        except ValueError:
+            return None
+    return wert if isinstance(wert, time) else None
+
+
+def ruhezeit_ende(prefs: NotificationPreference, jetzt: datetime | None = None) -> datetime | None:
+    """Ende der laufenden Ruhezeit oder ``None``, wenn gerade keine gilt."""
+    beginn, ende = _uhrzeit(prefs.quiet_hours_start), _uhrzeit(prefs.quiet_hours_end)
+    if not prefs.quiet_hours_enabled or beginn is None or ende is None or beginn == ende:
+        return None
+    lokal = timezone.localtime(jetzt)
+    uhr = lokal.time()
+    if beginn < ende:
+        return _ortszeit(lokal, ende) if beginn <= uhr < ende else None
+    # Über Mitternacht, etwa 22:00 bis 07:00
+    if uhr >= beginn:
+        return _ortszeit(lokal + timedelta(days=1), ende)
+    return _ortszeit(lokal, ende) if uhr < ende else None
+
+
+def naechste_zusammenfassung(prefs: NotificationPreference, jetzt: datetime | None = None) -> datetime:
+    """Zeitpunkt der nächsten täglichen bzw. wöchentlichen Zusammenfassung, nie in der Ruhezeit."""
+    lokal = timezone.localtime(jetzt)
+    tag = lokal
+    if prefs.email_digest == "weekly":
+        tag += timedelta(days=(ZUSAMMENFASSUNG_WOCHENTAG - lokal.weekday()) % 7)
+    termin = _ortszeit(tag, ZUSAMMENFASSUNG_UM)
+    if termin <= lokal:
+        termin = _ortszeit(tag + timedelta(days=7 if prefs.email_digest == "weekly" else 1), ZUSAMMENFASSUNG_UM)
+    return ruhezeit_ende(prefs, termin) or termin
+
+
+def buendeln_minuten() -> int:
+    """Abstand, in dem weitere Mails gesammelt werden; 0 schaltet das Bündeln ab."""
+    return max(0, int(getattr(settings, "WORK_BENACHRICHTIGUNG_BUENDELN_MINUTEN", 10)))
+
+
+def zeitplan_laeuft() -> bool:
+    """Gibt es einen Worker mit Zeitplänen? Nur dann darf eine Mail auf einen späteren Lauf warten."""
+    from django.tasks import task_backends
+
+    from apps.events.tasks_backend import JournalBackend
+
+    return isinstance(task_backends["default"], JournalBackend)
+
+
+def mail_erwuenscht(prefs: NotificationPreference | None, notification_type: str) -> bool:
+    """Will die Person zu dieser Art überhaupt Mails (sofort oder gesammelt)? Ohne Einstellung: ja."""
+    if prefs is None:
+        return True
+    return prefs.email_digest != "never" and prefs.is_type_enabled(notification_type, "email")
+
+
+def _naechster_platz(notification: Notification, jetzt: datetime) -> datetime:
+    """
+    Zeitpunkt der Mail bei „Sofort“: jetzt, wenn zuletzt keine ging; sonst mit den übrigen des Zeitfensters.
+
+    Wartet schon eine Sammelmail, kommt die Benachrichtigung mit hinein.
+    """
+    abstand = timedelta(minutes=buendeln_minuten())
+    if not abstand or not zeitplan_laeuft():
+        return jetzt
+    letzte = (
+        Notification.objects.filter(recipient_id=notification.recipient_id, email_ab__gt=jetzt - abstand)
+        .exclude(pk=notification.pk)
+        .aggregate(letzte=Max("email_ab"))["letzte"]
+    )
+    if letzte is None:
+        return jetzt
+    # Liegt der Zeitpunkt noch vor uns, wartet dort schon eine Sammelmail (oder das Ende der Ruhezeit)
+    return cast(datetime, letzte) if letzte > jetzt else cast(datetime, letzte) + abstand
+
+
+def zeitpunkt(
+    notification: Notification, prefs: NotificationPreference, jetzt: datetime | None = None
+) -> datetime | None:
+    """Ab wann die Mail zu dieser Benachrichtigung gehen darf; ``None``: keine Mail."""
+    jetzt = jetzt or timezone.now()
+    if not mail_erwuenscht(prefs, notification.notification_type):
+        return None
+    if prefs.email_digest in ("daily", "weekly"):
+        return naechste_zusammenfassung(prefs, jetzt)
+    return ruhezeit_ende(prefs, jetzt) or _naechster_platz(notification, jetzt)
+
+
+def planen(notification: Notification) -> None:
+    """Mail zu einer neuen Benachrichtigung: gleich als Auftrag oder vorgemerkt für die nächste Sammelmail."""
+    prefs, _ = NotificationPreference.objects.get_or_create(membership=notification.recipient)
+    jetzt = timezone.now()
+    ab = zeitpunkt(notification, prefs, jetzt)
+    if ab is None:
+        return
+    notification.email_ab = ab
+    if ab <= jetzt:
+        notification.email_buendel = notification.pk
+    notification.save(update_fields=["email_ab", "email_buendel"])
+    if ab > jetzt:
+        return
+
+    # Mail-Auftrag (Warteschlange "mail"): mit TASKS_BACKEND=journal im Runner, sonst sofort.
+    # Aus einem Ereignis mit Idempotenzschlüssel je Ereignis und Empfänger (Issue #529).
+    from apps.events.tasks_backend import enqueue_once
+    from apps.work.background_tasks import send_notification_email_task
+
+    auftrag = cast(Any, send_notification_email_task)
+    if notification.event_key:
+        enqueue_once(auftrag, notification.event_key, str(notification.id))
+    else:
+        auftrag.enqueue(str(notification.id))
+
+
+def neu_planen(membership: Any) -> int:
+    """
+    Nach geänderten Einstellungen: Vorgemerktes auf den neuen Zeitpunkt legen oder verwerfen. Wer von „Wöchentlich“ auf
+    „Sofort“ wechselt, bekommt Gesammeltes mit dem nächsten Lauf; wer Mails abstellt, keine mehr.
+    """
+    prefs = NotificationPreference.objects.filter(membership=membership).first()
+    if prefs is None:
+        return 0
+    jetzt = timezone.now()
+    geaendert = 0
+    for notification in _vorgemerkt().filter(recipient=membership):
+        ab: datetime | None = None
+        if mail_erwuenscht(prefs, notification.notification_type):
+            sammeln = prefs.email_digest in ("daily", "weekly")
+            ab = naechste_zusammenfassung(prefs, jetzt) if sammeln else ruhezeit_ende(prefs, jetzt) or jetzt
+        if ab != notification.email_ab:
+            Notification.objects.filter(pk=notification.pk).update(email_ab=ab)
+            geaendert += 1
+    return geaendert
+
+
+# ---------------------------------------------------------------------------
+# Was zusammenkommt
+# ---------------------------------------------------------------------------
+
+
+def _vorgemerkt() -> Any:
+    """Benachrichtigungen, die auf eine Sammelmail warten."""
+    return Notification.objects.filter(email_ab__isnull=False, email_buendel__isnull=True, email_sent=False)
+
+
+def buendeln(jetzt: datetime | None = None) -> dict[str, int]:
+    """
+    Zeitplan: fällige Benachrichtigungen je Mitgliedschaft zu einer Mail zusammenfassen und einreihen.
+
+    Ist eine fällig, kommt alles Vorgemerkte der Person mit, sonst folgte kurz darauf die nächste Mail. Gelesenes
+    entfällt. Zuordnen und Einreihen stehen in einer Transaktion: Ein Abbruch lässt nichts halb zugeordnet zurück.
+    """
+    from apps.events.tasks_backend import enqueue_once
+    from apps.work.background_tasks import benachrichtigungen_mailen
+
+    jetzt = jetzt or timezone.now()
+    faellig = _vorgemerkt().filter(email_ab__lte=jetzt).order_by().values_list("recipient_id", flat=True).distinct()
+    ergebnis = {"mails": 0, "benachrichtigungen": 0, "gelesen": 0}
+    for recipient_id in list(faellig[:EMPFAENGER_JE_LAUF]):
+        with transaction.atomic():
+            zeilen = list(
+                _vorgemerkt()
+                .filter(recipient_id=recipient_id)
+                .select_for_update(skip_locked=True)
+                .values_list("pk", "is_read")
+            )
+            gelesen = [pk for pk, ist_gelesen in zeilen if ist_gelesen]
+            offen = [pk for pk, ist_gelesen in zeilen if not ist_gelesen]
+            if gelesen:
+                Notification.objects.filter(pk__in=gelesen).update(email_ab=None)
+                ergebnis["gelesen"] += len(gelesen)
+            if not offen:
+                continue
+            kennung = uuid.uuid4()
+            Notification.objects.filter(pk__in=offen).update(email_buendel=kennung)
+            enqueue_once(cast(Any, benachrichtigungen_mailen), str(kennung), str(kennung))
+        ergebnis["mails"] += 1
+        ergebnis["benachrichtigungen"] += len(offen)
+    return ergebnis
+
+
+def noch_zustellen(notification: Notification, prefs: NotificationPreference | None) -> str | None:
+    """Grund, warum eine Benachrichtigung doch nicht (mehr) per Mail geht, sonst ``None``."""
+    from apps.work.background_tasks import _empfaenger_hindernis
+
+    if notification.is_read:
+        return "already read in mandari"
+    if isinstance(notification.metadata, dict) and notification.metadata.get(ANNOUNCEMENT_WITHDRAWN_KEY):
+        return "announcement withdrawn"
+    if not mail_erwuenscht(prefs, notification.notification_type):
+        return "email disabled for this type"
+    return _empfaenger_hindernis(notification)
+
+
+def buendel_senden(kennung: str) -> int:
+    """Auftrag: die Benachrichtigungen eines Bündels in einer Mail versenden; liefert ihre Zahl (0: nichts zu tun)."""
+    zeilen = list(
+        Notification.objects.filter(email_buendel=kennung, email_sent=False)
+        .select_related("recipient__user", "recipient__organization", "actor__user")
+        .order_by("created_at")
+    )
+    if not zeilen:
+        return 0
+    prefs = NotificationPreference.objects.filter(membership=zeilen[0].recipient).first()
+    entfallen = [zeile for zeile in zeilen if noch_zustellen(zeile, prefs) is not None]
+    if entfallen:
+        Notification.objects.filter(pk__in=[zeile.pk for zeile in entfallen]).update(email_ab=None, email_buendel=None)
+    offen = [zeile for zeile in zeilen if zeile not in entfallen]
+    if not offen:
+        return 0
+    senden(offen, prefs, schluessel=f"{SCHLUESSEL_BUENDEL}{kennung}")
+    return len(offen)
+
+
+def buendel_zustellen(kennung: str) -> bool:
+    """
+    Prüfung des Postausgangs vor jedem Versuch: Darf die Sammelmail so noch hinaus?
+
+    Hat die Person einen der Bezüge inzwischen verloren (oder ist der Eintrag gelöscht), wird die ganze Mail verworfen
+    und der Rest neu vorgemerkt: Eine fertige Mail lässt sich nicht kürzen.
+    """
+    from apps.work.background_tasks import _empfaenger_hindernis
+
+    zeilen = list(Notification.objects.filter(email_buendel=kennung).select_related("recipient__user"))
+    if not zeilen:
+        return False
+    verborgen = [zeile.pk for zeile in zeilen if _empfaenger_hindernis(zeile) is not None]
+    if not verborgen:
+        return True
+    rest = [zeile.pk for zeile in zeilen if zeile.pk not in verborgen]
+    neu: dict[str, Any] = {"email_buendel": None, "email_sent": False, "email_sent_at": None}
+    Notification.objects.filter(pk__in=verborgen).update(email_ab=None, **neu)
+    Notification.objects.filter(pk__in=rest).update(email_ab=timezone.now(), **neu)
+    logger.info("Sammelmail %s verworfen, %s Benachrichtigung(en) neu vorgemerkt", kennung, len(rest))
+    return False
+
+
+# ---------------------------------------------------------------------------
+# Die Mail
+# ---------------------------------------------------------------------------
+
+
+def _basis() -> str:
+    return str(getattr(settings, "SITE_URL", "http://localhost:8000")).rstrip("/")
+
+
+def bezug(notification: Notification) -> str:
+    """Kennung des Gegenstands (Aufgabe, Dokument, Sitzung), damit Mails dazu im Postfach zusammenstehen."""
+    metadaten = notification.metadata if isinstance(notification.metadata, dict) else {}
+    for name in ("task_id", "motion_id", "meeting_id", "termin_id", "umfrage_id", "ticket_id"):
+        if metadaten.get(name):
+            return f"{name.removesuffix('_id')}-{metadaten[name]}"
+    return ""
+
+
+def kopfzeilen(offen: Sequence[Notification]) -> dict[str, str]:
+    """Kopfzeilen einer Benachrichtigungsmail: Abbestellen mit einem Klick, keine Abwesenheitsantworten, Themenfaden."""
+    membership = offen[0].recipient
+    host = urlsplit(_basis()).hostname or "mandari"
+    kopf = {
+        "List-Unsubscribe": f"<{abbestell_link(membership)}>",
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        "List-Id": f"Benachrichtigungen <{membership.organization.slug}.work.{host}>",
+        "Auto-Submitted": "auto-generated",
+        "X-Auto-Response-Suppress": "All",
+    }
+    faden = bezug(offen[0]) if len(offen) == 1 else ""
+    if faden:
+        kopf["References"] = kopf["In-Reply-To"] = f"<{faden}.work@{host}>"
+    return kopf
+
+
+def betreff(offen: Sequence[Notification], prefs: NotificationPreference | None) -> str:
+    """Betreff mit Organisation: Wer in mehreren mitarbeitet, sieht im Posteingang, worum es geht."""
+    organisation = offen[0].recipient.organization.name
+    if len(offen) == 1:
+        return f"{offen[0].title} ({organisation})"
+    if prefs is not None and prefs.email_digest == "weekly":
+        return f"Wochenzusammenfassung: {len(offen)} Benachrichtigungen ({organisation})"
+    if prefs is not None and prefs.email_digest == "daily":
+        return f"Tageszusammenfassung: {len(offen)} Benachrichtigungen ({organisation})"
+    return f"{len(offen)} neue Benachrichtigungen ({organisation})"
+
+
+def _bereich(notification_type: str) -> str:
+    for bereich, arten in PREFERENCE_CATEGORIES.items():
+        if notification_type in arten:
+            return bereich
+    return "system"
+
+
+def _gruppen(offen: Sequence[Notification]) -> list[dict[str, Any]]:
+    """Nach Bereichen in der Reihenfolge der Einstellungen, darin die neueste zuerst."""
+    gruppen: dict[str, list[Notification]] = {}
+    for notification in sorted(offen, key=lambda n: n.created_at, reverse=True)[:HOECHSTENS_IN_MAIL]:
+        gruppen.setdefault(_bereich(notification.notification_type), []).append(notification)
+    return [
+        {"titel": titel, "eintraege": gruppen[bereich]} for bereich, titel in BEREICHE.items() if bereich in gruppen
+    ]
+
+
+def inhalt(offen: Sequence[Notification], prefs: NotificationPreference | None) -> tuple[str, dict[str, Any]]:
+    """Vorlage und Kontext der Mail zu einer oder mehreren Benachrichtigungen derselben Mitgliedschaft."""
+    membership = offen[0].recipient
+    organisation = membership.organization
+    basis = _basis()
+    vorlage = "notification" if len(offen) == 1 else "sammlung"
+    return f"work/notifications/email/{vorlage}.html", {
+        "notification": offen[0],
+        "gruppen": _gruppen(offen),
+        "weitere": max(0, len(offen) - HOECHSTENS_IN_MAIL),
+        "betreff": betreff(offen, prefs),
+        "zusammenfassung": prefs.email_digest if prefs is not None else "instant",
+        "organisation": organisation,
+        "actor": offen[0].actor,
+        "base_url": basis,
+        "uebersicht_url": basis + reverse("work:notifications", kwargs={"org_slug": organisation.slug}),
+        "einstellungen_url": basis + reverse("work:notification_preferences", kwargs={"org_slug": organisation.slug}),
+        "abbestellen_url": abbestell_link(membership),
+    }
+
+
+def senden(offen: Sequence[Notification], prefs: NotificationPreference | None, *, schluessel: str) -> None:
+    """Eine Mail zu einer oder mehreren Benachrichtigungen derselben Mitgliedschaft versenden und vermerken."""
+    membership = offen[0].recipient
+    vorlage, kontext = inhalt(offen, prefs)
+    html, text = render_email(vorlage, kontext)
+    mail.send(
+        kind=MAILART,
+        subject=str(kontext["betreff"]),
+        body=text,
+        html_body=html,
+        to=[membership.user.email],
+        organization=membership.organization,
+        idempotency_key=schluessel,
+        headers=kopfzeilen(offen),
+    )
+    # Versendet bzw. zum Versand angenommen
+    Notification.objects.filter(pk__in=[zeile.pk for zeile in offen]).update(
+        email_sent=True, email_sent_at=timezone.now()
+    )
+
+
+# ---------------------------------------------------------------------------
+# Abbestellen ohne Anmeldung
+# ---------------------------------------------------------------------------
+
+
+def abbestell_link(membership: Any) -> str:
+    """Link in Mail und Kopfzeile. Er kann nur Mails dieser Mitgliedschaft umstellen und läuft deshalb nicht ab."""
+    token = signing.Signer(salt=SALZ_ABBESTELLEN).sign_object(str(membership.pk))
+    return _basis() + reverse("work:benachrichtigung_abbestellen", kwargs={"token": token})
+
+
+def mitgliedschaft_aus(token: str) -> Any | None:
+    """Mitgliedschaft zu einem Link oder ``None`` (ungültig, gelöscht)."""
+    from django.core.exceptions import ValidationError
+
+    from apps.tenants.models import Membership
+
+    try:
+        kennung = signing.Signer(salt=SALZ_ABBESTELLEN).unsign_object(token)
+        return Membership.objects.select_related("organization").filter(pk=str(kennung)).first()
+    except (signing.BadSignature, ValueError, ValidationError):
+        return None
+
+
+#: Auswahl auf der Seite zum Abbestellen
+UMSTELLUNGEN: Final[dict[str, str]] = {
+    "daily": "Einmal täglich gesammelt",
+    "weekly": "Einmal wöchentlich gesammelt",
+    "aus": "Keine E-Mails mehr",
+}
+
+
+def umstellen(membership: Any, wahl: str) -> NotificationPreference:
+    """E-Mails einer Mitgliedschaft beenden oder auf eine Zusammenfassung umstellen; Vorgemerktes zieht mit."""
+    if wahl not in UMSTELLUNGEN:
+        raise ValueError("Unbekannte Auswahl")
+    prefs, _ = NotificationPreference.objects.get_or_create(membership=membership)
+    prefs.email_enabled = wahl != "aus"
+    if wahl != "aus":
+        prefs.email_digest = wahl
+    prefs.save(update_fields=["email_enabled", "email_digest", "updated_at"])
+    neu_planen(membership)
+    return prefs

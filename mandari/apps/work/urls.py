@@ -14,6 +14,7 @@ from apps.work.faction import views as faction_views
 from apps.work.meetings import views as meetings_views
 from apps.work.meetings.views import session_invitations as session_invitation_views
 from apps.work.motions import views as motions_views
+from apps.work.notifications import abbestellen_views
 from apps.work.notifications import views as notifications_views
 from apps.work.organization import views as organization_views
 from apps.work.ris import views as ris_views
@@ -79,6 +80,13 @@ urlpatterns = [
         "umfrage/meine-antwort/<str:token>/",
         gast_views.UmfrageGastAntwortView.as_view(),
         name="umfrage_gast_antwort",
+    ),
+    # E-Mails zu Benachrichtigungen abbestellen (Issue #1987) – Token, ohne Anmeldung; zweites Segment ist kein
+    # Organisationspfad
+    path(
+        "benachrichtigungen/abbestellen/<str:token>/",
+        abbestellen_views.BenachrichtigungAbbestellenView.as_view(),
+        name="benachrichtigung_abbestellen",
     ),
     # Dashboard
     path("<slug:org_slug>/", dashboard_views.DashboardView.as_view(), name="dashboard"),

@@ -981,6 +981,9 @@ if WORK_NOTIFICATION_SUBSCRIPTION not in ("aus", "schatten", "aktiv"):
     from django.core.exceptions import ImproperlyConfigured
 
     raise ImproperlyConfigured("WORK_NOTIFICATION_SUBSCRIPTION muss aus, schatten oder aktiv sein.")
+# Benachrichtigungsmails (Issue #1987): Die erste geht sofort, weitere der nächsten Minuten sammelt eine Mail. Braucht
+# TASKS_BACKEND=journal (Worker mit Zeitplänen); 0 = jede Benachrichtigung einzeln.
+WORK_BENACHRICHTIGUNG_BUENDELN_MINUTEN = int(os.environ.get("WORK_BENACHRICHTIGUNG_BUENDELN_MINUTEN") or "10")
 # Mails von Session und Bürgerportal aus Ereignissen (Issue #529, apps/common/mail/ereignisse.py, DEPLOYMENT.md
 # „Mails von Session und Bürgerportal als Abonnement“), je Modul ein Schalter: "aus" (Standard) versendet wie bisher in der Anfrage.
 # "schatten" versendet weiter in der Anfrage und schreibt dazu Ereignisse, die Abonnements session.benachrichtigung

@@ -36,7 +36,7 @@ ProfileNotificationsView; die bisherige Seite bleibt work/profile/notifications.
     </c-rahmen.abschnitt>
 
     <c-rahmen.abschnitt titel="Ruhezeiten" titel_id="benachrichtigungen-ruhe" x-data="{ quietEnabled: {{ preferences.quiet_hours_enabled|yesno:'true,false' }} }">
-        <c-rahmen.satz eng>In den Ruhezeiten verschickt Work keine E-Mails.</c-rahmen.satz>
+        <c-rahmen.satz eng>In dieser Zeit verschickt Work keine E-Mails. Was anfällt, kommt danach in einer Mail.</c-rahmen.satz>
         <div class="mt-3 space-y-4">
             <c-form.checkbox name="quiet_hours_enabled" id="benachrichtigungen-ruhe-an" :checked="preferences.quiet_hours_enabled" dicht @change="quietEnabled = $event.target.checked">
                 Ruhezeiten einschalten

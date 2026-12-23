@@ -213,6 +213,10 @@ class Notification(Mandantenbezug, models.Model):
     # Email delivery
     email_sent = models.BooleanField(default=False, verbose_name="E-Mail gesendet")
     email_sent_at = models.DateTimeField(null=True, blank=True, verbose_name="E-Mail gesendet am")
+    # Zustellung per E-Mail (Issue #1987, notifications/zustellung.py): ab wann die Mail gehen darf (leer: keine) und
+    # zu welcher Mail die Benachrichtigung gehört (leer: wartet auf die nächste Sammelmail)
+    email_ab = models.DateTimeField(null=True, blank=True, editable=False, verbose_name="E-Mail geplant ab")
+    email_buendel = models.UUIDField(null=True, blank=True, editable=False, verbose_name="Kennung der E-Mail")
 
     # Metadata (flexible storage for type-specific data)
     metadata = models.JSONField(default=dict, blank=True, verbose_name="Metadaten")
@@ -234,6 +238,22 @@ class Notification(Mandantenbezug, models.Model):
             models.Index(fields=["recipient", "is_read", "-created_at"]),
             models.Index(fields=["recipient", "notification_type"]),
             models.Index(fields=["created_at"]),
+            # Teilindizes der Zustellung (work/0126, CONCURRENTLY angelegt): wartende Mails; letzte Mail je Person
+            models.Index(
+                fields=["email_ab"],
+                condition=models.Q(email_ab__isnull=False, email_buendel__isnull=True),
+                name="work_notif_mail_offen",
+            ),
+            models.Index(
+                fields=["recipient", "email_ab"],
+                condition=models.Q(email_ab__isnull=False),
+                name="work_notif_mail_person",
+            ),
+            models.Index(
+                fields=["email_buendel"],
+                condition=models.Q(email_buendel__isnull=False),
+                name="work_notif_mail_buendel",
+            ),
         ]
         constraints = [
             # Teilindex: nur Benachrichtigungen aus Ereignissen (work/0068, CONCURRENTLY angelegt)
