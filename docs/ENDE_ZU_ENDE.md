@@ -70,10 +70,20 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
 
 ## Schutzregeln des Servers
 
-- **Frühere Sicherung:** Beim Neueinrichten bleiben die bisherige Sicherung und der bisherige Tresor 30 Tage
-  (`E2ETresor.vorher`, `vorher_bis`) oder bis `work.e2e_backup.discard_previous`. Mit der früheren Passphrase liest
-  ein eingerichtetes Gerät die Sitzungen daraus ein (Seite „Ende-zu-Ende-Verschlüsselung“), die frühere Identität
-  nicht.
+- **Frühere Sicherung:** Beim Neueinrichten bleibt als frühere Sicherung die neueste Version mit Sitzungen und dazu
+  der Tresor, dessen Passphrase sie öffnet, 30 Tage (`E2ETresor.vorher`, `vorher_bis`) oder bis
+  `work.e2e_backup.discard_previous`. Mit der früheren Passphrase liest ein eingerichtetes Gerät die Sitzungen daraus
+  ein (Seite „Ende-zu-Ende-Verschlüsselung“), die frühere Identität nicht. Eine Version ohne Sitzungen entfällt beim
+  Anlegen der nächsten (sie stammt aus einer Einrichtung, die abbrach oder nie etwas gesichert hat); ohne frühere
+  Sicherung bleibt auch kein früherer Tresor. Bricht das Neueinrichten nach dem Anlegen der neuen Sicherung ab,
+  bleibt die bisherige 30 Tage ab dem Abbruch, und der nächste Versuch macht ihren Tresor zum früheren (#1943). War
+  schon ein früherer Tresor gemerkt, gilt stattdessen dessen Frist weiter (die Seite nennt sie).
+- **Abgebrochene Einrichtung (#1943):** Die Statusabfrage nennt `identitaet` und `tresor_veraltet`. Eine Identität
+  oder Sicherung ohne Tresor heißt, dass die Einrichtung nicht abgeschlossen wurde. Die Seite fragt dann nach dem
+  Passwort des Kontos und beginnt von vorn; der neue Versuch ersetzt, was der abgebrochene hinterlassen hat. Bricht
+  ein Neueinrichten ab, liegt der bisherige Tresor noch da: `tresor_veraltet` ist wahr, solange Identität oder
+  Sicherung jünger sind als er (die Einrichtung speichert ihn zuletzt). Wiederherstellen lässt sich dann nicht; die
+  Seite sagt das und führt zum Neueinrichten.
 - **Sicherung mit Hülle (#1940):** Der Browser legt Sicherungen mit dem Verfahren
   `de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2` an; eine solche Sicherung nimmt nur eingehüllte Sitzungen
   an (sonst 409 `huelle-noetig`). Der Server prüft die Form der Hülle (`huelle`, `v`, `iv`, `ciphertext`), öffnen kann
@@ -84,7 +94,8 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
   409 `huelle-offen`, und aus dem Aufruf bleibt nichts). Die Statusabfrage nennt `sicherung_huelle` und
   `sicherung_ungehuellt`. Das frühere Verfahren nimmt `work.e2e_backup.create` weiter an: Eine Seite, die über das
   Update hinweg offen war, hat die Identität schon hochgeladen, eine Ablehnung ließe die Einrichtung halb fertig
-  zurück. Eine solche Sicherung stellt der Browser um wie jede aus der Zeit davor.
+  zurück. Eine solche Sicherung stellt der Browser um wie jede aus der Zeit davor. Ablehnen lässt sich das frühere
+  Verfahren frühestens eine Version nach der Hülle.
 - **Ersetzen nur mit Passwort:** Eine bestehende Identität, Sicherung oder einen bestehenden Tresor ersetzt nur, wer
   das Passwort des Kontos mitschickt (`password`, sonst 403). Ein neues Gerät und eine neue Identität meldet der
   Server als Sicherheitshinweis auf der Kontoseite und per Mail.
@@ -122,10 +133,24 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
   „Schlüsselsicherung zusätzlich absichern“: Nach Eingabe der Passphrase (sie gilt als richtig, wenn sie den Tresor
   öffnet) liest es eingehüllte Sitzungen anderer Geräte ein, hüllt alle übrigen gesicherten Sitzungen ein und stellt
   die Sicherung um. Hat ein anderes Gerät der Person schon umgestellt, sichert dieses bis zur Eingabe nichts mehr;
-  Lesen und Schreiben von Kommentaren gehen weiter. Ein Gerät stellt nur die Sicherung um, die es selbst nutzt (Version
+  Lesen und Schreiben von Kommentaren gehen weiter. Darauf weist es nach dem Verschlüsseln eines Kommentars einmal je
+  Tab hin, mit der Seite als Ziel der Meldung (`sicherungHinweisen` in `kommentare.ts`, #1943). Ein Gerät stellt nur
+  die Sicherung um, die es selbst nutzt (Version
   aus der Bibliothek): Nach einem Neueinrichten auf einem anderen Gerät gehört sein Schlüssel der Hülle noch zur
   früheren Passphrase. Den Schlüssel der Hülle überschreibt ein zweiter offener Tab mit älterem Stand nicht
   (`lokalSchreiben`).
+- Einrichten und Wiederherstellen (#1943): Ein neues Gerät steht im Browser „im Aufbau“, an einem eigenen Platz
+  (`lokal.ts`), bis der Tresor gespeichert bzw. die Wiederherstellung durch ist. Ein schon eingerichtetes Gerät
+  dieses Browsers bleibt bis dahin, wie es ist, und weicht erst dem fertigen. Scheitert vorher ein Schritt (auch:
+  falsches Passwort), verwirft der Browser das neue Gerät. Bleibt es zurück (Tab geschlossen), entfernt der nächste
+  Versuch es auf dem Server und im Browser. Einrichten und Wiederherstellen laufen je Browser nur in einem Tab (Web
+  Locks). Mit dem gespeicherten Tresor steht die Einrichtung: Scheitert danach noch ein Schritt, zeigt die Seite die
+  Passphrase trotzdem, und das nächste Öffnen oder Senden holt ihn nach. Bleibt offen, ob der Tresor gespeichert ist
+  (keine Antwort, Nachfrage ohne Ergebnis), verwirft der Browser nichts: Die Seite hält den Abschluss, und „Erneut
+  versuchen“ führt ihn zu Ende.
+- Neue Identität: `work.e2e_identity.upload` nimmt einen anderen Hauptschlüssel nur zusammen mit Selbst- und
+  Nutzer-Signierschlüssel an. Die bisherigen hat der alte Hauptschlüssel beglaubigt; an den neuen Zeilen erkennt der
+  Server ein Neueinrichten, das vor dem Tresor abbrach (`tresor_veraltet`).
 - Bestätigen: per Emoji-Vergleich (`vergleich.ts`) oder nach dem Vergleich der Sicherheitsnummer. Beim
   Emoji-Vergleich öffnen beide die Seite; wer anfragt, schickt `m.key.verification.request` an jedes Gerät der anderen
   Person, das erste Gerät, das annimmt, zählt (die übrigen Anfragen zieht der Browser zurück). Die Anfragende startet
@@ -159,7 +184,8 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
   WhiteNoise mit `application/wasm` aus; geladen wird es nur auf Seiten mit verschlüsselten Inhalten.
 - Zeitplan `apps.work.schedules.e2e_fruehere_sicherungen_loeschen` (alle `WORK_E2E_CLEANUP_INTERVAL_MINUTES`,
   Standard 360 Minuten): frühere Schlüsselsicherung und früheren Tresor nach dem Neueinrichten nach 30 Tagen löschen,
-  auch wenn die Person die Seite nicht mehr öffnet; ebenso Nachrichten an Geräte, die seit 30 Tagen niemand abgeholt
+  auch wenn die Person die Seite nicht mehr öffnet (eine frühere Sicherung ohne früheren Tresor 30 Tage nach dem
+  abgebrochenen Neueinrichten); ebenso Nachrichten an Geräte, die seit 30 Tagen niemand abgeholt
   hat (sonst blieben die Olm-Chiffrate eines Geräts, das nie wieder abruft, liegen).
 - Tests: `frontend/e2e/test/huelle.test.mjs` (`npm run test:e2e-huelle`, Hülle der Schlüsselsicherung ohne Browser),
   `apps/work/tests/test_befehle_e2e.py`, `test_e2e_antraege.py`, `test_e2e_vorbereitung.py` (Server),

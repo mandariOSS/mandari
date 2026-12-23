@@ -1,4 +1,12 @@
 {
   "erklaerung": "Befristete Ausnahmen für pip-audit (Django-Anwendung und Ingestor). Nur für Meldungen ohne korrigierte Version, deren betroffener Teil bei uns nicht läuft. Eine Korrektur nur als Vorabversion (rc) zählt nicht. Sobald es eine endgültige korrigierte Version gibt, scheitert die Prüfung trotz Ausnahme. Prüfung: scripts/pip_audit_pruefen.py",
-  "ausnahmen": []
+  "ausnahmen": [
+    {
+      "kennung": "GHSA-rr9w-vmjp-9cg9",
+      "aliase": ["CVE-2026-137940"],
+      "paket": "pillow 13.0.0",
+      "grund": "Absturz durch Division bzw. Modulo mit -1 in ImageMath, mittel. mandari ruft ImageMath nirgends auf (geprüft über alle Python-Dateien, 23.12.2026). Eine korrigierte Version gibt es noch nicht; Update, sobald sie erscheint.",
+      "bis": "2027-01-31"
+    }
+  ]
 }
