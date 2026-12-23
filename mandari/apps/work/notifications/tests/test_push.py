@@ -25,6 +25,7 @@ from apps.events.models import Task as TaskRow
 from apps.events.task_runner import run_pending
 from apps.events.tasks_backend import JournalBackend
 from apps.tenants.models import Membership
+from apps.work.befehle import push as push_befehle
 from apps.work.notifications import push
 from apps.work.notifications.models import (
     CONFIGURABLE_TYPES,
@@ -178,6 +179,44 @@ def test_laufender_auftrag_loescht_nicht_das_geraet_der_naechsten_person(
     assert neu.pk == geladen.pk
     assert push._abgeben(geladen, {"thema": "x"}, eilig=False, ttl=60) is False
     assert PushGeraet.objects.get().user == andere.user
+
+
+@pytest.mark.parametrize("aktion", ["aendern", "entfernen"])
+def test_befehl_wirkt_nicht_auf_das_geraet_der_naechsten_person(
+    org: Any, mitglied: Any, make_member: Any, monkeypatch: pytest.MonkeyPatch, aktion: str
+) -> None:
+    """Die Kennung steht für den Browser: Wechselt die Person zwischen Laden und Schreiben, bleibt ihre Wahl unberührt."""
+    client, browser = _client(mitglied.user), Browser()
+    geladen = _einrichten(client, org, browser)
+    andere = make_member(org, ["dashboard.view"], email="andere@example.org")
+    _einrichten(_client(andere.user), org, browser)
+    monkeypatch.setattr(push_befehle, "_geraet", lambda kontext: geladen)
+    assert _post(client, org, aktion=aktion, geraet=str(geladen.pk), inhalt_zeigen=True).status_code == 404
+    neu = PushGeraet.objects.get()
+    assert (neu.pk, neu.user, neu.inhalt_zeigen) == (geladen.pk, andere.user, False)
+
+
+def test_mitteilung_geht_nicht_an_die_naechste_person_im_selben_browser(
+    org: Any, mitglied: Any, make_member: Any, monkeypatch: pytest.MonkeyPatch, dienst: Pushdienst
+) -> None:
+    """Die Anmeldung ist geprüft, die Mitteilung fertig, dann wechselt die Person: Sie geht nicht mehr hinaus."""
+    browser = Browser()
+    geraet = _einrichten(_client(mitglied.user), org, browser)
+    andere = make_member(org, ["dashboard.view"], email="andere@example.org")
+    naechste, echt = _client(andere.user), push.anmeldung_gilt
+
+    def geprueft_dann_wechsel(sitzung: Any, user: Any) -> bool:
+        gilt = echt(sitzung, user)
+        monkeypatch.setattr(push, "anmeldung_gilt", echt)
+        _einrichten(naechste, org, browser)
+        return gilt
+
+    notification = _melden(mitglied)
+    dienst.anfragen.clear()
+    monkeypatch.setattr(push, "anmeldung_gilt", geprueft_dann_wechsel)
+    assert push._abgeben(geraet, push.nutzlast([notification], geraet), eilig=False, ttl=60) is False
+    assert push.probe(str(geraet.pk), str(mitglied.user.pk)) is False, "auch die Probe gilt der Person"
+    assert dienst.anfragen == [] and PushGeraet.objects.get().user == andere.user
 
 
 def test_nur_eigene_geraete(org: Any, mitglied: Any, make_member: Any) -> None:
@@ -371,6 +410,24 @@ def test_geaendertes_passwort_beendet_die_mitteilungen(org: Any, mitglied: Any, 
     mitglied.user.save()
     _melden(mitglied)
     assert dienst.anfragen == [] and not PushGeraet.objects.exists()
+
+
+def test_eigener_passwortwechsel_beendet_nur_die_anderen_geraete(
+    org: Any, mitglied: Any, dienst: Pushdienst, rf: Any
+) -> None:
+    """Wer das Passwort in mandari ändert, bleibt hier angemeldet, also auch dieses Gerät; alle anderen enden."""
+    hier, anderswo = _client(mitglied.user), _client(mitglied.user)
+    geraet = _einrichten(hier, org, Browser(f"{ZIEL}hier"))
+    _einrichten(anderswo, org, Browser(f"{ZIEL}anderswo"))
+    mitglied.user.set_password("Ein-anderes-Passwort-2026")
+    mitglied.user.save()
+    anfrage = rf.post("/")
+    anfrage.session, anfrage.user = hier.session, mitglied.user
+    SessionService.keep_session_after_password_change(anfrage, mitglied.user)
+    anfrage.session.save()
+    _melden(mitglied)
+    assert [str(a.url) for a in dienst.anfragen] == [f"{ZIEL}hier"]
+    assert PushGeraet.objects.get() == geraet
 
 
 def test_erloschenes_abonnement_entfernt_das_geraet(org: Any, mitglied: Any, dienst: Pushdienst) -> None:

@@ -356,6 +356,21 @@ def test_gibt_die_warteschlange_auf_kommt_eine_neue_mail(journal: JournalBackend
     assert zustellung.buendeln(spaeter)["mails"] == 0
 
 
+def test_wartende_auftraege_halten_die_wiederaufnahme_nicht_auf(
+    journal: JournalBackend, mitglied: Any, org: Any, make_member: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Die ältesten warten noch auf den Mailserver, der Auftrag einer jüngeren ist tot: Sie kommt trotzdem an die Reihe."""
+    monkeypatch.setattr(zustellung, "EMPFAENGER_JE_LAUF", 1)
+    _melden(mitglied, "Wartet noch")
+    andere = make_member(org, ["dashboard.view"], email="andere@example.org")
+    tot = _melden(andere, "Auftrag tot")
+    TaskRow.objects.filter(idempotency_key__endswith=str(tot.pk)).update(status="tot")
+    spaeter = timezone.now() + zustellung.ERNEUT_NACH + timedelta(seconds=1)
+    assert zustellung.buendeln(spaeter) == {"mails": 1, "benachrichtigungen": 1, "gelesen": 0}
+    tot.refresh_from_db()
+    assert tot.email_buendel not in (None, tot.pk)
+
+
 @pytest.mark.parametrize("werte", [{"email_digest": "never"}, {"email_enabled": False}])
 def test_keine_mail_gewuenscht(mitglied: Any, werte: dict[str, Any]) -> None:
     _prefs(mitglied, **werte)
@@ -507,6 +522,33 @@ def test_wartende_mail_im_postausgang_gelesen_oder_abbestellt(
     assert zustellung.buendeln() == {"mails": 1, "benachrichtigungen": 1, "gelesen": 0}, "der Rest kommt neu"
     run_pending()
     assert [m.subject for m in mail.outbox] == [f"Sitzung ({mitglied.organization.name})"]
+
+
+@pytest.mark.parametrize("anzahl", [1, 2])
+def test_ruhezeit_beginnt_waehrend_die_mail_im_postausgang_wartet(
+    journal: JournalBackend, settings: Any, mitglied: Any, anzahl: int
+) -> None:
+    settings.MAIL_QUEUE = ["work.benachrichtigung"]
+    digest = "instant" if anzahl == 1 else "daily"
+    _prefs(mitglied, email_digest=digest)
+    for nummer in range(anzahl):
+        _melden(mitglied, f"Meldung {nummer}")
+    if anzahl > 1:
+        _faellig_machen(mitglied)
+        zustellung.buendeln()
+    assert run_pending(limit=1) == 1
+    assert Notification.objects.filter(email_sent=True).count() == anzahl, "liegt im Postausgang"
+
+    _ruhezeit_laeuft(mitglied, email_digest=digest)
+    run_pending()
+    assert mail.outbox == [] and not Notification.objects.filter(email_sent=True).exists()
+    assert Notification.objects.filter(email_ab__gt=timezone.now()).count() == anzahl
+
+    _prefs(mitglied, quiet_hours_enabled=False)
+    _faellig_machen(mitglied)
+    assert zustellung.buendeln()["benachrichtigungen"] == anzahl
+    run_pending()
+    assert len(mail.outbox) == 1 and all(f"Meldung {n}" in mail.outbox[0].body for n in range(anzahl))
 
 
 def test_deaktivierte_person_bekommt_keine_zusammenfassung(mitglied: Any) -> None:

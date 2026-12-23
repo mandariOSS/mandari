@@ -7,7 +7,7 @@ Ein älteres Image kennt die Tabelle nicht. Ohne diese Regel schlügen dort das 
 sobald ein Gerät eingerichtet ist. Das neue Image löscht wie gewohnt über Django mit. Djangos ``DB_CASCADE`` scheidet aus:
 Konto und Anmeldung verweisen selbst mit Python-Löschregeln (``fields.E323``), wie in ``session/0062``. Eigene Migration,
 weil Django die Fremdschlüssel einer neuen Tabelle erst am Ende ihrer Migration anlegt. Rückwärts ist nichts zu tun (die
-Tabelle entfällt mit 0127). Nicht ``elidable``: Beim Zusammenfassen der Migrationen muss der Schritt erhalten bleiben.
+Tabelle entfällt mit 0128). Nicht ``elidable``: Beim Zusammenfassen der Migrationen muss der Schritt erhalten bleiben.
 """
 
 from django.db import migrations
@@ -37,7 +37,7 @@ def mitloeschen(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("work", "0127_push_geraet"),
+        ("work", "0128_push_geraet"),
     ]
 
     operations = [

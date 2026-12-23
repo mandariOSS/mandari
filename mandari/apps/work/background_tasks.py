@@ -46,36 +46,22 @@ def benachrichtigungsmail_zustellen(schluessel: str) -> bool:
 
     Eine Benachrichtigungsmail wartet im Postausgang, solange Warteschlange und Wiederholungen dauern. Sie geht nur
     raus, wenn es die Benachrichtigung noch gibt, die Empfängerin sie noch bekommen darf und noch bekommen will
-    (``zustellung.noch_zustellen``: gelesen, abbestellt, Bezug verloren). Eine Mail dieser Art ohne Schlüssel einer
+    (``zustellung.noch_zustellen``: gelesen, abbestellt, Bezug verloren), und nicht in ihrer Ruhezeit. Eine Mail dieser Art ohne Schlüssel einer
     Benachrichtigung hat keinen Bezug, den es zu prüfen gäbe. Bei einer Sammelmail gilt die Prüfung für jede enthaltene
     Benachrichtigung (``zustellung.buendel_zustellen``, Issue #1987).
     """
     from django.core.exceptions import ValidationError
 
-    from apps.work.notifications.models import Notification, NotificationPreference
-    from apps.work.notifications.zustellung import buendel_zustellen, noch_zustellen
+    from apps.work.notifications.zustellung import buendel_zustellen, einzelne_zustellen
 
     if not schluessel.startswith(SCHLUESSEL):
         return True
     try:
         if schluessel.startswith(SCHLUESSEL_BUENDEL):
             return buendel_zustellen(schluessel.removeprefix(SCHLUESSEL_BUENDEL))
-        notification = (
-            Notification.objects.select_related("recipient__user")
-            .filter(pk=schluessel.removeprefix(SCHLUESSEL))
-            .first()
-        )
+        return einzelne_zustellen(schluessel.removeprefix(SCHLUESSEL))
     except (ValueError, ValidationError):
         return False
-    if notification is None:
-        logger.info("Notification email dropped before delivery, notification no longer exists")
-        return False
-    prefs = NotificationPreference.objects.filter(membership=notification.recipient).first()
-    grund = noch_zustellen(notification, prefs)
-    if grund is not None:
-        logger.info("Notification email %s dropped before delivery, %s", notification.pk, grund)
-        return False
-    return True
 
 
 @task(queue_name="mail")
@@ -165,11 +151,11 @@ def push_nach_ruhezeit(membership_id: str, seit: str, ende: str) -> int:
 
 
 @task(queue_name="mail")
-def push_probe(geraet_id: str) -> bool:
-    """Probemitteilung an ein eigenes Gerät (Issue #1987)."""
+def push_probe(geraet_id: str, user_id: str) -> bool:
+    """Probemitteilung an ein Gerät dieser Person (Issue #1987)."""
     from apps.work.notifications import push
 
-    return push.probe(geraet_id)
+    return push.probe(geraet_id, user_id)
 
 
 @task()

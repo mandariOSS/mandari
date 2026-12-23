@@ -9,7 +9,8 @@
  *
  * Kommt die Person über eine Push-Mitteilung oder eine E-Mail (`?benachrichtigung=<kennung>`, Issue #1987), gilt die
  * Benachrichtigung als gelesen. Trifft eine Push-Mitteilung ein, während die Seite vorn ist, fragt sie sofort ab. Hat
- * das geklappt, zeigt der Service Worker (templates/pwa/sw.js) keine eigene.
+ * das geklappt, zeigt der Service Worker (templates/pwa/sw.js) keine eigene. Scheitert das Markieren am Netz oder am
+ * Server, bleibt es für diesen Tab vorgemerkt und folgt mit den nächsten Abfragen, auch auf der nächsten Seite.
  */
 
 (function() {
@@ -18,8 +19,11 @@
     const CONFIG = {
         pollInterval: 10000,  // Abstand der Abfragen in Millisekunden
         limit: 5,             // so viele liefert der Server höchstens je Abfrage
-        abrufFrist: 8000,     // danach gilt ein Abruf als gescheitert, vor dem nächsten
+        abrufFrist: 8000,     // danach gilt eine Anfrage als gescheitert, vor der nächsten
     };
+
+    /** Kennung einer Benachrichtigung (UUID) */
+    const KENNUNG = /^[0-9a-f-]{36}$/;
 
     let pollingInterval = null;
     let lastCount = 0;
@@ -29,6 +33,9 @@
     let merker;
     // Ein Abruf zur Zeit: Zwei gleichzeitige Antworten könnten sich überholen
     let laufend = null;
+    // Geöffnete Benachrichtigungen, die der Server noch nicht als gelesen kennt
+    let ungemeldet = new Set();
+    let meldet = false;
 
     function init() {
         const container = document.querySelector('[data-org-slug]');
@@ -44,6 +51,7 @@
         if (!orgSlug) {
             return;
         }
+        ungemeldet = new Set(ungemeldetLesen());
         geoeffnet(window.location.href, true);
         startPolling();
         document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -64,12 +72,74 @@
             ziel.searchParams.delete('benachrichtigung');
             window.history.replaceState(window.history.state, '', ziel.pathname + ziel.search + ziel.hash);
         }
-        if (!/^[0-9a-f-]{36}$/.test(kennung)) return;
+        if (!KENNUNG.test(kennung)) return;
+        ungemeldet.add(kennung);
+        gelesenMelden();
+    }
+
+    function ungemeldetName() {
+        return `mandari:gelesen-offen:${konto}:${orgSlug}`;
+    }
+
+    function ungemeldetLesen() {
+        try {
+            const liste = JSON.parse(window.sessionStorage.getItem(ungemeldetName()) || '[]');
+            return Array.isArray(liste) ? liste.filter((kennung) => KENNUNG.test(kennung)) : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function ungemeldetMerken() {
+        try {
+            if (ungemeldet.size) window.sessionStorage.setItem(ungemeldetName(), JSON.stringify([...ungemeldet]));
+            else window.sessionStorage.removeItem(ungemeldetName());
+        } catch (e) {
+            // Speicher gesperrt: Es bleibt für diese Seite vorgemerkt
+        }
+    }
+
+    /** Vorgemerktes als gelesen melden. Hat der Server geantwortet, folgen Glocke und Seitentitel gleich. */
+    async function gelesenMelden() {
+        if (meldet) return;
+        meldet = true;
+        let erledigt = false;
+        ungemeldetMerken();
+        for (const kennung of ungemeldet) {
+            if (await alsGelesen(kennung)) {
+                ungemeldet.delete(kennung);
+                erledigt = true;
+            }
+        }
+        ungemeldetMerken();
+        meldet = false;
+        if (erledigt) await neuAbrufen();
+    }
+
+    /** `false`, wenn ein neuer Versuch lohnt: kein Netz oder ein Fehler des Servers */
+    async function alsGelesen(kennung) {
         const token = document.querySelector('meta[name="csrf-token"]');
-        fetch(`/work/${orgSlug}/notifications/${kennung}/mark-read/`, {
-            method: 'POST',
-            headers: { 'X-CSRFToken': token ? token.content : '' },
-        }).then(poll).catch(() => {});
+        try {
+            const response = await anfrage(`/work/${orgSlug}/notifications/${kennung}/mark-read/`, {
+                method: 'POST',
+                headers: { 'X-CSRFToken': token ? token.content : '' },
+            });
+            return response.status < 500;
+        } catch (error) {
+            return false;
+        }
+    }
+
+    /** Anfrage mit Frist: Bleibt eine Antwort aus, stünden sonst alle weiteren still */
+    async function anfrage(adresse, angaben, lesen) {
+        const abbruch = new AbortController();
+        const frist = setTimeout(() => abbruch.abort(), CONFIG.abrufFrist);
+        try {
+            const response = await fetch(adresse, { ...angaben, signal: abbruch.signal });
+            return lesen ? await lesen(response) : response;
+        } finally {
+            clearTimeout(frist);
+        }
     }
 
     function nachrichtVomServiceWorker(event) {
@@ -90,13 +160,23 @@
             poll();
             return false;
         }
+        return neuAbrufen();
+    }
+
+    /** Abruf, der sicher erst jetzt beginnt: Einer, der schon unterwegs ist, kennt den neuen Stand vielleicht nicht */
+    async function neuAbrufen() {
         while (laufend) await laufend;
         return poll();
     }
 
     function startPolling() {
         if (pollingInterval) return;
-        pollingInterval = setInterval(poll, CONFIG.pollInterval);
+        pollingInterval = setInterval(takt, CONFIG.pollInterval);
+        poll();
+    }
+
+    function takt() {
+        if (ungemeldet.size) gelesenMelden();
         poll();
     }
 
@@ -158,19 +238,17 @@
     }
 
     async function abrufen() {
-        // Bleibt eine Antwort aus, endet der Abruf nach der Frist; sonst stünden alle weiteren still
-        const abbruch = new AbortController();
-        const frist = setTimeout(() => abbruch.abort(), CONFIG.abrufFrist);
         const gemerkt = standLesen();
         const since = gemerkt ? `?since=${encodeURIComponent(gemerkt)}` : '';
         try {
-            const response = await fetch(`/work/${orgSlug}/notifications/latest/${since}`, { signal: abbruch.signal });
-            return response.ok && handleNotificationUpdate(await response.json());
+            return await anfrage(
+                `/work/${orgSlug}/notifications/latest/${since}`,
+                {},
+                async (response) => response.ok && handleNotificationUpdate(await response.json())
+            );
         } catch (error) {
             console.error('Notifications: Polling error', error);
             return false;
-        } finally {
-            clearTimeout(frist);
         }
     }
 

@@ -112,14 +112,20 @@ async function abonnements(): Promise<PushManager> {
   return (await Promise.race([navigator.serviceWorker.ready, frist])).pushManager
 }
 
+/** Hat dieses Konto das Abonnement hier eingerichtet? */
+async function eigeneAdresse(konto: string, abo: PushSubscription): Promise<boolean> {
+  return merkerLesen(konto)?.ziel === (await pruefsumme(abo.endpoint))
+}
+
 /** Abonnement beim Pushdienst des Browsers holen oder anlegen und dem Server nennen. */
 async function anmelden(adresse: string, konto: string, bekannt: Geraetestand): Promise<Geraetestand> {
   const schluessel = ausBase64url(bekannt.schluessel ?? '')
   const pushManager = await abonnements()
   let abo = await pushManager.getSubscription()
-  if (abo && !gleich(abo.options.applicationServerKey, schluessel)) {
-    // Mit dem Schlüssel einer früheren Installation angelegt: Der Pushdienst nähme unsere Mitteilungen nicht an
-    await abo.unsubscribe()
+  if (abo && !(gleich(abo.options.applicationServerKey, schluessel) && (await eigeneAdresse(konto, abo)))) {
+    // Mit dem Schlüssel einer früheren Installation angelegt: Der Pushdienst nähme unsere Mitteilungen nicht an. Oder
+    // von einem anderen Konto in diesem Browser: Was dorthin noch unterwegs ist, soll hier nicht erscheinen.
+    await abo.unsubscribe().catch(() => undefined)
     abo = null
   }
   try {
@@ -179,7 +185,7 @@ export async function erneuern(adresse: string, konto: string): Promise<void> {
   const bekannt = await stand(adresse)
   if (!bekannt.angeboten) return
   const abo = await (await abonnements()).getSubscription()
-  const unveraendert = abo !== null && (await pruefsumme(abo.endpoint)) === merker.ziel
+  const unveraendert = abo !== null && (await eigeneAdresse(konto, abo))
   if (bekannt.geraet && unveraendert) return
   if (!bekannt.geraet && unveraendert && bekannt.anmeldung === merker.anmeldung) {
     merkerSchreiben(konto, null)
@@ -198,21 +204,33 @@ export function erneuert(): Promise<void> {
   return pruefung
 }
 
+/** Weicht das Abonnement des Browsers von dem ab, das dieses Konto hier eingerichtet hat? Fragt nur den Browser. */
+async function adresseGewechselt(konto: string): Promise<boolean> {
+  if (!merkerLesen(konto) || moeglichkeit() !== 'moeglich' || Notification.permission !== 'granted') return false
+  const abo = await (await abonnements()).getSubscription()
+  return abo === null || !(await eigeneAdresse(konto, abo))
+}
+
 /**
- * Einmal je Tab und Anmeldung prüfen, ob das Gerät noch eingerichtet ist (Work-Seiten, `data-org-slug`, `data-konto` und
- * `data-anmeldung` am `body`). Gelang die Prüfung nicht, etwa ohne Netz, holt die nächste Seite sie nach.
+ * Einmal je Tab und Anmeldung beim Server prüfen, ob das Gerät noch eingerichtet ist (Work-Seiten, `data-org-slug`,
+ * `data-konto` und `data-anmeldung` am `body`). Gelang die Prüfung nicht, etwa ohne Netz, holt die nächste Seite sie nach.
+ * Danach fragt jede Seite nur noch den Browser: Er darf die Adresse des Abonnements jederzeit wechseln.
  */
 export function installPushErneuern(): void {
   const { orgSlug, konto, anmeldung } = document.body.dataset
   if (!orgSlug || !konto) return
-  const geprueft = `${konto}:${anmeldung ?? ''}`
+  const merkmal = `${konto}:${anmeldung ?? ''}`
+  let geprueft = false
   try {
-    if (window.sessionStorage.getItem(ERNEUERT) === geprueft) return
+    geprueft = window.sessionStorage.getItem(ERNEUERT) === merkmal
   } catch {
     return
   }
-  pruefung = erneuern(`/work/${orgSlug}/notifications/geraet/`, konto)
-    .then(() => window.sessionStorage.setItem(ERNEUERT, geprueft))
-    // Ohne Meldung: Die Person hat gerade nichts getan, die Einstellungen zeigen den Stand
-    .catch(() => undefined)
+  const pruefen = async () => {
+    if (geprueft && !(await adresseGewechselt(konto))) return
+    await erneuern(`/work/${orgSlug}/notifications/geraet/`, konto)
+    window.sessionStorage.setItem(ERNEUERT, merkmal)
+  }
+  // Ohne Meldung: Die Person hat gerade nichts getan, die Einstellungen zeigen den Stand
+  pruefung = pruefen().catch(() => undefined)
 }

@@ -30,6 +30,7 @@ import logging
 import uuid
 from collections.abc import Sequence
 from datetime import datetime, time, timedelta
+from itertools import batched
 from typing import Any, Final, cast
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -258,30 +259,32 @@ def _gescheiterte_vormerken(jetzt: datetime) -> None:
     Was einer Mail zugeordnet, aber nicht versendet ist und keinen Auftrag mehr hat, wartet wieder auf den Lauf: Der
     Mailserver war zu lange nicht erreichbar, oder ohne Worker wiederholt niemand. Nach ``AUFGEBEN_NACH`` steht es nur
     noch in mandari. An den Postausgang Übergebenes gilt als versendet (``senden``), um dessen Wiederholung kümmert er sich.
+
+    Ohne Obergrenze: Solange der Mailserver schweigt, warten die ältesten auf ihren Auftrag; sie dürfen den jüngeren, deren
+    Auftrag tot ist, nicht den Platz nehmen.
     """
     from apps.events.tasks_backend import pending_keys
     from apps.work.background_tasks import benachrichtigungen_mailen, send_notification_email_task
 
-    zeilen = list(
+    zeilen = Notification.objects.filter(
+        email_buendel__isnull=False,
+        email_sent=False,
+        email_ab__gt=jetzt - AUFGEBEN_NACH,
+        email_ab__lte=jetzt - ERNEUT_NACH,
+    ).only("pk", "event_key", "email_buendel")
+    for schritt in batched(list(zeilen), EMPFAENGER_JE_LAUF):
+        einzeln = {
+            _einzelschluessel(zeile): zeile.email_buendel for zeile in schritt if zeile.email_buendel == zeile.pk
+        }
+        gesammelt = {
+            str(zeile.email_buendel): zeile.email_buendel for zeile in schritt if zeile.email_buendel != zeile.pk
+        }
+        for auftrag, buendel in ((send_notification_email_task, einzeln), (benachrichtigungen_mailen, gesammelt)):
+            for schluessel in pending_keys(cast(Any, auftrag), buendel):
+                del buendel[schluessel]
         Notification.objects.filter(
-            email_buendel__isnull=False,
-            email_sent=False,
-            email_ab__gt=jetzt - AUFGEBEN_NACH,
-            email_ab__lte=jetzt - ERNEUT_NACH,
-        )
-        .only("pk", "event_key", "email_buendel")
-        .order_by("email_ab")[:EMPFAENGER_JE_LAUF]
-    )
-    if not zeilen:
-        return
-    einzeln = {_einzelschluessel(zeile): zeile.email_buendel for zeile in zeilen if zeile.email_buendel == zeile.pk}
-    gesammelt = {str(zeile.email_buendel): zeile.email_buendel for zeile in zeilen if zeile.email_buendel != zeile.pk}
-    for auftrag, buendel in ((send_notification_email_task, einzeln), (benachrichtigungen_mailen, gesammelt)):
-        for schluessel in pending_keys(cast(Any, auftrag), buendel):
-            del buendel[schluessel]
-    Notification.objects.filter(email_buendel__in=[*einzeln.values(), *gesammelt.values()], email_sent=False).update(
-        email_buendel=None
-    )
+            email_buendel__in=[*einzeln.values(), *gesammelt.values()], email_sent=False
+        ).update(email_buendel=None)
 
 
 def buendeln(jetzt: datetime | None = None) -> dict[str, int]:
@@ -371,13 +374,39 @@ def buendel_senden(kennung: str) -> int:
     return len(offen)
 
 
+def _neu_vormerken(kennungen: Sequence[Any], ab: datetime | None) -> None:
+    """Einträge einer verworfenen Mail aus ihr lösen: neu geplant zu ``ab``, bei ``None`` ohne Mail."""
+    Notification.objects.filter(pk__in=kennungen).update(
+        email_ab=ab, email_buendel=None, email_sent=False, email_sent_at=None
+    )
+
+
+def einzelne_zustellen(kennung: str) -> bool:
+    """Prüfung des Postausgangs vor jedem Versuch: Darf die Mail zu einer einzelnen Benachrichtigung noch hinaus?"""
+    notification = Notification.objects.select_related("recipient__user").filter(pk=kennung).first()
+    if notification is None:
+        logger.info("Notification email dropped before delivery, notification no longer exists")
+        return False
+    prefs = NotificationPreference.objects.filter(membership=notification.recipient).first()
+    grund = noch_zustellen(notification, prefs)
+    if grund is not None:
+        logger.info("Notification email %s dropped before delivery, %s", notification.pk, grund)
+        return False
+    ende = ruhezeit_ende(prefs)
+    if ende is not None:
+        # Die Ruhezeit begann, während die Mail wartete (etwa auf den Mailserver): Sie kommt danach mit der nächsten
+        _neu_vormerken([notification.pk], ende)
+        return False
+    return True
+
+
 def buendel_zustellen(schluessel: str) -> bool:
     """
     Prüfung des Postausgangs vor jedem Versuch: Darf die Sammelmail ``<kennung>:<anzahl>`` so noch hinaus?
 
     Hat die Person einen Eintrag inzwischen gelesen, die Art abbestellt oder den Bezug verloren oder ist einer gelöscht
     (dann fehlt er in der Anzahl), wird die ganze Mail verworfen und der Rest neu vorgemerkt: Eine fertige Mail lässt sich
-    nicht kürzen.
+    nicht kürzen. Hat inzwischen die Ruhezeit begonnen, kommt sie danach neu.
     """
     kennung, _, anzahl = schluessel.partition(":")
     zeilen = list(Notification.objects.filter(email_buendel=kennung).select_related("recipient__user"))
@@ -385,12 +414,12 @@ def buendel_zustellen(schluessel: str) -> bool:
         return False
     prefs = NotificationPreference.objects.filter(membership=zeilen[0].recipient).first()
     entfallen = [zeile.pk for zeile in zeilen if noch_zustellen(zeile, prefs) is not None]
-    if not entfallen and str(len(zeilen)) == anzahl:
+    ende = ruhezeit_ende(prefs)
+    if ende is None and not entfallen and str(len(zeilen)) == anzahl:
         return True
     rest = [zeile.pk for zeile in zeilen if zeile.pk not in entfallen]
-    neu: dict[str, Any] = {"email_buendel": None, "email_sent": False, "email_sent_at": None}
-    Notification.objects.filter(pk__in=entfallen).update(email_ab=None, **neu)
-    Notification.objects.filter(pk__in=rest).update(email_ab=ruhezeit_ende(prefs) or timezone.now(), **neu)
+    _neu_vormerken(entfallen, None)
+    _neu_vormerken(rest, ende or timezone.now())
     logger.info("Sammelmail %s verworfen, %s Benachrichtigung(en) neu vorgemerkt", kennung, len(rest))
     return False
 

@@ -298,12 +298,12 @@ def nutzlast(offen: Sequence[Notification], geraet: PushGeraet) -> dict[str, Any
 # ---------------------------------------------------------------------------
 
 
-def _entfernen(geraet: PushGeraet) -> None:
+def _unveraendert(geraet: PushGeraet) -> Any:
     """
-    Gerät löschen, wie es geprüft wurde. Hat inzwischen eine andere Anmeldung in diesem Browser Mitteilungen eingeschaltet,
-    trägt ihr Eintrag dieselbe Kennung und bleibt.
+    Das Gerät, wie es geladen und geprüft wurde. Hat inzwischen eine andere Anmeldung in diesem Browser Mitteilungen
+    eingeschaltet, trägt ihr Eintrag dieselbe Kennung; er ist hier nicht gemeint.
     """
-    PushGeraet.objects.filter(pk=geraet.pk, sitzung_id=geraet.sitzung_id).delete()
+    return PushGeraet.objects.filter(pk=geraet.pk, sitzung_id=geraet.sitzung_id)
 
 
 def _abgeben(geraet: PushGeraet, daten: dict[str, Any], *, eilig: bool, ttl: int) -> bool:
@@ -311,7 +311,10 @@ def _abgeben(geraet: PushGeraet, daten: dict[str, Any], *, eilig: bool, ttl: int
     if isinstance(geraet.abo, UnlesbarJSON):
         raise webpush.PushFehlgeschlagenError("Personenschlüssel gerade nicht zu haben")
     if not geraet.abo or not anmeldung_gilt(geraet.sitzung, geraet.user):
-        _entfernen(geraet)
+        _unveraendert(geraet).delete()
+        return False
+    # Unmittelbar vor dem Versand: Gehört der Browser jetzt einer anderen Person, bekäme sie eine Mitteilung der vorigen
+    if not _unveraendert(geraet).exists():
         return False
     try:
         webpush.senden(
@@ -323,13 +326,13 @@ def _abgeben(geraet: PushGeraet, daten: dict[str, Any], *, eilig: bool, ttl: int
         )
     except webpush.AboErloschenError as exc:
         logger.info("Push-Gerät %s entfernt, Abonnement erloschen (%s)", geraet.pk, exc)
-        _entfernen(geraet)
+        _unveraendert(geraet).delete()
         return False
     except webpush.AboUngueltigError:
         # Der Pushdienst steht nicht (mehr) auf der Liste dieser Installation
         logger.warning("Push-Gerät %s: Pushdienst nicht zugelassen", geraet.pk)
         return False
-    PushGeraet.objects.filter(pk=geraet.pk).update(zuletzt_am=timezone.now())
+    _unveraendert(geraet).update(zuletzt_am=timezone.now())
     return True
 
 
@@ -374,9 +377,9 @@ def an_geraet(geraet_id: str, kennungen: Sequence[str], bis: datetime) -> bool:
     return _abgeben(geraet, nutzlast(offen, geraet), eilig=eilig, ttl=rest)
 
 
-def probe(geraet_id: str) -> bool:
-    """Auftrag: eine Probemitteilung an ein Gerät, damit die Person sieht, dass es klappt."""
-    geraet = PushGeraet.objects.select_related("user", "sitzung").filter(pk=geraet_id).first()
+def probe(geraet_id: str, user_id: str) -> bool:
+    """Auftrag: eine Probemitteilung an ein Gerät der Person, damit sie sieht, dass es klappt."""
+    geraet = PushGeraet.objects.select_related("user", "sitzung").filter(pk=geraet_id, user_id=user_id).first()
     if geraet is None or not aktiv():
         return False
     daten = {

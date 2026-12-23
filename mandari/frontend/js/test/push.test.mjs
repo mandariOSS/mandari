@@ -147,6 +147,18 @@ assert.deepEqual(aktionen(), ['einrichten'], 'ohne Probe')
 await push.erneuern(ADRESSE, 'konto-2')
 assert.deepEqual(aktionen(), [])
 
+// Schaltet es sie selbst ein, bekommt der Browser eine neue Adresse: Was zur bisherigen unterwegs ist, erscheint nicht mehr
+const vorige = browser.abo.endpoint
+await push.einschalten(ADRESSE, 'konto-2', await push.stand(ADRESSE))
+assert.deepEqual(aktionen(), ['einrichten', 'probe'])
+assert.notEqual(browser.abo.endpoint, vorige)
+// Und umgekehrt, wenn sich das erste Konto wieder anmeldet
+const andere = browser.abo.endpoint
+server.geraet = null
+await push.erneuern(ADRESSE, KONTO)
+assert.deepEqual(aktionen(), ['einrichten'])
+assert.notEqual(browser.abo.endpoint, andere)
+
 // Der Browser vergibt eine neue Adresse
 browser.abo = neuesAbo(new Uint8Array(65).fill(4))
 await push.erneuern(ADRESSE, KONTO)
@@ -209,6 +221,12 @@ assert.equal(await seiteOeffnen('a1'), 1)
 server.erreichbar = true
 assert.equal(await seiteOeffnen('a1'), 1, 'die erste Prüfung scheiterte, die nächste Seite holt sie nach')
 assert.equal(await seiteOeffnen('a1'), 0, 'danach nicht mehr')
+// Der Browser wechselt die Adresse, während der Tab offen bleibt: Das fällt auf der nächsten Seite auf
+browser.abo = neuesAbo(new Uint8Array(65).fill(4))
+assert.equal(await seiteOeffnen('a1'), 1)
+assert.deepEqual(aktionen(), ['einrichten'])
+assert.equal(server.geraet, browser.abo.endpoint)
+assert.equal(await seiteOeffnen('a1'), 0)
 // Abgemeldet und im selben Tab wieder angemeldet
 server.anmeldung = 's4'
 server.geraet = null
@@ -246,6 +264,17 @@ server.fehler = null
 karte.zeigen = true
 await karte.inhaltUmschalten()
 assert.equal(server.inhalt, true, 'nach einem Fehler geht es weiter')
+
+// Ausgeschaltet, während die Wahl noch unterwegs ist: Ihre Antwort schaltet die Anzeige nicht wieder ein
+aktionen()
+karte.zeigen = false
+const wahl = karte.inhaltUmschalten()
+const aus = karte.umschalten(false)
+karte.zeigen = true
+await Promise.all([wahl, aus, karte.inhaltUmschalten()])
+assert.deepEqual([karte.lage, karte.bekannt.geraet, server.geraet], ['aus', null, null])
+assert.equal(aktionen().at(-1), 'entfernen')
+assert.deepEqual([karte.beschaeftigt, karte.schaltet, karte.speichert], [false, false, false])
 
 // --- Klick auf eine Mitteilung (Service Worker) ------------------------------------------------------
 const ORT = 'https://mandari.example'

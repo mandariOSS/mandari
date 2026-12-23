@@ -10,6 +10,9 @@ Geräte für Push-Mitteilungen als Befehle (Issue #1987).
 Ein Gerät gehört der Person, nicht der Organisation; es genügt die aktive Mitgliedschaft (``EIGENES``), auch als Gast.
 Nur die Person selbst: Eine Anwendung könnte sich sonst an ihrer Stelle benachrichtigen lassen. Kein Eintrag im
 Prüfprotokoll der Organisation, es ändert sich nichts an ihren Daten.
+
+Die Kennung steht für den Browser, nicht für die Person (``push.kennung``). Schaltet dort gerade jemand anderes Mitteilungen
+ein, darf ein Befehl der vorigen Person nichts mehr bewirken: Jede Änderung nennt deshalb Gerät und Person zusammen.
 """
 
 from __future__ import annotations
@@ -67,8 +70,9 @@ def einrichten(kontext: Kontext) -> HandlerResult:
 def aendern(kontext: Kontext) -> HandlerResult:
     """Titel und Text auf dem Gerät zeigen oder nicht."""
     geraet = _geraet(kontext)
-    geraet.inhalt_zeigen = bool(kontext.inhalt["show_content"])
-    geraet.save(update_fields=["inhalt_zeigen"])
+    eigenes = PushGeraet.objects.filter(pk=geraet.pk, user=kontext.person)
+    if not eigenes.update(inhalt_zeigen=bool(kontext.inhalt["show_content"])):
+        raise CommandError.of(404, "nicht-gefunden", UNBEKANNT)
     return kontext.quittung(geraet)
 
 
@@ -76,9 +80,9 @@ def aendern(kontext: Kontext) -> HandlerResult:
 def entfernen(kontext: Kontext) -> HandlerResult:
     """Mitteilungen auf dem Gerät beenden."""
     geraet = _geraet(kontext)
-    quittung = kontext.quittung(geraet)
-    geraet.delete()
-    return quittung
+    if not PushGeraet.objects.filter(pk=geraet.pk, user=kontext.person).delete()[0]:
+        raise CommandError.of(404, "nicht-gefunden", UNBEKANNT)
+    return kontext.quittung(geraet)
 
 
 @befehl(PROBE, recht=EIGENES, nur_person=NUR_PERSON)
@@ -89,5 +93,5 @@ def probe(kontext: Kontext) -> HandlerResult:
     if not push.aktiv():
         raise CommandError.rule(NICHT_ANGEBOTEN)
     geraet = _geraet(kontext)
-    cast(Any, push_probe).enqueue(str(geraet.pk))
+    cast(Any, push_probe).enqueue(str(geraet.pk), str(geraet.user_id))
     return kontext.quittung(geraet)

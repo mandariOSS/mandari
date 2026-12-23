@@ -272,7 +272,7 @@ class Notification(Mandantenbezug, models.Model):
             models.Index(fields=["recipient", "is_read", "-created_at"]),
             models.Index(fields=["recipient", "notification_type"]),
             models.Index(fields=["created_at"]),
-            # Teilindizes der Zustellung (work/0126, CONCURRENTLY angelegt): noch nicht Versendetes; letzte Mail je Person
+            # Teilindizes der Zustellung (work/0127, CONCURRENTLY angelegt): noch nicht Versendetes; letzte Mail je Person
             models.Index(
                 fields=["email_ab"],
                 condition=models.Q(email_ab__isnull=False, email_sent=False),
@@ -493,7 +493,7 @@ class PushGeraet(models.Model):
     """
 
     id = models.UUIDField(primary_key=True, editable=False)
-    # In PostgreSQL löscht die Datenbank mit (work/0128): So gelingt das Abmelden auch einem älteren Image, das die
+    # In PostgreSQL löscht die Datenbank mit (work/0129): So gelingt das Abmelden auch einem älteren Image, das die
     # Tabelle nicht kennt
     user = models.ForeignKey(
         "accounts.User", on_delete=models.CASCADE, related_name="push_geraete", verbose_name="Person"

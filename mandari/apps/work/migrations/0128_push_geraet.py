@@ -3,7 +3,7 @@
 Geräte für Push-Mitteilungen (Issue #1987): eine neue Tabelle, Abonnement und Name mit dem Personenschlüssel verschlüsselt.
 
 Rein additiv: Ein älteres Image kennt die Tabelle nicht und braucht sie nicht; die Löschregeln der Fremdschlüssel setzt
-``work/0128``.
+``work/0129``.
 """
 
 import django.db.models.deletion
@@ -16,7 +16,7 @@ import apps.common.feldverschluesselung
 class Migration(migrations.Migration):
     dependencies = [
         ("accounts", "0018_rundmail"),
-        ("work", "0126_benachrichtigung_zustellung"),
+        ("work", "0127_benachrichtigung_zustellung_indizes"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

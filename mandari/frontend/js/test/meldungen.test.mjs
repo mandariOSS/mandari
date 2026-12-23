@@ -705,13 +705,14 @@ test('Schließen und Folgen des Links melden die Ankündigung als gelesen, „R�
 const NOTIFICATIONS = readFileSync(join(projectRoot, 'static', 'js', 'notifications.js'), 'utf8')
 
 /** Eine Seite in Work mit eigenem Skriptlauf; `browser` (Speicher) überdauert Seitenwechsel */
-function seite(browser, antworten, { sichtbar = true, bereit = true, zusatz = '' } = {}) {
+function seite(browser, antworten, { sichtbar = true, bereit = true, zusatz = '', tab = speicher() } = {}) {
   const gezeigt = []
   const abrufe = []
   const lauscher = {}
   // Nachrichten des Service Workers (Push-Mitteilungen) und die Adressen, die die Seite selbst setzt
   const arbeiter = {}
   const adressen = []
+  let takt
   const fenster = {
     location: {
       pathname: '/work/fraktion/tasks/',
@@ -720,6 +721,7 @@ function seite(browser, antworten, { sichtbar = true, bereit = true, zusatz = ''
     },
     history: { state: null, replaceState: (_stand, _titel, adresse) => adressen.push(adresse) },
     localStorage: browser,
+    sessionStorage: tab,
     addEventListener(name, fn) {
       lauscher[name] = fn
     },
@@ -747,7 +749,10 @@ function seite(browser, antworten, { sichtbar = true, bereit = true, zusatz = ''
     navigator: { serviceWorker: { addEventListener: (name, fn) => (arbeiter[name] = fn) } },
     URL,
     console: { ...console, error() {} },
-    setInterval: () => 1,
+    setInterval: (fn) => {
+      takt = fn
+      return 1
+    },
     // Die Frist eines Abrufs läuft über die Uhr des Tests
     setTimeout: uhr.setTimeout,
     clearTimeout: uhr.clearTimeout,
@@ -768,11 +773,12 @@ function seite(browser, antworten, { sichtbar = true, bereit = true, zusatz = ''
       }
       // Ein Eintrag darf ein Versprechen sein: So lässt sich eine Antwort im Test verzögern
       const antwort = await (antworten.shift() ?? { notifications: [], count: 0 })
-      return { ok: true, json: async () => antwort }
+      const status = antwort.status ?? 200
+      return { ok: status < 400, status, json: async () => antwort }
     },
   }
   vm.runInNewContext(NOTIFICATIONS, kontext)
-  return { gezeigt, abrufe, adressen, arbeiter, fenster, lauscher, dokument: kontext.document, modul: fenster.MandariNotifications }
+  return { takt: () => takt(), gezeigt, abrufe, adressen, arbeiter, fenster, lauscher, dokument: kontext.document, modul: fenster.MandariNotifications }
 }
 
 const warten = () => new Promise((fertig) => setImmediate(fertig))
@@ -1067,6 +1073,52 @@ await asyncTest('Aus einer Mitteilung oder Mail geöffnet: gelesen, die Kennung 
   const fremd = seite(speicher(), [], { zusatz: '?benachrichtigung=../../x' })
   await warten()
   assert.deepEqual(fremd.abrufe, [LATEST], 'nur Kennungen')
+})
+
+await asyncTest('Scheitert das Markieren, folgt es mit der nächsten Abfrage oder auf der nächsten Seite', async () => {
+  const markiert = (s) => s.abrufe.filter((adresse) => adresse === GELESEN_ADRESSE).length
+  const ungelesen = { notifications: [meldung(1, T1)], count: 1 }
+  const tab = speicher()
+  const geoeffnet = { tab, zusatz: `?benachrichtigung=${KENNUNG}` }
+  const s = seite(speicher(), [OHNE_NETZ, ungelesen, { status: 503 }, ungelesen], geoeffnet)
+  await warten()
+  assert.deepEqual([markiert(s), s.abrufe.length], [1, 2])
+  s.takt()
+  await warten()
+  assert.deepEqual([markiert(s), s.dokument.title], [2, '(1) Aufgaben | Fraktion'])
+
+  // Neue Seite im selben Tab, die Kennung steht nicht mehr in der Adresse
+  const naechste = seite(speicher(), [{ status: 200 }, ungelesen], { tab })
+  await warten()
+  naechste.takt()
+  await warten()
+  assert.equal(markiert(naechste), 1)
+  assert.equal(naechste.dokument.title, 'Aufgaben | Fraktion')
+  naechste.takt()
+  await warten()
+  assert.equal(markiert(naechste), 1, 'einmal genügt')
+
+  // Der Server kennt die Benachrichtigung nicht (mehr): kein weiterer Versuch
+  const fehlt = seite(speicher(), [{ status: 404 }], geoeffnet)
+  await warten()
+  fehlt.takt()
+  await warten()
+  assert.equal(markiert(fehlt), 1)
+})
+
+await asyncTest('Nach dem Markieren fragt die Seite neu ab, auch wenn schon ein Abruf unterwegs ist', async () => {
+  let antworten
+  const unterwegs = new Promise((fertig) => {
+    antworten = fertig
+  })
+  const s = seite(speicher(), [{ status: 200 }, unterwegs, { notifications: [], count: 0 }], {
+    zusatz: `?benachrichtigung=${KENNUNG}`,
+  })
+  await warten()
+  assert.equal(s.abrufe.length, 2, 'der erste Abruf läuft noch')
+  antworten({ notifications: [meldung(1, T1)], count: 1 })
+  await warten()
+  assert.deepEqual([s.abrufe.length, s.dokument.title], [3, 'Aufgaben | Fraktion'])
 })
 
 /** Der Service Worker fragt, ob die Seite die Benachrichtigung selbst zeigt; liefert ihre Antworten bis hierher */

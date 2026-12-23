@@ -25,9 +25,14 @@ function meldung(fehler: unknown): string {
   return fehler instanceof PushFehler ? fehler.message : 'Das hat nicht geklappt. Bitte Verbindung prüfen.'
 }
 
+/** Die laufende Anfrage zu „Titel und Text“. Nicht am Element: Alpine reicht Versprechen nur verpackt weiter. */
+let speicherung: Promise<void> = Promise.resolve()
+
 export const pushGeraet = defineComponent(() => ({
   lage: 'laedt' as Lage,
   beschaeftigt: false,
+  /** Ein- oder Ausschalten läuft */
+  schaltet: false,
   /** Kontrollkästchen „Titel und Text“ */
   zeigen: false,
   /** Die Wahl dazu ist unterwegs */
@@ -68,7 +73,10 @@ export const pushGeraet = defineComponent(() => ({
   async umschalten(an: boolean) {
     if (this.beschaeftigt) return
     this.beschaeftigt = true
+    this.schaltet = true
     try {
+      // Erst die Wahl zu „Titel und Text“ abwarten: Ihre späte Antwort zeigte ein ausgeschaltetes Gerät sonst wieder als an
+      if (this.speichert) await speicherung
       const tun = an ? einschalten : ausschalten
       this.uebernehmen(await tun(this.adresse(), this.konto(), this.bekannt))
       if (an) showToast('Mitteilungen auf diesem Gerät sind eingeschaltet. Eine Probe ist unterwegs.', 'success')
@@ -78,6 +86,7 @@ export const pushGeraet = defineComponent(() => ({
       // Hat die Person im Browser abgelehnt, erklärt die Seite selbst, wie es weitergeht
       if (this.lage !== 'gesperrt') showToast(meldung(fehler), 'error')
     } finally {
+      this.schaltet = false
       this.beschaeftigt = false
     }
   },
@@ -85,7 +94,14 @@ export const pushGeraet = defineComponent(() => ({
   /** Immer nur eine Anfrage zur Zeit: Was die Person währenddessen umschaltet, folgt danach; die letzte Wahl gilt. */
   async inhaltUmschalten() {
     if (this.speichert) return
+    // Das Gerät wird gerade ein- oder ausgeschaltet: Danach zeigt die Karte wieder den Stand des Servers
+    if (this.schaltet) return
     this.speichert = true
+    speicherung = this.inhaltSpeichern()
+    await speicherung
+  },
+
+  async inhaltSpeichern() {
     try {
       let wahl: boolean
       do {
