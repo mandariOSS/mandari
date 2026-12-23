@@ -124,6 +124,9 @@ allen transitiven Paketen. Der Job „SBOM (CycloneDX)“ in `.github/workflows/
 | `sbom-ingestor-python.cdx.json` | Ingestor aus `ingestor/uv.lock` |
 | `sbom-mandari-npm.cdx.json` | Frontend aus `mandari/package-lock.json` (ohne Entwicklungspakete) |
 
+Ab 0.16 trägt jedes Release-Image außerdem seine eigene Stückliste, einschließlich der Debian-Pakete aus dem
+Basis-Image, als signierte Attestierung ([sicherheit/README.md](sicherheit/README.md#images)).
+
 Lokal: `sh scripts/build_sbom.sh [ausgabeverzeichnis]` (braucht `cyclonedx-bom`, `uv` und `npm`).
 Entwicklungsabhängigkeiten (pytest, ruff, mypy u. a.) sind nicht Teil der Auslieferung und fehlen in der
 Stückliste bewusst.

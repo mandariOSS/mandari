@@ -187,6 +187,42 @@ def test_ohne_befunde_steht_eine_leere_liste_da(tmp_path: Path) -> None:
     assert vex["vulnerabilities"] == []
 
 
+def test_paket_der_distribution_ohne_korrektur_traegt_deren_einschaetzung_und_bleibt_offen(tmp_path: Path) -> None:
+    """Images bringen Debian-Pakete mit; ohne korrigierte Version sagt das VEX, woran es liegt."""
+    debian = "pkg:deb/debian/libtiff6@4.7.0-3?arch=amd64&distro=debian-13.8"
+    ohne = _befund("CVE-2026-0002", debian, FixedVersion="", Status="will_not_fix")
+    mit = _befund("CVE-2026-0003", debian, FixedVersion="4.7.0-4", Status="fixed")
+    dokument = _lauf(tmp_path, [_bericht(tmp_path, ohne, mit)])
+
+    analyse = {e["id"]: e["analysis"] for e in dokument["vulnerabilities"]}
+    assert analyse["CVE-2026-0002"]["state"] == "in_triage"
+    assert analyse["CVE-2026-0002"]["response"] == ["can_not_fix"]
+    assert "plant für diese Fassung keine Korrektur" in analyse["CVE-2026-0002"]["detail"]
+    assert "response" not in analyse["CVE-2026-0003"]
+
+
+def test_eigene_bewertung_geht_der_distribution_vor(tmp_path: Path) -> None:
+    debian = "pkg:deb/debian/libtiff6@4.7.0-3?arch=amd64&distro=debian-13.8"
+    bewertungen = _bewertungen(
+        tmp_path,
+        """
+[[bewertung]]
+kennung = "CVE-2026-0002"
+zustand = "not_affected"
+begruendung = "code_not_reachable"
+bewertet_am = 2026-12-01
+detail = "Das Werkzeug wird nicht aufgerufen."
+""",
+    )
+    befund = _befund("CVE-2026-0002", debian, FixedVersion="", Status="affected")
+    dokument = _lauf(tmp_path, [_bericht(tmp_path, befund)], bewertungen)
+
+    analyse = dokument["vulnerabilities"][0]["analysis"]
+    assert analyse["state"] == "not_affected"
+    assert analyse["detail"] == "Das Werkzeug wird nicht aufgerufen."
+    assert "response" not in analyse
+
+
 def test_derselbe_befund_aus_zwei_berichten_einmal(tmp_path: Path) -> None:
     vex = _lauf(
         tmp_path,
