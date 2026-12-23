@@ -128,9 +128,36 @@ PR-Prüfung vergleicht sie mit dem Chart). Für Updates ist Helm deutlich bequem
 | `logging.format` | `json` | `json` oder `text` |
 | `tracing.otlpEndpoint` | `""` | Gesetzt: OpenTelemetry aktiv |
 | `networkPolicy.enabled` | `true` | Datenbank, Cache und Suchindex nehmen nur Verbindungen aus dieser Installation an (braucht ein Netz-Plugin, das NetworkPolicy durchsetzt; weitere Richtlinien im Namespace wirken additiv und dürfen diese Pods nicht für fremde Pods öffnen) |
+| `networkPolicy.egress.enabled` | `true` | Ausgehende Verbindungen einschränken: nur diese Installation, DNS und öffentliche Adressen auf `networkPolicy.egress.ports`; Datenbank, Cache und Suchindex bauen gar keine auf (siehe „Ausgehende Verbindungen“) |
+| `networkPolicy.egress.ports` | `[80, 443, 25, 465, 587, 2525, 993]` | Ports für HTTP(S), Mailversand und Postfach (IMAPS) |
+| `networkPolicy.egress.extra` | `[]` | Weitere Ziele als Egress-Regeln, etwa ein Ratsinformationssystem, ein Mailserver oder ein Objektspeicher im eigenen Netz |
 
 Vollständige Liste: `deploy/kubernetes/helm/mandari/values.yaml`. Vorlagen für kleine und
 große Installationen: `values-minimal.yaml`, `values-production.yaml`.
+
+### Ausgehende Verbindungen
+
+Das Chart lässt ausgehend nur zu, was mandari braucht (ab Chart 1.3, Netz-Plugin mit NetworkPolicy vorausgesetzt).
+Private Netze, Link-Local und die Metadaten des Hosters (`169.254.169.254`) sind gesperrt, auch auf den erlaubten
+Ports. Ausgenommen sind die eigenen Pods, der Ingress-Controller (`networkPolicy.egress.ingressControllers`) und die
+Ports von `externalDatabase`, `externalRedis`, `externalElasticsearch` und `tracing`.
+
+**Beim Update auf dieses Chart** steht alles, was sonst im eigenen Netz liegt oder einen anderen Port hat, in
+`networkPolicy.egress.extra`, sonst erreicht mandari es nicht mehr:
+
+```yaml
+networkPolicy:
+  egress:
+    extra:
+      # Ratsinformationssystem im Verwaltungsnetz
+      - to: [{ipBlock: {cidr: 10.20.0.15/32}}]
+        ports: [{protocol: TCP, port: 443}]
+      # Objektspeicher MinIO im Namespace minio
+      - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: minio}}}]
+        ports: [{protocol: TCP, port: 9000}]
+```
+
+`helm upgrade … --set networkPolicy.egress.enabled=false` nimmt nur diese Einschränkung zurück.
 
 ## Zugangsdaten sichern
 

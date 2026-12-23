@@ -13,6 +13,7 @@
 #   - der Ingestor-Daemon läuft (/health auf seinem Metrik-Port)
 #   - das Admin-Konto aus dem Migrations-Job existiert
 #   - manage.py doctor ohne Fehler
+#   - Netzwerkrichtlinien: nach außen nur öffentliche Adressen, nicht ins Netz des Clusters (k3s setzt sie durch)
 #   - Gotenberg erreichbar, die Sicherung der Datenbank läuft durch (rauchtest-werte.yaml)
 #
 # Gedacht für einen frischen Cluster mit einem Knoten (k3d oder k3s; Ingress: Traefik), in der
@@ -195,6 +196,26 @@ if [ "$UPGRADE" = true ]; then
     [ "$stand" = "2 deployed" ] || fehler "Nach dem Upgrade erwartet: Revision 2 im Zustand deployed, ist: $stand"
     pruefen "Upgrade"
 fi
+
+schritt "Ausgehende Verbindungen (NetworkPolicy)"
+# Aus der Anwendung und dem Ingestor: eine öffentliche Adresse geht, die API des Clusters (private Adresse) nicht
+verbinden() {
+    kubectl -n "$NAMESPACE" exec "deploy/$1" -c "$2" -- python -c \
+        "import os, socket, sys; h = sys.argv[1] or os.environ['KUBERNETES_SERVICE_HOST']; socket.create_connection((h, 443), 10)" \
+        "$3" >/dev/null 2>&1
+}
+for ziel in "$RELEASE mandari" "$RELEASE-ingestor ingestor"; do
+    read -r deployment container <<< "$ziel"
+    verbinden "$deployment" "$container" ghcr.io || fehler "$deployment erreicht ghcr.io:443 nicht"
+    if verbinden "$deployment" "$container" ""; then
+        fehler "$deployment erreicht die API des Clusters: Die Netzwerkrichtlinie wirkt nicht"
+    fi
+    echo "$deployment: öffentlich erreichbar, Netz des Clusters gesperrt"
+done
+if kubectl -n "$NAMESPACE" exec "$RELEASE-postgres-0" -- nc -z -w 5 1.1.1.1 443 >/dev/null 2>&1; then
+    fehler "Die Datenbank erreicht das Internet: Die Netzwerkrichtlinie wirkt nicht"
+fi
+echo "Datenbank: keine ausgehende Verbindung"
 
 schritt "Sicherung der Datenbank"
 sicherung=$(kubectl -n "$NAMESPACE" exec "deploy/$RELEASE-backup" -c backup -- sh /skripte/sichern.sh) \

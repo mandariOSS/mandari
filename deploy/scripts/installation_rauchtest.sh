@@ -9,7 +9,7 @@
 #   - Caddy sperrt Scanner-Pfade (/wp-login.php → 404)
 #   - Admin-Konto angelegt, manage.py doctor ohne Fehler, jede Variable der .env kommt an
 # Danach ./update.sh auf denselben Stand (zweiter Weg: Migrationen in zwei Phasen, Worker-Wechsel) und dieselben
-# Prüfungen noch einmal.
+# Prüfungen noch einmal. Zuletzt mit eingeschränkten ausgehenden Verbindungen (deploy/scripts/firewall.sh, Issue #1950).
 #
 # Nur auf einem Rechner ohne bestehende mandari-Installation starten: Das Skript legt Container, Volumes und eine
 # .env im Wurzelverzeichnis des Repositorys an und lässt sie stehen.
@@ -121,5 +121,39 @@ if [ "$UPDATE" = true ]; then
     ./update.sh --tag "$TAG" --no-backup --no-cleanup
     pruefen "Update"
 fi
+
+schritt "Ausgehende Verbindungen (deploy/scripts/firewall.sh)"
+# offen: Verbindung kommt zustande; gesperrt: sofort abgewiesen (RST der Regel), nicht nur unerreichbar
+verbindung() {
+    docker exec mandari python -c '
+import socket, sys
+try:
+    socket.create_connection((sys.argv[1], int(sys.argv[2])), 10).close()
+    print("offen")
+except ConnectionRefusedError:
+    print("gesperrt")
+except OSError as fehler:
+    print(type(fehler).__name__)
+' "$1" "$2"
+}
+erwarte() {
+    local ist
+    ist=$(verbindung "$1" "$2")
+    echo "  $1:$2: $ist"
+    [ "$ist" = "$3" ] || fehler "$1:$2 ist $ist, erwartet: $3"
+}
+sudo deploy/scripts/firewall.sh einrichten
+# Ein zweiter Lauf ersetzt die Regeln, statt sie zu verdoppeln
+sudo deploy/scripts/firewall.sh anwenden
+[ "$(sudo iptables -S DOCKER-USER | grep -c -- '-j MANDARI-')" = 1 ] || fehler "Sprung in die Kette fehlt oder ist doppelt"
+erwarte ghcr.io 443 offen
+erwarte postgres 5432 offen
+erwarte 1.1.1.1 853 gesperrt
+erwarte 169.254.169.254 80 gesperrt
+erwarte 10.255.255.1 443 gesperrt
+pruefen "mit Firewall"
+sudo deploy/scripts/firewall.sh status
+sudo deploy/scripts/firewall.sh entfernen
+if sudo deploy/scripts/firewall.sh status; then fehler "Regeln nach „entfernen“ noch da"; fi
 
 schritt "Rauchtest bestanden"

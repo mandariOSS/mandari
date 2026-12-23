@@ -309,6 +309,8 @@ kann `GITHUB_TOKEN` ein Token ohne jede Berechtigung enthalten.
   zeigt die Zeitpläne (Abschnitt „Geplante Aufgaben“); in der Crontab nur Aufgaben des Betriebssystems
 - [ ] Testmail aus den Systemeinstellungen: Message-ID endet auf die eigene Domain, nicht auf eine
   Container-ID (Abschnitt „Mailversand: Message-ID und EHLO“)
+- [ ] Firewall des Servers: eingehend nur SSH, 80 und 443, ausgehend mit `sudo deploy/scripts/firewall.sh einrichten`
+  (Abschnitt „Firewall des Servers“)
 - [ ] Mailserver eingerichtet (Systemeinstellungen im Admin oder `EMAIL_*`), `doctor --nur smtp` meldet „Anmeldung
   angenommen“; ohne Mailserver gehen keine Einladungen und Passwort-Links hinaus
 - [ ] Absender: Systemeinstellungen oder `DEFAULT_FROM_EMAIL` mit einer Adresse der eigenen Domain (SPF, DKIM)
@@ -3187,8 +3189,46 @@ Statusseite: [docs/MONITORING.md](docs/MONITORING.md), Abschnitte „Liveness un
 - TLS: Caddy holt und erneuert die Zertifikate selbst
 - Alle Secrets in der `.env` (nie im Code!); `install.sh` erzeugt sie
 - Daten verschlüsselt (AES-256-GCM)
-- Härtung des Hosts (SSH nur mit Schlüssel, Firewall, fail2ban) richtet der Installer nicht ein;
-  sie liegt beim Betreiber
+- Härtung des Hosts (SSH nur mit Schlüssel, fail2ban) richtet der Installer nicht ein; sie liegt beim
+  Betreiber. Für die Firewall gibt es unten eine Vorlage
+
+### Firewall des Servers
+
+**Eingehend** braucht mandari nur 80 und 443 (TCP), dazu SSH für die Verwaltung. Mit ufw:
+
+```bash
+sudo ufw default deny incoming
+sudo ufw allow OpenSSH
+sudo ufw allow 80,443/tcp
+sudo ufw enable
+```
+
+Veröffentlichte Ports von Containern stellt Docker an ufw vorbei bereit. Von mandari sind das nur 80 und 443 (Caddy);
+Datenbank, Cache und Suchindex veröffentlichen keinen Port.
+
+**Ausgehend** erreichen die Container ohne weitere Regeln jedes Ziel. `deploy/scripts/firewall.sh` beschränkt sie auf
+das, was mandari braucht: einander, DNS und öffentliche Adressen auf den Ports für HTTP(S), Mailversand und Postfach.
+Private Netze, die Metadaten des Hosters (`169.254.169.254`) und alle anderen Ports sind danach gesperrt.
+
+```bash
+sudo deploy/scripts/firewall.sh einrichten   # setzt die Regeln und hält sie aktuell (systemd-Zeitgeber)
+sudo deploy/scripts/firewall.sh status       # Regeln mit Zählern
+journalctl -k -g mandari-aus                 # was abgewiesen wurde
+sudo deploy/scripts/firewall.sh entfernen    # Rückweg
+```
+
+Steht etwas im eigenen Netz oder auf einem anderen Port, kommt es vorher in die `.env`; nach einer Änderung einmal
+`sudo deploy/scripts/firewall.sh anwenden`:
+
+| Variable | Beispiel | Wirkung |
+|----------|----------|---------|
+| `AUSGEHEND_ZIELE` | `10.20.0.15=443,10.30.0.0/24` | Adressen oder Netze, die erreichbar bleiben, wahlweise mit `=Port` (TCP): Ratsinformationssystem im Verwaltungsnetz, eigener Mailserver, Objektspeicher, Datenserver bei mehreren Servern |
+| `AUSGEHEND_PORTS` | `80,443,587` | Ports zu öffentlichen Adressen (Vorgabe `80,443,25,465,587,2525,993`) |
+
+Die Regeln hängen an `DOCKER-USER`, der Kette, die Docker für eigene Regeln vorsieht, und gelten nur für das Netz
+dieser Installation. Den Weg vom Container zum Server selbst regelt `ufw default deny incoming`. Das Helm-Chart bringt
+dieselbe Einschränkung als NetworkPolicy mit ([deploy/kubernetes/README.md](deploy/kubernetes/README.md),
+„Ausgehende Verbindungen“).
 
 ### Content-Security-Policy
 

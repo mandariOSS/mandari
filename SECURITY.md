@@ -300,7 +300,10 @@ Ausnahme.
   interne Netze beschränken; die Route gehört nicht ins offene Netz
   ([docs/SCHNITTSTELLE.md](docs/SCHNITTSTELLE.md#provisioning-api)).
 - Elasticsearch und PostgreSQL gehören nicht ins offene Netz; im Compose-Stack sind sie nur
-  intern erreichbar, in Kubernetes hilft `networkPolicy.enabled=true`.
+  intern erreichbar, in Kubernetes sorgt `networkPolicy.enabled=true` (Vorgabe) dafür.
+- Ausgehend braucht mandari nur DNS, HTTP(S) und Mail zu öffentlichen Adressen. Das Helm-Chart lässt
+  ab Werk nichts anderes zu, mit Docker Compose richtet es `deploy/scripts/firewall.sh` ein
+  ([DEPLOYMENT.md](DEPLOYMENT.md), „Firewall des Servers“).
 - Sicherheitsrelevante Einstellungen und Maßnahmen sind unter
   <https://docs.mandari.de/datenschutz/tom/> beschrieben.
 
