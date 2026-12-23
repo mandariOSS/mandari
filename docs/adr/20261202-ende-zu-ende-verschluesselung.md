@@ -521,8 +521,9 @@ Tresor an. Brach sie dazwischen ab (Netz weg, Tab geschlossen), blieb ein halber
   bekommt dieselbe Auskunft statt „später erneut versuchen“. Ein eigenes Merkmal am Tresor wäre genauer, brauchte
   aber eine Migration für einen Fall, den der nächste Versuch ohnehin beendet.
 - **Die Grenze ist der Tresor.** Bis er gespeichert ist, steht das Gerät im Browser als `unfertig` und gilt nicht
-  als eingerichtet; der nächste Versuch entfernt es. Antwortet der Server beim Entfernen nicht, bleibt die Kennung
-  gemerkt, und ein neuer Versuch beginnt erst, wenn das Gerät entfernt ist. Ab dem gespeicherten Tresor gilt die
+  als eingerichtet; der nächste Versuch entfernt es. Scheitert das Entfernen (keine Antwort, Dienst gestört, Anfrage
+  abgelehnt), bleibt die Kennung gemerkt, und ein neuer Versuch beginnt erst, wenn das Gerät entfernt ist; nur ein
+  Gerät, das der Server nicht kennt, gilt als entfernt. Ab dem gespeicherten Tresor gilt die
   Einrichtung, und die Seite zeigt die Passphrase auch dann, wenn danach noch ein Schritt scheitert oder nur die
   Antwort auf das Speichern verloren ging (der Browser fragt dann nach, ob genau sein Tresor dort liegt). Sonst läge
   ein Tresor auf dem Server, dessen Passphrase niemand kennt.
@@ -562,7 +563,7 @@ Tresor, `tresor_veraltet` nach Abbruch und nach einer bloßen Signatur),
 `tests_e2e/test_e2e_kommentare.py` (Abbruch durch Fehler und durch geschlossenen Tab mit Neuladen, zweimal Enter im
 Passwortfeld, Passphrase trotz Fehler nach dem Tresor und trotz verlorener Antwort, Umstellen mit zwei Tabs und zwei
 Geräten gleichzeitig, Einlesen der früheren Sicherung nach abgebrochenem Neueinrichten samt Auskunft der Seite im
-halben Stand, Hinweis beim Schreiben genau einmal und nur auf dem Gerät, das nicht sichert). Ohne Test bleiben die
-Reihenfolge der Sperren (die Testdatenbank kennt keine Zeilensperren) und ein Gerät, das der Server beim Verwerfen
-nicht entfernen konnte. Von den Lücken aus dem Nachtrag vom 14.12.2026 bleibt das Nachholen einer unterbrochenen
+halben Stand, Hinweis beim Schreiben genau einmal und nur auf dem Gerät, das nicht sichert, halbes Gerät, das der
+Server beim Verwerfen nicht entfernen konnte). Ohne Test bleibt die Reihenfolge der Sperren (die Testdatenbank kennt
+keine Zeilensperren). Von den Lücken aus dem Nachtrag vom 14.12.2026 bleibt das Nachholen einer unterbrochenen
 Umstellung ohne Browsertest.

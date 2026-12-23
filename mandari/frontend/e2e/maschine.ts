@@ -179,15 +179,16 @@ export function sicherheitsnummer(hauptschluesselJson: string): string {
 const maschinen = new Map<string, Promise<E2EMaschine | null>>()
 
 /**
- * Eigenes Gerät auf dem Server entfernen. `false`, wenn es dort vielleicht noch steht (keine Antwort, Dienst gestört).
- * Eine Ablehnung (unbekannt, kein Recht) ändert sich durch Wiederholen nicht und gilt als erledigt.
+ * Eigenes Gerät auf dem Server entfernen. Kennt der Server es nicht (404) oder ist die Kennung gar keine (422), gilt
+ * es als entfernt. Jeder andere Fehler heißt, dass es vielleicht noch dort steht: keine Antwort, Dienst gestört oder
+ * abgelehnt, bevor der Befehl lief (abgelaufene Sitzung, CSRF-Prüfung).
  */
-async function geraetEntfernt(org: string, geraet: string): Promise<boolean> {
+async function geraetEntfernen(org: string, geraet: string): Promise<void> {
   try {
     await befehl(org, 'work.e2e_device.delete', { device_id: geraet })
-    return true
   } catch (fehler) {
-    return fehler instanceof E2EAnfrageFehler && fehler.status < 500 && fehler.status !== 429
+    if (fehler instanceof E2EAnfrageFehler && (fehler.status === 404 || fehler.status === 422)) return
+    throw fehler
   }
 }
 
@@ -613,11 +614,14 @@ export class E2EMaschine {
   }
 
   /**
-   * Halb eingerichtetes Gerät verwerfen, damit ein neuer Versuch sauber beginnt. Antwortet der Server beim Entfernen
-   * nicht, bleibt die Kennung als `unfertig` gemerkt: Der nächste Versuch entfernt das Gerät dann (`restVerwerfen`).
+   * Halb eingerichtetes Gerät verwerfen, damit ein neuer Versuch sauber beginnt. Scheitert das Entfernen auf dem
+   * Server, bleibt die Kennung als `unfertig` gemerkt: Der nächste Versuch entfernt das Gerät dann (`restVerwerfen`).
    */
   private async verwerfen(): Promise<void> {
-    const entfernt = await geraetEntfernt(this.org, this.geraet)
+    const entfernt = await geraetEntfernen(this.org, this.geraet).then(
+      () => true,
+      () => false,
+    )
     this.m.close()
     await speicherLoeschen(speicherName(this.status.kennung, this.geraet))
     if (entfernt) {
@@ -640,8 +644,12 @@ export class E2EMaschine {
     const offen = maschinen.get(org)
     maschinen.delete(org)
     if (offen) await offen.then((m) => m?.schliessen()).catch(() => undefined)
-    if (!(await geraetEntfernt(org, rest.geraet))) {
-      // Der Eintrag bleibt: Sonst stünde das Gerät weiter auf dem Server, und niemand kennte mehr seine Kennung
+    try {
+      await geraetEntfernen(org, rest.geraet)
+    } catch (fehler) {
+      // Der Eintrag bleibt: Sonst stünde das Gerät weiter auf dem Server, und niemand kennte mehr seine Kennung.
+      // Eine Ablehnung zeigt die Seite mit dem Satz des Servers (etwa: Seite neu laden)
+      if (fehler instanceof E2EAnfrageFehler && fehler.status < 500 && fehler.status !== 429) throw fehler
       throw new E2EHinweis(
         'nicht-erreichbar',
         'Der Schlüsseldienst ist nicht erreichbar. Bitte später erneut versuchen.',

@@ -33,7 +33,14 @@ import pytest
 from playwright.sync_api import expect
 
 from apps.work.e2e import dienste
-from apps.work.e2e.models import E2EGeraet, E2EGeraeteNachricht, E2ESicherung, E2ESicherungsSitzung, E2ETresor
+from apps.work.e2e.models import (
+    E2EGeraet,
+    E2EGeraeteNachricht,
+    E2ESicherung,
+    E2ESicherungsSitzung,
+    E2ESignierschluessel,
+    E2ETresor,
+)
 from apps.work.faction.models import FactionAuditLog
 from apps.work.notifications.models import Notification
 from apps.work.tasks.models import Task, TaskActivity
@@ -388,6 +395,45 @@ def test_abgebrochene_einrichtung_zu_ende_fuehren(
     expect(page.locator("[data-e2e-kommentar]").first).to_contain_text(GEHEIM, timeout=30000)
     assert _pakete(admin) and all(sorted(p) == ["ciphertext", "huelle", "iv", "v"] for p in _pakete(admin))
     problems.assert_clean(f"Abgebrochene Einrichtung ({abbruch})")
+
+
+def test_halbes_geraet_bleibt_gemerkt_bis_der_server_es_entfernt(
+    live_server: Any, admin: Any, page: Any, problems: BrowserProblems
+) -> None:
+    """
+    Die Einrichtung scheitert, und auch das Entfernen des halben Geräts kommt nicht an: Der Browser merkt sich die
+    Kennung. Ein neuer Versuch beginnt erst, wenn das Gerät entfernt ist; sonst stünde bald ein zweites auf dem Server,
+    dessen Kennung niemand mehr kennt.
+    """
+    org = admin.organization
+    dienste.setze_aktiv(org, True)
+    login_per_cookie(page, live_server.url, admin.user.email, ADMIN_PASSWORD)
+    page.goto(f"{live_server.url}/work/{org.slug}/e2e/")
+    wait_for_bundle(page)
+    einrichten = page.get_by_role("button", name="Einrichten")
+    meldung = page.locator("[data-e2e-seite]").get_by_role("alert")
+    identitaet, entfernen = _befehl("work.e2e_identity.upload"), _befehl("work.e2e_device.delete")
+    page.route(identitaet, lambda route: route.abort())
+    page.route(entfernen, lambda route: route.abort())
+    einrichten.click()
+    expect(meldung).not_to_be_empty(timeout=60000)
+    expect(einrichten).to_be_enabled(timeout=30000)
+    halbes = list(E2EGeraet.objects.filter(membership=admin).values_list("device_id", flat=True))
+    assert len(halbes) == 1
+    # Die Einrichtung ginge jetzt wieder, das Entfernen noch nicht: Der Versuch beginnt gar nicht erst
+    page.unroute(identitaet)
+    einrichten.click()
+    expect(meldung).to_contain_text("nicht erreichbar", timeout=60000)
+    expect(einrichten).to_be_enabled(timeout=30000)
+    assert list(E2EGeraet.objects.filter(membership=admin).values_list("device_id", flat=True)) == halbes
+    assert not E2ESignierschluessel.objects.filter(membership=admin).exists()
+    # Sobald der Server wieder antwortet, räumt der nächste Versuch das halbe Gerät weg und läuft durch
+    page.unroute(entfernen)
+    einrichten.click()
+    _passphrase_bestaetigen(page)
+    geraete = list(E2EGeraet.objects.filter(membership=admin).values_list("device_id", flat=True))
+    assert len(geraete) == 1 and geraete != halbes
+    problems.assert_clean("Halbes Gerät bleibt gemerkt, bis der Server es entfernt")
 
 
 def _antwort_verlieren(route: Any) -> None:
