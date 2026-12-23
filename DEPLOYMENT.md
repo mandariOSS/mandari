@@ -262,7 +262,7 @@ kann `GITHUB_TOKEN` ein Token ohne jede Berechtigung enthalten.
 
 - [ ] Linux-Server mit mindestens 8 GB Arbeitsspeicher, 16 GB für mittlere Kommunen (siehe
   [README](README.md#installation) und [docs/LASTTESTS.md](docs/LASTTESTS.md)); die Speichergrenzen aller Dienste
-  in `docker-compose.yml` ergeben zusammen rund 10,2 GB
+  in `docker-compose.yml` ergeben zusammen rund 10,8 GB
 - [ ] Domain, deren DNS auf den Server zeigt
 
 ### Nach der Installation
@@ -2227,7 +2227,7 @@ gleich setzen**, sonst arbeiten beide oder keiner:
   Abschnitt). Schonung und robots.txt einer Quelle betreffen deshalb nur den Abruf, nicht die Erkennung. Die
   Speichergrenze des Containers muss `OCR_MEMORY_LIMIT_MB` und den Worker selbst tragen: `worker-heavy` hat
   3 GB und eine eigene Seitengrenze (`WORKER_HEAVY_OCR_MEMORY_LIMIT_MB`, Standard 2048), Anwendung und `worker`
-  (1 GB) haben `512`.
+  (1 und 1,5 GB) haben `512`.
 
 Je Datei speichern beide Wege höchstens 5.000.000 Zeichen Text (feste Grenze `MAX_TEXT_CHARS` in
 `shared/mandari_dokumente`); was darüber hinausgeht, wird verworfen und in `text_extraction_error` vermerkt.
@@ -2292,7 +2292,7 @@ jeder Schritt ist ohne Deploy umkehrbar.
   eigene Compose-Dateien brauchen das ebenso. Fehlt es, plant die Anwendung alles wie bisher in `ocr` ein, und
   `/health/worker/?pruefung=lebenszeichen` meldet „kein Worker für tasks (Warteschlangen text)“. Kein anderer
   Worker bedient `ocr`: Ein Worker ohne `--queues` bedient alle Warteschlangen und trüge die Texterkennung dann mit
-  1 GB.
+  1,5 GB.
 - Die Dokumentablage (`mandari_files` unter `OPARL_FILES_ROOT`) ist in Anwendung, `worker` und `worker-heavy`
   eingehängt, mit Objektspeicher haben alle drei dieselben `OBJ_*`-Werte. Compose erledigt beides über die
   gemeinsame Umgebung; eigene Compose-Dateien oder Umgebungsdateien müssen sie auch `worker-heavy` geben. Laufen
@@ -2309,7 +2309,7 @@ jeder Schritt ist ohne Deploy umkehrbar.
   überflüssig und gibt seinen Speicher frei. Auf kleinen Servern (4 GB) z. B. `2g` und `1024`; große Seiten
   werden dann mit kleinerer Auflösung erkannt oder übersprungen (Issue #817). Mit Helm: `worker.heavy` (3Gi,
   `worker.heavy.ocrMemoryLimitMb`), `TASKS_BACKEND` über `app.extraEnv`, `TEXT_EXTRACTION_RUNNER` über
-  `files.textExtractionRunner` (erreicht auch den Ingestor). Die erste Stufe läuft im Dienst `worker` (1 GB) in
+  `files.textExtractionRunner` (erreicht auch den Ingestor). Die erste Stufe läuft im Dienst `worker` (1,5 GB) in
   eigenen Prozessen mit je höchstens `TEXT_LAYER_MEMORY_LIMIT_MB` (512) Adressraum, meist unter 150 MB, mit
   niedriger Priorität (`nice`). Reicht der Speicher des Containers nicht, beendet der Speicherwächter zuerst einen
   dieser Prozesse, nicht den Worker; die Datei geht dann an `ocr`.
@@ -2644,7 +2644,7 @@ steht in dessen Datenschutz-Einstellungen (`session_privacy_purge` wendet sie an
 
 Die Sitzungsmappen (Gesamt-PDF und ZIP-Paket, Issue #218) erzeugt der Zeitplan
 `befehl:build_meeting_packages`; die Oberfläche legt nur Anforderungen an, ohne Worker bleibt eine
-Mappe bei „wird erstellt“. Im Leerlauf schreibt der Lauf nichts. Er läuft als eigener Prozess im Worker-Container (1 GB);
+Mappe bei „wird erstellt“. Im Leerlauf schreibt der Lauf nichts. Er läuft als eigener Prozess im Worker-Container (1,5 GB);
 `SESSION_PACKAGE_MAX_EMBED_MB` (Vorgabe 200) und `SESSION_PACKAGE_MAX_PAGES` (Vorgabe 3000) begrenzen,
 wie viele PDF-Anlagen je Mappe in das Gesamt-PDF eingebunden werden – weitere erscheinen dort als
 Verweisseite und bleiben im ZIP-Paket vollständig.

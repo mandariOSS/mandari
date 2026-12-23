@@ -73,7 +73,7 @@ bereit, lesend und ohne Anmeldung:
 Voraussetzung: Linux-Server (Ubuntu 22.04 oder neuer, Debian 12, Rocky 9) mit mindestens 8 GB
 Arbeitsspeicher (16 GB für mittlere Kommunen, Größenklassen in [docs/LASTTESTS.md](docs/LASTTESTS.md)), eine
 Domain, die auf den Server zeigt. Die Speichergrenzen aller Dienste in `docker-compose.yml` ergeben zusammen
-rund 10,2 GB; ausgeschöpft werden sie selten gleichzeitig. Docker installiert der Installer bei Bedarf mit.
+rund 10,8 GB; ausgeschöpft werden sie selten gleichzeitig. Docker installiert der Installer bei Bedarf mit.
 
 ```bash
 git clone https://github.com/mandariOSS/mandari.git

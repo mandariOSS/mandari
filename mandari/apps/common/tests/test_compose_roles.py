@@ -64,7 +64,7 @@ def test_worker_dienst_wie_die_anwendung_mit_lebenszeichen() -> None:
     }
     assert not {"DB_PGBOUNCER", "DB_POOL_MAX", "DB_DIRECT_URL", "APP_PROCESSES"} & set(worker["environment"])
     assert worker["volumes"] == anwendung["volumes"]
-    assert worker["mem_limit"] == "1g", "Verwaltungsbefehle der Zeitpläne laufen als eigene Prozesse (#516)"
+    assert worker["mem_limit"] == "1536m", "Verwaltungsbefehle der Zeitpläne laufen als eigene Prozesse (#516)"
     befehl = worker["command"]
     assert befehl[:3] == ["python", "manage.py", "events_worker"]
     datei = befehl[befehl.index("--heartbeat-file") + 1]
@@ -209,7 +209,7 @@ def test_erste_stufe_der_texterkennung_im_hauptworker() -> None:
     assert _option(haupt["command"], "--concurrency") == "text=3"
     assert "text" not in str(_option(ocr["command"], "--queues")).split(",")
     assert _option(ocr["command"], "--concurrency") == "ocr=1"
-    assert haupt["mem_limit"] == "1g", "die Prozesse der Textebene haben eine eigene Grenze, der Worker bleibt bei 1 GB"
+    assert haupt["mem_limit"] == "1536m", "die Prozesse der Textebene haben eine eigene Grenze, der Worker behält seine"
     assert anwendung["TEXT_LAYER_QUEUE_DEPTH"] == "${TEXT_LAYER_QUEUE_DEPTH:-300}"
     assert anwendung["TEXT_LAYER_MEMORY_LIMIT_MB"] == "${TEXT_LAYER_MEMORY_LIMIT_MB:-512}"
     assert anwendung["TEXT_EXTRACTION_OCR_MIXED_PAGES"] == "${TEXT_EXTRACTION_OCR_MIXED_PAGES:-true}"
