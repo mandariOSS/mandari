@@ -10,6 +10,7 @@ Benachrichtigungen einstellen und in der Glocke öffnen, im Browser (Issue #1987
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterator
 from typing import Any
 
@@ -142,11 +143,15 @@ def test_glocke_meldet_als_gelesen(page: Any, basis: str, vorsitz: Any, axe: Any
     ohne_ziel.refresh_from_db()
     assert ohne_ziel.is_read
 
-    with page.expect_response(lambda r: r.url.endswith(f"/{mit_ziel.pk}/mark-read/")) as gemeldet:
+    # Die Meldung überlebt den Seitenwechsel (keepalive), ihre Antwort meldet der Browser danach nicht mehr: Es zählt,
+    # was gespeichert ist
+    with page.expect_request(lambda r: r.url.endswith(f"/{mit_ziel.pk}/mark-read/")):
         liste.get_by_role("link", name="Neues Mitglied").click()
     page.wait_for_url(f"**{ziel}")
-    assert gemeldet.value.ok
-    mit_ziel.refresh_from_db()
+    frist = time.monotonic() + 10
+    while not mit_ziel.is_read and time.monotonic() < frist:
+        page.wait_for_timeout(100)
+        mit_ziel.refresh_from_db()
     assert mit_ziel.is_read
     problems.assert_clean("Glocke")
 
