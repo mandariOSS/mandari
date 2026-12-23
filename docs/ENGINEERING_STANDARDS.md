@@ -264,8 +264,14 @@ Begründung in `DELEGIERT` ein; die Liste darf nur schrumpfen.
   und Dialoge bewegen sich über ihre Rolle (`menu`, `listbox`, `dialog`; ohne passende Rolle die Klasse `aufklapper`),
   ohne eigene `x-transition`-Klassen. Kein Element bewegt sich beim Überfahren oder beim Laden der Seite. Alles steht
   hinter `prefers-reduced-motion`; die Browser-Tests laufen ohne Bewegung, `tests_e2e/test_bewegung.py` prüft beides.
-- Neuigkeiten und andere einmalige Hinweise sind eine Meldung unten rechts (`partials/toasts.html`), kein Band im
-  Inhalt. Ein Band steht nur für etwas, das die Person noch tun soll (Empfehlung zum zweiten Faktor).
+- Kurzmeldungen (#1987, `partials/toasts.html`, `frontend/js/alpine/toast.ts`, `static/css/meldungen.css`): eine Anzeige
+  für Rückmeldungen, Fehler, neue Benachrichtigungen und Neuigkeiten, als Stapel unten rechts. Auslösen mit
+  `showToast(text, art)` oder `HX-Trigger`, nie mit eigenem Markup. Fehler (`error`) bleiben bis zum Schließen, alles
+  andere geht nach 5 Sekunden (Warnungen 10, lange Texte und `dauer` länger), sobald es vorn steht. Deshalb ist `error`
+  nur, was die Person wissen muss; was sich von selbst erledigen kann, bekommt eine `kennung` und wird mit
+  `toastErledigt(kennung, text)` zurückgenommen (Beispiel: „Keine Verbindung zum Server“).
+- Neuigkeiten und andere einmalige Hinweise sind eine Kurzmeldung, kein Band im Inhalt. Ein Band steht nur für etwas, das
+  die Person noch tun soll (Empfehlung zum zweiten Faktor).
 - Breiten (#1967): Was sich nach dem Platz richtet, fragt den Container (`@container`, `@lg:`), nicht den Bildschirm,
   weil Seitenleiste und Nebenspalte den Platz verändern. Ein Weg im Kopf einer Karte ist ein Umriss-Knopf
   (Slot `link` von `c-rahmen.abschnitt` oder `.karte-aktion`), „Abbrechen“ steht als Umriss-Knopf neben der Hauptaktion.
@@ -392,7 +398,7 @@ Tests (`AxeResult.describe()`). Screenshots hell/dunkel landen als CI-Artefakt
 | `c-ui.tabs` / `tab` / `tab-panel` | WAI-ARIA Tabs: `role=tablist/tab/tabpanel`, `aria-selected`, `aria-controls`, Roving Tabindex, Pfeiltasten, Home/Ende, automatische Aktivierung | `test_tabs_keyboard_navigation` |
 | `c-ui.button` | Sichtbarer Fokusring (`focus-visible:ring`), Mindesthöhe 40 px (Zielgröße ≥ 24 px erfüllt), Icons `aria-hidden` | UI-Kit-axe |
 | Formularfelder (`c-form.*`) | `<label for>`-Verknüpfung, Fehlermeldungen als Text unter dem Feld, Passwort-Umschalter mit `aria-pressed`/`aria-label` | `test_bundle_and_password_toggle` |
-| Toasts | Live-Region (`role="status"`, `aria-live="polite"`) | UI-Kit-axe |
+| Kurzmeldungen (`partials/toasts.html`) | Live-Region (`role="status"`, `aria-live="polite"`, `aria-atomic="false"`: nur die neue Meldung wird vorgelesen); Zeit steht unter Zeiger und Fokus still, Fehler bleiben (WCAG 2.2.1), nach dem Schließen per Tastatur Fokus auf der nächsten Meldung | `tests_e2e/test_meldungen_einmal.py` |
 | Deklarative Aktionen (`data-confirm`, `data-href` …, #172) | Zeilen-Links reagieren zusätzlich auf den inneren `<a>`; Tastaturnutzung über den Link, nicht über die Zeile | `tests_e2e/test_actions.py` |
 
 Neue Komponenten kommen mit ihrem Nachweis in diese Tabelle.

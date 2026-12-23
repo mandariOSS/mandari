@@ -2,11 +2,12 @@
  * Tests für die Meldungen unten rechts (`frontend/js/alpine/toast.ts`) und die Hinweise auf neue Benachrichtigungen
  * (`static/js/notifications.js`): Jede Meldung steht einmal da und lässt sich schließen.
  *
- * - Dieselbe Meldung noch einmal ergibt keine zweite, höchstens vier stehen gleichzeitig.
- * - Unter dem Zeiger oder mit Tastaturfokus bleibt eine Meldung stehen, danach verschwindet sie.
+ * - Die neueste steht vorn, nur ihre Zeit läuft; Fehler bleiben bis zum Schließen.
+ * - Dieselbe Meldung noch einmal ergibt keine zweite, höchstens vier stehen gleichzeitig (Fehler zählen nicht mit).
+ * - Unter dem Zeiger, mit Tastaturfokus und im verdeckten Reiter steht die Zeit still.
  * - Eine aus dem Verlauf zurückgeholte Seite zeigt ihre Meldungen nicht noch einmal.
  * - Eine Benachrichtigung wird in einem Browser einmal eingeblendet, nicht bei jedem Seitenaufruf.
- * - Eine Ankündigung auf Start steht einmal je Browser da und geht von selbst.
+ * - Eine Ankündigung auf Start steht einmal je Browser da, geht von selbst und gilt erst dann als gesehen, wenn sie vorn steht.
  *
  * Ausführen mit: npm run test:meldungen
  * (baut toast.ts via esbuild nach CJS, notifications.js läuft in einem eigenen Kontext)
@@ -57,8 +58,10 @@ const uhr = {
 }
 
 const HERKUNFT = 'https://mandari.example'
-let zeigerKannSchweben = true
 let serverMeldungen = null
+let ankuendigungDaten = null
+/** Lauscher am Dokument, etwa für den Wechsel des Reiters */
+let dokumentLauscher = {}
 let seitenMarke
 
 globalThis.window = globalThis
@@ -66,8 +69,11 @@ globalThis.setTimeout = uhr.setTimeout
 globalThis.clearTimeout = uhr.clearTimeout
 globalThis.innerHeight = 800
 globalThis.location = { origin: HERKUNFT }
-globalThis.matchMedia = () => ({ matches: zeigerKannSchweben })
 globalThis.addEventListener = () => {}
+Object.defineProperty(globalThis, 'performance', { value: { now: () => jetzt }, configurable: true })
+/** Anfragen, die eine Meldung auslöst (Ankündigung gelesen) */
+const anfragen = []
+globalThis.fetch = async (adresse, angaben) => void anfragen.push([adresse, angaben.method, angaben.keepalive])
 /** Ereignisse, die die Anzeige am Fenster auslöst */
 const fensterEreignisse = []
 globalThis.dispatchEvent = (ereignis) => {
@@ -77,8 +83,15 @@ globalThis.dispatchEvent = (ereignis) => {
 globalThis.document = {
   body: { addEventListener() {} },
   documentElement: { dataset: {} },
+  visibilityState: 'visible',
+  cookie: '',
+  addEventListener(name, fn) {
+    dokumentLauscher[name] = fn
+  },
+  querySelector: () => null,
   querySelectorAll: () => [],
-  getElementById: (id) => (id === 'django-messages' ? serverMeldungen : null),
+  getElementById: (id) =>
+    id === 'django-messages' ? serverMeldungen : id === 'ankuendigung-meldung' ? ankuendigungDaten : null,
 }
 
 function speicher() {
@@ -90,33 +103,45 @@ function speicher() {
   }
 }
 globalThis.sessionStorage = speicher()
+globalThis.localStorage = speicher()
 
 const require = createRequire(import.meta.url)
 const {
   toastManager,
-  einmalMeldung,
   gleicheMeldung,
   sichererLink,
   schonGezeigt,
   anzeigedauer,
   ANKUENDIGUNG_GESEHEN_MS,
   ANKUENDIGUNG_MS,
+  BLEIBT,
   MAX_SICHTBAR,
 } = require(ziel)
 
-/** Komponente wie von Alpine eingesetzt; `benutzt` steht für Zeiger darauf oder Fokus darin */
+/** Komponente wie von Alpine eingesetzt; `fokusDarin` steht für Tastaturfokus in den Meldungen */
 function anzeige() {
+  dokumentLauscher = {}
   const k = toastManager()
-  k.benutzt = { zeiger: false, fokus: false }
+  k.fokusDarin = false
   // Alpine ruft das nach dem Aufbau der Komponente auf; hier sofort
   k.$nextTick = (fn) => fn()
   k.$root = {
     style: {},
     dataset: seitenMarke === undefined ? {} : { marke: seitenMarke },
-    matches: (auswahl) => (auswahl === ':hover' ? k.benutzt.zeiger : auswahl === ':focus-within' ? k.benutzt.fokus : false),
+    matches: (auswahl) => auswahl === ':focus-within' && k.fokusDarin,
+    contains: (element) => element?.inMeldung === true,
+    querySelector: () => null,
   }
   return k
 }
+
+const zeiger = (k, darauf, pointerType = 'mouse') => k.zeigerWechsel({ pointerType }, darauf)
+const fokus = (k, darin) => {
+  k.fokusDarin = darin
+  k.fokusPruefen()
+}
+/** Ein Klick; `ziel` ist, was `closest` liefert (ein Knopf oder Link) */
+const klick = (ziel = null) => ({ target: { closest: () => ziel, matches: () => false } })
 
 const sichtbar = (k) => k.toasts.filter((t) => t.visible).map((t) => t.message)
 
@@ -162,16 +187,75 @@ test('Schließen entfernt die Meldung sofort, die übrigen bleiben', () => {
   uhr.vor(6000)
 })
 
-test('Dieselbe Meldung noch einmal ergibt keine zweite, sie bleibt nur länger stehen', () => {
+test('Dieselbe Meldung noch einmal ergibt keine zweite: Sie rückt nach vorn, zählt mit und beginnt neu', () => {
   const k = anzeige()
-  k.addToast('Keine Verbindung zum Server.', 'error')
-  uhr.vor(4000)
-  k.addToast('Keine Verbindung zum Server.', 'error')
-  assert.equal(k.toasts.length, 1)
-  uhr.vor(4000)
-  assert.deepEqual(sichtbar(k), ['Keine Verbindung zum Server.'], 'Frist beginnt mit der Wiederholung neu')
-  uhr.vor(1100)
+  k.addToast('Kalender wird abgeglichen.', 'info')
+  uhr.vor(3000)
+  k.addToast('Aufgabe erstellt.', 'success')
+  k.addToast('Kalender wird abgeglichen.', 'info')
+  assert.deepEqual(sichtbar(k), ['Aufgabe erstellt.', 'Kalender wird abgeglichen.'])
+  assert.deepEqual([k.reihe[0].anzahl, k.reihe[0].lauf], [2, 1])
+  uhr.vor(4900)
+  assert.deepEqual(sichtbar(k), ['Aufgabe erstellt.', 'Kalender wird abgeglichen.'], 'Frist beginnt neu')
+  uhr.vor(200)
+  assert.deepEqual(sichtbar(k), ['Aufgabe erstellt.'])
+  uhr.vor(6000)
+})
+
+test('Fehler bleiben, bis jemand sie schließt', () => {
+  const k = anzeige()
+  k.addToast('Fehler beim Speichern.', 'error')
+  k.addToast('Der Server hat einen Fehler gemeldet.', 'danger')
+  uhr.vor(10 * 60 * 1000)
+  assert.deepEqual(sichtbar(k), ['Fehler beim Speichern.', 'Der Server hat einen Fehler gemeldet.'])
+  assert.equal(k.toasts[0].dauer, BLEIBT)
+  k.schliessen(k.toasts[0], klick())
+  assert.deepEqual(sichtbar(k), ['Der Server hat einen Fehler gemeldet.'])
+  k.alleSchliessen()
+  uhr.vor(400)
+  assert.equal(k.toasts.length, 0)
+})
+
+test('Nur die vorderste Meldung läuft ab, verdeckte warten', () => {
+  const k = anzeige()
+  k.addToast('Eins', 'info')
+  uhr.vor(2000)
+  k.addToast('Zwei', 'info')
+  assert.deepEqual([k.laeuft(k.toasts[0].id), k.laeuft(k.toasts[1].id)], [false, true])
+  uhr.vor(5100)
+  assert.deepEqual(sichtbar(k), ['Eins'], 'Zwei ist gegangen, Eins war so lange verdeckt')
+  uhr.vor(2800)
+  assert.deepEqual(sichtbar(k), ['Eins'], 'von fünf Sekunden waren zwei vorbei')
+  uhr.vor(200)
   assert.deepEqual(sichtbar(k), [])
+  uhr.vor(400)
+})
+
+test('Hinter einem Fehler geht nichts ungesehen, vor ihm läuft die Zeit', () => {
+  const k = anzeige()
+  k.addToast('Gespeichert.', 'success')
+  k.addToast('Fehler beim Hochladen.', 'error')
+  uhr.vor(60000)
+  assert.deepEqual(sichtbar(k), ['Gespeichert.', 'Fehler beim Hochladen.'])
+  k.addToast('Link kopiert', 'success')
+  uhr.vor(5100)
+  assert.deepEqual(sichtbar(k), ['Gespeichert.', 'Fehler beim Hochladen.'])
+  k.removeToast(k.reihe[0].id)
+  uhr.vor(5100)
+  assert.deepEqual(sichtbar(k), [])
+  uhr.vor(400)
+})
+
+test('Ein erledigter Zustand nimmt seine Meldung zurück und sagt es', () => {
+  const k = anzeige()
+  k.addToast('Keine Verbindung zum Server.', 'error', { kennung: 'verbindung' })
+  k.addToast('Fehler beim Hochladen.', 'error')
+  k.zustandErledigt({ kennung: 'verbindung', message: 'Die Verbindung steht wieder.' })
+  assert.deepEqual(sichtbar(k), ['Fehler beim Hochladen.', 'Die Verbindung steht wieder.'])
+  k.zustandErledigt({ kennung: 'verbindung', message: 'Die Verbindung steht wieder.' })
+  k.zustandErledigt({ message: 'Ohne Kennung' })
+  assert.equal(sichtbar(k).length, 2, 'ohne offene Meldung nichts')
+  k.alleSchliessen()
   uhr.vor(400)
 })
 
@@ -181,7 +265,8 @@ test('Gleicher Text mit anderer Art oder anderer Überschrift ist eine eigene Me
   k.addToast('Aufgabe geändert', 'error')
   k.addToast('Aufgabe geändert', 'info', { titel: 'Haushalt 2027' })
   assert.equal(k.toasts.length, 3)
-  uhr.vor(6000)
+  k.alleSchliessen()
+  uhr.vor(400)
 })
 
 test('Eine geschlossene Meldung darf wiederkommen, wenn sie erneut ausgelöst wird', () => {
@@ -197,17 +282,32 @@ test('Höchstens vier Meldungen gleichzeitig, die älteste weicht', () => {
   const k = anzeige()
   for (let i = 1; i <= MAX_SICHTBAR + 2; i++) k.addToast(`Meldung ${i}`, 'info')
   assert.deepEqual(sichtbar(k), ['Meldung 3', 'Meldung 4', 'Meldung 5', 'Meldung 6'])
-  uhr.vor(6000)
+  k.alleSchliessen()
+  uhr.vor(400)
 })
 
-test('Unter dem Zeiger bleibt die Meldung stehen und verschwindet danach', () => {
+test('Fehler zählen dabei nicht mit und weichen nie', () => {
+  const k = anzeige()
+  for (let i = 1; i <= MAX_SICHTBAR + 1; i++) k.addToast(`Fehler ${i}`, 'error')
+  for (let i = 1; i <= MAX_SICHTBAR + 1; i++) k.addToast(`Meldung ${i}`, 'info')
+  assert.equal(sichtbar(k).filter((m) => m.startsWith('Fehler')).length, MAX_SICHTBAR + 1)
+  assert.equal(sichtbar(k).filter((m) => m.startsWith('Meldung')).length, MAX_SICHTBAR)
+  k.alleSchliessen()
+  uhr.vor(400)
+})
+
+test('Unter dem Zeiger steht die Zeit, danach läuft der Rest', () => {
   const k = anzeige()
   k.addToast('Beschluss erfasst', 'success')
-  k.benutzt.zeiger = true
+  uhr.vor(3000)
+  zeiger(k, true)
+  assert.equal(k.offen, true)
   uhr.vor(20000)
   assert.deepEqual(sichtbar(k), ['Beschluss erfasst'])
-  k.benutzt.zeiger = false
-  uhr.vor(1600)
+  zeiger(k, false)
+  uhr.vor(1900)
+  assert.deepEqual(sichtbar(k), ['Beschluss erfasst'])
+  uhr.vor(200)
   assert.deepEqual(sichtbar(k), [])
   uhr.vor(400)
 })
@@ -215,36 +315,104 @@ test('Unter dem Zeiger bleibt die Meldung stehen und verschwindet danach', () =>
 test('Mit Tastaturfokus in der Meldung bleibt sie stehen', () => {
   const k = anzeige()
   k.addToast('Neue Benachrichtigung', 'info', { link: '/work/fraktion/notifications/' })
-  k.benutzt.fokus = true
+  fokus(k, true)
   uhr.vor(20000)
   assert.deepEqual(sichtbar(k), ['Neue Benachrichtigung'])
-  k.benutzt.fokus = false
-  uhr.vor(1600)
+  fokus(k, false)
+  uhr.vor(5100)
   assert.deepEqual(sichtbar(k), [])
   uhr.vor(400)
 })
 
-test('Am Touch-Gerät hält ein hängengebliebenes „hover“ die Meldung nicht fest', () => {
+test('Im verdeckten Reiter steht die Zeit still', () => {
   const k = anzeige()
-  zeigerKannSchweben = false
+  seiteMit([], undefined)
+  k.init()
   k.addToast('Gespeichert.', 'success')
-  k.benutzt.zeiger = true
+  document.visibilityState = 'hidden'
+  dokumentLauscher.visibilitychange()
+  uhr.vor(60000)
+  assert.deepEqual(sichtbar(k), ['Gespeichert.'])
+  document.visibilityState = 'visible'
+  dokumentLauscher.visibilitychange()
   uhr.vor(5100)
   assert.deepEqual(sichtbar(k), [])
-  zeigerKannSchweben = true
+  uhr.vor(400)
+})
+
+test('Am Touch-Gerät öffnet ein Tipp den Stapel und einer daneben schließt ihn; der Zeiger zählt nicht', () => {
+  const k = anzeige()
+  seiteMit([], undefined)
+  k.init()
+  k.addToast('Eins', 'info')
+  k.addToast('Zwei', 'info')
+  zeiger(k, true, 'touch')
+  assert.equal(k.offen, false)
+  k.tippen(klick({}))
+  assert.equal(k.offen, false, 'ein Tipp auf Link oder Knopf öffnet nicht')
+  k.tippen(klick())
+  assert.equal(k.offen, true)
+  uhr.vor(20000)
+  assert.deepEqual(sichtbar(k), ['Eins', 'Zwei'])
+  dokumentLauscher.pointerdown({ target: { inMeldung: true } })
+  assert.equal(k.offen, true)
+  dokumentLauscher.pointerdown({ target: {} })
+  assert.equal(k.offen, false)
+  k.alleSchliessen()
+  uhr.vor(400)
+})
+
+test('Wischen schließt eine Meldung, ein kurzer Ruck nicht; mit der Maus gilt es nicht', () => {
+  const k = anzeige()
+  k.addToast('Eins', 'error')
+  const id = k.toasts[0].id
+  const wisch = (weg, pointerType = 'touch') => {
+    k.greifen({ pointerType, clientX: 100, clientY: 0 }, id)
+    k.ziehen({ clientX: 100 + weg })
+    k.lage(k.toasts[0])
+    k.loslassen()
+  }
+  wisch(200, 'mouse')
+  wisch(40)
+  assert.deepEqual(sichtbar(k), ['Eins'])
+  assert.equal(k.lage(k.toasts[0])['--zug'], '0px')
+  wisch(-90)
+  assert.deepEqual(sichtbar(k), [])
+  assert.equal(k.lage(k.toasts[0])['--zug'], '-270px', 'sie geht in der Richtung des Wischens')
   uhr.vor(400)
 })
 
 test('Schließen unter dem Zeiger hält spätere Meldungen nicht dauerhaft fest', () => {
   const k = anzeige()
   k.addToast('Eins', 'info')
-  k.benutzt.zeiger = true
+  zeiger(k, true)
   k.removeToast(k.toasts[0].id)
-  // Die Meldung ist weg, der Zeiger steht nicht mehr darauf
-  k.benutzt.zeiger = false
   k.addToast('Zwei', 'info')
   uhr.vor(5100)
   assert.deepEqual(sichtbar(k), [])
+  uhr.vor(400)
+})
+
+test('Lage im Stapel: geschlossen schauen zwei hinter der vordersten hervor, offen stehen alle untereinander', () => {
+  const k = anzeige()
+  for (let i = 1; i <= 4; i++) k.addToast(`Meldung ${i}`, 'info')
+  k.toasts.forEach((t, i) => {
+    k.hoehen[t.id] = 50 + i * 10
+  })
+  const [erste, zweite, dritte, vierte] = k.toasts
+  assert.deepEqual([vierte, dritte, zweite, erste].map((t) => k.platz(t)), ['vorn', 'hinten', 'hinten', 'verborgen'])
+  assert.deepEqual([k.lage(vierte)['--weg'], k.lage(dritte)['--weg'], k.lage(zweite)['--weg']], ['0px', '10px', '20px'])
+  assert.equal(k.lage(zweite)['--hoehe'], '80px', 'so hoch wie die vorderste')
+  assert.equal(k.stapelhoehe(), '100px')
+  zeiger(k, true)
+  assert.ok([erste, zweite, dritte, vierte].every((t) => k.platz(t) === 'vorn'))
+  assert.deepEqual([k.lage(vierte)['--weg'], k.lage(dritte)['--weg'], k.lage(zweite)['--weg']], ['0px', '88px', '166px'])
+  assert.equal(k.lage(zweite)['--hoehe'], '60px')
+  assert.equal(k.stapelhoehe(), `${80 + 70 + 60 + 50 + 3 * 8}px`)
+  assert.equal(k.ueberlang, false)
+  k.hoehen[erste.id] = 600
+  assert.equal(k.ueberlang, true, 'höher als das Fenster: scrollen')
+  k.alleSchliessen()
   uhr.vor(400)
 })
 
@@ -364,17 +532,25 @@ test('Eine Meldung des Servers kann Überschrift und Ziel tragen, aber nur ein Z
       ['success', '', ''],
     ],
   )
-  // Der Hinweis mit eigener Dauer steht noch, wenn die üblichen Meldungen gegangen sind
-  uhr.vor(6000)
+  // Der Hinweis mit eigener Dauer steht noch, wenn die üblichen Meldungen (eine nach der anderen) gegangen sind
+  uhr.vor(10500)
   assert.deepEqual(
     k.toasts.filter((t) => t.visible).map((t) => t.titel),
     ['E-Mail-Adresse noch nicht bestätigt'],
   )
-  uhr.vor(10000)
+  uhr.vor(15000)
   assert.equal(k.toasts.filter((t) => t.visible).length, 0)
 })
 
-test('anzeigedauer: länger nur mit einer Zahl, nie kürzer und höchstens 30 Sekunden', () => {
+test('anzeigedauer: Fehler bleiben, Warnungen und lange Texte stehen länger', () => {
+  assert.equal(anzeigedauer(undefined, 'error'), BLEIBT)
+  assert.equal(anzeigedauer(15000, 'error'), BLEIBT)
+  assert.equal(anzeigedauer(undefined, 'warning', 'kurz'), 10000)
+  assert.equal(anzeigedauer(undefined, 'info', 'x'.repeat(120)), 7000)
+  assert.equal(anzeigedauer(undefined, 'info', 'x'.repeat(2000)), 15000)
+})
+
+test('anzeigedauer: eigene Dauer nur mit einer Zahl, nie kürzer und höchstens 30 Sekunden', () => {
   assert.equal(anzeigedauer(undefined), 5000)
   assert.equal(anzeigedauer('15000'), 5000)
   assert.equal(anzeigedauer(100), 5000)
@@ -443,72 +619,85 @@ test('schonGezeigt behält nur die letzten Seitenstände und verträgt fremde In
   assert.equal(schonGezeigt('m5', s), false)
 })
 
-// ---------- Ankündigung auf Start (templates/work/partials/ankuendigung.html) ----------
+// ---------- Ankündigung auf Start (apps/work/dashboard/hinweise.py) ----------
 
-/** Komponente wie von Alpine eingesetzt; der Browser behält `localStorage` über Seitenwechsel */
-function ankuendigung(kennung = 'konto:work-update') {
-  const k = einmalMeldung()
-  k.zeiger = false
-  k.$root = { dataset: { kennung }, matches: (auswahl) => auswahl === ':hover' && k.zeiger }
+const GELESEN = '/work/fraktion/notifications/7/mark-read/'
+
+/** Start mit einer Ankündigung; der Browser behält `localStorage` über Seitenwechsel */
+function start(kennung = 'konto:work-update', meldungen = []) {
+  seiteMit(meldungen, meldungen.length ? '1794912345.5' : undefined)
+  ankuendigungDaten = {
+    textContent: JSON.stringify({
+      kennung,
+      titel: 'Was ist neu in Work',
+      message: 'In der Hilfe steht, was sich geändert hat.',
+      gelesen_url: GELESEN,
+      aktionen: [
+        { text: 'Was ist neu', link: 'https://docs.example/work/was-ist-neu/', gelesen: true },
+        { text: 'Rückmeldung geben', link: '/work/fraktion/support/', gelesen: false },
+      ],
+    }),
+  }
+  const k = anzeige()
+  k.init()
+  ankuendigungDaten = null
   return k
 }
+const TITEL = 'In der Hilfe steht, was sich geändert hat.'
 
 test('Ankündigung steht einmal je Browser da und geht von selbst', () => {
   globalThis.localStorage = speicher()
-  const erste = ankuendigung()
-  erste.init()
-  assert.equal(erste.offen, true)
+  const erste = start()
+  assert.deepEqual(sichtbar(erste), [TITEL])
+  assert.equal(erste.toasts[0].type, 'neuigkeit')
   uhr.vor(ANKUENDIGUNG_MS + 1)
-  assert.equal(erste.offen, false)
+  assert.deepEqual(sichtbar(erste), [])
 
-  const zweite = ankuendigung()
-  zweite.init()
-  assert.equal(zweite.offen, false, 'beim nächsten Aufruf von Start nicht noch einmal')
-  const andere = ankuendigung('konto:work-update-2')
-  andere.init()
-  assert.equal(andere.offen, true, 'eine neue Ankündigung erscheint')
-  uhr.vor(ANKUENDIGUNG_MS + 1)
+  assert.deepEqual(sichtbar(start()), [], 'beim nächsten Aufruf von Start nicht noch einmal')
+  const neue = start('konto:work-update-2')
+  assert.deepEqual(sichtbar(neue), [TITEL], 'eine neue Ankündigung erscheint')
+  uhr.vor(ANKUENDIGUNG_MS + 400)
 })
 
 test('Ankündigung gilt erst nach einigen Sekunden als gesehen', () => {
   globalThis.localStorage = speicher()
-  const sofortWeg = ankuendigung()
-  sofortWeg.init()
+  start()
   uhr.vor(ANKUENDIGUNG_GESEHEN_MS - 1000)
   fristen.clear() // Seite verlassen
-  const wieder = ankuendigung()
-  wieder.init()
-  assert.equal(wieder.offen, true)
-  uhr.vor(ANKUENDIGUNG_MS + 1)
+  assert.deepEqual(sichtbar(start()), [TITEL])
+  uhr.vor(ANKUENDIGUNG_MS + 400)
 })
 
-test('Ankündigung bleibt unter dem Zeiger stehen', () => {
+test('Ankündigung hinter einer Rückmeldung oder im verdeckten Reiter gilt nicht als gesehen', () => {
   globalThis.localStorage = speicher()
-  const k = ankuendigung()
-  k.init()
-  k.zeiger = true
-  uhr.vor(ANKUENDIGUNG_MS + 10000)
-  assert.equal(k.offen, true)
-  k.zeiger = false
-  uhr.vor(2000)
-  assert.equal(k.offen, false)
+  globalThis.sessionStorage = speicher()
+  const k = start('konto:work-update', [{ message: 'Fehler beim Speichern.', tags: 'error' }])
+  assert.deepEqual(sichtbar(k), [TITEL, 'Fehler beim Speichern.'])
+  uhr.vor(60000)
+  assert.equal(globalThis.localStorage.werte.size, 0)
+  k.removeToast(k.reihe[0].id)
+  uhr.vor(ANKUENDIGUNG_GESEHEN_MS + 1)
+  assert.equal(globalThis.localStorage.werte.size, 1)
+  uhr.vor(ANKUENDIGUNG_MS)
+  assert.deepEqual(sichtbar(k), [])
 })
 
-test('Ankündigung wartet in einem verdeckten Reiter, bis ihn jemand ansieht', () => {
+test('Schließen und Folgen des Links melden die Ankündigung als gelesen, „Rückmeldung geben“ nicht', () => {
   globalThis.localStorage = speicher()
-  let sichtbarWerden
-  document.visibilityState = 'hidden'
-  document.addEventListener = (_name, fn) => {
-    sichtbarWerden = fn
+  const faelle = [
+    [(k) => k.schliessen(k.toasts[0], klick()), 1],
+    [(k) => k.alleSchliessen(), 1],
+    [(k) => k.aktionFolgen(k.toasts[0], k.toasts[0].aktionen[0]), 1],
+    [(k) => k.aktionFolgen(k.toasts[0], k.toasts[0].aktionen[1]), 0],
+  ]
+  for (const [handlung, erwartet] of faelle) {
+    anfragen.length = 0
+    const k = start()
+    handlung(k)
+    assert.deepEqual(sichtbar(k), [])
+    assert.deepEqual(anfragen, Array(erwartet).fill([GELESEN, 'POST', true]))
+    fristen.clear()
   }
-  const k = ankuendigung()
-  k.init()
-  uhr.vor(ANKUENDIGUNG_MS + 1)
-  assert.equal(k.offen, false)
-  document.visibilityState = 'visible'
-  sichtbarWerden()
-  assert.equal(k.offen, true)
-  uhr.vor(ANKUENDIGUNG_MS + 1)
 })
 
 // ---------- Hinweise auf neue Benachrichtigungen (static/js/notifications.js) ----------

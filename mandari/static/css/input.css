@@ -14,6 +14,8 @@
 @import "./gestaltung.css";
 /* Übergänge: Menüs, Dialoge, Seitenwechsel; immer hinter prefers-reduced-motion */
 @import "./bewegung.css";
+/* Kurzmeldungen (Toasts) als Stapel unten rechts */
+@import "./meldungen.css";
 
 /* Gemeinsame Bausteine der Arbeitsflächen (vor den Seiten, die sie ergänzen) */
 @import "./work-flaeche.css";

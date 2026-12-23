@@ -2,7 +2,7 @@
 """
 Ankündigung auf Start im Browser (Issues #857, #1967).
 
-Die neueste ungelesene Ankündigung steht als Meldung unten rechts, nicht im Inhalt. Sie ist barrierefrei (axe-core),
+Die neueste ungelesene Ankündigung steht im Stapel der Kurzmeldungen, nicht im Inhalt. Sie ist barrierefrei (axe-core),
 erscheint je Browser einmal, und Schließen markiert sie als gelesen. Bilder hell, dunkel und am Handy für die Durchsicht.
 """
 
@@ -19,6 +19,9 @@ from tests_e2e.conftest import AxeResult, BrowserProblems, axe_einspielen
 
 playwright_sync = pytest.importorskip("playwright.sync_api")
 expect = playwright_sync.expect
+
+
+ANKUENDIGUNG = "[data-art=neuigkeit]"
 
 
 def _ankuendigen() -> None:
@@ -42,7 +45,7 @@ def _ankuendigen() -> None:
 def _assert_axe_clean(page: Any) -> None:
     axe_einspielen(page)
     ergebnis = page.evaluate(
-        "async () => await axe.run('[data-testid=ankuendigung]', { resultTypes: ['violations'], runOnly: { type: 'tag',"
+        "async () => await axe.run('[data-art=neuigkeit]', { resultTypes: ['violations'], runOnly: { type: 'tag',"
         " values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] } })"
     )
     befunde = AxeResult(violations=json.loads(json.dumps(ergebnis.get("violations", []))))
@@ -64,7 +67,7 @@ def test_meldung_zeigen_und_schliessen(
     start = f"/work/{membership.organization.slug}/"
 
     goto(start)
-    meldung = page.get_by_test_id("ankuendigung")
+    meldung = page.locator(ANKUENDIGUNG)
     expect(meldung).to_be_visible()
     expect(meldung).to_contain_text("Was ist neu in Work")
     expect(meldung.get_by_role("link", name="Was ist neu")).to_have_attribute(
@@ -72,7 +75,7 @@ def test_meldung_zeigen_und_schliessen(
     )
     expect(meldung.get_by_role("link", name="Rückmeldung geben")).to_be_visible()
     # unten rechts über der Seite, nicht im Inhalt
-    assert page.locator("main [data-testid=ankuendigung]").count() == 0
+    assert page.locator(f"main {ANKUENDIGUNG}").count() == 0
     kasten, fenster = meldung.bounding_box(), page.viewport_size
     assert kasten["x"] > fenster["width"] / 2 and kasten["y"] > fenster["height"] / 2, kasten
     _assert_axe_clean(page)
@@ -86,16 +89,16 @@ def test_meldung_zeigen_und_schliessen(
     page.evaluate("localStorage.removeItem('mandari:ankuendigungen-gezeigt')")
     page.set_viewport_size({"width": 390, "height": 844})
     page.reload()
-    expect(page.get_by_test_id("ankuendigung")).to_be_visible()
+    expect(page.locator(ANKUENDIGUNG)).to_be_visible()
     screenshot("work-start-ankuendigung-handy")
     page.set_viewport_size({"width": 1280, "height": 900})
 
     with page.expect_response(lambda antwort: "/mark-read/" in antwort.url):
-        page.get_by_test_id("ankuendigung").get_by_role("button", name="Meldung schließen").click()
-    expect(page.get_by_test_id("ankuendigung")).to_have_count(0)
+        page.locator(ANKUENDIGUNG).get_by_role("button", name="Meldung schließen").click()
+    expect(page.locator(ANKUENDIGUNG)).to_have_count(0)
 
     goto(start)
-    expect(page.get_by_test_id("ankuendigung")).to_have_count(0)
+    expect(page.locator(ANKUENDIGUNG)).to_have_count(0)
     problems.assert_clean("Ankündigung auf Start")
 
 
@@ -108,10 +111,10 @@ def test_meldung_erscheint_je_browser_einmal(
     start = f"/work/{membership.organization.slug}/"
 
     goto(start)
-    expect(page.get_by_test_id("ankuendigung")).to_be_visible()
+    expect(page.locator(ANKUENDIGUNG)).to_be_visible()
     page.wait_for_function("() => localStorage.getItem('mandari:ankuendigungen-gezeigt')", timeout=15000)
 
     goto(start)
     page.wait_for_function("() => document.documentElement.dataset.meldungen === 'bereit'")
-    expect(page.get_by_test_id("ankuendigung")).to_be_hidden()
+    expect(page.locator(ANKUENDIGUNG)).to_have_count(0)
     problems.assert_clean("Ankündigung auf Start")
