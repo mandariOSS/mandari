@@ -4,6 +4,7 @@
 
 - ``kern``: Befund, Register, Lauf mit Zeitgrenze, zweites Netz gegen Geheimnisse in der Ausgabe.
 - ``umgebung``: Pflichtvariablen, Abgleich mit der ``.env``, erzwungene Content-Security-Policy.
+- ``version``: automatische Updates eingerichtet, Installation auf dem Stand.
 - ``dienste``: Datenbank, Cache, Mailversand, Aufgaben-Backend, Worker.
 - ``schalter``: Widersprüche zwischen den Umschaltern der Datendrehscheibe (auch als ``check --deploy``).
 - ``ki``: KI-Anbieter (Modellliste, ohne Kosten).
@@ -58,4 +59,4 @@ __all__ = [
 ]
 
 # Die eigenen Prüfungen der Plattform; der Import trägt sie ins Register ein
-from . import dienste, ki, schalter, umgebung  # noqa: E402, F401
+from . import dienste, ki, schalter, umgebung, version  # noqa: E402, F401

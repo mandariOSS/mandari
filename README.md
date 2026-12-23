@@ -143,6 +143,7 @@ Ohne Helm liegen fertige Manifeste unter [`deploy/kubernetes/manifests/`](deploy
 
 ```bash
 ./update.sh --tag v0.12.0   # Aktualisieren mit Sicherung und Rückfallebene
+./update.sh --auto-einrichten   # Korrekturen künftig nachts von selbst einspielen (install.sh fragt danach)
 ./backup.sh                 # Datenbanken, Uploads, Dokument-Cache und verschlüsselte Konfiguration sichern
 ```
 

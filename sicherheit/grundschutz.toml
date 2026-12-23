@@ -1882,18 +1882,18 @@ id = "KONF.8.1.1"
 titel = "Automatische Sicherheitsupdates"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
-status = "partial"
-umsetzung = "Sicherheitsupdates der Images (Basis-Image, Systempakete, Abhängigkeiten) kommen mit dem nächsten Release oder einer Korrektur innerhalb der Fristen. In laufenden Containern wird nichts automatisch installiert; die Aktualisierung startet der Betreiber."
-nachweise = ["docs/RELEASE_POLITIK.md", "update.sh"]
+status = "implemented"
+umsetzung = "Die Images enthalten das ausgelieferte System. Jede Nacht prüft ein Workflow die Images der jüngsten Version; gibt es für eine Lücke in Basis-Image, Systempaketen oder Abhängigkeiten eine Korrektur, entsteht innerhalb der Fristen der Release-Politik eine Patch-Version. Sie wird automatisch eingespielt (update.sh --auto, nachts, ab Werk eingerichtet), mit Sicherung und Rückfall. Das Betriebssystem des Servers aktualisiert der Betreiber; DEPLOYMENT.md weist darauf hin."
+nachweise = ["update.sh", "install.sh", ".github/workflows/vex.yml", "docs/RELEASE_POLITIK.md", "DEPLOYMENT.md"]
 
 [[anforderung]]
 id = "KONF.8.2"
 titel = "Automatische Updates der Anwendung"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
-status = "partial"
-umsetzung = "Eine automatische Aktualisierung der Anwendung ist nicht eingebaut; update.sh aktualisiert auf Befehl des Betreibers mit Sicherung, Gesundheitsprüfung und automatischem Rückfall."
-nachweise = ["update.sh", "DEPLOYMENT.md"]
+status = "implemented"
+umsetzung = "install.sh richtet die automatische Installation von Patch-Versionen ein (AUTO_UPDATE=patch): Prüfung jede Nacht, Einspielen mit Sicherung, Anwendungsprüfung und automatischem Rückfall, Ergebnis per Mail. Neue Versionen mit Funktionen und Migrationen werden gemeldet und kommen nach Freigabe oder mit AUTO_UPDATE=alle. manage.py doctor zeigt den Stand. In Kubernetes hebt der Betreiber das Image-Tag automatisch an (deploy/kubernetes/README.md)."
+nachweise = ["update.sh", "install.sh", "mandari/apps/common/aktualisierung.py", "mandari/apps/common/doctor/version.py", "DEPLOYMENT.md", "deploy/kubernetes/README.md"]
 
 [[anforderung]]
 id = "KONF.9.1"

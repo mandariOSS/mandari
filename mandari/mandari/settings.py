@@ -1303,6 +1303,10 @@ INSIGHT_QUESTIONS_ENABLED = os.environ.get("INSIGHT_QUESTIONS_ENABLED", "false")
 INSIGHT_DIGEST_ENABLED = os.environ.get("INSIGHT_DIGEST_ENABLED", "True").lower() in ("true", "1", "yes")
 INSIGHT_DIGEST_MAX_ALERTS_PER_MAIL = int(os.environ.get("INSIGHT_DIGEST_MAX_ALERTS_PER_MAIL", "20"))
 INSIGHT_DIGEST_FROM_EMAIL = os.environ.get("INSIGHT_DIGEST_FROM_EMAIL", "")  # Falls leer → DEFAULT_FROM_EMAIL
+# Automatische Updates der Installation (#1949): "patch" spielt Patch-Versionen nachts ein, "alle" auch neue Linien.
+# Die Arbeit macht update.sh --auto auf dem Server; hier liest nur manage.py doctor den Wert.
+AUTO_UPDATE = os.environ.get("AUTO_UPDATE", "").strip().lower()
+
 # Betriebsmonitor: Alarm-Empfänger (kommagetrennt; leer → Moderations-Empfänger bzw. Superuser) und Schwellen
 INSIGHT_ALERT_EMAILS = [e.strip() for e in os.environ.get("INSIGHT_ALERT_EMAILS", "").split(",") if e.strip()]
 INSIGHT_SOURCE_STALE_WARNING_HOURS = int(os.environ.get("INSIGHT_SOURCE_STALE_WARNING_HOURS", "48"))

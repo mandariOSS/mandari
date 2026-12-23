@@ -177,6 +177,14 @@ helm upgrade --install mandari deploy/kubernetes/helm/mandari -n mandari \
 
 ## Betrieb
 
+<a id="automatische-patch-updates"></a>
+**Automatische Patch-Updates.** In Kubernetes gehört das Release dem Betreiber, das Chart aktualisiert sich nicht
+selbst und braucht dafür auch keine Rechte im Cluster. Wer mit GitOps arbeitet, lässt Flux (Image Automation) oder
+Renovate `image.tag` innerhalb einer Linie anheben (Bereich `0.16.x`, nur Patch-Versionen) und behält die Freigabe
+für neue Versionen. Patch-Versionen enthalten nur Korrekturen
+([Release-Politik](../../docs/RELEASE_POLITIK.md)). Ein bewegliches Tag wie `v0.16` ersetzt das nicht: Kubernetes
+bemerkt ein neues Image hinter demselben Tag nicht, und die Hooks für Migrationen liefen nicht.
+
 **Aktualisieren.** Migrationen laufen automatisch vor und nach dem Ausrollen (siehe „Migrationen“).
 `image.tag` gilt für alle drei Images (mandari, ingestor, website): eine veröffentlichte Version
 (siehe https://github.com/mandariOSS/mandari/releases), `latest` oder `dev`.
