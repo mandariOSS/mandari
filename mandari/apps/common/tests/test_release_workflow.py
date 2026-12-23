@@ -191,6 +191,14 @@ def test_scheitert_der_website_schritt_laufen_sbom_sichtbarkeit_und_pruefung_tro
     assert "scripts/check_image_tags.py" in str(danach[-1].get("run", "")), "die Prüfung ist der letzte Schritt"
 
 
+def test_release_baut_ohne_zwischengespeicherte_schichten() -> None:
+    """Sonst enthielte eine Patch-Version die alten Systempakete, wegen denen sie erschienen ist (#1949)."""
+    bauten = [schritt["with"] for schritt in _schritte() if "docker/build-push-action" in str(schritt.get("uses"))]
+    assert [bau["file"] for bau in bauten] == ["./mandari/Dockerfile", "./ingestor/Dockerfile"]
+    for bau in bauten:
+        assert bau["no-cache"] == "${{ github.event_name == 'release' }}", bau["file"]
+
+
 def test_pruefung_bekommt_die_tags_ueber_die_umgebung() -> None:
     """Bei ``workflow_dispatch`` stammt das Tag aus einer freien Eingabe – nicht in den Skripttext einsetzen."""
     pruefung = _schritte()[-1]

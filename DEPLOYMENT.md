@@ -125,6 +125,38 @@ vorherige Image zurückführen kann.
 Welche Versionen unterstützt werden, steht in [SECURITY.md](SECURITY.md#unterstützte-versionen),
 die Regeln in der [Release-Politik](docs/RELEASE_POLITIK.md).
 
+### Automatische Updates
+
+`install.sh` richtet sie ein (Rückfrage, unbeaufsichtigt `AUTO_UPDATE`), auf einem bestehenden Server
+`./update.sh --auto-einrichten`. Danach startet die Crontab jede Nacht zwischen 4 und 5 Uhr
+`./update.sh --auto`:
+
+1. `manage.py neue_version` fragt die öffentliche Liste der Releases bei GitHub ab
+   (`api.github.com`, ohne Angaben zur Installation).
+2. Eine neue **Patch-Version** derselben Linie (0.16.1 → 0.16.3) enthält nur Korrekturen und kommt von selbst:
+   Sicherung, Migrationen, Umschalten, Anwendungsprüfung und Rückfall wie bei einem Update von Hand. Scheitert
+   die Sicherung, bleibt alles, wie es ist.
+3. Eine **neue Version** (0.17.0) bringt Funktionen und Migrationen mit. Sie wird einmal gemeldet, mit Hinweis, falls
+   sie Sicherheitskorrekturen enthält; eingespielt wird sie mit `./update.sh --tag <Version>`.
+4. Das Ergebnis geht per Mail an die Empfänger der Betriebsalarme (`INSIGHT_ALERT_EMAILS`, sonst die Superuser).
+   Nach einem Rückfall versucht der Lauf dieselbe Version nicht noch einmal.
+
+| `AUTO_UPDATE` in der `.env` | Wirkung |
+|---|---|
+| `patch` | Patch-Versionen einspielen, neue Versionen melden (Vorgabe von `install.sh`) |
+| `alle` | auch neue Versionen einspielen, außer einer neuen Hauptversion |
+| `aus` oder ohne Eintrag | nichts einspielen, nichts melden |
+
+Aus `IMAGE_TAG=latest` oder `v0.16` wird beim ersten automatischen Update die feste Version, damit der Rückfall
+greift. Entwicklungsstände (`dev`, Commit-Tags) bleiben unberührt. Liegt die Installation in einem Git-Checkout, spult
+der Lauf ihn auf den Commit der Version vor; eigene Änderungen daran lässt er stehen und meldet es im Protokoll.
+Die Uhrzeit steht in der Crontab (`crontab -e`), das Protokoll in `logs/auto-update.log`. Ob die Installation auf dem
+Stand ist, zeigt `manage.py doctor` (Prüfung `aktualisierung`).
+
+Das **Betriebssystem des Servers** und Docker aktualisiert der Betreiber, unter Debian und Ubuntu etwa mit
+`unattended-upgrades`. Für Kubernetes siehe
+[deploy/kubernetes/README.md](deploy/kubernetes/README.md#automatische-patch-updates).
+
 ### Mit Skript: Gesundheitsprüfung und automatischer Rückfall
 
 `deploy/scripts/deploy.sh` ist nicht interaktiv (für Betrieb, Cron, CI) und macht aus
@@ -309,6 +341,7 @@ ebenso und zeigt, was dort ankommt.
 | `umgebung` | `SECRET_KEY`, `ENCRYPTION_MASTER_KEY`, `DATABASE_URL`, `REDIS_URL` und `SITE_URL` sind gesetzt, keine trägt noch den Platzhalter aus `.env.example`, der Hauptschlüssel ist ein gültiger Schlüssel |
 | `umgebung-datei` | nur mit `--env-datei`: Jede Zuweisung der `.env` ist im Prozess angekommen und hat dort denselben Wert. Abweichen dürfen nur Werte, die `docker-compose.yml` selbst setzt. Ein anderer Wert heißt meist: Die Dienste wurden nach der Änderung nicht neu erstellt (`docker compose up -d`, ein `restart` liest die Datei nicht neu). Gemeldet werden nur Namen |
 | `csp` | die strenge Content-Security-Policy der Anwendung wird erzwungen (Vorgabe); mit `CSP_ERZWINGEN=false` eine Warnung |
+| `aktualisierung` | mit `AUTO_UPDATE=patch` oder `alle`: Die Installation läuft mit der jüngsten Version; sonst eine Warnung mit der Version, die nachts kommt oder auf Freigabe wartet. Ohne automatische Updates übersprungen, ohne Anfrage nach außen |
 | `datenbank` | Datenbank erreichbar |
 | `tresor` | Schlüsseltresor für Personenschlüssel (Issue #1696): eigener Tresor eingerichtet und erreichbar, Vorrat gesicherter Schlüssel; ohne eigenen Tresor Warnung, mit `TRESOR_PFLICHT=an` Fehler |
 | `cache` | Redis erreichbar (Leseprobe); ohne Redis übersprungen |

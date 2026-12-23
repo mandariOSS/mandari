@@ -20,7 +20,7 @@ mandari folgt **Semantic Versioning 2.0** (`MAJOR.MINOR.PATCH`):
 
 | Teil | Bedeutung | Für Betreiber heißt das | Beispiel |
 |---|---|---|---|
-| **PATCH** | nur Fehlerbehebungen und Sicherheitskorrekturen, keine neuen Funktionen | ohne Prüfung einspielen | 0.16.0 → 0.16.1 |
+| **PATCH** | nur Fehlerbehebungen und Sicherheitskorrekturen, keine neuen Funktionen | ohne Prüfung einspielen, auch automatisch | 0.16.0 → 0.16.1 |
 | **MINOR** | neue Funktionen, Einstellungen, Schnittstellenversionen; alles Bisherige läuft weiter | einspielen ohne Handarbeit | 0.16 → 0.17 |
 | **MAJOR** | eine Migration mit Handarbeit, der Bruch einer veröffentlichten Schnittstelle oder der Wegfall einer Funktion | Umstellung planen, mindestens drei Monate vorher angekündigt | 1.x → 2.0 |
 
@@ -125,7 +125,14 @@ Schweregrad nach CVSS 3.1 (Bewertung siehe [SECURITY.md](../SECURITY.md#cvss-bes
 innerhalb der Frist erscheint. Die Frist beginnt mit der Bestätigung der Meldung
 (Eingangsbestätigung innerhalb von drei Werktagen, siehe `SECURITY.md`). Abhängigkeiten werden
 von Dependabot überwacht; `pip-audit` blockiert Änderungen mit jeder bekannten Lücke in
-Python-Abhängigkeiten, `npm audit` ab „high“. Technische Einzelheiten zum Angriffsweg folgen
+Python-Abhängigkeiten, `npm audit` ab „high“.
+
+Dieselben Fristen gelten für **Pakete in den Images** (Debian, Python): Gibt es für eine Lücke ab „hoch“ eine
+Korrektur und haben wir sie nicht begründet als nicht betroffen bewertet (`sicherheit/vex-bewertungen.toml`), bauen
+wir eine PATCH-Version, auch ohne Änderung am eigenen Code. Das prüft jede Nacht der Workflow
+`.github/workflows/vex.yml` an den Images der jüngsten Version und legt dafür ein Issue an. Installationen mit
+automatischen Updates spielen die PATCH-Version in der folgenden Nacht ein
+([DEPLOYMENT.md](../DEPLOYMENT.md#automatische-updates)). Technische Einzelheiten zum Angriffsweg folgen
 spätestens 90 Tage nach dem Advisory (Ablauf in [SECURITY.md](../SECURITY.md#umgang-mit-gemeldeten-lücken)).
 Ist eine Korrektur in der Frist nicht möglich, veröffentlichen wir eine
 Übergangsmaßnahme (Konfiguration, Abschaltung einer Funktion) und einen Termin.

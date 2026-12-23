@@ -5,8 +5,9 @@
 mandari erscheint alle zwei Wochen. Unterstützt wird nur die **jüngste Version**: Sie erhält
 Sicherheitskorrekturen und Korrekturen kritischer Fehler als Patch-Version oder mit der nächsten
 Version, wenn diese innerhalb der Frist erscheint. Pflegeversionen und LTS gibt es nicht. Wer
-selbst betreibt, geht mit dem Takt (`./update.sh --tag v<Version>` beziehungsweise `helm upgrade`,
-ohne Handarbeit). Den automatischen Rückfall von `update.sh` gibt es nur mit einer festen Version;
+selbst betreibt, lässt Patch-Versionen automatisch einspielen
+([DEPLOYMENT.md](DEPLOYMENT.md#automatische-updates)) und geht mit dem Takt
+(`./update.sh --tag v<Version>` beziehungsweise `helm upgrade`, ohne Handarbeit). Den automatischen Rückfall von `update.sh` gibt es nur mit einer festen Version;
 ein bewegliches Tag wie `latest` zeigt nach dem Update schon auf das neue Image.
 
 | Version | Unterstützt | bis |

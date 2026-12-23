@@ -7456,17 +7456,29 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "7c6f217f-f89d-50bc-a723-8dd9e0b188df",
-              "description": "Sicherheitsupdates der Images (Basis-Image, Systempakete, Abhängigkeiten) kommen mit dem nächsten Release oder einer Korrektur innerhalb der Fristen. In laufenden Containern wird nichts automatisch installiert; die Aktualisierung startet der Betreiber.",
+              "description": "Die Images enthalten das ausgelieferte System. Jede Nacht prüft ein Workflow die Images der jüngsten Version; gibt es für eine Lücke in Basis-Image, Systempaketen oder Abhängigkeiten eine Korrektur, entsteht innerhalb der Fristen der Release-Politik eine Patch-Version. Sie wird automatisch eingespielt (update.sh --auto, nachts, ab Werk eingerichtet), mit Sicherung und Rückfall. Das Betriebssystem des Servers aktualisiert der Betreiber; DEPLOYMENT.md weist darauf hin.",
               "implementation-status": {
-                "state": "partial"
+                "state": "implemented"
               },
               "links": [
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/update.sh",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/install.sh",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/.github/workflows/vex.yml",
+                  "rel": "evidence"
+                },
                 {
                   "href": "https://github.com/mandariOSS/mandari/blob/main/docs/RELEASE_POLITIK.md",
                   "rel": "evidence"
                 },
                 {
-                  "href": "https://github.com/mandariOSS/mandari/blob/main/update.sh",
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/DEPLOYMENT.md",
                   "rel": "evidence"
                 }
               ]
@@ -7493,9 +7505,9 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "ce83ba29-7222-5156-99aa-269c235e3b8b",
-              "description": "Eine automatische Aktualisierung der Anwendung ist nicht eingebaut; update.sh aktualisiert auf Befehl des Betreibers mit Sicherung, Gesundheitsprüfung und automatischem Rückfall.",
+              "description": "install.sh richtet die automatische Installation von Patch-Versionen ein (AUTO_UPDATE=patch): Prüfung jede Nacht, Einspielen mit Sicherung, Anwendungsprüfung und automatischem Rückfall, Ergebnis per Mail. Neue Versionen mit Funktionen und Migrationen werden gemeldet und kommen nach Freigabe oder mit AUTO_UPDATE=alle. manage.py doctor zeigt den Stand. In Kubernetes hebt der Betreiber das Image-Tag automatisch an (deploy/kubernetes/README.md).",
               "implementation-status": {
-                "state": "partial"
+                "state": "implemented"
               },
               "links": [
                 {
@@ -7503,7 +7515,23 @@
                   "rel": "evidence"
                 },
                 {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/install.sh",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/common/aktualisierung.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/common/doctor/version.py",
+                  "rel": "evidence"
+                },
+                {
                   "href": "https://github.com/mandariOSS/mandari/blob/main/DEPLOYMENT.md",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/kubernetes/README.md",
                   "rel": "evidence"
                 }
               ]
