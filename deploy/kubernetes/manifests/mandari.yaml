@@ -185,7 +185,7 @@ data:
     		X-Content-Type-Options "nosniff"
     		X-Frame-Options "SAMEORIGIN"
     		Referrer-Policy "strict-origin-when-cross-origin"
-    		# "?" = nur setzen, wenn die Anwendung keine eigene CSP schickt (z. B. die Sandbox-CSP bei Anlagen)
+    		# "?" = nur setzen, wenn die Anwendung keine eigene CSP schickt (ab Werk schickt sie auf jeder Seite eine strengere)
     		?Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' wss:; frame-ancestors 'self';"
     		-Server
     		-X-Powered-By
@@ -412,7 +412,7 @@ spec:
       annotations:
         # Neustart, wenn sich Zugangsdaten oder die Regeln des Webservers ändern
         checksum/secret: ohne-helm
-        checksum/proxy: 8ea901e6a4518ef35fcfe1c662f986d9d7fa34a057ba4bcee507cf400df42dab
+        checksum/proxy: 32b7e067433fff949f49414508351ffc9b8236a6a09e8655d1e7cb86893a8b3b
     spec:
       serviceAccountName: mandari
       securityContext:

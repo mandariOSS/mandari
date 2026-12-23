@@ -3,12 +3,12 @@
 # Multi-stage build: build-deps bleiben nicht im finalen Image
 
 # uv mit fester Version (Dependabot hebt sie wie die Python-Basis), nur für den Export aus uv.lock
-FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
 
 # =============================================================================
 # Stage 1: Python dependencies bauen
 # =============================================================================
-FROM python:3.14-slim AS python-builder
+FROM python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76 AS python-builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
@@ -54,7 +54,7 @@ RUN --network=none pip install --no-cache-dir --prefix=/install --no-deps --no-b
 # =============================================================================
 # Stage 2: Frontend assets bauen
 # =============================================================================
-FROM node:26-slim AS node-builder
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS node-builder
 
 WORKDIR /build
 
@@ -85,7 +85,7 @@ RUN npx vite build
 # =============================================================================
 # Stage 3: Finales Runtime-Image (kein build-essential, kein Node.js)
 # =============================================================================
-FROM python:3.14-slim
+FROM python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
 
 # Environment
 # MALLOC_ARENA_MAX: glibc legt sonst je Thread eigene Speicherbereiche an (bis acht je Kern) und gibt sie kaum zurück.

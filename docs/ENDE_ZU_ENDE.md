@@ -178,8 +178,8 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
 
 ## Betrieb
 
-- CSP: `script-src` braucht `'wasm-unsafe-eval'` oder `'unsafe-eval'` (beide stehen in `SECURE_CSP_REPORT_ONLY`;
-  die erzwungene Richtlinie des Reverse Proxy erlaubt heute `'unsafe-eval'`).
+- CSP: `script-src` braucht `'wasm-unsafe-eval'` oder `'unsafe-eval'` (ersteres steht in `CSP_RICHTLINIE`,
+  der Policy der Anwendung; letzteres erlaubt die des Reverse Proxy, die nur mit `CSP_ERZWINGEN=false` gilt).
 - Das WebAssembly (`static/dist/assets/matrix_sdk_crypto_wasm_bg-*.wasm`, 4,9 MB, gepackt 1,8 MB) liefert
   WhiteNoise mit `application/wasm` aus; geladen wird es nur auf Seiten mit verschlüsselten Inhalten.
 - Zeitplan `apps.work.schedules.e2e_fruehere_sicherungen_loeschen` (alle `WORK_E2E_CLEANUP_INTERVAL_MINUTES`,

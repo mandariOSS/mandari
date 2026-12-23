@@ -308,6 +308,7 @@ ebenso und zeigt, was dort ankommt.
 |---------|--------------------|
 | `umgebung` | `SECRET_KEY`, `ENCRYPTION_MASTER_KEY`, `DATABASE_URL`, `REDIS_URL` und `SITE_URL` sind gesetzt, keine trägt noch den Platzhalter aus `.env.example`, der Hauptschlüssel ist ein gültiger Schlüssel |
 | `umgebung-datei` | nur mit `--env-datei`: Jede Zuweisung der `.env` ist im Prozess angekommen und hat dort denselben Wert. Abweichen dürfen nur Werte, die `docker-compose.yml` selbst setzt. Ein anderer Wert heißt meist: Die Dienste wurden nach der Änderung nicht neu erstellt (`docker compose up -d`, ein `restart` liest die Datei nicht neu). Gemeldet werden nur Namen |
+| `csp` | die strenge Content-Security-Policy der Anwendung wird erzwungen (Vorgabe); mit `CSP_ERZWINGEN=false` eine Warnung |
 | `datenbank` | Datenbank erreichbar |
 | `tresor` | Schlüsseltresor für Personenschlüssel (Issue #1696): eigener Tresor eingerichtet und erreichbar, Vorrat gesicherter Schlüssel; ohne eigenen Tresor Warnung, mit `TRESOR_PFLICHT=an` Fehler |
 | `cache` | Redis erreichbar (Leseprobe); ohne Redis übersprungen |
@@ -3155,6 +3156,15 @@ Statusseite: [docs/MONITORING.md](docs/MONITORING.md), Abschnitte „Liveness un
 - Daten verschlüsselt (AES-256-GCM)
 - Härtung des Hosts (SSH nur mit Schlüssel, Firewall, fail2ban) richtet der Installer nicht ein;
   sie liegt beim Betreiber
+
+### Content-Security-Policy
+
+Die Anwendung schickt auf jeder Seite eine strenge Content-Security-Policy und erzwingt sie ab Werk: Skripte nur vom
+eigenen Ursprung oder mit Nonce, ohne `eval`. Das mitgelieferte `Caddyfile` und das Helm-Chart setzen eine eigene nur
+für Antworten ohne eine solche. Wer einen anderen Proxy davor betreibt, lässt den Kopf `Content-Security-Policy` der
+Anwendung unverändert durch: Ein überschriebener Kopf schwächt den Schutz, ein zusätzlicher ohne die Nonces blockiert
+die Skripte. Lädt eine Seite danach nicht richtig, schaltet `CSP_ERZWINGEN=false` in der `.env` auf reines Melden
+zurück; die Meldungen beschreibt [docs/MONITORING.md](docs/MONITORING.md) (Abschnitt „CSP-Verstoßmeldungen“).
 
 ### Ursprünge, Hosts und Cookies
 

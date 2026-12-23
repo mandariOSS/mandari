@@ -6,7 +6,7 @@
 #
 # CI-Last (Issue #621): Jeder Dependabot-PR ändert Abhängigkeitsdateien und
 # startet damit die volle CI. Deshalb kommt je Ökosystem höchstens ein
-# gebündelter PR pro Woche (Actions und Docker: pro Monat), verteilt auf
+# gebündelter PR pro Woche (Actions: pro Monat), verteilt auf
 # verschiedene Wochentage. Sicherheitsupdates kommen weiterhin sofort, aber
 # ebenfalls je Ökosystem gebündelt.
 #
@@ -130,15 +130,25 @@ updates:
   # (ein PR für beide Verzeichnisse, deshalb auch das Label app:ingestor)
   - package-ecosystem: docker
     target-branch: dev
+    # Alle Dockerfiles: Jedes FROM steht mit Tag und Digest da (scripts/check_image_hashes.py), Dependabot hebt beides.
+    # Wöchentlich, weil Sicherheitsupdates der Basis-Images nur noch über den neuen Digest kommen (#1948).
     directories:
       - /mandari
       - /ingestor
+      - /deploy/backup
+      - /deploy/postgres
+      - /deploy/tresor
+      - /docs/examples
     schedule:
-      interval: monthly
+      interval: weekly
+      day: tuesday
     groups:
       docker:
         patterns: ["*"]
     ignore:
+      # Die Hauptversion von PostgreSQL muss zur Datenbank der Instanzen passen (pg_upgrade, docs/BACKUP.md)
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
       # Neue Python-Versionen (3.14 → 3.15) werden von Hand gehoben: zusammen mit requires-python in
       # mandari/pyproject.toml, python-version in den Workflows, den Wheels in uv.lock und dem Pfad
       # site-packages im Ingestor-Image. Ein PR, der nur FROM anhebt, scheitert am Image-Bau (#1473).

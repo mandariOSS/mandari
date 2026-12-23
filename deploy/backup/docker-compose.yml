@@ -37,7 +37,7 @@ services:
     build:
       context: .
       args:
-        POSTGRES_IMAGE: ${BACKUP_POSTGRES_IMAGE:-postgres:16-alpine}
+        POSTGRES_IMAGE: ${BACKUP_POSTGRES_IMAGE:-postgres-basis}
     image: ${BACKUP_COMPOSE_PROJECT:-mandari-backup}:local
     container_name: ${BACKUP_COMPOSE_PROJECT:-mandari-backup}
     # Fester Hostname: restic erkennt Sperren abgebrochener Läufe nach einem

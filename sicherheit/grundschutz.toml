@@ -17,9 +17,9 @@ titel = "mandari: System Security Plan nach Grundschutz++"
 # Datum der letzten Prüfung durch die Projektleitung (mindestens halbjährlich, sicherheit/README.md)
 geprueft_am = 2026-12-14
 # Datum der letzten inhaltlichen Änderung (wird zu last-modified und version im Plan)
-geaendert_am = 2026-12-14
+geaendert_am = 2026-12-23
 katalog = "https://raw.githubusercontent.com/BSI-Bund/Stand-der-Technik-Bibliothek/main/control_layer/Grundschutz%2B%2B/Grundschutz%2B%2B-resolved_catalog.json"
-katalog_stand = "2026-12-04"
+katalog_stand = "2026-12-18"
 geltungsbereich = """\
 Die Software mandari: Quellcode im Repository mandariOSS/mandari mit Spiegel auf openCode, der Prozess für \
 Entwicklung, Test, Freigabe und Auslieferung, die veröffentlichten Artefakte (Container-Images, SBOM, VEX) und die \
@@ -226,9 +226,9 @@ id = "DEV.4.4"
 titel = "Integrität externer Software"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
-status = "partial"
-umsetzung = "Python- und npm-Pakete werden gegen die Prüfsummen der Lockfiles installiert, auch in den Images (die CI prüft, dass dort nichts ohne Hash-Prüfung installiert wird); Actions sind über den Commit-SHA festgelegt. Offen: Die Basis-Images im Dockerfile der Anwendung sind nur über ihren Tag festgelegt, nicht über den Digest."
-nachweise = ["mandari/uv.lock", "scripts/check_image_hashes.py", "mandari/Dockerfile"]
+status = "implemented"
+umsetzung = "Python- und npm-Pakete werden gegen die Prüfsummen der Lockfiles installiert, auch in den Images; Actions sind über den Commit-SHA festgelegt, die Basis-Images aller Dockerfiles über Tag und Digest. Die CI prüft bei jedem Pull Request und vor jedem Release-Bau, dass die Images nichts ohne Hash-Prüfung installieren und kein Basis-Image ohne Digest nutzen. Dependabot hebt Versionen und Prüfsummen gemeinsam."
+nachweise = ["mandari/uv.lock", "scripts/check_image_hashes.py", "mandari/Dockerfile", ".github/dependabot.yml"]
 
 [[anforderung]]
 id = "DEV.4.5"
@@ -270,9 +270,9 @@ id = "DEV.4.9"
 titel = "Voreinstellungen nach dem Prinzip \"Security by Default\""
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
-status = "partial"
-umsetzung = "Sicher voreingestellt sind HSTS, Secure-, HttpOnly- und SameSite-Cookies, die Zwei-Faktor-Pflicht für Konten mit Verwaltungsrechten, Uploads nur nach Positivliste und der Anmeldelink (Standard aus). Offen: Die strenge Content-Security-Policy der Anwendung läuft standardmäßig nur im Berichtsmodus; bis zur Umstellung erzwingt der Proxy eine allgemeinere Richtlinie."
-nachweise = ["mandari/mandari/settings.py", "docs/ACCOUNT_SECURITY.md", "docs/ENGINEERING_STANDARDS.md", "Caddyfile"]
+status = "implemented"
+umsetzung = "Sicher voreingestellt sind HSTS, Secure-, HttpOnly- und SameSite-Cookies, die Zwei-Faktor-Pflicht für Konten mit Verwaltungsrechten, Uploads nur nach Positivliste, der Anmeldelink (Standard aus) und die strenge Content-Security-Policy der Anwendung (Skripte nur vom eigenen Ursprung oder mit Nonce, ohne eval). Abschwächen lässt sich das nur ausdrücklich in der Konfiguration; bei der Content-Security-Policy warnt dann die Konfigurationsprüfung."
+nachweise = ["mandari/mandari/settings.py", "docs/ACCOUNT_SECURITY.md", "docs/ENGINEERING_STANDARDS.md", "mandari/apps/common/doctor/umgebung.py", "mandari/apps/common/tests/test_security_headers.py"]
 
 [[anforderung]]
 id = "DEV.4.10"
@@ -1051,6 +1051,14 @@ umsetzung = "Jede Wartung ist als Pull Request mit Anlass, Zeitpunkt, Beteiligte
 nachweise = ["docs/WEITERENTWICKLUNG.md", "CHANGELOG.md"]
 
 [[anforderung]]
+id = "ASST.5.8"
+titel = "Schutz bei Fernwartungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+umsetzung = "Nicht anwendbar: Die Software enthält keine Fernwartungsfunktion (siehe KONF.4.3). Wie ein Betreiber seine Server aus der Ferne wartet, regelt sein Sicherheitskonzept."
+
+[[anforderung]]
 id = "ASST.6.1"
 titel = "Abhandenkommen"
 modalverb = "SOLLTE"
@@ -1497,6 +1505,15 @@ stufe = "normal-SdT"
 status = "not-applicable"
 grund = "betrieb"
 umsetzung = "Die Zeitquelle ist die des Hosts."
+
+[[anforderung]]
+id = "KONF.4.6"
+titel = "Automatischer Rückfallmodus"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Fällt ein Teil der Installation aus, arbeitet die Anwendung von selbst eingeschränkt weiter: Suche über die Datenbank ohne Suchindex, PDF ohne den PDF-Dienst, neutrale Fehlerseiten ohne Datenbank; ohne die Datenbank werden keine Inhalte ausgeliefert. Die Aktualisierung prüft den neuen Stand und kehrt bei einem Fehler selbst zum letzten funktionierenden Image zurück."
+nachweise = ["docs/MONITORING.md", "update.sh", "mandari/apps/common/tests/test_fehlerseiten_ohne_datenbank.py"]
 
 [[anforderung]]
 id = "KONF.5.1"

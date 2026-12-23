@@ -2,12 +2,13 @@
 """
 Abgleich der Umgebungsvariablen für ``manage.py doctor`` (Issue #964).
 
-Zwei Prüfungen:
+Drei Prüfungen:
 
 - ``umgebung``: Die Pflichtvariablen sind im Prozess angekommen, keine trägt noch den Platzhalter aus
   ``.env.example``, der Hauptschlüssel ist ein gültiger Schlüssel.
 - ``umgebung-datei``: Mit ``--env-datei`` (auch ``-`` für die Standardeingabe) jede Zuweisung der ``.env`` gegen den
   Prozess. Im Container gibt es die Datei nicht, deshalb kommt sie beim Aufruf mit. Gemeldet werden nur Namen.
+- ``csp``: Die strenge Content-Security-Policy wird erzwungen (Vorgabe; Abschalten nur mit ``CSP_ERZWINGEN=false``).
 
 Die Listen hier gleicht ``apps/common/tests/test_doctor.py`` mit ``.env.example`` und ``docker-compose.yml`` ab
 (dieselben Hilfen wie ``test_umgebung_compose.py``): Wer dort etwas ändert, erfährt es im Test.
@@ -171,3 +172,17 @@ def pruefe_env_datei(kontext: Kontext) -> Befund:
             "Datei nicht neu. Sonderzeichen wie $ im Wert in einfache Anführungszeichen setzen.",
         )
     return ok(f"{len(datei)} Zuweisungen der Datei sind im Prozess angekommen")
+
+
+@pruefung("csp", "Content-Security-Policy", rang=12)
+def pruefe_csp(kontext: Kontext) -> Befund:
+    if settings.CSP_ERZWINGEN:
+        return ok("strenge Richtlinie der Anwendung wird erzwungen")
+    if settings.DEBUG:
+        return uebersprungen("Entwicklung: Richtlinie nur im Berichtsmodus")
+    return warnung(
+        "strenge Richtlinie nur im Berichtsmodus; es gilt die allgemeinere des Reverse Proxys",
+        "CSP_ERZWINGEN=false ist nur als Rückweg gedacht, wenn eine Seite nicht funktioniert. Ursache in den Meldungen "
+        "suchen (docs/MONITORING.md, „CSP-Verstoßmeldungen“), die Zeile danach aus der .env entfernen und die Dienste "
+        "neu erstellen: docker compose up -d.",
+    )

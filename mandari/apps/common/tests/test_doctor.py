@@ -217,6 +217,7 @@ def test_register_kennt_die_pruefungen_in_fester_reihenfolge() -> None:
     assert [eintrag.name for eintrag in registrierte()] == [
         "umgebung",
         "umgebung-datei",
+        "csp",
         "datenbank",
         "tresor",
         "cache",
@@ -292,6 +293,23 @@ def test_hauptschluessel_muss_ein_schluessel_sein(
     assert befund.status is Status.FEHLER
     assert befund.meldung == "ENCRYPTION_MASTER_KEY ist kein Schlüssel (Base64 von genau 32 Byte)"
     assert wert not in befund.meldung + befund.hinweis
+
+
+@pytest.mark.parametrize(
+    ("erzwingen", "debug", "status"),
+    [
+        (True, False, Status.OK),
+        (True, True, Status.OK),
+        (False, False, Status.WARNUNG),
+        (False, True, Status.UEBERSPRUNGEN),
+    ],
+)
+def test_csp_nur_im_berichtsmodus_ist_eine_warnung(settings: Any, erzwingen: bool, debug: bool, status: Status) -> None:
+    settings.CSP_ERZWINGEN = erzwingen
+    settings.DEBUG = debug
+    befund = umgebung.pruefe_csp(Kontext())
+    assert befund.status is status
+    assert ("CSP_ERZWINGEN" in befund.hinweis) is (status is Status.WARNUNG)
 
 
 def test_abgleich_ohne_datei_ist_uebersprungen() -> None:
@@ -529,7 +547,16 @@ def _systemeinstellungen(**felder: Any) -> SiteSettings:
     return site
 
 
-@pytest.mark.django_db
+@pytest.fixture
+def ohne_systemeinstellungen(db: None) -> None:
+    """
+    Keine Zeile der Systemeinstellungen: Tests mit eigenen Threads schreiben an der Transaktion des Tests vorbei. Lief
+    eine solche Datei vorher auf demselben Worker, kann die Zeile (``SiteSettings.get_settings``) schon da sein.
+    """
+    SiteSettings.objects.all().delete()
+
+
+@pytest.mark.usefixtures("ohne_systemeinstellungen")
 def test_smtp_ohne_mailserver_ist_uebersprungen_und_legt_nichts_an(settings: Any) -> None:
     settings.MAIL_BACKEND = "apps.common.email_backend.SiteSettingsEmailBackend"
     settings.SMTP_FALLBACK = {**settings.SMTP_FALLBACK, "host": ""}
@@ -569,7 +596,7 @@ def test_smtp_verbindet_meldet_sich_an_und_sendet_nichts(mailserver: type[_Mails
     ]
 
 
-@pytest.mark.django_db
+@pytest.mark.usefixtures("ohne_systemeinstellungen")
 def test_smtp_zugang_aus_der_umgebung(settings: Any, mailserver: type[_Mailserver]) -> None:
     settings.MAIL_BACKEND = "apps.common.email_backend.SiteSettingsEmailBackend"
     settings.SMTP_FALLBACK = {
@@ -1059,6 +1086,7 @@ def test_keine_ausgabe_nennt_ein_geheimnis(
     assert stufen == {
         "umgebung": "fehler",
         "umgebung-datei": "warnung",
+        "csp": "ok",
         "datenbank": "ok",
         # ohne eigenen Schlüsseltresor (TRESOR_DATABASE_URL leer) ein Hinweis, Issue #1696
         "tresor": "warnung",

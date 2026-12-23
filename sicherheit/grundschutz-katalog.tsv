@@ -1,5 +1,5 @@
 # Auszug aus dem BSI-Katalog Grundschutz++ (Stand-der-Technik-Bibliothek) für die Praktiken DEV, TEST, ASST
-# und KONF, Stand 2026-12-04: Kennung, Modalverb und Stufe je Anforderung. Erzeugt mit
+# und KONF, Stand 2026-12-18: Kennung, Modalverb und Stufe je Anforderung. Erzeugt mit
 # `python scripts/ssp_erzeugen.py --katalog <aufgelöster Katalog>`, nicht von Hand ändern.
 # Jeder Lauf von scripts/ssp_erzeugen.py prüft sicherheit/grundschutz.toml gegen diese Liste.
 ASST.1.1	MUSS	normal-SdT
@@ -45,6 +45,7 @@ ASST.5.4	SOLLTE	normal-SdT
 ASST.5.5	SOLLTE	normal-SdT
 ASST.5.6	KANN	erhöht
 ASST.5.7	SOLLTE	normal-SdT
+ASST.5.8	SOLLTE	normal-SdT
 ASST.6.1	SOLLTE	normal-SdT
 ASST.6.2	SOLLTE	normal-SdT
 ASST.6.3	KANN	erhöht
@@ -133,6 +134,7 @@ KONF.4.2.1	SOLLTE	normal-SdT
 KONF.4.3	SOLLTE	normal-SdT
 KONF.4.4	SOLLTE	normal-SdT
 KONF.4.5	SOLLTE	normal-SdT
+KONF.4.6	SOLLTE	normal-SdT
 KONF.5.1	SOLLTE	normal-SdT
 KONF.5.1.1	SOLLTE	normal-SdT
 KONF.5.1.2	KANN	erhöht
