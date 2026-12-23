@@ -22,6 +22,13 @@
 # der Version und dass keine Version fehlt.
 
 [[eintrag]]
+datum = 2026-12-23
+version = "0.15.5"
+titel = "Am Bürgerportal ändert sich mit dieser Version nichts."
+text = """Diese Version bringt mitgelieferte Programmbibliotheken auf den neuesten Stand. An der Bedienung des \
+Bürgerportals ändert sich nichts."""
+
+[[eintrag]]
 datum = 2026-12-17
 version = "0.15.4"
 titel = "Am Bürgerportal ändert sich mit dieser Version nichts."

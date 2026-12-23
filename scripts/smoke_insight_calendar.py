@@ -110,6 +110,8 @@ m5 = meeting(5, None, timezone.make_aware(timezone.datetime(year, 5, 20, 18, 0))
 m_prev = meeting(6, rat, timezone.make_aware(timezone.datetime(year - 1, 11, 5, 17, 0)))
 m_other = meeting(7, None, jan, b=other)
 m_soon = meeting(8, bau, now + timedelta(days=10))
+# Ab dem 22.12. liegt „in zehn Tagen“ schon im Folgejahr und zählt im Sitzungsplan mit.
+termine_im_plan = 6 if timezone.localtime(m_soon.start).year == year else 5
 
 client = Client()
 sess = client.session
@@ -122,7 +124,10 @@ print("=== 1. Jahresplan ===")
 resp = client.get(f"/insight/termine/jahresplan/?year={year}")
 page = html(resp)
 check("Jahresplan -> 200", resp.status_code == 200, f"got {resp.status_code}")
-check("Titel + Zähler", f"Sitzungsplan {year}" in page and "5 Termine" in page and "1 abgesagt" in page)
+check(
+    "Titel + Zähler",
+    f"Sitzungsplan {year}" in page and f"{termine_im_plan} Termine" in page and "1 abgesagt" in page,
+)
 check("Zeilen je Gremium + Sonstige", "Bauausschuss" in page and ">Rat<" in page and "Sonstige Sitzungen" in page)
 check("Tages-Chips verlinken Sitzungen", f"/insight/termine/{m1.id}/" in page and ">12.<" in page and ">9.<" in page)
 check("Abgesagte Sitzung durchgestrichen", "line-through" in page and f"/insight/termine/{m3.id}/" in page)

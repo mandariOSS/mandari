@@ -31,6 +31,14 @@
 # Version und dass keine Version fehlt.
 
 [[eintrag]]
+datum = 2026-12-23
+version = "0.15.5"
+bereich = "ueberall"
+titel = "Work bleibt mit dieser Version, wie es war."
+text = """Diese Version bringt mitgelieferte Programmbibliotheken auf den neuesten Stand. An der Bedienung von Work \
+ändert sich nichts."""
+
+[[eintrag]]
 datum = 2026-12-17
 version = "0.15.4"
 bereich = "hilfe"
