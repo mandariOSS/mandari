@@ -516,17 +516,28 @@ Tresor an. Brach sie dazwischen ab (Netz weg, Tab geschlossen), blieb ein halber
 - **Abgebrochenes Neueinrichten erkennt der Server am Alter.** Der bisherige Tresor liegt dann noch da, gehört aber
   zur ersetzten Identität. Die Einrichtung speichert den Tresor immer zuletzt; sind Identität oder aktuelle Sicherung
   jünger als er, nennt die Statusabfrage `tresor_veraltet`. Für die Identität zählen Selbst- und
-  Nutzer-Signierschlüssel, weil sich der Hauptschlüssel auch mit jeder Signatur ändert. Die Seite sagt dann, dass
+  Nutzer-Signierschlüssel, weil sich der Hauptschlüssel auch mit jeder Signatur ändert. Damit das trägt, nimmt
+  `work.e2e_identity.upload` einen anderen Hauptschlüssel nur zusammen mit diesen beiden an; der bisherige hat sie
+  beglaubigt, sie gelten mit ihm ohnehin nicht mehr. Die Seite sagt dann, dass
   sich gerade nicht wiederherstellen lässt, und führt zum Neueinrichten; ein Versuch mit der bisherigen Passphrase
   bekommt dieselbe Auskunft statt „später erneut versuchen“. Ein eigenes Merkmal am Tresor wäre genauer, brauchte
   aber eine Migration für einen Fall, den der nächste Versuch ohnehin beendet.
-- **Die Grenze ist der Tresor.** Bis er gespeichert ist, steht das Gerät im Browser als `unfertig` und gilt nicht
-  als eingerichtet; der nächste Versuch entfernt es. Scheitert das Entfernen (keine Antwort, Dienst gestört, Anfrage
-  abgelehnt), bleibt die Kennung gemerkt, und ein neuer Versuch beginnt erst, wenn das Gerät entfernt ist; nur ein
-  Gerät, das der Server nicht kennt, gilt als entfernt. Ab dem gespeicherten Tresor gilt die
-  Einrichtung, und die Seite zeigt die Passphrase auch dann, wenn danach noch ein Schritt scheitert oder nur die
-  Antwort auf das Speichern verloren ging (der Browser fragt dann nach, ob genau sein Tresor dort liegt). Sonst läge
-  ein Tresor auf dem Server, dessen Passphrase niemand kennt.
+- **Die Grenze ist der Tresor.** Bis er gespeichert ist, steht das neue Gerät im Browser an einem eigenen Platz („im
+  Aufbau“) und gilt nicht als eingerichtet. Ein schon eingerichtetes Gerät dieses Browsers bleibt bis dahin, wie es
+  ist, und weicht erst dem fertigen: Ein Versuch, der scheitert (falsches Passwort, Formular eines älteren Tabs),
+  kostet es nicht. Ein zurückgebliebenes Gerät im Aufbau entfernt der nächste Versuch. Scheitert das Entfernen (keine
+  Antwort, Dienst gestört, Anfrage abgelehnt), bleibt die Kennung gemerkt, und ein neuer Versuch beginnt erst, wenn
+  das Gerät entfernt ist; nur ein Gerät, das der Server nicht kennt, gilt als entfernt. Ab dem gespeicherten Tresor
+  gilt die Einrichtung, und die Seite zeigt die Passphrase auch dann, wenn danach noch ein Schritt scheitert oder nur
+  die Antwort auf das Speichern verloren ging (der Browser fragt dann nach, ob genau sein Tresor dort liegt, mehrmals
+  mit Pausen). Sonst läge ein Tresor auf dem Server, dessen Passphrase niemand kennt. Lässt es sich nicht klären,
+  verwirft der Browser nichts: Gerät, Passphrase und Tresor bleiben in der offenen Seite, und „Erneut versuchen“
+  fragt wieder nach und speichert nur, wenn der Tresor sicher fehlt.
+- **Ein Tab richtet ein.** Einrichten und Wiederherstellen laufen je Browser nur in einem Tab (Web Locks); ein
+  zweiter bekommt das gesagt. Er räumte sonst das Gerät weg, das der erste gerade aufbaut. Einträge im Browser
+  löscht und überschreibt ein Tab nur, solange sie noch sein Gerät nennen. Ob das Passwort nötig ist, entscheidet
+  der Stand zum Zeitpunkt des Versuchs, nicht der der Seite; nennt der Schlüsseldienst nach einem Fehlversuch
+  keinen Stand, fragt die Seite vorsorglich danach.
 - **Frühere Sicherung ist die neueste Version mit Sitzungen, früherer Tresor der, dessen Passphrase sie öffnet.**
   Prüfen kann der Server das nicht, er kennt keine Schlüssel. Er hält es über die Reihenfolge fest:
   `sicherung_anlegen` behält die neueste Version mit Sitzungen und vergisst einen früheren Tresor, dessen Sicherung
@@ -546,8 +557,13 @@ Tresor an. Brach sie dazwischen ab (Netz weg, Tab geschlossen), blieb ein halber
 **Grenzen.**
 
 - Wer sein Konto ohne Passwort führt, kann einen halben Stand so wenig ersetzen wie eine verlorene Passphrase.
-- Schließt die Person den Tab, während der Tresor gespeichert wird, kann er auf dem Server liegen, ohne dass sie die
-  Passphrase gesehen hat. Die Seite bietet dann „Passphrase verloren?“ an.
+- Schließt die Person den Tab, während der Tresor gespeichert wird oder solange der Abschluss offen ist, kann er auf
+  dem Server liegen, ohne dass sie die Passphrase gesehen hat: Sie steht nur in der offenen Seite. Die Seite bietet
+  dann „Passphrase verloren?“ an.
+- Ohne Web Locks (sehr alte Browser) können zwei Tabs gleichzeitig einrichten; der spätere räumt dann das Gerät des
+  früheren weg.
+- Bleibt das bisherige Gerät des Browsers nach dem Abschluss auf dem Server stehen (keine Antwort beim Entfernen),
+  steht es weiter unter „Ihre Geräte“ und lässt sich dort entfernen.
 - Der neue Versuch nach einem Abbruch legt eine neue Identität an. Wer die Person schon bestätigt hatte, bestätigt
   sie neu.
 - Ein schon eingerichtetes Gerät derselben Person erfährt von einem abgebrochenen Neueinrichten nichts. Es gehört
@@ -559,11 +575,14 @@ Tresor an. Brach sie dazwischen ab (Netz weg, Tab geschlossen), blieb ein halber
 
 **Prüfung.** `apps/work/tests/test_befehle_e2e.py` (jeder Abbruchpunkt der ersten Einrichtung, zweiter Versuch des
 Neueinrichtens, früherer Tresor über mehrere Neueinrichtungen, Zeitplan nach einem Abbruch mit und ohne früheren
-Tresor, `tresor_veraltet` nach Abbruch und nach einer bloßen Signatur),
+Tresor, `tresor_veraltet` nach Abbruch und nach einer bloßen Signatur, anderer Hauptschlüssel ohne die beiden
+abgeleiteten Schlüssel),
 `tests_e2e/test_e2e_kommentare.py` (Abbruch durch Fehler und durch geschlossenen Tab mit Neuladen, zweimal Enter im
 Passwortfeld, Passphrase trotz Fehler nach dem Tresor und trotz verlorener Antwort, Umstellen mit zwei Tabs und zwei
 Geräten gleichzeitig, Einlesen der früheren Sicherung nach abgebrochenem Neueinrichten samt Auskunft der Seite im
 halben Stand, Hinweis beim Schreiben genau einmal und nur auf dem Gerät, das nicht sichert, halbes Gerät, das der
-Server beim Verwerfen nicht entfernen konnte). Ohne Test bleibt die Reihenfolge der Sperren (die Testdatenbank kennt
-keine Zeilensperren). Von den Lücken aus dem Nachtrag vom 14.12.2026 bleibt das Nachholen einer unterbrochenen
-Umstellung ohne Browsertest.
+Server beim Verwerfen nicht entfernen konnte oder dessen Entfernen er ablehnt, älterer Tab mit falschem Passwort
+neben einem eingerichteten Gerät, zwei Tabs gleichzeitig, ungeklärter Tresor mit verlorener Antwort und mit nie
+angekommenem Speichern, Passwortfrage ohne Stand). Ohne Test bleibt die Reihenfolge der Sperren (die Testdatenbank
+kennt keine Zeilensperren). Von den Lücken aus dem Nachtrag vom 14.12.2026 bleibt das Nachholen einer
+unterbrochenen Umstellung ohne Browsertest.

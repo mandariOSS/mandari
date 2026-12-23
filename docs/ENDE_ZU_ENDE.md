@@ -139,11 +139,18 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
   aus der Bibliothek): Nach einem Neueinrichten auf einem anderen Gerät gehört sein Schlüssel der Hülle noch zur
   früheren Passphrase. Den Schlüssel der Hülle überschreibt ein zweiter offener Tab mit älterem Stand nicht
   (`lokalSchreiben`).
-- Einrichten und Wiederherstellen (#1943): Ein neues Gerät steht im Browser als `unfertig` (`lokal.ts`), bis der
-  Tresor gespeichert bzw. die Wiederherstellung durch ist. Scheitert vorher ein Schritt, verwirft der Browser das
-  Gerät. Bleibt es zurück (Tab geschlossen), gilt es nicht als eingerichtet, und der nächste Versuch entfernt es auf
-  dem Server und im Browser. Mit dem gespeicherten Tresor steht die Einrichtung: Scheitert danach noch ein Schritt,
-  zeigt die Seite die Passphrase trotzdem, und das nächste Öffnen oder Senden holt ihn nach.
+- Einrichten und Wiederherstellen (#1943): Ein neues Gerät steht im Browser „im Aufbau“, an einem eigenen Platz
+  (`lokal.ts`), bis der Tresor gespeichert bzw. die Wiederherstellung durch ist. Ein schon eingerichtetes Gerät
+  dieses Browsers bleibt bis dahin, wie es ist, und weicht erst dem fertigen. Scheitert vorher ein Schritt (auch:
+  falsches Passwort), verwirft der Browser das neue Gerät. Bleibt es zurück (Tab geschlossen), entfernt der nächste
+  Versuch es auf dem Server und im Browser. Einrichten und Wiederherstellen laufen je Browser nur in einem Tab (Web
+  Locks). Mit dem gespeicherten Tresor steht die Einrichtung: Scheitert danach noch ein Schritt, zeigt die Seite die
+  Passphrase trotzdem, und das nächste Öffnen oder Senden holt ihn nach. Bleibt offen, ob der Tresor gespeichert ist
+  (keine Antwort, Nachfrage ohne Ergebnis), verwirft der Browser nichts: Die Seite hält den Abschluss, und „Erneut
+  versuchen“ führt ihn zu Ende.
+- Neue Identität: `work.e2e_identity.upload` nimmt einen anderen Hauptschlüssel nur zusammen mit Selbst- und
+  Nutzer-Signierschlüssel an. Die bisherigen hat der alte Hauptschlüssel beglaubigt; an den neuen Zeilen erkennt der
+  Server ein Neueinrichten, das vor dem Tresor abbrach (`tresor_veraltet`).
 - Bestätigen: per Emoji-Vergleich (`vergleich.ts`) oder nach dem Vergleich der Sicherheitsnummer. Beim
   Emoji-Vergleich öffnen beide die Seite; wer anfragt, schickt `m.key.verification.request` an jedes Gerät der anderen
   Person, das erste Gerät, das annimmt, zählt (die übrigen Anfragen zieht der Browser zurück). Die Anfragende startet

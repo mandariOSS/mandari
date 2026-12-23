@@ -26,6 +26,7 @@ from apps.work.e2e.models import (
     E2EGeraeteNachricht,
     E2ESicherung,
     E2ESicherungsSitzung,
+    E2ESignierschluessel,
     E2ETresor,
     matrix_kennung,
     raum_kennung,
@@ -717,7 +718,7 @@ def test_identitaet_ersetzen_nur_mit_passwort_und_hinweis(aktiv: Any, anna: Any)
     assert _identitaet(anna, aktiv, "NEU").status_code == 403
     anna.user.set_password(PASSWORT)
     anna.user.save(update_fields=["password"])
-    assert _identitaet(anna, aktiv, "NEU", password=PASSWORT).status_code == 201
+    assert _identitaet_ganz(anna, aktiv, "NEU", password=PASSWORT).status_code == 201
     assert SecurityNotification.objects.filter(user=anna.user, title__contains="Neue Identität").exists()
 
 
@@ -886,7 +887,7 @@ def test_abgebrochene_ersteinrichtung_laesst_sich_zu_ende_fuehren(
     einrichten(anna, aktiv, "NEUAAAAAAA")
     if abbruch != "geraet":
         assert _identitaet(anna, aktiv, "NEU").status_code == 403
-    assert _identitaet(anna, aktiv, "NEU", password=PASSWORT).status_code == 201
+    assert _identitaet_ganz(anna, aktiv, "NEU", password=PASSWORT).status_code == 201
     if abbruch == "sicherung":
         assert _sicherung_anlegen(anna, aktiv).status_code == 403
     assert _sicherung_anlegen(anna, aktiv, password=PASSWORT).status_code == 201
@@ -1026,6 +1027,27 @@ def _identitaet_ganz(mitglied: Any, org: Any, kuerzel: str = "EINS", **kopf: Any
         for art, k in (("master", "H"), ("self_signing", "S"), ("user_signing", "N"))
     }
     return api(mitglied.user, org, "work.e2e_identity.upload", {"signing_keys": json.dumps(signier), **kopf})
+
+
+def test_neuer_hauptschluessel_nur_mit_den_abgeleiteten_schluesseln(aktiv: Any, anna_mit_passwort: Any) -> None:
+    """
+    Ein anderer Hauptschlüssel allein wird abgelehnt: Sonst blieben die Zeilen der beiden abgeleiteten Schlüssel
+    älter als der Tresor, und der Status nennte das abgebrochene Neueinrichten nicht. Derselbe Hauptschlüssel darf
+    allein noch einmal kommen.
+    """
+    anna = anna_mit_passwort
+    assert _identitaet_ganz(anna, aktiv).status_code == 201
+    _sicherung_anlegen(anna, aktiv)
+    _tresor_speichern(anna, aktiv, "YWx0")
+
+    abgelehnt = _identitaet(anna, aktiv, "ANDERER", password=PASSWORT)
+    assert abgelehnt.status_code == 422
+    haupt = E2ESignierschluessel.objects.get(membership=anna, art="master")
+    assert haupt.schluessel["keys"] == {"ed25519:EINSH": "EINSH"}
+    assert _status(anna, aktiv)["tresor_veraltet"] is False
+
+    assert _identitaet(anna, aktiv, "EINSH", password=PASSWORT).status_code == 201
+    assert _status(anna, aktiv)["tresor_veraltet"] is False
 
 
 @pytest.mark.parametrize("abbruch", ["identitaet", "sicherung"])

@@ -122,6 +122,9 @@ HUELLE_OFFEN: Final = "In der Schlüsselsicherung liegen noch Sitzungen ohne Hü
 POSTFACH_VOLL: Final = "Ein Gerät hat zu viele nicht abgeholte Nachrichten; bitte später erneut versuchen."
 PASSWORT_NOETIG: Final = "Zum Ersetzen Ihrer bestehenden Schlüssel bestätigen Sie bitte mit Ihrem Passwort."
 PASSWORT_FALSCH: Final = "Das Passwort stimmt nicht."
+IDENTITAET_UNVOLLSTAENDIG: Final = (
+    "Ein neuer Hauptschlüssel braucht im selben Aufruf auch den Selbst- und den Nutzer-Signierschlüssel."
+)
 
 
 class E2EError(Exception):
@@ -469,6 +472,22 @@ def einmalschluessel_abholen(organization: Any, anfrage: Mapping[str, Any]) -> d
 # =============================================================================
 
 
+def _pruefe_identitaet_ganz(membership: Any, nutzlast: Mapping[str, Any]) -> None:
+    """
+    Ein anderer Hauptschlüssel ist eine neue Identität. Selbst- und Nutzer-Signierschlüssel hat der bisherige
+    beglaubigt, sie gelten dann nicht mehr und müssen im selben Aufruf mitkommen. Damit hat jede neue Identität
+    auch neue Zeilen für diese beiden Schlüssel, und an ihnen erkennt ``tresor_veraltet`` den Wechsel.
+    """
+    neu = nutzlast.get("master_key")
+    if neu is None:
+        return
+    bisher = E2ESignierschluessel.objects.filter(membership=membership, art="master").first()
+    if bisher is not None and _objekt(neu).get("keys") == bisher.schluessel.get("keys"):
+        return
+    if nutzlast.get("self_signing_key") is None or nutzlast.get("user_signing_key") is None:
+        raise E2EError(IDENTITAET_UNVOLLSTAENDIG)
+
+
 @transaction.atomic
 def signierschluessel_hochladen(
     organization: Any, membership: Any, nutzlast: Mapping[str, Any], passwort: str | None = None
@@ -482,6 +501,7 @@ def signierschluessel_hochladen(
     ersetzt = hat_identitaet(membership)
     if ersetzt:
         pruefe_passwort(membership, passwort)
+        _pruefe_identitaet_ganz(membership, nutzlast)
     for art, feld in (
         ("master", "master_key"),
         ("self_signing", "self_signing_key"),
@@ -936,8 +956,9 @@ def tresor_veraltet(membership: Any) -> bool:
     (Issue #1943). Der Tresor öffnet dann eine Identität, die es auf dem Server nicht mehr gibt; wiederherstellen lässt
     sich erst nach einem neuen Versuch. Die Einrichtung speichert den Tresor immer zuletzt.
 
-    Für die Identität zählen Selbst- und Nutzer-Signierschlüssel: Sie ändern sich nur beim Hochladen der Identität.
-    Den Hauptschlüssel ändert auch jede Signatur (``signaturen_hochladen``).
+    Für die Identität zählen Selbst- und Nutzer-Signierschlüssel: Sie ändern sich nur beim Hochladen der Identität,
+    und ein anderer Hauptschlüssel kommt nie ohne sie (``_pruefe_identitaet_ganz``). Die Zeile des Hauptschlüssels
+    ändert auch jede Signatur (``signaturen_hochladen``).
     """
     tresor = E2ETresor.objects.filter(membership=membership).only("geaendert_am").first()
     if tresor is None:

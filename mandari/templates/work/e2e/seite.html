@@ -38,6 +38,10 @@ Kontext: E2ESeiteView (apps/work/e2e/views.py): e2e_aktiv, darf_einstellen.
     <p x-show="laden" class="text-gray-500">Wird geladen …</p>
     <p x-show="fehler" x-cloak role="alert" class="text-red-600 dark:text-red-400" x-text="fehler"></p>
     <p x-show="meldung" x-cloak role="status" class="text-green-700 dark:text-green-400" x-text="meldung"></p>
+    {# Tresor gespeichert oder nicht? Blieb das offen (Issue #1943), hält die Seite Gerät und Passphrase, bis es geklärt ist #}
+    <template x-if="abschlussOffen">
+        <p data-e2e-abschluss-offen><c-ui.button size="sm" @click="einrichtenStarten()" ::disabled="arbeitet">Erneut versuchen</c-ui.button></p>
+    </template>
 
     {# Passphrase genau einmal nach dem Einrichten #}
     <c-rahmen.abschnitt titel="Ihre Wiederherstellungs-Passphrase" titel_id="e2e-pass-h" x-show="passphrase" x-cloak class="space-y-3">
@@ -51,7 +55,7 @@ Kontext: E2ESeiteView (apps/work/e2e/views.py): e2e_aktiv, darf_einstellen.
     </c-rahmen.abschnitt>
 
     {# Dieses Gerät noch nicht eingerichtet #}
-    <c-rahmen.abschnitt titel="Dieses Gerät" titel_id="e2e-geraet-h" x-show="!laden && !eingerichtet && !passphrase" x-cloak class="space-y-3">
+    <c-rahmen.abschnitt titel="Dieses Gerät" titel_id="e2e-geraet-h" x-show="!laden && !eingerichtet && !passphrase && !abschlussOffen" x-cloak class="space-y-3">
         <template x-if="!aktiv">
             <p>Die Organisation hat die Ende-zu-Ende-Verschlüsselung nicht eingeschaltet.</p>
         </template>

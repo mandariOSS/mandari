@@ -19,7 +19,9 @@ auf dem eingerichteten Gerät nach Eingabe der Passphrase, auf einem neuen Gerä
 
 Abgebrochene Einrichtung (Issue #1943): Wo auch immer sie abbricht (Fehler oder Tab geschlossen), nach dem Neuladen
 lässt sie sich zu Ende führen. Ein zweiter Versuch des Neueinrichtens behält die Sicherung mit den Sitzungen, und die
-frühere Passphrase liest sie wieder ein.
+frühere Passphrase liest sie wieder ein. Ein Versuch, der scheitert, lässt das eingerichtete Gerät des Browsers, wie
+es ist; zwei Tabs richten nie gleichzeitig ein; und bleibt offen, ob der Tresor gespeichert ist, hält die Seite den
+Abschluss, bis es geklärt ist.
 """
 
 from __future__ import annotations
@@ -427,6 +429,15 @@ def test_halbes_geraet_bleibt_gemerkt_bis_der_server_es_entfernt(
     expect(einrichten).to_be_enabled(timeout=30000)
     assert list(E2EGeraet.objects.filter(membership=admin).values_list("device_id", flat=True)) == halbes
     assert not E2ESignierschluessel.objects.filter(membership=admin).exists()
+    # Auch eine Ablehnung, bevor der Befehl lief (abgelaufene Sitzung, CSRF-Prüfung), entfernt nichts: Die Kennung
+    # bleibt gemerkt, und die Seite zeigt den Satz des Servers
+    page.unroute(entfernen)
+    page.route(entfernen, lambda route: route.fulfill(status=403, json={"detail": "Bitte laden Sie die Seite neu."}))
+    einrichten.click()
+    expect(meldung).to_contain_text("Bitte laden Sie die Seite neu.", timeout=60000)
+    expect(einrichten).to_be_enabled(timeout=30000)
+    assert list(E2EGeraet.objects.filter(membership=admin).values_list("device_id", flat=True)) == halbes
+    assert not E2ESignierschluessel.objects.filter(membership=admin).exists()
     # Sobald der Server wieder antwortet, räumt der nächste Versuch das halbe Gerät weg und läuft durch
     page.unroute(entfernen)
     einrichten.click()
@@ -472,6 +483,174 @@ def test_einrichtung_steht_mit_dem_tresor(
     _wiederherstellen(neues_geraet, live_server, org, passphrase)
     assert E2EGeraet.objects.filter(membership=admin).count() == 2
     problems.assert_clean("Einrichtung steht mit dem Tresor")
+
+
+def test_passwortfrage_auch_wenn_der_stand_nicht_zu_laden_ist(
+    live_server: Any, admin: Any, page: Any, problems: BrowserProblems
+) -> None:
+    """
+    Die Einrichtung scheitert nach der Identität, und gleich danach nennt der Schlüsseldienst auch den Stand nicht. Die
+    Seite fragt trotzdem nach dem Passwort: Sonst ginge der nächste Versuch ohne es hinaus und würde abgelehnt.
+    """
+    org = admin.organization
+    dienste.setze_aktiv(org, True)
+    login_per_cookie(page, live_server.url, admin.user.email, ADMIN_PASSWORD)
+    page.goto(f"{live_server.url}/work/{org.slug}/e2e/")
+    wait_for_bundle(page)
+    einrichten = page.get_by_role("button", name="Einrichten")
+    expect(einrichten).to_be_visible(timeout=30000)
+    sicherung, stand = _befehl("work.e2e_backup.create"), re.compile(r"/e2e/status/")
+    abfragen: list[Any] = []
+
+    def nur_die_erste(route: Any) -> None:
+        # Die Abfrage zu Beginn des Versuchs kommt an, die nach dem Scheitern nicht mehr
+        abfragen.append(route)
+        if len(abfragen) == 1:
+            route.continue_()
+        else:
+            route.abort()
+
+    page.route(sicherung, lambda route: route.abort())
+    page.route(stand, nur_die_erste)
+    einrichten.click()
+    passwort = page.get_by_label("Passwort Ihres Kontos")
+    expect(passwort).to_be_visible(timeout=60000)
+    assert len(abfragen) >= 2
+    page.unroute(sicherung)
+    page.unroute(stand)
+    passwort.fill(ADMIN_PASSWORD)
+    einrichten.click()
+    _passphrase_bestaetigen(page)
+    assert E2EGeraet.objects.filter(membership=admin).count() == 1
+    problems.assert_clean("Passwortfrage ohne Stand")
+
+
+def test_alter_tab_kostet_das_eingerichtete_geraet_nicht(
+    live_server: Any, admin: Any, page: Any, problems: BrowserProblems
+) -> None:
+    """
+    Zwei Tabs desselben Browsers: Der zweite zeigt noch die abgebrochene Einrichtung, die der erste inzwischen zu Ende
+    geführt hat. Ein Versuch im zweiten mit falschem Passwort lässt das eingerichtete Gerät, wie es ist. Das neue Gerät
+    steht bis zum Abschluss getrennt davon, und der Schlüsseldienst lehnt ab, bevor etwas ersetzt ist.
+    """
+    org = admin.organization
+    dienste.setze_aktiv(org, True)
+    login_per_cookie(page, live_server.url, admin.user.email, ADMIN_PASSWORD)
+    seite = f"{live_server.url}/work/{org.slug}/e2e/"
+    page.goto(seite)
+    wait_for_bundle(page)
+    muster = _befehl("work.e2e_backup.create")
+    page.route(muster, lambda route: route.abort())
+    page.get_by_role("button", name="Einrichten").click()
+    expect(page.locator("[data-e2e-unvollstaendig]")).to_be_visible(timeout=60000)
+    page.unroute(muster)
+    alter_tab = page.context.new_page()
+    alter_tab.goto(seite)
+    wait_for_bundle(alter_tab)
+    expect(alter_tab.locator("[data-e2e-unvollstaendig]")).to_be_visible(timeout=30000)
+
+    page.get_by_label("Passwort Ihres Kontos").fill(ADMIN_PASSWORD)
+    page.get_by_role("button", name="Einrichten").click()
+    _passphrase_bestaetigen(page)
+    geraete = list(E2EGeraet.objects.filter(membership=admin).values_list("device_id", flat=True))
+    assert len(geraete) == 1
+
+    alter_tab.get_by_label("Passwort Ihres Kontos").fill(f"nicht-{ADMIN_PASSWORD}")
+    alter_tab.get_by_role("button", name="Einrichten").click()
+    expect(alter_tab.locator("[data-e2e-seite]").get_by_role("alert")).to_contain_text(
+        "Passwort stimmt nicht", timeout=60000
+    )
+    assert list(E2EGeraet.objects.filter(membership=admin).values_list("device_id", flat=True)) == geraete
+    # Beide Tabs arbeiten mit dem eingerichteten Gerät weiter
+    expect(alter_tab.locator("[data-e2e-nummer]")).not_to_be_empty(timeout=30000)
+    page.goto(seite)
+    wait_for_bundle(page)
+    expect(page.locator("[data-e2e-nummer]")).not_to_be_empty(timeout=30000)
+    problems.assert_clean("Alter Tab kostet das eingerichtete Gerät nicht")
+
+
+def test_einrichtung_laeuft_nur_in_einem_tab(
+    live_server: Any, admin: Any, page: Any, problems: BrowserProblems
+) -> None:
+    """
+    Während ein Tab einrichtet, beginnt ein zweiter desselben Browsers nicht: Er räumte sonst das Gerät weg, das der
+    erste gerade aufbaut. Der erste läuft danach durch, und der zweite arbeitet mit dessen Gerät.
+    """
+    org = admin.organization
+    dienste.setze_aktiv(org, True)
+    login_per_cookie(page, live_server.url, admin.user.email, ADMIN_PASSWORD)
+    seite = f"{live_server.url}/work/{org.slug}/e2e/"
+    zweiter_tab = page.context.new_page()
+    for tab in (page, zweiter_tab):
+        tab.goto(seite)
+        wait_for_bundle(tab)
+        expect(tab.get_by_role("button", name="Einrichten")).to_be_visible(timeout=30000)
+    muster = _befehl("work.e2e_identity.upload")
+    gehalten: list[Any] = []
+    page.route(muster, lambda route: gehalten.append(route))
+    with page.expect_request(muster, timeout=60000):
+        page.get_by_role("button", name="Einrichten").click()
+    zweiter_tab.get_by_role("button", name="Einrichten").click()
+    expect(zweiter_tab.locator("[data-e2e-seite]").get_by_role("alert")).to_contain_text(
+        "In einem anderen Tab", timeout=60000
+    )
+    geraete = list(E2EGeraet.objects.filter(membership=admin).values_list("device_id", flat=True))
+    assert len(geraete) == 1
+    gehalten[0].continue_()
+    page.unroute(muster)
+    _passphrase_bestaetigen(page)
+    assert list(E2EGeraet.objects.filter(membership=admin).values_list("device_id", flat=True)) == geraete
+    zweiter_tab.goto(seite)
+    wait_for_bundle(zweiter_tab)
+    expect(zweiter_tab.locator("[data-e2e-nummer]")).not_to_be_empty(timeout=30000)
+    problems.assert_clean("Einrichtung läuft nur in einem Tab")
+
+
+@pytest.mark.parametrize("speichern", ["antwort-verloren", "nie-angekommen"])
+def test_ungeklaerter_tresor_haelt_den_abschluss_offen(
+    new_context: Any, live_server: Any, admin: Any, page: Any, problems: BrowserProblems, speichern: str
+) -> None:
+    """
+    Auf das Speichern des Tresors kommt keine Antwort, und auch die Nachfrage geht nicht durch: Ob der Tresor auf dem
+    Server liegt, weiß der Browser nicht. Er verwirft dann nichts und hält den Abschluss offen. „Erneut versuchen“
+    führt ihn zu Ende, sobald der Server wieder antwortet: Liegt der Tresor schon dort, bleibt es dabei, sonst wird er
+    jetzt gespeichert. Die gezeigte Passphrase öffnet ihn.
+    """
+    org = admin.organization
+    dienste.setze_aktiv(org, True)
+    login_per_cookie(page, live_server.url, admin.user.email, ADMIN_PASSWORD)
+    page.goto(f"{live_server.url}/work/{org.slug}/e2e/")
+    wait_for_bundle(page)
+    tresor, nachfrage = _befehl("work.e2e_vault.store"), re.compile(r"/e2e/tresor/")
+    angekommen = speichern == "antwort-verloren"
+    page.route(tresor, _antwort_verlieren if angekommen else lambda route: route.abort())
+    page.route(nachfrage, lambda route: route.abort())
+    page.get_by_role("button", name="Einrichten").click()
+    erneut = page.get_by_role("button", name="Erneut versuchen")
+    meldung = page.locator("[data-e2e-seite]").get_by_role("alert")
+    expect(erneut).to_be_visible(timeout=90000)
+    expect(meldung).to_contain_text("beim letzten Schritt")
+    expect(page.get_by_role("button", name="Einrichten")).to_be_hidden()
+    assert E2ETresor.objects.filter(membership=admin).exists() is angekommen
+    geraete = list(E2EGeraet.objects.filter(membership=admin).values_list("device_id", flat=True))
+    assert len(geraete) == 1
+    # Noch immer keine Verbindung: Der Abschluss bleibt offen, das Gerät bleibt
+    with page.expect_request(nachfrage, timeout=30000):
+        erneut.click()
+    expect(erneut).to_be_enabled(timeout=30000)
+    expect(meldung).to_contain_text("beim letzten Schritt")
+    expect(page.locator("[data-e2e-passphrase]")).to_be_hidden()
+    page.unroute(tresor)
+    page.unroute(nachfrage)
+    erneut.click()
+    passphrase = _passphrase_bestaetigen(page)
+    assert list(E2EGeraet.objects.filter(membership=admin).values_list("device_id", flat=True)) == geraete
+    assert E2ESicherung.objects.filter(membership=admin).count() == 1
+    assert E2ETresor.objects.get(membership=admin).vorher is None
+    neues_geraet = _seite(new_context, live_server, admin.user.email, ADMIN_PASSWORD)
+    _wiederherstellen(neues_geraet, live_server, org, passphrase)
+    assert E2EGeraet.objects.filter(membership=admin).count() == 2
+    problems.assert_clean(f"Ungeklärter Tresor ({speichern})")
 
 
 def test_umstellen_mit_zwei_tabs_und_zwei_geraeten(

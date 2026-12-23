@@ -186,6 +186,8 @@ export const e2eEinrichtung = defineComponent(() => ({
   tresor: false,
   /** Eine frühere Einrichtung brach vor dem Tresor ab (Identität oder Sicherung liegen schon vor, Issue #1943) */
   unvollstaendig: false,
+  /** Der letzte Schritt der Einrichtung blieb ohne Antwort: „Erneut versuchen“ setzt genau dort fort */
+  abschlussOffen: false,
   kennung: '',
   geraet: '',
   geraete: [] as { device_id: string; bezeichnung: string; angelegt_am: string }[],
@@ -335,12 +337,15 @@ export const e2eEinrichtung = defineComponent(() => ({
     )
   },
 
-  async neuLaden(): Promise<void> {
+  /** Stand der Seite neu laden; `false`, wenn der Schlüsseldienst ihn gerade nicht nennt. */
+  async neuLaden(): Promise<boolean> {
     this.laden = true
     this.fehler = ''
+    let genannt = false
     try {
       const { E2EMaschine } = await maschinenmodul()
       const status = await E2EMaschine.status(this.org)
+      genannt = true
       this.aktiv = status.aktiv
       this.tresor = status.tresor
       this.unvollstaendig = status.tresor ? !!status.tresor_veraltet : !!status.identitaet || !!status.sicherung
@@ -378,25 +383,29 @@ export const e2eEinrichtung = defineComponent(() => ({
     } finally {
       this.laden = false
     }
+    return genannt
   },
 
   async einrichtenStarten(): Promise<void> {
     // Enter im Passwortfeld kommt auch, während die Einrichtung schon läuft
     if (this.arbeitet) return
-    if (
-      this.tresor &&
-      !window.confirm(
-        'Sie legen eine neue Identität an. Kommentare, die vorher verschlüsselt wurden, sind danach auf neuen Geräten nicht mehr lesbar. Fortfahren?',
-      )
-    )
-      return
     // Bestehende Schlüssel (auch die einer abgebrochenen Einrichtung) ersetzt der Schlüsseldienst nur mit dem Passwort
     const mitPasswort = this.tresor || this.unvollstaendig
-    if (mitPasswort && !this.passwort) {
-      this.fehler = this.tresor
-        ? 'Bitte bestätigen Sie das Neueinrichten mit dem Passwort Ihres Kontos.'
-        : 'Bitte bestätigen Sie mit dem Passwort Ihres Kontos.'
-      return
+    // Ein offener Abschluss speichert nur noch den Tresor: keine neue Identität, also keine Rückfrage
+    if (!this.abschlussOffen) {
+      if (
+        this.tresor &&
+        !window.confirm(
+          'Sie legen eine neue Identität an. Kommentare, die vorher verschlüsselt wurden, sind danach auf neuen Geräten nicht mehr lesbar. Fortfahren?',
+        )
+      )
+        return
+      if (mitPasswort && !this.passwort) {
+        this.fehler = this.tresor
+          ? 'Bitte bestätigen Sie das Neueinrichten mit dem Passwort Ihres Kontos.'
+          : 'Bitte bestätigen Sie mit dem Passwort Ihres Kontos.'
+        return
+      }
     }
     await this.arbeiten(async () => {
       const { E2EMaschine } = await maschinenmodul()
@@ -404,10 +413,13 @@ export const e2eEinrichtung = defineComponent(() => ({
       try {
         this.passphrase = await E2EMaschine.einrichten(this.org, this.gemeinsam, mitPasswort ? this.passwort : '')
       } catch (fehler) {
-        // Der Versuch kann einen halben Stand hinterlassen haben: Die Seite fragt dann beim nächsten nach dem Passwort
-        await this.neuLaden()
+        this.abschlussOffen = E2EMaschine.abschlussOffen(this.org)
+        // Sonst kann der Versuch einen halben Stand hinterlassen haben: Die Seite fragt dann beim nächsten nach dem
+        // Passwort. Nennt der Schlüsseldienst den Stand gerade nicht, gilt er vorsorglich als halb.
+        if (!this.abschlussOffen && !(await this.neuLaden())) this.unvollstaendig = true
         throw fehler
       }
+      this.abschlussOffen = false
       this.passwort = ''
       this.passphraseAnzeige = passphraseAnzeigen(this.passphrase)
       this.aufbewahrt = false
