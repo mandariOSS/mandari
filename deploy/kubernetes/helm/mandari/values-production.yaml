@@ -87,8 +87,8 @@ worker:
       cpu: 250m
       memory: 384Mi
     limits:
-      # Die Verwaltungsbefehle der Zeitpläne laufen als eigene Prozesse im Worker und brauchen bis 1 GB
-      memory: 1Gi
+      # Die Verwaltungsbefehle der Zeitpläne laufen als eigene Prozesse im Worker und brauchen den Rest oberhalb von maxMemoryMb (650)
+      memory: 1536Mi
   heavy:
     replicas: 1
     resources:

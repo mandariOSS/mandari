@@ -88,10 +88,13 @@ RUN npx vite build
 FROM python:3.14-slim
 
 # Environment
+# MALLOC_ARENA_MAX: glibc legt sonst je Thread eigene Speicherbereiche an (bis acht je Kern) und gibt sie kaum zurück.
+# Anwendung und Worker arbeiten mit vielen Threads; in Produktion lagen so 468 von 815 MB des Webprozesses brach (#1983).
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app \
-    DJANGO_SETTINGS_MODULE=mandari.settings
+    DJANGO_SETTINGS_MODULE=mandari.settings \
+    MALLOC_ARENA_MAX=2
 
 WORKDIR /app
 

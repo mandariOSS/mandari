@@ -174,8 +174,9 @@ worker:
   replicas: 1
   # /metrics (Prometheus) und /health (Probes) des Workers
   metricsPort: 9091
-  # Speichergrenze des Runners in MB; unter dem Speicherlimit halten (TASKS_MAX_MEMORY_MB)
-  maxMemoryMb: 400
+  # Speichergrenze des Runners in MB; unter dem Speicherlimit halten (TASKS_MAX_MEMORY_MB), aber deutlich über dem
+  # Grundbedarf (250 bis 400 MB), sonst startet er unter Last ständig neu
+  maxMemoryMb: 650
   # Warteschlangen dieses Workers, solange worker.heavy.enabled: alle außer ocr und ai. Ohne
   # eigenen Worker für die Texterkennung bedient er alle. text ist die erste, leichte Stufe der
   # Texterkennung (nur Textebene, Issue #1107); fehlt sie hier, plant die Anwendung alles in ocr ein.
@@ -193,7 +194,7 @@ worker:
       memory: 256Mi
     limits:
       # Verwaltungsbefehle der Zeitpläne laufen als eigene Prozesse im Worker (früher Host-Cron)
-      memory: 1Gi
+      memory: 1536Mi
   # nodeSelector, tolerations und affinity gelten für beide Worker
   nodeSelector: {}
   tolerations: []

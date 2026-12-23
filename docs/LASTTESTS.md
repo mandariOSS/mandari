@@ -339,7 +339,7 @@ Nutzungszahlen hat, rechnet mit derselben Formel nach.
 | Empfehlung | klein | mittel | groß | Status |
 |---|---|---|---|---|
 | vCPU (gesamt) | 2 | 4 | 12 | Rechenweg oben; dazu Suche, Cache, System. groß bisher 8 (abgeleitet), jetzt aus der Messung |
-| RAM (gesamt) | 8 GB | 16 GB | 32 GB | aus den gemessenen Belegungen mit Reserve; die Speichergrenzen der mitgelieferten `docker-compose.yml` ergeben zusammen rund 10,5 GB, werden aber selten gleichzeitig ausgeschöpft (`README.md`) |
+| RAM (gesamt) | 8 GB | 16 GB | 32 GB | aus den gemessenen Belegungen mit Reserve; die Speichergrenzen der mitgelieferten `docker-compose.yml` ergeben zusammen rund 10,8 GB, werden aber selten gleichzeitig ausgeschöpft (`README.md`) |
 | Anwendungsprozesse (Daphne) | 1 | 2 | 8 | ein Prozess trägt rund 15 Anfragen/s beim Bestand `klein` (gemessen, 5.2), beim Bestand `gross` etwa die Hälfte (doppelte Kosten je Anfrage, 5.3), und nutzt bis 1,5 Kerne. Docker Compose: `APP_PROCESSES` (#718); Helm-Chart: `app.replicas` |
 | RAM je Anwendungsprozess | 1 GB | 1 GB | 1 GB | gemessen 300 bis 480 MB je Prozess unter Last; Docker Compose: `MANDARI_MEM_LIMIT` = Prozesse × 1 GB (Grenze für den ganzen Container: 1g, 2g, 8g) |
 | PostgreSQL `mem_limit` | 1 GB | 4 GB | 8 GB | Bestand: 0,1 / 0,5 / 2 GB je Mandant und Jahr, Index soll in den Cache passen |
