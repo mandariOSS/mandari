@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connection
@@ -402,10 +403,11 @@ class TestListenPassenZuBeispielUndCompose:
             assert set(umgebung.PFLICHT) <= gesetzt, f"{dienst}: {sorted(set(umgebung.PFLICHT) - gesetzt)}"
 
     def test_was_compose_fuer_die_anwendung_verlangt_ist_pflicht(self) -> None:
-        """``${NAME:?…}``: Ohne den Wert startet Compose die Anwendung nicht."""
+        """Block ``x-pflicht``: Ohne diese Werte startet Compose keinen Dienst."""
+        pflicht = str(yaml.safe_load(compose.COMPOSE.read_text(encoding="utf-8"))["x-pflicht"])
         umgebung_mandari = compose._dienste()["mandari"]["environment"]
-        verlangt = {name for name, wert in umgebung_mandari.items() if f"${{{name}:?" in str(wert)}
-        assert verlangt, "kein ${NAME:?…} mehr in docker-compose.yml? Dann diesen Test anpassen"
+        verlangt = {name for name in umgebung_mandari if f"${{{name}:-" in pflicht}
+        assert verlangt == {"SECRET_KEY", "ENCRYPTION_MASTER_KEY"}
         assert verlangt <= set(umgebung.PFLICHT), sorted(verlangt - set(umgebung.PFLICHT))
 
     def test_platzhalter_der_pflichtwerte_aus_dem_beispiel_werden_erkannt(self) -> None:
