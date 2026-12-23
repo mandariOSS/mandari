@@ -480,7 +480,7 @@ spec:
       annotations:
         # Neustart, wenn sich Zugangsdaten oder die Regeln des Webservers ändern
         checksum/secret: ohne-helm
-        checksum/proxy: 1a837d2566ad9083a8205becb71c3cb668224065ef626c49627fc3c966c52402
+        checksum/proxy: dd32f33d844dffa3945728b8854eaea340026f7f3e6b3167c3d15e6956d7d372
     spec:
       serviceAccountName: mandari
       securityContext:
