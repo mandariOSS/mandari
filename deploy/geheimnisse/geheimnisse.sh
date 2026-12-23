@@ -19,6 +19,8 @@
 # =============================================================================
 
 set -euo pipefail
+# Ein Fehler in $(…) bricht ab, statt mit halbem Ergebnis weiterzumachen
+shopt -s inherit_errexit
 umask 077
 
 WURZEL="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -168,11 +170,13 @@ dateien_schreiben() {
 # -----------------------------------------------------------------------------
 # .env umschreiben
 # -----------------------------------------------------------------------------
-# ersetzen DATEI: Inhalt von der Standardeingabe, Eigentümer und Rechte bleiben
+# ersetzen DATEI FUNKTION: Die Funktion liefert den neuen Inhalt aus dem bisherigen. Erst wenn er vollständig vorliegt,
+# tritt er an die Stelle der Datei; Eigentümer und Rechte bleiben.
 ersetzen() {
-    local neu
+    local neu text
+    text=$("$2" "$1")
     neu=$(mktemp "$1.neu.XXXXXX")
-    cat > "$neu"
+    printf '%s\n' "$text" > "$neu"
     chmod --reference="$1" "$neu"
     chown --reference="$1" "$neu"
     mv -f "$neu" "$1"
@@ -183,7 +187,7 @@ uebrige_zeilen() {
     local name muster="GEHEIMNISSE_DIR|COMPOSE_FILE"
     for name in $NAMEN_ANWENDUNG; do muster="$muster|${name}_FILE"; done
     for name in "${!WERTE[@]}"; do muster="$muster|$name"; done
-    grep -vE "^($muster)=" "$1" | grep -vxF "$KOMMENTAR" || true
+    sed -E "/^($muster)=/d" "$1" | { grep -vxF "$KOMMENTAR" || [ $? -eq 1 ]; }
 }
 
 # COMPOSE_FILE ohne die Ergänzung
@@ -202,11 +206,12 @@ compose_dateien() {
 }
 
 ohne_geheimnisse() {
-    local name
+    local name dateien
+    dateien=$(compose_dateien "$1")
     uebrige_zeilen "$1"
     echo "$KOMMENTAR"
     echo "GEHEIMNISSE_DIR=$OFFEN"
-    echo "COMPOSE_FILE=$(compose_dateien "$1"):$ERGAENZUNG"
+    echo "COMPOSE_FILE=$dateien:$ERGAENZUNG"
     for name in $NAMEN_ANWENDUNG; do
         if [ -n "${WERTE[$name]:-}" ]; then echo "${name}_FILE=/run/geheimnisse/$name"; fi
     done
@@ -214,8 +219,8 @@ ohne_geheimnisse() {
 
 vollstaendig() {
     local name dateien
-    uebrige_zeilen "$1"
     dateien=$(compose_dateien "$1")
+    uebrige_zeilen "$1"
     case "$dateien" in
         docker-compose.yml | docker-compose.yml:docker-compose.override.yml) ;;
         *) echo "COMPOSE_FILE=$dateien" ;;
@@ -234,9 +239,10 @@ vollstaendig() {
 # Befehle
 # -----------------------------------------------------------------------------
 einrichten() {
-    local name wert neu="" kopie
+    local name wert neu="" kopie dateien
     command -v systemd-creds > /dev/null || fehler "systemd-creds fehlt (systemd ab 250: Debian 12, Ubuntu 24.04 oder neuer)."
-    case "$(einstellung COMPOSE_FILE "")" in
+    dateien=$(einstellung COMPOSE_FILE "")
+    case "$dateien" in
         *deploy/roles/*) fehler "Mehrere Server (deploy/roles) unterstützt das Skript noch nicht." ;;
     esac
     # Eine wiederhergestellte .env nennt GEHEIMNISSE_DIR nicht: Dann gelten allein ihre Werte
@@ -271,9 +277,9 @@ einrichten() {
 
     speichern
     dateien_schreiben
-    ohne_geheimnisse "$UMGEBUNG" | ersetzen "$UMGEBUNG"
+    ersetzen "$UMGEBUNG" ohne_geheimnisse
     # Damit geht ./update.sh --rollback zurück
-    if [ -f "$UMGEBUNG.pre-update" ]; then ohne_geheimnisse "$UMGEBUNG.pre-update" | ersetzen "$UMGEBUNG.pre-update"; fi
+    if [ -f "$UMGEBUNG.pre-update" ]; then ersetzen "$UMGEBUNG.pre-update" ohne_geheimnisse; fi
     dienst_einrichten
 
     echo "Verschlüsselt: $DATEI"
@@ -286,7 +292,8 @@ einrichten() {
     done
     echo ""
     echo "Jetzt die Dienste neu erstellen:  docker compose up -d --force-recreate"
-    echo "Die Sicherung braucht ab jetzt root: ./backup.sh aus der Crontab von root aufrufen (sudo crontab -e)."
+    echo "Sicherung mit ./backup.sh: ab jetzt als root, aus dessen Crontab (sudo crontab -e)."
+    echo "Sicherung mit deploy/backup: $OFFEN dort einbinden, sonst fehlt ihr der ENCRYPTION_MASTER_KEY (docs/BACKUP.md)."
 }
 
 bestaetigen() {
@@ -320,8 +327,8 @@ EINHEIT
 
 zurueck() {
     laden
-    vollstaendig "$UMGEBUNG" | ersetzen "$UMGEBUNG"
-    if [ -f "$UMGEBUNG.pre-update" ]; then vollstaendig "$UMGEBUNG.pre-update" | ersetzen "$UMGEBUNG.pre-update"; fi
+    ersetzen "$UMGEBUNG" vollstaendig
+    if [ -f "$UMGEBUNG.pre-update" ]; then ersetzen "$UMGEBUNG.pre-update" vollstaendig; fi
     systemctl disable "$DIENST" || true
     rm -f "$EINHEITEN/$DIENST"
     systemctl daemon-reload

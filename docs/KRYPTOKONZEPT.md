@@ -654,7 +654,8 @@ Hauptschlüssels ohne Schalter. Ab 0.17 ist AES-256-GCM der Standard.
 
 Der Hauptschlüssel liegt ausschließlich in der Umgebung der Container, die ihn brauchen
 (Anwendung, die Worker `worker`, `worker-heavy` und `worker-live` und der Migrationsjob; Quelle ist die `.env` beziehungsweise das
-Kubernetes-Secret) und wird **nie** persistiert. Die
+Kubernetes-Secret) und wird **nie** persistiert. Mit `deploy/geheimnisse` liegt auch die Quelle verschlüsselt, und die
+Anwendung liest den Schlüssel aus einer Datei im Arbeitsspeicher (DEPLOYMENT.md, „Geheimnisse verschlüsselt ablegen“). Die
 Mandantenschlüssel liegen verschlüsselt in der Datenbank. Daraus folgt: Eine
 Kopie der Datenbank allein — etwa ein entwendetes Backup — gibt keine
 verschlüsselten Inhalte preis.
@@ -732,7 +733,8 @@ gehört eine frische Datenbanksicherung dazu.
    Migrationsjob), den neuen Schlüssel eintragen und den
    bisherigen in `ENCRYPTION_MASTER_KEY_PREVIOUS`. Dienste neu starten. Ab jetzt wird mit
    dem neuen Schlüssel geschrieben, alles Bisherige bleibt lesbar.
-   - Docker Compose: beide Variablen in der `.env`. Wer eine eigene Compose-Datei
+   - Docker Compose: beide Variablen in der `.env`; liegen die Geheimnisse verschlüsselt
+     (`deploy/geheimnisse`), danach `sudo deploy/geheimnisse/geheimnisse.sh einrichten`. Wer eine eigene Compose-Datei
      betreibt, muss `ENCRYPTION_MASTER_KEY_PREVIOUS` dort ebenfalls an die Dienste
      weiterreichen.
    - Helm: `secrets.encryptionKey` (neu) und `secrets.encryptionKeyPrevious` (bisher);

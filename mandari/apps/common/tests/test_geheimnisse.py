@@ -310,6 +310,7 @@ def test_aendern_und_loeschen_ueber_die_env(installation: Path) -> None:
         ('SECRET_KEY="a$b"', "einfache Anführungszeichen"),
         ("SECRET_KEY=", "SECRET_KEY fehlt"),
         ("COMPOSE_FILE=docker-compose.yml:deploy/roles/web.yml", "Mehrere Server"),
+        ("COMPOSE_FILE=$EIGENE", "einfache Anführungszeichen"),
     ],
 )
 def test_im_zweifel_bleibt_alles_wie_es_ist(installation: Path, zeile: str, meldung: str) -> None:
@@ -321,6 +322,23 @@ def test_im_zweifel_bleibt_alles_wie_es_ist(installation: Path, zeile: str, meld
     assert meldung in ausgabe
     assert (installation / ".env").read_bytes() == vorher
     assert not (installation / "ablage").exists()
+
+
+@mit_bash
+@pytest.mark.parametrize("befehl", [("einrichten", "--ja"), ("zurueck",)])
+def test_ein_fehler_beim_umschreiben_laesst_die_datei_stehen(installation: Path, befehl: tuple[str, ...]) -> None:
+    """Sonst träte ein halber Inhalt an die Stelle der Datei."""
+    if befehl == ("zurueck",):
+        assert _aufruf(installation, "einrichten", "--ja")[0] == 0
+    with (installation / ".env.pre-update").open("ab") as datei:
+        datei.write(b"COMPOSE_FILE=$EIGENE\n")
+    vorher = (installation / ".env.pre-update").read_bytes()
+    code, ausgabe = _aufruf(installation, *befehl)
+    assert code == 1
+    assert "COMPOSE_FILE" in ausgabe
+    assert (installation / ".env.pre-update").read_bytes() == vorher
+    assert not list(installation.glob(".env*.neu.*"))
+    assert (installation / "ablage" / "mandari-geheimnisse.cred").exists(), "die Geheimnisse bleiben erhalten"
 
 
 @mit_bash
