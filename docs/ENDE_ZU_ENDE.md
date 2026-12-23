@@ -76,10 +76,14 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
   ein (Seite „Ende-zu-Ende-Verschlüsselung“), die frühere Identität nicht. Eine Version ohne Sitzungen entfällt beim
   Anlegen der nächsten (sie stammt aus einer Einrichtung, die abbrach oder nie etwas gesichert hat); ohne frühere
   Sicherung bleibt auch kein früherer Tresor. Bricht das Neueinrichten nach dem Anlegen der neuen Sicherung ab,
-  bleibt die bisherige 30 Tage ab dem Abbruch, und der nächste Versuch macht ihren Tresor zum früheren (#1943).
-- **Abgebrochene Einrichtung (#1943):** Die Statusabfrage nennt `identitaet`. Eine Identität oder Sicherung ohne
-  Tresor heißt, dass die Einrichtung nicht abgeschlossen wurde. Die Seite fragt dann nach dem Passwort des Kontos und
-  beginnt von vorn; der neue Versuch ersetzt, was der abgebrochene hinterlassen hat.
+  bleibt die bisherige 30 Tage ab dem Abbruch, und der nächste Versuch macht ihren Tresor zum früheren (#1943). War
+  schon ein früherer Tresor gemerkt, gilt stattdessen dessen Frist weiter (die Seite nennt sie).
+- **Abgebrochene Einrichtung (#1943):** Die Statusabfrage nennt `identitaet` und `tresor_veraltet`. Eine Identität
+  oder Sicherung ohne Tresor heißt, dass die Einrichtung nicht abgeschlossen wurde. Die Seite fragt dann nach dem
+  Passwort des Kontos und beginnt von vorn; der neue Versuch ersetzt, was der abgebrochene hinterlassen hat. Bricht
+  ein Neueinrichten ab, liegt der bisherige Tresor noch da: `tresor_veraltet` ist wahr, solange Identität oder
+  Sicherung jünger sind als er (die Einrichtung speichert ihn zuletzt). Wiederherstellen lässt sich dann nicht; die
+  Seite sagt das und führt zum Neueinrichten.
 - **Sicherung mit Hülle (#1940):** Der Browser legt Sicherungen mit dem Verfahren
   `de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2` an; eine solche Sicherung nimmt nur eingehüllte Sitzungen
   an (sonst 409 `huelle-noetig`). Der Server prüft die Form der Hülle (`huelle`, `v`, `iv`, `ciphertext`), öffnen kann

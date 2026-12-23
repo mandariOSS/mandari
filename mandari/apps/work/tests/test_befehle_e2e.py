@@ -987,3 +987,77 @@ def test_zeitplan_laesst_die_sicherung_nach_einem_abbruch_stehen(aktiv: Any, ann
     )
     assert dienste.abgelaufene_vorherige_loeschen() == 1
     assert _versionen(anna) == [2]
+
+
+def test_zeitplan_haelt_die_frist_des_frueheren_tresors(aktiv: Any, anna_mit_passwort: Any) -> None:
+    """
+    Ist ein früherer Tresor gemerkt, gilt seine Frist auch über ein abgebrochenes Neueinrichten hinweg: Der Zeitplan
+    löscht die frühere Sicherung weder vorher (weil die aktuelle alt ist) noch später als zugesagt.
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    anna = anna_mit_passwort
+    _sicherung_anlegen(anna, aktiv)
+    sichern(anna, aktiv, 1, {"A": gesichert(HUELLE)})
+    _tresor_speichern(anna, aktiv, "ZWlucw==")
+    # Zweite Einrichtung sichert nichts; die dritte bricht nach dem Anlegen der Sicherung ab
+    _sicherung_anlegen(anna, aktiv, password=PASSWORT)
+    _tresor_speichern(anna, aktiv, "endlaQ==", password=PASSWORT)
+    _sicherung_anlegen(anna, aktiv, password=PASSWORT)
+    assert _versionen(anna) == [1, 3]
+    jetzt = timezone.now()
+    alt = jetzt - timedelta(days=dienste.AUFBEWAHRUNG_VORHER_TAGE + 10)
+    E2ESicherung.objects.filter(membership=anna, version=3).update(angelegt_am=alt)
+    E2ETresor.objects.filter(membership=anna).update(vorher_bis=jetzt + timedelta(days=5))
+    assert dienste.abgelaufene_vorherige_loeschen() == 0
+    assert _versionen(anna) == [1, 3]
+    E2ETresor.objects.filter(membership=anna).update(vorher_bis=jetzt - timedelta(days=1))
+    assert dienste.abgelaufene_vorherige_loeschen() == 1
+    assert _versionen(anna) == [3] and E2ETresor.objects.get(membership=anna).vorher is None
+
+
+def _identitaet_ganz(mitglied: Any, org: Any, kuerzel: str = "EINS", **kopf: Any) -> Any:
+    """Alle drei Signierschlüssel, wie der Browser sie beim Einrichten hochlädt."""
+    kennung = matrix_kennung(mitglied.pk)
+    signier = {
+        f"{art}_key": {"user_id": kennung, "usage": [art], "keys": {f"ed25519:{kuerzel}{k}": f"{kuerzel}{k}"}}
+        for art, k in (("master", "H"), ("self_signing", "S"), ("user_signing", "N"))
+    }
+    return api(mitglied.user, org, "work.e2e_identity.upload", {"signing_keys": json.dumps(signier), **kopf})
+
+
+@pytest.mark.parametrize("abbruch", ["identitaet", "sicherung"])
+def test_abgebrochenes_neueinrichten_nennt_der_status(aktiv: Any, anna_mit_passwort: Any, abbruch: str) -> None:
+    """
+    Neueinrichten bricht nach der Identität oder nach der Sicherung ab; der bisherige Tresor liegt weiter da. Der
+    Status nennt das (``tresor_veraltet``), bis ein neuer Versuch den Tresor gespeichert hat. Eine Signatur am eigenen
+    Hauptschlüssel zählt nicht als neue Identität.
+    """
+    anna = anna_mit_passwort
+    kennung = matrix_kennung(anna.pk)
+    assert _identitaet_ganz(anna, aktiv).status_code == 201
+    _sicherung_anlegen(anna, aktiv)
+    sichern(anna, aktiv, 1, {"A": gesichert(HUELLE)})
+    _tresor_speichern(anna, aktiv, "YWx0")
+    haupt = {"user_id": kennung, "usage": ["master"], "keys": {"ed25519:EINSH": "EINSH"}}
+    signiert = {**haupt, "signatures": {kennung: {"ed25519:GERAETAAAA": "c2ln"}}}
+    signaturen = {"signatures": json.dumps({kennung: {"EINSH": signiert}})}
+    assert api(anna.user, aktiv, "work.e2e_identity.upload", signaturen).status_code == 201
+    assert _status(anna, aktiv)["tresor_veraltet"] is False
+
+    assert _identitaet_ganz(anna, aktiv, "ZWEI", password=PASSWORT).status_code == 201
+    if abbruch == "sicherung":
+        assert _sicherung_anlegen(anna, aktiv, password=PASSWORT).status_code == 201
+    status = _status(anna, aktiv)
+    assert status["tresor"] is True and status["tresor_veraltet"] is True
+
+    # Der nächste Versuch läuft durch; die bisherige Sicherung und ihr Tresor bleiben als frühere
+    assert _identitaet_ganz(anna, aktiv, "DREI", password=PASSWORT).status_code == 201
+    assert _sicherung_anlegen(anna, aktiv, password=PASSWORT).status_code == 201
+    assert _tresor_speichern(anna, aktiv, "bmV1", password=PASSWORT).status_code == 201
+    status = _status(anna, aktiv)
+    assert status["tresor_veraltet"] is False and status["vorherige"]
+    frueher = _frueher(anna, aktiv)
+    assert frueher is not None and frueher["version"] == "1" and frueher["vault"]["ciphertext"] == "YWx0"

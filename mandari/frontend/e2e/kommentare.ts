@@ -115,7 +115,7 @@ export function sicherungHinweisen(
         message:
           'Dieses Gerät sichert neue Schlüssel zurzeit nicht. Geben Sie auf der Seite „Ende-zu-Ende-Verschlüsselung“ einmal Ihre Wiederherstellungs-Passphrase ein.',
         link: `/work/${encodeURIComponent(org)}/e2e/`,
-        dauer: 20000,
+        dauer: 12000,
       },
     }),
   )

@@ -62,6 +62,8 @@ export interface Status {
   /** Es gibt schon eine Identität; ohne Tresor wurde die Einrichtung nicht abgeschlossen (Issue #1943) */
   identitaet?: boolean
   tresor: boolean
+  /** Identität oder Sicherung sind jünger als der Tresor: Ein Neueinrichten brach vor dem Tresor ab (Issue #1943) */
+  tresor_veraltet?: boolean
   sicherung: string | null
   /** Die Sicherung nimmt nur noch eingehüllte Sitzungen an (`huelle.ts`) */
   sicherung_huelle?: boolean
@@ -175,6 +177,25 @@ export function sicherheitsnummer(hauptschluesselJson: string): string {
 }
 
 const maschinen = new Map<string, Promise<E2EMaschine | null>>()
+
+/**
+ * Eigenes Gerät auf dem Server entfernen. `false`, wenn es dort vielleicht noch steht (keine Antwort, Dienst gestört).
+ * Eine Ablehnung (unbekannt, kein Recht) ändert sich durch Wiederholen nicht und gilt als erledigt.
+ */
+async function geraetEntfernt(org: string, geraet: string): Promise<boolean> {
+  try {
+    await befehl(org, 'work.e2e_device.delete', { device_id: geraet })
+    return true
+  } catch (fehler) {
+    return fehler instanceof E2EAnfrageFehler && fehler.status < 500 && fehler.status !== 429
+  }
+}
+
+/** Liegt genau dieser Tresor auf dem Server? Für den Fall, dass die Antwort auf das Speichern verloren ging. */
+async function tresorGespeichert(org: string, tresor: TresorDaten): Promise<boolean> {
+  const gespeichert = await abfrage<{ vault: TresorDaten }>(org, 'tresor/').catch(() => null)
+  return !!gespeichert && gespeichert.vault.ciphertext === tresor.ciphertext && gespeichert.vault.iv === tresor.iv
+}
 
 export class E2EMaschine {
   readonly org: string
@@ -580,22 +601,32 @@ export class E2EMaschine {
       mitglieder: [],
       unfertig: true,
     }
+    // Erst merken, dann den Speicher anlegen: Schließt der Tab dazwischen, räumt der nächste Versuch beides weg
+    lokalSchreiben(status.kennung, lokal)
     const m = await k.OlmMachine.initialize(
       new k.UserId(status.kennung),
       new k.DeviceId(lokal.geraet),
       speicherName(status.kennung, lokal.geraet),
       lokal.speicher,
     )
-    lokalSchreiben(status.kennung, lokal)
     return new E2EMaschine(org, status, k, m, lokal)
   }
 
-  /** Halb eingerichtetes Gerät verwerfen, damit ein neuer Versuch sauber beginnt. */
+  /**
+   * Halb eingerichtetes Gerät verwerfen, damit ein neuer Versuch sauber beginnt. Antwortet der Server beim Entfernen
+   * nicht, bleibt die Kennung als `unfertig` gemerkt: Der nächste Versuch entfernt das Gerät dann (`restVerwerfen`).
+   */
   private async verwerfen(): Promise<void> {
-    await befehl(this.org, 'work.e2e_device.delete', { device_id: this.geraet }).catch(() => undefined)
+    const entfernt = await geraetEntfernt(this.org, this.geraet)
     this.m.close()
     await speicherLoeschen(speicherName(this.status.kennung, this.geraet))
-    lokalLoeschen(this.status.kennung)
+    if (entfernt) {
+      lokalLoeschen(this.status.kennung)
+      return
+    }
+    delete this.lokal.huelle
+    this.lokal.unfertig = true
+    lokalSchreiben(this.status.kennung, this.lokal)
   }
 
   /**
@@ -609,7 +640,13 @@ export class E2EMaschine {
     const offen = maschinen.get(org)
     maschinen.delete(org)
     if (offen) await offen.then((m) => m?.schliessen()).catch(() => undefined)
-    await befehl(org, 'work.e2e_device.delete', { device_id: rest.geraet }).catch(() => undefined)
+    if (!(await geraetEntfernt(org, rest.geraet))) {
+      // Der Eintrag bleibt: Sonst stünde das Gerät weiter auf dem Server, und niemand kennte mehr seine Kennung
+      throw new E2EHinweis(
+        'nicht-erreichbar',
+        'Der Schlüsseldienst ist nicht erreichbar. Bitte später erneut versuchen.',
+      )
+    }
     await speicherLoeschen(speicherName(kennung, rest.geraet))
     lokalLoeschen(kennung)
   }
@@ -670,7 +707,14 @@ export class E2EMaschine {
         status.organisation,
         status.kennung,
       )
-      await befehl(org, 'work.e2e_vault.store', { vault: JSON.stringify(tresor), ...mitPasswort })
+      try {
+        await befehl(org, 'work.e2e_vault.store', { vault: JSON.stringify(tresor), ...mitPasswort })
+      } catch (fehler) {
+        // Ohne Antwort (Verbindung weg, Dienst gestört) kann der Tresor trotzdem gespeichert sein. Dann steht die
+        // Einrichtung, und die Person muss die Passphrase sehen: Sonst läge ein Tresor da, den niemand öffnen kann.
+        const abgelehnt = fehler instanceof E2EAnfrageFehler && fehler.status < 500
+        if (abgelehnt || !(await tresorGespeichert(org, tresor))) throw fehler
+      }
     } catch (fehler) {
       // Auf dem Server kann ein halber Stand bleiben (Identität oder Sicherung ohne Tresor): Die Statusabfrage nennt
       // ihn, und der nächste Versuch beginnt mit dem Passwort des Kontos von vorn
@@ -738,6 +782,14 @@ export class E2EMaschine {
       return maschine
     } catch (fehler) {
       await maschine.verwerfen()
+      if (status.tresor_veraltet) {
+        // Der Tresor ging auf, die Passphrase stimmt: Er gehört aber zur Identität vor einem abgebrochenen Neueinrichten
+        console.warn('Ende-zu-Ende-Verschlüsselung: Tresor älter als Identität oder Sicherung', fehler)
+        throw new E2EHinweis(
+          'tresor-veraltet',
+          'Ihre Passphrase stimmt. Ein Neueinrichten wurde aber begonnen und nicht abgeschlossen, deshalb lässt sich gerade nicht wiederherstellen. Richten Sie unter „Passphrase verloren?“ neu ein.',
+        )
+      }
       if (fehler instanceof E2EHinweis) throw fehler
       console.warn('Ende-zu-Ende-Verschlüsselung: Wiederherstellung gescheitert', fehler)
       throw new E2EHinweis('wiederherstellen', 'Die Wiederherstellung ist gescheitert. Bitte später erneut versuchen.')

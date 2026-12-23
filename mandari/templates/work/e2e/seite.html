@@ -58,6 +58,10 @@ Kontext: E2ESeiteView (apps/work/e2e/views.py): e2e_aktiv, darf_einstellen.
         <template x-if="aktiv && tresor">
             <form class="space-y-3" @submit.prevent="wiederherstellen()">
                 <p class="max-w-prose">Sie haben die Verschlüsselung schon auf einem anderen Gerät eingerichtet. Geben Sie Ihre Wiederherstellungs-Passphrase ein.</p>
+                {# Abgebrochenes Neueinrichten (Issue #1943): Identität oder Sicherung sind schon ersetzt, der Tresor ist noch der bisherige #}
+                <template x-if="unvollstaendig">
+                    <p class="max-w-prose" data-e2e-neu-begonnen>Ein Neueinrichten wurde begonnen und nicht abgeschlossen. Wiederherstellen lässt sich deshalb gerade nicht: Richten Sie unter „Passphrase verloren?“ neu ein. Ihre bisherige Schlüsselsicherung lesen Sie danach mit Ihrer bisherigen Passphrase ein.</p>
+                </template>
                 <label for="e2e-passphrase" class="block font-medium">Wiederherstellungs-Passphrase</label>
                 <input id="e2e-passphrase" type="text" x-model="eingabe" autocomplete="off" spellcheck="false" required
                        class="w-full max-w-md px-3 py-1.5 font-mono border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-900" placeholder="ABCD EFGH …">

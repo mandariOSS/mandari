@@ -151,8 +151,10 @@ export const e2eKommentarFormular = defineComponent(() => ({
       }
       this.text = ''
       this.bestaetigt = []
-      const { sicherungHinweisen } = await import('../e2e/kommentare')
-      sicherungHinweisen(daten.org || '', maschine)
+      // Der Kommentar ist gespeichert: Scheitert der Hinweis, darf das nicht wie ein Fehler beim Senden aussehen
+      void import('../e2e/kommentare')
+        .then(({ sicherungHinweisen }) => sicherungHinweisen(daten.org || '', maschine))
+        .catch(() => undefined)
     } catch (fehler) {
       const art = (fehler as { art?: string }).art
       if (art === 'neue-mitleser')
@@ -341,7 +343,7 @@ export const e2eEinrichtung = defineComponent(() => ({
       const status = await E2EMaschine.status(this.org)
       this.aktiv = status.aktiv
       this.tresor = status.tresor
-      this.unvollstaendig = !status.tresor && (!!status.identitaet || !!status.sicherung)
+      this.unvollstaendig = status.tresor ? !!status.tresor_veraltet : !!status.identitaet || !!status.sicherung
       this.vorherige = status.vorherige || ''
       this.vorherigeBis = this.vorherige ? new Date(this.vorherige).toLocaleDateString('de-DE') : ''
       this.kennung = status.kennung
@@ -379,6 +381,8 @@ export const e2eEinrichtung = defineComponent(() => ({
   },
 
   async einrichtenStarten(): Promise<void> {
+    // Enter im Passwortfeld kommt auch, während die Einrichtung schon läuft
+    if (this.arbeitet) return
     if (
       this.tresor &&
       !window.confirm(
@@ -539,6 +543,9 @@ export const e2eEinrichtung = defineComponent(() => ({
       this.vergleich = null
       await nacheinander(() => anfrage.abbrechen()).catch(() => undefined)
     }
+    // Nie zwei Aktionen der Seite zugleich (Enter oder Doppelklick, während die erste läuft); die Schritte eines
+    // Emoji-Vergleichs laufen in ihrer eigenen Reihe
+    if (this.arbeitet && !imVergleich) return
     this.arbeitet = true
     this.fehler = ''
     this.meldung = ''

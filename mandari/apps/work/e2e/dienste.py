@@ -726,8 +726,9 @@ def sicherung_anlegen(
     bestätigt.
 
     Als frühere Sicherung bleibt die neueste Version mit Sitzungen (``AUFBEWAHRUNG_VORHER_TAGE``). Eine Version ohne
-    Sitzungen stammt aus einer Einrichtung, die nach dem Anlegen abbrach; sie entfällt wie alles Ältere. Sonst
-    verdrängte der zweite Versuch die Sicherung mit den Sitzungen und behielte die leere (Issue #1943).
+    Sitzungen entfällt wie alles Ältere: Sie stammt aus einer Einrichtung, die nach dem Anlegen abbrach, oder von einem
+    Gerät, das nie etwas gesichert hat, und aus ihr ließe sich nichts einlesen. Sonst verdrängte der zweite Versuch die
+    Sicherung mit den Sitzungen und behielte die leere (Issue #1943).
     """
     sperre(membership)
     if E2ESicherung.objects.filter(membership=membership).exists():
@@ -929,6 +930,28 @@ def tresor_lesen(membership: Any) -> dict[str, Any] | None:
     return tresor.inhalt if tresor else None
 
 
+def tresor_veraltet(membership: Any) -> bool:
+    """
+    Identität oder Sicherung sind jünger als der Tresor: Ein Neueinrichten hat sie ersetzt und brach vor dem Tresor ab
+    (Issue #1943). Der Tresor öffnet dann eine Identität, die es auf dem Server nicht mehr gibt; wiederherstellen lässt
+    sich erst nach einem neuen Versuch. Die Einrichtung speichert den Tresor immer zuletzt.
+
+    Für die Identität zählen Selbst- und Nutzer-Signierschlüssel: Sie ändern sich nur beim Hochladen der Identität.
+    Den Hauptschlüssel ändert auch jede Signatur (``signaturen_hochladen``).
+    """
+    tresor = E2ETresor.objects.filter(membership=membership).only("geaendert_am").first()
+    if tresor is None:
+        return False
+    aktuelle = aktuelle_sicherung(membership)
+    if aktuelle is not None and aktuelle.angelegt_am > tresor.geaendert_am:
+        return True
+    return (
+        E2ESignierschluessel.objects.filter(membership=membership, geaendert_am__gt=tresor.geaendert_am)
+        .exclude(art="master")
+        .exists()
+    )
+
+
 def vorherige_sicherung(membership: Any) -> dict[str, Any] | None:
     """
     Frühere Sicherung samt früherem Tresor nach einem Neueinrichten, solange sie gilt; abgelaufene verwirft die
@@ -1028,6 +1051,9 @@ def _abgelaufene_verwerfen(membership_id: Any) -> int:
     """Frühere Sicherung und Tresor einer Person verwerfen, wenn die Frist unter Sperre noch immer um ist."""
     from django.utils import timezone
 
+    # Dieselbe Reihenfolge wie ``sicherung_anlegen`` (Mitgliedschaft, dann Sicherungen und Tresor), sonst verklemmen
+    # sich Zeitplan und Neueinrichten
+    _sperre(membership_id)
     jetzt = timezone.now()
     tresor = E2ETresor.objects.select_for_update().filter(membership_id=membership_id).first()
     if tresor is None or not tresor.vorher or tresor.vorher_bis is None or tresor.vorher_bis >= jetzt:
@@ -1042,6 +1068,8 @@ def _abgelaufene_verwerfen(membership_id: Any) -> int:
 @transaction.atomic
 def vorherige_verwerfen(membership: Any) -> None:
     """Frühere Sicherung und früheren Tresor löschen (die Person braucht sie nicht mehr, oder die Frist ist um)."""
+    # Unter der Sperre: Legt ein Neueinrichten gerade die nächste Version an, gälte sonst die falsche als aktuell
+    sperre(membership)
     _fruehere_sicherungen(membership).delete()
     E2ETresor.objects.filter(membership=membership).update(vorher=None, vorher_bis=None)
 

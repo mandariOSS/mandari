@@ -513,10 +513,19 @@ Tresor an. Brach sie dazwischen ab (Netz weg, Tab geschlossen), blieb ein halber
   halbe Gerät samt seinen Schlüsseln schon verworfen; nach einem geschlossenen Tab liegt es noch im Browser, aber die
   Person hat die Passphrase nie gesehen. Die Statusabfrage nennt `identitaet`; die Seite fragt bei Identität oder
   Sicherung ohne Tresor nach dem Passwort. Die Regel „Ersetzen nur mit Passwort“ bleibt, wie sie ist.
+- **Abgebrochenes Neueinrichten erkennt der Server am Alter.** Der bisherige Tresor liegt dann noch da, gehört aber
+  zur ersetzten Identität. Die Einrichtung speichert den Tresor immer zuletzt; sind Identität oder aktuelle Sicherung
+  jünger als er, nennt die Statusabfrage `tresor_veraltet`. Für die Identität zählen Selbst- und
+  Nutzer-Signierschlüssel, weil sich der Hauptschlüssel auch mit jeder Signatur ändert. Die Seite sagt dann, dass
+  sich gerade nicht wiederherstellen lässt, und führt zum Neueinrichten; ein Versuch mit der bisherigen Passphrase
+  bekommt dieselbe Auskunft statt „später erneut versuchen“. Ein eigenes Merkmal am Tresor wäre genauer, brauchte
+  aber eine Migration für einen Fall, den der nächste Versuch ohnehin beendet.
 - **Die Grenze ist der Tresor.** Bis er gespeichert ist, steht das Gerät im Browser als `unfertig` und gilt nicht
-  als eingerichtet; der nächste Versuch entfernt es. Ab dem gespeicherten Tresor gilt die Einrichtung, und die Seite
-  zeigt die Passphrase auch dann, wenn danach noch ein Schritt scheitert. Sonst läge ein Tresor auf dem Server, dessen
-  Passphrase niemand kennt.
+  als eingerichtet; der nächste Versuch entfernt es. Antwortet der Server beim Entfernen nicht, bleibt die Kennung
+  gemerkt, und ein neuer Versuch beginnt erst, wenn das Gerät entfernt ist. Ab dem gespeicherten Tresor gilt die
+  Einrichtung, und die Seite zeigt die Passphrase auch dann, wenn danach noch ein Schritt scheitert oder nur die
+  Antwort auf das Speichern verloren ging (der Browser fragt dann nach, ob genau sein Tresor dort liegt). Sonst läge
+  ein Tresor auf dem Server, dessen Passphrase niemand kennt.
 - **Frühere Sicherung ist die neueste Version mit Sitzungen, früherer Tresor der, dessen Passphrase sie öffnet.**
   Prüfen kann der Server das nicht, er kennt keine Schlüssel. Er hält es über die Reihenfolge fest:
   `sicherung_anlegen` behält die neueste Version mit Sitzungen und vergisst einen früheren Tresor, dessen Sicherung
@@ -525,20 +534,35 @@ Tresor an. Brach sie dazwischen ab (Netz weg, Tab geschlossen), blieb ein halber
   Sicherung davor noch deren Tresor, und deren Frist läuft weiter.
 - **Frist nach einem Abbruch:** 30 Tage ab dem abgebrochenen Versuch (Anlage der aktuellen Sicherung). Solange kann
   die Person das Neueinrichten wiederholen und die bisherige Sicherung danach mit der früheren Passphrase einlesen.
+  War schon ein früherer Tresor gemerkt, gilt dessen Frist weiter: Sie ist der Person zugesagt und steht auf der
+  Seite.
+- **Eine Reihenfolge der Sperren.** Anlegen, Verwerfen und der Zeitplan sperren zuerst die Mitgliedschaft, dann
+  Sicherungen und Tresor. Der Zeitplan sperrte bisher den Tresor zuerst; seit das Anlegen einer Sicherung auch den
+  Tresor schreibt, hätten sich beide verklemmen können.
 - **Hinweis beim Schreiben.** Ein Gerät, das nichts sichert, weil ein anderes die Sicherung auf die Hülle umgestellt
   hat, sagt das einmal je Tab nach dem Verschlüsseln eines Kommentars, mit der Seite als Ziel.
 
 **Grenzen.**
 
 - Wer sein Konto ohne Passwort führt, kann einen halben Stand so wenig ersetzen wie eine verlorene Passphrase.
+- Schließt die Person den Tab, während der Tresor gespeichert wird, kann er auf dem Server liegen, ohne dass sie die
+  Passphrase gesehen hat. Die Seite bietet dann „Passphrase verloren?“ an.
+- Der neue Versuch nach einem Abbruch legt eine neue Identität an. Wer die Person schon bestätigt hatte, bestätigt
+  sie neu.
+- Ein schon eingerichtetes Gerät derselben Person erfährt von einem abgebrochenen Neueinrichten nichts. Es gehört
+  danach zur früheren Einrichtung, wie nach jedem Neueinrichten auf einem anderen Gerät.
 - Sitzungen, die nur das halbe Gerät eines abgebrochenen Versuchs erhalten hat, gehen mit ihm verloren (es hat nie
   gesichert). Die Geräte der anderen Mitglieder und die eigene Sicherung betrifft das nicht.
 - Das Verfahren ohne Hülle nimmt `work.e2e_backup.create` weiter an. Ablehnen lässt es sich frühestens eine Version
   nach der Hülle, wenn keine Seite mit älterem Stand mehr offen sein kann.
 
 **Prüfung.** `apps/work/tests/test_befehle_e2e.py` (jeder Abbruchpunkt der ersten Einrichtung, zweiter Versuch des
-Neueinrichtens, früherer Tresor über mehrere Neueinrichtungen, Zeitplan nach einem Abbruch),
-`tests_e2e/test_e2e_kommentare.py` (Abbruch durch Fehler und durch geschlossenen Tab mit Neuladen, Passphrase trotz
-Fehler nach dem Tresor, Umstellen mit zwei Tabs und zwei Geräten gleichzeitig, Einlesen der früheren Sicherung nach
-abgebrochenem Neueinrichten, Hinweis beim Schreiben). Von den Lücken aus dem Nachtrag vom 14.12.2026 bleibt das
-Nachholen einer unterbrochenen Umstellung ohne Browsertest.
+Neueinrichtens, früherer Tresor über mehrere Neueinrichtungen, Zeitplan nach einem Abbruch mit und ohne früheren
+Tresor, `tresor_veraltet` nach Abbruch und nach einer bloßen Signatur),
+`tests_e2e/test_e2e_kommentare.py` (Abbruch durch Fehler und durch geschlossenen Tab mit Neuladen, zweimal Enter im
+Passwortfeld, Passphrase trotz Fehler nach dem Tresor und trotz verlorener Antwort, Umstellen mit zwei Tabs und zwei
+Geräten gleichzeitig, Einlesen der früheren Sicherung nach abgebrochenem Neueinrichten samt Auskunft der Seite im
+halben Stand, Hinweis beim Schreiben genau einmal und nur auf dem Gerät, das nicht sichert). Ohne Test bleiben die
+Reihenfolge der Sperren (die Testdatenbank kennt keine Zeilensperren) und ein Gerät, das der Server beim Verwerfen
+nicht entfernen konnte. Von den Lücken aus dem Nachtrag vom 14.12.2026 bleibt das Nachholen einer unterbrochenen
+Umstellung ohne Browsertest.
