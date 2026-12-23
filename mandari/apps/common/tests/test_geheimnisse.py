@@ -176,7 +176,7 @@ DOMAIN=ris.example.org
 POSTGRES_USER=mandari
 POSTGRES_PASSWORD=pg/pass@1
 SECRET_KEY="mit Leerzeichen"
-ENCRYPTION_MASTER_KEY=QUJDRA== # Kommentar
+ENCRYPTION_MASTER_KEY=QUJDREU= # Kommentar
 REDIS_PASSWORD='r$1"\\x'
 MISTRAL_API_KEY=
 OBJ_KEY=objekt
@@ -248,7 +248,7 @@ def test_einrichten_verschluesselt_und_leert_die_env(installation: Path) -> None
 
     # Jeder Dienst nur mit seinen Dateien
     assert _offen(installation, "anwendung/SECRET_KEY") == "mit Leerzeichen"
-    assert _offen(installation, "anwendung/ENCRYPTION_MASTER_KEY") == "QUJDRA=="
+    assert _offen(installation, "anwendung/ENCRYPTION_MASTER_KEY") == "QUJDREU="
     assert _offen(installation, "redis/REDIS_PASSWORD") == 'r$1"\\x'
     assert _offen(installation, "redis/valkey.conf") == 'requirepass "r$1\\"\\\\x"\n'
     assert _offen(installation, "website/WEBSITE_SECRET_KEY") == "mit Leerzeichen"
@@ -299,7 +299,12 @@ def test_aendern_und_loeschen_ueber_die_env(installation: Path) -> None:
     (installation / "laufzeit").rename(installation / "vor-dem-neustart")
     code, ausgabe = _aufruf(installation, "oeffnen")
     assert code == 0, ausgabe
-    assert _offen(installation, "anwendung/SECRET_KEY") == "mit Leerzeichen"
+    vorher = installation / "vor-dem-neustart" / "mandari" / "geheimnisse"
+    dateien = [str(pfad.relative_to(vorher)) for pfad in vorher.rglob("*") if pfad.is_file()]
+    assert len(dateien) > 8
+    assert _offen(installation, "anwendung/ENCRYPTION_MASTER_KEY") == "QUJDREU="
+    for datei in dateien:
+        assert _offen(installation, datei) == (vorher / datei).read_text(encoding="utf-8"), datei
 
 
 @mit_bash

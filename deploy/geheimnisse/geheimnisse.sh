@@ -97,13 +97,15 @@ kodiert() {
 # -----------------------------------------------------------------------------
 entschluesseln() { systemd-creds decrypt --name="$PROJEKT-geheimnisse" "$1" -; }
 
+# laden [DATEI]
 laden() {
-    local text name wert
-    text=$(entschluesseln "$DATEI") || fehler "$DATEI lässt sich nicht entschlüsseln (anderer Server oder TPM?)."
-    while IFS='=' read -r name wert; do
-        if [ -n "$name" ]; then WERTE["$name"]="$wert"; fi
+    local datei="${1:-$DATEI}" text zeile
+    text=$(entschluesseln "$datei") || fehler "$datei lässt sich nicht entschlüsseln (anderer Server oder TPM?)."
+    while IFS= read -r zeile; do
+        # Nicht mit IFS='=' trennen: read ließe ein „=“ am Ende weg, und so endet ein Schlüssel in Base64
+        if [[ "$zeile" == *=* ]]; then WERTE["${zeile%%=*}"]="${zeile#*=}"; fi
     done <<< "$text"
-    [ -n "${WERTE[ENCRYPTION_MASTER_KEY]:-}" ] || fehler "$DATEI enthält keinen ENCRYPTION_MASTER_KEY."
+    [ -n "${WERTE[ENCRYPTION_MASTER_KEY]:-}" ] || fehler "$datei enthält keinen ENCRYPTION_MASTER_KEY."
 }
 
 als_text() {
@@ -118,8 +120,9 @@ speichern() {
     chmod 700 "$ABLAGE"
     # Ohne Bindung an den Startzustand (PCR): Eine neue Firmware oder Secure-Boot-Liste sperrte sonst die Installation aus
     als_text | systemd-creds encrypt --name="$PROJEKT-geheimnisse" --tpm2-pcrs="" - "$DATEI.neu"
-    # Erst nach der Gegenprobe gilt die neue Datei; vorher bleibt auch die .env unverändert
-    [ "$(entschluesseln "$DATEI.neu")" = "$(als_text)" ] || fehler "Gegenprobe nach dem Verschlüsseln gescheitert, nichts geändert."
+    # Erst nach der Gegenprobe gilt die neue Datei; vorher bleibt auch die .env unverändert. Gelesen wird wie nach einem
+    # Neustart des Servers
+    [ "$(WERTE=(); laden "$DATEI.neu"; als_text)" = "$(als_text)" ] || fehler "Gegenprobe nach dem Verschlüsseln gescheitert, nichts geändert."
     mv -f "$DATEI.neu" "$DATEI"
 }
 
