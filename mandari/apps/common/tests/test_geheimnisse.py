@@ -303,8 +303,8 @@ def test_aendern_und_loeschen_ueber_die_env(installation: Path) -> None:
     dateien = [str(pfad.relative_to(vorher)) for pfad in vorher.rglob("*") if pfad.is_file()]
     assert len(dateien) > 8
     assert _offen(installation, "anwendung/ENCRYPTION_MASTER_KEY") == "QUJDREU="
-    for datei in dateien:
-        assert _offen(installation, datei) == (vorher / datei).read_text(encoding="utf-8"), datei
+    for name in dateien:
+        assert _offen(installation, name) == (vorher / name).read_text(encoding="utf-8"), name
 
 
 @mit_bash
