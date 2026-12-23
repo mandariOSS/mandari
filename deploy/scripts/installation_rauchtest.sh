@@ -48,6 +48,9 @@ diagnose() {
         echo "---------------- $dienst"
         (cd "$WURZEL" && docker compose logs --tail 60 "$dienst") || true
     done
+    # Auf den Rechnern von GitHub ist Port 443 beim Start von Caddy gelegentlich belegt: Hier steht, wovon
+    echo "---------------- Ports 80 und 443 des Rechners"
+    sudo ss -tanp '( sport = :80 or sport = :443 )' || true
     [ -f "$WURZEL/logs/install.log" ] && { echo "---------------- install.log"; tail -80 "$WURZEL/logs/install.log"; }
     exit "$status"
 }
